@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -19,7 +19,15 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { formatSpans, groupDates, useHolidaySet, type DateSpan } from "@/lib/dateSpans";
-import { addDays, isWeekend, localDateString, todayString, toggleDate } from "./useDateSelection";
+import {
+  addDays,
+  clickDate,
+  hasModifier,
+  isWeekend,
+  localDateString,
+  modifiedDateClick,
+  todayString,
+} from "./useDateSelection";
 
 /** 공휴일·연차 제한 막대 색(캘린더와 같음) */
 const HOLIDAY_COLOR = "#ef4444";
@@ -28,7 +36,8 @@ const HOLIDAY_COLOR = "#ef4444";
  * 일정만 보이는 달력에서 날짜를 고르는 창(블랙아웃 등록·휴가 직접 등록·내 휴가 신청).
  * 공휴일·회사 일정·팀 일정·연차 제한 기간만 보여 주고 휴가는 빼서 날짜를 고르기 쉽게 한다.
  * 휴가 직접 등록이면 등록할 직원의 휴가(승인·취소 요청 중·결재 대기)만 함께 보여 겹치지 않게 고르게 한다.
- * 고르는 규칙은 캘린더와 같다: 누를 때마다 그 날짜를 넣고 뺀다. 고른 날짜는 이어진 묶음으로 넘긴다.
+ * 고르는 규칙은 캘린더와 같다: 누를 때마다 그 날짜를 넣고 빼고, Shift+클릭은 앞서 누른 날부터 그 날까지 넣는다.
+ * 고른 날짜는 이어진 묶음으로 넘긴다.
  *
  * @param single      하루만 고른다(반차·시간차 등)
  * @param workdayOnly 근무일만 고른다(휴가). 블랙아웃은 아무 날이나
@@ -93,10 +102,24 @@ export default function DateRangePickerDialog({
     [selected, bridge, isWorkday],
   );
 
+  // Shift+클릭의 기준점: 마지막으로 누른 날짜
+  const anchor = useRef<string | null>(null);
+  const pickDate = (date: string, range: boolean) => {
+    const result = clickDate(selected, anchor.current, date, { single, range }, workdayOnly ? isWorkday : () => true);
+    if (result.ok) {
+      anchor.current = date;
+      setSelected(result.dates);
+    } else toast({ title: result.message });
+  };
+  // Shift·Ctrl 을 누른 클릭은 달력을 감싼 요소에서 처리한다(FullCalendar 는 Ctrl+클릭을 dateClick 으로 주지 않음)
   const onDateClick = (arg: DateClickArg) => {
-    const result = toggleDate(selected, arg.dateStr, single, workdayOnly ? isWorkday : () => true);
-    if (result.ok) setSelected(result.dates);
-    else toast({ title: result.message });
+    if (!hasModifier(arg.jsEvent)) pickDate(arg.dateStr, false);
+  };
+  const onClickCapture = (e: React.MouseEvent) => {
+    const modified = modifiedDateClick(e);
+    if (!modified) return;
+    e.stopPropagation();
+    pickDate(modified.date, modified.range);
   };
 
   const pick = () => {
@@ -182,7 +205,7 @@ export default function DateRangePickerDialog({
 
   const hint = single
     ? "날짜 하나를 누르세요."
-    : "날짜를 누를 때마다 넣고 뺍니다." + (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
+    : "날짜를 누를 때마다 넣고 뺍니다. Shift+클릭은 앞서 누른 날부터 그 날까지 한 번에 고릅니다." + (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -194,24 +217,27 @@ export default function DateRangePickerDialog({
             {hint}
           </DialogDescription>
         </DialogHeader>
-        <FullCalendar
-          plugins={[dayGridPlugin, interactionPlugin]}
-          initialView="dayGridMonth"
-          initialDate={selected[0] ?? todayString()}
-          locale="ko"
-          height={560}
-          fixedWeekCount
-          headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
-          buttonText={{ today: "오늘" }}
-          events={calendarEvents}
-          datesSet={onDatesSet}
-          dateClick={onDateClick}
-          dayCellClassNames={(arg) => (holidays.has(localDateString(arg.date)) ? ["fc-holiday"] : [])}
-          // 작은 달력이라 칸 높이에 맞춰 접는다(줄 수로 자르면 일정 많은 주만 높아진다)
-          dayMaxEvents
-          eventOrder="order,start,-duration,title"
-          moreLinkContent={(arg) => `+${arg.num}개 더보기`}
-        />
+        {/* Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택하지 않게 */}
+        <div onMouseDown={(e) => e.shiftKey && e.preventDefault()} onClickCapture={onClickCapture}>
+          <FullCalendar
+            plugins={[dayGridPlugin, interactionPlugin]}
+            initialView="dayGridMonth"
+            initialDate={selected[0] ?? todayString()}
+            locale="ko"
+            height={560}
+            fixedWeekCount
+            headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
+            buttonText={{ today: "오늘" }}
+            events={calendarEvents}
+            datesSet={onDatesSet}
+            dateClick={onDateClick}
+            dayCellClassNames={(arg) => (holidays.has(localDateString(arg.date)) ? ["fc-holiday"] : [])}
+            // 작은 달력이라 칸 높이에 맞춰 접는다(줄 수로 자르면 일정 많은 주만 높아진다)
+            dayMaxEvents
+            eventOrder="order,start,-duration,title"
+            moreLinkContent={(arg) => `+${arg.num}개 더보기`}
+          />
+        </div>
         <DialogFooter className="items-center sm:justify-between">
           <p className="text-sm font-medium">
             {spans.length > 0 ? formatSpans(spans) : "고른 날짜 없음"}
