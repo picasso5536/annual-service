@@ -17,6 +17,7 @@
 |---|---|---|---|
 | H1 | 디코딩한 경로로 판단(`common/web/RequestPaths`), 영문·숫자 등을 인코딩한 경로는 400(`EncodedPathRejectFilter`) | sonarQube | 고침 `cc2edb2` |
 | M1 | 로그인의 트랜잭션을 빼서 DB 연결을 짧게만 쓰기, 차단 기록은 IP마다 차단 기간에 한 번, 시도 횟수는 비밀번호 비교 전에 올리기(L6 함께). 비밀번호 찾기도 같은 구조로 | sonarQube | 고침 `551b063` (병합 `c63a3ea`) |
+| M3 | 부서 이동에 advisory lock(한 번에 하나씩), 하위 부서 재귀 쿼리 `UNION ALL` → `UNION`, 리포트 `ancestry` 등 부모를 따라가는 루프에 방문 확인. 2026-10-20 사본 DB 재현: 동시 이동 첫 시도에 A↔B 순환, 하위 부서 쿼리가 끝나지 않고(5초 제한 취소, 이동 요청 10초 넘게 무응답), 트리 화면에서 두 부서가 사라짐 | otherClaudeCode | 진행 중 |
 | M2 | 앱 필터로 JSON 요청 1MB 제한(413), 엑셀 업로드는 8MB 유지. 운영 Caddy에 `request_body max_size 10MB` | otherClaudeCode | 고침 `5a15dba` |
 
 **병합 후 확인(2026-10-14, H1·M1·M2 함께, 사본 DB)**
