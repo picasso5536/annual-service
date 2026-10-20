@@ -176,6 +176,8 @@ class LeaveRequestServiceApprovalTest {
         lenient().when(policy.isNextPeriodReservationEnabled()).thenReturn(true);
         lenient().when(policy.allows(any())).thenReturn(true);
         lenient().when(balanceService.getOrCreate(anyLong(), anyInt())).thenReturn(balance);
+        lenient().when(balanceService.remainingWithoutCreating(anyLong(), anyInt()))
+                .thenAnswer(inv -> balance.remaining());
         lenient().when(requestRepository.sumPendingDeductedDays(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
         lenient().when(leaveTypeService.getEntity(1L)).thenReturn(연차);
         lenient().when(requestRepository.save(any(LeaveRequest.class))).thenAnswer(inv -> {
