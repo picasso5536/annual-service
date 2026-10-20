@@ -235,6 +235,24 @@ class RestoreServiceTest {
     }
 
     @Test
+    void 복원_전_백업에서_예상하지_못한_오류가_나면_화면에는_일반_문구를_감사_기록에는_원인을_남긴다() {
+        doThrow(new IllegalStateException("C:\\app\\backups\\pre_restore.dump (액세스가 거부되었습니다)"))
+                .when(backups).backup(Kind.PRE_RESTORE);
+
+        assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_RESTORE_FAILED);
+                    assertThat(e.getMessage())
+                            .isEqualTo("복원하지 않았습니다(DB 는 그대로입니다). 자세한 내용은 서버 로그를 확인하세요.")
+                            .doesNotContain("C:\\app");
+                });
+        verify(migrator, never()).migrate();
+        // 관리자가 원인을 봐야 하므로 감사 기록에는 원문 그대로(사용자 결정 2026-10-20)
+        verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
+                argThat(detail -> detail.contains("C:\\app\\backups\\pre_restore.dump")), eq(false));
+    }
+
+    @Test
     void 가져온_파일은_import_폴더에서_찾는다() {
         when(backups.resolveImport("old.dump")).thenReturn(file);
         when(backups.describe(file, true)).thenReturn(Optional.of(new BackupFile("old.dump", BACKUP_AT, 5, Kind.IMPORTED)));

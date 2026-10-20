@@ -126,6 +126,33 @@ class EmployeeExcelServiceTest {
     }
 
     @Test
+    void 파일을_읽다_라이브러리_오류가_나면_원문_대신_일반_안내를_보인다() {
+        java.io.InputStream broken = new java.io.InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("ZIP entry size is too large or invalid: C:\\Temp\\poi-sxssf-123.tmp");
+            }
+        };
+
+        assertThatThrownBy(() -> excelService.importFrom(broken))
+                .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
+                .hasMessage("엑셀 파일을 읽을 수 없습니다. .xlsx 파일인지 확인해 주세요.");
+    }
+
+    @Test
+    void 행마다_고쳐야_할_안내는_우리가_쓴_문구_그대로_남긴다() throws IOException {
+        byte[] file = 엑셀(NEW_HEADERS,
+                new String[] {"bad@company.com", "날짜틀림", "", "", "", "2024/01/02", ""},
+                new String[] {"not-an-email", "이메일틀림", "", "", "", "2024-01-02", ""});
+
+        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+
+        assertThat(result.errors()).containsExactly(
+                "2행: 입사일 형식이 올바르지 않습니다(예: 2024-03-01): 2024/01/02",
+                "3행: 이메일 형식이 아닙니다.");
+    }
+
+    @Test
     void 내보내기_양식에는_사번_열이_없다() throws IOException {
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
                 new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", "대리", "010-1111-2222",

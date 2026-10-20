@@ -170,9 +170,15 @@ public class RestoreService {
 
         if (pre == null) {
             // 복원 전 백업을 못 떠서 복원하지 않았다(DB 는 그대로)
+            // 감사 기록에는 원인을 그대로(관리자가 원인을 봐야 함). 화면에는 우리가 쓴 문구만: 예상 못 한 오류의 원문(경로·SQL 등)은
+            // 서버 로그로(자동 작업 L23 과 같은 기준)
             recordAudit(actorId, actorName, false, describe(fileName, source, check, null) + " | " + brief(failure));
-            throw failure instanceof BusinessException business ? business
-                    : new BusinessException(ErrorCode.BACKUP_RESTORE_FAILED, "복원하지 않았습니다. " + brief(failure));
+            if (failure instanceof BusinessException business) {
+                throw business;
+            }
+            log.error("[복원] 복원 전 단계에서 예상하지 못한 오류: {}", fileName, failure);
+            throw new BusinessException(ErrorCode.BACKUP_RESTORE_FAILED,
+                    "복원하지 않았습니다(DB 는 그대로입니다). 자세한 내용은 서버 로그를 확인하세요.");
         }
         String detail = describe(fileName, source, check, pre.fileName());
         if (failure != null) {
@@ -256,6 +262,8 @@ public class RestoreService {
         try {
             return backups.backup(Kind.PRE_RESTORE);
         } catch (BusinessException ex) {
+            // BackupService 의 실패 문구는 모두 우리가 쓴 것(L13 이후 pg_dump 원문은 로그에만)이라 덧붙여 알린다.
+            // 그 밖의 예외는 doRestore 에서 화면에는 일반 문구, 감사 기록에는 원문으로 남긴다
             throw new BusinessException(ErrorCode.BACKUP_RESTORE_FAILED,
                     "복원 전 백업에 실패해 복원하지 않았습니다. " + ex.getMessage());
         }

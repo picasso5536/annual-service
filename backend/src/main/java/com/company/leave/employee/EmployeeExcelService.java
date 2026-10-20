@@ -108,7 +108,10 @@ public class EmployeeExcelService {
             wb.write(out);
             return out.toByteArray();
         } catch (IOException ex) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "엑셀 생성 실패: " + ex.getMessage());
+            // 라이브러리(POI) 원문은 화면에 내보내지 않고 서버 로그에만(자동 작업 L23 과 같은 기준)
+            log.error("사용자 엑셀 만들기 실패", ex);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR,
+                    "엑셀 파일을 만들지 못했습니다. 자세한 내용은 서버 로그를 확인하세요.");
         }
     }
 
@@ -178,7 +181,9 @@ public class EmployeeExcelService {
                 }
             }
         } catch (IOException ex) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "엑셀 파일을 읽을 수 없습니다: " + ex.getMessage());
+            // 행별 안내(errors)는 우리가 쓴 문구라 그대로 두고, 파일을 읽다 난 라이브러리 원문만 로그로(open() 과 같은 문구)
+            log.warn("엑셀 파일 읽기 실패", ex);
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "엑셀 파일을 읽을 수 없습니다. .xlsx 파일인지 확인해 주세요.");
         }
         return new ImportResult(created, errors);
     }

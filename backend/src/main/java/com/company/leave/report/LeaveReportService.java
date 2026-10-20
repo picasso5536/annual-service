@@ -61,6 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LeaveReportService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LeaveReportService.class);
+
     /** 사용일 기본 칸 수. 더 많이 쓴 직원이 있으면 그만큼 늘린다. */
     static final int MIN_DAY_COLUMNS = 50;
     static final String[] HEADERS =
@@ -232,7 +234,10 @@ public class LeaveReportService {
             wb.write(out);
             return out.toByteArray();
         } catch (IOException ex) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "리포트 생성 실패: " + ex.getMessage());
+            // 라이브러리(POI) 원문은 화면에 내보내지 않고 서버 로그에만(자동 작업 L23 과 같은 기준)
+            log.error("연차현황표 엑셀 만들기 실패: {}년", year, ex);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR,
+                    "리포트 파일을 만들지 못했습니다. 자세한 내용은 서버 로그를 확인하세요.");
         }
     }
 
