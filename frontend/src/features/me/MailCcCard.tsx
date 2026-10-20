@@ -95,8 +95,7 @@ export default function MailCcCard() {
       <CardHeader>
         <CardTitle>휴가 메일 참조</CardTitle>
         <CardDescription>
-          내 휴가가 승인·등록되거나 취소가 확정되면 고른 분께 안내 메일을 보냅니다(받는 사람끼리는 주소가 보이지 않습니다).
-          담당 팀장은 원래 결과 메일을 받습니다.
+          캘린더 일정에 변화가 일어나는 이벤트가 실행될 시 지정된 사람에게 메일을 전송합니다.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">

@@ -109,7 +109,9 @@ class LeaveMessengerMailCcTest {
         messenger.approved(신청(병가), 팀장, null);
 
         List<LeaveCcMail> mails = 참조_메일();
-        assertThat(mails.get(0).text()).doesNotContain("병가").contains("휴가 구분").contains("전 직원에게 보내는 안내");
+        // 전 직원 전송에는 "참조를 고르지 않아…" 설명을 넣지 않는다
+        assertThat(mails.get(0).text()).doesNotContain("병가").contains("휴가 구분")
+                .doesNotContain("전 직원에게 보내는 안내").doesNotContain("고르지 않아");
         assertThat(mails.get(0).html()).doesNotContain("병가");
         assertThat(mails.get(1).text()).contains("병가").contains("고른 분께 보내는 안내");
     }

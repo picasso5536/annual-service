@@ -287,11 +287,12 @@ public final class LeaveMailTemplates {
      */
     public static Mail ccNotice(Info info, boolean cancelled, boolean chosen, String startDate, String baseUrl) {
         String what = cancelled ? "취소" : "승인";
-        List<String> intro = List.of(
-                cancelled ? info.applicantName() + "님의 승인된 휴가가 취소되었습니다."
-                        : info.applicantName() + "님의 휴가가 승인되었습니다.",
-                chosen ? info.applicantName() + "님이 휴가 메일 참조로 고른 분께 보내는 안내입니다."
-                        : info.applicantName() + "님이 참조를 따로 고르지 않아 전 직원에게 보내는 안내입니다.");
+        String headline = cancelled ? info.applicantName() + "님의 승인된 휴가가 취소되었습니다."
+                : info.applicantName() + "님의 휴가가 승인되었습니다.";
+        // 전 직원에게 보낼 때는 "참조를 고르지 않아…" 같은 설명을 넣지 않는다(2026-10-20 사용자)
+        List<String> intro = chosen
+                ? List.of(headline, info.applicantName() + "님이 휴가 메일 참조로 고른 분께 보내는 안내입니다.")
+                : List.of(headline);
         List<Row> rows = List.of(
                 Row.of("대상자", info.applicantName()),
                 Row.of("소속", info.departmentName() != null ? info.departmentName() : "-"),
