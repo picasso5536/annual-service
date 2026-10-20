@@ -81,7 +81,8 @@
 - [x] (조사 완료) 백엔드 라이브러리(Spring, POI 등) 알려진 취약점(CVE) 검사 — 2026-10-20 sonarQube, runtimeClasspath 133개를 OSV.dev로 조회
   - 취약: Tomcat 11.0.24(Critical 3건, 우리가 안 쓰는 Tomcat 자체 인증·security-constraint 관련이라 해당 없음), Jackson 3.1.5·2.21.5(High·Moderate. 해당하는 것은 Jackson 3 숫자 문자열 ReDoS 1건뿐이고, HR·관리자 전용 입력이며 본문 1MB 제한 안)
   - 알려진 취약점 없음: Spring Framework·Boot·Security·Session·Data, Hibernate, POI, PostgreSQL JDBC, Flyway, QueryDSL, HikariCP, logback 등
-  - 사용자 결정: Boot는 그대로 두고 Tomcat·Jackson 버전만 덮어쓰기(sonarQube 진행 중)
+  - 사용자 결정: Boot는 그대로 두고 Tomcat·Jackson 버전만 덮어쓰기 → `build.gradle.kts`의 `tomcat.version` 11.0.26, `jackson-bom.version` 3.1.7, `jackson-2-bom.version` 2.21.7 — `afbe7a3`, 병합 `a8b3da7` (sonarQube). Boot 4.1.2 이상으로 올릴 때 지운다
+  - 병합 후 확인: OSV 재조회 취약 0(143개), 백엔드 1086건, 사본 DB 기동 "Apache Tomcat/11.0.26", 로그인·연도 범위·로그인 기록·정책 저장(숫자 문자열 200, 5000자리 400)·엑셀 내보내기·실시간 연결 정상
   - 한계: compileOnly·테스트 의존성, JDK·PostgreSQL 서버·Caddy는 범위 밖
 - [ ] ❓ 운영 설치 항목(2026-10-13 보류): admin 초기 비밀번호, 앱의 DB 슈퍼유저 접속, HTTP 평문(모드 B), Caddy root, pg 클라이언트 버전
 
