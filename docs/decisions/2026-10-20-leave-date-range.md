@@ -2,7 +2,7 @@
 
 - 작성: 2026-10-20
 - 관련: [2026-10-14 취약점 분석](2026-10-14-security-review.md) M5, [할 일 목록](../security/todoList.md)
-- 상태: 결정됨, 수정은 sonarQube 세션이 진행 중
+- 상태: 고침 `1cdcd77`(병합 `eee36ce`)
 
 ## 문제
 
