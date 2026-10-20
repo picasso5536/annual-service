@@ -3,6 +3,8 @@ package com.company.leave.backup;
 import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
 import com.company.leave.batch.JobRunRecorder;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.ScheduledFuture;
@@ -103,10 +105,18 @@ public class AutoBackupScheduler {
 
     /** 백업이 성공한 뒤에만 보관 정리. 백업이 실패하면 예외가 나서 아무것도 지우지 않는다. */
     private String backupAndCleanup() {
-        BackupFile file = backupService.backup(Kind.AUTO);
-        BackupSettings settings = settingsService.current();
-        List<String> deleted = backupService.cleanupAuto(settings.getKeepMonths());
-        return summary(file, deleted);
+        try {
+            BackupFile file = backupService.backup(Kind.AUTO);
+            BackupSettings settings = settingsService.current();
+            List<String> deleted = backupService.cleanupAuto(settings.getKeepMonths());
+            return summary(file, deleted);
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            // 예상 못 한 오류의 메시지(SQL·경로 등)는 자동화 탭·알림·메일에 그대로 나가지 않게 서버 로그에만(보안 점검 L13)
+            log.error("[자동 백업] 예상 못 한 오류", ex);
+            throw new BusinessException(ErrorCode.BACKUP_FAILED, "백업에 실패했습니다. " + BackupService.SEE_SERVER_LOG);
+        }
     }
 
     /** "annual_leave_..._auto.dump (98 KB) · 보관 정리 2개 삭제: a, b" */

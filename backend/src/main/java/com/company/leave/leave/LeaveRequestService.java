@@ -970,7 +970,8 @@ public class LeaveRequestService {
 
     /**
      * 여러 묶음 금지 기간 등록의 휴가 처리({@link #planBlackouts}, 금지 기간 저장과 같은 트랜잭션). 처리 방식·알림은
-     * {@link #applyBlackout} 과 같고, 사유에는 묶음을 모두 적으며 다시 신청 안내는 어느 묶음에도 없는 근무일이 있을 때만 쓴다.
+     * {@link #applyBlackout} 과 같고, 사유에는 첫 묶음과 나머지 묶음 수를 적으며({@link #spansLabel}) 다시 신청 안내는
+     * 어느 묶음에도 없는 근무일이 있을 때만 쓴다.
      */
     @Transactional
     public BlackoutPlan applyBlackouts(String name, List<DateSpan> spans, BlackoutConflictMode mode, Long actorId) {
@@ -984,8 +985,7 @@ public class LeaveRequestService {
             return plan;
         }
         Employee actor = employeeService.getEntity(actorId);
-        String period = spans.stream().map(s -> s.startDate() + " ~ " + s.endDate())
-                .collect(Collectors.joining(", "));
+        String period = spansLabel(spans);
         String reason = BLACKOUT_REASON + " (" + name + ", " + period + ")";
         for (LeaveRequest r : plan.reject()) {
             r.reject(actor, reason, Instant.now());
@@ -999,6 +999,17 @@ public class LeaveRequestService {
             auditAfterCommit("blackout_cancel", r, "금지 기간 자동 취소: " + summary(r) + " / " + name);
         }
         return plan;
+    }
+
+    /**
+     * 여러 묶음 금지 기간을 사유·알림에 쓰는 이름: "2026-11-02 ~ 2026-11-06 외 3묶음".
+     * 묶음을 모두 늘어놓으면 15~20묶음에서 반려·취소 사유와 알림 문구(500자)를 넘어 저장이 실패했다(보안 점검 L1).
+     * 31묶음·이름 100자에서도 500자 안에 든다.
+     */
+    static String spansLabel(List<DateSpan> spans) {
+        DateSpan first = spans.get(0);
+        String label = first.startDate() + " ~ " + first.endDate();
+        return spans.size() > 1 ? label + " 외 " + (spans.size() - 1) + "묶음" : label;
     }
 
     /** 승인 때 반영한 것 되돌리기: 연차 차감 환원, 병가·공가 소멸분 환원, 캘린더 일정 삭제. */

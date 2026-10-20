@@ -250,4 +250,35 @@ class LeaveRequestServiceManyTest {
         assertThat(plan.reject()).containsExactly(걸친_휴가);
         assertThat(plan.kept()).isEmpty();
     }
+
+    @Test
+    void 금지_기간_31묶음과_100자_이름이어도_반려_사유와_알림은_500자를_넘지_않는다() {
+        // 전에는 사유에 묶음을 모두 늘어놓아 15~20묶음이면 500자(반려·취소 사유, 알림 문구 컬럼)를 넘어 저장이 실패했다(보안 점검 L1)
+        Employee 인사 = Employee.builder().email("hr@company.com").passwordHash("h").name("김".repeat(100))
+                .hireDate(입사).role(Role.HR_ADMIN).build();
+        ReflectionTestUtils.setField(인사, "id", 20L);
+        when(employeeService.getEntity(20L)).thenReturn(인사);
+        LeaveRequest 휴가 = new LeaveRequest(직원, 연차, 월, 금, new BigDecimal("5"), new BigDecimal("5"), 기간, null);
+        ReflectionTestUtils.setField(휴가, "id", 77L);
+        when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(휴가));
+        List<DateSpan> spans = java.util.stream.IntStream.range(0, DateSpan.MAX_SPANS)
+                .mapToObj(i -> 묶음(월.plusDays(2L * i), 월.plusDays(2L * i))).toList();
+        org.mockito.ArgumentCaptor<String> message = org.mockito.ArgumentCaptor.forClass(String.class);
+
+        service.applyBlackouts("가".repeat(100), spans, BlackoutConflictMode.KEEP_APPROVED, 20L);
+
+        assertThat(휴가.getStatus()).isEqualTo(LeaveRequestStatus.REJECTED);
+        assertThat(휴가.getRejectReason()).hasSizeLessThanOrEqualTo(500)
+                .contains(월 + " ~ " + 월 + " 외 30묶음").contains("가".repeat(100));
+        org.mockito.Mockito.verify(notificationService)
+                .notify(org.mockito.ArgumentMatchers.eq(10L), any(), any(), message.capture(), any());
+        assertThat(message.getValue()).hasSizeLessThanOrEqualTo(500);
+    }
+
+    @Test
+    void 금지_기간_이름표는_묶음_하나면_그_기간만_여럿이면_첫_기간과_나머지_수다() {
+        assertThat(LeaveRequestService.spansLabel(List.of(묶음(월, 금)))).isEqualTo(월 + " ~ " + 금);
+        assertThat(LeaveRequestService.spansLabel(List.of(묶음(월, 화), 묶음(목, 목), 묶음(금, 금))))
+                .isEqualTo(월 + " ~ " + 화 + " 외 2묶음");
+    }
 }

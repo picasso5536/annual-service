@@ -143,13 +143,16 @@ class BackupServiceTest {
     }
 
     @Test
-    void pg_dump가_실패하면_예외를_던지고_만들다_만_파일을_지운다() throws IOException {
-        FakeRunner runner = new FakeRunner(1, "pg_dump: error: connection failed\n");
+    void pg_dump가_실패하면_종료_코드만_알리고_출력은_내보내지_않으며_만들다_만_파일을_지운다() throws IOException {
+        // 화면·알림·메일에 DB 호스트·사용자 이름이 나가지 않게 출력은 서버 로그에만(보안 점검 L13)
+        FakeRunner runner = new FakeRunner(1, "pg_dump: error: connection to server at \"db\" (10.0.0.5), port 5432 "
+                + "failed: FATAL:  password authentication failed for user \"leave\"\n");
 
         assertThatThrownBy(() -> service(runner).backup(Kind.MANUAL))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_FAILED);
-                    assertThat(e.getMessage()).contains("종료 코드 1").contains("connection failed");
+                    assertThat(e.getMessage()).contains("종료 코드 1").contains("서버 로그")
+                            .doesNotContain("10.0.0.5").doesNotContain("password").doesNotContain("\"leave\"");
                 });
         assertThat(namesIn(dir)).containsExactly(BackupService.IMPORT_DIR);
     }
@@ -159,14 +162,14 @@ class BackupServiceTest {
         BackupProcessRunner missing = new BackupProcessRunner() {
             @Override
             public Result run(List<String> command, Map<String, String> env, Duration timeout) throws IOException {
-                throw new IOException("Cannot run program \"pg_dump\"");
+                throw new IOException("Cannot run program \"C:/secret/pgsql/bin/pg_dump\": CreateProcess error=2");
             }
         };
 
         assertThatThrownBy(() -> service(missing).backup(Kind.MANUAL))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_FAILED);
-                    assertThat(e.getMessage()).contains("app.backup.pg-bin");
+                    assertThat(e.getMessage()).contains("app.backup.pg-bin").doesNotContain("C:/secret");
                 });
         assertThat(namesIn(dir)).containsExactly(BackupService.IMPORT_DIR);
     }

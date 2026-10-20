@@ -171,6 +171,20 @@ class AutoBackupSchedulerTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void 예상_못_한_오류는_내용을_알림에_싣지_않고_서버_로그를_보라고만_알린다() {
+        when(backupService.backup(Kind.AUTO))
+                .thenThrow(new IllegalStateException("could not connect to server: db.internal:5432 user=leave"));
+        doAnswer(i -> ((Supplier<String>) i.getArgument(1)).get())
+                .when(recorder).run(eq(JobRunRecorder.BACKUP_AUTO), any());
+
+        scheduler.runAuto();
+
+        verify(messenger).autoBackupFailed("백업에 실패했습니다. 자세한 내용은 서버 로그를 확인하세요.");
+        verify(backupService, never()).cleanupAuto(anyInt());
+    }
+
+    @Test
     void 복원_중에는_자동_백업을_건너뛰고_기록만_남긴다() {
         maintenance.begin();
 
