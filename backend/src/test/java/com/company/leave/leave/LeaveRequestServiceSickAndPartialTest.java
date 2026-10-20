@@ -635,6 +635,54 @@ class LeaveRequestServiceSickAndPartialTest {
         }
 
         @Test
+        @DisplayName("승인할 때 그해 승인된 같은 규정이 횟수만큼 있으면 인사관리자도 승인할 수 없다")
+        void 승인할_때_승인된_횟수를_다시_세어_채웠으면_막는다() {
+            LeaveRequest 두번째 = 생일_반차_신청();
+            when(requestRepository.countSpecialRuleUses(eq(EMP), eq(4L), eq(승인된_상태), eq(JAN_1), eq(DEC_31)))
+                    .thenReturn(1L);
+
+            assertThatThrownBy(() -> service.approve(두번째.getId(), ADMIN))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT);
+                        assertThat(ex.getMessage()).isEqualTo("생일 반차은(는) 1년(1~12월)에 1회까지 쓸 수 있습니다. "
+                                + "홍길동님은 2027년에 이미 1회 승인되어 이 신청은 승인할 수 없습니다.");
+                    });
+            assertThat(두번째.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            verify(calendarEventRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("승인 때는 승인·취소 요청 중만 세어, 결재 대기끼리는 먼저 승인하는 건이 쓴다")
+        void 승인할_때는_결재_대기를_세지_않는다() {
+            LeaveRequest request = 생일_반차_신청();
+
+            service.approve(request.getId(), ADMIN);
+
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+            verify(requestRepository).countSpecialRuleUses(eq(EMP), eq(4L), eq(승인된_상태), eq(JAN_1), eq(DEC_31));
+        }
+
+        @Test
+        void 횟수_제한이_없는_규정은_승인할_때도_세지_않는다() {
+            LeaveRequest request = 경조사_신청(TUE, TUE, 자녀_결혼.getId());
+
+            service.approve(request.getId(), ADMIN);
+
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+            verify(requestRepository, never()).countSpecialRuleUses(any(), any(), any(), any(), any());
+        }
+
+        private static final java.util.Set<LeaveRequestStatus> 승인된_상태 =
+                java.util.EnumSet.of(LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
+
+        /** 신청 때는 횟수가 남아 결재 대기로 저장된 생일 반차(연 1회) */
+        private LeaveRequest 생일_반차_신청() {
+            LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), TUE,
+                    TUE, "생일", null, null, 생일_연1회.getId(), HalfDayPart.AM));
+            return saved.get(response.id());
+        }
+
+        @Test
         void 반일_규정은_오전_오후를_고르면_반차로_신청된다() {
             LeaveRequestDtos.Response response = service.create(EMP,
                     new LeaveRequestDtos.Create(경조사.getId(), TUE, TUE, "생일", null, null, 생일.getId(), HalfDayPart.AM));
