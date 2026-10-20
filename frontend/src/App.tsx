@@ -50,14 +50,15 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="calendar" element={<CalendarPage />} />
             <Route path="my-leaves" element={<MyLeavesPage />} />
-            <Route path="me" element={<MyInfoPage />} />
+            <Route path="settings" element={<MyInfoPage />} />
+            {/* 예전 주소("내 정보")는 개인 설정으로 */}
+            <Route path="me" element={<Navigate to="/settings" replace />} />
           </Route>
         </Route>
 
         <Route element={<ProtectedRoute roles={["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"]} />}>
           <Route element={<AppLayout />}>
             <Route path="approvals" element={<ApprovalsPage />} />
-            <Route path="team" element={<TeamPage />} />
             <Route path="team" element={<TeamPage />} />
           </Route>
         </Route>

@@ -22,7 +22,8 @@ public class RealtimeChangeInterceptor implements HandlerInterceptor {
     public static final String CLIENT_ID_HEADER = "X-Client-Id";
 
     private static final Set<String> MUTATING = Set.of("POST", "PUT", "PATCH", "DELETE");
-    private static final List<String> PERSONAL = List.of("/api/notifications", "/api/employees/me/password");
+    private static final List<String> PERSONAL = List.of("/api/notifications", "/api/employees/me/password",
+            "/api/employees/me/mail-cc");
 
     private final RealtimeHub hub;
 

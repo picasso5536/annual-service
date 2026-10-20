@@ -921,7 +921,7 @@ public class LeaveRequestService {
     /**
      * 확정 취소 공통 처리: 잔액 환원 + 캘린더 일정 삭제 + 상태 CANCELLED + 안내.
      * 다른 사람이 처리했으면 신청자에게 취소 승인 안내(담당 팀장은 참조), 신청자 본인이 처리했으면(인사관리자의 본인 휴가)
-     * 담당 팀장에게만 안내한다. 처리한 사람이 그 팀장이면 팀장 안내는 생략.
+     * 담당 팀장에게만 안내한다. 처리한 사람이 그 팀장이면 팀장 안내는 생략. 휴가 메일 참조 안내는 어느 경우든 messenger 가 보낸다.
      */
     private void finalizeCancel(LeaveRequest request, Employee actor) {
         restoreAndClearCalendar(request);
@@ -929,8 +929,8 @@ public class LeaveRequestService {
         Employee lead = informedLead(request, actor);
         if (!actor.getId().equals(request.getEmployee().getId())) {
             messenger.cancelApproved(request, actor, lead);
-        } else if (lead != null) {
-            messenger.leadCancelledInfo(request, lead, actor);
+        } else {
+            messenger.leadCancelledInfo(request, lead, actor); // 팀장이 없으면(null) 참조 안내만
         }
     }
 

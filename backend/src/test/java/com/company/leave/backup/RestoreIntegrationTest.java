@@ -124,7 +124,7 @@ class RestoreIntegrationTest {
         assertThat(blackoutNames()).containsExactly("원래 데이터");
         assertThat(result.fromVersion()).isEqualTo("8");
         assertThat(result.toVersion()).isEqualTo(latestVersion());
-        assertThat(result.migrationsApplied()).isEqualTo(Integer.parseInt(latestVersion()) - 8);
+        assertThat(result.migrationsApplied()).isEqualTo(migrationsAfter(8));
         // 백업에 없던 V9 표(V10 에서 보관 기간 칸으로 바뀜)는 지워졌다가 마이그레이션으로 기본값과 함께 다시 생김
         assertThat(jdbc.queryForObject("SELECT enabled FROM backup_settings", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("SELECT keep_months FROM backup_settings", Integer.class)).isEqualTo(6);
@@ -234,5 +234,15 @@ class RestoreIntegrationTest {
                 .map(info -> info.getVersion().getVersion())
                 .max(java.util.Comparator.comparingInt(Integer::parseInt))
                 .orElseThrow();
+    }
+
+    /**
+     * 코드에 들어 있는 마이그레이션 중 version 보다 뒤인 것의 수. 번호가 비어 있을 수 있어(여러 작업이 번호를 미리 나눠
+     * 쓰면 앞 번호 없이 뒷 번호가 먼저 들어온다) "마지막 번호 − version" 으로 세지 않는다.
+     */
+    private int migrationsAfter(int version) {
+        return (int) java.util.Arrays.stream(flyway.info().all())
+                .filter(info -> Integer.parseInt(info.getVersion().getVersion()) > version)
+                .count();
     }
 }

@@ -1,6 +1,14 @@
 import { api, unwrap } from "./client";
 import type { Employee, EmployeeStatus, Page, Role } from "@/types";
 
+/** 휴가 메일 참조로 고르는 직원 */
+export interface MailCcPerson {
+  id: number;
+  name: string;
+  departmentName: string | null;
+  position: string | null;
+}
+
 export interface EmployeeCreate {
   email: string;
   name: string;
@@ -44,6 +52,12 @@ export const employeeApi = {
     unwrap<Employee>(api.put("/employees/me/profile", body)),
   changeMyPassword: (currentPassword: string, newPassword: string) =>
     unwrap<void>(api.patch("/employees/me/password", { currentPassword, newPassword })),
+  /** 개인 설정 › 휴가 메일 참조: 내가 고른 사람(비어 있으면 재직자 전체에게 보냄) */
+  myMailCc: () => unwrap<MailCcPerson[]>(api.get("/employees/me/mail-cc")),
+  saveMyMailCc: (ccEmployeeIds: number[]) =>
+    unwrap<MailCcPerson[]>(api.put("/employees/me/mail-cc", { ccEmployeeIds })),
+  /** 참조로 고를 수 있는 직원(재직자, 본인·관리 전용 계정 제외) */
+  mailCcCandidates: () => unwrap<MailCcPerson[]>(api.get("/employees/me/mail-cc/candidates")),
   exportUrl: "/api/employees/export",
   importExcel: (file: File) => {
     const form = new FormData();

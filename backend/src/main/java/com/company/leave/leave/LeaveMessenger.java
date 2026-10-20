@@ -1,10 +1,12 @@
 package com.company.leave.leave;
 
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.mailcc.MailCcService;
 import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.mail.AccountMailProperties;
+import com.company.leave.mail.LeaveCcMail;
 import com.company.leave.mail.LeaveMail;
 import com.company.leave.mail.LeaveMailTemplates;
 import com.company.leave.mail.LeaveMailTemplates.Handler;
@@ -20,6 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -37,12 +40,21 @@ public class LeaveMessenger {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final AccountMailProperties mailProperties;
+    /** 휴가 메일 참조(개인 설정). 없으면(단위 테스트) 참조 안내를 보내지 않는다 */
+    private final MailCcService mailCc;
 
     public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
                           AccountMailProperties mailProperties) {
+        this(notificationService, eventPublisher, mailProperties, null);
+    }
+
+    @Autowired
+    public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
+                          AccountMailProperties mailProperties, MailCcService mailCc) {
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
         this.mailProperties = mailProperties;
+        this.mailCc = mailCc;
     }
 
     /** 신청 접수: 신청자에게 접수 안내, 결재자에게 결재 요청. */
@@ -63,6 +75,7 @@ public class LeaveMessenger {
         notify(lead, "LEAVE_APPROVED_INFO", "팀원 휴가 승인",
                 r.getEmployee().getName() + "님의 " + summary(r) + " · " + by.title() + " 승인", "/calendar");
         mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.approved(info(r), domain(), baseUrl(), by));
+        ccNotice(r, false, lead, approver);
     }
 
     /** 반려: 신청자. */
@@ -119,6 +132,7 @@ public class LeaveMessenger {
                 summary(r) + " · " + by.title(), "/my-leaves");
         notify(lead, "LEAVE_CANCELLED_INFO", "팀원 휴가 취소", cancelledInfo(r, by), "/calendar");
         mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.cancelApproved(info(r), domain(), baseUrl(), by));
+        ccNotice(r, true, lead, approver);
     }
 
     /** 취소 요청 반려: 신청자. */
@@ -129,11 +143,15 @@ public class LeaveMessenger {
                 LeaveMailTemplates.cancelRejected(info(r), domain(), baseUrl(), by, reason));
     }
 
-    /** 신청자 본인이 처리한 확정 취소(신청자에게 갈 메일이 없음): 담당 팀장에게만 안내. */
+    /**
+     * 신청자 본인이 처리한 확정 취소(신청자에게 갈 메일이 없음): 담당 팀장에게만 안내(팀장이 없으면 null).
+     * 캘린더가 바뀌므로 참조 안내는 팀장이 없어도 보낸다.
+     */
     public void leadCancelledInfo(LeaveRequest r, Employee lead, Employee actor) {
         Handler by = handler(actor);
-        deliver(List.of(lead), "LEAVE_CANCELLED_INFO", "팀원 휴가 취소", cancelledInfo(r, by),
+        deliver(java.util.Collections.singletonList(lead), "LEAVE_CANCELLED_INFO", "팀원 휴가 취소", cancelledInfo(r, by),
                 "/calendar", LeaveMailTemplates.leadCancelledInfo(info(r), domain(), baseUrl(), by));
+        ccNotice(r, true, lead, actor);
     }
 
     /** 인사관리자 강제 취소: 신청자, 담당 팀장은 참조. */
@@ -146,6 +164,7 @@ public class LeaveMessenger {
                 r.getEmployee().getName() + "님의 " + summary(r) + " · " + by.title() + "에 의해 강제 취소", "/calendar");
         mailWithLeadCc(r.getEmployee(), lead,
                 LeaveMailTemplates.forceCancelled(info(r), domain(), baseUrl(), by, reason));
+        ccNotice(r, true, lead, hr);
     }
 
     /**
@@ -164,6 +183,7 @@ public class LeaveMessenger {
                 "/calendar");
         mailWithLeadCc(r.getEmployee(), lead,
                 LeaveMailTemplates.blackoutCancelled(info(r), domain(), baseUrl(), by, period, reason, canReapply));
+        ccNotice(r, true, lead, actor);
     }
 
     /** 인사관리자 강제 등록(바로 승인): 신청자, 담당 팀장은 참조. */
@@ -174,6 +194,38 @@ public class LeaveMessenger {
         notify(lead, "LEAVE_APPROVED_INFO", "팀원 휴가 등록",
                 r.getEmployee().getName() + "님의 " + summary(r) + " · " + by.title() + " 등록", "/calendar");
         mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.registered(info(r), domain(), baseUrl(), by));
+        ccNotice(r, false, lead, hr);
+    }
+
+    /**
+     * 휴가 참조 안내(개인 설정 › 휴가 메일 참조): 캘린더가 바뀌는 일(승인·등록·확정 취소·강제 취소·금지 기간 자동 취소)에만
+     * 부른다. 신청자가 고른 사람(없으면 재직자 전원)에게 숨은 참조 한 통. 결과 메일을 이미 받는 담당 팀장과 처리한 사람은 뺀다.
+     * "동료에게 종류 숨기기" 종류는 고르지 않아 전원에게 갈 때만 "휴가"로 쓴다(직접 고른 사람에게는 그대로).
+     */
+    private void ccNotice(LeaveRequest r, boolean cancelled, Employee lead, Employee actor) {
+        if (mailCc == null) {
+            return;
+        }
+        Set<Long> exclude = new HashSet<>();
+        if (lead != null) {
+            exclude.add(lead.getId());
+        }
+        if (actor != null) {
+            exclude.add(actor.getId());
+        }
+        MailCcService.Recipients recipients = mailCc.recipientsFor(r.getEmployee(), exclude);
+        if (recipients.people().isEmpty()) {
+            return;
+        }
+        Info info = info(r);
+        if (!recipients.chosen() && r.getLeaveType().isHiddenFromCoworkers()) {
+            info = new Info(info.requestId(), info.createdEpochMillis(), info.applicantName(), info.departmentName(),
+                    LeaveMailTemplates.HIDDEN_LEAVE_LABEL, info.period(), info.amount(), null);
+        }
+        LeaveMailTemplates.Mail mail = LeaveMailTemplates.ccNotice(info, cancelled, recipients.chosen(),
+                r.getStartDate().toString(), baseUrl());
+        eventPublisher.publishEvent(new LeaveCcMail(recipients.people().stream().map(Employee::getEmail).toList(),
+                mail.subject(), mail.content().text(), mail.content().html()));
     }
 
     /**
@@ -191,6 +243,16 @@ public class LeaveMessenger {
         deliver(approvers, "LEAVE_APPROVED_INFO", "팀원 휴가 자동 승인",
                 withApplicant(r) + " · 자동 승인(" + setting + ")", "/calendar",
                 LeaveMailTemplates.autoApprovedInfo(info, domain(), baseUrl(), by, setting));
+        Employee decider = deciderOf(approvers);
+        ccNotice(r, false, decider, decider);
+    }
+
+    /**
+     * 자동 승인·취소 자동 승인의 결재자: 안내를 받는 팀장(본인 설정이면 없음). 참조 안내에서 빼는 담당 팀장이자 처리한 사람이다.
+     * 팀장 없는 부서는 자동 승인이 없어 결재자는 많아야 한 명이다.
+     */
+    private static Employee deciderOf(Collection<Employee> approvers) {
+        return approvers.stream().filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     /**
@@ -219,6 +281,8 @@ public class LeaveMessenger {
                 r.getEmployee().getName() + "님의 " + r.getLeaveType().getName() + "(" + period(r)
                         + ") 사용이 취소되었습니다. · 취소 자동 승인(" + setting + ")", "/calendar",
                 LeaveMailTemplates.autoCancelledInfo(info, domain(), baseUrl(), by, setting, r.getCancelReason()));
+        Employee decider = deciderOf(approvers);
+        ccNotice(r, true, decider, decider);
     }
 
     // --- 공통 ---

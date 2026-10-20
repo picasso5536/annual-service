@@ -391,6 +391,16 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **실패해도 요청은 성공**: 메일 서버가 느리거나 실패해도 신청·승인 같은 요청은 성공한다. 저장이 취소되면 메일도 나가지 않는다.
 - **공통 틀**: 모든 메일은 `MailLayout` 을 쓴다(제목, 표, 버튼 링크).
 
+**휴가 메일 참조 = 캘린더가 바뀌는 사건마다 `LeaveMessenger` 가 신청자가 고른 사람(없으면 재직자 전원)에게 숨은 참조 안내 한 통을 따로 보내는 방식이다.** (2026-10-20, 개인 설정)
+
+- **저장**: `employee_mail_cc(employee_id, cc_employee_id)`(V16). PK 두 칸, 본인 금지 CHECK, 직원 행을 지우면 함께 지움. 퇴사자 행은 지우지 않고 조회 때 뺀다(복직하면 다시 받음). 키뿐인 표라 엔티티 없이 `MailCcRepository`(JdbcTemplate).
+- **API**: `GET·PUT /api/employees/me/mail-cc`, `GET /api/employees/me/mail-cc/candidates`. 로그인한 본인 것만(주소에 다른 사람 ID 가 없다). 최대 200명. 저장은 실시간 신호를 본인에게만(`RealtimeChangeInterceptor.PERSONAL`).
+- **받는 사람**(`MailCcService.recipientsFor`): 받을 수 있는 사람 = 재직·관리 전용 계정 아님·메일 주소 있음. 고른 사람 중 받을 수 있는 사람이 있으면 그들(chosen), 없으면 재직자 전원. 그다음 담당 팀장(결과 메일 참조로 이미 받음)·처리한 사람을 뺀다. 고른 사람이 팀장뿐이면 아무에게도 안 보낸다(전원으로 넓히지 않음).
+- **보내는 사건**: `approved`·`registered`·`cancelApproved`·`leadCancelledInfo`(본인 확정 취소, 팀장이 없어도)·`forceCancelled`·`blackoutCancelled` 끝에서 `ccNotice` 한 줄. 신청·반려·취소 요청·취소 반려·철회·대기 강제 취소·금지 기간 자동 반려는 보내지 않는다. 자동 승인(§11-3)은 `approved`·`cancelApproved` 를 거치지 않아 `autoApproved`·`autoCancelApproved` 끝에서 따로 부른다(빼는 사람 = 안내를 받는 결재 팀장, 본인 설정이면 없음). 날짜가 지나 자동 취소한 결재 대기(`expiredPending`)는 캘린더가 바뀌지 않아 보내지 않는다.
+- **숨김 종류**: `LeaveType.hiddenFromCoworkers`(L15) 종류는 chosen 이 아닐 때만 종류를 "휴가"로(경조사 규정 이름도 뺌). 제목에는 종류를 넣지 않고, 신청 사유는 본문에도 없다.
+- **발송**: `LeaveCcMail` 이벤트 → `LeaveMailService.onLeaveCcMail`. 받는 사람 칸은 보내는 주소, 실제 받는 사람은 BCC(공지 메일과 같은 방식). 한 명씩 보내면 전원일 때 사건마다 수십 통이고, 표에 수신자 줄을 넣는 개인화가 필요 없다. 결재 대화(Message-ID)에는 묶지 않는다. 메일 기록 종류 "휴가 참조 메일".
+- **테스트**: `MailCcServiceTest`(고른 사람만·전원·퇴사자·관리 계정·팀장 빼기), `LeaveMessengerMailCcTest`(보내는/안 보내는 사건, 숨김, 자동 승인·취소 자동 승인), `MailCcControllerAccessTest`, `MailCcRepositoryIntegrationTest`(V16), `LeaveMailServiceTest`(BCC).
+
 **화면 알림 = DB에 알림을 저장하고, 상단 종 아이콘이 1분마다(보이는 탭만) 새로 불러오는 방식이다.** 실시간 신호(§6)가 오면 바로 불러온다. 알림의 `type`·`link` 가 버튼과 제목 색을 정한다.
 
 관련 코드: `mail/*MailService`, `leave/LeaveMessenger`, `notification/`, `components/NotificationBell.tsx`

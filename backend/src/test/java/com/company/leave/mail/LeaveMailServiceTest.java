@@ -119,6 +119,34 @@ class LeaveMailServiceTest {
                 .doesNotThrowAnyException();
     }
 
+    // --- 휴가 참조 안내(개인 설정 › 휴가 메일 참조) ---
+
+    @Test
+    void 참조_안내는_받는_사람끼리_주소가_보이지_않게_숨은_참조_한_통으로_보내고_메일_기록에_남긴다() throws Exception {
+        MailRecorder recorder = mock(MailRecorder.class);
+        LeaveMailService withRecorder = new LeaveMailService(sender,
+                new AccountMailProperties("no-reply@company.com", "http://localhost"), recorder);
+
+        withRecorder.onLeaveCcMail(new LeaveCcMail(List.of("c@company.com", "d@company.com"),
+                "[연차관리] 홍길동님 휴가 승인 안내 (2026-11-03)", "본문", "<p>본문</p>"));
+
+        MimeMessage sent = sent();
+        assertThat(sent.getRecipients(Message.RecipientType.TO))
+                .extracting(a -> ((InternetAddress) a).getAddress()).containsExactly("no-reply@company.com");
+        assertThat(sent.getRecipients(Message.RecipientType.CC)).isNull();
+        assertThat(sent.getRecipients(Message.RecipientType.BCC))
+                .extracting(a -> ((InternetAddress) a).getAddress()).containsExactly("c@company.com", "d@company.com");
+        verify(recorder).record(LeaveMailService.CC_KIND, List.of("c@company.com", "d@company.com"), List.of(),
+                "[연차관리] 홍길동님 휴가 승인 안내 (2026-11-03)", null);
+    }
+
+    @Test
+    void 참조_안내를_받을_사람이_없으면_보내지_않는다() {
+        service.onLeaveCcMail(new LeaveCcMail(List.of(), "제목", "본문", "<p>본문</p>"));
+
+        verify(sender, never()).send(any(MimeMessage.class));
+    }
+
     private MimeMessage sent() {
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(sender).send(captor.capture());

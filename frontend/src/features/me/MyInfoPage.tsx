@@ -14,6 +14,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { ChangePasswordForm } from "@/features/auth/ChangePasswordForm";
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABEL, type Me } from "@/types";
+import MailCcCard from "./MailCcCard";
 
 // 서버 검증과 동일: 이름 필수(100자), 직급 50자, 전화번호 30자
 const profileSchema = z.object({
@@ -109,7 +110,7 @@ export default function MyInfoPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">내 정보</h1>
+        <h1 className="text-2xl font-bold">개인 설정</h1>
         <p className="text-sm text-muted-foreground">{user?.email}</p>
       </div>
 
@@ -168,6 +169,8 @@ export default function MyInfoPage() {
           />
         </CardContent>
       </Card>
+
+      <MailCcCard />
     </div>
   );
 }

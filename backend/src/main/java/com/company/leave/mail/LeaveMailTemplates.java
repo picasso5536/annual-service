@@ -271,6 +271,39 @@ public final class LeaveMailTemplates {
         return reply(info, Thread.APPROVER, domain, content);
     }
 
+    // --- 참조 안내(개인 설정 › 휴가 메일 참조) ---
+
+    /** 참조 안내에서 종류를 가릴 때 쓰는 이름(동료 캘린더의 가린 표시와 같다) */
+    public static final String HIDDEN_LEAVE_LABEL = "휴가";
+
+    /**
+     * 휴가 참조 안내: 신청자가 고른 사람(또는 고르지 않아 재직자 전원)에게 숨은 참조 한 통으로. 결재 대화와 따로 새 메일이다.
+     * 제목에는 휴가 종류를 넣지 않는다(메일 목록에서 종류가 보이지 않게). 사유도 넣지 않는다.
+     *
+     * @param info      휴가 정보. 종류를 가릴 때는 leaveLabel 이 {@link #HIDDEN_LEAVE_LABEL}
+     * @param cancelled 확정 취소면 true, 승인·등록이면 false
+     * @param chosen    신청자가 직접 고른 사람에게 보내면 true, 고르지 않아 재직자 전원에게 보내면 false
+     * @param startDate 캘린더 바로가기에 쓸 시작일(yyyy-MM-dd)
+     */
+    public static Mail ccNotice(Info info, boolean cancelled, boolean chosen, String startDate, String baseUrl) {
+        String what = cancelled ? "취소" : "승인";
+        List<String> intro = List.of(
+                cancelled ? info.applicantName() + "님의 승인된 휴가가 취소되었습니다."
+                        : info.applicantName() + "님의 휴가가 승인되었습니다.",
+                chosen ? info.applicantName() + "님이 휴가 메일 참조로 고른 분께 보내는 안내입니다."
+                        : info.applicantName() + "님이 참조를 따로 고르지 않아 전 직원에게 보내는 안내입니다.");
+        List<Row> rows = List.of(
+                Row.of("대상자", info.applicantName()),
+                Row.of("소속", info.departmentName() != null ? info.departmentName() : "-"),
+                Row.of("휴가 구분", info.leaveLabel()),
+                Row.of("휴가 기간", info.period() + " (" + info.amount() + ")"),
+                Row.strong("처리 상태", cancelled ? "취소 완료" : "승인 완료"));
+        Content content = new Content("휴가 " + what + " 안내", intro, List.of(), rows, CALENDAR,
+                MailLayout.url(baseUrl, "/calendar?date=" + startDate));
+        String subject = PREFIX + info.applicantName() + "님 휴가 " + what + " 안내 (" + info.period() + ")";
+        return new Mail(subject, content, null, null, List.of());
+    }
+
     /** 담당 팀장이 참조로 함께 받는 메일에 팀장용 바로가기(캘린더)를 덧붙인다. */
     public static Content withLeadLink(Content content, String baseUrl) {
         return content.withLink(CALENDAR, MailLayout.url(baseUrl, "/calendar"));

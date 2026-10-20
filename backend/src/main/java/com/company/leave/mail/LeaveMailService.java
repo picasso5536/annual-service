@@ -55,6 +55,41 @@ public class LeaveMailService {
         return mail.cc().isEmpty() ? "" : " (참조 " + mail.cc() + ")";
     }
 
+    /**
+     * 휴가 참조 안내(개인 설정 › 휴가 메일 참조). 공지 메일처럼 받는 사람 칸에는 보내는 주소를, 실제 받는 사람은 숨은 참조로
+     * 넣어 한 통만 보낸다: 재직자 전원에게 갈 수 있어 한 명씩 보내면 사건마다 수십 통이 되고, 받는 사람끼리 주소가 보이면 안 된다.
+     * 결재 대화(Message-ID)에는 묶지 않는다(받는 사람이 그 대화를 갖고 있지 않다).
+     */
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onLeaveCcMail(LeaveCcMail mail) {
+        if (mail.bcc().isEmpty()) {
+            return;
+        }
+        try {
+            mailSender.send(toMimeMessage(mail));
+            log.info("[휴가 참조 메일] 발송 완료: {} → {}명", mail.subject(), mail.bcc().size());
+            recorder.record(CC_KIND, mail.bcc(), java.util.List.of(), mail.subject(), null);
+        } catch (MailException | MessagingException ex) {
+            log.warn("[휴가 참조 메일] 발송 실패: {} → {}명 ({})", mail.subject(), mail.bcc().size(), ex.getMessage());
+            recorder.record(CC_KIND, mail.bcc(), java.util.List.of(), mail.subject(), ex.getMessage());
+        }
+    }
+
+    /** 메일 기록(이벤트 로그)에 남는 종류 이름 */
+    static final String CC_KIND = "휴가 참조 메일";
+
+    MimeMessage toMimeMessage(LeaveCcMail mail) throws MessagingException {
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setFrom(properties.from());
+        helper.setTo(properties.from());
+        helper.setBcc(mail.bcc().toArray(String[]::new));
+        helper.setSubject(mail.subject());
+        helper.setText(mail.text(), mail.html());
+        return message;
+    }
+
     MimeMessage toMimeMessage(LeaveMail mail) throws MessagingException {
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
