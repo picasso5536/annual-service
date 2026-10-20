@@ -190,11 +190,12 @@ public class LeavePolicy extends BaseTimeEntity {
      * @throws IllegalArgumentException 시기가 범위를 벗어나거나 켰는데 시기가 없을 때
      */
     public void applyAutomation(boolean promotionEnabled, Collection<Integer> months) {
-        List<Integer> sorted = (months == null ? List.<Integer>of() : months).stream()
-                .distinct().sorted(Comparator.reverseOrder()).toList();
-        if (sorted.stream().anyMatch(m -> m == null || m < 1 || m > 6)) {
+        Collection<Integer> given = months == null ? List.of() : months;
+        // 정렬보다 먼저 검사한다: null 이 섞이면 정렬에서 NullPointerException(500)이 났다(보안 점검 L2)
+        if (given.stream().anyMatch(m -> m == null || m < 1 || m > 6)) {
             throw new IllegalArgumentException("발송 시기는 사용 기한 1~6개월 전 중에서 고를 수 있습니다.");
         }
+        List<Integer> sorted = given.stream().distinct().sorted(Comparator.reverseOrder()).toList();
         if (sorted.isEmpty()) {
             throw new IllegalArgumentException("발송 시기를 하나 이상 골라 주세요.");
         }

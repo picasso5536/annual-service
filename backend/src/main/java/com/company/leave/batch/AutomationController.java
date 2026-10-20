@@ -29,7 +29,8 @@ public class AutomationController {
     }
 
     /** @param promotionMonths 발송 시기: 사용 기한 몇 개월 전(1~6, 하나 이상) */
-    public record PromotionRequest(@NotNull Boolean promotionEnabled, @NotNull List<Integer> promotionMonths) {
+    public record PromotionRequest(@NotNull Boolean promotionEnabled,
+                                   @NotNull List<@NotNull Integer> promotionMonths) {
     }
 
     @Operation(summary = "자동 작업 목록·마지막 실행 결과, 연차 촉진 자동 발송 설정과 지금 기준 발송 예정 대상")
