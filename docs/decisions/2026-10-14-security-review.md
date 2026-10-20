@@ -23,9 +23,9 @@
 | L4 | 이월 기능을 없앰: 남은 연차는 기산일에 항상 소멸, 당겨쓴 연차만 새 기간에서 갚음([결정 기록](2026-10-20-no-carryover.md)) | otherClaudeCode | 고침 `25d8c96`·`5217e56` (병합 `a589936`) |
 | L3·L7 | 2026-10-20 사용자: 넘김(L3은 여러 날짜 선택의 부작용, L7은 로그인된 세션이 있어야 하고 위험 낮음) | - | 안 함 |
 | L5 | ① 신청·강제 등록·승인 때 직원 단위 advisory lock ② 승인 때 연간 횟수 다시 세기. ③ 횟수 없는 규정은 정책 설정으로 | sonarQube | 고침 `887884d` (병합 `fcb10a1`) |
-| L15 | 휴가 종류에 '비공개' 표시(V15 마이그레이션), 병가·경조사는 기본 비공개 | otherClaudeCode | 진행 중 |
+| L15 | 휴가 종류에 '동료에게 종류 숨기기'(V15 `hidden_from_coworkers`), 병가·경조사는 기본 켬 | otherClaudeCode | 고침 `17bebfb` (병합 `386f86c`) |
 | L16 | 2026-10-20 사용자: 직원이 자기 이름·직위를 바꾸는 것은 의도한 동작으로 그대로 | - | 안 함 |
-| L18 | axios만 고친 1.x로. react-router는 6.x 고친 버전 유무 조사 후 결정 | sonarQube | 진행 중 |
+| L18 | axios 1.20.0, react-router 6.30.6(7은 안 올림, 남은 GHSA-wrjc는 `safeReturnPath`로 막힘) | sonarQube | 고침 `f36d007`·`8ce9554` (병합 `12e9c5c`·`7c4e3eb`) |
 | M2 | 앱 필터로 JSON 요청 1MB 제한(413), 엑셀 업로드는 8MB 유지. 운영 Caddy에 `request_body max_size 10MB` | otherClaudeCode | 고침 `5a15dba` |
 
 **병합 후 확인(2026-10-14, H1·M1·M2 함께, 사본 DB)**
