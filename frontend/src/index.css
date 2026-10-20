@@ -104,3 +104,34 @@
 .calendar-equal-rows .fc .fc-daygrid-body tr {
   height: var(--calendar-row-height);
 }
+/* 캘린더 화면 달력(데스크톱): 날짜 숫자는 칸 왼쪽 위, 오늘 칸은 연한 회색, 일정은 둥근 막대. 달력 고르기 창은 그대로 */
+.calendar-board .fc {
+  --fc-today-bg-color: hsl(var(--muted));
+}
+.calendar-board .fc .fc-scrollgrid {
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+.calendar-board .fc .fc-col-header-cell-cushion {
+  padding: 8px 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.calendar-board .fc .fc-daygrid-day-top {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+.calendar-board .fc .fc-daygrid-day-number {
+  padding: 6px 10px 2px;
+  font-size: 0.8rem;
+}
+.calendar-board .fc .fc-day-today .fc-daygrid-day-number {
+  font-weight: 700;
+}
+.calendar-board .fc .fc-daygrid-event {
+  margin: 1px 4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
