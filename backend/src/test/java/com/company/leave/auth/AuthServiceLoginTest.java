@@ -252,7 +252,57 @@ class AuthServiceLoginTest {
 
         verify(auditService).record(isNull(), eq("My*** (없는 아이디)"), eq("LOGIN"), eq("auth"), isNull(),
                 eq("로그인 실패: My*** (없는 아이디) · IP " + IP), eq(false));
+    }
+
+    // --- 없는 아이디의 @ 뒤, 제어 문자(보안 점검 L8) ---
+
+    @Test
+    void 없는_아이디에_골뱅이가_있으면_뒤쪽도_가린다() {
+        assertThat(authService.loginIdForLog("nobody@gmail.com").actor()).isEqualTo("no***@***");
+        assertThat(authService.loginIdForLog("x@ 관리자가 승인함").actor()).isEqualTo("x***@***");
+        assertThat(authService.loginIdForLog("a@b@company.com").actor()).isEqualTo("a***@***");
+    }
+
+    @Test
+    void 직원_이메일에_쓰는_회사_도메인이면_뒤쪽은_그대로_둔다() {
+        when(employeeRepository.existsByEmailEndingWithIgnoreCase("@company.com")).thenReturn(true);
+
         assertThat(authService.loginIdForLog("nobody@company.com").actor()).isEqualTo("no***@company.com");
+        assertThat(authService.loginIdForLog("nobody@company.com").label()).isEqualTo("no***@company.com");
+    }
+
+    @Test
+    void 비밀번호처럼_생긴_값은_골뱅이_앞뒤를_모두_가리고_도메인_조회도_하지_않는다() {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("Spring@2026!", "x"), request, response))
+                .isInstanceOf(BusinessException.class);
+
+        verify(auditService).record(isNull(), eq("Sp***@***"), eq("LOGIN"), eq("auth"), isNull(),
+                eq("로그인 실패: Sp***@*** · IP " + IP), eq(false));
+        // 도메인에 쓸 수 없는 글자(!)가 있으면 회사 도메인인지 묻지도 않는다
+        verify(employeeRepository, never()).existsByEmailEndingWithIgnoreCase(anyString());
+    }
+
+    @Test
+    void 제어_문자는_기록에서_지운다() {
+        when(employeeRepository.existsByEmailEndingWithIgnoreCase("@company.com")).thenReturn(true);
+
+        assertThat(authService.loginIdForLog("\nx\r\n@company.com").actor()).isEqualTo("x***@company.com");
+        assertThat(authService.loginIdForLog("ab‮cd\u0000").actor()).isEqualTo("ab*** (없는 아이디)");
+        assertThat(authService.loginIdForLog("a\tb@com\npany.com").actor()).isEqualTo("ab***@company.com");
+    }
+
+    @Test
+    void 있는_계정은_이름과_아이디를_그대로_남기되_이름의_줄바꿈은_지운다() {
+        Employee 직원 = 직원(EmployeeStatus.ACTIVE);
+        org.springframework.test.util.ReflectionTestUtils.setField(직원, "name", "테스트\n사원");
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(직원));
+
+        AuthService.LoginLog log = authService.loginIdForLog(EMAIL);
+
+        assertThat(log.actor()).isEqualTo("테스트사원 (" + EMAIL + ")");
+        assertThat(log.label()).isEqualTo("테스트사원 계정");
     }
 
     @Test
