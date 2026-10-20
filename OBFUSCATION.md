@@ -7,7 +7,7 @@
 ① 난독화 jar 빌드  →  ② 실행+테스트로 검증  →  ③ 배포 jar 교체 후 재배포
 ```
 
-전제: **JDK 21 + Node.js**. (빌드 시 프론트엔드도 함께 빌드해 jar 에 번들하므로 Node 필요)
+전제: **JDK 21 + Node.js**. (빌드 시 프론트엔드도 함께 빌드해 jar 에 번들하므로 Node 필요. 빌드는 `npm run build` 만 하므로 `frontend\node_modules` 가 없으면 먼저 `cd frontend; npm ci`)
 
 > **경로 주의:** 빌드는 **실제 프로젝트 경로**에서 실행합니다. 한글 경로 회피용 junction(`C:\alwork`)에서 실행하면 Vite(프론트) 빌드가 상대경로 문제로 실패합니다. junction 은 `gradlew test`(테스트 워커) 실행용으로만 쓰세요.
 
@@ -21,7 +21,7 @@ cd C:\Users\picas\Desktop\김회철\annual-leave      # 실제 경로 (junction 
 .\gradlew.bat :backend:bootJarObf
 ```
 - 결과물: `backend\build\libs\backend-obf.jar` — **프론트 UI 번들 + 백엔드 난독화 + 라이선스** 포함 실행 jar
-- 내부 순서: `frontendBuild(vite) → copyFrontend(static 번들) → compileJava → proguardClasses(난독화) → bootJarObf(재패키징)`
+- 내부 순서: `frontendBuild(vite) → copyFrontend(static 번들) → compileJava → proguardClasses(난독화) → explodeObfClasses(난독화 클래스 풀기) → bootJarObf(재패키징)`
 - 프론트 화면 수정도 이 빌드 한 번에 포함됩니다(별도 프론트 배포 불필요).
 
 번들·난독화 확인(선택):
@@ -37,16 +37,17 @@ cd C:\Users\picas\Desktop\김회철\annual-leave      # 실제 경로 (junction 
 ## ② 실행 + 테스트로 검증 (가장 중요)
 난독화가 리플렉션 등을 깨뜨리지 않았는지 **실제로 띄워서** 확인합니다.
 
-1) 로컬 DB(PostgreSQL) 가 떠 있는지 확인 (`Get-Service postgresql-x64-16`)
-2) 난독화 jar 실행:
+1) 로컬 DB(PostgreSQL) 가 떠 있는지 확인 (`docker compose up -d postgres` → 컨테이너 `annual-leave-db`)
+   > 스모크 테스트가 `docker exec annual-leave-db psql ...` 로 QA 계정 비밀번호를 DB에 직접 넣으므로 Docker DB가 필요합니다.
+2) 난독화 jar 실행 (**local 프로파일 필수** — 기본 프로파일이 `prod` 라서 지정하지 않으면 운영 설정(`DB_URL` 등 환경변수)으로 떠서 기동에 실패합니다. local 에는 localhost 용 라이선스 키와 `admin` 초기 비밀번호가 들어 있습니다):
 ```powershell
-& "$env:JAVA_HOME\bin\java.exe" -jar C:\alwork\backend\build\libs\backend-obf.jar
+& "$env:JAVA_HOME\bin\java.exe" -jar C:\alwork\backend\build\libs\backend-obf.jar --spring.profiles.active=local
 ```
    로그에 `Started LeaveManagementApplication` 이 뜨면 기동 성공.
 3) **스모크 테스트**(다른 터미널에서) — 전체 기능을 자동 점검:
 ```powershell
 C:\alwork\scripts\smoke-test.ps1
-# 결과: RESULT: PASS=40  FAIL=0  이면 통과
+# 결과: RESULT: PASS=59  FAIL=0  이면 통과
 ```
    > 이 스크립트는 `QA_Team / QA_Lead / QA_Emp` 등 테스트 데이터를 만듭니다.
    > **운영 DB가 아닌 테스트 환경**에서 돌리세요. 실행 후 정리(FK 순서대로 삭제):
@@ -100,6 +101,7 @@ copy backend\build\libs\backend-0.1.0.jar backend\app.jar
 | 특정 동작이 감사로그/AOP 에서 누락 | @Aspect pointcut 메서드명 난독화 | 해당 `@Aspect` 클래스 원형 보존: `-keep class 패키지.클래스 { *; }` |
 | 엔티티 매핑/JPQL 오류 | 엔티티 필드/클래스명 난독화 | 엔티티는 `domain` 패키지에 두면 `-keepclassmembers class com.company.leave.**.domain.** { *; }` 로 커버 |
 | 빈 주입/스캔 실패 | 클래스명 난독화 | 우리 클래스명은 `-keep class com.company.leave.** { <init>(...); }` 로 이미 보존 |
+| 재배포 후 기존 로그인 세션 복원 실패(역직렬화 오류) | 세션(DB, Spring Session JDBC)에 Java 직렬화로 저장되는 클래스(`UserPrincipal` 등) 필드명 난독화 | `-keepclassmembers class com.company.leave.** implements java.io.Serializable { ... }` (이미 있음) |
 
 > 새 규칙을 넣은 뒤에는 반드시 ②(실행+스모크 테스트)를 다시 돌려 확인하세요.
 
@@ -107,6 +109,6 @@ copy backend\build\libs\backend-0.1.0.jar backend\app.jar
 
 ## 요약
 1. `gradlew :backend:bootJarObf`
-2. `java -jar backend-obf.jar` → `scripts\smoke-test.ps1` (PASS=40)
+2. `java -jar backend-obf.jar --spring.profiles.active=local` → `scripts\smoke-test.ps1` (PASS=59)
 3. `copy backend-obf.jar → app.jar` → 압축본 재생성 → `docker compose up -d --build`
 4. 문제 시 → keep 규칙 보완(5장) 후 재검증 / 급하면 일반 jar 로 롤백
