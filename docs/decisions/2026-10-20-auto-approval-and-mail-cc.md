@@ -76,7 +76,7 @@
 - `departments`: `auto_approve_requests`, `auto_approve_cancellations` (BOOLEAN NOT NULL DEFAULT FALSE)
 - `employees`: `self_auto_approve_requests`, `self_auto_approve_cancellations` (같음)
 - `leave_requests`: `auto_approved` (승인·취소가 자동이었는지 표시)
-- 번호: 자동 승인 칸은 **V16**, 메일 참조 표는 **V17**(두 작업이 따로 진행되어 번호를 미리 나눔)
+- 번호: 메일 참조 표는 **V16**, 자동 승인 칸은 **V17**(2026-10-20 사용자가 메일 참조를 먼저 확인하려고 순서를 바꿈. 처음에는 반대였다)
 - 새 표 `employee_mail_cc(employee_id, cc_employee_id)`: 비어 있으면 전체
 - (없앰) `leave_policy` 의 팀장 없는 부서 설정
 
