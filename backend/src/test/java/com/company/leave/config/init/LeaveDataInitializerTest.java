@@ -61,6 +61,8 @@ class LeaveDataInitializerTest {
                 .extracting(LeaveType::getCode).containsExactly("CONDOLENCE", "OFFICIAL");
         assertThat(types).filteredOn(LeaveType::isAllowedDuringBlackout).extracting(LeaveType::getCode)
                 .containsExactly("CONDOLENCE", "OFFICIAL");
+        assertThat(types).filteredOn(LeaveType::isHiddenFromCoworkers).extracting(LeaveType::getCode)
+                .containsExactly("CONDOLENCE", "SICK");
         assertThat(types).filteredOn(t -> t.getCode().equals("HOURLY")).extracting(LeaveType::getPortion)
                 .containsExactly(DayPortion.HOURLY);
         assertThat(types).filteredOn(t -> !t.isPaid()).extracting(LeaveType::getCode).containsExactly("SICK");

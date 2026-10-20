@@ -162,11 +162,50 @@ class LeaveRequestServiceDayLeavesTest {
         assertThat(service.leavesOnDay(개발팀장.getId(), TUE).toString()).doesNotContain("개인 사정");
     }
 
-    // --- 병가·경조사 종류 가리기 ---
+    // --- 동료에게 종류 숨기기(기본 데이터의 병가·경조사) ---
 
-    private final LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, false, false, "#ef4444", 5);
+    private final LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, false, false, "#ef4444", 5)
+            .hideFromCoworkers(true);
     private final LeaveType 경조사 = new LeaveType("CONDOLENCE", "경조사 휴가", BigDecimal.ZERO, true, false, false,
-            "#f59e0b", 4);
+            "#f59e0b", 4).hideFromCoworkers(true);
+
+    @Test
+    void 관리자가_새로_만든_종류도_숨기기를_켜면_동료에게_휴가로만_보인다() {
+        LeaveType 난임치료 = new LeaveType("FERTILITY", "난임치료", BigDecimal.ZERO, true, false, false, "#ec4899", 8)
+                .hideFromCoworkers(true);
+        lenient().when(requestRepository.findByStatusInOverlapping(any(), eq(TUE), eq(TUE)))
+                .thenReturn(List.of(신청(804L, 개발팀원, LeaveRequestStatus.APPROVED, 난임치료)));
+
+        assertThat(종류(개발동료, 804L)).isEqualTo("휴가");
+        assertThat(종류(영업팀원, 804L)).isEqualTo("휴가");
+        assertThat(종류(개발팀원, 804L)).isEqualTo("난임치료");
+        assertThat(종류(개발팀장, 804L)).isEqualTo("난임치료");
+        assertThat(종류(인사관리자, 804L)).isEqualTo("난임치료");
+    }
+
+    @Test
+    void 숨기기를_끈_종류는_코드가_병가여도_누구에게나_보인다() {
+        LeaveType 공개_병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, false, false, "#ef4444", 5);
+        LeaveType 리프레시 = new LeaveType("REFRESH", "리프레시", BigDecimal.ZERO, true, false, false, "#22c55e", 9);
+        lenient().when(requestRepository.findByStatusInOverlapping(any(), eq(TUE), eq(TUE))).thenReturn(List.of(
+                신청(805L, 개발팀원, LeaveRequestStatus.APPROVED, 공개_병가),
+                신청(806L, 개발팀원, LeaveRequestStatus.APPROVED, 리프레시)));
+
+        assertThat(종류(영업팀원, 805L)).isEqualTo("병가");
+        assertThat(종류(영업팀원, 806L)).isEqualTo("리프레시");
+    }
+
+    @Test
+    void 캘린더_일정에서도_숨기기를_켠_새_종류는_이름_휴가_제목으로_가린다() {
+        LeaveType 난임치료 = new LeaveType("FERTILITY", "난임치료", BigDecimal.ZERO, true, false, false, "#ec4899", 8)
+                .hideFromCoworkers(true);
+        LeaveRequest 신청건 = 신청(804L, 개발팀원, LeaveRequestStatus.APPROVED, 난임치료);
+        lenient().when(requestRepository.findAllById(any())).thenReturn(List.of(신청건));
+
+        assertThat(service.hiddenLeaveTitles(개발동료.getId(), List.of(804L)))
+                .containsExactly(java.util.Map.entry(804L, "직원6 - 휴가"));
+        assertThat(service.hiddenLeaveTitles(개발팀장.getId(), List.of(804L))).isEmpty();
+    }
 
     @Test
     void 동료의_병가는_다른_직원에게_종류_없이_휴가로만_보인다() {

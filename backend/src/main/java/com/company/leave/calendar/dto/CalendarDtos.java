@@ -52,7 +52,7 @@ public final class CalendarDtos {
                     editable);
         }
 
-        /** 휴가 종류(병가·경조사)를 가린 같은 일정. 제목은 "이름 - 휴가", 색은 중립 색. */
+        /** 휴가 종류(동료에게 숨긴 종류: 병가·경조사 등)를 가린 같은 일정. 제목은 "이름 - 휴가", 색은 중립 색. */
         public EventResponse withHiddenType(String hiddenTitle) {
             return new EventResponse(id, hiddenTitle, start, end, allDay, scope, source,
                     LeaveRequestDtos.HIDDEN_TYPE_COLOR, departmentId, employeeId, editable);
