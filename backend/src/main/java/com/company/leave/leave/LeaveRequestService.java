@@ -1186,42 +1186,39 @@ public class LeaveRequestService {
     // --- 자동 승인(팀 설정) ---
 
     /**
-     * 자동 승인 설정이 어디 것인지: 결재 팀장의 부서 · 본인(자가 승인). 위로 끝까지 팀장이 없는 부서는 자동 승인이 없고
-     * 인사관리자가 결재함에서 직접 결재한다(2026-10-20 사용자 결정).
-     */
-    public enum AutoApprovalSource { DEPARTMENT, SELF }
-
-    /**
-     * 신청자에게 적용되는 자동 승인 설정({@link #autoApprovalOf}).
+     * 신청자에게 적용되는 자동 승인 설정({@link #autoApprovalOf}). 설정은 부서마다만 있다(2026-10-20 사용자 결정:
+     * "내 연차 자동 승인" 본인 설정은 없앰).
      *
-     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자(팀장 또는 본인)
-     * @param department 설정을 가진 부서(DEPARTMENT 일 때만, 그 외 null)
+     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자: 그 부서 팀장(최상위 팀장 본인 신청이면 본인)
+     * @param department 설정을 가진 부서
+     * @param own        최상위 팀장이 자기 부서 설정으로 본인 신청을 처리하는 경우(자가 승인)
      */
-    public record AutoApproval(AutoApprovalSource source, Employee approver, Department department,
-                               boolean requests, boolean cancellations) {
+    public record AutoApproval(Employee approver, Department department, boolean requests, boolean cancellations,
+                               boolean own) {
 
-        /** 자동 승인이 없는 신청자(위로 끝까지 팀장이 없는 부서): 인사관리자가 결재함에서 직접 결재한다 */
-        static final AutoApproval NONE = new AutoApproval(null, null, null, false, false);
+        /** 자동 승인이 없는 신청자(위로 끝까지 팀장이 없고 본인도 소속 부서의 팀장이 아님): 인사관리자가 결재함에서 결재한다 */
+        static final AutoApproval NONE = new AutoApproval(null, null, false, false, false);
 
-        /** 알림·이벤트 로그에 쓰는 설정 이름: "홍길동 팀장 설정", "본인 설정". */
-        public String label() {
-            return switch (source) {
-                case DEPARTMENT -> approver.getName() + " 팀장 설정";
-                case SELF -> "본인 설정";
-            };
+        static AutoApproval of(Department department, boolean own) {
+            return new AutoApproval(department.getLead(), department, department.isAutoApproveRequests(),
+                    department.isAutoApproveCancellations(), own);
         }
 
-        /** 메일 표의 처리자 줄: 결재자(팀장·본인). */
+        /**
+         * 알림·이벤트 로그에 쓰는 설정 이름: "홍길동 팀장 설정", 최상위 팀장 본인 신청이면 "경영지원팀 설정".
+         */
+        public String label() {
+            return own ? department.getName() + " 설정" : approver.getName() + " 팀장 설정";
+        }
+
+        /** 메일 표의 처리자 줄: 결재자(팀장, 최상위 팀장 본인 신청이면 본인). */
         LeaveMailTemplates.Handler handler() {
             return LeaveMessenger.handler(approver);
         }
 
         /** 이 설정이 scope(켠 스위치) 의 것인지. */
         boolean belongsTo(AutoApprovalScope scope) {
-            return source != null && source == scope.source() && switch (source) {
-                case DEPARTMENT -> department.getId().equals(scope.ownerId());
-                case SELF -> approver.getId().equals(scope.ownerId());
-            };
+            return department != null && department.getId().equals(scope.departmentId());
         }
     }
 
@@ -1229,11 +1226,10 @@ public class LeaveRequestService {
     public enum AutoApprovalKind { REQUESTS, CANCELLATIONS }
 
     /**
-     * 자동 승인 스위치 하나: 부서(ownerId = 부서 ID) · 본인(ownerId = 직원 ID)의
-     * 신청 또는 취소 스위치. 스위치를 켤 때 이미 들어온 결재(신청이면 결재 대기, 취소면 취소 요청) 중
-     * 이 스위치를 따르는 것만 처리한다({@link #pendingIdsFor}).
+     * 자동 승인 스위치 하나: 부서의 신청 또는 취소 스위치. 스위치를 켤 때 이미 들어온 결재(신청이면 결재 대기, 취소면 취소 요청)
+     * 중 이 스위치를 따르는 것만 처리한다({@link #pendingIdsFor}).
      */
-    public record AutoApprovalScope(AutoApprovalSource source, Long ownerId, AutoApprovalKind kind) {
+    public record AutoApprovalScope(Long departmentId, AutoApprovalKind kind) {
 
         LeaveRequestStatus waitingStatus() {
             return kind == AutoApprovalKind.REQUESTS ? LeaveRequestStatus.PENDING : LeaveRequestStatus.CANCEL_REQUESTED;
@@ -1245,35 +1241,38 @@ public class LeaveRequestService {
      * <ol>
      *   <li>결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는 부서),
      *       하위 부서 팀장은 상위 부서</li>
-     *   <li>없고 자가 승인할 수 있으면(최상위 부서 팀장·인사관리자·시스템 관리자) 본인 설정</li>
-     *   <li>그 밖(위로 끝까지 팀장이 없는 부서)은 자동 승인 없음({@link AutoApproval#NONE}): 인사관리자가 결재함에서
-     *       결재한다</li>
+     *   <li>없고 본인이 소속 부서의 팀장이면(위에 결재할 팀장이 없는 최상위 팀장) 자기 소속 부서의 설정. 여러 부서를 맡아도
+     *       소속 부서 기준이다</li>
+     *   <li>그 밖은 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원·인사관리자, 그리고
+     *       소속 부서가 아닌 부서만 맡은 최상위 팀장(예전 데이터). 인사관리자가 결재함에서 결재하거나 본인이 자가 승인한다</li>
      * </ol>
      */
     private AutoApproval autoApprovalOf(Employee applicant) {
         Department dept = leadDepartmentOf(applicant);
         if (dept != null) {
-            return new AutoApproval(AutoApprovalSource.DEPARTMENT, dept.getLead(), dept,
-                    dept.isAutoApproveRequests(), dept.isAutoApproveCancellations());
+            return AutoApproval.of(dept, false);
         }
-        if (canSelfApprove(applicant)) {
-            return new AutoApproval(AutoApprovalSource.SELF, applicant, null,
-                    applicant.isSelfAutoApproveRequests(), applicant.isSelfAutoApproveCancellations());
+        Department own = applicant.getDepartment();
+        if (own != null && own.getLead() != null && own.getLead().getId().equals(applicant.getId())) {
+            return AutoApproval.of(own, true);
         }
         return AutoApproval.NONE;
     }
 
-    /** 이 직원이 자가 승인할 수 있는지(팀 설정 화면에서 "내 연차 자동 승인"을 보여 줄지). */
+    /** 이 직원의 신청에 적용되는 자동 승인 설정의 부서 ID(팀 설정 화면의 "내 연차에도 적용" 안내용). 없으면 null. */
     @Transactional(readOnly = true)
-    public boolean canSelfApprove(Long employeeId) {
-        return canSelfApprove(employeeService.getEntity(employeeId));
+    public Long autoApprovalDepartmentIdOf(Long employeeId) {
+        Department dept = autoApprovalOf(employeeService.getEntity(employeeId)).department();
+        return dept != null ? dept.getId() : null;
     }
+
 
     /**
      * 신청 자동 승인. 승인 검사({@link #checkApprovable})에 걸리면 아무것도 바꾸지 않고 사유를 돌려준다
      * (결재 대기로 남기고 호출한 쪽이 평소처럼 결재 요청을 보낸다). 승인하면 null.
      * 신청자에게는 평소 승인과 같은 안내, 결재자에게는 결재 요청 대신 자동 승인 안내를 보낸다.
-     * 이벤트 로그는 auto_approve 하나다(본인 설정이어도 self_approve 를 따로 남기지 않는다: 내용에 "본인 설정"이 들어간다).
+     * 이벤트 로그는 auto_approve 하나다(최상위 팀장 본인 신청이어도 self_approve 를 따로 남기지 않는다: 내용에
+     * "경영지원팀 설정"처럼 자기 부서 설정이 들어간다).
      */
     private String tryAutoApprove(LeaveRequest request, AutoApproval auto) {
         BigDecimal forfeited;
@@ -1306,15 +1305,12 @@ public class LeaveRequestService {
     /**
      * 스위치를 켤 때 처리할 신청 ID(신청한 순서): 신청 스위치면 결재 대기, 취소 스위치면 취소 요청 중.
      * 스위치를 따르는 신청만 고르는 것은 처리할 때({@link #autoApprovePending}) 다시 판단하므로 여기서는 넉넉히 고른다:
-     * 부서는 그 부서(하위 포함) 직원, 본인은 본인.
+     * 그 부서(하위 포함) 직원. 최상위 팀장 본인도 소속 부서 직원이라 여기 들어간다(자기 부서 설정을 따름).
      */
     @Transactional(readOnly = true)
     public List<Long> pendingIdsFor(AutoApprovalScope scope) {
-        Collection<Long> employeeIds = switch (scope.source()) {
-            case DEPARTMENT -> employeeService.employeeIdsInDepartments(
-                    new HashSet<>(departmentRepository.findSubtreeIds(scope.ownerId())));
-            case SELF -> List.of(scope.ownerId());
-        };
+        Collection<Long> employeeIds = employeeService.employeeIdsInDepartments(
+                new HashSet<>(departmentRepository.findSubtreeIds(scope.departmentId())));
         if (employeeIds.isEmpty()) {
             return List.of();
         }

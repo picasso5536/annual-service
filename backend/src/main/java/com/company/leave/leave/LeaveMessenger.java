@@ -230,9 +230,9 @@ public class LeaveMessenger {
 
     /**
      * 신청 자동 승인(팀 설정): 신청자에게는 승인 안내(접수 안내 대신 이 메일이 대화의 첫 메일), 결재자에게는 결재 요청 대신
-     * 자동 승인 안내. 결재자가 팀장이면 그 팀장, 본인 설정이면 없음.
+     * 자동 승인 안내. 결재자가 팀장이면 그 팀장, 최상위 팀장 본인 신청(자기 부서 설정)이면 없음.
      *
-     * @param by      처리자(결재자: 팀장 또는 자가 승인하는 본인)
+     * @param by      처리자(결재자: 팀장, 최상위 팀장 본인 신청이면 본인)
      * @param setting 따른 설정 이름("홍길동 팀장 설정" 등)
      */
     public void autoApproved(LeaveRequest r, Handler by, String setting, Collection<Employee> approvers) {
@@ -248,7 +248,7 @@ public class LeaveMessenger {
     }
 
     /**
-     * 자동 승인·취소 자동 승인의 결재자: 안내를 받는 팀장(본인 설정이면 없음). 참조 안내에서 빼는 담당 팀장이자 처리한 사람이다.
+     * 자동 승인·취소 자동 승인의 결재자: 안내를 받는 팀장(최상위 팀장 본인 신청이면 없음). 참조 안내에서 빼는 담당 팀장이자 처리한 사람이다.
      * 팀장 없는 부서는 자동 승인이 없어 결재자는 많아야 한 명이다.
      */
     private static Employee deciderOf(Collection<Employee> approvers) {

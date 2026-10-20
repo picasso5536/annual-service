@@ -223,7 +223,7 @@ public final class LeaveMailTemplates {
     /**
      * 신청 자동 승인: 신청자. 접수 안내 없이 바로 승인되므로 이 메일이 신청자 대화의 첫 메일이다.
      *
-     * @param setting 따른 설정 이름("홍길동 팀장 설정", "본인 설정")
+     * @param setting 따른 설정 이름("홍길동 팀장 설정", 최상위 팀장 본인 신청이면 "경영지원팀 설정")
      */
     public static Mail autoApproved(Info info, String domain, String baseUrl, Handler by, String setting) {
         Content content = content("휴가 승인 안내",

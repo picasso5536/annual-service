@@ -24,7 +24,6 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
-import com.company.leave.leave.LeaveRequestService.AutoApprovalSource;
 import com.company.leave.leave.LeaveRequestService.PendingOutcome;
 import com.company.leave.leave.LeaveRequestService.PendingResult;
 import com.company.leave.leave.accrual.LeaveAccrualCalculator;
@@ -66,7 +65,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 자동 승인(팀 설정, 2026-10-20). 신청 하나는 그 신청을 결재할 팀장이 있는 부서의 설정을 따르고, 결재 팀장이 없으면
- * 자가 승인할 수 있는 사람은 본인 설정, 그 밖은 팀장 없는 부서 설정(연차 정책)을 따른다.
+ * 위에 결재할 팀장이 없는 최상위 팀장은 자기 소속 부서 설정, 그 밖(팀장이 위로 끝까지 없는 부서)은 수동이다.
  * 조직: 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장), 데이터파트(부서장 없음).
  * 본사 ⊃ 경영지원팀(인사관리자), 총무팀(부서장 없음).
  */
@@ -103,6 +102,7 @@ class LeaveRequestServiceAutoApprovalTest {
     private Department 제품개발팀;
     private Department 플랫폼파트;
     private Department 경영지원팀;
+    private Department 총무팀;
 
     private Employee 인사관리자;
     private Employee 개발팀장;
@@ -127,7 +127,7 @@ class LeaveRequestServiceAutoApprovalTest {
         플랫폼파트 = 부서(3L, "플랫폼파트", 제품개발팀);
         Department 데이터파트 = 부서(4L, "데이터파트", 제품개발팀);
         경영지원팀 = 부서(5L, "경영지원팀", 본사);
-        Department 총무팀 = 부서(10L, "총무팀", 본사);
+        총무팀 = 부서(10L, "총무팀", 본사);
 
         인사관리자 = 직원(11L, 경영지원팀, Role.HR_ADMIN);
         개발팀장 = 직원(2L, 제품개발팀, Role.TEAM_LEAD);
@@ -220,36 +220,77 @@ class LeaveRequestServiceAutoApprovalTest {
         }
 
         @Test
-        void 최상위_팀장은_자기_부서_설정이_아니라_내_연차_자동_승인을_따른다() {
-            제품개발팀.changeAutoApproval(true, true);
+        void 최상위_팀장은_자기_부서_설정을_따라_꺼져_있으면_결재_대기이고_켜면_자가_자동_승인된다() {
             assertThat(service.create(개발팀장.getId(), 신청서(TUE)).status()).isEqualTo(LeaveRequestStatus.PENDING);
 
-            개발팀장.changeSelfAutoApproval(true, false);
+            제품개발팀.changeAutoApproval(true, false);
             LeaveRequestDtos.Response res = service.create(개발팀장.getId(), 신청서(WED));
 
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(res.autoApproved()).isTrue();
             assertThat(res.approverName()).as("자가 승인").isEqualTo(개발팀장.getName());
+            verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
+                    contains("자동 승인(제품개발팀 설정)"), eq(true));
+            verify(auditService, never()).record(eq("self_approve"), anyString(), anyString(), anyString(),
+                    Mockito.anyBoolean());
+            // 결재자 안내를 받을 위 팀장이 없다
+            verify(notificationService, never()).notify(anyLong(), eq("LEAVE_APPROVED_INFO"), anyString(), anyString(),
+                    anyString());
         }
 
         @Test
-        void 인사관리자_본인은_내_연차_자동_승인을_따른다() {
-            인사관리자.changeSelfAutoApproval(true, false);
+        void 최상위_팀장의_취소도_자기_부서의_취소_자동_승인을_따른다() {
+            제품개발팀.changeAutoApproval(false, true);
+            LeaveRequest 승인 = 승인된_휴가(개발팀장, LocalDate.now().plusDays(30));
+
+            service.cancel(승인.getId(), 개발팀장.getId(), "일정 변경");
+
+            assertThat(승인.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+            assertThat(승인.isAutoApproved()).isTrue();
+        }
+
+        @Test
+        void 부서장인_인사관리자는_자기_부서_설정을_따른다() {
+            경영지원팀.changeAutoApproval(true, false);
 
             LeaveRequestDtos.Response res = service.create(인사관리자.getId(), 신청서(TUE));
 
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(res.approverName()).isEqualTo(인사관리자.getName());
             verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
-                    contains("자동 승인(본인 설정)"), eq(true));
-            verify(auditService, never()).record(eq("self_approve"), anyString(), anyString(), anyString(),
-                    Mockito.anyBoolean());
+                    contains("자동 승인(경영지원팀 설정)"), eq(true));
+        }
+
+        @Test
+        void 팀장이_아닌_인사관리자는_위로_끝까지_팀장이_없으면_다른_설정이_켜져_있어도_수동이다() {
+            Employee 인사담당 = 직원(16L, 총무팀, Role.HR_ADMIN);
+            제품개발팀.changeAutoApproval(true, true);
+            경영지원팀.changeAutoApproval(true, true);
+
+            LeaveRequestDtos.Response res = service.create(인사담당.getId(), 신청서(TUE));
+
+            assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(res.autoApproved()).isFalse();
+        }
+
+        @Test
+        void 소속_부서가_아닌_부서만_맡은_최상위_팀장은_자동_승인_없이_결재_대기다() {
+            // 예전 데이터: 총무팀 소속이지만 경영지원팀 부서장으로 지정됨(지금은 부서장이 늘 소속 부서 팀장이다)
+            Employee 겸임 = 직원(17L, 총무팀, Role.TEAM_LEAD);
+            경영지원팀.assignLead(겸임);
+            경영지원팀.changeAutoApproval(true, true);
+            lenient().when(departmentRepository.findByLeadId(17L)).thenReturn(List.of(경영지원팀));
+
+            LeaveRequestDtos.Response res = service.create(겸임.getId(), 신청서(TUE));
+
+            assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
         }
 
         @Test
         void 팀장이_위로_끝까지_없는_부서는_자동_승인_없이_인사관리자가_결재함에서_결재한다() {
             // 다른 설정이 모두 켜져 있어도 따르지 않는다
             제품개발팀.changeAutoApproval(true, true);
-            인사관리자.changeSelfAutoApproval(true, true);
+            경영지원팀.changeAutoApproval(true, true);
 
             LeaveRequestDtos.Response res = service.create(총무팀원.getId(), 신청서(TUE));
 
@@ -430,9 +471,9 @@ class LeaveRequestServiceAutoApprovalTest {
     class 켤_때_이미_들어온_결재 {
 
         private final AutoApprovalScope 플랫폼파트_신청 =
-                new AutoApprovalScope(AutoApprovalSource.DEPARTMENT, 3L, AutoApprovalKind.REQUESTS);
+                new AutoApprovalScope(3L, AutoApprovalKind.REQUESTS);
         private final AutoApprovalScope 플랫폼파트_취소 =
-                new AutoApprovalScope(AutoApprovalSource.DEPARTMENT, 3L, AutoApprovalKind.CANCELLATIONS);
+                new AutoApprovalScope(3L, AutoApprovalKind.CANCELLATIONS);
 
         @Test
         void 켜면_결재_대기_신청이_승인되고_검사에_걸린_건은_사유와_함께_남는다() {
@@ -469,6 +510,34 @@ class LeaveRequestServiceAutoApprovalTest {
             assertThat(service.autoApprovePending(이미_승인.getId(), 플랫폼파트_신청).outcome())
                     .isEqualTo(PendingOutcome.SKIPPED);
             assertThat(하위_팀장_신청.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+        }
+
+        @Test
+        void 최상위_팀장이_자기_부서_스위치를_켜면_본인의_결재_대기와_취소_요청도_처리된다() {
+            LeaveRequest 본인_대기 = 대기_신청(개발팀장, TUE);
+            LeaveRequest 본인_취소요청 = 승인된_휴가(개발팀장, LocalDate.now().plusDays(20));
+            본인_취소요청.requestCancel("일정 변경");
+            제품개발팀.changeAutoApproval(true, true);
+            when(employeeService.employeeIdsInDepartments(Set.of(2L, 3L, 4L)))
+                    .thenReturn(Set.of(개발팀장.getId(), 파트장.getId(), 파트원.getId()));
+            when(requestRepository.findForApproval(any(), eq(java.util.EnumSet.of(LeaveRequestStatus.PENDING))))
+                    .thenReturn(List.of(본인_대기));
+            AutoApprovalScope 제품개발팀_신청 = new AutoApprovalScope(2L, AutoApprovalKind.REQUESTS);
+
+            assertThat(service.pendingIdsFor(제품개발팀_신청)).containsExactly(본인_대기.getId());
+            assertThat(service.autoApprovePending(본인_대기.getId(), 제품개발팀_신청).outcome())
+                    .isEqualTo(PendingOutcome.APPROVED);
+            assertThat(service.autoApprovePending(본인_취소요청.getId(),
+                    new AutoApprovalScope(2L, AutoApprovalKind.CANCELLATIONS)).outcome()).isEqualTo(PendingOutcome.APPROVED);
+
+            assertThat(본인_대기.getApprover()).as("자가 승인").isSameAs(개발팀장);
+            assertThat(본인_대기.isAutoApproved()).isTrue();
+            assertThat(본인_취소요청.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+            // 하위 부서 팀장의 대기는 제품개발팀 설정을 따르므로 이 스위치로도 처리된다(본인 부서가 아니어도)
+            LeaveRequest 파트장_대기 = 대기_신청(파트장, WED);
+            assertThat(service.autoApprovePending(파트장_대기.getId(), 제품개발팀_신청).outcome())
+                    .isEqualTo(PendingOutcome.APPROVED);
+            assertThat(파트장_대기.getApprover()).isSameAs(개발팀장);
         }
 
         @Test

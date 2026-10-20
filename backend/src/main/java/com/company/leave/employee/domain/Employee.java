@@ -70,13 +70,8 @@ public class Employee extends BaseTimeEntity {
     @Column(nullable = false, length = 30)
     private Role role = Role.EMPLOYEE;
 
-    /** 내 연차 신청 자동 승인(자가 승인할 수 있는 사람만 쓴다: 위에 결재할 팀장이 없을 때). "팀 › 설정"에서 정한다 */
-    @Column(name = "self_auto_approve_requests", nullable = false)
-    private boolean selfAutoApproveRequests = false;
-
-    /** 내 연차 취소 자동 승인(시작 전 취소를 취소 요청 없이 바로 확정). */
-    @Column(name = "self_auto_approve_cancellations", nullable = false)
-    private boolean selfAutoApproveCancellations = false;
+    // self_auto_approve_requests·self_auto_approve_cancellations 열(V17, 예전 "내 연차 자동 승인")은 본인 설정을 없애
+    // (2026-10-20, 최상위 팀장은 자기 부서 설정을 따름) 읽지 않는다. 열은 DB 에 남긴다(기본값 FALSE 라 새 행을 넣어도 문제없다).
 
     protected Employee() {
     }
@@ -137,12 +132,6 @@ public class Employee extends BaseTimeEntity {
 
     public void changeRole(Role role) {
         this.role = role != null ? role : Role.EMPLOYEE;
-    }
-
-    /** 내 연차 자동 승인 설정(신청·취소). */
-    public void changeSelfAutoApproval(boolean requests, boolean cancellations) {
-        this.selfAutoApproveRequests = requests;
-        this.selfAutoApproveCancellations = cancellations;
     }
 
     public void resign(LocalDate date) {

@@ -39,7 +39,8 @@ function resultMessage(r: TeamSettingsSaveResult): { title: string; description?
 }
 
 /**
- * 팀 › 설정: 맡은 부서마다 신청·취소 자동 승인, 자가 승인할 수 있으면 내 연차 자동 승인.
+ * 팀 › 설정: 맡은 부서마다 신청·취소 자동 승인. 위에 결재할 팀장이 없는 최상위 팀장은 내 휴가도 자기 소속 부서 설정을
+ * 따른다(그 부서 카드에 안내).
  * 위로 끝까지 팀장이 없는 부서는 자동 승인이 없다(인사관리자가 결재함에서 결재).
  * 꺼져 있던 스위치를 켜면 이미 들어온 결재도 함께 처리한다.
  */
@@ -59,7 +60,7 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
   const { form, setForm, changedElsewhere, reload, reset } = useServerForm(saved);
   const current = form ?? saved;
   const dirty = JSON.stringify(current) !== JSON.stringify(saved);
-  const nothing = current.departments.length === 0 && !current.self;
+  const nothing = current.departments.length === 0;
 
   const setDepartment = (id: number, patch: Partial<AutoApprovalSwitches>) =>
     setForm((f) => {
@@ -68,11 +69,6 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
         ...base,
         departments: base.departments.map((d) => (d.departmentId === id ? { ...d, ...patch } : d)),
       };
-    });
-  const setSelf = (patch: Partial<AutoApprovalSwitches>) =>
-    setForm((f) => {
-      const base = f ?? saved;
-      return base.self ? { ...base, self: { ...base.self, ...patch } } : base;
     });
 
   const save = useMutation({
@@ -83,7 +79,6 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
           requests,
           cancellations,
         })),
-        self: sent.self,
       }),
     onSuccess: (r, sent) => {
       reset(r.settings, sent);
@@ -99,11 +94,8 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
 
   /** 꺼져 있던 스위치를 켜면 이미 들어온 결재도 처리되므로 저장 전에 한 번 묻는다 */
   const confirmTurnOn = async () => {
-    const on = [
-      ...current.departments.map((d) =>
-        turnedOn(saved.departments.find((s) => s.departmentId === d.departmentId) ?? null, d)),
-      turnedOn(saved.self, current.self),
-    ];
+    const on = current.departments.map((d) =>
+      turnedOn(saved.departments.find((s) => s.departmentId === d.departmentId) ?? null, d));
     const requests = on.some((o) => o.requests);
     const cancellations = on.some((o) => o.cancellations);
     if (!requests && !cancellations) return true;
@@ -148,22 +140,15 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
         <SwitchCard
           key={d.departmentId}
           title={d.departmentName}
-          description="이 부서 팀장이 결재하는 신청에 적용됩니다: 이 부서 팀원, 팀장이 없는 하위 부서 팀원, 하위 부서 팀장. 팀장이 바뀌면 자동으로 꺼집니다."
+          description={
+            "이 부서 팀장이 결재하는 신청에 적용됩니다: 이 부서 팀원, 팀장이 없는 하위 부서 팀원, 하위 부서 팀장. 팀장이 바뀌면 자동으로 꺼집니다."
+            + (d.appliesToMe ? " 위에 결재할 팀장이 없어 내 연차에도 적용됩니다." : "")
+          }
           value={d}
           onChange={(patch) => setDepartment(d.departmentId, patch)}
           labels={["신청 자동 승인", "취소 자동 승인"]}
         />
       ))}
-
-      {current.self && (
-        <SwitchCard
-          title="내 연차"
-          description="위에 결재할 팀장이 없어 본인이 자가 승인하는 내 휴가에 적용됩니다."
-          value={current.self}
-          onChange={setSelf}
-          labels={["내 연차 신청 자동 승인", "내 연차 취소 자동 승인"]}
-        />
-      )}
 
       <div className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
         <ul className="list-disc space-y-1 pl-5">

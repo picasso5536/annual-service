@@ -22,7 +22,6 @@ import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
-import com.company.leave.leave.LeaveRequestService.AutoApprovalSource;
 import com.company.leave.leave.LeaveRequestService.PendingOutcome;
 import com.company.leave.leave.LeaveRequestService.PendingResult;
 import com.company.leave.leave.accrual.LeaveAccrualCalculator;
@@ -106,35 +105,46 @@ class TeamServiceTest {
         lenient().when(departmentRepository.findByLeadId(7L)).thenReturn(List.of(플랫폼파트));
         lenient().when(departmentRepository.findByLeadId(11L)).thenReturn(List.of(경영지원팀));
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
-        lenient().when(leaveRequestService.canSelfApprove(2L)).thenReturn(true);
-        lenient().when(leaveRequestService.canSelfApprove(11L)).thenReturn(true);
+        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(anyLong())).thenReturn(null);
+        // 최상위 팀장(개발팀장)·부서장인 인사관리자는 본인 휴가도 자기 부서 설정을 따른다
+        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(2L)).thenReturn(2L);
+        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(11L)).thenReturn(5L);
+        // 하위 팀장(파트장)은 상위 부서 설정을 따른다
+        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(7L)).thenReturn(2L);
     }
 
     // --- 설정 ---
 
     @Test
-    void 하위_팀장은_맡은_부서_설정만_다룬다() {
+    void 하위_팀장은_맡은_부서_설정만_다루고_그_부서는_내_휴가에는_적용되지_않는다() {
         TeamDtos.Settings settings = service.settings(파트장.getId());
 
-        assertThat(settings.departments()).extracting(TeamDtos.DepartmentSetting::departmentName)
-                .containsExactly("플랫폼파트");
-        assertThat(settings.self()).as("위에 결재할 팀장이 있다").isNull();
+        assertThat(settings.departments()).singleElement().satisfies(d -> {
+            assertThat(d.departmentName()).isEqualTo("플랫폼파트");
+            assertThat(d.appliesToMe()).as("파트장 본인 휴가는 상위 부서 설정").isFalse();
+        });
     }
 
     @Test
-    void 인사관리자는_맡은_부서와_내_연차_설정을_다루고_팀장_없는_부서_설정은_없다() {
-        TeamDtos.Settings settings = service.settings(인사관리자.getId());
+    void 최상위_팀장의_자기_부서는_내_휴가에도_적용된다고_알려_준다() {
+        assertThat(service.settings(개발팀장.getId()).departments()).singleElement()
+                .satisfies(d -> assertThat(d.appliesToMe()).isTrue());
+        assertThat(service.settings(인사관리자.getId()).departments()).singleElement().satisfies(d -> {
+            assertThat(d.departmentName()).isEqualTo("경영지원팀");
+            assertThat(d.appliesToMe()).isTrue();
+        });
+    }
 
-        assertThat(settings.departments()).extracting(TeamDtos.DepartmentSetting::departmentName)
-                .containsExactly("경영지원팀");
-        assertThat(settings.self()).isEqualTo(new TeamDtos.Switches(false, false));
+    @Test
+    void 맡은_부서가_없으면_다룰_설정이_없다() {
+        assertThat(service.settings(파트원.getId()).departments()).isEmpty();
     }
 
     @Test
     void 맡지_않은_부서를_보내면_아무것도_바꾸지_않고_거부한다() {
         TeamDtos.SaveRequest req = new TeamDtos.SaveRequest(List.of(
                 new TeamDtos.DepartmentSwitches(3L, true, true),
-                new TeamDtos.DepartmentSwitches(2L, true, true)), null);
+                new TeamDtos.DepartmentSwitches(2L, true, true)));
 
         거부(() -> service.save(파트장.getId(), req));
         assertThat(플랫폼파트.isAutoApproveRequests()).isFalse();
@@ -142,16 +152,9 @@ class TeamServiceTest {
     }
 
     @Test
-    void 자가_승인할_수_없으면_내_연차_자동_승인을_켤_수_없다() {
-        거부(() -> service.save(파트장.getId(), new TeamDtos.SaveRequest(null, new TeamDtos.Switches(true, true))));
-        assertThat(파트장.isSelfAutoApproveRequests()).isFalse();
-    }
-
-    @Test
     void 켜면_그_스위치의_기존_결재를_건마다_처리하고_한_건이_실패해도_나머지를_처리한다() {
-        AutoApprovalScope 신청 = new AutoApprovalScope(AutoApprovalSource.DEPARTMENT, 3L, AutoApprovalKind.REQUESTS);
-        AutoApprovalScope 취소 = new AutoApprovalScope(AutoApprovalSource.DEPARTMENT, 3L,
-                AutoApprovalKind.CANCELLATIONS);
+        AutoApprovalScope 신청 = new AutoApprovalScope(3L, AutoApprovalKind.REQUESTS);
+        AutoApprovalScope 취소 = new AutoApprovalScope(3L, AutoApprovalKind.CANCELLATIONS);
         when(leaveRequestService.pendingIdsFor(신청)).thenReturn(List.of(1L, 2L, 3L, 4L, 6L));
         when(leaveRequestService.pendingIdsFor(취소)).thenReturn(List.of(5L, 7L));
         when(leaveRequestService.autoApprovePending(1L, 신청)).thenReturn(new PendingResult(PendingOutcome.APPROVED, null));
@@ -165,7 +168,7 @@ class TeamServiceTest {
                 "직원13 2026-10-19: 이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다."));
 
         TeamDtos.SaveResult result = service.save(파트장.getId(), new TeamDtos.SaveRequest(
-                List.of(new TeamDtos.DepartmentSwitches(3L, true, true)), null));
+                List.of(new TeamDtos.DepartmentSwitches(3L, true, true))));
 
         assertThat(플랫폼파트.isAutoApproveRequests()).isTrue();
         assertThat(플랫폼파트.isAutoApproveCancellations()).isTrue();
@@ -184,7 +187,7 @@ class TeamServiceTest {
         플랫폼파트.changeAutoApproval(true, true);
 
         TeamDtos.SaveResult result = service.save(파트장.getId(), new TeamDtos.SaveRequest(
-                List.of(new TeamDtos.DepartmentSwitches(3L, true, false)), null));
+                List.of(new TeamDtos.DepartmentSwitches(3L, true, false))));
 
         assertThat(플랫폼파트.isAutoApproveCancellations()).isFalse();
         assertThat(result.approved() + result.expired() + result.leftPending() + result.cancelled()).isZero();
@@ -192,17 +195,15 @@ class TeamServiceTest {
     }
 
     @Test
-    void 인사관리자가_내_연차_설정을_켜면_본인_신청만_처리한다() {
+    void 최상위_팀장이_자기_부서_스위치를_켜면_그_부서_범위로_처리한다() {
         when(leaveRequestService.pendingIdsFor(any())).thenReturn(List.of());
 
-        service.save(인사관리자.getId(), new TeamDtos.SaveRequest(null, new TeamDtos.Switches(true, false)));
+        service.save(개발팀장.getId(), new TeamDtos.SaveRequest(List.of(new TeamDtos.DepartmentSwitches(2L, true, false))));
 
-        assertThat(인사관리자.isSelfAutoApproveRequests()).isTrue();
-        verify(leaveRequestService).pendingIdsFor(
-                new AutoApprovalScope(AutoApprovalSource.SELF, 11L, AutoApprovalKind.REQUESTS));
+        assertThat(제품개발팀.isAutoApproveRequests()).isTrue();
+        verify(leaveRequestService).pendingIdsFor(new AutoApprovalScope(2L, AutoApprovalKind.REQUESTS));
         verify(leaveRequestService, Mockito.times(1)).pendingIdsFor(any());
     }
-
 
     // --- 팀원 현황 ---
 

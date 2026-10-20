@@ -145,10 +145,10 @@ class LeaveMessengerMailCcTest {
     }
 
     @Test
-    void 본인_설정_자동_승인은_뺄_결재자_없이_보내고_날짜_지나_자동_취소에는_보내지_않는다() {
+    void 최상위_팀장_본인_신청의_자동_승인은_뺄_결재자_없이_보내고_날짜_지나_자동_취소에는_보내지_않는다() {
         LeaveRequest r = 신청(연차);
 
-        messenger.autoApproved(r, LeaveMessenger.handler(신청자), "본인 설정", List.of());
+        messenger.autoApproved(r, LeaveMessenger.handler(신청자), "경영지원팀 설정", List.of());
         messenger.expiredPending(r, LeaveMessenger.handler(팀장), "신청한 날짜가 지나 자동 취소되었습니다.");
 
         assertThat(참조_메일()).hasSize(1);
