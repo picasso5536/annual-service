@@ -22,6 +22,8 @@ const RETRY_MS = 10_000;
  * - 로그인이 끊겨 연결이 거절되면 로그인 화면으로 보낸다.
  * - 다른 곳에서 로그아웃(모든 기기)·비밀번호 변경·퇴사 처리로 로그인이 끊기면 서버가 "signed-out" 을 보낸다.
  *   로그인 상태를 바로 확인해 끊겼으면 로그인 화면으로, 아직 살아 있으면(비밀번호를 바꾼 그 브라우저) 다시 연결한다.
+ * - 한 사람의 연결은 10개까지다. 넘으면 서버가 가장 오래된 연결에 "replaced" 를 보내고 닫는다.
+ *   그 탭은 다시 연결하지 않고 있다가, 다시 보일 때 연결해 한 번 새로 불러온다.
  */
 export function useRealtime(enabled: boolean) {
   const qc = useQueryClient();
@@ -85,6 +87,13 @@ export function useRealtime(enabled: boolean) {
           // 형식이 달라도 다시 불러오면 된다
         }
         if (origin !== CLIENT_ID) refresh();
+      });
+      // 같은 사람의 연결이 너무 많아(10개 넘음) 서버가 가장 오래된 이 연결을 닫았다.
+      // 스스로 다시 연결하면 다른 탭을 밀어내는 반복이 생기므로, 이 창이 다시 보일 때(visibilitychange)만 연결한다
+      es.addEventListener("replaced", () => {
+        es.close();
+        if (source === es) source = null;
+        missed = true;
       });
       es.addEventListener("signed-out", () => {
         es.close();

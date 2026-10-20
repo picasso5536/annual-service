@@ -11,6 +11,13 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.security.UserPrincipal;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +34,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.WebAsyncUtils;
 
 /**
  * 실시간 갱신(SSE): 데이터를 바꾸는 API 가 성공하면 연결된 화면에 "바뀜" 신호를 보낸다.
@@ -157,6 +165,86 @@ class RealtimeTest {
         assertThat(hub.connectionCount()).isZero();
     }
 
+    // --- 직원당 연결 수 제한(보안 점검 M6) ---
+
+    @Test
+    void 같은_직원이_11번_연결하면_가장_오래된_연결이_replaced_를_받고_닫히며_10개만_남는다() throws Exception {
+        List<MvcResult> streams = new ArrayList<>();
+        for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE + 1; i++) {
+            streams.add(연결(사원));
+        }
+
+        MvcResult oldest = streams.get(0);
+        기다림(() -> 내용(oldest).contains("event:replaced") && 닫힘(oldest));
+        assertThat(hub.connectionCount(사원)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
+        assertThat(streams.subList(1, streams.size())).allSatisfy(s -> {
+            assertThat(내용(s)).doesNotContain("replaced");
+            assertThat(닫힘(s)).isFalse();
+        });
+    }
+
+    @Test
+    void 밀어낸_뒤에도_신호는_남은_10개에_간다() throws Exception {
+        List<MvcResult> streams = new ArrayList<>();
+        for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE + 1; i++) {
+            streams.add(연결(사원));
+        }
+        기다림(() -> 내용(streams.get(0)).contains("event:replaced"));
+
+        hub.sendTo(사원, null);
+
+        기다림(() -> streams.subList(1, streams.size()).stream().allMatch(s -> 신호_수(s) == 1));
+        assertThat(신호_수(streams.get(0))).isZero();
+    }
+
+    @Test
+    void 다른_직원의_연결은_밀려나지_않는다() throws Exception {
+        MvcResult lead = 연결(팀장);
+        for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE + 3; i++) {
+            연결(사원);
+        }
+        기다림(() -> hub.connectionCount(사원) == RealtimeHub.MAX_PER_EMPLOYEE);
+
+        assertThat(hub.connectionCount(팀장)).isEqualTo(1);
+        assertThat(내용(lead)).doesNotContain("replaced");
+        assertThat(닫힘(lead)).isFalse();
+        assertThat(hub.connectionCount()).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE + 1);
+    }
+
+    @Test
+    void 열_개까지는_아무것도_닫지_않는다() throws Exception {
+        List<MvcResult> streams = new ArrayList<>();
+        for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE; i++) {
+            streams.add(연결(사원));
+        }
+        기다림(() -> streams.stream().allMatch(s -> 내용(s).contains("event:connected")));
+
+        assertThat(hub.connectionCount(사원)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
+        assertThat(streams).allSatisfy(s -> assertThat(내용(s)).doesNotContain("replaced"));
+    }
+
+    @Test
+    void 같은_직원이_동시에_많이_연결해도_10개를_넘지_않는다() throws Exception {
+        int attempts = 200;
+        ExecutorService pool = Executors.newFixedThreadPool(16);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> done = new ArrayList<>();
+        for (int i = 0; i < attempts; i++) {
+            done.add(pool.submit(() -> {
+                start.await();
+                return hub.connect(사원);
+            }));
+        }
+        start.countDown();
+        for (Future<?> f : done) {
+            f.get(10, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+
+        assertThat(hub.connectionCount(사원)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
+        assertThat(hub.connectionCount()).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
+    }
+
     @Test
     void 자동_작업_신호는_바꾼_탭이_없고_이상한_탭_ID_는_비운다() {
         assertThat(RealtimeHub.payload(null)).isEqualTo("{\"origin\":\"\"}");
@@ -187,6 +275,11 @@ class RealtimeTest {
         } catch (java.io.UnsupportedEncodingException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** 서버가 연결을 끝냈는지(SseEmitter.complete → 비동기 결과가 정해진다) */
+    private static boolean 닫힘(MvcResult result) {
+        return WebAsyncUtils.getAsyncManager(result.getRequest()).hasConcurrentResult();
     }
 
     private static int 신호_수(MvcResult result) {
