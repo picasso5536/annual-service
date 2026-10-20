@@ -150,7 +150,7 @@ export default function MyLeavesPage() {
       )}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="pb-2">
           <CardTitle className="text-base">신청 내역</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
