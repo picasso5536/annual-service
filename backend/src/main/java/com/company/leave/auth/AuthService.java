@@ -191,27 +191,55 @@ public class AuthService {
     record LoginLog(String actor, String label) {
     }
 
+    /** 이메일 도메인으로 그대로 남길 수 있는 글자만으로 된 도메인(점으로 나뉜 영문·숫자·하이픈). */
+    private static final java.util.regex.Pattern DOMAIN = java.util.regex.Pattern.compile("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
+
+    /** 기록에 넣지 않을 글자: 제어 문자(줄바꿈·탭 등), 보이지 않는 서식 문자(방향 바꾸기·폭 없는 문자), 줄·문단 구분자. */
+    private static final java.util.regex.Pattern UNPRINTABLE = java.util.regex.Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+
     /**
      * 로그인 실패 기록에 남길 이름. 실제로 누가 입력했는지 모르므로 그 직원이 한 것으로 연결하지 않고(actorId 없음)
-     * "어느 계정에 대한 시도인지"만 이름과 아이디로 보여 준다. 없는 아이디면 앞 두 글자만 남기고 가린다:
-     * 아이디 칸에 비밀번호를 잘못 넣은 경우 평문 비밀번호가 이벤트 로그에 남지 않게.
+     * "어느 계정에 대한 시도인지"만 이름과 아이디로 보여 준다.
+     * <ul>
+     *   <li>없는 아이디는 앞 두 글자만 남기고 가린다: 아이디 칸에 비밀번호를 잘못 넣은 경우 평문 비밀번호가 이벤트 로그에
+     *       남지 않게. @ 뒤도 기본은 "***"로 가린다("Spring@2026!" → "Sp***@***", 보안 점검 L8). 직원 이메일에 실제로 쓰는
+     *       도메인이면 그대로 둔다("no***@company.com"): 오타로 실패한 직원 시도인지 알아보기 쉽게</li>
+     *   <li>줄바꿈 같은 제어 문자는 지운다: 로그인 아이디는 형식 검사가 없어(관리 계정 "admin") 무엇이든 들어오므로
+     *       이벤트 로그 한 줄을 여러 줄처럼 꾸미지 못하게</li>
+     * </ul>
      */
     LoginLog loginIdForLog(String typed) {
         String id = typed == null ? "" : typed.trim();
         if (!id.isEmpty()) {
             java.util.Optional<Employee> account = employeeRepository.findByEmail(id);
             if (account.isPresent()) {
-                String name = account.get().getName();
-                String actor = name + " (" + id + ")";
+                String name = printable(account.get().getName());
+                String actor = name + " (" + printable(id) + ")";
                 // audit_logs.actor_name 은 100자
                 return new LoginLog(actor.length() > 100 ? actor.substring(0, 100) : actor, name + " 계정");
             }
         }
-        int at = id.indexOf('@');
-        String local = at >= 0 ? id.substring(0, at) : id;
-        String masked = local.substring(0, Math.min(2, local.length())) + "***";
-        String hidden = at >= 0 ? masked + id.substring(at) : masked + " (없는 아이디)";
+        String visible = printable(id);
+        int at = visible.indexOf('@');
+        String local = at >= 0 ? visible.substring(0, at) : visible;
+        String masked = local.codePoints().limit(2)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append) + "***";
+        String hidden = at >= 0 ? masked + "@" + domainForLog(visible.substring(at + 1))
+                : masked + " (없는 아이디)";
         return new LoginLog(hidden, hidden);
+    }
+
+    /** 없는 아이디의 @ 뒤: 직원 이메일에 쓰는 도메인이면 그대로, 아니면 "***". */
+    private String domainForLog(String domain) {
+        if (DOMAIN.matcher(domain).matches() && domain.length() <= 100
+                && employeeRepository.existsByEmailEndingWithIgnoreCase("@" + domain)) {
+            return domain;
+        }
+        return "***";
+    }
+
+    private static String printable(String value) {
+        return UNPRINTABLE.matcher(value).replaceAll("");
     }
 
     /**
