@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -129,21 +129,37 @@ function withDepartment(title: string, department: string | undefined): string {
   return department && i > 0 ? `${title.slice(0, i)}(${department})${title.slice(i)}` : title;
 }
 
-/** 한 칸에 보이는 줄 수. 일정이 이보다 많으면 (줄 수 - 1)개 + "+N개 더보기"(더보기가 셋째 줄 자리에 온다) */
-const DAY_MAX_ROWS = 3;
-
 /**
- * 주(행) 높이: 날짜 숫자(약 33px) + 일정 3줄(줄당 약 25px) + 여유. 아래 빈 공간이 남지 않게 딱 3줄만큼.
- * 줄 수로 자르면 FullCalendar 가 칸 높이를 내용대로 나눠 "더보기"가 있는 주만 높아지므로 모든 주를 이 높이로 고정한다.
+ * 주(행) 높이의 최소값: 날짜 숫자(약 28px) + 일정 3줄(줄당 약 26px) + 여유.
+ * 줄 수로 자르면 FullCalendar 가 칸 높이를 내용대로 나눠 "더보기"가 있는 주만 높아지므로 모든 주를 같은 높이로 고정한다.
+ * 화면이 크면 달력이 화면 아래까지 차도록 이보다 높인다({@link fitRowHeight}).
  */
-const CALENDAR_ROW_HEIGHT = 114;
+const MIN_ROW_HEIGHT = 114;
+/** 행 높이 상한(아주 큰 모니터에서 칸만 휑하게 커지지 않게) */
+const MAX_ROW_HEIGHT = 200;
+/** 날짜 숫자 자리와 일정 한 줄 높이(칸에 들어가는 줄 수 계산용) */
+const DAY_TOP_HEIGHT = 30;
+const EVENT_ROW_HEIGHT = 26;
+/** 달력 아래에 남겨 둘 높이: 색 설명 줄 + 카드 아래 여백 + 화면 아래 여백 */
+const BELOW_CALENDAR = 32 + 16 + 32;
 
 /**
  * 데스크톱 달력 본문 높이: 요일 머리(약 34px) + 그 달의 주 수(4~6주, 달에 있는 주만 그린다) + 테두리 여유
  * (모자라면 달력 안에 스크롤 막대가 생김)
  */
-function calendarContentHeight(weeks: number): number {
-  return 34 + CALENDAR_ROW_HEIGHT * weeks + 10;
+function calendarContentHeight(weeks: number, rowHeight: number): number {
+  return 34 + rowHeight * weeks + 10;
+}
+
+/** 달력 위쪽이 화면에서 top 에 있을 때 화면 아래까지 차는 행 높이 */
+function fitRowHeight(top: number, weeks: number): number {
+  const fit = Math.floor((window.innerHeight - top - BELOW_CALENDAR - 34 - 10) / weeks);
+  return Math.min(MAX_ROW_HEIGHT, Math.max(MIN_ROW_HEIGHT, fit));
+}
+
+/** 한 칸에 보이는 줄 수(행 높이에 들어가는 만큼, 최소 3). 일정이 더 많으면 (줄 수 - 1)개 + "+N개 더보기" */
+function dayMaxRows(rowHeight: number): number {
+  return Math.max(3, Math.floor((rowHeight - DAY_TOP_HEIGHT) / EVENT_ROW_HEIGHT));
 }
 
 /**
@@ -378,6 +394,19 @@ export default function CalendarPage() {
   const [viewYear, viewMonthNumber] = viewMonth.split("-").map(Number);
   // 그 달에 있는 주 수(일요일 시작). 그 주들만 그리고 높이도 맞춘다
   const weeks = monthGridDates(viewMonth).length / 7;
+  // 달력이 화면 아래까지 차게 행 높이를 맞춘다(창 크기·주 수가 바뀌면 다시). 달력 위쪽 위치는 스크롤과 관계없이 잰다
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [rowHeight, setRowHeight] = useState(MIN_ROW_HEIGHT);
+  useLayoutEffect(() => {
+    if (isMobile) return;
+    const fit = () => {
+      const el = boardRef.current;
+      if (el) setRowHeight(fitRowHeight(el.getBoundingClientRect().top + window.scrollY, weeks));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [isMobile, weeks]);
 
   // 날짜 우클릭 메뉴와 날짜 상세 창
   const [menu, setMenu] = useState<DayMenuTarget | null>(null);
@@ -803,8 +832,9 @@ export default function CalendarPage() {
                 onClickCapture={onClickCapture}
                 // Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택(파랗게 칠함)하지 않게
                 onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                ref={boardRef}
                 className="calendar-equal-rows calendar-board"
-                style={{ "--calendar-row-height": `${CALENDAR_ROW_HEIGHT}px` } as React.CSSProperties}
+                style={{ "--calendar-row-height": `${rowHeight}px` } as React.CSSProperties}
               >
                 <FullCalendar
                   ref={calendarRef}
@@ -814,7 +844,7 @@ export default function CalendarPage() {
                   locale="ko"
                   // 일정이 많은 주만 칸이 높아지지 않게 모든 주의 칸 높이를 같게 두고, 그 달에 있는 주만 그린다(4~6주).
                   // 일정이 3개를 넘는 칸은 우선순위 앞의 2개 + 셋째 줄에 "+N개 더보기"
-                  contentHeight={calendarContentHeight(weeks)}
+                  contentHeight={calendarContentHeight(weeks, rowHeight)}
                   expandRows
                   fixedWeekCount={false}
                   // 달 이동·오늘은 위 툴바가 한다
@@ -826,7 +856,7 @@ export default function CalendarPage() {
                   eventClick={onEventClick}
                   dateClick={onDateClick}
                   dayCellClassNames={(arg) => (holidays.has(localDateString(arg.date)) ? ["fc-holiday"] : [])}
-                  dayMaxEventRows={DAY_MAX_ROWS}
+                  dayMaxEventRows={dayMaxRows(rowHeight)}
                   eventOrder="priority,start,-duration,allDay,title"
                   moreLinkContent={(arg) => `+${arg.num}개 더보기`}
                 />
