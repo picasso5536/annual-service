@@ -67,7 +67,7 @@
 | `leave/LeaveGrantService.applyCarryOver` | 음수 이월, 경우별 덮어쓰기 |
 | `leave/LeaveRequestService.available` | 다음 기간 예상치에서 음수 잔여 빼기 |
 | `frontend` 대시보드·`AppLayout`·직원 연차 상세 | "당겨쓴 연차" 표시 |
-| `docs/policy-overview.md` | 마이너스 연차 문단(갚는 규칙, 예시) |
+| `docs/policy/policy-overview.md` | 마이너스 연차 문단(갚는 규칙, 예시) |
 | 테스트 | 아래 |
 
 ### 6. 테스트 (회귀)

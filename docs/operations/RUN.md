@@ -80,6 +80,6 @@ npm run dev
 ## 4. 자주 겪는 문제
 - **포트 사용 중(8080/5173)**: 위 "포트로 강제 종료" 실행 후 다시 시작.
 - **`gradlew` 가 JDK를 못 찾음**: `JAVA_HOME` 을 JDK 21로 지정했는지 확인.
-- **테스트가 `ClassNotFoundException`**: 프로젝트를 한글이 들어간 경로로 옮긴 경우의 문제 → ASCII 경로 junction(예: `C:\alwork`)에서 실행(또는 IntelliJ 테스트 러너 사용). 자세한 내용은 [README.md](README.md) 참고.
+- **테스트가 `ClassNotFoundException`**: 프로젝트를 한글이 들어간 경로로 옮긴 경우의 문제 → ASCII 경로 junction(예: `C:\alwork`)에서 실행(또는 IntelliJ 테스트 러너 사용). 자세한 내용은 [README.md](../../README.md) 참고.
 - **테스트 중 Testcontainers 오류**: DB를 띄우는 테스트는 Docker가 필요 → Docker Desktop이 켜져 있는지 확인.
 - **DB 연결 실패**: Docker Desktop이 켜져 있는지, `docker compose ps postgres` 로 컨테이너가 Up인지 확인.

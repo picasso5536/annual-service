@@ -46,11 +46,11 @@ npm install
 npm run dev
 ```
 - 웹: http://localhost:5173 (개발 프록시로 `/api` → 백엔드 8080 연결)
-- 개발 서버는 모든 네트워크 주소에서 받으므로(`server.host: true`) 같은 와이파이의 휴대폰에서 `http://<PC의 IP 주소>:5173` 으로 열 수 있습니다 — 방화벽 허용 방법은 [RUN.md](RUN.md)
+- 개발 서버는 모든 네트워크 주소에서 받으므로(`server.host: true`) 같은 와이파이의 휴대폰에서 `http://<PC의 IP 주소>:5173` 으로 열 수 있습니다 — 방화벽 허용 방법은 [RUN.md](docs/operations/RUN.md)
 
 ### 기본 관리자 계정
 - **로컬 개발(local 프로파일)**: 아이디 `admin` / `admin1234!` (로컬은 비밀번호 변경 강제 없음)
-- **운영(prod)**: 아이디 `admin` / 기본 비밀번호 `admin1234!` (신규 설치 기준, 이미 설치된 서버의 비밀번호는 바뀌지 않음). **첫 로그인 때 비밀번호 변경 강제**. — 자세한 내용 [DEPLOY.md](DEPLOY.md) 9장
+- **운영(prod)**: 아이디 `admin` / 기본 비밀번호 `admin1234!` (신규 설치 기준, 이미 설치된 서버의 비밀번호는 바뀌지 않음). **첫 로그인 때 비밀번호 변경 강제**. — 자세한 내용 [DEPLOY.md](docs/operations/DEPLOY.md) 9장
 > `admin` 은 **관리 전용 계정**(이메일 대신 아이디로 로그인)이지만 직원처럼 사용자 목록·연차 부여·휴가 신청·대시보드에 나타나 새 기능을 시험할 수 있습니다. 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 수에서만 빠지고, 퇴사 처리·권한 변경은 막혀 있습니다. 비밀번호는 본인 프로필 화면에서 변경합니다.
 
 ## 프로젝트 구조
@@ -77,7 +77,7 @@ annual-leave/
 - `EMPLOYEE` 사원 — 휴가 신청/조회
 
 ## 운영 배포 (Linux · Docker · HTTPS)
-운영 서버 배포는 **[DEPLOY.md](DEPLOY.md)** 를 참고하세요. 요약:
+운영 서버 배포는 **[DEPLOY.md](docs/operations/DEPLOY.md)** 를 참고하세요. 요약:
 ```bash
 # 간편: Docker 설치 + 압축해제 + 시크릿 자동생성 + 기동 (OS 선택 메뉴)
 sudo bash install.sh
@@ -89,7 +89,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 - Caddy가 도메인으로 **HTTPS 인증서를 자동 발급**하고, 프론트 정적파일 + `/api` 프록시를 처리합니다.
 - 외부 노출 포트는 80/443뿐이며 backend·postgres는 내부 네트워크 전용입니다.
 - **DB 비밀번호는 `.env` 평문이 아니라 Docker secrets(`secrets/*`)** 로 관리합니다.
-- 배포 아티팩트는 **소스 미포함(빌드한 jar)**, 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](SECURITY.md) 5장).
+- 배포 아티팩트는 **소스 미포함(빌드한 jar)**, 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](docs/security/SECURITY.md) 5장).
 
 ## 구현된 기능
 
@@ -114,7 +114,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 - **백업/복원·자동화**: `pg_dump` 기반 수동·자동 백업(실행 시각·보관 기간 설정)과 복원(복원 중에는 점검 화면), 자동 작업(공휴일 동기화·연차 부여·촉진·자동 백업)의 상태와 실행 기록을 보는 자동화 탭
 - **이벤트(감사) 로그**: 모든 생성·수정·삭제·로그인 활동을 AOP로 자동 기록, 관리자 전용 조회 화면(검색·페이지네이션·성공/실패)
 - **PWA**: 홈 화면 설치, 오프라인 셸, 반응형(모바일/PC). 휴대폰에서는 전용 달력(좌우로 밀어 달 넘기기)과 좌우로 밀어 보는 표
-- **보안**: 비밀번호 BCrypt·응답 미노출, 로그인 브루트포스 차단(같은 PC에서 10회 실패 시 그 PC의 로그인 15분 차단, 계정은 잠그지 않음), CSP 등 보안 헤더, DB비번을 **Docker secrets** 로 분리, HttpOnly·Secure·SameSite 세션 쿠키 + CSRF 보호, 운영 Swagger 비활성, 컨테이너 비-root, 요청 크기 제한(일반 요청 본문 1MB, 엑셀 가져오기 파일 5MB) — 상세 [SECURITY.md](SECURITY.md)
+- **보안**: 비밀번호 BCrypt·응답 미노출, 로그인 브루트포스 차단(같은 PC에서 10회 실패 시 그 PC의 로그인 15분 차단, 계정은 잠그지 않음), CSP 등 보안 헤더, DB비번을 **Docker secrets** 로 분리, HttpOnly·Secure·SameSite 세션 쿠키 + CSRF 보호, 운영 Swagger 비활성, 컨테이너 비-root, 요청 크기 제한(일반 요청 본문 1MB, 엑셀 가져오기 파일 5MB) — 상세 [SECURITY.md](docs/security/SECURITY.md)
 
 ## 테스트
 ```bash
@@ -149,7 +149,7 @@ docker compose -f docker-compose.prod.yml up -d --build
   - 합치기 전부터 있던 로컬 DB는 데이터를 유지하고 `flyway_schema_history`만 `V1__baseline` 한 줄로 바꿨습니다. 다른 로컬 DB도 같은 방법으로 맞추거나 지우고 새로 만듭니다.
   - 스키마 변경은 이제 `V1__baseline.sql`을 고치지 않고 `V2`부터 새 버전으로 추가합니다. 첫 배포 전에 다시 합칠지는 그때 정합니다.
   - **운영 DB가 한 번이라도 생긴 뒤에는 이미 적용된 마이그레이션을 고치거나 합치지 않습니다.** 바꿀 것은 새 버전으로 추가합니다.
-- **문서**: 연차 규칙 요약 [docs/policy-overview.md](docs/policy-overview.md), 기술 방식(자동 작업 시각·세션 만료·로그인 제한·SSE·백업/복원 등) [docs/developer-guide.md](docs/developer-guide.md), 결정 기록 `docs/decisions/`, 보안 할 일 목록 [docs/developer/todoList.md](docs/developer/todoList.md), 운영 설치·백업 [DEPLOY.md](DEPLOY.md), 보안 [SECURITY.md](SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](RUN.md)
+- **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 기술 방식(자동 작업 시각·세션 만료·로그인 제한·SSE·백업/복원 등) [docs/developer/developer-guide.md](docs/developer/developer-guide.md), 결정 기록 `docs/decisions/`, 보안 할 일 목록 [docs/security/todoList.md](docs/security/todoList.md), 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 보안 [SECURITY.md](docs/security/SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md)
 
 ## 라이선스
 사내 사용 목적.

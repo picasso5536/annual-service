@@ -29,7 +29,7 @@
 - 고치는 방법: 부서 **이름 부분만** `<button>` 으로 바꾼다(줄 안에 펼치기·수정·삭제 버튼과 끌기 손잡이가 있어 줄 전체를 버튼으로 만들면 안 됨). 이 파일 한 곳.
 
 ## 참고: 쿠키 Secure 설정 (#3 관련)
-- 내부망을 HTTP 로 운영(DEPLOY.md 모드 B)하면 `.env` 에 `SESSION_COOKIE_SECURE=false` 를 **반드시** 넣어야 로그인된다.
+- 내부망을 HTTP 로 운영(docs/operations/DEPLOY.md 모드 B)하면 `.env` 에 `SESSION_COOKIE_SECURE=false` 를 **반드시** 넣어야 로그인된다.
 - HTTPS 로 옮길 때는 이 줄을 지워야 한다(남아 있으면 세션 쿠키가 Secure 없이 운영됨).
 - "접속 방식(HTTP/HTTPS)을 보고 자동으로 정하기"로 바꾸는 방법도 검토했다. 동작·보안은 같고 설정 실수만 줄여 주는 변경이라 **지금은 하지 않기로** 했다. 실제 배포 때 설정 실수가 생기면 그때 바꾼다.
 - HTTPS 로 운영하려면 내부망에서는 Let's Encrypt 자동 발급(모드 A)을 쓸 수 없다. 사내 인증기관(CA) 인증서, Caddy 자체 인증서(`tls internal`), 회사 공인 도메인 + DNS 인증 중 하나가 필요하다. 회사 IT 확인 필요.

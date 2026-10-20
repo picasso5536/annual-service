@@ -84,7 +84,7 @@ docker compose version      # 버전이 보이면 성공
 패키지 구성:
 ```
 annual-leave/
-├── docker-compose.prod.yml · .env.prod.example · DEPLOY.md · install.sh
+├── docker-compose.prod.yml · .env.prod.example · docs/operations/DEPLOY.md · install.sh
 ├── backend/  Dockerfile(런타임 전용·비root) + app.jar(FE번들·라이선스)
 └── frontend/ Dockerfile(Caddy) + Caddyfile
 ```
@@ -202,7 +202,7 @@ rm -f secrets/*             # (선택) 평문 삭제 — 배포 때 자동 복�
 ```
 - 기동 전 `install.sh`(또는 `bash secrets-decrypt.sh`)가 `secrets.enc/` → `secrets/` 로 복호화합니다.
 - `secrets.enc/` 는 암호문이라 백업/보관이 안전합니다. **마스터키(`master.key`)는 반드시 별도 백업**하세요(분실 시 복호화 불가).
-- 완전한 at-rest 보호는 **디스크 암호화(LUKS/클라우드 볼륨)** 와 함께 쓰는 것을 권장합니다 → [SECURITY.md](SECURITY.md).
+- 완전한 at-rest 보호는 **디스크 암호화(LUKS/클라우드 볼륨)** 와 함께 쓰는 것을 권장합니다 → [SECURITY.md](../security/SECURITY.md).
 
 ---
 
@@ -247,7 +247,7 @@ docker compose -f docker-compose.prod.yml logs backend | grep "Started LeaveMana
 4. 비밀번호를 잊은 경우: 로그인 화면의 **"비밀번호 찾기"** 를 쓰거나, 관리자가 사용자 관리에서 **재설정 메일 발송**을 실행합니다(재설정 링크는 30분 유효·1회용).
 
 > 초기 비밀번호를 지정하고 싶으면(테스트 등) `.env` 없이 컨테이너 env 로 `APP_ADMIN_INITIAL_PASSWORD=원하는값` 을 주면 그 값으로 생성됩니다. 이때는 첫 로그인 비밀번호 변경이 강제되지 않습니다(운영 비권장).
-> ❓ 초기 비밀번호가 고정값(`admin1234!`)인 문제는 운영 항목으로 보류 중입니다([보안 점검 2026-10-13](docs/decisions/2026-10-13-security-review.md)). 설치가 끝나면 바로 로그인해 바꾸세요.
+> ❓ 초기 비밀번호가 고정값(`admin1234!`)인 문제는 운영 항목으로 보류 중입니다([보안 점검 2026-10-13](../decisions/2026-10-13-security-review.md)). 설치가 끝나면 바로 로그인해 바꾸세요.
 
 ---
 
@@ -308,7 +308,7 @@ tar xzf annual-leave-deploy.tar.gz && cd annual-leave
 docker compose -f docker-compose.prod.yml up -d --build   # Flyway가 스키마 자동 마이그레이션(데이터 보존)
 ```
 > 프론트 화면 수정도 이 한 번의 빌드에 포함됩니다(별도 프론트 배포 불필요).
-> 사내 전용 배포라 코드 난독화는 하지 않습니다(2026-10-20 결정, [SECURITY.md](SECURITY.md) 5장). 빌드 작업 `bootJarObf` 는 남아 있지만 최신 코드로 검증하지 않았으니 쓰지 마세요.
+> 사내 전용 배포라 코드 난독화는 하지 않습니다(2026-10-20 결정, [SECURITY.md](../security/SECURITY.md) 5장). 빌드 작업 `bootJarObf` 는 남아 있지만 최신 코드로 검증하지 않았으니 쓰지 마세요.
 
 ---
 
@@ -418,7 +418,7 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 ```
 라이선스는 **항상 집행**됩니다(on/off 옵션 없음). **유효한 키가 없으면 앱의 모든 기능(로그인 포함)이 차단**되므로, 배포 시 `LICENSE_KEY`·`LICENSE_HOST`를 반드시 설정해야 합니다. 만료/위조/설치처 불일치도 동일하게 차단되며, 만료 30일 전부터 상단 경고 배너가 표시됩니다. 상태는 `GET /api/license` 로 확인할 수 있습니다.
 
-> 코드 보호·서버 보안은 [SECURITY.md](SECURITY.md) 를 참고하세요.
+> 코드 보호·서버 보안은 [SECURITY.md](../security/SECURITY.md) 를 참고하세요.
 
 ## 14. 배포 전 보안 체크리스트
 
@@ -430,7 +430,7 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 - [ ] 가능하면 모드 A(HTTPS)로 운영
 - [ ] SMTP 설정 후 테스트 메일 수신·스팸함 확인
 
-> ❓ 아직 정하지 않은 운영 항목(admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, 모드 B 평문, Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전)은 [보안 점검 2026-10-13](docs/decisions/2026-10-13-security-review.md)·[보안 할 일 목록](docs/developer/todoList.md)을 참고하세요.
+> ❓ 아직 정하지 않은 운영 항목(admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, 모드 B 평문, Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전)은 [보안 점검 2026-10-13](../decisions/2026-10-13-security-review.md)·[보안 할 일 목록](../security/todoList.md)을 참고하세요.
 
 ---
 
@@ -440,7 +440,7 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 |------|------------|
 | HTTPS 인증서 실패 | DNS가 서버를 안 가리키거나 80 차단 → 2장 확인 후 `... restart web` |
 | 502 Bad Gateway | 백엔드 기동 전 접속 → `logs backend`에서 `Started ...` 확인 |
-| DB 연결 실패 | `secrets/db_password`(줄바꿈 없이)와 `.env` 의 `POSTGRES_USER`·`POSTGRES_DB` 확인 후 `... up -d`. DB 비밀번호는 DB 볼륨을 처음 만들 때만 적용되므로, 나중에 파일을 바꿨다면 [SECURITY.md](SECURITY.md) 4장의 시크릿 교체 참고 |
+| DB 연결 실패 | `secrets/db_password`(줄바꿈 없이)와 `.env` 의 `POSTGRES_USER`·`POSTGRES_DB` 확인 후 `... up -d`. DB 비밀번호는 DB 볼륨을 처음 만들 때만 적용되므로, 나중에 파일을 바꿨다면 [SECURITY.md](../security/SECURITY.md) 4장의 시크릿 교체 참고 |
 | 포트 충돌(80/443) | 서버의 기존 nginx/apache 중지: `sudo systemctl stop nginx` |
 | 업그레이드 후 로그인 풀림 | 재로그인(세션 테이블 호환성) |
 | 메일이 안 옴 | SMTP 설정(`MAIL_*`, `secrets/mail_password`) 확인, 백엔드 로그(`logs backend`)의 "메일 발송 실패" 확인 |

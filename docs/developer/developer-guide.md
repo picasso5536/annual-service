@@ -2,7 +2,7 @@
 
 이 시스템에 쓰인 기술과 동작 방식을 항목별로 적는다.
 각 항목은 **"무엇 = 어떤 방식인가"** 로 시작하고, 이어서 정한 값(시간·횟수), 그렇게 한 이유, 확인한 결과, 관련 코드를 적는다.
-값이나 방식을 바꾸면 그 항목을 같이 고친다. 휴가 규칙 자체는 `docs/policy-overview.md`, 설치·운영 절차는 `DEPLOY.md` 에 있다.
+값이나 방식을 바꾸면 그 항목을 같이 고친다. 휴가 규칙 자체는 `docs/policy/policy-overview.md`, 설치·운영 절차는 `docs/operations/DEPLOY.md` 에 있다.
 
 마지막 정리: 2026-10-14
 
@@ -307,7 +307,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 **라이선스 = Ed25519 로 서명된 라이선스 문자열을 앱에 내장된 공개 키로 검증하고, 유효하지 않으면 모든 API를 막는 방식이다.**
 
 - **담긴 정보**: 회사명, 만료일, 최대 사용자 수, 설치처(host).
-- **검증 방식**: 앱에는 공개 키만 있어서 고객이 라이선스를 위조할 수 없다. 발급 절차는 `LICENSING.md`.
+- **검증 방식**: 앱에는 공개 키만 있어서 고객이 라이선스를 위조할 수 없다. 발급 절차는 `docs/operations/LICENSING.md`.
 - **로컬**: local 프로필에는 localhost 용 개발 키가 들어 있다.
 
 관련 코드: `license/LicenseService`, `license/LicenseEnforcementFilter`
@@ -363,9 +363,9 @@ cd frontend; npm run build               # 화면 타입 검사 + 빌드
 
 | 알고 싶은 것 | 문서 |
 |---|---|
-| 휴가 규칙 | `docs/policy-overview.md` |
+| 휴가 규칙 | `docs/policy/policy-overview.md` |
 | 결정 기록·열린 질문(❓) | `docs/decisions/` |
-| 설치·백업·복원 절차 | `DEPLOY.md` |
-| 보안 설정 | `SECURITY.md` |
-| 라이선스 발급 | `LICENSING.md` (난독화는 사내 배포라 쓰지 않음, `SECURITY.md` 5장) |
+| 설치·백업·복원 절차 | `docs/operations/DEPLOY.md` |
+| 보안 설정 | `docs/security/SECURITY.md` |
+| 라이선스 발급 | `docs/operations/LICENSING.md` (난독화는 사내 배포라 쓰지 않음, `docs/security/SECURITY.md` 5장) |
 | 코드 구조·작업 규칙(AI 도우미용) | `CLAUDE.md` |

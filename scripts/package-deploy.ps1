@@ -29,7 +29,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stage "frontend") | Out-Nu
 # 런타임에 필요한 파일만 복사 (소스/빌드파일 제외)
 Copy-Item (Join-Path $root "docker-compose.prod.yml") $stage
 Copy-Item (Join-Path $root ".env.prod.example")       $stage
-if (Test-Path (Join-Path $root "DEPLOY.md")) { Copy-Item (Join-Path $root "DEPLOY.md") $stage }
+if (Test-Path (Join-Path $root "docs/operations/DEPLOY.md")) { Copy-Item (Join-Path $root "docs/operations/DEPLOY.md") $stage }
 # 리눅스 실행 스크립트(LF 보장) — install/시크릿 암호화·복호화
 foreach ($shName in @("install.sh","secrets-encrypt.sh","secrets-decrypt.sh")) {
   $src = Join-Path $root $shName

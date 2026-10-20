@@ -128,7 +128,7 @@ sudo systemctl enable --now fail2ban
 - 관리 전용 계정(`admin`)의 기본 비밀번호는 `admin1234!` 이며 운영(prod)은 **첫 로그인 때 비밀번호 변경 강제**(`app.admin.initial-password` 로 값을 지정하면 변경 강제 없음), 기본 실행 프로파일 **prod**(개발용 시크릿 폴백 차단)
   - ❓ 초기 비밀번호가 고정값인 문제는 운영 항목으로 보류 중 → 7장. 설치 직후 바로 바꾸세요
 - 모든 변경·로그인 **감사 로그** 기록(이벤트 로그 화면)
-- **라이선스 키** 집행(만료·사용자수·설치처) — [DEPLOY.md](DEPLOY.md) 라이선스 장 참고
+- **라이선스 키** 집행(만료·사용자수·설치처) — [DEPLOY.md](../operations/DEPLOY.md) 라이선스 장 참고
 
 ### 6-1. 배포/컨테이너 하드닝
 - Docker 이미지 **비-root 실행**(uid 10001), 베이스 태그 고정(temurin `21-jre-jammy`·caddy `2.8-alpine`), **HEALTHCHECK**
@@ -149,8 +149,8 @@ sudo systemctl enable --now fail2ban
 
 ## 7. 보안 점검 기록 · 남은 항목
 
-- [2026-10-13 보안 점검](docs/decisions/2026-10-13-security-review.md), [2026-10-14 취약점 분석](docs/decisions/2026-10-14-security-review.md)에서 고친 항목(경로 인코딩 우회 H1, 로그인 DB 연결 고갈 M1·L6, 요청 크기 M2, 부서 순환 M3 등)은 6장에 반영했습니다.
-- 아직 고치지 않은 항목과 결정 대기(❓)는 [보안 할 일 목록](docs/developer/todoList.md)에서 관리합니다.
+- [2026-10-13 보안 점검](../decisions/2026-10-13-security-review.md), [2026-10-14 취약점 분석](../decisions/2026-10-14-security-review.md)에서 고친 항목(경로 인코딩 우회 H1, 로그인 DB 연결 고갈 M1·L6, 요청 크기 M2, 부서 순환 M3 등)은 6장에 반영했습니다.
+- 아직 고치지 않은 항목과 결정 대기(❓)는 [보안 할 일 목록](todoList.md)에서 관리합니다.
 - ❓ 운영(설치·배포) 항목은 2026-10-13 에 보류했습니다: admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, HTTP 평문(모드 B), Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전.
 
 ---

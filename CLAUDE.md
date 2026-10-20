@@ -62,7 +62,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - New-password rules live in `auth/password/PasswordPolicy` and are mirrored in `frontend/src/features/auth/passwordSchema.ts`. Change both together.
 - `license/LicenseEnforcementFilter` blocks every API except license status when there is no valid signed license key.
   - `application-local.yml` carries a localhost dev key.
-  - Deployment is internal only, so release jars are plain `bootJar` builds (`LICENSING.md` covers license keys). The ProGuard task `:backend:bootJarObf` and `proguard-rules.pro` remain but are unmaintained and not verified against current code (see `SECURITY.md` §5).
+  - Deployment is internal only, so release jars are plain `bootJar` builds (`docs/operations/LICENSING.md` covers license keys). The ProGuard task `:backend:bootJarObf` and `proguard-rules.pro` remain but are unmaintained and not verified against current code (see `docs/security/SECURITY.md` §5).
 
 **Audit log**
 - `audit/AuditAspect` records every POST/PUT/PATCH/DELETE under `/api/**`, plus GET `.../export`.
@@ -152,14 +152,14 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 ## Docs to keep in sync
 
-- `docs/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
-- `docs/developer-guide.md`: the developer document. One entry per technical mechanism, each starting "X = 어떤 방식이다", followed by values, reasons, verification results (e.g. the SSE load test) and related code. Covers cron jobs, session expiry, login limits, SSE, backup and restore. Add or update an entry when a mechanism or its values change.
+- `docs/policy/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
+- `docs/developer/developer-guide.md`: the developer document. One entry per technical mechanism, each starting "X = 어떤 방식이다", followed by values, reasons, verification results (e.g. the SSE load test) and related code. Covers cron jobs, session expiry, login limits, SSE, backup and restore. Add or update an entry when a mechanism or its values change.
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
-- `docs/developer/todoList.md`: security to-do checklist for `docs/decisions/2026-10-14-security-review.md`.
+- `docs/security/todoList.md`: security to-do checklist for `docs/decisions/2026-10-14-security-review.md`.
   - H/M/L numbers are IDs local to that review.
   - When an item is fixed, mark it `[x] (완료)` with the commit, and update the review's 결정·진행 table.
-- `DEPLOY.md`: production install, backup and restore. Also `SECURITY.md`, `README.md`, `RUN.md`.
-- `SESSION.md`, if present, is a temporary hand-off note for continuing work.
+- `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
+- `docs/SESSION.md`, if present, is a temporary hand-off note for continuing work.
 
 ## Repo rules
 
