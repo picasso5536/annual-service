@@ -33,8 +33,11 @@ import MobileMonthView, { type DayMark } from "./MobileMonthView";
 import {
   PARTIAL_ONE_DAY_MESSAGE,
   addDays,
+  dayCellAt,
+  hasModifier,
   isWeekend,
   localDateString,
+  modifiedDateClick,
   monthGridDates,
   shiftMonth,
   todayString,
@@ -281,16 +284,22 @@ export default function CalendarPage() {
   // 이름 검색(모바일 돋보기·데스크톱 검색 칸): 불러온 일정에서 이름(제목)으로 거른다(화면에서만)
   const [query, setQuery] = useState("");
 
-  /** 날짜 넣기/빼기(데스크톱 날짜 클릭, 모바일 선택 모드 탭). 다 빼면 패널을 닫는다 */
-  const pickDate = (date: string) => {
+  /**
+   * 날짜 넣기/빼기(데스크톱 날짜 클릭, 모바일 선택 모드 탭). 다 빼면 패널을 닫는다.
+   * range: Shift+클릭이면 앞서 누른 날부터 누른 날까지 넣는다(그냥·Ctrl+클릭은 넣고 빼기)
+   */
+  const pickDate = (date: string, range = false) => {
     if (!canApply) return;
-    const next = selector.toggle(date, partial);
+    const next = selector.toggle(date, partial, range);
     if (next === null || picking) return;
     if (next.length > 0) setPanelOpen(true);
     else closePanel();
   };
 
-  const onDateClick = (arg: DateClickArg) => pickDate(arg.dateStr);
+  // Shift·Ctrl 을 누른 클릭은 onClickCapture 에서 처리한다(modifiedDateClick)
+  const onDateClick = (arg: DateClickArg) => {
+    if (!hasModifier(arg.jsEvent)) pickDate(arg.dateStr);
+  };
 
   // 모바일은 FullCalendar 가 없어 보고 있는 달의 격자 범위로 일정을 불러온다
   // 밀어서 넘길 때 옆 달도 보이므로 앞뒤 달 격자까지 함께 불러온다
@@ -344,20 +353,23 @@ export default function CalendarPage() {
 
   /**
    * FullCalendar 에는 우클릭 콜백이 없어 달력 영역의 contextmenu 에서 날짜 칸(data-date)을 찾는다.
-   * 여러 날에 걸친 막대는 시작 칸 안에 그려지므로, 막대 위에서는 포인터 바로 아래 날짜 칸을 쓴다.
+   * 여러 날에 걸친 막대(고른 날짜의 배경 강조 포함)는 시작 칸 안에 그려지므로 포인터 바로 아래 날짜 칸을 쓴다.
    */
   const dateAtPoint = (target: EventTarget | null, x: number, y: number): string | null => {
     if (!(target instanceof Element)) return null;
-    if (target.closest(".fc-event:not(.fc-bg-event)")) {
-      const cell = document.elementsFromPoint(x, y).find((el) => el.matches(".fc-daygrid-day[data-date]"));
-      if (cell) return cell.getAttribute("data-date");
-    }
-    return target.closest("[data-date]")?.getAttribute("data-date") ?? null;
+    return dayCellAt(x, y) ?? target.closest("[data-date]")?.getAttribute("data-date") ?? null;
   };
 
   /** "+N개 더보기"는 FullCalendar 의 작은 팝오버 대신 우클릭 "일정 상세보기"와 같은 그날 상세 창을 연다 */
   const onClickCapture = (e: React.MouseEvent) => {
     if (!(e.target instanceof Element)) return;
+    // Shift+클릭(기간)·Ctrl+클릭(넣고 빼기)
+    const modified = modifiedDateClick(e);
+    if (modified) {
+      e.stopPropagation();
+      pickDate(modified.date, modified.range);
+      return;
+    }
     const date = e.target.closest(".fc-daygrid-more-link")?.closest("td[data-date]")?.getAttribute("data-date");
     if (!date) return;
     e.preventDefault();
@@ -702,6 +714,8 @@ export default function CalendarPage() {
               <div
                 onContextMenu={onContextMenu}
                 onClickCapture={onClickCapture}
+                // Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택(파랗게 칠함)하지 않게
+                onMouseDown={(e) => e.shiftKey && e.preventDefault()}
                 className="calendar-equal-rows"
                 style={{ "--calendar-row-height": `${CALENDAR_ROW_HEIGHT}px` } as React.CSSProperties}
               >

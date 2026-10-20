@@ -278,6 +278,9 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 일정: `POST /api/calendar/events/batch`
   - 블랙아웃: `POST /api/policy/blackouts/batch`, 미리보기 `GET /api/policy/blackouts/impact/batch`
 - **잔액은 차례로**: 신청은 앞 묶음이 결재 대기로 저장된 뒤 다음 묶음을 검사한다. 미리보기는 저장하지 않으므로 앞 묶음의 차감을 결재 대기에 더해 계산한다(`plan` 의 `extraPending`). 그래서 미리보기와 실제 신청 결과가 같다.
+- **클릭 방식(2026-10-20)**: 그냥 클릭·Ctrl+클릭은 넣고 빼기, Shift+클릭은 마지막으로 누른 날부터 누른 날까지 넣기(`useDateSelection.ts` 의 `clickDate`·`addRange`).
+  - FullCalendar 는 Ctrl+클릭을 맥의 우클릭으로 보고 `dateClick` 을 주지 않는다. 그래서 Shift·Ctrl 이 눌린 클릭은 달력을 감싼 요소의 클릭(캡처 단계)에서 직접 처리한다(`modifiedDateClick`).
+  - 날짜는 포인터 아래 칸으로 찾는다(`dayCellAt`). 여러 날짜의 배경 강조는 시작 칸 안에 그려져 DOM 으로 찾으면 시작 날짜가 나온다(우클릭 메뉴도 같은 방식).
 - **하루만 / 하나만**: 반차·시간차·반일 규정, 경조사 규정은 묶음 하나만 받는다.
 - **DB 구조는 그대로**: 신청 한 건은 지금처럼 시작일~종료일이다. 결재·취소·알림·메일도 건마다 따로다.
 - **블랙아웃 겹침**: 여러 묶음에 걸친 휴가는 한 번만 처리하고, 다시 신청하라는 안내는 어느 묶음에도 없는 근무일이 있을 때만 쓴다(`planBlackouts`, `applyBlackouts`).

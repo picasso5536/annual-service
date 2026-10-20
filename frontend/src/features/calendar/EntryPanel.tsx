@@ -165,7 +165,7 @@ export function SelectionPeriod({
       : "하루만 고릅니다. 다른 날짜를 누르면 그 날로 바뀝니다."
     : sheet
       ? null
-      : "달력에서 날짜를 누를 때마다 넣고 뺍니다.";
+      : "달력에서 날짜를 누를 때마다 넣고 뺍니다. Shift+클릭은 앞서 누른 날부터 그 날까지 한 번에 고릅니다.";
   return (
     <div className="space-y-1">
       <Label>날짜</Label>
