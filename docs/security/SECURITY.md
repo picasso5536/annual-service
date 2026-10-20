@@ -136,7 +136,8 @@ sudo systemctl enable --now fail2ban
 - Docker 이미지 **비-root 실행**(uid 10001), 베이스 태그 고정(temurin `21-jre-jammy`·caddy `2.8-alpine`), **HEALTHCHECK**
 - compose 서비스별 **메모리 제한** + `security_opt: no-new-privileges`, JVM `-XX:MaxRAMPercentage=75.0`
 - backend(8080)·postgres(5432) **외부 미노출**(내부 네트워크 전용), web(80/443)만 공개
-- 의존성 최신 유지: Spring Boot **4.1.1**(Spring Security 7.1.1, Tomcat 11.0.24)·POI 5.4.0·springdoc 3.1.1
+- 의존성 최신 유지: Spring Boot **4.1.1**(Spring Security 7.1.1)·POI 5.4.0·springdoc 3.1.1
+  - Boot 4.1.1 이 관리하는 Tomcat 11.0.24 · Jackson 3.1.5/2.21.5 에 알려진 CVE 가 있어 `backend/build.gradle.kts` 에서 **Tomcat 11.0.26 · Jackson 3.1.7 / 2.21.7** 로 덮어쓴다(2026-10-20, OSV 재조회 결과 남은 항목 없음). Boot 를 4.1.2 이상으로 올릴 때 그 관리 버전이 이보다 같거나 높으면 덮어쓰기 세 줄을 지운다.
 - `.gitignore` 에 `secrets/`·`secrets.enc/`·`*.key`·`master.key`·`*.pem`·배포 산출물 제외
 
 ### 6-2. 신뢰성/정합성 통제
