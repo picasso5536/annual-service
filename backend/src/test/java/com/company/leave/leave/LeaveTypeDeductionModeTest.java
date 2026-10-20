@@ -145,7 +145,7 @@ class LeaveTypeDeductionModeTest {
             when(repository.findById(6L)).thenReturn(Optional.of(병가));
 
             LeaveTypeDtos.Response response = service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ONE,
-                    false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#ef4444", 5, true));
+                    false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, null, "#ef4444", 5, true));
 
             assertThat(response.annualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
             assertThat(response.deductFromAnnual()).isTrue();
@@ -166,19 +166,19 @@ class LeaveTypeDeductionModeTest {
             LeaveTypeService service = new LeaveTypeService(repository, policyService, specialRules, requests);
 
             assertThatThrownBy(() -> service.update(1L, new LeaveTypeDtos.Update("연차", BigDecimal.ONE, true,
-                    DayPortion.FULL, AnnualDeductionMode.NONE, null, "#4f46e5", 1, true)))
+                    DayPortion.FULL, AnnualDeductionMode.NONE, null, null, "#4f46e5", 1, true)))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
                         assertThat(ex.getMessage()).contains("2건").contains("차감 방식");
                     });
             assertThatThrownBy(() -> service.update(1L, new LeaveTypeDtos.Update("연차", BigDecimal.ONE, true,
-                    DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, "#4f46e5", 1, true)))
+                    DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, null, "#4f46e5", 1, true)))
                     .hasMessageContaining("단위");
             assertThat(연차.getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
 
             // 이름·색만 바꾸는 것은 된다
             service.update(1L, new LeaveTypeDtos.Update("연차휴가", BigDecimal.ONE, true, DayPortion.FULL,
-                    AnnualDeductionMode.DEDUCT, null, "#000000", 1, true));
+                    AnnualDeductionMode.DEDUCT, null, null, "#000000", 1, true));
             assertThat(연차.getName()).isEqualTo("연차휴가");
         }
 
@@ -195,7 +195,7 @@ class LeaveTypeDeductionModeTest {
 
             new LeaveTypeService(repository, policyService, specialRules, requests).update(6L,
                     new LeaveTypeDtos.Update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT,
-                            null, "#ef4444", 5, true));
+                            null, null, "#ef4444", 5, true));
 
             assertThat(병가.isDeductFromAnnual()).isTrue();
         }
@@ -205,7 +205,7 @@ class LeaveTypeDeductionModeTest {
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
             LeaveTypeDtos.Response response = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
-                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, true, "#22c55e", 7));
+                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, true, null, "#22c55e", 7));
 
             assertThat(response.annualDeductionMode()).isEqualTo(AnnualDeductionMode.NONE);
             assertThat(response.deductFromAnnual()).isFalse();
@@ -218,7 +218,7 @@ class LeaveTypeDeductionModeTest {
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
             LeaveTypeDtos.Response response = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
-                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, "#22c55e", 7));
+                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, null, "#22c55e", 7));
 
             assertThat(response.allowedDuringBlackout()).isFalse();
         }
@@ -230,7 +230,7 @@ class LeaveTypeDeductionModeTest {
             when(repository.findById(7L)).thenReturn(Optional.of(공가));
 
             LeaveTypeDtos.Response response = service().update(7L, new LeaveTypeDtos.Update("공가", BigDecimal.ONE,
-                    true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#8b5cf6", 6, true));
+                    true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, null, "#8b5cf6", 6, true));
 
             assertThat(response.annualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
             assertThat(response.allowedDuringBlackout()).isTrue();
@@ -243,9 +243,37 @@ class LeaveTypeDeductionModeTest {
             when(repository.findById(7L)).thenReturn(Optional.of(공가));
 
             service().update(7L, new LeaveTypeDtos.Update("공가", BigDecimal.ZERO, true, DayPortion.FULL,
-                    AnnualDeductionMode.EXHAUST_FIRST, false, "#8b5cf6", 6, true));
+                    AnnualDeductionMode.EXHAUST_FIRST, false, null, "#8b5cf6", 6, true));
 
             assertThat(공가.isAllowedDuringBlackout()).isFalse();
+        }
+
+        @Test
+        void 새_종류를_동료에게_숨기기로_만들_수_있고_안_보내면_숨기지_않는다() {
+            when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            LeaveTypeDtos.Response 숨김 = service().create(new LeaveTypeDtos.Create("FERTILITY", "난임치료",
+                    BigDecimal.ZERO, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, true, "#ec4899", 8));
+            LeaveTypeDtos.Response 공개 = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
+                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, null, "#22c55e", 9));
+
+            assertThat(숨김.hiddenFromCoworkers()).isTrue();
+            assertThat(공개.hiddenFromCoworkers()).isFalse();
+        }
+
+        @Test
+        void 숨기기는_안_보내면_그대로이고_끄면_꺼진다() {
+            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+                    AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5).hideFromCoworkers(true);
+            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+
+            service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false, DayPortion.FULL,
+                    AnnualDeductionMode.EXHAUST_FIRST, null, null, "#ef4444", 5, true));
+            assertThat(병가.isHiddenFromCoworkers()).isTrue();
+
+            service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false, DayPortion.FULL,
+                    AnnualDeductionMode.EXHAUST_FIRST, null, false, "#ef4444", 5, true));
+            assertThat(병가.isHiddenFromCoworkers()).isFalse();
         }
     }
 

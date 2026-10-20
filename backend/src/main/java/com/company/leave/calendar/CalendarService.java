@@ -60,7 +60,7 @@ public class CalendarService {
         List<CalendarEvent> visible = eventRepository.findBetween(start, end).stream()
                 .filter(e -> isVisible(e, user, admin, myDepts))
                 .toList();
-        // 동료의 병가·경조사는 종류를 가린다(본인·관리자·맡은 팀장은 그대로)
+        // 동료에게 숨긴 종류(병가·경조사 등)는 가린다(본인·관리자·맡은 팀장은 그대로)
         Map<Long, String> hiddenTitles = leaveRequestService.hiddenLeaveTitles(user.getId(), visible.stream()
                 .filter(e -> e.getSource() == CalendarEventSource.LEAVE_REQUEST && e.getLeaveRequestId() != null)
                 .map(CalendarEvent::getLeaveRequestId)

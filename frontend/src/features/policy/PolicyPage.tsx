@@ -431,6 +431,7 @@ function LeaveTypeTab() {
     portion: (t) => PORTION_LABEL[t.portion],
     annual: (t) => DEDUCTION_MODES.indexOf(t.annualDeductionMode),
     blackout: (t) => t.allowedDuringBlackout,
+    hidden: (t) => t.hiddenFromCoworkers,
     active: (t) => t.active,
   });
 
@@ -463,6 +464,7 @@ function LeaveTypeTab() {
                 <SortableTableHead sortKey="portion" sort={sort} onSort={toggle}>단위</SortableTableHead>
                 <SortableTableHead sortKey="annual" sort={sort} onSort={toggle}>연차 차감 방식</SortableTableHead>
                 <SortableTableHead sortKey="blackout" sort={sort} onSort={toggle}>금지 기간 신청</SortableTableHead>
+                <SortableTableHead sortKey="hidden" sort={sort} onSort={toggle}>동료에게</SortableTableHead>
                 <SortableTableHead sortKey="active" sort={sort} onSort={toggle}>상태</SortableTableHead>
                 <TableHead className="text-right">관리</TableHead>
               </TableRow>
@@ -484,6 +486,7 @@ function LeaveTypeTab() {
                   <TableCell>{PORTION_LABEL[t.portion] ?? "-"}</TableCell>
                   <TableCell>{ANNUAL_DEDUCTION_LABEL[t.annualDeductionMode] ?? "-"}</TableCell>
                   <TableCell>{t.allowedDuringBlackout ? "가능" : "-"}</TableCell>
+                  <TableCell>{t.hiddenFromCoworkers ? "종류 숨김" : "-"}</TableCell>
                   <TableCell>
                     <Badge variant={t.active ? "success" : "outline"}>
                       {t.active ? "사용" : "미사용"}
@@ -555,6 +558,7 @@ function LeaveTypeDialog({
     portion: type?.portion ?? "FULL",
     annualDeductionMode: type?.annualDeductionMode ?? "DEDUCT",
     allowedDuringBlackout: type?.allowedDuringBlackout ?? false,
+    hiddenFromCoworkers: type?.hiddenFromCoworkers ?? false,
     colorHex: type?.colorHex ?? "#4f46e5",
     sortOrder: type?.sortOrder ?? 0,
     active: type?.active ?? true,
@@ -650,6 +654,12 @@ function LeaveTypeDialog({
             desc="켜면 금지 기간에도 신청할 수 있습니다. 예: 경조사 휴가·공가"
             checked={form.allowedDuringBlackout}
             onChange={(v) => set("allowedDuringBlackout", v)}
+          />
+          <ToggleRow
+            label="동료에게 종류 숨기기"
+            desc="본인·결재자(맡은 팀장·인사관리자)에게는 그대로 보이고, 동료의 캘린더·대시보드에는 '휴가'로만 보입니다. 예: 병가·경조사 휴가"
+            checked={form.hiddenFromCoworkers}
+            onChange={(v) => set("hiddenFromCoworkers", v)}
           />
           {isEdit && (
             <ToggleRow label="사용" checked={form.active ?? true} onChange={(v) => set("active", v)} />
