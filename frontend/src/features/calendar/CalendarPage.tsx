@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -6,7 +6,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import type { DatesSetArg, EventClickArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, CircleHelp, Search, X } from "lucide-react";
 import { calendarApi, type CalendarEventDto } from "@/api/calendar";
 import { departmentApi } from "@/api/departments";
 import { leaveApi } from "@/api/leave";
@@ -28,6 +28,7 @@ import { BlackoutEntryPanel, RegisterEntryPanel } from "./AdminEntryPanels";
 import { EventDialog, EventEntryPanel } from "./EventForm";
 import DayContextMenu, { type DayMenuTarget } from "./DayContextMenu";
 import DayDetailDialog from "./DayDetailDialog";
+import { CalendarLegend, DeptDropdown, type LegendItem } from "./CalendarBoardParts";
 import MobileDaySummary from "./MobileDaySummary";
 import MobileMonthView, { type DayMark } from "./MobileMonthView";
 import {
@@ -128,17 +129,38 @@ function withDepartment(title: string, department: string | undefined): string {
   return department && i > 0 ? `${title.slice(0, i)}(${department})${title.slice(i)}` : title;
 }
 
-/** 한 칸에 보이는 줄 수. 일정이 이보다 많으면 (줄 수 - 1)개 + "+N개 더보기"(더보기가 셋째 줄 자리에 온다) */
-const DAY_MAX_ROWS = 3;
+/**
+ * 주(행) 높이의 최소값: 날짜 숫자(약 28px) + 일정 3줄(줄당 약 26px) + 여유.
+ * 줄 수로 자르면 FullCalendar 가 칸 높이를 내용대로 나눠 "더보기"가 있는 주만 높아지므로 모든 주를 같은 높이로 고정한다.
+ * 화면이 크면 달력이 화면 아래까지 차도록 이보다 높인다({@link fitRowHeight}).
+ */
+const MIN_ROW_HEIGHT = 114;
+/** 행 높이 상한(아주 큰 모니터에서 칸만 휑하게 커지지 않게) */
+const MAX_ROW_HEIGHT = 200;
+/** 날짜 숫자 자리와 일정 한 줄 높이(칸에 들어가는 줄 수 계산용) */
+const DAY_TOP_HEIGHT = 30;
+const EVENT_ROW_HEIGHT = 26;
+/** 달력 아래에 남겨 둘 높이: 색 설명 줄 + 카드 아래 여백 + 화면 아래 여백 */
+const BELOW_CALENDAR = 32 + 16 + 32;
 
 /**
- * 주(행) 높이: 날짜 숫자(약 33px) + 일정 3줄(줄당 약 25px) + 여유. 아래 빈 공간이 남지 않게 딱 3줄만큼.
- * 줄 수로 자르면 FullCalendar 가 칸 높이를 내용대로 나눠 "더보기"가 있는 주만 높아지므로 모든 주를 이 높이로 고정한다.
+ * 데스크톱 달력 본문 높이: 요일 머리(약 34px) + 그 달의 주 수(4~6주, 달에 있는 주만 그린다) + 테두리 여유
+ * (모자라면 달력 안에 스크롤 막대가 생김)
  */
-const CALENDAR_ROW_HEIGHT = 114;
+function calendarContentHeight(weeks: number, rowHeight: number): number {
+  return 34 + rowHeight * weeks + 10;
+}
 
-/** 데스크톱 달력 본문 높이: 요일 머리(약 30px) + 6주 + 테두리 여유(모자라면 달력 안에 스크롤 막대가 생김) */
-const CALENDAR_CONTENT_HEIGHT = 30 + CALENDAR_ROW_HEIGHT * 6 + 10;
+/** 달력 위쪽이 화면에서 top 에 있을 때 화면 아래까지 차는 행 높이 */
+function fitRowHeight(top: number, weeks: number): number {
+  const fit = Math.floor((window.innerHeight - top - BELOW_CALENDAR - 34 - 10) / weeks);
+  return Math.min(MAX_ROW_HEIGHT, Math.max(MIN_ROW_HEIGHT, fit));
+}
+
+/** 한 칸에 보이는 줄 수(행 높이에 들어가는 만큼, 최소 3). 일정이 더 많으면 (줄 수 - 1)개 + "+N개 더보기" */
+function dayMaxRows(rowHeight: number): number {
+  return Math.max(3, Math.floor((rowHeight - DAY_TOP_HEIGHT) / EVENT_ROW_HEIGHT));
+}
 
 /**
  * 칸에 위에서부터 놓는 순서(작을수록 위): 공휴일·연차 제한 → 회사 일정 → 팀 일정 → 팀원 휴가 → 내 휴가·개인 일정·내 연차 기간.
@@ -367,6 +389,25 @@ export default function CalendarPage() {
     setFocused(today);
   };
 
+  /** 데스크톱 툴바의 "오늘": FullCalendar 를 이번 달로(보이는 달은 datesSet 이 viewMonth 에 맞춘다) */
+  const goTodayDesktop = () => calendarRef.current?.getApi().today();
+  const [viewYear, viewMonthNumber] = viewMonth.split("-").map(Number);
+  // 그 달에 있는 주 수(일요일 시작). 그 주들만 그리고 높이도 맞춘다
+  const weeks = monthGridDates(viewMonth).length / 7;
+  // 달력이 화면 아래까지 차게 행 높이를 맞춘다(창 크기·주 수가 바뀌면 다시). 달력 위쪽 위치는 스크롤과 관계없이 잰다
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [rowHeight, setRowHeight] = useState(MIN_ROW_HEIGHT);
+  useLayoutEffect(() => {
+    if (isMobile) return;
+    const fit = () => {
+      const el = boardRef.current;
+      if (el) setRowHeight(fitRowHeight(el.getBoundingClientRect().top + window.scrollY, weeks));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [isMobile, weeks]);
+
   // 날짜 우클릭 메뉴와 날짜 상세 창
   const [menu, setMenu] = useState<DayMenuTarget | null>(null);
   const [detailDate, setDetailDate] = useState<string | null>(null);
@@ -579,6 +620,33 @@ export default function CalendarPage() {
     .map((b) => b.name);
   const focusedPeriodMarks = periodMarks.filter((p) => p.date === focused).map((p) => p.title);
 
+  // 데스크톱 달력 아래 색 설명: 지금 보이는 막대만(휴가는 종류 색으로 찾고, 같은 색 종류는 한 줄로)
+  const { data: leaveTypes = [] } = useQuery({
+    queryKey: ["leaveTypes", "active"],
+    queryFn: leaveApi.activeTypes,
+    enabled: !isMobile,
+  });
+  const legend = useMemo<LegendItem[]>(() => {
+    const items: LegendItem[] = [];
+    const shown = filtered.filter((e) => e.source === "HOLIDAY" || !q || e.title.includes(q));
+    const leaveColors = new Set(shown.filter((e) => e.source === "LEAVE_REQUEST").map((e) => e.colorHex.toLowerCase()));
+    const byColor = new Map<string, string[]>();
+    for (const t of leaveTypes) {
+      const color = t.colorHex.toLowerCase();
+      if (leaveColors.has(color)) byColor.set(color, [...(byColor.get(color) ?? []), t.name]);
+    }
+    byColor.forEach((names, color) => items.push({ color, label: names.join("·") }));
+    if (shown.some((e) => e.source === "ADMIN_EVENT")) items.push({ color: "#94a3b8", label: "일정" });
+    if (blackouts.some((b) => b.startDate <= range.end && b.endDate >= range.start)) {
+      items.push({ color: HOLIDAY_COLOR, label: "연차 제한" });
+    }
+    if (shown.some((e) => e.source === "HOLIDAY")) items.push({ color: HOLIDAY_COLOR, label: "공휴일" });
+    if (showPeriod && periodMarks.some((p) => p.date >= range.start && p.date <= range.end)) {
+      items.push({ color: PERIOD_COLOR, label: "내 연차 기간" });
+    }
+    return items;
+  }, [filtered, q, leaveTypes, blackouts, range, showPeriod, periodMarks]);
+
   /** 모바일 요약 카드 탭: 수정할 수 있는 회사 일정은 데스크톱처럼 수정 창, 그 밖은 그날 상세 */
   const onOpenSummaryItem = (eventId: string | null) => {
     const ev = eventId ? events.find((e) => e.id === eventId) : undefined;
@@ -697,48 +765,76 @@ export default function CalendarPage() {
         </>
       ) : (
         <>
-          <div>
-            <h1 className="text-2xl font-bold">캘린더</h1>
-            <p className="text-sm text-muted-foreground">
-              전사 휴가 현황과 일정을 확인합니다.
-              {canManage && " 일정 추가는 날짜를 누른 뒤 창 제목에서 \"일정 추가\"를 고르세요."}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* 제목과 보기 탭을 한 줄에. 사용법은 물음표에 올리면 보인다 */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <h1 className="flex items-center gap-2 text-xl font-bold">
+              <CalendarDays className="h-5 w-5 text-muted-foreground" />
+              캘린더
+            </h1>
             {viewTabs}
-            {deptPicker}
-            <div className="relative ml-auto w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="이름으로 찾기"
-                aria-label="이름으로 찾기"
-                className="pl-9 pr-9"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="검색어 지우기"
-                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-accent"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            <span
+              className="ml-auto text-muted-foreground"
+              title={
+                "전사 휴가 현황과 일정을 확인합니다. 날짜를 누르면 넣고 빼고, Shift+클릭은 기간을 한 번에 고릅니다." +
+                (canManage ? " 일정 추가는 날짜를 누른 뒤 창 제목에서 \"일정 추가\"를 고르세요." : "")
+              }
+            >
+              <CircleHelp className="h-5 w-5" aria-label="캘린더 사용법" />
+            </span>
           </div>
 
           <Card>
-            <CardContent className="p-2 sm:p-4">
+            <CardContent className="p-3 sm:p-4">
+              {/* 달력 툴바: 왼쪽 달·이동, 오른쪽 볼 부서·이름 찾기 */}
+              <div className="flex flex-wrap items-center gap-3 px-1 pb-3">
+                <h2 className="min-w-[8.5rem] text-lg font-bold tabular-nums">
+                  {viewYear}년 {viewMonthNumber}월
+                </h2>
+                <div className="flex items-center">
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="이전 달" onClick={() => moveMonth(-1)}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="다음 달" onClick={() => moveMonth(1)}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+                <Button size="sm" className="h-8 bg-slate-500 px-3 text-white hover:bg-slate-600" onClick={goTodayDesktop}>
+                  오늘
+                </Button>
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  {view === "DEPARTMENT" && deptChain.length > 0 && (
+                    <DeptDropdown chain={deptChain} selected={deptIds} onToggle={toggleDept} />
+                  )}
+                  <div className="relative w-56">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="이름으로 찾기"
+                      aria-label="이름으로 찾기"
+                      className="pl-9 pr-9"
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={() => setQuery("")}
+                        aria-label="검색어 지우기"
+                        className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
               <div
                 onContextMenu={onContextMenu}
                 onClickCapture={onClickCapture}
                 // Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택(파랗게 칠함)하지 않게
                 onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-                className="calendar-equal-rows"
-                style={{ "--calendar-row-height": `${CALENDAR_ROW_HEIGHT}px` } as React.CSSProperties}
+                ref={boardRef}
+                className="calendar-equal-rows calendar-board"
+                style={{ "--calendar-row-height": `${rowHeight}px` } as React.CSSProperties}
               >
                 <FullCalendar
                   ref={calendarRef}
@@ -746,23 +842,29 @@ export default function CalendarPage() {
                   initialView="dayGridMonth"
                   initialDate={`${viewMonth}-01`}
                   locale="ko"
-                  // 일정이 많은 주만 칸이 높아져 달마다 간격이 달라지지 않게: 높이를 고정하고 늘 6주로 그려 모든 주의 칸 높이를 같게 둔다.
+                  // 일정이 많은 주만 칸이 높아지지 않게 모든 주의 칸 높이를 같게 두고, 그 달에 있는 주만 그린다(4~6주).
                   // 일정이 3개를 넘는 칸은 우선순위 앞의 2개 + 셋째 줄에 "+N개 더보기"
-                  contentHeight={CALENDAR_CONTENT_HEIGHT}
+                  contentHeight={calendarContentHeight(weeks, rowHeight)}
                   expandRows
-                  fixedWeekCount
-                  headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
-                  buttonText={{ today: "오늘" }}
+                  fixedWeekCount={false}
+                  // 달 이동·오늘은 위 툴바가 한다
+                  headerToolbar={false}
+                  // 날짜 숫자만("1일" → "1")
+                  dayCellContent={(arg) => String(arg.date.getDate())}
                   events={calendarEvents}
                   datesSet={onDatesSet}
                   eventClick={onEventClick}
                   dateClick={onDateClick}
                   dayCellClassNames={(arg) => (holidays.has(localDateString(arg.date)) ? ["fc-holiday"] : [])}
-                  dayMaxEventRows={DAY_MAX_ROWS}
+                  dayMaxEventRows={dayMaxRows(rowHeight)}
                   eventOrder="priority,start,-duration,allDay,title"
                   moreLinkContent={(arg) => `+${arg.num}개 더보기`}
                 />
               </div>
+              <CalendarLegend
+                items={legend}
+                caption={`${VIEW_TABS.find((t) => t.key === view)?.label ?? "전체"} 캘린더 · ${weeks}주`}
+              />
             </CardContent>
           </Card>
         </>

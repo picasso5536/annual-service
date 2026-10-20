@@ -11,17 +11,19 @@ import {
   Settings,
   BarChart3,
   ShieldCheck,
-  CalendarCheck,
   LogOut,
   Menu,
   BellRing,
+  ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   UserRound,
   X,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useRealtime } from "@/lib/useRealtime";
 import { dashboardApi } from "@/api/dashboard";
+import { leaveApi } from "@/api/leave";
 import { formatDays, formatGrantSummary } from "@/lib/leaveFormat";
 import { ROLE_LABEL, type Role } from "@/types";
 import { cn } from "@/lib/utils";
@@ -34,6 +36,13 @@ import {
   type PageSection,
 } from "@/lib/pageSections";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import NotificationBell, { useUnreadNotifications } from "@/components/NotificationBell";
 import LicenseBanner from "@/features/license/LicenseBanner";
 import ForcePasswordChangeDialog from "@/features/auth/ForcePasswordChangeDialog";
@@ -46,19 +55,21 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   roles?: Role[];
   end?: boolean;
+  /** 메뉴 묶음: 업무, 관리(접을 수 있음), 계정(아래 내 이름 메뉴에서 연다) */
+  group: "work" | "admin" | "account";
 }
 
 const NAV: NavItem[] = [
-  { to: "/", label: "대시보드", icon: LayoutDashboard, end: true },
-  { to: "/calendar", label: "캘린더", icon: CalendarDays },
-  { to: "/my-leaves", label: "내 휴가", icon: CalendarCheck2 },
-  { to: "/me", label: "내 정보", icon: UserRound },
-  { to: "/approvals", label: "결재함", icon: Inbox, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"] },
-  { to: "/admin/employees", label: "사용자 관리", icon: Users, roles: ["HR_ADMIN", "SYSTEM_ADMIN"] },
-  { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"] },
-  { to: "/admin/policy", label: "정책 · 휴가종류", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"] },
-  { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["HR_ADMIN", "SYSTEM_ADMIN"] },
-  { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"] },
+  { to: "/", label: "대시보드", icon: LayoutDashboard, end: true, group: "work" },
+  { to: "/calendar", label: "캘린더", icon: CalendarDays, group: "work" },
+  { to: "/my-leaves", label: "내 휴가", icon: CalendarCheck2, group: "work" },
+  { to: "/approvals", label: "결재함", icon: Inbox, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
+  { to: "/admin/employees", label: "사용자 관리", icon: Users, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  { to: "/admin/policy", label: "정책 · 휴가종류", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  { to: "/me", label: "내 정보", icon: UserRound, group: "account" },
 ];
 
 export default function AppLayout() {
@@ -97,7 +108,7 @@ export default function AppLayout() {
         <NavList items={visibleNav} onNavigate={() => setMobileOpen(false)} />
         <SidebarSummary onNavigate={() => setMobileOpen(false)} />
         <div className="border-t p-3">
-          <UserCard onLogout={onLogout} name={user?.name} roleLabel={[user?.departmentName, (user ? ROLE_LABEL[user.role] : "")].filter(Boolean).join(" · ")} />
+          <UserCard onLogout={onLogout} onNavigate={() => setMobileOpen(false)} />
         </div>
       </aside>
 
@@ -115,7 +126,7 @@ export default function AppLayout() {
             <NavList items={visibleNav} onNavigate={() => setMobileOpen(false)} />
             <SidebarSummary onNavigate={() => setMobileOpen(false)} />
             <div className="border-t p-3">
-              <UserCard onLogout={onLogout} name={user?.name} roleLabel={[user?.departmentName, (user ? ROLE_LABEL[user.role] : "")].filter(Boolean).join(" · ")} />
+              <UserCard onLogout={onLogout} onNavigate={() => setMobileOpen(false)} />
             </div>
           </aside>
         </div>
@@ -164,35 +175,102 @@ export default function AppLayout() {
 }
 
 // 메뉴·로고는 AppLayout 밖에 둔다. 안에서 만들면 다시 그릴 때마다 새 컴포넌트가 되어 통째로 다시 만들어진다.
+
+/** 관리 메뉴를 접어 둔 상태(이 브라우저에 기억) */
+const ADMIN_COLLAPSED_KEY = "annualLeave.sidebarAdminCollapsed";
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(ADMIN_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** 메뉴: "업무" 묶음과 접을 수 있는 "관리" 묶음. 결재함에는 결재할 건수를 붙인다 */
 function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => void }) {
+  const { pathname } = useLocation();
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const work = items.filter((i) => i.group === "work");
+  const admin = items.filter((i) => i.group === "admin");
+  // 지금 보고 있는 화면이 관리 메뉴면 접어 두었어도 펼쳐 보인다
+  const inAdmin = admin.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem(ADMIN_COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      // 저장소를 쓸 수 없으면 기억하지 않는다
+    }
+  };
   return (
-    <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
-      {items.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          end={item.end}
-          onClick={onNavigate}
-          className={({ isActive }) =>
-            cn(
-              "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-              // 선택된 메뉴: 연한 바탕 + 보라 글자 + 왼쪽 막대
-              isActive
-                ? "bg-primary/10 text-primary before:absolute before:inset-y-1.5 before:-left-3 before:w-1 before:rounded-r-full before:bg-primary"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
-            )
-          }
-        >
-          <item.icon className="h-5 w-5" />
-          {item.label}
-        </NavLink>
-      ))}
+    <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2">
+      <p className="px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground">업무</p>
+      <div className="flex flex-col gap-0.5">
+        {work.map((item) => (
+          <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
+        ))}
+      </div>
+      {admin.length > 0 && (
+        <>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={!collapsed || inAdmin}
+            className="mt-4 flex items-center justify-between rounded-md px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            관리
+            <ChevronDown className={cn("h-4 w-4 transition-transform", collapsed && !inAdmin && "-rotate-90")} />
+          </button>
+          {(!collapsed || inAdmin) && (
+            <div className="flex flex-col gap-0.5">
+              {admin.map((item) => (
+                <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </nav>
   );
 }
 
+function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn(
+          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+          // 선택된 메뉴: 연한 보라 바탕 + 보라 글자
+          isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+        )
+      }
+    >
+      <item.icon className="h-5 w-5" />
+      <span className="flex-1">{item.label}</span>
+      {item.to === "/approvals" && <PendingApprovalBadge />}
+    </NavLink>
+  );
+}
+
+/** 결재함 옆 "대기 N": 내가 결재할 신청·취소 요청 수(결재함과 같은 데이터). 없으면 숨긴다 */
+function PendingApprovalBadge() {
+  const { data } = useQuery({ queryKey: ["pendingApprovals"], queryFn: leaveApi.pending });
+  const count = data?.length ?? 0;
+  if (count === 0) return null;
+  return (
+    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">
+      대기 {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
 /**
- * 메뉴 아래 내 요약: 잔여 연차와 결재 대기(내 신청). 대시보드와 같은 데이터를 함께 쓴다(["dashboard", "me"]).
+ * 메뉴 아래 내 잔여 연차(누르면 내 휴가). 대시보드와 같은 데이터를 함께 쓴다(["dashboard", "me"]).
  * 비밀번호를 바꿔야 하는 동안에는 서버가 막으므로 부르지 않는다.
  */
 function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
@@ -204,36 +282,21 @@ function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
   });
   if (!data) return null;
   const b = data.balance;
-  const pending = data.pendingCount;
   return (
-    <div className="space-y-2 px-3 pb-3">
-      <Link to="/my-leaves" onClick={onNavigate}
-        className="flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/5 p-3 transition-colors hover:bg-primary/10">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <CalendarCheck className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">잔여 연차</p>
-          <p className="text-lg font-bold leading-tight text-primary">{formatDays(b.remaining)}일</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {formatGrantSummary(b)}
+    <div className="px-3 pb-3">
+      <Link
+        to="/my-leaves"
+        onClick={onNavigate}
+        className="block rounded-xl bg-primary/5 p-3 transition-colors hover:bg-primary/10"
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-sm text-muted-foreground">잔여 연차</p>
+          <p className="text-primary">
+            <span className="text-2xl font-bold">{formatDays(b.remaining)}</span>
+            <span className="ml-0.5 text-sm">일</span>
           </p>
         </div>
-      </Link>
-      <Link to="/my-leaves" onClick={onNavigate}
-        className="flex items-center gap-3 rounded-xl border bg-background p-3 transition-colors hover:bg-accent">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground/70">
-          <Inbox className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">결재 대기</p>
-          <p className="text-lg font-bold leading-tight">{pending}건</p>
-          <p className="flex items-center truncate text-xs text-muted-foreground">
-            {pending > 0 ? (
-              <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-amber-500" />내 신청 승인 대기</>
-            ) : "대기 중인 신청 없음"}
-          </p>
-        </div>
+        <p className="truncate text-xs text-muted-foreground">{formatGrantSummary(b)}</p>
       </Link>
     </div>
   );
@@ -317,27 +380,39 @@ function Brand() {
   );
 }
 
-function UserCard({
-  name,
-  roleLabel,
-  onLogout,
-}: {
-  name?: string;
-  roleLabel: string;
-  onLogout: () => void;
-}) {
+/** 메뉴 맨 아래 내 이름·부서. 누르면 내 정보·로그아웃 메뉴 */
+function UserCard({ onLogout, onNavigate }: { onLogout: () => void; onNavigate: () => void }) {
+  const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
+  const sub = user?.departmentName ?? (user ? ROLE_LABEL[user.role] : "");
   return (
-    <div className="flex items-center gap-3 rounded-lg px-2 py-1.5">
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border bg-background text-sm font-semibold">
-        {name?.charAt(0) ?? "?"}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{name}</p>
-        <p className="truncate text-xs text-muted-foreground">{roleLabel}</p>
-      </div>
-      <Button variant="ghost" size="icon" onClick={onLogout} title="로그아웃">
-        <LogOut className="h-4 w-4" />
-      </Button>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-background text-sm font-semibold">
+          {user?.name?.charAt(0) ?? "?"}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{user?.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{sub}</span>
+        </span>
+        <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-56">
+        <DropdownMenuItem
+          onSelect={() => {
+            onNavigate();
+            navigate("/me");
+          }}
+        >
+          <UserRound className="mr-2 h-4 w-4" />
+          내 정보
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onLogout}>
+          <LogOut className="mr-2 h-4 w-4" />
+          로그아웃
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
