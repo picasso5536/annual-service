@@ -150,8 +150,9 @@ export default function ReportsPage() {
                 />
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                <section className="space-y-2">
+              {/* 부서·사용자 칸은 줄(제목 / 안내·검색 / 목록)을 함께 써서 두 목록 상자의 위치·크기가 늘 같다 */}
+              <div className="grid gap-x-4 gap-y-6 md:grid-cols-2">
+                <section className="row-span-3 grid grid-rows-subgrid gap-y-2">
                   {/* 높이 고정: "선택 해제" 버튼(h-7)이 나타나도 아래 목록이 밀리지 않게 */}
                   <div className="flex h-7 items-center justify-between">
                     <Label>부서</Label>
@@ -165,12 +166,12 @@ export default function ReportsPage() {
                     상위 부서를 체크하면 하위 부서도 함께 체크됩니다. 하위 부서는 따로 해제할 수 있습니다. 체크한 부서의
                     사용자는 오른쪽 목록에서 함께 체크됩니다.
                   </p>
-                  <div className="max-h-80 overflow-y-auto rounded-md border p-2">
+                  <div className="h-72 overflow-y-auto rounded-md border p-2">
                     <DepartmentTreeSelect tree={tree} selected={departmentIds} onChange={changeDepartments} />
                   </div>
                 </section>
 
-                <section className="space-y-2">
+                <section className="row-span-3 grid grid-rows-subgrid gap-y-2">
                   <div className="flex h-7 items-center justify-between">
                     <Label>사용자</Label>
                     {employeeIds.size > 0 && (
@@ -189,7 +190,7 @@ export default function ReportsPage() {
                       className="pl-8"
                     />
                   </div>
-                  <ul className="max-h-[17rem] divide-y overflow-y-auto rounded-md border">
+                  <ul className="h-72 divide-y overflow-y-auto rounded-md border">
                     {visible.length === 0 ? (
                       <li className="px-3 py-6 text-center text-sm text-muted-foreground">맞는 사용자가 없습니다.</li>
                     ) : (

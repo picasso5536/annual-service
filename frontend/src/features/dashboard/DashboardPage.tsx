@@ -57,20 +57,16 @@ function period(start: string, end: string): string {
 }
 
 export default function DashboardPage() {
-  const { user } = useAuthStore();
   const [applying, setApplying] = useState(false);
   const now = new Date();
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold sm:text-3xl">안녕하세요, {user?.name}님 👋</h1>
-          <p className="text-muted-foreground">오늘의 휴가와 팀 일정을 한눈에 확인하세요.</p>
-          <p className="text-sm text-muted-foreground">
-            {now.getFullYear()}년 {now.getMonth() + 1}월 {now.getDate()}일 {WEEKDAYS[now.getDay()]}요일
-          </p>
-        </div>
+      {/* 머리말은 오늘 날짜와 휴가 신청 버튼만 */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-xl font-bold sm:text-2xl">
+          {now.getFullYear()}년 {now.getMonth() + 1}월 {now.getDate()}일 {WEEKDAYS[now.getDay()]}요일
+        </h1>
         <Button size="lg" onClick={() => setApplying(true)}>
           <Plus className="h-4 w-4" /> 휴가 신청
         </Button>
@@ -187,6 +183,9 @@ function leaveIcon(r: LeaveRequest): LucideIcon {
   return CalendarDays;
 }
 
+/** 최근 휴가 신청 표의 줄 수. 신청이 적어도 이만큼 자리를 잡아 탭·건수에 따라 카드 높이가 바뀌지 않게 한다 */
+const RECENT_ROWS = 5;
+
 function RecentRequests({ className }: { className?: string }) {
   const [tab, setTab] = useState<RecentTab>("ALL");
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -196,7 +195,7 @@ function RecentRequests({ className }: { className?: string }) {
   const rows = [...(data?.content ?? [])]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .filter((r) => tab === "ALL" || r.status === tab)
-    .slice(0, 5);
+    .slice(0, RECENT_ROWS);
 
   return (
     <Card className={className}>
@@ -216,7 +215,7 @@ function RecentRequests({ className }: { className?: string }) {
             </button>
           ))}
         </div>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[520px] text-sm">
             <thead>
               <tr className="bg-muted/60 text-left text-xs text-muted-foreground">
@@ -252,19 +251,34 @@ function RecentRequests({ className }: { className?: string }) {
                   </tr>
                 );
               })}
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
-                    {isError ? (
-                      <QueryError error={error} onRetry={() => void refetch()} className="text-left" />
-                    ) : (
-                      emptyText(isLoading, "해당하는 신청이 없습니다.")
-                    )}
+              {/* 모자란 줄은 보이지 않는 빈 줄로 채운다(실제 줄과 같은 높이). 표는 테두리를 합쳐 그려 invisible 로는
+                  구분선이 남으므로 선을 투명하게 한다(선 두께는 그대로 두어 높이가 같게) */}
+              {Array.from({ length: RECENT_ROWS - rows.length }, (_, i) => (
+                <tr key={`empty-${i}`} aria-hidden className="invisible !border-transparent">
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-9 w-9 shrink-0" />
+                      <div>
+                        <p className="font-medium">&nbsp;</p>
+                        <p className="text-xs">&nbsp;</p>
+                      </div>
+                    </div>
                   </td>
+                  <td colSpan={3} />
                 </tr>
-              )}
+              ))}
             </tbody>
           </table>
+          {rows.length === 0 && (
+            // 빈 줄 자리(머리줄 아래)의 가운데에 안내
+            <div className="absolute inset-x-0 bottom-0 top-8 flex items-center justify-center px-3 text-center text-sm text-muted-foreground">
+              {isError ? (
+                <QueryError error={error} onRetry={() => void refetch()} className="text-left" />
+              ) : (
+                emptyText(isLoading, "해당하는 신청이 없습니다.")
+              )}
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>
