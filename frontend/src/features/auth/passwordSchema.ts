@@ -2,20 +2,25 @@ import { z } from "zod";
 
 /** 새 비밀번호 규칙 안내(입력 칸 아래) */
 export const PASSWORD_RULE_HINT =
-  "8자 이상, 영문·숫자·특수문자 중 2종류 이상. 아이디(이메일 @ 앞부분)는 넣을 수 없습니다.";
+  "영문 대문자·소문자·숫자·특수문자 중 3종류 이상이면 8자, 2종류면 10자 이상. 한글·공백과 아이디(이메일 @ 앞부분)는 넣을 수 없습니다.";
 
 /**
- * 비밀번호 규칙(서버 PasswordPolicy 와 동일): 8자 이상, UTF-8 72바이트 이하(한글 24자),
- * 영문·숫자·그 밖의 문자 중 2종류 이상, 아이디(이메일 @ 앞부분, 3자 이상일 때) 포함 금지.
+ * 비밀번호 규칙(서버 PasswordPolicy 와 동일, KISA 기준): 영문 대문자·소문자·숫자·특수문자(ASCII 기호)만,
+ * 3종류 이상이면 8자·2종류면 10자 이상, 72자 이하, 아이디(이메일 @ 앞부분, 3자 이상일 때) 포함 금지.
  * 맞지 않으면 이유, 맞으면 null. loginId 를 모르면(재설정 링크) 아이디 검사는 서버가 한다.
  */
 export function passwordProblem(password: string, loginId?: string): string | null {
-  if ([...password].length < 8) return "비밀번호는 8자 이상이어야 합니다.";
-  if (new TextEncoder().encode(password).length > 72) {
-    return "비밀번호가 너무 깁니다. 영문·숫자·특수문자는 72자, 한글은 24자까지 쓸 수 있습니다.";
+  if (password.length === 0) return "비밀번호는 8자 이상이어야 합니다.";
+  if (/[^\x21-\x7E]/.test(password)) {
+    return "비밀번호에는 영문·숫자·특수문자만 쓸 수 있습니다(한글·공백은 쓸 수 없습니다).";
   }
-  const kinds = [/[A-Za-z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(password)).length;
-  if (kinds < 2) return "영문, 숫자, 특수문자 중 2종류 이상을 섞어 주세요.";
+  if (password.length < 8) return "비밀번호는 8자 이상이어야 합니다.";
+  if (password.length > 72) return "비밀번호가 너무 깁니다. 72자까지 쓸 수 있습니다.";
+  const kinds = [/[A-Z]/, /[a-z]/, /[0-9]/, /[!-/:-@[-`{-~]/].filter((re) => re.test(password)).length;
+  if (kinds < 2) return "영문 대문자, 영문 소문자, 숫자, 특수문자 중 2종류 이상을 섞어 주세요.";
+  if (kinds === 2 && password.length < 10) {
+    return "2종류만 섞으면 10자 이상이어야 합니다. 3종류 이상 섞으면 8자부터 쓸 수 있습니다.";
+  }
   const id = (loginId ?? "").split("@")[0].trim().toLowerCase();
   if (id.length >= 3 && password.toLowerCase().includes(id)) {
     return "비밀번호에 아이디(이메일 @ 앞부분)를 넣을 수 없습니다.";

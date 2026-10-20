@@ -185,8 +185,12 @@ class EmployeeServicePasswordTest {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                     assertThat(ex.getMessage()).contains("2종류 이상");
                 });
-        // 한글 25자(75바이트)는 서버 오류(500) 대신 길이 안내
+        // 한글은 쓸 수 없다(KISA 기준: 영문·숫자·특수문자만)
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "가".repeat(25)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getMessage()).contains("영문·숫자·특수문자만"));
+        // 73자는 서버 오류(500) 대신 길이 안내(BCrypt 한도 72바이트)
+        assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "Aa1!".repeat(18) + "b"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("너무 깁니다"));
         assertThat(employee.getPasswordHash()).isEqualTo(before);
