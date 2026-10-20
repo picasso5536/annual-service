@@ -190,12 +190,13 @@ function readCollapsed(): boolean {
   }
 }
 
-/** 메뉴: "업무" 묶음과 접을 수 있는 "관리" 묶음. 결재함에는 결재할 건수를 붙인다 */
+/** 메뉴: "업무" 묶음, 접을 수 있는 "관리" 묶음, "계정"(개인 설정). 결재함에는 결재할 건수를 붙인다 */
 function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => void }) {
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const work = items.filter((i) => i.group === "work");
   const admin = items.filter((i) => i.group === "admin");
+  const account = items.filter((i) => i.group === "account");
   // 지금 보고 있는 화면이 관리 메뉴면 접어 두었어도 펼쳐 보인다
   const inAdmin = admin.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
   const toggle = () => {
@@ -233,6 +234,16 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => vo
               ))}
             </div>
           )}
+        </>
+      )}
+      {account.length > 0 && (
+        <>
+          <p className="mt-4 px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground">계정</p>
+          <div className="flex flex-col gap-0.5">
+            {account.map((item) => (
+              <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
+            ))}
+          </div>
         </>
       )}
     </nav>
