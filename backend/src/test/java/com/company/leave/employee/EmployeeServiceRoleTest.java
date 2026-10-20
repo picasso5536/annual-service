@@ -47,6 +47,7 @@ class EmployeeServiceRoleTest {
     @Mock private LicenseService license;
     @Mock private SessionTerminator sessions;
     @Mock private PasswordResetService resets;
+    @Mock private com.company.leave.audit.AuditService auditService;
 
     private EmployeeService service;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
@@ -55,7 +56,7 @@ class EmployeeServiceRoleTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, encoder, events, license, sessions,
-                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(departments, employees));
+                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(departments, employees, auditService));
         hr = employee(11L, false, Role.HR_ADMIN);
         UserPrincipal principal = UserPrincipal.from(hr);
         SecurityContextHolder.getContext().setAuthentication(

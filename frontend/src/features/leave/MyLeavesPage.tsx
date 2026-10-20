@@ -34,7 +34,8 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
-import { formatDays, formatLeaveAmount, formatSpecialRule } from "@/lib/leaveFormat";
+import { approverText, formatDays, formatLeaveAmount, formatSpecialRule } from "@/lib/leaveFormat";
+import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import { LeaveRequestFields, useLeaveRequestForm } from "./LeaveRequestForm";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
@@ -117,9 +118,13 @@ export default function MyLeavesPage() {
   const cancel = useMutation({
     mutationFn: ({ id, approved }: { id: number; approved: boolean }) =>
       leaveApi.cancel(id).then((r) => ({ r, approved })),
-    onSuccess: ({ approved }) => {
+    onSuccess: ({ r, approved }) => {
       toast({
-        title: approved ? "취소 요청되었습니다. 결재자가 승인하면 확정됩니다." : "신청이 취소되었습니다.",
+        title: !approved
+          ? "신청이 취소되었습니다."
+          : r.status === "CANCELLED"
+            ? "휴가가 취소되었습니다. 취소 자동 승인 설정에 따라 바로 확정되었습니다."
+            : "취소 요청되었습니다. 결재자가 승인하면 확정됩니다.",
         variant: "success",
       });
       invalidateLeaveData(qc);
@@ -237,7 +242,12 @@ export default function MyLeavesPage() {
                     <TableCell>
                       <Badge variant={STATUS_VARIANT[r.status]}>{LEAVE_STATUS_LABEL[r.status]}</Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{r.approverName ?? "-"}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      <div className="flex items-center gap-2 whitespace-nowrap">
+                        {approverText(r)}
+                        <AutoApprovedBadge leave={r} />
+                      </div>
+                    </TableCell>
                     {/* 취소 버튼을 눌러도 상세 창이 열리지 않게 */}
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       {canCancelOwn && r.employeeId === user?.id && r.status === "PENDING" && (
@@ -268,7 +278,7 @@ export default function MyLeavesPage() {
                           onClick={async () => {
                             const ok = await confirm({
                               title: "승인된 휴가의 취소를 요청할까요?",
-                              description: `${r.leaveTypeName} ${r.startDate}${r.startDate !== r.endDate ? ` ~ ${r.endDate}` : ""} (${formatLeaveAmount(r)})\n결재자가 승인하면 취소가 확정됩니다.`,
+                              description: `${r.leaveTypeName} ${r.startDate}${r.startDate !== r.endDate ? ` ~ ${r.endDate}` : ""} (${formatLeaveAmount(r)})\n결재자가 승인하면 취소가 확정됩니다. 취소 자동 승인이 켜져 있으면 바로 취소됩니다.`,
                               confirmText: "취소 요청",
                               cancelText: "닫기",
                             });

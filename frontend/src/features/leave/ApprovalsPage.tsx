@@ -39,7 +39,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
 import type { LeaveRequest } from "@/types";
-import { formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule } from "@/lib/leaveFormat";
+import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule } from "@/lib/leaveFormat";
 import { formatDateTime } from "@/lib/dateFormat";
 import LeaveListTab from "./LeaveListTab";
 import LeaveRegisterDialog from "./LeaveRegisterDialog";
@@ -455,11 +455,12 @@ function RequestDetails({ r }: { r: LeaveRequest }) {
         <dd>{formatDateTime(r.createdAt)}</dd>
         {isCancel && (
           <>
-            {r.approverName && (
+            {(r.approverName || r.autoApproved) && (
               <>
                 <dt className="text-muted-foreground">승인</dt>
                 <dd>
-                  {r.approverName}
+                  {approverText(r)}
+                  {r.autoApproved && <span className="text-muted-foreground"> (자동 승인)</span>}
                   {r.approvedAt && <span className="text-muted-foreground"> · {formatDateTime(r.approvedAt)}</span>}
                 </dd>
               </>

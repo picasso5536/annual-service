@@ -218,6 +218,51 @@ public final class LeaveMailTemplates {
         return reply(info, Thread.APPROVER, domain, content);
     }
 
+    // --- 자동 승인(팀 설정) ---
+
+    /**
+     * 신청 자동 승인: 신청자. 접수 안내 없이 바로 승인되므로 이 메일이 신청자 대화의 첫 메일이다.
+     *
+     * @param setting 따른 설정 이름("홍길동 팀장 설정", "본인 설정", "인사관리자 설정")
+     */
+    public static Mail autoApproved(Info info, String domain, String baseUrl, Handler by, String setting) {
+        Content content = content("휴가 승인 안내",
+                List.of(info.applicantName() + "님의 휴가가 자동 승인 설정에 따라 신청과 함께 승인되었습니다.", DONE),
+                by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
+                MY_LEAVES, baseUrl, "/my-leaves");
+        return root(info, Thread.APPLICANT, domain, content);
+    }
+
+    /** 신청 자동 승인: 결재자(결재 요청 대신). 결재자 대화의 첫 메일이다. */
+    public static Mail autoApprovedInfo(Info info, String domain, String baseUrl, Handler by, String setting) {
+        Content content = content("휴가 자동 승인 안내",
+                List.of(info.applicantName() + "님이 휴가를 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다.",
+                        "따로 결재할 필요는 없습니다."),
+                by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
+                CALENDAR, baseUrl, "/calendar");
+        return root(info, Thread.APPROVER, domain, content);
+    }
+
+    /** 취소 자동 승인: 신청자. */
+    public static Mail autoCancelApproved(Info info, String domain, String baseUrl, Handler by, String setting) {
+        return applicantReply(info, domain, baseUrl, "휴가 취소 승인 안내",
+                List.of(info.applicantName() + "님의 휴가 취소가 자동 승인 설정에 따라 바로 승인되어 휴가가 취소되었습니다.",
+                        RESTORED), by,
+                List.of(Row.of("결재 방식", "취소 자동 승인 (" + setting + ")")), "취소 완료");
+    }
+
+    /** 취소 자동 승인: 결재자(취소 요청 대신). */
+    public static Mail autoCancelledInfo(Info info, String domain, String baseUrl, Handler by, String setting,
+                                         String cancelReason) {
+        Content content = content("팀원 휴가 취소 안내",
+                List.of(info.applicantName() + "님이 승인된 휴가를 취소했고, 취소 자동 승인 설정에 따라 바로 취소되었습니다.",
+                        "따로 결재할 필요는 없습니다."),
+                by, info, List.of(Row.of("취소 사유", orNone(cancelReason)),
+                        Row.of("결재 방식", "취소 자동 승인 (" + setting + ")")), "취소 완료",
+                CALENDAR, baseUrl, "/calendar");
+        return reply(info, Thread.APPROVER, domain, content);
+    }
+
     /** 담당 팀장이 참조로 함께 받는 메일에 팀장용 바로가기(캘린더)를 덧붙인다. */
     public static Content withLeadLink(Content content, String baseUrl) {
         return content.withLink(CALENDAR, MailLayout.url(baseUrl, "/calendar"));

@@ -25,6 +25,12 @@ export const APPROVAL_TABS: PageSection[] = [
   { value: "list", label: "휴가 목록" },
 ];
 
+/** 팀(/team?tab=) */
+export const TEAM_TABS: PageSection[] = [
+  { value: "members", label: "팀원 현황" },
+  { value: "settings", label: "설정" },
+];
+
 /** 리포트(/admin/reports?tab=) */
 export const REPORT_TABS: PageSection[] = [
   { value: "excel", label: "연차현황표" },

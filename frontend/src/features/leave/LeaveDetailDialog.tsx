@@ -9,7 +9,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatDateTime } from "@/lib/dateFormat";
-import { formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule } from "@/lib/leaveFormat";
+import {
+  approverText,
+  autoApprovalLabel,
+  formatDays,
+  formatLeaveAmount,
+  formatPeriodSplit,
+  formatSpecialRule,
+} from "@/lib/leaveFormat";
 import { LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "@/types";
 
 const STATUS_VARIANT: Record<LeaveRequestStatus, "default" | "success" | "warning" | "destructive" | "secondary"> = {
@@ -42,7 +49,9 @@ export default function LeaveDetailDialog({
 }) {
   const period = leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} ~ ${leave.endDate}`;
   const split = formatPeriodSplit(leave);
-  const processed = leave.approverName != null && leave.status !== "PENDING";
+  // 팀장 없는 부서 설정으로 자동 승인된 건은 처리자 이름이 없다("인사관리자 설정")
+  const processed = (leave.approverName != null || leave.autoApproved) && leave.status !== "PENDING";
+  const auto = autoApprovalLabel(leave);
   const rows: { label: string; value: React.ReactNode }[] = [
     ...(showEmployee
       ? [{ label: "신청자", value: `${leave.employeeName}${leave.departmentName ? ` (${leave.departmentName})` : ""}` }]
@@ -77,7 +86,7 @@ export default function LeaveDetailDialog({
       label: "처리자",
       // 결재 전에 취소된 신청(본인 철회·인사관리자 취소 등)은 처리자가 없다: "아직 처리 전"이 아니라 "-"
       value: processed
-        ? `${leave.approverName} (${processedLabel(leave.status)})`
+        ? `${approverText(leave)} (${processedLabel(leave.status)})`
         : leave.status === "PENDING"
           ? "아직 처리 전"
           : "-",
@@ -85,6 +94,15 @@ export default function LeaveDetailDialog({
   ];
   if (processed && leave.approvedAt) {
     rows.push({ label: `${processedLabel(leave.status)} 일시`, value: formatDateTime(leave.approvedAt) });
+  }
+  if (auto) {
+    rows.push({
+      label: "결재 방식",
+      value:
+        auto === "자동 취소"
+          ? "자동 취소: 취소 자동 승인 설정에 따라 취소 요청 없이 바로 취소됨"
+          : "자동 승인: 자동 승인 설정에 따라 신청과 함께 바로 승인됨",
+    });
   }
   if (leave.status === "REJECTED") rows.push({ label: "반려 사유", value: leave.rejectReason || "-" });
   if (leave.status === "CANCELLED" || leave.status === "CANCEL_REQUESTED") {

@@ -30,6 +30,7 @@ class DepartmentLeadSyncTest {
 
     @Mock private DepartmentRepository departments;
     @Mock private EmployeeRepository employees;
+    @Mock private com.company.leave.audit.AuditService auditService;
 
     private DepartmentLeadSync sync;
     private final List<Employee> all = new ArrayList<>();
@@ -38,7 +39,7 @@ class DepartmentLeadSyncTest {
 
     @BeforeEach
     void setUp() {
-        sync = new DepartmentLeadSync(departments, employees);
+        sync = new DepartmentLeadSync(departments, employees, auditService);
         일팀 = 부서(30L, "1팀");
         이팀 = 부서(31L, "2팀");
         lenient().when(departments.findByLeadId(anyLong())).thenAnswer(inv -> {
@@ -133,6 +134,64 @@ class DepartmentLeadSyncTest {
         sync.afterSave(인사과장, 이팀.getId(), true); // 부서·권한 변화 없는 저장
 
         assertThat(일팀.getLead()).isSameAs(인사과장);
+    }
+
+    // --- 팀장이 바뀌면 자동 승인 설정을 끈다(2026-10-20 사용자 결정) ---
+
+    @Test
+    void 팀장_권한이_빠져_다른_팀장으로_바뀌면_자동_승인이_꺼지고_이벤트_로그에_남는다() {
+        Employee 박서연 = 직원(7L, 일팀, Role.EMPLOYEE, Role.TEAM_LEAD);
+        직원(9L, 일팀, Role.EMPLOYEE, Role.TEAM_LEAD);
+        일팀.assignLead(박서연);
+        일팀.changeAutoApproval(true, true);
+
+        박서연.changeRole(Role.EMPLOYEE);
+        sync.afterSave(박서연, 일팀.getId(), true);
+
+        assertThat(일팀.isAutoApproveRequests()).isFalse();
+        assertThat(일팀.isAutoApproveCancellations()).isFalse();
+        org.mockito.Mockito.verify(auditService).record(org.mockito.ArgumentMatchers.eq("auto_approve_reset"),
+                org.mockito.ArgumentMatchers.eq("departments"), org.mockito.ArgumentMatchers.eq("30"),
+                org.mockito.ArgumentMatchers.contains("1팀 팀장 변경(직원7 → 없음)"),
+                org.mockito.ArgumentMatchers.eq(true));
+    }
+
+    @Test
+    void 퇴사하거나_부서를_옮겨_팀장이_비면_자동_승인이_꺼진다() {
+        Employee 박서연 = 직원(7L, 일팀, Role.EMPLOYEE, Role.TEAM_LEAD);
+        일팀.assignLead(박서연);
+        일팀.changeAutoApproval(true, false);
+
+        박서연.assignDepartment(이팀);
+        sync.afterSave(박서연, 일팀.getId(), true);
+
+        assertThat(일팀.getLead()).isNull();
+        assertThat(일팀.isAutoApproveRequests()).isFalse();
+    }
+
+    @Test
+    void 비어_있던_부서에_새_팀장이_오면_꺼진_상태로_시작한다() {
+        일팀.changeAutoApproval(true, true); // 팀장이 없을 때 남아 있던 값
+        Employee 강현우 = 직원(9L, 일팀, Role.EMPLOYEE, Role.TEAM_LEAD);
+
+        sync.afterSave(강현우, null, false);
+
+        assertThat(일팀.getLead()).isSameAs(강현우);
+        assertThat(일팀.isAutoApproveRequests()).isFalse();
+    }
+
+    @Test
+    void 같은_팀장이_그대로면_다시_저장해도_자동_승인이_유지되고_이벤트_로그도_없다() {
+        Employee 박서연 = 직원(7L, 일팀, Role.EMPLOYEE, Role.TEAM_LEAD);
+        일팀.assignLead(박서연);
+        일팀.changeAutoApproval(true, true);
+
+        sync.afterSave(박서연, 일팀.getId(), true); // 이름·전화만 바꾼 저장
+        일팀.assignLead(박서연); // 같은 사람을 다시 지정
+
+        assertThat(일팀.isAutoApproveRequests()).isTrue();
+        assertThat(일팀.isAutoApproveCancellations()).isTrue();
+        org.mockito.Mockito.verifyNoInteractions(auditService);
     }
 
     private Department 부서(Long id, String name) {

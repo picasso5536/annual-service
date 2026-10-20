@@ -17,7 +17,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatLeaveAmount, formatPeriodSplit, formatSpecialRule } from "@/lib/leaveFormat";
+import { approverText, formatLeaveAmount, formatPeriodSplit, formatSpecialRule } from "@/lib/leaveFormat";
+import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import DepartmentFilter from "@/components/DepartmentFilter";
 import QueryError from "@/components/QueryError";
 import { useTableSort } from "@/lib/useTableSort";
@@ -256,7 +257,12 @@ export default function LeaveListTab() {
                         <StatusReason leave={r} />
                       </div>
                     </TableCell>
-                    <TableCell>{r.approverName ?? "-"}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2 whitespace-nowrap">
+                        {approverText(r)}
+                        <AutoApprovedBadge leave={r} />
+                      </div>
+                    </TableCell>
                     {canForceCancel && (
                       // 강제 취소 버튼을 눌러도 상세 창이 열리지 않게
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>

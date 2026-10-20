@@ -18,6 +18,7 @@ import {
   ChevronRight,
   ChevronsUpDown,
   UserRound,
+  UsersRound,
   X,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
@@ -32,6 +33,7 @@ import {
   CALENDAR_VIEWS,
   POLICY_TABS,
   REPORT_TABS,
+  TEAM_TABS,
   sectionOf,
   type PageSection,
 } from "@/lib/pageSections";
@@ -64,6 +66,7 @@ const NAV: NavItem[] = [
   { to: "/calendar", label: "캘린더", icon: CalendarDays, group: "work" },
   { to: "/my-leaves", label: "내 휴가", icon: CalendarCheck2, group: "work" },
   { to: "/approvals", label: "결재함", icon: Inbox, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
+  { to: "/team", label: "팀", icon: UsersRound, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
   { to: "/admin/employees", label: "사용자 관리", icon: Users, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/policy", label: "정책 · 휴가종류", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
@@ -306,6 +309,7 @@ function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
 const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> = {
   "/admin/policy": { param: "tab", sections: POLICY_TABS },
   "/approvals": { param: "tab", sections: APPROVAL_TABS },
+  "/team": { param: "tab", sections: TEAM_TABS },
   "/calendar": { param: "view", sections: CALENDAR_VIEWS },
   "/admin/reports": { param: "tab", sections: REPORT_TABS },
 };

@@ -46,6 +46,9 @@ public final class AuditLabels {
         ACTIONS.put("mail_send", "메일 발송");
         ACTIONS.put("blackout_reject", "금지 기간 자동 반려");
         ACTIONS.put("blackout_cancel", "금지 기간 자동 취소");
+        ACTIONS.put("auto_approve", "자동 승인");
+        ACTIONS.put("auto_approve_cancel", "취소 자동 승인");
+        ACTIONS.put("auto_approve_reset", "자동 승인 해제");
         ACTIONS.put("PASSWORD_RESET", "비밀번호 재설정");
         ACTIONS.put("PASSWORD_RESET_REQUEST", "비밀번호 찾기 요청");
 
@@ -63,6 +66,7 @@ public final class AuditLabels {
         RESOURCES.put("holidays", "공휴일");
         RESOURCES.put("license", "라이선스");
         RESOURCES.put("mail", "메일");
+        RESOURCES.put("team", "팀 설정");
     }
 
     public static String action(String code) {

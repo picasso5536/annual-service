@@ -1,0 +1,112 @@
+package com.company.leave.team;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.company.leave.common.exception.GlobalExceptionHandler;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
+import com.company.leave.security.UserPrincipal;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+/**
+ * 팀 API: 팀장·인사관리자·시스템 관리자만. 사원은 403. 무엇을 다룰 수 있는지(맡은 부서·본인·팀장 없는 부서)는
+ * 서비스가 로그인한 본인 기준으로 판단한다(다른 사람 id 를 받지 않음). DB는 기동하지 않는다.
+ */
+@DisplayName("팀 API 권한")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+class TeamControllerAccessTest {
+    @Configuration(proxyBeanMethods = false)
+    @EnableMethodSecurity
+    static class MethodSecurity {}
+
+    private static final String BODY = "{\"departments\":[{\"departmentId\":3,\"requests\":true,\"cancellations\":false}]}";
+
+    private AnnotationConfigApplicationContext context;
+    private TeamService service;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        context = new AnnotationConfigApplicationContext();
+        service = mock(TeamService.class);
+        context.register(MethodSecurity.class);
+        context.registerBean(TeamService.class, () -> service);
+        context.registerBean(TeamController.class);
+        context.refresh();
+        mvc = MockMvcBuilders.standaloneSetup(context.getBean(TeamController.class))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    @AfterEach
+    void close() {
+        SecurityContextHolder.clearContext();
+        context.close();
+    }
+
+    @Test
+    void 사원은_팀원_현황도_설정도_볼_수_없다() throws Exception {
+        authenticate(Role.EMPLOYEE, 13L);
+
+        mvc.perform(get("/api/team/members")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/team/settings")).andExpect(status().isForbidden());
+        mvc.perform(put("/api/team/settings").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isForbidden());
+        verify(service, never()).members(anyLong());
+        verify(service, never()).save(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"})
+    void 팀장_이상은_본인_기준으로_조회하고_저장한다(Role role) throws Exception {
+        authenticate(role, 7L);
+
+        mvc.perform(get("/api/team/members")).andExpect(status().isOk());
+        mvc.perform(get("/api/team/settings")).andExpect(status().isOk());
+        mvc.perform(put("/api/team/settings").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk());
+        verify(service).members(7L);
+        verify(service).settings(7L);
+        verify(service).save(org.mockito.ArgumentMatchers.eq(7L), any());
+    }
+
+    @Test
+    void 부서_ID_없이_보내면_저장하지_않는다() throws Exception {
+        authenticate(Role.TEAM_LEAD, 7L);
+
+        mvc.perform(put("/api/team/settings").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"departments\":[{\"requests\":true,\"cancellations\":false}]}"))
+                .andExpect(status().isBadRequest());
+        verify(service, never()).save(anyLong(), any());
+    }
+
+    private void authenticate(Role role, Long id) {
+        Employee employee = Employee.builder().email("user@company.com").name("사용자").role(role).build();
+        ReflectionTestUtils.setField(employee, "id", id);
+        UserPrincipal principal = UserPrincipal.from(employee);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
+    }
+}

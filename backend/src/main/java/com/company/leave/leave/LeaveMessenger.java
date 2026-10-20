@@ -176,6 +176,39 @@ public class LeaveMessenger {
         mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.registered(info(r), domain(), baseUrl(), by));
     }
 
+    /**
+     * 신청 자동 승인(팀 설정): 신청자에게는 승인 안내(접수 안내 대신 이 메일이 대화의 첫 메일), 결재자에게는 결재 요청 대신
+     * 자동 승인 안내. 결재자가 팀장이면 그 팀장, 팀장 없는 부서면 인사관리자 전원, 본인 설정이면 없음.
+     *
+     * @param by      처리자(결재자, 팀장 없는 부서면 "자동 승인 (인사관리자 설정)")
+     * @param setting 따른 설정 이름("홍길동 팀장 설정" 등)
+     */
+    public void autoApproved(LeaveRequest r, Handler by, String setting, Collection<Employee> approvers) {
+        Info info = info(r);
+        notify(r.getEmployee(), "LEAVE_APPROVED", "휴가가 승인되었습니다.",
+                summary(r) + " · 자동 승인(" + setting + ")", "/my-leaves");
+        mailWithLeadCc(r.getEmployee(), null, LeaveMailTemplates.autoApproved(info, domain(), baseUrl(), by, setting));
+        deliver(approvers, "LEAVE_APPROVED_INFO", "팀원 휴가 자동 승인",
+                withApplicant(r) + " · 자동 승인(" + setting + ")", "/calendar",
+                LeaveMailTemplates.autoApprovedInfo(info, domain(), baseUrl(), by, setting));
+    }
+
+    /**
+     * 취소 자동 승인(팀 설정): 신청자에게 취소 승인 안내, 결재자에게는 취소 요청 대신 취소 안내.
+     * 받는 결재자는 {@link #autoApproved} 와 같다.
+     */
+    public void autoCancelApproved(LeaveRequest r, Handler by, String setting, Collection<Employee> approvers) {
+        Info info = info(r);
+        notify(r.getEmployee(), "LEAVE_CANCEL_APPROVED", "휴가 취소가 승인되었습니다.",
+                summary(r) + " · 자동 승인(" + setting + ")", "/my-leaves");
+        mailWithLeadCc(r.getEmployee(), null,
+                LeaveMailTemplates.autoCancelApproved(info, domain(), baseUrl(), by, setting));
+        deliver(approvers, "LEAVE_CANCELLED_INFO", "팀원 휴가 취소",
+                r.getEmployee().getName() + "님의 " + r.getLeaveType().getName() + "(" + period(r)
+                        + ") 사용이 취소되었습니다. · 취소 자동 승인(" + setting + ")", "/calendar",
+                LeaveMailTemplates.autoCancelledInfo(info, domain(), baseUrl(), by, setting, r.getCancelReason()));
+    }
+
     // --- 공통 ---
 
     /**

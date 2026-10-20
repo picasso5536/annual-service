@@ -185,8 +185,11 @@ export interface LeaveRequest {
   ownRequest?: boolean | null;
   status: LeaveRequestStatus;
   reason: string | null;
+  /** 처리자. 자동 승인의 팀장 없는 부서 설정이면 null(사람이 승인하지 않았다) */
   approverName: string | null;
   approvedAt: string | null;
+  /** 결재자의 마지막 처리가 자동 승인 설정에 따라 됐는지: 승인·취소대기면 승인이, 취소면 취소가 자동이었다 */
+  autoApproved: boolean;
   rejectReason: string | null;
   cancelReason: string | null;
   createdAt: string;

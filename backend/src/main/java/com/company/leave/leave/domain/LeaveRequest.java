@@ -97,6 +97,13 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "approved_at")
     private Instant approvedAt;
 
+    /**
+     * 결재자의 마지막 처리가 자동 승인 설정에 따라 된 것인지. 승인·취소 요청 중이면 승인이, 취소면 취소가 자동이었다.
+     * 사람이 처리하면(승인·반려·취소 승인·강제 취소 등) 다시 false 가 된다. 취소 요청 반려는 승인을 되살릴 뿐이라 그대로 둔다.
+     */
+    @Column(name = "auto_approved", nullable = false)
+    private boolean autoApproved = false;
+
     // lead_approver_id·lead_approved_at·hr_direct_reason 열은 예전 2단계 결재 기록으로 DB 에 남아 있지만
     // 단일 결재에서는 쓰지 않아 매핑하지 않는다.
 
@@ -133,6 +140,17 @@ public class LeaveRequest extends BaseTimeEntity {
         this.status = LeaveRequestStatus.APPROVED;
         this.approver = approver;
         this.approvedAt = when;
+        this.autoApproved = false;
+    }
+
+    /**
+     * 자동 승인(설정에 따라 신청과 함께 승인).
+     *
+     * @param approver 결재자(팀장 또는 자가 승인하는 본인). 팀장 없는 부서 설정이면 null(사람이 승인하지 않았다)
+     */
+    public void autoApprove(Employee approver, Instant when) {
+        approve(approver, when);
+        this.autoApproved = true;
     }
 
     public void reject(Employee approver, String reason, Instant when) {
@@ -140,10 +158,19 @@ public class LeaveRequest extends BaseTimeEntity {
         this.approver = approver;
         this.rejectReason = reason;
         this.approvedAt = when;
+        this.autoApproved = false;
     }
 
     public void cancel() {
         this.status = LeaveRequestStatus.CANCELLED;
+        this.autoApproved = false;
+    }
+
+    /** 취소 자동 승인: 본인이 시작 전에 취소한 승인 휴가를 설정에 따라 바로 확정 취소. 취소 사유는 남긴다. */
+    public void autoApproveCancel(String reason) {
+        this.status = LeaveRequestStatus.CANCELLED;
+        this.cancelReason = reason;
+        this.autoApproved = true;
     }
 
     /** 공휴일 추가 등으로 일수를 다시 계산한 값으로 덮어쓴다(차감 전·후 모두 새 값 기준). */
@@ -201,15 +228,17 @@ public class LeaveRequest extends BaseTimeEntity {
     public void autoCancel(String reason) {
         this.status = LeaveRequestStatus.CANCELLED;
         this.cancelReason = reason;
+        this.autoApproved = false;
     }
 
     /** 인사관리자의 강제 취소(승인된 휴가, 시작 후도 가능). 사유를 남긴다. */
     public void forceCancel(String reason) {
         this.status = LeaveRequestStatus.CANCELLED;
         this.cancelReason = reason;
+        this.autoApproved = false;
     }
 
-    /** 승인된 휴가에 대한 취소 요청 (결재자 결재 대기). */
+    /** 승인된 휴가에 대한 취소 요청 (결재자 결재 대기). 승인이 자동이었다는 표시는 그대로 둔다. */
     public void requestCancel(String reason) {
         this.status = LeaveRequestStatus.CANCEL_REQUESTED;
         this.cancelReason = reason;

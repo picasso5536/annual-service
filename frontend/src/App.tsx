@@ -15,6 +15,7 @@ import EmployeePage from "@/features/employee/EmployeePage";
 import PolicyPage from "@/features/policy/PolicyPage";
 import MyLeavesPage from "@/features/leave/MyLeavesPage";
 import ApprovalsPage from "@/features/leave/ApprovalsPage";
+import TeamPage from "@/features/team/TeamPage";
 import CalendarPage from "@/features/calendar/CalendarPage";
 import DashboardPage from "@/features/dashboard/DashboardPage";
 import ReportsPage from "@/features/report/ReportsPage";
@@ -56,6 +57,8 @@ export default function App() {
         <Route element={<ProtectedRoute roles={["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"]} />}>
           <Route element={<AppLayout />}>
             <Route path="approvals" element={<ApprovalsPage />} />
+            <Route path="team" element={<TeamPage />} />
+            <Route path="team" element={<TeamPage />} />
           </Route>
         </Route>
 

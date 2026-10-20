@@ -253,6 +253,8 @@ public final class LeaveRequestDtos {
             String reason,
             String approverName,
             Instant approvedAt,
+            /** 결재자의 마지막 처리가 자동 승인 설정에 따라 된 것인지(승인·취소 요청 중이면 승인, 취소면 취소) */
+            boolean autoApproved,
             String rejectReason,
             String cancelReason,
             Instant createdAt,
@@ -268,14 +270,14 @@ public final class LeaveRequestDtos {
         public Response withInbox(boolean own, String warning) {
             return new Response(id, employeeId, employeeName, departmentName, leaveTypeId, leaveTypeName,
                     leaveTypeColor, startDate, endDate, days, portion, hours, halfDayPart, forfeitedDays,
-                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, rejectReason,
+                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, autoApproved, rejectReason,
                     cancelReason, createdAt, requestedAt, own, warning, requestWarning);
         }
 
         public Response withRequestWarning(String warning) {
             return new Response(id, employeeId, employeeName, departmentName, leaveTypeId, leaveTypeName,
                     leaveTypeColor, startDate, endDate, days, portion, hours, halfDayPart, forfeitedDays,
-                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, rejectReason,
+                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, autoApproved, rejectReason,
                     cancelReason, createdAt, requestedAt, ownRequest, approvalWarning, warning);
         }
 
@@ -305,6 +307,7 @@ public final class LeaveRequestDtos {
                     r.getReason(),
                     r.getApprover() != null ? r.getApprover().getName() : null,
                     r.getApprovedAt(),
+                    r.isAutoApproved(),
                     r.getRejectReason(),
                     r.getCancelReason(),
                     r.getCreatedAt(),

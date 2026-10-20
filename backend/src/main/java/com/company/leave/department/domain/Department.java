@@ -46,6 +46,17 @@ public class Department extends BaseTimeEntity {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 0;
 
+    /**
+     * 신청 자동 승인: 이 부서 팀장이 결재할 신청(직속 팀원, 팀장 없는 하위 부서 팀원, 하위 부서 팀장)을 저장하면서
+     * 팀장 이름으로 바로 승인한다. 그 부서 팀장이 "팀 › 설정"에서 정한다. 팀장이 바뀌어도 그대로 남는다.
+     */
+    @Column(name = "auto_approve_requests", nullable = false)
+    private boolean autoApproveRequests = false;
+
+    /** 취소 자동 승인: 승인된 휴가를 본인이 시작 전에 취소하면 취소 요청 없이 바로 확정한다. */
+    @Column(name = "auto_approve_cancellations", nullable = false)
+    private boolean autoApproveCancellations = false;
+
     protected Department() {
     }
 
@@ -67,8 +78,35 @@ public class Department extends BaseTimeEntity {
         this.sortOrder = sortOrder;
     }
 
+    /**
+     * 부서장 지정·해제. 다른 사람으로 바뀌면(비우기 포함) 자동 승인 설정(신청·취소)을 끈다: 앞 팀장이 켠 설정으로
+     * 새 팀장 이름의 자동 승인이 나가지 않게, 새 팀장이 "팀 › 설정"에서 다시 켠다(2026-10-20 사용자 결정).
+     * 같은 사람을 다시 지정하면 그대로 둔다.
+     */
     public void assignLead(Employee lead) {
+        if (!sameEmployee(this.lead, lead)) {
+            this.autoApproveRequests = false;
+            this.autoApproveCancellations = false;
+        }
         this.lead = lead;
+    }
+
+    private static boolean sameEmployee(Employee a, Employee b) {
+        if (a == b) {
+            return true;
+        }
+        return a != null && b != null && a.getId() != null && a.getId().equals(b.getId());
+    }
+
+    /** 신청·취소 자동 승인 중 하나라도 켜져 있음. */
+    public boolean hasAutoApproval() {
+        return autoApproveRequests || autoApproveCancellations;
+    }
+
+    /** 자동 승인 설정(신청·취소). */
+    public void changeAutoApproval(boolean requests, boolean cancellations) {
+        this.autoApproveRequests = requests;
+        this.autoApproveCancellations = cancellations;
     }
 
     /**

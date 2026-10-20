@@ -230,9 +230,17 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved }: LeaveReque
     },
     onSuccess: (created) => {
       const warning = created.find((r) => r.requestWarning)?.requestWarning ?? null;
+      // 팀 자동 승인 설정이 켜져 있으면 신청과 함께 승인된다(승인 검사에 걸린 건은 결재 대기로 남음)
+      const autoCount = created.filter((r) => r.autoApproved).length;
+      const autoNote =
+        autoCount === 0
+          ? null
+          : autoCount === created.length
+            ? "자동 승인 설정에 따라 바로 승인되었습니다."
+            : `${autoCount}건은 자동 승인되었고, 나머지는 결재 대기입니다.`;
       toast({
         title: created.length > 1 ? `휴가 ${created.length}건을 신청했습니다.` : "휴가를 신청했습니다.",
-        description: warning ?? undefined,
+        description: [autoNote, warning].filter(Boolean).join(" ") || undefined,
         variant: warning ? "default" : "success",
       });
       // 신청한 화면(내 휴가·대시보드·캘린더)과 상관없이 같은 목록을 새로 받는다

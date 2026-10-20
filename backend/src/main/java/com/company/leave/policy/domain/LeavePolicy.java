@@ -105,6 +105,17 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "blackout_conflict_mode", nullable = false, length = 20)
     private BlackoutConflictMode blackoutConflictMode = BlackoutConflictMode.KEEP_APPROVED;
 
+    /**
+     * 팀장 없는 부서(위로 끝까지 팀장이 없어 인사관리자가 결재하는 직원)의 신청 자동 승인. 인사관리자가 "팀 › 설정"에서 정한다.
+     * 연차 정책 화면의 저장({@link #apply})과는 따로 저장한다.
+     */
+    @Column(name = "leadless_auto_approve_requests", nullable = false)
+    private boolean leadlessAutoApproveRequests = false;
+
+    /** 팀장 없는 부서의 취소 자동 승인. */
+    @Column(name = "leadless_auto_approve_cancellations", nullable = false)
+    private boolean leadlessAutoApproveCancellations = false;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -140,6 +151,12 @@ public class LeavePolicy extends BaseTimeEntity {
         if (mode != null) {
             this.blackoutConflictMode = mode;
         }
+    }
+
+    /** 팀장 없는 부서의 자동 승인 설정(신청·취소). */
+    public void changeLeadlessAutoApproval(boolean requests, boolean cancellations) {
+        this.leadlessAutoApproveRequests = requests;
+        this.leadlessAutoApproveCancellations = cancellations;
     }
 
     /** 정책 설정 값 캐리어. */

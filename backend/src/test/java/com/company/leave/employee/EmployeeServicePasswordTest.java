@@ -68,7 +68,7 @@ class EmployeeServicePasswordTest {
     void setUp() {
         service = new EmployeeService(employeeRepository, departmentRepository, passwordEncoder, eventPublisher,
                 licenseService, sessionTerminator, generator, passwordResetService,
-                new DepartmentLeadSync(departmentRepository, employeeRepository));
+                new DepartmentLeadSync(departmentRepository, employeeRepository, org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class)));
     }
 
     @Test
