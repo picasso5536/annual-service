@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
@@ -18,6 +16,9 @@ import { Badge } from "@/components/ui/badge";
 import { ROLE_LABEL, type Me } from "@/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SETTINGS_TABS, sectionOf } from "@/lib/pageSections";
+import { useServerForm } from "@/lib/useServerForm";
+import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
+import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
 import MailCcCard from "./MailCcCard";
 
 // 서버 검증과 동일: 이름 필수(100자), 직급 50자, 전화번호 30자
@@ -120,38 +121,90 @@ export default function MyInfoPage() {
   );
 }
 
-/** 기본 정보: 관리자가 정하는 항목(읽기 전용) + 직접 바꾸는 프로필(이름·직급·전화번호). */
+const profileForm = (p: { name: string; position?: string | null; phone?: string | null }): ProfileValues => ({
+  name: p.name,
+  position: p.position ?? "",
+  phone: p.phone ?? "",
+});
+
+/**
+ * 기본 정보: 관리자가 정하는 항목(읽기 전용) + 직접 바꾸는 프로필(이름·직급·전화번호).
+ * 프로필 입력은 useServerForm(바탕은 로그인 정보), 나갈 때 저장 확인은 useUnsavedChanges(다른 설정 화면과 같음).
+ */
 function ProfileTab() {
   const { user, loadMe } = useAuthStore();
   const { toast } = useToast();
   const confirm = useConfirm();
+  const { form, setForm, dirty, changedElsewhere, reload, reset } = useServerForm(user ? profileForm(user) : undefined);
+  const [errors, setErrors] = useState<Partial<Record<keyof ProfileValues, string>>>({});
+  const [saving, setSaving] = useState(false);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting, isDirty },
-    reset,
-  } = useForm<ProfileValues>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: { name: user?.name ?? "", position: user?.position ?? "", phone: user?.phone ?? "" },
-  });
+  /** 서버 검증과 같은 규칙으로 먼저 본다. 틀리면 칸 아래에 알리고 null */
+  const validate = (values: ProfileValues): ProfileValues | null => {
+    const parsed = profileSchema.safeParse(values);
+    if (parsed.success) {
+      setErrors({});
+      return parsed.data;
+    }
+    const next: Partial<Record<keyof ProfileValues, string>> = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as keyof ProfileValues;
+      next[key] ??= issue.message;
+    }
+    setErrors(next);
+    return null;
+  };
 
-  const saveProfile = async (values: ProfileValues) => {
-    const ok = await confirm({ title: "프로필을 저장할까요?", confirmText: "저장" });
-    if (!ok) return;
+  /** 저장에 성공하면 true(오류는 알림으로 보여 준다) */
+  const store = async (values: ProfileValues) => {
+    setSaving(true);
     try {
       const saved = await employeeApi.updateMyProfile({
         name: values.name,
         position: values.position || undefined,
         phone: values.phone || undefined,
       });
-      reset({ name: saved.name, position: saved.position ?? "", phone: saved.phone ?? "" });
+      reset(profileForm(saved), values);
       await loadMe();
       toast({ title: "프로필이 저장되었습니다.", variant: "success" });
+      return true;
     } catch (err) {
       toast({ title: extractErrorMessage(err), variant: "destructive" });
+      return false;
+    } finally {
+      setSaving(false);
     }
   };
+
+  const saveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form) return;
+    const values = validate(form);
+    if (!values) return;
+    const ok = await confirm({ title: "프로필을 저장할까요?", confirmText: "저장" });
+    if (!ok) return;
+    await store(values);
+  };
+
+  // 나갈 때 확인 창에서 "저장"을 고르면 저장 여부는 이미 답한 것이라 다시 묻지 않는다
+  useUnsavedChanges("프로필", dirty, async () => {
+    if (!form) return false;
+    const values = validate(form);
+    if (!values) {
+      toast({ title: "프로필: 입력을 확인해 주세요.", variant: "destructive" });
+      return false;
+    }
+    return store(values);
+  });
+
+  const field = (key: keyof ProfileValues) => ({
+    id: key,
+    value: form?.[key] ?? "",
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const value = e.target.value;
+      setForm((f) => (f ? { ...f, [key]: value } : f));
+    },
+  });
 
   return (
     <>
@@ -172,27 +225,28 @@ function ProfileTab() {
           <CardTitle>프로필 수정</CardTitle>
           <CardDescription>이름·직급·전화번호는 직접 바꿀 수 있습니다.</CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(saveProfile)} className="space-y-4" noValidate>
+        <CardContent className="space-y-4">
+          {changedElsewhere && <ChangedElsewhereNotice onReload={reload} />}
+          <form onSubmit={(e) => void saveProfile(e)} className="space-y-4" noValidate>
             <div className="space-y-2">
               <Label htmlFor="name">이름</Label>
-              <Input id="name" {...register("name")} />
-              {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
+              <Input {...field("name")} />
+              {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="position">직급</Label>
-                <Input id="position" {...register("position")} />
-                {errors.position && <p className="text-sm text-destructive">{errors.position.message}</p>}
+                <Input {...field("position")} />
+                {errors.position && <p className="text-sm text-destructive">{errors.position}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="phone">전화번호</Label>
-                <Input id="phone" {...register("phone")} />
-                {errors.phone && <p className="text-sm text-destructive">{errors.phone.message}</p>}
+                <Input {...field("phone")} />
+                {errors.phone && <p className="text-sm text-destructive">{errors.phone}</p>}
               </div>
             </div>
-            <Button type="submit" disabled={isSubmitting || !isDirty}>
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Button type="submit" disabled={saving || !dirty}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               저장
             </Button>
           </form>
