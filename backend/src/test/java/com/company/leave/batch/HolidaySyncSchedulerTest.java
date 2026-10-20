@@ -108,9 +108,11 @@ class HolidaySyncSchedulerTest {
     }
 
     @Test
-    void 올해나_내년_중_받지_못한_해가_있으면_실패로_남긴다() {
+    void 올해나_내년_중_받지_못한_해가_있으면_사용자용_문구로_실패를_남긴다() {
+        // BusinessException 이라 자동화 탭에 이 문구가 그대로 보인다(JobRunRecorder#failureMessage)
         assertThatThrownBy(() -> HolidaySyncScheduler.summary(List.of(결과(2026, 0))))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("2026년만 성공");
+                .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
+                .hasMessage("올해·내년 중 받지 못한 해가 있습니다(2026년만 성공). 자세한 내용은 서버 로그를 확인하세요.");
     }
 
     private static HolidaySyncService.SyncResult 결과(int year, int added) {

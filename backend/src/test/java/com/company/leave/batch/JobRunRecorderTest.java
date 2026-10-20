@@ -9,6 +9,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.realtime.RealtimeHub;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
@@ -79,15 +81,56 @@ class JobRunRecorderTest {
 
     @Test
     void 작업이_실패하면_실패로_남기고_예외는_그대로_던진다() {
-        IllegalStateException failure = new IllegalStateException("API 장애");
+        BusinessException failure = new BusinessException(ErrorCode.INTERNAL_ERROR, "연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)");
 
-        assertThatThrownBy(() -> recorder.run("holiday-sync", () -> {
+        assertThatThrownBy(() -> recorder.run("leave-grant", () -> {
             throw failure;
         })).isSameAs(failure);
 
         List<Object[]> saves = 저장_인자(2);
         assertThat(saves.get(1)[3]).isEqualTo(false);
-        assertThat(saves.get(1)[4]).isEqualTo("실패: API 장애");
+        assertThat(saves.get(1)[4]).isEqualTo("실패: 연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)");
+    }
+
+    // --- 실패 문구: 예상 못 한 오류 원문은 화면·DB 에 남기지 않는다(보안 점검 L23) ---
+
+    @Test
+    void 예상하지_못한_예외는_일반_문구로_남기고_원문은_서버_로그에_스택과_함께_남긴다() {
+        RuntimeException failure = new org.springframework.dao.DataIntegrityViolationException(
+                "could not execute statement [ERROR: duplicate key value violates unique constraint \"leave_balances_pkey\"]");
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(JobRunRecorder.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs =
+                new ch.qos.logback.core.read.ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            assertThatThrownBy(() -> recorder.run("leave-grant", () -> {
+                throw failure;
+            })).isSameAs(failure);
+        } finally {
+            logger.detachAppender(logs);
+        }
+
+        String saved = (String) 저장_인자(2).get(1)[4];
+        assertThat(saved).isEqualTo("실패: " + JobRunRecorder.UNEXPECTED_FAILURE)
+                .doesNotContain("leave_balances_pkey").doesNotContain("ERROR");
+        assertThat(logs.list).anySatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.ERROR);
+            assertThat(event.getFormattedMessage()).contains("leave-grant");
+            assertThat(event.getThrowableProxy().getMessage()).contains("leave_balances_pkey");
+        });
+    }
+
+    @Test
+    void 우리가_쓴_사용자용_문구는_그대로_두고_그_밖의_예외는_모두_일반_문구다() {
+        assertThat(JobRunRecorder.failureMessage(new BusinessException(ErrorCode.HOLIDAY_SYNC_FAILED,
+                "올해·내년 중 받지 못한 해가 있습니다(2026년만 성공).")))
+                .isEqualTo("올해·내년 중 받지 못한 해가 있습니다(2026년만 성공).");
+        assertThat(JobRunRecorder.failureMessage(new NullPointerException("Cannot invoke \"com.company.leave.X.y()\"")))
+                .isEqualTo(JobRunRecorder.UNEXPECTED_FAILURE);
+        assertThat(JobRunRecorder.failureMessage(new IllegalStateException("C:\\app\\backups\\x.dump")))
+                .isEqualTo(JobRunRecorder.UNEXPECTED_FAILURE);
     }
 
     @Test

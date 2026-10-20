@@ -1,6 +1,8 @@
 package com.company.leave.batch;
 
 import com.company.leave.calendar.holiday.HolidaySyncService;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -47,8 +49,10 @@ public class HolidaySyncScheduler {
     /** "2026년 추가 0·변경 0 / 2027년 추가 3·변경 0, 휴가 조정 1건". 받지 못한 해가 있으면 실패로 남긴다. */
     static String summary(List<HolidaySyncService.SyncResult> results) {
         if (results.size() < 2) {
-            throw new IllegalStateException("올해·내년 중 받지 못한 해가 있습니다("
-                    + results.stream().map(r -> r.year() + "년").collect(Collectors.joining(", ")) + "만 성공)");
+            // 우리가 쓴 안내라 자동화 탭에 그대로 보인다(JobRunRecorder#failureMessage). 해마다의 원인은 서버 로그에
+            throw new BusinessException(ErrorCode.HOLIDAY_SYNC_FAILED, "올해·내년 중 받지 못한 해가 있습니다("
+                    + results.stream().map(r -> r.year() + "년").collect(Collectors.joining(", ")) + "만 성공). "
+                    + "자세한 내용은 서버 로그를 확인하세요.");
         }
         String years = results.stream()
                 .map(r -> r.year() + "년 추가 " + r.added().size() + "·변경 " + r.renamed().size())

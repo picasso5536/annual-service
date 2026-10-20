@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/holidays")
 public class HolidayController {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(HolidayController.class);
+
     private final HolidayRepository holidayRepository;
     private final HolidaySyncService syncService;
 
@@ -55,6 +57,8 @@ public class HolidayController {
         try {
             return ApiResponse.ok(syncService.sync(year));
         } catch (HolidayApiException ex) {
+            // HolidayApiException 문구는 우리가 쓴 것(연·월, 응답 코드, resultCode)이라 그대로 알리고 원인 원문은 로그에만
+            log.warn("공휴일 수동 동기화 실패 {}년", year, ex);
             throw new BusinessException(ErrorCode.HOLIDAY_SYNC_FAILED,
                     ErrorCode.HOLIDAY_SYNC_FAILED.defaultMessage() + " (" + ex.getMessage() + ")");
         }

@@ -155,18 +155,21 @@ class HolidayApiClientTest {
 
         assertThatThrownBy(() -> client.fetchMonth(2027, 1))
                 .isInstanceOf(HolidayApiException.class)
-                .hasMessageContaining("호출 실패(2027-1)");
+                .hasMessage("공휴일 API 호출 실패(2027-1): 응답 코드 500");
     }
 
     @Test
-    void 연결에_실패하면_공휴일_API_예외로_바꿔_던진다() {
+    void 연결에_실패하면_공휴일_API_예외로_바꾸고_문구에_요청_주소와_서비스_키를_넣지_않는다() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        HolidayApiClient client = new HolidayApiClient(new HolidayApiProperties(BASE, "key"), builder.build());
+        HolidayApiClient client = new HolidayApiClient(new HolidayApiProperties(BASE, "secret-key"), builder.build());
         server.expect(requestTo(client.buildUri(2027, 2)))
                 .andRespond(withException(new SocketTimeoutException("Read timed out")));
 
-        assertThatThrownBy(() -> client.fetchMonth(2027, 2)).isInstanceOf(HolidayApiException.class);
+        assertThatThrownBy(() -> client.fetchMonth(2027, 2))
+                .isInstanceOf(HolidayApiException.class)
+                .hasMessage("공휴일 API 호출 실패(2027-2): 연결하지 못함")
+                .satisfies(ex -> assertThat(ex.getCause()).isNotNull()); // 원문은 원인으로 남아 서버 로그에서 본다
     }
 
     @Test

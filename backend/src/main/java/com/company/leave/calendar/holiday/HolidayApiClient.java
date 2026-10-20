@@ -13,6 +13,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -69,7 +70,11 @@ public class HolidayApiClient {
         try {
             body = restClient.get().uri(uri).retrieve().body(String.class);
         } catch (RestClientException ex) {
-            throw new HolidayApiException("공휴일 API 호출 실패(" + year + "-" + month + "): " + ex.getMessage(), ex);
+            // 원문(ex.getMessage)은 요청 주소를 담아 서비스 키가 그대로 보인다("I/O error on GET request for ...serviceKey=...").
+            // 화면에 나가는 문구에는 넣지 않고 원인(cause)으로만 넘겨 서버 로그에서 본다(보안 점검 L23)
+            String why = ex instanceof RestClientResponseException response
+                    ? "응답 코드 " + response.getStatusCode().value() : "연결하지 못함";
+            throw new HolidayApiException("공휴일 API 호출 실패(" + year + "-" + month + "): " + why, ex);
         }
         return parse(body, year, month);
     }
