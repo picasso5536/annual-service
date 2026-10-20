@@ -35,6 +35,13 @@ val poiVersion = "5.4.0"
 // 보안 패치 고정값(jackson 2.21.5 / commons-lang3 3.18.0)은 Boot 4.1.1 관리 버전
 // (jackson-2-bom 2.21.5, commons-lang3 3.20.0)이 이미 충족하므로 제거.
 
+// 보안 패치 버전 덮어쓰기(2026-10-20). Boot 4.1.1 이 관리하는 Tomcat 11.0.24 · Jackson 3.1.5 / 2.21.5 에 알려진 CVE 가 있다
+// (Tomcat CVE-2026-65905·65182·68525, Jackson CVE-2026-89407 등). Boot BOM 속성 이름은 spring-boot-dependencies 4.1.1 에서 확인.
+// Spring Boot 를 4.1.2 이상으로 올릴 때 그 버전이 관리하는 값이 아래보다 같거나 높으면 이 세 줄을 지운다.
+extra["tomcat.version"] = "11.0.26"
+extra["jackson-bom.version"] = "3.1.7"
+extra["jackson-2-bom.version"] = "2.21.7"
+
 dependencies {
     // Spring Boot starters
     implementation("org.springframework.boot:spring-boot-starter-webmvc")

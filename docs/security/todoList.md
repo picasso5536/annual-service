@@ -71,13 +71,19 @@
   - 병합 후 확인: 따로 설치한 새 패키지로 화면 로그인(POST)·내 정보 저장(PUT, CSRF)·세션 삭제 후 이동 시 로그인 화면(401)·저장 안 한 변경 확인 창(useBlocker) 정상, 스크립트 오류 0
 - [ ] **L19** 개발 서버(5173)가 사내망에 열리고 `X-Forwarded-For`를 그대로 넘김
 - [ ] **L20** 실시간 신호에 다른 사람의 탭 ID가 실림(영향 미미)
-- [ ] **L21** HR 연차 부여 API(`POST /api/leave/admin/grant`)의 `year`에 범위가 없음 → 999999 같은 연도로 전 직원 잔액 행 생성 가능(추정, 2026-10-20 otherClaudeCode 발견)
-- [ ] **L22** 잔액 조회(`/balances/me`·`/balances/{id}`)의 `year`에 범위가 없음(2026-10-20 발견)
+- [x] (완료) **L21** HR 연차 부여 API의 `year`에 범위가 없음 → 전 직원 부여는 2000년~올해, 개별 부여는 입사한 첫 기간부터(미래 기간 차단은 원래대로). 재현: 개별 `year=1·2010`이 빈 행을 만들었음(999999는 원래 400) — `37e8925` (sonarQube)
+- [x] (완료) **L22** 잔액 조회의 `year`에 범위가 없음 → 입사한 첫 기간 ~ 다음 기간만, 조회는 잔액 행을 만들지 않음(없으면 0). 이력은 입사 전 빈 행을 숨김. 재현: 일반 직원 조회만으로 행 생성, `2147483647`은 500이었음 — `37e8925` (sonarQube)
+  - L21·L22 병합 후 확인: 백엔드 1086건, 사본 DB에서 범위 밖 11가지 모두 400, 잔액 행 수 71 → 71, 지금·다음 기간 조회·이력·수동 부여·대시보드 200
 - [ ] **L23** 자동화 탭: 공휴일 동기화·연차 부여·촉진 작업이 예상 못 한 오류로 실패하면 오류 내용이 그대로 기록·표시됨(자동 백업은 L13에서 막음, 2026-10-20 발견)
 
 ## 아직 못 본 것
 
-- [ ] 백엔드 라이브러리(Spring, POI 등) 알려진 취약점(CVE) 검사 — 도구 실행 필요
+- [x] (조사 완료) 백엔드 라이브러리(Spring, POI 등) 알려진 취약점(CVE) 검사 — 2026-10-20 sonarQube, runtimeClasspath 133개를 OSV.dev로 조회
+  - 취약: Tomcat 11.0.24(Critical 3건, 우리가 안 쓰는 Tomcat 자체 인증·security-constraint 관련이라 해당 없음), Jackson 3.1.5·2.21.5(High·Moderate. 해당하는 것은 Jackson 3 숫자 문자열 ReDoS 1건뿐이고, HR·관리자 전용 입력이며 본문 1MB 제한 안)
+  - 알려진 취약점 없음: Spring Framework·Boot·Security·Session·Data, Hibernate, POI, PostgreSQL JDBC, Flyway, QueryDSL, HikariCP, logback 등
+  - 사용자 결정: Boot는 그대로 두고 Tomcat·Jackson 버전만 덮어쓰기 → `build.gradle.kts`의 `tomcat.version` 11.0.26, `jackson-bom.version` 3.1.7, `jackson-2-bom.version` 2.21.7 — `afbe7a3`, 병합 `a8b3da7` (sonarQube). Boot 4.1.2 이상으로 올릴 때 지운다
+  - 병합 후 확인: OSV 재조회 취약 0(143개), 백엔드 1086건, 사본 DB 기동 "Apache Tomcat/11.0.26", 로그인·연도 범위·로그인 기록·정책 저장(숫자 문자열 200, 5000자리 400)·엑셀 내보내기·실시간 연결 정상
+  - 한계: compileOnly·테스트 의존성, JDK·PostgreSQL 서버·Caddy는 범위 밖
 - [ ] ❓ 운영 설치 항목(2026-10-13 보류): admin 초기 비밀번호, 앱의 DB 슈퍼유저 접속, HTTP 평문(모드 B), Caddy root, pg 클라이언트 버전
 
 ## 이전 점검(2026-10-13)에서 고친 것
