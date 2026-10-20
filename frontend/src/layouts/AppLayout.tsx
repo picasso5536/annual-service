@@ -17,7 +17,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
-  UserRound,
+  UserCog,
   X,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
@@ -69,7 +69,7 @@ const NAV: NavItem[] = [
   { to: "/admin/policy", label: "정책 · 휴가종류", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  { to: "/me", label: "내 정보", icon: UserRound, group: "account" },
+  { to: "/settings", label: "개인 설정", icon: UserCog, group: "account" },
 ];
 
 export default function AppLayout() {
@@ -380,7 +380,7 @@ function Brand() {
   );
 }
 
-/** 메뉴 맨 아래 내 이름·부서. 누르면 내 정보·로그아웃 메뉴 */
+/** 메뉴 맨 아래 내 이름·부서. 누르면 개인 설정·로그아웃 메뉴 */
 function UserCard({ onLogout, onNavigate }: { onLogout: () => void; onNavigate: () => void }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
@@ -401,11 +401,11 @@ function UserCard({ onLogout, onNavigate }: { onLogout: () => void; onNavigate: 
         <DropdownMenuItem
           onSelect={() => {
             onNavigate();
-            navigate("/me");
+            navigate("/settings");
           }}
         >
-          <UserRound className="mr-2 h-4 w-4" />
-          내 정보
+          <UserCog className="mr-2 h-4 w-4" />
+          개인 설정
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onLogout}>

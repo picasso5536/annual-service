@@ -14,7 +14,7 @@ import { PasswordInput, PasswordRuleChecklist } from "./PasswordFields";
 
 /**
  * 내 비밀번호 변경 폼. 성공하면 서버가 현재 세션 ID 를 재발급하고 다른 기기 로그인을 종료한다.
- * 강제 변경 창(ForcePasswordChangeDialog)과 내 정보 화면(MyInfoPage)에서 함께 쓴다.
+ * 강제 변경 창(ForcePasswordChangeDialog)과 개인 설정 화면(MyInfoPage)에서 함께 쓴다.
  */
 export function ChangePasswordForm({
   currentLabel = "현재 비밀번호",
