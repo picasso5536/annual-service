@@ -250,8 +250,11 @@ export default function LeaveListTab() {
                       {r.reason || "-"}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={STATUS_VARIANT[r.status]}>{LEAVE_STATUS_LABEL[r.status]}</Badge>
-                      <StatusReason leave={r} />
+                      {/* 상태 배지와 사유를 한 줄로(휴대폰에서도 줄바꿈하지 않고 표를 좌우로 민다) */}
+                      <div className="flex items-center gap-2 whitespace-nowrap">
+                        <Badge variant={STATUS_VARIANT[r.status]}>{LEAVE_STATUS_LABEL[r.status]}</Badge>
+                        <StatusReason leave={r} />
+                      </div>
                     </TableCell>
                     <TableCell>{r.approverName ?? "-"}</TableCell>
                     {canForceCancel && (
