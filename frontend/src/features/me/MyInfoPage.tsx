@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -14,6 +16,8 @@ import { useConfirm } from "@/components/ui/confirm";
 import { ChangePasswordForm } from "@/features/auth/ChangePasswordForm";
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABEL, type Me } from "@/types";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SETTINGS_TABS, sectionOf } from "@/lib/pageSections";
 import MailCcCard from "./MailCcCard";
 
 // 서버 검증과 동일: 이름 필수(100자), 직급 50자, 전화번호 30자
@@ -75,7 +79,49 @@ function BasicInfo({ user }: { user: Me }) {
   );
 }
 
+/**
+ * 개인 설정(/settings?tab=). 정책 · 휴가종류처럼 위쪽 탭으로 나눈다: 기본 정보(보기 + 프로필 수정) / 비밀번호 / 휴가 메일 참조.
+ * 탭은 주소로 열 수 있고(상단 위치 표시 "개인 설정 > 비밀번호"), 한 번 연 탭은 숨기기만 해서 저장하지 않은 입력이 남는다.
+ */
 export default function MyInfoPage() {
+  const user = useAuthStore((s) => s.user);
+  const [params, setParams] = useSearchParams();
+  const tab = sectionOf(SETTINGS_TABS, params.get("tab")).value;
+  const changeTab = (v: string) => setParams(v === SETTINGS_TABS[0].value ? {} : { tab: v }, { replace: true });
+  // 한 번 연 탭은 다른 탭으로 옮겨도 숨기기만 하고 그대로 둔다(정책 화면과 같음): 저장하지 않은 입력이 사라지지 않게
+  const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
+  if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
+  const panel = (value: string, className: string, content: React.ReactNode) =>
+    visited.has(value) && (
+      <TabsContent value={value} forceMount className={`${className} data-[state=inactive]:hidden`}>
+        {content}
+      </TabsContent>
+    );
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">개인 설정</h1>
+        <p className="text-sm text-muted-foreground">{user?.email}</p>
+      </div>
+      <Tabs value={tab} onValueChange={changeTab}>
+        <TabsList className="flex-wrap h-auto">
+          {SETTINGS_TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {panel("profile", "max-w-2xl space-y-6", <ProfileTab />)}
+        {panel("password", "max-w-2xl", <PasswordTab />)}
+        {panel("mail-cc", "max-w-5xl", <MailCcCard />)}
+      </Tabs>
+    </div>
+  );
+}
+
+/** 기본 정보: 관리자가 정하는 항목(읽기 전용) + 직접 바꾸는 프로필(이름·직급·전화번호). */
+function ProfileTab() {
   const { user, loadMe } = useAuthStore();
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -108,12 +154,7 @@ export default function MyInfoPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">개인 설정</h1>
-        <p className="text-sm text-muted-foreground">{user?.email}</p>
-      </div>
-
+    <>
       {user && (
         <Card>
           <CardHeader>
@@ -157,20 +198,21 @@ export default function MyInfoPage() {
           </form>
         </CardContent>
       </Card>
+    </>
+  );
+}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>비밀번호 변경</CardTitle>
-          <CardDescription>변경하면 다른 기기에서의 로그인은 모두 종료됩니다.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ChangePasswordForm
-            onChanged={() => toast({ title: "비밀번호가 변경되었습니다.", variant: "success" })}
-          />
-        </CardContent>
-      </Card>
-
-      <MailCcCard />
-    </div>
+function PasswordTab() {
+  const { toast } = useToast();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>비밀번호 변경</CardTitle>
+        <CardDescription>변경하면 다른 기기에서의 로그인은 모두 종료됩니다.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ChangePasswordForm onChanged={() => toast({ title: "비밀번호가 변경되었습니다.", variant: "success" })} />
+      </CardContent>
+    </Card>
   );
 }

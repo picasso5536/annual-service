@@ -40,11 +40,12 @@ public class MailCcService {
     }
 
     /** 화면에 보이는 직원 한 명. */
-    public record Person(Long id, String name, String departmentName, String position) {
+    /** @param departmentId 화면에서 부서를 체크하면 그 부서 사람을 함께 체크하는 데 쓴다(저장은 사람 목록 그대로) */
+    public record Person(Long id, String name, Long departmentId, String departmentName, String position) {
 
         static Person of(Employee e) {
-            return new Person(e.getId(), e.getName(), e.getDepartment() != null ? e.getDepartment().getName() : null,
-                    e.getPosition());
+            return new Person(e.getId(), e.getName(), e.getDepartmentId(),
+                    e.getDepartment() != null ? e.getDepartment().getName() : null, e.getPosition());
         }
     }
 
