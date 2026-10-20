@@ -103,7 +103,7 @@ function PersonalSection() {
   const dDay = nextStart ? daysFromToday(nextStart) : null;
   const pending = data?.pendingCount ?? 0;
   const team = data?.teamOnLeaveToday ?? 0;
-  // 이번 기간에 쓸 수 있는 연차: 부여 + 이월(지난 기간에 당겨쓴 연차가 있으면 이월이 음수라 그만큼 줄어든다)
+  // 이번 기간에 쓸 수 있는 연차: 부여 + carriedOver(지난 기간에 당겨쓴 연차가 있으면 음수라 그만큼 줄어든다, 양수 이월은 없음)
   const granted = (b?.granted ?? 0) + (b?.carriedOver ?? 0);
   const borrowed = Math.max(-(b?.carriedOver ?? 0), 0);
 
@@ -326,7 +326,7 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
         </div>
         <p className="mt-auto text-center text-xs text-muted-foreground">
           {periodEnd
-            ? `남은 연차는 사용 기한(${dotted(periodEnd)})이 지나면 회사 정책에 따라 이월되거나 소멸됩니다.`
+            ? `남은 연차는 사용 기한(${dotted(periodEnd)})이 지나면 소멸됩니다.`
             : "미사용 연차는 회사 정책에 따라 처리됩니다."}
         </p>
       </CardContent>

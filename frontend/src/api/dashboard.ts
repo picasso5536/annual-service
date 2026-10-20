@@ -25,7 +25,7 @@ export interface AdminDashboard {
   pendingApprovals: number;
   totalGranted: number;
   totalUsed: number;
-  /** 지난 기간에서 넘어온 연차 합계. 사용률 분모 = 부여 + 이월 */
+  /** 지난 기간에 당겨쓴 연차를 갚은 몫의 합계(0 이하, 양수 이월은 없음). 사용률 분모 = 부여 + carriedOver(당겨쓴 연차 차감) */
   totalCarriedOver: number;
   usageRate: number;
   monthlyUsage: { month: number; days: number }[];
@@ -43,7 +43,7 @@ export interface EmployeeUsage {
   carriedOver: number;
   used: number;
   remaining: number;
-  /** 사용 ÷ (부여 + 이월) × 100, 소수 첫째 자리 */
+  /** 사용 ÷ (부여 + carriedOver(당겨쓴 연차 차감)) × 100, 소수 첫째 자리 */
   usageRate: number;
 }
 

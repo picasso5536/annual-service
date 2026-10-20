@@ -36,7 +36,7 @@ public class DashboardController {
     }
 
     @Operation(summary = "직원별 연차 사용 (리포트 › 회사 현황)",
-            description = "재직 중인 직원마다 지금 연차 기간의 부여·이월·사용·남은 연차와 사용률")
+            description = "재직 중인 직원마다 지금 연차 기간의 부여·당겨쓴 연차 차감·사용·남은 연차와 사용률")
     @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
     @GetMapping("/admin/employees")
     public ApiResponse<List<DashboardDtos.EmployeeUsage>> employeeUsage() {

@@ -24,7 +24,7 @@ public final class DashboardDtos {
             long pendingApprovals,
             BigDecimal totalGranted,
             BigDecimal totalUsed,
-            /** 지난 기간에서 넘어온 연차 합계. 사용률 분모 = 부여 + 이월 */
+            /** 지난 기간에 당겨쓴 연차를 갚은 몫의 합계(0 이하, 양수 이월은 없음). 사용률 분모 = 부여 + carriedOver(당겨쓴 연차 차감) */
             BigDecimal totalCarriedOver,
             double usageRate,
             List<MonthlyUsage> monthlyUsage,
@@ -34,7 +34,7 @@ public final class DashboardDtos {
     /**
      * 리포트 › 회사 현황의 직원별 사용: 직원마다 지금 쓰고 있는 연차 기간의 잔액(관리자 대시보드 사용률과 같은 기준).
      *
-     * @param usageRate 사용 ÷ (부여 + 이월) × 100, 소수 첫째 자리. 쓸 수 있던 연차가 없으면 0
+     * @param usageRate 사용 ÷ (부여 + carriedOver(당겨쓴 연차 차감)) × 100, 소수 첫째 자리. 쓸 수 있던 연차가 없으면 0
      */
     public record EmployeeUsage(
             Long employeeId,

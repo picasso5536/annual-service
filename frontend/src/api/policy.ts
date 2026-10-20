@@ -130,7 +130,7 @@ export interface PromotionTarget {
   periodStart: string;
   /** 사용 기한 */
   periodEnd: string;
-  /** 부여(이월 포함) */
+  /** 부여(지난 기간에 당겨쓴 연차를 갚았으면 그만큼 뺀 값) */
   granted: number;
   used: number;
   /** 결재 대기 중인 차감 예정(남은 연차에서 아직 빼지 않음) */

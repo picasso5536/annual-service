@@ -81,7 +81,7 @@ public class DashboardService {
                 .map(LeaveBalance::getUsed).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalCarried = balances.stream()
                 .map(LeaveBalance::getCarriedOver).reduce(BigDecimal.ZERO, BigDecimal::add);
-        // 쓸 수 있던 연차 = 부여 + 이월. 이월로 쓴 날도 사용에 들어가므로 분모에도 넣어야 100%를 넘지 않는다
+        // 쓸 수 있던 연차 = 부여 + carriedOver(당겨쓴 연차 차감, 0 이하). 새 기간에서 갚은 몫은 그 기간에 쓸 수 없다
         BigDecimal usable = totalGranted.add(totalCarried);
         double usageRate = usable.signum() > 0
                 ? totalUsed.divide(usable, 4, RoundingMode.HALF_UP).doubleValue() * 100 : 0;
@@ -98,7 +98,7 @@ public class DashboardService {
     }
 
     /**
-     * 직원별 사용(리포트 › 회사 현황): 재직 중인 직원마다 지금 연차 기간의 부여·이월·사용·남은 연차와 사용률.
+     * 직원별 사용(리포트 › 회사 현황): 재직 중인 직원마다 지금 연차 기간의 부여·당겨쓴 연차 차감·사용·남은 연차와 사용률.
      * 관리자 대시보드의 사용률과 같은 잔액을 쓰므로 합계가 맞는다. 부서 이름 → 이름 순(부서 없으면 맨 뒤).
      */
     @Transactional(readOnly = true)

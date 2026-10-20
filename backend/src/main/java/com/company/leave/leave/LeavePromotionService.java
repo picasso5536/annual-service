@@ -161,7 +161,7 @@ public class LeavePromotionService {
         List<LeaveBalanceService.PeriodBalance> candidates = balanceService.balancesAsOf(today, true, true).stream()
                 // 사용 기한 <= 기준일(같은 날 포함). isBefore 로 쓰면 딱 m개월 남은 직원이 빠진다
                 .filter(pb -> !pb.period().end().isAfter(limit))
-                // 남은 연차 = 부여 + 이월 - 사용 - 소멸. 결재 대기분은 빼지 않는다(화면에 pending 으로 따로 표시)
+                // 남은 연차 = 부여 + carriedOver(당겨쓴 연차 차감) - 사용 - 소멸. 결재 대기분은 빼지 않는다(화면에 pending 으로 따로 표시)
                 .filter(pb -> pb.balance().remaining().signum() > 0)
                 .filter(pb -> matches.test(pb.employee()))
                 .toList();
