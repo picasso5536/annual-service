@@ -145,9 +145,10 @@ class RestoreServiceTest {
         assertThat(maintenance.isActive()).isFalse();
         verify(migrator, never()).migrate();
         verify(messenger, never()).restored(anyString(), anyString(), any(), anyString());
-        // 이벤트 로그에는 오류 첫 줄만
+        // 이벤트 로그에는 종료 코드만. psql 출력(DB 역할·호스트 등)은 서버 로그에만 남긴다(보안 점검 L13)
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
-                argThat(d -> d.contains("psql 종료 코드 3") && !d.contains("more")), eq(false));
+                argThat(d -> d.contains("psql 종료 코드 3") && !d.contains("does not exist") && !d.contains("more")),
+                eq(false));
         assertThat(dir.toFile().list()).containsExactly(NAME); // 임시 SQL 파일 정리
     }
 

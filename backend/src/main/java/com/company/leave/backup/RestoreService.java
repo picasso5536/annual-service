@@ -284,7 +284,9 @@ public class RestoreService {
             BackupProcessRunner.Result toSql = backups.runTool(List.of(backups.tool("pg_restore"), "--no-owner",
                     "-f", sql.toString(), readable.toString()), Map.of(), RESTORE_TIMEOUT);
             if (toSql.exitCode() != 0) {
-                throw new IllegalStateException("pg_restore 종료 코드 " + toSql.exitCode() + ": " + toSql.output());
+                // 도구 출력은 서버 로그에만(이벤트 로그·화면에는 종료 코드만, 보안 점검 L13)
+                log.warn("[복원] pg_restore 실패(종료 코드 {}): {}", toSql.exitCode(), toSql.output());
+                throw new IllegalStateException("pg_restore 종료 코드 " + toSql.exitCode());
             }
             List<String> psql = new ArrayList<>(List.of(backups.tool("psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1",
                     "--single-transaction"));
@@ -292,10 +294,11 @@ public class RestoreService {
             psql.addAll(List.of("-f", reset.toString(), "-f", sql.toString()));
             BackupProcessRunner.Result applied = backups.runTool(psql, backups.passwordEnv(), RESTORE_TIMEOUT);
             if (applied.exitCode() != 0) {
-                throw new IllegalStateException("psql 종료 코드 " + applied.exitCode() + ": " + applied.output());
+                log.warn("[복원] psql 실패(종료 코드 {}): {}", applied.exitCode(), applied.output());
+                throw new IllegalStateException("psql 종료 코드 " + applied.exitCode());
             }
         } catch (IOException e) {
-            throw new IllegalStateException("복원 임시 파일을 만들 수 없습니다: " + e.getMessage(), e);
+            throw new IllegalStateException("복원 임시 파일을 만들 수 없습니다(백업 폴더의 남은 공간과 권한 확인).", e);
         } finally {
             deleteQuietly(reset);
             deleteQuietly(sql);

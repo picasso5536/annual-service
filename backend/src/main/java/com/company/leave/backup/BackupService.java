@@ -161,18 +161,20 @@ public class BackupService {
         try {
             BackupProcessRunner.Result result = runPgDump(tmp);
             if (result.exitCode() != 0) {
+                // pg_dump 출력(DB 호스트·사용자 이름이 들어 있을 수 있다)은 서버 로그에만 남기고 화면·알림에는 종료 코드만
                 log.warn("pg_dump 실패(종료 코드 {}): {}", result.exitCode(), result.output());
-                throw failed("pg_dump 종료 코드 " + result.exitCode() + lastLine(result.output()));
+                throw failed("pg_dump 종료 코드 " + result.exitCode() + ". " + SEE_SERVER_LOG);
             }
             Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            throw failed("백업 파일을 저장하지 못했습니다(" + e.getMessage() + ")");
+            log.warn("백업 파일 저장 실패: {}", e.toString());
+            throw failed("백업 파일을 저장하지 못했습니다. 백업 폴더의 남은 공간과 권한을 확인하세요.");
         } finally {
             deleteQuietly(tmp);
         }
         writeInfo(target, kind, createdAt);
         BackupFile file = toBackupFile(target)
-                .orElseThrow(() -> failed("만든 파일을 읽을 수 없습니다: " + target));
+                .orElseThrow(() -> failed("만든 파일을 읽을 수 없습니다: " + target.getFileName()));
         log.info("백업 완료: {} ({} bytes)", file.fileName(), file.size());
         return file;
     }
@@ -186,7 +188,8 @@ public class BackupService {
         try {
             return runner.run(command, env, TIMEOUT);
         } catch (IOException e) {
-            throw failed("pg_dump 를 실행할 수 없습니다. 설치 경로(app.backup.pg-bin)를 확인하세요. " + e.getMessage());
+            log.warn("pg_dump 실행 실패: {}", e.toString());
+            throw failed("pg_dump 를 실행할 수 없습니다. 설치 경로(app.backup.pg-bin)를 확인하세요.");
         } catch (TimeoutException e) {
             throw failed("제한 시간(" + TIMEOUT.toMinutes() + "분)을 넘겨 중단했습니다.");
         } catch (InterruptedException e) {
@@ -387,8 +390,9 @@ public class BackupService {
         try {
             return runner.run(command, env, timeout);
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.BACKUP_FAILED,
-                    command.get(0) + " 를 실행할 수 없습니다. 설치 경로(app.backup.pg-bin)를 확인하세요. " + e.getMessage());
+            log.warn("{} 실행 실패: {}", command.get(0), e.toString());
+            throw new BusinessException(ErrorCode.BACKUP_FAILED, Path.of(command.get(0)).getFileName()
+                    + " 를 실행할 수 없습니다. 설치 경로(app.backup.pg-bin)를 확인하세요.");
         } catch (TimeoutException e) {
             throw new BusinessException(ErrorCode.BACKUP_FAILED, "제한 시간(" + timeout.toMinutes() + "분)을 넘겨 중단했습니다.");
         } catch (InterruptedException e) {
@@ -458,15 +462,6 @@ public class BackupService {
         }
     }
 
-    private static String lastLine(String output) {
-        if (output == null || output.isBlank()) {
-            return "";
-        }
-        String[] lines = output.strip().split("\\R");
-        String last = lines[lines.length - 1].strip();
-        return ": " + (last.length() > 200 ? last.substring(0, 200) : last);
-    }
-
     private static String fileName(LocalDateTime createdAt, Kind kind) {
         return "annual_leave_" + createdAt.format(STAMP) + "_" + kind.code() + ".dump";
     }
@@ -486,6 +481,9 @@ public class BackupService {
             log.warn("임시 백업 파일 삭제 실패: {}", path);
         }
     }
+
+    /** 실패 안내 끝에 붙이는 문구. 도구 출력·예외 내용은 화면·알림이 아니라 서버 로그에만 남긴다(보안 점검 L13). */
+    static final String SEE_SERVER_LOG = "자세한 내용은 서버 로그를 확인하세요.";
 
     private static BusinessException failed(String detail) {
         return new BusinessException(ErrorCode.BACKUP_FAILED, "백업에 실패했습니다. " + detail);
