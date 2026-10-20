@@ -51,6 +51,8 @@ const STATUS_RANK: LeaveRequestStatus[] = ["PENDING", "APPROVED", "CANCEL_REQUES
 
 const PAGE_SIZE = 20;
 
+const SHOW_PAST_KEY = "annualLeave.myLeavesShowPast";
+
 /** 줄 안의 취소 버튼: 상태 배지(22px)와 같은 높이로 맞춰 버튼이 있는 줄만 높아지지 않게 */
 const ROW_BUTTON = "h-[22px] px-2 py-0";
 
@@ -69,9 +71,26 @@ export default function MyLeavesPage() {
   const balanceQuery = useQuery({ queryKey: ["myBalance"], queryFn: () => leaveApi.myBalance() });
   // 서버가 신청한 때 최신순으로 20건씩 나눠 준다. 지난 신청(반려·취소 포함)도 볼 수 있게 페이지를 넘긴다
   const [page, setPage] = useState(0);
+  // 이미 지나간 휴가도 보기(기본 켜짐). 고른 값은 이 브라우저에 기억한다
+  const [showPast, setShowPast] = useState(() => {
+    try {
+      return localStorage.getItem(SHOW_PAST_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const changeShowPast = (value: boolean) => {
+    setShowPast(value);
+    setPage(0);
+    try {
+      localStorage.setItem(SHOW_PAST_KEY, String(value));
+    } catch {
+      // 저장소를 못 쓰면 이번 화면에서만
+    }
+  };
   const requestsQuery = useQuery({
-    queryKey: ["myRequests", { page }],
-    queryFn: () => leaveApi.myRequests(page, PAGE_SIZE),
+    queryKey: ["myRequests", { page, showPast }],
+    queryFn: () => leaveApi.myRequests(page, PAGE_SIZE, showPast),
     placeholderData: (prev) => prev,
   });
   const totalPages = requestsQuery.data?.totalPages ?? 0;
@@ -150,8 +169,17 @@ export default function MyLeavesPage() {
       )}
 
       <Card>
-        <CardHeader className="pb-2">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <CardTitle className="text-base">신청 내역</CardTitle>
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0 accent-primary"
+              checked={showPast}
+              onChange={(e) => changeShowPast(e.target.checked)}
+            />
+            <span className="whitespace-nowrap">지난 휴가 보기</span>
+          </label>
         </CardHeader>
         <CardContent className="p-0">
           <Table>

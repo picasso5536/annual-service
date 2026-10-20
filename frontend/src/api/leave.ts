@@ -136,8 +136,9 @@ export const leaveApi = {
   register: (body: LeaveRegister) =>
     unwrap<LeaveRequest>(api.post("/leave-requests/register", body)),
 
-  myRequests: (page = 0, size = 20) =>
-    unwrap<Page<LeaveRequest>>(api.get("/leave-requests/me", { params: { page, size } })),
+  /** includePast=false 면 이미 지나간 휴가(끝나는 날이 어제 이전)는 빼고 */
+  myRequests: (page = 0, size = 20, includePast = true) =>
+    unwrap<Page<LeaveRequest>>(api.get("/leave-requests/me", { params: { page, size, includePast } })),
 
   pending: () => unwrap<LeaveRequest[]>(api.get("/leave-requests/pending")),
 

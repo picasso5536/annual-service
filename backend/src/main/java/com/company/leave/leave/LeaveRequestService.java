@@ -579,10 +579,18 @@ public class LeaveRequestService {
         return spans;
     }
 
+    /**
+     * 내 휴가 신청 목록(신청한 때 최신순).
+     *
+     * @param includePast false 면 이미 지나간 휴가(끝나는 날이 어제 이전)는 뺀다. 오늘 쓰는 중인 휴가는 남는다
+     */
     @Transactional(readOnly = true)
-    public Page<LeaveRequestDtos.Response> myRequests(Long employeeId, Pageable pageable) {
-        return requestRepository.findByEmployeeIdOrderByCreatedAtDescIdDesc(employeeId, pageable)
-                .map(LeaveRequestDtos.Response::from);
+    public Page<LeaveRequestDtos.Response> myRequests(Long employeeId, boolean includePast, Pageable pageable) {
+        Page<LeaveRequest> page = includePast
+                ? requestRepository.findByEmployeeIdOrderByCreatedAtDescIdDesc(employeeId, pageable)
+                : requestRepository.findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
+                        employeeId, LocalDate.now(), pageable);
+        return page.map(LeaveRequestDtos.Response::from);
     }
 
     /**

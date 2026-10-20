@@ -31,6 +31,10 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     /** 내 휴가: 신청한 때 최신순 */
     Page<LeaveRequest> findByEmployeeIdOrderByCreatedAtDescIdDesc(Long employeeId, Pageable pageable);
 
+    /** 내 휴가에서 지난 휴가 빼고 보기: 끝나는 날이 date(오늘) 이후인 것만, 신청한 때 최신순 */
+    Page<LeaveRequest> findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
+            Long employeeId, java.time.LocalDate date, Pageable pageable);
+
     List<LeaveRequest> findByEmployeeIdAndStatusOrderByStartDateDesc(
             Long employeeId, LeaveRequestStatus status);
 
