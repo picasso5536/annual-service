@@ -99,7 +99,8 @@ public class AutoBackupScheduler {
             recorder.run(JobRunRecorder.BACKUP_AUTO, this::backupAndCleanup);
         } catch (RuntimeException ex) {
             log.warn("[자동 백업] 실패: {}", ex.getMessage());
-            messenger.autoBackupFailed(ex.getMessage());
+            // 알림·메일도 자동화 탭과 같은 기준(우리가 쓴 안내만 그대로, 보안 점검 L13·L23)
+            messenger.autoBackupFailed(JobRunRecorder.failureMessage(ex));
         }
     }
 

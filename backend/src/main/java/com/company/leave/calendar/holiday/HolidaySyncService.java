@@ -90,7 +90,8 @@ public class HolidaySyncService {
             try {
                 results.add(sync(year));
             } catch (RuntimeException ex) {
-                log.warn("공휴일 동기화 실패 {}년: {}", year, ex.getMessage());
+                // 원인(API 연결 오류 원문 등)까지 서버 로그에만. 자동화 탭에는 받지 못한 해만 보인다
+                log.warn("공휴일 동기화 실패 {}년: {}", year, ex.getMessage(), ex);
             }
         }
         return results;
