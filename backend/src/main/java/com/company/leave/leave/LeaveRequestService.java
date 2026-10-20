@@ -116,6 +116,7 @@ public class LeaveRequestService {
 
     @Transactional
     public LeaveRequestDtos.Response create(Long employeeId, LeaveRequestDtos.Create req) {
+        lockEmployee(employeeId);
         Employee employee = employeeService.getEntity(employeeId);
         LeaveType type = leaveTypeService.getEntity(req.leaveTypeId());
         if (!type.isActive()) {
@@ -168,6 +169,7 @@ public class LeaveRequestService {
         if (!isHrApprover(registrar)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "휴가 강제 등록은 인사관리자만 할 수 있습니다.");
         }
+        lockEmployee(req.employeeId());
         Employee employee = employeeService.getEntity(req.employeeId());
         LeaveType type = leaveTypeService.getEntity(req.leaveTypeId());
         LeavePolicy policy = policyService.getActivePolicy();
@@ -312,6 +314,8 @@ public class LeaveRequestService {
     /**
      * 경조사 규정의 연간 사용 횟수 검사(예: 생일 반차 연 1회). 1년은 달력 연도(1~12월), 휴가 시작일 기준.
      * 직원 신청·미리보기는 넘으면 거부하고, 인사관리자 직접 등록(forced)은 막지 않고 안내 문구를 돌려준다.
+     * 같은 직원의 신청이 동시에 들어와도 직원 잠금({@link #lockEmployee})으로 하나씩 센다. 승인 때 다시 센다
+     * ({@link #checkAnnualLimitOnApproval}).
      *
      * @return 직접 등록이 횟수를 넘을 때의 안내(그 외 null)
      */
@@ -326,12 +330,54 @@ public class LeaveRequestService {
         if (used < limit) {
             return null;
         }
-        String message = rule.getName() + "은(는) 1년(1~12월)에 " + limit + "회까지 쓸 수 있습니다. "
-                + employee.getName() + "님은 " + year + "년에 이미 " + used + "회 신청했습니다.";
+        String message = annualLimitText(rule) + employee.getName() + "님은 " + year + "년에 이미 " + used + "회 신청했습니다.";
         if (!forced) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT, message);
         }
         return message;
+    }
+
+    /** 승인 때 세는 신청: 승인 · 취소 요청 중(이미 쓴 것). 결재 대기끼리는 먼저 승인되는 쪽이 쓴다 */
+    private static final Set<LeaveRequestStatus> SPECIAL_LIMIT_USED_STATUSES = EnumSet.of(
+            LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
+
+    /**
+     * 승인 시점에 경조사 규정의 연간 사용 횟수를 다시 센다(점검 L5). 그해(달력 연도, 시작일 기준) 승인된 같은 규정이
+     * 이미 횟수만큼 있으면 결재자가 누구든 승인을 막는다. 꼭 넣어야 하면 인사관리자가 강제 등록(경고 확인)을 쓴다.
+     * 승인하는 이 신청은 아직 결재 대기라 세지 않는다. 규정이 지워졌거나 횟수 제한이 없으면 그대로 승인한다.
+     */
+    private void checkAnnualLimitOnApproval(LeaveRequest request) {
+        Long ruleId = request.getSpecialRuleId();
+        if (ruleId == null) {
+            return;
+        }
+        SpecialLeaveRule rule = leaveTypeService.specialRulesOf(request.getLeaveType()).stream()
+                .filter(r -> r.getId().equals(ruleId)).findFirst().orElse(null);
+        if (rule == null || rule.getAnnualLimit() == null) {
+            return;
+        }
+        Employee applicant = request.getEmployee();
+        int year = request.getStartDate().getYear();
+        long used = requestRepository.countSpecialRuleUses(applicant.getId(), ruleId, SPECIAL_LIMIT_USED_STATUSES,
+                LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
+        if (used >= rule.getAnnualLimit()) {
+            throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT, annualLimitText(rule)
+                    + applicant.getName() + "님은 " + year + "년에 이미 " + used + "회 승인되어 이 신청은 승인할 수 없습니다.");
+        }
+    }
+
+    private static String annualLimitText(SpecialLeaveRule rule) {
+        return rule.getName() + "은(는) 1년(1~12월)에 " + rule.getAnnualLimit() + "회까지 쓸 수 있습니다. ";
+    }
+
+    /**
+     * 직원 한 명의 휴가 신청·강제 등록·승인을 한 번에 하나씩 하게 한다(점검 L5, 트랜잭션이 끝나면 풀린다).
+     * 경조사 연간 횟수처럼 세어 본 뒤 저장하는 검사를 같은 직원의 요청 두 개가 동시에 통과하지 못하게 한다.
+     * 트랜잭션 앞쪽, 검사용 조회보다 먼저 부른다. 한 트랜잭션에서 두 직원을 잠그지 않는다(서로 기다리는 일이 없게).
+     * 미리보기는 저장하지 않으므로 잠그지 않는다.
+     */
+    private void lockEmployee(Long employeeId) {
+        requestRepository.lockEmployee(LeaveRequestRepository.EMPLOYEE_LOCK_CLASS, Long.hashCode(employeeId));
     }
 
     /**
@@ -649,11 +695,15 @@ public class LeaveRequestService {
     @Transactional
     public LeaveRequestDtos.Response approve(Long requestId, Long approverId) {
         LeaveRequest request = getRequest(requestId);
+        // 같은 직원의 두 신청을 동시에 승인해도 아래 재확인(연간 횟수)이 앞 승인을 보게 한다.
+        // 같은 신청을 두 번 승인하는 경우는 @Version 이 막는다
+        lockEmployee(request.getEmployee().getId());
         Employee approver = employeeService.getEntity(approverId);
         if (!request.isAwaitingApproval()) {
             throw new BusinessException(ErrorCode.LEAVE_NOT_PENDING, "이미 처리된 신청입니다.");
         }
         requireApprover(approver, request);
+        checkAnnualLimitOnApproval(request);
         // 동시에 같은 날을 두 번 신청하면(더블클릭·탭 두 개) 둘 다 결재 대기가 될 수 있다.
         // 승인할 때 이미 승인된(취소 요청 중 포함) 휴가와 다시 겹침 규칙을 확인해 두 번 차감되지 않게 한다
         validateNoOverlap(requestRepository.findActiveOverlapping(request.getEmployee().getId(),
