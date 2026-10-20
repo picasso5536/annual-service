@@ -25,7 +25,7 @@ class LeaveAccrualCalculatorTest {
                 BigDecimal.valueOf(15), 2, BigDecimal.ONE, BigDecimal.valueOf(25),
                 true, 11,
                 false, true, false, 0, 0, 0,
-                false, BigDecimal.ZERO, true));
+                true));
         return p;
     }
 
@@ -38,7 +38,7 @@ class LeaveAccrualCalculatorTest {
                 BigDecimal.valueOf(15), 2, BigDecimal.ONE, BigDecimal.valueOf(25),
                 true, 11,
                 false, true, false, 0, 0, 0,
-                false, BigDecimal.ZERO, true));
+                true));
 
         assertThat(calc.currentFiscalStart(LocalDate.of(2026, 5, 10), p)).isEqualTo(LocalDate.of(2026, 4, 30));
         assertThat(calc.currentFiscalStart(LocalDate.of(2026, 4, 29), p)).isEqualTo(LocalDate.of(2025, 4, 30));

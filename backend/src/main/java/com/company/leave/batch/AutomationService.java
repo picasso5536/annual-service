@@ -62,7 +62,7 @@ public class AutomationService {
                         holidaySyncService.isConfigured() ? State.ALWAYS : State.NOT_CONFIGURED),
                 job(runs, JobRunRecorder.LEAVE_GRANT, "연차 부여·소멸", "매일 01:00",
                         "직원마다 지금 연차 기간(입사 기념일부터 1년)의 연차를 부여·재계산합니다. 입사 첫해는 월차가 "
-                                + "쌓이고, 기념일이 지나 새 기간이 시작되면 지난 기간 남은 연차를 이월하거나 소멸합니다.",
+                                + "쌓이고, 기념일이 지나 새 기간이 시작되면 지난 기간 남은 연차는 소멸하고 당겨쓴 연차는 새 기간에서 뺍니다.",
                         State.ALWAYS),
                 job(runs, JobRunRecorder.PROMOTION_AUTO, "연차 촉진 자동 발송", "매일 09:00",
                         "사용 기한이 정한 시기(" + monthsLabel(policy.getPromotionMonths()) + ")에 들어온 직원에게 남은 연차 "

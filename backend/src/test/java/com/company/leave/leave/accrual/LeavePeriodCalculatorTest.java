@@ -158,7 +158,7 @@ class LeavePeriodCalculatorTest {
                 BigDecimal.valueOf(15), 2, BigDecimal.ONE, BigDecimal.valueOf(25),
                 true, 11,
                 false, true, false, 0, 0, 0,
-                false, BigDecimal.ZERO, true));
+                true));
         return p;
     }
 }

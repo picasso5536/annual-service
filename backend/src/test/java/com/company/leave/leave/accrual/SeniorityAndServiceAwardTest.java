@@ -31,7 +31,7 @@ class SeniorityAndServiceAwardTest {
                 BigDecimal.valueOf(15), step, new BigDecimal(increment), new BigDecimal(max),
                 true, 11,
                 false, true, false, 0, 0, 0,
-                false, BigDecimal.ZERO, true));
+                true));
         return p;
     }
 

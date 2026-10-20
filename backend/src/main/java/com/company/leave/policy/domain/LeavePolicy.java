@@ -84,7 +84,7 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "max_consecutive_days", nullable = false)
     private int maxConsecutiveDays = 0;
 
-    // --- 촉진 / 이월 ---
+    // --- 촉진 ---
     /** 연차 촉진 자동 발송 ON/OFF. 자동화 탭에서 따로 저장한다({@link #applyAutomation}). */
     @Column(name = "promotion_enabled", nullable = false)
     private boolean promotionEnabled = true;
@@ -93,11 +93,8 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "promotion_months", nullable = false, length = 20)
     private String promotionMonths = "6,2";
 
-    @Column(name = "carry_over_enabled", nullable = false)
-    private boolean carryOverEnabled = false;
-
-    @Column(name = "max_carry_over_days", nullable = false)
-    private BigDecimal maxCarryOverDays = BigDecimal.ZERO;
+    // carry_over_enabled·max_carry_over_days 열(예전 남은 연차 이월 스위치·한도)은 이월을 없애(2026-10-20) 읽지 않는다.
+    // 열은 DB 에 남긴다(기본값 FALSE·0이라 새 행을 넣어도 문제없다).
 
     /** 다음 연차 기간(다음 기산일 이후) 날짜의 연차 신청 허용. 끄면 지금 기간 안에서만 신청. */
     @Column(name = "next_period_reservation_enabled", nullable = false)
@@ -135,8 +132,6 @@ public class LeavePolicy extends BaseTimeEntity {
         this.minTeamStaff = s.minTeamStaff();
         this.minAdvanceDays = s.minAdvanceDays();
         this.maxConsecutiveDays = s.maxConsecutiveDays();
-        this.carryOverEnabled = s.carryOverEnabled();
-        this.maxCarryOverDays = s.maxCarryOverDays() != null ? s.maxCarryOverDays() : BigDecimal.ZERO;
         this.nextPeriodReservationEnabled = s.nextPeriodReservationEnabled();
     }
 
@@ -164,8 +159,6 @@ public class LeavePolicy extends BaseTimeEntity {
             int minTeamStaff,
             int minAdvanceDays,
             int maxConsecutiveDays,
-            boolean carryOverEnabled,
-            BigDecimal maxCarryOverDays,
             boolean nextPeriodReservationEnabled) {
     }
 

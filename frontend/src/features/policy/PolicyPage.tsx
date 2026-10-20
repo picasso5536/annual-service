@@ -240,23 +240,6 @@ function PolicyTab() {
               checked={form.nextPeriodReservationEnabled}
               onChange={(v) => set("nextPeriodReservationEnabled", v)}
             />
-            <ToggleRow
-              label="미사용 연차 이월"
-              checked={form.carryOverEnabled}
-              onChange={(v) => set("carryOverEnabled", v)}
-            />
-            {form.carryOverEnabled && (
-              <div className="space-y-2">
-                <Label htmlFor="policy-max-carry-over">최대 이월 일수</Label>
-                <Input
-                  id="policy-max-carry-over"
-                  type="number"
-                  step="0.5"
-                  value={form.maxCarryOverDays}
-                  onChange={(e) => set("maxCarryOverDays", Number(e.target.value))}
-                />
-              </div>
-            )}
           </PolicySection>
 
           <PolicySection title="근속 가산 연차">

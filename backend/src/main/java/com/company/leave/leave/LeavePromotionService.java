@@ -88,7 +88,7 @@ public class LeavePromotionService {
     /**
      * 촉진 대상 한 명.
      *
-     * @param granted        부여 연차(이월 포함)
+     * @param granted        부여 연차(지난 기간에 당겨쓴 연차를 갚았으면 그만큼 뺀 값)
      * @param remaining      남은 연차(승인된 휴가만 뺀 값)
      * @param pending        결재 대기 중인 차감 예정(남은 연차에서 아직 빼지 않음)
      * @param daysLeft       사용 기한까지 남은 날(기한 당일 0)
@@ -204,7 +204,6 @@ public class LeavePromotionService {
         Map<Long, Target> eligible = targets(MAX_MONTHS).stream()
                 .collect(Collectors.toMap(Target::employeeId, Function.identity()));
         Employee actor = employeeRepository.findById(actorId).orElse(null);
-        boolean carryOver = policyService.getActivePolicy().isCarryOverEnabled();
         int sent = 0;
         int mailed = 0;
         int skipped = 0;
@@ -215,7 +214,7 @@ public class LeavePromotionService {
                 skipped++;
                 continue;
             }
-            if (deliver(t, e, actor, null, carryOver)) {
+            if (deliver(t, e, actor, null)) {
                 mailed++;
             }
             sent++;
@@ -255,7 +254,7 @@ public class LeavePromotionService {
             if (e == null) {
                 continue;
             }
-            if (deliver(plan.byEmployee().get(a.employeeId()), e, null, a.stageMonths(), policy.isCarryOverEnabled())) {
+            if (deliver(plan.byEmployee().get(a.employeeId()), e, null, a.stageMonths())) {
                 mailed++;
             }
             sent++;
@@ -321,7 +320,7 @@ public class LeavePromotionService {
      * @param autoMonths 자동 발송이면 발송 시기(사용 기한 N개월 전), 수동이면 null
      * @return 메일까지 보냈으면 true(메일 주소가 없으면 앱 알림만)
      */
-    private boolean deliver(Target t, Employee e, Employee actor, Integer autoMonths, boolean carryOver) {
+    private boolean deliver(Target t, Employee e, Employee actor, Integer autoMonths) {
         notificationService.notify(e.getId(), "LEAVE_PROMOTION", "연차 사용 촉진 안내",
                 notificationMessage(t.remaining(), t.pending(), t.periodEnd(), t.timeLeft()),
                 "/my-leaves");
@@ -332,7 +331,7 @@ public class LeavePromotionService {
             PromotionMailTemplates.Mail m = PromotionMailTemplates.promotion(
                     new PromotionMailTemplates.Notice(t.name(), t.department(), t.periodStart(), t.periodEnd(),
                             t.granted(), t.used(), t.remaining(), t.pending(), t.timeLeft(), t.daysLeft()),
-                    sender, carryOver, mailProperties.linkBaseUrl());
+                    sender, mailProperties.linkBaseUrl());
             MailLayout.Content content = m.content().withRecipient(e.getName());
             eventPublisher.publishEvent(new LeaveMail(List.of(e.getEmail()), m.subject(), content.text(),
                     content.html(), null, null));

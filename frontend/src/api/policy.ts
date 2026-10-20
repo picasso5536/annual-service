@@ -26,8 +26,6 @@ export interface Policy {
   promotionEnabled: boolean;
   /** 자동 발송 시기: 사용 기한 몇 개월 전(큰 값부터) */
   promotionMonths: number[];
-  carryOverEnabled: boolean;
-  maxCarryOverDays: number;
   /** 다음 연차 기간(다음 기산일 이후) 날짜의 연차 신청 허용 */
   nextPeriodReservationEnabled: boolean;
   /** 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식 */

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -39,7 +40,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * 연차 부여 배치와 입사일 기준 기간. 입사 기념일이 지나 새 기간이 시작되면 지난 기간 잔여가 이월·소멸된다.
+ * 연차 부여 배치와 입사일 기준 기간. 입사 기념일이 지나 새 기간이 시작되면 지난 기간에 남은 연차는 모두 소멸하고
+ * (이월 없음, 2026-10-20 결정), 당겨쓴 연차(마이너스)만 새 기간에서 갚는다.
  * 직원은 4년 10일 전에 입사해 지금 기간이 열흘 전에 시작됐다(근속 4년 → 16일).
  */
 @ExtendWith(MockitoExtension.class)
@@ -106,28 +108,74 @@ class LeaveGrantServicePeriodTest {
     }
 
     @Test
-    void 이월을_허용하면_한도만큼_새_기간으로_넘어가고_나머지는_소멸한다() {
-        ReflectionTestUtils.setField(policy, "carryOverEnabled", true);
-        ReflectionTestUtils.setField(policy, "maxCarryOverDays", new BigDecimal("5"));
-        LeaveBalance 지난 = 사용(지금_기간 - 1, "16", "9");
+    void 기산일_당일에_새_기간이_시작되면_지난_기간에_남은_연차가_모두_소멸한다() {
+        입사일(LocalDate.now().minusYears(4)); // 오늘이 입사 기념일
+        int 새_기간 = PERIODS.currentYear(직원.getHireDate(), policy);
+        LeaveBalance 지난 = 사용(새_기간 - 1, "15", "9");
 
         service.grantCurrentPeriods();
 
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("5");
-        assertThat(지난.getExpired()).isEqualByComparingTo("2");
+        assertThat(지난.getExpired()).isEqualByComparingTo("6");
+        assertThat(지난.remaining()).isZero();
+        assertThat(잔액(새_기간).getCarriedOver()).isZero();
+        assertThat(잔액(새_기간).remaining()).isEqualByComparingTo(잔액(새_기간).getGranted());
     }
 
     @Test
-    void 배치를_다시_돌려도_이월과_소멸이_두_번_되지_않는다() {
-        ReflectionTestUtils.setField(policy, "carryOverEnabled", true);
-        ReflectionTestUtils.setField(policy, "maxCarryOverDays", new BigDecimal("5"));
+    void 기산일_전날에는_지금_기간에_남은_연차가_소멸하지_않는다() {
+        입사일(LocalDate.now().plusDays(1).minusYears(4)); // 내일이 입사 기념일
+        int 지금 = PERIODS.currentYear(직원.getHireDate(), policy);
+        LeaveBalance 지금_잔액 = 사용(지금, "15", "9");
+
+        service.grantCurrentPeriods();
+
+        assertThat(balances).doesNotContainKey(지금 + 1);
+        assertThat(지금_잔액.getExpired()).isZero();
+        assertThat(지금_잔액.remaining()).isEqualByComparingTo(지금_잔액.getGranted().subtract(new BigDecimal("9")));
+    }
+
+    @Test
+    void 회계연도_기준에서도_회계_시작일이_지나면_지난_기간에_남은_연차가_모두_소멸한다() {
+        LocalDate 오늘 = LocalDate.now();
+        Assumptions.assumeFalse(오늘.getMonthValue() == 2 && 오늘.getDayOfMonth() == 29, "2월 29일은 회계 시작일로 둘 수 없다");
+        ReflectionTestUtils.setField(policy, "grantBasis", com.company.leave.policy.domain.GrantBasis.FISCAL_YEAR);
+        ReflectionTestUtils.setField(policy, "fiscalStartMonth", 오늘.getMonthValue());
+        ReflectionTestUtils.setField(policy, "fiscalStartDay", 오늘.getDayOfMonth()); // 오늘 새 회계연도 시작
+        int 회계_지금 = PERIODS.currentYear(입사, policy);
+        assertThat(회계_지금).isEqualTo(오늘.getYear());
+        LeaveBalance 지난 = 사용(회계_지금 - 1, "15", "12");
+
+        service.grantCurrentPeriods();
+
+        assertThat(지난.getExpired()).isEqualByComparingTo("3");
+        assertThat(잔액(회계_지금).getCarriedOver()).isZero();
+    }
+
+    @Test
+    void 배치를_다시_돌려도_소멸이_두_번_되지_않는다() {
         LeaveBalance 지난 = 사용(지금_기간 - 1, "16", "9");
 
         service.grantCurrentPeriods();
         service.grantCurrentPeriods();
 
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("5");
-        assertThat(지난.getExpired()).isEqualByComparingTo("2");
+        assertThat(지난.getExpired()).isEqualByComparingTo("7");
+        assertThat(지난.remaining()).isZero();
+        assertThat(잔액(지금_기간).getCarriedOver()).isZero();
+    }
+
+    @Test
+    void 예전에_이월을_허용하던_때_넘어온_양수_이월은_0으로_정리되고_지난_기간에_남겨_둔_몫은_소멸한다() {
+        // 이월 5일이 넘어와 있던 상태: 지난 기간 잔여 5(= 지금 기간 carriedOver 5), 나머지 2일은 이미 소멸
+        LeaveBalance 지난 = 사용(지금_기간 - 1, "16", "9");
+        지난.expire(new BigDecimal("2"));
+        잔액(지금_기간).setCarriedOver(new BigDecimal("5"));
+
+        service.grantCurrentPeriods();
+
+        assertThat(잔액(지금_기간).getCarriedOver()).isZero();
+        assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("16");
+        assertThat(지난.getExpired()).isEqualByComparingTo("7");
+        assertThat(지난.remaining()).isZero();
     }
 
     @Test
@@ -149,6 +197,22 @@ class LeaveGrantServicePeriodTest {
 
         assertThat(지난.remaining()).isZero();
         assertThat(지난.getExpired()).isEqualByComparingTo("2");
+        assertThat(잔액(지금_기간).getCarriedOver()).isZero();
+    }
+
+    @Test
+    void 남은_연차를_소멸한_뒤_지난_기간_휴가가_취소돼_돌아온_연차도_이월되지_않고_소멸한다() {
+        LeaveBalance 지난 = 사용(지금_기간 - 1, "16", "13");
+        service.grantCurrentPeriods();
+        assertThat(지난.getExpired()).isEqualByComparingTo("3");
+
+        지난.restoreUsed(new BigDecimal("4")); // 기념일 전 휴가가 기산일 뒤에 취소돼 4일이 돌아옴
+        service.grantCurrentPeriods();
+
+        assertThat(지난.getExpired()).isEqualByComparingTo("7");
+        assertThat(지난.remaining()).isZero();
+        assertThat(잔액(지금_기간).getCarriedOver()).isZero();
+        assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("16");
     }
 
     @Test
@@ -177,38 +241,22 @@ class LeaveGrantServicePeriodTest {
     }
 
     @Test
-    void 이월을_허용해도_결재_대기_몫은_이월하지_않고_남겼다가_승인되면_이월은_그대로다() {
-        ReflectionTestUtils.setField(policy, "carryOverEnabled", true);
-        ReflectionTestUtils.setField(policy, "maxCarryOverDays", new BigDecimal("5"));
+    void 결재_대기_몫은_남겼다가_기산일_뒤에_승인되면_그대로_쓰이고_새_기간으로_넘어가지_않는다() {
         LeaveBalance 지난 = 사용(지금_기간 - 1, "16", "9");
         when(requestRepository.sumPendingDeductedDays(10L, 지금_기간 - 1)).thenReturn(new BigDecimal("1"));
 
         service.grantCurrentPeriods();
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("5");
-        assertThat(지난.getExpired()).isEqualByComparingTo("1"); // 7 중 결재 대기 1 제외 6 → 5 이월, 1 소멸
-        assertThat(지난.remaining()).isEqualByComparingTo("6"); // 이월 5 + 결재 대기 1
+        assertThat(지난.getExpired()).isEqualByComparingTo("6"); // 7 중 결재 대기 1 제외 6 소멸
+        assertThat(지난.remaining()).isEqualByComparingTo("1");
+        assertThat(잔액(지금_기간).getCarriedOver()).isZero();
 
         지난.addUsed(new BigDecimal("1")); // 기산일 뒤에 승인
         when(requestRepository.sumPendingDeductedDays(eq(10L), eq(지금_기간 - 1))).thenReturn(BigDecimal.ZERO);
         service.grantCurrentPeriods();
 
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("5");
-        assertThat(지난.getExpired()).isEqualByComparingTo("1");
-    }
-
-    @Test
-    void 이월_뒤_지난_기간에_돌아온_연차는_한도까지_이월되고_나머지는_소멸한다() {
-        ReflectionTestUtils.setField(policy, "carryOverEnabled", true);
-        ReflectionTestUtils.setField(policy, "maxCarryOverDays", new BigDecimal("5"));
-        LeaveBalance 지난 = 사용(지금_기간 - 1, "16", "13");
-        service.grantCurrentPeriods();
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("3");
-
-        지난.restoreUsed(new BigDecimal("4")); // 기념일 전 휴가가 기산일 뒤에 취소돼 4일이 돌아옴
-        service.grantCurrentPeriods();
-
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("5");
-        assertThat(지난.getExpired()).isEqualByComparingTo("2");
+        assertThat(지난.getExpired()).isEqualByComparingTo("6");
+        assertThat(지난.remaining()).isZero();
+        assertThat(잔액(지금_기간).getCarriedOver()).isZero();
     }
 
     // --- 당겨쓴 연차(마이너스 잔여) 갚기 ---
@@ -237,20 +285,6 @@ class LeaveGrantServicePeriodTest {
     }
 
     @Test
-    void 이월을_끄거나_이월_한도가_작아도_당겨쓴_연차는_그대로_갚는다() {
-        ReflectionTestUtils.setField(policy, "carryOverEnabled", true);
-        ReflectionTestUtils.setField(policy, "maxCarryOverDays", new BigDecimal("1"));
-        사용(지금_기간 - 1, "16", "19"); // -3
-
-        service.grantCurrentPeriods();
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("-3");
-
-        ReflectionTestUtils.setField(policy, "carryOverEnabled", false);
-        service.grantCurrentPeriods();
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("-3");
-    }
-
-    @Test
     void 마이너스_연차_허용을_꺼도_이미_당겨쓴_연차는_갚는다() {
         ReflectionTestUtils.setField(policy, "allowNegative", false);
         사용(지금_기간 - 1, "16", "18");
@@ -261,9 +295,7 @@ class LeaveGrantServicePeriodTest {
     }
 
     @Test
-    void 기산일_뒤_지난_기간_휴가가_취소돼_잔여가_양수가_되면_갚을_것이_없어지고_양수_이월로_돌아간다() {
-        ReflectionTestUtils.setField(policy, "carryOverEnabled", true);
-        ReflectionTestUtils.setField(policy, "maxCarryOverDays", new BigDecimal("5"));
+    void 기산일_뒤_지난_기간_휴가가_취소돼_잔여가_양수가_되면_갚을_것이_없어지고_남은_몫은_소멸한다() {
         LeaveBalance 지난 = 사용(지금_기간 - 1, "16", "18"); // -2
         service.grantCurrentPeriods();
         assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("-2");
@@ -271,8 +303,10 @@ class LeaveGrantServicePeriodTest {
         지난.restoreUsed(new BigDecimal("3")); // 3일 휴가 취소 → 지난 기간 잔여 +1
         service.grantCurrentPeriods();
 
-        assertThat(잔액(지금_기간).getCarriedOver()).isEqualByComparingTo("1");
-        assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("17");
+        assertThat(잔액(지금_기간).getCarriedOver()).isZero();
+        assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("16");
+        assertThat(지난.getExpired()).isEqualByComparingTo("1");
+        assertThat(지난.remaining()).isZero();
     }
 
     @Test
@@ -367,6 +401,10 @@ class LeaveGrantServicePeriodTest {
 
         assertThat(잔액(지금_기간).getGranted()).isEqualByComparingTo("16");
         assertThat(잔액(지금_기간).getUsed()).isEqualByComparingTo("2");
+    }
+
+    private void 입사일(LocalDate hireDate) {
+        ReflectionTestUtils.setField(직원, "hireDate", hireDate);
     }
 
     private LeaveBalance 잔액(int year) {

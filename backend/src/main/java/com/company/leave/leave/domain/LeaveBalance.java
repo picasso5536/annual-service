@@ -81,12 +81,12 @@ public class LeaveBalance extends BaseTimeEntity {
         this.carriedOver = carriedOver;
     }
 
-    /** 기간이 끝나 남은 연차 중 days 만큼 소멸(이월하지 못한 몫). */
+    /** 기간이 끝나 남은 연차 중 days 만큼 소멸(결재 대기 몫을 뺀 나머지). */
     public void expire(BigDecimal days) {
         this.expired = this.expired.add(days);
     }
 
-    /** 남은 연차 전부 소멸(이월 미허용, 오래된 기간 정리). */
+    /** 남은 연차 전부 소멸(오래된 기간 정리). */
     public void expireRemaining() {
         expire(remaining());
     }

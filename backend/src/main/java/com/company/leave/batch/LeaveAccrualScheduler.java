@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * 연차 자동 작업 스케줄러. 실행 결과는 {@link JobRunRecorder} 로 남겨 자동화 탭에서 보여 준다.
  *
  * <ul>
- *   <li>매일 01:00: 직원별 지금 연차 기간 부여·재계산, 입사 기념일이 지나면 지난 기간 이월·소멸</li>
+ *   <li>매일 01:00: 직원별 지금 연차 기간 부여·재계산, 입사 기념일이 지나면 지난 기간 잔여 소멸·당겨쓴 연차 갚기</li>
  *   <li>매일 09:00: 연차 촉진 자동 발송(정책에서 켰을 때)</li>
  * </ul>
  */
@@ -41,7 +41,7 @@ public class LeaveAccrualScheduler {
 
     /**
      * 매일 01:00 - 직원마다 지금 연차 기간 부여·재계산. 입사 기념일(회계연도 기준이면 회계연도 시작일)이 지나
-     * 새 기간이 시작된 직원은 이때 지난 기간 잔여가 이월·소멸된다. 그래서 1월 1일 일괄 부여는 따로 없다.
+     * 새 기간이 시작된 직원은 이때 지난 기간 잔여가 소멸된다(당겨쓴 연차는 새 기간에서 갚는다). 그래서 1월 1일 일괄 부여는 따로 없다.
      */
     @Scheduled(cron = GRANT_CRON, zone = "Asia/Seoul")
     public void dailyRecompute() {

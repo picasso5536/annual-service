@@ -55,7 +55,7 @@ class PolicyControllersAccessTest {
              "monthlyAccrualEnabled":true,"monthlyAccrualMax":11,"allowNegative":false,
              "halfDayEnabled":true,"hourlyEnabled":true,
              "minTeamStaff":0,"minAdvanceDays":0,"maxConsecutiveDays":0,
-             "carryOverEnabled":false,"maxCarryOverDays":0,"nextPeriodReservationEnabled":true}
+             "nextPeriodReservationEnabled":true}
             """;
     private static final String AWARD = "{\"years\":10,\"bonusDays\":3,\"name\":\"10년 근속\"}";
     private static final String SPECIAL = "{\"name\":\"본인 결혼\",\"days\":5,\"leaveTypeCode\":\"FAMILY\"}";

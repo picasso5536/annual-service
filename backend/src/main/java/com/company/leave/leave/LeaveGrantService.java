@@ -25,7 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 연차 부여 엔진. 정책과 근속에 따라 연차 기간별 잔액을 계산·부여한다.
  * 연차 기간은 {@link LeavePeriodCalculator}(입사일 기준이면 입사 기념일부터 1년).
- * 매일 배치가 직원마다 지금 기간을 부여하고, 기념일이 지나 새 기간이 시작되면 지난 기간 잔여를 이월·소멸한다.
+ * 매일 배치가 직원마다 지금 기간을 부여하고, 기념일이 지나 새 기간이 시작되면 지난 기간에 남은 연차는 소멸하고
+ * 당겨쓴 연차(마이너스)는 새 기간에서 갚는다. 남은 연차를 다음 기간으로 넘기는 이월은 없다.
  */
 @Service
 public class LeaveGrantService {
@@ -57,13 +58,13 @@ public class LeaveGrantService {
         this.perEmployee = new TransactionTemplate(transactionManager);
     }
 
-    /** 특정 사용자의 특정 연차 기간을 (재)부여한다. 이월 규칙도 함께 반영. */
+    /** 특정 사용자의 특정 연차 기간을 (재)부여한다. 지난 기간 소멸·마이너스 갚기도 함께 반영. */
     @Transactional
     public LeaveBalance grantForEmployee(Long employeeId, int year) {
         Employee employee = employeeRepository.findById(employeeId).orElseThrow();
         LeavePolicy policy = policyService.getActivePolicy();
         if (year > currentYear(employee, policy)) {
-            // 미리 부여하면 지금 기간 잔여가 이월·소멸 처리돼 버린다
+            // 미리 부여하면 지금 기간 잔여가 소멸 처리돼 버린다
             throw new BusinessException(ErrorCode.INVALID_INPUT, "아직 시작하지 않은 연차 기간은 부여할 수 없습니다.");
         }
         return grant(employee, year, policy);
@@ -98,7 +99,7 @@ public class LeaveGrantService {
 
     /**
      * 재직 중인 전 직원에게 각자 지금 연차 기간을 부여한다(매일 배치). 입사 기념일이 지나 새 기간이 시작된 직원은
-     * 이때 지난 기간 잔여가 이월·소멸된다.
+     * 이때 지난 기간 잔여가 소멸된다(당겨쓴 연차는 새 기간에서 갚는다).
      * 직원마다 따로 커밋한다: 한 명이 실패해도(같은 시각 승인과 잔액 충돌 등) 나머지는 부여되고,
      * 실패한 직원이 있으면 끝에 예외로 알려 자동화 탭에 실패로 남는다(다음 날 배치가 다시 맞춘다).
      */
@@ -136,41 +137,33 @@ public class LeaveGrantService {
 
         LeaveBalance balance = balanceService.getOrCreate(employee.getId(), year);
         balance.setGranted(entitlement);
-        applyCarryOver(employee.getId(), year, policy, balance);
+        settlePreviousPeriods(employee.getId(), year, balance);
         return balance;
     }
 
     /**
-     * 지난 기간 잔여를 정책에 따라 이월/소멸 처리한다. 바로 앞 기간은 이월 규칙을 따르고,
-     * 그보다 오래된 기간에 남은 잔여(서버가 오래 꺼져 있었거나 지난 휴가가 취소돼 돌아온 연차)는 모두 소멸한다.
-     * 이월한 몫은 지난 기간 잔여에 그대로 남는다(이번 기간 carriedOver 와 같은 값). 그래서 매일 다시 계산해 덮어써도
-     * 두 번 이월되지 않고, 지난 기간 휴가가 취소돼 돌아온 연차는 한도까지 이월에 더해지고 나머지는 소멸한다.
-     * 지난 기간 날짜로 결재 대기 중인 신청의 몫은 이월·소멸하지 않고 남겨 둔다: 기산일 뒤에 승인돼도 잔여가 있어야 한다.
-     * 반려·취소되면 그 몫이 다음 배치에서 이월·소멸된다.
+     * 지난 기간을 정리한다. 남은 연차(양수)는 이월하지 않고 모두 소멸한다(2026-10-20 결정, 보안 점검 L4).
+     * 그보다 오래된 기간에 남은 잔여(서버가 오래 꺼져 있었거나 지난 휴가가 취소돼 돌아온 연차)도 모두 소멸한다.
+     * 매일 다시 계산해도 이미 소멸한 몫은 잔여에 없으니 두 번 소멸하지 않고, 지난 기간 휴가가 취소돼 돌아온 연차는
+     * 다음 배치에서 소멸한다.
+     * 지난 기간 날짜로 결재 대기 중인 신청의 몫은 소멸하지 않고 남겨 둔다: 기산일 뒤에 승인돼도 잔여가 있어야 한다.
+     * 반려·취소되면 그 몫이 다음 배치에서 소멸된다.
      *
-     * <p>당겨쓴 연차(마이너스 잔여)는 이번 기간 carriedOver 에 음수로 넣어 갚는다. 이월 허용·한도, 마이너스 허용 정책과
-     * 상관없이 항상(docs/decisions/2026-10-13-negative-leave-repayment.md). 지난 기간 기록은 그대로 음수로 남아(양수 이월과
-     * 같은 방식) 매일 다시 계산해도 두 번 빠지지 않는다. 판단은 승인된 것만 본다(결재 대기는 승인된 뒤 다음 배치에서).
-     * carriedOver 는 경우마다 덮어쓴다: 지난 기간 휴가가 취소돼 갚을 것이 없어지면 0 또는 양수 이월로 돌아간다.
+     * <p>당겨쓴 연차(마이너스 잔여)는 이번 기간 carriedOver 에 음수로 넣어 갚는다. 마이너스 허용 정책과 상관없이
+     * 항상(docs/decisions/2026-10-13-negative-leave-repayment.md). 지난 기간 기록은 그대로 음수로 남아 매일 다시
+     * 계산해도 두 번 빠지지 않는다. 판단은 승인된 것만 본다(결재 대기는 승인된 뒤 다음 배치에서).
+     * carriedOver 는 매번 덮어쓴다: 갚을 것이 없으면 0. 예전에 이월을 허용하던 때 넘어온 양수 carriedOver 도 0이 된다.
      */
-    private void applyCarryOver(Long employeeId, int year, LeavePolicy policy, LeaveBalance current) {
+    private void settlePreviousPeriods(Long employeeId, int year, LeaveBalance current) {
         balanceRepository.findByEmployeeIdAndYear(employeeId, year - 1).ifPresent(prev -> {
             if (prev.remaining().signum() < 0) {
                 current.setCarriedOver(prev.remaining());
                 return;
             }
+            current.setCarriedOver(BigDecimal.ZERO);
             BigDecimal pending = requestRepository.sumPendingDeductedDays(employeeId, year - 1).max(BigDecimal.ZERO);
             BigDecimal settle = prev.remaining().subtract(pending);
-            if (settle.signum() <= 0) {
-                current.setCarriedOver(BigDecimal.ZERO);
-                return;
-            }
-            if (policy.isCarryOverEnabled()) {
-                BigDecimal carry = settle.min(policy.getMaxCarryOverDays());
-                current.setCarriedOver(carry);
-                prev.expire(settle.subtract(carry));
-            } else {
-                // 이월 미허용: 전 기간 잔여(결재 대기 몫 제외) 전부 소멸
+            if (settle.signum() > 0) {
                 prev.expire(settle);
             }
         });

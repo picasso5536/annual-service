@@ -33,8 +33,6 @@ public final class PolicyDtos {
             int maxConsecutiveDays,
             boolean promotionEnabled,
             List<Integer> promotionMonths,
-            boolean carryOverEnabled,
-            BigDecimal maxCarryOverDays,
             boolean nextPeriodReservationEnabled,
             BlackoutConflictMode blackoutConflictMode) {
 
@@ -45,7 +43,7 @@ public final class PolicyDtos {
                     p.getMonthlyAccrualMax(), p.isAllowNegative(), p.isHalfDayEnabled(),
                     p.isHourlyEnabled(),
                     p.getMinTeamStaff(), p.getMinAdvanceDays(), p.getMaxConsecutiveDays(),
-                    p.isPromotionEnabled(), p.getPromotionMonths(), p.isCarryOverEnabled(), p.getMaxCarryOverDays(),
+                    p.isPromotionEnabled(), p.getPromotionMonths(),
                     p.isNextPeriodReservationEnabled(), p.getBlackoutConflictMode());
         }
     }
@@ -66,8 +64,6 @@ public final class PolicyDtos {
             @Min(0) int minTeamStaff,
             @Min(0) int minAdvanceDays,
             @Min(0) int maxConsecutiveDays,
-            boolean carryOverEnabled,
-            @NotNull BigDecimal maxCarryOverDays,
             /** 다음 연차 기간 예약 허용. 보내지 않으면(이전 화면) 켜짐 */
             Boolean nextPeriodReservationEnabled,
             /** 금지 기간 등록 시 기존 휴가 처리 방식. 보내지 않으면 그대로 */
@@ -78,12 +74,11 @@ public final class PolicyDtos {
                              BigDecimal maxAnnualDays, boolean monthlyAccrualEnabled, int monthlyAccrualMax,
                              boolean allowNegative, boolean halfDayEnabled, boolean hourlyEnabled,
                              int minTeamStaff, int minAdvanceDays, int maxConsecutiveDays,
-                             boolean carryOverEnabled, BigDecimal maxCarryOverDays,
                              Boolean nextPeriodReservationEnabled) {
             this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
                     seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
                     halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    carryOverEnabled, maxCarryOverDays, nextPeriodReservationEnabled, null);
+                    nextPeriodReservationEnabled, null);
         }
 
         public LeavePolicy.Settings toSettings() {
@@ -92,7 +87,6 @@ public final class PolicyDtos {
                     monthlyAccrualEnabled, monthlyAccrualMax, allowNegative, halfDayEnabled,
                     hourlyEnabled,
                     minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    carryOverEnabled, maxCarryOverDays,
                     !Boolean.FALSE.equals(nextPeriodReservationEnabled));
         }
     }

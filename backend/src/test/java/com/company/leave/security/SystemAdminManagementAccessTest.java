@@ -144,7 +144,7 @@ class SystemAdminManagementAccessTest {
                  "monthlyAccrualEnabled":true,"monthlyAccrualMax":11,"allowNegative":false,
                  "halfDayEnabled":true,"hourlyEnabled":true,"leadApprovalRequired":true,
                  "minTeamStaff":0,"minAdvanceDays":0,"maxConsecutiveDays":0,
-                 "promotionEnabled":false,"carryOverEnabled":false,"maxCarryOverDays":0}
+                 "promotionEnabled":false}
                 """)).andExpect(status().isOk());
         verify(policy).update(any());
     }

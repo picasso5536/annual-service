@@ -67,7 +67,7 @@ class PolicyServiceTest {
 
         PolicyDtos.Response r = service.update(new PolicyDtos.UpdateRequest(GrantBasis.FISCAL_YEAR, 4, 1,
                 new BigDecimal("16"), 2, BigDecimal.ONE, new BigDecimal("25"), true, 11, true, true, true,
-                2, 3, 5, false, BigDecimal.ZERO, false));
+                2, 3, 5, false));
 
         assertThat(r.grantBasis()).isEqualTo(GrantBasis.FISCAL_YEAR);
         assertThat(r.baseAnnualDays()).isEqualByComparingTo("16");
@@ -81,12 +81,12 @@ class PolicyServiceTest {
     void 회계연도_시작일이_그_달에_없는_날이면_저장하지_않는다() {
         assertThatThrownBy(() -> service.update(new PolicyDtos.UpdateRequest(GrantBasis.FISCAL_YEAR, 2, 30,
                 new BigDecimal("15"), 2, BigDecimal.ONE, new BigDecimal("25"), true, 11, false, true, false,
-                0, 0, 0, false, BigDecimal.ZERO, null)))
+                0, 0, 0, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("회계연도 시작일: 2월은 28일까지 있습니다.");
         assertThatThrownBy(() -> service.update(new PolicyDtos.UpdateRequest(GrantBasis.FISCAL_YEAR, 4, 31,
                 new BigDecimal("15"), 2, BigDecimal.ONE, new BigDecimal("25"), true, 11, false, true, false,
-                0, 0, 0, false, BigDecimal.ZERO, null)))
+                0, 0, 0, null)))
                 .hasMessage("회계연도 시작일: 4월은 30일까지 있습니다.");
     }
 
@@ -97,7 +97,7 @@ class PolicyServiceTest {
 
         PolicyDtos.Response r = service.update(new PolicyDtos.UpdateRequest(GrantBasis.HIRE_DATE, 1, 1,
                 new BigDecimal("15"), 2, BigDecimal.ONE, new BigDecimal("25"), true, 11, false, true, false,
-                0, 0, 0, false, BigDecimal.ZERO, null));
+                0, 0, 0, null));
 
         assertThat(r.nextPeriodReservationEnabled()).isTrue();
     }
@@ -110,10 +110,10 @@ class PolicyServiceTest {
 
         PolicyDtos.Response changed = service.update(new PolicyDtos.UpdateRequest(GrantBasis.HIRE_DATE, 1, 1,
                 new BigDecimal("15"), 2, BigDecimal.ONE, new BigDecimal("25"), true, 11, false, true, false,
-                0, 0, 0, false, BigDecimal.ZERO, true, BlackoutConflictMode.CANCEL_ALL));
+                0, 0, 0, true, BlackoutConflictMode.CANCEL_ALL));
         PolicyDtos.Response kept = service.update(new PolicyDtos.UpdateRequest(GrantBasis.HIRE_DATE, 1, 1,
                 new BigDecimal("15"), 2, BigDecimal.ONE, new BigDecimal("25"), true, 11, false, true, false,
-                0, 0, 0, false, BigDecimal.ZERO, true));
+                0, 0, 0, true));
 
         assertThat(changed.blackoutConflictMode()).isEqualTo(BlackoutConflictMode.CANCEL_ALL);
         assertThat(kept.blackoutConflictMode()).isEqualTo(BlackoutConflictMode.CANCEL_ALL);
