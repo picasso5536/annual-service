@@ -164,5 +164,6 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 ## Repo rules
 
 - Never commit `backend/application-secret.yml`, `.env*` files (including `.env.prod.example`), dumps (`*.dump`), or real employee data.
-- Commits: grouped by feature, Korean message, ending with the `Co-Authored-By` line. The user runs `git push` themselves.
+- Commits: grouped by feature, Korean message, ending with the `Co-Authored-By` line.
+- **No remote.** This code must not be uploaded to Git hosting. The GitHub repository was deleted and `origin` was removed on 2026-10-20. Never add a remote, push, or suggest pushing; the history lives only in this local repository and its worktrees.
 - Ask before dependency changes, new DB migrations, or anything touching shared or production state.
