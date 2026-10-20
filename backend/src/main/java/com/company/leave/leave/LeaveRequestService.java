@@ -243,6 +243,8 @@ public class LeaveRequestService {
         // 이 신청의 실제 단위. 종일 종류를 반차로 신청하면(0.5일 경조사 규정) 반차와 같이 계산한다
         DayPortion portion = halfDayPart != null ? DayPortion.HALF : type.getPortion();
         validatePeriod(start, end, type, portion);
+        // 날짜 범위(과거·먼 미래)는 하루씩 세기 전에 먼저 본다: 9999년 같은 날짜도 계산 없이 바로 거부
+        validateDateRange(employee, type, start, end, policy, forced);
         Integer hours = hoursFor(type, requestedHours);
 
         Set<LocalDate> holidays = holidaysBetween(start, end);
@@ -266,7 +268,6 @@ public class LeaveRequestService {
         if (!forced) {
             validateUsagePolicy(employee, type, start, end, days, policy);
         }
-        validateReservationRange(employee, type, end, policy, forced);
         // 시작일이 속한 연차 기간. 기산일을 걸치면 기산일부터의 날짜분은 다음 기간에서 뺀다(nextPeriodDeduction)
         int appliedYear = periods.yearOf(employee.getHireDate(), start, policy);
 
@@ -1448,24 +1449,38 @@ public class LeaveRequestService {
         }
     }
 
+    static final String PAST_DATE_MESSAGE =
+            "오늘 이전 날짜는 신청할 수 없습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.";
+
     /**
-     * 연차 신청 가능 범위: 다음 연차 기간 끝까지(정책에서 다음 기간 예약을 끄면 지금 기간 끝까지).
-     * 잔액을 지금·다음 두 기간으로만 나눠 관리하기 위한 제한이라 연차를 차감하는 종류에만 적용한다.
-     * 인사관리자 강제 등록은 예약 스위치와 상관없이 다음 기간까지 등록할 수 있다.
+     * 신청할 수 있는 날짜 범위(2026-10-20 사용자 결정, 점검 M5). {@link #plan} 맨 앞, 하루씩 세기 전에 본다:
+     * 범위가 없으면 병가 "~ 9999-12-31" 같은 신청이 저장되고, 아주 먼 날짜는 거부되기 전에 수억 일을 셌다.
+     * <ul>
+     *   <li>아래: 직원 신청은 오늘부터(모든 종류, 병가 포함). 지난 날짜는 인사관리자 등록(forced)으로, 하한 없음.
+     *       최소 사전 신청일(validateUsagePolicy)은 그대로 따로 본다</li>
+     *   <li>위: 모든 종류가 다음 연차 기간 끝까지. 정책의 다음 기간 예약을 끄면 연차를 깎는 종류(연차·반차·시간차)만
+     *       지금 기간 끝까지(잔액을 지금·다음 두 기간으로만 나눠 관리하므로). 인사관리자 등록은 늘 다음 기간 끝까지</li>
+     *   <li>입사일이 없는 직원의 위 한도는 예전과 같다: 연차를 깎는 종류만, 달력 연도 기간 기준</li>
+     * </ul>
      */
-    private void validateReservationRange(Employee employee, LeaveType type, LocalDate end, LeavePolicy policy,
-                                          boolean forced) {
-        if (!type.isDeductFromAnnual()) {
+    private void validateDateRange(Employee employee, LeaveType type, LocalDate start, LocalDate end,
+                                   LeavePolicy policy, boolean forced) {
+        if (!forced && start.isBefore(LocalDate.now())) {
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, PAST_DATE_MESSAGE);
+        }
+        boolean deducting = type.isDeductFromAnnual();
+        LocalDate hireDate = employee.getHireDate();
+        if (hireDate == null && !deducting) {
             return;
         }
-        LocalDate hireDate = employee.getHireDate();
+        boolean nextAllowed = forced || !deducting || policy.isNextPeriodReservationEnabled();
         int current = periods.currentYear(hireDate, policy);
-        boolean nextAllowed = forced || policy.isNextPeriodReservationEnabled();
         LocalDate last = periods.startOf(hireDate, current + (nextAllowed ? 2 : 1), policy).minusDays(1);
         if (end.isAfter(last)) {
+            String what = deducting ? "연차" : "휴가";
             throw new BusinessException(ErrorCode.LEAVE_DATE_TOO_FAR, nextAllowed
-                    ? "연차는 다음 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다."
-                    : "연차는 지금 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다.");
+                    ? what + "는 다음 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다."
+                    : what + "는 지금 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다.");
         }
     }
 

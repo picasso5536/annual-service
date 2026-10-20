@@ -6,10 +6,10 @@ import { KeyRound, Loader2 } from "lucide-react";
 import { authApi } from "@/api/auth";
 import { extractErrorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { newPasswordSchema, PASSWORD_RULE_HINT, type NewPasswordValues } from "./passwordSchema";
+import { newPasswordSchema, type NewPasswordValues } from "./passwordSchema";
+import { PasswordInput, PasswordRuleChecklist } from "./PasswordFields";
 
 /**
  * 메일 링크(/reset-password?token=...)로 들어와 새 비밀번호를 정하는 화면(로그인 불필요).
@@ -30,6 +30,7 @@ export default function ResetPasswordPage() {
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<NewPasswordValues>({
     resolver: zodResolver(newPasswordSchema),
@@ -77,27 +78,19 @@ export default function ResetPasswordPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="newPassword">새 비밀번호</Label>
-                <Input
+                <PasswordInput
                   id="newPassword"
-                  type="password"
                   autoComplete="new-password"
-                  aria-describedby="newPassword-hint"
+                  aria-describedby="newPassword-rules"
                   {...register("newPassword")}
                 />
-                {errors.newPassword ? (
-                  <p className="text-sm text-destructive">{errors.newPassword.message}</p>
-                ) : (
-                  <p id="newPassword-hint" className="text-xs text-muted-foreground">{PASSWORD_RULE_HINT}</p>
-                )}
+                {errors.newPassword && <p className="text-sm text-destructive">{errors.newPassword.message}</p>}
+                {/* 누구의 계정인지 화면은 모르므로 아이디 포함 여부는 저장할 때 서버가 본다 */}
+                <PasswordRuleChecklist id="newPassword-rules" password={watch("newPassword")} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword">새 비밀번호 확인</Label>
-                <Input
-                  id="confirmPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  {...register("confirmPassword")}
-                />
+                <PasswordInput id="confirmPassword" autoComplete="new-password" {...register("confirmPassword")} />
                 {errors.confirmPassword && (
                   <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>
                 )}
