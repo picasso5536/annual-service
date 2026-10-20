@@ -56,6 +56,48 @@ class AuditServiceTest {
     }
 
     @Test
+    @DisplayName("상세가 1000자를 넘으면 잘림 표시를 붙여 1000자 이하로 남긴다")
+    void 긴_상세는_잘림_표시를_붙여_남긴다() {
+        service.record("export", "employees", null, "/api/employees/export?pad=" + "A".repeat(1100), true);
+
+        String detail = 저장된_로그().getDetail();
+        assertThat(detail).hasSizeLessThanOrEqualTo(AuditLog.DETAIL_LENGTH)
+                .startsWith("/api/employees/export?pad=AAA")
+                .endsWith(AuditService.TRUNCATED_MARK);
+    }
+
+    @Test
+    @DisplayName("사용자·동작·대상·번호도 칸 길이에 맞춰 자른다")
+    void 다른_칸도_칸_길이에_맞춰_자른다() {
+        service.record(null, "가".repeat(150), "a".repeat(70), "b".repeat(70), "0".repeat(70) + "2", "상세", false);
+
+        AuditLog log = 저장된_로그();
+        assertThat(log.getActorName()).isEqualTo("가".repeat(AuditLog.ACTOR_NAME_LENGTH));
+        assertThat(log.getAction()).hasSize(AuditLog.ACTION_LENGTH);
+        assertThat(log.getEntityType()).hasSize(AuditLog.ENTITY_TYPE_LENGTH);
+        assertThat(log.getEntityId()).hasSize(AuditLog.ENTITY_ID_LENGTH);
+        assertThat(log.getDetail()).isEqualTo("상세");
+    }
+
+    @Test
+    @DisplayName("PostgreSQL 이 받지 않는 NUL 문자는 지운다")
+    void NUL_문자는_지운다() {
+        service.record("export", "employees", null, "/api/employees/export?pad=a\0b", true);
+
+        assertThat(저장된_로그().getDetail()).isEqualTo("/api/employees/export?pad=ab");
+    }
+
+    @Test
+    @DisplayName("자르는 자리가 이모지 가운데면 그 앞에서 자른다")
+    void 이모지를_반으로_자르지_않는다() {
+        String cut = AuditService.fit("a".repeat(5) + "😀" + "b".repeat(10), 7, "…");
+
+        assertThat(cut).isEqualTo("aaaaa…");
+        assertThat(AuditService.fit("짧은 값", 10, "…")).isEqualTo("짧은 값");
+        assertThat(AuditService.fit(null, 10, "…")).isNull();
+    }
+
+    @Test
     void 로그인한_사용자를_처리자로_남긴다() {
         로그인(7L, "김인사");
 

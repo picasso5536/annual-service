@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Map;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * 상태를 바꾸는 요청(POST/PUT/PATCH/DELETE)의 자동 이벤트 로그: 경로에서 동작(HTTP 메서드나 끝의 행위 동사)·
@@ -249,6 +251,60 @@ class AuditAspectTest {
         assertThat(aspect.aroundGet(pjp)).isEqualTo("목록");
 
         verify(auditService, never()).record(anyString(), anyString(), any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("경로 변수의 번호는 숫자로 풀어 남긴다(0 을 잔뜩 붙여도 실제 대상 번호)")
+    void 경로_변수_번호는_숫자로_풀어_남긴다() throws Throwable {
+        String padded = "0".repeat(70) + "2";
+        매칭된_요청("PATCH", "/api/employees/" + padded + "/password", "/api/employees/{id}/password",
+                Map.of("id", padded));
+
+        aspect.around(pjp);
+
+        verify(auditService).record("password", "employees", "2", "/api/employees/" + padded + "/password", true);
+    }
+
+    @Test
+    @DisplayName("동작·대상은 매칭된 경로 패턴으로 정하고, 숫자가 아닌 경로 변수는 번호로 쓰지 않는다")
+    void 매칭된_패턴으로_동작과_대상을_정한다() throws Throwable {
+        매칭된_요청("GET", "/api/backups/annual_leave_20261008.dump/download", "/api/backups/{fileName}/download",
+                Map.of("fileName", "annual_leave_20261008.dump"));
+
+        aspect.aroundGet(pjp);
+
+        verify(auditService).record("download", "backups", null,
+                "/api/backups/annual_leave_20261008.dump/download", true);
+    }
+
+    @Test
+    @DisplayName("경로 변수가 없는 엔드포인트도 지금처럼 남긴다")
+    void 경로_변수가_없어도_남긴다() throws Throwable {
+        매칭된_요청("POST", "/api/backups", "/api/backups", Map.of());
+
+        aspect.around(pjp);
+
+        verify(auditService).record("POST", "backups", null, "/api/backups", true);
+    }
+
+    @Test
+    @DisplayName("취소 요청 승인처럼 패턴 끝의 동사도 그대로 알아본다")
+    void 패턴_끝의_동사를_알아본다() throws Throwable {
+        매칭된_요청("POST", "/api/leave-requests/7/cancel/approve", "/api/leave-requests/{id}/cancel/approve",
+                Map.of("id", "7"));
+
+        aspect.around(pjp);
+
+        verify(auditService).record("cancel_approve", "leave-requests", "7",
+                "/api/leave-requests/7/cancel/approve", true);
+    }
+
+    /** 컨트롤러에 매칭된 요청(Spring 이 넣는 패턴·경로 변수 속성 포함) */
+    private static void 매칭된_요청(String method, String uri, String pattern, Map<String, String> vars) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, pattern);
+        request.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, vars);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
     private static void 요청(String method, String uri) {

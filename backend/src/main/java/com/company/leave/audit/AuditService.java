@@ -47,10 +47,42 @@ public class AuditService {
         save(actorId, actorName, action, entityType, entityId, detail, success);
     }
 
+    /**
+     * 모든 기록이 지나는 한 곳. 칸 길이에 맞춰 자르고 PostgreSQL 이 받지 않는 NUL 문자를 지운다.
+     * 넘치는 값을 그대로 넣으면 INSERT 가 실패해 기록이 통째로 사라졌다(예: 0 을 70개 붙인 직원 번호,
+     * 1000자가 넘는 내보내기 조회 조건). 요청은 성공하는데 이벤트 로그에 남지 않는 길이 됐다(2026-10-14 점검 M4).
+     */
     private void save(Long actorId, String actorName, String action, String entityType,
                       String entityId, String detail, boolean success) {
-        auditLogRepository.save(new AuditLog(actorId, actorName, action, entityType,
-                entityId, detail, success));
+        auditLogRepository.save(new AuditLog(actorId,
+                fit(actorName, AuditLog.ACTOR_NAME_LENGTH, ""),
+                fit(action, AuditLog.ACTION_LENGTH, ""),
+                fit(entityType, AuditLog.ENTITY_TYPE_LENGTH, ""),
+                fit(entityId, AuditLog.ENTITY_ID_LENGTH, ""),
+                fit(detail, AuditLog.DETAIL_LENGTH, TRUNCATED_MARK),
+                success));
+    }
+
+    /** 상세가 잘렸을 때 끝에 붙이는 표시 */
+    static final String TRUNCATED_MARK = "…(잘림)";
+
+    /**
+     * max 글자 이하로 맞춘다. 넘치면 잘라 mark 를 붙이되 붙인 결과도 max 이하. NUL 문자는 지운다.
+     * 자르는 자리가 두 칸짜리 문자(이모지 등)의 가운데면 그 문자 앞에서 자른다.
+     */
+    static String fit(String value, int max, String mark) {
+        if (value == null) {
+            return null;
+        }
+        String clean = value.indexOf('\0') >= 0 ? value.replace("\0", "") : value;
+        if (clean.length() <= max) {
+            return clean;
+        }
+        int end = max - mark.length();
+        if (Character.isHighSurrogate(clean.charAt(end - 1))) {
+            end--;
+        }
+        return clean.substring(0, end) + mark;
     }
 
     /**

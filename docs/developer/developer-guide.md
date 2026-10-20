@@ -334,8 +334,14 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 - **기록 대상**: `/api/**` 의 POST/PUT/PATCH/DELETE 와 엑셀 내보내기. 권한이 없어 거부된 시도도 실패로 남는다.
 - **새 API를 만들면** 화면에 보일 이름표를 `AuditLabels` 에 단다.
+- **동작·대상·번호를 정하는 기준**: 요청이 실제로 맞은 컨트롤러 경로 패턴(`BEST_MATCHING_PATTERN`, 예: `/api/leave-requests/{id}/approve`)으로 동작·대상을, 경로 변수(`URI_TEMPLATE_VARIABLES`) 중 마지막 숫자 값을 숫자로 풀어 번호를 정한다(`0000…02` → `2`, 서버가 실제로 처리한 대상). 패턴·변수가 없으면 예전처럼 디코딩한 주소(`RequestPaths`)의 글자로 정한다. 상세(detail)는 실제 요청 주소(+ 내보내기는 조회 조건)다.
+- **칸 길이 = 저장 직전 한 곳(`AuditService.save`)에서 자르는 방식이다.** 사용자 100, 동작 60, 대상 60, 번호 60, 상세 1000자(`AuditLog` 상수 = `V1__baseline` 칸 길이). 상세가 잘리면 끝에 "…(잘림)"을 붙이고 붙인 결과도 1000자 이하. PostgreSQL 이 받지 않는 NUL 문자(` `)는 지운다. 이모지를 반으로 자르지 않는다.
+  - 왜: 예전에는 넘치는 값이 그대로 INSERT 돼 "value too long" 으로 실패했고, 기록 실패는 경고만 남기고 요청은 성공했다. 그래서 0 을 70개 붙인 직원 번호로 비밀번호 재설정 메일을 보내거나, 조회 조건을 1000자 넘게 붙여 직원 엑셀을 내려받으면 이벤트 로그에 남지 않았다(2026-10-14 점검 M4). `%00` 을 넣어도 같았다.
+  - 로그인 기록(`AuthService`)·복원 기록(`RestoreService`)·메일 기록 등 `AuditService` 를 쓰는 모든 경로에 같이 적용된다.
+  - 기록에 실패해도 요청은 막지 않는다(사용자 결정). 대신 ERROR 로그를 남긴다.
+- **확인 (2026-10-20, 사본 DB)**: `PATCH /api/employees/{0×70}2/password` → 행 생김, 번호 "2". `export?pad=A×1100` → 상세 1000자. `export?pad=a%00b` → 행 생김(상세 "…pad=ab"). 정상 요청(비밀번호 재설정·내 정보 수정·알림 읽음·리포트 내보내기·결재 반려)의 동작·대상·번호와 이벤트 로그 화면 이름표는 전과 같았다. 테스트: `AuditServiceTest`·`AuditAspectTest`, 실제 PostgreSQL `AuditLogIntegrationTest`.
 
-관련 코드: `audit/AuditAspect`, `audit/AuditLabels`
+관련 코드: `audit/AuditAspect`, `audit/AuditService#save`·`fit`, `audit/domain/AuditLog`(칸 길이 상수), `audit/AuditLabels`
 
 ## 14. 라이선스
 
