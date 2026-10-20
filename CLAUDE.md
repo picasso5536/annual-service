@@ -62,7 +62,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - New-password rules live in `auth/password/PasswordPolicy` and are mirrored in `frontend/src/features/auth/passwordSchema.ts`. Change both together.
 - `license/LicenseEnforcementFilter` blocks every API except license status when there is no valid signed license key.
   - `application-local.yml` carries a localhost dev key.
-  - `:backend:bootJarObf` builds the obfuscated release jar (`OBFUSCATION.md`, `LICENSING.md`).
+  - Deployment is internal only, so release jars are plain `bootJar` builds (`LICENSING.md` covers license keys). The ProGuard task `:backend:bootJarObf` and `proguard-rules.pro` remain but are unmaintained and not verified against current code (see `SECURITY.md` §5).
 
 **Audit log**
 - `audit/AuditAspect` records every POST/PUT/PATCH/DELETE under `/api/**`, plus GET `.../export`.

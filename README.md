@@ -89,7 +89,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 - Caddy가 도메인으로 **HTTPS 인증서를 자동 발급**하고, 프론트 정적파일 + `/api` 프록시를 처리합니다.
 - 외부 노출 포트는 80/443뿐이며 backend·postgres는 내부 네트워크 전용입니다.
 - **DB 비밀번호는 `.env` 평문이 아니라 Docker secrets(`secrets/*`)** 로 관리합니다.
-- 배포 아티팩트는 **소스 미포함(난독화 jar)**, 컨테이너는 **비-root** 로 실행됩니다.
+- 배포 아티팩트는 **소스 미포함(빌드한 jar)**, 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](SECURITY.md) 5장).
 
 ## 구현된 기능
 

@@ -79,13 +79,13 @@ docker compose version      # 버전이 보이면 성공
 
 ## 4. 배포 패키지 업로드 (소스 미포함)
 
-> **보안:** 배포 패키지에는 **소스코드가 들어있지 않습니다.** 난독화된 `backend/app.jar`(프론트 UI 번들 + 라이선스 포함)와 도커 설정만 담겨 서버로 올라갑니다. 원본 소스는 **개발 PC에만** 남습니다.
+> **보안:** 배포 패키지에는 **소스코드가 들어있지 않습니다.** `backend/app.jar`(프론트 UI 번들 + 라이선스 포함)와 도커 설정만 담겨 서버로 올라갑니다. 원본 소스는 **개발 PC에만** 남습니다.
 
 패키지 구성:
 ```
 annual-leave/
 ├── docker-compose.prod.yml · .env.prod.example · DEPLOY.md · install.sh
-├── backend/  Dockerfile(런타임 전용·비root) + app.jar(난독화·FE번들·라이선스)
+├── backend/  Dockerfile(런타임 전용·비root) + app.jar(FE번들·라이선스)
 └── frontend/ Dockerfile(Caddy) + Caddyfile
 ```
 
@@ -103,7 +103,7 @@ annual-leave/
 # 업로드
 scp "C:\Users\picas\Desktop\annual-leave-deploy.tar.gz" 사용자명@서버IP:~/
 ```
-> `package-deploy.ps1` 실행 전에 `backend/app.jar`가 최신 난독화 빌드인지 확인하세요(12장 빌드 절차). 서버의 `backend/Dockerfile`은 소스 없이 **app.jar만 실행**하는 런타임 전용입니다.
+> `package-deploy.ps1` 실행 전에 `backend/app.jar`가 최신 빌드인지 확인하세요(12장 빌드 절차). 서버의 `backend/Dockerfile`은 소스 없이 **app.jar만 실행**하는 런타임 전용입니다.
 
 ---
 
@@ -286,15 +286,15 @@ docker compose -f docker-compose.prod.yml restart web
 
 ## 12. 새 버전 재배포 (코드 수정했을 때)
 
-프론트·백엔드를 **한 번에 빌드**해 하나의 `app.jar`(UI 번들 + 난독화 + 라이선스)로 만든 뒤 교체합니다. 빌드에는 내 PC에 **Node.js + JDK 21**이 필요합니다(프론트를 함께 빌드하므로).
+프론트·백엔드를 **한 번에 빌드**해 하나의 `app.jar`(UI 번들 + 라이선스)로 만든 뒤 교체합니다. 빌드에는 내 PC에 **Node.js + JDK 21**이 필요합니다(프론트를 함께 빌드하므로).
 
 내 PC:
 ```powershell
-# 1) 프론트+백엔드 함께 빌드 (난독화본). 실제 경로에서 실행
+# 1) 프론트+백엔드 함께 빌드. 실제 경로에서 실행
 cd C:\Users\picas\Desktop\김회철\annual-leave
 $env:Path='C:\Program Files\nodejs;'+$env:Path
-.\gradlew.bat :backend:bootJarObf
-copy backend\build\libs\backend-obf.jar backend\app.jar
+.\gradlew.bat :backend:bootJar
+copy backend\build\libs\backend-0.1.0.jar backend\app.jar
 # 2) 소스 없는 배포 패키지 생성
 .\scripts\package-deploy.ps1
 # 3) 업로드 — 패키지 전체(권장) 또는 app.jar 만 교체
@@ -307,7 +307,8 @@ scp "$env:USERPROFILE\Desktop\annual-leave-deploy.tar.gz" 사용자명@서버IP:
 tar xzf annual-leave-deploy.tar.gz && cd annual-leave
 docker compose -f docker-compose.prod.yml up -d --build   # Flyway가 스키마 자동 마이그레이션(데이터 보존)
 ```
-> 프론트 화면 수정도 이 한 번의 빌드에 포함됩니다(별도 프론트 배포 불필요). 자세한 빌드/검증 절차는 [OBFUSCATION.md](OBFUSCATION.md) 참고.
+> 프론트 화면 수정도 이 한 번의 빌드에 포함됩니다(별도 프론트 배포 불필요).
+> 사내 전용 배포라 코드 난독화는 하지 않습니다(2026-10-20 결정, [SECURITY.md](SECURITY.md) 5장). 빌드 작업 `bootJarObf` 는 남아 있지만 최신 코드로 검증하지 않았으니 쓰지 마세요.
 
 ---
 

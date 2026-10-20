@@ -367,5 +367,5 @@ cd frontend; npm run build               # 화면 타입 검사 + 빌드
 | 결정 기록·열린 질문(❓) | `docs/decisions/` |
 | 설치·백업·복원 절차 | `DEPLOY.md` |
 | 보안 설정 | `SECURITY.md` |
-| 난독화 배포 / 라이선스 발급 | `OBFUSCATION.md` / `LICENSING.md` |
+| 라이선스 발급 | `LICENSING.md` (난독화는 사내 배포라 쓰지 않음, `SECURITY.md` 5장) |
 | 코드 구조·작업 규칙(AI 도우미용) | `CLAUDE.md` |
