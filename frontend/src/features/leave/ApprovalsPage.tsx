@@ -192,7 +192,8 @@ export default function ApprovalsPage() {
                         }}
                       >
                         <TableCell>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {/* 한 줄로(휴대폰에서도 "본인 신청"이 아랫줄로 내려가지 않게, 표는 좌우로 민다) */}
+                          <div className="flex items-center gap-2 whitespace-nowrap">
                             {isRecent(r) && (
                               <Badge title="들어온 지 24시간이 안 된 요청입니다">최신</Badge>
                             )}
