@@ -11,7 +11,6 @@ import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
-import com.company.leave.leave.LeaveRequestService.AutoApprovalSource;
 import com.company.leave.leave.LeaveRequestService.PendingResult;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.domain.LeaveRequest;
@@ -46,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * "팀" 메뉴: 팀원 현황과 자동 승인 설정(2026-10-20 기획, docs/decisions/2026-10-20-auto-approval-and-mail-cc.md).
  * <ul>
  *   <li>팀장: 맡은 부서(부서장으로 지정된 부서)마다 신청·취소 자동 승인</li>
- *   <li>자가 승인할 수 있는 사람(최상위 부서 팀장·인사관리자·시스템 관리자): 내 연차 자동 승인</li>
+ *   <li>위에 결재할 팀장이 없는 최상위 팀장은 본인 휴가도 자기 소속 부서 설정을 따른다("내 연차 자동 승인"은 없앰)</li>
  * </ul>
  * 어느 신청이 어느 설정을 따르는지는 {@link LeaveRequestService} 의 한 곳(autoApprovalOf)에서 정한다.
  */
@@ -104,7 +103,7 @@ public class TeamService {
     }
 
     /**
-     * 설정 저장. 다룰 수 없는 설정(맡지 않은 부서, 자가 승인할 수 없는데 본인 설정)은 아무것도 바꾸지 않고 FORBIDDEN.
+     * 설정 저장. 맡지 않은 부서를 보내면 아무것도 바꾸지 않고 FORBIDDEN.
      * <p>꺼져 있던 스위치를 켜면 그 스위치를 따르는 기존 결재도 처리한다(2026-10-20 사용자 결정): 신청 스위치는 결재 대기
      * 신청을 자동 승인(날짜가 지났으면 자동 취소, 검사에 걸리면 결재 대기로 남김), 취소 스위치는 시작 전 휴가의 취소 요청을
      * 확정 취소(이미 시작한 휴가는 남김). 설정 저장을 먼저 커밋하고
@@ -151,55 +150,36 @@ public class TeamService {
 
     /** 권한을 확인하고 바꾼다. 꺼져 있다가 켜진 스위치 목록을 돌려준다. */
     private List<AutoApprovalScope> apply(Long callerId, TeamDtos.SaveRequest req) {
-        Employee caller = employeeService.getEntity(callerId);
         Map<Long, Department> led = ledDepartments(callerId).stream()
                 .collect(Collectors.toMap(Department::getId, Function.identity()));
         List<TeamDtos.DepartmentSwitches> departments = req.departments() != null ? req.departments() : List.of();
         if (departments.stream().anyMatch(d -> !led.containsKey(d.departmentId()))) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "맡은 부서의 설정만 바꿀 수 있습니다.");
         }
-        if (req.self() != null && !leaveRequestService.canSelfApprove(callerId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN,
-                    "내 연차 자동 승인은 위에 결재할 팀장이 없는 사람만 쓸 수 있습니다.");
-        }
 
         List<AutoApprovalScope> turnedOn = new ArrayList<>();
         for (TeamDtos.DepartmentSwitches s : departments) {
             Department d = led.get(s.departmentId());
-            collectTurnedOn(turnedOn, AutoApprovalSource.DEPARTMENT, d.getId(),
-                    d.isAutoApproveRequests(), d.isAutoApproveCancellations(), s.requests(), s.cancellations());
+            if (!d.isAutoApproveRequests() && s.requests()) {
+                turnedOn.add(new AutoApprovalScope(d.getId(), AutoApprovalKind.REQUESTS));
+            }
+            if (!d.isAutoApproveCancellations() && s.cancellations()) {
+                turnedOn.add(new AutoApprovalScope(d.getId(), AutoApprovalKind.CANCELLATIONS));
+            }
             d.changeAutoApproval(s.requests(), s.cancellations());
-        }
-        if (req.self() != null) {
-            collectTurnedOn(turnedOn, AutoApprovalSource.SELF, callerId, caller.isSelfAutoApproveRequests(),
-                    caller.isSelfAutoApproveCancellations(), req.self().requests(), req.self().cancellations());
-            caller.changeSelfAutoApproval(req.self().requests(), req.self().cancellations());
         }
         return turnedOn;
     }
 
-    private static void collectTurnedOn(List<AutoApprovalScope> out, AutoApprovalSource source, Long ownerId,
-                                        boolean requestsBefore, boolean cancellationsBefore,
-                                        boolean requests, boolean cancellations) {
-        if (!requestsBefore && requests) {
-            out.add(new AutoApprovalScope(source, ownerId, AutoApprovalKind.REQUESTS));
-        }
-        if (!cancellationsBefore && cancellations) {
-            out.add(new AutoApprovalScope(source, ownerId, AutoApprovalKind.CANCELLATIONS));
-        }
-    }
-
     private TeamDtos.Settings readSettings(Long callerId) {
-        Employee caller = employeeService.getEntity(callerId);
+        // 위에 결재할 팀장이 없는 최상위 팀장은 자기 소속 부서 설정을 따른다: 그 부서 카드에 "내 연차에도 적용"을 표시
+        Long mine = leaveRequestService.autoApprovalDepartmentIdOf(callerId);
         List<TeamDtos.DepartmentSetting> departments = ledDepartments(callerId).stream()
                 .sorted(Comparator.comparing(Department::getSortOrder).thenComparing(Department::getName))
                 .map(d -> new TeamDtos.DepartmentSetting(d.getId(), d.getName(), d.isAutoApproveRequests(),
-                        d.isAutoApproveCancellations()))
+                        d.isAutoApproveCancellations(), d.getId().equals(mine)))
                 .toList();
-        TeamDtos.Switches self = leaveRequestService.canSelfApprove(callerId)
-                ? new TeamDtos.Switches(caller.isSelfAutoApproveRequests(), caller.isSelfAutoApproveCancellations())
-                : null;
-return new TeamDtos.Settings(departments, self);
+        return new TeamDtos.Settings(departments);
     }
 
     // --- 팀원 현황 ---

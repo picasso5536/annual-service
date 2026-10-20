@@ -10,16 +10,16 @@ export interface AutoApprovalSwitches {
 export interface DepartmentAutoApproval extends AutoApprovalSwitches {
   departmentId: number;
   departmentName: string;
+  /** 내 휴가에도 이 부서 설정이 적용됨(위에 결재할 팀장이 없는 최상위 팀장의 소속 부서) */
+  appliesToMe: boolean;
 }
 
 /**
- * 내가 다룰 수 있는 자동 승인 설정.
- * self: 자가 승인할 수 있는 사람(위에 결재할 팀장이 없음)만, 그 외 null.
+ * 내가 다룰 수 있는 자동 승인 설정: 내가 팀장인 부서마다. "내 연차 자동 승인"은 없다(최상위 팀장은 자기 부서 설정을 따름).
  * 위로 끝까지 팀장이 없는 부서는 자동 승인이 없다(인사관리자가 결재함에서 결재).
  */
 export interface TeamSettings {
   departments: DepartmentAutoApproval[];
-  self: AutoApprovalSwitches | null;
 }
 
 /** 저장 결과: 켜는 순간 이미 들어온 결재도 처리한 건수 */
@@ -50,7 +50,6 @@ export interface TeamMember {
 
 export interface TeamSettingsSave {
   departments: { departmentId: number; requests: boolean; cancellations: boolean }[];
-  self: AutoApprovalSwitches | null;
 }
 
 export const teamApi = {

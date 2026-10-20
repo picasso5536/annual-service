@@ -13,32 +13,30 @@ public final class TeamDtos {
     private TeamDtos() {
     }
 
-    /** 신청·취소 자동 승인 스위치 한 쌍. */
-    public record Switches(boolean requests, boolean cancellations) {
-    }
-
-    /** 맡은 부서 하나의 자동 승인 설정. */
+    /**
+     * 맡은 부서 하나의 자동 승인 설정.
+     *
+     * @param appliesToMe 내 휴가에도 이 부서 설정이 적용됨(위에 결재할 팀장이 없는 최상위 팀장의 소속 부서)
+     */
     public record DepartmentSetting(Long departmentId, String departmentName, boolean requests,
-                                    boolean cancellations) {
+                                    boolean cancellations, boolean appliesToMe) {
     }
 
     /**
-     * 내가 다룰 수 있는 자동 승인 설정.
+     * 내가 다룰 수 있는 자동 승인 설정. 설정은 부서마다만 있다("내 연차 자동 승인"은 2026-10-20 없앰).
      *
      * @param departments 내가 팀장인 부서(없으면 빈 목록)
-     * @param self        내 연차 자동 승인. 자가 승인할 수 있는 사람(위에 결재할 팀장이 없음)만, 그 외 null
      */
-    public record Settings(List<DepartmentSetting> departments, Switches self) {
+    public record Settings(List<DepartmentSetting> departments) {
     }
 
     public record DepartmentSwitches(@NotNull Long departmentId, boolean requests, boolean cancellations) {
     }
 
     /**
-     * 저장. 보낸 것만 바꾼다(departments 에 없는 부서, null 인 self 는 그대로).
-     * 다룰 수 없는 설정을 보내면 FORBIDDEN.
+     * 저장. 보낸 것만 바꾼다(departments 에 없는 부서는 그대로). 맡지 않은 부서를 보내면 FORBIDDEN.
      */
-    public record SaveRequest(@Valid @Size(max = 200) List<DepartmentSwitches> departments, Switches self) {
+    public record SaveRequest(@Valid @Size(max = 200) List<DepartmentSwitches> departments) {
     }
 
     /**
