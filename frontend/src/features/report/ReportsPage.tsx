@@ -4,14 +4,13 @@ import { REPORT_TABS, sectionOf } from "@/lib/pageSections";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CompanyStatusTab from "./CompanyStatusTab";
 import { useQuery } from "@tanstack/react-query";
-import { Download, FileSpreadsheet, Search } from "lucide-react";
+import { Download, FileSpreadsheet } from "lucide-react";
 import { reportApi } from "@/api/dashboard";
 import { downloadFile } from "@/lib/download";
 import { isValidYear } from "@/lib/dateFormat";
 import { departmentApi } from "@/api/departments";
 import { employeeApi } from "@/api/employees";
-import DepartmentTreeSelect from "@/components/DepartmentTreeSelect";
-import { Badge } from "@/components/ui/badge";
+import DepartmentPersonPicker, { applyDepartmentChange, type PickerPerson } from "@/components/DepartmentPersonPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,7 +38,6 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(false);
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
   const [employeeIds, setEmployeeIds] = useState<Set<number>>(new Set());
-  const [keyword, setKeyword] = useState("");
 
   const { data: tree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
   const { data: employeePage } = useQuery({
@@ -47,18 +45,20 @@ export default function ReportsPage() {
     queryFn: () => employeeApi.search({ size: ALL_EMPLOYEES }),
   });
   // 리포트는 관리 전용 계정을 빼고 출력하므로 고르는 목록에서도 뺀다
-  const employees = useMemo(
-    () => (employeePage?.content ?? []).filter((e) => !e.systemAccount),
+  const employees = useMemo<PickerPerson[]>(
+    () =>
+      (employeePage?.content ?? [])
+        .filter((e) => !e.systemAccount)
+        .map((e) => ({
+          id: e.id,
+          name: e.name,
+          departmentId: e.departmentId,
+          departmentName: e.departmentName,
+          position: e.position,
+          badge: e.status === "RESIGNED" ? "퇴사" : undefined,
+        })),
     [employeePage],
   );
-  const visible = useMemo(() => {
-    const words = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return employees;
-    return employees.filter((e) => {
-      const text = `${e.name} ${e.departmentName ?? ""} ${e.position ?? ""}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    });
-  }, [employees, keyword]);
 
   const toggleEmployee = (id: number) => {
     setEmployeeIds((prev) => {
@@ -74,17 +74,7 @@ export default function ReportsPage() {
    * 그 뒤 사용자를 하나씩 체크·해제할 수 있다.
    */
   const changeDepartments = (next: Set<number>) => {
-    const added = new Set([...next].filter((id) => !departmentIds.has(id)));
-    const removed = new Set([...departmentIds].filter((id) => !next.has(id)));
-    setEmployeeIds((prev) => {
-      const ids = new Set(prev);
-      for (const e of employees) {
-        if (e.departmentId == null) continue;
-        if (added.has(e.departmentId)) ids.add(e.id);
-        else if (removed.has(e.departmentId)) ids.delete(e.id);
-      }
-      return ids;
-    });
+    setEmployeeIds((prev) => applyDepartmentChange(departmentIds, next, employees, prev));
     setDepartmentIds(next);
   };
 
@@ -150,74 +140,16 @@ export default function ReportsPage() {
                 />
               </div>
 
-              {/* 부서·사용자 칸은 줄(제목 / 안내·검색 / 목록)을 함께 써서 두 목록 상자의 위치·크기가 늘 같다 */}
-              <div className="grid gap-x-4 gap-y-6 md:grid-cols-2">
-                <section className="row-span-3 grid grid-rows-subgrid gap-y-2">
-                  {/* 높이 고정: "선택 해제" 버튼(h-7)이 나타나도 아래 목록이 밀리지 않게 */}
-                  <div className="flex h-7 items-center justify-between">
-                    <Label>부서</Label>
-                    {departmentIds.size > 0 && (
-                      <Button variant="ghost" size="sm" className="h-7" onClick={() => changeDepartments(new Set())}>
-                        선택 해제
-                      </Button>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    상위 부서를 체크하면 하위 부서도 함께 체크됩니다. 하위 부서는 따로 해제할 수 있습니다. 체크한 부서의
-                    사용자는 오른쪽 목록에서 함께 체크됩니다.
-                  </p>
-                  <div className="h-72 overflow-y-auto rounded-md border p-2">
-                    <DepartmentTreeSelect tree={tree} selected={departmentIds} onChange={changeDepartments} />
-                  </div>
-                </section>
-
-                <section className="row-span-3 grid grid-rows-subgrid gap-y-2">
-                  <div className="flex h-7 items-center justify-between">
-                    <Label>사용자</Label>
-                    {employeeIds.size > 0 && (
-                      <Button variant="ghost" size="sm" className="h-7" onClick={() => setEmployeeIds(new Set())}>
-                        선택 해제
-                      </Button>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      value={keyword}
-                      onChange={(e) => setKeyword(e.target.value)}
-                      placeholder="이름 · 부서 · 직급으로 찾기"
-                      aria-label="사용자를 이름 · 부서 · 직급으로 찾기"
-                      className="pl-8"
-                    />
-                  </div>
-                  <ul className="h-72 divide-y overflow-y-auto rounded-md border">
-                    {visible.length === 0 ? (
-                      <li className="px-3 py-6 text-center text-sm text-muted-foreground">맞는 사용자가 없습니다.</li>
-                    ) : (
-                      visible.map((e) => (
-                        <li key={e.id}>
-                          <label className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-accent">
-                            <input
-                              type="checkbox"
-                              aria-label={`${e.name} 선택`}
-                              className="h-4 w-4"
-                              checked={employeeIds.has(e.id)}
-                              onChange={() => toggleEmployee(e.id)}
-                            />
-                            <span className="font-medium">{e.name}</span>
-                            <span className="truncate text-xs text-muted-foreground">{e.departmentName ?? "부서 없음"}</span>
-                            {e.status === "RESIGNED" && (
-                              <Badge variant="secondary" className="ml-auto px-1.5 py-0">
-                                퇴사
-                              </Badge>
-                            )}
-                          </label>
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </section>
-              </div>
+              <DepartmentPersonPicker
+                tree={tree}
+                departmentIds={departmentIds}
+                onDepartmentsChange={changeDepartments}
+                people={employees}
+                selected={employeeIds}
+                onTogglePerson={toggleEmployee}
+                onClearPeople={() => setEmployeeIds(new Set())}
+                departmentNote="상위 부서를 체크하면 하위 부서도 함께 체크됩니다. 하위 부서는 따로 해제할 수 있습니다. 체크한 부서의 사용자는 오른쪽 목록에서 함께 체크됩니다."
+              />
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button onClick={download} disabled={loading || emptyDepartments || !yearValid}>

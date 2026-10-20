@@ -399,6 +399,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 - **저장**: `employee_mail_cc(employee_id, cc_employee_id)`(V16). PK 두 칸, 본인 금지 CHECK, 직원 행을 지우면 함께 지움. 퇴사자 행은 지우지 않고 조회 때 뺀다(복직하면 다시 받음). 키뿐인 표라 엔티티 없이 `MailCcRepository`(JdbcTemplate).
 - **API**: `GET·PUT /api/employees/me/mail-cc`, `GET /api/employees/me/mail-cc/candidates`. 로그인한 본인 것만(주소에 다른 사람 ID 가 없다). 최대 200명. 저장은 실시간 신호를 본인에게만(`RealtimeChangeInterceptor.PERSONAL`).
+- **화면**: 개인 설정(`/settings?tab=mail-cc`)에서 리포트 › 연차현황표와 같은 두 상자(`components/DepartmentPersonPicker`, 왼쪽 부서 트리·오른쪽 사람 목록)로 고른다. 부서를 체크하면 그 부서(하위 포함) 후보가 함께 체크되고(`applyDepartmentChange`), 해제하면 함께 풀린다. 부서는 고르는 도구일 뿐 저장은 사람 목록이라, 나중에 그 부서에 들어온 사람은 자동으로 들어가지 않는다. 후보 응답에 `departmentId` 가 있다.
 - **받는 사람**(`MailCcService.recipientsFor`): 받을 수 있는 사람 = 재직·관리 전용 계정 아님·메일 주소 있음. 고른 사람 중 받을 수 있는 사람이 있으면 그들(chosen), 없으면 재직자 전원. 그다음 담당 팀장(결과 메일 참조로 이미 받음)·처리한 사람을 뺀다. 고른 사람이 팀장뿐이면 아무에게도 안 보낸다(전원으로 넓히지 않음).
 - **보내는 사건**: `approved`·`registered`·`cancelApproved`·`leadCancelledInfo`(본인 확정 취소, 팀장이 없어도)·`forceCancelled`·`blackoutCancelled` 끝에서 `ccNotice` 한 줄. 신청·반려·취소 요청·취소 반려·철회·대기 강제 취소·금지 기간 자동 반려는 보내지 않는다. 자동 승인(§11-3)은 `approved`·`cancelApproved` 를 거치지 않아 `autoApproved`·`autoCancelApproved` 끝에서 따로 부른다(빼는 사람 = 안내를 받는 결재 팀장, 본인 설정이면 없음). 날짜가 지나 자동 취소한 결재 대기(`expiredPending`)는 캘린더가 바뀌지 않아 보내지 않는다.
 - **숨김 종류**: `LeaveType.hiddenFromCoworkers`(L15) 종류는 chosen 이 아닐 때만 종류를 "휴가"로(경조사 규정 이름도 뺌). 제목에는 종류를 넣지 않고, 신청 사유는 본문에도 없다.

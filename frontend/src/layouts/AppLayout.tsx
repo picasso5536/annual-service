@@ -33,6 +33,7 @@ import {
   CALENDAR_VIEWS,
   POLICY_TABS,
   REPORT_TABS,
+  SETTINGS_TABS,
   TEAM_TABS,
   sectionOf,
   type PageSection,
@@ -323,6 +324,7 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
   "/team": { param: "tab", sections: TEAM_TABS },
   "/calendar": { param: "view", sections: CALENDAR_VIEWS },
   "/admin/reports": { param: "tab", sections: REPORT_TABS },
+  "/settings": { param: "tab", sections: SETTINGS_TABS },
 };
 
 /**

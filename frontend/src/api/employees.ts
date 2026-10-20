@@ -5,6 +5,8 @@ import type { Employee, EmployeeStatus, Page, Role } from "@/types";
 export interface MailCcPerson {
   id: number;
   name: string;
+  /** 부서를 체크하면 그 부서 사람을 함께 체크하는 데 쓴다 */
+  departmentId: number | null;
   departmentName: string | null;
   position: string | null;
 }

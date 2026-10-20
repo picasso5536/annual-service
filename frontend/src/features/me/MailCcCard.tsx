@@ -1,43 +1,48 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Search, X } from "lucide-react";
-import { employeeApi, type MailCcPerson } from "@/api/employees";
+import { Loader2 } from "lucide-react";
+import { employeeApi } from "@/api/employees";
+import { departmentApi } from "@/api/departments";
 import { extractErrorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
+import DepartmentPersonPicker, { applyDepartmentChange, type PickerPerson } from "@/components/DepartmentPersonPicker";
 import QueryError from "@/components/QueryError";
 import { useServerForm } from "@/lib/useServerForm";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 
-/** 사람 한 줄 설명: "개발팀 · 대리" */
-function describe(p: MailCcPerson): string {
-  return [p.departmentName, p.position].filter(Boolean).join(" · ");
-}
-
 /**
  * 개인 설정 › 휴가 메일 참조. 내 휴가가 승인·등록되거나 취소가 확정되면(캘린더가 바뀌는 일) 고른 사람에게 안내 메일이 간다.
  * 아무도 고르지 않으면 재직자 전체에게 간다(서버 규칙, docs/decisions/2026-10-20-auto-approval-and-mail-cc.md 2장).
- * 입력은 고른 사람 ID 목록. 실시간 갱신이 입력을 지우지 않게 useServerForm, 나갈 때 확인은 useUnsavedChanges.
+ * 고르는 모양은 리포트 › 연차현황표와 같다(DepartmentPersonPicker): 부서를 체크하면 그 부서(하위 포함) 사람이 함께 체크된다.
+ * 저장하는 것은 사람 목록뿐이다(부서는 고르는 도구). 입력은 고른 사람 ID 목록이고 useServerForm·useUnsavedChanges 를 쓴다.
  */
 export default function MailCcCard() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const mine = useQuery({ queryKey: ["mailCc", "mine"], queryFn: employeeApi.myMailCc });
   const candidates = useQuery({ queryKey: ["mailCc", "candidates"], queryFn: employeeApi.mailCcCandidates });
+  const { data: tree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
   const { form, setForm, dirty, changedElsewhere, reload, reset } = useServerForm(
     mine.data ? mine.data.map((p) => p.id) : undefined,
   );
-  const [keyword, setKeyword] = useState("");
+  /** 체크한 부서(저장하지 않음, 사람을 함께 고르는 도구) */
+  const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
 
-  // 이름표: 고를 수 있는 사람 + 지금 저장된 사람(목록을 아직 못 받았어도 이름이 보이게)
-  const people = useMemo(() => {
-    const map = new Map<number, MailCcPerson>();
-    [...(mine.data ?? []), ...(candidates.data ?? [])].forEach((p) => map.set(p.id, p));
-    return map;
-  }, [mine.data, candidates.data]);
+  // 고를 수 있는 사람만 목록에 보인다(본인·관리 계정·퇴사자·메일 없음은 서버가 이미 뺌): 부서를 체크해도 그들은 체크되지 않는다
+  const people = useMemo<PickerPerson[]>(
+    () =>
+      (candidates.data ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        departmentId: p.departmentId,
+        departmentName: p.departmentName,
+        position: p.position,
+      })),
+    [candidates.data],
+  );
 
   const save = useMutation({
     mutationFn: (ids: number[]) => employeeApi.saveMyMailCc(ids),
@@ -62,14 +67,28 @@ export default function MailCcCard() {
     }
   });
 
-  const selected = form ?? [];
-  const selectedSet = new Set(selected);
-  const words = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (candidates.data ?? []).filter((p) =>
-    words.every((w) => `${p.name} ${p.departmentName ?? ""} ${p.position ?? ""}`.toLowerCase().includes(w)),
-  );
-  const toggle = (id: number) =>
-    setForm((ids) => (ids ? (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]) : ids));
+  const selected = useMemo(() => new Set(form ?? []), [form]);
+  /** 입력은 배열로 두되 고른 순서를 지킨다(새로 체크한 사람은 뒤에) */
+  const setSelected = (next: Set<number>) =>
+    setForm((ids) => {
+      if (!ids) return ids;
+      const kept = ids.filter((id) => next.has(id));
+      return [...kept, ...[...next].filter((id) => !kept.includes(id))];
+    });
+  const togglePerson = (id: number) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
+  const changeDepartments = (next: Set<number>) => {
+    setSelected(applyDepartmentChange(departmentIds, next, people, selected));
+    setDepartmentIds(next);
+  };
+  const clearAll = () => {
+    setDepartmentIds(new Set());
+    setForm((ids) => (ids ? [] : ids));
+  };
 
   return (
     <Card>
@@ -80,92 +99,58 @@ export default function MailCcCard() {
           담당 팀장은 원래 결과 메일을 받습니다.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         {changedElsewhere && <ChangedElsewhereNotice onReload={reload} />}
         {mine.error ? (
           <QueryError error={mine.error} onRetry={() => void mine.refetch()} />
+        ) : candidates.error ? (
+          <QueryError error={candidates.error} onRetry={() => void candidates.refetch()} />
         ) : !form ? (
           <p className="text-sm text-muted-foreground">불러오는 중…</p>
         ) : (
           <>
+            <DepartmentPersonPicker
+              tree={tree}
+              departmentIds={departmentIds}
+              onDepartmentsChange={changeDepartments}
+              people={people}
+              selected={selected}
+              onTogglePerson={togglePerson}
+              onClearPeople={() => setSelected(new Set())}
+              peopleLabel="받을 사람"
+              searchLabel="받을 사람을 이름 · 부서 · 직급으로 찾기"
+              emptyText="맞는 직원이 없습니다."
+              loadingPeople={candidates.isLoading}
+              departmentNote={
+                <>
+                  부서를 체크하면 그 부서(하위 포함) 직원이 오른쪽에서 함께 체크됩니다. 저장되는 것은 체크한 직원이라, 나중에 그
+                  부서에 새로 들어온 직원은 자동으로 들어가지 않습니다.
+                </>
+              }
+            />
+
             <div className="space-y-2">
-              <p className="text-sm font-medium">받을 사람 {selected.length > 0 && <span>({selected.length}명)</span>}</p>
-              {selected.length === 0 ? (
+              {selected.size === 0 ? (
                 <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
                   고르지 않으면 재직자 전체에게 보냅니다(본인·관리 전용 계정 제외).
                 </p>
               ) : (
-                <ul className="flex flex-wrap gap-2" aria-label="고른 사람">
-                  {selected.map((id) => {
-                    const p = people.get(id);
-                    return (
-                      <li key={id} className="flex items-center gap-1 rounded-full border bg-secondary py-0.5 pl-3 pr-1 text-sm">
-                        <span>{p?.name ?? `직원 ${id}`}</span>
-                        {p && describe(p) && <span className="text-xs text-muted-foreground">{describe(p)}</span>}
-                        <button
-                          type="button"
-                          className="ml-1 rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                          aria-label={`${p?.name ?? id} 빼기`}
-                          onClick={() => toggle(id)}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <p className="text-sm">
+                  <span className="font-medium">{selected.size}명</span>에게 보냅니다.
+                </p>
               )}
               <p className="text-xs text-muted-foreground">
                 병가·경조사처럼 "동료에게 종류 숨기기"가 켜진 휴가는 전체에게 보낼 때 종류를 "휴가"로만 적습니다. 직접 고른 분께는 종류가 그대로 보입니다.
               </p>
             </div>
 
-            <div className="space-y-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="이름 · 부서 · 직급으로 찾기"
-                  aria-label="참조로 고를 직원 찾기"
-                  className="pl-8"
-                />
-              </div>
-              {candidates.error ? (
-                <QueryError error={candidates.error} onRetry={() => void candidates.refetch()} />
-              ) : (
-                <ul className="max-h-64 overflow-y-auto rounded-md border" aria-label="고를 수 있는 직원">
-                  {candidates.isLoading ? (
-                    <li className="p-3 text-sm text-muted-foreground">불러오는 중…</li>
-                  ) : matches.length === 0 ? (
-                    <li className="p-3 text-sm text-muted-foreground">맞는 직원이 없습니다.</li>
-                  ) : (
-                    matches.map((p) => (
-                      <li key={p.id} className="border-b last:border-b-0">
-                        <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-accent">
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 shrink-0 accent-primary"
-                            checked={selectedSet.has(p.id)}
-                            onChange={() => toggle(p.id)}
-                          />
-                          <span className="font-medium">{p.name}</span>
-                          <span className="truncate text-xs text-muted-foreground">{describe(p)}</span>
-                        </label>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              )}
-            </div>
-
             <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => save.mutate(selected)} disabled={!dirty || save.isPending}>
+              <Button onClick={() => save.mutate(form)} disabled={!dirty || save.isPending}>
                 {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 저장
               </Button>
-              {selected.length > 0 && (
-                <Button variant="outline" onClick={() => setForm([])} disabled={save.isPending}>
+              {(selected.size > 0 || departmentIds.size > 0) && (
+                <Button variant="outline" onClick={clearAll} disabled={save.isPending}>
                   모두 빼기(전체에게 보내기)
                 </Button>
               )}

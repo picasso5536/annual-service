@@ -37,6 +37,13 @@ export const REPORT_TABS: PageSection[] = [
   { value: "status", label: "회사 현황" },
 ];
 
+/** 개인 설정(/settings?tab=) */
+export const SETTINGS_TABS: PageSection[] = [
+  { value: "profile", label: "기본 정보" },
+  { value: "password", label: "비밀번호" },
+  { value: "mail-cc", label: "휴가 메일 참조" },
+];
+
 /** 캘린더 보기(/calendar?view=, 값은 소문자로 주소에 들어간다) */
 export const CALENDAR_VIEWS: PageSection[] = [
   { value: "all", label: "전체" },
