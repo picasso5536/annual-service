@@ -380,9 +380,8 @@ function UpcomingHolidays({ className }: { className?: string }) {
           return (
             // 같은 날 공휴일이 둘일 수 있다(예: 어린이날·부처님오신날)
             <div key={`${h.date}-${h.name}`} className="flex items-center gap-3 rounded-xl border px-3 py-3 sm:gap-4 sm:px-4">
-              <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-muted text-xs font-medium leading-tight">
-                <span>{d.getMonth() + 1}월</span>
-                <span>{d.getDate()}일</span>
+              <div className="flex h-10 w-[4.5rem] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-muted text-xs font-medium">
+                {d.getMonth() + 1}월 {d.getDate()}일
               </div>
               <span className="min-w-0 truncate font-medium">{h.name}</span>
               <span className="shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-600">공휴일</span>
