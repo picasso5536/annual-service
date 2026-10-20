@@ -10,7 +10,7 @@
 ## 다음에 이어서
 
 - 2026-10-14 기준 H1·M1·M2·L6 완료, main `1345558`까지 병합.
-- 2026-10-20 M3 사본 DB 재현(첫 시도에 A↔B 순환, 하위 부서 쿼리 끝나지 않음·트리에서 사라짐) → 사용자 승인, otherClaudeCode가 수정 중. 다음 후보: M5
+- 2026-10-20 M3 완료(`0a322cf`). 다음 후보: M5
 
 ## 높음
 
@@ -20,8 +20,9 @@
 
 - [x] (완료) **M1** 틀린 로그인을 동시에 많이 보내면 DB 연결이 바닥나 앱 전체가 멈춤 → 로그인 중 DB 연결을 짧게만 쓰기, 차단 기록 한 번만, 시도 횟수 먼저 세기(L6 함께) — `551b063`, 병합 `c63a3ea` (sonarQube)
 - [x] (완료) **M2** 요청 크기 제한 없음(로그인 전에도 약 100MB) → 일반 요청 1MB(엑셀 업로드 8MB 유지), 운영 Caddy 10MB — `5a15dba` (otherClaudeCode)
-- [ ] **M3** 부서를 동시에 서로의 하위로 옮기면 순환 → DB·리포트 무한 반복 → 이동에 잠금, 재귀 쿼리 깊이 제한
-  - 2026-10-20 승인, otherClaudeCode 수정 중. 방법: ① `DepartmentService.move`에 advisory lock(이동을 하나씩) ② `findSubtreeIds` 재귀 쿼리 `UNION ALL` → `UNION` ③ `LeaveReportService.ancestry`에 지나온 부서 확인. 담당 후보 otherClaudeCode(재현함)
+- [x] (완료) **M3** 부서를 동시에 서로의 하위로 옮기면 순환 → DB·리포트 무한 반복 — `0a322cf` (otherClaudeCode)
+  - 방법: ① `DepartmentService.move`에 advisory lock(이동을 하나씩) ② `findSubtreeIds` 재귀 쿼리 `UNION ALL` → `UNION` ③ `LeaveReportService.ancestry`에 지나온 부서 확인. 결재 팀장 찾기(`leadApproverOf`)도 같이 고침
+  - 병합 후 확인: 동시 이동 20회 모두 하나만 성공·고리 0, SQL로 만든 고리에서도 트리·직원 목록·리포트 엑셀(0.5초) 정상, 고리 안으로 이동 400·최상위로 이동 200
 - [ ] **M4** 아주 긴 값으로 감사 로그를 남기지 않고 변경·내려받기 → 기록 저장 전 길이 자르기(인코딩 경로 부분은 H1에서 고침)
 - [ ] **M5** 휴가 기간 길이 상한 없음(병가 ~9999년 저장, 결재함마다 재계산) → 한 건 길이·날짜 범위 상한
 - [ ] **M6** 실시간(SSE) 연결 수 제한 없음 → 직원당·전체 상한
