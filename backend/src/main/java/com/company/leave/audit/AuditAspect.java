@@ -2,8 +2,10 @@ package com.company.leave.audit;
 
 import com.company.leave.common.web.RequestPaths;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigInteger;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -15,11 +17,15 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * 모든 상태 변경 요청(POST/PUT/PATCH/DELETE)과 엑셀 내보내기(GET .../export)를 자동으로 감사 로그에 기록한다.
  * 인증 관련(/api/auth/*)은 AuthService 에서 별도로 남긴다.
  * 권한 검사(@PreAuthorize)보다 바깥에서 돈다(가장 먼저): 권한이 없어 거부된 변경 시도도 실패로 남는다.
+ * 동작·대상은 요청이 실제로 맞은 경로 패턴(예: /api/leave-requests/{id}/approve)으로, 대상 번호는 경로 변수 값을
+ * 숫자로 풀어(0002 → 2) 정한다. 주소 글자를 그대로 쓰면 앞에 0 을 잔뜩 붙인 번호가 칸 길이를 넘겨 기록이 사라졌다.
+ * 칸 길이에 맞춰 자르는 일은 {@link AuditService} 가 한다.
  */
 @Aspect
 @Component
@@ -59,11 +65,13 @@ public class AuditAspect {
         HttpServletRequest request = currentRequest();
         // 디코딩한 경로로 동작·대상을 정한다(/%65xport 처럼 인코딩해 기록 방식을 바꾸지 못하게)
         String uri = request != null ? RequestPaths.of(request) : pjp.getSignature().toShortString();
+        String pattern = patternOf(request, uri);
         String httpMethod = request != null ? request.getMethod() : "CALL";
-        boolean auth = uri.startsWith("/api/auth/");
+        boolean auth = pattern.startsWith("/api/auth/");
         // 복원은 감사 로그 표도 되돌리므로 RestoreService 가 복원이 끝난 뒤 직접 기록한다
-        boolean restore = uri.startsWith("/api/backups/") && uri.endsWith("/restore");
-        return proceedAndRecord(pjp, actionOf(uri, httpMethod), uri, uri, !auth && !restore);
+        boolean restore = pattern.startsWith("/api/backups/") && pattern.endsWith("/restore");
+        return proceedAndRecord(pjp, actionOf(pattern, httpMethod), resourceOf(pattern), entityIdOf(request, uri),
+                uri, !auth && !restore);
     }
 
     /**
@@ -74,14 +82,18 @@ public class AuditAspect {
     @Around("getMapping()")
     public Object aroundGet(ProceedingJoinPoint pjp) throws Throwable {
         HttpServletRequest request = currentRequest();
-        String action = request == null ? null : fileActionOf(RequestPaths.of(request));
-        if (action == null) {
+        if (request == null) {
             return pjp.proceed();
         }
         String uri = RequestPaths.of(request);
+        String pattern = patternOf(request, uri);
+        String action = fileActionOf(pattern);
+        if (action == null) {
+            return pjp.proceed();
+        }
         String query = request.getQueryString();
         String detail = query == null ? uri : uri + "?" + URLDecoder.decode(query, StandardCharsets.UTF_8);
-        return proceedAndRecord(pjp, action, uri, detail, true);
+        return proceedAndRecord(pjp, action, resourceOf(pattern), entityIdOf(request, uri), detail, true);
     }
 
     private static String fileActionOf(String uri) {
@@ -91,22 +103,45 @@ public class AuditAspect {
         return uri.endsWith("/download") ? "download" : null;
     }
 
-    private Object proceedAndRecord(ProceedingJoinPoint pjp, String action, String uri, String detail,
-                                    boolean record) throws Throwable {
+    private Object proceedAndRecord(ProceedingJoinPoint pjp, String action, String entityType, String entityId,
+                                    String detail, boolean record) throws Throwable {
         try {
             Object result = pjp.proceed();
             if (record) {
-                safeRecord(action, resourceOf(uri), idOf(uri), detail, true);
+                safeRecord(action, entityType, entityId, detail, true);
             }
             return result;
         } catch (Throwable ex) {
             if (record) {
-                safeRecord(action, resourceOf(uri), idOf(uri),
+                safeRecord(action, entityType, entityId,
                         detail + " | " + ex.getClass().getSimpleName()
                                 + ": " + safeMessage(ex), false);
             }
             throw ex;
         }
+    }
+
+    /** 요청이 맞은 컨트롤러 경로 패턴(예: /api/employees/{id}/password). 없으면(요청 밖·매핑 전) 디코딩한 주소 */
+    private static String patternOf(HttpServletRequest request, String uri) {
+        Object pattern = request == null ? null : request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        return pattern instanceof String p && p.startsWith("/api/") ? p : uri;
+    }
+
+    /**
+     * 대상 번호: 경로 변수 중 마지막 숫자 값을 숫자로 풀어 쓴다(0000…02 → "2", 서버가 실제로 처리한 대상과 같다).
+     * 숫자 경로 변수가 없으면 예전처럼 주소의 마지막 숫자 칸(길이는 AuditService 가 맞춘다).
+     */
+    private static String entityIdOf(HttpServletRequest request, String uri) {
+        Object vars = request == null ? null : request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+        String found = null;
+        if (vars instanceof Map<?, ?> map) {
+            for (Object value : map.values()) {
+                if (value instanceof String s && !s.isEmpty() && s.chars().allMatch(c -> c >= '0' && c <= '9')) {
+                    found = new BigInteger(s).toString();
+                }
+            }
+        }
+        return found != null ? found : idOf(uri);
     }
 
     private static final java.util.Set<String> ACTION_VERBS = java.util.Set.of(
@@ -141,7 +176,7 @@ public class AuditAspect {
         try {
             auditService.record(action, entityType, entityId, detail, success);
         } catch (RuntimeException e) {
-            log.warn("감사 로그 기록 실패: {}", e.getMessage());
+            log.error("감사 로그 기록 실패({} {} {}): {}", action, entityType, entityId, e.getMessage());
         }
     }
 
@@ -154,7 +189,7 @@ public class AuditAspect {
     }
 
     /** /api/{resource}/... 에서 resource 세그먼트 추출. */
-    private String resourceOf(String uri) {
+    private static String resourceOf(String uri) {
         String[] parts = uri.split("/");
         for (int i = 0; i < parts.length - 1; i++) {
             if (parts[i].equals("api")) {
@@ -165,7 +200,7 @@ public class AuditAspect {
     }
 
     /** 경로에 포함된 숫자 id 추출(마지막 숫자 세그먼트). */
-    private String idOf(String uri) {
+    private static String idOf(String uri) {
         String[] parts = uri.split("/");
         for (int i = parts.length - 1; i >= 0; i--) {
             if (parts[i].matches("\\d+")) {
