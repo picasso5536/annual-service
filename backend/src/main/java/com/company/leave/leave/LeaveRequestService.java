@@ -1049,9 +1049,11 @@ public class LeaveRequestService {
     /**
      * 신청자를 결재할 팀장: 소속 부서부터 상위로 올라가며 처음 만나는 재직 중인 부서장(본인·관리 전용 계정 제외).
      * 팀장 본인의 신청이면 자기 부서는 건너뛰어 상위 부서 팀장이 된다. 끝까지 없으면 null.
+     * 부서가 서로를 상위로 가리키는 고리가 있어도 이미 지나온 부서에서 멈춘다.
      */
     private Employee leadApproverOf(Employee applicant) {
-        for (Department d = applicant.getDepartment(); d != null; d = d.getParent()) {
+        Department dept = applicant.getDepartment();
+        for (Department d : dept != null ? dept.selfAndAncestors() : List.<Department>of()) {
             Employee lead = d.getLead();
             if (lead != null && !lead.isSystemAccount() && !lead.getId().equals(applicant.getId()) && lead.isActive()) {
                 return lead;

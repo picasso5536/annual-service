@@ -467,13 +467,9 @@ public class LeaveReportService {
         return x == y || (x.getId() != null && x.getId().equals(y.getId()));
     }
 
-    /** 최상위 부서부터 자신까지. */
-    private static List<Department> ancestry(Department d) {
-        List<Department> path = new ArrayList<>();
-        for (Department cur = d; cur != null; cur = cur.getParent()) {
-            path.addFirst(cur);
-        }
-        return path;
+    /** 최상위 부서부터 자신까지. 부서 고리가 있어도 멈춘다({@link Department#selfAndAncestors}). */
+    static List<Department> ancestry(Department d) {
+        return d.selfAndAncestors().reversed();
     }
 
     private static Cell styled(Cell cell, CellStyle style) {

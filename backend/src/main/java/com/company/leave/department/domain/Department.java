@@ -11,6 +11,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
 import lombok.Getter;
 
 /**
@@ -63,6 +69,25 @@ public class Department extends BaseTimeEntity {
 
     public void assignLead(Employee lead) {
         this.lead = lead;
+    }
+
+    /**
+     * 자신부터 최상위까지의 부서(자신 → 상위 → … 순서).
+     * 부서가 서로를 상위로 가리키는 고리가 있어도 이미 지나온 부서에서 멈춘다(보안 점검 M3: 동시 이동으로 고리가 생겼을 때
+     * 리포트·결재 경로가 끝없이 돌던 것). id 가 없는(저장 전) 부서는 객체로 구분한다.
+     */
+    public List<Department> selfAndAncestors() {
+        List<Department> chain = new ArrayList<>();
+        Set<Long> seenIds = new HashSet<>();
+        Set<Department> seenUnsaved = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Department d = this; d != null; d = d.getParent()) {
+            boolean first = d.getId() != null ? seenIds.add(d.getId()) : seenUnsaved.add(d);
+            if (!first) {
+                break;
+            }
+            chain.add(d);
+        }
+        return chain;
     }
 
     public Long getParentId() {

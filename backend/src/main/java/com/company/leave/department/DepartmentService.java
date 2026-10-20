@@ -77,6 +77,8 @@ public class DepartmentService {
 
     @Transactional
     public DepartmentResponse create(DepartmentRequests.Create req) {
+        // 상위 부서가 동시에 삭제되는 경우와 겹치지 않게
+        lockTree();
         Department parent = req.parentId() != null ? getEntity(req.parentId()) : null;
         int sortOrder = req.sortOrder() != null ? req.sortOrder() : 0;
         Department dept = new Department(req.name(), parent, sortOrder);
@@ -96,9 +98,14 @@ public class DepartmentService {
         return toResponse(dept);
     }
 
-    /** 부서 상·하위 이동. 자기 자신 또는 하위로의 이동은 순환이 되므로 금지. */
+    /**
+     * 부서 상·하위 이동. 자기 자신 또는 하위로의 이동은 순환이 되므로 금지.
+     * 이동은 한 번에 하나씩 한다: 잠금 없이 "A 를 B 아래로", "B 를 A 아래로" 를 동시에 보내면 둘 다 검사를 통과해
+     * A·B 가 서로를 상위로 가리키는 고리가 생겼다(보안 점검 M3). 잠금을 먼저 잡고, 기다린 뒤에 하위 부서를 다시 조회해 검사한다.
+     */
     @Transactional
     public DepartmentResponse move(Long id, DepartmentRequests.Move req) {
+        lockTree();
         Department dept = getEntity(id);
         Long newParentId = req.newParentId();
 
@@ -119,6 +126,8 @@ public class DepartmentService {
 
     @Transactional
     public void delete(Long id) {
+        // 이 부서 아래로 옮기거나 만드는 요청과 겹치지 않게(하위 부서 있음 검사를 그 뒤에 한다)
+        lockTree();
         Department dept = getEntity(id);
         if (departmentRepository.existsByParentId(id)) {
             throw new BusinessException(ErrorCode.DEPARTMENT_HAS_CHILDREN);
@@ -135,6 +144,11 @@ public class DepartmentService {
     public Department getEntity(Long id) {
         return departmentRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.DEPARTMENT_NOT_FOUND));
+    }
+
+    /** 부서 구조 잠금({@link DepartmentRepository#lockTree}). 트랜잭션 맨 앞에서, 엔티티를 읽기 전에 부른다. */
+    private void lockTree() {
+        departmentRepository.lockTree(DepartmentRepository.TREE_LOCK_KEY);
     }
 
     private DepartmentResponse toResponse(Department d) {
