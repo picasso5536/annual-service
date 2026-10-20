@@ -18,10 +18,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * V17 employee_mail_cc 와 저장소: 통째로 바꾸기, 같은 사람 두 번·본인 고르기는 DB 가 막음, 직원을 지우면 함께 지워짐.
+ * V16 employee_mail_cc 와 저장소: 통째로 바꾸기, 같은 사람 두 번·본인 고르기는 DB 가 막음, 직원을 지우면 함께 지워짐.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@DisplayName("휴가 메일 참조 표(V17, 실제 PostgreSQL)")
+@DisplayName("휴가 메일 참조 표(V16, 실제 PostgreSQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class MailCcRepositoryIntegrationTest {
 

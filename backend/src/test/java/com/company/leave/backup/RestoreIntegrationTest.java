@@ -238,7 +238,7 @@ class RestoreIntegrationTest {
 
     /**
      * 코드에 들어 있는 마이그레이션 중 version 보다 뒤인 것의 수. 번호가 비어 있을 수 있어(여러 작업이 번호를 미리 나눠
-     * 쓰면 V16 없이 V17 이 먼저 들어온다) "마지막 번호 − version" 으로 세지 않는다.
+     * 쓰면 앞 번호 없이 뒷 번호가 먼저 들어온다) "마지막 번호 − version" 으로 세지 않는다.
      */
     private int migrationsAfter(int version) {
         return (int) java.util.Arrays.stream(flyway.info().all())

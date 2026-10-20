@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * employee_mail_cc(직원 → 참조로 받을 직원). 키 둘뿐인 표라 엔티티 없이 JdbcTemplate 으로 다룬다(V17).
+ * employee_mail_cc(직원 → 참조로 받을 직원). 키 둘뿐인 표라 엔티티 없이 JdbcTemplate 으로 다룬다(V16).
  */
 @Repository
 public class MailCcRepository {
