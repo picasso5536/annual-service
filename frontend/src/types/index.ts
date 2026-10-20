@@ -125,6 +125,8 @@ export interface LeaveType {
   annualDeductionMode: AnnualDeductionMode;
   /** 연차 사용 금지 기간에도 신청 가능(경조사·공가) */
   allowedDuringBlackout: boolean;
+  /** 동료에게 종류 숨기기(병가·경조사): 본인·결재자(맡은 팀장·인사관리자)가 아니면 "휴가"로만 보인다 */
+  hiddenFromCoworkers: boolean;
   /** 현재 정책에서 사용 가능한 종류인지 */
   policyEnabled: boolean;
   /** 연결된 경조사 규정(없으면 빈 배열). 있으면 신청 때 하나를 반드시 선택 */

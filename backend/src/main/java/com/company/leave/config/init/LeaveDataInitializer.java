@@ -59,14 +59,16 @@ public class LeaveDataInitializer implements ApplicationRunner {
             // 시간차는 정책에서 켜야 신청 가능(기본 꺼짐).
             // 차감 방식: 연차·반차·시간차는 일반 연차 차감, 병가는 연차 소진 완료 후 사용, 경조사·공가는 연차와 무관
             // 연차 사용 금지 기간에도 신청 가능: 경조사·공가(병가는 불가)
+            // 동료에게 종류 숨기기: 병가·경조사(건강·가족사가 드러남)
             leaveTypeRepository.saveAll(List.of(
                     type("ANNUAL", "연차", "1.0", true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#4f46e5", 1),
                     type("HALF_AM", "오전 반차", "0.5", true, DayPortion.HALF, AnnualDeductionMode.DEDUCT, "#22c55e", 2),
                     type("HALF_PM", "오후 반차", "0.5", true, DayPortion.HALF, AnnualDeductionMode.DEDUCT, "#06b6d4", 3),
                     type("HOURLY", "시간차", "0.125", true, DayPortion.HOURLY, AnnualDeductionMode.DEDUCT, "#0ea5e9", 3),
                     type("CONDOLENCE", "경조사 휴가", "0.0", true, DayPortion.FULL, AnnualDeductionMode.NONE, "#f59e0b", 4)
-                            .allowDuringBlackout(true),
-                    type("SICK", "병가", "0.0", false, DayPortion.FULL, AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5),
+                            .allowDuringBlackout(true).hideFromCoworkers(true),
+                    type("SICK", "병가", "0.0", false, DayPortion.FULL, AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5)
+                            .hideFromCoworkers(true),
                     type("OFFICIAL", "공가", "0.0", true, DayPortion.FULL, AnnualDeductionMode.NONE, "#8b5cf6", 6)
                             .allowDuringBlackout(true)));
             log.info("기본 휴가 종류 7종 생성");

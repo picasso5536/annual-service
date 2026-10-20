@@ -39,7 +39,7 @@ public class DashboardService {
     private final LeaveBalanceService balanceService;
     /** 없으면(단위 테스트) 공휴일 없이 주말만 빼고 나눈다 */
     private final HolidayRepository holidayRepository;
-    /** 팀 일정에서 동료의 병가·경조사를 가릴지 판단({@link LeaveRequestService#leaveTypeVisibility}) */
+    /** 팀 일정에서 동료에게 숨긴 종류(병가·경조사 등)를 가릴지 판단({@link LeaveRequestService#leaveTypeVisibility}) */
     private final LeaveRequestService leaveRequestService;
 
     public DashboardService(EmployeeRepository employeeRepository,
@@ -155,7 +155,7 @@ public class DashboardService {
                 .map(r -> r.getEmployee().getId())
                 .distinct()
                 .count();
-        // 동료의 병가·경조사는 "휴가"로만(팀장이면 맡은 팀원 것은 그대로)
+        // 동료에게 숨긴 종류(병가·경조사 등)는 "휴가"로만(팀장이면 맡은 팀원 것은 그대로)
         Predicate<LeaveRequest> typeVisible = teamThisWeek.isEmpty()
                 ? r -> true : leaveRequestService.leaveTypeVisibility(employeeId);
         List<DashboardDtos.TeamLeave> teamLeaves = teamThisWeek.stream()

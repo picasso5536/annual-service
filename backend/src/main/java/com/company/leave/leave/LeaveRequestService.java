@@ -1589,14 +1589,10 @@ public class LeaveRequestService {
     }
 
     /**
-     * 휴가 종류를 아무에게나 보여 주지 않을 것(건강·가족사가 드러남): 병가, 경조사.
-     * 본인·인사관리자·시스템 관리자·그 직원을 맡은 팀장이 아니면 캘린더·대시보드에서 "휴가"로만 보인다.
-     */
-    private static final Set<String> PRIVATE_TYPE_CODES = Set.of("SICK", "CONDOLENCE");
-
-    /**
-     * 이 사람이 휴가의 종류(병가·경조사)까지 봐도 되는지 판단기. 여러 건에 쓰도록 맡은 부서는 한 번만 읽는다.
-     * 병가·경조사가 아니면 누구나 본다.
+     * 이 사람이 휴가의 종류까지 봐도 되는지 판단기. 여러 건에 쓰도록 맡은 부서는 한 번만 읽는다.
+     * 휴가 종류에 "동료에게 종류 숨기기"({@link LeaveType#isHiddenFromCoworkers}, 기본 데이터는 병가·경조사)가 켜져 있으면
+     * 본인·인사관리자·시스템 관리자·그 직원을 맡은 팀장이 아닌 사람에게는 캘린더·대시보드에서 "휴가"로만 보인다.
+     * 꺼진 종류는 누구나 본다. 예전에는 병가·경조사 코드를 고정해 판단해서 새로 만든 민감한 종류가 보였다(보안 점검 L15).
      */
     @Transactional(readOnly = true)
     public Predicate<LeaveRequest> leaveTypeVisibility(Long viewerId) {
@@ -1605,7 +1601,7 @@ public class LeaveRequestService {
             return r -> true;
         }
         Set<Long> inCharge = subordinateDeptIds(viewer);
-        return r -> !PRIVATE_TYPE_CODES.contains(r.getLeaveType().getCode())
+        return r -> !r.getLeaveType().isHiddenFromCoworkers()
                 || r.getEmployee().getId().equals(viewerId)
                 || (r.getEmployee().getDepartmentId() != null && inCharge.contains(r.getEmployee().getDepartmentId()));
     }
