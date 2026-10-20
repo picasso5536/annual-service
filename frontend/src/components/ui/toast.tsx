@@ -26,13 +26,25 @@ export function useToast() {
 
 let idSeq = 0;
 
+/** 한 번에 보이는 알림 수. 넘으면 오래된 것부터 뺀다 */
+const MAX_TOASTS = 3;
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = React.useState<ToastItem[]>([]);
 
+  /**
+   * 같은 문구의 알림이 떠 있으면 그것을 빼고 새로 띄운다(사라지는 시간도 처음부터). 주말 칸을 여러 번 누르면 같은 안내가
+   * 화면 높이만큼 쌓였고, 쌓인 알림 위에 마우스가 있으면 Radix 가 시간을 멈춰 계속 남아 있었다.
+   */
   const toast = React.useCallback(
     (opts: { title?: string; description?: string; variant?: ToastVariant }) => {
-      const id = ++idSeq;
-      setItems((prev) => [...prev, { id, variant: "default", ...opts }]);
+      const item: ToastItem = { id: ++idSeq, variant: "default", ...opts };
+      setItems((prev) => [
+        ...prev.filter(
+          (t) => t.title !== item.title || t.description !== item.description || t.variant !== item.variant,
+        ),
+        item,
+      ].slice(-MAX_TOASTS));
     },
     [],
   );
@@ -40,34 +52,38 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const remove = (id: number) => setItems((prev) => prev.filter((t) => t.id !== id));
 
   /**
-   * 알림은 마우스를 올리거나 알림이 포커스를 가지면 사라지는 시간을 멈춘다(Radix). 휴대폰에서 알림을 손가락으로 건드리면
-   * 알림이 포커스를 잡은 채 남아 멈춤이 풀리지 않아 계속 떠 있었다. 터치로 누른 뒤에는 포커스를 놓아 시간이 다시 흐르게 한다.
+   * 알림이 모두 없어지면 Radix 알림 영역을 새로 만든다. 알림 위에 마우스를 둔 채 × 로 닫으면 Radix 가 "멈춤" 상태를 풀지
+   * 못한 채 알림 영역을 치워서, 그 뒤 알림은 하나도 저절로 사라지지 않고 쌓였다(@radix-ui/react-toast 1.2.18).
+   * 화면(children)은 Radix Provider 밖에 두어 새로 만들어도 다시 그려지지 않는다.
+   */
+  const empty = items.length === 0;
+  const [generation, setGeneration] = React.useState(0);
+  React.useEffect(() => {
+    if (empty) setGeneration((g) => g + 1);
+  }, [empty]);
+
+  /**
+   * 알림은 마우스를 올리거나 알림이 포커스를 가지면 사라지는 시간을 멈춘다(Radix). 알림을 손가락이나 마우스로 누르면
+   * 알림이 포커스를 잡은 채 남아 멈춤이 풀리지 않아 계속 떠 있었다(휴대폰, 그리고 알림 뒤의 달력 칸을 누르려다 알림을 누른 경우).
+   * 눌러서 생긴 포커스는 놓아 시간이 다시 흐르게 한다. 키보드(F8)로 들어온 포커스는 그대로 둔다(키보드 클릭은 detail 0).
    */
   const viewportRef = React.useRef<HTMLOListElement>(null);
   React.useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    let lastPointer = "mouse";
-    const onPointerDown = (e: PointerEvent) => {
-      lastPointer = e.pointerType;
-    };
-    const onClick = () => {
-      if (lastPointer === "mouse") return;
+    const onClick = (e: MouseEvent) => {
+      if (e.detail === 0) return;
       const active = document.activeElement;
       if (active instanceof HTMLElement && el.contains(active)) active.blur();
     };
-    el.addEventListener("pointerdown", onPointerDown);
     el.addEventListener("click", onClick);
-    return () => {
-      el.removeEventListener("pointerdown", onPointerDown);
-      el.removeEventListener("click", onClick);
-    };
-  }, []);
+    return () => el.removeEventListener("click", onClick);
+  }, [generation]);
 
   return (
     <ToastContext.Provider value={{ toast }}>
-      <ToastPrimitive.Provider swipeDirection="right" duration={4000}>
-        {children}
+      {children}
+      <ToastPrimitive.Provider key={generation} swipeDirection="right" duration={4000}>
         {items.map((t) => (
           <ToastPrimitive.Root
             key={t.id}
@@ -96,7 +112,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             </ToastPrimitive.Close>
           </ToastPrimitive.Root>
         ))}
-        <ToastPrimitive.Viewport ref={viewportRef} className="fixed top-0 right-0 z-[100] flex max-h-screen w-full flex-col-reverse gap-2 p-4 sm:top-auto sm:bottom-0 sm:right-0 sm:w-96" />
+        <ToastPrimitive.Viewport ref={viewportRef} className="pointer-events-none fixed top-0 right-0 z-[100] flex max-h-screen w-full flex-col-reverse gap-2 p-4 sm:top-auto sm:bottom-0 sm:right-0 sm:w-96" />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>
   );
