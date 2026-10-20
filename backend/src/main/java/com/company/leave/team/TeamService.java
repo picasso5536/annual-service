@@ -6,7 +6,6 @@ import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
-import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.LeaveRequestService;
@@ -48,7 +47,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  *   <li>팀장: 맡은 부서(부서장으로 지정된 부서)마다 신청·취소 자동 승인</li>
  *   <li>자가 승인할 수 있는 사람(최상위 부서 팀장·인사관리자·시스템 관리자): 내 연차 자동 승인</li>
- *   <li>인사관리자·시스템 관리자: 팀장 없는 부서 설정</li>
  * </ul>
  * 어느 신청이 어느 설정을 따르는지는 {@link LeaveRequestService} 의 한 곳(autoApprovalOf)에서 정한다.
  */
@@ -106,16 +104,17 @@ public class TeamService {
     }
 
     /**
-     * 설정 저장. 다룰 수 없는 설정(맡지 않은 부서, 자가 승인할 수 없는데 본인 설정, 인사관리자가 아닌데 팀장 없는 부서)은
-     * 아무것도 바꾸지 않고 FORBIDDEN.
+     * 설정 저장. 다룰 수 없는 설정(맡지 않은 부서, 자가 승인할 수 없는데 본인 설정)은 아무것도 바꾸지 않고 FORBIDDEN.
      * <p>꺼져 있던 스위치를 켜면 그 스위치를 따르는 기존 결재도 처리한다(2026-10-20 사용자 결정): 신청 스위치는 결재 대기
-     * 신청을 자동 승인(검사에 걸리면 결재 대기로 남김), 취소 스위치는 취소 요청을 확정 취소. 설정 저장을 먼저 커밋하고
+     * 신청을 자동 승인(날짜가 지났으면 자동 취소, 검사에 걸리면 결재 대기로 남김), 취소 스위치는 시작 전 휴가의 취소 요청을
+     * 확정 취소(이미 시작한 휴가는 남김). 설정 저장을 먼저 커밋하고
      * (처리할 때 새 설정을 읽어야 하므로) 건마다 따로 트랜잭션을 연다: 한 건이 실패해도 나머지는 처리되고, 한 트랜잭션은
      * 그 신청의 직원 한 명만 잠근다(L5 잠금끼리 서로 기다리지 않음).
      */
     public TeamDtos.SaveResult save(Long callerId, TeamDtos.SaveRequest req) {
         List<AutoApprovalScope> turnedOn = tx.execute(status -> apply(callerId, req));
         int approved = 0;
+        int expired = 0;
         int left = 0;
         int cancelled = 0;
         List<String> leftReasons = new ArrayList<>();
@@ -137,6 +136,7 @@ public class TeamService {
                             cancelled++;
                         }
                     }
+                    case EXPIRED -> expired++;
                     case LEFT_PENDING -> {
                         left++;
                         leftReasons.add(result.reason());
@@ -146,7 +146,7 @@ public class TeamService {
                 }
             }
         }
-        return new TeamDtos.SaveResult(settings(callerId), approved, left, cancelled, leftReasons);
+        return new TeamDtos.SaveResult(settings(callerId), approved, expired, left, cancelled, leftReasons);
     }
 
     /** 권한을 확인하고 바꾼다. 꺼져 있다가 켜진 스위치 목록을 돌려준다. */
@@ -162,9 +162,6 @@ public class TeamService {
             throw new BusinessException(ErrorCode.FORBIDDEN,
                     "내 연차 자동 승인은 위에 결재할 팀장이 없는 사람만 쓸 수 있습니다.");
         }
-        if (req.leadless() != null && !isHr(caller)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "팀장 없는 부서 설정은 인사관리자만 바꿀 수 있습니다.");
-        }
 
         List<AutoApprovalScope> turnedOn = new ArrayList<>();
         for (TeamDtos.DepartmentSwitches s : departments) {
@@ -177,13 +174,6 @@ public class TeamService {
             collectTurnedOn(turnedOn, AutoApprovalSource.SELF, callerId, caller.isSelfAutoApproveRequests(),
                     caller.isSelfAutoApproveCancellations(), req.self().requests(), req.self().cancellations());
             caller.changeSelfAutoApproval(req.self().requests(), req.self().cancellations());
-        }
-        if (req.leadless() != null) {
-            LeavePolicy policy = policyService.getActivePolicy();
-            collectTurnedOn(turnedOn, AutoApprovalSource.LEADLESS, null, policy.isLeadlessAutoApproveRequests(),
-                    policy.isLeadlessAutoApproveCancellations(), req.leadless().requests(),
-                    req.leadless().cancellations());
-            policy.changeLeadlessAutoApproval(req.leadless().requests(), req.leadless().cancellations());
         }
         return turnedOn;
     }
@@ -209,13 +199,7 @@ public class TeamService {
         TeamDtos.Switches self = leaveRequestService.canSelfApprove(callerId)
                 ? new TeamDtos.Switches(caller.isSelfAutoApproveRequests(), caller.isSelfAutoApproveCancellations())
                 : null;
-        TeamDtos.Switches leadless = null;
-        if (isHr(caller)) {
-            LeavePolicy policy = policyService.getActivePolicy();
-            leadless = new TeamDtos.Switches(policy.isLeadlessAutoApproveRequests(),
-                    policy.isLeadlessAutoApproveCancellations());
-        }
-        return new TeamDtos.Settings(departments, self, leadless);
+return new TeamDtos.Settings(departments, self);
     }
 
     // --- 팀원 현황 ---
@@ -284,9 +268,5 @@ public class TeamService {
     /** 내가 부서장으로 지정된 부서(하위 제외). 자동 승인 설정은 이 부서마다 있다. */
     private List<Department> ledDepartments(Long callerId) {
         return departmentRepository.findByLeadId(callerId).stream().filter(Objects::nonNull).toList();
-    }
-
-    private static boolean isHr(Employee e) {
-        return e.hasRole(Role.HR_ADMIN) || e.hasRole(Role.SYSTEM_ADMIN);
     }
 }

@@ -223,7 +223,7 @@ public final class LeaveMailTemplates {
     /**
      * 신청 자동 승인: 신청자. 접수 안내 없이 바로 승인되므로 이 메일이 신청자 대화의 첫 메일이다.
      *
-     * @param setting 따른 설정 이름("홍길동 팀장 설정", "본인 설정", "인사관리자 설정")
+     * @param setting 따른 설정 이름("홍길동 팀장 설정", "본인 설정")
      */
     public static Mail autoApproved(Info info, String domain, String baseUrl, Handler by, String setting) {
         Content content = content("휴가 승인 안내",
@@ -241,6 +241,14 @@ public final class LeaveMailTemplates {
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 CALENDAR, baseUrl, "/calendar");
         return root(info, Thread.APPROVER, domain, content);
+    }
+
+    /** 자동 승인을 켤 때 날짜가 지난 결재 대기 신청을 자동 취소: 신청자. */
+    public static Mail expiredPending(Info info, String domain, String baseUrl, Handler by, String reason) {
+        return applicantReply(info, domain, baseUrl, "휴가 신청 자동 취소 안내",
+                List.of(info.applicantName() + "님의 휴가 신청이 결재 전에 신청한 날짜가 지나 자동으로 취소되었습니다.",
+                        "지난 날짜의 휴가는 인사관리자에게 등록을 요청하세요."), by,
+                List.of(Row.of("취소 사유", orNone(reason))), "자동 취소");
     }
 
     /** 취소 자동 승인: 신청자. */

@@ -246,20 +246,39 @@ class LeaveRequestServiceAutoApprovalTest {
         }
 
         @Test
-        void 팀장이_위로_끝까지_없는_부서는_팀장_없는_부서_설정을_따르고_승인자를_남기지_않는다() {
-            when(policy.isLeadlessAutoApproveRequests()).thenReturn(true);
+        void 팀장이_위로_끝까지_없는_부서는_자동_승인_없이_인사관리자가_결재함에서_결재한다() {
+            // 다른 설정이 모두 켜져 있어도 따르지 않는다
+            제품개발팀.changeAutoApproval(true, true);
+            인사관리자.changeSelfAutoApproval(true, true);
 
             LeaveRequestDtos.Response res = service.create(총무팀원.getId(), 신청서(TUE));
 
-            assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
-            assertThat(res.autoApproved()).isTrue();
-            assertThat(res.approverName()).as("사람이 승인하지 않았다").isNull();
-            // 결재 요청 대신 인사관리자에게 자동 승인 안내
-            verify(notificationService).notify(eq(11L), eq("LEAVE_APPROVED_INFO"), eq("팀원 휴가 자동 승인"),
-                    contains("자동 승인(인사관리자 설정)"), eq("/calendar"));
-            verify(notificationService, never()).notify(eq(11L), eq("LEAVE_REQUESTED"), anyString(), anyString(),
-                    anyString());
-            assertThat(받은_메일("e14@company.com").text()).contains("처리자: 자동 승인 (인사관리자 설정)");
+            assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(res.autoApproved()).isFalse();
+            verify(notificationService).notify(eq(11L), eq("LEAVE_REQUESTED"), anyString(), anyString(), anyString());
+            when(employeeService.allEmployeeIds()).thenReturn(List.of(총무팀원.getId()));
+            when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(requests.get(res.id())));
+            assertThat(service.pendingForApprover(인사관리자.getId())).extracting(LeaveRequestDtos.Response::id)
+                    .containsExactly(res.id());
+        }
+
+        @Test
+        void 직속_부서_팀장이_수동이면_상위_팀장이_켜_두었어도_결재_대기이고_상위_팀장_결재함에서도_결재할_수_있다() {
+            제품개발팀.changeAutoApproval(true, true); // 플랫폼파트는 꺼짐(수동)
+
+            LeaveRequestDtos.Response res = service.create(파트원.getId(), 신청서(TUE));
+
+            assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
+            when(employeeService.employeeIdsInDepartments(any())).thenReturn(Set.of(파트장.getId(), 파트원.getId()));
+            when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(requests.get(res.id())));
+            assertThat(service.pendingForApprover(개발팀장.getId())).extracting(LeaveRequestDtos.Response::id)
+                    .containsExactly(res.id());
+
+            LeaveRequestDtos.Response approved = service.approve(res.id(), 개발팀장.getId());
+
+            assertThat(approved.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(approved.autoApproved()).isFalse();
+            assertThat(approved.approverName()).isEqualTo(개발팀장.getName());
         }
     }
 
@@ -479,14 +498,51 @@ class LeaveRequestServiceAutoApprovalTest {
         }
 
         @Test
-        void 수동_취소_승인과_같이_시작일이_지난_취소_요청도_확정한다() {
-            LeaveRequest 지난_취소요청 = 승인된_휴가(파트원, LocalDate.now().minusDays(1));
-            지난_취소요청.requestCancel("병원 일정 취소");
+        void 이미_시작한_휴가의_취소_요청은_확정하지_않고_사유와_함께_사람이_처리하도록_남긴다() {
+            LeaveRequest 어제_시작 = 승인된_휴가(파트원, LocalDate.now().minusDays(1));
+            어제_시작.requestCancel("병원 일정 취소");
+            LeaveRequest 오늘_시작 = 승인된_휴가(파트원, LocalDate.now());
+            오늘_시작.requestCancel("출근함");
+            balance.addUsed(new BigDecimal("2"));
             플랫폼파트.changeAutoApproval(false, true);
 
-            assertThat(service.autoApprovePending(지난_취소요청.getId(), 플랫폼파트_취소).outcome())
-                    .isEqualTo(PendingOutcome.APPROVED);
-            assertThat(지난_취소요청.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+            PendingResult 어제 = service.autoApprovePending(어제_시작.getId(), 플랫폼파트_취소);
+            PendingResult 오늘 = service.autoApprovePending(오늘_시작.getId(), 플랫폼파트_취소);
+
+            assertThat(어제.outcome()).isEqualTo(PendingOutcome.LEFT_PENDING);
+            assertThat(오늘.outcome()).as("시작일이 오늘이어도 이미 시작").isEqualTo(PendingOutcome.LEFT_PENDING);
+            assertThat(어제.reason()).isEqualTo(파트원.getName() + " " + LocalDate.now().minusDays(1)
+                    + ": 이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다.");
+            assertThat(어제_시작.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
+            assertThat(오늘_시작.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
+            assertThat(balance.getUsed()).isEqualByComparingTo("2");
+            verify(calendarEventRepository, never()).deleteByLeaveRequestId(anyLong());
+        }
+
+        @Test
+        void 날짜가_지난_결재_대기_신청은_승인하지_않고_자동_취소하며_신청자에게_알린다() {
+            LocalDate 어제 = LocalDate.now().minusDays(1);
+            LeaveRequest 지난_대기 = 대기_신청(파트원, 어제);
+            LeaveRequest 오늘_대기 = 대기_신청(파트원, LocalDate.now());
+            플랫폼파트.changeAutoApproval(true, false);
+
+            PendingResult 지난 = service.autoApprovePending(지난_대기.getId(), 플랫폼파트_신청);
+            PendingResult 오늘 = service.autoApprovePending(오늘_대기.getId(), 플랫폼파트_신청);
+
+            assertThat(지난.outcome()).isEqualTo(PendingOutcome.EXPIRED);
+            assertThat(지난_대기.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+            assertThat(지난_대기.getCancelReason()).isEqualTo("신청한 날짜가 지나 자동 취소되었습니다.");
+            assertThat(지난_대기.isAutoApproved()).isFalse();
+            assertThat(오늘.outcome()).as("시작일이 오늘이면 아직 지나지 않았다").isEqualTo(PendingOutcome.APPROVED);
+            assertThat(balance.getUsed()).as("지난 건은 차감하지 않음").isEqualByComparingTo("1");
+            verify(notificationService).notify(eq(파트원.getId()), eq("LEAVE_EXPIRED"), eq("휴가 신청이 자동 취소되었습니다."),
+                    contains("신청한 날짜가 지나 자동 취소되었습니다."), eq("/my-leaves"));
+            assertThat(받은_메일("e13@company.com").text())
+                    .contains("결재 전에 신청한 날짜가 지나 자동으로 취소되었습니다")
+                    .contains("처리자: 자동 취소 (" + 파트장.getName() + " 팀장 설정)")
+                    .contains("취소 사유: 신청한 날짜가 지나 자동 취소되었습니다.");
+            verify(auditService).record(eq("auto_expire"), eq("leave-requests"), eq(String.valueOf(지난_대기.getId())),
+                    contains("날짜 지나 자동 취소(" + 파트장.getName() + " 팀장 설정)"), eq(true));
         }
 
         @Test

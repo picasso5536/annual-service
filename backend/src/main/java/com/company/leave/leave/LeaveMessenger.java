@@ -178,9 +178,9 @@ public class LeaveMessenger {
 
     /**
      * 신청 자동 승인(팀 설정): 신청자에게는 승인 안내(접수 안내 대신 이 메일이 대화의 첫 메일), 결재자에게는 결재 요청 대신
-     * 자동 승인 안내. 결재자가 팀장이면 그 팀장, 팀장 없는 부서면 인사관리자 전원, 본인 설정이면 없음.
+     * 자동 승인 안내. 결재자가 팀장이면 그 팀장, 본인 설정이면 없음.
      *
-     * @param by      처리자(결재자, 팀장 없는 부서면 "자동 승인 (인사관리자 설정)")
+     * @param by      처리자(결재자: 팀장 또는 자가 승인하는 본인)
      * @param setting 따른 설정 이름("홍길동 팀장 설정" 등)
      */
     public void autoApproved(LeaveRequest r, Handler by, String setting, Collection<Employee> approvers) {
@@ -191,6 +191,18 @@ public class LeaveMessenger {
         deliver(approvers, "LEAVE_APPROVED_INFO", "팀원 휴가 자동 승인",
                 withApplicant(r) + " · 자동 승인(" + setting + ")", "/calendar",
                 LeaveMailTemplates.autoApprovedInfo(info, domain(), baseUrl(), by, setting));
+    }
+
+    /**
+     * 자동 승인을 켤 때 날짜가 지난 결재 대기 신청을 승인하지 않고 자동 취소함: 신청자.
+     * 지난 날짜는 인사관리자에게 등록을 요청하라고 안내한다(직원은 지난 날짜를 신청할 수 없다).
+     *
+     * @param by 처리자 표시("자동 취소 (홍길동 팀장 설정)")
+     */
+    public void expiredPending(LeaveRequest r, Handler by, String reason) {
+        deliver(List.of(r.getEmployee()), "LEAVE_EXPIRED", "휴가 신청이 자동 취소되었습니다.",
+                summary(r) + " · " + reason + " · 지난 날짜는 인사관리자에게 등록을 요청하세요.", "/my-leaves",
+                LeaveMailTemplates.expiredPending(info(r), domain(), baseUrl(), by, reason));
     }
 
     /**

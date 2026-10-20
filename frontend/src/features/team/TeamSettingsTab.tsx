@@ -27,8 +27,9 @@ function turnedOn(before: AutoApprovalSwitches | null, after: AutoApprovalSwitch
 function resultMessage(r: TeamSettingsSaveResult): { title: string; description?: string } {
   const parts: string[] = [];
   if (r.approved > 0) parts.push(`결재 대기 ${r.approved}건 자동 승인`);
+  if (r.expired > 0) parts.push(`날짜 지나 취소 ${r.expired}건`);
   if (r.cancelled > 0) parts.push(`취소 ${r.cancelled}건 확정`);
-  if (r.leftPending > 0) parts.push(`${r.leftPending}건은 승인 검사에 걸려 결재 대기로 남음`);
+  if (r.leftPending > 0) parts.push(`${r.leftPending}건은 결재자가 처리하도록 남음`);
   return {
     title: "자동 승인 설정을 저장했습니다.",
     description: parts.length > 0
@@ -38,8 +39,9 @@ function resultMessage(r: TeamSettingsSaveResult): { title: string; description?
 }
 
 /**
- * 팀 › 설정: 맡은 부서마다 신청·취소 자동 승인, 자가 승인할 수 있으면 내 연차 자동 승인,
- * 인사관리자·시스템 관리자면 팀장 없는 부서 설정. 꺼져 있던 스위치를 켜면 이미 들어온 결재도 함께 처리한다.
+ * 팀 › 설정: 맡은 부서마다 신청·취소 자동 승인, 자가 승인할 수 있으면 내 연차 자동 승인.
+ * 위로 끝까지 팀장이 없는 부서는 자동 승인이 없다(인사관리자가 결재함에서 결재).
+ * 꺼져 있던 스위치를 켜면 이미 들어온 결재도 함께 처리한다.
  */
 export default function TeamSettingsTab() {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ["team", "settings"], queryFn: teamApi.settings });
@@ -57,7 +59,7 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
   const { form, setForm, changedElsewhere, reload, reset } = useServerForm(saved);
   const current = form ?? saved;
   const dirty = JSON.stringify(current) !== JSON.stringify(saved);
-  const nothing = current.departments.length === 0 && !current.self && !current.leadless;
+  const nothing = current.departments.length === 0 && !current.self;
 
   const setDepartment = (id: number, patch: Partial<AutoApprovalSwitches>) =>
     setForm((f) => {
@@ -72,11 +74,6 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       const base = f ?? saved;
       return base.self ? { ...base, self: { ...base.self, ...patch } } : base;
     });
-  const setLeadless = (patch: Partial<AutoApprovalSwitches>) =>
-    setForm((f) => {
-      const base = f ?? saved;
-      return base.leadless ? { ...base, leadless: { ...base.leadless, ...patch } } : base;
-    });
 
   const save = useMutation({
     mutationFn: (sent: TeamSettings) =>
@@ -87,14 +84,13 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
           cancellations,
         })),
         self: sent.self,
-        leadless: sent.leadless,
       }),
     onSuccess: (r, sent) => {
       reset(r.settings, sent);
       qc.setQueryData(["team", "settings"], r.settings);
       void qc.invalidateQueries({ queryKey: ["team", "members"] });
       // 켜면서 처리한 결재가 있으면 결재함·내 휴가·캘린더도 새로 받는다
-      if (r.approved + r.cancelled > 0) invalidateLeaveData(qc);
+      if (r.approved + r.expired + r.cancelled > 0) invalidateLeaveData(qc);
       const msg = resultMessage(r);
       toast({ ...msg, variant: r.leftPending > 0 ? "default" : "success" });
     },
@@ -107,14 +103,15 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       ...current.departments.map((d) =>
         turnedOn(saved.departments.find((s) => s.departmentId === d.departmentId) ?? null, d)),
       turnedOn(saved.self, current.self),
-      turnedOn(saved.leadless, current.leadless),
     ];
     const requests = on.some((o) => o.requests);
     const cancellations = on.some((o) => o.cancellations);
     if (!requests && !cancellations) return true;
     const lines = [
-      requests && "이미 결재 대기 중인 신청도 지금 자동 승인합니다(승인 검사에 걸린 건은 그대로 남습니다).",
-      cancellations && "이미 들어온 취소 요청도 지금 확정 취소하고 연차를 돌려줍니다.",
+      requests
+        && "이미 결재 대기 중인 신청도 지금 자동 승인합니다. 신청한 날짜가 지난 건은 자동 취소하고, 승인 검사에 걸린 건은 그대로 남습니다.",
+      cancellations
+        && "이미 들어온 취소 요청도 지금 확정 취소하고 연차를 돌려줍니다. 이미 시작한 휴가의 취소 요청은 그대로 남습니다.",
     ].filter(Boolean);
     return confirm({
       title: "자동 승인을 켤까요?",
@@ -168,20 +165,14 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
         />
       )}
 
-      {current.leadless && (
-        <SwitchCard
-          title="팀장 없는 부서"
-          description="위로 끝까지 팀장이 없어 인사관리자가 결재하는 직원의 휴가에 적용됩니다. 처리자는 “인사관리자 설정”으로 남습니다."
-          value={current.leadless}
-          onChange={setLeadless}
-          labels={["신청 자동 승인", "취소 자동 승인"]}
-        />
-      )}
-
       <div className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
         <ul className="list-disc space-y-1 pl-5">
           <li>자동 승인되면 신청자에게는 승인 안내가, 결재자에게는 결재 요청 대신 자동 승인 안내가 갑니다.</li>
-          <li>꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다.</li>
+          <li>
+            꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다. 신청한 날짜가 지난
+            결재 대기는 자동 취소하고, 이미 시작한 휴가의 취소 요청은 결재함에 남겨 둡니다.
+          </li>
+          <li>위로 끝까지 팀장이 없는 부서의 신청은 자동 승인 없이 인사관리자가 결재함에서 처리합니다.</li>
           <li>반려, 인사관리자 강제 등록·강제 취소, 결재 대기 철회는 지금과 같습니다.</li>
         </ul>
       </div>

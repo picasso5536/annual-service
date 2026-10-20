@@ -146,7 +146,7 @@ public class LeaveRequest extends BaseTimeEntity {
     /**
      * 자동 승인(설정에 따라 신청과 함께 승인).
      *
-     * @param approver 결재자(팀장 또는 자가 승인하는 본인). 팀장 없는 부서 설정이면 null(사람이 승인하지 않았다)
+     * @param approver 결재자(팀장 또는 자가 승인하는 본인)
      */
     public void autoApprove(Employee approver, Instant when) {
         approve(approver, when);
@@ -224,7 +224,7 @@ public class LeaveRequest extends BaseTimeEntity {
         return days;
     }
 
-    /** 시스템 자동 취소(예: 기간 전체가 공휴일이 됨). 사유를 남긴다. */
+    /** 시스템 자동 취소(예: 기간 전체가 공휴일이 됨, 자동 승인을 켤 때 날짜가 지난 결재 대기). 사유를 남긴다. */
     public void autoCancel(String reason) {
         this.status = LeaveRequestStatus.CANCELLED;
         this.cancelReason = reason;

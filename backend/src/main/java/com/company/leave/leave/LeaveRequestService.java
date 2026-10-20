@@ -1185,40 +1185,42 @@ public class LeaveRequestService {
 
     // --- 자동 승인(팀 설정) ---
 
-    /** 자동 승인 설정이 어디 것인지: 결재 팀장의 부서 · 본인(자가 승인) · 팀장 없는 부서(인사관리자가 정함). */
-    public enum AutoApprovalSource { DEPARTMENT, SELF, LEADLESS }
+    /**
+     * 자동 승인 설정이 어디 것인지: 결재 팀장의 부서 · 본인(자가 승인). 위로 끝까지 팀장이 없는 부서는 자동 승인이 없고
+     * 인사관리자가 결재함에서 직접 결재한다(2026-10-20 사용자 결정).
+     */
+    public enum AutoApprovalSource { DEPARTMENT, SELF }
 
     /**
      * 신청자에게 적용되는 자동 승인 설정({@link #autoApprovalOf}).
      *
-     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자(팀장 또는 본인). 팀장 없는 부서 설정이면 null:
-     *                   사람이 승인하지 않았으므로 특정 인사관리자 이름을 쓰지 않는다
+     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자(팀장 또는 본인)
      * @param department 설정을 가진 부서(DEPARTMENT 일 때만, 그 외 null)
      */
     public record AutoApproval(AutoApprovalSource source, Employee approver, Department department,
                                boolean requests, boolean cancellations) {
 
-        /** 알림·이벤트 로그에 쓰는 설정 이름: "홍길동 팀장 설정", "본인 설정", "인사관리자 설정". */
+        /** 자동 승인이 없는 신청자(위로 끝까지 팀장이 없는 부서): 인사관리자가 결재함에서 직접 결재한다 */
+        static final AutoApproval NONE = new AutoApproval(null, null, null, false, false);
+
+        /** 알림·이벤트 로그에 쓰는 설정 이름: "홍길동 팀장 설정", "본인 설정". */
         public String label() {
             return switch (source) {
                 case DEPARTMENT -> approver.getName() + " 팀장 설정";
                 case SELF -> "본인 설정";
-                case LEADLESS -> "인사관리자 설정";
             };
         }
 
-        /** 메일 표의 처리자 줄: 결재자 본인, 팀장 없는 부서면 "자동 승인 (인사관리자 설정)". */
+        /** 메일 표의 처리자 줄: 결재자(팀장·본인). */
         LeaveMailTemplates.Handler handler() {
-            return approver != null ? LeaveMessenger.handler(approver)
-                    : new LeaveMailTemplates.Handler(label(), "자동 승인");
+            return LeaveMessenger.handler(approver);
         }
 
         /** 이 설정이 scope(켠 스위치) 의 것인지. */
         boolean belongsTo(AutoApprovalScope scope) {
-            return source == scope.source() && switch (source) {
+            return source != null && source == scope.source() && switch (source) {
                 case DEPARTMENT -> department.getId().equals(scope.ownerId());
                 case SELF -> approver.getId().equals(scope.ownerId());
-                case LEADLESS -> true;
             };
         }
     }
@@ -1227,7 +1229,7 @@ public class LeaveRequestService {
     public enum AutoApprovalKind { REQUESTS, CANCELLATIONS }
 
     /**
-     * 자동 승인 스위치 하나: 부서(ownerId = 부서 ID) · 본인(ownerId = 직원 ID) · 팀장 없는 부서(ownerId 없음)의
+     * 자동 승인 스위치 하나: 부서(ownerId = 부서 ID) · 본인(ownerId = 직원 ID)의
      * 신청 또는 취소 스위치. 스위치를 켤 때 이미 들어온 결재(신청이면 결재 대기, 취소면 취소 요청) 중
      * 이 스위치를 따르는 것만 처리한다({@link #pendingIdsFor}).
      */
@@ -1244,7 +1246,8 @@ public class LeaveRequestService {
      *   <li>결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는 부서),
      *       하위 부서 팀장은 상위 부서</li>
      *   <li>없고 자가 승인할 수 있으면(최상위 부서 팀장·인사관리자·시스템 관리자) 본인 설정</li>
-     *   <li>그 밖(위로 끝까지 팀장이 없는 부서)은 연차 정책의 팀장 없는 부서 설정</li>
+     *   <li>그 밖(위로 끝까지 팀장이 없는 부서)은 자동 승인 없음({@link AutoApproval#NONE}): 인사관리자가 결재함에서
+     *       결재한다</li>
      * </ol>
      */
     private AutoApproval autoApprovalOf(Employee applicant) {
@@ -1257,9 +1260,7 @@ public class LeaveRequestService {
             return new AutoApproval(AutoApprovalSource.SELF, applicant, null,
                     applicant.isSelfAutoApproveRequests(), applicant.isSelfAutoApproveCancellations());
         }
-        LeavePolicy policy = policyService.getActivePolicy();
-        return new AutoApproval(AutoApprovalSource.LEADLESS, null, null,
-                policy.isLeadlessAutoApproveRequests(), policy.isLeadlessAutoApproveCancellations());
+        return AutoApproval.NONE;
     }
 
     /** 이 직원이 자가 승인할 수 있는지(팀 설정 화면에서 "내 연차 자동 승인"을 보여 줄지). */
@@ -1305,7 +1306,7 @@ public class LeaveRequestService {
     /**
      * 스위치를 켤 때 처리할 신청 ID(신청한 순서): 신청 스위치면 결재 대기, 취소 스위치면 취소 요청 중.
      * 스위치를 따르는 신청만 고르는 것은 처리할 때({@link #autoApprovePending}) 다시 판단하므로 여기서는 넉넉히 고른다:
-     * 부서는 그 부서(하위 포함) 직원, 본인은 본인, 팀장 없는 부서는 전 직원.
+     * 부서는 그 부서(하위 포함) 직원, 본인은 본인.
      */
     @Transactional(readOnly = true)
     public List<Long> pendingIdsFor(AutoApprovalScope scope) {
@@ -1313,7 +1314,6 @@ public class LeaveRequestService {
             case DEPARTMENT -> employeeService.employeeIdsInDepartments(
                     new HashSet<>(departmentRepository.findSubtreeIds(scope.ownerId())));
             case SELF -> List.of(scope.ownerId());
-            case LEADLESS -> allEmployeeIds();
         };
         if (employeeIds.isEmpty()) {
             return List.of();
@@ -1326,20 +1326,26 @@ public class LeaveRequestService {
     }
 
     /**
-     * 이미 들어온 결재 하나를 자동 처리한 결과. APPROVED = 신청 승인 또는 취소 확정, LEFT_PENDING = 승인 검사에 걸려
-     * 결재 대기로 남음(신청만), SKIPPED = 처리하지 않음(그 사이 처리됨·다른 설정을 따름·스위치가 다시 꺼짐).
+     * 이미 들어온 결재 하나를 자동 처리한 결과. APPROVED = 신청 승인 또는 취소 확정, EXPIRED = 신청한 날짜가 지나 자동 취소,
+     * LEFT_PENDING = 사람이 처리하도록 결재 대기로 남음(승인 검사에 걸린 신청, 이미 시작한 휴가의 취소 요청),
+     * SKIPPED = 처리하지 않음(그 사이 처리됨·다른 설정을 따름·스위치가 다시 꺼짐).
      */
-    public enum PendingOutcome { APPROVED, LEFT_PENDING, SKIPPED }
+    public enum PendingOutcome { APPROVED, EXPIRED, LEFT_PENDING, SKIPPED }
+
+    /** 날짜가 지난 결재 대기 신청을 자동 처리할 때의 취소 사유 */
+    public static final String EXPIRED_REASON = "신청한 날짜가 지나 자동 취소되었습니다.";
 
     /**
      * 스위치를 켤 때 이미 들어온 결재 하나를 자동 처리한다. 건마다 따로 부르는 트랜잭션이라 한 건이 실패해도 나머지는
      * 처리된다. 승인과 같이 그 직원 잠금(L5)을 먼저 잡고, 한 트랜잭션에서 다른 직원을 잠그지 않는다(서로 기다리지 않게).
      * 잠근 뒤 상태와 적용 설정을 다시 본다: 그 사이 처리됐거나 이 스위치를 따르지 않으면(부서 이동 등) 건너뛴다.
      * <ul>
-     *   <li>신청 스위치: 결재 대기 신청을 신규 신청의 자동 승인과 같이 처리. 승인 검사에 걸리면 결재 대기로 남기고 사유를
-     *       돌려준다(결재 요청은 신청 때 이미 갔다)</li>
-     *   <li>취소 스위치: 취소 요청을 확정 취소. 수동 취소 승인({@link #approveCancellation})과 같이 시작일은 따지지 않는다</li>
+     *   <li>신청 스위치: 시작일이 오늘 전이면 승인하지 않고 자동 취소({@link #expirePending}). 그 밖은 신규 신청의 자동 승인과
+     *       같이 처리하고, 승인 검사에 걸리면 결재 대기로 남기고 사유를 돌려준다(결재 요청은 신청 때 이미 갔다)</li>
+     *   <li>취소 스위치: 시작 전 휴가의 취소 요청만 확정 취소. 이미 시작한 휴가(시작일 ≤ 오늘)의 취소 요청은 사람이 처리하도록
+     *       남긴다(2026-10-20 사용자 결정. 본인 취소의 자동 승인도 시작 전만 된다)</li>
      * </ul>
+     * 새 신청은 오늘 이전 날짜를 받지 않으므로({@link #validateDateRange}) 날짜가 지난 신청을 자동 승인하는 길은 없다.
      */
     @Transactional
     public PendingResult autoApprovePending(Long requestId, AutoApprovalScope scope) {
@@ -1353,18 +1359,39 @@ public class LeaveRequestService {
         if (!on || !auto.belongsTo(scope)) {
             return new PendingResult(PendingOutcome.SKIPPED, null);
         }
+        LocalDate today = LocalDate.now();
         if (scope.kind() == AutoApprovalKind.CANCELLATIONS) {
+            if (!request.getStartDate().isAfter(today)) {
+                return left(request, "이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다.");
+            }
             autoApproveCancel(request, request.getCancelReason(), auto);
             return new PendingResult(PendingOutcome.APPROVED, null);
         }
+        if (request.getStartDate().isBefore(today)) {
+            expirePending(request, auto);
+            return new PendingResult(PendingOutcome.EXPIRED, null);
+        }
         String reason = tryAutoApprove(request, auto);
-        return reason == null ? new PendingResult(PendingOutcome.APPROVED, null)
-                : new PendingResult(PendingOutcome.LEFT_PENDING,
-                        request.getEmployee().getName() + " " + periodText(request) + ": " + reason);
+        return reason == null ? new PendingResult(PendingOutcome.APPROVED, null) : left(request, reason);
     }
 
     /** @param reason 결재 대기로 남은 건의 사유("홍길동 2026-11-03: 승인 시점 잔여 연차가 부족합니다 …"), 그 외 null */
     public record PendingResult(PendingOutcome outcome, String reason) {
+    }
+
+    private static PendingResult left(LeaveRequest request, String reason) {
+        return new PendingResult(PendingOutcome.LEFT_PENDING,
+                request.getEmployee().getName() + " " + periodText(request) + ": " + reason);
+    }
+
+    /**
+     * 날짜가 지난 결재 대기 신청을 자동 취소한다(승인하지 않음). 결재 전이라 차감·캘린더는 없다. 처리자로 남기는 사람은 없고
+     * 알림·메일에는 "자동 취소 (홍길동 팀장 설정)"으로 쓴다. 신청자에게 알림·메일, 이벤트 로그 auto_expire.
+     */
+    private void expirePending(LeaveRequest request, AutoApproval auto) {
+        request.autoCancel(EXPIRED_REASON);
+        messenger.expiredPending(request, new LeaveMailTemplates.Handler(auto.label(), "자동 취소"), EXPIRED_REASON);
+        auditAfterCommit("auto_expire", request, "날짜 지나 자동 취소(" + auto.label() + "): " + summary(request));
     }
 
     private static String periodText(LeaveRequest request) {

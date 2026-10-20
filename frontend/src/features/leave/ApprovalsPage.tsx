@@ -455,7 +455,7 @@ function RequestDetails({ r }: { r: LeaveRequest }) {
         <dd>{formatDateTime(r.createdAt)}</dd>
         {isCancel && (
           <>
-            {(r.approverName || r.autoApproved) && (
+            {r.approverName && (
               <>
                 <dt className="text-muted-foreground">승인</dt>
                 <dd>

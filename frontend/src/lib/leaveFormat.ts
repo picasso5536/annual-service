@@ -47,10 +47,9 @@ export function autoApprovalLabel(r: { autoApproved?: boolean; status: string })
   return null;
 }
 
-/** 목록의 처리자 칸: 이름, 자동 승인의 팀장 없는 부서 설정이면 "인사관리자 설정", 없으면 "-". */
-export function approverText(r: { approverName: string | null; autoApproved?: boolean; status: string }): string {
-  if (r.approverName) return r.approverName;
-  return r.autoApproved && r.status !== "CANCELLED" ? "인사관리자 설정" : "-";
+/** 목록의 처리자 칸: 이름, 없으면 "-". */
+export function approverText(r: { approverName: string | null }): string {
+  return r.approverName ?? "-";
 }
 
 /** 경조사 규정으로 신청한 건의 표시: "· 본인 결혼(규정 5일)", 규정이 없으면 빈 문자열. */

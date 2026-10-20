@@ -49,8 +49,7 @@ export default function LeaveDetailDialog({
 }) {
   const period = leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} ~ ${leave.endDate}`;
   const split = formatPeriodSplit(leave);
-  // 팀장 없는 부서 설정으로 자동 승인된 건은 처리자 이름이 없다("인사관리자 설정")
-  const processed = (leave.approverName != null || leave.autoApproved) && leave.status !== "PENDING";
+  const processed = leave.approverName != null && leave.status !== "PENDING";
   const auto = autoApprovalLabel(leave);
   const rows: { label: string; value: React.ReactNode }[] = [
     ...(showEmployee

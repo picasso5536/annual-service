@@ -76,7 +76,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /**
  * 자동 승인(2026-10-20)과 직원 잠금(점검 L5): 자동 승인이 켜진 신청이 동시에 들어오거나, 스위치를 켜며 기존 결재 대기를
  * 처리하는 중에 같은 직원의 다른 처리가 겹쳐도 하나씩 되어 연간 횟수를 넘지 않고, 서로 기다리다 멈추지 않는지 실제
- * PostgreSQL 에서 확인한다. 직원은 부서가 없어 팀장 없는 부서 설정(정책)을 따른다. 정책·알림 같은 주변 서비스는 모의 객체다.
+ * PostgreSQL 에서 확인한다. 직원은 위에 결재할 팀장이 없는 인사관리자라 본인의 내 연차 자동 승인을 따른다.
+ * 정책·알림 같은 주변 서비스는 모의 객체다.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("자동 승인과 동시 신청·처리(실제 PostgreSQL)")
@@ -90,10 +91,9 @@ class AutoApprovalConcurrencyIntegrationTest {
     private static final LocalDate DAY1 = LocalDate.now().plusYears(1).withMonth(3).withDayOfMonth(1)
             .with(TemporalAdjusters.nextOrSame(DayOfWeek.TUESDAY));
     private static final LocalDate DAY2 = DAY1.plusWeeks(1);
-    /** 팀장 없는 부서의 신청 자동 승인을 켠 정책 */
     private static final LeavePolicy POLICY = LeavePolicy.createDefault();
-    private static final AutoApprovalScope LEADLESS_REQUESTS =
-            new AutoApprovalScope(AutoApprovalSource.LEADLESS, null, AutoApprovalKind.REQUESTS);
+    /** 본인의 내 연차 신청 자동 승인 스위치(직원 id 는 setUp 에서 정해진다) */
+    private static AutoApprovalScope selfRequests;
 
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
@@ -111,14 +111,15 @@ class AutoApprovalConcurrencyIntegrationTest {
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
         jdbc = new JdbcTemplate(ds);
         employeeId = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, role) "
-                + "VALUES ('emp@company.com', 'h', '홍길동', DATE '2020-01-01', 'EMPLOYEE') RETURNING id", Long.class);
+                + "VALUES ('emp@company.com', 'h', '홍길동', DATE '2020-01-01', 'HR_ADMIN') RETURNING id", Long.class);
         typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
                 + "annual_deduction_mode) VALUES ('CONDOLENCE', '경조사 휴가', 0, false, 'NONE') RETURNING id", Long.class);
         long ruleId = jdbc.queryForObject("INSERT INTO special_leave_rules (name, days, leave_type_code, annual_limit) "
                 + "VALUES ('생일 반차', 0.5, 'CONDOLENCE', 1) RETURNING id", Long.class);
         birthday = new SpecialLeaveRule("생일 반차", new BigDecimal("0.5"), "CONDOLENCE", 0, 1);
         ReflectionTestUtils.setField(birthday, "id", ruleId);
-        POLICY.changeLeadlessAutoApproval(true, false);
+        jdbc.update("UPDATE employees SET self_auto_approve_requests = TRUE WHERE id = ?", employeeId);
+        selfRequests = new AutoApprovalScope(AutoApprovalSource.SELF, employeeId, AutoApprovalKind.REQUESTS);
 
         context = new AnnotationConfigApplicationContext(Config.class);
         service = context.getBean(LeaveRequestService.class);
@@ -206,7 +207,7 @@ class AutoApprovalConcurrencyIntegrationTest {
     private static Callable<PendingOutcome> 처리(CyclicBarrier start, long requestId) {
         return () -> {
             start.await(10, TimeUnit.SECONDS);
-            return service.autoApprovePending(requestId, LEADLESS_REQUESTS).outcome();
+            return service.autoApprovePending(requestId, selfRequests).outcome();
         };
     }
 

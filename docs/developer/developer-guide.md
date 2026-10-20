@@ -358,8 +358,9 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 **자동 승인 = 결재자가 켠 설정에 따라 신청·취소를 저장하는 트랜잭션 안에서 결재자 이름으로 바로 승인하는 방식이다(2026-10-20).**
 
-- **설정 위치(V16)**: `departments.auto_approve_requests`·`auto_approve_cancellations`(부서), `employees.self_auto_approve_*`(자가 승인하는 본인), `leave_policy.leadless_auto_approve_*`(팀장 없는 부서). 모두 기본 `FALSE`. 신청 건의 `leave_requests.auto_approved` 는 "결재자의 마지막 처리가 자동이었는지"(승인·취소 요청 중이면 승인, 취소면 취소). 사람이 처리하면 `false` 로 돌아간다(`LeaveRequest#approve`·`cancel` 등).
-- **판단은 한 곳**: `LeaveRequestService#autoApprovalOf` 가 결재자 찾기(`leadDepartmentOf`)와 같은 규칙으로 고른다. 결재 팀장이 있으면 그 팀장을 찾은 부서, 없고 `canSelfApprove` 면 본인, 그 밖은 정책. 승인자는 팀장·본인, 팀장 없는 부서면 `approver_id = NULL`(사람이 승인하지 않아 특정 인사관리자 이름을 쓰지 않는다. 화면·메일은 "인사관리자 설정").
+- **설정 위치(V17)**: `departments.auto_approve_requests`·`auto_approve_cancellations`(부서), `employees.self_auto_approve_*`(자가 승인하는 본인). 모두 기본 `FALSE`. 위로 끝까지 팀장이 없는 부서는 설정이 없다(인사관리자가 결재함에서 직접 결재, 2026-10-20 사용자 결정). 신청 건의 `leave_requests.auto_approved` 는 "결재자의 마지막 처리가 자동이었는지"(승인·취소 요청 중이면 승인, 취소면 취소). 사람이 처리하면 `false` 로 돌아간다(`LeaveRequest#approve`·`cancel` 등).
+- **판단은 한 곳**: `LeaveRequestService#autoApprovalOf` 가 결재자 찾기(`leadDepartmentOf`)와 같은 규칙으로 고른다. 결재 팀장이 있으면 그 팀장을 찾은 부서, 없고 `canSelfApprove` 면 본인, 그 밖은 `AutoApproval.NONE`(자동 승인 없음). 승인자는 팀장·본인이다.
+  - 직속 부서 팀장의 설정이 꺼져 있으면 상위 팀장이 켜 두었어도 결재 대기다. 결재함 범위(`approvalQueue`)·결재 권한(`canApprove`)은 바뀌지 않아 상위 팀장·인사관리자도 지금처럼 결재한다.
 - **승인 검사와 반영을 나눔**: `approve()` 를 `checkApprovable`(연간 횟수·겹침·잔여·병가 조건, 바꾸는 것 없음) → `confirmApproval`(차감·소멸·상태·캘린더)로 나눴다. 자동 승인은 검사에서 `BusinessException` 이 나면 잡아서 결재 대기로 두고 평소 결재 요청을 보낸다. 같은 클래스 안 호출이라 트랜잭션이 rollback-only 가 되지 않고, 검사 전에는 아무것도 바꾸지 않아 반쯤 처리되지 않는다.
   - 신청 검사(`plan`)가 결재 대기까지 세므로 보통은 승인 검사도 통과한다. 걸리는 것은 그 사이 상태가 바뀐 드문 경우의 안전장치다.
 - **취소**: `cancel()` 에서 본인의 시작 전 승인 휴가이고 취소 스위치가 켜져 있으면 `autoApproveCancel`(잔액·소멸분 환원, 캘린더 삭제, `CANCELLED` + `auto_approved`).
@@ -367,15 +368,19 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 설정 저장을 먼저 커밋한다(`TransactionTemplate`). 처리 트랜잭션이 새 설정을 읽어야 해서다.
   - 건마다 별도 트랜잭션: 한 건이 실패(검사 걸림, 동시 결재 `@Version` 충돌)해도 나머지는 처리된다.
   - 각 트랜잭션은 그 신청의 직원 잠금(L5) 하나만 잡는다. 잠근 뒤 상태와 적용 설정(`AutoApproval#belongsTo`)을 다시 보고, 그 사이 처리됐거나 다른 스위치를 따르면 건너뛴다. 저장 트랜잭션은 잠금을 잡지 않고 이미 끝났으므로 서로 기다리다 멈추지 않는다.
-  - 시작일 검사는 사람의 결재와 같다: 결재 대기 승인·취소 요청 승인 모두 시작일을 따지지 않는다. 그래서 지난 날짜의 결재 대기, 시작한 휴가의 취소 요청도 처리된다.
+  - 날짜(사용자 결정 2026-10-20, 기준 `LocalDate.now()`):
+    - 시작일이 오늘 전인 결재 대기는 승인하지 않고 자동 취소한다(`expirePending`). `LeaveRequest#autoCancel("신청한 날짜가 지나 자동 취소되었습니다.")`, 결재 전이라 차감·캘린더는 없다. 신청자에게 `LEAVE_EXPIRED` 알림(빨간 제목)과 메일(`LeaveMailTemplates.expiredPending`, 지난 날짜는 인사관리자에게 등록 요청 안내), 이벤트 로그 `auto_expire`("날짜 지나 자동 취소"). 처리자로 남기는 사람은 없고 메일 처리자 줄은 "자동 취소 (홍길동 팀장 설정)".
+    - 새 신청은 오늘 이전 날짜를 받지 않으므로(`validateDateRange`) 신청 때 자동 승인에서는 이 경우가 생기지 않는다.
+    - 시작일이 오늘 이전·오늘인 휴가의 취소 요청은 확정하지 않고 남긴다(`LEFT_PENDING`, 사유 "이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다."). 본인 취소의 자동 승인도 시작 전만 된다.
+  - 저장 응답 `approved`·`expired`·`cancelled`·`leftPending`·`leftReasons`.
 - **팀장이 바뀌면 끔**: `Department#assignLead` 가 다른 사람으로 바뀌면(비우기 포함) 두 스위치를 끈다. 부서장은 `DepartmentLeadSync` 로만 바뀌므로 팀장 지정·해제, 퇴사, 부서 이동, 역할 변경이 모두 여기를 지난다. 켜져 있던 것이 꺼지면 이벤트 로그 `auto_approve_reset`("자동 승인 해제")를 남긴다.
-- **알림**: `LeaveMessenger#autoApproved`·`autoCancelApproved`. 신청자에게는 승인(취소 승인) 알림·메일(자동 승인 메일은 접수 메일 없이 신청자 대화의 첫 메일), 결재자(`approversToNotify`: 팀장, 팀장 없는 부서면 인사관리자 전원, 본인 설정이면 없음)에게는 결재 요청 대신 `LEAVE_APPROVED_INFO`·`LEAVE_CANCELLED_INFO` 안내. 새 알림 type 은 만들지 않았다(종 색·버튼이 그대로 맞는다).
-- **이벤트 로그**: `auto_approve`("자동 승인"), `auto_approve_cancel`("취소 자동 승인"), 내용에 따른 설정("홍길동 팀장 설정", "본인 설정", "인사관리자 설정"). 본인 설정 자동 승인은 `self_approve` 를 따로 남기지 않는다(내용의 "본인 설정"이 자가 승인이다). 사람이 하는 자가 승인은 지금처럼 `self_approve`.
-- **API**: `GET /api/team/settings`, `PUT /api/team/settings`(보낸 것만 바꿈, 맡지 않은 부서·자가 승인 못 하는 본인 설정·인사관리자가 아닌 팀장 없는 부서는 403), `GET /api/team/members`(맡은 부서 하위 포함 팀원의 잔여·오늘·이번 주 휴가·결재 대기 수, 종류 가리기는 `leaveTypeVisibility`). 팀장·인사관리자·시스템 관리자만.
+- **알림**: `LeaveMessenger#autoApproved`·`autoCancelApproved`. 신청자에게는 승인(취소 승인) 알림·메일(자동 승인 메일은 접수 메일 없이 신청자 대화의 첫 메일), 결재자(`approversToNotify`: 팀장, 본인 설정이면 없음)에게는 결재 요청 대신 `LEAVE_APPROVED_INFO`·`LEAVE_CANCELLED_INFO` 안내. 새 알림 type 은 만들지 않았다(종 색·버튼이 그대로 맞는다).
+- **이벤트 로그**: `auto_approve`("자동 승인"), `auto_approve_cancel`("취소 자동 승인"), `auto_expire`("날짜 지나 자동 취소"), 내용에 따른 설정("홍길동 팀장 설정", "본인 설정"). 본인 설정 자동 승인은 `self_approve` 를 따로 남기지 않는다(내용의 "본인 설정"이 자가 승인이다). 사람이 하는 자가 승인은 지금처럼 `self_approve`.
+- **API**: `GET /api/team/settings`, `PUT /api/team/settings`(보낸 것만 바꿈, 맡지 않은 부서·자가 승인 못 하는 본인 설정은 403), `GET /api/team/members`(맡은 부서 하위 포함 팀원의 잔여·오늘·이번 주 휴가·결재 대기 수, 종류 가리기는 `leaveTypeVisibility`). 팀장·인사관리자·시스템 관리자만.
 - **확인**:
-  - 단위 테스트 `LeaveRequestServiceAutoApprovalTest`(따르는 설정 표의 경우마다, 검사 걸림, 묶음, 취소, 켤 때 처리·건너뜀), `TeamServiceTest`, `TeamControllerAccessTest`, `DepartmentLeadSyncTest`(팀장 변경·유지).
-  - 실제 PostgreSQL `AutoApprovalConcurrencyIntegrationTest`(각 20회): 자동 승인 생일 반차 동시 두 번 → 하나만 승인, 켤 때 같은 직원의 대기 두 건 동시 처리 → 하나 승인·하나 대기, 처리 중 새 신청 → 멈추지 않고 횟수 안 넘음.
-  - 사본 DB(2026-10-20): 켜는 순간 개발팀 결재 대기 5건 승인·취소 요청 2건 확정, 새 신청 즉시 승인, 본인 취소 즉시 확정, 최상위 팀장 자가 자동 승인, 팀장 없는 부서 승인자 없음, 팀장 해제로 꺼짐·로그, 화면(팀 메뉴·설정·나갈 때 확인·자동 승인 표시).
+  - 단위 테스트 `LeaveRequestServiceAutoApprovalTest`(따르는 설정 표의 경우마다, 팀장 없는 부서는 인사관리자 결재함, 직속 수동이면 상위 팀장 결재함에서 결재, 검사 걸림, 묶음, 취소, 켤 때 처리·건너뜀, 날짜 지난 대기 자동 취소, 시작한 휴가의 취소 요청 남김), `TeamServiceTest`, `TeamControllerAccessTest`, `DepartmentLeadSyncTest`(팀장 변경·유지).
+  - 실제 PostgreSQL `AutoApprovalConcurrencyIntegrationTest`(각 20회, 인사관리자 본인 설정): 자동 승인 생일 반차 동시 두 번 → 하나만 승인, 켤 때 같은 직원의 대기 두 건 동시 처리 → 하나 승인·하나 대기, 처리 중 새 신청 → 멈추지 않고 횟수 안 넘음.
+  - 사본 DB(2026-10-20, 팀장 없는 부서 설정을 빼기 전): 켜는 순간 개발팀 결재 대기 5건 승인·취소 요청 2건 확정, 새 신청 즉시 승인, 본인 취소 즉시 확정, 최상위 팀장 자가 자동 승인, 팀장 해제로 꺼짐·로그, 화면(팀 메뉴·설정·나갈 때 확인·자동 승인 표시).
 
 결정 기록: `docs/decisions/2026-10-20-auto-approval-and-mail-cc.md`. 관련 코드: `LeaveRequestService`(`autoApprovalOf`, `tryAutoApprove`, `checkApprovable`, `confirmApproval`, `autoApprovePending`), `team/TeamService`, `employee/DepartmentLeadSync`, `features/team/`.
 

@@ -27,31 +27,30 @@ public final class TeamDtos {
      *
      * @param departments 내가 팀장인 부서(없으면 빈 목록)
      * @param self        내 연차 자동 승인. 자가 승인할 수 있는 사람(위에 결재할 팀장이 없음)만, 그 외 null
-     * @param leadless    팀장 없는 부서 설정. 인사관리자·시스템 관리자만, 그 외 null
      */
-    public record Settings(List<DepartmentSetting> departments, Switches self, Switches leadless) {
+    public record Settings(List<DepartmentSetting> departments, Switches self) {
     }
 
     public record DepartmentSwitches(@NotNull Long departmentId, boolean requests, boolean cancellations) {
     }
 
     /**
-     * 저장. 보낸 것만 바꾼다(departments 에 없는 부서, null 인 self·leadless 는 그대로).
+     * 저장. 보낸 것만 바꾼다(departments 에 없는 부서, null 인 self 는 그대로).
      * 다룰 수 없는 설정을 보내면 FORBIDDEN.
      */
-    public record SaveRequest(@Valid @Size(max = 200) List<DepartmentSwitches> departments, Switches self,
-                              Switches leadless) {
+    public record SaveRequest(@Valid @Size(max = 200) List<DepartmentSwitches> departments, Switches self) {
     }
 
     /**
      * 저장 결과. 스위치를 켜는 순간 이미 들어온 결재도 처리한다(2026-10-20 사용자 결정).
      *
      * @param approved    켜면서 자동 승인한 결재 대기 신청 수
-     * @param leftPending 승인 검사에 걸려 결재 대기로 남은 신청 수
+     * @param expired     켜면서 날짜가 지나 자동 취소한 결재 대기 신청 수
+     * @param leftPending 사람이 처리하도록 남은 수(승인 검사에 걸린 신청, 이미 시작한 휴가의 취소 요청)
      * @param cancelled   켜면서 확정한 취소 요청 수
-     * @param leftReasons 결재 대기로 남은 신청마다 "이름 날짜: 사유"
+     * @param leftReasons 남은 건마다 "이름 날짜: 사유"
      */
-    public record SaveResult(Settings settings, int approved, int leftPending, int cancelled,
+    public record SaveResult(Settings settings, int approved, int expired, int leftPending, int cancelled,
                              List<String> leftReasons) {
     }
 

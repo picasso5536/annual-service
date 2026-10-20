@@ -14,21 +14,24 @@ export interface DepartmentAutoApproval extends AutoApprovalSwitches {
 
 /**
  * 내가 다룰 수 있는 자동 승인 설정.
- * self: 자가 승인할 수 있는 사람(위에 결재할 팀장이 없음)만, leadless: 인사관리자·시스템 관리자만. 그 외 null
+ * self: 자가 승인할 수 있는 사람(위에 결재할 팀장이 없음)만, 그 외 null.
+ * 위로 끝까지 팀장이 없는 부서는 자동 승인이 없다(인사관리자가 결재함에서 결재).
  */
 export interface TeamSettings {
   departments: DepartmentAutoApproval[];
   self: AutoApprovalSwitches | null;
-  leadless: AutoApprovalSwitches | null;
 }
 
 /** 저장 결과: 켜는 순간 이미 들어온 결재도 처리한 건수 */
 export interface TeamSettingsSaveResult {
   settings: TeamSettings;
   approved: number;
+  /** 날짜가 지나 자동 취소한 결재 대기 신청 */
+  expired: number;
+  /** 사람이 처리하도록 남은 수(승인 검사에 걸린 신청, 이미 시작한 휴가의 취소 요청) */
   leftPending: number;
   cancelled: number;
-  /** 결재 대기로 남은 신청마다 "이름 날짜: 사유" */
+  /** 남은 건마다 "이름 날짜: 사유" */
   leftReasons: string[];
 }
 
@@ -45,9 +48,13 @@ export interface TeamMember {
   pendingCount: number;
 }
 
+export interface TeamSettingsSave {
+  departments: { departmentId: number; requests: boolean; cancellations: boolean }[];
+  self: AutoApprovalSwitches | null;
+}
+
 export const teamApi = {
   members: () => unwrap<TeamMember[]>(api.get("/team/members")),
   settings: () => unwrap<TeamSettings>(api.get("/team/settings")),
-  save: (body: { departments: { departmentId: number; requests: boolean; cancellations: boolean }[]; self: AutoApprovalSwitches | null; leadless: AutoApprovalSwitches | null }) =>
-    unwrap<TeamSettingsSaveResult>(api.put("/team/settings", body)),
+  save: (body: TeamSettingsSave) => unwrap<TeamSettingsSaveResult>(api.put("/team/settings", body)),
 };
