@@ -123,10 +123,14 @@ function writeDeptIds(ids: number[]) {
   }
 }
 
-/** 휴가 막대 제목 "김민준 - 연차" → "김민준(개발팀) - 연차". 부서가 없으면 그대로 */
+/**
+ * 휴가 막대 제목(화면 표시만, 저장된 제목은 그대로): "김민준 - 연차" → "김민준(개발팀) · 연차".
+ * 이름과 종류 사이는 가운뎃점(2026-10-20 사용자 결정). 부서가 없으면 "김민준 · 연차"
+ */
 function withDepartment(title: string, department: string | undefined): string {
   const i = title.indexOf(" - ");
-  return department && i > 0 ? `${title.slice(0, i)}(${department})${title.slice(i)}` : title;
+  if (i <= 0) return title;
+  return `${title.slice(0, i)}${department ? `(${department})` : ""} · ${title.slice(i + 3)}`;
 }
 
 /**
