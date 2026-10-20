@@ -100,6 +100,11 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Special leave rules (경조사, e.g. the birthday half day with an annual limit).
 - Blackout periods. Saving one auto-rejects or cancels overlapping leave depending on `BlackoutConflictMode`.
 
+**Departments (`department/`)**
+- Departments form a tree through `parent`. A department's lead is set only from user management (`DepartmentLeadSync`), never by the department API.
+- `DepartmentService.move/create/delete` take a PostgreSQL advisory lock (`DepartmentRepository.lockTree`) before reading anything. Without it, two concurrent moves (A under B, B under A) both passed the cycle check (security review M3).
+- Walk up the tree with `Department.selfAndAncestors()`, which stops at an already-visited department, never with a raw `getParent()` loop. `findSubtreeIds` uses `UNION`, so it also ends if a cycle ever exists.
+
 **Scheduled jobs (`batch/`, `backup/`)**
 - Jobs: holiday sync 00:10, accrual 01:00, promotion 09:00, and auto backup.
 - Auto backup is registered dynamically on `TaskScheduler` from `backup_settings`; it is not a fixed `@Scheduled` job.
