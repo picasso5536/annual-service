@@ -1,6 +1,7 @@
 package com.company.leave.leave;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,6 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.repository.EmployeeRepository;
@@ -114,11 +117,48 @@ class LeaveBalanceServiceTest {
     }
 
     @Test
-    void 잔액이_없으면_0으로_만들어_돌려준다() {
+    @DisplayName("잔액 행이 없으면 만들지 않고 0으로 보여 준다(조회만으로 행이 생기지 않게)")
+    void 잔액이_없어도_행을_만들지_않고_0으로_돌려준다() {
         LeaveBalanceResponse r = service.getResponse(10L, 지금_기간);
 
+        assertThat(r.year()).isEqualTo(지금_기간);
         assertThat(r.granted()).isZero();
-        assertThat(balances).containsKey(지금_기간);
+        assertThat(r.remaining()).isZero();
+        assertThat(balances).isEmpty();
+        verify(balanceRepository, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void 입사한_첫_기간부터_다음_기간까지는_볼_수_있다() {
+        int 첫_기간 = PERIODS.firstYear(입사, policy);
+
+        assertThat(service.getResponse(10L, 첫_기간).year()).isEqualTo(첫_기간);
+        assertThat(service.getResponse(10L, 지금_기간 + 1).year()).isEqualTo(지금_기간 + 1);
+    }
+
+    @Test
+    @DisplayName("입사 전 기간이나 다음 기간 뒤는 잔액을 볼 수 없고 행도 만들지 않는다")
+    void 범위_밖_연도는_거부한다() {
+        int 첫_기간 = PERIODS.firstYear(입사, policy);
+
+        for (int year : new int[] {첫_기간 - 1, 지금_기간 + 2, 999999, 1, -5, Integer.MAX_VALUE, Integer.MIN_VALUE}) {
+            assertThatThrownBy(() -> service.getResponse(10L, year))
+                    .as("%d년", year)
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(ex.getMessage()).isEqualTo(
+                                "연차 잔액은 " + 첫_기간 + "년 기간부터 " + (지금_기간 + 1) + "년 기간까지 볼 수 있습니다.");
+                    });
+        }
+        verify(balanceRepository, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void 이력에는_입사_전_기간의_빈_행이_보이지_않는다() {
+        잔액(1, "0", "0"); // 예전에 연도 검사 없이 조회해 생긴 행
+        잔액(지금_기간, "16", "3");
+
+        assertThat(service.listResponses(10L)).extracting(LeaveBalanceResponse::year).containsExactly(지금_기간);
     }
 
     @Test

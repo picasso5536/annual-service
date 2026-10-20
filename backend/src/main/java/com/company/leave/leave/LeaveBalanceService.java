@@ -1,5 +1,7 @@
 package com.company.leave.leave;
 
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.repository.EmployeeRepository;
@@ -43,23 +45,36 @@ public class LeaveBalanceService {
         this.periods = periods;
     }
 
-    /** 특정 기간 잔액(대기중 신청 포함) 응답. 없으면 0 기반 응답. */
-    @Transactional
+    /**
+     * 특정 기간 잔액(대기중 신청 포함) 응답. 잔액 행이 없으면 만들지 않고 0 기반으로 보여 준다(조회만으로 행이 생기지 않게).
+     * 볼 수 있는 기간은 입사한 첫 기간부터 다음 기간까지다(신청 가능 범위도 다음 기간 끝까지). 그 밖은 INVALID_INPUT(점검 L22).
+     */
+    @Transactional(readOnly = true)
     public LeaveBalanceResponse getResponse(Long employeeId, int year) {
         LocalDate hireDate = hireDateOf(employeeId);
         LeavePolicy policy = policyService.getActivePolicy();
-        return response(employeeId, getOrCreate(employeeId, year), hireDate, policy,
-                periods.currentYear(hireDate, policy));
+        int first = periods.firstYear(hireDate, policy);
+        int current = periods.currentYear(hireDate, policy);
+        if (year < first || year > current + 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "연차 잔액은 " + first + "년 기간부터 " + (current + 1) + "년 기간까지 볼 수 있습니다.");
+        }
+        LeaveBalance balance = find(employeeId, year).orElseGet(() -> new LeaveBalance(employeeId, year));
+        return response(employeeId, balance, hireDate, policy, current);
     }
 
-    /** 지난·지금 기간 잔액(최신순). 다음 기간 예약분은 지금 기간의 nextPeriodReserved 로 보여 준다. */
+    /**
+     * 지난·지금 기간 잔액(최신순). 다음 기간 예약분은 지금 기간의 nextPeriodReserved 로 보여 준다.
+     * 입사 전 기간의 행(예전에 연도 검사 없이 조회·부여해 생긴 빈 행)은 보이지 않는다.
+     */
     @Transactional(readOnly = true)
     public List<LeaveBalanceResponse> listResponses(Long employeeId) {
         LocalDate hireDate = hireDateOf(employeeId);
         LeavePolicy policy = policyService.getActivePolicy();
+        int first = periods.firstYear(hireDate, policy);
         int current = periods.currentYear(hireDate, policy);
         return balanceRepository.findByEmployeeIdOrderByYearDesc(employeeId).stream()
-                .filter(b -> b.getYear() <= current)
+                .filter(b -> b.getYear() >= first && b.getYear() <= current)
                 .map(b -> response(employeeId, b, hireDate, policy, current))
                 .toList();
     }

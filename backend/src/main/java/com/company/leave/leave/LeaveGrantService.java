@@ -32,6 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class LeaveGrantService {
 
     private static final Logger log = LoggerFactory.getLogger(LeaveGrantService.class);
+    /** 전 직원 부여({@link #grantAll})에 받는 가장 이른 연도. 리포트·공휴일 연도 범위의 아래 끝과 같다 */
+    static final int MIN_GRANT_YEAR = 2000;
 
     private final EmployeeRepository employeeRepository;
     private final LeaveBalanceRepository balanceRepository;
@@ -67,6 +69,12 @@ public class LeaveGrantService {
             // 미리 부여하면 지금 기간 잔여가 소멸 처리돼 버린다
             throw new BusinessException(ErrorCode.INVALID_INPUT, "아직 시작하지 않은 연차 기간은 부여할 수 없습니다.");
         }
+        int first = periods.firstYear(employee.getHireDate(), policy);
+        if (year < first) {
+            // 입사 전 기간에는 부여할 연차가 없다. 예전에는 1년·2010년 같은 값으로 빈 잔액 행이 생겼다(점검 L21)
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "입사 전 연차 기간은 부여할 수 없습니다. " + first + "년 기간부터 부여할 수 있습니다.");
+        }
         return grant(employee, year, policy);
     }
 
@@ -81,6 +89,13 @@ public class LeaveGrantService {
     /** 재직 중인 전 직원에게 year 에 시작한 연차 기간을 부여한다(관리 전용 계정 포함: 테스트용으로 휴가를 쓸 수 있다). */
     @Transactional
     public int grantAll(int year) {
+        // 올해보다 뒤에 시작하는 기간은 없고, 2000년 앞은 리포트·공휴일 연도 범위와 같이 받지 않는다(점검 L21).
+        // 범위 안이어도 직원마다 입사 전·아직 시작 전 기간은 아래에서 건너뛴다
+        int thisYear = LocalDate.now().getYear();
+        if (year < MIN_GRANT_YEAR || year > thisYear) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "연차 부여 연도는 " + MIN_GRANT_YEAR + "년부터 올해(" + thisYear + "년)까지 입력해 주세요.");
+        }
         LeavePolicy policy = policyService.getActivePolicy();
         int count = 0;
         for (Employee employee : employeeRepository.findByStatus(EmployeeStatus.ACTIVE)) {

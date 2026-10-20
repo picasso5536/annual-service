@@ -74,6 +74,11 @@ public class LeavePeriodCalculator {
         return yearOf(hireDate, LocalDate.now(), policy);
     }
 
+    /** 입사일이 속한 첫 연차 기간의 연도. 입사일을 모르면 지금 기간. 이보다 앞선 기간은 없다. */
+    public int firstYear(LocalDate hireDate, LeavePolicy policy) {
+        return hireDate != null ? yearOf(hireDate, hireDate, policy) : currentYear(null, policy);
+    }
+
     /**
      * year 기간에 부여할(또는 부여될 것으로 예상하는) 연차 일수. 이월분은 넣지 않는다.
      * 입사 첫 기간(1년 미만)은 오늘까지 쌓인 월차, 그 뒤 기간은 기간 시작일 기준 근속 연차.

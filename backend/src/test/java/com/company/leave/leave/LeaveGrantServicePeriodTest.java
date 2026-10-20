@@ -9,6 +9,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.repository.EmployeeRepository;
@@ -375,12 +376,50 @@ class LeaveGrantServicePeriodTest {
 
     @Test
     void 아직_시작하지_않은_기간은_일괄_부여하지_않는다() {
-        LeaveBalance 지금 = 사용(지금_기간, "16", "3");
+        // 입사 기념일이 내일이라 올해 시작하는 기간이 아직 시작 전(전 직원 부여는 올해까지만 받는다)
+        입사일(LocalDate.now().plusDays(1).minusYears(4));
+        int 지금 = PERIODS.currentYear(직원.getHireDate(), policy);
+        Assumptions.assumeTrue(지금 + 1 <= LocalDate.now().getYear(), "12월 31일에는 내일이 다음 해라 건너뜀");
+        LeaveBalance 지금_잔액 = 사용(지금, "16", "3");
 
-        assertThat(service.grantAll(지금_기간 + 1)).isZero();
+        assertThat(service.grantAll(지금 + 1)).isZero();
 
-        assertThat(balances).doesNotContainKey(지금_기간 + 1);
-        assertThat(지금.getExpired()).isZero();
+        assertThat(balances).doesNotContainKey(지금 + 1);
+        assertThat(지금_잔액.getExpired()).isZero();
+    }
+
+    @Test
+    @DisplayName("전 직원 부여는 2000년 앞이나 올해 뒤 연도를 받지 않고 잔액 행도 만들지 않는다")
+    void 전_직원_부여는_범위_밖_연도를_거부한다() {
+        int 올해 = LocalDate.now().getYear();
+
+        for (int year : new int[] {1999, 1, -5, 올해 + 1, 999999}) {
+            assertThatThrownBy(() -> service.grantAll(year))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(ex.getMessage()).isEqualTo("연차 부여 연도는 2000년부터 올해(" + 올해 + "년)까지 입력해 주세요.");
+                    });
+        }
+        assertThat(balances).isEmpty();
+    }
+
+    @Test
+    @DisplayName("특정 직원도 입사 전 기간은 부여하지 않는다(예전에는 1년·2010년 같은 빈 잔액 행이 생겼다)")
+    void 특정_직원도_입사_전_기간은_부여할_수_없다() {
+        int 첫_기간 = PERIODS.firstYear(입사, policy);
+
+        for (int year : new int[] {첫_기간 - 1, 1, -5}) {
+            assertThatThrownBy(() -> service.grantForEmployee(10L, year))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(ex.getMessage()).isEqualTo(
+                                "입사 전 연차 기간은 부여할 수 없습니다. " + 첫_기간 + "년 기간부터 부여할 수 있습니다.");
+                    });
+        }
+        assertThat(balances).isEmpty();
+
+        service.grantForEmployee(10L, 첫_기간); // 첫 기간은 된다
+        assertThat(balances).containsKey(첫_기간);
     }
 
     @Test
