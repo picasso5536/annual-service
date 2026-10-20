@@ -3,9 +3,13 @@ package com.company.leave.realtime;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -29,6 +33,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 연결은 {@link #TIMEOUT} 마다 끊고 브라우저가 다시 연결한다(그때 세션 사용 시각이 갱신된다).
  * 서버를 끌 때는 웹 서버가 진행 중인 요청을 기다리기 전에 먼저 연결을 닫는다(SmartLifecycle, 가장 먼저 멈춤):
  * 열린 탭 때문에 종료가 늦어져 컨테이너가 강제 종료되지 않게.
+ * 직원 한 명의 연결은 {@link #MAX_PER_EMPLOYEE} 개까지다. 넘으면 그 직원의 가장 오래된 연결에 "replaced" 를 보내고 닫는다
+ * (보안 점검 M6: 한 사람이 연결을 수천 개 열어 서버 자원을 묶어 둘 수 있었다). 화면은 그 탭이 다시 보일 때만 다시 연결한다.
  */
 @Component
 public class RealtimeHub implements SmartLifecycle {
@@ -37,10 +43,13 @@ public class RealtimeHub implements SmartLifecycle {
     static final Duration HEARTBEAT = Duration.ofSeconds(25);
     /** 끊겼을 때 브라우저가 다시 연결하기까지 기다리는 시간 */
     static final Duration RECONNECT = Duration.ofSeconds(3);
+    /** 직원 한 명의 최대 연결 수. 보통은 보이는 탭(창)마다 하나라 2~4개다(숨긴 탭은 끊는다) */
+    static final int MAX_PER_EMPLOYEE = 10;
 
     private static final Logger log = LoggerFactory.getLogger(RealtimeHub.class);
 
-    private final Map<Long, Set<SseEmitter>> connections = new ConcurrentHashMap<>();
+    /** 직원별 연결(먼저 연결한 것부터). 한 직원의 묶음은 그 직원 키의 compute 안에서만 바꾼다 */
+    private final Map<Long, Deque<SseEmitter>> connections = new ConcurrentHashMap<>();
     private volatile boolean running;
     private final ScheduledExecutorService sender = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "realtime-sender");
@@ -53,13 +62,21 @@ public class RealtimeHub implements SmartLifecycle {
         sender.scheduleAtFixedRate(this::heartbeat, HEARTBEAT.toSeconds(), HEARTBEAT.toSeconds(), TimeUnit.SECONDS);
     }
 
-    /** 이 직원의 새 연결. 연결되면 바로 "connected" 를 보내 응답을 시작한다. */
+    /**
+     * 이 직원의 새 연결. 연결되면 바로 "connected" 를 보내 응답을 시작한다.
+     * {@link #MAX_PER_EMPLOYEE} 개를 넘으면 그 직원의 가장 오래된 연결을 "replaced" 를 보낸 뒤 닫는다.
+     */
     public SseEmitter connect(Long employeeId) {
         SseEmitter emitter = new SseEmitter(TIMEOUT.toMillis());
-        // 추가도 compute 안에서: 같은 직원의 다른 연결이 끊기며 빈 묶음을 지우는 것과 겹쳐도 새 연결이 빠지지 않게
-        connections.compute(employeeId, (id, set) -> {
-            Set<SseEmitter> next = set != null ? set : ConcurrentHashMap.newKeySet();
-            next.add(emitter);
+        List<SseEmitter> replaced = new ArrayList<>();
+        // 추가와 밀어낼 연결 고르기를 한 compute 안에서: 같은 직원이 동시에 연결해도 상한을 넘지 않고,
+        // 다른 연결이 끊기며 빈 묶음을 지우는 것과 겹쳐도 새 연결이 빠지지 않게
+        connections.compute(employeeId, (id, deque) -> {
+            Deque<SseEmitter> next = deque != null ? deque : new ConcurrentLinkedDeque<>();
+            next.addLast(emitter);
+            while (next.size() > MAX_PER_EMPLOYEE) {
+                replaced.add(next.pollFirst());
+            }
             return next;
         });
         Runnable remove = () -> remove(employeeId, emitter);
@@ -71,6 +88,11 @@ public class RealtimeHub implements SmartLifecycle {
         emitter.onError(e -> remove.run());
         submit(() -> deliver(employeeId, emitter,
                 SseEmitter.event().name("connected").data("").reconnectTime(RECONNECT.toMillis())));
+        // 밀려난 연결: 화면이 스스로 다시 연결하지 않게 "replaced" 를 먼저 보내고 닫는다(보내기 스레드에서, 한 연결에 동시에 쓰지 않게)
+        replaced.forEach(old -> submit(() -> {
+            deliver(employeeId, old, SseEmitter.event().name("replaced").data(""));
+            complete(old);
+        }));
         return emitter;
     }
 
@@ -81,14 +103,13 @@ public class RealtimeHub implements SmartLifecycle {
      */
     public void broadcast(String origin) {
         String data = payload(origin);
-        submit(() -> connections.forEach((id, set) -> set.forEach(e -> deliver(id, e, change(data)))));
+        submit(() -> connections.forEach((id, deque) -> deque.forEach(e -> deliver(id, e, change(data)))));
     }
 
     /** 한 사람(의 모든 탭·기기)에게만 "바뀜" 신호. */
     public void sendTo(Long employeeId, String origin) {
         String data = payload(origin);
-        submit(() -> connections.getOrDefault(employeeId, Set.of())
-                .forEach(e -> deliver(employeeId, e, change(data))));
+        submit(() -> connectionsOf(employeeId).forEach(e -> deliver(employeeId, e, change(data))));
     }
 
     /**
@@ -96,20 +117,21 @@ public class RealtimeHub implements SmartLifecycle {
      * 화면은 로그인 상태를 확인해, 끊겼으면 로그인 화면으로 가고 아직 살아 있으면(비밀번호를 바꾼 그 브라우저) 다시 연결한다.
      */
     public void signOut(Long employeeId) {
-        submit(() -> connections.getOrDefault(employeeId, Set.of()).forEach(e -> {
+        submit(() -> connectionsOf(employeeId).forEach(e -> {
             deliver(employeeId, e, SseEmitter.event().name("signed-out").data(""));
             remove(employeeId, e);
-            try {
-                e.complete();
-            } catch (RuntimeException ignored) {
-                // 이미 끝난 연결
-            }
+            complete(e);
         }));
     }
 
     /** 지금 연결 수(점검·테스트용). */
     public int connectionCount() {
-        return connections.values().stream().mapToInt(Set::size).sum();
+        return connections.values().stream().mapToInt(Collection::size).sum();
+    }
+
+    /** 이 직원의 지금 연결 수(테스트용). */
+    int connectionCount(Long employeeId) {
+        return connectionsOf(employeeId).size();
     }
 
     @Override
@@ -136,14 +158,21 @@ public class RealtimeHub implements SmartLifecycle {
     }
 
     private void closeAll() {
-        connections.values().forEach(set -> set.forEach(e -> {
-            try {
-                e.complete();
-            } catch (RuntimeException ignored) {
-                // 이미 끝난 연결
-            }
-        }));
+        connections.values().forEach(deque -> deque.forEach(RealtimeHub::complete));
         connections.clear();
+    }
+
+    private Collection<SseEmitter> connectionsOf(Long employeeId) {
+        Deque<SseEmitter> deque = connections.get(employeeId);
+        return deque != null ? deque : List.of();
+    }
+
+    private static void complete(SseEmitter emitter) {
+        try {
+            emitter.complete();
+        } catch (RuntimeException ignored) {
+            // 이미 끝난 연결
+        }
     }
 
     /** 보내기 전용 스레드에 맡긴다. 종료 중이라 받지 않으면 버린다(신호는 다음 연결 때 새로 불러오면 된다). */
@@ -156,7 +185,7 @@ public class RealtimeHub implements SmartLifecycle {
     }
 
     private void heartbeat() {
-        connections.forEach((id, set) -> set.forEach(e -> deliver(id, e, SseEmitter.event().comment("ping"))));
+        connections.forEach((id, deque) -> deque.forEach(e -> deliver(id, e, SseEmitter.event().comment("ping"))));
     }
 
     private static SseEmitter.SseEventBuilder change(String data) {
@@ -180,9 +209,9 @@ public class RealtimeHub implements SmartLifecycle {
     }
 
     private void remove(Long employeeId, SseEmitter emitter) {
-        connections.computeIfPresent(employeeId, (id, set) -> {
-            set.remove(emitter);
-            return set.isEmpty() ? null : set;
+        connections.computeIfPresent(employeeId, (id, deque) -> {
+            deque.remove(emitter);
+            return deque.isEmpty() ? null : deque;
         });
     }
 }
