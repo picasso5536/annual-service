@@ -103,8 +103,6 @@ function PersonalSection() {
   const dDay = nextStart ? daysFromToday(nextStart) : null;
   const pending = data?.pendingCount ?? 0;
   const team = data?.teamOnLeaveToday ?? 0;
-  // 결재 대기 카드: 결재할 수 있는 사람은 결재함, 아니면 내 휴가(결재함에 들어갈 수 없다)
-  const canApprove = useAuthStore((s) => s.hasAnyRole("TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"));
   // 이번 기간에 쓸 수 있는 연차: 부여 + 이월(지난 기간에 당겨쓴 연차가 있으면 이월이 음수라 그만큼 줄어든다)
   const granted = (b?.granted ?? 0) + (b?.carriedOver ?? 0);
   const borrowed = Math.max(-(b?.carriedOver ?? 0), 0);
@@ -128,7 +126,8 @@ function PersonalSection() {
         {/* 카드를 누르면 그 내용을 자세히 보는 화면으로 */}
         <Kpi icon={CalendarCheck2} label="잔여 연차" value={`${formatDays(b?.remaining)}일`} accent to="/my-leaves"
           sub={formatGrantSummary({ granted: b?.granted ?? 0, carriedOver: b?.carriedOver ?? 0 })} />
-        <Kpi icon={Inbox} label="결재 대기" value={`${pending}건`} to={canApprove ? "/approvals" : "/my-leaves"}
+        {/* 결재 대기 = 내 신청 중 승인 대기 건수라 누구든 내 휴가로(팀장도 결재함이 아니라). 왼쪽 메뉴 아래 카드와 같다 */}
+        <Kpi icon={Inbox} label="결재 대기" value={`${pending}건`} to="/my-leaves"
           sub={pending > 0 ? <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-amber-500" />내 새 신청 승인 대기</> : "대기 중인 새 신청이 없어요"} />
         <Kpi icon={CalendarClock} label="기산일 D-DAY" valueClassName="text-primary"
           to={nextStart ? `/calendar?date=${nextStart}` : "/calendar"}
