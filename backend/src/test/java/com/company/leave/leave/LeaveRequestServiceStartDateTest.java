@@ -127,6 +127,7 @@ class LeaveRequestServiceStartDateTest {
         lenient().when(policy.isNextPeriodReservationEnabled()).thenReturn(true);
         lenient().when(policy.allows(any())).thenReturn(true);
         lenient().when(balanceService.getOrCreate(anyLong(), anyInt())).thenReturn(new LeaveBalance(10L, 2027));
+        lenient().when(balanceService.remainingWithoutCreating(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
         lenient().when(requestRepository.sumPendingDeductedDays(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
     }
 

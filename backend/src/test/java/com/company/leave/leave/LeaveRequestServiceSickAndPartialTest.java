@@ -144,6 +144,8 @@ class LeaveRequestServiceSickAndPartialTest {
         lenient().when(policy.isAllowNegative()).thenReturn(true);
         lenient().when(policy.isNextPeriodReservationEnabled()).thenReturn(true);
         lenient().when(balanceService.getOrCreate(anyLong(), anyInt())).thenReturn(balance);
+        lenient().when(balanceService.remainingWithoutCreating(anyLong(), anyInt()))
+                .thenAnswer(inv -> balance.remaining());
         lenient().when(requestRepository.sumPendingDeductedDays(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
         lenient().when(requestRepository.save(any(LeaveRequest.class))).thenAnswer(inv -> {
             LeaveRequest r = inv.getArgument(0);

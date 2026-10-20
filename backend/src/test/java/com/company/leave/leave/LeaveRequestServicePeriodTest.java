@@ -115,6 +115,10 @@ class LeaveRequestServicePeriodTest {
         lenient().when(requestRepository.sumPendingDeductedDays(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
         lenient().when(balanceService.getOrCreate(anyLong(), anyInt())).thenAnswer(inv ->
                 balances.computeIfAbsent(inv.<Integer>getArgument(1), y -> new LeaveBalance(10L, y)));
+        // 미리보기는 행을 만들지 않고 본다(없으면 빈 행과 같은 0)
+        lenient().when(balanceService.remainingWithoutCreating(anyLong(), anyInt())).thenAnswer(inv ->
+                Optional.ofNullable(balances.get(inv.<Integer>getArgument(1)))
+                        .orElseGet(() -> new LeaveBalance(10L, inv.<Integer>getArgument(1))).remaining());
         lenient().when(balanceService.find(anyLong(), anyInt()))
                 .thenAnswer(inv -> Optional.ofNullable(balances.get(inv.<Integer>getArgument(1))));
         lenient().when(requestRepository.save(any(LeaveRequest.class))).thenAnswer(inv -> {

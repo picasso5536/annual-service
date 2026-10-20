@@ -131,6 +131,17 @@ public class LeaveBalanceService {
                 .orElseGet(() -> balanceRepository.save(new LeaveBalance(employeeId, year)));
     }
 
+    /**
+     * 남은 연차를 잔액 행을 만들지 않고 본다(신청 미리보기용). 행이 없으면 {@link #getOrCreate} 가 만들 빈 행과 같은 값이라
+     * 미리보기 숫자가 실제 신청 때와 같다. 조회(GET)만으로 아무 연도의 잔액 행이 생기지 않게 한다(2026-10-14 점검 L14).
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal remainingWithoutCreating(Long employeeId, int year) {
+        return find(employeeId, year)
+                .orElseGet(() -> new LeaveBalance(employeeId, year))
+                .remaining();
+    }
+
     /** 잔액 행을 만들지 않고 찾는다(아직 시작 전인 기간의 예약 한도 계산 등). */
     @Transactional(readOnly = true)
     public Optional<LeaveBalance> find(Long employeeId, int year) {

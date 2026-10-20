@@ -270,8 +270,10 @@ public class LeaveRequestService {
         // 시작일이 속한 연차 기간. 기산일을 걸치면 기산일부터의 날짜분은 다음 기간에서 뺀다(nextPeriodDeduction)
         int appliedYear = periods.yearOf(employee.getHireDate(), start, policy);
 
+        // 미리보기는 잔액 행을 만들지 않고 같은 값으로 계산한다(persist=false). 실제 신청은 지금처럼 만든다
+        boolean persist = !preview;
         BigDecimal forfeit = type.isRequiresAnnualExhausted()
-                ? requireAnnualExhausted(employeeId, appliedYear, type, false)
+                ? requireAnnualExhausted(employeeId, appliedYear, type, false, persist)
                 : BigDecimal.ZERO;
 
         // 실제 차감액 = 근무일수 × 휴가유형 deductDays (반차는 deductDays, 비차감 유형은 0)
@@ -281,7 +283,7 @@ public class LeaveRequestService {
         BigDecimal currentPart = deduction.subtract(nextPart);
 
         if (type.isDeductFromAnnual()) {
-            BigDecimal available = available(employee, appliedYear, policy)
+            BigDecimal available = available(employee, appliedYear, policy, persist)
                     .subtract(pendingOf(employeeId, appliedYear, extraPending));
             if (!policy.isAllowNegative()) {
                 if (isFuturePeriod(employee, appliedYear, policy)) {
@@ -291,7 +293,7 @@ public class LeaveRequestService {
                             "잔여 연차가 부족합니다. (차감 " + plain(currentPart) + "일 / 사용 가능 " + plain(available.max(BigDecimal.ZERO)) + "일)");
                 }
                 if (nextPart.signum() > 0) {
-                    BigDecimal nextAvailable = available(employee, appliedYear + 1, policy)
+                    BigDecimal nextAvailable = available(employee, appliedYear + 1, policy, persist)
                             .subtract(pendingOf(employeeId, appliedYear + 1, extraPending));
                     requireNextPeriodAvailable(employee, appliedYear + 1, nextPart, nextAvailable, policy, false);
                 }
@@ -351,7 +353,7 @@ public class LeaveRequestService {
      *
      * @param startDate 신청 예정 시작일(적용 연도 판단). 없으면 오늘
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public LeaveRequestDtos.Eligibility eligibility(Long employeeId, Long leaveTypeId, LocalDate startDate) {
         return eligibility(employeeId, leaveTypeId, startDate, null, null, null);
     }
@@ -364,14 +366,17 @@ public class LeaveRequestService {
      * @param hours         시간차의 시간 수(시간차 미리보기에 필요)
      * @param specialRuleId 경조사 규정(아직 안 골랐으면 null, 규정 일수 검사를 건너뛴다)
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public LeaveRequestDtos.Eligibility eligibility(Long employeeId, Long leaveTypeId, LocalDate startDate,
                                                    LocalDate endDate, Integer hours, Long specialRuleId) {
         return eligibility(employeeId, leaveTypeId, startDate, endDate, hours, specialRuleId, null);
     }
 
-    /** @param halfDayPart 0.5일 경조사 규정의 오전·오후(그 외 null) */
-    @Transactional
+    /**
+     * @param halfDayPart 0.5일 경조사 규정의 오전·오후(그 외 null)
+     * 조회 전용: 잔액 행이 없는 연도여도 만들지 않고 실제 신청과 같은 값(빈 행 = 0)으로 계산한다.
+     */
+    @Transactional(readOnly = true)
     public LeaveRequestDtos.Eligibility eligibility(Long employeeId, Long leaveTypeId, LocalDate startDate,
                                                    LocalDate endDate, Integer hours, Long specialRuleId,
                                                    HalfDayPart halfDayPart) {
@@ -383,7 +388,7 @@ public class LeaveRequestService {
         }
         Employee employee = employeeService.getEntity(employeeId);
         int year = periods.yearOf(employee.getHireDate(), startDate != null ? startDate : LocalDate.now(), policy);
-        BigDecimal remaining = available(employee, year, policy);
+        BigDecimal remaining = available(employee, year, policy, false);
         if (startDate != null && endDate != null) {
             return preview(employee, type, policy, startDate, endDate, hours, specialRuleId, halfDayPart, remaining,
                     Map.of());
@@ -392,7 +397,7 @@ public class LeaveRequestService {
             return new LeaveRequestDtos.Eligibility(true, null, remaining, BigDecimal.ZERO);
         }
         try {
-            BigDecimal forfeit = requireAnnualExhausted(employeeId, year, type, false);
+            BigDecimal forfeit = requireAnnualExhausted(employeeId, year, type, false, false);
             return new LeaveRequestDtos.Eligibility(true, null, remaining, forfeit);
         } catch (BusinessException ex) {
             return new LeaveRequestDtos.Eligibility(false, ex.getMessage(), remaining, BigDecimal.ZERO);
@@ -467,9 +472,9 @@ public class LeaveRequestService {
 
     /**
      * 여러 묶음 신청 미리보기({@link #createMany} 와 같은 순서·계산, 저장 안 함). 앞 묶음이 차감할 몫은 결재 대기에 더해
-     * 다음 묶음을 계산한다. 걸린 묶음에서 멈추고 그 날짜를 사유 앞에 붙인다.
+     * 다음 묶음을 계산한다. 걸린 묶음에서 멈추고 그 날짜를 사유 앞에 붙인다. 조회 전용(잔액 행을 만들지 않음).
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public LeaveRequestDtos.ManyEligibility eligibilityMany(Long employeeId, Long leaveTypeId, List<DateSpan> rawSpans,
                                                            Integer hours, Long specialRuleId, HalfDayPart halfDayPart) {
         List<DateSpan> spans;
@@ -489,7 +494,7 @@ public class LeaveRequestService {
         for (DateSpan span : spans) {
             int year = periods.yearOf(employee.getHireDate(), span.startDate(), policy);
             LeaveRequestDtos.Eligibility e = preview(employee, type, policy, span.startDate(), span.endDate(), hours,
-                    specialRuleId, halfDayPart, available(employee, year, policy), extraPending);
+                    specialRuleId, halfDayPart, available(employee, year, policy, false), extraPending);
             items.add(e);
             if (!e.allowed()) {
                 String reason = spans.size() > 1 ? span.label() + ": " + e.reason() : e.reason();
@@ -664,7 +669,7 @@ public class LeaveRequestService {
             BigDecimal nextPart = request.getNextPeriodDeductedDays();
             // 승인 시점 재검증: 그 사이 잔액이 줄어 초과되면 차단(동시 승인 over-spend 방지, @Version 과 병행)
             if (!policy.isAllowNegative()) {
-                BigDecimal available = available(applicant, year, policy);
+                BigDecimal available = available(applicant, year, policy, true);
                 if (isFuturePeriod(applicant, year, policy)) {
                     requireNextPeriodAvailable(applicant, year, deduction, available, policy, true);
                 } else if (deduction.compareTo(available) > 0) {
@@ -674,7 +679,7 @@ public class LeaveRequestService {
                 }
                 if (nextPart.signum() > 0) {
                     requireNextPeriodAvailable(applicant, year + 1, nextPart,
-                            available(applicant, year + 1, policy), policy, true);
+                            available(applicant, year + 1, policy, true), policy, true);
                 }
             }
             LeaveCharges.charge(balanceService, request);
@@ -683,7 +688,7 @@ public class LeaveRequestService {
         if (request.getLeaveType().isRequiresAnnualExhausted()) {
             // 신청 후 상황이 바뀌었을 수 있으므로 승인 시점에 조건을 다시 확인하고, 남은 연차(1일 미만)를 소멸
             Long employeeId = request.getEmployee().getId();
-            forfeited = requireAnnualExhausted(employeeId, request.getAppliedYear(), request.getLeaveType(), true);
+            forfeited = requireAnnualExhausted(employeeId, request.getAppliedYear(), request.getLeaveType(), true, true);
             if (forfeited.signum() > 0) {
                 balanceService.getOrCreate(employeeId, request.getAppliedYear()).forfeit(forfeited);
                 request.recordForfeit(forfeited);
@@ -1331,16 +1336,18 @@ public class LeaveRequestService {
      * 승인 기준 잔여 연차 1일 미만 + 결재 대기 중인 연차 차감 신청 없음. 신청과 승인 때 모두 확인한다.
      *
      * @param approving 승인 시점 확인이면 true(결재자에게 보이는 문구)
+     * @param persist   잔액 행이 없으면 만들지(신청·승인). 미리보기는 false: 만들지 않고 같은 값으로 본다
      * @return 승인 시 소멸될 남은 연차(0 이상 1 미만)
      */
-    private BigDecimal requireAnnualExhausted(Long employeeId, int year, LeaveType type, boolean approving) {
+    private BigDecimal requireAnnualExhausted(Long employeeId, int year, LeaveType type, boolean approving,
+                                              boolean persist) {
         // 아직 시작 전인 다음 기간 날짜면 그 기간에 부여될 연차(예상)로 따진다. 미래 잔액 행(부여 0)만 보면
         // 잔여 0 으로 보여 "1일 미만" 조건을 피해 갔다 — 다음 기간 날짜의 병가도 지금 기간과 똑같이 막는다
         Employee employee = employeeService.getEntity(employeeId);
         LeavePolicy policy = policyService.getActivePolicy();
         BigDecimal remaining = isFuturePeriod(employee, year, policy)
-                ? available(employee, year, policy)
-                : balanceService.getOrCreate(employeeId, year).remaining();
+                ? available(employee, year, policy, persist)
+                : remainingOf(employeeId, year, persist);
         if (remaining.compareTo(BigDecimal.ONE) >= 0) {
             throw new BusinessException(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED,
                     (approving ? "신청자의 " : "") + "잔여 연차가 " + plain(remaining) + "일 남아 있습니다. "
@@ -1382,11 +1389,13 @@ public class LeaveRequestService {
      * year 연차 기간에서 쓸 수 있는 연차(결재 대기는 빼지 않음). 지난·지금 기간은 잔액,
      * 아직 시작 전인 다음 기간은 예상 부여 일수(이월 제외, 지금 기간에 당겨쓴 연차는 뺌)에서 이미 승인된 예약분을 뺀 값.
      * 입사일이 없으면 기간을 예측할 수 없어 잔액으로 본다.
+     *
+     * @param persist 잔액 행이 없으면 만들지(신청·승인). 미리보기는 false
      */
-    private BigDecimal available(Employee employee, int year, LeavePolicy policy) {
+    private BigDecimal available(Employee employee, int year, LeavePolicy policy, boolean persist) {
         LocalDate hireDate = employee.getHireDate();
         if (hireDate == null || year <= periods.currentYear(hireDate, policy)) {
-            return balanceService.getOrCreate(employee.getId(), year).remaining();
+            return remainingOf(employee.getId(), year, persist);
         }
         // 지금 기간에 당겨쓴 연차(마이너스 잔여)가 있으면 그 기간이 시작될 때 갚으므로 예상치에서 미리 뺀다
         BigDecimal borrowed = balanceService.find(employee.getId(), year - 1)
@@ -1396,6 +1405,16 @@ public class LeaveRequestService {
         return balanceService.find(employee.getId(), year)
                 .map(b -> expected.subtract(b.getUsed()).subtract(b.getExpired()))
                 .orElse(expected);
+    }
+
+    /**
+     * 그 연도의 남은 연차. persist 면 잔액 행이 없을 때 만들고(지금까지와 같음), 아니면 만들지 않고
+     * 만들어질 빈 행과 같은 값으로 본다(미리보기: GET 이 행을 만들지 않게, 숫자는 실제 신청과 같게).
+     */
+    private BigDecimal remainingOf(Long employeeId, int year, boolean persist) {
+        return persist
+                ? balanceService.getOrCreate(employeeId, year).remaining()
+                : balanceService.remainingWithoutCreating(employeeId, year);
     }
 
     /** 아직 시작 전인 기간인지(다음 기간 예약). */
