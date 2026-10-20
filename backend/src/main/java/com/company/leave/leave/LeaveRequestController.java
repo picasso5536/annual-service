@@ -166,7 +166,7 @@ public class LeaveRequestController {
     @PostMapping("/{id}/cancel")
     public ApiResponse<LeaveRequestDtos.Response> cancel(
             @PathVariable Long id,
-            @RequestBody(required = false) LeaveRequestDtos.CancelRequest req) {
+            @Valid @RequestBody(required = false) LeaveRequestDtos.CancelRequest req) {
         String reason = req != null ? req.reason() : null;
         return ApiResponse.ok(leaveRequestService.cancel(id, SecurityUtils.currentEmployeeId(), reason));
     }

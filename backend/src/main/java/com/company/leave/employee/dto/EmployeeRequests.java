@@ -13,7 +13,7 @@ public final class EmployeeRequests {
     }
 
     public record Create(
-            @NotBlank @Email String email,
+            @NotBlank @Email @Size(max = 255) String email,
             @NotBlank @Size(max = 100) String name,
             Long departmentId,
             @Size(max = 50) String position,
@@ -25,7 +25,7 @@ public final class EmployeeRequests {
 
     /** email: 관리 전용 계정은 아이디(admin)가 바뀌지 않으므로 비워 보낸다. 그 외 직원은 필수. */
     public record Update(
-            @Email String email,
+            @Email @Size(max = 255) String email,
             @NotBlank @Size(max = 100) String name,
             Long departmentId,
             @Size(max = 50) String position,
