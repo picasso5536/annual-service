@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useConfirm } from "@/components/ui/confirm";
 import { useAuthStore } from "@/store/auth";
-import { changePasswordSchema, PASSWORD_RULE_HINT, type ChangePasswordValues } from "./passwordSchema";
+import { changePasswordSchema, type ChangePasswordValues } from "./passwordSchema";
+import { PasswordInput, PasswordRuleChecklist } from "./PasswordFields";
 
 /**
  * 내 비밀번호 변경 폼. 성공하면 서버가 현재 세션 ID 를 재발급하고 다른 기기 로그인을 종료한다.
@@ -33,6 +34,7 @@ export function ChangePasswordForm({
     handleSubmit,
     reset,
     setError,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ChangePasswordValues>({
     resolver: zodResolver(schema),
@@ -71,27 +73,18 @@ export function ChangePasswordForm({
       </div>
       <div className="space-y-2">
         <Label htmlFor="newPassword">새 비밀번호</Label>
-        <Input
+        <PasswordInput
           id="newPassword"
-          type="password"
           autoComplete="new-password"
-          aria-describedby="newPassword-hint"
+          aria-describedby="newPassword-rules"
           {...register("newPassword")}
         />
-        {errors.newPassword ? (
-          <p className="text-sm text-destructive">{errors.newPassword.message}</p>
-        ) : (
-          <p id="newPassword-hint" className="text-xs text-muted-foreground">{PASSWORD_RULE_HINT}</p>
-        )}
+        {errors.newPassword && <p className="text-sm text-destructive">{errors.newPassword.message}</p>}
+        <PasswordRuleChecklist id="newPassword-rules" password={watch("newPassword")} loginId={loginId ?? ""} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="confirmPassword">새 비밀번호 확인</Label>
-        <Input
-          id="confirmPassword"
-          type="password"
-          autoComplete="new-password"
-          {...register("confirmPassword")}
-        />
+        <PasswordInput id="confirmPassword" autoComplete="new-password" {...register("confirmPassword")} />
         {errors.confirmPassword && (
           <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>
         )}
