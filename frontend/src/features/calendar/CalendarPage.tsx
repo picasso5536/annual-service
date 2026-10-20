@@ -134,15 +134,16 @@ function withDepartment(title: string, department: string | undefined): string {
 }
 
 /**
- * 주(행) 높이의 최소값: 날짜 숫자(약 28px) + 일정 3줄(줄당 약 26px) + 여유.
+ * 주(행) 높이의 최소값: 날짜 숫자(실측 27px) + 일정 3줄(줄당 26px) + 1px. 여유를 더 두면 6주인 달은 5주 달이 딱 차는
+ * 화면에서도 최소값에 걸려 페이지가 스크롤됐다(1662×993 에서 114px → 37px 넘침).
  * 줄 수로 자르면 FullCalendar 가 칸 높이를 내용대로 나눠 "더보기"가 있는 주만 높아지므로 모든 주를 같은 높이로 고정한다.
  * 화면이 크면 달력이 화면 아래까지 차도록 이보다 높인다({@link fitRowHeight}).
  */
-const MIN_ROW_HEIGHT = 114;
+const MIN_ROW_HEIGHT = 106;
 /** 행 높이 상한(아주 큰 모니터에서 칸만 휑하게 커지지 않게) */
 const MAX_ROW_HEIGHT = 200;
 /** 날짜 숫자 자리와 일정 한 줄 높이(칸에 들어가는 줄 수 계산용) */
-const DAY_TOP_HEIGHT = 30;
+const DAY_TOP_HEIGHT = 28;
 const EVENT_ROW_HEIGHT = 26;
 /** 달력 아래에 남겨 둘 높이: 색 설명 줄 + 카드 아래 여백 + 화면 아래 여백 */
 const BELOW_CALENDAR = 32 + 16 + 32;
