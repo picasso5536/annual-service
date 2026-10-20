@@ -85,7 +85,7 @@ const VIEW_TABS: { key: ViewScope; label: string }[] = CALENDAR_VIEWS.map((v) =>
  * 보기 탭에 들어갈 일정인지. 공휴일은 모든 탭에 보이고, 블랙아웃 기간은 탭과 관계없이 따로 그린다.
  * <ul>
  *   <li>일정: 공통 일정만(회사 일정·팀 일정). 휴가는 빼고</li>
- *   <li>부서: 고른 부서(내 부서와 상위 부서 중 체크한 것) 직원의 휴가 + 그 부서 일정</li>
+ *   <li>부서: 고른 부서(내 부서·상위 부서, 팀장은 맡은 부서의 하위 부서까지 중 체크한 것) 직원의 휴가 + 그 부서 일정</li>
  *   <li>개인: 내 휴가</li>
  * </ul>
  */
@@ -101,7 +101,7 @@ function inView(e: CalendarEventDto, view: ViewScope, me: { id: number } | null,
   }
 }
 
-/** 부서 탭에서 체크한 부서(id 만 저장). 내 부서·상위 부서 중에서만 고른다 */
+/** 부서 탭에서 체크한 부서(id 만 저장). 내 부서·상위 부서(팀장은 맡은 부서의 하위 부서까지) 중에서만 고른다 */
 const DEPT_CHAIN_KEY = "annualLeave.calendarDeptIds";
 
 function readDeptIds(): number[] | null {
@@ -183,18 +183,38 @@ export default function CalendarPage() {
 
   const me = useAuthStore((s) => s.user);
 
-  // 부서 탭: 내 부서 → 상위 부서 순서. 처음엔 내 부서만 체크, 고른 것은 이 브라우저에 기억
+  // 부서 탭: 내 부서 → 상위 부서 순서. 부서를 맡은 팀장은 그 아래 하위 부서도 이어서 고를 수 있다
+  // (하위 부서 휴가도 결재할 수 있으니 일정도 볼 수 있게. 서버도 맡은 부서·하위의 부서 일정을 내려 준다).
+  // 처음엔 내 부서만 체크, 고른 것은 이 브라우저에 기억
   const { data: flatDepartments = [] } = useQuery({ queryKey: ["departments", "flat"], queryFn: departmentApi.flat });
   const deptChain = useMemo(() => {
     const byId = new Map(flatDepartments.map((d) => [d.id, d]));
-    const chain: { id: number; name: string }[] = [];
+    const chain: { id: number; name: string; lower?: boolean }[] = [];
+    const seen = new Set<number>();
     let d = me?.departmentId != null ? byId.get(me.departmentId) : undefined;
-    while (d && !chain.some((c) => c.id === d?.id)) {
+    while (d && !seen.has(d.id)) {
+      seen.add(d.id);
       chain.push({ id: d.id, name: d.name });
       d = d.parentId != null ? byId.get(d.parentId) : undefined;
     }
+    // 맡은 부서의 하위 부서(트리 순서, 고리가 있어도 멈춘다)
+    if (me) {
+      const children = (parentId: number) =>
+        flatDepartments
+          .filter((c) => c.parentId === parentId)
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ko"));
+      const addBelow = (parentId: number) => {
+        for (const c of children(parentId)) {
+          if (seen.has(c.id)) continue;
+          seen.add(c.id);
+          chain.push({ id: c.id, name: c.name, lower: true });
+          addBelow(c.id);
+        }
+      };
+      flatDepartments.filter((led) => led.leadId === me.id).forEach((led) => addBelow(led.id));
+    }
     return chain;
-  }, [flatDepartments, me?.departmentId]);
+  }, [flatDepartments, me]);
   const [pickedDeptIds, setPickedDeptIds] = useState<number[] | null>(readDeptIds);
   const deptIds = useMemo(() => {
     const inChain = new Set(deptChain.map((c) => c.id));
@@ -635,6 +655,7 @@ export default function CalendarPage() {
             />
             {d.name}
             {i === 0 && <span className="text-xs text-muted-foreground">(내 부서)</span>}
+            {d.lower && <span className="text-xs text-muted-foreground">(하위)</span>}
           </label>
         ))}
       </div>
