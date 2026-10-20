@@ -16,6 +16,18 @@ import org.springframework.data.repository.query.Param;
 public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long>,
         JpaSpecificationExecutor<LeaveRequest> {
 
+    /** 직원별 휴가 잠금({@link #lockEmployee})의 앞 키("LEAV"). 뒤 키는 직원 id. */
+    int EMPLOYEE_LOCK_CLASS = 0x4C454156;
+
+    /**
+     * 직원 한 명의 휴가 신청·강제 등록·승인을 한 번에 하나씩 하게 하는 PostgreSQL advisory lock.
+     * 트랜잭션이 끝날 때(커밋·롤백) 풀리고, 다른 트랜잭션이 같은 직원을 잡고 있으면 끝날 때까지 기다린다.
+     * 두 정수 키 형태라 한 정수 키 잠금(부서 구조·사용자 생성)과 겹치지 않는다.
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(:lockClass, :employeeKey)) AS locked",
+            nativeQuery = true)
+    long lockEmployee(@Param("lockClass") int lockClass, @Param("employeeKey") int employeeKey);
+
     /** 내 휴가: 신청한 때 최신순 */
     Page<LeaveRequest> findByEmployeeIdOrderByCreatedAtDescIdDesc(Long employeeId, Pageable pageable);
 
