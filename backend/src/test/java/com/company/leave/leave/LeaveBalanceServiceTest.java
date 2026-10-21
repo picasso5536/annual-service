@@ -249,6 +249,22 @@ class LeaveBalanceServiceTest {
         verify(balanceRepository, never()).save(org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    void 기간_정리로_소멸된_몫은_병가_승인으로_소멸시킨_몫을_뺀_값이다() {
+        LeaveBalance 지난기간 = 잔액(지금_기간 - 1, "15", "10");
+        지난기간.forfeit(BigDecimal.ONE); // 병가 승인으로 소멸
+        지난기간.expire(new BigDecimal("3")); // 기간이 끝나 소멸
+        when(requestRepository.sumForfeitedDays(10L, 지금_기간 - 1)).thenReturn(BigDecimal.ONE);
+
+        assertThat(service.settledExpired(지난기간)).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void 소멸된_연차가_없으면_조회하지_않고_0이다() {
+        assertThat(service.settledExpired(잔액(지금_기간 - 1, "15", "15"))).isZero();
+        verify(requestRepository, never()).sumForfeitedDays(anyLong(), anyInt());
+    }
+
     // --- helpers ---
 
     private static Employee 직원(Long id, String name, LocalDate hireDate) {

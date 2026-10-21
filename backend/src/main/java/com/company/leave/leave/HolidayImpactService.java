@@ -14,6 +14,7 @@ import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.notification.NotificationService;
 import com.company.leave.policy.PolicyService;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -152,11 +153,15 @@ public class HolidayImpactService {
         // 신청 건의 실제 단위(종일 종류를 반차로 신청했으면 반차)로 다시 계산
         BigDecimal newDays = workdayCalculator.computeLeaveDays(
                 request.getStartDate(), request.getEndDate(), request.getPortion(), holidays, hours);
-        BigDecimal newDeducted = workdayCalculator.deductionFor(type, newDays);
+        // 차감은 지금 종류 설정이 아니라 신청 때 정해 저장한 하루당 차감으로 다시 계산한다. 그 사이 종류의 차감 방식·
+        // 일당 차감이 바뀌어도 승인 때 뺀 양과 취소 때 돌려줄 양이 어긋나지 않게(2026-10-21 오류 분석 H3)
+        BigDecimal newDeducted = atStoredRate(oldDeducted, oldDays, newDays);
         // 기산일을 걸친 휴가는 다음 기간 몫도 다시 나눈다
         BigDecimal oldNext = request.getNextPeriodDeductedDays();
-        BigDecimal newNext = periods.nextPeriodDeduction(request.getEmployee().getHireDate(), request.getAppliedYear(),
-                type, request.getStartDate(), request.getEndDate(), holidays, hours, policyService.getActivePolicy());
+        BigDecimal newNext = request.getPortion() != DayPortion.FULL ? BigDecimal.ZERO
+                : atStoredRate(oldDeducted, oldDays, BigDecimal.valueOf(periods.nextPeriodWorkdays(
+                        request.getEmployee().getHireDate(), request.getAppliedYear(), request.getStartDate(),
+                        request.getEndDate(), holidays, policyService.getActivePolicy())));
         if (newDays.compareTo(oldDays) == 0 && newDeducted.compareTo(oldDeducted) == 0
                 && newNext.compareTo(oldNext) == 0) {
             return null;
@@ -208,6 +213,14 @@ public class HolidayImpactService {
         } else {
             write.run();
         }
+    }
+
+    /** 저장된 차감의 하루당 비율(oldDeducted / oldDays)로 본 days 일의 차감액. 차감이 없던 휴가는 0. */
+    private static BigDecimal atStoredRate(BigDecimal oldDeducted, BigDecimal oldDays, BigDecimal days) {
+        if (oldDeducted.signum() <= 0 || oldDays.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return oldDeducted.multiply(days).divide(oldDays, 3, RoundingMode.HALF_UP);
     }
 
     private static String plain(BigDecimal value) {

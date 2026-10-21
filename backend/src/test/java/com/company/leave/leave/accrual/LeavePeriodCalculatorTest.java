@@ -112,6 +112,30 @@ class LeavePeriodCalculatorTest {
             assertThat(periods.period(LocalDate.of(2020, 9, 1), 2026, fiscal).end())
                     .isEqualTo(LocalDate.of(2027, 3, 31));
         }
+
+        @Test
+        void 회계연도_도중_입사한_첫_기간은_남은_기간에_비례해_부여한다() {
+            LeavePolicy fiscal = fiscalPolicy(1, 1);
+            LocalDate 입사 = LocalDate.of(2026, 7, 1);
+
+            // 15일 × 184일(7/1~12/31) / 365일 = 7.56 → 7.6. 기간 시작(1/1)을 기준으로 보면 입사 전이라 0이었다
+            assertThat(periods.entitlement(입사, 2026, fiscal)).isEqualByComparingTo("7.6");
+            assertThat(periods.entitlement(입사, 2027, fiscal)).isEqualByComparingTo("15");
+        }
+
+        @Test
+        void 회계연도_기간_시작일에_입사하면_그_기간은_기본_연차_전부다() {
+            LeavePolicy fiscal = fiscalPolicy(4, 1);
+
+            assertThat(periods.entitlement(LocalDate.of(2026, 4, 1), 2026, fiscal)).isEqualByComparingTo("15");
+        }
+
+        @Test
+        void 회계연도_입사_전_기간은_0일이다() {
+            LeavePolicy fiscal = fiscalPolicy(1, 1);
+
+            assertThat(periods.entitlement(LocalDate.of(2026, 7, 1), 2025, fiscal)).isZero();
+        }
     }
 
     @Nested

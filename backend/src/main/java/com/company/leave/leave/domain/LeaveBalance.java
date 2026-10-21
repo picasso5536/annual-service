@@ -86,6 +86,11 @@ public class LeaveBalance extends BaseTimeEntity {
         this.expired = this.expired.add(days);
     }
 
+    /** 기간 정리 때 소멸시킨 연차 중 days 만큼 되살림(정리된 지난 기간 날짜의 휴가를 늦게 등록할 때). */
+    public void reclaimExpired(BigDecimal days) {
+        this.expired = this.expired.subtract(days);
+    }
+
     /** 남은 연차 전부 소멸(오래된 기간 정리). */
     public void expireRemaining() {
         expire(remaining());

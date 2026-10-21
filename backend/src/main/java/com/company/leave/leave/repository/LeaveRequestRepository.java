@@ -82,6 +82,14 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
             """)
     BigDecimal sumPendingDeductedDays(@Param("employeeId") Long employeeId, @Param("year") int year);
 
+    /** 그 기간(applied_year)에서 병가·공가 승인으로 소멸시킨 연차 합계. 그 휴가가 취소되면 0으로 돌아가 빠진다. */
+    @Query("""
+            select coalesce(sum(r.forfeitedDays), 0)
+            from LeaveRequest r
+            where r.employee.id = :employeeId and r.appliedYear = :year
+            """)
+    BigDecimal sumForfeitedDays(@Param("employeeId") Long employeeId, @Param("year") int year);
+
     /** 경조사 규정 사용 횟수: 그 직원이 [from, to] 에 시작한, 주어진 상태의 그 규정 신청 수(연간 사용 횟수 검사용). */
     @Query("""
             select count(r) from LeaveRequest r

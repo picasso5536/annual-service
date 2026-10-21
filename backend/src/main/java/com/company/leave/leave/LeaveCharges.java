@@ -1,5 +1,6 @@
 package com.company.leave.leave;
 
+import com.company.leave.leave.domain.LeaveBalance;
 import com.company.leave.leave.domain.LeaveRequest;
 import java.math.BigDecimal;
 
@@ -21,10 +22,26 @@ final class LeaveCharges {
             return;
         }
         Long employeeId = request.getEmployee().getId();
-        balances.getOrCreate(employeeId, request.getAppliedYear()).addUsed(request.getCurrentPeriodDeductedDays());
+        addUsed(balances, employeeId, request.getAppliedYear(), request.getCurrentPeriodDeductedDays());
         if (request.getNextPeriodDeductedDays().signum() > 0) {
-            balances.getOrCreate(employeeId, request.getAppliedYear() + 1).addUsed(request.getNextPeriodDeductedDays());
+            addUsed(balances, employeeId, request.getAppliedYear() + 1, request.getNextPeriodDeductedDays());
         }
+    }
+
+    /**
+     * 사용분을 더한다. 이미 정리된 지난 기간이면 남은 연차로 모자라는 만큼을 기간이 끝나 소멸시킨 몫에서 먼저 되살려 쓴다.
+     * 그러지 않으면 소멸된 연차에 더해 이번 기간에서 마이너스 상환으로 한 번 더 빠진다.
+     */
+    private static void addUsed(LeaveBalanceService balances, Long employeeId, int year, BigDecimal days) {
+        LeaveBalance balance = balances.getOrCreate(employeeId, year);
+        BigDecimal shortfall = days.subtract(balance.remaining().max(BigDecimal.ZERO));
+        if (shortfall.signum() > 0 && year < balances.currentYear(employeeId)) {
+            BigDecimal reclaim = shortfall.min(balances.settledExpired(balance));
+            if (reclaim.signum() > 0) {
+                balance.reclaimExpired(reclaim);
+            }
+        }
+        balance.addUsed(days);
     }
 
     /** 승인 때 뺀 것 전부 환원(취소). */

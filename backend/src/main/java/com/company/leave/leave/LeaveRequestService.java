@@ -748,7 +748,8 @@ public class LeaveRequestService {
                         .toList(),
                 request.getPortion(), request.halfSide(), request.getDays());
 
-        if (request.getLeaveType().isDeductFromAnnual()) {
+        // 신청 때 정해 저장한 차감액으로 판단한다. 그 사이 종류의 차감 방식이 바뀌어도 승인·취소가 같은 양을 쓰게
+        if (request.getDeductedDays().signum() > 0) {
             LeavePolicy policy = policyService.getActivePolicy();
             Employee applicant = request.getEmployee();
             int year = request.getAppliedYear();
@@ -785,9 +786,8 @@ public class LeaveRequestService {
      * @param auto     자동 승인이면 true(신청에 자동 승인 표시)
      */
     private void confirmApproval(LeaveRequest request, Employee approver, BigDecimal forfeited, boolean auto) {
-        if (request.getLeaveType().isDeductFromAnnual()) {
-            LeaveCharges.charge(balanceService, request);
-        }
+        // 저장된 차감액만큼 뺀다(0이면 아무것도 안 함). 취소 때 돌려주는 양과 같다
+        LeaveCharges.charge(balanceService, request);
         if (forfeited.signum() > 0) {
             balanceService.getOrCreate(request.getEmployee().getId(), request.getAppliedYear()).forfeit(forfeited);
             request.recordForfeit(forfeited);
@@ -1768,8 +1768,15 @@ public class LeaveRequestService {
      */
     private BigDecimal available(Employee employee, int year, LeavePolicy policy, boolean persist) {
         LocalDate hireDate = employee.getHireDate();
-        if (hireDate == null || year <= periods.currentYear(hireDate, policy)) {
-            return remainingOf(employee.getId(), year, persist);
+        int current = periods.currentYear(hireDate, policy);
+        if (hireDate == null || year <= current) {
+            BigDecimal remaining = remainingOf(employee.getId(), year, persist);
+            if (year < current) {
+                // 이미 정리된 지난 기간: 기간이 끝나 소멸시킨 몫도 쓸 수 있다(늦게 등록하면 그 몫에서 먼저 쓴다, LeaveCharges)
+                remaining = remaining.add(balanceService.find(employee.getId(), year)
+                        .map(balanceService::settledExpired).orElse(BigDecimal.ZERO));
+            }
+            return remaining;
         }
         // 지금 기간에 당겨쓴 연차(마이너스 잔여)가 있으면 그 기간이 시작될 때 갚으므로 예상치에서 미리 뺀다
         BigDecimal borrowed = balanceService.find(employee.getId(), year - 1)

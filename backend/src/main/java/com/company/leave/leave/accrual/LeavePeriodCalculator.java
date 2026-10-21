@@ -110,6 +110,11 @@ public class LeavePeriodCalculator {
             LocalDate today = LocalDate.now();
             return today.isBefore(period.end()) ? today : period.end();
         }
+        if (policy.getGrantBasis() == GrantBasis.FISCAL_YEAR
+                && period.start().isBefore(hireDate) && !hireDate.isAfter(period.end())) {
+            // 회계연도 도중 입사한 첫 기간: 기간 시작일은 입사 전이라 0이 되므로 입사일 기준(남은 기간 비례)으로 본다
+            return hireDate;
+        }
         return period.start();
     }
 
@@ -133,5 +138,18 @@ public class LeavePeriodCalculator {
         LocalDate from = start.isAfter(nextStart) ? start : nextStart;
         BigDecimal days = workdayCalculator.computeLeaveDays(from, end, type, holidays, hours);
         return workdayCalculator.deductionFor(type, days);
+    }
+
+    /**
+     * 휴가 중 다음 연차 기간(기산일 이후)에 속한 근무일 수. 기간을 넘지 않으면 0.
+     * 반차·시간차는 하루짜리라 기간을 넘지 않는다.
+     */
+    public int nextPeriodWorkdays(LocalDate hireDate, int appliedYear, LocalDate start, LocalDate end,
+                                  Set<LocalDate> holidays, LeavePolicy policy) {
+        LocalDate nextStart = startOf(hireDate, appliedYear + 1, policy);
+        if (end.isBefore(nextStart)) {
+            return 0;
+        }
+        return workdayCalculator.countWorkdays(start.isAfter(nextStart) ? start : nextStart, end, holidays);
     }
 }

@@ -323,6 +323,38 @@ class HolidayImpactServiceTest {
 
     // --- 테스트 데이터 ---
 
+    @Test
+    void 승인_뒤_종류의_하루당_차감이_바뀌어도_재계산은_신청_때_차감으로_해서_취소_환원이_뺀_양을_넘지_않는다() {
+        // 월~금 5일 승인(5일 차감) → 관리자가 일당 차감 1 → 2 → 월요일 공휴일
+        LeaveRequest request = 승인된_휴가(연차, MON, MON.plusDays(4), "5", "5");
+        balance.addUsed(new BigDecimal("5"));
+        ReflectionTestUtils.setField(연차, "deductDays", new BigDecimal("2.0"));
+
+        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
+
+        assertThat(request.getDays()).isEqualByComparingTo("4");
+        assertThat(request.getDeductedDays()).isEqualByComparingTo("4"); // 지금 설정(2)이면 8일이 됐다
+        assertThat(summary.restoredDays()).isEqualByComparingTo("1");
+        assertThat(balance.getUsed()).isEqualByComparingTo("4");
+
+        LeaveCharges.restore(balanceService, request); // 나중에 취소
+
+        assertThat(balance.getUsed()).isZero(); // 뺀 5일 = 공휴일 환원 1일 + 취소 환원 4일
+    }
+
+    @Test
+    void 승인_뒤_종류가_연차와_무관으로_바뀌어도_공휴일_재계산은_하루치만_돌려준다() {
+        LeaveRequest request = 승인된_휴가(연차, MON, MON.plusDays(2), "3", "3");
+        balance.addUsed(new BigDecimal("3"));
+        ReflectionTestUtils.setField(연차, "annualDeductionMode",
+                com.company.leave.leave.domain.AnnualDeductionMode.NONE);
+
+        service.applyNewHolidays(새_공휴일);
+
+        assertThat(request.getDeductedDays()).isEqualByComparingTo("2"); // 지금 설정(차감 안 함)이면 0이 돼 3일 모두 돌려줬다
+        assertThat(balance.getUsed()).isEqualByComparingTo("2");
+    }
+
     private LeaveRequest 휴가(LeaveType type, LocalDate start, LocalDate end, String days, String deducted) {
         Employee employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(employee, "id", 1L);

@@ -157,6 +157,20 @@ public class LeaveBalanceService {
                 .remaining();
     }
 
+    /**
+     * 이미 정리된 지난 기간에서 기간이 끝나 소멸시킨 연차(병가·공가 승인으로 소멸시킨 몫은 뺀다).
+     * 그 기간 날짜의 휴가를 늦게 등록하면 이 몫에서 먼저 되돌려 쓴다: 소멸된 연차와 이번 기간 상환으로 두 번 빠지지 않게
+     * (2026-10-21 오류 분석 H2). 지금·다음 기간인지는 호출하는 쪽이 판단한다.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal settledExpired(LeaveBalance balance) {
+        if (balance.getExpired().signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal forfeited = requestRepository.sumForfeitedDays(balance.getEmployeeId(), balance.getYear());
+        return balance.getExpired().subtract(forfeited).max(BigDecimal.ZERO);
+    }
+
     /** 잔액 행을 만들지 않고 찾는다(아직 시작 전인 기간의 예약 한도 계산 등). */
     @Transactional(readOnly = true)
     public Optional<LeaveBalance> find(Long employeeId, int year) {

@@ -127,6 +127,71 @@ class LeaveChargesTest {
         assertThat(balances.get(2027).getUsed()).isZero();
     }
 
+    @Test
+    void 정리된_지난_기간에_늦게_등록하면_소멸된_몫에서_먼저_되살려_쓴다() {
+        // 2025 기간: 15일 중 12일 사용, 기간이 끝나 3일 소멸. 지금은 2026 기간
+        LeaveBalance 지난기간 = 잔액(2025, "15", "12");
+        지난기간.expire(new BigDecimal("3"));
+        지금은(2026);
+
+        LeaveCharges.charge(balanceService, 휴가(연차, "1", 2025, "0"));
+
+        assertThat(지난기간.getUsed()).isEqualByComparingTo("13");
+        assertThat(지난기간.getExpired()).isEqualByComparingTo("2");
+        assertThat(지난기간.remaining()).isZero(); // 마이너스가 아니라 이번 기간에서 갚을 것도 없다
+    }
+
+    @Test
+    void 지난_기간에_남겨_둔_연차가_있으면_그것부터_쓰고_모자란_만큼만_되살린다() {
+        LeaveBalance 지난기간 = 잔액(2025, "15", "12");
+        지난기간.expire(new BigDecimal("2")); // 결재 대기 1일 몫은 남겨 두고 소멸
+        지금은(2026);
+
+        LeaveCharges.charge(balanceService, 휴가(연차, "2", 2025, "0"));
+
+        assertThat(지난기간.getExpired()).isEqualByComparingTo("1");
+        assertThat(지난기간.remaining()).isZero();
+    }
+
+    @Test
+    void 되살릴_소멸분보다_많이_쓰면_나머지는_마이너스로_남는다() {
+        LeaveBalance 지난기간 = 잔액(2025, "15", "14");
+        지난기간.expire(BigDecimal.ONE);
+        지금은(2026);
+
+        LeaveCharges.charge(balanceService, 휴가(연차, "3", 2025, "0"));
+
+        assertThat(지난기간.getExpired()).isZero();
+        assertThat(지난기간.remaining()).isEqualByComparingTo("-2");
+    }
+
+    @Test
+    void 지금_기간은_소멸분을_되살리지_않는다() {
+        LeaveBalance 지금기간 = 잔액(2026, "15", "15");
+        지금기간.forfeit(BigDecimal.ONE); // 병가 승인으로 소멸
+        지금은(2026);
+
+        LeaveCharges.charge(balanceService, 휴가(연차, "1", 2026, "0"));
+
+        assertThat(지금기간.getExpired()).isEqualByComparingTo("1");
+        assertThat(지금기간.remaining()).isEqualByComparingTo("-2");
+        verify(balanceService, never()).settledExpired(org.mockito.ArgumentMatchers.any());
+    }
+
+    private LeaveBalance 잔액(int year, String granted, String used) {
+        LeaveBalance b = balances.computeIfAbsent(year, y -> new LeaveBalance(10L, y));
+        b.setGranted(new BigDecimal(granted));
+        b.addUsed(new BigDecimal(used));
+        return b;
+    }
+
+    /** 오늘이 속한 기간. 정리된 지난 기간의 소멸분은 병가 소멸 없이 전부 기간 정리로 생긴 것으로 본다. */
+    private void 지금은(int year) {
+        lenient().when(balanceService.currentYear(10L)).thenReturn(year);
+        lenient().when(balanceService.settledExpired(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> inv.<LeaveBalance>getArgument(0).getExpired());
+    }
+
     private LeaveRequest 휴가(LeaveType type, String deducted, int year, String nextPart) {
         LeaveRequest r = new LeaveRequest(직원, type, LocalDate.of(2027, 3, 12), LocalDate.of(2027, 3, 16),
                 new BigDecimal(deducted), new BigDecimal(deducted), year, "사유");

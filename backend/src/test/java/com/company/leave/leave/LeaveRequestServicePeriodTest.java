@@ -269,6 +269,39 @@ class LeaveRequestServicePeriodTest {
         assertThat(e.periodStart()).isEqualTo(기산일);
     }
 
+    @Test
+    void 정리된_지난_기간_날짜를_늦게_등록하면_소멸된_몫에서_빼고_마이너스로_넘기지_않는다() {
+        // 지난 기간: 15일 중 12일 사용, 기간이 끝나 3일 소멸(잔여 0). 인사가 그 기간 날짜 1일을 늦게 등록
+        LeaveBalance 지난기간 = 잔액(지금_기간 - 1);
+        지난기간.setGranted(new BigDecimal("15"));
+        지난기간.addUsed(new BigDecimal("12"));
+        지난기간.expire(new BigDecimal("3"));
+        lenient().when(balanceService.currentYear(10L)).thenReturn(지금_기간);
+        lenient().when(balanceService.settledExpired(any())).thenAnswer(inv -> inv.<LeaveBalance>getArgument(0).getExpired());
+        LocalDate 지난날 = 평일(기산일.minusYears(1).minusDays(10));
+
+        service.register(인사관리자.getId(), new LeaveRequestDtos.Register(10L, ANNUAL_ID, 지난날, 지난날, "늦은 등록", null, null));
+
+        assertThat(지난기간.getUsed()).isEqualByComparingTo("13");
+        assertThat(지난기간.getExpired()).isEqualByComparingTo("2"); // 3일 소멸 + 이번 기간 1일 상환이 아니라 2일 소멸
+        assertThat(지난기간.remaining()).isZero();
+    }
+
+    @Test
+    void 결재_대기_중에_종류가_연차와_무관으로_바뀌어도_승인은_신청_때_차감액을_빼고_취소하면_그만큼_돌려준다() {
+        LeaveRequest saved = 신청(금, 금);
+        ReflectionTestUtils.setField(연차, "annualDeductionMode",
+                com.company.leave.leave.domain.AnnualDeductionMode.NONE); // 관리자가 종류를 바꿈
+
+        service.approve(saved.getId(), 인사관리자.getId());
+
+        assertThat(잔액(지금_기간).getUsed()).isEqualByComparingTo("1"); // 안 빼고 취소 때 1일을 돌려주면 1일이 늘었다
+
+        service.cancel(saved.getId(), 인사관리자.getId(), "일정 변경");
+
+        assertThat(잔액(지금_기간).getUsed()).isZero();
+    }
+
     // --- helpers ---
 
     private LeaveBalance 잔액(int year) {
