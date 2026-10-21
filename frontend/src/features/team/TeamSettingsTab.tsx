@@ -122,30 +122,19 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
     return save.mutateAsync(current).then(() => true, () => false);
   });
 
-  // 인사관리자·위에 결재할 팀장이 없는 팀장: 본인 신청은 결재할 사람이 본인뿐이라 늘 자동 승인된다(2026-10-21)
-  const ownNotice = current.ownLeaveAutoApproved && (
-    <div className="rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
-      내 연차는 위에 결재할 팀장이 없어 설정과 상관없이 신청·취소 모두 바로 자동 승인됩니다.
-    </div>
-  );
-
   if (nothing) {
     return (
-      <div className="space-y-4">
-        {ownNotice}
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            다룰 수 있는 자동 승인 설정이 없습니다. 부서장으로 지정된 부서가 있어야 부서 설정이 보입니다.
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardContent className="py-8 text-center text-sm text-muted-foreground">
+          다룰 수 있는 자동 승인 설정이 없습니다. 부서장으로 지정된 부서가 있어야 부서 설정이 보입니다.
+        </CardContent>
+      </Card>
     );
   }
 
   return (
     <div className="space-y-4">
       {changedElsewhere && <ChangedElsewhereNotice onReload={reload} />}
-      {ownNotice}
 
       {current.departments.map((d) => (
         <SwitchCard
