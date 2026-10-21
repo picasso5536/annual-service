@@ -3,9 +3,13 @@ package com.company.leave.backup;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import java.time.Duration;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,9 +20,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class MaintenanceMode {
 
+    private static final Logger log = LoggerFactory.getLogger(MaintenanceMode.class);
+
     private final AtomicBoolean active = new AtomicBoolean();
     private final AtomicInteger inFlight = new AtomicInteger();
     private final AtomicInteger runningJobs = new AtomicInteger();
+    /** 점검이 끝나면 할 일({@link #runAfterEnd}) */
+    private final Queue<Runnable> afterEnd = new ConcurrentLinkedQueue<>();
 
     public boolean isActive() {
         return active.get();
@@ -31,6 +39,29 @@ public class MaintenanceMode {
 
     public void end() {
         active.set(false);
+        runAfterEndTasks();
+    }
+
+    /**
+     * 점검이 끝나면 한 번 할 일을 맡긴다(점검 중에 건너뛴 자동 작업을 자동화 탭에 남기기 등). 복원하는 동안 DB 에 쓰면
+     * 복원 내용과 부딪히므로 끝난 뒤로 미룬다. 점검 중이 아니면(그 사이 끝났으면) 바로 한다. 실패는 로그만 남긴다.
+     */
+    public void runAfterEnd(Runnable task) {
+        afterEnd.add(task);
+        if (!active.get()) {
+            runAfterEndTasks();
+        }
+    }
+
+    private void runAfterEndTasks() {
+        Runnable task;
+        while ((task = afterEnd.poll()) != null) {
+            try {
+                task.run();
+            } catch (RuntimeException ex) {
+                log.warn("점검이 끝난 뒤 할 일 실패: {}", ex.getMessage());
+            }
+        }
     }
 
     /**

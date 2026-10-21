@@ -59,14 +59,14 @@ class HolidayControllerTest {
         HolidaySyncService.SyncResult result = new HolidaySyncService.SyncResult(2027,
                 List.of(new HolidaySyncService.NamedDate(LocalDate.of(2027, 5, 3), "대체공휴일(노동절)")),
                 List.of(), List.of(), 1, BigDecimal.ONE);
-        when(syncService.sync(2027)).thenReturn(result);
+        when(syncService.syncManually(2027)).thenReturn(result);
 
         assertThat(controller.sync(2027).data()).isSameAs(result);
     }
 
     @Test
     void 공휴일_API가_실패하면_동기화_실패_오류와_원인을_함께_알린다() {
-        when(syncService.sync(2027)).thenThrow(new HolidayApiException("공휴일 API 오류 resultCode=22"));
+        when(syncService.syncManually(2027)).thenThrow(new HolidayApiException("공휴일 API 오류 resultCode=22"));
 
         assertThatThrownBy(() -> controller.sync(2027))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {

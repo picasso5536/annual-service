@@ -2,6 +2,8 @@ package com.company.leave.calendar.holiday;
 
 import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.repository.HolidayRepository;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.HolidayImpactService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -34,11 +37,15 @@ public class HolidaySyncService {
     private static final Logger log = LoggerFactory.getLogger(HolidaySyncService.class);
     /** holidays.name 컬럼 길이. */
     static final int NAME_MAX_LENGTH = 60;
+    static final String ALREADY_RUNNING =
+            "공휴일 동기화가 이미 실행 중입니다(매일 00:10 작업이나 다른 관리자의 실행). 끝난 뒤 다시 실행해 주세요.";
 
     private final HolidayApiClient apiClient;
     private final HolidayRepository holidayRepository;
     private final HolidayImpactService impactService;
     private final TransactionTemplate transactionTemplate;
+    /** 동기화가 한 번에 하나만 돌게(자동·기동 시는 기다리고, 수동은 {@link #syncManually} 로 409) */
+    private final ReentrantLock syncLock = new ReentrantLock();
 
     public HolidaySyncService(HolidayApiClient apiClient,
                               HolidayRepository holidayRepository,
@@ -69,32 +76,60 @@ public class HolidaySyncService {
         return apiClient.isConfigured();
     }
 
-    /** 해당 연도 동기화. API 실패 시 HolidayApiException(DB 변경 없음). */
+    /**
+     * 해당 연도 동기화. API 실패 시 HolidayApiException(DB 변경 없음).
+     * 다른 동기화(00:10 작업·기동 시·다른 관리자)가 돌고 있으면 끝날 때까지 기다린다.
+     */
     public SyncResult sync(int year) {
         if (!apiClient.isConfigured()) {
             throw new HolidayApiException("공휴일 API 키(app.holiday-api.service-key)가 설정되지 않았습니다.");
         }
-        Map<LocalDate, String> fromApi = fetchYear(year); // 트랜잭션 밖: 전부 성공해야 다음 단계
-        SyncResult result = transactionTemplate.execute(status -> apply(year, fromApi));
-        log.info("공휴일 동기화 완료 {}년: 추가 {}건, 이름 변경 {}건, API에 없는 기존 날짜 {}건, 휴가 조정 {}건(환원 {}일)",
-                year, result.added().size(), result.renamed().size(), result.missingInApi().size(),
-                result.adjustedRequests(), result.restoredDays().stripTrailingZeros().toPlainString());
-        return result;
+        syncLock.lock();
+        try {
+            Map<LocalDate, String> fromApi = fetchYear(year); // 트랜잭션 밖: 전부 성공해야 다음 단계
+            SyncResult result = transactionTemplate.execute(status -> apply(year, fromApi));
+            log.info("공휴일 동기화 완료 {}년: 추가 {}건, 이름 변경 {}건, API에 없는 기존 날짜 {}건, 휴가 조정 {}건(환원 {}일)",
+                    year, result.added().size(), result.renamed().size(), result.missingInApi().size(),
+                    result.adjustedRequests(), result.restoredDays().stripTrailingZeros().toPlainString());
+            return result;
+        } finally {
+            syncLock.unlock();
+        }
     }
 
-    /** 올해와 내년을 차례로 동기화. 한 해가 실패해도 다른 해는 진행하고, 실패는 로그로 남긴다. */
-    public List<SyncResult> syncCurrentAndNextYear() {
-        int thisYear = LocalDate.now().getYear();
-        List<SyncResult> results = new ArrayList<>();
-        for (int year : new int[] {thisYear, thisYear + 1}) {
-            try {
-                results.add(sync(year));
-            } catch (RuntimeException ex) {
-                // 원인(API 연결 오류 원문 등)까지 서버 로그에만. 자동화 탭에는 받지 못한 해만 보인다
-                log.warn("공휴일 동기화 실패 {}년: {}", year, ex.getMessage(), ex);
-            }
+    /**
+     * 관리자 수동 동기화. 이미 동기화가 돌고 있으면 기다리지 않고 409 로 안내한다(오류 분석 L6: 00:10 작업과 겹치면
+     * 같은 날짜를 함께 넣다 충돌하고, 새 공휴일이 걸친 휴가 조정이 엇갈렸다). 서버가 한 대라 메모리 잠금으로 충분하다.
+     */
+    public SyncResult syncManually(int year) {
+        if (!syncLock.tryLock()) {
+            throw new BusinessException(ErrorCode.CONFLICT, ALREADY_RUNNING);
         }
-        return results;
+        try {
+            return sync(year);
+        } finally {
+            syncLock.unlock();
+        }
+    }
+
+    /** 올해와 내년을 차례로 동기화. 한 해가 실패해도 다른 해는 진행하고, 실패는 로그로 남긴다. 두 해를 한 번에 잠근다. */
+    public List<SyncResult> syncCurrentAndNextYear() {
+        syncLock.lock();
+        try {
+            int thisYear = LocalDate.now().getYear();
+            List<SyncResult> results = new ArrayList<>();
+            for (int year : new int[] {thisYear, thisYear + 1}) {
+                try {
+                    results.add(sync(year));
+                } catch (RuntimeException ex) {
+                    // 원인(API 연결 오류 원문 등)까지 서버 로그에만. 자동화 탭에는 받지 못한 해만 보인다
+                    log.warn("공휴일 동기화 실패 {}년: {}", year, ex.getMessage(), ex);
+                }
+            }
+            return results;
+        } finally {
+            syncLock.unlock();
+        }
     }
 
     /** 12개월 조회 → 날짜별 이름 합치기(isHoliday=Y 만). */
