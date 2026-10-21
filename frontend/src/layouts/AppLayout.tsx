@@ -71,9 +71,10 @@ const NAV: NavItem[] = [
   { to: "/team", label: "팀", icon: UsersRound, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
   { to: "/admin/employees", label: "사용자 관리", icon: Users, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  { to: "/admin/policy", label: "시스템 설정", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  // 시스템 설정은 관리 묶음 맨 아래(2026-10-21 사용자 요청)
+  { to: "/admin/policy", label: "시스템 설정", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/settings", label: "개인 설정", icon: UserCog, group: "account" },
 ];
 
