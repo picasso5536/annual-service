@@ -122,12 +122,18 @@ class CalendarServiceVisibilityTest {
         }
 
         @Test
-        void 수정_가능_표시는_만든_사람에게만_붙고_관리자는_모두_고칠_수_있다() {
-            List<CalendarDtos.EventResponse> mine = service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.TEAM_LEAD));
+        void 부서_일정의_수정_가능_표시는_만든_사람이_아니라_지금_맡은_팀장에게_붙는다() {
+            List<CalendarDtos.EventResponse> notLead = service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.TEAM_LEAD));
+            when(departments.findByLeadId(ME)).thenReturn(List.of(dept(MY_DEPT, null)));
+            when(departments.findSubtreeIds(MY_DEPT)).thenReturn(List.of(MY_DEPT));
+            List<CalendarDtos.EventResponse> lead = service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.TEAM_LEAD));
             List<CalendarDtos.EventResponse> admin = service.getEvents(DAY, DAY, employee(10L, null, Role.HR_ADMIN));
 
-            assertThat(mine).extracting(CalendarDtos.EventResponse::id, CalendarDtos.EventResponse::editable)
+            // 전사(E1)·개인(E4)은 만든 사람, 부서(E2, 동료가 만듦)는 지금 그 부서를 맡은 팀장
+            assertThat(notLead).extracting(CalendarDtos.EventResponse::id, CalendarDtos.EventResponse::editable)
                     .containsExactly(tuple("E1", true), tuple("E2", false), tuple("E4", true));
+            assertThat(lead).extracting(CalendarDtos.EventResponse::id, CalendarDtos.EventResponse::editable)
+                    .containsExactly(tuple("E1", true), tuple("E2", true), tuple("E4", true));
             assertThat(admin).allMatch(CalendarDtos.EventResponse::editable);
         }
 
