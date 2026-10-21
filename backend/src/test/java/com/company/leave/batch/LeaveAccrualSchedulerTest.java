@@ -140,4 +140,33 @@ class LeaveAccrualSchedulerTest {
         verifyNoInteractions(promotionService, leaveGrantService);
         verify(recorder).skipped(JobRunRecorder.PROMOTION_AUTO, "자동 발송이 꺼져 있어 보내지 않음");
     }
+
+    @Test
+    void 복원이_끝나면_실행_중_기록을_정리하고_바로_연차를_부여_재계산한다() {
+        when(leaveGrantService.grantCurrentPeriods()).thenReturn(20);
+
+        scheduler.afterRestore();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(recorder, leaveGrantService);
+        order.verify(recorder).markInterrupted(any());
+        order.verify(recorder).run(eq(JobRunRecorder.LEAVE_GRANT), any());
+        order.verify(leaveGrantService).grantCurrentPeriods();
+    }
+
+    @Test
+    void 복원_뒤_재계산이_실패해도_예외를_던지지_않는다() {
+        when(leaveGrantService.grantCurrentPeriods()).thenThrow(new IllegalStateException("DB 끊김"));
+
+        scheduler.afterRestore(); // 복원 결과는 그대로, 실패는 자동화 탭에 남고 다음 01:00 에 다시 한다
+
+        verify(leaveGrantService).grantCurrentPeriods();
+    }
+
+    @Test
+    void 복원이_끝나면_부여하도록_복원_완료_이벤트를_듣는다() throws Exception {
+        org.springframework.context.event.EventListener listener = LeaveAccrualScheduler.class
+                .getMethod("afterRestore").getAnnotation(org.springframework.context.event.EventListener.class);
+
+        assertThat(listener.value()).containsExactly(com.company.leave.backup.RestoreService.Restored.class);
+    }
 }

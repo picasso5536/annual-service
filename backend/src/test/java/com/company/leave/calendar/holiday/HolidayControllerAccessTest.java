@@ -53,6 +53,7 @@ class HolidayControllerAccessTest {
         context.register(MethodSecurity.class);
         context.registerBean(HolidayRepository.class, () -> repository);
         context.registerBean(HolidaySyncService.class, () -> syncService);
+        context.registerBean(com.company.leave.backup.MaintenanceMode.class);
         context.registerBean(HolidayController.class);
         context.refresh();
         mvc = MockMvcBuilders.standaloneSetup(context.getBean(HolidayController.class))

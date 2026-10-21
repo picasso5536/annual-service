@@ -1,15 +1,19 @@
 package com.company.leave.batch;
 
+import com.company.leave.backup.MaintenanceMode;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.realtime.RealtimeHub;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -33,18 +37,32 @@ public class JobRunRecorder {
     private static final Logger log = LoggerFactory.getLogger(JobRunRecorder.class);
     private static final int MAX_MESSAGE = 500;
 
+    /** 연차 데이터를 바꾸는 작업: 복원과 동시에 돌지 않게 한다(2026-10-21 오류 분석 H4) */
+    static final Set<String> DATA_JOBS = Set.of(HOLIDAY_SYNC, LEAVE_GRANT);
+    /** 끝나지 않은 채 남은 "실행 중" 기록을 바꿀 문구(L5) */
+    static final String INTERRUPTED = "중단됨: 끝나기 전에 서버가 다시 시작되었거나 데이터를 복원했습니다.";
+
     private final JdbcTemplate jdbc;
     /** 없으면(단위 테스트) 신호를 보내지 않는다 */
     private final RealtimeHub realtime;
+    /** 없으면(단위 테스트) 복원과의 동시 실행을 막지 않는다 */
+    private final MaintenanceMode maintenance;
+    /** 이 서버가 뜬 시각. 이보다 먼저 시작해 끝나지 않은 기록은 서버가 꺼지며 중단된 것이다 */
+    private final Instant bootTime = Instant.now();
 
     public JobRunRecorder(JdbcTemplate jdbc) {
         this(jdbc, null);
     }
 
-    @Autowired
     public JobRunRecorder(JdbcTemplate jdbc, RealtimeHub realtime) {
+        this(jdbc, realtime, null);
+    }
+
+    @Autowired
+    public JobRunRecorder(JdbcTemplate jdbc, RealtimeHub realtime, MaintenanceMode maintenance) {
         this.jdbc = jdbc;
         this.realtime = realtime;
+        this.maintenance = maintenance;
     }
 
     /**
@@ -62,6 +80,46 @@ public class JobRunRecorder {
      * @param body 작업. 결과 요약 문구를 돌려준다(예: "20명 부여·재계산")
      */
     public void run(String job, Supplier<String> body) {
+        // 연차 부여·공휴일 동기화는 복원과 동시에 돌지 않는다. 복원 중이면 시작하지 않고(기록도 쓰지 않음, DB 를 바꾸는 중)
+        // 수동 실행이면 점검 안내(503)로 돌려준다. 자동 실행은 점검 중이면 먼저 MaintenanceSchedulingAspect 가 건너뛴다
+        if (maintenance != null && DATA_JOBS.contains(job)) {
+            maintenance.runDataJob(() -> {
+                record(job, body);
+                return null;
+            });
+        } else {
+            record(job, body);
+        }
+    }
+
+    /**
+     * 끝나지 않은 "실행 중" 기록(before 전에 시작한 것)을 "중단됨"으로 바꾼다. 서버가 작업 도중 꺼졌거나,
+     * 자동 백업 파일(백업하는 동안 "실행 중"이 들어 있다)로 복원하면 자동화 탭에 "실행 중"이 계속 남았다(오류 분석 L5).
+     *
+     * @return 바꾼 기록 수
+     */
+    public int markInterrupted(Instant before) {
+        try {
+            return jdbc.update("""
+                    update scheduled_job_runs set finished_at = ?, success = false, message = ?
+                    where finished_at is null and started_at < ?
+                    """, Timestamp.from(Instant.now()), INTERRUPTED, Timestamp.from(before));
+        } catch (DataAccessException ex) {
+            log.warn("중단된 자동 작업 기록 정리 실패: {}", ex.getMessage());
+            return 0;
+        }
+    }
+
+    /** 서버가 뜨면 지난번에 끝나지 못한 기록을 정리한다. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onStartup() {
+        int count = markInterrupted(bootTime);
+        if (count > 0) {
+            log.info("[자동 작업] 끝나지 않은 실행 기록 {}건을 중단됨으로 정리", count);
+        }
+    }
+
+    private void record(String job, Supplier<String> body) {
         Instant startedAt = Instant.now();
         save(job, startedAt, null, null, "실행 중");
         try {

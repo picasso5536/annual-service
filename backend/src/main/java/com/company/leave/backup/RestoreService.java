@@ -48,6 +48,8 @@ public class RestoreService {
     public static final String CONFIRM = "복원";
     static final Duration RESTORE_TIMEOUT = Duration.ofMinutes(30);
     static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(30);
+    /** 실행 중인 연차 부여·공휴일 동기화를 기다리는 시간. 보통 몇 초면 끝난다 */
+    static final Duration JOB_WAIT = Duration.ofMinutes(1);
     private static final Duration CHECK_TIMEOUT = Duration.ofMinutes(2);
     /** 복원 첫 단계: 지금 표를 모두 지운다(같은 트랜잭션). 다른 연결이 표를 붙잡고 있으면 오래 기다리지 않고 실패한다. */
     static final String RESET_SQL = """
@@ -101,6 +103,8 @@ public class RestoreService {
     private final BackupMessenger messenger;
     private final ApplicationEventPublisher events;
     private final AtomicBoolean restoring = new AtomicBoolean();
+    /** 테스트에서 줄인다 */
+    Duration jobWait = JOB_WAIT;
 
     public RestoreService(BackupService backups, MaintenanceMode maintenance, DbVersionSource dbVersion,
                           SchemaMigrator migrator, JdbcTemplate jdbc, DataSource dataSource, AuditService audit,
@@ -156,6 +160,7 @@ public class RestoreService {
         try {
             // 점검 모드로 새 요청을 막고 처리 중인 요청이 끝난 다음에 복원 전 백업을 뜬다:
             // 그 사이에 저장된 것도 복원 전 백업에 남아 "되돌리기"로 살릴 수 있다
+            awaitDataJobs();
             drain();
             pre = preRestoreBackup();
             apply(openForRestore(resolve(fileName, source)));
@@ -266,6 +271,23 @@ public class RestoreService {
             // 그 밖의 예외는 doRestore 에서 화면에는 일반 문구, 감사 기록에는 원문으로 남긴다
             throw new BusinessException(ErrorCode.BACKUP_RESTORE_FAILED,
                     "복원 전 백업에 실패해 복원하지 않았습니다. " + ex.getMessage());
+        }
+    }
+
+    /**
+     * 연차 부여·공휴일 동기화가 돌고 있으면 끝나기를 기다린다(점검을 켠 뒤라 새로 시작하지는 못한다).
+     * 시간 안에 안 끝나면 복원하지 않는다: 그대로 진행하면 작업이 복원 전에 읽은 직원·정책으로 복원된 DB 에 계속 쓴다
+     * (2026-10-21 오류 분석 H4). API 요청 대기({@link #drain})와 달리 넘겨서 진행하지 않는다.
+     */
+    private void awaitDataJobs() {
+        try {
+            if (!maintenance.awaitJobsIdle(jobWait)) {
+                throw new BusinessException(ErrorCode.BACKUP_IN_PROGRESS,
+                        "자동 작업(연차 부여·공휴일 동기화)이 실행 중이라 복원하지 않았습니다. 잠시 뒤 다시 시도해 주세요.");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("복원이 중단되었습니다.", e);
         }
     }
 

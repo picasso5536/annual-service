@@ -1,5 +1,6 @@
 package com.company.leave.calendar.holiday;
 
+import com.company.leave.backup.MaintenanceMode;
 import com.company.leave.calendar.repository.HolidayRepository;
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.common.exception.BusinessException;
@@ -30,10 +31,13 @@ public class HolidayController {
 
     private final HolidayRepository holidayRepository;
     private final HolidaySyncService syncService;
+    private final MaintenanceMode maintenance;
 
-    public HolidayController(HolidayRepository holidayRepository, HolidaySyncService syncService) {
+    public HolidayController(HolidayRepository holidayRepository, HolidaySyncService syncService,
+                             MaintenanceMode maintenance) {
         this.holidayRepository = holidayRepository;
         this.syncService = syncService;
+        this.maintenance = maintenance;
     }
 
     public record HolidayResponse(LocalDate date, String name) {
@@ -55,7 +59,8 @@ public class HolidayController {
     @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
     public ApiResponse<HolidaySyncService.SyncResult> sync(@RequestParam @Min(2000) @Max(2100) int year) {
         try {
-            return ApiResponse.ok(syncService.sync(year));
+            // 새 공휴일이 걸친 휴가의 연차를 돌려주므로 복원과 동시에 돌지 않게 한다(오류 분석 H4)
+            return ApiResponse.ok(maintenance.runDataJob(() -> syncService.sync(year)));
         } catch (HolidayApiException ex) {
             // HolidayApiException 문구는 우리가 쓴 것(연·월, 응답 코드, resultCode)이라 그대로 알리고 원인 원문은 로그에만
             log.warn("공휴일 수동 동기화 실패 {}년", year, ex);

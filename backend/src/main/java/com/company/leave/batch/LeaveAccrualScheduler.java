@@ -1,10 +1,13 @@
 package com.company.leave.batch;
 
+import com.company.leave.backup.RestoreService;
 import com.company.leave.leave.LeaveGrantService;
 import com.company.leave.leave.LeavePromotionService;
 import com.company.leave.policy.PolicyService;
+import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +17,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>매일 01:00: 직원별 지금 연차 기간 부여·재계산, 입사 기념일이 지나면 지난 기간 잔여 소멸·당겨쓴 연차 갚기</li>
  *   <li>매일 09:00: 연차 촉진 자동 발송(정책에서 켰을 때)</li>
+ *   <li>복원이 끝난 직후: 부여·재계산 한 번</li>
  * </ul>
  */
 @Component
@@ -48,6 +52,23 @@ public class LeaveAccrualScheduler {
         log.info("[스케줄러] 직원별 지금 연차 기간 부여·재계산 시작");
         recorder.run(JobRunRecorder.LEAVE_GRANT,
                 () -> "재직자 " + leaveGrantService.grantCurrentPeriods() + "명 부여·재계산");
+    }
+
+    /**
+     * 복원이 끝나면 바로 한 번 부여·재계산한다(2026-10-21 오류 분석 H4).
+     * 복원하는 동안 01:00 이 지나면 그날 작업을 건너뛰고, 며칠 전 백업이면 그 사이 기산일이 지난 직원의 소멸·새 부여가
+     * 빠진 채로 돌아온다. 같은 날 여러 번 돌려도 결과가 같은 작업이라 오늘 기준으로 다시 맞춘다.
+     * 그 전에 백업에 들어 있던 "실행 중" 기록을 "중단됨"으로 정리한다(L5). 실패해도 복원 결과는 그대로 둔다(자동화 탭에 실패로 남음).
+     */
+    @EventListener(RestoreService.Restored.class)
+    public void afterRestore() {
+        recorder.markInterrupted(Instant.now());
+        try {
+            recorder.run(JobRunRecorder.LEAVE_GRANT,
+                    () -> "복원 뒤 재계산: 재직자 " + leaveGrantService.grantCurrentPeriods() + "명 부여·재계산");
+        } catch (RuntimeException ex) {
+            log.warn("[복원] 복원 뒤 연차 부여·재계산 실패(다음 01:00 에 다시 함): {}", ex.getMessage());
+        }
     }
 
     /**

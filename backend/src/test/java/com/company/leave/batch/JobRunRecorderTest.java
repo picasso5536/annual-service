@@ -189,6 +189,92 @@ class JobRunRecorderTest {
         assertThat(run.message()).isEqualTo("실행 중");
     }
 
+    // --- 복원과 동시에 돌지 않기(오류 분석 H4), 끝나지 않은 기록 정리(L5) ---
+
+    @Test
+    void 복원_중에는_연차_부여와_공휴일_동기화를_시작하지_않고_기록도_쓰지_않는다() {
+        com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
+        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
+        maintenance.begin();
+        AtomicBoolean ran = new AtomicBoolean();
+
+        for (String job : List.of(JobRunRecorder.LEAVE_GRANT, JobRunRecorder.HOLIDAY_SYNC)) {
+            assertThatThrownBy(() -> guarded.run(job, () -> {
+                ran.set(true);
+                return "완료";
+            })).isInstanceOfSatisfying(BusinessException.class, ex ->
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.MAINTENANCE));
+        }
+
+        assertThat(ran).isFalse();
+        verify(jdbc, org.mockito.Mockito.never()).update(anyString(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 연차_데이터를_바꾸지_않는_작업은_복원과_상관없이_실행한다() {
+        com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
+        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
+        maintenance.begin();
+
+        guarded.run(JobRunRecorder.PROMOTION_AUTO, () -> "3명 발송");
+
+        assertThat(저장_인자(2).get(1)[4]).isEqualTo("3명 발송");
+    }
+
+    @Test
+    void 연차_부여가_도는_동안에는_복원이_기다리고_끝나면_진행할_수_있다() throws Exception {
+        com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
+        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread job = Thread.ofVirtual().start(() -> guarded.run(JobRunRecorder.LEAVE_GRANT, () -> {
+            started.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return "완료";
+        }));
+        started.await();
+        maintenance.begin(); // 복원 시작
+
+        assertThat(maintenance.awaitJobsIdle(java.time.Duration.ofMillis(300))).isFalse();
+
+        release.countDown();
+        job.join();
+        assertThat(maintenance.awaitJobsIdle(java.time.Duration.ofSeconds(5))).isTrue();
+    }
+
+    @Test
+    void 끝나지_않은_실행_기록은_주어진_시각_전에_시작한_것만_중단됨으로_바꾼다() {
+        Instant before = Instant.parse("2026-10-21T01:00:00Z");
+        when(jdbc.update(anyString(), any(), any(), any())).thenReturn(2);
+
+        assertThat(recorder.markInterrupted(before)).isEqualTo(2);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> args = ArgumentCaptor.forClass(Object.class);
+        verify(jdbc).update(sql.capture(), args.capture(), args.capture(), args.capture());
+        assertThat(sql.getValue()).contains("finished_at is null", "started_at < ?", "success = false");
+        assertThat(args.getAllValues().get(1)).isEqualTo(JobRunRecorder.INTERRUPTED);
+        assertThat(args.getAllValues().get(2)).isEqualTo(Timestamp.from(before));
+    }
+
+    @Test
+    void 서버가_뜨면_그_전에_시작해_끝나지_않은_기록을_정리한다() {
+        recorder.onStartup();
+
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("finished_at is null"), any(), any(), any());
+    }
+
+    @Test
+    void 중단된_기록_정리에_실패해도_예외를_던지지_않는다() {
+        when(jdbc.update(anyString(), any(), any(), any())).thenThrow(new DataAccessResourceFailureException("DB 끊김"));
+
+        assertThat(recorder.markInterrupted(Instant.now())).isZero();
+    }
+
     @Test
     void 실행_기록을_읽지_못하면_빈_결과를_돌려준다() {
         when(jdbc.query(anyString(), any(RowMapper.class)))

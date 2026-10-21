@@ -1,5 +1,6 @@
 package com.company.leave.leave;
 
+import com.company.leave.backup.MaintenanceMode;
 import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.common.dto.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,10 +20,14 @@ public class LeaveAdminController {
 
     private final LeaveGrantService leaveGrantService;
     private final JobRunRecorder recorder;
+    /** 연도·직원을 지정한 부여도 복원과 동시에 돌지 않게(오류 분석 H4). 지금 기간 전체 부여는 recorder 가 막는다 */
+    private final MaintenanceMode maintenance;
 
-    public LeaveAdminController(LeaveGrantService leaveGrantService, JobRunRecorder recorder) {
+    public LeaveAdminController(LeaveGrantService leaveGrantService, JobRunRecorder recorder,
+                                MaintenanceMode maintenance) {
         this.leaveGrantService = leaveGrantService;
         this.recorder = recorder;
+        this.maintenance = maintenance;
     }
 
     @Operation(summary = "전 직원 연차 부여/재계산 (수동 실행)")
@@ -39,7 +44,8 @@ public class LeaveAdminController {
             });
             return ApiResponse.ok(Map.of("granted", granted[0]));
         }
-        return ApiResponse.ok(Map.of("year", year, "granted", leaveGrantService.grantAll(year)));
+        return ApiResponse.ok(Map.of("year", year, "granted",
+                maintenance.runDataJob(() -> leaveGrantService.grantAll(year))));
     }
 
     @Operation(summary = "특정 사용자 연차 부여/재계산")
@@ -47,11 +53,9 @@ public class LeaveAdminController {
     public ApiResponse<Void> grantOne(
             @org.springframework.web.bind.annotation.PathVariable Long employeeId,
             @RequestParam(required = false) Integer year) {
-        if (year == null) {
-            leaveGrantService.grantCurrentPeriod(employeeId);
-        } else {
-            leaveGrantService.grantForEmployee(employeeId, year);
-        }
+        maintenance.runDataJob(() -> year == null
+                ? leaveGrantService.grantCurrentPeriod(employeeId)
+                : leaveGrantService.grantForEmployee(employeeId, year));
         return ApiResponse.ok();
     }
 }

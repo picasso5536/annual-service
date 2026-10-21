@@ -133,6 +133,56 @@ class RestoreServiceTest {
     }
 
     @Test
+    void 연차_부여가_도는_중이면_끝날_때까지_기다리다가_안_끝나면_복원하지_않는다() {
+        assertThat(maintenance.tryStartJob()).isTrue(); // 01:00 연차 부여가 도는 중
+        service.jobWait = Duration.ofMillis(200);
+
+        assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_IN_PROGRESS);
+                    assertThat(e.getMessage()).contains("자동 작업(연차 부여·공휴일 동기화)이 실행 중");
+                });
+
+        // 복원 전 백업도 복원도 하지 않았고 점검 모드는 풀렸다. 실패는 감사 기록에 남는다
+        assertThat(calls).containsExactly("pg_restore --list, maintenance=false");
+        assertThat(maintenance.isActive()).isFalse();
+        verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
+                argThat(d -> d.contains("자동 작업")), eq(false));
+        maintenance.jobFinished();
+    }
+
+    @Test
+    void 연차_부여가_기다리는_동안_끝나면_그대로_복원한다() {
+        assertThat(maintenance.tryStartJob()).isTrue();
+        Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            maintenance.jobFinished();
+        });
+
+        RestoreService.Result result = service.restore(NAME, Source.BACKUP, 1L, "관리자");
+
+        assertThat(result.preRestoreFile()).isEqualTo(PRE);
+    }
+
+    @Test
+    void 복원하는_동안에는_연차_부여를_새로_시작할_수_없다() {
+        when(migrator.migrate()).thenAnswer(i -> {
+            calls.add("job start allowed=" + maintenance.tryStartJob());
+            return 1;
+        });
+
+        service.restore(NAME, Source.BACKUP, 1L, "관리자");
+
+        assertThat(calls).contains("job start allowed=false");
+        assertThat(maintenance.tryStartJob()).as("복원이 끝나면 다시 시작할 수 있다").isTrue();
+        maintenance.jobFinished();
+    }
+
+    @Test
     void 복원_중간에_실패하면_점검_모드를_풀고_복원_전_백업을_안내하며_실패를_기록한다() {
         psqlExit = 3;
 

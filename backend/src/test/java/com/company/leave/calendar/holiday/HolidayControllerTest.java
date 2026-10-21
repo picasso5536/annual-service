@@ -36,7 +36,8 @@ class HolidayControllerTest {
 
     @BeforeEach
     void setUp() {
-        controller = new HolidayController(holidayRepository, syncService);
+        controller = new HolidayController(holidayRepository, syncService,
+                new com.company.leave.backup.MaintenanceMode());
     }
 
     @Test

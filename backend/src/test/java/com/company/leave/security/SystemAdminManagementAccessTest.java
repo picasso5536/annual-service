@@ -97,6 +97,7 @@ class SystemAdminManagementAccessTest {
         context.registerBean(PolicyController.class);
         context.registerBean(ReportController.class);
         context.registerBean(AuditController.class);
+        context.registerBean(com.company.leave.backup.MaintenanceMode.class);
         context.registerBean(LeaveAdminController.class);
         context.registerBean(AutomationController.class);
         context.refresh();
