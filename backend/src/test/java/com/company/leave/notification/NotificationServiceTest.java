@@ -23,6 +23,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 앱 알림: 저장, 최신순 목록(개수 제한), 읽지 않은 개수, 모두 읽음.
+ * 알림의 type·link 는 화면 종 아이콘의 버튼과 제목 색을 정하므로 받은 그대로 저장해야 한다.
+ * 근거: docs/developer/developer-guide.md 12장(화면 알림), CLAUDE.md(LeaveMessenger 알림 type·link).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("앱 알림")
@@ -33,15 +35,19 @@ class NotificationServiceTest {
 
     private NotificationService service;
 
+    // 가짜 저장소로 알림 서비스를 만든다
     @BeforeEach
     void setUp() {
         service = new NotificationService(repository);
     }
 
+    // 새 알림이 읽음으로 저장되면 종 아이콘 숫자가 늘지 않아 놓친다. 받는 사람·종류·제목·문구·링크·만든 시각도 모두 남아야 한다
     @Test
     void 알림을_보내면_읽지_않은_상태로_저장한다() {
+        // when: 직원 10에게 휴가 승인 알림을 보낸다
         service.notify(10L, "LEAVE_APPROVED", "휴가 승인", "2026-10-05 연차가 승인되었습니다.", "/my-leaves");
 
+        // then: 넘긴 값 그대로, 읽지 않음, 만든 시각이 채워진 채 저장됐다
         ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
         verify(repository).save(saved.capture());
         Notification n = saved.getValue();
@@ -54,15 +60,19 @@ class NotificationServiceTest {
         assertThat(n.getCreatedAt()).isNotNull();
     }
 
+    // 알림은 계속 쌓이므로 전부 읽지 않고 최신 몇 건만 가져온다. 응답에 읽음 여부가 바르게 실려야 화면이 구분해 그린다
     @Test
     void 목록은_첫_페이지에서_요청한_개수만큼_최신순으로_가져온다() {
+        // given: 저장소는 최신순으로 둘째 알림(안 읽음), 첫 알림(읽음)을 준다
         Notification 읽음 = 알림(1L, "첫 알림");
         읽음.markRead();
         when(repository.findByEmployeeIdOrderByCreatedAtDesc(10L, PageRequest.of(0, 20)))
                 .thenReturn(List.of(알림(2L, "둘째 알림"), 읽음));
 
+        // when: 20건을 요청한다
         List<NotificationResponse> list = service.list(10L, 20);
 
+        // then: 순서·제목·읽음 여부가 그대로이고, 저장소에는 0쪽 20건으로 물었다
         assertThat(list).extracting(NotificationResponse::id, NotificationResponse::title, NotificationResponse::read)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(2L, "둘째 알림", false),
                         org.assertj.core.groups.Tuple.tuple(1L, "첫 알림", true));
@@ -72,20 +82,27 @@ class NotificationServiceTest {
         assertThat(page.getValue().getPageSize()).isEqualTo(20);
     }
 
+    // 종 아이콘 숫자: 본인 것 중 읽지 않은 것만 센 값을 그대로 돌려줘야 한다
     @Test
     void 읽지_않은_개수는_본인_알림_중_읽지_않은_것을_센다() {
+        // given: 직원 10의 읽지 않은 알림 4건
         when(repository.countByEmployeeIdAndReadFalse(10L)).thenReturn(4L);
 
+        // when & then: 4
         assertThat(service.unreadCount(10L)).isEqualTo(4L);
     }
 
+    // 하나씩 읽지 않고 한 번의 갱신으로 본인 알림만 읽음 처리한다
     @Test
     void 모두_읽음은_본인_알림만_읽음으로_바꾼다() {
+        // when: 직원 10이 모두 읽음을 누른다
         service.markAllRead(10L);
 
+        // then: 저장소에 직원 10 것만 읽음으로 바꾸라고 했다
         verify(repository).markAllRead(10L);
     }
 
+    // 직원 10의 INFO 알림(ID·제목 지정, 문구·링크 없음)
     private static Notification 알림(Long id, String title) {
         Notification n = new Notification(10L, "INFO", title, null, null);
         ReflectionTestUtils.setField(n, "id", id);
