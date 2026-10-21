@@ -46,7 +46,9 @@ public final class PolicyDtos {
             boolean nextPeriodReservationEnabled,
             BlackoutConflictMode blackoutConflictMode,
             /** 연차 부여·소멸 실행 시각 "HH:mm"(한국 시각, 매일) */
-            String grantRunTime) {
+            String grantRunTime,
+            /** 당겨쓰기 상한(일). 마이너스 연차 허용이 켜져 있을 때만 쓴다 */
+            BigDecimal negativeLimitDays) {
 
         public static Response from(LeavePolicy p) {
             return new Response(p.getId(), p.getGrantBasis(), p.getFiscalStartMonth(),
@@ -57,7 +59,7 @@ public final class PolicyDtos {
                     p.getMinTeamStaff(), p.getMinAdvanceDays(), p.getMaxConsecutiveDays(),
                     p.isPromotionEnabled(), p.getPromotionMonths(),
                     p.isNextPeriodReservationEnabled(), p.getBlackoutConflictMode(),
-                    formatRunTime(p.getGrantRunTime()));
+                    formatRunTime(p.getGrantRunTime()), p.getNegativeLimitDays());
         }
     }
 
@@ -82,7 +84,22 @@ public final class PolicyDtos {
             /** 금지 기간 등록 시 기존 휴가 처리 방식. 보내지 않으면 그대로 */
             BlackoutConflictMode blackoutConflictMode,
             /** 연차 부여·소멸 실행 시각 "HH:mm"(00:00~23:59). 보내지 않으면 그대로. 형식은 PolicyService 가 본다 */
-            @Size(max = 5) String grantRunTime) {
+            @Size(max = 5) String grantRunTime,
+            /** 당겨쓰기 상한(일, 0.5일 단위 0.5~25). 보내지 않으면 그대로. 범위는 PolicyService 가 본다 */
+            BigDecimal negativeLimitDays) {
+
+        public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
+                             BigDecimal baseAnnualDays, int seniorityStepYears, BigDecimal seniorityIncrementDays,
+                             BigDecimal maxAnnualDays, boolean monthlyAccrualEnabled, int monthlyAccrualMax,
+                             boolean allowNegative, boolean halfDayEnabled, boolean hourlyEnabled,
+                             int minTeamStaff, int minAdvanceDays, int maxConsecutiveDays,
+                             Boolean nextPeriodReservationEnabled, BlackoutConflictMode blackoutConflictMode,
+                             String grantRunTime) {
+            this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
+                    seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
+                    halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
+                    nextPeriodReservationEnabled, blackoutConflictMode, grantRunTime, null);
+        }
 
         public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
                              BigDecimal baseAnnualDays, int seniorityStepYears, BigDecimal seniorityIncrementDays,
@@ -93,7 +110,7 @@ public final class PolicyDtos {
             this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
                     seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
                     halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    nextPeriodReservationEnabled, blackoutConflictMode, null);
+                    nextPeriodReservationEnabled, blackoutConflictMode, null, null);
         }
 
         public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
@@ -105,7 +122,7 @@ public final class PolicyDtos {
             this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
                     seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
                     halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    nextPeriodReservationEnabled, null, null);
+                    nextPeriodReservationEnabled, null, null, null);
         }
 
         public LeavePolicy.Settings toSettings() {

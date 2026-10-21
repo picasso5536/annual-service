@@ -174,6 +174,40 @@ class PolicyServiceTest {
         assertThat(service.update(요청("23:59")).grantRunTime()).isEqualTo("23:59");
     }
 
+    @Test
+    void 당겨쓰기_상한은_기본_5일이고_보내면_바꾸며_보내지_않으면_그대로다() {
+        LeavePolicy policy = LeavePolicy.createDefault();
+        when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+        assertThat(service.get().negativeLimitDays()).isEqualByComparingTo("5");
+
+        assertThat(service.update(상한(new BigDecimal("3.5"))).negativeLimitDays()).isEqualByComparingTo("3.5");
+        assertThat(service.update(상한(null)).negativeLimitDays()).isEqualByComparingTo("3.5");
+        assertThat(service.update(상한(new BigDecimal("0.5"))).negativeLimitDays()).isEqualByComparingTo("0.5");
+        assertThat(service.update(상한(new BigDecimal("25"))).negativeLimitDays()).isEqualByComparingTo("25");
+    }
+
+    @Test
+    void 당겨쓰기_상한이_0_5일_단위_0_5에서_25일_사이가_아니면_저장하지_않는다() {
+        LeavePolicy policy = LeavePolicy.createDefault();
+        when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+
+        for (String bad : new String[] {"0", "0.4", "25.5", "1.25", "-1", "100"}) {
+            assertThatThrownBy(() -> service.update(상한(new BigDecimal(bad))))
+                    .as(bad)
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(ex.getErrorCode().status().value()).isEqualTo(400);
+                        assertThat(ex.getMessage()).isEqualTo("당겨쓰기 상한은 0.5일 단위로 0.5~25일 사이에서 정해 주세요.");
+                    });
+        }
+        assertThat(policy.getNegativeLimitDays()).isEqualByComparingTo("5");
+    }
+
+    private static PolicyDtos.UpdateRequest 상한(BigDecimal negativeLimitDays) {
+        return new PolicyDtos.UpdateRequest(GrantBasis.HIRE_DATE, 1, 1, new BigDecimal("15"), 2, BigDecimal.ONE,
+                new BigDecimal("25"), true, 11, true, true, false, 0, 0, 0, true, null, null, negativeLimitDays);
+    }
+
     private static PolicyDtos.UpdateRequest 요청(String grantRunTime) {
         return new PolicyDtos.UpdateRequest(GrantBasis.HIRE_DATE, 1, 1, new BigDecimal("15"), 2, BigDecimal.ONE,
                 new BigDecimal("25"), true, 11, false, true, false, 0, 0, 0, true, null, grantRunTime);

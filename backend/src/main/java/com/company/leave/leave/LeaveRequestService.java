@@ -294,18 +294,21 @@ public class LeaveRequestService {
         if (type.isDeductFromAnnual()) {
             BigDecimal available = available(employee, appliedYear, policy, persist)
                     .subtract(pendingOf(employeeId, appliedYear, extraPending));
-            if (!policy.isAllowNegative()) {
-                if (isFuturePeriod(employee, appliedYear, policy)) {
-                    requireNextPeriodAvailable(employee, appliedYear, currentPart, available, policy, false);
-                } else if (currentPart.compareTo(available) > 0) {
-                    throw new BusinessException(ErrorCode.INSUFFICIENT_LEAVE_BALANCE,
-                            "잔여 연차가 부족합니다. (차감 " + plain(currentPart) + "일 / 사용 가능 " + plain(available.max(BigDecimal.ZERO)) + "일)");
+            // 차감 뒤 잔여가 바닥(마이너스 허용이면 −상한, 아니면 0) 아래로 가면 막는다. 기산일을 걸친 다음 기간 몫도 같다
+            String shortfall = balanceShortfall(employee, appliedYear, currentPart, available, policy, false);
+            if (shortfall == null && nextPart.signum() > 0) {
+                BigDecimal nextAvailable = available(employee, appliedYear + 1, policy, persist)
+                        .subtract(pendingOf(employeeId, appliedYear + 1, extraPending));
+                shortfall = balanceShortfall(employee, appliedYear + 1, nextPart, nextAvailable, policy, false);
+            }
+            if (shortfall != null) {
+                if (!forced || !policy.isAllowNegative()) {
+                    throw new BusinessException(ErrorCode.INSUFFICIENT_LEAVE_BALANCE, shortfall);
                 }
-                if (nextPart.signum() > 0) {
-                    BigDecimal nextAvailable = available(employee, appliedYear + 1, policy, persist)
-                            .subtract(pendingOf(employeeId, appliedYear + 1, extraPending));
-                    requireNextPeriodAvailable(employee, appliedYear + 1, nextPart, nextAvailable, policy, false);
-                }
+                // 인사관리자 강제 등록은 당겨쓰기 상한을 넘어도 막지 않고, 등록 창에서 확인받는다(2026-10-21 사용자 결정).
+                // 마이너스 허용이 꺼져 있으면 강제 등록도 지금처럼 잔여 0 아래로 내려가지 않는다
+                String overLimit = "당겨쓰기 상한(" + plain(policy.getNegativeLimitDays()) + "일)을 넘습니다. " + shortfall;
+                limitWarning = limitWarning == null ? overLimit : limitWarning + "\n" + overLimit;
             }
         }
         int workdays = workdayCalculator.countWorkdays(start, end, holidays);
@@ -768,20 +771,16 @@ public class LeaveRequestService {
             int year = request.getAppliedYear();
             BigDecimal deduction = request.getCurrentPeriodDeductedDays();
             BigDecimal nextPart = request.getNextPeriodDeductedDays();
-            // 승인 시점 재검증: 그 사이 잔액이 줄어 초과되면 차단(동시 승인 over-spend 방지, @Version 과 병행)
-            if (!policy.isAllowNegative()) {
-                BigDecimal available = available(applicant, year, policy, true);
-                if (isFuturePeriod(applicant, year, policy)) {
-                    requireNextPeriodAvailable(applicant, year, deduction, available, policy, true);
-                } else if (deduction.compareTo(available) > 0) {
-                    throw new BusinessException(ErrorCode.INSUFFICIENT_LEAVE_BALANCE,
-                            "승인 시점 잔여 연차가 부족합니다. (차감 " + plain(deduction)
-                                    + "일 / 잔여 " + plain(available.max(BigDecimal.ZERO)) + "일)");
-                }
-                if (nextPart.signum() > 0) {
-                    requireNextPeriodAvailable(applicant, year + 1, nextPart,
-                            available(applicant, year + 1, policy, true), policy, true);
-                }
+            // 승인 시점 재검증: 그 사이 잔액이 줄어 초과되면 차단(동시 승인 over-spend 방지, @Version 과 병행).
+            // 마이너스 허용이면 당겨쓰기 상한까지 본다(예전에는 검사를 통째로 건너뛰었다)
+            String shortfall = balanceShortfall(applicant, year, deduction, available(applicant, year, policy, true),
+                    policy, true);
+            if (shortfall == null && nextPart.signum() > 0) {
+                shortfall = balanceShortfall(applicant, year + 1, nextPart,
+                        available(applicant, year + 1, policy, true), policy, true);
+            }
+            if (shortfall != null) {
+                throw new BusinessException(ErrorCode.INSUFFICIENT_LEAVE_BALANCE, shortfall);
             }
         }
         if (request.getLeaveType().isRequiresAnnualExhausted()) {
@@ -1821,18 +1820,32 @@ public class LeaveRequestService {
     }
 
     /**
-     * 다음 기간 예약분의 한도 확인. 지금 기간 몫은 기존 문구로 따로 확인한다.
+     * 차감 뒤 잔여가 바닥 아래로 가는지. 바닥은 마이너스 허용이면 −당겨쓰기 상한, 아니면 0이다(2026-10-21: 예전에는
+     * 마이너스 허용이면 검사를 통째로 건너뛰어 한없이 당겨쓸 수 있었다). 아직 시작 전인 다음 기간이면 그 기간 예상치에서 본다.
+     * 이미 상한보다 더 마이너스인 잔액은 그대로 두고, 그 위에 더 빼는 신청·승인만 막는다.
      *
-     * @param available 그 기간에 쓸 수 있는 연차(신청 때는 결재 대기를 뺀 값)
+     * @param available 그 기간에 쓸 수 있는 연차(신청 때는 결재 대기를 뺀 값, {@link #available})
+     * @return 바닥 아래로 가면 화면에 보일 안내, 아니면 null
      */
-    private void requireNextPeriodAvailable(Employee employee, int year, BigDecimal amount, BigDecimal available,
-                                            LeavePolicy policy, boolean approving) {
-        if (amount.compareTo(available) > 0) {
-            LocalDate start = periods.startOf(employee.getHireDate(), year, policy);
-            throw new BusinessException(ErrorCode.INSUFFICIENT_LEAVE_BALANCE,
-                    (approving ? "승인 시점 " : "") + "다음 연차 기간(" + start + "부터) 예약 가능한 연차가 부족합니다. (차감 "
-                            + plain(amount) + "일 / 예약 가능 " + plain(available.max(BigDecimal.ZERO)) + "일)");
+    private String balanceShortfall(Employee employee, int year, BigDecimal amount, BigDecimal available,
+                                    LeavePolicy policy, boolean approving) {
+        boolean borrowing = policy.isAllowNegative();
+        BigDecimal limit = borrowing ? policy.getNegativeLimitDays() : BigDecimal.ZERO;
+        BigDecimal usable = available.add(limit);
+        if (amount.compareTo(usable) <= 0) {
+            return null;
         }
+        boolean future = isFuturePeriod(employee, year, policy);
+        String prefix = approving ? "승인 시점 " : "";
+        String figures = "(차감 " + plain(amount) + "일 / " + (future ? "예약 가능 " : approving && !borrowing ? "잔여 " : "사용 가능 ")
+                + plain(usable.max(BigDecimal.ZERO)) + "일)";
+        String period = future ? "다음 연차 기간(" + periods.startOf(employee.getHireDate(), year, policy) + "부터) " : "";
+        if (borrowing) {
+            return prefix + period + "당겨쓸 수 있는 연차는 최대 " + plain(limit) + "일입니다. " + figures;
+        }
+        return future
+                ? prefix + period + "예약 가능한 연차가 부족합니다. " + figures
+                : prefix + "잔여 연차가 부족합니다. " + figures;
     }
 
     static final String PAST_DATE_MESSAGE =

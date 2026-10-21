@@ -142,6 +142,8 @@ class LeaveRequestServiceSickAndPartialTest {
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
         lenient().when(policy.allows(any())).thenReturn(true);
         lenient().when(policy.isAllowNegative()).thenReturn(true);
+        // 잔액이 이 테스트의 관심사가 아니라 당겨쓰기 상한을 넉넉히 둔다(상한 검사는 LeaveRequestServiceNegativeLimitTest)
+        lenient().when(policy.getNegativeLimitDays()).thenReturn(new BigDecimal("1000"));
         lenient().when(policy.isNextPeriodReservationEnabled()).thenReturn(true);
         lenient().when(balanceService.getOrCreate(anyLong(), anyInt())).thenReturn(balance);
         lenient().when(balanceService.remainingWithoutCreating(anyLong(), anyInt()))
