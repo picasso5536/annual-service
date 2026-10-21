@@ -141,12 +141,13 @@ class LeaveRequestServiceApprovalTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, new WorkdayCalculator(), policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher,
                         new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
-                auditService);
+                auditService, TestClock.CLOCK);
 
         본사 = 부서(1L, "본사", null);
         제품개발팀 = 부서(2L, "제품개발팀", 본사);
@@ -233,7 +234,7 @@ class LeaveRequestServiceApprovalTest {
         LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
         LeaveType 오후반차 = new LeaveType("HALF_PM", "오후 반차", new BigDecimal("0.5"), true, true, true, "#000", 3);
         LeaveRequest 오전 = 하루_신청(파트원, 오전반차);
-        오전.approve(파트장, Instant.now());
+        오전.approve(파트장, TestClock.CLOCK.instant());
         오전.requestCancel("일정 변경");
         LeaveRequest 오후 = 하루_신청(파트원, 오후반차);
         when(requestRepository.findActiveOverlapping(파트원.getId(), TUE, TUE)).thenReturn(List.of(오전, 오후));
@@ -252,7 +253,7 @@ class LeaveRequestServiceApprovalTest {
         // given: 05-04 오전 반차가 승인 후 취소 요청 중, 같은 날 오전 반차 한 건이 또 결재 대기
         LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
         LeaveRequest 먼저 = 하루_신청(파트원, 오전반차);
-        먼저.approve(파트장, Instant.now());
+        먼저.approve(파트장, TestClock.CLOCK.instant());
         먼저.requestCancel("일정 변경");
         LeaveRequest 나중 = 하루_신청(파트원, 오전반차);
         when(requestRepository.findActiveOverlapping(파트원.getId(), TUE, TUE)).thenReturn(List.of(먼저, 나중));
@@ -538,7 +539,7 @@ class LeaveRequestServiceApprovalTest {
         // given: 파트원의 결재 대기와 개발팀장의 취소 요청
         LeaveRequest 대기 = 대기_신청(파트원);
         LeaveRequest 취소요청 = 대기_신청(개발팀장);
-        취소요청.approve(인사관리자, Instant.now());
+        취소요청.approve(인사관리자, TestClock.CLOCK.instant());
         취소요청.requestCancel("변경");
         when(employeeService.allEmployeeIds()).thenReturn(List.of(2L, 13L));
         when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(대기, 취소요청));
@@ -607,9 +608,9 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 팀장은_팀원의_취소_요청을_승인하거나_반려한다() {
         // given: 파트원의 30일·40일 뒤 승인 휴가 두 건이 각각 취소 요청 중
-        LeaveRequest 승인건 = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+        LeaveRequest 승인건 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
         승인건.requestCancel("일정 변경");
-        LeaveRequest 반려건 = 승인된_휴가(파트원, LocalDate.now().plusDays(40));
+        LeaveRequest 반려건 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(40));
         반려건.requestCancel("일정 변경");
 
         // when: 파트장이 하나는 취소 승인, 하나는 취소 반려
@@ -627,7 +628,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 승인된_휴가의_취소_요청은_결재_팀장에게_가고_확정되면_팀장에게_안내가_간다() {
         // given: 파트원의 30일 뒤 승인 휴가(플랫폼파트 취소 자동 승인은 꺼짐)
-        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
         // when: 파트원이 취소
         service.cancel(request.getId(), 파트원.getId(), "일정 변경");
@@ -645,7 +646,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 담당_팀장이_직접_취소_요청을_승인하면_자기에게_팀원_취소_안내를_보내지_않는다() {
         // given: 파트원의 승인 휴가가 취소 요청 중
-        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
         request.requestCancel("일정 변경");
 
         // when: 파트장이 취소 요청을 승인
@@ -678,7 +679,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 인사관리자는_이미_시작한_승인_휴가도_사유와_함께_강제_취소하고_잔액과_소멸분을_되돌린다() {
         // given: 파트원의 사흘 전 승인 휴가, 1일 사용 + 0.5일 소멸 기록
-        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().minusDays(3));
+        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(3));
         balance.addUsed(BigDecimal.ONE);
         balance.forfeit(new BigDecimal("0.5"));
         request.recordForfeit(new BigDecimal("0.5"));
@@ -701,7 +702,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 강제_취소는_사유가_없으면_거부한다() {
         // given: 파트원의 열흘 전 승인 휴가
-        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().minusDays(10));
+        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(10));
 
         // when & then: 사유 없이(null, 공백) 강제 취소하면 입력 오류
         for (String reason : new String[] {null, " "}) {
@@ -717,7 +718,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 인사관리자도_본인의_시작된_휴가는_사원처럼_취소할_수_없다() {
         // given: 인사관리자 본인의 어제 시작한 승인 휴가
-        LeaveRequest request = 승인된_휴가(인사관리자, LocalDate.now().minusDays(1));
+        LeaveRequest request = 승인된_휴가(인사관리자, LocalDate.now(TestClock.CLOCK).minusDays(1));
 
         // when & then: 본인 취소는 이미 시작한 휴가라 거부
         assertThatThrownBy(() -> service.cancel(request.getId(), 인사관리자.getId(), "출근함"))
@@ -732,7 +733,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 인사관리자_본인의_승인_휴가_취소는_강제_취소가_아니라_본인_결재로_바로_확정된다() {
         // given: 인사관리자 본인의 30일 뒤 승인 휴가
-        LeaveRequest request = 승인된_휴가(인사관리자, LocalDate.now().plusDays(30));
+        LeaveRequest request = 승인된_휴가(인사관리자, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
         // when: 본인이 취소
         service.cancel(request.getId(), 인사관리자.getId(), "일정 변경");
@@ -765,7 +766,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 일반_직원은_시작된_휴가를_취소할_수_없다() {
         // given: 파트원의 오늘 시작하는 승인 휴가
-        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now());
+        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK));
 
         // when & then: 본인 취소는 이미 시작한 휴가라 거부
         assertThatThrownBy(() -> service.cancel(request.getId(), 파트원.getId(), "변경"))
@@ -777,7 +778,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 팀장은_다른_직원의_승인_휴가를_직접_취소할_수_없다() {
         // given: 파트원의 30일 뒤 승인 휴가
-        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
         // when & then: 파트장이 취소하면 권한 없음
         assertThatThrownBy(() -> service.cancel(request.getId(), 파트장.getId(), "변경"))
@@ -1091,7 +1092,7 @@ class LeaveRequestServiceApprovalTest {
         @Test
         void 강제_취소하면_신청자에게_사유와_함께_보내며_담당_팀장을_참조로_건다() {
             // given: 파트원의 이틀 전 시작한 승인 휴가
-            LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().minusDays(2));
+            LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(2));
 
             // when: 인사관리자가 "근태 정정"으로 강제 취소
             service.cancel(request.getId(), 인사관리자.getId(), "근태 정정");
@@ -1144,7 +1145,7 @@ class LeaveRequestServiceApprovalTest {
             // when: 파트원 휴가 세 건을 파트장 승인, 인사관리자 반려, 인사관리자 강제 취소
             service.approve(대기_신청(파트원).getId(), 파트장.getId());
             service.reject(대기_신청(파트원).getId(), 인사관리자.getId(), "마감");
-            service.cancel(승인된_휴가(파트원, LocalDate.now().minusDays(2)).getId(), 인사관리자.getId(), "근태 정정");
+            service.cancel(승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(2)).getId(), 인사관리자.getId(), "근태 정정");
 
             // then: 신청자 메일 세 통의 처리자가 차례로 직원7(팀장), 직원11(인사관리자), 직원11(인사관리자)
             assertThat(보낸_메일()).filteredOn(m -> m.to().contains(파트원_메일)).extracting(LeaveMail::text)
@@ -1158,9 +1159,9 @@ class LeaveRequestServiceApprovalTest {
         @Test
         void 취소_요청을_승인하거나_반려하면_처리자가_메일에_들어간다() {
             // given: 파트원의 승인 휴가 두 건이 각각 취소 요청 중
-            LeaveRequest 승인건 = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+            LeaveRequest 승인건 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
             승인건.requestCancel("일정 변경");
-            LeaveRequest 반려건 = 승인된_휴가(파트원, LocalDate.now().plusDays(40));
+            LeaveRequest 반려건 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(40));
             반려건.requestCancel("일정 변경");
 
             // when: 파트장은 취소 승인, 인사관리자는 취소 반려
@@ -1181,7 +1182,7 @@ class LeaveRequestServiceApprovalTest {
         @Test
         void 인사관리자가_취소_요청을_승인하면_신청자에게_보내며_담당_팀장을_참조로_건다() {
             // given: 파트원의 승인 휴가가 취소 요청 중
-            LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+            LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
             request.requestCancel("일정 변경");
 
             // when: 인사관리자가 취소 요청을 승인
@@ -1201,7 +1202,7 @@ class LeaveRequestServiceApprovalTest {
         @Test
         void 담당_팀장이_취소_요청을_승인하면_신청자에게만_간다() {
             // given: 파트원의 승인 휴가가 취소 요청 중
-            LeaveRequest request = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+            LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
             request.requestCancel("일정 변경");
 
             // when: 파트장이 취소 요청을 승인
@@ -1368,14 +1369,14 @@ class LeaveRequestServiceApprovalTest {
         @Test
         void 이미_시작했거나_지난_휴가는_모두_취소_정책이어도_건드리지_않는다() {
             // given: 지난주~다음주 금지 기간. 사흘 전 승인 휴가, 어제 시작한 결재 대기, 이틀 뒤 승인 휴가
-            LocalDate 지난주 = LocalDate.now().minusDays(7);
-            LocalDate 다음주 = LocalDate.now().plusDays(7);
+            LocalDate 지난주 = LocalDate.now(TestClock.CLOCK).minusDays(7);
+            LocalDate 다음주 = LocalDate.now(TestClock.CLOCK).plusDays(7);
             List<LeaveRequestService.DateRange> 지난_날짜_포함 = List.of(new LeaveRequestService.DateRange(지난주, 다음주));
-            LeaveRequest 지난_승인 = 승인된_휴가(파트원, LocalDate.now().minusDays(3));
+            LeaveRequest 지난_승인 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(3));
             LeaveRequest 지난_대기 = 대기_신청(개발팀원);
-            ReflectionTestUtils.setField(지난_대기, "startDate", LocalDate.now().minusDays(1));
-            ReflectionTestUtils.setField(지난_대기, "endDate", LocalDate.now().plusDays(1)); // 이미 시작함
-            LeaveRequest 앞으로 = 승인된_휴가(개발팀원, LocalDate.now().plusDays(2));
+            ReflectionTestUtils.setField(지난_대기, "startDate", LocalDate.now(TestClock.CLOCK).minusDays(1));
+            ReflectionTestUtils.setField(지난_대기, "endDate", LocalDate.now(TestClock.CLOCK).plusDays(1)); // 이미 시작함
+            LeaveRequest 앞으로 = 승인된_휴가(개발팀원, LocalDate.now(TestClock.CLOCK).plusDays(2));
             when(requestRepository.findByStatusInOverlapping(any(), eq(지난주), eq(다음주)))
                     .thenReturn(List.of(지난_승인, 지난_대기, 앞으로));
 
@@ -1500,13 +1501,13 @@ class LeaveRequestServiceApprovalTest {
         LeaveRequest request = 대기_신청(employee);
         ReflectionTestUtils.setField(request, "startDate", start);
         ReflectionTestUtils.setField(request, "endDate", start);
-        request.approve(인사관리자, Instant.now());
+        request.approve(인사관리자, TestClock.CLOCK.instant());
         return request;
     }
 
     // 50일 뒤 승인 휴가를 취소 요청 중으로
     private LeaveRequest 대기_취소요청(Employee employee) {
-        LeaveRequest request = 승인된_휴가(employee, LocalDate.now().plusDays(50));
+        LeaveRequest request = 승인된_휴가(employee, LocalDate.now(TestClock.CLOCK).plusDays(50));
         request.requestCancel("변경");
         return request;
     }

@@ -75,7 +75,7 @@ class LeaveRequestServiceDateRangeTest {
     private static final long 연차_ID = 1L;
     private static final long 병가_ID = 2L;
     private static final long 경조사_ID = 3L;
-    private static final LocalDate 오늘 = LocalDate.now();
+    private static final LocalDate 오늘 = LocalDate.now(TestClock.CLOCK);
     /** 다음 기산일(월요일): 지금 기간은 그 전날까지 */
     private static final LocalDate 기산일 = 오늘.plusDays(35).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     private static final LocalDate 지금_기간_끝 = 기산일.minusDays(1);
@@ -110,12 +110,13 @@ class LeaveRequestServiceDateRangeTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, workdays, policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         Employee 직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
                 .hireDate(기산일.minusYears(3)).role(Role.EMPLOYEE).build();

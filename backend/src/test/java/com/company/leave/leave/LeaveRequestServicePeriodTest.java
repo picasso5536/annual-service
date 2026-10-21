@@ -65,7 +65,7 @@ class LeaveRequestServicePeriodTest {
     // 연차 종류 id
     private static final long ANNUAL_ID = 1L;
     /** 다음 기산일(월요일). */
-    private static final LocalDate 기산일 = LocalDate.now().plusDays(35).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+    private static final LocalDate 기산일 = LocalDate.now(TestClock.CLOCK).plusDays(35).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     private static final LocalDate 입사 = 기산일.minusYears(3);
     /** 지금 기간: 1년 전 기념일에 시작. */
     private static final int 지금_기간 = 기산일.getYear() - 1;
@@ -101,12 +101,13 @@ class LeaveRequestServicePeriodTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, new WorkdayCalculator(), policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
                 .hireDate(입사).role(Role.EMPLOYEE).build();

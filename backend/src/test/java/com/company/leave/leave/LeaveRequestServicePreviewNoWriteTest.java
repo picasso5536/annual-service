@@ -65,7 +65,7 @@ class LeaveRequestServicePreviewNoWriteTest {
 
     private static final long ANNUAL_ID = 1L;
     /** 지금 기간 안의 평일(오늘부터 2주 뒤 수요일) */
-    private static final LocalDate 신청일 = LocalDate.now().plusDays(14).with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY));
+    private static final LocalDate 신청일 = LocalDate.now(TestClock.CLOCK).plusDays(14).with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY));
 
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private LeaveTypeService leaveTypeService;
@@ -92,7 +92,8 @@ class LeaveRequestServicePreviewNoWriteTest {
     // 실제 잔액 서비스 + Map 저장소. 10번 직원은 입사 3년 2개월, 공휴일·맡은 부서·결재 대기 없음
     @BeforeEach
     void setUp() {
-        LeavePeriodCalculator periods = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator());
+        LeavePeriodCalculator periods = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK);
         LeaveBalanceService balanceService = new LeaveBalanceService(balanceRepository, requestRepository,
                 employeeRepository, policyService, periods);
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
@@ -101,11 +102,11 @@ class LeaveRequestServicePreviewNoWriteTest {
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         // 입사 3년차(입사일 기준이면 지금 기간이 진행 중). 이 직원의 잔액 행은 아직 하나도 없다
         Employee 직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
-                .hireDate(LocalDate.now().minusYears(3).minusMonths(2)).role(Role.EMPLOYEE).build();
+                .hireDate(LocalDate.now(TestClock.CLOCK).minusYears(3).minusMonths(2)).role(Role.EMPLOYEE).build();
         ReflectionTestUtils.setField(직원, "id", 10L);
         lenient().when(employeeService.getEntity(10L)).thenReturn(직원);
         lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(연차);
