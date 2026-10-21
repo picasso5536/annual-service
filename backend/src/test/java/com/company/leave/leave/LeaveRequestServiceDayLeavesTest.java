@@ -101,12 +101,13 @@ class LeaveRequestServiceDayLeavesTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, new WorkdayCalculator(), policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         Department 개발팀 = 부서(2L, "개발팀");
         Department 영업팀 = 부서(4L, "영업팀");

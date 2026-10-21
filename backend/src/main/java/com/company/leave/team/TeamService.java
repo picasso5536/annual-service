@@ -48,6 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>위에 결재할 팀장이 없는 최상위 팀장은 본인 휴가도 자기 소속 부서 설정을 따른다("내 연차 자동 승인"은 없앰)</li>
  * </ul>
  * 어느 신청이 어느 설정을 따르는지는 {@link LeaveRequestService} 의 한 곳(autoApprovalOf)에서 정한다.
+ * 사원은 같은 부서 동료 현황({@link #colleagues})만 본다(2026-10-21).
  */
 @Service
 public class TeamService {
@@ -57,6 +58,9 @@ public class TeamService {
     /** 팀원 현황의 오늘·이번 주 휴가: 결재 대기·승인·취소 요청 중 */
     private static final Set<LeaveRequestStatus> SHOWN_STATUSES = EnumSet.of(
             LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
+    /** 동료 현황의 휴가: 승인·취소 요청 중(결재 대기는 캘린더처럼 동료에게 보이지 않는다) */
+    private static final Set<LeaveRequestStatus> COLLEAGUE_STATUSES = EnumSet.of(
+            LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
     private static final Set<LeaveRequestStatus> WAITING_STATUSES = EnumSet.of(
             LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED);
 
@@ -212,37 +216,74 @@ public class TeamService {
         Set<Long> memberIds = members.stream().map(Employee::getId).collect(Collectors.toSet());
 
         LocalDate today = LocalDate.now();
-        LocalDate monday = today.with(DayOfWeek.MONDAY);
-        LocalDate sunday = monday.plusDays(6);
-        Predicate<LeaveRequest> typeVisible = leaveRequestService.leaveTypeVisibility(callerId);
-        Map<Long, List<LeaveRequest>> weekLeaves = requestRepository
-                .findByStatusInOverlapping(SHOWN_STATUSES, monday, sunday).stream()
-                .filter(r -> memberIds.contains(r.getEmployee().getId()))
-                .sorted(Comparator.comparing(LeaveRequest::getStartDate).thenComparing(LeaveRequest::getId))
-                .collect(Collectors.groupingBy(r -> r.getEmployee().getId()));
+        Map<Long, List<LeaveRequestDtos.DayLeave>> weekLeaves = weekLeaves(callerId, memberIds, SHOWN_STATUSES, today);
         Map<Long, Long> waiting = new HashMap<>();
         requestRepository.findForApproval(memberIds, WAITING_STATUSES)
                 .forEach(r -> waiting.merge(r.getEmployee().getId(), 1L, Long::sum));
 
         LeavePolicy policy = policyService.getActivePolicy();
         return members.stream().map(e -> {
-            List<LeaveRequestDtos.DayLeave> week = weekLeaves.getOrDefault(e.getId(), List.of()).stream()
-                    .map(r -> {
-                        LeaveRequestDtos.DayLeave leave = LeaveRequestDtos.DayLeave.from(r, false);
-                        return typeVisible.test(r) ? leave : leave.withHiddenType();
-                    })
-                    .toList();
-            List<LeaveRequestDtos.DayLeave> onToday = week.stream()
-                    .filter(l -> !l.startDate().isAfter(today) && !l.endDate().isBefore(today))
-                    .toList();
+            List<LeaveRequestDtos.DayLeave> week = weekLeaves.getOrDefault(e.getId(), List.of());
             return new TeamDtos.Member(e.getId(), e.getName(), e.getDepartmentId(),
                     e.getDepartment() != null ? e.getDepartment().getName() : null, e.getPosition(),
                     balanceService.remainingWithoutCreating(e.getId(), periods.currentYear(e.getHireDate(), policy)),
-                    onToday, week, waiting.getOrDefault(e.getId(), 0L).intValue());
+                    onDay(week, today), week, waiting.getOrDefault(e.getId(), 0L).intValue());
+        }).toList();
+    }
+
+    /**
+     * 같은 부서 동료 현황(사원용, 2026-10-21 사용자 요청): 이름·부서·직위, 오늘·이번 주 휴가만.
+     * 소속 부서만 본다(하위 부서는 빼고). 본인·퇴사자·관리 전용 계정은 뺀다. 소속 부서가 없으면 빈 목록.
+     * 결재 대기 휴가는 캘린더처럼 동료에게 보이지 않고, 휴가 종류는 캘린더와 같은 판단(leaveTypeVisibility)으로 가린다.
+     */
+    public List<TeamDtos.Colleague> colleagues(Long callerId) {
+        return tx.execute(status -> readColleagues(callerId));
+    }
+
+    private List<TeamDtos.Colleague> readColleagues(Long callerId) {
+        Long departmentId = employeeService.getEntity(callerId).getDepartmentId();
+        if (departmentId == null) {
+            return List.of();
+        }
+        List<Employee> colleagues = employeeRepository
+                .findAllById(employeeService.employeeIdsInDepartments(Set.of(departmentId))).stream()
+                .filter(e -> e.isActive() && !e.isSystemAccount() && !e.getId().equals(callerId))
+                .sorted(Comparator.comparing(Employee::getName))
+                .toList();
+        if (colleagues.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> ids = colleagues.stream().map(Employee::getId).collect(Collectors.toSet());
+        LocalDate today = LocalDate.now();
+        Map<Long, List<LeaveRequestDtos.DayLeave>> weekLeaves = weekLeaves(callerId, ids, COLLEAGUE_STATUSES, today);
+        return colleagues.stream().map(e -> {
+            List<LeaveRequestDtos.DayLeave> week = weekLeaves.getOrDefault(e.getId(), List.of());
+            return new TeamDtos.Colleague(e.getId(), e.getName(),
+                    e.getDepartment() != null ? e.getDepartment().getName() : null, e.getPosition(),
+                    onDay(week, today), week);
         }).toList();
     }
 
     // --- 공통 ---
+
+    /** 이번 주(월~일)에 걸친 이 직원들의 휴가(직원별, 시작일순). 이 사람에게 가릴 종류는 "휴가"로. */
+    private Map<Long, List<LeaveRequestDtos.DayLeave>> weekLeaves(Long callerId, Set<Long> employeeIds,
+                                                                   Set<LeaveRequestStatus> statuses, LocalDate today) {
+        LocalDate monday = today.with(DayOfWeek.MONDAY);
+        LocalDate sunday = monday.plusDays(6);
+        Predicate<LeaveRequest> typeVisible = leaveRequestService.leaveTypeVisibility(callerId);
+        return requestRepository.findByStatusInOverlapping(statuses, monday, sunday).stream()
+                .filter(r -> employeeIds.contains(r.getEmployee().getId()))
+                .sorted(Comparator.comparing(LeaveRequest::getStartDate).thenComparing(LeaveRequest::getId))
+                .collect(Collectors.groupingBy(r -> r.getEmployee().getId(), Collectors.mapping(r -> {
+                    LeaveRequestDtos.DayLeave leave = LeaveRequestDtos.DayLeave.from(r, false);
+                    return typeVisible.test(r) ? leave : leave.withHiddenType();
+                }, Collectors.toList())));
+    }
+
+    private static List<LeaveRequestDtos.DayLeave> onDay(List<LeaveRequestDtos.DayLeave> leaves, LocalDate day) {
+        return leaves.stream().filter(l -> !l.startDate().isAfter(day) && !l.endDate().isBefore(day)).toList();
+    }
 
     /** 내가 부서장으로 지정된 부서(하위 제외). 자동 승인 설정은 이 부서마다 있다. */
     private List<Department> ledDepartments(Long callerId) {

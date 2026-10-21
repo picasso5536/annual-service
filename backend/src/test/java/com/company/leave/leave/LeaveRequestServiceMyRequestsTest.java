@@ -62,12 +62,13 @@ class LeaveRequestServiceMyRequestsTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, new WorkdayCalculator(), policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
     }
 
     // "지난 휴가 보기"를 켜면 날짜로 거르지 않은 전체 신청 내역(최신 신청순)을 준다.
@@ -96,7 +97,7 @@ class LeaveRequestServiceMyRequestsTest {
 
         // then: 기준일은 오늘이고, 전체 내역 조회는 쓰지 않음
         verify(requestRepository).findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
-                10L, LocalDate.now(), 첫_페이지);
+                10L, LocalDate.now(TestClock.CLOCK), 첫_페이지);
         verify(requestRepository, never()).findByEmployeeIdOrderByCreatedAtDescIdDesc(anyLong(), any());
     }
 }

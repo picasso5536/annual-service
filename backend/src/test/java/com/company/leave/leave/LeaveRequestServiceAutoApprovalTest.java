@@ -122,12 +122,13 @@ class LeaveRequestServiceAutoApprovalTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, new WorkdayCalculator(), policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher,
                         new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
-                auditService);
+                auditService, TestClock.CLOCK);
 
         Department 본사 = 부서(1L, "본사", null);
         제품개발팀 = 부서(2L, "제품개발팀", 본사);
@@ -269,7 +270,7 @@ class LeaveRequestServiceAutoApprovalTest {
         @Test
         void 최상위_팀장의_본인_취소도_설정과_상관없이_바로_확정된다() {
             // given: 개발팀장 본인의 30일 뒤 승인 휴가
-            LeaveRequest 승인 = 승인된_휴가(개발팀장, LocalDate.now().plusDays(30));
+            LeaveRequest 승인 = 승인된_휴가(개발팀장, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
             // when: 본인이 취소
             service.cancel(승인.getId(), 개발팀장.getId(), "일정 변경");
@@ -500,7 +501,7 @@ class LeaveRequestServiceAutoApprovalTest {
     void 취소_자동_승인이_켜져_있으면_취소_요청_없이_바로_확정하고_연차를_돌려준다() {
         // given: 플랫폼파트 취소 자동 승인만 켬, 파트원의 30일 뒤 승인 휴가(1일 사용)
         플랫폼파트.changeAutoApproval(false, true);
-        LeaveRequest 승인 = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+        LeaveRequest 승인 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
         balance.addUsed(BigDecimal.ONE);
 
         // when: 파트원이 취소
@@ -527,7 +528,7 @@ class LeaveRequestServiceAutoApprovalTest {
     void 취소_자동_승인이_꺼져_있으면_지금처럼_취소_요청으로_남는다() {
         // given: 신청 자동 승인만 켬, 파트원의 30일 뒤 승인 휴가
         플랫폼파트.changeAutoApproval(true, false);
-        LeaveRequest 승인 = 승인된_휴가(파트원, LocalDate.now().plusDays(30));
+        LeaveRequest 승인 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
         // when: 파트원이 취소
         service.cancel(승인.getId(), 파트원.getId(), "일정 변경");
@@ -648,7 +649,7 @@ class LeaveRequestServiceAutoApprovalTest {
         @Test
         void 취소_자동_승인을_켜면_기존_취소_요청이_확정되고_연차가_돌아오며_캘린더에서_지워진다() {
             // given: 파트원의 20일 뒤 휴가가 취소 요청 중(1일 사용), 플랫폼파트 취소 스위치 켬
-            LeaveRequest 취소요청 = 승인된_휴가(파트원, LocalDate.now().plusDays(20));
+            LeaveRequest 취소요청 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
             취소요청.requestCancel("일정 변경");
             balance.addUsed(BigDecimal.ONE);
             플랫폼파트.changeAutoApproval(false, true);
@@ -669,9 +670,9 @@ class LeaveRequestServiceAutoApprovalTest {
         @Test
         void 이미_시작한_휴가의_취소_요청은_확정하지_않고_사유와_함께_사람이_처리하도록_남긴다() {
             // given: 어제·오늘 시작한 휴가의 취소 요청 두 건(2일 사용), 취소 스위치 켬
-            LeaveRequest 어제_시작 = 승인된_휴가(파트원, LocalDate.now().minusDays(1));
+            LeaveRequest 어제_시작 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
             어제_시작.requestCancel("병원 일정 취소");
-            LeaveRequest 오늘_시작 = 승인된_휴가(파트원, LocalDate.now());
+            LeaveRequest 오늘_시작 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK));
             오늘_시작.requestCancel("출근함");
             balance.addUsed(new BigDecimal("2"));
             플랫폼파트.changeAutoApproval(false, true);
@@ -683,7 +684,7 @@ class LeaveRequestServiceAutoApprovalTest {
             // then: 둘 다 남고 사유 안내, 취소 요청 상태·차감·캘린더 그대로
             assertThat(어제.outcome()).isEqualTo(PendingOutcome.LEFT_PENDING);
             assertThat(오늘.outcome()).as("시작일이 오늘이어도 이미 시작").isEqualTo(PendingOutcome.LEFT_PENDING);
-            assertThat(어제.reason()).isEqualTo(파트원.getName() + " " + LocalDate.now().minusDays(1)
+            assertThat(어제.reason()).isEqualTo(파트원.getName() + " " + LocalDate.now(TestClock.CLOCK).minusDays(1)
                     + ": 이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다.");
             assertThat(어제_시작.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
             assertThat(오늘_시작.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
@@ -695,9 +696,9 @@ class LeaveRequestServiceAutoApprovalTest {
         @Test
         void 날짜가_지난_결재_대기_신청은_승인하지_않고_자동_취소하며_신청자에게_알린다() {
             // given: 어제와 오늘 날짜의 결재 대기, 신청 스위치 켬
-            LocalDate 어제 = LocalDate.now().minusDays(1);
+            LocalDate 어제 = LocalDate.now(TestClock.CLOCK).minusDays(1);
             LeaveRequest 지난_대기 = 대기_신청(파트원, 어제);
-            LeaveRequest 오늘_대기 = 대기_신청(파트원, LocalDate.now());
+            LeaveRequest 오늘_대기 = 대기_신청(파트원, LocalDate.now(TestClock.CLOCK));
             플랫폼파트.changeAutoApproval(true, false);
 
             // when: 두 건 처리
@@ -725,7 +726,7 @@ class LeaveRequestServiceAutoApprovalTest {
         @Test
         void 취소_자동_승인이_꺼져_있으면_취소_요청은_그대로다() {
             // given: 20일 뒤 휴가가 취소 요청 중, 신청 스위치만 켬
-            LeaveRequest 취소요청 = 승인된_휴가(파트원, LocalDate.now().plusDays(20));
+            LeaveRequest 취소요청 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
             취소요청.requestCancel("일정 변경");
             플랫폼파트.changeAutoApproval(true, false);
 
@@ -767,7 +768,7 @@ class LeaveRequestServiceAutoApprovalTest {
         void 대상은_자가_승인할_수_있는_사람의_결재_대기와_취소_요청뿐이다() {
             // given: 개발팀장 대기, 인사관리자 취소 요청, 파트원 대기, 파트장 대기
             LeaveRequest 팀장_대기 = 대기_신청(개발팀장, TUE);
-            LeaveRequest 인사_취소요청 = 승인된_휴가(인사관리자, LocalDate.now().plusDays(10));
+            LeaveRequest 인사_취소요청 = 승인된_휴가(인사관리자, LocalDate.now(TestClock.CLOCK).plusDays(10));
             인사_취소요청.requestCancel("변경");
             LeaveRequest 사원_대기 = 대기_신청(파트원, WED);
             LeaveRequest 파트장_대기 = 대기_신청(파트장, FRI);
@@ -784,8 +785,8 @@ class LeaveRequestServiceAutoApprovalTest {
         void 결재_대기는_자동_승인하고_날짜가_지난_것은_자동_취소하며_취소_요청은_확정한다() {
             // given: 개발팀장의 앞날·이틀 전 결재 대기, 인사관리자의 10일 뒤 휴가 취소 요청
             LeaveRequest 앞날 = 대기_신청(개발팀장, TUE);
-            LeaveRequest 지난날 = 대기_신청(개발팀장, LocalDate.now().minusDays(2));
-            LeaveRequest 취소요청 = 승인된_휴가(인사관리자, LocalDate.now().plusDays(10));
+            LeaveRequest 지난날 = 대기_신청(개발팀장, LocalDate.now(TestClock.CLOCK).minusDays(2));
+            LeaveRequest 취소요청 = 승인된_휴가(인사관리자, LocalDate.now(TestClock.CLOCK).plusDays(10));
             취소요청.requestCancel("변경");
 
             // when & then: 차례로 승인·날짜 지나 취소·확정
@@ -805,7 +806,7 @@ class LeaveRequestServiceAutoApprovalTest {
         @Test
         void 이미_시작한_휴가의_취소_요청도_본인_결재면_확정하고_두_번_불러도_처리된_건은_건너뛴다() {
             // given: 개발팀장의 닷새 전 시작한 휴가를 취소 요청(1일 사용). 본인 결재는 어차피 본인이 처리하므로 확정한다(2026-10-21)
-            LeaveRequest 지난주 = 승인된_휴가(개발팀장, LocalDate.now().minusDays(5));
+            LeaveRequest 지난주 = 승인된_휴가(개발팀장, LocalDate.now(TestClock.CLOCK).minusDays(5));
             지난주.requestCancel("출근함");
             balance.addUsed(BigDecimal.ONE);
 
@@ -875,7 +876,7 @@ class LeaveRequestServiceAutoApprovalTest {
     // 지정한 날 하루짜리 연차를 인사관리자가 승인해 둔 상태
     private LeaveRequest 승인된_휴가(Employee employee, LocalDate day) {
         LeaveRequest request = 대기_신청(employee, day);
-        request.approve(인사관리자, Instant.now());
+        request.approve(인사관리자, TestClock.CLOCK.instant());
         return request;
     }
 

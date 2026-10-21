@@ -50,12 +50,23 @@ export interface TeamMember {
   pendingCount: number;
 }
 
+/** 같은 부서 동료(사원용 팀원 현황). 남은 연차·결재 대기는 없다. 결재 대기 휴가는 동료에게 보이지 않는다 */
+export interface TeamColleague {
+  id: number;
+  name: string;
+  departmentName: string | null;
+  position: string | null;
+  today: DayLeaveDto[];
+  thisWeek: DayLeaveDto[];
+}
+
 export interface TeamSettingsSave {
   departments: { departmentId: number; requests: boolean; cancellations: boolean }[];
 }
 
 export const teamApi = {
   members: () => unwrap<TeamMember[]>(api.get("/team/members")),
+  colleagues: () => unwrap<TeamColleague[]>(api.get("/team/colleagues")),
   settings: () => unwrap<TeamSettings>(api.get("/team/settings")),
   save: (body: TeamSettingsSave) => unwrap<TeamSettingsSaveResult>(api.put("/team/settings", body)),
 };

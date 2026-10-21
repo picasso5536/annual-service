@@ -63,4 +63,14 @@ public final class TeamDtos {
                          List<LeaveRequestDtos.DayLeave> today, List<LeaveRequestDtos.DayLeave> thisWeek,
                          int pendingCount) {
     }
+
+    /**
+     * 같은 부서 동료 한 명(사원용 팀원 현황, 2026-10-21). 남은 연차·결재 대기 수는 담지 않는다.
+     *
+     * @param today    오늘 걸친 휴가(승인·취소 요청 중. 결재 대기는 캘린더처럼 동료에게 보이지 않는다)
+     * @param thisWeek 이번 주(월~일)에 걸친 휴가(같은 상태)
+     */
+    public record Colleague(Long id, String name, String departmentName, String position,
+                            List<LeaveRequestDtos.DayLeave> today, List<LeaveRequestDtos.DayLeave> thisWeek) {
+    }
 }

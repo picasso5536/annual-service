@@ -68,9 +68,10 @@ class LeaveRequestServiceManyTest {
     private static final long ANNUAL_ID = 1L;
     private static final long HALF_ID = 2L;
     private static final LeavePeriodCalculator PERIODS =
-            new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator());
+            new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                    com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK);
     /** 3주 뒤 월요일부터 한 주(월~금). */
-    private static final LocalDate 월 = LocalDate.now().plusWeeks(3).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+    private static final LocalDate 월 = LocalDate.now(TestClock.CLOCK).plusWeeks(3).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
     private static final LocalDate 화 = 월.plusDays(1);
     private static final LocalDate 수 = 월.plusDays(2);
     private static final LocalDate 목 = 월.plusDays(3);
@@ -109,7 +110,7 @@ class LeaveRequestServiceManyTest {
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
                 .hireDate(입사).role(Role.EMPLOYEE).build();

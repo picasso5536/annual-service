@@ -133,12 +133,13 @@ class LeaveRequestServiceSickAndPartialTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, new WorkdayCalculator(), policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(employee, "id", EMP);
@@ -468,7 +469,7 @@ class LeaveRequestServiceSickAndPartialTest {
         void 취소_요청_중인_휴가와_같은_날에는_다시_신청할_수_없다() {
             // given: 05-04 승인된 연차를 취소 요청하는 중
             LeaveRequest 취소_요청 = new LeaveRequest(employee, 연차, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "기존");
-            취소_요청.approve(employee, java.time.Instant.now());
+            취소_요청.approve(employee, TestClock.CLOCK.instant());
             취소_요청.requestCancel("일정 변경");
             when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(취소_요청));
 
@@ -538,7 +539,7 @@ class LeaveRequestServiceSickAndPartialTest {
             // given: 05-04 승인된 오전 반차
             LeaveRequest 승인 = new LeaveRequest(employee, 반차, TUE, TUE, new BigDecimal("0.5"),
                     new BigDecimal("0.5"), 2027, "기존");
-            승인.approve(employee, java.time.Instant.now());
+            승인.approve(employee, TestClock.CLOCK.instant());
             when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(승인));
 
             // when & then: 오후 반차는 신청되고, 오전 반차·시간차·종일 연차는 거부
@@ -1386,7 +1387,7 @@ class LeaveRequestServiceSickAndPartialTest {
             ReflectionTestUtils.setField(mate, "id", id);
             LeaveRequest leave = new LeaveRequest(mate, 연차, start, end, BigDecimal.ONE, BigDecimal.ONE, 2027, "휴가");
             if (status == LeaveRequestStatus.APPROVED) {
-                leave.approve(mate, java.time.Instant.now());
+                leave.approve(mate, TestClock.CLOCK.instant());
             }
             return leave;
         }
@@ -1417,7 +1418,7 @@ class LeaveRequestServiceSickAndPartialTest {
     /** TUE 하루짜리 승인 휴가를 취소 요청 중으로 만들어 겹침 조회에 걸리게 한다. */
     private void 취소_요청_중(LeaveType type, BigDecimal days) {
         LeaveRequest r = new LeaveRequest(employee, type, TUE, TUE, days, days, 2027, "기존");
-        r.approve(employee, java.time.Instant.now());
+        r.approve(employee, TestClock.CLOCK.instant());
         r.requestCancel("일정 변경");
         when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(r));
     }

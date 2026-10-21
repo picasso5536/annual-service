@@ -65,12 +65,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 class LeaveRequestServiceNegativeLimitTest {
 
     private static final long ANNUAL_ID = 1L;
-    private static final LocalDate 기산일 = LocalDate.now().plusDays(35).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+    private static final LocalDate 기산일 = LocalDate.now(TestClock.CLOCK).plusDays(35).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     private static final LocalDate 입사 = 기산일.minusYears(3);
     private static final int 지금_기간 = 기산일.getYear() - 1;
     private static final int 다음_기간 = 지금_기간 + 1;
     /** 지금 기간 안의 다음 주 월요일(기산일보다 3주 넘게 앞) */
-    private static final LocalDate 월 = LocalDate.now().plusDays(1).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+    private static final LocalDate 월 = LocalDate.now(TestClock.CLOCK).plusDays(1).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     private static final LocalDate 금 = 월.plusDays(4);
     private static final LocalDate 기산일_앞_금 = 기산일.minusDays(3);
     private static final LocalDate 기산일_뒤_화 = 기산일.plusDays(1);
@@ -99,12 +99,13 @@ class LeaveRequestServiceNegativeLimitTest {
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
                 holidayRepository, new WorkdayCalculator(), policyService,
-                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
+                new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                        com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         Employee 직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
                 .hireDate(입사).role(Role.EMPLOYEE).build();

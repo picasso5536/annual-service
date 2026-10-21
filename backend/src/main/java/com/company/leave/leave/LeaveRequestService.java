@@ -36,8 +36,10 @@ import com.company.leave.policy.domain.LeavePolicy;
 import com.company.leave.policy.domain.SpecialLeaveRule;
 import com.company.leave.policy.repository.BlackoutPeriodRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -49,6 +51,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -82,7 +85,13 @@ public class LeaveRequestService {
     private final ApplicationEventPublisher eventPublisher;
     private final LeaveMessenger messenger;
     private final AuditService auditService;
+    /**
+     * "오늘"과 처리 시각을 정하는 시계. 기본은 한국 시각.
+     * 테스트는 고정 시계를 넣어, 고정 날짜로 쓴 테스트가 그 날짜가 지난 뒤에도 같은 결과를 내게 한다.
+     */
+    private final Clock clock;
 
+    @Autowired
     public LeaveRequestService(LeaveRequestRepository requestRepository,
                                LeaveTypeService leaveTypeService,
                                EmployeeService employeeService,
@@ -98,6 +107,28 @@ public class LeaveRequestService {
                                ApplicationEventPublisher eventPublisher,
                                LeaveMessenger messenger,
                                AuditService auditService) {
+        this(requestRepository, leaveTypeService, employeeService, balanceService, holidayRepository,
+                workdayCalculator, policyService, periods, calendarEventRepository, notificationService,
+                departmentRepository, blackoutPeriodRepository, eventPublisher, messenger, auditService,
+                Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    public LeaveRequestService(LeaveRequestRepository requestRepository,
+                               LeaveTypeService leaveTypeService,
+                               EmployeeService employeeService,
+                               LeaveBalanceService balanceService,
+                               HolidayRepository holidayRepository,
+                               WorkdayCalculator workdayCalculator,
+                               PolicyService policyService,
+                               LeavePeriodCalculator periods,
+                               CalendarEventRepository calendarEventRepository,
+                               NotificationService notificationService,
+                               DepartmentRepository departmentRepository,
+                               BlackoutPeriodRepository blackoutPeriodRepository,
+                               ApplicationEventPublisher eventPublisher,
+                               LeaveMessenger messenger,
+                               AuditService auditService,
+                               Clock clock) {
         this.requestRepository = requestRepository;
         this.leaveTypeService = leaveTypeService;
         this.employeeService = employeeService;
@@ -113,6 +144,7 @@ public class LeaveRequestService {
         this.eventPublisher = eventPublisher;
         this.messenger = messenger;
         this.auditService = auditService;
+        this.clock = clock;
     }
 
     @Transactional
@@ -205,7 +237,7 @@ public class LeaveRequestService {
             balanceService.getOrCreate(employee.getId(), plan.appliedYear()).forfeit(plan.forfeit());
             request.recordForfeit(plan.forfeit());
         }
-        request.approve(registrar, Instant.now());
+        request.approve(registrar, clock.instant());
         createCalendarEvent(request);
         messenger.registered(request, registrar, informedLead(request, registrar));
         if (plan.forfeit().signum() > 0) {
@@ -443,7 +475,7 @@ public class LeaveRequestService {
                     null, BigDecimal.ZERO);
         }
         Employee employee = employeeService.getEntity(employeeId);
-        int year = periods.yearOf(employee.getHireDate(), startDate != null ? startDate : LocalDate.now(), policy);
+        int year = periods.yearOf(employee.getHireDate(), startDate != null ? startDate : LocalDate.now(clock), policy);
         BigDecimal remaining = available(employee, year, policy, false);
         if (startDate != null && endDate != null) {
             return preview(employee, type, policy, startDate, endDate, hours, specialRuleId, halfDayPart, remaining,
@@ -598,7 +630,7 @@ public class LeaveRequestService {
         Page<LeaveRequest> page = includePast
                 ? requestRepository.findByEmployeeIdOrderByCreatedAtDescIdDesc(employeeId, pageable)
                 : requestRepository.findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
-                        employeeId, LocalDate.now(), pageable);
+                        employeeId, LocalDate.now(clock), pageable);
         return page.map(LeaveRequestDtos.Response::from);
     }
 
@@ -805,9 +837,9 @@ public class LeaveRequestService {
             request.recordForfeit(forfeited);
         }
         if (auto) {
-            request.autoApprove(approver, Instant.now());
+            request.autoApprove(approver, clock.instant());
         } else {
-            request.approve(approver, Instant.now());
+            request.approve(approver, clock.instant());
         }
         createCalendarEvent(request);
     }
@@ -821,7 +853,7 @@ public class LeaveRequestService {
             throw new BusinessException(ErrorCode.LEAVE_NOT_PENDING, "이미 처리된 신청입니다.");
         }
         requireApprover(approver, request);
-        request.reject(approver, reason, Instant.now());
+        request.reject(approver, reason, clock.instant());
         messenger.rejected(request, approver, reason);
         return LeaveRequestDtos.Response.from(request);
     }
@@ -863,7 +895,7 @@ public class LeaveRequestService {
                 // 본인 휴가는 인사관리자라도 사원과 같다: 시작 전 취소 요청(결재함에서 결재), 시작 후 불가
                 if (!owner) {
                     forceCancel(request, requester, reason);
-                } else if (!request.getStartDate().isAfter(LocalDate.now())) {
+                } else if (!request.getStartDate().isAfter(LocalDate.now(clock))) {
                     throw new BusinessException(ErrorCode.LEAVE_ALREADY_STARTED);
                 } else {
                     AutoApproval auto = autoApprovalOf(request.getEmployee());
@@ -994,7 +1026,7 @@ public class LeaveRequestService {
                 .sorted(Comparator.comparing(LeaveRequest::getStartDate)
                         .thenComparing(r -> r.getEmployee().getName()))
                 .toList();
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         for (LeaveRequest r : candidates) {
             boolean inSegment = segments.stream().anyMatch(s -> s.overlaps(r.getStartDate(), r.getEndDate()));
             if (r.getStartDate().isBefore(today)) {
@@ -1029,7 +1061,7 @@ public class LeaveRequestService {
         Employee actor = employeeService.getEntity(actorId);
         String reason = BLACKOUT_REASON + " (" + name + ", " + start + " ~ " + end + ")";
         for (LeaveRequest r : plan.reject()) {
-            r.reject(actor, reason, Instant.now());
+            r.reject(actor, reason, clock.instant());
             messenger.blackoutRejected(r, actor, reason, hasWorkdayOutside(r, start, end));
             auditAfterCommit("blackout_reject", r, "금지 기간 자동 반려: " + summary(r) + " / " + name);
         }
@@ -1104,7 +1136,7 @@ public class LeaveRequestService {
         String period = spansLabel(spans);
         String reason = BLACKOUT_REASON + " (" + name + ", " + period + ")";
         for (LeaveRequest r : plan.reject()) {
-            r.reject(actor, reason, Instant.now());
+            r.reject(actor, reason, clock.instant());
             messenger.blackoutRejected(r, actor, reason, hasWorkdayOutside(r, spans));
             auditAfterCommit("blackout_reject", r, "금지 기간 자동 반려: " + summary(r) + " / " + name);
         }
@@ -1376,7 +1408,7 @@ public class LeaveRequestService {
      * ({@link AutoApproval#own})면 어차피 본인이 결재하므로 확정한다(2026-10-21 사용자 결정).
      */
     private PendingResult processWaiting(LeaveRequest request, AutoApproval auto) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         if (request.getStatus() == LeaveRequestStatus.CANCEL_REQUESTED) {
             if (!auto.own() && !request.getStartDate().isAfter(today)) {
                 return left(request, "이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다.");
@@ -1516,7 +1548,7 @@ public class LeaveRequestService {
             return;
         }
         if (policy.getMinAdvanceDays() > 0) {
-            LocalDate earliest = LocalDate.now().plusDays(policy.getMinAdvanceDays());
+            LocalDate earliest = LocalDate.now(clock).plusDays(policy.getMinAdvanceDays());
             if (start.isBefore(earliest)) {
                 throw new BusinessException(ErrorCode.LEAVE_MIN_ADVANCE,
                         "최소 " + policy.getMinAdvanceDays() + "일 전에 신청해야 합니다.");
@@ -1864,7 +1896,7 @@ public class LeaveRequestService {
      */
     private void validateDateRange(Employee employee, LeaveType type, LocalDate start, LocalDate end,
                                    LeavePolicy policy, boolean forced) {
-        if (!forced && start.isBefore(LocalDate.now())) {
+        if (!forced && start.isBefore(LocalDate.now(clock))) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, PAST_DATE_MESSAGE);
         }
         boolean deducting = type.isDeductFromAnnual();
