@@ -82,7 +82,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - `LeavePeriodCalculator` handles leave periods: hire-date or fiscal-year anniversaries, and leave that spans an anniversary (`nextPeriodDeduction`).
   - `WorkdayCalculator` computes days (weekends and holidays excluded) and deductions.
 - Balance: `remaining = granted + carriedOver − used − expired`.
-  - `LeaveGrantService` (the daily 01:00 batch) grants the current period. When a new period starts, it carries over or expires the previous remainder.
+  - `LeaveGrantService` (the daily batch, at the policy's `grant_run_time`, default 01:00) grants the current period. When a new period starts, the previous positive remainder expires (no carry-over).
   - A negative previous remainder (borrowed leave) becomes a negative `carriedOver`, i.e. it is repaid from the new period.
 - `LeaveCharges` charges and restores balances per period. A leave can split between `appliedYear` and `appliedYear + 1` (`next_period_deducted_days`).
 - `LeaveMessenger` creates in-app notifications (`notification/`). Mail is sent after commit via events and `@TransactionalEventListener` in `mail/*MailService`.
@@ -106,8 +106,9 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Walk up the tree with `Department.selfAndAncestors()`, which stops at an already-visited department, never with a raw `getParent()` loop. `findSubtreeIds` uses `UNION`, so it also ends if a cycle ever exists.
 
 **Scheduled jobs (`batch/`, `backup/`)**
-- Jobs: holiday sync 00:10, accrual 01:00, promotion 09:00, and auto backup.
-- Auto backup is registered dynamically on `TaskScheduler` from `backup_settings`; it is not a fixed `@Scheduled` job.
+- Jobs: holiday sync 00:10, accrual (daily at `leave_policy.grant_run_time`, set on the 연차 정책 tab, default 01:00), promotion 09:00, and auto backup.
+- Accrual and auto backup are registered dynamically on `TaskScheduler` (from `leave_policy` and `backup_settings`); they are not fixed `@Scheduled` jobs and are rescheduled on startup, on save and after a restore.
+- Jobs that change leave data (accrual, holiday sync, including manual runs) never run during a restore: `MaintenanceMode.runDataJob`/`tryStartJob` and `RestoreService` wait for each other. Jobs skipped during a restore are recorded after it ends (`MaintenanceMode.runAfterEnd`).
 - Every job records runs through `JobRunRecorder` and must appear in `AutomationService`, which is the 자동화 tab.
 
 **Backup and restore (`backup/`)**
