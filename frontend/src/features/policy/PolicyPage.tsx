@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
@@ -86,6 +87,8 @@ export default function PolicyPage() {
   // 한 번 연 탭은 다른 탭으로 옮겨도 숨기기만 하고 그대로 둔다: 저장하지 않은 입력이 탭을 옮기는 순간 사라졌다
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
+  /** 넓은 화면 제목 줄 오른쪽 자리: 고른 탭이 주 버튼을 여기에 띄운다 */
+  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const panel = (value: string, content: React.ReactNode) =>
     visited.has(value) && (
       <TabsContent value={value} forceMount className="data-[state=inactive]:hidden">
@@ -99,9 +102,13 @@ export default function PolicyPage() {
         <h1 className="text-2xl font-bold">정책 · 휴가종류</h1>
         <p className="text-sm text-muted-foreground">연차 운영 정책과 휴가 종류를 설정합니다.</p>
       </div>
-      <div className="hidden xl:block">
-        <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
-        <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
+      <div className="hidden items-end justify-between gap-4 xl:flex">
+        <div>
+          <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
+          <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
+        </div>
+        {/* 탭의 주 버튼(예: 휴가 종류 추가)을 제목과 같은 줄 오른쪽에 둔다(2026-10-21 사용자 요청) */}
+        <div ref={setHeaderActions} className="shrink-0" />
       </div>
       <Tabs value={tab} onValueChange={changeTab}>
         <TabsList className="h-auto flex-wrap xl:hidden">
@@ -112,7 +119,7 @@ export default function PolicyPage() {
           ))}
         </TabsList>
         {panel("policy", <PolicyTab />)}
-        {panel("types", <LeaveTypeTab />)}
+        {panel("types", <LeaveTypeTab headerActions={tab === "types" ? headerActions : null} />)}
         {panel("rules", <RulesTab />)}
         {panel("blackout", <BlackoutTab />)}
         {panel("holidays", <HolidayTab />)}
@@ -616,7 +623,8 @@ function ToggleRow({
   );
 }
 
-function LeaveTypeTab() {
+/** @param headerActions 넓은 화면 제목 줄 오른쪽 자리(이 탭을 보고 있을 때만). 있으면 "휴가 종류 추가"를 거기에 띄운다 */
+function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null }) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -652,13 +660,16 @@ function LeaveTypeTab() {
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
 
+  const addButton = (
+    <Button onClick={() => setCreating(true)}>
+      <Plus className="h-4 w-4" /> 휴가 종류 추가
+    </Button>
+  );
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button onClick={() => setCreating(true)}>
-          <Plus className="h-4 w-4" /> 휴가 종류 추가
-        </Button>
-      </div>
+      {/* 넓은 화면은 화면 제목 줄 오른쪽에, 좁은 화면은 표 위 오른쪽에 */}
+      {headerActions && createPortal(addButton, headerActions)}
+      <div className="flex justify-end xl:hidden">{addButton}</div>
       <Card>
         <CardContent className="p-0">
           <Table>

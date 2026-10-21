@@ -531,6 +531,7 @@ export default function CalendarPage() {
     borderColor: e.colorHex,
     editable: false,
     priority: priorityOf(e, me),
+    extendedProps: { createdByName: e.createdByName },
   }));
   // 블랙아웃(연차 사용 제한) 기간은 공휴일처럼 빨간 막대로, 보기 탭과 관계없이 항상 표시한다
   for (const b of blackouts) {
@@ -877,6 +878,11 @@ export default function CalendarPage() {
                   events={calendarEvents}
                   datesSet={onDatesSet}
                   eventClick={onEventClick}
+                  // 등록 일정은 마우스를 올리면 등록한 사람이 보인다(2026-10-21 사용자 요청). 그 밖은 제목 전체
+                  eventDidMount={(arg) => {
+                    const creator = arg.event.extendedProps.createdByName as string | null | undefined;
+                    arg.el.title = creator ? `${arg.event.title}\n등록: ${creator}` : arg.event.title;
+                  }}
                   dateClick={onDateClick}
                   dayCellClassNames={(arg) => (holidays.has(localDateString(arg.date)) ? ["fc-holiday"] : [])}
                   dayMaxEventRows={dayMaxRows(rowHeight)}

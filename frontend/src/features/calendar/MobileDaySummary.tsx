@@ -88,7 +88,14 @@ export default function MobileDaySummary({
   for (const e of data?.events ?? []) {
     if (q && !e.title.includes(q)) continue;
     if (filter && !filter.eventIds.has(e.id)) continue;
-    items.push({ key: e.id, dot: "bg-orange-500", title: e.title, sub: EVENT_SCOPE_LABEL[e.scope], eventId: e.id });
+    // 휴대폰은 마우스를 올릴 수 없어 등록한 사람을 아랫줄에 바로 적는다
+    items.push({
+      key: e.id,
+      dot: "bg-orange-500",
+      title: e.title,
+      sub: EVENT_SCOPE_LABEL[e.scope] + (e.createdByName ? ` · 등록 ${e.createdByName}` : ""),
+      eventId: e.id,
+    });
   }
 
   return (

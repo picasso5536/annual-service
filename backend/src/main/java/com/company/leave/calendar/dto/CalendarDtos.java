@@ -22,7 +22,8 @@ public final class CalendarDtos {
     /**
      * FullCalendar 이벤트 형식. allDay 이벤트의 end 는 배타적(다음 날)으로 내려준다.
      *
-     * @param employeeId 휴가 일정이면 휴가를 낸 직원(캘린더 "개인" 탭에서 내 휴가를 고를 때 씀), 그 외 null
+     * @param employeeId    휴가 일정이면 휴가를 낸 직원(캘린더 "개인" 탭에서 내 휴가를 고를 때 씀), 그 외 null
+     * @param createdByName 등록 일정이면 등록한 사람 이름(마우스를 올리면 보인다, 2026-10-21 사용자 요청), 그 외·못 찾으면 null
      */
     public record EventResponse(
             String id,
@@ -35,9 +36,14 @@ public final class CalendarDtos {
             String colorHex,
             Long departmentId,
             Long employeeId,
-            boolean editable) {
+            boolean editable,
+            String createdByName) {
 
         public static EventResponse fromEvent(CalendarEvent e, boolean editable) {
+            return fromEvent(e, editable, null);
+        }
+
+        public static EventResponse fromEvent(CalendarEvent e, boolean editable, String createdByName) {
             return new EventResponse(
                     "E" + e.getId(),
                     e.getTitle(),
@@ -49,13 +55,14 @@ public final class CalendarDtos {
                     e.getColorHex(),
                     e.getDepartmentId(),
                     e.getEmployeeId(),
-                    editable);
+                    editable,
+                    createdByName);
         }
 
         /** 휴가 종류(동료에게 숨긴 종류: 병가·경조사 등)를 가린 같은 일정. 제목은 "이름 - 휴가", 색은 중립 색. */
         public EventResponse withHiddenType(String hiddenTitle) {
             return new EventResponse(id, hiddenTitle, start, end, allDay, scope, source,
-                    LeaveRequestDtos.HIDDEN_TYPE_COLOR, departmentId, employeeId, editable);
+                    LeaveRequestDtos.HIDDEN_TYPE_COLOR, departmentId, employeeId, editable, createdByName);
         }
 
         public static EventResponse holiday(Long id, String name, LocalDate date) {
@@ -70,7 +77,8 @@ public final class CalendarDtos {
                     "#ef4444",
                     null,
                     null,
-                    false);
+                    false,
+                    null);
         }
     }
 
@@ -89,17 +97,23 @@ public final class CalendarDtos {
     }
 
     /** 날짜 상세의 등록 일정. end 는 포함(마지막 날). */
+    /** @param createdByName 등록한 사람 이름(못 찾으면 null) */
     public record DayEvent(
             String id,
             String title,
             LocalDate start,
             LocalDate end,
             CalendarEventScope scope,
-            String colorHex) {
+            String colorHex,
+            String createdByName) {
 
         public static DayEvent from(CalendarEvent e) {
+            return from(e, null);
+        }
+
+        public static DayEvent from(CalendarEvent e, String createdByName) {
             return new DayEvent("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(),
-                    e.getScope(), e.getColorHex());
+                    e.getScope(), e.getColorHex(), createdByName);
         }
     }
 
