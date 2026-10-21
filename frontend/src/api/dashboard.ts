@@ -1,5 +1,5 @@
 import { api, unwrap } from "./client";
-import type { LeaveBalance, LeavePortion, LeaveRequest } from "@/types";
+import type { HalfDayPart, LeaveBalance, LeavePortion, LeaveRequest } from "@/types";
 
 export interface PersonalDashboard {
   balance: LeaveBalance;
@@ -17,6 +17,10 @@ export interface TeamLeave {
   portion: LeavePortion;
   startDate: string;
   endDate: string;
+  /** 종류 색(목록의 점). 동료에게 숨긴 종류면 null */
+  leaveTypeColor: string | null;
+  /** 반차면 오전·오후 */
+  halfDayPart: HalfDayPart | null;
 }
 
 export interface AdminDashboard {

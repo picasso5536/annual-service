@@ -10,6 +10,7 @@ import {
   CalendarCheck2,
   CalendarClock,
   CalendarDays,
+  ChevronRight,
   Clock,
   Inbox,
   Plus,
@@ -23,10 +24,9 @@ import { holidayApi, type Holiday } from "@/api/holidays";
 import { useAuthStore } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import { formatDays, formatGrantSummary, formatLeaveAmount } from "@/lib/leaveFormat";
-import { LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "@/types";
+import { HALF_DAY_LABEL, LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LeaveRequestDialog } from "@/features/leave/MyLeavesPage";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -406,79 +406,89 @@ function UpcomingHolidays({ className }: { className?: string }) {
   );
 }
 
-function initial(name: string): string {
-  return name.trim().charAt(0) || "?";
+/** "YYYY-MM-DD" 에 n일 더하기(달력 날짜만, 시간대 영향 없음) */
+function shiftDay(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+/** 이번 주 월요일(월~일). 서버가 보내는 팀 휴가 범위와 같다 */
+function mondayOf(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return shiftDay(iso, dow === 0 ? -6 : 1 - dow);
+}
+
+/** 목록에 쓰는 종류 이름: 반차는 "반차(오전)", 그 밖은 종류 이름 그대로(숨긴 종류는 이미 "휴가") */
+function teamLeaveLabel(l: TeamLeave): string {
+  if (l.portion === "HALF" && l.halfDayPart) {
+    const part = HALF_DAY_LABEL[l.halfDayPart];
+    return /반차/.test(l.leaveTypeName) ? `반차(${part})` : `${l.leaveTypeName}(${part})`;
+  }
+  return l.leaveTypeName;
+}
+
+/**
+ * 팀 일정(최근 7일 휴가 일정): 이번 주 월~일 하루마다 같은 부서 동료(본인 제외)의 승인된 휴가를 한 줄씩.
+ * 없는 날은 "-". 토요일은 파란색, 일요일은 빨간색, 오늘 줄은 옅은 바탕.
+ */
 function TeamSchedule({ className, leaves, loaded }: { className?: string; leaves: TeamLeave[]; loaded: boolean }) {
-  const [range, setRange] = useState<"today" | "week">("today");
   const hasDept = useAuthStore((s) => s.user?.departmentId != null);
   const today = todayString();
-  const shown = range === "today" ? leaves.filter((l) => l.startDate <= today && l.endDate >= today) : leaves;
-  const people = [...new Map(shown.map((l) => [l.employeeId, l.employeeName])).entries()];
+  const monday = mondayOf(today);
+  const days = Array.from({ length: 7 }, (_, i) => shiftDay(monday, i));
 
   return (
     <Card className={cn("flex flex-col", className)}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-lg">팀 일정</CardTitle>
-        <Select value={range} onValueChange={(v) => setRange(v as "today" | "week")}>
-          <SelectTrigger className="h-8 w-24 border-none text-sm text-muted-foreground shadow-none" aria-label="기간">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="today">오늘</SelectItem>
-            <SelectItem value="week">이번 주</SelectItem>
-          </SelectContent>
-        </Select>
+        <CardTitle className="text-lg">최근 7일 휴가 일정</CardTitle>
+        <Link to="/calendar?view=department" className="flex items-center gap-0.5 text-sm font-medium text-primary hover:underline">
+          전체보기 <ChevronRight className="h-4 w-4" />
+        </Link>
       </CardHeader>
-      {/* 옆 카드가 더 길어도 "팀 캘린더 보기"는 카드 맨 아래, 비었을 때 안내는 남는 높이의 가운데 */}
-      <CardContent className="flex flex-1 flex-col gap-4">
+      <CardContent className="flex flex-1 flex-col">
         {!hasDept ? (
           <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-muted-foreground">
             부서가 정해지지 않아 팀 일정이 없습니다.
           </p>
-        ) : shown.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-1 py-6 text-center">
-            <Users className="mb-2 h-8 w-8 text-muted-foreground" />
-            <p className="font-medium">
-              {!loaded ? "불러오는 중…" : range === "today" ? "오늘 휴가 중인 팀원이 없어요" : "이번 주 휴가 예정인 팀원이 없어요"}
-            </p>
-            {loaded && <p className="text-sm text-muted-foreground">모두 함께 근무 중이에요! 🎉</p>}
-          </div>
+        ) : !loaded ? (
+          <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-muted-foreground">불러오는 중…</p>
         ) : (
-          <div className="flex-1 space-y-4">
-            <div className="flex -space-x-2">
-              {people.slice(0, 4).map(([id, name]) => (
-                <span key={id} title={name}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-background bg-primary/10 text-sm font-semibold text-primary">
-                  {initial(name)}
-                </span>
-              ))}
-              {people.length > 4 && (
-                <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-background bg-muted text-xs font-semibold">
-                  +{people.length - 4}
-                </span>
-              )}
-            </div>
-            <ul className="space-y-2">
-              {shown.slice(0, 5).map((l, i) => (
-                <li key={`${l.employeeId}-${l.startDate}-${i}`} className="flex items-center gap-3 text-sm">
-                  <span className="font-medium">{l.employeeName}</span>
-                  <span className="text-muted-foreground">{l.leaveTypeName}</span>
-                  <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
-                    {l.startDate === l.endDate ? monthDay(l.startDate) : `${monthDay(l.startDate)} ~ ${monthDay(l.endDate)}`}
+          <ul className="divide-y rounded-lg border">
+            {days.map((day, i) => {
+              const dow = (i + 1) % 7; // 월=1 … 일=0
+              const onDay = leaves.filter((l) => l.startDate <= day && l.endDate >= day);
+              return (
+                <li key={day} className={cn("flex items-start gap-4 px-3 py-2 text-sm", day === today && "bg-muted/60")}>
+                  <span
+                    className={cn(
+                      "w-16 shrink-0 tabular-nums",
+                      dow === 6 ? "text-blue-600" : dow === 0 ? "text-red-500" : "text-muted-foreground",
+                    )}
+                  >
+                    {day.slice(5).replace("-", ".")} ({WEEKDAYS[dow]})
                   </span>
+                  {onDay.length === 0 ? (
+                    <span className="text-muted-foreground">-</span>
+                  ) : (
+                    <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+                      {onDay.map((l, j) => (
+                        <span key={`${l.employeeId}-${l.startDate}-${j}`} className="flex items-center gap-2 whitespace-nowrap">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full bg-muted-foreground/40"
+                            style={l.leaveTypeColor ? { backgroundColor: l.leaveTypeColor } : undefined}
+                          />
+                          <span className="font-medium">{l.employeeName}</span>
+                          <span>{teamLeaveLabel(l)}</span>
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </li>
-              ))}
-              {shown.length > 5 && <li className="text-xs text-muted-foreground">외 {shown.length - 5}건</li>}
-            </ul>
-          </div>
+              );
+            })}
+          </ul>
         )}
-        <div className="mt-auto flex justify-end">
-          <Link to="/calendar?view=department" className="flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-            팀 캘린더 보기 <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
       </CardContent>
     </Card>
   );

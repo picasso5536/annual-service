@@ -3,6 +3,7 @@ package com.company.leave.dashboard.dto;
 import com.company.leave.leave.dto.LeaveBalanceResponse;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.domain.DayPortion;
+import com.company.leave.leave.domain.HalfDayPart;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -58,11 +59,13 @@ public final class DashboardDtos {
     }
 
     /**
-     * 팀 일정 카드: 이번 주(월~일)와 겹치는 같은 부서 동료(본인 제외)의 승인된 휴가. 사유는 넣지 않는다.
+     * 팀 일정 카드(최근 7일 휴가 일정): 이번 주(월~일)와 겹치는 같은 부서 동료(본인 제외)의 승인된 휴가. 사유는 넣지 않는다.
      *
-     * @param portion 종일·반차·시간차
+     * @param portion        종일·반차·시간차
+     * @param leaveTypeColor 종류 색(목록의 점). 동료에게 숨긴 종류면 null(가린 "휴가"라 색도 보이지 않게)
+     * @param halfDayPart    반차면 오전·오후, 아니면 null
      */
     public record TeamLeave(Long employeeId, String employeeName, String leaveTypeName, DayPortion portion,
-                            LocalDate startDate, LocalDate endDate) {
+                            LocalDate startDate, LocalDate endDate, String leaveTypeColor, HalfDayPart halfDayPart) {
     }
 }

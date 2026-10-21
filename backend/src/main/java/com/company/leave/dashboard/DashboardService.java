@@ -159,9 +159,13 @@ public class DashboardService {
         Predicate<LeaveRequest> typeVisible = teamThisWeek.isEmpty()
                 ? r -> true : leaveRequestService.leaveTypeVisibility(employeeId);
         List<DashboardDtos.TeamLeave> teamLeaves = teamThisWeek.stream()
-                .map(r -> new DashboardDtos.TeamLeave(r.getEmployee().getId(), r.getEmployee().getName(),
-                        typeVisible.test(r) ? r.getLeaveType().getName() : LeaveRequestDtos.HIDDEN_TYPE_NAME,
-                        r.getPortion(), r.getStartDate(), r.getEndDate()))
+                .map(r -> {
+                    boolean visible = typeVisible.test(r);
+                    return new DashboardDtos.TeamLeave(r.getEmployee().getId(), r.getEmployee().getName(),
+                            visible ? r.getLeaveType().getName() : LeaveRequestDtos.HIDDEN_TYPE_NAME,
+                            r.getPortion(), r.getStartDate(), r.getEndDate(),
+                            visible ? r.getLeaveType().getColorHex() : null, r.halfSide());
+                })
                 .toList();
 
         return new DashboardDtos.PersonalDashboard(balance, pendingCount, upcoming, teamOnLeave, teamLeaves);
