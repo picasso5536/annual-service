@@ -150,6 +150,12 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Build an `AnnotationConfigApplicationContext` with `@EnableMethodSecurity`, register the controller and its mocked services, and drive it with `MockMvcBuilders.standaloneSetup`.
   - Authenticate by putting a `UserPrincipal` in `SecurityContextHolder`.
 - **Real-DB tests** (e.g. `RestoreIntegrationTest`) use Testcontainers PostgreSQL.
+- **Coverage**: `.\gradlew.bat :backend:test :backend:jacocoTestReport` writes `backend/build/reports/jacoco/test/html/index.html` (Q-classes, `dto/` and the main class are excluded). Use it to find untested code, not as a percentage target.
+- **Test comments** (the user reads tests to learn intent; 2026-10-21):
+  - A Korean Javadoc on each test class says which feature and rules it guards, with the rule source when there is one (`docs/policy/policy-overview.md` section, decision record, security/error review ID).
+  - Each test gets a short Korean comment on *why* it exists (the rule, the past bug, the boundary that is easy to get wrong).
+  - Every test body uses given/when/then comments, each followed by a short Korean note on that step: `// given: 회계연도 기준, 7월 1일 입사`, `// when: 다음 해 1월 1일 부여 작업 실행`, `// then: 비례 연차 7.5일`. Use `// when & then:` when the call and the check are one statement (e.g. `assertThatThrownBy`).
+  - Don't narrate the code (e.g. "assertThat 으로 비교한다").
 - Leave-calculation changes need regression tests for anniversaries, fiscal boundaries, carryover, cancellation and concurrent state transitions.
 
 ## Docs to keep in sync
