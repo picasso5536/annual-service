@@ -21,7 +21,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * V16 employee_mail_cc 와 저장소: 통째로 바꾸기, 같은 사람 두 번·본인 고르기는 DB 가 막음, 직원을 지우면 함께 지워짐.
  * <p>서비스 검사를 건너뛴 잘못된 값도 DB 제약(기본 키, 본인 금지 CHECK, ON DELETE CASCADE)이 막는지 실제 PostgreSQL 로 본다.
  * 근거: docs/policy/policy-overview.md 8-1장, 마이그레이션 V16__employee_mail_cc.sql. Docker 가 없으면 건너뛴다.
- * (같은 사람 두 번을 직접 넣는 테스트는 이 클래스에 없다.)
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("휴가 메일 참조 표(V16, 실제 PostgreSQL)")
@@ -48,9 +47,10 @@ class MailCcRepositoryIntegrationTest {
     }
 
     // 저장은 "더하기"가 아니라 "바꾸기"다. 예전 행이 남으면 해제한 사람에게도 계속 메일이 간다.
+    // 읽는 순서는 저장 시각·ID 순이라 한 번에 저장한 사람들은 고른 순서와 다를 수 있어 순서는 보지 않는다(화면이 정렬해 비교한다, BUG-L10).
     @Test
-    void 저장하면_통째로_바꾸고_고른_순서대로_읽는다() {
-        // when: 3·2 저장 / then: 두 사람(순서는 검사하지 않는다)
+    void 저장하면_통째로_바꾼다() {
+        // when: 3·2 저장 / then: 두 사람
         repository.replace(1L, List.of(3L, 2L));
         assertThat(repository.findCcIds(1L)).containsExactlyInAnyOrder(3L, 2L);
 
@@ -61,6 +61,14 @@ class MailCcRepositoryIntegrationTest {
         // when: 빈 목록 저장 / then: 아무도 없음(재직자 전원에게 보내는 기본)
         repository.replace(1L, List.of());
         assertThat(repository.findCcIds(1L)).isEmpty();
+    }
+
+    // 같은 사람이 두 번 들어가면 그 사람에게 참조 메일이 두 통 갈 수 있다. 서비스가 중복을 걸러도 DB 기본 키가 한 번 더 막는다.
+    @Test
+    void 같은_사람을_두_번_넣는_것은_DB가_막는다() {
+        // when & then: 4번이 3번을 두 번 고르면 기본 키 위반
+        assertThatThrownBy(() -> repository.replace(4L, List.of(3L, 3L)))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     // 서비스 검사가 빠지는 길(다른 코드에서 저장소 직접 호출)이 생겨도 본인에게 참조 메일이 가는 행은 생기지 않아야 한다.

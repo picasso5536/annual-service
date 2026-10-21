@@ -1,5 +1,6 @@
 package com.company.leave.department;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.repository.EmployeeRepository;
@@ -68,8 +70,9 @@ class DepartmentServiceDeleteTest {
         when(departments.existsByParentId(5L)).thenReturn(false);
         when(employees.countByDepartmentId(5L)).thenReturn(2L);
 
-        // when & then: 거부되고, 일정·부서 삭제는 부르지 않는다(오류 코드는 보지 않는다)
-        assertThatThrownBy(() -> service.delete(5L)).isInstanceOf(BusinessException.class);
+        // when & then: "소속 사용자가 있어 삭제할 수 없음"으로 거부되고, 일정·부서 삭제는 부르지 않는다
+        assertThatThrownBy(() -> service.delete(5L)).isInstanceOfSatisfying(BusinessException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_HAS_MEMBERS));
         verify(events, never()).deleteDepartmentEvents(anyLong());
         verify(departments, never()).delete(옛부서);
     }

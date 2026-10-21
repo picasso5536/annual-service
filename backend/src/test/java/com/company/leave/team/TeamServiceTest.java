@@ -121,11 +121,11 @@ class TeamServiceTest {
 
     // 설정은 부서장으로 지정된 부서마다 있다. 파트장 본인 휴가는 상위(제품개발팀) 설정을 따르므로 "늘 자동"이 아니다.
     @Test
-    void 하위_팀장은_맡은_부서_설정만_다루고_본인_연차_자동_안내는_없다() {
+    void 하위_팀장은_맡은_부서_설정만_다루고_본인_연차는_늘_자동이_아니다() {
         // when: 파트장의 설정 조회
         TeamDtos.Settings settings = service.settings(파트장.getId());
 
-        // then: 플랫폼파트 하나만, 본인 휴가 늘 자동 표시는 false
+        // then: 플랫폼파트 하나만, 응답의 본인 휴가 늘 자동(ownLeaveAutoApproved)은 false
         assertThat(settings.departments()).singleElement()
                 .satisfies(d -> assertThat(d.departmentName()).isEqualTo("플랫폼파트"));
         assertThat(settings.ownLeaveAutoApproved()).as("파트장 본인 휴가는 상위 부서 설정").isFalse();
@@ -134,7 +134,7 @@ class TeamServiceTest {
     // 위에 결재할 팀장이 없는 사람은 본인 휴가를 스스로 결재해야 해서 늘 자동이다(2026-10-21). 응답의 ownLeaveAutoApproved 로
     // 알려 준다(화면 안내 문구는 같은 날 없앴고 응답 값만 남았다, 개발 문서 11-3장).
     @Test
-    void 최상위_팀장과_인사관리자에게는_본인_연차가_늘_자동이라고_알려_준다() {
+    void 최상위_팀장과_인사관리자의_설정_응답은_본인_연차가_늘_자동이다() {
         // when & then: 개발팀장·인사관리자 모두 true, 인사관리자의 설정 대상은 경영지원팀
         assertThat(service.settings(개발팀장.getId()).ownLeaveAutoApproved()).isTrue();
         TeamDtos.Settings hr = service.settings(인사관리자.getId());
