@@ -84,8 +84,8 @@ class LicenseEnforcementFilterTest {
         lenient().when(licenseService.valid()).thenReturn(false);
         MockFilterChain chain = new MockFilterChain();
 
-        // when: /api/license 아래 주소를 부른다
-        filter.doFilter(요청("/api/license/status"), new MockHttpServletResponse(), chain);
+        // when: 화면이 실제로 부르는 상태 조회 주소(GET /api/license)를 부른다
+        filter.doFilter(요청("/api/license"), new MockHttpServletResponse(), chain);
 
         // then: 다음 단계로 넘어간다
         assertThat(chain.getRequest()).isNotNull();
