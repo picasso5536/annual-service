@@ -304,14 +304,13 @@ function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
         onClick={onNavigate}
         className="block rounded-xl bg-primary/5 p-3 transition-colors hover:bg-primary/10"
       >
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-sm text-muted-foreground">잔여 연차</p>
-          <p className="text-primary">
-            <span className="text-2xl font-bold">{formatDays(b.remaining)}</span>
-            <span className="ml-0.5 text-sm">일</span>
-          </p>
-        </div>
-        <p className="truncate text-xs text-muted-foreground">{formatGrantSummary(b)}</p>
+        {/* 위에서부터 제목 · 남은 일수 · 이번 기간 부여, 모두 왼쪽 정렬(2026-10-21 사용자 요청) */}
+        <p className="text-sm text-muted-foreground">잔여 연차</p>
+        <p className="mt-0.5 leading-tight text-primary">
+          <span className="text-2xl font-bold">{formatDays(b.remaining)}</span>
+          <span className="ml-0.5 text-sm">일</span>
+        </p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">{formatGrantSummary(b)}</p>
       </Link>
     </div>
   );
