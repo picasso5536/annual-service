@@ -300,10 +300,8 @@ function EventMails() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">일이 생길 때 자동으로 가는 메일·알림</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          정해진 시각이 아니라 처리하는 순간 자동으로 보내는 안내입니다. 메일 주소가 없으면 앱 알림만 갑니다.
-        </p>
+        <CardTitle className="text-base">상황별 메일·알림 자동 발송</CardTitle>
+        <p className="text-sm text-muted-foreground">특정 상황이 일어날 때 자동으로 알림과 메일이 발송됩니다.</p>
       </CardHeader>
       <CardContent className="p-0">
         <Table>
