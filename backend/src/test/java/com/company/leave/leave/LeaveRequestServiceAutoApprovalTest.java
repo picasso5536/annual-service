@@ -73,7 +73,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * <p>규칙 근거: docs/policy/policy-overview.md 6장 "자동 승인 (팀 설정, 2026-10-20)"·7장 "취소",
  * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md. 커밋: 97e9378(팀 설정 도입), 3b7365f(팀장 없는 부서 자동 승인 제거,
  * 지난 날짜 대기 자동 취소, 시작한 휴가의 취소 요청 남김), a3184c7, 5c1059e(본인 결재는 늘 자동), 1596ccd(기동 때 정리).
- * 날짜: TUE = 2027-05-04, WED = 05-05, FRI = 05-07(공휴일 조회가 비어 있어 모두 근무일로 본다).
+ * 날짜: TUE = 2027-05-04, WED = 05-05, FRI = 05-07(공휴일 조회가 비어 있어 모두 근무일로 본다.
+ * WED 는 실제로는 어린이날이지만 여기서는 공휴일이 아닌 근무일로 다룬다).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("자동 승인")
@@ -81,6 +82,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class LeaveRequestServiceAutoApprovalTest {
 
     private static final LocalDate TUE = LocalDate.of(2027, 5, 4);
+    // 실제로는 어린이날(공휴일)이지만 이 테스트는 공휴일 조회를 비워 두어(mock) 평범한 근무일로 쓴다.
+    // 공휴일 조회를 채우는 테스트를 여기 넣으면 이 날은 근무일이 아니게 되니 다른 날짜를 써야 한다.
     private static final LocalDate WED = LocalDate.of(2027, 5, 5);
     private static final LocalDate FRI = LocalDate.of(2027, 5, 7);
 

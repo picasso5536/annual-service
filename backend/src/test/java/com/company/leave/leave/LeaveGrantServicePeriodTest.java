@@ -34,7 +34,6 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -50,6 +49,8 @@ import org.springframework.transaction.PlatformTransactionManager;
  * 연차 부여 배치와 입사일 기준 기간. 입사 기념일이 지나 새 기간이 시작되면 지난 기간에 남은 연차는 모두 소멸하고
  * (이월 없음, 2026-10-20 결정), 당겨쓴 연차(마이너스)만 새 기간에서 갚는다.
  * 직원은 4년 10일 전에 입사해 지금 기간이 열흘 전에 시작됐다(근속 4년 → 16일).
+ * "오늘"은 서비스·기간 계산기·테스트 모두 같은 고정 시계({@link TestClock#CLOCK}, 2026-10-21 한국 시각)로 센다.
+ * 예전에는 테스트가 시스템 시간대의 LocalDate.now() 로, 서비스는 한국 시계로 세어 자정 무렵·연말에 경계가 어긋날 수 있었다.
  *
  * <p>지키는 규칙(출처):
  * - 기간·부여 일수: docs/policy/policy-overview.md 1장(기산일)·2장(부여).
@@ -64,10 +65,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveGrantServicePeriodTest {
 
-    // 4년 10일 전 입사: 지금 기간은 열흘 전 입사 기념일에 시작했고 근속 4년이라 16일
-    private static final LocalDate 입사 = LocalDate.now().minusYears(4).minusDays(10);
-    private static final LeavePeriodCalculator PERIODS =
-            new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator());
+    // 서비스와 테스트가 함께 쓰는 고정 "오늘"(2026-10-21 수)
+    private static final LocalDate 오늘 = LocalDate.now(TestClock.CLOCK);
+    // 4년 10일 전 입사(2022-10-11): 지금 기간은 열흘 전 입사 기념일에 시작했고 근속 4년이라 16일
+    private static final LocalDate 입사 = 오늘.minusYears(4).minusDays(10);
+    private static final LeavePeriodCalculator PERIODS = 기간_계산기(TestClock.CLOCK);
 
     @Mock private EmployeeRepository employeeRepository;
     @Mock private LeaveBalanceRepository balanceRepository;
@@ -86,7 +88,7 @@ class LeaveGrantServicePeriodTest {
     @BeforeEach
     void setUp() {
         service = new LeaveGrantService(employeeRepository, balanceRepository, balanceService, PERIODS,
-                policyService, requestRepository, transactionManager);
+                policyService, requestRepository, transactionManager, TestClock.CLOCK);
         직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").hireDate(입사).build();
         ReflectionTestUtils.setField(직원, "id", 10L);
         지금_기간 = PERIODS.currentYear(입사, policy);
@@ -135,7 +137,7 @@ class LeaveGrantServicePeriodTest {
     @Test
     void 기산일_당일에_새_기간이_시작되면_지난_기간에_남은_연차가_모두_소멸한다() {
         // given: 오늘이 입사 4주년, 지난 기간 15일 중 9일 사용(잔여 6일)
-        입사일(LocalDate.now().minusYears(4)); // 오늘이 입사 기념일
+        입사일(오늘.minusYears(4)); // 오늘이 입사 기념일
         int 새_기간 = PERIODS.currentYear(직원.getHireDate(), policy);
         LeaveBalance 지난 = 사용(새_기간 - 1, "15", "9");
 
@@ -153,7 +155,7 @@ class LeaveGrantServicePeriodTest {
     @Test
     void 기산일_전날에는_지금_기간에_남은_연차가_소멸하지_않는다() {
         // given: 내일이 입사 기념일, 지금 기간 9일 사용
-        입사일(LocalDate.now().plusDays(1).minusYears(4)); // 내일이 입사 기념일
+        입사일(오늘.plusDays(1).minusYears(4)); // 내일이 입사 기념일
         int 지금 = PERIODS.currentYear(직원.getHireDate(), policy);
         LeaveBalance 지금_잔액 = 사용(지금, "15", "9");
 
@@ -166,12 +168,10 @@ class LeaveGrantServicePeriodTest {
         assertThat(지금_잔액.remaining()).isEqualByComparingTo(지금_잔액.getGranted().subtract(new BigDecimal("9")));
     }
 
-    // 회계연도 기준도 같은 소멸 규칙: 오늘을 회계 시작일로 두어 시작일 당일 경계를 본다(2월 29일은 시작일로 둘 수 없어 건너뜀).
+    // 회계연도 기준도 같은 소멸 규칙: 오늘(고정 10-21)을 회계 시작일로 두어 시작일 당일 경계를 본다.
     @Test
     void 회계연도_기준에서도_회계_시작일이_지나면_지난_기간에_남은_연차가_모두_소멸한다() {
         // given: 회계연도 기준, 오늘이 회계 시작일, 지난 회계연도 15일 중 12일 사용(잔여 3일)
-        LocalDate 오늘 = LocalDate.now();
-        Assumptions.assumeFalse(오늘.getMonthValue() == 2 && 오늘.getDayOfMonth() == 29, "2월 29일은 회계 시작일로 둘 수 없다");
         ReflectionTestUtils.setField(policy, "grantBasis", com.company.leave.policy.domain.GrantBasis.FISCAL_YEAR);
         ReflectionTestUtils.setField(policy, "fiscalStartMonth", 오늘.getMonthValue());
         ReflectionTestUtils.setField(policy, "fiscalStartDay", 오늘.getDayOfMonth()); // 오늘 새 회계연도 시작
@@ -445,18 +445,30 @@ class LeaveGrantServicePeriodTest {
     }
 
     // 회계연도 기준에서도 회계 시작일을 넘을 때 당겨쓴 연차가 같은 방식으로 넘어간다.
+    // 시계를 회계 시작일 전날 밤과 시작일 0시에 맞춰 경계 양쪽을 본다.
     @Test
     void 회계연도_기준에서도_회계_시작일_경계에서_당겨쓴_연차가_넘어간다() {
-        // given: 회계연도 기준(기본 시작일), 지난 회계연도 15일 부여에 17일 사용(잔여 -2일)
+        // given: 회계연도 기준(기본 시작일 1월 1일), 2026 회계연도 16일 부여(배치가 다시 계산해도 같은 값)에 18일 사용(잔여 -2일)
         ReflectionTestUtils.setField(policy, "grantBasis", com.company.leave.policy.domain.GrantBasis.FISCAL_YEAR);
-        int 회계_지금 = PERIODS.currentYear(입사, policy);
-        사용(회계_지금 - 1, "15", "17");
+        사용(2026, "16", "18");
+        // given: 회계 시작일 전날 23:59(2026-12-31)와 시작일 0시(2027-01-01), 둘 다 한국 시각
+        Clock 전날_밤 = Clock.fixed(Instant.parse("2026-12-31T14:59:00Z"), ZoneId.of("Asia/Seoul"));
+        Clock 시작일_0시 = Clock.fixed(Instant.parse("2026-12-31T15:00:00Z"), ZoneId.of("Asia/Seoul"));
+        assertThat(기간_계산기(전날_밤).currentYear(입사, policy)).isEqualTo(2026);
+        assertThat(기간_계산기(시작일_0시).currentYear(입사, policy)).isEqualTo(2027);
 
-        // when: 부여 배치
-        service.grantCurrentPeriods();
+        // when: 전날 밤 부여 배치
+        부여_서비스(전날_밤).grantCurrentPeriods();
+        // then: 아직 2026 회계연도라 2027 잔액 행이 없고 당겨쓴 -2일은 2026 잔여 그대로(16일 다시 부여)
+        assertThat(balances).doesNotContainKey(2027);
+        assertThat(잔액(2026).getGranted()).isEqualByComparingTo("16");
+        assertThat(잔액(2026).remaining()).isEqualByComparingTo("-2");
 
-        // then: 이번 회계연도 이월 -2
-        assertThat(잔액(회계_지금).getCarriedOver()).isEqualByComparingTo("-2");
+        // when: 회계 시작일 0시 부여 배치
+        부여_서비스(시작일_0시).grantCurrentPeriods();
+
+        // then: 2027 회계연도 이월 -2(새 회계연도에서 갚는다)
+        assertThat(잔액(2027).getCarriedOver()).isEqualByComparingTo("-2");
     }
 
     // 매일 배치는 직원마다 따로 커밋한다: 한 명의 실패(잔액 충돌 등)가 다른 직원 부여를 되돌리지 않고, 실패자는 이름으로 알린다.
@@ -548,9 +560,10 @@ class LeaveGrantServicePeriodTest {
     @Test
     void 아직_시작하지_않은_기간은_일괄_부여하지_않는다() {
         // given: 입사 기념일이 내일이라 올해 시작하는 기간이 아직 시작 전(전 직원 부여는 올해까지만 받는다), 지금 기간 3일 사용
-        입사일(LocalDate.now().plusDays(1).minusYears(4));
+        입사일(오늘.plusDays(1).minusYears(4));
         int 지금 = PERIODS.currentYear(직원.getHireDate(), policy);
-        Assumptions.assumeTrue(지금 + 1 <= LocalDate.now().getYear(), "12월 31일에는 내일이 다음 해라 건너뜀");
+        // 내일 시작하는 기간(지금 + 1)은 올해라 전 직원 부여의 연도 범위 안: 아래 0명은 범위 오류가 아니라 "시작 전"이라서다
+        assertThat(지금 + 1).isEqualTo(오늘.getYear());
         LeaveBalance 지금_잔액 = 사용(지금, "16", "3");
 
         // when & then: 내일 시작하는 기간으로 전 직원 부여 → 대상 0명
@@ -565,7 +578,7 @@ class LeaveGrantServicePeriodTest {
     @Test
     @DisplayName("전 직원 부여는 2000년 앞이나 올해 뒤 연도를 받지 않고 잔액 행도 만들지 않는다")
     void 전_직원_부여는_범위_밖_연도를_거부한다() {
-        int 올해 = LocalDate.now().getYear();
+        int 올해 = 오늘.getYear();
 
         // when & then: 1999년·1년·음수·내년·아주 큰 연도는 모두 입력 오류(400)와 범위 안내
         for (int year : new int[] {1999, 1, -5, 올해 + 1, 999999}) {
@@ -649,6 +662,18 @@ class LeaveGrantServicePeriodTest {
         // then: 16일 부여, 사용 2일 그대로
         assertThat(잔액(지금_기간).getGranted()).isEqualByComparingTo("16");
         assertThat(잔액(지금_기간).getUsed()).isEqualByComparingTo("2");
+    }
+
+    // 주어진 시계로 "오늘"을 세는 기간 계산기
+    private static LeavePeriodCalculator 기간_계산기(Clock clock) {
+        return new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                com.company.leave.leave.accrual.ServiceAwardLookup.NONE, clock);
+    }
+
+    // 기간 계산기와 서비스가 같은 시계를 쓰는 부여 서비스(경계 시각을 따로 잡는 테스트용)
+    private LeaveGrantService 부여_서비스(Clock clock) {
+        return new LeaveGrantService(employeeRepository, balanceRepository, balanceService, 기간_계산기(clock),
+                policyService, requestRepository, transactionManager, clock);
     }
 
     // 테스트마다 입사일을 바꿔 기산일 당일·전날 같은 경계를 만든다

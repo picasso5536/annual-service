@@ -255,18 +255,22 @@ class LeaveBalanceServiceTest {
     // 관리 전용 계정(admin)은 리포트 엑셀에서만 뺀다. 리포트는 재직자만이 아니라 전체 직원 목록에서 모은다.
     @Test
     void 리포트용으로_관리_전용_계정을_빼면_퇴사자_포함_나머지_직원을_본다() {
-        // given: 직원과 관리 전용 계정, 둘 다 지금 기간 잔액 있음
+        // given: 재직 직원, 어제 퇴사한 직원, 관리 전용 계정. 셋 다 지금 기간 잔액 있음
         Employee 관리자 = 직원(1L, "관리자", 직원.getHireDate());
         ReflectionTestUtils.setField(관리자, "systemAccount", true);
-        when(employeeRepository.findAll()).thenReturn(List.of(직원, 관리자));
+        Employee 퇴사자 = 직원(30L, "퇴사자", 직원.getHireDate());
+        퇴사자.resign(LocalDate.now().minusDays(1));
+        assertThat(퇴사자.getStatus()).isEqualTo(EmployeeStatus.RESIGNED);
+        when(employeeRepository.findAll()).thenReturn(List.of(직원, 퇴사자, 관리자));
         when(balanceRepository.findByYearIn(org.mockito.ArgumentMatchers.anyCollection()))
-                .thenReturn(List.of(new LeaveBalance(10L, 지금_기간), new LeaveBalance(1L, 지금_기간)));
+                .thenReturn(List.of(new LeaveBalance(10L, 지금_기간), new LeaveBalance(30L, 지금_기간),
+                        new LeaveBalance(1L, 지금_기간)));
 
         // when: 리포트용(재직자만 아님, 관리 전용 계정 제외)으로 모음
         List<LeaveBalanceService.PeriodBalance> result = service.balancesAsOf(LocalDate.now(), false, false);
 
-        // then: 관리자는 빠지고 홍길동만, 재직자 목록 조회는 쓰지 않음(전체 직원 목록 사용)
-        assertThat(result).extracting(pb -> pb.employee().getName()).containsExactly("홍길동");
+        // then: 관리자는 빠지고 홍길동과 퇴사자가 나옴, 재직자 목록 조회는 쓰지 않음(전체 직원 목록 사용)
+        assertThat(result).extracting(pb -> pb.employee().getName()).containsExactly("홍길동", "퇴사자");
         verify(employeeRepository, never()).findByStatus(eq(EmployeeStatus.ACTIVE));
     }
 

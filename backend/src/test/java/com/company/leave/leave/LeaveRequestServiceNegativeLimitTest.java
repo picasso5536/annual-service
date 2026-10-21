@@ -150,6 +150,7 @@ class LeaveRequestServiceNegativeLimitTest {
     // 지금 연차 기간 안의 신청·승인
     @Nested
     @DisplayName("지금 기간")
+    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
     class 지금_기간 {
 
         // 경계: 차감 뒤 잔여가 정확히 −상한(−5일)이면 허용한다.
@@ -258,6 +259,7 @@ class LeaveRequestServiceNegativeLimitTest {
     // 기산일 뒤 날짜(다음 연차 기간)의 몫과 예약도 다음 기간 예상 부여(16일)에서 −상한까지
     @Nested
     @DisplayName("다음 기간")
+    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
     class 다음_기간 {
 
         // 경계: 기산일을 걸친 휴가의 다음 기간 몫이 −상한에 정확히 닿으면 허용한다.
@@ -307,6 +309,7 @@ class LeaveRequestServiceNegativeLimitTest {
     // 마이너스 허용을 끄면 상한은 쓰지 않고 예전처럼 잔여 0(다음 기간은 예상치)까지만
     @Nested
     @DisplayName("마이너스 허용이 꺼져 있으면(예전과 같음)")
+    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
     class 허용_꺼짐 {
 
         // 마이너스 연차 허용을 끈다
@@ -366,6 +369,7 @@ class LeaveRequestServiceNegativeLimitTest {
     // 인사관리자 강제 등록: 상한을 넘으면 막지 않고 확인을 받는다(경조사 연간 횟수와 같은 확인 흐름)
     @Nested
     @DisplayName("인사관리자 강제 등록")
+    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
     class 강제_등록 {
 
         // 강제 등록은 상한을 넘어도 막지 않지만, 확인 전에는 "상한을 넘습니다" 안내로 멈추고 저장하지 않는다.

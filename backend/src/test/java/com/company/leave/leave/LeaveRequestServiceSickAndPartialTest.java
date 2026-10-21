@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -405,10 +406,19 @@ class LeaveRequestServiceSickAndPartialTest {
             // when: 인사관리자가 취소
             service.cancel(request.getId(), ADMIN, "일정 변경");
 
-            // then: 취소, 잔여 0.5일 복구, 소멸 기록 0
+            // then: 취소, 잔여 0.5일 복구(소멸 0), 소멸 기록 0
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
             assertThat(balance.remaining()).isEqualByComparingTo("0.5");
+            assertThat(balance.getExpired()).isEqualByComparingTo("0");
             assertThat(request.getForfeitedDays()).isEqualByComparingTo("0");
+
+            // when & then: 같은 병가를 한 번 더 취소하면 "취소할 수 없는 상태"로 거부
+            assertThatThrownBy(() -> service.cancel(request.getId(), ADMIN, "중복 클릭"))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_NOT_PENDING));
+            // then: 두 번째 시도는 소멸분을 또 돌려주지 않아 잔여 0.5일 그대로(1일로 늘지 않는다)
+            assertThat(balance.remaining()).isEqualByComparingTo("0.5");
+            assertThat(balance.getExpired()).isEqualByComparingTo("0");
         }
     }
 
@@ -1305,7 +1315,7 @@ class LeaveRequestServiceSickAndPartialTest {
             assertThat(결재함_경고(saved.get(r.id()))).isNull();
         }
 
-        // 다른 부서 사람의 휴가는 이 부서 남는 인원에 영향이 없다.
+        // 다른 부서 사람의 휴가는 이 부서 남는 인원에 영향이 없고, 반려·취소된 휴가는 겹침 조회 조건(상태)에서 빠진다.
         @Test
         void 다른_부서와_반려_취소된_휴가는_세지_않는다() {
             // given: 개발팀 2명·최소 보류 1명, 같은 날 영업팀 직원의 휴가가 겹침 조회에 섞여 들어옴
@@ -1316,8 +1326,17 @@ class LeaveRequestServiceSickAndPartialTest {
             LeaveRequest 타부서_휴가 = new LeaveRequest(다른_부서, 연차, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "휴가");
             같은_부서_동료_휴가(1, 2, 타부서_휴가);
 
-            // when & then: 개발팀은 이 신청만 빠져 1명이 남아 경고 없음
+            // when & then: 개발팀은 이 신청만 빠져 1명이 남아 경고 없음(타부서 휴가까지 셌다면 0명이 남아 경고)
             assertThat(결재함_경고(신청(연차, null, null))).isNull();
+            // then: 겹치는 휴가는 결재 대기·승인·취소 요청 중 상태로만 찾는다(반려·취소된 휴가는 조회에 들어오지 않는다)
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<java.util.Collection<LeaveRequestStatus>> statuses =
+                    ArgumentCaptor.forClass(java.util.Collection.class);
+            verify(requestRepository, atLeastOnce()).findByStatusInOverlapping(statuses.capture(), any(), any());
+            assertThat(statuses.getAllValues()).allSatisfy(s -> assertThat(s)
+                    .containsExactlyInAnyOrder(LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED,
+                            LeaveRequestStatus.CANCEL_REQUESTED)
+                    .doesNotContain(LeaveRequestStatus.REJECTED, LeaveRequestStatus.CANCELLED));
         }
 
         // 부서 인원이 최소 보류 인원과 같으면 한 명만 쉬어도 경고한다.

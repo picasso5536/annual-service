@@ -153,6 +153,7 @@ class LeaveRequestServiceDateRangeTest {
     // 위쪽 한도: 다음 연차 기간 끝까지
     @Nested
     @DisplayName("먼 미래: 다음 연차 기간 끝까지")
+    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
     class 먼_미래 {
 
         // 위쪽 경계: 다음 기간 마지막 날까지는 모든 종류가 된다(연차를 깎지 않는 종류도 같은 한도).
@@ -233,6 +234,7 @@ class LeaveRequestServiceDateRangeTest {
     // 아래쪽 한도: 직원은 오늘부터, 인사관리자 등록은 하한 없음
     @Nested
     @DisplayName("지난 날짜: 직원은 오늘부터, 인사관리자 등록은 제한 없음")
+    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
     class 지난_날짜 {
 
         // 직원은 오늘 전에 시작하는 휴가를 신청할 수 없다(병가 포함, 2026-10-20 결정). 지난 날짜는 인사관리자 등록으로 넣는다.
@@ -249,18 +251,19 @@ class LeaveRequestServiceDateRangeTest {
                     .isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
         }
 
-        // 경계: 오늘 시작은 범위에 걸리지 않는다(오늘이 평일이면 신청 가능까지 확인).
+        // 경계: 오늘 시작은 범위에 걸리지 않는다. 고정 시계의 오늘(2026-10-21)이 수요일이라 신청 가능까지 늘 확인한다.
         @Test
         @DisplayName("오늘 시작하는 신청은 날짜 범위에 걸리지 않는다")
         void 오늘은_된다() {
+            // given: 고정 시계의 오늘은 평일(수요일)
+            assertThat(오늘.getDayOfWeek()).isEqualTo(DayOfWeek.WEDNESDAY);
+
             // when: 오늘 병가 미리보기
             LeaveRequestDtos.Eligibility e = service.eligibility(10L, 병가_ID, 오늘, 오늘, null, null);
 
-            // then: 지난 날짜 안내가 아니고, 평일이면 가능
-            assertThat(e.reason()).isNotEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
-            if (오늘.getDayOfWeek().getValue() <= 5) {
-                assertThat(e.allowed()).isTrue();
-            }
+            // then: 지난 날짜 안내 없이 신청 가능
+            assertThat(e.allowed()).isTrue();
+            assertThat(e.reason()).isNull();
         }
 
         // 인사관리자 등록은 지난 날짜에 하한이 없다.

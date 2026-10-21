@@ -277,21 +277,27 @@ class HolidayImpactServiceTest {
         assertThat(request.getForfeitedDays()).isEqualByComparingTo("0");
     }
 
-    // 시간차는 시간 수로 일수를 정한다: 새 공휴일이 기간 밖이면 3시간(0.375일)이 그대로여야 한다.
+    // 시간차는 다시 계산할 때 저장된 일수에서 시간 수(0.375일 → 3시간)를 되살려 계산한다(시간 수 없이 계산하면 예외).
+    // 시간차는 하루짜리라 그날이 공휴일 표에 들면 자동 취소로 가므로, 아래 반차 경조사 테스트처럼 새 공휴일로 들어왔지만
+    // 공휴일 표에는 없어 근무일로 남은 날로 다시 계산 경로를 태운다.
     @Test
-    void 시간차는_공휴일이_기간_밖이면_시간_수를_유지한다() {
-        // given: 화요일 3시간 승인된 시간차
+    void 시간차는_다시_계산해도_시간_수를_유지한다() {
+        // given: 화요일 3시간 승인된 시간차(0.375일 차감)
         LeaveType 시간차 = new LeaveType("HOURLY", "시간차", new BigDecimal("0.125"), true,
                 com.company.leave.leave.domain.DayPortion.HOURLY, true, false, "#000", 3);
         LeaveRequest request = 승인된_휴가(시간차, MON.plusDays(1), MON.plusDays(1), "0.375", "0.375");
         balance.addUsed(new BigDecimal("0.375"));
 
-        // when: 월요일이 공휴일로 추가됨
-        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
+        // when: 화요일이 새 공휴일로 들어왔지만 공휴일 표에는 없어 근무일로 남은 채 다시 계산 — 3시간(0.375일) 그대로여야 한다
+        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(Map.of(MON.plusDays(1), "임시"));
 
-        // then: 조정 0건, 0.375일 그대로
+        // then: 조정 0건, 일수·차감 0.375일 그대로, 잔액 사용 그대로, 알림 없음
         assertThat(summary.adjustedRequests()).isZero();
         assertThat(request.getDays()).isEqualByComparingTo("0.375");
+        assertThat(request.getDeductedDays()).isEqualByComparingTo("0.375");
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        assertThat(balance.getUsed()).isEqualByComparingTo("0.375");
+        verifyNoInteractions(notificationService);
     }
 
     // 경조사처럼 종일 종류를 반차로 신청한 휴가는 다시 계산할 때 종류(종일)가 아니라 신청 단위(반차)로 계산해야 한다.

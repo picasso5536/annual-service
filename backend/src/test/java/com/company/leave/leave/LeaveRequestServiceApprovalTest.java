@@ -806,20 +806,30 @@ class LeaveRequestServiceApprovalTest {
         verify(notificationService).notify(eq(7L), eq("LEAVE_APPROVED_INFO"), anyString(), anyString(), anyString());
     }
 
-    // 강제 등록은 사용 통제(금지 기간·최소 사전 신청일)를 적용하지 않는다. 같은 조건의 직원 신청은 막혀 대조가 된다.
+    // 강제 등록은 사용 통제(금지 기간·최소 사전 신청일)를 적용하지 않는다. 같은 조건의 직원 신청은 두 통제에 각각 막혀 대조가 된다.
     @Test
     void 강제_등록은_블랙아웃과_사전_신청_기한을_적용하지_않는다() {
-        // given: 모든 날이 금지 기간, 최소 사전 신청 14일
-        lenient().when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
-        lenient().when(policy.getMinAdvanceDays()).thenReturn(14);
+        // given: 모든 날이 금지 기간, 최소 사전 신청 14일(오늘 2026-10-21 기준 11-04 전은 기한 안)
+        when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
+        when(policy.getMinAdvanceDays()).thenReturn(14);
 
-        // when: 인사관리자가 지난 화요일을 강제 등록(예외 없이 통과해야 한다)
-        service.register(인사관리자.getId(), 등록서(파트원, PAST_TUE));
+        // when: 인사관리자가 지난 화요일을 강제 등록(금지 기간이자 기한 안이지만 예외 없이 통과해야 한다)
+        LeaveRequestDtos.Response registered = service.register(인사관리자.getId(), 등록서(파트원, PAST_TUE));
+        // then: 바로 승인 상태로 등록된다
+        assertThat(registered.status()).isEqualTo(LeaveRequestStatus.APPROVED);
 
         // when & then: 같은 조건에서 직원 본인 신청은 금지 기간으로 막힌다
         assertThatThrownBy(() -> service.create(파트원.getId(), 신청서()))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_BLACKOUT));
+
+        // given: 금지 기간을 없애 사전 신청 기한만 남김
+        when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(false);
+        LocalDate 이틀_뒤 = LocalDate.now(TestClock.CLOCK).plusDays(2); // 2026-10-23(금), 14일 기한 안
+        // when & then: 직원 본인이 이틀 뒤를 신청하면 최소 사전 신청 기한으로 막힌다
+        assertThatThrownBy(() -> service.create(파트원.getId(), new LeaveRequestDtos.Create(1L, 이틀_뒤, 이틀_뒤, "사유")))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_MIN_ADVANCE));
     }
 
     // 강제 등록도 근무일만 넣는다(주말·공휴일은 차감할 날이 없다).
@@ -859,9 +869,11 @@ class LeaveRequestServiceApprovalTest {
         // then: 관리 전용 계정도 자가 승인할 수 있어 본인 신청은 바로 자동 승인된다(2026-10-21)
         assertThat(requested.status()).isEqualTo(LeaveRequestStatus.APPROVED);
         assertThat(registered.status()).isEqualTo(LeaveRequestStatus.APPROVED);
-        // then: 미리보기 불가 사유에 "관리 전용 계정"이 나오지 않는다
-        assertThat(String.valueOf(service.eligibility(시스템관리자.getId(), 1L, PAST_TUE.plusDays(14),
-                PAST_TUE.plusDays(14), null, null).reason())).doesNotContain("관리 전용 계정");
+        // then: 앞날 근무일(2027-05-11 화) 미리보기도 막히지 않는다(관리 전용 계정이라는 불가 사유가 없다)
+        LocalDate 다음주_화 = TUE.plusWeeks(1);
+        LeaveRequestDtos.Eligibility preview = service.eligibility(시스템관리자.getId(), 1L, 다음주_화, 다음주_화, null, null);
+        assertThat(preview.allowed()).isTrue();
+        assertThat(preview.reason()).isNull();
     }
 
     // 결재할 사람이 아무도 없어도 신청은 잃지 않게 저장하고, 신청자에게 경고와 알림으로 알려 준다.
@@ -890,10 +902,13 @@ class LeaveRequestServiceApprovalTest {
                 .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, 개발팀장.getName()));
     }
 
-    // 다른 직원의 연차 정보 조회 권한: 시스템 관리자와 상위 팀장은 되고, 관계없는 팀장은 안 된다.
+    // 다른 직원의 연차 정보 조회 권한: 인사관리자·시스템 관리자와 상위 팀장은 되고, 관계없는 팀장은 안 된다.
     @Test
     void 인사관리자_시스템_관리자_상위_팀장은_다른_직원의_연차_정보를_조회할_수_있다() {
-        // when & then: 시스템 관리자 → 개발팀장, 개발팀장 → 하위 파트장 조회는 통과, 영업팀장 → 파트원은 거부
+        // when & then: 인사관리자(경영지원팀) → 관계없는 부서의 파트원, 시스템 관리자 → 개발팀장,
+        //              개발팀장 → 하위 파트장 조회는 통과, 영업팀장 → 파트원은 거부
+        assertThatCode(() -> service.assertCanViewEmployeeData(인사관리자.getId(), 파트원.getId()))
+                .doesNotThrowAnyException();
         assertThatCode(() -> service.assertCanViewEmployeeData(시스템관리자.getId(), 개발팀장.getId()))
                 .doesNotThrowAnyException();
         assertThatCode(() -> service.assertCanViewEmployeeData(개발팀장.getId(), 파트장.getId()))
@@ -1139,9 +1154,9 @@ class LeaveRequestServiceApprovalTest {
             });
         }
 
-        // 1fe7892: 승인·반려·강제 취소 결과 메일마다 처리자가 맞게 들어간다.
+        // 1fe7892: 승인·반려·강제 취소 결과 메일마다 처리자가 "이름 (자격)"으로 맞게 들어간다(부서는 일부러 쓰지 않는다).
         @Test
-        void 승인_반려_강제_취소_메일에는_처리자의_이름_자격_부서가_들어간다() {
+        void 승인_반려_강제_취소_메일에는_처리자의_이름과_자격이_들어간다() {
             // when: 파트원 휴가 세 건을 파트장 승인, 인사관리자 반려, 인사관리자 강제 취소
             service.approve(대기_신청(파트원).getId(), 파트장.getId());
             service.reject(대기_신청(파트원).getId(), 인사관리자.getId(), "마감");

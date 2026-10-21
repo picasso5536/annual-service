@@ -96,8 +96,9 @@ class LeaveRequestControllerSecurityTest {
                         .content("{\"reason\":\"변경\"}")).andExpect(status().isOk());
             }
         }
-        // then: 역할마다 한 번씩(3회) 로그인한 1번 직원 이름으로 서비스까지 전달됨
+        // then: 역할마다 한 번씩(3회) 로그인한 1번 직원 이름으로 서비스까지 전달됨(반려는 사유까지)
         verify(service, org.mockito.Mockito.times(3)).approve(10L, 1L);
+        verify(service, org.mockito.Mockito.times(3)).reject(10L, 1L, "변경");
         verify(service, org.mockito.Mockito.times(3)).approveCancellation(10L, 1L);
         verify(service, org.mockito.Mockito.times(3)).rejectCancellation(10L, 1L, "변경");
     }
