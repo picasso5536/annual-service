@@ -8,7 +8,7 @@ import { leaveApi } from "@/api/leave";
 import { LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -165,31 +165,24 @@ export default function MyLeavesPage() {
         <StatCard label="사용" value={balance?.used ?? 0} />
         <StatCard label="대기중" value={balance?.pending ?? 0} />
       </div>
-      {balance?.periodStart && (
-        <p className="-mt-2 text-sm text-muted-foreground">
-          연차 사용 기간 {balance.periodStart} ~ {balance.periodEnd}
-          {balance.carriedOver < 0 && ` · 지난 기간에 당겨쓴 연차 ${formatDays(-balance.carriedOver)}일 차감`}
-          {balance.nextPeriodReserved > 0 && ` · 다음 기간 예약 ${formatDays(balance.nextPeriodReserved)}일`}
-        </p>
-      )}
+      {/* 제목과 "지난 휴가 보기"는 표 카드 밖, 위에 둔다. 연차 사용 기간·다음 기간 예약 줄은 없앴다(2026-10-21 사용자 요청) */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">신청 내역</h2>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            className="h-4 w-4 shrink-0 accent-primary"
+            checked={showPast}
+            onChange={(e) => changeShowPast(e.target.checked)}
+          />
+          <span className="whitespace-nowrap">지난 휴가 보기</span>
+        </label>
+      </div>
 
-      <Card>
-        {/* 제목 줄도 표 제목 줄과 같은 옅은 바탕으로 이어 한 덩어리로 보이게(2026-10-21 사용자 요청) */}
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 rounded-t-[11px] bg-primary/10 pb-3">
-          <CardTitle className="text-base">신청 내역</CardTitle>
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
-              className="h-4 w-4 shrink-0 accent-primary"
-              checked={showPast}
-              onChange={(e) => changeShowPast(e.target.checked)}
-            />
-            <span className="whitespace-nowrap">지난 휴가 보기</span>
-          </label>
-        </CardHeader>
+      <Card className="-mt-3">
         <CardContent className="p-0">
           <Table>
-            <TableHeader className="[&_tr:first-child>th:first-child]:rounded-tl-none [&_tr:first-child>th:last-child]:rounded-tr-none">
+            <TableHeader>
               <TableRow>
                 <SortableTableHead sortKey="type" sort={sort} onSort={toggle}>종류</SortableTableHead>
                 <SortableTableHead sortKey="period" sort={sort} onSort={toggle}>기간</SortableTableHead>
