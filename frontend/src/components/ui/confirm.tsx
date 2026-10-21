@@ -1,6 +1,7 @@
 import * as React from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +21,8 @@ export interface ConfirmOptions {
   cancelText?: string;
   /** 삭제·퇴사처럼 되돌리기 어려운 작업이면 빨간 확인 버튼 */
   destructive?: boolean;
+  /** 이 글자를 그대로 입력해야 확인 버튼이 눌린다(백업 복원의 "복원" 입력과 같은 방식) */
+  requireText?: string;
 }
 
 type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
@@ -34,14 +37,18 @@ type Pending = ConfirmOptions & { resolve: (ok: boolean) => void };
  */
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = React.useState<Pending | null>(null);
+  const [typed, setTyped] = React.useState("");
+  const inputId = React.useId();
 
   const confirm = React.useCallback<ConfirmFn>(
     (options) =>
       new Promise<boolean>((resolve) => {
+        setTyped("");
         setPending({ ...options, resolve });
       }),
     [],
   );
+  const typedOk = !pending?.requireText || typed.trim() === pending.requireText;
 
   const close = (ok: boolean) => {
     pending?.resolve(ok);
@@ -73,6 +80,23 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 <span className="whitespace-pre-line">{pending.warning}</span>
               </p>
             )}
+            {pending.requireText && (
+              <div className="space-y-1">
+                <label htmlFor={inputId} className="text-sm font-medium">
+                  확인을 위해 <b>{pending.requireText}</b>을(를) 입력하세요
+                </label>
+                <Input
+                  id={inputId}
+                  value={typed}
+                  autoComplete="off"
+                  autoFocus
+                  onChange={(e) => setTyped(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && typedOk) close(true);
+                  }}
+                />
+              </div>
+            )}
             <DialogFooter>
               <Button variant="outline" onClick={() => close(false)}>
                 {pending.cancelText ?? "취소"}
@@ -80,7 +104,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               <Button
                 variant={pending.destructive ? "destructive" : "default"}
                 onClick={() => close(true)}
-                autoFocus
+                disabled={!typedOk}
+                autoFocus={!pending.requireText}
               >
                 {pending.confirmText ?? "확인"}
               </Button>
