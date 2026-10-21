@@ -282,21 +282,21 @@ class DashboardServiceTest {
     }
 
     @Test
-    void 오늘_팀_부재는_같은_부서의_다른_직원을_한_번씩만_센다() {
+    void 오늘_팀_부재는_본인을_포함한_같은_부서_사람을_한_번씩만_센다() {
         Employee me = 직원(10L, 개발팀);
         Employee 동료 = 직원(11L, 개발팀);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(me));
         when(requestRepository.findApprovedBetween(WEEK_START, WEEK_END)).thenReturn(List.of(
                 휴가(동료, TODAY, TODAY, "0.5"),
                 휴가(동료, TODAY, TODAY, "0.5"), // 같은 날 반차 두 건
-                휴가(me, TODAY, TODAY, "1"), // 본인 제외
+                휴가(me, TODAY, TODAY, "1"), // 본인도 팀원
                 휴가(직원(12L, QA팀), TODAY, TODAY, "1"))); // 다른 부서
 
-        assertThat(service.personal(10L).teamOnLeaveToday()).isEqualTo(1);
+        assertThat(service.personal(10L).teamOnLeaveToday()).isEqualTo(2);
     }
 
     @Test
-    void 팀_일정은_이번_주_같은_부서_동료의_승인된_휴가를_시작일_순으로_보여준다() {
+    void 팀_일정은_이번_주_본인을_포함한_같은_부서_사람의_승인된_휴가를_시작일_순으로_보여준다() {
         Employee me = 직원(10L, 개발팀);
         Employee 가람 = 직원(11L, 개발팀);
         Employee 나래 = 직원(13L, 개발팀);
@@ -309,7 +309,8 @@ class DashboardServiceTest {
         DashboardDtos.PersonalDashboard d = service.personal(10L);
 
         assertThat(d.teamLeaves()).extracting(DashboardDtos.TeamLeave::employeeId, DashboardDtos.TeamLeave::startDate)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(11L, WEEK_START),
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(10L, WEEK_START), // 본인(같은 날이면 이름 순)
+                        org.assertj.core.groups.Tuple.tuple(11L, WEEK_START),
                         org.assertj.core.groups.Tuple.tuple(13L, WEEK_END));
         assertThat(d.teamLeaves().get(0).leaveTypeName()).isEqualTo(연차.getName());
     }

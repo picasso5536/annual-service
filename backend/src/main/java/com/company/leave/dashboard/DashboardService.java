@@ -138,14 +138,14 @@ public class DashboardService {
                 .map(LeaveRequestDtos.Response::from)
                 .toList();
 
-        // 같은 부서 동료(본인 제외)의 이번 주(월~일) 승인된 휴가. 오늘 팀 부재는 그중 오늘 쉬는 사람 수
+        // 같은 부서 사람(본인 포함, 2026-10-21 사용자 요청: 나도 팀원이다)의 이번 주(월~일) 승인된 휴가.
+        // 오늘 팀 부재는 그중 오늘 쉬는 사람 수
         Employee me = employeeRepository.findById(employeeId).orElseThrow();
         List<LeaveRequest> teamThisWeek = List.of();
         if (me.getDepartmentId() != null) {
             LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             teamThisWeek = requestRepository.findApprovedBetween(weekStart, weekStart.plusDays(6)).stream()
                     .filter(r -> me.getDepartmentId().equals(r.getEmployee().getDepartmentId()))
-                    .filter(r -> !r.getEmployee().getId().equals(employeeId))
                     .sorted(Comparator.comparing(LeaveRequest::getStartDate)
                             .thenComparing(r -> r.getEmployee().getName()))
                     .toList();
