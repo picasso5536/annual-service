@@ -126,6 +126,18 @@ class EmployeeExcelServiceTest {
     }
 
     @Test
+    void 시트가_없는_엑셀_파일은_500이_아니라_양식_안내로_거부한다() throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook empty = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            empty.write(out);
+        }
+
+        assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(out.toByteArray())))
+                .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
+                .hasMessage("엑셀 파일에 시트가 없습니다. 내려받은 양식에 입력해 올려 주세요.");
+    }
+
+    @Test
     void 파일을_읽다_라이브러리_오류가_나면_원문_대신_일반_안내를_보인다() {
         java.io.InputStream broken = new java.io.InputStream() {
             @Override

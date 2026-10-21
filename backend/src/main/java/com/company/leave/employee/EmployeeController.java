@@ -16,7 +16,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.Set;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.data.domain.PageRequest;
+import com.company.leave.common.web.PageRequests;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -64,7 +64,7 @@ public class EmployeeController {
             @RequestParam(defaultValue = "20") int size) {
         var condition = new EmployeeSearchCondition(keyword, departmentIds, status);
         return ApiResponse.ok(PageResponse.from(employeeService.search(condition,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE)))));
+                PageRequests.of(page, size, MAX_PAGE_SIZE))));
     }
 
     @Operation(summary = "사용자 단건 조회")

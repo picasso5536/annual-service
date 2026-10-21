@@ -129,6 +129,10 @@ public class EmployeeExcelService {
         int rowNum = 1;
         int shift = 0; // 예전 양식이면 1: 이름 뒤 열을 한 칸씩 밀어 읽는다
         try (Workbook wb = open(in)) {
+            // 시트가 하나도 없는 파일은 getSheetAt(0) 이 IllegalArgumentException 으로 500 이었다(오류 분석 M8)
+            if (wb.getNumberOfSheets() == 0) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "엑셀 파일에 시트가 없습니다. 내려받은 양식에 입력해 올려 주세요.");
+            }
             Sheet sheet = wb.getSheetAt(0);
             // 금지 권한은 파일 전체를 등록 전에 검사한다. 앞선 정상 행도 저장하지 않고 400으로 거부.
             Row header = sheet.getRow(0);

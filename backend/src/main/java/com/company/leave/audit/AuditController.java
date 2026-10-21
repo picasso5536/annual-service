@@ -5,7 +5,7 @@ import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.common.dto.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.data.domain.PageRequest;
+import com.company.leave.common.web.PageRequests;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +33,6 @@ public class AuditController {
             @RequestParam(defaultValue = "30") int size,
             @RequestParam(defaultValue = "desc") String order) {
         return ApiResponse.ok(PageResponse.from(auditService.search(keyword,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)), "asc".equalsIgnoreCase(order))));
+                PageRequests.of(page, size, 100), "asc".equalsIgnoreCase(order))));
     }
 }

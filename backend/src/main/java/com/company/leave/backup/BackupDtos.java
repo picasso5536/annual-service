@@ -86,7 +86,7 @@ public final class BackupDtos {
     /** 자동 백업 설정 변경. cron: "0 0 2 * * *", keepMonths: 보관 기간(개월) */
     public record SettingsRequest(
             @NotNull Boolean enabled,
-            @NotBlank @Size(max = 100) String cron,
+            @NotBlank @Size(max = BackupSchedule.MAX_LENGTH) String cron,
             @Min(1) @Max(24) int keepMonths) {
     }
 

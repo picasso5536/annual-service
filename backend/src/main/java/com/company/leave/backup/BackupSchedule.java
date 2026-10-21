@@ -20,6 +20,8 @@ public record BackupSchedule(String cron) {
 
     /** 기본: 매일 02:00 */
     public static final String DEFAULT_CRON = "0 0 2 * * *";
+    /** cron 글자 수 상한(저장·미리보기 모두) */
+    public static final int MAX_LENGTH = 100;
 
     /** 다른 자동 작업 시각. 같은 시각이면 화면에 경고만 한다(막지 않음). */
     static final Map<LocalTime, String> OTHER_JOBS = Map.of(
@@ -41,6 +43,11 @@ public record BackupSchedule(String cron) {
      * @param from 실행 간격을 살펴볼 기준 시각
      */
     public String problem(LocalDateTime from) {
+        // 저장(SettingsRequest)과 같은 길이 제한. 미리보기는 길이 검사 없이 받아, 아주 긴 값이 아래 정규식 해석에서
+        // 스택을 넘길 수 있었다(SonarQube, 2026-10-21)
+        if (cron.length() > MAX_LENGTH) {
+            return "실행 시각은 " + MAX_LENGTH + "자까지 입력할 수 있습니다.";
+        }
         String[] f = cron.split(" ");
         if (f.length != 6) {
             return "6칸(초 분 시 일 월 요일)을 띄어 써서 입력해 주세요. 예: 0 0 2 * * *";

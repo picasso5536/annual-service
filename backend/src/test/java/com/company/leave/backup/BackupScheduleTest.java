@@ -61,6 +61,16 @@ class BackupScheduleTest {
     }
 
     @Test
+    void 실행_시각이_100자를_넘으면_해석하지_않고_안내한다() {
+        // 미리보기는 길이 검사 없이 받는다: 아주 긴 시 칸(1,1,1,…)이 정규식 해석에서 스택을 넘길 수 있었다(SonarQube)
+        String longHour = "1" + ",1".repeat(5000);
+
+        assertThat(s("0 0 " + longHour + " * * *").problem(NOW)).isEqualTo("실행 시각은 100자까지 입력할 수 있습니다.");
+        String within = "0 0 " + "1,".repeat(40) + "2 * * *"; // 91자
+        assertThat(s(within).problem(NOW)).satisfiesAnyOf(p -> assertThat(p).isNull(), p -> assertThat(p).doesNotContain("100자"));
+    }
+
+    @Test
     void N개월마다는_12의_약수만_받는다() {
         for (String ok : new String[] {"0 0 4 1 */1 *", "0 0 4 1 */2 *", "0 0 4 1 */4 *", "0 0 4 1 */6 *", "0 0 4 1 */12 *"}) {
             assertThat(s(ok).problem(NOW)).as(ok).isNull();

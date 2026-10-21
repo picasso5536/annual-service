@@ -27,7 +27,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -116,10 +118,15 @@ public class GlobalExceptionHandler {
         return error(code.status(), code, code.defaultMessage());
     }
 
-    /** 요청 형식 오류: 본문 JSON·값 형식·필수 값·범위(@Min 등). 사용자 입력 실수이므로 400. */
+    /**
+     * 요청 형식 오류: 본문 JSON·값 형식·필수 값·범위(@Min 등), 깨진 파일 업로드(boundary 없는 multipart 등),
+     * 필수 헤더·쿠키 누락. 사용자 입력 실수이므로 400. 업로드·바인딩 오류는 전에 전체 처리기로 가 500 이었다(오류 분석 M7).
+     * 파일 크기 초과(MaxUploadSizeExceededException)는 아래 413 처리기가 먼저 받는다.
+     */
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class, MissingServletRequestPartException.class,
-            ConstraintViolationException.class, HandlerMethodValidationException.class})
+            ConstraintViolationException.class, HandlerMethodValidationException.class,
+            MultipartException.class, ServletRequestBindingException.class})
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception ex) {
         // 본문을 읽다가 1MB 를 넘어 끊긴 경우(JSON 변환이 감싸 보낸다)
         if (RequestBodyLimitFilter.isTooLarge(ex)) {

@@ -14,7 +14,7 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
-import org.springframework.data.domain.PageRequest;
+import com.company.leave.common.web.PageRequests;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -118,7 +118,7 @@ public class LeaveRequestController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "true") boolean includePast) {
         return ApiResponse.ok(PageResponse.from(leaveRequestService.myRequests(
-                SecurityUtils.currentEmployeeId(), includePast, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)))));
+                SecurityUtils.currentEmployeeId(), includePast, PageRequests.of(page, size, 100))));
     }
 
     @Operation(summary = "휴가 목록 (결재함): 상태·기간·검색어·부서로 찾기. 팀장은 맡은 부서(하위 포함)만",
@@ -135,7 +135,7 @@ public class LeaveRequestController {
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.ok(PageResponse.from(leaveRequestService.search(SecurityUtils.currentEmployeeId(),
                 keyword, statuses, from, to, departmentIds != null ? departmentIds : List.of(),
-                Math.max(page, 0), Math.min(Math.max(size, 1), 100))));
+                PageRequests.page(page), PageRequests.size(size, 100))));
     }
 
     @Operation(summary = "결재 대기 목록")
