@@ -797,8 +797,8 @@ export default function CalendarPage() {
 
           <Card>
             <CardContent className="p-3 sm:p-4">
-              {/* 달력 툴바: 왼쪽 달·이동, 오른쪽 볼 부서·이름 찾기 */}
-              <div className="flex flex-wrap items-center gap-3 px-1 pb-3">
+              {/* 달력 툴바: 왼쪽 달·이동, 가운데 고른 날짜·전체 취소(고른 날이 있을 때), 오른쪽 볼 부서·이름 찾기 */}
+              <div className="relative flex flex-wrap items-center gap-3 px-1 pb-3">
                 <h2 className="min-w-[8.5rem] text-lg font-bold tabular-nums">
                   {viewYear}년 {viewMonthNumber}월
                 </h2>
@@ -813,6 +813,22 @@ export default function CalendarPage() {
                 <Button size="sm" className="h-8 bg-slate-500 px-3 text-white hover:bg-slate-600" onClick={goTodayDesktop}>
                   오늘
                 </Button>
+                {/* 고른 날짜를 한 번에 비운다(패널의 취소와 같음). 넓은 화면은 툴바 가운데에 띄운다(2026-10-21 사용자 요청) */}
+                {dates.length > 0 && (
+                  <div className="flex h-9 max-w-[min(28rem,100%)] items-center gap-2 rounded-full border border-primary/30 bg-primary/10 pl-4 pr-1 text-sm lg:absolute lg:left-1/2 lg:top-0 lg:z-10 lg:-translate-x-1/2">
+                    <span className="truncate font-medium text-primary tabular-nums" title={formatSpans(spans)}>
+                      {formatSpans(spans)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 shrink-0 rounded-full px-2.5 text-primary hover:bg-primary/15 hover:text-primary"
+                      onClick={closePanel}
+                    >
+                      <X className="h-4 w-4" /> 전체 취소
+                    </Button>
+                  </div>
+                )}
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   {view === "DEPARTMENT" && deptChain.length > 0 && (
                     <DeptDropdown chain={deptChain} selected={deptIds} onToggle={toggleDept} />
