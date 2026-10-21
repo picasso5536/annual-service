@@ -43,6 +43,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /**
  * 비밀번호 찾기 요청이 실제 트랜잭션 프록시·DB 에서 동작하는지. 모의 저장소 테스트로는 트랜잭션 없이
  * 삭제 쿼리(@Modifying)를 실행해 실패하는 문제를 잡지 못한다.
+ * 근거: 2026-10-13 보안 점검 1번(docs/decisions/2026-10-13-security-review.md). IP 제한을 붙이면서 트랜잭션이 빠져
+ * 재직자는 500, 없는 이메일은 200 으로 응답이 달라 재직자 이메일이 드러났다(커밋 9a758cb).
+ * 지금은 토큰 발급만 짧은 트랜잭션(TransactionTemplate)으로 감싼다(SEC-M1, developer-guide 4장).
+ * Docker 가 없으면 건너뛴다.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("비밀번호 찾기 요청(실제 PostgreSQL)")
@@ -58,6 +62,7 @@ class PasswordResetRequestIntegrationTest {
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
 
+    // 공통 준비: 실제 DB 에 마이그레이션을 적용하고 재직 직원 한 명을 넣은 뒤, 실제 트랜잭션 관리자를 쓰는 서비스를 띄운다
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
@@ -79,12 +84,14 @@ class PasswordResetRequestIntegrationTest {
         }
     }
 
+    // 두 번째 요청이 "이전 미사용 토큰 삭제"(@Modifying) 쿼리를 실제로 실행하게 해, 트랜잭션이 빠지면 예외로 드러나게 한다.
     @Test
     void 재직_중인_계정이면_IP와_함께_요청해도_오류_없이_재설정_토큰이_저장된다() {
+        // when: 같은 재직 직원 이메일로 IP 와 함께 두 번 요청한다
         context.getBean(PasswordResetService.class).requestReset(EMAIL, "10.0.0.1");
         context.getBean(PasswordResetService.class).requestReset(EMAIL, "10.0.0.1");
 
-        // 다시 요청하면 이전 미사용 토큰은 지워지고 새 토큰 하나만 남는다
+        // then: 다시 요청하면 이전 미사용 토큰은 지워지고 새 토큰 하나만 남는다
         assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_tokens", Integer.class)).isEqualTo(1);
     }
 

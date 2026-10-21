@@ -20,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
  * 라이선스 검증과 사용자 정원 검사.
  * 앱에는 벤더 공개 키만 내장되어 있어 테스트에서 "유효한" 라이선스를 발급할 수 없다. 그래서 검증 실패 경로(키 없음·형식 오류·
  * 서명 불일치·파싱 오류)는 실제 문자열로, 정원 검사는 유효 상태를 직접 넣어 확인한다.
+ * 근거: docs/operations/LICENSING.md. 정원(maxUsers)은 재직자 수로 세며 관리 계정(admin)은 세지 않는다.
  */
 @DisplayName("라이선스 검증")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -27,62 +28,83 @@ class LicenseServiceTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    // 키를 넣지 않은 설치는 유효하지 않다고 분명히 알려야 화면이 이유를 보여 줄 수 있다.
     @Test
     void 키가_없으면_유효하지_않다() {
+        // given: 키 없이 초기화한 서비스
         LicenseService service = 서비스("");
 
+        // when & then: 유효하지 않고, 이유는 "키가 설정되지 않음", 집행은 켜져 있다
         assertThat(service.valid()).isFalse();
         assertThat(service.status().reason()).isEqualTo("라이선스 키가 설정되지 않았습니다.");
         assertThat(service.status().enforced()).isTrue();
     }
 
+    // 키는 "내용.서명" 두 부분이다. 조각이 하나거나 셋이면 서명 검사 전에 형식 오류로 끝내야 한다.
     @Test
     void 점으로_나뉜_두_부분이_아니면_형식_오류다() {
+        // when & then: 점이 없거나 두 개면 "라이선스 형식 오류"
         assertThat(서비스("abc").status().reason()).isEqualTo("라이선스 형식 오류");
         assertThat(서비스("a.b.c").status().reason()).isEqualTo("라이선스 형식 오류");
     }
 
+    // 형식이 맞고 만료일·정원이 그럴듯해도, 내장 공개 키와 짝인 키로 서명하지 않았으면 위조다.
     @Test
     void 내장_공개_키와_짝이_아닌_키로_서명하면_위조로_본다() throws Exception {
+        // given: 다른 사람의 키로 서명한 2099년 만료·정원 무제한 라이선스
         KeyPair attacker = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         byte[] payload = LicenseCrypto.utf8(
                 "{\"id\":\"L-1\",\"licensee\":\"테스트 회사\",\"expiresAt\":\"2099-12-31\",\"maxUsers\":0}");
         String token = LicenseCrypto.b64url(payload) + "."
                 + LicenseCrypto.b64url(LicenseCrypto.sign(attacker.getPrivate(), payload));
 
+        // when: 그 키로 초기화한다
         LicenseService service = 서비스(token);
 
+        // then: 유효하지 않고, 이유는 서명 검증 실패다
         assertThat(service.valid()).isFalse();
         assertThat(service.status().reason()).isEqualTo("서명 검증 실패(위조 또는 손상)");
     }
 
+    // Base64 로 읽을 수 없는 키에서 예외가 기동을 멈추게 하면 안 된다. 이유를 담은 "유효하지 않음"으로 끝나야 한다.
     @Test
     void Base64가_깨진_키는_파싱_오류로_본다() {
+        // given: Base64 가 아닌 글자로 된 키
         LicenseService service = 서비스("@@@.###");
 
+        // when & then: 유효하지 않고 이유는 "라이선스 파싱 오류…"
         assertThat(service.valid()).isFalse();
         assertThat(service.status().reason()).startsWith("라이선스 파싱 오류");
     }
 
+    // 다른 빈이 기동 중 init 보다 먼저 상태를 물어도 NullPointerException 없이 답해야 한다.
     @Test
     void 초기화_전에도_상태를_물으면_그때_검사한다() {
+        // given: init 을 부르지 않은 서비스
         LicenseService service = new LicenseService(objectMapper, "", "");
 
+        // when & then: 그 자리에서 검사해 "키가 설정되지 않음"으로 답한다
         assertThat(service.valid()).isFalse();
         assertThat(service.status().reason()).isEqualTo("라이선스 키가 설정되지 않았습니다.");
     }
 
+    // 유효하지 않은 상태는 필터가 이미 API 를 막는다. 여기서 정원 오류까지 내면 상태가 꼬인다.
     @Test
     void 라이선스가_유효하지_않으면_정원_검사는_하지_않는다() {
+        // given: 키 없는(유효하지 않은) 서비스
         LicenseService service = 서비스("");
 
+        // when & then: 재직자가 아주 많아도 정원 오류를 내지 않는다
         assertThatCode(() -> service.checkUserQuota(10_000)).doesNotThrowAnyException();
     }
 
+    // 지금 재직자 수를 받아 한 명 더 만들 수 있는지 본다. 정원 10명이면 9명일 때까지는 추가, 10명이 되면 막는다(경계).
     @Test
     void 정원이_있으면_재직자가_정원에_닿는_순간부터_막는다() {
+        // given: 정원 10명인 유효한 라이선스
         LicenseService service = 유효한_서비스(10);
 
+        // when & then: 재직 9명이면 통과, 10명이면 LICENSE_USER_LIMIT("10명")
         assertThatCode(() -> service.checkUserQuota(9)).doesNotThrowAnyException();
         assertThatThrownBy(() -> service.checkUserQuota(10))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
@@ -91,21 +113,28 @@ class LicenseServiceTest {
                 });
     }
 
+    // 0 을 "0명까지"로 읽으면 무제한 라이선스에서 직원을 한 명도 만들 수 없다. 0 은 제한 없음이다.
     @Test
     void 정원이_0이면_제한이_없다() {
+        // given: 정원 0(무제한)인 유효한 라이선스
         LicenseService service = 유효한_서비스(0);
 
+        // when & then: 재직자가 아주 많아도 통과하고 라이선스는 유효하다
         assertThatCode(() -> service.checkUserQuota(100_000)).doesNotThrowAnyException();
         assertThat(service.valid()).isTrue();
     }
 
+    // 만료 임박 배너가 이 값(사용처·만료일·남은 날·정원)을 그대로 보여 준다. 만료 상태는 유효하지 않아야 한다.
     @Test
     void 유효_상태에는_사용처와_만료일과_남은_날이_담긴다() {
+        // given: 2027-01-01 만료, 정원 50명 라이선스 내용
         LicensePayload p = new LicensePayload("L-1", "테스트 회사", LocalDate.of(2026, 1, 1),
                 LocalDate.of(2027, 1, 1), 50, null);
 
+        // when: 남은 날 91일로 유효 상태를 만든다
         LicenseService.LicenseStatus s = LicenseService.LicenseStatus.valid(p, 91);
 
+        // then: 유효·"OK"·사용처·만료일·남은 날·정원이 담기고, 같은 내용의 만료 상태는 유효하지 않다
         assertThat(s.valid()).isTrue();
         assertThat(s.reason()).isEqualTo("OK");
         assertThat(s.licensee()).isEqualTo("테스트 회사");
@@ -116,6 +145,7 @@ class LicenseServiceTest {
         assertThat(LicenseService.LicenseStatus.expiredOf(p).valid()).isFalse();
     }
 
+    // 주어진 키로 서비스를 만들고 기동 때처럼 초기화(검증)한다
     private LicenseService 서비스(String key) {
         LicenseService service = new LicenseService(objectMapper, key, "");
         service.init();

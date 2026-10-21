@@ -21,11 +21,18 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 
+/**
+ * 사용자별 서버 세션 강제 종료(SessionTerminator)를 지키는 테스트.
+ * 로그아웃·퇴사·비밀번호 재설정 때는 그 사람의 세션을 모두 지우고, 본인 비밀번호 변경 때는 바꾼 브라우저만 새 세션 ID 로
+ * 남긴다. 세션을 지우면 열린 화면에 실시간 신호(signOut)를 보내 바로 로그인 화면으로 가게 한다.
+ * 세션은 직원 ID 문자열("9")로 찾는다. 근거: docs/developer/developer-guide.md 3장(로그아웃과 강제 로그아웃), 6장(SSE).
+ */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 세션 종료")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class SessionTerminatorTest {
 
+    // 공통 준비: 세션을 지울 직원 ID(세션 인덱스 값은 "9")
     private static final long EMPLOYEE_ID = 9L;
 
     @Mock
@@ -33,60 +40,81 @@ class SessionTerminatorTest {
     @Mock
     private RealtimeHub realtimeHub;
 
+    // 세션만 지우고 알리지 않으면 다른 기기에 열린 화면이 다음 요청 때까지 로그인된 것처럼 남는다.
     @Test
     void 세션을_지우면_그_사람의_열린_화면에_로그인이_끊겼다고_알린다() {
+        // given: 그 직원의 세션이 하나 있다
         when(sessionRepository.findByPrincipalName("9")).thenReturn(세션들("a"));
 
+        // when: 그 직원의 세션을 모두 끊는다
         new SessionTerminator(sessionRepository, realtimeHub).terminateAll(EMPLOYEE_ID);
 
+        // then: 그 직원에게 로그인 끊김 신호를 보낸다
         verify(realtimeHub).signOut(EMPLOYEE_ID);
     }
 
+    // 지운 것이 없는데 신호를 보내면 열린 화면이 쓸데없이 로그인 상태를 다시 확인한다.
     @Test
     void 지운_세션이_없으면_알리지_않는다() {
+        // given: 그 직원의 세션이 없다
         when(sessionRepository.findByPrincipalName("9")).thenReturn(세션들());
 
+        // when: 세션을 모두 끊는다
         new SessionTerminator(sessionRepository, realtimeHub).terminateAll(EMPLOYEE_ID);
 
+        // then: 신호를 보내지 않는다
         verify(realtimeHub, never()).signOut(EMPLOYEE_ID);
     }
 
+    // 퇴사·재설정·로그아웃 뒤 한 기기라도 세션이 남으면 그 기기에서 계속 쓸 수 있다.
     @Test
     void 모두_종료하면_그_사용자의_세션을_전부_삭제한다() {
+        // given: 그 직원의 세션이 두 개 있다(실시간 알림 없는 생성자)
         when(sessionRepository.findByPrincipalName("9")).thenReturn(세션들("a", "b"));
 
+        // when: 세션을 모두 끊는다
         new SessionTerminator(sessionRepository).terminateAll(EMPLOYEE_ID);
 
+        // then: 두 세션을 모두 지운다
         verify(sessionRepository).deleteById("a");
         verify(sessionRepository).deleteById("b");
     }
 
+    // 순서가 중요하다: ID 를 먼저 바꾸면 DB 에는 옛 ID 로 남아 있어 지금 쓰는 세션까지 지워 본인도 로그아웃된다.
     @Test
     void 비밀번호_변경_시_현재_세션은_남기고_다른_세션만_지운_뒤_현재_세션_ID를_바꾼다() {
+        // given: 지금 브라우저 세션 "current" 와 다른 기기 세션이 있다
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpSession session = new MockHttpSession(null, "current");
         request.setSession(session);
         // 저장소에는 아직 옛(현재) ID 로 남아 있다
         when(sessionRepository.findByPrincipalName("9")).thenReturn(세션들("current", "other-device"));
 
+        // when: 비밀번호 변경 처리로 현재 세션 갱신 + 나머지 종료를 한다
         new SessionTerminator(sessionRepository).renewCurrentAndTerminateOthers(EMPLOYEE_ID, request);
 
+        // then: 다른 기기 세션만 지우고, 현재 세션은 지우지 않고 ID 만 새로 바뀐다
         verify(sessionRepository).deleteById("other-device");
         verify(sessionRepository, never()).deleteById("current");
         assertThat(request.getSession().getId()).isNotEqualTo("current");
     }
 
+    // 현재 세션만 있을 때 실수로 현재 세션을 지우지 않는지 확인한다.
     @Test
     void 다른_세션이_없으면_아무것도_지우지_않는다() {
+        // given: 그 직원의 세션은 지금 브라우저 하나뿐이다
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setSession(new MockHttpSession(null, "current"));
         when(sessionRepository.findByPrincipalName("9")).thenReturn(세션들("current"));
 
+        // when: 현재 세션 갱신 + 나머지 종료를 한다
         new SessionTerminator(sessionRepository).renewCurrentAndTerminateOthers(EMPLOYEE_ID, request);
 
+        // then: 아무 세션도 지우지 않는다
         verify(sessionRepository, never()).deleteById(anyString());
     }
 
+    // 주어진 ID 들로 세션 저장소 조회 결과(세션 ID → 세션) 모양을 만든다. 세션 내용은 쓰지 않아 비워 둔다
     private Map<String, Session> 세션들(String... ids) {
         Map<String, Session> sessions = new LinkedHashMap<>();
         for (String id : ids) {
