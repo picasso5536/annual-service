@@ -167,7 +167,6 @@ class AnnouncementMessengerTest {
 
     /**
      * 부서 소속 목록에는 퇴사자도 남아 있어 걸러야 한다. 관리 전용 계정(admin)은 휴가를 쓰는 직원처럼 다루므로 공지도 받는다.
-     * 참고: AnnouncementMessenger 클래스 주석에는 "관리 전용 계정은 받지 않는다"고 적혀 있어 이 테스트와 다르다.
      */
     @Test
     void 퇴사자는_받지_않고_관리_전용_계정은_받는다() {

@@ -128,13 +128,14 @@ class DashboardServiceTest {
     /**
      * 리포트 › 회사 현황 표: 직원마다 부여·이월(carriedOver)·사용·남은 연차와 사용률. 관리자 대시보드와 같은 잔액을 써야 합계가 맞는다.
      * 부서 없는 직원(관리 계정 등)은 맨 뒤에 두고, 쓸 수 있던 연차가 0이면 0으로 나누지 않고 사용률 0이다.
-     * 참고: carriedOver 를 +5 로 두었지만 지금 규칙(이월 없음)에서는 0 이하(당겨쓴 연차 차감)만 생긴다.
+     * 이월(carriedOver)은 지금 규칙(이월 없음, 2026-10-20)에서 0 이하만 생긴다: 지난 기간에 당겨쓴 연차를 이번 기간에서 갚은 몫.
      */
     @Test
     void 직원별_사용은_지금_연차_기간의_부여_이월_사용_남은_연차와_사용률이고_부서_이름_순이다() {
-        // given: QA팀 나QA(부여 15·이월 +5·사용 6), 개발팀 가개발(부여 16·사용 4), 부서 없는 다무소속(0·0)을 섞인 순서로 준다
+        // given: QA팀 나QA(부여 15·지난 기간 당겨쓴 2일 갚음(이월 −2)·사용 6), 개발팀 가개발(부여 16·사용 4),
+        //        부서 없는 다무소속(0·0)을 섞인 순서로 준다
         LeaveBalanceService.PeriodBalance qa = 기간_잔액(직원(2L, QA팀, "나QA"), "15", "6");
-        qa.balance().setCarriedOver(new BigDecimal("5"));
+        qa.balance().setCarriedOver(new BigDecimal("-2"));
         LeaveBalanceService.PeriodBalance dev = 기간_잔액(직원(1L, 개발팀, "가개발"), "16", "4");
         LeaveBalanceService.PeriodBalance none = 기간_잔액(직원(3L, null, "다무소속"), "0", "0");
         when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(none, qa, dev));
@@ -146,9 +147,9 @@ class DashboardServiceTest {
         assertThat(rows).extracting(DashboardDtos.EmployeeUsage::name).containsExactly("나QA", "가개발", "다무소속");
         DashboardDtos.EmployeeUsage q = rows.get(0);
         assertThat(q.departmentName()).isEqualTo("QA팀");
-        assertThat(q.carriedOver()).isEqualByComparingTo("5");
-        assertThat(q.remaining()).isEqualByComparingTo("14"); // 15 + 5 - 6
-        assertThat(q.usageRate()).isEqualTo(30.0); // 6 / (15 + 5)
+        assertThat(q.carriedOver()).isEqualByComparingTo("-2");
+        assertThat(q.remaining()).isEqualByComparingTo("7"); // 15 - 2 - 6
+        assertThat(q.usageRate()).isEqualTo(46.2); // 6 / (15 - 2) = 46.15…%
         assertThat(rows.get(1).usageRate()).isEqualTo(25.0); // 4 / 16
         assertThat(rows.get(2).usageRate()).isZero(); // 쓸 수 있던 연차가 없음
         assertThat(rows.get(2).departmentName()).isNull();
@@ -251,22 +252,45 @@ class DashboardServiceTest {
     }
 
     /**
-     * 분모는 쓸 수 있던 연차(부여 + carriedOver)다. 부여만 분모로 쓰면 이월분까지 쓴 직원이 100%를 넘는다.
-     * 참고: 지금 규칙(이월 없음, 2026-10-20)에서는 carriedOver 가 당겨쓴 연차 차감(0 이하)뿐이라 +3 이월은 예전 규칙의 상황이다.
+     * 분모는 쓸 수 있던 연차(부여 + carriedOver)다. 지금 규칙(이월 없음, 2026-10-20)에서 carriedOver 는 지난 기간에 당겨쓴
+     * 연차를 갚은 몫(0 이하)이라, 갚은 만큼은 이번 기간에 쓸 수 없다. 부여만 분모로 쓰면 사용률이 실제보다 낮게 보인다.
+     * 근거: docs/policy/policy-overview.md 3장(당겨쓴 연차), 개발 문서 10장.
      */
     @Test
-    void 사용률의_분모는_부여와_이월을_합친_값이라_100퍼센트를_넘지_않는다() {
-        // given: 부여 15·이월 +3·사용 17
-        LeaveBalanceService.PeriodBalance b = 기간_잔액("15", "17");
-        b.balance().setCarriedOver(new BigDecimal("3"));
+    void 사용률의_분모는_당겨쓴_연차를_갚고_남은_쓸_수_있던_연차다() {
+        // given: 부여 15·지난 기간 당겨쓴 3일 갚음(이월 −3)·사용 6
+        LeaveBalanceService.PeriodBalance b = 기간_잔액("15", "6");
+        b.balance().setCarriedOver(new BigDecimal("-3"));
         when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(b));
 
         // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
 
-        // then: 이월 합계 3, 사용률 17/18 = 94.4%
-        assertThat(d.totalCarriedOver()).isEqualByComparingTo("3");
-        assertThat(d.usageRate()).isEqualTo(94.4); // 17 / (15 + 3)
+        // then: 이월 합계 −3, 사용률 6/12 = 50%(부여만 분모면 40%)
+        assertThat(d.totalCarriedOver()).isEqualByComparingTo("-3");
+        assertThat(d.usageRate()).isEqualTo(50.0); // 6 / (15 - 3)
+    }
+
+    /**
+     * 마이너스 허용으로 이번 기간에 부여보다 더 쓰면(당겨쓰기) 사용률은 100%를 넘고 남은 연차는 음수로 보인다. 지금 코드는 사용률을
+     * 100%로 자르지 않으므로, 당겨쓴 직원이 표에서 그대로 드러난다. 근거: docs/policy/policy-overview.md 3장(당겨쓴 연차 표시).
+     */
+    @Test
+    void 이번_기간에_당겨쓰면_사용률이_100퍼센트를_넘고_남은_연차는_음수다() {
+        // given: 부여 15·사용 17(2일 당겨씀)인 직원 한 명
+        when(balanceService.balancesAsOf(TODAY, true, true))
+                .thenReturn(List.of(기간_잔액(직원(5L, 개발팀, "라당김"), "15", "17")));
+
+        // when: 관리자 대시보드와 직원별 사용을 만든다
+        DashboardDtos.AdminDashboard d = service.admin();
+        List<DashboardDtos.EmployeeUsage> rows = service.employeeUsage();
+
+        // then: 사용률 17/15 = 113.3%, 직원별 표의 남은 연차 −2
+        assertThat(d.usageRate()).isEqualTo(113.3);
+        assertThat(rows).singleElement().satisfies(r -> {
+            assertThat(r.usageRate()).isEqualTo(113.3);
+            assertThat(r.remaining()).isEqualByComparingTo("-2");
+        });
     }
 
     // 부서 없는 직원 휴가가 빠지면 부서별 합계가 월별 합계와 맞지 않는다. "미배정"으로 따로 모은다
