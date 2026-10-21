@@ -13,21 +13,18 @@ public final class TeamDtos {
     private TeamDtos() {
     }
 
-    /**
-     * 맡은 부서 하나의 자동 승인 설정.
-     *
-     * @param appliesToMe 내 휴가에도 이 부서 설정이 적용됨(위에 결재할 팀장이 없는 최상위 팀장의 소속 부서)
-     */
+    /** 맡은 부서 하나의 자동 승인 설정(그 부서 팀장이 결재하는 팀원 신청에 적용). */
     public record DepartmentSetting(Long departmentId, String departmentName, boolean requests,
-                                    boolean cancellations, boolean appliesToMe) {
+                                    boolean cancellations) {
     }
 
     /**
-     * 내가 다룰 수 있는 자동 승인 설정. 설정은 부서마다만 있다("내 연차 자동 승인"은 2026-10-20 없앰).
+     * 내가 다룰 수 있는 자동 승인 설정. 설정은 부서마다만 있다.
      *
-     * @param departments 내가 팀장인 부서(없으면 빈 목록)
+     * @param departments           내가 팀장인 부서(없으면 빈 목록)
+     * @param ownLeaveAutoApproved  내 본인 신청·취소는 설정과 상관없이 늘 자동(자가 승인할 수 있는 사람, 2026-10-21)
      */
-    public record Settings(List<DepartmentSetting> departments) {
+    public record Settings(List<DepartmentSetting> departments, boolean ownLeaveAutoApproved) {
     }
 
     public record DepartmentSwitches(@NotNull Long departmentId, boolean requests, boolean cancellations) {

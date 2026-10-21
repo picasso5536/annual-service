@@ -105,34 +105,30 @@ class TeamServiceTest {
         lenient().when(departmentRepository.findByLeadId(7L)).thenReturn(List.of(플랫폼파트));
         lenient().when(departmentRepository.findByLeadId(11L)).thenReturn(List.of(경영지원팀));
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
-        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(anyLong())).thenReturn(null);
-        // 최상위 팀장(개발팀장)·부서장인 인사관리자는 본인 휴가도 자기 부서 설정을 따른다
-        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(2L)).thenReturn(2L);
-        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(11L)).thenReturn(5L);
-        // 하위 팀장(파트장)은 상위 부서 설정을 따른다
-        lenient().when(leaveRequestService.autoApprovalDepartmentIdOf(7L)).thenReturn(2L);
+        lenient().when(leaveRequestService.ownLeaveAutoApproved(anyLong())).thenReturn(false);
+        // 최상위 팀장(개발팀장)·인사관리자는 본인 신청이 설정과 상관없이 늘 자동이다(2026-10-21)
+        lenient().when(leaveRequestService.ownLeaveAutoApproved(2L)).thenReturn(true);
+        lenient().when(leaveRequestService.ownLeaveAutoApproved(11L)).thenReturn(true);
     }
 
     // --- 설정 ---
 
     @Test
-    void 하위_팀장은_맡은_부서_설정만_다루고_그_부서는_내_휴가에는_적용되지_않는다() {
+    void 하위_팀장은_맡은_부서_설정만_다루고_본인_연차_자동_안내는_없다() {
         TeamDtos.Settings settings = service.settings(파트장.getId());
 
-        assertThat(settings.departments()).singleElement().satisfies(d -> {
-            assertThat(d.departmentName()).isEqualTo("플랫폼파트");
-            assertThat(d.appliesToMe()).as("파트장 본인 휴가는 상위 부서 설정").isFalse();
-        });
+        assertThat(settings.departments()).singleElement()
+                .satisfies(d -> assertThat(d.departmentName()).isEqualTo("플랫폼파트"));
+        assertThat(settings.ownLeaveAutoApproved()).as("파트장 본인 휴가는 상위 부서 설정").isFalse();
     }
 
     @Test
-    void 최상위_팀장의_자기_부서는_내_휴가에도_적용된다고_알려_준다() {
-        assertThat(service.settings(개발팀장.getId()).departments()).singleElement()
-                .satisfies(d -> assertThat(d.appliesToMe()).isTrue());
-        assertThat(service.settings(인사관리자.getId()).departments()).singleElement().satisfies(d -> {
-            assertThat(d.departmentName()).isEqualTo("경영지원팀");
-            assertThat(d.appliesToMe()).isTrue();
-        });
+    void 최상위_팀장과_인사관리자에게는_본인_연차가_늘_자동이라고_알려_준다() {
+        assertThat(service.settings(개발팀장.getId()).ownLeaveAutoApproved()).isTrue();
+        TeamDtos.Settings hr = service.settings(인사관리자.getId());
+        assertThat(hr.ownLeaveAutoApproved()).isTrue();
+        assertThat(hr.departments()).singleElement()
+                .satisfies(d -> assertThat(d.departmentName()).isEqualTo("경영지원팀"));
     }
 
     @Test

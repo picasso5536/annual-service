@@ -1186,29 +1186,34 @@ public class LeaveRequestService {
     // --- 자동 승인(팀 설정) ---
 
     /**
-     * 신청자에게 적용되는 자동 승인 설정({@link #autoApprovalOf}). 설정은 부서마다만 있다(2026-10-20 사용자 결정:
-     * "내 연차 자동 승인" 본인 설정은 없앰).
+     * 신청자에게 적용되는 자동 승인({@link #autoApprovalOf}). 팀원 신청은 결재 팀장이 있는 부서의 설정을 따르고,
+     * 자가 승인할 수 있는 사람의 본인 신청은 설정과 상관없이 항상 자동이다(2026-10-21 사용자 결정).
      *
-     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자: 그 부서 팀장(최상위 팀장 본인 신청이면 본인)
-     * @param department 설정을 가진 부서
-     * @param own        최상위 팀장이 자기 부서 설정으로 본인 신청을 처리하는 경우(자가 승인)
+     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자: 그 부서 팀장(본인 결재면 본인)
+     * @param department 설정을 가진 부서(본인 결재면 null)
+     * @param own        자가 승인할 수 있는 사람(인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 팀장)의 본인 신청
      */
     public record AutoApproval(Employee approver, Department department, boolean requests, boolean cancellations,
                                boolean own) {
 
-        /** 자동 승인이 없는 신청자(위로 끝까지 팀장이 없고 본인도 소속 부서의 팀장이 아님): 인사관리자가 결재함에서 결재한다 */
+        /** 자동 승인이 없는 신청자(위로 끝까지 팀장이 없는 부서의 사원): 인사관리자가 결재함에서 결재한다 */
         static final AutoApproval NONE = new AutoApproval(null, null, false, false, false);
 
-        static AutoApproval of(Department department, boolean own) {
+        static AutoApproval of(Department department) {
             return new AutoApproval(department.getLead(), department, department.isAutoApproveRequests(),
-                    department.isAutoApproveCancellations(), own);
+                    department.isAutoApproveCancellations(), false);
+        }
+
+        /** 본인 결재: 수동이면 자기가 신청하고 자기가 승인해야 하므로 신청·취소 모두 늘 자동이다 */
+        static AutoApproval self(Employee applicant) {
+            return new AutoApproval(applicant, null, true, true, true);
         }
 
         /**
-         * 알림·이벤트 로그에 쓰는 설정 이름: "홍길동 팀장 설정", 최상위 팀장 본인 신청이면 "경영지원팀 설정".
+         * 알림·이벤트 로그에 쓰는 설정 이름: "홍길동 팀장 설정", 자가 승인 대상의 본인 신청이면 "본인 결재".
          */
         public String label() {
-            return own ? department.getName() + " 설정" : approver.getName() + " 팀장 설정";
+            return own ? "본인 결재" : approver.getName() + " 팀장 설정";
         }
 
         /** 메일 표의 처리자 줄: 결재자(팀장, 최상위 팀장 본인 신청이면 본인). */
@@ -1237,33 +1242,28 @@ public class LeaveRequestService {
     }
 
     /**
-     * 신청자에게 적용할 자동 승인 설정. 판단은 여기 한 곳에서만 한다(결재자 찾기와 같은 규칙).
+     * 신청자에게 적용할 자동 승인. 판단은 여기 한 곳에서만 한다(결재자 찾기와 같은 규칙).
      * <ol>
-     *   <li>결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는 부서),
-     *       하위 부서 팀장은 상위 부서</li>
-     *   <li>없고 본인이 소속 부서의 팀장이면(위에 결재할 팀장이 없는 최상위 팀장) 자기 소속 부서의 설정. 여러 부서를 맡아도
-     *       소속 부서 기준이다</li>
-     *   <li>그 밖은 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원·인사관리자, 그리고
-     *       소속 부서가 아닌 부서만 맡은 최상위 팀장(예전 데이터). 인사관리자가 결재함에서 결재하거나 본인이 자가 승인한다</li>
+     *   <li>자가 승인할 수 있는 사람({@link #canSelfApprove}: 인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 팀장)의
+     *       본인 신청은 부서 설정과 상관없이 항상 자동({@link AutoApproval#self}, 2026-10-21 사용자 결정)</li>
+     *   <li>그 밖은 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는
+     *       부서), 하위 부서 팀장은 상위 부서</li>
+     *   <li>결재 팀장도 없으면 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원.
+     *       인사관리자가 결재함에서 결재한다</li>
      * </ol>
      */
     private AutoApproval autoApprovalOf(Employee applicant) {
+        if (canSelfApprove(applicant)) {
+            return AutoApproval.self(applicant);
+        }
         Department dept = leadDepartmentOf(applicant);
-        if (dept != null) {
-            return AutoApproval.of(dept, false);
-        }
-        Department own = applicant.getDepartment();
-        if (own != null && own.getLead() != null && own.getLead().getId().equals(applicant.getId())) {
-            return AutoApproval.of(own, true);
-        }
-        return AutoApproval.NONE;
+        return dept != null ? AutoApproval.of(dept) : AutoApproval.NONE;
     }
 
-    /** 이 직원의 신청에 적용되는 자동 승인 설정의 부서 ID(팀 설정 화면의 "내 연차에도 적용" 안내용). 없으면 null. */
+    /** 이 직원의 본인 신청이 설정과 상관없이 늘 자동 승인되는지(팀 설정 화면 안내용). */
     @Transactional(readOnly = true)
-    public Long autoApprovalDepartmentIdOf(Long employeeId) {
-        Department dept = autoApprovalOf(employeeService.getEntity(employeeId)).department();
-        return dept != null ? dept.getId() : null;
+    public boolean ownLeaveAutoApproved(Long employeeId) {
+        return autoApprovalOf(employeeService.getEntity(employeeId)).own();
     }
 
 
@@ -1271,8 +1271,8 @@ public class LeaveRequestService {
      * 신청 자동 승인. 승인 검사({@link #checkApprovable})에 걸리면 아무것도 바꾸지 않고 사유를 돌려준다
      * (결재 대기로 남기고 호출한 쪽이 평소처럼 결재 요청을 보낸다). 승인하면 null.
      * 신청자에게는 평소 승인과 같은 안내, 결재자에게는 결재 요청 대신 자동 승인 안내를 보낸다.
-     * 이벤트 로그는 auto_approve 하나다(최상위 팀장 본인 신청이어도 self_approve 를 따로 남기지 않는다: 내용에
-     * "경영지원팀 설정"처럼 자기 부서 설정이 들어간다).
+     * 이벤트 로그는 auto_approve 하나다(자가 승인 대상의 본인 신청이어도 self_approve 를 따로 남기지 않는다: 내용에
+     * "본인 결재"가 들어간다).
      */
     private String tryAutoApprove(LeaveRequest request, AutoApproval auto) {
         BigDecimal forfeited;
@@ -1305,7 +1305,7 @@ public class LeaveRequestService {
     /**
      * 스위치를 켤 때 처리할 신청 ID(신청한 순서): 신청 스위치면 결재 대기, 취소 스위치면 취소 요청 중.
      * 스위치를 따르는 신청만 고르는 것은 처리할 때({@link #autoApprovePending}) 다시 판단하므로 여기서는 넉넉히 고른다:
-     * 그 부서(하위 포함) 직원. 최상위 팀장 본인도 소속 부서 직원이라 여기 들어간다(자기 부서 설정을 따름).
+     * 그 부서(하위 포함) 직원. 자가 승인 대상의 본인 신청은 부서 설정을 따르지 않으므로 처리할 때 건너뛴다.
      */
     @Transactional(readOnly = true)
     public List<Long> pendingIdsFor(AutoApprovalScope scope) {
@@ -1355,8 +1355,16 @@ public class LeaveRequestService {
         if (!on || !auto.belongsTo(scope)) {
             return new PendingResult(PendingOutcome.SKIPPED, null);
         }
+        return processWaiting(request, auto);
+    }
+
+    /**
+     * 이미 들어온 결재 하나를 자동 처리한다(켤 때 처리·기동 때 본인 결재 처리 공통). 호출하는 쪽이 직원 잠금을 잡고 상태와
+     * 적용 설정을 확인한 뒤 부른다.
+     */
+    private PendingResult processWaiting(LeaveRequest request, AutoApproval auto) {
         LocalDate today = LocalDate.now();
-        if (scope.kind() == AutoApprovalKind.CANCELLATIONS) {
+        if (request.getStatus() == LeaveRequestStatus.CANCEL_REQUESTED) {
             if (!request.getStartDate().isAfter(today)) {
                 return left(request, "이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다.");
             }
@@ -1369,6 +1377,42 @@ public class LeaveRequestService {
         }
         String reason = tryAutoApprove(request, auto);
         return reason == null ? new PendingResult(PendingOutcome.APPROVED, null) : left(request, reason);
+    }
+
+    /**
+     * 서버가 뜰 때 한 번 처리할 결재(신청한 순서): 결재 대기·취소 요청 중 전부. 본인 결재 대상인지는 처리할 때
+     * ({@link #autoApproveOwnWaiting}) 판단한다. 본인 결재 대상의 본인 신청은 설정과 상관없이 자동이 되면서(2026-10-21)
+     * 그 전에 들어와 남아 있던 것을 정리하기 위해서다.
+     */
+    @Transactional(readOnly = true)
+    public List<Long> waitingIdsForOwnApproval() {
+        return requestRepository.findByStatusIn(EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED))
+                .stream()
+                .filter(r -> canSelfApprove(r.getEmployee()))
+                .sorted(Comparator.comparing(LeaveRequest::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(LeaveRequest::getId))
+                .map(LeaveRequest::getId)
+                .toList();
+    }
+
+    /**
+     * 본인 결재 대상(자가 승인할 수 있는 사람)의 본인 결재 하나를 자동 처리한다. 켤 때 처리와 같은 규칙이다: 날짜가 지난 신청은
+     * 자동 취소, 이미 시작한 휴가의 취소 요청은 남긴다. 건마다 따로 부르는 트랜잭션이고 직원 잠금(L5)을 먼저 잡는다.
+     * 그 사이 처리됐거나 이제 본인 결재 대상이 아니면 건너뛴다(두 번 불러도 같다).
+     */
+    @Transactional
+    public PendingResult autoApproveOwnWaiting(Long requestId) {
+        LeaveRequest request = getRequest(requestId);
+        lockEmployee(request.getEmployee().getId());
+        if (request.getStatus() != LeaveRequestStatus.PENDING
+                && request.getStatus() != LeaveRequestStatus.CANCEL_REQUESTED) {
+            return new PendingResult(PendingOutcome.SKIPPED, null);
+        }
+        AutoApproval auto = autoApprovalOf(request.getEmployee());
+        if (!auto.own()) {
+            return new PendingResult(PendingOutcome.SKIPPED, null);
+        }
+        return processWaiting(request, auto);
     }
 
     /** @param reason 결재 대기로 남은 건의 사유("홍길동 2026-11-03: 승인 시점 잔여 연차가 부족합니다 …"), 그 외 null */

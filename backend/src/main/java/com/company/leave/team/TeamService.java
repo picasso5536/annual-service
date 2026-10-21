@@ -172,14 +172,13 @@ public class TeamService {
     }
 
     private TeamDtos.Settings readSettings(Long callerId) {
-        // 위에 결재할 팀장이 없는 최상위 팀장은 자기 소속 부서 설정을 따른다: 그 부서 카드에 "내 연차에도 적용"을 표시
-        Long mine = leaveRequestService.autoApprovalDepartmentIdOf(callerId);
         List<TeamDtos.DepartmentSetting> departments = ledDepartments(callerId).stream()
                 .sorted(Comparator.comparing(Department::getSortOrder).thenComparing(Department::getName))
                 .map(d -> new TeamDtos.DepartmentSetting(d.getId(), d.getName(), d.isAutoApproveRequests(),
-                        d.isAutoApproveCancellations(), d.getId().equals(mine)))
+                        d.isAutoApproveCancellations()))
                 .toList();
-        return new TeamDtos.Settings(departments);
+        // 인사관리자·위에 결재할 팀장이 없는 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
+        return new TeamDtos.Settings(departments, leaveRequestService.ownLeaveAutoApproved(callerId));
     }
 
     // --- 팀원 현황 ---

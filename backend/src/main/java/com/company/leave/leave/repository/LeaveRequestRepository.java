@@ -104,6 +104,9 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     List<LeaveRequest> findForApproval(@Param("employeeIds") Collection<Long> employeeIds,
                                        @Param("statuses") Collection<LeaveRequestStatus> statuses);
 
+    /** 상태가 이 중 하나인 신청 전부(기동 때 본인 결재 정리 등, 건수가 적다) */
+    List<LeaveRequest> findByStatusIn(Collection<LeaveRequestStatus> statuses);
+
     long countByStatus(LeaveRequestStatus status);
 
     long countByStatusIn(Collection<LeaveRequestStatus> statuses);

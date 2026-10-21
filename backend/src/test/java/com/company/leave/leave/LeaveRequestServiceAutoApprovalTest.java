@@ -64,8 +64,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 자동 승인(팀 설정, 2026-10-20). 신청 하나는 그 신청을 결재할 팀장이 있는 부서의 설정을 따르고, 결재 팀장이 없으면
- * 위에 결재할 팀장이 없는 최상위 팀장은 자기 소속 부서 설정, 그 밖(팀장이 위로 끝까지 없는 부서)은 수동이다.
+ * 자동 승인(팀 설정, 2026-10-20). 팀원 신청은 그 신청을 결재할 팀장이 있는 부서의 설정을 따르고, 자가 승인할 수 있는
+ * 사람(인사관리자·위에 결재할 팀장이 없는 팀장)의 본인 신청은 설정과 상관없이 늘 자동이다(2026-10-21). 그 밖(팀장이 위로
+ * 끝까지 없는 부서의 사원)은 수동이다.
  * 조직: 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장), 데이터파트(부서장 없음).
  * 본사 ⊃ 경영지원팀(인사관리자), 총무팀(부서장 없음).
  */
@@ -220,17 +221,14 @@ class LeaveRequestServiceAutoApprovalTest {
         }
 
         @Test
-        void 최상위_팀장은_자기_부서_설정을_따라_꺼져_있으면_결재_대기이고_켜면_자가_자동_승인된다() {
-            assertThat(service.create(개발팀장.getId(), 신청서(TUE)).status()).isEqualTo(LeaveRequestStatus.PENDING);
-
-            제품개발팀.changeAutoApproval(true, false);
-            LeaveRequestDtos.Response res = service.create(개발팀장.getId(), 신청서(WED));
+        void 최상위_팀장의_본인_신청은_부서_설정이_꺼져_있어도_자가_자동_승인된다() {
+            LeaveRequestDtos.Response res = service.create(개발팀장.getId(), 신청서(TUE));
 
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(res.autoApproved()).isTrue();
             assertThat(res.approverName()).as("자가 승인").isEqualTo(개발팀장.getName());
             verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
-                    contains("자동 승인(제품개발팀 설정)"), eq(true));
+                    contains("자동 승인(본인 결재)"), eq(true));
             verify(auditService, never()).record(eq("self_approve"), anyString(), anyString(), anyString(),
                     Mockito.anyBoolean());
             // 결재자 안내를 받을 위 팀장이 없다
@@ -239,51 +237,59 @@ class LeaveRequestServiceAutoApprovalTest {
         }
 
         @Test
-        void 최상위_팀장의_취소도_자기_부서의_취소_자동_승인을_따른다() {
-            제품개발팀.changeAutoApproval(false, true);
+        void 최상위_팀장의_본인_취소도_설정과_상관없이_바로_확정된다() {
             LeaveRequest 승인 = 승인된_휴가(개발팀장, LocalDate.now().plusDays(30));
 
             service.cancel(승인.getId(), 개발팀장.getId(), "일정 변경");
 
             assertThat(승인.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
             assertThat(승인.isAutoApproved()).isTrue();
+            verify(notificationService, never()).notify(anyLong(), eq("LEAVE_CANCEL_REQUESTED"), anyString(), anyString(),
+                    anyString());
         }
 
         @Test
-        void 부서장인_인사관리자는_자기_부서_설정을_따른다() {
-            경영지원팀.changeAutoApproval(true, false);
-
+        void 인사관리자의_본인_신청은_부서_설정과_상관없이_자동_승인된다() {
             LeaveRequestDtos.Response res = service.create(인사관리자.getId(), 신청서(TUE));
 
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(res.approverName()).isEqualTo(인사관리자.getName());
             verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
-                    contains("자동 승인(경영지원팀 설정)"), eq(true));
+                    contains("자동 승인(본인 결재)"), eq(true));
         }
 
         @Test
-        void 팀장이_아닌_인사관리자는_위로_끝까지_팀장이_없으면_다른_설정이_켜져_있어도_수동이다() {
+        void 팀장이_아닌_인사관리자도_본인_신청은_자동_승인된다() {
             Employee 인사담당 = 직원(16L, 총무팀, Role.HR_ADMIN);
-            제품개발팀.changeAutoApproval(true, true);
-            경영지원팀.changeAutoApproval(true, true);
 
             LeaveRequestDtos.Response res = service.create(인사담당.getId(), 신청서(TUE));
 
-            assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(res.autoApproved()).isFalse();
+            assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(res.autoApproved()).isTrue();
+            assertThat(res.approverName()).isEqualTo(인사담당.getName());
         }
 
         @Test
-        void 소속_부서가_아닌_부서만_맡은_최상위_팀장은_자동_승인_없이_결재_대기다() {
-            // 예전 데이터: 총무팀 소속이지만 경영지원팀 부서장으로 지정됨(지금은 부서장이 늘 소속 부서 팀장이다)
-            Employee 겸임 = 직원(17L, 총무팀, Role.TEAM_LEAD);
-            경영지원팀.assignLead(겸임);
-            경영지원팀.changeAutoApproval(true, true);
-            lenient().when(departmentRepository.findByLeadId(17L)).thenReturn(List.of(경영지원팀));
+        void 위에_팀장이_있는_부서의_인사관리자도_본인_신청은_자동_승인된다() {
+            // 인사관리자는 누구의 신청이든 결재할 수 있어 자기 신청도 자기가 결재하게 된다
+            Employee 파트_인사담당 = 직원(18L, 플랫폼파트, Role.HR_ADMIN);
 
-            LeaveRequestDtos.Response res = service.create(겸임.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(파트_인사담당.getId(), 신청서(TUE));
+
+            assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(res.approverName()).isEqualTo(파트_인사담당.getName());
+        }
+
+        @Test
+        void 본인_신청도_승인_검사에_걸리면_결재_대기로_남는다() {
+            LeaveRequest 이미_승인 = 승인된_휴가(개발팀장, TUE);
+            when(requestRepository.findActiveOverlapping(개발팀장.getId(), TUE, TUE))
+                    .thenReturn(List.of(), List.of(이미_승인));
+
+            LeaveRequestDtos.Response res = service.create(개발팀장.getId(), 신청서(TUE));
 
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(res.autoApproved()).isFalse();
         }
 
         @Test
@@ -513,28 +519,14 @@ class LeaveRequestServiceAutoApprovalTest {
         }
 
         @Test
-        void 최상위_팀장이_자기_부서_스위치를_켜면_본인의_결재_대기와_취소_요청도_처리된다() {
+        void 부서_스위치를_켜도_자가_승인_대상의_본인_결재는_건너뛰고_하위_팀장_대기는_처리된다() {
             LeaveRequest 본인_대기 = 대기_신청(개발팀장, TUE);
-            LeaveRequest 본인_취소요청 = 승인된_휴가(개발팀장, LocalDate.now().plusDays(20));
-            본인_취소요청.requestCancel("일정 변경");
+            LeaveRequest 파트장_대기 = 대기_신청(파트장, WED);
             제품개발팀.changeAutoApproval(true, true);
-            when(employeeService.employeeIdsInDepartments(Set.of(2L, 3L, 4L)))
-                    .thenReturn(Set.of(개발팀장.getId(), 파트장.getId(), 파트원.getId()));
-            when(requestRepository.findForApproval(any(), eq(java.util.EnumSet.of(LeaveRequestStatus.PENDING))))
-                    .thenReturn(List.of(본인_대기));
             AutoApprovalScope 제품개발팀_신청 = new AutoApprovalScope(2L, AutoApprovalKind.REQUESTS);
 
-            assertThat(service.pendingIdsFor(제품개발팀_신청)).containsExactly(본인_대기.getId());
             assertThat(service.autoApprovePending(본인_대기.getId(), 제품개발팀_신청).outcome())
-                    .isEqualTo(PendingOutcome.APPROVED);
-            assertThat(service.autoApprovePending(본인_취소요청.getId(),
-                    new AutoApprovalScope(2L, AutoApprovalKind.CANCELLATIONS)).outcome()).isEqualTo(PendingOutcome.APPROVED);
-
-            assertThat(본인_대기.getApprover()).as("자가 승인").isSameAs(개발팀장);
-            assertThat(본인_대기.isAutoApproved()).isTrue();
-            assertThat(본인_취소요청.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
-            // 하위 부서 팀장의 대기는 제품개발팀 설정을 따르므로 이 스위치로도 처리된다(본인 부서가 아니어도)
-            LeaveRequest 파트장_대기 = 대기_신청(파트장, WED);
+                    .as("본인 결재는 부서 설정을 따르지 않는다").isEqualTo(PendingOutcome.SKIPPED);
             assertThat(service.autoApprovePending(파트장_대기.getId(), 제품개발팀_신청).outcome())
                     .isEqualTo(PendingOutcome.APPROVED);
             assertThat(파트장_대기.getApprover()).isSameAs(개발팀장);
@@ -636,6 +628,67 @@ class LeaveRequestServiceAutoApprovalTest {
             assertThat(service.pendingIdsFor(플랫폼파트_신청)).containsExactly(대기.getId());
             verify(requestRepository).findForApproval(eq(Set.of(파트장.getId(), 파트원.getId())),
                     eq(java.util.EnumSet.of(LeaveRequestStatus.PENDING)));
+        }
+    }
+
+    // --- 기동 때 본인 결재 정리(2026-10-21) ---
+
+    @Nested
+    @DisplayName("기동 때 본인 결재 정리")
+    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+    class 기동_때_본인_결재_정리 {
+
+        @Test
+        void 대상은_자가_승인할_수_있는_사람의_결재_대기와_취소_요청뿐이다() {
+            LeaveRequest 팀장_대기 = 대기_신청(개발팀장, TUE);
+            LeaveRequest 인사_취소요청 = 승인된_휴가(인사관리자, LocalDate.now().plusDays(10));
+            인사_취소요청.requestCancel("변경");
+            LeaveRequest 사원_대기 = 대기_신청(파트원, WED);
+            LeaveRequest 파트장_대기 = 대기_신청(파트장, FRI);
+            when(requestRepository.findByStatusIn(any()))
+                    .thenReturn(List.of(팀장_대기, 인사_취소요청, 사원_대기, 파트장_대기));
+
+            assertThat(service.waitingIdsForOwnApproval())
+                    .containsExactlyInAnyOrder(팀장_대기.getId(), 인사_취소요청.getId());
+        }
+
+        @Test
+        void 결재_대기는_자동_승인하고_날짜가_지난_것은_자동_취소하며_취소_요청은_확정한다() {
+            LeaveRequest 앞날 = 대기_신청(개발팀장, TUE);
+            LeaveRequest 지난날 = 대기_신청(개발팀장, LocalDate.now().minusDays(2));
+            LeaveRequest 취소요청 = 승인된_휴가(인사관리자, LocalDate.now().plusDays(10));
+            취소요청.requestCancel("변경");
+
+            assertThat(service.autoApproveOwnWaiting(앞날.getId()).outcome()).isEqualTo(PendingOutcome.APPROVED);
+            assertThat(service.autoApproveOwnWaiting(지난날.getId()).outcome()).isEqualTo(PendingOutcome.EXPIRED);
+            assertThat(service.autoApproveOwnWaiting(취소요청.getId()).outcome()).isEqualTo(PendingOutcome.APPROVED);
+
+            assertThat(앞날.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(앞날.getApprover()).isSameAs(개발팀장);
+            assertThat(지난날.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+            assertThat(지난날.getCancelReason()).isEqualTo(LeaveRequestService.EXPIRED_REASON);
+            assertThat(취소요청.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+        }
+
+        @Test
+        void 이미_시작한_휴가의_취소_요청은_남기고_두_번_불러도_처리된_건은_건너뛴다() {
+            LeaveRequest 시작함 = 승인된_휴가(개발팀장, LocalDate.now());
+            시작함.requestCancel("출근함");
+            LeaveRequest 대기 = 대기_신청(개발팀장, TUE);
+
+            assertThat(service.autoApproveOwnWaiting(시작함.getId()).outcome()).isEqualTo(PendingOutcome.LEFT_PENDING);
+            assertThat(시작함.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
+            assertThat(service.autoApproveOwnWaiting(대기.getId()).outcome()).isEqualTo(PendingOutcome.APPROVED);
+            assertThat(service.autoApproveOwnWaiting(대기.getId()).outcome()).as("두 번째").isEqualTo(PendingOutcome.SKIPPED);
+        }
+
+        @Test
+        void 자가_승인_대상이_아니면_건너뛴다() {
+            LeaveRequest 사원_대기 = 대기_신청(파트원, TUE);
+            플랫폼파트.changeAutoApproval(true, true);
+
+            assertThat(service.autoApproveOwnWaiting(사원_대기.getId()).outcome()).isEqualTo(PendingOutcome.SKIPPED);
+            assertThat(사원_대기.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
     }
 

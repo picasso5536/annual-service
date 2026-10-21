@@ -514,22 +514,19 @@ class LeaveRequestServiceApprovalTest {
     }
 
     @Test
-    void 인사관리자_본인의_승인_휴가는_바로_취소되지_않고_취소_요청이_되어_결재함에서_결재한다() {
+    void 인사관리자_본인의_승인_휴가_취소는_강제_취소가_아니라_본인_결재로_바로_확정된다() {
+        // 2026-10-21: 자가 승인할 수 있는 사람의 본인 취소는 취소 요청 없이 바로 확정(취소 자동 승인)
         LeaveRequest request = 승인된_휴가(인사관리자, LocalDate.now().plusDays(30));
 
         service.cancel(request.getId(), 인사관리자.getId(), "일정 변경");
 
-        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+        assertThat(request.isAutoApproved()).isTrue();
         verify(notificationService, never())
                 .notify(anyLong(), eq("LEAVE_FORCE_CANCELLED"), anyString(), anyString(), anyString());
         verify(auditService, never()).record(eq("force_cancel"), anyString(), anyString(), anyString(), anyBoolean());
-
-        when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(request));
-        assertThat(service.pendingForApprover(인사관리자.getId()))
-                .extracting(LeaveRequestDtos.Response::id).containsExactly(request.getId());
-
-        service.approveCancellation(request.getId(), 인사관리자.getId());
-        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+        verify(auditService).record(eq("auto_approve_cancel"), eq("leave-requests"), anyString(), anyString(),
+                eq(true));
     }
 
     @Test
@@ -613,7 +610,8 @@ class LeaveRequestServiceApprovalTest {
         LeaveRequestDtos.Response requested = service.create(시스템관리자.getId(), 신청서());
         LeaveRequestDtos.Response registered = service.register(인사관리자.getId(), 등록서(시스템관리자, PAST_TUE));
 
-        assertThat(requested.status()).isEqualTo(LeaveRequestStatus.PENDING);
+        // 관리 전용 계정도 자가 승인할 수 있어 본인 신청은 바로 자동 승인된다(2026-10-21)
+        assertThat(requested.status()).isEqualTo(LeaveRequestStatus.APPROVED);
         assertThat(registered.status()).isEqualTo(LeaveRequestStatus.APPROVED);
         assertThat(String.valueOf(service.eligibility(시스템관리자.getId(), 1L, PAST_TUE.plusDays(14),
                 PAST_TUE.plusDays(14), null, null).reason())).doesNotContain("관리 전용 계정");
