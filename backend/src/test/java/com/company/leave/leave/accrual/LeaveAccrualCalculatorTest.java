@@ -64,7 +64,7 @@ class LeaveAccrualCalculatorTest {
     @DisplayName("입사일 기준")
     class HireDateBasis {
 
-        // 1년 미만 월차: 기준일까지 채운 개월 수만큼 준다.
+        // 1년 미만 월차: 기준일까지 채운 개월 수만큼 주고, 정책의 월차 상한(기본 11일)을 넘지 않는다.
         @Test
         @DisplayName("입사 1년 미만은 개근 개월수만큼(최대 11일) 부여")
         void underOneYear() {
@@ -75,6 +75,20 @@ class LeaveAccrualCalculatorTest {
                     .isEqualByComparingTo("6");
             assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 12, 1), hireDatePolicy()))
                     .isEqualByComparingTo("11");
+            // when & then: 1주년 전날(12/31)이 1년 미만의 마지막 날이고 그때도 11일(12개월째는 곧 1주년이라 15일로 넘어간다)
+            assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 12, 31), hireDatePolicy()))
+                    .isEqualByComparingTo("11");
+
+            // given: 월차 상한을 5일로 줄인 정책
+            LeavePolicy cap5 = LeavePolicy.createDefault();
+            cap5.apply(new LeavePolicy.Settings(
+                    GrantBasis.HIRE_DATE, 1, 1,
+                    BigDecimal.valueOf(15), 2, BigDecimal.ONE, BigDecimal.valueOf(25),
+                    true, 5,
+                    false, true, false, 0, 0, 0,
+                    true));
+            // when & then: 6개월을 채워도 상한 5일에서 멈춘다
+            assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 7, 1), cap5)).isEqualByComparingTo("5");
         }
 
         // 근속 1년을 채운 날부터 월차가 아니라 기본 연차 15일이 된다.

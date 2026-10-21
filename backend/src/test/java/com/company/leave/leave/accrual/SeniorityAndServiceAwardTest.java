@@ -84,6 +84,7 @@ class SeniorityAndServiceAwardTest {
             // when & then: 2026-03-01 은 2025 기간(근속 15년, 22일), 2026-03-02 부터 2026 기간(근속 16년, 22일 → 17년부터 23일)
             assertThat(periods.yearOf(입사, LocalDate.of(2026, 3, 1), p)).isEqualTo(2025);
             assertThat(periods.yearOf(입사, LocalDate.of(2026, 3, 2), p)).isEqualTo(2026);
+            assertThat(periods.entitlement(입사, 2025, p)).isEqualByComparingTo("22");
             assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("22");
             assertThat(periods.entitlement(입사, 2027, p)).isEqualByComparingTo("23");
         }

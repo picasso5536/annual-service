@@ -193,21 +193,23 @@ class PolicyRulesServiceAwardSpecialTest {
             assertThat(created.sortOrder()).isZero();
         }
 
-        // 수정이 이름·일수·정렬순서를 새 값으로 바꾸는지 본다(휴가 종류는 같은 값이라 실제로는 확인하지 않음).
+        // 수정이 이름·일수·휴가 종류·정렬순서를 모두 새 값으로 바꾸는지 본다.
         @Test
         void 규정을_고치면_이름과_일수와_휴가_종류와_정렬순서가_바뀐다() {
-            // given: 3번 규정 = 본인 결혼 5일, 순서 0
+            // given: 3번 규정 = 본인 결혼 5일, 경조사(CONDOLENCE), 순서 0
             SpecialLeaveRule rule = new SpecialLeaveRule("본인 결혼", new BigDecimal("5"), "CONDOLENCE", 0);
             when(specials.findById(3L)).thenReturn(Optional.of(rule));
 
-            // when: 자녀 결혼 1일, 순서 2로 수정
+            // when: 자녀 결혼 1일, 공가(OFFICIAL), 순서 2로 수정
             PolicyRuleDtos.SpecialRule updated = service.updateSpecial(3L,
-                    new PolicyRuleDtos.SpecialRuleRequest("자녀 결혼", new BigDecimal("1"), "CONDOLENCE", 2));
+                    new PolicyRuleDtos.SpecialRuleRequest("자녀 결혼", new BigDecimal("1"), "OFFICIAL", 2));
 
-            // then: 이름·일수·순서가 새 값
+            // then: 이름·일수·휴가 종류·순서가 새 값이고 저장된 규정도 바뀜
             assertThat(updated.name()).isEqualTo("자녀 결혼");
             assertThat(updated.days()).isEqualByComparingTo("1");
+            assertThat(updated.leaveTypeCode()).isEqualTo("OFFICIAL");
             assertThat(updated.sortOrder()).isEqualTo(2);
+            assertThat(rule.getLeaveTypeCode()).isEqualTo("OFFICIAL");
         }
 
         // 예전에는 순서를 빼고 고치면 0으로 초기화돼 목록 순서가 바뀌었다. 연간 횟수(생일 반차 연 1회)는 비우면 제한 없음.

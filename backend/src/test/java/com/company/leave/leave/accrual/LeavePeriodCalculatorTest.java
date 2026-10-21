@@ -84,15 +84,17 @@ class LeavePeriodCalculatorTest {
         }
 
         // 1년 미만 첫 기간은 1개월 개근마다 1일(월차), 다음 기간부터는 근속 연차 15일(policy-overview 2장).
-        // 실제 시계를 쓰므로 "오늘로부터 7개월 전 입사"로 맞춘다.
+        // "오늘"은 고정 시계(2026-10-21 한국 시각)로 정해 자정·월말에 돌려도 결과가 같게 한다.
         @Test
         void 첫_기간은_오늘까지_쌓인_월차_다음_기간은_기념일_기준_근속_연차다() {
-            // given: 오늘로부터 7개월 전 입사
-            LocalDate 신입 = LocalDate.now().minusMonths(7);
+            // given: 오늘이 2026-10-21 인 계산기, 7개월 전(2026-03-21) 입사
+            LeavePeriodCalculator fixed = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                    ServiceAwardLookup.NONE, com.company.leave.leave.TestClock.CLOCK);
+            LocalDate 신입 = LocalDate.of(2026, 3, 21);
 
             // when & then: 첫 기간은 오늘까지 7개월 → 7일, 다음 기간은 근속 1년 → 15일
-            assertThat(periods.entitlement(신입, 신입.getYear(), hireDate)).isEqualByComparingTo("7");
-            assertThat(periods.entitlement(신입, 신입.getYear() + 1, hireDate)).isEqualByComparingTo("15");
+            assertThat(fixed.entitlement(신입, 2026, hireDate)).isEqualByComparingTo("7");
+            assertThat(fixed.entitlement(신입, 2027, hireDate)).isEqualByComparingTo("15");
         }
 
         // 근속 연수는 오늘이 아니라 기간 시작일(입사 기념일)에 센다(policy-overview 2장).
@@ -287,9 +289,12 @@ class LeavePeriodCalculatorTest {
         // 연차와 무관한 종류(경조사)는 나눌 차감이 없고, 반차는 하루짜리라 기간을 걸칠 수 없다.
         @Test
         void 연차를_차감하지_않는_종류와_반차는_나누지_않는다() {
-            // when & then: 경조사 목~화, 기산일 뒤 화요일 오전 반차 모두 다음 기간 몫 0
+            // when & then: 기산일을 걸친 경조사 목~화는 다음 기간 몫 0
             assertThat(periods.nextPeriodDeduction(입사, 2026, 경조사, 목, 화, Set.of(), null, hireDate)).isZero();
-            assertThat(periods.nextPeriodDeduction(입사, 2026, 오전반차, 화, 화, Set.of(), null, hireDate)).isZero();
+            // when & then: 기산일 직전 근무일 3/12(금) 오전 반차(2026 기간)와 기산일 뒤 3/16(화) 오전 반차(2027 기간)도 0
+            LocalDate 금 = LocalDate.of(2027, 3, 12);
+            assertThat(periods.nextPeriodDeduction(입사, 2026, 오전반차, 금, 금, Set.of(), null, hireDate)).isZero();
+            assertThat(periods.nextPeriodDeduction(입사, 2027, 오전반차, 화, 화, Set.of(), null, hireDate)).isZero();
         }
     }
 

@@ -224,11 +224,19 @@ class AutomationServiceTest {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
     }
 
-    // 촉진 줄 설명 문구 모양. 정렬은 하지 않고 받은 순서대로 잇는다(큰 값부터 저장하는 것은 LeavePolicy 몫).
+    // 촉진 줄 설명 문구 모양. monthsLabel 은 정렬하지 않고 받은 순서대로 잇는다. 큰 값부터 오는 것은
+    // 유일한 호출처가 넘기는 LeavePolicy.getPromotionMonths() 가 읽을 때 큰 값부터 정렬해 돌려주기 때문이다.
     @Test
-    void 발송_시기_설명은_큰_값부터_가운뎃점으로_잇는다() {
+    void 발송_시기_설명은_정책이_큰_값부터_돌려준_순서대로_가운뎃점으로_잇는다() {
         // when & then: [6, 2] → "기한 6개월 전·2개월 전", [1] → "기한 1개월 전"
         assertThat(AutomationService.monthsLabel(List.of(6, 2))).isEqualTo("기한 6개월 전·2개월 전");
         assertThat(AutomationService.monthsLabel(List.of(1))).isEqualTo("기한 1개월 전");
+
+        // given: 정책에 시기가 작은 값부터("2,6") 저장돼 있어도
+        LeavePolicy 정책 = LeavePolicy.createDefault();
+        org.springframework.test.util.ReflectionTestUtils.setField(정책, "promotionMonths", "2,6");
+        // when & then: 정책이 큰 값부터 돌려주므로 설명은 "기한 6개월 전·2개월 전"
+        assertThat(정책.getPromotionMonths()).containsExactly(6, 2);
+        assertThat(AutomationService.monthsLabel(정책.getPromotionMonths())).isEqualTo("기한 6개월 전·2개월 전");
     }
 }
