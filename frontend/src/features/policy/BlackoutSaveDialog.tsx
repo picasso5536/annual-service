@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TABLE_HEADER_ROW } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -285,7 +287,7 @@ function ImpactTable({ items }: { items: BlackoutImpactItem[] }) {
     // 휴대폰 폭에서는 칸을 한 줄로 두고 좌우로 밀어 본다(목록 표와 같게)
     <div className="max-h-60 overflow-auto rounded-md border">
       <table className="w-full text-sm max-sm:whitespace-nowrap">
-        <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
+        <thead className={cn("sticky top-0 text-xs", TABLE_HEADER_ROW)}>
           <tr>
             <th className="px-3 py-1.5 text-left font-medium">이름</th>
             <th className="px-3 py-1.5 text-left font-medium">부서</th>

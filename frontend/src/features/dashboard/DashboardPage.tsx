@@ -27,6 +27,7 @@ import { formatDays, formatGrantSummary, formatLeaveAmount } from "@/lib/leaveFo
 import { HALF_DAY_LABEL, LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TABLE_HEADER_ROW } from "@/components/ui/table";
 import { LeaveRequestDialog } from "@/features/leave/MyLeavesPage";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -218,7 +219,7 @@ function RecentRequests({ className }: { className?: string }) {
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[520px] text-sm">
             <thead>
-              <tr className="bg-muted/60 text-left text-xs text-muted-foreground">
+              <tr className={cn(TABLE_HEADER_ROW, "text-left text-xs")}>
                 <th className="rounded-l-md px-3 py-2 font-medium">휴가 종류</th>
                 <th className="px-3 py-2 font-medium">기간</th>
                 <th className="px-3 py-2 font-medium">사용 일수</th>

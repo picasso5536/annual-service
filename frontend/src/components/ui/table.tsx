@@ -12,9 +12,24 @@ const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableE
 );
 Table.displayName = "Table";
 
+/**
+ * 표 제목 줄 색(2026-10-21 사용자 요청): 바탕 #5048e5 + 흰 글씨. 따로 만든 표(대시보드·금지 기간 창)도 이 값을 쓴다.
+ * 정렬 버튼의 마우스 올림은 흰색을 옅게 깐다(제목 줄 바탕 위라 기본 hover 회색이 어울리지 않아서).
+ */
+const TABLE_HEADER_ROW = "bg-[#5048e5] text-white";
+
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
   ({ className, ...props }, ref) => (
-    <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />
+    <thead
+      ref={ref}
+      className={cn(
+        TABLE_HEADER_ROW,
+        "[&_tr]:border-b [&_tr]:border-[#5048e5] [&_tr:hover]:bg-transparent [&_th]:text-white",
+        "[&_button]:text-white [&_button:hover]:bg-white/15 [&_button:hover]:text-white",
+        className,
+      )}
+      {...props}
+    />
   ),
 );
 TableHeader.displayName = "TableHeader";
@@ -105,4 +120,4 @@ const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<
 const TABLE_WRAP_TEXT = "min-w-[220px] whitespace-normal max-sm:whitespace-normal";
 TableCell.displayName = "TableCell";
 
-export { Table, TableHeader, TableBody, TableRow, TableHead, SortableTableHead, TableCell, TABLE_WRAP_TEXT };
+export { Table, TableHeader, TableBody, TableRow, TableHead, SortableTableHead, TableCell, TABLE_WRAP_TEXT, TABLE_HEADER_ROW };
