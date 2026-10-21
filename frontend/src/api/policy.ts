@@ -16,6 +16,8 @@ export interface Policy {
   monthlyAccrualEnabled: boolean;
   monthlyAccrualMax: number;
   allowNegative: boolean;
+  /** 당겨쓰기 상한(일, 0.5일 단위 0.5~25, 기본 5). 마이너스 연차 허용이 켜져 있을 때만 쓴다 */
+  negativeLimitDays: number;
   halfDayEnabled: boolean;
   hourlyEnabled: boolean;
   /** 팀 최소 보류 인원: 휴가 날마다 같은 부서에 남아 있어야 할 재직 인원(0 = 제한 없음, 모자라면 결재할 때 경고) */

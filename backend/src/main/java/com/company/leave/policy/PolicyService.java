@@ -54,6 +54,11 @@ public class PolicyService {
         LeavePolicy policy = getActivePolicy();
         policy.apply(req.toSettings());
         policy.changeBlackoutConflictMode(req.blackoutConflictMode());
+        try {
+            policy.changeNegativeLimitDays(req.negativeLimitDays());
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, ex.getMessage());
+        }
         if (runTime != null && !runTime.equals(policy.getGrantRunTime())) {
             policy.changeGrantRunTime(runTime);
             events.publishEvent(new GrantRunTimeChanged(policy.getGrantRunTime()));

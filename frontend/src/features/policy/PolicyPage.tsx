@@ -262,10 +262,13 @@ function PolicyTab() {
             />
             <ToggleRow
               label="마이너스 연차 허용"
-              desc="잔여 연차를 초과해 신청 가능"
+              desc="잔여 연차를 초과해 신청 가능(아래 상한까지)"
               checked={form.allowNegative}
               onChange={(v) => set("allowNegative", v)}
             />
+            {form.allowNegative && (
+              <NegativeLimitField value={form.negativeLimitDays} onChange={(v) => set("negativeLimitDays", v)} />
+            )}
             <ToggleRow
               label="다음 연차 기간 예약 허용"
               desc="다음 기산일 이후 날짜도 신청(그 기간 예상 부여 일수 안에서, 다음 기간 끝까지)"
@@ -444,7 +447,12 @@ function PolicySummary({ policy }: { policy: Policy }) {
     { label: "가산량", value: days(policy.seniorityIncrementDays) },
     { label: "반차 사용 허용", value: null, on: policy.halfDayEnabled },
     { label: "시간차 사용", value: null, on: policy.hourlyEnabled },
-    { label: "마이너스 연차 허용", value: null, on: policy.allowNegative },
+    // 켜져 있으면 "사용함" 대신 당겨쓰기 상한을 보인다
+    {
+      label: "마이너스 연차 허용",
+      value: policy.allowNegative ? `최대 ${days(policy.negativeLimitDays)}` : null,
+      on: policy.allowNegative,
+    },
     { label: "다음 연차 기간 예약 허용", value: null, on: policy.nextPeriodReservationEnabled },
   ];
   return (
@@ -470,13 +478,58 @@ function PolicySummary({ policy }: { policy: Policy }) {
                       : "bg-muted text-muted-foreground",
                 )}
               >
-                {r.on === undefined ? r.value : r.on ? "사용함" : "사용 안 함"}
+                {r.on === undefined ? r.value : r.on ? (r.value ?? "사용함") : "사용 안 함"}
               </dd>
             </div>
           ))}
         </dl>
       </CardContent>
     </Card>
+  );
+}
+
+/** 당겨쓰기 상한으로 받을 수 있는 값: 0.5일 단위 0.5~25일(서버 LeavePolicy.changeNegativeLimitDays 와 같은 범위) */
+function isValidNegativeLimit(text: string) {
+  const n = Number(text);
+  return text.trim() !== "" && Number.isFinite(n) && n >= 0.5 && n <= 25 && Number.isInteger(n * 2);
+}
+
+/**
+ * 마이너스 연차 허용 아래의 당겨쓰기 상한(일). 차감 뒤 잔여가 −상한 아래로 가는 신청·승인을 서버가 막는다(2026-10-21).
+ * 입력 중 범위를 벗어나면 저장할 값은 그대로 두고 칸만 빨갛게 표시한다(백업 보관 기간 입력과 같은 방식).
+ */
+function NegativeLimitField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const invalid = text !== null && !isValidNegativeLimit(text);
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="policy-negative-limit">당겨쓰기 상한</Label>
+      <div className="flex items-center gap-1.5">
+        <span className="text-sm">최대</span>
+        <Input
+          id="policy-negative-limit"
+          type="number"
+          min={0.5}
+          max={25}
+          step="0.5"
+          className="w-24"
+          value={text ?? value}
+          aria-invalid={invalid}
+          aria-describedby="policy-negative-limit-desc"
+          onChange={(e) => {
+            setText(e.target.value);
+            if (isValidNegativeLimit(e.target.value)) onChange(Number(e.target.value));
+          }}
+          onBlur={() => setText(null)}
+        />
+        <span className="text-sm">일 (0.5일 단위, 0.5~25)</span>
+      </div>
+      <p id="policy-negative-limit-desc" className={cn("text-xs", invalid ? "text-destructive" : "text-muted-foreground")}>
+        {invalid
+          ? "0.5일 단위로 0.5~25일 사이에서 정해 주세요."
+          : "차감 뒤 잔여가 −상한 아래로 내려가는 신청·승인을 막습니다. 기산일을 걸친 휴가의 다음 기간 몫과 다음 기간 예약도 같습니다. 인사관리자 직접 등록은 막지 않고 확인만 받습니다."}
+      </p>
+    </div>
   );
 }
 

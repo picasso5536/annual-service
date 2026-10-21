@@ -29,6 +29,10 @@ public class LeavePolicy extends BaseTimeEntity {
 
     /** 연차 부여·소멸 기본 실행 시각(예전 고정값과 같다) */
     public static final LocalTime DEFAULT_GRANT_RUN_TIME = LocalTime.of(1, 0);
+    /** 당겨쓰기 상한 기본값·범위(일, 0.5일 단위) */
+    public static final BigDecimal DEFAULT_NEGATIVE_LIMIT_DAYS = new BigDecimal("5");
+    public static final BigDecimal MIN_NEGATIVE_LIMIT_DAYS = new BigDecimal("0.5");
+    public static final BigDecimal MAX_NEGATIVE_LIMIT_DAYS = new BigDecimal("25");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -67,6 +71,13 @@ public class LeavePolicy extends BaseTimeEntity {
     // --- 사용 규칙 ---
     @Column(name = "allow_negative", nullable = false)
     private boolean allowNegative = false;
+
+    /**
+     * 마이너스 연차(당겨쓰기) 상한(일). 허용이 켜져 있을 때만 쓴다: 차감 뒤 잔여가 −상한 아래로 가면 신청·승인을 막는다
+     * (인사관리자 강제 등록은 경고만). 0.5일 단위 0.5~25, 기본 5일(2026-10-21, V19)
+     */
+    @Column(name = "negative_limit_days", nullable = false)
+    private BigDecimal negativeLimitDays = DEFAULT_NEGATIVE_LIMIT_DAYS;
 
     @Column(name = "half_day_enabled", nullable = false)
     private boolean halfDayEnabled = true;
@@ -142,6 +153,22 @@ public class LeavePolicy extends BaseTimeEntity {
         this.minAdvanceDays = s.minAdvanceDays();
         this.maxConsecutiveDays = s.maxConsecutiveDays();
         this.nextPeriodReservationEnabled = s.nextPeriodReservationEnabled();
+    }
+
+    /**
+     * 당겨쓰기 상한 변경. null 이면 그대로 둔다.
+     *
+     * @throws IllegalArgumentException 0.5일 단위 0.5~25 가 아니면
+     */
+    public void changeNegativeLimitDays(BigDecimal days) {
+        if (days == null) {
+            return;
+        }
+        boolean halfStep = days.multiply(BigDecimal.valueOf(2)).stripTrailingZeros().scale() <= 0;
+        if (days.compareTo(MIN_NEGATIVE_LIMIT_DAYS) < 0 || days.compareTo(MAX_NEGATIVE_LIMIT_DAYS) > 0 || !halfStep) {
+            throw new IllegalArgumentException("당겨쓰기 상한은 0.5일 단위로 0.5~25일 사이에서 정해 주세요.");
+        }
+        this.negativeLimitDays = days.setScale(1, java.math.RoundingMode.UNNECESSARY);
     }
 
     /** 연차 부여·소멸 실행 시각 변경(초는 버린다). null 이면 그대로 둔다. */
