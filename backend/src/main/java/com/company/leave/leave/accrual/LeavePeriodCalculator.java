@@ -4,7 +4,9 @@ import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.policy.domain.GrantBasis;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -26,6 +28,8 @@ public class LeavePeriodCalculator {
     private final LeaveAccrualCalculator accrualCalculator;
     private final WorkdayCalculator workdayCalculator;
     private final ServiceAwardLookup awards;
+    /** "오늘"을 정하는 시계. 기본은 한국 시각, 날짜 경계 테스트는 고정 시계를 넣는다 */
+    private final Clock clock;
 
     /** 포상 없이 계산만(테스트 등). */
     public LeavePeriodCalculator(LeaveAccrualCalculator accrualCalculator, WorkdayCalculator workdayCalculator) {
@@ -35,9 +39,20 @@ public class LeavePeriodCalculator {
     @Autowired
     public LeavePeriodCalculator(LeaveAccrualCalculator accrualCalculator, WorkdayCalculator workdayCalculator,
                                  ServiceAwardLookup awards) {
+        this(accrualCalculator, workdayCalculator, awards, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    public LeavePeriodCalculator(LeaveAccrualCalculator accrualCalculator, WorkdayCalculator workdayCalculator,
+                                 ServiceAwardLookup awards, Clock clock) {
         this.accrualCalculator = accrualCalculator;
         this.workdayCalculator = workdayCalculator;
         this.awards = awards;
+        this.clock = clock;
+    }
+
+    /** 이 계산기 시계로 본 오늘. */
+    public LocalDate today() {
+        return LocalDate.now(clock);
     }
 
     /** 연차 기간 [start, end] (양 끝 포함). */
@@ -71,7 +86,7 @@ public class LeavePeriodCalculator {
 
     /** 오늘이 속한 연차 기간의 연도. */
     public int currentYear(LocalDate hireDate, LeavePolicy policy) {
-        return yearOf(hireDate, LocalDate.now(), policy);
+        return yearOf(hireDate, today(), policy);
     }
 
     /** 입사일이 속한 첫 연차 기간의 연도. 입사일을 모르면 지금 기간. 이보다 앞선 기간은 없다. */
@@ -107,7 +122,7 @@ public class LeavePeriodCalculator {
         Period period = period(hireDate, year, policy);
         if (policy.getGrantBasis() == GrantBasis.HIRE_DATE && year == hireDate.getYear()) {
             // 입사 첫 기간: 오늘까지 쌓인 월차(기간이 끝났으면 기간 끝까지)
-            LocalDate today = LocalDate.now();
+            LocalDate today = today();
             return today.isBefore(period.end()) ? today : period.end();
         }
         if (policy.getGrantBasis() == GrantBasis.FISCAL_YEAR

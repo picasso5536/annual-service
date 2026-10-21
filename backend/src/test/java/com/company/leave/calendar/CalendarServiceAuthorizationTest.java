@@ -98,6 +98,27 @@ class CalendarServiceAuthorizationTest {
         }
 
         @Test
+        void 개인_일정은_관리자라도_API로_등록할_수_없다() {
+            for (UserPrincipal who : List.of(user(HR, Role.HR_ADMIN), user(LEAD, Role.TEAM_LEAD), user(30L, Role.EMPLOYEE))) {
+                assertThatThrownBy(() -> service.create(request(CalendarEventScope.PERSONAL, null), who))
+                        .isInstanceOfSatisfying(BusinessException.class,
+                                ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+            }
+            verify(events, never()).save(any());
+        }
+
+        @Test
+        void 등록된_일정을_개인_일정으로_바꿀_수_없다() {
+            CalendarEvent 부서일정 = adminEvent(1L, HR, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(부서일정));
+
+            assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.PERSONAL, null), user(HR, Role.HR_ADMIN)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+            assertThat(부서일정.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
+        }
+
+        @Test
         void 부서를_고르지_않은_부서_일정은_등록할_수_없다() {
             assertThatThrownBy(() -> service.create(request(CalendarEventScope.DEPARTMENT, null), user(HR, Role.HR_ADMIN)))
                     .isInstanceOfSatisfying(BusinessException.class,
@@ -122,7 +143,7 @@ class CalendarServiceAuthorizationTest {
     class 수정_삭제 {
 
         @Test
-        void 관리자가_아니면_남이_만든_일정은_수정할_수_없다() {
+        void 관리자가_아니면_맡지_않은_부서의_일정은_수정할_수_없다() {
             CalendarEvent 남의일정 = adminEvent(1L, OTHER_LEAD, 3L);
             when(events.findById(1L)).thenReturn(Optional.of(남의일정));
 
@@ -133,7 +154,7 @@ class CalendarServiceAuthorizationTest {
         }
 
         @Test
-        void 관리자가_아니면_남이_만든_일정은_삭제할_수_없다() {
+        void 관리자가_아니면_맡지_않은_부서의_일정은_삭제할_수_없다() {
             CalendarEvent 남의일정 = adminEvent(1L, OTHER_LEAD, 3L);
             when(events.findById(1L)).thenReturn(Optional.of(남의일정));
 
@@ -144,13 +165,52 @@ class CalendarServiceAuthorizationTest {
         }
 
         @Test
-        void 만든_팀장은_자기_일정을_삭제할_수_있다() {
+        void 부서를_맡은_팀장은_자기_일정을_삭제할_수_있다() {
             CalendarEvent 내일정 = adminEvent(1L, LEAD, 3L);
             when(events.findById(1L)).thenReturn(Optional.of(내일정));
+            leads(LEAD, 3L, List.of(3L));
 
             service.delete(1L, user(LEAD, Role.TEAM_LEAD));
 
             verify(events).delete(내일정);
+        }
+
+        @Test
+        void 만든_팀장이라도_그_부서를_더_맡지_않으면_수정도_삭제도_할_수_없다() {
+            CalendarEvent 예전일정 = adminEvent(1L, LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(예전일정));
+            when(departments.findByLeadId(LEAD)).thenReturn(List.of());
+
+            assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.DEPARTMENT, 3L), user(LEAD, Role.TEAM_LEAD)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+            assertThatThrownBy(() -> service.delete(1L, user(LEAD, Role.TEAM_LEAD)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+            assertThat(예전일정.getTitle()).isEqualTo("기존 일정");
+            verify(events, never()).delete(any());
+        }
+
+        @Test
+        void 지금_그_부서를_맡은_팀장은_남이_만든_일정도_고칠_수_있다() {
+            CalendarEvent 전임자일정 = adminEvent(1L, OTHER_LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(전임자일정));
+            leads(LEAD, 3L, List.of(3L));
+
+            service.update(1L, request(CalendarEventScope.DEPARTMENT, 3L), user(LEAD, Role.TEAM_LEAD));
+
+            assertThat(전임자일정.getTitle()).isEqualTo("워크숍");
+        }
+
+        @Test
+        void 상위_부서_팀장은_하위_부서_일정을_지울_수_있다() {
+            CalendarEvent 하위일정 = adminEvent(1L, OTHER_LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(하위일정));
+            leads(LEAD, 2L, List.of(2L, 3L, 4L));
+
+            service.delete(1L, user(LEAD, Role.TEAM_LEAD));
+
+            verify(events).delete(하위일정);
         }
 
         @Test

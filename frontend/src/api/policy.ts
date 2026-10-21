@@ -235,8 +235,9 @@ export const leaveTypeApi = {
 };
 
 export const leaveAdminApi = {
+  /** 일부 직원만 실패해도 200: 나머지는 부여된 채이고 failed 에 실패한 직원 이름이 온다 */
   grantAll: (year?: number) =>
-    unwrap<{ year: number; granted: number }>(
+    unwrap<{ year?: number; granted: number; failed: string[] }>(
       api.post("/leave/admin/grant", null, { params: { year } }),
     ),
 };

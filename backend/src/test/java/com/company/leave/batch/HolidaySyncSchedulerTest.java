@@ -115,6 +115,14 @@ class HolidaySyncSchedulerTest {
                 .hasMessage("올해·내년 중 받지 못한 해가 있습니다(2026년만 성공). 자세한 내용은 서버 로그를 확인하세요.");
     }
 
+    @Test
+    void 두_해_모두_받지_못하면_모두_받지_못했다고_남긴다() {
+        // 예전에는 "(만 성공)"으로 문장이 깨졌다(오류 분석 L6)
+        assertThatThrownBy(() -> HolidaySyncScheduler.summary(List.of()))
+                .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
+                .hasMessage("올해·내년 공휴일을 모두 받지 못했습니다. 자세한 내용은 서버 로그를 확인하세요.");
+    }
+
     private static HolidaySyncService.SyncResult 결과(int year, int added) {
         List<HolidaySyncService.NamedDate> dates = IntStream.range(0, added)
                 .mapToObj(i -> new HolidaySyncService.NamedDate(LocalDate.of(year, 1, 1 + i), "공휴일")).toList();

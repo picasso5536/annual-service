@@ -713,8 +713,11 @@ public class LeaveRequestService {
         // 같은 신청을 두 번 승인하는 경우는 @Version 이 막는다
         lockEmployee(request.getEmployee().getId());
         Employee approver = employeeService.getEntity(approverId);
-        if (!request.isAwaitingApproval()) {
-            throw new BusinessException(ErrorCode.LEAVE_NOT_PENDING, "이미 처리된 신청입니다.");
+        // 잠금을 기다리는 동안 다른 결재자가 먼저 처리했을 수 있다. 위에서 읽은 신청은 잠금 전 값이라 상태를 DB 에서
+        // 다시 읽는다: 예전에는 그대로 검사로 넘어가 "승인 시점 잔여 연차가 부족합니다"처럼 엉뚱한 문구가 났다(오류 분석 L3)
+        if (!request.isAwaitingApproval()
+                || requestRepository.findCurrentStatus(requestId).filter(s -> s != LeaveRequestStatus.PENDING).isPresent()) {
+            throw new BusinessException(ErrorCode.LEAVE_NOT_PENDING, "이미 처리된 신청입니다. 목록을 새로고침해 주세요.");
         }
         requireApprover(approver, request);
         BigDecimal forfeited = checkApprovable(request);
@@ -731,7 +734,8 @@ public class LeaveRequestService {
     }
 
     /**
-     * 승인 검사: 경조사 연간 횟수, 이미 승인된 휴가와의 겹침, 승인 시점 잔여 연차, 병가·공가 조건.
+     * 승인 검사: 연차 사용 금지 기간, 경조사 연간 횟수, 이미 승인된 휴가와의 겹침, 승인 시점 잔여 연차, 병가·공가 조건.
+     * 인사관리자 강제 등록은 이 검사를 거치지 않는다(금지 기간에도 등록할 수 있다).
      * 잔액·상태는 바꾸지 않는다(잔액 행이 없으면 빈 행을 만드는 것만 한다). 걸리면 BusinessException.
      * 사람의 승인과 자동 승인이 같이 쓴다: 검사가 모두 끝난 뒤에만 {@link #confirmApproval} 로 바꾸므로, 자동 승인이
      * 검사에 걸려도 반쯤 처리된 채로 남지 않는다.
@@ -739,14 +743,23 @@ public class LeaveRequestService {
      * @return 승인하면 소멸될 남은 연차(병가·공가, 그 외 0)
      */
     private BigDecimal checkApprovable(LeaveRequest request) {
+        // 신청한 뒤 금지 기간이 생겼는데 결재 대기로 남은 신청(금지 기간 저장과 같은 때 낸 신청 등)은 승인하지 않는다.
+        // 금지 기간 저장은 그때 보이는 결재 대기를 자동 반려하지만, 아직 커밋되지 않은 신청은 못 본다(오류 분석 L4)
+        if (!request.getLeaveType().isAllowedDuringBlackout()
+                && blackoutPeriodRepository.existsOverlap(request.getStartDate(), request.getEndDate())) {
+            throw new BusinessException(ErrorCode.LEAVE_BLACKOUT,
+                    "연차 사용 금지 기간과 겹쳐 승인할 수 없습니다. 반려해 주세요.");
+        }
         checkAnnualLimitOnApproval(request);
         // 동시에 같은 날을 두 번 신청하면(더블클릭·탭 두 개) 둘 다 결재 대기가 될 수 있다.
-        // 승인할 때 이미 승인된(취소 요청 중 포함) 휴가와 다시 겹침 규칙을 확인해 두 번 차감되지 않게 한다
+        // 승인할 때 이미 승인된(취소 요청 중 포함) 휴가와 다시 겹침 규칙을 확인해 두 번 차감되지 않게 한다.
+        // 취소 요청 중인 휴가는 아직 승인된 휴가로 본다: 신청 때의 "취소 요청 중이면 모두 막음"을 여기서도 쓰면, 오전 반차를
+        // 취소 요청하는 동안 먼저 낸 오후 반차를 승인할 수 없었다(오류 분석 L2)
         validateNoOverlap(requestRepository.findActiveOverlapping(request.getEmployee().getId(),
                         request.getStartDate(), request.getEndDate()).stream()
                         .filter(r -> !r.getId().equals(request.getId()) && !r.isAwaitingApproval())
                         .toList(),
-                request.getPortion(), request.halfSide(), request.getDays());
+                request.getPortion(), request.halfSide(), request.getDays(), false);
 
         // 신청 때 정해 저장한 차감액으로 판단한다. 그 사이 종류의 차감 방식이 바뀌어도 승인·취소가 같은 양을 쓰게
         if (request.getDeductedDays().signum() > 0) {
@@ -1663,16 +1676,20 @@ public class LeaveRequestService {
      */
     private void validateNoOverlap(Long employeeId, LocalDate start, LocalDate end, DayPortion portion,
                                    HalfDayPart halfSide, BigDecimal days) {
-        validateNoOverlap(requestRepository.findActiveOverlapping(employeeId, start, end), portion, halfSide, days);
+        validateNoOverlap(requestRepository.findActiveOverlapping(employeeId, start, end), portion, halfSide, days, true);
     }
 
-    /** 같은 날 겹침 규칙(취소 요청 중이면 모두 막음, 반차는 오전+오후만, 반차·시간차 섞기 불가, 시간차 합계 1일). */
+    /**
+     * 같은 날 겹침 규칙(취소 요청 중이면 모두 막음, 반차는 오전+오후만, 반차·시간차 섞기 불가, 시간차 합계 1일).
+     *
+     * @param cancelRequestedBlocks 취소 요청 중인 휴가가 있으면 모두 막을지(신청 true, 승인 false: 승인된 휴가로 본다)
+     */
     private void validateNoOverlap(List<LeaveRequest> overlapping, DayPortion portion, HalfDayPart halfSide,
-                                   BigDecimal days) {
+                                   BigDecimal days, boolean cancelRequestedBlocks) {
         if (overlapping.isEmpty()) {
             return;
         }
-        if (overlapping.stream().anyMatch(LeaveRequest::isCancelRequested)) {
+        if (cancelRequestedBlocks && overlapping.stream().anyMatch(LeaveRequest::isCancelRequested)) {
             throw overlapsCancelRequested();
         }
         if (!portion.isPartial() || overlapping.stream().anyMatch(r -> !r.isPartialDay())) {

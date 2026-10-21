@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -27,6 +28,13 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(:lockClass, :employeeKey)) AS locked",
             nativeQuery = true)
     long lockEmployee(@Param("lockClass") int lockClass, @Param("employeeKey") int employeeKey);
+
+    /**
+     * 신청의 지금 상태를 DB 에서 읽는다(이미 불러온 엔티티의 예전 값이 아니라). 직원 잠금({@link #lockEmployee})을
+     * 기다리는 동안 다른 결재자가 먼저 처리했는지 확인할 때 쓴다.
+     */
+    @Query("select r.status from LeaveRequest r where r.id = :id")
+    Optional<LeaveRequestStatus> findCurrentStatus(@Param("id") Long id);
 
     /** 내 휴가: 신청한 때 최신순 */
     Page<LeaveRequest> findByEmployeeIdOrderByCreatedAtDescIdDesc(Long employeeId, Pageable pageable);

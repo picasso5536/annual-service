@@ -7,11 +7,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.batch.HolidaySyncScheduler;
+import com.company.leave.batch.JobRunRecorder;
+import com.company.leave.batch.LeaveAccrualScheduler;
 import jakarta.servlet.FilterChain;
+import java.lang.reflect.Method;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -110,17 +116,65 @@ class MaintenanceFilterTest {
 
     @Test
     void 복원_중에는_예약된_자동_작업을_건너뛴다() throws Throwable {
-        MaintenanceSchedulingAspect aspect = new MaintenanceSchedulingAspect(maintenance);
-        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
-        when(pjp.getSignature()).thenReturn(mock(Signature.class));
+        MaintenanceSchedulingAspect aspect = new MaintenanceSchedulingAspect(maintenance, mock(JobRunRecorder.class));
+        ProceedingJoinPoint pjp = 예약_작업(HolidaySyncScheduler.class, "dailySync");
 
         aspect.skipDuringMaintenance(pjp);
         verify(pjp).proceed();
 
         maintenance.begin();
-        ProceedingJoinPoint during = mock(ProceedingJoinPoint.class);
-        when(during.getSignature()).thenReturn(mock(Signature.class));
+        ProceedingJoinPoint during = 예약_작업(HolidaySyncScheduler.class, "dailySync");
         aspect.skipDuringMaintenance(during);
         verify(during, never()).proceed();
+        maintenance.end();
+    }
+
+    @Test
+    void 복원_중에_건너뛴_작업은_복원이_끝난_뒤_자동화_탭에_건너뜀으로_남긴다() throws Throwable {
+        JobRunRecorder recorder = mock(JobRunRecorder.class);
+        MaintenanceSchedulingAspect aspect = new MaintenanceSchedulingAspect(maintenance, recorder);
+        maintenance.begin();
+
+        aspect.skipDuringMaintenance(예약_작업(HolidaySyncScheduler.class, "dailySync"));
+        aspect.skipDuringMaintenance(예약_작업(LeaveAccrualScheduler.class, "dailyRecompute"));
+        aspect.skipDuringMaintenance(예약_작업(LeaveAccrualScheduler.class, "promotion"));
+        verify(recorder, never()).skipped(any(), any()); // 복원하는 동안에는 DB 에 쓰지 않는다
+
+        maintenance.end();
+
+        verify(recorder).skipped(JobRunRecorder.HOLIDAY_SYNC, MaintenanceSchedulingAspect.SKIPPED);
+        verify(recorder).skipped(JobRunRecorder.LEAVE_GRANT, MaintenanceSchedulingAspect.SKIPPED);
+        verify(recorder).skipped(JobRunRecorder.PROMOTION_AUTO, MaintenanceSchedulingAspect.SKIPPED);
+    }
+
+    @Test
+    void 예약된_자동_작업은_모두_건너뜀_기록_대상에_들어_있다() {
+        // 새 @Scheduled 작업을 만들고 JOBS 에 넣지 않으면 실패한다(자동 백업은 AutoBackupScheduler 가 따로 남김)
+        for (Class<?> type : List.of(HolidaySyncScheduler.class, LeaveAccrualScheduler.class)) {
+            for (Method m : type.getDeclaredMethods()) {
+                if (m.isAnnotationPresent(Scheduled.class)) {
+                    assertThat(MaintenanceSchedulingAspect.JOBS)
+                            .containsKey(type.getSimpleName() + "." + m.getName());
+                }
+            }
+        }
+    }
+
+    @Test
+    void 점검이_끝난_뒤_맡긴_일은_바로_한다() {
+        AtomicBoolean done = new AtomicBoolean();
+
+        maintenance.runAfterEnd(() -> done.set(true));
+
+        assertThat(done).isTrue();
+    }
+
+    private static ProceedingJoinPoint 예약_작업(Class<?> type, String method) {
+        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
+        Signature signature = mock(Signature.class);
+        when(signature.getDeclaringType()).thenReturn(type);
+        when(signature.getName()).thenReturn(method);
+        when(pjp.getSignature()).thenReturn(signature);
+        return pjp;
     }
 }

@@ -12,11 +12,17 @@ import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +40,8 @@ public class LeaveGrantService {
     private static final Logger log = LoggerFactory.getLogger(LeaveGrantService.class);
     /** 전 직원 부여({@link #grantAll})에 받는 가장 이른 연도. 리포트·공휴일 연도 범위의 아래 끝과 같다 */
     static final int MIN_GRANT_YEAR = 2000;
+    static final String ALREADY_RUNNING =
+            "연차 부여·재계산이 이미 실행 중입니다(매일 01:00 작업이나 다른 관리자의 실행). 끝난 뒤 다시 실행해 주세요.";
 
     private final EmployeeRepository employeeRepository;
     private final LeaveBalanceRepository balanceRepository;
@@ -43,7 +51,12 @@ public class LeaveGrantService {
     private final LeaveRequestRepository requestRepository;
     /** 매일 배치: 직원마다 따로 커밋해 한 명의 실패가 전 직원 부여를 되돌리지 않게 */
     private final TransactionTemplate perEmployee;
+    /** "오늘"을 정하는 시계. 기본은 한국 시각, 날짜 경계 테스트는 계산기와 같은 고정 시계를 넣는다 */
+    private final Clock clock;
+    /** 전 직원 부여가 한 번에 하나만 돌게(매일 배치는 기다리고, 수동 실행은 {@link #exclusive} 로 409) */
+    private final ReentrantLock batchLock = new ReentrantLock();
 
+    @Autowired
     public LeaveGrantService(EmployeeRepository employeeRepository,
                              LeaveBalanceRepository balanceRepository,
                              LeaveBalanceService balanceService,
@@ -51,6 +64,18 @@ public class LeaveGrantService {
                              PolicyService policyService,
                              LeaveRequestRepository requestRepository,
                              PlatformTransactionManager transactionManager) {
+        this(employeeRepository, balanceRepository, balanceService, periods, policyService, requestRepository,
+                transactionManager, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    public LeaveGrantService(EmployeeRepository employeeRepository,
+                             LeaveBalanceRepository balanceRepository,
+                             LeaveBalanceService balanceService,
+                             LeavePeriodCalculator periods,
+                             PolicyService policyService,
+                             LeaveRequestRepository requestRepository,
+                             PlatformTransactionManager transactionManager,
+                             Clock clock) {
         this.employeeRepository = employeeRepository;
         this.balanceRepository = balanceRepository;
         this.balanceService = balanceService;
@@ -58,6 +83,7 @@ public class LeaveGrantService {
         this.policyService = policyService;
         this.requestRepository = requestRepository;
         this.perEmployee = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     /** 특정 사용자의 특정 연차 기간을 (재)부여한다. 지난 기간 소멸·마이너스 갚기도 함께 반영. */
@@ -86,28 +112,25 @@ public class LeaveGrantService {
         return grant(employee, currentYear(employee, policy), policy);
     }
 
-    /** 재직 중인 전 직원에게 year 에 시작한 연차 기간을 부여한다(관리 전용 계정 포함: 테스트용으로 휴가를 쓸 수 있다). */
-    @Transactional
+    /**
+     * 재직 중인 전 직원에게 year 에 시작한 연차 기간을 부여한다(관리 전용 계정 포함: 테스트용으로 휴가를 쓸 수 있다).
+     * 매일 배치와 같이 직원마다 따로 커밋하고, 실패한 직원이 있으면 끝에 {@link PartialFailure} 로 알린다.
+     */
     public int grantAll(int year) {
         // 올해보다 뒤에 시작하는 기간은 없고, 2000년 앞은 리포트·공휴일 연도 범위와 같이 받지 않는다(점검 L21).
         // 범위 안이어도 직원마다 입사 전·아직 시작 전 기간은 아래에서 건너뛴다
-        int thisYear = LocalDate.now().getYear();
+        int thisYear = LocalDate.now(clock).getYear();
         if (year < MIN_GRANT_YEAR || year > thisYear) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
                     "연차 부여 연도는 " + MIN_GRANT_YEAR + "년부터 올해(" + thisYear + "년)까지 입력해 주세요.");
         }
         LeavePolicy policy = policyService.getActivePolicy();
-        int count = 0;
-        for (Employee employee : employeeRepository.findByStatus(EmployeeStatus.ACTIVE)) {
-            if (employee.getHireDate() != null && year < employee.getHireDate().getYear()) {
-                continue; // 입사 전 기간은 없다
-            }
-            if (year > currentYear(employee, policy)) {
-                continue; // 아직 시작 전인 기간: 부여하면 지금 기간 잔여가 미리 소멸된다
-            }
-            grant(employee, year, policy);
-            count++;
-        }
+        List<Employee> targets = employeeRepository.findByStatus(EmployeeStatus.ACTIVE).stream()
+                // 입사 전 기간은 없고, 아직 시작 전인 기간을 부여하면 지금 기간 잔여가 미리 소멸된다
+                .filter(e -> e.getHireDate() == null || year >= e.getHireDate().getYear())
+                .filter(e -> year <= currentYear(e, policy))
+                .toList();
+        int count = grantEach(targets, e -> year, policy);
         log.info("연차 부여 배치 완료: {}년 시작 기간, 대상 {}명", year, count);
         return count;
     }
@@ -116,34 +139,86 @@ public class LeaveGrantService {
      * 재직 중인 전 직원에게 각자 지금 연차 기간을 부여한다(매일 배치). 입사 기념일이 지나 새 기간이 시작된 직원은
      * 이때 지난 기간 잔여가 소멸된다(당겨쓴 연차는 새 기간에서 갚는다).
      * 직원마다 따로 커밋한다: 한 명이 실패해도(같은 시각 승인과 잔액 충돌 등) 나머지는 부여되고,
-     * 실패한 직원이 있으면 끝에 예외로 알려 자동화 탭에 실패로 남는다(다음 날 배치가 다시 맞춘다).
+     * 실패한 직원이 있으면 끝에 {@link PartialFailure} 로 알려 자동화 탭에 실패로 남는다(다음 날 배치가 다시 맞춘다).
+     * 수동 실행({@link #exclusive})이 돌고 있으면 끝날 때까지 기다렸다가 한다(같은 일이라 결과는 같다).
      */
     public int grantCurrentPeriods() {
-        LeavePolicy policy = policyService.getActivePolicy();
+        batchLock.lock();
+        try {
+            LeavePolicy policy = policyService.getActivePolicy();
+            int count = grantEach(employeeRepository.findByStatus(EmployeeStatus.ACTIVE),
+                    e -> currentYear(e, policy), policy);
+            log.info("연차 부여 배치 완료: 직원별 지금 기간, 대상 {}명", count);
+            return count;
+        } finally {
+            batchLock.unlock();
+        }
+    }
+
+    /**
+     * 관리자 수동 부여를 매일 01:00 작업·다른 관리자의 실행과 겹치지 않게 실행한다. 이미 돌고 있으면 기다리지 않고
+     * 409 로 안내한다(오류 분석 M5: 같은 잔액 행을 함께 고치다 500 이 났다). 서버가 한 대라 메모리 잠금으로 충분하다.
+     */
+    public <T> T exclusive(Supplier<T> body) {
+        if (!batchLock.tryLock()) {
+            throw new BusinessException(ErrorCode.CONFLICT, ALREADY_RUNNING);
+        }
+        try {
+            return body.get();
+        } finally {
+            batchLock.unlock();
+        }
+    }
+
+    /** 직원마다 따로 커밋해 부여한다. 실패한 직원은 로그에 남기고 이어 가며, 끝에 {@link PartialFailure} 로 알린다. */
+    private int grantEach(List<Employee> targets, ToIntFunction<Employee> yearOf, LeavePolicy policy) {
         int count = 0;
         List<String> failed = new ArrayList<>();
-        for (Employee employee : employeeRepository.findByStatus(EmployeeStatus.ACTIVE)) {
+        for (Employee employee : targets) {
             try {
-                perEmployee.executeWithoutResult(status -> grant(employee, currentYear(employee, policy), policy));
+                perEmployee.executeWithoutResult(status -> grant(employee, yearOf.applyAsInt(employee), policy));
                 count++;
             } catch (RuntimeException ex) {
                 log.error("연차 부여 실패: 직원 {}({})", employee.getName(), employee.getId(), ex);
                 failed.add(employee.getName());
             }
         }
-        log.info("연차 부여 배치 완료: 직원별 지금 기간, 대상 {}명, 실패 {}명", count, failed.size());
         if (!failed.isEmpty()) {
-            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "연차 부여: " + count + "명 부여, " + failed.size() + "명 실패("
-                    + String.join(", ", failed.subList(0, Math.min(5, failed.size())))
-                    + (failed.size() > 5 ? " 외" : "") + ")");
+            log.warn("연차 부여: {}명 부여, {}명 실패", count, failed.size());
+            throw new PartialFailure(count, failed);
         }
         return count;
+    }
+
+    /**
+     * 일부 직원만 부여하지 못했다. 나머지 직원은 이미 커밋됐다. 자동화 탭에는 실패로 남고(다음 날 배치가 다시 맞춘다),
+     * 관리자 수동 실행은 200 과 실패한 직원 목록으로 돌려준다({@code LeaveAdminController}).
+     */
+    public static final class PartialFailure extends BusinessException {
+        private final int granted;
+        private final List<String> failed;
+
+        PartialFailure(int granted, List<String> failed) {
+            super(ErrorCode.INTERNAL_ERROR, "연차 부여: " + granted + "명 부여, " + failed.size() + "명 실패("
+                    + String.join(", ", failed.subList(0, Math.min(5, failed.size())))
+                    + (failed.size() > 5 ? " 외" : "") + ")");
+            this.granted = granted;
+            this.failed = List.copyOf(failed);
+        }
+
+        public int granted() {
+            return granted;
+        }
+
+        public List<String> failed() {
+            return failed;
+        }
     }
 
     private int currentYear(Employee employee, LeavePolicy policy) {
         // 입사 예정자는 첫 기간(입사 연도)을 미리 부여한다
         LocalDate hireDate = employee.getHireDate();
-        return periods.yearOf(hireDate, LocalDate.now(), policy);
+        return periods.yearOf(hireDate, LocalDate.now(clock), policy);
     }
 
     private LeaveBalance grant(Employee employee, int year, LeavePolicy policy) {

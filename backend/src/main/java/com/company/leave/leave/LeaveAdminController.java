@@ -5,6 +5,7 @@ import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.common.dto.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import java.util.Map;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,17 +36,28 @@ public class LeaveAdminController {
     public ApiResponse<Map<String, Object>> grantAll(
             @RequestParam(required = false) Integer year) {
         // 연도를 주지 않으면 직원마다 지금 연차 기간(입사일 기준이면 기간이 서로 다르다)
-        // 매일 01:00 작업과 같은 일이라 자동화 탭의 마지막 실행 결과에도 남긴다
-        if (year == null) {
-            int[] granted = new int[1];
-            recorder.run(JobRunRecorder.LEAVE_GRANT, () -> {
-                granted[0] = leaveGrantService.grantCurrentPeriods();
-                return "관리자 수동 실행: 재직자 " + granted[0] + "명 부여·재계산";
-            });
-            return ApiResponse.ok(Map.of("granted", granted[0]));
+        // 매일 01:00 작업과 같은 일이라 자동화 탭의 마지막 실행 결과에도 남긴다.
+        // 이미 부여가 돌고 있으면 기록("실행 중")을 덮어쓰기 전에 409 로 돌려준다(오류 분석 M5)
+        // 일부 직원만 실패하면 나머지는 부여된 채라 200 과 실패한 직원 이름을 준다(자동화 탭에는 실패로 남음)
+        try {
+            if (year == null) {
+                int granted = leaveGrantService.exclusive(() -> {
+                    int[] count = new int[1];
+                    recorder.run(JobRunRecorder.LEAVE_GRANT, () -> {
+                        count[0] = leaveGrantService.grantCurrentPeriods();
+                        return "관리자 수동 실행: 재직자 " + count[0] + "명 부여·재계산";
+                    });
+                    return count[0];
+                });
+                return ApiResponse.ok(Map.of("granted", granted, "failed", List.of()));
+            }
+            int granted = maintenance.runDataJob(() -> leaveGrantService.exclusive(() -> leaveGrantService.grantAll(year)));
+            return ApiResponse.ok(Map.of("year", year, "granted", granted, "failed", List.of()));
+        } catch (LeaveGrantService.PartialFailure ex) {
+            return ApiResponse.ok(year == null
+                    ? Map.of("granted", ex.granted(), "failed", ex.failed())
+                    : Map.of("year", year, "granted", ex.granted(), "failed", ex.failed()));
         }
-        return ApiResponse.ok(Map.of("year", year, "granted",
-                maintenance.runDataJob(() -> leaveGrantService.grantAll(year))));
     }
 
     @Operation(summary = "특정 사용자 연차 부여/재계산")
@@ -53,9 +65,9 @@ public class LeaveAdminController {
     public ApiResponse<Void> grantOne(
             @org.springframework.web.bind.annotation.PathVariable Long employeeId,
             @RequestParam(required = false) Integer year) {
-        maintenance.runDataJob(() -> year == null
+        maintenance.runDataJob(() -> leaveGrantService.exclusive(() -> year == null
                 ? leaveGrantService.grantCurrentPeriod(employeeId)
-                : leaveGrantService.grantForEmployee(employeeId, year));
+                : leaveGrantService.grantForEmployee(employeeId, year)));
         return ApiResponse.ok();
     }
 }

@@ -46,8 +46,16 @@ public class HolidaySyncScheduler {
         }
     }
 
-    /** "2026년 추가 0·변경 0 / 2027년 추가 3·변경 0, 휴가 조정 1건". 받지 못한 해가 있으면 실패로 남긴다. */
-    static String summary(List<HolidaySyncService.SyncResult> results) {
+    /**
+     * "2026년 추가 0·변경 0 / 2027년 추가 3·변경 0, 휴가 조정 1건". 받지 못한 해가 있으면 실패로 남긴다.
+     * 기동 시 동기화({@code HolidayStartupSync})도 같은 문구를 쓴다.
+     */
+    public static String summary(List<HolidaySyncService.SyncResult> results) {
+        if (results.isEmpty()) {
+            // 예전에는 "(만 성공)"처럼 빈 목록으로 문장이 깨졌다(오류 분석 L6)
+            throw new BusinessException(ErrorCode.HOLIDAY_SYNC_FAILED,
+                    "올해·내년 공휴일을 모두 받지 못했습니다. 자세한 내용은 서버 로그를 확인하세요.");
+        }
         if (results.size() < 2) {
             // 우리가 쓴 안내라 자동화 탭에 그대로 보인다(JobRunRecorder#failureMessage). 해마다의 원인은 서버 로그에
             throw new BusinessException(ErrorCode.HOLIDAY_SYNC_FAILED, "올해·내년 중 받지 못한 해가 있습니다("

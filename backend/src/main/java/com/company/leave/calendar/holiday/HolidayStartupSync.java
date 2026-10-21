@@ -1,5 +1,7 @@
 package com.company.leave.calendar.holiday;
 
+import com.company.leave.batch.HolidaySyncScheduler;
+import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.calendar.repository.HolidayRepository;
 import java.time.LocalDate;
 import org.slf4j.Logger;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 기동 시 1회: 공휴일 API 키가 있고 올해 공휴일이 한 건도 없으면 올해·내년을 동기화한다.
+ * 실행 결과는 00:10 작업과 같이 자동화 탭(공휴일 동기화)에 남긴다(오류 분석 L6: 예전에는 기록이 없었다).
  * 실패해도 기동은 계속한다(매일 00:10 스케줄이 다시 시도).
  * 기본 데이터 생성(LeaveDataInitializer, @Order(2)) 이후에 실행.
  */
@@ -22,10 +25,13 @@ public class HolidayStartupSync implements ApplicationRunner {
 
     private final HolidaySyncService syncService;
     private final HolidayRepository holidayRepository;
+    private final JobRunRecorder recorder;
 
-    public HolidayStartupSync(HolidaySyncService syncService, HolidayRepository holidayRepository) {
+    public HolidayStartupSync(HolidaySyncService syncService, HolidayRepository holidayRepository,
+                              JobRunRecorder recorder) {
         this.syncService = syncService;
         this.holidayRepository = holidayRepository;
+        this.recorder = recorder;
     }
 
     @Override
@@ -40,6 +46,12 @@ public class HolidayStartupSync implements ApplicationRunner {
             return;
         }
         log.info("올해({}) 공휴일이 없어 기동 시 공휴일 API 동기화를 실행합니다.", year);
-        syncService.syncCurrentAndNextYear();
+        try {
+            recorder.run(JobRunRecorder.HOLIDAY_SYNC,
+                    () -> "기동 시 동기화: " + HolidaySyncScheduler.summary(syncService.syncCurrentAndNextYear()));
+        } catch (RuntimeException ex) {
+            // 자동화 탭에 실패로 남았다. 기동은 계속한다
+            log.warn("기동 시 공휴일 동기화 실패(매일 00:10 에 다시 시도): {}", ex.getMessage());
+        }
     }
 }

@@ -14,12 +14,17 @@ import static org.mockito.Mockito.when;
 
 import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.repository.HolidayRepository;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.HolidayImpactService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -212,6 +217,37 @@ class HolidaySyncServiceTest {
 
         assertThat(results).extracting(HolidaySyncService.SyncResult::year).containsExactly(thisYear + 1);
         verify(apiClient).fetchMonth(thisYear + 1, 12);
+    }
+
+    @Test
+    void 동기화가_돌고_있으면_수동_동기화는_기다리지_않고_409로_안내한다() throws Exception {
+        // 00:10 작업이 API 를 받는 도중(1월 응답을 기다리게 해 둔다)
+        CountDownLatch 받는_중 = new CountDownLatch(1);
+        CountDownLatch 풀기 = new CountDownLatch(1);
+        when(apiClient.fetchMonth(YEAR, 1)).thenAnswer(inv -> {
+            받는_중.countDown();
+            풀기.await(5, TimeUnit.SECONDS);
+            return List.of();
+        });
+        CompletableFuture<HolidaySyncService.SyncResult> 자동 = CompletableFuture.supplyAsync(() -> service.sync(YEAR));
+        assertThat(받는_중.await(5, TimeUnit.SECONDS)).isTrue();
+
+        assertThatThrownBy(() -> service.syncManually(YEAR))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(ex.getMessage()).isEqualTo(HolidaySyncService.ALREADY_RUNNING);
+                });
+
+        풀기.countDown();
+        assertThat(자동.get(5, TimeUnit.SECONDS).year()).isEqualTo(YEAR);
+        verify(apiClient).fetchMonth(YEAR, 1); // 수동 동기화는 API 를 부르지 않았다
+    }
+
+    @Test
+    void 아무것도_돌고_있지_않으면_수동_동기화는_바로_한다() {
+        when(apiClient.fetchMonth(YEAR, 6)).thenReturn(List.of(항목(LocalDate.of(2025, 6, 3), "임시공휴일")));
+
+        assertThat(service.syncManually(YEAR).added()).hasSize(1);
     }
 
     private static HolidayApiClient.HolidayItem 항목(LocalDate date, String name) {

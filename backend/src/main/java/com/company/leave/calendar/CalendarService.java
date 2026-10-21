@@ -65,9 +65,9 @@ public class CalendarService {
                 .filter(e -> e.getSource() == CalendarEventSource.LEAVE_REQUEST && e.getLeaveRequestId() != null)
                 .map(CalendarEvent::getLeaveRequestId)
                 .toList());
+        Set<Long> ledDepts = admin ? Set.of() : ledDeptIds(user.getId());
         for (CalendarEvent e : visible) {
-            boolean editable = e.getSource() == CalendarEventSource.ADMIN_EVENT
-                    && (admin || (e.getCreatedBy() != null && e.getCreatedBy().equals(user.getId())));
+            boolean editable = e.getSource() == CalendarEventSource.ADMIN_EVENT && canEdit(e, user, admin, ledDepts);
             CalendarDtos.EventResponse event = CalendarDtos.EventResponse.fromEvent(e, editable);
             String hiddenTitle = e.getLeaveRequestId() != null ? hiddenTitles.get(e.getLeaveRequestId()) : null;
             result.add(hiddenTitle != null ? event.withHiddenType(hiddenTitle) : event);
@@ -223,12 +223,26 @@ public class CalendarService {
         if (event.getSource() != CalendarEventSource.ADMIN_EVENT) {
             throw new BusinessException(ErrorCode.CONFLICT, "휴가/공휴일 일정은 직접 수정할 수 없습니다.");
         }
-        boolean allowed = isAdmin(user)
-                || (event.getCreatedBy() != null && event.getCreatedBy().equals(user.getId()));
-        if (!allowed) {
+        boolean admin = isAdmin(user);
+        if (!canEdit(event, user, admin, admin ? Set.of() : ledDeptIds(user.getId()))) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         return event;
+    }
+
+    /**
+     * 등록 일정을 고치거나 지울 수 있는지. 부서 일정은 지금 그 부서를 맡은 팀장(상위 부서 팀장 포함)과 관리자만:
+     * 등록 검사({@link #authorizeScope})와 같은 기준이라, 만든 사람이라도 그 부서를 더 맡지 않으면 못 고친다(오류 분석 L12).
+     * 전사·개인 일정은 관리자와 만든 사람.
+     */
+    private static boolean canEdit(CalendarEvent e, UserPrincipal user, boolean admin, Set<Long> ledDepts) {
+        if (admin) {
+            return true;
+        }
+        if (e.getScope() == CalendarEventScope.DEPARTMENT) {
+            return e.getDepartmentId() != null && ledDepts.contains(e.getDepartmentId());
+        }
+        return e.getCreatedBy() != null && e.getCreatedBy().equals(user.getId());
     }
 
     /** 일정 추가·변경·삭제 알림·메일에 쓰는 내용(받는 사람은 범위로 정해진다). */
@@ -266,10 +280,15 @@ public class CalendarService {
 
     /**
      * 일정 scope 등록/수정 권한 검증.
-     * - 관리자: 모든 scope 허용
-     * - 팀장 등 비관리자: 전사(COMPANY) 금지, 부서(DEPARTMENT)는 본인이 리드하는 부서(하위 포함)만, 개인(PERSONAL) 허용
+     * - 개인(PERSONAL): 누구도 등록·변경할 수 없다. 화면에 없는 선택지이고, 저장해도 본인 표시에 쓰는 employeeId 를
+     *   채우지 않아 본인에게조차 보이지 않는다(오류 분석 L11).
+     * - 관리자: 전사·부서 허용
+     * - 팀장 등 비관리자: 전사(COMPANY) 금지, 부서(DEPARTMENT)는 본인이 리드하는 부서(하위 포함)만
      */
     private void authorizeScope(UserPrincipal user, CalendarEventScope scope, Long departmentId) {
+        if (scope == CalendarEventScope.PERSONAL) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "개인 일정은 등록할 수 없습니다. 전사 또는 부서 일정을 골라 주세요.");
+        }
         if (isAdmin(user)) {
             return;
         }
@@ -282,7 +301,7 @@ public class CalendarService {
                             "담당(하위 포함) 부서의 일정만 등록할 수 있습니다.");
                 }
             }
-            case PERSONAL -> { /* 개인 일정은 허용 */ }
+            case PERSONAL -> { /* 위에서 막았다 */ }
         }
     }
 

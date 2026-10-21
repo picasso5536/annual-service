@@ -22,12 +22,18 @@ import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -368,10 +374,67 @@ class LeaveGrantServicePeriodTest {
         when(balanceService.getOrCreate(eq(11L), anyInt())).thenThrow(new IllegalStateException("잔액 충돌"));
 
         assertThatThrownBy(() -> service.grantCurrentPeriods())
-                .isInstanceOf(BusinessException.class)
+                .isInstanceOfSatisfying(LeaveGrantService.PartialFailure.class, ex -> {
+                    assertThat(ex.granted()).isEqualTo(1);
+                    assertThat(ex.failed()).containsExactly("김실패");
+                })
                 .hasMessage("연차 부여: 1명 부여, 1명 실패(김실패)");
 
         assertThat(잔액(지금_기간).getGranted()).isEqualByComparingTo("16");
+    }
+
+    @Test
+    void 연도를_정한_전_직원_부여도_한_명이_실패하면_나머지는_부여하고_실패한_직원을_알린다() {
+        Employee 다른 = Employee.builder().email("other@company.com").passwordHash("h").name("김실패").hireDate(입사).build();
+        ReflectionTestUtils.setField(다른, "id", 11L);
+        when(employeeRepository.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(다른, 직원));
+        when(balanceService.getOrCreate(eq(11L), anyInt())).thenThrow(new IllegalStateException("잔액 충돌"));
+
+        assertThatThrownBy(() -> service.grantAll(지금_기간))
+                .isInstanceOfSatisfying(LeaveGrantService.PartialFailure.class, ex -> {
+                    assertThat(ex.granted()).isEqualTo(1);
+                    assertThat(ex.failed()).containsExactly("김실패");
+                });
+
+        assertThat(잔액(지금_기간).getGranted()).isEqualByComparingTo("16");
+    }
+
+    @Test
+    void 부여가_돌고_있으면_수동_실행은_기다리지_않고_409로_안내한다() throws Exception {
+        CompletableFuture<Throwable> 다른_관리자 = new CompletableFuture<>();
+
+        service.exclusive(() -> {
+            Thread t = new Thread(() -> {
+                try {
+                    service.exclusive(() -> service.grantAll(지금_기간));
+                    다른_관리자.complete(null);
+                } catch (RuntimeException ex) {
+                    다른_관리자.complete(ex);
+                }
+            });
+            t.start();
+            return 다른_관리자.join();
+        });
+
+        assertThat(다른_관리자.get()).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(ex.getErrorCode().status().value()).isEqualTo(409);
+            assertThat(ex.getMessage()).isEqualTo(LeaveGrantService.ALREADY_RUNNING);
+        });
+        assertThat(balances).as("겹친 실행은 아무것도 고치지 않는다").isEmpty();
+    }
+
+    @Test
+    void 매일_배치는_수동_실행이_끝날_때까지_기다렸다가_부여한다() throws Exception {
+        CompletableFuture<Integer> 배치 = new CompletableFuture<>();
+
+        service.exclusive(() -> {
+            new Thread(() -> 배치.complete(service.grantCurrentPeriods())).start();
+            assertThatThrownBy(() -> 배치.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            return 0;
+        });
+
+        assertThat(배치.get(5, TimeUnit.SECONDS)).isEqualTo(1);
     }
 
     @Test
@@ -401,6 +464,23 @@ class LeaveGrantServicePeriodTest {
                     });
         }
         assertThat(balances).isEmpty();
+    }
+
+    @Test
+    void 전_직원_부여의_올해는_넣은_시계의_한국_날짜로_정한다() {
+        // 2027-01-01 00:30 한국 시각(UTC 로는 아직 2026-12-31)
+        Clock 새해_새벽 = Clock.fixed(Instant.parse("2026-12-31T15:30:00Z"), ZoneId.of("Asia/Seoul"));
+        LeavePeriodCalculator periods = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                com.company.leave.leave.accrual.ServiceAwardLookup.NONE, 새해_새벽);
+        LeaveGrantService 새해 = new LeaveGrantService(employeeRepository, balanceRepository, balanceService, periods,
+                policyService, requestRepository, transactionManager, 새해_새벽);
+        입사일(LocalDate.of(2020, 1, 1)); // 2027년 기간이 한국 날짜로 오늘 시작
+
+        assertThat(새해.grantAll(2027)).isEqualTo(1);
+        assertThat(잔액(2027).getGranted()).as("근속 7년").isEqualByComparingTo("18");
+        assertThatThrownBy(() -> 새해.grantAll(2028))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getMessage()).contains("올해(2027년)"));
     }
 
     @Test

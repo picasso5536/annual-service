@@ -13,11 +13,15 @@ import QueryError from "@/components/QueryError";
 import { useServerForm } from "@/lib/useServerForm";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 
+const sortedIds = (ids: Iterable<number>) => [...ids].sort((a, b) => a - b);
+
 /**
  * 개인 설정 › 휴가 메일 참조. 내 휴가가 승인·등록되거나 취소가 확정되면(캘린더가 바뀌는 일) 고른 사람에게 안내 메일이 간다.
  * 아무도 고르지 않으면 재직자 전체에게 간다(서버 규칙, docs/decisions/2026-10-20-auto-approval-and-mail-cc.md 2장).
  * 고르는 모양은 리포트 › 연차현황표와 같다(DepartmentPersonPicker): 부서를 체크하면 그 부서(하위 포함) 사람이 함께 체크된다.
  * 저장하는 것은 사람 목록뿐이다(부서는 고르는 도구). 입력은 고른 사람 ID 목록이고 useServerForm·useUnsavedChanges 를 쓴다.
+ * ID 목록은 늘 오름차순으로 둔다: useServerForm 은 JSON 으로 비교해서, 순서만 다르면(뺐다가 다시 체크, 서버가 이름순으로
+ * 돌려줌) 같은 사람들인데도 "저장하지 않은 변경"으로 보였다(오류 분석 L10).
  */
 export default function MailCcCard() {
   const { toast } = useToast();
@@ -26,7 +30,7 @@ export default function MailCcCard() {
   const candidates = useQuery({ queryKey: ["mailCc", "candidates"], queryFn: employeeApi.mailCcCandidates });
   const { data: tree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
   const { form, setForm, dirty, changedElsewhere, reload, reset } = useServerForm(
-    mine.data ? mine.data.map((p) => p.id) : undefined,
+    mine.data ? sortedIds(mine.data.map((p) => p.id)) : undefined,
   );
   /** 체크한 부서(저장하지 않음, 사람을 함께 고르는 도구) */
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
@@ -47,7 +51,7 @@ export default function MailCcCard() {
   const save = useMutation({
     mutationFn: (ids: number[]) => employeeApi.saveMyMailCc(ids),
     onSuccess: (saved, sent) => {
-      reset(saved.map((p) => p.id), sent);
+      reset(sortedIds(saved.map((p) => p.id)), sent);
       qc.setQueryData(["mailCc", "mine"], saved);
       toast({
         title: "휴가 메일 참조를 저장했습니다.",
@@ -68,13 +72,8 @@ export default function MailCcCard() {
   });
 
   const selected = useMemo(() => new Set(form ?? []), [form]);
-  /** 입력은 배열로 두되 고른 순서를 지킨다(새로 체크한 사람은 뒤에) */
-  const setSelected = (next: Set<number>) =>
-    setForm((ids) => {
-      if (!ids) return ids;
-      const kept = ids.filter((id) => next.has(id));
-      return [...kept, ...[...next].filter((id) => !kept.includes(id))];
-    });
+  /** 입력은 오름차순 ID 배열(순서로 변경 여부가 바뀌지 않게) */
+  const setSelected = (next: Set<number>) => setForm((ids) => (ids ? sortedIds(next) : ids));
   const togglePerson = (id: number) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);

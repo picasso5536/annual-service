@@ -163,6 +163,9 @@ public class EmployeeService {
         boolean wasTeamLead = DepartmentLeadSync.isActiveTeamLead(employee);
 
         if (!system) {
+            if (!req.email().equals(employee.getEmail())) {
+                passwordResetService.revokeUnused(employee.getId()); // 예전 주소로 간 재설정 링크는 무효
+            }
             employee.changeEmail(req.email());
         }
         employee.updateProfile(req.name(), req.position(), req.phone());

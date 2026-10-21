@@ -82,7 +82,7 @@ class HolidayControllerAccessTest {
             authenticate(Set.of(role));
             mvc.perform(post("/api/holidays/sync").param("year", "2026")).andExpect(status().isForbidden());
         }
-        verify(syncService, never()).sync(anyInt());
+        verify(syncService, never()).syncManually(anyInt());
     }
 
     @Test
@@ -91,7 +91,7 @@ class HolidayControllerAccessTest {
             authenticate(Set.of(role));
             mvc.perform(post("/api/holidays/sync").param("year", "2026")).andExpect(status().isOk());
         }
-        verify(syncService, times(2)).sync(2026);
+        verify(syncService, times(2)).syncManually(2026);
     }
 
     private void authenticate(Set<Role> roles) {
