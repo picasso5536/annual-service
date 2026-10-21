@@ -219,6 +219,13 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 낮에 화면 전체를 막는 방법은 쓰지 않는다(사용자 결정, 2026-10-21). 막는 것은 복원과 작업 사이뿐이다.
   - "실행 중" 숫자는 서버 메모리에 있다. 서버를 여러 대로 늘리면 DB 잠금 방식으로 바꿔야 한다.
   - 코드: `backup/MaintenanceMode.tryStartJob`·`runDataJob`·`awaitJobsIdle`, `JobRunRecorder.DATA_JOBS`, `RestoreService.awaitDataJobs`
+- **연차 부여는 한 번에 하나만 돈다**(2026-10-21 오류 분석 M5). 01:00 작업과 수동 부여가 같은 잔액 행을 함께 고치다 500 이 났다.
+  - 수동 부여(전체·연도·직원)는 이미 부여가 돌고 있으면 기다리지 않고 409 "연차 부여·재계산이 이미 실행 중입니다…"로 돌려준다. 자동화 탭의 "실행 중" 기록을 덮어쓰기 전에 돌려준다.
+  - 01:00 작업·복원 뒤 재계산은 앞 실행이 끝날 때까지 기다렸다가 한다(같은 일이라 결과가 같다).
+  - 연도를 정한 전 직원 부여도 매일 작업처럼 직원마다 따로 커밋한다(전에는 한 트랜잭션이라 한 명 실패로 전부 되돌아가 500).
+  - 일부 직원만 실패하면 자동화 탭에는 실패("연차 부여: N명 부여, M명 실패(이름…)")로 남고, 수동 실행 응답은 200 + `failed`(실패한 직원 이름)다. 화면은 "N명 부여, M명 실패"를 빨간 안내로 띄운다.
+  - 잠금은 서버 메모리(`ReentrantLock`)라 서버 한 대 기준이다.
+  - 코드: `LeaveGrantService.exclusive`·`grantCurrentPeriods`·`PartialFailure`, `LeaveAdminController`. 테스트: `LeaveGrantServicePeriodTest`(409, 배치가 기다림, 일부 실패), `LeaveAdminControllerTest`
 - **끝나지 않은 "실행 중" 기록은 "중단됨"으로 바꾼다**(오류 분석 L5): 서버가 뜰 때(그 서버가 뜨기 전에 시작한 것)와 복원이 끝난 직후. 서버가 작업 도중 꺼졌거나, 자동 백업 파일(백업하는 동안 "실행 중"이 들어 있다)로 복원하면 자동화 탭에 "실행 중"이 계속 남았다. 코드: `JobRunRecorder.markInterrupted`·`onStartup`
 - **새 작업을 만들면** `JobRunRecorder` 로 감싸고 자동화 탭(`AutomationService`)에 등록한다. 연차 숫자를 바꾸는 작업이면 `DATA_JOBS` 에도 넣는다.
 

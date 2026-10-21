@@ -83,6 +83,8 @@ class SystemAdminManagementAccessTest {
         reports = mock(LeaveReportService.class);
         audit = mock(AuditService.class);
         grants = mock(LeaveGrantService.class);
+        // 겹침 잠금은 그대로 통과시킨다(잠금 자체는 LeaveGrantServicePeriodTest)
+        when(grants.exclusive(any())).thenAnswer(inv -> inv.<java.util.function.Supplier<?>>getArgument(0).get());
         automation = mock(AutomationService.class);
         context.registerBean(EmployeeService.class, () -> employees);
         context.registerBean(EmployeeExcelService.class, () -> mock(EmployeeExcelService.class));

@@ -160,7 +160,16 @@ function PolicyTab() {
   const grant = useMutation({
     mutationFn: () => leaveAdminApi.grantAll(),
     onSuccess: (r) => {
-      toast({ title: `${r.granted}명 연차 부여/재계산 완료`, variant: "success" });
+      if (r.failed.length > 0) {
+        // 나머지는 부여됐다. 실패한 직원은 다음 01:00 작업이 다시 맞춘다(자동화 탭에도 실패로 남는다)
+        toast({
+          title: `${r.granted}명 부여, ${r.failed.length}명 실패`,
+          description: `실패: ${r.failed.join(", ")}. 잠시 뒤 다시 실행하거나 다음 01:00 작업을 기다려 주세요.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: `${r.granted}명 연차 부여/재계산 완료`, variant: "success" });
+      }
       invalidateLeaveData(qc);
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
