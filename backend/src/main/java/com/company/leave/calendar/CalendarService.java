@@ -12,6 +12,8 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.mail.AnnouncementMailTemplates.Change;
 import com.company.leave.notification.AnnouncementMessenger;
@@ -20,12 +22,15 @@ import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,16 +43,56 @@ public class CalendarService {
     private final LeaveRequestService leaveRequestService;
     private final AnnouncementMessenger announcementMessenger;
 
+    /** 등록 일정의 등록자 이름 조회용. 없으면(단위 테스트) 이름을 비워 둔다 */
+    private final EmployeeRepository employeeRepository;
+
     public CalendarService(CalendarEventRepository eventRepository,
                            HolidayRepository holidayRepository,
                            DepartmentRepository departmentRepository,
                            LeaveRequestService leaveRequestService,
                            AnnouncementMessenger announcementMessenger) {
+        this(eventRepository, holidayRepository, departmentRepository, leaveRequestService, announcementMessenger,
+                null);
+    }
+
+    @Autowired
+    public CalendarService(CalendarEventRepository eventRepository,
+                           HolidayRepository holidayRepository,
+                           DepartmentRepository departmentRepository,
+                           LeaveRequestService leaveRequestService,
+                           AnnouncementMessenger announcementMessenger,
+                           EmployeeRepository employeeRepository) {
         this.eventRepository = eventRepository;
         this.holidayRepository = holidayRepository;
         this.departmentRepository = departmentRepository;
         this.leaveRequestService = leaveRequestService;
         this.announcementMessenger = announcementMessenger;
+        this.employeeRepository = employeeRepository;
+    }
+
+    /**
+     * 등록 일정(관리자·팀장이 만든 일정)의 등록자 이름: 직원 ID → 이름. 캘린더에서 마우스를 올리면 보인다
+     * (2026-10-21 사용자 요청). 휴가·공휴일은 해당 없음. 퇴사한 직원도 이름은 그대로 보인다.
+     */
+    private Map<Long, String> creatorNames(Collection<CalendarEvent> events) {
+        if (employeeRepository == null) {
+            return Map.of();
+        }
+        Set<Long> ids = events.stream()
+                .filter(e -> e.getSource() == CalendarEventSource.ADMIN_EVENT && e.getCreatedBy() != null)
+                .map(CalendarEvent::getCreatedBy)
+                .collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return employeeRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Employee::getId, Employee::getName, (a, b) -> a));
+    }
+
+    /** 등록 일정이면 등록자 이름, 휴가·공휴일 등은 null(휴가는 등록자가 아니라 휴가를 낸 사람이 제목에 있다). */
+    private static String creatorOf(CalendarEvent e, Map<Long, String> creators) {
+        return e.getSource() == CalendarEventSource.ADMIN_EVENT && e.getCreatedBy() != null
+                ? creators.get(e.getCreatedBy()) : null;
     }
 
     /** 기간 내 사용자가 볼 수 있는 모든 일정(휴가/관리자이벤트/공휴일). */
@@ -66,9 +111,10 @@ public class CalendarService {
                 .map(CalendarEvent::getLeaveRequestId)
                 .toList());
         Set<Long> ledDepts = admin ? Set.of() : ledDeptIds(user.getId());
+        Map<Long, String> creators = creatorNames(visible);
         for (CalendarEvent e : visible) {
             boolean editable = e.getSource() == CalendarEventSource.ADMIN_EVENT && canEdit(e, user, admin, ledDepts);
-            CalendarDtos.EventResponse event = CalendarDtos.EventResponse.fromEvent(e, editable);
+            CalendarDtos.EventResponse event = CalendarDtos.EventResponse.fromEvent(e, editable, creatorOf(e, creators));
             String hiddenTitle = e.getLeaveRequestId() != null ? hiddenTitles.get(e.getLeaveRequestId()) : null;
             result.add(hiddenTitle != null ? event.withHiddenType(hiddenTitle) : event);
         }
@@ -86,9 +132,12 @@ public class CalendarService {
     public CalendarDtos.DayDetail getDay(LocalDate date, UserPrincipal user) {
         boolean admin = isAdmin(user);
         Set<Long> myDepts = visibleDeptIds(user, admin);
-        List<CalendarDtos.DayEvent> events = eventRepository.findBetween(date, date).stream()
+        List<CalendarEvent> dayEvents = eventRepository.findBetween(date, date).stream()
                 .filter(e -> e.getSource() == CalendarEventSource.ADMIN_EVENT && isVisible(e, user, admin, myDepts))
-                .map(CalendarDtos.DayEvent::from)
+                .toList();
+        Map<Long, String> creators = creatorNames(dayEvents);
+        List<CalendarDtos.DayEvent> events = dayEvents.stream()
+                .map(e -> CalendarDtos.DayEvent.from(e, creatorOf(e, creators)))
                 .toList();
         List<String> holidayNames = holidayRepository.findByDateBetweenOrderByDateAsc(date, date).stream()
                 .map(Holiday::getName)

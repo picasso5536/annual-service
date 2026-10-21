@@ -245,6 +245,55 @@ class CalendarServiceVisibilityTest {
         }
     }
 
+    @Nested
+    @DisplayName("등록자 이름")
+    class 등록자_이름 {
+
+        private final com.company.leave.employee.repository.EmployeeRepository employees =
+                org.mockito.Mockito.mock(com.company.leave.employee.repository.EmployeeRepository.class);
+
+        @BeforeEach
+        void 직원_목록() {
+            service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees);
+            Employee 등록한_동료 = Employee.builder().email("c@company.com").name("김동료").build();
+            ReflectionTestUtils.setField(등록한_동료, "id", COLLEAGUE);
+            lenient().when(employees.findAllById(org.mockito.ArgumentMatchers.anyIterable()))
+                    .thenReturn(List.of(등록한_동료));
+            lenient().when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of());
+        }
+
+        @Test
+        void 등록_일정에는_등록한_사람_이름이_들어가고_휴가_일정과_공휴일에는_없다() {
+            CalendarEvent 휴가 = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
+                    .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.LEAVE_REQUEST).createdBy(COLLEAGUE).build();
+            ReflectionTestUtils.setField(휴가, "id", 9L);
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(내부서, 휴가));
+            when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of(holiday(1L, DAY, "추석")));
+
+            List<CalendarDtos.EventResponse> result = service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.EMPLOYEE));
+
+            assertThat(result).extracting(CalendarDtos.EventResponse::id, CalendarDtos.EventResponse::createdByName)
+                    .containsExactly(tuple("E2", "김동료"), tuple("E9", null), tuple("H1", null));
+        }
+
+        @Test
+        void 날짜_상세의_등록_일정에도_등록한_사람_이름이_들어간다() {
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(내부서));
+
+            CalendarDtos.DayDetail detail = service.getDay(DAY, employee(ME, MY_DEPT, Role.EMPLOYEE));
+
+            assertThat(detail.events()).extracting(CalendarDtos.DayEvent::createdByName).containsExactly("김동료");
+        }
+
+        @Test
+        void 등록한_사람을_찾지_못하면_이름은_비워_둔다() {
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(전사)); // 등록자 ME 는 직원 목록에 없다
+
+            assertThat(service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.EMPLOYEE)))
+                    .extracting(CalendarDtos.EventResponse::createdByName).containsExactly((String) null);
+        }
+    }
+
     private static CalendarEvent event(Long id, CalendarEventScope scope, Long departmentId, Long employeeId,
                                        Long createdBy) {
         CalendarEvent e = CalendarEvent.builder().title("일정" + id).startDate(DAY).endDate(DAY).scope(scope)

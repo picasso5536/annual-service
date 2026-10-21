@@ -15,6 +15,8 @@ export interface CalendarEventDto {
   /** 휴가 일정이면 휴가를 낸 직원, 그 외 null */
   employeeId: number | null;
   editable: boolean;
+  /** 등록 일정이면 등록한 사람 이름(마우스를 올리면 보임), 그 외·못 찾으면 null */
+  createdByName: string | null;
 }
 
 export interface CalendarEventInput {
@@ -54,6 +56,8 @@ export interface DayEventDto {
   end: string;
   scope: "COMPANY" | "DEPARTMENT" | "PERSONAL";
   colorHex: string;
+  /** 등록한 사람 이름(못 찾으면 null) */
+  createdByName: string | null;
 }
 
 export interface DayDetailDto {

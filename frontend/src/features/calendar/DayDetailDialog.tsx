@@ -180,7 +180,11 @@ export default function DayDetailDialog({
                     </li>
                   ))}
                   {events.map((e) => (
-                    <li key={e.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <li
+                      key={e.id}
+                      className="flex items-center gap-3 px-3 py-2 text-sm"
+                      title={e.createdByName ? `${e.title}\n등록: ${e.createdByName}` : e.title}
+                    >
                       <span
                         className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: e.colorHex }}
