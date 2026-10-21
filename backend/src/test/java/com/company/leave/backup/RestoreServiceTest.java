@@ -43,6 +43,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 복원 순서와 실패 처리(pg 도구는 가짜). 실제 DB 로 복원하는 확인은 {@link RestoreIntegrationTest}.
+ *
+ * <p>순서: 파일 확인 → 점검 모드 → 실행 중인 연차 부여·공휴일 동기화 기다림(최대 1분, BUG-H4) → 복원 전 백업 → 한 트랜잭션 복원
+ * → Flyway → 세션 삭제 → 감사 기록·복원 이벤트·안내. 실패 안내에는 도구 출력·서버 경로를 싣지 않는다(SEC-L13).
+ * 근거: docs/developer/developer-guide.md 7장(복원과 데이터 작업이 동시에 돌지 않음)·8장 "복원".
  */
 @DisplayName("복원 순서와 실패 처리")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -68,6 +72,10 @@ class RestoreServiceTest {
     private final List<String> calls = new ArrayList<>();
     private int psqlExit = 0;
 
+    /**
+     * 체크섬이 맞는 V8 자동 백업 하나, 실행한 도구와 그때 점검 모드였는지를 calls 에 적는 가짜 도구,
+     * 세션 3개를 지우는 DB, 이 앱 버전 "9" 로 복원 서비스를 만든다.
+     */
     @BeforeEach
     void setUp() throws Exception {
         file = Files.writeString(dir.resolve(NAME), "PGDMP");
@@ -102,26 +110,34 @@ class RestoreServiceTest {
                 messenger, events);
     }
 
+    // 복원 전 백업을 점검 모드 전에 뜨면 그 사이 저장된 신청이 백업에도 복원 결과에도 없게 된다.
+    // 한 트랜잭션·오류 시 즉시 중단이어야 반만 복원된 DB 가 생기지 않는다.
     @Test
     void 확인_뒤_점검_모드에서_복원_전_백업을_만들고_한_트랜잭션으로_복원한다() {
+        // when: 백업 폴더의 파일로 복원
         RestoreService.Result result = service.restore(NAME, Source.BACKUP, 1L, "관리자");
 
-        // 복원 전 백업은 점검 모드로 새 요청을 막은 뒤에 뜬다: 그 사이 저장된 것도 백업에 남는다
+        // then: 복원 전 백업은 점검 모드로 새 요청을 막은 뒤에 뜬다: 그 사이 저장된 것도 백업에 남는다
         assertThat(calls).containsExactly(
                 "pg_restore --list, maintenance=false",
                 "pre-restore backup, maintenance=true",
                 "pg_restore, maintenance=true",
                 "psql, maintenance=true");
+        // then: 끝나면 점검 모드가 풀리고, 결과에 버전 8 → 9·마이그레이션 1개·세션 3개, psql 은 한 트랜잭션·오류 시 중단, 비밀번호는 환경변수로
         assertThat(maintenance.isActive()).isFalse();
         assertThat(result).isEqualTo(new RestoreService.Result(NAME, PRE, "8", "9", 1, 3));
         verify(backups).runTool(argThat(cmd -> cmd.contains("--single-transaction") && cmd.contains("ON_ERROR_STOP=1")
                 && !String.join(" ", cmd).contains("pw")), eq(Map.of("PGPASSWORD", "pw")), any(Duration.class));
     }
 
+    // 옛 표 구조로 앱이 돌지 않게 마이그레이션이 먼저다. 세션을 지워 백업 시점 로그인을 끊고, 복원된 DB 에 감사 기록을 남긴 뒤
+    // 복원 이벤트(자동 백업 재예약·연차 재계산 등)와 안내를 보낸다.
     @Test
     void 복원한_뒤_마이그레이션_세션_삭제_감사_로그_알림_순서로_처리한다() {
+        // when: 복원
         service.restore(NAME, Source.BACKUP, 1L, "관리자");
 
+        // then: 마이그레이션 → 세션 삭제 → 성공 감사 기록(파일·복원 전 백업·버전) → 복원 이벤트 → 안내 순서
         InOrder order = inOrder(migrator, jdbc, audit, events, messenger);
         order.verify(migrator).migrate();
         order.verify(jdbc).update("DELETE FROM spring_session");
@@ -132,18 +148,21 @@ class RestoreServiceTest {
         order.verify(messenger).restored("관리자", NAME, BACKUP_AT, PRE);
     }
 
+    // BUG-H4: 연차 부여 도중 복원하면 작업이 복원 전에 읽은 직원·정책으로 복원된 DB 에 계속 써서 엉뚱한 부여·소멸이 생겼다.
     @Test
     void 연차_부여가_도는_중이면_끝날_때까지_기다리다가_안_끝나면_복원하지_않는다() {
+        // given: 연차 부여가 실행 중이고, 기다리는 시간은 1분 대신 0.2초
         assertThat(maintenance.tryStartJob()).isTrue(); // 01:00 연차 부여가 도는 중
         service.jobWait = Duration.ofMillis(200);
 
+        // when & then: 끝나지 않아 "자동 작업 실행 중"으로 거절
         assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_IN_PROGRESS);
                     assertThat(e.getMessage()).contains("자동 작업(연차 부여·공휴일 동기화)이 실행 중");
                 });
 
-        // 복원 전 백업도 복원도 하지 않았고 점검 모드는 풀렸다. 실패는 감사 기록에 남는다
+        // then: 복원 전 백업도 복원도 하지 않았고 점검 모드는 풀렸다. 실패는 감사 기록에 남는다
         assertThat(calls).containsExactly("pg_restore --list, maintenance=false");
         assertThat(maintenance.isActive()).isFalse();
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
@@ -151,8 +170,10 @@ class RestoreServiceTest {
         maintenance.jobFinished();
     }
 
+    // 실행 중인 작업이 있다고 바로 거절하면 01:00 근처에는 복원할 수 없다. 기다려서 끝나면 이어서 복원한다(BUG-H4).
     @Test
     void 연차_부여가_기다리는_동안_끝나면_그대로_복원한다() {
+        // given: 연차 부여 실행 중, 0.3초 뒤에 끝남
         assertThat(maintenance.tryStartJob()).isTrue();
         Thread.ofVirtual().start(() -> {
             try {
@@ -163,61 +184,78 @@ class RestoreServiceTest {
             maintenance.jobFinished();
         });
 
+        // when: 복원
         RestoreService.Result result = service.restore(NAME, Source.BACKUP, 1L, "관리자");
 
+        // then: 거절되지 않고 복원 전 백업까지 만들어 끝까지 복원했다
         assertThat(result.preRestoreFile()).isEqualTo(PRE);
     }
 
+    // 반대 방향도 막아야 한다: 복원이 시작된 뒤 01:00 이 되어 연차 부여가 시작되면 같은 문제가 생긴다(BUG-H4).
     @Test
     void 복원하는_동안에는_연차_부여를_새로_시작할_수_없다() {
+        // given: 복원 도중(마이그레이션 단계)에 연차 부여 시작을 시도해 결과를 적어 둠
         when(migrator.migrate()).thenAnswer(i -> {
             calls.add("job start allowed=" + maintenance.tryStartJob());
             return 1;
         });
 
+        // when: 복원
         service.restore(NAME, Source.BACKUP, 1L, "관리자");
 
+        // then: 복원 중에는 시작이 거절됐고, 끝난 뒤에는 시작할 수 있다
         assertThat(calls).contains("job start allowed=false");
         assertThat(maintenance.tryStartJob()).as("복원이 끝나면 다시 시작할 수 있다").isTrue();
         maintenance.jobFinished();
     }
 
+    // 실패한 채 점검 모드가 남으면 앱 전체가 503 으로 멈춘다. 되돌릴 파일 이름을 알려 줘야 관리자가 바로 되돌린다.
     @Test
     void 복원_중간에_실패하면_점검_모드를_풀고_복원_전_백업을_안내하며_실패를_기록한다() {
+        // given: psql 이 종료 코드 3과 DB 역할 이름이 든 출력으로 실패
         psqlExit = 3;
 
+        // when & then: BACKUP_RESTORE_FAILED, 안내에는 복원 전 백업 파일 이름만
         assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_RESTORE_FAILED);
                     assertThat(e.getMessage()).isEqualTo(
                             "복원에 실패했습니다. 복원 전 백업(" + PRE + ")으로 되돌릴 수 있습니다.");
                 });
+        // then: 점검 모드는 풀렸고, 마이그레이션·복원 완료 안내는 하지 않았다
         assertThat(maintenance.isActive()).isFalse();
         verify(migrator, never()).migrate();
         verify(messenger, never()).restored(anyString(), anyString(), any(), anyString());
-        // 이벤트 로그에는 종료 코드만. psql 출력(DB 역할·호스트 등)은 서버 로그에만 남긴다(보안 점검 L13)
+        // then: 이벤트 로그에는 종료 코드만. psql 출력(DB 역할·호스트 등)은 서버 로그에만 남긴다(SEC-L13)
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
                 argThat(d -> d.contains("psql 종료 코드 3") && !d.contains("does not exist") && !d.contains("more")),
                 eq(false));
         assertThat(dir.toFile().list()).containsExactly(NAME); // 임시 SQL 파일 정리
     }
 
+    // 파일이 깨졌거나 바뀌었으면 복원 전에 알아야 한다. 확인 단계에서 거절하면 점검 모드·복원 전 백업 비용도 들지 않는다.
     @Test
     void 체크섬이_다르면_복원_전_백업도_만들지_않고_거부한다() throws Exception {
+        // given: 정보 파일을 만든 뒤 백업 파일 내용이 바뀜
         Files.writeString(file, "PGDMP-changed");
 
+        // when & then: BACKUP_CHECKSUM_MISMATCH
         assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_CHECKSUM_MISMATCH));
+        // then: 도구를 하나도 실행하지 않았고, 실패는 감사 기록에 남는다
         assertThat(calls).isEmpty();
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null), anyString(), eq(false));
     }
 
+    // 이 앱이 모르는 마이그레이션이 적용된 표 구조는 앱이 다룰 수 없다. 버전 숫자를 문구에 넣어 원인을 알게 한다.
     @Test
     void 더_새_버전에서_만든_백업은_거부한다() throws Exception {
+        // given: 정보 파일의 DB 버전이 10(이 앱은 9)
         when(backups.readInfo(file)).thenReturn(Optional.of(new BackupInfo(NAME, BACKUP_AT.toString(), "auto", "10", 5,
                 BackupService.sha256(file))));
 
+        // when & then: BACKUP_NEWER_VERSION, 두 버전을 함께 안내
         assertThatThrownBy(() -> service.check(NAME, Source.BACKUP))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_NEWER_VERSION);
@@ -225,9 +263,10 @@ class RestoreServiceTest {
                 });
     }
 
+    // 예전에는 지금 DB 버전과 비교해 "더 새 버전"으로 거부했다. 그러면 업그레이드에 실패한 DB 를 되돌릴 수 없었다.
     @Test
     void 지금_DB_보다_새_버전이어도_이_앱이_아는_버전이면_복원할_수_있다() throws Exception {
-        // 복원 뒤 DB 업그레이드가 실패해 DB 가 7에 머문 상황: 이 앱(9)으로 만든 복원 전 백업으로 되돌릴 수 있어야 한다
+        // given: 복원 뒤 DB 업그레이드가 실패해 DB 가 7에 머문 상황: 이 앱(9)으로 만든 복원 전 백업으로 되돌릴 수 있어야 한다
         DbVersionSource behind = new DbVersionSource() {
             @Override
             public String current() {
@@ -244,51 +283,67 @@ class RestoreServiceTest {
         when(backups.readInfo(file)).thenReturn(Optional.of(new BackupInfo(NAME, BACKUP_AT.toString(), "pre-restore",
                 "9", 5, BackupService.sha256(file))));
 
+        // when & then: 버전 9 백업이 확인을 통과한다
         assertThat(rollback.check(NAME, Source.BACKUP).dbVersion()).isEqualTo("9");
     }
 
+    // 체크섬을 확인하지 못했는데 확인한 것처럼 보이면 관리자가 깨진 파일을 믿고 복원할 수 있다.
     @Test
     void 정보_파일이_없으면_백업_안에서_버전을_읽고_체크섬은_확인하지_않은_것으로_보여_준다() {
+        // given: 정보 파일 없음, 덤프 안의 기록은 버전 7
         when(backups.readInfo(file)).thenReturn(Optional.empty());
         when(backups.dbVersionInDump(file)).thenReturn("7");
 
+        // when: 복원 전 확인
         RestoreService.Check check = service.check(NAME, Source.BACKUP);
 
+        // then: 버전 7 → 9, 체크섬 확인 안 함, 종류는 자동 백업
         assertThat(check.dbVersion()).isEqualTo("7");
         assertThat(check.currentVersion()).isEqualTo("9");
         assertThat(check.checksumVerified()).isFalse();
         assertThat(check.kind()).isEqualTo(Kind.AUTO);
     }
 
+    // 덤프 목록(pg_restore --list)조차 읽지 못하는 파일은 복원을 시작하기 전에 거른다.
     @Test
     void 깨진_파일은_올바른_백업_파일이_아니다() {
+        // given: pg_restore --list 가 실패
         doReturn(new BackupProcessRunner.Result(1, "pg_restore: error: not a valid archive")).when(backups)
                 .runTool(argThat(cmd -> cmd != null && cmd.contains("--list")), anyMap(), any(Duration.class));
 
+        // when & then: BACKUP_INVALID_FILE
         assertThatThrownBy(() -> service.check(NAME, Source.BACKUP))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE));
     }
 
+    // 되돌릴 길(복원 전 백업) 없이 DB 를 덮어쓰면 안 된다. 우리가 쓴 실패 문구(디스크 부족 등)는 그대로 보여 준다.
+    // 주의: 지금은 복원 전 백업을 점검 모드를 켠 뒤에 뜨므로 이름의 "점검 모드도 켜지 않고"는 옛 순서 기준이다.
     @Test
     void 복원_전_백업이_실패하면_점검_모드도_켜지_않고_복원하지_않는다() {
+        // given: 복원 전 백업이 "디스크 부족"으로 실패
         doThrow(new BusinessException(ErrorCode.BACKUP_FAILED, "디스크 부족")).when(backups).backup(Kind.PRE_RESTORE);
 
+        // when & then: BACKUP_RESTORE_FAILED, "복원 전 백업에 실패해 복원하지 않았습니다" 와 원인
         assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_RESTORE_FAILED);
                     assertThat(e.getMessage()).contains("복원 전 백업에 실패해 복원하지 않았습니다").contains("디스크 부족");
                 });
+        // then: 파일 확인 뒤로는 복원 도구를 실행하지 않았고 마이그레이션도 없다, 감사 기록은 남는다
         assertThat(calls).containsExactly("pg_restore --list, maintenance=false");
         verify(migrator, never()).migrate();
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null), anyString(), anyBoolean());
     }
 
+    // 라이브러리 오류 원문에는 서버 경로가 들어 있어 화면에 내보내지 않는다(SEC-L23 후속). 대신 관리자만 보는 감사 기록에는 남긴다.
     @Test
     void 복원_전_백업에서_예상하지_못한_오류가_나면_화면에는_일반_문구를_감사_기록에는_원인을_남긴다() {
+        // given: 서버 경로가 든 예상 못 한 예외로 복원 전 백업 실패
         doThrow(new IllegalStateException("C:\\app\\backups\\pre_restore.dump (액세스가 거부되었습니다)"))
                 .when(backups).backup(Kind.PRE_RESTORE);
 
+        // when & then: 화면 문구는 일반 안내뿐이고 경로가 없다
         assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_RESTORE_FAILED);
@@ -297,16 +352,19 @@ class RestoreServiceTest {
                             .doesNotContain("C:\\app");
                 });
         verify(migrator, never()).migrate();
-        // 관리자가 원인을 봐야 하므로 감사 기록에는 원문 그대로(사용자 결정 2026-10-20)
+        // then: 관리자가 원인을 봐야 하므로 감사 기록에는 원문 그대로(사용자 결정 2026-10-20)
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
                 argThat(detail -> detail.contains("C:\\app\\backups\\pre_restore.dump")), eq(false));
     }
 
+    // source 값은 URL 파라미터로 들어온다. 정해진 값(backup·import)만 받고 경로처럼 생긴 값은 거부해야 한다.
     @Test
     void 가져온_파일은_import_폴더에서_찾는다() {
+        // given: import 폴더에서 찾은 가져온 파일
         when(backups.resolveImport("old.dump")).thenReturn(file);
         when(backups.describe(file, true)).thenReturn(Optional.of(new BackupFile("old.dump", BACKUP_AT, 5, Kind.IMPORTED)));
 
+        // when & then: IMPORT 로 확인하면 가져온 파일 종류, "import"·없음은 각각 IMPORT·BACKUP, "../etc" 는 거부
         assertThat(service.check("old.dump", Source.IMPORT).kind()).isEqualTo(Kind.IMPORTED);
         assertThat(Source.of("import")).isEqualTo(Source.IMPORT);
         assertThat(Source.of(null)).isEqualTo(Source.BACKUP);

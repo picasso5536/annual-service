@@ -46,12 +46,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * AuthService#logout, #me 단위 테스트. (로그인은 AuthServiceLoginTest)
+ * 지키는 규칙: 로그아웃 버튼은 그 사람의 모든 기기 세션을 끊고(developer-guide 3장), 자동 로그아웃(10분 입력 없음)은
+ * 이 브라우저 세션만 끝낸다(developer-guide 2장). 내 정보(/api/auth/me)는 화면의 자동 로그아웃 시간도 함께 알려 준다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AuthService 로그아웃·내 정보")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AuthServiceLogoutTest {
 
+    // 공통 준비: 로그인한 직원의 ID
     private static final long EMPLOYEE_ID = 42L;
 
     @Mock
@@ -71,6 +74,7 @@ class AuthServiceLogoutTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
+    // 공통 준비: 목으로 만든 서비스(BCrypt 비용 4로 빠르게)와 로그아웃 요청·빈 응답
     @BeforeEach
     void setUp() {
         authService = new AuthService(authenticationManager, employeeRepository, auditService,
@@ -85,90 +89,122 @@ class AuthServiceLogoutTest {
         SecurityContextHolder.clearContext();
     }
 
+    // 이 브라우저의 세션과 인증 정보가 남으면 로그아웃 뒤에도 같은 요청 처리 안에서 로그인 사용자로 보인다.
     @Test
     void 로그아웃하면_현재_세션을_폐기하고_인증_정보를_비운다() {
+        // given: 세션이 있는 로그인 상태
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
         로그인된_상태(직원(false));
 
+        // when: 로그아웃한다
         authService.logout(request, response);
 
+        // then: 세션이 무효가 되고 인증 정보가 비워진다
         assertThat(session.isInvalid()).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
+    // 로그아웃 버튼은 휴대폰 등 다른 기기 로그인까지 끊는 것이 정한 동작이다(자동 로그아웃과 다름).
     @Test
     void 로그아웃하면_그_사람의_모든_기기_세션을_끊는다() {
+        // given: 로그인 상태
         로그인된_상태(직원(false));
 
+        // when: 로그아웃한다
         authService.logout(request, response);
 
+        // then: 그 직원의 세션을 모두 끊는다
         verify(sessionTerminator).terminateAll(EMPLOYEE_ID);
     }
 
+    // 로그아웃 뒤 남은 CSRF 토큰을 다음 사람이 이어 쓰지 않게 지운다.
     @Test
     void 로그아웃하면_CSRF_토큰_쿠키를_삭제한다() {
+        // given: CSRF 쿠키가 있는 로그인 상태
         request.setCookies(new Cookie("XSRF-TOKEN", "token"));
         로그인된_상태(직원(false));
 
+        // when: 로그아웃한다
         authService.logout(request, response);
 
+        // then: 응답에 XSRF-TOKEN 삭제 쿠키(Max-Age=0)가 있다
         Cookie csrfCookie = response.getCookie("XSRF-TOKEN");
         assertThat(csrfCookie).isNotNull();
         assertThat(csrfCookie.getMaxAge()).isZero();
     }
 
+    // 인증 API(/api/auth/*)는 공통 감사 기록(AuditAspect) 대신 AuthService 가 직접 남긴다. 여기서 빠지면 로그아웃이 이벤트 로그에 없다.
     @Test
     void 로그인_사용자의_로그아웃은_감사_로그를_남긴다() {
+        // given: 로그인 상태
         로그인된_상태(직원(false));
 
+        // when: 로그아웃한다
         authService.logout(request, response);
 
+        // then: 그 직원 ID·이름으로 LOGOUT 기록을 남긴다
         verify(auditService).record(eq(EMPLOYEE_ID), eq("테스트사원"), eq("LOGOUT"), eq("auth"), isNull(),
                 anyString(), eq(true));
     }
 
+    // 이미 끊긴 화면에서 로그아웃을 눌러도 500 이 나면 안 되고, 누구인지 모르는 기록을 남겨서도 안 된다.
     @Test
     void 로그인하지_않은_상태로_로그아웃해도_오류_없이_끝나고_감사_로그는_남기지_않는다() {
+        // given: 세션은 있지만 인증 정보가 없다
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
 
+        // when: 로그아웃한다
         authService.logout(request, response);
 
+        // then: 세션은 무효가 되고, 감사 기록·세션 일괄 종료는 없다
         assertThat(session.isInvalid()).isTrue();
         verifyNoInteractions(auditService, sessionTerminator);
     }
 
+    // 자리를 비운 PC 때문에 휴대폰 등 다른 기기에서 쓰던 로그인까지 끊으면 안 된다(developer-guide 2장).
     @Test
     void 자동_로그아웃은_이_브라우저의_세션만_끝내고_다른_기기_로그인은_남긴다() {
+        // given: 세션·CSRF 쿠키가 있는 로그인 상태
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
         request.setCookies(new Cookie("XSRF-TOKEN", "token"));
         로그인된_상태(직원(false));
 
+        // when: 자동 로그아웃한다
         authService.idleLogout(request, response);
 
+        // then: 이 브라우저 세션·인증·CSRF 쿠키만 지우고, 다른 기기 세션은 건드리지 않는다
         assertThat(session.isInvalid()).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(response.getCookie("XSRF-TOKEN").getMaxAge()).isZero();
         verifyNoInteractions(sessionTerminator);
+        // then: 자동 로그아웃 사유(10분)가 담긴 기록을 남긴다
         verify(auditService).record(eq(EMPLOYEE_ID), eq("테스트사원"), eq("LOGOUT"), eq("auth"), isNull(),
                 eq("자동 로그아웃(10분 동안 사용 없음)"), eq(true));
     }
 
+    // 서버 세션이 먼저 만료된 뒤 화면 타이머가 자동 로그아웃을 보내는 경우가 흔하다. 이때 오류 없이 끝나야 한다.
     @Test
     void 이미_세션이_끝난_뒤의_자동_로그아웃은_오류_없이_끝나고_감사_로그는_남기지_않는다() {
+        // when: 로그인 정보 없이 자동 로그아웃한다
         authService.idleLogout(request, response);
 
+        // then: 감사 기록·세션 종료가 없다
         verifyNoInteractions(auditService, sessionTerminator);
     }
 
+    // 화면은 이 응답으로 첫 로그인 비밀번호 변경 화면 이동과 자동 로그아웃 타이머를 정한다.
     @Test
     void 내_정보는_직원_ID로_조회하고_입사일과_비밀번호_변경_필요_여부를_포함한다() {
+        // given: 비밀번호 변경이 필요한 팀장 직원
         when(employeeRepository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(직원(true)));
 
+        // when: 내 정보를 조회한다
         MeResponse me = authService.me(EMPLOYEE_ID);
 
+        // then: ID·연락처·입사일·역할·비밀번호 변경 필요·자동 로그아웃 시간(600초)이 담긴다
         assertThat(me.id()).isEqualTo(EMPLOYEE_ID);
         assertThat(me.phone()).isEqualTo("010-1234-5678");
         assertThat(me.hireDate()).isEqualTo(LocalDate.of(2021, 7, 5));
@@ -177,10 +213,13 @@ class AuthServiceLogoutTest {
         assertThat(me.idleTimeoutSeconds()).isEqualTo(10 * 60);
     }
 
+    // 세션은 남았는데 직원 행이 없는 경우(복원 등) NullPointerException(500)이 아니라 정해진 오류로 끝나야 한다.
     @Test
     void 내_정보_조회_시_직원이_없으면_직원_없음_오류를_낸다() {
+        // given: 그 ID 의 직원이 없다
         when(employeeRepository.findById(any())).thenReturn(Optional.empty());
 
+        // when & then: EMPLOYEE_NOT_FOUND 로 거부된다
         assertThatThrownBy(() -> authService.me(EMPLOYEE_ID))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.EMPLOYEE_NOT_FOUND));
@@ -188,6 +227,7 @@ class AuthServiceLogoutTest {
 
     // --- 테스트 데이터 ---
 
+    // 재직 중인 팀장 직원(ID 42, 이름 "테스트사원", 입사 2021-07-05)을 만든다. 필요하면 비밀번호 변경 요구를 건다
     private Employee 직원(boolean passwordChangeRequired) {
         Employee employee = Employee.builder()
                 .email("user@company.com")
@@ -205,6 +245,7 @@ class AuthServiceLogoutTest {
         return employee;
     }
 
+    // 그 직원으로 로그인한 것처럼 SecurityContext 에 인증 정보를 넣는다
     private void 로그인된_상태(Employee employee) {
         UserPrincipal principal = UserPrincipal.from(employee);
         SecurityContext context = SecurityContextHolder.createEmptyContext();

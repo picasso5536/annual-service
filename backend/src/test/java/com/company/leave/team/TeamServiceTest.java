@@ -56,6 +56,8 @@ import org.springframework.transaction.support.TransactionOperations;
 /**
  * 팀 메뉴: 자동 승인 설정(사람마다 다룰 수 있는 것만)과 켤 때 이미 들어온 결재 처리, 팀원 현황.
  * 조직: 제품개발팀(개발팀장, 최상위) ⊃ 플랫폼파트(파트장). 경영지원팀(인사관리자).
+ * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-guide.md 11-3장(자동 승인),
+ * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md. 팀원 현황의 종류 가리기는 SEC-L15(동료에게 종류 숨기기)와 같은 판단.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("팀 메뉴")
@@ -82,6 +84,10 @@ class TeamServiceTest {
     private Employee 파트원;
     private Employee 인사관리자;
 
+    /**
+     * 위 조직과 부서장 지정을 만들고, 직원 조회·맡은 부서 조회·정책을 메모리 값으로 답하게 한다.
+     * 트랜잭션은 실제로 열지 않는다(withoutTransaction).
+     */
     @BeforeEach
     void setUp() {
         service = new TeamService(employeeService, employeeRepository, departmentRepository, policyService,
@@ -113,17 +119,23 @@ class TeamServiceTest {
 
     // --- 설정 ---
 
+    // 설정은 부서장으로 지정된 부서마다 있다. 파트장 본인 휴가는 상위(제품개발팀) 설정을 따르므로 "늘 자동"이 아니다.
     @Test
     void 하위_팀장은_맡은_부서_설정만_다루고_본인_연차_자동_안내는_없다() {
+        // when: 파트장의 설정 조회
         TeamDtos.Settings settings = service.settings(파트장.getId());
 
+        // then: 플랫폼파트 하나만, 본인 휴가 늘 자동 표시는 false
         assertThat(settings.departments()).singleElement()
                 .satisfies(d -> assertThat(d.departmentName()).isEqualTo("플랫폼파트"));
         assertThat(settings.ownLeaveAutoApproved()).as("파트장 본인 휴가는 상위 부서 설정").isFalse();
     }
 
+    // 위에 결재할 팀장이 없는 사람은 본인 휴가를 스스로 결재해야 해서 늘 자동이다(2026-10-21). 응답의 ownLeaveAutoApproved 로
+    // 알려 준다(화면 안내 문구는 같은 날 없앴고 응답 값만 남았다, 개발 문서 11-3장).
     @Test
     void 최상위_팀장과_인사관리자에게는_본인_연차가_늘_자동이라고_알려_준다() {
+        // when & then: 개발팀장·인사관리자 모두 true, 인사관리자의 설정 대상은 경영지원팀
         assertThat(service.settings(개발팀장.getId()).ownLeaveAutoApproved()).isTrue();
         TeamDtos.Settings hr = service.settings(인사관리자.getId());
         assertThat(hr.ownLeaveAutoApproved()).isTrue();
@@ -133,22 +145,30 @@ class TeamServiceTest {
 
     @Test
     void 맡은_부서가_없으면_다룰_설정이_없다() {
+        // when & then: 부서장이 아닌 파트원은 빈 목록
         assertThat(service.settings(파트원.getId()).departments()).isEmpty();
     }
 
+    // 하위 팀장이 상위 부서 스위치를 켜면 자기 휴가가 자동 승인된다. 맡은 부서와 함께 보내도 어느 것도 바뀌면 안 된다(반쪽 저장 금지).
     @Test
     void 맡지_않은_부서를_보내면_아무것도_바꾸지_않고_거부한다() {
+        // given: 파트장이 맡은 플랫폼파트(3)와 맡지 않은 제품개발팀(2)을 함께 켜는 요청
         TeamDtos.SaveRequest req = new TeamDtos.SaveRequest(List.of(
                 new TeamDtos.DepartmentSwitches(3L, true, true),
                 new TeamDtos.DepartmentSwitches(2L, true, true)));
 
+        // when & then: FORBIDDEN, 두 부서 모두 꺼진 그대로
         거부(() -> service.save(파트장.getId(), req));
         assertThat(플랫폼파트.isAutoApproveRequests()).isFalse();
         assertThat(제품개발팀.isAutoApproveRequests()).isFalse();
     }
 
+    // 켜는 순간 이미 들어온 결재도 처리한다(2026-10-20 사용자 결정). 건마다 따로 처리해야 동시 결재(@Version 충돌) 한 건 때문에
+    // 전체가 멈추지 않는다. 결과 종류(승인·날짜 지나 취소·남김·건너뜀·취소 확정)마다 세는 칸이 맞는지도 본다.
     @Test
     void 켜면_그_스위치의_기존_결재를_건마다_처리하고_한_건이_실패해도_나머지를_처리한다() {
+        // given: 플랫폼파트 신청 대기 5건(승인·예외·잔여 부족으로 남김·건너뜀·날짜 지나 취소),
+        // 취소 요청 2건(확정·이미 시작해 남김)
         AutoApprovalScope 신청 = new AutoApprovalScope(3L, AutoApprovalKind.REQUESTS);
         AutoApprovalScope 취소 = new AutoApprovalScope(3L, AutoApprovalKind.CANCELLATIONS);
         when(leaveRequestService.pendingIdsFor(신청)).thenReturn(List.of(1L, 2L, 3L, 4L, 6L));
@@ -163,9 +183,12 @@ class TeamServiceTest {
         when(leaveRequestService.autoApprovePending(7L, 취소)).thenReturn(new PendingResult(PendingOutcome.LEFT_PENDING,
                 "직원13 2026-10-19: 이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다."));
 
+        // when: 파트장이 두 스위치를 함께 켠다
         TeamDtos.SaveResult result = service.save(파트장.getId(), new TeamDtos.SaveRequest(
                 List.of(new TeamDtos.DepartmentSwitches(3L, true, true))));
 
+        // then: 두 스위치가 켜지고 승인 1·날짜 지나 취소 1·남김 2·취소 확정 1, 남은 사유 두 개.
+        // 예외 난 건과 건너뛴 건은 어느 칸에도 세지 않는다
         assertThat(플랫폼파트.isAutoApproveRequests()).isTrue();
         assertThat(플랫폼파트.isAutoApproveCancellations()).isTrue();
         assertThat(result.approved()).isEqualTo(1);
@@ -178,24 +201,33 @@ class TeamServiceTest {
                 .satisfies(d -> assertThat(d.requests()).isTrue());
     }
 
+    // 처리는 "꺼짐 → 켜짐"일 때만이다. 켜진 채 다시 저장할 때마다 처리하면, 결재자가 일부러 남겨 둔 건(검사에 걸린 건 등)을
+    // 저장할 때마다 다시 건드린다.
     @Test
     void 이미_켜져_있던_스위치를_다시_저장하거나_끄면_기존_결재를_건드리지_않는다() {
+        // given: 플랫폼파트 두 스위치가 이미 켜져 있다
         플랫폼파트.changeAutoApproval(true, true);
 
+        // when: 신청은 켠 채, 취소는 꺼서 저장
         TeamDtos.SaveResult result = service.save(파트장.getId(), new TeamDtos.SaveRequest(
                 List.of(new TeamDtos.DepartmentSwitches(3L, true, false))));
 
+        // then: 취소 스위치만 꺼지고, 처리 건수 0, 대상 조회도 하지 않는다
         assertThat(플랫폼파트.isAutoApproveCancellations()).isFalse();
         assertThat(result.approved() + result.expired() + result.leftPending() + result.cancelled()).isZero();
         verify(leaveRequestService, never()).pendingIdsFor(any());
     }
 
+    // 처리 범위는 켠 부서·켠 스위치 하나여야 한다. 하위 부서(플랫폼파트)는 자기 설정을 따르므로 함께 처리하면 안 된다.
     @Test
     void 최상위_팀장이_자기_부서_스위치를_켜면_그_부서_범위로_처리한다() {
+        // given: 처리할 대기 건은 없다
         when(leaveRequestService.pendingIdsFor(any())).thenReturn(List.of());
 
+        // when: 개발팀장이 제품개발팀 신청 스위치만 켠다
         service.save(개발팀장.getId(), new TeamDtos.SaveRequest(List.of(new TeamDtos.DepartmentSwitches(2L, true, false))));
 
+        // then: 켜지고, 대상 조회는 (제품개발팀, 신청) 한 번뿐
         assertThat(제품개발팀.isAutoApproveRequests()).isTrue();
         verify(leaveRequestService).pendingIdsFor(new AutoApprovalScope(2L, AutoApprovalKind.REQUESTS));
         verify(leaveRequestService, Mockito.times(1)).pendingIdsFor(any());
@@ -203,8 +235,12 @@ class TeamServiceTest {
 
     // --- 팀원 현황 ---
 
+    // 팀원 현황 한 화면에 여러 규칙이 겹친다: 하위 부서 포함, 본인·퇴사자 제외, 같은 부서는 이름순, 숨김 종류는 "휴가"로,
+    // 오늘·이번 주(월~일) 구분, 결재 대기 수. 날짜는 오늘 기준이라 요일과 상관없이 같은 주 안의 다른 날을 골라 쓴다.
     @Test
     void 팀원_현황은_맡은_부서_하위까지_본인을_빼고_잔여_오늘_이번_주_휴가와_결재_대기_수를_보여_준다() {
+        // given: 제품개발팀(+플랫폼파트) 소속 개발팀장·파트장·파트원·어제 퇴사자, 파트원은 오늘 병가(숨김 종류),
+        // 파트장은 이번 주 다른 날 연차, 파트원 결재 대기 2건, 잔여는 모두 7.5일
         Employee 퇴사자 = 직원(20L, 플랫폼파트, Role.EMPLOYEE);
         퇴사자.resign(LocalDate.now().minusDays(1));
         when(departmentRepository.findSubtreeIds(2L)).thenReturn(List.of(2L, 3L));
@@ -226,8 +262,11 @@ class TeamServiceTest {
         when(balanceService.remainingWithoutCreating(anyLong(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(new BigDecimal("7.5"));
 
+        // when: 개발팀장이 팀원 현황 조회
         List<TeamDtos.Member> members = service.members(개발팀장.getId());
 
+        // then: 파트원·파트장 두 명(본인·퇴사자 제외), 파트원은 잔여 7.5·대기 2·오늘 "휴가"(병가 숨김),
+        // 파트장은 오늘 없음·이번 주 "연차"
         assertThat(members).extracting(TeamDtos.Member::name).containsExactly("직원13", "직원7"); // 같은 부서는 이름순
         TeamDtos.Member 파트원_현황 = members.get(0);
         // 화면의 부서 필터가 하위 팀을 나눠 보도록 부서 ID 도 준다
@@ -242,24 +281,29 @@ class TeamServiceTest {
                 .satisfies(l -> assertThat(l.leaveTypeName()).isEqualTo("연차"));
     }
 
+    // 인사관리자라도 맡은 부서만 보인다(서비스 Javadoc). 부서장이 아닌 사람에게 전사 목록이 나오면 안 된다.
     @Test
     void 맡은_부서가_없으면_팀원_현황은_비어_있다() {
+        // when & then: 부서장이 아닌 파트원(13)의 현황은 빈 목록
         assertThat(service.members(13L)).isEmpty();
     }
 
     // --- helpers ---
 
+    /** FORBIDDEN 으로 거부되는지 확인한다. */
     private static void 거부(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
                 ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
     }
 
+    /** 상위 부서를 가진 부서를 id 를 붙여 만든다. */
     private Department 부서(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
+    /** 재직 직원("직원{id}")을 만들어 직원 조회 맵에 넣는다. */
     private Employee 직원(Long id, Department department, Role role) {
         Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
                 .hireDate(LocalDate.of(2020, 3, 1)).department(department).role(role).build();
@@ -268,6 +312,7 @@ class TeamServiceTest {
         return e;
     }
 
+    /** 하루짜리 휴가를 만들어 승인 상태로 둔다. */
     private static LeaveRequest 휴가(Long id, Employee employee, LeaveType type, LocalDate day) {
         LeaveRequest r = new LeaveRequest(employee, type, day, day, BigDecimal.ONE, BigDecimal.ZERO, day.getYear(), "");
         ReflectionTestUtils.setField(r, "id", id);

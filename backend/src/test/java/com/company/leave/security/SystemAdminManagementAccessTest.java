@@ -57,10 +57,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** 관리 전용 계정이 기존 관리 API의 실제 인가 프록시를 통과하는지 검증한다. */
+/**
+ * 관리 전용 계정이 기존 관리 API의 실제 인가 프록시를 통과하는지 검증한다.
+ * 시스템 관리자(SYSTEM_ADMIN, admin 계정 전용)는 상위 역할이라 인사관리자 권한을 포함한다(SYSTEM_ADMIN > HR_ADMIN > TEAM_LEAD > EMPLOYEE).
+ * 관리 API 의 @PreAuthorize 나 권한 펼치기가 바뀌어 시스템 관리자가 빠지면 관리자가 사용자·정책·보고서·연차 부여를 못 한다.
+ * DB 없이 컨트롤러와 목 서비스만 띄운다(CLAUDE.md 권한 테스트 방식).
+ */
 @DisplayName("시스템 관리자 관리 API 접근")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class SystemAdminManagementAccessTest {
+    // 공통 준비: @PreAuthorize 검사를 실제로 거치게 하는 메서드 보안 설정
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
     static class MethodSecurity {}
@@ -74,6 +80,7 @@ class SystemAdminManagementAccessTest {
     private LeaveGrantService grants;
     private AutomationService automation;
 
+    // 공통 준비: 관리 컨트롤러들과 목 서비스를 등록하고, 관리 전용 계정(admin, SYSTEM_ADMIN)으로 로그인한 상태를 만든다
     @BeforeEach
     void setUp() {
         context = new AnnotationConfigApplicationContext();
@@ -123,24 +130,32 @@ class SystemAdminManagementAccessTest {
         context.close();
     }
 
+    // 사용자 관리는 관리 전용 계정의 주된 일이다. 조회·생성·수정 세 API 가 모두 열려 있어야 한다.
     @Test
     void 시스템_관리자는_일반_직원을_조회_생성_수정할_수_있다() throws Exception {
+        // given: 직원 검색 결과는 빈 페이지
         when(employees.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
+        // when & then: 직원 목록 조회가 200 이다
         mvc.perform(get("/api/employees")).andExpect(status().isOk());
+        // given: 인사관리자 역할로 만들거나 바꿀 직원 정보
         String body = """
                 {"email":"new@company.com","name":"직원","hireDate":"2024-01-01","role":"HR_ADMIN"}
                 """;
+        // when & then: 직원 생성과 20번 직원 수정이 200 이다
         mvc.perform(post("/api/employees").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
         mvc.perform(put("/api/employees/20").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
+        // then: 세 요청 모두 서비스까지 전달된다
         verify(employees).search(any(), any());
         verify(employees).create(any());
         verify(employees).update(anyLong(), eq(20L), any());
     }
 
+    // 연차 정책 저장은 인사관리자 이상만 할 수 있다. 시스템 관리자도 그 안에 들어가야 한다.
     @Test
     void 시스템_관리자는_정책을_수정할_수_있다() throws Exception {
+        // when & then: 정책 저장 요청이 200 이다
         mvc.perform(put("/api/policy").contentType(MediaType.APPLICATION_JSON).content("""
                 {"grantBasis":"HIRE_DATE","fiscalStartMonth":1,"fiscalStartDay":1,
                  "baseAnnualDays":15,"seniorityStepYears":2,"seniorityIncrementDays":1,"maxAnnualDays":25,
@@ -149,61 +164,85 @@ class SystemAdminManagementAccessTest {
                  "minTeamStaff":0,"minAdvanceDays":0,"maxConsecutiveDays":0,
                  "promotionEnabled":false}
                 """)).andExpect(status().isOk());
+        // then: 서비스의 정책 저장이 불린다
         verify(policy).update(any());
     }
 
+    // 보고서 엑셀 내려받기가 열려 있는지와, 한글 파일 이름이 깨지지 않게 내려가는지(filename*=UTF-8) 함께 본다.
     @Test
     void 시스템_관리자는_보고서를_내려받을_수_있다() throws Exception {
+        // given: 2027년 전체(부서·사용자 선택 없음) 보고서 파일
         when(reports.exportUsage(2027, List.of(), List.of())).thenReturn(new byte[] {1, 2, 3});
-        // 파일 이름 "연차현황표_오늘.xlsx" 를 한글이 깨지지 않게 filename*=UTF-8 로
+        // given: 파일 이름 "연차현황표_오늘.xlsx" 를 한글이 깨지지 않게 filename*=UTF-8 로
         String fileName = "연차현황표_" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy_MM_dd")) + ".xlsx";
+        // when & then: 내려받기가 200 이고 UTF-8 로 인코딩한 파일 이름이 담긴다
         mvc.perform(get("/api/reports/leave-usage/export").param("year", "2027"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition",
                         containsString("filename*=UTF-8''" + URLEncoder.encode(fileName, StandardCharsets.UTF_8))));
+        // then: 선택 없음은 빈 목록으로 서비스에 넘어간다
         verify(reports).exportUsage(2027, List.of(), List.of());
     }
 
+    // 화면에서 고른 부서·사용자가 빠지면 전체 직원 보고서가 내려가 고른 범위와 다른 파일을 받게 된다.
     @Test
     void 보고서는_고른_부서와_사용자를_그대로_넘긴다() throws Exception {
+        // given: 부서 3·4, 사용자 9 를 고른 보고서 파일
         when(reports.exportUsage(2027, List.of(3L, 4L), List.of(9L))).thenReturn(new byte[] {1});
+        // when & then: 여러 값 파라미터로 내려받기가 200 이다
         mvc.perform(get("/api/reports/leave-usage/export").param("year", "2027")
                         .param("departmentIds", "3", "4").param("employeeIds", "9"))
                 .andExpect(status().isOk());
+        // then: 고른 값이 그대로 서비스에 넘어간다
         verify(reports).exportUsage(2027, List.of(3L, 4L), List.of(9L));
     }
 
+    // 이벤트 로그 화면도 관리자 전용 기능이다. 시스템 관리자가 볼 수 있어야 한다.
     @Test
     void 시스템_관리자는_감사_로그를_볼_수_있다() throws Exception {
+        // given: 감사 로그 검색 결과는 빈 페이지
         when(audit.search(isNull(), any(), eq(false))).thenReturn(Page.empty(PageRequest.of(0, 30)));
+        // when & then: 이벤트 로그 조회가 200 이다
         mvc.perform(get("/api/audit-logs")).andExpect(status().isOk());
+        // then: 검색어 없이 서비스 검색이 불린다
         verify(audit).search(isNull(), any(), eq(false));
     }
 
+    // 수동 연차 부여(연도 지정 전 직원, 직원 한 명)가 시스템 관리자에게도 열려 있어야 한다.
     @Test
     void 시스템_관리자는_연차를_부여할_수_있다() throws Exception {
+        // given: 2027년 전 직원 부여는 3명에게 된다
         when(grants.grantAll(2027)).thenReturn(3);
+        // when & then: 2027년 전 직원 부여와 20번 직원 부여가 모두 200 이다
         mvc.perform(post("/api/leave/admin/grant").param("year", "2027"))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/leave/admin/grant/20").param("year", "2027"))
                 .andExpect(status().isOk());
+        // then: 각각 서비스로 전달된다
         verify(grants).grantAll(2027);
         verify(grants).grantForEmployee(20L, 2027);
     }
 
+    // 연도를 고르지 않은 수동 부여는 매일 도는 부여 작업과 같은 "지금 기간 부여"로 이어져야 한다.
     @Test
     void 시스템_관리자는_전_직원의_지금_연차_기간을_부여하고_실행_기록을_남긴다() throws Exception {
+        // given: 지금 기간 부여는 20명에게 된다
         when(grants.grantCurrentPeriods()).thenReturn(20);
+        // when & then: 연도 없이 부여 요청이 200 이다
         mvc.perform(post("/api/leave/admin/grant")).andExpect(status().isOk());
+        // then: 지금 기간 부여가 불린다
         verify(grants).grantCurrentPeriods();
     }
 
+    // 자동화 탭 조회와 촉진 메일 자동 발송 설정이 시스템 관리자에게 열려 있어야 한다. 고른 달 목록이 그대로 넘어가는지도 본다.
     @Test
     void 시스템_관리자는_자동화를_보고_촉진_자동_발송을_설정할_수_있다() throws Exception {
+        // when & then: 자동화 조회와 촉진 자동 발송 설정(6월·2월)이 모두 200 이다
         mvc.perform(get("/api/policy/automation")).andExpect(status().isOk());
         mvc.perform(put("/api/policy/automation/promotion").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"promotionEnabled\":true,\"promotionMonths\":[6,2]}"))
                 .andExpect(status().isOk());
+        // then: 조회와 설정이 서비스로 전달된다
         verify(automation).overview();
         verify(automation).updatePromotion(true, java.util.List.of(6, 2));
     }

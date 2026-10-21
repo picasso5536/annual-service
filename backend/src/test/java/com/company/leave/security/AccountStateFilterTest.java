@@ -28,12 +28,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * AccountStateFilter 단위 테스트: 세션 사용자의 최신 상태(DB)로 요청을 통과/차단하는지 확인.
+ * 세션에 저장된 역할·재직 상태는 로그인 시점 값이라 믿지 않고 요청마다 DB 에서 다시 읽는다. 퇴사면 세션을 지우고 401,
+ * 비밀번호 변경이 필요하면 허용 목록 밖 요청은 403. 경로는 디코딩한 값으로 판단한다.
+ * 근거: docs/developer/developer-guide.md 1장(역할 재확인, 경로 판단), SEC-H1(/%61pi/... 로 이 필터를 건너뛰던 문제).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("계정 상태 필터")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AccountStateFilterTest {
 
+    // 공통 준비: 세션의 로그인 직원 ID, DB 최신 상태를 돌려줄 사용자 조회(목), 401·403 응답을 쓰는 실제 진입점
     private static final long EMPLOYEE_ID = 3L;
 
     @Mock
@@ -46,18 +50,23 @@ class AccountStateFilterTest {
         SecurityContextHolder.clearContext();
     }
 
+    // 첫 로그인·관리자 초기화 뒤에는 비밀번호를 바꾸기 전까지 다른 기능을 쓸 수 없어야 한다. 화면은 이 코드를 보고 변경 화면으로 보낸다.
     @Test
     void 비밀번호_변경이_필요하면_허용_목록_외_요청은_403_PASSWORD_CHANGE_REQUIRED() throws Exception {
+        // given: DB 에서 비밀번호 변경이 필요한 직원으로 로그인한 상태
         세션_로그인(직원(EmployeeStatus.ACTIVE, true));
 
+        // when: 허용 목록 밖 API(내 휴가 목록)를 부른다
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletResponse response = 실행("GET", "/api/leave-requests/me", chain);
 
+        // then: 403 PASSWORD_CHANGE_REQUIRED 이고 요청은 더 진행되지 않는다
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("PASSWORD_CHANGE_REQUIRED");
         assertThat(chain.getRequest()).as("다음 필터로 넘어가지 않음").isNull();
     }
 
+    // 허용 목록(로그인·CSRF·내 정보·로그아웃·비밀번호 변경·라이선스)까지 막으면 비밀번호를 바꿀 방법이 없어 갇힌다.
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({
         "POST, /api/auth/login",
@@ -68,51 +77,67 @@ class AccountStateFilterTest {
         "GET, /api/license",
     })
     void 비밀번호_변경이_필요해도_허용_목록은_통과한다(String method, String uri) throws Exception {
+        // given: 비밀번호 변경이 필요한 직원으로 로그인한 상태
         세션_로그인(직원(EmployeeStatus.ACTIVE, true));
 
+        // when: 허용 목록의 요청을 보낸다
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletResponse response = 실행(method, uri, chain);
 
+        // then: 다음 단계로 넘어가고 200 이다
         assertThat(chain.getRequest()).isNotNull();
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    // 허용은 "메서드 + 경로" 짝으로만 해야 한다. 경로만 보고 허용하면 같은 경로의 다른 동작까지 열린다.
     @Test
     void 허용_목록과_경로가_같아도_메서드가_다르면_차단한다() throws Exception {
+        // given: 비밀번호 변경이 필요한 직원으로 로그인한 상태
         세션_로그인(직원(EmployeeStatus.ACTIVE, true));
 
+        // when: 내 프로필 수정(PUT)을 보낸다
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletResponse response = 실행("PUT", "/api/employees/me/profile", chain);
 
+        // then: 403 이고 요청은 더 진행되지 않는다
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(chain.getRequest()).isNull();
     }
 
+    // 평소 상태의 직원 요청을 이 필터가 막으면 앱 전체가 멈춘다.
     @Test
     void 비밀번호_변경이_필요_없으면_그대로_통과한다() throws Exception {
+        // given: 재직 중이고 비밀번호 변경이 필요 없는 직원으로 로그인한 상태
         세션_로그인(직원(EmployeeStatus.ACTIVE, false));
 
+        // when: 내 휴가 목록을 부른다
         MockFilterChain chain = new MockFilterChain();
         실행("GET", "/api/leave-requests/me", chain);
 
+        // then: 다음 단계로 넘어간다
         assertThat(chain.getRequest()).isNotNull();
     }
 
+    // 예전에는 /%61pi/... 처럼 한 글자만 인코딩하면 "/api/ 가 아님"으로 보여 이 필터를 건너뛰었다(SEC-H1).
     @Test
     void 경로를_인코딩해도_디코딩한_경로로_보고_비밀번호_변경_전이면_막는다() throws Exception {
+        // given: 비밀번호 변경이 필요한 직원으로 로그인한 상태
         세션_로그인(직원(EmployeeStatus.ACTIVE, true));
 
+        // when: "a" 를 %61 로 인코딩한 /api/employees 를 부른다
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletResponse response = 실행("GET", "/%61pi/employees", chain);
 
+        // then: 디코딩한 경로로 판단해 403 PASSWORD_CHANGE_REQUIRED 로 막는다
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("PASSWORD_CHANGE_REQUIRED");
         assertThat(chain.getRequest()).isNull();
     }
 
+    // SEC-H1 의 다른 피해: 필터를 건너뛰면 강등된 사람이 세션에 남은 옛 역할(인사관리자)로 계속 관리 기능을 쓸 수 있었다.
     @Test
     void 경로를_인코딩해도_역할을_DB에서_다시_읽어_강등이_바로_반영된다() throws Exception {
-        // 로그인할 때는 인사관리자, 지금 DB 에서는 사원
+        // given: 로그인할 때는 인사관리자, 지금 DB 에서는 사원
         Employee atLogin = 직원(EmployeeStatus.ACTIVE, false);
         atLogin.changeRole(Role.HR_ADMIN);
         UserPrincipal sessionPrincipal = UserPrincipal.from(atLogin);
@@ -120,26 +145,32 @@ class AccountStateFilterTest {
                 sessionPrincipal, null, sessionPrincipal.getAuthorities()));
         when(userDetailsService.loadById(EMPLOYEE_ID)).thenReturn(UserPrincipal.from(직원(EmployeeStatus.ACTIVE, false)));
 
+        // when: 인코딩한 경로로 요청한다
         MockFilterChain chain = new MockFilterChain();
         실행("GET", "/%61pi/employees", chain);
 
+        // then: 통과는 하되, 이번 요청의 권한은 DB 의 사원 기준이라 인사관리자 권한이 없다
         assertThat(chain.getRequest()).isNotNull();
         assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
                 .extracting(Object::toString)
                 .doesNotContain("ROLE_HR_ADMIN");
     }
 
+    // 퇴사 처리 뒤 남은 세션으로 계속 쓰지 못하게, 다음 요청에서 바로 세션을 지우고 로그인 화면으로 보낸다.
     @Test
     void 퇴사자는_세션을_지우고_401() throws Exception {
+        // given: 로그인 때는 재직, 지금 DB 에서는 퇴사인 직원과 그 세션
         세션_로그인(직원(EmployeeStatus.RESIGNED, false));
         MockHttpSession session = new MockHttpSession();
 
+        // when: 허용 목록에 있는 내 정보 요청을 보내도
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/auth/me");
         request.setSession(session);
         MockHttpServletResponse response = new MockHttpServletResponse();
         new AccountStateFilter(userDetailsService, entryPoints).doFilter(request, response, chain);
 
+        // then: 401 이고, 세션은 지워지고, 요청은 더 진행되지 않는다
         assertThat(response.getStatus()).isEqualTo(401);
         assertThat(session.isInvalid()).isTrue();
         assertThat(chain.getRequest()).isNull();
@@ -147,6 +178,7 @@ class AccountStateFilterTest {
 
     // --- 테스트 도구 ---
 
+    // 주어진 메서드·경로의 요청을 필터에 통과시키고 응답을 돌려준다
     private MockHttpServletResponse 실행(String method, String uri, MockFilterChain chain) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         new AccountStateFilter(userDetailsService, entryPoints)
@@ -162,6 +194,7 @@ class AccountStateFilterTest {
         when(userDetailsService.loadById(EMPLOYEE_ID)).thenReturn(UserPrincipal.from(latest));
     }
 
+    // 주어진 재직 상태의 직원(ID 3, 역할은 기본값)을 만든다. 필요하면 비밀번호 변경 요구를 건다
     private Employee 직원(EmployeeStatus status, boolean passwordChangeRequired) {
         Employee employee = Employee.builder()
                 .email("user@company.com")

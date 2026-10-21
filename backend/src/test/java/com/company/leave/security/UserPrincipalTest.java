@@ -20,50 +20,68 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 세션(DB)에 직렬화되어 저장되는 인증 사용자 정보.
+ * 역할은 사람마다 하나(employees.role)지만 권한은 하위 역할까지 펼쳐 담는다(HR_ADMIN → HR_ADMIN·TEAM_LEAD·EMPLOYEE).
+ * 세션이 DB 에 저장되므로 비밀번호 해시가 남지 않아야 하고, 직렬화 형식이 배포 사이에 바뀌지 않아야 한다
+ * (developer-guide 1장 서버 세션).
  */
 @DisplayName("UserPrincipal")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class UserPrincipalTest {
 
+    // @PreAuthorize("hasRole('TEAM_LEAD')") 같은 검사는 ROLE_ 접두사와 펼친 하위 권한이 있어야 인사관리자도 통과한다.
     @Test
     void 권한은_하나지만_하위_권한까지_ROLE_접두사를_붙여_펼친다() {
+        // given & when: 인사관리자 직원으로 principal 을 만든다
         UserPrincipal principal = UserPrincipal.from(직원(EmployeeStatus.ACTIVE, false));
 
+        // then: 인사관리자·팀장·사원 권한을 모두 갖고, 아이디(이메일)·ID 가 담긴다
         assertThat(principal.getAuthorities()).extracting(GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrder("ROLE_HR_ADMIN", "ROLE_TEAM_LEAD", "ROLE_EMPLOYEE");
         assertThat(principal.getUsername()).isEqualTo("user@company.com");
         assertThat(principal.getId()).isEqualTo(7L);
     }
 
+    // Spring Security 는 isEnabled 가 false 면 로그인을 막는다. 퇴사자 로그인 차단이 여기에 기댄다.
     @Test
     void 재직_중이_아니면_비활성_사용자다() {
+        // when & then: 재직이면 활성, 퇴사면 비활성
         assertThat(UserPrincipal.from(직원(EmployeeStatus.ACTIVE, false)).isEnabled()).isTrue();
         assertThat(UserPrincipal.from(직원(EmployeeStatus.RESIGNED, false)).isEnabled()).isFalse();
     }
 
+    // 첫 로그인·관리자 초기화 뒤 비밀번호 변경을 강제하는 판단이 이 값에 기댄다.
     @Test
     void 비밀번호_변경_필요_여부를_직원_정보에서_가져온다() {
+        // when & then: 직원의 변경 필요 여부가 그대로 옮겨진다
         assertThat(UserPrincipal.from(직원(EmployeeStatus.ACTIVE, true)).isPasswordChangeRequired()).isTrue();
         assertThat(UserPrincipal.from(직원(EmployeeStatus.ACTIVE, false)).isPasswordChangeRequired()).isFalse();
     }
 
+    // 세션은 DB 에 저장되므로 비밀번호 해시가 남으면 DB 를 본 사람이 해시를 얻는다. 인증 뒤에는 지워야 한다.
     @Test
     void 인증_후_자격_증명을_지우면_비밀번호_해시가_남지_않는다() {
+        // given: 인증 전에는 비밀번호 해시가 들어 있다
         UserPrincipal principal = UserPrincipal.from(직원(EmployeeStatus.ACTIVE, false));
         assertThat(principal.getPassword()).isEqualTo("$2a$10$hash");
 
+        // when: 자격 증명을 지운다
         principal.eraseCredentials();
 
+        // then: 해시가 남지 않는다
         assertThat(principal.getPassword()).isNull();
     }
 
+    // 세션은 직렬화해 DB 에 넣었다가 다음 요청에서 복원한다. 필드가 빠지면 로그인 상태에서 이름·권한 등이 사라진다.
     @Test
     void 세션_저장을_위해_직렬화했다_복원해도_정보가_그대로다() throws Exception {
+        // given: 자격 증명을 지운, 비밀번호 변경이 필요한 인사관리자 principal
         UserPrincipal principal = UserPrincipal.from(직원(EmployeeStatus.ACTIVE, true));
         principal.eraseCredentials();
 
+        // when: 직렬화했다가 복원한다
         UserPrincipal restored = 직렬화_후_복원(principal);
 
+        // then: ID·아이디·이름·변경 필요 여부·권한이 같고, 해시는 여전히 없다
         assertThat(restored.getId()).isEqualTo(7L);
         assertThat(restored.getUsername()).isEqualTo("user@company.com");
         assertThat(restored.getName()).isEqualTo("테스트사원");
@@ -73,14 +91,16 @@ class UserPrincipalTest {
                 .containsExactlyInAnyOrder("ROLE_HR_ADMIN", "ROLE_TEAM_LEAD", "ROLE_EMPLOYEE");
     }
 
+    // 직렬화 버전 ID 를 실수로 바꾸거나 지우면 배포할 때마다 모든 사용자가 로그아웃된다.
     @Test
     void 직렬화_버전_ID가_1로_고정돼_있다() {
-        // 바뀌면 배포 후 기존 세션을 모두 읽지 못한다(SessionTolerantSecurityContextRepository 가 폐기 처리)
+        // when & then: 바뀌면 배포 후 기존 세션을 모두 읽지 못한다(SessionTolerantSecurityContextRepository 가 폐기 처리)
         assertThat(ReflectionTestUtils.getField(UserPrincipal.class, "serialVersionUID")).isEqualTo(1L);
     }
 
     // --- 테스트 데이터 ---
 
+    // 주어진 재직 상태의 인사관리자 직원(ID 7)을 만든다. 필요하면 비밀번호 변경 요구를 건다
     private static Employee 직원(EmployeeStatus status, boolean passwordChangeRequired) {
         Employee employee = Employee.builder()
                 .email("user@company.com")
@@ -96,6 +116,7 @@ class UserPrincipalTest {
         return employee;
     }
 
+    // 세션 저장과 같은 자바 직렬화로 바이트로 만들었다가 다시 읽어 들인다
     private static UserPrincipal 직렬화_후_복원(UserPrincipal principal) throws IOException, ClassNotFoundException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {

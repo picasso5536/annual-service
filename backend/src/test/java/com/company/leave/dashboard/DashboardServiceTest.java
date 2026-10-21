@@ -39,6 +39,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 대시보드: 관리자용(재직자 수·오늘 부재·결재 대기·직원별 지금 연차 기간 합계와 소진율·월별·부서별 사용)과
  * 개인용(지금 연차 기간 잔액·결재 대기 건수·다가오는 휴가 5건·오늘 팀 부재).
+ * 규칙: 합계·사용률은 직원마다 "지금 쓰고 있는 연차 기간"(입사일 기준이면 서로 다름) 잔액으로 센다. 월별·부서별 사용은
+ * 올해 날짜만, 여러 날 휴가는 근무일마다 나눠 센다. 팀 일정은 본인 포함 같은 부서의 이번 주 휴가이고, 동료에게 숨긴 종류는 "휴가"로 보인다.
+ * 근거: DashboardService 주석, docs/policy/policy-overview.md 3장(당겨쓴 연차 표시)·11장(종류 숨기기, 대시보드 팀 일정 포함).
+ * 주의: 오늘 날짜(LocalDate.now())를 그대로 쓰므로 실행 날짜에 따라 계산되는 기간이 달라진다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("대시보드")
@@ -63,6 +67,7 @@ class DashboardServiceTest {
     private final Department 개발팀 = 부서(1L, "개발팀");
     private final Department QA팀 = 부서(2L, "QA팀");
 
+    // 공휴일 저장소 없는 서비스(주말만 뺀다). 기본으로 종류는 모두 보이고, 오늘·이번 주·올해 승인 휴가와 잔액은 비어 있다
     @BeforeEach
     void setUp() {
         service = new DashboardService(employeeRepository, requestRepository, balanceService, leaveRequestService);
@@ -76,50 +81,68 @@ class DashboardServiceTest {
 
     // --- 관리자 ---
 
+    // 관리자 화면 맨 위 숫자 세 개: 저장소에서 받은 값이 그대로 실려야 한다
     @Test
     void 관리자_대시보드는_재직자_수_오늘_부재_결재_대기를_보여준다() {
+        // given: 재직자 20명, 오늘 승인 휴가 2건, 결재 대기 3건
         when(employeeRepository.countByStatus(EmployeeStatus.ACTIVE)).thenReturn(20L);
         when(requestRepository.findApprovedBetween(TODAY, TODAY))
                 .thenReturn(List.of(휴가(직원(1L, 개발팀), TODAY, TODAY, "1"), 휴가(직원(2L, QA팀), TODAY, TODAY, "1")));
         when(requestRepository.countByStatusIn(any())).thenReturn(3L);
 
+        // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
 
+        // then: 20명, 오늘 부재 2, 결재 대기 3
         assertThat(d.totalEmployees()).isEqualTo(20L);
         assertThat(d.onLeaveToday()).isEqualTo(2);
         assertThat(d.pendingApprovals()).isEqualTo(3L);
     }
 
+    // 취소 요청도 결재함에서 처리해야 하는 일이다. 새 신청만 세면 결재할 일이 숫자보다 많아진다
     @Test
     void 결재_대기는_신규_신청과_취소_요청을_함께_센다() {
+        // when: 관리자 대시보드를 만든다
         service.admin();
 
+        // then: 결재 대기 수는 PENDING·CANCEL_REQUESTED 두 상태로 셌다
         verify(requestRepository).countByStatusIn(
                 java.util.EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED));
     }
 
+    /** 입사일 기준이면 직원마다 연차 기간이 다르므로 달력 연도가 아니라 각자의 지금 기간 잔액을 더한다. 소진율은 소수 첫째 자리에서 반올림한다. */
     @Test
     void 부여와_사용은_직원마다_지금_연차_기간의_합계이고_소진율은_소수_첫째_자리까지다() {
+        // given: 두 직원의 지금 기간 잔액(부여 15·사용 5, 부여 16·사용 3)
         when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(기간_잔액("15", "5"), 기간_잔액("16", "3")));
 
+        // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
 
+        // then: 부여 31, 사용 8, 소진율 25.8%
         assertThat(d.totalGranted()).isEqualByComparingTo("31");
         assertThat(d.totalUsed()).isEqualByComparingTo("8");
         assertThat(d.usageRate()).isEqualTo(25.8); // 8 / 31 = 25.806…%
     }
 
+    /**
+     * 리포트 › 회사 현황 표: 직원마다 부여·이월(carriedOver)·사용·남은 연차와 사용률. 관리자 대시보드와 같은 잔액을 써야 합계가 맞는다.
+     * 부서 없는 직원(관리 계정 등)은 맨 뒤에 두고, 쓸 수 있던 연차가 0이면 0으로 나누지 않고 사용률 0이다.
+     * 참고: carriedOver 를 +5 로 두었지만 지금 규칙(이월 없음)에서는 0 이하(당겨쓴 연차 차감)만 생긴다.
+     */
     @Test
     void 직원별_사용은_지금_연차_기간의_부여_이월_사용_남은_연차와_사용률이고_부서_이름_순이다() {
+        // given: QA팀 나QA(부여 15·이월 +5·사용 6), 개발팀 가개발(부여 16·사용 4), 부서 없는 다무소속(0·0)을 섞인 순서로 준다
         LeaveBalanceService.PeriodBalance qa = 기간_잔액(직원(2L, QA팀, "나QA"), "15", "6");
         qa.balance().setCarriedOver(new BigDecimal("5"));
         LeaveBalanceService.PeriodBalance dev = 기간_잔액(직원(1L, 개발팀, "가개발"), "16", "4");
         LeaveBalanceService.PeriodBalance none = 기간_잔액(직원(3L, null, "다무소속"), "0", "0");
         when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(none, qa, dev));
 
+        // when: 직원별 사용을 만든다
         List<DashboardDtos.EmployeeUsage> rows = service.employeeUsage();
 
-        // 부서 이름 글자 순("QA팀" < "개발팀"), 부서 없는 직원은 맨 뒤
+        // then: 부서 이름 글자 순("QA팀" < "개발팀"), 부서 없는 직원은 맨 뒤
         assertThat(rows).extracting(DashboardDtos.EmployeeUsage::name).containsExactly("나QA", "가개발", "다무소속");
         DashboardDtos.EmployeeUsage q = rows.get(0);
         assertThat(q.departmentName()).isEqualTo("QA팀");
@@ -131,25 +154,33 @@ class DashboardServiceTest {
         assertThat(rows.get(2).departmentName()).isNull();
     }
 
+    // 새 회사·연초처럼 부여가 0이면 0으로 나누기 오류가 나면 안 된다
     @Test
     void 부여된_연차가_없으면_소진율은_0이다() {
+        // given: 부여 0·사용 0인 잔액 하나
         when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(기간_잔액("0", "0")));
 
+        // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
 
+        // then: 소진율 0, 부여 합계 0
         assertThat(d.usageRate()).isZero();
         assertThat(d.totalGranted()).isZero();
     }
 
+    // 그래프는 1~12월 막대를 늘 그리므로 휴가 없는 달도 0으로 채워야 한다. 같은 달 휴가는 합친다
     @Test
     void 월별_사용은_올해_승인된_휴가를_쉰_날의_달로_모으고_12달을_모두_채운다() {
+        // given: 올해 3월 2일+1일, 5월 0.5일 승인 휴가
         when(requestRepository.findApprovedBetween(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31))).thenReturn(List.of(
                 휴가(직원(1L, 개발팀), LocalDate.of(YEAR, 3, 2), LocalDate.of(YEAR, 3, 3), "2"),
                 휴가(직원(2L, QA팀), LocalDate.of(YEAR, 3, 20), LocalDate.of(YEAR, 3, 20), "1"),
                 휴가(직원(3L, null), LocalDate.of(YEAR, 5, 7), LocalDate.of(YEAR, 5, 7), "0.5")));
 
+        // when: 월별 사용을 만든다
         List<DashboardDtos.MonthlyUsage> monthly = service.admin().monthlyUsage();
 
+        // then: 12달 모두 있고, 3월 3일, 5월 0.5일, 1월 0일
         assertThat(monthly).hasSize(12);
         assertThat(monthly).extracting(DashboardDtos.MonthlyUsage::month).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
         assertThat(monthly.get(2).days()).isEqualByComparingTo("3");
@@ -157,8 +188,10 @@ class DashboardServiceTest {
         assertThat(monthly.get(0).days()).isZero();
     }
 
+    /** 달(month)만 보고 넣으면 작년 12월 29~31일이 올해 12월 막대에 들어간다. 올해 날짜만, 부서별 합계에도 같은 몫만 들어가야 한다. */
     @Test
     void 해를_걸친_휴가는_올해_날짜만_세고_작년_날짜는_올해_12월에_넣지_않는다() {
+        // given: 작년 12/29 ~ 올해 1/4 휴가, 일수는 그 사이 평일 수(올해 몫은 1월 평일 수)
         LocalDate start = LocalDate.of(YEAR - 1, 12, 29);
         LocalDate end = LocalDate.of(YEAR, 1, 4);
         int workdays = 0;
@@ -174,16 +207,22 @@ class DashboardServiceTest {
         when(requestRepository.findApprovedBetween(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31))).thenReturn(List.of(
                 휴가(직원(1L, 개발팀), start, end, String.valueOf(workdays))));
 
+        // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
 
+        // then: 올해 12월은 0, 1월과 개발팀 합계는 올해 평일 몫만
         assertThat(d.monthlyUsage().get(11).days()).as("작년 12월 날짜가 올해 12월로 들어가지 않는다").isZero();
         assertThat(d.monthlyUsage().get(0).days()).isEqualByComparingTo(String.valueOf(janWorkdays));
         assertThat(d.departmentUsage().get(0).days()).isEqualByComparingTo(String.valueOf(janWorkdays));
     }
 
+    /**
+     * 여러 날 휴가는 근무일마다 같은 몫으로 나눠 그날의 달에 넣는다. 공휴일을 근무일로 세면 쉬지 않은 날에 몫이 가서 달별 합계가 틀어진다.
+     * 올해 달력에서 화요일로 끝나는 달을 찾아 쓰며, 그런 달이 1~11월에 없으면 이 테스트는 건너뛴다.
+     */
     @Test
     void 달을_걸친_휴가는_공휴일을_뺀_근무일마다_그_달에_나눠_넣는다() {
-        // 마지막 날이 화요일인 달: 월·화는 이번 달, 수(다음 달 1일, 공휴일)·목·금은 다음 달
+        // given: 마지막 날이 화요일인 달: 월·화는 이번 달, 수(다음 달 1일, 공휴일)·목·금은 다음 달
         LocalDate lastTue = null;
         for (int m = 1; m <= 11 && lastTue == null; m++) {
             LocalDate last = LocalDate.of(YEAR, m, 1).withDayOfMonth(LocalDate.of(YEAR, m, 1).lengthOfMonth());
@@ -203,34 +242,47 @@ class DashboardServiceTest {
         when(requestRepository.findApprovedBetween(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31))).thenReturn(List.of(
                 휴가(직원(1L, 개발팀), mon, mon.plusDays(4), "4")));
 
+        // when: 공휴일을 아는 서비스로 월별 사용을 만든다
         List<DashboardDtos.MonthlyUsage> monthly = withHolidays.admin().monthlyUsage();
 
+        // then: 근무일 4일(월·화·목·금)에 1일씩, 이번 달 2일·다음 달 2일
         assertThat(monthly.get(mon.getMonthValue() - 1).days()).isEqualByComparingTo("2");
         assertThat(monthly.get(wedHoliday.getMonthValue() - 1).days()).isEqualByComparingTo("2");
     }
 
+    /**
+     * 분모는 쓸 수 있던 연차(부여 + carriedOver)다. 부여만 분모로 쓰면 이월분까지 쓴 직원이 100%를 넘는다.
+     * 참고: 지금 규칙(이월 없음, 2026-10-20)에서는 carriedOver 가 당겨쓴 연차 차감(0 이하)뿐이라 +3 이월은 예전 규칙의 상황이다.
+     */
     @Test
     void 사용률의_분모는_부여와_이월을_합친_값이라_100퍼센트를_넘지_않는다() {
+        // given: 부여 15·이월 +3·사용 17
         LeaveBalanceService.PeriodBalance b = 기간_잔액("15", "17");
         b.balance().setCarriedOver(new BigDecimal("3"));
         when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(b));
 
+        // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
 
+        // then: 이월 합계 3, 사용률 17/18 = 94.4%
         assertThat(d.totalCarriedOver()).isEqualByComparingTo("3");
         assertThat(d.usageRate()).isEqualTo(94.4); // 17 / (15 + 3)
     }
 
+    // 부서 없는 직원 휴가가 빠지면 부서별 합계가 월별 합계와 맞지 않는다. "미배정"으로 따로 모은다
     @Test
     void 부서별_사용은_많이_쓴_부서부터이고_부서가_없으면_미배정으로_모은다() {
+        // given: 무소속 0.5일, QA팀 1일, 개발팀 2일+1일
         when(requestRepository.findApprovedBetween(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31))).thenReturn(List.of(
                 휴가(직원(3L, null), LocalDate.of(YEAR, 5, 7), LocalDate.of(YEAR, 5, 7), "0.5"),
                 휴가(직원(2L, QA팀), LocalDate.of(YEAR, 3, 20), LocalDate.of(YEAR, 3, 20), "1"),
                 휴가(직원(1L, 개발팀), LocalDate.of(YEAR, 3, 2), LocalDate.of(YEAR, 3, 3), "2"),
                 휴가(직원(4L, 개발팀), LocalDate.of(YEAR, 4, 1), LocalDate.of(YEAR, 4, 1), "1")));
 
+        // when: 부서별 사용을 만든다
         List<DashboardDtos.DepartmentUsage> byDept = service.admin().departmentUsage();
 
+        // then: 개발팀(3일) → QA팀 → 미배정 순
         assertThat(byDept).extracting(DashboardDtos.DepartmentUsage::departmentName)
                 .containsExactly("개발팀", "QA팀", "미배정");
         assertThat(byDept.get(0).days()).isEqualByComparingTo("3");
@@ -238,31 +290,40 @@ class DashboardServiceTest {
 
     // --- 개인 ---
 
+    // 입사일 기준이면 지금 기간이 달력 연도와 다르다(예: 2025-07-05 ~ 2026-07-04). 그 직원의 지금 기간 연도로 잔액을 가져와야 한다
     @Test
     void 개인_대시보드는_그_직원의_지금_연차_기간_잔액을_보여준다() {
+        // given: 직원 10의 지금 기간은 2025년 기간이고 그 잔액 응답이 있다
         LeaveBalanceResponse balance = 잔액_응답(2025);
         when(balanceService.currentYear(10L)).thenReturn(2025);
         when(balanceService.getResponse(10L, 2025)).thenReturn(balance);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(직원(10L, 개발팀)));
 
+        // when: 개인 대시보드를 만든다
         DashboardDtos.PersonalDashboard d = service.personal(10L);
 
+        // then: 그 잔액 응답이 그대로 실린다
         assertThat(d.balance()).isSameAs(balance);
     }
 
+    // 본인이 낸 신청 중 아직 결재되지 않은 건수(남이 결재할 건수가 아니다)
     @Test
     void 개인_대시보드의_결재_대기는_본인의_대기_신청_건수다() {
+        // given: 직원 10의 결재 대기 신청 2건
         Employee me = 직원(10L, 개발팀);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(me));
         when(requestRepository.findByEmployeeIdAndStatusOrderByStartDateDesc(10L, LeaveRequestStatus.PENDING))
                 .thenReturn(List.of(휴가(me, TODAY.plusDays(3), TODAY.plusDays(3), "1"),
                         휴가(me, TODAY.plusDays(9), TODAY.plusDays(9), "1")));
 
+        // when & then: 2건
         assertThat(service.personal(10L).pendingCount()).isEqualTo(2);
     }
 
+    /** 저장소는 시작일 내림차순으로 준다. 끝난 휴가는 빼고, 진행 중인 휴가는 남기며, 가까운 순 5건만 보여 줘야 한다. */
     @Test
     void 다가오는_휴가는_끝나지_않은_승인_휴가를_가까운_순으로_5건까지_보여준다() {
+        // given: 끝난 휴가 1건, 진행 중 1건, 2~6주 뒤 휴가 5건(먼 것부터)
         Employee me = 직원(10L, 개발팀);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(me));
         List<LeaveRequest> approved = new ArrayList<>();
@@ -275,14 +336,18 @@ class DashboardServiceTest {
         lenient().when(requestRepository.findByEmployeeIdAndStatusOrderByStartDateDesc(10L, LeaveRequestStatus.APPROVED))
                 .thenReturn(approved);
 
+        // when: 다가오는 휴가를 만든다
         List<LeaveRequestDtos.Response> upcoming = service.personal(10L).upcoming();
 
+        // then: 진행 중 휴가 + 가까운 4건(6주 뒤는 잘림), 끝난 휴가는 없다
         assertThat(upcoming).extracting(LeaveRequestDtos.Response::startDate).containsExactly(
                 TODAY.minusDays(1), TODAY.plusDays(14), TODAY.plusDays(21), TODAY.plusDays(28), TODAY.plusDays(35));
     }
 
+    /** 오전·오후 반차를 따로 낸 사람을 두 명으로 세면 안 된다. 본인도 팀원으로 센다(2026-10-21 사용자 요청), 다른 부서는 뺀다. */
     @Test
     void 오늘_팀_부재는_본인을_포함한_같은_부서_사람을_한_번씩만_센다() {
+        // given: 동료의 같은 날 반차 두 건, 본인 연차, 다른 부서 직원 연차
         Employee me = 직원(10L, 개발팀);
         Employee 동료 = 직원(11L, 개발팀);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(me));
@@ -292,11 +357,14 @@ class DashboardServiceTest {
                 휴가(me, TODAY, TODAY, "1"), // 본인도 팀원
                 휴가(직원(12L, QA팀), TODAY, TODAY, "1"))); // 다른 부서
 
+        // when & then: 동료 1명 + 본인 = 2명
         assertThat(service.personal(10L).teamOnLeaveToday()).isEqualTo(2);
     }
 
+    // 팀 일정은 이번 주(월~일) 같은 부서 휴가를 시작일 순(같은 날이면 이름 순)으로 보여 준다. 다른 부서 휴가는 빠진다
     @Test
     void 팀_일정은_이번_주_본인을_포함한_같은_부서_사람의_승인된_휴가를_시작일_순으로_보여준다() {
+        // given: 이번 주 끝날 나래, 첫날 가람·본인 휴가와 오늘 다른 부서 휴가(섞인 순서)
         Employee me = 직원(10L, 개발팀);
         Employee 가람 = 직원(11L, 개발팀);
         Employee 나래 = 직원(13L, 개발팀);
@@ -306,8 +374,10 @@ class DashboardServiceTest {
         when(requestRepository.findApprovedBetween(WEEK_START, WEEK_END)).thenReturn(List.of(
                 이번주_끝, 이번주_처음, 휴가(me, WEEK_START, WEEK_START, "1"), 휴가(직원(12L, QA팀), TODAY, TODAY, "1")));
 
+        // when: 개인 대시보드를 만든다
         DashboardDtos.PersonalDashboard d = service.personal(10L);
 
+        // then: 본인·가람(첫날, 이름 순) → 나래(끝날), 종류 이름은 그대로 보인다
         assertThat(d.teamLeaves()).extracting(DashboardDtos.TeamLeave::employeeId, DashboardDtos.TeamLeave::startDate)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(10L, WEEK_START), // 본인(같은 날이면 이름 순)
                         org.assertj.core.groups.Tuple.tuple(11L, WEEK_START),
@@ -315,8 +385,10 @@ class DashboardServiceTest {
         assertThat(d.teamLeaves().get(0).leaveTypeName()).isEqualTo(연차.getName());
     }
 
+    // 캘린더에서 숨긴 종류(병가·경조사 등)가 대시보드 팀 일정에서 새면 숨긴 의미가 없다(정책 11장: 캘린더·날짜 상세·대시보드 모두 같다)
     @Test
     void 팀_일정에서_볼_수_없는_동료의_병가_경조사는_휴가로만_보인다() {
+        // given: 이번 주 동료 가람의 휴가, 휴가 서비스는 본인에게 그 종류를 숨기라고 한다
         Employee me = 직원(10L, 개발팀);
         Employee 가람 = 직원(11L, 개발팀);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(me));
@@ -324,26 +396,32 @@ class DashboardServiceTest {
         when(requestRepository.findApprovedBetween(WEEK_START, WEEK_END)).thenReturn(List.of(가람_휴가));
         when(leaveRequestService.leaveTypeVisibility(10L)).thenReturn(r -> false);
 
+        // when & then: 종류 이름은 숨김용 이름("휴가")
         assertThat(service.personal(10L).teamLeaves()).extracting(DashboardDtos.TeamLeave::leaveTypeName)
                 .containsExactly(LeaveRequestDtos.HIDDEN_TYPE_NAME);
     }
 
+    // 부서가 없으면 "같은 부서"가 없으므로 전 직원 휴가를 팀으로 보면 안 된다. 조회 자체를 하지 않는다
     @Test
     void 부서가_없는_직원의_오늘_팀_부재는_0이다() {
+        // given: 부서 없는 직원 10
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(직원(10L, null)));
 
+        // when & then: 오늘 팀 부재 0, 이번 주 휴가 조회도 하지 않았다
         assertThat(service.personal(10L).teamOnLeaveToday()).isZero();
         verify(requestRepository, never()).findApprovedBetween(WEEK_START, WEEK_END);
     }
 
     // --- helpers ---
 
+    // ID 를 정해 둔 최상위 부서
     private static Department 부서(Long id, String name) {
         Department d = new Department(name, null, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
+    // 이름이 "직원{id}"인 직원(부서 지정)
     private static Employee 직원(Long id, Department department) {
         Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
                 .department(department).build();
@@ -351,6 +429,7 @@ class DashboardServiceTest {
         return e;
     }
 
+    // 승인된 연차 신청(기간·일수 지정)
     private LeaveRequest 휴가(Employee e, LocalDate start, LocalDate end, String days) {
         LeaveRequest r = new LeaveRequest(e, 연차, start, end, new BigDecimal(days), new BigDecimal(days),
                 start.getYear(), "사유");
@@ -358,10 +437,12 @@ class DashboardServiceTest {
         return r;
     }
 
+    // 부서 없는 직원 1의 올해 기간 잔액(부여·사용 지정)
     private static LeaveBalanceService.PeriodBalance 기간_잔액(String granted, String used) {
         return 기간_잔액(직원(1L, null), granted, used);
     }
 
+    // 주어진 직원의 올해(1/1~12/31) 기간 잔액(부여·사용 지정)
     private static LeaveBalanceService.PeriodBalance 기간_잔액(Employee employee, String granted, String used) {
         LeaveBalance b = new LeaveBalance(employee.getId(), YEAR);
         b.setGranted(new BigDecimal(granted));
@@ -370,12 +451,14 @@ class DashboardServiceTest {
                 new LeavePeriodCalculator.Period(YEAR, LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31)), b);
     }
 
+    // 이름을 정한 직원(부서 지정)
     private static Employee 직원(Long id, Department department, String name) {
         Employee e = 직원(id, department);
         ReflectionTestUtils.setField(e, "name", name);
         return e;
     }
 
+    // 7/5 기산일인 그 해 기간의 잔액 응답(부여 15·사용 1·남은 14)
     private static LeaveBalanceResponse 잔액_응답(int year) {
         return new LeaveBalanceResponse(year, LocalDate.of(year, 7, 5), LocalDate.of(year + 1, 7, 4),
                 new BigDecimal("15"), BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,

@@ -39,6 +39,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 실제 PostgreSQL(임시 컨테이너)과 실제 pg_dump·pg_restore·psql 로 백업·복원을 확인한다.
  * Docker 가 없거나 PostgreSQL 16 클라이언트 도구가 없으면(BACKUP_PG_BIN, C:/tool/pgsql/bin, PATH 순) 건너뛴다.
+ *
+ * <p>지키는 규칙: 복원은 한 트랜잭션이라 실패해도 반만 복원된 상태가 없다, 옛 버전 백업은 복원 뒤 Flyway 로 지금 버전까지
+ * 올린다, 복원 전 백업을 남겨 되돌릴 수 있다, 세션은 모두 지운다, 체크섬·버전·파일이 이상하면 DB 를 건드리지 않는다.
+ * 가짜 도구로는 알 수 없는 pg_restore·psql 의 실제 동작을 본다. 근거: docs/developer/developer-guide.md 8장 "복원".
  */
 @DisplayName("복원(실제 PostgreSQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -77,6 +81,7 @@ class RestoreIntegrationTest {
         return null;
     }
 
+    /** 빈 스키마를 V8 까지 올리고, 실제 도구를 쓰는 백업·복원 서비스를 만든 뒤 금지 기간 "원래 데이터" 한 줄을 넣는다. */
     @BeforeEach
     void setUp() {
         String bin = pgBin();
@@ -85,7 +90,7 @@ class RestoreIntegrationTest {
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
         jdbc.execute("DROP ROLE IF EXISTS restore_probe");
-        // 백업은 V8 시절에 만든다(복원한 뒤 지금 버전(V10)까지 다시 올라가는지 보려고)
+        // 백업은 V8 시절에 만든다(복원한 뒤 지금 버전(코드의 마지막 마이그레이션)까지 다시 올라가는지 보려고)
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("8").load().migrate();
         flyway = Flyway.configure().dataSource(ds).locations("classpath:db/migration").load();
         FlywayDbVersion version = new FlywayDbVersion(flyway);
@@ -98,29 +103,36 @@ class RestoreIntegrationTest {
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2026-12-24', '2026-12-31', '원래 데이터')");
     }
 
+    /** 금지 기간 이름(넣은 순서). 복원으로 데이터가 어느 시점으로 돌아갔는지 보는 표시로 쓴다. */
     private List<String> blackoutNames() {
         return jdbc.queryForList("SELECT name FROM blackout_periods ORDER BY id", String.class);
     }
 
+    /** 백업 폴더에 있는 그 종류 백업 파일 수. */
     private long count(Kind kind) throws Exception {
         try (Stream<Path> files = Files.list(dir)) {
             return files.filter(p -> p.getFileName().toString().endsWith("_" + kind.code() + ".dump")).count();
         }
     }
 
+    // 복원의 기본 흐름 전체. 앱 업데이트 뒤 예전 백업으로 복원하면 표 구조가 옛것이라, 복원 후 마이그레이션을 다시
+    // 돌리지 않으면 앱이 뜨지 않는다(ddl-auto validate).
     @Test
     void 데이터를_바꾼_뒤_복원하면_원래대로_돌아오고_낮은_버전_백업은_지금_버전으로_올린다() throws Exception {
+        // given: V8 시절 백업(정보 파일 버전 "8")
         BackupFile backup = backups.backup(Kind.MANUAL);
         assertThat(backups.readInfo(dir.resolve(backup.fileName())).orElseThrow().dbVersion()).isEqualTo("8");
-        // 앱을 업데이트(V9·V10)하고 데이터를 바꾸고 로그인 세션이 생김
+        // given: 앱을 업데이트(V9 이후 전부)하고 데이터를 바꾸고 로그인 세션이 생김
         flyway.migrate();
         jdbc.update("DELETE FROM blackout_periods");
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2027-01-01', '2027-01-02', '바뀐 데이터')");
         jdbc.update("UPDATE backup_settings SET enabled = false");
         jdbc.update("INSERT INTO spring_session VALUES ('p1', 's1', 0, 0, 1800, 9999999999999, 'admin')");
 
+        // when: V8 백업으로 복원
         RestoreService.Result result = restore.restore(backup.fileName(), Source.BACKUP, 1L, "관리자");
 
+        // then: 데이터는 백업 시점으로, 버전은 8 → 최신, 올린 마이그레이션 수가 맞다
         assertThat(blackoutNames()).containsExactly("원래 데이터");
         assertThat(result.fromVersion()).isEqualTo("8");
         assertThat(result.toVersion()).isEqualTo(latestVersion());
@@ -128,6 +140,7 @@ class RestoreIntegrationTest {
         // 백업에 없던 V9 표(V10 에서 보관 기간 칸으로 바뀜)는 지워졌다가 마이그레이션으로 기본값과 함께 다시 생김
         assertThat(jdbc.queryForObject("SELECT enabled FROM backup_settings", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("SELECT keep_months FROM backup_settings", Integer.class)).isEqualTo(6);
+        // then: 세션은 비었고, 복원 전 백업이 하나 생겼고, 점검 모드는 꺼졌고, 임시 파일은 남지 않았다
         assertThat(jdbc.queryForObject("SELECT count(*) FROM spring_session", Integer.class)).isZero();
         assertThat(count(Kind.PRE_RESTORE)).isEqualTo(1);
         assertThat(maintenance.isActive()).isFalse();
@@ -136,79 +149,99 @@ class RestoreIntegrationTest {
         }
     }
 
+    // 예전 백업을 복원하면 V10 이 다시 돈다. 관리자가 정해 둔 값이 기본값으로 바뀌면 안 된다.
     @Test
     void V10_은_저장된_월간_보관_개수를_보관_기간으로_옮기고_예전_칸을_지운다() {
+        // given: V9 구조에서 월간 보관 개수를 12로 저장
         Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").target("9").load().migrate();
         jdbc.update("UPDATE backup_settings SET keep_monthly = 12");
 
+        // when: 최신까지 마이그레이션
         flyway.migrate();
 
+        // then: 보관 기간 12개월로 옮겨졌고, 예전 일·주·월 칸은 없다
         assertThat(jdbc.queryForObject("SELECT keep_months FROM backup_settings", Integer.class)).isEqualTo(12);
         assertThat(jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_name = 'backup_settings'", String.class))
                 .contains("keep_months").doesNotContain("keep_daily", "keep_weekly", "keep_monthly");
     }
 
+    // 잘못된 백업으로 복원했을 때 되돌릴 길은 복원 전 백업뿐이다. 그 파일이 실제로 복원 가능한지 본다.
     @Test
     void 복원_전_백업으로_다시_복원하면_복원하기_직전_상태로_돌아온다() {
+        // given: 최신 버전 백업 뒤 "복원 직전 데이터" 추가
         flyway.migrate();
         BackupFile backup = backups.backup(Kind.MANUAL);
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2027-01-01', '2027-01-02', '복원 직전 데이터')");
 
+        // when: 백업으로 복원(직전 데이터 사라짐) 후, 그때 생긴 복원 전 백업으로 다시 복원
         RestoreService.Result first = restore.restore(backup.fileName(), Source.BACKUP, 1L, "관리자");
         assertThat(blackoutNames()).containsExactly("원래 데이터");
         restore.restore(first.preRestoreFile(), Source.BACKUP, 1L, "관리자");
 
+        // then: 복원 직전 데이터가 돌아왔다
         assertThat(blackoutNames()).containsExactly("원래 데이터", "복원 직전 데이터");
     }
 
+    // 복원은 지금 DB 를 지우는 일이라, 시작하기 전에 확인할 수 있는 문제는 모두 확인하고 DB 를 건드리지 않아야 한다.
+    // 이 앱이 모르는 더 새 버전의 표 구조는 되돌릴 방법이 없어 거부한다.
     @Test
     void 체크섬이_다르거나_더_새_버전이거나_깨진_파일이면_거부하고_DB는_그대로다() throws Exception {
+        // given: 최신 버전 백업 뒤 "나중 데이터" 추가
         flyway.migrate();
         BackupFile backup = backups.backup(Kind.MANUAL);
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2027-01-01', '2027-01-02', '나중 데이터')");
         Path info = BackupService.infoPath(dir.resolve(backup.fileName()));
         BackupInfo original = JSON.readValue(Files.readString(info), BackupInfo.class);
 
+        // when & then: 정보 파일의 체크섬을 틀리게 바꾸면 BACKUP_CHECKSUM_MISMATCH
         Files.writeString(info, JSON.writeValueAsString(new BackupInfo(original.fileName(), original.createdAt(),
                 original.kind(), original.dbVersion(), original.size(), "0".repeat(64))));
         assertThatThrownBy(() -> restore.restore(backup.fileName(), Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_CHECKSUM_MISMATCH));
 
+        // when & then: 버전을 이 앱보다 높은 "99"로 바꾸면 BACKUP_NEWER_VERSION
         Files.writeString(info, JSON.writeValueAsString(new BackupInfo(original.fileName(), original.createdAt(),
                 original.kind(), "99", original.size(), original.sha256())));
         assertThatThrownBy(() -> restore.restore(backup.fileName(), Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_NEWER_VERSION));
 
+        // when & then: 덤프가 아닌 가져온 파일은 BACKUP_INVALID_FILE
         Files.writeString(dir.resolve("import").resolve("broken.dump"), "이건 백업 파일이 아님");
         assertThatThrownBy(() -> restore.restore("broken.dump", Source.IMPORT, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE));
 
+        // then: 세 번 모두 DB 는 그대로이고 복원 전 백업도 만들지 않았다
         assertThat(blackoutNames()).containsExactly("원래 데이터", "나중 데이터");
         assertThat(count(Kind.PRE_RESTORE)).isZero();
     }
 
+    // 다른 서버에서 가져온 파일은 정보 파일(.json)이 없다. 그래도 "더 새 버전" 검사를 할 수 있어야 한다.
     @Test
     void 정보_파일이_없는_백업은_백업_안의_기록으로_버전을_확인한다() throws Exception {
+        // given: V8 백업을 정보 파일 없이 import 폴더에 복사, DB 는 최신으로 올림
         BackupFile backup = backups.backup(Kind.MANUAL);
         flyway.migrate();
         Path imported = dir.resolve("import").resolve("from-old-server.dump");
         Files.copy(dir.resolve(backup.fileName()), imported);
 
+        // when: 복원 전 확인
         RestoreService.Check check = restore.check("from-old-server.dump", Source.IMPORT);
 
+        // then: 덤프 안의 기록으로 버전 8, 지금 버전은 최신, 체크섬은 확인하지 못함, 종류는 가져온 파일
         assertThat(check.dbVersion()).isEqualTo("8");
         assertThat(check.currentVersion()).isEqualTo(latestVersion());
         assertThat(check.checksumVerified()).isFalse();
         assertThat(check.kind()).isEqualTo(Kind.IMPORTED);
     }
 
+    // 표를 비운 뒤 넣다가 실패하면 DB 가 빈 채로 남을 수 있다. 한 트랜잭션으로 되돌려지는지 실제 psql 로 확인한다.
     @Test
     void 복원_중간에_실패하면_한_트랜잭션이라_DB는_그대로다() throws Exception {
         flyway.migrate();
-        // 백업 안에 "이 역할에게 권한 주기"가 들어가게 한 뒤 역할을 지운다 → 복원 끝부분(권한)에서 실패
+        // given: 백업 안에 "이 역할에게 권한 주기"가 들어가게 한 뒤 역할을 지운다 → 복원 끝부분(권한)에서 실패
         jdbc.execute("CREATE ROLE restore_probe");
         jdbc.execute("GRANT SELECT ON blackout_periods TO restore_probe");
         BackupFile backup = backups.backup(Kind.MANUAL);
@@ -216,12 +249,14 @@ class RestoreIntegrationTest {
         jdbc.execute("DROP ROLE restore_probe");
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2027-01-01', '2027-01-02', '나중 데이터')");
 
+        // when & then: 복원 실패, 안내에 복원 전 백업 파일 이름과 "되돌릴 수 있습니다"
         assertThatThrownBy(() -> restore.restore(backup.fileName(), Source.BACKUP, 1L, "관리자"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_RESTORE_FAILED);
                     assertThat(e.getMessage()).contains("_pre-restore.dump").contains("되돌릴 수 있습니다");
                 });
 
+        // then: 데이터·설정 표는 복원 전 그대로, 점검 모드는 꺼졌고, 복원 전 백업은 남아 있다
         assertThat(blackoutNames()).containsExactly("원래 데이터", "나중 데이터");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM backup_settings", Integer.class)).isEqualTo(1);
         assertThat(maintenance.isActive()).isFalse();
