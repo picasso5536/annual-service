@@ -13,22 +13,22 @@ const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableE
 Table.displayName = "Table";
 
 /**
- * 표 제목 줄 색(2026-10-21 사용자 요청): 바탕 #5048e5 + 흰 글씨. 따로 만든 표(대시보드·금지 기간 창)도 이 값을 쓴다.
- * 정렬 버튼의 마우스 올림은 흰색을 옅게 깐다(제목 줄 바탕 위라 기본 hover 회색이 어울리지 않아서).
+ * 표 제목 줄 색: 주 색(#5048e5 계열)을 옅게 깐 바탕 + 주 색 글씨(2026-10-21 사용자 요청: 처음엔 진한 바탕 + 흰 글씨였다가
+ * 어색하다고 해서 연하게). 따로 만든 표(대시보드·금지 기간 창)도 이 값을 쓴다. 정렬 버튼의 마우스 올림은 주 색을 조금 더 깐다.
  * 바탕은 칸(th)마다 칠하고 첫·끝 칸의 위 모서리를 카드(rounded-xl, 테두리 1px)와 같게 둥글린다: 표가 카드 맨 위에 붙어도
  * 제목 줄이 카드의 둥근 모서리와 테두리를 덮지 않게(2026-10-21 사용자 요청).
  */
-const TABLE_HEADER_ROW = "bg-[#5048e5] text-white";
+const TABLE_HEADER_ROW = "bg-primary/10 text-primary";
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
   ({ className, ...props }, ref) => (
     <thead
       ref={ref}
       className={cn(
-        "[&_tr]:border-b [&_tr]:border-[#5048e5] [&_tr:hover]:bg-transparent",
-        "[&_th]:bg-[#5048e5] [&_th]:text-white",
+        "[&_tr]:border-b [&_tr]:border-primary/20 [&_tr:hover]:bg-transparent",
+        "[&_th]:bg-primary/10 [&_th]:text-primary",
         "[&_tr:first-child>th:first-child]:rounded-tl-[11px] [&_tr:first-child>th:last-child]:rounded-tr-[11px]",
-        "[&_button]:text-white [&_button:hover]:bg-white/15 [&_button:hover]:text-white",
+        "[&_button]:text-primary [&_button:hover]:bg-primary/10 [&_button:hover]:text-primary",
         className,
       )}
       {...props}
