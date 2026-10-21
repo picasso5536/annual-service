@@ -146,7 +146,9 @@ function PolicyTab() {
       reset(policyForm(saved), sent);
       toast({ title: "정책이 저장되었습니다.", variant: "success" });
       void qc.invalidateQueries({ queryKey: ["policy"] });
-      // 반차·시간차 허용, 사전 신청 기한 등이 신청 미리보기와 잔여 연차에 바로 반영되게
+      // 반차·시간차 허용, 사전 신청 기한 등이 신청 미리보기와 잔여 연차에 바로 반영되게.
+      // 휴가 종류 목록(신청 창)도 정책에 따라 쓸 수 있는 종류가 바뀐다(오류 분석 M9)
+      void qc.invalidateQueries({ queryKey: ["leaveTypes"] });
       invalidateLeaveData(qc);
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
@@ -435,7 +437,11 @@ function LeaveTypeTab() {
     active: (t) => t.active,
   });
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["leaveTypes"] });
+  // 종류의 이름·색·숨김·단위가 바뀌면 캘린더·신청 미리보기도 새로 받는다(오류 분석 L9)
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["leaveTypes"] });
+    invalidateLeaveData(qc);
+  };
 
   const remove = useMutation({
     mutationFn: (id: number) => leaveTypeApi.remove(id),
@@ -786,15 +792,24 @@ function SpecialRuleCard({
   const id = useId();
 
   const err = (e: unknown) => toast({ title: extractErrorMessage(e), variant: "destructive" });
+  // 신청 창의 규정 목록은 휴가 종류에 붙어 온다: 함께 새로 받아야 지운 규정을 고르지 않는다(오류 분석 L7, 수정 창과 같음)
+  const invalidateSpecials = () => {
+    void qc.invalidateQueries({ queryKey: ["specialRules"] });
+    void qc.invalidateQueries({ queryKey: ["leaveTypes"] });
+  };
   const add = useMutation({
     mutationFn: () =>
       policyRulesApi.createSpecial({ name, days, leaveTypeCode: typeCode!, sortOrder: 0, annualLimit: limitValue }),
-    onSuccess: () => { setName(""); setLimit(""); qc.invalidateQueries({ queryKey: ["specialRules"] }); },
+    onSuccess: () => {
+      setName("");
+      setLimit("");
+      invalidateSpecials();
+    },
     onError: err,
   });
   const remove = useMutation({
     mutationFn: (id: number) => policyRulesApi.removeSpecial(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["specialRules"] }),
+    onSuccess: invalidateSpecials,
     onError: err,
   });
 
@@ -873,7 +888,11 @@ function BlackoutTab() {
 
   const del = useMutation({
     mutationFn: (id: number) => policyRulesApi.removeBlackout(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["blackouts"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["blackouts"] });
+      // 풀린 날짜가 신청 미리보기·캘린더에 바로 보이게(오류 분석 L9, 저장 때와 같음)
+      invalidateLeaveData(qc);
+    },
     onError: err,
   });
 

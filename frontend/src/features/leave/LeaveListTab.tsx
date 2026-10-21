@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { leaveApi } from "@/api/leave";
@@ -92,6 +92,12 @@ export default function LeaveListTab() {
     onPrev: page > 0 ? () => setPage((p) => p - 1) : null,
     onNext: data && page + 1 < data.totalPages ? () => setPage((p) => p + 1) : null,
   });
+  // 강제 취소·실시간 갱신으로 마지막 페이지가 없어지면 남은 마지막 페이지로. 남은 게 한 쪽이면 페이지 버튼이 숨어
+  // 빈 표에서 돌아갈 수 없었다(오류 분석 M10, 내 휴가와 같음)
+  // (남은 건이 하나도 없으면 첫 페이지로. 불러오는 중에는 data 가 없어 건드리지 않는다)
+  useEffect(() => {
+    if (data && page > 0 && page >= data.totalPages) setPage(Math.max(data.totalPages - 1, 0));
+  }, [data, page]);
   // 서버가 신청한 때 최신순으로 페이지를 나눠 주므로 열 정렬은 지금 페이지 안에서만 한다
   const { sorted, sort, toggle } = useTableSort(data?.content ?? [], {
     employee: (r) => r.employeeName,

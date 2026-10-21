@@ -19,6 +19,7 @@ const LEAVE_KEYS = [
   "leavePreview",
   "notifications",
   "promotionTargets",
+  "team", // 팀 › 팀원 현황(오늘 부재·잔여, 오류 분석 L8)
 ];
 
 export function invalidateLeaveData(qc: QueryClient) {
@@ -31,7 +32,7 @@ export function invalidateLeaveData(qc: QueryClient) {
  * 내 이름·부서가 바뀌었을 수 있어 로그인한 내 정보도 새로 받는다.
  */
 export function invalidateOrgData(qc: QueryClient) {
-  for (const key of ["employees", "departments", "approvalRoute", "dashboard", "registerEmployeeSearch"]) {
+  for (const key of ["employees", "departments", "approvalRoute", "dashboard", "registerEmployeeSearch", "team"]) {
     void qc.invalidateQueries({ queryKey: [key] });
   }
   void useAuthStore.getState().refreshMe();
