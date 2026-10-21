@@ -33,7 +33,8 @@ export function PolicySideNav() {
   const [params] = useSearchParams();
   const current = sectionOf(POLICY_TABS, params.get("tab")).value;
   return (
-    <aside className="fixed inset-y-0 left-64 z-20 hidden w-56 flex-col border-r bg-background xl:flex">
+    // 바탕은 메뉴(흰색)와 구분되는 아주 옅은 파랑 #FAFBFF(2026-10-21 사용자 요청)
+    <aside className="fixed inset-y-0 left-64 z-20 hidden w-56 flex-col border-r bg-[#FAFBFF] xl:flex">
       <div className="flex h-16 items-center px-5">
         <p className="text-base font-bold">정책 · 휴가종류</p>
       </div>
