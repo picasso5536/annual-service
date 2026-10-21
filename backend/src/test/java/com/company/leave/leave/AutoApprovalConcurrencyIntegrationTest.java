@@ -77,12 +77,17 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * 처리하는 중에 같은 직원의 다른 처리가 겹쳐도 하나씩 되어 연간 횟수를 넘지 않고, 서로 기다리다 멈추지 않는지 실제
  * PostgreSQL 에서 확인한다. 직원은 팀원이라 결재 팀장(김팀장)이 있는 부서의 설정을 따른다.
  * 정책·알림 같은 주변 서비스는 모의 객체다.
+ *
+ * <p>규칙 출처: docs/policy/policy-overview.md 6장 "자동 승인 (팀 설정)"(승인 때 하는 검사는 그대로, 걸리면 결재 대기로 남음,
+ * 켜는 순간 이미 들어온 결재 대기도 처리)·4장 "경조사·공가 규정"(연간 횟수, 결재 대기도 센다),
+ * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md, docs/security/todoList.md L5(같은 직원의 처리는 advisory lock 으로 하나씩).
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("자동 승인과 동시 신청·처리(실제 PostgreSQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AutoApprovalConcurrencyIntegrationTest {
 
+    // 클래스 전체가 함께 쓰는 PostgreSQL 16 컨테이너
     @Container
     static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
 
@@ -90,6 +95,7 @@ class AutoApprovalConcurrencyIntegrationTest {
     private static final LocalDate DAY1 = LocalDate.now().plusYears(1).withMonth(3).withDayOfMonth(1)
             .with(TemporalAdjusters.nextOrSame(DayOfWeek.TUESDAY));
     private static final LocalDate DAY2 = DAY1.plusWeeks(1);
+    // 정책은 기본값(모의 정책 서비스가 돌려준다)
     private static final LeavePolicy POLICY = LeavePolicy.createDefault();
     /** 직원이 속한(김팀장이 결재하는) 부서의 신청 자동 승인 스위치(부서 id 는 setUp 에서 정해진다) */
     private static AutoApprovalScope deptRequests;
@@ -102,8 +108,10 @@ class AutoApprovalConcurrencyIntegrationTest {
     /** 생일 반차 0.5일, 연 1회 */
     private static SpecialLeaveRule birthday;
 
+    // 동시에 신청·처리를 던질 스레드(테스트마다 새로)
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
 
+    // 한 번만: 마이그레이션 적용, 팀원 홍길동·김팀장, 경조사 종류, 연 1회 생일 반차, 신청 자동 승인을 켠 경영지원팀, 실제 신청 서비스 조립
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
@@ -136,25 +144,32 @@ class AutoApprovalConcurrencyIntegrationTest {
         }
     }
 
+    // 테스트마다 휴가 신청을 비워 생일 반차 0회에서 시작
     @BeforeEach
     void 휴가_신청_비우기() {
         jdbc.update("DELETE FROM leave_requests");
     }
 
+    // 테스트가 끝나면 남은 스레드를 멈춘다
     @AfterEach
     void 스레드_정리() {
         pool.shutdownNow();
     }
 
+    // 자동 승인은 신청 저장과 승인이 한 번에 일어난다: 동시에 들어온 두 신청이 모두 0회로 보고 자동 승인되면 연 1회를 넘는다.
+    // 경합은 매번 다르게 나므로 20번 되풀이한다.
     @Test
     @Timeout(60)
     void 자동_승인이_켜진_생일_반차를_동시에_두_번_신청하면_하나만_자동_승인되고_하나는_거부된다() throws Exception {
         for (int round = 0; round < 20; round++) {
+            // given: 매 회 신청을 비우고 두 스레드가 출발선에서 함께 출발
             휴가_신청_비우기();
             CyclicBarrier start = new CyclicBarrier(2);
+            // when: 자동 승인이 켜진 부서의 팀원이 DAY1·DAY2 생일 반차를 동시에 신청
             Future<Boolean> a = pool.submit(성공_여부(start, () -> 신청(DAY1)));
             Future<Boolean> b = pool.submit(성공_여부(start, () -> 신청(DAY2)));
 
+            // then: 성공은 하나이고 그 건은 자동 승인, 다른 하나는 횟수 초과로 저장되지 않아 결재 대기도 없음
             int succeeded = (a.get(10, TimeUnit.SECONDS) ? 1 : 0) + (b.get(10, TimeUnit.SECONDS) ? 1 : 0);
 
             assertThat(succeeded).as("%d번째", round + 1).isEqualTo(1);
@@ -165,18 +180,23 @@ class AutoApprovalConcurrencyIntegrationTest {
         }
     }
 
+    // 스위치를 켜는 순간 기존 결재 대기를 한 건씩 자동 승인한다: 같은 직원의 두 건이 동시에 처리돼도 하나만 승인돼야 한다.
+    // 검사에 걸린 건은 거부가 아니라 결재 대기로 남는다(정책 6장).
     @Test
     @Timeout(60)
     void 스위치를_켜며_같은_직원의_결재_대기_두_건을_동시에_처리하면_하나만_승인되고_하나는_결재_대기로_남는다()
             throws Exception {
         for (int round = 0; round < 20; round++) {
+            // given: 매 회 스위치를 켜기 전부터 있던 결재 대기 생일 반차 두 건
             휴가_신청_비우기();
             long p1 = 결재_대기(DAY1);
             long p2 = 결재_대기(DAY2);
             CyclicBarrier start = new CyclicBarrier(2);
+            // when: 두 건을 동시에 자동 승인 처리
             Future<PendingOutcome> a = pool.submit(처리(start, p1));
             Future<PendingOutcome> b = pool.submit(처리(start, p2));
 
+            // then: 하나는 승인, 하나는 결재 대기로 남음
             assertThat(List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS))).as("%d번째", round + 1)
                     .containsExactlyInAnyOrder(PendingOutcome.APPROVED, PendingOutcome.LEFT_PENDING);
             assertThat(신청_수("APPROVED")).isEqualTo(1);
@@ -184,16 +204,20 @@ class AutoApprovalConcurrencyIntegrationTest {
         }
     }
 
+    // 기존 결재 대기 처리와 같은 직원의 새 신청이 겹쳐도 서로 잠금을 기다리다 멈추지 않고, 순서와 상관없이 연 1회를 지킨다.
     @Test
     @Timeout(60)
     void 스위치를_켜며_처리하는_중에_같은_직원이_새로_신청해도_멈추지_않고_횟수를_넘지_않는다() throws Exception {
         for (int round = 0; round < 20; round++) {
             휴가_신청_비우기();
+            // given: 매 회 결재 대기 생일 반차 한 건
             long p1 = 결재_대기(DAY1);
             CyclicBarrier start = new CyclicBarrier(2);
+            // when: 그 건의 자동 승인 처리와 DAY2 새 신청을 동시에
             Future<PendingOutcome> a = pool.submit(처리(start, p1));
             Future<Boolean> b = pool.submit(성공_여부(start, () -> 신청(DAY2)));
 
+            // then: 결재 대기 건은 늘 승인, 새 신청은 결재 대기도 횟수에 들어가 어느 순서든 거부, 신청은 한 건뿐
             assertThat(a.get(10, TimeUnit.SECONDS)).as("%d번째", round + 1).isEqualTo(PendingOutcome.APPROVED);
             assertThat(b.get(10, TimeUnit.SECONDS)).as("결재 대기도 횟수에 들어가 새 신청은 거부").isFalse();
             assertThat(신청_수("APPROVED")).isEqualTo(1);
@@ -203,11 +227,13 @@ class AutoApprovalConcurrencyIntegrationTest {
 
     // --- helpers ---
 
+    // 팀원이 DAY 하루 오전 반차로 생일 반차를 신청한다(부서 설정으로 자동 승인 대상)
     private static void 신청(LocalDate day) {
         service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null, null,
                 birthday.getId(), HalfDayPart.AM));
     }
 
+    // 출발선에서 같이 시작해 결재 대기 한 건을 부서의 신청 자동 승인 설정으로 처리하고 결과(승인·대기로 남음 등)를 돌려준다
     private static Callable<PendingOutcome> 처리(CyclicBarrier start, long requestId) {
         return () -> {
             start.await(10, TimeUnit.SECONDS);
@@ -237,6 +263,7 @@ class AutoApprovalConcurrencyIntegrationTest {
         };
     }
 
+    // 그 상태인 신청 수
     private static int 신청_수(String status) {
         return jdbc.queryForObject("SELECT count(*) FROM leave_requests WHERE status = ?", Integer.class, status);
     }
@@ -248,6 +275,7 @@ class AutoApprovalConcurrencyIntegrationTest {
         return new DriverManagerDataSource(url, PG.getUsername(), PG.getPassword());
     }
 
+    // 테스트 전용 최소 스프링 구성: 저장소와 신청 서비스는 실제, 정책·알림·잔액·공휴일 등은 모의 객체
     @Configuration
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = LeaveRequestRepository.class)

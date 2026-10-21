@@ -31,6 +31,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * 정책 → 자동화 탭 정보: 자동 작업 4개(순서·상태·마지막 실행), 촉진 자동 발송 설정과 미리보기, 설정 저장.
+ *
+ * <p>규칙 출처: docs/policy/policy-overview.md 9장 "연차 사용 촉진"·10장 "자동으로 도는 작업".
+ * 모든 자동 작업은 이 탭에 보여야 한다(CLAUDE.md: JobRunRecorder 로 기록하고 AutomationService 에 등록).
+ * 연차 부여 실행 시각은 연차 정책 탭에서 정하고(d616ab0), 다른 자동 작업과 같은 시각이면 막지 않고 안내만 한다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("자동화 탭 정보")
@@ -46,6 +50,8 @@ class AutomationServiceTest {
 
     private final LeavePolicy policy = LeavePolicy.createDefault();
 
+    // 공통 준비: 기본 정책(촉진 켜짐·6·2개월 전, 부여 01:00), 실행 기록 없음, 촉진 대상 없음,
+    // 공휴일 API 키 있음, 자동 백업 기본값(켜짐·매일 02:00)
     @BeforeEach
     void setUp() {
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
@@ -55,10 +61,13 @@ class AutomationServiceTest {
         lenient().when(backupSettingsService.current()).thenReturn(BackupSettings.defaults());
     }
 
+    // 자동화 탭의 줄 순서·실행 시각·상태가 정책 문서 10장과 맞는지 본다. 공휴일·연차 부여는 끌 수 없는 작업(항상)이다.
     @Test
     void 자동_작업은_공휴일_연차_부여_촉진_자동_백업_순서로_실행_시각과_함께_보여준다() {
+        // when: 기본 설정으로 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
+        // then: 공휴일(00:10, 항상) → 연차 부여(01:00, 항상) → 촉진(09:00, 켜짐) → 자동 백업(02:00, 켜짐)
         assertThat(o.jobs()).extracting(AutomationService.Job::key).containsExactly(
                 JobRunRecorder.HOLIDAY_SYNC, JobRunRecorder.LEAVE_GRANT, JobRunRecorder.PROMOTION_AUTO,
                 JobRunRecorder.BACKUP_AUTO);
@@ -69,19 +78,26 @@ class AutomationServiceTest {
                 AutomationService.State.ON);
     }
 
+    // 키가 없으면 매일 건너뛰므로 "항상" 대신 "설정 없음"으로 보여 관리자가 키 설정을 알아채게 한다.
     @Test
     void 공휴일_API_키가_없으면_공휴일_동기화는_설정_없음이다() {
+        // given: 공휴일 API 키 없음
         when(holidaySyncService.isConfigured()).thenReturn(false);
 
+        // when & then: 첫 줄(공휴일 동기화) 상태가 설정 없음
         assertThat(service.overview().jobs().get(0).state()).isEqualTo(AutomationService.State.NOT_CONFIGURED);
     }
 
+    // 촉진 줄 설명에 지금 고른 발송 시기가 들어가야 관리자가 언제 메일이 나가는지 탭에서 바로 안다.
     @Test
     void 촉진_자동_발송을_켜면_켜짐이고_발송_시기를_설명에_넣는다() {
+        // given: 촉진 자동 발송 켜짐, 사용 기한 6개월 전·2개월 전
         policy.applyAutomation(true, List.of(6, 2));
 
+        // when: 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
+        // then: 설정값 그대로, 세 번째 줄(촉진) 켜짐, 설명에 "기한 6개월 전·2개월 전"
         assertThat(o.promotionEnabled()).isTrue();
         assertThat(o.promotionMonths()).containsExactly(6, 2);
         AutomationService.Job promotion = o.jobs().get(2);
@@ -89,25 +105,33 @@ class AutomationServiceTest {
         assertThat(promotion.description()).contains("기한 6개월 전·2개월 전");
     }
 
+    // 끄는 설정이 탭 상태에 반영되는지(꺼진 작업을 켜짐으로 보이면 관리자가 오해한다).
     @Test
     void 촉진_자동_발송을_끄면_꺼짐이다() {
+        // given: 촉진 자동 발송 끔
         policy.applyAutomation(false, List.of(6, 2));
 
+        // when: 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
+        // then: 설정 꺼짐, 촉진 줄 상태 꺼짐
         assertThat(o.promotionEnabled()).isFalse();
         assertThat(o.jobs().get(2).state()).isEqualTo(AutomationService.State.OFF);
     }
 
+    // 실행 기록이 다른 작업 줄에 붙거나, 한 번도 안 돈 작업에 가짜 결과가 보이면 안 된다.
     @Test
     void 마지막_실행_결과를_작업별로_붙이고_기록이_없으면_비워_둔다() {
+        // given: 연차 부여만 실행 기록이 있음(3초 걸려 성공, "재직자 20명 부여·재계산")
         Instant start = Instant.parse("2026-10-02T16:00:00Z");
         Instant end = Instant.parse("2026-10-02T16:00:03Z");
         when(recorder.lastRuns()).thenReturn(Map.of(JobRunRecorder.LEAVE_GRANT,
                 new JobRunRecorder.Run(JobRunRecorder.LEAVE_GRANT, start, end, true, "재직자 20명 부여·재계산")));
 
+        // when: 자동화 탭 조회
         List<AutomationService.Job> jobs = service.overview().jobs();
 
+        // then: 연차 부여 줄에 시작·끝·성공·문구가 붙고, 기록 없는 공휴일 줄은 모두 비어 있음
         AutomationService.Job grant = jobs.get(1);
         assertThat(grant.lastStartedAt()).isEqualTo(start);
         assertThat(grant.lastFinishedAt()).isEqualTo(end);
@@ -119,32 +143,43 @@ class AutomationServiceTest {
         assertThat(holiday.lastMessage()).isNull();
     }
 
+    // 자동화 탭에서 다음 자동 발송 때 누가 받을지 미리 보여 준다.
     @Test
     void 촉진_자동_발송_미리보기를_함께_돌려준다() {
+        // given: 사용 기한 2026-11-30 인 홍길동(남은 연차 2일)이 자동 발송 대상
         LeavePromotionService.AutoTarget target = new LeavePromotionService.AutoTarget(1L, "홍길동", "개발팀",
                 LocalDate.of(2026, 11, 30), "1개월 28일", 2);
         when(promotionService.autoPreview()).thenReturn(List.of(target));
 
+        // when & then: 탭 정보의 미리보기에 그 대상이 그대로 들어감
         assertThat(service.overview().promotionPreview()).containsExactly(target);
     }
 
+    // 저장 뒤 화면이 다시 조회하지 않아도 되게, 저장하고 새 탭 정보를 바로 돌려준다.
     @Test
     void 촉진_자동_발송_설정을_저장하고_새_정보를_돌려준다() {
+        // when: 켜짐·3개월 전으로 저장
         AutomationService.Overview o = service.updatePromotion(true, List.of(3));
 
+        // then: 정책에 그 값이 저장되고, 작업 4개가 담긴 탭 정보가 돌아옴
         verify(policyService).updateAutomation(true, List.of(3));
         assertThat(o.jobs()).hasSize(4);
     }
 
+    // 부여 시각은 고정 01:00 이 아니라 연차 정책 탭 설정값이다(d616ab0). 탭 표시도 그 값을 따라야 한다.
     @Test
     void 연차_부여_소멸_줄은_정책에서_정한_실행_시각을_보여준다() {
+        // given: 연차 부여 시각을 03:30 으로 바꿈
         policy.changeGrantRunTime(LocalTime.of(3, 30));
 
+        // when & then: 연차 부여 줄이 "매일 03:30"
         assertThat(service.overview().jobs().get(1).schedule()).isEqualTo("매일 03:30");
     }
 
+    // 같은 시각에 돌면 서로 DB 를 붙잡을 수 있어 경고는 하되, 정책 문서대로 저장을 막지는 않는다.
     @Test
     void 연차_부여_시각이_다른_자동_작업과_같으면_막지_않고_안내한다() {
+        // when & then: 00:10(공휴일)·09:00(촉진)·02:00(자동 백업)은 각각 안내, 겹치는 작업이 없는 03:30 은 안내 없음
         assertThat(service.grantRunTimeWarnings("00:10"))
                 .containsExactly("공휴일 동기화(매일 00:10)과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
         assertThat(service.grantRunTimeWarnings("09:00"))
@@ -155,34 +190,44 @@ class AutomationServiceTest {
         assertThat(service.grantRunTimeWarnings("03:30")).isEmpty();
     }
 
+    // 꺼진 자동 백업은 돌지 않으므로 겹칠 일이 없다.
     @Test
     void 자동_백업이_꺼져_있으면_같은_시각이어도_안내하지_않는다() {
+        // given: 자동 백업 꺼짐(시각은 매일 02:00 그대로)
         BackupSettings off = BackupSettings.defaults();
         off.update(false, "0 0 2 * * *", 6);
         when(backupSettingsService.current()).thenReturn(off);
 
+        // when & then: 부여 시각 02:00 이어도 안내 없음
         assertThat(service.grantRunTimeWarnings("02:00")).isEmpty();
     }
 
+    // 백업 cron 이 하루 여러 번이면 첫 실행 시각만 비교하면 놓친다. 하루 중 모든 실행 시각과 비교해야 한다.
     @Test
     void 자동_백업이_여러_시각에_돌면_그중_하나만_같아도_안내한다() {
+        // given: 자동 백업 6시간마다(00·06·12·18시)
         BackupSettings every6h = BackupSettings.defaults();
         every6h.update(true, "0 0 0/6 * * *", 6);
         when(backupSettingsService.current()).thenReturn(every6h);
 
+        // when & then: 18:00 은 자동 백업과 겹친다는 안내 하나, 01:00 은 겹치는 작업 없음
         assertThat(service.grantRunTimeWarnings("18:00")).singleElement().asString().startsWith("자동 백업(");
         assertThat(service.grantRunTimeWarnings("01:00")).isEmpty();
     }
 
+    // 없는 시각은 500 이 아니라 사용자에게 보이는 입력 오류(400)여야 한다.
     @Test
     void 연차_부여_시각_형식이_틀리면_입력_오류다() {
+        // when & then: "25:00" → INVALID_INPUT
         assertThatThrownBy(() -> service.grantRunTimeWarnings("25:00"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
     }
 
+    // 촉진 줄 설명 문구 모양. 정렬은 하지 않고 받은 순서대로 잇는다(큰 값부터 저장하는 것은 LeavePolicy 몫).
     @Test
     void 발송_시기_설명은_큰_값부터_가운뎃점으로_잇는다() {
+        // when & then: [6, 2] → "기한 6개월 전·2개월 전", [1] → "기한 1개월 전"
         assertThat(AutomationService.monthsLabel(List.of(6, 2))).isEqualTo("기한 6개월 전·2개월 전");
         assertThat(AutomationService.monthsLabel(List.of(1))).isEqualTo("기한 1개월 전");
     }

@@ -35,7 +35,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** 휴가 종류 API 인가: 목록은 누구나, 추가·수정·삭제는 인사관리자·시스템 관리자만. DB는 기동하지 않는다. */
+/**
+ * 휴가 종류 API 인가: 목록은 누구나, 추가·수정·삭제는 인사관리자·시스템 관리자만. DB는 기동하지 않는다.
+ *
+ * <p>목록은 신청 창에서 모든 직원이 써야 하고, 종류(차감 방식·단위·금지 기간 허용)는 연차 계산 규칙이라
+ * 인사 담당만 바꾼다({@code @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")}).
+ * 팀장도 바꿀 수 없다. 요청 본문 검증(@Valid)으로 필수값이 빠지면 서비스까지 가지 않고 400 이 나는지도 본다.
+ * 권한 하나·상위 권한 포함 규칙은 커밋 69739e1, 차감 방식 필수값은 baedca7.
+ */
 @DisplayName("휴가 종류 API 인가")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveTypeControllerAccessTest {
@@ -56,6 +63,7 @@ class LeaveTypeControllerAccessTest {
     private LeaveTypeService service;
     private MockMvc mvc;
 
+    // 준비: 메서드 보안만 켠 스프링 컨텍스트에 가짜 서비스와 실제 컨트롤러를 올리고 MockMvc 로 호출한다
     @BeforeEach
     void setUp() {
         context = new AnnotationConfigApplicationContext();
@@ -74,61 +82,80 @@ class LeaveTypeControllerAccessTest {
         context.close();
     }
 
+    // 신청 창의 종류 고르기는 모든 직원이 쓰므로 목록은 권한 제한이 없다. includeInactive 기본값(false)도 확인한다.
     @Test
     void 일반_직원도_휴가_종류_목록을_보고_비활성_포함_여부를_넘긴다() throws Exception {
+        // given: 일반 직원으로 로그인
         authenticate(Set.of(Role.EMPLOYEE));
+        // when: 목록을 기본값으로 한 번, 비활성 포함으로 한 번 조회
         mvc.perform(get("/api/leave-types")).andExpect(status().isOk());
         mvc.perform(get("/api/leave-types").param("includeInactive", "true")).andExpect(status().isOk());
+        // then: 둘 다 200, 서비스에 false·true 가 그대로 전달
         verify(service).list(false);
         verify(service).list(true);
     }
 
+    // 휴가 종류는 회사 전체의 연차 규칙이라 팀장도 바꾸면 안 된다(팀장 권한은 결재까지).
     @Test
     void 일반_직원과_팀장은_휴가_종류를_바꿀_수_없다() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
+            // given: 일반 직원, 팀장 순서로 로그인
             authenticate(Set.of(role));
+            // when & then: 추가·수정·삭제 모두 403
             mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON).content(CREATE))
                     .andExpect(status().isForbidden());
             mvc.perform(put("/api/leave-types/3").contentType(MediaType.APPLICATION_JSON).content(UPDATE))
                     .andExpect(status().isForbidden());
             mvc.perform(delete("/api/leave-types/3")).andExpect(status().isForbidden());
         }
+        // then: 서비스는 한 번도 호출되지 않음
         verify(service, never()).create(any());
         verify(service, never()).update(anyLong(), any());
         verify(service, never()).delete(anyLong());
     }
 
+    // 인사관리자, 그리고 그보다 상위인 시스템 관리자(admin 계정)는 휴가 종류를 관리할 수 있다.
     @Test
     void 인사관리자와_시스템_관리자는_휴가_종류를_추가_수정_삭제할_수_있다() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
+            // given: 인사관리자, 시스템 관리자 순서로 로그인
             authenticate(Set.of(role));
+            // when & then: 추가·수정·삭제 모두 200
             mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON).content(CREATE))
                     .andExpect(status().isOk());
             mvc.perform(put("/api/leave-types/3").contentType(MediaType.APPLICATION_JSON).content(UPDATE))
                     .andExpect(status().isOk());
             mvc.perform(delete("/api/leave-types/3")).andExpect(status().isOk());
         }
+        // then: 두 역할 각각 한 번씩, 서비스에 3번 종류로 전달
         verify(service, times(2)).create(any());
         verify(service, times(2)).update(eq(3L), any());
         verify(service, times(2)).delete(3L);
     }
 
+    // 커밋 baedca7: 예전 두 스위치 대신 차감 방식이 필수값이 됐다. 빠진 요청이 기본값으로 저장되면 안 된다.
     @Test
     void 차감_방식이_빠지면_400이고_저장하지_않는다() throws Exception {
+        // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
+        // when & then: 차감 방식을 뺀 추가·수정 요청은 400
         mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON)
                         .content(CREATE.replace("\"annualDeductionMode\":\"NONE\",", "")))
                 .andExpect(status().isBadRequest());
         mvc.perform(put("/api/leave-types/3").contentType(MediaType.APPLICATION_JSON)
                         .content(UPDATE.replace("\"annualDeductionMode\":\"NONE\",", "")))
                 .andExpect(status().isBadRequest());
+        // then: 서비스까지 가지 않음
         verify(service, never()).create(any());
         verify(service, never()).update(anyLong(), any());
     }
 
+    // 코드·이름·색은 화면 표시와 종류 구분에 꼭 필요한 값(@NotBlank)이다. 권한이 있어도 빠지면 거부한다.
     @Test
     void 코드_이름_색이_빠지면_400이고_저장하지_않는다() throws Exception {
+        // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
+        // when & then: 코드·색이 없는 추가, 이름이 없는 수정은 400
         mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"리프레시\",\"deductDays\":1,\"paid\":true,\"annualDeductionMode\":\"DEDUCT\","
                                 + "\"sortOrder\":1}"))
@@ -137,10 +164,12 @@ class LeaveTypeControllerAccessTest {
                         .content("{\"deductDays\":1,\"paid\":true,\"annualDeductionMode\":\"DEDUCT\","
                                 + "\"colorHex\":\"#000000\",\"active\":true}"))
                 .andExpect(status().isBadRequest());
+        // then: 서비스까지 가지 않음
         verify(service, never()).create(any());
         verify(service, never()).update(anyLong(), any());
     }
 
+    // 준비: 주어진 역할 중 가장 높은 것 하나를 가진 1번 직원으로 로그인한 상태를 만든다(SYSTEM_ADMIN 이면 시스템 계정)
     private void authenticate(Set<Role> roles) {
         Employee employee = Employee.builder().email("user@company.com").name("사용자").role(Role.highest(roles))
                 .systemAccount(roles.contains(Role.SYSTEM_ADMIN)).build();

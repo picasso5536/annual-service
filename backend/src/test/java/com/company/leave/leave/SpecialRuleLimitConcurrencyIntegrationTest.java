@@ -78,12 +78,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * 보안 점검 L5: 연 1회 생일 반차를 동시에 두 번 신청하거나, 결재 대기 두 건을 동시에 승인하면 둘 다 0회로 보고 통과했다.
  * 실제 PostgreSQL 에서 직원 잠금으로 같은 직원의 신청·승인이 하나씩 되어 횟수를 넘지 않는지 확인한다.
  * 저장소는 실제, 정책·알림 같은 주변 서비스는 모의 객체다.
+ *
+ * <p>규칙 출처: docs/policy/policy-overview.md 4장 "경조사·공가 규정"(연간 사용 횟수, 승인할 때 다시 센다),
+ * docs/security/todoList.md L5(887884d: 같은 직원의 신청·강제 등록·승인을 advisory lock 으로 하나씩, 승인 때 승인된 횟수를 다시 셈).
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("경조사 연간 횟수와 동시 신청·승인(실제 PostgreSQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class SpecialRuleLimitConcurrencyIntegrationTest {
 
+    // 클래스 전체가 함께 쓰는 PostgreSQL 16 컨테이너
     @Container
     static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
 
@@ -92,6 +96,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
             .with(TemporalAdjusters.nextOrSame(DayOfWeek.TUESDAY));
     private static final LocalDate DAY2 = DAY1.plusWeeks(1);
 
+    // 한 번만 준비: 직원 홍길동·인사관리자 김인사, 경조사 휴가 종류, 연 1회 생일 반차 규정
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
     private static LeaveRequestService service;
@@ -102,8 +107,10 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
     /** 생일 반차 0.5일, 연 1회 */
     private static SpecialLeaveRule birthday;
 
+    // 동시에 신청·승인을 던질 스레드(테스트마다 새로)
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
 
+    // 한 번만: 마이그레이션 적용, 직원·종류·규정 행 추가, 실제 휴가 신청 서비스 조립
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
@@ -130,11 +137,13 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         }
     }
 
+    // 테스트마다 휴가 신청을 비워 생일 반차 0회에서 시작
     @BeforeEach
     void 휴가_신청_비우기() {
         jdbc.update("DELETE FROM leave_requests");
     }
 
+    // 테스트가 끝나면 남은 스레드를 멈춘다
     @AfterEach
     void 스레드_정리() {
         pool.shutdownNow();
@@ -142,13 +151,15 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
 
     // --- 신청 ---
 
+    // L5: 두 번째 신청이 첫 번째 커밋 전에 0회로 보고 통과했다. 이제 직원 잠금에서 기다렸다가 1회를 보고 거부된다.
+    // 미리보기(GET)는 저장하지 않으므로 잠금을 잡지 않아 화면이 멈추지 않아야 한다.
     @Test
     @Timeout(30)
     void 먼저_들어온_신청이_끝날_때까지_다음_신청은_기다렸다가_횟수_초과로_거부되고_미리보기는_기다리지_않는다()
             throws Exception {
         CountDownLatch applied = new CountDownLatch(1);
         CountDownLatch commit = new CountDownLatch(1);
-        // 첫 번째: 신청을 저장하고 커밋하기 전에 멈춘다(직원 잠금을 쥔 채로)
+        // given: 첫 번째 신청(DAY1 생일 반차)을 저장하고 커밋하기 전에 멈춘다(직원 잠금을 쥔 채로)
         Future<?> first = pool.submit(() -> tx.executeWithoutResult(s -> {
             신청(DAY1);
             applied.countDown();
@@ -156,31 +167,38 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         }));
         assertThat(applied.await(10, TimeUnit.SECONDS)).isTrue();
 
-        // 두 번째: 잠금이 없으면 첫 번째가 아직 커밋 전이라 0회로 보고 바로 저장된다
+        // when: 두 번째 신청(DAY2) — 잠금이 없으면 첫 번째가 아직 커밋 전이라 0회로 보고 바로 저장된다
         Future<?> second = pool.submit(() -> 신청(DAY2));
+        // then: 두 번째는 1초 안에 끝나지 않음(잠금에서 기다리는 중)
         assertThatThrownBy(() -> second.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-        // 미리보기는 저장하지 않으므로 잠그지 않는다
+        // then: 미리보기는 저장하지 않으므로 잠그지 않는다 — 5초 안에 답이 온다
         Future<LeaveRequestDtos.Eligibility> preview = pool.submit(() -> service.eligibility(employeeId, typeId,
                 DAY2, DAY2, null, birthday.getId(), HalfDayPart.AM));
         assertThat(preview.get(5, TimeUnit.SECONDS)).isNotNull();
 
+        // when: 첫 번째 커밋
         commit.countDown();
         first.get(10, TimeUnit.SECONDS);
+        // then: 기다리던 두 번째는 연간 횟수 초과로 거부, 결재 대기는 한 건뿐
         횟수_초과로_거부(second);
         assertThat(신청_수("PENDING")).isEqualTo(1);
     }
 
+    // L5: 같은 순간에 들어온 두 신청이 모두 저장되면 안 된다. 경합은 매번 다르게 나므로 20번 되풀이한다.
     @Test
     @Timeout(60)
     void 같은_직원의_생일_반차를_동시에_두_번_신청하면_하나만_저장된다() throws Exception {
         for (int round = 0; round < 20; round++) {
+            // given: 매 회 신청을 비우고 두 스레드가 출발선에서 함께 출발
             휴가_신청_비우기();
             CyclicBarrier start = new CyclicBarrier(2);
+            // when: DAY1·DAY2 생일 반차를 동시에 신청
             Future<Boolean> a = pool.submit(성공_여부(start, () -> 신청(DAY1)));
             Future<Boolean> b = pool.submit(성공_여부(start, () -> 신청(DAY2)));
 
             int succeeded = (a.get(10, TimeUnit.SECONDS) ? 1 : 0) + (b.get(10, TimeUnit.SECONDS) ? 1 : 0);
 
+            // then: 성공은 하나, 나머지는 횟수 초과, 결재 대기 한 건
             assertThat(succeeded).as("%d번째", round + 1).isEqualTo(1);
             assertThat(신청_수("PENDING")).as("%d번째", round + 1).isEqualTo(1);
         }
@@ -188,9 +206,11 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
 
     // --- 승인 ---
 
+    // L5 승인 쪽: 예전에 쌓인 결재 대기 두 건을 승인할 때도 잠금에서 기다렸다가 승인된 횟수를 다시 세어 거부해야 한다.
     @Test
     @Timeout(30)
     void 먼저_시작한_승인이_끝날_때까지_같은_직원의_다른_승인은_기다렸다가_횟수_초과로_거부된다() throws Exception {
+        // given: 결재 대기 생일 반차 두 건, 인사관리자가 첫 건을 승인하고 커밋 전에 멈춤
         long p1 = 결재_대기(DAY1);
         long p2 = 결재_대기(DAY2);
         CountDownLatch approved = new CountDownLatch(1);
@@ -202,29 +222,37 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         }));
         assertThat(approved.await(10, TimeUnit.SECONDS)).isTrue();
 
+        // when: 같은 직원의 둘째 건 승인
         Future<?> second = pool.submit(() -> service.approve(p2, hrId));
+        // then: 1초 안에 끝나지 않음(잠금에서 기다리는 중)
         assertThatThrownBy(() -> second.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
 
+        // when: 첫 승인 커밋
         commit.countDown();
         first.get(10, TimeUnit.SECONDS);
+        // then: 둘째 승인은 횟수 초과로 거부되고 결재 대기로 남음, 첫 건만 승인
         횟수_초과로_거부(second);
         assertThat(상태(p1)).isEqualTo("APPROVED");
         assertThat(상태(p2)).isEqualTo("PENDING");
     }
 
+    // L5 승인 쪽 경합: 결재 대기 두 건을 동시에 승인하면 하나만 승인돼야 한다(20번 되풀이).
     @Test
     @Timeout(60)
     void 같은_직원의_결재_대기_두_건을_동시에_승인하면_하나만_승인된다() throws Exception {
         for (int round = 0; round < 20; round++) {
+            // given: 매 회 결재 대기 두 건을 새로 넣음
             휴가_신청_비우기();
             long p1 = 결재_대기(DAY1);
             long p2 = 결재_대기(DAY2);
             CyclicBarrier start = new CyclicBarrier(2);
+            // when: 두 건을 동시에 승인
             Future<Boolean> a = pool.submit(성공_여부(start, () -> service.approve(p1, hrId)));
             Future<Boolean> b = pool.submit(성공_여부(start, () -> service.approve(p2, hrId)));
 
             int succeeded = (a.get(10, TimeUnit.SECONDS) ? 1 : 0) + (b.get(10, TimeUnit.SECONDS) ? 1 : 0);
 
+            // then: 승인 성공은 하나, 승인된 신청도 한 건
             assertThat(succeeded).as("%d번째", round + 1).isEqualTo(1);
             assertThat(신청_수("APPROVED")).as("%d번째", round + 1).isEqualTo(1);
         }
@@ -232,6 +260,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
 
     // --- helpers ---
 
+    // 직원이 DAY 하루 오전 반차로 생일 반차를 신청한다
     private static void 신청(LocalDate day) {
         service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null, null,
                 birthday.getId(), HalfDayPart.AM));
@@ -266,19 +295,23 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
                         .isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT));
     }
 
+    // 그 상태인 신청 수
     private static int 신청_수(String status) {
         return jdbc.queryForObject("SELECT count(*) FROM leave_requests WHERE status = ?", Integer.class, status);
     }
 
+    // 신청 하나의 상태
     private static String 상태(long id) {
         return jdbc.queryForObject("SELECT status FROM leave_requests WHERE id = ?", String.class, id);
     }
 
+    // 2020-01-01 입사 직원 추가
     private static long 직원(String email, String name, String role) {
         return jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, role) "
                 + "VALUES (?, 'h', ?, DATE '2020-01-01', ?) RETURNING id", Long.class, email, name, role);
     }
 
+    // 다른 스레드가 신호를 줄 때까지 기다린다(20초 넘으면 실패)
     private static void await(CountDownLatch latch) {
         try {
             if (!latch.await(20, TimeUnit.SECONDS)) {
@@ -297,6 +330,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         return new DriverManagerDataSource(url, PG.getUsername(), PG.getPassword());
     }
 
+    // 테스트 전용 최소 스프링 구성: 저장소와 신청 서비스는 실제, 정책·알림·잔액·공휴일 등은 모의 객체
     @Configuration
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = LeaveRequestRepository.class)

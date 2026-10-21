@@ -10,14 +10,24 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+/**
+ * 연차 부여 일수 계산기({@code LeaveAccrualCalculator}): 근로기준법 제60조 기반 순수 계산.
+ *
+ * <p>지키는 규칙(docs/policy/policy-overview.md 2장): 1년 미만은 1개월 개근마다 1일(최대 11일),
+ * 1년 이상 15일, 3년부터 2년마다 1일 가산, 상한 25일, 회계연도 기준 도중 입사는 남은 기간 비례.
+ * 회계연도 시작일이 그 달에 없는 날이면 말일로 보는 보정은 커밋 34f5659.
+ * 기준일(asOf)에 어느 날짜를 넣을지는 {@code LeavePeriodCalculator} 가 정하고, 여기서는 기준일이 주어졌을 때의 일수만 본다.
+ */
 class LeaveAccrualCalculatorTest {
 
     private final LeaveAccrualCalculator calc = new LeaveAccrualCalculator();
 
+    // 준비: 기본 정책(입사일 기준, 15일·2년마다 1일·상한 25일·월차 최대 11일)
     private LeavePolicy hireDatePolicy() {
         return LeavePolicy.createDefault(); // 기본이 HIRE_DATE
     }
 
+    // 준비: 같은 일수 규칙에 1월 1일 시작 회계연도 기준
     private LeavePolicy fiscalPolicy() {
         LeavePolicy p = LeavePolicy.createDefault();
         p.apply(new LeavePolicy.Settings(
@@ -29,9 +39,11 @@ class LeaveAccrualCalculatorTest {
         return p;
     }
 
+    // 커밋 34f5659: 4월 31일 같은 없는 날이 저장돼 있으면 LocalDate 생성에서 예외가 나 부여 배치가 멈출 수 있었다.
     @Test
     @DisplayName("회계연도 시작일이 그 달에 없는 날(4월 31일)로 저장돼 있어도 말일로 보고 계산한다")
     void 회계연도_시작일이_그_달에_없는_날이면_말일로_본다() {
+        // given: 회계연도 시작일이 4월 31일로 저장된 정책
         LeavePolicy p = LeavePolicy.createDefault();
         p.apply(new LeavePolicy.Settings(
                 GrantBasis.FISCAL_YEAR, 4, 31,
@@ -40,37 +52,47 @@ class LeaveAccrualCalculatorTest {
                 false, true, false, 0, 0, 0,
                 true));
 
+        // when & then: 시작일은 4월 30일로 보고, 4/29 는 전년 회계연도, 2020-01-01 입사자는 근속 6년 → 17일
         assertThat(calc.currentFiscalStart(LocalDate.of(2026, 5, 10), p)).isEqualTo(LocalDate.of(2026, 4, 30));
         assertThat(calc.currentFiscalStart(LocalDate.of(2026, 4, 29), p)).isEqualTo(LocalDate.of(2025, 4, 30));
         assertThat(calc.annualEntitlement(LocalDate.of(2020, 1, 1), LocalDate.of(2026, 5, 10), p))
                 .isEqualByComparingTo("17");
     }
 
+    /** 입사일 기준: 기준일에 채운 근속으로 일수를 정한다. */
     @Nested
     @DisplayName("입사일 기준")
     class HireDateBasis {
 
+        // 1년 미만 월차: 기준일까지 채운 개월 수만큼 준다.
         @Test
         @DisplayName("입사 1년 미만은 개근 개월수만큼(최대 11일) 부여")
         void underOneYear() {
+            // given: 2025-01-01 입사
             LocalDate hire = LocalDate.of(2025, 1, 1);
+            // when & then: 7/1 기준 6개월 → 6일, 12/1 기준 11개월 → 11일
             assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 7, 1), hireDatePolicy()))
                     .isEqualByComparingTo("6");
             assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 12, 1), hireDatePolicy()))
                     .isEqualByComparingTo("11");
         }
 
+        // 근속 1년을 채운 날부터 월차가 아니라 기본 연차 15일이 된다.
         @Test
         @DisplayName("입사 1년 시점은 15일")
         void oneYear() {
+            // given: 2025-01-01 입사
             LocalDate hire = LocalDate.of(2025, 1, 1);
+            // when & then: 정확히 1년 되는 2026-01-01 기준 15일
             assertThat(calc.annualEntitlement(hire, LocalDate.of(2026, 1, 1), hireDatePolicy()))
                     .isEqualByComparingTo("15");
         }
 
+        // 가산식 15 + (근속-1)/2: 3년 16일, 5년 17일(policy-overview 2장 표).
         @Test
         @DisplayName("3년차 16일, 5년차 17일 (2년마다 1일 가산)")
         void seniorityBonus() {
+            // when & then: 2026-01-01 기준 근속 3년 → 16일, 근속 5년 → 17일
             assertThat(calc.annualEntitlement(
                     LocalDate.of(2023, 1, 1), LocalDate.of(2026, 1, 1), hireDatePolicy()))
                     .isEqualByComparingTo("16");
@@ -79,33 +101,43 @@ class LeaveAccrualCalculatorTest {
                     .isEqualByComparingTo("17");
         }
 
+        // 가산 계산값(26년 → 27일)이 상한 25일을 넘으면 25일로 자른다.
         @Test
         @DisplayName("장기근속은 최대 25일로 제한")
         void cappedAt25() {
+            // when & then: 2000-01-01 입사, 2026-01-01 기준 근속 26년 → 25일
             assertThat(calc.annualEntitlement(
                     LocalDate.of(2000, 1, 1), LocalDate.of(2026, 1, 1), hireDatePolicy()))
                     .isEqualByComparingTo("25");
         }
     }
 
+    /** 회계연도 기준: 그 회계연도 안에서 입사했는지, 그 전에 입사했는지로 나뉜다. */
     @Nested
     @DisplayName("회계연도 기준")
     class FiscalBasis {
 
+        // 회계연도 도중 입사자는 입사일부터 회계연도 끝까지 일한 비율만큼 기본 연차를 준다(소수 첫째 자리 반올림).
         @Test
         @DisplayName("연도 중 입사자는 잔여 기간 비례 부여")
         void proportionalFirstYear() {
+            // given: 1/1 시작 회계연도, 2026-07-01 입사
             LocalDate hire = LocalDate.of(2026, 7, 1);
+            // when: 같은 회계연도 안인 7/6 기준
             BigDecimal result = calc.annualEntitlement(hire, LocalDate.of(2026, 7, 6), fiscalPolicy());
-            // 15 * 184/365 ≈ 7.6
+            // then: 15 * 184/365 ≈ 7.6
             assertThat(result).isEqualByComparingTo("7.6");
         }
 
+        // 이전 회계연도에 입사했으면 비례가 아니라 회계연도 시작일의 근속(최소 1년)으로 준다.
         @Test
         @DisplayName("회계연도 시작 이전 입사자는 근속 기준 부여")
         void fullYearAfterFirst() {
+            // given: 2024-03-01 입사
             LocalDate hire = LocalDate.of(2024, 3, 1);
+            // when: 2026-06-01 기준(회계연도 시작 2026-01-01 에 근속 1년)
             BigDecimal result = calc.annualEntitlement(hire, LocalDate.of(2026, 6, 1), fiscalPolicy());
+            // then: 기본 연차 15일
             assertThat(result).isEqualByComparingTo("15");
         }
     }

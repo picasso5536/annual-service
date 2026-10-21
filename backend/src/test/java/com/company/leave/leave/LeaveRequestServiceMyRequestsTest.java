@@ -34,6 +34,8 @@ import org.springframework.data.domain.PageRequest;
 
 /**
  * 내 휴가 › 신청 내역: "지난 휴가 보기"를 끄면 끝나는 날이 오늘 이후인 휴가만 서버가 골라 준다(페이지가 비지 않게).
+ *
+ * <p>화면의 '지난 휴가 보기' 체크박스와 함께 추가됨(commit 4d05759).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("내 휴가 신청 내역의 지난 휴가 보기")
@@ -55,6 +57,7 @@ class LeaveRequestServiceMyRequestsTest {
     private LeaveRequestService service;
     private final PageRequest 첫_페이지 = PageRequest.of(0, 20);
 
+    // 저장소만 mock 인 실제 LeaveRequestService(계산기는 실제 객체)
     @BeforeEach
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
@@ -67,23 +70,31 @@ class LeaveRequestServiceMyRequestsTest {
                 org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class));
     }
 
+    // "지난 휴가 보기"를 켜면 날짜로 거르지 않은 전체 신청 내역(최신 신청순)을 준다.
     @Test
     void 지난_휴가도_보면_전체_목록을_그대로_준다() {
+        // given: 10번 직원의 전체 신청 내역 조회
         when(requestRepository.findByEmployeeIdOrderByCreatedAtDescIdDesc(10L, 첫_페이지)).thenReturn(Page.empty());
 
+        // when: 지난 휴가 보기를 켜고 첫 페이지 조회
         service.myRequests(10L, true, 첫_페이지);
 
+        // then: 끝나는 날로 거르는 조회는 쓰지 않음
         verify(requestRepository, never())
                 .findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(anyLong(), any(), any());
     }
 
+    // 화면에서 걸러 내면 페이지가 비거나 덜 찬다. 그래서 서버 쿼리에서 끝나는 날 ≥ 오늘로 거른다(오늘 끝나는 휴가는 포함).
     @Test
     void 지난_휴가를_빼면_끝나는_날이_오늘_이후인_것만_찾는다() {
+        // given: 끝나는 날로 거른 조회 결과가 비어 있음
         when(requestRepository.findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
                 eq(10L), any(), eq(첫_페이지))).thenReturn(Page.empty());
 
+        // when & then: 지난 휴가 보기를 끄고 조회하면 빈 페이지
         assertThat(service.myRequests(10L, false, 첫_페이지)).isEmpty();
 
+        // then: 기준일은 오늘이고, 전체 내역 조회는 쓰지 않음
         verify(requestRepository).findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
                 10L, LocalDate.now(), 첫_페이지);
         verify(requestRepository, never()).findByEmployeeIdOrderByCreatedAtDescIdDesc(anyLong(), any());

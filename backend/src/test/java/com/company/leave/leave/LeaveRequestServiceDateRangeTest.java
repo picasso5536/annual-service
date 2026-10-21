@@ -62,6 +62,10 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 직원 신청은 오늘부터, 모든 종류가 다음 연차 기간 끝까지(예약을 끄면 연차를 깎는 종류만 지금 기간 끝까지).
  * 인사관리자 등록은 지난 날짜도 되고 늘 다음 기간 끝까지. 범위는 하루씩 세기 전에 먼저 본다.
  * 기산일(다음 입사 기념일)을 오늘부터 한 달 넘게 뒤의 월요일로 잡는다(입사 3년차).
+ *
+ * <p>규칙 근거: docs/policy/policy-overview.md 5장 "신청 가능 범위", docs/decisions/2026-10-20-leave-date-range.md,
+ * 보안 점검 M5(docs/decisions/2026-10-14-security-review.md, 1cdcd77). 여기의 병가·경조사는 연차를 깎지 않는 종류일 뿐이고
+ * 병가의 연차 소진 조건은 걸지 않았다(날짜 범위만 본다).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("휴가 신청 날짜 범위")
@@ -101,6 +105,7 @@ class LeaveRequestServiceDateRangeTest {
     private final LeaveType 병가 = new LeaveType("SICK", "병가", new BigDecimal("1.0"), true, false, false, "#111", 2);
     private final LeaveType 경조사 = new LeaveType("FAMILY", "경조사", new BigDecimal("1.0"), true, false, false, "#222", 3);
 
+    // 공통 준비: 입사 3년차 홍길동(10)·인사관리자(11), 기본 정책(입사일 기준·다음 기간 예약 허용), 공휴일 없음, 지금 기간 부여 15일
     @BeforeEach
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
@@ -144,22 +149,27 @@ class LeaveRequestServiceDateRangeTest {
         balances.computeIfAbsent(기산일.getYear() - 1, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
     }
 
+    // 위쪽 한도: 다음 연차 기간 끝까지
     @Nested
     @DisplayName("먼 미래: 다음 연차 기간 끝까지")
     class 먼_미래 {
 
+        // 위쪽 경계: 다음 기간 마지막 날까지는 모든 종류가 된다(연차를 깎지 않는 종류도 같은 한도).
         @Test
         @DisplayName("연차·병가·경조사 모두 다음 기간 마지막 날까지는 신청할 수 있다")
         void 모든_종류가_다음_기간_끝까지는_된다() {
+            // when & then: 연차·병가·경조사 각각 다음 기간 마지막 날에 끝나는 신청이 결재 대기로 저장
             for (long typeId : List.of(연차_ID, 병가_ID, 경조사_ID)) {
                 LeaveRequestDtos.Response r = service.create(10L, 신청서(typeId, 평일_전(다음_기간_끝), 다음_기간_끝));
                 assertThat(r.status()).isEqualTo(LeaveRequestStatus.PENDING);
             }
         }
 
+        // 경계 바로 위: 하루라도 넘기면 막고, 미리보기와 실제 신청이 같은 문구다(연차는 "연차는", 나머지는 "휴가는").
         @Test
         @DisplayName("연차·병가·경조사 모두 다음 기간을 하루 넘기면 미리보기와 실제 신청이 같은 문구로 막힌다")
         void 다음_기간을_하루_넘기면_막힌다() {
+            // when & then: 세 종류 모두 다음 기간 끝 다음 날까지 신청하면 같은 문구로 거부
             assertThat(거부_문구(연차_ID, 평일_전(다음_기간_끝), 다음_기간_끝.plusDays(1)))
                     .isEqualTo("연차는 다음 연차 기간이 끝나는 " + 다음_기간_끝 + "까지 신청할 수 있습니다.");
             assertThat(거부_문구(병가_ID, 평일_전(다음_기간_끝), 다음_기간_끝.plusDays(1)))
@@ -168,33 +178,44 @@ class LeaveRequestServiceDateRangeTest {
                     .isEqualTo("휴가는 다음 연차 기간이 끝나는 " + 다음_기간_끝 + "까지 신청할 수 있습니다.");
         }
 
+        // 다음 기간 예약을 끄면 연차를 깎는 종류만 지금 기간 끝까지다(잔액을 지금·다음 두 기간으로만 나눠 관리하므로).
         @Test
         @DisplayName("다음 기간 예약을 끄면 연차는 지금 기간 끝까지, 병가는 그대로 다음 기간 끝까지")
         void 예약을_끄면_연차만_지금_기간_끝까지() {
+            // given: 정책에서 다음 기간 예약을 끔
             ReflectionTestUtils.setField(policy, "nextPeriodReservationEnabled", false);
 
+            // when & then: 기산일까지 걸친 연차는 "지금 연차 기간이 끝나는 ..."으로 거부
             assertThat(거부_문구(연차_ID, 평일_전(지금_기간_끝), 기산일))
                     .isEqualTo("연차는 지금 연차 기간이 끝나는 " + 지금_기간_끝 + "까지 신청할 수 있습니다.");
+            // when & then: 병가는 여전히 다음 기간 끝까지 되고 그다음 날은 막힌다
             assertThat(service.eligibility(10L, 병가_ID, 평일_전(다음_기간_끝), 다음_기간_끝, null, null).allowed()).isTrue();
             assertThat(거부_문구(병가_ID, 평일_전(다음_기간_끝), 다음_기간_끝.plusDays(1)))
                     .contains("다음 연차 기간이 끝나는 " + 다음_기간_끝);
         }
 
+        // 인사관리자 등록은 예약 스위치와 상관없이 다음 기간 끝까지 되고, 넘기면 막힌다.
         @Test
         @DisplayName("인사관리자 등록은 예약 스위치와 상관없이 다음 기간 끝까지 되고 넘기면 막힌다")
         void 인사관리자_등록도_다음_기간_끝까지() {
+            // given: 다음 기간 예약을 끔
             ReflectionTestUtils.setField(policy, "nextPeriodReservationEnabled", false);
 
+            // when: 인사관리자가 다음 기간 마지막 날까지 연차 등록(예외 없이 통과해야 한다)
             service.register(11L, 등록서(연차_ID, 평일_전(다음_기간_끝), 다음_기간_끝));
+            // when & then: 하루 넘긴 병가 등록은 LEAVE_DATE_TOO_FAR
             assertThatThrownBy(() -> service.register(11L, 등록서(병가_ID, 평일_전(다음_기간_끝), 다음_기간_끝.plusDays(1))))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_TOO_FAR));
         }
 
+        // 보안 점검 M5: 범위를 보기 전에 하루씩 세던 때 9999년·999999년 끝 신청이 수억 일을 셌다. 세기 전에 막아야 한다.
         @Test
         @DisplayName("9999년·999999년은 하루씩 세지 않고 바로 막는다")
         void 아주_먼_날짜는_세지_않고_막는다() {
+            // given: 일주일 뒤 평일 시작
             LocalDate 시작 = 평일_후(오늘.plusDays(7));
+            // when & then: 9999-12-31·999999-12-31에 끝나는 신청과 등록이 2초 안에 모두 거부
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
                 for (LocalDate 끝 : List.of(LocalDate.of(9999, 12, 31), LocalDate.of(999_999, 12, 31))) {
                     assertThat(거부_문구(병가_ID, 시작, 끝)).contains("다음 연차 기간이 끝나는");
@@ -202,59 +223,75 @@ class LeaveRequestServiceDateRangeTest {
                             .isInstanceOf(BusinessException.class);
                 }
             });
+            // then: 일수 계산과 공휴일 조회를 한 번도 하지 않았다
             verify(workdays, never()).computeLeaveDays(any(LocalDate.class), any(LocalDate.class), any(DayPortion.class), any(), any());
             verify(holidayRepository, never()).findByDateBetweenOrderByDateAsc(any(), any());
         }
     }
 
+    // 아래쪽 한도: 직원은 오늘부터, 인사관리자 등록은 하한 없음
     @Nested
     @DisplayName("지난 날짜: 직원은 오늘부터, 인사관리자 등록은 제한 없음")
     class 지난_날짜 {
 
+        // 직원은 오늘 전에 시작하는 휴가를 신청할 수 없다(병가 포함, 2026-10-20 결정). 지난 날짜는 인사관리자 등록으로 넣는다.
         @Test
         @DisplayName("직원은 어제 시작하는 연차·병가를 신청할 수 없고 미리보기와 같은 안내를 받는다")
         void 어제_시작은_막힌다() {
+            // given: 어제
             LocalDate 어제 = 오늘.minusDays(1);
 
+            // when & then: 어제~오늘 연차, 어제 병가, 1900년 경조사 모두 같은 안내로 거부
             assertThat(거부_문구(연차_ID, 어제, 오늘)).isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
             assertThat(거부_문구(병가_ID, 어제, 어제)).isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
             assertThat(거부_문구(경조사_ID, LocalDate.of(1900, 1, 2), LocalDate.of(1900, 1, 2)))
                     .isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
         }
 
+        // 경계: 오늘 시작은 범위에 걸리지 않는다(오늘이 평일이면 신청 가능까지 확인).
         @Test
         @DisplayName("오늘 시작하는 신청은 날짜 범위에 걸리지 않는다")
         void 오늘은_된다() {
+            // when: 오늘 병가 미리보기
             LeaveRequestDtos.Eligibility e = service.eligibility(10L, 병가_ID, 오늘, 오늘, null, null);
 
+            // then: 지난 날짜 안내가 아니고, 평일이면 가능
             assertThat(e.reason()).isNotEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
             if (오늘.getDayOfWeek().getValue() <= 5) {
                 assertThat(e.allowed()).isTrue();
             }
         }
 
+        // 인사관리자 등록은 지난 날짜에 하한이 없다.
         @Test
         @DisplayName("인사관리자는 지난 날짜도 등록할 수 있다")
         void 인사관리자_등록은_지난_날짜도_된다() {
+            // given: 열흘 전 무렵의 평일
             LocalDate 지난_평일 = 평일_전(오늘.minusDays(10));
 
+            // when: 인사관리자가 그날 병가 등록
             LeaveRequestDtos.Response r = service.register(11L, 등록서(병가_ID, 지난_평일, 지난_평일));
 
+            // then: 승인 상태로 등록된다
             assertThat(r.status()).isEqualTo(LeaveRequestStatus.APPROVED);
         }
 
+        // 묶음 신청은 하나라도 걸리면 전부 막고, 걸린 날짜를 앞에 붙여 알려 준다(docs/decisions/2026-10-14-multi-date-selection.md).
         @Test
         @DisplayName("여러 묶음 중 지난 날짜가 있으면 그 날짜를 앞에 붙인 안내로 전부 막는다")
         void 묶음에_지난_날짜가_있으면_전부_막는다() {
+            // given: 사흘 전 무렵의 평일 하나와 일주일 뒤 평일 하나를 한 묶음으로
             LocalDate 지난_평일 = 평일_전(오늘.minusDays(3));
             LocalDate 다음_평일 = 평일_후(오늘.plusDays(7));
             List<DateSpan> spans = List.of(new DateSpan(지난_평일, 지난_평일), new DateSpan(다음_평일, 다음_평일));
             String expected = new DateSpan(지난_평일, 지난_평일).label() + ": " + LeaveRequestService.PAST_DATE_MESSAGE;
 
+            // when: 묶음 미리보기와 묶음 신청
             LeaveRequestDtos.ManyEligibility preview = service.eligibilityMany(10L, 병가_ID, spans, null, null, null);
             BusinessException real = catchThrowableOfType(BusinessException.class, () -> service.createMany(10L,
                     new LeaveRequestDtos.CreateMany(병가_ID, spans, "사유", null, null, null, null)));
 
+            // then: 둘 다 같은 "날짜: 지난 날짜 안내"로 막히고 아무것도 저장되지 않음
             assertThat(preview.allowed()).isFalse();
             assertThat(preview.reason()).isEqualTo(expected);
             assertThat(real.getMessage()).isEqualTo(expected);
@@ -262,12 +299,15 @@ class LeaveRequestServiceDateRangeTest {
         }
     }
 
+    // 회계연도 기준이면 연차 기간이 달력 연도라 위쪽 한도는 다음 해 12-31이다.
     @Test
     @DisplayName("회계연도 기준이면 다음 회계연도 끝까지 되고 그다음 날부터 막힌다")
     void 회계연도_기준() {
+        // given: 정책을 회계연도 기준으로
         ReflectionTestUtils.setField(policy, "grantBasis", GrantBasis.FISCAL_YEAR);
         LocalDate 다음_회계연도_끝 = LocalDate.of(오늘.getYear() + 1, 12, 31);
 
+        // when & then: 다음 해 12-31까지 병가는 되고 그다음 날은 막힌다. 지난 날짜 막기는 그대로
         assertThat(service.eligibility(10L, 병가_ID, 평일_전(다음_회계연도_끝), 다음_회계연도_끝, null, null).allowed())
                 .isTrue();
         assertThat(거부_문구(병가_ID, 평일_전(다음_회계연도_끝), 다음_회계연도_끝.plusDays(1)))
@@ -275,15 +315,18 @@ class LeaveRequestServiceDateRangeTest {
         assertThat(거부_문구(연차_ID, 오늘.minusDays(1), 오늘)).isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
     }
 
+    // 입사일이 없는 직원은 예전 동작 그대로: 연차를 깎는 종류만 달력 연도 기준(다음 해 말)까지로 막는다.
     @Test
     @DisplayName("입사일이 없으면 위쪽 한도는 예전처럼 연차를 깎는 종류에만 건다")
     void 입사일이_없으면_예전과_같다() {
+        // given: 입사일 없는 직원, 5년 뒤 3월 평일
         Employee 입사일_없음 = Employee.builder().email("nohire@company.com").passwordHash("h").name("무입사")
                 .role(Role.EMPLOYEE).build();
         ReflectionTestUtils.setField(입사일_없음, "id", 12L);
         lenient().when(employeeService.getEntity(12L)).thenReturn(입사일_없음);
         LocalDate 먼_평일 = 평일_후(LocalDate.of(오늘.getYear() + 5, 3, 2));
 
+        // when & then: 병가는 되고, 연차는 "다음 해 12-31까지" 사유로 불가
         assertThat(service.eligibility(12L, 병가_ID, 먼_평일, 먼_평일, null, null).allowed()).isTrue();
         assertThat(service.eligibility(12L, 연차_ID, 먼_평일, 먼_평일, null, null).reason())
                 .contains("다음 연차 기간이 끝나는 " + LocalDate.of(오늘.getYear() + 1, 12, 31));
@@ -302,10 +345,12 @@ class LeaveRequestServiceDateRangeTest {
         return preview.reason();
     }
 
+    // 직원 신청서
     private static LeaveRequestDtos.Create 신청서(long typeId, LocalDate start, LocalDate end) {
         return new LeaveRequestDtos.Create(typeId, start, end, "사유");
     }
 
+    // 인사관리자 등록서(대상 직원 10)
     private static LeaveRequestDtos.Register 등록서(long typeId, LocalDate start, LocalDate end) {
         return new LeaveRequestDtos.Register(10L, typeId, start, end, "등록", null, null);
     }

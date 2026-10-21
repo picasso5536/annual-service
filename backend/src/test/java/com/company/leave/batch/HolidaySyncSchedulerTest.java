@@ -31,6 +31,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 
+/**
+ * 공휴일 자동 동기화 작업({@code HolidaySyncScheduler}): 매일 00:10(서울) 올해·내년 공휴일을 다시 받는다.
+ *
+ * <p>규칙 출처: docs/policy/policy-overview.md 10장 "자동으로 도는 작업"(임시공휴일도 반영).
+ * 실행 결과는 자동화 탭에 남는다. 받지 못한 해가 있으면 사용자가 읽을 수 있는 문구로 실패를 남기고
+ * (보안 점검 L23: 예상 못 한 오류 원문은 화면에 내지 않음), 두 해 모두 실패한 경우 문장이 깨지던 것은
+ * 오류 분석 L6(41343fd)에서 고쳤다.
+ */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 동기화 스케줄러")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -45,6 +53,7 @@ class HolidaySyncSchedulerTest {
 
     private HolidaySyncScheduler scheduler;
 
+    // 공통 준비: 스케줄러를 만들고, 실행 기록(JobRunRecorder)은 DB 없이 작업 본문만 돌리게 한다.
     @BeforeEach
     void setUp() {
         scheduler = new HolidaySyncScheduler(syncService, recorder);
@@ -58,6 +67,7 @@ class HolidaySyncSchedulerTest {
                 .when(recorder).run(anyString(), any());
     }
 
+    /** 실제 dailySync 에 붙은 @Scheduled 설정(cron·시간대)을 읽는다. */
     private static Scheduled dailySyncSchedule() throws NoSuchMethodException {
         return HolidaySyncScheduler.class.getMethod("dailySync").getAnnotation(Scheduled.class);
     }
@@ -66,75 +76,98 @@ class HolidaySyncSchedulerTest {
         return ZonedDateTime.of(y, m, d, h, min, 0, 0, SEOUL);
     }
 
+    // 서버가 UTC 로 돌아도 한국 날짜 기준 00:10 에 돌아야 한다(시간대를 빼면 09:10 에 돈다).
     @Test
     void 동기화는_서울_시간대_기준으로_실행된다() throws Exception {
+        // when & then: 예약 시간대가 Asia/Seoul
         assertThat(dailySyncSchedule().zone()).isEqualTo("Asia/Seoul");
     }
 
+    // 정책 문서의 "매일 00:10" 이 cron 식과 맞는지, 날짜·연도 경계에서도 하루 한 번인지 본다.
     @Test
     void 동기화는_매일_0시_10분에_실행된다() throws Exception {
+        // given: 실제 예약 cron 식
         CronExpression cron = CronExpression.parse(dailySyncSchedule().cron());
 
+        // then: 00:09 → 같은 날 00:10, 00:10 직후 → 다음 날 00:10, 12월 31일 → 다음 해 1월 1일 00:10
         assertThat(cron.next(seoul(2026, 3, 5, 0, 9))).isEqualTo(seoul(2026, 3, 5, 0, 10));
         assertThat(cron.next(seoul(2026, 3, 5, 0, 10))).isEqualTo(seoul(2026, 3, 6, 0, 10));
         assertThat(cron.next(seoul(2026, 12, 31, 0, 10))).isEqualTo(seoul(2027, 1, 1, 0, 10));
     }
 
+    // 공휴일 API 키가 없는 설치에서는 매일 실패로 쌓이지 않게 "건너뜀"으로만 남긴다.
     @Test
     void 키가_설정되지_않으면_동기화를_호출하지_않는다() {
+        // given: 공휴일 API 키 없음
         when(syncService.isConfigured()).thenReturn(false);
 
+        // when: 00:10 자동 동기화
         scheduler.dailySync();
 
+        // then: 동기화하지 않고 자동화 탭에 "공휴일 API 키가 없어 건너뜀"
         verify(syncService, never()).syncCurrentAndNextYear();
         verify(recorder).skipped(JobRunRecorder.HOLIDAY_SYNC, "공휴일 API 키가 없어 건너뜀");
     }
 
+    // 키가 있으면 올해·내년을 한 번에 받고, 그 실행을 공휴일 동기화 작업 기록으로 남긴다.
     @Test
     void 키가_설정돼_있으면_올해와_내년_동기화를_한_번_호출한다() {
+        // given: 키 있음, 2026년 변화 없음·2027년 3건 추가
         when(syncService.isConfigured()).thenReturn(true);
         when(syncService.syncCurrentAndNextYear()).thenReturn(List.of(결과(2026, 0), 결과(2027, 3)));
 
+        // when: 00:10 자동 동기화
         scheduler.dailySync();
 
+        // then: 동기화 한 번, 실행 기록은 공휴일 동기화 작업 이름으로
         verify(syncService, times(1)).syncCurrentAndNextYear();
         verify(recorder).run(eq(JobRunRecorder.HOLIDAY_SYNC), any());
     }
 
+    // 자동화 탭에서 해마다 몇 건이 새로 들어왔는지 보이게 한다(휴가 조정이 0건이면 그 부분은 붙지 않음).
     @Test
     void 실행_결과는_해마다_추가_변경_건수로_남긴다() {
+        // when & then: 2026년 0건·2027년 3건 추가 → 해마다 "추가 N·변경 N" 을 " / " 로 이은 문구
         assertThat(HolidaySyncScheduler.summary(List.of(결과(2026, 0), 결과(2027, 3))))
                 .isEqualTo("2026년 추가 0·변경 0 / 2027년 추가 3·변경 0");
     }
 
+    // 한 해만 받은 것을 성공으로 남기면 내년 공휴일이 빠진 것을 아무도 모른다. 실패로, 어느 해가 됐는지 알려 준다.
     @Test
     void 올해나_내년_중_받지_못한_해가_있으면_사용자용_문구로_실패를_남긴다() {
         // BusinessException 이라 자동화 탭에 이 문구가 그대로 보인다(JobRunRecorder#failureMessage)
+        // when & then: 2026년 결과만 있음 → "2026년만 성공" 안내로 실패
         assertThatThrownBy(() -> HolidaySyncScheduler.summary(List.of(결과(2026, 0))))
                 .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
                 .hasMessage("올해·내년 중 받지 못한 해가 있습니다(2026년만 성공). 자세한 내용은 서버 로그를 확인하세요.");
     }
 
+    // 두 해 모두 실패한 경우의 문구 경계: 빈 목록으로 "( 만 성공)" 같은 깨진 문장이 나오면 안 된다.
     @Test
     void 두_해_모두_받지_못하면_모두_받지_못했다고_남긴다() {
         // 예전에는 "(만 성공)"으로 문장이 깨졌다(오류 분석 L6)
+        // when & then: 받은 해가 하나도 없음 → "모두 받지 못했습니다" 안내로 실패
         assertThatThrownBy(() -> HolidaySyncScheduler.summary(List.of()))
                 .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
                 .hasMessage("올해·내년 공휴일을 모두 받지 못했습니다. 자세한 내용은 서버 로그를 확인하세요.");
     }
 
+    /** 한 해의 동기화 결과: 1월 1일부터 added 건의 공휴일이 새로 들어왔고 이름 변경·휴가 조정은 없다. */
     private static HolidaySyncService.SyncResult 결과(int year, int added) {
         List<HolidaySyncService.NamedDate> dates = IntStream.range(0, added)
                 .mapToObj(i -> new HolidaySyncService.NamedDate(LocalDate.of(year, 1, 1 + i), "공휴일")).toList();
         return new HolidaySyncService.SyncResult(year, dates, List.of(), List.of(), 0, BigDecimal.ZERO);
     }
 
+    // 스케줄러가 예외를 삼키면 실행 기록이 실패로 남지 않는다. 그대로 올려 JobRunRecorder 가 실패를 기록하게 한다.
     @Test
     void 동기화가_예외를_던지면_삼키지_않고_그대로_전파한다() {
+        // given: 키 있음, 공휴일 API 장애
         IllegalStateException failure = new IllegalStateException("API 장애");
         when(syncService.isConfigured()).thenReturn(true);
         when(syncService.syncCurrentAndNextYear()).thenThrow(failure);
 
+        // when & then: 같은 예외가 그대로 밖으로 나옴
         assertThatThrownBy(() -> scheduler.dailySync()).isSameAs(failure);
     }
 }

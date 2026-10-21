@@ -55,6 +55,10 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 달력에서 여러 날짜를 골라 신청(이어진 묶음마다 신청 한 건). 묶음마다 단건 신청과 같은 검증을 하고,
  * 앞 묶음의 차감을 다음 묶음의 잔액 검사에 넣으며, 걸린 묶음은 날짜를 붙여 알린다.
  * 입사 기념일은 신청 주보다 반년쯤 뒤라 모든 묶음이 같은 연차 기간이다.
+ *
+ * <p>규칙 출처: policy-overview 5장 "날짜 고르기", 결정 기록 docs/decisions/2026-10-14-multi-date-selection.md
+ * (commit a0b2dff). 묶음 신청은 전부 되거나 전부 안 되며(all-or-nothing), 오류 문구 앞에 걸린 날짜("6/2 ~ 6/3: ")를 붙인다.
+ * 금지 기간(블랙아웃)을 여러 묶음으로 등록할 때의 기존 휴가 처리와 사유 길이(보안 점검 L1)도 여기서 본다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("여러 날짜 묶음 신청")
@@ -95,6 +99,8 @@ class LeaveRequestServiceManyTest {
     private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
     private final LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
 
+    // 입사 약 4년 6개월 된 10번 직원, 기본 정책(입사일 기준·마이너스 불가), 공휴일 없음, 이번 기간 15일 부여.
+    // 저장된 신청은 Map 에 쌓여 다음 묶음의 결재 대기 합계에 잡힌다.
     @BeforeEach
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
@@ -142,6 +148,7 @@ class LeaveRequestServiceManyTest {
         balances.computeIfAbsent(기간, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
     }
 
+    // 이번 기간 부여 일수를 바꾼다(사용·소멸 0이라 곧 잔여)
     private void 부여(String days) {
         balances.get(기간).setGranted(new BigDecimal(days));
     }
@@ -150,18 +157,23 @@ class LeaveRequestServiceManyTest {
         return new DateSpan(start, end);
     }
 
+    // 여러 묶음 신청 본문(사유·시간·규정 등은 없음)
     private LeaveRequestDtos.CreateMany 신청(long typeId, DateSpan... spans) {
         return new LeaveRequestDtos.CreateMany(typeId, List.of(spans), null, null, null, null, null);
     }
 
+    // 오류 문구 앞에 붙는 날짜 표기("6/2")
     private static String 표시(LocalDate d) {
         return d.getMonthValue() + "/" + d.getDayOfMonth();
     }
 
+    // 떨어진 날짜는 건을 나눠 저장하고, 결재·알림도 건마다 따로다.
     @Test
     void 떨어진_묶음_둘은_신청_두_건이_되고_각각_결재_대기다() {
+        // when: 월~화, 목 두 묶음으로 연차 신청
         List<LeaveRequestDtos.Response> created = service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 화), 묶음(목, 목)));
 
+        // then: 신청 두 건(월 시작 2일, 목 시작 1일), 둘 다 결재 대기
         assertThat(created).hasSize(2);
         assertThat(requests.values()).extracting(LeaveRequest::getStartDate).containsExactly(월, 목);
         assertThat(requests.values()).extracting(LeaveRequest::getDeductedDays)
@@ -170,17 +182,23 @@ class LeaveRequestServiceManyTest {
         assertThat(requests.values()).allMatch(r -> r.getStatus() == LeaveRequestStatus.PENDING);
     }
 
+    // 앞 묶음의 차감을 뒤 묶음 잔액 검사에 넣으므로, 처리 순서가 날짜순이어야 결과(어느 날짜가 막히는지)가 일정하다.
     @Test
     void 보낸_순서와_상관없이_날짜순으로_신청한다() {
+        // when: 목~금을 먼저, 월을 나중에 보냄
         service.createMany(10L, 신청(ANNUAL_ID, 묶음(목, 금), 묶음(월, 월)));
 
+        // then: 월 신청이 먼저 저장되고 목 신청이 뒤에 저장됨
         assertThat(requests.values()).extracting(LeaveRequest::getStartDate).containsExactly(월, 목);
     }
 
+    // 묶음마다 따로 보면 각각 통과하지만 합치면 잔여를 넘는다. 앞 묶음을 결재 대기로 쳐서 막아야 한다.
     @Test
     void 뒤_묶음이_앞_묶음까지_합쳐_잔여를_넘으면_그_날짜를_붙여_거부한다() {
+        // given: 잔여 3일
         부여("3");
 
+        // when & then: 월~화(2일) + 목~금(2일) = 4일 → 잔여 부족, 문구 앞에 걸린 묶음 "목 ~ 금: "
         assertThatThrownBy(() -> service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 화), 묶음(목, 금))))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
@@ -188,22 +206,29 @@ class LeaveRequestServiceManyTest {
                 });
     }
 
+    // 묶음이 하나면 어느 날짜인지 분명하므로 단건 신청과 같은 문구를 쓴다.
     @Test
     void 묶음_하나면_사유_앞에_날짜를_붙이지_않는다() {
+        // given: 잔여 1일
         부여("1");
 
+        // when & then: 월~화 2일 신청은 날짜 없이 "잔여 연차가 부족합니다…"
         assertThatThrownBy(() -> service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 화))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).startsWith("잔여 연차가 부족합니다"));
     }
 
+    // 미리보기(/eligibility/batch)도 실제 신청처럼 앞 묶음을 결재 대기로 친다(plan(..., extraPending)).
     @Test
     void 미리보기는_앞_묶음의_차감을_결재_대기에_더해_신청_후_잔여를_차례로_줄인다() {
+        // given: 잔여 5일
         부여("5");
 
+        // when: 월~화, 목~금 두 묶음 미리보기
         LeaveRequestDtos.ManyEligibility e = service.eligibilityMany(10L, ANNUAL_ID,
                 List.of(묶음(월, 화), 묶음(목, 금)), null, null, null);
 
+        // then: 첫 묶음은 대기 0·신청 후 3일, 둘째 묶음은 대기 2(앞 묶음)·신청 후 1일, 아무것도 저장 안 함
         assertThat(e.allowed()).isTrue();
         assertThat(e.items()).hasSize(2);
         assertThat(e.items().get(0).pendingDays()).isEqualByComparingTo("0");
@@ -213,51 +238,66 @@ class LeaveRequestServiceManyTest {
         assertThat(requests).as("미리보기는 저장하지 않는다").isEmpty();
     }
 
+    // 미리보기는 걸린 묶음에서 멈추고 그 날짜를 알려 준다(뒤 묶음은 계산하지 않음).
     @Test
     void 미리보기에서_뒤_묶음이_잔여를_넘으면_불가와_그_날짜를_알려_주고_멈춘다() {
+        // given: 잔여 3일
         부여("3");
 
+        // when: 월~화(2일), 목~금(2일), 다음 주 월(1일) 세 묶음 미리보기
         LeaveRequestDtos.ManyEligibility e = service.eligibilityMany(10L, ANNUAL_ID,
                 List.of(묶음(월, 화), 묶음(목, 금), 묶음(금.plusDays(3), 금.plusDays(3))), null, null, null);
 
+        // then: 불가, 사유는 "목 ~ 금: 잔여 연차가 부족합니다…", 결과 항목은 걸린 묶음까지 2개
         assertThat(e.allowed()).isFalse();
         assertThat(e.reason()).startsWith(표시(목) + " ~ " + 표시(금) + ": 잔여 연차가 부족합니다");
         assertThat(e.items()).hasSize(2);
     }
 
+    // 반차·시간차는 날짜 하나만(policy-overview 5장). 여러 묶음으로 나눠 보내도 안 된다.
     @Test
     void 반차는_날짜_하나만_신청할_수_있다() {
+        // when & then: 월·수 두 날짜 오전 반차는 거부
         assertThatThrownBy(() -> service.createMany(10L, 신청(HALF_ID, 묶음(월, 월), 묶음(수, 수))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("반차·시간차는 날짜 하나만"));
+        // then: 하나도 저장되지 않음
         assertThat(requests).isEmpty();
     }
 
+    // 같은 날이 두 묶음에 들어가면 같은 날 휴가가 두 번 저장된다. 묶음끼리 겹치면 통째로 거부한다.
     @Test
     void 겹치는_묶음은_받지_않는다() {
+        // when & then: 월~수와 수~금(수요일이 겹침) → "고른 날짜가 겹칩니다…"
         assertThatThrownBy(() -> service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 수), 묶음(수, 금))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).startsWith("고른 날짜가 겹칩니다"));
+        // then: 하나도 저장되지 않음
         assertThat(requests).isEmpty();
     }
 
+    // 한 휴가가 여러 금지 묶음에 걸쳐도 반려·알림은 한 번만이어야 한다(묶음마다 처리하면 중복 처리).
     @Test
     void 금지_기간_여러_묶음에_걸친_휴가는_한_번만_처리하고_유지_목록에_남기지_않는다() {
-        // 월~금 결재 대기 휴가 하나가 금지 묶음 월·목 둘 다에 걸친다
+        // given: 월~금 결재 대기 휴가 하나가 금지 묶음 월·목 둘 다에 걸친다
         LeaveRequest 걸친_휴가 = new LeaveRequest(직원, 연차, 월, 금, new BigDecimal("5"), new BigDecimal("5"), 기간, null);
         ReflectionTestUtils.setField(걸친_휴가, "id", 77L);
         when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(걸친_휴가));
 
+        // when: "승인된 휴가만 유지" 방식으로 월·목 금지 기간 처리 계획
         LeaveRequestService.BlackoutPlan plan = service.planBlackouts(
                 List.of(묶음(월, 월), 묶음(목, 목)), BlackoutConflictMode.KEEP_APPROVED);
 
+        // then: 반려 목록에 한 번만, 유지(경고) 목록에는 없음
         assertThat(plan.reject()).containsExactly(걸친_휴가);
         assertThat(plan.kept()).isEmpty();
     }
 
+    // 전에는 사유에 묶음을 모두 늘어놓아 15~20묶음이면 500자(반려·취소 사유, 알림 문구 컬럼)를 넘어 저장이 실패했다(보안 점검 L1).
+    // 그래서 "첫 기간 외 N묶음"으로 줄인다.
     @Test
     void 금지_기간_31묶음과_100자_이름이어도_반려_사유와_알림은_500자를_넘지_않는다() {
-        // 전에는 사유에 묶음을 모두 늘어놓아 15~20묶음이면 500자(반려·취소 사유, 알림 문구 컬럼)를 넘어 저장이 실패했다(보안 점검 L1)
+        // given: 이름 100자인 인사관리자(20번), 월~금 결재 대기 휴가, 이틀 간격 하루짜리 금지 묶음 31개(최대)
         Employee 인사 = Employee.builder().email("hr@company.com").passwordHash("h").name("김".repeat(100))
                 .hireDate(입사).role(Role.HR_ADMIN).build();
         ReflectionTestUtils.setField(인사, "id", 20L);
@@ -269,18 +309,23 @@ class LeaveRequestServiceManyTest {
                 .mapToObj(i -> 묶음(월.plusDays(2L * i), 월.plusDays(2L * i))).toList();
         org.mockito.ArgumentCaptor<String> message = org.mockito.ArgumentCaptor.forClass(String.class);
 
+        // when: 이름 100자 금지 기간을 31묶음으로 저장(승인된 휴가만 유지)
         service.applyBlackouts("가".repeat(100), spans, BlackoutConflictMode.KEEP_APPROVED, 20L);
 
+        // then: 결재 대기 휴가는 자동 반려, 사유는 500자 이하로 "첫 기간 외 30묶음"과 이름을 담음
         assertThat(휴가.getStatus()).isEqualTo(LeaveRequestStatus.REJECTED);
         assertThat(휴가.getRejectReason()).hasSizeLessThanOrEqualTo(500)
                 .contains(월 + " ~ " + 월 + " 외 30묶음").contains("가".repeat(100));
+        // then: 신청자에게 간 알림 문구도 500자 이하
         org.mockito.Mockito.verify(notificationService)
                 .notify(org.mockito.ArgumentMatchers.eq(10L), any(), any(), message.capture(), any());
         assertThat(message.getValue()).hasSizeLessThanOrEqualTo(500);
     }
 
+    // 금지 기간 이름표: 하나면 "시작 ~ 끝", 여럿이면 "첫 기간 외 N묶음"(사유·알림 길이를 묶음 수와 상관없이 짧게)
     @Test
     void 금지_기간_이름표는_묶음_하나면_그_기간만_여럿이면_첫_기간과_나머지_수다() {
+        // when & then: 월~금 한 묶음 → "월 ~ 금", 세 묶음 → "월 ~ 화 외 2묶음"
         assertThat(LeaveRequestService.spansLabel(List.of(묶음(월, 금)))).isEqualTo(월 + " ~ " + 금);
         assertThat(LeaveRequestService.spansLabel(List.of(묶음(월, 화), 묶음(목, 목), 묶음(금, 금))))
                 .isEqualTo(월 + " ~ " + 화 + " 외 2묶음");

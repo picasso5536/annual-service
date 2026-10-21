@@ -35,6 +35,10 @@ import org.springframework.jdbc.core.RowMapper;
  * 자동 작업 실행 기록(scheduled_job_runs): 시작·성공·실패·건너뜀 기록, 기록 실패가 작업을 막지 않음, 긴 문구 자르기,
  * 마지막 실행 결과 읽기. JdbcTemplate 은 가짜(mock)로 두고 보낸 값을 확인한다.
  * update 인자: (sql, job, started_at, finished_at, success, message).
+ *
+ * <p>이 기록이 정책 › 자동화 탭의 "마지막 실행 결과"다(docs/policy/policy-overview.md 10장, docs/developer/developer-guide.md 자동 작업 항목).
+ * 출처: 실패 문구는 우리가 쓴 안내만 그대로, 나머지는 일반 문구(보안 점검 L23, 76e08ae), 작업이 끝나면 실시간 신호(e46ef3b),
+ * 연차 부여·공휴일 동기화는 복원과 동시에 돌지 않음(2026-10-21 오류 분석 H4), 끝나지 않은 "실행 중" 기록을 "중단됨"으로 정리(오류 분석 L5).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("자동 작업 실행 기록")
@@ -45,15 +49,19 @@ class JobRunRecorderTest {
 
     private JobRunRecorder recorder;
 
+    // 공통 준비: 실시간 신호·점검 모드 없이 기록만 하는 기본 기록기
     @BeforeEach
     void setUp() {
         recorder = new JobRunRecorder(jdbc);
     }
 
+    // 자동화 탭은 실행 중에도 "실행 중"을 보여 주고, 끝나면 같은 시작 시각의 행을 성공·요약으로 덮어쓴다.
     @Test
     void 실행하면_시작을_남기고_끝나면_성공과_결과_요약을_남긴다() {
+        // when: 연차 부여 작업이 "재직자 20명 부여·재계산"으로 끝남
         recorder.run("leave-grant", () -> "재직자 20명 부여·재계산");
 
+        // then: 첫 저장은 "실행 중"(끝난 시각·성공 여부 없음), 둘째 저장은 끝난 시각·성공·요약, 시작 시각은 같음
         List<Object[]> saves = 저장_인자(2);
         assertThat(saves.get(0)[0]).isEqualTo("leave-grant");
         assertThat(saves.get(0)[2]).isNull(); // 아직 끝나지 않음
@@ -65,28 +73,36 @@ class JobRunRecorderTest {
         assertThat(saves.get(1)[1]).isEqualTo(saves.get(0)[1]); // 같은 시작 시각
     }
 
+    // 밤사이 작업이 데이터를 바꾸면 열린 화면이 새로고침 없이 바뀌어야 한다(e46ef3b). 실행하지 않은 건너뜀은 신호를 보내지 않는다.
     @Test
     void 작업이_끝나면_성공이든_실패든_열린_화면에_실시간_신호를_보낸다() {
+        // given: 실시간 신호를 보내는 기록기
         RealtimeHub realtime = mock(RealtimeHub.class);
         JobRunRecorder withRealtime = new JobRunRecorder(jdbc, realtime);
 
+        // when: 성공 한 번, 실패 한 번, 건너뜀 한 번
         withRealtime.run("leave-grant", () -> "재직자 20명 부여·재계산");
         assertThatThrownBy(() -> withRealtime.run("holiday-sync", () -> {
             throw new IllegalStateException("API 장애");
         }));
         withRealtime.skipped("promotion-auto", "자동 발송이 꺼져 있어 보내지 않음");
 
+        // then: 신호는 성공·실패 두 번만
         verify(realtime, times(2)).broadcast(null);
     }
 
+    // 실패도 자동화 탭에 남아야 하고, 호출한 쪽(수동 실행 화면)이 실패를 알 수 있게 예외는 그대로 다시 던진다.
     @Test
     void 작업이_실패하면_실패로_남기고_예외는_그대로_던진다() {
+        // given: 우리가 쓴 안내 문구의 부분 실패("18명 부여, 2명 실패")
         BusinessException failure = new BusinessException(ErrorCode.INTERNAL_ERROR, "연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)");
 
+        // when & then: 작업이 그 예외로 실패하면 같은 예외가 그대로 나옴
         assertThatThrownBy(() -> recorder.run("leave-grant", () -> {
             throw failure;
         })).isSameAs(failure);
 
+        // then: 실패로 기록되고 문구는 "실패: " + 안내 문구 그대로
         List<Object[]> saves = 저장_인자(2);
         assertThat(saves.get(1)[3]).isEqualTo(false);
         assertThat(saves.get(1)[4]).isEqualTo("실패: 연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)");
@@ -94,8 +110,10 @@ class JobRunRecorderTest {
 
     // --- 실패 문구: 예상 못 한 오류 원문은 화면·DB 에 남기지 않는다(보안 점검 L23) ---
 
+    // L23: DB 오류 원문(SQL·제약 이름)이 자동화 탭에 그대로 보였다. 화면·DB 에는 일반 문구만, 원문은 서버 로그에 스택과 함께.
     @Test
     void 예상하지_못한_예외는_일반_문구로_남기고_원문은_서버_로그에_스택과_함께_남긴다() {
+        // given: 제약 이름이 담긴 DB 오류, 이 클래스의 로그를 받아 볼 수 있게 함
         RuntimeException failure = new org.springframework.dao.DataIntegrityViolationException(
                 "could not execute statement [ERROR: duplicate key value violates unique constraint \"leave_balances_pkey\"]");
         ch.qos.logback.classic.Logger logger =
@@ -105,6 +123,7 @@ class JobRunRecorderTest {
         logs.start();
         logger.addAppender(logs);
         try {
+            // when & then: 작업이 그 오류로 실패하면 같은 예외가 그대로 나옴
             assertThatThrownBy(() -> recorder.run("leave-grant", () -> {
                 throw failure;
             })).isSameAs(failure);
@@ -112,6 +131,7 @@ class JobRunRecorderTest {
             logger.detachAppender(logs);
         }
 
+        // then: 기록 문구는 "실패: 예상하지 못한 오류…"이고 제약 이름·ERROR 가 없음, 서버 로그에는 ERROR 로 작업 이름과 원문 예외
         String saved = (String) 저장_인자(2).get(1)[4];
         assertThat(saved).isEqualTo("실패: " + JobRunRecorder.UNEXPECTED_FAILURE)
                 .doesNotContain("leave_balances_pkey").doesNotContain("ERROR");
@@ -122,8 +142,10 @@ class JobRunRecorderTest {
         });
     }
 
+    // L23 기준: BusinessException 은 사용자용 한국어 문구라 그대로, NPE·경로가 든 예외 등 그 밖은 모두 일반 문구.
     @Test
     void 우리가_쓴_사용자용_문구는_그대로_두고_그_밖의_예외는_모두_일반_문구다() {
+        // when & then: 공휴일 동기화 안내 문구는 그대로, 클래스 이름이 든 NPE와 백업 파일 경로가 든 예외는 일반 문구
         assertThat(JobRunRecorder.failureMessage(new BusinessException(ErrorCode.HOLIDAY_SYNC_FAILED,
                 "올해·내년 중 받지 못한 해가 있습니다(2026년만 성공).")))
                 .isEqualTo("올해·내년 중 받지 못한 해가 있습니다(2026년만 성공).");
@@ -133,10 +155,13 @@ class JobRunRecorderTest {
                 .isEqualTo(JobRunRecorder.UNEXPECTED_FAILURE);
     }
 
+    // 꺼져 있어 돌지 않은 작업도 자동화 탭에 사유가 보여야 한다. 성공도 실패도 아니라 성공 여부는 비운다.
     @Test
     void 건너뛰면_성공_여부를_비우고_사유를_남긴다() {
+        // when: 촉진 자동 발송이 꺼져 있어 건너뜀
         recorder.skipped("promotion-auto", "자동 발송이 꺼져 있어 보내지 않음");
 
+        // then: 시작·끝 시각이 같고 성공 여부 없음, 사유 그대로
         Object[] save = 저장_인자(1).get(0);
         assertThat(save[0]).isEqualTo("promotion-auto");
         assertThat(save[2]).isEqualTo(save[1]); // 시작과 끝이 같은 시각
@@ -144,29 +169,38 @@ class JobRunRecorderTest {
         assertThat(save[4]).isEqualTo("자동 발송이 꺼져 있어 보내지 않음");
     }
 
+    // 기록은 부가 기능이다: 기록 테이블에 쓰지 못해도 연차 부여 같은 작업 자체는 끝까지 돌아야 한다.
     @Test
     void 기록_저장에_실패해도_작업은_끝까지_실행된다() {
+        // given: 기록 저장이 항상 DB 오류로 실패
         when(jdbc.update(anyString(), any(), any(), any(), any(), any()))
                 .thenThrow(new DataAccessResourceFailureException("DB 연결 끊김"));
         AtomicBoolean ran = new AtomicBoolean();
 
+        // when: 작업 실행
         recorder.run("leave-grant", () -> {
             ran.set(true);
             return "완료";
         });
 
+        // then: 작업은 실행됨(예외 없이 끝남)
         assertThat(ran).isTrue();
     }
 
+    // 기록 문구 칸의 길이를 넘지 않게 500자까지만 저장한다.
     @Test
     void 긴_결과_문구는_500자로_자른다() {
+        // when: 600자 사유로 건너뜀 기록
         recorder.skipped("holiday-sync", "가".repeat(600));
 
+        // then: 500자만 저장
         assertThat((String) 저장_인자(1).get(0)[4]).hasSize(500);
     }
 
+    // 자동화 탭이 읽는 작업별 마지막 실행 결과: 끝나지 않은 실행은 끝난 시각·성공 여부가 없음으로 읽혀야 한다.
     @Test
     void 마지막_실행_결과를_작업별로_읽는다() throws Exception {
+        // given: DB 에 공휴일 동기화가 "실행 중"(끝난 시각·성공 여부 없음)으로 남아 있음
         ResultSet rs = org.mockito.Mockito.mock(ResultSet.class);
         Instant start = Instant.parse("2026-10-02T00:10:00Z");
         when(rs.getString("job")).thenReturn("holiday-sync");
@@ -179,8 +213,10 @@ class JobRunRecorderTest {
             return List.of(mapper.mapRow(rs, 0));
         });
 
+        // when: 마지막 실행 결과 읽기
         Map<String, JobRunRecorder.Run> runs = recorder.lastRuns();
 
+        // then: 공휴일 동기화 한 건, 시작 시각·"실행 중" 그대로, 끝난 시각·성공 여부는 null
         assertThat(runs).containsOnlyKeys("holiday-sync");
         JobRunRecorder.Run run = runs.get("holiday-sync");
         assertThat(run.startedAt()).isEqualTo(start);
@@ -191,13 +227,16 @@ class JobRunRecorderTest {
 
     // --- 복원과 동시에 돌지 않기(오류 분석 H4), 끝나지 않은 기록 정리(L5) ---
 
+    // 오류 분석 H4: 복원(스키마를 지우고 다시 만듦)과 연차 데이터를 바꾸는 작업이 겹치면 데이터가 어긋난다. 복원 중에는 시작하지 않는다.
     @Test
     void 복원_중에는_연차_부여와_공휴일_동기화를_시작하지_않고_기록도_쓰지_않는다() {
+        // given: 복원이 시작된 점검 모드
         com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
         JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
         maintenance.begin();
         AtomicBoolean ran = new AtomicBoolean();
 
+        // when & then: 연차 부여·공휴일 동기화 모두 점검 중(MAINTENANCE) 오류로 시작하지 않음
         for (String job : List.of(JobRunRecorder.LEAVE_GRANT, JobRunRecorder.HOLIDAY_SYNC)) {
             assertThatThrownBy(() -> guarded.run(job, () -> {
                 ran.set(true);
@@ -206,23 +245,30 @@ class JobRunRecorderTest {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.MAINTENANCE));
         }
 
+        // then: 작업 본문은 돌지 않았고 기록도 쓰지 않음(복원 중 DB 에 쓰면 복원 내용과 부딪힘)
         assertThat(ran).isFalse();
         verify(jdbc, org.mockito.Mockito.never()).update(anyString(), any(), any(), any(), any(), any());
     }
 
+    // 복원과 겹쳐도 되는 작업(촉진 발송 등 연차 데이터를 바꾸지 않는 것)까지 막으면 안 된다.
     @Test
     void 연차_데이터를_바꾸지_않는_작업은_복원과_상관없이_실행한다() {
+        // given: 복원이 시작된 점검 모드
         com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
         JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
         maintenance.begin();
 
+        // when: 촉진 자동 발송 실행
         guarded.run(JobRunRecorder.PROMOTION_AUTO, () -> "3명 발송");
 
+        // then: 그대로 실행돼 "3명 발송"이 기록됨
         assertThat(저장_인자(2).get(1)[4]).isEqualTo("3명 발송");
     }
 
+    // 오류 분석 H4 반대 방향: 연차 부여가 이미 돌고 있으면 복원은 그 작업이 끝날 때까지 기다린다.
     @Test
     void 연차_부여가_도는_동안에는_복원이_기다리고_끝나면_진행할_수_있다() throws Exception {
+        // given: 연차 부여가 시작돼 끝나지 않은 채 멈춰 있음
         com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
         JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
         java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
@@ -237,22 +283,30 @@ class JobRunRecorderTest {
             return "완료";
         }));
         started.await();
+        // when: 그동안 복원 시작
         maintenance.begin(); // 복원 시작
 
+        // then: 0.3초 안에는 작업이 끝나지 않아 복원이 기다림
         assertThat(maintenance.awaitJobsIdle(java.time.Duration.ofMillis(300))).isFalse();
 
+        // when: 연차 부여가 끝남
         release.countDown();
         job.join();
+        // then: 복원이 이어서 진행할 수 있음
         assertThat(maintenance.awaitJobsIdle(java.time.Duration.ofSeconds(5))).isTrue();
     }
 
+    // 오류 분석 L5: 서버가 작업 도중 꺼지거나 백업 속 "실행 중"으로 복원하면 자동화 탭에 "실행 중"이 계속 남았다.
     @Test
     void 끝나지_않은_실행_기록은_주어진_시각_전에_시작한_것만_중단됨으로_바꾼다() {
+        // given: 기준 시각, 끝나지 않은 기록 2건이 바뀐다고 가정
         Instant before = Instant.parse("2026-10-21T01:00:00Z");
         when(jdbc.update(anyString(), any(), any(), any())).thenReturn(2);
 
+        // when & then: 정리하면 2건
         assertThat(recorder.markInterrupted(before)).isEqualTo(2);
 
+        // then: 끝나지 않았고 기준 시각 전에 시작한 기록만 실패(중단됨 문구)로 바꾸는 조건
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> args = ArgumentCaptor.forClass(Object.class);
         verify(jdbc).update(sql.capture(), args.capture(), args.capture(), args.capture());
@@ -261,25 +315,34 @@ class JobRunRecorderTest {
         assertThat(args.getAllValues().get(2)).isEqualTo(Timestamp.from(before));
     }
 
+    // 오류 분석 L5: 서버가 뜰 때 그 서버가 뜨기 전에 시작해 끝나지 않은 기록을 정리한다.
     @Test
     void 서버가_뜨면_그_전에_시작해_끝나지_않은_기록을_정리한다() {
+        // when: 서버 기동 완료
         recorder.onStartup();
 
+        // then: 끝나지 않은 기록을 정리하는 갱신이 실행됨
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("finished_at is null"), any(), any(), any());
     }
 
+    // 정리는 기동·복원 뒤에 덧붙는 일이라 DB 오류가 나도 기동이나 복원을 실패시키면 안 된다.
     @Test
     void 중단된_기록_정리에_실패해도_예외를_던지지_않는다() {
+        // given: 정리 갱신이 DB 오류로 실패
         when(jdbc.update(anyString(), any(), any(), any())).thenThrow(new DataAccessResourceFailureException("DB 끊김"));
 
+        // when & then: 예외 없이 0건
         assertThat(recorder.markInterrupted(Instant.now())).isZero();
     }
 
+    // 기록 테이블을 읽지 못해도(복원 직후 등) 자동화 탭이 500 으로 깨지지 않고 빈 결과를 보여 준다.
     @Test
     void 실행_기록을_읽지_못하면_빈_결과를_돌려준다() {
+        // given: 조회가 DB 오류로 실패
         when(jdbc.query(anyString(), any(RowMapper.class)))
                 .thenThrow(new DataAccessResourceFailureException("테이블 없음"));
 
+        // when & then: 빈 결과
         assertThat(recorder.lastRuns()).isEmpty();
     }
 
