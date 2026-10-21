@@ -5,6 +5,7 @@ buildscript {
 
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "4.1.1"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -106,6 +107,29 @@ sourceSets {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+// ── 테스트 커버리지(JaCoCo): 테스트가 어느 코드를 지나갔는지 ─────────────
+// .\gradlew.bat :backend:test :backend:jacocoTestReport → build/reports/jacoco/test/html/index.html
+// 퍼센트는 목표가 아니라 테스트가 닿지 않은 곳을 찾는 지도로 쓴다
+jacoco {
+    toolVersion = "0.8.13"   // Java 21 지원
+}
+
+tasks.named<JacocoReport>("jacocoTestReport") {
+    dependsOn("test")
+    reports {
+        html.required = true
+        xml.required = true      // SonarQube 등 도구가 읽는 형식
+        csv.required = false
+    }
+    // 숫자가 우리 코드만 가리키도록 자동 생성 QueryDSL Q클래스(QEmployee 등), 값만 담는 DTO, 시작 클래스는 뺀다
+    classDirectories.setFrom(files(classDirectories.files.map { dir ->
+        fileTree(dir) {
+            exclude { it.name.matches(Regex("Q[A-Z].*\\.class")) }
+            exclude("**/dto/**", "**/LeaveManagementApplication*")
+        }
+    }))
 }
 
 // 실행 가능한 Boot jar 하나만 생성하도록 plain jar 비활성화 (Docker COPY 단순화)
