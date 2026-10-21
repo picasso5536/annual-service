@@ -24,6 +24,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - **Default profile is `prod`** (`application.yml`). Running the jar directly without `SPRING_PROFILES_ACTIVE=local` uses the prod config.
   - Local secrets (holiday API key, SMTP) live in the gitignored `backend/application-secret.yml`.
   - The local admin login is `admin` / `admin1234!`.
+- `testenv/` is the test environment for functional testing and vulnerability scans: the release jar with the `prod` profile behind Caddy at https://localhost:8443, plus mailpit (http://localhost:8025) that catches all mail. It is a separate compose project (`annual-leave-test`) that never touches the dev DB, 8080 or 5173. `.\testenv\setup.ps1` builds, starts and seeds it (`-Reset` starts over); accounts are listed in `testenv/README.md`.
 - To run a second backend next to the user's 8080 for verification, use `SERVER_PORT=18080` and set `CORS_ORIGINS` to include the extra Vite origin.
 - Vite listens on all interfaces (`server.host: true`) so phones on the LAN can test. The proxy rewrites `Origin` to localhost. Verification copies of `vite.config.ts` should set `host: false`.
 - Shell edits can leave the user's long-running Vite (5173) on stale code. This happens with `sed -i`, `mv`, or several quick edits to one file. Re-save the file afterwards, then check what is actually served with `curl http://localhost:5173/src/...`.
