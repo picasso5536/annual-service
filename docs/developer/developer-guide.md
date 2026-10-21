@@ -286,11 +286,14 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 이력(`/balances/me/history`)은 입사 전 기간의 행(예전에 생긴 빈 행)을 보여 주지 않는다.
   - 개별 부여(`/grant/{id}?year=`): 입사한 첫 기간부터 지금 기간까지. 아직 시작 전인 기간은 원래 막혀 있었고, 입사 전 기간(1년·2010년)으로 빈 행이 생기던 것을 막았다.
   - 전 직원 부여(`/grant?year=`): 2000년부터 올해까지(리포트·공휴일 연도 범위의 아래 끝과 같다). 범위 안이어도 직원마다 입사 전·시작 전 기간은 건너뛴다.
-- **검증** (2026-10-21, `LeaveAccrualJobIntegrationTest`, 실제 PostgreSQL 7건, 약 8초): 01:00 작업 메서드(`LeaveAccrualScheduler#dailyRecompute`)를 바로 불러 확인한다.
+- **오늘 = 한국 시각 시계(`Clock`)로 정한다**: `LeavePeriodCalculator`(지금 기간·첫 기간 월차 기준일)와 `LeaveGrantService`(지금 기간·전 직원 부여의 "올해")는 `LocalDate.now(clock)` 를 쓴다. 운영은 `Clock.system(Asia/Seoul)`(기본 생성자)이고, 테스트는 `Clock` 을 받는 생성자로 고정 시계를 넣는다. 두 곳에 같은 시계를 넣어야 한다. 동작은 바뀌지 않았다(앱이 기동 때 기본 시간대를 Asia/Seoul 로 고정해 두었으므로, 2026-10-21).
+- **검증** (2026-10-21, `LeaveAccrualJobIntegrationTest`, 실제 PostgreSQL 10건, 약 8초): 01:00 작업 메서드(`LeaveAccrualScheduler#dailyRecompute`)를 바로 불러 확인한다.
   - 지난 기간 잔여 10일 → 소멸 10, 이번 기간은 근속 연차 부여·이월 0. 지난 기간 결재 대기 2일은 소멸하지 않고 남긴다. 그보다 오래된 기간 잔여도 소멸.
   - 당겨쓴 2일 → 이번 기간 이월 −2, 지난 기간 기록은 −2 그대로. 퇴사자는 건드리지 않는다.
   - 같은 날 두 번 돌려도 모든 잔액 행이 첫 실행 뒤와 같다. 자동화 탭 기록은 성공 + "재직자 N명 부여·재계산".
-  - 서비스가 `LocalDate.now()` 를 직접 써서 입사일을 오늘 기준(근속 3년, 두어 달 전 기념일)으로 만든다. 2월 29일 입사·회계연도 경계처럼 날짜가 정해진 경우는 `Clock` 주입 없이는 넣지 않았다.
+  - 대부분은 입사일을 오늘 기준(근속 3년, 두어 달 전 기념일)으로 만든다(시계를 정하지 않으면 지금).
+  - 날짜 경계 3건은 시계를 기산일 전날·당일 01:00 으로 옮겨 같은 작업을 두 번 돌린다: 전날에는 지난 기간을 그대로 두고 새 기간 행도 없으며, 당일에 지난 기간 잔여가 소멸하고 새 기간 근속 연차가 부여된다. 입사 기념일(2023-03-10 입사 → 2026-03-10), 2월 29일 입사자의 평년 기념일(2027-02-28), 회계연도 시작일(4월 1일).
+  - 고정 시계 단위 테스트(`LeavePeriodCalculatorTest$TodayBoundary`, `LeaveGrantServicePeriodTest`): 2월 29일 입사자의 평년·윤년 기념일 전날·당일, 회계연도 시작일 전날·당일, 첫 기간 월차가 매달 입사일과 같은 날에 하나 늘어남, UTC 로는 전날인 한국 새벽에도 한국 날짜로 "올해"를 정함.
   - 소멸을 빼거나 갚기를 누적하게 바꾸면 3건이 실패하는 것을 확인했다.
 
 관련 코드: `leave/LeaveGrantService`, `leave/LeaveBalanceService#getResponse`, `leave/accrual/*`(`LeavePeriodCalculator#firstYear`), `leave/LeaveCharges`

@@ -22,7 +22,10 @@ import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -401,6 +404,23 @@ class LeaveGrantServicePeriodTest {
                     });
         }
         assertThat(balances).isEmpty();
+    }
+
+    @Test
+    void 전_직원_부여의_올해는_넣은_시계의_한국_날짜로_정한다() {
+        // 2027-01-01 00:30 한국 시각(UTC 로는 아직 2026-12-31)
+        Clock 새해_새벽 = Clock.fixed(Instant.parse("2026-12-31T15:30:00Z"), ZoneId.of("Asia/Seoul"));
+        LeavePeriodCalculator periods = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                com.company.leave.leave.accrual.ServiceAwardLookup.NONE, 새해_새벽);
+        LeaveGrantService 새해 = new LeaveGrantService(employeeRepository, balanceRepository, balanceService, periods,
+                policyService, requestRepository, transactionManager, 새해_새벽);
+        입사일(LocalDate.of(2020, 1, 1)); // 2027년 기간이 한국 날짜로 오늘 시작
+
+        assertThat(새해.grantAll(2027)).isEqualTo(1);
+        assertThat(잔액(2027).getGranted()).as("근속 7년").isEqualByComparingTo("18");
+        assertThatThrownBy(() -> 새해.grantAll(2028))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getMessage()).contains("올해(2027년)"));
     }
 
     @Test

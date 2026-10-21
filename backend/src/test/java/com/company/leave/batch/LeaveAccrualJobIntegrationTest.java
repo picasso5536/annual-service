@@ -10,15 +10,20 @@ import com.company.leave.leave.LeaveGrantService;
 import com.company.leave.leave.LeavePromotionService;
 import com.company.leave.leave.accrual.LeaveAccrualCalculator;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
+import com.company.leave.leave.accrual.ServiceAwardLookup;
 import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.repository.LeaveBalanceRepository;
 import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
+import com.company.leave.policy.domain.GrantBasis;
 import com.company.leave.policy.domain.LeavePolicy;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -52,9 +57,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * 지난 기간 잔여 소멸·당겨쓴 연차 갚기·두 번 실행·자동화 탭 기록이 DB 에 맞게 남는지 확인한다.
  * 실행 시각(cron)은 {@code LeaveAccrualSchedulerTest} 가 본다. 여기서는 작업 메서드를 바로 부른다.
  *
- * <p>서비스가 오늘 날짜(LocalDate.now())를 직접 쓰므로 입사일을 오늘 기준으로 만든다: 근속 3년이 지나 두어 달 전에
- * 새 연차 기간이 시작된 직원. 기간 연도는 같은 계산기로 구해 날짜에 따라 바뀌지 않게 한다.
- * 정책(입사일 기준 기본값)과 촉진 발송은 모의 객체다.
+ * <p>계산기와 부여 서비스에는 같은 시계({@link TestClock})를 넣는다. 정한 시각이 없으면 지금(한국 시각)이라,
+ * 대부분의 테스트는 입사일을 오늘 기준으로 만든다: 근속 3년이 지나 두어 달 전에 새 연차 기간이 시작된 직원.
+ * 기간 연도는 같은 계산기로 구해 날짜에 따라 바뀌지 않게 한다. 날짜 경계 테스트는 시계를 기산일 전날·당일 01:00 으로
+ * 옮겨 가며 같은 작업을 돌린다.
+ * 정책(기본은 입사일 기준 기본값)과 촉진 발송은 모의 객체다.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("매일 연차 부여 작업(실제 PostgreSQL)")
@@ -64,11 +71,15 @@ class LeaveAccrualJobIntegrationTest {
     @Container
     static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
 
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final LeavePolicy POLICY = LeavePolicy.createDefault();
-    private static final LeavePeriodCalculator PERIODS =
-            new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator());
+    private static final TestClock CLOCK = new TestClock();
+    private static final LeavePeriodCalculator PERIODS = new LeavePeriodCalculator(new LeaveAccrualCalculator(),
+            new WorkdayCalculator(), ServiceAwardLookup.NONE, CLOCK);
     /** 근속 3년, 지금 기간은 두어 달 전 입사 기념일(1일)에 시작 */
-    private static final LocalDate HIRE = LocalDate.now().minusYears(3).minusMonths(2).withDayOfMonth(1);
+    private static final LocalDate HIRE = LocalDate.now(SEOUL).minusYears(3).minusMonths(2).withDayOfMonth(1);
+    /** 모의 정책 서비스가 돌려줄 정책(회계연도 경계 테스트만 바꾼다) */
+    private static volatile LeavePolicy policy = POLICY;
     private static final int CUR = PERIODS.currentYear(HIRE, POLICY);
     private static final int PREV = CUR - 1;
 
@@ -101,6 +112,8 @@ class LeaveAccrualJobIntegrationTest {
         jdbc.update("DELETE FROM leave_balances");
         jdbc.update("DELETE FROM employees");
         jdbc.update("DELETE FROM scheduled_job_runs");
+        CLOCK.reset();
+        policy = POLICY;
     }
 
     @Test
@@ -204,7 +217,116 @@ class LeaveAccrualJobIntegrationTest {
         assertThat(run.get("finished_at")).isNotNull();
     }
 
+    // --- 날짜 경계: 기산일 전날·당일 01:00 에 같은 작업을 돌린다 ---
+
+    @Test
+    void 기산일_전날_01시_작업은_지난_기간을_그대로_두고_당일_01시_작업이_소멸과_새_부여를_한다() {
+        // 2023-03-10 입사: 2025년 기간 = 2025-03-10 ~ 2026-03-09, 2026-03-10 에 근속 3년
+        long emp = 직원("k@example.test", "ACTIVE", LocalDate.of(2023, 3, 10));
+        잔액_넣기(emp, 2025, "15", "5");
+
+        CLOCK.set(LocalDate.of(2026, 3, 9));
+        scheduler.dailyRecompute();
+
+        assertThat(잔액(emp, 2025).expired()).isEqualByComparingTo("0");
+        assertThat(잔액(emp, 2025).remaining()).isEqualByComparingTo("10");
+        assertThat(잔액_행_수(emp, 2026)).as("새 기간은 아직 없다").isZero();
+
+        CLOCK.set(LocalDate.of(2026, 3, 10));
+        scheduler.dailyRecompute();
+
+        assertThat(잔액(emp, 2025).expired()).isEqualByComparingTo("10");
+        assertThat(잔액(emp, 2025).remaining()).isEqualByComparingTo("0");
+        assertThat(잔액(emp, 2026).granted()).as("근속 3년: 15 + 1").isEqualByComparingTo("16");
+    }
+
+    @Test
+    void 입사일이_2월_29일이면_평년_2월_28일_01시_작업에서_새_기간이_시작된다() {
+        // 2024-02-29 입사: 2026년 기간 = 2026-02-28 ~ 2027-02-27, 2027-02-28 에 근속 3년
+        long emp = 직원("l@example.test", "ACTIVE", LocalDate.of(2024, 2, 29));
+        잔액_넣기(emp, 2026, "15", "4");
+
+        CLOCK.set(LocalDate.of(2027, 2, 27));
+        scheduler.dailyRecompute();
+
+        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("0");
+        assertThat(잔액_행_수(emp, 2027)).isZero();
+
+        CLOCK.set(LocalDate.of(2027, 2, 28));
+        scheduler.dailyRecompute();
+
+        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("11");
+        assertThat(잔액(emp, 2027).granted()).as("근속 3년: 15 + 1").isEqualByComparingTo("16");
+    }
+
+    @Test
+    void 회계연도_기준이면_회계_시작일_전날은_그대로이고_당일_01시_작업이_소멸과_새_부여를_한다() {
+        policy = fiscalPolicy(4, 1);
+        // 2020-09-01 입사: 2026년 기간 = 2026-04-01 ~ 2027-03-31
+        long emp = 직원("m@example.test", "ACTIVE", LocalDate.of(2020, 9, 1));
+        잔액_넣기(emp, 2026, "17", "7");
+
+        CLOCK.set(LocalDate.of(2027, 3, 31));
+        scheduler.dailyRecompute();
+
+        assertThat(잔액(emp, 2026).granted()).as("근속 5년: 15 + 2").isEqualByComparingTo("17");
+        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("0");
+        assertThat(잔액_행_수(emp, 2027)).isZero();
+
+        CLOCK.set(LocalDate.of(2027, 4, 1));
+        scheduler.dailyRecompute();
+
+        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("10");
+        assertThat(잔액(emp, 2027).granted()).as("근속 6년: 15 + 2").isEqualByComparingTo("17");
+        assertThat(잔액(emp, 2027).carriedOver()).isEqualByComparingTo("0");
+    }
+
     // --- helpers ---
+
+    /** 날짜 경계 테스트용 시계: 정한 날이 있으면 그날 한국 시각 01:00(매일 작업 시각), 없으면 지금 */
+    static final class TestClock extends Clock {
+        private volatile Instant fixed;
+
+        void set(LocalDate seoulDate) {
+            fixed = seoulDate.atTime(1, 0).atZone(SEOUL).toInstant();
+        }
+
+        void reset() {
+            fixed = null;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return SEOUL;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Instant instant() {
+            Instant at = fixed;
+            return at != null ? at : Instant.now();
+        }
+    }
+
+    private static LeavePolicy fiscalPolicy(int month, int day) {
+        LeavePolicy p = LeavePolicy.createDefault();
+        p.apply(new LeavePolicy.Settings(
+                GrantBasis.FISCAL_YEAR, month, day,
+                BigDecimal.valueOf(15), 2, BigDecimal.ONE, BigDecimal.valueOf(25),
+                true, 11,
+                false, true, false, 0, 0, 0,
+                true));
+        return p;
+    }
+
+    private static int 잔액_행_수(long employeeId, int year) {
+        return jdbc.queryForObject("SELECT count(*) FROM leave_balances WHERE employee_id = ? AND year = ?",
+                Integer.class, employeeId, year);
+    }
 
     record 잔액(BigDecimal granted, BigDecimal used, BigDecimal carriedOver, BigDecimal expired) {
         BigDecimal remaining() {
@@ -213,8 +335,12 @@ class LeaveAccrualJobIntegrationTest {
     }
 
     private static long 직원(String email, String status) {
+        return 직원(email, status, HIRE);
+    }
+
+    private static long 직원(String email, String status, LocalDate hireDate) {
         return jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, role, status) "
-                + "VALUES (?, 'h', ?, ?, 'EMPLOYEE', ?) RETURNING id", Long.class, email, email, HIRE, status);
+                + "VALUES (?, 'h', ?, ?, 'EMPLOYEE', ?) RETURNING id", Long.class, email, email, hireDate, status);
     }
 
     private static void 잔액_넣기(long employeeId, int year, String granted, String used) {
@@ -284,10 +410,10 @@ class LeaveAccrualJobIntegrationTest {
                                                     LeaveRequestRepository requests, DataSource dataSource,
                                                     PlatformTransactionManager tx) {
             PolicyService policies = mock(PolicyService.class);
-            when(policies.getActivePolicy()).thenReturn(POLICY);
+            when(policies.getActivePolicy()).thenAnswer(inv -> policy);
             LeaveGrantService grants = new LeaveGrantService(employees, balances,
                     new LeaveBalanceService(balances, requests, employees, policies, PERIODS),
-                    PERIODS, policies, requests, tx);
+                    PERIODS, policies, requests, tx, CLOCK);
             return new LeaveAccrualScheduler(grants, mock(LeavePromotionService.class), policies,
                     new JobRunRecorder(new JdbcTemplate(dataSource)));
         }

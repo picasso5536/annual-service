@@ -12,11 +12,14 @@ import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +46,10 @@ public class LeaveGrantService {
     private final LeaveRequestRepository requestRepository;
     /** 매일 배치: 직원마다 따로 커밋해 한 명의 실패가 전 직원 부여를 되돌리지 않게 */
     private final TransactionTemplate perEmployee;
+    /** "오늘"을 정하는 시계. 기본은 한국 시각, 날짜 경계 테스트는 계산기와 같은 고정 시계를 넣는다 */
+    private final Clock clock;
 
+    @Autowired
     public LeaveGrantService(EmployeeRepository employeeRepository,
                              LeaveBalanceRepository balanceRepository,
                              LeaveBalanceService balanceService,
@@ -51,6 +57,18 @@ public class LeaveGrantService {
                              PolicyService policyService,
                              LeaveRequestRepository requestRepository,
                              PlatformTransactionManager transactionManager) {
+        this(employeeRepository, balanceRepository, balanceService, periods, policyService, requestRepository,
+                transactionManager, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    public LeaveGrantService(EmployeeRepository employeeRepository,
+                             LeaveBalanceRepository balanceRepository,
+                             LeaveBalanceService balanceService,
+                             LeavePeriodCalculator periods,
+                             PolicyService policyService,
+                             LeaveRequestRepository requestRepository,
+                             PlatformTransactionManager transactionManager,
+                             Clock clock) {
         this.employeeRepository = employeeRepository;
         this.balanceRepository = balanceRepository;
         this.balanceService = balanceService;
@@ -58,6 +76,7 @@ public class LeaveGrantService {
         this.policyService = policyService;
         this.requestRepository = requestRepository;
         this.perEmployee = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     /** 특정 사용자의 특정 연차 기간을 (재)부여한다. 지난 기간 소멸·마이너스 갚기도 함께 반영. */
@@ -91,7 +110,7 @@ public class LeaveGrantService {
     public int grantAll(int year) {
         // 올해보다 뒤에 시작하는 기간은 없고, 2000년 앞은 리포트·공휴일 연도 범위와 같이 받지 않는다(점검 L21).
         // 범위 안이어도 직원마다 입사 전·아직 시작 전 기간은 아래에서 건너뛴다
-        int thisYear = LocalDate.now().getYear();
+        int thisYear = LocalDate.now(clock).getYear();
         if (year < MIN_GRANT_YEAR || year > thisYear) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
                     "연차 부여 연도는 " + MIN_GRANT_YEAR + "년부터 올해(" + thisYear + "년)까지 입력해 주세요.");
@@ -143,7 +162,7 @@ public class LeaveGrantService {
     private int currentYear(Employee employee, LeavePolicy policy) {
         // 입사 예정자는 첫 기간(입사 연도)을 미리 부여한다
         LocalDate hireDate = employee.getHireDate();
-        return periods.yearOf(hireDate, LocalDate.now(), policy);
+        return periods.yearOf(hireDate, LocalDate.now(clock), policy);
     }
 
     private LeaveBalance grant(Employee employee, int year, LeavePolicy policy) {

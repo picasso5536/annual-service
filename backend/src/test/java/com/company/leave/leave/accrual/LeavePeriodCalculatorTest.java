@@ -6,7 +6,10 @@ import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.policy.domain.GrantBasis;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -20,6 +23,8 @@ import org.junit.jupiter.api.Test;
 @DisplayName("연차 기간 계산")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeavePeriodCalculatorTest {
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final LeavePeriodCalculator periods =
             new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator());
@@ -96,6 +101,59 @@ class LeavePeriodCalculatorTest {
             // 2025-02-28 시작 기간: 근속 5년 → 17일 (Period.between 은 4년으로 계산해 16일이 되던 문제)
             assertThat(LeaveAccrualCalculator.completedYears(입사, LocalDate.of(2025, 2, 28))).isEqualTo(5);
             assertThat(periods.entitlement(입사, 2025, hireDate)).isEqualByComparingTo("17");
+        }
+    }
+
+    /** 고정 시계로 "오늘"을 정해 경계 전날·당일의 지금 기간과 부여 일수를 본다(한국 시각 새벽 1시, 매일 작업 시각). */
+    @Nested
+    @DisplayName("오늘 날짜 경계(고정 시계)")
+    class TodayBoundary {
+
+        private LeavePeriodCalculator at(LocalDate today) {
+            Instant at = today.atTime(1, 0).atZone(SEOUL).toInstant();
+            return new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                    ServiceAwardLookup.NONE, Clock.fixed(at, SEOUL));
+        }
+
+        @Test
+        void 시계를_넣으면_오늘이_그_시계의_한국_날짜다() {
+            // UTC 로는 아직 3월 31일이지만 한국은 4월 1일 새벽
+            Clock utcEvening = Clock.fixed(Instant.parse("2027-03-31T15:30:00Z"), SEOUL);
+            LeavePeriodCalculator p = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                    ServiceAwardLookup.NONE, utcEvening);
+
+            assertThat(p.today()).isEqualTo(LocalDate.of(2027, 4, 1));
+            assertThat(p.currentYear(LocalDate.of(2020, 9, 1), fiscalPolicy(4, 1))).isEqualTo(2027);
+        }
+
+        @Test
+        void 입사일이_2월_29일이면_평년_2월_28일_당일부터_지금_기간이_바뀐다() {
+            LocalDate 입사 = LocalDate.of(2024, 2, 29);
+
+            assertThat(at(LocalDate.of(2027, 2, 27)).currentYear(입사, hireDate)).isEqualTo(2026);
+            assertThat(at(LocalDate.of(2027, 2, 28)).currentYear(입사, hireDate)).isEqualTo(2027);
+            // 윤년에는 2월 29일이 기념일이라 2월 28일은 아직 앞 기간
+            assertThat(at(LocalDate.of(2028, 2, 28)).currentYear(입사, hireDate)).isEqualTo(2027);
+            assertThat(at(LocalDate.of(2028, 2, 29)).currentYear(입사, hireDate)).isEqualTo(2028);
+        }
+
+        @Test
+        void 회계연도_시작일_전날은_앞_기간이고_당일부터_새_기간이다() {
+            LeavePolicy fiscal = fiscalPolicy(4, 1);
+            LocalDate 입사 = LocalDate.of(2020, 9, 1);
+
+            assertThat(at(LocalDate.of(2027, 3, 31)).currentYear(입사, fiscal)).isEqualTo(2026);
+            assertThat(at(LocalDate.of(2027, 4, 1)).currentYear(입사, fiscal)).isEqualTo(2027);
+        }
+
+        @Test
+        void 첫_기간_월차는_매달_입사일과_같은_날에_하나씩_는다() {
+            LocalDate 입사 = LocalDate.of(2026, 1, 15);
+
+            assertThat(at(LocalDate.of(2026, 8, 14)).entitlement(입사, 2026, hireDate)).isEqualByComparingTo("6");
+            assertThat(at(LocalDate.of(2026, 8, 15)).entitlement(입사, 2026, hireDate)).isEqualByComparingTo("7");
+            // 첫 기간이 끝난 뒤에는 기간 끝(다음 기념일 전날)까지 쌓인 11일
+            assertThat(at(LocalDate.of(2027, 3, 1)).entitlement(입사, 2026, hireDate)).isEqualByComparingTo("11");
         }
     }
 
