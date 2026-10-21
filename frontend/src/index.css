@@ -135,6 +135,31 @@
   font-size: 0.75rem;
   font-weight: 500;
 }
+/*
+ * 앞뒤 달 날짜(9월 달력의 8월 말 등): 날짜 숫자처럼 일정도 흐리게(2026-10-21 사용자 요청).
+ * 여러 날 막대는 첫 칸에 한 번 그려 옆 칸으로 걸쳐 그리므로 막대 자체를 나눌 수 없다.
+ * 그래서 앞뒤 달 칸마다 반투명 덮개를 일정 위에 얹는다: 달을 넘는 막대(9/27~10/2)는 9월 부분만 흐려진다.
+ * 덮개는 클릭을 막지 않는다(pointer-events: none).
+ * FullCalendar 가 이 ::after 를 clearfix(display: table)로 쓰므로 display 를 덮어써야 칸 크기로 펼쳐진다.
+ */
+.calendar-board .fc .fc-day-other .fc-daygrid-day-frame::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 0;
+  /* 오른쪽 칸 경계선(1px)까지 덮는다: 안 덮으면 걸친 막대가 경계선 자리에서만 뚜렷한 세로줄로 보인다 */
+  right: -1px;
+  bottom: 0;
+  left: 0;
+  /* 일정 막대(.fc-daygrid-event)가 z-index 6 이라 그 위로 */
+  z-index: 7;
+  background: hsl(var(--card) / 0.6);
+  pointer-events: none;
+}
+/* 덮개가 날짜 숫자도 흐리게 하므로 FullCalendar 기본 흐림(0.3)은 끈다(겹치면 숫자가 거의 안 보임) */
+.calendar-board .fc .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
+}
 .calendar-board .fc .fc-daygrid-more-link {
   margin-left: 6px;
   font-size: 0.75rem;

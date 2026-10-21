@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { teamApi } from "@/api/team";
+import { teamApi, type TeamColleague, type TeamMember } from "@/api/team";
 import type { DayLeaveDto } from "@/api/calendar";
 import QueryError from "@/components/QueryError";
 import DepartmentFilter from "@/components/DepartmentFilter";
@@ -66,12 +66,19 @@ function LeaveList({ leaves, withDate }: { leaves: DayLeaveDto[]; withDate?: boo
   );
 }
 
+/** 팀장 화면의 팀원(TeamMember)과 사원 화면의 동료(TeamColleague)를 한 표로: 동료에는 부서 ID·잔여·결재 대기가 없다 */
+type Row = TeamColleague & Partial<Pick<TeamMember, "departmentId" | "remainingDays" | "pendingCount">>;
+
 /**
  * 팀원 현황: 맡은 부서(하위 포함) 팀원의 남은 연차, 오늘·이번 주(월~일) 휴가, 결재 대기 수.
  * 동료에게 종류를 숨기는 휴가는 캘린더와 같은 기준으로 "휴가"로만 보인다.
+ * colleagues: 사원 화면. 같은 부서 동료의 이름·부서·직위, 오늘·이번 주만(잔여·결재 대기·부서 필터 없음, 2026-10-21).
  */
-export default function TeamMembersTab() {
-  const { data = [], isLoading, error, refetch } = useQuery({ queryKey: ["team", "members"], queryFn: teamApi.members });
+export default function TeamMembersTab({ colleagues = false }: { colleagues?: boolean }) {
+  const { data = [], isLoading, error, refetch } = useQuery<Row[]>({
+    queryKey: ["team", colleagues ? "colleagues" : "members"],
+    queryFn: colleagues ? teamApi.colleagues : teamApi.members,
+  });
   // 이름·부서·직위 검색과 부서 필터(사용자 관리와 같은 모양). 상위 팀장이 하위 팀을 나눠 볼 수 있게(2026-10-21 사용자 요청).
   // 목록은 이미 다 받아 두었으니 화면에서 거른다. 부서 필터에는 팀원이 있는 부서(와 그 위 부서)만 보인다
   const [keyword, setKeyword] = useState("");
@@ -100,7 +107,8 @@ export default function TeamMembersTab() {
   if (error && data.length === 0) return <QueryError error={error} onRetry={() => void refetch()} />;
 
   const onLeaveToday = filtered.filter((m) => m.today.length > 0).length;
-  const pending = filtered.reduce((n, m) => n + m.pendingCount, 0);
+  const pending = filtered.reduce((n, m) => n + (m.pendingCount ?? 0), 0);
+  const columns = colleagues ? 5 : 7;
 
   return (
     <div className="space-y-3">
@@ -124,12 +132,15 @@ export default function TeamMembersTab() {
         <Button type="submit" variant="secondary">
           검색
         </Button>
-        <DepartmentFilter selected={departmentIds} onChange={setDepartmentIds} only={memberDepartments} />
+        {/* 동료는 한 부서뿐이라 부서 필터가 필요 없다 */}
+        {!colleagues && (
+          <DepartmentFilter selected={departmentIds} onChange={setDepartmentIds} only={memberDepartments} />
+        )}
       </form>
       {data.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          {filtering ? `${data.length}명 중 ${filtered.length}명` : `팀원 ${data.length}명`} · 오늘 휴가 {onLeaveToday}명 · 결재
-          대기 {pending}건
+          {filtering ? `${data.length}명 중 ${filtered.length}명` : `팀원 ${data.length}명`} · 오늘 휴가 {onLeaveToday}명
+          {!colleagues && ` · 결재 대기 ${pending}건`}
         </p>
       )}
       <Card>
@@ -140,28 +151,34 @@ export default function TeamMembersTab() {
                 <SortableTableHead sortKey="name" sort={sort} onSort={toggle}>이름</SortableTableHead>
                 <SortableTableHead sortKey="department" sort={sort} onSort={toggle}>부서</SortableTableHead>
                 <TableHead>직위</TableHead>
-                <SortableTableHead sortKey="remaining" sort={sort} onSort={toggle}>잔여 연차</SortableTableHead>
+                {!colleagues && (
+                  <SortableTableHead sortKey="remaining" sort={sort} onSort={toggle}>잔여 연차</SortableTableHead>
+                )}
                 <TableHead>오늘</TableHead>
                 <TableHead>이번 주</TableHead>
-                <SortableTableHead sortKey="pending" sort={sort} onSort={toggle}>결재 대기</SortableTableHead>
+                {!colleagues && (
+                  <SortableTableHead sortKey="pending" sort={sort} onSort={toggle}>결재 대기</SortableTableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={columns} className="py-8 text-center text-muted-foreground">
                     불러오는 중…
                   </TableCell>
                 </TableRow>
               ) : data.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                    맡은 부서의 팀원이 없습니다. 부서장으로 지정된 부서가 있어야 팀원이 보입니다.
+                  <TableCell colSpan={columns} className="py-8 text-center text-muted-foreground">
+                    {colleagues
+                      ? "같은 부서 동료가 없습니다. 소속 부서가 있어야 동료가 보입니다."
+                      : "맡은 부서의 팀원이 없습니다. 부서장으로 지정된 부서가 있어야 팀원이 보입니다."}
                   </TableCell>
                 </TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={columns} className="py-8 text-center text-muted-foreground">
                     검색어·부서에 맞는 팀원이 없습니다.
                   </TableCell>
                 </TableRow>
@@ -171,22 +188,26 @@ export default function TeamMembersTab() {
                     <TableCell className="whitespace-nowrap font-medium">{m.name}</TableCell>
                     <TableCell className="whitespace-nowrap">{m.departmentName ?? "-"}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{m.position || "-"}</TableCell>
-                    <TableCell className="whitespace-nowrap">{formatDays(m.remainingDays)}일</TableCell>
+                    {!colleagues && (
+                      <TableCell className="whitespace-nowrap">{formatDays(m.remainingDays ?? 0)}일</TableCell>
+                    )}
                     <TableCell>
                       <LeaveList leaves={m.today} />
                     </TableCell>
                     <TableCell>
                       <LeaveList leaves={m.thisWeek} withDate />
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {m.pendingCount > 0 ? (
-                        <Link to="/approvals" className="font-medium text-amber-600 hover:underline">
-                          {m.pendingCount}건
-                        </Link>
-                      ) : (
-                        <span className="text-muted-foreground">0건</span>
-                      )}
-                    </TableCell>
+                    {!colleagues && (
+                      <TableCell className="whitespace-nowrap">
+                        {m.pendingCount ? (
+                          <Link to="/approvals" className="font-medium text-amber-600 hover:underline">
+                            {m.pendingCount}건
+                          </Link>
+                        ) : (
+                          <span className="text-muted-foreground">0건</span>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}
