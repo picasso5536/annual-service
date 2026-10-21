@@ -208,6 +208,80 @@ class LeaveRequestServiceApprovalTest {
     }
 
     @Test
+    void 같은_날_오전_반차를_취소_요청하는_동안에도_먼저_낸_오후_반차는_승인된다() {
+        // 승인 때는 취소 요청 중인 휴가를 승인된 휴가로 보고 오전+오후 규칙만 본다(오류 분석 L2)
+        LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
+        LeaveType 오후반차 = new LeaveType("HALF_PM", "오후 반차", new BigDecimal("0.5"), true, true, true, "#000", 3);
+        LeaveRequest 오전 = 하루_신청(파트원, 오전반차);
+        오전.approve(파트장, Instant.now());
+        오전.requestCancel("일정 변경");
+        LeaveRequest 오후 = 하루_신청(파트원, 오후반차);
+        when(requestRepository.findActiveOverlapping(파트원.getId(), TUE, TUE)).thenReturn(List.of(오전, 오후));
+
+        service.approve(오후.getId(), 파트장.getId());
+
+        assertThat(오후.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        assertThat(오전.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
+    }
+
+    @Test
+    void 취소_요청_중인_같은_쪽_반차가_있으면_승인할_때도_겹침으로_막는다() {
+        LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
+        LeaveRequest 먼저 = 하루_신청(파트원, 오전반차);
+        먼저.approve(파트장, Instant.now());
+        먼저.requestCancel("일정 변경");
+        LeaveRequest 나중 = 하루_신청(파트원, 오전반차);
+        when(requestRepository.findActiveOverlapping(파트원.getId(), TUE, TUE)).thenReturn(List.of(먼저, 나중));
+
+        assertThatThrownBy(() -> service.approve(나중.getId(), 파트장.getId()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
+        assertThat(나중.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+    }
+
+    @Test
+    void 잠금을_기다리는_동안_다른_결재자가_먼저_처리했으면_이미_처리된_신청이라고_알린다() {
+        // 불러온 신청은 아직 결재 대기지만 DB 에서는 이미 승인됨(동시 승인의 늦은 쪽, 오류 분석 L3)
+        LeaveRequest request = 대기_신청(파트원);
+        when(requestRepository.findCurrentStatus(request.getId())).thenReturn(Optional.of(LeaveRequestStatus.APPROVED));
+
+        assertThatThrownBy(() -> service.approve(request.getId(), 인사관리자.getId()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_NOT_PENDING);
+                    assertThat(ex.getMessage()).isEqualTo("이미 처리된 신청입니다. 목록을 새로고침해 주세요.");
+                });
+        assertThat(balance.getUsed()).as("차감하지 않는다").isEqualByComparingTo("0");
+        verify(calendarEventRepository, never()).save(any());
+    }
+
+    @Test
+    void 금지_기간과_겹치는_결재_대기는_승인할_수_없다() {
+        // 금지 기간 저장과 같은 때 낸 신청은 자동 반려에서 빠져 결재 대기로 남을 수 있다(오류 분석 L4)
+        LeaveRequest request = 대기_신청(파트원);
+        when(blackoutPeriodRepository.existsOverlap(TUE, TUE)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.approve(request.getId(), 파트장.getId()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_BLACKOUT);
+                    assertThat(ex.getMessage()).contains("금지 기간");
+                });
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+        assertThat(balance.getUsed()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 금지_기간에도_쓸_수_있는_종류는_금지_기간_안이어도_승인된다() {
+        LeaveType 경조사 = new LeaveType("FAMILY", "경조사", new BigDecimal("1.0"), true, false, false, "#000", 4);
+        경조사.allowDuringBlackout(true);
+        LeaveRequest request = 하루_신청(파트원, 경조사);
+        lenient().when(blackoutPeriodRepository.existsOverlap(TUE, TUE)).thenReturn(true);
+
+        service.approve(request.getId(), 파트장.getId());
+
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+    }
+
+    @Test
     void 팀원_신청은_담당_팀장이_승인하면_바로_확정된다() {
         LeaveRequest request = 대기_신청(파트원);
 
@@ -1118,6 +1192,16 @@ class LeaveRequestServiceApprovalTest {
     private LeaveRequest 대기_신청(Employee employee) {
         LeaveRequest request = new LeaveRequest(employee, 연차, TUE, TUE,
                 BigDecimal.ONE, BigDecimal.ONE, 2027, "사유");
+        long id = 1000L + requests.size();
+        ReflectionTestUtils.setField(request, "id", id);
+        requests.put(id, request);
+        return request;
+    }
+
+    /** TUE 하루짜리 결재 대기(반차 종류면 0.5일) */
+    private LeaveRequest 하루_신청(Employee employee, LeaveType type) {
+        BigDecimal days = type.getDeductDays();
+        LeaveRequest request = new LeaveRequest(employee, type, TUE, TUE, days, days, 2027, "사유");
         long id = 1000L + requests.size();
         ReflectionTestUtils.setField(request, "id", id);
         requests.put(id, request);
