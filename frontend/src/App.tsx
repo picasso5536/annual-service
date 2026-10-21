@@ -51,6 +51,8 @@ export default function App() {
             <Route path="calendar" element={<CalendarPage />} />
             <Route path="my-leaves" element={<MyLeavesPage />} />
             <Route path="settings" element={<MyInfoPage />} />
+            {/* 사원은 같은 부서 동료 현황만, 팀장 이상은 맡은 부서 현황과 설정(TeamPage 가 나눈다) */}
+            <Route path="team" element={<TeamPage />} />
             {/* 예전 주소("내 정보")는 개인 설정으로 */}
             <Route path="me" element={<Navigate to="/settings" replace />} />
           </Route>
@@ -59,7 +61,6 @@ export default function App() {
         <Route element={<ProtectedRoute roles={["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"]} />}>
           <Route element={<AppLayout />}>
             <Route path="approvals" element={<ApprovalsPage />} />
-            <Route path="team" element={<TeamPage />} />
           </Route>
         </Route>
 

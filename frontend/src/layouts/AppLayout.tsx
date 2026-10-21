@@ -68,7 +68,8 @@ const NAV: NavItem[] = [
   { to: "/calendar", label: "캘린더", icon: CalendarDays, group: "work" },
   { to: "/my-leaves", label: "내 휴가", icon: CalendarCheck2, group: "work" },
   { to: "/approvals", label: "결재함", icon: Inbox, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
-  { to: "/team", label: "팀", icon: UsersRound, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
+  // 사원은 같은 부서 동료 현황만(2026-10-21 사용자 요청)
+  { to: "/team", label: "팀", icon: UsersRound, group: "work" },
   { to: "/admin/employees", label: "사용자 관리", icon: Users, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
