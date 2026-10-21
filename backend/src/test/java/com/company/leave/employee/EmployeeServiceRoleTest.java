@@ -166,6 +166,28 @@ class EmployeeServiceRoleTest {
     }
 
     @Test
+    void 이메일을_바꾸면_아직_쓰지_않은_재설정_링크를_무효로_한다() {
+        Employee target = employee(20L, false, Role.EMPLOYEE);
+        when(employees.findById(20L)).thenReturn(Optional.of(target));
+
+        service.update(hr.getId(), 20L, update(Role.EMPLOYEE));
+
+        assertThat(target.getEmail()).isEqualTo("changed@company.com");
+        verify(resets).revokeUnused(20L);
+    }
+
+    @Test
+    void 이메일이_그대로면_재설정_링크는_그대로_둔다() {
+        Employee target = employee(20L, false, Role.EMPLOYEE);
+        when(employees.findById(20L)).thenReturn(Optional.of(target));
+
+        service.update(hr.getId(), 20L, new EmployeeRequests.Update("user20@company.com", "수정", null, null, null,
+                LocalDate.of(2024, 1, 1), Role.EMPLOYEE));
+
+        verify(resets, never()).revokeUnused(any());
+    }
+
+    @Test
     void 권한을_비우면_사원이다() {
         Employee target = employee(20L, false, Role.TEAM_LEAD);
         when(employees.findById(20L)).thenReturn(Optional.of(target));

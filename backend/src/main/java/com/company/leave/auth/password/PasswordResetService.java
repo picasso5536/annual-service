@@ -133,6 +133,15 @@ public class PasswordResetService {
                 new AccountMailEvents.PasswordReset(employee.getEmail(), employee.getName(), rawToken));
     }
 
+    /**
+     * 아직 쓰지 않은 재설정 링크를 모두 무효로 한다. 이메일이 바뀌면 부르며, 예전 주소로 간 링크로는
+     * 더 이상 비밀번호를 바꿀 수 없다(오류 분석 L13).
+     */
+    @Transactional
+    public void revokeUnused(Long employeeId) {
+        tokenRepository.deleteUnusedByEmployeeId(employeeId);
+    }
+
     /** 링크로 새 비밀번호 설정. 성공 시 토큰 사용 처리, 변경 요구 해제, 그 사용자의 모든 세션 종료. */
     @Transactional
     public void confirm(String rawToken, String newPassword) {

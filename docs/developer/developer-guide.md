@@ -129,6 +129,7 @@
 - **링크 토큰**: `SecureRandom` 32바이트를 Base64URL 로 만든다. DB에는 토큰 자체가 아니라 SHA-256 해시만 저장해, DB가 새도 링크를 만들 수 없다.
 - **유효 시간**: 30분, 한 번만 쓸 수 있다. 동시에 두 번 쓰는 것도 막는다.
 - **규칙에 걸리면**: 링크를 쓰지 않은 채로 두어 같은 링크로 다시 시도할 수 있다.
+- **이메일이 바뀌면**: 관리자가 직원 이메일을 바꾸는 즉시 아직 쓰지 않은 링크를 지운다(`revokeUnused`). 예전 주소로 간 링크로는 30분 안이라도 비밀번호를 바꿀 수 없다(2026-10-21, 오류 분석 L13). 테스트: `EmployeeServiceRoleTest`
 
 관련 코드: `config/SecurityConfig#passwordEncoder`, `auth/password/PasswordPolicy`, `PasswordResetService`, `TemporaryPasswordGenerator`
 
