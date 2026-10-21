@@ -26,7 +26,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 점검 모드: 복원 중 API 는 503, 상태 조회는 로그인 없이 바로 답하고, 자동 작업은 건너뛴다. */
+/**
+ * 점검 모드: 복원 중 API 는 503, 상태 조회는 로그인 없이 바로 답하고, 자동 작업은 건너뛴다.
+ *
+ * <p>복원은 DB 를 통째로 바꾸므로 그동안 들어온 요청·자동 작업이 DB 에 쓰면 복원 내용과 부딪힌다. 화면 파일은 계속 보내
+ * 점검 안내 화면을 띄울 수 있게 한다. 건너뛴 자동 작업의 "건너뜀" 기록은 복원이 끝난 뒤에 쓴다(BUG-L6).
+ * 근거: docs/developer/developer-guide.md 7장 "데이터 복원 중"·8장 "점검 모드 동안".
+ */
 @DisplayName("점검 모드")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class MaintenanceFilterTest {
@@ -34,71 +40,93 @@ class MaintenanceFilterTest {
     private final MaintenanceMode maintenance = new MaintenanceMode();
     private final MaintenanceFilter filter = new MaintenanceFilter(maintenance, JsonMapper.builder().build());
 
+    /** 점검 모드 필터에 요청 하나를 보내고 응답을 돌려준다. */
     private MockHttpServletResponse call(String method, String uri, FilterChain chain) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(method, uri), response, chain);
         return response;
     }
 
+    // "/%61pi" 는 서버가 "/api" 로 풀어 처리하지만 "/api/" 로 시작하지 않아 예전 검사를 빠져나갔다.
+    // 디코딩한 경로(RequestPaths)로 판단해 막는다. SEC-H1 과 같은 종류의 우회다.
     @Test
     void 인코딩한_경로로도_점검_모드를_피하지_못한다() throws Exception {
+        // given: 복원 중
         maintenance.begin();
         FilterChain chain = mock(FilterChain.class);
 
+        // when: "a" 를 %61 로 인코딩한 API 경로로 요청
         MockHttpServletResponse response = call("GET", "/%61pi/employees", chain);
 
+        // then: 503 이고 뒤로 넘기지 않았다
         assertThat(response.getStatus()).isEqualTo(503);
         org.mockito.Mockito.verifyNoInteractions(chain);
         maintenance.end();
     }
 
+    // 모든 요청이 이 필터를 지나므로 평소에 무언가를 막으면 앱 전체가 멈춘다.
     @Test
     void 평소에는_요청을_그대로_통과시킨다() throws Exception {
         FilterChain chain = mock(FilterChain.class);
 
+        // when & then: 점검 중이 아니면 API 요청을 뒤로 넘긴다
         assertThat(call("GET", "/api/employees", chain).getStatus()).isEqualTo(200);
 
         verify(chain).doFilter(any(), any());
     }
 
+    // 화면은 code 가 MAINTENANCE 인 503 을 받아야 전체 화면 점검 안내를 띄운다(api/client.ts).
     @Test
     void 복원_중에는_API_요청을_503으로_막는다() throws Exception {
+        // given: 복원 중
         FilterChain chain = mock(FilterChain.class);
         maintenance.begin();
 
+        // when: 휴가 신청
         MockHttpServletResponse response = call("POST", "/api/leave-requests", chain);
 
+        // then: 503, 코드 MAINTENANCE 와 점검 안내 문구, 뒤로 넘기지 않음
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentAsString()).contains("\"code\":\"MAINTENANCE\"").contains("시스템 점검 중입니다");
         verify(chain, never()).doFilter(any(), any());
     }
 
+    // 화면 파일까지 막으면 새로 접속한 사람은 점검 안내 화면조차 볼 수 없다.
     @Test
     void 복원_중에도_화면_파일은_보낸다() throws Exception {
+        // given: 복원 중
         FilterChain chain = mock(FilterChain.class);
         maintenance.begin();
 
+        // when: 화면 스크립트 파일 요청
         call("GET", "/assets/index.js", chain);
 
+        // then: 그대로 뒤로 넘긴다
         verify(chain).doFilter(any(), any());
     }
 
+    // 복원 중에는 세션 표가 비고 DB 를 읽을 수 없다. 점검 안내 화면이 끝났는지 물어볼 길은 DB 없이 답해야 한다.
     @Test
     void 상태_조회는_세션을_읽지_않고_바로_점검_여부를_답한다() throws Exception {
         FilterChain chain = mock(FilterChain.class);
 
+        // when & then: 평소에는 maintenance=false
         assertThat(call("GET", MaintenanceFilter.STATUS_PATH, chain).getContentAsString())
                 .contains("\"maintenance\":false");
+        // when: 복원 중 상태 조회
         maintenance.begin();
         MockHttpServletResponse during = call("GET", MaintenanceFilter.STATUS_PATH, chain);
 
+        // then: 503 이 아닌 200 과 maintenance=true, 두 번 모두 뒤(세션·보안 필터)로 넘기지 않았다
         assertThat(during.getStatus()).isEqualTo(200);
         assertThat(during.getContentAsString()).contains("\"maintenance\":true");
         verify(chain, never()).doFilter(any(), any());
     }
 
+    // 복원은 처리 중인 요청이 끝난 뒤 복원 전 백업을 뜬다. 요청 수를 세지 않으면 그 사이 저장된 것이 백업에서 빠진다.
     @Test
     void 처리_중인_요청이_끝나기를_기다린다() throws Exception {
+        // given: 요청을 처리하는 도중에 "처리 중인 요청이 없는지" 150ms 기다려 보는 체인
         AtomicBoolean idleWhileRunning = new AtomicBoolean(true);
         FilterChain chain = (req, res) -> {
             try {
@@ -108,20 +136,26 @@ class MaintenanceFilterTest {
             }
         };
 
+        // when: API 요청 하나 처리
         call("GET", "/api/employees", chain);
 
+        // then: 처리 중에는 비어 있지 않다고 보고, 끝난 뒤에는 바로 비었다고 본다
         assertThat(idleWhileRunning).isFalse();
         assertThat(maintenance.awaitIdle(0, Duration.ofMillis(10))).isTrue();
     }
 
+    // @Scheduled 작업은 복원 중에도 시각이 되면 불린다. 복원 중에 DB 에 쓰면 복원 내용과 부딪힌다.
     @Test
     void 복원_중에는_예약된_자동_작업을_건너뛴다() throws Throwable {
+        // given: 점검 모드 감시 aspect 와 00:10 공휴일 동기화 작업
         MaintenanceSchedulingAspect aspect = new MaintenanceSchedulingAspect(maintenance, mock(JobRunRecorder.class));
         ProceedingJoinPoint pjp = 예약_작업(HolidaySyncScheduler.class, "dailySync");
 
+        // when & then: 평소에는 실행한다
         aspect.skipDuringMaintenance(pjp);
         verify(pjp).proceed();
 
+        // when & then: 복원 중에는 실행하지 않는다
         maintenance.begin();
         ProceedingJoinPoint during = 예약_작업(HolidaySyncScheduler.class, "dailySync");
         aspect.skipDuringMaintenance(during);
@@ -129,25 +163,32 @@ class MaintenanceFilterTest {
         maintenance.end();
     }
 
+    // BUG-L6: 예전에는 로그에만 남아 자동화 탭에는 지난 결과가 그대로 보였다. 복원 중에는 DB 에 쓸 수 없어 끝난 뒤 남긴다.
     @Test
     void 복원_중에_건너뛴_작업은_복원이_끝난_뒤_자동화_탭에_건너뜀으로_남긴다() throws Throwable {
+        // given: 복원 중
         JobRunRecorder recorder = mock(JobRunRecorder.class);
         MaintenanceSchedulingAspect aspect = new MaintenanceSchedulingAspect(maintenance, recorder);
         maintenance.begin();
 
+        // when: 공휴일 동기화와 촉진 자동 발송 시각이 됨
         aspect.skipDuringMaintenance(예약_작업(HolidaySyncScheduler.class, "dailySync"));
         aspect.skipDuringMaintenance(예약_작업(LeaveAccrualScheduler.class, "promotion"));
         verify(recorder, never()).skipped(any(), any()); // 복원하는 동안에는 DB 에 쓰지 않는다
 
+        // when: 복원 끝
         maintenance.end();
 
+        // then: 두 작업 모두 "건너뜀"으로 남는다
         verify(recorder).skipped(JobRunRecorder.HOLIDAY_SYNC, MaintenanceSchedulingAspect.SKIPPED);
         verify(recorder).skipped(JobRunRecorder.PROMOTION_AUTO, MaintenanceSchedulingAspect.SKIPPED);
     }
 
+    // 새 @Scheduled 작업을 만들고 JOBS 에 넣지 않으면 실패한다(자동 백업·연차 부여는 @Scheduled 가 아니라 각 스케줄러가 따로 남김)
+    // 단, 아래 두 스케줄러 클래스만 살핀다. 다른 클래스에 새로 만든 @Scheduled 는 잡지 못한다.
     @Test
     void 예약된_자동_작업은_모두_건너뜀_기록_대상에_들어_있다() {
-        // 새 @Scheduled 작업을 만들고 JOBS 에 넣지 않으면 실패한다(자동 백업·연차 부여는 @Scheduled 가 아니라 각 스케줄러가 따로 남김)
+        // when & then: 두 스케줄러의 @Scheduled 메서드마다 "클래스.메서드" 이름이 JOBS 에 있다
         for (Class<?> type : List.of(HolidaySyncScheduler.class, LeaveAccrualScheduler.class)) {
             for (Method m : type.getDeclaredMethods()) {
                 if (m.isAnnotationPresent(Scheduled.class)) {
@@ -158,15 +199,19 @@ class MaintenanceFilterTest {
         }
     }
 
+    // 점검 중이 아닐 때 맡긴 일까지 "끝난 뒤"로 미루면, 다음 복원이 올 때까지 영영 실행되지 않는다.
     @Test
     void 점검이_끝난_뒤_맡긴_일은_바로_한다() {
         AtomicBoolean done = new AtomicBoolean();
 
+        // when: 점검 중이 아닐 때 "점검 끝난 뒤에 할 일"을 맡김
         maintenance.runAfterEnd(() -> done.set(true));
 
+        // then: 바로 실행됐다
         assertThat(done).isTrue();
     }
 
+    /** 주어진 클래스·메서드 이름을 가진 예약 작업 호출(가짜)을 만든다. */
     private static ProceedingJoinPoint 예약_작업(Class<?> type, String method) {
         ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
         Signature signature = mock(Signature.class);

@@ -34,6 +34,11 @@ import org.springframework.web.servlet.HandlerMapping;
  * 상태를 바꾸는 요청(POST/PUT/PATCH/DELETE)의 자동 이벤트 로그: 경로에서 동작(HTTP 메서드나 끝의 행위 동사)·
  * 대상(/api 다음 칸)·id(마지막 숫자 칸)를 뽑아 성공/실패로 남긴다. 인증 경로는 남기지 않고(AuthService 가 따로 남김),
  * 기록 실패는 요청 처리를 막지 않는다.
+ *
+ * <p>GET 은 내보내기(export)·백업 내려받기만 남긴다(개인정보가 밖으로 나가는 길). 복원은 DB 를 통째로 바꾸므로 여기서
+ * 남기지 않고 RestoreService 가 끝난 뒤 직접 남긴다. 인코딩한 경로(/%61pi/…)도 디코딩해 판단하고(SEC-H1), 대상 번호는
+ * 경로 변수의 실제 값으로 남긴다(SEC-M4). 근거: CLAUDE.md "Audit log", docs/decisions/2026-10-14-security-review.md,
+ * docs/developer/developer-guide.md 13장.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("이벤트 로그 자동 기록")
@@ -45,256 +50,346 @@ class AuditAspectTest {
 
     private AuditAspect aspect;
 
+    /** 가짜 기록 서비스를 쓰는 aspect 를 만든다. */
     @BeforeEach
     void setUp() {
         aspect = new AuditAspect(auditService);
     }
 
+    /** 다음 테스트에 요청 정보가 남지 않게 지운다. */
     @AfterEach
     void tearDown() {
         RequestContextHolder.resetRequestAttributes();
     }
 
+    // 기본 규칙: 이벤트 로그 화면은 이 세 값(동작·대상·번호)으로 "누가 무엇을 바꿨는지"를 보여 준다.
     @Test
     void 성공한_요청은_HTTP_메서드를_동작으로_대상과_id와_함께_성공으로_남긴다() throws Throwable {
+        // given: 20번 직원 수정 요청, 처리 성공
         요청("PUT", "/api/employees/20");
         when(pjp.proceed()).thenReturn("결과");
 
+        // when: aspect 를 거쳐 처리
         Object result = aspect.around(pjp);
 
+        // then: 결과는 그대로 돌려주고 PUT·employees·20·성공으로 남긴다
         assertThat(result).isEqualTo("결과");
         verify(auditService).record("PUT", "employees", "20", "/api/employees/20", true);
     }
 
+    // 승인·반려는 모두 POST 라 메서드만 남기면 무엇을 했는지 알 수 없다.
     @Test
     void 경로_끝의_행위_동사를_동작으로_남긴다() throws Throwable {
+        // given: 12번 휴가 승인 요청
         요청("POST", "/api/leave-requests/12/approve");
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: 동작은 approve
         verify(auditService).record("approve", "leave-requests", "12", "/api/leave-requests/12/approve", true);
     }
 
+    // 촉진 안내 발송을 "생성"으로 보이면 이벤트 로그에서 메일을 보낸 기록을 찾을 수 없다.
     @Test
     void 촉진_안내_발송은_생성이_아니라_발송으로_남긴다() throws Throwable {
+        // given: 촉진 안내 발송 요청
         요청("POST", "/api/leave/promotion/send");
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: 동작 send, 한글 표시는 "촉진 안내 발송"
         verify(auditService).record("send", "leave", null, "/api/leave/promotion/send", true);
         assertThat(AuditLabels.action("send")).isEqualTo("촉진 안내 발송");
     }
 
+    // 끝 단어만 보면 휴가 승인과 "취소 요청" 승인이 똑같이 approve 로 남아 구분되지 않는다.
     @Test
     void 취소_요청의_승인과_반려는_cancel_을_붙인_동작으로_남긴다() throws Throwable {
+        // when: 12번 취소 요청 승인, 13번 취소 요청 반려
         요청("POST", "/api/leave-requests/12/cancel/approve");
         aspect.around(pjp);
         요청("POST", "/api/leave-requests/13/cancel/reject");
         aspect.around(pjp);
 
+        // then: cancel_approve, cancel_reject 로 남는다
         verify(auditService).record("cancel_approve", "leave-requests", "12",
                 "/api/leave-requests/12/cancel/approve", true);
         verify(auditService).record("cancel_reject", "leave-requests", "13",
                 "/api/leave-requests/13/cancel/reject", true);
     }
 
+    // 끝 단어를 모두 동작으로 보면 "blackouts" 같은 명사가 동작이 된다. 아는 동사만 동작으로 쓴다.
     @Test
     void 숫자가_없는_경로는_id_없이_남기고_모르는_끝_단어는_HTTP_메서드로_본다() throws Throwable {
+        // given: 금지 기간 생성 요청
         요청("POST", "/api/policy/blackouts");
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: 동작 POST, 대상 policy, 번호 없음
         verify(auditService).record(eq("POST"), eq("policy"), isNull(), eq("/api/policy/blackouts"), eq(true));
     }
 
+    // 실패한 시도도 관리자가 봐야 한다. 예외를 삼키거나 바꾸면 화면이 받는 오류 응답이 달라진다.
     @Test
     void 실패한_요청은_예외_종류와_메시지를_붙여_실패로_남기고_예외를_그대로_던진다() throws Throwable {
+        // given: 5번 부서 삭제가 "하위 부서가 있습니다"로 실패
         요청("DELETE", "/api/departments/5");
         IllegalStateException failure = new IllegalStateException("하위 부서가 있습니다");
         when(pjp.proceed()).thenThrow(failure);
 
+        // when & then: 같은 예외 객체가 그대로 던져진다
         assertThatThrownBy(() -> aspect.around(pjp)).isSameAs(failure);
 
+        // then: 상세에 경로와 예외 종류·메시지를 붙여 실패로 남긴다
         verify(auditService).record("DELETE", "departments", "5",
                 "/api/departments/5 | IllegalStateException: 하위 부서가 있습니다", false);
     }
 
+    // 예외 메시지는 길이를 알 수 없어(스택·SQL 등) 그대로 넣으면 이벤트 로그가 지저분해지고 칸을 넘는다.
     @Test
     void 실패_메시지는_300자까지만_남긴다() throws Throwable {
+        // given: 400자 메시지로 실패하는 요청
         요청("PATCH", "/api/employees/1");
         when(pjp.proceed()).thenThrow(new RuntimeException("가".repeat(400)));
 
+        // when & then: 예외는 그대로 던진다
         assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(RuntimeException.class);
 
+        // then: 메시지는 앞 300자만 남긴다
         verify(auditService).record("PATCH", "employees", "1",
                 "/api/employees/1 | RuntimeException: " + "가".repeat(300), false);
     }
 
+    // 로그인은 AuthService 가 아이디 가림·차단 기록 한 번 등 규칙에 맞춰 따로 남긴다. 여기서도 남기면 두 번 남고 규칙이 깨진다.
     @Test
     void 인증_경로는_성공해도_실패해도_남기지_않는다() throws Throwable {
+        // when: 로그인 성공 한 번, 실패 한 번
         요청("POST", "/api/auth/login");
         aspect.around(pjp);
         when(pjp.proceed()).thenThrow(new IllegalArgumentException("비밀번호 오류"));
 
         assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(IllegalArgumentException.class);
 
+        // then: 둘 다 기록하지 않는다
         verify(auditService, never()).record(anyString(), any(), any(), any(), anyBoolean());
     }
 
+    // 이벤트 로그는 부가 기능이다. 기록 실패로 이미 저장된 신청이 실패처럼 보이면 사용자가 다시 신청해 중복이 생긴다.
     @Test
     void 기록에_실패해도_요청_결과는_그대로_돌려준다() throws Throwable {
+        // given: 처리는 성공, 기록은 "DB 끊김"으로 실패
         요청("POST", "/api/leave-requests");
         when(pjp.proceed()).thenReturn("저장됨");
         doThrow(new RuntimeException("DB 끊김")).when(auditService)
                 .record(anyString(), any(), any(), any(), anyBoolean());
 
+        // when & then: 결과는 그대로 돌려준다
         assertThat(aspect.around(pjp)).isEqualTo("저장됨");
     }
 
+    // 컨트롤러 메서드가 HTTP 요청 없이(다른 코드에서) 불려도 오류 없이 무엇이 불렸는지는 남겨야 한다.
     @Test
     void 요청_밖에서_불리면_메서드_이름을_경로로_보고_CALL_로_남긴다() throws Throwable {
+        // given: 요청 정보가 없는 상태에서 연차 일괄 부여 메서드 호출
         Signature signature = mock(Signature.class);
         when(signature.toShortString()).thenReturn("LeaveAdminController.grantAll(..)");
         when(pjp.getSignature()).thenReturn(signature);
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: 동작 CALL, 대상·상세는 메서드 이름
         verify(auditService).record("CALL", "LeaveAdminController.grantAll(..)", null,
                 "LeaveAdminController.grantAll(..)", true);
     }
 
-    // --- helpers ---
+    // --- GET 내보내기·내려받기, 백업·복원, 인코딩한 경로, 경로 변수 ---
 
+    // 어떤 부서·직원의 자료를 가져갔는지가 중요하므로 조회 조건(쿼리)까지 남긴다.
     @Test
     void 리포트_내보내기는_조회_조건과_함께_export로_남긴다() throws Throwable {
+        // given: 연도·부서 두 개·직원 조건이 붙은 리포트 엑셀 내보내기
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/reports/leave-usage/export");
         request.setQueryString("year=2026&departmentIds=26&departmentIds=27&employeeIds=112");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
 
+        // when: GET 용 aspect 를 거쳐 처리
         aspect.aroundGet(pjp);
 
+        // then: 동작 export, 상세에 쿼리까지
         verify(auditService).record("export", "reports", null,
                 "/api/reports/leave-usage/export?year=2026&departmentIds=26&departmentIds=27&employeeIds=112", true);
     }
 
+    // 사용자 엑셀에는 전 직원 개인정보가 들어 있어 내려받은 기록이 필요하다.
     @Test
     void 사용자_엑셀_내보내기도_남긴다() throws Throwable {
+        // given: 사용자 엑셀 내보내기
         요청("GET", "/api/employees/export");
 
+        // when: GET 용 aspect 를 거쳐 처리
         aspect.aroundGet(pjp);
 
+        // then: export·employees 로 남는다
         verify(auditService).record("export", "employees", null, "/api/employees/export", true);
     }
 
+    // 백업 파일은 DB 전체다. 어떤 파일을 가져갔는지 이름까지 남긴다.
     @Test
     void 백업_파일_내려받기는_파일_이름과_함께_download로_남긴다() throws Throwable {
+        // given: 백업 파일 내려받기
         요청("GET", "/api/backups/annual_leave_20261008_093000_manual.dump/download");
 
+        // when: GET 용 aspect 를 거쳐 처리
         aspect.aroundGet(pjp);
 
+        // then: 동작 download, 상세에 파일 이름이 든 경로(번호는 없음)
         verify(auditService).record("download", "backups", null,
                 "/api/backups/annual_leave_20261008_093000_manual.dump/download", true);
     }
 
+    // 복원 제외 규칙이 /api/backups 전체를 빼 버리지 않는지 확인한다.
     @Test
     void 지금_백업은_생성으로_남긴다() throws Throwable {
+        // given: 수동 백업 실행
         요청("POST", "/api/backups");
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: POST·backups 로 남는다
         verify(auditService).record("POST", "backups", null, "/api/backups", true);
     }
 
+    // 복원은 이벤트 로그 표까지 백업 시점으로 되돌린다. 복원이 끝난 DB 에 RestoreService 가 직접 남겨야 기록이 살아남는다.
     @Test
     void 복원은_자동으로_남기지_않는다_복원이_끝난_뒤_직접_기록한다() throws Throwable {
+        // given: 복원 요청
         요청("POST", "/api/backups/annual_leave_20261008_093000_manual.dump/restore");
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: 자동 기록은 없다
         verify(auditService, never()).record(anyString(), anyString(), any(), anyString(), anyBoolean());
     }
 
+    // GET 쪽도 변경 요청과 같은 실패 규칙을 따라야 한다.
     @Test
     void 내보내기가_실패해도_실패로_남기고_예외는_그대로_던진다() throws Throwable {
+        // given: 사용자 엑셀 내보내기가 "엑셀 오류"로 실패
         요청("GET", "/api/employees/export");
         when(pjp.proceed()).thenThrow(new IllegalStateException("엑셀 오류"));
 
+        // when & then: 예외는 그대로 던진다
         assertThatThrownBy(() -> aspect.aroundGet(pjp)).isInstanceOf(IllegalStateException.class);
 
+        // then: 예외 종류·메시지를 붙여 실패로 남긴다
         verify(auditService).record(eq("export"), eq("employees"), isNull(),
                 eq("/api/employees/export | IllegalStateException: 엑셀 오류"), eq(false));
     }
 
+    // SEC-H1: "%65xport" 는 서버가 export 로 처리하지만 글자 그대로 비교하면 기록 대상에서 빠져 몰래 내려받을 수 있었다.
     @Test
     void 경로를_인코딩한_내보내기도_디코딩한_경로로_export로_남긴다() throws Throwable {
+        // given: "e" 를 %65 로 인코딩한 내보내기 경로
         요청("GET", "/api/employees/%65xport");
 
+        // when: GET 용 aspect 를 거쳐 처리
         aspect.aroundGet(pjp);
 
+        // then: 디코딩한 경로로 export 기록
         verify(auditService).record("export", "employees", null, "/api/employees/export", true);
     }
 
+    // SEC-H1: 인코딩한 경로로 승인하면 이벤트 로그에 엉뚱한 동작·대상으로 남아 추적할 수 없었다.
     @Test
     void 경로를_인코딩한_변경도_디코딩한_경로의_동작과_대상으로_남긴다() throws Throwable {
+        // given: "/api" 와 "approve" 의 a 를 %61 로 인코딩한 승인 요청
         요청("POST", "/%61pi/leave-requests/5/%61pprove");
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: approve·leave-requests·5, 상세도 디코딩한 경로
         verify(auditService).record("approve", "leave-requests", "5", "/api/leave-requests/5/approve", true);
     }
 
+    // 모든 조회를 남기면 화면을 열 때마다 기록이 쌓여 이벤트 로그가 쓸모없어진다.
     @Test
     void 내보내기가_아닌_조회는_남기지_않는다() throws Throwable {
+        // given: 직원 목록 조회
         요청("GET", "/api/employees");
         when(pjp.proceed()).thenReturn("목록");
 
+        // when & then: 결과는 그대로, 기록은 없다
         assertThat(aspect.aroundGet(pjp)).isEqualTo("목록");
 
         verify(auditService, never()).record(anyString(), anyString(), any(), anyString(), anyBoolean());
     }
 
+    // SEC-M4: 번호 앞에 0 을 잔뜩 붙이면 번호 칸 길이를 넘어 기록 저장이 실패하면서도 요청은 처리됐다(기록 없는 변경).
     @Test
     @DisplayName("경로 변수의 번호는 숫자로 풀어 남긴다(0 을 잔뜩 붙여도 실제 대상 번호)")
     void 경로_변수_번호는_숫자로_풀어_남긴다() throws Throwable {
+        // given: 0 70개 + 2 로 2번 직원 비밀번호 초기화
         String padded = "0".repeat(70) + "2";
         매칭된_요청("PATCH", "/api/employees/" + padded + "/password", "/api/employees/{id}/password",
                 Map.of("id", padded));
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: 번호는 실제 대상인 "2", 상세는 들어온 경로 그대로
         verify(auditService).record("password", "employees", "2", "/api/employees/" + padded + "/password", true);
     }
 
+    // SEC-M4: 들어온 주소 대신 컨트롤러가 실제로 맞춘 패턴을 기준으로 해야 주소를 꾸며도 동작·대상이 바뀌지 않는다.
     @Test
     @DisplayName("동작·대상은 매칭된 경로 패턴으로 정하고, 숫자가 아닌 경로 변수는 번호로 쓰지 않는다")
     void 매칭된_패턴으로_동작과_대상을_정한다() throws Throwable {
+        // given: {fileName} 패턴에 맞춘 백업 내려받기
         매칭된_요청("GET", "/api/backups/annual_leave_20261008.dump/download", "/api/backups/{fileName}/download",
                 Map.of("fileName", "annual_leave_20261008.dump"));
 
+        // when: GET 용 aspect 를 거쳐 처리
         aspect.aroundGet(pjp);
 
+        // then: download·backups, 파일 이름은 번호로 쓰지 않는다
         verify(auditService).record("download", "backups", null,
                 "/api/backups/annual_leave_20261008.dump/download", true);
     }
 
+    // 패턴 기준으로 바꾸면서 경로 변수가 없는 엔드포인트의 기록이 빠지지 않았는지 본다.
     @Test
     @DisplayName("경로 변수가 없는 엔드포인트도 지금처럼 남긴다")
     void 경로_변수가_없어도_남긴다() throws Throwable {
+        // given: 경로 변수 없는 수동 백업
         매칭된_요청("POST", "/api/backups", "/api/backups", Map.of());
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: 예전과 같이 POST·backups
         verify(auditService).record("POST", "backups", null, "/api/backups", true);
     }
 
+    // 패턴 기준에서도 cancel 을 붙이는 규칙이 그대로여야 휴가 승인과 취소 승인이 구분된다.
     @Test
     @DisplayName("취소 요청 승인처럼 패턴 끝의 동사도 그대로 알아본다")
     void 패턴_끝의_동사를_알아본다() throws Throwable {
+        // given: {id} 패턴에 맞춘 7번 취소 요청 승인
         매칭된_요청("POST", "/api/leave-requests/7/cancel/approve", "/api/leave-requests/{id}/cancel/approve",
                 Map.of("id", "7"));
 
+        // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
+        // then: cancel_approve·leave-requests·7
         verify(auditService).record("cancel_approve", "leave-requests", "7",
                 "/api/leave-requests/7/cancel/approve", true);
     }
@@ -307,6 +402,7 @@ class AuditAspectTest {
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
+    /** 컨트롤러 매칭 정보 없이 방법·주소만 있는 요청을 지금 요청으로 둔다. */
     private static void 요청(String method, String uri) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));

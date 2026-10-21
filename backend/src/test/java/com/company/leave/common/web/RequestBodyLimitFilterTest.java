@@ -28,12 +28,20 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * 요청 본문 크기 제한: 파일 업로드(multipart)가 아닌 요청은 1MB 까지만 받고, 넘으면 413 REQUEST_TOO_LARGE.
+ *
+ * <p>SEC-M2: 전에는 JSON 본문 크기 제한이 없어 로그인하지 않은 사람도 요청 하나에 약 100MB 를 서버 메모리에 올릴 수 있었다.
+ * 길이를 알린 요청은 읽기 전에, 길이를 감춘(chunked) 요청은 읽다가 1MB 를 넘는 순간 끊는다. 엑셀 업로드는 따로 5MB·8MB 제한.
+ * 근거: docs/developer/developer-guide.md 4-1장, docs/security/todoList.md M2.
+ */
 @DisplayName("요청 본문 크기 제한(파일 업로드가 아닌 요청 1MB)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class RequestBodyLimitFilterTest {
 
     private static final int LIMIT = (int) RequestBodyLimitFilter.MAX_BODY_BYTES;
 
+    /** JSON 본문 받기·파일 업로드·본문 없는 조회를 흉내 내는 가짜 컨트롤러 */
     @RestController
     static class TestController {
 
@@ -74,6 +82,7 @@ class RequestBodyLimitFilterTest {
 
     private final RequestBodyLimitFilter filter = new RequestBodyLimitFilter(JsonMapper.builder().build());
 
+    /** 주어진 필터들 뒤에 크기 제한 필터를 붙이고 실제 오류 처리기까지 연결한 MockMvc 를 만든다. */
     private MockMvc mvc(Filter... before) {
         Filter[] filters = new Filter[before.length + 1];
         System.arraycopy(before, 0, filters, 0, before.length);
@@ -89,54 +98,69 @@ class RequestBodyLimitFilterTest {
         return "{\"text\":\"" + "a".repeat(size - 12) + "\"}";
     }
 
+    // 본문을 다 읽은 뒤에 거르면 이미 메모리를 쓴 뒤다. Content-Length 만 보고 바로 거절해야 한다.
     @Test
     void 길이를_알린_1MB_넘는_JSON은_읽기_전에_413() throws Exception {
+        // when & then: 1MB+100바이트 JSON 은 413, 코드 REQUEST_TOO_LARGE, 사용자용 안내 문구
         mvc().perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT + 100)))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error.code").value("REQUEST_TOO_LARGE"))
                 .andExpect(jsonPath("$.error.message").value("요청이 너무 큽니다. 입력한 내용을 줄여 다시 시도해 주세요."));
     }
 
+    // Content-Length 만 보면 길이를 감춘(chunked) 요청으로 제한을 그대로 피할 수 있다.
     @Test
     void 길이를_알리지_않은_1MB_넘는_JSON은_읽다가_끊고_413() throws Exception {
+        // when & then: 길이를 감춘 1MB+100바이트 JSON 도 413, REQUEST_TOO_LARGE
         mvc(HIDE_CONTENT_LENGTH)
                 .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT + 100)))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error.code").value("REQUEST_TOO_LARGE"));
     }
 
+    // 공격은 보통 아주 크게 보낸다. 한도를 한참 넘는 길이 감춘 본문도 같은 413 으로 끝나야 한다.
     @Test
     void 길이를_알리지_않은_30MB_JSON도_413() throws Exception {
+        // when & then: 길이를 감춘 30MB JSON 도 413
         mvc(HIDE_CONTENT_LENGTH)
                 .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(30 * LIMIT)))
                 .andExpect(status().isContentTooLarge());
     }
 
+    // 경계: 한도 바로 아래 크기는 막지 않고, 본문 내용도 잘리지 않고 컨트롤러까지 그대로 간다.
     @Test
     void 크기가_1MB_이하인_JSON은_그대로_처리한다() throws Exception {
+        // when & then: 약 1MB JSON 은 200, 받은 글자 수가 보낸 그대로
         mvc().perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(LIMIT - 12));
     }
 
+    // 세면서 읽는 방식이 정상 크기의 chunked 요청까지 끊지 않는지 본다.
     @Test
     void 길이를_알리지_않아도_1MB_이하면_처리한다() throws Exception {
+        // when & then: 길이를 감춘 약 1MB JSON 은 200
         mvc(HIDE_CONTENT_LENGTH)
                 .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT)))
                 .andExpect(status().isOk());
     }
 
+    // 사용자 엑셀 가져오기 파일은 1MB 를 넘을 수 있다. multipart 는 이 필터가 아니라 기존 5MB·8MB 제한을 따른다.
     @Test
     void 엑셀_업로드_multipart는_1MB가_넘어도_막지_않는다() throws Exception {
+        // given: 2MB 엑셀 파일
         byte[] excel = new byte[2 * LIMIT];
+        // when & then: 200, 파일 크기 그대로 받음
         mvc().perform(multipart("/api/upload").file(new MockMultipartFile("file", "users.xlsx",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", excel)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(2 * LIMIT));
     }
 
+    // 이 필터는 모든 요청 앞에 있다. 본문이 없는 조회에서 오류가 나면 앱 전체가 멈춘다.
     @Test
     void 본문_없는_요청은_통과한다() throws Exception {
+        // when & then: GET 은 200
         mvc().perform(get("/api/ping")).andExpect(status().isOk());
     }
 }

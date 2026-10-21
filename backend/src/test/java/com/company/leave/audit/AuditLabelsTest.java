@@ -9,27 +9,36 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 이벤트 로그의 동작·대상 한글 표시 이름. 모르는 코드는 코드 그대로 보여 준다.
+ *
+ * <p>DB 에는 코드(POST, leave-requests)로 저장하고 화면에 보일 때만 한글로 바꾼다. 새 엔드포인트를 만들고 이름을 빠뜨려도
+ * 기록이 사라지거나 빈칸이 되지 않게 코드 그대로 보여 준다. 근거: CLAUDE.md "Audit log"(엔드포인트를 더하면 AuditLabels 도).
  */
 @DisplayName("이벤트 로그 한글 표시 이름")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AuditLabelsTest {
 
+    // HTTP 메서드, 경로 끝 동사, 서비스가 직접 남기는 코드(LOGIN 등) 모두 한 표에서 바뀌어야 한다.
     @Test
     void 동작_코드를_한글로_바꾼다() {
+        // when & then: POST → 생성, cancel_reject → 취소 반려, self_approve → 자가 승인, LOGIN → 로그인
         assertThat(AuditLabels.action("POST")).isEqualTo("생성");
         assertThat(AuditLabels.action("cancel_reject")).isEqualTo("취소 반려");
         assertThat(AuditLabels.action("self_approve")).isEqualTo("자가 승인");
         assertThat(AuditLabels.action("LOGIN")).isEqualTo("로그인");
     }
 
+    // 대상은 URL 의 /api 다음 칸이라 영어 경로 이름이다. 화면에는 한글로 보여야 한다.
     @Test
     void 대상_코드를_한글로_바꾼다() {
+        // when & then: leave-requests → 휴가 신청, policy → 정책
         assertThat(AuditLabels.resource("leave-requests")).isEqualTo("휴가 신청");
         assertThat(AuditLabels.resource("policy")).isEqualTo("정책");
     }
 
+    // 표에 없는 코드에서 예외가 나거나 빈 값이 되면 이벤트 로그 화면 전체가 깨진다.
     @Test
     void 모르는_코드는_그대로_보여주고_대상이_없으면_null_이다() {
+        // when & then: 모르는 코드는 코드 그대로, 대상이 없으면 null
         assertThat(AuditLabels.action("unknown_action")).isEqualTo("unknown_action");
         assertThat(AuditLabels.resource("unknown-resource")).isEqualTo("unknown-resource");
         assertThat(AuditLabels.resource(null)).isNull();

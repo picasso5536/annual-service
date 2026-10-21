@@ -14,22 +14,32 @@ import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
+/**
+ * 목록 검색어(사용자 관리·이벤트 로그): 검색어를 공백으로 나눠 단어마다 "표의 어느 칸이든 포함"으로 찾고 단어끼리는 모두 만족(AND).
+ * 화면에 한글로 보이는 값(권한·상태·동작)은 DB 에 코드로 있으므로 한글 표시 이름에 단어가 들어 있으면 그 코드로도 찾는다.
+ * 근거: {@code SearchKeywords} 클래스 주석.
+ */
 @DisplayName("목록 검색어")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class SearchKeywordsTest {
 
+    /** 권한 코드 → 한글 이름 표 */
     private static final Map<Role, String> ROLES = Arrays.stream(Role.values())
             .collect(Collectors.toMap(Function.identity(), Role::label));
 
+    // 대소문자를 가리면 "qa"로 "QA팀"을 못 찾는다. 같은 단어가 두 번이면 조건을 한 번만 건다. 빈 검색어는 조건이 없어야 한다.
     @Test
     void 검색어는_공백으로_나눠_소문자_단어로_만든다() {
+        // when & then: 앞뒤·여러 공백은 무시, 소문자로, 중복 단어 제거, 공백·null 은 빈 목록
         assertThat(SearchKeywords.tokens("  QA   팀장 qa ")).containsExactly("qa", "팀장");
         assertThat(SearchKeywords.tokens(" ")).isEmpty();
         assertThat(SearchKeywords.tokens(null)).isEmpty();
     }
 
+    // 화면에는 "강제 취소"로 보이지만 DB 에는 force_cancel 로 있다. 글자로만 찾으면 보이는 그대로 검색해도 안 나온다.
     @Test
     void 한글_표시_이름에_단어가_들어_있으면_그_코드로_찾는다() {
+        // when & then: 일부 글자("로그")도, 띄어쓰기 없이 쓴 이름("강제취소")도 코드로 찾고, 없는 말은 빈 결과
         assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그인")).containsExactly("LOGIN");
         assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그")).containsExactlyInAnyOrder("LOGIN", "LOGOUT");
         assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "강제취소")).containsExactly("force_cancel");
@@ -40,23 +50,31 @@ class SearchKeywordsTest {
         assertThat(SearchKeywords.codesMatching(ROLES, "없는말")).isEmpty();
     }
 
+    // 사용자 관리에서 "퇴사"로 퇴사자만 골라 보는 일이 많다. 같은 방식이 상태에도 통해야 한다.
     @Test
     void 상태는_재직_휴직_퇴사로_찾는다() {
+        // given: 상태 코드 → 한글 이름 표
         Map<EmployeeStatus, String> statuses = Arrays.stream(EmployeeStatus.values())
                 .collect(Collectors.toMap(Function.identity(), EmployeeStatus::label));
+        // when & then: "퇴사"는 퇴사만, "직"은 재직·휴직 둘 다
         assertThat(SearchKeywords.codesMatching(statuses, "퇴사")).containsExactly(EmployeeStatus.RESIGNED);
         assertThat(SearchKeywords.codesMatching(statuses, "직")).containsExactlyInAnyOrder(
                 EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE);
     }
 
+    // 이스케이프하지 않으면 "50%"·"_" 가 아무 글자와 맞아 엉뚱한 결과가 잔뜩 나온다.
     @Test
     void LIKE_와일드카드_문자는_글자_그대로_찾도록_이스케이프한다() {
+        // when & then: % 와 _ 앞에 \ 를 붙이고 앞뒤를 %로 감싼다
         assertThat(SearchKeywords.likePattern("50%")).isEqualTo("%50\\%%");
         assertThat(SearchKeywords.likePattern("a_b")).isEqualTo("%a\\_b%");
     }
 
+    // 검색에 쓰는 한글 이름과 응답에 붙는 한글 이름이 같은 표(AuditLabels)에서 나와야 보이는 대로 찾을 수 있다.
+    // (AuditLabelsTest 와 거의 같은 검사다)
     @Test
     void 이벤트_로그_응답에는_한글_표시_이름이_함께_간다() {
+        // when & then: LOGOUT → 로그아웃, 모르는 코드는 그대로, leave-requests → 휴가 신청, 대상 없음은 null
         assertThat(AuditLabels.action("LOGOUT")).isEqualTo("로그아웃");
         assertThat(AuditLabels.action("unknown_action")).isEqualTo("unknown_action");
         assertThat(AuditLabels.resource("leave-requests")).isEqualTo("휴가 신청");
