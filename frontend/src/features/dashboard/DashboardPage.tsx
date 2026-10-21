@@ -186,6 +186,13 @@ function leaveIcon(r: LeaveRequest): LucideIcon {
 
 /** 최근 휴가 신청 표의 줄 수. 신청이 적어도 이만큼 자리를 잡아 탭·건수에 따라 카드 높이가 바뀌지 않게 한다 */
 const RECENT_ROWS = 5;
+/** 최근 휴가 신청 표에 보이는 사유 글자 수. 넘으면 뒤를 "…"로 */
+const REASON_MAX = 20;
+
+function shortReason(reason: string | null | undefined): string {
+  if (!reason) return "사유 없음";
+  return reason.length > REASON_MAX ? `${reason.slice(0, REASON_MAX)}…` : reason;
+}
 
 function RecentRequests({ className }: { className?: string }) {
   const [tab, setTab] = useState<RecentTab>("ALL");
@@ -219,7 +226,7 @@ function RecentRequests({ className }: { className?: string }) {
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[520px] text-sm">
             <thead>
-              <tr className={cn(TABLE_HEADER_ROW, "text-left text-xs")}>
+              <tr className={cn(TABLE_HEADER_ROW, "whitespace-nowrap text-left text-xs")}>
                 <th className="rounded-l-md px-3 py-2 font-medium">휴가 종류</th>
                 <th className="px-3 py-2 font-medium">기간</th>
                 <th className="px-3 py-2 font-medium">사용 일수</th>
@@ -238,7 +245,10 @@ function RecentRequests({ className }: { className?: string }) {
                         </div>
                         <div className="min-w-0">
                           <p className="font-medium">{r.leaveTypeName}</p>
-                          <p className="truncate text-xs text-muted-foreground">{r.reason || "사유 없음"}</p>
+                          {/* 긴 사유가 첫 칸을 밀어 다른 열 제목이 글자마다 꺾이지 않게 글자 수로 자른다(전체는 마우스를 올리면) */}
+                          <p className="max-w-[16rem] truncate text-xs text-muted-foreground" title={r.reason || undefined}>
+                            {shortReason(r.reason)}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -430,7 +440,7 @@ function teamLeaveLabel(l: TeamLeave): string {
 }
 
 /**
- * 팀 일정(최근 7일 휴가 일정): 이번 주 월~일 하루마다 같은 부서 동료(본인 제외)의 승인된 휴가를 한 줄씩.
+ * 팀 일정(이번 주 팀 일정): 이번 주 월~일 하루마다 같은 부서 동료(본인 제외)의 승인된 휴가를 한 줄씩.
  * 없는 날은 "-". 토요일은 파란색, 일요일은 빨간색, 오늘 줄은 옅은 바탕.
  */
 function TeamSchedule({ className, leaves, loaded }: { className?: string; leaves: TeamLeave[]; loaded: boolean }) {
@@ -442,7 +452,7 @@ function TeamSchedule({ className, leaves, loaded }: { className?: string; leave
   return (
     <Card className={cn("flex flex-col", className)}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-lg">최근 7일 휴가 일정</CardTitle>
+        <CardTitle className="text-lg">이번 주 팀 일정</CardTitle>
         <Link to="/calendar?view=department" className="flex items-center gap-0.5 text-sm font-medium text-primary hover:underline">
           전체보기 <ChevronRight className="h-4 w-4" />
         </Link>

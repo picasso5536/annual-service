@@ -382,7 +382,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 자가 승인할 수 있는 사람(`canSelfApprove`: 인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 부서장)의 본인 신청은 **설정과 상관없이 늘 자동**(`AutoApproval.self`, 신청·취소 모두, 승인자 본인, `own`). 수동이면 자기가 신청하고 자기가 결재해야 해서다(2026-10-21 사용자 결정). 위에 팀장이 있는 부서의 인사관리자도 인사관리자라 여기에 든다.
   - 그 밖은 결재자 찾기(`leadDepartmentOf`)와 같은 규칙: 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정, 없으면 `AutoApproval.NONE`(위로 끝까지 팀장이 없는 부서의 사원, 인사관리자가 결재함에서 결재).
   - 본인 결재는 결재자 안내를 받을 사람이 없고(위 팀장이 있는 인사관리자는 그 팀장이 안내를 받음), 이벤트 로그 내용은 "자동 승인(본인 결재)".
-  - 켤 때 처리(`autoApprovePending`)는 본인 결재를 건너뛴다(`belongsTo` 가 부서 설정만 본다). 팀 설정 화면은 `ownLeaveAutoApproved` 로 "내 연차는 … 자동 승인됩니다" 안내만 보인다(`Settings.ownLeaveAutoApproved`).
+  - 켤 때 처리(`autoApprovePending`)는 본인 결재를 건너뛴다(`belongsTo` 가 부서 설정만 본다). 응답의 `Settings.ownLeaveAutoApproved` 는 남아 있지만, 팀 설정 화면은 2026-10-21부터 "내 연차는 … 자동 승인됩니다" 안내를 보이지 않는다(사용자 요청).
   - **기동 때 한 번**(`OwnApprovalStartup`, `ApplicationRunner` @Order(4)): 이 규칙 전에 남은 본인 결재 대기·취소 요청(`waitingIdsForOwnApproval`)을 건마다 `autoApproveOwnWaiting` 으로 처리한다. 날짜 지난 신청은 자동 취소하고, 취소 요청은 이미 시작한 휴가여도 확정한다(`processWaiting` 에서 `auto.own()` 이면 시작일 검사를 건너뜀, 2026-10-21. 팀원 경로는 지금처럼 남김), 실패해도 기동은 계속한다. 처리된 건은 상태가 바뀌어 다음 기동 때 다시 건드리지 않는다.
   - 직속 부서 팀장의 설정이 꺼져 있으면 상위 팀장이 켜 두었어도 결재 대기다. 결재함 범위(`approvalQueue`)·결재 권한(`canApprove`)은 바뀌지 않아 상위 팀장·인사관리자도 지금처럼 결재한다.
 - **승인 검사와 반영을 나눔**: `approve()` 를 `checkApprovable`(연간 횟수·겹침·잔여·병가 조건, 바꾸는 것 없음) → `confirmApproval`(차감·소멸·상태·캘린더)로 나눴다. 자동 승인은 검사에서 `BusinessException` 이 나면 잡아서 결재 대기로 두고 평소 결재 요청을 보낸다. 같은 클래스 안 호출이라 트랜잭션이 rollback-only 가 되지 않고, 검사 전에는 아무것도 바꾸지 않아 반쯤 처리되지 않는다.

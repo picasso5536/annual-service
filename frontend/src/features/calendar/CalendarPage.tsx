@@ -779,10 +779,17 @@ export default function CalendarPage() {
             {viewTabs}
             <span
               className="ml-auto text-muted-foreground"
-              title={
-                "전사 휴가 현황과 일정을 확인합니다. 날짜를 누르면 넣고 빼고, Shift+클릭은 기간을 한 번에 고릅니다." +
-                (canManage ? " 일정 추가는 날짜를 누른 뒤 창 제목에서 \"일정 추가\"를 고르세요." : "")
-              }
+              title={[
+                "전사 휴가 현황과 일정을 확인합니다.",
+                "",
+                "클릭 = 날짜 넣기 / 빼기",
+                "Shift + 클릭 = 마지막으로 누른 날짜부터 이 날짜까지 한 번에 고르기",
+                "Ctrl(맥 ⌘) + 클릭 = 그냥 클릭과 같음(날짜 넣기 / 빼기)",
+                `우클릭 = ${ENTRY_MODES.find((m) => m.key === mode)?.menuLabel ?? "이 날짜로 신청하기"} · 일정 상세보기`,
+                "← / → = 이전 달 / 다음 달",
+                "Esc = 입력 창 닫기",
+                ...(canManage ? ["", "일정 추가는 날짜를 누른 뒤 창 제목에서 \"일정 추가\"를 고르세요."] : []),
+              ].join("\n")}
             >
               <CircleHelp className="h-5 w-5" aria-label="캘린더 사용법" />
             </span>
@@ -790,6 +797,17 @@ export default function CalendarPage() {
 
           <Card>
             <CardContent className="p-3 sm:p-4">
+              {/* 고른 날짜를 한 번에 비운다(패널의 취소와 같음). 툴바에 끼우지 않고 화면 위 가운데에 버튼 하나만 떠서
+                  위에서 내려온다(2026-10-21 사용자 요청). 바탕을 가리지 않아 달력은 그대로 누를 수 있다 */}
+              {dates.length > 0 && (
+                <Button
+                  variant="outline"
+                  className="fixed left-1/2 top-20 z-30 -translate-x-1/2 rounded-full bg-background shadow-lg duration-200 animate-in fade-in slide-in-from-top-4"
+                  onClick={closePanel}
+                >
+                  <X className="h-4 w-4" /> 전체 취소
+                </Button>
+              )}
               {/* 달력 툴바: 왼쪽 달·이동, 오른쪽 볼 부서·이름 찾기 */}
               <div className="flex flex-wrap items-center gap-3 px-1 pb-3">
                 <h2 className="min-w-[8.5rem] text-lg font-bold tabular-nums">

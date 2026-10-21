@@ -174,7 +174,8 @@ export default function MyLeavesPage() {
       )}
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        {/* 제목 줄도 표 제목 줄과 같은 옅은 바탕으로 이어 한 덩어리로 보이게(2026-10-21 사용자 요청) */}
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 rounded-t-[11px] bg-primary/10 pb-3">
           <CardTitle className="text-base">신청 내역</CardTitle>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
@@ -188,7 +189,7 @@ export default function MyLeavesPage() {
         </CardHeader>
         <CardContent className="p-0">
           <Table>
-            <TableHeader>
+            <TableHeader className="[&_tr:first-child>th:first-child]:rounded-tl-none [&_tr:first-child>th:last-child]:rounded-tr-none">
               <TableRow>
                 <SortableTableHead sortKey="type" sort={sort} onSort={toggle}>종류</SortableTableHead>
                 <SortableTableHead sortKey="period" sort={sort} onSort={toggle}>기간</SortableTableHead>
