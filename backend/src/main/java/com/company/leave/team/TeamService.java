@@ -235,7 +235,7 @@ public class TeamService {
             List<LeaveRequestDtos.DayLeave> onToday = week.stream()
                     .filter(l -> !l.startDate().isAfter(today) && !l.endDate().isBefore(today))
                     .toList();
-            return new TeamDtos.Member(e.getId(), e.getName(),
+            return new TeamDtos.Member(e.getId(), e.getName(), e.getDepartmentId(),
                     e.getDepartment() != null ? e.getDepartment().getName() : null, e.getPosition(),
                     balanceService.remainingWithoutCreating(e.getId(), periods.currentYear(e.getHireDate(), policy)),
                     onToday, week, waiting.getOrDefault(e.getId(), 0L).intValue());

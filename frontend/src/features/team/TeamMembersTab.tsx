@@ -1,9 +1,14 @@
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
 import { teamApi } from "@/api/team";
 import type { DayLeaveDto } from "@/api/calendar";
 import QueryError from "@/components/QueryError";
+import DepartmentFilter from "@/components/DepartmentFilter";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   SortableTableHead,
@@ -67,7 +72,25 @@ function LeaveList({ leaves, withDate }: { leaves: DayLeaveDto[]; withDate?: boo
  */
 export default function TeamMembersTab() {
   const { data = [], isLoading, error, refetch } = useQuery({ queryKey: ["team", "members"], queryFn: teamApi.members });
-  const { sorted, sort, toggle } = useTableSort(data, {
+  // 이름·부서·직위 검색과 부서 필터(사용자 관리와 같은 모양). 상위 팀장이 하위 팀을 나눠 볼 수 있게(2026-10-21 사용자 요청).
+  // 목록은 이미 다 받아 두었으니 화면에서 거른다. 부서 필터에는 팀원이 있는 부서(와 그 위 부서)만 보인다
+  const [keyword, setKeyword] = useState("");
+  const [search, setSearch] = useState("");
+  const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
+  const memberDepartments = useMemo(
+    () => new Set(data.map((m) => m.departmentId).filter((id): id is number => id != null)),
+    [data],
+  );
+  const filtered = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return data.filter((m) => {
+      if (departmentIds.size > 0 && (m.departmentId == null || !departmentIds.has(m.departmentId))) return false;
+      const text = `${m.name} ${m.departmentName ?? ""} ${m.position ?? ""}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [data, search, departmentIds]);
+  const filtering = search !== "" || departmentIds.size > 0;
+  const { sorted, sort, toggle } = useTableSort(filtered, {
     name: (m) => m.name,
     department: (m) => m.departmentName,
     remaining: (m) => m.remainingDays,
@@ -76,14 +99,37 @@ export default function TeamMembersTab() {
 
   if (error && data.length === 0) return <QueryError error={error} onRetry={() => void refetch()} />;
 
-  const onLeaveToday = data.filter((m) => m.today.length > 0).length;
-  const pending = data.reduce((n, m) => n + m.pendingCount, 0);
+  const onLeaveToday = filtered.filter((m) => m.today.length > 0).length;
+  const pending = filtered.reduce((n, m) => n + m.pendingCount, 0);
 
   return (
     <div className="space-y-3">
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSearch(keyword.trim());
+        }}
+      >
+        <div className="relative min-w-[200px] max-w-sm flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            aria-label="이름·부서·직위 검색"
+            placeholder="이름·부서·직위 검색"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+        </div>
+        <Button type="submit" variant="secondary">
+          검색
+        </Button>
+        <DepartmentFilter selected={departmentIds} onChange={setDepartmentIds} only={memberDepartments} />
+      </form>
       {data.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          팀원 {data.length}명 · 오늘 휴가 {onLeaveToday}명 · 결재 대기 {pending}건
+          {filtering ? `${data.length}명 중 ${filtered.length}명` : `팀원 ${data.length}명`} · 오늘 휴가 {onLeaveToday}명 · 결재
+          대기 {pending}건
         </p>
       )}
       <Card>
@@ -111,6 +157,12 @@ export default function TeamMembersTab() {
                 <TableRow>
                   <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                     맡은 부서의 팀원이 없습니다. 부서장으로 지정된 부서가 있어야 팀원이 보입니다.
+                  </TableCell>
+                </TableRow>
+              ) : filtered.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                    검색어·부서에 맞는 팀원이 없습니다.
                   </TableCell>
                 </TableRow>
               ) : (

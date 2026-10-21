@@ -1,13 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, ChevronDown } from "lucide-react";
 import { departmentApi } from "@/api/departments";
+import type { Department } from "@/types";
 import DepartmentTreeSelect from "@/components/DepartmentTreeSelect";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** 펼친 패널 너비(px) */
 const PANEL_WIDTH = 288;
+
+/** keep 에 든 부서와 그 위 부서만 남긴 트리(아래로 keep 부서가 하나도 없는 가지는 뺀다) */
+function pruneTree(tree: Department[], keep: Set<number>): Department[] {
+  return tree.flatMap((d) => {
+    const children = pruneTree(d.children ?? [], keep);
+    return keep.has(d.id) || children.length > 0 ? [{ ...d, children }] : [];
+  });
+}
 
 /**
  * 목록 검색 옆의 "부서" 필터 버튼. 누르면 부서 트리 체크박스가 열린다(리포트와 같은 규칙:
@@ -16,15 +25,19 @@ const PANEL_WIDTH = 288;
 export default function DepartmentFilter({
   selected,
   onChange,
+  only,
 }: {
   selected: Set<number>;
   onChange: (next: Set<number>) => void;
+  /** 이 부서들(과 그 위 부서)만 트리에 보인다(팀원 현황: 맡은 팀원이 있는 부서만). 없으면 전체 부서 */
+  only?: Set<number>;
 }) {
   const [open, setOpen] = useState(false);
   // 버튼이 화면 오른쪽 끝에 있으면 패널을 왼쪽으로 펼친다(화면 밖으로 잘리지 않게)
   const [alignRight, setAlignRight] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { data: tree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
+  const { data: fullTree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
+  const tree = useMemo(() => (only ? pruneTree(fullTree, only) : fullTree), [fullTree, only]);
 
   // 바깥을 누르거나 Esc 를 누르면 닫는다
   useEffect(() => {

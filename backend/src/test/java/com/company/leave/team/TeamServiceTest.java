@@ -230,6 +230,8 @@ class TeamServiceTest {
 
         assertThat(members).extracting(TeamDtos.Member::name).containsExactly("직원13", "직원7"); // 같은 부서는 이름순
         TeamDtos.Member 파트원_현황 = members.get(0);
+        // 화면의 부서 필터가 하위 팀을 나눠 보도록 부서 ID 도 준다
+        assertThat(파트원_현황.departmentId()).isEqualTo(파트원.getDepartmentId()).isNotNull();
         assertThat(파트원_현황.remainingDays()).isEqualByComparingTo("7.5");
         assertThat(파트원_현황.pendingCount()).isEqualTo(2);
         assertThat(파트원_현황.today()).singleElement()

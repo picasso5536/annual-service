@@ -38,6 +38,8 @@ export interface TeamSettingsSaveResult {
 export interface TeamMember {
   id: number;
   name: string;
+  /** 부서(부서 필터로 하위 팀을 나눠 볼 때) */
+  departmentId: number | null;
   departmentName: string | null;
   position: string | null;
   /** 지금 연차 기간의 남은 연차 */
