@@ -440,7 +440,7 @@ function teamLeaveLabel(l: TeamLeave): string {
 }
 
 /**
- * 팀 일정(이번 주 일정): 이번 주 월~일 하루마다 같은 부서 동료(본인 제외)의 승인된 휴가를 한 줄씩.
+ * 팀 일정(이번 주 팀 일정): 이번 주 월~일 하루마다 같은 부서 동료(본인 제외)의 승인된 휴가를 한 줄씩.
  * 없는 날은 "-". 토요일은 파란색, 일요일은 빨간색, 오늘 줄은 옅은 바탕.
  */
 function TeamSchedule({ className, leaves, loaded }: { className?: string; leaves: TeamLeave[]; loaded: boolean }) {
@@ -452,7 +452,7 @@ function TeamSchedule({ className, leaves, loaded }: { className?: string; leave
   return (
     <Card className={cn("flex flex-col", className)}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-lg">이번 주 일정</CardTitle>
+        <CardTitle className="text-lg">이번 주 팀 일정</CardTitle>
         <Link to="/calendar?view=department" className="flex items-center gap-0.5 text-sm font-medium text-primary hover:underline">
           전체보기 <ChevronRight className="h-4 w-4" />
         </Link>
