@@ -27,7 +27,9 @@ public class Notification {
     @Column(nullable = false, length = 200)
     private String title;
 
-    @Column(length = 500)
+    static final int MAX_MESSAGE = 500;
+
+    @Column(length = MAX_MESSAGE)
     private String message;
 
     @Column(length = 200)
@@ -46,7 +48,9 @@ public class Notification {
         this.employeeId = employeeId;
         this.type = type;
         this.title = title;
-        this.message = message;
+        // 안내 문구에 사유·이름·날짜가 붙어 칸(500자)을 넘으면 저장이 실패해 결재·취소까지 되돌아갔다(오류 분석 M1). 넘치면 자른다
+        this.message = message != null && message.length() > MAX_MESSAGE
+                ? message.substring(0, MAX_MESSAGE - 1) + "…" : message;
         this.link = link;
     }
 

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import { extractErrorMessage } from "@/api/client";
 import { leaveApi } from "@/api/leave";
+import { REASON_MAX } from "@/lib/leaveFormat";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
@@ -71,7 +72,7 @@ export default function ForceCancelDialog({ leave, onClose }: { leave: ForceCanc
           <Input
             id="force-cancel-reason"
             value={reason}
-            maxLength={500}
+            maxLength={REASON_MAX}
             onChange={(e) => setReason(e.target.value)}
             placeholder="예: 업무 일정 변경으로 본인 요청"
             autoFocus

@@ -1,5 +1,8 @@
 import { HALF_DAY_LABEL, type HalfDayPart, type LeavePortion } from "@/types";
 
+/** 신청·등록·반려·취소 사유의 최대 글자 수. 서버 LeaveRequestDtos.REASON_MAX 와 같게 맞춘다(2026-10-21, 500 → 200). */
+export const REASON_MAX = 200;
+
 /**
  * 이번 기간 부여 안내: "이번 기간 부여 15일". 남은 연차 이월은 없다. 지난 기간에 당겨쓴 연차(carriedOver 가 음수)는
  * 따로 "· 당겨쓴 연차 2일"로 붙인다(새 기간이 시작될 때 갚은 몫).

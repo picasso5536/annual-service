@@ -23,6 +23,13 @@ public final class LeaveRequestDtos {
     public static final String HIDDEN_TYPE_NAME = "휴가";
     public static final String HIDDEN_TYPE_COLOR = "#64748b";
 
+    /**
+     * 신청·등록·반려·취소·취소 반려 사유의 최대 글자 수(2026-10-21 사용자 결정, 500 → 200). 사유가 붙는 알림 문구가
+     * 알림 칸(500자)을 넘어 처리 자체가 실패하던 것(오류 분석 M1)을 막는다. 화면 입력칸(maxLength)도 같은 값.
+     */
+    public static final int REASON_MAX = 200;
+    public static final String REASON_MAX_MESSAGE = "사유는 200자까지 쓸 수 있습니다.";
+
     private LeaveRequestDtos() {
     }
 
@@ -36,7 +43,7 @@ public final class LeaveRequestDtos {
             @NotNull Long leaveTypeId,
             @NotNull LocalDate startDate,
             @NotNull LocalDate endDate,
-            @Size(max = 500) String reason,
+            @Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason,
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Boolean forfeitAcknowledged,
             Long specialRuleId,
@@ -66,7 +73,7 @@ public final class LeaveRequestDtos {
             @NotNull Long leaveTypeId,
             @NotNull LocalDate startDate,
             @NotNull LocalDate endDate,
-            @Size(max = 500) String reason,
+            @Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason,
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Long specialRuleId,
             HalfDayPart halfDayPart,
@@ -92,7 +99,7 @@ public final class LeaveRequestDtos {
     public record CreateMany(
             @NotNull Long leaveTypeId,
             @NotEmpty @Size(max = DateSpan.MAX_SPANS) List<@Valid @NotNull DateSpan> spans,
-            @Size(max = 500) String reason,
+            @Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason,
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Boolean forfeitAcknowledged,
             Long specialRuleId,
@@ -109,7 +116,7 @@ public final class LeaveRequestDtos {
             @NotNull Long employeeId,
             @NotNull Long leaveTypeId,
             @NotEmpty @Size(max = DateSpan.MAX_SPANS) List<@Valid @NotNull DateSpan> spans,
-            @Size(max = 500) String reason,
+            @Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason,
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Long specialRuleId,
             HalfDayPart halfDayPart,
@@ -222,10 +229,10 @@ public final class LeaveRequestDtos {
         }
     }
 
-    public record Reject(@Size(max = 500) String reason) {
+    public record Reject(@Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason) {
     }
 
-    public record CancelRequest(@Size(max = 500) String reason) {
+    public record CancelRequest(@Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason) {
     }
 
     public record Response(
