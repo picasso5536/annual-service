@@ -55,6 +55,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  *
  * <p>날짜: 기산일(다음 입사 기념일)은 오늘부터 한 달 넘게 뒤의 월요일. 지금 기간 날짜는 다음 주 월~금,
  * 기산일 앞 금 ~ 뒤 화 휴가는 금 1일이 지금 기간, 월·화 2일이 다음 기간 몫. 입사 3년차라 다음 기간 예상 부여는 16일.
+ *
+ * <p>규칙 근거: docs/policy/policy-overview.md 3장 "당겨쓰기 상한"·5장 "기본"(115ac6d).
+ * 마이너스 잔여를 다음 기간에서 갚는 규칙은 docs/decisions/2026-10-13-negative-leave-repayment.md.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("마이너스 연차(당겨쓰기) 상한")
@@ -91,6 +94,7 @@ class LeaveRequestServiceNegativeLimitTest {
     private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
     private Employee 인사관리자;
 
+    // 공통 준비: 입사 3년차 홍길동(10)·인사관리자(11), 기본 정책 + 마이너스 허용(상한 5일), 공휴일 없음, 기간별 잔액(지금 기간 부여 15일)
     @BeforeEach
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
@@ -135,29 +139,39 @@ class LeaveRequestServiceNegativeLimitTest {
         잔액(지금_기간).setGranted(new BigDecimal("15"));
     }
 
+    // 상한 기본값은 5일이다(V19 기본값과 같다).
     @Test
     void 기본_상한은_5일이다() {
+        // when & then: 기본 정책의 당겨쓰기 상한은 5일
         assertThat(LeavePolicy.createDefault().getNegativeLimitDays()).isEqualByComparingTo("5");
     }
 
+    // 지금 연차 기간 안의 신청·승인
     @Nested
     @DisplayName("지금 기간")
     class 지금_기간 {
 
+        // 경계: 차감 뒤 잔여가 정확히 −상한(−5일)이면 허용한다.
         @Test
         void 상한_안이면_잔여_0_아래로_당겨쓸_수_있다() {
+            // given: 부여 15일을 다 써 잔여 0
             사용(지금_기간, "15"); // 잔여 0
 
+            // when: 다음 주 월~금 5일 신청(차감 뒤 −5)
             LeaveRequest r = 신청(월, 금); // 5일 → 차감 뒤 −5 = −상한
 
+            // then: 결재 대기, 5일 차감 예정
             assertThat(r.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
             assertThat(r.getDeductedDays()).isEqualByComparingTo("5");
         }
 
+        // 경계 바로 위: 차감 뒤 −5.5일이 되면 막고, 사용 가능 일수(상한 포함)를 문구로 알려 준다.
         @Test
         void 상한을_넘으면_신청할_수_없다() {
+            // given: 잔여 −0.5일
             사용(지금_기간, "15.5"); // 잔여 −0.5
 
+            // when & then: 5일 신청은 잔여 부족, "최대 5일 (차감 5일 / 사용 가능 4.5일)"
             assertThatThrownBy(() -> 신청(월, 금))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
@@ -165,80 +179,106 @@ class LeaveRequestServiceNegativeLimitTest {
                     });
         }
 
+        // plan() 한 경로: 미리보기도 같은 상한으로 막는다.
         @Test
         void 미리보기도_같은_기준으로_막는다() {
+            // given: 잔여 −0.5일
             사용(지금_기간, "15.5");
 
+            // when: 월~금 미리보기
             LeaveRequestDtos.Eligibility e = service.eligibility(10L, ANNUAL_ID, 월, 금, null, null);
 
+            // then: 불가, 같은 문구
             assertThat(e.allowed()).isFalse();
             assertThat(e.reason()).contains("당겨쓸 수 있는 연차는 최대 5일입니다");
         }
 
+        // 정책에서 상한을 바꾸면 다음 신청부터 바로 새 상한을 쓴다.
         @Test
         void 상한을_바꾸면_바로_그_상한을_따른다() {
+            // given: 잔여 0, 상한을 1.5일로 줄임
             사용(지금_기간, "15");
             policy.changeNegativeLimitDays(new BigDecimal("1.5"));
 
+            // when & then: 2일 신청은 막히고 1일 신청은 된다
             assertThatThrownBy(() -> 신청(월, 월.plusDays(1)))
                     .hasMessage("당겨쓸 수 있는 연차는 최대 1.5일입니다. (차감 2일 / 사용 가능 1.5일)");
             assertThat(신청(월, 월).getDeductedDays()).isEqualByComparingTo("1");
         }
 
+        // 상한을 줄이기 전에 이미 더 당겨쓴 직원의 잔액은 그대로 두고, 더 빼는 신청만 막는다.
         @Test
         void 이미_상한보다_마이너스인_직원은_그대로_두고_더_빼는_신청만_막는다() {
+            // given: 잔여 −7일
             사용(지금_기간, "22"); // 잔여 −7(상한을 줄이기 전에 당겨씀)
 
+            // when & then: 1일 신청도 막힌다(사용 가능 0일)
             assertThatThrownBy(() -> 신청(월, 월))
                     .hasMessage("당겨쓸 수 있는 연차는 최대 5일입니다. (차감 1일 / 사용 가능 0일)");
+            // then: 잔여 −7일 그대로
             assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("-7");
         }
 
+        // 신청 뒤 다른 휴가가 승인돼 상한에 가까워졌으면 승인 때 다시 보고 막는다.
         @Test
         void 승인할_때_다시_보고_그사이_더_당겨썼으면_승인하지_않는다() {
+            // given: 잔여 0에서 3일 결재 대기, 그사이 다른 휴가 3일이 승인돼 잔여 −3
             사용(지금_기간, "15");
             LeaveRequest r = 신청(월, 월.plusDays(2)); // 3일, 신청 때는 사용 가능 5일
             사용(지금_기간, "3"); // 그사이 다른 휴가가 승인돼 잔여 −3
 
+            // when & then: 승인은 "승인 시점 ... 사용 가능 2일"로 거부
             assertThatThrownBy(() -> service.approve(r.getId(), 인사관리자.getId()))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
                         assertThat(ex.getMessage())
                                 .isEqualTo("승인 시점 당겨쓸 수 있는 연차는 최대 5일입니다. (차감 3일 / 사용 가능 2일)");
                     });
+            // then: 결재 대기 그대로
             assertThat(r.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
 
+        // 상한 안이면 승인되고 잔여는 −상한까지 내려간다.
         @Test
         void 상한_안이면_승인된다() {
+            // given: 잔여 0에서 월~금 5일 결재 대기
             사용(지금_기간, "15");
             LeaveRequest r = 신청(월, 금);
 
+            // when: 인사관리자가 승인
             service.approve(r.getId(), 인사관리자.getId());
 
+            // then: 승인, 잔여 −5일
             assertThat(r.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("-5");
         }
     }
 
+    // 기산일 뒤 날짜(다음 연차 기간)의 몫과 예약도 다음 기간 예상 부여(16일)에서 −상한까지
     @Nested
     @DisplayName("다음 기간")
     class 다음_기간 {
 
+        // 경계: 기산일을 걸친 휴가의 다음 기간 몫이 −상한에 정확히 닿으면 허용한다.
         @Test
         void 기산일을_걸친_휴가의_다음_기간_몫도_예상치에서_상한까지만_당겨쓴다() {
-            // 다음 기간 예상 16일, 이미 19일 예약 → 예약 가능 −3 + 상한 5 = 2일
+            // given: 다음 기간 예상 16일, 이미 19일 예약 → 예약 가능 −3 + 상한 5 = 2일
             사용(다음_기간, "19");
 
+            // when: 기산일 앞 금 ~ 뒤 화 신청(지금 기간 1일 + 다음 기간 2일)
             LeaveRequest r = 신청(기산일_앞_금, 기산일_뒤_화);
 
+            // then: 다음 기간 몫 2일로 저장
             assertThat(r.getNextPeriodDeductedDays()).isEqualByComparingTo("2");
         }
 
+        // 경계 바로 위: 다음 기간 몫이 −상한을 넘으면 다음 기간 기준 문구로 막는다.
         @Test
         void 기산일을_걸친_휴가의_다음_기간_몫이_상한을_넘으면_신청할_수_없다() {
+            // given: 다음 기간 19.5일 예약(예약 가능 1.5일)
             사용(다음_기간, "19.5");
 
+            // when & then: 기산일을 걸친 휴가는 "다음 연차 기간(기산일부터) ... 예약 가능 1.5일"로 거부
             assertThatThrownBy(() -> 신청(기산일_앞_금, 기산일_뒤_화))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
@@ -247,110 +287,145 @@ class LeaveRequestServiceNegativeLimitTest {
                     });
         }
 
+        // 기산일 뒤에만 있는 휴가(다음 기간 예약)도 예상치에서 상한까지만 된다.
         @Test
         void 다음_기간_예약도_예상치에서_상한까지다() {
+            // given: 다음 기간 20일 예약
             사용(다음_기간, "20"); // 예약 가능 −4 + 5 = 1일
+            // when & then: 기산일 뒤 화요일 1일은 다음 기간 휴가로 신청된다
             assertThat(신청(기산일_뒤_화, 기산일_뒤_화).getAppliedYear()).isEqualTo(다음_기간);
+            // given: 그 예약이 승인되었다고 보고 1일 더 사용 처리
             사용(다음_기간, "1"); // 그 예약이 승인됨 → 예약 가능 −5 + 5 = 0일
 
+            // when & then: 그다음 날 1일 예약은 "예약 가능 0일"로 거부
             assertThatThrownBy(() -> 신청(기산일_뒤_화.plusDays(1), 기산일_뒤_화.plusDays(1)))
                     .hasMessage("다음 연차 기간(" + 기산일 + "부터) 당겨쓸 수 있는 연차는 최대 5일입니다. (차감 1일 / 예약 가능 0일)");
         }
     }
 
+    // 마이너스 허용을 끄면 상한은 쓰지 않고 예전처럼 잔여 0(다음 기간은 예상치)까지만
     @Nested
     @DisplayName("마이너스 허용이 꺼져 있으면(예전과 같음)")
     class 허용_꺼짐 {
 
+        // 마이너스 연차 허용을 끈다
         @BeforeEach
         void 끈다() {
             ReflectionTestUtils.setField(policy, "allowNegative", false);
         }
 
+        // 허용이 꺼져 있으면 상한과 상관없이 잔여 0 아래로 신청할 수 없고 예전 문구를 쓴다.
         @Test
         void 잔여_0_아래로는_신청할_수_없고_상한은_쓰지_않는다() {
+            // given: 잔여 0
             사용(지금_기간, "15");
 
+            // when & then: 1일 신청은 "잔여 연차가 부족합니다"로 거부
             assertThatThrownBy(() -> 신청(월, 월))
                     .hasMessage("잔여 연차가 부족합니다. (차감 1일 / 사용 가능 0일)");
         }
 
+        // 승인 때도 잔여 0까지만 본다.
         @Test
         void 승인할_때도_잔여_0까지만_본다() {
+            // given: 잔여 1일에서 1일 결재 대기, 그사이 1일을 더 써서 잔여 0
             사용(지금_기간, "14");
             LeaveRequest r = 신청(월, 월);
             사용(지금_기간, "1");
 
+            // when & then: 승인은 "승인 시점 잔여 연차가 부족합니다"로 거부
             assertThatThrownBy(() -> service.approve(r.getId(), 인사관리자.getId()))
                     .hasMessage("승인 시점 잔여 연차가 부족합니다. (차감 1일 / 잔여 0일)");
         }
 
+        // 다음 기간 예약도 예상치(16일)까지만 된다.
         @Test
         void 다음_기간_예약은_예상치까지만이다() {
+            // given: 다음 기간 16일 모두 예약
             사용(다음_기간, "16");
 
+            // when & then: 기산일 뒤 1일 예약은 거부
             assertThatThrownBy(() -> 신청(기산일_뒤_화, 기산일_뒤_화))
                     .hasMessage("다음 연차 기간(" + 기산일 + "부터) 예약 가능한 연차가 부족합니다. (차감 1일 / 예약 가능 0일)");
         }
 
+        // 허용이 꺼져 있으면 강제 등록도 확인 창 없이 잔여 0 아래로는 막는다.
         @Test
         void 인사관리자_강제_등록도_잔여_0_아래로는_막는다() {
+            // given: 잔여 0
             사용(지금_기간, "15");
 
+            // when & then: 인사관리자 등록도 잔여 부족으로 거부
             assertThatThrownBy(() -> 등록(월, 월, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE));
         }
     }
 
+    // 인사관리자 강제 등록: 상한을 넘으면 막지 않고 확인을 받는다(경조사 연간 횟수와 같은 확인 흐름)
     @Nested
     @DisplayName("인사관리자 강제 등록")
     class 강제_등록 {
 
+        // 강제 등록은 상한을 넘어도 막지 않지만, 확인 전에는 "상한을 넘습니다" 안내로 멈추고 저장하지 않는다.
         @Test
         void 상한을_넘으면_막지_않고_확인을_받는다() {
+            // given: 잔여 −0.5일
             사용(지금_기간, "15.5");
 
+            // when & then: 확인 없이 월~금 등록하면 확인 필요 오류와 상한 안내
             assertThatThrownBy(() -> 등록(월, 금, null))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED);
                         assertThat(ex.getMessage()).isEqualTo("당겨쓰기 상한(5일)을 넘습니다. "
                                 + "당겨쓸 수 있는 연차는 최대 5일입니다. (차감 5일 / 사용 가능 4.5일)");
                     });
+            // then: 저장 안 됨
             assertThat(requests).isEmpty();
         }
 
+        // 확인하면 상한을 넘어도 등록되고 잔여는 −상한 아래로 내려간다.
         @Test
         void 확인하면_상한을_넘어도_등록된다() {
+            // given: 잔여 −0.5일
             사용(지금_기간, "15.5");
 
+            // when: 확인하고 월~금 등록
             LeaveRequestDtos.Response r = 등록(월, 금, true);
 
+            // then: 승인 상태, 잔여 −5.5일
             assertThat(r.status()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("-5.5");
         }
 
+        // 상한 안이면 확인 없이 바로 등록된다.
         @Test
         void 상한_안이면_확인_없이_등록된다() {
+            // given: 잔여 0
             사용(지금_기간, "15");
 
+            // when & then: 확인 없이 월~금 등록이 승인 상태로 된다
             assertThat(등록(월, 금, null).status()).isEqualTo(LeaveRequestStatus.APPROVED);
         }
     }
 
+    // 기간(연도)별 잔액, 없으면 만든다
     private LeaveBalance 잔액(int year) {
         return balances.computeIfAbsent(year, y -> new LeaveBalance(10L, y));
     }
 
+    // 그 기간에 이만큼 쓴 것으로 더한다
     private void 사용(int year, String days) {
         잔액(year).addUsed(new BigDecimal(days));
     }
 
+    // 직원 연차 신청 후 저장된 신청
     private LeaveRequest 신청(LocalDate start, LocalDate end) {
         LeaveRequestDtos.Response r = service.create(10L, new LeaveRequestDtos.Create(ANNUAL_ID, start, end, "사유"));
         return requests.get(r.id());
     }
 
+    // 인사관리자 강제 등록(acknowledged: 상한 초과 확인 여부)
     private LeaveRequestDtos.Response 등록(LocalDate start, LocalDate end, Boolean acknowledged) {
         return service.register(인사관리자.getId(), new LeaveRequestDtos.Register(10L, ANNUAL_ID, start, end, "등록",
                 null, null, null, acknowledged));

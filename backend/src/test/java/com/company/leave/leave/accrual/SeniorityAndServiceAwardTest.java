@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 /**
  * 근속 가산 연차(정책: N년마다 +M일, 최대 일수)와 장기근속 포상(근속 N년이 되는 기간에 한 번).
  * 연차 기간은 입사일 기준이고, 근속 연수는 기간 시작일(입사 기념일)에 센다. 2월 29일 입사자는 평년 2월 28일이 기념일.
+ *
+ * <p>규칙 출처: docs/policy/policy-overview.md 2장(부여 표, 포상은 상한과 별개), 포상을 부여 일수에 다시 넣은 커밋 3b9d2c3.
+ * 포상 규칙 조회({@code ServiceAwardLookup})는 근속 연수 → 포상 일수 맵으로 대신한다.
  */
 @DisplayName("근속 가산·장기근속 포상")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -35,11 +38,13 @@ class SeniorityAndServiceAwardTest {
         return p;
     }
 
+    // 준비: "근속 N년 → 포상 일수" 맵을 포상 규칙으로 쓰는 기간 계산기(맵에 없는 근속은 포상 0)
     private LeavePeriodCalculator 기간(Map<Integer, String> 포상) {
         return new LeavePeriodCalculator(accrual, new WorkdayCalculator(),
                 years -> new BigDecimal(포상.getOrDefault(years, "0")));
     }
 
+    /** 근속 가산: 2010-03-02 입사자, 포상 규칙 없음. 정책 화면에서 바꾼 주기·가산량·상한이 그대로 반영되는지 본다. */
     @Nested
     @DisplayName("근속 가산")
     class 근속_가산 {
@@ -47,10 +52,12 @@ class SeniorityAndServiceAwardTest {
         private final LocalDate 입사 = LocalDate.of(2010, 3, 2);
         private final LeavePeriodCalculator periods = 기간(Map.of());
 
+        // 가산식 기본 + 가산량 × (근속-1)/주기 에서 단계가 바뀌는 근속(3→4년, 6→7년) 경계를 본다.
         @Test
         void 세_해마다_2일씩_더한다() {
+            // given: 3년마다 2일, 상한 30일
             LeavePolicy p = 정책(3, "2", "30");
-            // 기간 시작일 근속: 1~3년 15일, 4~6년 17일, 7~9년 19일
+            // when & then: 기간 시작일 근속: 1~3년 15일, 4~6년 17일, 7~9년 19일
             assertThat(periods.entitlement(입사, 2011, p)).isEqualByComparingTo("15"); // 1년
             assertThat(periods.entitlement(입사, 2013, p)).isEqualByComparingTo("15"); // 3년
             assertThat(periods.entitlement(입사, 2014, p)).isEqualByComparingTo("17"); // 4년
@@ -58,33 +65,42 @@ class SeniorityAndServiceAwardTest {
             assertThat(periods.entitlement(입사, 2017, p)).isEqualByComparingTo("19"); // 7년
         }
 
+        // 상한(최대 일수)을 기본 25일이 아닌 값으로 바꿔도 그 값에서 멈추는지 본다.
         @Test
         void 최대_일수를_넘지_않는다() {
+            // given: 1년마다 1일, 상한 20일
             LeavePolicy p = 정책(1, "1", "20");
+            // when & then: 5년 19일, 6년 20일, 16년도 20일
             assertThat(periods.entitlement(입사, 2015, p)).isEqualByComparingTo("19"); // 5년: 15 + 4
             assertThat(periods.entitlement(입사, 2016, p)).isEqualByComparingTo("20"); // 6년: 15 + 5
             assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("20"); // 16년: 상한
         }
 
+        // 근속은 오늘이 아니라 기간 시작일에 세므로, 기념일 전날 날짜는 앞 기간(앞 근속)에 속한다.
         @Test
         void 기념일_전날까지는_앞_기간의_근속으로_센다() {
+            // given: 2년마다 1일, 상한 25일
             LeavePolicy p = 정책(2, "1", "25");
-            // 2026-03-01 은 2025 기간(근속 15년, 22일), 2026-03-02 부터 2026 기간(근속 16년, 22일 → 17년부터 23일)
+            // when & then: 2026-03-01 은 2025 기간(근속 15년, 22일), 2026-03-02 부터 2026 기간(근속 16년, 22일 → 17년부터 23일)
             assertThat(periods.yearOf(입사, LocalDate.of(2026, 3, 1), p)).isEqualTo(2025);
             assertThat(periods.yearOf(입사, LocalDate.of(2026, 3, 2), p)).isEqualTo(2026);
             assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("22");
             assertThat(periods.entitlement(입사, 2027, p)).isEqualByComparingTo("23");
         }
 
+        // 가산량은 소수(0.5일)도 허용되므로 정수로 반올림하지 않고 더해야 한다.
         @Test
         void 소수_가산도_그대로_더한다() {
+            // given: 2년마다 0.5일, 상한 25일
             LeavePolicy p = 정책(2, "0.5", "25");
+            // when & then: 5·6년 16일, 7년 16.5일
             assertThat(periods.entitlement(입사, 2015, p)).isEqualByComparingTo("16"); // 5년: 15 + 0.5*2
             assertThat(periods.entitlement(입사, 2016, p)).isEqualByComparingTo("16"); // 6년: (6-1)/2 = 2단계
             assertThat(periods.entitlement(입사, 2017, p)).isEqualByComparingTo("16.5"); // 7년: 3단계
         }
     }
 
+    /** 2016-02-29 입사자: 평년 기념일(2/28)에 근속이 늘어야 가산·포상이 하루 늦거나 빠지지 않는다. */
     @Nested
     @DisplayName("2월 29일 입사자")
     class 윤일_입사 {
@@ -92,10 +108,12 @@ class SeniorityAndServiceAwardTest {
         private final LocalDate 입사 = LocalDate.of(2016, 2, 29);
         private final LeavePolicy p = 정책(2, "1", "25");
 
+        // Period.between 을 쓰던 시절 평년 2/28 에 근속이 1년 모자라 10년 포상이 빠질 수 있던 경계다.
         @Test
         void 평년_2월_28일에_근속이_한_해_늘어_가산과_포상이_그날부터_적용된다() {
+            // given: 근속 10년에 5일 포상 규칙
             LeavePeriodCalculator periods = 기간(Map.of(10, "5"));
-            // 2026-02-28(평년)에 근속 10년: 15 + (10-1)/2 = 19, 포상 5 → 24
+            // when & then: 2026-02-28(평년)에 근속 10년: 15 + (10-1)/2 = 19, 포상 5 → 24
             assertThat(periods.startOf(입사, 2026, p)).isEqualTo(LocalDate.of(2026, 2, 28));
             assertThat(LeaveAccrualCalculator.completedYears(입사, LocalDate.of(2026, 2, 28))).isEqualTo(10);
             assertThat(periods.serviceAward(입사, 2026, p)).isEqualByComparingTo("5");
@@ -104,6 +122,7 @@ class SeniorityAndServiceAwardTest {
         }
     }
 
+    /** 장기근속 포상: 2016-07-01 입사자, 근속 5년 3일·10년 5일 규칙. */
     @Nested
     @DisplayName("장기근속 포상")
     class 장기근속_포상 {
@@ -112,8 +131,10 @@ class SeniorityAndServiceAwardTest {
         private final LeavePolicy p = 정책(2, "1", "25");
         private final LeavePeriodCalculator periods = 기간(Map.of(5, "3", 10, "5"));
 
+        // 포상은 "N년 이상 매년"이 아니라 근속 N년이 되는 그 기간에 한 번만 준다(policy-overview 2장).
         @Test
         void 근속_N년이_되는_기간에만_한_번_더한다() {
+            // when & then: 4·6년 기간은 0, 5년 기간 3일, 10년 기간 5일
             assertThat(periods.serviceAward(입사, 2020, p)).isZero();               // 4년
             assertThat(periods.serviceAward(입사, 2021, p)).isEqualByComparingTo("3"); // 5년
             assertThat(periods.serviceAward(입사, 2022, p)).isZero();               // 6년
@@ -123,22 +144,31 @@ class SeniorityAndServiceAwardTest {
             assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("24");
         }
 
+        // 포상은 상한을 적용한 뒤에 더하므로 부여 일수가 상한을 넘을 수 있다(policy-overview 2장 "상한과 별개").
         @Test
         void 포상은_최대_일수와_별개로_더한다() {
+            // given: 1년마다 1일, 상한 16일
             LeavePolicy 상한 = 정책(1, "1", "16");
+            // when & then: 근속 10년 기간 = 상한 16 + 포상 5 = 21일
             assertThat(periods.entitlement(입사, 2026, 상한)).isEqualByComparingTo("21"); // 상한 16 + 포상 5
         }
 
+        // 입사 첫 기간(근속 0년)에는 규칙이 있어도 포상하지 않는다. 근속 1년 규칙은 둘째 기간에 적용된다.
         @Test
         void 입사_첫_기간에는_포상이_없다() {
+            // given: 근속 0년 9일·1년 2일이라는 극단적인 규칙
             LeavePeriodCalculator 첫해포상 = 기간(Map.of(0, "9", 1, "2"));
+            // when & then: 2016 첫 기간 0, 2017 기간(근속 1년) 2일
             assertThat(첫해포상.serviceAward(입사, 2016, p)).isZero();
             assertThat(첫해포상.serviceAward(입사, 2017, p)).isEqualByComparingTo("2"); // 근속 1년 규칙은 적용
         }
 
+        // 기본 포상 규칙은 삭제됐다(3b9d2c3). 관리자가 등록하지 않으면 포상 없이 근속 연차만 준다.
         @Test
         void 규칙이_없으면_포상은_0이다() {
+            // given: 포상 규칙 조회가 없는 계산기
             LeavePeriodCalculator 없음 = new LeavePeriodCalculator(accrual, new WorkdayCalculator());
+            // when & then: 근속 5년 기간 포상 0, 부여 17일
             assertThat(없음.serviceAward(입사, 2021, p)).isZero();
             assertThat(없음.entitlement(입사, 2021, p)).isEqualByComparingTo("17");
         }

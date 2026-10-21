@@ -33,6 +33,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 휴가 메일 참조 안내를 보내는 사건과 보내지 않는 사건, 숨김 종류 표시, 담당 팀장·처리한 사람 빼기.
  * 받는 사람 고르기는 {@link MailCcService}(가짜)로 두고 messenger 가 무엇을 보내는지만 본다.
+ *
+ * <p>규칙 출처: policy-overview 8-1장 "휴가 메일 참조", 결정 기록 docs/decisions/2026-10-20-auto-approval-and-mail-cc.md.
+ * <ul>
+ *   <li>보내는 때 = 캘린더가 바뀌는 일(승인·자동 승인·강제 등록·취소 확정·강제 취소·금지 기간 자동 취소)뿐이다.</li>
+ *   <li>결과 메일을 이미 받는 담당 팀장과 처리한 사람은 받는 사람에서 뺀다.</li>
+ *   <li>"동료에게 종류 숨기기" 종류는 고르지 않아 전원에게 갈 때만 "휴가"로 쓴다.</li>
+ *   <li>제목에 종류·신청 사유를 넣지 않고, 처리자 줄과 자동 승인이면 따른 설정을 넣는다(commit 8ddb11a).</li>
+ * </ul>
+ * 등장인물: 신청자(1), 팀장(2), 인사관리자(3), 참조로 받는 동료(4). 휴가는 2026-11-03 하루.
  */
 @DisplayName("휴가 메일 참조 안내")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -50,6 +59,7 @@ class LeaveMessengerMailCcTest {
     private final LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, false, false, "#000", 5)
             .hideFromCoworkers(true);
 
+    // 기본: 신청자가 동료(4번)를 참조로 직접 골라 둔 상태
     @BeforeEach
     void setUp() {
         messenger = new LeaveMessenger(mock(NotificationService.class), events,
@@ -57,8 +67,10 @@ class LeaveMessengerMailCcTest {
         받는_사람(true, 동료);
     }
 
+    // 8-1장 표의 "보냄" 칸: 승인·강제 등록·취소 승인·본인 확정 취소·강제 취소·금지 기간 자동 취소
     @Test
     void 캘린더가_바뀌는_일에는_참조_안내를_보낸다() {
+        // given: 2026-11-03 연차 한 건과 캘린더가 바뀌는 사건 6가지
         LeaveRequest r = 신청(연차);
         List<Consumer<LeaveMessenger>> 사건 = List.of(
                 m -> m.approved(r, 팀장, null),
@@ -68,15 +80,20 @@ class LeaveMessengerMailCcTest {
                 m -> m.forceCancelled(r, 인사, "사유", 팀장),
                 m -> m.blackoutCancelled(r, 인사, "2026-12-24 ~ 2026-12-31", "결산", false, 팀장));
 
+        // when: 사건마다 한 번씩 알림 처리
         사건.forEach(e -> e.accept(messenger));
 
+        // then: 사건마다 참조 안내 한 통씩, 고른 동료에게 숨은 참조로
         assertThat(참조_메일()).hasSize(사건.size()).allSatisfy(m -> assertThat(m.bcc()).containsExactly("e4@company.com"));
     }
 
+    // 8-1장 표의 "보내지 않음" 칸: 캘린더에 승인 휴가가 생기거나 없어지지 않는 일에는 안내하지 않는다.
     @Test
     void 신청_반려_취소_요청_취소_반려_철회_대기_취소_자동_반려에는_보내지_않는다() {
+        // given: 2026-11-03 연차 한 건
         LeaveRequest r = 신청(연차);
 
+        // when: 신청·반려·취소 요청·취소 반려·결재 대기 철회·결재 대기 강제 취소·금지 기간 자동 반려
         messenger.submitted(r, List.of(팀장), "팀장 승인");
         messenger.rejected(r, 팀장, "사유");
         messenger.cancelRequested(r, List.of(팀장));
@@ -85,14 +102,18 @@ class LeaveMessengerMailCcTest {
         messenger.cancelledByHr(r, 인사, "사유");
         messenger.blackoutRejected(r, 인사, "결산", true);
 
+        // then: 참조 안내는 한 통도 없음
         assertThat(참조_메일()).isEmpty();
     }
 
+    // 받는 사람이 많으므로 제목에는 종류를, 본문에는 신청 사유를 넣지 않는다(개인 사정 노출 방지).
     @Test
     void 승인은_승인_안내이고_취소는_취소_안내이며_제목에_종류를_넣지_않는다() {
+        // when: 팀장 승인 한 건, 인사관리자 강제 취소 한 건
         messenger.approved(신청(연차), 팀장, null);
         messenger.forceCancelled(신청(연차), 인사, "사유", null);
 
+        // then: 제목은 "휴가 승인/취소 안내 (날짜)"로만, 종류(연차)는 본문에만, 신청 사유 "개인 사정"은 없음
         List<LeaveCcMail> mails = 참조_메일();
         assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 신청자님 휴가 승인 안내 (2026-11-03)");
         assertThat(mails.get(0).text()).contains("신청자님의 휴가가 승인되었습니다.").contains("연차");
@@ -101,14 +122,18 @@ class LeaveMessengerMailCcTest {
                 .doesNotContain("개인 사정"); // 신청 사유는 넣지 않는다
     }
 
+    // 누가 처리했는지, 자동 승인이면 어느 팀 설정 때문인지 받는 사람이 알 수 있어야 한다(commit 8ddb11a).
     @Test
     void 참조_안내에는_처리자가_들어가고_자동_승인이면_따른_설정도_들어간다() {
+        // given: 2026-11-03 연차 한 건
         LeaveRequest r = 신청(연차);
 
+        // when: 인사관리자 강제 등록, 팀장 설정에 따른 자동 승인, 취소 자동 승인
         messenger.registered(r, 인사, 팀장);
         messenger.autoApproved(r, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장));
         messenger.autoCancelApproved(r, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장));
 
+        // then: 강제 등록은 처리자 "인사 (인사관리자)"만(결재 방식 줄 없음), 자동 처리는 처리자와 따른 설정 줄
         List<LeaveCcMail> mails = 참조_메일();
         assertThat(mails.get(0).text()).contains("처리자").contains("인사 (인사관리자)").doesNotContain("결재 방식");
         assertThat(mails.get(0).html()).contains("인사 (인사관리자)");
@@ -116,13 +141,16 @@ class LeaveMessengerMailCcTest {
         assertThat(mails.get(2).text()).contains("취소 자동 승인 (팀장 팀장 설정)");
     }
 
+    // 병가처럼 "동료에게 종류 숨기기"를 켠 종류는 전원 발송 때 종류를 감춘다. 직접 고른 사람에게는 그대로 보인다.
     @Test
     void 숨김_종류는_고르지_않아_전체에게_갈_때만_휴가로_쓴다() {
+        // when: 참조를 고르지 않아 전원에게 가는 병가 승인, 이어서 동료를 직접 고른 병가 승인
         받는_사람(false, 동료);
         messenger.approved(신청(병가), 팀장, null);
         받는_사람(true, 동료);
         messenger.approved(신청(병가), 팀장, null);
 
+        // then: 전원 발송은 "병가" 대신 휴가로, 고른 사람에게는 "병가"와 "고른 분께 보내는 안내"
         List<LeaveCcMail> mails = 참조_메일();
         // 전 직원 전송에는 "참조를 고르지 않아…" 설명을 넣지 않는다
         assertThat(mails.get(0).text()).doesNotContain("병가").contains("휴가 구분")
@@ -131,29 +159,40 @@ class LeaveMessengerMailCcTest {
         assertThat(mails.get(1).text()).contains("병가").contains("고른 분께 보내는 안내");
     }
 
+    // 숨김은 켠 종류에만 적용된다. 연차는 전원 발송이어도 종류를 그대로 쓴다.
     @Test
     void 숨기지_않는_종류는_전체에게_가도_종류를_그대로_쓴다() {
+        // given: 참조를 고르지 않아 전원에게 가는 상황
         받는_사람(false, 동료);
 
+        // when: 연차 승인
         messenger.approved(신청(연차), 팀장, null);
 
+        // then: 안내 한 통, 본문에 "연차"
         assertThat(참조_메일()).singleElement().satisfies(m -> assertThat(m.text()).contains("연차"));
     }
 
+    // 담당 팀장은 결과 메일 참조로, 처리한 인사관리자는 자기가 한 일이라 이미 안다. 같은 내용을 두 번 받지 않게 뺀다.
     @Test
     void 결과_메일을_받는_담당_팀장과_처리한_사람은_받는_사람에서_뺀다() {
+        // when: 인사관리자(3번)가 강제 등록, 담당 팀장은 2번
         messenger.registered(신청(연차), 인사, 팀장);
 
+        // then: 받는 사람을 고를 때 2번·3번을 빼 달라고 요청
         verify(mailCc).recipientsFor(eq(신청자), eq(Set.of(2L, 3L)));
     }
 
+    // 자동 승인도 캘린더가 바뀌는 일이다. 결재자인 팀장은 "자동 승인됨" 안내를 따로 받으므로 참조에서 뺀다.
     @Test
     void 자동_승인과_취소_자동_승인에도_보내고_안내를_받는_결재_팀장은_뺀다() {
+        // given: 2026-11-03 연차 한 건
         LeaveRequest r = 신청(연차);
 
+        // when: 팀장 설정에 따른 자동 승인과 취소 자동 승인
         messenger.autoApproved(r, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장));
         messenger.autoCancelApproved(r, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장));
 
+        // then: 승인 안내·취소 안내 두 통, 두 번 모두 팀장(2번)만 빼고 받는 사람을 고름
         List<LeaveCcMail> mails = 참조_메일();
         assertThat(mails).hasSize(2);
         assertThat(mails.get(0).text()).contains("신청자님의 휴가가 승인되었습니다.");
@@ -161,30 +200,41 @@ class LeaveMessengerMailCcTest {
         verify(mailCc, org.mockito.Mockito.times(2)).recipientsFor(eq(신청자), eq(Set.of(2L)));
     }
 
+    // 위에 결재할 팀장이 없는 팀장의 본인 신청은 결재자가 없으니 뺄 사람도 없다.
+    // 날짜가 지나 자동 취소된 결재 대기는 승인된 적이 없어 캘린더가 바뀌지 않는다.
     @Test
     void 최상위_팀장_본인_신청의_자동_승인은_뺄_결재자_없이_보내고_날짜_지나_자동_취소에는_보내지_않는다() {
+        // given: 2026-11-03 연차 한 건
         LeaveRequest r = 신청(연차);
 
+        // when: 본인 결재로 자동 승인(결재자 없음), 그리고 날짜가 지난 결재 대기 자동 취소
         messenger.autoApproved(r, LeaveMessenger.handler(신청자), "경영지원팀 설정", List.of());
         messenger.expiredPending(r, LeaveMessenger.handler(팀장), "신청한 날짜가 지나 자동 취소되었습니다.");
 
+        // then: 자동 승인 안내 한 통만, 빼는 사람 없이 받는 사람을 고름
         assertThat(참조_메일()).hasSize(1);
         verify(mailCc).recipientsFor(eq(신청자), eq(Set.of()));
     }
 
+    // 고른 사람이 담당 팀장뿐이라 빼고 나면 아무도 없는 경우 등: 빈 숨은 참조 메일을 보내지 않는다.
     @Test
     void 받을_사람이_없으면_보내지_않는다() {
+        // given: 받는 사람 목록이 비어 있음
         받는_사람(true);
 
+        // when: 팀장 승인
         messenger.approved(신청(연차), 팀장, null);
 
+        // then: 참조 안내 없음
         assertThat(참조_메일()).isEmpty();
     }
 
+    // 참조 받는 사람을 고르는 서비스의 답: chosen = 신청자가 직접 골랐는지(false 면 재직자 전원)
     private void 받는_사람(boolean chosen, Employee... people) {
         lenient().when(mailCc.recipientsFor(any(), any())).thenReturn(new MailCcService.Recipients(List.of(people), chosen));
     }
 
+    // 발행된 이벤트 중 참조 안내 메일만 순서대로(결과 메일·결재 요청 메일은 제외)
     private List<LeaveCcMail> 참조_메일() {
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events, atLeast(0)).publishEvent(captor.capture());

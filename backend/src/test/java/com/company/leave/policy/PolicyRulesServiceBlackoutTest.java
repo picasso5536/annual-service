@@ -36,6 +36,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+/**
+ * 연차 사용 금지 기간(블랙아웃) 추가·수정·삭제({@code PolicyRulesService}): 겹치는 기존 휴가 처리와 전 직원 공지.
+ *
+ * <p>규칙 출처: docs/policy/policy-overview.md 5장 "사용 통제"·"금지 기간을 새로 정할 때 이미 있는 휴가".
+ * 추가하면 기간 전체, 늘려 수정하면 새로 늘어난 날짜와 겹치는 휴가만 지금 정책({@code BlackoutConflictMode})대로
+ * 처리하고, 이름만 바꾸거나 줄이면 처리하지 않는다(2bbe221). 추가·변경·삭제마다 공지가 간다(691566f).
+ * 실제 반려·취소는 {@code LeaveRequestService.applyBlackout} 몫이라 여기서는 넘기는 날짜 구간과 방식만 본다.
+ */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("블랙아웃 추가·변경·삭제 공지")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -54,6 +62,7 @@ class PolicyRulesServiceBlackoutTest {
 
     private PolicyRulesService service;
 
+    // 공통 준비: 기본 정책(겹치는 휴가 처리 = 승인된 휴가만 유지). D1~D2 = 2026-12-28 ~ 12-31, 저장한 관리자 = 7번
     @BeforeEach
     void setUp() {
         service = new PolicyRulesService(awards, specials, blackouts, messenger, leaveRequestService, policyService);
@@ -62,50 +71,69 @@ class PolicyRulesServiceBlackoutTest {
 
     // --- 겹치는 기존 휴가 처리 ---
 
+    // 새 금지 기간은 기간 전체가 "새 날짜"다. 처리 방식은 저장 시점의 정책 값을 써야 한다.
     @Test
     void 추가하면_금지_기간_전체와_겹치는_휴가를_지금_정책대로_처리한다() {
+        // given: 정책이 "모두 취소"
         when(blackouts.save(any(BlackoutPeriod.class))).thenAnswer(inv -> inv.getArgument(0));
         policy.changeBlackoutConflictMode(BlackoutConflictMode.CANCEL_ALL);
 
+        // when: 12-28 ~ 12-31 "결산 주간" 추가
         service.createBlackout(new PolicyRuleDtos.BlackoutRequest(D1, D2, "결산 주간"), 7L);
 
+        // then: 12-28 ~ 12-31 전체와 겹치는 휴가를 "모두 취소"로, 처리자는 7번 관리자
         verify(leaveRequestService).applyBlackout("결산 주간", D1, D2, List.of(new DateRange(D1, D2)),
                 BlackoutConflictMode.CANCEL_ALL, 7L);
     }
 
+    // 원래 기간에 있던 휴가는 예전 정책으로 이미 유지된 것이라 다시 처리하면 안 된다. 늘어난 날짜만 넘긴다.
     @Test
     void 늘려_수정하면_새로_늘어난_날짜만_처리한다() {
+        // given: 기존 금지 기간은 12-28 하루
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D1, "결산")));
 
+        // when: 12-28 ~ 12-31 로 늘려 수정
         service.updateBlackout(5L, new PolicyRuleDtos.BlackoutRequest(D1, D2, "결산 주간"), 7L);
 
+        // then: 새로 늘어난 12-29 ~ 12-31 만 기본 방식(승인된 휴가만 유지)으로 처리
         verify(leaveRequestService).applyBlackout("결산 주간", D1, D2, List.of(new DateRange(D1.plusDays(1), D2)),
                 BlackoutConflictMode.KEEP_APPROVED, 7L);
     }
 
+    // 새 날짜가 없는 수정으로 기존 휴가가 반려·취소되면 안 된다.
     @Test
     void 이름만_바꾸거나_기간을_줄이면_휴가를_처리하지_않는다() {
+        // given: 기존 금지 기간 12-28 ~ 12-31
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D2, "결산")));
 
+        // when: 이름만 바꾸고, 이어서 12-29 ~ 12-31 로 줄임
         service.updateBlackout(5L, new PolicyRuleDtos.BlackoutRequest(D1, D2, "결산 주간"), 7L);
         service.updateBlackout(5L, new PolicyRuleDtos.BlackoutRequest(D1.plusDays(1), D2, "결산 주간"), 7L);
 
+        // then: 휴가 처리는 한 번도 일어나지 않음
         verify(leaveRequestService, never()).applyBlackout(any(), any(), any(), anyList(), any(), any());
     }
 
+    // 추가뿐 아니라 수정에서도 뒤집힌 기간을 막아야 한다. 거부되면 전 직원 공지도 나가면 안 된다.
     @Test
     void 수정도_종료일이_시작일보다_빠르면_거부한다() {
+        // given: 기존 금지 기간 12-28 ~ 12-31
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D2, "결산")));
 
+        // when & then: 시작 12-31·종료 12-28 로 수정 → 입력 오류, 공지 없음
         assertThatThrownBy(() -> service.updateBlackout(5L, new PolicyRuleDtos.BlackoutRequest(D2, D1, "결산"), 7L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
         verify(messenger, never()).blackout(any(), any(), any(), any());
     }
 
+    // 늘어난 날짜 계산의 경계: 앞뒤 양쪽으로 늘린 경우, 그대로인 경우, 원래 기간과 아예 안 겹치게 옮긴 경우.
     @Test
     void 새로_늘어난_날짜는_원래_기간_앞뒤로_나뉘고_겹치지_않으면_새_기간_전체다() {
+        // given: 원래 기간 10-19 ~ 10-23
         LocalDate d = LocalDate.of(2026, 10, 19);
+        // when & then: 10-17 ~ 10-25 로 늘림 → 앞 10-17~18, 뒤 10-24~25 두 구간 / 같은 기간 → 없음 /
+        // 10-29 ~ 10-30 으로 옮김 → 새 기간 전체
         assertThat(PolicyRulesService.addedDates(d, d.plusDays(4), d.minusDays(2), d.plusDays(6))).containsExactly(
                 new DateRange(d.minusDays(2), d.minusDays(1)), new DateRange(d.plusDays(5), d.plusDays(6)));
         assertThat(PolicyRulesService.addedDates(d, d.plusDays(4), d, d.plusDays(4))).isEmpty();
@@ -113,15 +141,19 @@ class PolicyRulesServiceBlackoutTest {
                 .containsExactly(new DateRange(d.plusDays(10), d.plusDays(11)));
     }
 
+    // 저장 전 확인 창의 명단(미리보기)이 실제 저장 때 처리할 날짜와 같아야 한다. 늘렸는지 여부는 화면 경고에 쓴다.
     @Test
     void 미리보기는_등록이면_전체를_늘려_수정이면_늘어난_날짜만_보고_늘렸는지_알려_준다() {
+        // given: 5번 금지 기간은 12-28 하루, 처리될 휴가 없음
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D1, "결산")));
         LeaveRequestService.BlackoutPlan empty = new LeaveRequestService.BlackoutPlan(List.of(), List.of(), List.of());
         when(leaveRequestService.planBlackout(any(), any(), anyList(), any())).thenReturn(empty);
 
+        // when: 12-28 ~ 12-31 을 새로 등록할 때와 5번을 그만큼 늘릴 때 미리보기
         PolicyRuleDtos.BlackoutImpact create = service.blackoutImpact(D1, D2, null);
         PolicyRuleDtos.BlackoutImpact extend = service.blackoutImpact(D1, D2, 5L);
 
+        // then: 등록은 "늘림 아님"·전체 기간, 수정은 "늘림"·12-29 ~ 12-31 만, 방식은 지금 정책(승인된 휴가만 유지)
         assertThat(create.extended()).isFalse();
         assertThat(extend.extended()).isTrue();
         assertThat(create.mode()).isEqualTo(BlackoutConflictMode.KEEP_APPROVED);
@@ -130,34 +162,46 @@ class PolicyRulesServiceBlackoutTest {
                 BlackoutConflictMode.KEEP_APPROVED);
     }
 
+    // 금지 기간이 생기면 재직 중인 전 직원이 알아야 한다(저장한 관리자 본인 제외는 AnnouncementMessenger 몫).
     @Test
     void 추가하면_추가_공지를_보낸다() {
+        // given: 저장소는 받은 금지 기간을 그대로 저장
         when(blackouts.save(any(BlackoutPeriod.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        // when: 12-28 ~ 12-31 "결산 주간" 추가
         service.createBlackout(new PolicyRuleDtos.BlackoutRequest(D1, D2, "결산 주간"), 7L);
 
+        // then: "추가" 공지(변경 전 내용 없음), 보낸 사람 7번
         verify(messenger).blackout(Change.CREATED, new Schedule("결산 주간", D1, D2, null), null, 7L);
     }
 
+    // 변경 공지는 무엇이 어떻게 바뀌었는지 보여 주도록 변경 전 이름·기간을 함께 싣는다.
     @Test
     void 변경하면_변경_전_내용과_함께_공지를_보낸다() {
+        // given: 기존 "결산" 12-28 하루
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D1, "결산")));
 
+        // when: "결산 주간" 12-28 ~ 12-31 로 수정
         service.updateBlackout(5L, new PolicyRuleDtos.BlackoutRequest(D1, D2, "결산 주간"), 7L);
 
+        // then: "변경" 공지에 새 내용과 변경 전 내용("결산" 12-28)
         verify(messenger).blackout(Change.UPDATED, new Schedule("결산 주간", D1, D2, null),
                 new Schedule("결산", D1, D1, null), 7L);
     }
 
+    // 삭제 공지는 지운 기간 내용으로 보내고, 이미 없는 기간을 지우면(중복 클릭 등) 오류도 공지도 없어야 한다.
     @Test
     void 삭제하면_지운_기간으로_삭제_공지를_보내고_없는_기간이면_아무것도_하지_않는다() {
+        // given: 5번은 "결산 주간" 12-28 ~ 12-31, 6번은 없음
         BlackoutPeriod period = new BlackoutPeriod(D1, D2, "결산 주간");
         when(blackouts.findById(5L)).thenReturn(Optional.of(period));
         when(blackouts.findById(6L)).thenReturn(Optional.empty());
 
+        // when: 5번과 6번을 지움
         service.deleteBlackout(5L, 7L);
         service.deleteBlackout(6L, 7L);
 
+        // then: 5번만 지워지고 "삭제" 공지 한 번, 6번은 아무 공지 없음
         verify(blackouts).delete(period);
         verify(messenger).blackout(Change.DELETED, new Schedule("결산 주간", D1, D2, null), null, 7L);
         verifyNoMoreInteractions(messenger);

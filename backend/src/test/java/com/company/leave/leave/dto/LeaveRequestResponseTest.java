@@ -15,6 +15,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 휴가 신청 응답에 기간별 차감 몫(이번 기간·다음 기간)이 담기는지. 화면은 다음 기간 몫이 있을 때만 나눠 보여 준다.
+ *
+ * <p>규칙 출처: policy-overview 1장(기산일을 걸친 휴가는 기산일 전·후 기간에서 나눠 차감). 응답의
+ * {@code currentPeriodDays} = 차감 일수 − 다음 기간 몫, {@code nextPeriodDays} = 다음 기간 몫(commit ec72506).
  */
 @DisplayName("휴가 신청 응답의 기간별 차감")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -22,31 +25,43 @@ class LeaveRequestResponseTest {
 
     private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
 
+    // 신청한 뒤에도 "이번 기간 1일 + 다음 기간 2일"처럼 나눠 보여 주려면 응답에 두 몫이 따로 있어야 한다.
     @Test
     void 기산일을_걸친_휴가는_이번_기간과_다음_기간_몫을_나눠_담는다() {
+        // given: 3일 차감 중 2일이 다음 기간 몫인 휴가
+        // when: 응답으로 변환
         LeaveRequestDtos.Response r = LeaveRequestDtos.Response.from(휴가("3", "2"));
 
+        // then: 이번 기간 1일, 다음 기간 2일
         assertThat(r.currentPeriodDays()).isEqualByComparingTo("1");
         assertThat(r.nextPeriodDays()).isEqualByComparingTo("2");
     }
 
+    // 대부분의 휴가는 한 기간 안에 있다. 이때 다음 기간 몫은 null 이 아닌 0이어야 화면이 나눠 보여 주지 않는다.
     @Test
     void 기산일을_걸치지_않으면_다음_기간_몫은_0이다() {
+        // given: 2일 모두 이번 기간에서 차감되는 휴가
+        // when: 응답으로 변환
         LeaveRequestDtos.Response r = LeaveRequestDtos.Response.from(휴가("2", "0"));
 
+        // then: 이번 기간 2일, 다음 기간 0일
         assertThat(r.currentPeriodDays()).isEqualByComparingTo("2");
         assertThat(r.nextPeriodDays()).isEqualByComparingTo("0");
     }
 
+    // withInbox·withRequestWarning 은 레코드를 새로 만든다. 칸 하나를 빠뜨리면 결재함·신청 응답에서 몫이 사라진다.
     @Test
     void 결재함용으로_바꿔도_기간별_몫은_그대로다() {
+        // when: 기산일을 걸친 휴가를 결재함용으로 바꾸고 신청 안내까지 붙임
         LeaveRequestDtos.Response r = LeaveRequestDtos.Response.from(휴가("3", "2")).withInbox(false, null)
                 .withRequestWarning("안내");
 
+        // then: 이번 기간 1일, 다음 기간 2일이 그대로 남음
         assertThat(r.currentPeriodDays()).isEqualByComparingTo("1");
         assertThat(r.nextPeriodDays()).isEqualByComparingTo("2");
     }
 
+    // 2026 기간에 신청한 2027-03-12(금)~03-16(화) 연차. 차감 일수와 다음 기간 몫만 바꿔 가며 쓴다.
     private LeaveRequest 휴가(String deducted, String nextPart) {
         Employee 직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(직원, "id", 10L);

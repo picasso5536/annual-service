@@ -50,6 +50,10 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 평일이 하루라도 끼면 기간 중간·끝의 주말·공휴일은 허용하고 차감에서만 뺀다.
  * 기준 주: 2027-04-30(금), 05-01(토), 05-02(일), 05-03(월, 대체공휴일), 05-04(화), 05-05(수, 어린이날).
  * 일수 계산은 실제 WorkdayCalculator 를 쓴다.
+ *
+ * <p>규칙 출처: policy-overview 5장 "기본"(기간 안에 근무일이 하루는 있어야 함)과 commit f7ba0cf.
+ * 그 전에는 반차가 날짜와 상관없이 0.5일로 계산돼 토·일·공휴일 반차가 접수되고 0.5일이 빠졌다.
+ * 거부될 때 오류는 LEAVE_INVALID_PERIOD, 문구는 "시작일이 주말 또는 공휴일입니다. 근무일부터 신청해 주세요."
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("휴가 신청 시작일 규칙")
@@ -99,6 +103,7 @@ class LeaveRequestServiceStartDateTest {
     private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
     private final LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
 
+    // 입사일 없는 10번 직원, 연차·오전 반차 종류, 05-03·05-05 공휴일. 잔액·사용 통제는 모두 통과하게 둔다.
     @BeforeEach
     void setUp() {
         service = new LeaveRequestService(requestRepository, leaveTypeService, employeeService, balanceService,
@@ -135,58 +140,76 @@ class LeaveRequestServiceStartDateTest {
 
     // --- 거부 ---
 
+    // 예전 버그: 토요일 반차가 접수되고 0.5일이 빠졌다(commit f7ba0cf).
     @Test
     void 토요일_반차는_신청할_수_없다() {
+        // when & then: 2027-05-01(토) 오전 반차는 시작일 오류, 저장 안 됨
         시작일_오류(HALF_ID, SAT, SAT);
     }
 
+    // 반차는 하루뿐이라 그날이 공휴일이면 근무일이 없다.
     @Test
     void 공휴일_반차는_신청할_수_없다() {
+        // when & then: 2027-05-05(수, 어린이날) 오전 반차는 시작일 오류
         시작일_오류(HALF_ID, HOLIDAY_WED, HOLIDAY_WED);
     }
 
+    // 기간 안에 근무일이 있어도 시작일 자체는 근무일이어야 한다(주말부터 잡는 신청 방지).
     @Test
     void 뒤에_평일이_있어도_토요일에_시작하면_신청할_수_없다() {
+        // when & then: 토(05-01) ~ 화(05-04) 연차는 시작일 오류
         시작일_오류(ANNUAL_ID, SAT, TUE);
     }
 
+    // 토요일과 같은 규칙을 일요일에도 적용하는지
     @Test
     void 뒤에_평일이_있어도_일요일에_시작하면_신청할_수_없다() {
+        // when & then: 일(05-02) ~ 화(05-04) 연차는 시작일 오류
         시작일_오류(ANNUAL_ID, SUN, TUE);
     }
 
+    // 평일이지만 공휴일인 날(대체공휴일)도 시작일이 될 수 없다. 요일만 보면 놓치기 쉽다.
     @Test
     void 뒤에_평일이_있어도_공휴일에_시작하면_신청할_수_없다() {
+        // when & then: 월(05-03, 대체공휴일) ~ 화(05-04) 연차는 시작일 오류
         시작일_오류(ANNUAL_ID, HOLIDAY_MON, TUE);
     }
 
     // --- 허용 ---
 
+    // 평일에 시작하면 중간의 주말·공휴일은 막지 않고 차감에서만 뺀다.
     @Test
     void 평일에_시작하면_중간의_주말과_공휴일을_끼고_한_번에_신청할_수_있다() {
+        // when: 금(04-30) ~ 화(05-04) 연차 신청
         LeaveRequest saved = 신청(ANNUAL_ID, FRI, TUE);
 
-        // 금·화만 근무일(토·일·월 대체공휴일 제외)
+        // then: 금·화만 근무일(토·일·월 대체공휴일 제외)이라 2일, 차감도 2일
         assertThat(saved.getDays()).isEqualByComparingTo("2");
         assertThat(saved.getDeductedDays()).isEqualByComparingTo("2");
     }
 
+    // 끝나는 날은 근무일이 아니어도 된다(시작일만 검사).
     @Test
     void 평일에_시작하면_주말이나_공휴일로_끝나도_신청할_수_있다() {
+        // when & then: 금 ~ 일은 금요일 1일, 화 ~ 수(어린이날)는 화요일 1일
         assertThat(신청(ANNUAL_ID, FRI, SUN).getDays()).isEqualByComparingTo("1");
         assertThat(신청(ANNUAL_ID, TUE, HOLIDAY_WED).getDays()).isEqualByComparingTo("1");
     }
 
+    // 근무일 검사를 넣으면서 반차 0.5일 계산이 깨지지 않았는지
     @Test
     void 평일_반차는_0_5일로_신청된다() {
+        // when: 화(05-04) 오전 반차 신청
         LeaveRequest saved = 신청(HALF_ID, TUE, TUE);
 
+        // then: 0.5일, 차감도 0.5일
         assertThat(saved.getDays()).isEqualByComparingTo("0.5");
         assertThat(saved.getDeductedDays()).isEqualByComparingTo("0.5");
     }
 
     // --- helpers ---
 
+    // 신청이 시작일 오류(LEAVE_INVALID_PERIOD, 문구에 "시작일")로 거부되고 저장되지 않았는지 확인
     private void 시작일_오류(long typeId, LocalDate start, LocalDate end) {
         assertThatThrownBy(() -> service.create(10L, new LeaveRequestDtos.Create(typeId, start, end, "사유")))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
@@ -196,6 +219,7 @@ class LeaveRequestServiceStartDateTest {
         verify(requestRepository, never()).save(any());
     }
 
+    // 10번 직원으로 신청하고, 마지막으로 저장된 신청을 돌려준다
     private LeaveRequest 신청(long typeId, LocalDate start, LocalDate end) {
         service.create(10L, new LeaveRequestDtos.Create(typeId, start, end, "사유"));
         ArgumentCaptor<LeaveRequest> captor = ArgumentCaptor.forClass(LeaveRequest.class);
