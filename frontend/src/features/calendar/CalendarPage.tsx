@@ -797,22 +797,16 @@ export default function CalendarPage() {
 
           <Card>
             <CardContent className="p-3 sm:p-4">
-              {/* 고른 날짜를 한 번에 비운다(패널의 취소와 같음). 툴바에 끼우지 않고 화면 위 가운데에 떠서 위에서 내려온다
-                  (2026-10-21 사용자 요청). 바탕을 가리지 않아 달력은 그대로 누를 수 있다 */}
+              {/* 고른 날짜를 한 번에 비운다(패널의 취소와 같음). 툴바에 끼우지 않고 화면 위 가운데에 버튼 하나만 떠서
+                  위에서 내려온다(2026-10-21 사용자 요청). 바탕을 가리지 않아 달력은 그대로 누를 수 있다 */}
               {dates.length > 0 && (
-                <div
-                  role="region"
-                  aria-label="고른 날짜"
-                  className="fixed left-1/2 top-20 z-30 flex max-w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-xl border bg-background py-2 pl-4 pr-2 text-sm shadow-lg duration-200 animate-in fade-in slide-in-from-top-4"
+                <Button
+                  variant="outline"
+                  className="fixed left-1/2 top-20 z-30 -translate-x-1/2 rounded-full bg-background shadow-lg duration-200 animate-in fade-in slide-in-from-top-4"
+                  onClick={closePanel}
                 >
-                  <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
-                  <span className="min-w-0 truncate font-medium tabular-nums" title={formatSpans(spans)}>
-                    {formatSpans(spans)}
-                  </span>
-                  <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={closePanel}>
-                    <X className="h-4 w-4" /> 전체 취소
-                  </Button>
-                </div>
+                  <X className="h-4 w-4" /> 전체 취소
+                </Button>
               )}
               {/* 달력 툴바: 왼쪽 달·이동, 오른쪽 볼 부서·이름 찾기 */}
               <div className="flex flex-wrap items-center gap-3 px-1 pb-3">
