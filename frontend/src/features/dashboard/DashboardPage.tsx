@@ -224,7 +224,16 @@ function RecentRequests({ className }: { className?: string }) {
           ))}
         </div>
         <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
+          {/* 열 너비를 고정한다: 내용에 맞춰 정하면 탭(전체·결재 대기·승인)을 바꿀 때마다 칸이 움직였다(2026-10-21 사용자 요청).
+              기간은 "2026.10.15 – 2026.10.19", 사용 일수는 "0.5일 · 오전 반차", 상태는 "취소대기" 가 한 줄에 들어가는 너비,
+              나머지는 휴가 종류 */}
+          <table className="w-full min-w-[600px] table-fixed text-sm">
+            <colgroup>
+              <col />
+              <col className="w-[13rem]" />
+              <col className="w-[9.5rem]" />
+              <col className="w-[6.5rem]" />
+            </colgroup>
             <thead>
               <tr className={cn(TABLE_HEADER_ROW, "whitespace-nowrap text-left text-xs")}>
                 <th className="rounded-l-md px-3 py-2 font-medium">휴가 종류</th>
@@ -244,7 +253,7 @@ function RecentRequests({ className }: { className?: string }) {
                           <Icon className="h-5 w-5" style={{ color: r.leaveTypeColor || undefined }} />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium">{r.leaveTypeName}</p>
+                          <p className="truncate font-medium">{r.leaveTypeName}</p>
                           {/* 긴 사유가 첫 칸을 밀어 다른 열 제목이 글자마다 꺾이지 않게 글자 수로 자른다(전체는 마우스를 올리면) */}
                           <p className="max-w-[16rem] truncate text-xs text-muted-foreground" title={r.reason || undefined}>
                             {shortReason(r.reason)}
