@@ -286,6 +286,15 @@ public final class LeaveMailTemplates {
      * @param startDate 캘린더 바로가기에 쓸 시작일(yyyy-MM-dd)
      */
     public static Mail ccNotice(Info info, boolean cancelled, boolean chosen, String startDate, String baseUrl) {
+        return ccNotice(info, cancelled, chosen, startDate, baseUrl, null, null);
+    }
+
+    /**
+     * @param by          처리한 사람("처리자: 홍길동 (팀장)" 줄, 2026-10-21 사용자 요청). 없으면 줄을 넣지 않는다
+     * @param autoSetting 자동 승인(취소 자동 승인)이면 따른 설정 이름("결재 방식" 줄), 아니면 null
+     */
+    public static Mail ccNotice(Info info, boolean cancelled, boolean chosen, String startDate, String baseUrl,
+                                Handler by, String autoSetting) {
         String what = cancelled ? "취소" : "승인";
         String headline = cancelled ? info.applicantName() + "님의 승인된 휴가가 취소되었습니다."
                 : info.applicantName() + "님의 휴가가 승인되었습니다.";
@@ -293,13 +302,18 @@ public final class LeaveMailTemplates {
         List<String> intro = chosen
                 ? List.of(headline, info.applicantName() + "님이 휴가 메일 참조로 고른 분께 보내는 안내입니다.")
                 : List.of(headline);
-        List<Row> rows = List.of(
+        List<Row> rows = new ArrayList<>(List.of(
                 Row.of("대상자", info.applicantName()),
                 Row.of("소속", info.departmentName() != null ? info.departmentName() : "-"),
                 Row.of("휴가 구분", info.leaveLabel()),
-                Row.of("휴가 기간", info.period() + " (" + info.amount() + ")"),
-                Row.strong("처리 상태", cancelled ? "취소 완료" : "승인 완료"));
-        Content content = new Content("휴가 " + what + " 안내", intro, List.of(), rows, CALENDAR,
+                Row.of("휴가 기간", info.period() + " (" + info.amount() + ")")));
+        if (autoSetting != null) {
+            rows.add(Row.of("결재 방식", (cancelled ? "취소 자동 승인 (" : "자동 승인 (") + autoSetting + ")"));
+        }
+        rows.add(Row.strong("처리 상태", cancelled ? "취소 완료" : "승인 완료"));
+        // 결과 메일과 같이 처리자는 표 맨 위 줄
+        List<Row> head = by != null ? List.of(Row.of("처리자", by.display())) : List.of();
+        Content content = new Content("휴가 " + what + " 안내", intro, head, rows, CALENDAR,
                 MailLayout.url(baseUrl, "/calendar?date=" + startDate));
         String subject = PREFIX + info.applicantName() + "님 휴가 " + what + " 안내 (" + info.period() + ")";
         return new Mail(subject, content, null, null, List.of());

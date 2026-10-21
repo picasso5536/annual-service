@@ -102,6 +102,21 @@ class LeaveMessengerMailCcTest {
     }
 
     @Test
+    void 참조_안내에는_처리자가_들어가고_자동_승인이면_따른_설정도_들어간다() {
+        LeaveRequest r = 신청(연차);
+
+        messenger.registered(r, 인사, 팀장);
+        messenger.autoApproved(r, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장));
+        messenger.autoCancelApproved(r, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장));
+
+        List<LeaveCcMail> mails = 참조_메일();
+        assertThat(mails.get(0).text()).contains("처리자").contains("인사 (인사관리자)").doesNotContain("결재 방식");
+        assertThat(mails.get(0).html()).contains("인사 (인사관리자)");
+        assertThat(mails.get(1).text()).contains("팀장 (팀장)").contains("자동 승인 (팀장 팀장 설정)");
+        assertThat(mails.get(2).text()).contains("취소 자동 승인 (팀장 팀장 설정)");
+    }
+
+    @Test
     void 숨김_종류는_고르지_않아_전체에게_갈_때만_휴가로_쓴다() {
         받는_사람(false, 동료);
         messenger.approved(신청(병가), 팀장, null);
