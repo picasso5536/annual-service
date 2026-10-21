@@ -30,6 +30,8 @@ export interface Policy {
   nextPeriodReservationEnabled: boolean;
   /** 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식 */
   blackoutConflictMode: BlackoutConflictMode;
+  /** 연차 부여·소멸 작업을 매일 돌리는 시각 "HH:mm"(한국 시각, 기본 "01:00") */
+  grantRunTime: string;
 }
 
 /** 금지 기간 등록 시 기존 휴가 처리: 승인된 휴가만 유지(기본) / 모두 취소. 결재 대기는 둘 다 자동 반려 */
@@ -172,7 +174,7 @@ export interface AutomationJob {
   key: string;
   name: string;
   description: string;
-  /** "매일 01:00" */
+  /** "매일 01:00"(연차 부여·소멸은 정책에서 정한 시각) */
   schedule: string;
   state: AutomationJobState;
   lastStartedAt: string | null;
@@ -204,6 +206,9 @@ export const automationApi = {
   get: () => unwrap<AutomationOverview>(api.get("/policy/automation")),
   updatePromotion: (promotionEnabled: boolean, promotionMonths: number[]) =>
     unwrap<AutomationOverview>(api.put("/policy/automation/promotion", { promotionEnabled, promotionMonths })),
+  /** 연차 부여·소멸 시각을 고를 때 다른 자동 작업과 같은 시각이면 안내 문장(막지 않음, 저장하지 않음) */
+  grantTimeWarnings: (time: string) =>
+    unwrap<string[]>(api.get("/policy/automation/grant-time/warnings", { params: { time } })),
   /** 저장 전 발송 시기로 보낼 대상 미리보기 */
   previewPromotion: (months: number[]) =>
     unwrap<AutoPromotionTarget[]>(

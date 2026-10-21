@@ -136,20 +136,18 @@ class MaintenanceFilterTest {
         maintenance.begin();
 
         aspect.skipDuringMaintenance(예약_작업(HolidaySyncScheduler.class, "dailySync"));
-        aspect.skipDuringMaintenance(예약_작업(LeaveAccrualScheduler.class, "dailyRecompute"));
         aspect.skipDuringMaintenance(예약_작업(LeaveAccrualScheduler.class, "promotion"));
         verify(recorder, never()).skipped(any(), any()); // 복원하는 동안에는 DB 에 쓰지 않는다
 
         maintenance.end();
 
         verify(recorder).skipped(JobRunRecorder.HOLIDAY_SYNC, MaintenanceSchedulingAspect.SKIPPED);
-        verify(recorder).skipped(JobRunRecorder.LEAVE_GRANT, MaintenanceSchedulingAspect.SKIPPED);
         verify(recorder).skipped(JobRunRecorder.PROMOTION_AUTO, MaintenanceSchedulingAspect.SKIPPED);
     }
 
     @Test
     void 예약된_자동_작업은_모두_건너뜀_기록_대상에_들어_있다() {
-        // 새 @Scheduled 작업을 만들고 JOBS 에 넣지 않으면 실패한다(자동 백업은 AutoBackupScheduler 가 따로 남김)
+        // 새 @Scheduled 작업을 만들고 JOBS 에 넣지 않으면 실패한다(자동 백업·연차 부여는 @Scheduled 가 아니라 각 스케줄러가 따로 남김)
         for (Class<?> type : List.of(HolidaySyncScheduler.class, LeaveAccrualScheduler.class)) {
             for (Method m : type.getDeclaredMethods()) {
                 if (m.isAnnotationPresent(Scheduled.class)) {

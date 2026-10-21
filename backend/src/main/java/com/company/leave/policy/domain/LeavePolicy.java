@@ -11,6 +11,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
@@ -24,6 +26,9 @@ import lombok.Getter;
 @Table(name = "leave_policy")
 @Getter
 public class LeavePolicy extends BaseTimeEntity {
+
+    /** 연차 부여·소멸 기본 실행 시각(예전 고정값과 같다) */
+    public static final LocalTime DEFAULT_GRANT_RUN_TIME = LocalTime.of(1, 0);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -105,6 +110,10 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "blackout_conflict_mode", nullable = false, length = 20)
     private BlackoutConflictMode blackoutConflictMode = BlackoutConflictMode.KEEP_APPROVED;
 
+    /** 연차 부여·소멸 작업을 매일 돌리는 시각(한국 시각, 분 단위). 기본 01:00 */
+    @Column(name = "grant_run_time", nullable = false)
+    private LocalTime grantRunTime = DEFAULT_GRANT_RUN_TIME;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -133,6 +142,13 @@ public class LeavePolicy extends BaseTimeEntity {
         this.minAdvanceDays = s.minAdvanceDays();
         this.maxConsecutiveDays = s.maxConsecutiveDays();
         this.nextPeriodReservationEnabled = s.nextPeriodReservationEnabled();
+    }
+
+    /** 연차 부여·소멸 실행 시각 변경(초는 버린다). null 이면 그대로 둔다. */
+    public void changeGrantRunTime(LocalTime time) {
+        if (time != null) {
+            this.grantRunTime = time.truncatedTo(ChronoUnit.MINUTES);
+        }
     }
 
     /** 금지 기간 등록 시 기존 휴가 처리 방식 변경. null 이면 그대로 둔다. */

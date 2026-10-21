@@ -41,7 +41,7 @@ public class LeaveGrantService {
     /** 전 직원 부여({@link #grantAll})에 받는 가장 이른 연도. 리포트·공휴일 연도 범위의 아래 끝과 같다 */
     static final int MIN_GRANT_YEAR = 2000;
     static final String ALREADY_RUNNING =
-            "연차 부여·재계산이 이미 실행 중입니다(매일 01:00 작업이나 다른 관리자의 실행). 끝난 뒤 다시 실행해 주세요.";
+            "연차 부여·재계산이 이미 실행 중입니다(매일 자동 작업이나 다른 관리자의 실행). 끝난 뒤 다시 실행해 주세요.";
 
     private final EmployeeRepository employeeRepository;
     private final LeaveBalanceRepository balanceRepository;
@@ -156,7 +156,7 @@ public class LeaveGrantService {
     }
 
     /**
-     * 관리자 수동 부여를 매일 01:00 작업·다른 관리자의 실행과 겹치지 않게 실행한다. 이미 돌고 있으면 기다리지 않고
+     * 관리자 수동 부여를 매일 자동 작업(정책 시각)·다른 관리자의 실행과 겹치지 않게 실행한다. 이미 돌고 있으면 기다리지 않고
      * 409 로 안내한다(오류 분석 M5: 같은 잔액 행을 함께 고치다 500 이 났다). 서버가 한 대라 메모리 잠금으로 충분하다.
      */
     public <T> T exclusive(Supplier<T> body) {

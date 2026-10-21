@@ -1,6 +1,7 @@
 package com.company.leave.batch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -8,11 +9,14 @@ import static org.mockito.Mockito.when;
 import com.company.leave.backup.BackupSettings;
 import com.company.leave.backup.BackupSettingsService;
 import com.company.leave.calendar.holiday.HolidaySyncService;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.LeavePromotionService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -130,6 +134,51 @@ class AutomationServiceTest {
 
         verify(policyService).updateAutomation(true, List.of(3));
         assertThat(o.jobs()).hasSize(4);
+    }
+
+    @Test
+    void 연차_부여_소멸_줄은_정책에서_정한_실행_시각을_보여준다() {
+        policy.changeGrantRunTime(LocalTime.of(3, 30));
+
+        assertThat(service.overview().jobs().get(1).schedule()).isEqualTo("매일 03:30");
+    }
+
+    @Test
+    void 연차_부여_시각이_다른_자동_작업과_같으면_막지_않고_안내한다() {
+        assertThat(service.grantRunTimeWarnings("00:10"))
+                .containsExactly("공휴일 동기화(매일 00:10)과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
+        assertThat(service.grantRunTimeWarnings("09:00"))
+                .containsExactly("연차 촉진 자동 발송(매일 09:00)과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
+        // 자동 백업 기본값: 매일 02:00
+        assertThat(service.grantRunTimeWarnings("02:00"))
+                .containsExactly("자동 백업(매일 02:00)과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
+        assertThat(service.grantRunTimeWarnings("03:30")).isEmpty();
+    }
+
+    @Test
+    void 자동_백업이_꺼져_있으면_같은_시각이어도_안내하지_않는다() {
+        BackupSettings off = BackupSettings.defaults();
+        off.update(false, "0 0 2 * * *", 6);
+        when(backupSettingsService.current()).thenReturn(off);
+
+        assertThat(service.grantRunTimeWarnings("02:00")).isEmpty();
+    }
+
+    @Test
+    void 자동_백업이_여러_시각에_돌면_그중_하나만_같아도_안내한다() {
+        BackupSettings every6h = BackupSettings.defaults();
+        every6h.update(true, "0 0 0/6 * * *", 6);
+        when(backupSettingsService.current()).thenReturn(every6h);
+
+        assertThat(service.grantRunTimeWarnings("18:00")).singleElement().asString().startsWith("자동 백업(");
+        assertThat(service.grantRunTimeWarnings("01:00")).isEmpty();
+    }
+
+    @Test
+    void 연차_부여_시각_형식이_틀리면_입력_오류다() {
+        assertThatThrownBy(() -> service.grantRunTimeWarnings("25:00"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.company.leave.policy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import com.company.leave.policy.domain.LeavePolicy;
 import com.company.leave.policy.dto.PolicyDtos;
 import com.company.leave.policy.repository.LeavePolicyRepository;
 import java.math.BigDecimal;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * 연차 정책 조회·저장: 활성 정책이 없으면 기본 정책을 만들고, 연차 정책 저장은 자동화 설정(촉진 자동 발송)을 건드리지 않으며,
@@ -36,6 +39,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class PolicyServiceTest {
 
     @Mock private LeavePolicyRepository policyRepository;
+    @Mock private ApplicationEventPublisher events;
     @InjectMocks private PolicyService service;
 
     @Test
@@ -117,6 +121,62 @@ class PolicyServiceTest {
 
         assertThat(changed.blackoutConflictMode()).isEqualTo(BlackoutConflictMode.CANCEL_ALL);
         assertThat(kept.blackoutConflictMode()).isEqualTo(BlackoutConflictMode.CANCEL_ALL);
+    }
+
+    @Test
+    void 연차_부여_실행_시각은_기본이_01시이고_바꾸면_저장하고_다시_예약하라고_알린다() {
+        LeavePolicy policy = LeavePolicy.createDefault();
+        when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+        assertThat(service.get().grantRunTime()).isEqualTo("01:00");
+
+        PolicyDtos.Response r = service.update(요청("03:30"));
+
+        assertThat(r.grantRunTime()).isEqualTo("03:30");
+        assertThat(policy.getGrantRunTime()).isEqualTo(LocalTime.of(3, 30));
+        verify(events).publishEvent(new PolicyService.GrantRunTimeChanged(LocalTime.of(3, 30)));
+    }
+
+    @Test
+    void 연차_부여_실행_시각을_보내지_않거나_같으면_그대로_두고_다시_예약하지_않는다() {
+        LeavePolicy policy = LeavePolicy.createDefault();
+        when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+
+        service.update(요청(null));
+        service.update(요청("01:00"));
+
+        assertThat(policy.getGrantRunTime()).isEqualTo(LocalTime.of(1, 0));
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void 연차_부여_실행_시각이_00시부터_23시_59분_사이가_아니면_저장하지_않는다() {
+        LeavePolicy policy = LeavePolicy.createDefault();
+        lenient().when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+
+        for (String bad : new String[] {"24:00", "23:60", "3:30", "03:30:00", "", "새벽 3시", "-1:00"}) {
+            assertThatThrownBy(() -> service.update(요청(bad)))
+                    .as(bad)
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(ex.getMessage()).isEqualTo("연차 부여·소멸 실행 시각은 00:00~23:59 사이에서 골라 주세요.");
+                    });
+        }
+        assertThat(policy.getGrantRunTime()).isEqualTo(LocalTime.of(1, 0));
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void 연차_부여_실행_시각은_하루의_처음과_끝도_고를_수_있다() {
+        LeavePolicy policy = LeavePolicy.createDefault();
+        when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+
+        assertThat(service.update(요청("00:00")).grantRunTime()).isEqualTo("00:00");
+        assertThat(service.update(요청("23:59")).grantRunTime()).isEqualTo("23:59");
+    }
+
+    private static PolicyDtos.UpdateRequest 요청(String grantRunTime) {
+        return new PolicyDtos.UpdateRequest(GrantBasis.HIRE_DATE, 1, 1, new BigDecimal("15"), 2, BigDecimal.ONE,
+                new BigDecimal("25"), true, 11, false, true, false, 0, 0, 0, true, null, grantRunTime);
     }
 
     @Test
