@@ -934,6 +934,7 @@ export default function CalendarPage() {
           onClose={closePanel}
           onSaved={onLeaveSaved}
           onPartialChange={onPartialChange}
+          onAutoDates={selector.setDates}
         />
       )}
       {panelOpen && dates.length > 0 && mode === "REGISTER" && (
@@ -946,6 +947,7 @@ export default function CalendarPage() {
           onClose={closePanel}
           onSaved={onLeaveSaved}
           onPartialChange={onPartialChange}
+          onAutoDates={selector.setDates}
         />
       )}
       {panelOpen && dates.length > 0 && mode === "BLACKOUT" && (

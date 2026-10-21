@@ -26,7 +26,7 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
-import { formatSpans, type DateSpan } from "@/lib/dateSpans";
+import { formatSpans, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
 import { HALF_DAY_LABEL, type Employee, type HalfDayPart } from "@/types";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { HalfDayPartSelect } from "./LeaveRequestForm";
@@ -36,7 +36,12 @@ import { HalfDayPartSelect } from "./LeaveRequestForm";
  * 묶음마다 등록 한 건(바로 승인)이고, 하나라도 걸리면 아무것도 등록하지 않는다.
  * 반차·시간차·반일 규정이면 isPartial 이 켜지고 첫 날짜 하나만 보낸다.
  */
-export function useLeaveRegisterForm({ spans, onDone }: { spans: DateSpan[]; onDone: () => void }) {
+export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
+  spans: DateSpan[];
+  onDone: () => void;
+  /** 경조사 규정을 처음 고를 때 시작일부터 규정 일수만큼 자동으로 고른 근무일(신청 창과 같음) */
+  onAutoDates?: (dates: string[], spans: DateSpan[]) => void;
+}) {
   const start = spans[0]?.startDate ?? "";
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -72,6 +77,7 @@ export function useLeaveRegisterForm({ spans, onDone }: { spans: DateSpan[]; onD
   // 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만 등록한다
   const selectedRule = specialRules.find((r) => String(r.id) === specialRuleId);
   const halfDayRule = !!selectedRule && selectedRule.days < 1;
+  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates);
   // 종일이 아닌 종류(반차·시간차)와 반일 규정은 하루만 등록한다
   const isPartial = (!!selectedType && selectedType.portion !== "FULL") || halfDayRule;
   const isHourly = selectedType?.portion === "HOURLY";
@@ -358,7 +364,14 @@ export default function LeaveRegisterDialog({ onClose }: { onClose: () => void }
   const [spans, setSpans] = useState<DateSpan[]>([]);
   const [dates, setDates] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
-  const form = useLeaveRegisterForm({ spans, onDone: onClose });
+  const form = useLeaveRegisterForm({
+    spans,
+    onDone: onClose,
+    onAutoDates: (picked, pickedSpans) => {
+      setDates(picked);
+      setSpans(pickedSpans);
+    },
+  });
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

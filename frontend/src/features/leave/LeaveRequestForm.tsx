@@ -15,7 +15,7 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { extractErrorMessage } from "@/api/client";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
-import { spanParam, type DateSpan } from "@/lib/dateSpans";
+import { spanParam, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
 import { cn } from "@/lib/utils";
 
 /** 캘린더 패널에서 마지막으로 고른 휴가 종류(id 만 저장) */
@@ -92,6 +92,8 @@ export interface LeaveRequestFormOptions {
   rememberType?: boolean;
   /** warning: 신청은 됐지만 결재할 인사관리자가 없는 경우 등의 안내(없으면 null) */
   onSaved: (warning?: string | null) => void;
+  /** 경조사 규정을 처음 고를 때 시작일부터 규정 일수만큼 근무일을 자동으로 고른다: 고른 날짜를 호출하는 쪽에 넣는다 */
+  onAutoDates?: (dates: string[], spans: DateSpan[]) => void;
 }
 
 export type LeaveRequestFormState = ReturnType<typeof useLeaveRequestForm>;
@@ -101,7 +103,7 @@ export type LeaveRequestFormState = ReturnType<typeof useLeaveRequestForm>;
  * 날짜(이어진 묶음)는 호출하는 쪽이 관리하고, 부분 휴가(반차·시간차)면 첫 날짜 하나만 보낸다.
  * 묶음이 여럿이면 신청이 여러 건 생기고, 하나라도 규칙에 걸리면 아무것도 신청하지 않는다(서버).
  */
-export function useLeaveRequestForm({ spans, rememberType, onSaved }: LeaveRequestFormOptions) {
+export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates }: LeaveRequestFormOptions) {
   const start = spans[0]?.startDate ?? "";
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -131,6 +133,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved }: LeaveReque
   // 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만 신청한다
   const selectedRule = specialRules.find((r) => String(r.id) === specialRuleId);
   const halfDayRule = !!selectedRule && selectedRule.days < 1;
+  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates);
   // 종일이 아닌 종류(반차·시간차)와 반일 규정은 하루만 신청할 수 있다
   const isPartial = (!!selectedType && selectedType.portion !== "FULL") || halfDayRule;
   const isHourly = selectedType?.portion === "HOURLY";

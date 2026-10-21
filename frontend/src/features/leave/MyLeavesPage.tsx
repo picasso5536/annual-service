@@ -356,7 +356,14 @@ export function LeaveRequestDialog({ onClose, onSaved }: {
   const [dates, setDates] = useState<string[]>([]);
   const [spans, setSpans] = useState<DateSpan[]>([]);
   const [picking, setPicking] = useState(false);
-  const form = useLeaveRequestForm({ spans, onSaved });
+  const form = useLeaveRequestForm({
+    spans,
+    onSaved,
+    onAutoDates: (picked, pickedSpans) => {
+      setDates(picked);
+      setSpans(pickedSpans);
+    },
+  });
   const { isPartial } = form;
 
   return (

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { holidayApi } from "@/api/holidays";
 import { todayString } from "@/lib/dateFormat";
@@ -101,4 +101,45 @@ export function useHolidaySet(dates: string[]): Set<string> {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   );
+}
+
+/** start 부터 근무일(주말·공휴일 제외) count 일. start 가 쉬는 날이면 그다음 근무일부터 센다(예: 금요일부터 3일 → 금·월·화) */
+export function workdaysFrom(start: string, count: number, holidays: Set<string>): string[] {
+  const days: string[] = [];
+  for (let d = start; days.length < count; d = nextDate(d)) {
+    if (!isWeekendDate(d) && !holidays.has(d)) days.push(d);
+  }
+  return days;
+}
+
+/**
+ * 경조사 규정을 고르면 시작일부터 규정 일수만큼 근무일을 자동으로 고른다(2026-10-21 사용자 요청).
+ * 처음 한 번만이다: 그 뒤 사용자가 날짜를 고쳤으면 규정을 바꿔도 건드리지 않는다(자동으로 고른 그대로일 때만 다시 고른다).
+ * 1일 미만 규정(반일)은 하루 신청이라 손대지 않는다.
+ *
+ * @param ruleKey 고른 규정(바뀔 때만 동작)
+ * @param apply   고른 날짜와 묶음을 호출하는 쪽 상태에 넣는다
+ */
+export function useSpecialRuleAutoDates(
+  start: string,
+  ruleKey: string,
+  ruleDays: number | undefined,
+  spans: DateSpan[],
+  apply: ((dates: string[], spans: DateSpan[]) => void) | undefined,
+) {
+  const holidays = useHolidaySet(start ? [start, `${Number(start.slice(0, 4)) + 1}-01-01`] : []);
+  const latest = useRef({ start, ruleDays, spans, apply, holidays });
+  latest.current = { start, ruleDays, spans, apply, holidays };
+  /** 지난번 자동으로 고른 묶음(없으면 아직 자동으로 고른 적 없음) */
+  const autoKey = useRef<string | null>(null);
+  useEffect(() => {
+    const { start: from, ruleDays: days, spans: current, apply: set, holidays: off } = latest.current;
+    if (!ruleKey || !from || !set || days === undefined || days < 1) return;
+    const currentKey = JSON.stringify(current);
+    if (autoKey.current !== null && autoKey.current !== currentKey) return; // 사용자가 고친 날짜는 그대로
+    const dates = workdaysFrom(from, Math.floor(days), off);
+    const next = groupDates(dates, (d) => isWeekendDate(d) || off.has(d));
+    autoKey.current = JSON.stringify(next);
+    if (autoKey.current !== currentKey) set(dates, next);
+  }, [ruleKey]);
 }

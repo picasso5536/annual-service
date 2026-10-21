@@ -93,9 +93,18 @@ export function RegisterEntryPanel({
   onClose,
   onSaved,
   onPartialChange,
+  onAutoDates,
   heading,
-}: PanelProps & { onPartialChange: (partial: boolean) => void }) {
-  const form = useLeaveRegisterForm({ spans, onDone: onSaved });
+}: PanelProps & {
+  onPartialChange: (partial: boolean) => void;
+  /** 경조사 규정을 처음 고를 때 자동으로 고른 날짜를 달력 선택에 넣는다 */
+  onAutoDates?: (dates: string[]) => void;
+}) {
+  const form = useLeaveRegisterForm({
+    spans,
+    onDone: onSaved,
+    onAutoDates: onAutoDates ? (dates) => onAutoDates(dates) : undefined,
+  });
 
   const partialChangeRef = useRef(onPartialChange);
   partialChangeRef.current = onPartialChange;
