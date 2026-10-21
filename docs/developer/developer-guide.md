@@ -315,7 +315,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **서버가 꺼져 있던 시각의 작업은 나중에 따라 돌리지 않는다.** 연차 부여는 매일 "지금 상태로 다시 계산" 이라 다음 실행에서 맞춰진다. 급하면 `POST /api/leave/admin/grant` 로 바로 돌린다.
 - **데이터 복원 중에는 모든 예약 작업을 건너뛴다.**
   - 건너뛴 작업은 복원이 끝난 뒤 자동화 탭에 "데이터 복원 중(점검 모드)이라 건너뜀"으로 남긴다. 복원하는 동안 DB 에 쓰면 복원 내용과 부딪히므로 점검이 끝난 뒤에 쓴다(`MaintenanceMode.runAfterEnd`). 연차 부여는 복원 직후 재계산이 곧 결과를 덮어쓴다.
-  - `@Scheduled` 작업은 `MaintenanceSchedulingAspect` 가 건너뛴다. 새 `@Scheduled` 작업을 만들면 그 클래스의 `JOBS` 에도 넣는다(`MaintenanceFilterTest` 가 빠진 것을 잡는다).
+  - `@Scheduled` 작업은 `MaintenanceSchedulingAspect` 가 건너뛴다. 새 `@Scheduled` 작업을 만들면 그 클래스의 `JOBS` 에도 넣는다. `MaintenanceFilterTest` 가 앱 패키지(`com.company.leave`) 전체에서 `@Scheduled` 메서드를 찾아, `JOBS` 에 없는 것이 있으면 실패한다.
   - 설정값 시각 작업(연차 부여·자동 백업)은 aspect 가 걸리지 않으므로 `LeaveAccrualScheduler`·`AutoBackupScheduler` 가 직접 점검 중인지 본다.
 - **연차 데이터를 바꾸는 작업은 복원과 동시에 돌지 않는다.**
   - 대상: 매일 연차 부여, 공휴일 동기화, 수동 연차 부여(전체·연도·직원), 수동 공휴일 동기화. 촉진 메일·자동 백업은 연차 숫자를 바꾸지 않아 대상이 아니다.

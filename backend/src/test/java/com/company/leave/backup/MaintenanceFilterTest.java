@@ -11,13 +11,20 @@ import com.company.leave.batch.HolidaySyncScheduler;
 import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.batch.LeaveAccrualScheduler;
 import jakarta.servlet.FilterChain;
-import java.lang.reflect.Method;
+import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.type.AnnotationMetadata;
+import org.springframework.core.type.MethodMetadata;
+import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.util.ClassUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -184,19 +191,25 @@ class MaintenanceFilterTest {
         verify(recorder).skipped(JobRunRecorder.PROMOTION_AUTO, MaintenanceSchedulingAspect.SKIPPED);
     }
 
-    // 새 @Scheduled 작업을 만들고 JOBS 에 넣지 않으면 실패한다(자동 백업·연차 부여는 @Scheduled 가 아니라 각 스케줄러가 따로 남김)
-    // 단, 아래 두 스케줄러 클래스만 살핀다. 다른 클래스에 새로 만든 @Scheduled 는 잡지 못한다.
+    // 새 @Scheduled 작업을 만들고 JOBS 에 넣지 않으면 실패한다(자동 백업·연차 부여는 @Scheduled 가 아니라 각 스케줄러가 따로 남김).
+    // 어느 클래스에 만들어도 잡도록 앱 패키지 전체를 훑는다.
     @Test
-    void 예약된_자동_작업은_모두_건너뜀_기록_대상에_들어_있다() {
-        // when & then: 두 스케줄러의 @Scheduled 메서드마다 "클래스.메서드" 이름이 JOBS 에 있다
-        for (Class<?> type : List.of(HolidaySyncScheduler.class, LeaveAccrualScheduler.class)) {
-            for (Method m : type.getDeclaredMethods()) {
-                if (m.isAnnotationPresent(Scheduled.class)) {
-                    assertThat(MaintenanceSchedulingAspect.JOBS)
-                            .containsKey(type.getSimpleName() + "." + m.getName());
-                }
+    void 예약된_자동_작업은_모두_건너뜀_기록_대상에_들어_있다() throws IOException {
+        // given: 앱 패키지(com.company.leave)의 모든 클래스에서 @Scheduled 메서드를 "클래스.메서드" 이름으로 모은다
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        CachingMetadataReaderFactory readers = new CachingMetadataReaderFactory(resolver);
+        List<String> scheduled = new ArrayList<>();
+        for (Resource resource : resolver.getResources("classpath*:com/company/leave/**/*.class")) {
+            AnnotationMetadata type = readers.getMetadataReader(resource).getAnnotationMetadata();
+            for (MethodMetadata m : type.getAnnotatedMethods(Scheduled.class.getName())) {
+                scheduled.add(ClassUtils.getShortName(type.getClassName()) + "." + m.getMethodName());
             }
         }
+
+        // then: 훑기가 실제로 작업을 찾았고(지금은 공휴일 동기화·촉진 발송), 찾은 작업마다 JOBS 에 있다
+        assertThat(scheduled).as("찾은 @Scheduled 작업")
+                .contains("HolidaySyncScheduler.dailySync", "LeaveAccrualScheduler.promotion");
+        assertThat(MaintenanceSchedulingAspect.JOBS).containsKeys(scheduled.toArray(String[]::new));
     }
 
     // 점검 중이 아닐 때 맡긴 일까지 "끝난 뒤"로 미루면, 다음 복원이 올 때까지 영영 실행되지 않는다.
