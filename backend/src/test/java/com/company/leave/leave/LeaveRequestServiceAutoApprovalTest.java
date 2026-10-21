@@ -671,15 +671,18 @@ class LeaveRequestServiceAutoApprovalTest {
         }
 
         @Test
-        void 이미_시작한_휴가의_취소_요청은_남기고_두_번_불러도_처리된_건은_건너뛴다() {
-            LeaveRequest 시작함 = 승인된_휴가(개발팀장, LocalDate.now());
-            시작함.requestCancel("출근함");
-            LeaveRequest 대기 = 대기_신청(개발팀장, TUE);
+        void 이미_시작한_휴가의_취소_요청도_본인_결재면_확정하고_두_번_불러도_처리된_건은_건너뛴다() {
+            // 2026-10-21: 본인 결재는 어차피 본인이 처리하므로 지난 휴가의 취소 요청도 확정(팀원 취소 요청은 남김)
+            LeaveRequest 지난주 = 승인된_휴가(개발팀장, LocalDate.now().minusDays(5));
+            지난주.requestCancel("출근함");
+            balance.addUsed(BigDecimal.ONE);
 
-            assertThat(service.autoApproveOwnWaiting(시작함.getId()).outcome()).isEqualTo(PendingOutcome.LEFT_PENDING);
-            assertThat(시작함.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
-            assertThat(service.autoApproveOwnWaiting(대기.getId()).outcome()).isEqualTo(PendingOutcome.APPROVED);
-            assertThat(service.autoApproveOwnWaiting(대기.getId()).outcome()).as("두 번째").isEqualTo(PendingOutcome.SKIPPED);
+            assertThat(service.autoApproveOwnWaiting(지난주.getId()).outcome()).isEqualTo(PendingOutcome.APPROVED);
+            assertThat(지난주.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+            assertThat(지난주.isAutoApproved()).isTrue();
+            assertThat(balance.getUsed()).as("연차 복구").isEqualByComparingTo("0");
+            verify(calendarEventRepository).deleteByLeaveRequestId(지난주.getId());
+            assertThat(service.autoApproveOwnWaiting(지난주.getId()).outcome()).as("두 번째").isEqualTo(PendingOutcome.SKIPPED);
         }
 
         @Test

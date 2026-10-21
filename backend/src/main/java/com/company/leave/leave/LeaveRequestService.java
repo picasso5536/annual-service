@@ -1360,12 +1360,13 @@ public class LeaveRequestService {
 
     /**
      * 이미 들어온 결재 하나를 자동 처리한다(켤 때 처리·기동 때 본인 결재 처리 공통). 호출하는 쪽이 직원 잠금을 잡고 상태와
-     * 적용 설정을 확인한 뒤 부른다.
+     * 적용 설정을 확인한 뒤 부른다. 이미 시작한 휴가의 취소 요청은 팀원 것이면 결재자가 직접 처리하도록 남기고, 본인 결재
+     * ({@link AutoApproval#own})면 어차피 본인이 결재하므로 확정한다(2026-10-21 사용자 결정).
      */
     private PendingResult processWaiting(LeaveRequest request, AutoApproval auto) {
         LocalDate today = LocalDate.now();
         if (request.getStatus() == LeaveRequestStatus.CANCEL_REQUESTED) {
-            if (!request.getStartDate().isAfter(today)) {
+            if (!auto.own() && !request.getStartDate().isAfter(today)) {
                 return left(request, "이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다.");
             }
             autoApproveCancel(request, request.getCancelReason(), auto);
@@ -1396,8 +1397,8 @@ public class LeaveRequestService {
     }
 
     /**
-     * 본인 결재 대상(자가 승인할 수 있는 사람)의 본인 결재 하나를 자동 처리한다. 켤 때 처리와 같은 규칙이다: 날짜가 지난 신청은
-     * 자동 취소, 이미 시작한 휴가의 취소 요청은 남긴다. 건마다 따로 부르는 트랜잭션이고 직원 잠금(L5)을 먼저 잡는다.
+     * 본인 결재 대상(자가 승인할 수 있는 사람)의 본인 결재 하나를 자동 처리한다: 날짜가 지난 신청은 자동 취소, 취소 요청은
+     * 이미 시작한 휴가여도 확정한다. 건마다 따로 부르는 트랜잭션이고 직원 잠금(L5)을 먼저 잡는다.
      * 그 사이 처리됐거나 이제 본인 결재 대상이 아니면 건너뛴다(두 번 불러도 같다).
      */
     @Transactional
