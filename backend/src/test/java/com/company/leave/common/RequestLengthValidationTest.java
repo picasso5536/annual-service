@@ -88,9 +88,20 @@ class RequestLengthValidationTest {
     }
 
     @Test
-    void 휴가_취소_사유는_500자까지다() {
-        assertThat(validator.validate(new LeaveRequestDtos.CancelRequest("가".repeat(500)))).isEmpty();
-        assertThat(validator.validate(new LeaveRequestDtos.CancelRequest("가".repeat(501)))).isNotEmpty();
+    void 휴가_신청_등록_반려_취소_사유는_200자까지다() {
+        String ok = "가".repeat(200);
+        String tooLong = "가".repeat(201);
+        LocalDate day = DAY;
+
+        assertThat(validator.validate(new LeaveRequestDtos.CancelRequest(ok))).isEmpty();
+        assertThat(validator.validate(new LeaveRequestDtos.CancelRequest(tooLong))).isNotEmpty();
+        assertThat(validator.validate(new LeaveRequestDtos.Reject(ok))).isEmpty();
+        assertThat(validator.validate(new LeaveRequestDtos.Reject(tooLong)))
+                .extracting(v -> v.getMessage()).containsExactly("사유는 200자까지 쓸 수 있습니다.");
+        assertThat(validator.validate(new LeaveRequestDtos.Create(1L, day, day, ok))).isEmpty();
+        assertThat(validator.validate(new LeaveRequestDtos.Create(1L, day, day, tooLong))).isNotEmpty();
+        assertThat(validator.validate(new LeaveRequestDtos.Register(1L, 1L, day, day, tooLong, null, null)))
+                .isNotEmpty();
     }
 
     @Test

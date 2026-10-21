@@ -159,19 +159,19 @@ class LeaveRequestControllerSecurityTest {
     }
 
     @Test
-    void 취소_사유가_500자를_넘으면_서비스_호출_전에_400이고_본문_없는_취소는_그대로_된다() throws Exception {
+    void 취소_사유가_200자를_넘으면_서비스_호출_전에_400이고_본문_없는_취소는_그대로_된다() throws Exception {
         // 전에는 @Valid 가 없어 길이 검사가 돌지 않고, 강제 취소 사유가 DB 컬럼(500자)에 걸려 엉뚱한 409 가 났다(보안 점검 L1)
         authenticate(Set.of(Role.HR_ADMIN));
         mvc.perform(post("/api/leave-requests/10/cancel").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"" + "가".repeat(501) + "\"}"))
+                        .content("{\"reason\":\"" + "가".repeat(201) + "\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
 
         mvc.perform(post("/api/leave-requests/10/cancel").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"" + "가".repeat(500) + "\"}"))
+                        .content("{\"reason\":\"" + "가".repeat(200) + "\"}"))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/leave-requests/10/cancel")).andExpect(status().isOk());
-        verify(service).cancel(10L, 1L, "가".repeat(500));
+        verify(service).cancel(10L, 1L, "가".repeat(200));
         verify(service).cancel(10L, 1L, null);
     }
 

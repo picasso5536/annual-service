@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { extractErrorMessage } from "@/api/client";
-import { formatDays } from "@/lib/leaveFormat";
+import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { spanParam, type DateSpan } from "@/lib/dateSpans";
 import { cn } from "@/lib/utils";
 
@@ -412,7 +412,7 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
       )}
       <div className="space-y-2">
         <Label htmlFor={`${id}-reason`}>사유 (선택)</Label>
-        <Input id={`${id}-reason`} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="예: 개인 사유" />
+        <Input id={`${id}-reason`} value={reason} maxLength={REASON_MAX} onChange={(e) => setReason(e.target.value)} placeholder="예: 개인 사유" />
       </div>
       {route && <p className="text-sm text-muted-foreground">{approvalRouteText(route)}</p>}
     </div>

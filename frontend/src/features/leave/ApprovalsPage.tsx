@@ -39,7 +39,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
 import type { LeaveRequest } from "@/types";
-import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule } from "@/lib/leaveFormat";
+import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, REASON_MAX } from "@/lib/leaveFormat";
 import { formatDateTime } from "@/lib/dateFormat";
 import LeaveListTab from "./LeaveListTab";
 import LeaveRegisterDialog from "./LeaveRegisterDialog";
@@ -385,7 +385,7 @@ function DecisionDialog({
             <Input
               id="reject-reason"
               value={reason}
-              maxLength={500}
+              maxLength={REASON_MAX}
               onChange={(e) => setReason(e.target.value)}
               placeholder="사유를 입력하세요"
               autoFocus

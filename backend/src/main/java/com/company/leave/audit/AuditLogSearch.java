@@ -73,7 +73,15 @@ final class AuditLogSearch {
         return or;
     }
 
-    /** 2026-10-01 · 2026.10.01 · 2026/10/01 → 그날, 2026-10 → 그달. 날짜가 아니면 null. */
+    /** 날짜로 볼 연도 범위. 밖이면 날짜가 아닌 글자로만 찾는다 */
+    static final int MIN_YEAR = 1900;
+    static final int MAX_YEAR = 9999;
+
+    /**
+     * 2026-10-01 · 2026.10.01 · 2026/10/01 → 그날, 2026-10 → 그달. 날짜가 아니면 null.
+     * 연도가 {@link #MIN_YEAR}~{@link #MAX_YEAR} 밖이면(+999999999-12-31 등) 날짜로 보지 않는다: 다음 날 계산이 넘치거나
+     * DB 가 다룰 수 없는 시각이 되어 500 이 나던 것(2026-10-21 오류 분석 M4).
+     */
     private static Predicate dateRange(Root<AuditLog> root, CriteriaBuilder cb, String token) {
         String normalized = token.replace('.', '-').replace('/', '-');
         if (normalized.endsWith("-")) {
@@ -81,15 +89,19 @@ final class AuditLogSearch {
         }
         try {
             LocalDate day = LocalDate.parse(normalized);
-            return between(root, cb, day, day.plusDays(1));
+            return inRange(day.getYear()) ? between(root, cb, day, day.plusDays(1)) : null;
         } catch (DateTimeParseException notDay) {
             try {
                 YearMonth month = YearMonth.parse(normalized);
-                return between(root, cb, month.atDay(1), month.plusMonths(1).atDay(1));
+                return inRange(month.getYear()) ? between(root, cb, month.atDay(1), month.plusMonths(1).atDay(1)) : null;
             } catch (DateTimeParseException notMonth) {
                 return null;
             }
         }
+    }
+
+    private static boolean inRange(int year) {
+        return year >= MIN_YEAR && year <= MAX_YEAR;
     }
 
     private static Predicate between(Root<AuditLog> root, CriteriaBuilder cb, LocalDate from, LocalDate toExclusive) {

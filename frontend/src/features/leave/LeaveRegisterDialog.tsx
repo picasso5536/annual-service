@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
-import { formatDays } from "@/lib/leaveFormat";
+import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
 import { HALF_DAY_LABEL, type Employee, type HalfDayPart } from "@/types";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
@@ -338,7 +338,7 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
         <Input
           id="leave-register-reason"
           value={reason}
-          maxLength={500}
+          maxLength={REASON_MAX}
           onChange={(e) => setReason(e.target.value)}
           placeholder="예: 구두 신청분 사후 등록"
         />
