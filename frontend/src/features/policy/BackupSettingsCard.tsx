@@ -100,6 +100,8 @@ export default function BackupSettingsCard() {
       setRecent((list) => pushRecent(list, { cron: saved.cron, label: saved.scheduleLabel }));
       qc.setQueryData(["backupSettings"], saved);
       qc.invalidateQueries({ queryKey: ["automation"] });
+      // 연차 정책 탭의 연차 부여 시각 겹침 안내도 백업 시각을 본다
+      qc.invalidateQueries({ queryKey: ["grantTimeWarnings"] });
       toast({
         title: "자동 백업 설정을 저장했습니다.",
         description: saved.nextRunAt ? `다음 실행: ${formatDateTime(saved.nextRunAt)}` : "자동 백업이 꺼져 있습니다.",

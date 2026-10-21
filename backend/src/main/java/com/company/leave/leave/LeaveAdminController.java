@@ -36,7 +36,7 @@ public class LeaveAdminController {
     public ApiResponse<Map<String, Object>> grantAll(
             @RequestParam(required = false) Integer year) {
         // 연도를 주지 않으면 직원마다 지금 연차 기간(입사일 기준이면 기간이 서로 다르다)
-        // 매일 01:00 작업과 같은 일이라 자동화 탭의 마지막 실행 결과에도 남긴다.
+        // 매일 자동 작업(정책에서 정한 시각)과 같은 일이라 자동화 탭의 마지막 실행 결과에도 남긴다.
         // 이미 부여가 돌고 있으면 기록("실행 중")을 덮어쓰기 전에 409 로 돌려준다(오류 분석 M5)
         // 일부 직원만 실패하면 나머지는 부여된 채라 200 과 실패한 직원 이름을 준다(자동화 탭에는 실패로 남음)
         try {

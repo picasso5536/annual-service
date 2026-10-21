@@ -1,12 +1,16 @@
 package com.company.leave.batch;
 
+import com.company.leave.backup.BackupSchedule;
 import com.company.leave.backup.BackupSettings;
 import com.company.leave.backup.BackupSettingsService;
 import com.company.leave.calendar.holiday.HolidaySyncService;
 import com.company.leave.leave.LeavePromotionService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
+import com.company.leave.policy.dto.PolicyDtos;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -60,9 +64,11 @@ public class AutomationService {
                         "올해·내년 공휴일을 공공데이터 API에서 받아 저장합니다. 새로 생긴 공휴일이 걸친 휴가는 일수를 다시 "
                                 + "계산하고, 근무일이 없어지면 자동 취소합니다. 서버를 시작할 때도 한 번 받습니다.",
                         holidaySyncService.isConfigured() ? State.ALWAYS : State.NOT_CONFIGURED),
-                job(runs, JobRunRecorder.LEAVE_GRANT, "연차 부여·소멸", "매일 01:00",
+                job(runs, JobRunRecorder.LEAVE_GRANT, "연차 부여·소멸",
+                        "매일 " + PolicyDtos.formatRunTime(policy.getGrantRunTime()),
                         "직원마다 지금 연차 기간(입사 기념일부터 1년)의 연차를 부여·재계산합니다. 입사 첫해는 월차가 "
-                                + "쌓이고, 기념일이 지나 새 기간이 시작되면 지난 기간 남은 연차는 소멸하고 당겨쓴 연차는 새 기간에서 뺍니다.",
+                                + "쌓이고, 기념일이 지나 새 기간이 시작되면 지난 기간 남은 연차는 소멸하고 당겨쓴 연차는 새 기간에서 뺍니다. "
+                                + "실행 시각은 연차 정책 탭에서 바꿉니다.",
                         State.ALWAYS),
                 job(runs, JobRunRecorder.PROMOTION_AUTO, "연차 촉진 자동 발송", "매일 09:00",
                         "사용 기한이 정한 시기(" + monthsLabel(policy.getPromotionMonths()) + ")에 들어온 직원에게 남은 연차 "
@@ -74,6 +80,30 @@ public class AutomationService {
                         backup.isEnabled() ? State.ON : State.OFF));
         return new Overview(policy.isPromotionEnabled(), policy.getPromotionMonths(),
                 promotionService.autoPreview(), jobs);
+    }
+
+    /**
+     * 연차 부여·소멸 실행 시각을 고를 때 다른 자동 작업과 같은 시각이면 안내 문장(막지 않음). 자동 백업 설정 화면의
+     * 겹침 안내와 같은 문장이다. 자동 백업은 켜져 있을 때 1년 동안의 실행 시각 중 같은 시각이 있으면 겹친다고 본다.
+     *
+     * @param time "HH:mm"
+     * @throws com.company.leave.common.exception.BusinessException 형식이 다르면 INVALID_INPUT
+     */
+    @Transactional(readOnly = true)
+    public List<String> grantRunTimeWarnings(String time) {
+        LocalTime t = PolicyService.parseRunTime(time);
+        if (t == null) {
+            return List.of();
+        }
+        List<String> jobs = new ArrayList<>();
+        if (BackupSchedule.FIXED_JOBS.containsKey(t)) {
+            jobs.add(BackupSchedule.FIXED_JOBS.get(t));
+        }
+        BackupSettings backup = backupSettingsService.current();
+        if (backup.isEnabled() && backup.schedule().timesOfDay().contains(t)) {
+            jobs.add("자동 백업(" + backup.schedule().label() + ")");
+        }
+        return jobs.stream().map(job -> job + "과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.").toList();
     }
 
     /** 저장 전 발송 시기로 보낼 대상 미리보기. */

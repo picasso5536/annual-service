@@ -5,17 +5,29 @@ import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.policy.domain.LeavePolicy;
 import com.company.leave.policy.dto.PolicyDtos;
 import com.company.leave.policy.repository.LeavePolicyRepository;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.regex.Pattern;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PolicyService {
 
-    private final LeavePolicyRepository policyRepository;
+    /** 연차 부여·소멸 실행 시각 형식: 두 자리 시·분(00:00~23:59) */
+    private static final Pattern RUN_TIME = Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
 
-    public PolicyService(LeavePolicyRepository policyRepository) {
+    /** 연차 부여·소멸 실행 시각이 바뀌었음(커밋 뒤 스케줄 다시 등록, LeaveAccrualScheduler). */
+    public record GrantRunTimeChanged(LocalTime time) {
+    }
+
+    private final LeavePolicyRepository policyRepository;
+    private final ApplicationEventPublisher events;
+
+    public PolicyService(LeavePolicyRepository policyRepository, ApplicationEventPublisher events) {
         this.policyRepository = policyRepository;
+        this.events = events;
     }
 
     /** 활성 정책을 반환하며, 없으면 기본 정책을 생성한다. */
@@ -38,10 +50,31 @@ public class PolicyService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "회계연도 시작일: " + req.fiscalStartMonth() + "월은 "
                     + lastDay + "일까지 있습니다.");
         }
+        LocalTime runTime = parseRunTime(req.grantRunTime());
         LeavePolicy policy = getActivePolicy();
         policy.apply(req.toSettings());
         policy.changeBlackoutConflictMode(req.blackoutConflictMode());
+        if (runTime != null && !runTime.equals(policy.getGrantRunTime())) {
+            policy.changeGrantRunTime(runTime);
+            events.publishEvent(new GrantRunTimeChanged(policy.getGrantRunTime()));
+        }
         return PolicyDtos.Response.from(policy);
+    }
+
+    /**
+     * 연차 부여·소멸 실행 시각 "HH:mm". 보내지 않으면(null) 그대로 둔다.
+     *
+     * @throws BusinessException 형식이 다르거나 범위를 벗어나면 INVALID_INPUT
+     */
+    public static LocalTime parseRunTime(String value) {
+        if (value == null) {
+            return null;
+        }
+        if (!RUN_TIME.matcher(value.trim()).matches()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "연차 부여·소멸 실행 시각은 00:00~23:59 사이에서 골라 주세요.");
+        }
+        return LocalTime.parse(value.trim());
     }
 
     /** 자동화 설정(연차 촉진 자동 발송 ON/OFF·발송 시기) 저장. 연차 정책 저장과 따로 한다. */

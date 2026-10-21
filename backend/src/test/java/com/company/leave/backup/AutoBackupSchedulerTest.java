@@ -19,6 +19,8 @@ import com.company.leave.backup.BackupDtos.SettingsRequest;
 import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.policy.PolicyService;
+import com.company.leave.policy.domain.LeavePolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -55,6 +57,8 @@ class AutoBackupSchedulerTest {
     private BackupMessenger messenger;
     private final MaintenanceMode maintenance = new MaintenanceMode();
     private BackupSettingsService settingsService;
+    /** 겹침 안내에 쓰는 정책(연차 부여·소멸 시각) */
+    private LeavePolicy policy;
     private AutoBackupScheduler scheduler;
 
     @BeforeEach
@@ -68,7 +72,10 @@ class AutoBackupSchedulerTest {
         recorder = mock(JobRunRecorder.class);
         messenger = mock(BackupMessenger.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        settingsService = new BackupSettingsService(repository, events, CLOCK);
+        policy = LeavePolicy.createDefault();
+        PolicyService policies = mock(PolicyService.class);
+        when(policies.getActivePolicy()).thenAnswer(i -> policy);
+        settingsService = new BackupSettingsService(repository, events, policies, CLOCK);
         // 저장이 커밋되면 스케줄러가 다시 등록한다(이벤트 리스너를 직접 연결)
         doAnswer(i -> {
             scheduler.onSettingsChanged((BackupSettingsService.Changed) i.getArgument(0));
@@ -222,6 +229,18 @@ class AutoBackupSchedulerTest {
         BackupDtos.Settings saved = settingsService.update(request(true, "0 10 0 * * *"));
 
         assertThat(saved.warnings()).singleElement().asString().contains("공휴일 동기화");
+    }
+
+    @Test
+    void 연차_부여_시각을_바꾸면_백업_겹침_안내도_바뀐_시각을_따른다() {
+        assertThat(settingsService.update(request(true, "0 0 1 * * *")).warnings())
+                .singleElement().asString().contains("연차 부여·소멸(매일 01:00)");
+
+        policy.changeGrantRunTime(java.time.LocalTime.of(3, 30));
+
+        assertThat(settingsService.update(request(true, "0 0 1 * * *")).warnings()).isEmpty();
+        assertThat(settingsService.preview("0 30 3 * * *").warnings())
+                .singleElement().asString().contains("연차 부여·소멸(매일 03:30)");
     }
 
     @Test

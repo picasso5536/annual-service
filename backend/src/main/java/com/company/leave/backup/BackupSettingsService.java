@@ -5,6 +5,7 @@ import com.company.leave.backup.BackupDtos.SchedulePreview;
 import com.company.leave.backup.BackupDtos.SettingsRequest;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.policy.PolicyService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -31,16 +32,21 @@ public class BackupSettingsService {
 
     private final BackupSettingsRepository repository;
     private final ApplicationEventPublisher events;
+    /** 겹침 안내에 쓸 연차 부여·소멸 시각(정책에서 정한다) */
+    private final PolicyService policyService;
     private final Clock clock;
 
     @Autowired
-    public BackupSettingsService(BackupSettingsRepository repository, ApplicationEventPublisher events) {
-        this(repository, events, Clock.system(SEOUL));
+    public BackupSettingsService(BackupSettingsRepository repository, ApplicationEventPublisher events,
+                                 PolicyService policyService) {
+        this(repository, events, policyService, Clock.system(SEOUL));
     }
 
-    BackupSettingsService(BackupSettingsRepository repository, ApplicationEventPublisher events, Clock clock) {
+    BackupSettingsService(BackupSettingsRepository repository, ApplicationEventPublisher events,
+                          PolicyService policyService, Clock clock) {
         this.repository = repository;
         this.events = events;
+        this.policyService = policyService;
         this.clock = clock;
     }
 
@@ -89,8 +95,8 @@ public class BackupSettingsService {
                 schedule.nextRuns(now, NEXT_RUNS), warnings(schedule));
     }
 
-    private static List<String> warnings(BackupSchedule schedule) {
-        return schedule.conflicts().stream()
+    private List<String> warnings(BackupSchedule schedule) {
+        return schedule.conflicts(BackupSchedule.otherJobs(policyService.getActivePolicy().getGrantRunTime())).stream()
                 .map(job -> job + "과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.")
                 .toList();
     }

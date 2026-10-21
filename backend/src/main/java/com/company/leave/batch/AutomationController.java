@@ -47,6 +47,12 @@ public class AutomationController {
         return ApiResponse.ok(automationService.previewPromotion(months == null ? List.of() : months));
     }
 
+    @Operation(summary = "연차 부여·소멸 실행 시각을 고를 때 다른 자동 작업과 겹치는지 안내(저장하지 않음). 예: ?time=03:30")
+    @GetMapping("/grant-time/warnings")
+    public ApiResponse<List<String>> grantRunTimeWarnings(@RequestParam String time) {
+        return ApiResponse.ok(automationService.grantRunTimeWarnings(time));
+    }
+
     @PutMapping("/promotion")
     public ApiResponse<AutomationService.Overview> updatePromotion(@Valid @RequestBody PromotionRequest req) {
         return ApiResponse.ok(automationService.updatePromotion(req.promotionEnabled(), req.promotionMonths()));

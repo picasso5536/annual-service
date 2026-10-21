@@ -6,6 +6,8 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,11 +25,21 @@ public record BackupSchedule(String cron) {
     /** cron 글자 수 상한(저장·미리보기 모두) */
     public static final int MAX_LENGTH = 100;
 
-    /** 다른 자동 작업 시각. 같은 시각이면 화면에 경고만 한다(막지 않음). */
-    static final Map<LocalTime, String> OTHER_JOBS = Map.of(
+    /** 시각이 코드에 고정된 다른 자동 작업. 같은 시각이면 화면에 경고만 한다(막지 않음). */
+    public static final Map<LocalTime, String> FIXED_JOBS = Map.of(
             LocalTime.of(0, 10), "공휴일 동기화(매일 00:10)",
-            LocalTime.of(1, 0), "연차 부여·소멸(매일 01:00)",
             LocalTime.of(9, 0), "연차 촉진 자동 발송(매일 09:00)");
+
+    /**
+     * 자동 백업과 겹치는지 볼 다른 자동 작업: 고정 작업 + 정책에서 정한 연차 부여·소멸 시각(2026-10-21, 예전에는 01:00 고정).
+     * 연차 부여 시각이 고정 작업과 같으면 이름을 이어 붙인다.
+     */
+    public static Map<LocalTime, String> otherJobs(LocalTime grantRunTime) {
+        Map<LocalTime, String> jobs = new TreeMap<>(FIXED_JOBS);
+        jobs.merge(grantRunTime, "연차 부여·소멸(매일 " + String.format("%02d:%02d", grantRunTime.getHour(),
+                grantRunTime.getMinute()) + ")", (a, b) -> a + "·" + b);
+        return jobs;
+    }
 
     private static final Duration MIN_GAP = Duration.ofHours(1);
     private static final String[] DAY_NAMES = {"일", "월", "화", "수", "목", "금", "토", "일"};
@@ -140,8 +152,8 @@ public record BackupSchedule(String cron) {
         return "cron " + cron;
     }
 
-    /** 다른 자동 작업과 같은 시각에 실행되면 그 작업 이름들(1년 동안 실행 시각 기준). */
-    public List<String> conflicts() {
+    /** 1년 동안 실행되는 하루 중 시각들(같은 시각 겹침 확인용). */
+    public Set<LocalTime> timesOfDay() {
         CronExpression expression = CronExpression.parse(cron);
         TreeSet<LocalTime> times = new TreeSet<>();
         LocalDateTime t = LocalDateTime.of(2026, 1, 1, 0, 0).minusSeconds(1);
@@ -149,8 +161,14 @@ public record BackupSchedule(String cron) {
         for (int i = 0; i < 5000 && (t = expression.next(t)) != null && t.isBefore(end); i++) {
             times.add(t.toLocalTime());
         }
+        return times;
+    }
+
+    /** 다른 자동 작업({@link #otherJobs})과 같은 시각에 실행되면 그 작업 이름들(1년 동안 실행 시각 기준). */
+    public List<String> conflicts(Map<LocalTime, String> otherJobs) {
+        Set<LocalTime> times = timesOfDay();
         List<String> jobs = new ArrayList<>();
-        OTHER_JOBS.entrySet().stream()
+        otherJobs.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .filter(e -> times.contains(e.getKey()))
                 .forEach(e -> jobs.add(e.getValue()));

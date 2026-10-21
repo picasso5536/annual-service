@@ -3,6 +3,8 @@ package com.company.leave.backup;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -16,6 +18,8 @@ import org.junit.jupiter.api.Test;
 class BackupScheduleTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 8, 12, 0); // 목요일
+    /** 연차 부여·소멸이 기본 시각(01:00)일 때 다른 자동 작업 */
+    private static final Map<LocalTime, String> DEFAULT_JOBS = BackupSchedule.otherJobs(LocalTime.of(1, 0));
 
     private static BackupSchedule s(String cron) {
         return new BackupSchedule(cron);
@@ -132,12 +136,26 @@ class BackupScheduleTest {
 
     @Test
     void 다른_자동_작업과_같은_시각이면_그_작업을_알려_준다() {
-        assertThat(s("0 10 0 * * *").conflicts()).containsExactly("공휴일 동기화(매일 00:10)");
-        assertThat(s("0 0 1 * * WED").conflicts()).containsExactly("연차 부여·소멸(매일 01:00)");
-        assertThat(s("0 0 0/3 * * *").conflicts()).containsExactly("연차 촉진 자동 발송(매일 09:00)");
-        assertThat(s("0 0 * * * *").conflicts())
+        assertThat(s("0 10 0 * * *").conflicts(DEFAULT_JOBS)).containsExactly("공휴일 동기화(매일 00:10)");
+        assertThat(s("0 0 1 * * WED").conflicts(DEFAULT_JOBS)).containsExactly("연차 부여·소멸(매일 01:00)");
+        assertThat(s("0 0 0/3 * * *").conflicts(DEFAULT_JOBS)).containsExactly("연차 촉진 자동 발송(매일 09:00)");
+        assertThat(s("0 0 * * * *").conflicts(DEFAULT_JOBS))
                 .containsExactly("연차 부여·소멸(매일 01:00)", "연차 촉진 자동 발송(매일 09:00)");
-        assertThat(s("0 0 9 1 * *").conflicts()).containsExactly("연차 촉진 자동 발송(매일 09:00)"); // 매월 1일도 찾는다
-        assertThat(s("0 0 2 * * *").conflicts()).isEmpty();
+        assertThat(s("0 0 9 1 * *").conflicts(DEFAULT_JOBS)).containsExactly("연차 촉진 자동 발송(매일 09:00)"); // 매월 1일도 찾는다
+        assertThat(s("0 0 2 * * *").conflicts(DEFAULT_JOBS)).isEmpty();
+    }
+
+    @Test
+    void 연차_부여_시각은_정책에서_정한_시각으로_겹침을_본다() {
+        Map<LocalTime, String> at0330 = BackupSchedule.otherJobs(LocalTime.of(3, 30));
+
+        assertThat(s("0 30 3 * * *").conflicts(at0330)).containsExactly("연차 부여·소멸(매일 03:30)");
+        assertThat(s("0 0 1 * * *").conflicts(at0330)).as("예전 고정 시각은 이제 겹치지 않는다").isEmpty();
+    }
+
+    @Test
+    void 연차_부여_시각이_고정_작업과_같으면_이름을_이어_붙인다() {
+        assertThat(s("0 10 0 * * *").conflicts(BackupSchedule.otherJobs(LocalTime.of(0, 10))))
+                .containsExactly("공휴일 동기화(매일 00:10)·연차 부여·소멸(매일 00:10)");
     }
 }

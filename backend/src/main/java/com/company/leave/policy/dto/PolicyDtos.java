@@ -6,12 +6,22 @@ import com.company.leave.policy.domain.LeavePolicy;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 public final class PolicyDtos {
 
     private PolicyDtos() {
+    }
+
+    /** 실행 시각을 화면·저장 모양 "HH:mm"으로 */
+    public static final DateTimeFormatter RUN_TIME = DateTimeFormatter.ofPattern("HH:mm");
+
+    public static String formatRunTime(LocalTime time) {
+        return time == null ? null : time.format(RUN_TIME);
     }
 
     public record Response(
@@ -34,7 +44,9 @@ public final class PolicyDtos {
             boolean promotionEnabled,
             List<Integer> promotionMonths,
             boolean nextPeriodReservationEnabled,
-            BlackoutConflictMode blackoutConflictMode) {
+            BlackoutConflictMode blackoutConflictMode,
+            /** 연차 부여·소멸 실행 시각 "HH:mm"(한국 시각, 매일) */
+            String grantRunTime) {
 
         public static Response from(LeavePolicy p) {
             return new Response(p.getId(), p.getGrantBasis(), p.getFiscalStartMonth(),
@@ -44,7 +56,8 @@ public final class PolicyDtos {
                     p.isHourlyEnabled(),
                     p.getMinTeamStaff(), p.getMinAdvanceDays(), p.getMaxConsecutiveDays(),
                     p.isPromotionEnabled(), p.getPromotionMonths(),
-                    p.isNextPeriodReservationEnabled(), p.getBlackoutConflictMode());
+                    p.isNextPeriodReservationEnabled(), p.getBlackoutConflictMode(),
+                    formatRunTime(p.getGrantRunTime()));
         }
     }
 
@@ -67,7 +80,21 @@ public final class PolicyDtos {
             /** 다음 연차 기간 예약 허용. 보내지 않으면(이전 화면) 켜짐 */
             Boolean nextPeriodReservationEnabled,
             /** 금지 기간 등록 시 기존 휴가 처리 방식. 보내지 않으면 그대로 */
-            BlackoutConflictMode blackoutConflictMode) {
+            BlackoutConflictMode blackoutConflictMode,
+            /** 연차 부여·소멸 실행 시각 "HH:mm"(00:00~23:59). 보내지 않으면 그대로. 형식은 PolicyService 가 본다 */
+            @Size(max = 5) String grantRunTime) {
+
+        public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
+                             BigDecimal baseAnnualDays, int seniorityStepYears, BigDecimal seniorityIncrementDays,
+                             BigDecimal maxAnnualDays, boolean monthlyAccrualEnabled, int monthlyAccrualMax,
+                             boolean allowNegative, boolean halfDayEnabled, boolean hourlyEnabled,
+                             int minTeamStaff, int minAdvanceDays, int maxConsecutiveDays,
+                             Boolean nextPeriodReservationEnabled, BlackoutConflictMode blackoutConflictMode) {
+            this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
+                    seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
+                    halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
+                    nextPeriodReservationEnabled, blackoutConflictMode, null);
+        }
 
         public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
                              BigDecimal baseAnnualDays, int seniorityStepYears, BigDecimal seniorityIncrementDays,
@@ -78,7 +105,7 @@ public final class PolicyDtos {
             this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
                     seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
                     halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    nextPeriodReservationEnabled, null);
+                    nextPeriodReservationEnabled, null, null);
         }
 
         public LeavePolicy.Settings toSettings() {

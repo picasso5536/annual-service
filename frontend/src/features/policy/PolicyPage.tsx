@@ -2,8 +2,9 @@ import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
-import { CalendarRange, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
+import { AlertTriangle, CalendarRange, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
 import {
+  automationApi,
   policyApi,
   leaveTypeApi,
   leaveAdminApi,
@@ -146,6 +147,10 @@ function PolicyTab() {
       reset(policyForm(saved), sent);
       toast({ title: "정책이 저장되었습니다.", variant: "success" });
       void qc.invalidateQueries({ queryKey: ["policy"] });
+      // 연차 부여 시각이 자동화 탭(실행 시각)과 자동 백업 설정의 겹침 안내에 쓰인다
+      void qc.invalidateQueries({ queryKey: ["automation"] });
+      void qc.invalidateQueries({ queryKey: ["backupSettings"] });
+      void qc.invalidateQueries({ queryKey: ["backupCronPreview"] });
       // 반차·시간차 허용, 사전 신청 기한 등이 신청 미리보기와 잔여 연차에 바로 반영되게.
       // 휴가 종류 목록(신청 창)도 정책에 따라 쓸 수 있는 종류가 바뀐다(오류 분석 M9)
       void qc.invalidateQueries({ queryKey: ["leaveTypes"] });
@@ -161,10 +166,10 @@ function PolicyTab() {
     mutationFn: () => leaveAdminApi.grantAll(),
     onSuccess: (r) => {
       if (r.failed.length > 0) {
-        // 나머지는 부여됐다. 실패한 직원은 다음 01:00 작업이 다시 맞춘다(자동화 탭에도 실패로 남는다)
+        // 나머지는 부여됐다. 실패한 직원은 다음 자동 작업(정책 시각)이 다시 맞춘다(자동화 탭에도 실패로 남는다)
         toast({
           title: `${r.granted}명 부여, ${r.failed.length}명 실패`,
-          description: `실패: ${r.failed.join(", ")}. 잠시 뒤 다시 실행하거나 다음 01:00 작업을 기다려 주세요.`,
+          description: `실패: ${r.failed.join(", ")}. 잠시 뒤 다시 실행하거나 다음 자동 작업(매일 ${data?.grantRunTime ?? "01:00"})을 기다려 주세요.`,
           variant: "destructive",
         });
       } else {
@@ -225,6 +230,7 @@ function PolicyTab() {
                 </div>
               </div>
             )}
+            <GrantRunTimeField value={form.grantRunTime} onChange={(v) => set("grantRunTime", v)} />
           </PolicySection>
 
           <PolicySection title="사용 규칙">
@@ -389,6 +395,64 @@ function PolicyTab() {
           <PlayCircle className="h-4 w-4" /> 전 직원 연차 부여/재계산
         </Button>
       </div>
+    </div>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+
+/**
+ * 연차 부여·소멸 작업을 매일 돌리는 시각(한국 시각, "HH:mm"). 시·분을 고른다(2026-10-21 사용자 결정: cron 화면 아님).
+ * 공휴일 동기화·촉진 발송·자동 백업과 같은 시각이면 백업 설정 화면처럼 경고만 한다(저장은 막지 않음).
+ */
+function GrantRunTimeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [hour, minute] = value.split(":");
+  const warnings = useQuery({
+    queryKey: ["grantTimeWarnings", value],
+    queryFn: () => automationApi.grantTimeWarnings(value),
+    staleTime: 60_000,
+  });
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="policy-grant-hour">연차 부여·소멸 실행 시각 (매일)</Label>
+      <div className="flex items-center gap-1.5">
+        <Select value={hour} onValueChange={(h) => onChange(`${h}:${minute}`)}>
+          <SelectTrigger id="policy-grant-hour" className="w-20" aria-label="시">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {HOURS.map((h) => (
+              <SelectItem key={h} value={h}>
+                {h}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-sm">시</span>
+        <Select value={minute} onValueChange={(m) => onChange(`${hour}:${m}`)}>
+          <SelectTrigger className="w-20" aria-label="분">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MINUTES.map((m) => (
+              <SelectItem key={m} value={m}>
+                {m}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-sm">분</span>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        직원마다 지금 기간 연차를 부여·재계산하고, 기산일이 지난 직원은 지난 기간 잔여를 소멸합니다(한국 시각, 기본 01:00).
+        늦게 잡으면 그날 기산일인 직원은 그 시각까지 지난 기간 잔여가 보입니다.
+      </p>
+      {warnings.data?.map((w) => (
+        <p key={w} className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {w}
+        </p>
+      ))}
     </div>
   );
 }
