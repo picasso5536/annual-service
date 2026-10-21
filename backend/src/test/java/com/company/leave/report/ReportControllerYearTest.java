@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * 보안 점검 L2: 연차현황표 연도에 범위가 없어 999999999 는 409, 20억은 500, 0·음수는 빈 엑셀이었다.
  * 공휴일 API 처럼 2000~2100 만 받는다.
+ * <p>근거: SEC-L2(docs/security/todoList.md, docs/decisions/2026-10-14-security-review.md).
  */
 @DisplayName("연차현황표 엑셀 연도 범위")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -34,6 +35,7 @@ class ReportControllerYearTest {
     private LeaveReportService service;
     private MockMvc mvc;
 
+    /** 엑셀 생성은 가짜 서비스가 1바이트로 답하고, 컨트롤러만 MockMvc 로 감싼다(권한 검사는 여기서 보지 않는다). */
     @BeforeEach
     void setUp() {
         service = mock(LeaveReportService.class);
@@ -42,25 +44,31 @@ class ReportControllerYearTest {
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
+    // 예전 증상(409·500·빈 엑셀)을 낸 값과 경계 바로 밖(1999·2101)을 모두 넣는다. 엑셀을 만들기 전에 막아야 헛일이 없다.
     @ParameterizedTest
     @ValueSource(strings = {"999999999", "2000000000", "0", "-5", "1999", "2101"})
     void 범위_밖_연도는_엑셀을_만들기_전에_400(String year) throws Exception {
+        // when & then: 400 INVALID_INPUT, 서비스는 불리지 않는다
         mvc.perform(get("/api/reports/leave-usage/export").param("year", year))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
         verifyNoInteractions(service);
     }
 
+    // 경계값(2000·2100)이 포함되는지 본다. 하나 차이로 막히면 그해 보고서를 받을 수 없다.
     @ParameterizedTest
     @ValueSource(ints = {2000, 2026, 2100})
     void 범위_안_연도는_그_연도로_만든다(int year) throws Exception {
+        // when & then: 200, 받은 연도 그대로 서비스에 넘긴다
         mvc.perform(get("/api/reports/leave-usage/export").param("year", String.valueOf(year)))
                 .andExpect(status().isOk());
         verify(service).exportUsage(eq(year), any(), any());
     }
 
+    // 범위 검사를 넣으면서 연도 없는 기본 요청까지 막지 않는지 본다.
     @Test
     void 연도를_주지_않으면_올해로_만든다() throws Exception {
+        // when & then: 연도 없이 요청 → 200, 올해로 만든다
         mvc.perform(get("/api/reports/leave-usage/export")).andExpect(status().isOk());
         verify(service).exportUsage(eq(LocalDate.now().getYear()), any(), any());
     }

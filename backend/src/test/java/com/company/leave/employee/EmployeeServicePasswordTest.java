@@ -39,6 +39,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * EmployeeService 의 비밀번호 관련 동작: 등록 시 임시 비밀번호, 관리자 재설정 메일, 본인 변경.
+ * <p>지키는 규칙: 임시 비밀번호(12자)는 메일로만 가고 첫 로그인 때 바꿔야 한다, 관리자는 비밀번호를 알거나 정하지 못하고
+ * 재설정 링크만 보낸다, 본인 변경은 새 비밀번호 규칙(KISA)과 현재 비밀번호 5회 제한을 따른다.
+ * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), docs/developer/developer-guide.md 5장(비밀번호 암호화·규칙·재설정).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("직원 비밀번호 처리")
@@ -64,6 +67,7 @@ class EmployeeServicePasswordTest {
     private final TemporaryPasswordGenerator generator = new TemporaryPasswordGenerator();
     private EmployeeService service;
 
+    /** 저장소·메일·세션은 가짜로, 비밀번호 해시·임시 비밀번호 생성기·부서장 지정은 실제 것으로 서비스를 만든다. */
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employeeRepository, departmentRepository, passwordEncoder, eventPublisher,
@@ -71,8 +75,10 @@ class EmployeeServicePasswordTest {
                 new DepartmentLeadSync(departmentRepository, employeeRepository, org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class)));
     }
 
+    // 관리자가 초기 비밀번호를 알 수 없게 서버가 만들어 메일로만 보낸다. 메일 값과 저장된 해시가 같아야 실제로 로그인된다.
     @Test
     void 등록하면_임시_비밀번호로_저장하고_변경을_요구하며_그_비밀번호를_메일로만_보낸다() {
+        // given: 같은 이메일이 없고, 저장하면 id 10 이 붙는다
         when(employeeRepository.findAllByEmailIgnoreCase(EMAIL)).thenReturn(List.of());
         when(employeeRepository.save(any(Employee.class))).thenAnswer(inv -> {
             Employee e = inv.getArgument(0);
@@ -80,9 +86,12 @@ class EmployeeServicePasswordTest {
             return e;
         });
 
+        // when: 직원 등록
         service.create(new EmployeeRequests.Create(EMAIL, "신입", null, null, null,
                 LocalDate.of(2027, 1, 4), Role.EMPLOYEE));
 
+        // then: 이벤트 두 개(신규 입사 연차 부여, 계정 생성 메일) 중 메일에 12자 임시 비밀번호가 있고,
+        // 저장된 해시와 맞으며 첫 로그인 변경이 요구된다
         ArgumentCaptor<Employee> saved = ArgumentCaptor.forClass(Employee.class);
         verify(employeeRepository).save(saved.capture());
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
@@ -98,14 +107,18 @@ class EmployeeServicePasswordTest {
         assertThat(saved.getValue().isPasswordChangeRequired()).isTrue();
     }
 
+    // 응답에 실리면 등록한 관리자가 화면·네트워크 기록에서 직원의 첫 비밀번호를 볼 수 있다.
     @Test
     void 등록_응답에는_임시_비밀번호가_들어가지_않는다() {
+        // given: 같은 이메일이 없다
         when(employeeRepository.findAllByEmailIgnoreCase(EMAIL)).thenReturn(List.of());
         when(employeeRepository.save(any(Employee.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        // when: 직원 등록
         var response = service.create(new EmployeeRequests.Create(EMAIL, "신입", null, null, null,
                 LocalDate.of(2027, 1, 4), Role.EMPLOYEE));
 
+        // then: 메일로 보낸 임시 비밀번호가 응답 어디에도 없다
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(events.capture());
         String temporaryPassword = events.getAllValues().stream()
@@ -115,36 +128,46 @@ class EmployeeServicePasswordTest {
         assertThat(response.toString()).doesNotContain(temporaryPassword);
     }
 
+    // 관리자가 비밀번호를 정하거나 지우면 그 사이 본인이 로그인하지 못하고 관리자가 값을 알게 된다. 본인에게 링크만 보낸다.
     @Test
     void 관리자_초기화는_비밀번호를_바꾸지_않고_재설정_메일만_보낸다() {
+        // given: 기존 비밀번호가 있는 직원
         Employee employee = 직원("old-hash");
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
 
+        // when: 관리자가 비밀번호 초기화
         service.sendPasswordResetMail(5L);
 
+        // then: 재설정 링크만 발급되고 비밀번호는 그대로
         verify(passwordResetService).issue(employee);
         assertThat(employee.getPasswordHash()).isEqualTo("old-hash");
     }
 
+    // 변경 요구가 풀리지 않으면 첫 로그인 직원이 비밀번호를 바꾼 뒤에도 계속 변경 화면에 갇힌다.
     @Test
     void 본인_변경에_성공하면_새_비밀번호로_바뀌고_변경_요구가_풀린다() {
+        // given: 임시 비밀번호로 변경 요구 중인 직원
         Employee employee = 직원(passwordEncoder.encode("Temp#Pass123"));
         employee.requirePasswordChange();
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
 
+        // when: 규칙에 맞는 새 비밀번호(대·소문자·특수문자, 14자)로 변경
         service.changeMyPassword(5L, "Temp#Pass123", "myNewPassword!");
 
+        // then: 새 비밀번호로 바뀌고 변경 요구가 풀린다
         assertThat(passwordEncoder.matches("myNewPassword!", employee.getPasswordHash())).isTrue();
         assertThat(employee.isPasswordChangeRequired()).isFalse();
     }
 
     @Test
     void 현재_비밀번호가_틀리면_변경하지_않고_세션_만료가_아닌_400_입력_오류로_알린다() {
+        // given: 변경 요구 중인 직원
         Employee employee = 직원(passwordEncoder.encode("Temp#Pass123"));
         employee.requirePasswordChange();
         String before = employee.getPasswordHash();
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
 
+        // when & then: 틀린 현재 비밀번호 → 400 CURRENT_PASSWORD_MISMATCH, 비밀번호·변경 요구는 그대로
         // 401 이면 화면이 세션 만료로 보고 로그인 페이지로 보내 버린다
         assertThatThrownBy(() -> service.changeMyPassword(5L, "wrong", "myNewPassword!"))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
@@ -157,13 +180,16 @@ class EmployeeServicePasswordTest {
         verify(passwordResetService, never()).issue(any());
     }
 
+    // 화면에서도 막지만, API 를 직접 불러 같은 값으로 "변경"해 첫 로그인 변경 요구를 풀지 못하게 한다.
     @Test
     void 지금과_같은_비밀번호로는_바꿀_수_없어_변경_요구도_그대로_남는다() {
+        // given: 임시 비밀번호로 변경 요구 중인 직원
         Employee employee = 직원(passwordEncoder.encode("Temp#Pass123"));
         employee.requirePasswordChange();
         String before = employee.getPasswordHash();
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
 
+        // when & then: 같은 값으로 변경 시도 → 입력 오류, 변경 요구는 남는다
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "Temp#Pass123"))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
@@ -173,13 +199,16 @@ class EmployeeServicePasswordTest {
         assertThat(employee.isPasswordChangeRequired()).isTrue();
     }
 
+    // 새 비밀번호 규칙(PasswordPolicy)이 본인 변경 경로에서도 적용되는지, 규칙마다 다른 안내가 가는지 본다.
     @Test
     void 새_비밀번호가_규칙에_맞지_않으면_바꾸지_않고_이유를_알린다() {
+        // given: 변경 요구 중인 직원
         Employee employee = 직원(passwordEncoder.encode("Temp#Pass123"));
         employee.requirePasswordChange();
         String before = employee.getPasswordHash();
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
 
+        // when & then: 숫자만 8자(1종류) → 종류 부족 안내
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "12345678"))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
@@ -193,12 +222,16 @@ class EmployeeServicePasswordTest {
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "Aa1!".repeat(18) + "b"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("너무 깁니다"));
+        // then: 세 번 모두 비밀번호·변경 요구는 그대로
         assertThat(employee.getPasswordHash()).isEqualTo(before);
         assertThat(employee.isPasswordChangeRequired()).isTrue();
     }
 
+    // 로그인 상태의 화면(자리를 비운 PC 등)에서 현재 비밀번호를 무한히 대입해 알아내지 못하게 한다.
+    // 막힌 동안에는 맞는 값을 넣어도 막혀야 대입 결과를 알 수 없다.
     @Test
     void 현재_비밀번호를_다섯_번_틀리면_맞혀도_잠시_막힌다() {
+        // given: 현재 비밀번호를 다섯 번 틀린 직원
         Employee employee = 직원(passwordEncoder.encode("Temp#Pass123"));
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
         for (int i = 0; i < EmployeeService.PASSWORD_MAX_ATTEMPTS; i++) {
@@ -207,6 +240,7 @@ class EmployeeServicePasswordTest {
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CURRENT_PASSWORD_MISMATCH));
         }
 
+        // when & then: 여섯 번째는 맞는 비밀번호여도 "15분 후" 안내로 막히고 비밀번호는 그대로
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "myNewPassword!"))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
@@ -215,17 +249,21 @@ class EmployeeServicePasswordTest {
         assertThat(passwordEncoder.matches("Temp#Pass123", employee.getPasswordHash())).isTrue();
     }
 
+    // 이메일은 로그인 아이디다. 대소문자만 다른 두 계정이 생기면 로그인·비밀번호 재설정이 어느 계정인지 모호해진다.
     @Test
     void 대소문자만_다른_이메일은_같은_주소로_보고_등록하지_않는다() {
+        // given: user@company.com 이 이미 있다
         Employee 기존 = 직원("hash");
         when(employeeRepository.findAllByEmailIgnoreCase("User@Company.com")).thenReturn(List.of(기존));
 
+        // when & then: User@Company.com 등록은 EMAIL_DUPLICATED
         assertThatThrownBy(() -> service.create(new EmployeeRequests.Create("User@Company.com", "신입", null, null, null,
                 java.time.LocalDate.of(2026, 1, 2), null)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.EMAIL_DUPLICATED));
     }
 
+    /** 주어진 비밀번호 해시를 가진 직원(id 5, user@company.com)을 만든다. */
     private Employee 직원(String passwordHash) {
         Employee employee = Employee.builder()
                 .email("user@company.com")

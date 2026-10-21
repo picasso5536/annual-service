@@ -31,6 +31,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+/**
+ * 부서 관리({@link DepartmentService}): 트리 조회(인원은 하위 부서까지 합산), 생성·수정(부서장은 부서 API 로 바뀌지 않음),
+ * 이동(자기 자신·하위 부서 아래로 옮기면 고리라 거부).
+ * <p>근거: docs/policy/policy-overview.md 13장(부서와 팀장). 동시 이동은 DepartmentMoveConcurrencyIntegrationTest(SEC-M3)에서 본다.
+ */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("부서 트리 조회·생성·수정·이동")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -42,12 +47,15 @@ class DepartmentServiceTreeAndMoveTest {
 
     @InjectMocks private DepartmentService service;
 
+    /** 부서 관리 화면의 트리·평면 목록. */
     @Nested
     @DisplayName("트리 조회")
     class 트리_조회 {
 
+        // DB 는 평면 목록으로 주므로 상위 id 로 묶어 트리를 만들어야 한다. 인원이 없는 부서는 0 으로 보여야 한다.
         @Test
         void 상위_부서_아래에_하위_부서를_넣고_인원수와_팀장_이름을_붙인다() {
+            // given: 본사 › 개발팀(김팀장, 4명), 최상위 경영지원팀(0명)
             Department 본사 = department(1L, "본사", null);
             Department 개발팀 = department(2L, "개발팀", 본사);
             개발팀.assignLead(employee(20L, "김팀장"));
@@ -56,8 +64,10 @@ class DepartmentServiceTreeAndMoveTest {
             List<Object[]> counts = List.<Object[]>of(new Object[] {2L, 4L});
             when(employees.countGroupByDepartment()).thenReturn(counts);
 
+            // when: 트리 조회
             List<DepartmentResponse> tree = service.getTree();
 
+            // then: 최상위는 본사·경영지원팀, 개발팀은 본사 아래에 팀장 이름·인원 4 와 함께, 경영지원팀은 0
             assertThat(tree).extracting(DepartmentResponse::name).containsExactly("본사", "경영지원팀");
             DepartmentResponse 개발 = tree.get(0).children().get(0);
             assertThat(개발.name()).isEqualTo("개발팀");
@@ -66,8 +76,11 @@ class DepartmentServiceTreeAndMoveTest {
             assertThat(tree.get(1).memberCount()).isZero();
         }
 
+        // 정책 13장: 부서 인원은 하위 부서까지 합친 수, 마우스를 올리면 직속 인원. 손자 부서(1팀 파트)까지 더해야 하고
+        // 다른 트리(연구소)에는 더하면 안 된다. 평면 목록도 같은 합계를 써야 한다.
         @Test
         void 부서_인원은_하위_부서까지_합치고_직속_인원은_따로_준다() {
+            // given: 경영지원팀(2) › 1팀(3) › 1팀 파트(1), 경영지원팀 › 2팀(4), 따로 연구소(6)
             Department 경영지원팀 = department(1L, "경영지원팀", null);
             Department 일팀 = department(2L, "1팀", 경영지원팀);
             Department 이팀 = department(3L, "2팀", 경영지원팀);
@@ -78,8 +91,10 @@ class DepartmentServiceTreeAndMoveTest {
                     new Object[] {1L, 2L}, new Object[] {2L, 3L}, new Object[] {3L, 4L}, new Object[] {4L, 1L},
                     new Object[] {5L, 6L}));
 
+            // when: 트리 조회
             List<DepartmentResponse> tree = service.getTree();
 
+            // then: 경영지원팀 합계 10·직속 2, 1팀 합계 4·직속 3, 2팀 4, 연구소 6, 평면 목록도 같은 합계
             DepartmentResponse 경영 = tree.get(0);
             assertThat(경영.memberCount()).isEqualTo(10L); // 2 + 1팀(3 + 파트 1) + 2팀 4
             assertThat(경영.directMemberCount()).isEqualTo(2L);
@@ -89,106 +104,136 @@ class DepartmentServiceTreeAndMoveTest {
             assertThat(service.getFlat()).extracting(DepartmentResponse::memberCount).containsExactly(10L, 4L, 4L, 1L, 6L);
         }
 
+        // 상위가 목록에 없으면 트리 어디에도 붙지 못해 화면에서 부서가 사라진다. 잃어버리지 않게 최상위에 보여 준다.
         @Test
         void 상위_부서를_찾을_수_없는_부서는_최상위에_보인다() {
+            // given: 목록에 없는 상위를 가리키는 부서 하나
             Department 없는상위 = department(9L, "사라진 상위", null);
             Department 고아 = department(2L, "고아 부서", 없는상위);
             when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(고아));
             when(employees.countGroupByDepartment()).thenReturn(List.of());
 
+            // when & then: 최상위 목록에 "고아 부서"
             assertThat(service.getTree()).extracting(DepartmentResponse::name).containsExactly("고아 부서");
         }
     }
 
+    /** 부서 만들기·이름 고치기. 부서장은 사용자 관리(DepartmentLeadSync)에서만 정해진다. */
     @Nested
     @DisplayName("생성·수정")
     class 생성_수정 {
 
+        // 부서장을 부서 API 로 정하면 "부서장은 늘 그 부서 소속 팀장" 규칙이 깨진다(정책 13장).
         @Test
         void 상위_부서를_지정해_만들고_부서장은_비워_두며_정렬순서가_없으면_0으로_둔다() {
+            // given: 본사가 있다
             Department 본사 = department(1L, "본사", null);
             when(departments.findById(1L)).thenReturn(Optional.of(본사));
             when(departments.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
 
+            // when: 본사 아래에 개발팀 생성(정렬 순서 없음)
             DepartmentResponse created = service.create(new DepartmentRequests.Create("개발팀", 1L, null));
 
+            // then: 상위 본사, 부서장 없음, 정렬 순서 0
             assertThat(created.name()).isEqualTo("개발팀");
             assertThat(created.parentId()).isEqualTo(1L);
             assertThat(created.leadId()).isNull(); // 부서장은 사용자 관리에서만 정해진다
             assertThat(created.sortOrder()).isZero();
         }
 
+        // 없는 상위로 만들면 위의 "고아 부서"가 생긴다. 저장 전에 막는다.
         @Test
         void 없는_상위_부서로는_만들_수_없다() {
+            // given: 99번 부서는 없다
             when(departments.findById(99L)).thenReturn(Optional.empty());
 
+            // when & then: DEPARTMENT_NOT_FOUND, 저장하지 않는다
             assertThatThrownBy(() -> service.create(new DepartmentRequests.Create("개발팀", 99L, null)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_NOT_FOUND));
             verify(departments, never()).save(any());
         }
 
+        // 부서장이 바뀌면 자동 승인도 꺼지므로, 이름만 고쳤는데 부서장이 비면 결재·자동 승인이 함께 깨진다.
         @Test
         void 이름만_고치면_부서장과_정렬순서는_그대로_둔다() {
+            // given: 정렬 순서 3, 부서장 김팀장인 개발팀
             Department 개발팀 = new Department("개발팀", null, 3);
             ReflectionTestUtils.setField(개발팀, "id", 2L);
             개발팀.assignLead(employee(20L, "김팀장"));
             when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
 
+            // when: 이름만 플랫폼팀으로(정렬 순서 없음)
             DepartmentResponse updated = service.update(2L, new DepartmentRequests.Update("플랫폼팀", null));
 
+            // then: 이름만 바뀌고 부서장·정렬 순서는 그대로
             assertThat(updated.name()).isEqualTo("플랫폼팀");
             assertThat(updated.leadId()).isEqualTo(20L); // 부서 수정으로는 부서장이 바뀌지 않는다
             assertThat(updated.sortOrder()).isEqualTo(3);
         }
     }
 
+    /** 부서를 다른 부서 아래나 최상위로 옮기기. 고리가 생기는 이동은 DEPARTMENT_CYCLE 로 거부한다. */
     @Nested
     @DisplayName("이동")
     class 이동 {
 
+        // 고리 검사가 정상 이동까지 막지 않는지 본다(새 상위 1 은 개발팀의 하위 2·5 에 없다).
         @Test
         void 다른_부서_아래로_옮긴다() {
+            // given: 최상위 개발팀(하위 5), 최상위 본사
             Department 개발팀 = department(2L, "개발팀", null);
             Department 본사 = department(1L, "본사", null);
             when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
             when(departments.findById(1L)).thenReturn(Optional.of(본사));
             when(departments.findSubtreeIds(2L)).thenReturn(List.of(2L, 5L));
 
+            // when: 개발팀을 본사 아래로
             DepartmentResponse moved = service.move(2L, new DepartmentRequests.Move(1L));
 
+            // then: 상위가 본사
             assertThat(moved.parentId()).isEqualTo(1L);
         }
 
+        // 최상위로 빼는 이동은 고리가 생길 수 없으므로 하위 부서 조회 없이 바로 처리한다.
         @Test
         void 상위를_비우면_최상위로_뺀다() {
+            // given: 본사 › 개발팀
             Department 본사 = department(1L, "본사", null);
             Department 개발팀 = department(2L, "개발팀", 본사);
             when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
 
+            // when: 상위 없이 이동
             DepartmentResponse moved = service.move(2L, new DepartmentRequests.Move(null));
 
+            // then: 최상위가 되고 하위 부서 조회는 하지 않는다
             assertThat(moved.parentId()).isNull();
             verify(departments, never()).findSubtreeIds(any());
         }
 
+        // 자기 자신을 상위로 두면 한 칸짜리 고리가 된다(정책 13장 "부서를 자기 하위로 옮길 수 없다").
         @Test
         void 자기_자신_아래로는_옮길_수_없다() {
+            // given: 최상위 개발팀
             Department 개발팀 = department(2L, "개발팀", null);
             when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
 
+            // when & then: 개발팀 → 개발팀 아래 이동은 DEPARTMENT_CYCLE, 상위는 그대로
             assertThatThrownBy(() -> service.move(2L, new DepartmentRequests.Move(2L)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_CYCLE));
             assertThat(개발팀.getParentId()).isNull();
         }
 
+        // 손자 부서(6) 아래로 옮겨도 고리다. 바로 아래 하위만 보면 놓친다. 새 상위는 조회하기 전에 거부한다.
         @Test
         void 자기_하위_부서_아래로는_옮길_수_없다() {
+            // given: 개발팀의 하위 부서 id 가 2·5·6
             Department 개발팀 = department(2L, "개발팀", null);
             when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
             when(departments.findSubtreeIds(2L)).thenReturn(List.of(2L, 5L, 6L));
 
+            // when & then: 6 아래로 이동 → DEPARTMENT_CYCLE, 상위 그대로, 6번 부서는 조회하지 않는다
             assertThatThrownBy(() -> service.move(2L, new DepartmentRequests.Move(6L)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_CYCLE));
@@ -197,12 +242,14 @@ class DepartmentServiceTreeAndMoveTest {
         }
     }
 
+    /** 상위 부서를 가진 부서를 id 를 붙여 만든다(정렬 순서 0). */
     private static Department department(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
+    /** 부서장으로 지정할 팀장 한 명. */
     private static Employee employee(Long id, String name) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name(name)
                 .passwordHash("hash").hireDate(LocalDate.of(2024, 1, 1)).role(Role.TEAM_LEAD).build();

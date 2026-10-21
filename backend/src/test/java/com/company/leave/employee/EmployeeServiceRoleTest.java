@@ -37,6 +37,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+/**
+ * 사용자 등록·수정의 권한 제한({@link EmployeeService#create}, {@link EmployeeService#update}).
+ * <p>지키는 규칙: 권한은 한 사람당 하나, 시스템 관리자 권한은 관리 전용 계정(admin)에만 있고 누구에게도 줄 수 없다,
+ * admin 의 아이디·권한은 바꿀 수 없다, 관리자는 본인 권한을 바꿀 수 없다, 이메일을 바꾸면 쓰지 않은 재설정 링크는 무효.
+ * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 오류 분석 BUG-L13(이메일 변경 시 재설정 링크 무효,
+ * docs/developer/developer-guide.md 5장).
+ */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 권한 제한")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -53,6 +60,7 @@ class EmployeeServiceRoleTest {
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private Employee hr;
 
+    /** 인사관리자(id 11)로 로그인한 상태를 만들고, 실제 부서장 지정과 비밀번호 해시로 서비스를 만든다. */
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, encoder, events, license, sessions,
@@ -63,140 +71,188 @@ class EmployeeServiceRoleTest {
                 UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
     }
 
+    /** 다른 테스트에 로그인 상태가 남지 않게 지운다. */
     @AfterEach
     void clearContext() {
         SecurityContextHolder.clearContext();
     }
 
+    // 인사관리자가 시스템 관리자 계정을 하나 더 만들어 자기 권한을 넘어서지 못하게 한다. 잠금·저장·메일 전에 막아야 한다.
     @Test
     void 시스템_관리자_권한으로는_직원을_만들_수_없다() {
+        // given: 시스템 관리자 권한으로 등록 요청
         EmployeeRequests.Create req = new EmployeeRequests.Create("new@company.com", "신입", null, null, null,
                 LocalDate.of(2024, 1, 1), Role.SYSTEM_ADMIN);
+        // when & then: 400 SYSTEM_ADMIN_ROLE_RESTRICTED, 잠금·저장·이벤트 모두 없음
         expectError(() -> service.create(req), ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
         verify(employees, never()).save(any());
         verify(employees, never()).lockForUserCreation();
         verify(events, never()).publishEvent(any(Object.class));
     }
 
+    // 거부만 하고 이메일 등 다른 칸은 먼저 바뀌어 버리면 반쪽 수정이 된다. 검사는 어떤 변경보다 먼저여야 한다.
     @Test
     void 다른_직원에게_시스템_관리자_권한을_줄_수_없고_정보도_바뀌지_않는다() {
+        // given: 사원 한 명
         Employee target = employee(20L, false, Role.EMPLOYEE);
         when(employees.findById(20L)).thenReturn(Optional.of(target));
+        // when & then: 이메일과 함께 시스템 관리자 권한으로 수정 → 400, 이메일·권한 모두 그대로
         expectError(() -> service.update(hr.getId(), 20L, update(Role.SYSTEM_ADMIN)),
                 ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
         assertThat(target.getEmail()).isEqualTo("user20@company.com");
         assertThat(target.getRole()).isEqualTo(Role.EMPLOYEE);
     }
 
+    // 인사관리자가 자기 권한을 시스템 관리자로 올리는 길을 막는다. 본인 권한 변경 금지보다 먼저 이 제한으로 거부된다.
     @Test
     void 인사관리자는_자신에게_시스템_관리자_권한을_줄_수_없다() {
+        // given: 로그인한 인사관리자 본인
         when(employees.findById(hr.getId())).thenReturn(Optional.of(hr));
+        // when & then: 본인을 시스템 관리자로 수정 → SYSTEM_ADMIN_ROLE_RESTRICTED, 권한 그대로
         expectError(() -> service.update(hr.getId(), hr.getId(), update(Role.SYSTEM_ADMIN)),
                 ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
         assertThat(hr.getRole()).isEqualTo(Role.HR_ADMIN);
     }
 
+    // admin 의 권한이 낮아지면 시스템 관리자가 아무도 없게 된다. 어느 아래 권한으로도 바꿀 수 없어야 한다.
     @Test
     void 관리_전용_계정은_직원_수정으로_권한을_바꿀_수_없다() {
+        // given: 관리 전용 계정
         Employee admin = employee(1L, true, Role.SYSTEM_ADMIN);
         when(employees.findById(1L)).thenReturn(Optional.of(admin));
+        // when & then: 인사관리자·팀장·사원 어느 것으로 바꿔도 SYSTEM_ACCOUNT_ROLE_IMMUTABLE, 권한 그대로
         for (Role role : java.util.List.of(Role.HR_ADMIN, Role.TEAM_LEAD, Role.EMPLOYEE)) {
             expectError(() -> service.update(hr.getId(), 1L, update(role)), ErrorCode.SYSTEM_ACCOUNT_ROLE_IMMUTABLE);
         }
         assertThat(admin.getRole()).isEqualTo(Role.SYSTEM_ADMIN);
     }
 
+    // admin 수정 요청에 이메일·권한이 비어 오든 지금 값 그대로 오든, 오류 없이 나머지 칸만 고쳐져야 한다.
     @Test
     void 관리_전용_계정은_아이디와_권한은_그대로_두고_이름_입사일을_고칠_수_있다() {
+        // given: 관리 전용 계정
         Employee admin = employee(1L, true, Role.SYSTEM_ADMIN);
         String loginId = admin.getEmail();
         when(employees.findById(1L)).thenReturn(Optional.of(admin));
 
+        // when: 이메일·권한을 비운 수정, 이어서 권한을 지금 값 그대로 보낸 수정
         service.update(hr.getId(), 1L, new EmployeeRequests.Update(null, "시스템관리자(테스트)", null, null, null,
                 LocalDate.of(2023, 10, 6), null));
         service.update(hr.getId(), 1L, new EmployeeRequests.Update(null, "시스템관리자", null, null, null,
                 LocalDate.of(2023, 10, 6), Role.SYSTEM_ADMIN));
 
+        // then: 이름·입사일만 바뀌고 아이디·권한은 그대로
         assertThat(admin.getName()).isEqualTo("시스템관리자");
         assertThat(admin.getHireDate()).isEqualTo(LocalDate.of(2023, 10, 6));
         assertThat(admin.getEmail()).isEqualTo(loginId);
         assertThat(admin.getRole()).isEqualTo(Role.SYSTEM_ADMIN);
     }
 
+    // 이메일을 비워도 되는 것은 admin 뿐이다. 직원 이메일은 로그인 아이디라 비면 로그인할 수 없다.
     @Test
     void 일반_직원은_이메일을_비우면_고칠_수_없다() {
+        // given: 사원 한 명
         Employee user = employee(2L, false, Role.EMPLOYEE);
         when(employees.findById(2L)).thenReturn(Optional.of(user));
 
+        // when & then: 공백 이메일로 수정 → 400 INVALID_INPUT
         expectError(() -> service.update(hr.getId(), 2L, new EmployeeRequests.Update(" ", "수정", null, null, null,
                 LocalDate.of(2024, 1, 1), Role.EMPLOYEE)), ErrorCode.INVALID_INPUT);
     }
 
+    // admin 은 이메일이 없어 재설정 메일을 받을 수 없으므로, 로그인해서 직접 바꾸는 길이 꼭 열려 있어야 한다.
     @Test
     void 관리_전용_계정도_자기_비밀번호는_바꿀_수_있다() {
+        // given: 임시 비밀번호(변경 요구 중)인 관리 전용 계정
         Employee admin = employee(1L, true, Role.SYSTEM_ADMIN);
         admin.setTemporaryPassword(encoder.encode("old-password"));
         when(employees.findById(1L)).thenReturn(Optional.of(admin));
+        // when: 본인 비밀번호 변경
         service.changeMyPassword(1L, "old-password", "new-password");
+        // then: 새 비밀번호로 바뀌고 변경 요구가 풀리며 권한은 그대로
         assertThat(encoder.matches("new-password", admin.getPasswordHash())).isTrue();
         assertThat(admin.isPasswordChangeRequired()).isFalse();
         assertThat(admin.getRole()).isEqualTo(Role.SYSTEM_ADMIN);
     }
 
+    // 제한이 너무 넓어 정상적인 권한 변경까지 막지 않는지 확인한다.
     @Test
     void 일반_권한은_하나로_바꿀_수_있다() {
+        // given: 사원 한 명
         Employee target = employee(20L, false, Role.EMPLOYEE);
         when(employees.findById(20L)).thenReturn(Optional.of(target));
+        // when: 인사관리자로 수정
         service.update(hr.getId(), 20L, update(Role.HR_ADMIN));
+        // then: 권한이 인사관리자 하나
         assertThat(target.getRole()).isEqualTo(Role.HR_ADMIN);
     }
 
+    // 실수로 자기 관리 권한을 잃지 않게 한다(정책 14장). 같은 권한을 그대로 보내는 일반 수정은 막으면 안 된다.
     @Test
     void 인사관리자는_본인의_권한을_바꿀_수_없지만_다른_정보는_고칠_수_있다() {
+        // given: 로그인한 인사관리자 본인
         when(employees.findById(hr.getId())).thenReturn(Optional.of(hr));
 
+        // when & then: 팀장·사원으로 낮추면 SELF_ROLE_CHANGE_NOT_ALLOWED, 권한 그대로
         for (Role lower : java.util.List.of(Role.TEAM_LEAD, Role.EMPLOYEE)) {
             expectError(() -> service.update(hr.getId(), hr.getId(), update(lower)), ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
         }
         assertThat(hr.getRole()).isEqualTo(Role.HR_ADMIN);
 
+        // when: 같은 권한으로 이름 등만 수정
         service.update(hr.getId(), hr.getId(), update(Role.HR_ADMIN));
+        // then: 이름은 바뀌고 권한은 그대로
         assertThat(hr.getName()).isEqualTo("수정");
         assertThat(hr.getRole()).isEqualTo(Role.HR_ADMIN);
     }
 
+    // 오류 분석 BUG-L13: 예전 주소로 간 링크가 30분 동안 살아 있으면, 그 주소를 가진 다른 사람이 비밀번호를 바꿀 수 있었다.
     @Test
     void 이메일을_바꾸면_아직_쓰지_않은_재설정_링크를_무효로_한다() {
+        // given: user20@company.com 사원
         Employee target = employee(20L, false, Role.EMPLOYEE);
         when(employees.findById(20L)).thenReturn(Optional.of(target));
 
+        // when: changed@company.com 으로 수정
         service.update(hr.getId(), 20L, update(Role.EMPLOYEE));
 
+        // then: 이메일이 바뀌고 쓰지 않은 재설정 링크를 지운다
         assertThat(target.getEmail()).isEqualTo("changed@company.com");
         verify(resets).revokeUnused(20L);
     }
 
+    // 이름만 고쳐도 링크가 지워지면, 재설정 메일을 받은 직원이 그 사이 관리자 수정 한 번에 링크를 잃는다.
     @Test
     void 이메일이_그대로면_재설정_링크는_그대로_둔다() {
+        // given: user20@company.com 사원
         Employee target = employee(20L, false, Role.EMPLOYEE);
         when(employees.findById(20L)).thenReturn(Optional.of(target));
 
+        // when: 같은 이메일로 이름만 수정
         service.update(hr.getId(), 20L, new EmployeeRequests.Update("user20@company.com", "수정", null, null, null,
                 LocalDate.of(2024, 1, 1), Role.EMPLOYEE));
 
+        // then: 링크 무효화를 부르지 않는다
         verify(resets, never()).revokeUnused(any());
     }
 
+    // 권한이 없는 직원이 생기면 어떤 화면도 쓸 수 없다. 비우면 가장 낮은 사원으로 본다.
     @Test
     void 권한을_비우면_사원이다() {
+        // given: 팀장 한 명
         Employee target = employee(20L, false, Role.TEAM_LEAD);
         when(employees.findById(20L)).thenReturn(Optional.of(target));
+        // when: 권한을 비워 수정
         service.update(hr.getId(), 20L, update(null));
+        // then: 사원
         assertThat(target.getRole()).isEqualTo(Role.EMPLOYEE);
     }
 
+    // 결재할 팀장이 위로 끝까지 없으면 결재 요청은 인사관리자 전원에게 간다(정책 6장). 시스템 관리자도 HR 과 같은 결재자다.
     @Test
     void 전사_결재자는_재직_중인_인사관리자와_시스템_관리자다() {
+        // given: 재직 중인 인사관리자·시스템 관리자 조회 결과 1, 11
+        // when & then: 그대로 돌려주고, 조회 조건이 두 권한과 재직 상태다
         when(employees.findIdsByAnyRoleAndStatus(Set.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN),
                 com.company.leave.employee.domain.EmployeeStatus.ACTIVE)).thenReturn(java.util.List.of(1L, 11L));
         assertThat(service.activeAdminIds()).containsExactly(1L, 11L);
@@ -204,11 +260,13 @@ class EmployeeServiceRoleTest {
                 com.company.leave.employee.domain.EmployeeStatus.ACTIVE);
     }
 
+    /** 이메일을 changed@company.com, 이름을 "수정"으로 바꾸고 권한만 고르는 수정 요청. */
     private EmployeeRequests.Update update(Role role) {
         return new EmployeeRequests.Update("changed@company.com", "수정", null, null, null,
                 LocalDate.of(2024, 1, 1), role);
     }
 
+    /** user{id}@company.com 직원. system 이 true 면 관리 전용 계정. */
     private Employee employee(Long id, boolean system, Role role) {
         Employee e = Employee.builder().email("user" + id + "@company.com").name("직원")
                 .passwordHash("hash").hireDate(LocalDate.of(2024, 1, 1)).systemAccount(system).role(role).build();
@@ -216,6 +274,7 @@ class EmployeeServiceRoleTest {
         return e;
     }
 
+    /** 주어진 오류 코드로 실패하고, 그 코드가 400(사용자가 고칠 입력 오류)인지 확인한다. */
     private void expectError(Runnable operation, ErrorCode code) {
         assertThatThrownBy(operation::run).isInstanceOfSatisfying(BusinessException.class, ex -> {
             assertThat(ex.getErrorCode()).isEqualTo(code);
