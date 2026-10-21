@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Save } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Bot, ChevronRight, Save } from "lucide-react";
 import { automationApi, type AutomationJob, type AutomationJobState } from "@/api/policy";
 import { extractErrorMessage } from "@/api/client";
 import QueryError from "@/components/QueryError";
@@ -17,6 +18,14 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 
 const MONTHS = [6, 5, 4, 3, 2, 1];
+
+/** 자동 작업 줄을 누르면 그 작업을 설정·확인하는 정책 탭으로(2026-10-21 사용자 요청). 연차 부여는 연차 정책 탭 */
+const JOB_TAB: Record<string, { tab: string; label: string }> = {
+  "holiday-sync": { tab: "holidays", label: "공휴일" },
+  "leave-grant": { tab: "policy", label: "연차 정책" },
+  "promotion-auto": { tab: "promotion", label: "촉진 · 미사용" },
+  "backup-auto": { tab: "backup", label: "백업" },
+};
 
 const STATE_LABEL: Record<AutomationJobState, { text: string; variant: "secondary" | "success" | "outline" | "warning" }> = {
   ALWAYS: { text: "항상 실행", variant: "secondary" },
@@ -238,11 +247,20 @@ function PromotionAutomation({
 }
 
 function JobList({ jobs }: { jobs: AutomationJob[] }) {
+  const [, setParams] = useSearchParams();
+  const open = (key: string) => {
+    const target = JOB_TAB[key];
+    if (!target) return;
+    setParams(target.tab === "policy" ? {} : { tab: target.tab });
+    window.scrollTo({ top: 0 });
+  };
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">자동 작업 목록</CardTitle>
-        <p className="text-sm text-muted-foreground">서버가 정해진 시각에 스스로 실행하는 작업과 마지막 실행 결과입니다.</p>
+        <p className="text-sm text-muted-foreground">
+          서버가 정해진 시각에 스스로 실행하는 작업과 마지막 실행 결과입니다. 줄을 누르면 그 작업의 탭으로 이동합니다.
+        </p>
       </CardHeader>
       <CardContent className="p-0">
         <Table>
@@ -256,9 +274,21 @@ function JobList({ jobs }: { jobs: AutomationJob[] }) {
           </TableHeader>
           <TableBody>
             {jobs.map((j) => (
-              <TableRow key={j.key}>
+              <TableRow
+                key={j.key}
+                className={cn(JOB_TAB[j.key] && "cursor-pointer")}
+                title={JOB_TAB[j.key] ? `${JOB_TAB[j.key].label} 탭으로 이동` : undefined}
+                tabIndex={JOB_TAB[j.key] ? 0 : undefined}
+                onClick={() => open(j.key)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") open(j.key);
+                }}
+              >
                 <TableCell>
-                  <p className="font-medium">{j.name}</p>
+                  <p className="flex items-center gap-1 font-medium">
+                    {j.name}
+                    {JOB_TAB[j.key] && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                  </p>
                   <p className={cn("text-xs text-muted-foreground", TABLE_WRAP_TEXT)}>{j.description}</p>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{j.schedule}</TableCell>
