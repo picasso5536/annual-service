@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
-import { AlertTriangle, CalendarRange, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
+import { AlertTriangle, CalendarRange, FileText, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
 import {
   automationApi,
   policyApi,
@@ -23,6 +23,7 @@ import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort, type SortValue } from "@/lib/useTableSort";
 import { useServerForm } from "@/lib/useServerForm";
 import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
+import { policyTabMeta } from "./policyNav";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
 import { Button } from "@/components/ui/button";
@@ -93,12 +94,17 @@ export default function PolicyPage() {
     );
   return (
     <div className="space-y-6">
-      <div>
+      {/* 1280px 미만: 화면 제목 + 가로 탭. 그 이상: 탭 목록은 두 번째 사이드바(PolicySideNav)라 고른 탭 이름·설명을 제목으로 */}
+      <div className="xl:hidden">
         <h1 className="text-2xl font-bold">정책 · 휴가종류</h1>
         <p className="text-sm text-muted-foreground">연차 운영 정책과 휴가 종류를 설정합니다.</p>
       </div>
+      <div className="hidden xl:block">
+        <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
+        <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
+      </div>
       <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList className="flex-wrap h-auto">
+        <TabsList className="h-auto flex-wrap xl:hidden">
           {POLICY_TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
@@ -185,9 +191,11 @@ function PolicyTab() {
     return <p className="text-sm text-muted-foreground">불러오는 중…</p>;
   }
 
-  // 한 상자 안에 분류(부여 기준 · 사용 규칙 · 근속 가산 · 사용 통제)를 위에서 아래로 늘어놓고 가로줄로 나눈다
+  // 한 상자 안에 분류(부여 기준 · 사용 규칙 · 근속 가산 · 사용 통제)를 위에서 아래로 늘어놓고 가로줄로 나눈다.
+  // 아주 넓은 화면(1536px 이상)은 오른쪽에 저장된 정책 요약, 그보다 좁으면 요약이 입력 아래로(2026-10-21 사용자 요청)
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="grid gap-6 2xl:grid-cols-[minmax(0,48rem)_minmax(18rem,22rem)] 2xl:items-start">
+    <div className="min-w-0 space-y-4">
       {changedElsewhere && <ChangedElsewhereNotice onReload={reload} />}
       <Card>
         <CardContent className="pt-6">
@@ -396,10 +404,76 @@ function PolicyTab() {
         </Button>
       </div>
     </div>
+    {data && <PolicySummary policy={data} />}
+    </div>
   );
 }
 
-const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const GRANT_BASIS_SUMMARY: Record<GrantBasis, { main: string; sub: string }> = {
+  HIRE_DATE: { main: "입사일 기준", sub: "(근로기준법 원칙)" },
+  FISCAL_YEAR: { main: "회계연도 기준", sub: "(일괄 부여)" },
+};
+
+/**
+ * 정책 요약: 저장된(서버) 정책의 주요 값. 고치는 중인 값은 저장해야 바뀐다(2026-10-21 사용자 결정).
+ * 넓은 화면은 오른쪽에 붙어 스크롤해도 보이고, 좁으면 입력 아래에 온다.
+ */
+function PolicySummary({ policy }: { policy: Policy }) {
+  const basis = GRANT_BASIS_SUMMARY[policy.grantBasis];
+  const days = (n: number) => `${formatDays(n)}일`;
+  const rows: { label: string; value: React.ReactNode; on?: boolean }[] = [
+    {
+      label: "부여 기준",
+      value: (
+        <span className="text-center leading-tight">
+          {basis.main}
+          <span className="block text-xs text-muted-foreground">{basis.sub}</span>
+        </span>
+      ),
+    },
+    { label: "기본 연차(1년 이상)", value: days(policy.baseAnnualDays) },
+    { label: "상한(최대 연차)", value: days(policy.maxAnnualDays) },
+    { label: "가산 주기", value: `${policy.seniorityStepYears}년` },
+    { label: "가산량", value: days(policy.seniorityIncrementDays) },
+    { label: "반차 사용 허용", value: null, on: policy.halfDayEnabled },
+    { label: "시간차 사용", value: null, on: policy.hourlyEnabled },
+    { label: "마이너스 연차 허용", value: null, on: policy.allowNegative },
+    { label: "다음 연차 기간 예약 허용", value: null, on: policy.nextPeriodReservationEnabled },
+  ];
+  return (
+    <Card className="max-w-3xl 2xl:sticky 2xl:top-24 2xl:max-w-none">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <FileText className="h-5 w-5 text-primary" /> 정책 요약
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">현재 설정된 연차 정책의 주요 내용을 요약합니다.</p>
+      </CardHeader>
+      <CardContent>
+        <dl className="divide-y border-t">
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+              <dt>{r.label}</dt>
+              <dd
+                className={cn(
+                  "shrink-0 rounded-md px-2.5 py-1 text-sm",
+                  r.on === undefined
+                    ? "bg-muted"
+                    : r.on
+                      ? "bg-primary/10 font-medium text-primary"
+                      : "bg-muted text-muted-foreground",
+                )}
+              >
+                {r.on === undefined ? r.value : r.on ? "사용함" : "사용 안 함"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+const HOURS =Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
 
 /**

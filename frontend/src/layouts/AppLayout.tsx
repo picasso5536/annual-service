@@ -51,6 +51,7 @@ import LicenseBanner from "@/features/license/LicenseBanner";
 import ForcePasswordChangeDialog from "@/features/auth/ForcePasswordChangeDialog";
 import IdleLogoutWarning, { SessionTimer } from "@/components/IdleLogoutWarning";
 import { useUnsavedChangesStore } from "@/store/unsavedChanges";
+import { PolicySideNav } from "@/features/policy/policyNav";
 
 interface NavItem {
   to: string;
@@ -86,6 +87,8 @@ export default function AppLayout() {
 
   // 관리 전용 계정도 테스트용으로 휴가를 쓸 수 있어 "내 휴가" 메뉴를 보여 준다
   const visibleNav = NAV.filter((n) => !n.roles || hasAnyRole(...n.roles));
+  const { pathname } = useLocation();
+  const policySideNav = pathname === "/admin/policy";
 
   const onLogout = async () => {
     // 저장 안 한 설정이 있으면 로그아웃(세션 종료) 전에 묻는다: 로그아웃 뒤에는 저장할 수 없다
@@ -136,8 +139,11 @@ export default function AppLayout() {
         </div>
       )}
 
+      {/* 정책 · 휴가종류는 넓은 화면에서 메뉴 오른쪽에 탭 목록(두 번째 사이드바)을 둔다 */}
+      {policySideNav && <PolicySideNav />}
+
       {/* Main */}
-      <div className="lg:pl-64">
+      <div className={cn("lg:pl-64", policySideNav && "xl:pl-[30rem]")}>
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur lg:px-8">
           <Button
             variant="ghost"
