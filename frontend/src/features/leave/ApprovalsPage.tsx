@@ -241,13 +241,15 @@ export default function ApprovalsPage() {
                         </TableCell>
                         {/* 버튼은 각자 단계(승인 창·반려 사유)로 바로 연다: 줄 클릭으로 번지지 않게 */}
                         <TableCell onClick={(e) => e.stopPropagation()}>
+                          {/* 두 버튼은 같은 너비: "승인"과 "취소 승인", "반려"와 "취소 반려"가 줄마다 들쭉날쭉하지 않게(2026-10-21 사용자 요청) */}
                           <div className="flex justify-end gap-1">
-                            <Button size="sm" onClick={() => setDeciding({ req: r, step: "review" })}>
+                            <Button size="sm" className="w-[6.5rem]" onClick={() => setDeciding({ req: r, step: "review" })}>
                               <Check className="h-4 w-4" /> {isCancelRequest(r) ? "취소 승인" : "승인"}
                             </Button>
                             <Button
                               size="sm"
                               variant="outline"
+                              className="w-[6.5rem]"
                               onClick={() => setDeciding({ req: r, step: "reject" })}
                             >
                               <X className="h-4 w-4" /> {isCancelRequest(r) ? "취소 반려" : "반려"}
