@@ -45,5 +45,8 @@ export function useTableSort<T, K extends string>(rows: T[], accessors: Record<K
   const toggle = (key: K) =>
     setSort((s) => (s?.key !== key ? { key, dir: "asc" } : s.dir === "asc" ? { key, dir: "desc" } : null));
 
-  return { sorted, sort, toggle };
+  /** 정렬을 풀어 원래 순서(서버 순서)로 */
+  const clear = () => setSort(null);
+
+  return { sorted, sort, toggle, clear };
 }

@@ -172,9 +172,9 @@ class SystemAdminManagementAccessTest {
 
     @Test
     void 시스템_관리자는_감사_로그를_볼_수_있다() throws Exception {
-        when(audit.search(isNull(), any())).thenReturn(Page.empty(PageRequest.of(0, 30)));
+        when(audit.search(isNull(), any(), eq(false))).thenReturn(Page.empty(PageRequest.of(0, 30)));
         mvc.perform(get("/api/audit-logs")).andExpect(status().isOk());
-        verify(audit).search(isNull(), any());
+        verify(audit).search(isNull(), any(), eq(false));
     }
 
     @Test

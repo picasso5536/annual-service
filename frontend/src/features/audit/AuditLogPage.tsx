@@ -25,17 +25,19 @@ export default function AuditLogPage() {
   const [keyword, setKeyword] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  // 시간 순서는 불러온 페이지 안이 아니라 전체 기록에서 정한다(서버가 정렬해 페이지를 나눈다). 기본 최신순
+  const [timeOrder, setTimeOrder] = useState<"asc" | "desc">("desc");
 
   const { data, isLoading } = useQuery({
-    queryKey: ["auditLogs", { search, page }],
-    queryFn: () => auditApi.list(search, page, 30),
+    queryKey: ["auditLogs", { search, page, timeOrder }],
+    queryFn: () => auditApi.list(search, page, 30, timeOrder),
   });
   useArrowKeyNavigation({
     onPrev: page > 0 ? () => setPage((p) => p - 1) : null,
     onNext: data && page + 1 < data.totalPages ? () => setPage((p) => p + 1) : null,
   });
-  // 서버가 최신순으로 페이지를 나눠 주므로 정렬은 지금 페이지 안에서만 한다
-  const { sorted, sort, toggle } = useTableSort(data?.content ?? [], {
+  // 시간 말고 다른 칸의 정렬은 지금 페이지 안에서만 한다
+  const { sorted, sort: pageSort, toggle: togglePageSort, clear: clearPageSort } = useTableSort(data?.content ?? [], {
     time: (a) => a.createdAt,
     actor: (a) => a.actorName,
     action: (a) => a.actionLabel,
@@ -43,6 +45,20 @@ export default function AuditLogPage() {
     result: (a) => a.success,
     detail: (a) => a.detail,
   });
+
+  // 시간 칸을 누르면 전체 기록의 순서를 최신순 ↔ 오래된 순으로 바꿔 첫 페이지부터 다시 불러온다
+  type SortKey = "time" | "actor" | "action" | "entity" | "result" | "detail";
+  const sort = pageSort ?? { key: "time" as SortKey, dir: timeOrder };
+  const toggle = (key: SortKey) => {
+    if (key !== "time") {
+      togglePageSort(key);
+      return;
+    }
+    clearPageSort();
+    if (pageSort) return; // 다른 칸 정렬을 풀고 지금 시간 순서(서버 순서)로 돌아온다
+    setTimeOrder(timeOrder === "desc" ? "asc" : "desc");
+    setPage(0);
+  };
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();

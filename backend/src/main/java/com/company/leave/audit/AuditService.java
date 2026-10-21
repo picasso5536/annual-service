@@ -91,8 +91,18 @@ public class AuditService {
      */
     @Transactional(readOnly = true)
     public Page<AuditLogResponse> search(String keyword, Pageable pageable) {
-        Pageable newestFirst = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
-                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
-        return auditLogRepository.findAll(AuditLogSearch.of(keyword), newestFirst).map(AuditLogResponse::from);
+        return search(keyword, pageable, false);
+    }
+
+    /**
+     * 이벤트 로그 검색. 시간 순서는 불러온 페이지 안이 아니라 전체 기록에서 정한다(2026-10-21 사용자 요청):
+     * oldestFirst 면 오래된 순, 아니면 최신순으로 정렬한 뒤 페이지를 나눈다. 같은 시각은 id 로 같은 방향.
+     */
+    @Transactional(readOnly = true)
+    public Page<AuditLogResponse> search(String keyword, Pageable pageable, boolean oldestFirst) {
+        Sort.Direction dir = oldestFirst ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                Sort.by(dir, "createdAt").and(Sort.by(dir, "id")));
+        return auditLogRepository.findAll(AuditLogSearch.of(keyword), ordered).map(AuditLogResponse::from);
     }
 }

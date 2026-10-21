@@ -24,13 +24,15 @@ public class AuditController {
         this.auditService = auditService;
     }
 
-    @Operation(summary = "이벤트 로그 목록 (검색/페이지)")
+    @Operation(summary = "이벤트 로그 목록 (검색/페이지)",
+            description = "order=asc 면 오래된 순, 그 밖(기본 desc)은 최신순. 전체 기록을 그 순서로 정렬한 뒤 페이지를 나눈다.")
     @GetMapping
     public ApiResponse<PageResponse<AuditLogResponse>> list(
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "30") int size) {
+            @RequestParam(defaultValue = "30") int size,
+            @RequestParam(defaultValue = "desc") String order) {
         return ApiResponse.ok(PageResponse.from(auditService.search(keyword,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)))));
+                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)), "asc".equalsIgnoreCase(order))));
     }
 }

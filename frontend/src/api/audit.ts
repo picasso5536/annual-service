@@ -17,8 +17,9 @@ export interface AuditLog {
 }
 
 export const auditApi = {
-  list: (keyword: string, page = 0, size = 30) =>
+  /** order: 전체 기록의 시간 순서(asc 오래된 순, desc 최신순). 정렬한 뒤 페이지를 나눈다 */
+  list: (keyword: string, page = 0, size = 30, order: "asc" | "desc" = "desc") =>
     unwrap<Page<AuditLog>>(
-      api.get("/audit-logs", { params: { keyword: keyword || undefined, page, size } }),
+      api.get("/audit-logs", { params: { keyword: keyword || undefined, page, size, order } }),
     ),
 };

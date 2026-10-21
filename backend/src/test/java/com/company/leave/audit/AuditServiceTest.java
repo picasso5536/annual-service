@@ -158,6 +158,20 @@ class AuditServiceTest {
         assertThat(r.entityLabel()).isEqualTo("휴가 신청");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void 오래된_순을_고르면_전체_기록을_시간_오름차순으로_정렬한_뒤_페이지를_나눈다() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+
+        service.search(null, PageRequest.of(1, 30), true);
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findAll(any(Specification.class), pageable.capture());
+        assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(pageable.getValue().getSort())
+                .isEqualTo(Sort.by(Sort.Direction.ASC, "createdAt").and(Sort.by(Sort.Direction.ASC, "id")));
+    }
+
     // --- helpers ---
 
     private static void 로그인(Long id, String name) {
