@@ -71,7 +71,7 @@ const NAV: NavItem[] = [
   { to: "/team", label: "팀", icon: UsersRound, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
   { to: "/admin/employees", label: "사용자 관리", icon: Users, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  { to: "/admin/policy", label: "정책 · 휴가종류", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  { to: "/admin/policy", label: "시스템 설정", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/settings", label: "개인 설정", icon: UserCog, group: "account" },
@@ -139,7 +139,7 @@ export default function AppLayout() {
         </div>
       )}
 
-      {/* 정책 · 휴가종류는 넓은 화면에서 메뉴 오른쪽에 탭 목록(두 번째 사이드바)을 둔다 */}
+      {/* 시스템 설정은 넓은 화면에서 메뉴 오른쪽에 탭 목록(두 번째 사이드바)을 둔다 */}
       {policySideNav && <PolicySideNav />}
 
       {/* Main */}
@@ -337,7 +337,7 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
 };
 
 /**
- * 상단 왼쪽의 현재 위치: "정책 · 휴가종류 > 연차 정책". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
+ * 상단 왼쪽의 현재 위치: "시스템 설정 > 연차 정책". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
  * 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
  */
 function Breadcrumb() {

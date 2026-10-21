@@ -65,7 +65,7 @@ export function BlackoutEntryPanel({ spans, variant = "floating", hidden, onChan
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            이 기간에는 연차를 신청할 수 없습니다. 겹치는 기존 휴가는 정책(연차 정책 › 사용 통제)대로 처리하며, 저장 전에
+            이 기간에는 연차를 신청할 수 없습니다. 겹치는 기존 휴가는 시스템 설정(연차 정책 › 사용 통제)대로 처리하며, 저장 전에
             명단을 보여 드립니다.
           </p>
         </div>

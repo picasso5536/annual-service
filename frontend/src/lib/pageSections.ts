@@ -1,5 +1,5 @@
 /**
- * 탭(보기)이 있는 화면의 탭 이름. 화면의 탭과 상단 위치 표시("정책 · 휴가종류 > 연차 정책")가 같이 쓴다.
+ * 탭(보기)이 있는 화면의 탭 이름. 화면의 탭과 상단 위치 표시("시스템 설정 > 연차 정책")가 같이 쓴다.
  * 탭은 주소의 검색어로 고른다(?tab=, 캘린더는 ?view=). 첫 항목이 기본 탭이다.
  */
 export interface PageSection {
@@ -7,7 +7,7 @@ export interface PageSection {
   label: string;
 }
 
-/** 정책 · 휴가종류(/admin/policy?tab=) */
+/** 시스템 설정(/admin/policy?tab=) */
 export const POLICY_TABS: PageSection[] = [
   { value: "policy", label: "연차 정책" },
   { value: "types", label: "휴가 종류" },

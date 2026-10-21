@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
 import { cn } from "@/lib/utils";
 
-/** 정책 · 휴가종류 각 탭의 아이콘과 설명(넓은 화면의 두 번째 사이드바·탭 제목). 순서·이름은 POLICY_TABS */
+/** 시스템 설정 각 탭의 아이콘과 설명(넓은 화면의 두 번째 사이드바·탭 제목). 순서·이름은 POLICY_TABS */
 const POLICY_TAB_META: Record<string, { icon: LucideIcon; description: string }> = {
   policy: { icon: FileText, description: "연차 운영 정책과 부여 기준, 사용 규칙을 설정합니다." },
   types: { icon: Tag, description: "휴가 종류의 단위·차감 방식·색을 관리합니다." },
@@ -25,7 +25,7 @@ function tabHref(value: string) {
 }
 
 /**
- * 정책 · 휴가종류의 두 번째 사이드바(1280px 이상, 메뉴 바로 오른쪽). 그보다 좁으면 화면 안의 가로 탭을 쓴다:
+ * 시스템 설정의 두 번째 사이드바(1280px 이상, 메뉴 바로 오른쪽). 그보다 좁으면 화면 안의 가로 탭을 쓴다:
  * 노트북 폭(1024px)에서 두 사이드바를 함께 두면 표가 너무 좁아진다
  * (2026-10-21 사용자 요청: 이중 사이드바는 이 화면만).
  */
@@ -36,9 +36,9 @@ export function PolicySideNav() {
     // 바탕은 메뉴(흰색)와 구분되는 아주 옅은 파랑 #FAFBFF(2026-10-21 사용자 요청)
     <aside className="fixed inset-y-0 left-64 z-20 hidden w-56 flex-col border-r bg-[#FAFBFF] xl:flex">
       <div className="flex h-16 items-center px-5">
-        <p className="text-base font-bold">정책 · 휴가종류</p>
+        <p className="text-base font-bold">시스템 설정</p>
       </div>
-      <nav aria-label="정책 · 휴가종류" className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
+      <nav aria-label="시스템 설정" className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
         {POLICY_TABS.map((t) => {
           const Icon = policyTabMeta(t.value).icon;
           const active = t.value === current;
