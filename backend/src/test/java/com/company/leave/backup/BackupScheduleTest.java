@@ -82,10 +82,11 @@ class BackupScheduleTest {
         // given: 1만 자가 넘는 시 칸
         String longHour = "1" + ",1".repeat(5000);
 
-        // when & then: 해석하지 않고 100자 안내, 91자짜리는 길이 때문에 막히지 않는다
+        // when & then: 해석하지 않고 100자 안내, 100자 안의 올바른 실행 시각(91자, 매일 01:00·02:00)은 문제없이 받는다
         assertThat(s("0 0 " + longHour + " * * *").problem(NOW)).isEqualTo("실행 시각은 100자까지 입력할 수 있습니다.");
         String within = "0 0 " + "1,".repeat(40) + "2 * * *"; // 91자
-        assertThat(s(within).problem(NOW)).satisfiesAnyOf(p -> assertThat(p).isNull(), p -> assertThat(p).doesNotContain("100자"));
+        assertThat(within).hasSize(91);
+        assertThat(s(within).problem(NOW)).isNull();
     }
 
     // 12의 약수가 아니면(예: 5개월마다) 해가 바뀔 때 간격이 어긋나 "N개월마다"라는 설명이 틀리게 된다.

@@ -127,21 +127,6 @@ class CalendarServiceAuthorizationTest {
             verify(events, never()).save(any());
         }
 
-        // 등록만 막고 수정을 열어 두면 기존 일정을 개인 일정으로 바꿔 같은 문제가 생긴다(BUG-L11)
-        @Test
-        void 등록된_일정을_개인_일정으로_바꿀_수_없다() {
-            // given: 인사관리자가 만든 부서 3의 일정
-            CalendarEvent 부서일정 = adminEvent(1L, HR, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(부서일정));
-
-            // when & then: 개인 일정으로 수정하면 INVALID_INPUT
-            assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.PERSONAL, null), user(HR, Role.HR_ADMIN)))
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
-            // then: 일정은 부서 일정 그대로다
-            assertThat(부서일정.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
-        }
-
         // 부서 없는 부서 일정은 아무에게도 보이지 않는다. 관리자라도 입력 오류로 막는다
         @Test
         void 부서를_고르지_않은_부서_일정은_등록할_수_없다() {
@@ -300,6 +285,21 @@ class CalendarServiceAuthorizationTest {
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
             // then: 부서는 3 그대로다
             assertThat(내일정.getDepartmentId()).isEqualTo(3L);
+        }
+
+        // 개인 일정 등록만 막고 수정을 열어 두면 기존 일정을 개인 일정으로 바꿔 같은 문제가 생긴다(BUG-L11)
+        @Test
+        void 등록된_일정을_개인_일정으로_바꿀_수_없다() {
+            // given: 인사관리자가 만든 부서 3의 일정
+            CalendarEvent 부서일정 = adminEvent(1L, HR, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(부서일정));
+
+            // when & then: 개인 일정으로 수정하면 INVALID_INPUT
+            assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.PERSONAL, null), user(HR, Role.HR_ADMIN)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+            // then: 일정은 부서 일정 그대로다
+            assertThat(부서일정.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
         }
 
         // 휴가 일정은 휴가 신청·취소로만 바뀌어야 한다. 직접 고치면 휴가 기록과 캘린더가 어긋난다

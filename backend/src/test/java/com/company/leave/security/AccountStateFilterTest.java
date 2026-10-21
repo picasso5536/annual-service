@@ -95,9 +95,9 @@ class AccountStateFilterTest {
         // given: 비밀번호 변경이 필요한 직원으로 로그인한 상태
         세션_로그인(직원(EmployeeStatus.ACTIVE, true));
 
-        // when: 내 프로필 수정(PUT)을 보낸다
+        // when: 허용 목록의 비밀번호 변경 경로(PATCH 만 허용)에 PUT 을 보낸다
         MockFilterChain chain = new MockFilterChain();
-        MockHttpServletResponse response = 실행("PUT", "/api/employees/me/profile", chain);
+        MockHttpServletResponse response = 실행("PUT", "/api/employees/me/password", chain);
 
         // then: 403 이고 요청은 더 진행되지 않는다
         assertThat(response.getStatus()).isEqualTo(403);

@@ -378,6 +378,18 @@ class BackupServiceTest {
 
         // then: 정보 파일도 지워져 import 폴더만 남는다
         assertThat(namesIn(dir)).containsExactly(BackupService.IMPORT_DIR);
+
+        // given: 보관 기간(6개월)이 지난 자동 백업과 그 정보 파일, 오늘 자동 백업(가장 최근 자동 백업은 늘 남긴다)
+        Files.writeString(dir.resolve("annual_leave_20260401_020000_auto.dump"), "PGDMP");
+        Files.writeString(dir.resolve("annual_leave_20260401_020000_auto.json"), "{}");
+        Files.writeString(dir.resolve("annual_leave_20261008_020000_auto.dump"), "PGDMP");
+
+        // when: 6개월 보관 정리
+        service.cleanupAuto(6);
+
+        // then: 오래된 백업과 함께 정보 파일도 지워져 오늘 자동 백업과 import 폴더만 남는다
+        assertThat(namesIn(dir)).containsExactlyInAnyOrder("annual_leave_20261008_020000_auto.dump",
+                BackupService.IMPORT_DIR);
     }
 
     // 서버 관리자가 다른 서버의 백업을 import 폴더에 넣어 복원한다. 이름은 자유롭지만 .dump 이고 숨김 파일이 아니어야 한다.

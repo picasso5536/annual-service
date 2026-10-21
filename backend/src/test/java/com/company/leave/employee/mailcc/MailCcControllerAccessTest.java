@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -87,15 +88,19 @@ class MailCcControllerAccessTest {
         verify(service).save(7L, List.of(3L, 4L));
     }
 
-    // 로그인하지 않은 요청은 본인 ID 를 알 수 없으므로 서비스까지 가면 안 된다. 상태 코드는 4xx·5xx 어느 것이든 거부로 본다.
+    // 로그인하지 않은 요청은 본인 ID 를 알 수 없으므로 서비스까지 가면 안 된다. 실제 앱에서는 보안 필터(/api/** 인증 필요)가
+    // 먼저 401 로 막고, 이 테스트는 그 뒤의 한 겹인 컨트롤러의 @PreAuthorize("isAuthenticated()")가 막는지 본다.
+    // 필터 없이 띄운 이 테스트에서는 응답 코드가 아니라 "인증 정보 없음" 예외로 막혔는지를 확인한다(다른 오류로 실패해도 통과하지 않게).
     @Test
     void 로그인하지_않으면_보거나_저장할_수_없다() throws Exception {
-        // when: 로그인 없이 조회·저장 → 거부
+        // when & then: 로그인 없이 조회·저장 → @PreAuthorize 가 인증 정보 없음으로 거부
         mvc.perform(get("/api/employees/me/mail-cc")).andExpect(result ->
-                org.assertj.core.api.Assertions.assertThat(result.getResponse().getStatus()).isGreaterThanOrEqualTo(400));
+                org.assertj.core.api.Assertions.assertThat(result.getResolvedException())
+                        .isInstanceOf(AuthenticationCredentialsNotFoundException.class));
         mvc.perform(put("/api/employees/me/mail-cc").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ccEmployeeIds\":[3]}")).andExpect(result ->
-                org.assertj.core.api.Assertions.assertThat(result.getResponse().getStatus()).isGreaterThanOrEqualTo(400));
+                org.assertj.core.api.Assertions.assertThat(result.getResolvedException())
+                        .isInstanceOf(AuthenticationCredentialsNotFoundException.class));
 
         // then: 서비스는 한 번도 불리지 않는다
         verifyNoInteractions(service);

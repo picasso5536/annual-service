@@ -3,6 +3,7 @@ package com.company.leave.security;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -79,6 +80,8 @@ class SystemAdminManagementAccessTest {
     private AuditService audit;
     private LeaveGrantService grants;
     private AutomationService automation;
+    /** 자동화 탭 실행 기록(scheduled_job_runs)이 쓰이는 곳. 수동 부여가 기록을 남기는지 여기서 확인한다 */
+    private JdbcTemplate jobRunJdbc;
 
     // 공통 준비: 관리 컨트롤러들과 목 서비스를 등록하고, 관리 전용 계정(admin, SYSTEM_ADMIN)으로 로그인한 상태를 만든다
     @BeforeEach
@@ -100,7 +103,8 @@ class SystemAdminManagementAccessTest {
         context.registerBean(LeaveReportService.class, () -> reports);
         context.registerBean(AuditService.class, () -> audit);
         context.registerBean(LeaveGrantService.class, () -> grants);
-        context.registerBean(JobRunRecorder.class, () -> new JobRunRecorder(mock(JdbcTemplate.class)));
+        jobRunJdbc = mock(JdbcTemplate.class);
+        context.registerBean(JobRunRecorder.class, () -> new JobRunRecorder(jobRunJdbc));
         context.registerBean(AutomationService.class, () -> automation);
         context.registerBean(EmployeeController.class);
         context.registerBean(PolicyController.class);
@@ -230,8 +234,10 @@ class SystemAdminManagementAccessTest {
         when(grants.grantCurrentPeriods()).thenReturn(20);
         // when & then: 연도 없이 부여 요청이 200 이다
         mvc.perform(post("/api/leave/admin/grant")).andExpect(status().isOk());
-        // then: 지금 기간 부여가 불린다
+        // then: 지금 기간 부여가 불리고, 자동화 탭의 "연차 부여·소멸" 줄에 성공 기록이 남는다
         verify(grants).grantCurrentPeriods();
+        verify(jobRunJdbc).update(contains("scheduled_job_runs"), eq(JobRunRecorder.LEAVE_GRANT), any(), any(),
+                eq(true), eq("관리자 수동 실행: 재직자 20명 부여·재계산"));
     }
 
     // 자동화 탭 조회와 촉진 메일 자동 발송 설정이 시스템 관리자에게 열려 있어야 한다. 고른 달 목록이 그대로 넘어가는지도 본다.

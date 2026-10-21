@@ -190,8 +190,9 @@ class MailCcServiceTest {
         Collection<Long> many = java.util.stream.LongStream.rangeClosed(100, 100 + MailCcService.MAX_SELECTED)
                 .boxed().toList();
 
-        // when & then: 거부되고 저장하지 않는다(어떤 안내인지는 보지 않는다)
-        assertThatThrownBy(() -> service.save(1L, many)).isInstanceOf(BusinessException.class);
+        // when & then: 인원 상한 안내로 거부되고 저장하지 않는다(없는 직원 ID 라서 "고를 수 없는 직원" 거부로 통과하지 않게 문구까지 본다)
+        assertThatThrownBy(() -> service.save(1L, many)).isInstanceOf(BusinessException.class)
+                .hasMessage("참조는 " + MailCcService.MAX_SELECTED + "명까지 고를 수 있습니다.");
         verify(repository, never()).replace(anyLong(), anyCollection());
     }
 

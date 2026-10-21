@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -318,11 +319,14 @@ class RestoreServiceTest {
     }
 
     // 되돌릴 길(복원 전 백업) 없이 DB 를 덮어쓰면 안 된다. 우리가 쓴 실패 문구(디스크 부족 등)는 그대로 보여 준다.
-    // 주의: 지금은 복원 전 백업을 점검 모드를 켠 뒤에 뜨므로 이름의 "점검 모드도 켜지 않고"는 옛 순서 기준이다.
+    // 복원 전 백업은 점검 모드를 켠 뒤에 뜬다(그 사이 저장된 것도 백업에 남게). 실패하면 점검 모드를 꼭 꺼야 앱이 다시 열린다.
     @Test
-    void 복원_전_백업이_실패하면_점검_모드도_켜지_않고_복원하지_않는다() {
-        // given: 복원 전 백업이 "디스크 부족"으로 실패
-        doThrow(new BusinessException(ErrorCode.BACKUP_FAILED, "디스크 부족")).when(backups).backup(Kind.PRE_RESTORE);
+    void 복원_전_백업이_실패하면_복원하지_않고_점검_모드를_끈다() {
+        // given: 복원 전 백업(점검 모드 중)이 "디스크 부족"으로 실패
+        doAnswer(i -> {
+            calls.add("pre-restore backup, maintenance=" + maintenance.isActive());
+            throw new BusinessException(ErrorCode.BACKUP_FAILED, "디스크 부족");
+        }).when(backups).backup(Kind.PRE_RESTORE);
 
         // when & then: BACKUP_RESTORE_FAILED, "복원 전 백업에 실패해 복원하지 않았습니다" 와 원인
         assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
@@ -330,9 +334,10 @@ class RestoreServiceTest {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_RESTORE_FAILED);
                     assertThat(e.getMessage()).contains("복원 전 백업에 실패해 복원하지 않았습니다").contains("디스크 부족");
                 });
-        // then: 파일 확인 뒤로는 복원 도구를 실행하지 않았고 마이그레이션도 없다, 감사 기록은 남는다
-        assertThat(calls).containsExactly("pg_restore --list, maintenance=false");
+        // then: 점검 모드에서 복원 전 백업까지만 하고 복원 도구·마이그레이션은 없다, 점검 모드는 꺼졌고 감사 기록은 남는다
+        assertThat(calls).containsExactly("pg_restore --list, maintenance=false", "pre-restore backup, maintenance=true");
         verify(migrator, never()).migrate();
+        assertThat(maintenance.isActive()).isFalse();
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null), anyString(), anyBoolean());
     }
 
