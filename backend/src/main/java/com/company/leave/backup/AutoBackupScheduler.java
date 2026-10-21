@@ -91,7 +91,10 @@ public class AutoBackupScheduler {
 
     void runAuto() {
         if (maintenance.isActive()) {
-            recorder.skipped(JobRunRecorder.BACKUP_AUTO, "복원 중(점검 모드)이라 건너뜀");
+            // 복원하는 동안 DB 에 쓰면 복원 내용과 부딪히므로 끝난 뒤 자동화 탭에 남긴다(다른 예약 작업과 같음,
+            // MaintenanceSchedulingAspect). 예전에는 복원 중에 바로 썼다
+            log.warn("[점검 중] 복원 중이라 자동 백업을 건너뜁니다");
+            maintenance.runAfterEnd(() -> recorder.skipped(JobRunRecorder.BACKUP_AUTO, MaintenanceSchedulingAspect.SKIPPED));
             return;
         }
         log.info("[자동 백업] 시작");

@@ -185,13 +185,26 @@ class AutoBackupSchedulerTest {
     }
 
     @Test
-    void 복원_중에는_자동_백업을_건너뛰고_기록만_남긴다() {
+    void 복원_중에는_자동_백업을_건너뛰고_복원이_끝난_뒤에_건너뜀을_남긴다() {
         maintenance.begin();
 
         scheduler.runAuto();
 
-        verify(recorder).skipped(JobRunRecorder.BACKUP_AUTO, "복원 중(점검 모드)이라 건너뜀");
         verify(backupService, never()).backup(any());
+        verify(recorder, never()).skipped(any(), any()); // 복원하는 동안에는 DB 에 쓰지 않는다
+        verify(recorder, never()).run(any(), any());
+
+        maintenance.end();
+
+        verify(recorder).skipped(JobRunRecorder.BACKUP_AUTO, "데이터 복원 중(점검 모드)이라 건너뜀");
+    }
+
+    @Test
+    void 점검_중이_아니면_건너뜀을_남기지_않고_바로_백업한다() {
+        scheduler.runAuto();
+
+        verify(recorder).run(eq(JobRunRecorder.BACKUP_AUTO), any());
+        verify(recorder, never()).skipped(any(), any());
     }
 
     @Test
