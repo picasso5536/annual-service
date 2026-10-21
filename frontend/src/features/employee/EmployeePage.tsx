@@ -286,7 +286,17 @@ export default function EmployeePage() {
                 </TableRow>
               ) : data && data.content.length > 0 ? (
                 sorted.map((e) => (
-                  <TableRow key={e.id}>
+                  // 줄(칸)을 누르면 수정 창이 열린다(2026-10-21 사용자 요청). 관리 칸의 버튼은 각자 동작한다
+                  <TableRow
+                    key={e.id}
+                    className="cursor-pointer"
+                    title="눌러서 수정"
+                    tabIndex={0}
+                    onClick={() => setEditing(e)}
+                    onKeyDown={(ev) => {
+                      if (ev.key === "Enter" && ev.target === ev.currentTarget) setEditing(e);
+                    }}
+                  >
                     <TableCell className="font-medium">{e.name}</TableCell>
                     <TableCell className="text-muted-foreground">{e.email}</TableCell>
                     <TableCell>{e.departmentName ?? "-"}</TableCell>
@@ -299,7 +309,8 @@ export default function EmployeePage() {
                         {STATUS_LABEL[e.status]}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    {/* 관리 버튼(비밀번호 재설정·퇴사·복원)을 눌러도 줄의 수정 창이 함께 열리지 않게 */}
+                    <TableCell onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         <Button size="icon" variant="ghost" title="수정" onClick={() => setEditing(e)}>
                           <Pencil className="h-4 w-4" />
