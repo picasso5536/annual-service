@@ -384,9 +384,29 @@ function PolicyTab() {
         </CardContent>
       </Card>
 
+    </div>
+    {/* 정책 저장·전 직원 부여는 정책 요약 아래 한 줄(2026-10-21 사용자 요청). 넓은 화면에서는 요약과 함께 오른쪽에 붙어
+        스크롤해도 보인다 */}
+    <div className="max-w-3xl space-y-3 2xl:sticky 2xl:top-24 2xl:max-w-none">
+      {data && <PolicySummary policy={data} />}
       <div className="flex flex-wrap gap-2">
         <Button
+          className="flex-1"
+          onClick={async () => {
+            const ok = await confirm({
+              title: "정책을 저장할까요?",
+              description: "저장하면 이후 연차 계산에 바로 적용됩니다.",
+              confirmText: "저장",
+            });
+            if (ok) save.mutate(form);
+          }}
+          disabled={save.isPending}
+        >
+          <Save className="h-4 w-4" /> 정책 저장
+        </Button>
+        <Button
           variant="outline"
+          className="flex-1"
           onClick={async () => {
             // 전 직원 잔액을 다시 계산하는 큰 작업이라 백업 복원처럼 글자를 입력해야 실행한다(2026-10-21 사용자 요청)
             const ok = await confirm({
@@ -402,24 +422,6 @@ function PolicyTab() {
           <PlayCircle className="h-4 w-4" /> 전 직원 연차 부여/재계산
         </Button>
       </div>
-    </div>
-    {/* 정책 저장은 정책 요약 아래(2026-10-21 사용자 요청). 넓은 화면에서는 둘이 함께 오른쪽에 붙어 스크롤해도 보인다 */}
-    <div className="max-w-3xl space-y-3 2xl:sticky 2xl:top-24 2xl:max-w-none">
-      {data && <PolicySummary policy={data} />}
-      <Button
-        className="w-full"
-        onClick={async () => {
-          const ok = await confirm({
-            title: "정책을 저장할까요?",
-            description: "저장하면 이후 연차 계산에 바로 적용됩니다.",
-            confirmText: "저장",
-          });
-          if (ok) save.mutate(form);
-        }}
-        disabled={save.isPending}
-      >
-        <Save className="h-4 w-4" /> 정책 저장
-      </Button>
     </div>
     </div>
   );
