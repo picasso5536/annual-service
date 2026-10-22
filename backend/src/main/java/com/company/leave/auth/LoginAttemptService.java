@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 로그인 브루트포스 방어(인메모리).
- * 접속한 PC(IP) 단위로 연속 실패 횟수를 세고, 10번 실패하면 그 IP의 로그인 시도를 15분 동안 막는다.
+ * 접속한 PC(IP) 단위로 연속 실패 횟수를 세고, 5번 실패하면(2026-10-22 사용자 요청으로 10번에서 줄임) 그 IP의 로그인 시도를 15분 동안 막는다.
  * <ul>
  *   <li>계정은 잠그지 않는다: 누가 남의 아이디(예: admin)로 일부러 틀려도 본인은 자기 PC에서 로그인할 수 있다</li>
  *   <li>여러 아이디에 나눠 시도해도 같은 IP면 합쳐서 센다</li>
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
  *   <li>로그인만 막고, 같은 IP에서 이미 로그인한 사람은 계속 쓴다</li>
  *   <li>마지막 실패 뒤 15분 동안 더 틀리지 않으면 실패 횟수를 잊는다(몇 주에 걸친 실수가 쌓여 막히지 않게)</li>
  *   <li>시도는 비밀번호를 비교하기 <b>전에</b> 실패로 먼저 세고({@link #tryAcquire}), 맞으면 되돌린다. 비교 뒤에 세면
- *       한꺼번에 보낸 요청이 모두 "아직 안 막힘"을 보고 들어와 10번을 훨씬 넘게 맞혀 볼 수 있다</li>
+ *       한꺼번에 보낸 요청이 모두 "아직 안 막힘"을 보고 들어와 한도를 훨씬 넘게 맞혀 볼 수 있다</li>
  *   <li>막힌 동안 들어온 요청은 처음 한 번만 "기록하라"고 알려 준다(이벤트 로그를 채우거나 DB 를 쓰게 만들지 못하게)</li>
  * </ul>
  * IP 는 Caddy 가 넘겨준 X-Forwarded-For 기준(forward-headers-strategy: native → Tomcat RemoteIpValve 가
@@ -31,7 +31,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class LoginAttemptService {
 
-    static final int MAX_ATTEMPTS = 10;
+    static final int MAX_ATTEMPTS = 5;
     static final Duration LOCK_DURATION = Duration.ofMinutes(15);
     /** 기록이 이만큼 쌓이면 오래된(잊어도 되는) 기록을 한 번 정리한다 */
     static final int CLEANUP_THRESHOLD = 10_000;
@@ -79,6 +79,15 @@ public class LoginAttemptService {
         return locked(a, now) ? Optional.of(Duration.between(now, a.lockedUntil())) : Optional.empty();
     }
 
+    /**
+     * 이 IP 에서 지금까지 센 실패 횟수(아이디 합계, 잊은 기록은 0). 로그인 실패 안내의 "(2 / 5)"에 쓴다.
+     * 아이디가 아니라 IP 기준이라 없는 아이디로 틀려도 같은 숫자가 나와, 계정이 있는지 알려 주지 않는다.
+     */
+    public int failures(String clientIp) {
+        Attempt a = attempts.get(key(clientIp));
+        return a == null || forgettable(a, clock.instant()) ? 0 : a.count();
+    }
+
     /** 현재 막혀 있으면 true. */
     public boolean isBlocked(String clientIp) {
         return lockRemaining(clientIp).isPresent();
@@ -86,9 +95,9 @@ public class LoginAttemptService {
 
     /**
      * 로그인 시도 한 번(loginId: 입력한 아이디). 비밀번호를 비교하기 전에 부른다.
-     * 막혀 있으면 이번 시도는 세지 않고 {@link Block} 을 돌려준다. 아니면 이번 시도를 실패로 미리 세고(10번째면 막음)
+     * 막혀 있으면 이번 시도는 세지 않고 {@link Block} 을 돌려준다. 아니면 이번 시도를 실패로 미리 세고(5번째면 막음)
      * 비어 있음을 돌려준다. 맞으면 {@link #loginSucceeded} 가 되돌린다.
-     * 확인과 세기를 한 번에 하므로 한꺼번에 보낸 요청도 정확히 10번까지만 들어간다.
+     * 확인과 세기를 한 번에 하므로 한꺼번에 보낸 요청도 정확히 5번까지만 들어간다.
      */
     public Optional<Block> tryAcquire(String clientIp, String loginId) {
         Instant now = clock.instant();
@@ -114,7 +123,7 @@ public class LoginAttemptService {
 
     /**
      * 로그인 성공: 그 IP에서 이 아이디로 센 횟수(이번 시도 포함)를 지운다. 다른 아이디로 틀린 횟수는 남는다.
-     * 이번 시도가 10번째라 막혔던 것이면 남은 횟수가 10번 아래로 내려가 풀린다.
+     * 이번 시도가 5번째라 막혔던 것이면 남은 횟수가 5번 아래로 내려가 풀린다.
      */
     public void loginSucceeded(String clientIp, String loginId) {
         String id = loginKey(loginId);

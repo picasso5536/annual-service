@@ -133,7 +133,7 @@ public class AuthService {
     public MeResponse login(LoginRequest request, HttpServletRequest httpRequest,
                             HttpServletResponse httpResponse) {
         // 브루트포스 방어: 같은 PC(IP)에서 연속 실패가 많으면 그 IP의 로그인 시도를 잠시 막는다.
-        // 비밀번호를 비교하기 전에 실패로 먼저 센다(한꺼번에 보내도 10번까지만). 맞으면 아래에서 되돌린다
+        // 비밀번호를 비교하기 전에 실패로 먼저 센다(한꺼번에 보내도 5번까지만). 맞으면 아래에서 되돌린다
         String clientIp = httpRequest.getRemoteAddr();
         java.util.Optional<LoginAttemptService.Block> blocked = loginAttemptService.tryAcquire(clientIp, request.email());
         if (blocked.isPresent()) {
@@ -156,7 +156,7 @@ public class AuthService {
             LoginLog who = loginIdForLog(request.email());
             auditService.record(null, who.actor(), "LOGIN", "auth", null,
                     "로그인 실패: " + who.label() + " · IP " + clientIp, false);
-            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, failureMessage(clientIp));
         }
         // 부서 이름(지연 로딩)까지 읽어야 해서 짧은 읽기 전용 트랜잭션 안에서(open-in-view 꺼짐)
         MeResponse me = readOnlyTx.execute(status -> {
@@ -171,6 +171,19 @@ public class AuthService {
         auditService.record(me.id(), me.name(), "LOGIN", "auth", null, "로그인 성공", true);
         establishSession(authentication, me.id(), httpRequest, httpResponse);
         return me;
+    }
+
+    /**
+     * 틀린 로그인 안내에 이 PC 의 실패 횟수를 붙인다: "… (2 / 5)", 마지막이면 막힌다는 말까지(2026-10-22 사용자 요청).
+     * 횟수는 IP 합계라 없는 아이디·퇴사자로 틀려도 똑같이 늘어, 계정이 있는지 알려 주지 않는다.
+     */
+    private String failureMessage(String clientIp) {
+        int max = LoginAttemptService.MAX_ATTEMPTS;
+        int failures = Math.min(loginAttemptService.failures(clientIp), max);
+        String message = ErrorCode.INVALID_CREDENTIALS.defaultMessage() + " (" + failures + " / " + max + ")";
+        return failures >= max
+                ? message + " " + LoginAttemptService.LOCK_DURATION.toMinutes() + "분 동안 이 PC에서 로그인할 수 없습니다."
+                : message;
     }
 
     /**

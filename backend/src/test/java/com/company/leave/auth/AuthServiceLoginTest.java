@@ -253,6 +253,30 @@ class AuthServiceLoginTest {
                 eq("로그인 실패: 테스트사원 계정 · IP " + IP), eq(false));
     }
 
+    // 사용자가 몇 번 남았는지 알아야 막히기 전에 멈출 수 있다(2026-10-22 사용자 요청: "(1 / 5)" 표시).
+    @Test
+    void 틀린_로그인_안내에_이_PC의_실패_횟수를_붙인다() {
+        // given: 이 PC 에서 이번까지 2번 틀렸다
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        when(loginAttemptService.failures(IP)).thenReturn(2);
+
+        // when & then: 기본 안내 뒤에 "(2 / 5)"가 붙는다
+        assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong!"), request, response))
+                .hasMessage("이메일 또는 비밀번호가 올바르지 않습니다. (2 / 5)");
+    }
+
+    // 다섯 번째로 틀린 순간 막히므로, 그 자리에서 막혔다는 것까지 알려야 다음 시도에 놀라지 않는다.
+    @Test
+    void 다섯_번째로_틀리면_15분_동안_막힌다고_함께_알린다() {
+        // given: 이번이 5번째 실패다
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        when(loginAttemptService.failures(IP)).thenReturn(5);
+
+        // when & then: 횟수와 차단 안내가 함께 나온다
+        assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong!"), request, response))
+                .hasMessage("이메일 또는 비밀번호가 올바르지 않습니다. (5 / 5) 15분 동안 이 PC에서 로그인할 수 없습니다.");
+    }
+
     // 퇴사 계정은 Spring 이 비밀번호 비교 없이 바로 끝내 응답이 눈에 띄게 빠르다. 그 시간 차이로 "있었던 계정"을 가려내지 못하게 한다.
     @Test
     void 퇴사자_계정도_비밀번호_비교를_한_번_거쳐_다른_실패와_응답_시간이_같다() {
