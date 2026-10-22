@@ -190,6 +190,7 @@ public class TeamService {
     /**
      * 맡은 부서(하위 포함) 팀원 현황: 이름·부서·직위, 지금 기간의 남은 연차, 오늘·이번 주 휴가, 결재 대기 수.
      * 본인·퇴사자·관리 전용 계정은 뺀다. 맡은 부서가 없으면 빈 목록(인사관리자도 맡은 부서만 보인다).
+     * 시스템 관리자는 소속 부서도 맡은 부서로 본다({@link #ledDepartments}).
      * 휴가 종류는 캘린더와 같은 판단(leaveTypeVisibility, 점검 L15)으로 가린다. 조회만 하고 잔액 행을 만들지 않는다.
      */
     public List<TeamDtos.Member> members(Long callerId) {
@@ -285,8 +286,20 @@ public class TeamService {
         return leaves.stream().filter(l -> !l.startDate().isAfter(day) && !l.endDate().isBefore(day)).toList();
     }
 
-    /** 내가 부서장으로 지정된 부서(하위 제외). 자동 승인 설정은 이 부서마다 있다. */
+    /**
+     * 내가 맡은 부서(하위 제외): 부서장으로 지정된 부서. 자동 승인 설정은 이 부서마다 있다.
+     * 시스템 관리자(관리 전용 계정)는 부서장이 아니어도 소속 부서를 팀장처럼 맡는다(팀원 현황·설정, 2026-10-22 사용자 요청).
+     * 관리 전용 계정은 팀원 목록에는 들지 않는다(readMembers·readColleagues 에서 뺌).
+     */
     private List<Department> ledDepartments(Long callerId) {
-        return departmentRepository.findByLeadId(callerId).stream().filter(Objects::nonNull).toList();
+        List<Department> led = departmentRepository.findByLeadId(callerId).stream().filter(Objects::nonNull).toList();
+        Employee caller = employeeService.getEntity(callerId);
+        Department own = caller != null && caller.isSystemAccount() ? caller.getDepartment() : null;
+        if (own == null || led.stream().anyMatch(d -> d.getId().equals(own.getId()))) {
+            return led;
+        }
+        List<Department> withOwn = new ArrayList<>(led);
+        withOwn.add(own);
+        return withOwn;
     }
 }
