@@ -72,9 +72,10 @@ function Login($loginId) {
   return $s
 }
 
-# 테스트 계정 공통 비밀번호 qatest1234! 의 BCrypt 해시(scripts/smoke-test.ps1 과 같음)
-$TestPassword = "qatest1234!"
-$TestHash = '$2a$10$O85JOhayUuxPLKsejBBat.3j17Brhut6tH8Lo4.wT7eDsYPNhS3Ve'
+# 테스트 계정 공통 비밀번호 qwer1234 의 BCrypt 해시(2026-10-22 사용자 요청).
+# 새 비밀번호 규칙(2종류면 10자 이상)에는 맞지 않지만, DB 에 직접 넣는 값이라 로그인은 된다
+$TestPassword = "qwer1234"
+$TestHash = '$2a$10$QEKgCyX0DtaISNPCePtV8epv0lo68xTAxKV1NPB4R7l8.5mHVeX/u'
 
 Write-Host "===== 1. 관리자 ====="
 # 운영 설정이라 admin 은 첫 로그인 때 비밀번호 변경을 강제한다. 테스트 데이터를 넣으려고 테스트 비밀번호로 바꿔 둔다
