@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyRound, Loader2 } from "lucide-react";
 import { authApi } from "@/api/auth";
-import { extractErrorMessage } from "@/api/client";
+import { extractErrorCode, extractErrorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,13 +23,20 @@ export default function ResetPasswordPage() {
   const [token] = useState(() => new URLSearchParams(window.location.search).get("token") ?? "");
   const [done, setDone] = useState(false);
   const navigate = useNavigate();
+  // 메일 링크로 처음 열면 아직 CSRF 쿠키가 없어 확인 요청이 403 으로 거부됐다(모든 링크가 만료로 보이던 문제,
+  // 2026-10-22 사용자 테스트). 토큰부터 받고 확인한다
   const check = useQuery({
     queryKey: ["passwordResetCheck", token],
-    queryFn: () => authApi.checkPasswordReset(token),
+    queryFn: async () => {
+      await authApi.csrf();
+      return authApi.checkPasswordReset(token);
+    },
     enabled: !!token,
     retry: false,
     staleTime: Infinity,
   });
+  // 만료 화면은 서버가 "링크가 유효하지 않다"고 답했을 때만. 그 밖의 오류(네트워크 등)는 입력 화면을 두고 저장할 때 다시 본다
+  const expired = check.isError && extractErrorCode(check.error) === "PASSWORD_RESET_TOKEN_INVALID";
 
   useEffect(() => {
     if (window.location.search) {
@@ -89,7 +96,7 @@ export default function ResetPasswordPage() {
             <div className="flex justify-center py-6">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
-          ) : check.isError ? (
+          ) : expired ? (
             <>
               <p className="text-sm leading-relaxed">
                 {extractErrorMessage(check.error, "링크가 만료되었거나 이미 사용되었습니다. 비밀번호 찾기를 다시 요청하세요.")}
