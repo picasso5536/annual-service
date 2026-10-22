@@ -75,6 +75,14 @@ public class AuthController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "비밀번호 재설정 링크 확인",
+            description = "재설정 화면을 열 때 링크가 아직 유효한지 확인(바꾸지 않음). 만료·사용됨·무효면 400 PASSWORD_RESET_TOKEN_INVALID.")
+    @PostMapping("/password-reset/check")
+    public ApiResponse<Void> checkPasswordReset(@Valid @RequestBody PasswordResetRequests.Check request) {
+        passwordResetService.check(request.token());
+        return ApiResponse.ok();
+    }
+
     @Operation(summary = "비밀번호 재설정", description = "링크의 토큰으로 새 비밀번호 설정. 성공 시 해당 사용자의 모든 세션 종료.")
     @PostMapping("/password-reset/confirm")
     public ApiResponse<Void> confirmPasswordReset(@Valid @RequestBody PasswordResetRequests.Confirm request) {

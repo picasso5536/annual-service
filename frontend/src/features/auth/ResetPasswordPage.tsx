@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { KeyRound, Loader2 } from "lucide-react";
@@ -14,11 +15,21 @@ import { PasswordInput, PasswordRuleChecklist } from "./PasswordFields";
 /**
  * 메일 링크(/reset-password?token=...)로 들어와 새 비밀번호를 정하는 화면(로그인 불필요).
  * 토큰이 주소창·방문 기록에 남지 않도록 진입하자마자 주소에서 지운다.
+ * 열자마자 링크가 아직 쓸 수 있는지 확인해, 만료·사용됨·새 요청으로 무효가 된 링크면 입력 칸 대신 안내와
+ * "확인"(로그인 화면으로)만 보여 준다(2026-10-22 사용자 요청: 저장을 눌러야 만료를 알던 문제).
  */
 export default function ResetPasswordPage() {
   // 최초 렌더 시 한 번만 읽어 보관(주소에서 지운 뒤에도 유지)
   const [token] = useState(() => new URLSearchParams(window.location.search).get("token") ?? "");
   const [done, setDone] = useState(false);
+  const navigate = useNavigate();
+  const check = useQuery({
+    queryKey: ["passwordResetCheck", token],
+    queryFn: () => authApi.checkPasswordReset(token),
+    enabled: !!token,
+    retry: false,
+    staleTime: Infinity,
+  });
 
   useEffect(() => {
     if (window.location.search) {
@@ -74,6 +85,19 @@ export default function ResetPasswordPage() {
               </Link>
               를 다시 요청하세요.
             </p>
+          ) : check.isPending ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : check.isError ? (
+            <>
+              <p className="text-sm leading-relaxed">
+                {extractErrorMessage(check.error, "링크가 만료되었거나 이미 사용되었습니다. 비밀번호 찾기를 다시 요청하세요.")}
+              </p>
+              <Button className="w-full" onClick={() => navigate("/login", { replace: true })}>
+                확인
+              </Button>
+            </>
           ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
               <div className="space-y-2">

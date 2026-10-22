@@ -142,6 +142,20 @@ public class PasswordResetService {
         tokenRepository.deleteUnusedByEmployeeId(employeeId);
     }
 
+    /**
+     * 재설정 화면을 열 때 링크가 아직 쓸 수 있는지만 본다(바꾸지 않음). 만료·사용됨·새 요청으로 무효가 된 링크면
+     * 비밀번호를 입력하기 전에 바로 "만료" 안내를 띄우기 위해서다(2026-10-22 사용자 요청).
+     */
+    @Transactional(readOnly = true)
+    public void check(String rawToken) {
+        Instant now = clock.instant();
+        tokenRepository.findByTokenHash(sha256Hex(rawToken))
+                .filter(t -> t.isUsable(now))
+                .flatMap(t -> employeeRepository.findById(t.getEmployeeId()))
+                .filter(Employee::isActive)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID));
+    }
+
     /** 링크로 새 비밀번호 설정. 성공 시 토큰 사용 처리, 변경 요구 해제, 그 사용자의 모든 세션 종료. */
     @Transactional
     public void confirm(String rawToken, String newPassword) {

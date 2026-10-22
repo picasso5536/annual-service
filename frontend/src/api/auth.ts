@@ -20,6 +20,8 @@ export const authApi = {
   requestPasswordReset: (email: string) =>
     unwrap<null>(api.post("/auth/password-reset/request", { email })),
 
+  /** 재설정 화면을 열 때 링크가 아직 쓸 수 있는지만 확인(만료·사용됨·무효면 오류) */
+  checkPasswordReset: (token: string) => unwrap<null>(api.post("/auth/password-reset/check", { token })),
   confirmPasswordReset: (token: string, newPassword: string) =>
     unwrap<null>(api.post("/auth/password-reset/confirm", { token, newPassword })),
 };

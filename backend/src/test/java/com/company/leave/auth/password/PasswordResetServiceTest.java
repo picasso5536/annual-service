@@ -299,6 +299,57 @@ class PasswordResetServiceTest {
         재설정이_거부되는지_확인("unknown");
     }
 
+    // --- 화면을 열 때 링크 확인 ---
+
+    // 재설정 화면은 열자마자 이 확인을 부른다. 쓸 수 있는 링크면 입력 화면을 그대로 보여 줘야 한다(아무것도 바꾸지 않음).
+    @Test
+    void 쓸_수_있는_링크면_확인을_통과하고_아무것도_바꾸지_않는다() {
+        // given: 아직 1분 남은 토큰, 재직 직원
+        PasswordResetToken token = 토큰(NOW.plusSeconds(60));
+        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("raw"))).thenReturn(Optional.of(token));
+        when(employeeRepository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(직원(EmployeeStatus.ACTIVE)));
+
+        // when: 링크를 확인한다
+        service.check("raw");
+
+        // then: 토큰을 쓰지 않고 비밀번호·세션도 건드리지 않는다
+        verify(tokenRepository, never()).markUsed(anyLong(), any());
+        verifyNoInteractions(passwordEncoder, sessionTerminator);
+    }
+
+    // 2026-10-22 사용자 테스트: 새로 요청해 무효가 된 예전 링크도 입력 화면이 열려, 저장을 눌러서야 만료를 알았다.
+    // 만료·사용됨·없는 링크는 화면을 열 때 바로 거부해야 한다.
+    @Test
+    void 만료됐거나_사용됐거나_없는_링크는_확인에서_거부한다() {
+        // given: 1초 전에 만료된 토큰, 이미 사용한 토큰, 없는 토큰(새 요청으로 지워진 예전 링크)
+        PasswordResetToken 만료 = 토큰(NOW.minusSeconds(1));
+        PasswordResetToken 사용됨 = 토큰(NOW.plusSeconds(60));
+        ReflectionTestUtils.setField(사용됨, "usedAt", NOW.minusSeconds(10));
+        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("expired"))).thenReturn(Optional.of(만료));
+        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("used"))).thenReturn(Optional.of(사용됨));
+        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("old"))).thenReturn(Optional.empty());
+
+        // when & then: 셋 다 PASSWORD_RESET_TOKEN_INVALID
+        for (String raw : new String[] {"expired", "used", "old"}) {
+            assertThatThrownBy(() -> service.check(raw)).as(raw)
+                    .isInstanceOfSatisfying(BusinessException.class, ex ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PASSWORD_RESET_TOKEN_INVALID));
+        }
+    }
+
+    // 퇴사한 사람의 링크로는 비밀번호를 바꿀 수 없으니(confirm 과 같은 기준) 화면도 열어 주지 않는다.
+    @Test
+    void 퇴사자의_링크는_확인에서_거부한다() {
+        // given: 유효 기간 안의 토큰이지만 직원이 퇴사했다
+        when(tokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(토큰(NOW.plusSeconds(60))));
+        when(employeeRepository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(직원(EmployeeStatus.RESIGNED)));
+
+        // when & then: PASSWORD_RESET_TOKEN_INVALID
+        assertThatThrownBy(() -> service.check("raw"))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PASSWORD_RESET_TOKEN_INVALID));
+    }
+
     // --- 테스트 도구 ---
 
     // 재설정이 PASSWORD_RESET_TOKEN_INVALID 로 거부되고, 비밀번호 암호화·세션 종료가 전혀 일어나지 않았는지 확인한다
