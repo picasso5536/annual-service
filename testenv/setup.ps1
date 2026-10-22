@@ -2,12 +2,32 @@
 #   .\testenv\setup.ps1              빌드하고 띄운다(데이터는 그대로)
 #   .\testenv\setup.ps1 -SkipBuild   지금 jar 그대로 띄운다
 #   .\testenv\setup.ps1 -Reset       DB·백업·메일을 모두 지우고 처음부터(테스트 데이터 다시 넣음)
-param([switch]$SkipBuild, [switch]$Reset)
+#   .\testenv\setup.ps1 -Lan         사내망(휴대폰·다른 PC)에도 연다. -Lan 없이 다시 실행하면 이 PC 전용으로 닫힌다
+#                                    IP 를 직접 정하려면 -LanIp 192.168.0.10
+param([switch]$SkipBuild, [switch]$Reset, [switch]$Lan, [string]$LanIp)
 $here = $PSScriptRoot
 $root = Split-Path $here -Parent
 $compose = Join-Path $here "docker-compose.yml"
 
 function Fail($msg) { Write-Host "[오류] $msg" -ForegroundColor Red; exit 1 }
+
+# ---- 접속 범위: 기본은 이 PC 만, -Lan 이면 사내망 ----
+$appUrl = "http://localhost:8088"
+if ($Lan -or $LanIp) {
+  if (-not $LanIp) {
+    # 기본 경로(인터넷으로 나가는 쪽) 랜카드의 IPv4
+    $route = Get-NetRoute -DestinationPrefix "0.0.0.0/0" -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1
+    if ($route) {
+      $LanIp = (Get-NetIPAddress -InterfaceIndex $route.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
+    }
+    if (-not $LanIp) { Fail "이 PC 의 IP 를 찾지 못했습니다. -LanIp 192.168.0.10 처럼 직접 적어 주세요" }
+  }
+  $appUrl = "http://${LanIp}:8088"
+  $env:TESTENV_BIND = "0.0.0.0"
+  $env:TESTENV_ORIGIN = $appUrl
+} else {
+  Remove-Item Env:TESTENV_BIND, Env:TESTENV_ORIGIN -ErrorAction SilentlyContinue
+}
 
 if ($Reset) {
   Write-Host "== 테스트 환경을 지웁니다(DB·백업·메일) =="
@@ -74,6 +94,9 @@ if ([int]$count -le 1) {
 
 Write-Host ""
 Write-Host "준비 완료"
-Write-Host "  앱        http://localhost:8088"
+Write-Host "  앱        $appUrl"
+if ($Lan -or $LanIp) {
+  Write-Host "  ※ 사내망에 열려 있습니다(테스트 계정 비밀번호가 모두 같음). 끝나면 -Lan 없이 다시 실행해 닫으세요." -ForegroundColor Yellow
+}
 Write-Host "  받은 메일 http://localhost:8025"
 Write-Host "  계정      testenv\README.md 참고"

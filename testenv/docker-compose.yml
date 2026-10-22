@@ -41,8 +41,9 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://postgres:5432/annual_leave
       DB_USERNAME: leave
-      CORS_ORIGINS: http://localhost:8088
-      APP_ORIGIN: http://localhost:8088
+      # 메일 속 링크 주소. 사내망에 열면(setup.ps1 -Lan) 이 PC 의 IP 주소가 된다
+      CORS_ORIGINS: ${TESTENV_ORIGIN:-http://localhost:8088}
+      APP_ORIGIN: ${TESTENV_ORIGIN:-http://localhost:8088}
       # 개발용 라이선스(application-local.yml 과 같은 키: host=localhost, 2030-12-31 까지, 100명)
       LICENSE_HOST: localhost
       LICENSE_KEY: eyJpZCI6IjE4ZmI1N2U0LWE5NGItNGI5Yi05ZTUyLWI2MTdjNmYxZGVhOCIsImxpY2Vuc2VlIjoiVGVzdENvIiwiaXNzdWVkQXQiOiIyMDI2LTA3LTA3IiwiZXhwaXJlc0F0IjoiMjAzMC0xMi0zMSIsIm1heFVzZXJzIjoxMDAsImhvc3QiOiJsb2NhbGhvc3QifQ.9dZBfb8kcu6bFGLpixZPh1zi8YfBtJwpdvl37BytN6ZcNnTMHM89iMrX0f38NHfMEBlveJ-hdbjj3MXfsRAiCQ
@@ -81,8 +82,9 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      # 이 PC 에서만 접속(사내망에 열지 않음)
-      - "127.0.0.1:8088:8088"
+      # 기본은 이 PC 에서만 접속. setup.ps1 -Lan 이면 0.0.0.0(사내망의 휴대폰·다른 PC 도). 테스트 계정 비밀번호가
+      # 모두 같으니 테스트하는 동안만 연다(-Lan 없이 다시 실행하면 닫힌다)
+      - "${TESTENV_BIND:-127.0.0.1}:8088:8088"
     volumes:
       - caddy_data:/data
       - caddy_config:/config
