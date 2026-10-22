@@ -94,7 +94,7 @@ public class DashboardService {
         List<DashboardDtos.DepartmentUsage> byDept = departmentUsage(shares);
 
         return new DashboardDtos.AdminDashboard(totalEmployees, onLeaveToday, pending,
-                totalGranted, totalUsed, totalCarried, round1(usageRate), monthly, byDept);
+                totalGranted, totalUsed, totalCarried, rate(usageRate), monthly, byDept);
     }
 
     /**
@@ -113,7 +113,7 @@ public class DashboardService {
                     return new DashboardDtos.EmployeeUsage(e.getId(), e.getName(),
                             e.getDepartment() != null ? e.getDepartment().getName() : null,
                             pb.period().start(), pb.period().end(),
-                            b.getGranted(), b.getCarriedOver(), b.getUsed(), b.remaining(), round1(rate));
+                            b.getGranted(), b.getCarriedOver(), b.getUsed(), b.remaining(), rate(rate));
                 })
                 .sorted(Comparator.comparing(DashboardDtos.EmployeeUsage::departmentName,
                                 Comparator.nullsLast(Comparator.naturalOrder()))
@@ -242,5 +242,13 @@ public class DashboardService {
 
     private double round1(double v) {
         return Math.round(v * 10) / 10.0;
+    }
+
+    /**
+     * 사용률(%)은 100에서 멈춘다. 이번 기간에 부여보다 더 쓴(당겨쓴) 몫은 사용률이 아니라 음수 잔여로 보이고,
+     * 화면은 그만큼을 빨간색으로 따로 그린다(2026-10-22 사용자 요청).
+     */
+    private double rate(double v) {
+        return round1(Math.min(v, 100));
     }
 }

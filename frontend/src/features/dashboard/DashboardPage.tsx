@@ -315,9 +315,12 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
   borrowed: number;
   periodEnd?: string;
 }) {
-  const rate = granted > 0 ? Math.round((used / granted) * 100) : 0;
+  // 사용률은 100%에서 멈춘다. 이번 기간에 부여보다 더 쓴(당겨쓴) 몫은 원 그래프에 빨간색으로 따로 그린다(2026-10-22 사용자 요청)
+  const rate = granted > 0 ? Math.min(100, Math.round((used / granted) * 100)) : 0;
+  const overdrawn = Math.max(-remaining, 0);
   const slices = [
-    { name: "사용", value: used, color: "hsl(var(--primary))" },
+    { name: "사용", value: used - overdrawn, color: "hsl(var(--primary))" },
+    { name: "당겨씀", value: overdrawn, color: "hsl(var(--destructive))" },
     { name: "잔여", value: Math.max(remaining, 0), color: "hsl(var(--primary) / 0.15)" },
     { name: "소멸", value: expired, color: "hsl(var(--muted-foreground) / 0.35)" },
   ].filter((s) => s.value > 0);
@@ -347,7 +350,8 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
           </div>
           <div className="w-full max-w-[12rem] space-y-3">
             <Legend color="bg-primary" label="사용" value={used} />
-            <Legend color="bg-primary/15" label="잔여" value={remaining} />
+            {overdrawn > 0 && <Legend color="bg-destructive" label="그중 당겨씀" value={overdrawn} />}
+            <Legend color="bg-primary/15" label="잔여" value={Math.max(remaining, 0)} />
             {expired > 0 && <Legend color="bg-muted-foreground/35" label="소멸" value={expired} />}
             {borrowed > 0 && (
               <p className="text-xs text-muted-foreground">총 부여에서 당겨쓴 연차 {formatDays(borrowed)}일을 뺐습니다</p>

@@ -272,11 +272,11 @@ class DashboardServiceTest {
     }
 
     /**
-     * 마이너스 허용으로 이번 기간에 부여보다 더 쓰면(당겨쓰기) 사용률은 100%를 넘고 남은 연차는 음수로 보인다. 지금 코드는 사용률을
-     * 100%로 자르지 않으므로, 당겨쓴 직원이 표에서 그대로 드러난다. 근거: docs/policy/policy-overview.md 3장(당겨쓴 연차 표시).
+     * 마이너스 허용으로 이번 기간에 부여보다 더 쓰면(당겨쓰기) 사용률은 100%에서 멈추고, 더 쓴 몫은 음수 잔여로 보인다
+     * (2026-10-22 사용자 결정: 100% 초과 대신 화면에서 당겨쓴 만큼을 빨간색으로). 근거: docs/policy/policy-overview.md 3장(당겨쓴 연차 표시).
      */
     @Test
-    void 이번_기간에_당겨쓰면_사용률이_100퍼센트를_넘고_남은_연차는_음수다() {
+    void 이번_기간에_당겨쓰면_사용률은_100퍼센트에서_멈추고_남은_연차는_음수다() {
         // given: 부여 15·사용 17(2일 당겨씀)인 직원 한 명
         when(balanceService.balancesAsOf(TODAY, true, true))
                 .thenReturn(List.of(기간_잔액(직원(5L, 개발팀, "라당김"), "15", "17")));
@@ -285,10 +285,10 @@ class DashboardServiceTest {
         DashboardDtos.AdminDashboard d = service.admin();
         List<DashboardDtos.EmployeeUsage> rows = service.employeeUsage();
 
-        // then: 사용률 17/15 = 113.3%, 직원별 표의 남은 연차 −2
-        assertThat(d.usageRate()).isEqualTo(113.3);
+        // then: 17/15 = 113.3% 가 아니라 100%, 직원별 표의 남은 연차 −2(화면이 빨간색으로 그리는 몫)
+        assertThat(d.usageRate()).isEqualTo(100.0);
         assertThat(rows).singleElement().satisfies(r -> {
-            assertThat(r.usageRate()).isEqualTo(113.3);
+            assertThat(r.usageRate()).isEqualTo(100.0);
             assertThat(r.remaining()).isEqualByComparingTo("-2");
         });
     }

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort } from "@/lib/useTableSort";
+import { cn } from "@/lib/utils";
 
 const PALETTE = ["#6366f1", "#8b5cf6", "#ec4899", "#14b8a6", "#f59e0b", "#3b82f6", "#10b981"];
 
@@ -164,7 +165,10 @@ function EmployeeUsageTable() {
                       )}
                     </TableCell>
                     <TableCell>{formatDays(r.used)}일</TableCell>
-                    <TableCell className="font-medium">{formatDays(r.remaining)}일</TableCell>
+                    {/* 사용률은 100%에서 멈추므로, 이번 기간에 당겨쓴 직원은 음수 잔여를 빨간색으로 드러낸다 */}
+                    <TableCell className={cn("font-medium", r.remaining < 0 && "text-destructive")}>
+                      {formatDays(r.remaining)}일
+                    </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
