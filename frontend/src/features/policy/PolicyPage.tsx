@@ -261,7 +261,7 @@ function PolicyTab() {
               onChange={(v) => set("hourlyEnabled", v)}
             />
             <ToggleRow
-              label="마이너스 연차 허용"
+              label="연차 선사용 허용"
               desc="잔여 연차를 초과해 신청 가능(아래 상한까지)"
               checked={form.allowNegative}
               onChange={(v) => set("allowNegative", v)}
@@ -462,9 +462,9 @@ function PolicySummary({ policy }: { policy: Policy }) {
     { label: "가산량", value: days(policy.seniorityIncrementDays) },
     { label: "반차 사용 허용", value: null, on: policy.halfDayEnabled },
     { label: "시간차 사용", value: null, on: policy.hourlyEnabled },
-    // 켜져 있으면 "사용함" 대신 당겨쓰기 상한을 보인다
+    // 켜져 있으면 "사용함" 대신 선사용 한도를 보인다
     {
-      label: "마이너스 연차 허용",
+      label: "연차 선사용 허용",
       value: policy.allowNegative ? `최대 ${days(policy.negativeLimitDays)}` : null,
       on: policy.allowNegative,
     },
@@ -518,7 +518,7 @@ function NegativeLimitField({ value, onChange }: { value: number; onChange: (v: 
   const invalid = text !== null && !isValidNegativeLimit(text);
   return (
     <div className="space-y-2">
-      <Label htmlFor="policy-negative-limit">당겨쓰기 상한</Label>
+      <Label htmlFor="policy-negative-limit">선사용 한도</Label>
       <div className="flex items-center gap-1.5">
         <span className="text-sm">최대</span>
         <Input
@@ -542,7 +542,7 @@ function NegativeLimitField({ value, onChange }: { value: number; onChange: (v: 
       <p id="policy-negative-limit-desc" className={cn("text-xs", invalid ? "text-destructive" : "text-muted-foreground")}>
         {invalid
           ? "0.5일 단위로 0.5~25일 사이에서 정해 주세요."
-          : "차감 뒤 잔여가 −상한 아래로 내려가는 신청·승인을 막습니다. 기산일을 걸친 휴가의 다음 기간 몫과 다음 기간 예약도 같습니다. 인사관리자 직접 등록은 막지 않고 확인만 받습니다."}
+          : "차감 뒤 잔여가 −한도 아래로 내려가는 신청·승인을 막습니다. 기산일을 걸친 휴가 중 다음 기간에 해당하는 일수와 다음 기간 예약도 같습니다. 인사관리자 직접 등록은 막지 않고 확인만 받습니다."}
       </p>
     </div>
   );
@@ -888,7 +888,7 @@ function LeaveTypeDialog({
             onChange={(v) => set("allowedDuringBlackout", v)}
           />
           <ToggleRow
-            label="동료에게 종류 숨기기"
+            label="동료에게 휴가 종류 비공개"
             desc="본인·결재자(맡은 팀장·인사관리자)에게는 그대로 보이고, 동료의 캘린더·대시보드에는 '휴가'로만 보입니다. 예: 병가·경조사 휴가"
             checked={form.hiddenFromCoworkers}
             onChange={(v) => set("hiddenFromCoworkers", v)}

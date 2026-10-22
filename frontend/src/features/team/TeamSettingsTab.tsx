@@ -27,7 +27,7 @@ function turnedOn(before: AutoApprovalSwitches | null, after: AutoApprovalSwitch
 function resultMessage(r: TeamSettingsSaveResult): { title: string; description?: string } {
   const parts: string[] = [];
   if (r.approved > 0) parts.push(`결재 대기 ${r.approved}건 자동 승인`);
-  if (r.expired > 0) parts.push(`날짜 지나 취소 ${r.expired}건`);
+  if (r.expired > 0) parts.push(`기한 경과 취소 ${r.expired}건`);
   if (r.cancelled > 0) parts.push(`취소 ${r.cancelled}건 확정`);
   if (r.leftPending > 0) parts.push(`${r.leftPending}건은 결재자가 처리하도록 남음`);
   return {

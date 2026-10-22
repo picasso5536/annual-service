@@ -722,7 +722,7 @@ class LeaveRequestServiceAutoApprovalTest {
                     .contains("처리자: 자동 취소 (" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))")
                     .contains("취소 사유: 신청한 날짜가 지나 자동 취소되었습니다.");
             verify(auditService).record(eq("auto_expire"), eq("leave-requests"), eq(String.valueOf(지난_대기.getId())),
-                    contains("날짜 지나 자동 취소(" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))"), eq(true));
+                    contains("기한 경과 자동 취소(" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))"), eq(true));
         }
 
         // 신청 스위치만 켰으면 취소 스위치 처리에서는 취소 요청을 건드리지 않는다.

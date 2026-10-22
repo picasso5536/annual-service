@@ -222,7 +222,7 @@ public class EmployeeService {
         if (attempt != null && attempt.lockedUntil() != null && now.isBefore(attempt.lockedUntil())) {
             long minutes = Math.max(1, (Duration.between(now, attempt.lockedUntil()).toSeconds() + 59) / 60);
             throw new BusinessException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS,
-                    "현재 비밀번호를 여러 번 틀려 잠시 막혔습니다. " + minutes + "분 후 다시 시도하세요.");
+                    "현재 비밀번호를 여러 번 잘못 입력해 일시적으로 제한되었습니다. " + minutes + "분 후 다시 시도하세요.");
         }
         if (!passwordEncoder.matches(currentPassword, employee.getPasswordHash())) {
             passwordAttempts.compute(employeeId, (id, prev) -> {

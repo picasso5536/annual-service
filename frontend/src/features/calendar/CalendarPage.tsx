@@ -493,7 +493,7 @@ export default function CalendarPage() {
     if (needsWorkdayStart(next)) {
       const workdays = dates.filter(isWorkday);
       if (workdays.length < dates.length) {
-        notify("주말·공휴일은 휴가로 고를 수 없어 뺐습니다.");
+        notify("주말·공휴일은 휴가로 선택할 수 없어 제외했습니다.");
         if (workdays.length === 0) closePanel();
         else selector.setDates(workdays);
       }

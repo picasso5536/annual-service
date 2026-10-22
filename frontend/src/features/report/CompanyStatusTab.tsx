@@ -161,7 +161,7 @@ function EmployeeUsageTable() {
                     <TableCell className="whitespace-nowrap">
                       {formatDays(r.granted)}일
                       {r.carriedOver < 0 && (
-                        <span className="text-muted-foreground"> − 당겨쓴 {formatDays(-r.carriedOver)}일</span>
+                        <span className="text-muted-foreground"> − 선사용 {formatDays(-r.carriedOver)}일</span>
                       )}
                     </TableCell>
                     <TableCell>{formatDays(r.used)}일</TableCell>

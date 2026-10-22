@@ -49,7 +49,7 @@ public final class AuditLabels {
         ACTIONS.put("auto_approve", "자동 승인");
         ACTIONS.put("auto_approve_cancel", "취소 자동 승인");
         ACTIONS.put("auto_approve_reset", "자동 승인 해제");
-        ACTIONS.put("auto_expire", "날짜 지나 자동 취소");
+        ACTIONS.put("auto_expire", "기한 경과 자동 취소");
         ACTIONS.put("PASSWORD_RESET", "비밀번호 재설정");
         ACTIONS.put("PASSWORD_RESET_REQUEST", "비밀번호 찾기 요청");
 
