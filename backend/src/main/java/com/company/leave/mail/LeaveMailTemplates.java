@@ -27,7 +27,7 @@ public final class LeaveMailTemplates {
     private static final String APPROVALS = "결재함 바로가기";
     private static final String CALENDAR = "캘린더 보기";
     private static final String DONE = "아래 휴가 내역은 승인 완료 상태입니다.";
-    private static final String RESTORED = "차감된 연차는 돌아갑니다.";
+    private static final String RESTORED = "차감된 연차는 복원되었습니다.";
     /** 본인이 하지 않은 취소(인사관리자 강제 취소·금지 기간 등록 취소)에 붙이는 안내 */
     static final String ASK_MANAGER = "문제가 있을 시 담당자에게 문의하세요.";
     /** 금지 기간으로 반려·취소된 휴가: 금지 기간 밖의 근무일이 있으면 다시 신청 안내, 없으면 문의 안내 */
@@ -300,7 +300,7 @@ public final class LeaveMailTemplates {
                 : info.applicantName() + "님의 휴가가 승인되었습니다.";
         // 전 직원에게 보낼 때는 "참조를 고르지 않아…" 같은 설명을 넣지 않는다(2026-10-20 사용자)
         List<String> intro = chosen
-                ? List.of(headline, info.applicantName() + "님이 휴가 메일 참조로 고른 분께 보내는 안내입니다.")
+                ? List.of(headline, info.applicantName() + "님의 일정이 변경되었습니다. 일정을 확인해주세요.")
                 : List.of(headline);
         List<Row> rows = new ArrayList<>(List.of(
                 Row.of("대상자", info.applicantName()),

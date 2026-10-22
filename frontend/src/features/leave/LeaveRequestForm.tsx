@@ -45,15 +45,17 @@ function hasFinalConsonant(word: string): boolean {
 const topicParticle = (word: string) => (hasFinalConsonant(word) ? "은" : "는");
 const objectParticle = (word: string) => (hasFinalConsonant(word) ? "을" : "를");
 
-/** 신청 화면의 결재 안내. 어느 경우든 인사관리자도 결재할 수 있다. */
+/**
+ * 신청 화면의 결재 안내. 어느 경우든 인사관리자도 결재할 수 있지만 화면에는 담당자만 적는다(2026-10-22 사용자 요청).
+ */
 function approvalRouteText(route: ApprovalRoute): string {
   switch (route.approverKind) {
     case "LEAD":
-      return `결재: 팀장 ${route.leadName ?? "-"}님 (인사관리자도 결재 가능)`;
+      return `결재 담당: 팀장 ${route.leadName ?? "-"}님`;
     case "HR":
-      return "결재: 인사관리자";
+      return "결재 담당: 인사관리자";
     case "SELF":
-      return "결재: 본인 승인 가능(자가 승인)";
+      return "결재 담당: 본인 승인 가능(자가 승인)";
   }
 }
 

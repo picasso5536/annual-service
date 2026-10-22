@@ -261,7 +261,7 @@ public class LeaveMessenger {
      * 자동 승인을 켤 때 날짜가 지난 결재 대기 신청을 승인하지 않고 자동 취소함: 신청자.
      * 지난 날짜는 인사관리자에게 등록을 요청하라고 안내한다(직원은 지난 날짜를 신청할 수 없다).
      *
-     * @param by 처리자 표시("자동 취소 (홍길동 팀장 설정)")
+     * @param by 처리자 표시("자동 취소 (담당자: 플랫폼파트 (홍길동))")
      */
     public void expiredPending(LeaveRequest r, Handler by, String reason) {
         deliver(List.of(r.getEmployee()), "LEAVE_EXPIRED", "휴가 신청이 자동 취소되었습니다.",

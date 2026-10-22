@@ -150,13 +150,13 @@ class LeaveMessengerMailCcTest {
         받는_사람(true, 동료);
         messenger.approved(신청(병가), 팀장, null);
 
-        // then: 전원 발송은 "병가" 대신 휴가로, 고른 사람에게는 "병가"와 "고른 분께 보내는 안내"
+        // then: 전원 발송은 "병가" 대신 휴가로, 고른 사람에게는 "병가"와 "일정이 변경되었습니다" 안내
         List<LeaveCcMail> mails = 참조_메일();
         // 전 직원 전송에는 "참조를 고르지 않아…" 설명을 넣지 않는다
         assertThat(mails.get(0).text()).doesNotContain("병가").contains("휴가 구분")
                 .doesNotContain("전 직원에게 보내는 안내").doesNotContain("고르지 않아");
         assertThat(mails.get(0).html()).doesNotContain("병가");
-        assertThat(mails.get(1).text()).contains("병가").contains("고른 분께 보내는 안내");
+        assertThat(mails.get(1).text()).contains("병가").contains("일정이 변경되었습니다. 일정을 확인해주세요.");
     }
 
     // 숨김은 켠 종류에만 적용된다. 연차는 전원 발송이어도 종류를 그대로 쓴다.

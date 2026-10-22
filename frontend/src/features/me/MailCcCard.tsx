@@ -138,7 +138,7 @@ export default function MailCcCard() {
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
-                병가·경조사처럼 "동료에게 종류 숨기기"가 켜진 휴가는 전체에게 보낼 때 종류를 "휴가"로만 적습니다. 직접 고른 분께는 종류가 그대로 보입니다.
+                병가·경조사와 같이 민감한 부분이 될 수 있는 경우는 "휴가"라고 표시됩니다.
               </p>
             </div>
 
