@@ -143,9 +143,9 @@ public class AuthService {
                 auditService.record(null, who.actor(), "LOGIN", "auth", null,
                         "로그인 차단(시도 과다): " + who.label() + " · IP " + clientIp, false);
             }
-            long minutes = Math.max(1, (blocked.get().remaining().toSeconds() + 59) / 60);
+            // 차단 중 안내(2026-10-22 사용자가 정한 문장, W1). 남은 시간은 적지 않는다
             throw new BusinessException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS,
-                    "이 PC에서 로그인에 여러 번 실패해 잠시 막혔습니다. " + minutes + "분 후 다시 시도하세요.");
+                    "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 시도해주세요.");
         }
         Authentication authentication;
         try {

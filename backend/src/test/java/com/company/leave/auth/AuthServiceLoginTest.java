@@ -446,11 +446,11 @@ class AuthServiceLoginTest {
         when(loginAttemptService.tryAcquire(IP, EMAIL)).thenReturn(Optional.of(
                 new LoginAttemptService.Block(java.time.Duration.ofSeconds(14 * 60 + 5), true)));
 
-        // when & then: TOO_MANY_LOGIN_ATTEMPTS 와 "이 PC … 15분 후" 안내로 거부된다
+        // when & then: TOO_MANY_LOGIN_ATTEMPTS 와 "너무 많은 로그인 요청" 안내로 거부된다
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, PASSWORD), request, response))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
-                    assertThat(ex.getMessage()).contains("이 PC").contains("15분 후");
+                    assertThat(ex.getMessage()).isEqualTo("너무 많은 로그인 요청이 들어왔습니다. 잠시 후 시도해주세요.");
                 });
 
         // then: 인증을 시도하지 않고 세션도 만들지 않는다
