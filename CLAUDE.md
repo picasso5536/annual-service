@@ -51,7 +51,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - `lib/useIdleLogout.ts` counts only human input (not polling or SSE) and calls `POST /api/auth/idle-logout`, which ends just this browser's session. The normal logout ends all of the user's sessions.
   - There is no "remember me". The login screen only remembers the ID in `localStorage`.
 - Login throttling is per IP in memory (`auth/LoginAttemptService`).
-  - `tryAcquire` counts the attempt *before* the password check, so concurrent requests cannot exceed 10. A successful login removes only that ID's count.
+  - `tryAcquire` counts the attempt *before* the password check, so concurrent requests cannot exceed the limit (5). Each failure message shows the IP's count, e.g. "(2 / 5)". A successful login removes only that ID's count.
   - While an IP is blocked, only the first request is audited; the rest never touch the DB.
 - `AuthService.login` and `PasswordResetService.requestReset` are deliberately **not** `@Transactional`. Holding a connection across BCrypt while the audit write (`REQUIRES_NEW`) waited for a second one starved the pool (security review M1). Keep DB work there in short `TransactionTemplate` blocks.
 - Filters, aspects and interceptors that branch on the URL use `common/web/RequestPaths.of(request)` (decoded, `;` stripped), never `getRequestURI()`. Before this, `/%61pi/...` skipped `AccountStateFilter` (security review H1).
@@ -68,6 +68,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 **Audit log**
 - `audit/AuditAspect` records every POST/PUT/PATCH/DELETE under `/api/**`, plus GET `.../export`.
 - `AuditLabels` maps actions and entities to the Korean labels shown in the event-log screen. Add labels when you add endpoints.
+- `AuditDescriptions` turns each endpoint (method + path pattern) into the Korean "상세" text, e.g. "사용자 정보 수정", instead of the raw URL. Add a line there too for new endpoints.
 
 **Leave domain (`leave/`)**
 - `LeaveRequestService` is the core: apply, approve, reject, cancel, HR force-register, blackout handling.

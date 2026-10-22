@@ -1,10 +1,9 @@
 package com.company.leave.audit;
 
+import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.web.RequestPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigInteger;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -25,6 +24,7 @@ import org.springframework.web.servlet.HandlerMapping;
  * 권한 검사(@PreAuthorize)보다 바깥에서 돈다(가장 먼저): 권한이 없어 거부된 변경 시도도 실패로 남는다.
  * 동작·대상은 요청이 실제로 맞은 경로 패턴(예: /api/leave-requests/{id}/approve)으로, 대상 번호는 경로 변수 값을
  * 숫자로 풀어(0002 → 2) 정한다. 주소 글자를 그대로 쓰면 앞에 0 을 잔뜩 붙인 번호가 칸 길이를 넘겨 기록이 사라졌다.
+ * 상세 칸은 주소 대신 한글 설명({@link AuditDescriptions}, 예: "사용자 정보 수정")이고, 실패면 이유를 붙인다.
  * 칸 길이에 맞춰 자르는 일은 {@link AuditService} 가 한다.
  */
 @Aspect
@@ -70,8 +70,11 @@ public class AuditAspect {
         boolean auth = pattern.startsWith("/api/auth/");
         // 복원은 감사 로그 표도 되돌리므로 RestoreService 가 복원이 끝난 뒤 직접 기록한다
         boolean restore = pattern.startsWith("/api/backups/") && pattern.endsWith("/restore");
-        return proceedAndRecord(pjp, actionOf(pattern, httpMethod), resourceOf(pattern), entityIdOf(request, uri),
-                uri, !auth && !restore);
+        String action = actionOf(pattern, httpMethod);
+        String resource = resourceOf(pattern);
+        // 요청 밖(CALL)이면 무엇이 불렸는지 알 수 있게 메서드 이름을 그대로 둔다
+        String detail = request == null ? uri : AuditDescriptions.describe(httpMethod, pattern, action, resource);
+        return proceedAndRecord(pjp, action, resource, entityIdOf(request, uri), detail, !auth && !restore);
     }
 
     /**
@@ -91,9 +94,18 @@ public class AuditAspect {
         if (action == null) {
             return pjp.proceed();
         }
+        String resource = resourceOf(pattern);
+        String detail = AuditDescriptions.describe("GET", pattern, action, resource);
+        // 백업 내려받기는 어떤 파일인지(경로의 파일 이름), 내보내기는 어떤 조건으로 가져갔는지 붙인다
+        if ("download".equals(action)) {
+            String[] parts = uri.split("/");
+            detail += " · " + parts[parts.length - 2];
+        }
         String query = request.getQueryString();
-        String detail = query == null ? uri : uri + "?" + URLDecoder.decode(query, StandardCharsets.UTF_8);
-        return proceedAndRecord(pjp, action, resourceOf(pattern), entityIdOf(request, uri), detail, true);
+        if (query != null && !query.isBlank()) {
+            detail += " · " + AuditDescriptions.conditions(query);
+        }
+        return proceedAndRecord(pjp, action, resource, entityIdOf(request, uri), detail, true);
     }
 
     private static String fileActionOf(String uri) {
@@ -113,9 +125,10 @@ public class AuditAspect {
             return result;
         } catch (Throwable ex) {
             if (record) {
-                safeRecord(action, entityType, entityId,
-                        detail + " | " + ex.getClass().getSimpleName()
-                                + ": " + safeMessage(ex), false);
+                // 화면에 보인 안내(BusinessException)는 그 문장만, 그 밖의 예외는 종류도 함께(원인을 찾을 수 있게)
+                String reason = ex instanceof BusinessException
+                        ? safeMessage(ex) : ex.getClass().getSimpleName() + ": " + safeMessage(ex);
+                safeRecord(action, entityType, entityId, detail + " · " + reason, false);
             }
             throw ex;
         }

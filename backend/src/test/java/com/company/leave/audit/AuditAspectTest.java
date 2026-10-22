@@ -13,6 +13,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import java.util.Map;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
@@ -32,7 +34,8 @@ import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * 상태를 바꾸는 요청(POST/PUT/PATCH/DELETE)의 자동 이벤트 로그: 경로에서 동작(HTTP 메서드나 끝의 행위 동사)·
- * 대상(/api 다음 칸)·id(마지막 숫자 칸)를 뽑아 성공/실패로 남긴다. 인증 경로는 남기지 않고(AuthService 가 따로 남김),
+ * 대상(/api 다음 칸)·id(마지막 숫자 칸)를 뽑아 성공/실패로 남긴다. 상세 칸은 주소가 아니라 한글 설명이다
+ * ("사용자 정보 수정", 실패면 이유를 붙임, 2026-10-22 사용자 요청). 인증 경로는 남기지 않고(AuthService 가 따로 남김),
  * 기록 실패는 요청 처리를 막지 않는다.
  *
  * <p>GET 은 내보내기(export)·백업 내려받기만 남긴다(개인정보가 밖으로 나가는 길). 복원은 DB 를 통째로 바꾸므로 여기서
@@ -74,7 +77,7 @@ class AuditAspectTest {
 
         // then: 결과는 그대로 돌려주고 PUT·employees·20·성공으로 남긴다
         assertThat(result).isEqualTo("결과");
-        verify(auditService).record("PUT", "employees", "20", "/api/employees/20", true);
+        verify(auditService).record("PUT", "employees", "20", "사용자 정보 수정", true);
     }
 
     // 승인·반려는 모두 POST 라 메서드만 남기면 무엇을 했는지 알 수 없다.
@@ -87,7 +90,7 @@ class AuditAspectTest {
         aspect.around(pjp);
 
         // then: 동작은 approve
-        verify(auditService).record("approve", "leave-requests", "12", "/api/leave-requests/12/approve", true);
+        verify(auditService).record("approve", "leave-requests", "12", "휴가 승인", true);
     }
 
     // 촉진 안내 발송을 "생성"으로 보이면 이벤트 로그에서 메일을 보낸 기록을 찾을 수 없다.
@@ -100,7 +103,7 @@ class AuditAspectTest {
         aspect.around(pjp);
 
         // then: 동작 send, 한글 표시는 "촉진 안내 발송"
-        verify(auditService).record("send", "leave", null, "/api/leave/promotion/send", true);
+        verify(auditService).record("send", "leave", null, "연차 촉진 안내 발송", true);
         assertThat(AuditLabels.action("send")).isEqualTo("촉진 안내 발송");
     }
 
@@ -115,9 +118,9 @@ class AuditAspectTest {
 
         // then: cancel_approve, cancel_reject 로 남는다
         verify(auditService).record("cancel_approve", "leave-requests", "12",
-                "/api/leave-requests/12/cancel/approve", true);
+                "휴가 취소 요청 승인", true);
         verify(auditService).record("cancel_reject", "leave-requests", "13",
-                "/api/leave-requests/13/cancel/reject", true);
+                "휴가 취소 요청 반려", true);
     }
 
     // 끝 단어를 모두 동작으로 보면 "blackouts" 같은 명사가 동작이 된다. 아는 동사만 동작으로 쓴다.
@@ -130,7 +133,7 @@ class AuditAspectTest {
         aspect.around(pjp);
 
         // then: 동작 POST, 대상 policy, 번호 없음
-        verify(auditService).record(eq("POST"), eq("policy"), isNull(), eq("/api/policy/blackouts"), eq(true));
+        verify(auditService).record(eq("POST"), eq("policy"), isNull(), eq("금지 기간 등록"), eq(true));
     }
 
     // 실패한 시도도 관리자가 봐야 한다. 예외를 삼키거나 바꾸면 화면이 받는 오류 응답이 달라진다.
@@ -144,9 +147,37 @@ class AuditAspectTest {
         // when & then: 같은 예외 객체가 그대로 던져진다
         assertThatThrownBy(() -> aspect.around(pjp)).isSameAs(failure);
 
-        // then: 상세에 경로와 예외 종류·메시지를 붙여 실패로 남긴다
+        // then: 상세에 설명과 예외 종류·메시지를 붙여 실패로 남긴다
         verify(auditService).record("DELETE", "departments", "5",
-                "/api/departments/5 | IllegalStateException: 하위 부서가 있습니다", false);
+                "부서 삭제 · IllegalStateException: 하위 부서가 있습니다", false);
+    }
+
+    // 2026-10-22 사용자 테스트: 상세가 "/api/departments/3 | BusinessException: …"처럼 주소와 예외 이름으로 나와 읽기 어려웠다.
+    // 화면에 보인 안내(BusinessException)는 그 문장만 붙인다.
+    @Test
+    void 화면에_보인_안내로_실패하면_설명과_그_안내만_남긴다() throws Throwable {
+        // given: 3번 부서 삭제가 "하위 부서가 있어 삭제할 수 없습니다."로 거부
+        매칭된_요청("DELETE", "/api/departments/3", "/api/departments/{id}", Map.of("id", "3"));
+        when(pjp.proceed()).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT, "하위 부서가 있어 삭제할 수 없습니다."));
+
+        // when & then: 예외는 그대로 던진다
+        assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(BusinessException.class);
+
+        // then: "부서 삭제 · 안내 문장", 주소와 예외 이름은 없다
+        verify(auditService).record("DELETE", "departments", "3", "부서 삭제 · 하위 부서가 있어 삭제할 수 없습니다.", false);
+    }
+
+    // 설명 목록에 없는 새 엔드포인트도 주소 대신 "대상 동작"으로 남아야 한다(목록에 넣는 것을 잊어도 읽을 수 있게).
+    @Test
+    void 설명_목록에_없는_요청은_대상과_동작으로_적는다() throws Throwable {
+        // given: 목록에 없는 공휴일 수정 요청
+        매칭된_요청("PUT", "/api/holidays/9", "/api/holidays/{id}", Map.of("id", "9"));
+
+        // when: aspect 를 거쳐 처리
+        aspect.around(pjp);
+
+        // then: "공휴일 수정"
+        verify(auditService).record("PUT", "holidays", "9", "공휴일 수정", true);
     }
 
     // 예외 메시지는 길이를 알 수 없어(스택·SQL 등) 그대로 넣으면 이벤트 로그가 지저분해지고 칸을 넘는다.
@@ -161,7 +192,7 @@ class AuditAspectTest {
 
         // then: 메시지는 앞 300자만 남긴다
         verify(auditService).record("PATCH", "employees", "1",
-                "/api/employees/1 | RuntimeException: " + "가".repeat(300), false);
+                "사용자 변경 · RuntimeException: " + "가".repeat(300), false);
     }
 
     // 로그인은 AuthService 가 아이디 가림·차단 기록 한 번 등 규칙에 맞춰 따로 남긴다. 여기서도 남기면 두 번 남고 규칙이 깨진다.
@@ -220,9 +251,9 @@ class AuditAspectTest {
         // when: GET 용 aspect 를 거쳐 처리
         aspect.aroundGet(pjp);
 
-        // then: 동작 export, 상세에 쿼리까지
+        // then: 동작 export, 상세에 읽기 쉬운 조회 조건까지
         verify(auditService).record("export", "reports", null,
-                "/api/reports/leave-usage/export?year=2026&departmentIds=26&departmentIds=27&employeeIds=112", true);
+                "연차현황표 엑셀 내보내기 · 연도 2026 · 부서 ID 26, 27 · 직원 ID 112", true);
     }
 
     // 사용자 엑셀에는 전 직원 개인정보가 들어 있어 내려받은 기록이 필요하다.
@@ -235,7 +266,7 @@ class AuditAspectTest {
         aspect.aroundGet(pjp);
 
         // then: export·employees 로 남는다
-        verify(auditService).record("export", "employees", null, "/api/employees/export", true);
+        verify(auditService).record("export", "employees", null, "사용자 엑셀 내보내기", true);
     }
 
     // 백업 파일은 DB 전체다. 어떤 파일을 가져갔는지 이름까지 남긴다.
@@ -247,9 +278,9 @@ class AuditAspectTest {
         // when: GET 용 aspect 를 거쳐 처리
         aspect.aroundGet(pjp);
 
-        // then: 동작 download, 상세에 파일 이름이 든 경로(번호는 없음)
+        // then: 동작 download, 상세에 파일 이름(번호는 없음)
         verify(auditService).record("download", "backups", null,
-                "/api/backups/annual_leave_20261008_093000_manual.dump/download", true);
+                "백업 내려받기 · annual_leave_20261008_093000_manual.dump", true);
     }
 
     // 복원 제외 규칙이 /api/backups 전체를 빼 버리지 않는지 확인한다.
@@ -262,7 +293,7 @@ class AuditAspectTest {
         aspect.around(pjp);
 
         // then: POST·backups 로 남는다
-        verify(auditService).record("POST", "backups", null, "/api/backups", true);
+        verify(auditService).record("POST", "backups", null, "지금 백업", true);
     }
 
     // 복원은 이벤트 로그 표까지 백업 시점으로 되돌린다. 복원이 끝난 DB 에 RestoreService 가 직접 남겨야 기록이 살아남는다.
@@ -290,7 +321,7 @@ class AuditAspectTest {
 
         // then: 예외 종류·메시지를 붙여 실패로 남긴다
         verify(auditService).record(eq("export"), eq("employees"), isNull(),
-                eq("/api/employees/export | IllegalStateException: 엑셀 오류"), eq(false));
+                eq("사용자 엑셀 내보내기 · IllegalStateException: 엑셀 오류"), eq(false));
     }
 
     // SEC-H1: "%65xport" 는 서버가 export 로 처리하지만 글자 그대로 비교하면 기록 대상에서 빠져 몰래 내려받을 수 있었다.
@@ -303,7 +334,7 @@ class AuditAspectTest {
         aspect.aroundGet(pjp);
 
         // then: 디코딩한 경로로 export 기록
-        verify(auditService).record("export", "employees", null, "/api/employees/export", true);
+        verify(auditService).record("export", "employees", null, "사용자 엑셀 내보내기", true);
     }
 
     // SEC-H1: 인코딩한 경로로 승인하면 이벤트 로그에 엉뚱한 동작·대상으로 남아 추적할 수 없었다.
@@ -315,8 +346,8 @@ class AuditAspectTest {
         // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
-        // then: approve·leave-requests·5, 상세도 디코딩한 경로
-        verify(auditService).record("approve", "leave-requests", "5", "/api/leave-requests/5/approve", true);
+        // then: approve·leave-requests·5, 상세도 디코딩한 경로의 설명
+        verify(auditService).record("approve", "leave-requests", "5", "휴가 승인", true);
     }
 
     // 모든 조회를 남기면 화면을 열 때마다 기록이 쌓여 이벤트 로그가 쓸모없어진다.
@@ -344,8 +375,8 @@ class AuditAspectTest {
         // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
-        // then: 번호는 실제 대상인 "2", 상세는 들어온 경로 그대로
-        verify(auditService).record("password", "employees", "2", "/api/employees/" + padded + "/password", true);
+        // then: 번호는 실제 대상인 "2", 상세는 한글 설명
+        verify(auditService).record("password", "employees", "2", "비밀번호 재설정 메일 발송", true);
     }
 
     // SEC-M4: 들어온 주소 대신 컨트롤러가 실제로 맞춘 패턴을 기준으로 해야 주소를 꾸며도 동작·대상이 바뀌지 않는다.
@@ -361,7 +392,7 @@ class AuditAspectTest {
 
         // then: download·backups, 파일 이름은 번호로 쓰지 않는다
         verify(auditService).record("download", "backups", null,
-                "/api/backups/annual_leave_20261008.dump/download", true);
+                "백업 파일 내려받기 · annual_leave_20261008.dump", true);
     }
 
     // 패턴 기준으로 바꾸면서 경로 변수가 없는 엔드포인트의 기록이 빠지지 않았는지 본다.
@@ -375,7 +406,7 @@ class AuditAspectTest {
         aspect.around(pjp);
 
         // then: 예전과 같이 POST·backups
-        verify(auditService).record("POST", "backups", null, "/api/backups", true);
+        verify(auditService).record("POST", "backups", null, "지금 백업", true);
     }
 
     // 패턴 기준에서도 cancel 을 붙이는 규칙이 그대로여야 휴가 승인과 취소 승인이 구분된다.
@@ -391,7 +422,7 @@ class AuditAspectTest {
 
         // then: cancel_approve·leave-requests·7
         verify(auditService).record("cancel_approve", "leave-requests", "7",
-                "/api/leave-requests/7/cancel/approve", true);
+                "휴가 취소 요청 승인", true);
     }
 
     /** 컨트롤러에 매칭된 요청(Spring 이 넣는 패턴·경로 변수 속성 포함) */
