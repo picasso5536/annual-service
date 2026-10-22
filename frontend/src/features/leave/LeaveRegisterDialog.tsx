@@ -62,10 +62,11 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
     return () => clearTimeout(t);
   }, [keyword]);
 
+  // 검색어가 없어도 재직자 전체를 보여 줘 바로 고를 수 있게 한다(2026-10-22 사용자 요청). 사내 인원이라 한 번에 받는다
   const { data: found, isFetching: searching } = useQuery({
     queryKey: ["registerEmployeeSearch", search],
-    queryFn: () => employeeApi.search({ keyword: search, page: 0, size: 8 }),
-    enabled: !employee && search.length > 0,
+    queryFn: () => employeeApi.search({ keyword: search || undefined, page: 0, size: 1000 }),
+    enabled: !employee,
   });
   const candidates = (found?.content ?? []).filter((e) => e.status !== "RESIGNED");
 
@@ -255,32 +256,32 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
                 autoFocus
               />
             </div>
-            {search && (
-              <ul className="max-h-48 divide-y overflow-y-auto rounded-md border">
-                {searching && candidates.length === 0 ? (
-                  <li className="flex justify-center py-3">
-                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            <ul className="max-h-48 divide-y overflow-y-auto rounded-md border">
+              {searching && candidates.length === 0 ? (
+                <li className="flex justify-center py-3">
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                </li>
+              ) : candidates.length === 0 ? (
+                <li className="px-3 py-2 text-sm text-muted-foreground">
+                  {search ? "검색 결과가 없습니다." : "등록할 수 있는 직원이 없습니다."}
+                </li>
+              ) : (
+                candidates.map((e) => (
+                  <li key={e.id}>
+                    <button
+                      type="button"
+                      className="w-full px-3 py-2 text-left text-sm hover:bg-accent"
+                      onClick={() => setEmployee(e)}
+                    >
+                      <span className="font-medium">{e.name}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {e.departmentName ?? "부서 없음"} · {e.email}
+                      </span>
+                    </button>
                   </li>
-                ) : candidates.length === 0 ? (
-                  <li className="px-3 py-2 text-sm text-muted-foreground">검색 결과가 없습니다.</li>
-                ) : (
-                  candidates.map((e) => (
-                    <li key={e.id}>
-                      <button
-                        type="button"
-                        className="w-full px-3 py-2 text-left text-sm hover:bg-accent"
-                        onClick={() => setEmployee(e)}
-                      >
-                        <span className="font-medium">{e.name}</span>
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {e.departmentName ?? "부서 없음"} · {e.email}
-                        </span>
-                      </button>
-                    </li>
-                  ))
-                )}
-              </ul>
-            )}
+                ))
+              )}
+            </ul>
           </div>
         )}
       </div>
