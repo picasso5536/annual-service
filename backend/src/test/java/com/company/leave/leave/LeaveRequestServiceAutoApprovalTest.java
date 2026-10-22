@@ -406,7 +406,7 @@ class LeaveRequestServiceAutoApprovalTest {
         verify(calendarEventRepository).save(event.capture());
         assertThat(event.getValue().getCreatedBy()).isEqualTo(파트장.getId());
         verify(notificationService).notify(eq(파트원.getId()), eq("LEAVE_APPROVED"), anyString(),
-                contains("자동 승인(" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))"), eq("/my-leaves"));
+                contains("자동 승인(" + "담당자 | " + 파트장.getName() + " (플랫폼파트))"), eq("/my-leaves"));
         verify(notificationService).notify(eq(파트장.getId()), eq("LEAVE_APPROVED_INFO"), anyString(), anyString(),
                 anyString());
         verify(notificationService, never()).notify(anyLong(), eq("LEAVE_REQUESTED"), anyString(), anyString(),
@@ -415,11 +415,24 @@ class LeaveRequestServiceAutoApprovalTest {
                 anyString());
         // 메일: 신청자에게 승인 안내(대화의 첫 메일), 팀장에게 자동 승인 안내
         assertThat(받은_메일("e13@company.com").text()).contains("자동 승인 설정에 따라 신청과 함께 승인되었습니다")
-                .contains("결재 방식: 자동 승인 (" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))");
+                .contains("결재 방식: 자동 승인 (" + "담당자 | " + 파트장.getName() + " (플랫폼파트))");
         assertThat(받은_메일("e13@company.com").messageId()).isNotNull();
         assertThat(받은_메일("e7@company.com").text()).contains("따로 결재할 필요는 없습니다");
         verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
-                contains("자동 승인(" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))"), eq(true));
+                contains("자동 승인(" + "담당자 | " + 파트장.getName() + " (플랫폼파트))"), eq(true));
+    }
+
+    // 메일·알림의 "자동 승인 (담당자 | 이름 (부서, 직위))"(2026-10-22 사용자 요청). 직위가 비어 있으면 괄호에 부서만 남아야 한다.
+    @Test
+    void 자동_승인_담당자_표시는_이름과_부서_직위이고_직위가_없으면_부서만이다() {
+        // given: 직위 없는 파트장과, 같은 사람에게 직위 "파트장"을 넣은 경우
+        LeaveRequestService.AutoApproval 직위_없음 = new LeaveRequestService.AutoApproval(파트장, 플랫폼파트, true, true, false);
+        String 직위_없는_표시 = 직위_없음.label();
+        파트장.updateProfile(파트장.getName(), "파트장", null);
+
+        // when & then: 직위가 있으면 "부서, 직위", 없으면 부서만
+        assertThat(직위_없는_표시).isEqualTo("담당자 | " + 파트장.getName() + " (플랫폼파트)");
+        assertThat(직위_없음.label()).isEqualTo("담당자 | " + 파트장.getName() + " (플랫폼파트, 파트장)");
     }
 
     // 꺼져 있으면 예전과 똑같이 결재 대기와 결재 요청이다.
@@ -719,10 +732,10 @@ class LeaveRequestServiceAutoApprovalTest {
                     contains("신청한 날짜가 지나 자동 취소되었습니다."), eq("/my-leaves"));
             assertThat(받은_메일("e13@company.com").text())
                     .contains("결재 전에 신청한 날짜가 지나 자동으로 취소되었습니다")
-                    .contains("처리자: 자동 취소 (" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))")
+                    .contains("처리자: 자동 취소 (" + "담당자 | " + 파트장.getName() + " (플랫폼파트))")
                     .contains("취소 사유: 신청한 날짜가 지나 자동 취소되었습니다.");
             verify(auditService).record(eq("auto_expire"), eq("leave-requests"), eq(String.valueOf(지난_대기.getId())),
-                    contains("기한 경과 자동 취소(" + "담당자: 플랫폼파트 (" + 파트장.getName() + "))"), eq(true));
+                    contains("기한 경과 자동 취소(" + "담당자 | " + 파트장.getName() + " (플랫폼파트))"), eq(true));
         }
 
         // 신청 스위치만 켰으면 취소 스위치 처리에서는 취소 요청을 건드리지 않는다.

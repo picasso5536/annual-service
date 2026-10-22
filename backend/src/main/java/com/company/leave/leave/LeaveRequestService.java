@@ -1254,10 +1254,16 @@ public class LeaveRequestService {
         }
 
         /**
-         * 알림·메일·이벤트 로그에 쓰는 설정 이름: "담당자: 플랫폼파트 (홍길동)"(2026-10-22 사용자 요청), 자가 승인 대상의 본인 신청이면 "본인 결재".
+         * 알림·메일·이벤트 로그에 쓰는 설정 이름: "담당자 | 홍길동 (플랫폼파트, 파트장)"(직위가 없으면 부서만, 2026-10-22 사용자 요청), 자가 승인 대상의 본인 신청이면 "본인 결재".
          */
         public String label() {
-            return own ? "본인 결재" : "담당자: " + department.getName() + " (" + approver.getName() + ")";
+            if (own) {
+                return "본인 결재";
+            }
+            String position = approver.getPosition();
+            String where = position == null || position.isBlank()
+                    ? department.getName() : department.getName() + ", " + position.trim();
+            return "담당자 | " + approver.getName() + " (" + where + ")";
         }
 
         /** 메일 표의 처리자 줄: 결재자(팀장, 최상위 팀장 본인 신청이면 본인). */
@@ -1471,7 +1477,7 @@ public class LeaveRequestService {
 
     /**
      * 날짜가 지난 결재 대기 신청을 자동 취소한다(승인하지 않음). 결재 전이라 차감·캘린더는 없다. 처리자로 남기는 사람은 없고
-     * 알림·메일에는 "자동 취소 (담당자: 플랫폼파트 (홍길동))"으로 쓴다. 신청자에게 알림·메일, 이벤트 로그 auto_expire.
+     * 알림·메일에는 "자동 취소 (담당자 | 홍길동 (플랫폼파트, 파트장))"으로 쓴다. 신청자에게 알림·메일, 이벤트 로그 auto_expire.
      */
     private void expirePending(LeaveRequest request, AutoApproval auto) {
         request.autoCancel(EXPIRED_REASON);
