@@ -71,6 +71,7 @@ type Row = TeamColleague & Partial<Pick<TeamMember, "departmentId" | "remainingD
 
 /**
  * 팀원 현황: 맡은 부서(하위 포함) 팀원의 남은 연차, 오늘·이번 주(월~일) 휴가, 결재 대기 수.
+ * 오늘에 걸친 휴가는 "오늘" 칸에만 보인다(이번 주 칸에서는 뺀다).
  * 동료에게 종류를 숨기는 휴가는 캘린더와 같은 기준으로 "휴가"로만 보인다.
  * colleagues: 사원 화면. 같은 부서 동료의 이름·부서·직위, 오늘·이번 주만(잔여·결재 대기·부서 필터 없음, 2026-10-21).
  */
@@ -191,11 +192,12 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
                     {!colleagues && (
                       <TableCell className="whitespace-nowrap">{formatDays(m.remainingDays ?? 0)}일</TableCell>
                     )}
+                    {/* 오늘 휴가에도 날짜를 붙이고, 이번 주에서는 뺀다(같은 휴가가 두 칸에 겹쳐 보이지 않게, 2026-10-22 사용자 요청) */}
                     <TableCell>
-                      <LeaveList leaves={m.today} />
+                      <LeaveList leaves={m.today} withDate />
                     </TableCell>
                     <TableCell>
-                      <LeaveList leaves={m.thisWeek} withDate />
+                      <LeaveList leaves={m.thisWeek.filter((l) => !m.today.some((t) => t.id === l.id))} withDate />
                     </TableCell>
                     {!colleagues && (
                       <TableCell className="whitespace-nowrap">
