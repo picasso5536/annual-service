@@ -3,24 +3,9 @@
 param()
 $here = $PSScriptRoot
 $compose = Join-Path $here "docker-compose.yml"
-$base = "https://localhost:8443/api"
+$base = "http://localhost:8088/api"
 $baseUri = [Uri]$base
 $ok = 0; $fail = 0
-
-# 자체 인증서(Caddy 내부 CA)를 이 스크립트 안에서만 믿는다
-$pwsh7 = $PSVersionTable.PSVersion.Major -ge 6
-if (-not $pwsh7) {
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  if (-not ("TestEnvTrustAll" -as [type])) {
-    Add-Type @"
-using System.Net;
-public static class TestEnvTrustAll {
-  public static void Enable() { ServicePointManager.ServerCertificateValidationCallback = delegate { return true; }; }
-}
-"@
-  }
-  [TestEnvTrustAll]::Enable()
-}
 
 function Step($name, $cond, $extra = "") {
   if ($cond) { $script:ok++; Write-Host "  [OK]   $name $extra" }
@@ -35,7 +20,6 @@ function XsrfToken($sess) {
   return $null
 }
 function Send($p) {
-  if ($pwsh7) { $p.SkipCertificateCheck = $true }
   return Invoke-WebRequest @p
 }
 function NewSession() {

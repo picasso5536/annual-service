@@ -1,6 +1,8 @@
 # =====================================================================
 # 테스트 환경(기능 테스트 · 취약점 점검용)
-#   운영(docker-compose.prod.yml)과 같은 구성: web(Caddy, HTTPS) → backend(배포용 jar, prod 프로필) → postgres
+#   운영(docker-compose.prod.yml)과 같은 구성: web(Caddy) → backend(배포용 jar, prod 프로필) → postgres
+#   접속은 HTTP(http://localhost:8088). 운영의 HTTP 모드(DEPLOY.md 모드 B)와 같다. 자체 인증서 경고가 번거로워
+#   2026-10-22 사용자 요청으로 HTTPS 를 껐다
 #   + mailpit: 앱이 보내는 메일을 밖으로 내보내지 않고 모아 두는 가짜 메일 서버
 #   개발 환경(DB 5432 · API 8080 · Vite 5173)과 컨테이너·볼륨·포트가 겹치지 않는다(프로젝트 이름 annual-leave-test)
 #   사용법: testenv/README.md (.\testenv\setup.ps1 로 빌드·기동·테스트 데이터까지)
@@ -39,12 +41,13 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://postgres:5432/annual_leave
       DB_USERNAME: leave
-      CORS_ORIGINS: https://localhost:8443
-      APP_ORIGIN: https://localhost:8443
+      CORS_ORIGINS: http://localhost:8088
+      APP_ORIGIN: http://localhost:8088
       # 개발용 라이선스(application-local.yml 과 같은 키: host=localhost, 2030-12-31 까지, 100명)
       LICENSE_HOST: localhost
       LICENSE_KEY: eyJpZCI6IjE4ZmI1N2U0LWE5NGItNGI5Yi05ZTUyLWI2MTdjNmYxZGVhOCIsImxpY2Vuc2VlIjoiVGVzdENvIiwiaXNzdWVkQXQiOiIyMDI2LTA3LTA3IiwiZXhwaXJlc0F0IjoiMjAzMC0xMi0zMSIsIm1heFVzZXJzIjoxMDAsImhvc3QiOiJsb2NhbGhvc3QifQ.9dZBfb8kcu6bFGLpixZPh1zi8YfBtJwpdvl37BytN6ZcNnTMHM89iMrX0f38NHfMEBlveJ-hdbjj3MXfsRAiCQ
-      SESSION_COOKIE_SECURE: "true"
+      # HTTP 라서 Secure 쿠키를 끈다(켜 두면 브라우저가 세션 쿠키를 보내지 않아 로그인이 안 된다)
+      SESSION_COOKIE_SECURE: "false"
       # 메일은 모두 mailpit 으로(밖으로 나가지 않음). 받은 메일은 http://localhost:8025
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
@@ -73,13 +76,13 @@ services:
     depends_on:
       - backend
     environment:
-      # Caddy 가 자체 인증서(내부 CA)로 HTTPS 를 연다. 브라우저 경고는 "고급 → 계속"으로 넘어간다
-      SITE_ADDRESS: localhost:8443
+      # 호스트 이름 없이 포트만 주면 Caddy 는 HTTPS 없이 HTTP 로만 연다
+      SITE_ADDRESS: ":8088"
     security_opt:
       - no-new-privileges:true
     ports:
       # 이 PC 에서만 접속(사내망에 열지 않음)
-      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:8088:8088"
     volumes:
       - caddy_data:/data
       - caddy_config:/config

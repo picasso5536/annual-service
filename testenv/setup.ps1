@@ -58,7 +58,7 @@ if ($LASTEXITCODE -ne 0) { Fail "docker compose up 실패" }
 Write-Host "== 서버가 뜨기를 기다립니다 =="
 $ready = $false
 for ($i = 0; $i -lt 90; $i++) {
-  $code = curl.exe -sk -o NUL -w "%{http_code}" https://localhost:8443/api/auth/csrf
+  $code = curl.exe -s -o NUL -w "%{http_code}" http://localhost:8088/api/auth/csrf
   if ($code -eq "200") { $ready = $true; break }
   Start-Sleep -Seconds 2
 }
@@ -74,6 +74,6 @@ if ([int]$count -le 1) {
 
 Write-Host ""
 Write-Host "준비 완료"
-Write-Host "  앱        https://localhost:8443  (인증서 경고는 '고급 → 계속')"
+Write-Host "  앱        http://localhost:8088"
 Write-Host "  받은 메일 http://localhost:8025"
 Write-Host "  계정      testenv\README.md 참고"
