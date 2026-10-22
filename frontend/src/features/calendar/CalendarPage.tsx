@@ -798,13 +798,13 @@ export default function CalendarPage() {
 
           <Card>
             <CardContent className="p-3 sm:p-4">
-              {/* 고른 날짜를 한 번에 비운다(패널의 취소와 같음). 툴바에 끼우지 않고 화면 위 가운데에 버튼 하나만 떠서
+              {/* 고른 날짜를 한 번에 비운다. 날짜만 비우고 신청 창(고른 종류·사유)은 그대로 둔다(2026-10-22 사용자 요청), 창을 닫는 것은 창의 취소다. 툴바에 끼우지 않고 화면 위 가운데에 버튼 하나만 떠서
                   위에서 내려온다(2026-10-21 사용자 요청). 바탕을 가리지 않아 달력은 그대로 누를 수 있다 */}
               {dates.length > 0 && (
                 <Button
                   variant="outline"
                   className="fixed left-1/2 top-20 z-30 -translate-x-1/2 rounded-full bg-background shadow-lg duration-200 animate-in fade-in slide-in-from-top-4"
-                  onClick={closePanel}
+                  onClick={() => selector.clear()}
                 >
                   <X className="h-4 w-4" /> 전체 취소
                 </Button>
@@ -924,7 +924,7 @@ export default function CalendarPage() {
         />
       )}
 
-      {panelOpen && dates.length > 0 && mode === "LEAVE" && (
+      {panelOpen && mode === "LEAVE" && (
         <LeaveEntryPanel
           spans={spans}
           heading={modeSelect}
@@ -937,7 +937,7 @@ export default function CalendarPage() {
           onAutoDates={selector.setDates}
         />
       )}
-      {panelOpen && dates.length > 0 && mode === "REGISTER" && (
+      {panelOpen && mode === "REGISTER" && (
         <RegisterEntryPanel
           spans={spans}
           heading={modeSelect}
@@ -950,7 +950,7 @@ export default function CalendarPage() {
           onAutoDates={selector.setDates}
         />
       )}
-      {panelOpen && dates.length > 0 && mode === "BLACKOUT" && (
+      {panelOpen && mode === "BLACKOUT" && (
         <BlackoutEntryPanel
           spans={spans}
           heading={modeSelect}
@@ -961,7 +961,7 @@ export default function CalendarPage() {
           onSaved={closePanel}
         />
       )}
-      {panelOpen && dates.length > 0 && mode === "EVENT" && (
+      {panelOpen && mode === "EVENT" && (
         <EventEntryPanel
           spans={spans}
           heading={modeSelect}
