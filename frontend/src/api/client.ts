@@ -69,6 +69,18 @@ export function safeReturnPath(path: string | null | undefined): string | null {
   }
 }
 
+/**
+ * 403 이 한꺼번에 여러 개 와도 내 정보는 한 번만 다시 받는다. store/auth 가 이 파일을 쓰므로 순환을 피해 늦게 불러온다.
+ */
+let roleRefresh: Promise<void> | null = null;
+function refreshRoleSoon() {
+  roleRefresh ??= import("@/store/auth")
+    .then(({ useAuthStore }) => useAuthStore.getState().refreshMe())
+    .finally(() => {
+      roleRefresh = null;
+    });
+}
+
 api.interceptors.response.use(
   (res) => res,
   (error: AxiosError) => {
@@ -79,6 +91,14 @@ api.interceptors.response.use(
       (error.response.data as ApiEnvelope<unknown> | undefined)?.error?.code === "MAINTENANCE"
     ) {
       useMaintenanceStore.getState().setActive(true);
+    }
+    // 권한 없음(403 FORBIDDEN): 이 탭이 열린 뒤 권한이 바뀌었을 수 있다(예: 팀장 → 사원). 내 정보를 다시 받아
+    // 화면의 권한을 맞추면 ProtectedRoute 가 접근 금지 화면으로 바꾼다(2026-10-22 사용자 테스트)
+    if (
+      error.response?.status === 403 &&
+      (error.response.data as ApiEnvelope<unknown> | undefined)?.error?.code === "FORBIDDEN"
+    ) {
+      refreshRoleSoon();
     }
     if (
       isSessionLost(error) &&
