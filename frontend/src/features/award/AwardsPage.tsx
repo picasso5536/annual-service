@@ -1,0 +1,446 @@
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Check, Gift, Inbox, RotateCcw, Undo2, X } from "lucide-react";
+import { AWARD_STATUS_LABEL, awardApi, type Award, type AwardStatus } from "@/api/awards";
+import { extractErrorMessage } from "@/api/client";
+import { applyDepartmentChange } from "@/components/DepartmentPersonPicker";
+import QueryError from "@/components/QueryError";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { useConfirm } from "@/components/ui/confirm";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/components/ui/toast";
+import { DepartmentPanel, PeoplePanel, usePickerPeople } from "@/features/report/UsageExportTab";
+import { invalidateLeaveData } from "@/lib/invalidate";
+import { formatDays } from "@/lib/leaveFormat";
+import { AWARD_TABS, sectionOf } from "@/lib/pageSections";
+import { cn } from "@/lib/utils";
+import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKindLabel, dateOf } from "./awardUi";
+
+/** 지급 한 번에 고를 수 있는 사람 수(서버와 같다) */
+const MAX_GRANT = 200;
+
+/**
+ * 포상 관리(인사관리자·시스템 관리자): 결재 대기 신청의 승인·반려, 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수.
+ * 팀장 결재함에는 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목과 자동 승인 스위치는 시스템 설정 › 포상 탭에 있다.
+ */
+export default function AwardsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = sectionOf(AWARD_TABS, params.get("tab")).value;
+  const { data: pending = [] } = useQuery({
+    queryKey: ["awards", "list", "PENDING"],
+    queryFn: () => awardApi.list(["PENDING"]),
+  });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">포상 관리</h1>
+        <p className="text-sm text-muted-foreground">
+          포상 신청을 결재하고, 신청 없이 지급하고, 지급한 포상을 회수합니다. 승인·지급하면 그 일수가 받는 사람의 지금 연차
+          기간 잔여에 더해집니다.
+        </p>
+      </div>
+      {/* 탭은 주소(?tab=grant)와 맞춘다. 지급 탭은 다른 탭에 다녀와도 고른 사람이 남게 숨기기만 한다 */}
+      <Tabs value={tab} onValueChange={(v) => setParams(v === AWARD_TABS[0].value ? {} : { tab: v }, { replace: true })}>
+        <TabsList>
+          {AWARD_TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+              {t.value === "pending" && pending.length > 0 && (
+                <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-xs text-amber-700">{pending.length}</span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="pending">
+          <PendingTab />
+        </TabsContent>
+        <TabsContent value="grant" forceMount className="data-[state=inactive]:hidden">
+          <GrantTab />
+        </TabsContent>
+        <TabsContent value="history">
+          <HistoryTab />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+// --- 결재 대기 ---
+
+function PendingTab() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  const [rejecting, setRejecting] = useState<Award | null>(null);
+  const { data: awards = [], isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["awards", "list", "PENDING"],
+    queryFn: () => awardApi.list(["PENDING"]),
+  });
+  const approve = useMutation({
+    mutationFn: (id: number) => awardApi.approve(id),
+    onSuccess: (a) => {
+      toast({ title: `${a.employeeName}님의 포상 ${formatDays(a.days)}일을 승인했습니다.`, variant: "success" });
+      invalidateLeaveData(qc);
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  return (
+    <div className="space-y-3">
+      {isError && <QueryError error={error} onRetry={() => void refetch()} />}
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>신청일</TableHead>
+                <TableHead>신청자</TableHead>
+                <TableHead>포상 항목</TableHead>
+                <TableHead>사유</TableHead>
+                <TableHead className="text-right">결재</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {awards.length > 0 ? (
+                awards.map((a) => (
+                  <TableRow key={a.id}>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{dateOf(a.createdAt)}</TableCell>
+                    <TableCell>
+                      <p className="font-medium">{a.employeeName}</p>
+                      <p className="text-xs text-muted-foreground">{a.teamNames ?? "-"}</p>
+                    </TableCell>
+                    <TableCell className="max-w-[280px]">
+                      <AwardItemCell award={a} />
+                    </TableCell>
+                    <TableCell className="max-w-[240px] truncate text-sm text-muted-foreground">
+                      {a.reason ?? "-"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <Button
+                        size="sm"
+                        disabled={approve.isPending}
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: "포상을 승인할까요?",
+                            description: `${a.employeeName} · ${a.itemName} ${formatDays(a.days)}일\n지금 연차 기간 잔여에 더해집니다.`,
+                            confirmText: "승인",
+                            cancelText: "닫기",
+                          });
+                          if (ok) approve.mutate(a.id);
+                        }}
+                      >
+                        <Check className="h-4 w-4" /> 승인
+                      </Button>
+                      <Button size="sm" variant="outline" className="ml-2" onClick={() => setRejecting(a)}>
+                        <X className="h-4 w-4" /> 반려
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                    <Inbox className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                    {isLoading ? "불러오는 중…" : "결재할 포상 신청이 없습니다."}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      {rejecting && <ReasonDialog award={rejecting} mode="reject" onClose={() => setRejecting(null)} />}
+    </div>
+  );
+}
+
+// --- 지급 ---
+
+/** 신청 없이 지급: 항목을 고르고, 리포트 연차현황표처럼 팀별·개인별로 받는 사람을 고른다(퇴사자는 목록에 없다) */
+function GrantTab() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  const { data: items = [] } = useQuery({ queryKey: ["awards", "items"], queryFn: awardApi.items });
+  const { fullTree, people: allPeople, loadingPeople } = usePickerPeople();
+  // 퇴사자에게는 지급할 수 없다(사용자 결정 4). 휴직자는 받을 수 있다
+  const people = useMemo(() => allPeople.filter((p) => p.status !== "RESIGNED"), [allPeople]);
+  const [itemId, setItemId] = useState("");
+  const [reason, setReason] = useState("");
+  const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
+  const [employeeIds, setEmployeeIds] = useState<Set<number>>(new Set());
+  const item = items.find((i) => String(i.id) === itemId);
+  const tooMany = employeeIds.size > MAX_GRANT;
+
+  const changeDepartments = (next: Set<number>) => {
+    setEmployeeIds((prev) => applyDepartmentChange(departmentIds, next, people, prev));
+    setDepartmentIds(next);
+  };
+  const reset = () => {
+    setDepartmentIds(new Set());
+    setEmployeeIds(new Set());
+    setReason("");
+  };
+
+  const grant = useMutation({
+    mutationFn: () => awardApi.grant(Number(itemId), [...employeeIds], reason.trim() || null),
+    onSuccess: (granted) => {
+      toast({ title: `${granted.length}명에게 포상을 지급했습니다.`, variant: "success" });
+      invalidateLeaveData(qc);
+      reset();
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  return (
+    <Card>
+      <CardContent className="space-y-5 p-5 sm:p-6">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="grant-item">포상 항목</Label>
+            {items.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                포상 항목이 없습니다. 시스템 설정 › 포상 · 경조사 · 공가에서 먼저 추가하세요.
+              </p>
+            ) : (
+              <Select value={itemId} onValueChange={setItemId}>
+                <SelectTrigger id="grant-item" className="h-10">
+                  <SelectValue placeholder="항목을 고르세요" />
+                </SelectTrigger>
+                <SelectContent>
+                  {items.map((i) => (
+                    <SelectItem key={i.id} value={String(i.id)}>
+                      {i.name} ({formatDays(i.days)}일)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {item?.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="grant-reason">지급 사유 (선택)</Label>
+            <textarea
+              id="grant-reason"
+              rows={2}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="예: OO 프로젝트 마감"
+              className={TEXTAREA_CLASS}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <DepartmentPanel tree={fullTree} selected={departmentIds} onChange={changeDepartments} />
+          <PeoplePanel people={people} loading={loadingPeople} selected={employeeIds} onChange={setEmployeeIds} />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            size="lg"
+            disabled={!item || employeeIds.size === 0 || tooMany || grant.isPending}
+            onClick={async () => {
+              if (!item) return;
+              const ok = await confirm({
+                title: `${employeeIds.size}명에게 포상을 지급할까요?`,
+                description: `${item.name} ${formatDays(item.days)}일씩, 받는 사람의 지금 연차 기간 잔여에 더해집니다.`,
+                confirmText: "지급",
+                cancelText: "닫기",
+              });
+              if (ok) grant.mutate();
+            }}
+          >
+            <Gift className="h-4 w-4" /> 지급
+          </Button>
+          <Button variant="ghost" onClick={reset} disabled={employeeIds.size === 0 && departmentIds.size === 0}>
+            <RotateCcw className="h-4 w-4" /> 선택 초기화
+          </Button>
+          <span className={cn("text-sm text-muted-foreground", tooMany && "text-destructive")}>
+            {tooMany
+              ? `한 번에 ${MAX_GRANT}명까지 지급할 수 있습니다. (지금 ${employeeIds.size}명)`
+              : employeeIds.size === 0
+                ? "받을 사람을 고르세요."
+                : `${employeeIds.size}명에게 지급합니다.`}
+          </span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// --- 기록 · 회수 ---
+
+type HistoryFilter = "ALL" | AwardStatus;
+
+function HistoryTab() {
+  const [filter, setFilter] = useState<HistoryFilter>("APPROVED");
+  const [revoking, setRevoking] = useState<Award | null>(null);
+  const { data: awards = [], isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["awards", "list", filter],
+    queryFn: () => awardApi.list(filter === "ALL" ? undefined : [filter]),
+  });
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          지금 연차 기간에 더한 포상만 회수할 수 있습니다. 기간이 끝난 포상은 남은 연차와 함께 이미 소멸했습니다.
+        </p>
+        <Select value={filter} onValueChange={(v) => setFilter(v as HistoryFilter)}>
+          <SelectTrigger className="h-9 w-40 shrink-0" aria-label="상태로 거르기">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="APPROVED">승인 · 지급</SelectItem>
+            <SelectItem value="REVOKED">{AWARD_STATUS_LABEL.REVOKED}</SelectItem>
+            <SelectItem value="REJECTED">{AWARD_STATUS_LABEL.REJECTED}</SelectItem>
+            <SelectItem value="WITHDRAWN">{AWARD_STATUS_LABEL.WITHDRAWN}</SelectItem>
+            <SelectItem value="ALL">전체</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {isError && <QueryError error={error} onRetry={() => void refetch()} />}
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>날짜</TableHead>
+                <TableHead>구분</TableHead>
+                <TableHead>받는 사람</TableHead>
+                <TableHead>포상 항목</TableHead>
+                <TableHead>상태</TableHead>
+                <TableHead>처리</TableHead>
+                <TableHead className="text-right">관리</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {awards.length > 0 ? (
+                awards.map((a) => (
+                  <TableRow key={a.id}>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {dateOf(a.decidedAt ?? a.createdAt)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{awardKindLabel(a)}</TableCell>
+                    <TableCell>
+                      <p className="font-medium">{a.employeeName}</p>
+                      <p className="text-xs text-muted-foreground">{a.teamNames ?? "-"}</p>
+                    </TableCell>
+                    <TableCell className="max-w-[260px]">
+                      <AwardItemCell award={a} />
+                    </TableCell>
+                    <TableCell>
+                      <AwardStatusBadge award={a} />
+                    </TableCell>
+                    <TableCell className="max-w-[220px] truncate text-sm text-muted-foreground">
+                      {awardHandling(a)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      {a.revocable && (
+                        <Button size="sm" variant="outline" onClick={() => setRevoking(a)}>
+                          <Undo2 className="h-4 w-4" /> 회수
+                        </Button>
+                      )}
+                      {a.status === "APPROVED" && a.revocable === false && (
+                        <span className="text-xs text-muted-foreground">기간 종료</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                    <Gift className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                    {isLoading ? "불러오는 중…" : "기록이 없습니다."}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      {revoking && <ReasonDialog award={revoking} mode="revoke" onClose={() => setRevoking(null)} />}
+    </div>
+  );
+}
+
+/**
+ * 반려·회수 사유 창. 회수는 사유가 꼭 있어야 하고, 회수하면 남은 연차가 마이너스가 되는 경우 미리 경고한다
+ * (이미 써서 모자라도 그대로 회수한다, 사용자 결정 5).
+ */
+function ReasonDialog({ award, mode, onClose }: { award: Award; mode: "reject" | "revoke"; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [reason, setReason] = useState("");
+  const revoke = mode === "revoke";
+  const after = award.remaining != null ? award.remaining - award.days : null;
+  const save = useMutation({
+    mutationFn: () => (revoke ? awardApi.revoke(award.id, reason.trim()) : awardApi.reject(award.id, reason.trim() || null)),
+    onSuccess: () => {
+      toast({ title: revoke ? "포상을 회수했습니다." : "포상 신청을 반려했습니다.", variant: "success" });
+      invalidateLeaveData(qc);
+      onClose();
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{revoke ? "포상 회수" : "포상 반려"}</DialogTitle>
+          <DialogDescription>
+            {award.employeeName} · {award.itemName} {formatDays(award.days)}일
+            {revoke && " — 더한 일수를 잔여에서 뺍니다."}
+          </DialogDescription>
+        </DialogHeader>
+        {revoke && after != null && after < 0 && (
+          <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            이미 사용한 연차가 있어 회수하면 남은 연차가 {formatDays(after)}일(마이너스)이 됩니다. 마이너스는 다음 기간에서
+            갚습니다.
+          </p>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="award-reason-input">{revoke ? "회수 사유" : "반려 사유 (선택)"}</Label>
+          <textarea
+            id="award-reason-input"
+            rows={3}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className={TEXTAREA_CLASS}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            닫기
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => save.mutate()}
+            disabled={(revoke && !reason.trim()) || save.isPending}
+          >
+            {revoke ? "회수" : "반려"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -288,7 +288,7 @@ class LeaveReportServiceTest {
     // 남은 연차는 시스템 잔여(부여 + 이월 칸 − 사용 − 소멸)를 그대로 써야 화면 잔액과 맞는다. 당겨쓴 연차로 음수가 되어도
     // 0 으로 바꾸지 않는다(정책 3장, docs/decisions/2026-10-13-negative-leave-repayment.md).
     @Test
-    void 연차는_부여_추가일은_빈칸_전체는_부여_남은_연차는_시스템_잔여이고_음수도_그대로다() throws IOException {
+    void 포상이_없으면_추가일은_빈칸_전체는_부여_남은_연차는_시스템_잔여이고_음수도_그대로다() throws IOException {
         // given: 2021-07-05 입사, 부여 15·이월 칸 1·사용 17 → 잔여 −1, 휴가 기록 없음
         Employee 이도윤 = employee(1L, "이도윤", null);
         ReflectionTestUtils.setField(이도윤, "hireDate", LocalDate.of(2021, 7, 5));
@@ -306,6 +306,26 @@ class LeaveReportServiceTest {
         assertThat(칸들(sheet.getRow(row)).subList(C, C + 10)).containsExactly(
                 "1.0", "이도윤", "부서 없음", "0.0", "2021.07.05", "15.0", "", "15.0", "-1.0",
                 "2024.01.01 ~ 2024.12.31");
+    }
+
+    // 일반 포상(2026-10-23)은 비어 있던 "추가일" 열에 들어가고 전체 연차·남은 연차에 더해진다.
+    @Test
+    void 일반_포상은_추가일에_쓰고_전체_연차와_남은_연차에_더한다() throws IOException {
+        // given: 부여 15·포상 2·사용 3 → 잔여 14
+        Employee 이도윤 = employee(1L, "이도윤", null);
+        ReflectionTestUtils.setField(이도윤, "hireDate", LocalDate.of(2021, 7, 5));
+        LeaveBalance b = balance(1L, "15", "3");
+        b.addAwarded(new BigDecimal("2"));
+        기간(이도윤, b);
+        공휴일();
+        승인();
+
+        // when: 2024년 보고서
+        Sheet sheet = 시트(service.exportUsage(2024));
+
+        // then: 연차 15·추가일 2·전체 17·남은 14
+        assertThat(칸들(sheet.getRow(HEADER_ROW + 1)).subList(C + 5, C + 9))
+                .containsExactly("15.0", "2.0", "17.0", "14.0");
     }
 
     // 날짜 서식 칸은 프로그램에 따라 45383 같은 숫자로 보인다. 어디서 열어도 같은 글자가 보이게 글자 칸으로 쓴다.

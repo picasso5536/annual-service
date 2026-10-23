@@ -21,12 +21,14 @@ export function useUnreadNotifications(): number {
 type AppNotification = Awaited<ReturnType<typeof notificationApi.list>>[number];
 
 // 알림 제목 색: 승인·등록은 초록, 반려·취소는 빨강, 결재 대기(신청·취소 요청)는 노랑
-const APPROVED_TYPES = new Set(["LEAVE_APPROVED", "LEAVE_APPROVED_INFO", "LEAVE_REGISTERED"]);
+const APPROVED_TYPES = new Set([
+  "LEAVE_APPROVED", "LEAVE_APPROVED_INFO", "LEAVE_REGISTERED", "AWARD_APPROVED", "AWARD_APPROVED_INFO", "AWARD_GRANTED",
+]);
 const REJECTED_TYPES = new Set([
   "LEAVE_REJECTED", "LEAVE_WITHDRAWN", "LEAVE_CANCELLED_BY_HR", "LEAVE_CANCEL_APPROVED", "LEAVE_CANCELLED_INFO",
-  "LEAVE_CANCEL_REJECTED", "LEAVE_FORCE_CANCELLED", "LEAVE_EXPIRED",
+  "LEAVE_CANCEL_REJECTED", "LEAVE_FORCE_CANCELLED", "LEAVE_EXPIRED", "AWARD_REJECTED", "AWARD_REVOKED", "AWARD_WITHDRAWN",
 ]);
-const PENDING_TYPES = new Set(["LEAVE_SUBMITTED", "LEAVE_REQUESTED", "LEAVE_CANCEL_REQUESTED"]);
+const PENDING_TYPES = new Set(["LEAVE_SUBMITTED", "LEAVE_REQUESTED", "LEAVE_CANCEL_REQUESTED", "AWARD_REQUESTED"]);
 
 function titleColor(type: string): string {
   if (APPROVED_TYPES.has(type)) return "text-green-700";
@@ -40,7 +42,7 @@ function actionOf(n: AppNotification): { to: string; label: string; primary?: bo
   // 서버가 정한 앱 안의 주소만 따라간다
   const to = safeReturnPath(n.link);
   if (!to) return null;
-  if (n.type === "LEAVE_REQUESTED" || n.type === "LEAVE_CANCEL_REQUESTED") {
+  if (n.type === "LEAVE_REQUESTED" || n.type === "LEAVE_CANCEL_REQUESTED" || n.type === "AWARD_REQUESTED") {
     return { to, label: "결재하러 가기", primary: true };
   }
   if (n.type.startsWith("BACKUP_")) return { to: "/admin/policy?tab=backup", label: "백업 확인하기" };
@@ -49,6 +51,10 @@ function actionOf(n: AppNotification): { to: string; label: string; primary?: bo
       return { to, label: "결재함 보기" };
     case "/my-leaves":
       return { to, label: "내 휴가 확인하기" };
+    case "/my-leaves?tab=awards":
+      return { to, label: "내 포상 확인하기" };
+    case "/admin/awards":
+      return { to, label: "포상 관리 보기" };
     case "/calendar":
       return { to, label: "캘린더에서 보기" };
     case "/admin/policy":

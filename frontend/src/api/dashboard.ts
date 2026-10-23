@@ -28,8 +28,10 @@ export interface AdminDashboard {
   onLeaveToday: number;
   pendingApprovals: number;
   totalGranted: number;
+  /** 일반 포상으로 더한 일수의 합계 */
+  totalAwarded: number;
   totalUsed: number;
-  /** 지난 기간에 당겨쓴 연차를 갚은 몫의 합계(0 이하, 양수 이월은 없음). 사용률 분모 = 부여 + carriedOver(당겨쓴 연차 차감) */
+  /** 지난 기간에 당겨쓴 연차를 갚은 몫의 합계(0 이하, 양수 이월은 없음). 사용률 분모 = 부여 + 포상 + carriedOver(당겨쓴 연차 차감) */
   totalCarriedOver: number;
   usageRate: number;
   monthlyUsage: { month: number; days: number }[];
@@ -44,10 +46,12 @@ export interface EmployeeUsage {
   periodStart: string;
   periodEnd: string;
   granted: number;
+  /** 일반 포상으로 더한 일수 */
+  awarded: number;
   carriedOver: number;
   used: number;
   remaining: number;
-  /** 사용 ÷ (부여 + carriedOver(당겨쓴 연차 차감)) × 100, 소수 첫째 자리 */
+  /** 사용 ÷ (부여 + 포상 + carriedOver(당겨쓴 연차 차감)) × 100, 소수 첫째 자리 */
   usageRate: number;
 }
 

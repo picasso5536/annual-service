@@ -53,7 +53,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>사용일: 연차처럼 차감하는 종류(연차·반차·시간차 등)의 승인된 휴가만. 경조사·병가·공가, 결재 대기·취소 요청 중은 넣지 않는다</li>
  *   <li>종일은 날짜, 반차는 "날짜(*)", 시간차는 "날짜(2h)". 여러 날 휴가는 주말·공휴일을 뺀 날마다 한 칸</li>
- *   <li>사용 = 사용일 칸 합계, 연차 = 부여, 추가일은 아직 정하지 않아 빈칸, 남은 연차 = 시스템 잔여(당겨쓴 연차 차감·소멸 반영)</li>
+ *   <li>사용 = 사용일 칸 합계, 연차 = 부여, 추가일 = 일반 포상(없으면 빈칸), 전체 연차 = 연차 + 추가일,
+ *       남은 연차 = 시스템 잔여(포상·당겨쓴 연차 차감·소멸 반영)</li>
  *   <li>아래에 "경조사 사용 내역": 그해에 시작한 승인된 경조사 규정 휴가(생일 반차 포함)</li>
  *   <li>그 아래에 같은 모양의 "공가 사용 내역": 그해에 시작한 승인된 공가(예비군 등 규정)</li>
  * </ul>
@@ -224,8 +225,13 @@ public class LeaveReportService {
                     hire.setCellValue(e.getHireDate().format(PERIOD_FORMAT));
                 }
                 styled(row.createCell(FIRST_COL + 5), styles.cell).setCellValue(b.getGranted().doubleValue());
-                styled(row.createCell(FIRST_COL + 6), styles.cell); // 추가일: 아직 정하지 않아 빈칸
-                styled(row.createCell(FIRST_COL + 7), styles.cell).setCellValue(b.getGranted().doubleValue());
+                // 추가일 = 일반 포상으로 더한 일수(없으면 빈칸), 전체 연차 = 연차 + 추가일(2026-10-23)
+                Cell extra = styled(row.createCell(FIRST_COL + 6), styles.cell);
+                if (b.getAwarded().signum() != 0) {
+                    extra.setCellValue(b.getAwarded().doubleValue());
+                }
+                styled(row.createCell(FIRST_COL + 7), styles.cell)
+                        .setCellValue(b.getGranted().add(b.getAwarded()).doubleValue());
                 styled(row.createCell(FIRST_COL + 8), styles.remaining).setCellValue(b.remaining().doubleValue());
                 styled(row.createCell(FIRST_COL + 9), styles.period).setCellValue(
                         pb.period().start().format(PERIOD_FORMAT) + " ~ " + pb.period().end().format(PERIOD_FORMAT));

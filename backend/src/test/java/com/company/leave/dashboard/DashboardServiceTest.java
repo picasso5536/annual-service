@@ -207,6 +207,26 @@ class DashboardServiceTest {
         assertThat(rows).extracting(DashboardDtos.EmployeeUsage::name).containsExactly("가개발");
     }
 
+    // 일반 포상(2026-10-23)으로 더한 일수도 쓸 수 있던 연차다. 분모에서 빠지면 포상을 쓴 사람의 사용률이 부풀려진다.
+    @Test
+    void 사용률의_분모에는_일반_포상도_들어간다() {
+        // given: 부여 15·포상 5·사용 10
+        LeaveBalanceService.PeriodBalance pb = 기간_잔액(직원(1L, 개발팀, "가개발"), "15", "10");
+        pb.balance().addAwarded(new BigDecimal("5"));
+        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(pb));
+
+        // when: 회사 현황과 직원별 사용
+        DashboardDtos.AdminDashboard d = service.admin();
+        List<DashboardDtos.EmployeeUsage> rows = service.employeeUsage();
+
+        // then: 포상 합계 5, 사용률 10 / 20 = 50%, 직원별 표도 포상 5·남은 10·50%
+        assertThat(d.totalAwarded()).isEqualByComparingTo("5");
+        assertThat(d.usageRate()).isEqualTo(50.0);
+        assertThat(rows.get(0).awarded()).isEqualByComparingTo("5");
+        assertThat(rows.get(0).remaining()).isEqualByComparingTo("10");
+        assertThat(rows.get(0).usageRate()).isEqualTo(50.0);
+    }
+
     // 새 회사·연초처럼 부여가 0이면 0으로 나누기 오류가 나면 안 된다
     @Test
     void 부여된_연차가_없으면_소진율은_0이다() {
@@ -534,10 +554,10 @@ class DashboardServiceTest {
         return e;
     }
 
-    // 7/5 기산일인 그 해 기간의 잔액 응답(부여 15·사용 1·남은 14)
+    // 7/5 기산일인 그 해 기간의 잔액 응답(부여 15·포상 0·사용 1·남은 14)
     private static LeaveBalanceResponse 잔액_응답(int year) {
         return new LeaveBalanceResponse(year, LocalDate.of(year, 7, 5), LocalDate.of(year + 1, 7, 4),
-                new BigDecimal("15"), BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("15"), BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                 new BigDecimal("14"), BigDecimal.ZERO);
     }
 }

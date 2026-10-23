@@ -177,6 +177,8 @@ export interface LeaveBalance {
   /** 사용 기한(기간 마지막 날) */
   periodEnd: string;
   granted: number;
+  /** 일반 포상으로 더한 일수(승인·지급 − 회수) */
+  awarded: number;
   used: number;
   pending: number;
   carriedOver: number;

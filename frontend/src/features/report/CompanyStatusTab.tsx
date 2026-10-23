@@ -37,9 +37,9 @@ export default function CompanyStatusTab({ limited = false }: { limited?: boolea
         {/* 서버 값은 오늘에 걸린 승인 휴가 신청 건수(사람 수 아님: 한 사람이 오전·오후 반차를 따로 내면 2건) */}
         <Kpi icon={UserMinus} label="오늘 휴가(승인)" value={`${data?.onLeaveToday ?? 0}건`} sub="오늘 승인된 휴가 신청" />
         <Kpi icon={Inbox} label={limited ? "결재 대기 (맡은 팀)" : "결재 대기 (전체)"} value={`${data?.pendingApprovals ?? 0}건`} sub="신청·취소 요청" />
-        {/* 카드 네 개가 한 줄이라 설명은 짧게: 쓸 수 있던 연차 = 부여 + carriedOver(당겨쓴 연차 차감, 0 이하) */}
+        {/* 카드 네 개가 한 줄이라 설명은 짧게: 쓸 수 있던 연차 = 부여 + 포상 + carriedOver(당겨쓴 연차 차감, 0 이하) */}
         <Kpi icon={TrendingUp} label="연차 사용률" value={`${data?.usageRate ?? 0}%`} accent
-          sub={`사용 ${formatDays(data?.totalUsed)}일 / ${formatDays((data?.totalGranted ?? 0) + (data?.totalCarriedOver ?? 0))}일`} />
+          sub={`사용 ${formatDays(data?.totalUsed)}일 / ${formatDays((data?.totalGranted ?? 0) + (data?.totalAwarded ?? 0) + (data?.totalCarriedOver ?? 0))}일`} />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
@@ -100,8 +100,8 @@ function EmployeeUsageTable() {
     name: (r) => r.name,
     department: (r) => r.departmentName,
     period: (r) => r.periodStart,
-    // 당겨쓴 연차를 뺀 이번 기간에 쓸 수 있던 연차로 정렬
-    granted: (r) => r.granted + r.carriedOver,
+    // 포상을 더하고 당겨쓴 연차를 뺀 이번 기간에 쓸 수 있던 연차로 정렬
+    granted: (r) => r.granted + r.awarded + r.carriedOver,
     used: (r) => r.used,
     remaining: (r) => r.remaining,
     rate: (r) => r.usageRate,
@@ -160,6 +160,9 @@ function EmployeeUsageTable() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {formatDays(r.granted)}일
+                      {r.awarded !== 0 && (
+                        <span className="text-muted-foreground"> + 포상 {formatDays(r.awarded)}일</span>
+                      )}
                       {r.carriedOver < 0 && (
                         <span className="text-muted-foreground"> − 선사용 {formatDays(-r.carriedOver)}일</span>
                       )}

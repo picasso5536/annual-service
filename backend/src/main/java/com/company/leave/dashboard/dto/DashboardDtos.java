@@ -24,8 +24,10 @@ public final class DashboardDtos {
             int onLeaveToday,
             long pendingApprovals,
             BigDecimal totalGranted,
+            /** 일반 포상으로 더한 일수의 합계 */
+            BigDecimal totalAwarded,
             BigDecimal totalUsed,
-            /** 지난 기간에 당겨쓴 연차를 갚은 몫의 합계(0 이하, 양수 이월은 없음). 사용률 분모 = 부여 + carriedOver(당겨쓴 연차 차감) */
+            /** 지난 기간에 당겨쓴 연차를 갚은 몫의 합계(0 이하, 양수 이월은 없음). 사용률 분모 = 부여 + 포상 + carriedOver(당겨쓴 연차 차감) */
             BigDecimal totalCarriedOver,
             double usageRate,
             List<MonthlyUsage> monthlyUsage,
@@ -35,7 +37,8 @@ public final class DashboardDtos {
     /**
      * 리포트 › 회사 현황의 직원별 사용: 직원마다 지금 쓰고 있는 연차 기간의 잔액(관리자 대시보드 사용률과 같은 기준).
      *
-     * @param usageRate 사용 ÷ (부여 + carriedOver(당겨쓴 연차 차감)) × 100, 소수 첫째 자리. 쓸 수 있던 연차가 없으면 0
+     * @param awarded   일반 포상으로 더한 일수
+     * @param usageRate 사용 ÷ (부여 + 포상 + carriedOver(당겨쓴 연차 차감)) × 100, 소수 첫째 자리. 쓸 수 있던 연차가 없으면 0
      */
     public record EmployeeUsage(
             Long employeeId,
@@ -44,6 +47,7 @@ public final class DashboardDtos {
             LocalDate periodStart,
             LocalDate periodEnd,
             BigDecimal granted,
+            BigDecimal awarded,
             BigDecimal carriedOver,
             BigDecimal used,
             BigDecimal remaining,

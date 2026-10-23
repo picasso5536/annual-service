@@ -10,6 +10,7 @@ import {
   Building2,
   Settings,
   BarChart3,
+  Gift,
   ShieldCheck,
   LogOut,
   Menu,
@@ -30,7 +31,9 @@ import { ROLE_LABEL, type Role } from "@/types";
 import { cn } from "@/lib/utils";
 import {
   APPROVAL_TABS,
+  AWARD_TABS,
   CALENDAR_VIEWS,
+  MY_LEAVES_TABS,
   POLICY_TABS,
   REPORT_TABS,
   SETTINGS_TABS,
@@ -74,6 +77,8 @@ const NAV: NavItem[] = [
   { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   // 팀장은 맡은 팀(하위 포함) 범위로 본다(2026-10-23 사용자 요청)
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  // 일반 포상 결재·지급·회수는 인사관리자·시스템 관리자만(2026-10-23 사용자 결정)
+  { to: "/admin/awards", label: "포상 관리", icon: Gift, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   // 시스템 설정은 관리 묶음 맨 아래(2026-10-21 사용자 요청)
   { to: "/admin/policy", label: "시스템 설정", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
@@ -337,6 +342,8 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
   "/calendar": { param: "view", sections: CALENDAR_VIEWS },
   "/admin/reports": { param: "tab", sections: REPORT_TABS },
   "/settings": { param: "tab", sections: SETTINGS_TABS },
+  "/my-leaves": { param: "tab", sections: MY_LEAVES_TABS },
+  "/admin/awards": { param: "tab", sections: AWARD_TABS },
 };
 
 /**

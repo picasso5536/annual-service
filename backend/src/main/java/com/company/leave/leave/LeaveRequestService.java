@@ -1952,7 +1952,7 @@ public class LeaveRequestService {
                 .orElse(BigDecimal.ZERO);
         BigDecimal expected = periods.entitlement(hireDate, year, policy).add(borrowed);
         return balanceService.find(employee.getId(), year)
-                .map(b -> expected.subtract(b.getUsed()).subtract(b.getExpired()))
+                .map(b -> expected.add(b.getAwarded()).subtract(b.getUsed()).subtract(b.getExpired()))
                 .orElse(expected);
     }
 

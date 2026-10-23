@@ -168,6 +168,43 @@ class LeaveGrantServicePeriodTest {
         assertThat(지금_잔액.remaining()).isEqualByComparingTo(지금_잔액.getGranted().subtract(new BigDecimal("9")));
     }
 
+    // 일반 포상(2026-10-23 사용자 결정 6): 더한 기간의 기산일까지 쓸 수 있고, 기간이 끝나면 남은 연차와 함께 소멸한다(이월 없음).
+    @Test
+    void 기산일_당일에_지난_기간에_더한_포상도_남은_연차와_함께_소멸한다() {
+        // given: 오늘이 입사 4주년, 지난 기간 부여 15일·포상 2일 중 9일 사용(잔여 8일)
+        입사일(오늘.minusYears(4));
+        int 새_기간 = PERIODS.currentYear(직원.getHireDate(), policy);
+        LeaveBalance 지난 = 사용(새_기간 - 1, "15", "9");
+        지난.addAwarded(new BigDecimal("2"));
+
+        // when: 기산일 당일 부여 배치
+        service.grantCurrentPeriods();
+
+        // then: 포상까지 8일 모두 소멸, 새 기간으로 넘어가지 않음, 매일 부여가 포상 기록(awarded)은 덮어쓰지 않음
+        assertThat(지난.getExpired()).isEqualByComparingTo("8");
+        assertThat(지난.remaining()).isZero();
+        assertThat(지난.getAwarded()).isEqualByComparingTo("2");
+        assertThat(잔액(새_기간).getCarriedOver()).isZero();
+    }
+
+    // 경계의 반대쪽: 기산일 전날까지는 포상을 쓸 수 있다. 매일 부여가 granted 를 다시 계산해도 포상은 그대로 남는다.
+    @Test
+    void 기산일_전날에는_지금_기간에_더한_포상이_소멸하지_않고_매일_부여가_덮어쓰지_않는다() {
+        // given: 내일이 입사 기념일, 지금 기간에 포상 3일
+        입사일(오늘.plusDays(1).minusYears(4));
+        int 지금 = PERIODS.currentYear(직원.getHireDate(), policy);
+        LeaveBalance 지금_잔액 = 사용(지금, "15", "0");
+        지금_잔액.addAwarded(new BigDecimal("3"));
+
+        // when: 기산일 전날 부여 배치(지금 기간 부여 일수를 다시 계산)
+        service.grantCurrentPeriods();
+
+        // then: 소멸 없음, 포상 3일 그대로, 잔여 = 부여 + 3
+        assertThat(지금_잔액.getExpired()).isZero();
+        assertThat(지금_잔액.getAwarded()).isEqualByComparingTo("3");
+        assertThat(지금_잔액.remaining()).isEqualByComparingTo(지금_잔액.getGranted().add(new BigDecimal("3")));
+    }
+
     // 회계연도 기준도 같은 소멸 규칙: 오늘(고정 10-21)을 회계 시작일로 두어 시작일 당일 경계를 본다.
     @Test
     void 회계연도_기준에서도_회계_시작일이_지나면_지난_기간에_남은_연차가_모두_소멸한다() {

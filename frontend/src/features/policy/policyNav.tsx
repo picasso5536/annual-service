@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 const POLICY_TAB_META: Record<string, { icon: LucideIcon; description: string }> = {
   policy: { icon: FileText, description: "연차 운영 정책과 부여 기준, 사용 규칙을 설정합니다." },
   types: { icon: Tag, description: "휴가 종류의 단위·차감 방식·색을 관리합니다." },
-  rules: { icon: Gift, description: "장기근속 포상과 경조사·공가 규정을 관리합니다." },
+  rules: { icon: Gift, description: "장기근속 포상, 일반 포상 항목, 경조사·공가 규정을 관리합니다." },
   blackout: { icon: Ban, description: "연차를 쓸 수 없는 기간을 정합니다." },
   holidays: { icon: CalendarDays, description: "공휴일을 확인하고 공휴일 API 에서 받아옵니다." },
   promotion: { icon: Clock, description: "사용 기한이 다가오는데 남은 연차가 있는 직원에게 사용을 안내합니다." },

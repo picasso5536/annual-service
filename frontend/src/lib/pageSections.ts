@@ -19,6 +19,19 @@ export const POLICY_TABS: PageSection[] = [
   { value: "backup", label: "백업" },
 ];
 
+/** 내 휴가(/my-leaves?tab=) */
+export const MY_LEAVES_TABS: PageSection[] = [
+  { value: "requests", label: "신청 내역" },
+  { value: "awards", label: "포상" },
+];
+
+/** 포상 관리(/admin/awards?tab=) */
+export const AWARD_TABS: PageSection[] = [
+  { value: "pending", label: "결재 대기" },
+  { value: "grant", label: "지급" },
+  { value: "history", label: "기록 · 회수" },
+];
+
 /** 결재함(/approvals?tab=) */
 export const APPROVAL_TABS: PageSection[] = [
   { value: "pending", label: "결재 대기" },

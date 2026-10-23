@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import QueryError from "@/components/QueryError";
@@ -39,6 +40,9 @@ import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import { LeaveRequestFields, useLeaveRequestForm } from "./LeaveRequestForm";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
+import MyAwardsTab from "@/features/award/MyAwardsTab";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MY_LEAVES_TABS, sectionOf } from "@/lib/pageSections";
 
 const STATUS_VARIANT: Record<LeaveRequestStatus, "default" | "success" | "warning" | "destructive" | "secondary"> = {
   PENDING: "warning",
@@ -68,6 +72,9 @@ export default function MyLeavesPage() {
   const [detail, setDetail] = useState<LeaveRequest | null>(null);
   const canCancelOwn = !!user;
   const today = todayString();
+  // 탭: 휴가 신청 내역(기본) · 포상(?tab=awards, 포상 메일의 바로가기)
+  const [params, setParams] = useSearchParams();
+  const tab = sectionOf(MY_LEAVES_TABS, params.get("tab")).value;
 
   const balanceQuery = useQuery({ queryKey: ["myBalance"], queryFn: () => leaveApi.myBalance() });
   // 서버가 신청한 때 최신순으로 20건씩 나눠 준다. 지난 신청(반려·취소 포함)도 볼 수 있게 페이지를 넘긴다
@@ -161,13 +168,22 @@ export default function MyLeavesPage() {
       )}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="잔여 연차" value={balance?.remaining ?? 0} accent />
-        <StatCard label="부여" value={balance?.granted ?? 0} />
+        <StatCard label="부여" value={balance?.granted ?? 0}
+          sub={balance?.awarded ? `+ 포상 ${formatDays(balance.awarded)}일` : undefined} />
         <StatCard label="사용" value={balance?.used ?? 0} />
         <StatCard label="대기중" value={balance?.pending ?? 0} />
       </div>
-      {/* 제목과 "지난 휴가 보기"는 표 카드 밖, 위에 둔다. 연차 사용 기간·다음 기간 예약 줄은 없앴다(2026-10-21 사용자 요청) */}
+      {/* 탭과 "지난 휴가 보기"는 표 카드 밖, 위에 둔다. 연차 사용 기간·다음 기간 예약 줄은 없앴다(2026-10-21 사용자 요청) */}
+      <Tabs value={tab} onValueChange={(v) => setParams(v === MY_LEAVES_TABS[0].value ? {} : { tab: v }, { replace: true })}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">신청 내역</h2>
+        <TabsList>
+          {MY_LEAVES_TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {tab === MY_LEAVES_TABS[0].value && (
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <input
             type="checkbox"
@@ -177,9 +193,11 @@ export default function MyLeavesPage() {
           />
           <span className="whitespace-nowrap">지난 휴가 보기</span>
         </label>
+        )}
       </div>
 
-      <Card className="-mt-3">
+      <TabsContent value="requests" className="space-y-6">
+      <Card>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
@@ -324,6 +342,12 @@ export default function MyLeavesPage() {
         </div>
       )}
 
+      </TabsContent>
+      <TabsContent value="awards">
+        <MyAwardsTab />
+      </TabsContent>
+      </Tabs>
+
       {detail && <LeaveDetailDialog leave={detail} onClose={() => setDetail(null)} />}
 
       {open && <LeaveRequestDialog onClose={() => setOpen(false)} onSaved={(warning) => {
@@ -334,12 +358,13 @@ export default function MyLeavesPage() {
   );
 }
 
-function StatCard({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
+function StatCard({ label, value, accent, sub }: { label: string; value: number; accent?: boolean; sub?: string }) {
   return (
     <Card className={accent ? "border-primary/40 bg-primary/5" : undefined}>
       <CardContent className="p-4">
         <p className="text-sm text-muted-foreground">{label}</p>
-        <p className={`mt-1 text-2xl font-bold ${accent ? "text-primary" : ""}`}>{formatDays(value)}<span className="ml-1 text-sm font-normal text-muted-foreground">일</span></p>
+        <p className={`mt-1 text-2xl font-bold ${accent ? "text-primary" : ""}`}>{formatDays(value)}<span className="ml-1 text-sm font-normal text-muted-foreground">일</span>
+          {sub && <span className="ml-2 text-sm font-medium text-primary">{sub}</span>}</p>
       </CardContent>
     </Card>
   );

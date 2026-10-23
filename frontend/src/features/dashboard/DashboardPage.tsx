@@ -100,8 +100,8 @@ function PersonalSection() {
   const dDay = nextStart ? daysFromToday(nextStart) : null;
   const pending = data?.pendingCount ?? 0;
   const team = data?.teamOnLeaveToday ?? 0;
-  // 이번 기간에 쓸 수 있는 연차: 부여 + carriedOver(지난 기간에 당겨쓴 연차가 있으면 음수라 그만큼 줄어든다, 양수 이월은 없음)
-  const granted = (b?.granted ?? 0) + (b?.carriedOver ?? 0);
+  // 이번 기간에 쓸 수 있는 연차: 부여 + 포상 + carriedOver(지난 기간에 당겨쓴 연차가 있으면 음수라 그만큼 줄어든다, 양수 이월은 없음)
+  const granted = (b?.granted ?? 0) + (b?.awarded ?? 0) + (b?.carriedOver ?? 0);
   const borrowed = Math.max(-(b?.carriedOver ?? 0), 0);
 
   // 실패하면 잔여 0일·대기 0건이 정상 값처럼 보이고 팀 일정이 계속 "불러오는 중…"이라, 따로 불러오는 카드만 두고 오류를 알린다
@@ -122,7 +122,7 @@ function PersonalSection() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* 카드를 누르면 그 내용을 자세히 보는 화면으로 */}
         <Kpi icon={CalendarCheck2} label="잔여 연차" value={`${formatDays(b?.remaining)}일`} accent to="/my-leaves"
-          sub={formatGrantSummary({ granted: b?.granted ?? 0, carriedOver: b?.carriedOver ?? 0 })} />
+          sub={formatGrantSummary({ granted: b?.granted ?? 0, awarded: b?.awarded ?? 0, carriedOver: b?.carriedOver ?? 0 })} />
         {/* 결재 대기 = 내 신청 중 승인 대기 건수라 누구든 내 휴가로(팀장도 결재함이 아니라). 왼쪽 메뉴 아래 카드와 같다 */}
         <Kpi icon={Inbox} label="결재 대기" value={`${pending}건`} to="/my-leaves"
           sub={pending > 0 ? <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-amber-500" />내 새 신청 승인 대기</> : "대기 중인 새 신청이 없어요"} />

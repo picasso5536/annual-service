@@ -1,0 +1,408 @@
+package com.company.leave.award;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.company.leave.audit.AuditService;
+import com.company.leave.award.domain.AwardItem;
+import com.company.leave.award.domain.AwardKind;
+import com.company.leave.award.domain.AwardStatus;
+import com.company.leave.award.domain.LeaveAward;
+import com.company.leave.award.dto.AwardDtos;
+import com.company.leave.award.repository.AwardItemRepository;
+import com.company.leave.award.repository.LeaveAwardRepository;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.EmployeeStatus;
+import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.leave.LeaveBalanceService;
+import com.company.leave.leave.TestClock;
+import com.company.leave.leave.accrual.LeaveAccrualCalculator;
+import com.company.leave.leave.accrual.LeavePeriodCalculator;
+import com.company.leave.leave.accrual.ServiceAwardLookup;
+import com.company.leave.leave.accrual.WorkdayCalculator;
+import com.company.leave.leave.domain.LeaveBalance;
+import com.company.leave.leave.repository.LeaveRequestRepository;
+import com.company.leave.policy.PolicyService;
+import com.company.leave.policy.domain.LeavePolicy;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * 일반 포상휴가: 항목을 골라 신청 → 인사관리자 결재(또는 자동 승인) → 오늘이 속한 연차 기간 잔여에 더함, 인사관리자 지급(여러 명),
+ * 회수(지금 기간만, 마이너스 허용), 철회(본인·결재 대기만), 신청 시점 값 스냅샷.
+ * <p>근거: docs/decisions/2026-10-23-general-award-leave.md(사용자 결정 1~7), policy-overview 2장 "일반 포상".
+ * <p>고정 오늘은 2026-10-21({@link TestClock}). 직원은 2020-03-02 입사(입사일 기준)라 지금 기간은 2026년 기간
+ * (2026-03-02 ~ 2027-03-01)이다. 잔액 행은 실제 {@link LeaveBalance} 를 메모리에 둔다.
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("일반 포상휴가")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+class AwardServiceTest {
+
+    private static final int 지금_기간 = 2026;
+
+    @Mock private AwardItemRepository itemRepository;
+    @Mock private LeaveAwardRepository awardRepository;
+    @Mock private EmployeeRepository employeeRepository;
+    @Mock private LeaveRequestRepository requestRepository;
+    @Mock private LeaveBalanceService balanceService;
+    @Mock private PolicyService policyService;
+    @Mock private AwardMessenger messenger;
+    @Mock private AuditService auditService;
+
+    private AwardService service;
+    private final LeavePolicy policy = LeavePolicy.createDefault();
+    private final Map<Integer, LeaveBalance> balances = new HashMap<>();
+    private final Map<Long, LeaveAward> saved = new HashMap<>();
+
+    private Employee 직원;
+    private Employee 인사;
+    private AwardItem 프로젝트;
+
+    // 공통 준비: 직원(10)·인사관리자(11), 항목 "프로젝트 완성" 2일, 지금 기간 부여 15일. 저장한 기록은 Map 에 쌓이고
+    // 지금 상태 조회는 그 기록의 상태를 돌려준다
+    @BeforeEach
+    void setUp() {
+        LeavePeriodCalculator periods = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
+                ServiceAwardLookup.NONE, TestClock.CLOCK);
+        service = new AwardService(itemRepository, awardRepository, employeeRepository, requestRepository,
+                balanceService, periods, policyService, messenger, auditService, TestClock.CLOCK);
+
+        직원 = 직원(10L, "홍길동", Role.EMPLOYEE);
+        인사 = 직원(11L, "이인사", Role.HR_ADMIN);
+        프로젝트 = new AwardItem("프로젝트 완성", "OO 프로젝트 마감으로 야근이 많아 지급", new BigDecimal("2"), 0);
+        ReflectionTestUtils.setField(프로젝트, "id", 1L);
+
+        lenient().when(policyService.getActivePolicy()).thenReturn(policy);
+        lenient().when(itemRepository.findById(1L)).thenReturn(Optional.of(프로젝트));
+        lenient().when(employeeRepository.findById(10L)).thenReturn(Optional.of(직원));
+        lenient().when(employeeRepository.findById(11L)).thenReturn(Optional.of(인사));
+        lenient().when(employeeRepository.findIdsByAnyRoleAndStatus(any(), any())).thenReturn(List.of(11L));
+        lenient().when(employeeRepository.findAllById(List.of(11L))).thenReturn(List.of(인사));
+        lenient().when(balanceService.getOrCreate(eq(10L), anyInt())).thenAnswer(inv ->
+                balances.computeIfAbsent(inv.<Integer>getArgument(1), y -> new LeaveBalance(10L, y)));
+        lenient().when(balanceService.find(eq(10L), anyInt()))
+                .thenAnswer(inv -> Optional.ofNullable(balances.get(inv.<Integer>getArgument(1))));
+        lenient().when(awardRepository.save(any(LeaveAward.class))).thenAnswer(inv -> {
+            LeaveAward a = inv.getArgument(0);
+            ReflectionTestUtils.setField(a, "id", 100L + saved.size());
+            saved.put(a.getId(), a);
+            return a;
+        });
+        lenient().when(awardRepository.findById(anyLong()))
+                .thenAnswer(inv -> Optional.ofNullable(saved.get(inv.<Long>getArgument(0))));
+        lenient().when(awardRepository.findCurrentStatus(anyLong()))
+                .thenAnswer(inv -> Optional.ofNullable(saved.get(inv.<Long>getArgument(0))).map(LeaveAward::getStatus));
+
+        balances.computeIfAbsent(지금_기간, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
+    }
+
+    // --- 신청과 결재 ---
+
+    // 포상은 휴가를 쓰는 신청이 아니라 잔여를 늘리는 신청이다. 결재 전에는 잔여가 그대로여야 한다.
+    @Test
+    void 자동_승인이_꺼져_있으면_신청은_결재_대기로_남고_인사관리자에게_결재를_요청한다() {
+        // given: 자동 승인 꺼짐(기본)
+
+        // when: 직원이 "프로젝트 완성"을 사유와 함께 신청
+        AwardDtos.Award a = service.apply(10L, new AwardDtos.ApplyRequest(1L, "야근 많았음"));
+
+        // then: 결재 대기, 아직 잔여에 더하지 않음, 인사관리자에게 결재 요청
+        assertThat(a.status()).isEqualTo(AwardStatus.PENDING);
+        assertThat(a.kind()).isEqualTo(AwardKind.REQUEST);
+        assertThat(a.reason()).isEqualTo("야근 많았음");
+        assertThat(balances.get(지금_기간).getAwarded()).isZero();
+        verify(messenger).requested(any(), eq(List.of(인사)));
+    }
+
+    // 사용자 결정 3: 자동 승인 스위치를 켜면 신청과 함께 승인된다(결재자 없음). 이벤트 로그에 자동 승인을 남긴다.
+    @Test
+    void 자동_승인이_켜져_있으면_신청과_함께_지금_기간_잔여에_더한다() {
+        // given: 자동 승인 켜짐
+        policy.changeAwardAutoApprove(true);
+
+        // when: 직원이 신청
+        AwardDtos.Award a = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
+
+        // then: 승인(자동, 결재자 없음), 2026년 기간 잔여 15 → 17, 승인 안내, 이벤트 로그 "auto_approve"
+        assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
+        assertThat(a.autoApproved()).isTrue();
+        assertThat(a.decidedByName()).isNull();
+        assertThat(a.appliedYear()).isEqualTo(지금_기간);
+        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
+        assertThat(balances.get(지금_기간).remaining()).isEqualByComparingTo("17");
+        verify(messenger).autoApproved(any(), eq(List.of(인사)));
+        verify(messenger, never()).requested(any(), any());
+        verify(auditService).record(eq("auto_approve"), eq("awards"), anyString(), anyString(), eq(true));
+    }
+
+    // 사용자 결정 7: 신청 뒤에 항목 일수를 바꿔도 그 신청은 신청할 때의 일수로 승인된다(v2 와 같은 스냅샷).
+    @Test
+    void 승인하면_오늘이_속한_기간에_신청_시점_일수를_더한다() {
+        // given: 2일 항목으로 신청한 뒤 항목을 5일로 바꿈
+        AwardDtos.Award applied = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
+        프로젝트.update("프로젝트 완성", null, new BigDecimal("5"), 0);
+
+        // when: 인사관리자가 승인
+        AwardDtos.Award a = service.approve(applied.id(), 11L);
+
+        // then: 신청 시점 값 2일을 2026년 기간에 더함, 처리자는 인사관리자, 받는 사람에게 승인 안내
+        assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
+        assertThat(a.days()).isEqualByComparingTo("2");
+        assertThat(a.decidedByName()).isEqualTo("이인사");
+        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
+        verify(messenger).approved(any(), eq(인사));
+    }
+
+    // 두 인사관리자가 동시에 누르거나 오래된 화면에서 다시 누르면 두 번 더해지면 안 된다.
+    @Test
+    void 이미_처리된_신청은_다시_승인하거나_반려할_수_없다() {
+        // given: 승인까지 끝난 신청
+        AwardDtos.Award applied = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
+        service.approve(applied.id(), 11L);
+
+        // when & then: 다시 승인·반려하면 409, 잔여는 한 번만 더해져 있다
+        assertThatThrownBy(() -> service.approve(applied.id(), 11L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
+        assertThatThrownBy(() -> service.reject(applied.id(), 11L, "중복"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
+    }
+
+    // 반려는 잔여를 바꾸지 않고 사유를 남긴다.
+    @Test
+    void 반려하면_잔여는_그대로이고_사유가_남는다() {
+        // given: 결재 대기 신청
+        AwardDtos.Award applied = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
+
+        // when: "대상 아님"으로 반려
+        AwardDtos.Award a = service.reject(applied.id(), 11L, " 대상 아님 ");
+
+        // then: 반려, 사유(앞뒤 공백 없이), 잔여 그대로, 반려 안내
+        assertThat(a.status()).isEqualTo(AwardStatus.REJECTED);
+        assertThat(a.rejectReason()).isEqualTo("대상 아님");
+        assertThat(balances.get(지금_기간).getAwarded()).isZero();
+        verify(messenger).rejected(any(), eq(인사), eq("대상 아님"));
+    }
+
+    // 사용자 결정 3: 인사관리자 본인 신청도 본인이 승인할 수 있고, 이벤트 로그에 본인 승인임이 보여야 한다.
+    @Test
+    void 인사관리자가_본인_신청을_승인하면_본인_승인으로_남긴다() {
+        // given: 인사관리자(11) 본인 신청
+        lenient().when(balanceService.getOrCreate(eq(11L), anyInt())).thenReturn(new LeaveBalance(11L, 지금_기간));
+        AwardDtos.Award applied = service.apply(11L, new AwardDtos.ApplyRequest(1L, null));
+
+        // when: 본인이 승인
+        service.approve(applied.id(), 11L);
+
+        // then: 이벤트 로그 "self_approve"
+        verify(auditService).record(eq("self_approve"), eq("awards"), anyString(), anyString(), eq(true));
+    }
+
+    // 사용자 결정 4: 퇴사자는 신청·지급 대상이 아니다.
+    @Test
+    void 퇴사자는_신청할_수_없다() {
+        // given: 퇴사한 직원
+        직원.resign(LocalDate.of(2026, 10, 1));
+
+        // when & then: 403, 아무것도 저장하지 않음
+        assertThatThrownBy(() -> service.apply(10L, new AwardDtos.ApplyRequest(1L, null)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verify(awardRepository, never()).save(any());
+    }
+
+    // --- 철회 ---
+
+    // 결재 대기는 본인만 철회한다. 남의 신청을 철회하면 안 된다.
+    @Test
+    void 결재_대기는_본인만_철회할_수_있다() {
+        // given: 직원(10)의 결재 대기 신청
+        AwardDtos.Award applied = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
+
+        // when & then: 인사관리자(11)가 철회하면 403
+        assertThatThrownBy(() -> service.withdraw(applied.id(), 11L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        // when: 본인이 철회
+        AwardDtos.Award a = service.withdraw(applied.id(), 10L);
+
+        // then: 철회, 인사관리자에게 알림
+        assertThat(a.status()).isEqualTo(AwardStatus.WITHDRAWN);
+        verify(messenger).withdrawn(any(), eq(List.of(인사)));
+    }
+
+    // --- 지급 ---
+
+    // 사용자 결정 4: 신청 없이 여러 명에게 한 번에 준다. 처음부터 승인 상태이고 각자의 지금 기간에 더한다.
+    @Test
+    void 지급은_고른_사람마다_승인된_기록을_만들고_지금_기간_잔여에_더한다() {
+        // given: 직원(10)과 다른 직원(12)
+        Employee 김사원 = 직원(12L, "김사원", Role.EMPLOYEE);
+        LeaveBalance 김사원_잔액 = new LeaveBalance(12L, 지금_기간);
+        when(employeeRepository.findAllById(List.of(10L, 12L))).thenReturn(List.of(직원, 김사원));
+        when(balanceService.getOrCreate(eq(12L), anyInt())).thenReturn(김사원_잔액);
+
+        // when: 인사관리자가 둘에게 "프로젝트 완성" 지급(같은 사람을 두 번 보내도 한 번)
+        List<AwardDtos.Award> granted = service.grant(11L,
+                new AwardDtos.GrantRequest(1L, List.of(10L, 12L, 10L), "OO 프로젝트"));
+
+        // then: 두 건, 지급·승인 상태, 각자 2일씩 더함, 받는 사람마다 지급 안내
+        assertThat(granted).hasSize(2).allSatisfy(a -> {
+            assertThat(a.kind()).isEqualTo(AwardKind.GRANT);
+            assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
+            assertThat(a.reason()).isEqualTo("OO 프로젝트");
+        });
+        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
+        assertThat(김사원_잔액.getAwarded()).isEqualByComparingTo("2");
+        verify(messenger, times(2)).granted(any(), eq(인사));
+    }
+
+    // 한 사람이라도 대상이 아니면 아무에게도 주지 않는다(일부만 지급되면 누가 받았는지 헷갈린다).
+    @Test
+    void 관리_전용_계정이나_퇴사자가_끼면_아무에게도_지급하지_않는다() {
+        // given: 관리 전용 계정(1)과 퇴사자(13)
+        Employee admin = Employee.builder().email("admin").name("시스템 관리자").systemAccount(true)
+                .role(Role.SYSTEM_ADMIN).build();
+        ReflectionTestUtils.setField(admin, "id", 1L);
+        Employee 퇴사자 = 직원(13L, "퇴사자", Role.EMPLOYEE);
+        퇴사자.resign(LocalDate.of(2026, 9, 30));
+        when(employeeRepository.findAllById(List.of(10L, 1L))).thenReturn(List.of(직원, admin));
+        when(employeeRepository.findAllById(List.of(10L, 13L))).thenReturn(List.of(직원, 퇴사자));
+
+        // when & then: 둘 다 400, 직원(10)에게도 더하지 않음
+        assertThatThrownBy(() -> service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L, 1L), null)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+        assertThatThrownBy(() -> service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L, 13L), null)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getMessage()).contains("퇴사자"));
+        assertThat(balances.get(지금_기간).getAwarded()).isZero();
+        verify(awardRepository, never()).save(any());
+    }
+
+    // 사용자 결정 3: 인사관리자가 본인에게 지급해도 되고, 이벤트 로그에 본인 지급임이 보여야 한다.
+    @Test
+    void 인사관리자가_본인에게_지급하면_본인_지급으로_남긴다() {
+        // given: 받는 사람에 인사관리자 본인
+        when(employeeRepository.findAllById(List.of(11L))).thenReturn(List.of(인사));
+        when(balanceService.getOrCreate(eq(11L), anyInt())).thenReturn(new LeaveBalance(11L, 지금_기간));
+
+        // when: 본인에게 지급
+        service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(11L), null));
+
+        // then: 이벤트 로그 "self_grant"
+        verify(auditService).record(eq("self_grant"), eq("awards"), anyString(), anyString(), eq(true));
+    }
+
+    // --- 회수 ---
+
+    // 사용자 결정 5: 더한 일수를 빼고, 이미 써서 모자라면 잔여가 마이너스가 되는 것을 그대로 허용한다.
+    @Test
+    void 회수하면_더한_일수를_빼고_이미_써서_모자라면_잔여가_마이너스가_된다() {
+        // given: 지급 2일 뒤 17일을 모두 쓴 상태(잔여 0)
+        when(employeeRepository.findAllById(List.of(10L))).thenReturn(List.of(직원));
+        AwardDtos.Award granted = service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L), null)).get(0);
+        balances.get(지금_기간).addUsed(new BigDecimal("17"));
+
+        // when: "중복 지급"으로 회수
+        AwardDtos.Award a = service.revoke(granted.id(), 11L, "중복 지급");
+
+        // then: 회수, 포상 0, 잔여 −2, 회수 안내에 잔여 −2
+        assertThat(a.status()).isEqualTo(AwardStatus.REVOKED);
+        assertThat(a.revokeReason()).isEqualTo("중복 지급");
+        assertThat(balances.get(지금_기간).getAwarded()).isZero();
+        assertThat(balances.get(지금_기간).remaining()).isEqualByComparingTo("-2");
+        verify(messenger).revoked(any(), eq(인사), eq("중복 지급"), argThat(r -> r.compareTo(new BigDecimal("-2")) == 0));
+    }
+
+    // 사용자 결정 1: 기간이 끝난 포상은 남은 연차와 함께 이미 소멸했다. 지난 기간에서 빼면 다음 기간 갚을 몫이 되어 버린다.
+    @Test
+    void 기간이_끝난_포상은_회수할_수_없다() {
+        // given: 지난 기간(2025년 기간)에 더한 승인 포상
+        LeaveAward 지난 = LeaveAward.grant(직원, 프로젝트, null, 인사, TestClock.CLOCK.instant(), 2025);
+        ReflectionTestUtils.setField(지난, "id", 900L);
+        saved.put(900L, 지난);
+
+        // when & then: 409 와 안내, 상태는 승인 그대로
+        assertThatThrownBy(() -> service.revoke(900L, 11L, "회수"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(ex.getMessage()).isEqualTo(AwardService.NOT_REVOCABLE);
+                });
+        assertThat(지난.getStatus()).isEqualTo(AwardStatus.APPROVED);
+    }
+
+    // 인사관리자 목록은 승인 건마다 회수할 수 있는지와 지금 잔여를 함께 줘서, 화면이 마이너스가 되는지 미리 경고한다.
+    @Test
+    void 목록은_승인_건에_회수_가능_여부와_지금_잔여를_함께_준다() {
+        // given: 지금 기간 지급 한 건, 지난 기간 지급 한 건
+        when(employeeRepository.findAllById(List.of(10L))).thenReturn(List.of(직원));
+        AwardDtos.Award 지금 = service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L), null)).get(0);
+        LeaveAward 지난 = LeaveAward.grant(직원, 프로젝트, null, 인사, TestClock.CLOCK.instant(), 2025);
+        when(awardRepository.findByStatusInOrderByCreatedAtDescIdDesc(any()))
+                .thenReturn(List.of(saved.get(지금.id()), 지난));
+
+        // when: 승인 건 목록
+        List<AwardDtos.Award> list = service.list(List.of(AwardStatus.APPROVED));
+
+        // then: 지금 기간은 회수 가능·잔여 17, 지난 기간은 회수 불가
+        assertThat(list.get(0).revocable()).isTrue();
+        assertThat(list.get(0).remaining()).isEqualByComparingTo("17");
+        assertThat(list.get(1).revocable()).isFalse();
+    }
+
+    // --- 항목 ---
+
+    // 일수는 0.5일 단위만 받는다(범위 0.5~30 은 요청 검증이 본다).
+    @Test
+    void 항목_일수는_0점5일_단위만_받는다() {
+        // when & then: 1.3일은 400, 1.5일은 저장
+        assertThatThrownBy(() -> service.createItem(
+                new AwardDtos.ItemRequest("이름", null, new BigDecimal("1.3"), null)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+        when(itemRepository.save(any(AwardItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        AwardDtos.Item item = service.createItem(new AwardDtos.ItemRequest(" 우수 사원 ", " ", new BigDecimal("1.5"), null));
+        assertThat(item.name()).isEqualTo("우수 사원");
+        assertThat(item.description()).isNull();
+        assertThat(item.days()).isEqualByComparingTo("1.5");
+    }
+
+    // 지정한 권한·이름의 직원(2020-03-02 입사)
+    private static Employee 직원(Long id, String name, Role role) {
+        Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name(name)
+                .hireDate(LocalDate.of(2020, 3, 2)).role(role).status(EmployeeStatus.ACTIVE).build();
+        ReflectionTestUtils.setField(e, "id", id);
+        return e;
+    }
+}

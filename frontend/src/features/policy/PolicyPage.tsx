@@ -75,6 +75,7 @@ import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
 import AutomationTab from "./AutomationTab";
 import BackupTab from "./BackupTab";
+import AwardItemsCard from "@/features/award/AwardItemsCard";
 
 const PORTION_LABEL: Record<LeavePortion, string> = {
   FULL: "종일",
@@ -1029,6 +1030,9 @@ function RulesTab() {
             }} />
         </CardContent>
       </Card>
+
+      {/* 일반 포상(항목·자동 승인, 2026-10-23): 장기근속 포상 옆 */}
+      <AwardItemsCard />
 
       {ruleTypes.map((t) => (
         <SpecialRuleCard key={t.code} typeCode={t.code} typeName={t.name}

@@ -87,6 +87,16 @@ final class AuditDescriptions {
         put("DELETE", "/api/policy/blackouts/{id}", "금지 기간 삭제");
         put("PUT", "/api/team/settings", "팀 자동 승인 설정 저장");
         put("GET", "/api/reports/leave-usage/export", "연차현황표 엑셀 내보내기");
+        put("POST", "/api/awards/items", "포상 항목 추가");
+        put("PUT", "/api/awards/items/{id}", "포상 항목 수정");
+        put("DELETE", "/api/awards/items/{id}", "포상 항목 삭제");
+        put("PUT", "/api/awards/settings", "포상 자동 승인 설정 저장");
+        put("POST", "/api/awards", "포상 신청");
+        put("POST", "/api/awards/{id}/withdraw", "포상 신청 철회");
+        put("POST", "/api/awards/{id}/approve", "포상 승인");
+        put("POST", "/api/awards/{id}/reject", "포상 반려");
+        put("POST", "/api/awards/grants", "포상 지급");
+        put("POST", "/api/awards/{id}/revoke", "포상 회수");
     }
 
     /** 경로 변수({id}·{fileName})와 숫자 칸을 같은 "{}"로 바꿔 메서드와 묶는다 */
