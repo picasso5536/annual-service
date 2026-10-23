@@ -376,7 +376,7 @@ public class LeaveMessenger {
                 + (r.getSpecialRuleName() != null ? " (" + r.getSpecialRuleName() + ")" : "");
         long created = r.getCreatedAt() != null ? r.getCreatedAt().toEpochMilli() : 0L;
         return new Info(r.getId() != null ? r.getId() : 0L, created, e.getName(),
-                e.getDepartment() != null ? e.getDepartment().getName() : null,
+                e.getTeamNames(),
                 label, period(r), amount(r), r.getReason());
     }
 

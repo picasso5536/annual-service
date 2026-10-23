@@ -5,8 +5,9 @@ import type { Employee, EmployeeStatus, Page, Role } from "@/types";
 export interface MailCcPerson {
   id: number;
   name: string;
-  /** 부서를 체크하면 그 부서 사람을 함께 체크하는 데 쓴다 */
   departmentId: number | null;
+  /** 부서를 체크하면 그 부서 사람을 함께 체크하는 데 쓴다(여러 팀을 맡은 팀장은 맡은 팀 모두) */
+  departmentIds: number[];
   departmentName: string | null;
   position: string | null;
 }
@@ -14,19 +15,20 @@ export interface MailCcPerson {
 export interface EmployeeCreate {
   email: string;
   name: string;
-  departmentId?: number | null;
+  /** 소속 부서. 팀장이면 맡을 부서(여럿 가능, 맡은 부서 모두에 소속), 그 밖은 하나(비우면 미배정) */
+  departmentIds: number[];
   position?: string;
   phone?: string;
   hireDate: string;
-  /** 권한(하나). 상위 권한은 하위 권한의 기능을 모두 쓴다 */
-  role: Role;
+  /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서(회사 전체) 권한 */
+  roles: Role[];
 }
 
 /**
  * 초기 비밀번호는 서버가 생성해 본인 메일로만 보낸다(관리자 입력 없음).
- * 관리 전용 계정은 아이디(email)·권한(role)이 바뀌지 않아 둘 다 비워 보낸다.
+ * 관리 전용 계정은 아이디(email)·권한(roles)이 바뀌지 않아 둘 다 비워 보낸다.
  */
-export type EmployeeUpdate = Omit<EmployeeCreate, "email" | "role"> & { email?: string; role?: Role };
+export type EmployeeUpdate = Omit<EmployeeCreate, "email" | "roles"> & { email?: string; roles?: Role[] };
 
 export interface EmployeeSearchParams {
   keyword?: string;

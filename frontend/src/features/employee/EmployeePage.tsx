@@ -20,6 +20,7 @@ import { flattenDepartments, type DepartmentOption } from "@/lib/departmentTree"
 import {
   ROLE_LABEL,
   ROLE_ORDER,
+  rolesLabel,
   type Employee,
   type EmployeeStatus,
   type Role,
@@ -65,7 +66,8 @@ import { cn } from "@/lib/utils";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
 
-const ALL_ROLES: Role[] = ["HR_ADMIN", "TEAM_LEAD", "EMPLOYEE"];
+/** 사용자 관리에서 줄 수 있는 권한(둘 다 고를 수 있다). 아무것도 고르지 않으면 사원 */
+const GRANTABLE_ROLES: Role[] = ["TEAM_LEAD", "HR_ADMIN"];
 const STATUS_LABEL: Record<EmployeeStatus, string> = {
   ACTIVE: "재직",
   ON_LEAVE: "휴직",
@@ -302,7 +304,13 @@ export default function EmployeePage() {
                     <TableCell>{e.departmentName ?? "-"}</TableCell>
                     <TableCell>{e.position ?? "-"}</TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{ROLE_LABEL[e.role]}</Badge>
+                      <div className="flex flex-wrap gap-1">
+                        {(e.roles.length > 0 ? e.roles : (["EMPLOYEE"] as Role[])).map((r) => (
+                          <Badge key={r} variant="secondary">
+                            {ROLE_LABEL[r]}
+                          </Badge>
+                        ))}
+                      </div>
                     </TableCell>
                     <TableCell>
                       <Badge variant={e.status === "ACTIVE" ? "success" : "outline"}>
@@ -458,31 +466,50 @@ function EmployeeDialog({
   const [form, setForm] = useState<EmployeeCreate>({
     email: employee?.email ?? "",
     name: employee?.name ?? "",
-    departmentId: employee?.departmentId ?? null,
+    departmentIds: employee?.departmentIds ?? [],
     position: employee?.position ?? "",
     phone: employee?.phone ?? "",
     hireDate: employee?.hireDate ?? todayString(),
-    role: employee?.role ?? "EMPLOYEE",
+    roles: employee?.roles.filter((r) => r !== "SYSTEM_ADMIN") ?? [],
   });
+  // 팀장은 맡을 부서를 여러 개(맡은 부서 모두에 소속), 그 밖은 소속 부서 하나만 고른다(관리 전용 계정도 하나)
+  const teamLead = !isSystem && form.roles.includes("TEAM_LEAD");
 
   const set = <K extends keyof EmployeeCreate>(k: K, v: EmployeeCreate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+
+  const toggleRole = (role: Role) =>
+    setForm((f) => {
+      const roles = f.roles.includes(role) ? f.roles.filter((r) => r !== role) : [...f.roles, role];
+      // 팀장을 빼면 소속은 하나만 남긴다(대표 소속, 맨 앞)
+      const departmentIds =
+        role === "TEAM_LEAD" && !roles.includes("TEAM_LEAD") ? f.departmentIds.slice(0, 1) : f.departmentIds;
+      return { ...f, roles, departmentIds };
+    });
+
+  const toggleDepartment = (id: number) =>
+    setForm((f) => ({
+      ...f,
+      departmentIds: f.departmentIds.includes(id)
+        ? f.departmentIds.filter((d) => d !== id)
+        : [...f.departmentIds, id],
+    }));
 
   const save = useMutation({
     mutationFn: async () => {
       const payload = {
         email: form.email,
         name: form.name,
-        departmentId: form.departmentId ?? null,
+        departmentIds: form.departmentIds,
         position: form.position || undefined,
         phone: form.phone || undefined,
         hireDate: form.hireDate,
-        role: form.role,
+        roles: form.roles,
       };
       if (isEdit && employee) {
         return employeeApi.update(
           employee.id,
-          isSystem ? { ...payload, email: undefined, role: undefined } : payload,
+          isSystem ? { ...payload, email: undefined, roles: undefined } : payload,
         );
       }
       return employeeApi.create(payload);
@@ -497,14 +524,21 @@ function EmployeeDialog({
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
 
+  const departmentPath = (id: number) => departments.find((d) => d.id === id)?.path ?? String(id);
+
   const onSave = async () => {
     const lines: string[] = [`${form.name.trim()} (${form.email.trim()})`];
+    const after = isSystem ? rolesLabel(employee?.roles) : rolesLabel(form.roles);
     if (isEdit && employee) {
-      const before = ROLE_LABEL[employee.role];
-      const after = ROLE_LABEL[form.role];
+      const before = rolesLabel(employee.roles);
       lines.push(before === after ? `권한: ${after}` : `권한 변경: ${before} → ${after}`);
     } else {
-      lines.push(`권한: ${ROLE_LABEL[form.role]}`);
+      lines.push(`권한: ${after}`);
+    }
+    if (teamLead) {
+      lines.push(`맡을 부서: ${form.departmentIds.map((id) => departmentPath(id)).join(", ")}`);
+    }
+    if (!isEdit) {
       lines.push("임시 비밀번호가 사용자 이메일로 발송됩니다.");
     }
     const ok = await confirm({
@@ -539,29 +573,29 @@ function EmployeeDialog({
           <Field id="employee-position" label="직급">
             <Input id="employee-position" value={form.position} onChange={(e) => set("position", e.target.value)} />
           </Field>
-          <Field id="employee-department" label="부서">
-            <Select
-              value={form.departmentId ? String(form.departmentId) : "none"}
-              onValueChange={(v) => set("departmentId", v === "none" ? null : Number(v))}
-            >
-              <SelectTrigger id="employee-department">
-                {/* 선택값은 상위 부서부터 경로로: "개발 › 234" */}
-                <SelectValue placeholder="부서 선택">
-                  {form.departmentId
-                    ? departments.find((d) => d.id === form.departmentId)?.path
-                    : "미배정"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">미배정</SelectItem>
-                {departments.map((d) => (
-                  <SelectTreeItem key={d.id} value={String(d.id)} depth={d.depth}>
-                    {d.name}
-                  </SelectTreeItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          {!teamLead && (
+            <Field id="employee-department" label="부서">
+              <Select
+                value={form.departmentIds[0] ? String(form.departmentIds[0]) : "none"}
+                onValueChange={(v) => set("departmentIds", v === "none" ? [] : [Number(v)])}
+              >
+                <SelectTrigger id="employee-department">
+                  {/* 선택값은 상위 부서부터 경로로: "개발 › 234" */}
+                  <SelectValue placeholder="부서 선택">
+                    {form.departmentIds[0] ? departmentPath(form.departmentIds[0]) : "미배정"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">미배정</SelectItem>
+                  {departments.map((d) => (
+                    <SelectTreeItem key={d.id} value={String(d.id)} depth={d.depth}>
+                      {d.name}
+                    </SelectTreeItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
           <Field id="employee-phone" label="전화번호">
             <Input id="employee-phone" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
           </Field>
@@ -583,30 +617,69 @@ function EmployeeDialog({
             <p className="text-xs text-muted-foreground">본인의 권한은 바꿀 수 없습니다. 다른 관리자에게 요청하세요.</p>
           ) : (
             <p className="text-xs text-muted-foreground">
-              하나만 고릅니다. 위 권한은 아래 권한의 기능을 모두 씁니다(인사관리자 → 팀장 → 사원).
+              둘 다 고를 수 있고, 고르지 않으면 사원입니다. 인사관리자는 회사 전체 권한(최상위 부서)이고, 팀장은 아래에서
+              고른 부서를 맡습니다.
             </p>
           )}
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="권한">
-            {(roleLocked ? [form.role] : ALL_ROLES).map((role) => (
-              <button
-                key={role}
-                type="button"
-                role="radio"
-                aria-checked={form.role === role}
-                disabled={roleLocked}
-                onClick={() => set("role", role)}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-sm transition-colors",
-                  form.role === role
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-input hover:bg-accent",
-                )}
-              >
-                {ROLE_LABEL[role]}
-              </button>
-            ))}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="권한">
+            {roleLocked ? (
+              (isSystem ? (employee?.roles ?? []) : form.roles).length > 0 ? (
+                (isSystem ? (employee?.roles ?? []) : form.roles).map((role) => (
+                  <span key={role} className="rounded-full border border-primary bg-primary px-3 py-1 text-sm text-primary-foreground opacity-60">
+                    {ROLE_LABEL[role]}
+                  </span>
+                ))
+              ) : (
+                <span className="rounded-full border px-3 py-1 text-sm opacity-60">{ROLE_LABEL.EMPLOYEE}</span>
+              )
+            ) : (
+              GRANTABLE_ROLES.map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={form.roles.includes(role)}
+                  onClick={() => toggleRole(role)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-sm transition-colors",
+                    form.roles.includes(role)
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-input hover:bg-accent",
+                  )}
+                >
+                  {ROLE_LABEL[role]}
+                </button>
+              ))
+            )}
           </div>
         </div>
+
+        {teamLead && (
+          <div className="space-y-2">
+            <Label>맡을 부서</Label>
+            <p className="text-xs text-muted-foreground">
+              여러 개를 고를 수 있고, 고른 부서 모두에 소속됩니다. 한 부서에는 팀장을 한 명만 둘 수 있습니다.
+            </p>
+            <div className="max-h-48 overflow-y-auto rounded-md border p-2" role="group" aria-label="맡을 부서">
+              {departments.map((d) => (
+                <label
+                  key={d.id}
+                  className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-accent"
+                  style={{ paddingLeft: `${d.depth * 16 + 4}px` }}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    checked={form.departmentIds.includes(d.id)}
+                    disabled={isSelf}
+                    onChange={() => toggleDepartment(d.id)}
+                  />
+                  {d.name}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
@@ -614,7 +687,9 @@ function EmployeeDialog({
           </Button>
           <Button
             onClick={onSave}
-            disabled={save.isPending || !form.name.trim() || !form.email.trim()}
+            disabled={
+              save.isPending || !form.name.trim() || !form.email.trim() || (teamLead && form.departmentIds.length === 0)
+            }
           >
             저장
           </Button>

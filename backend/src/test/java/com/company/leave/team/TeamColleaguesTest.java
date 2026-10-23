@@ -91,7 +91,7 @@ class TeamColleaguesTest {
         다른_파트원 = 직원(14L, "다른파트원", 플랫폼파트, Role.EMPLOYEE);
 
         lenient().when(employeeService.getEntity(anyLong())).thenAnswer(inv -> employees.get(inv.<Long>getArgument(0)));
-        lenient().when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(7L, 13L, 14L));
+        lenient().when(employeeService.employeeIdsInDepartments(List.of(3L))).thenReturn(Set.of(7L, 13L, 14L));
         lenient().when(employeeRepository.findAllById(any())).thenReturn(List.of(파트장, 파트원, 다른_파트원));
         lenient().when(leaveRequestService.leaveTypeVisibility(13L))
                 .thenReturn(r -> !r.getLeaveType().getCode().equals("SICK"));
@@ -117,7 +117,7 @@ class TeamColleaguesTest {
         service.colleagues(파트원.getId());
 
         // then: 소속 부서 하나로만 직원을 찾고, 하위 부서 트리는 읽지 않는다
-        verify(employeeService).employeeIdsInDepartments(Set.of(3L));
+        verify(employeeService).employeeIdsInDepartments(List.of(3L));
         verifyNoInteractions(departmentRepository);
     }
 

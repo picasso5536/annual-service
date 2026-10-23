@@ -22,10 +22,13 @@ import com.company.leave.security.UserPrincipal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.context.ApplicationEventPublisher;
@@ -81,8 +84,7 @@ public class EmployeeService {
     public EmployeeResponse get(Long id) {
         Employee employee = getEntity(id);
         Set<Long> scope = currentScopeDeptIds();
-        if (scope != null
-                && (employee.getDepartmentId() == null || !scope.contains(employee.getDepartmentId()))) {
+        if (scope != null && !employee.belongsToAny(scope)) {
             throw new BusinessException(ErrorCode.EMPLOYEE_NOT_FOUND); // 팀 범위 밖 → 없는 것으로 처리
         }
         return EmployeeResponse.from(employee);
@@ -108,7 +110,7 @@ public class EmployeeService {
 
     @Transactional
     public EmployeeResponse create(EmployeeRequests.Create req) {
-        Role role = resolveRole(req.role());
+        Set<Role> roles = resolveRoles(req.roles());
         // 동시 생성 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지
         employeeRepository.lockForUserCreation();
         licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
@@ -117,22 +119,20 @@ public class EmployeeService {
         // 초기 비밀번호는 서버가 생성해 메일로만 전달(관리자는 값을 알 수 없음) → 첫 로그인 시 변경 강제
         String temporaryPassword = temporaryPasswordGenerator.generate();
 
-        Department department = resolveDepartment(req.departmentId());
-        DepartmentLeadSync.checkSingleLead(null, role, department, false);
+        List<Department> departments = resolveDepartments(req.departmentIds(), roles.contains(Role.TEAM_LEAD));
 
         Employee employee = Employee.builder()
                 .email(req.email())
                 .passwordHash(passwordEncoder.encode(temporaryPassword))
                 .name(req.name())
-                .department(department)
+                .department(primaryDepartment(departments))
                 .position(req.position())
                 .phone(req.phone())
                 .hireDate(req.hireDate())
-                .role(role)
                 .build();
         employee.requirePasswordChange();
+        applyRoles(employee, roles, departments); // 팀장이면 고른 부서마다 팀장 줄(다른 팀장이 있으면 막음)
         Employee saved = employeeRepository.save(employee);
-        leadSync.afterSave(saved, null, false); // 팀장이면 부서장이 빈 소속 부서의 부서장으로
 
         // 연차 엔진에 신규 입사자 알림 → 초기 연차 부여 (Phase 3)
         eventPublisher.publishEvent(new EmployeeCreatedEvent(saved.getId()));
@@ -150,25 +150,28 @@ public class EmployeeService {
         Employee employee = getEntity(id);
         // 관리 전용 계정은 이름·부서·직위·연락처·입사일만 고친다. 아이디(admin)와 권한은 그대로
         boolean system = employee.isSystemAccount();
-        if (system && req.role() != null && req.role() != employee.getRole()) {
+        Set<Role> current = EnumSet.noneOf(Role.class);
+        current.addAll(employee.getRoles());
+        if (system && req.roles() != null && !current.equals(withoutEmployee(req.roles()))) {
             throw new BusinessException(ErrorCode.SYSTEM_ACCOUNT_ROLE_IMMUTABLE);
         }
         if (!system && (req.email() == null || req.email().isBlank())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "이메일을 입력해 주세요.");
         }
-        Role role = system ? employee.getRole() : resolveRole(req.role());
-        if (id.equals(actorId) && role != employee.getRole()) {
+        Set<Role> roles = system ? current : resolveRoles(req.roles());
+        if (id.equals(actorId) && !roles.equals(current)) {
             throw new BusinessException(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
         }
         if (!system) {
             validateEmailUnique(req.email(), id);
         }
-        Long previousDepartmentId = employee.getDepartmentId();
-        boolean wasTeamLead = DepartmentLeadSync.isActiveTeamLead(employee);
-        Department department = resolveDepartment(req.departmentId());
-        boolean alreadyLeadHere = wasTeamLead && employee.getRole() == Role.TEAM_LEAD
-                && Objects.equals(previousDepartmentId, req.departmentId());
-        DepartmentLeadSync.checkSingleLead(id, role, department, alreadyLeadHere);
+        // 관리 전용 계정은 팀장 줄을 두지 않는다(소속 부서 하나만)
+        List<Department> departments = resolveDepartments(req.departmentIds(),
+                !system && roles.contains(Role.TEAM_LEAD));
+        if (!system) {
+            // 바꾸기 전에 막는다: 다른 팀장이 있는 부서를 고르면 아무것도 저장하지 않는다
+            DepartmentLeadSync.checkSingleLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of());
+        }
 
         if (!system) {
             if (!req.email().equals(employee.getEmail())) {
@@ -178,11 +181,10 @@ public class EmployeeService {
         }
         employee.updateProfile(req.name(), req.position(), req.phone());
         employee.changeHireDate(req.hireDate());
-        employee.assignDepartment(department);
+        employee.assignDepartment(primaryDepartment(departments));
         if (!system) {
-            employee.changeRole(role);
+            applyRoles(employee, roles, departments);
         }
-        leadSync.afterSave(employee, previousDepartmentId, wasTeamLead);
         return EmployeeResponse.from(employee);
     }
 
@@ -196,20 +198,18 @@ public class EmployeeService {
         if (id.equals(actorId)) {
             throw new BusinessException(ErrorCode.SELF_RESIGN_NOT_ALLOWED);
         }
-        boolean wasTeamLead = DepartmentLeadSync.isActiveTeamLead(employee);
         employee.resign(resignedDate != null ? resignedDate : LocalDate.now());
-        leadSync.afterSave(employee, employee.getDepartmentId(), wasTeamLead); // 맡던 부서는 다른 팀장으로
+        // 맡던 부서의 팀장 자리는 비운다(새 팀장은 사용자 관리에서 지정). 퇴사자에게는 대표 소속 부서만 남는다
+        leadSync.vacateAll(employee);
         // 퇴사자의 로그인 세션 즉시 폐기 (이후 요청은 AccountStateFilter 에서도 차단됨)
         sessionTerminator.terminateAll(employee.getId());
     }
 
+    /** 퇴사 복원. 퇴사 때 팀장 자리를 비웠으므로 팀장이던 사람도 대표 소속 부서의 팀원으로 돌아온다(팀장은 다시 지정). */
     @Transactional
     public void reactivate(Long id) {
         Employee employee = getEntity(id);
-        // 퇴사한 동안 그 부서에 다른 팀장이 생겼으면 팀장으로는 돌아올 수 없다(권한을 바꾼 뒤 복원)
-        DepartmentLeadSync.checkSingleLead(id, employee.getRole(), employee.getDepartment(), false);
         employee.reactivate();
-        leadSync.afterSave(employee, employee.getDepartmentId(), false);
     }
 
     /** 관리자 초기화: 비밀번호를 바꾸지 않고 본인에게 재설정 링크 메일만 보낸다. */
@@ -300,19 +300,69 @@ public class EmployeeService {
 
     // --- helpers ---
 
-    private Department resolveDepartment(Long departmentId) {
-        if (departmentId == null) {
-            return null;
+    /**
+     * 소속 부서(고른 순서, 중복 제거). 팀장은 맡을 부서를 하나 이상, 그 밖은 하나까지 고른다
+     * (여러 팀 동시 소속은 팀장만, 2026-10-23 사용자 결정).
+     */
+    private List<Department> resolveDepartments(List<Long> departmentIds, boolean teamLead) {
+        List<Department> departments = new ArrayList<>();
+        for (Long departmentId : new LinkedHashSet<>(departmentIds != null ? departmentIds : List.<Long>of())) {
+            if (departmentId == null) {
+                continue;
+            }
+            departments.add(departmentRepository.findById(departmentId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.DEPARTMENT_NOT_FOUND)));
         }
-        return departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.DEPARTMENT_NOT_FOUND));
+        if (teamLead && departments.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "팀장이 맡을 부서를 하나 이상 골라 주세요.");
+        }
+        if (!teamLead && departments.size() > 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "소속 부서는 하나만 고를 수 있습니다. 여러 팀에 함께 소속되는 것은 팀장만 됩니다.");
+        }
+        return departments;
     }
 
-    private Role resolveRole(Role role) {
-        if (role == Role.SYSTEM_ADMIN) {
+    /**
+     * 대표 소속({@code employees.department_id}): 고른 부서 중 최상위에 가장 가까운 부서(같으면 먼저 고른 것).
+     * 여러 팀을 맡는 사람은 상위 부서 사람이 아래 팀을 맡는 경우라(2026-10-23 사용자 확인) 본인 휴가 결재는 그 위로 올라간다.
+     */
+    private static Department primaryDepartment(List<Department> departments) {
+        return departments.stream()
+                .min(Comparator.comparingInt((Department d) -> d.selfAndAncestors().size()))
+                .orElse(null);
+    }
+
+    /** 권한 줄을 맞춘다: 팀장이면 고른 부서마다 팀장 줄, 인사관리자는 최상위 부서의 줄(2026-10-23 사용자 결정). */
+    private void applyRoles(Employee employee, Set<Role> roles, List<Department> departments) {
+        // 최상위 부서는 회사 전체 권한 줄을 새로 만들 때만 찾는다(그대로 두는 수정은 부서 구조와 상관없이 된다)
+        boolean adding = roles.stream().anyMatch(r -> r.isCompanyWide() && !employee.holds(r));
+        employee.changeCompanyRoles(roles, adding ? rootDepartment() : null);
+        leadSync.assign(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of());
+    }
+
+    /** 최상위 부서(상위가 없는 부서, 여럿이면 화면 순서로 첫 번째). 인사관리자·시스템 관리자 줄의 부서. */
+    private Department rootDepartment() {
+        return departmentRepository.findByParentIsNullOrderBySortOrderAscNameAsc().stream().findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.DEPARTMENT_NOT_FOUND,
+                        "최상위 부서가 없습니다. 부서 관리에서 최상위 부서를 먼저 만들어 주세요."));
+    }
+
+    /** 고른 권한(사원은 줄이 없어 뺀다). 시스템 관리자는 관리 전용 계정만 가진다. */
+    private static Set<Role> resolveRoles(List<Role> roles) {
+        Set<Role> resolved = withoutEmployee(roles);
+        if (resolved.contains(Role.SYSTEM_ADMIN)) {
             throw new BusinessException(ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
         }
-        return role != null ? role : Role.EMPLOYEE;
+        return resolved;
+    }
+
+    private static Set<Role> withoutEmployee(List<Role> roles) {
+        Set<Role> set = EnumSet.noneOf(Role.class);
+        if (roles != null) {
+            roles.stream().filter(r -> r != null && r != Role.EMPLOYEE).forEach(set::add);
+        }
+        return set;
     }
 
     /** 이메일은 대소문자만 다른 것도 같은 주소로 본다(Hong@… 와 hong@… 를 따로 등록하지 않게). */

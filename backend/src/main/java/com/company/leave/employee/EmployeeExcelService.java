@@ -94,13 +94,17 @@ public class EmployeeExcelService {
                 Row row = sheet.createRow(r++);
                 row.createCell(0).setCellValue(e.email());
                 row.createCell(1).setCellValue(e.name());
-                // 부서는 경로로(상위 › 하위): 이름이 같은 부서가 여럿이어도 다시 올리면 같은 부서로 들어간다
-                row.createCell(2).setCellValue(e.departmentId() != null && paths.containsKey(e.departmentId())
-                        ? paths.get(e.departmentId()) : orEmpty(e.departmentName()));
+                // 부서는 경로로(상위 › 하위): 이름이 같은 부서가 여럿이어도 다시 올리면 같은 부서로 들어간다.
+                // 팀장이 여러 팀을 맡으면 쉼표로 함께 적는다(2026-10-23 사용자 결정)
+                String departments = e.departmentIds().stream().map(id -> paths.getOrDefault(id, ""))
+                        .filter(StringUtils::hasText).collect(Collectors.joining(", "));
+                row.createCell(2).setCellValue(StringUtils.hasText(departments) ? departments : orEmpty(e.departmentName()));
                 row.createCell(3).setCellValue(orEmpty(e.position()));
                 row.createCell(4).setCellValue(orEmpty(e.phone()));
                 row.createCell(5).setCellValue(e.hireDate() != null ? e.hireDate().toString() : "");
-                row.createCell(6).setCellValue(e.role().name());
+                // 권한도 쉼표로(예: "인사관리자, 팀장"). 줄이 없으면 사원
+                row.createCell(6).setCellValue(e.roles().isEmpty() ? Role.EMPLOYEE.label()
+                        : e.roles().stream().map(Role::label).collect(Collectors.joining(", ")));
             }
             for (int i = 0; i < HEADERS.length; i++) {
                 sheet.autoSizeColumn(i);
@@ -166,11 +170,11 @@ public class EmployeeExcelService {
                     EmployeeRequests.Create req = new EmployeeRequests.Create(
                             email,
                             cell(row, 1),
-                            resolveDepartmentId(cell(row, 2 + shift)),
+                            resolveDepartmentIds(cell(row, 2 + shift)),
                             cell(row, 3 + shift),
                             cell(row, 4 + shift),
                             parseDate(row.getCell(5 + shift)),
-                            parseRole(cell(row, 6 + shift)));
+                            parseRoles(cell(row, 6 + shift)));
                     validate(req);
                     employeeService.create(req);
                     created++;
@@ -208,7 +212,21 @@ public class EmployeeExcelService {
     }
 
     /**
-     * 부서 칸: 이름(그 이름이 하나뿐일 때) 또는 경로("연구소 › 개발팀", "연구소 > 개발팀").
+     * 부서 칸: 쉼표로 여러 부서(팀장이 여러 팀을 맡을 때, 예: "1팀, 2팀"). 사원은 하나만 적는다(서비스가 검사).
+     */
+    private List<Long> resolveDepartmentIds(String value) {
+        if (!StringUtils.hasText(value)) {
+            return List.of();
+        }
+        return Arrays.stream(value.split(","))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .map(this::resolveDepartmentId)
+                .toList();
+    }
+
+    /**
+     * 부서 하나: 이름(그 이름이 하나뿐일 때) 또는 경로("연구소 › 개발팀", "연구소 > 개발팀").
      * 이름이 같은 부서가 여럿이면 아무 데나 넣지 않고 경로로 적어 달라고 알린다.
      */
     private Long resolveDepartmentId(String value) {
@@ -298,18 +316,20 @@ public class EmployeeExcelService {
     }
 
     /**
-     * 권한 칸: 하나(EMPLOYEE·TEAM_LEAD·HR_ADMIN 또는 사원·팀장·인사관리자). 비우면 사원.
-     * 예전 양식처럼 콤마로 여러 개를 적었으면 그중 가장 높은 권한 하나로 받는다.
+     * 권한 칸: 쉼표로 여러 개(EMPLOYEE·TEAM_LEAD·HR_ADMIN 또는 사원·팀장·인사관리자, 예: "인사관리자, 팀장").
+     * 비우면 사원. 사원은 줄이 없어 목록에서 뺀다(2026-10-23 매핑 테이블).
      */
-    static Role parseRole(String s) {
+    static List<Role> parseRoles(String s) {
         if (!StringUtils.hasText(s)) {
-            return Role.EMPLOYEE;
+            return List.of();
         }
-        return Role.highest(Arrays.stream(s.split(","))
+        return Arrays.stream(s.split(","))
                 .map(String::trim)
                 .filter(StringUtils::hasText)
                 .map(EmployeeExcelService::roleOf)
-                .toList());
+                .filter(r -> r != Role.EMPLOYEE)
+                .distinct()
+                .toList();
     }
 
     private static Role roleOf(String token) {

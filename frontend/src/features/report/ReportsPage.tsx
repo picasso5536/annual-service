@@ -53,6 +53,7 @@ export default function ReportsPage() {
           id: e.id,
           name: e.name,
           departmentId: e.departmentId,
+          departmentIds: e.departmentIds,
           departmentName: e.departmentName,
           position: e.position,
           badge: e.status === "RESIGNED" ? "퇴사" : undefined,

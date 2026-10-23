@@ -120,7 +120,7 @@ class TeamSystemAdminTest {
     void 시스템_관리자는_직원의_동료_목록에도_들지_않는다() {
         // given: 연구소 소속 직원 화면(연구소에는 시스템 관리자·연구소장)
         Employee 연구원 = 직원(93L, "김도현", 연구소, Role.EMPLOYEE);
-        when(employeeService.employeeIdsInDepartments(Set.of(26L))).thenReturn(Set.of(1L, 12L, 93L));
+        when(employeeService.employeeIdsInDepartments(List.of(26L))).thenReturn(Set.of(1L, 12L, 93L));
         when(employeeRepository.findAllById(any())).thenReturn(List.of(관리자, 연구소장, 연구원));
 
         // when: 연구원이 팀원 현황을 연다

@@ -12,6 +12,7 @@ import com.company.leave.auth.password.PasswordResetService;
 import com.company.leave.auth.password.TemporaryPasswordGenerator;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
@@ -20,6 +21,7 @@ import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
 import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -39,10 +41,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 사용자 등록·수정의 권한 제한({@link EmployeeService#create}, {@link EmployeeService#update}).
- * <p>지키는 규칙: 권한은 한 사람당 하나, 시스템 관리자 권한은 관리 전용 계정(admin)에만 있고 누구에게도 줄 수 없다,
- * admin 의 아이디·권한은 바꿀 수 없다, 관리자는 본인 권한을 바꿀 수 없다, 이메일을 바꾸면 쓰지 않은 재설정 링크는 무효.
- * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 오류 분석 BUG-L13(이메일 변경 시 재설정 링크 무효,
- * docs/developer/developer-guide.md 5장).
+ * <p>지키는 규칙: 권한은 직원 | 부서 | 권한 줄로 저장하고 줄이 없으면 사원, 인사관리자 줄은 최상위 부서에 둔다,
+ * 시스템 관리자 권한은 관리 전용 계정(admin)에만 있고 누구에게도 줄 수 없다, admin 의 아이디·권한은 바꿀 수 없다,
+ * 관리자는 본인 권한을 바꿀 수 없다, 이메일을 바꾸면 쓰지 않은 재설정 링크는 무효.
+ * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), docs/decisions/2026-10-23-department-role-mapping.md,
+ * 오류 분석 BUG-L13(이메일 변경 시 재설정 링크 무효, docs/developer/developer-guide.md 5장).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 권한 제한")
@@ -64,7 +67,7 @@ class EmployeeServiceRoleTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, encoder, events, license, sessions,
-                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(departments, employees, auditService));
+                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService));
         hr = employee(11L, false, Role.HR_ADMIN);
         UserPrincipal principal = UserPrincipal.from(hr);
         SecurityContextHolder.getContext().setAuthentication(
@@ -82,7 +85,7 @@ class EmployeeServiceRoleTest {
     void 시스템_관리자_권한으로는_직원을_만들_수_없다() {
         // given: 시스템 관리자 권한으로 등록 요청
         EmployeeRequests.Create req = new EmployeeRequests.Create("new@company.com", "신입", null, null, null,
-                LocalDate.of(2024, 1, 1), Role.SYSTEM_ADMIN);
+                LocalDate.of(2024, 1, 1), List.of(Role.SYSTEM_ADMIN));
         // when & then: 400 SYSTEM_ADMIN_ROLE_RESTRICTED, 잠금·저장·이벤트 모두 없음
         expectError(() -> service.create(req), ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
         verify(employees, never()).save(any());
@@ -139,7 +142,7 @@ class EmployeeServiceRoleTest {
         service.update(hr.getId(), 1L, new EmployeeRequests.Update(null, "시스템관리자(테스트)", null, null, null,
                 LocalDate.of(2023, 10, 6), null));
         service.update(hr.getId(), 1L, new EmployeeRequests.Update(null, "시스템관리자", null, null, null,
-                LocalDate.of(2023, 10, 6), Role.SYSTEM_ADMIN));
+                LocalDate.of(2023, 10, 6), List.of(Role.SYSTEM_ADMIN)));
 
         // then: 이름·입사일만 바뀌고 아이디·권한은 그대로
         assertThat(admin.getName()).isEqualTo("시스템관리자");
@@ -157,7 +160,7 @@ class EmployeeServiceRoleTest {
 
         // when & then: 공백 이메일로 수정 → 400 INVALID_INPUT
         expectError(() -> service.update(hr.getId(), 2L, new EmployeeRequests.Update(" ", "수정", null, null, null,
-                LocalDate.of(2024, 1, 1), Role.EMPLOYEE)), ErrorCode.INVALID_INPUT);
+                LocalDate.of(2024, 1, 1), List.of())), ErrorCode.INVALID_INPUT);
     }
 
     // admin 은 이메일이 없어 재설정 메일을 받을 수 없으므로, 로그인해서 직접 바꾸는 길이 꼭 열려 있어야 한다.
@@ -175,16 +178,20 @@ class EmployeeServiceRoleTest {
         assertThat(admin.getRole()).isEqualTo(Role.SYSTEM_ADMIN);
     }
 
-    // 제한이 너무 넓어 정상적인 권한 변경까지 막지 않는지 확인한다.
+    // 제한이 너무 넓어 정상적인 권한 변경까지 막지 않는지 확인한다. 인사관리자는 회사 전체 권한이라 최상위 부서에 줄을 둔다.
     @Test
-    void 일반_권한은_하나로_바꿀_수_있다() {
-        // given: 사원 한 명
+    void 사원을_인사관리자로_바꾸면_최상위_부서에_인사관리자_줄이_생긴다() {
+        // given: 사원 한 명, 최상위 부서 MLsoft
         Employee target = employee(20L, false, Role.EMPLOYEE);
+        Department 회사 = department(1L, "MLsoft");
         when(employees.findById(20L)).thenReturn(Optional.of(target));
+        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(회사));
         // when: 인사관리자로 수정
         service.update(hr.getId(), 20L, update(Role.HR_ADMIN));
-        // then: 권한이 인사관리자 하나
-        assertThat(target.getRole()).isEqualTo(Role.HR_ADMIN);
+        // then: 권한이 인사관리자 하나이고, 그 줄의 부서는 MLsoft
+        assertThat(target.getRoles()).containsExactly(Role.HR_ADMIN);
+        assertThat(target.getDepartmentRoles()).singleElement()
+                .satisfies(r -> assertThat(r.getDepartment()).isSameAs(회사));
     }
 
     // 실수로 자기 관리 권한을 잃지 않게 한다(정책 14장). 같은 권한을 그대로 보내는 일반 수정은 막으면 안 된다.
@@ -230,22 +237,28 @@ class EmployeeServiceRoleTest {
 
         // when: 같은 이메일로 이름만 수정
         service.update(hr.getId(), 20L, new EmployeeRequests.Update("user20@company.com", "수정", null, null, null,
-                LocalDate.of(2024, 1, 1), Role.EMPLOYEE));
+                LocalDate.of(2024, 1, 1), List.of()));
 
         // then: 링크 무효화를 부르지 않는다
         verify(resets, never()).revokeUnused(any());
     }
 
-    // 권한이 없는 직원이 생기면 어떤 화면도 쓸 수 없다. 비우면 가장 낮은 사원으로 본다.
+    // 권한이 없는 직원이 생기면 어떤 화면도 쓸 수 없다. 비우면 가장 낮은 사원으로 보고, 맡던 팀장 자리도 비운다.
     @Test
     void 권한을_비우면_사원이다() {
-        // given: 팀장 한 명
-        Employee target = employee(20L, false, Role.TEAM_LEAD);
+        // given: 개발팀 팀장 한 명
+        Department 개발팀 = department(3L, "개발팀");
+        Employee target = Employee.builder().email("user20@company.com").name("직원").passwordHash("hash")
+                .hireDate(LocalDate.of(2024, 1, 1)).department(개발팀).role(Role.TEAM_LEAD).build();
+        ReflectionTestUtils.setField(target, "id", 20L);
         when(employees.findById(20L)).thenReturn(Optional.of(target));
-        // when: 권한을 비워 수정
-        service.update(hr.getId(), 20L, update(null));
-        // then: 사원
+        when(departments.findById(3L)).thenReturn(Optional.of(개발팀));
+        // when: 개발팀 소속 그대로 권한을 비워 수정
+        service.update(hr.getId(), 20L, new EmployeeRequests.Update("changed@company.com", "수정", List.of(3L), null,
+                null, LocalDate.of(2024, 1, 1), null));
+        // then: 사원이고 개발팀 팀장 자리는 비었다
         assertThat(target.getRole()).isEqualTo(Role.EMPLOYEE);
+        assertThat(개발팀.getLead()).isNull();
     }
 
     // 결재할 팀장이 위로 끝까지 없으면 결재 요청은 인사관리자 전원에게 간다(정책 6장). 시스템 관리자도 HR 과 같은 결재자다.
@@ -260,10 +273,17 @@ class EmployeeServiceRoleTest {
                 com.company.leave.employee.domain.EmployeeStatus.ACTIVE);
     }
 
-    /** 이메일을 changed@company.com, 이름을 "수정"으로 바꾸고 권한만 고르는 수정 요청. */
+    /** 이메일을 changed@company.com, 이름을 "수정"으로 바꾸고 권한만 고르는 수정 요청(사원·null 이면 권한 없음). */
     private EmployeeRequests.Update update(Role role) {
         return new EmployeeRequests.Update("changed@company.com", "수정", null, null, null,
-                LocalDate.of(2024, 1, 1), role);
+                LocalDate.of(2024, 1, 1), role == null || role == Role.EMPLOYEE ? List.of() : List.of(role));
+    }
+
+    /** id 를 붙인 최상위 부서. */
+    private static Department department(Long id, String name) {
+        Department d = new Department(name, null, 0);
+        ReflectionTestUtils.setField(d, "id", id);
+        return d;
     }
 
     /** user{id}@company.com 직원. system 이 true 면 관리 전용 계정. */

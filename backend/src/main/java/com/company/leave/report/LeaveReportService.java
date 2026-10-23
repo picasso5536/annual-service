@@ -187,7 +187,7 @@ public class LeaveReportService {
                 Employee e = pb.employee();
                 LeaveBalance b = pb.balance();
                 List<UsedDay> days = usedDays.getOrDefault(e.getId(), List.of());
-                String team = departmentPath(e.getDepartment());
+                String team = teamPath(e);
                 if (!team.equals(groupTeam)) {
                     mergeTeam(sheet, groupStart, r - 1);
                     groupStart = r;
@@ -230,7 +230,7 @@ public class LeaveReportService {
             writeRuleUses(sheet, styles, next + CONDOLENCE_GAP, OFFICIAL_TITLE, "공가 규정", OFFICIAL_NONE,
                     ruleUses(year, selected, OFFICIAL_CODE));
             applyTemplateSize(sheet, dayColumns, rows.stream()
-                    .map(pb -> departmentPath(pb.employee().getDepartment())).toList());
+                    .map(pb -> teamPath(pb.employee())).toList());
             wb.write(out);
             return out.toByteArray();
         } catch (IOException ex) {
@@ -370,7 +370,7 @@ public class LeaveReportService {
             }
             row.getCell(FIRST_COL).setCellValue(n + 1);
             row.getCell(FIRST_COL + 1).setCellValue(req.getEmployee().getName());
-            row.getCell(FIRST_COL + 2).setCellValue(departmentPath(req.getEmployee().getDepartment()));
+            row.getCell(FIRST_COL + 2).setCellValue(teamPath(req.getEmployee()));
             row.getCell(FIRST_COL + 3).setCellValue(req.getSpecialRuleName()
                     + (req.getHalfDayPart() != null ? " · " + (req.getHalfDayPart() == HalfDayPart.AM ? "오전" : "오후") + " 반차" : ""));
             row.getCell(FIRST_COL + 6).setCellValue(req.getStartDate().equals(req.getEndDate())
@@ -394,8 +394,7 @@ public class LeaveReportService {
         if (departments.isEmpty() && employees.isEmpty()) {
             return e -> true;
         }
-        return e -> employees.contains(e.getId())
-                || (e.getDepartmentId() != null && departments.contains(e.getDepartmentId()));
+        return e -> employees.contains(e.getId()) || e.belongsToAny(departments);
     }
 
     /** 합친 칸 바깥 테두리(가는 선). */
@@ -439,6 +438,13 @@ public class LeaveReportService {
     }
 
     /** 부서 경로: "MLsoft › 연구소 › 개발팀". 부서가 없으면 "부서 없음". */
+    /** 직원의 "팀" 칸: 소속 부서 경로. 팀장이 여러 팀을 맡으면 쉼표로 함께(2026-10-23 사용자 결정, 예: "연구소 › 개발팀, 연구소 › QA"). */
+    static String teamPath(Employee e) {
+        List<Department> teams = e.getMemberDepartments();
+        return teams.isEmpty() ? NO_DEPARTMENT
+                : teams.stream().map(LeaveReportService::departmentPath).collect(Collectors.joining(", "));
+    }
+
     static String departmentPath(Department d) {
         if (d == null) {
             return NO_DEPARTMENT;

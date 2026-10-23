@@ -94,7 +94,7 @@ public final class PolicyRuleDtos {
                                      BlackoutAction action) {
         static BlackoutImpactItem of(LeaveRequest r, BlackoutAction action) {
             return new BlackoutImpactItem(r.getId(), r.getEmployee().getName(),
-                    r.getEmployee().getDepartment() != null ? r.getEmployee().getDepartment().getName() : null,
+                    r.getEmployee().getTeamNames(),
                     r.getLeaveType().getName(), r.getStartDate(), r.getEndDate(), r.getDays(), r.getStatus(), action);
         }
     }

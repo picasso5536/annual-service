@@ -42,6 +42,7 @@ export default function MailCcCard() {
         id: p.id,
         name: p.name,
         departmentId: p.departmentId,
+        departmentIds: p.departmentIds,
         departmentName: p.departmentName,
         position: p.position,
       })),

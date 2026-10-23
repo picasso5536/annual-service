@@ -1,6 +1,7 @@
 package com.company.leave.department.domain;
 
 import com.company.leave.common.entity.BaseTimeEntity;
+import com.company.leave.employee.domain.DepartmentRole;
 import com.company.leave.employee.domain.Employee;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,6 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,10 +40,12 @@ public class Department extends BaseTimeEntity {
     @JoinColumn(name = "parent_id")
     private Department parent;
 
-    /** 부서장(팀장). 결재 권한 판단에 사용. */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "lead_id")
-    private Employee lead;
+    /**
+     * 이 부서에 걸린 권한 줄(팀장, 최상위 부서면 인사관리자·시스템 관리자). 읽기 전용: 저장은 직원 쪽
+     * ({@link Employee#getDepartmentRoles})이 맡고, 바꿀 때는 {@link #assignLead}·{@link Employee} 메서드가 양쪽을 맞춘다.
+     */
+    @OneToMany(mappedBy = "department")
+    private Set<DepartmentRole> roleAssignments = new HashSet<>();
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 0;
@@ -78,17 +82,43 @@ public class Department extends BaseTimeEntity {
         this.sortOrder = sortOrder;
     }
 
+    /** 부서장(팀장): 이 부서의 팀장 줄({@code TEAM_LEAD}). 결재 권한 판단에 사용. 없으면 null. */
+    public Employee getLead() {
+        return roleAssignments.stream()
+                .filter(DepartmentRole::isTeamLead)
+                .map(DepartmentRole::getEmployee)
+                .findFirst()
+                .orElse(null);
+    }
+
     /**
-     * 부서장 지정·해제. 다른 사람으로 바뀌면(비우기 포함) 자동 승인 설정(신청·취소)을 끈다: 앞 팀장이 켠 설정으로
+     * 부서장 지정·해제(팀장 줄을 옮긴다). 다른 사람으로 바뀌면(비우기 포함) 자동 승인 설정(신청·취소)을 끈다: 앞 팀장이 켠 설정으로
      * 새 팀장 이름의 자동 승인이 나가지 않게, 새 팀장이 "팀 › 설정"에서 다시 켠다(2026-10-20 사용자 결정).
      * 같은 사람을 다시 지정하면 그대로 둔다.
      */
     public void assignLead(Employee lead) {
-        if (!sameEmployee(this.lead, lead)) {
-            this.autoApproveRequests = false;
-            this.autoApproveCancellations = false;
+        Employee current = getLead();
+        if (sameEmployee(current, lead)) {
+            return;
         }
-        this.lead = lead;
+        this.autoApproveRequests = false;
+        this.autoApproveCancellations = false;
+        if (current != null) {
+            current.removeTeamLead(this);
+        }
+        if (lead != null) {
+            lead.addTeamLead(this);
+        }
+    }
+
+    /** 권한 줄을 부서 쪽 목록에 더한다. {@link Employee} 가 줄을 만들 때만 부른다. */
+    public void linkRole(DepartmentRole role) {
+        roleAssignments.add(role);
+    }
+
+    /** 권한 줄을 부서 쪽 목록에서 뺀다. {@link Employee} 가 줄을 지울 때만 부른다. */
+    public void unlinkRole(DepartmentRole role) {
+        roleAssignments.remove(role);
     }
 
     private static boolean sameEmployee(Employee a, Employee b) {
@@ -133,6 +163,7 @@ public class Department extends BaseTimeEntity {
     }
 
     public Long getLeadId() {
+        Employee lead = getLead();
         return lead != null ? lead.getId() : null;
     }
 }

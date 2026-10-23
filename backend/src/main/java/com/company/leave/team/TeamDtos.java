@@ -56,9 +56,13 @@ public final class TeamDtos {
      * @param today         오늘 걸친 휴가(결재 대기·승인·취소 요청 중)
      * @param thisWeek      이번 주(월~일)에 걸친 휴가(같은 상태)
      * @param pendingCount  결재 대기 수(신청 + 취소 요청)
-     * @param departmentId  부서(화면의 부서 필터로 하위 팀을 나눠 볼 때 씀, 2026-10-21). 없으면 null
+     * @param departmentId  대표 소속 부서(화면의 부서 필터로 하위 팀을 나눠 볼 때 씀, 2026-10-21). 없으면 null
+     * @param departmentIds 소속 부서 전부(여러 팀을 맡은 팀장은 맡은 팀 모두). 부서 필터가 이 중 하나라도 맞으면 보인다
+     * @param teamIds       보는 팀장이 맡은 부서 중 이 사람이 속한 부서(하위 포함). 여러 팀을 맡은 팀장이 팀마다 따로 볼 때 쓴다
+     *                      (2026-10-23 사용자 결정)
      */
-    public record Member(Long id, String name, Long departmentId, String departmentName, String position,
+    public record Member(Long id, String name, Long departmentId, List<Long> departmentIds, List<Long> teamIds,
+                         String departmentName, String position,
                          BigDecimal remainingDays,
                          List<LeaveRequestDtos.DayLeave> today, List<LeaveRequestDtos.DayLeave> thisWeek,
                          int pendingCount) {

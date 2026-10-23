@@ -1,6 +1,8 @@
 package com.company.leave.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -22,6 +24,8 @@ import com.company.leave.mail.AnnouncementMailTemplates.Change;
 import com.company.leave.mail.AnnouncementMailTemplates.Schedule;
 import com.company.leave.notification.AnnouncementMessenger.EventView;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -77,8 +81,7 @@ class AnnouncementMessengerTest {
         lenient().when(employees.findById(1L)).thenReturn(Optional.of(인사관리자));
         lenient().when(employees.findByStatus(EmployeeStatus.ACTIVE))
                 .thenReturn(List.of(인사관리자, 큐에이1, 큐에이2, 개발1));
-        lenient().when(employees.findByDepartmentId(3L)).thenReturn(List.of(큐에이1, 큐에이2));
-        lenient().when(employees.findByDepartmentId(4L)).thenReturn(List.of(개발1));
+        소속(List.of(큐에이1, 큐에이2, 개발1));
         lenient().when(departments.findById(3L)).thenReturn(Optional.of(QA팀));
         lenient().when(departments.findById(4L)).thenReturn(Optional.of(개발팀));
         // 하위 부서 없음: 자기 부서만
@@ -175,7 +178,7 @@ class AnnouncementMessengerTest {
         ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
         Employee 관리계정 = 직원(32L, QA팀, "admin@company.com", Role.SYSTEM_ADMIN);
         ReflectionTestUtils.setField(관리계정, "systemAccount", true);
-        when(employees.findByDepartmentId(3L)).thenReturn(List.of(큐에이1, 퇴사자, 관리계정));
+        소속(List.of(큐에이1, 퇴사자, 관리계정));
 
         // when: QA팀 일정 삭제를 알린다
         messenger.event(Change.DELETED, 일정(CalendarEventScope.DEPARTMENT, 3L), null, 1L);
@@ -206,6 +209,19 @@ class AnnouncementMessengerTest {
     }
 
     // 이름이 "직원{id}"인 재직자(부서·메일·역할 지정)
+    /** 부서 소속 조회(부서 id 목록 → 그 부서 소속 직원)를 이 직원 목록으로 답한다. */
+    private void 소속(List<Employee> members) {
+        lenient().when(employees.findIdsByDepartmentIdIn(anyCollection())).thenAnswer(inv -> {
+            Collection<Long> ids = inv.getArgument(0);
+            return members.stream().filter(e -> e.belongsToAny(ids)).map(Employee::getId).toList();
+        });
+        lenient().when(employees.findAllById(anyIterable())).thenAnswer(inv -> {
+            List<Long> ids = new ArrayList<>();
+            ((Iterable<Long>) inv.getArgument(0)).forEach(ids::add);
+            return members.stream().filter(e -> ids.contains(e.getId())).toList();
+        });
+    }
+
     private static Employee 직원(Long id, Department department, String email, Role role) {
         Employee employee = Employee.builder()
                 .email(email).passwordHash("h").name("직원" + id)

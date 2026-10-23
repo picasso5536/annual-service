@@ -210,7 +210,7 @@ public final class LeaveRequestDtos {
                     r.getEmployee().getId(),
                     r.getEmployee().getName(),
                     r.getEmployee().getDepartmentId(),
-                    r.getEmployee().getDepartment() != null ? r.getEmployee().getDepartment().getName() : null,
+                    r.getEmployee().getTeamNames(),
                     r.getLeaveType().getName(),
                     r.getLeaveType().getColorHex(),
                     portion,
@@ -294,8 +294,7 @@ public final class LeaveRequestDtos {
                     r.getId(),
                     r.getEmployee().getId(),
                     r.getEmployee().getName(),
-                    r.getEmployee().getDepartment() != null
-                            ? r.getEmployee().getDepartment().getName() : null,
+                    r.getEmployee().getTeamNames(),
                     r.getLeaveType().getId(),
                     r.getLeaveType().getName(),
                     r.getLeaveType().getColorHex(),

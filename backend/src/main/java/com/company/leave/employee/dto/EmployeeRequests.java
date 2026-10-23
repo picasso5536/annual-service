@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 
 public final class EmployeeRequests {
 
@@ -15,24 +16,26 @@ public final class EmployeeRequests {
     public record Create(
             @NotBlank @Email @Size(max = 255) String email,
             @NotBlank @Size(max = 100) String name,
-            Long departmentId,
+            /** 소속 부서. 팀장이면 맡을 부서(여럿, 맡은 부서 전부에 동시 소속), 그 밖은 하나(비우면 미배정) */
+            @Size(max = 50) List<Long> departmentIds,
             @Size(max = 50) String position,
             @Size(max = 30) String phone,
             @NotNull LocalDate hireDate,
-            /** 권한(하나). 비우면 사원 */
-            Role role) {
+            /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
+            @Size(max = 4) List<Role> roles) {
     }
 
     /** email: 관리 전용 계정은 아이디(admin)가 바뀌지 않으므로 비워 보낸다. 그 외 직원은 필수. */
     public record Update(
             @Email @Size(max = 255) String email,
             @NotBlank @Size(max = 100) String name,
-            Long departmentId,
+            /** 소속 부서. 팀장이면 맡을 부서(여럿, 맡은 부서 전부에 동시 소속), 그 밖은 하나(비우면 미배정) */
+            @Size(max = 50) List<Long> departmentIds,
             @Size(max = 50) String position,
             @Size(max = 30) String phone,
             @NotNull LocalDate hireDate,
-            /** 권한(하나). 비우면 사원 */
-            Role role) {
+            /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
+            @Size(max = 4) List<Role> roles) {
     }
 
     public record ChangeMyPassword(

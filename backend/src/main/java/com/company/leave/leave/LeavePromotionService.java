@@ -154,8 +154,7 @@ public class LeavePromotionService {
         LocalDate limit = today.plusMonths(m);
         Set<Long> departments = departmentIds == null ? Set.of() : Set.copyOf(departmentIds);
         Predicate<Employee> matches = keywordFilter(keyword)
-                .and(e -> departments.isEmpty()
-                        || (e.getDepartmentId() != null && departments.contains(e.getDepartmentId())));
+                .and(e -> departments.isEmpty() || e.belongsToAny(departments));
         // 재직자 전원(관리 전용 계정 포함)의 오늘이 속한 연차 기간과 그 잔액. 잔액 행이 없는 직원은 빠진다.
         // period().end() 가 사용 기한(입사일 기준 또는 회계연도 기준, LeavePeriodCalculator 가 계산)
         List<LeaveBalanceService.PeriodBalance> candidates = balanceService.balancesAsOf(today, true, true).stream()
@@ -180,7 +179,7 @@ public class LeavePromotionService {
             LocalDate end = pb.period().end();
             PromotionNoticeSummary sent = notices.get(e.getId() + ":" + b.getYear());
             targets.add(new Target(e.getId(), e.getName(),
-                    e.getDepartment() != null ? e.getDepartment().getName() : null,
+                    e.getTeamNames(),
                     hasMailbox(e), b.getYear(), pb.period().start(), end,
                     b.getGranted().add(b.getCarriedOver()), b.getUsed(), pending, b.remaining(),
                     ChronoUnit.DAYS.between(today, end), timeLeft(today, end),
@@ -357,7 +356,7 @@ public class LeavePromotionService {
             String name = e.getName() != null ? e.getName().toLowerCase(Locale.ROOT) : "";
             for (int i = 0; i < tokens.size(); i++) {
                 boolean byName = name.contains(tokens.get(i));
-                boolean byDept = e.getDepartment() != null && deptIdsByToken.get(i).contains(e.getDepartment().getId());
+                boolean byDept = e.belongsToAny(deptIdsByToken.get(i));
                 if (!byName && !byDept) {
                     return false;
                 }

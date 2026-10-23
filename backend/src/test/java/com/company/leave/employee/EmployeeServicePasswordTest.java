@@ -72,7 +72,7 @@ class EmployeeServicePasswordTest {
     void setUp() {
         service = new EmployeeService(employeeRepository, departmentRepository, passwordEncoder, eventPublisher,
                 licenseService, sessionTerminator, generator, passwordResetService,
-                new DepartmentLeadSync(departmentRepository, employeeRepository, org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class)));
+                new DepartmentLeadSync(org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class)));
     }
 
     // 관리자가 초기 비밀번호를 알 수 없게 서버가 만들어 메일로만 보낸다. 메일 값과 저장된 해시가 같아야 실제로 로그인된다.
@@ -88,7 +88,7 @@ class EmployeeServicePasswordTest {
 
         // when: 직원 등록
         service.create(new EmployeeRequests.Create(EMAIL, "신입", null, null, null,
-                LocalDate.of(2027, 1, 4), Role.EMPLOYEE));
+                LocalDate.of(2027, 1, 4), List.of()));
 
         // then: 이벤트 두 개(신규 입사 연차 부여, 계정 생성 메일) 중 메일에 12자 임시 비밀번호가 있고,
         // 저장된 해시와 맞으며 첫 로그인 변경이 요구된다
@@ -116,7 +116,7 @@ class EmployeeServicePasswordTest {
 
         // when: 직원 등록
         var response = service.create(new EmployeeRequests.Create(EMAIL, "신입", null, null, null,
-                LocalDate.of(2027, 1, 4), Role.EMPLOYEE));
+                LocalDate.of(2027, 1, 4), List.of()));
 
         // then: 메일로 보낸 임시 비밀번호가 응답 어디에도 없다
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);

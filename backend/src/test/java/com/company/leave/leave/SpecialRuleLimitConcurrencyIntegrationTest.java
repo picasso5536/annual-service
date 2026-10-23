@@ -305,10 +305,20 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         return jdbc.queryForObject("SELECT status FROM leave_requests WHERE id = ?", String.class, id);
     }
 
-    // 2020-01-01 입사 직원 추가
+    // 2020-01-01 입사 직원 추가. 사원이 아니면 최상위 부서(없으면 만든다)에 권한 줄을 둔다(V20)
     private static long 직원(String email, String name, String role) {
-        return jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, role) "
-                + "VALUES (?, 'h', ?, DATE '2020-01-01', ?) RETURNING id", Long.class, email, name, role);
+        long id = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date) "
+                + "VALUES (?, 'h', ?, DATE '2020-01-01') RETURNING id", Long.class, email, name);
+        if (!"EMPLOYEE".equals(role)) {
+            Long root = jdbc.query("SELECT id FROM departments WHERE parent_id IS NULL ORDER BY id LIMIT 1",
+                    rs -> rs.next() ? rs.getLong(1) : null);
+            if (root == null) {
+                root = jdbc.queryForObject("INSERT INTO departments (name) VALUES ('본사') RETURNING id", Long.class);
+            }
+            jdbc.update("INSERT INTO employee_department_roles (employee_id, department_id, role) VALUES (?, ?, ?)",
+                    id, root, role);
+        }
+        return id;
     }
 
     // 다른 스레드가 신호를 줄 때까지 기다린다(20초 넘으면 실패)

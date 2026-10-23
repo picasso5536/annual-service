@@ -12,6 +12,8 @@ export interface PickerPerson {
   id: number;
   name: string;
   departmentId: number | null;
+  /** 소속 부서 전부(여러 팀을 맡은 팀장은 맡은 팀 모두). 없으면 departmentId 하나 */
+  departmentIds?: number[];
   departmentName: string | null;
   /** 검색에만 쓰는 직급 */
   position?: string | null;
@@ -33,9 +35,11 @@ export function applyDepartmentChange(
   const removed = new Set([...prevDepartments].filter((id) => !nextDepartments.has(id)));
   const ids = new Set(selected);
   for (const p of people) {
-    if (p.departmentId == null) continue;
-    if (added.has(p.departmentId)) ids.add(p.id);
-    else if (removed.has(p.departmentId)) ids.delete(p.id);
+    // 동시 소속(여러 팀을 맡은 팀장)은 소속 부서 중 하나라도 체크되면 함께 체크하고, 모두 해제될 때만 뺀다
+    const mine = p.departmentIds ?? (p.departmentId != null ? [p.departmentId] : []);
+    if (mine.length === 0) continue;
+    if (mine.some((id) => added.has(id))) ids.add(p.id);
+    else if (mine.some((id) => removed.has(id)) && !mine.some((id) => nextDepartments.has(id))) ids.delete(p.id);
   }
   return ids;
 }

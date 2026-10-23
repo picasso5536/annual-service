@@ -117,11 +117,11 @@ public class AnnouncementMessenger {
     private List<Employee> audience(EventView view) {
         return switch (view.scope()) {
             case COMPANY -> companyWide();
-            // 부서 일정은 그 부서와 하위 부서 직원이 캘린더에서 본다 → 알림도 같은 사람들에게
+            // 부서 일정은 그 부서와 하위 부서 직원이 캘린더에서 본다 → 알림도 같은 사람들에게.
+            // 여러 팀을 맡은 팀장은 맡은 팀 모두에 소속이라 함께 받는다(한 번만)
             case DEPARTMENT -> view.departmentId() == null ? List.of()
-                    : departmentRepository.findSubtreeIds(view.departmentId()).stream()
-                            .flatMap(id -> employeeRepository.findByDepartmentId(id).stream())
-                            .toList();
+                    : employeeRepository.findAllById(employeeRepository.findIdsByDepartmentIdIn(
+                            departmentRepository.findSubtreeIds(view.departmentId())).stream().distinct().toList());
             case PERSONAL -> List.of();
         };
     }

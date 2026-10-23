@@ -584,7 +584,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 시작일이 오늘 이전·오늘인 휴가의 취소 요청은 확정하지 않고 남긴다("이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다."). 본인 취소의 자동 승인도 시작 전만 된다.
   - 저장 응답: `approved`·`expired`·`cancelled`·`leftPending`·`leftReasons`.
 - **기동 때 한 번**(`OwnApprovalStartup`): 본인 결재 규칙이 생기기 전에 남은 본인 결재 대기·취소 요청을 건마다 처리한다. 날짜 지난 신청은 자동 취소하고, 취소 요청은 이미 시작한 휴가여도 확정한다(본인이 어차피 처리하므로. 팀원 경로는 시작한 휴가면 남긴다). 실패해도 기동은 계속하고, 처리된 건은 상태가 바뀌어 다음 기동 때 다시 건드리지 않는다.
-- **팀장이 바뀌면 끔**: 부서장이 다른 사람으로 바뀌면(비우기 포함) 두 스위치를 끈다. 부서장은 `DepartmentLeadSync` 로만 바뀌므로 팀장 지정·해제, 퇴사, 부서 이동, 역할 변경이 모두 여기를 지난다. 켜져 있던 것이 꺼지면 이벤트 로그 "자동 승인 해제"를 남긴다.
+- **팀장이 바뀌면 끔**: 부서장이 다른 사람으로 바뀌면(비우기 포함) 두 스위치를 끈다. 부서장은 `DepartmentLeadSync`(`assign`·`vacateAll`, 19장)로만 바뀌므로 팀장 지정·해제, 맡을 부서 변경, 퇴사가 모두 여기를 지난다. 켜져 있던 것이 꺼지면 이벤트 로그 "자동 승인 해제"를 남긴다.
 - **알림**: 신청자에게는 승인(취소 승인) 알림·메일(자동 승인 메일은 접수 메일 없이 신청자 대화의 첫 메일), 결재 팀장에게는 결재 요청 대신 `LEAVE_APPROVED_INFO`·`LEAVE_CANCELLED_INFO` 안내. 본인 결재면 안내받을 결재자가 없다(위 팀장이 있는 인사관리자는 그 팀장이 안내를 받는다). 새 알림 type 은 만들지 않았다(종 색·버튼이 그대로 맞는다).
 - **이벤트 로그**: "자동 승인", "취소 자동 승인", "기한 경과 자동 취소". 내용에 따른 설정("홍길동 팀장 설정", 본인 결재면 "본인 결재")을 적는다. 본인 결재의 자동 승인은 "자가 승인"(`self_approve`)을 따로 남기지 않는다. 사람이 하는 자가 승인은 지금처럼 `self_approve` 다.
 - **API**: `GET /api/team/settings`, `PUT /api/team/settings`(부서마다, 보낸 것만 바꿈, 맡지 않은 부서는 403), `GET /api/team/members`(맡은 부서 하위 포함 팀원의 잔여·오늘·이번 주 휴가·결재 대기 수, 종류 가리기 적용). 팀장·인사관리자·시스템 관리자만.
@@ -726,6 +726,30 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 이미 서버 여러 대에서도 맞는 것: 로그인 세션(Spring Session JDBC, DB), 휴가 신청·승인 직원 잠금과 부서 구조 잠금(PostgreSQL advisory lock), 잔액·신청 버전 번호(`@Version`).
 
 ---
+
+## 19. 권한 저장 (직원 | 부서 | 권한 매핑)
+
+권한 = `employee_department_roles` 표의 줄(직원, 부서, 권한)로 저장하는 방식이다(V20, 2026-10-23). 줄이 없으면 사원이다.
+
+- **줄의 종류**
+  - `TEAM_LEAD`: 그 부서의 팀장(부서장). 한 사람이 여러 부서의 줄을 가질 수 있다. `Department.getLead()` 가 이 줄을 읽는다(예전 `departments.lead_id` 는 없앴다).
+  - `HR_ADMIN`·`SYSTEM_ADMIN`: 회사 전체 권한. 줄의 부서는 늘 최상위 부서(상위 없는 부서, 여럿이면 화면 순서 첫 번째)다. 사용자 관리는 부서를 받지 않고 최상위 부서로 만든다.
+  - `EMPLOYEE` 줄은 만들지 않는다(예전 `employees.role` 은 없앴다).
+- **DB 제약**: `UNIQUE (employee_id, department_id, role)`, `EXCLUDE USING btree (department_id WITH =) WHERE (role = 'TEAM_LEAD')`(한 부서에 팀장 한 명). 둘 다 `DEFERRABLE INITIALLY DEFERRED` 라 팀장을 바꾸는 트랜잭션 안에서 지우고 넣는 순서(Hibernate flush 순서)와 상관없이 커밋 때 검사한다. 화면 오류 문구는 그 전에 `DepartmentLeadSync.checkSingleLead` 가 낸다(409 `DEPARTMENT_LEAD_EXISTS`).
+  - FK 는 직원·부서 모두 `ON DELETE CASCADE`. 부서 삭제는 줄이 걸린 부서를 소속이 있는 것으로 보고 막는다(`DepartmentRepository.hasRoleAssignments`).
+- **엔티티**: `DepartmentRole`. 저장은 `Employee.departmentRoles`(cascade·orphanRemoval, EAGER — 로그인 정보와 권한 검사에 늘 쓰고 `default_batch_fetch_size: 100` 으로 묶인다). `Department.roleAssignments` 는 읽기 전용(mappedBy). 양쪽 목록은 `Employee.addTeamLead`·`removeTeamLead`·`changeCompanyRoles`, `Department.assignLead` 만 맞춘다.
+- **권한 검사**: 가진 줄 중 가장 높은 권한(`Employee.getRole()`)으로 `hasRole`·`UserPrincipal`·`MeResponse.role` 을 정한다. 응답에는 `roles`(전부)도 함께 준다. 부서장인지는 `isTeamLead()`(인사관리자라도 팀장 줄이 없으면 부서장이 아니다).
+- **동시 소속**: 팀장은 맡은 부서 모두에 소속이다(`Employee.getMemberDepartments()`, 표시 `getTeamNames()` = "1팀, 2팀"). `employees.department_id` 는 대표 소속으로, 고른 부서 중 최상위에 가장 가까운 것이다. 본인 휴가 결재 경로(`leadDepartmentOf`)는 대표 소속에서 위로 올라가며 본인이 맡은 부서는 건너뛴다.
+  - 소속으로 거를 때는 `belongsToAny`, `EmployeeRepository.findIdsByDepartmentIdIn`(팀장 줄 포함), 검색의 `inDepartments` 를 쓴다. 결재함·팀원 현황·동료·캘린더 부서 일정·부서 일정 알림·메일 참조·리포트 고르기·촉진 대상이 이 기준이다.
+  - 부서별 인원 수(부서 관리)와 최소 근무 인원 계산은 대표 소속만 센다(한 사람을 두 번 세지 않게, 2026-10-23 사용자 결정).
+- **사용자 저장**(`EmployeeService`): 요청은 `departmentIds`·`roles` 목록. 팀장이면 맡을 부서가 하나 이상, 아니면 소속 부서 하나까지. 퇴사는 팀장 줄을 모두 지우고(인사관리자 줄은 남김) 복원은 상태만 되돌린다.
+- **엑셀**: 부서명·권한 칸 모두 쉼표로 여러 개(예: `1팀, 2팀`, `인사관리자, 팀장`).
+- **마이그레이션**(V20): 부서장 → 그 부서의 팀장 줄, 인사관리자·시스템 관리자 → 최상위 부서의 줄(최상위 부서가 없으면 "본사"를 만든다), 맡은 부서 없는 팀장 → 줄 없음(사원).
+- **확인**: `DepartmentRoleMigrationTest`(실제 PostgreSQL, 줄 옮기기·열 삭제·한 부서 팀장 한 명 제약), `EmployeeServiceDepartmentRoleTest`, `EmployeeServiceSingleLeadTest`, `DepartmentLeadSyncTest`, `EmployeeExcelServiceTest`, `EmployeeSchemaIntegrationTest`(validate).
+
+알고 둔 한계:
+- 최상위 부서를 하나로 제한하지 않았다(회사에 제안 중). 최상위 부서가 여럿이면 화면 순서 첫 번째에 인사관리자 줄을 둔다. 나중에 최상위 부서가 바뀌어도 이미 있는 인사관리자 줄은 옮기지 않는다(권한 검사에는 부서를 쓰지 않아 기능은 같다).
+- 결정 기록: `docs/decisions/2026-10-23-department-role-mapping.md`.
 
 ## 부록: 로컬 실행과 관련 문서
 

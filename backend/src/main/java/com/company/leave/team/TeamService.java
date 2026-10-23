@@ -199,8 +199,12 @@ public class TeamService {
 
     private List<TeamDtos.Member> readMembers(Long callerId) {
         Set<Long> deptIds = new HashSet<>();
+        // 맡은 부서마다 그 하위 부서: 여러 팀을 맡은 팀장이 팀마다 따로 보도록 사람마다 어느 팀에 드는지 알려 준다
+        Map<Long, Set<Long>> subtreeByTeam = new java.util.LinkedHashMap<>();
         for (Department d : ledDepartments(callerId)) {
-            deptIds.addAll(departmentRepository.findSubtreeIds(d.getId()));
+            Set<Long> subtree = new HashSet<>(departmentRepository.findSubtreeIds(d.getId()));
+            subtreeByTeam.put(d.getId(), subtree);
+            deptIds.addAll(subtree);
         }
         if (deptIds.isEmpty()) {
             return List.of();
@@ -225,8 +229,10 @@ public class TeamService {
         LeavePolicy policy = policyService.getActivePolicy();
         return members.stream().map(e -> {
             List<LeaveRequestDtos.DayLeave> week = weekLeaves.getOrDefault(e.getId(), List.of());
-            return new TeamDtos.Member(e.getId(), e.getName(), e.getDepartmentId(),
-                    e.getDepartment() != null ? e.getDepartment().getName() : null, e.getPosition(),
+            List<Long> teamIds = subtreeByTeam.entrySet().stream()
+                    .filter(t -> e.belongsToAny(t.getValue())).map(Map.Entry::getKey).toList();
+            return new TeamDtos.Member(e.getId(), e.getName(), e.getDepartmentId(), e.getMemberDepartmentIds(),
+                    teamIds, e.getTeamNames(), e.getPosition(),
                     balanceService.remainingWithoutCreating(e.getId(), periods.currentYear(e.getHireDate(), policy)),
                     onDay(week, today), week, waiting.getOrDefault(e.getId(), 0L).intValue());
         }).toList();
@@ -242,12 +248,12 @@ public class TeamService {
     }
 
     private List<TeamDtos.Colleague> readColleagues(Long callerId) {
-        Long departmentId = employeeService.getEntity(callerId).getDepartmentId();
-        if (departmentId == null) {
+        List<Long> departmentIds = employeeService.getEntity(callerId).getMemberDepartmentIds();
+        if (departmentIds.isEmpty()) {
             return List.of();
         }
         List<Employee> colleagues = employeeRepository
-                .findAllById(employeeService.employeeIdsInDepartments(Set.of(departmentId))).stream()
+                .findAllById(employeeService.employeeIdsInDepartments(departmentIds)).stream()
                 .filter(e -> e.isActive() && !e.isSystemAccount() && !e.getId().equals(callerId))
                 .sorted(Comparator.comparing(Employee::getName))
                 .toList();
@@ -260,7 +266,7 @@ public class TeamService {
         return colleagues.stream().map(e -> {
             List<LeaveRequestDtos.DayLeave> week = weekLeaves.getOrDefault(e.getId(), List.of());
             return new TeamDtos.Colleague(e.getId(), e.getName(),
-                    e.getDepartment() != null ? e.getDepartment().getName() : null, e.getPosition(),
+                    e.getTeamNames(), e.getPosition(),
                     onDay(week, today), week);
         }).toList();
     }

@@ -41,8 +41,8 @@ class SingleRoleMigrationTest {
         사람(jdbc, 4, "emp@company.com", "EMPLOYEE");
         사람(jdbc, 5, "none@company.com");
 
-        // when: 남은 마이그레이션(V11 포함)을 모두 올린다
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        // when: V11 부터 V19 까지 올린다(V20 에서 권한이 매핑 테이블로 옮겨 가며 employees.role 이 없어진다)
+        Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("19").load().migrate();
 
         // then: 각자 가장 높은 권한 하나, 없던 사람은 사원, employee_roles 표는 사라진다
         assertThat(jdbc.queryForList("SELECT email || '=' || role FROM employees ORDER BY id", String.class))

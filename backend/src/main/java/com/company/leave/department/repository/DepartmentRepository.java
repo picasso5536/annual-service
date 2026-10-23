@@ -39,12 +39,18 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
     List<Department> findAllByOrderBySortOrderAscNameAsc();
 
     // 주의: Department 에 편의 getter getParentId()/getLeadId() 가 있어 파생 쿼리가
-    // parent.id / lead.id 로 분해되지 않고 충돌한다. 따라서 명시적 JPQL 로 작성한다.
+    // parent.id 로 분해되지 않고 충돌한다. 따라서 명시적 JPQL 로 작성한다.
     @Query("select (count(d) > 0) from Department d where d.parent.id = :parentId")
     boolean existsByParentId(@Param("parentId") Long parentId);
 
     List<Department> findByName(String name);
 
-    @Query("select d from Department d where d.lead.id = :leadId")
+    /** 이 사람이 팀장을 맡은 부서(팀장 줄, V20). */
+    @Query("select r.department from DepartmentRole r where r.employee.id = :leadId "
+            + "and r.role = com.company.leave.employee.domain.Role.TEAM_LEAD")
     List<Department> findByLeadId(@Param("leadId") Long leadId);
+
+    /** 이 부서에 걸린 권한 줄이 있는지(팀장, 최상위 부서면 인사관리자·시스템 관리자). 부서 삭제 가능 여부 판단용. */
+    @Query("select (count(r) > 0) from DepartmentRole r where r.department.id = :departmentId")
+    boolean hasRoleAssignments(@Param("departmentId") Long departmentId);
 }

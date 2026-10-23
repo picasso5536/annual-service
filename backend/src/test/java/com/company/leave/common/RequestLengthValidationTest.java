@@ -145,11 +145,11 @@ class RequestLengthValidationTest {
 
     /** 이메일만 바꾼 직원 등록 요청(나머지는 유효한 값). */
     private static EmployeeRequests.Create create(String email) {
-        return new EmployeeRequests.Create(email, "홍길동", null, null, null, DAY, Role.EMPLOYEE);
+        return new EmployeeRequests.Create(email, "홍길동", null, null, null, DAY, List.of());
     }
 
     /** 이메일만 바꾼 직원 수정 요청(나머지는 유효한 값). */
     private static EmployeeRequests.Update update(String email) {
-        return new EmployeeRequests.Update(email, "홍길동", null, null, null, DAY, Role.EMPLOYEE);
+        return new EmployeeRequests.Update(email, "홍길동", null, null, null, DAY, List.of());
     }
 }

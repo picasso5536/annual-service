@@ -7,8 +7,16 @@ export const ROLE_LABEL: Record<Role, string> = {
   EMPLOYEE: "사원",
 };
 
-/** 권한은 한 사람당 하나. 높은 순: 상위 권한은 하위 권한의 기능을 모두 쓴다(서버 RoleHierarchy와 같음). */
+/**
+ * 권한 높은 순: 상위 권한은 하위 권한의 기능을 모두 쓴다(서버 RoleHierarchy와 같음).
+ * 권한은 직원 | 부서 | 권한 줄로 저장해 한 사람이 여러 개(예: 인사관리자 + 팀장)를 가질 수 있고, 줄이 없으면 사원이다.
+ */
 export const ROLE_ORDER: Role[] = ["SYSTEM_ADMIN", "HR_ADMIN", "TEAM_LEAD", "EMPLOYEE"];
+
+/** 가진 권한 목록을 화면 글자로: ["HR_ADMIN", "TEAM_LEAD"] → "인사관리자, 팀장", 빈 목록 → "사원" */
+export function rolesLabel(roles: Role[] | undefined): string {
+  return roles && roles.length > 0 ? roles.map((r) => ROLE_LABEL[r]).join(", ") : ROLE_LABEL.EMPLOYEE;
+}
 
 /** have 권한으로 need 권한의 기능을 쓸 수 있는지(같거나 상위). */
 export function roleIncludes(have: Role | undefined, need: Role): boolean {
@@ -21,12 +29,18 @@ export interface Me {
   name: string;
   position: string | null;
   phone: string | null;
+  /** 대표 소속 부서 */
   departmentId: number | null;
+  /** 소속 표시: 팀장이 여러 팀을 맡으면 "1팀, 2팀" */
   departmentName: string | null;
+  /** 소속 부서 전부(팀장은 맡은 팀 모두) */
+  departmentIds: number[];
   /** 입사일(yyyy-MM-dd) */
   hireDate: string | null;
-  /** 권한(하나) */
+  /** 대표 권한: 가진 권한 중 가장 높은 것(권한 검사는 이것으로 roleIncludes) */
   role: Role;
+  /** 가진 권한 전부(높은 순). 비면 사원 */
+  roles: Role[];
   /** true 면 비밀번호를 바꾸기 전까지 다른 기능 사용 불가(서버가 403 으로 차단) */
   passwordChangeRequired: boolean;
   /** true 면 직원이 아닌 관리 전용 계정(연차·휴가 신청 대상 아님) */
@@ -55,14 +69,20 @@ export interface Employee {
   id: number;
   email: string;
   name: string;
+  /** 대표 소속 부서 */
   departmentId: number | null;
+  /** 소속 표시: 팀장이 여러 팀을 맡으면 "1팀, 2팀" */
   departmentName: string | null;
+  /** 소속 부서 전부(팀장은 맡은 팀 모두, 대표 소속이 맨 앞) */
+  departmentIds: number[];
   position: string | null;
   phone: string | null;
   hireDate: string;
   status: EmployeeStatus;
-  /** 권한(하나) */
+  /** 대표 권한: 가진 권한 중 가장 높은 것 */
   role: Role;
+  /** 가진 권한 전부(높은 순). 비면 사원. 예: 인사관리자 + 팀장 */
+  roles: Role[];
   /** 관리 전용 계정(아이디 admin): 아이디·권한을 바꾸거나 퇴사 처리할 수 없다 */
   systemAccount: boolean;
 }

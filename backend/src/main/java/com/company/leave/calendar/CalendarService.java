@@ -301,11 +301,15 @@ public class CalendarService {
 
     /**
      * 부서 일정을 볼 수 있는 부서: 내 부서와 그 위 상위 부서들(예: 1팀 → 1팀·경영지원팀·회사).
-     * 팀장은 맡은 부서와 그 하위 부서도 본다: 하위 부서에 등록한 일정을 본인이 보고 고칠 수 있어야 한다.
+     * 팀장은 맡은 부서(여러 팀이면 모두, 동시 소속)와 그 상위 부서, 하위 부서도 본다: 하위 부서에 등록한 일정을 본인이 보고
+     * 고칠 수 있어야 한다.
      */
     private Set<Long> visibleDeptIds(UserPrincipal user, boolean admin) {
         Set<Long> ids = selfAndAncestorDeptIds(user);
         if (!admin) {
+            for (Department led : departmentRepository.findByLeadId(user.getId())) {
+                led.selfAndAncestors().forEach(d -> ids.add(d.getId()));
+            }
             ids.addAll(ledDeptIds(user.getId()));
         }
         return ids;

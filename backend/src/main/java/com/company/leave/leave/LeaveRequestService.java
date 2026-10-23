@@ -1990,7 +1990,7 @@ public class LeaveRequestService {
         Set<Long> inCharge = subordinateDeptIds(viewer);
         return r -> !r.getLeaveType().isHiddenFromCoworkers()
                 || r.getEmployee().getId().equals(viewerId)
-                || (r.getEmployee().getDepartmentId() != null && inCharge.contains(r.getEmployee().getDepartmentId()));
+                || r.getEmployee().belongsToAny(inCharge);
     }
 
     /**
@@ -2014,13 +2014,9 @@ public class LeaveRequestService {
         return e.hasRole(Role.HR_ADMIN) || e.hasRole(Role.SYSTEM_ADMIN);
     }
 
-    /** 대상자가 본인이 팀장인 부서(하위 포함)에 속함. 조회 권한 판단에도 쓴다. */
+    /** 대상자가 본인이 팀장인 부서(하위 포함)에 속함(동시 소속이면 그중 하나라도). 조회 권한 판단에도 쓴다. */
     private boolean isInChargeOf(Employee lead, Employee target) {
-        Long targetDeptId = target.getDepartmentId();
-        if (targetDeptId == null) {
-            return false;
-        }
-        return subordinateDeptIds(lead).contains(targetDeptId);
+        return target.belongsToAny(subordinateDeptIds(lead));
     }
 
     private Set<Long> subordinateDeptIds(Employee lead) {

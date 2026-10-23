@@ -117,10 +117,10 @@ class AutoApprovalConcurrencyIntegrationTest {
         DataSource ds = dataSource();
         Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
         jdbc = new JdbcTemplate(ds);
-        employeeId = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, role) "
-                + "VALUES ('emp@company.com', 'h', '홍길동', DATE '2020-01-01', 'EMPLOYEE') RETURNING id", Long.class);
-        long leadId = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, role) "
-                + "VALUES ('lead@company.com', 'h', '김팀장', DATE '2015-01-01', 'TEAM_LEAD') RETURNING id", Long.class);
+        employeeId = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date) "
+                + "VALUES ('emp@company.com', 'h', '홍길동', DATE '2020-01-01') RETURNING id", Long.class);
+        long leadId = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date) "
+                + "VALUES ('lead@company.com', 'h', '김팀장', DATE '2015-01-01') RETURNING id", Long.class);
         typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
                 + "annual_deduction_mode) VALUES ('CONDOLENCE', '경조사 휴가', 0, false, 'NONE') RETURNING id", Long.class);
         long ruleId = jdbc.queryForObject("INSERT INTO special_leave_rules (name, days, leave_type_code, annual_limit) "
@@ -128,8 +128,10 @@ class AutoApprovalConcurrencyIntegrationTest {
         birthday = new SpecialLeaveRule("생일 반차", new BigDecimal("0.5"), "CONDOLENCE", 0, 1);
         ReflectionTestUtils.setField(birthday, "id", ruleId);
         // 팀원(홍길동)은 김팀장이 결재하는 부서의 설정을 따른다. 신청 자동 승인을 켜 둔다
-        long departmentId = jdbc.queryForObject("INSERT INTO departments (name, lead_id, auto_approve_requests) "
-                + "VALUES ('경영지원팀', ?, TRUE) RETURNING id", Long.class, leadId);
+        long departmentId = jdbc.queryForObject("INSERT INTO departments (name, auto_approve_requests) "
+                + "VALUES ('경영지원팀', TRUE) RETURNING id", Long.class);
+        jdbc.update("INSERT INTO employee_department_roles (employee_id, department_id, role) VALUES (?, ?, 'TEAM_LEAD')",
+                leadId, departmentId);
         jdbc.update("UPDATE employees SET department_id = ? WHERE id IN (?, ?)", departmentId, employeeId, leadId);
         deptRequests = new AutoApprovalScope(departmentId, AutoApprovalKind.REQUESTS);
 

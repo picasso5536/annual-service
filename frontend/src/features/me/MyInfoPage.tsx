@@ -52,7 +52,12 @@ function BasicInfo({ user }: { user: Me }) {
       label: "권한",
       value: (
         <span className="flex flex-wrap gap-1">
-          <Badge variant="secondary">{ROLE_LABEL[user.role]}</Badge>
+          {/* 겸직이면 모두(예: 인사관리자, 팀장). 권한 줄이 없으면 사원 */}
+          {(user.roles?.length ? user.roles : [user.role]).map((r) => (
+            <Badge key={r} variant="secondary">
+              {ROLE_LABEL[r]}
+            </Badge>
+          ))}
           {user.systemAccount && <Badge variant="outline">관리 전용 계정</Badge>}
         </span>
       ),

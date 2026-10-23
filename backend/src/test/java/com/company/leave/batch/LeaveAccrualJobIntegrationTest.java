@@ -396,8 +396,9 @@ class LeaveAccrualJobIntegrationTest {
 
     // 입사일을 정한 일반 직원(EMPLOYEE) 추가
     private static long 직원(String email, String status, LocalDate hireDate) {
-        return jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, role, status) "
-                + "VALUES (?, 'h', ?, ?, 'EMPLOYEE', ?) RETURNING id", Long.class, email, email, hireDate, status);
+        // 권한 줄(employee_department_roles)이 없으면 사원이다(V20)
+        return jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, status) "
+                + "VALUES (?, 'h', ?, ?, ?) RETURNING id", Long.class, email, email, hireDate, status);
     }
 
     // 그 기간에 부여·승인된 사용 일수를 넣은 잔액 행(이월·소멸은 0)

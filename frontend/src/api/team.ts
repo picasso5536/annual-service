@@ -38,8 +38,12 @@ export interface TeamSettingsSaveResult {
 export interface TeamMember {
   id: number;
   name: string;
-  /** 부서(부서 필터로 하위 팀을 나눠 볼 때) */
+  /** 대표 소속 부서 */
   departmentId: number | null;
+  /** 소속 부서 전부(여러 팀을 맡은 팀장은 맡은 팀 모두). 부서 필터가 이 중 하나라도 맞으면 보인다 */
+  departmentIds: number[];
+  /** 내가 맡은 부서 중 이 사람이 속한 부서(하위 포함). 여러 팀을 맡았을 때 팀마다 따로 본다 */
+  teamIds: number[];
   departmentName: string | null;
   position: string | null;
   /** 지금 연차 기간의 남은 연차 */

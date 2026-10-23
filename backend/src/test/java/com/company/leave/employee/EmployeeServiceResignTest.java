@@ -41,9 +41,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 퇴사 처리·복원과 본인 정보 수정.
- * <p>지키는 규칙: 퇴사하면 모든 로그인이 바로 끊기고 맡던 부서장 자리를 넘긴다, 관리 전용 계정(admin)과 본인은 퇴사 처리할 수
+ * <p>지키는 규칙: 퇴사하면 모든 로그인이 바로 끊기고 맡던 부서장 자리를 비운다, 관리 전용 계정(admin)과 본인은 퇴사 처리할 수
  * 없다, 본인 정보 수정은 이름·직급·연락처만 바꾼다.
- * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 13장(부서와 팀장).
+ * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 13장(부서와 팀장),
+ * docs/decisions/2026-10-23-department-role-mapping.md(팀장 줄, 퇴사하면 팀장 자리를 비움).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("직원 퇴사·복원·내 정보 수정")
@@ -88,11 +89,11 @@ class EmployeeServiceResignTest {
             // when: 10월 31일자로 퇴사 처리
             service.resign(HR_ID, 30L, LocalDate.of(2026, 10, 31));
 
-            // then: 퇴사 상태·퇴사일, 모든 세션 종료, 부서장 지정에 "팀장 아니었음"으로 알림
+            // then: 퇴사 상태·퇴사일, 모든 세션 종료, 맡던 팀장 자리 비우기 호출
             assertThat(직원.getStatus()).isEqualTo(EmployeeStatus.RESIGNED);
             assertThat(직원.getResignedDate()).isEqualTo(LocalDate.of(2026, 10, 31));
             verify(sessionTerminator).terminateAll(30L);
-            verify(leadSync).afterSave(직원, 3L, false);
+            verify(leadSync).vacateAll(직원);
         }
 
         // 화면에서 퇴사일을 비워 보내도 퇴사일 없는 퇴사자가 생기지 않게 한다. 오늘 날짜에 기대므로 자정 직전에 돌리면 어긋날 수 있다.
@@ -109,9 +110,9 @@ class EmployeeServiceResignTest {
             assertThat(직원.getResignedDate()).isEqualTo(LocalDate.now());
         }
 
-        // "팀장이었는지"는 퇴사 처리 전에 재야 한다. 처리 뒤에 재면 이미 재직자가 아니라 false 가 되어 부서장 자리가 넘어가지 않는다.
+        // 퇴사한 팀장이 계속 부서장으로 남으면 팀원 신청이 퇴사자에게 결재 대기로 쌓인다. 새 팀장은 자동으로 채우지 않는다.
         @Test
-        void 팀장이_퇴사하면_맡던_부서를_다른_팀장에게_넘기도록_팀장이었다고_알린다() {
+        void 팀장이_퇴사하면_맡던_부서의_팀장_자리를_비운다() {
             // given: 개발팀 팀장
             Employee 팀장 = employee(20L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
             when(employees.findById(20L)).thenReturn(Optional.of(팀장));
@@ -119,8 +120,8 @@ class EmployeeServiceResignTest {
             // when: 퇴사 처리
             service.resign(HR_ID, 20L, LocalDate.of(2026, 10, 31));
 
-            // then: 부서장 지정에 "팀장이었음(true)"으로 알린다
-            verify(leadSync).afterSave(팀장, 3L, true);
+            // then: 맡던 팀장 자리를 비운다
+            verify(leadSync).vacateAll(팀장);
         }
 
         // admin 은 시스템 관리자 권한을 가진 유일한 계정이라 퇴사시키면 시스템 관리 기능을 쓸 사람이 없어진다.
@@ -171,7 +172,7 @@ class EmployeeServiceResignTest {
     @DisplayName("복원")
     class 복원 {
 
-        // 복원된 팀장은 부서장이 빈 자기 부서를 다시 맡아야 하므로 부서장 지정에 "새로 들어온 것(팀장 아니었음)"으로 알린다.
+        // 퇴사 때 팀장 자리를 비웠으므로 복원은 재직 상태만 되돌린다. 팀장은 사용자 관리에서 다시 지정한다.
         @Test
         void 복원하면_재직으로_돌리고_퇴사일을_지운다() {
             // given: 9월 30일 퇴사한 팀장
@@ -182,10 +183,10 @@ class EmployeeServiceResignTest {
             // when: 복원
             service.reactivate(30L);
 
-            // then: 재직, 퇴사일 없음, 부서장 지정에 (개발팀, false)로 알림
+            // then: 재직, 퇴사일 없음, 팀장 지정은 건드리지 않는다
             assertThat(퇴사자.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             assertThat(퇴사자.getResignedDate()).isNull();
-            verify(leadSync).afterSave(퇴사자, 3L, false);
+            verify(leadSync, never()).assign(any(), any());
         }
 
         // admin 에 복원을 불러도 오류 없이 아무 일도 없어야 한다(퇴사 막기와 짝).
@@ -243,7 +244,7 @@ class EmployeeServiceResignTest {
         }
     }
 
-    /** 개발팀 소속 재직 직원. 권한을 여러 개 주면 가장 높은 하나만 갖는다. */
+    /** 개발팀 소속 재직 직원. 권한을 여러 개 주면 가장 높은 하나만 준다(팀장이면 개발팀 팀장 줄). */
     private Employee employee(Long id, Set<Role> roles, boolean systemAccount) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name("홍길동").position("사원")
                 .phone("010-0000-0000").passwordHash("hash").hireDate(LocalDate.of(2024, 1, 1))

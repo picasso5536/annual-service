@@ -2,6 +2,7 @@ package com.company.leave.employee.domain;
 
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.department.domain.Department;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,8 +13,17 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.Getter;
 
 /**
@@ -65,10 +75,12 @@ public class Employee extends BaseTimeEntity {
     @Column(name = "password_change_required", nullable = false)
     private boolean passwordChangeRequired = false;
 
-    /** 권한은 하나. 상위 권한은 하위 권한의 기능을 모두 쓴다({@link Role#includes}). */
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private Role role = Role.EMPLOYEE;
+    /**
+     * 권한 줄(직원 | 부서 | 권한, V20). 없으면 사원. 팀장 줄은 맡은 부서마다 하나, 인사관리자·시스템 관리자 줄은 최상위 부서.
+     * 로그인 정보·권한 검사에 늘 쓰여 직원과 함께 읽는다(직원 수가 적고 batch fetch 로 묶인다).
+     */
+    @OneToMany(mappedBy = "employee", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    private Set<DepartmentRole> departmentRoles = new LinkedHashSet<>();
 
     // self_auto_approve_requests·self_auto_approve_cancellations 열(V17, 예전 "내 연차 자동 승인")은 본인 설정을 없애
     // (2026-10-20, 최상위 팀장은 자기 부서 설정을 따름) 읽지 않는다. 열은 DB 에 남긴다(기본값 FALSE 라 새 행을 넣어도 문제없다).
@@ -85,8 +97,11 @@ public class Employee extends BaseTimeEntity {
         this.phone = b.phone;
         this.hireDate = b.hireDate;
         this.status = b.status != null ? b.status : EmployeeStatus.ACTIVE;
-        this.role = b.role != null ? b.role : Role.EMPLOYEE;
         this.systemAccount = b.systemAccount;
+        if (b.role != null && b.role != Role.EMPLOYEE) {
+            // 팀장이면 소속 부서의 팀장, 인사관리자·시스템 관리자면 소속 부서(초기 관리자는 최상위 부서)의 줄
+            addRole(b.department, b.role);
+        }
     }
 
     public static Builder builder() {
@@ -130,10 +145,6 @@ public class Employee extends BaseTimeEntity {
         this.hireDate = hireDate;
     }
 
-    public void changeRole(Role role) {
-        this.role = role != null ? role : Role.EMPLOYEE;
-    }
-
     public void resign(LocalDate date) {
         this.status = EmployeeStatus.RESIGNED;
         this.resignedDate = date;
@@ -148,9 +159,126 @@ public class Employee extends BaseTimeEntity {
         return status == EmployeeStatus.ACTIVE;
     }
 
+    /** 가진 권한 중 가장 높은 것(줄이 없으면 사원). 화면 표시·권한 검사의 기준. */
+    public Role getRole() {
+        return Role.highest(departmentRoles.stream().map(DepartmentRole::getRole).toList());
+    }
+
+    /** 가진 권한(높은 순, 같은 권한은 한 번). 줄이 없으면 빈 목록(사원). */
+    public List<Role> getRoles() {
+        return departmentRoles.stream().map(DepartmentRole::getRole).distinct().sorted().toList();
+    }
+
     /** 이 권한의 기능을 쓸 수 있는지(같거나 상위 권한이면 true). 예: 인사관리자는 팀장 기능도 쓴다. */
     public boolean hasRole(Role required) {
-        return role.includes(required);
+        return getRole().includes(required);
+    }
+
+    /** 이 권한의 줄이 직접 있는지(상위 권한 포함 안 함). 예: 인사관리자라도 팀장 줄이 없으면 false. */
+    public boolean holds(Role role) {
+        return departmentRoles.stream().anyMatch(r -> r.getRole() == role);
+    }
+
+    /** 팀장을 맡은 부서가 하나라도 있음(인사관리자의 팀장 기능 포함은 {@link #hasRole}). */
+    public boolean isTeamLead() {
+        return holds(Role.TEAM_LEAD);
+    }
+
+    /** 팀장을 맡은 부서(소속 부서를 맨 앞에). */
+    public List<Department> getLedDepartments() {
+        return departmentRoles.stream()
+                .filter(DepartmentRole::isTeamLead)
+                .map(DepartmentRole::getDepartment)
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparing((Department d) -> !sameDepartment(d, department)))
+                .toList();
+    }
+
+    /**
+     * 소속 부서. 팀장은 맡은 팀 전부에 동시 소속(대표 소속 {@link #getDepartment} 이 맨 앞), 그 밖은 소속 부서 하나.
+     * 부서가 없으면 빈 목록.
+     */
+    public List<Department> getMemberDepartments() {
+        List<Department> led = getLedDepartments();
+        if (!led.isEmpty()) {
+            if (department == null || led.stream().anyMatch(d -> sameDepartment(d, department))) {
+                return led;
+            }
+            List<Department> withOwn = new ArrayList<>(led.size() + 1);
+            withOwn.add(department);
+            withOwn.addAll(led);
+            return withOwn;
+        }
+        return department != null ? List.of(department) : List.of();
+    }
+
+    /** {@link #getMemberDepartments} 의 id. */
+    public List<Long> getMemberDepartmentIds() {
+        return getMemberDepartments().stream().map(Department::getId).filter(Objects::nonNull).toList();
+    }
+
+    /** 소속 부서 중 하나라도 이 집합에 있음. 팀 범위·부서 조건 판단에 쓴다. */
+    public boolean belongsToAny(Collection<Long> departmentIds) {
+        return getMemberDepartmentIds().stream().anyMatch(departmentIds::contains);
+    }
+
+    /** 화면·메일·엑셀의 소속 표시: "1팀, 2팀"(동시 소속은 쉼표로). 부서가 없으면 null. */
+    public String getTeamNames() {
+        List<Department> teams = getMemberDepartments();
+        return teams.isEmpty() ? null : teams.stream().map(Department::getName).collect(Collectors.joining(", "));
+    }
+
+    /** 이 부서의 팀장 줄을 만든다(이미 있으면 그대로). 부서 쪽 목록도 함께 맞춘다. {@link Department#assignLead} 에서 쓴다. */
+    public void addTeamLead(Department led) {
+        if (departmentRoles.stream().noneMatch(r -> r.isTeamLead() && sameDepartment(r.getDepartment(), led))) {
+            addRole(led, Role.TEAM_LEAD);
+        }
+    }
+
+    /** 이 부서의 팀장 줄을 지운다(없으면 그대로). {@link Department#assignLead} 에서 쓴다. */
+    public void removeTeamLead(Department led) {
+        departmentRoles.removeIf(r -> {
+            boolean match = r.isTeamLead() && sameDepartment(r.getDepartment(), led);
+            if (match && led != null) {
+                led.unlinkRole(r);
+            }
+            return match;
+        });
+    }
+
+    /**
+     * 회사 전체 권한(인사관리자·시스템 관리자) 줄을 이 목록대로 맞춘다. 줄의 부서는 최상위 부서({@code root}).
+     * 팀장 줄은 건드리지 않는다.
+     */
+    public void changeCompanyRoles(Collection<Role> roles, Department root) {
+        Set<Role> wanted = roles.stream().filter(Role::isCompanyWide).collect(Collectors.toSet());
+        departmentRoles.removeIf(r -> {
+            boolean drop = r.getRole().isCompanyWide() && !wanted.contains(r.getRole());
+            if (drop && r.getDepartment() != null) {
+                r.getDepartment().unlinkRole(r);
+            }
+            return drop;
+        });
+        for (Role role : wanted) {
+            if (!holds(role)) {
+                addRole(root, role);
+            }
+        }
+    }
+
+    private void addRole(Department dept, Role role) {
+        DepartmentRole r = new DepartmentRole(this, dept, role);
+        departmentRoles.add(r);
+        if (dept != null) {
+            dept.linkRole(r);
+        }
+    }
+
+    private static boolean sameDepartment(Department a, Department b) {
+        if (a == b) {
+            return true;
+        }
+        return a != null && b != null && a.getId() != null && a.getId().equals(b.getId());
     }
 
     // --- getters ---

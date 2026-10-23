@@ -139,7 +139,7 @@ class AccountStateFilterTest {
     void 경로를_인코딩해도_역할을_DB에서_다시_읽어_강등이_바로_반영된다() throws Exception {
         // given: 로그인할 때는 인사관리자, 지금 DB 에서는 사원
         Employee atLogin = 직원(EmployeeStatus.ACTIVE, false);
-        atLogin.changeRole(Role.HR_ADMIN);
+        atLogin.changeCompanyRoles(java.util.List.of(Role.HR_ADMIN), null);
         UserPrincipal sessionPrincipal = UserPrincipal.from(atLogin);
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 sessionPrincipal, null, sessionPrincipal.getAuthorities()));

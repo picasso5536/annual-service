@@ -111,7 +111,7 @@ public class DashboardService {
                     double rate = usable.signum() > 0
                             ? b.getUsed().divide(usable, 4, RoundingMode.HALF_UP).doubleValue() * 100 : 0;
                     return new DashboardDtos.EmployeeUsage(e.getId(), e.getName(),
-                            e.getDepartment() != null ? e.getDepartment().getName() : null,
+                            e.getTeamNames(),
                             pb.period().start(), pb.period().end(),
                             b.getGranted(), b.getCarriedOver(), b.getUsed(), b.remaining(), rate(rate));
                 })
@@ -139,13 +139,14 @@ public class DashboardService {
                 .toList();
 
         // 같은 부서 사람(본인 포함, 2026-10-21 사용자 요청: 나도 팀원이다)의 이번 주(월~일) 승인된 휴가.
-        // 오늘 팀 부재는 그중 오늘 쉬는 사람 수
+        // 오늘 팀 부재는 그중 오늘 쉬는 사람 수. 여러 팀을 맡은 팀장은 맡은 팀 전부(동시 소속)
         Employee me = employeeRepository.findById(employeeId).orElseThrow();
         List<LeaveRequest> teamThisWeek = List.of();
-        if (me.getDepartmentId() != null) {
+        List<Long> myTeams = me.getMemberDepartmentIds();
+        if (!myTeams.isEmpty()) {
             LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             teamThisWeek = requestRepository.findApprovedBetween(weekStart, weekStart.plusDays(6)).stream()
-                    .filter(r -> me.getDepartmentId().equals(r.getEmployee().getDepartmentId()))
+                    .filter(r -> r.getEmployee().belongsToAny(myTeams))
                     .sorted(Comparator.comparing(LeaveRequest::getStartDate)
                             .thenComparing(r -> r.getEmployee().getName()))
                     .toList();

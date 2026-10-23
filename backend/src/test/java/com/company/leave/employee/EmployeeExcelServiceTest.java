@@ -82,30 +82,71 @@ class EmployeeExcelServiceTest {
         // when: 일괄 등록
         EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
 
-        // then: 한 명 등록, 칸마다 값이 맞고 권한은 팀장 하나
+        // then: 한 명 등록, 칸마다 값이 맞고 권한은 팀장(사원은 줄이 없어 빠진다)
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.errors()).isEmpty();
         EmployeeRequests.Create req = 등록_요청들().get(0);
         assertThat(req.email()).isEqualTo("kim@company.com");
         assertThat(req.name()).isEqualTo("김철수");
-        assertThat(req.departmentId()).isEqualTo(2L);
+        assertThat(req.departmentIds()).containsExactly(2L);
         assertThat(req.position()).isEqualTo("대리");
         assertThat(req.phone()).isEqualTo("010-1111-2222");
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
-        assertThat(req.role()).isEqualTo(Role.TEAM_LEAD); // 예전 양식처럼 여러 개면 가장 높은 권한 하나
+        assertThat(req.roles()).containsExactly(Role.TEAM_LEAD);
     }
 
-    // 권한이 한 사람당 하나로 바뀐 뒤에도 예전 파일(콤마로 여러 개)과 한글 이름을 그대로 올릴 수 있어야 한다(정책 14장).
+    // 2026-10-23 매핑 테이블: 겸직(인사관리자 + 팀장)을 한 칸에 쉼표로 적는다. 사원은 줄이 없어 목록에서 빠진다.
     @Test
-    void 권한_칸은_하나만_받고_한글_이름도_읽으며_여러_개면_가장_높은_권한이다() {
-        // when & then: 빈 칸은 사원, 영문·한글 이름, 여러 개는 가장 높은 것, 모르는 이름은 거부
-        assertThat(EmployeeExcelService.parseRole(null)).isEqualTo(Role.EMPLOYEE);
-        assertThat(EmployeeExcelService.parseRole("TEAM_LEAD")).isEqualTo(Role.TEAM_LEAD);
-        assertThat(EmployeeExcelService.parseRole("인사관리자")).isEqualTo(Role.HR_ADMIN);
-        assertThat(EmployeeExcelService.parseRole("EMPLOYEE, HR_ADMIN, TEAM_LEAD")).isEqualTo(Role.HR_ADMIN);
-        assertThatThrownBy(() -> EmployeeExcelService.parseRole("부장"))
+    void 권한_칸은_쉼표로_여러_개를_받고_한글_이름도_읽으며_사원은_빠진다() {
+        // when & then: 빈 칸은 권한 없음(사원), 영문·한글 이름, 여러 개는 모두(높은 순 아님, 적은 순서), 모르는 이름은 거부
+        assertThat(EmployeeExcelService.parseRoles(null)).isEmpty();
+        assertThat(EmployeeExcelService.parseRoles("TEAM_LEAD")).containsExactly(Role.TEAM_LEAD);
+        assertThat(EmployeeExcelService.parseRoles("인사관리자")).containsExactly(Role.HR_ADMIN);
+        assertThat(EmployeeExcelService.parseRoles("인사관리자, 팀장")).containsExactly(Role.HR_ADMIN, Role.TEAM_LEAD);
+        assertThat(EmployeeExcelService.parseRoles("EMPLOYEE, HR_ADMIN, TEAM_LEAD"))
+                .containsExactly(Role.HR_ADMIN, Role.TEAM_LEAD);
+        assertThatThrownBy(() -> EmployeeExcelService.parseRoles("부장"))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("알 수 없는 권한"));
+    }
+
+    // 2026-10-23 사용자 결정: 여러 팀을 맡은 팀장은 부서명 칸에 "1팀, 2팀"처럼 쉼표로 적는다. 칸을 따로 만들지 않는다.
+    @Test
+    void 부서명_칸에_쉼표로_여러_부서를_적으면_모두_넘긴다() throws IOException {
+        // given: 1팀(id 7)·2팀(id 8), 두 팀을 맡는 팀장 한 행
+        when(departmentRepository.findByName("1팀")).thenReturn(List.of(부서(7L, "1팀", null)));
+        when(departmentRepository.findByName("2팀")).thenReturn(List.of(부서(8L, "2팀", null)));
+        byte[] file = 엑셀(NEW_HEADERS,
+                new String[] {"lead@company.com", "박팀장", "1팀, 2팀", "", "", "2024-01-02", "팀장"});
+
+        // when: 일괄 등록
+        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+
+        // then: 두 부서를 적은 순서대로, 권한은 팀장으로 넘긴다
+        assertThat(result.errors()).isEmpty();
+        EmployeeRequests.Create req = 등록_요청들().get(0);
+        assertThat(req.departmentIds()).containsExactly(7L, 8L);
+        assertThat(req.roles()).containsExactly(Role.TEAM_LEAD);
+    }
+
+    // 내보낸 파일을 다시 올리면 같은 겸직·동시 소속이 되어야 한다.
+    @Test
+    void 내보내기는_동시_소속과_겸직_권한을_쉼표로_쓴다() throws IOException {
+        // given: 1팀·2팀을 맡은 인사관리자 겸 팀장
+        Department 일팀 = 부서(7L, "1팀", null);
+        Department 이팀 = 부서(8L, "2팀", null);
+        when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(일팀, 이팀));
+        when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
+                new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀, 2팀", List.of(7L, 8L), "팀장", null,
+                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.HR_ADMIN,
+                        List.of(Role.HR_ADMIN, Role.TEAM_LEAD), false))));
+
+        // when & then: 부서 칸 "1팀, 2팀", 권한 칸 "인사관리자, 팀장"
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {
+            Row row = wb.getSheetAt(0).getRow(1);
+            assertThat(row.getCell(2).getStringCellValue()).isEqualTo("1팀, 2팀");
+            assertThat(row.getCell(6).getStringCellValue()).isEqualTo("인사관리자, 팀장");
+        }
     }
 
     // 예전에 내려받아 둔 양식으로 올리면 열이 한 칸 밀려 부서 칸에 사번이 들어가는 일을 막는다.
@@ -121,11 +162,11 @@ class EmployeeExcelServiceTest {
         // then: 사번 뒤 칸들이 새 양식과 같은 자리 값으로 읽힌다
         assertThat(result.created()).isEqualTo(1);
         EmployeeRequests.Create req = 등록_요청들().get(0);
-        assertThat(req.departmentId()).isEqualTo(2L);
+        assertThat(req.departmentIds()).containsExactly(2L);
         assertThat(req.position()).isEqualTo("대리");
         assertThat(req.phone()).isEqualTo("010-1111-2222");
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
-        assertThat(req.role()).isEqualTo(Role.EMPLOYEE);
+        assertThat(req.roles()).isEmpty();
     }
 
     // 일괄 등록은 행마다 따로 저장한다. 한 행 실패로 전체가 롤백되던 문제(서비스 Javadoc 참고)가 다시 생기지 않게 한다.
@@ -199,8 +240,8 @@ class EmployeeExcelServiceTest {
     void 내보내기_양식에는_사번_열이_없다() throws IOException {
         // given: 직원 한 명
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", "대리", "010-1111-2222",
-                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, false))));
+                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), "대리", "010-1111-2222",
+                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
 
         // when: 내보내기
         byte[] exported = excelService.export();
@@ -220,10 +261,11 @@ class EmployeeExcelServiceTest {
     void 내보내기에는_관리_전용_계정을_넣지_않는다() throws IOException {
         // given: 관리 전용 계정과 일반 직원
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "admin", "시스템관리자", 2L, "연구소", null, null,
-                        LocalDate.of(2023, 10, 6), EmployeeStatus.ACTIVE, Role.SYSTEM_ADMIN, true),
-                new EmployeeResponse(2L, "kim@company.com", "김철수", 2L, "개발팀", "대리", null,
-                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, false))));
+                new EmployeeResponse(1L, "admin", "시스템관리자", 2L, "연구소", List.of(2L), null, null,
+                        LocalDate.of(2023, 10, 6), EmployeeStatus.ACTIVE, Role.SYSTEM_ADMIN,
+                        List.of(Role.SYSTEM_ADMIN), true),
+                new EmployeeResponse(2L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), "대리", null,
+                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
 
         // when & then: 제목 행 아래에 일반 직원 한 줄만 있다
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {
@@ -255,7 +297,8 @@ class EmployeeExcelServiceTest {
         assertThat(result.errors()).singleElement().asString()
                 .startsWith("2행: 이름이 같은 부서가 여러 개입니다(")
                 .contains("연구소 › 개발팀").contains("사업부 › 개발팀");
-        assertThat(등록_요청들()).extracting(EmployeeRequests.Create::departmentId).containsExactly(6L, 2L);
+        assertThat(등록_요청들()).extracting(EmployeeRequests.Create::departmentIds)
+                .containsExactly(List.of(6L), List.of(2L));
     }
 
     // 경로로 내보내야 이름이 같은 부서가 있어도 그 파일을 다시 올렸을 때 같은 부서로 들어간다.
@@ -266,8 +309,8 @@ class EmployeeExcelServiceTest {
         Department 개발팀 = 부서(2L, "개발팀", 연구소);
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(연구소, 개발팀));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", "대리", null,
-                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, false))));
+                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), "대리", null,
+                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
 
         // when & then: 부서 칸이 "연구소 › 개발팀"
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {

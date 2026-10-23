@@ -42,7 +42,9 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Server sessions are stored in the DB via Spring Session JDBC (`spring_session` tables), not JWT.
 - The CSRF cookie is `XSRF-TOKEN`.
 - Authorization uses `@PreAuthorize` per controller or method. Roles: `SYSTEM_ADMIN`, `HR_ADMIN`, `TEAM_LEAD`, `EMPLOYEE`.
-  - Each person has exactly one role (`employees.role`, V11). Higher roles include lower ones: `SYSTEM_ADMIN > HR_ADMIN > TEAM_LEAD > EMPLOYEE` (`RoleHierarchy` bean, `Role.includes`, `Employee.hasRole`; `UserPrincipal` expands the reachable authorities). Frontend checks go through `roleIncludes` in `types/index.ts`.
+  - Roles are rows in `employee_department_roles` (employee | department | role, V20; entity `employee/domain/DepartmentRole`, owned by `Employee.departmentRoles`). No row = `EMPLOYEE`. One person can hold several (e.g. HR_ADMIN + TEAM_LEAD). `TEAM_LEAD` rows are per department (one per department, DB exclusion constraint); `HR_ADMIN`/`SYSTEM_ADMIN` rows always sit on the top department. There is no `employees.role` or `departments.lead_id` any more (`Department.getLead()` reads the TEAM_LEAD row). Rules: `docs/decisions/2026-10-23-department-role-mapping.md`.
+  - Permission checks use the highest held role (`Employee.getRole()`). Higher roles include lower ones: `SYSTEM_ADMIN > HR_ADMIN > TEAM_LEAD > EMPLOYEE` (`RoleHierarchy` bean, `Role.includes`, `Employee.hasRole`; `UserPrincipal` expands the reachable authorities). "Is this person a department lead" is `Employee.isTeamLead()`/`holds`, not `hasRole(TEAM_LEAD)`. Frontend checks go through `roleIncludes` in `types/index.ts`.
+  - A team lead belongs to every department they lead (`Employee.getMemberDepartments()`, display `getTeamNames()` = "1팀, 2팀"); `employees.department_id` is the primary one (closest to the top). Filter by membership with `belongsToAny` / `EmployeeRepository.findIdsByDepartmentIdIn`, not `getDepartmentId()`.
   - `SYSTEM_ADMIN` belongs only to the `admin` system account (`system_account`). For leave approval it acts like HR.
   - The admin can take leave like an employee, but is excluded from report Excel, the user Excel export and license counts.
   - The README's `SUPER_ADMIN` is outdated.
@@ -103,7 +105,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Blackout periods. Saving one auto-rejects or cancels overlapping leave depending on `BlackoutConflictMode`.
 
 **Departments (`department/`)**
-- Departments form a tree through `parent`. A department's lead is set only from user management (`DepartmentLeadSync`), never by the department API.
+- Departments form a tree through `parent`. A department's lead is set only from user management ("맡을 부서", `DepartmentLeadSync.assign`), never by the department API. Resigning vacates the person's lead rows; nothing refills them automatically.
 - `DepartmentService.move/create/delete` take a PostgreSQL advisory lock (`DepartmentRepository.lockTree`) before reading anything. Without it, two concurrent moves (A under B, B under A) both passed the cycle check (security review M3).
 - Walk up the tree with `Department.selfAndAncestors()`, which stops at an already-visited department, never with a raw `getParent()` loop. `findSubtreeIds` uses `UNION`, so it also ends if a cycle ever exists.
 

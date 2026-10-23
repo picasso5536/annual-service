@@ -40,12 +40,16 @@ public class MailCcService {
     }
 
     /** 화면에 보이는 직원 한 명. */
-    /** @param departmentId 화면에서 부서를 체크하면 그 부서 사람을 함께 체크하는 데 쓴다(저장은 사람 목록 그대로) */
-    public record Person(Long id, String name, Long departmentId, String departmentName, String position) {
+    /**
+     * @param departmentIds 화면에서 부서를 체크하면 그 부서 사람을 함께 체크하는 데 쓴다(저장은 사람 목록 그대로).
+     *                      여러 팀을 맡은 팀장은 맡은 팀 모두에 든다(2026-10-23 사용자 결정)
+     */
+    public record Person(Long id, String name, Long departmentId, List<Long> departmentIds, String departmentName,
+                         String position) {
 
         static Person of(Employee e) {
-            return new Person(e.getId(), e.getName(), e.getDepartmentId(),
-                    e.getDepartment() != null ? e.getDepartment().getName() : null, e.getPosition());
+            return new Person(e.getId(), e.getName(), e.getDepartmentId(), e.getMemberDepartmentIds(),
+                    e.getTeamNames(), e.getPosition());
         }
     }
 

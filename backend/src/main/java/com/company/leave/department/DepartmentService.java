@@ -132,7 +132,8 @@ public class DepartmentService {
         if (departmentRepository.existsByParentId(id)) {
             throw new BusinessException(ErrorCode.DEPARTMENT_HAS_CHILDREN);
         }
-        if (employeeRepository.countByDepartmentId(id) > 0) {
+        // 팀장(다른 부서가 대표 소속인 겸임 팀장 포함)·인사관리자 줄이 걸린 부서도 소속이 있는 것으로 본다
+        if (employeeRepository.countByDepartmentId(id) > 0 || departmentRepository.hasRoleAssignments(id)) {
             throw new BusinessException(ErrorCode.DEPARTMENT_HAS_MEMBERS);
         }
         // 그 부서 전용 일정만 지운다. 휴가 일정은 남기고 부서 칸만 비워진다(FK ON DELETE SET NULL).

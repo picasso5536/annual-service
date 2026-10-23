@@ -67,7 +67,8 @@ function LeaveList({ leaves, withDate }: { leaves: DayLeaveDto[]; withDate?: boo
 }
 
 /** 팀장 화면의 팀원(TeamMember)과 사원 화면의 동료(TeamColleague)를 한 표로: 동료에는 부서 ID·잔여·결재 대기가 없다 */
-type Row = TeamColleague & Partial<Pick<TeamMember, "departmentId" | "remainingDays" | "pendingCount">>;
+type Row = TeamColleague &
+  Partial<Pick<TeamMember, "departmentId" | "departmentIds" | "teamIds" | "remainingDays" | "pendingCount">>;
 
 /**
  * 팀원 현황: 맡은 부서(하위 포함) 팀원의 남은 연차, 오늘·이번 주(월~일) 휴가, 결재 대기 수.
@@ -85,19 +86,30 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
   const [keyword, setKeyword] = useState("");
   const [search, setSearch] = useState("");
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
+  // 여러 팀을 맡은 팀장은 팀마다 따로 본다(2026-10-23 사용자 결정). 맡은 팀 이름은 자동 승인 설정 목록에서 가져온다
+  const { data: settings } = useQuery({
+    queryKey: ["team", "settings"],
+    queryFn: teamApi.settings,
+    enabled: !colleagues,
+  });
+  const teams = settings?.departments ?? [];
+  const [teamId, setTeamId] = useState<number | null>(null);
+  const shownTeamId = teams.length > 1 && teams.some((t) => t.departmentId === teamId) ? teamId : null;
   const memberDepartments = useMemo(
-    () => new Set(data.map((m) => m.departmentId).filter((id): id is number => id != null)),
+    () => new Set(data.flatMap((m) => m.departmentIds ?? (m.departmentId != null ? [m.departmentId] : []))),
     [data],
   );
   const filtered = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     return data.filter((m) => {
-      if (departmentIds.size > 0 && (m.departmentId == null || !departmentIds.has(m.departmentId))) return false;
+      if (shownTeamId != null && !(m.teamIds ?? []).includes(shownTeamId)) return false;
+      const mine = m.departmentIds ?? (m.departmentId != null ? [m.departmentId] : []);
+      if (departmentIds.size > 0 && !mine.some((id) => departmentIds.has(id))) return false;
       const text = `${m.name} ${m.departmentName ?? ""} ${m.position ?? ""}`.toLowerCase();
       return words.every((w) => text.includes(w));
     });
-  }, [data, search, departmentIds]);
-  const filtering = search !== "" || departmentIds.size > 0;
+  }, [data, search, departmentIds, shownTeamId]);
+  const filtering = search !== "" || departmentIds.size > 0 || shownTeamId != null;
   const { sorted, sort, toggle } = useTableSort(filtered, {
     name: (m) => m.name,
     department: (m) => m.departmentName,
@@ -113,6 +125,27 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
 
   return (
     <div className="space-y-3">
+      {teams.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="팀">
+          {[{ departmentId: null as number | null, departmentName: "전체" }, ...teams].map((t) => (
+            <button
+              key={t.departmentId ?? "all"}
+              type="button"
+              role="radio"
+              aria-checked={shownTeamId === t.departmentId}
+              onClick={() => setTeamId(t.departmentId)}
+              className={
+                "rounded-full border px-3 py-1 text-sm transition-colors " +
+                (shownTeamId === t.departmentId
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-input hover:bg-accent")
+              }
+            >
+              {t.departmentName}
+            </button>
+          ))}
+        </div>
+      )}
       <form
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {

@@ -161,7 +161,7 @@ class LeaveRequestServiceApprovalTest {
         인사관리자 = 직원(11L, 경영지원팀, Role.EMPLOYEE, Role.TEAM_LEAD, Role.HR_ADMIN);
         개발팀장 = 직원(2L, 제품개발팀, Role.EMPLOYEE, Role.TEAM_LEAD);
         파트장 = 직원(7L, 플랫폼파트, Role.EMPLOYEE, Role.TEAM_LEAD);
-        부파트장 = 직원(20L, 플랫폼파트, Role.EMPLOYEE, Role.TEAM_LEAD); // 팀장 역할만 있고 부서장은 아님
+        부파트장 = 직원(20L, 플랫폼파트, Role.EMPLOYEE); // 직위만 부파트장, 부서장은 아님(팀장 줄 없음)
         개발팀원 = 직원(6L, 제품개발팀, Role.EMPLOYEE);
         파트원 = 직원(13L, 플랫폼파트, Role.EMPLOYEE);
         영업팀장 = 직원(8L, 영업팀, Role.EMPLOYEE, Role.TEAM_LEAD);
@@ -374,10 +374,10 @@ class LeaveRequestServiceApprovalTest {
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
     }
 
-    // 결재자는 TEAM_LEAD 역할이 아니라 부서장 지정으로 정해진다: 팀장 역할만 있는 사람의 신청도 그 부서 부서장이 결재한다.
+    // 결재자는 직위가 아니라 부서장(팀장 줄)으로 정해진다: 부파트장 직위인 팀원의 신청도 그 부서 부서장이 결재한다.
     @Test
-    void 팀장_역할만_있는_팀원도_그_부서_팀장이_승인한다() {
-        // given: 플랫폼파트 부파트장(팀장 역할만 있고 부서장은 아님)의 결재 대기
+    void 부서장이_아닌_부파트장의_신청도_그_부서_팀장이_승인한다() {
+        // given: 플랫폼파트 부파트장(부서장 아님)의 결재 대기
         LeaveRequest request = 대기_신청(부파트장);
 
         // when: 플랫폼파트 부서장(파트장)이 승인
@@ -421,7 +421,7 @@ class LeaveRequestServiceApprovalTest {
     @Test
     void 바로_위_부서에_부서장이_없으면_그_위_부서장이_결재한다() {
         // given: 플랫폼파트 부서장을 비움
-        ReflectionTestUtils.setField(플랫폼파트, "lead", null);
+        플랫폼파트.assignLead(null);
 
         // when & then: 파트원의 결재자는 개발팀장으로 안내된다
         assertThat(service.approvalRoute(파트원.getId()))
@@ -936,17 +936,6 @@ class LeaveRequestServiceApprovalTest {
         verify(departmentRepository, never()).findAll();
     }
 
-    // 맡은 부서가 없는 팀장은 볼 범위가 없으니 휴가 조회 없이 빈 목록이어야 한다.
-    @Test
-    void 맡은_부서가_없는_팀장은_휴가_목록이_비어_있다() {
-        // when: 부서장이 아닌 부파트장이 "연구소"로 목록 검색
-        Page<LeaveRequestDtos.Response> page =
-                service.search(부파트장.getId(), "연구소", Set.of(), null, null, List.of(), 0, 20);
-
-        // then: 빈 목록, 휴가 조회 자체를 하지 않는다
-        assertThat(page.getContent()).isEmpty();
-        verify(requestRepository, never()).findAll(any(Specification.class), any(Pageable.class));
-    }
 
     // --- 결재 메일 ---
 

@@ -4,6 +4,7 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
 
 public record MeResponse(
         Long id,
@@ -11,12 +12,18 @@ public record MeResponse(
         String name,
         String position,
         String phone,
+        /** 대표 소속 부서 */
         Long departmentId,
+        /** 소속 표시: 팀장이 여러 팀을 맡으면 "1팀, 2팀" */
         String departmentName,
+        /** 소속 부서 전부(팀장은 맡은 팀 모두) */
+        List<Long> departmentIds,
         /** 입사일(내 정보 화면 표시용) */
         LocalDate hireDate,
-        /** 권한(하나). 상위 권한은 하위 권한의 기능을 모두 쓴다 */
+        /** 대표 권한: 가진 권한 중 가장 높은 것. 상위 권한은 하위 권한의 기능을 모두 쓴다 */
         Role role,
+        /** 가진 권한 전부(높은 순). 비면 사원 */
+        List<Role> roles,
         boolean passwordChangeRequired,
         /** 관리 전용 계정(직원 아님): 휴가 신청·연차 부여 대상이 아니다. */
         boolean systemAccount,
@@ -31,9 +38,11 @@ public record MeResponse(
                 e.getPosition(),
                 e.getPhone(),
                 e.getDepartmentId(),
-                e.getDepartment() != null ? e.getDepartment().getName() : null,
+                e.getTeamNames(),
+                e.getMemberDepartmentIds(),
                 e.getHireDate(),
                 e.getRole(),
+                e.getRoles(),
                 e.isPasswordChangeRequired(),
                 e.isSystemAccount(),
                 idleTimeout.toSeconds());

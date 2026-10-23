@@ -3,6 +3,7 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Role;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -82,11 +83,15 @@ class EmployeeSchemaIntegrationTest {
     void 새_직원_행을_넣으면_남겨_둔_열은_꺼짐으로_채워진다() {
         EntityManager em = emf.createEntityManager();
         try {
-            // given: 새 팀장 직원
+            // given: 새 인사관리자 직원(권한 줄은 최상위 부서)
             // when: 엔티티로 저장
             em.getTransaction().begin();
+            Department root = new Department("본사", null, 0);
+            ReflectionTestUtils.setField(root, "createdAt", Instant.now());
+            ReflectionTestUtils.setField(root, "updatedAt", Instant.now());
+            em.persist(root);
             Employee employee = Employee.builder().email("new@company.com").passwordHash("h").name("새 직원")
-                    .hireDate(LocalDate.of(2026, 10, 1)).role(Role.TEAM_LEAD).build();
+                    .hireDate(LocalDate.of(2026, 10, 1)).department(root).role(Role.HR_ADMIN).build();
             // 스프링 JPA 감사(AuditingEntityListener)가 없는 맨 Hibernate 라 생성·수정 시각을 직접 넣는다
             ReflectionTestUtils.setField(employee, "createdAt", Instant.now());
             ReflectionTestUtils.setField(employee, "updatedAt", Instant.now());
