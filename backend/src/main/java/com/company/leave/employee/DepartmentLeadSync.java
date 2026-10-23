@@ -1,6 +1,8 @@
 package com.company.leave.employee;
 
 import com.company.leave.audit.AuditService;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
@@ -96,6 +98,26 @@ public class DepartmentLeadSync {
                 auditService.record("auto_approve_reset", "departments", id, detail, true);
             }
         });
+    }
+
+    /**
+     * 한 부서에 팀장은 한 명(2026-10-22 사용자 테스트 B2: 같은 부서에 팀장 권한을 여러 명에게 줄 수 있었고, 먼저 등록된
+     * 사람만 부서장이 되어 나머지는 이름만 팀장이었다). 저장 전에 부른다.
+     * <p>팀장(TEAM_LEAD) 권한을 새로 받거나, 팀장인 채 다른 부서로 옮기거나, 팀장이 재입사할 때 그 부서에 이미 다른 부서장이
+     * 있으면 막는다. 이미 그 부서의 팀장이던 사람의 다른 정보 수정은 막지 않는다(예전에 생긴 두 번째 팀장도 고칠 수 있게).
+     * 인사관리자(HR_ADMIN)는 팀장 권한을 포함하지만 인사 업무 권한이라 막지 않는다.
+     *
+     * @param alreadyLeadHere 저장 전에도 같은 부서의 재직 팀장이었는지
+     */
+    static void checkSingleLead(Long employeeId, Role role, Department department, boolean alreadyLeadHere) {
+        if (role != Role.TEAM_LEAD || department == null || alreadyLeadHere) {
+            return;
+        }
+        Employee lead = department.getLead();
+        if (lead != null && !lead.getId().equals(employeeId)) {
+            throw new BusinessException(ErrorCode.DEPARTMENT_LEAD_EXISTS, department.getName() + "에는 이미 팀장 "
+                    + lead.getName() + "님이 있습니다. 한 부서에는 팀장을 한 명만 둘 수 있습니다.");
+        }
     }
 
     static boolean isActiveTeamLead(Employee e) {

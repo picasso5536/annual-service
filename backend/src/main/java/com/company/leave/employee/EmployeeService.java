@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.context.ApplicationEventPublisher;
@@ -116,11 +117,14 @@ public class EmployeeService {
         // 초기 비밀번호는 서버가 생성해 메일로만 전달(관리자는 값을 알 수 없음) → 첫 로그인 시 변경 강제
         String temporaryPassword = temporaryPasswordGenerator.generate();
 
+        Department department = resolveDepartment(req.departmentId());
+        DepartmentLeadSync.checkSingleLead(null, role, department, false);
+
         Employee employee = Employee.builder()
                 .email(req.email())
                 .passwordHash(passwordEncoder.encode(temporaryPassword))
                 .name(req.name())
-                .department(resolveDepartment(req.departmentId()))
+                .department(department)
                 .position(req.position())
                 .phone(req.phone())
                 .hireDate(req.hireDate())
@@ -161,6 +165,10 @@ public class EmployeeService {
         }
         Long previousDepartmentId = employee.getDepartmentId();
         boolean wasTeamLead = DepartmentLeadSync.isActiveTeamLead(employee);
+        Department department = resolveDepartment(req.departmentId());
+        boolean alreadyLeadHere = wasTeamLead && employee.getRole() == Role.TEAM_LEAD
+                && Objects.equals(previousDepartmentId, req.departmentId());
+        DepartmentLeadSync.checkSingleLead(id, role, department, alreadyLeadHere);
 
         if (!system) {
             if (!req.email().equals(employee.getEmail())) {
@@ -170,7 +178,7 @@ public class EmployeeService {
         }
         employee.updateProfile(req.name(), req.position(), req.phone());
         employee.changeHireDate(req.hireDate());
-        employee.assignDepartment(resolveDepartment(req.departmentId()));
+        employee.assignDepartment(department);
         if (!system) {
             employee.changeRole(role);
         }
@@ -198,6 +206,8 @@ public class EmployeeService {
     @Transactional
     public void reactivate(Long id) {
         Employee employee = getEntity(id);
+        // 퇴사한 동안 그 부서에 다른 팀장이 생겼으면 팀장으로는 돌아올 수 없다(권한을 바꾼 뒤 복원)
+        DepartmentLeadSync.checkSingleLead(id, employee.getRole(), employee.getDepartment(), false);
         employee.reactivate();
         leadSync.afterSave(employee, employee.getDepartmentId(), false);
     }

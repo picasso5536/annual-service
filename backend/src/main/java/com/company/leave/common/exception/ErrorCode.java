@@ -50,6 +50,7 @@ public enum ErrorCode {
     DEPARTMENT_HAS_CHILDREN(HttpStatus.CONFLICT, "하위 부서가 있어 삭제할 수 없습니다."),
     DEPARTMENT_HAS_MEMBERS(HttpStatus.CONFLICT, "소속 사용자(퇴사자 포함)가 있어 삭제할 수 없습니다. 사용자 관리에서 다른 부서로 옮긴 뒤 삭제해 주세요."),
     DEPARTMENT_CYCLE(HttpStatus.BAD_REQUEST, "부서를 자신의 하위로 이동할 수 없습니다."),
+    DEPARTMENT_LEAD_EXISTS(HttpStatus.CONFLICT, "이 부서에는 이미 팀장이 있습니다. 한 부서에는 팀장을 한 명만 둘 수 있습니다."),
 
     // 정책
     POLICY_NOT_FOUND(HttpStatus.NOT_FOUND, "연차 정책을 찾을 수 없습니다."),
