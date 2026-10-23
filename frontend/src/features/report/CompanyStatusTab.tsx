@@ -22,10 +22,10 @@ import { cn } from "@/lib/utils";
 const PALETTE = ["#6366f1", "#8b5cf6", "#ec4899", "#14b8a6", "#f59e0b", "#3b82f6", "#10b981"];
 
 /**
- * 리포트 › 회사 현황(인사관리자·시스템 관리자): 재직 인원·오늘 휴가·결재 대기·연차 사용률,
+ * 리포트 › 회사 현황(인사관리자·시스템 관리자는 전체, 팀장은 맡은 팀(하위 포함)만: limited): 재직 인원·오늘 휴가·결재 대기·연차 사용률,
  * 올해 월별·부서별 사용 그래프, 직원별 사용 표. 사용률과 직원별 표는 직원마다 지금 연차 기간 기준이라 합계가 맞는다.
  */
-export default function CompanyStatusTab() {
+export default function CompanyStatusTab({ limited = false }: { limited?: boolean }) {
   const { data, isError, error, refetch } = useQuery({ queryKey: ["dashboard", "admin"], queryFn: dashboardApi.admin });
   if (isError) return <QueryError error={error} onRetry={() => void refetch()} />;
   const departments = (data?.departmentUsage ?? []).slice(0, 7);
@@ -33,10 +33,10 @@ export default function CompanyStatusTab() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon={Users} label="재직 인원" value={`${data?.totalEmployees ?? 0}명`} sub="재직 중인 직원" />
+        <Kpi icon={Users} label="재직 인원" value={`${data?.totalEmployees ?? 0}명`} sub={limited ? "맡은 팀의 재직 직원" : "재직 중인 직원"} />
         {/* 서버 값은 오늘에 걸린 승인 휴가 신청 건수(사람 수 아님: 한 사람이 오전·오후 반차를 따로 내면 2건) */}
         <Kpi icon={UserMinus} label="오늘 휴가(승인)" value={`${data?.onLeaveToday ?? 0}건`} sub="오늘 승인된 휴가 신청" />
-        <Kpi icon={Inbox} label="결재 대기 (전체)" value={`${data?.pendingApprovals ?? 0}건`} sub="신청·취소 요청" />
+        <Kpi icon={Inbox} label={limited ? "결재 대기 (맡은 팀)" : "결재 대기 (전체)"} value={`${data?.pendingApprovals ?? 0}건`} sub="신청·취소 요청" />
         {/* 카드 네 개가 한 줄이라 설명은 짧게: 쓸 수 있던 연차 = 부여 + carriedOver(당겨쓴 연차 차감, 0 이하) */}
         <Kpi icon={TrendingUp} label="연차 사용률" value={`${data?.usageRate ?? 0}%`} accent
           sub={`사용 ${formatDays(data?.totalUsed)}일 / ${formatDays((data?.totalGranted ?? 0) + (data?.totalCarriedOver ?? 0))}일`} />

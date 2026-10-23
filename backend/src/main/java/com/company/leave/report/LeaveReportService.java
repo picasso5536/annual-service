@@ -80,6 +80,8 @@ public class LeaveReportService {
     static final String CONDOLENCE_NONE = "해당 연도에 승인된 경조사 휴가가 없습니다.";
     static final String OFFICIAL_TITLE = "공가 사용 내역";
     static final String OFFICIAL_NONE = "해당 연도에 승인된 공가가 없습니다.";
+    /** 팀장이 맡은 팀 밖의 부서·사용자를 고름 */
+    static final String OUT_OF_SCOPE = "맡은 팀(하위 부서 포함) 밖의 부서나 사용자는 리포트에 넣을 수 없습니다.";
     /** 표 사이 빈 줄: 연차 현황표 → 경조사 표, 경조사 표 → 공가 표 */
     private static final int CONDOLENCE_GAP = 3;
     /** 규정 표를 쓰는 휴가 종류 코드 */
@@ -145,9 +147,23 @@ public class LeaveReportService {
      */
     @Transactional(readOnly = true)
     public byte[] exportUsage(int year, Collection<Long> departmentIds, Collection<Long> employeeIds) {
+        return exportUsage(year, departmentIds, employeeIds, ReportScope.ALL);
+    }
+
+    /**
+     * 보는 사람의 범위 안에서만 출력한다(팀장은 맡은 부서와 하위 부서 소속, 2026-10-23 사용자 요청). 아무것도 고르지 않으면
+     * 범위 전체다. 범위 밖 부서·사용자를 고르면 무시하지 않고 403 으로 막는다: 무시하면 고른 것이 모두 빠질 때 "아무것도
+     * 고르지 않음"이 되어 범위 전체가 나가, 고른 것과 다른 파일을 받게 된다.
+     */
+    @Transactional(readOnly = true)
+    public byte[] exportUsage(int year, Collection<Long> departmentIds, Collection<Long> employeeIds,
+                              ReportScope scope) {
+        if (!scope.covers(departmentIds, employeeIds)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, OUT_OF_SCOPE);
+        }
         LocalDate today = LocalDate.now();
         LocalDate asOf = year == today.getYear() ? today : LocalDate.of(year, 12, 31);
-        Predicate<Employee> selected = selection(departmentIds, employeeIds);
+        Predicate<Employee> selected = selection(departmentIds, employeeIds).and(scope::includes);
         List<LeaveBalanceService.PeriodBalance> rows = balanceService.balancesAsOf(asOf, false, false).stream()
                 .filter(pb -> selected.test(pb.employee()))
                 .collect(Collectors.toCollection(ArrayList::new));

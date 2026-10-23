@@ -1,13 +1,18 @@
 package com.company.leave.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.repository.HolidayRepository;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.leave.LeaveBalanceService;
@@ -27,6 +32,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -51,7 +57,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 연차 현황 엑셀(연구소 연차현황표 양식): 기준일(올해는 오늘, 다른 해는 12월 31일)에 직원마다 쓰고 있던 연차 기간,
  * 부서별로 묶은 팀 칸, 그 기간에 쓴 날을 한 칸씩. 실제 엑셀 파일로 다시 읽어 확인한다.
  * <p>지키는 규칙: 받은 양식과 같은 자리·문구·색·너비, 연차처럼 차감하는 승인 휴가만(반차 (*), 시간차 (2h)), 부서 트리 순서 →
- * 부서 안은 입사일 순, 고른 부서·사용자만, 아래에 경조사·공가 사용 내역 표.
+ * 부서 안은 입사일 순, 고른 부서·사용자만, 아래에 경조사·공가 사용 내역 표. 팀장은 맡은 팀(하위 포함) 범위 안만(2026-10-23).
  * <p>근거: docs/policy/policy-overview.md 12장(리포트), docs/decisions/2026-10-07-report.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -541,6 +547,53 @@ class LeaveReportServiceTest {
 
         // then: "나"만 나온다
         assertThat(이름들(sheet)).containsExactly("나");
+    }
+
+    // --- 팀장 범위(2026-10-23 사용자 요청: 팀장도 맡은 팀 범위로 리포트) ---
+
+    // 팀장이 아무것도 고르지 않으면 "전체"가 아니라 "맡은 팀 전체"여야 한다. 아래 경조사 표도 같은 범위다.
+    @Test
+    void 팀장_범위면_아무것도_고르지_않아도_맡은_팀_사람만_나오고_경조사_표도_같다() throws IOException {
+        // given: 개발팀(1) 가온과 범위 밖 다른팀, 둘 다 본인 결혼 경조사. 범위는 개발팀·가온
+        Department 개발팀 = department(1L, "개발팀", null, 0);
+        Employee 가온 = employee(1L, "가온", 개발팀);
+        Employee 다른팀 = employee(2L, "다른팀", null);
+        when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
+                new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(다른팀, Y2024, balance(2L, "15", "0"))));
+        공휴일();
+        LeaveRequest 가온_결혼 = request(가온, 경조사, LocalDate.of(2024, 3, 4), LocalDate.of(2024, 3, 8), "5", "0");
+        가온_결혼.attachSpecialRule(1L, "본인 결혼", new BigDecimal("5"));
+        LeaveRequest 다른팀_결혼 = request(다른팀, 경조사, LocalDate.of(2024, 6, 3), LocalDate.of(2024, 6, 7), "5", "0");
+        다른팀_결혼.attachSpecialRule(1L, "본인 결혼", new BigDecimal("5"));
+        승인(가온_결혼, 다른팀_결혼);
+
+        // when: 고른 것 없이 팀장 범위로 2024년 보고서
+        Sheet sheet = 시트(service.exportUsage(2024, List.of(), List.of(), new ReportScope(Set.of(1L), Set.of(1L))));
+
+        // then: 연차 현황표에 가온만, 경조사 표에도 가온의 결혼 한 줄만
+        assertThat(이름들(sheet)).containsExactly("가온");
+        int title = 경조사_제목_줄(sheet);
+        assertThat(칸(sheet, title + 2, C + 1)).isEqualTo("가온");
+        assertThat(sheet.getRow(title + 3)).as("범위 밖 다른팀의 경조사는 없음").isNull();
+    }
+
+    // 범위 밖 id 를 조용히 빼면, 고른 것이 모두 빠졌을 때 "아무것도 고르지 않음"이 되어 범위 전체가 나간다. 그래서 막는다.
+    @Test
+    void 팀장이_범위_밖_부서나_사용자를_고르면_엑셀을_만들지_않고_403() {
+        // given: 범위는 개발팀(1)·가온(1)
+        ReportScope 범위 = new ReportScope(Set.of(1L), Set.of(1L));
+
+        // when & then: 범위 밖 부서 3, 범위 밖 사용자 2 는 각각 FORBIDDEN 과 안내 문구
+        assertThatThrownBy(() -> service.exportUsage(2024, List.of(3L), List.of(), 범위))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+                    assertThat(ex.getMessage()).isEqualTo(LeaveReportService.OUT_OF_SCOPE);
+                });
+        assertThatThrownBy(() -> service.exportUsage(2024, List.of(1L), List.of(2L), 범위))
+                .isInstanceOf(BusinessException.class);
+        // then: 엑셀 재료(잔액)를 읽지도 않았다
+        verify(balanceService, never()).balancesAsOf(any(), anyBoolean(), anyBoolean());
     }
 
     // 양식은 50칸이지만 장기 사용자가 있으면 51번째 날부터 잘리면 안 된다. 번호 줄도 함께 늘어야 한다.

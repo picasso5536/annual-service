@@ -2,7 +2,7 @@
 
 이 시스템에 쓰인 기술과 동작 방식을 항목별로 적는다. 휴가 규칙 자체는 `docs/policy/policy-overview.md`, 설치·운영 절차는 `docs/operations/DEPLOY.md`, 결정 과정은 `docs/decisions/` 에 있다.
 
-마지막 정리: 2026-10-21
+마지막 정리: 2026-10-23
 
 **이 문서를 쓰는 규칙**
 
@@ -750,6 +750,20 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 알고 둔 한계:
 - 최상위 부서를 하나로 제한하지 않았다(회사에 제안 중). 최상위 부서가 여럿이면 화면 순서 첫 번째에 인사관리자 줄을 둔다. 나중에 최상위 부서가 바뀌어도 이미 있는 인사관리자 줄은 옮기지 않는다(권한 검사에는 부서를 쓰지 않아 기능은 같다).
 - 결정 기록: `docs/decisions/2026-10-23-department-role-mapping.md`.
+
+## 20. 리포트 범위 (팀장은 맡은 팀)
+
+**리포트 범위 = 요청한 사람으로 서버가 범위(`ReportScope`)를 정하고, 리포트의 모든 숫자와 엑셀 줄을 그 범위의 직원으로 거르는 방식이다.** (2026-10-23 사용자 요청)
+
+- **범위 정하기**(`ReportScopeService.of`): 인사관리자 이상(`hasRole(HR_ADMIN)`, 팀장을 겸해도)은 전체(`ReportScope.ALL`). 그 밖(팀장)은 맡은 부서(`DepartmentRepository.findByLeadId`)마다 `findSubtreeIds` 로 하위까지 펼친 부서와, 그 부서들 소속 직원(`EmployeeRepository.findIdsByDepartmentIdIn`, 팀장 줄의 동시 소속 포함, 퇴사자 포함)이다. 사용자 관리의 팀장 조회 범위(`EmployeeService`)와 같은 규칙이다. 맡은 부서가 없으면 빈 범위(아무도 안 보임)이고, 빈 범위를 전체로 읽지 않는다.
+- **API 권한**: `ReportController`(`/api/reports/**`)와 회사 현황 두 API(`GET /api/dashboard/admin`, `/admin/employees`)를 `TEAM_LEAD` 에도 연다. 범위는 컨트롤러가 `SecurityUtils.currentEmployeeId()` 로 구해 서비스에 넘기므로 요청 값으로 넓힐 수 없다. 사원은 403.
+- **엑셀**(`LeaveReportService.exportUsage(..., scope)`): 고른 부서·사용자(`selection`)와 범위를 함께 건다. 아래 경조사·공가 표도 같은 조건이다. 아무것도 고르지 않으면 범위 전체.
+  - **범위 밖 id 는 403**(`FORBIDDEN`, "맡은 팀(하위 부서 포함) 밖의 부서나 사용자는 리포트에 넣을 수 없습니다."): 조용히 빼면 고른 것이 모두 빠질 때 "고른 것 없음"이 되어 범위 전체가 나간다. 엑셀 재료를 읽기 전에 막는다. 감사 로그(내려받기 기록)는 지금처럼 남는다.
+- **회사 현황**(`DashboardService.admin(scope)`·`employeeUsage(scope)`): 재직 인원(범위 직원 중 재직), 오늘 휴가, 결재 대기(`countByStatusInAndEmployeeIdIn`), 부여·사용·사용률, 월별·부서별 그래프, 직원별 표를 모두 범위 직원으로만 센다. 인사관리자는 지금과 같은 쿼리(전체)다.
+- **화면**: `GET /api/reports/scope`(`{all, departmentIds}`)로 부서 트리를 맡은 팀 줄기만 남기고(`lib/departmentTree.scopedTree`, 위 부서는 빼서 체크할 수 없게), 제목 아래에 "맡은 팀(하위 부서 포함)만 보입니다."를 띄운다. 사용자 목록은 `GET /api/employees` 가 팀장에게 이미 범위 안만 준다. 메뉴·주소(`/admin/reports`)는 팀장에게도 열었다.
+- 테스트: `ReportScopeServiceTest`, `ReportControllerAccessTest`, `DashboardControllerAccessTest`, `LeaveReportServiceTest`, `DashboardServiceTest`
+
+관련 코드: `report/ReportScope`, `report/ReportScopeService`, `report/ReportController`, `report/LeaveReportService`, `dashboard/DashboardService`, `features/report/`
 
 ## 부록: 로컬 실행과 관련 문서
 
