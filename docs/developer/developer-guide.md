@@ -647,6 +647,22 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **발송**: 받는 사람 칸은 보내는 주소, 실제 받는 사람은 BCC(공지 메일과 같은 방식). 한 명씩 보내면 전원일 때 사건마다 수십 통이고, 표에 수신자 줄을 넣는 개인화가 필요 없다. 결재 대화(Message-ID)에는 묶지 않는다. 메일 기록 종류는 "휴가 참조 메일".
 - 테스트: `MailCcServiceTest`, `LeaveMessengerMailCcTest`, `MailCcControllerAccessTest`, `MailCcRepositoryIntegrationTest`, `LeaveMailServiceTest`
 
+**일정 안내 메일 = 일정을 저장·삭제하는 요청에 사용자가 쓴 메일(받는 사람·제목·내용)을 함께 보내, 같은 트랜잭션이 커밋된 뒤 고른 사람에게 숨은 참조 한 통으로 보내는 방식이다.** (2026-10-23, V24)
+
+- **요청**: `POST /api/calendar/events`·`/events/batch`·`PUT /events/{id}` 본문의 `notice`, `DELETE /events/{id}` 의 선택 본문(`EventNotice`). `notice = {sendMail, recipients{departmentIds, employeeIds}, subject, body}`.
+  - `notice` 가 없으면 예전 동작이다: 범위 전체에 알림 + 자동 공지 메일(`AnnouncementMessenger.event`). 예전 스크립트·테스트가 그대로 돈다.
+  - `sendMail=false`("메일 없이 저장")면 알림만, `true` 면 알림 + 작성 메일.
+- **알림 받는 사람**: 참석 대상(`calendar_event_attendees`, 팀 또는 사용자 한 줄씩)이 있으면 참석 대상, 없으면 범위(변경이면 전·후). 바뀐 것이 없는 수정(제목·기간·범위·시각·장소·내용·비고·참석 대상 모두 같음)은 알림을 보내지 않는다. 삭제는 참석 대상 행이 함께 지워지므로 지우기 전에 읽는다.
+- **메일 받는 사람**: `AnnouncementMessenger.resolve` 가 팀 → `findSubtreeIds`(하위 팀) → `findIdsByDepartmentIdIn`(팀장은 맡은 팀 모두에 소속)으로 사람을 모으고 사용자 ID 를 더한다. 재직자·메일 주소 있음만, 중복 없이. 고른 사람에 처리한 본인이 있으면 본인도 받는다.
+- **상한**: 받는 사람 500명(`MAX_MAIL_RECIPIENTS`, 넘으면 400 `INVALID_INPUT`, 저장도 되돌린다). 요청 안 목록은 팀·사용자 각 200개, 제목 200자, 내용 5000자(`@Size`, 요청 1MB 필터와 따로).
+- **내용**: 사용자 입력 그대로 보낸다. HTML 은 `MailLayout.letterHtml` 이 이스케이프하고 줄바꿈만 `<br>` 로 바꾼 뒤 "캘린더 보기" 링크를 붙인다(표 없음). 제목에 "[연차관리]" 를 붙이지 않는다. 메일 기록 종류는 "공지 메일".
+- **여러 날짜**: 묶음마다 일정·알림, 메일은 끝에 한 통.
+- **선택지**: `GET /api/calendar/audience-options`(팀장 이상) = 모든 부서(id·이름·상위) + 재직자(퇴사자·관리 전용 계정 제외, 이름·팀·직위). 이메일은 주지 않는다. `/api/employees` 검색은 팀장이면 담당 부서로 제한돼 따로 뒀다.
+- **수정 창 상세**: `GET /api/calendar/events/{id}`(팀장 이상, 캘린더에서 볼 수 있는 등록 일정만) = 시각·장소·내용·비고·참석 대상 이름.
+- **시각**: `start_time`·`end_time`(TIME, "HH:mm", 비우면 종일). `all_day` 는 달력 막대 표시용으로 그대로 두고, 달력은 날짜 막대 + 마우스 올림 안내로 보인다. 화면 시각 고르기는 공용 `components/TimeSelect`(시·분 따로, 10분 단위).
+- 테스트: `CalendarServiceEventNoticeTest`, `AnnouncementMessengerComposedMailTest`, `CalendarControllerEventNoticeAccessTest`
+- 관련 코드: `calendar/CalendarService`, `notification/AnnouncementMessenger`, `mail/AnnouncementMailTemplates.composed`, `features/calendar/EventForm.tsx`·`EventMailDialog.tsx`·`AudiencePicker.tsx`
+
 **화면 알림 = DB에 알림을 저장하고, 상단 종 아이콘이 1분마다(보이는 탭만) 새로 불러오는 방식이다.** 실시간 신호(6장)가 오면 바로 불러온다. 알림의 `type`·`link` 가 버튼과 제목 색을 정한다.
 
 결정 기록: `docs/decisions/2026-10-20-auto-approval-and-mail-cc.md`. 관련 코드: `mail/*MailService`, `mail/LeaveMailTemplates`, `employee/mailcc/MailCcService`, `leave/LeaveMessenger`, `notification/`, `components/NotificationBell.tsx`, `components/DepartmentPersonPicker`

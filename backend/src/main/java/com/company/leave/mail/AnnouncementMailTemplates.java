@@ -96,6 +96,20 @@ public final class AnnouncementMailTemplates {
                 List.of(now.scopeLabel() + "이 " + change.label() + "되었습니다."), by, audience, rows, baseUrl);
     }
 
+    /** 사용자가 쓴 안내 메일(일정 안내 메일 작성 창). 제목·내용은 쓴 그대로, HTML 은 이스케이프한 글에 줄바꿈만 넣는다 */
+    public record Letter(String subject, String text, String html) {
+    }
+
+    /**
+     * 사용자가 쓴 일정 안내 메일. 아래에 캘린더 바로가기를 붙인다. 내용은 사용자 입력이라 HTML 에는 이스케이프해 넣는다
+     * ({@link MailLayout#letterHtml}).
+     */
+    public static Letter composed(String subject, String body, String baseUrl) {
+        String url = MailLayout.url(baseUrl, "/calendar");
+        String text = body.strip() + "\n\n캘린더 보기: " + url + "\n";
+        return new Letter(subject.strip(), text, MailLayout.letterHtml(body.strip(), "캘린더 보기", url));
+    }
+
     private static Mail mail(String what, Schedule now, String title, List<String> intro, Handler by, String audience,
                              List<Row> rows, String baseUrl) {
         Content content = new Content(title, intro,
