@@ -18,6 +18,7 @@ import {
   type BlackoutConflictMode,
   type PolicyInput,
   BLACKOUT_CONFLICT_LABEL,
+  type WorkHours,
 } from "@/api/policy";
 import { ANNUAL_DEDUCTION_LABEL, type AnnualDeductionMode, type LeavePortion, type LeaveType } from "@/types";
 import { formatDays } from "@/lib/leaveFormat";
@@ -52,6 +53,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
+import TimeSelect from "@/components/TimeSelect";
 import { useConfirm } from "@/components/ui/confirm";
 import { extractErrorMessage } from "@/api/client";
 import QueryError from "@/components/QueryError";
@@ -260,6 +262,9 @@ function PolicyTab() {
               checked={form.hourlyEnabled}
               onChange={(v) => set("hourlyEnabled", v)}
             />
+            {(form.halfDayEnabled || form.hourlyEnabled) && form.workHours && (
+              <WorkHoursField value={form.workHours} onChange={(v) => set("workHours", v)} />
+            )}
             <ToggleRow
               label="연차 선사용 허용"
               desc="잔여 연차를 초과해 신청 가능(아래 상한까지)"
@@ -555,6 +560,41 @@ const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"))
  * 연차 부여·소멸 작업을 매일 돌리는 시각(한국 시각, "HH:mm"). 시·분을 고른다(2026-10-21 사용자 결정: cron 화면 아님).
  * 공휴일 동기화·촉진 발송·자동 백업과 같은 시각이면 백업 설정 화면처럼 경고만 한다(저장은 막지 않음).
  */
+/** 근무 시간: 반차 시각(오전 = 출근~경계, 오후 = 경계~퇴근)과 시간차 시각 계산 기준. 순서는 서버가 확인한다 */
+function WorkHoursField({ value, onChange }: { value: WorkHours; onChange: (v: WorkHours) => void }) {
+  const field = (key: keyof WorkHours, label: string) => (
+    <div className="space-y-1">
+      <Label htmlFor={`policy-work-${key}`} className="text-xs">
+        {label}
+      </Label>
+      <TimeSelect
+        id={`policy-work-${key}`}
+        value={value[key]}
+        onChange={(v) => onChange({ ...value, [key]: v })}
+        fromHour={0}
+        toHour={23}
+        label={label}
+      />
+    </div>
+  );
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <p className="text-sm font-medium">근무 시간 (반차·시간차 시각 기준)</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {field("workStart", "출근")}
+        {field("workEnd", "퇴근")}
+        {field("lunchStart", "점심 시작")}
+        {field("lunchEnd", "점심 끝")}
+        {field("halfDaySplit", "오전·오후 반차 경계")}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        오전 반차 {value.workStart}~{value.halfDaySplit}, 오후 반차 {value.halfDaySplit}~{value.workEnd}. 시간차는 점심시간을
+        지나면 그만큼 늦게 끝나고, 같은 날 반차와 시각이 겹치면 신청할 수 없습니다.
+      </p>
+    </div>
+  );
+}
+
 function GrantRunTimeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [hour, minute] = value.split(":");
   const warnings = useQuery({

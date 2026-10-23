@@ -187,6 +187,8 @@ export interface LeaveRequest {
   portion: LeavePortion;
   /** 시간차만 숫자, 그 외 null */
   hours: number | null;
+  /** 시간차 시각 "10:00~12:00"(시각이 없는 예전 시간차·다른 단위는 null) */
+  timeRange?: string | null;
   /** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정), 그 외 null */
   halfDayPart: HalfDayPart | null;
   /** 승인으로 소멸되는 연차(병가·공가) */

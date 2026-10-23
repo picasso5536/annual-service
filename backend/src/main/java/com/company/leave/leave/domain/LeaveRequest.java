@@ -17,6 +17,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 
@@ -72,6 +73,13 @@ public class LeaveRequest extends BaseTimeEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "half_day_part", length = 2)
     private HalfDayPart halfDayPart;
+
+    /** 시간차의 시각(V21, 2026-10-23). 끝은 점심시간을 지나면 그만큼 늦다. 예전 시간차와 다른 단위는 null. */
+    @Column(name = "start_time")
+    private LocalTime startTime;
+
+    @Column(name = "end_time")
+    private LocalTime endTime;
 
     @Column(name = "applied_year", nullable = false)
     private int appliedYear;
@@ -195,6 +203,17 @@ public class LeaveRequest extends BaseTimeEntity {
     /** 종일 단위 종류를 오전·오후 반차로 신청(0.5일 경조사 규정). */
     public void markHalfDay(HalfDayPart part) {
         this.halfDayPart = part;
+    }
+
+    /** 시간차의 시각을 정한다(신청·등록 때 한 번). */
+    public void markTime(LocalTime start, LocalTime end) {
+        this.startTime = start;
+        this.endTime = end;
+    }
+
+    /** 시간차 시각 "10:00~12:00"(시각이 없으면 null). */
+    public String timeRange() {
+        return startTime != null && endTime != null ? startTime + "~" + endTime : null;
     }
 
     /** 이 신청의 실제 단위: 종일 종류를 반차로 신청했으면 HALF, 아니면 휴가 종류의 단위. */

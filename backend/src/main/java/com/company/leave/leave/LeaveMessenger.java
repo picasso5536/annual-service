@@ -396,7 +396,9 @@ public class LeaveMessenger {
 
     private static String amount(LeaveRequest r) {
         if (r.getLeaveType().getPortion() == DayPortion.HOURLY) {
-            return WorkdayCalculator.hoursOf(r.getDays()) + "시간";
+            // 시각을 고른 시간차(2026-10-23~)는 "2시간 (10:00~12:00)"
+            return WorkdayCalculator.hoursOf(r.getDays()) + "시간"
+                    + (r.timeRange() != null ? " (" + r.timeRange() + ")" : "");
         }
         String days = r.getDays().stripTrailingZeros().toPlainString() + "일";
         return r.getHalfDayPart() != null ? days + ", " + r.getHalfDayPart().label() + " 반차" : days;

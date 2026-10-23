@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
+import TimeSelect from "@/components/TimeSelect";
 import { extractErrorMessage } from "@/api/client";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { spanParam, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
@@ -113,6 +114,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   const [typeId, setTypeIdState] = useState<string>(() => (rememberType ? readLastTypeId() : ""));
   const [reason, setReason] = useState("");
   const [hours, setHours] = useState<string>("");
+  // 시간차 시작 시각 "HH:mm"(2026-10-23). 끝 시각은 서버가 정해 미리보기로 알려 준다
+  const [startTime, setStartTime] = useState<string>("");
   const [forfeitAck, setForfeitAck] = useState(false);
   const [specialRuleId, setSpecialRuleId] = useState<string>("");
   const [halfDayPart, setHalfDayPart] = useState<HalfDayPart | "">("");
@@ -182,9 +185,11 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   // 시간차는 시간을 고르기 전에도 가장 짧은 1시간으로 미리 물어 날짜 때문에 안 되는 경우(겹침 등)를 바로 알려 준다.
   // 1시간에 안 되면 더 긴 시간도 안 된다. 차감 요약은 시간을 고른 뒤에만 보여 준다.
   const previewHours = isHourly ? Number(hours || "1") : undefined;
+  // 시작 시각을 고르기 전에는 시각 없이 묻고(날짜 겹침만), 고른 뒤에는 반차·다른 시간차와 시각이 겹치는지까지 본다
+  const sentStartTime = isHourly && startTime ? startTime : undefined;
   const previewEnabled = !!selectedType && sendSpans.length > 0 && (!halfDayRule || !!halfDayPart);
   const { data: preview, isFetching: previewLoading } = useQuery({
-    queryKey: ["leavePreview", typeId, spansKey, previewHours, specialRuleId, sentHalfDay],
+    queryKey: ["leavePreview", typeId, spansKey, previewHours, specialRuleId, sentHalfDay, sentStartTime],
     queryFn: () =>
       leaveApi.previewMany({
         leaveTypeId: Number(typeId),
@@ -192,6 +197,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
         hours: previewHours,
         specialRuleId: specialRuleId ? Number(specialRuleId) : undefined,
         halfDayPart: sentHalfDay,
+        startTime: sentStartTime,
       }),
     enabled: previewEnabled,
     placeholderData: (prev) => prev,
@@ -230,6 +236,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
         forfeitAcknowledged: forfeitDays > 0 ? true : undefined,
         specialRuleId: needsRule ? Number(specialRuleId) : undefined,
         halfDayPart: sentHalfDay,
+        startTime: sentStartTime,
       };
       return leaveApi.createMany(body);
     },
@@ -262,7 +269,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     !previewLoading &&
     !!eligibility &&
     !notAllowed &&
-    (!isHourly || !!hours) &&
+    (!isHourly || (!!hours && !!startTime)) &&
     (!needsRule || !!specialRuleId) &&
     (!halfDayRule || !!halfDayPart) &&
     (forfeitDays <= 0 || forfeitAck);
@@ -286,6 +293,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     setHalfDayPart,
     hours,
     setHours,
+    startTime,
+    setStartTime,
     reason,
     setReason,
     eligibility,
@@ -320,6 +329,8 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
     isHourly,
     hours,
     setHours,
+    startTime,
+    setStartTime,
     eligibility,
     notAllowed,
     forfeitDays,
@@ -398,10 +409,21 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
           </Select>
         </div>
       )}
+      {isHourly && (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-start-time`}>시작 시각</Label>
+          <TimeSelect id={`${id}-start-time`} value={startTime} onChange={setStartTime} label="시작 시각" />
+          <p className="text-xs text-muted-foreground">
+            {eligibility?.items[0]?.timeRange
+              ? `${eligibility.items[0].timeRange} (점심시간을 지나면 그만큼 늦게 끝납니다)`
+              : "같은 날 반차와 시각이 겹치면 신청할 수 없습니다."}
+          </p>
+        </div>
+      )}
       {notAllowed && eligibility?.reason && (
         <p className="text-sm text-destructive">{eligibility.reason}</p>
       )}
-      {eligibility?.allowed && (!isHourly || !!hours) && <DeductionSummary form={form} />}
+      {eligibility?.allowed && (!isHourly || (!!hours && !!startTime)) && <DeductionSummary form={form} />}
       {forfeitDays > 0 && (
         <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <p>승인되면 남은 연차 {formatDays(forfeitDays)}일이 소멸됩니다(취소 시 복구).</p>

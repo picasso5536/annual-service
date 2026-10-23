@@ -31,7 +31,7 @@ function portionLabel(l: DayLeaveDto): string {
       if (l.halfDayPart) return `${l.leaveTypeName} · ${HALF_DAY_LABEL[l.halfDayPart]} 반차`;
       return l.leaveTypeName.includes("반차") ? l.leaveTypeName : "반차";
     case "HOURLY":
-      return l.hours != null ? `시간차 ${l.hours}시간` : "시간차";
+      return l.hours != null ? `시간차 ${l.hours}시간${l.timeRange ? ` (${l.timeRange})` : ""}` : "시간차";
   }
 }
 

@@ -18,15 +18,19 @@ export function formatDays(n: number | null | undefined): string {
   return String(Number((n ?? 0).toFixed(3)));
 }
 
-/** 신청 건의 수량 표시: 시간차는 "시간차 2시간", 종일 종류의 반차 신청은 "0.5일 · 오전 반차", 그 외는 "N일". */
+/**
+ * 신청 건의 수량 표시: 시간차는 "시간차 2시간 (10:00~12:00)"(시각이 없는 예전 시간차는 시각 없이),
+ * 종일 종류의 반차 신청은 "0.5일 · 오전 반차", 그 외는 "N일".
+ */
 export function formatLeaveAmount(r: {
   days: number;
   portion?: LeavePortion;
   hours?: number | null;
   halfDayPart?: HalfDayPart | null;
+  timeRange?: string | null;
 }): string {
   if (r.portion === "HOURLY" && r.hours != null) {
-    return `시간차 ${r.hours}시간`;
+    return `시간차 ${r.hours}시간${r.timeRange ? ` (${r.timeRange})` : ""}`;
   }
   if (r.halfDayPart) {
     return `${formatDays(r.days)}일 · ${HALF_DAY_LABEL[r.halfDayPart]} 반차`;

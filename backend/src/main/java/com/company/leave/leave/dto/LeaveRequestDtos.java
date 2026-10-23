@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 public final class LeaveRequestDtos {
@@ -38,6 +39,7 @@ public final class LeaveRequestDtos {
      * @param forfeitAcknowledged 병가·공가 승인 시 남은 연차가 소멸된다는 안내를 확인했는지(소멸분이 있을 때 필수)
      * @param specialRuleId       경조사 규정(규정이 연결된 종류면 필수, 신청 근무일 수 ≤ 규정 일수)
      * @param halfDayPart         0.5일짜리 경조사 규정(예: 생일)이면 필수인 오전·오후. 그 외에는 비워 둔다
+     * @param startTime           시간차의 시작 시각(시간차면 필수, 2026-10-23). 그 외 종류는 무시
      */
     public record Create(
             @NotNull Long leaveTypeId,
@@ -47,7 +49,13 @@ public final class LeaveRequestDtos {
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Boolean forfeitAcknowledged,
             Long specialRuleId,
-            HalfDayPart halfDayPart) {
+            HalfDayPart halfDayPart,
+            LocalTime startTime) {
+
+        public Create(Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason, Integer hours,
+                      Boolean forfeitAcknowledged, Long specialRuleId, HalfDayPart halfDayPart) {
+            this(leaveTypeId, startDate, endDate, reason, hours, forfeitAcknowledged, specialRuleId, halfDayPart, null);
+        }
 
         public Create(Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason) {
             this(leaveTypeId, startDate, endDate, reason, null, null, null, null);
@@ -78,7 +86,15 @@ public final class LeaveRequestDtos {
             Long specialRuleId,
             HalfDayPart halfDayPart,
             /** 경조사 규정의 연간 사용 횟수나 당겨쓰기 상한을 넘는 등록임을 확인했는지(넘을 때 필수) */
-            Boolean limitAcknowledged) {
+            Boolean limitAcknowledged,
+            /** 시간차의 시작 시각(시간차면 필수) */
+            LocalTime startTime) {
+
+        public Register(Long employeeId, Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason,
+                        Integer hours, Long specialRuleId, HalfDayPart halfDayPart, Boolean limitAcknowledged) {
+            this(employeeId, leaveTypeId, startDate, endDate, reason, hours, specialRuleId, halfDayPart,
+                    limitAcknowledged, null);
+        }
 
         public Register(Long employeeId, Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason,
                         Integer hours, Long specialRuleId) {
@@ -103,11 +119,17 @@ public final class LeaveRequestDtos {
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Boolean forfeitAcknowledged,
             Long specialRuleId,
-            HalfDayPart halfDayPart) {
+            HalfDayPart halfDayPart,
+            LocalTime startTime) {
+
+        public CreateMany(Long leaveTypeId, List<DateSpan> spans, String reason, Integer hours,
+                          Boolean forfeitAcknowledged, Long specialRuleId, HalfDayPart halfDayPart) {
+            this(leaveTypeId, spans, reason, hours, forfeitAcknowledged, specialRuleId, halfDayPart, null);
+        }
 
         public Create toCreate(DateSpan span) {
             return new Create(leaveTypeId, span.startDate(), span.endDate(), reason, hours, forfeitAcknowledged,
-                    specialRuleId, halfDayPart);
+                    specialRuleId, halfDayPart, startTime);
         }
     }
 
@@ -120,11 +142,17 @@ public final class LeaveRequestDtos {
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Long specialRuleId,
             HalfDayPart halfDayPart,
-            Boolean limitAcknowledged) {
+            Boolean limitAcknowledged,
+            LocalTime startTime) {
+
+        public RegisterMany(Long employeeId, Long leaveTypeId, List<DateSpan> spans, String reason, Integer hours,
+                            Long specialRuleId, HalfDayPart halfDayPart, Boolean limitAcknowledged) {
+            this(employeeId, leaveTypeId, spans, reason, hours, specialRuleId, halfDayPart, limitAcknowledged, null);
+        }
 
         public Register toRegister(DateSpan span) {
             return new Register(employeeId, leaveTypeId, span.startDate(), span.endDate(), reason, hours,
-                    specialRuleId, halfDayPart, limitAcknowledged);
+                    specialRuleId, halfDayPart, limitAcknowledged, startTime);
         }
     }
 
@@ -163,14 +191,23 @@ public final class LeaveRequestDtos {
      * @param remainingDays       시작일이 속한 연차 기간에서 쓸 수 있는 연차(다음 기간이면 예상 부여 − 예약분)
      * @param periodStart         시작일이 속한 연차 기간(미리보기만)
      * @param nextPeriodDeduction 차감 중 다음 연차 기간(periodEnd 다음 날부터)에서 뺄 몫(미리보기만)
+     * @param timeRange           시간차 미리보기의 시각 "11:00~14:00"(점심시간을 지나면 끝이 늦다). 그 외 null
      */
     public record Eligibility(boolean allowed, String reason, BigDecimal remainingDays, BigDecimal forfeitDays,
                               Integer workdays, BigDecimal deduction, BigDecimal pendingDays,
                               BigDecimal remainingAfter, LocalDate periodStart, LocalDate periodEnd,
-                              BigDecimal nextPeriodDeduction) {
+                              BigDecimal nextPeriodDeduction, String timeRange) {
 
         public Eligibility(boolean allowed, String reason, BigDecimal remainingDays, BigDecimal forfeitDays) {
-            this(allowed, reason, remainingDays, forfeitDays, null, null, null, null, null, null, null);
+            this(allowed, reason, remainingDays, forfeitDays, null, null, null, null, null, null, null, null);
+        }
+
+        public Eligibility(boolean allowed, String reason, BigDecimal remainingDays, BigDecimal forfeitDays,
+                           Integer workdays, BigDecimal deduction, BigDecimal pendingDays,
+                           BigDecimal remainingAfter, LocalDate periodStart, LocalDate periodEnd,
+                           BigDecimal nextPeriodDeduction) {
+            this(allowed, reason, remainingDays, forfeitDays, workdays, deduction, pendingDays, remainingAfter,
+                    periodStart, periodEnd, nextPeriodDeduction, null);
         }
     }
 
@@ -194,7 +231,17 @@ public final class LeaveRequestDtos {
             LocalDate endDate,
             LeaveRequestStatus status,
             boolean mine,
-            HalfDayPart halfDayPart) {
+            HalfDayPart halfDayPart,
+            /** 시간차 시각 "10:00~12:00"(예전 시간차·다른 단위는 null) */
+            String timeRange) {
+
+        public DayLeave(Long id, Long employeeId, String employeeName, Long departmentId, String departmentName,
+                        String leaveTypeName, String leaveTypeColor, DayPortion portion, Integer hours,
+                        LocalDate startDate, LocalDate endDate, LeaveRequestStatus status, boolean mine,
+                        HalfDayPart halfDayPart) {
+            this(id, employeeId, employeeName, departmentId, departmentName, leaveTypeName, leaveTypeColor, portion,
+                    hours, startDate, endDate, status, mine, halfDayPart, null);
+        }
 
         public DayLeave(Long id, Long employeeId, String employeeName, Long departmentId, String departmentName,
                         String leaveTypeName, String leaveTypeColor, DayPortion portion, Integer hours,
@@ -219,13 +266,14 @@ public final class LeaveRequestDtos {
                     r.getEndDate(),
                     r.getStatus(),
                     mine,
-                    r.getHalfDayPart());
+                    r.getHalfDayPart(),
+                    r.timeRange());
         }
 
         /** 종류(동료에게 숨긴 종류: 병가·경조사 등)를 가린 같은 휴가: "휴가"와 중립 색으로만 보인다. */
         public DayLeave withHiddenType() {
             return new DayLeave(id, employeeId, employeeName, departmentId, departmentName, HIDDEN_TYPE_NAME,
-                    HIDDEN_TYPE_COLOR, portion, hours, startDate, endDate, status, mine, halfDayPart);
+                    HIDDEN_TYPE_COLOR, portion, hours, startDate, endDate, status, mine, halfDayPart, timeRange);
         }
     }
 
@@ -272,20 +320,22 @@ public final class LeaveRequestDtos {
             /** 결재함에서만: 결재자에게 보여 줄 경고(예: 팀 최소 보류 인원 부족) */
             String approvalWarning,
             /** 신청 응답: 결재할 사람이 없는 경우의 안내 */
-            String requestWarning) {
+            String requestWarning,
+            /** 시간차 시각 "10:00~12:00"(예전 시간차·다른 단위는 null) */
+            String timeRange) {
 
         public Response withInbox(boolean own, String warning) {
             return new Response(id, employeeId, employeeName, departmentName, leaveTypeId, leaveTypeName,
                     leaveTypeColor, startDate, endDate, days, portion, hours, halfDayPart, forfeitedDays,
                     currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, autoApproved, rejectReason,
-                    cancelReason, createdAt, requestedAt, own, warning, requestWarning);
+                    cancelReason, createdAt, requestedAt, own, warning, requestWarning, timeRange);
         }
 
         public Response withRequestWarning(String warning) {
             return new Response(id, employeeId, employeeName, departmentName, leaveTypeId, leaveTypeName,
                     leaveTypeColor, startDate, endDate, days, portion, hours, halfDayPart, forfeitedDays,
                     currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, autoApproved, rejectReason,
-                    cancelReason, createdAt, requestedAt, ownRequest, approvalWarning, warning);
+                    cancelReason, createdAt, requestedAt, ownRequest, approvalWarning, warning, timeRange);
         }
 
         public static Response from(LeaveRequest r) {
@@ -320,7 +370,8 @@ public final class LeaveRequestDtos {
                     r.requestedAt(),
                     null,
                     null,
-                    null);
+                    null,
+                    r.timeRange());
         }
     }
 }
