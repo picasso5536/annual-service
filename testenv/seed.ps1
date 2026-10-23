@@ -99,7 +99,9 @@ $people = @(
   @{ email = "sales.staff@example.com";    name = "배영업";   dept = $dSales;    position = "영업 매니저"; hire = "2025-08-04"; role = "EMPLOYEE" }
 )
 foreach ($p in $people) {
-  $r = Req POST "/employees" $admin @{ email = $p.email; name = $p.name; departmentId = $p.dept; position = $p.position; hireDate = $p.hire; role = $p.role }
+  # 권한은 목록(V20 매핑 테이블): 사원은 빈 목록, 팀장은 소속 부서를 맡는다. 김인사는 예전처럼 경영지원팀 팀장도 겸한다
+  $roles = @(switch ($p.role) { "EMPLOYEE" { } "HR_ADMIN" { "HR_ADMIN"; "TEAM_LEAD" } default { $p.role } })
+  $r = Req POST "/employees" $admin @{ email = $p.email; name = $p.name; departmentIds = @($p.dept); position = $p.position; hireDate = $p.hire; roles = $roles }
   Step "직원 $($p.name) ($($p.role))" $r.ok $r.error
 }
 # 테스트 계정은 메일의 임시 비밀번호 대신 공통 비밀번호로(변경 강제 없음)

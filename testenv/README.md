@@ -53,7 +53,7 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 | 아이디 | 이름 | 권한 | 부서 | 입사일 |
 |---|---|---|---|---|
 | `admin` | 시스템관리자 | 시스템 관리자 | | |
-| `hr@example.com` | 김인사 | 인사 관리자 | 경영지원팀 | 2019-03-04 |
+| `hr@example.com` | 김인사 | 인사 관리자 + 팀장(경영지원팀) | 경영지원팀 | 2019-03-04 |
 | `finance.staff@example.com` | 박재무 | 사원 | 경영지원팀 | 2023-06-12 |
 | `dev.lead@example.com` | 이개발 | 팀장 | 개발팀 | 2016-01-04 (장기 근속) |
 | `platform.lead@example.com` | 최플랫폼 | 팀장 | 개발팀 › 플랫폼파트 | 2021-07-05 |
