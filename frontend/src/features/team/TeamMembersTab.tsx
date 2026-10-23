@@ -39,7 +39,7 @@ function period(l: DayLeaveDto): string {
 function LeaveChip({ leave, withDate }: { leave: DayLeaveDto; withDate?: boolean }) {
   const amount =
     leave.portion === "HOURLY" && leave.hours != null
-      ? ` ${leave.hours}시간`
+      ? ` ${leave.hours}시간${leave.timeRange ? ` ${leave.timeRange}` : ""}`
       : leave.halfDayPart
         ? ` ${HALF_DAY_LABEL[leave.halfDayPart]} 반차`
         : "";

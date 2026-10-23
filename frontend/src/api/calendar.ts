@@ -40,6 +40,8 @@ export interface DayLeaveDto {
   leaveTypeColor: string;
   portion: LeavePortion;
   hours: number | null;
+  /** 시간차 시각 "10:00~12:00"(시각이 없는 예전 시간차·다른 단위는 null) */
+  timeRange?: string | null;
   startDate: string;
   endDate: string;
   status: LeaveRequestStatus;

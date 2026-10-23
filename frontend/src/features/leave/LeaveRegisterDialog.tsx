@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
+import TimeSelect from "@/components/TimeSelect";
 import { useConfirm } from "@/components/ui/confirm";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { formatSpans, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
@@ -54,6 +55,8 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
   const [specialRuleId, setSpecialRuleId] = useState("");
   const [halfDayPart, setHalfDayPart] = useState<HalfDayPart | "">("");
   const [hours, setHours] = useState("");
+  // 시간차 시작 시각 "HH:mm"(2026-10-23)
+  const [startTime, setStartTime] = useState("");
   const [reason, setReason] = useState("");
 
   // 입력이 잠깐 멈추면 검색한다
@@ -87,6 +90,7 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
   useEffect(() => {
     setSpecialRuleId("");
     setHours("");
+    setStartTime("");
   }, [typeId]);
   useEffect(() => {
     setHalfDayPart("");
@@ -103,6 +107,7 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
         specialRuleId: needsRule ? Number(specialRuleId) : undefined,
         halfDayPart: halfDayRule && halfDayPart ? halfDayPart : undefined,
         limitAcknowledged: limitAcknowledged || undefined,
+        startTime: isHourly && startTime ? startTime : undefined,
       }),
     onSuccess: (created) => {
       toast({
@@ -136,7 +141,7 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
     !!employee &&
     !!selectedType &&
     sendSpans.length > 0 &&
-    (!isHourly || !!hours) &&
+    (!isHourly || (!!hours && !!startTime)) &&
     (!needsRule || !!specialRuleId) &&
     (!halfDayRule || !!halfDayPart) &&
     !register.isPending;
@@ -149,7 +154,7 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
       title: "휴가를 직접 등록할까요?",
       description:
         `${employee.name} · ${selectedType.name}${rule ? ` (${rule})` : ""} ${period}` +
-        (isHourly ? ` ${hours}시간` : "") +
+        (isHourly ? ` ${startTime}부터 ${hours}시간` : "") +
         (halfDayRule && halfDayPart ? ` ${HALF_DAY_LABEL[halfDayPart]} 반차` : "") +
         "\n결재 없이 바로 승인되고, 본인과 담당 팀장에게 알림이 갑니다.",
       confirmText: "등록",
@@ -181,6 +186,8 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
     sendSpans,
     hours,
     setHours,
+    startTime,
+    setStartTime,
     reason,
     setReason,
     canSubmit,
@@ -215,6 +222,8 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
     isHourly,
     hours,
     setHours,
+    startTime,
+    setStartTime,
     reason,
     setReason,
   } = form;
@@ -338,6 +347,15 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
               ))}
             </SelectContent>
           </Select>
+        </div>
+      )}
+      {isHourly && (
+        <div className="space-y-2">
+          <Label htmlFor="leave-register-start-time">시작 시각</Label>
+          <TimeSelect id="leave-register-start-time" value={startTime} onChange={setStartTime} label="시작 시각" />
+          <p className="text-xs text-muted-foreground">
+            점심시간을 지나면 그만큼 늦게 끝납니다. 같은 날 반차와 시각이 겹치면 등록할 수 없습니다.
+          </p>
         </div>
       )}
 

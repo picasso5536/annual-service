@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import com.company.leave.common.web.PageRequests;
@@ -72,9 +73,10 @@ public class LeaveRequestController {
             @RequestParam List<String> spans,
             @RequestParam(required = false) Integer hours,
             @RequestParam(required = false) Long specialRuleId,
-            @RequestParam(required = false) HalfDayPart halfDayPart) {
+            @RequestParam(required = false) HalfDayPart halfDayPart,
+            @RequestParam(required = false) LocalTime startTime) {
         return ApiResponse.ok(leaveRequestService.eligibilityMany(SecurityUtils.currentEmployeeId(), leaveTypeId,
-                DateSpan.parseAll(spans), hours, specialRuleId, halfDayPart));
+                DateSpan.parseAll(spans), hours, specialRuleId, halfDayPart, startTime));
     }
 
     @Operation(summary = "휴가 강제 등록 (인사관리자·시스템 관리자)",
@@ -98,9 +100,10 @@ public class LeaveRequestController {
             @RequestParam(required = false) LocalDate endDate,
             @RequestParam(required = false) Integer hours,
             @RequestParam(required = false) Long specialRuleId,
-            @RequestParam(required = false) HalfDayPart halfDayPart) {
-        return ApiResponse.ok(leaveRequestService.eligibility(
-                SecurityUtils.currentEmployeeId(), leaveTypeId, startDate, endDate, hours, specialRuleId, halfDayPart));
+            @RequestParam(required = false) HalfDayPart halfDayPart,
+            @RequestParam(required = false) LocalTime startTime) {
+        return ApiResponse.ok(leaveRequestService.eligibility(SecurityUtils.currentEmployeeId(), leaveTypeId,
+                startDate, endDate, hours, specialRuleId, halfDayPart, startTime));
     }
 
     @Operation(summary = "내 결재 경로",

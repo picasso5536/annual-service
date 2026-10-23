@@ -38,9 +38,11 @@ import com.company.leave.notification.NotificationService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import com.company.leave.policy.domain.SpecialLeaveRule;
+import com.company.leave.policy.domain.WorkHours;
 import com.company.leave.policy.repository.BlackoutPeriodRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +70,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * <ul>
  *   <li>병가: 5장 "병가 (연차 소진 완료 후 사용)", 4장 "연차와의 관계"(2e020cd)</li>
  *   <li>공가: 연차와 무관, 경조사처럼 규정을 골라 신청(23c6e1f). 4장 "경조사·공가 규정"</li>
- *   <li>같은 날 부분 휴가 조합과 취소 요청 중인 날: 5장 "기본"(388d8fc, 866e7b3, 7cac51f). 시간차 단위: 4장 "단위"(fc29fae, 0a3a6e2)</li>
+ *   <li>같은 날 부분 휴가 조합과 취소 요청 중인 날: 5장 "기본"(388d8fc, 866e7b3, 7cac51f). 시간차 단위: 4장 "단위"(fc29fae, 0a3a6e2).
+ *       2026-10-23 사용자 결정: 반차는 오전+오전·오후+오후만 막고, 시간차는 시작 시각을 골라 반차 시각과 겹치지 않으면 함께 쓴다</li>
  *   <li>경조사 규정(규정 일수·반일 규정·연간 사용 횟수): 4장 "경조사·공가 규정"(8756bdd, 8d012ad, 746c5b8).
  *       승인 때 횟수 다시 세기는 보안 점검 L5(docs/security/todoList.md, 887884d)</li>
  *   <li>사용 통제와 빠지는 종류, 팀 최소 보류 인원 경고: 5장 "사용 통제"(d7b19f8, 340140a, d6affa4, 4916d84, d673c0c)</li>
@@ -154,6 +157,8 @@ class LeaveRequestServiceSickAndPartialTest {
         }
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
         lenient().when(policy.allows(any())).thenReturn(true);
+        // 근무 시간 기본값: 09:00~18:00, 점심 12:00~13:00, 오전 반차 09:00~14:00, 오후 반차 14:00~18:00
+        lenient().when(policy.workHours()).thenReturn(WorkHours.DEFAULT);
         lenient().when(policy.isAllowNegative()).thenReturn(true);
         // 잔액이 이 테스트의 관심사가 아니라 당겨쓰기 상한을 넉넉히 둔다(상한 검사는 LeaveRequestServiceNegativeLimitTest)
         lenient().when(policy.getNegativeLimitDays()).thenReturn(new BigDecimal("1000"));
@@ -543,31 +548,102 @@ class LeaveRequestServiceSickAndPartialTest {
             verify(requestRepository, never()).save(any());
         }
 
-        // 7cac51f: 같은 날 반차는 오전+오후 조합만 된다. 반차와 시간차, 반차와 종일 휴가는 함께 쓸 수 없다.
+        // 7cac51f + 2026-10-23: 같은 날 반차는 오전+오후만 되고 같은 쪽 두 번은 막는다. 시간차는 오전 반차 시각(09:00~14:00)과
+        // 겹치면 막고 오후 시각이면 된다. 종일 휴가는 함께 쓸 수 없다.
         @Test
-        void 승인된_오전_반차가_있는_날은_오후_반차만_신청할_수_있다() {
+        void 승인된_오전_반차가_있는_날은_오후_반차와_오후_시각의_시간차만_신청할_수_있다() {
             // given: 05-04 승인된 오전 반차
             LeaveRequest 승인 = new LeaveRequest(employee, 반차, TUE, TUE, new BigDecimal("0.5"),
                     new BigDecimal("0.5"), 2027, "기존");
             승인.approve(employee, TestClock.CLOCK.instant());
             when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(승인));
 
-            // when & then: 오후 반차는 신청되고, 오전 반차·시간차·종일 연차는 거부
+            // when & then: 오후 반차·15시 시간차는 신청되고, 오전 반차·10시 시간차·종일 연차는 거부
             assertThat(신청(오후_반차, null, null).getDays()).isEqualByComparingTo("0.5");
+            assertThat(시간차_신청(2, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~17:00");
             assertThatThrownBy(() -> 신청(반차, null, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("같은 날 오전 반차가 이미 있습니다"));
-            assertThatThrownBy(() -> 신청(시간차, 1, null))
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getMessage()).contains("반차가 있어 시간차를 신청할 수 없습니다"));
+            assertThatThrownBy(() -> 시간차_신청(1, LocalTime.of(10, 0)))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getMessage())
+                            .isEqualTo("같은 날 오전 반차(09:00~14:00)와 시간차(10:00~11:00)의 시각이 겹칩니다."));
             assertThatThrownBy(() -> 신청(연차, null, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
         }
 
-        // 시간차는 오전·오후 구분이 없어 반차와 겹치는지 알 수 없으므로 함께 쓸 수 없다.
+        // 경계: 오전 반차가 14:00 에 끝나므로 14:00 에 시작하는 시간차는 겹치지 않는다(끝 시각은 구간에 들지 않음).
         @Test
-        void 시간차가_있는_날에는_반차를_신청할_수_없다() {
+        void 오전_반차_끝_시각에_시작하는_시간차는_함께_쓸_수_있다() {
+            // given: 05-04 오전 반차 결재 대기
+            기존_신청(반차, "0.5");
+
+            // when: 14:00 부터 1시간
+            LeaveRequest request = 시간차_신청(1, LocalTime.of(14, 0));
+
+            // then: 14:00~15:00 으로 신청된다
+            assertThat(request.getStartTime()).isEqualTo(LocalTime.of(14, 0));
+            assertThat(request.getEndTime()).isEqualTo(LocalTime.of(15, 0));
+        }
+
+        // 시각이 있는 시간차(15:00~17:00)가 있으면 오후 반차(14:00~18:00)는 겹치고 오전 반차는 된다.
+        @Test
+        void 오후_시각의_시간차가_있는_날에는_오전_반차만_신청할_수_있다() {
+            // given: 05-04 15:00~17:00 시간차 결재 대기
+            기존_시간차(LocalTime.of(15, 0), LocalTime.of(17, 0));
+
+            // when & then: 오전 반차는 되고 오후 반차는 시각이 겹쳐 거부
+            assertThat(신청(반차, null, null).getDays()).isEqualByComparingTo("0.5");
+            assertThatThrownBy(() -> 신청(오후_반차, null, null))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getMessage()).contains("오후 반차(14:00~18:00)와 시간차(15:00~17:00)"));
+        }
+
+        // 시간차끼리는 합계 1일 안이어도 시각이 겹치면 막는다(같은 시간에 두 번 쉬는 것은 없으므로).
+        @Test
+        void 시간차끼리_시각이_겹치면_거부한다() {
+            // given: 05-04 10:00~12:00 시간차 결재 대기
+            기존_시간차(LocalTime.of(10, 0), LocalTime.of(12, 0));
+
+            // when & then: 11:00 부터 1시간은 거부, 15:00 부터 1시간은 된다
+            assertThatThrownBy(() -> 시간차_신청(1, LocalTime.of(11, 0)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getMessage()).isEqualTo("같은 날 10:00~12:00 시간차와 시각이 겹칩니다."));
+            assertThat(시간차_신청(1, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~16:00");
+        }
+
+        // 점심시간을 지나는 시간차는 그만큼 늦게 끝난다(11:00 부터 2시간 = 11~12시 + 13~14시).
+        @Test
+        void 점심시간을_지나는_시간차는_점심시간만큼_늦게_끝난다() {
+            // when: 11:00 부터 2시간
+            LeaveRequest request = 시간차_신청(2, LocalTime.of(11, 0));
+
+            // then: 11:00~14:00, 차감은 2시간(0.25일)
+            assertThat(request.timeRange()).isEqualTo("11:00~14:00");
+            assertThat(request.getDeductedDays()).isEqualByComparingTo("0.25");
+        }
+
+        // 근무 시간 밖·점심시간 시작·시각 없음은 신청할 수 없다. 미리보기는 시각을 고르기 전이라 시각 검사를 건너뛴다.
+        @Test
+        void 시간차는_근무_시간_안에서_시작_시각을_골라야_한다() {
+            // when & then: 17:00 부터 2시간(퇴근 넘음), 12:30 시작(점심), 08:00 시작, 시각 없음은 거부
+            assertThatThrownBy(() -> 시간차_신청(2, LocalTime.of(17, 0)))
+                    .hasMessageContaining("퇴근 시각(18:00)을 넘습니다");
+            assertThatThrownBy(() -> 시간차_신청(1, LocalTime.of(12, 30)))
+                    .hasMessageContaining("점심시간(12:00~13:00)에는");
+            assertThatThrownBy(() -> 시간차_신청(1, LocalTime.of(8, 0)))
+                    .hasMessageContaining("출근 시각(09:00) 이후");
+            assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(시간차.getId(), TUE, TUE, "사유",
+                    1, null, null, null, null))).hasMessage("시간차는 시작 시각을 골라 주세요.");
+            // when & then: 시각 없는 미리보기는 되고, 시각을 주면 끝 시각을 알려 준다
+            assertThat(service.eligibility(EMP, 시간차.getId(), TUE, TUE, 2, null).allowed()).isTrue();
+            assertThat(service.eligibility(EMP, 시간차.getId(), TUE, TUE, 2, null, null, LocalTime.of(11, 0)).timeRange())
+                    .isEqualTo("11:00~14:00");
+        }
+
+        // 시각이 없는 예전 시간차는 오전·오후 어느 쪽과 겹치는지 알 수 없어 반차와 함께 쓸 수 없다(예전 규칙 유지).
+        @Test
+        void 시각이_없는_예전_시간차가_있는_날에는_반차를_신청할_수_없다() {
             // given: 05-04 시간차 2시간(0.25일) 결재 대기
             기존_신청(시간차, "0.25");
 
@@ -960,14 +1036,14 @@ class LeaveRequestServiceSickAndPartialTest {
             생일_반차.markHalfDay(HalfDayPart.AM);
             when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(생일_반차));
 
-            // when & then: 오후 반차는 되고, 오전 반차·시간차는 거부
+            // when & then: 오후 반차는 되고, 오전 반차·오전 시각(09:00) 시간차는 거부
             assertThat(신청(오후_반차, null, null).getDays()).isEqualByComparingTo("0.5");
             assertThatThrownBy(() -> 신청(반차, null, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("같은 날 오전 반차가 이미 있습니다"));
             assertThatThrownBy(() -> 신청(시간차, 1, null))
                     .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getMessage()).contains("반차가 있어 시간차를 신청할 수 없습니다"));
+                            ex -> assertThat(ex.getMessage()).contains("오전 반차(09:00~14:00)와 시간차(09:00~10:00)의 시각이 겹칩니다"));
         }
 
         // 반대 방향: 일반 오후 반차가 있는 날 생일 반차는 오전만 된다.
@@ -1442,11 +1518,31 @@ class LeaveRequestServiceSickAndPartialTest {
         when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(r));
     }
 
-    // 직원이 05-04 하루를 신청(시간차 시간, 소멸 안내 확인 여부)하고 저장된 신청을 돌려준다
+    // 직원이 05-04 하루를 신청(시간차 시간, 소멸 안내 확인 여부)하고 저장된 신청을 돌려준다. 시간차는 09:00 부터
     private LeaveRequest 신청(LeaveType type, Integer hours, Boolean acknowledged) {
+        LocalTime start = type.getPortion() == DayPortion.HOURLY ? LocalTime.of(9, 0) : null;
         LeaveRequestDtos.Response response = service.create(EMP,
-                new LeaveRequestDtos.Create(type.getId(), TUE, TUE, "사유", hours, acknowledged));
+                new LeaveRequestDtos.Create(type.getId(), TUE, TUE, "사유", hours, acknowledged, null, null, start));
         return saved.get(response.id());
+    }
+
+    // 직원이 05-04 에 시작 시각을 정해 시간차를 신청한다
+    private LeaveRequest 시간차_신청(int hours, LocalTime start) {
+        LeaveRequestDtos.Response response = service.create(EMP,
+                new LeaveRequestDtos.Create(시간차.getId(), TUE, TUE, "사유", hours, null, null, null, start));
+        return saved.get(response.id());
+    }
+
+    /** 같은 날(TUE) 대기 중인 시각이 있는 시간차. */
+    private void 기존_시간차(LocalTime start, LocalTime end) {
+        int hours = end.getHour() - start.getHour();
+        BigDecimal days = new BigDecimal("0.125").multiply(BigDecimal.valueOf(hours));
+        LeaveRequest existing = new LeaveRequest(employee, 시간차, TUE, TUE, days, days, 2027, "기존");
+        existing.markTime(start, end);
+        List<LeaveRequest> current = new java.util.ArrayList<>(
+                requestRepository.findActiveOverlapping(EMP, TUE, TUE));
+        current.add(existing);
+        when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(current);
     }
 
     /** 같은 날(TUE) 대기 중인 기존 신청. */

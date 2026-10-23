@@ -6,7 +6,10 @@ import { HALF_DAY_LABEL } from "@/types";
 import { weekdayLabel } from "./useDateSelection";
 
 function leaveLabel(l: DayLeaveDto): string {
-  if (l.portion === "HOURLY") return l.hours != null ? `${l.leaveTypeName} ${l.hours}시간` : l.leaveTypeName;
+  if (l.portion === "HOURLY")
+    return l.hours != null
+      ? `${l.leaveTypeName} ${l.hours}시간${l.timeRange ? ` ${l.timeRange}` : ""}`
+      : l.leaveTypeName;
   if (l.halfDayPart) return `${l.leaveTypeName} · ${HALF_DAY_LABEL[l.halfDayPart]} 반차`;
   return l.portion === "FULL" ? `${l.leaveTypeName} · 종일` : l.leaveTypeName;
 }
