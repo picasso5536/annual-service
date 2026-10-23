@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -31,6 +32,7 @@ import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.repository.LeaveRequestRepository;
+import com.company.leave.mail.LeaveMail;
 import com.company.leave.notification.NotificationService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.GrantBasis;
@@ -52,6 +54,7 @@ import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -278,6 +281,28 @@ class LeaveRequestServiceDateRangeTest {
 
             // then: 승인 상태로 등록된다
             assertThat(r.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+        }
+
+        // 지난 날짜 등록은 결재를 거친 것이 아니라 기록을 넣은 것이라 승인 안내가 아닌 등록 전용 메일을 보낸다(2026-10-23 사용자 답변).
+        // 오늘 이후 등록은 지금 메일 그대로다. 경계는 오늘: 오늘 시작은 지난 날짜가 아니다.
+        @Test
+        @DisplayName("지난 날짜 등록은 등록 전용 메일을, 오늘 시작 등록은 지금 메일을 보낸다")
+        void 지난_날짜_등록만_등록_전용_메일을_보낸다() {
+            // given: 열흘 전 무렵의 평일
+            LocalDate 지난_평일 = 평일_전(오늘.minusDays(10));
+
+            // when: 인사관리자가 지난 평일 병가와 오늘 병가를 차례로 등록
+            service.register(11L, 등록서(병가_ID, 지난_평일, 지난_평일));
+            service.register(11L, 등록서(병가_ID, 오늘, 오늘));
+
+            // then: 앞 메일은 지난 날짜 등록 안내(등록 완료), 뒤 메일은 지금처럼 승인 완료 안내
+            ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+            verify(eventPublisher, atLeast(0)).publishEvent(captor.capture());
+            List<LeaveMail> mails = captor.getAllValues().stream()
+                    .filter(LeaveMail.class::isInstance).map(LeaveMail.class::cast).toList();
+            assertThat(mails).hasSize(2);
+            assertThat(mails.get(0).text()).contains("지난 날짜 휴가를 등록했습니다").contains("처리 상태: 등록 완료");
+            assertThat(mails.get(1).text()).contains("아래 휴가 내역은 승인 완료 상태입니다.").doesNotContain("지난 날짜");
         }
 
         // 묶음 신청은 하나라도 걸리면 전부 막고, 걸린 날짜를 앞에 붙여 알려 준다(docs/decisions/2026-10-14-multi-date-selection.md).

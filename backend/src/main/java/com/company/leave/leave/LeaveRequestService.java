@@ -152,6 +152,12 @@ public class LeaveRequestService {
 
     @Transactional
     public LeaveRequestDtos.Response create(Long employeeId, LeaveRequestDtos.Create req) {
+        return create(employeeId, req, null);
+    }
+
+    /** @param batch 묶음 신청이면 그 메일 모음(알림은 건마다, 메일은 끝에 묶음 한 통), 아니면 null */
+    private LeaveRequestDtos.Response create(Long employeeId, LeaveRequestDtos.Create req,
+                                             LeaveMessenger.BatchMail batch) {
         lockEmployee(employeeId);
         Employee employee = employeeService.getEntity(employeeId);
         LeaveType type = leaveTypeService.getEntity(req.leaveTypeId());
@@ -186,13 +192,16 @@ public class LeaveRequestService {
         request.markHalfDay(plan.halfDay());
         markTime(request, plan);
         requestRepository.save(request);
+        if (batch != null) {
+            request.joinBatch(batch.rootIdFor(request));
+        }
 
         // 신청 자동 승인이 켜져 있으면 저장한 뒤 결재자 이름으로 바로 승인한다. 승인 검사에 걸리면 결재 대기로 남긴다
         AutoApproval auto = autoApprovalOf(employee);
-        if (auto.requests() && tryAutoApprove(request, auto) == null) {
+        if (auto.requests() && tryAutoApprove(request, auto, batch, true) == null) {
             return LeaveRequestDtos.Response.from(request);
         }
-        String warning = notifyApprovers(request);
+        String warning = notifyApprovers(request, batch);
         return LeaveRequestDtos.Response.from(request).withRequestWarning(warning);
     }
 
@@ -246,7 +255,9 @@ public class LeaveRequestService {
         }
         request.approve(registrar, clock.instant());
         createCalendarEvent(request);
-        messenger.registered(request, registrar, informedLead(request, registrar));
+        // 지난 날짜 등록(시작일이 오늘 이전)이면 승인 안내 대신 등록 전용 메일(2026-10-23 사용자 답변)
+        messenger.registered(request, registrar, informedLead(request, registrar),
+                request.getStartDate().isBefore(LocalDate.now(clock)));
         if (plan.forfeit().signum() > 0) {
             notifyForfeited(request, plan.forfeit());
         }
@@ -562,18 +573,24 @@ public class LeaveRequestService {
 
     /**
      * 여러 묶음을 한 번에 신청한다. 묶음마다 {@link #create} 와 같은 검증·저장을 차례로 하고(앞 묶음은 결재 대기로 저장되어
-     * 다음 묶음의 잔액 검사에 들어간다), 하나라도 걸리면 예외로 전부 되돌린다. 알림·메일은 건마다 따로다.
+     * 다음 묶음의 잔액 검사에 들어간다), 하나라도 걸리면 예외로 전부 되돌린다.
+     * 신청·결재·앱 알림은 건마다 따로지만, 묶음이 둘 이상이면 신청 메일(자동 승인이면 승인 메일)은 묶음에 한 통이고
+     * 건마다 나중에 오는 메일은 그 대화에 답장으로 붙는다(batch_root_id, 2026-10-23 사용자 답변).
      */
     @Transactional
     public List<LeaveRequestDtos.Response> createMany(Long employeeId, LeaveRequestDtos.CreateMany req) {
         List<DateSpan> spans = checkSpans(req.spans(), req.leaveTypeId(), req.specialRuleId(), req.halfDayPart());
+        LeaveMessenger.BatchMail batch = spans.size() > 1 ? new LeaveMessenger.BatchMail() : null;
         List<LeaveRequestDtos.Response> created = new ArrayList<>();
         for (DateSpan span : spans) {
             try {
-                created.add(create(employeeId, req.toCreate(span)));
+                created.add(create(employeeId, req.toCreate(span), batch));
             } catch (BusinessException ex) {
                 throw span.label(ex, spans.size());
             }
+        }
+        if (batch != null) {
+            messenger.sendBatch(batch);
         }
         return created;
     }
@@ -1367,8 +1384,12 @@ public class LeaveRequestService {
      * 신청자에게는 평소 승인과 같은 안내, 결재자에게는 결재 요청 대신 자동 승인 안내를 보낸다.
      * 이벤트 로그는 auto_approve 하나다(자가 승인 대상의 본인 신청이어도 self_approve 를 따로 남기지 않는다: 내용에
      * "본인 결재"가 들어간다).
+     *
+     * @param batch    묶음 신청이면 그 메일 모음(메일은 끝에 묶음 한 통), 아니면 null
+     * @param atSubmit 신청과 함께 승인(승인 메일이 대화의 첫 메일). 스위치를 켤 때·기동 때 처리하는 결재 대기 건은 false
      */
-    private String tryAutoApprove(LeaveRequest request, AutoApproval auto) {
+    private String tryAutoApprove(LeaveRequest request, AutoApproval auto, LeaveMessenger.BatchMail batch,
+                                  boolean atSubmit) {
         BigDecimal forfeited;
         try {
             forfeited = checkApprovable(request);
@@ -1377,7 +1398,8 @@ public class LeaveRequestService {
             return ex.getMessage();
         }
         confirmApproval(request, auto.approver(), forfeited, true);
-        messenger.autoApproved(request, auto.handler(), auto.label(), approversToNotify(request.getEmployee()));
+        messenger.autoApproved(request, auto.handler(), auto.label(), approversToNotify(request.getEmployee()),
+                batch, atSubmit);
         if (forfeited.signum() > 0) {
             notifyForfeited(request, forfeited);
         }
@@ -1470,7 +1492,7 @@ public class LeaveRequestService {
             expirePending(request, auto);
             return new PendingResult(PendingOutcome.EXPIRED, null);
         }
-        String reason = tryAutoApprove(request, auto);
+        String reason = tryAutoApprove(request, auto, null, false);
         return reason == null ? new PendingResult(PendingOutcome.APPROVED, null) : left(request, reason);
     }
 
@@ -2045,7 +2067,7 @@ public class LeaveRequestService {
      * 새 신청 알림·메일: 신청자에게 접수 안내, 결재자({@link #approversToNotify})에게 결재 요청.
      * 결재할 사람이 아무도 없으면(팀장 없는 부서인데 인사관리자도 없음) 신청자에게 안내한다.
      */
-    private String notifyApprovers(LeaveRequest request) {
+    private String notifyApprovers(LeaveRequest request, LeaveMessenger.BatchMail batch) {
         Employee employee = request.getEmployee();
         List<Employee> approvers = approversToNotify(employee);
         String warning = null;
@@ -2055,7 +2077,7 @@ public class LeaveRequestService {
             notificationService.notify(employee.getId(), "LEAVE_NO_HR_APPROVER", "휴가 결재 안내",
                     warning, "/my-leaves");
         }
-        messenger.submitted(request, approvers, routeText(employee));
+        messenger.submitted(request, approvers, routeText(employee), batch);
         return warning;
     }
 
