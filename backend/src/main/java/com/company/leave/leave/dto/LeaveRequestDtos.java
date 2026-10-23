@@ -6,6 +6,7 @@ import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.HalfDayPart;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.domain.LeaveRequestStatus;
+import com.company.leave.policy.domain.SpecialRuleDayBasis;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -154,7 +155,8 @@ public final class LeaveRequestDtos {
      * @param reason        불가 사유(allowed=false 일 때)
      * @param remainingDays 승인 기준 잔여 연차
      * @param forfeitDays   승인 시 소멸될 남은 연차(0 이면 경고 불필요)
-     * @param workdays      미리보기: 기간 근무일 수(주말·공휴일 제외). 미리보기가 아니거나 불가면 null
+     * @param workdays      미리보기: 기간 근무일 수(주말·공휴일 제외). 달력일 기준 경조사 규정이면 달력일 수(주말·공휴일 포함).
+     *                      미리보기가 아니거나 불가면 null
      * @param deduction     미리보기: 이번 신청의 연차 차감 예정액
      * @param pendingDays   미리보기: 결재 대기 중인 다른 신청의 차감 예정액 합계
      * @param remainingAfter 미리보기: 신청 후 잔여(잔여 − 결재 대기 − 이번 차감 − 소멸 예정)
@@ -256,6 +258,8 @@ public final class LeaveRequestDtos {
             BigDecimal nextPeriodDays,
             String specialRuleName,
             BigDecimal specialRuleDays,
+            /** 신청 당시 규정의 일수 기준(근무일·달력일). 규정 없이 낸 신청은 null */
+            SpecialRuleDayBasis specialRuleDayBasis,
             LeaveRequestStatus status,
             String reason,
             String approverName,
@@ -277,14 +281,14 @@ public final class LeaveRequestDtos {
         public Response withInbox(boolean own, String warning) {
             return new Response(id, employeeId, employeeName, departmentName, leaveTypeId, leaveTypeName,
                     leaveTypeColor, startDate, endDate, days, portion, hours, halfDayPart, forfeitedDays,
-                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, autoApproved, rejectReason,
+                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, specialRuleDayBasis, status, reason, approverName, approvedAt, autoApproved, rejectReason,
                     cancelReason, createdAt, requestedAt, own, warning, requestWarning);
         }
 
         public Response withRequestWarning(String warning) {
             return new Response(id, employeeId, employeeName, departmentName, leaveTypeId, leaveTypeName,
                     leaveTypeColor, startDate, endDate, days, portion, hours, halfDayPart, forfeitedDays,
-                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, status, reason, approverName, approvedAt, autoApproved, rejectReason,
+                    currentPeriodDays, nextPeriodDays, specialRuleName, specialRuleDays, specialRuleDayBasis, status, reason, approverName, approvedAt, autoApproved, rejectReason,
                     cancelReason, createdAt, requestedAt, ownRequest, approvalWarning, warning);
         }
 
@@ -309,6 +313,7 @@ public final class LeaveRequestDtos {
                     r.getNextPeriodDeductedDays(),
                     r.getSpecialRuleName(),
                     r.getSpecialRuleDays(),
+                    r.getSpecialRuleDayBasis(),
                     r.getStatus(),
                     r.getReason(),
                     r.getApprover() != null ? r.getApprover().getName() : null,

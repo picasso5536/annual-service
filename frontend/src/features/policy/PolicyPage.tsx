@@ -19,7 +19,15 @@ import {
   type PolicyInput,
   BLACKOUT_CONFLICT_LABEL,
 } from "@/api/policy";
-import { ANNUAL_DEDUCTION_LABEL, type AnnualDeductionMode, type LeavePortion, type LeaveType } from "@/types";
+import {
+  ANNUAL_DEDUCTION_LABEL,
+  DAY_BASIS_LABEL,
+  DAY_BASIS_SHORT_LABEL,
+  type AnnualDeductionMode,
+  type LeavePortion,
+  type LeaveType,
+  type SpecialRuleDayBasis,
+} from "@/types";
 import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort, type SortValue } from "@/lib/useTableSort";
 import { useServerForm } from "@/lib/useServerForm";
@@ -59,6 +67,7 @@ import { cn } from "@/lib/utils";
 import HolidayTab from "./HolidayTab";
 import PromotionTab from "./PromotionTab";
 import SpecialRuleEditDialog from "./SpecialRuleEditDialog";
+import DayBasisSelect from "./DayBasisSelect";
 import BlackoutSaveDialog from "./BlackoutSaveDialog";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
@@ -1011,6 +1020,8 @@ function SpecialRuleCard({
   const [days, setDays] = useState(1);
   /** 연간 사용 횟수: 비우면 제한 없음 */
   const [limit, setLimit] = useState("");
+  /** 일수 기준: 기본은 근무일(기존 규정과 같음) */
+  const [dayBasis, setDayBasis] = useState<SpecialRuleDayBasis>("WORKDAYS");
   const [editing, setEditing] = useState<SpecialRule | null>(null);
   const limitValue = limit.trim() === "" ? null : Number(limit);
   const limitInvalid = limitValue != null && (!Number.isInteger(limitValue) || limitValue < 1);
@@ -1025,7 +1036,14 @@ function SpecialRuleCard({
   };
   const add = useMutation({
     mutationFn: () =>
-      policyRulesApi.createSpecial({ name, days, leaveTypeCode: typeCode!, sortOrder: 0, annualLimit: limitValue }),
+      policyRulesApi.createSpecial({
+        name,
+        days,
+        leaveTypeCode: typeCode!,
+        sortOrder: 0,
+        annualLimit: limitValue,
+        dayBasis,
+      }),
     onSuccess: () => {
       setName("");
       setLimit("");
@@ -1058,6 +1076,9 @@ function SpecialRuleCard({
             <div className="space-y-1"><Label htmlFor={`${id}-days`} className="text-xs">일수</Label>
               <Input id={`${id}-days`} type="number" step="0.5" className="w-20" value={days} onChange={(e) => setDays(Number(e.target.value))}
                 aria-label={`${typeName} 일수`} /></div>
+            <div className="space-y-1"><Label htmlFor={`${id}-basis`} className="text-xs">일수 기준</Label>
+              <DayBasisSelect id={`${id}-basis`} className="w-24" value={dayBasis} onChange={setDayBasis}
+                ariaLabel={`${typeName} 일수 기준`} /></div>
             <div className="space-y-1"><Label htmlFor={`${id}-limit`} className="text-xs">연간 횟수</Label>
               <Input id={`${id}-limit`} type="number" min={1} className="w-28" value={limit} placeholder="제한 없음"
                 onChange={(e) => setLimit(e.target.value)} aria-label={`${typeName} 연간 횟수`} /></div>
@@ -1066,7 +1087,7 @@ function SpecialRuleCard({
               onClick={async () => {
                 const ok = await confirm({
                   title: `${typeName} '${name}' 규정을 추가할까요?`,
-                  description: `${days}일이 부여되는 규정으로 추가합니다.` +
+                  description: `${DAY_BASIS_LABEL[dayBasis]} ${days}일이 부여되는 규정으로 추가합니다.` +
                     (limitValue != null ? ` 1년(1~12월)에 ${limitValue}회까지 쓸 수 있습니다.` : ""),
                   confirmText: "추가",
                 });
@@ -1079,13 +1100,18 @@ function SpecialRuleCard({
         {limitInvalid && <p className="text-xs text-destructive">연간 횟수는 1 이상의 정수로 입력해 주세요.</p>}
         <RuleTable
           rows={rules.map((r) => {
-            const cells = [r.name, `${r.days}일`, r.annualLimit != null ? `${r.annualLimit}회` : "제한 없음"];
-            const values: SortValue[] = [r.name, r.days, r.annualLimit ?? Number.MAX_SAFE_INTEGER];
+            const basis = DAY_BASIS_LABEL[r.dayBasis];
+            const cells = [r.name, `${r.days}일`, DAY_BASIS_SHORT_LABEL[r.dayBasis],
+              r.annualLimit != null ? `${r.annualLimit}회` : "제한 없음"];
+            const values: SortValue[] = [r.name, r.days, r.dayBasis, r.annualLimit ?? Number.MAX_SAFE_INTEGER];
+            // 사유·일수·기준 칸에 마우스를 올리면 일수 기준 전체 안내가 보인다(2026-10-23 사용자 요청)
+            const titles = [basis, basis, basis, undefined];
             return typeNameOf
-              ? { id: r.id, cells: [typeNameOf(r.leaveTypeCode), ...cells], values: [typeNameOf(r.leaveTypeCode), ...values] }
-              : { id: r.id, cells, values };
+              ? { id: r.id, cells: [typeNameOf(r.leaveTypeCode), ...cells], values: [typeNameOf(r.leaveTypeCode), ...values],
+                  titles: [undefined, ...titles] }
+              : { id: r.id, cells, values, titles };
           })}
-          headers={typeNameOf ? ["종류", "사유", "일수", "연간 횟수"] : [reasonLabel, "일수", "연간 횟수"]}
+          headers={typeNameOf ? ["종류", "사유", "일수", "기준", "연간 횟수"] : [reasonLabel, "일수", "기준", "연간 횟수"]}
           onEdit={(id) => setEditing(rules.find((r) => r.id === id) ?? null)}
           onDelete={async (id) => {
             const ok = await confirm({ title: `${typeName} 규정을 삭제할까요?`, confirmText: "삭제", destructive: true });
@@ -1199,7 +1225,7 @@ function RuleTable({
 }: {
   headers: string[];
   /** values: 열마다 정렬에 쓸 값(숫자·날짜 등). 없으면 화면 글자로 정렬 */
-  rows: { id: number; cells: string[]; values?: SortValue[] }[];
+  rows: { id: number; cells: string[]; values?: SortValue[]; titles?: (string | undefined)[] }[];
   /** 있으면 줄마다 수정 버튼 */
   onEdit?: (id: number) => void;
   onDelete: (id: number) => void;
@@ -1223,7 +1249,7 @@ function RuleTable({
       <TableBody>
         {sorted.length > 0 ? sorted.map((r) => (
           <TableRow key={r.id}>
-            {r.cells.map((c, i) => <TableCell key={i}>{c}</TableCell>)}
+            {r.cells.map((c, i) => <TableCell key={i} title={r.titles?.[i]}>{c}</TableCell>)}
             <TableCell className="text-right">
               {onEdit && (
                 <Button size="icon" variant="ghost" aria-label={`${r.cells.join(" ")} 수정`} onClick={() => onEdit(r.id)}>

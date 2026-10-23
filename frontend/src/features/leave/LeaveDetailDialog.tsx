@@ -15,7 +15,7 @@ import {
   formatDays,
   formatLeaveAmount,
   formatPeriodSplit,
-  formatSpecialRule,
+  formatSpecialRule, specialRuleTitle,
 } from "@/lib/leaveFormat";
 import { LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "@/types";
 
@@ -61,7 +61,7 @@ export default function LeaveDetailDialog({
         <span className="inline-flex items-center gap-2">
           <span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: leave.leaveTypeColor }} />
           {leave.leaveTypeName}
-          {leave.specialRuleName && <span className="text-muted-foreground">{formatSpecialRule(leave)}</span>}
+          {leave.specialRuleName && <span className="text-muted-foreground" title={specialRuleTitle(leave)}>{formatSpecialRule(leave)}</span>}
         </span>
       ),
     },

@@ -399,6 +399,10 @@ public class LeaveMessenger {
             return WorkdayCalculator.hoursOf(r.getDays()) + "시간";
         }
         String days = r.getDays().stripTrailingZeros().toPlainString() + "일";
+        if (r.countsCalendarDays()) {
+            // 달력일 기준 경조사 규정: 일수에 주말·공휴일이 들어 있다고 알린다
+            return days + ", 주말·공휴일 포함";
+        }
         return r.getHalfDayPart() != null ? days + ", " + r.getHalfDayPart().label() + " 반차" : days;
     }
 

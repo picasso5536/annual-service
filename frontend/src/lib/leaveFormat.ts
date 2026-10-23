@@ -1,4 +1,4 @@
-import { HALF_DAY_LABEL, type HalfDayPart, type LeavePortion } from "@/types";
+import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type HalfDayPart, type LeavePortion, type SpecialRuleDayBasis } from "@/types";
 
 /** 신청·등록·반려·취소 사유의 최대 글자 수. 서버 LeaveRequestDtos.REASON_MAX 와 같게 맞춘다(2026-10-21, 500 → 200). */
 export const REASON_MAX = 200;
@@ -55,10 +55,23 @@ export function approverText(r: { approverName: string | null }): string {
   return r.approverName ?? "-";
 }
 
-/** 경조사 규정으로 신청한 건의 표시: "· 본인 결혼(규정 5일)", 규정이 없으면 빈 문자열. */
-export function formatSpecialRule(r: { specialRuleName?: string | null; specialRuleDays?: number | null }): string {
+/**
+ * 경조사 규정으로 신청한 건의 표시: "· 본인 결혼(규정 5일)", 달력일 기준이면 "· 부모상(규정 달력일 5일)".
+ * 규정이 없으면 빈 문자열. 기준 안내 전체 문구는 {@link specialRuleTitle}(마우스 올림).
+ */
+export function formatSpecialRule(r: {
+  specialRuleName?: string | null;
+  specialRuleDays?: number | null;
+  specialRuleDayBasis?: SpecialRuleDayBasis | null;
+}): string {
   if (!r.specialRuleName) return "";
+  const basis = r.specialRuleDayBasis === "CALENDAR_DAYS" ? "달력일 " : "";
   return r.specialRuleDays != null
-    ? `· ${r.specialRuleName}(규정 ${formatDays(r.specialRuleDays)}일)`
+    ? `· ${r.specialRuleName}(규정 ${basis}${formatDays(r.specialRuleDays)}일)`
     : `· ${r.specialRuleName}`;
+}
+
+/** 규정 이름에 마우스를 올리면 보이는 일수 기준: "근무일 기준(주말·공휴일 제외)". 기준을 모르면 undefined */
+export function specialRuleTitle(r: { specialRuleDayBasis?: SpecialRuleDayBasis | null }): string | undefined {
+  return r.specialRuleDayBasis ? DAY_BASIS_LABEL[r.specialRuleDayBasis] : undefined;
 }
