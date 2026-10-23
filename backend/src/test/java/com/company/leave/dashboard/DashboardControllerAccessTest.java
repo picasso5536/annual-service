@@ -1,15 +1,19 @@
 package com.company.leave.dashboard;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.company.leave.common.exception.GlobalExceptionHandler;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
+import com.company.leave.report.ReportScope;
+import com.company.leave.report.ReportScopeService;
 import com.company.leave.security.UserPrincipal;
 import java.util.List;
 import java.util.Set;
@@ -29,9 +33,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 대시보드 API 인가: 개인 대시보드는 로그인한 본인 것, 전사 대시보드는 인사관리자·시스템 관리자만. DB는 기동하지 않는다.
- * 전사 대시보드와 직원별 사용(리포트 › 회사 현황)에는 모든 직원의 연차 숫자가 있어 팀장에게도 열면 안 된다.
- * 근거: DashboardController 의 @PreAuthorize, CLAUDE.md(역할과 SecurityUtils.currentEmployeeId).
+ * 대시보드 API 인가: 개인 대시보드는 로그인한 본인 것. 회사 현황(리포트 › 회사 현황)과 직원별 사용은 인사관리자·시스템 관리자는
+ * 전체, 팀장은 맡은 팀(하위 포함) 범위, 사원은 못 본다(2026-10-23 사용자 요청: 팀장도 리포트를 팀 범위로). DB는 기동하지 않는다.
+ * 근거: DashboardController 의 @PreAuthorize, CLAUDE.md(역할과 SecurityUtils.currentEmployeeId), ReportScopeService.
  */
 @DisplayName("대시보드 API 인가")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -41,6 +45,9 @@ class DashboardControllerAccessTest {
     static class MethodSecurity {}
 
     private AnnotationConfigApplicationContext context;
+    /** 7번 팀장의 범위: 개발팀(2), 직원 7·8 */
+    private static final ReportScope 팀장_범위 = new ReportScope(Set.of(2L), Set.of(7L, 8L));
+
     private DashboardService service;
     private MockMvc mvc;
 
@@ -49,8 +56,12 @@ class DashboardControllerAccessTest {
     void setUp() {
         context = new AnnotationConfigApplicationContext();
         service = mock(DashboardService.class);
+        ReportScopeService scopes = mock(ReportScopeService.class);
+        when(scopes.of(7L)).thenReturn(팀장_범위);
+        when(scopes.of(1L)).thenReturn(ReportScope.ALL);
         context.register(MethodSecurity.class);
         context.registerBean(DashboardService.class, () -> service);
+        context.registerBean(ReportScopeService.class, () -> scopes);
         context.registerBean(DashboardController.class);
         context.refresh();
         mvc = MockMvcBuilders.standaloneSetup(context.getBean(DashboardController.class))
@@ -75,49 +86,45 @@ class DashboardControllerAccessTest {
         verify(service).personal(7L);
     }
 
-    // 팀장은 역할 순서상 인사관리자 아래라 전사 숫자를 볼 수 없어야 한다
+    // 사원은 다른 사람의 연차 숫자를 볼 수 없다. 팀장에게 열면서 사원까지 열리면 안 된다.
     @Test
-    void 일반_직원과_팀장은_전사_대시보드를_볼_수_없다() throws Exception {
-        for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
-            // given: 직원 또는 팀장으로 로그인
-            authenticate(Set.of(role), 7L);
-            // when & then: 전사 대시보드 요청은 403
-            mvc.perform(get("/api/dashboard/admin")).andExpect(status().isForbidden());
-        }
+    void 사원은_회사_현황과_직원별_사용을_볼_수_없다() throws Exception {
+        // given: 사원으로 로그인
+        authenticate(Set.of(Role.EMPLOYEE), 9L);
+        // when & then: 둘 다 403
+        mvc.perform(get("/api/dashboard/admin")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isForbidden());
         // then: 서비스는 불리지 않았다
-        verify(service, never()).admin();
+        verify(service, never()).admin(any());
+        verify(service, never()).employeeUsage(any());
     }
 
-    // 시스템 관리자는 인사관리자를 포함하는 역할이라 함께 통과해야 한다
+    // 팀장은 맡은 팀(하위 포함)만 본다. 범위는 로그인한 팀장으로 서버가 정한다.
     @Test
-    void 인사관리자와_시스템_관리자는_전사_대시보드를_본다() throws Exception {
+    void 팀장은_맡은_팀_범위로_회사_현황과_직원별_사용을_본다() throws Exception {
+        // given: 7번 팀장으로 로그인
+        authenticate(Set.of(Role.TEAM_LEAD), 7L);
+        // when & then: 둘 다 200
+        mvc.perform(get("/api/dashboard/admin")).andExpect(status().isOk());
+        mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isOk());
+        // then: 7번의 범위로 서비스에 넘어갔다
+        verify(service).admin(팀장_범위);
+        verify(service).employeeUsage(팀장_범위);
+    }
+
+    // 시스템 관리자는 인사관리자를 포함하는 역할이라 함께 통과하고, 둘 다 범위 제한이 없다
+    @Test
+    void 인사관리자와_시스템_관리자는_전체를_본다() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자 또는 시스템 관리자로 로그인
             authenticate(Set.of(role), 1L);
-            // when & then: 전사 대시보드 요청은 200
+            // when & then: 회사 현황·직원별 사용 모두 200
             mvc.perform(get("/api/dashboard/admin")).andExpect(status().isOk());
-        }
-        // then: 두 번 모두 서비스까지 갔다
-        verify(service, times(2)).admin();
-    }
-
-    // 직원별 사용은 직원 한 명 한 명의 연차를 보여 주므로 전사 대시보드와 같은 권한이어야 한다
-    @Test
-    void 직원별_사용은_인사관리자와_시스템_관리자만_본다() throws Exception {
-        for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
-            // given: 직원 또는 팀장으로 로그인
-            authenticate(Set.of(role), 7L);
-            // when & then: 403
-            mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isForbidden());
-        }
-        for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
-            // given: 인사관리자 또는 시스템 관리자로 로그인
-            authenticate(Set.of(role), 1L);
-            // when & then: 200
             mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isOk());
         }
-        // then: 관리자 두 번만 서비스까지 갔다
-        verify(service, times(2)).employeeUsage();
+        // then: 두 번 모두 전체 범위로 서비스까지 갔다
+        verify(service, times(2)).admin(ReportScope.ALL);
+        verify(service, times(2)).employeeUsage(ReportScope.ALL);
     }
 
     // 주어진 역할 중 가장 높은 역할, 주어진 ID 의 직원으로 로그인 상태를 만든다(시스템 관리자면 시스템 계정)

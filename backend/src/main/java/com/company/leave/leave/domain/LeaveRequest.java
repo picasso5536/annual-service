@@ -2,6 +2,7 @@ package com.company.leave.leave.domain;
 
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.policy.domain.SpecialRuleDayBasis;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -17,6 +18,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 
@@ -68,10 +70,22 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "special_rule_days")
     private BigDecimal specialRuleDays;
 
+    /** 신청 당시 규정의 일수 기준(달력일 기준이면 days 가 주말·공휴일을 포함한 달력일 수). 규정 없이 낸 신청은 null */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "special_rule_day_basis", length = 20)
+    private SpecialRuleDayBasis specialRuleDayBasis;
+
     /** 종일 단위 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정). 그 외 null. */
     @Enumerated(EnumType.STRING)
     @Column(name = "half_day_part", length = 2)
     private HalfDayPart halfDayPart;
+
+    /** 시간차의 시각(V21, 2026-10-23). 끝은 점심시간을 지나면 그만큼 늦다. 예전 시간차와 다른 단위는 null. */
+    @Column(name = "start_time")
+    private LocalTime startTime;
+
+    @Column(name = "end_time")
+    private LocalTime endTime;
 
     @Column(name = "applied_year", nullable = false)
     private int appliedYear;
@@ -119,6 +133,13 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;
 
+    /**
+     * 묶음 신청(떨어진 날짜를 한 번에 신청)이면 그 묶음의 첫 신청 ID(첫 신청은 자기 ID), 아니면 null.
+     * 이 건의 메일은 모두 묶음 메일의 대화에 붙는다(V23).
+     */
+    @Column(name = "batch_root_id")
+    private Long batchRootId;
+
     protected LeaveRequest() {
     }
 
@@ -134,6 +155,11 @@ public class LeaveRequest extends BaseTimeEntity {
         this.appliedYear = appliedYear;
         this.reason = reason;
         this.status = LeaveRequestStatus.PENDING;
+    }
+
+    /** 묶음 신청에 넣는다(저장해 ID 가 생긴 뒤). rootId 는 묶음의 첫 신청 ID. */
+    public void joinBatch(Long rootId) {
+        this.batchRootId = rootId;
     }
 
     public void approve(Employee approver, Instant when) {
@@ -185,16 +211,41 @@ public class LeaveRequest extends BaseTimeEntity {
         this.nextPeriodDeductedDays = nextPeriodDeductedDays != null ? nextPeriodDeductedDays : BigDecimal.ZERO;
     }
 
-    /** 경조사 규정 연결(신청 당시 이름·일수를 함께 기록). */
+    /** 경조사 규정 연결(신청 당시 이름·일수를 함께 기록). 근무일 기준 규정. */
     public void attachSpecialRule(Long ruleId, String ruleName, BigDecimal ruleDays) {
+        attachSpecialRule(ruleId, ruleName, ruleDays, SpecialRuleDayBasis.WORKDAYS);
+    }
+
+    /** 경조사 규정 연결(신청 당시 이름·일수·일수 기준을 함께 기록). */
+    public void attachSpecialRule(Long ruleId, String ruleName, BigDecimal ruleDays, SpecialRuleDayBasis dayBasis) {
         this.specialRuleId = ruleId;
         this.specialRuleName = ruleName;
         this.specialRuleDays = ruleDays;
+        this.specialRuleDayBasis = dayBasis;
+    }
+
+    /**
+     * 달력일 기준 규정으로 낸 종일 신청인지: days 가 기간의 모든 날(주말·공휴일 포함)이다.
+     * 반일 규정 반차는 기준과 상관없이 0.5일이라 아니다.
+     */
+    public boolean countsCalendarDays() {
+        return specialRuleDayBasis == SpecialRuleDayBasis.CALENDAR_DAYS && getPortion() == DayPortion.FULL;
     }
 
     /** 종일 단위 종류를 오전·오후 반차로 신청(0.5일 경조사 규정). */
     public void markHalfDay(HalfDayPart part) {
         this.halfDayPart = part;
+    }
+
+    /** 시간차의 시각을 정한다(신청·등록 때 한 번). */
+    public void markTime(LocalTime start, LocalTime end) {
+        this.startTime = start;
+        this.endTime = end;
+    }
+
+    /** 시간차 시각 "10:00~12:00"(시각이 없으면 null). */
+    public String timeRange() {
+        return startTime != null && endTime != null ? startTime + "~" + endTime : null;
     }
 
     /** 이 신청의 실제 단위: 종일 종류를 반차로 신청했으면 HALF, 아니면 휴가 종류의 단위. */

@@ -5,6 +5,7 @@ import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.policy.domain.LeavePolicy;
 import com.company.leave.policy.domain.SpecialLeaveRule;
+import com.company.leave.policy.domain.SpecialRuleDayBasis;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -51,12 +52,13 @@ public final class LeaveTypeDtos {
                     t.isPaid(), t.getPortion(), t.isHalfDay(), t.getAnnualDeductionMode(), t.isDeductFromAnnual(),
                     t.isRequiresAnnualExhausted(), t.isAllowedDuringBlackout(), t.isHiddenFromCoworkers(), t.getColorHex(), t.getSortOrder(), t.isActive(),
                     policy.allows(t.getPortion()),
-                    rules.stream().map(r -> new SpecialRuleOption(r.getId(), r.getName(), r.getDays())).toList());
+                    rules.stream().map(r -> new SpecialRuleOption(r.getId(), r.getName(), r.getDays(),
+                            r.getDayBasis())).toList());
         }
     }
 
-    /** 신청 화면 선택지용 경조사 규정. days 는 근무일 기준 최대 일수. */
-    public record SpecialRuleOption(Long id, String name, BigDecimal days) {
+    /** 신청 화면 선택지용 경조사 규정. days 는 dayBasis(근무일·달력일) 기준 최대 일수. */
+    public record SpecialRuleOption(Long id, String name, BigDecimal days, SpecialRuleDayBasis dayBasis) {
     }
 
     /**

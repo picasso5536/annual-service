@@ -5,6 +5,7 @@ import com.company.leave.leave.domain.LeaveType;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -53,6 +54,11 @@ public class WorkdayCalculator {
                 yield portion.unitDays().multiply(BigDecimal.valueOf(hours));
             }
         };
+    }
+
+    /** 기간의 달력일 수(주말·공휴일 포함, 양 끝 포함). 달력일 기준 경조사 규정의 일수. */
+    public int countCalendarDays(LocalDate start, LocalDate end) {
+        return (int) ChronoUnit.DAYS.between(start, end) + 1;
     }
 
     /** 기간 내 실제 근무일 수 (반차 여부와 무관, 겹침/경고 판단용). */

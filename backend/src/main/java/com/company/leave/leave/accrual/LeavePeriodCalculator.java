@@ -143,6 +143,15 @@ public class LeavePeriodCalculator {
     public BigDecimal nextPeriodDeduction(LocalDate hireDate, int appliedYear, LeaveType type,
                                           LocalDate start, LocalDate end, Set<LocalDate> holidays,
                                           Integer hours, LeavePolicy policy) {
+        return nextPeriodDeduction(hireDate, appliedYear, type, start, end, holidays, hours, policy, false);
+    }
+
+    /**
+     * @param calendarDays 달력일 기준 경조사 규정이면 true: 기산일부터의 주말·공휴일도 센다
+     */
+    public BigDecimal nextPeriodDeduction(LocalDate hireDate, int appliedYear, LeaveType type,
+                                          LocalDate start, LocalDate end, Set<LocalDate> holidays,
+                                          Integer hours, LeavePolicy policy, boolean calendarDays) {
         if (!type.isDeductFromAnnual() || type.isPartialDay()) {
             return BigDecimal.ZERO;
         }
@@ -151,7 +160,9 @@ public class LeavePeriodCalculator {
             return BigDecimal.ZERO;
         }
         LocalDate from = start.isAfter(nextStart) ? start : nextStart;
-        BigDecimal days = workdayCalculator.computeLeaveDays(from, end, type, holidays, hours);
+        BigDecimal days = calendarDays
+                ? BigDecimal.valueOf(workdayCalculator.countCalendarDays(from, end))
+                : workdayCalculator.computeLeaveDays(from, end, type, holidays, hours);
         return workdayCalculator.deductionFor(type, days);
     }
 

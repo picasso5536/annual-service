@@ -125,6 +125,22 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "grant_run_time", nullable = false)
     private LocalTime grantRunTime = DEFAULT_GRANT_RUN_TIME;
 
+    // 근무 시간(V21): 반차·시간차 시각 계산 기준. 값의 순서 규칙은 WorkHours
+    @Column(name = "work_start_time", nullable = false)
+    private LocalTime workStartTime = WorkHours.DEFAULT.workStart();
+
+    @Column(name = "lunch_start_time", nullable = false)
+    private LocalTime lunchStartTime = WorkHours.DEFAULT.lunchStart();
+
+    @Column(name = "lunch_end_time", nullable = false)
+    private LocalTime lunchEndTime = WorkHours.DEFAULT.lunchEnd();
+
+    @Column(name = "work_end_time", nullable = false)
+    private LocalTime workEndTime = WorkHours.DEFAULT.workEnd();
+
+    @Column(name = "half_day_split_time", nullable = false)
+    private LocalTime halfDaySplitTime = WorkHours.DEFAULT.halfDaySplit();
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -176,6 +192,23 @@ public class LeavePolicy extends BaseTimeEntity {
         if (time != null) {
             this.grantRunTime = time.truncatedTo(ChronoUnit.MINUTES);
         }
+    }
+
+    /** 근무 시간(반차·시간차 시각 기준). */
+    public WorkHours workHours() {
+        return new WorkHours(workStartTime, lunchStartTime, lunchEndTime, workEndTime, halfDaySplitTime);
+    }
+
+    /** 근무 시간 변경(분 단위로 자른다). null 이면 그대로 둔다. 순서 검사는 {@link WorkHours} 를 만들 때 끝났다. */
+    public void changeWorkHours(WorkHours hours) {
+        if (hours == null) {
+            return;
+        }
+        this.workStartTime = hours.workStart().truncatedTo(ChronoUnit.MINUTES);
+        this.lunchStartTime = hours.lunchStart().truncatedTo(ChronoUnit.MINUTES);
+        this.lunchEndTime = hours.lunchEnd().truncatedTo(ChronoUnit.MINUTES);
+        this.workEndTime = hours.workEnd().truncatedTo(ChronoUnit.MINUTES);
+        this.halfDaySplitTime = hours.halfDaySplit().truncatedTo(ChronoUnit.MINUTES);
     }
 
     /** 금지 기간 등록 시 기존 휴가 처리 방식 변경. null 이면 그대로 둔다. */

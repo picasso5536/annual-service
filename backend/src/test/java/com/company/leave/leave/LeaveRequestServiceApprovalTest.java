@@ -1112,17 +1112,18 @@ class LeaveRequestServiceApprovalTest {
         }
 
         // 강제 등록 메일(821ab4e, d27ed71): 대상자에게 등록을 알리고 담당 팀장은 참조, 표에는 참조 줄 없이 "대상자" 칸.
+        // 지난 날짜라 등록 전용 문구다(2026-10-23 사용자 답변, 오늘 이후 등록 문구는 LeaveMailTemplatesTest).
         @Test
         void 강제_등록하면_신청자에게_등록_메일을_보내며_담당_팀장을_참조로_건다() {
             // when: 인사관리자가 파트원의 지난 화요일 휴가를 등록
             service.register(인사관리자.getId(), 등록서(파트원, PAST_TUE));
 
-            // then: 신청자에게 한 통(참조 파트장), 대화의 첫 메일(신청자 Message-ID), 등록 문구와 대상자 표시
+            // then: 신청자에게 한 통(참조 파트장), 대화의 첫 메일(신청자 Message-ID), 지난 날짜 등록 문구와 대상자 표시
             assertThat(보낸_메일()).singleElement().satisfies(m -> {
                 assertThat(m.to()).containsExactly(파트원_메일);
                 assertThat(m.cc()).containsExactly(파트장_메일);
                 assertThat(m.messageId()).endsWith(".applicant@company.com>");
-                assertThat(m.text()).contains("직원11님이 직원13님의 휴가를 등록했습니다")
+                assertThat(m.text()).contains("직원11님이 직원13님의 지난 날짜 휴가를 등록했습니다")
                         .contains("수신자: 직원13").doesNotContain("참조:").contains("대상자: 직원13");
             });
         }

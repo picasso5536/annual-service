@@ -34,7 +34,7 @@ import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
-import { approverText, formatDays, formatLeaveAmount, formatSpecialRule } from "@/lib/leaveFormat";
+import { approverText, formatDays, formatLeaveAmount, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
 import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import { LeaveRequestFields, useLeaveRequestForm } from "./LeaveRequestForm";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
@@ -216,7 +216,7 @@ export default function MyLeavesPage() {
                         />
                         {r.leaveTypeName}
                         {r.specialRuleName && (
-                          <span className="text-xs text-muted-foreground">{formatSpecialRule(r)}</span>
+                          <span className="text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
                         )}
                       </span>
                     </TableCell>

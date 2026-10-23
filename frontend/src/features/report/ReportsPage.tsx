@@ -4,10 +4,11 @@ import { REPORT_TABS, sectionOf } from "@/lib/pageSections";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CompanyStatusTab from "./CompanyStatusTab";
 import { useQuery } from "@tanstack/react-query";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet, Info } from "lucide-react";
 import { reportApi } from "@/api/dashboard";
 import { downloadFile } from "@/lib/download";
 import { isValidYear } from "@/lib/dateFormat";
+import { scopedTree } from "@/lib/departmentTree";
 import { departmentApi } from "@/api/departments";
 import { employeeApi } from "@/api/employees";
 import DepartmentPersonPicker, { applyDepartmentChange, type PickerPerson } from "@/components/DepartmentPersonPicker";
@@ -39,7 +40,15 @@ export default function ReportsPage() {
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
   const [employeeIds, setEmployeeIds] = useState<Set<number>>(new Set());
 
-  const { data: tree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
+  // 팀장은 맡은 팀(하위 포함)만 본다(2026-10-23). 범위는 서버가 정하고 강제하며, 화면은 트리를 줄이고 안내만 한다.
+  // 사용자 목록은 서버가 팀장에게 맡은 팀 사람만 돌려준다
+  const { data: scope } = useQuery({ queryKey: ["reports", "scope"], queryFn: reportApi.scope });
+  const limited = scope != null && !scope.all;
+  const { data: fullTree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
+  const tree = useMemo(
+    () => (limited ? scopedTree(fullTree, new Set(scope.departmentIds)) : fullTree),
+    [fullTree, limited, scope],
+  );
   const { data: employeePage } = useQuery({
     queryKey: ["employees", "report-picker"],
     queryFn: () => employeeApi.search({ size: ALL_EMPLOYEES }),
@@ -101,7 +110,14 @@ export default function ReportsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">리포트</h1>
-        <p className="text-sm text-muted-foreground">회사 연차 사용 현황을 보고, 연차현황표를 엑셀로 내려받습니다.</p>
+        <p className="text-sm text-muted-foreground">
+          {limited ? "맡은 팀의" : "회사"} 연차 사용 현황을 보고, 연차현황표를 엑셀로 내려받습니다.
+        </p>
+        {limited && (
+          <p className="mt-2 flex items-center gap-1.5 text-sm text-primary">
+            <Info className="h-4 w-4" /> 맡은 팀(하위 부서 포함)만 보입니다.
+          </p>
+        )}
       </div>
 
       {/* 탭은 주소(?tab=status)와 맞춘다: 상단 위치 표시가 지금 탭을 보여 준다. 기본은 연차현황표 */}
@@ -114,7 +130,7 @@ export default function ReportsPage() {
           ))}
         </TabsList>
         <TabsContent value="status">
-          <CompanyStatusTab />
+          <CompanyStatusTab limited={limited} />
         </TabsContent>
         {/* 엑셀 탭은 다른 탭에 다녀와도 고른 부서·사용자가 남게 숨기기만 한다 */}
         <TabsContent value="excel" forceMount className="data-[state=inactive]:hidden">
@@ -125,7 +141,7 @@ export default function ReportsPage() {
               </CardTitle>
               <CardDescription>
                 선택한 연도의 연차현황표(부서별 직원, 부여·사용·남은 연차, 사용한 날짜)를 엑셀로 출력합니다. 부서나
-                사용자를 고르면 그 대상만, 아무것도 고르지 않으면 전체를 출력합니다.
+                사용자를 고르면 그 대상만, 아무것도 고르지 않으면 {limited ? "맡은 팀 전체" : "전체"}를 출력합니다.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -158,7 +174,9 @@ export default function ReportsPage() {
                 </Button>
                 <span className="text-sm text-muted-foreground">
                   {nothingChosen
-                    ? "전체 직원을 출력합니다."
+                    ? limited
+                      ? "맡은 팀 직원 전체를 출력합니다."
+                      : "전체 직원을 출력합니다."
                     : emptyDepartments
                       ? "출력할 사용자가 없습니다. 사용자를 체크해 주세요."
                       : `사용자 ${employeeIds.size}명을 출력합니다.`}

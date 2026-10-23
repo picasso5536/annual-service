@@ -5,15 +5,21 @@ import com.company.leave.employee.mailcc.MailCcService;
 import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveRequest;
+import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.mail.AccountMailProperties;
 import com.company.leave.mail.LeaveCcMail;
 import com.company.leave.mail.LeaveMail;
 import com.company.leave.mail.LeaveMailTemplates;
+import com.company.leave.mail.LeaveMailTemplates.CcEvent;
 import com.company.leave.mail.LeaveMailTemplates.Handler;
 import com.company.leave.mail.LeaveMailTemplates.Info;
 import com.company.leave.mail.MailLayout;
 import com.company.leave.notification.NotificationService;
+import java.math.BigDecimal;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -33,6 +40,8 @@ import org.springframework.stereotype.Component;
  * <p>승인·직접 등록·강제 취소·취소 요청 승인 결과는 담당 팀장이 아닌 사람이 처리하면 신청자에게 한 통을 보내며
  * 담당 팀장을 참조(CC)로 건다. 담당 팀장 본인이 처리했거나 담당 팀장이 없으면 신청자에게만 간다(lead == null).
  * 앱 알림은 지금처럼 신청자·팀장에게 따로 간다.
+ * <p>묶음 신청(떨어진 날짜를 한 번에 신청)은 알림은 건마다, 신청 메일은 묶음 한 통({@link BatchMail})이고, 건마다 나중에
+ * 오는 메일은 묶음 대화에 답장으로 붙는다(신청 건의 batch_root_id 로 묶음의 다른 건을 읽어 제목·Message-ID 를 맞춘다).
  */
 @Component
 public class LeaveMessenger {
@@ -42,29 +51,105 @@ public class LeaveMessenger {
     private final AccountMailProperties mailProperties;
     /** 휴가 메일 참조(개인 설정). 없으면(단위 테스트) 참조 안내를 보내지 않는다 */
     private final MailCcService mailCc;
+    /** 묶음 신청의 다른 건 조회(묶음 대화 제목·Message-ID). 없으면(단위 테스트) 묶음이어도 건마다 대화로 보낸다 */
+    private final LeaveRequestRepository requestRepository;
 
     public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
                           AccountMailProperties mailProperties) {
-        this(notificationService, eventPublisher, mailProperties, null);
+        this(notificationService, eventPublisher, mailProperties, null, null);
+    }
+
+    public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
+                          AccountMailProperties mailProperties, MailCcService mailCc) {
+        this(notificationService, eventPublisher, mailProperties, mailCc, null);
     }
 
     @Autowired
     public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
-                          AccountMailProperties mailProperties, MailCcService mailCc) {
+                          AccountMailProperties mailProperties, MailCcService mailCc,
+                          LeaveRequestRepository requestRepository) {
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
         this.mailProperties = mailProperties;
         this.mailCc = mailCc;
+        this.requestRepository = requestRepository;
+    }
+
+    /**
+     * 묶음 신청(떨어진 날짜를 한 번에 신청) 한 번의 메일 모음. 앱 알림은 건마다 바로 보내고, 메일은 여기 모았다가
+     * {@link #sendBatch} 에서 신청자·결재자에게 묶음 한 통씩 보낸다(2026-10-23 사용자 답변). 결재함에는 건마다 따로 보인다.
+     */
+    public static final class BatchMail {
+        private Long rootId;
+        private final List<LeaveRequest> submitted = new ArrayList<>();
+        private final List<LeaveRequest> autoApproved = new ArrayList<>();
+        private Collection<Employee> approvers = List.of();
+        private Handler by;
+        private String setting;
+
+        /** 이 건이 들어갈 묶음의 첫 신청 ID. 처음 부르면 그 건이 첫 신청이다(저장해 ID 가 생긴 뒤 부른다). */
+        public Long rootIdFor(LeaveRequest r) {
+            if (rootId == null) {
+                rootId = r.getId();
+            }
+            return rootId;
+        }
     }
 
     /** 신청 접수: 신청자에게 접수 안내, 결재자에게 결재 요청. */
     public void submitted(LeaveRequest r, List<Employee> approvers, String route) {
+        submitted(r, approvers, route, null);
+    }
+
+    /** 묶음 신청이면(batch) 알림만 보내고 메일은 {@link #sendBatch} 로 미룬다. */
+    public void submitted(LeaveRequest r, List<Employee> approvers, String route, BatchMail batch) {
+        if (batch != null) {
+            notify(r.getEmployee(), "LEAVE_SUBMITTED", "휴가 신청이 접수되었습니다.", summary(r) + " · " + route,
+                    "/my-leaves");
+            notifyAll(approvers, "LEAVE_REQUESTED", "새 휴가 결재 요청", withApplicant(r), "/approvals");
+            batch.submitted.add(r);
+            batch.approvers = approvers;
+            return;
+        }
         Info info = info(r);
         deliver(List.of(r.getEmployee()), "LEAVE_SUBMITTED", "휴가 신청이 접수되었습니다.",
                 summary(r) + " · " + route, "/my-leaves",
                 LeaveMailTemplates.submitted(info, domain(), baseUrl()));
         deliver(approvers, "LEAVE_REQUESTED", "새 휴가 결재 요청", withApplicant(r), "/approvals",
                 LeaveMailTemplates.approvalRequest(info, domain(), baseUrl()));
+    }
+
+    /**
+     * 묶음 신청의 메일을 보낸다: 결재 대기 건은 신청자에게 접수 안내·결재자에게 결재 요청 한 통씩, 자동 승인된 건은 신청자에게
+     * 승인 안내·결재자에게 자동 승인 안내·참조 안내 한 통씩. 보통은 둘 중 하나뿐이다(자동 승인은 묶음 전체에 같은 설정이 걸린다).
+     * 둘 다 있으면(승인 검사에 일부만 걸린 드문 경우) 대화마다 앞 메일이 첫 메일, 뒤 메일은 그 답장이다.
+     */
+    public void sendBatch(BatchMail batch) {
+        List<LeaveRequest> all = new ArrayList<>(batch.submitted);
+        all.addAll(batch.autoApproved);
+        if (all.isEmpty()) {
+            return;
+        }
+        all.sort(Comparator.comparing(LeaveRequest::getStartDate));
+        LeaveMailTemplates.Batch thread = batchOf(all);
+        Employee applicant = all.get(0).getEmployee();
+        boolean first = true;
+        if (!batch.submitted.isEmpty()) {
+            Info info = batchInfo(batch.submitted, thread);
+            mailWithLeadCc(applicant, null, LeaveMailTemplates.batchSubmitted(info, domain(), baseUrl(), true));
+            mailEach(batch.approvers, e -> LeaveMailTemplates.batchApprovalRequest(info, domain(), baseUrl(), true));
+            first = false;
+        }
+        if (!batch.autoApproved.isEmpty()) {
+            Info info = batchInfo(batch.autoApproved, thread);
+            mailWithLeadCc(applicant, null,
+                    LeaveMailTemplates.batchAutoApproved(info, domain(), baseUrl(), batch.by, batch.setting, first));
+            boolean approverFirst = first;
+            mailEach(batch.approvers, e -> LeaveMailTemplates.batchAutoApprovedInfo(info, domain(), baseUrl(),
+                    batch.by, batch.setting, approverFirst));
+            Employee decider = deciderOf(batch.approvers);
+            ccNotice(batch.autoApproved.get(0), info, CcEvent.APPROVED, decider, decider, batch.by, batch.setting);
+        }
     }
 
     /** 승인: 신청자, 담당 팀장(결재한 사람이 아니면)은 참조. */
@@ -75,7 +160,7 @@ public class LeaveMessenger {
         notify(lead, "LEAVE_APPROVED_INFO", "팀원 휴가 승인",
                 r.getEmployee().getName() + "님의 " + summary(r) + " · " + by.title() + " 승인", "/calendar");
         mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.approved(info(r), domain(), baseUrl(), by));
-        ccNotice(r, false, lead, approver, by, null);
+        ccNotice(r, CcEvent.APPROVED, lead, approver, by, null);
     }
 
     /** 반려: 신청자. */
@@ -132,7 +217,7 @@ public class LeaveMessenger {
                 summary(r) + " · " + by.title(), "/my-leaves");
         notify(lead, "LEAVE_CANCELLED_INFO", "팀원 휴가 취소", cancelledInfo(r, by), "/calendar");
         mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.cancelApproved(info(r), domain(), baseUrl(), by));
-        ccNotice(r, true, lead, approver, by, null);
+        ccNotice(r, CcEvent.CANCELLED, lead, approver, by, null);
     }
 
     /** 취소 요청 반려: 신청자. */
@@ -151,7 +236,7 @@ public class LeaveMessenger {
         Handler by = handler(actor);
         deliver(java.util.Collections.singletonList(lead), "LEAVE_CANCELLED_INFO", "팀원 휴가 취소", cancelledInfo(r, by),
                 "/calendar", LeaveMailTemplates.leadCancelledInfo(info(r), domain(), baseUrl(), by));
-        ccNotice(r, true, lead, actor, by, null);
+        ccNotice(r, CcEvent.CANCELLED, lead, actor, by, null);
     }
 
     /** 인사관리자 강제 취소: 신청자, 담당 팀장은 참조. */
@@ -164,7 +249,7 @@ public class LeaveMessenger {
                 r.getEmployee().getName() + "님의 " + summary(r) + " · " + by.title() + "에 의해 강제 취소", "/calendar");
         mailWithLeadCc(r.getEmployee(), lead,
                 LeaveMailTemplates.forceCancelled(info(r), domain(), baseUrl(), by, reason));
-        ccNotice(r, true, lead, hr, by, null);
+        ccNotice(r, CcEvent.CANCELLED, lead, hr, by, null);
     }
 
     /**
@@ -183,18 +268,28 @@ public class LeaveMessenger {
                 "/calendar");
         mailWithLeadCc(r.getEmployee(), lead,
                 LeaveMailTemplates.blackoutCancelled(info(r), domain(), baseUrl(), by, period, reason, canReapply));
-        ccNotice(r, true, lead, actor, by, null);
+        ccNotice(r, CcEvent.CANCELLED, lead, actor, by, null);
     }
 
     /** 인사관리자 강제 등록(바로 승인): 신청자, 담당 팀장은 참조. */
     public void registered(LeaveRequest r, Employee hr, Employee lead) {
+        registered(r, hr, lead, false);
+    }
+
+    /**
+     * @param past 시작일이 오늘 이전(지난 날짜 등록). 승인 안내 대신 등록 전용 메일을 보내고, 참조 안내도 "등록"으로 쓴다
+     *             (2026-10-23 사용자 답변)
+     */
+    public void registered(LeaveRequest r, Employee hr, Employee lead, boolean past) {
         Handler by = handler(hr);
         notify(r.getEmployee(), "LEAVE_REGISTERED", "휴가가 등록되었습니다.",
                 summary(r) + " · " + by.title() + " 등록", "/my-leaves");
         notify(lead, "LEAVE_APPROVED_INFO", "팀원 휴가 등록",
                 r.getEmployee().getName() + "님의 " + summary(r) + " · " + by.title() + " 등록", "/calendar");
-        mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.registered(info(r), domain(), baseUrl(), by));
-        ccNotice(r, false, lead, hr, by, null);
+        mailWithLeadCc(r.getEmployee(), lead, past
+                ? LeaveMailTemplates.registeredPast(info(r), domain(), baseUrl(), by)
+                : LeaveMailTemplates.registered(info(r), domain(), baseUrl(), by));
+        ccNotice(r, past ? CcEvent.REGISTERED : CcEvent.APPROVED, lead, hr, by, null);
     }
 
     /**
@@ -202,7 +297,15 @@ public class LeaveMessenger {
      * 부른다. 신청자가 고른 사람(없으면 재직자 전원)에게 숨은 참조 한 통. 결과 메일을 이미 받는 담당 팀장과 처리한 사람은 뺀다.
      * "동료에게 종류 숨기기" 종류는 고르지 않아 전원에게 갈 때만 "휴가"로 쓴다(직접 고른 사람에게는 그대로).
      */
-    private void ccNotice(LeaveRequest r, boolean cancelled, Employee lead, Employee actor, Handler by,
+    private void ccNotice(LeaveRequest r, CcEvent event, Employee lead, Employee actor, Handler by,
+                          String autoSetting) {
+        if (mailCc != null) {
+            ccNotice(r, info(r), event, lead, actor, by, autoSetting);
+        }
+    }
+
+    /** @param info 안내할 휴가(묶음 신청이면 여러 건을 담은 정보), r 은 그 첫 건(신청자·종류·캘린더 날짜) */
+    private void ccNotice(LeaveRequest r, Info info, CcEvent event, Employee lead, Employee actor, Handler by,
                           String autoSetting) {
         if (mailCc == null) {
             return;
@@ -218,13 +321,11 @@ public class LeaveMessenger {
         if (recipients.people().isEmpty()) {
             return;
         }
-        Info info = info(r);
         if (!recipients.chosen() && r.getLeaveType().isHiddenFromCoworkers()) {
-            info = new Info(info.requestId(), info.createdEpochMillis(), info.applicantName(), info.departmentName(),
-                    LeaveMailTemplates.HIDDEN_LEAVE_LABEL, info.period(), info.amount(), null);
+            info = info.withLeaveLabel(LeaveMailTemplates.HIDDEN_LEAVE_LABEL);
         }
         // 누가 처리했는지(처리자 줄)와 자동 승인이면 따른 설정도 함께 알린다(2026-10-21 사용자 요청)
-        LeaveMailTemplates.Mail mail = LeaveMailTemplates.ccNotice(info, cancelled, recipients.chosen(),
+        LeaveMailTemplates.Mail mail = LeaveMailTemplates.ccNotice(info, event, recipients.chosen(),
                 r.getStartDate().toString(), baseUrl(), by, autoSetting);
         eventPublisher.publishEvent(new LeaveCcMail(recipients.people().stream().map(Employee::getEmail).toList(),
                 mail.subject(), mail.content().text(), mail.content().html()));
@@ -238,15 +339,34 @@ public class LeaveMessenger {
      * @param setting 따른 설정 이름("홍길동 팀장 설정" 등)
      */
     public void autoApproved(LeaveRequest r, Handler by, String setting, Collection<Employee> approvers) {
-        Info info = info(r);
+        autoApproved(r, by, setting, approvers, null, true);
+    }
+
+    /**
+     * @param batch    묶음 신청이면 알림만 보내고 메일은 {@link #sendBatch} 로 미룬다
+     * @param atSubmit 신청과 함께 승인(이 메일이 대화의 첫 메일). 스위치를 켤 때·기동 때 처리한 결재 대기 건은 접수 메일이 이미
+     *                 첫 메일이라 답장으로 보낸다(같은 Message-ID 를 두 번 쓰면 받는 쪽이 뒤 메일을 버릴 수 있다)
+     */
+    public void autoApproved(LeaveRequest r, Handler by, String setting, Collection<Employee> approvers,
+                             BatchMail batch, boolean atSubmit) {
         notify(r.getEmployee(), "LEAVE_APPROVED", "휴가가 승인되었습니다.",
                 summary(r) + " · 자동 승인(" + setting + ")", "/my-leaves");
-        mailWithLeadCc(r.getEmployee(), null, LeaveMailTemplates.autoApproved(info, domain(), baseUrl(), by, setting));
-        deliver(approvers, "LEAVE_APPROVED_INFO", "팀원 휴가 자동 승인",
-                withApplicant(r) + " · 자동 승인(" + setting + ")", "/calendar",
-                LeaveMailTemplates.autoApprovedInfo(info, domain(), baseUrl(), by, setting));
+        String infoMessage = withApplicant(r) + " · 자동 승인(" + setting + ")";
+        if (batch != null) {
+            notifyAll(approvers, "LEAVE_APPROVED_INFO", "팀원 휴가 자동 승인", infoMessage, "/calendar");
+            batch.autoApproved.add(r);
+            batch.approvers = approvers;
+            batch.by = by;
+            batch.setting = setting;
+            return;
+        }
+        Info info = info(r);
+        mailWithLeadCc(r.getEmployee(), null,
+                LeaveMailTemplates.autoApproved(info, domain(), baseUrl(), by, setting, atSubmit));
+        deliver(approvers, "LEAVE_APPROVED_INFO", "팀원 휴가 자동 승인", infoMessage, "/calendar",
+                LeaveMailTemplates.autoApprovedInfo(info, domain(), baseUrl(), by, setting, atSubmit));
         Employee decider = deciderOf(approvers);
-        ccNotice(r, false, decider, decider, by, setting);
+        ccNotice(r, CcEvent.APPROVED, decider, decider, by, setting);
     }
 
     /**
@@ -284,7 +404,7 @@ public class LeaveMessenger {
                         + ") 사용이 취소되었습니다. · 취소 자동 승인(" + setting + ")", "/calendar",
                 LeaveMailTemplates.autoCancelledInfo(info, domain(), baseUrl(), by, setting, r.getCancelReason()));
         Employee decider = deciderOf(approvers);
-        ccNotice(r, true, decider, decider, by, setting);
+        ccNotice(r, CcEvent.CANCELLED, decider, decider, by, setting);
     }
 
     // --- 공통 ---
@@ -311,20 +431,31 @@ public class LeaveMessenger {
     /** 받는 사람마다 내용이 다른 메일(결재자별 남은 건수 등). */
     private void deliver(Collection<Employee> recipients, String type, String title, String message, String link,
                          Function<Employee, LeaveMailTemplates.Mail> mailFor) {
-        Map<Long, Employee> unique = new LinkedHashMap<>();
-        recipients.stream().filter(Objects::nonNull).forEach(e -> unique.putIfAbsent(e.getId(), e));
-        if (unique.isEmpty()) {
-            return;
-        }
-        unique.values().forEach(e -> notificationService.notify(e.getId(), type, title, message, link));
+        notifyAll(recipients, type, title, message, link);
+        mailEach(recipients, mailFor);
+    }
+
+    /** 앱 알림을 받는 사람마다 한 건(같은 사람은 한 번). */
+    private void notifyAll(Collection<Employee> recipients, String type, String title, String message, String link) {
+        unique(recipients).forEach(e -> notificationService.notify(e.getId(), type, title, message, link));
+    }
+
+    /** 메일을 받는 사람마다 한 통(같은 주소는 한 번, 메일을 받을 수 없는 사람은 뺌). 표에 수신자 줄을 넣는다. */
+    private void mailEach(Collection<Employee> recipients, Function<Employee, LeaveMailTemplates.Mail> mailFor) {
         Set<String> sent = new HashSet<>();
-        unique.values().stream()
+        unique(recipients).stream()
                 .filter(LeaveMessenger::mailable)
                 .filter(e -> sent.add(e.getEmail()))
                 .forEach(e -> {
                     LeaveMailTemplates.Mail mail = mailFor.apply(e);
                     publish(List.of(e.getEmail()), List.of(), mail, mail.content().withRecipient(e.getName()));
                 });
+    }
+
+    private static Collection<Employee> unique(Collection<Employee> recipients) {
+        Map<Long, Employee> unique = new LinkedHashMap<>();
+        recipients.stream().filter(Objects::nonNull).forEach(e -> unique.putIfAbsent(e.getId(), e));
+        return unique.values();
     }
 
     /** 앱 알림 한 건(받는 사람이 없으면 생략). */
@@ -370,14 +501,70 @@ public class LeaveMessenger {
                 + by.title();
     }
 
+    /** 한 건의 메일 정보. 묶음 신청의 건이면 묶음 대화(제목·Message-ID)에 붙도록 묶음의 다른 건을 읽는다. */
     private Info info(LeaveRequest r) {
+        LeaveMailTemplates.Batch batch = null;
+        if (r.getBatchRootId() != null && requestRepository != null) {
+            List<LeaveRequest> all = requestRepository.findByBatchRootIdOrderByStartDateAsc(r.getBatchRootId());
+            batch = all.isEmpty() ? null : batchOf(all);
+        }
+        return info(r, batch, period(r), amount(r), 1);
+    }
+
+    private static Info info(LeaveRequest r, LeaveMailTemplates.Batch batch, String period, String amount,
+                             int count) {
         Employee e = r.getEmployee();
         String label = r.getLeaveType().getName()
                 + (r.getSpecialRuleName() != null ? " (" + r.getSpecialRuleName() + ")" : "");
-        long created = r.getCreatedAt() != null ? r.getCreatedAt().toEpochMilli() : 0L;
-        return new Info(r.getId() != null ? r.getId() : 0L, created, e.getName(),
+        return new Info(r.getId() != null ? r.getId() : 0L, createdMillis(r), e.getName(),
                 e.getTeamNames(),
-                label, period(r), amount(r), r.getReason());
+                label, period, amount, r.getReason(), batch, count);
+    }
+
+    /**
+     * 묶음 신청 메일 한 통에 담을 건들(시작일순)의 정보: 날짜 목록("10/10, 10/14")·합계·건수. 한 건이면 평소 기간 표기.
+     * 묶음 신청은 같은 종류·사유이고 하루 단위 종류(반차·시간차)는 묶음 하나만 받아 합계는 일수다.
+     */
+    private static Info batchInfo(List<LeaveRequest> requests, LeaveMailTemplates.Batch batch) {
+        List<LeaveRequest> sorted = requests.stream().sorted(Comparator.comparing(LeaveRequest::getStartDate)).toList();
+        LeaveRequest first = sorted.get(0);
+        if (sorted.size() == 1) {
+            return info(first, batch, period(first), amount(first), 1);
+        }
+        BigDecimal total = sorted.stream().map(LeaveRequest::getDays).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return info(first, batch, dates(sorted), total.stripTrailingZeros().toPlainString() + "일", sorted.size());
+    }
+
+    /** 묶음 대화: 첫 신청(묶음 ID 의 건, 없으면 가장 이른 건)과 묶음 전체 날짜. 제목이 길어지지 않게 날짜는 5개까지. */
+    private static LeaveMailTemplates.Batch batchOf(List<LeaveRequest> all) {
+        Long rootId = all.get(0).getBatchRootId();
+        LeaveRequest root = all.stream().filter(r -> Objects.equals(r.getId(), rootId)).findFirst()
+                .orElse(all.get(0));
+        String dates = all.size() <= SUBJECT_DATES ? dates(all)
+                : dates(all.subList(0, SUBJECT_DATES)) + " 외 " + (all.size() - SUBJECT_DATES) + "건";
+        return new LeaveMailTemplates.Batch(rootId != null ? rootId : 0L, createdMillis(root), dates);
+    }
+
+    /** 묶음 대화 제목에 늘어놓는 날짜 수 */
+    private static final int SUBJECT_DATES = 5;
+
+    private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("M/d");
+    private static final DateTimeFormatter YEAR_MONTH_DAY = DateTimeFormatter.ofPattern("yyyy/M/d");
+
+    /** "10/10, 10/14 ~ 10/15". 연도가 섞이면(12월·1월) 연도를 붙인다. */
+    private static String dates(List<LeaveRequest> requests) {
+        boolean oneYear = requests.stream().map(r -> r.getStartDate().getYear()).distinct().count() == 1
+                && requests.stream().allMatch(r -> r.getEndDate().getYear() == r.getStartDate().getYear());
+        DateTimeFormatter f = oneYear ? MONTH_DAY : YEAR_MONTH_DAY;
+        return requests.stream()
+                .map(r -> r.getStartDate().equals(r.getEndDate())
+                        ? r.getStartDate().format(f)
+                        : r.getStartDate().format(f) + " ~ " + r.getEndDate().format(f))
+                .collect(Collectors.joining(", "));
+    }
+
+    private static long createdMillis(LeaveRequest r) {
+        return r.getCreatedAt() != null ? r.getCreatedAt().toEpochMilli() : 0L;
     }
 
     private static String summary(LeaveRequest r) {
@@ -396,9 +583,15 @@ public class LeaveMessenger {
 
     private static String amount(LeaveRequest r) {
         if (r.getLeaveType().getPortion() == DayPortion.HOURLY) {
-            return WorkdayCalculator.hoursOf(r.getDays()) + "시간";
+            // 시각을 고른 시간차(2026-10-23~)는 "2시간 (10:00~12:00)"
+            return WorkdayCalculator.hoursOf(r.getDays()) + "시간"
+                    + (r.timeRange() != null ? " (" + r.timeRange() + ")" : "");
         }
         String days = r.getDays().stripTrailingZeros().toPlainString() + "일";
+        if (r.countsCalendarDays()) {
+            // 달력일 기준 경조사 규정: 일수에 주말·공휴일이 들어 있다고 알린다
+            return days + ", 주말·공휴일 포함";
+        }
         return r.getHalfDayPart() != null ? days + ", " + r.getHalfDayPart().label() + " 반차" : days;
     }
 

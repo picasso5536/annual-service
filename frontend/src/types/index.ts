@@ -111,10 +111,23 @@ export const LEAVE_STATUS_LABEL: Record<LeaveRequestStatus, string> = {
   CANCELLED: "취소",
 };
 
+/** 경조사 규정의 일수 기준: 근무일(주말·공휴일 제외) / 달력일(주말·공휴일 포함). 서버 SpecialRuleDayBasis */
+export type SpecialRuleDayBasis = "WORKDAYS" | "CALENDAR_DAYS";
+
+export const DAY_BASIS_SHORT_LABEL: Record<SpecialRuleDayBasis, string> = { WORKDAYS: "근무일", CALENDAR_DAYS: "달력일" };
+
+/** 마우스를 올렸을 때 보이는 일수 기준 안내. 서버 SpecialRuleDayBasis.label() 과 같은 문구 */
+export const DAY_BASIS_LABEL: Record<SpecialRuleDayBasis, string> = {
+  WORKDAYS: "근무일 기준(주말·공휴일 제외)",
+  CALENDAR_DAYS: "달력일 기준(주말·공휴일 포함)",
+};
+
 export interface LeaveTypeSpecialRule {
   id: number;
   name: string;
+  /** dayBasis 기준 최대 일수 */
   days: number;
+  dayBasis: SpecialRuleDayBasis;
 }
 
 export type LeavePortion = "FULL" | "HALF" | "HOURLY";
@@ -187,6 +200,8 @@ export interface LeaveRequest {
   portion: LeavePortion;
   /** 시간차만 숫자, 그 외 null */
   hours: number | null;
+  /** 시간차 시각 "10:00~12:00"(시각이 없는 예전 시간차·다른 단위는 null) */
+  timeRange?: string | null;
   /** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정), 그 외 null */
   halfDayPart: HalfDayPart | null;
   /** 승인으로 소멸되는 연차(병가·공가) */
@@ -197,6 +212,8 @@ export interface LeaveRequest {
   /** 경조사 규정으로 신청한 경우의 규정 이름·일수 */
   specialRuleName: string | null;
   specialRuleDays: number | null;
+  /** 신청 당시 규정의 일수 기준(달력일 기준이면 days 가 주말·공휴일 포함). 규정이 없으면 null */
+  specialRuleDayBasis: SpecialRuleDayBasis | null;
   /** 결재함에서만 채워지는 결재자용 경고(예: 팀 최소 보류 인원 부족) */
   approvalWarning?: string | null;
   /** 신청 응답: 결재할 인사관리자가 없는 경우의 안내 */

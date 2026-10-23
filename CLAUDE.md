@@ -75,7 +75,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 **Leave domain (`leave/`)**
 - `LeaveRequestService` is the core: apply, approve, reject, cancel, HR force-register, blackout handling.
 - `plan(...)` is the single validation path. Both the preview (`GET /leave-requests/eligibility`) and the real submit go through it. Change rules there so the preview and submit stay identical.
-  - Same-day overlap rules: cancel-requested leave blocks everything; half days AM+PM only; half + hourly not allowed; hourly total ≤ 1 day.
+  - Same-day overlap rules (2026-10-23): cancel-requested leave blocks everything; half days AM+PM allowed, AM+AM / PM+PM blocked; half + hourly allowed when the hourly time window does not overlap the half-day window; hourly windows must not overlap; total ≤ 1 day.
+  - Hourly leave stores `start_time`/`end_time` (V21). Times come from `policy/domain/WorkHours` (`leave_policy` work hours: AM half = work start~split, PM half = split~work end; an hourly window crossing lunch ends later by the lunch length). Old hourly rows have no times.
 - Multi-date selection: the `/batch` endpoints (leave apply, HR register, eligibility, calendar events, blackouts) take a list of `common/dto/DateSpan` (max 31).
   - Each span becomes its own request or event, so approval and notifications are per span.
   - A batch is all-or-nothing, and errors are prefixed with the failing date.

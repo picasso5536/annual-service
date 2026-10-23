@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import { leaveApi, type ApprovalRoute, type LeaveEligibility, type LeaveRequestCreateMany } from "@/api/leave";
-import { HALF_DAY_LABEL, type HalfDayPart, type LeaveType } from "@/types";
+import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type HalfDayPart, type LeaveType } from "@/types";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
+import TimeSelect from "@/components/TimeSelect";
 import { extractErrorMessage } from "@/api/client";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { spanParam, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
@@ -113,6 +114,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   const [typeId, setTypeIdState] = useState<string>(() => (rememberType ? readLastTypeId() : ""));
   const [reason, setReason] = useState("");
   const [hours, setHours] = useState<string>("");
+  // 시간차 시작 시각 "HH:mm"(2026-10-23). 끝 시각은 서버가 정해 미리보기로 알려 준다
+  const [startTime, setStartTime] = useState<string>("");
   const [forfeitAck, setForfeitAck] = useState(false);
   const [specialRuleId, setSpecialRuleId] = useState<string>("");
   const [halfDayPart, setHalfDayPart] = useState<HalfDayPart | "">("");
@@ -135,7 +138,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   // 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만 신청한다
   const selectedRule = specialRules.find((r) => String(r.id) === specialRuleId);
   const halfDayRule = !!selectedRule && selectedRule.days < 1;
-  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates);
+  const calendarRule = selectedRule?.dayBasis === "CALENDAR_DAYS";
+  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates, calendarRule);
   // 종일이 아닌 종류(반차·시간차)와 반일 규정은 하루만 신청할 수 있다
   const isPartial = (!!selectedType && selectedType.portion !== "FULL") || halfDayRule;
   const isHourly = selectedType?.portion === "HOURLY";
@@ -182,9 +186,11 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   // 시간차는 시간을 고르기 전에도 가장 짧은 1시간으로 미리 물어 날짜 때문에 안 되는 경우(겹침 등)를 바로 알려 준다.
   // 1시간에 안 되면 더 긴 시간도 안 된다. 차감 요약은 시간을 고른 뒤에만 보여 준다.
   const previewHours = isHourly ? Number(hours || "1") : undefined;
+  // 시작 시각을 고르기 전에는 시각 없이 묻고(날짜 겹침만), 고른 뒤에는 반차·다른 시간차와 시각이 겹치는지까지 본다
+  const sentStartTime = isHourly && startTime ? startTime : undefined;
   const previewEnabled = !!selectedType && sendSpans.length > 0 && (!halfDayRule || !!halfDayPart);
   const { data: preview, isFetching: previewLoading } = useQuery({
-    queryKey: ["leavePreview", typeId, spansKey, previewHours, specialRuleId, sentHalfDay],
+    queryKey: ["leavePreview", typeId, spansKey, previewHours, specialRuleId, sentHalfDay, sentStartTime],
     queryFn: () =>
       leaveApi.previewMany({
         leaveTypeId: Number(typeId),
@@ -192,6 +198,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
         hours: previewHours,
         specialRuleId: specialRuleId ? Number(specialRuleId) : undefined,
         halfDayPart: sentHalfDay,
+        startTime: sentStartTime,
       }),
     enabled: previewEnabled,
     placeholderData: (prev) => prev,
@@ -230,6 +237,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
         forfeitAcknowledged: forfeitDays > 0 ? true : undefined,
         specialRuleId: needsRule ? Number(specialRuleId) : undefined,
         halfDayPart: sentHalfDay,
+        startTime: sentStartTime,
       };
       return leaveApi.createMany(body);
     },
@@ -262,7 +270,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     !previewLoading &&
     !!eligibility &&
     !notAllowed &&
-    (!isHourly || !!hours) &&
+    (!isHourly || (!!hours && !!startTime)) &&
     (!needsRule || !!specialRuleId) &&
     (!halfDayRule || !!halfDayPart) &&
     (forfeitDays <= 0 || forfeitAck);
@@ -281,11 +289,15 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     needsRule,
     specialRuleId,
     setSpecialRuleId,
+    selectedRule,
+    calendarRule,
     halfDayRule,
     halfDayPart,
     setHalfDayPart,
     hours,
     setHours,
+    startTime,
+    setStartTime,
     reason,
     setReason,
     eligibility,
@@ -314,12 +326,15 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
     specialRules,
     specialRuleId,
     setSpecialRuleId,
+    selectedRule,
     halfDayRule,
     halfDayPart,
     setHalfDayPart,
     isHourly,
     hours,
     setHours,
+    startTime,
+    setStartTime,
     eligibility,
     notAllowed,
     forfeitDays,
@@ -364,8 +379,9 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
             </SelectTrigger>
             <SelectContent>
               {specialRules.map((r) => (
-                <SelectItem key={r.id} value={String(r.id)}>
-                  {r.name} (최대 {formatDays(r.days)}일)
+                // 마우스를 올리면 일수 기준(근무일·달력일)이 보인다(2026-10-23 사용자 요청)
+                <SelectItem key={r.id} value={String(r.id)} title={DAY_BASIS_LABEL[r.dayBasis]}>
+                  {r.name} ({r.dayBasis === "CALENDAR_DAYS" ? "달력일 " : ""}최대 {formatDays(r.days)}일)
                 </SelectItem>
               ))}
             </SelectContent>
@@ -373,9 +389,9 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
           <p className="text-xs text-muted-foreground">
             {halfDayRule
               ? "반차(0.5일)로 신청합니다. 오전·오후를 골라 주세요."
-              : specialRuleId
-                ? `근무일 기준(주말·공휴일 제외) 최대 ${formatDays(specialRules.find((r) => String(r.id) === specialRuleId)?.days)}일까지 신청할 수 있습니다.`
-                : "근무일 기준(주말·공휴일 제외) 규정 일수까지 신청할 수 있습니다."}
+              : selectedRule
+                ? `${DAY_BASIS_LABEL[selectedRule.dayBasis]} 최대 ${formatDays(selectedRule.days)}일까지 신청할 수 있습니다.`
+                : "규정마다 정한 기준(근무일·달력일)으로 규정 일수까지 신청할 수 있습니다."}
           </p>
         </div>
       )}
@@ -398,10 +414,21 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
           </Select>
         </div>
       )}
+      {isHourly && (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-start-time`}>시작 시각</Label>
+          <TimeSelect id={`${id}-start-time`} value={startTime} onChange={setStartTime} label="시작 시각" />
+          <p className="text-xs text-muted-foreground">
+            {eligibility?.items[0]?.timeRange
+              ? `${eligibility.items[0].timeRange} (점심시간을 지나면 그만큼 늦게 끝납니다)`
+              : "같은 날 반차와 시각이 겹치면 신청할 수 없습니다."}
+          </p>
+        </div>
+      )}
       {notAllowed && eligibility?.reason && (
         <p className="text-sm text-destructive">{eligibility.reason}</p>
       )}
-      {eligibility?.allowed && (!isHourly || !!hours) && <DeductionSummary form={form} />}
+      {eligibility?.allowed && (!isHourly || (!!hours && !!startTime)) && <DeductionSummary form={form} />}
       {forfeitDays > 0 && (
         <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <p>승인되면 남은 연차 {formatDays(forfeitDays)}일이 소멸됩니다(취소 시 복구).</p>
@@ -430,7 +457,7 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
  * 휴가가 기산일을 걸치면 기산일부터의 날짜분은 다음 연차 기간에서 빠진다고 따로 알려 준다.
  */
 function DeductionSummary({ form }: { form: LeaveRequestFormState }) {
-  const { eligibility, selectedType, isPartial } = form;
+  const { eligibility, selectedType, isPartial, calendarRule } = form;
   const items = eligibility?.items ?? [];
   if (items.length === 0 || !selectedType) return null;
   const sum = (pick: (e: LeaveEligibility) => number | null) => items.reduce((s, e) => s + (pick(e) ?? 0), 0);
@@ -446,7 +473,8 @@ function DeductionSummary({ form }: { form: LeaveRequestFormState }) {
   return (
     <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm">
       <p>
-        {!isPartial && <>근무일 {workdays}일 · </>}
+        {/* 달력일 기준 규정이면 서버가 주말·공휴일을 포함한 달력일 수를 준다 */}
+        {!isPartial && (calendarRule ? <>달력일 {workdays}일(주말·공휴일 포함) · </> : <>근무일 {workdays}일 · </>)}
         {deduction > 0 ? `연차 ${formatDays(deduction)}일 차감` : "연차 차감 없음"}
         {items.length > 1 && <span className="text-muted-foreground"> ({items.length}건)</span>}
       </p>

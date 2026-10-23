@@ -18,8 +18,17 @@ import {
   type BlackoutConflictMode,
   type PolicyInput,
   BLACKOUT_CONFLICT_LABEL,
+  type WorkHours,
 } from "@/api/policy";
-import { ANNUAL_DEDUCTION_LABEL, type AnnualDeductionMode, type LeavePortion, type LeaveType } from "@/types";
+import {
+  ANNUAL_DEDUCTION_LABEL,
+  DAY_BASIS_LABEL,
+  DAY_BASIS_SHORT_LABEL,
+  type AnnualDeductionMode,
+  type LeavePortion,
+  type LeaveType,
+  type SpecialRuleDayBasis,
+} from "@/types";
 import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort, type SortValue } from "@/lib/useTableSort";
 import { useServerForm } from "@/lib/useServerForm";
@@ -52,6 +61,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
+import TimeSelect from "@/components/TimeSelect";
 import { useConfirm } from "@/components/ui/confirm";
 import { extractErrorMessage } from "@/api/client";
 import QueryError from "@/components/QueryError";
@@ -59,6 +69,7 @@ import { cn } from "@/lib/utils";
 import HolidayTab from "./HolidayTab";
 import PromotionTab from "./PromotionTab";
 import SpecialRuleEditDialog from "./SpecialRuleEditDialog";
+import DayBasisSelect from "./DayBasisSelect";
 import BlackoutSaveDialog from "./BlackoutSaveDialog";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
@@ -260,6 +271,9 @@ function PolicyTab() {
               checked={form.hourlyEnabled}
               onChange={(v) => set("hourlyEnabled", v)}
             />
+            {(form.halfDayEnabled || form.hourlyEnabled) && form.workHours && (
+              <WorkHoursField value={form.workHours} onChange={(v) => set("workHours", v)} />
+            )}
             <ToggleRow
               label="연차 선사용 허용"
               desc="잔여 연차를 초과해 신청 가능(아래 상한까지)"
@@ -555,6 +569,41 @@ const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"))
  * 연차 부여·소멸 작업을 매일 돌리는 시각(한국 시각, "HH:mm"). 시·분을 고른다(2026-10-21 사용자 결정: cron 화면 아님).
  * 공휴일 동기화·촉진 발송·자동 백업과 같은 시각이면 백업 설정 화면처럼 경고만 한다(저장은 막지 않음).
  */
+/** 근무 시간: 반차 시각(오전 = 출근~경계, 오후 = 경계~퇴근)과 시간차 시각 계산 기준. 순서는 서버가 확인한다 */
+function WorkHoursField({ value, onChange }: { value: WorkHours; onChange: (v: WorkHours) => void }) {
+  const field = (key: keyof WorkHours, label: string) => (
+    <div className="space-y-1">
+      <Label htmlFor={`policy-work-${key}`} className="text-xs">
+        {label}
+      </Label>
+      <TimeSelect
+        id={`policy-work-${key}`}
+        value={value[key]}
+        onChange={(v) => onChange({ ...value, [key]: v })}
+        fromHour={0}
+        toHour={23}
+        label={label}
+      />
+    </div>
+  );
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <p className="text-sm font-medium">근무 시간 (반차·시간차 시각 기준)</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {field("workStart", "출근")}
+        {field("workEnd", "퇴근")}
+        {field("lunchStart", "점심 시작")}
+        {field("lunchEnd", "점심 끝")}
+        {field("halfDaySplit", "오전·오후 반차 경계")}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        오전 반차 {value.workStart}~{value.halfDaySplit}, 오후 반차 {value.halfDaySplit}~{value.workEnd}. 시간차는 점심시간을
+        지나면 그만큼 늦게 끝나고, 같은 날 반차와 시각이 겹치면 신청할 수 없습니다.
+      </p>
+    </div>
+  );
+}
+
 function GrantRunTimeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [hour, minute] = value.split(":");
   const warnings = useQuery({
@@ -1011,6 +1060,8 @@ function SpecialRuleCard({
   const [days, setDays] = useState(1);
   /** 연간 사용 횟수: 비우면 제한 없음 */
   const [limit, setLimit] = useState("");
+  /** 일수 기준: 기본은 근무일(기존 규정과 같음) */
+  const [dayBasis, setDayBasis] = useState<SpecialRuleDayBasis>("WORKDAYS");
   const [editing, setEditing] = useState<SpecialRule | null>(null);
   const limitValue = limit.trim() === "" ? null : Number(limit);
   const limitInvalid = limitValue != null && (!Number.isInteger(limitValue) || limitValue < 1);
@@ -1025,7 +1076,14 @@ function SpecialRuleCard({
   };
   const add = useMutation({
     mutationFn: () =>
-      policyRulesApi.createSpecial({ name, days, leaveTypeCode: typeCode!, sortOrder: 0, annualLimit: limitValue }),
+      policyRulesApi.createSpecial({
+        name,
+        days,
+        leaveTypeCode: typeCode!,
+        sortOrder: 0,
+        annualLimit: limitValue,
+        dayBasis,
+      }),
     onSuccess: () => {
       setName("");
       setLimit("");
@@ -1058,6 +1116,9 @@ function SpecialRuleCard({
             <div className="space-y-1"><Label htmlFor={`${id}-days`} className="text-xs">일수</Label>
               <Input id={`${id}-days`} type="number" step="0.5" className="w-20" value={days} onChange={(e) => setDays(Number(e.target.value))}
                 aria-label={`${typeName} 일수`} /></div>
+            <div className="space-y-1"><Label htmlFor={`${id}-basis`} className="text-xs">일수 기준</Label>
+              <DayBasisSelect id={`${id}-basis`} className="w-24" value={dayBasis} onChange={setDayBasis}
+                ariaLabel={`${typeName} 일수 기준`} /></div>
             <div className="space-y-1"><Label htmlFor={`${id}-limit`} className="text-xs">연간 횟수</Label>
               <Input id={`${id}-limit`} type="number" min={1} className="w-28" value={limit} placeholder="제한 없음"
                 onChange={(e) => setLimit(e.target.value)} aria-label={`${typeName} 연간 횟수`} /></div>
@@ -1066,7 +1127,7 @@ function SpecialRuleCard({
               onClick={async () => {
                 const ok = await confirm({
                   title: `${typeName} '${name}' 규정을 추가할까요?`,
-                  description: `${days}일이 부여되는 규정으로 추가합니다.` +
+                  description: `${DAY_BASIS_LABEL[dayBasis]} ${days}일이 부여되는 규정으로 추가합니다.` +
                     (limitValue != null ? ` 1년(1~12월)에 ${limitValue}회까지 쓸 수 있습니다.` : ""),
                   confirmText: "추가",
                 });
@@ -1079,13 +1140,18 @@ function SpecialRuleCard({
         {limitInvalid && <p className="text-xs text-destructive">연간 횟수는 1 이상의 정수로 입력해 주세요.</p>}
         <RuleTable
           rows={rules.map((r) => {
-            const cells = [r.name, `${r.days}일`, r.annualLimit != null ? `${r.annualLimit}회` : "제한 없음"];
-            const values: SortValue[] = [r.name, r.days, r.annualLimit ?? Number.MAX_SAFE_INTEGER];
+            const basis = DAY_BASIS_LABEL[r.dayBasis];
+            const cells = [r.name, `${r.days}일`, DAY_BASIS_SHORT_LABEL[r.dayBasis],
+              r.annualLimit != null ? `${r.annualLimit}회` : "제한 없음"];
+            const values: SortValue[] = [r.name, r.days, r.dayBasis, r.annualLimit ?? Number.MAX_SAFE_INTEGER];
+            // 사유·일수·기준 칸에 마우스를 올리면 일수 기준 전체 안내가 보인다(2026-10-23 사용자 요청)
+            const titles = [basis, basis, basis, undefined];
             return typeNameOf
-              ? { id: r.id, cells: [typeNameOf(r.leaveTypeCode), ...cells], values: [typeNameOf(r.leaveTypeCode), ...values] }
-              : { id: r.id, cells, values };
+              ? { id: r.id, cells: [typeNameOf(r.leaveTypeCode), ...cells], values: [typeNameOf(r.leaveTypeCode), ...values],
+                  titles: [undefined, ...titles] }
+              : { id: r.id, cells, values, titles };
           })}
-          headers={typeNameOf ? ["종류", "사유", "일수", "연간 횟수"] : [reasonLabel, "일수", "연간 횟수"]}
+          headers={typeNameOf ? ["종류", "사유", "일수", "기준", "연간 횟수"] : [reasonLabel, "일수", "기준", "연간 횟수"]}
           onEdit={(id) => setEditing(rules.find((r) => r.id === id) ?? null)}
           onDelete={async (id) => {
             const ok = await confirm({ title: `${typeName} 규정을 삭제할까요?`, confirmText: "삭제", destructive: true });
@@ -1199,7 +1265,7 @@ function RuleTable({
 }: {
   headers: string[];
   /** values: 열마다 정렬에 쓸 값(숫자·날짜 등). 없으면 화면 글자로 정렬 */
-  rows: { id: number; cells: string[]; values?: SortValue[] }[];
+  rows: { id: number; cells: string[]; values?: SortValue[]; titles?: (string | undefined)[] }[];
   /** 있으면 줄마다 수정 버튼 */
   onEdit?: (id: number) => void;
   onDelete: (id: number) => void;
@@ -1223,7 +1289,7 @@ function RuleTable({
       <TableBody>
         {sorted.length > 0 ? sorted.map((r) => (
           <TableRow key={r.id}>
-            {r.cells.map((c, i) => <TableCell key={i}>{c}</TableCell>)}
+            {r.cells.map((c, i) => <TableCell key={i} title={r.titles?.[i]}>{c}</TableCell>)}
             <TableCell className="text-right">
               {onEdit && (
                 <Button size="icon" variant="ghost" aria-label={`${r.cells.join(" ")} 수정`} onClick={() => onEdit(r.id)}>

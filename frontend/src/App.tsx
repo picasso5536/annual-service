@@ -61,6 +61,8 @@ export default function App() {
         <Route element={<ProtectedRoute roles={["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"]} />}>
           <Route element={<AppLayout />}>
             <Route path="approvals" element={<ApprovalsPage />} />
+            {/* 팀장은 맡은 팀 범위로(서버가 범위를 강제한다) */}
+            <Route path="admin/reports" element={<ReportsPage />} />
           </Route>
         </Route>
 
@@ -69,7 +71,6 @@ export default function App() {
             <Route path="admin/employees" element={<EmployeePage />} />
             <Route path="admin/departments" element={<DepartmentPage />} />
             <Route path="admin/policy" element={<PolicyPage />} />
-            <Route path="admin/reports" element={<ReportsPage />} />
             <Route path="admin/audit" element={<AuditLogPage />} />
           </Route>
         </Route>

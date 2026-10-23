@@ -19,6 +19,9 @@ import java.util.List;
  * Gmail 은 제목과 References 가 맞아야 같은 대화로 묶으므로, 참조로 받은 팀장의 메일함에서도 결재 요청 대화에 이어 붙는다.
  * 첫 메일이 보내지지 않은 대화에 답장하면(예: 팀장이 없어 결재 요청이 인사관리자에게 감) 새 대화처럼 보일 뿐 문제는 없다.
  * 표의 수신자 줄은 받는 사람마다 따로 보낼 때 넣는다({@link Content#withRecipient}).
+ *
+ * <p>묶음 신청(떨어진 날짜를 한 번에 신청, {@link Batch})은 신청 건이 여럿이어도 대화는 묶음 하나에 둘이다. 신청 메일은
+ * 묶음에 한 통이고, 건마다 나중에 오는 메일(승인·반려·취소 등)은 묶음 대화에 답장으로 붙는다. 표에는 그 건의 날짜만 나온다.
  */
 public final class LeaveMailTemplates {
 
@@ -45,12 +48,41 @@ public final class LeaveMailTemplates {
      *
      * @param createdEpochMillis 신청 시각. 신청 번호와 함께 Message-ID 에 넣어 DB 를 초기화해도 대화가 섞이지 않게 한다
      * @param leaveLabel         휴가 구분(경조사 규정 포함, 예: "경조사 휴가 (생일)")
-     * @param period             기간(예: "2026-10-14 ~ 2026-10-15", 하루면 날짜 하나)
-     * @param amount             일수·시간(예: "2일", "0.5일", "2시간")
+     * @param period             기간(예: "2026-10-14 ~ 2026-10-15", 하루면 날짜 하나). 여러 건을 한 통에 담으면 날짜 목록
+     *                           ("10/10, 10/14")
+     * @param amount             일수·시간(예: "2일", "0.5일", "2시간"). 여러 건이면 합계
+     * @param batch              묶음 신청이면 그 대화, 아니면 null
+     * @param count              이 메일이 담은 신청 건수. 2건 이상이면 표에 "날짜·건수·합계" 줄을 쓴다
      */
     public record Info(long requestId, long createdEpochMillis, String applicantName, String departmentName,
-                       String leaveLabel, String period, String amount, String reason) {
+                       String leaveLabel, String period, String amount, String reason, Batch batch, int count) {
+
+        /** 한 건, 묶음 아님. */
+        public Info(long requestId, long createdEpochMillis, String applicantName, String departmentName,
+                    String leaveLabel, String period, String amount, String reason) {
+            this(requestId, createdEpochMillis, applicantName, departmentName, leaveLabel, period, amount, reason,
+                    null, 1);
+        }
+
+        /** 휴가 구분만 바꾼 정보(참조 안내에서 종류를 가릴 때). */
+        public Info withLeaveLabel(String label) {
+            return new Info(requestId, createdEpochMillis, applicantName, departmentName, label, period, amount,
+                    reason, batch, count);
+        }
     }
+
+    /**
+     * 묶음 신청의 대화. 묶음에 속한 신청은 건마다 저장·결재되지만 메일은 모두 이 대화에 붙는다.
+     *
+     * @param rootId                 묶음의 첫 신청 ID
+     * @param rootCreatedEpochMillis 첫 신청 시각(건마다 대화와 같이 Message-ID 에 넣는다)
+     * @param dates                  묶음 전체 날짜("10/10, 10/14"). 대화 제목에 쓴다
+     */
+    public record Batch(long rootId, long rootCreatedEpochMillis, String dates) {
+    }
+
+    /** 참조 안내의 사건 종류: 승인(자동 승인 포함), 인사관리자 등록, 확정 취소. */
+    public enum CcEvent { APPROVED, REGISTERED, CANCELLED }
 
     /** 대화 첫 메일이면 messageId, 답장이면 inReplyTo 와 references(두 대화의 첫 메일 ID)가 채워진다. */
     public record Mail(String subject, Content content, String messageId, String inReplyTo, List<String> references) {
@@ -102,6 +134,18 @@ public final class LeaveMailTemplates {
         Content content = content("휴가 등록 안내",
                 List.of(by.honorific() + "이 " + info.applicantName() + "님의 휴가를 등록했습니다.", DONE),
                 by, info, List.of(), "승인 완료", MY_LEAVES, baseUrl, "/my-leaves");
+        return root(info, Thread.APPLICANT, domain, content);
+    }
+
+    /**
+     * 인사관리자가 지난 날짜 휴가를 등록(시작일이 오늘 이전, 2026-10-23 사용자 답변). 직원은 지난 날짜를 신청할 수 없어
+     * 결재·승인이 아닌 "등록됨"만 알린다. {@link #registered} 처럼 신청자 대화의 첫 메일이다.
+     */
+    public static Mail registeredPast(Info info, String domain, String baseUrl, Handler by) {
+        Content content = content("휴가 등록 안내",
+                List.of(by.honorific() + "이 " + info.applicantName() + "님의 지난 날짜 휴가를 등록했습니다.",
+                        "휴가 내역과 연차 잔여에 반영되었습니다."),
+                "등록한 사람", by, info, List.of(), "등록 완료", MY_LEAVES, baseUrl, "/my-leaves");
         return root(info, Thread.APPLICANT, domain, content);
     }
 
@@ -226,21 +270,40 @@ public final class LeaveMailTemplates {
      * @param setting 따른 설정 이름("홍길동 팀장 설정", 최상위 팀장 본인 신청이면 "경영지원팀 설정")
      */
     public static Mail autoApproved(Info info, String domain, String baseUrl, Handler by, String setting) {
+        return autoApproved(info, domain, baseUrl, by, setting, true);
+    }
+
+    /**
+     * @param atSubmit 신청과 함께 승인되면 true(대화의 첫 메일). 자동 승인을 켤 때 처리한 결재 대기 건은 접수 메일이 이미
+     *                 첫 메일이라 false(답장)
+     */
+    public static Mail autoApproved(Info info, String domain, String baseUrl, Handler by, String setting,
+                                    boolean atSubmit) {
         Content content = content("휴가 승인 안내",
-                List.of(info.applicantName() + "님의 휴가가 자동 승인 설정에 따라 신청과 함께 승인되었습니다.", DONE),
+                List.of(info.applicantName() + (atSubmit
+                        ? "님의 휴가가 자동 승인 설정에 따라 신청과 함께 승인되었습니다."
+                        : "님의 휴가가 자동 승인 설정에 따라 승인되었습니다."), DONE),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 MY_LEAVES, baseUrl, "/my-leaves");
-        return root(info, Thread.APPLICANT, domain, content);
+        return threadMail(info, Thread.APPLICANT, domain, content, atSubmit);
     }
 
     /** 신청 자동 승인: 결재자(결재 요청 대신). 결재자 대화의 첫 메일이다. */
     public static Mail autoApprovedInfo(Info info, String domain, String baseUrl, Handler by, String setting) {
+        return autoApprovedInfo(info, domain, baseUrl, by, setting, true);
+    }
+
+    /** @param atSubmit {@link #autoApproved(Info, String, String, Handler, String, boolean)} 와 같다 */
+    public static Mail autoApprovedInfo(Info info, String domain, String baseUrl, Handler by, String setting,
+                                        boolean atSubmit) {
         Content content = content("휴가 자동 승인 안내",
-                List.of(info.applicantName() + "님이 휴가를 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다.",
+                List.of(atSubmit
+                                ? info.applicantName() + "님이 휴가를 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다."
+                                : info.applicantName() + "님의 결재 대기 휴가가 자동 승인 설정에 따라 승인되었습니다.",
                         "따로 결재할 필요는 없습니다."),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 CALENDAR, baseUrl, "/calendar");
-        return root(info, Thread.APPROVER, domain, content);
+        return threadMail(info, Thread.APPROVER, domain, content, atSubmit);
     }
 
     /** 자동 승인을 켤 때 날짜가 지난 결재 대기 신청을 자동 취소: 신청자. */
@@ -271,6 +334,51 @@ public final class LeaveMailTemplates {
         return reply(info, Thread.APPROVER, domain, content);
     }
 
+    // --- 묶음 신청(떨어진 날짜를 한 번에 신청) ---
+    // 묶음 신청 한 번에 보내는 메일. info 는 이 메일이 담은 건들(날짜 목록·합계·건수), info.batch() 는 묶음 대화.
+    // 한 대화에 처음 보내는 메일(first)이 대화의 첫 메일이고, 같은 대화에 또 보내면(자동 승인이 일부만 된 드문 경우) 답장이다.
+
+    /** 묶음 신청 접수: 신청자. */
+    public static Mail batchSubmitted(Info info, String domain, String baseUrl, boolean first) {
+        Content content = content("휴가 신청 접수 안내",
+                List.of("휴가 신청 " + info.count() + "건이 접수되었습니다.",
+                        "결재는 건마다 따로 처리되며, 처리될 때마다 이 메일에 답장으로 안내됩니다."),
+                null, info, List.of(), "결재 대기", MY_LEAVES, baseUrl, "/my-leaves");
+        return threadMail(info, Thread.APPLICANT, domain, content, first);
+    }
+
+    /** 묶음 신청 결재 요청: 결재자. 결재함에는 건마다 따로 보인다. */
+    public static Mail batchApprovalRequest(Info info, String domain, String baseUrl, boolean first) {
+        Content content = content("휴가 결재 요청",
+                List.of(info.applicantName() + "님이 휴가 " + info.count() + "건을 신청했습니다.",
+                        "결재함에서 건마다 결재를 부탁드립니다."),
+                null, info, List.of(), "결재 대기", APPROVALS, baseUrl, "/approvals");
+        return threadMail(info, Thread.APPROVER, domain, content, first);
+    }
+
+    /** 묶음 신청 자동 승인: 신청자. */
+    public static Mail batchAutoApproved(Info info, String domain, String baseUrl, Handler by, String setting,
+                                         boolean first) {
+        Content content = content("휴가 승인 안내",
+                List.of(info.applicantName() + "님의 휴가 " + info.count()
+                        + "건이 자동 승인 설정에 따라 신청과 함께 승인되었습니다.", DONE),
+                by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
+                MY_LEAVES, baseUrl, "/my-leaves");
+        return threadMail(info, Thread.APPLICANT, domain, content, first);
+    }
+
+    /** 묶음 신청 자동 승인: 결재자(결재 요청 대신). */
+    public static Mail batchAutoApprovedInfo(Info info, String domain, String baseUrl, Handler by, String setting,
+                                             boolean first) {
+        Content content = content("휴가 자동 승인 안내",
+                List.of(info.applicantName() + "님이 휴가 " + info.count()
+                                + "건을 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다.",
+                        "따로 결재할 필요는 없습니다."),
+                by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
+                CALENDAR, baseUrl, "/calendar");
+        return threadMail(info, Thread.APPROVER, domain, content, first);
+    }
+
     // --- 참조 안내(개인 설정 › 휴가 메일 참조) ---
 
     /** 참조 안내에서 종류를 가릴 때 쓰는 이름(동료 캘린더의 가린 표시와 같다) */
@@ -295,9 +403,24 @@ public final class LeaveMailTemplates {
      */
     public static Mail ccNotice(Info info, boolean cancelled, boolean chosen, String startDate, String baseUrl,
                                 Handler by, String autoSetting) {
-        String what = cancelled ? "취소" : "승인";
+        return ccNotice(info, cancelled ? CcEvent.CANCELLED : CcEvent.APPROVED, chosen, startDate, baseUrl, by,
+                autoSetting);
+    }
+
+    /**
+     * @param event 승인·등록·취소. 등록(인사관리자 직접 등록)은 지난 날짜 등록일 때만 "등록"으로 쓰고, 그 밖의 등록은 승인과 같다
+     *              (2026-10-23 사용자 답변: 오늘 이후 직접 등록은 지금 메일 그대로)
+     */
+    public static Mail ccNotice(Info info, CcEvent event, boolean chosen, String startDate, String baseUrl,
+                                Handler by, String autoSetting) {
+        boolean cancelled = event == CcEvent.CANCELLED;
+        String what = switch (event) {
+            case CANCELLED -> "취소";
+            case REGISTERED -> "등록";
+            case APPROVED -> "승인";
+        };
         String headline = cancelled ? info.applicantName() + "님의 승인된 휴가가 취소되었습니다."
-                : info.applicantName() + "님의 휴가가 승인되었습니다.";
+                : info.applicantName() + "님의 휴가가 " + what + "되었습니다.";
         // 전 직원에게 보낼 때는 "참조를 고르지 않아…" 같은 설명을 넣지 않는다(2026-10-20 사용자)
         List<String> intro = chosen
                 ? List.of(headline, info.applicantName() + "님의 일정이 변경되었습니다. 일정을 확인해주세요.")
@@ -305,12 +428,12 @@ public final class LeaveMailTemplates {
         List<Row> rows = new ArrayList<>(List.of(
                 Row.of("대상자", info.applicantName()),
                 Row.of("소속", info.departmentName() != null ? info.departmentName() : "-"),
-                Row.of("휴가 구분", info.leaveLabel()),
-                Row.of("휴가 기간", info.period() + " (" + info.amount() + ")")));
+                Row.of("휴가 구분", info.leaveLabel())));
+        rows.addAll(periodRows(info));
         if (autoSetting != null) {
             rows.add(Row.of("결재 방식", (cancelled ? "취소 자동 승인 (" : "자동 승인 (") + autoSetting + ")"));
         }
-        rows.add(Row.strong("처리 상태", cancelled ? "취소 완료" : "승인 완료"));
+        rows.add(Row.strong("처리 상태", what + " 완료"));
         // 결과 메일과 같이 처리자는 표 맨 위 줄
         List<Row> head = by != null ? List.of(Row.of("처리자", by.display())) : List.of();
         Content content = new Content("휴가 " + what + " 안내", intro, head, rows, CALENDAR,
@@ -331,13 +454,20 @@ public final class LeaveMailTemplates {
      * 각자의 기존 대화에 붙는다. 예: "[연차관리] 휴가 - 홍길동 연차 2026-10-14"
      */
     public static String rootSubject(Info info) {
-        return PREFIX + "휴가 - " + info.applicantName() + " " + info.leaveLabel() + " " + info.period();
+        // 묶음이면 묶음 전체 날짜: 묶음 메일과 건마다의 답장이 같은 제목이어야 Gmail 이 한 대화로 묶는다
+        String when = info.batch() != null ? info.batch().dates() : info.period();
+        return PREFIX + "휴가 - " + info.applicantName() + " " + info.leaveLabel() + " " + when;
     }
 
-    /** 대화의 첫 메일 Message-ID: &lt;leave-{신청번호}-{신청시각}.{대화}@{도메인}&gt; */
+    /**
+     * 대화의 첫 메일 Message-ID: &lt;leave-{신청번호}-{신청시각}.{대화}@{도메인}&gt;.
+     * 묶음 신청이면 &lt;leave-batch-{첫 신청 번호}-{첫 신청 시각}.{대화}@{도메인}&gt;.
+     */
     public static String threadId(Info info, Thread thread, String domain) {
-        return "<leave-" + info.requestId() + "-" + info.createdEpochMillis() + "."
-                + thread.name().toLowerCase() + "@" + domain + ">";
+        String key = info.batch() != null
+                ? "batch-" + info.batch().rootId() + "-" + info.batch().rootCreatedEpochMillis()
+                : info.requestId() + "-" + info.createdEpochMillis();
+        return "<leave-" + key + "." + thread.name().toLowerCase() + "@" + domain + ">";
     }
 
     /** 보내는 주소의 도메인(Message-ID 용). 없으면 annual-leave.local */
@@ -363,16 +493,36 @@ public final class LeaveMailTemplates {
      */
     private static Content content(String title, List<String> intro, Handler by, Info info, List<Row> extra,
                                    String status, String linkLabel, String baseUrl, String path) {
+        return content(title, intro, "처리자", by, info, extra, status, linkLabel, baseUrl, path);
+    }
+
+    /** @param byLabel 처리한 사람 줄의 이름(보통 "처리자", 지난 날짜 등록은 "등록한 사람") */
+    private static Content content(String title, List<String> intro, String byLabel, Handler by, Info info,
+                                   List<Row> extra, String status, String linkLabel, String baseUrl, String path) {
         List<Row> rows = new ArrayList<>();
         rows.add(Row.of("대상자", info.applicantName()));
         rows.add(Row.of("소속", info.departmentName() != null ? info.departmentName() : "-"));
         rows.add(Row.of("휴가 구분", info.leaveLabel()));
-        rows.add(Row.of("휴가 기간", info.period() + " (" + info.amount() + ")"));
+        rows.addAll(periodRows(info));
         rows.add(Row.of("신청 사유", orNone(info.reason())));
         rows.addAll(extra);
         rows.add(Row.strong("처리 상태", status));
-        List<Row> head = by != null ? List.of(Row.of("처리자", by.display())) : List.of();
+        List<Row> head = by != null ? List.of(Row.of(byLabel, by.display())) : List.of();
         return new Content(title, intro, head, rows, linkLabel, MailLayout.url(baseUrl, path));
+    }
+
+    /** 한 건이면 "휴가 기간 | 2026-10-14 (1일)", 여러 건이면 "날짜 | 10/10, 10/14", "건수 | 2건", "합계 | 2일". */
+    private static List<Row> periodRows(Info info) {
+        if (info.count() <= 1) {
+            return List.of(Row.of("휴가 기간", info.period() + " (" + info.amount() + ")"));
+        }
+        return List.of(Row.of("날짜", info.period()), Row.of("건수", info.count() + "건"),
+                Row.of("합계", info.amount()));
+    }
+
+    /** 묶음 메일: 그 대화에 처음 보내면 대화의 첫 메일, 아니면 답장. */
+    private static Mail threadMail(Info info, Thread thread, String domain, Content content, boolean first) {
+        return first ? root(info, thread, domain, content) : reply(info, thread, domain, content);
     }
 
     private static Mail root(Info info, Thread thread, String domain, Content content) {

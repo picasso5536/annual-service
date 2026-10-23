@@ -15,6 +15,8 @@ export interface LeaveRequestCreate {
   specialRuleId?: number;
   /** 0.5일 경조사 규정(예: 생일)이면 필수인 오전·오후 */
   halfDayPart?: HalfDayPart;
+  /** 시간차의 시작 시각 "HH:mm"(시간차면 필수). 끝 시각은 서버가 정한다(점심시간을 지나면 그만큼 늦게) */
+  startTime?: string;
 }
 
 /** 인사관리자·시스템 관리자의 강제 등록: 바로 승인 상태로 등록(지난 날짜 가능, 시작일은 근무일만) */
@@ -32,6 +34,8 @@ export interface LeaveRegister {
   halfDayPart?: HalfDayPart;
   /** 경조사 규정의 연간 사용 횟수나 당겨쓰기 상한을 넘는 등록임을 확인함(넘을 때 서버가 확인을 요구) */
   limitAcknowledged?: boolean;
+  /** 시간차의 시작 시각 "HH:mm"(시간차면 필수) */
+  startTime?: string;
 }
 
 export interface LeaveEligibility {
@@ -52,6 +56,8 @@ export interface LeaveEligibility {
   periodEnd: string | null;
   /** 미리보기: 차감 중 다음 연차 기간(periodEnd 다음 날부터)에서 뺄 몫 */
   nextPeriodDeduction: number | null;
+  /** 미리보기: 시간차 시각 "11:00~14:00"(시작 시각을 보냈을 때만) */
+  timeRange: string | null;
 }
 
 /** 달력에서 여러 날짜를 골라 신청: 이어진 묶음마다 신청 한 건(하나라도 걸리면 아무것도 신청하지 않음) */
@@ -71,6 +77,8 @@ export interface LeaveManyPreviewParams {
   hours?: number;
   specialRuleId?: number;
   halfDayPart?: HalfDayPart;
+  /** 시간차 시작 시각 "HH:mm"(비우면 시각 검사 없이 미리보기) */
+  startTime?: string;
 }
 
 export interface LeavePreviewParams {

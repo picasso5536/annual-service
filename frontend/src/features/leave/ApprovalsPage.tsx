@@ -39,7 +39,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
 import type { LeaveRequest } from "@/types";
-import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, REASON_MAX } from "@/lib/leaveFormat";
+import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, specialRuleTitle, REASON_MAX } from "@/lib/leaveFormat";
 import { formatDateTime } from "@/lib/dateFormat";
 import LeaveListTab from "./LeaveListTab";
 import LeaveRegisterDialog from "./LeaveRegisterDialog";
@@ -207,7 +207,7 @@ export default function ApprovalsPage() {
                               </span>
                             </span>
                             {r.specialRuleName && (
-                              <span className="text-xs text-muted-foreground">{formatSpecialRule(r)}</span>
+                              <span className="text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
                             )}
                             {r.ownRequest && (
                               <Badge variant="warning" title="결재자 본인의 신청입니다(자가 승인)">
@@ -439,7 +439,7 @@ function RequestDetails({ r }: { r: LeaveRequest }) {
             <span className="inline-block h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: r.leaveTypeColor }} />
             {r.leaveTypeName}
           </span>
-          {r.specialRuleName && <span className="text-xs text-muted-foreground">{formatSpecialRule(r)}</span>}
+          {r.specialRuleName && <span className="text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>}
         </dd>
         <dt className="text-muted-foreground">기간</dt>
         <dd>{r.startDate === r.endDate ? r.startDate : `${r.startDate} ~ ${r.endDate}`}</dd>
