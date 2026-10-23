@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { approverText, formatLeaveAmount, formatPeriodSplit, formatSpecialRule } from "@/lib/leaveFormat";
+import { approverText, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
 import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import DepartmentFilter from "@/components/DepartmentFilter";
 import QueryError from "@/components/QueryError";
@@ -242,7 +242,7 @@ export default function LeaveListTab() {
                         />
                         {r.leaveTypeName}
                         {r.specialRuleName && (
-                          <span className="text-xs text-muted-foreground">{formatSpecialRule(r)}</span>
+                          <span className="text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
                         )}
                       </span>
                     </TableCell>

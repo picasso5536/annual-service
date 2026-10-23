@@ -266,7 +266,8 @@ public class LeaveReportService {
             List<LocalDate> dates = new ArrayList<>();
             if (portion == DayPortion.FULL) {
                 for (LocalDate d = req.getStartDate(); !d.isAfter(req.getEndDate()); d = d.plusDays(1)) {
-                    if (workdayCalculator.isWorkday(d, holidays)) {
+                    // 달력일 기준 경조사 규정 휴가는 주말·공휴일도 사용일이다(차감도 그 날 수로 했다)
+                    if (req.countsCalendarDays() || workdayCalculator.isWorkday(d, holidays)) {
                         dates.add(d);
                     }
                 }
@@ -371,8 +372,10 @@ public class LeaveReportService {
             row.getCell(FIRST_COL).setCellValue(n + 1);
             row.getCell(FIRST_COL + 1).setCellValue(req.getEmployee().getName());
             row.getCell(FIRST_COL + 2).setCellValue(teamPath(req.getEmployee()));
+            // 달력일 기준 규정은 일수가 주말·공휴일을 포함하므로 규정 칸에 기준을 적는다(근무일 기준은 예전처럼 이름만)
             row.getCell(FIRST_COL + 3).setCellValue(req.getSpecialRuleName()
-                    + (req.getHalfDayPart() != null ? " · " + (req.getHalfDayPart() == HalfDayPart.AM ? "오전" : "오후") + " 반차" : ""));
+                    + (req.getHalfDayPart() != null ? " · " + (req.getHalfDayPart() == HalfDayPart.AM ? "오전" : "오후") + " 반차" : "")
+                    + (req.countsCalendarDays() ? " · 달력일 기준" : ""));
             row.getCell(FIRST_COL + 6).setCellValue(req.getStartDate().equals(req.getEndDate())
                     ? req.getStartDate().toString() : req.getStartDate() + " ~ " + req.getEndDate());
             row.getCell(FIRST_COL + 9).setCellValue(req.getDays().doubleValue());

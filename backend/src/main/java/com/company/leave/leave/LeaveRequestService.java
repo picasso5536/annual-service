@@ -180,7 +180,8 @@ public class LeaveRequestService {
         request.assignPeriods(plan.appliedYear(), plan.nextPeriodDeduction());
         SpecialLeaveRule specialRule = plan.specialRule();
         if (specialRule != null) {
-            request.attachSpecialRule(specialRule.getId(), specialRule.getName(), specialRule.getDays());
+            request.attachSpecialRule(specialRule.getId(), specialRule.getName(), specialRule.getDays(),
+                    specialRule.getDayBasis());
         }
         request.markHalfDay(plan.halfDay());
         markTime(request, plan);
@@ -231,7 +232,8 @@ public class LeaveRequestService {
         request.assignPeriods(plan.appliedYear(), plan.nextPeriodDeduction());
         SpecialLeaveRule specialRule = plan.specialRule();
         if (specialRule != null) {
-            request.attachSpecialRule(specialRule.getId(), specialRule.getName(), specialRule.getDays());
+            request.attachSpecialRule(specialRule.getId(), specialRule.getName(), specialRule.getDays(),
+                    specialRule.getDayBasis());
         }
         request.markHalfDay(plan.halfDay());
         markTime(request, plan);
@@ -254,8 +256,8 @@ public class LeaveRequestService {
     /**
      * 신청 검증·계산 결과. 신청 생성과 미리보기가 같은 계산({@link #plan})을 써서 화면 안내와 실제 처리가 어긋나지 않게 한다.
      *
-     * @param days        기록 일수(종일=근무일 수, 반차 0.5 …)
-     * @param workdays    기간 내 근무일 수(주말·공휴일 제외)
+     * @param days        기록 일수(종일=근무일 수, 달력일 기준 경조사 규정이면 달력일 수, 반차 0.5 …)
+     * @param workdays    기간 내 근무일 수(주말·공휴일 제외). 달력일 기준 경조사 규정이면 달력일 수
      * @param deduction   연차 차감액(비차감 종류는 0)
      * @param appliedYear 시작일이 속한 연차 기간
      * @param nextPeriodDeduction 차감액 중 다음 연차 기간에서 뺄 몫(기산일을 걸친 휴가)
@@ -309,14 +311,21 @@ public class LeaveRequestService {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
                     "시작일이 주말 또는 공휴일입니다. 근무일부터 신청해 주세요.");
         }
-        BigDecimal days = workdayCalculator.computeLeaveDays(start, end, portion, holidays, hours);
+        // 미리보기에서 아직 규정을 고르지 않았으면 규정 검사를 건너뛴다(null)
+        List<SpecialLeaveRule> rules = preview && specialRuleId == null ? null : leaveTypeService.specialRulesOf(type);
+        // 달력일 기준 규정을 고른 종일 신청은 기간의 주말·공휴일도 일수로 센다(반일 규정 반차는 그대로 0.5일)
+        boolean calendarDays = portion == DayPortion.FULL && rules != null && rules.stream()
+                .anyMatch(r -> r.getId().equals(specialRuleId) && r.isCalendarDays());
+        BigDecimal days = calendarDays
+                ? BigDecimal.valueOf(workdayCalculator.countCalendarDays(start, end))
+                : workdayCalculator.computeLeaveDays(start, end, portion, holidays, hours);
         if (days.signum() <= 0) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, "신청 기간에 근무일이 없습니다.");
         }
 
-        SpecialLeaveRule specialRule = preview && specialRuleId == null
+        SpecialLeaveRule specialRule = rules == null
                 ? null
-                : resolveSpecialRule(type, specialRuleId, days, halfDayPart);
+                : resolveSpecialRule(type, rules, specialRuleId, days, halfDayPart);
         String limitWarning = specialRule == null ? null : checkAnnualLimit(employee, specialRule, start, forced);
 
         validateNoOverlap(requestRepository.findActiveOverlapping(employeeId, start, end), portion,
@@ -337,7 +346,7 @@ public class LeaveRequestService {
         // 실제 차감액 = 근무일수 × 휴가유형 deductDays (반차는 deductDays, 비차감 유형은 0)
         BigDecimal deduction = workdayCalculator.deductionFor(type, days);
         BigDecimal nextPart = periods.nextPeriodDeduction(employee.getHireDate(), appliedYear, type, start, end,
-                holidays, hours, policy);
+                holidays, hours, policy, calendarDays);
         BigDecimal currentPart = deduction.subtract(nextPart);
 
         if (type.isDeductFromAnnual()) {
@@ -360,7 +369,7 @@ public class LeaveRequestService {
                 limitWarning = limitWarning == null ? overLimit : limitWarning + "\n" + overLimit;
             }
         }
-        int workdays = workdayCalculator.countWorkdays(start, end, holidays);
+        int workdays = calendarDays ? days.intValue() : workdayCalculator.countWorkdays(start, end, holidays);
         return new Plan(days, workdays, deduction, appliedYear, nextPart, specialRule, forfeit, halfDayPart,
                 limitWarning, time);
     }
@@ -1679,14 +1688,16 @@ public class LeaveRequestService {
 
     /**
      * 경조사 규정 확인. 종류에 규정이 연결돼 있으면 하나를 골라야 하고,
-     * 신청 근무일 수(주말·공휴일 제외)가 규정 일수를 넘을 수 없다. 연간 사용 횟수는 {@link #checkAnnualLimit}.
+     * 신청 일수가 규정 일수를 넘을 수 없다. 일수는 규정의 기준대로 센다: 근무일 기준(주말·공휴일 제외) 또는
+     * 달력일 기준(주말·공휴일 포함). 연간 사용 횟수는 {@link #checkAnnualLimit}.
      * 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만, 오전·오후 반차는 그런 규정에서만 신청할 수 있다.
      *
+     * @param rules 이 종류에 연결된 규정({@link LeaveTypeService#specialRulesOf})
+     * @param days  규정 기준으로 센 신청 일수
      * @return 고른 규정(규정이 없는 종류면 null)
      */
-    private SpecialLeaveRule resolveSpecialRule(LeaveType type, Long specialRuleId, BigDecimal workdays,
-                                                HalfDayPart halfDayPart) {
-        List<SpecialLeaveRule> rules = leaveTypeService.specialRulesOf(type);
+    private SpecialLeaveRule resolveSpecialRule(LeaveType type, List<SpecialLeaveRule> rules, Long specialRuleId,
+                                                BigDecimal days, HalfDayPart halfDayPart) {
         if (rules.isEmpty()) {
             if (specialRuleId != null) {
                 throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_INVALID,
@@ -1715,10 +1726,10 @@ public class LeaveRequestService {
                     "오전·오후 반차는 1일 미만 규정에서만 신청할 수 있습니다. (" + rule.getName() + " "
                             + plain(rule.getDays()) + "일)");
         }
-        if (workdays.compareTo(rule.getDays()) > 0) {
+        if (days.compareTo(rule.getDays()) > 0) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_EXCEEDED,
-                    rule.getName() + "은(는) 근무일 기준 최대 " + plain(rule.getDays()) + "일까지 신청할 수 있습니다. (신청 "
-                            + plain(workdays) + "일)");
+                    rule.getName() + "은(는) " + rule.getDayBasis().shortLabel() + " 기준 최대 " + plain(rule.getDays())
+                            + "일까지 신청할 수 있습니다. (신청 " + plain(days) + "일)");
         }
         return rule;
     }

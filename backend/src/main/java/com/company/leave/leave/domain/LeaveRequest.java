@@ -2,6 +2,7 @@ package com.company.leave.leave.domain;
 
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.policy.domain.SpecialRuleDayBasis;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -68,6 +69,11 @@ public class LeaveRequest extends BaseTimeEntity {
 
     @Column(name = "special_rule_days")
     private BigDecimal specialRuleDays;
+
+    /** 신청 당시 규정의 일수 기준(달력일 기준이면 days 가 주말·공휴일을 포함한 달력일 수). 규정 없이 낸 신청은 null */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "special_rule_day_basis", length = 20)
+    private SpecialRuleDayBasis specialRuleDayBasis;
 
     /** 종일 단위 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정). 그 외 null. */
     @Enumerated(EnumType.STRING)
@@ -193,11 +199,25 @@ public class LeaveRequest extends BaseTimeEntity {
         this.nextPeriodDeductedDays = nextPeriodDeductedDays != null ? nextPeriodDeductedDays : BigDecimal.ZERO;
     }
 
-    /** 경조사 규정 연결(신청 당시 이름·일수를 함께 기록). */
+    /** 경조사 규정 연결(신청 당시 이름·일수를 함께 기록). 근무일 기준 규정. */
     public void attachSpecialRule(Long ruleId, String ruleName, BigDecimal ruleDays) {
+        attachSpecialRule(ruleId, ruleName, ruleDays, SpecialRuleDayBasis.WORKDAYS);
+    }
+
+    /** 경조사 규정 연결(신청 당시 이름·일수·일수 기준을 함께 기록). */
+    public void attachSpecialRule(Long ruleId, String ruleName, BigDecimal ruleDays, SpecialRuleDayBasis dayBasis) {
         this.specialRuleId = ruleId;
         this.specialRuleName = ruleName;
         this.specialRuleDays = ruleDays;
+        this.specialRuleDayBasis = dayBasis;
+    }
+
+    /**
+     * 달력일 기준 규정으로 낸 종일 신청인지: days 가 기간의 모든 날(주말·공휴일 포함)이다.
+     * 반일 규정 반차는 기준과 상관없이 0.5일이라 아니다.
+     */
+    public boolean countsCalendarDays() {
+        return specialRuleDayBasis == SpecialRuleDayBasis.CALENDAR_DAYS && getPortion() == DayPortion.FULL;
     }
 
     /** 종일 단위 종류를 오전·오후 반차로 신청(0.5일 경조사 규정). */

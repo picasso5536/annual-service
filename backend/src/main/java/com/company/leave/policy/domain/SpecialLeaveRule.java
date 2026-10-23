@@ -2,6 +2,8 @@ package com.company.leave.policy.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -39,6 +41,11 @@ public class SpecialLeaveRule {
     @Column(name = "annual_limit")
     private Integer annualLimit;
 
+    /** 규정 일수를 세는 기준(근무일·달력일). 기본은 근무일 기준 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "day_basis", nullable = false, length = 20)
+    private SpecialRuleDayBasis dayBasis = SpecialRuleDayBasis.WORKDAYS;
+
     protected SpecialLeaveRule() {
     }
 
@@ -47,18 +54,35 @@ public class SpecialLeaveRule {
     }
 
     public SpecialLeaveRule(String name, BigDecimal days, String leaveTypeCode, int sortOrder, Integer annualLimit) {
-        this.name = name;
-        this.days = days;
-        this.leaveTypeCode = leaveTypeCode;
-        this.sortOrder = sortOrder;
-        this.annualLimit = annualLimit;
+        this(name, days, leaveTypeCode, sortOrder, annualLimit, SpecialRuleDayBasis.WORKDAYS);
     }
 
-    public void update(String name, BigDecimal days, String leaveTypeCode, int sortOrder, Integer annualLimit) {
+    /** @param dayBasis null 이면 근무일 기준 */
+    public SpecialLeaveRule(String name, BigDecimal days, String leaveTypeCode, int sortOrder, Integer annualLimit,
+                            SpecialRuleDayBasis dayBasis) {
         this.name = name;
         this.days = days;
         this.leaveTypeCode = leaveTypeCode;
         this.sortOrder = sortOrder;
         this.annualLimit = annualLimit;
+        this.dayBasis = dayBasis != null ? dayBasis : SpecialRuleDayBasis.WORKDAYS;
+    }
+
+    /** @param dayBasis null 이면 지금 기준 그대로 */
+    public void update(String name, BigDecimal days, String leaveTypeCode, int sortOrder, Integer annualLimit,
+                       SpecialRuleDayBasis dayBasis) {
+        this.name = name;
+        this.days = days;
+        this.leaveTypeCode = leaveTypeCode;
+        this.sortOrder = sortOrder;
+        this.annualLimit = annualLimit;
+        if (dayBasis != null) {
+            this.dayBasis = dayBasis;
+        }
+    }
+
+    /** 달력일 기준(주말·공휴일도 센다) 규정인지 */
+    public boolean isCalendarDays() {
+        return dayBasis == SpecialRuleDayBasis.CALENDAR_DAYS;
     }
 }

@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import { leaveApi, type ApprovalRoute, type LeaveEligibility, type LeaveRequestCreateMany } from "@/api/leave";
-import { HALF_DAY_LABEL, type HalfDayPart, type LeaveType } from "@/types";
+import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type HalfDayPart, type LeaveType } from "@/types";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -138,7 +138,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   // 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만 신청한다
   const selectedRule = specialRules.find((r) => String(r.id) === specialRuleId);
   const halfDayRule = !!selectedRule && selectedRule.days < 1;
-  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates);
+  const calendarRule = selectedRule?.dayBasis === "CALENDAR_DAYS";
+  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates, calendarRule);
   // 종일이 아닌 종류(반차·시간차)와 반일 규정은 하루만 신청할 수 있다
   const isPartial = (!!selectedType && selectedType.portion !== "FULL") || halfDayRule;
   const isHourly = selectedType?.portion === "HOURLY";
@@ -288,6 +289,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     needsRule,
     specialRuleId,
     setSpecialRuleId,
+    selectedRule,
+    calendarRule,
     halfDayRule,
     halfDayPart,
     setHalfDayPart,
@@ -323,6 +326,7 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
     specialRules,
     specialRuleId,
     setSpecialRuleId,
+    selectedRule,
     halfDayRule,
     halfDayPart,
     setHalfDayPart,
@@ -375,8 +379,9 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
             </SelectTrigger>
             <SelectContent>
               {specialRules.map((r) => (
-                <SelectItem key={r.id} value={String(r.id)}>
-                  {r.name} (최대 {formatDays(r.days)}일)
+                // 마우스를 올리면 일수 기준(근무일·달력일)이 보인다(2026-10-23 사용자 요청)
+                <SelectItem key={r.id} value={String(r.id)} title={DAY_BASIS_LABEL[r.dayBasis]}>
+                  {r.name} ({r.dayBasis === "CALENDAR_DAYS" ? "달력일 " : ""}최대 {formatDays(r.days)}일)
                 </SelectItem>
               ))}
             </SelectContent>
@@ -384,9 +389,9 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
           <p className="text-xs text-muted-foreground">
             {halfDayRule
               ? "반차(0.5일)로 신청합니다. 오전·오후를 골라 주세요."
-              : specialRuleId
-                ? `근무일 기준(주말·공휴일 제외) 최대 ${formatDays(specialRules.find((r) => String(r.id) === specialRuleId)?.days)}일까지 신청할 수 있습니다.`
-                : "근무일 기준(주말·공휴일 제외) 규정 일수까지 신청할 수 있습니다."}
+              : selectedRule
+                ? `${DAY_BASIS_LABEL[selectedRule.dayBasis]} 최대 ${formatDays(selectedRule.days)}일까지 신청할 수 있습니다.`
+                : "규정마다 정한 기준(근무일·달력일)으로 규정 일수까지 신청할 수 있습니다."}
           </p>
         </div>
       )}
@@ -452,7 +457,7 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
  * 휴가가 기산일을 걸치면 기산일부터의 날짜분은 다음 연차 기간에서 빠진다고 따로 알려 준다.
  */
 function DeductionSummary({ form }: { form: LeaveRequestFormState }) {
-  const { eligibility, selectedType, isPartial } = form;
+  const { eligibility, selectedType, isPartial, calendarRule } = form;
   const items = eligibility?.items ?? [];
   if (items.length === 0 || !selectedType) return null;
   const sum = (pick: (e: LeaveEligibility) => number | null) => items.reduce((s, e) => s + (pick(e) ?? 0), 0);
@@ -468,7 +473,8 @@ function DeductionSummary({ form }: { form: LeaveRequestFormState }) {
   return (
     <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm">
       <p>
-        {!isPartial && <>근무일 {workdays}일 · </>}
+        {/* 달력일 기준 규정이면 서버가 주말·공휴일을 포함한 달력일 수를 준다 */}
+        {!isPartial && (calendarRule ? <>달력일 {workdays}일(주말·공휴일 포함) · </> : <>근무일 {workdays}일 · </>)}
         {deduction > 0 ? `연차 ${formatDays(deduction)}일 차감` : "연차 차감 없음"}
         {items.length > 1 && <span className="text-muted-foreground"> ({items.length}건)</span>}
       </p>

@@ -1,6 +1,6 @@
 import { api, unwrap } from "./client";
 import { spanParam, type DateSpan } from "@/lib/dateSpans";
-import type { AnnualDeductionMode, LeavePortion, LeaveRequestStatus, LeaveType } from "@/types";
+import type { AnnualDeductionMode, LeavePortion, LeaveRequestStatus, LeaveType, SpecialRuleDayBasis } from "@/types";
 
 export type GrantBasis = "HIRE_DATE" | "FISCAL_YEAR";
 
@@ -102,6 +102,8 @@ export interface SpecialRule {
   sortOrder: number;
   /** 연간 사용 횟수(1~12월, 휴가 시작일 기준). null 이면 제한 없음. 예: 생일 반차 1회 */
   annualLimit: number | null;
+  /** 일수 기준: 근무일(주말·공휴일 제외, 기본) / 달력일(주말·공휴일 포함) */
+  dayBasis: SpecialRuleDayBasis;
 }
 export interface Blackout {
   id: number;

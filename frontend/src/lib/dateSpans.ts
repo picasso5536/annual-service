@@ -113,7 +113,21 @@ export function workdaysFrom(start: string, count: number, holidays: Set<string>
 }
 
 /**
+ * start 부터 달력 count 일(주말·공휴일 포함) 안의 근무일. 휴가로는 근무일만 고를 수 있어, 사이의 주말·공휴일은
+ * 묶음으로 이어 붙는다(목부터 5일 → 목·금·월 = 목~월). 끝이 주말이면 그 앞 근무일까지(수부터 5일 → 수~금).
+ */
+export function calendarWorkdaysFrom(start: string, count: number, holidays: Set<string>): string[] {
+  const days: string[] = [];
+  let d = start;
+  for (let i = 0; i < count; i++, d = nextDate(d)) {
+    if (!isWeekendDate(d) && !holidays.has(d)) days.push(d);
+  }
+  return days;
+}
+
+/**
  * 경조사 규정을 고르면 시작일부터 규정 일수만큼 근무일을 자동으로 고른다(2026-10-21 사용자 요청).
+ * 달력일 기준 규정은 주말·공휴일도 일수로 세어 시작일부터 달력 N일 안에서 고른다(2026-10-23).
  * 처음 한 번만이다: 그 뒤 사용자가 날짜를 고쳤으면 규정을 바꿔도 건드리지 않는다(자동으로 고른 그대로일 때만 다시 고른다).
  * 1일 미만 규정(반일)은 하루 신청이라 손대지 않는다.
  *
@@ -126,18 +140,23 @@ export function useSpecialRuleAutoDates(
   ruleDays: number | undefined,
   spans: DateSpan[],
   apply: ((dates: string[], spans: DateSpan[]) => void) | undefined,
+  calendarDays = false,
 ) {
   const holidays = useHolidaySet(start ? [start, `${Number(start.slice(0, 4)) + 1}-01-01`] : []);
-  const latest = useRef({ start, ruleDays, spans, apply, holidays });
-  latest.current = { start, ruleDays, spans, apply, holidays };
+  const latest = useRef({ start, ruleDays, spans, apply, holidays, calendarDays });
+  latest.current = { start, ruleDays, spans, apply, holidays, calendarDays };
   /** 지난번 자동으로 고른 묶음(없으면 아직 자동으로 고른 적 없음) */
   const autoKey = useRef<string | null>(null);
   useEffect(() => {
-    const { start: from, ruleDays: days, spans: current, apply: set, holidays: off } = latest.current;
+    const { start: from, ruleDays: days, spans: current, apply: set, holidays: off, calendarDays: calendar } =
+      latest.current;
     if (!ruleKey || !from || !set || days === undefined || days < 1) return;
     const currentKey = JSON.stringify(current);
     if (autoKey.current !== null && autoKey.current !== currentKey) return; // 사용자가 고친 날짜는 그대로
-    const dates = workdaysFrom(from, Math.floor(days), off);
+    const dates = calendar
+      ? calendarWorkdaysFrom(from, Math.floor(days), off)
+      : workdaysFrom(from, Math.floor(days), off);
+    if (dates.length === 0) return;
     const next = groupDates(dates, (d) => isWeekendDate(d) || off.has(d));
     autoKey.current = JSON.stringify(next);
     if (autoKey.current !== currentKey) set(dates, next);

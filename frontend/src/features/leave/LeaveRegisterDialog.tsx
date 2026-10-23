@@ -28,7 +28,7 @@ import TimeSelect from "@/components/TimeSelect";
 import { useConfirm } from "@/components/ui/confirm";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { formatSpans, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
-import { HALF_DAY_LABEL, type Employee, type HalfDayPart } from "@/types";
+import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type Employee, type HalfDayPart } from "@/types";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { HalfDayPartSelect } from "./LeaveRequestForm";
 
@@ -81,7 +81,8 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
   // 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만 등록한다
   const selectedRule = specialRules.find((r) => String(r.id) === specialRuleId);
   const halfDayRule = !!selectedRule && selectedRule.days < 1;
-  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates);
+  useSpecialRuleAutoDates(start, specialRuleId, selectedRule?.days, spans, onAutoDates,
+    selectedRule?.dayBasis === "CALENDAR_DAYS");
   // 종일이 아닌 종류(반차·시간차)와 반일 규정은 하루만 등록한다
   const isPartial = (!!selectedType && selectedType.portion !== "FULL") || halfDayRule;
   const isHourly = selectedType?.portion === "HOURLY";
@@ -320,8 +321,9 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
             </SelectTrigger>
             <SelectContent>
               {specialRules.map((r) => (
-                <SelectItem key={r.id} value={String(r.id)}>
-                  {r.name} (최대 {formatDays(r.days)}일)
+                // 마우스를 올리면 일수 기준(근무일·달력일)이 보인다(신청 창과 같음)
+                <SelectItem key={r.id} value={String(r.id)} title={DAY_BASIS_LABEL[r.dayBasis]}>
+                  {r.name} ({r.dayBasis === "CALENDAR_DAYS" ? "달력일 " : ""}최대 {formatDays(r.days)}일)
                 </SelectItem>
               ))}
             </SelectContent>

@@ -10,6 +10,7 @@ import com.company.leave.policy.domain.BlackoutConflictMode;
 import com.company.leave.policy.domain.BlackoutPeriod;
 import com.company.leave.policy.domain.ServiceAwardRule;
 import com.company.leave.policy.domain.SpecialLeaveRule;
+import com.company.leave.policy.domain.SpecialRuleDayBasis;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -41,28 +42,38 @@ public final class PolicyRuleDtos {
     }
 
     // --- 경조사 규칙 ---
-    /** @param annualLimit 연간 사용 횟수(달력 연도). null 이면 제한 없음 */
+    /**
+     * @param annualLimit 연간 사용 횟수(달력 연도). null 이면 제한 없음
+     * @param dayBasis    일수 기준(근무일·달력일)
+     */
     public record SpecialRule(Long id, String name, BigDecimal days, String leaveTypeCode, int sortOrder,
-                              Integer annualLimit) {
+                              Integer annualLimit, SpecialRuleDayBasis dayBasis) {
         public static SpecialRule from(SpecialLeaveRule r) {
             return new SpecialRule(r.getId(), r.getName(), r.getDays(),
-                    r.getLeaveTypeCode(), r.getSortOrder(), r.getAnnualLimit());
+                    r.getLeaveTypeCode(), r.getSortOrder(), r.getAnnualLimit(), r.getDayBasis());
         }
     }
 
     /**
      * @param sortOrder   null 이면 추가는 0, 수정은 지금 순서 그대로
      * @param annualLimit 연간 사용 횟수(1 이상). null 이면 제한 없음
+     * @param dayBasis    일수 기준. null 이면 추가는 근무일 기준, 수정은 지금 기준 그대로
      */
     public record SpecialRuleRequest(
             @NotBlank @Size(max = 60) String name,
             @NotNull @DecimalMin("0.5") @DecimalMax("99.5") BigDecimal days,
             @Size(max = 40) String leaveTypeCode,
             Integer sortOrder,
-            @Min(1) Integer annualLimit) {
+            @Min(1) Integer annualLimit,
+            SpecialRuleDayBasis dayBasis) {
 
         public SpecialRuleRequest(String name, BigDecimal days, String leaveTypeCode, Integer sortOrder) {
-            this(name, days, leaveTypeCode, sortOrder, null);
+            this(name, days, leaveTypeCode, sortOrder, null, null);
+        }
+
+        public SpecialRuleRequest(String name, BigDecimal days, String leaveTypeCode, Integer sortOrder,
+                                  Integer annualLimit) {
+            this(name, days, leaveTypeCode, sortOrder, annualLimit, null);
         }
     }
 

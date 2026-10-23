@@ -14,14 +14,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
+import { DAY_BASIS_LABEL, type SpecialRuleDayBasis } from "@/types";
+import DayBasisSelect from "./DayBasisSelect";
 
-/** 경조사·공가 규정 수정: 사유·일수·연간 사용 횟수. 연결된 휴가 종류와 정렬 순서는 그대로 둔다. */
+/** 경조사·공가 규정 수정: 사유·일수·일수 기준·연간 사용 횟수. 연결된 휴가 종류와 정렬 순서는 그대로 둔다. */
 export default function SpecialRuleEditDialog({ rule, onClose }: { rule: SpecialRule; onClose: () => void }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [name, setName] = useState(rule.name);
   const [days, setDays] = useState(rule.days);
   const [limit, setLimit] = useState(rule.annualLimit != null ? String(rule.annualLimit) : "");
+  const [dayBasis, setDayBasis] = useState<SpecialRuleDayBasis>(rule.dayBasis);
 
   const limitValue = limit.trim() === "" ? null : Number(limit);
   const limitInvalid = limitValue != null && (!Number.isInteger(limitValue) || limitValue < 1);
@@ -34,6 +37,7 @@ export default function SpecialRuleEditDialog({ rule, onClose }: { rule: Special
         leaveTypeCode: rule.leaveTypeCode,
         sortOrder: rule.sortOrder,
         annualLimit: limitValue,
+        dayBasis,
       }),
     onSuccess: () => {
       toast({ title: "규정을 고쳤습니다.", variant: "success" });
@@ -60,6 +64,14 @@ export default function SpecialRuleEditDialog({ rule, onClose }: { rule: Special
           <div className="space-y-2">
             <Label htmlFor="rule-edit-days">일수</Label>
             <Input id="rule-edit-days" type="number" step="0.5" className="w-28" value={days} onChange={(e) => setDays(Number(e.target.value))} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="rule-edit-basis">일수 기준</Label>
+            <DayBasisSelect id="rule-edit-basis" className="w-60" value={dayBasis} onChange={setDayBasis} />
+            <p className="text-xs text-muted-foreground">
+              {DAY_BASIS_LABEL[dayBasis]}으로 신청 기간의 일수를 세어 규정 일수까지 쓸 수 있습니다. 예: 목~월은 근무일 3일, 달력일
+              5일입니다.
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="rule-edit-limit">연간 사용 횟수</Label>
