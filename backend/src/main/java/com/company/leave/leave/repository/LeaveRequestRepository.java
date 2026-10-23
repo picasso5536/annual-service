@@ -46,6 +46,9 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     List<LeaveRequest> findByEmployeeIdAndStatusOrderByStartDateDesc(
             Long employeeId, LeaveRequestStatus status);
 
+    /** 묶음 신청의 모든 건(상태 무관), 시작일순. 묶음 메일 대화의 제목·Message-ID 를 다시 만들 때 쓴다. */
+    List<LeaveRequest> findByBatchRootIdOrderByStartDateAsc(Long batchRootId);
+
     /**
      * 기간이 겹치는 본인의 대기/승인/취소 요청 중 신청 목록 (겹침·부분 휴가 같은 날 합계 검사용).
      * 취소 요청 중인 휴가는 취소가 반려되면 승인 상태로 돌아가므로 아직 날짜를 차지한 것으로 본다.

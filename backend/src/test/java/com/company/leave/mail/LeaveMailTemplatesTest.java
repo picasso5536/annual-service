@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
  * 휴가 결재 메일의 제목·본문 문구와 대화 묶음(Message-ID·답장·References)을 검증한다.
  * 신청 건 하나에 대화가 둘(신청자 대화: 접수·강제 등록 → 결과, 결재자 대화: 결재 요청 → 철회·취소 요청) 있고,
  * 제목은 건마다 하나로 같아야 Gmail 등에서 한 대화로 묶인다. 표에는 대상자·처리자 줄이 들어간다.
+ * 묶음 신청은 대화가 묶음 하나에 둘이고(신청 메일 한 통, 건마다의 결과는 답장), 지난 날짜 직접 등록은 승인 안내가 아닌
+ * 등록 안내를 쓴다(2026-10-23 사용자 답변).
  * 근거: LeaveMailTemplates 클래스 주석, docs/policy/policy-overview.md 5장(금지 기간 자동 취소·강제 취소 문구)·6장(결재).
  */
 @DisplayName("휴가 결재 메일 문구")
@@ -261,5 +263,107 @@ class LeaveMailTemplatesTest {
         assertThat(LeaveMailTemplates.domainOf("연차관리 <hr@corp.co.kr>")).isEqualTo("corp.co.kr");
         assertThat(LeaveMailTemplates.domainOf(null)).isEqualTo("annual-leave.local");
         assertThat(LeaveMailTemplates.domainOf("no-at-sign")).isEqualTo("annual-leave.local");
+    }
+
+    // --- 묶음 신청(떨어진 날짜를 한 번에 신청, 2026-10-23 사용자 답변) ---
+
+    // 묶음 신청 101·102번(10/10, 10/14): 묶음의 첫 신청은 101번
+    private final LeaveMailTemplates.Batch 묶음 = new LeaveMailTemplates.Batch(101L, 1_700_000_000_000L, "10/10, 10/14");
+
+    // 묶음에 담긴 건들(두 건, 합계 2일)의 메일 정보
+    private Info 묶음_정보(String period, String amount, int count) {
+        return new Info(101L, 1_700_000_000_000L, "홍길동", "개발팀", "연차", period, amount, "가족 여행", 묶음, count);
+    }
+
+    // 묶음 신청은 신청 메일을 한 통만 보내므로, 표에 어떤 날짜가 몇 건인지가 보여야 한다
+    @Test
+    void 묶음_신청_메일은_날짜_건수_합계_줄을_쓰고_묶음_대화의_첫_메일이다() {
+        // when: 두 건(10/10, 10/14) 묶음의 신청 접수 메일을 만든다
+        Mail mail = LeaveMailTemplates.batchSubmitted(묶음_정보("10/10, 10/14", "2일", 2), DOMAIN, BASE, true);
+
+        // then: ID 는 "leave-batch-첫 신청 번호-시각", 제목은 묶음 날짜, 표에는 날짜·건수·합계 줄(휴가 기간 줄 없음)
+        assertThat(mail.messageId()).isEqualTo("<leave-batch-101-1700000000000.applicant@company.com>");
+        assertThat(mail.subject()).isEqualTo("[연차관리] 휴가 - 홍길동 연차 10/10, 10/14");
+        assertThat(mail.body()).contains("휴가 신청 2건이 접수되었습니다.")
+                .contains("날짜: 10/10, 10/14").contains("건수: 2건").contains("합계: 2일")
+                .doesNotContain("휴가 기간:");
+    }
+
+    // 승인은 건마다 나중에 오지만, 같은 묶음 대화에 붙어야 신청자가 한 대화에서 결과를 본다
+    @Test
+    void 묶음에_속한_건의_승인_메일은_묶음_대화에_답장하고_표에는_그_건의_날짜만_쓴다() {
+        // given: 묶음 대화의 신청 접수 메일
+        Mail root = LeaveMailTemplates.batchSubmitted(묶음_정보("10/10, 10/14", "2일", 2), DOMAIN, BASE, true);
+
+        // when: 그중 10/14 건(102번)의 팀장 승인 메일을 만든다
+        Info 둘째 = new Info(102L, 1_700_000_000_500L, "홍길동", "개발팀", "연차", "2026-10-14", "1일", "가족 여행",
+                묶음, 1);
+        Mail reply = LeaveMailTemplates.approved(둘째, DOMAIN, BASE, 팀장);
+
+        // then: 묶음 메일에 답장, 제목은 "RE: " + 묶음 제목, References 는 묶음의 두 대화, 표는 그 건의 기간
+        assertThat(reply.inReplyTo()).isEqualTo(root.messageId());
+        assertThat(reply.subject()).isEqualTo("RE: " + root.subject());
+        assertThat(reply.references()).containsExactly("<leave-batch-101-1700000000000.applicant@company.com>",
+                "<leave-batch-101-1700000000000.approver@company.com>");
+        assertThat(reply.body()).contains("휴가 기간: 2026-10-14 (1일)").doesNotContain("건수:");
+    }
+
+    // 자동 승인이 일부만 된 드문 묶음은 같은 대화에 두 통을 보낸다. 같은 Message-ID 를 두 번 쓰면 받는 쪽이 뒤 메일을 버릴 수 있다
+    @Test
+    void 같은_묶음_대화의_두_번째_메일은_답장이다() {
+        // when: 대화에 처음이 아닌 자동 승인 안내(신청자·결재자)
+        Mail applicant = LeaveMailTemplates.batchAutoApproved(묶음_정보("2026-10-14", "1일", 1), DOMAIN, BASE, 팀장,
+                "김팀장 팀장 설정", false);
+        Mail approver = LeaveMailTemplates.batchAutoApprovedInfo(묶음_정보("2026-10-14", "1일", 1), DOMAIN, BASE, 팀장,
+                "김팀장 팀장 설정", false);
+
+        // then: 둘 다 자기 ID 없이 각 대화의 첫 메일에 답장
+        assertThat(applicant.messageId()).isNull();
+        assertThat(applicant.inReplyTo()).isEqualTo("<leave-batch-101-1700000000000.applicant@company.com>");
+        assertThat(approver.messageId()).isNull();
+        assertThat(approver.inReplyTo()).isEqualTo("<leave-batch-101-1700000000000.approver@company.com>");
+    }
+
+    // 자동 승인을 켜는 순간 처리하는 결재 대기 건은 접수 메일이 이미 대화의 첫 메일이다(같은 ID 를 다시 쓰면 안 된다)
+    @Test
+    void 결재_대기였다가_자동_승인된_건의_승인_메일은_접수_메일에_답장한다() {
+        // when: 신청과 함께가 아닌(스위치를 켤 때) 자동 승인 메일
+        Mail mail = LeaveMailTemplates.autoApproved(info, DOMAIN, BASE, 팀장, "김팀장 팀장 설정", false);
+
+        // then: 접수 메일에 답장하고, "신청과 함께"라고 쓰지 않는다
+        assertThat(mail.messageId()).isNull();
+        assertThat(mail.inReplyTo()).isEqualTo(LeaveMailTemplates.threadId(info, Thread.APPLICANT, DOMAIN));
+        assertThat(mail.body()).contains("자동 승인 설정에 따라 승인되었습니다").doesNotContain("신청과 함께");
+    }
+
+    // --- 지난 날짜 직접 등록(2026-10-23 사용자 답변) ---
+
+    // 지난 날짜는 결재를 거치지 않고 인사관리자가 넣은 기록이라 "승인" 안내가 아니라 등록 사실만 알린다
+    @Test
+    void 지난_날짜_등록_메일은_승인이_아니라_등록_안내이고_등록한_사람을_쓴다() {
+        // when: 인사관리자 지난 날짜 등록 메일을 만든다
+        Mail mail = LeaveMailTemplates.registeredPast(info, DOMAIN, BASE, 인사);
+
+        // then: 신청자 대화의 첫 메일, 등록한 사람·종류·기간(일수)·등록 완료, "승인"이라는 말은 없다
+        assertThat(mail.messageId()).isEqualTo(LeaveMailTemplates.threadId(info, Thread.APPLICANT, DOMAIN));
+        assertThat(mail.body()).contains("이인사님이 홍길동님의 지난 날짜 휴가를 등록했습니다.")
+                .contains("등록한 사람: 이인사 (인사관리자)")
+                .contains("휴가 구분: 경조사(본인 결혼)")
+                .contains("휴가 기간: 2026-10-14 ~ 2026-10-16 (3일)")
+                .contains("처리 상태: 등록 완료")
+                .doesNotContain("승인");
+    }
+
+    // 참조로 받는 동료에게도 지난 날짜 등록은 "승인"이 아니라 "등록"으로 알린다
+    @Test
+    void 지난_날짜_등록의_참조_안내는_등록_안내다() {
+        // when: 등록 사건의 참조 안내
+        Mail mail = LeaveMailTemplates.ccNotice(info, LeaveMailTemplates.CcEvent.REGISTERED, true, "2026-10-14", BASE,
+                인사, null);
+
+        // then: 제목·문장·처리 상태 모두 "등록"
+        assertThat(mail.subject()).isEqualTo("[연차관리] 홍길동님 휴가 등록 안내 (2026-10-14 ~ 2026-10-16)");
+        assertThat(mail.body()).contains("홍길동님의 휴가가 등록되었습니다.").contains("처리 상태: 등록 완료")
+                .doesNotContain("승인");
     }
 }

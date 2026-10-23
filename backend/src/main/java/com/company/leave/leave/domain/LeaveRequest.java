@@ -119,6 +119,13 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;
 
+    /**
+     * 묶음 신청(떨어진 날짜를 한 번에 신청)이면 그 묶음의 첫 신청 ID(첫 신청은 자기 ID), 아니면 null.
+     * 이 건의 메일은 모두 묶음 메일의 대화에 붙는다(V23).
+     */
+    @Column(name = "batch_root_id")
+    private Long batchRootId;
+
     protected LeaveRequest() {
     }
 
@@ -134,6 +141,11 @@ public class LeaveRequest extends BaseTimeEntity {
         this.appliedYear = appliedYear;
         this.reason = reason;
         this.status = LeaveRequestStatus.PENDING;
+    }
+
+    /** 묶음 신청에 넣는다(저장해 ID 가 생긴 뒤). rootId 는 묶음의 첫 신청 ID. */
+    public void joinBatch(Long rootId) {
+        this.batchRootId = rootId;
     }
 
     public void approve(Employee approver, Instant when) {

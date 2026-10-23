@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.calendar.repository.CalendarEventRepository;
@@ -26,6 +30,7 @@ import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.repository.LeaveRequestRepository;
+import com.company.leave.mail.LeaveMail;
 import com.company.leave.notification.NotificationService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.BlackoutConflictMode;
@@ -46,6 +51,7 @@ import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -181,6 +187,42 @@ class LeaveRequestServiceManyTest {
                 .usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("2"), new BigDecimal("1"));
         assertThat(requests.values()).allMatch(r -> r.getStatus() == LeaveRequestStatus.PENDING);
+    }
+
+    // 떨어진 날짜를 한 번에 신청하면 신청 메일은 묶음 한 통이다(2026-10-23 사용자 답변). 앱 알림·결재는 지금처럼 건마다다.
+    // 나중에 건마다 오는 승인 메일이 묶음 메일에 답장으로 붙도록, 건마다 묶음의 첫 신청 ID 를 남긴다.
+    @Test
+    void 떨어진_묶음_신청은_신청_메일을_한_통만_보내고_건마다_묶음을_남긴다() {
+        // when: 월, 목 두 묶음으로 연차 신청
+        service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 월), 묶음(목, 목)));
+
+        // then: 두 건 모두 첫 신청(1000번)의 묶음, 신청자 메일은 한 통(날짜 두 개·2건), 접수 알림은 건마다
+        assertThat(requests.values()).extracting(LeaveRequest::getBatchRootId).containsExactly(1000L, 1000L);
+        List<LeaveMail> mails = 휴가_메일();
+        assertThat(mails).hasSize(1);
+        assertThat(mails.get(0).to()).containsExactly("user@company.com");
+        assertThat(mails.get(0).subject()).endsWith(표시(월) + ", " + 표시(목));
+        assertThat(mails.get(0).text()).contains("건수: 2건").contains("합계: 2일");
+        verify(notificationService, times(2)).notify(eq(10L), eq("LEAVE_SUBMITTED"), any(), any(), any());
+    }
+
+    // 묶음 하나뿐이면 단건 신청과 같다: 묶음 대화를 만들지 않는다.
+    @Test
+    void 묶음이_하나면_묶음을_남기지_않고_평소_신청_메일을_보낸다() {
+        // when: 월~화 한 묶음으로 연차 신청
+        service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 화)));
+
+        // then: 묶음 없음, 신청자 메일은 평소 기간 표기
+        assertThat(requests.values()).extracting(LeaveRequest::getBatchRootId).containsOnlyNulls();
+        assertThat(휴가_메일()).singleElement().satisfies(m -> assertThat(m.text())
+                .contains("휴가 기간: " + 월 + " ~ " + 화).doesNotContain("건수:"));
+    }
+
+    // 발행된 이벤트 중 휴가 결재 메일만 순서대로
+    private List<LeaveMail> 휴가_메일() {
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeast(0)).publishEvent(captor.capture());
+        return captor.getAllValues().stream().filter(LeaveMail.class::isInstance).map(LeaveMail.class::cast).toList();
     }
 
     // 앞 묶음의 차감을 뒤 묶음 잔액 검사에 넣으므로, 처리 순서가 날짜순이어야 결과(어느 날짜가 막히는지)가 일정하다.
