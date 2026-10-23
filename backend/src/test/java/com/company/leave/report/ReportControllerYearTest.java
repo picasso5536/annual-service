@@ -12,7 +12,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.company.leave.common.exception.GlobalExceptionHandler;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
+import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -20,6 +24,9 @@ import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -35,13 +42,29 @@ class ReportControllerYearTest {
     private LeaveReportService service;
     private MockMvc mvc;
 
-    /** 엑셀 생성은 가짜 서비스가 1바이트로 답하고, 컨트롤러만 MockMvc 로 감싼다(권한 검사는 여기서 보지 않는다). */
+    /**
+     * 엑셀 생성은 가짜 서비스가 1바이트로 답하고, 컨트롤러만 MockMvc 로 감싼다(권한·범위 검사는 ReportControllerAccessTest).
+     * 컨트롤러가 로그인한 사람의 범위를 구하므로 1번 직원으로 로그인해 두고, 범위는 전체로 둔다.
+     */
     @BeforeEach
     void setUp() {
         service = mock(LeaveReportService.class);
-        when(service.exportUsage(anyInt(), any(), any())).thenReturn(new byte[] {1});
-        mvc = MockMvcBuilders.standaloneSetup(new ReportController(service))
+        when(service.exportUsage(anyInt(), any(), any(), any())).thenReturn(new byte[] {1});
+        ReportScopeService scopes = mock(ReportScopeService.class);
+        when(scopes.of(any())).thenReturn(ReportScope.ALL);
+        mvc = MockMvcBuilders.standaloneSetup(new ReportController(service, scopes))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
+        Employee hr = Employee.builder().email("hr@company.com").name("인사").role(Role.HR_ADMIN).build();
+        ReflectionTestUtils.setField(hr, "id", 1L);
+        UserPrincipal principal = UserPrincipal.from(hr);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
+    }
+
+    // 다음 테스트에 로그인 정보가 남지 않게 지운다
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
     }
 
     // 예전 증상(409·500·빈 엑셀)을 낸 값과 경계 바로 밖(1999·2101)을 모두 넣는다. 엑셀을 만들기 전에 막아야 헛일이 없다.
@@ -62,7 +85,7 @@ class ReportControllerYearTest {
         // when & then: 200, 받은 연도 그대로 서비스에 넘긴다
         mvc.perform(get("/api/reports/leave-usage/export").param("year", String.valueOf(year)))
                 .andExpect(status().isOk());
-        verify(service).exportUsage(eq(year), any(), any());
+        verify(service).exportUsage(eq(year), any(), any(), any());
     }
 
     // 범위 검사를 넣으면서 연도 없는 기본 요청까지 막지 않는지 본다.
@@ -70,6 +93,6 @@ class ReportControllerYearTest {
     void 연도를_주지_않으면_올해로_만든다() throws Exception {
         // when & then: 연도 없이 요청 → 200, 올해로 만든다
         mvc.perform(get("/api/reports/leave-usage/export")).andExpect(status().isOk());
-        verify(service).exportUsage(eq(LocalDate.now().getYear()), any(), any());
+        verify(service).exportUsage(eq(LocalDate.now().getYear()), any(), any(), any());
     }
 }

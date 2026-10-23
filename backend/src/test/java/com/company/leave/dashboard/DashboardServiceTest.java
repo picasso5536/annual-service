@@ -21,6 +21,7 @@ import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveBalanceResponse;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.repository.LeaveRequestRepository;
+import com.company.leave.report.ReportScope;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -153,6 +154,57 @@ class DashboardServiceTest {
         assertThat(rows.get(1).usageRate()).isEqualTo(25.0); // 4 / 16
         assertThat(rows.get(2).usageRate()).isZero(); // 쓸 수 있던 연차가 없음
         assertThat(rows.get(2).departmentName()).isNull();
+    }
+
+    // --- 팀장 범위(리포트 › 회사 현황, 2026-10-23 사용자 요청) ---
+
+    // 팀장은 맡은 팀(하위 포함) 사람만 세고 더한다. 숫자 하나라도 전사 값이 섞이면 다른 팀 연차가 드러난다.
+    @Test
+    void 팀장_범위의_회사_현황은_맡은_팀_사람만_세고_더한다() {
+        // given: 범위는 개발팀(1)·직원 1·2. 직원 1·2 는 개발팀(2 는 퇴사), 3 은 QA팀
+        Employee 개발1 = 직원(1L, 개발팀);
+        Employee 개발2 = 직원(2L, 개발팀);
+        개발2.resign(TODAY);
+        Employee qa3 = 직원(3L, QA팀);
+        ReportScope 범위 = new ReportScope(java.util.Set.of(1L), java.util.Set.of(1L, 2L));
+        when(employeeRepository.findAllById(범위.employeeIds())).thenReturn(List.of(개발1, 개발2));
+        when(requestRepository.countByStatusInAndEmployeeIdIn(any(), any())).thenReturn(1L);
+        when(requestRepository.findApprovedBetween(TODAY, TODAY))
+                .thenReturn(List.of(휴가(개발1, TODAY, TODAY, "1"), 휴가(qa3, TODAY, TODAY, "1")));
+        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(
+                기간_잔액(개발1, "15", "5"), 기간_잔액(qa3, "16", "3")));
+        when(requestRepository.findApprovedBetween(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31)))
+                .thenReturn(List.of(휴가(개발1, TODAY, TODAY, "1"), 휴가(qa3, TODAY, TODAY, "1")));
+
+        // when: 팀장 범위로 회사 현황을 만든다
+        DashboardDtos.AdminDashboard d = service.admin(범위);
+
+        // then: 재직 1명(퇴사자 제외), 오늘 휴가 1건, 결재 대기는 범위 직원 것만, 부여·사용은 개발1 것만, 부서별은 개발팀만
+        assertThat(d.totalEmployees()).isEqualTo(1L);
+        assertThat(d.onLeaveToday()).isEqualTo(1);
+        assertThat(d.pendingApprovals()).isEqualTo(1L);
+        verify(requestRepository).countByStatusInAndEmployeeIdIn(
+                java.util.EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED), 범위.employeeIds());
+        verify(requestRepository, never()).countByStatusIn(any());
+        assertThat(d.totalGranted()).isEqualByComparingTo("15");
+        assertThat(d.totalUsed()).isEqualByComparingTo("5");
+        assertThat(d.departmentUsage()).extracting(DashboardDtos.DepartmentUsage::departmentName)
+                .containsExactly("개발팀");
+    }
+
+    // 직원별 표도 같은 범위다(화면 표에서 다른 팀 사람이 보이면 안 된다).
+    @Test
+    void 팀장_범위의_직원별_사용은_맡은_팀_사람만이다() {
+        // given: 개발팀 직원 1, QA팀 직원 3. 범위는 직원 1
+        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(
+                기간_잔액(직원(1L, 개발팀, "가개발"), "15", "5"), 기간_잔액(직원(3L, QA팀, "나QA"), "16", "3")));
+
+        // when: 팀장 범위로 직원별 사용을 만든다
+        List<DashboardDtos.EmployeeUsage> rows = service.employeeUsage(
+                new ReportScope(java.util.Set.of(1L), java.util.Set.of(1L)));
+
+        // then: 가개발 한 명
+        assertThat(rows).extracting(DashboardDtos.EmployeeUsage::name).containsExactly("가개발");
     }
 
     // 새 회사·연초처럼 부여가 0이면 0으로 나누기 오류가 나면 안 된다

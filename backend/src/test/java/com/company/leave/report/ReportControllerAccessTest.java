@@ -1,0 +1,167 @@
+package com.company.leave.report;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.common.exception.GlobalExceptionHandler;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
+import com.company.leave.security.UserPrincipal;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+/**
+ * 리포트 API 인가와 범위: 사원은 못 쓰고, 팀장은 맡은 팀(하위 포함) 범위로, 인사관리자·시스템 관리자는 전체로 쓴다.
+ * 범위는 로그인한 사람으로 서버가 정한다(화면이 보낸 값으로 넓힐 수 없다). DB 는 기동하지 않는다.
+ * <p>근거: 2026-10-23 사용자 요청("팀장도 리포트를 팀 단위로 스코프를 제한해서"), ReportController 의 @PreAuthorize.
+ */
+@DisplayName("리포트 API 인가와 범위")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+class ReportControllerAccessTest {
+    @Configuration(proxyBeanMethods = false)
+    @EnableMethodSecurity
+    static class MethodSecurity {}
+
+    /** 7번 팀장의 범위: 개발팀(2)·하위(3), 직원 7·8 */
+    private static final ReportScope 팀장_범위 = new ReportScope(Set.of(2L, 3L), Set.of(7L, 8L));
+
+    private AnnotationConfigApplicationContext context;
+    private LeaveReportService reports;
+    private ReportScopeService scopes;
+    private MockMvc mvc;
+
+    // 메서드 보안을 켠 컨텍스트에 컨트롤러와 가짜 서비스를 올린다. 범위 서비스는 7번에게 팀장 범위, 1번에게 전체를 준다
+    @BeforeEach
+    void setUp() {
+        context = new AnnotationConfigApplicationContext();
+        reports = mock(LeaveReportService.class);
+        scopes = mock(ReportScopeService.class);
+        when(scopes.of(7L)).thenReturn(팀장_범위);
+        when(scopes.of(1L)).thenReturn(ReportScope.ALL);
+        when(reports.exportUsage(anyInt(), any(), any(), any())).thenReturn(new byte[] {1});
+        context.register(MethodSecurity.class);
+        context.registerBean(LeaveReportService.class, () -> reports);
+        context.registerBean(ReportScopeService.class, () -> scopes);
+        context.registerBean(ReportController.class);
+        context.refresh();
+        mvc = MockMvcBuilders.standaloneSetup(context.getBean(ReportController.class))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    // 다음 테스트에 로그인 정보가 남지 않게 지운다
+    @AfterEach
+    void close() {
+        SecurityContextHolder.clearContext();
+        context.close();
+    }
+
+    // 사원은 다른 사람의 연차 숫자를 볼 수 없다. 팀장에게 열면서 사원까지 열리면 안 된다.
+    @Test
+    void 사원은_리포트를_쓸_수_없다() throws Exception {
+        // given: 사원으로 로그인
+        authenticate(Role.EMPLOYEE, 9L);
+
+        // when & then: 엑셀·범위 모두 403
+        mvc.perform(get("/api/reports/leave-usage/export")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/reports/scope")).andExpect(status().isForbidden());
+        // then: 서비스는 불리지 않았다
+        verifyNoInteractions(reports, scopes);
+    }
+
+    // 팀장은 범위를 직접 보내지 않는다. 서버가 로그인한 팀장의 맡은 팀으로 정해 엑셀에 넘긴다.
+    @Test
+    void 팀장은_자기_맡은_팀_범위로_엑셀을_받는다() throws Exception {
+        // given: 7번 팀장으로 로그인
+        authenticate(Role.TEAM_LEAD, 7L);
+
+        // when & then: 200
+        mvc.perform(get("/api/reports/leave-usage/export").param("year", "2026").param("employeeIds", "8"))
+                .andExpect(status().isOk());
+        // then: 고른 사용자와 함께 7번의 범위가 넘어갔다
+        verify(reports).exportUsage(eq(2026), eq(List.of()), eq(List.of(8L)), eq(팀장_범위));
+    }
+
+    // 범위 밖 부서·사용자는 서버가 403 으로 막고 화면은 그 안내를 보여 준다(무시하면 고른 것과 다른 파일이 나간다).
+    @Test
+    void 팀장이_범위_밖을_고르면_403과_안내를_받는다() throws Exception {
+        // given: 7번 팀장, 범위 밖 사용자 99 를 고르면 서비스가 FORBIDDEN
+        authenticate(Role.TEAM_LEAD, 7L);
+        when(reports.exportUsage(anyInt(), any(), eq(List.of(99L)), any()))
+                .thenThrow(new BusinessException(ErrorCode.FORBIDDEN, LeaveReportService.OUT_OF_SCOPE));
+
+        // when & then: 403 FORBIDDEN, 안내 문구
+        mvc.perform(get("/api/reports/leave-usage/export").param("employeeIds", "99"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.error.message").value(LeaveReportService.OUT_OF_SCOPE));
+    }
+
+    // 화면은 이 값으로 부서 트리를 맡은 팀으로 줄이고 "맡은 팀만 보입니다" 안내를 띄운다.
+    @Test
+    void 범위_조회는_팀장에게_맡은_부서를_인사관리자에게_전체를_알려_준다() throws Exception {
+        // given: 7번 팀장
+        authenticate(Role.TEAM_LEAD, 7L);
+        // when & then: 전체 아님, 부서 2·3
+        mvc.perform(get("/api/reports/scope"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.all").value(false))
+                .andExpect(jsonPath("$.data.departmentIds[0]").value(2))
+                .andExpect(jsonPath("$.data.departmentIds[1]").value(3));
+
+        // given: 1번 인사관리자
+        authenticate(Role.HR_ADMIN, 1L);
+        // when & then: 전체
+        mvc.perform(get("/api/reports/scope"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.all").value(true));
+    }
+
+    // 인사관리자·시스템 관리자는 지금처럼 전체다.
+    @Test
+    void 인사관리자와_시스템_관리자는_전체로_엑셀을_받는다() throws Exception {
+        for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
+            // given: 1번 인사관리자 또는 시스템 관리자
+            authenticate(role, 1L);
+            // when & then: 200
+            mvc.perform(get("/api/reports/leave-usage/export").param("year", "2026")).andExpect(status().isOk());
+        }
+        // then: 두 번 모두 전체 범위로 넘어갔다
+        verify(reports, times(2))
+                .exportUsage(eq(2026), eq(List.of()), eq(List.of()), eq(ReportScope.ALL));
+    }
+
+    // 주어진 권한·ID 의 직원으로 로그인 상태를 만든다(시스템 관리자면 시스템 계정)
+    private void authenticate(Role role, Long id) {
+        Employee employee = Employee.builder().email("user@company.com").name("사용자").role(role)
+                .systemAccount(role == Role.SYSTEM_ADMIN).build();
+        ReflectionTestUtils.setField(employee, "id", id);
+        UserPrincipal principal = UserPrincipal.from(employee);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
+    }
+}

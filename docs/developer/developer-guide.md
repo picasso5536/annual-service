@@ -791,6 +791,20 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **바꾸면 안 되는 것**: 시각은 정책을 나중에 바꿔도 이미 저장한 시간차의 `start_time`·`end_time` 은 그대로다. 반차 시각은 저장하지 않으므로 정책을 바꾸면 겹침 판단이 새 시각으로 바뀐다.
 - **확인**: `WorkHoursTest`, `LeaveRequestServiceSickAndPartialTest`(부분 휴가), 사본 DB(2026-10-23): 오전 반차 등록 뒤 10:00 시간차 409, 시각 없는 시간차 400, 15:00 2시간 → 15:00~17:00 0.25일, 16:00 시간차 409(시간차끼리 겹침), 경계 12:30 저장 400.
 
+## 21. 리포트 범위 (팀장은 맡은 팀)
+
+**리포트 범위 = 요청한 사람으로 서버가 범위(`ReportScope`)를 정하고, 리포트의 모든 숫자와 엑셀 줄을 그 범위의 직원으로 거르는 방식이다.** (2026-10-23 사용자 요청)
+
+- **범위 정하기**(`ReportScopeService.of`): 인사관리자 이상(`hasRole(HR_ADMIN)`, 팀장을 겸해도)은 전체(`ReportScope.ALL`). 그 밖(팀장)은 맡은 부서(`DepartmentRepository.findByLeadId`)마다 `findSubtreeIds` 로 하위까지 펼친 부서와, 그 부서들 소속 직원(`EmployeeRepository.findIdsByDepartmentIdIn`, 팀장 줄의 동시 소속 포함, 퇴사자 포함)이다. 사용자 관리의 팀장 조회 범위(`EmployeeService`)와 같은 규칙이다. 맡은 부서가 없으면 빈 범위(아무도 안 보임)이고, 빈 범위를 전체로 읽지 않는다.
+- **API 권한**: `ReportController`(`/api/reports/**`)와 회사 현황 두 API(`GET /api/dashboard/admin`, `/admin/employees`)를 `TEAM_LEAD` 에도 연다. 범위는 컨트롤러가 `SecurityUtils.currentEmployeeId()` 로 구해 서비스에 넘기므로 요청 값으로 넓힐 수 없다. 사원은 403.
+- **엑셀**(`LeaveReportService.exportUsage(..., scope)`): 고른 부서·사용자(`selection`)와 범위를 함께 건다. 아래 경조사·공가 표도 같은 조건이다. 아무것도 고르지 않으면 범위 전체.
+  - **범위 밖 id 는 403**(`FORBIDDEN`, "맡은 팀(하위 부서 포함) 밖의 부서나 사용자는 리포트에 넣을 수 없습니다."): 조용히 빼면 고른 것이 모두 빠질 때 "고른 것 없음"이 되어 범위 전체가 나간다. 엑셀 재료를 읽기 전에 막는다. 감사 로그(내려받기 기록)는 지금처럼 남는다.
+- **회사 현황**(`DashboardService.admin(scope)`·`employeeUsage(scope)`): 재직 인원(범위 직원 중 재직), 오늘 휴가, 결재 대기(`countByStatusInAndEmployeeIdIn`), 부여·사용·사용률, 월별·부서별 그래프, 직원별 표를 모두 범위 직원으로만 센다. 인사관리자는 지금과 같은 쿼리(전체)다.
+- **화면**: `GET /api/reports/scope`(`{all, departmentIds}`)로 부서 트리를 맡은 팀 줄기만 남기고(`lib/departmentTree.scopedTree`, 위 부서는 빼서 체크할 수 없게), 제목 아래에 "맡은 팀(하위 부서 포함)만 보입니다."를 띄운다. 사용자 목록은 `GET /api/employees` 가 팀장에게 이미 범위 안만 준다. 메뉴·주소(`/admin/reports`)는 팀장에게도 열었다.
+- 테스트: `ReportScopeServiceTest`, `ReportControllerAccessTest`, `DashboardControllerAccessTest`, `LeaveReportServiceTest`, `DashboardServiceTest`
+
+관련 코드: `report/ReportScope`, `report/ReportScopeService`, `report/ReportController`, `report/LeaveReportService`, `dashboard/DashboardService`, `features/report/`
+
 ## 부록: 로컬 실행과 관련 문서
 
 ```powershell

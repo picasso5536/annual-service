@@ -57,7 +57,14 @@ export const dashboardApi = {
   employeeUsage: () => unwrap<EmployeeUsage[]>(api.get("/dashboard/admin/employees")),
 };
 
+/** 리포트 범위: 인사관리자·시스템 관리자는 전체, 팀장은 맡은 부서(하위 포함) */
+export interface ReportScope {
+  all: boolean;
+  departmentIds: number[];
+}
+
 export const reportApi = {
+  scope: () => unwrap<ReportScope>(api.get("/reports/scope")),
   /** 부서·사용자를 고르면 그 대상만(둘을 합침), 아무것도 고르지 않으면 전체 */
   usageExportUrl: (year: number, departmentIds: number[] = [], employeeIds: number[] = []) => {
     const params = new URLSearchParams({ year: String(year) });

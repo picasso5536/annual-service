@@ -33,6 +33,8 @@ import com.company.leave.policy.PolicyController;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.report.LeaveReportService;
 import com.company.leave.report.ReportController;
+import com.company.leave.report.ReportScope;
+import com.company.leave.report.ReportScopeService;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -101,6 +103,10 @@ class SystemAdminManagementAccessTest {
         context.registerBean(SessionTerminator.class, () -> mock(SessionTerminator.class));
         context.registerBean(PolicyService.class, () -> policy);
         context.registerBean(LeaveReportService.class, () -> reports);
+        // 시스템 관리자는 리포트 범위 제한이 없다(팀장 범위는 ReportControllerAccessTest)
+        ReportScopeService scopes = mock(ReportScopeService.class);
+        when(scopes.of(any())).thenReturn(ReportScope.ALL);
+        context.registerBean(ReportScopeService.class, () -> scopes);
         context.registerBean(AuditService.class, () -> audit);
         context.registerBean(LeaveGrantService.class, () -> grants);
         jobRunJdbc = mock(JdbcTemplate.class);
@@ -176,7 +182,7 @@ class SystemAdminManagementAccessTest {
     @Test
     void 시스템_관리자는_보고서를_내려받을_수_있다() throws Exception {
         // given: 2027년 전체(부서·사용자 선택 없음) 보고서 파일
-        when(reports.exportUsage(2027, List.of(), List.of())).thenReturn(new byte[] {1, 2, 3});
+        when(reports.exportUsage(2027, List.of(), List.of(), ReportScope.ALL)).thenReturn(new byte[] {1, 2, 3});
         // given: 파일 이름 "연차현황표_오늘.xlsx" 를 한글이 깨지지 않게 filename*=UTF-8 로
         String fileName = "연차현황표_" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy_MM_dd")) + ".xlsx";
         // when & then: 내려받기가 200 이고 UTF-8 로 인코딩한 파일 이름이 담긴다
@@ -185,20 +191,20 @@ class SystemAdminManagementAccessTest {
                 .andExpect(header().string("Content-Disposition",
                         containsString("filename*=UTF-8''" + URLEncoder.encode(fileName, StandardCharsets.UTF_8))));
         // then: 선택 없음은 빈 목록으로 서비스에 넘어간다
-        verify(reports).exportUsage(2027, List.of(), List.of());
+        verify(reports).exportUsage(2027, List.of(), List.of(), ReportScope.ALL);
     }
 
     // 화면에서 고른 부서·사용자가 빠지면 전체 직원 보고서가 내려가 고른 범위와 다른 파일을 받게 된다.
     @Test
     void 보고서는_고른_부서와_사용자를_그대로_넘긴다() throws Exception {
         // given: 부서 3·4, 사용자 9 를 고른 보고서 파일
-        when(reports.exportUsage(2027, List.of(3L, 4L), List.of(9L))).thenReturn(new byte[] {1});
+        when(reports.exportUsage(2027, List.of(3L, 4L), List.of(9L), ReportScope.ALL)).thenReturn(new byte[] {1});
         // when & then: 여러 값 파라미터로 내려받기가 200 이다
         mvc.perform(get("/api/reports/leave-usage/export").param("year", "2027")
                         .param("departmentIds", "3", "4").param("employeeIds", "9"))
                 .andExpect(status().isOk());
         // then: 고른 값이 그대로 서비스에 넘어간다
-        verify(reports).exportUsage(2027, List.of(3L, 4L), List.of(9L));
+        verify(reports).exportUsage(2027, List.of(3L, 4L), List.of(9L), ReportScope.ALL);
     }
 
     // 이벤트 로그 화면도 관리자 전용 기능이다. 시스템 관리자가 볼 수 있어야 한다.

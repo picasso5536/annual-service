@@ -2,6 +2,7 @@ package com.company.leave.dashboard;
 
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.dashboard.dto.DashboardDtos;
+import com.company.leave.report.ReportScopeService;
 import com.company.leave.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
@@ -17,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final ReportScopeService scopeService;
 
-    public DashboardController(DashboardService dashboardService) {
+    public DashboardController(DashboardService dashboardService, ReportScopeService scopeService) {
         this.dashboardService = dashboardService;
+        this.scopeService = scopeService;
     }
 
     @Operation(summary = "개인 대시보드")
@@ -28,18 +31,19 @@ public class DashboardController {
         return ApiResponse.ok(dashboardService.personal(SecurityUtils.currentEmployeeId()));
     }
 
-    @Operation(summary = "관리자 대시보드")
-    @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
+    @Operation(summary = "회사 현황 (리포트 › 회사 현황)",
+            description = "인사관리자·시스템 관리자는 전체, 팀장은 맡은 부서(하위 포함) 소속 직원만 세고 더한다")
+    @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN','TEAM_LEAD')")
     @GetMapping("/admin")
     public ApiResponse<DashboardDtos.AdminDashboard> admin() {
-        return ApiResponse.ok(dashboardService.admin());
+        return ApiResponse.ok(dashboardService.admin(scopeService.of(SecurityUtils.currentEmployeeId())));
     }
 
     @Operation(summary = "직원별 연차 사용 (리포트 › 회사 현황)",
-            description = "재직 중인 직원마다 지금 연차 기간의 부여·선사용 연차 차감·사용·남은 연차와 사용률")
-    @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
+            description = "재직 중인 직원마다 지금 연차 기간의 부여·선사용 연차 차감·사용·남은 연차와 사용률. 팀장은 맡은 팀(하위 포함)만")
+    @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN','TEAM_LEAD')")
     @GetMapping("/admin/employees")
     public ApiResponse<List<DashboardDtos.EmployeeUsage>> employeeUsage() {
-        return ApiResponse.ok(dashboardService.employeeUsage());
+        return ApiResponse.ok(dashboardService.employeeUsage(scopeService.of(SecurityUtils.currentEmployeeId())));
     }
 }

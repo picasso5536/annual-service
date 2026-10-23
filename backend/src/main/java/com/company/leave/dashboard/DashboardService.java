@@ -13,6 +13,7 @@ import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.repository.LeaveRequestRepository;
+import com.company.leave.report.ReportScope;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
@@ -64,16 +65,39 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardDtos.AdminDashboard admin() {
+        return admin(ReportScope.ALL);
+    }
+
+    /**
+     * 리포트 › 회사 현황. 팀장은 맡은 팀(하위 포함) 사람만 세고 더한다(scope, 2026-10-23 사용자 요청).
+     * 인사관리자·시스템 관리자는 {@link ReportScope#ALL} 로 전체.
+     */
+    @Transactional(readOnly = true)
+    public DashboardDtos.AdminDashboard admin(ReportScope scope) {
         int year = LocalDate.now().getYear();
         LocalDate today = LocalDate.now();
+        java.util.EnumSet<LeaveRequestStatus> waiting = java.util.EnumSet.of(
+                LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED);
 
-        long totalEmployees = employeeRepository.countByStatus(EmployeeStatus.ACTIVE);
-        int onLeaveToday = requestRepository.findApprovedBetween(today, today).size();
-        long pending = requestRepository.countByStatusIn(java.util.EnumSet.of(
-                LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED));
+        long totalEmployees;
+        long pending;
+        if (scope.all()) {
+            totalEmployees = employeeRepository.countByStatus(EmployeeStatus.ACTIVE);
+            pending = requestRepository.countByStatusIn(waiting);
+        } else if (scope.employeeIds().isEmpty()) {
+            totalEmployees = 0;
+            pending = 0;
+        } else {
+            totalEmployees = employeeRepository.findAllById(scope.employeeIds()).stream()
+                    .filter(e -> e.getStatus() == EmployeeStatus.ACTIVE).count();
+            pending = requestRepository.countByStatusInAndEmployeeIdIn(waiting, scope.employeeIds());
+        }
+        int onLeaveToday = (int) requestRepository.findApprovedBetween(today, today).stream()
+                .filter(r -> scope.includes(r.getEmployee())).count();
 
         // 직원마다 지금 쓰고 있는 연차 기간(입사일 기준이면 기간이 서로 다르다)
         List<LeaveBalance> balances = balanceService.balancesAsOf(today, true, true).stream()
+                .filter(pb -> scope.includes(pb.employee()))
                 .map(LeaveBalanceService.PeriodBalance::balance).toList();
         BigDecimal totalGranted = balances.stream()
                 .map(LeaveBalance::getGranted).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -88,7 +112,8 @@ public class DashboardService {
 
         LocalDate yearStart = LocalDate.of(year, 1, 1);
         LocalDate yearEnd = LocalDate.of(year, 12, 31);
-        List<DayShare> shares = dayShares(requestRepository.findApprovedBetween(yearStart, yearEnd), yearStart, yearEnd);
+        List<DayShare> shares = dayShares(requestRepository.findApprovedBetween(yearStart, yearEnd).stream()
+                .filter(r -> scope.includes(r.getEmployee())).toList(), yearStart, yearEnd);
 
         List<DashboardDtos.MonthlyUsage> monthly = monthlyUsage(shares);
         List<DashboardDtos.DepartmentUsage> byDept = departmentUsage(shares);
@@ -103,7 +128,14 @@ public class DashboardService {
      */
     @Transactional(readOnly = true)
     public List<DashboardDtos.EmployeeUsage> employeeUsage() {
+        return employeeUsage(ReportScope.ALL);
+    }
+
+    /** 팀장은 맡은 팀(하위 포함) 사람만(scope). */
+    @Transactional(readOnly = true)
+    public List<DashboardDtos.EmployeeUsage> employeeUsage(ReportScope scope) {
         return balanceService.balancesAsOf(LocalDate.now(), true, true).stream()
+                .filter(pb -> scope.includes(pb.employee()))
                 .map(pb -> {
                     Employee e = pb.employee();
                     LeaveBalance b = pb.balance();

@@ -130,6 +130,9 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
 
     long countByStatusIn(Collection<LeaveRequestStatus> statuses);
 
+    /** 이 직원들의 신청 중 상태가 이 중 하나인 수(리포트 › 회사 현황을 팀장 범위로 볼 때). */
+    long countByStatusInAndEmployeeIdIn(Collection<LeaveRequestStatus> statuses, Collection<Long> employeeIds);
+
     /** 이 휴가 종류로 주어진 상태이면서 date 이후에 끝나는 신청 수(차감 방식 변경 검사용). */
     long countByLeaveTypeIdAndStatusInAndEndDateGreaterThanEqual(Long leaveTypeId,
                                                                  Collection<LeaveRequestStatus> statuses,
