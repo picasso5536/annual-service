@@ -11,7 +11,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 public final class CalendarDtos {
@@ -24,6 +26,9 @@ public final class CalendarDtos {
      *
      * @param employeeId    휴가 일정이면 휴가를 낸 직원(캘린더 "개인" 탭에서 내 휴가를 고를 때 씀), 그 외 null
      * @param createdByName 등록 일정이면 등록한 사람 이름(마우스를 올리면 보인다, 2026-10-21 사용자 요청), 그 외·못 찾으면 null
+     * @param startTime     등록 일정의 시작 시각(비우면 종일). 달력은 날짜 막대로 그리고 마우스를 올리면 보인다
+     * @param endTime       등록 일정의 끝 시각
+     * @param location      등록 일정의 장소
      */
     public record EventResponse(
             String id,
@@ -37,7 +42,10 @@ public final class CalendarDtos {
             Long departmentId,
             Long employeeId,
             boolean editable,
-            String createdByName) {
+            String createdByName,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime endTime,
+            String location) {
 
         public static EventResponse fromEvent(CalendarEvent e, boolean editable) {
             return fromEvent(e, editable, null);
@@ -56,13 +64,17 @@ public final class CalendarDtos {
                     e.getDepartmentId(),
                     e.getEmployeeId(),
                     editable,
-                    createdByName);
+                    createdByName,
+                    e.getStartTime(),
+                    e.getEndTime(),
+                    e.getLocation());
         }
 
         /** 휴가 종류(동료에게 숨긴 종류: 병가·경조사 등)를 가린 같은 일정. 제목은 "이름 - 휴가", 색은 중립 색. */
         public EventResponse withHiddenType(String hiddenTitle) {
             return new EventResponse(id, hiddenTitle, start, end, allDay, scope, source,
-                    LeaveRequestDtos.HIDDEN_TYPE_COLOR, departmentId, employeeId, editable, createdByName);
+                    LeaveRequestDtos.HIDDEN_TYPE_COLOR, departmentId, employeeId, editable, createdByName,
+                    startTime, endTime, location);
         }
 
         public static EventResponse holiday(Long id, String name, LocalDate date) {
@@ -78,6 +90,9 @@ public final class CalendarDtos {
                     null,
                     null,
                     false,
+                    null,
+                    null,
+                    null,
                     null);
         }
     }
@@ -97,7 +112,7 @@ public final class CalendarDtos {
     }
 
     /** 날짜 상세의 등록 일정. end 는 포함(마지막 날). */
-    /** @param createdByName 등록한 사람 이름(못 찾으면 null) */
+    /** @param createdByName 등록한 사람 이름(못 찾으면 null). startTime·endTime·location 은 비울 수 있다(V24) */
     public record DayEvent(
             String id,
             String title,
@@ -105,7 +120,10 @@ public final class CalendarDtos {
             LocalDate end,
             CalendarEventScope scope,
             String colorHex,
-            String createdByName) {
+            String createdByName,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime endTime,
+            String location) {
 
         public static DayEvent from(CalendarEvent e) {
             return from(e, null);
@@ -113,7 +131,7 @@ public final class CalendarDtos {
 
         public static DayEvent from(CalendarEvent e, String createdByName) {
             return new DayEvent("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(),
-                    e.getScope(), e.getColorHex(), createdByName);
+                    e.getScope(), e.getColorHex(), createdByName, e.getStartTime(), e.getEndTime(), e.getLocation());
         }
     }
 
@@ -135,13 +153,37 @@ public final class CalendarDtos {
             boolean allDay,
             @NotNull CalendarEventScope scope,
             Long departmentId,
-            @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex) {
+            @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime endTime,
+            @Size(max = LOCATION_MAX) String location,
+            @Size(max = DESCRIPTION_MAX) String description,
+            @Size(max = NOTE_MAX) String note,
+            @Valid Audience attendees,
+            @Valid EventNotice notice) {
 
+        public CreateEvents(String title, List<DateSpan> spans, boolean allDay, CalendarEventScope scope,
+                            Long departmentId, String colorHex) {
+            this(title, spans, allDay, scope, departmentId, colorHex, null, null, null, null, null, null, null);
+        }
+
+        /**
+         * 묶음 하나의 등록 요청. 안내(notice)는 묶음마다 보내지 않고 {@code CalendarService#createMany} 가 끝에 한 번 보낸다.
+         */
         public CreateEvent toCreate(DateSpan span) {
-            return new CreateEvent(title, span.startDate(), span.endDate(), allDay, scope, departmentId, colorHex);
+            return new CreateEvent(title, span.startDate(), span.endDate(), allDay, scope, departmentId, colorHex,
+                    startTime, endTime, location, description, note, attendees, null);
         }
     }
 
+    /**
+     * 일정 등록·수정 요청. V24 칸(시각·장소·내용·비고·참석 대상)과 안내(notice)는 비워도 된다.
+     *
+     * @param startTime 시작 시각("HH:mm"). 비우면 종일 일정
+     * @param endTime   끝 시각(종료일의 시각). 시작 시각이 있을 때만
+     * @param attendees 참석 대상(팀·사용자). 비우면 범위 전체가 참석 대상이다
+     * @param notice    저장하면서 보낼 안내(일정 안내 메일 작성 화면). 비우면 예전처럼 범위 전체에 알림·자동 메일
+     */
     public record CreateEvent(
             @NotBlank @Size(max = 200) String title,
             @NotNull LocalDate startDate,
@@ -149,6 +191,109 @@ public final class CalendarDtos {
             boolean allDay,
             @NotNull CalendarEventScope scope,
             Long departmentId,
-            @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex) {
+            @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime endTime,
+            @Size(max = LOCATION_MAX) String location,
+            @Size(max = DESCRIPTION_MAX) String description,
+            @Size(max = NOTE_MAX) String note,
+            @Valid Audience attendees,
+            @Valid EventNotice notice) {
+
+        public CreateEvent(String title, LocalDate startDate, LocalDate endDate, boolean allDay,
+                           CalendarEventScope scope, Long departmentId, String colorHex) {
+            this(title, startDate, endDate, allDay, scope, departmentId, colorHex, null, null, null, null, null,
+                    null, null);
+        }
     }
+
+    /** 팀·사용자 목록(참석 대상, 메일 받는 사람). 팀은 하위 팀까지 포함한다. */
+    public record Audience(
+            @Size(max = MAX_AUDIENCE_IDS) List<@NotNull Long> departmentIds,
+            @Size(max = MAX_AUDIENCE_IDS) List<@NotNull Long> employeeIds) {
+
+        public static final Audience EMPTY = new Audience(List.of(), List.of());
+
+        public List<Long> departments() {
+            return departmentIds == null ? List.of() : departmentIds.stream().distinct().toList();
+        }
+
+        public List<Long> employees() {
+            return employeeIds == null ? List.of() : employeeIds.stream().distinct().toList();
+        }
+
+        public boolean isEmpty() {
+            return departments().isEmpty() && employees().isEmpty();
+        }
+    }
+
+    /**
+     * 일정 저장·삭제와 함께 보내는 안내("일정 안내 메일 작성" 창).
+     * 앱 알림은 언제나 참석 대상(없으면 범위 전체)에게 간다. sendMail 이면 고른 팀·사용자에게 쓴 메일을 숨은 참조 한 통으로,
+     * 아니면("메일 없이 저장") 메일을 보내지 않는다. 제목·내용은 사용자가 쓴 그대로 보내고 저장하지 않는다.
+     */
+    public record EventNotice(
+            boolean sendMail,
+            @Valid Audience recipients,
+            @Size(max = MAIL_SUBJECT_MAX) String subject,
+            @Size(max = MAIL_BODY_MAX) String body) {
+
+        public static EventNotice withoutMail() {
+            return new EventNotice(false, null, null, null);
+        }
+    }
+
+    /**
+     * 수정 창용 일정 상세(V24 칸 포함). endDate 는 포함(마지막 날).
+     *
+     * @param attendees 참석 대상(이름 포함, 지운 팀·사용자는 빠진다)
+     */
+    public record EventDetail(
+            String id,
+            String title,
+            LocalDate startDate,
+            LocalDate endDate,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
+            @JsonFormat(pattern = TIME_PATTERN) LocalTime endTime,
+            String location,
+            String description,
+            String note,
+            CalendarEventScope scope,
+            Long departmentId,
+            String colorHex,
+            boolean allDay,
+            boolean editable,
+            List<AudienceItem> attendees) {
+    }
+
+    /** 참석 대상·받는 사람 하나. type 은 DEPARTMENT(팀, 하위 팀 포함) 또는 EMPLOYEE */
+    public record AudienceItem(AudienceType type, Long id, String name) {
+    }
+
+    public enum AudienceType { DEPARTMENT, EMPLOYEE }
+
+    /**
+     * 참석 대상·받는 사람 고르기 선택지: 모든 부서와 재직자(퇴사자·관리 전용 계정 제외). 이름과 팀만 주고 이메일은 주지 않는다.
+     * 팀장도 다른 팀을 참석 대상으로 고를 수 있어야 해서 사용자 검색(팀장은 담당 부서만)과 따로 둔다.
+     */
+    public record AudienceOptions(List<AudienceDepartment> departments, List<AudienceEmployee> employees) {
+    }
+
+    /** @param parentId 상위 부서(최상위면 null). 화면에서 들여쓰기에 쓴다 */
+    public record AudienceDepartment(Long id, String name, Long parentId) {
+    }
+
+    /** @param teamNames 소속 팀(팀장은 맡은 팀 모두, 예: "1팀, 2팀"). 없으면 null */
+    public record AudienceEmployee(Long id, String name, String teamNames, String position) {
+    }
+
+    /** 일정 시각 형식(시간차 작업과 같은 "HH:mm") */
+    public static final String TIME_PATTERN = "HH:mm";
+    public static final int LOCATION_MAX = 200;
+    public static final int DESCRIPTION_MAX = 2000;
+    public static final int NOTE_MAX = 1000;
+    public static final int MAIL_SUBJECT_MAX = 200;
+    public static final int MAIL_BODY_MAX = 5000;
+    /** 요청 하나에 고르는 팀·사용자 수 상한(각각). 실제 받는 사람 수 상한은 {@code AnnouncementMessenger#MAX_MAIL_RECIPIENTS} */
+    public static final int MAX_AUDIENCE_IDS = 200;
 }

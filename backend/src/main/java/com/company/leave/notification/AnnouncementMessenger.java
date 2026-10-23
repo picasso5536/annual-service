@@ -1,6 +1,8 @@
 package com.company.leave.notification;
 
 import com.company.leave.calendar.domain.CalendarEventScope;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
@@ -16,9 +18,11 @@ import com.company.leave.mail.LeaveMailTemplates.Handler;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -32,6 +36,9 @@ import org.springframework.stereotype.Component;
  * </ul>
  * 처리한 본인과 퇴사자는 받지 않는다. 관리 전용 계정(admin)은 휴가를 쓰는 직원처럼 다루므로 받는다.
  * 메일은 커밋 뒤 숨은 참조로 한 통만 보낸다.
+ *
+ * <p>"일정 안내 메일 작성" 창을 거친 일정(2026-10-23, V24)은 {@link #eventNotifications}(참석 대상, 없으면 범위에 알림만)과
+ * {@link #composedMail}(사용자가 쓴 메일을 고른 팀·사용자에게)로 따로 보낸다. 위의 {@link #event} 는 안내 없이 온 예전 요청용이다.
  */
 @Component
 public class AnnouncementMessenger {
@@ -44,6 +51,9 @@ public class AnnouncementMessenger {
     }
 
     private static final String ALL_STAFF = "재직 중인 전 직원";
+
+    /** 사용자가 쓴 안내 메일 한 통의 받는 사람 수 상한. 넘으면 저장하지 않고 400 으로 안내한다 */
+    public static final int MAX_MAIL_RECIPIENTS = 500;
 
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
@@ -94,6 +104,83 @@ public class AnnouncementMessenger {
         deliver(recipients.values(), actorId, "CALENDAR_EVENT_" + change.name(),
                 nowSchedule.scopeLabel() + " " + change.label(),
                 now.title() + " (" + period(now.start(), now.end()) + ")", mail);
+    }
+
+    /**
+     * "일정 안내 메일 작성" 창을 거친 일정 저장·삭제의 앱 알림(메일은 {@link #composedMail} 로 따로).
+     * 받는 사람은 참석 대상, 참석 대상이 없으면 {@link #event} 와 같이 범위(변경이면 전·후). 처리한 본인과 퇴사자는 뺀다.
+     *
+     * @param attendees 참석 대상 재직자({@link #resolve}). 비어 있으면 범위 기준
+     */
+    public void eventNotifications(Change change, EventView now, EventView before, List<Employee> attendees,
+                                   Long actorId) {
+        Map<Long, Employee> recipients = new LinkedHashMap<>();
+        if (attendees != null && !attendees.isEmpty()) {
+            attendees.forEach(e -> recipients.putIfAbsent(e.getId(), e));
+        } else {
+            audience(now).forEach(e -> recipients.putIfAbsent(e.getId(), e));
+            if (before != null) {
+                audience(before).forEach(e -> recipients.putIfAbsent(e.getId(), e));
+            }
+        }
+        Schedule nowSchedule = schedule(now);
+        notifyAll(recipients.values(), actorId, "CALENDAR_EVENT_" + change.name(),
+                nowSchedule.scopeLabel() + " " + change.label(),
+                now.title() + " (" + period(now.start(), now.end()) + ")");
+    }
+
+    /**
+     * 사용자가 쓴 일정 안내 메일을 고른 팀(하위 팀 포함)·사용자에게 숨은 참조 한 통으로 보낸다(요청이 커밋된 뒤,
+     * {@code AnnouncementMailService}). 퇴사자와 메일 주소가 없는 사람은 뺀다. 고른 사람에 본인이 있으면 본인도 받는다.
+     *
+     * @return 메일을 받는 사람 수
+     * @throws BusinessException 받을 사람이 없거나 {@value #MAX_MAIL_RECIPIENTS}명을 넘을 때(저장도 되돌린다)
+     */
+    public int composedMail(String subject, String body, Collection<Long> departmentIds,
+                            Collection<Long> employeeIds) {
+        List<String> bcc = resolve(departmentIds, employeeIds).stream()
+                .map(Employee::getEmail)
+                .filter(email -> email != null && email.contains("@"))
+                .distinct()
+                .toList();
+        if (bcc.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "메일을 받을 사람이 없습니다. 메일 주소가 있는 재직자를 골라 주세요.");
+        }
+        if (bcc.size() > MAX_MAIL_RECIPIENTS) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "메일은 한 번에 " + MAX_MAIL_RECIPIENTS + "명까지 보낼 수 있습니다. (지금 " + bcc.size() + "명)");
+        }
+        AnnouncementMailTemplates.Letter letter =
+                AnnouncementMailTemplates.composed(subject, body, mailProperties.linkBaseUrl());
+        eventPublisher.publishEvent(new AnnouncementMail(bcc, letter.subject(), letter.text(), letter.html()));
+        return bcc.size();
+    }
+
+    /**
+     * 팀(하위 팀 포함, 여러 팀을 맡은 팀장은 맡은 팀 모두에 소속)·사용자 → 재직자. 중복 없이 고른 순서대로, 퇴사자는 뺀다.
+     * 없는 팀·사용자는 조용히 건너뛴다.
+     */
+    public List<Employee> resolve(Collection<Long> departmentIds, Collection<Long> employeeIds) {
+        Set<Long> deptIds = new LinkedHashSet<>();
+        for (Long id : departmentIds) {
+            deptIds.addAll(departmentRepository.findSubtreeIds(id));
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        if (!deptIds.isEmpty()) {
+            ids.addAll(employeeRepository.findIdsByDepartmentIdIn(deptIds));
+        }
+        ids.addAll(employeeIds);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return employeeRepository.findAllById(ids).stream().filter(Employee::isActive).toList();
+    }
+
+    private void notifyAll(Collection<Employee> recipients, Long actorId, String type, String title, String message) {
+        recipients.stream()
+                .filter(e -> !e.getId().equals(actorId))
+                .filter(Employee::isActive)
+                .forEach(e -> notificationService.notify(e.getId(), type, title, message, "/calendar"));
     }
 
     private void deliver(Collection<Employee> recipients, Long actorId, String type, String title, String message,

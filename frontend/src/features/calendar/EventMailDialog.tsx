@@ -1,0 +1,233 @@
+import { useId, useState } from "react";
+import { Info } from "lucide-react";
+import { EVENT_LIMITS, type AudienceItem, type EventNotice } from "@/api/calendar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useConfirm } from "@/components/ui/confirm";
+import AudiencePicker, { toAudience } from "./AudiencePicker";
+
+/** 안내 창을 연 이유: 추가 · 수정 · 삭제 */
+export type EventMailMode = "create" | "update" | "delete";
+
+/** 왼쪽 "일정 요약"과 메일 내용 자동 삽입에 쓰는 일정 정보 */
+export interface EventSummary {
+  title: string;
+  /** "2026-11-05" 또는 "11/5 ~ 11/7" */
+  period: string;
+  /** "14:00 ~ 15:30", 종일이면 "" */
+  time: string;
+  location: string;
+  description: string;
+  /** 참석 대상(비면 일정 범위 전체) */
+  attendees: AudienceItem[];
+  /** 참석 대상이 없을 때 보이는 범위 이름(예: "전체 일정", "개발팀 일정") */
+  scopeLabel: string;
+}
+
+const INTRO: Record<EventMailMode, string> = {
+  create: "아래와 같이 일정을 안내드립니다.",
+  update: "아래와 같이 일정이 변경되었습니다.",
+  delete: "아래 일정이 취소되었습니다.",
+};
+
+const SUBJECT_PREFIX: Record<EventMailMode, string> = { create: "", update: "[변경] ", delete: "[취소] " };
+
+function attendeeText(s: EventSummary): string {
+  return s.attendees.length > 0 ? s.attendees.map((a) => a.name).join(", ") : `${s.scopeLabel} 전체`;
+}
+
+/** 일정 정보 목록(메일 내용에 넣는 부분). 비운 칸은 넣지 않는다 */
+function infoBlock(s: EventSummary): string {
+  return [
+    `■ 일정: ${s.title}`,
+    `■ 일시: ${s.period}${s.time ? ` ${s.time}` : " (종일)"}`,
+    s.location && `■ 장소: ${s.location}`,
+    `■ 참석 대상: ${attendeeText(s)}`,
+    s.description && `■ 내용: ${s.description}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** 미리 채우는 메일 내용: 인사말 + (일정 정보) + 맺음말 */
+export function defaultMailBody(mode: EventMailMode, s: EventSummary, withInfo: boolean): string {
+  const parts = ["안녕하세요.", INTRO[mode]];
+  if (withInfo) parts.push(infoBlock(s));
+  parts.push(mode === "delete" ? "일정에 참고 부탁드립니다.\n감사합니다." : "참고 부탁드립니다.\n감사합니다.");
+  return parts.join("\n\n");
+}
+
+/**
+ * "일정 안내 메일 작성" 창(2026-10-23 사용자 시안). 왼쪽은 일정 요약, 오른쪽은 메일 작성(받는 사람·제목·내용).
+ * 받는 사람은 참석 대상(없으면 범위)으로, 제목은 일정 제목으로, 내용은 인사말 + 일정 정보 + 맺음말로 미리 채운다.
+ * 버튼: 취소 / 메일 없이 저장(삭제) / 메일 발송. 어느 쪽이든 앱 알림은 지금처럼 간다.
+ *
+ * @param onSubmit 고른 안내로 저장·삭제한다(실패하면 창은 열려 있다)
+ */
+export default function EventMailDialog({
+  mode,
+  summary,
+  defaultRecipients,
+  pending,
+  onCancel,
+  onSubmit,
+}: {
+  mode: EventMailMode;
+  summary: EventSummary;
+  defaultRecipients: AudienceItem[];
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: (notice: EventNotice) => void;
+}) {
+  const id = useId();
+  const confirm = useConfirm();
+  const [recipients, setRecipients] = useState<AudienceItem[]>(defaultRecipients);
+  const [subject, setSubject] = useState(`${SUBJECT_PREFIX[mode]}${summary.title}`);
+  const [autoInfo, setAutoInfo] = useState(true);
+  const [body, setBody] = useState(() => defaultMailBody(mode, summary, true));
+  /** 사용자가 내용을 고쳤는지(자동 삽입을 바꿀 때 덮어쓰기 전에 묻는다) */
+  const [edited, setEdited] = useState(false);
+  const teamCount = summary.attendees.filter((a) => a.type === "DEPARTMENT").length;
+
+  const toggleAutoInfo = async (next: boolean) => {
+    if (edited) {
+      const ok = await confirm({
+        title: "메일 내용을 다시 채울까요?",
+        description: "고친 메일 내용은 사라지고 미리 채운 내용으로 바뀝니다.",
+        confirmText: "다시 채우기",
+      });
+      if (!ok) return;
+    }
+    setAutoInfo(next);
+    setBody(defaultMailBody(mode, summary, next));
+    setEdited(false);
+  };
+
+  const canSend =
+    recipients.length > 0 && !!subject.trim() && !!body.trim() && !pending;
+  const withoutMailLabel = mode === "delete" ? "메일 없이 삭제" : "메일 없이 저장";
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !pending && onCancel()}>
+      <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>일정 안내 메일 작성</DialogTitle>
+          <DialogDescription>
+            {mode === "delete"
+              ? "일정을 삭제하면서 받는 사람에게 삭제 안내 메일을 보냅니다."
+              : "일정을 저장하면서 받는 사람에게 안내 메일을 보냅니다."}{" "}
+            앱 알림은 메일과 상관없이 참석 대상(없으면 일정 범위)에게 갑니다.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-6 md:grid-cols-[260px_1fr]">
+          <section aria-label="일정 요약" className="space-y-3 rounded-md border bg-muted/40 p-4 text-sm">
+            <h3 className="font-semibold">일정 요약</h3>
+            <dl className="space-y-2">
+              <div>
+                <dt className="text-xs text-muted-foreground">제목</dt>
+                <dd className="break-words font-medium">{summary.title}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">일시</dt>
+                <dd>
+                  {summary.period}
+                  {summary.time ? ` ${summary.time}` : " (종일)"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">장소</dt>
+                <dd className="break-words">{summary.location || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">
+                  참석 대상{teamCount > 0 && ` (총 ${teamCount}개 팀)`}
+                </dt>
+                <dd className="break-words">{attendeeText(summary)}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section aria-label="메일 작성" className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">메일 작성</h3>
+              <label className="flex items-center gap-1.5 text-sm">
+                <input type="checkbox" checked={autoInfo} onChange={(e) => void toggleAutoInfo(e.target.checked)} />
+                일정 정보 자동 삽입
+                <span
+                  className="text-muted-foreground"
+                  title={
+                    "켜면 메일 내용에 일정의 일시·장소·참석 대상·내용을 넣습니다.\n" +
+                    "켜고 끌 때마다 메일 내용을 다시 채웁니다(고친 내용이 있으면 먼저 묻습니다)."
+                  }
+                >
+                  <Info className="h-4 w-4" aria-label="일정 정보 자동 삽입 안내" />
+                </span>
+              </label>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${id}-to`}>받는 사람</Label>
+              <AudiencePicker id={`${id}-to`} value={recipients} onChange={setRecipients} placeholder="팀·이름을 검색해 추가" />
+              <p className="text-xs text-muted-foreground">
+                선택한 팀(하위 팀 포함)의 모든 구성원에게 메일이 발송됩니다. 받는 사람끼리는 주소가 보이지 않습니다(숨은 참조).
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${id}-subject`}>메일 제목</Label>
+              <Input
+                id={`${id}-subject`}
+                value={subject}
+                maxLength={EVENT_LIMITS.mailSubject}
+                onChange={(e) => setSubject(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${id}-body`}>메일 내용</Label>
+              <textarea
+                id={`${id}-body`}
+                value={body}
+                maxLength={EVENT_LIMITS.mailBody}
+                rows={12}
+                onChange={(e) => {
+                  setBody(e.target.value);
+                  setEdited(true);
+                }}
+                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <p className="text-right text-xs text-muted-foreground">
+                {body.length} / {EVENT_LIMITS.mailBody}
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <DialogFooter className="gap-2 sm:justify-end">
+          <Button variant="outline" onClick={onCancel} disabled={pending}>
+            취소
+          </Button>
+          <Button variant="secondary" onClick={() => onSubmit({ sendMail: false })} disabled={pending}>
+            {withoutMailLabel}
+          </Button>
+          <Button
+            variant={mode === "delete" ? "destructive" : "default"}
+            disabled={!canSend}
+            onClick={() =>
+              onSubmit({ sendMail: true, recipients: toAudience(recipients), subject: subject.trim(), body })
+            }
+          >
+            메일 발송
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

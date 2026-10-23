@@ -17,6 +17,27 @@ export interface CalendarEventDto {
   editable: boolean;
   /** 등록 일정이면 등록한 사람 이름(마우스를 올리면 보임), 그 외·못 찾으면 null */
   createdByName: string | null;
+  /** 등록 일정의 시작·끝 시각("HH:mm", 비면 종일)과 장소. 달력은 날짜 막대로 그리고 마우스를 올리면 보인다 */
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
+}
+
+/** 팀·사용자 목록(참석 대상, 메일 받는 사람). 팀은 하위 팀까지 포함한다 */
+export interface Audience {
+  departmentIds: number[];
+  employeeIds: number[];
+}
+
+/**
+ * 일정 저장·삭제와 함께 보내는 안내("일정 안내 메일 작성" 창). 앱 알림은 언제나 참석 대상(없으면 범위 전체)에게,
+ * 메일은 sendMail 일 때만 고른 받는 사람에게 숨은 참조 한 통.
+ */
+export interface EventNotice {
+  sendMail: boolean;
+  recipients?: Audience;
+  subject?: string;
+  body?: string;
 }
 
 export interface CalendarEventInput {
@@ -27,7 +48,51 @@ export interface CalendarEventInput {
   scope: "COMPANY" | "DEPARTMENT";
   departmentId?: number | null;
   colorHex?: string;
+  /** "HH:mm". 비우면 종일 */
+  startTime?: string | null;
+  endTime?: string | null;
+  location?: string | null;
+  description?: string | null;
+  note?: string | null;
+  attendees?: Audience;
+  notice?: EventNotice;
 }
+
+export type AudienceType = "DEPARTMENT" | "EMPLOYEE";
+
+export interface AudienceItem {
+  type: AudienceType;
+  id: number;
+  name: string;
+}
+
+/** 수정 창용 일정 상세. endDate 는 포함(마지막 날) */
+export interface CalendarEventDetail {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
+  description: string | null;
+  note: string | null;
+  scope: "COMPANY" | "DEPARTMENT" | "PERSONAL";
+  departmentId: number | null;
+  colorHex: string;
+  allDay: boolean;
+  editable: boolean;
+  attendees: AudienceItem[];
+}
+
+/** 참석 대상·받는 사람 고르기 선택지(재직자, 퇴사자·관리 전용 계정 제외). 이메일은 없다 */
+export interface AudienceOptions {
+  departments: { id: number; name: string; parentId: number | null }[];
+  employees: { id: number; name: string; teamNames: string | null; position: string | null }[];
+}
+
+/** 서버 CalendarDtos 의 길이 제한과 같게 */
+export const EVENT_LIMITS = { location: 200, description: 2000, note: 1000, mailSubject: 200, mailBody: 5000 };
 
 /** 날짜 상세의 휴가 한 건(사유 없음). 결재 대기 건은 본인·결재자에게만 온다. */
 export interface DayLeaveDto {
@@ -58,6 +123,9 @@ export interface DayEventDto {
   colorHex: string;
   /** 등록한 사람 이름(못 찾으면 null) */
   createdByName: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
 }
 
 export interface DayDetailDto {
@@ -86,5 +154,15 @@ export const calendarApi = {
     unwrap<CalendarEventDto[]>(api.post("/calendar/events/batch", body)),
   update: (id: number, body: CalendarEventInput) =>
     unwrap<CalendarEventDto>(api.put(`/calendar/events/${id}`, body)),
-  remove: (id: number) => unwrap<void>(api.delete(`/calendar/events/${id}`)),
+  /** notice 를 주면 그 선택대로 알림·삭제 안내 메일, 없으면 예전처럼 범위 전체에 알림·자동 메일 */
+  remove: (id: number, notice?: EventNotice) =>
+    unwrap<void>(api.delete(`/calendar/events/${id}`, notice ? { data: notice } : undefined)),
+  detail: (id: number) => unwrap<CalendarEventDetail>(api.get(`/calendar/events/${id}`)),
+  audienceOptions: () => unwrap<AudienceOptions>(api.get("/calendar/audience-options")),
 };
+
+/** 일정 시각 표시: "14:00 ~ 15:30", 시작만 있으면 "14:00", 없으면 "" (종일) */
+export function eventTimeText(e: { startTime: string | null; endTime: string | null }): string {
+  if (!e.startTime) return "";
+  return e.endTime ? `${e.startTime} ~ ${e.endTime}` : e.startTime;
+}

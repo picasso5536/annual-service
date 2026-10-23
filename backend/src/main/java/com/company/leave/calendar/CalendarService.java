@@ -2,10 +2,12 @@ package com.company.leave.calendar;
 
 import com.company.leave.common.dto.DateSpan;
 import com.company.leave.calendar.domain.CalendarEvent;
+import com.company.leave.calendar.domain.CalendarEventAttendee;
 import com.company.leave.calendar.domain.CalendarEventScope;
 import com.company.leave.calendar.domain.CalendarEventSource;
 import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.dto.CalendarDtos;
+import com.company.leave.calendar.repository.CalendarEventAttendeeRepository;
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.calendar.repository.HolidayRepository;
 import com.company.leave.common.exception.BusinessException;
@@ -13,6 +15,7 @@ import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.mail.AnnouncementMailTemplates.Change;
@@ -20,14 +23,17 @@ import com.company.leave.notification.AnnouncementMessenger;
 import com.company.leave.notification.AnnouncementMessenger.EventView;
 import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +52,9 @@ public class CalendarService {
     /** 등록 일정의 등록자 이름 조회용. 없으면(단위 테스트) 이름을 비워 둔다 */
     private final EmployeeRepository employeeRepository;
 
+    /** 참석 대상(V24). 없으면(예전 단위 테스트) 참석 대상을 저장·조회하지 않는다 */
+    private final CalendarEventAttendeeRepository attendeeRepository;
+
     public CalendarService(CalendarEventRepository eventRepository,
                            HolidayRepository holidayRepository,
                            DepartmentRepository departmentRepository,
@@ -55,19 +64,31 @@ public class CalendarService {
                 null);
     }
 
-    @Autowired
     public CalendarService(CalendarEventRepository eventRepository,
                            HolidayRepository holidayRepository,
                            DepartmentRepository departmentRepository,
                            LeaveRequestService leaveRequestService,
                            AnnouncementMessenger announcementMessenger,
                            EmployeeRepository employeeRepository) {
+        this(eventRepository, holidayRepository, departmentRepository, leaveRequestService, announcementMessenger,
+                employeeRepository, null);
+    }
+
+    @Autowired
+    public CalendarService(CalendarEventRepository eventRepository,
+                           HolidayRepository holidayRepository,
+                           DepartmentRepository departmentRepository,
+                           LeaveRequestService leaveRequestService,
+                           AnnouncementMessenger announcementMessenger,
+                           EmployeeRepository employeeRepository,
+                           CalendarEventAttendeeRepository attendeeRepository) {
         this.eventRepository = eventRepository;
         this.holidayRepository = holidayRepository;
         this.departmentRepository = departmentRepository;
         this.leaveRequestService = leaveRequestService;
         this.announcementMessenger = announcementMessenger;
         this.employeeRepository = employeeRepository;
+        this.attendeeRepository = attendeeRepository;
     }
 
     /**
@@ -148,29 +169,50 @@ public class CalendarService {
                 events);
     }
 
+    /**
+     * 여러 묶음 일정 추가. 앱 알림은 묶음(일정)마다, 안내 메일(notice.sendMail)은 끝에 한 통만 보낸다.
+     * 하나라도 걸리면 아무것도 저장하지 않는다(메일도 커밋 뒤에만 나간다).
+     */
     @Transactional
     public List<CalendarDtos.EventResponse> createMany(CalendarDtos.CreateEvents req, UserPrincipal user) {
+        validateNotice(req.notice());
         List<DateSpan> spans = DateSpan.normalize(req.spans());
         List<CalendarDtos.EventResponse> created = new ArrayList<>();
         for (DateSpan span : spans) {
             try {
-                created.add(create(req.toCreate(span), user));
+                created.add(save(req.toCreate(span), user, req.notice()));
             } catch (BusinessException ex) {
                 throw span.label(ex, spans.size());
             }
         }
+        sendMail(req.notice());
         return created;
     }
 
+    /**
+     * 일정 추가. notice 가 없으면 예전처럼 범위 전체에 알림·자동 메일, 있으면 참석 대상(없으면 범위)에 알림 +
+     * 고르면 사용자가 쓴 안내 메일({@link #sendMail}).
+     */
     @Transactional
     public CalendarDtos.EventResponse create(CalendarDtos.CreateEvent req, UserPrincipal user) {
+        validateNotice(req.notice());
+        CalendarDtos.EventResponse created = save(req, user, req.notice());
+        sendMail(req.notice());
+        return created;
+    }
+
+    /** 등록 한 건: 검사 → 저장(V24 칸·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
+    private CalendarDtos.EventResponse save(CalendarDtos.CreateEvent req, UserPrincipal user,
+                                            CalendarDtos.EventNotice notice) {
         if (req.scope() == CalendarEventScope.DEPARTMENT && req.departmentId() == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "부서 일정은 부서를 지정해야 합니다.");
         }
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "종료일이 시작일보다 빠릅니다.");
         }
+        validateTimes(req);
         authorizeScope(user, req.scope(), req.departmentId());
+        validateAudience(req.attendees(), "참석 대상");
         CalendarEvent event = CalendarEvent.builder()
                 .title(req.title())
                 .startDate(req.startDate())
@@ -182,8 +224,10 @@ public class CalendarService {
                 .departmentId(req.scope() == CalendarEventScope.DEPARTMENT ? req.departmentId() : null)
                 .createdBy(user.getId())
                 .build();
+        event.updateDetails(req.startTime(), req.endTime(), req.location(), req.description(), req.note());
         eventRepository.save(event);
-        announcementMessenger.event(Change.CREATED, view(event), null, user.getId());
+        replaceAttendees(event, req.attendees());
+        announce(Change.CREATED, view(event), null, req.attendees(), notice, true, user.getId());
         return CalendarDtos.EventResponse.fromEvent(event, true);
     }
 
@@ -248,22 +292,211 @@ public class CalendarService {
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "종료일이 시작일보다 빠릅니다.");
         }
+        validateTimes(req);
+        validateNotice(req.notice());
         CalendarEvent event = getEditableAdminEvent(id, user);
         authorizeScope(user, req.scope(), req.departmentId());
+        validateAudience(req.attendees(), "참석 대상");
         EventView before = view(event);
+        Snapshot beforeAll = snapshot(event);
         event.update(req.title(), req.startDate(), req.endDate(), req.allDay(),
                 req.scope(),
                 req.colorHex() != null ? req.colorHex() : event.getColorHex(),
                 req.scope() == CalendarEventScope.DEPARTMENT ? req.departmentId() : null);
-        announcementMessenger.event(Change.UPDATED, view(event), before, user.getId());
+        // 예전 요청(안내 없음)은 시각·장소 등을 건드리지 않는다. 안내 화면을 거친 요청은 칸을 모두 보낸다
+        if (req.notice() != null) {
+            event.updateDetails(req.startTime(), req.endTime(), req.location(), req.description(), req.note());
+        }
+        replaceAttendees(event, req.attendees());
+        // 알림은 바뀐 뒤 참석 대상(없으면 범위 전·후)에게. 바뀐 것이 없으면 알림은 보내지 않는다(고른 메일은 보낸다)
+        announce(Change.UPDATED, view(event), before, attendeesOf(event), req.notice(),
+                !beforeAll.equals(snapshot(event)), user.getId());
+        sendMail(req.notice());
         return CalendarDtos.EventResponse.fromEvent(event, true);
     }
 
+    /** 일정 삭제(예전 요청: 범위 전체에 알림·자동 메일). */
     @Transactional
     public void delete(Long id, UserPrincipal user) {
+        delete(id, user, null);
+    }
+
+    /**
+     * 일정 삭제. notice 가 있으면 참석 대상(없으면 범위)에 알림 + 고르면 사용자가 쓴 삭제 안내 메일.
+     * 참석 대상은 일정과 함께 지워지므로 지우기 전에 읽는다.
+     */
+    @Transactional
+    public void delete(Long id, UserPrincipal user, CalendarDtos.EventNotice notice) {
+        validateNotice(notice);
         CalendarEvent event = getEditableAdminEvent(id, user);
+        CalendarDtos.Audience attendees = attendeesOf(event);
+        if (attendeeRepository != null) {
+            attendeeRepository.deleteByEventId(event.getId());
+        }
         eventRepository.delete(event);
-        announcementMessenger.event(Change.DELETED, view(event), null, user.getId());
+        announce(Change.DELETED, view(event), null, attendees, notice, true, user.getId());
+        sendMail(notice);
+    }
+
+    /** 수정 창용 일정 상세(참석 대상 이름 포함). 등록 일정이고 캘린더에서 볼 수 있는 일정만 준다. */
+    @Transactional(readOnly = true)
+    public CalendarDtos.EventDetail getDetail(Long id, UserPrincipal user) {
+        CalendarEvent e = eventRepository.findById(id)
+                .filter(ev -> ev.getSource() == CalendarEventSource.ADMIN_EVENT)
+                .orElseThrow(() -> new BusinessException(ErrorCode.CALENDAR_EVENT_NOT_FOUND));
+        boolean admin = isAdmin(user);
+        if (!isVisible(e, user, admin, visibleDeptIds(user, admin))) {
+            throw new BusinessException(ErrorCode.CALENDAR_EVENT_NOT_FOUND);
+        }
+        boolean editable = canEdit(e, user, admin, admin ? Set.of() : ledDeptIds(user.getId()));
+        return new CalendarDtos.EventDetail("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(),
+                e.getStartTime(), e.getEndTime(), e.getLocation(), e.getDescription(), e.getNote(), e.getScope(),
+                e.getDepartmentId(), e.getColorHex(), e.isAllDay(), editable, attendeeItems(e));
+    }
+
+    /**
+     * 참석 대상·메일 받는 사람 고르기 선택지: 모든 부서(트리 순서)와 재직자(퇴사자·관리 전용 계정 제외, 이름순).
+     * 이름·팀·직위만 준다(이메일 없음).
+     */
+    @Transactional(readOnly = true)
+    public CalendarDtos.AudienceOptions audienceOptions() {
+        List<CalendarDtos.AudienceDepartment> departments = departmentsInTreeOrder().stream()
+                .map(d -> new CalendarDtos.AudienceDepartment(d.getId(), d.getName(), d.getParentId()))
+                .toList();
+        List<CalendarDtos.AudienceEmployee> employees = employeeRepository == null ? List.of()
+                : employeeRepository.findByStatus(EmployeeStatus.ACTIVE).stream()
+                        .filter(e -> !e.isSystemAccount())
+                        .sorted(Comparator.comparing(Employee::getName))
+                        .map(e -> new CalendarDtos.AudienceEmployee(e.getId(), e.getName(), e.getTeamNames(),
+                                e.getPosition()))
+                        .toList();
+        return new CalendarDtos.AudienceOptions(departments, employees);
+    }
+
+    // --- V24: 시각·참석 대상·안내 ---
+
+    /** 변경 알림을 보낼지 가리는 전체 내용(제목·기간·범위 + 시각·장소·내용·비고 + 참석 대상) */
+    private record Snapshot(EventView view, LocalTime startTime, LocalTime endTime, String location,
+                            String description, String note, Set<Long> departmentIds, Set<Long> employeeIds) {
+    }
+
+    private Snapshot snapshot(CalendarEvent e) {
+        CalendarDtos.Audience a = attendeesOf(e);
+        return new Snapshot(view(e), e.getStartTime(), e.getEndTime(), e.getLocation(), e.getDescription(),
+                e.getNote(), Set.copyOf(a.departments()), Set.copyOf(a.employees()));
+    }
+
+    /**
+     * 알림 보내기. notice 가 없으면 예전 요청이라 {@link AnnouncementMessenger#event}(범위 전체에 알림·자동 메일, 내용이
+     * 같으면 안 보냄). 있으면 참석 대상(없으면 범위)에 앱 알림만(changed 일 때). 메일은 {@link #sendMail}.
+     */
+    private void announce(Change change, EventView now, EventView before, CalendarDtos.Audience attendees,
+                          CalendarDtos.EventNotice notice, boolean changed, Long actorId) {
+        if (notice == null) {
+            announcementMessenger.event(change, now, before, actorId);
+            return;
+        }
+        if (changed) {
+            List<Employee> people = attendees == null || attendees.isEmpty() ? List.of()
+                    : announcementMessenger.resolve(attendees.departments(), attendees.employees());
+            announcementMessenger.eventNotifications(change, now, before, people, actorId);
+        }
+    }
+
+    /** 사용자가 쓴 안내 메일(notice.sendMail). 저장과 같은 트랜잭션이 커밋된 뒤 숨은 참조 한 통으로 나간다 */
+    private void sendMail(CalendarDtos.EventNotice notice) {
+        if (notice == null || !notice.sendMail()) {
+            return;
+        }
+        announcementMessenger.composedMail(notice.subject(), notice.body(), notice.recipients().departments(),
+                notice.recipients().employees());
+    }
+
+    /** 메일을 보내기로 했으면 제목·내용·받는 사람이 있어야 한다. 저장보다 먼저 본다 */
+    private void validateNotice(CalendarDtos.EventNotice notice) {
+        if (notice == null || !notice.sendMail()) {
+            return;
+        }
+        if (notice.subject() == null || notice.subject().isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "메일 제목을 입력해 주세요.");
+        }
+        if (notice.body() == null || notice.body().isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "메일 내용을 입력해 주세요.");
+        }
+        if (notice.recipients() == null || notice.recipients().isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "메일 받는 사람을 골라 주세요.");
+        }
+        validateAudience(notice.recipients(), "메일 받는 사람");
+    }
+
+    /** 시각: 끝 시각만은 안 되고, 하루 일정이면 끝 시각이 시작 시각보다 늦어야 한다 */
+    private static void validateTimes(CalendarDtos.CreateEvent req) {
+        if (req.endTime() != null && req.startTime() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "끝 시각만 정할 수 없습니다. 시작 시각을 먼저 골라 주세요.");
+        }
+        if (req.startTime() != null && req.endTime() != null && req.startDate().equals(req.endDate())
+                && !req.endTime().isAfter(req.startTime())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "끝 시각은 시작 시각보다 늦어야 합니다.");
+        }
+    }
+
+    /** 없는 팀·사용자를 고른 요청은 막는다(지워진 뒤 열려 있던 화면 등) */
+    private void validateAudience(CalendarDtos.Audience audience, String what) {
+        if (audience == null || audience.isEmpty()) {
+            return;
+        }
+        List<Long> deptIds = audience.departments();
+        if (!deptIds.isEmpty() && departmentRepository.findAllById(deptIds).size() != deptIds.size()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    what + "에 없는 팀이 있습니다. 화면을 새로 고친 뒤 다시 골라 주세요.");
+        }
+        List<Long> empIds = audience.employees();
+        if (employeeRepository != null && !empIds.isEmpty()
+                && employeeRepository.findAllById(empIds).size() != empIds.size()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    what + "에 없는 사용자가 있습니다. 화면을 새로 고친 뒤 다시 골라 주세요.");
+        }
+    }
+
+    /** 참석 대상을 요청 내용으로 바꾼다. attendees 가 null 이면(예전 요청) 그대로 둔다 */
+    private void replaceAttendees(CalendarEvent event, CalendarDtos.Audience attendees) {
+        if (attendeeRepository == null || attendees == null) {
+            return;
+        }
+        attendeeRepository.deleteByEventId(event.getId());
+        List<CalendarEventAttendee> rows = new ArrayList<>();
+        attendees.departments().forEach(d -> rows.add(CalendarEventAttendee.department(event.getId(), d)));
+        attendees.employees().forEach(e -> rows.add(CalendarEventAttendee.employee(event.getId(), e)));
+        attendeeRepository.saveAll(rows);
+    }
+
+    private CalendarDtos.Audience attendeesOf(CalendarEvent event) {
+        if (attendeeRepository == null || event.getId() == null) {
+            return CalendarDtos.Audience.EMPTY;
+        }
+        List<CalendarEventAttendee> rows = attendeeRepository.findByEventIdOrderByIdAsc(event.getId());
+        return new CalendarDtos.Audience(
+                rows.stream().map(CalendarEventAttendee::getDepartmentId).filter(Objects::nonNull).toList(),
+                rows.stream().map(CalendarEventAttendee::getEmployeeId).filter(Objects::nonNull).toList());
+    }
+
+    /** 참석 대상 이름(팀 → 사용자 순, 저장한 순서). 지운 팀·사용자는 빠진다 */
+    private List<CalendarDtos.AudienceItem> attendeeItems(CalendarEvent event) {
+        CalendarDtos.Audience a = attendeesOf(event);
+        List<CalendarDtos.AudienceItem> items = new ArrayList<>();
+        if (!a.departments().isEmpty()) {
+            Map<Long, String> deptNames = departmentRepository.findAllById(a.departments()).stream()
+                    .collect(Collectors.toMap(Department::getId, Department::getName, (x, y) -> x));
+            a.departments().stream().filter(deptNames::containsKey).forEach(id -> items.add(
+                    new CalendarDtos.AudienceItem(CalendarDtos.AudienceType.DEPARTMENT, id, deptNames.get(id))));
+        }
+        if (employeeRepository != null && !a.employees().isEmpty()) {
+            Map<Long, String> names = employeeRepository.findAllById(a.employees()).stream()
+                    .collect(Collectors.toMap(Employee::getId, Employee::getName, (x, y) -> x));
+            a.employees().stream().filter(names::containsKey).forEach(id -> items.add(
+                    new CalendarDtos.AudienceItem(CalendarDtos.AudienceType.EMPLOYEE, id, names.get(id))));
+        }
+        return items;
     }
 
     private CalendarEvent getEditableAdminEvent(Long id, UserPrincipal user) {

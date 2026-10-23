@@ -5,9 +5,9 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import type { DatesSetArg, EventClickArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight, CircleHelp, Search, X } from "lucide-react";
-import { calendarApi, type CalendarEventDto } from "@/api/calendar";
+import { calendarApi, eventTimeText, type CalendarEventDto } from "@/api/calendar";
 import { departmentApi } from "@/api/departments";
 import { leaveApi } from "@/api/leave";
 import { policyRulesApi } from "@/api/policy";
@@ -17,7 +17,6 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
-import { extractErrorMessage } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { CALENDAR_VIEWS } from "@/lib/pageSections";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -531,7 +530,11 @@ export default function CalendarPage() {
     borderColor: e.colorHex,
     editable: false,
     priority: priorityOf(e, me),
-    extendedProps: { createdByName: e.createdByName },
+    extendedProps: {
+      createdByName: e.createdByName,
+      timeText: e.source === "ADMIN_EVENT" ? eventTimeText(e) : "",
+      location: e.source === "ADMIN_EVENT" ? e.location : null,
+    },
   }));
   // 블랙아웃(연차 사용 제한) 기간은 공휴일처럼 빨간 막대로, 보기 탭과 관계없이 항상 표시한다
   for (const b of blackouts) {
@@ -685,16 +688,6 @@ export default function CalendarPage() {
     void qc.invalidateQueries({ queryKey: ["calendarEvents"] });
     void qc.invalidateQueries({ queryKey: ["calendarDay"] });
   };
-
-  const remove = useMutation({
-    mutationFn: (id: number) => calendarApi.remove(id),
-    onSuccess: () => {
-      toast({ title: "일정이 삭제되었습니다.", variant: "success" });
-      setEditing(null);
-      invalidate();
-    },
-    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
-  });
 
   // 보기 탭(전체·일정·부서·개인)과 부서 탭의 볼 부서: 데스크톱·모바일 같이 쓴다(대시보드 "팀 캘린더 보기"는 ?view=department 로 연다)
   const viewTabs = (
@@ -878,10 +871,17 @@ export default function CalendarPage() {
                   events={calendarEvents}
                   datesSet={onDatesSet}
                   eventClick={onEventClick}
-                  // 등록 일정은 마우스를 올리면 등록한 사람이 보인다(2026-10-21 사용자 요청). 그 밖은 제목 전체
+                  // 등록 일정은 마우스를 올리면 시각·장소·등록한 사람이 보인다(2026-10-21·10-23 사용자 요청). 그 밖은 제목 전체
                   eventDidMount={(arg) => {
-                    const creator = arg.event.extendedProps.createdByName as string | null | undefined;
-                    arg.el.title = creator ? `${arg.event.title}\n등록: ${creator}` : arg.event.title;
+                    const p = arg.event.extendedProps;
+                    arg.el.title = [
+                      arg.event.title,
+                      p.timeText ? `시각: ${p.timeText}` : "",
+                      p.location ? `장소: ${p.location}` : "",
+                      p.createdByName ? `등록: ${p.createdByName}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join("\n");
                   }}
                   dateClick={onDateClick}
                   dayCellClassNames={(arg) => (holidays.has(localDateString(arg.date)) ? ["fc-holiday"] : [])}
@@ -1006,7 +1006,11 @@ export default function CalendarPage() {
             setEditing(null);
             invalidate();
           }}
-          onDelete={() => remove.mutate(Number(editing.id.slice(1)))}
+          // 삭제는 안내 창(메일 없이 삭제 / 메일 발송)을 거쳐 EventDialog 가 한다
+          onDeleted={() => {
+            setEditing(null);
+            invalidate();
+          }}
         />
       )}
     </div>

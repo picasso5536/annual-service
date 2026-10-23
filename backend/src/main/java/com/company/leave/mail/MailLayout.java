@@ -128,6 +128,24 @@ public final class MailLayout {
         }
     }
 
+    /**
+     * 사용자가 쓴 글 한 편(일정 안내 메일): 표 없이 본문 → 바로가기. 본문은 이스케이프하고 줄바꿈만 &lt;br&gt; 로 바꾼다.
+     * 사용자 입력이라 태그·링크를 그대로 넣지 않는다.
+     */
+    static String letterHtml(String body, String linkLabel, String linkUrl) {
+        StringBuilder sb = new StringBuilder()
+                .append("<!doctype html><html lang=\"ko\"><head><meta charset=\"UTF-8\">")
+                .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>")
+                .append("<body style=\"margin:0;padding:0;background:#ffffff;\">")
+                .append("<div style=\"max-width:600px;margin:0 auto;padding:32px 20px;font-family:").append(FONT)
+                .append(";color:#1f2937;\">")
+                .append("<p style=\"margin:0;font-size:15px;line-height:1.7;word-break:break-word;\">")
+                .append(escape(body).replace("\r\n", "\n").replace("\n", "<br>"))
+                .append("</p>");
+        Content.link(sb, linkLabel, linkUrl, 28);
+        return sb.append("</div></body></html>").toString();
+    }
+
     static String escape(String s) {
         if (s == null) {
             return "";

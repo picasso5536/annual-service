@@ -82,11 +82,30 @@ public class CalendarController {
         return ApiResponse.ok(calendarService.update(id, req, SecurityUtils.currentPrincipal()));
     }
 
-    @Operation(summary = "일정 삭제")
+    @Operation(summary = "일정 삭제",
+            description = "본문(notice)을 주면 \"일정 안내 메일 작성\" 창의 선택대로 알림·삭제 안내 메일을 보낸다. "
+                    + "본문이 없으면 예전처럼 범위 전체에 알림·자동 메일.")
     @PreAuthorize("hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')")
     @DeleteMapping("/events/{id}")
-    public ApiResponse<Void> delete(@PathVariable Long id) {
-        calendarService.delete(id, SecurityUtils.currentPrincipal());
+    public ApiResponse<Void> delete(@PathVariable Long id,
+                                    @Valid @RequestBody(required = false) CalendarDtos.EventNotice notice) {
+        calendarService.delete(id, SecurityUtils.currentPrincipal(), notice);
         return ApiResponse.ok();
+    }
+
+    @Operation(summary = "일정 상세 (수정 창용)",
+            description = "시각·장소·내용·비고·참석 대상(이름 포함). 캘린더에서 볼 수 있는 등록 일정만.")
+    @PreAuthorize("hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')")
+    @GetMapping("/events/{id}")
+    public ApiResponse<CalendarDtos.EventDetail> detail(@PathVariable Long id) {
+        return ApiResponse.ok(calendarService.getDetail(id, SecurityUtils.currentPrincipal()));
+    }
+
+    @Operation(summary = "참석 대상·메일 받는 사람 선택지",
+            description = "모든 부서와 재직자(퇴사자·관리 전용 계정 제외). 이름·팀·직위만 주고 이메일은 주지 않는다.")
+    @PreAuthorize("hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')")
+    @GetMapping("/audience-options")
+    public ApiResponse<CalendarDtos.AudienceOptions> audienceOptions() {
+        return ApiResponse.ok(calendarService.audienceOptions());
     }
 }
