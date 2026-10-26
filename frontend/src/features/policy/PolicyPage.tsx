@@ -269,8 +269,8 @@ function PolicyTab() {
               onChange={(v) => set("hourlyEnabled", v)}
             />
             <ToggleRow
-              label="연차 선사용 허용"
-              desc="잔여 연차를 초과해 신청 가능(아래 상한까지)"
+              label="연차 당겨쓰기 허용"
+              desc="잔여 연차보다 더 신청 가능(아래 한도까지, 다음 기간에서 갚음)"
               checked={form.allowNegative}
               onChange={(v) => set("allowNegative", v)}
             />
@@ -470,9 +470,9 @@ function PolicySummary({ policy }: { policy: Policy }) {
     { label: "가산량", value: days(policy.seniorityIncrementDays) },
     { label: "반차 사용 허용", value: null, on: policy.halfDayEnabled },
     { label: "시간차 사용", value: null, on: policy.hourlyEnabled },
-    // 켜져 있으면 "사용함" 대신 선사용 한도를 보인다
+    // 켜져 있으면 "사용함" 대신 당겨쓰기 한도를 보인다
     {
-      label: "연차 선사용 허용",
+      label: "연차 당겨쓰기 허용",
       value: policy.allowNegative ? `최대 ${days(policy.negativeLimitDays)}` : null,
       on: policy.allowNegative,
     },
@@ -518,7 +518,7 @@ function isValidNegativeLimit(text: string) {
 }
 
 /**
- * 마이너스 연차 허용 아래의 당겨쓰기 상한(일). 차감 뒤 잔여가 −상한 아래로 가는 신청·승인을 서버가 막는다(2026-10-21).
+ * 연차 당겨쓰기 허용 아래의 당겨쓰기 한도(일). 차감 뒤 잔여가 −상한 아래로 가는 신청·승인을 서버가 막는다(2026-10-21).
  * 입력 중 범위를 벗어나면 저장할 값은 그대로 두고 칸만 빨갛게 표시한다(백업 보관 기간 입력과 같은 방식).
  */
 function NegativeLimitField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
@@ -526,7 +526,7 @@ function NegativeLimitField({ value, onChange }: { value: number; onChange: (v: 
   const invalid = text !== null && !isValidNegativeLimit(text);
   return (
     <div className="space-y-2">
-      <Label htmlFor="policy-negative-limit">선사용 한도</Label>
+      <Label htmlFor="policy-negative-limit">당겨쓰기 한도</Label>
       <div className="flex items-center gap-1.5">
         <span className="text-sm">최대</span>
         <Input

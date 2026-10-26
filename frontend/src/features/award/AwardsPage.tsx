@@ -418,8 +418,8 @@ function ReasonDialog({ award, mode, onClose }: { award: Award; mode: "reject" |
         {revoke && after != null && after < 0 && (
           <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            이미 사용한 연차가 있어 회수하면 남은 연차가 {formatDays(after)}일(마이너스)이 됩니다. 마이너스는 다음 기간에서
-            갚습니다.
+            이미 사용한 연차가 있어 회수하면 남은 연차가 {formatDays(after)}일이 됩니다(당겨쓴 연차). 당겨쓴 연차는 다음
+            기간에서 갚습니다.
           </p>
         )}
         <div className="space-y-2">

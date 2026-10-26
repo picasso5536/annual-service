@@ -75,7 +75,7 @@ public final class AwardMailTemplates {
         List<String> intro = new ArrayList<>(List.of(info.employeeName() + "님의 포상이 회수되었습니다.",
                 info.days() + "이 연차 잔여에서 빠졌습니다."));
         if (negative) {
-            intro.add("이미 사용한 연차가 있어 남은 연차가 마이너스입니다. 다음 기간에서 갚게 됩니다.");
+            intro.add("이미 사용한 연차가 있어 남은 연차가 0일 아래로 내려갔습니다(당겨쓴 연차). 다음 기간에서 갚게 됩니다.");
         }
         return mail("포상 회수 안내", info, intro, by,
                 List.of(Row.of("회수 사유", orNone(reason)), Row.of("남은 연차", remaining)), "회수",

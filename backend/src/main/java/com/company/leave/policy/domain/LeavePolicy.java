@@ -170,7 +170,7 @@ public class LeavePolicy extends BaseTimeEntity {
         }
         boolean halfStep = days.multiply(BigDecimal.valueOf(2)).stripTrailingZeros().scale() <= 0;
         if (days.compareTo(MIN_NEGATIVE_LIMIT_DAYS) < 0 || days.compareTo(MAX_NEGATIVE_LIMIT_DAYS) > 0 || !halfStep) {
-            throw new IllegalArgumentException("선사용 한도는 0.5일 단위로 0.5~25일 사이에서 정해 주세요.");
+            throw new IllegalArgumentException("당겨쓰기 한도는 0.5일 단위로 0.5~25일 사이에서 정해 주세요.");
         }
         this.negativeLimitDays = days.setScale(1, java.math.RoundingMode.UNNECESSARY);
     }

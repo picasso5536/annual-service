@@ -320,7 +320,7 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
   const overdrawn = Math.max(-remaining, 0);
   const slices = [
     { name: "사용", value: used - overdrawn, color: "hsl(var(--primary))" },
-    { name: "미래 차감 예정", value: overdrawn, color: "hsl(var(--destructive))" },
+    { name: "당겨쓴 연차", value: overdrawn, color: "hsl(var(--destructive))" },
     { name: "잔여", value: Math.max(remaining, 0), color: "hsl(var(--primary) / 0.15)" },
     { name: "소멸", value: expired, color: "hsl(var(--muted-foreground) / 0.35)" },
   ].filter((s) => s.value > 0);
@@ -350,11 +350,11 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
           </div>
           <div className="w-full max-w-[12rem] space-y-3">
             <Legend color="bg-primary" label="사용" value={used} />
-            {overdrawn > 0 && <Legend color="bg-destructive" label="미래 차감 예정" value={overdrawn} />}
+            {overdrawn > 0 && <Legend color="bg-destructive" label="당겨쓴 연차" value={overdrawn} />}
             <Legend color="bg-primary/15" label="잔여" value={Math.max(remaining, 0)} />
             {expired > 0 && <Legend color="bg-muted-foreground/35" label="소멸" value={expired} />}
             {borrowed > 0 && (
-              <p className="text-xs text-muted-foreground">총 부여에서 선사용 연차 {formatDays(borrowed)}일을 차감했습니다</p>
+              <p className="text-xs text-muted-foreground">총 부여에서 지난 기간에 당겨쓴 연차 {formatDays(borrowed)}일을 차감했습니다</p>
             )}
             <div className="border-t pt-3">
               <p className="text-sm text-muted-foreground">연차 사용률</p>

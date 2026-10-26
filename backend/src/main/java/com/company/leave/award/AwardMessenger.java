@@ -97,7 +97,7 @@ public class AwardMessenger {
         boolean negative = remaining.signum() < 0;
         notificationService.notify(a.getEmployee().getId(), REVOKED, "포상이 회수되었습니다.",
                 summary(a) + " · " + LeaveMessenger.handler(by).title() + " · 사유: " + reason
-                        + (negative ? " · 남은 연차가 마이너스입니다." : ""),
+                        + (negative ? " · 당겨쓴 연차가 생겼습니다(다음 기간에서 갚음)." : ""),
                 AwardMailTemplates.MY_AWARDS_PATH);
         send(a.getEmployee(), AwardMailTemplates.revoked(info(a), baseUrl(), LeaveMessenger.handler(by).display(),
                 reason, days(remaining), negative));

@@ -164,7 +164,7 @@ function EmployeeUsageTable() {
                         <span className="text-muted-foreground"> + 포상 {formatDays(r.awarded)}일</span>
                       )}
                       {r.carriedOver < 0 && (
-                        <span className="text-muted-foreground"> − 선사용 {formatDays(-r.carriedOver)}일</span>
+                        <span className="text-muted-foreground"> − 당겨쓴 연차 {formatDays(-r.carriedOver)}일</span>
                       )}
                     </TableCell>
                     <TableCell>{formatDays(r.used)}일</TableCell>

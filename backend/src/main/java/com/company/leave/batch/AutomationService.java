@@ -67,7 +67,7 @@ public class AutomationService {
                 job(runs, JobRunRecorder.LEAVE_GRANT, "연차 부여·소멸",
                         "매일 " + PolicyDtos.formatRunTime(policy.getGrantRunTime()),
                         "직원마다 지금 연차 기간(입사 기념일부터 1년)의 연차를 부여·재계산합니다. 입사 첫해는 월차가 "
-                                + "쌓이고, 기념일이 지나 새 기간이 시작되면 지난 기간 남은 연차는 소멸하고 선사용 연차는 새 기간에서 차감합니다. "
+                                + "쌓이고, 기념일이 지나 새 기간이 시작되면 지난 기간 남은 연차는 소멸하고 당겨쓴 연차는 새 기간에서 차감합니다. "
                                 + "실행 시각은 연차 정책 탭에서 바꿉니다.",
                         State.ALWAYS),
                 job(runs, JobRunRecorder.PROMOTION_AUTO, "연차 촉진 자동 발송", "매일 09:00",

@@ -375,7 +375,7 @@ public class LeaveRequestService {
                 }
                 // 인사관리자 강제 등록은 당겨쓰기 상한을 넘어도 막지 않고, 등록 창에서 확인받는다(2026-10-21 사용자 결정).
                 // 마이너스 허용이 꺼져 있으면 강제 등록도 지금처럼 잔여 0 아래로 내려가지 않는다
-                String overLimit = "선사용 한도(" + plain(policy.getNegativeLimitDays()) + "일)를 넘습니다. " + shortfall;
+                String overLimit = "당겨쓰기 한도(" + plain(policy.getNegativeLimitDays()) + "일)를 넘습니다. " + shortfall;
                 limitWarning = limitWarning == null ? overLimit : limitWarning + "\n" + overLimit;
             }
         }
@@ -2004,7 +2004,7 @@ public class LeaveRequestService {
                 + plain(usable.max(BigDecimal.ZERO)) + "일)";
         String period = future ? "다음 연차 기간(" + periods.startOf(employee.getHireDate(), year, policy) + "부터) " : "";
         if (borrowing) {
-            return prefix + period + "미리 사용할 수 있는 연차는 최대 " + plain(limit) + "일입니다. " + figures;
+            return prefix + period + "당겨쓸 수 있는 연차는 최대 " + plain(limit) + "일입니다. " + figures;
         }
         return future
                 ? prefix + period + "예약 가능한 연차가 부족합니다. " + figures

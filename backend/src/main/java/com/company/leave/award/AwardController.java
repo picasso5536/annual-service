@@ -134,7 +134,7 @@ public class AwardController {
         return ApiResponse.ok(service.grant(SecurityUtils.currentEmployeeId(), req));
     }
 
-    @Operation(summary = "포상 회수", description = "지금 기간에 더한 포상만. 이미 써서 모자라면 잔여가 마이너스가 된다")
+    @Operation(summary = "포상 회수", description = "지금 기간에 더한 포상만. 이미 써서 모자라면 잔여가 0 아래(당겨쓴 연차)가 된다")
     @PreAuthorize(HR)
     @PostMapping("/{id}/revoke")
     public ApiResponse<AwardDtos.Award> revoke(@PathVariable Long id,

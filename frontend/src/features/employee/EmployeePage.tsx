@@ -351,7 +351,7 @@ export default function EmployeePage() {
                                 description: "퇴사 처리하면 즉시 로그아웃되고 더 이상 로그인할 수 없습니다.",
                                 warning:
                                   balance && balance.remaining < 0
-                                    ? `선사용 연차 ${formatDays(-balance.remaining)}일이 정산되지 않았습니다. 급여 정산 등은 따로 처리해 주세요.`
+                                    ? `당겨쓴 연차 ${formatDays(-balance.remaining)}일이 정산되지 않았습니다. 급여 정산 등은 따로 처리해 주세요.`
                                     : undefined,
                                 confirmText: "퇴사 처리",
                                 destructive: true,

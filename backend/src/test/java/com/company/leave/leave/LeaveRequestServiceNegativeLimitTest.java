@@ -177,7 +177,7 @@ class LeaveRequestServiceNegativeLimitTest {
             assertThatThrownBy(() -> 신청(월, 금))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
-                        assertThat(ex.getMessage()).isEqualTo("미리 사용할 수 있는 연차는 최대 5일입니다. (차감 5일 / 사용 가능 4.5일)");
+                        assertThat(ex.getMessage()).isEqualTo("당겨쓸 수 있는 연차는 최대 5일입니다. (차감 5일 / 사용 가능 4.5일)");
                     });
         }
 
@@ -192,7 +192,7 @@ class LeaveRequestServiceNegativeLimitTest {
 
             // then: 불가, 같은 문구
             assertThat(e.allowed()).isFalse();
-            assertThat(e.reason()).contains("미리 사용할 수 있는 연차는 최대 5일입니다");
+            assertThat(e.reason()).contains("당겨쓸 수 있는 연차는 최대 5일입니다");
         }
 
         // 정책에서 상한을 바꾸면 다음 신청부터 바로 새 상한을 쓴다.
@@ -204,7 +204,7 @@ class LeaveRequestServiceNegativeLimitTest {
 
             // when & then: 2일 신청은 막히고 1일 신청은 된다
             assertThatThrownBy(() -> 신청(월, 월.plusDays(1)))
-                    .hasMessage("미리 사용할 수 있는 연차는 최대 1.5일입니다. (차감 2일 / 사용 가능 1.5일)");
+                    .hasMessage("당겨쓸 수 있는 연차는 최대 1.5일입니다. (차감 2일 / 사용 가능 1.5일)");
             assertThat(신청(월, 월).getDeductedDays()).isEqualByComparingTo("1");
         }
 
@@ -216,7 +216,7 @@ class LeaveRequestServiceNegativeLimitTest {
 
             // when & then: 1일 신청도 막힌다(사용 가능 0일)
             assertThatThrownBy(() -> 신청(월, 월))
-                    .hasMessage("미리 사용할 수 있는 연차는 최대 5일입니다. (차감 1일 / 사용 가능 0일)");
+                    .hasMessage("당겨쓸 수 있는 연차는 최대 5일입니다. (차감 1일 / 사용 가능 0일)");
             // then: 잔여 −7일 그대로
             assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("-7");
         }
@@ -234,7 +234,7 @@ class LeaveRequestServiceNegativeLimitTest {
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
                         assertThat(ex.getMessage())
-                                .isEqualTo("승인 시점 미리 사용할 수 있는 연차는 최대 5일입니다. (차감 3일 / 사용 가능 2일)");
+                                .isEqualTo("승인 시점 당겨쓸 수 있는 연차는 최대 5일입니다. (차감 3일 / 사용 가능 2일)");
                     });
             // then: 결재 대기 그대로
             assertThat(r.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -286,7 +286,7 @@ class LeaveRequestServiceNegativeLimitTest {
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
                         assertThat(ex.getMessage()).isEqualTo("다음 연차 기간(" + 기산일
-                                + "부터) 미리 사용할 수 있는 연차는 최대 5일입니다. (차감 2일 / 예약 가능 1.5일)");
+                                + "부터) 당겨쓸 수 있는 연차는 최대 5일입니다. (차감 2일 / 예약 가능 1.5일)");
                     });
         }
 
@@ -302,7 +302,7 @@ class LeaveRequestServiceNegativeLimitTest {
 
             // when & then: 그다음 날 1일 예약은 "예약 가능 0일"로 거부
             assertThatThrownBy(() -> 신청(기산일_뒤_화.plusDays(1), 기산일_뒤_화.plusDays(1)))
-                    .hasMessage("다음 연차 기간(" + 기산일 + "부터) 미리 사용할 수 있는 연차는 최대 5일입니다. (차감 1일 / 예약 가능 0일)");
+                    .hasMessage("다음 연차 기간(" + 기산일 + "부터) 당겨쓸 수 있는 연차는 최대 5일입니다. (차감 1일 / 예약 가능 0일)");
         }
     }
 
@@ -382,8 +382,8 @@ class LeaveRequestServiceNegativeLimitTest {
             assertThatThrownBy(() -> 등록(월, 금, null))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED);
-                        assertThat(ex.getMessage()).isEqualTo("선사용 한도(5일)를 넘습니다. "
-                                + "미리 사용할 수 있는 연차는 최대 5일입니다. (차감 5일 / 사용 가능 4.5일)");
+                        assertThat(ex.getMessage()).isEqualTo("당겨쓰기 한도(5일)를 넘습니다. "
+                                + "당겨쓸 수 있는 연차는 최대 5일입니다. (차감 5일 / 사용 가능 4.5일)");
                     });
             // then: 저장 안 됨
             assertThat(requests).isEmpty();

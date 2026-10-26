@@ -244,7 +244,7 @@ class PolicyServiceTest {
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                         assertThat(ex.getErrorCode().status().value()).isEqualTo(400);
-                        assertThat(ex.getMessage()).isEqualTo("선사용 한도는 0.5일 단위로 0.5~25일 사이에서 정해 주세요.");
+                        assertThat(ex.getMessage()).isEqualTo("당겨쓰기 한도는 0.5일 단위로 0.5~25일 사이에서 정해 주세요.");
                     });
         }
         // then: 상한은 5일 그대로
