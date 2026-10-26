@@ -21,6 +21,10 @@ export interface CalendarEventDto {
   startTime: string | null;
   endTime: string | null;
   location: string | null;
+  /** 등록 일정이면 내가 참석 대상인지("개인" 탭), 그 외 false */
+  attending: boolean;
+  /** 등록 일정의 참석 대상 부서(참석 팀 + 참석한 사람의 소속 부서, "부서" 탭). 참석 대상이 없으면 빈 목록 */
+  attendeeDepartmentIds: number[];
 }
 
 /** 팀·사용자 목록(참석 대상, 메일 받는 사람). 팀은 하위 팀까지 포함한다 */
@@ -45,7 +49,11 @@ export interface CalendarEventInput {
   startDate: string;
   endDate: string;
   allDay: boolean;
-  scope: "COMPANY" | "DEPARTMENT";
+  /**
+   * 예전 요청의 범위. 비우면(2026-10-26 화면) 참석 대상이 보이는 사람·알림 받는 사람을 정하고, 참석 대상이 없으면 전체 일정이다.
+   * 색도 비우면 서버가 같은 기간 다른 일정과 겹치지 않게 고른다(수정은 그대로)
+   */
+  scope?: "COMPANY" | "DEPARTMENT";
   departmentId?: number | null;
   colorHex?: string;
   /** "HH:mm". 비우면 종일 */
@@ -88,7 +96,10 @@ export interface CalendarEventDetail {
 /** 참석 대상·받는 사람 고르기 선택지(재직자, 퇴사자·관리 전용 계정 제외). 이메일은 없다 */
 export interface AudienceOptions {
   departments: { id: number; name: string; parentId: number | null }[];
-  employees: { id: number; name: string; teamNames: string | null; position: string | null }[];
+  /** departmentIds: 소속 부서(팀장은 맡은 부서 모두). 팀을 체크하면 그 팀 사람을 함께 체크하는 데 쓴다 */
+  employees: { id: number; name: string; teamNames: string | null; position: string | null; departmentIds: number[] }[];
+  /** 참석 대상으로 고를 수 있는 부서(팀장: 맡은 부서와 하위). null 이면 제한 없음(인사관리자 이상) */
+  attendeeDepartmentIds: number[] | null;
 }
 
 /** 서버 CalendarDtos 의 길이 제한과 같게 */

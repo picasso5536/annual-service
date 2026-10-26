@@ -662,7 +662,20 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **수정 창 상세**: `GET /api/calendar/events/{id}`(팀장 이상, 캘린더에서 볼 수 있는 등록 일정만) = 시각·장소·내용·비고·참석 대상 이름.
 - **시각**: `start_time`·`end_time`(TIME, "HH:mm", 비우면 종일). `all_day` 는 달력 막대 표시용으로 그대로 두고, 달력은 날짜 막대 + 마우스 올림 안내로 보인다. 화면 시각 고르기는 공용 `components/TimeSelect`(시·분 따로, 10분 단위).
 - 테스트: `CalendarServiceEventNoticeTest`, `AnnouncementMessengerComposedMailTest`, `CalendarControllerEventNoticeAccessTest`
-- 관련 코드: `calendar/CalendarService`, `notification/AnnouncementMessenger`, `mail/AnnouncementMailTemplates.composed`, `features/calendar/EventForm.tsx`·`EventMailDialog.tsx`·`AudiencePicker.tsx`
+- 관련 코드: `calendar/CalendarService`, `notification/AnnouncementMessenger`, `mail/AnnouncementMailTemplates.composed`, `features/calendar/EventForm.tsx`·`EventMailDialog.tsx`·`AudiencePicker.tsx`·`AudienceDialog.tsx`
+
+**범위 없는 일정 = 요청에 `scope` 가 없으면 일정을 COMPANY·부서 없음으로 저장하고, 보이는 사람·알림 받는 사람을 참석 대상 행(`calendar_event_attendees`)으로 정하는 방식이다.** (2026-10-26 사용자 결정, 마이그레이션 없음)
+
+- **구분**: `CreateEvent.scope` 가 null 이면 새 방식, 있으면 예전 방식(범위 검사 `authorizeScope`, 색 기본 `#4f46e5`). 화면은 scope·departmentId·colorHex 를 보내지 않는다. `scope` 칸은 DB 에 그대로 두었다.
+- **보이기**(`isVisible` + `Attendance`): 참석 대상 행이 있는 등록 일정은 인사관리자 이상·만든 사람·참석 대상만 본다. 참석 대상 = 사용자 행이 나이거나, 팀 행이 내 소속 부서 또는 그 상위 부서(팀은 하위 포함이라). 행이 없으면 예전 범위 규칙(COMPANY 는 모두). 기간 조회는 `findByEventIdIn` 으로 행을 한 번에 읽는다.
+- **응답**: `EventResponse.attending`(내가 참석 대상, 화면 "개인" 탭), `attendeeDepartmentIds`(참석 대상 사람의 소속 부서 + 팀 행, 화면 "부서" 탭). 만든 사람은 `editable` 이지만 `attending` 은 아니다.
+- **권한**(`authorizeAttendees`): 인사관리자 이상은 무엇이든(비우면 전 직원). 팀장은 비울 수 없고("전체 일정은 인사관리자만…"), 팀·사람이 모두 맡은 부서(`findByLeadId` → `findSubtreeIds`) 안이어야 한다(사람은 소속 부서 중 하나). 아니면 403. 수정·삭제는 `canEdit`(COMPANY 라 만든 사람·관리자).
+- **선택지**: `GET /audience-options` 에 `attendeeDepartmentIds`(인사관리자 이상 null = 제한 없음, 팀장은 맡은 하위 트리). 고르기 창(`AudienceDialog`)이 팀·사람을 이것으로 거른다.
+- **색**(`autoColor`): 새 일정마다 `EVENT_COLORS`(10색) 중 같은 기간과 겹치는 등록 일정이 가장 적게 쓴 색(같으면 앞 색). 수정은 원래 색 유지.
+- **화면 흐름**: 추가 창에서 참석 대상 창의 "다음"(`AudienceField.onContinue`)은 대상을 넣고 다른 필수 칸이 다 차 있으면 바로 안내 메일 창을 연다.
+- 알고 둔 한계: 예전 부서 일정(개발 DB 1건)은 고칠 때까지 예전 규칙으로 보인다. 팀 행이 남은 예전 일정은 화면이 열 때 사람으로 펼쳐 저장한다.
+- 테스트: `CalendarServiceAttendeeScopeTest`(12건), `CalendarControllerEventNoticeAccessTest`
+- 결정 기록: `docs/decisions/2026-10-26-event-attendee-visibility.md`
 
 **화면 알림 = DB에 알림을 저장하고, 상단 종 아이콘이 1분마다(보이는 탭만) 새로 불러오는 방식이다.** 실시간 신호(6장)가 오면 바로 불러온다. 알림의 `type`·`link` 가 버튼과 제목 색을 정한다.
 

@@ -311,6 +311,24 @@ class CalendarServiceEventNoticeTest {
         verify(employees).findByStatus(EmployeeStatus.ACTIVE);
     }
 
+    // 참석 대상 고르기 창은 팀을 체크하면 그 팀 사람을 함께 체크한다. 소속 부서 id 가 빠지면 아무도 체크되지 않는다.
+    @Test
+    void 선택지의_사용자에는_소속_부서_id가_있다() {
+        // given: 박개발은 개발팀 소속
+        Employee 개발자 = Employee.builder().email("e22@company.com").name("박개발").passwordHash("h")
+                .hireDate(LocalDate.of(2024, 1, 1)).department(개발팀).build();
+        ReflectionTestUtils.setField(개발자, "id", 22L);
+        when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(개발자));
+        when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(개발팀));
+
+        // when: 선택지 조회
+        CalendarDtos.AudienceOptions options = service.audienceOptions();
+
+        // then: 박개발의 소속 부서는 개발팀(3)
+        assertThat(options.employees()).singleElement()
+                .extracting(CalendarDtos.AudienceEmployee::departmentIds).isEqualTo(List.of(3L));
+    }
+
     // --- helpers ---
 
     // 2026-11-05 전체 일정 "분기 회의"(참석 대상 개발팀·김개발, 장소·내용·비고 채움)
