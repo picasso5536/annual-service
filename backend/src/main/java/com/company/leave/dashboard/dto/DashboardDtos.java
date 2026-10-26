@@ -13,7 +13,17 @@ public final class DashboardDtos {
     private DashboardDtos() {
     }
 
-    public record MonthlyUsage(int month, BigDecimal days) {
+    /**
+     * 그래프 한 달: 그 달에 쉰 날의 사용 일수와 그 달에 하루라도 쉰 사람 수(사용 인원).
+     *
+     * @param year  연도(고른 기간이 해를 걸치면 달 이름에 붙인다)
+     * @param people 그 달에 승인된 휴가로 쉰 날이 있는 사람 수
+     */
+    public record MonthlyUsage(int year, int month, BigDecimal days, long people) {
+    }
+
+    /** 휴가 유형별 비중: 종류 이름·색과 고른 기간 안에 쉰 일수 */
+    public record LeaveTypeUsage(String name, String colorHex, BigDecimal days) {
     }
 
     public record DepartmentUsage(String departmentName, BigDecimal days) {
@@ -30,8 +40,18 @@ public final class DashboardDtos {
             /** 지난 기간에 당겨쓴 연차를 갚은 몫의 합계(0 이하, 양수 이월은 없음). 사용률 분모 = 부여 + 포상 + carriedOver(당겨쓴 연차 차감) */
             BigDecimal totalCarriedOver,
             double usageRate,
+            /** 그래프(월별·유형별·부서별) 기간의 첫 달·끝 달("2026-01") */
+            String rangeFrom,
+            String rangeTo,
             List<MonthlyUsage> monthlyUsage,
-            List<DepartmentUsage> departmentUsage) {
+            List<DepartmentUsage> departmentUsage,
+            List<LeaveTypeUsage> leaveTypeUsage,
+            /** 지난달 대비: 지난달 말일에 재직하던 인원(입사일·퇴사일로 셈, 지금 휴직자는 뺌) */
+            long employeesLastMonth,
+            /** 지난달 대비: 지난달 같은 날(없으면 그달 말일) 승인 휴가 건수 */
+            int onLeaveSameDayLastMonth,
+            /** 지난달 대비: 지금 연차 기간 사용 중 지난달 말일 이후 날짜의 몫을 뺀 사용률 */
+            double usageRateLastMonth) {
     }
 
     /**

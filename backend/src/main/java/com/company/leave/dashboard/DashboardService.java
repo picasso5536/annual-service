@@ -2,6 +2,8 @@ package com.company.leave.dashboard;
 
 import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.repository.HolidayRepository;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.dashboard.dto.DashboardDtos;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
@@ -18,14 +20,19 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +41,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class DashboardService {
+
+    /** 그래프 기간으로 고를 수 있는 가장 긴 달 수 */
+    static final int MAX_RANGE_MONTHS = 24;
 
     private final EmployeeRepository employeeRepository;
     private final LeaveRequestRepository requestRepository;
@@ -68,36 +78,68 @@ public class DashboardService {
         return admin(ReportScope.ALL);
     }
 
-    /**
-     * 리포트 › 회사 현황. 팀장은 맡은 팀(하위 포함) 사람만 세고 더한다(scope, 2026-10-23 사용자 요청).
-     * 인사관리자·시스템 관리자는 {@link ReportScope#ALL} 로 전체.
-     */
+    /** 그래프 기간은 올해 1월~12월. */
     @Transactional(readOnly = true)
     public DashboardDtos.AdminDashboard admin(ReportScope scope) {
-        int year = LocalDate.now().getYear();
+        return admin(scope, null, null);
+    }
+
+    /**
+     * 리포트 › 회사(팀) 현황. 팀장은 맡은 팀(하위 포함) 사람만 세고 더한다(scope, 2026-10-23 사용자 요청).
+     * 인사관리자·시스템 관리자는 {@link ReportScope#ALL} 로 전체.
+     * 숫자 카드 네 개는 오늘·지금 연차 기간 기준이고, 그래프(월별·유형별·부서별)만 고른 기간(from~to, 비우면 올해)이다
+     * (2026-10-26 사용자 결정: 직원마다 연차 기간이 달라 카드·직원별 표는 달 범위로 자를 수 없다).
+     */
+    @Transactional(readOnly = true)
+    public DashboardDtos.AdminDashboard admin(ReportScope scope, YearMonth from, YearMonth to) {
         LocalDate today = LocalDate.now();
+        YearMonth rangeFrom = from != null ? from : YearMonth.of(today.getYear(), 1);
+        YearMonth rangeTo = to != null ? to : YearMonth.of(today.getYear(), 12);
+        if (rangeTo.isBefore(rangeFrom)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "기간의 끝 달이 시작 달보다 빠릅니다.");
+        }
+        if (ChronoUnit.MONTHS.between(rangeFrom, rangeTo) + 1 > MAX_RANGE_MONTHS) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "기간은 " + MAX_RANGE_MONTHS + "개월까지 고를 수 있습니다.");
+        }
         java.util.EnumSet<LeaveRequestStatus> waiting = java.util.EnumSet.of(
                 LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED);
 
+        LocalDate lastMonthEnd = YearMonth.from(today).minusMonths(1).atEndOfMonth();
+
         long totalEmployees;
         long pending;
+        List<Employee> people;
         if (scope.all()) {
             totalEmployees = employeeRepository.countByStatus(EmployeeStatus.ACTIVE);
             pending = requestRepository.countByStatusIn(waiting);
+            people = employeeRepository.findAll();
         } else if (scope.employeeIds().isEmpty()) {
             totalEmployees = 0;
             pending = 0;
+            people = List.of();
         } else {
-            totalEmployees = employeeRepository.findAllById(scope.employeeIds()).stream()
-                    .filter(e -> e.getStatus() == EmployeeStatus.ACTIVE).count();
+            people = employeeRepository.findAllById(scope.employeeIds());
+            totalEmployees = people.stream().filter(e -> e.getStatus() == EmployeeStatus.ACTIVE).count();
             pending = requestRepository.countByStatusInAndEmployeeIdIn(waiting, scope.employeeIds());
         }
+        // 지난달 말일 재직: 입사했고 아직 퇴사하지 않았다. 휴직 이력은 남지 않아 지금 휴직자는 그때도 휴직으로 본다
+        long employeesLastMonth = people.stream()
+                .filter(e -> e.getStatus() != EmployeeStatus.ON_LEAVE)
+                .filter(e -> e.getHireDate() == null || !e.getHireDate().isAfter(lastMonthEnd))
+                .filter(e -> e.getResignedDate() == null ? e.getStatus() != EmployeeStatus.RESIGNED
+                        : e.getResignedDate().isAfter(lastMonthEnd))
+                .count();
         int onLeaveToday = (int) requestRepository.findApprovedBetween(today, today).stream()
                 .filter(r -> scope.includes(r.getEmployee())).count();
+        LocalDate sameDayLastMonth = today.minusMonths(1);
+        int onLeaveSameDayLastMonth = (int) requestRepository.findApprovedBetween(sameDayLastMonth, sameDayLastMonth)
+                .stream().filter(r -> scope.includes(r.getEmployee())).count();
 
         // 직원마다 지금 쓰고 있는 연차 기간(입사일 기준이면 기간이 서로 다르다)
-        List<LeaveBalance> balances = balanceService.balancesAsOf(today, true, true).stream()
-                .filter(pb -> scope.includes(pb.employee()))
+        List<LeaveBalanceService.PeriodBalance> periodBalances = balanceService.balancesAsOf(today, true, true).stream()
+                .filter(pb -> scope.includes(pb.employee())).toList();
+        List<LeaveBalance> balances = periodBalances.stream()
                 .map(LeaveBalanceService.PeriodBalance::balance).toList();
         BigDecimal totalGranted = balances.stream()
                 .map(LeaveBalance::getGranted).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -111,17 +153,49 @@ public class DashboardService {
         BigDecimal usable = totalGranted.add(totalAwarded).add(totalCarried);
         double usageRate = usable.signum() > 0
                 ? totalUsed.divide(usable, 4, RoundingMode.HALF_UP).doubleValue() * 100 : 0;
+        BigDecimal usedBefore = totalUsed.subtract(usedAfter(periodBalances, lastMonthEnd)).max(BigDecimal.ZERO);
+        double usageRateLastMonth = usable.signum() > 0
+                ? usedBefore.divide(usable, 4, RoundingMode.HALF_UP).doubleValue() * 100 : 0;
 
-        LocalDate yearStart = LocalDate.of(year, 1, 1);
-        LocalDate yearEnd = LocalDate.of(year, 12, 31);
-        List<DayShare> shares = dayShares(requestRepository.findApprovedBetween(yearStart, yearEnd).stream()
-                .filter(r -> scope.includes(r.getEmployee())).toList(), yearStart, yearEnd);
-
-        List<DashboardDtos.MonthlyUsage> monthly = monthlyUsage(shares);
-        List<DashboardDtos.DepartmentUsage> byDept = departmentUsage(shares);
+        LocalDate start = rangeFrom.atDay(1);
+        LocalDate end = rangeTo.atEndOfMonth();
+        List<DayShare> shares = dayShares(requestRepository.findApprovedBetween(start, end).stream()
+                .filter(r -> scope.includes(r.getEmployee())).toList(), start, end, LeaveRequest::getDays);
 
         return new DashboardDtos.AdminDashboard(totalEmployees, onLeaveToday, pending,
-                totalGranted, totalAwarded, totalUsed, totalCarried, rate(usageRate), monthly, byDept);
+                totalGranted, totalAwarded, totalUsed, totalCarried, rate(usageRate),
+                rangeFrom.toString(), rangeTo.toString(),
+                monthlyUsage(shares, rangeFrom, rangeTo), departmentUsage(shares), leaveTypeUsage(shares),
+                employeesLastMonth, onLeaveSameDayLastMonth, rate(usageRateLastMonth));
+    }
+
+    /**
+     * 지금 연차 기간의 사용 중 date 다음 날 이후 날짜의 몫(직원마다 그 사람의 기간 안만). 지난달 대비 사용률에 쓴다:
+     * 잔액의 사용은 날짜별로 남지 않아, 승인된 휴가의 차감 일수를 근무일마다 나눠 뒤쪽 몫을 뺀다(앞으로의 승인 휴가 포함).
+     */
+    private BigDecimal usedAfter(List<LeaveBalanceService.PeriodBalance> periodBalances, LocalDate date) {
+        Map<Long, LeaveBalanceService.PeriodBalance> byEmployee = new HashMap<>();
+        LocalDate last = date;
+        for (LeaveBalanceService.PeriodBalance pb : periodBalances) {
+            byEmployee.put(pb.employee().getId(), pb);
+            if (pb.period().end().isAfter(last)) {
+                last = pb.period().end();
+            }
+        }
+        if (byEmployee.isEmpty() || !last.isAfter(date)) {
+            return BigDecimal.ZERO;
+        }
+        LocalDate from = date.plusDays(1);
+        List<LeaveRequest> after = requestRepository.findApprovedBetween(from, last).stream()
+                .filter(r -> byEmployee.containsKey(r.getEmployee().getId())).toList();
+        BigDecimal sum = BigDecimal.ZERO;
+        for (DayShare s : dayShares(after, from, last, LeaveRequest::getDeductedDays)) {
+            var period = byEmployee.get(s.request().getEmployee().getId()).period();
+            if (!s.date().isBefore(period.start()) && !s.date().isAfter(period.end())) {
+                sum = sum.add(s.days());
+            }
+        }
+        return sum;
     }
 
     /**
@@ -206,15 +280,22 @@ public class DashboardService {
         return new DashboardDtos.PersonalDashboard(balance, pendingCount, upcoming, teamOnLeave, teamLeaves);
     }
 
-    /** 휴가 한 건 중 하루치(쉰 날짜와 그날 몫, 부서 이름). */
-    private record DayShare(LocalDate date, BigDecimal days, String department) {
+    /** 휴가 한 건 중 하루치(쉰 날짜와 그날 몫, 그 휴가). */
+    private record DayShare(LocalDate date, BigDecimal days, LeaveRequest request) {
+
+        String department() {
+            return request.getEmployee().getDepartment() != null
+                    ? request.getEmployee().getDepartment().getName() : "미배정";
+        }
     }
 
     /**
-     * 승인된 휴가를 쉰 날짜마다 나눈다. 올해 날짜만 남긴다(작년 12/30~올해 1/2 휴가는 1/2 만 올해 1월).
-     * 여러 날 휴가는 주말·공휴일을 뺀 근무일마다 같은 몫(일수 ÷ 근무일 수), 하루짜리(반차·시간차 포함)는 그날에 전부.
+     * 승인된 휴가를 쉰 날짜마다 나눈다. from~to 날짜만 남긴다(작년 12/30~올해 1/2 휴가는 1/2 만 올해 1월).
+     * 여러 날 휴가는 주말·공휴일을 뺀 근무일마다 같은 몫(amount ÷ 근무일 수), 하루짜리(반차·시간차 포함)는 그날에 전부.
+     * amount 는 그래프면 휴가 일수, 지난달 대비 사용률이면 연차에서 뺀 일수.
      */
-    private List<DayShare> dayShares(List<LeaveRequest> approved, LocalDate from, LocalDate to) {
+    private List<DayShare> dayShares(List<LeaveRequest> approved, LocalDate from, LocalDate to,
+                                     Function<LeaveRequest, BigDecimal> amount) {
         if (approved.isEmpty()) {
             return List.of();
         }
@@ -225,11 +306,10 @@ public class DashboardService {
                         .map(Holiday::getDate).collect(Collectors.toSet());
         List<DayShare> shares = new ArrayList<>();
         for (LeaveRequest r : approved) {
-            String dept = r.getEmployee().getDepartment() != null
-                    ? r.getEmployee().getDepartment().getName() : "미배정";
+            BigDecimal total = amount.apply(r) != null ? amount.apply(r) : BigDecimal.ZERO;
             if (r.getStartDate().equals(r.getEndDate())) {
                 if (!r.getStartDate().isBefore(from) && !r.getStartDate().isAfter(to)) {
-                    shares.add(new DayShare(r.getStartDate(), r.getDays(), dept));
+                    shares.add(new DayShare(r.getStartDate(), total, r));
                 }
                 continue;
             }
@@ -243,24 +323,44 @@ public class DashboardService {
             if (workdays.isEmpty()) {
                 continue;
             }
-            BigDecimal each = r.getDays().divide(BigDecimal.valueOf(workdays.size()), 3, RoundingMode.HALF_UP);
+            BigDecimal each = total.divide(BigDecimal.valueOf(workdays.size()), 3, RoundingMode.HALF_UP);
             workdays.stream()
                     .filter(d -> !d.isBefore(from) && !d.isAfter(to))
-                    .forEach(d -> shares.add(new DayShare(d, each, dept)));
+                    .forEach(d -> shares.add(new DayShare(d, each, r)));
         }
         return shares;
     }
 
-    private List<DashboardDtos.MonthlyUsage> monthlyUsage(List<DayShare> shares) {
-        Map<Integer, BigDecimal> map = new TreeMap<>();
-        for (int m = 1; m <= 12; m++) {
-            map.put(m, BigDecimal.ZERO);
+    /** 기간의 달마다(빈 달도) 사용 일수와 사용 인원(그 달에 쉰 날이 있는 사람 수) */
+    private List<DashboardDtos.MonthlyUsage> monthlyUsage(List<DayShare> shares, YearMonth from, YearMonth to) {
+        Map<YearMonth, BigDecimal> days = new TreeMap<>();
+        Map<YearMonth, Set<Long>> people = new HashMap<>();
+        for (YearMonth m = from; !m.isAfter(to); m = m.plusMonths(1)) {
+            days.put(m, BigDecimal.ZERO);
         }
         for (DayShare s : shares) {
-            map.merge(s.date().getMonthValue(), s.days(), BigDecimal::add);
+            YearMonth m = YearMonth.from(s.date());
+            days.merge(m, s.days(), BigDecimal::add);
+            people.computeIfAbsent(m, k -> new HashSet<>()).add(s.request().getEmployee().getId());
         }
         List<DashboardDtos.MonthlyUsage> list = new ArrayList<>();
-        map.forEach((m, d) -> list.add(new DashboardDtos.MonthlyUsage(m, d)));
+        days.forEach((m, d) -> list.add(new DashboardDtos.MonthlyUsage(m.getYear(), m.getMonthValue(), d,
+                people.getOrDefault(m, Set.of()).size())));
+        return list;
+    }
+
+    /** 휴가 종류마다 쉰 일수, 많은 종류부터 */
+    private List<DashboardDtos.LeaveTypeUsage> leaveTypeUsage(List<DayShare> shares) {
+        Map<String, BigDecimal> days = new LinkedHashMap<>();
+        Map<String, String> colors = new HashMap<>();
+        for (DayShare s : shares) {
+            String name = s.request().getLeaveType().getName();
+            days.merge(name, s.days(), BigDecimal::add);
+            colors.putIfAbsent(name, s.request().getLeaveType().getColorHex());
+        }
+        List<DashboardDtos.LeaveTypeUsage> list = new ArrayList<>();
+        days.forEach((name, d) -> list.add(new DashboardDtos.LeaveTypeUsage(name, colors.get(name), d)));
+        list.sort((a, b) -> b.days().compareTo(a.days()));
         return list;
     }
 

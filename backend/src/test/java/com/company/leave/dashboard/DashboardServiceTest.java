@@ -24,6 +24,7 @@ import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.report.ReportScope;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -41,7 +42,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 대시보드: 관리자용(재직자 수·오늘 부재·결재 대기·직원별 지금 연차 기간 합계와 소진율·월별·부서별 사용)과
  * 개인용(지금 연차 기간 잔액·결재 대기 건수·다가오는 휴가 5건·오늘 팀 부재).
  * 규칙: 합계·사용률은 직원마다 "지금 쓰고 있는 연차 기간"(입사일 기준이면 서로 다름) 잔액으로 센다. 월별·부서별 사용은
- * 올해 날짜만, 여러 날 휴가는 근무일마다 나눠 센다. 팀 일정은 본인 포함 같은 부서의 이번 주 휴가이고, 동료에게 숨긴 종류는 "휴가"로 보인다.
+ * 고른 기간(비우면 올해, 24개월까지) 날짜만, 여러 날 휴가는 근무일마다 나눠 센다. 월별은 사용 인원·유형별 비중도 함께,
+ * 숫자 카드는 지난달 대비 값(지난달 말일 재직 인원·지난달 같은 날 휴가·지난달 말 사용률)을 함께 준다(2026-10-26 리포트 시안). 팀 일정은 본인 포함 같은 부서의 이번 주 휴가이고, 동료에게 숨긴 종류는 "휴가"로 보인다.
  * 근거: DashboardService 주석, docs/policy/policy-overview.md 3장(당겨쓴 연차 표시)·11장(종류 숨기기, 대시보드 팀 일정 포함).
  * 주의: 오늘 날짜(LocalDate.now())를 그대로 쓰므로 실행 날짜에 따라 계산되는 기간이 달라진다.
  */
@@ -73,6 +75,8 @@ class DashboardServiceTest {
     void setUp() {
         service = new DashboardService(employeeRepository, requestRepository, balanceService, leaveRequestService);
         lenient().when(leaveRequestService.leaveTypeVisibility(any())).thenReturn(r -> true);
+        // 지난달 같은 날·지난달 말일 이후 등 정하지 않은 기간은 승인 휴가 없음
+        lenient().when(requestRepository.findApprovedBetween(any(), any())).thenReturn(List.of());
         lenient().when(requestRepository.findApprovedBetween(TODAY, TODAY)).thenReturn(List.of());
         lenient().when(requestRepository.findApprovedBetween(WEEK_START, WEEK_END)).thenReturn(List.of());
         lenient().when(requestRepository.findApprovedBetween(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31)))
@@ -508,7 +512,146 @@ class DashboardServiceTest {
         verify(requestRepository, never()).findApprovedBetween(WEEK_START, WEEK_END);
     }
 
+    // --- 그래프 기간·유형별·지난달 대비(2026-10-26) ---
+
+    // 기간을 고르면 그 달들만, 해를 걸쳐도 빈 달까지 순서대로 채워야 그래프 막대가 비지 않는다.
+    @Test
+    void 그래프_기간을_고르면_해를_걸친_달들을_빈_달까지_채운다() {
+        // given: 2025-11 ~ 2026-02, 2025-12-15 에 하루 휴가
+        when(requestRepository.findApprovedBetween(LocalDate.of(2025, 11, 1), LocalDate.of(2026, 2, 28)))
+                .thenReturn(List.of(휴가(직원(1L, 개발팀), LocalDate.of(2025, 12, 15), LocalDate.of(2025, 12, 15), "1")));
+
+        // when: 그 기간으로 회사 현황을 만든다
+        DashboardDtos.AdminDashboard d = service.admin(ReportScope.ALL, YearMonth.of(2025, 11), YearMonth.of(2026, 2));
+
+        // then: 네 달(연도 포함), 2025년 12월만 1일·1명, 기간도 돌려준다
+        assertThat(d.monthlyUsage()).extracting(DashboardDtos.MonthlyUsage::year, DashboardDtos.MonthlyUsage::month)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(2025, 11), org.assertj.core.groups.Tuple.tuple(2025, 12),
+                        org.assertj.core.groups.Tuple.tuple(2026, 1), org.assertj.core.groups.Tuple.tuple(2026, 2));
+        assertThat(d.monthlyUsage().get(1).days()).isEqualByComparingTo("1");
+        assertThat(d.monthlyUsage().get(1).people()).isEqualTo(1L);
+        assertThat(d.monthlyUsage().get(0).days()).isZero();
+        assertThat(d.rangeFrom()).isEqualTo("2025-11");
+        assertThat(d.rangeTo()).isEqualTo("2026-02");
+    }
+
+    // 사용 인원은 사람 수다. 한 사람이 그 달에 여러 번 쉬어도 한 명이다(일수와 다른 선).
+    @Test
+    void 사용_인원은_그_달에_쉰_사람을_한_번씩_센다() {
+        // given: 2026년 3월에 직원 1이 두 번, 직원 2가 한 번 쉼
+        Employee 개발1 = 직원(1L, 개발팀);
+        when(requestRepository.findApprovedBetween(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31)))
+                .thenReturn(List.of(휴가(개발1, LocalDate.of(2026, 3, 2), LocalDate.of(2026, 3, 2), "1"),
+                        휴가(개발1, LocalDate.of(2026, 3, 9), LocalDate.of(2026, 3, 9), "1"),
+                        휴가(직원(2L, QA팀), LocalDate.of(2026, 3, 10), LocalDate.of(2026, 3, 10), "0.5")));
+
+        // when: 2026년 3월 한 달로 만든다
+        DashboardDtos.MonthlyUsage march = service.admin(ReportScope.ALL, YearMonth.of(2026, 3), YearMonth.of(2026, 3))
+                .monthlyUsage().get(0);
+
+        // then: 2.5일, 2명
+        assertThat(march.days()).isEqualByComparingTo("2.5");
+        assertThat(march.people()).isEqualTo(2L);
+    }
+
+    // 휴가 유형별 비중(도넛)은 종류마다 일수를 모으고, 종류 색을 그대로 써야 캘린더와 색이 같다.
+    @Test
+    void 휴가_유형별_비중은_종류마다_일수를_많은_종류부터_모은다() {
+        // given: 2026년 3월 연차 2일, 병가 1일
+        LeaveType 병가 = new LeaveType("SICK", "병가", new BigDecimal("1.0"), true, false, false, "#22c55e", 2);
+        Employee 개발1 = 직원(1L, 개발팀);
+        LeaveRequest 병가_신청 = new LeaveRequest(개발1, 병가, LocalDate.of(2026, 3, 4), LocalDate.of(2026, 3, 4),
+                BigDecimal.ONE, BigDecimal.ZERO, 2026, "사유");
+        병가_신청.approve(null, null);
+        when(requestRepository.findApprovedBetween(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31)))
+                .thenReturn(List.of(병가_신청, 휴가(개발1, LocalDate.of(2026, 3, 2), LocalDate.of(2026, 3, 3), "2")));
+
+        // when: 2026년 3월로 만든다
+        List<DashboardDtos.LeaveTypeUsage> types = service.admin(ReportScope.ALL, YearMonth.of(2026, 3),
+                YearMonth.of(2026, 3)).leaveTypeUsage();
+
+        // then: 연차 2일(#000) → 병가 1일(#22c55e)
+        assertThat(types).extracting(DashboardDtos.LeaveTypeUsage::name).containsExactly("연차", "병가");
+        assertThat(types.get(0).days()).isEqualByComparingTo("2");
+        assertThat(types).extracting(DashboardDtos.LeaveTypeUsage::colorHex).containsExactly("#000", "#22c55e");
+    }
+
+    // 기간은 주소로 받으므로 거꾸로 된 기간이나 너무 긴 기간(수십 년을 하루씩 나눔)을 막는다.
+    @Test
+    void 끝_달이_시작_달보다_빠르거나_24개월을_넘는_기간은_거절한다() {
+        // when & then: 거꾸로 된 기간은 400
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.admin(ReportScope.ALL, YearMonth.of(2026, 5), YearMonth.of(2026, 4)))
+                .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
+                .hasMessageContaining("끝 달");
+        // when & then: 25개월은 400, 24개월은 된다
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.admin(ReportScope.ALL, YearMonth.of(2024, 1), YearMonth.of(2026, 1)))
+                .hasMessageContaining("24개월");
+        assertThat(service.admin(ReportScope.ALL, YearMonth.of(2024, 1), YearMonth.of(2025, 12)).monthlyUsage())
+                .hasSize(24);
+    }
+
+    // 지난달 대비 재직 인원: 지난달 말일에 입사해 있었고 퇴사 전인 사람. 이번 달 입사·퇴사가 차이로 보여야 한다.
+    @Test
+    void 지난달_재직_인원은_지난달_말일에_입사했고_퇴사하지_않은_사람이다() {
+        // given: 오래 다닌 사람, 이번 달 입사, 이번 달 퇴사, 지난달 말일 퇴사, 휴직자
+        LocalDate lastMonthEnd = YearMonth.from(TODAY).minusMonths(1).atEndOfMonth();
+        Employee 오래 = 입사(1L, lastMonthEnd.minusYears(1));
+        Employee 이번달_입사 = 입사(2L, lastMonthEnd.plusDays(1));
+        Employee 이번달_퇴사 = 입사(3L, lastMonthEnd.minusYears(1));
+        이번달_퇴사.resign(lastMonthEnd.plusDays(1));
+        Employee 지난달_퇴사 = 입사(4L, lastMonthEnd.minusYears(1));
+        지난달_퇴사.resign(lastMonthEnd);
+        Employee 휴직 = 입사(5L, lastMonthEnd.minusYears(1));
+        ReflectionTestUtils.setField(휴직, "status", EmployeeStatus.ON_LEAVE);
+        when(employeeRepository.findAll()).thenReturn(List.of(오래, 이번달_입사, 이번달_퇴사, 지난달_퇴사, 휴직));
+
+        // when: 회사 현황을 만든다
+        DashboardDtos.AdminDashboard d = service.admin();
+
+        // then: 오래 다닌 사람과 이번 달 퇴사자 2명
+        assertThat(d.employeesLastMonth()).isEqualTo(2L);
+    }
+
+    // 지난달 대비 오늘 휴가는 지난달 같은 날의 승인 휴가 건수와 비교한다.
+    @Test
+    void 지난달_같은_날의_승인_휴가_건수를_센다() {
+        // given: 지난달 같은 날 승인 휴가 1건
+        LocalDate sameDay = TODAY.minusMonths(1);
+        when(requestRepository.findApprovedBetween(sameDay, sameDay))
+                .thenReturn(List.of(휴가(직원(1L, 개발팀), sameDay, sameDay, "1")));
+
+        // when & then: 1건
+        assertThat(service.admin().onLeaveSameDayLastMonth()).isEqualTo(1);
+    }
+
+    // 잔액의 사용은 날짜별로 남지 않으므로, 지난달 말일 뒤 날짜의 차감 몫을 빼서 "지난달 말 사용률"을 만든다.
+    @Test
+    void 지난달_사용률은_지난달_말일_뒤_날짜에_뺀_연차를_뺀_사용률이다() {
+        // given: 올해 기간 부여 20·사용 5, 그중 오늘 하루(지난달 말일 뒤)가 1일
+        Employee 개발1 = 직원(1L, 개발팀);
+        LocalDate lastMonthEnd = YearMonth.from(TODAY).minusMonths(1).atEndOfMonth();
+        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(기간_잔액(개발1, "20", "5")));
+        when(requestRepository.findApprovedBetween(lastMonthEnd.plusDays(1), LocalDate.of(YEAR, 12, 31)))
+                .thenReturn(List.of(휴가(개발1, TODAY, TODAY, "1")));
+
+        // when: 회사 현황을 만든다
+        DashboardDtos.AdminDashboard d = service.admin();
+
+        // then: 지금 25%, 지난달 20%
+        assertThat(d.usageRate()).isEqualTo(25.0);
+        assertThat(d.usageRateLastMonth()).isEqualTo(20.0);
+    }
+
     // --- helpers ---
+
+    // 입사일을 정한 개발팀 직원
+    private Employee 입사(Long id, LocalDate hireDate) {
+        Employee e = 직원(id, 개발팀);
+        ReflectionTestUtils.setField(e, "hireDate", hireDate);
+        return e;
+    }
 
     // ID 를 정해 둔 최상위 부서
     private static Department 부서(Long id, String name) {

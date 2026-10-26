@@ -853,6 +853,10 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **엑셀**(`LeaveReportService.exportUsage(..., scope)`): 고른 부서·사용자(`selection`)와 범위를 함께 건다. 아래 경조사·공가 표도 같은 조건이다. 아무것도 고르지 않으면 범위 전체.
   - **범위 밖 id 는 403**(`FORBIDDEN`, "맡은 팀(하위 부서 포함) 밖의 부서나 사용자는 리포트에 넣을 수 없습니다."): 조용히 빼면 고른 것이 모두 빠질 때 "고른 것 없음"이 되어 범위 전체가 나간다. 엑셀 재료를 읽기 전에 막는다. 감사 로그(내려받기 기록)는 지금처럼 남는다.
 - **회사 현황**(`DashboardService.admin(scope)`·`employeeUsage(scope)`): 재직 인원(범위 직원 중 재직), 오늘 휴가, 결재 대기(`countByStatusInAndEmployeeIdIn`), 부여·사용·사용률, 월별·부서별 그래프, 직원별 표를 모두 범위 직원으로만 센다. 인사관리자는 지금과 같은 쿼리(전체)다.
+  - **그래프 기간**(2026-10-26): `GET /api/dashboard/admin?from=yyyy-MM&to=yyyy-MM`(비우면 올해 1~12월, `MAX_RANGE_MONTHS` 24개월, 거꾸로·초과는 400). 기간은 그래프(`monthlyUsage`·`leaveTypeUsage`·`departmentUsage`)에만 걸고, 카드·직원별 표는 직원마다 연차 기간이 달라 달 범위로 자를 수 없어 지금 기준 그대로다.
+  - `monthlyUsage` = `{year, month, days, people}`(빈 달 포함, people = 그 달에 쉰 날이 있는 사람 수), `leaveTypeUsage` = 종류 이름·색·일수(많은 순). 모두 `dayShares`(근무일마다 나눈 몫)로 센다.
+  - **지난달 대비**: `employeesLastMonth`(입사일 ≤ 지난달 말일 < 퇴사일, 휴직 이력이 없어 지금 휴직자는 뺌), `onLeaveSameDayLastMonth`(`today.minusMonths(1)`), `usageRateLastMonth`(잔액의 사용은 날짜별로 남지 않아 `usedAfter` 가 지금 기간 안·지난달 말일 뒤 날짜의 `deductedDays` 몫을 뺀다). 결재 대기는 이력이 없어 비교하지 않는다. 화면은 차이만 그린다(`components/Kpi` 의 `delta`).
+  - 탭 이름: 팀장(인사관리자 아님)은 "팀 현황"(`lib/pageSections.reportTabs`, 상단 위치 표시도 같다).
 - **화면**: `GET /api/reports/scope`(`{all, departmentIds}`)로 부서 트리를 맡은 팀 줄기만 남기고(`lib/departmentTree.scopedTree`, 위 부서는 빼서 체크할 수 없게), 제목 아래에 "맡은 팀(하위 부서 포함)만 보입니다."를 띄운다. 사용자 목록은 `GET /api/employees` 가 팀장에게 이미 범위 안만 준다. 메뉴·주소(`/admin/reports`)는 팀장에게도 열었다.
 - 테스트: `ReportScopeServiceTest`, `ReportControllerAccessTest`, `DashboardControllerAccessTest`, `LeaveReportServiceTest`, `DashboardServiceTest`
 
