@@ -130,7 +130,6 @@ export default function EmployeePage() {
     name: (e) => e.name,
     email: (e) => e.email,
     department: (e) => e.departmentName,
-    position: (e) => e.position,
     // 권한은 높은 권한 순(시스템관리자 → 인사관리자 → 팀장 → 사원)
     roles: (e) => ROLE_ORDER.indexOf(e.role),
     status: (e) => STATUS_RANK.indexOf(e.status),
@@ -273,7 +272,6 @@ export default function EmployeePage() {
                 <SortableTableHead sortKey="name" sort={sort} onSort={toggle}>이름</SortableTableHead>
                 <SortableTableHead sortKey="email" sort={sort} onSort={toggle}>이메일</SortableTableHead>
                 <SortableTableHead sortKey="department" sort={sort} onSort={toggle}>부서</SortableTableHead>
-                <SortableTableHead sortKey="position" sort={sort} onSort={toggle}>직급</SortableTableHead>
                 <SortableTableHead sortKey="roles" sort={sort} onSort={toggle}>권한</SortableTableHead>
                 <SortableTableHead sortKey="status" sort={sort} onSort={toggle}>상태</SortableTableHead>
                 <TableHead className="text-right">관리</TableHead>
@@ -282,7 +280,7 @@ export default function EmployeePage() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
                     불러오는 중…
                   </TableCell>
                 </TableRow>
@@ -302,7 +300,6 @@ export default function EmployeePage() {
                     <TableCell className="font-medium">{e.name}</TableCell>
                     <TableCell className="text-muted-foreground">{e.email}</TableCell>
                     <TableCell>{e.departmentName ?? "-"}</TableCell>
-                    <TableCell>{e.position ?? "-"}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {(e.roles.length > 0 ? e.roles : (["EMPLOYEE"] as Role[])).map((r) => (
@@ -371,7 +368,7 @@ export default function EmployeePage() {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
                     사용자가 없습니다.
                   </TableCell>
                 </TableRow>
