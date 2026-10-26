@@ -23,6 +23,7 @@ import com.company.leave.notification.AnnouncementMessenger;
 import com.company.leave.notification.AnnouncementMessenger.EventView;
 import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -207,7 +208,7 @@ public class CalendarService {
         return created;
     }
 
-    /** 등록 한 건: 검사 → 저장(제목·기간·상세 내용·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
+    /** 등록 한 건: 검사 → 저장(제목·기간·시각·상세 내용·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
     private CalendarDtos.EventResponse save(CalendarDtos.CreateEvent req, UserPrincipal user,
                                             CalendarDtos.EventNotice notice) {
         boolean legacy = req.scope() != null;
@@ -217,6 +218,7 @@ public class CalendarService {
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "종료일이 시작일보다 빠릅니다.");
         }
+        validateTimes(req.startDate(), req.endDate(), req.startTime(), req.endTime());
         if (legacy) {
             authorizeScope(user, req.scope(), req.departmentId());
         } else {
@@ -239,6 +241,7 @@ public class CalendarService {
                 .createdBy(user.getId())
                 .build();
         event.updateContent(req.content());
+        event.updateTimes(req.startTime(), req.endTime());
         eventRepository.save(event);
         replaceAttendees(event, req.attendees());
         announce(Change.CREATED, view(event), null, req.attendees(), notice, true, user.getId());
@@ -322,9 +325,11 @@ public class CalendarService {
                 scope,
                 req.colorHex() != null ? req.colorHex() : event.getColorHex(),
                 scope == CalendarEventScope.DEPARTMENT ? req.departmentId() : null);
-        // 예전 요청(안내 없음)은 상세 내용을 건드리지 않는다. 안내 창을 거친 요청은 메일 창의 내용을 늘 보낸다
+        // 예전 요청(안내 없음)은 상세 내용·시각을 건드리지 않는다. 안내 창을 거친 요청은 메일 창의 내용·시각을 늘 보낸다
         if (req.notice() != null) {
+            validateTimes(req.startDate(), req.endDate(), req.startTime(), req.endTime());
             event.updateContent(req.content());
+            event.updateTimes(req.startTime(), req.endTime());
         }
         replaceAttendees(event, req.attendees());
         // 알림은 바뀐 뒤 참석 대상(없으면 범위 전·후)에게. 바뀐 것이 없으면 알림은 보내지 않는다(고른 메일은 보낸다)
@@ -373,7 +378,7 @@ public class CalendarService {
         boolean editable = canEdit(e, user, admin, admin ? Set.of() : ledDeptIds(user.getId()));
         String createdByName = e.getCreatedBy() == null ? null : creatorNames(List.of(e)).get(e.getCreatedBy());
         return new CalendarDtos.EventDetail("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(),
-                e.getContent(), createdByName, e.getScope(),
+                e.getStartTime(), e.getEndTime(), e.getContent(), createdByName, e.getScope(),
                 e.getDepartmentId(), e.getColorHex(), e.isAllDay(), editable, attendeeItems(e));
     }
 
@@ -409,13 +414,25 @@ public class CalendarService {
 
     // --- V24: 참석 대상·안내 ---
 
-    /** 변경 알림을 보낼지 가리는 전체 내용(제목·기간·범위 + 상세 내용 + 참석 대상) */
-    private record Snapshot(EventView view, String content, Set<Long> departmentIds, Set<Long> employeeIds) {
+    /** 변경 알림을 보낼지 가리는 전체 내용(제목·기간·범위 + 시각·상세 내용 + 참석 대상) */
+    private record Snapshot(EventView view, LocalTime startTime, LocalTime endTime, String content,
+                            Set<Long> departmentIds, Set<Long> employeeIds) {
     }
 
     private Snapshot snapshot(CalendarEvent e) {
         CalendarDtos.Audience a = attendeesOf(e);
-        return new Snapshot(view(e), e.getContent(), Set.copyOf(a.departments()), Set.copyOf(a.employees()));
+        return new Snapshot(view(e), e.getStartTime(), e.getEndTime(), e.getContent(),
+                Set.copyOf(a.departments()), Set.copyOf(a.employees()));
+    }
+
+    /** 시각: 끝 시각만은 안 되고, 하루 일정이면 끝 시각이 시작 시각보다 늦어야 한다(V30) */
+    private static void validateTimes(LocalDate startDate, LocalDate endDate, LocalTime startTime, LocalTime endTime) {
+        if (endTime != null && startTime == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "끝 시각만 정할 수 없습니다. 시작 시각을 먼저 골라 주세요.");
+        }
+        if (startTime != null && endTime != null && startDate.equals(endDate) && !endTime.isAfter(startTime)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "끝 시각은 시작 시각보다 늦어야 합니다.");
+        }
     }
 
     /**

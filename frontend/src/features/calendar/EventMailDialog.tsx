@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Info } from "lucide-react";
-import { EVENT_LIMITS, type AudienceItem, type EventNotice } from "@/api/calendar";
+import { EVENT_LIMITS, eventTimeText, type AudienceItem, type EventNotice } from "@/api/calendar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,19 +14,30 @@ import {
 } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm";
 import AudiencePicker, { toAudience } from "./AudiencePicker";
+import { RequiredMark } from "./EntryPanel";
 
 /** 안내 창을 연 이유: 추가 · 수정 · 삭제 */
 export type EventMailMode = "create" | "update" | "delete";
 
-/** 왼쪽 "일정 요약"과 메일 내용 자동 삽입에 쓰는 일정 정보 */
+/** 왼쪽 "일정 요약"과 메일 내용 자동 삽입에 쓰는 일정 정보(앞 단계에서 정한 날짜·참석 대상) */
 export interface EventSummary {
-  title: string;
   /** "2026-11-05" 또는 "11/5 ~ 11/7" */
   period: string;
+  /** 하루짜리 일정이 있는지(그 일정은 끝 시각이 시작 시각보다 늦어야 한다) */
+  hasSingleDay: boolean;
   /** 참석 대상(비면 전 직원) */
   attendees: AudienceItem[];
   /** 참석 대상이 없을 때 보이는 이름(예: "직원" → "직원 전체") */
   scopeLabel: string;
+}
+
+/** 이 창에서 정해 일정에 저장하는 칸: 제목(= 메일 제목), 시각, 상세 내용(= 메일 내용) */
+export interface EventMailFields {
+  title: string;
+  /** "HH:mm", 비면 종일 */
+  startTime: string | null;
+  endTime: string | null;
+  content: string;
 }
 
 const INTRO: Record<EventMailMode, string> = {
@@ -41,37 +52,49 @@ function attendeeText(s: EventSummary): string {
   return s.attendees.length > 0 ? s.attendees.map((a) => a.name).join(", ") : `${s.scopeLabel} 전체`;
 }
 
-/** 일정 정보 목록(메일 내용에 넣는 부분). 비운 칸은 넣지 않는다 */
-function infoBlock(s: EventSummary): string {
+/** 일정 정보 목록(메일 내용에 넣는 부분). 제목을 아직 안 썼으면 일정 줄은 넣지 않는다 */
+function infoBlock(s: EventSummary, title: string, time: string): string {
   return [
-    `■ 일정: ${s.title}`,
+    title && `■ 일정: ${title}`,
     `■ 날짜: ${s.period}`,
+    `■ 시각: ${time || "종일"}`,
     `■ 참석 대상: ${attendeeText(s)}`,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
-/** 미리 채우는 메일 내용: 인사말 + (일정 정보) + 맺음말. 시각·장소 같은 자세한 내용은 사용자가 여기에 쓴다 */
-export function defaultMailBody(mode: EventMailMode, s: EventSummary, withInfo: boolean): string {
+/** 미리 채우는 메일 내용: 인사말 + (일정 정보) + 맺음말. 자세한 내용은 사용자가 여기에 쓴다 */
+export function defaultMailBody(
+  mode: EventMailMode,
+  s: EventSummary,
+  withInfo: boolean,
+  title = "",
+  time = "",
+): string {
   const parts = ["안녕하세요.", INTRO[mode]];
-  if (withInfo) parts.push(infoBlock(s));
+  if (withInfo) parts.push(infoBlock(s, title, time));
   parts.push(mode === "delete" ? "일정에 참고 부탁드립니다.\n감사합니다." : "참고 부탁드립니다.\n감사합니다.");
   return parts.join("\n\n");
 }
 
 /**
- * "일정 안내 메일 작성" 창(2026-10-23 사용자 시안). 왼쪽은 일정 요약, 오른쪽은 메일 작성(받는 사람·제목·내용).
- * 받는 사람은 참석 대상(없으면 최상위 부서 = 전 직원)으로, 제목은 일정 제목으로, 내용은 인사말 + 일정 정보 + 맺음말로 미리 채운다.
- * 메일 내용은 일정의 상세 내용으로도 저장된다(2026-10-26 사용자 결정: 상세 내용 = 메일, "메일 없이 저장"해도).
+ * "일정 안내 메일 작성" 창(2026-10-23 사용자 시안). 왼쪽은 일정 요약, 오른쪽은 받는 사람·제목·시각·메일 내용.
+ * 앞 단계(패널·수정 창)에서는 날짜와 참석 대상만 고르고, 제목·시각·내용은 이 창에서 정해 저장한다(2026-10-26 사용자 결정:
+ * 창을 두 번 띄우지 않게). 제목 = 일정 제목 = 메일 제목(수정·삭제 메일은 앞에 [변경]/[취소]), 메일 내용 = 일정의 상세 내용,
+ * 시각은 일정에 저장된다(V30, 비우면 종일). "메일 없이 저장"해도 같다.
+ * 받는 사람은 참석 대상(없으면 최상위 부서 = 전 직원)으로, 내용은 인사말 + 일정 정보 + 맺음말로 미리 채우고,
+ * 내용을 고치기 전까지는 제목·시각을 바꾸면 일정 정보도 따라 바뀐다.
  * 버튼: 취소 / 메일 없이 저장(삭제) / 메일 발송. 어느 쪽이든 앱 알림은 지금처럼 간다.
  *
- * @param savedBody 수정할 일정에 저장된 상세 내용. 있으면 메일 내용을 이것으로 채운다
- * @param onSubmit  고른 안내와 메일 내용(= 저장할 상세 내용)으로 저장·삭제한다(실패하면 창은 열려 있다)
+ * @param saved    수정·삭제할 일정에 저장된 제목·시각·상세 내용. 있으면 칸을 이것으로 채운다
+ * @param onSubmit 고른 안내와 이 창의 칸으로 저장·삭제한다(실패하면 창은 열려 있다)
  */
 export default function EventMailDialog({
   mode,
   summary,
   defaultRecipients,
-  savedBody,
+  saved,
   pending,
   onCancel,
   onSubmit,
@@ -79,23 +102,31 @@ export default function EventMailDialog({
   mode: EventMailMode;
   summary: EventSummary;
   defaultRecipients: AudienceItem[];
-  savedBody?: string | null;
+  saved?: { title: string; startTime: string | null; endTime: string | null; content: string | null } | null;
   pending: boolean;
   onCancel: () => void;
-  onSubmit: (notice: EventNotice, body: string) => void;
+  onSubmit: (notice: EventNotice, fields: EventMailFields) => void;
 }) {
   const id = useId();
   const confirm = useConfirm();
+  const readOnly = mode === "delete";
   const [recipients, setRecipients] = useState<AudienceItem[]>(defaultRecipients);
-  const [subject, setSubject] = useState(`${SUBJECT_PREFIX[mode]}${summary.title}`);
+  const [title, setTitle] = useState(saved?.title ?? "");
+  const [allDay, setAllDay] = useState(!saved?.startTime);
+  const [startTime, setStartTime] = useState(saved?.startTime ?? "");
+  const [endTime, setEndTime] = useState(saved?.endTime ?? "");
   const [autoInfo, setAutoInfo] = useState(true);
-  const [body, setBody] = useState(() => savedBody || defaultMailBody(mode, summary, true));
-  /** 사용자가 내용을 고쳤는지(자동 삽입을 바꿀 때 덮어쓰기 전에 묻는다). 저장된 상세 내용도 고친 내용으로 본다 */
-  const [edited, setEdited] = useState(!!savedBody);
+  /** 사용자가 고친 메일 내용. 고치기 전(null)에는 제목·시각에 맞춰 미리 채운 내용을 보인다. 저장된 상세 내용도 고친 내용으로 본다 */
+  const [editedBody, setEditedBody] = useState<string | null>(saved?.content || null);
   const teamCount = summary.attendees.filter((a) => a.type === "DEPARTMENT").length;
 
+  const start = allDay ? null : startTime || null;
+  const end = allDay || !start ? null : endTime || null;
+  const timeText = eventTimeText({ startTime: start, endTime: end });
+  const body = editedBody ?? defaultMailBody(mode, summary, autoInfo, title.trim(), timeText);
+
   const toggleAutoInfo = async (next: boolean) => {
-    if (edited) {
+    if (editedBody != null) {
       const ok = await confirm({
         title: "메일 내용을 다시 채울까요?",
         description: "지금 메일 내용은 사라지고 미리 채운 내용으로 바뀝니다.",
@@ -104,13 +135,21 @@ export default function EventMailDialog({
       if (!ok) return;
     }
     setAutoInfo(next);
-    setBody(defaultMailBody(mode, summary, next));
-    setEdited(false);
+    setEditedBody(null);
   };
 
-  const canSend =
-    recipients.length > 0 && !!subject.trim() && !!body.trim() && !pending;
+  /** 시각 칸 오류(없으면 null): 종일이 아니면 시작 시각이 있어야 하고, 하루 일정이면 끝이 시작보다 늦어야 한다 */
+  const timeError = allDay
+    ? null
+    : !start
+      ? "시작 시각을 골라 주세요. 시각이 없으면 종일에 체크합니다."
+      : end && summary.hasSingleDay && end <= start
+        ? "끝 시각은 시작 시각보다 늦어야 합니다."
+        : null;
+  const canSave = readOnly || (!!title.trim() && !timeError);
+  const canSend = canSave && recipients.length > 0 && !!body.trim() && !pending;
   const withoutMailLabel = mode === "delete" ? "메일 없이 삭제" : "메일 없이 저장";
+  const fields = (): EventMailFields => ({ title: title.trim(), startTime: start, endTime: end, content: body });
 
   return (
     <Dialog open onOpenChange={(o) => !o && !pending && onCancel()}>
@@ -120,7 +159,7 @@ export default function EventMailDialog({
           <DialogDescription>
             {mode === "delete"
               ? "일정을 삭제하면서 받는 사람에게 삭제 안내 메일을 보냅니다."
-              : "일정을 저장하면서 받는 사람에게 안내 메일을 보냅니다. 메일 내용은 일정의 상세 내용으로도 저장되어, 일정을 누르면 볼 수 있습니다(메일 없이 저장해도)."}{" "}
+              : "제목·시각·메일 내용이 일정에 저장되어, 일정을 누르면 볼 수 있습니다(메일 없이 저장해도)."}{" "}
             앱 알림은 메일과 상관없이 참석 대상(없으면 전 직원)에게 갑니다.
           </DialogDescription>
         </DialogHeader>
@@ -131,11 +170,15 @@ export default function EventMailDialog({
             <dl className="space-y-2">
               <div>
                 <dt className="text-xs text-muted-foreground">제목</dt>
-                <dd className="break-words font-medium">{summary.title}</dd>
+                <dd className="break-words font-medium">{title.trim() || "-"}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">날짜</dt>
                 <dd>{summary.period}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">시각</dt>
+                <dd>{timeText || "종일"}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">
@@ -155,7 +198,7 @@ export default function EventMailDialog({
                 <span
                   className="text-muted-foreground"
                   title={
-                    "켜면 메일 내용에 일정 제목·날짜·참석 대상을 넣습니다. 시각·장소 같은 자세한 내용은 메일 내용에 직접 씁니다.\n" +
+                    "켜면 메일 내용에 일정 제목·날짜·시각·참석 대상을 넣습니다. 장소 같은 자세한 내용은 메일 내용에 직접 씁니다.\n" +
                     "켜고 끌 때마다 메일 내용을 다시 채웁니다(고친 내용이 있으면 먼저 묻습니다)."
                   }
                 >
@@ -171,13 +214,62 @@ export default function EventMailDialog({
               </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-subject`}>메일 제목</Label>
+              <Label htmlFor={`${id}-subject`}>
+                제목
+                {!readOnly && <RequiredMark />}
+              </Label>
               <Input
                 id={`${id}-subject`}
-                value={subject}
-                maxLength={EVENT_LIMITS.mailSubject}
-                onChange={(e) => setSubject(e.target.value)}
+                value={title}
+                readOnly={readOnly}
+                maxLength={EVENT_LIMITS.mailSubject - SUBJECT_PREFIX[mode].length}
+                onChange={(e) => setTitle(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                일정 제목이자 메일 제목입니다.
+                {SUBJECT_PREFIX[mode] && ` 메일 제목: ${SUBJECT_PREFIX[mode]}${title.trim()}`}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`${id}-start`}>시각</Label>
+                <label className="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" checked={allDay} disabled={readOnly} onChange={(e) => setAllDay(e.target.checked)} />
+                  종일
+                </label>
+              </div>
+              {!allDay && (
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={`${id}-start`}
+                    type="time"
+                    aria-label="시작 시각"
+                    value={startTime}
+                    readOnly={readOnly}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    className="w-36"
+                  />
+                  <span className="text-muted-foreground">~</span>
+                  <Input
+                    type="time"
+                    aria-label="끝 시각(선택)"
+                    value={endTime}
+                    readOnly={readOnly}
+                    disabled={!startTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="w-36"
+                  />
+                </div>
+              )}
+              {timeError ? (
+                <p className="text-xs text-destructive">{timeError}</p>
+              ) : (
+                !allDay && (
+                  <p className="text-xs text-muted-foreground">
+                    끝 시각은 비워도 됩니다. 여러 날 일정이면 시작일의 시작 시각, 종료일의 끝 시각입니다.
+                  </p>
+                )
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor={`${id}-body`}>메일 내용</Label>
@@ -186,10 +278,7 @@ export default function EventMailDialog({
                 value={body}
                 maxLength={EVENT_LIMITS.mailBody}
                 rows={12}
-                onChange={(e) => {
-                  setBody(e.target.value);
-                  setEdited(true);
-                }}
+                onChange={(e) => setEditedBody(e.target.value)}
                 className="flex w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <p className="flex justify-between gap-2 text-xs text-muted-foreground">
@@ -206,14 +295,26 @@ export default function EventMailDialog({
           <Button variant="outline" onClick={onCancel} disabled={pending}>
             취소
           </Button>
-          <Button variant="secondary" onClick={() => onSubmit({ sendMail: false }, body)} disabled={pending}>
+          <Button
+            variant="secondary"
+            onClick={() => onSubmit({ sendMail: false }, fields())}
+            disabled={pending || !canSave}
+          >
             {withoutMailLabel}
           </Button>
           <Button
             variant={mode === "delete" ? "destructive" : "default"}
             disabled={!canSend}
             onClick={() =>
-              onSubmit({ sendMail: true, recipients: toAudience(recipients), subject: subject.trim(), body }, body)
+              onSubmit(
+                {
+                  sendMail: true,
+                  recipients: toAudience(recipients),
+                  subject: `${SUBJECT_PREFIX[mode]}${title.trim()}`,
+                  body,
+                },
+                fields(),
+              )
             }
           >
             메일 발송

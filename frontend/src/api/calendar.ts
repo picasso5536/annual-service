@@ -21,6 +21,9 @@ export interface CalendarEventDto {
   attending: boolean;
   /** 등록 일정의 참석 대상 부서(참석 팀 + 참석한 사람의 소속 부서, "부서" 탭). 참석 대상이 없으면 빈 목록 */
   attendeeDepartmentIds: number[];
+  /** 등록 일정의 시작·끝 시각("HH:mm", V30). 비면 종일. 달력은 날짜 막대로 그리고 마우스를 올리면 보인다 */
+  startTime: string | null;
+  endTime: string | null;
 }
 
 /** 팀·사용자 목록(참석 대상, 메일 받는 사람). 팀은 하위 팀까지 포함한다 */
@@ -54,6 +57,9 @@ export interface CalendarEventInput {
   colorHex?: string;
   /** 상세 내용(V28) = 안내 메일 창에 쓴 메일 내용. "메일 없이 저장"해도 보낸다 */
   content?: string | null;
+  /** 시작·끝 시각("HH:mm", V30). 시작을 비우면 종일, 끝은 시작이 있을 때만 */
+  startTime?: string | null;
+  endTime?: string | null;
   attendees?: Audience;
   notice?: EventNotice;
 }
@@ -68,13 +74,15 @@ export interface AudienceItem {
 
 /**
  * 일정 상세(일정을 누른 창·수정 창). endDate 는 포함(마지막 날). 일정을 볼 수 있는 사람이면 누구나 받는다.
- * 상세 내용은 일정 안내 메일 창에 쓴 내용이다(V28, 2026-10-26).
+ * 상세 내용은 일정 안내 메일 창에 쓴 내용이다(V28, 2026-10-26). 시각은 V30(비면 종일).
  */
 export interface CalendarEventDetail {
   id: string;
   title: string;
   startDate: string;
   endDate: string;
+  startTime: string | null;
+  endTime: string | null;
   content: string | null;
   createdByName: string | null;
   scope: "COMPANY" | "DEPARTMENT" | "PERSONAL";
@@ -128,6 +136,9 @@ export interface DayEventDto {
   colorHex: string;
   /** 등록한 사람 이름(못 찾으면 null) */
   createdByName: string | null;
+  /** 시작·끝 시각("HH:mm", 비면 종일) */
+  startTime: string | null;
+  endTime: string | null;
 }
 
 export interface DayDetailDto {

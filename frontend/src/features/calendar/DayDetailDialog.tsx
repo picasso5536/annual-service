@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, Loader2 } from "lucide-react";
-import { calendarApi, type DayLeaveDto } from "@/api/calendar";
+import { calendarApi, eventTimeText, type DayLeaveDto } from "@/api/calendar";
 import { policyRulesApi } from "@/api/policy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -185,6 +185,7 @@ export default function DayDetailDialog({
                       className="flex items-center gap-3 px-3 py-2 text-sm"
                       title={[
                         e.title,
+                        eventTimeText(e) && `시각: ${eventTimeText(e)}`,
                         e.createdByName && `등록: ${e.createdByName}`,
                       ]
                         .filter(Boolean)
@@ -197,6 +198,7 @@ export default function DayDetailDialog({
                       <span className="min-w-0 flex-1 truncate">{e.title}</span>
                       <span className="text-xs text-muted-foreground">
                         {SCOPE_LABEL[e.scope]} · {shortPeriod(e.start, e.end)}
+                        {eventTimeText(e) && ` ${eventTimeText(e)}`}
                       </span>
                     </li>
                   ))}

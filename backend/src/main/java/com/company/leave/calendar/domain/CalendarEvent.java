@@ -10,11 +10,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import lombok.Getter;
 
 /**
  * 캘린더 일정. 승인된 휴가(LEAVE_REQUEST), 관리자 등록(ADMIN_EVENT), 공휴일(HOLIDAY)을 표현.
- * 등록 일정은 제목·기간·참석 대상과 상세 내용(= 일정 안내 메일에 쓴 내용, V28)을 저장한다(2026-10-26).
+ * 등록 일정은 제목·기간·시각(V30)·참석 대상과 상세 내용(= 일정 안내 메일에 쓴 내용, V28)을 저장한다(2026-10-26).
  */
 @Entity
 @Table(name = "calendar_events")
@@ -64,6 +65,14 @@ public class CalendarEvent extends BaseTimeEntity {
     @Column(length = 5000)
     private String content;
 
+    /** 시작 시각(V30). 비우면 종일 일정. 시작일의 시각이다 */
+    @Column(name = "start_time")
+    private LocalTime startTime;
+
+    /** 끝 시각(V30). 종료일의 시각, 시작 시각이 있을 때만 */
+    @Column(name = "end_time")
+    private LocalTime endTime;
+
     protected CalendarEvent() {
     }
 
@@ -79,6 +88,12 @@ public class CalendarEvent extends BaseTimeEntity {
         this.employeeId = b.employeeId;
         this.leaveRequestId = b.leaveRequestId;
         this.createdBy = b.createdBy;
+    }
+
+    /** 시각을 바꾼다. 시작 시각이 없으면 끝 시각도 지운다(종일) */
+    public void updateTimes(LocalTime startTime, LocalTime endTime) {
+        this.startTime = startTime;
+        this.endTime = startTime != null ? endTime : null;
     }
 
     /** 상세 내용을 바꾼다. 비운 내용은 null 로 저장한다 */

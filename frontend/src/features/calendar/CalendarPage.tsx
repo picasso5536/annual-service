@@ -7,7 +7,7 @@ import type { DatesSetArg, EventClickArg, EventInput } from "@fullcalendar/core"
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight, CircleHelp, Search, X } from "lucide-react";
-import { calendarApi, type CalendarEventDto } from "@/api/calendar";
+import { calendarApi, eventTimeText, type CalendarEventDto } from "@/api/calendar";
 import { departmentApi } from "@/api/departments";
 import { leaveApi } from "@/api/leave";
 import { policyRulesApi } from "@/api/policy";
@@ -538,6 +538,7 @@ export default function CalendarPage() {
     priority: priorityOf(e, me),
     extendedProps: {
       createdByName: e.createdByName,
+      timeText: e.source === "ADMIN_EVENT" ? eventTimeText(e) : "",
     },
   }));
   // 블랙아웃(연차 사용 제한) 기간은 공휴일처럼 빨간 막대로, 보기 탭과 관계없이 항상 표시한다
@@ -876,12 +877,12 @@ export default function CalendarPage() {
                   events={calendarEvents}
                   datesSet={onDatesSet}
                   eventClick={onEventClick}
-                  // 등록 일정은 마우스를 올리면 등록한 사람이 보인다(2026-10-21 사용자 요청). 그 밖은 제목 전체.
-                  // 시각·장소는 일정에 저장하지 않는다(안내 메일에만, 2026-10-26)
+                  // 등록 일정은 마우스를 올리면 시각·등록한 사람이 보인다(2026-10-21 사용자 요청, 시각은 V30). 그 밖은 제목 전체
                   eventDidMount={(arg) => {
                     const p = arg.event.extendedProps;
                     arg.el.title = [
                       arg.event.title,
+                      p.timeText ? `시각: ${p.timeText}` : "",
                       p.createdByName ? `등록: ${p.createdByName}` : "",
                     ]
                       .filter(Boolean)

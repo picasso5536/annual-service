@@ -90,7 +90,7 @@ class CalendarControllerEventNoticeAccessTest {
         // given: 일반 직원으로 로그인, 상세 내용이 있는 일정
         authenticate(Role.EMPLOYEE);
         when(service.getDetail(eq(1L), any())).thenReturn(new CalendarDtos.EventDetail("E1", "분기 회의",
-                java.time.LocalDate.of(2026, 11, 5), java.time.LocalDate.of(2026, 11, 5), "안녕하세요.", "김인사",
+                java.time.LocalDate.of(2026, 11, 5), java.time.LocalDate.of(2026, 11, 5), null, null, "안녕하세요.", "김인사",
                 null, null, "#4f46e5", true, false, List.of()));
 
         // when & then: 200, 상세 내용과 등록한 사람

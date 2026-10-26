@@ -654,15 +654,16 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **요청**: `POST /api/calendar/events`·`/events/batch`·`PUT /events/{id}` 본문의 `notice`, `DELETE /events/{id}` 의 선택 본문(`EventNotice`). `notice = {sendMail, recipients{departmentIds, employeeIds}, subject, body}`.
   - `notice` 가 없으면 예전 동작이다: 범위 전체에 알림 + 자동 공지 메일(`AnnouncementMessenger.event`). 예전 스크립트·테스트가 그대로 돈다.
   - `sendMail=false`("메일 없이 저장")면 알림만, `true` 면 알림 + 작성 메일.
-- **알림 받는 사람**: 참석 대상(`calendar_event_attendees`, 팀 또는 사용자 한 줄씩)이 있으면 참석 대상, 없으면 범위(변경이면 전·후). 바뀐 것이 없는 수정(제목·기간·범위·상세 내용·참석 대상 모두 같음)은 알림을 보내지 않는다. 삭제는 참석 대상 행이 함께 지워지므로 지우기 전에 읽는다.
+- **알림 받는 사람**: 참석 대상(`calendar_event_attendees`, 팀 또는 사용자 한 줄씩)이 있으면 참석 대상, 없으면 범위(변경이면 전·후). 바뀐 것이 없는 수정(제목·기간·범위·시각·상세 내용·참석 대상 모두 같음)은 알림을 보내지 않는다. 삭제는 참석 대상 행이 함께 지워지므로 지우기 전에 읽는다.
 - **메일 받는 사람**: `AnnouncementMessenger.resolve` 가 팀 → `findSubtreeIds`(하위 팀) → `findIdsByDepartmentIdIn`(팀장은 맡은 팀 모두에 소속)으로 사람을 모으고 사용자 ID 를 더한다. 재직자·메일 주소 있음만, 중복 없이. 고른 사람에 처리한 본인이 있으면 본인도 받는다.
 - **상한**: 받는 사람 500명(`MAX_MAIL_RECIPIENTS`, 넘으면 400 `INVALID_INPUT`, 저장도 되돌린다). 요청 안 목록은 팀·사용자 각 200개, 제목 200자, 내용 5000자(`@Size`, 요청 1MB 필터와 따로).
 - **내용**: 사용자 입력 그대로 보낸다. HTML 은 `MailLayout.letterHtml` 이 맨 위에 메일 제목을 `<h1>`(다른 시스템 메일 제목과 같은 모양)으로 넣고, 본문은 이스케이프하고 줄바꿈만 `<br>` 로 바꾼 뒤 "캘린더 보기" 링크를 붙인다(표 없음). 글자 본문도 제목 줄 + 빈 줄로 시작한다(2026-10-26 사용자 요청: 본문이 "안녕하세요"로 시작해 무슨 메일인지 몰랐다). 제목에 "[연차관리]" 를 붙이지 않는다. 메일 기록 종류는 "공지 메일".
 - **여러 날짜**: 묶음마다 일정·알림, 메일은 끝에 한 통.
 - **선택지**: `GET /api/calendar/audience-options`(팀장 이상) = 모든 부서(id·이름·상위) + 재직자(퇴사자·관리 전용 계정 제외, 이름·팀·직위). 이메일은 주지 않는다. `/api/employees` 검색은 팀장이면 담당 부서로 제한돼 따로 뒀다.
-- **일정 상세**: `GET /api/calendar/events/{id}`(로그인한 누구나, 서비스가 `isVisible` 로 캘린더에서 볼 수 있는 등록 일정만 준다. 아니면 404) = 제목·기간·상세 내용·등록한 사람·참석 대상 이름. 일정을 누른 보기 창(`EventViewDialog`)과 수정 창이 함께 쓴다.
-- **상세 내용 = 메일 내용**(2026-10-26 사용자 결정, V28 `calendar_events.content` VARCHAR(5000)): 등록·수정 요청의 `content` 에 화면이 메일 창의 메일 내용을 늘 넣는다("메일 없이 저장"도). 수정은 `notice` 가 있는 요청만 `content` 를 바꾸고, 예전 요청(안내 없음)은 그대로 둔다. 화면은 패널(제목·날짜·참석 대상) → 안내 메일 창의 두 단계이고, 수정하면 저장된 내용이 메일 내용에 채워진다.
-  - 같은 날 잠깐 있던 "일정 내용 작성" 창과 시각·장소·내용·비고 칸(V24 `start_time`·`end_time`·`location`·`description`·`note`)은 V27 에서 지웠다. 서버의 시각 검사도 없다. `all_day` 는 달력 막대 표시용으로 그대로 둔다.
+- **일정 상세**: `GET /api/calendar/events/{id}`(로그인한 누구나, 서비스가 `isVisible` 로 캘린더에서 볼 수 있는 등록 일정만 준다. 아니면 404) = 제목·기간·시각·상세 내용·등록한 사람·참석 대상 이름. 일정을 누른 보기 창(`EventViewDialog`)과 수정 창이 함께 쓴다.
+- **상세 내용 = 메일 내용**(2026-10-26 사용자 결정, V28 `calendar_events.content` VARCHAR(5000)): 등록·수정 요청의 `content` 에 화면이 메일 창의 메일 내용을 늘 넣는다("메일 없이 저장"도). 수정은 `notice` 가 있는 요청만 `content` 를 바꾸고, 예전 요청(안내 없음)은 그대로 둔다. 화면은 패널(날짜·참석 대상) → 안내 메일 창(제목·시각·메일 내용)의 두 단계이고, 수정하면 저장된 제목·시각·내용이 메일 창에 채워진다. 제목 = 메일 제목(수정·삭제 메일은 화면이 "[변경] "/"[취소] "를 붙여 `notice.subject` 로 보낸다).
+  - **시각**(V30 `start_time`·`end_time` TIME, 제약 `chk_calendar_events_time`: 끝은 시작이 있을 때만): 요청의 `startTime`·`endTime`("HH:mm", 비우면 종일). `validateTimes` 가 끝만 있는 요청과 하루 일정에서 끝 ≤ 시작을 400 으로 막는다. 수정은 `content` 처럼 `notice` 가 있는 요청만 바꾼다. 응답(`EventResponse`·`DayEvent`·`EventDetail`)에 실어 달력 막대 툴팁·날짜 상세·휴대폰 요약·보기 창에 "10:00 ~ 11:30" 으로 보인다(`eventTimeText`).
+  - 같은 날 잠깐 있던 "일정 내용 작성" 창과 장소·내용·비고 칸(V24 `location`·`description`·`note`)은 V27 에서 지웠다. 시각 칸도 V27 에서 지웠다가 V30 에서 되살렸다(2026-10-26 사용자 결정: 제목·시각·내용을 메일 창 한 곳에서). `all_day` 는 달력 막대 표시용으로 그대로 둔다.
 - 테스트: `CalendarServiceEventNoticeTest`, `AnnouncementMessengerComposedMailTest`, `CalendarControllerEventNoticeAccessTest`
 - 관련 코드: `calendar/CalendarService`, `notification/AnnouncementMessenger`, `mail/AnnouncementMailTemplates.composed`, `features/calendar/EventForm.tsx`·`EventMailDialog.tsx`·`AudiencePicker.tsx`·`AudienceDialog.tsx`
 
