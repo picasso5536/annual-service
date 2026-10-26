@@ -54,10 +54,6 @@ public class LeaveType extends BaseTimeEntity {
     @Column(name = "requires_annual_exhausted", nullable = false)
     private boolean requiresAnnualExhausted = false;
 
-    /** 연차 사용 금지 기간(블랙아웃)에도 신청 가능(경조사·공가). 차감 방식과 따로 정한다. */
-    @Column(name = "allowed_during_blackout", nullable = false)
-    private boolean allowedDuringBlackout = false;
-
     /**
      * 동료에게 종류 숨기기(병가·경조사처럼 건강·가족사가 드러나는 종류). 켜면 본인·결재자(맡은 팀장·인사관리자·
      * 시스템 관리자)가 아닌 사람에게는 캘린더·대시보드에서 "휴가"로만 보인다. LeaveRequestService#leaveTypeVisibility
@@ -115,12 +111,6 @@ public class LeaveType extends BaseTimeEntity {
         this.active = active;
     }
 
-    /** 연차 사용 금지 기간에도 신청 가능하게(또는 불가하게). */
-    public LeaveType allowDuringBlackout(boolean allowed) {
-        this.allowedDuringBlackout = allowed;
-        return this;
-    }
-
     /** 동료에게 종류를 숨기게(또는 보이게). */
     public LeaveType hideFromCoworkers(boolean hidden) {
         this.hiddenFromCoworkers = hidden;
@@ -140,6 +130,14 @@ public class LeaveType extends BaseTimeEntity {
     /** 반차·시간차(하루만, 1일 미만). */
     public boolean isPartialDay() {
         return portion.isPartial();
+    }
+
+    /**
+     * 연차 사용 금지 기간(블랙아웃)에도 신청할 수 있는지 = 차감 방식이 "연차와 무관"(NONE, 경조사·공가 등).
+     * 예전에는 따로 정하는 스위치였는데 2026-10-26 사용자 결정으로 합쳤다(V29). 병가(연차 먼저 소진)는 불가.
+     */
+    public boolean isAllowedDuringBlackout() {
+        return annualDeductionMode == AnnualDeductionMode.NONE;
     }
 
     /** 연차처럼 차감(DEDUCT). */

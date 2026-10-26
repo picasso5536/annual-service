@@ -176,7 +176,7 @@ class LeaveTypeDeductionModeTest {
 
             // when: 연차처럼 차감, 하루 1일 차감으로 수정
             LeaveTypeDtos.Response response = service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ONE,
-                    false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, null, "#ef4444", 5, true));
+                    false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#ef4444", 5, true));
 
             // then: 응답은 DEDUCT·차감 대상·소진 조건 없음, 저장될 엔티티도 차감 대상
             assertThat(response.annualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
@@ -202,20 +202,20 @@ class LeaveTypeDeductionModeTest {
 
             // when & then: 차감 방식을 연차와 무관으로 바꾸면 409, "2건"과 "차감 방식"을 안내
             assertThatThrownBy(() -> service.update(1L, new LeaveTypeDtos.Update("연차", BigDecimal.ONE, true,
-                    DayPortion.FULL, AnnualDeductionMode.NONE, null, null, "#4f46e5", 1, true)))
+                    DayPortion.FULL, AnnualDeductionMode.NONE, null, "#4f46e5", 1, true)))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
                         assertThat(ex.getMessage()).contains("2건").contains("차감 방식");
                     });
             // when & then: 단위를 종일 → 반차로 바꾸면 "단위"를 안내하며 거부, 차감 방식은 그대로 DEDUCT
             assertThatThrownBy(() -> service.update(1L, new LeaveTypeDtos.Update("연차", BigDecimal.ONE, true,
-                    DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, null, "#4f46e5", 1, true)))
+                    DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, "#4f46e5", 1, true)))
                     .hasMessageContaining("단위");
             assertThat(연차.getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
 
             // when & then: 이름·색만 바꾸는 것은 된다
             service.update(1L, new LeaveTypeDtos.Update("연차휴가", BigDecimal.ONE, true, DayPortion.FULL,
-                    AnnualDeductionMode.DEDUCT, null, null, "#000000", 1, true));
+                    AnnualDeductionMode.DEDUCT, null, "#000000", 1, true));
             assertThat(연차.getName()).isEqualTo("연차휴가");
         }
 
@@ -234,22 +234,21 @@ class LeaveTypeDeductionModeTest {
 
             // when: 연차처럼 차감으로 수정
             new LeaveTypeService(repository, policyService, specialRules, requests).update(6L,
-                    new LeaveTypeDtos.Update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT,
-                            null, null, "#ef4444", 5, true));
+                    new LeaveTypeDtos.Update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#ef4444", 5, true));
 
             // then: 병가가 차감 대상이 됨
             assertThat(병가.isDeductFromAnnual()).isTrue();
         }
 
-        // 새 종류를 만들 때 고른 차감 방식이 응답에 그대로 나오고, 금지 기간 허용도 따로 저장된다.
+        // 새 종류를 만들 때 고른 차감 방식이 응답에 그대로 나오고, 연차와 무관이면 금지 기간에도 신청할 수 있다(V29).
         @Test
         void 새_종류를_연차와_무관으로_만든다() {
             // given: 저장하면 받은 종류를 그대로 돌려줌
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            // when: 연차와 무관, 금지 기간 허용인 '리프레시' 생성
+            // when: 연차와 무관인 '리프레시' 생성
             LeaveTypeDtos.Response response = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
-                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, true, null, "#22c55e", 7));
+                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, "#22c55e", 7));
 
             // then: NONE·차감 안 함·소진 조건 없음·금지 기간 허용
             assertThat(response.annualDeductionMode()).isEqualTo(AnnualDeductionMode.NONE);
@@ -258,51 +257,40 @@ class LeaveTypeDeductionModeTest {
             assertThat(response.allowedDuringBlackout()).isTrue();
         }
 
-        // 커밋 340140a: 금지 기간 허용은 차감 방식과 별개이고, 생성 때 값이 없으면 안전한 쪽(불가)이 기본이다.
+        // 2026-10-26 사용자 결정(V29): 금지 기간 허용은 따로 정하지 않고 차감 방식으로 정해진다. 연차처럼 차감하거나
+        // 연차를 먼저 소진하는(병가) 종류는 금지 기간에 신청할 수 없다.
         @Test
-        void 금지_기간_허용을_안_보내고_만들면_금지_기간에_신청할_수_없다() {
+        void 연차와_무관이_아니면_금지_기간에_신청할_수_없다() {
             // given: 저장하면 받은 종류를 그대로 돌려줌
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            // when: 금지 기간 허용 값 없이 생성
-            LeaveTypeDtos.Response response = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
-                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, null, "#22c55e", 7));
+            // when: 연차처럼 차감하는 '보상휴가', 연차 먼저 소진하는 '병가2' 생성
+            LeaveTypeDtos.Response 차감 = service().create(new LeaveTypeDtos.Create("COMP", "보상휴가",
+                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#22c55e", 7));
+            LeaveTypeDtos.Response 소진 = service().create(new LeaveTypeDtos.Create("SICK2", "병가2",
+                    BigDecimal.ZERO, false, DayPortion.FULL, AnnualDeductionMode.EXHAUST_FIRST, null, "#ef4444", 8));
 
-            // then: 금지 기간에 신청 불가
-            assertThat(response.allowedDuringBlackout()).isFalse();
+            // then: 둘 다 금지 기간에 신청 불가
+            assertThat(차감.allowedDuringBlackout()).isFalse();
+            assertThat(소진.allowedDuringBlackout()).isFalse();
         }
 
-        // 커밋 340140a 이전에는 차감 방식을 바꾸면 금지 기간 예외도 같이 바뀌었다. 수정 때 값이 없으면 지금 값을 유지한다.
+        // V29: 차감 방식을 바꾸면 금지 기간 신청 가능 여부도 함께 바뀐다(따로 남는 스위치가 없다).
         @Test
-        void 차감_방식을_바꿔도_금지_기간_허용은_보내지_않으면_그대로다() {
-            // given: 금지 기간 허용이 켜진 공가(7번, 연차 먼저 소진)
+        void 연차와_무관에서_연차처럼_차감으로_바꾸면_금지_기간에_신청할_수_없게_된다() {
+            // given: 연차와 무관인 공가(7번), 지금은 금지 기간에도 신청 가능
             LeaveType 공가 = new LeaveType("OFFICIAL", "공가", BigDecimal.ZERO, true, DayPortion.FULL,
-                    AnnualDeductionMode.EXHAUST_FIRST, "#8b5cf6", 6).allowDuringBlackout(true);
+                    AnnualDeductionMode.NONE, "#8b5cf6", 6);
             when(repository.findById(7L)).thenReturn(Optional.of(공가));
+            assertThat(공가.isAllowedDuringBlackout()).isTrue();
 
-            // when: 차감 방식만 연차처럼 차감으로 바꾸고 금지 기간 허용은 보내지 않음
+            // when: 차감 방식을 연차처럼 차감으로 바꾼다
             LeaveTypeDtos.Response response = service().update(7L, new LeaveTypeDtos.Update("공가", BigDecimal.ONE,
-                    true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, null, "#8b5cf6", 6, true));
+                    true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#8b5cf6", 6, true));
 
-            // then: 방식은 DEDUCT, 금지 기간 허용은 그대로 켜짐
+            // then: 방식은 DEDUCT, 금지 기간 신청 불가
             assertThat(response.annualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
-            assertThat(response.allowedDuringBlackout()).isTrue();
-        }
-
-        // 명시적으로 false 를 보내면 그대로 반영해야 한다(null 과 false 를 구분).
-        @Test
-        void 금지_기간_허용을_끄면_꺼진다() {
-            // given: 금지 기간 허용이 켜진 공가
-            LeaveType 공가 = new LeaveType("OFFICIAL", "공가", BigDecimal.ZERO, true, DayPortion.FULL,
-                    AnnualDeductionMode.EXHAUST_FIRST, "#8b5cf6", 6).allowDuringBlackout(true);
-            when(repository.findById(7L)).thenReturn(Optional.of(공가));
-
-            // when: 금지 기간 허용 false 로 수정
-            service().update(7L, new LeaveTypeDtos.Update("공가", BigDecimal.ZERO, true, DayPortion.FULL,
-                    AnnualDeductionMode.EXHAUST_FIRST, false, null, "#8b5cf6", 6, true));
-
-            // then: 꺼짐
-            assertThat(공가.isAllowedDuringBlackout()).isFalse();
+            assertThat(response.allowedDuringBlackout()).isFalse();
         }
 
         // 보안 점검 L15(17bebfb): 새로 만든 민감 종류(난임치료)도 동료에게 종류를 숨길 수 있어야 한다. 기본은 공개.
@@ -313,9 +301,9 @@ class LeaveTypeDeductionModeTest {
 
             // when: 숨기기 켠 '난임치료', 값 없이 '리프레시' 생성
             LeaveTypeDtos.Response 숨김 = service().create(new LeaveTypeDtos.Create("FERTILITY", "난임치료",
-                    BigDecimal.ZERO, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, true, "#ec4899", 8));
+                    BigDecimal.ZERO, true, DayPortion.FULL, AnnualDeductionMode.NONE, true, "#ec4899", 8));
             LeaveTypeDtos.Response 공개 = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
-                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, null, "#22c55e", 9));
+                    BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, "#22c55e", 9));
 
             // then: 난임치료는 숨김, 리프레시는 공개
             assertThat(숨김.hiddenFromCoworkers()).isTrue();
@@ -332,12 +320,12 @@ class LeaveTypeDeductionModeTest {
 
             // when & then: 숨기기 값 없이 수정 → 그대로 숨김
             service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false, DayPortion.FULL,
-                    AnnualDeductionMode.EXHAUST_FIRST, null, null, "#ef4444", 5, true));
+                    AnnualDeductionMode.EXHAUST_FIRST, null, "#ef4444", 5, true));
             assertThat(병가.isHiddenFromCoworkers()).isTrue();
 
             // when & then: 숨기기 false 로 수정 → 공개
             service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false, DayPortion.FULL,
-                    AnnualDeductionMode.EXHAUST_FIRST, null, false, "#ef4444", 5, true));
+                    AnnualDeductionMode.EXHAUST_FIRST, false, "#ef4444", 5, true));
             assertThat(병가.isHiddenFromCoworkers()).isFalse();
         }
     }

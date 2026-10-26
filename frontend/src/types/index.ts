@@ -156,7 +156,7 @@ export interface LeaveType {
   portion: LeavePortion;
   requiresAnnualExhausted: boolean;
   annualDeductionMode: AnnualDeductionMode;
-  /** 연차 사용 금지 기간에도 신청 가능(경조사·공가) */
+  /** 연차 사용 금지 기간에도 신청 가능 = 차감 방식이 연차와 무관(경조사·공가). 따로 정하지 않는다(V29) */
   allowedDuringBlackout: boolean;
   /** 동료에게 종류 숨기기(병가·경조사): 본인·결재자(맡은 팀장·인사관리자)가 아니면 "휴가"로만 보인다 */
   hiddenFromCoworkers: boolean;

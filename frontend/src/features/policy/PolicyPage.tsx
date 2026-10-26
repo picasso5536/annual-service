@@ -84,7 +84,7 @@ const DEDUCTION_MODES: AnnualDeductionMode[] = ["DEDUCT", "EXHAUST_FIRST", "NONE
 const DEDUCTION_MODE_DESC: Record<AnnualDeductionMode, string> = {
   DEDUCT: "쓴 일수만큼 연차에서 뺍니다. 예: 연차·반차·시간차",
   EXHAUST_FIRST: "남은 연차를 다 쓴 뒤(1일 미만)에만 신청할 수 있고, 승인되면 남은 연차(1일 미만)는 소멸됩니다. 예: 병가",
-  NONE: "연차와 상관없이 신청하고 연차에서 빼지 않습니다. 예: 경조사·공가",
+  NONE: "연차와 상관없이 신청하고 연차에서 빼지 않습니다. 연차 사용 금지 기간에도 신청할 수 있습니다. 예: 경조사·공가",
 };
 
 export default function PolicyPage() {
@@ -384,7 +384,7 @@ function PolicyTab() {
                 ))}
               </div>
               <p className="text-xs text-muted-foreground">
-                경조사·공가처럼 금지 기간에도 신청할 수 있는 종류는 처리하지 않습니다. 처리된 휴가마다 당사자에게 메일과 알림이
+                경조사·공가처럼 연차와 무관인 종류(금지 기간에도 신청 가능)는 처리하지 않습니다. 처리된 휴가마다 당사자에게 메일과 알림이
                 갑니다. 정책을 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.
               </p>
             </div>
@@ -663,7 +663,6 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
     deduct: (t) => t.deductDays,
     portion: (t) => PORTION_LABEL[t.portion],
     annual: (t) => DEDUCTION_MODES.indexOf(t.annualDeductionMode),
-    blackout: (t) => t.allowedDuringBlackout,
     hidden: (t) => t.hiddenFromCoworkers,
     active: (t) => t.active,
   });
@@ -703,7 +702,6 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
                 <SortableTableHead sortKey="deduct" sort={sort} onSort={toggle}>차감</SortableTableHead>
                 <SortableTableHead sortKey="portion" sort={sort} onSort={toggle}>단위</SortableTableHead>
                 <SortableTableHead sortKey="annual" sort={sort} onSort={toggle}>연차 차감 방식</SortableTableHead>
-                <SortableTableHead sortKey="blackout" sort={sort} onSort={toggle}>금지 기간 신청</SortableTableHead>
                 <SortableTableHead sortKey="hidden" sort={sort} onSort={toggle}>동료에게</SortableTableHead>
                 <SortableTableHead sortKey="active" sort={sort} onSort={toggle}>상태</SortableTableHead>
                 <TableHead className="text-right">관리</TableHead>
@@ -725,7 +723,6 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
                   <TableCell>{formatDays(t.deductDays)}일</TableCell>
                   <TableCell>{PORTION_LABEL[t.portion] ?? "-"}</TableCell>
                   <TableCell>{ANNUAL_DEDUCTION_LABEL[t.annualDeductionMode] ?? "-"}</TableCell>
-                  <TableCell>{t.allowedDuringBlackout ? "가능" : "-"}</TableCell>
                   <TableCell>{t.hiddenFromCoworkers ? "종류 숨김" : "-"}</TableCell>
                   <TableCell>
                     <Badge variant={t.active ? "success" : "outline"}>
@@ -797,7 +794,6 @@ function LeaveTypeDialog({
     paid: type?.paid ?? true,
     portion: type?.portion ?? "FULL",
     annualDeductionMode: type?.annualDeductionMode ?? "DEDUCT",
-    allowedDuringBlackout: type?.allowedDuringBlackout ?? false,
     hiddenFromCoworkers: type?.hiddenFromCoworkers ?? false,
     colorHex: type?.colorHex ?? "#4f46e5",
     sortOrder: type?.sortOrder ?? 0,
@@ -889,12 +885,6 @@ function LeaveTypeDialog({
               ))}
             </div>
           </div>
-          <ToggleRow
-            label="연차 사용 금지 기간에도 신청 가능"
-            desc="켜면 금지 기간에도 신청할 수 있습니다. 예: 경조사 휴가·공가"
-            checked={form.allowedDuringBlackout}
-            onChange={(v) => set("allowedDuringBlackout", v)}
-          />
           <ToggleRow
             label="동료에게 휴가 종류 비공개"
             desc="본인·결재자(맡은 팀장·인사관리자)에게는 그대로 보이고, 동료의 캘린더·대시보드에는 '휴가'로만 보입니다. 예: 병가·경조사 휴가"

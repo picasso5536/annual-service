@@ -227,7 +227,6 @@ export interface LeaveTypeInput {
   paid: boolean;
   portion: LeavePortion;
   annualDeductionMode: AnnualDeductionMode;
-  allowedDuringBlackout: boolean;
   hiddenFromCoworkers: boolean;
   colorHex: string;
   sortOrder?: number;

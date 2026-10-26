@@ -1069,7 +1069,7 @@ public class LeaveRequestService {
      * <ul>
      *   <li>처리 대상: segments(등록이면 금지 기간 전체, 늘려 수정하면 새로 늘어난 날짜만)와 하루라도 겹치는 신청 건 전체</li>
      *   <li>결재 대기 → 자동 반려. 승인·취소 요청 중 → "모두 취소"면 자동 취소, "승인된 휴가만 유지"면 유지</li>
-     *   <li>금지 기간에도 신청할 수 있는 종류(경조사·공가 등)는 처리하지 않는다(목록에서도 뺀다)</li>
+     *   <li>금지 기간에도 신청할 수 있는 종류(연차와 무관: 경조사·공가 등)는 처리하지 않는다(목록에서도 뺀다)</li>
      *   <li>오늘 전에 시작한(이미 쓰고 있거나 지난) 휴가는 상태와 관계없이 처리하지 않는다(유지 목록)</li>
      * </ul>
      */
@@ -1625,7 +1625,7 @@ public class LeaveRequestService {
     /** 정책 기반 사용 통제 검증 (블랙아웃/사전신청/연속일). 팀 최소 보류 인원은 막지 않고 결재할 때 경고한다(teamLimitWarning). */
     private void validateUsagePolicy(Employee employee, LeaveType type, LocalDate start, LocalDate end,
                                      BigDecimal days, LeavePolicy policy) {
-        // 연차 사용 금지 기간은 휴가 종류마다 정한다(경조사·공가는 허용, 병가·연차는 불가).
+        // 연차 사용 금지 기간: 연차와 무관인 종류(경조사·공가)는 허용, 병가·연차는 불가(V29, 차감 방식으로 정해짐).
         if (!type.isAllowedDuringBlackout() && blackoutPeriodRepository.existsOverlap(start, end)) {
             throw new BusinessException(ErrorCode.LEAVE_BLACKOUT);
         }

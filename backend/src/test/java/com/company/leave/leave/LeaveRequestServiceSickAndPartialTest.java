@@ -124,13 +124,10 @@ class LeaveRequestServiceSickAndPartialTest {
     private final LeaveType 오후_반차 = 종류(3L, "HALF_PM", "오후 반차", "0.5", DayPortion.HALF, true, false);
     private final LeaveType 반차_기타 = 종류(8L, "HALF_ETC", "반차(기타)", "0.5", DayPortion.HALF, true, false);
     private final LeaveType 시간차 = 종류(4L, "HOURLY", "시간차", "0.125", DayPortion.HOURLY, true, false);
-    // 연차 사용 금지 기간에도 신청 가능: 경조사·공가(기본 데이터와 같음). 병가는 불가
-    // 공가는 경조사처럼 연차와 무관(차감·소진 조건 없음)
-    private final LeaveType 경조사 = 종류(5L, "CONDOLENCE", "경조사 휴가", "0.0", DayPortion.FULL, false, false)
-            .allowDuringBlackout(true);
+    // 공가는 경조사처럼 연차와 무관(차감·소진 조건 없음) → 연차 사용 금지 기간에도 신청 가능(V29). 병가는 불가
+    private final LeaveType 경조사 = 종류(5L, "CONDOLENCE", "경조사 휴가", "0.0", DayPortion.FULL, false, false);
     private final LeaveType 병가 = 종류(6L, "SICK", "병가", "0.0", DayPortion.FULL, false, true);
-    private final LeaveType 공가 = 종류(7L, "OFFICIAL", "공가", "0.0", DayPortion.FULL, false, false)
-            .allowDuringBlackout(true);
+    private final LeaveType 공가 = 종류(7L, "OFFICIAL", "공가", "0.0", DayPortion.FULL, false, false);
 
     // 공통 준비: 직원 홍길동(10)·인사관리자(1), 휴가 종류 조회, 정책(모든 단위 허용, 당겨쓰기 넉넉히), 잔액 하나, 저장 때 id 부여
     @BeforeEach
@@ -1230,20 +1227,18 @@ class LeaveRequestServiceSickAndPartialTest {
             assertThat(공가_미리보기.allowed()).isTrue();
         }
 
-        // 금지 기간 허용은 차감 방식과 따로다: 공가를 연차 차감으로 바꿔도 금지 기간 허용은 그대로다.
+        // 2026-10-26 사용자 결정(V29): 금지 기간 허용은 차감 방식에 합쳤다. 공가를 연차 차감으로 바꾸면 금지 기간에 막힌다.
         @Test
-        void 공가를_연차처럼_차감으로_바꿔도_금지_기간_허용은_그대로다() {
-            // given: 모든 날이 금지 기간, 잔여 5일, 공가를 연차 1일 차감 방식으로 수정(금지 기간 허용은 건드리지 않음)
-            lenient().when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
+        void 공가를_연차처럼_차감으로_바꾸면_금지_기간에는_막힌다() {
+            // given: 모든 날이 금지 기간, 잔여 5일, 공가를 연차 1일 차감 방식으로 수정
+            when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
             잔여(5);
             공가.update("공가", BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#000", 1, true);
 
-            // when: 공가 신청
-            LeaveRequest request = 신청(공가, null, null);
-
-            // then: 결재 대기, 1일 차감
-            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(request.getDeductedDays()).isEqualByComparingTo("1");
+            // when & then: 연차와 무관이 아니게 됐으니 금지 기간 신청 불가
+            assertThatThrownBy(() -> 신청(공가, null, null))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.LEAVE_BLACKOUT);
         }
 
         // 반대로 병가를 연차 차감 방식으로 바꾸면 차감은 되지만 금지 기간 불허는 그대로다.

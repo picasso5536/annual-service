@@ -302,12 +302,11 @@ class LeaveRequestServiceApprovalTest {
         assertThat(balance.getUsed()).isEqualByComparingTo("0");
     }
 
-    // L4 검사의 예외: 금지 기간 허용 종류(경조사 등)는 금지 기간 안이어도 승인할 수 있어야 한다.
+    // L4 검사의 예외: 금지 기간 허용 종류(연차와 무관인 경조사 등)는 금지 기간 안이어도 승인할 수 있어야 한다.
     @Test
     void 금지_기간에도_쓸_수_있는_종류는_금지_기간_안이어도_승인된다() {
         // given: 금지 기간에도 쓸 수 있는 경조사 05-04 결재 대기, 그날이 금지 기간
         LeaveType 경조사 = new LeaveType("FAMILY", "경조사", new BigDecimal("1.0"), true, false, false, "#000", 4);
-        경조사.allowDuringBlackout(true);
         LeaveRequest request = 하루_신청(파트원, 경조사);
         lenient().when(blackoutPeriodRepository.existsOverlap(TUE, TUE)).thenReturn(true);
 
@@ -1403,7 +1402,7 @@ class LeaveRequestServiceApprovalTest {
             // given: 05-04 경조사(금지 기간 허용) 결재 대기
             LeaveType 경조사 = new LeaveType("CONDOLENCE", "경조사", BigDecimal.ZERO, true,
                     com.company.leave.leave.domain.DayPortion.FULL,
-                    com.company.leave.leave.domain.AnnualDeductionMode.NONE, "#000", 4).allowDuringBlackout(true);
+                    com.company.leave.leave.domain.AnnualDeductionMode.NONE, "#000", 4);
             LeaveRequest 경조사_대기 = new LeaveRequest(파트원, 경조사, TUE, TUE, BigDecimal.ONE, BigDecimal.ZERO, 2027, "결혼");
             겹치는_휴가(경조사_대기);
 
