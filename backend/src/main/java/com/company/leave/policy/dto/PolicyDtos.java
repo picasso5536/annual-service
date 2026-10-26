@@ -3,8 +3,6 @@ package com.company.leave.policy.dto;
 import com.company.leave.policy.domain.BlackoutConflictMode;
 import com.company.leave.policy.domain.GrantBasis;
 import com.company.leave.policy.domain.LeavePolicy;
-import com.company.leave.policy.domain.WorkHours;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -50,9 +48,7 @@ public final class PolicyDtos {
             /** 연차 부여·소멸 실행 시각 "HH:mm"(한국 시각, 매일) */
             String grantRunTime,
             /** 당겨쓰기 상한(일). 마이너스 연차 허용이 켜져 있을 때만 쓴다 */
-            BigDecimal negativeLimitDays,
-            /** 근무 시간(반차·시간차 시각 기준) */
-            WorkHoursDto workHours) {
+            BigDecimal negativeLimitDays) {
 
         public static Response from(LeavePolicy p) {
             return new Response(p.getId(), p.getGrantBasis(), p.getFiscalStartMonth(),
@@ -63,24 +59,7 @@ public final class PolicyDtos {
                     p.getMinTeamStaff(), p.getMinAdvanceDays(), p.getMaxConsecutiveDays(),
                     p.isPromotionEnabled(), p.getPromotionMonths(),
                     p.isNextPeriodReservationEnabled(), p.getBlackoutConflictMode(),
-                    formatRunTime(p.getGrantRunTime()), p.getNegativeLimitDays(), WorkHoursDto.from(p.workHours()));
-        }
-    }
-
-    /**
-     * 근무 시간 "HH:mm"(V21). 오전 반차 = 출근~경계, 오후 반차 = 경계~퇴근. 시간차는 점심시간을 지나면 그만큼 늦게 끝난다.
-     * 순서 규칙은 WorkHours, 형식은 PolicyService 가 본다.
-     */
-    public record WorkHoursDto(
-            @Size(max = 5) String workStart,
-            @Size(max = 5) String lunchStart,
-            @Size(max = 5) String lunchEnd,
-            @Size(max = 5) String workEnd,
-            @Size(max = 5) String halfDaySplit) {
-
-        public static WorkHoursDto from(WorkHours h) {
-            return new WorkHoursDto(h.workStart().toString(), h.lunchStart().toString(), h.lunchEnd().toString(),
-                    h.workEnd().toString(), h.halfDaySplit().toString());
+                    formatRunTime(p.getGrantRunTime()), p.getNegativeLimitDays());
         }
     }
 
@@ -107,22 +86,7 @@ public final class PolicyDtos {
             /** 연차 부여·소멸 실행 시각 "HH:mm"(00:00~23:59). 보내지 않으면 그대로. 형식은 PolicyService 가 본다 */
             @Size(max = 5) String grantRunTime,
             /** 당겨쓰기 상한(일, 0.5일 단위 0.5~25). 보내지 않으면 그대로. 범위는 PolicyService 가 본다 */
-            BigDecimal negativeLimitDays,
-            /** 근무 시간. 보내지 않으면 그대로 */
-            @Valid WorkHoursDto workHours) {
-
-        public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
-                             BigDecimal baseAnnualDays, int seniorityStepYears, BigDecimal seniorityIncrementDays,
-                             BigDecimal maxAnnualDays, boolean monthlyAccrualEnabled, int monthlyAccrualMax,
-                             boolean allowNegative, boolean halfDayEnabled, boolean hourlyEnabled,
-                             int minTeamStaff, int minAdvanceDays, int maxConsecutiveDays,
-                             Boolean nextPeriodReservationEnabled, BlackoutConflictMode blackoutConflictMode,
-                             String grantRunTime, BigDecimal negativeLimitDays) {
-            this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
-                    seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
-                    halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    nextPeriodReservationEnabled, blackoutConflictMode, grantRunTime, negativeLimitDays, null);
-        }
+            BigDecimal negativeLimitDays) {
 
         public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
                              BigDecimal baseAnnualDays, int seniorityStepYears, BigDecimal seniorityIncrementDays,
@@ -134,7 +98,7 @@ public final class PolicyDtos {
             this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
                     seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
                     halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    nextPeriodReservationEnabled, blackoutConflictMode, grantRunTime, null, null);
+                    nextPeriodReservationEnabled, blackoutConflictMode, grantRunTime, null);
         }
 
         public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
@@ -146,7 +110,7 @@ public final class PolicyDtos {
             this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
                     seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
                     halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    nextPeriodReservationEnabled, blackoutConflictMode, null, null, null);
+                    nextPeriodReservationEnabled, blackoutConflictMode, null, null);
         }
 
         public UpdateRequest(GrantBasis grantBasis, int fiscalStartMonth, int fiscalStartDay,
@@ -158,7 +122,7 @@ public final class PolicyDtos {
             this(grantBasis, fiscalStartMonth, fiscalStartDay, baseAnnualDays, seniorityStepYears,
                     seniorityIncrementDays, maxAnnualDays, monthlyAccrualEnabled, monthlyAccrualMax, allowNegative,
                     halfDayEnabled, hourlyEnabled, minTeamStaff, minAdvanceDays, maxConsecutiveDays,
-                    nextPeriodReservationEnabled, null, null, null, null);
+                    nextPeriodReservationEnabled, null, null, null);
         }
 
         public LeavePolicy.Settings toSettings() {

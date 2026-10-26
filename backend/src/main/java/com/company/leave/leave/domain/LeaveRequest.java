@@ -80,7 +80,7 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "half_day_part", length = 2)
     private HalfDayPart halfDayPart;
 
-    /** 시간차의 시각(V21, 2026-10-23). 끝은 점심시간을 지나면 그만큼 늦다. 예전 시간차와 다른 단위는 null. */
+    /** 시간차의 시각(V21, 2026-10-23). 끝 = 시작 + 시간 수(2026-10-26 점심시간 계산 없앰). 예전 시간차와 다른 단위는 null. */
     @Column(name = "start_time")
     private LocalTime startTime;
 

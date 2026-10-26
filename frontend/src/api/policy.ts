@@ -34,20 +34,6 @@ export interface Policy {
   blackoutConflictMode: BlackoutConflictMode;
   /** 연차 부여·소멸 작업을 매일 돌리는 시각 "HH:mm"(한국 시각, 기본 "01:00") */
   grantRunTime: string;
-  /** 근무 시간(반차·시간차 시각 기준, 2026-10-23) */
-  workHours: WorkHours;
-}
-
-/**
- * 근무 시간 "HH:mm". 오전 반차 = 출근~경계, 오후 반차 = 경계~퇴근. 시간차는 점심시간을 지나면 그만큼 늦게 끝나고,
- * 같은 날 반차와 시각이 겹치는 시간차는 막는다. 순서: 출근 < 점심 시작 ≤ 점심 끝 < 퇴근, 경계는 점심시간 밖.
- */
-export interface WorkHours {
-  workStart: string;
-  lunchStart: string;
-  lunchEnd: string;
-  workEnd: string;
-  halfDaySplit: string;
 }
 
 /** 금지 기간 등록 시 기존 휴가 처리: 승인된 휴가만 유지(기본) / 모두 취소. 결재 대기는 둘 다 자동 반려 */

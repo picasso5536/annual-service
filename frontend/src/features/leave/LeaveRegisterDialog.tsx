@@ -356,7 +356,7 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
           <Label htmlFor="leave-register-start-time">시작 시각</Label>
           <TimeSelect id="leave-register-start-time" value={startTime} onChange={setStartTime} label="시작 시각" />
           <p className="text-xs text-muted-foreground">
-            점심시간을 지나면 그만큼 늦게 끝납니다. 같은 날 반차와 시각이 겹치면 등록할 수 없습니다.
+            같은 날 반차와 시각이 겹치면 등록할 수 없습니다(오전 반차 = 12시 전, 오후 반차 = 12시부터).
           </p>
         </div>
       )}

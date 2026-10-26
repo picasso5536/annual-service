@@ -3,7 +3,6 @@ package com.company.leave.policy;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.policy.domain.LeavePolicy;
-import com.company.leave.policy.domain.WorkHours;
 import com.company.leave.policy.dto.PolicyDtos;
 import com.company.leave.policy.repository.LeavePolicyRepository;
 import java.time.LocalTime;
@@ -52,9 +51,7 @@ public class PolicyService {
                     + lastDay + "일까지 있습니다.");
         }
         LocalTime runTime = parseRunTime(req.grantRunTime());
-        WorkHours workHours = parseWorkHours(req.workHours());
         LeavePolicy policy = getActivePolicy();
-        policy.changeWorkHours(workHours);
         policy.apply(req.toSettings());
         policy.changeBlackoutConflictMode(req.blackoutConflictMode());
         try {
@@ -81,30 +78,6 @@ public class PolicyService {
         if (!RUN_TIME.matcher(value.trim()).matches()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
                     "연차 부여·소멸 실행 시각은 00:00~23:59 사이에서 골라 주세요.");
-        }
-        return LocalTime.parse(value.trim());
-    }
-
-    /**
-     * 근무 시간(각 "HH:mm"). 보내지 않으면(null) 그대로 둔다.
-     *
-     * @throws BusinessException 형식이 다르거나 순서가 맞지 않으면 INVALID_INPUT
-     */
-    static WorkHours parseWorkHours(PolicyDtos.WorkHoursDto dto) {
-        if (dto == null) {
-            return null;
-        }
-        try {
-            return new WorkHours(time(dto.workStart(), "출근"), time(dto.lunchStart(), "점심 시작"),
-                    time(dto.lunchEnd(), "점심 끝"), time(dto.workEnd(), "퇴근"), time(dto.halfDaySplit(), "오전·오후 경계"));
-        } catch (IllegalArgumentException ex) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, ex.getMessage());
-        }
-    }
-
-    private static LocalTime time(String value, String label) {
-        if (value == null || !RUN_TIME.matcher(value.trim()).matches()) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, label + " 시각을 00:00~23:59 사이에서 골라 주세요.");
         }
         return LocalTime.parse(value.trim());
     }

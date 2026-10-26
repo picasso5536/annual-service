@@ -193,7 +193,7 @@ public final class LeaveRequestDtos {
      * @param remainingDays       시작일이 속한 연차 기간에서 쓸 수 있는 연차(다음 기간이면 예상 부여 − 예약분)
      * @param periodStart         시작일이 속한 연차 기간(미리보기만)
      * @param nextPeriodDeduction 차감 중 다음 연차 기간(periodEnd 다음 날부터)에서 뺄 몫(미리보기만)
-     * @param timeRange           시간차 미리보기의 시각 "11:00~14:00"(점심시간을 지나면 끝이 늦다). 그 외 null
+     * @param timeRange           시간차 미리보기의 시각 "11:00~13:00"(시작 + 시간 수). 그 외 null
      */
     public record Eligibility(boolean allowed, String reason, BigDecimal remainingDays, BigDecimal forfeitDays,
                               Integer workdays, BigDecimal deduction, BigDecimal pendingDays,

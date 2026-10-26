@@ -420,8 +420,8 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
           <TimeSelect id={`${id}-start-time`} value={startTime} onChange={setStartTime} label="시작 시각" />
           <p className="text-xs text-muted-foreground">
             {eligibility?.items[0]?.timeRange
-              ? `${eligibility.items[0].timeRange} (점심시간을 지나면 그만큼 늦게 끝납니다)`
-              : "같은 날 반차와 시각이 겹치면 신청할 수 없습니다."}
+              ? eligibility.items[0].timeRange
+              : "같은 날 반차와 시각이 겹치면 신청할 수 없습니다(오전 반차 = 12시 전, 오후 반차 = 12시부터)."}
           </p>
         </div>
       )}

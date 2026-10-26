@@ -24,6 +24,7 @@ import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.HalfDayPart;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.domain.LeaveRequestStatus;
+import com.company.leave.leave.domain.LeaveTimes;
 import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.repository.LeaveRequestRepository;
@@ -34,7 +35,6 @@ import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.BlackoutConflictMode;
 import com.company.leave.policy.domain.LeavePolicy;
 import com.company.leave.policy.domain.SpecialLeaveRule;
-import com.company.leave.policy.domain.WorkHours;
 import com.company.leave.policy.repository.BlackoutPeriodRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -276,11 +276,11 @@ public class LeaveRequestService {
      * @param forfeit     승인 시 소멸될 남은 연차(병가·공가, 그 외 0)
      * @param halfDay     종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정), 그 외 null
      * @param limitWarning 인사관리자 직접 등록이 경조사 규정의 연간 사용 횟수를 넘으면 그 안내(그 외 null)
-     * @param time        시간차의 시각(점심시간을 지나면 끝이 늦다). 그 외·시각을 아직 안 고른 미리보기는 null
+     * @param time        시간차의 시각(시작 + 시간 수). 그 외·시각을 아직 안 고른 미리보기는 null
      */
     private record Plan(BigDecimal days, int workdays, BigDecimal deduction, int appliedYear,
                         BigDecimal nextPeriodDeduction, SpecialLeaveRule specialRule, BigDecimal forfeit,
-                        HalfDayPart halfDay, String limitWarning, WorkHours.TimeWindow time) {
+                        HalfDayPart halfDay, String limitWarning, LeaveTimes.TimeWindow time) {
     }
 
     /** 시간차의 시각을 신청에 적는다(시간차가 아니면 그대로). */
@@ -313,8 +313,7 @@ public class LeaveRequestService {
         // 날짜 범위(과거·먼 미래)는 하루씩 세기 전에 먼저 본다: 9999년 같은 날짜도 계산 없이 바로 거부
         validateDateRange(employee, type, start, end, policy, forced);
         Integer hours = hoursFor(type, requestedHours);
-        WorkHours workHours = policy.workHours();
-        WorkHours.TimeWindow time = hourlyTime(hours, startTime, workHours, preview);
+        LeaveTimes.TimeWindow time = hourlyTime(hours, startTime, preview);
 
         Set<LocalDate> holidays = holidaysBetween(start, end);
         // 시작일은 근무일이어야 한다(반차 포함). 기간 중간·끝의 주말·공휴일은 허용하고 차감에서만 뺀다.
@@ -340,7 +339,7 @@ public class LeaveRequestService {
         String limitWarning = specialRule == null ? null : checkAnnualLimit(employee, specialRule, start, forced);
 
         validateNoOverlap(requestRepository.findActiveOverlapping(employeeId, start, end), portion,
-                halfDayPart != null ? halfDayPart : type.halfDayPart(), time, days, workHours, true);
+                halfDayPart != null ? halfDayPart : type.halfDayPart(), time, days, true);
 
         if (!forced) {
             validateUsagePolicy(employee, type, start, end, days, policy);
@@ -854,8 +853,7 @@ public class LeaveRequestService {
                         request.getStartDate(), request.getEndDate()).stream()
                         .filter(r -> !r.getId().equals(request.getId()) && !r.isAwaitingApproval())
                         .toList(),
-                request.getPortion(), request.halfSide(), timeOf(request), request.getDays(),
-                policyService.getActivePolicy().workHours(), false);
+                request.getPortion(), request.halfSide(), timeOf(request), request.getDays(), false);
 
         // 신청 때 정해 저장한 차감액으로 판단한다. 그 사이 종류의 차감 방식이 바뀌어도 승인·취소가 같은 양을 쓰게
         if (request.getDeductedDays().signum() > 0) {
@@ -1785,11 +1783,10 @@ public class LeaveRequestService {
     }
 
     /**
-     * 시간차의 시각: 시작 시각부터 시간 수만큼(점심시간을 지나면 끝이 늦다, {@link WorkHours#hourly}). 시간차가 아니면 null.
+     * 시간차의 시각: 시작 시각부터 시간 수만큼({@link LeaveTimes#hourly}, 점심시간 계산 없음). 시간차가 아니면 null.
      * 신청·등록은 시작 시각이 필수, 미리보기는 비어 있으면 시각 검사를 건너뛴다(시각을 고르기 전 화면).
      */
-    private static WorkHours.TimeWindow hourlyTime(Integer hours, LocalTime startTime, WorkHours workHours,
-                                                   boolean preview) {
+    private static LeaveTimes.TimeWindow hourlyTime(Integer hours, LocalTime startTime, boolean preview) {
         if (hours == null) {
             return null;
         }
@@ -1800,16 +1797,16 @@ public class LeaveRequestService {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, "시간차는 시작 시각을 골라 주세요.");
         }
         try {
-            return workHours.hourly(startTime.truncatedTo(ChronoUnit.MINUTES), hours);
+            return LeaveTimes.hourly(startTime.truncatedTo(ChronoUnit.MINUTES), hours);
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, ex.getMessage());
         }
     }
 
     /** 저장된 시간차의 시각(예전 시간차·다른 단위는 null). */
-    private static WorkHours.TimeWindow timeOf(LeaveRequest r) {
+    private static LeaveTimes.TimeWindow timeOf(LeaveRequest r) {
         return r.getStartTime() != null && r.getEndTime() != null
-                ? new WorkHours.TimeWindow(r.getStartTime(), r.getEndTime()) : null;
+                ? new LeaveTimes.TimeWindow(r.getStartTime(), r.getEndTime()) : null;
     }
 
     /**
@@ -1817,7 +1814,7 @@ public class LeaveRequestService {
      * 종일 휴가는 대기·승인 중인 어떤 신청과도 겹칠 수 없다. 같은 날 부분 휴가는
      * <ul>
      *   <li>반차끼리: 오전+오후는 되고, 오전+오전·오후+오후는 막는다(오전·오후를 알 수 없는 반차는 어느 쪽과도 겹친다고 본다)</li>
-     *   <li>반차와 시간차: 시간차 시각이 반차 시각(정책 근무 시간, 오전 = 출근~경계)과 겹치지 않으면 된다.
+     *   <li>반차와 시간차: 시간차 시각이 반차 쪽(정오로 나눔: 오전 = 12:00 전, 오후 = 12:00부터)과 겹치지 않으면 된다.
      *       시각이 없는 예전 시간차는 반차와 함께 쓸 수 없다</li>
      *   <li>시간차끼리: 시각이 겹치면 막는다(시각이 없는 예전 시간차는 시각 검사 없이)</li>
      *   <li>모두 합쳐 1일까지</li>
@@ -1828,8 +1825,7 @@ public class LeaveRequestService {
      * @param cancelRequestedBlocks 취소 요청 중인 휴가가 있으면 모두 막을지(신청 true, 승인 false: 승인된 휴가로 본다)
      */
     private void validateNoOverlap(List<LeaveRequest> overlapping, DayPortion portion, HalfDayPart halfSide,
-                                   WorkHours.TimeWindow time, BigDecimal days, WorkHours workHours,
-                                   boolean cancelRequestedBlocks) {
+                                   LeaveTimes.TimeWindow time, BigDecimal days, boolean cancelRequestedBlocks) {
         if (overlapping.isEmpty()) {
             return;
         }
@@ -1842,7 +1838,7 @@ public class LeaveRequestService {
         boolean hourly = portion == DayPortion.HOURLY;
         for (LeaveRequest other : overlapping) {
             boolean otherHourly = other.getPortion() == DayPortion.HOURLY;
-            WorkHours.TimeWindow otherTime = timeOf(other);
+            LeaveTimes.TimeWindow otherTime = timeOf(other);
             if (!hourly && !otherHourly) {
                 HalfDayPart otherSide = other.halfSide();
                 if (halfSide == null || otherSide == null || halfSide == otherSide) {
@@ -1857,7 +1853,7 @@ public class LeaveRequestService {
                 }
             } else {
                 HalfDayPart side = hourly ? other.halfSide() : halfSide;
-                WorkHours.TimeWindow hourlyTime = hourly ? time : otherTime;
+                LeaveTimes.TimeWindow hourlyTime = hourly ? time : otherTime;
                 if (side == null) {
                     throw new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP, hourly
                             ? "같은 날 반차가 있어 시간차를 신청할 수 없습니다."
@@ -1870,10 +1866,9 @@ public class LeaveRequestService {
                     throw new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP,
                             "같은 날 시각을 알 수 없는 시간차가 있어 반차를 신청할 수 없습니다.");
                 }
-                if (workHours.halfDay(side).overlaps(hourlyTime)) {
-                    WorkHours.TimeWindow half = workHours.halfDay(side);
+                if (LeaveTimes.halfDay(side).overlaps(hourlyTime)) {
                     throw new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP, "같은 날 " + side.label() + " 반차("
-                            + half.label() + ")와 시간차(" + hourlyTime.label() + ")의 시각이 겹칩니다.");
+                            + LeaveTimes.halfDayLabel(side) + ")와 시간차(" + hourlyTime.label() + ")의 시각이 겹칩니다.");
                 }
             }
         }

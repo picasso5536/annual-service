@@ -14,7 +14,7 @@ export default function TimeSelect({
   id?: string;
   value: string;
   onChange: (value: string) => void;
-  /** 고를 수 있는 시(포함). 근무 시간 밖은 서버가 안내한다 */
+  /** 고를 수 있는 시(포함) */
   fromHour?: number;
   toHour?: number;
   /** 분 간격(기본 10분) */

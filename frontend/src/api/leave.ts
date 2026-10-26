@@ -15,7 +15,7 @@ export interface LeaveRequestCreate {
   specialRuleId?: number;
   /** 0.5일 경조사 규정(예: 생일)이면 필수인 오전·오후 */
   halfDayPart?: HalfDayPart;
-  /** 시간차의 시작 시각 "HH:mm"(시간차면 필수). 끝 시각은 서버가 정한다(점심시간을 지나면 그만큼 늦게) */
+  /** 시간차의 시작 시각 "HH:mm"(시간차면 필수). 끝 시각 = 시작 + 시간 수(서버가 정한다) */
   startTime?: string;
 }
 
