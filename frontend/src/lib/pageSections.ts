@@ -30,6 +30,8 @@ export const AWARD_TABS: PageSection[] = [
   { value: "pending", label: "결재 대기" },
   { value: "grant", label: "지급" },
   { value: "history", label: "기록 · 회수" },
+  // 시스템 설정 › 포상 탭과 같은 카드(두 곳 모두, 2026-10-26 사용자 결정)
+  { value: "items", label: "포상 항목" },
 ];
 
 /** 결재함(/approvals?tab=) */

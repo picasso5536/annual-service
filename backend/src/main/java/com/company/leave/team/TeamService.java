@@ -175,11 +175,24 @@ public class TeamService {
         return turnedOn;
     }
 
+    /** 이 부서 스위치를 켜면 처리될 결재(이미 켜져 있으면 처리할 것이 없어 비운다) */
+    private List<TeamDtos.Waiting> waiting(Department d, AutoApprovalKind kind) {
+        boolean on = kind == AutoApprovalKind.REQUESTS ? d.isAutoApproveRequests() : d.isAutoApproveCancellations();
+        if (on) {
+            return List.of();
+        }
+        return leaveRequestService.waitingFor(new AutoApprovalScope(d.getId(), kind)).stream()
+                .map(r -> new TeamDtos.Waiting(r.getId(), r.getEmployee().getName(), r.getLeaveType().getName(),
+                        r.getStartDate(), r.getEndDate(), r.getDays()))
+                .toList();
+    }
+
     private TeamDtos.Settings readSettings(Long callerId) {
         List<TeamDtos.DepartmentSetting> departments = ledDepartments(callerId).stream()
                 .sorted(Comparator.comparing(Department::getSortOrder).thenComparing(Department::getName))
                 .map(d -> new TeamDtos.DepartmentSetting(d.getId(), d.getName(), d.isAutoApproveRequests(),
-                        d.isAutoApproveCancellations()))
+                        d.isAutoApproveCancellations(), waiting(d, AutoApprovalKind.REQUESTS),
+                        waiting(d, AutoApprovalKind.CANCELLATIONS)))
                 .toList();
         // 인사관리자·위에 결재할 팀장이 없는 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
         return new TeamDtos.Settings(departments, leaveRequestService.ownLeaveAutoApproved(callerId));

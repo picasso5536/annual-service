@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Save } from "lucide-react";
-import { teamApi, type AutoApprovalSwitches, type TeamSettings, type TeamSettingsSaveResult } from "@/api/team";
+import {
+  teamApi,
+  type AutoApprovalSwitches,
+  type TeamSettings,
+  type TeamSettingsSaveResult,
+  type WaitingApproval,
+} from "@/api/team";
+import { formatDays } from "@/lib/leaveFormat";
 import { extractErrorMessage } from "@/api/client";
 import QueryError from "@/components/QueryError";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
@@ -22,6 +29,18 @@ function turnedOn(before: AutoApprovalSwitches | null, after: AutoApprovalSwitch
     requests: !!after?.requests && !before?.requests,
     cancellations: !!after?.cancellations && !before?.cancellations,
   };
+}
+
+/** "홍길동 · 연차 · 2026-10-19 (1일)" */
+function waitingLine(w: WaitingApproval) {
+  const period = w.startDate === w.endDate ? w.startDate : `${w.startDate} ~ ${w.endDate}`;
+  return `· ${w.employeeName} · ${w.leaveTypeName} · ${period} (${formatDays(w.days)})`;
+}
+
+/** 확인 창이 너무 길어지지 않게 앞 15건만 보이고 나머지는 "외 N건" */
+function waitingLines(list: WaitingApproval[]) {
+  const shown = list.slice(0, 15).map(waitingLine);
+  return list.length > 15 ? [...shown, `· 외 ${list.length - 15}건`] : shown;
 }
 
 function resultMessage(r: TeamSettingsSaveResult): { title: string; description?: string } {
@@ -92,19 +111,32 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
 
-  /** 꺼져 있던 스위치를 켜면 이미 들어온 결재도 처리되므로 저장 전에 한 번 묻는다 */
+  /**
+   * 꺼져 있던 스위치를 켜면 이미 들어온 결재도 처리되므로 저장 전에 한 번 묻는다. 누구의 휴가가 처리되는지 부서마다
+   * 보여 준다(2026-10-26 사용자 요청). 목록은 서버가 처리할 때와 같은 기준으로 준다(waitingRequests·waitingCancellations).
+   */
   const confirmTurnOn = async () => {
-    const on = current.departments.map((d) =>
-      turnedOn(saved.departments.find((s) => s.departmentId === d.departmentId) ?? null, d));
-    const requests = on.some((o) => o.requests);
-    const cancellations = on.some((o) => o.cancellations);
-    if (!requests && !cancellations) return true;
-    const lines = [
-      requests
-        && "이미 결재 대기 중인 신청도 지금 자동 승인합니다. 신청한 날짜가 지난 건은 자동 취소하고, 승인 검사에 걸린 건은 그대로 남습니다.",
-      cancellations
-        && "이미 들어온 취소 요청도 지금 확정 취소하고 연차를 돌려줍니다. 이미 시작한 휴가의 취소 요청은 그대로 남습니다.",
-    ].filter(Boolean);
+    const lines: string[] = [];
+    for (const d of current.departments) {
+      const before = saved.departments.find((s) => s.departmentId === d.departmentId) ?? null;
+      const on = turnedOn(before, d);
+      if (on.requests) {
+        const list = before?.waitingRequests ?? [];
+        lines.push(list.length > 0
+          ? `${d.departmentName} 신청 자동 승인: 아래 결재 대기 ${list.length}건을 지금 승인합니다(날짜가 지난 것 포함, 잔여 연차 등 승인 검사에 걸리면 결재 대기로 남음).`
+          : `${d.departmentName} 신청 자동 승인: 지금 결재 대기 중인 신청은 없습니다.`);
+        lines.push(...waitingLines(list));
+      }
+      if (on.cancellations) {
+        const list = before?.waitingCancellations ?? [];
+        lines.push(list.length > 0
+          ? `${d.departmentName} 취소 자동 승인: 아래 취소 요청 ${list.length}건을 지금 확정하고 연차를 돌려줍니다.`
+          : `${d.departmentName} 취소 자동 승인: 지금 확정할 취소 요청은 없습니다.`);
+        lines.push(...waitingLines(list));
+        lines.push("이미 시작한 휴가의 취소 요청은 결재함에 그대로 남습니다.");
+      }
+    }
+    if (lines.length === 0) return true;
     return confirm({
       title: "자동 승인을 켤까요?",
       description: lines.join("\n"),
@@ -153,8 +185,8 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
         <ul className="list-disc space-y-1 pl-5">
           <li>자동 승인되면 신청자에게는 승인 안내가, 결재자에게는 결재 요청 대신 자동 승인 안내가 갑니다.</li>
           <li>
-            꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다. 신청한 날짜가 지난
-            결재 대기는 자동 취소하고, 이미 시작한 휴가의 취소 요청은 결재함에 남겨 둡니다.
+            꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다. 켜기 전에 처리될
+            휴가를 보여 줍니다. 신청한 날짜가 지난 결재 대기도 승인하고, 이미 시작한 휴가의 취소 요청은 결재함에 남겨 둡니다.
           </li>
           <li>위로 끝까지 팀장이 없는 부서의 신청은 자동 승인 없이 인사관리자가 결재함에서 처리합니다.</li>
           <li>반려, 인사관리자 강제 등록·강제 취소, 결재 대기 철회는 지금과 같습니다.</li>

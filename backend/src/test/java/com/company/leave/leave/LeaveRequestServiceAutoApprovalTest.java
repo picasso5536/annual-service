@@ -708,9 +708,10 @@ class LeaveRequestServiceAutoApprovalTest {
             verify(calendarEventRepository, never()).deleteByLeaveRequestId(anyLong());
         }
 
-        // 3b7365f: 시작일이 오늘 전인 결재 대기는 승인하지 않고 자동 취소하며 신청자에게 알린다(경계: 오늘 시작은 승인).
+        // 2026-10-26 사용자 결정: 팀장이 결재함에서 지난 날짜 결재 대기를 직접 승인할 수 있으므로, 스위치를 켤 때도
+        // 날짜가 지난 결재 대기를 승인한다(예전 3b7365f 는 자동 취소했다). 켜기 전에 화면이 대상을 보여 준다.
         @Test
-        void 날짜가_지난_결재_대기_신청은_승인하지_않고_자동_취소하며_신청자에게_알린다() {
+        void 날짜가_지난_결재_대기_신청도_켤_때_자동_승인한다() {
             // given: 어제와 오늘 날짜의 결재 대기, 신청 스위치 켬
             LocalDate 어제 = LocalDate.now(TestClock.CLOCK).minusDays(1);
             LeaveRequest 지난_대기 = 대기_신청(파트원, 어제);
@@ -721,21 +722,34 @@ class LeaveRequestServiceAutoApprovalTest {
             PendingResult 지난 = service.autoApprovePending(지난_대기.getId(), 플랫폼파트_신청);
             PendingResult 오늘 = service.autoApprovePending(오늘_대기.getId(), 플랫폼파트_신청);
 
-            // then: 어제 건은 자동 취소(사유·알림·메일·감사 로그, 차감 없음), 오늘 건은 승인(1일 차감)
-            assertThat(지난.outcome()).isEqualTo(PendingOutcome.EXPIRED);
-            assertThat(지난_대기.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
-            assertThat(지난_대기.getCancelReason()).isEqualTo("신청한 날짜가 지나 자동 취소되었습니다.");
-            assertThat(지난_대기.isAutoApproved()).isFalse();
-            assertThat(오늘.outcome()).as("시작일이 오늘이면 아직 지나지 않았다").isEqualTo(PendingOutcome.APPROVED);
-            assertThat(balance.getUsed()).as("지난 건은 차감하지 않음").isEqualByComparingTo("1");
-            verify(notificationService).notify(eq(파트원.getId()), eq("LEAVE_EXPIRED"), eq("휴가 신청이 자동 취소되었습니다."),
-                    contains("신청한 날짜가 지나 자동 취소되었습니다."), eq("/my-leaves"));
-            assertThat(받은_메일("e13@company.com").text())
-                    .contains("결재 전에 신청한 날짜가 지나 자동으로 취소되었습니다")
-                    .contains("처리자: 자동 취소 (" + "담당자 | " + 파트장.getName() + " (플랫폼파트))")
-                    .contains("취소 사유: 신청한 날짜가 지나 자동 취소되었습니다.");
-            verify(auditService).record(eq("auto_expire"), eq("leave-requests"), eq(String.valueOf(지난_대기.getId())),
-                    contains("기한 경과 자동 취소(" + "담당자 | " + 파트장.getName() + " (플랫폼파트))"), eq(true));
+            // then: 둘 다 자동 승인(2일 차감), 기한 경과 취소 없음
+            assertThat(지난.outcome()).isEqualTo(PendingOutcome.APPROVED);
+            assertThat(오늘.outcome()).isEqualTo(PendingOutcome.APPROVED);
+            assertThat(지난_대기.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(지난_대기.isAutoApproved()).isTrue();
+            assertThat(balance.getUsed()).isEqualByComparingTo("2");
+            verify(auditService, never()).record(eq("auto_expire"), any(), any(), any(), Mockito.anyBoolean());
+        }
+
+        // 켜기 전에 "누구의 휴가가 승인되는지" 보여 주는 목록(2026-10-26 사용자 요청). 처리할 때와 같은 기준이어야
+        // 안내와 실제 결과가 어긋나지 않는다: 취소 스위치는 시작 전 휴가의 취소 요청만 확정한다.
+        @Test
+        void 켜면_처리될_결재_목록은_지난_날짜_신청을_포함하고_취소는_시작_전만_담는다() {
+            // given: 플랫폼파트 파트원의 어제 결재 대기, 어제 시작한 휴가와 20일 뒤 휴가의 취소 요청
+            when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(파트장.getId(), 파트원.getId()));
+            LeaveRequest 지난_대기 = 대기_신청(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
+            LeaveRequest 시작한_휴가 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
+            시작한_휴가.requestCancel("출근");
+            LeaveRequest 앞날_휴가 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
+            앞날_휴가.requestCancel("변경");
+            when(requestRepository.findForApproval(any(), eq(java.util.EnumSet.of(LeaveRequestStatus.PENDING))))
+                    .thenReturn(List.of(지난_대기));
+            when(requestRepository.findForApproval(any(), eq(java.util.EnumSet.of(LeaveRequestStatus.CANCEL_REQUESTED))))
+                    .thenReturn(List.of(시작한_휴가, 앞날_휴가));
+
+            // when & then: 신청 스위치는 어제 결재 대기, 취소 스위치는 20일 뒤 휴가만
+            assertThat(service.waitingFor(플랫폼파트_신청)).containsExactly(지난_대기);
+            assertThat(service.waitingFor(플랫폼파트_취소)).containsExactly(앞날_휴가);
         }
 
         // 신청 스위치만 켰으면 취소 스위치 처리에서는 취소 요청을 건드리지 않는다.

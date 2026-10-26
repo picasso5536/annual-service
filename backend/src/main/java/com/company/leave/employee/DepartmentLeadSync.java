@@ -5,8 +5,12 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.notification.NotificationService;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -25,14 +29,24 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 결재·결재함·일정 범위는 모두 부서장(팀장 줄)을 기준으로 판단한다.
  * <p>부서장이 바뀌면 그 부서의 자동 승인 설정이 꺼진다({@link Department#assignLead}). 켜져 있던 것이 꺼지면 이벤트 로그에
  * "자동 승인 해제"를 남긴다(팀원 신청이 왜 다시 결재 대기로 가는지 찾을 수 있게).
+ * <p>팀장 자리가 생기거나 비면 이벤트 로그에 "팀장 지정"·"팀장 자리 비움"을, 교체면 "팀장 교체"를 남긴다(2026-10-26 사용자
+ * 결정: 예전에는 "사용자 정보 수정"·"사용자 퇴사 처리"로만 남아 누가 어느 부서 팀장이었는지 알 수 없었다).
  */
 @Component
 public class DepartmentLeadSync {
 
-    private final AuditService auditService;
+    /** 팀장 교체 알림(앱 알림만, 2026-10-26 사용자 결정) */
+    static final String LEAD_CHANGED = "LEAD_CHANGED";
 
-    public DepartmentLeadSync(AuditService auditService) {
+    private final AuditService auditService;
+    private final NotificationService notificationService;
+    private final EmployeeRepository employeeRepository;
+
+    public DepartmentLeadSync(AuditService auditService, NotificationService notificationService,
+                              EmployeeRepository employeeRepository) {
         this.auditService = auditService;
+        this.notificationService = notificationService;
+        this.employeeRepository = employeeRepository;
     }
 
     /**
@@ -43,7 +57,7 @@ public class DepartmentLeadSync {
         checkSingleLead(employee, wanted, replace);
         for (Department led : List.copyOf(employee.getLedDepartments())) {
             if (wanted.stream().noneMatch(d -> sameDepartment(d, led))) {
-                changeLead(led, null);
+                vacate(led, employee, "팀장 권한·맡을 부서 변경");
             }
         }
         for (Department d : wanted) {
@@ -55,6 +69,7 @@ public class DepartmentLeadSync {
                 replaceLead(d, current, employee);
             } else {
                 changeLead(d, employee);
+                recordAfterCommit("lead_assign", d.getId(), d.getName() + " 팀장 지정: " + employee.getName());
             }
         }
     }
@@ -65,7 +80,8 @@ public class DepartmentLeadSync {
      *   <li>다른 부서도 맡고 있으면 나머지 팀장 자리는 그대로, 대표 소속이 이 부서였으면 남은 맡은 부서 중 최상위에 가까운 곳으로</li>
      *   <li>맡은 부서가 없어지면 팀장 권한이 빠지고(줄 없음 = 사원, 인사관리자 줄은 그대로) 소속은 이 부서에 그대로 남는다</li>
      * </ul>
-     * 부서의 자동 승인은 팀장이 바뀔 때처럼 꺼진다({@link #changeLead}). 이벤트 로그에 "팀장 교체"를 남긴다.
+     * 부서의 자동 승인은 팀장이 바뀔 때처럼 꺼진다({@link #changeLead}). 이벤트 로그에 "팀장 교체"를 남기고, 그 부서 팀원
+     * (새·기존 팀장 포함)에게 앱 알림을 보낸다({@link #notifyMembers}).
      * 그 부서 팀원의 결재 대기 건은 결재자를 저장하지 않고 그때그때 부서장으로 찾으므로 새 팀장 결재함으로 옮겨 간다.
      */
     private void replaceLead(Department department, Employee previous, Employee next) {
@@ -77,13 +93,38 @@ public class DepartmentLeadSync {
         String detail = department.getName() + " 팀장 교체: " + previous.getName() + " → " + next.getName()
                 + (remaining.isEmpty() ? " (" + previous.getName() + "님은 맡은 부서가 없어 팀장 권한이 빠졌습니다)" : "");
         recordAfterCommit("lead_replace", department.getId(), detail);
+        notifyMembers(department, previous, next);
+    }
+
+    /**
+     * 팀장 교체를 그 부서 팀원에게 알린다(2026-10-26 사용자 결정: 팀원에게 앱 알림만, 메일 없음). 받는 사람은 그 부서 소속
+     * 재직자(팀장 줄의 동시 소속 포함, 하위 부서는 빼고)와 새·기존 팀장. 관리 전용 계정은 뺀다.
+     */
+    private void notifyMembers(Department department, Employee previous, Employee next) {
+        Map<Long, Employee> recipients = new LinkedHashMap<>();
+        employeeRepository.findAllById(employeeRepository.findIdsByDepartmentIdIn(List.of(department.getId())))
+                .forEach(e -> recipients.put(e.getId(), e));
+        recipients.put(previous.getId(), previous);
+        recipients.put(next.getId(), next);
+        String message = department.getName() + " 팀장이 " + previous.getName() + "님에서 " + next.getName()
+                + "님으로 바뀌었습니다. 이제 휴가 결재는 " + next.getName() + "님이 합니다.";
+        recipients.values().stream()
+                .filter(e -> e.isActive() && !e.isSystemAccount())
+                .forEach(e -> notificationService.notify(e.getId(), LEAD_CHANGED, "팀장 변경", message, null));
     }
 
     /** 퇴사: 맡던 부서의 팀장 자리를 모두 비운다(그 부서 자동 승인도 꺼진다). 인사관리자 줄은 남긴다. */
     public void vacateAll(Employee employee) {
         for (Department led : List.copyOf(employee.getLedDepartments())) {
-            changeLead(led, null);
+            vacate(led, employee, "퇴사");
         }
+    }
+
+    /** 팀장 자리를 비우고 이벤트 로그 "팀장 자리 비움: 개발팀 이개발(퇴사)"를 남긴다 */
+    private void vacate(Department department, Employee lead, String why) {
+        changeLead(department, null);
+        recordAfterCommit("lead_vacate", department.getId(),
+                department.getName() + " 팀장 자리 비움: " + lead.getName() + "(" + why + ")");
     }
 
     /**

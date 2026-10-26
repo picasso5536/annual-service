@@ -27,6 +27,7 @@ import { invalidateLeaveData } from "@/lib/invalidate";
 import { formatDays } from "@/lib/leaveFormat";
 import { AWARD_TABS, sectionOf } from "@/lib/pageSections";
 import { cn } from "@/lib/utils";
+import AwardItemsCard from "./AwardItemsCard";
 import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKindLabel, dateOf } from "./awardUi";
 
 /** 지급 한 번에 고를 수 있는 사람 수(서버와 같다) */
@@ -34,7 +35,8 @@ const MAX_GRANT = 200;
 
 /**
  * 포상 관리(인사관리자·시스템 관리자): 결재 대기 신청의 승인·반려, 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수.
- * 팀장 결재함에는 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목과 자동 승인 스위치는 시스템 설정 › 포상 탭에 있다.
+ * 팀장 결재함에는 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목과 자동 승인 스위치는 시스템 설정 › 포상 탭과
+ * 여기 "포상 항목" 탭 두 곳에 같은 카드로 있다(2026-10-26 사용자 결정, 같은 데이터라 한쪽에서 바꾸면 다른 쪽도 바뀐다).
  */
 export default function AwardsPage() {
   const [params, setParams] = useSearchParams();
@@ -73,6 +75,9 @@ export default function AwardsPage() {
         </TabsContent>
         <TabsContent value="history">
           <HistoryTab />
+        </TabsContent>
+        <TabsContent value="items">
+          <AwardItemsCard />
         </TabsContent>
       </Tabs>
     </div>
