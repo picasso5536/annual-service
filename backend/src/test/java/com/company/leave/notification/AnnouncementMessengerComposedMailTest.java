@@ -117,8 +117,24 @@ class AnnouncementMessengerComposedMailTest {
         AnnouncementMail mail = 보낸_메일();
         assertThat(mail.html()).contains("안녕하세요.<br>&lt;script&gt;alert(1)&lt;/script&gt;")
                 .doesNotContain("<script>").contains("http://localhost/calendar");
-        assertThat(mail.text()).startsWith("안녕하세요.\n<script>alert(1)</script>").contains("캘린더 보기: http://localhost/calendar");
+        assertThat(mail.text()).contains("안녕하세요.\n<script>alert(1)</script>").contains("캘린더 보기: http://localhost/calendar");
         assertThat(mail.subject()).isEqualTo("회의 <안내>");
+    }
+
+    // 본문이 "안녕하세요"로 시작해서 제목을 안 보면 무슨 메일인지 모른다(2026-10-26 사용자 요청): 맨 위에 제목을 크게 넣는다.
+    @Test
+    void 메일_본문_맨_위에_메일_제목이_큰_제목으로_들어간다() {
+        // given: 받는 사람 한 명
+        members.add(직원(11L, 개발팀, "dev@company.com"));
+
+        // when: 제목 "[변경] 분기 회의 <2차>"로 보낸다
+        messenger.composedMail("[변경] 분기 회의 <2차>", "안녕하세요.", List.of(), List.of(11L));
+
+        // then: HTML 은 이스케이프한 제목이 h1 으로 본문보다 먼저, 글자 본문도 제목 줄로 시작
+        AnnouncementMail mail = 보낸_메일();
+        assertThat(mail.html()).contains("[변경] 분기 회의 &lt;2차&gt;</h1>");
+        assertThat(mail.html().indexOf("<h1")).isLessThan(mail.html().indexOf("안녕하세요."));
+        assertThat(mail.text()).startsWith("[변경] 분기 회의 <2차>\n\n안녕하세요.");
     }
 
     // 한 통에 너무 많은 사람을 넣으면 메일 서버가 거부하거나 스팸으로 묶인다(리드 요청: 500명까지, 넘으면 400).

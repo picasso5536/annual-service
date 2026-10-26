@@ -129,16 +129,21 @@ public final class MailLayout {
     }
 
     /**
-     * 사용자가 쓴 글 한 편(일정 안내 메일): 표 없이 본문 → 바로가기. 본문은 이스케이프하고 줄바꿈만 &lt;br&gt; 로 바꾼다.
+     * 사용자가 쓴 글 한 편(일정 안내 메일): 큰 제목 → 본문 → 바로가기(표 없음). 본문은 "안녕하세요"로 시작하므로 무슨 메일인지
+     * 바로 보이게 맨 위에 제목을 크게 둔다(2026-10-26 사용자 요청). 제목·본문은 이스케이프하고 본문 줄바꿈만 &lt;br&gt; 로 바꾼다.
      * 사용자 입력이라 태그·링크를 그대로 넣지 않는다.
      */
-    static String letterHtml(String body, String linkLabel, String linkUrl) {
+    static String letterHtml(String heading, String body, String linkLabel, String linkUrl) {
         StringBuilder sb = new StringBuilder()
                 .append("<!doctype html><html lang=\"ko\"><head><meta charset=\"UTF-8\">")
                 .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>")
                 .append("<body style=\"margin:0;padding:0;background:#ffffff;\">")
                 .append("<div style=\"max-width:600px;margin:0 auto;padding:32px 20px;font-family:").append(FONT)
                 .append(";color:#1f2937;\">")
+                // 다른 시스템 메일의 제목(h1)과 같은 모양
+                .append("<h1 style=\"margin:0 0 20px;font-size:22px;font-weight:700;color:#111827;word-break:break-word;\">")
+                .append(escape(heading))
+                .append("</h1>")
                 .append("<p style=\"margin:0;font-size:15px;line-height:1.7;word-break:break-word;\">")
                 .append(escape(body).replace("\r\n", "\n").replace("\n", "<br>"))
                 .append("</p>");
