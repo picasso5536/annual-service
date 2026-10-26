@@ -102,10 +102,11 @@ public class CalendarController {
     }
 
     @Operation(summary = "참석 대상·메일 받는 사람 선택지",
-            description = "모든 부서와 재직자(퇴사자·관리 전용 계정 제외). 이름·팀·직위만 주고 이메일은 주지 않는다.")
+            description = "모든 부서와 재직자(퇴사자·관리 전용 계정 제외). 이름·팀·직위·소속 부서만 주고 이메일은 주지 않는다. "
+                    + "attendeeDepartmentIds: 팀장이 참석 대상으로 고를 수 있는 부서(맡은 부서와 하위), 인사관리자 이상은 null.")
     @PreAuthorize("hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')")
     @GetMapping("/audience-options")
     public ApiResponse<CalendarDtos.AudienceOptions> audienceOptions() {
-        return ApiResponse.ok(calendarService.audienceOptions());
+        return ApiResponse.ok(calendarService.audienceOptions(SecurityUtils.currentPrincipal()));
     }
 }

@@ -29,6 +29,8 @@ public final class CalendarDtos {
      * @param startTime     등록 일정의 시작 시각(비우면 종일). 달력은 날짜 막대로 그리고 마우스를 올리면 보인다
      * @param endTime       등록 일정의 끝 시각
      * @param location      등록 일정의 장소
+     * @param attending      등록 일정이면 내가 참석 대상인지(캘린더 "개인" 탭), 그 외 false
+     * @param attendeeDepartmentIds 등록 일정의 참석 대상 부서(팀 줄 + 사람의 소속 부서, 캘린더 "부서" 탭). 참석 대상이 없으면 빈 목록
      */
     public record EventResponse(
             String id,
@@ -45,13 +47,20 @@ public final class CalendarDtos {
             String createdByName,
             @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
             @JsonFormat(pattern = TIME_PATTERN) LocalTime endTime,
-            String location) {
+            String location,
+            boolean attending,
+            List<Long> attendeeDepartmentIds) {
 
         public static EventResponse fromEvent(CalendarEvent e, boolean editable) {
             return fromEvent(e, editable, null);
         }
 
         public static EventResponse fromEvent(CalendarEvent e, boolean editable, String createdByName) {
+            return fromEvent(e, editable, createdByName, false, List.of());
+        }
+
+        public static EventResponse fromEvent(CalendarEvent e, boolean editable, String createdByName,
+                                              boolean attending, List<Long> attendeeDepartmentIds) {
             return new EventResponse(
                     "E" + e.getId(),
                     e.getTitle(),
@@ -67,14 +76,16 @@ public final class CalendarDtos {
                     createdByName,
                     e.getStartTime(),
                     e.getEndTime(),
-                    e.getLocation());
+                    e.getLocation(),
+                    attending,
+                    attendeeDepartmentIds);
         }
 
         /** 휴가 종류(동료에게 숨긴 종류: 병가·경조사 등)를 가린 같은 일정. 제목은 "이름 - 휴가", 색은 중립 색. */
         public EventResponse withHiddenType(String hiddenTitle) {
             return new EventResponse(id, hiddenTitle, start, end, allDay, scope, source,
                     LeaveRequestDtos.HIDDEN_TYPE_COLOR, departmentId, employeeId, editable, createdByName,
-                    startTime, endTime, location);
+                    startTime, endTime, location, attending, attendeeDepartmentIds);
         }
 
         public static EventResponse holiday(Long id, String name, LocalDate date) {
@@ -93,7 +104,9 @@ public final class CalendarDtos {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    false,
+                    List.of());
         }
     }
 
@@ -151,7 +164,7 @@ public final class CalendarDtos {
             @NotBlank @Size(max = 200) String title,
             @NotEmpty @Size(max = DateSpan.MAX_SPANS) List<@Valid @NotNull DateSpan> spans,
             boolean allDay,
-            @NotNull CalendarEventScope scope,
+            CalendarEventScope scope,
             Long departmentId,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex,
             @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
@@ -181,7 +194,10 @@ public final class CalendarDtos {
      *
      * @param startTime 시작 시각("HH:mm"). 비우면 종일 일정
      * @param endTime   끝 시각(종료일의 시각). 시작 시각이 있을 때만
-     * @param attendees 참석 대상(팀·사용자). 비우면 범위 전체가 참석 대상이다
+     * @param scope     예전 요청의 범위. 비우면(2026-10-26 화면) 범위 없이 참석 대상이 보이는 사람·알림 받는 사람을 정한다:
+     *                  참석 대상이 있으면 그 사람들(+ 만든 사람·인사관리자), 없으면 전체 일정
+     * @param colorHex  비우면 추가할 때 같은 기간 다른 일정과 겹치지 않는 색을 고르고, 수정할 때는 그대로 둔다
+     * @param attendees 참석 대상(팀·사용자). 예전 요청에서 비우면 범위 전체가 참석 대상이다
      * @param notice    저장하면서 보낼 안내(일정 안내 메일 작성 화면). 비우면 예전처럼 범위 전체에 알림·자동 메일
      */
     public record CreateEvent(
@@ -189,7 +205,7 @@ public final class CalendarDtos {
             @NotNull LocalDate startDate,
             @NotNull LocalDate endDate,
             boolean allDay,
-            @NotNull CalendarEventScope scope,
+            CalendarEventScope scope,
             Long departmentId,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex,
             @JsonFormat(pattern = TIME_PATTERN) LocalTime startTime,
@@ -274,17 +290,27 @@ public final class CalendarDtos {
 
     /**
      * 참석 대상·받는 사람 고르기 선택지: 모든 부서와 재직자(퇴사자·관리 전용 계정 제외). 이름과 팀만 주고 이메일은 주지 않는다.
-     * 팀장도 다른 팀을 참석 대상으로 고를 수 있어야 해서 사용자 검색(팀장은 담당 부서만)과 따로 둔다.
+     * 메일 받는 사람은 팀장도 다른 팀을 고를 수 있어야 해서 사용자 검색(팀장은 담당 부서만)과 따로 둔다.
+     *
+     * @param attendeeDepartmentIds 참석 대상으로 고를 수 있는 부서(팀장: 맡은 부서와 하위). null 이면 제한 없음(인사관리자 이상).
+     *                              사람은 소속 부서가 이 안에 있을 때만 고를 수 있다
      */
-    public record AudienceOptions(List<AudienceDepartment> departments, List<AudienceEmployee> employees) {
+    public record AudienceOptions(List<AudienceDepartment> departments, List<AudienceEmployee> employees,
+                                  List<Long> attendeeDepartmentIds) {
+        public AudienceOptions(List<AudienceDepartment> departments, List<AudienceEmployee> employees) {
+            this(departments, employees, null);
+        }
     }
 
     /** @param parentId 상위 부서(최상위면 null). 화면에서 들여쓰기에 쓴다 */
     public record AudienceDepartment(Long id, String name, Long parentId) {
     }
 
-    /** @param teamNames 소속 팀(팀장은 맡은 팀 모두, 예: "1팀, 2팀"). 없으면 null */
-    public record AudienceEmployee(Long id, String name, String teamNames, String position) {
+    /**
+     * @param teamNames 소속 팀(팀장은 맡은 팀 모두, 예: "1팀, 2팀"). 없으면 null
+     * @param departmentIds 소속 부서 id(팀장은 맡은 부서 모두). 화면이 팀을 체크하면 그 팀(하위 포함) 사람을 함께 체크하는 데 쓴다
+     */
+    public record AudienceEmployee(Long id, String name, String teamNames, String position, List<Long> departmentIds) {
     }
 
     /** 일정 시각 형식(시간차 작업과 같은 "HH:mm") */

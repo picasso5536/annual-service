@@ -152,14 +152,22 @@ export function SelectionPeriod({
   sheet,
   splitNote,
   onChangeDates,
+  required = false,
+  hideHint = false,
 }: {
   spans: DateSpan[];
   single?: boolean;
   sheet: boolean;
   splitNote?: string;
   onChangeDates?: () => void;
+  /** 라벨에 필수 표시(빨간 *) */
+  required?: boolean;
+  /** 고르는 방법 안내 문구를 숨긴다(일정 추가) */
+  hideHint?: boolean;
 }) {
-  const hint = single
+  const hint = hideHint
+    ? null
+    : single
     ? sheet
       ? "하루만 고릅니다."
       : "하루만 고릅니다. 다른 날짜를 누르면 그 날로 바뀝니다."
@@ -168,7 +176,9 @@ export function SelectionPeriod({
       : "달력에서 날짜를 누를 때마다 넣고 뺍니다. Shift+클릭은 앞서 누른 날부터 그 날까지 한 번에 고릅니다.";
   return (
     <div className="space-y-1">
-      <Label>날짜</Label>
+      <Label>
+        날짜{required && <RequiredMark />}
+      </Label>
       <div className="flex items-center gap-2">
         <p className="flex-1 text-sm font-medium">{spans.length > 0 ? formatSpans(spans) : "고른 날짜 없음"}</p>
         {onChangeDates && (
@@ -180,5 +190,14 @@ export function SelectionPeriod({
       {!single && spans.length > 1 && splitNote && <p className="text-xs text-primary">{splitNote}</p>}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
+  );
+}
+
+/** 필수 칸 라벨 뒤의 빨간 * */
+export function RequiredMark() {
+  return (
+    <span aria-hidden="true" className="ml-0.5 text-destructive">
+      *
+    </span>
   );
 }

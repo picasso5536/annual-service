@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, User, X } from "lucide-react";
-import { calendarApi, type Audience, type AudienceItem, type AudienceOptions } from "@/api/calendar";
+import { calendarApi, type Audience, type AudienceItem } from "@/api/calendar";
 import { Input } from "@/components/ui/input";
 
 /** 고른 팀·사용자 → 서버에 보내는 모양 */
@@ -15,12 +15,6 @@ export function toAudience(items: AudienceItem[]): Audience {
 /** 참석 대상·받는 사람 선택지(5분 동안 다시 받지 않는다) */
 export function useAudienceOptions() {
   return useQuery({ queryKey: ["audienceOptions"], queryFn: calendarApi.audienceOptions, staleTime: 5 * 60_000 });
-}
-
-/** 부서 ID → 이름 붙인 팀 항목(선택지에 없으면 null) */
-export function departmentItem(options: AudienceOptions | undefined, id: number | null): AudienceItem | null {
-  const d = options?.departments.find((x) => x.id === id);
-  return d ? { type: "DEPARTMENT", id: d.id, name: d.name } : null;
 }
 
 const MAX_RESULTS = 30;

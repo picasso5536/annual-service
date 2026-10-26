@@ -85,8 +85,9 @@ const VIEW_TABS: { key: ViewScope; label: string }[] = CALENDAR_VIEWS.map((v) =>
  * 보기 탭에 들어갈 일정인지. 공휴일은 모든 탭에 보이고, 블랙아웃 기간은 탭과 관계없이 따로 그린다.
  * <ul>
  *   <li>일정: 공통 일정만(회사 일정·팀 일정). 휴가는 빼고</li>
- *   <li>부서: 고른 부서(내 부서·상위 부서, 팀장은 맡은 부서의 하위 부서까지 중 체크한 것) 직원의 휴가 + 그 부서 일정</li>
- *   <li>개인: 내 휴가</li>
+ *   <li>부서: 고른 부서(내 부서·상위 부서, 팀장은 맡은 부서의 하위 부서까지 중 체크한 것) 직원의 휴가 + 그 부서 일정
+ *       + 그 부서 사람(또는 팀)이 참석 대상인 일정</li>
+ *   <li>개인: 내 휴가 + 내가 참석 대상인 일정(2026-10-26)</li>
  * </ul>
  */
 function inView(e: CalendarEventDto, view: ViewScope, me: { id: number } | null, deptIds: Set<number>): boolean {
@@ -95,9 +96,12 @@ function inView(e: CalendarEventDto, view: ViewScope, me: { id: number } | null,
     case "SCHEDULE":
       return e.source === "ADMIN_EVENT" && e.scope !== "PERSONAL";
     case "DEPARTMENT":
-      return e.departmentId != null && deptIds.has(e.departmentId) && e.scope !== "PERSONAL";
+      return (
+        (e.departmentId != null && deptIds.has(e.departmentId) && e.scope !== "PERSONAL") ||
+        (e.attendeeDepartmentIds ?? []).some((id) => deptIds.has(id))
+      );
     case "PERSONAL":
-      return !!me && e.employeeId === me.id;
+      return (!!me && e.employeeId === me.id) || !!e.attending;
   }
 }
 

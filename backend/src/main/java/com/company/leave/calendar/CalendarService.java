@@ -31,6 +31,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -123,8 +124,10 @@ public class CalendarService {
         Set<Long> myDepts = visibleDeptIds(user, admin);
         List<CalendarDtos.EventResponse> result = new ArrayList<>();
 
-        List<CalendarEvent> visible = eventRepository.findBetween(start, end).stream()
-                .filter(e -> isVisible(e, user, admin, myDepts))
+        List<CalendarEvent> inRange = eventRepository.findBetween(start, end);
+        Attendance attendance = attendance(inRange, user);
+        List<CalendarEvent> visible = inRange.stream()
+                .filter(e -> isVisible(e, user, admin, myDepts, attendance))
                 .toList();
         // 동료에게 숨긴 종류(병가·경조사 등)는 가린다(본인·관리자·맡은 팀장은 그대로)
         Map<Long, String> hiddenTitles = leaveRequestService.hiddenLeaveTitles(user.getId(), visible.stream()
@@ -135,7 +138,8 @@ public class CalendarService {
         Map<Long, String> creators = creatorNames(visible);
         for (CalendarEvent e : visible) {
             boolean editable = e.getSource() == CalendarEventSource.ADMIN_EVENT && canEdit(e, user, admin, ledDepts);
-            CalendarDtos.EventResponse event = CalendarDtos.EventResponse.fromEvent(e, editable, creatorOf(e, creators));
+            CalendarDtos.EventResponse event = CalendarDtos.EventResponse.fromEvent(e, editable, creatorOf(e, creators),
+                    attendance.attending(e), attendance.departmentIds(e));
             String hiddenTitle = e.getLeaveRequestId() != null ? hiddenTitles.get(e.getLeaveRequestId()) : null;
             result.add(hiddenTitle != null ? event.withHiddenType(hiddenTitle) : event);
         }
@@ -153,8 +157,11 @@ public class CalendarService {
     public CalendarDtos.DayDetail getDay(LocalDate date, UserPrincipal user) {
         boolean admin = isAdmin(user);
         Set<Long> myDepts = visibleDeptIds(user, admin);
-        List<CalendarEvent> dayEvents = eventRepository.findBetween(date, date).stream()
-                .filter(e -> e.getSource() == CalendarEventSource.ADMIN_EVENT && isVisible(e, user, admin, myDepts))
+        List<CalendarEvent> inDay = eventRepository.findBetween(date, date);
+        Attendance attendance = attendance(inDay, user);
+        List<CalendarEvent> dayEvents = inDay.stream()
+                .filter(e -> e.getSource() == CalendarEventSource.ADMIN_EVENT
+                        && isVisible(e, user, admin, myDepts, attendance))
                 .toList();
         Map<Long, String> creators = creatorNames(dayEvents);
         List<CalendarDtos.DayEvent> events = dayEvents.stream()
@@ -204,24 +211,33 @@ public class CalendarService {
     /** 등록 한 건: 검사 → 저장(V24 칸·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
     private CalendarDtos.EventResponse save(CalendarDtos.CreateEvent req, UserPrincipal user,
                                             CalendarDtos.EventNotice notice) {
-        if (req.scope() == CalendarEventScope.DEPARTMENT && req.departmentId() == null) {
+        boolean legacy = req.scope() != null;
+        if (legacy && req.scope() == CalendarEventScope.DEPARTMENT && req.departmentId() == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "부서 일정은 부서를 지정해야 합니다.");
         }
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "종료일이 시작일보다 빠릅니다.");
         }
         validateTimes(req);
-        authorizeScope(user, req.scope(), req.departmentId());
+        if (legacy) {
+            authorizeScope(user, req.scope(), req.departmentId());
+        } else {
+            authorizeAttendees(user, req.attendees());
+        }
         validateAudience(req.attendees(), "참석 대상");
+        // 범위 없는 요청(2026-10-26 화면)은 "전체"로 두고 참석 대상이 보이는 사람을 정한다(isVisible)
+        CalendarEventScope scope = legacy ? req.scope() : CalendarEventScope.COMPANY;
+        String color = req.colorHex() != null ? req.colorHex()
+                : legacy ? DEFAULT_COLOR : autoColor(req.startDate(), req.endDate());
         CalendarEvent event = CalendarEvent.builder()
                 .title(req.title())
                 .startDate(req.startDate())
                 .endDate(req.endDate())
                 .allDay(req.allDay())
-                .scope(req.scope())
+                .scope(scope)
                 .source(CalendarEventSource.ADMIN_EVENT)
-                .colorHex(req.colorHex() != null ? req.colorHex() : "#4f46e5")
-                .departmentId(req.scope() == CalendarEventScope.DEPARTMENT ? req.departmentId() : null)
+                .colorHex(color)
+                .departmentId(scope == CalendarEventScope.DEPARTMENT ? req.departmentId() : null)
                 .createdBy(user.getId())
                 .build();
         event.updateDetails(req.startTime(), req.endTime(), req.location(), req.description(), req.note());
@@ -286,7 +302,8 @@ public class CalendarService {
 
     @Transactional
     public CalendarDtos.EventResponse update(Long id, CalendarDtos.CreateEvent req, UserPrincipal user) {
-        if (req.scope() == CalendarEventScope.DEPARTMENT && req.departmentId() == null) {
+        boolean legacy = req.scope() != null;
+        if (legacy && req.scope() == CalendarEventScope.DEPARTMENT && req.departmentId() == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "부서 일정은 부서를 지정해야 합니다.");
         }
         if (req.endDate().isBefore(req.startDate())) {
@@ -295,14 +312,19 @@ public class CalendarService {
         validateTimes(req);
         validateNotice(req.notice());
         CalendarEvent event = getEditableAdminEvent(id, user);
-        authorizeScope(user, req.scope(), req.departmentId());
+        if (legacy) {
+            authorizeScope(user, req.scope(), req.departmentId());
+        } else {
+            authorizeAttendees(user, req.attendees() != null ? req.attendees() : attendeesOf(event));
+        }
         validateAudience(req.attendees(), "참석 대상");
         EventView before = view(event);
         Snapshot beforeAll = snapshot(event);
+        CalendarEventScope scope = legacy ? req.scope() : CalendarEventScope.COMPANY;
         event.update(req.title(), req.startDate(), req.endDate(), req.allDay(),
-                req.scope(),
+                scope,
                 req.colorHex() != null ? req.colorHex() : event.getColorHex(),
-                req.scope() == CalendarEventScope.DEPARTMENT ? req.departmentId() : null);
+                scope == CalendarEventScope.DEPARTMENT ? req.departmentId() : null);
         // 예전 요청(안내 없음)은 시각·장소 등을 건드리지 않는다. 안내 화면을 거친 요청은 칸을 모두 보낸다
         if (req.notice() != null) {
             event.updateDetails(req.startTime(), req.endTime(), req.location(), req.description(), req.note());
@@ -345,7 +367,7 @@ public class CalendarService {
                 .filter(ev -> ev.getSource() == CalendarEventSource.ADMIN_EVENT)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CALENDAR_EVENT_NOT_FOUND));
         boolean admin = isAdmin(user);
-        if (!isVisible(e, user, admin, visibleDeptIds(user, admin))) {
+        if (!isVisible(e, user, admin, visibleDeptIds(user, admin), attendance(List.of(e), user))) {
             throw new BusinessException(ErrorCode.CALENDAR_EVENT_NOT_FOUND);
         }
         boolean editable = canEdit(e, user, admin, admin ? Set.of() : ledDeptIds(user.getId()));
@@ -356,10 +378,19 @@ public class CalendarService {
 
     /**
      * 참석 대상·메일 받는 사람 고르기 선택지: 모든 부서(트리 순서)와 재직자(퇴사자·관리 전용 계정 제외, 이름순).
-     * 이름·팀·직위만 준다(이메일 없음).
+     * 이름·팀·직위와 소속 부서 id 만 준다(이메일 없음).
      */
     @Transactional(readOnly = true)
     public CalendarDtos.AudienceOptions audienceOptions() {
+        return audienceOptions(null);
+    }
+
+    /**
+     * {@link #audienceOptions()} + 참석 대상으로 고를 수 있는 부서: 팀장은 맡은 부서와 하위({@link #authorizeAttendees} 와 같은
+     * 기준), 인사관리자 이상이거나 user 가 없으면 제한 없음(null).
+     */
+    @Transactional(readOnly = true)
+    public CalendarDtos.AudienceOptions audienceOptions(UserPrincipal user) {
         List<CalendarDtos.AudienceDepartment> departments = departmentsInTreeOrder().stream()
                 .map(d -> new CalendarDtos.AudienceDepartment(d.getId(), d.getName(), d.getParentId()))
                 .toList();
@@ -368,9 +399,11 @@ public class CalendarService {
                         .filter(e -> !e.isSystemAccount())
                         .sorted(Comparator.comparing(Employee::getName))
                         .map(e -> new CalendarDtos.AudienceEmployee(e.getId(), e.getName(), e.getTeamNames(),
-                                e.getPosition()))
+                                e.getPosition(), e.getMemberDepartmentIds()))
                         .toList();
-        return new CalendarDtos.AudienceOptions(departments, employees);
+        List<Long> attendeeDepartmentIds = user == null || isAdmin(user) ? null
+                : ledDeptIds(user.getId()).stream().sorted().toList();
+        return new CalendarDtos.AudienceOptions(departments, employees, attendeeDepartmentIds);
     }
 
     // --- V24: 시각·참석 대상·안내 ---
@@ -548,8 +581,15 @@ public class CalendarService {
         return ids;
     }
 
-    /** 부서 일정은 {@link #visibleDeptIds} 의 부서 것만 보인다. */
-    private boolean isVisible(CalendarEvent e, UserPrincipal user, boolean admin, Set<Long> myDepts) {
+    /**
+     * 참석 대상이 있는 등록 일정은 참석 대상(팀은 하위 포함)·만든 사람·관리자에게만 보인다(2026-10-26 사용자 결정: 범위 대신
+     * 참석 대상). 그 밖은 범위로 본다: 전체 일정은 모두, 부서 일정은 {@link #visibleDeptIds} 의 부서 것만.
+     */
+    private boolean isVisible(CalendarEvent e, UserPrincipal user, boolean admin, Set<Long> myDepts,
+                              Attendance attendance) {
+        if (e.getSource() == CalendarEventSource.ADMIN_EVENT && attendance.has(e)) {
+            return admin || user.getId().equals(e.getCreatedBy()) || attendance.attending(e);
+        }
         return switch (e.getScope()) {
             case COMPANY -> true;
             case DEPARTMENT -> admin || myDepts.contains(e.getDepartmentId());
@@ -603,6 +643,116 @@ public class CalendarService {
             d = d.getParent();
         }
         return ids;
+    }
+
+    /** 예전 요청(범위 있음)에서 색을 비웠을 때의 색 */
+    static final String DEFAULT_COLOR = "#4f46e5";
+
+    /** 자동으로 고르는 일정 색(공휴일 빨강과 겹치지 않는 진한 색). 앞에 있을수록 먼저 쓴다 */
+    static final List<String> EVENT_COLORS = List.of(
+            "#4f46e5", "#0891b2", "#059669", "#d97706", "#db2777",
+            "#7c3aed", "#2563eb", "#65a30d", "#ea580c", "#0d9488");
+
+    /**
+     * 새 일정 색: 같은 기간에 걸친 다른 등록 일정이 가장 적게 쓴 색(같으면 목록 앞쪽). 달력에서 나란히 놓인 일정끼리
+     * 색이 겹치지 않게 한다(2026-10-26 사용자 요청: 색상 칸을 없애고 자동).
+     */
+    private String autoColor(LocalDate start, LocalDate end) {
+        Map<String, Long> used = eventRepository.findBetween(start, end).stream()
+                .filter(e -> e.getSource() == CalendarEventSource.ADMIN_EVENT && e.getColorHex() != null)
+                .collect(Collectors.groupingBy(e -> e.getColorHex().toLowerCase(), Collectors.counting()));
+        return EVENT_COLORS.stream()
+                .min(Comparator.comparingLong(c -> used.getOrDefault(c, 0L)))
+                .orElse(DEFAULT_COLOR);
+    }
+
+    /**
+     * 범위 없는 요청의 참석 대상 권한. 인사관리자 이상은 누구든(비우면 전체 일정), 팀장은 맡은 부서(하위 포함)의 팀과
+     * 그 소속 사람만 고를 수 있고 비울 수 없다(2026-10-26 사용자 결정).
+     */
+    private void authorizeAttendees(UserPrincipal user, CalendarDtos.Audience attendees) {
+        if (isAdmin(user)) {
+            return;
+        }
+        if (attendees == null || attendees.isEmpty()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "전체 일정은 인사관리자만 등록할 수 있습니다. 참석 대상을 골라 주세요.");
+        }
+        Set<Long> led = ledDeptIds(user.getId());
+        boolean outside = attendees.departments().stream().anyMatch(d -> !led.contains(d));
+        if (!outside && employeeRepository != null && !attendees.employees().isEmpty()) {
+            outside = employeeRepository.findAllById(attendees.employees()).stream()
+                    .anyMatch(emp -> emp.getMemberDepartmentIds().stream().noneMatch(led::contains));
+        }
+        if (outside) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "맡은 팀(하위 포함) 사람만 참석 대상으로 고를 수 있습니다.");
+        }
+    }
+
+    /**
+     * 기간 일정들의 참석 대상과, 보는 사람이 참석 대상인지. 팀 참석 대상은 하위 팀까지라 내 소속 부서(팀장은 맡은 부서 모두)나
+     * 그 상위 부서가 참석 팀이면 참석 대상이다.
+     */
+    private Attendance attendance(Collection<CalendarEvent> events, UserPrincipal user) {
+        List<Long> ids = events.stream()
+                .filter(e -> e.getSource() == CalendarEventSource.ADMIN_EVENT && e.getId() != null)
+                .map(CalendarEvent::getId)
+                .toList();
+        if (attendeeRepository == null || ids.isEmpty()) {
+            return Attendance.NONE;
+        }
+        Map<Long, List<CalendarEventAttendee>> byEvent = attendeeRepository.findByEventIdIn(ids).stream()
+                .collect(Collectors.groupingBy(CalendarEventAttendee::getEventId));
+        if (byEvent.isEmpty()) {
+            return Attendance.NONE;
+        }
+        List<Long> attendeeEmployees = byEvent.values().stream().flatMap(List::stream)
+                .map(CalendarEventAttendee::getEmployeeId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, List<Long>> memberDepts = employeeRepository == null || attendeeEmployees.isEmpty() ? Map.of()
+                : employeeRepository.findAllById(attendeeEmployees).stream()
+                        .collect(Collectors.toMap(Employee::getId, Employee::getMemberDepartmentIds, (a, b) -> a));
+        return new Attendance(byEvent, memberDepts, user.getId(), myDeptChain(user));
+    }
+
+    /** 내 소속 부서(팀장은 맡은 부서 모두)와 그 상위 부서 id. 직원 저장소가 없으면(단위 테스트) 대표 부서와 상위 */
+    private Set<Long> myDeptChain(UserPrincipal user) {
+        Employee me = employeeRepository == null ? null : employeeRepository.findById(user.getId()).orElse(null);
+        if (me == null) {
+            return selfAndAncestorDeptIds(user);
+        }
+        Set<Long> ids = new HashSet<>();
+        me.getMemberDepartments().forEach(d -> d.selfAndAncestors().forEach(a -> ids.add(a.getId())));
+        return ids;
+    }
+
+    /** {@link #attendance} 결과: 일정 id → 참석 대상 줄, 참석한 사람 → 소속 부서, 보는 사람과 그 부서·상위 부서 */
+    private record Attendance(Map<Long, List<CalendarEventAttendee>> byEvent, Map<Long, List<Long>> memberDepts,
+                              Long me, Set<Long> myDeptChain) {
+        static final Attendance NONE = new Attendance(Map.of(), Map.of(), null, Set.of());
+
+        boolean has(CalendarEvent e) {
+            return byEvent.containsKey(e.getId());
+        }
+
+        /** 보는 사람이 이 일정의 참석 대상인지(사람으로, 또는 내 부서·상위 부서가 참석 팀) */
+        boolean attending(CalendarEvent e) {
+            return byEvent.getOrDefault(e.getId(), List.of()).stream().anyMatch(a ->
+                    (a.getEmployeeId() != null && a.getEmployeeId().equals(me))
+                            || (a.getDepartmentId() != null && myDeptChain.contains(a.getDepartmentId())));
+        }
+
+        /** 참석 대상의 부서: 참석 팀 + 참석한 사람의 소속 부서(중복 없이). 캘린더 "부서" 탭이 쓴다 */
+        List<Long> departmentIds(CalendarEvent e) {
+            Set<Long> ids = new LinkedHashSet<>();
+            for (CalendarEventAttendee a : byEvent.getOrDefault(e.getId(), List.of())) {
+                if (a.getDepartmentId() != null) {
+                    ids.add(a.getDepartmentId());
+                } else if (a.getEmployeeId() != null) {
+                    ids.addAll(memberDepts.getOrDefault(a.getEmployeeId(), List.of()));
+                }
+            }
+            return List.copyOf(ids);
+        }
     }
 
     private Set<Long> ledDeptIds(Long leadId) {

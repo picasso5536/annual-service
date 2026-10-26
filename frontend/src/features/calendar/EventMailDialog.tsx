@@ -27,9 +27,9 @@ export interface EventSummary {
   time: string;
   location: string;
   description: string;
-  /** 참석 대상(비면 일정 범위 전체) */
+  /** 참석 대상(비면 전 직원) */
   attendees: AudienceItem[];
-  /** 참석 대상이 없을 때 보이는 범위 이름(예: "전체 일정", "개발팀 일정") */
+  /** 참석 대상이 없을 때 보이는 이름(예: "직원" → "직원 전체") */
   scopeLabel: string;
 }
 
@@ -68,7 +68,7 @@ export function defaultMailBody(mode: EventMailMode, s: EventSummary, withInfo: 
 
 /**
  * "일정 안내 메일 작성" 창(2026-10-23 사용자 시안). 왼쪽은 일정 요약, 오른쪽은 메일 작성(받는 사람·제목·내용).
- * 받는 사람은 참석 대상(없으면 범위)으로, 제목은 일정 제목으로, 내용은 인사말 + 일정 정보 + 맺음말로 미리 채운다.
+ * 받는 사람은 참석 대상(없으면 최상위 부서 = 전 직원)으로, 제목은 일정 제목으로, 내용은 인사말 + 일정 정보 + 맺음말로 미리 채운다.
  * 버튼: 취소 / 메일 없이 저장(삭제) / 메일 발송. 어느 쪽이든 앱 알림은 지금처럼 간다.
  *
  * @param onSubmit 고른 안내로 저장·삭제한다(실패하면 창은 열려 있다)
@@ -125,7 +125,7 @@ export default function EventMailDialog({
             {mode === "delete"
               ? "일정을 삭제하면서 받는 사람에게 삭제 안내 메일을 보냅니다."
               : "일정을 저장하면서 받는 사람에게 안내 메일을 보냅니다."}{" "}
-            앱 알림은 메일과 상관없이 참석 대상(없으면 일정 범위)에게 갑니다.
+            앱 알림은 메일과 상관없이 참석 대상(없으면 전 직원)에게 갑니다.
           </DialogDescription>
         </DialogHeader>
 

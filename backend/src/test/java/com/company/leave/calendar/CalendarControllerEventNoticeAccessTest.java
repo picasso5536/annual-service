@@ -90,15 +90,16 @@ class CalendarControllerEventNoticeAccessTest {
     void 팀장은_선택지를_받는다() throws Exception {
         // given: 팀장으로 로그인, 팀 하나·사용자 하나
         authenticate(Role.TEAM_LEAD);
-        when(service.audienceOptions()).thenReturn(new CalendarDtos.AudienceOptions(
+        when(service.audienceOptions(any())).thenReturn(new CalendarDtos.AudienceOptions(
                 List.of(new CalendarDtos.AudienceDepartment(3L, "개발팀", null)),
-                List.of(new CalendarDtos.AudienceEmployee(21L, "김개발", "개발팀", "대리"))));
+                List.of(new CalendarDtos.AudienceEmployee(21L, "김개발", "개발팀", "대리", List.of(3L)))));
 
         // when & then: 200, 이름·팀만
         mvc.perform(get("/api/calendar/audience-options"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.departments[0].name").value("개발팀"))
                 .andExpect(jsonPath("$.data.employees[0].teamNames").value("개발팀"))
+                .andExpect(jsonPath("$.data.employees[0].departmentIds[0]").value(3))
                 .andExpect(jsonPath("$.data.employees[0].email").doesNotExist());
     }
 
