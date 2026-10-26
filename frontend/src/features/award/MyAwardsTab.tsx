@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift, Plus, X } from "lucide-react";
+import { Gift, X } from "lucide-react";
 import { awardApi } from "@/api/awards";
 import { extractErrorMessage } from "@/api/client";
 import QueryError from "@/components/QueryError";
@@ -27,14 +27,14 @@ import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKi
 const ROW_BUTTON = "h-[22px] px-2 py-0";
 
 /**
- * 내 휴가 › 포상: 일반 포상 신청과 내 포상 기록(신청·지급). 승인·지급되면 지금 연차 기간 잔여에 더해진다(휴가를 쓰는
- * 신청이 아니다). 결재는 인사관리자가 하고, 결재 대기는 본인이 철회할 수 있다(2026-10-23 사용자 결정).
+ * 내 휴가 › 포상: 내 포상 기록(신청·지급). 승인·지급되면 지금 연차 기간 잔여에 더해진다(휴가를 쓰는 신청이 아니다).
+ * 결재는 인사관리자가 하고, 결재 대기는 본인이 철회할 수 있다(2026-10-23 사용자 결정). 신청 버튼은 탭 안이 아니라
+ * 페이지 위 "휴가 신청" 옆에 있다(2026-10-26 사용자 요청: 탭을 눌러야 보여서 불편).
  */
 export default function MyAwardsTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
-  const [applying, setApplying] = useState(false);
   const { data: awards = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["awards", "me"],
     queryFn: awardApi.mine,
@@ -51,14 +51,9 @@ export default function MyAwardsTab() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          포상이 승인·지급되면 그 일수가 지금 연차 기간의 잔여에 더해집니다. 기간이 끝나면 남은 연차와 함께 소멸합니다.
-        </p>
-        <Button size="sm" onClick={() => setApplying(true)}>
-          <Plus className="h-4 w-4" /> 포상 신청
-        </Button>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        포상이 승인·지급되면 그 일수가 지금 연차 기간의 잔여에 더해집니다. 기간이 끝나면 남은 연차와 함께 소멸합니다.
+      </p>
       {isError && <QueryError error={error} onRetry={() => void refetch()} />}
       <Card>
         <CardContent className="p-0">
@@ -125,13 +120,12 @@ export default function MyAwardsTab() {
           </Table>
         </CardContent>
       </Card>
-      {applying && <AwardApplyDialog onClose={() => setApplying(false)} />}
     </div>
   );
 }
 
-/** 포상 신청 창: 항목을 고르고(설명·일수가 보인다) 사유는 적어도 되고 안 적어도 된다 */
-function AwardApplyDialog({ onClose }: { onClose: () => void }) {
+/** 포상휴가 신청 창: 항목을 고르고(설명·일수가 보인다) 사유는 적어도 되고 안 적어도 된다. onApplied 는 신청이 끝난 뒤 */
+export function AwardApplyDialog({ onClose, onApplied }: { onClose: () => void; onApplied?: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: items = [] } = useQuery({ queryKey: ["awards", "items"], queryFn: awardApi.items });
@@ -152,6 +146,7 @@ function AwardApplyDialog({ onClose }: { onClose: () => void }) {
       });
       invalidateLeaveData(qc);
       onClose();
+      onApplied?.();
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
@@ -160,7 +155,7 @@ function AwardApplyDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>포상 신청</DialogTitle>
+          <DialogTitle>포상휴가 신청</DialogTitle>
           <DialogDescription>
             {settings?.autoApprove
               ? "자동 승인이 켜져 있어 신청하면 바로 승인됩니다."

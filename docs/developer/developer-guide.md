@@ -876,7 +876,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **잔여 식을 쓰는 곳**: 대시보드·회사 현황 사용률 분모(부여 + 포상 + 이월), 회사 현황 직원별 표(포상 칸), 리포트 엑셀("추가일" = 포상, "전체 연차" = 연차 + 추가일), 촉진 대상의 부여 칸(`usable()`), 다음 기간 예약 한도(`LeaveRequestService.available` 에 `awarded`), 잔액 응답 `LeaveBalanceResponse.awarded`.
 - **권한**: 항목·설정 조회·신청·내 기록·철회는 모든 직원, 항목 관리·자동 승인 스위치·목록·승인·반려·지급·회수는 `HR_ADMIN`·`SYSTEM_ADMIN`(`AwardController`). 팀장은 결재하지 않는다. 인사관리자 본인 건도 처리할 수 있고, 이벤트 로그에 `self_approve`("자가 승인")·`self_grant`("본인 지급")를 따로 남긴다. 자동 승인은 `auto_approve`.
 - **알림·메일**(`award/AwardMessenger`, `mail/AwardMailTemplates`): 신청 → 재직 인사관리자·시스템 관리자, 승인·반려·지급·회수 → 받는 사람, 자동 승인 → 받는 사람(+ 인사관리자 알림만), 철회 → 인사관리자 알림만. 메일은 `LeaveMail` 이벤트(커밋 뒤 발송, 12장)로 보내고 대화(Message-ID)로 묶지 않는다. 알림 종류 `AWARD_*` 는 종 아이콘 색에 넣었다.
-- **화면**: 정책 › 포상 · 경조사 · 공가의 "일반 포상휴가" 카드(`features/award/AwardItemsCard`), 내 휴가 › 포상 탭(`MyAwardsTab`), 관리 › 포상 관리(`AwardsPage`: 결재 대기·지급·기록 · 회수). 지급의 부서·사람 고르기는 리포트 연차현황표와 같은 칸(`report/UsageExportTab` 의 `DepartmentPanel`·`PeoplePanel`·`usePickerPeople`)이다. 회수 창은 목록이 주는 지금 잔여(`remaining`)로 마이너스가 되는지 미리 경고한다.
+- **화면**: 정책 › 포상 · 경조사 · 공가의 "일반 포상휴가" 카드(`features/award/AwardItemsCard`), 내 휴가 › 포상 탭(`MyAwardsTab`, 기록만. 신청 창 `AwardApplyDialog` 은 `MyLeavesPage` 머리의 "포상휴가 신청" 버튼이 연다), 관리 › 포상 관리(`AwardsPage`: 결재 대기·지급·기록 · 회수). 지급의 부서·사람 고르기는 리포트 연차현황표와 같은 칸(`report/UsageExportTab` 의 `DepartmentPanel`·`PeoplePanel`·`usePickerPeople`)이다. 회수 창은 목록이 주는 지금 잔여(`remaining`)로 마이너스가 되는지 미리 경고한다.
 - 테스트: `AwardServiceTest`, `AwardControllerAccessTest`, `LeaveGrantServicePeriodTest`(기산일 당일·전날 포상 소멸), `LeaveReportServiceTest`(추가일), `DashboardServiceTest`(사용률 분모)
 
 알고 둔 한계:

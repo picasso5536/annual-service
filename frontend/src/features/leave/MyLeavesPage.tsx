@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import QueryError from "@/components/QueryError";
 import LeaveDetailDialog from "./LeaveDetailDialog";
-import { Plus, CalendarDays, CalendarRange, X } from "lucide-react";
+import { Plus, CalendarDays, CalendarRange, Gift, X } from "lucide-react";
 import { leaveApi } from "@/api/leave";
 import { LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import { LeaveRequestFields, useLeaveRequestForm } from "./LeaveRequestForm";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
-import MyAwardsTab from "@/features/award/MyAwardsTab";
+import MyAwardsTab, { AwardApplyDialog } from "@/features/award/MyAwardsTab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MY_LEAVES_TABS, sectionOf } from "@/lib/pageSections";
 
@@ -67,6 +67,7 @@ export default function MyLeavesPage() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
+  const [applyingAward, setApplyingAward] = useState(false);
   const [requestWarning, setRequestWarning] = useState<string | null>(null);
   /** 줄을 눌러 여는 휴가 상세 */
   const [detail, setDetail] = useState<LeaveRequest | null>(null);
@@ -146,14 +147,20 @@ export default function MyLeavesPage() {
           {requestWarning}
         </p>
       )}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold">내 휴가</h1>
           <p className="text-sm text-muted-foreground">잔여 연차 확인 및 휴가 신청</p>
         </div>
-        <Button onClick={() => setOpen(true)}>
-          <Plus className="h-4 w-4" /> 휴가 신청
-        </Button>
+        {/* 포상휴가 신청도 탭을 거치지 않고 바로(2026-10-26 사용자 요청) */}
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setApplyingAward(true)}>
+            <Gift className="h-4 w-4" /> 포상휴가 신청
+          </Button>
+          <Button onClick={() => setOpen(true)}>
+            <Plus className="h-4 w-4" /> 휴가 신청
+          </Button>
+        </div>
       </div>
 
       {/* 실패를 잔여 0일·"신청 내역이 없습니다"로 보이지 않게 */}
@@ -350,6 +357,10 @@ export default function MyLeavesPage() {
 
       {detail && <LeaveDetailDialog leave={detail} onClose={() => setDetail(null)} />}
 
+      {/* 신청하면 포상 탭으로 옮겨 방금 낸 신청이 보이게 */}
+      {applyingAward && (
+        <AwardApplyDialog onClose={() => setApplyingAward(false)} onApplied={() => setParams({ tab: "awards" }, { replace: true })} />
+      )}
       {open && <LeaveRequestDialog onClose={() => setOpen(false)} onSaved={(warning) => {
         setRequestWarning(warning ?? null);
         setOpen(false);
