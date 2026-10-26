@@ -51,7 +51,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 마이너스 연차(당겨쓰기) 상한(2026-10-21, V19). 마이너스 허용이 켜져 있으면 차감 뒤 잔여가 −상한(기본 5일) 아래로 가는
  * 신청·승인을 막는다. 기산일을 걸친 다음 기간 몫과 다음 기간 예약도 같은 기준(다음 기간 예상치에서 −상한까지)이다.
- * 인사관리자 강제 등록은 막지 않고 확인을 받는다. 허용이 꺼져 있으면 예전처럼 잔여 0까지다.
+ * 인사관리자 강제 등록은 막지 않고 확인을 받는다. 허용이 꺼져 있으면 직원 신청·승인은 예전처럼 잔여 0까지고, 강제 등록은
+ * 그때도 확인을 받고 등록한다(2026-10-26 사용자 결정: 정책에 어긋나도 등록되어야 강제 등록).
  *
  * <p>날짜: 기산일(다음 입사 기념일)은 오늘부터 한 달 넘게 뒤의 월요일. 지금 기간 날짜는 다음 주 월~금,
  * 기산일 앞 금 ~ 뒤 화 휴가는 금 1일이 지금 기간, 월·화 2일이 다음 기간 몫. 입사 3년차라 다음 기간 예상 부여는 16일.
@@ -353,16 +354,46 @@ class LeaveRequestServiceNegativeLimitTest {
                     .hasMessage("다음 연차 기간(" + 기산일 + "부터) 예약 가능한 연차가 부족합니다. (차감 1일 / 예약 가능 0일)");
         }
 
-        // 허용이 꺼져 있으면 강제 등록도 확인 창 없이 잔여 0 아래로는 막는다.
+        // 2026-10-26 사용자 결정: 강제 등록은 정책에 어긋나도 되어야 한다. 예전에는 허용이 꺼져 있으면 잔여 0 아래로 막혀
+        // "잔여 연차가 부족합니다"만 나왔다(2차 테스트 캡처). 이제 막지 않고 확인을 먼저 받는다.
         @Test
-        void 인사관리자_강제_등록도_잔여_0_아래로는_막는다() {
+        void 인사관리자_강제_등록은_잔여가_모자라도_막지_않고_확인을_받는다() {
             // given: 잔여 0
             사용(지금_기간, "15");
 
-            // when & then: 인사관리자 등록도 잔여 부족으로 거부
+            // when & then: 확인 없이 1일 등록하면 확인 필요 오류와 갚는 방법 안내
             assertThatThrownBy(() -> 등록(월, 월, null))
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE));
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED);
+                        assertThat(ex.getMessage()).isEqualTo("잔여 연차가 부족합니다. (차감 1일 / 사용 가능 0일) "
+                                + "등록하면 모자란 만큼은 당겨쓴 연차가 되어 다음 연차 기간에서 갚습니다.");
+                    });
+            // then: 저장 안 됨
+            assertThat(requests).isEmpty();
+        }
+
+        // 확인하면 당겨쓰기가 꺼져 있어도 등록되고 잔여가 음수가 된다(다음 기간에서 갚는 마이너스 잔여).
+        @Test
+        void 인사관리자_강제_등록은_확인하면_잔여_0_아래로도_등록된다() {
+            // given: 잔여 0
+            사용(지금_기간, "15");
+
+            // when: 확인하고 월~화 2일 등록
+            LeaveRequestDtos.Response r = 등록(월, 월.plusDays(1), true);
+
+            // then: 승인 상태, 잔여 −2일
+            assertThat(r.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(잔액(지금_기간).remaining()).isEqualByComparingTo("-2");
+        }
+
+        // 잔여 안이면 지금처럼 확인 창 없이 바로 등록된다(확인이 필요한 건 모자랄 때뿐).
+        @Test
+        void 잔여가_넉넉하면_강제_등록은_확인_없이_바로_등록된다() {
+            // given: 잔여 1일
+            사용(지금_기간, "14");
+
+            // when & then: 1일 등록은 확인 없이 승인 상태
+            assertThat(등록(월, 월, null).status()).isEqualTo(LeaveRequestStatus.APPROVED);
         }
     }
 

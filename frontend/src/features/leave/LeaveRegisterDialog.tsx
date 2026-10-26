@@ -121,7 +121,8 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
       onDone();
     },
     onError: async (e) => {
-      // 경조사 규정의 연간 사용 횟수(예: 생일 반차 연 1회)나 당겨쓰기 상한을 넘으면 막지 않고 경고를 확인받아 다시 보낸다.
+      // 경조사 규정의 연간 사용 횟수(예: 생일 반차 연 1회)를 넘거나 잔여 연차가 모자라면(당겨쓰기 상한 초과·당겨쓰기 꺼짐 포함)
+      // 막지 않고 경고를 확인받아 다시 보낸다.
       // 어느 쪽인지(둘 다일 수도)는 서버 안내 문장에 들어 있다
       if (extractErrorCode(e) === "LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED") {
         const ok = await confirm({

@@ -370,12 +370,15 @@ public class LeaveRequestService {
                 shortfall = balanceShortfall(employee, appliedYear + 1, nextPart, nextAvailable, policy, false);
             }
             if (shortfall != null) {
-                if (!forced || !policy.isAllowNegative()) {
+                if (!forced) {
                     throw new BusinessException(ErrorCode.INSUFFICIENT_LEAVE_BALANCE, shortfall);
                 }
-                // 인사관리자 강제 등록은 당겨쓰기 상한을 넘어도 막지 않고, 등록 창에서 확인받는다(2026-10-21 사용자 결정).
-                // 마이너스 허용이 꺼져 있으면 강제 등록도 지금처럼 잔여 0 아래로 내려가지 않는다
-                String overLimit = "당겨쓰기 한도(" + plain(policy.getNegativeLimitDays()) + "일)를 넘습니다. " + shortfall;
+                // 인사관리자 강제 등록은 잔여가 모자라도 막지 않고, 등록 창에서 확인받는다. 당겨쓰기 상한을 넘을 때(2026-10-21)에
+                // 더해 당겨쓰기가 꺼져 있어도 그렇다(2026-10-26 사용자 결정: 정책에 어긋나도 등록되어야 강제 등록). 모자란 만큼은
+                // 마이너스 잔여(당겨쓴 연차)가 되어 다음 기간에서 갚는다
+                String overLimit = policy.isAllowNegative()
+                        ? "당겨쓰기 한도(" + plain(policy.getNegativeLimitDays()) + "일)를 넘습니다. " + shortfall
+                        : shortfall + " 등록하면 모자란 만큼은 당겨쓴 연차가 되어 다음 연차 기간에서 갚습니다.";
                 limitWarning = limitWarning == null ? overLimit : limitWarning + "\n" + overLimit;
             }
         }
