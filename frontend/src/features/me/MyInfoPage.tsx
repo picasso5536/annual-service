@@ -120,7 +120,7 @@ export default function MyInfoPage() {
         </TabsList>
         {panel("profile", "max-w-2xl space-y-6", <ProfileTab />)}
         {panel("password", "max-w-2xl", <PasswordTab />)}
-        {panel("mail-cc", "max-w-5xl", <MailCcCard />)}
+        {panel("mail-cc", "", <MailCcCard />)}
       </Tabs>
     </div>
   );

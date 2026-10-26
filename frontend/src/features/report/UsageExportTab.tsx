@@ -408,12 +408,16 @@ function TreeNode({ dept, selected, collapsed, onToggle, onToggleOpen }: {
   );
 }
 
-/** 오른쪽: 사용자 표. 이름·부서·직급으로 찾고 상태로 거른다. 머리 체크는 보이는 사람 전부를 넣고 뺀다 */
-export function PeoplePanel({ people, loading, selected, onChange }: {
+/**
+ * 오른쪽: 사용자 표. 이름·부서·직급으로 찾고 상태로 거른다. 머리 체크는 보이는 사람 전부를 넣고 뺀다.
+ * 개인 설정 › 휴가 메일 참조도 쓴다: 그 목록은 서버가 퇴사자를 이미 빼서 상태 칸·거르기를 숨긴다(showStatus=false).
+ */
+export function PeoplePanel({ people, loading, selected, onChange, showStatus = true }: {
   people: Person[];
   loading: boolean;
   selected: Set<number>;
   onChange: (next: Set<number>) => void;
+  showStatus?: boolean;
 }) {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState<"ALL" | EmployeeStatus>("ALL");
@@ -465,19 +469,21 @@ export function PeoplePanel({ people, loading, selected, onChange }: {
             className="h-10 pl-9"
           />
         </div>
-        <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | EmployeeStatus)}>
-          <SelectTrigger className="h-10 w-32 shrink-0" aria-label="상태로 거르기">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">전체 상태</SelectItem>
-            {(Object.keys(STATUS_LABEL) as EmployeeStatus[]).map((s) => (
-              <SelectItem key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {showStatus && (
+          <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | EmployeeStatus)}>
+            <SelectTrigger className="h-10 w-32 shrink-0" aria-label="상태로 거르기">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">전체 상태</SelectItem>
+              {(Object.keys(STATUS_LABEL) as EmployeeStatus[]).map((s) => (
+                <SelectItem key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
       <div className="h-80 overflow-auto rounded-md border">
         <table className="w-full min-w-[520px] text-sm">
@@ -499,19 +505,19 @@ export function PeoplePanel({ people, loading, selected, onChange }: {
               <th className="px-3 py-2 text-left font-medium">이름</th>
               <th className="px-3 py-2 text-left font-medium">부서</th>
               <th className="px-3 py-2 text-left font-medium">직급</th>
-              <th className="px-3 py-2 text-left font-medium">상태</th>
+              {showStatus && <th className="px-3 py-2 text-left font-medium">상태</th>}
             </tr>
           </thead>
           <tbody className="divide-y">
             {loading ? (
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={showStatus ? 5 : 4} className="px-3 py-8 text-center text-muted-foreground">
                   불러오는 중…
                 </td>
               </tr>
             ) : visible.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={showStatus ? 5 : 4} className="px-3 py-8 text-center text-muted-foreground">
                   맞는 사용자가 없습니다.
                 </td>
               </tr>
@@ -535,9 +541,11 @@ export function PeoplePanel({ people, loading, selected, onChange }: {
                   <td className="px-3 py-2 font-medium">{p.name}</td>
                   <td className="px-3 py-2 text-muted-foreground">{p.departmentPath || "부서 없음"}</td>
                   <td className="px-3 py-2 text-muted-foreground">{p.position ?? "-"}</td>
-                  <td className="px-3 py-2">
-                    <Badge variant={STATUS_VARIANT[p.status]}>{STATUS_LABEL[p.status]}</Badge>
-                  </td>
+                  {showStatus && (
+                    <td className="px-3 py-2">
+                      <Badge variant={STATUS_VARIANT[p.status]}>{STATUS_LABEL[p.status]}</Badge>
+                    </td>
+                  )}
                 </tr>
               ))
             )}

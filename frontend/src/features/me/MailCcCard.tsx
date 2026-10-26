@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
-import DepartmentPersonPicker, { applyDepartmentChange, type PickerPerson } from "@/components/DepartmentPersonPicker";
+import { applyDepartmentChange } from "@/components/DepartmentPersonPicker";
+import { DepartmentPanel, PeoplePanel, type Person } from "@/features/report/UsageExportTab";
+import { flattenDepartments } from "@/lib/departmentTree";
 import QueryError from "@/components/QueryError";
 import { useServerForm } from "@/lib/useServerForm";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
@@ -18,7 +20,7 @@ const sortedIds = (ids: Iterable<number>) => [...ids].sort((a, b) => a - b);
 /**
  * 개인 설정 › 휴가 메일 참조. 내 휴가가 승인·등록되거나 취소가 확정되면(캘린더가 바뀌는 일) 고른 사람에게 안내 메일이 간다.
  * 아무도 고르지 않으면 재직자 전체에게 간다(서버 규칙, docs/decisions/2026-10-20-auto-approval-and-mail-cc.md 2장).
- * 고르는 모양은 리포트 › 연차현황표와 같다(DepartmentPersonPicker): 부서를 체크하면 그 부서(하위 포함) 사람이 함께 체크된다.
+ * 고르는 모양은 리포트 › 연차현황표와 같다(DepartmentPanel·PeoplePanel): 부서를 체크하면 그 부서(하위 포함) 사람이 함께 체크된다.
  * 저장하는 것은 사람 목록뿐이다(부서는 고르는 도구). 입력은 고른 사람 ID 목록이고 useServerForm·useUnsavedChanges 를 쓴다.
  * ID 목록은 늘 오름차순으로 둔다: useServerForm 은 JSON 으로 비교해서, 순서만 다르면(뺐다가 다시 체크, 서버가 이름순으로
  * 돌려줌) 같은 사람들인데도 "저장하지 않은 변경"으로 보였다(오류 분석 L10).
@@ -35,19 +37,29 @@ export default function MailCcCard() {
   /** 체크한 부서(저장하지 않음, 사람을 함께 고르는 도구) */
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
 
+  // 부서 칸은 리포트처럼 "MLsoft › 경영지원팀"(동시 소속은 쉼표로), 순서는 부서 트리 순서(같은 팀 안은 서버의 이름순)
+  const departments = useMemo(() => flattenDepartments(tree), [tree]);
   // 고를 수 있는 사람만 목록에 보인다(본인·관리 계정·퇴사자·메일 없음은 서버가 이미 뺌): 부서를 체크해도 그들은 체크되지 않는다
-  const people = useMemo<PickerPerson[]>(
-    () =>
-      (candidates.data ?? []).map((p) => ({
-        id: p.id,
-        name: p.name,
-        departmentId: p.departmentId,
-        departmentIds: p.departmentIds,
-        departmentName: p.departmentName,
-        position: p.position,
-      })),
-    [candidates.data],
-  );
+  const people = useMemo<Person[]>(() => {
+    const paths = new Map(departments.map((o) => [o.id, o.path]));
+    const teamOrder = new Map(departments.map((o, i) => [o.id, i]));
+    return (candidates.data ?? [])
+      .map((p) => {
+        const ids = p.departmentIds.length ? p.departmentIds : p.departmentId != null ? [p.departmentId] : [];
+        return {
+          id: p.id,
+          name: p.name,
+          departmentId: p.departmentId,
+          departmentIds: p.departmentIds,
+          departmentName: p.departmentName,
+          position: p.position,
+          // 퇴사자는 후보에 없다. 상태 칸은 숨긴다(PeoplePanel showStatus=false)
+          status: "ACTIVE" as const,
+          departmentPath: ids.map((id) => paths.get(id)).filter(Boolean).join(", ") || p.departmentName || "",
+        };
+      })
+      .sort((a, b) => (teamOrder.get(a.departmentId ?? -1) ?? Infinity) - (teamOrder.get(b.departmentId ?? -1) ?? Infinity));
+  }, [candidates.data, departments]);
 
   const save = useMutation({
     mutationFn: (ids: number[]) => employeeApi.saveMyMailCc(ids),
@@ -75,12 +87,6 @@ export default function MailCcCard() {
   const selected = useMemo(() => new Set(form ?? []), [form]);
   /** 입력은 오름차순 ID 배열(순서로 변경 여부가 바뀌지 않게) */
   const setSelected = (next: Set<number>) => setForm((ids) => (ids ? sortedIds(next) : ids));
-  const togglePerson = (id: number) => {
-    const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelected(next);
-  };
   const changeDepartments = (next: Set<number>) => {
     setSelected(applyDepartmentChange(departmentIds, next, people, selected));
     setDepartmentIds(next);
@@ -108,25 +114,20 @@ export default function MailCcCard() {
           <p className="text-sm text-muted-foreground">불러오는 중…</p>
         ) : (
           <>
-            <DepartmentPersonPicker
-              tree={tree}
-              departmentIds={departmentIds}
-              onDepartmentsChange={changeDepartments}
-              people={people}
-              selected={selected}
-              onTogglePerson={togglePerson}
-              onClearPeople={() => setSelected(new Set())}
-              peopleLabel="받을 사람"
-              searchLabel="받을 사람을 이름 · 부서 · 직급으로 찾기"
-              emptyText="맞는 직원이 없습니다."
-              loadingPeople={candidates.isLoading}
-              departmentNote={
-                <>
-                  부서를 체크하면 그 부서(하위 포함) 직원이 오른쪽에서 함께 체크됩니다. 저장되는 것은 체크한 직원이라, 나중에 그
-                  부서에 새로 들어온 직원은 자동으로 들어가지 않습니다.
-                </>
-              }
-            />
+            {/* 리포트 › 연차현황표·포상 지급과 같은 두 칸(2026-10-26 사용자 요청) */}
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              <DepartmentPanel tree={tree} selected={departmentIds} onChange={changeDepartments} />
+              <PeoplePanel
+                people={people}
+                loading={candidates.isLoading}
+                selected={selected}
+                onChange={setSelected}
+                showStatus={false}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              저장되는 것은 체크한 직원이라, 나중에 그 부서에 새로 들어온 직원은 자동으로 들어가지 않습니다.
+            </p>
 
             <div className="space-y-2">
               {selected.size === 0 ? (
