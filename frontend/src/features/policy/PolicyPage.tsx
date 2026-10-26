@@ -867,7 +867,8 @@ function LeaveTypeDialog({
           </div>
           <div className="space-y-2">
             <Label id="leave-type-deduction-mode">연차 차감 방식</Label>
-            <div className="space-y-2" role="radiogroup" aria-labelledby="leave-type-deduction-mode">
+            {/* 설명 길이와 상관없이 세 칸 높이를 같게(가장 긴 칸에 맞춤, 2026-10-26 2차 테스트 피드백) */}
+            <div className="grid auto-rows-fr gap-2" role="radiogroup" aria-labelledby="leave-type-deduction-mode">
               {DEDUCTION_MODES.map((m) => (
                 <button
                   key={m}
