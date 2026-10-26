@@ -18,6 +18,12 @@ function pruneTree(tree: Department[], keep: Set<number>): Department[] {
   });
 }
 
+/** 트리의 모든 부서가 골라졌는지(= 전체, 고르지 않은 것과 같게 비운다) */
+function coversAll(tree: Department[], selected: Set<number>): boolean {
+  const all = (d: Department): boolean => selected.has(d.id) && (d.children ?? []).every(all);
+  return tree.length > 0 && tree.every(all);
+}
+
 /**
  * 목록 검색 옆의 "부서" 필터 버튼. 누르면 부서 트리 체크박스가 열린다(리포트와 같은 규칙:
  * 상위 부서를 체크하면 하위 부서도 함께, 하위 부서는 따로 해제). 아무것도 고르지 않으면 부서 조건 없음.
@@ -81,10 +87,15 @@ export default function DepartmentFilter({
           style={{ width: PANEL_WIDTH }}
         >
           <p className="px-1 pb-1 text-xs text-muted-foreground">
-            상위 부서를 체크하면 하위 부서도 함께 체크됩니다. 하위 부서는 따로 해제할 수 있습니다.
+            상위 부서를 체크하면 하위 부서도 함께 체크됩니다. 하위 부서는 따로 해제할 수 있습니다. "전체"는 부서 조건 없음입니다.
           </p>
           <div className="max-h-80 overflow-y-auto">
-            <DepartmentTreeSelect tree={tree} selected={selected} onChange={onChange} />
+            <DepartmentTreeSelect
+              tree={tree}
+              selected={selected}
+              onChange={(next) => onChange(coversAll(tree, next) ? new Set() : next)}
+              all={{ active: selected.size === 0, onSelect: () => onChange(new Set()) }}
+            />
           </div>
           <div className="mt-2 flex items-center justify-between border-t pt-2">
             <span className="text-xs text-muted-foreground">

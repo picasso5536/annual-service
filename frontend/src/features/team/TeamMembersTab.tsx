@@ -94,7 +94,12 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
   });
   const teams = settings?.departments ?? [];
   const [teamId, setTeamId] = useState<number | null>(null);
-  const shownTeamId = teams.length > 1 && teams.some((t) => t.departmentId === teamId) ? teamId : null;
+  // "전체"와 결과가 같은 팀(다른 맡은 팀을 모두 품는 상위 팀, 관리 계정의 최상위 부서)은 버튼을 두지 않는다(2026-10-26 사용자 요청)
+  const chipTeams = useMemo(
+    () => teams.filter((t) => !data.every((m) => (m.teamIds ?? []).includes(t.departmentId))),
+    [teams, data],
+  );
+  const shownTeamId = chipTeams.some((t) => t.departmentId === teamId) ? teamId : null;
   const memberDepartments = useMemo(
     () => new Set(data.flatMap((m) => m.departmentIds ?? (m.departmentId != null ? [m.departmentId] : []))),
     [data],
@@ -125,9 +130,9 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
 
   return (
     <div className="space-y-3">
-      {teams.length > 1 && (
+      {teams.length > 1 && chipTeams.length > 0 && (
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="팀">
-          {[{ departmentId: null as number | null, departmentName: "전체" }, ...teams].map((t) => (
+          {[{ departmentId: null as number | null, departmentName: "전체" }, ...chipTeams].map((t) => (
             <button
               key={t.departmentId ?? "all"}
               type="button"

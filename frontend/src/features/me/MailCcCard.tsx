@@ -62,7 +62,10 @@ export default function MailCcCard() {
   }, [candidates.data, departments]);
 
   const save = useMutation({
-    mutationFn: (ids: number[]) => employeeApi.saveMyMailCc(ids),
+    // 고를 수 있는 사람을 모두 고른 것은 "전체에게 보내기"(아무도 안 고름)로 저장한다: 그래야 나중에 입사한 사람도 받는다
+    // (2026-10-26 사용자 요청: 최상위 부서 체크와 "전체"가 같은 뜻인데 결과가 달랐다)
+    mutationFn: (ids: number[]) =>
+      employeeApi.saveMyMailCc(people.length > 0 && people.every((p) => ids.includes(p.id)) ? [] : ids),
     onSuccess: (saved, sent) => {
       reset(sortedIds(saved.map((p) => p.id)), sent);
       qc.setQueryData(["mailCc", "mine"], saved);
@@ -116,7 +119,12 @@ export default function MailCcCard() {
           <>
             {/* 리포트 › 연차현황표·포상 지급과 같은 두 칸(2026-10-26 사용자 요청) */}
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              <DepartmentPanel tree={tree} selected={departmentIds} onChange={changeDepartments} />
+              <DepartmentPanel
+                tree={tree}
+                selected={departmentIds}
+                onChange={changeDepartments}
+                all={{ active: selected.size === 0 && departmentIds.size === 0, onSelect: clearAll }}
+              />
               <PeoplePanel
                 people={people}
                 loading={candidates.isLoading}
@@ -126,7 +134,8 @@ export default function MailCcCard() {
               />
             </div>
             <p className="text-xs text-muted-foreground">
-              저장되는 것은 체크한 직원이라, 나중에 그 부서에 새로 들어온 직원은 자동으로 들어가지 않습니다.
+              저장되는 것은 체크한 직원이라, 나중에 그 부서에 새로 들어온 직원은 자동으로 들어가지 않습니다. "전체"(아무도
+              고르지 않음)는 그때그때 재직자 전체에게 보냅니다.
             </p>
 
             <div className="space-y-2">

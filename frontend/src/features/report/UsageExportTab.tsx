@@ -16,6 +16,7 @@ import { reportApi } from "@/api/dashboard";
 import { departmentApi } from "@/api/departments";
 import { employeeApi } from "@/api/employees";
 import { applyDepartmentChange, type PickerPerson } from "@/components/DepartmentPersonPicker";
+import type { AllOption } from "@/components/DepartmentTreeSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -174,7 +175,12 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <DepartmentPanel tree={tree} selected={departmentIds} onChange={changeDepartments} />
+          <DepartmentPanel
+            tree={tree}
+            selected={departmentIds}
+            onChange={changeDepartments}
+            all={{ active: nothingChosen, onSelect: reset }}
+          />
           <PeoplePanel
             people={people}
             loading={loadingPeople}
@@ -282,10 +288,12 @@ function PanelHeader({ icon: Icon, title, note, children }: {
 }
 
 /** 왼쪽: 부서 트리. 상위를 체크하면 하위도 함께(해제도 함께), 하위는 따로 해제. 이름으로 찾고 가지를 접는다 */
-export function DepartmentPanel({ tree, selected, onChange }: {
+export function DepartmentPanel({ tree, selected, onChange, all }: {
   tree: Department[];
   selected: Set<number>;
   onChange: (next: Set<number>) => void;
+  /** 아무것도 고르지 않으면 전체인 곳(리포트·메일 참조): 최상위 부서 줄을 "전체"로({@link AllOption}) */
+  all?: AllOption;
 }) {
   const [keyword, setKeyword] = useState("");
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
@@ -333,6 +341,7 @@ export function DepartmentPanel({ tree, selected, onChange }: {
               <TreeNode
                 key={d.id}
                 dept={d}
+                all={all && tree.length === 1 && visible.length === 1 ? all : undefined}
                 selected={selected}
                 // 검색 중에는 찾은 부서가 보이게 모두 펼친다
                 collapsed={word ? new Set() : collapsed}
@@ -347,16 +356,17 @@ export function DepartmentPanel({ tree, selected, onChange }: {
   );
 }
 
-function TreeNode({ dept, selected, collapsed, onToggle, onToggleOpen }: {
+function TreeNode({ dept, selected, collapsed, onToggle, onToggleOpen, all }: {
   dept: Department;
   selected: Set<number>;
   collapsed: Set<number>;
   onToggle: (d: Department) => void;
   onToggleOpen: (id: number) => void;
+  all?: AllOption;
 }) {
-  const checked = selected.has(dept.id);
+  const checked = all ? all.active : selected.has(dept.id);
   // 자신은 빠졌지만 아래에 체크된 부서가 있으면 일부 선택 표시
-  const partial = !checked && subtreeIds(dept).slice(1).some((id) => selected.has(id));
+  const partial = !checked && subtreeIds(dept).slice(all ? 0 : 1).some((id) => selected.has(id));
   const hasChildren = dept.children.length > 0;
   const open = hasChildren && !collapsed.has(dept.id);
   return (
@@ -383,9 +393,15 @@ function TreeNode({ dept, selected, collapsed, onToggle, onToggleOpen }: {
             ref={(el) => {
               if (el) el.indeterminate = partial;
             }}
-            onChange={() => onToggle(dept)}
+            onChange={() => (all ? all.onSelect() : onToggle(dept))}
           />
-          <span className="font-medium">{dept.name}</span>
+          {all ? (
+            <span className="font-medium">
+              전체 <span className="text-xs font-normal text-muted-foreground">({dept.name})</span>
+            </span>
+          ) : (
+            <span className="font-medium">{dept.name}</span>
+          )}
           <span className="text-xs text-muted-foreground">{dept.memberCount}명</span>
         </label>
       </div>

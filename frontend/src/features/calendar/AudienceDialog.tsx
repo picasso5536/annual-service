@@ -125,6 +125,9 @@ export default function AudienceField({
 }) {
   const [open, setOpen] = useState(false);
   const shown = value.slice(0, FIELD_CHIPS);
+  // 인사관리자 이상은 비우면 전 직원 일정이다(팀장은 꼭 골라야 해서 "팀·사람 고르기")
+  const { data: options } = useAudienceOptions();
+  const emptyMeansEveryone = !!options && options.attendeeDepartmentIds == null;
   return (
     <>
       <div
@@ -149,7 +152,9 @@ export default function AudienceField({
             )}
           </div>
         ) : (
-          <span className="flex-1 text-muted-foreground">팀·사람 고르기</span>
+          <span className="flex-1 text-muted-foreground">
+            {emptyMeansEveryone ? "전 직원 (누르면 팀·사람 고르기)" : "팀·사람 고르기"}
+          </span>
         )}
       </div>
       {open && (
@@ -201,9 +206,13 @@ function AudienceDialog({
   const people = allPeople.filter(
     (e) => !q || e.name.includes(q) || (e.teamNames ?? "").includes(q) || (e.position ?? "").includes(q),
   );
-  const chosen: AudienceItem[] = allPeople
+  const picks: AudienceItem[] = allPeople
     .filter((e) => current.has(e.id))
     .map((e) => ({ type: "EMPLOYEE", id: e.id, name: e.name }));
+  // 인사관리자 이상이 모든 사람을 고르면 "전 직원 일정"(비운 것)과 같다: 비워서 저장한다. 그래야 나중에 입사한 사람에게도
+  // 보인다(2026-10-26 사용자 요청: 최상위 팀 체크와 "전 직원"이 같은 뜻인데 결과가 달랐다)
+  const everyone = !allowed && allPeople.length > 0 && picks.length === allPeople.length;
+  const chosen: AudienceItem[] = everyone ? [] : picks;
 
   const update = (fn: (next: Set<number>) => void) => {
     const next = new Set(current);
@@ -276,7 +285,13 @@ function AudienceDialog({
                           }}
                           onChange={() => toggleTeam(d.id)}
                         />
-                        <span className="truncate">{d.name}</span>
+                        {!allowed && d.depth === 0 && tree.filter((x) => x.depth === 0).length === 1 ? (
+                          <span className="truncate">
+                            전 직원 <span className="text-xs text-muted-foreground">({d.name})</span>
+                          </span>
+                        ) : (
+                          <span className="truncate">{d.name}</span>
+                        )}
                         <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                           {count > 0 ? `${count}/${members.length}명` : `${members.length}명`}
                         </span>
@@ -325,8 +340,10 @@ function AudienceDialog({
 
         <div className="space-y-2 rounded-md bg-muted/40 p-3">
           <div className="flex items-center justify-between text-sm">
-            <span className="font-medium">고른 사람 {chosen.length}명</span>
-            {chosen.length > 0 && (
+            <span className="font-medium">
+              {everyone ? `전 직원 ${picks.length}명(전 직원 일정으로 저장)` : `고른 사람 ${chosen.length}명`}
+            </span>
+            {picks.length > 0 && (
               <button
                 type="button"
                 className="text-xs text-muted-foreground hover:underline"

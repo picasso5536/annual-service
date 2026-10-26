@@ -156,9 +156,9 @@ function useEventForm({
   /** 안내 창의 받는 사람 기본값: 참석 대상, 없으면(전체 일정) 최상위 부서들 */
   const defaultRecipients = (): AudienceItem[] => {
     if (attendees.length > 0) return attendees;
-    return (audienceOptions?.departments ?? [])
-      .filter((d) => d.parentId == null)
-      .map((d) => ({ type: "DEPARTMENT" as const, id: d.id, name: d.name }));
+    // 최상위 부서는 하나(회사)라 받는 사람 칩도 "전 직원"으로 보인다(2026-10-26 사용자 요청: "MLsoft" 칩이 전 직원이란 뜻이었다)
+    const tops = (audienceOptions?.departments ?? []).filter((d) => d.parentId == null);
+    return tops.map((d) => ({ type: "DEPARTMENT" as const, id: d.id, name: tops.length === 1 ? "전 직원" : d.name }));
   };
 
   const summary: EventSummary = {
