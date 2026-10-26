@@ -20,7 +20,6 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { formatDays } from "@/lib/leaveFormat";
-import { AutoGrowTextarea } from "./awardUi";
 
 /** 0.5일 단위 0.5~30일(서버와 같다) */
 function validDays(days: number): boolean {
@@ -183,7 +182,7 @@ function ItemDialog({ item, onClose }: { item?: AwardItem; onClose: () => void }
           </div>
           <div className="space-y-1">
             <Label htmlFor="edit-award-desc">설명</Label>
-            <AutoGrowTextarea id="edit-award-desc" value={description} maxLength={500} rows={2}
+            <Input id="edit-award-desc" value={description} maxLength={500}
               placeholder="예: OO 프로젝트 마감으로 야근이 많아 지급" onChange={(e) => setDescription(e.target.value)} />
           </div>
         </div>
