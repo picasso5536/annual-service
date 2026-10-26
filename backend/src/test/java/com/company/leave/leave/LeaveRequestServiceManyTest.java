@@ -196,12 +196,14 @@ class LeaveRequestServiceManyTest {
         // when: 월, 목 두 묶음으로 연차 신청
         service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 월), 묶음(목, 목)));
 
-        // then: 두 건 모두 첫 신청(1000번)의 묶음, 신청자 메일은 월요일 건(첫 메일)과 목요일 건(답장), 접수 알림은 건마다
+        // then: 두 건 모두 첫 신청(1000번)의 묶음, 신청자 메일은 월요일 건(첫 메일)과 목요일 건(답장), 접수 알림은 건마다.
+        // 제목은 메일마다 그 건의 날짜만(2026-10-26 M-02 피드백)
         assertThat(requests.values()).extracting(LeaveRequest::getBatchRootId).containsExactly(1000L, 1000L);
         List<LeaveMail> mails = 휴가_메일();
         assertThat(mails).hasSize(2);
         assertThat(mails).allSatisfy(m -> assertThat(m.to()).containsExactly("user@company.com"));
-        assertThat(mails.get(0).subject()).endsWith(표시(월) + ", " + 표시(목));
+        assertThat(mails.get(0).subject()).endsWith(" " + 표시(월));
+        assertThat(mails.get(1).subject()).startsWith("RE: ").endsWith(" " + 표시(목));
         assertThat(mails.get(0).text()).contains("휴가 기간: " + 월).doesNotContain("건수:");
         assertThat(mails.get(1).inReplyTo()).isEqualTo(mails.get(0).messageId());
         assertThat(mails.get(1).text()).contains("휴가 기간: " + 목);

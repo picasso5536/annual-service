@@ -15,7 +15,6 @@ import com.company.leave.mail.LeaveMailTemplates.Handler;
 import com.company.leave.mail.LeaveMailTemplates.Info;
 import com.company.leave.mail.MailLayout;
 import com.company.leave.notification.NotificationService;
-import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,7 +41,7 @@ import org.springframework.stereotype.Component;
  * 앱 알림은 지금처럼 신청자·팀장에게 따로 간다.
  * <p>묶음 신청(떨어진 날짜를 한 번에 신청)은 알림도 메일도 건마다다. 신청 메일은 첫 날짜 메일이 묶음 대화의 첫 메일이고 나머지
  * 날짜는 그 답장이다({@link BatchMail}). 건마다 나중에 오는 메일도 묶음 대화에 답장으로 붙는다(신청 건의 batch_root_id 로
- * 묶음의 다른 건을 읽어 제목·Message-ID 를 맞춘다).
+ * 묶음의 첫 건을 읽어 Message-ID 를 맞춘다). 제목에는 그 건의 날짜만 쓴다(2026-10-26, M-02 피드백).
  */
 @Component
 public class LeaveMessenger {
@@ -124,7 +123,8 @@ public class LeaveMessenger {
     /**
      * 묶음 신청의 메일을 날짜순으로 건마다 보낸다: 결재 대기 건은 신청자에게 접수 안내·결재자에게 결재 요청, 자동 승인된 건은
      * 신청자에게 승인 안내·결재자에게 자동 승인 안내. 대화마다 가장 이른 날짜 메일이 첫 메일이고 나머지는 그 답장이다
-     * (2026-10-26 사용자 결정). 참조 안내는 대화와 따로 가는 새 메일이라 건마다 보내지 않고 자동 승인된 건을 모아 한 통이다.
+     * (2026-10-26 사용자 결정). 참조 안내도 자동 승인된 건마다 한 통이고, 가장 이른 날짜 안내에 나머지가 답장으로 붙는다
+     * (2026-10-26 M-02 피드백: 예전에는 날짜를 모아 한 통이었다).
      */
     public void sendBatch(BatchMail batch) {
         List<LeaveRequest> all = new ArrayList<>(batch.submitted);
@@ -133,11 +133,10 @@ public class LeaveMessenger {
             return;
         }
         all.sort(Comparator.comparing(LeaveRequest::getStartDate));
-        LeaveMailTemplates.Batch thread = batchOf(all);
         Employee applicant = all.get(0).getEmployee();
         boolean first = true;
         for (LeaveRequest r : all) {
-            Info info = info(r, thread, period(r), amount(r), 1);
+            Info info = info(r, batchOf(all, r), period(r), amount(r), 1);
             boolean root = first;
             if (batch.autoApproved.contains(r)) {
                 mailWithLeadCc(applicant, null,
@@ -150,10 +149,14 @@ public class LeaveMessenger {
             }
             first = false;
         }
-        if (!batch.autoApproved.isEmpty()) {
-            Employee decider = deciderOf(batch.approvers);
-            ccNotice(batch.autoApproved.get(0), batchInfo(batch.autoApproved, thread), CcEvent.APPROVED, decider,
-                    decider, batch.by, batch.setting);
+        Employee decider = deciderOf(batch.approvers);
+        boolean firstCc = true;
+        for (LeaveRequest r : all) {
+            if (batch.autoApproved.contains(r)) {
+                ccNotice(r, info(r, batchOf(all, r), period(r), amount(r), 1), CcEvent.APPROVED, decider, decider,
+                        batch.by, batch.setting, firstCc);
+                firstCc = false;
+            }
         }
     }
 
@@ -305,13 +308,17 @@ public class LeaveMessenger {
     private void ccNotice(LeaveRequest r, CcEvent event, Employee lead, Employee actor, Handler by,
                           String autoSetting) {
         if (mailCc != null) {
-            ccNotice(r, info(r), event, lead, actor, by, autoSetting);
+            ccNotice(r, info(r), event, lead, actor, by, autoSetting, null);
         }
     }
 
-    /** @param info 안내할 휴가(묶음 신청이면 여러 건을 담은 정보), r 은 그 첫 건(신청자·종류·캘린더 날짜) */
+    /**
+     * @param info    안내할 휴가 한 건
+     * @param ccFirst 묶음 신청 자동 승인으로 날짜마다 보낼 때 가장 이른 날짜면 true(새 메일), 나머지 false(답장).
+     *                한 통만 보내면 null
+     */
     private void ccNotice(LeaveRequest r, Info info, CcEvent event, Employee lead, Employee actor, Handler by,
-                          String autoSetting) {
+                          String autoSetting, Boolean ccFirst) {
         if (mailCc == null) {
             return;
         }
@@ -332,8 +339,11 @@ public class LeaveMessenger {
         // 누가 처리했는지(처리자 줄)와 자동 승인이면 따른 설정도 함께 알린다(2026-10-21 사용자 요청)
         LeaveMailTemplates.Mail mail = LeaveMailTemplates.ccNotice(info, event, recipients.chosen(),
                 r.getStartDate().toString(), baseUrl(), by, autoSetting);
+        if (ccFirst != null) {
+            mail = LeaveMailTemplates.ccThreaded(mail, info, domain(), ccFirst);
+        }
         eventPublisher.publishEvent(new LeaveCcMail(recipients.people().stream().map(Employee::getEmail).toList(),
-                mail.subject(), mail.content().text(), mail.content().html()));
+                mail.subject(), mail.content().text(), mail.content().html(), mail.messageId(), mail.inReplyTo()));
     }
 
     /**
@@ -506,12 +516,12 @@ public class LeaveMessenger {
                 + by.title();
     }
 
-    /** 한 건의 메일 정보. 묶음 신청의 건이면 묶음 대화(제목·Message-ID)에 붙도록 묶음의 다른 건을 읽는다. */
+    /** 한 건의 메일 정보. 묶음 신청의 건이면 묶음 대화(Message-ID)에 붙도록 묶음의 다른 건을 읽는다. */
     private Info info(LeaveRequest r) {
         LeaveMailTemplates.Batch batch = null;
         if (r.getBatchRootId() != null && requestRepository != null) {
             List<LeaveRequest> all = requestRepository.findByBatchRootIdOrderByStartDateAsc(r.getBatchRootId());
-            batch = all.isEmpty() ? null : batchOf(all);
+            batch = all.isEmpty() ? null : batchOf(all, r);
         }
         return info(r, batch, period(r), amount(r), 1);
     }
@@ -527,31 +537,15 @@ public class LeaveMessenger {
     }
 
     /**
-     * 묶음 신청 메일 한 통에 담을 건들(시작일순)의 정보: 날짜 목록("10/10, 10/14")·합계·건수. 한 건이면 평소 기간 표기.
-     * 묶음 신청은 같은 종류·사유이고 하루 단위 종류(반차·시간차)는 묶음 하나만 받아 합계는 일수다.
+     * 묶음 대화: 첫 신청(묶음 ID 의 건, 없으면 가장 이른 건)으로 Message-ID 를 잇고, 제목에는 그 건(item)의 날짜만
+     * ("11/17", 2026-10-26 M-02 피드백: 예전에는 묶음 전체 날짜 "11/17, 11/19").
      */
-    private static Info batchInfo(List<LeaveRequest> requests, LeaveMailTemplates.Batch batch) {
-        List<LeaveRequest> sorted = requests.stream().sorted(Comparator.comparing(LeaveRequest::getStartDate)).toList();
-        LeaveRequest first = sorted.get(0);
-        if (sorted.size() == 1) {
-            return info(first, batch, period(first), amount(first), 1);
-        }
-        BigDecimal total = sorted.stream().map(LeaveRequest::getDays).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return info(first, batch, dates(sorted), total.stripTrailingZeros().toPlainString() + "일", sorted.size());
-    }
-
-    /** 묶음 대화: 첫 신청(묶음 ID 의 건, 없으면 가장 이른 건)과 묶음 전체 날짜. 제목이 길어지지 않게 날짜는 5개까지. */
-    private static LeaveMailTemplates.Batch batchOf(List<LeaveRequest> all) {
+    private static LeaveMailTemplates.Batch batchOf(List<LeaveRequest> all, LeaveRequest item) {
         Long rootId = all.get(0).getBatchRootId();
         LeaveRequest root = all.stream().filter(r -> Objects.equals(r.getId(), rootId)).findFirst()
                 .orElse(all.get(0));
-        String dates = all.size() <= SUBJECT_DATES ? dates(all)
-                : dates(all.subList(0, SUBJECT_DATES)) + " 외 " + (all.size() - SUBJECT_DATES) + "건";
-        return new LeaveMailTemplates.Batch(rootId != null ? rootId : 0L, createdMillis(root), dates);
+        return new LeaveMailTemplates.Batch(rootId != null ? rootId : 0L, createdMillis(root), dates(List.of(item)));
     }
-
-    /** 묶음 대화 제목에 늘어놓는 날짜 수 */
-    private static final int SUBJECT_DATES = 5;
 
     private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("M/d");
     private static final DateTimeFormatter YEAR_MONTH_DAY = DateTimeFormatter.ofPattern("yyyy/M/d");

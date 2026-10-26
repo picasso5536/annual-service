@@ -35,7 +35,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 묶음 신청(떨어진 날짜를 한 번에 신청)의 메일: 신청 메일도 건마다 한 통인데 첫 날짜 메일이 묶음 대화의 첫 메일이고 나머지 날짜는
  * 그 답장이다. 건마다 나중에 오는 메일도 그 묶음 대화에 답장. 앱 알림·결재는 건마다 따로다.
- * 신청 건의 batch_root_id 로 묶음의 다른 건을 읽어 제목·Message-ID 를 맞춘다(V23).
+ * 신청 건의 batch_root_id 로 묶음의 첫 건을 읽어 Message-ID 를 맞춘다(V23). 제목에는 메일마다 그 건의 날짜만 쓰고, 참조 안내도
+ * 건마다 한 통(첫 날짜 안내에 나머지가 답장)이다(2026-10-26 2차 테스트 M-02 피드백).
  *
  * <p>규칙 출처: 2026-10-23 사용자 답변(승인되는 순서대로 묶음 메일의 답장), 2026-10-26 사용자 결정(묶음 한 통 대신 첫 날짜 메일 +
  * 나머지 날짜는 답장: 하나씩 신청하면 앞 메일에 답장으로 다는 것과 같게), policy-overview 6장, developer-guide 12장.
@@ -85,20 +86,20 @@ class LeaveMessengerBatchMailTest {
         // when: 묶음 메일을 보낸다
         messenger.sendBatch(batch);
 
-        // then: 11/3 건은 신청자·팀장 대화의 첫 메일(제목은 묶음 전체 날짜, 표는 그 건의 날짜)
+        // then: 11/3 건은 신청자·팀장 대화의 첫 메일(제목·표 모두 그 건의 날짜)
         List<LeaveMail> mails = 휴가_메일();
         assertThat(mails).hasSize(4);
         assertThat(mails.get(0).to()).containsExactly("e1@company.com");
         assertThat(mails.get(0).messageId()).isEqualTo(신청자_대화);
-        assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 휴가 - 신청자 연차 11/3, 11/5");
+        assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 휴가 - 신청자 연차 11/3");
         assertThat(mails.get(0).text()).contains("휴가 기간: 2026-11-03 (1일)").doesNotContain("건수:");
         assertThat(mails.get(1).to()).containsExactly("e2@company.com");
         assertThat(mails.get(1).messageId()).isEqualTo(결재자_대화);
-        // then: 11/5 건은 각 대화의 답장("RE: " 같은 제목), 표에는 11/5 만
+        // then: 11/5 건은 각 대화의 답장(제목 "RE: … 11/5"), 표에는 11/5 만
         assertThat(mails.get(2).to()).containsExactly("e1@company.com");
         assertThat(mails.get(2).messageId()).isNull();
         assertThat(mails.get(2).inReplyTo()).isEqualTo(신청자_대화);
-        assertThat(mails.get(2).subject()).isEqualTo("RE: [연차관리] 휴가 - 신청자 연차 11/3, 11/5");
+        assertThat(mails.get(2).subject()).isEqualTo("RE: [연차관리] 휴가 - 신청자 연차 11/5");
         assertThat(mails.get(2).text()).contains("휴가 기간: 2026-11-05 (1일)");
         assertThat(mails.get(3).to()).containsExactly("e2@company.com");
         assertThat(mails.get(3).inReplyTo()).isEqualTo(결재자_대화);
@@ -113,12 +114,12 @@ class LeaveMessengerBatchMailTest {
         // when: 둘째 건(11/5)을 팀장이 먼저 승인
         messenger.approved(둘째, 팀장, null);
 
-        // then: 묶음 신청자 대화에 답장, 제목은 "RE: " + 묶음 제목, 표에는 11/5 건만
+        // then: 묶음 신청자 대화에 답장, 제목은 "RE: " + 그 건의 날짜, 표에는 11/5 건만
         LeaveMail mail = 휴가_메일().get(0);
         assertThat(mail.messageId()).isNull();
         assertThat(mail.inReplyTo()).isEqualTo(신청자_대화);
         assertThat(mail.references()).containsExactly(신청자_대화, 결재자_대화);
-        assertThat(mail.subject()).isEqualTo("RE: [연차관리] 휴가 - 신청자 연차 11/3, 11/5");
+        assertThat(mail.subject()).isEqualTo("RE: [연차관리] 휴가 - 신청자 연차 11/5");
         assertThat(mail.text()).contains("휴가 기간: 2026-11-05 (1일)").doesNotContain("건수:");
     }
 
@@ -135,10 +136,10 @@ class LeaveMessengerBatchMailTest {
         assertThat(mails.get(1).inReplyTo()).isEqualTo(결재자_대화);
     }
 
-    // 자동 승인 묶음도 승인 메일은 날짜마다이고 둘째부터는 답장이다. 동료에게 가는 참조 안내는 대화와 따로 가는 새 메일이라
-    // 날짜마다 보내면 메일함에 흩어지므로 한 통으로 모은다.
+    // 자동 승인 묶음도 승인 메일은 날짜마다이고 둘째부터는 답장이다. 동료에게 가는 참조 안내도 날짜마다 한 통이고 둘째는 첫 안내의
+    // 답장이다(2026-10-26 M-02 피드백: 예전에는 "11/3, 11/5"를 한 통에 모았는데 단건처럼 따로 받기를 원함).
     @Test
-    void 자동_승인_묶음은_승인_메일이_답장으로_이어지고_참조_안내는_한_통이다() {
+    void 자동_승인_묶음은_승인_메일도_참조_안내도_날짜마다_답장으로_이어진다() {
         // given: 두 건이 팀장 설정으로 자동 승인됨(메일은 모아 둠)
         LeaveMessenger.BatchMail batch = new LeaveMessenger.BatchMail();
         messenger.autoApproved(첫째, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장), batch, true);
@@ -147,14 +148,24 @@ class LeaveMessengerBatchMailTest {
         // when: 묶음 메일을 보낸다
         messenger.sendBatch(batch);
 
-        // then: 11/3 승인 안내가 각 대화의 첫 메일, 11/5 는 답장, 동료 참조 안내는 한 통(2건)
+        // then: 11/3 승인 안내가 각 대화의 첫 메일, 11/5 는 답장
         List<LeaveMail> mails = 휴가_메일();
         assertThat(mails).extracting(LeaveMail::messageId).containsExactly(신청자_대화, 결재자_대화, null, null);
         assertThat(mails.get(0).text()).contains("자동 승인 설정에 따라").contains("휴가 기간: 2026-11-03 (1일)");
         assertThat(mails.get(2).inReplyTo()).isEqualTo(신청자_대화);
         assertThat(mails.get(2).text()).contains("휴가 기간: 2026-11-05 (1일)");
         assertThat(mails.get(3).inReplyTo()).isEqualTo(결재자_대화);
-        assertThat(참조_메일()).singleElement().satisfies(m -> assertThat(m.text()).contains("건수: 2건"));
+        // then: 동료 참조 안내는 두 통. 11/3 안내가 첫 메일, 11/5 안내는 그 답장이고 제목·표는 각자의 날짜
+        List<LeaveCcMail> cc = 참조_메일();
+        assertThat(cc).hasSize(2);
+        assertThat(cc.get(0).subject()).isEqualTo("[연차관리] 신청자님 휴가 승인 안내 (11/3)");
+        assertThat(cc.get(0).messageId()).isEqualTo("<leave-batch-101-1700000000000.cc@company.com>");
+        assertThat(cc.get(0).inReplyTo()).isNull();
+        assertThat(cc.get(0).text()).contains("휴가 기간: 2026-11-03 (1일)").doesNotContain("건수:");
+        assertThat(cc.get(1).subject()).isEqualTo("RE: [연차관리] 신청자님 휴가 승인 안내 (11/5)");
+        assertThat(cc.get(1).messageId()).isNull();
+        assertThat(cc.get(1).inReplyTo()).isEqualTo(cc.get(0).messageId());
+        assertThat(cc.get(1).text()).contains("휴가 기간: 2026-11-05 (1일)");
     }
 
     // 승인 검사에 일부만 걸린 드문 경우: 첫 날짜는 접수, 둘째 날짜는 승인 메일인데 둘째는 답장이어야 한다(Message-ID 중복 방지).

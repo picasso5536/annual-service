@@ -178,6 +178,22 @@ class LeaveMailServiceTest {
                 "[연차관리] 홍길동님 휴가 승인 안내 (2026-11-03)", null);
     }
 
+    // 묶음 신청 자동 승인의 참조 안내는 날짜마다 한 통이고 둘째부터는 첫 안내의 답장이다(2026-10-26 M-02 피드백).
+    // 헤더가 빠지면 메일함에 날짜별 안내가 흩어진다
+    @Test
+    void 참조_안내_답장은_In_Reply_To_와_References_로_첫_안내에_붙는다() throws Exception {
+        // when: 둘째 날짜의 참조 안내(첫 안내에 답장)를 보낸다
+        service.onLeaveCcMail(new LeaveCcMail(List.of("c@company.com"),
+                "RE: [연차관리] 홍길동님 휴가 승인 안내 (11/5)", "본문", "<p>본문</p>", null,
+                "<leave-batch-101-0.cc@company.com>"));
+
+        // then: 첫 안내에 답장으로 붙고 자기 Message-ID 는 정하지 않는다
+        MimeMessage sent = sent();
+        assertThat(sent.getHeader("In-Reply-To", null)).isEqualTo("<leave-batch-101-0.cc@company.com>");
+        assertThat(sent.getHeader("References", null)).isEqualTo("<leave-batch-101-0.cc@company.com>");
+        assertThat(sent.getHeader("Message-ID")).isNull();
+    }
+
     // 고른 사람이 담당 팀장뿐이면 받을 사람이 없다(정책 8-1장). 이때 보내는 주소에만 빈 메일이 가면 안 된다
     @Test
     void 참조_안내를_받을_사람이_없으면_보내지_않는다() {

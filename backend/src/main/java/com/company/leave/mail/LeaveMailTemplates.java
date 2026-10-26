@@ -42,7 +42,8 @@ public final class LeaveMailTemplates {
     private LeaveMailTemplates() {
     }
 
-    public enum Thread { APPLICANT, APPROVER }
+    /** 메일 대화: 신청자, 결재자, 참조 안내(묶음 신청 자동 승인을 날짜마다 보낼 때) */
+    public enum Thread { APPLICANT, APPROVER, CC }
 
     /**
      * 메일에 쓰는 신청 정보.
@@ -77,7 +78,7 @@ public final class LeaveMailTemplates {
      *
      * @param rootId                 묶음의 첫 신청 ID
      * @param rootCreatedEpochMillis 첫 신청 시각(건마다 대화와 같이 Message-ID 에 넣는다)
-     * @param dates                  묶음 전체 날짜("10/10, 10/14"). 대화 제목에 쓴다
+     * @param dates                  이 메일이 안내하는 건의 날짜("11/17"). 제목에 쓴다(2026-10-26 전에는 묶음 전체 날짜)
      */
     public record Batch(long rootId, long rootCreatedEpochMillis, String dates) {
     }
@@ -439,8 +440,20 @@ public final class LeaveMailTemplates {
         List<Row> head = by != null ? List.of(Row.of("처리자", by.display())) : List.of();
         Content content = new Content("휴가 " + what + " 안내", intro, head, rows, CALENDAR,
                 MailLayout.url(baseUrl, "/calendar?date=" + startDate));
-        String subject = PREFIX + info.applicantName() + "님 휴가 " + what + " 안내 (" + info.period() + ")";
+        // 묶음 신청의 건이면 그 건의 날짜만(rootSubject 와 같다)
+        String when = info.batch() != null ? info.batch().dates() : info.period();
+        String subject = PREFIX + info.applicantName() + "님 휴가 " + what + " 안내 (" + when + ")";
         return new Mail(subject, content, null, null, List.of());
+    }
+
+    /**
+     * 묶음 신청 자동 승인의 참조 안내를 날짜마다 보낼 때: 가장 이른 날짜가 새 메일, 나머지는 그 답장("RE: ", 제목은 각자 날짜)
+     * (2026-10-26 사용자 결정, 2차 테스트 M-02 피드백: 한 통에 날짜를 모으지 말고 건마다).
+     */
+    public static Mail ccThreaded(Mail mail, Info info, String domain, boolean first) {
+        String id = threadId(info, Thread.CC, domain);
+        return first ? new Mail(mail.subject(), mail.content(), id, null, List.of())
+                : new Mail("RE: " + mail.subject(), mail.content(), null, id, List.of(id));
     }
 
     /** 담당 팀장이 참조로 함께 받는 메일에 팀장용 바로가기(캘린더)를 덧붙인다. */
@@ -453,9 +466,10 @@ public final class LeaveMailTemplates {
     /**
      * 신청 건의 메일 제목(첫 메일). 답장은 "RE: " 를 붙인다. 받는 사람·대화에 상관없이 같아서, 참조로 함께 받은 메일도
      * 각자의 기존 대화에 붙는다. 예: "[연차관리] 휴가 - 홍길동 연차 2026-10-14"
+     * 묶음 신청의 건이면 그 건의 날짜만 쓴다("… 연차 11/17", 다음 날짜는 "RE: … 연차 11/19"). 답장 관계는 Message-ID 로
+     * 잇는다(2026-10-26 사용자 결정, M-02 피드백: 건마다 단건처럼. 제목이 달라 Gmail 은 날짜마다 따로 보일 수 있다).
      */
     public static String rootSubject(Info info) {
-        // 묶음이면 묶음 전체 날짜: 묶음 메일과 건마다의 답장이 같은 제목이어야 Gmail 이 한 대화로 묶는다
         String when = info.batch() != null ? info.batch().dates() : info.period();
         return PREFIX + "휴가 - " + info.applicantName() + " " + info.leaveLabel() + " " + when;
     }

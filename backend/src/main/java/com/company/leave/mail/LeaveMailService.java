@@ -87,6 +87,13 @@ public class LeaveMailService {
         helper.setBcc(mail.bcc().toArray(String[]::new));
         helper.setSubject(mail.subject());
         helper.setText(mail.text(), mail.html());
+        if (mail.messageId() != null) {
+            message.setHeader("Message-ID", mail.messageId());
+        }
+        if (mail.inReplyTo() != null) {
+            message.setHeader("In-Reply-To", mail.inReplyTo());
+            message.setHeader("References", mail.inReplyTo());
+        }
         return message;
     }
 
