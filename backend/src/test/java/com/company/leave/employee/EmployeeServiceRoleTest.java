@@ -190,17 +190,57 @@ class EmployeeServiceRoleTest {
         when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(회사));
         // when: 인사관리자로 수정
         service.update(hr.getId(), 20L, update(Role.HR_ADMIN));
-        // then: 권한이 인사관리자 하나이고, 그 줄의 부서는 MLsoft
+        // then: 권한이 인사관리자 하나이고, 그 줄의 부서와 소속 모두 MLsoft
         assertThat(target.getRoles()).containsExactly(Role.HR_ADMIN);
         assertThat(target.getDepartmentRoles()).singleElement()
                 .satisfies(r -> assertThat(r.getDepartment()).isSameAs(회사));
+        assertThat(target.getDepartment()).isSameAs(회사);
+    }
+
+    // 2026-10-26 사용자 테스트: 하위 부서 사람을 인사관리자로 지정하면 소속이 하위 부서에 그대로 남았다.
+    // 인사관리자는 회사 전체 소속이므로 팀장을 겸하지 않으면 요청에 고른 부서가 있어도 최상위 부서다.
+    @Test
+    void 팀장을_겸하지_않는_인사관리자는_고른_부서와_상관없이_최상위_부서_소속이다() {
+        // given: 하위 부서 사원, 최상위 부서 MLsoft
+        Employee target = employee(20L, false, Role.EMPLOYEE);
+        Department 회사 = department(1L, "MLsoft");
+        when(employees.findById(20L)).thenReturn(Optional.of(target));
+        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(회사));
+
+        // when: 하위 부서(5번)를 고른 채 인사관리자로 수정
+        service.update(hr.getId(), 20L, new EmployeeRequests.Update("user20@company.com", "수정", List.of(5L),
+                null, null, LocalDate.of(2024, 1, 1), List.of(Role.HR_ADMIN)));
+
+        // then: 소속은 MLsoft(고른 하위 부서는 쓰지 않음)
+        assertThat(target.getDepartment()).isSameAs(회사);
+        assertThat(target.getMemberDepartments()).containsExactly(회사);
+    }
+
+    // 팀장을 겸하면 맡은 팀이 소속이다(2026-10-23 사용자 결정: 표시는 경영지원팀).
+    @Test
+    void 팀장을_겸한_인사관리자는_맡은_팀이_소속이다() {
+        // given: 사원, 팀장 없는 경영지원팀(2번)
+        Employee target = employee(20L, false, Role.EMPLOYEE);
+        Department 경영지원팀 = department(2L, "경영지원팀");
+        when(employees.findById(20L)).thenReturn(Optional.of(target));
+        when(departments.findById(2L)).thenReturn(Optional.of(경영지원팀));
+        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(department(1L, "MLsoft")));
+
+        // when: 인사관리자 + 경영지원팀 팀장으로 수정
+        service.update(hr.getId(), 20L, new EmployeeRequests.Update("user20@company.com", "수정", List.of(2L),
+                null, null, LocalDate.of(2024, 1, 1), List.of(Role.HR_ADMIN, Role.TEAM_LEAD)));
+
+        // then: 소속·맡은 부서 모두 경영지원팀
+        assertThat(target.getDepartment()).isSameAs(경영지원팀);
+        assertThat(target.getLedDepartments()).containsExactly(경영지원팀);
     }
 
     // 실수로 자기 관리 권한을 잃지 않게 한다(정책 14장). 같은 권한을 그대로 보내는 일반 수정은 막으면 안 된다.
     @Test
     void 인사관리자는_본인의_권한을_바꿀_수_없지만_다른_정보는_고칠_수_있다() {
-        // given: 로그인한 인사관리자 본인
+        // given: 로그인한 인사관리자 본인(팀장 겸직 아님 → 소속은 최상위 부서)
         when(employees.findById(hr.getId())).thenReturn(Optional.of(hr));
+        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(department(1L, "MLsoft")));
 
         // when & then: 팀장·사원으로 낮추면 SELF_ROLE_CHANGE_NOT_ALLOWED, 권한 그대로
         for (Role lower : java.util.List.of(Role.TEAM_LEAD, Role.EMPLOYEE)) {

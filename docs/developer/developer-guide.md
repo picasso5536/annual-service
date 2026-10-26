@@ -805,7 +805,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **동시 소속**: 팀장은 맡은 부서 모두에 소속이다(`Employee.getMemberDepartments()`, 표시 `getTeamNames()` = "1팀, 2팀"). `employees.department_id` 는 대표 소속으로, 고른 부서 중 최상위에 가장 가까운 것이다. 본인 휴가 결재 경로(`leadDepartmentOf`)는 대표 소속에서 위로 올라가며 본인이 맡은 부서는 건너뛴다.
   - 소속으로 거를 때는 `belongsToAny`, `EmployeeRepository.findIdsByDepartmentIdIn`(팀장 줄 포함), 검색의 `inDepartments` 를 쓴다. 결재함·팀원 현황·동료·캘린더 부서 일정·부서 일정 알림·메일 참조·리포트 고르기·촉진 대상이 이 기준이다.
   - 부서별 인원 수(부서 관리)와 최소 근무 인원 계산은 대표 소속만 센다(한 사람을 두 번 세지 않게, 2026-10-23 사용자 결정).
-- **사용자 저장**(`EmployeeService`): 요청은 `departmentIds`·`roles` 목록. 팀장이면 맡을 부서가 하나 이상, 아니면 소속 부서 하나까지. 퇴사는 팀장 줄을 모두 지우고(인사관리자 줄은 남김) 복원은 상태만 되돌린다.
+- **사용자 저장**(`EmployeeService`): 요청은 `departmentIds`·`roles` 목록. 팀장이면 맡을 부서가 하나 이상, 아니면 소속 부서 하나까지. 팀장을 겸하지 않는 인사관리자는 요청의 부서와 상관없이 최상위 부서 소속(`memberDepartments`, 2026-10-26 사용자 결정; 화면도 부서 칸을 최상위로 고정). 부서 수정 창의 공석·교체로 팀장 자리를 모두 잃은 인사관리자는 `DepartmentLeadSync.moveHrToTop` 이 최상위로 옮긴다. 테스트: `EmployeeServiceRoleTest`, `EmployeeServiceDepartmentLeadTest`. 퇴사는 팀장 줄을 모두 지우고(인사관리자 줄은 남김) 복원은 상태만 되돌린다.
 - **팀장 교체** = 요청의 `replaceLeads: true` 로 다른 팀장이 있는 부서를 맡기면 막지 않고 교체하는 방식이다(2026-10-26 사용자 결정).
   - 화면(`EmployeePage` `EmployeeDialog`)이 고른 부서 중 다른 팀장이 있는 부서(`DepartmentOption.leadId`)를 찾아 저장 확인 창 경고에 "OO팀 팀장이 A → B님으로 교체됩니다", 맡은 부서가 없어지는 기존 팀장, 자동 승인 꺼짐을 보여 주고 확인받은 뒤에만 true 로 보낸다.
   - 서버(`DepartmentLeadSync.assign(…, replace)` → `replaceLead`): 기존 팀장은 그 부서 팀장 줄만 잃는다. 남은 맡은 부서가 없으면 사원(소속은 그 부서 그대로), 있으면 대표 소속이 그 부서였을 때 남은 부서 중 최상위에 가까운 곳(`EmployeeService.primaryDepartment`)으로 옮긴다. 자동 승인은 `changeLead` 가 끄고, 이벤트 로그 `lead_replace`("팀장 교체")를 커밋 뒤에 남긴다.

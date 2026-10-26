@@ -169,6 +169,42 @@ class EmployeeServiceDepartmentLeadTest {
         assertThat(일팀장.getMemberDepartments()).containsExactly(이팀);
     }
 
+    // 인사관리자는 팀장을 겸하지 않으면 회사 전체 소속이다(2026-10-26). 부서 화면에서 팀장 자리를 비워도 맞춰야 한다.
+    @Test
+    void 팀장을_겸하던_인사관리자의_마지막_부서를_공석으로_두면_소속이_최상위_부서로_간다() {
+        // given: 인사관리자 겸 2팀 팀장
+        Employee 인사팀장 = 직원(6L, "김인사", 이팀, Role.TEAM_LEAD);
+        인사팀장.changeCompanyRoles(java.util.List.of(Role.HR_ADMIN), 연구소);
+        when(departments.findById(12L)).thenReturn(Optional.of(이팀));
+
+        // when: 2팀을 공석으로
+        service.assignDepartmentLead(99L, 12L, null, false);
+
+        // then: 2팀 공석, 김인사는 인사관리자로 남고 소속은 최상위 연구소
+        assertThat(이팀.getLead()).isNull();
+        assertThat(인사팀장.getRoles()).containsExactly(Role.HR_ADMIN);
+        assertThat(인사팀장.getDepartment()).isSameAs(연구소);
+    }
+
+    // 교체로 맡은 부서를 모두 잃은 인사관리자도 같다(사원이면 그 부서에 남지만 인사관리자는 회사 소속).
+    @Test
+    void 교체로_맡은_부서를_모두_잃은_인사관리자는_소속이_최상위_부서로_간다() {
+        // given: 인사관리자 겸 2팀 팀장, 1팀 사원
+        Employee 인사팀장 = 직원(6L, "김인사", 이팀, Role.TEAM_LEAD);
+        인사팀장.changeCompanyRoles(java.util.List.of(Role.HR_ADMIN), 연구소);
+        Employee 사원 = 직원(2L, "박사원", 일팀, Role.EMPLOYEE);
+        when(departments.findById(12L)).thenReturn(Optional.of(이팀));
+        when(employees.findById(2L)).thenReturn(Optional.of(사원));
+
+        // when: 2팀 팀장을 박사원으로 교체
+        service.assignDepartmentLead(99L, 12L, 2L, true);
+
+        // then: 2팀 팀장은 박사원, 김인사는 인사관리자로 연구소 소속
+        assertThat(이팀.getLead()).isSameAs(사원);
+        assertThat(인사팀장.isTeamLead()).isFalse();
+        assertThat(인사팀장.getDepartment()).isSameAs(연구소);
+    }
+
     // 퇴사자는 결재를 할 수 없고, admin 은 팀장 줄을 두지 않는다(관리 전용 계정).
     @Test
     void 퇴사자와_관리_전용_계정은_팀장으로_고를_수_없다() {

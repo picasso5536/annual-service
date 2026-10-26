@@ -471,6 +471,9 @@ function EmployeeDialog({
   });
   // 팀장은 맡을 부서를 여러 개(맡은 부서 모두에 소속), 그 밖은 소속 부서 하나만 고른다(관리 전용 계정도 하나)
   const teamLead = !isSystem && form.roles.includes("TEAM_LEAD");
+  // 팀장을 겸하지 않는 인사관리자는 회사 전체 소속: 부서 칸은 최상위 부서로 고정(2026-10-26 사용자 결정, 서버도 같게 저장)
+  const hrOnly = !isSystem && form.roles.includes("HR_ADMIN") && !teamLead;
+  const topDepartment = departments.find((d) => d.depth === 0);
 
   const set = <K extends keyof EmployeeCreate>(k: K, v: EmployeeCreate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -506,7 +509,7 @@ function EmployeeDialog({
       const payload = {
         email: form.email,
         name: form.name,
-        departmentIds: form.departmentIds,
+        departmentIds: hrOnly && topDepartment ? [topDepartment.id] : form.departmentIds,
         position: form.position || undefined,
         phone: form.phone || undefined,
         hireDate: form.hireDate,
@@ -544,6 +547,8 @@ function EmployeeDialog({
     }
     if (teamLead) {
       lines.push(`맡을 부서: ${form.departmentIds.map((id) => departmentPath(id)).join(", ")}`);
+    } else if (hrOnly) {
+      lines.push(`소속: ${topDepartment?.name ?? "최상위 부서"} (인사관리자는 회사 전체 소속)`);
     }
     if (!isEdit) {
       lines.push("임시 비밀번호가 사용자 이메일로 발송됩니다.");
@@ -593,7 +598,13 @@ function EmployeeDialog({
           <Field id="employee-position" label="직급">
             <Input id="employee-position" value={form.position} onChange={(e) => set("position", e.target.value)} />
           </Field>
-          {!teamLead && (
+          {hrOnly && (
+            <Field id="employee-department" label="부서">
+              <Input id="employee-department" value={topDepartment?.name ?? "최상위 부서"} disabled />
+              <p className="text-xs text-muted-foreground">인사관리자는 회사 전체 소속입니다. 팀장을 겸하면 맡은 팀이 소속입니다.</p>
+            </Field>
+          )}
+          {!teamLead && !hrOnly && (
             <Field id="employee-department" label="부서">
               <Select
                 value={form.departmentIds[0] ? String(form.departmentIds[0]) : "none"}
@@ -639,8 +650,8 @@ function EmployeeDialog({
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
-              둘 다 고를 수 있고, 고르지 않으면 사원입니다. 인사관리자는 회사 전체 권한(최상위 부서)이고, 팀장은 아래에서
-              고른 부서를 맡습니다.
+              둘 다 고를 수 있고, 고르지 않으면 사원입니다. 인사관리자는 회사 전체 권한이고 소속도 최상위 부서입니다(팀장을
+              겸하면 맡은 팀). 팀장은 아래에서 고른 부서를 맡습니다.
             </p>
           )}
           <div className="flex flex-wrap gap-2" role="group" aria-label="권한">

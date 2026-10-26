@@ -119,7 +119,7 @@ public class EmployeeService {
         // 초기 비밀번호는 서버가 생성해 메일로만 전달(관리자는 값을 알 수 없음) → 첫 로그인 시 변경 강제
         String temporaryPassword = temporaryPasswordGenerator.generate();
 
-        List<Department> departments = resolveDepartments(req.departmentIds(), roles.contains(Role.TEAM_LEAD));
+        List<Department> departments = memberDepartments(req.departmentIds(), roles);
 
         Employee employee = Employee.builder()
                 .email(req.email())
@@ -167,8 +167,9 @@ public class EmployeeService {
             validateEmailUnique(req.email(), id);
         }
         // 관리 전용 계정은 팀장 줄을 두지 않는다(소속 부서 하나만)
-        List<Department> departments = resolveDepartments(req.departmentIds(),
-                !system && roles.contains(Role.TEAM_LEAD));
+        List<Department> departments = system
+                ? resolveDepartments(req.departmentIds(), false)
+                : memberDepartments(req.departmentIds(), roles);
         if (!system) {
             // 바꾸기 전에 막는다: 다른 팀장이 있는 부서를 고르면 아무것도 저장하지 않는다
             DepartmentLeadSync.checkSingleLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(),
@@ -356,6 +357,22 @@ public class EmployeeService {
     }
 
     // --- helpers ---
+
+    /**
+     * 저장할 소속 부서. 팀장을 겸하지 않는 인사관리자는 고른 부서와 상관없이 최상위 부서(회사)다(2026-10-26 사용자 결정:
+     * 인사관리자는 회사 전체 소속. 팀장을 겸하면 맡은 팀이 소속). 그 밖은 {@link #resolveDepartments}.
+     */
+    private List<Department> memberDepartments(List<Long> departmentIds, Set<Role> roles) {
+        if (isHrOnly(roles)) {
+            return List.of(rootDepartment());
+        }
+        return resolveDepartments(departmentIds, roles.contains(Role.TEAM_LEAD));
+    }
+
+    /** 팀장을 겸하지 않는 인사관리자 */
+    private static boolean isHrOnly(Set<Role> roles) {
+        return roles.contains(Role.HR_ADMIN) && !roles.contains(Role.TEAM_LEAD);
+    }
 
     /**
      * 소속 부서(고른 순서, 중복 제거). 팀장은 맡을 부서를 하나 이상, 그 밖은 하나까지 고른다

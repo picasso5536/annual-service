@@ -5,6 +5,7 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.notification.NotificationService;
 import java.util.Collection;
@@ -56,7 +57,8 @@ public class DepartmentLeadSync {
      */
     public void assign(Employee employee, Collection<Department> wanted, boolean replace) {
         checkSingleLead(employee, wanted, replace);
-        for (Department led : List.copyOf(employee.getLedDepartments())) {
+        List<Department> ledBefore = List.copyOf(employee.getLedDepartments());
+        for (Department led : ledBefore) {
             if (wanted.stream().noneMatch(d -> sameDepartment(d, led))) {
                 vacate(led, employee, "팀장 권한·맡을 부서 변경");
             }
@@ -73,13 +75,30 @@ public class DepartmentLeadSync {
                 recordAfterCommit("lead_assign", d.getId(), d.getName() + " 팀장 지정: " + employee.getName());
             }
         }
+        if (!ledBefore.isEmpty()) {
+            moveHrToTop(employee, ledBefore.get(0));
+        }
+    }
+
+    /**
+     * 팀장을 겸하지 않게 된 인사관리자는 소속을 최상위 부서(회사)로 옮긴다(2026-10-26 사용자 결정: 인사관리자는 회사 전체
+     * 소속, 팀장을 겸하면 맡은 팀이 소속). 부서 수정 창에서 공석으로 두거나 교체로 맡은 부서를 모두 잃을 때 쓴다.
+     * 사용자 관리 저장은 {@code EmployeeService.memberDepartments} 가 먼저 최상위로 정한다.
+     */
+    static void moveHrToTop(Employee employee, Department anyDepartment) {
+        if (!employee.holds(Role.HR_ADMIN) || employee.isTeamLead() || anyDepartment == null) {
+            return;
+        }
+        List<Department> chain = anyDepartment.selfAndAncestors();
+        employee.assignDepartment(chain.get(chain.size() - 1));
     }
 
     /**
      * 팀장 교체(2026-10-26 사용자 결정). 기존 팀장은 이 부서의 팀장 줄만 잃는다.
      * <ul>
      *   <li>다른 부서도 맡고 있으면 나머지 팀장 자리는 그대로, 대표 소속이 이 부서였으면 남은 맡은 부서 중 최상위에 가까운 곳으로</li>
-     *   <li>맡은 부서가 없어지면 팀장 권한이 빠지고(줄 없음 = 사원, 인사관리자 줄은 그대로) 소속은 이 부서에 그대로 남는다</li>
+     *   <li>맡은 부서가 없어지면 팀장 권한이 빠지고(줄 없음 = 사원, 인사관리자 줄은 그대로) 소속은 이 부서에 그대로 남는다.
+     *       인사관리자면 소속이 최상위 부서로 간다({@link #moveHrToTop})</li>
      * </ul>
      * 부서의 자동 승인은 팀장이 바뀔 때처럼 꺼진다({@link #changeLead}). 이벤트 로그에 "팀장 교체"를 남기고, 그 부서 팀원
      * (새·기존 팀장 포함)에게 앱 알림을 보낸다({@link #notifyMembers}).
@@ -91,6 +110,7 @@ public class DepartmentLeadSync {
         if (!remaining.isEmpty() && sameDepartment(previous.getDepartment(), department)) {
             previous.assignDepartment(EmployeeService.primaryDepartment(remaining));
         }
+        moveHrToTop(previous, department);
         String detail = department.getName() + " 팀장 교체: " + previous.getName() + " → " + next.getName()
                 + (remaining.isEmpty() ? " (" + previous.getName() + "님은 맡은 부서가 없어 팀장 권한이 빠졌습니다)" : "");
         recordAfterCommit("lead_replace", department.getId(), detail);

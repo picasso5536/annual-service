@@ -682,7 +682,7 @@ function leadChangeNotice(
   if (prev && prev.departmentIds.length <= 1) {
     lines.push(
       prev.roles.includes("HR_ADMIN")
-        ? `${prev.name}님은 맡은 부서가 없어 팀장 권한이 빠집니다(인사관리자 권한은 그대로).`
+        ? `${prev.name}님은 맡은 부서가 없어 팀장 권한이 빠집니다(인사관리자 권한은 그대로, 소속은 최상위 부서).`
         : `${prev.name}님은 맡은 부서가 없어 팀장 권한이 빠지고 ${deptName} 사원으로 남습니다.`,
     );
   }

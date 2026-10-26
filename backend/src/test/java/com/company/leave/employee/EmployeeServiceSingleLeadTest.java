@@ -149,21 +149,22 @@ class EmployeeServiceSingleLeadTest {
         assertThat(디자인팀.getLead()).isSameAs(사원);
     }
 
-    // 인사관리자는 계층상 팀장 권한을 포함하지만 회사 전체 권한이라 최상위 부서에 줄을 둔다. 팀장이 있는 부서의 직원도 될 수 있다.
+    // 인사관리자는 계층상 팀장 권한을 포함하지만 회사 전체 권한이라 최상위 부서에 줄을 둔다. 팀장이 있는 부서의 직원도 될 수 있고,
+    // 팀장을 겸하지 않으면 소속이 최상위 부서로 옮긴다(2026-10-26).
     @Test
     void 부서장이_있는_부서의_직원도_인사관리자로는_바꿀_수_있다() {
         // given: 개발팀 사원, 최상위 부서 MLsoft
         Employee 사원 = 직원(8L, "김인사", 개발팀, Role.EMPLOYEE);
         Department 회사 = 부서(1L, "MLsoft");
         when(employees.findById(8L)).thenReturn(Optional.of(사원));
-        when(departments.findById(3L)).thenReturn(Optional.of(개발팀));
         when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(회사));
 
         // when: 인사관리자로 수정
         service.update(99L, 8L, 수정("김인사", 3L, Role.HR_ADMIN));
 
-        // then: 바뀌고, 부서장은 그대로 이개발
+        // then: 바뀌고, 소속은 MLsoft, 개발팀 부서장은 그대로 이개발
         assertThat(사원.getRole()).isEqualTo(Role.HR_ADMIN);
+        assertThat(사원.getDepartment()).isSameAs(회사);
         assertThat(개발팀.getLead()).isSameAs(개발팀장);
     }
 
