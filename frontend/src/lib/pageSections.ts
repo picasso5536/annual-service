@@ -52,6 +52,11 @@ export const REPORT_TABS: PageSection[] = [
   { value: "status", label: "회사 현황" },
 ];
 
+/** 리포트 탭: 맡은 팀만 보는 팀장(limited)에게는 "회사 현황" 대신 "팀 현황"(2026-10-26 사용자 결정) */
+export function reportTabs(limited: boolean): PageSection[] {
+  return limited ? REPORT_TABS.map((t) => (t.value === "status" ? { ...t, label: "팀 현황" } : t)) : REPORT_TABS;
+}
+
 /** 개인 설정(/settings?tab=) */
 export const SETTINGS_TABS: PageSection[] = [
   { value: "profile", label: "기본 정보" },

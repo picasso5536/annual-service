@@ -15,6 +15,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.report.ReportScope;
 import com.company.leave.report.ReportScopeService;
 import com.company.leave.security.UserPrincipal;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -95,7 +96,7 @@ class DashboardControllerAccessTest {
         mvc.perform(get("/api/dashboard/admin")).andExpect(status().isForbidden());
         mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isForbidden());
         // then: 서비스는 불리지 않았다
-        verify(service, never()).admin(any());
+        verify(service, never()).admin(any(), any(), any());
         verify(service, never()).employeeUsage(any());
     }
 
@@ -108,7 +109,7 @@ class DashboardControllerAccessTest {
         mvc.perform(get("/api/dashboard/admin")).andExpect(status().isOk());
         mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isOk());
         // then: 7번의 범위로 서비스에 넘어갔다
-        verify(service).admin(팀장_범위);
+        verify(service).admin(팀장_범위, null, null);
         verify(service).employeeUsage(팀장_범위);
     }
 
@@ -123,8 +124,22 @@ class DashboardControllerAccessTest {
             mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isOk());
         }
         // then: 두 번 모두 전체 범위로 서비스까지 갔다
-        verify(service, times(2)).admin(ReportScope.ALL);
+        verify(service, times(2)).admin(ReportScope.ALL, null, null);
         verify(service, times(2)).employeeUsage(ReportScope.ALL);
+    }
+
+    // 그래프 기간(2026-10-26)은 "2025-07" 같은 달로 받는다. 형식이 틀리면 서비스까지 가지 않아야 한다.
+    @Test
+    void 그래프_기간은_연_월로_받아_서비스에_넘긴다() throws Exception {
+        // given: 7번 팀장으로 로그인
+        authenticate(Set.of(Role.TEAM_LEAD), 7L);
+        // when & then: 2025년 7월 ~ 2026년 6월은 200, 날짜 형식(2025-07-01)은 400
+        mvc.perform(get("/api/dashboard/admin").param("from", "2025-07").param("to", "2026-06"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/dashboard/admin").param("from", "2025-07-01")).andExpect(status().isBadRequest());
+        // then: 고른 달이 팀장 범위와 함께 넘어갔고, 틀린 형식은 불리지 않았다
+        verify(service).admin(팀장_범위, YearMonth.of(2025, 7), YearMonth.of(2026, 6));
+        verify(service, times(1)).admin(any(), any(), any());
     }
 
     // 주어진 역할 중 가장 높은 역할, 주어진 ID 의 직원으로 로그인 상태를 만든다(시스템 관리자면 시스템 계정)

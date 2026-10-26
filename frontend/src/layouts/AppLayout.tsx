@@ -38,6 +38,7 @@ import {
   REPORT_TABS,
   SETTINGS_TABS,
   TEAM_TABS,
+  reportTabs,
   sectionOf,
   type PageSection,
 } from "@/lib/pageSections";
@@ -353,10 +354,13 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
 function Breadcrumb() {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
+  const isManager = useAuthStore((s) => s.isManager);
   const item = NAV.find((n) => (n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`)));
   if (!item) return null;
   const page = PAGE_SECTIONS[item.to];
-  const section = page ? sectionOf(page.sections, params.get(page.param)) : null;
+  // 리포트는 맡은 팀만 보는 팀장(인사관리자 아님)이면 "팀 현황"(서버 리포트 범위와 같은 기준)
+  const sections = item.to === "/admin/reports" ? reportTabs(!isManager()) : page?.sections;
+  const section = page && sections ? sectionOf(sections, params.get(page.param)) : null;
   return (
     <nav aria-label="현재 위치" className="hidden min-w-0 shrink items-center gap-1.5 text-sm sm:flex">
       <item.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
