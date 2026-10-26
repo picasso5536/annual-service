@@ -675,6 +675,10 @@ function EmployeeDialog({
                     onChange={() => toggleDepartment(d.id)}
                   />
                   {d.name}
+                  {/* 지금 팀장(저장된 값). 다른 사람이 맡은 부서를 고르면 저장할 때 막힌다 */}
+                  <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">
+                    팀장 : {d.leadName ?? "공석"}
+                  </span>
                 </label>
               ))}
             </div>
