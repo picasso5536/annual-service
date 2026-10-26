@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.company.leave.audit.AuditService;
 import com.company.leave.common.exception.BusinessException;
@@ -13,6 +14,8 @@ import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.notification.NotificationService;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +42,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class DepartmentLeadSyncTest {
 
     @Mock private AuditService auditService;
+    @Mock private NotificationService notificationService;
+    @Mock private EmployeeRepository employeeRepository;
 
     private DepartmentLeadSync sync;
     private Department 연구소;
@@ -48,7 +53,7 @@ class DepartmentLeadSyncTest {
     /** 연구소 아래 개발팀·QA 를 둔다. */
     @BeforeEach
     void setUp() {
-        sync = new DepartmentLeadSync(auditService);
+        sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository);
         연구소 = 부서(10L, "연구소", null);
         개발팀 = 부서(11L, "개발팀", 연구소);
         qa = 부서(12L, "QA", 연구소);
@@ -178,6 +183,45 @@ class DepartmentLeadSyncTest {
     }
 
     // 여러 팀을 맡은 팀장은 교체된 부서만 빠진다. 대표 소속이 그 부서였으면 남은 맡은 부서로 옮겨야 "팀장 소속 = 맡은 팀"이 유지된다.
+    // 2026-10-26 사용자 결정: 팀장이 바뀌면 그 부서 팀원에게 앱 알림만 보낸다(메일 없음). 새·기존 팀장도 받는다.
+    @Test
+    void 교체하면_그_부서_팀원과_새_기존_팀장에게_앱_알림을_보낸다() {
+        // given: QA 팀장 김큐에이, QA 팀원 한팀원, 새 팀장 박새팀장
+        Employee 김큐에이 = 직원(2L, qa, Role.EMPLOYEE);
+        sync.assign(김큐에이, List.of(qa), false);
+        Employee 한팀원 = 직원(6L, qa, Role.EMPLOYEE);
+        Employee 박새팀장 = 직원(3L, 연구소, Role.EMPLOYEE);
+        when(employeeRepository.findIdsByDepartmentIdIn(List.of(12L))).thenReturn(List.of(2L, 6L));
+        when(employeeRepository.findAllById(List.of(2L, 6L))).thenReturn(List.of(김큐에이, 한팀원));
+
+        // when: 박새팀장에게 QA 를 교체로 맡긴다
+        sync.assign(박새팀장, List.of(qa), true);
+
+        // then: 세 사람에게 같은 "팀장 변경" 알림
+        String message = "QA 팀장이 직원2님에서 직원3님으로 바뀌었습니다. 이제 휴가 결재는 직원3님이 합니다.";
+        for (Long id : List.of(2L, 6L, 3L)) {
+            verify(notificationService).notify(id, "LEAD_CHANGED", "팀장 변경", message, null);
+        }
+    }
+
+    // 예전에는 퇴사·맡을 부서 빼기가 "사용자 퇴사 처리"·"사용자 정보 수정"으로만 남아 누가 어느 부서 팀장이었는지 몰랐다.
+    @Test
+    void 팀장_자리가_생기거나_비면_이벤트_로그에_부서와_이름을_남긴다() {
+        // given: 개발팀·QA 를 맡은 직원7
+        Employee 팀장 = 직원(7L, 개발팀, Role.EMPLOYEE);
+        sync.assign(팀장, List.of(개발팀, qa), false);
+
+        // when: QA 를 빼고, 그 뒤 퇴사
+        sync.assign(팀장, List.of(개발팀), false);
+        sync.vacateAll(팀장);
+
+        // then: 지정 두 줄, QA 는 맡을 부서 변경으로, 개발팀은 퇴사로 비움
+        verify(auditService).record("lead_assign", "departments", "11", "개발팀 팀장 지정: 직원7", true);
+        verify(auditService).record("lead_assign", "departments", "12", "QA 팀장 지정: 직원7", true);
+        verify(auditService).record("lead_vacate", "departments", "12", "QA 팀장 자리 비움: 직원7(팀장 권한·맡을 부서 변경)", true);
+        verify(auditService).record("lead_vacate", "departments", "11", "개발팀 팀장 자리 비움: 직원7(퇴사)", true);
+    }
+
     @Test
     void 여러_부서를_맡은_팀장은_교체된_부서만_빠지고_대표_소속은_남은_부서로_옮긴다() {
         // given: 개발팀이 대표 소속인 이개발이 개발팀·QA 팀장, 연구소 소속 최신임
@@ -255,6 +299,7 @@ class DepartmentLeadSyncTest {
         Employee 팀장 = 직원(7L, 개발팀, Role.EMPLOYEE);
         sync.assign(팀장, List.of(개발팀), false);
         개발팀.changeAutoApproval(true, true);
+        org.mockito.Mockito.clearInvocations(auditService); // 처음 지정할 때의 "팀장 지정" 기록은 빼고 본다
 
         // when: 같은 부서로 다시 저장하고, 같은 사람을 부서장으로 다시 지정
         sync.assign(팀장, List.of(개발팀), false);
