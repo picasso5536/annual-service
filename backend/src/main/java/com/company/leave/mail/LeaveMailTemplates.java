@@ -20,8 +20,9 @@ import java.util.List;
  * 첫 메일이 보내지지 않은 대화에 답장하면(예: 팀장이 없어 결재 요청이 인사관리자에게 감) 새 대화처럼 보일 뿐 문제는 없다.
  * 표의 수신자 줄은 받는 사람마다 따로 보낼 때 넣는다({@link Content#withRecipient}).
  *
- * <p>묶음 신청(떨어진 날짜를 한 번에 신청, {@link Batch})은 신청 건이 여럿이어도 대화는 묶음 하나에 둘이다. 신청 메일은
- * 묶음에 한 통이고, 건마다 나중에 오는 메일(승인·반려·취소 등)은 묶음 대화에 답장으로 붙는다. 표에는 그 건의 날짜만 나온다.
+ * <p>묶음 신청(떨어진 날짜를 한 번에 신청, {@link Batch})은 신청 건이 여럿이어도 대화는 묶음 하나에 둘이다. 신청 메일도
+ * 건마다 한 통인데, 첫 날짜 메일이 대화의 첫 메일이고 나머지 날짜 메일은 그 답장이다(2026-10-26 사용자 결정: 하나씩 신청할 때
+ * 앞 메일에 답장으로 다는 것과 같게). 건마다 나중에 오는 메일(승인·반려·취소 등)도 같은 대화에 답장이다. 표에는 그 건의 날짜만 나온다.
  */
 public final class LeaveMailTemplates {
 
@@ -335,23 +336,25 @@ public final class LeaveMailTemplates {
     }
 
     // --- 묶음 신청(떨어진 날짜를 한 번에 신청) ---
-    // 묶음 신청 한 번에 보내는 메일. info 는 이 메일이 담은 건들(날짜 목록·합계·건수), info.batch() 는 묶음 대화.
-    // 한 대화에 처음 보내는 메일(first)이 대화의 첫 메일이고, 같은 대화에 또 보내면(자동 승인이 일부만 된 드문 경우) 답장이다.
+    // 묶음 신청의 건 하나(info 는 그 건, info.batch() 는 묶음 대화)의 신청 메일. 묶음에서 처음 보내는 메일(first, 가장 이른 날짜)이
+    // 대화의 첫 메일이고, 나머지 날짜는 그 답장이다(2026-10-26 사용자 결정).
 
     /** 묶음 신청 접수: 신청자. */
     public static Mail batchSubmitted(Info info, String domain, String baseUrl, boolean first) {
-        Content content = content("휴가 신청 접수 안내",
-                List.of("휴가 신청 " + info.count() + "건이 접수되었습니다.",
-                        "결재는 건마다 따로 처리되며, 처리될 때마다 이 메일에 답장으로 안내됩니다."),
+        Content content = content("휴가 신청 접수 안내", first
+                        ? List.of("휴가 신청이 접수되었습니다.",
+                                "함께 신청한 다른 날짜는 이 메일에 답장으로 한 건씩 안내됩니다. 결재는 건마다 따로 처리됩니다.")
+                        : List.of("함께 신청한 휴가가 접수되었습니다.", "결재가 처리되면 이 대화에 답장으로 안내됩니다."),
                 null, info, List.of(), "결재 대기", MY_LEAVES, baseUrl, "/my-leaves");
         return threadMail(info, Thread.APPLICANT, domain, content, first);
     }
 
     /** 묶음 신청 결재 요청: 결재자. 결재함에는 건마다 따로 보인다. */
     public static Mail batchApprovalRequest(Info info, String domain, String baseUrl, boolean first) {
-        Content content = content("휴가 결재 요청",
-                List.of(info.applicantName() + "님이 휴가 " + info.count() + "건을 신청했습니다.",
-                        "결재함에서 건마다 결재를 부탁드립니다."),
+        Content content = content("휴가 결재 요청", first
+                        ? List.of(info.applicantName() + "님이 휴가를 신청했습니다.",
+                                "함께 신청한 다른 날짜는 이 메일에 답장으로 한 건씩 옵니다. 결재함에서 건마다 결재를 부탁드립니다.")
+                        : List.of(info.applicantName() + "님이 함께 신청한 휴가입니다.", "결재함에서 결재를 부탁드립니다."),
                 null, info, List.of(), "결재 대기", APPROVALS, baseUrl, "/approvals");
         return threadMail(info, Thread.APPROVER, domain, content, first);
     }
@@ -360,8 +363,7 @@ public final class LeaveMailTemplates {
     public static Mail batchAutoApproved(Info info, String domain, String baseUrl, Handler by, String setting,
                                          boolean first) {
         Content content = content("휴가 승인 안내",
-                List.of(info.applicantName() + "님의 휴가 " + info.count()
-                        + "건이 자동 승인 설정에 따라 신청과 함께 승인되었습니다.", DONE),
+                List.of(info.applicantName() + "님의 휴가가 자동 승인 설정에 따라 신청과 함께 승인되었습니다.", DONE),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 MY_LEAVES, baseUrl, "/my-leaves");
         return threadMail(info, Thread.APPLICANT, domain, content, first);
@@ -371,8 +373,7 @@ public final class LeaveMailTemplates {
     public static Mail batchAutoApprovedInfo(Info info, String domain, String baseUrl, Handler by, String setting,
                                              boolean first) {
         Content content = content("휴가 자동 승인 안내",
-                List.of(info.applicantName() + "님이 휴가 " + info.count()
-                                + "건을 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다.",
+                List.of(info.applicantName() + "님이 휴가를 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다.",
                         "따로 결재할 필요는 없습니다."),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 CALENDAR, baseUrl, "/calendar");

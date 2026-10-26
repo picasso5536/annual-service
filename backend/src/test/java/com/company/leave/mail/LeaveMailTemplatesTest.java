@@ -275,25 +275,32 @@ class LeaveMailTemplatesTest {
         return new Info(101L, 1_700_000_000_000L, "홍길동", "개발팀", "연차", period, amount, "가족 여행", 묶음, count);
     }
 
-    // 묶음 신청은 신청 메일을 한 통만 보내므로, 표에 어떤 날짜가 몇 건인지가 보여야 한다
+    // 2026-10-26 사용자 결정: 묶음 신청 메일은 날짜마다인데 첫 날짜 메일이 대화의 첫 메일, 나머지는 그 답장이다.
+    // 제목은 묶음 전체 날짜여야 메일 프로그램이 한 대화로 묶고, 표에는 그 건의 날짜만 나온다.
     @Test
-    void 묶음_신청_메일은_날짜_건수_합계_줄을_쓰고_묶음_대화의_첫_메일이다() {
-        // when: 두 건(10/10, 10/14) 묶음의 신청 접수 메일을 만든다
-        Mail mail = LeaveMailTemplates.batchSubmitted(묶음_정보("10/10, 10/14", "2일", 2), DOMAIN, BASE, true);
+    void 묶음_신청_메일은_첫_날짜가_대화의_첫_메일이고_나머지_날짜는_답장이다() {
+        // when: 10/10 건(첫 메일)과 10/14 건(답장)의 신청 접수 메일을 만든다
+        Mail root = LeaveMailTemplates.batchSubmitted(묶음_정보("2026-10-10", "1일", 1), DOMAIN, BASE, true);
+        Mail reply = LeaveMailTemplates.batchSubmitted(new Info(102L, 1_700_000_000_500L, "홍길동", "개발팀", "연차",
+                "2026-10-14", "1일", "가족 여행", 묶음, 1), DOMAIN, BASE, false);
 
-        // then: ID 는 "leave-batch-첫 신청 번호-시각", 제목은 묶음 날짜, 표에는 날짜·건수·합계 줄(휴가 기간 줄 없음)
-        assertThat(mail.messageId()).isEqualTo("<leave-batch-101-1700000000000.applicant@company.com>");
-        assertThat(mail.subject()).isEqualTo("[연차관리] 휴가 - 홍길동 연차 10/10, 10/14");
-        assertThat(mail.body()).contains("휴가 신청 2건이 접수되었습니다.")
-                .contains("날짜: 10/10, 10/14").contains("건수: 2건").contains("합계: 2일")
-                .doesNotContain("휴가 기간:");
+        // then: 첫 메일 ID 는 "leave-batch-첫 신청 번호-시각", 제목은 묶음 날짜, 다른 날짜가 답장으로 온다는 안내
+        assertThat(root.messageId()).isEqualTo("<leave-batch-101-1700000000000.applicant@company.com>");
+        assertThat(root.subject()).isEqualTo("[연차관리] 휴가 - 홍길동 연차 10/10, 10/14");
+        assertThat(root.body()).contains("휴가 신청이 접수되었습니다.").contains("이 메일에 답장으로 한 건씩")
+                .contains("휴가 기간: 2026-10-10 (1일)").doesNotContain("건수:");
+        // then: 둘째 날짜는 첫 메일에 답장, 제목 "RE: " + 묶음 제목, 표는 10/14
+        assertThat(reply.messageId()).isNull();
+        assertThat(reply.inReplyTo()).isEqualTo(root.messageId());
+        assertThat(reply.subject()).isEqualTo("RE: " + root.subject());
+        assertThat(reply.body()).contains("함께 신청한 휴가가 접수되었습니다.").contains("휴가 기간: 2026-10-14 (1일)");
     }
 
     // 승인은 건마다 나중에 오지만, 같은 묶음 대화에 붙어야 신청자가 한 대화에서 결과를 본다
     @Test
     void 묶음에_속한_건의_승인_메일은_묶음_대화에_답장하고_표에는_그_건의_날짜만_쓴다() {
-        // given: 묶음 대화의 신청 접수 메일
-        Mail root = LeaveMailTemplates.batchSubmitted(묶음_정보("10/10, 10/14", "2일", 2), DOMAIN, BASE, true);
+        // given: 묶음 대화의 첫 메일(10/10 건 신청 접수)
+        Mail root = LeaveMailTemplates.batchSubmitted(묶음_정보("2026-10-10", "1일", 1), DOMAIN, BASE, true);
 
         // when: 그중 10/14 건(102번)의 팀장 승인 메일을 만든다
         Info 둘째 = new Info(102L, 1_700_000_000_500L, "홍길동", "개발팀", "연차", "2026-10-14", "1일", "가족 여행",

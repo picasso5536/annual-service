@@ -40,8 +40,9 @@ import org.springframework.stereotype.Component;
  * <p>승인·직접 등록·강제 취소·취소 요청 승인 결과는 담당 팀장이 아닌 사람이 처리하면 신청자에게 한 통을 보내며
  * 담당 팀장을 참조(CC)로 건다. 담당 팀장 본인이 처리했거나 담당 팀장이 없으면 신청자에게만 간다(lead == null).
  * 앱 알림은 지금처럼 신청자·팀장에게 따로 간다.
- * <p>묶음 신청(떨어진 날짜를 한 번에 신청)은 알림은 건마다, 신청 메일은 묶음 한 통({@link BatchMail})이고, 건마다 나중에
- * 오는 메일은 묶음 대화에 답장으로 붙는다(신청 건의 batch_root_id 로 묶음의 다른 건을 읽어 제목·Message-ID 를 맞춘다).
+ * <p>묶음 신청(떨어진 날짜를 한 번에 신청)은 알림도 메일도 건마다다. 신청 메일은 첫 날짜 메일이 묶음 대화의 첫 메일이고 나머지
+ * 날짜는 그 답장이다({@link BatchMail}). 건마다 나중에 오는 메일도 묶음 대화에 답장으로 붙는다(신청 건의 batch_root_id 로
+ * 묶음의 다른 건을 읽어 제목·Message-ID 를 맞춘다).
  */
 @Component
 public class LeaveMessenger {
@@ -77,7 +78,8 @@ public class LeaveMessenger {
 
     /**
      * 묶음 신청(떨어진 날짜를 한 번에 신청) 한 번의 메일 모음. 앱 알림은 건마다 바로 보내고, 메일은 여기 모았다가
-     * {@link #sendBatch} 에서 신청자·결재자에게 묶음 한 통씩 보낸다(2026-10-23 사용자 답변). 결재함에는 건마다 따로 보인다.
+     * {@link #sendBatch} 에서 건마다 보낸다: 첫 날짜가 대화의 첫 메일, 나머지는 그 답장(2026-10-26 사용자 결정, 그 전에는
+     * 묶음 한 통). 묶음을 다 저장해 묶음 대화의 제목(모든 날짜)이 정해진 뒤 보내야 해서 모은다.
      */
     public static final class BatchMail {
         private Long rootId;
@@ -120,9 +122,9 @@ public class LeaveMessenger {
     }
 
     /**
-     * 묶음 신청의 메일을 보낸다: 결재 대기 건은 신청자에게 접수 안내·결재자에게 결재 요청 한 통씩, 자동 승인된 건은 신청자에게
-     * 승인 안내·결재자에게 자동 승인 안내·참조 안내 한 통씩. 보통은 둘 중 하나뿐이다(자동 승인은 묶음 전체에 같은 설정이 걸린다).
-     * 둘 다 있으면(승인 검사에 일부만 걸린 드문 경우) 대화마다 앞 메일이 첫 메일, 뒤 메일은 그 답장이다.
+     * 묶음 신청의 메일을 날짜순으로 건마다 보낸다: 결재 대기 건은 신청자에게 접수 안내·결재자에게 결재 요청, 자동 승인된 건은
+     * 신청자에게 승인 안내·결재자에게 자동 승인 안내. 대화마다 가장 이른 날짜 메일이 첫 메일이고 나머지는 그 답장이다
+     * (2026-10-26 사용자 결정). 참조 안내는 대화와 따로 가는 새 메일이라 건마다 보내지 않고 자동 승인된 건을 모아 한 통이다.
      */
     public void sendBatch(BatchMail batch) {
         List<LeaveRequest> all = new ArrayList<>(batch.submitted);
@@ -134,21 +136,24 @@ public class LeaveMessenger {
         LeaveMailTemplates.Batch thread = batchOf(all);
         Employee applicant = all.get(0).getEmployee();
         boolean first = true;
-        if (!batch.submitted.isEmpty()) {
-            Info info = batchInfo(batch.submitted, thread);
-            mailWithLeadCc(applicant, null, LeaveMailTemplates.batchSubmitted(info, domain(), baseUrl(), true));
-            mailEach(batch.approvers, e -> LeaveMailTemplates.batchApprovalRequest(info, domain(), baseUrl(), true));
+        for (LeaveRequest r : all) {
+            Info info = info(r, thread, period(r), amount(r), 1);
+            boolean root = first;
+            if (batch.autoApproved.contains(r)) {
+                mailWithLeadCc(applicant, null,
+                        LeaveMailTemplates.batchAutoApproved(info, domain(), baseUrl(), batch.by, batch.setting, root));
+                mailEach(batch.approvers, e -> LeaveMailTemplates.batchAutoApprovedInfo(info, domain(), baseUrl(),
+                        batch.by, batch.setting, root));
+            } else {
+                mailWithLeadCc(applicant, null, LeaveMailTemplates.batchSubmitted(info, domain(), baseUrl(), root));
+                mailEach(batch.approvers, e -> LeaveMailTemplates.batchApprovalRequest(info, domain(), baseUrl(), root));
+            }
             first = false;
         }
         if (!batch.autoApproved.isEmpty()) {
-            Info info = batchInfo(batch.autoApproved, thread);
-            mailWithLeadCc(applicant, null,
-                    LeaveMailTemplates.batchAutoApproved(info, domain(), baseUrl(), batch.by, batch.setting, first));
-            boolean approverFirst = first;
-            mailEach(batch.approvers, e -> LeaveMailTemplates.batchAutoApprovedInfo(info, domain(), baseUrl(),
-                    batch.by, batch.setting, approverFirst));
             Employee decider = deciderOf(batch.approvers);
-            ccNotice(batch.autoApproved.get(0), info, CcEvent.APPROVED, decider, decider, batch.by, batch.setting);
+            ccNotice(batch.autoApproved.get(0), batchInfo(batch.autoApproved, thread), CcEvent.APPROVED, decider,
+                    decider, batch.by, batch.setting);
         }
     }
 

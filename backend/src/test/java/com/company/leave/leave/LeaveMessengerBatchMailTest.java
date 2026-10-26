@@ -33,11 +33,12 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 묶음 신청(떨어진 날짜를 한 번에 신청)의 메일: 신청 메일은 묶음 한 통, 건마다 나중에 오는 메일은 그 묶음 대화에 답장.
- * 앱 알림·결재는 건마다 따로다. 신청 건의 batch_root_id 로 묶음의 다른 건을 읽어 제목·Message-ID 를 맞춘다(V23).
+ * 묶음 신청(떨어진 날짜를 한 번에 신청)의 메일: 신청 메일도 건마다 한 통인데 첫 날짜 메일이 묶음 대화의 첫 메일이고 나머지 날짜는
+ * 그 답장이다. 건마다 나중에 오는 메일도 그 묶음 대화에 답장. 앱 알림·결재는 건마다 따로다.
+ * 신청 건의 batch_root_id 로 묶음의 다른 건을 읽어 제목·Message-ID 를 맞춘다(V23).
  *
- * <p>규칙 출처: 2026-10-23 사용자 답변(묶음 신청 메일 1통, "날짜 | 10/10, 10/14", "건수 | 2건", 승인되는 순서대로 묶음 메일의
- * 답장, 자동 승인이면 승인 메일도 1통), policy-overview 6장, developer-guide 12장.
+ * <p>규칙 출처: 2026-10-23 사용자 답변(승인되는 순서대로 묶음 메일의 답장), 2026-10-26 사용자 결정(묶음 한 통 대신 첫 날짜 메일 +
+ * 나머지 날짜는 답장: 하나씩 신청하면 앞 메일에 답장으로 다는 것과 같게), policy-overview 6장, developer-guide 12장.
  * 등장인물: 신청자(1), 팀장(2), 참조로 받는 동료(4). 묶음은 2026-11-03(101번, 첫 신청)과 2026-11-05(102번).
  */
 @DisplayName("묶음 신청 메일")
@@ -72,9 +73,10 @@ class LeaveMessengerBatchMailTest {
         lenient().when(mailCc.recipientsFor(any(), any())).thenReturn(new MailCcService.Recipients(List.of(동료), true));
     }
 
-    // 사용자 답변의 핵심: 날짜 두 개를 한 번에 신청하면 신청 메일이 두 통이 아니라 한 통이고, 결재함·알림은 건마다다.
+    // 2026-10-26 사용자 결정의 핵심: 날짜 두 개를 한 번에 신청하면 날짜마다 메일이 가되, 둘째 날짜 메일은 첫 날짜 메일의 답장이라
+    // 메일함에서 한 대화로 보인다. 결재함·알림은 건마다다.
     @Test
-    void 결재_대기_묶음은_신청자와_결재자에게_한_통씩_보내고_알림은_건마다다() {
+    void 결재_대기_묶음은_첫_날짜_메일에_나머지_날짜가_답장으로_붙는다() {
         // given: 두 건이 결재 대기로 접수됨(메일은 모아 둠)
         LeaveMessenger.BatchMail batch = new LeaveMessenger.BatchMail();
         messenger.submitted(첫째, List.of(팀장), "팀장 승인", batch);
@@ -83,15 +85,24 @@ class LeaveMessengerBatchMailTest {
         // when: 묶음 메일을 보낸다
         messenger.sendBatch(batch);
 
-        // then: 신청자 접수 한 통·팀장 결재 요청 한 통(각 묶음 대화의 첫 메일, 날짜 두 개·2건), 알림은 사람마다 두 건
+        // then: 11/3 건은 신청자·팀장 대화의 첫 메일(제목은 묶음 전체 날짜, 표는 그 건의 날짜)
         List<LeaveMail> mails = 휴가_메일();
-        assertThat(mails).hasSize(2);
+        assertThat(mails).hasSize(4);
         assertThat(mails.get(0).to()).containsExactly("e1@company.com");
         assertThat(mails.get(0).messageId()).isEqualTo(신청자_대화);
         assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 휴가 - 신청자 연차 11/3, 11/5");
-        assertThat(mails.get(0).text()).contains("날짜: 11/3, 11/5").contains("건수: 2건").contains("합계: 2일");
+        assertThat(mails.get(0).text()).contains("휴가 기간: 2026-11-03 (1일)").doesNotContain("건수:");
         assertThat(mails.get(1).to()).containsExactly("e2@company.com");
         assertThat(mails.get(1).messageId()).isEqualTo(결재자_대화);
+        // then: 11/5 건은 각 대화의 답장("RE: " 같은 제목), 표에는 11/5 만
+        assertThat(mails.get(2).to()).containsExactly("e1@company.com");
+        assertThat(mails.get(2).messageId()).isNull();
+        assertThat(mails.get(2).inReplyTo()).isEqualTo(신청자_대화);
+        assertThat(mails.get(2).subject()).isEqualTo("RE: [연차관리] 휴가 - 신청자 연차 11/3, 11/5");
+        assertThat(mails.get(2).text()).contains("휴가 기간: 2026-11-05 (1일)");
+        assertThat(mails.get(3).to()).containsExactly("e2@company.com");
+        assertThat(mails.get(3).inReplyTo()).isEqualTo(결재자_대화);
+        // then: 알림은 사람마다 두 건
         verify(notifications, times(2)).notify(eq(1L), eq("LEAVE_SUBMITTED"), any(), any(), any());
         verify(notifications, times(2)).notify(eq(2L), eq("LEAVE_REQUESTED"), any(), any(), any());
     }
@@ -124,9 +135,10 @@ class LeaveMessengerBatchMailTest {
         assertThat(mails.get(1).inReplyTo()).isEqualTo(결재자_대화);
     }
 
-    // 자동 승인이면 한 번에 승인되므로 승인 메일도 묶음 한 통이다. 동료에게 가는 참조 안내도 건마다가 아니라 한 통이다.
+    // 자동 승인 묶음도 승인 메일은 날짜마다이고 둘째부터는 답장이다. 동료에게 가는 참조 안내는 대화와 따로 가는 새 메일이라
+    // 날짜마다 보내면 메일함에 흩어지므로 한 통으로 모은다.
     @Test
-    void 자동_승인_묶음은_승인_메일과_참조_안내를_한_통씩_보낸다() {
+    void 자동_승인_묶음은_승인_메일이_답장으로_이어지고_참조_안내는_한_통이다() {
         // given: 두 건이 팀장 설정으로 자동 승인됨(메일은 모아 둠)
         LeaveMessenger.BatchMail batch = new LeaveMessenger.BatchMail();
         messenger.autoApproved(첫째, LeaveMessenger.handler(팀장), "팀장 팀장 설정", List.of(팀장), batch, true);
@@ -135,16 +147,17 @@ class LeaveMessengerBatchMailTest {
         // when: 묶음 메일을 보낸다
         messenger.sendBatch(batch);
 
-        // then: 신청자 승인 안내·팀장 자동 승인 안내 한 통씩(각 대화의 첫 메일), 동료 참조 안내 한 통(2건)
+        // then: 11/3 승인 안내가 각 대화의 첫 메일, 11/5 는 답장, 동료 참조 안내는 한 통(2건)
         List<LeaveMail> mails = 휴가_메일();
-        assertThat(mails).hasSize(2);
-        assertThat(mails.get(0).messageId()).isEqualTo(신청자_대화);
-        assertThat(mails.get(0).text()).contains("휴가 2건이 자동 승인 설정에 따라").contains("건수: 2건");
-        assertThat(mails.get(1).messageId()).isEqualTo(결재자_대화);
+        assertThat(mails).extracting(LeaveMail::messageId).containsExactly(신청자_대화, 결재자_대화, null, null);
+        assertThat(mails.get(0).text()).contains("자동 승인 설정에 따라").contains("휴가 기간: 2026-11-03 (1일)");
+        assertThat(mails.get(2).inReplyTo()).isEqualTo(신청자_대화);
+        assertThat(mails.get(2).text()).contains("휴가 기간: 2026-11-05 (1일)");
+        assertThat(mails.get(3).inReplyTo()).isEqualTo(결재자_대화);
         assertThat(참조_메일()).singleElement().satisfies(m -> assertThat(m.text()).contains("건수: 2건"));
     }
 
-    // 승인 검사에 일부만 걸린 드문 경우: 같은 대화에 두 통이 가므로 뒤 메일은 답장이어야 한다(Message-ID 중복 방지).
+    // 승인 검사에 일부만 걸린 드문 경우: 첫 날짜는 접수, 둘째 날짜는 승인 메일인데 둘째는 답장이어야 한다(Message-ID 중복 방지).
     @Test
     void 일부만_자동_승인되면_접수_메일이_첫_메일이고_승인_메일은_답장이다() {
         // given: 첫째는 결재 대기, 둘째는 자동 승인

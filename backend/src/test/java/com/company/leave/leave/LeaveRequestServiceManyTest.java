@@ -189,20 +189,22 @@ class LeaveRequestServiceManyTest {
         assertThat(requests.values()).allMatch(r -> r.getStatus() == LeaveRequestStatus.PENDING);
     }
 
-    // 떨어진 날짜를 한 번에 신청하면 신청 메일은 묶음 한 통이다(2026-10-23 사용자 답변). 앱 알림·결재는 지금처럼 건마다다.
-    // 나중에 건마다 오는 승인 메일이 묶음 메일에 답장으로 붙도록, 건마다 묶음의 첫 신청 ID 를 남긴다.
+    // 떨어진 날짜를 한 번에 신청하면 신청 메일은 날짜마다인데 첫 날짜 메일에 나머지가 답장으로 붙는다(2026-10-26 사용자 결정).
+    // 앱 알림·결재는 지금처럼 건마다다. 나중에 건마다 오는 승인 메일도 같은 대화에 붙도록, 건마다 묶음의 첫 신청 ID 를 남긴다.
     @Test
-    void 떨어진_묶음_신청은_신청_메일을_한_통만_보내고_건마다_묶음을_남긴다() {
+    void 떨어진_묶음_신청은_첫_날짜_메일에_나머지를_답장으로_보내고_건마다_묶음을_남긴다() {
         // when: 월, 목 두 묶음으로 연차 신청
         service.createMany(10L, 신청(ANNUAL_ID, 묶음(월, 월), 묶음(목, 목)));
 
-        // then: 두 건 모두 첫 신청(1000번)의 묶음, 신청자 메일은 한 통(날짜 두 개·2건), 접수 알림은 건마다
+        // then: 두 건 모두 첫 신청(1000번)의 묶음, 신청자 메일은 월요일 건(첫 메일)과 목요일 건(답장), 접수 알림은 건마다
         assertThat(requests.values()).extracting(LeaveRequest::getBatchRootId).containsExactly(1000L, 1000L);
         List<LeaveMail> mails = 휴가_메일();
-        assertThat(mails).hasSize(1);
-        assertThat(mails.get(0).to()).containsExactly("user@company.com");
+        assertThat(mails).hasSize(2);
+        assertThat(mails).allSatisfy(m -> assertThat(m.to()).containsExactly("user@company.com"));
         assertThat(mails.get(0).subject()).endsWith(표시(월) + ", " + 표시(목));
-        assertThat(mails.get(0).text()).contains("건수: 2건").contains("합계: 2일");
+        assertThat(mails.get(0).text()).contains("휴가 기간: " + 월).doesNotContain("건수:");
+        assertThat(mails.get(1).inReplyTo()).isEqualTo(mails.get(0).messageId());
+        assertThat(mails.get(1).text()).contains("휴가 기간: " + 목);
         verify(notificationService, times(2)).notify(eq(10L), eq("LEAVE_SUBMITTED"), any(), any(), any());
     }
 
