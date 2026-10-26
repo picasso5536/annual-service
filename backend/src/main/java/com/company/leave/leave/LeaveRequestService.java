@@ -1452,12 +1452,13 @@ public class LeaveRequestService {
      * 처리된다. 승인과 같이 그 직원 잠금(L5)을 먼저 잡고, 한 트랜잭션에서 다른 직원을 잠그지 않는다(서로 기다리지 않게).
      * 잠근 뒤 상태와 적용 설정을 다시 본다: 그 사이 처리됐거나 이 스위치를 따르지 않으면(부서 이동 등) 건너뛴다.
      * <ul>
-     *   <li>신청 스위치: 시작일이 오늘 전이면 승인하지 않고 자동 취소({@link #expirePending}). 그 밖은 신규 신청의 자동 승인과
-     *       같이 처리하고, 승인 검사에 걸리면 결재 대기로 남기고 사유를 돌려준다(결재 요청은 신청 때 이미 갔다)</li>
+     *   <li>신청 스위치: 신규 신청의 자동 승인과 같이 처리하고, 승인 검사에 걸리면 결재 대기로 남기고 사유를 돌려준다(결재
+     *       요청은 신청 때 이미 갔다). 시작일이 지난 결재 대기도 승인한다: 팀장이 결재함에서 직접 승인할 수 있는 것과 같게
+     *       (2026-10-26 사용자 결정, 예전에는 자동 취소했다). 켜기 전에 화면이 처리될 건을 보여 준다({@link #waitingFor})</li>
      *   <li>취소 스위치: 시작 전 휴가의 취소 요청만 확정 취소. 이미 시작한 휴가(시작일 ≤ 오늘)의 취소 요청은 사람이 처리하도록
      *       남긴다(2026-10-20 사용자 결정. 본인 취소의 자동 승인도 시작 전만 된다)</li>
      * </ul>
-     * 새 신청은 오늘 이전 날짜를 받지 않으므로({@link #validateDateRange}) 날짜가 지난 신청을 자동 승인하는 길은 없다.
+     * 새 신청은 오늘 이전 날짜를 받지 않으므로({@link #validateDateRange}) 날짜가 지난 신청이 자동 승인되는 길은 켤 때 처리뿐이다.
      */
     @Transactional
     public PendingResult autoApprovePending(Long requestId, AutoApprovalScope scope) {
@@ -1471,7 +1472,22 @@ public class LeaveRequestService {
         if (!on || !auto.belongsTo(scope)) {
             return new PendingResult(PendingOutcome.SKIPPED, null);
         }
-        return processWaiting(request, auto);
+        return processWaiting(request, auto, false);
+    }
+
+    /**
+     * 스위치를 켜면 처리될 결재(화면이 켜기 전에 "누구의 휴가가 승인되는지" 보여 주는 데 쓴다, 2026-10-26 사용자 요청).
+     * {@link #autoApprovePending} 과 같은 기준이다: 이 스위치를 따르는 결재 대기 신청 전부(승인 검사에 걸리면 남는다),
+     * 취소 스위치면 시작 전 휴가의 취소 요청만. 신청한 순서.
+     */
+    @Transactional(readOnly = true)
+    public List<LeaveRequest> waitingFor(AutoApprovalScope scope) {
+        LocalDate today = LocalDate.now(clock);
+        return pendingIdsFor(scope).stream()
+                .map(this::getRequest)
+                .filter(r -> autoApprovalOf(r.getEmployee()).belongsTo(scope))
+                .filter(r -> scope.kind() == AutoApprovalKind.REQUESTS || r.getStartDate().isAfter(today))
+                .toList();
     }
 
     /**
@@ -1479,7 +1495,7 @@ public class LeaveRequestService {
      * 적용 설정을 확인한 뒤 부른다. 이미 시작한 휴가의 취소 요청은 팀원 것이면 결재자가 직접 처리하도록 남기고, 본인 결재
      * ({@link AutoApproval#own})면 어차피 본인이 결재하므로 확정한다(2026-10-21 사용자 결정).
      */
-    private PendingResult processWaiting(LeaveRequest request, AutoApproval auto) {
+    private PendingResult processWaiting(LeaveRequest request, AutoApproval auto, boolean expirePast) {
         LocalDate today = LocalDate.now(clock);
         if (request.getStatus() == LeaveRequestStatus.CANCEL_REQUESTED) {
             if (!auto.own() && !request.getStartDate().isAfter(today)) {
@@ -1488,7 +1504,7 @@ public class LeaveRequestService {
             autoApproveCancel(request, request.getCancelReason(), auto);
             return new PendingResult(PendingOutcome.APPROVED, null);
         }
-        if (request.getStartDate().isBefore(today)) {
+        if (expirePast && request.getStartDate().isBefore(today)) {
             expirePending(request, auto);
             return new PendingResult(PendingOutcome.EXPIRED, null);
         }
@@ -1529,7 +1545,7 @@ public class LeaveRequestService {
         if (!auto.own()) {
             return new PendingResult(PendingOutcome.SKIPPED, null);
         }
-        return processWaiting(request, auto);
+        return processWaiting(request, auto, true);
     }
 
     /** @param reason 결재 대기로 남은 건의 사유("홍길동 2026-11-03: 승인 시점 잔여 연차가 부족합니다 …"), 그 외 null */

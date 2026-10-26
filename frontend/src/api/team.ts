@@ -7,9 +7,23 @@ export interface AutoApprovalSwitches {
   cancellations: boolean;
 }
 
+/** 스위치를 켜면 처리될 결재 한 건 */
+export interface WaitingApproval {
+  requestId: number;
+  employeeName: string;
+  leaveTypeName: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+}
+
 export interface DepartmentAutoApproval extends AutoApprovalSwitches {
   departmentId: number;
   departmentName: string;
+  /** 신청 스위치를 켜면 처리될 결재 대기(날짜가 지난 것 포함, 승인 검사에 걸리면 남음). 켜져 있으면 빈 목록 */
+  waitingRequests: WaitingApproval[];
+  /** 취소 스위치를 켜면 확정될 취소 요청(시작 전 휴가만). 켜져 있으면 빈 목록 */
+  waitingCancellations: WaitingApproval[];
 }
 
 /**

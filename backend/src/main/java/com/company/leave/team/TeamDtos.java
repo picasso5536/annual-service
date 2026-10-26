@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /** "팀" 메뉴: 팀원 현황과 자동 승인 설정. */
@@ -13,9 +14,20 @@ public final class TeamDtos {
     private TeamDtos() {
     }
 
-    /** 맡은 부서 하나의 자동 승인 설정(그 부서 팀장이 결재하는 팀원 신청에 적용). */
+    /**
+     * 맡은 부서 하나의 자동 승인 설정(그 부서 팀장이 결재하는 팀원 신청에 적용).
+     *
+     * @param waitingRequests      신청 스위치를 켜면 처리될 결재 대기 신청(날짜가 지난 것 포함, 승인 검사에 걸리면 남음)
+     * @param waitingCancellations 취소 스위치를 켜면 확정될 취소 요청(시작 전 휴가만)
+     */
     public record DepartmentSetting(Long departmentId, String departmentName, boolean requests,
-                                    boolean cancellations) {
+                                    boolean cancellations, List<Waiting> waitingRequests,
+                                    List<Waiting> waitingCancellations) {
+    }
+
+    /** 켜면 처리될 결재 한 건: 화면의 "홍길동 · 연차 · 2026-10-19 (1일)" */
+    public record Waiting(Long requestId, String employeeName, String leaveTypeName, LocalDate startDate,
+                          LocalDate endDate, BigDecimal days) {
     }
 
     /**
