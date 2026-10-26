@@ -3,6 +3,7 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -211,6 +212,28 @@ class EmployeeServiceRoleTest {
         // then: 이름은 바뀌고 권한은 그대로
         assertThat(hr.getName()).isEqualTo("수정");
         assertThat(hr.getRole()).isEqualTo(Role.HR_ADMIN);
+    }
+
+    // 권한 종류가 그대로면 본인 수정이다(2026-10-26 사용자 요청: 인사관리자 겸 팀장이 자기 맡을 부서를 바꾼다).
+    // 화면이 본인의 맡을 부서 체크까지 잠가서 바꿀 길이 없었다. 서버는 권한 종류만 본다.
+    @Test
+    void 팀장을_겸한_인사관리자는_본인의_맡을_부서를_바꿀_수_있다() {
+        // given: 인사관리자 본인이 1팀 팀장을 겸한다. 2팀은 팀장 없음
+        Department 일팀 = department(2L, "1팀");
+        Department 이팀 = department(3L, "2팀");
+        일팀.assignLead(hr);
+        when(employees.findById(hr.getId())).thenReturn(Optional.of(hr));
+        lenient().when(departments.findById(2L)).thenReturn(Optional.of(일팀));
+        when(departments.findById(3L)).thenReturn(Optional.of(이팀));
+        lenient().when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(department(1L, "MLsoft")));
+
+        // when: 같은 권한(인사관리자 + 팀장)으로 맡을 부서만 2팀으로
+        service.update(hr.getId(), hr.getId(), new EmployeeRequests.Update("changed@company.com", "수정", List.of(3L),
+                null, null, LocalDate.of(2024, 1, 1), List.of(Role.HR_ADMIN, Role.TEAM_LEAD)));
+
+        // then: 맡은 부서는 2팀만, 권한은 그대로(인사관리자 + 팀장)
+        assertThat(hr.getLedDepartments()).extracting(Department::getName).containsExactly("2팀");
+        assertThat(hr.getRoles()).containsExactlyInAnyOrder(Role.HR_ADMIN, Role.TEAM_LEAD);
     }
 
     // 오류 분석 BUG-L13: 예전 주소로 간 링크가 30분 동안 살아 있으면, 그 주소를 가진 다른 사람이 비밀번호를 바꿀 수 있었다.

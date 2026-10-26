@@ -611,7 +611,9 @@ function EmployeeDialog({
           {isSystem ? (
             <p className="text-xs text-muted-foreground">관리 전용 계정의 권한(시스템 관리자)은 바꿀 수 없습니다.</p>
           ) : isSelf ? (
-            <p className="text-xs text-muted-foreground">본인의 권한은 바꿀 수 없습니다. 다른 관리자에게 요청하세요.</p>
+            <p className="text-xs text-muted-foreground">
+              본인의 권한은 바꿀 수 없습니다. 다른 관리자에게 요청하세요. 팀장이면 맡을 부서는 바꿀 수 있습니다.
+            </p>
           ) : (
             <p className="text-xs text-muted-foreground">
               둘 다 고를 수 있고, 고르지 않으면 사원입니다. 인사관리자는 회사 전체 권한(최상위 부서)이고, 팀장은 아래에서
@@ -668,7 +670,6 @@ function EmployeeDialog({
                     type="checkbox"
                     className="h-4 w-4"
                     checked={form.departmentIds.includes(d.id)}
-                    disabled={isSelf}
                     onChange={() => toggleDepartment(d.id)}
                   />
                   {d.name}
