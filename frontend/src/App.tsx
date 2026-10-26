@@ -19,6 +19,7 @@ import TeamPage from "@/features/team/TeamPage";
 import CalendarPage from "@/features/calendar/CalendarPage";
 import DashboardPage from "@/features/dashboard/DashboardPage";
 import ReportsPage from "@/features/report/ReportsPage";
+import AwardsPage from "@/features/award/AwardsPage";
 import AuditLogPage from "@/features/audit/AuditLogPage";
 import MaintenanceOverlay from "@/components/MaintenanceOverlay";
 import UnsavedChangesGuard from "@/components/UnsavedChangesGuard";
@@ -72,6 +73,7 @@ export default function App() {
             <Route path="admin/departments" element={<DepartmentPage />} />
             <Route path="admin/policy" element={<PolicyPage />} />
             <Route path="admin/audit" element={<AuditLogPage />} />
+            <Route path="admin/awards" element={<AwardsPage />} />
           </Route>
         </Route>
 

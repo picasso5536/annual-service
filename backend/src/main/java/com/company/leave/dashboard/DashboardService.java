@@ -105,8 +105,10 @@ public class DashboardService {
                 .map(LeaveBalance::getUsed).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalCarried = balances.stream()
                 .map(LeaveBalance::getCarriedOver).reduce(BigDecimal.ZERO, BigDecimal::add);
-        // 쓸 수 있던 연차 = 부여 + carriedOver(당겨쓴 연차 차감, 0 이하). 새 기간에서 갚은 몫은 그 기간에 쓸 수 없다
-        BigDecimal usable = totalGranted.add(totalCarried);
+        BigDecimal totalAwarded = balances.stream()
+                .map(LeaveBalance::getAwarded).reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 쓸 수 있던 연차 = 부여 + 포상 + carriedOver(당겨쓴 연차 차감, 0 이하). 새 기간에서 갚은 몫은 그 기간에 쓸 수 없다
+        BigDecimal usable = totalGranted.add(totalAwarded).add(totalCarried);
         double usageRate = usable.signum() > 0
                 ? totalUsed.divide(usable, 4, RoundingMode.HALF_UP).doubleValue() * 100 : 0;
 
@@ -119,7 +121,7 @@ public class DashboardService {
         List<DashboardDtos.DepartmentUsage> byDept = departmentUsage(shares);
 
         return new DashboardDtos.AdminDashboard(totalEmployees, onLeaveToday, pending,
-                totalGranted, totalUsed, totalCarried, rate(usageRate), monthly, byDept);
+                totalGranted, totalAwarded, totalUsed, totalCarried, rate(usageRate), monthly, byDept);
     }
 
     /**
@@ -139,13 +141,13 @@ public class DashboardService {
                 .map(pb -> {
                     Employee e = pb.employee();
                     LeaveBalance b = pb.balance();
-                    BigDecimal usable = b.getGranted().add(b.getCarriedOver());
+                    BigDecimal usable = b.usable();
                     double rate = usable.signum() > 0
                             ? b.getUsed().divide(usable, 4, RoundingMode.HALF_UP).doubleValue() * 100 : 0;
                     return new DashboardDtos.EmployeeUsage(e.getId(), e.getName(),
                             e.getTeamNames(),
                             pb.period().start(), pb.period().end(),
-                            b.getGranted(), b.getCarriedOver(), b.getUsed(), b.remaining(), rate(rate));
+                            b.getGranted(), b.getAwarded(), b.getCarriedOver(), b.getUsed(), b.remaining(), rate(rate));
                 })
                 .sorted(Comparator.comparing(DashboardDtos.EmployeeUsage::departmentName,
                                 Comparator.nullsLast(Comparator.naturalOrder()))

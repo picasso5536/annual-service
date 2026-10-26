@@ -14,7 +14,7 @@ import lombok.Getter;
 
 /**
  * 사용자의 연도별 연차 잔액.
- * remaining = granted + carried_over - used - expired
+ * remaining = granted + awarded + carried_over - used - expired
  */
 @Entity
 @Table(name = "leave_balances")
@@ -33,6 +33,13 @@ public class LeaveBalance extends BaseTimeEntity {
 
     @Column(nullable = false)
     private BigDecimal granted = BigDecimal.ZERO;
+
+    /**
+     * 이 기간에 더한 일반 포상 일수(승인·지급 − 회수, V25). 부여(granted)와 따로 둔다: 매일 연차 부여가 granted 를
+     * 다시 계산해 덮어쓴다. 기간이 끝나면 남은 연차와 함께 소멸한다.
+     */
+    @Column(nullable = false)
+    private BigDecimal awarded = BigDecimal.ZERO;
 
     @Column(nullable = false)
     private BigDecimal used = BigDecimal.ZERO;
@@ -58,7 +65,22 @@ public class LeaveBalance extends BaseTimeEntity {
     }
 
     public BigDecimal remaining() {
-        return granted.add(carriedOver).subtract(used).subtract(expired);
+        return granted.add(awarded).add(carriedOver).subtract(used).subtract(expired);
+    }
+
+    /** 쓸 수 있던 연차 = 부여 + 포상 + carriedOver(당겨쓴 연차 차감, 0 이하). 사용률의 분모. */
+    public BigDecimal usable() {
+        return granted.add(awarded).add(carriedOver);
+    }
+
+    /** 일반 포상을 더한다(승인·지급). */
+    public void addAwarded(BigDecimal days) {
+        this.awarded = this.awarded.add(days);
+    }
+
+    /** 일반 포상을 뺀다(회수). 이미 써서 모자라면 잔여가 마이너스가 된다(2026-10-23 사용자 결정: 그대로 허용). */
+    public void revokeAwarded(BigDecimal days) {
+        this.awarded = this.awarded.subtract(days);
     }
 
     /** 부여 일수를 설정(재계산 시 덮어씀). */

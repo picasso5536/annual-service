@@ -50,7 +50,7 @@ const STATUS_VARIANT: Record<EmployeeStatus, "success" | "warning" | "secondary"
 };
 
 /** 표의 한 사람: 고르기 도구의 사람 + 직급·상태·부서 경로 */
-interface Person extends PickerPerson {
+export interface Person extends PickerPerson {
   status: EmployeeStatus;
   /** "연구소 › 개발팀"(동시 소속은 쉼표로) */
   departmentPath: string;
@@ -91,45 +91,10 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
   const [employeeIds, setEmployeeIds] = useState<Set<number>>(new Set());
 
-  const { data: fullTree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
+  const { fullTree, people, loadingPeople } = usePickerPeople();
   const tree = useMemo(
     () => (limited ? scopedTree(fullTree, new Set(scopeDepartmentIds)) : fullTree),
     [fullTree, limited, scopeDepartmentIds],
-  );
-  const { data: employeePage, isLoading: loadingPeople } = useQuery({
-    queryKey: ["employees", "report-picker"],
-    queryFn: () => employeeApi.search({ size: ALL_EMPLOYEES }),
-  });
-  // 부서 경로는 전체 트리로 만든다(팀장 범위에서도 "연구소 › 개발팀"처럼 위 부서까지 보이게)
-  const departments = useMemo(() => flattenDepartments(fullTree), [fullTree]);
-  const paths = useMemo(() => new Map(departments.map((o) => [o.id, o.path])), [departments]);
-  // 팀별 정렬 순서: 부서 트리 순서(부서 관리·엑셀과 같은 순서). 동시 소속은 대표 소속 기준, 부서 없으면 맨 뒤
-  const teamOrder = useMemo(() => new Map(departments.map((o, i) => [o.id, i])), [departments]);
-  // 리포트는 관리 전용 계정을 빼고 출력하므로 고르는 목록에서도 뺀다
-  const people = useMemo<Person[]>(
-    () =>
-      (employeePage?.content ?? [])
-        .filter((e) => !e.systemAccount)
-        .sort(
-          (a, b) =>
-            (teamOrder.get(a.departmentId ?? -1) ?? Infinity) - (teamOrder.get(b.departmentId ?? -1) ?? Infinity) ||
-            STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
-            a.name.localeCompare(b.name, "ko"),
-        )
-        .map((e) => {
-          const ids = e.departmentIds?.length ? e.departmentIds : e.departmentId != null ? [e.departmentId] : [];
-          return {
-            id: e.id,
-            name: e.name,
-            departmentId: e.departmentId,
-            departmentIds: e.departmentIds,
-            departmentName: e.departmentName,
-            position: e.position,
-            status: e.status,
-            departmentPath: ids.map((id) => paths.get(id)).filter(Boolean).join(", ") || e.departmentName || "",
-          };
-        }),
-    [employeePage, paths, teamOrder],
   );
 
   // 위 요약: 체크한 부서 소속(자동 선택) 중 표에서 뺀 사람이 제외 사용자
@@ -240,6 +205,50 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
   );
 }
 
+/**
+ * 고르기 표의 사람 목록(관리 전용 계정 제외, 팀별 정렬)과 부서 트리. 리포트 연차현황표와 포상 지급이 함께 쓴다.
+ * 팀장이면 서버가 맡은 팀 사람만 준다.
+ */
+export function usePickerPeople() {
+  const { data: fullTree = [] } = useQuery({ queryKey: ["departments", "tree"], queryFn: departmentApi.tree });
+  const { data: employeePage, isLoading: loadingPeople } = useQuery({
+    queryKey: ["employees", "report-picker"],
+    queryFn: () => employeeApi.search({ size: ALL_EMPLOYEES }),
+  });
+  // 부서 경로는 전체 트리로 만든다(팀장 범위에서도 "연구소 › 개발팀"처럼 위 부서까지 보이게)
+  const departments = useMemo(() => flattenDepartments(fullTree), [fullTree]);
+  const paths = useMemo(() => new Map(departments.map((o) => [o.id, o.path])), [departments]);
+  // 팀별 정렬 순서: 부서 트리 순서(부서 관리·엑셀과 같은 순서). 동시 소속은 대표 소속 기준, 부서 없으면 맨 뒤
+  const teamOrder = useMemo(() => new Map(departments.map((o, i) => [o.id, i])), [departments]);
+  // 리포트는 관리 전용 계정을 빼고 출력하므로 고르는 목록에서도 뺀다
+  const people = useMemo<Person[]>(
+    () =>
+      (employeePage?.content ?? [])
+        .filter((e) => !e.systemAccount)
+        .sort(
+          (a, b) =>
+            (teamOrder.get(a.departmentId ?? -1) ?? Infinity) - (teamOrder.get(b.departmentId ?? -1) ?? Infinity) ||
+            STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
+            a.name.localeCompare(b.name, "ko"),
+        )
+        .map((e) => {
+          const ids = e.departmentIds?.length ? e.departmentIds : e.departmentId != null ? [e.departmentId] : [];
+          return {
+            id: e.id,
+            name: e.name,
+            departmentId: e.departmentId,
+            departmentIds: e.departmentIds,
+            departmentName: e.departmentName,
+            position: e.position,
+            status: e.status,
+            departmentPath: ids.map((id) => paths.get(id)).filter(Boolean).join(", ") || e.departmentName || "",
+          };
+        }),
+    [employeePage, paths, teamOrder],
+  );
+  return { fullTree, people, loadingPeople };
+}
+
 /** 위 요약 칸 하나: 아이콘 · 이름 · 숫자 */
 function Stat({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: string }) {
   return (
@@ -273,7 +282,7 @@ function PanelHeader({ icon: Icon, title, note, children }: {
 }
 
 /** 왼쪽: 부서 트리. 상위를 체크하면 하위도 함께(해제도 함께), 하위는 따로 해제. 이름으로 찾고 가지를 접는다 */
-function DepartmentPanel({ tree, selected, onChange }: {
+export function DepartmentPanel({ tree, selected, onChange }: {
   tree: Department[];
   selected: Set<number>;
   onChange: (next: Set<number>) => void;
@@ -400,7 +409,7 @@ function TreeNode({ dept, selected, collapsed, onToggle, onToggleOpen }: {
 }
 
 /** 오른쪽: 사용자 표. 이름·부서·직급으로 찾고 상태로 거른다. 머리 체크는 보이는 사람 전부를 넣고 뺀다 */
-function PeoplePanel({ people, loading, selected, onChange }: {
+export function PeoplePanel({ people, loading, selected, onChange }: {
   people: Person[];
   loading: boolean;
   selected: Set<number>;

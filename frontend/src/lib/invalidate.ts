@@ -20,6 +20,7 @@ const LEAVE_KEYS = [
   "notifications",
   "promotionTargets",
   "team", // 팀 › 팀원 현황(오늘 부재·잔여, 오류 분석 L8)
+  "awards", // 일반 포상(승인·지급·회수가 잔여를 바꾼다)
 ];
 
 export function invalidateLeaveData(qc: QueryClient) {

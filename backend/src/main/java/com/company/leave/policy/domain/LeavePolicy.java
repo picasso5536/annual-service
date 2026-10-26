@@ -82,6 +82,10 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "half_day_enabled", nullable = false)
     private boolean halfDayEnabled = true;
 
+    /** 일반 포상 신청 자동 승인: 켜면 신청과 함께 승인한다(V25, 인사관리자가 포상 탭에서 켜고 끈다). 기본 꺼짐 */
+    @Column(name = "award_auto_approve", nullable = false)
+    private boolean awardAutoApprove = false;
+
     // lead_approval_required 열(예전 2단계 결재 스위치)은 단일 결재로 바뀌어 읽지 않는다. 열은 DB 에 남긴다(기본값 TRUE).
 
     /** 시간차(1시간 = 0.125일) 사용 여부. */
@@ -209,6 +213,11 @@ public class LeavePolicy extends BaseTimeEntity {
         this.lunchEndTime = hours.lunchEnd().truncatedTo(ChronoUnit.MINUTES);
         this.workEndTime = hours.workEnd().truncatedTo(ChronoUnit.MINUTES);
         this.halfDaySplitTime = hours.halfDaySplit().truncatedTo(ChronoUnit.MINUTES);
+    }
+
+    /** 일반 포상 신청 자동 승인 켜기·끄기. */
+    public void changeAwardAutoApprove(boolean on) {
+        this.awardAutoApprove = on;
     }
 
     /** 금지 기간 등록 시 기존 휴가 처리 방식 변경. null 이면 그대로 둔다. */

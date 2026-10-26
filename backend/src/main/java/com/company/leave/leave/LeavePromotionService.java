@@ -181,7 +181,7 @@ public class LeavePromotionService {
             targets.add(new Target(e.getId(), e.getName(),
                     e.getTeamNames(),
                     hasMailbox(e), b.getYear(), pb.period().start(), end,
-                    b.getGranted().add(b.getCarriedOver()), b.getUsed(), pending, b.remaining(),
+                    b.usable(), b.getUsed(), pending, b.remaining(),
                     ChronoUnit.DAYS.between(today, end), timeLeft(today, end),
                     sent != null ? sent.count() : 0, sent != null ? sent.lastSentAt() : null));
         }

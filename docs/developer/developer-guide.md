@@ -423,7 +423,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 **연차 = 매일 정책에서 정한 시각(기본 01:00, 7장)의 배치가 직원마다 "지금 연차 기간" 의 부여량을 다시 계산하고, 새 기간이 시작된 직원은 지난 기간에 남은 연차를 소멸하고 당겨쓴 연차만 넘기는 방식이다.**
 
-- **잔액 식**: `잔여 = 부여 + 이월 − 사용 − 소멸`. `이월`(`carried_over`)은 0 이하만 쓴다(당겨쓴 연차 갚기).
+- **잔액 식**: `잔여 = 부여 + 포상 + 이월 − 사용 − 소멸`. `이월`(`carried_over`)은 0 이하만 쓴다(당겨쓴 연차 갚기). `포상`(`awarded`)은 일반 포상(22장)이고, 매일 부여가 덮어쓰는 `granted` 와 따로 둔다.
 - **남은 연차(양수)는 이월하지 않는다**: 기산일에 지난 기간 잔여(결재 대기 몫 제외)를 전부 소멸하고, 이번 기간 이월은 매번 0으로 덮어쓴다.
 - **연차 기간**: 입사 기념일 기준 또는 회계연도 기준(정책). 기간 경계에 걸친 휴가는 다음 기간 몫을 따로 적는다(`next_period_deducted_days`).
 - **매일 다시 계산하는 이유**: 근속 연수, 정책 변경, 늦게 처리된 승인·취소가 모두 다음 날 자동으로 반영되고, 여러 번 돌려도 결과가 같다.
@@ -820,6 +820,34 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - 테스트: `ReportScopeServiceTest`, `ReportControllerAccessTest`, `DashboardControllerAccessTest`, `LeaveReportServiceTest`, `DashboardServiceTest`
 
 관련 코드: `report/ReportScope`, `report/ReportScopeService`, `report/ReportController`, `report/LeaveReportService`, `dashboard/DashboardService`, `features/report/`
+
+## 22. 일반 포상휴가
+
+**일반 포상 = 관리자가 정한 항목(이름·설명·일수)을 직원이 신청하거나 인사관리자가 지급하면, 그날이 속한 연차 기간 잔액의 `awarded` 에 일수를 더하는 방식이다.** (2026-10-23 사용자 요구·결정, V25)
+
+- **저장**(V25):
+  - `leave_balances.awarded`: 그 기간에 더한 포상(승인·지급 − 회수). 잔여 식에 들어간다(`LeaveBalance.remaining()`, 쓸 수 있던 연차는 `usable()`).
+  - `award_items`(항목), `leave_awards`(신청 `REQUEST`·지급 `GRANT` 기록, 항목 이름·설명·일수 스냅샷, `applied_year` = 더한 기간), `leave_policy.award_auto_approve`(자동 승인 스위치).
+  - `granted` 에 섞지 않은 이유: 매일 연차 부여(10장)가 `granted` 를 다시 계산해 덮어쓴다.
+- **흐름**(`award/AwardService`):
+  - 신청 → 결재 대기. 자동 승인이 켜져 있으면 신청과 함께 승인(결재자 없음, `auto_approved`).
+  - 승인·지급: 오늘(`Clock`)이 속한 기간(`LeavePeriodCalculator.yearOf`)의 잔액 행에 더하고 그 기간을 `applied_year` 로 남긴다.
+  - 회수: 승인 상태이고 `applied_year` 가 아직 지금 기간일 때만. 끝난 기간은 409("…지난 기간의 포상은 회수할 수 없습니다"). 지난 기간에서 빼면 그 기간 잔여가 음수가 되어 다음 기간 `carried_over`(갚기)로 넘어가기 때문이다. 이미 써서 모자라면 잔여가 마이너스가 되는 것을 허용한다.
+  - 철회: 본인·결재 대기만. 반려는 잔여를 바꾸지 않는다.
+  - 지급: 최대 200명, 하나라도 대상이 아니면(관리 전용 계정·퇴사자·없는 직원) 아무에게도 주지 않는다.
+- **동시 처리**: 잔액을 바꾸는 처리(신청 자동 승인·승인·지급·회수·철회)는 휴가와 같은 직원 잠금(`LeaveRequestRepository.lockEmployee`, 11장)을 잡고, 잠근 뒤 기록의 지금 상태를 DB 에서 다시 읽는다(`findCurrentStatus`). 지급은 id 순으로 잠근다. `leave_awards.version` 낙관적 락도 함께 지킨다.
+- **소멸**: 따로 하는 일이 없다. 기간 정리(`LeaveGrantService.settlePreviousPeriods`)가 `remaining()` 을 소멸시키므로 남은 포상도 함께 소멸한다(이월 없음).
+- **잔여 식을 쓰는 곳**: 대시보드·회사 현황 사용률 분모(부여 + 포상 + 이월), 회사 현황 직원별 표(포상 칸), 리포트 엑셀("추가일" = 포상, "전체 연차" = 연차 + 추가일), 촉진 대상의 부여 칸(`usable()`), 다음 기간 예약 한도(`LeaveRequestService.available` 에 `awarded`), 잔액 응답 `LeaveBalanceResponse.awarded`.
+- **권한**: 항목·설정 조회·신청·내 기록·철회는 모든 직원, 항목 관리·자동 승인 스위치·목록·승인·반려·지급·회수는 `HR_ADMIN`·`SYSTEM_ADMIN`(`AwardController`). 팀장은 결재하지 않는다. 인사관리자 본인 건도 처리할 수 있고, 이벤트 로그에 `self_approve`("자가 승인")·`self_grant`("본인 지급")를 따로 남긴다. 자동 승인은 `auto_approve`.
+- **알림·메일**(`award/AwardMessenger`, `mail/AwardMailTemplates`): 신청 → 재직 인사관리자·시스템 관리자, 승인·반려·지급·회수 → 받는 사람, 자동 승인 → 받는 사람(+ 인사관리자 알림만), 철회 → 인사관리자 알림만. 메일은 `LeaveMail` 이벤트(커밋 뒤 발송, 12장)로 보내고 대화(Message-ID)로 묶지 않는다. 알림 종류 `AWARD_*` 는 종 아이콘 색에 넣었다.
+- **화면**: 정책 › 포상 · 경조사 · 공가의 "일반 포상휴가" 카드(`features/award/AwardItemsCard`), 내 휴가 › 포상 탭(`MyAwardsTab`), 관리 › 포상 관리(`AwardsPage`: 결재 대기·지급·기록 · 회수). 지급의 부서·사람 고르기는 리포트 연차현황표와 같은 칸(`report/UsageExportTab` 의 `DepartmentPanel`·`PeoplePanel`·`usePickerPeople`)이다. 회수 창은 목록이 주는 지금 잔여(`remaining`)로 마이너스가 되는지 미리 경고한다.
+- 테스트: `AwardServiceTest`, `AwardControllerAccessTest`, `LeaveGrantServicePeriodTest`(기산일 당일·전날 포상 소멸), `LeaveReportServiceTest`(추가일), `DashboardServiceTest`(사용률 분모)
+
+알고 둔 한계:
+- 장기근속 포상(자동, `granted` 에 포함)과 일반 포상(`awarded`)을 화면에서 합쳐 보이지 않는다(❓, 결정 기록).
+- 포상 기록 목록은 페이지 없이 전부 준다(회사 규모가 작아서). 많아지면 페이지를 나눈다.
+
+결정 기록: `docs/decisions/2026-10-23-general-award-leave.md`. 관련 코드: `award/`, `leave/domain/LeaveBalance`, `mail/AwardMailTemplates`, `features/award/`
 
 ## 부록: 로컬 실행과 관련 문서
 

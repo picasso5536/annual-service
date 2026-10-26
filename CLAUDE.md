@@ -86,7 +86,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - `LeaveAccrualCalculator` computes the entitlement.
   - `LeavePeriodCalculator` handles leave periods: hire-date or fiscal-year anniversaries, and leave that spans an anniversary (`nextPeriodDeduction`).
   - `WorkdayCalculator` computes days (weekends and holidays excluded) and deductions.
-- Balance: `remaining = granted + carriedOver − used − expired`.
+- Balance: `remaining = granted + awarded + carriedOver − used − expired`.
+  - `awarded` is general award leave (`award/`, V25): approved requests or HR grants add an item's days to the current period. HR alone approves, with an auto-approve switch; HR can revoke within the current period, even into negative. It expires with the period, like granted leave. Rules: `docs/policy/policy-overview.md` "일반 포상".
   - `LeaveGrantService` (the daily batch, at the policy's `grant_run_time`, default 01:00) grants the current period. When a new period starts, the previous positive remainder expires (no carry-over).
   - A negative previous remainder (borrowed leave) becomes a negative `carriedOver`, i.e. it is repaid from the new period.
 - `LeaveCharges` charges and restores balances per period. A leave can split between `appliedYear` and `appliedYear + 1` (`next_period_deducted_days`).
