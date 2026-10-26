@@ -186,7 +186,7 @@ class EmployeeServiceResignTest {
             // then: 재직, 퇴사일 없음, 팀장 지정은 건드리지 않는다
             assertThat(퇴사자.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             assertThat(퇴사자.getResignedDate()).isNull();
-            verify(leadSync, never()).assign(any(), any());
+            verify(leadSync, never()).assign(any(), any(), anyBoolean());
         }
 
         // admin 에 복원을 불러도 오류 없이 아무 일도 없어야 한다(퇴사 막기와 짝).

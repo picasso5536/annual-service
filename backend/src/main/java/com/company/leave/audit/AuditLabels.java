@@ -49,6 +49,7 @@ public final class AuditLabels {
         ACTIONS.put("auto_approve", "자동 승인");
         ACTIONS.put("auto_approve_cancel", "취소 자동 승인");
         ACTIONS.put("auto_approve_reset", "자동 승인 해제");
+        ACTIONS.put("lead_replace", "팀장 교체");
         ACTIONS.put("auto_expire", "기한 경과 자동 취소");
         ACTIONS.put("withdraw", "철회");
         ACTIONS.put("revoke", "회수");

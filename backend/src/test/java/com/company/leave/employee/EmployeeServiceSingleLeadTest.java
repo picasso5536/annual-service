@@ -166,6 +166,25 @@ class EmployeeServiceSingleLeadTest {
         assertThat(개발팀.getLead()).isSameAs(개발팀장);
     }
 
+    // 2026-10-26 사용자 결정: 화면이 "개발팀 팀장이 이개발 → 박사원님으로 교체됩니다"를 확인받고 replaceLeads 로 보내면
+    // 한 번에 교체한다. 플래그 없는 요청(엑셀 등록 등)은 위 테스트처럼 그대로 막힌다.
+    @Test
+    void 교체를_확인받은_수정은_기존_팀장과_교체한다() {
+        // given: 개발팀 사원 박사원(개발팀 팀장은 이개발)
+        Employee 사원 = 직원(2L, "박사원", 개발팀, Role.EMPLOYEE);
+        when(employees.findById(2L)).thenReturn(Optional.of(사원));
+        when(departments.findById(3L)).thenReturn(Optional.of(개발팀));
+
+        // when: 팀장 + 개발팀, 교체 확인
+        service.update(99L, 2L, new EmployeeRequests.Update("same@company.com", "박사원", List.of(3L), null, null,
+                LocalDate.of(2024, 1, 1), List.of(Role.TEAM_LEAD), true));
+
+        // then: 개발팀 팀장은 박사원, 이개발은 사원이 되고 소속은 개발팀 그대로
+        assertThat(개발팀.getLead()).isSameAs(사원);
+        assertThat(개발팀장.getRole()).isEqualTo(Role.EMPLOYEE);
+        assertThat(개발팀장.getMemberDepartmentIds()).containsExactly(3L);
+    }
+
     // 예전에는 퇴사한 팀장이 돌아오면 팀장으로 복원돼, 그 사이 생긴 새 팀장과 둘이 될 수 있었다. 이제는 퇴사 때 자리를 비운다.
     @Test
     void 퇴사한_팀장은_팀원으로_돌아와_그_사이_생긴_팀장과_겹치지_않는다() {

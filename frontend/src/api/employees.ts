@@ -22,6 +22,8 @@ export interface EmployeeCreate {
   hireDate: string;
   /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서(회사 전체) 권한 */
   roles: Role[];
+  /** 다른 팀장이 있는 부서를 맡기면 교체한다(저장 전에 "팀장이 A → B님으로 교체됩니다"를 확인받았을 때만 true) */
+  replaceLeads?: boolean;
 }
 
 /**

@@ -131,7 +131,8 @@ public class EmployeeService {
                 .hireDate(req.hireDate())
                 .build();
         employee.requirePasswordChange();
-        applyRoles(employee, roles, departments); // 팀장이면 고른 부서마다 팀장 줄(다른 팀장이 있으면 막음)
+        // 팀장이면 고른 부서마다 팀장 줄(다른 팀장이 있으면 막음, 교체를 확인받았으면 교체)
+        applyRoles(employee, roles, departments, req.replacesLeads());
         Employee saved = employeeRepository.save(employee);
 
         // 연차 엔진에 신규 입사자 알림 → 초기 연차 부여 (Phase 3)
@@ -170,7 +171,8 @@ public class EmployeeService {
                 !system && roles.contains(Role.TEAM_LEAD));
         if (!system) {
             // 바꾸기 전에 막는다: 다른 팀장이 있는 부서를 고르면 아무것도 저장하지 않는다
-            DepartmentLeadSync.checkSingleLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of());
+            DepartmentLeadSync.checkSingleLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(),
+                    req.replacesLeads());
         }
 
         if (!system) {
@@ -183,7 +185,7 @@ public class EmployeeService {
         employee.changeHireDate(req.hireDate());
         employee.assignDepartment(primaryDepartment(departments));
         if (!system) {
-            applyRoles(employee, roles, departments);
+            applyRoles(employee, roles, departments, req.replacesLeads());
         }
         return EmployeeResponse.from(employee);
     }
@@ -327,18 +329,21 @@ public class EmployeeService {
      * 대표 소속({@code employees.department_id}): 고른 부서 중 최상위에 가장 가까운 부서(같으면 먼저 고른 것).
      * 여러 팀을 맡는 사람은 상위 부서 사람이 아래 팀을 맡는 경우라(2026-10-23 사용자 확인) 본인 휴가 결재는 그 위로 올라간다.
      */
-    private static Department primaryDepartment(List<Department> departments) {
+    static Department primaryDepartment(List<Department> departments) {
         return departments.stream()
                 .min(Comparator.comparingInt((Department d) -> d.selfAndAncestors().size()))
                 .orElse(null);
     }
 
-    /** 권한 줄을 맞춘다: 팀장이면 고른 부서마다 팀장 줄, 인사관리자는 최상위 부서의 줄(2026-10-23 사용자 결정). */
-    private void applyRoles(Employee employee, Set<Role> roles, List<Department> departments) {
+    /**
+     * 권한 줄을 맞춘다: 팀장이면 고른 부서마다 팀장 줄, 인사관리자는 최상위 부서의 줄(2026-10-23 사용자 결정).
+     * replaceLeads 면 다른 팀장이 있는 부서는 그 팀장과 교체한다({@link DepartmentLeadSync#assign}).
+     */
+    private void applyRoles(Employee employee, Set<Role> roles, List<Department> departments, boolean replaceLeads) {
         // 최상위 부서는 회사 전체 권한 줄을 새로 만들 때만 찾는다(그대로 두는 수정은 부서 구조와 상관없이 된다)
         boolean adding = roles.stream().anyMatch(r -> r.isCompanyWide() && !employee.holds(r));
         employee.changeCompanyRoles(roles, adding ? rootDepartment() : null);
-        leadSync.assign(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of());
+        leadSync.assign(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(), replaceLeads);
     }
 
     /** 최상위 부서(상위가 없는 부서, 여럿이면 화면 순서로 첫 번째). 인사관리자·시스템 관리자 줄의 부서. */

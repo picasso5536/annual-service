@@ -17,7 +17,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * (2026-10-23 사용자 결정, docs/decisions/2026-10-23-department-role-mapping.md).
  * <ul>
  *   <li>한 사람이 여러 부서의 팀장일 수 있고, 맡은 부서 전부에 동시 소속이다</li>
- *   <li>한 부서에 팀장은 한 명: 다른 팀장이 있는 부서는 맡을 수 없다({@link #checkSingleLead})</li>
+ *   <li>한 부서에 팀장은 한 명: 다른 팀장이 있는 부서는 맡을 수 없다({@link #checkSingleLead}). 화면에서 교체를 확인받은
+ *       요청(replace)이면 기존 팀장과 교체한다(2026-10-26 사용자 결정, {@link #replaceLead})</li>
  *   <li>퇴사하면 맡던 부서의 팀장 자리를 모두 비운다({@link #vacateAll}). 다른 팀장으로 자동으로 채우지 않는다</li>
  * </ul>
  * 부서장을 정하는 길은 이것뿐이다(부서 관리 화면·API 는 부서장을 받지 않는다).
@@ -35,21 +36,47 @@ public class DepartmentLeadSync {
     }
 
     /**
-     * 이 직원이 팀장을 맡은 부서를 {@code wanted} 로 맞춘다(빈 목록이면 팀장 아님). 다른 팀장이 있는 부서가 있으면 아무것도
-     * 바꾸지 않고 막는다({@link #checkSingleLead}).
+     * 이 직원이 팀장을 맡은 부서를 {@code wanted} 로 맞춘다(빈 목록이면 팀장 아님). 다른 팀장이 있는 부서가 있으면
+     * replace 가 아닐 때 아무것도 바꾸지 않고 막는다({@link #checkSingleLead}), replace 면 그 팀장과 교체한다.
      */
-    public void assign(Employee employee, Collection<Department> wanted) {
-        checkSingleLead(employee, wanted);
+    public void assign(Employee employee, Collection<Department> wanted, boolean replace) {
+        checkSingleLead(employee, wanted, replace);
         for (Department led : List.copyOf(employee.getLedDepartments())) {
             if (wanted.stream().noneMatch(d -> sameDepartment(d, led))) {
                 changeLead(led, null);
             }
         }
         for (Department d : wanted) {
-            if (!sameEmployee(d.getLead(), employee)) {
+            Employee current = d.getLead();
+            if (sameEmployee(current, employee)) {
+                continue;
+            }
+            if (current != null) {
+                replaceLead(d, current, employee);
+            } else {
                 changeLead(d, employee);
             }
         }
+    }
+
+    /**
+     * 팀장 교체(2026-10-26 사용자 결정). 기존 팀장은 이 부서의 팀장 줄만 잃는다.
+     * <ul>
+     *   <li>다른 부서도 맡고 있으면 나머지 팀장 자리는 그대로, 대표 소속이 이 부서였으면 남은 맡은 부서 중 최상위에 가까운 곳으로</li>
+     *   <li>맡은 부서가 없어지면 팀장 권한이 빠지고(줄 없음 = 사원, 인사관리자 줄은 그대로) 소속은 이 부서에 그대로 남는다</li>
+     * </ul>
+     * 부서의 자동 승인은 팀장이 바뀔 때처럼 꺼진다({@link #changeLead}). 이벤트 로그에 "팀장 교체"를 남긴다.
+     * 그 부서 팀원의 결재 대기 건은 결재자를 저장하지 않고 그때그때 부서장으로 찾으므로 새 팀장 결재함으로 옮겨 간다.
+     */
+    private void replaceLead(Department department, Employee previous, Employee next) {
+        changeLead(department, next);
+        List<Department> remaining = previous.getLedDepartments();
+        if (!remaining.isEmpty() && sameDepartment(previous.getDepartment(), department)) {
+            previous.assignDepartment(EmployeeService.primaryDepartment(remaining));
+        }
+        String detail = department.getName() + " 팀장 교체: " + previous.getName() + " → " + next.getName()
+                + (remaining.isEmpty() ? " (" + previous.getName() + "님은 맡은 부서가 없어 팀장 권한이 빠졌습니다)" : "");
+        recordAfterCommit("lead_replace", department.getId(), detail);
     }
 
     /** 퇴사: 맡던 부서의 팀장 자리를 모두 비운다(그 부서 자동 승인도 꺼진다). 인사관리자 줄은 남긴다. */
@@ -62,8 +89,12 @@ public class DepartmentLeadSync {
     /**
      * 한 부서에 팀장은 한 명(2026-10-22 사용자 테스트 B2, 매핑 테이블에서도 유지). 맡으려는 부서에 이미 다른 팀장이 있으면 막는다.
      * 이미 그 부서의 팀장이던 사람은 그대로 둔다. DB 에도 같은 제약이 있다(ex_one_team_lead_per_department).
+     * replace(화면에서 교체를 확인받은 요청)면 막지 않는다: {@link #assign} 이 기존 팀장과 교체한다.
      */
-    static void checkSingleLead(Employee employee, Collection<Department> wanted) {
+    static void checkSingleLead(Employee employee, Collection<Department> wanted, boolean replace) {
+        if (replace) {
+            return;
+        }
         for (Department d : wanted) {
             Employee lead = d.getLead();
             if (lead != null && !sameEmployee(lead, employee)) {
@@ -79,21 +110,21 @@ public class DepartmentLeadSync {
         String before = department.getLead() != null ? department.getLead().getName() : "없음";
         department.assignLead(lead);
         if (wasOn && !department.hasAutoApproval()) {
-            recordAfterCommit(department.getId(), department.getName() + " 팀장 변경(" + before + " → "
+            recordAfterCommit("auto_approve_reset", department.getId(), department.getName() + " 팀장 변경(" + before + " → "
                     + (lead != null ? lead.getName() : "없음") + ")으로 신청·취소 자동 승인을 껐습니다.");
         }
     }
 
-    private void recordAfterCommit(Long departmentId, String detail) {
+    private void recordAfterCommit(String action, Long departmentId, String detail) {
         String id = String.valueOf(departmentId);
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            auditService.record("auto_approve_reset", "departments", id, detail, true);
+            auditService.record(action, "departments", id, detail, true);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                auditService.record("auto_approve_reset", "departments", id, detail, true);
+                auditService.record(action, "departments", id, detail, true);
             }
         });
     }

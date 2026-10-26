@@ -784,7 +784,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - `TEAM_LEAD`: 그 부서의 팀장(부서장). 한 사람이 여러 부서의 줄을 가질 수 있다. `Department.getLead()` 가 이 줄을 읽는다(예전 `departments.lead_id` 는 없앴다).
   - `HR_ADMIN`·`SYSTEM_ADMIN`: 회사 전체 권한. 줄의 부서는 늘 최상위 부서(상위 없는 부서, 여럿이면 화면 순서 첫 번째)다. 사용자 관리는 부서를 받지 않고 최상위 부서로 만든다.
   - `EMPLOYEE` 줄은 만들지 않는다(예전 `employees.role` 은 없앴다).
-- **DB 제약**: `UNIQUE (employee_id, department_id, role)`, `EXCLUDE USING btree (department_id WITH =) WHERE (role = 'TEAM_LEAD')`(한 부서에 팀장 한 명). 둘 다 `DEFERRABLE INITIALLY DEFERRED` 라 팀장을 바꾸는 트랜잭션 안에서 지우고 넣는 순서(Hibernate flush 순서)와 상관없이 커밋 때 검사한다. 화면 오류 문구는 그 전에 `DepartmentLeadSync.checkSingleLead` 가 낸다(409 `DEPARTMENT_LEAD_EXISTS`).
+- **DB 제약**: `UNIQUE (employee_id, department_id, role)`, `EXCLUDE USING btree (department_id WITH =) WHERE (role = 'TEAM_LEAD')`(한 부서에 팀장 한 명). 둘 다 `DEFERRABLE INITIALLY DEFERRED` 라 팀장을 바꾸는 트랜잭션 안에서 지우고 넣는 순서(Hibernate flush 순서)와 상관없이 커밋 때 검사한다. 화면 오류 문구는 그 전에 `DepartmentLeadSync.checkSingleLead` 가 낸다(409 `DEPARTMENT_LEAD_EXISTS`). 교체(아래)는 같은 트랜잭션에서 기존 팀장 줄을 지우고 새 줄을 넣으므로 이 지연 검사 덕분에 순서 문제가 없다.
   - FK 는 직원·부서 모두 `ON DELETE CASCADE`. 부서 삭제는 줄이 걸린 부서를 소속이 있는 것으로 보고 막는다(`DepartmentRepository.hasRoleAssignments`).
 - **엔티티**: `DepartmentRole`. 저장은 `Employee.departmentRoles`(cascade·orphanRemoval, EAGER — 로그인 정보와 권한 검사에 늘 쓰고 `default_batch_fetch_size: 100` 으로 묶인다). `Department.roleAssignments` 는 읽기 전용(mappedBy). 양쪽 목록은 `Employee.addTeamLead`·`removeTeamLead`·`changeCompanyRoles`, `Department.assignLead` 만 맞춘다.
 - **권한 검사**: 가진 줄 중 가장 높은 권한(`Employee.getRole()`)으로 `hasRole`·`UserPrincipal`·`MeResponse.role` 을 정한다. 응답에는 `roles`(전부)도 함께 준다. 부서장인지는 `isTeamLead()`(인사관리자라도 팀장 줄이 없으면 부서장이 아니다).
@@ -792,6 +792,12 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 소속으로 거를 때는 `belongsToAny`, `EmployeeRepository.findIdsByDepartmentIdIn`(팀장 줄 포함), 검색의 `inDepartments` 를 쓴다. 결재함·팀원 현황·동료·캘린더 부서 일정·부서 일정 알림·메일 참조·리포트 고르기·촉진 대상이 이 기준이다.
   - 부서별 인원 수(부서 관리)와 최소 근무 인원 계산은 대표 소속만 센다(한 사람을 두 번 세지 않게, 2026-10-23 사용자 결정).
 - **사용자 저장**(`EmployeeService`): 요청은 `departmentIds`·`roles` 목록. 팀장이면 맡을 부서가 하나 이상, 아니면 소속 부서 하나까지. 퇴사는 팀장 줄을 모두 지우고(인사관리자 줄은 남김) 복원은 상태만 되돌린다.
+- **팀장 교체** = 요청의 `replaceLeads: true` 로 다른 팀장이 있는 부서를 맡기면 막지 않고 교체하는 방식이다(2026-10-26 사용자 결정).
+  - 화면(`EmployeePage` `EmployeeDialog`)이 고른 부서 중 다른 팀장이 있는 부서(`DepartmentOption.leadId`)를 찾아 저장 확인 창 경고에 "OO팀 팀장이 A → B님으로 교체됩니다", 맡은 부서가 없어지는 기존 팀장, 자동 승인 꺼짐을 보여 주고 확인받은 뒤에만 true 로 보낸다.
+  - 서버(`DepartmentLeadSync.assign(…, replace)` → `replaceLead`): 기존 팀장은 그 부서 팀장 줄만 잃는다. 남은 맡은 부서가 없으면 사원(소속은 그 부서 그대로), 있으면 대표 소속이 그 부서였을 때 남은 부서 중 최상위에 가까운 곳(`EmployeeService.primaryDepartment`)으로 옮긴다. 자동 승인은 `changeLead` 가 끄고, 이벤트 로그 `lead_replace`("팀장 교체")를 커밋 뒤에 남긴다.
+  - 기존 팀장의 권한은 다음 요청에서 `AccountStateFilter` 가 DB 로 다시 읽어 바로 바뀐다(세션은 그대로). 결재 대기 건은 결재자를 저장하지 않으므로 새 팀장 결재함으로 옮겨 간다.
+  - 엑셀 일괄 등록은 플래그가 없어 예전처럼 막는다(그 행만 실패).
+  - 테스트: `DepartmentLeadSyncTest`(교체 3건), `EmployeeServiceSingleLeadTest`(교체를 확인받은 수정).
 - **엑셀**: 부서명·권한 칸 모두 쉼표로 여러 개(예: `1팀, 2팀`, `인사관리자, 팀장`).
 - **마이그레이션**(V20): 부서장 → 그 부서의 팀장 줄, 인사관리자·시스템 관리자 → 최상위 부서의 줄(최상위 부서가 없으면 "본사"를 만든다), 맡은 부서 없는 팀장 → 줄 없음(사원).
 - **확인**: `DepartmentRoleMigrationTest`(실제 PostgreSQL, 줄 옮기기·열 삭제·한 부서 팀장 한 명 제약), `EmployeeServiceDepartmentRoleTest`, `EmployeeServiceSingleLeadTest`, `DepartmentLeadSyncTest`, `EmployeeExcelServiceTest`, `EmployeeSchemaIntegrationTest`(validate).

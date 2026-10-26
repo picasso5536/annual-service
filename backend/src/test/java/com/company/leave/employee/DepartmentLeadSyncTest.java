@@ -61,7 +61,7 @@ class DepartmentLeadSyncTest {
         Employee 연구소장 = 직원(1L, 연구소, Role.EMPLOYEE);
 
         // when: 연구소·개발팀·QA 를 맡긴다
-        sync.assign(연구소장, List.of(연구소, 개발팀, qa));
+        sync.assign(연구소장, List.of(연구소, 개발팀, qa), false);
 
         // then: 세 부서의 부서장이고, 소속 표시는 대표 소속(연구소)부터 "연구소, 개발팀, QA"
         assertThat(연구소.getLead()).isSameAs(연구소장);
@@ -77,10 +77,10 @@ class DepartmentLeadSyncTest {
     void 맡은_부서에서_뺀_부서만_팀장_자리를_비운다() {
         // given: 개발팀·QA 팀장
         Employee 팀장 = 직원(1L, 개발팀, Role.EMPLOYEE);
-        sync.assign(팀장, List.of(개발팀, qa));
+        sync.assign(팀장, List.of(개발팀, qa), false);
 
         // when: 개발팀만 맡게 바꾼다
-        sync.assign(팀장, List.of(개발팀));
+        sync.assign(팀장, List.of(개발팀), false);
 
         // then: 개발팀은 그대로, QA 는 비었다
         assertThat(개발팀.getLead()).isSameAs(팀장);
@@ -93,10 +93,10 @@ class DepartmentLeadSyncTest {
     void 빈_목록이면_팀장이_아니고_소속은_대표_소속_하나만_남는다() {
         // given: 개발팀·QA 팀장
         Employee 팀장 = 직원(1L, 개발팀, Role.EMPLOYEE);
-        sync.assign(팀장, List.of(개발팀, qa));
+        sync.assign(팀장, List.of(개발팀, qa), false);
 
         // when: 맡은 부서를 비운다
-        sync.assign(팀장, List.of());
+        sync.assign(팀장, List.of(), false);
 
         // then: 두 부서 모두 비었고, 사원이며 소속은 개발팀 하나
         assertThat(개발팀.getLead()).isNull();
@@ -110,12 +110,12 @@ class DepartmentLeadSyncTest {
     void 다른_팀장이_있는_부서가_하나라도_있으면_막고_아무것도_바꾸지_않는다() {
         // given: QA 팀장 김큐에이, 개발팀만 맡은 이개발
         Employee 김큐에이 = 직원(2L, qa, Role.EMPLOYEE);
-        sync.assign(김큐에이, List.of(qa));
+        sync.assign(김큐에이, List.of(qa), false);
         Employee 이개발 = 직원(3L, 개발팀, Role.EMPLOYEE);
-        sync.assign(이개발, List.of(개발팀));
+        sync.assign(이개발, List.of(개발팀), false);
 
         // when & then: 이개발에게 개발팀·QA 를 맡기면 409, 개발팀은 그대로 이개발, QA 는 그대로 김큐에이
-        assertThatThrownBy(() -> sync.assign(이개발, List.of(개발팀, qa)))
+        assertThatThrownBy(() -> sync.assign(이개발, List.of(개발팀, qa), false))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_LEAD_EXISTS);
                     assertThat(ex.getMessage()).isEqualTo("QA에는 이미 팀장 직원2님이 있습니다. 한 부서에는 팀장을 한 명만 둘 수 있습니다.");
@@ -129,7 +129,7 @@ class DepartmentLeadSyncTest {
     void 퇴사하면_맡던_부서를_모두_비우고_인사관리자_줄은_남긴다() {
         // given: 인사관리자이면서 개발팀·QA 팀장
         Employee 팀장 = 직원(1L, 개발팀, Role.HR_ADMIN);
-        sync.assign(팀장, List.of(개발팀, qa));
+        sync.assign(팀장, List.of(개발팀, qa), false);
 
         // when: 퇴사로 팀장 자리를 비운다
         sync.vacateAll(팀장);
@@ -147,12 +147,69 @@ class DepartmentLeadSyncTest {
         Employee 인사 = 직원(1L, 개발팀, Role.HR_ADMIN);
 
         // when: 맡은 부서 없이 저장
-        sync.assign(인사, List.of());
+        sync.assign(인사, List.of(), false);
 
         // then: 개발팀 부서장은 비어 있고, 팀장 기능은 계층으로 쓸 수 있다
         assertThat(개발팀.getLead()).isNull();
         assertThat(인사.isTeamLead()).isFalse();
         assertThat(인사.hasRole(Role.TEAM_LEAD)).isTrue();
+    }
+
+    // --- 팀장 교체(2026-10-26 사용자 결정: 화면에서 "팀장이 A → B님으로 교체됩니다"를 확인받으면 교체) ---
+
+    // 교체 전에는 기존 팀장을 먼저 빼고 새 팀장을 넣는 두 번의 수정이 필요했다. 확인받은 요청이면 한 번에 바꾼다.
+    // 기존 팀장이 그 부서만 맡았다면 팀장 권한이 빠지고 소속은 그 부서에 남는다.
+    @Test
+    void 교체를_확인받으면_기존_팀장은_사원이_되고_소속은_그대로_남는다() {
+        // given: QA 팀장 김큐에이(QA 하나만 맡음), QA 소속 사원 박새팀장
+        Employee 김큐에이 = 직원(2L, qa, Role.EMPLOYEE);
+        sync.assign(김큐에이, List.of(qa), false);
+        Employee 박새팀장 = 직원(3L, qa, Role.EMPLOYEE);
+
+        // when: 박새팀장에게 QA 를 교체로 맡긴다
+        sync.assign(박새팀장, List.of(qa), true);
+
+        // then: QA 팀장은 박새팀장, 김큐에이는 사원이고 소속은 QA, 이벤트 로그에 "팀장 교체"
+        assertThat(qa.getLead()).isSameAs(박새팀장);
+        assertThat(김큐에이.getRole()).isEqualTo(Role.EMPLOYEE);
+        assertThat(김큐에이.getMemberDepartmentIds()).containsExactly(12L);
+        verify(auditService).record(eq("lead_replace"), eq("departments"), eq("12"),
+                eq("QA 팀장 교체: 직원2 → 직원3 (직원2님은 맡은 부서가 없어 팀장 권한이 빠졌습니다)"), eq(true));
+    }
+
+    // 여러 팀을 맡은 팀장은 교체된 부서만 빠진다. 대표 소속이 그 부서였으면 남은 맡은 부서로 옮겨야 "팀장 소속 = 맡은 팀"이 유지된다.
+    @Test
+    void 여러_부서를_맡은_팀장은_교체된_부서만_빠지고_대표_소속은_남은_부서로_옮긴다() {
+        // given: 개발팀이 대표 소속인 이개발이 개발팀·QA 팀장, 연구소 소속 최신임
+        Employee 이개발 = 직원(4L, 개발팀, Role.EMPLOYEE);
+        sync.assign(이개발, List.of(개발팀, qa), false);
+        Employee 최신임 = 직원(5L, 연구소, Role.EMPLOYEE);
+
+        // when: 최신임에게 개발팀을 교체로 맡긴다
+        sync.assign(최신임, List.of(개발팀), true);
+
+        // then: 개발팀은 최신임, 이개발은 QA 팀장 그대로이고 소속도 QA 로
+        assertThat(개발팀.getLead()).isSameAs(최신임);
+        assertThat(qa.getLead()).isSameAs(이개발);
+        assertThat(이개발.isTeamLead()).isTrue();
+        assertThat(이개발.getMemberDepartmentIds()).containsExactly(12L);
+    }
+
+    // 교체도 팀장이 바뀌는 것이다. 예전 팀장이 켠 자동 승인이 새 팀장 모르게 이어지면 안 된다.
+    @Test
+    void 교체하면_그_부서의_자동_승인이_꺼진다() {
+        // given: 개발팀 팀장 이개발이 자동 승인을 켜 둠
+        Employee 이개발 = 직원(4L, 개발팀, Role.EMPLOYEE);
+        sync.assign(이개발, List.of(개발팀), false);
+        개발팀.changeAutoApproval(true, true);
+        Employee 최신임 = 직원(5L, 개발팀, Role.EMPLOYEE);
+
+        // when: 최신임에게 교체로 맡긴다
+        sync.assign(최신임, List.of(개발팀), true);
+
+        // then: 두 스위치가 꺼진다
+        assertThat(개발팀.isAutoApproveRequests()).isFalse();
+        assertThat(개발팀.isAutoApproveCancellations()).isFalse();
     }
 
     // --- 팀장이 바뀌면 자동 승인 설정을 끈다(2026-10-20 사용자 결정) ---
@@ -163,11 +220,11 @@ class DepartmentLeadSyncTest {
     void 팀장이_자리를_내려놓으면_자동_승인이_꺼지고_이벤트_로그에_남는다() {
         // given: 개발팀 팀장이 신청·취소 자동 승인을 켜 둠
         Employee 팀장 = 직원(7L, 개발팀, Role.EMPLOYEE);
-        sync.assign(팀장, List.of(개발팀));
+        sync.assign(팀장, List.of(개발팀), false);
         개발팀.changeAutoApproval(true, true);
 
         // when: 맡은 부서를 비운다
-        sync.assign(팀장, List.of());
+        sync.assign(팀장, List.of(), false);
 
         // then: 두 스위치가 꺼지고 "자동 승인 해제" 로그가 남는다
         assertThat(개발팀.isAutoApproveRequests()).isFalse();
@@ -184,7 +241,7 @@ class DepartmentLeadSyncTest {
         Employee 강현우 = 직원(9L, 개발팀, Role.EMPLOYEE);
 
         // when: 강현우에게 개발팀을 맡긴다
-        sync.assign(강현우, List.of(개발팀));
+        sync.assign(강현우, List.of(개발팀), false);
 
         // then: 부서장이 되면서 자동 승인은 꺼진다
         assertThat(개발팀.getLead()).isSameAs(강현우);
@@ -196,11 +253,11 @@ class DepartmentLeadSyncTest {
     void 같은_부서를_그대로_맡으면_다시_저장해도_자동_승인이_유지되고_이벤트_로그도_없다() {
         // given: 개발팀 팀장이 두 스위치를 켜 둠
         Employee 팀장 = 직원(7L, 개발팀, Role.EMPLOYEE);
-        sync.assign(팀장, List.of(개발팀));
+        sync.assign(팀장, List.of(개발팀), false);
         개발팀.changeAutoApproval(true, true);
 
         // when: 같은 부서로 다시 저장하고, 같은 사람을 부서장으로 다시 지정
-        sync.assign(팀장, List.of(개발팀));
+        sync.assign(팀장, List.of(개발팀), false);
         개발팀.assignLead(팀장);
 
         // then: 스위치는 켜진 채이고 이벤트 로그도 없다

@@ -7,7 +7,8 @@ export interface DepartmentOption {
   depth: number;
   /** 상위부터 이어 붙인 이름: "개발 › 234" */
   path: string;
-  /** 지금 팀장 이름(없으면 null = 공석) */
+  /** 지금 팀장(없으면 null = 공석) */
+  leadId: number | null;
   leadName: string | null;
 }
 
@@ -32,7 +33,7 @@ export function flattenDepartments(tree: Department[], excludeSubtreeOf?: number
     for (const d of nodes) {
       if (d.id === excludeSubtreeOf) continue;
       const path = parentPath ? `${parentPath} › ${d.name}` : d.name;
-      options.push({ id: d.id, name: d.name, depth, path, leadName: d.leadName ?? null });
+      options.push({ id: d.id, name: d.name, depth, path, leadId: d.leadId ?? null, leadName: d.leadName ?? null });
       walk(d.children ?? [], depth + 1, path);
     }
   };

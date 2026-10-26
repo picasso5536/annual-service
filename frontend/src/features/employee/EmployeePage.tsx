@@ -492,6 +492,15 @@ function EmployeeDialog({
         : [...f.departmentIds, id],
     }));
 
+  /**
+   * 다른 사람이 팀장인 부서를 맡기면 교체한다(2026-10-26 사용자 결정): 저장 확인 창에 교체 내용을 보여 주고 확인받은 뒤
+   * replaceLeads 로 보낸다. 기존 팀장이 그 부서만 맡았다면 팀장 권한이 빠지고 소속은 그 부서에 남는다.
+   */
+  const replacements = teamLead
+    ? departments.filter((d) => form.departmentIds.includes(d.id) && d.leadId != null && d.leadId !== employee?.id)
+    : [];
+  const replaceLeads = replacements.length > 0;
+
   const save = useMutation({
     mutationFn: async () => {
       const payload = {
@@ -502,6 +511,7 @@ function EmployeeDialog({
         phone: form.phone || undefined,
         hireDate: form.hireDate,
         roles: form.roles,
+        replaceLeads,
       };
       if (isEdit && employee) {
         return employeeApi.update(
@@ -538,9 +548,22 @@ function EmployeeDialog({
     if (!isEdit) {
       lines.push("임시 비밀번호가 사용자 이메일로 발송됩니다.");
     }
+    const warnings = replacements.map((d) => `${d.name} 팀장이 ${d.leadName} → ${form.name.trim()}님으로 교체됩니다.`);
+    // 교체로 맡은 부서가 하나도 남지 않는 기존 팀장
+    const previousLeads = new Map(replacements.map((d) => [d.leadId!, d.leadName ?? ""]));
+    for (const [leadId, leadName] of previousLeads) {
+      const keeps = departments.some((d) => d.leadId === leadId && !replacements.some((r) => r.id === d.id));
+      if (!keeps) warnings.push(`${leadName}님은 맡은 부서가 없어져 팀장 권한이 빠집니다(소속은 그대로).`);
+    }
+    if (replaceLeads) warnings.push("교체한 부서의 신청·취소 자동 승인은 꺼집니다.");
     const ok = await confirm({
-      title: isEdit ? "사용자 정보를 저장할까요?" : "사용자를 추가할까요?",
+      title: replaceLeads
+        ? "팀장을 교체할까요?"
+        : isEdit
+          ? "사용자 정보를 저장할까요?"
+          : "사용자를 추가할까요?",
       description: lines.join("\n"),
+      warning: replaceLeads ? `${warnings.join("\n")}\n정말 저장하시겠습니까?` : undefined,
       confirmText: isEdit ? "저장" : "추가",
     });
     if (ok) save.mutate();
@@ -657,7 +680,8 @@ function EmployeeDialog({
           <div className="space-y-2">
             <Label>맡을 부서</Label>
             <p className="text-xs text-muted-foreground">
-              여러 개를 고를 수 있고, 고른 부서 모두에 소속됩니다. 한 부서에는 팀장을 한 명만 둘 수 있습니다.
+              여러 개를 고를 수 있고, 고른 부서 모두에 소속됩니다. 한 부서에는 팀장을 한 명만 둘 수 있어, 팀장이 있는
+              부서를 고르면 저장할 때 교체를 확인합니다.
             </p>
             <div className="max-h-48 overflow-y-auto rounded-md border p-2" role="group" aria-label="맡을 부서">
               {departments.map((d) => (

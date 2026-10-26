@@ -22,7 +22,22 @@ public final class EmployeeRequests {
             @Size(max = 30) String phone,
             @NotNull LocalDate hireDate,
             /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
-            @Size(max = 4) List<Role> roles) {
+            @Size(max = 4) List<Role> roles,
+            /**
+             * 다른 팀장이 있는 부서를 맡기면 그 팀장과 교체한다(화면이 "팀장이 A → B님으로 교체됩니다"를 확인받고 true 로 보낸다,
+             * 2026-10-26 사용자 결정). 비우거나 false 면 예전처럼 막는다(엑셀 등록 등).
+             */
+            Boolean replaceLeads) {
+
+        /** 교체 없이(다른 팀장이 있는 부서면 막음) */
+        public Create(String email, String name, List<Long> departmentIds, String position, String phone,
+                LocalDate hireDate, List<Role> roles) {
+            this(email, name, departmentIds, position, phone, hireDate, roles, null);
+        }
+
+        public boolean replacesLeads() {
+            return Boolean.TRUE.equals(replaceLeads);
+        }
     }
 
     /** email: 관리 전용 계정은 아이디(admin)가 바뀌지 않으므로 비워 보낸다. 그 외 직원은 필수. */
@@ -35,7 +50,22 @@ public final class EmployeeRequests {
             @Size(max = 30) String phone,
             @NotNull LocalDate hireDate,
             /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
-            @Size(max = 4) List<Role> roles) {
+            @Size(max = 4) List<Role> roles,
+            /**
+             * 다른 팀장이 있는 부서를 맡기면 그 팀장과 교체한다(화면이 "팀장이 A → B님으로 교체됩니다"를 확인받고 true 로 보낸다,
+             * 2026-10-26 사용자 결정). 비우거나 false 면 예전처럼 막는다(엑셀 등록 등).
+             */
+            Boolean replaceLeads) {
+
+        /** 교체 없이(다른 팀장이 있는 부서면 막음) */
+        public Update(String email, String name, List<Long> departmentIds, String position, String phone,
+                LocalDate hireDate, List<Role> roles) {
+            this(email, name, departmentIds, position, phone, hireDate, roles, null);
+        }
+
+        public boolean replacesLeads() {
+            return Boolean.TRUE.equals(replaceLeads);
+        }
     }
 
     public record ChangeMyPassword(
