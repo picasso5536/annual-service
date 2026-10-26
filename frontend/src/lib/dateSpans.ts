@@ -113,21 +113,20 @@ export function workdaysFrom(start: string, count: number, holidays: Set<string>
 }
 
 /**
- * start 부터 달력 count 일(주말·공휴일 포함) 안의 근무일. 휴가로는 근무일만 고를 수 있어, 사이의 주말·공휴일은
- * 묶음으로 이어 붙는다(목부터 5일 → 목·금·월 = 목~월). 끝이 주말이면 그 앞 근무일까지(수부터 5일 → 수~금).
+ * start 부터 달력 count 일(주말·공휴일 포함) 전부. 달력일 기준 규정은 주말·공휴일도 일수로 세므로 끝이 주말이어도
+ * 그날까지 고른다(수부터 5일 → 수~일). 예전에는 근무일만 골라 수~금으로 보여 주말이 빠진 것처럼 오해할 수 있었다
+ * (2026-10-26 사용자 피드백 C-03). 서버는 시작일만 근무일인지 본다.
  */
-export function calendarWorkdaysFrom(start: string, count: number, holidays: Set<string>): string[] {
+export function calendarDaysFrom(start: string, count: number): string[] {
   const days: string[] = [];
   let d = start;
-  for (let i = 0; i < count; i++, d = nextDate(d)) {
-    if (!isWeekendDate(d) && !holidays.has(d)) days.push(d);
-  }
+  for (let i = 0; i < count; i++, d = nextDate(d)) days.push(d);
   return days;
 }
 
 /**
  * 경조사 규정을 고르면 시작일부터 규정 일수만큼 근무일을 자동으로 고른다(2026-10-21 사용자 요청).
- * 달력일 기준 규정은 주말·공휴일도 일수로 세어 시작일부터 달력 N일 안에서 고른다(2026-10-23).
+ * 달력일 기준 규정은 주말·공휴일도 일수로 세어 시작일부터 달력 N일을 주말·공휴일까지 모두 고른다(2026-10-23, 10-26).
  * 처음 한 번만이다: 그 뒤 사용자가 날짜를 고쳤으면 규정을 바꿔도 건드리지 않는다(자동으로 고른 그대로일 때만 다시 고른다).
  * 1일 미만 규정(반일)은 하루 신청이라 손대지 않는다.
  *
@@ -154,7 +153,7 @@ export function useSpecialRuleAutoDates(
     const currentKey = JSON.stringify(current);
     if (autoKey.current !== null && autoKey.current !== currentKey) return; // 사용자가 고친 날짜는 그대로
     const dates = calendar
-      ? calendarWorkdaysFrom(from, Math.floor(days), off)
+      ? calendarDaysFrom(from, Math.floor(days))
       : workdaysFrom(from, Math.floor(days), off);
     if (dates.length === 0) return;
     const next = groupDates(dates, (d) => isWeekendDate(d) || off.has(d));
