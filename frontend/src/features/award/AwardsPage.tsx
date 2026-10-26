@@ -27,7 +27,7 @@ import { invalidateLeaveData } from "@/lib/invalidate";
 import { formatDays } from "@/lib/leaveFormat";
 import { AWARD_TABS, sectionOf } from "@/lib/pageSections";
 import { cn } from "@/lib/utils";
-import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKindLabel, dateOf } from "./awardUi";
+import { AwardItemCell, AwardStatusBadge, AutoGrowTextarea, awardHandling, awardKindLabel, dateOf } from "./awardUi";
 
 /** 지급 한 번에 고를 수 있는 사람 수(서버와 같다) */
 const MAX_GRANT = 200;
@@ -234,14 +234,13 @@ function GrantTab() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="grant-reason">지급 사유 (선택)</Label>
-            <textarea
+            <AutoGrowTextarea
               id="grant-reason"
               rows={2}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="예: OO 프로젝트 마감"
-              className={TEXTAREA_CLASS}
             />
           </div>
         </div>
@@ -419,13 +418,12 @@ function ReasonDialog({ award, mode, onClose }: { award: Award; mode: "reject" |
         )}
         <div className="space-y-2">
           <Label htmlFor="award-reason-input">{revoke ? "회수 사유" : "반려 사유 (선택)"}</Label>
-          <textarea
+          <AutoGrowTextarea
             id="award-reason-input"
             rows={3}
             maxLength={500}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className={TEXTAREA_CLASS}
           />
         </div>
         <DialogFooter>

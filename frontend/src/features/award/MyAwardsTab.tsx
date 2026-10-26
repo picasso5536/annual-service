@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/components/ui/toast";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import { formatDays } from "@/lib/leaveFormat";
-import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKindLabel, dateOf } from "./awardUi";
+import { AwardItemCell, AwardStatusBadge, AutoGrowTextarea, awardHandling, awardKindLabel, dateOf } from "./awardUi";
 
 /** 줄 안의 철회 버튼: 상태 배지와 같은 높이 */
 const ROW_BUTTON = "h-[22px] px-2 py-0";
@@ -190,14 +190,13 @@ function AwardApplyDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="award-reason">사유 (선택)</Label>
-            <textarea
+            <AutoGrowTextarea
               id="award-reason"
               rows={3}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="예: OO 프로젝트 마감"
-              className={TEXTAREA_CLASS}
             />
           </div>
         </div>

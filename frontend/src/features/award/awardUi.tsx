@@ -1,6 +1,8 @@
+import { useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
 import { Badge } from "@/components/ui/badge";
 import { AWARD_KIND_LABEL, AWARD_STATUS_LABEL, type Award, type AwardStatus } from "@/api/awards";
 import { formatDays } from "@/lib/leaveFormat";
+import { cn } from "@/lib/utils";
 
 /** 포상 화면들이 함께 쓰는 표시: 상태 배지, 처리 내용 한 줄, 여러 줄 입력칸 모양 */
 
@@ -12,9 +14,22 @@ const STATUS_VARIANT: Record<AwardStatus, "default" | "success" | "warning" | "d
   REVOKED: "destructive",
 };
 
-export const TEXTAREA_CLASS =
-  "flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background " +
+const TEXTAREA_CLASS =
+  "flex w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background " +
   "placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** 내용이 늘면 칸도 아래로 늘어나는 여러 줄 입력칸(최대 약 12줄, 넘으면 스크롤). 모서리를 끌어 직접 늘릴 수도 있다(2026-10-26 사용자 요청) */
+export function AutoGrowTextarea({ className, value, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // 줄어들 때도 맞추려고 먼저 rows 높이로 되돌린 뒤 내용 높이에 맞춘다
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [value]);
+  return <textarea ref={ref} value={value} className={cn(TEXTAREA_CLASS, "max-h-72", className)} {...props} />;
+}
 
 /** 상태 배지: 지급은 "지급", 신청 승인은 "승인"(자동 승인이면 "자동 승인") */
 export function AwardStatusBadge({ award }: { award: Award }) {
