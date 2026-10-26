@@ -75,10 +75,18 @@ public class DepartmentService {
                 .toList();
     }
 
+    /**
+     * 부서 만들기. 최상위 부서는 하나만 둔다(2026-10-26 사용자 결정): 최상위가 이미 있으면 상위 부서를 꼭 골라야 한다.
+     * 인사관리자·시스템관리자 줄이 최상위 부서에 붙고, 인사 화면은 최상위를 회사로 보기 때문이다.
+     * 최상위는 첫 실행 때 CoreDataInitializer 가 만들고, 그 부서에는 admin 의 시스템관리자 줄이 있어 지울 수 없다.
+     */
     @Transactional
     public DepartmentResponse create(DepartmentRequests.Create req) {
         // 상위 부서가 동시에 삭제되는 경우와 겹치지 않게
         lockTree();
+        if (req.parentId() == null && !departmentRepository.findByParentIsNullOrderBySortOrderAscNameAsc().isEmpty()) {
+            throw new BusinessException(ErrorCode.DEPARTMENT_PARENT_REQUIRED);
+        }
         Department parent = req.parentId() != null ? getEntity(req.parentId()) : null;
         int sortOrder = req.sortOrder() != null ? req.sortOrder() : 0;
         Department dept = new Department(req.name(), parent, sortOrder);
@@ -102,6 +110,7 @@ public class DepartmentService {
      * 부서 상·하위 이동. 자기 자신 또는 하위로의 이동은 순환이 되므로 금지.
      * 이동은 한 번에 하나씩 한다: 잠금 없이 "A 를 B 아래로", "B 를 A 아래로" 를 동시에 보내면 둘 다 검사를 통과해
      * A·B 가 서로를 상위로 가리키는 고리가 생겼다(보안 점검 M3). 잠금을 먼저 잡고, 기다린 뒤에 하위 부서를 다시 조회해 검사한다.
+     * 최상위로 빼는 이동은 막는다(최상위 부서 하나, {@link #create}). 이미 최상위인 부서를 최상위로 두는 요청은 그대로 둔다.
      */
     @Transactional
     public DepartmentResponse move(Long id, DepartmentRequests.Move req) {
@@ -118,8 +127,8 @@ public class DepartmentService {
                 throw new BusinessException(ErrorCode.DEPARTMENT_CYCLE);
             }
             dept.moveTo(getEntity(newParentId));
-        } else {
-            dept.moveTo(null);
+        } else if (dept.getParentId() != null) {
+            throw new BusinessException(ErrorCode.DEPARTMENT_PARENT_REQUIRED);
         }
         return toResponse(dept);
     }

@@ -32,7 +32,6 @@ import {
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTreeItem,
   SelectTrigger,
   SelectValue,
@@ -48,8 +47,8 @@ type DialogMode =
   | { type: "move"; dept: Department }
   | null;
 
-/** 끌어 놓을 곳: 부서 id(그 부서의 하위로) 또는 "root"(최상위로) */
-type DropTarget = number | "root";
+/** 끌어 놓을 곳: 부서 id(그 부서의 하위로). 최상위 부서는 하나만 두므로 최상위로 빼는 칸은 없다(2026-10-26) */
+type DropTarget = number;
 
 /** 부서 행 끝의 추가·수정·이동·삭제 버튼: 좁은 화면에서는 조금 작게 */
 const ROW_BUTTON = "h-8 w-8 sm:h-10 sm:w-10";
@@ -95,13 +94,12 @@ export default function DepartmentPage() {
   });
 
   const onDrop = async (dept: Department, target: DropTarget) => {
-    const to = target === "root" ? "최상위" : `'${nameById.get(target)}' 아래`;
     const ok = await confirm({
       title: "부서를 옮길까요?",
-      description: `'${dept.name}' → ${to}\n하위 부서도 함께 옮겨집니다.`,
+      description: `'${dept.name}' → '${nameById.get(target)}' 아래\n하위 부서도 함께 옮겨집니다.`,
       confirmText: "옮기기",
     });
-    if (ok) moveMutation.mutate({ id: dept.id, parentId: target === "root" ? null : target });
+    if (ok) moveMutation.mutate({ id: dept.id, parentId: target });
   };
 
   /**
@@ -119,8 +117,8 @@ export default function DepartmentPage() {
   };
 
   /**
-   * 손잡이를 눌러 끌기 시작. 마우스·터치 모두 포인터 이벤트로 처리하고, 놓은 부서의 하위로(위에 뜨는 "최상위" 칸이면
-   * 최상위로) 옮긴다. 자기 자신·하위 부서·지금 상위 부서 위에서는 놓을 수 없다. Esc 로 취소.
+   * 손잡이를 눌러 끌기 시작. 마우스·터치 모두 포인터 이벤트로 처리하고, 놓은 부서의 하위로 옮긴다.
+   * 자기 자신·하위 부서·지금 상위 부서 위에서는 놓을 수 없다. Esc 로 취소. 최상위 부서는 손잡이가 없다.
    */
   const startDrag = (dept: Department, e: React.PointerEvent) => {
     if (e.button !== 0 || moveMutation.isPending) return;
@@ -134,7 +132,6 @@ export default function DepartmentPage() {
     const targetAt = (x: number, y: number): DropTarget | null => {
       const value = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop]")?.dataset.drop;
       if (!value) return null;
-      if (value === "root") return dept.parentId == null ? null : "root";
       const id = Number(value);
       return blocked.has(id) || id === dept.parentId ? null : id;
     };
@@ -194,8 +191,8 @@ export default function DepartmentPage() {
             부서 계층 구조를 관리합니다. 부서를 누르면 명단을, 왼쪽 손잡이를 끌어 다른 부서 위에 놓으면 그 하위로 옮깁니다.
           </p>
         </div>
-        <Button onClick={() => setDialog({ type: "create", parentId: null })}>
-          <Plus className="h-4 w-4" /> 최상위 부서
+        <Button onClick={() => setDialog({ type: "create", parentId: tree[0]?.id ?? null })}>
+          <Plus className="h-4 w-4" /> 부서 추가
         </Button>
       </div>
 
@@ -231,18 +228,6 @@ export default function DepartmentPage() {
 
       {drag && (
         <>
-          {/* 최상위로 빼는 칸: 화면 위에 떠 있어 목록 위치가 바뀌지 않는다 */}
-          {drag.dept.parentId != null && (
-            <div
-              data-drop="root"
-              className={cn(
-                "fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full border-2 border-dashed bg-background px-6 py-3 text-sm font-medium shadow-lg",
-                drag.target === "root" ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground",
-              )}
-            >
-              여기에 놓으면 최상위 부서로
-            </div>
-          )}
           {/* 끌고 있는 부서 이름과 놓을 곳 */}
           <div
             className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm font-medium shadow-lg"
@@ -252,7 +237,7 @@ export default function DepartmentPage() {
             {drag.dept.name}
             {drag.target != null && (
               <span className="text-xs font-normal text-muted-foreground">
-                → {drag.target === "root" ? "최상위" : nameById.get(drag.target)}
+                → {nameById.get(drag.target)}
               </span>
             )}
           </div>
@@ -299,6 +284,8 @@ function DeptNode({
   const hasChildren = dept.children && dept.children.length > 0;
   const isSource = drag?.dept.id === dept.id;
   const isTarget = drag?.target === dept.id;
+  // 최상위 부서는 하나라 다른 부서 아래로 옮길 수 없다(나머지가 모두 그 하위)
+  const isTop = dept.parentId == null;
 
   return (
     <li className={cn(isSource && "opacity-40")}>
@@ -311,15 +298,19 @@ function DeptNode({
         )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
       >
-        <span
-          role="button"
-          aria-label={`${dept.name} 끌어서 옮기기`}
-          title="끌어서 다른 부서 아래로 옮기기"
-          className="cursor-grab touch-none text-muted-foreground/60 hover:text-foreground active:cursor-grabbing"
-          onPointerDown={(e) => onDragStart(dept, e)}
-        >
-          <GripVertical className="h-4 w-4" />
-        </span>
+        {isTop ? (
+          <span className="w-4 shrink-0" />
+        ) : (
+          <span
+            role="button"
+            aria-label={`${dept.name} 끌어서 옮기기`}
+            title="끌어서 다른 부서 아래로 옮기기"
+            className="cursor-grab touch-none text-muted-foreground/60 hover:text-foreground active:cursor-grabbing"
+            onPointerDown={(e) => onDragStart(dept, e)}
+          >
+            <GripVertical className="h-4 w-4" />
+          </span>
+        )}
         <button
           type="button"
           className="text-muted-foreground disabled:opacity-0"
@@ -377,7 +368,7 @@ function DeptNode({
           <Button size="icon" variant="ghost" className={ROW_BUTTON} title="수정" aria-label={`${dept.name} 수정`} onClick={() => onEdit(dept)}>
             <Pencil className="h-4 w-4" />
           </Button>
-          <Button size="icon" variant="ghost" className={ROW_BUTTON} title="이동" aria-label={`${dept.name} 이동`} onClick={() => onMove(dept)}>
+          <Button size="icon" variant="ghost" className={cn(ROW_BUTTON, isTop && "invisible")} title="이동" aria-label={`${dept.name} 이동`} onClick={() => onMove(dept)} disabled={isTop}>
             <MoveRight className="h-4 w-4" />
           </Button>
           <Button size="icon" variant="ghost" className={ROW_BUTTON} title="삭제" aria-label={`${dept.name} 삭제`} onClick={() => onDelete(dept)}>
@@ -421,9 +412,11 @@ function DepartmentDialog({
   const { toast } = useToast();
   const confirm = useConfirm();
   const [name, setName] = useState(mode.type === "edit" ? mode.dept.name : "");
-  const [newParentId, setNewParentId] = useState<string>(
-    mode.type === "move" && mode.dept.parentId ? String(mode.dept.parentId) : "root",
-  );
+  // 상위 부서: 추가는 누른 부서(머리 버튼이면 최상위 부서), 이동은 지금 상위. 부서가 아직 없을 때만 빈 값(첫 부서 = 최상위)
+  const [newParentId, setNewParentId] = useState<string>(() => {
+    const initial = mode.type === "create" ? mode.parentId : mode.type === "move" ? mode.dept.parentId : null;
+    return initial != null ? String(initial) : "";
+  });
 
   const title =
     mode.type === "create" ? "부서 추가" : mode.type === "edit" ? "부서 수정" : "부서 이동";
@@ -431,13 +424,13 @@ function DepartmentDialog({
   const save = useMutation({
     mutationFn: async () => {
       if (mode.type === "create") {
-        return departmentApi.create({ name, parentId: mode.parentId });
+        return departmentApi.create({ name, parentId: newParentId ? Number(newParentId) : null });
       }
       if (mode.type === "edit") {
         // 부서장은 사용자 관리에서 정한다(부서 수정은 부서장을 바꾸지 않음)
         return departmentApi.update(mode.dept.id, { name, sortOrder: mode.dept.sortOrder });
       }
-      return departmentApi.move(mode.dept.id, newParentId === "root" ? null : Number(newParentId));
+      return departmentApi.move(mode.dept.id, Number(newParentId));
     },
     onSuccess: () => {
       toast({ title: "저장되었습니다.", variant: "success" });
@@ -466,20 +459,18 @@ function DepartmentDialog({
           </div>
         )}
 
-        {mode.type === "move" && (
+        {/* 상위 부서는 꼭 고른다: 최상위 부서는 하나만 둔다(2026-10-26 사용자 결정). 부서가 아직 없으면 첫 부서가 최상위 */}
+        {(mode.type === "move" || (mode.type === "create" && parentOptions.length > 0)) && (
           <div className="space-y-2">
-            <Label htmlFor="department-parent">이동할 상위 부서</Label>
+            <Label htmlFor="department-parent">{mode.type === "move" ? "이동할 상위 부서" : "상위 부서"}</Label>
             <Select value={newParentId} onValueChange={setNewParentId}>
               <SelectTrigger id="department-parent">
                 {/* 선택값은 상위 부서부터 경로로: "개발 › 234" */}
-                <SelectValue>
-                  {newParentId === "root"
-                    ? "최상위"
-                    : parentOptions.find((d) => String(d.id) === newParentId)?.path}
+                <SelectValue placeholder="상위 부서를 고르세요">
+                  {parentOptions.find((d) => String(d.id) === newParentId)?.path}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="root">최상위</SelectItem>
                 {parentOptions.map((d) => (
                   <SelectTreeItem key={d.id} value={String(d.id)} depth={d.depth}>
                     {d.name}
@@ -507,7 +498,12 @@ function DepartmentDialog({
               });
               if (ok) save.mutate();
             }}
-            disabled={save.isPending || (mode.type !== "move" && !name.trim())}
+            disabled={
+              save.isPending ||
+              (mode.type !== "move" && !name.trim()) ||
+              (mode.type === "move" && !newParentId) ||
+              (mode.type === "create" && parentOptions.length > 0 && !newParentId)
+            }
           >
             저장
           </Button>

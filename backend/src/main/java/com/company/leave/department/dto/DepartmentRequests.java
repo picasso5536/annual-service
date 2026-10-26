@@ -24,7 +24,7 @@ public final class DepartmentRequests {
             Integer sortOrder) {
     }
 
-    /** 부서 이동: 새 상위 부서(null이면 최상위로) */
+    /** 부서 이동: 새 상위 부서. 최상위는 하나만 두므로 null(최상위로)은 이미 최상위인 부서에만 된다 */
     public record Move(Long newParentId) {
     }
 }

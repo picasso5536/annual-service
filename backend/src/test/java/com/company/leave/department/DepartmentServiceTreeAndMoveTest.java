@@ -33,8 +33,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 부서 관리({@link DepartmentService}): 트리 조회(인원은 하위 부서까지 합산), 생성·수정(부서장은 부서 API 로 바뀌지 않음),
- * 이동(자기 자신·하위 부서 아래로 옮기면 고리라 거부).
- * <p>근거: docs/policy/policy-overview.md 13장(부서와 팀장). 동시 이동은 DepartmentMoveConcurrencyIntegrationTest(SEC-M3)에서 본다.
+ * 이동(자기 자신·하위 부서 아래로 옮기면 고리라 거부), 최상위 부서 하나(상위 없이 만들기·최상위로 빼기 거부).
+ * <p>근거: docs/policy/policy-overview.md 13장(부서와 팀장), docs/decisions/2026-10-23-department-role-mapping.md(최상위 부서 하나). 동시 이동은 DepartmentMoveConcurrencyIntegrationTest(SEC-M3)에서 본다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("부서 트리 조회·생성·수정·이동")
@@ -154,6 +154,34 @@ class DepartmentServiceTreeAndMoveTest {
             verify(departments, never()).save(any());
         }
 
+        // 최상위 부서는 하나만 둔다(2026-10-26 사용자 결정): 인사관리자·시스템관리자 줄이 최상위에 붙고, 인사 화면은
+        // 최상위를 회사로 본다. 상위 없이 만들면 최상위가 둘이 된다.
+        @Test
+        void 최상위_부서가_있으면_상위_부서_없이는_만들_수_없다() {
+            // given: 최상위 본사가 있다
+            when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(department(1L, "본사", null)));
+
+            // when & then: 상위 없이 영업팀 생성 → DEPARTMENT_PARENT_REQUIRED, 저장하지 않는다
+            assertThatThrownBy(() -> service.create(new DepartmentRequests.Create("영업팀", null, null)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_PARENT_REQUIRED));
+            verify(departments, never()).save(any());
+        }
+
+        // 부서가 하나도 없는 DB(첫 실행 초기 데이터 전)에서는 첫 부서가 최상위가 되어야 한다.
+        @Test
+        void 부서가_하나도_없으면_첫_부서는_최상위로_만든다() {
+            // given: 부서 없음
+            when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of());
+            when(departments.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            // when: 상위 없이 MLsoft 생성
+            DepartmentResponse created = service.create(new DepartmentRequests.Create("MLsoft", null, null));
+
+            // then: 최상위로 만들어진다
+            assertThat(created.parentId()).isNull();
+        }
+
         // 부서장이 바뀌면 자동 승인도 꺼지므로, 이름만 고쳤는데 부서장이 비면 결재·자동 승인이 함께 깨진다.
         @Test
         void 이름만_고치면_부서장과_정렬순서는_그대로_둔다() {
@@ -173,7 +201,7 @@ class DepartmentServiceTreeAndMoveTest {
         }
     }
 
-    /** 부서를 다른 부서 아래나 최상위로 옮기기. 고리가 생기는 이동은 DEPARTMENT_CYCLE 로 거부한다. */
+    /** 부서를 다른 부서 아래로 옮기기. 고리가 생기는 이동은 DEPARTMENT_CYCLE, 최상위로 빼기는 DEPARTMENT_PARENT_REQUIRED 로 거부한다. */
     @Nested
     @DisplayName("이동")
     class 이동 {
@@ -195,18 +223,32 @@ class DepartmentServiceTreeAndMoveTest {
             assertThat(moved.parentId()).isEqualTo(1L);
         }
 
-        // 최상위로 빼는 이동은 고리가 생길 수 없으므로 하위 부서 조회 없이 바로 처리한다.
+        // 최상위 부서는 하나만 둔다(2026-10-26 사용자 결정). 최상위로 빼면 인사관리자 줄이 붙을 최상위가 둘이 된다.
         @Test
-        void 상위를_비우면_최상위로_뺀다() {
+        void 하위_부서를_최상위로_뺄_수는_없다() {
             // given: 본사 › 개발팀
             Department 본사 = department(1L, "본사", null);
             Department 개발팀 = department(2L, "개발팀", 본사);
             when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
 
-            // when: 상위 없이 이동
-            DepartmentResponse moved = service.move(2L, new DepartmentRequests.Move(null));
+            // when & then: 상위 없이 이동 → DEPARTMENT_PARENT_REQUIRED, 상위는 본사 그대로
+            assertThatThrownBy(() -> service.move(2L, new DepartmentRequests.Move(null)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_PARENT_REQUIRED));
+            assertThat(개발팀.getParentId()).isEqualTo(1L);
+        }
 
-            // then: 최상위가 되고 하위 부서 조회는 하지 않는다
+        // 이미 최상위인 부서를 최상위로 두는 요청은 바뀌는 것이 없어 오류로 보지 않는다.
+        @Test
+        void 최상위_부서를_최상위로_두는_요청은_그대로_둔다() {
+            // given: 최상위 본사
+            Department 본사 = department(1L, "본사", null);
+            when(departments.findById(1L)).thenReturn(Optional.of(본사));
+
+            // when: 상위 없이 이동
+            DepartmentResponse moved = service.move(1L, new DepartmentRequests.Move(null));
+
+            // then: 그대로 최상위, 하위 부서 조회는 하지 않는다
             assertThat(moved.parentId()).isNull();
             verify(departments, never()).findSubtreeIds(any());
         }
