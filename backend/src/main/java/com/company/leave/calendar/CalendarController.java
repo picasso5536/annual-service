@@ -94,7 +94,7 @@ public class CalendarController {
     }
 
     @Operation(summary = "일정 상세 (수정 창용)",
-            description = "시각·장소·내용·비고·참석 대상(이름 포함). 캘린더에서 볼 수 있는 등록 일정만.")
+            description = "제목·기간·참석 대상(이름 포함). 캘린더에서 볼 수 있는 등록 일정만.")
     @PreAuthorize("hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')")
     @GetMapping("/events/{id}")
     public ApiResponse<CalendarDtos.EventDetail> detail(@PathVariable Long id) {

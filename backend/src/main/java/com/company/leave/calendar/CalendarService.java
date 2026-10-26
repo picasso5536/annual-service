@@ -23,7 +23,6 @@ import com.company.leave.notification.AnnouncementMessenger;
 import com.company.leave.notification.AnnouncementMessenger.EventView;
 import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -208,7 +207,7 @@ public class CalendarService {
         return created;
     }
 
-    /** 등록 한 건: 검사 → 저장(V24 칸·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
+    /** 등록 한 건: 검사 → 저장(제목·기간·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
     private CalendarDtos.EventResponse save(CalendarDtos.CreateEvent req, UserPrincipal user,
                                             CalendarDtos.EventNotice notice) {
         boolean legacy = req.scope() != null;
@@ -218,7 +217,6 @@ public class CalendarService {
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "종료일이 시작일보다 빠릅니다.");
         }
-        validateTimes(req);
         if (legacy) {
             authorizeScope(user, req.scope(), req.departmentId());
         } else {
@@ -240,7 +238,6 @@ public class CalendarService {
                 .departmentId(scope == CalendarEventScope.DEPARTMENT ? req.departmentId() : null)
                 .createdBy(user.getId())
                 .build();
-        event.updateDetails(req.startTime(), req.endTime(), req.location(), req.description(), req.note());
         eventRepository.save(event);
         replaceAttendees(event, req.attendees());
         announce(Change.CREATED, view(event), null, req.attendees(), notice, true, user.getId());
@@ -309,7 +306,6 @@ public class CalendarService {
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "종료일이 시작일보다 빠릅니다.");
         }
-        validateTimes(req);
         validateNotice(req.notice());
         CalendarEvent event = getEditableAdminEvent(id, user);
         if (legacy) {
@@ -325,10 +321,6 @@ public class CalendarService {
                 scope,
                 req.colorHex() != null ? req.colorHex() : event.getColorHex(),
                 scope == CalendarEventScope.DEPARTMENT ? req.departmentId() : null);
-        // 예전 요청(안내 없음)은 시각·장소 등을 건드리지 않는다. 안내 화면을 거친 요청은 칸을 모두 보낸다
-        if (req.notice() != null) {
-            event.updateDetails(req.startTime(), req.endTime(), req.location(), req.description(), req.note());
-        }
         replaceAttendees(event, req.attendees());
         // 알림은 바뀐 뒤 참석 대상(없으면 범위 전·후)에게. 바뀐 것이 없으면 알림은 보내지 않는다(고른 메일은 보낸다)
         announce(Change.UPDATED, view(event), before, attendeesOf(event), req.notice(),
@@ -371,8 +363,7 @@ public class CalendarService {
             throw new BusinessException(ErrorCode.CALENDAR_EVENT_NOT_FOUND);
         }
         boolean editable = canEdit(e, user, admin, admin ? Set.of() : ledDeptIds(user.getId()));
-        return new CalendarDtos.EventDetail("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(),
-                e.getStartTime(), e.getEndTime(), e.getLocation(), e.getDescription(), e.getNote(), e.getScope(),
+        return new CalendarDtos.EventDetail("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(), e.getScope(),
                 e.getDepartmentId(), e.getColorHex(), e.isAllDay(), editable, attendeeItems(e));
     }
 
@@ -406,17 +397,15 @@ public class CalendarService {
         return new CalendarDtos.AudienceOptions(departments, employees, attendeeDepartmentIds);
     }
 
-    // --- V24: 시각·참석 대상·안내 ---
+    // --- V24: 참석 대상·안내 ---
 
-    /** 변경 알림을 보낼지 가리는 전체 내용(제목·기간·범위 + 시각·장소·내용·비고 + 참석 대상) */
-    private record Snapshot(EventView view, LocalTime startTime, LocalTime endTime, String location,
-                            String description, String note, Set<Long> departmentIds, Set<Long> employeeIds) {
+    /** 변경 알림을 보낼지 가리는 전체 내용(제목·기간·범위 + 참석 대상) */
+    private record Snapshot(EventView view, Set<Long> departmentIds, Set<Long> employeeIds) {
     }
 
     private Snapshot snapshot(CalendarEvent e) {
         CalendarDtos.Audience a = attendeesOf(e);
-        return new Snapshot(view(e), e.getStartTime(), e.getEndTime(), e.getLocation(), e.getDescription(),
-                e.getNote(), Set.copyOf(a.departments()), Set.copyOf(a.employees()));
+        return new Snapshot(view(e), Set.copyOf(a.departments()), Set.copyOf(a.employees()));
     }
 
     /**
@@ -460,17 +449,6 @@ public class CalendarService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "메일 받는 사람을 골라 주세요.");
         }
         validateAudience(notice.recipients(), "메일 받는 사람");
-    }
-
-    /** 시각: 끝 시각만은 안 되고, 하루 일정이면 끝 시각이 시작 시각보다 늦어야 한다 */
-    private static void validateTimes(CalendarDtos.CreateEvent req) {
-        if (req.endTime() != null && req.startTime() == null) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "끝 시각만 정할 수 없습니다. 시작 시각을 먼저 골라 주세요.");
-        }
-        if (req.startTime() != null && req.endTime() != null && req.startDate().equals(req.endDate())
-                && !req.endTime().isAfter(req.startTime())) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "끝 시각은 시작 시각보다 늦어야 합니다.");
-        }
     }
 
     /** 없는 팀·사용자를 고른 요청은 막는다(지워진 뒤 열려 있던 화면 등) */

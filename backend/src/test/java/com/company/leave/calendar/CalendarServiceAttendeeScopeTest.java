@@ -268,7 +268,7 @@ class CalendarServiceAttendeeScopeTest {
     // 2026-11-05 범위 없는 "분기 회의"(색 없음)
     private static CalendarDtos.CreateEvent 일정(CalendarDtos.Audience who) {
         return new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true, null, null, null,
-                null, null, null, null, null, who, CalendarDtos.EventNotice.withoutMail());
+                who, CalendarDtos.EventNotice.withoutMail());
     }
 
     private static CalendarDtos.Audience 사람(Long id) {

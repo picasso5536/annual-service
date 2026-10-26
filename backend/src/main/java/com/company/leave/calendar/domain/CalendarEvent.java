@@ -10,11 +10,11 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import lombok.Getter;
 
 /**
  * 캘린더 일정. 승인된 휴가(LEAVE_REQUEST), 관리자 등록(ADMIN_EVENT), 공휴일(HOLIDAY)을 표현.
+ * 등록 일정은 제목·기간·참석 대상만 저장한다. 시각·장소·내용·비고는 안내 메일에만 쓴다(V27, 2026-10-26).
  */
 @Entity
 @Table(name = "calendar_events")
@@ -60,25 +60,6 @@ public class CalendarEvent extends BaseTimeEntity {
     @Column(name = "created_by")
     private Long createdBy;
 
-    /** 시작 시각(V24). 비우면 종일 일정. 시작일의 시각이다 */
-    @Column(name = "start_time")
-    private LocalTime startTime;
-
-    /** 끝 시각(V24). 종료일의 시각, 시작 시각이 있을 때만 */
-    @Column(name = "end_time")
-    private LocalTime endTime;
-
-    @Column(length = 200)
-    private String location;
-
-    /** 내용 */
-    @Column(length = 2000)
-    private String description;
-
-    /** 비고 */
-    @Column(length = 1000)
-    private String note;
-
     protected CalendarEvent() {
     }
 
@@ -109,20 +90,6 @@ public class CalendarEvent extends BaseTimeEntity {
         this.scope = scope;
         this.colorHex = colorHex;
         this.departmentId = departmentId;
-    }
-
-    /** 시각·장소·내용·비고(V24). 비운 칸은 null 로 저장한다 */
-    public void updateDetails(LocalTime startTime, LocalTime endTime, String location, String description,
-                              String note) {
-        this.startTime = startTime;
-        this.endTime = startTime != null ? endTime : null;
-        this.location = blankToNull(location);
-        this.description = blankToNull(description);
-        this.note = blankToNull(note);
-    }
-
-    private static String blankToNull(String s) {
-        return s == null || s.isBlank() ? null : s.strip();
     }
 
     public static final class Builder {

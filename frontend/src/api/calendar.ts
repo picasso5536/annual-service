@@ -17,10 +17,6 @@ export interface CalendarEventDto {
   editable: boolean;
   /** 등록 일정이면 등록한 사람 이름(마우스를 올리면 보임), 그 외·못 찾으면 null */
   createdByName: string | null;
-  /** 등록 일정의 시작·끝 시각("HH:mm", 비면 종일)과 장소. 달력은 날짜 막대로 그리고 마우스를 올리면 보인다 */
-  startTime: string | null;
-  endTime: string | null;
-  location: string | null;
   /** 등록 일정이면 내가 참석 대상인지("개인" 탭), 그 외 false */
   attending: boolean;
   /** 등록 일정의 참석 대상 부서(참석 팀 + 참석한 사람의 소속 부서, "부서" 탭). 참석 대상이 없으면 빈 목록 */
@@ -56,12 +52,6 @@ export interface CalendarEventInput {
   scope?: "COMPANY" | "DEPARTMENT";
   departmentId?: number | null;
   colorHex?: string;
-  /** "HH:mm". 비우면 종일 */
-  startTime?: string | null;
-  endTime?: string | null;
-  location?: string | null;
-  description?: string | null;
-  note?: string | null;
   attendees?: Audience;
   notice?: EventNotice;
 }
@@ -74,17 +64,15 @@ export interface AudienceItem {
   name: string;
 }
 
-/** 수정 창용 일정 상세. endDate 는 포함(마지막 날) */
+/**
+ * 수정 창용 일정 상세. endDate 는 포함(마지막 날).
+ * 일정에는 제목·기간·참석 대상만 저장한다(V27, 2026-10-26): 시각·장소·내용·비고는 안내 메일에만 들어간다.
+ */
 export interface CalendarEventDetail {
   id: string;
   title: string;
   startDate: string;
   endDate: string;
-  startTime: string | null;
-  endTime: string | null;
-  location: string | null;
-  description: string | null;
-  note: string | null;
   scope: "COMPANY" | "DEPARTMENT" | "PERSONAL";
   departmentId: number | null;
   colorHex: string;
@@ -102,7 +90,7 @@ export interface AudienceOptions {
   attendeeDepartmentIds: number[] | null;
 }
 
-/** 서버 CalendarDtos 의 길이 제한과 같게 */
+/** 메일 제목·내용은 서버 CalendarDtos 의 길이 제한과 같게. 장소·내용·비고는 메일 내용에만 들어가는 칸의 길이 */
 export const EVENT_LIMITS = { location: 200, description: 2000, note: 1000, mailSubject: 200, mailBody: 5000 };
 
 /** 날짜 상세의 휴가 한 건(사유 없음). 결재 대기 건은 본인·결재자에게만 온다. */
@@ -136,9 +124,6 @@ export interface DayEventDto {
   colorHex: string;
   /** 등록한 사람 이름(못 찾으면 null) */
   createdByName: string | null;
-  startTime: string | null;
-  endTime: string | null;
-  location: string | null;
 }
 
 export interface DayDetailDto {

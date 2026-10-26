@@ -27,6 +27,7 @@ export interface EventSummary {
   time: string;
   location: string;
   description: string;
+  note: string;
   /** 참석 대상(비면 전 직원) */
   attendees: AudienceItem[];
   /** 참석 대상이 없을 때 보이는 이름(예: "직원" → "직원 전체") */
@@ -53,6 +54,7 @@ function infoBlock(s: EventSummary): string {
     s.location && `■ 장소: ${s.location}`,
     `■ 참석 대상: ${attendeeText(s)}`,
     s.description && `■ 내용: ${s.description}`,
+    s.note && `■ 비고: ${s.note}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -166,7 +168,7 @@ export default function EventMailDialog({
                 <span
                   className="text-muted-foreground"
                   title={
-                    "켜면 메일 내용에 일정의 일시·장소·참석 대상·내용을 넣습니다.\n" +
+                    "켜면 메일 내용에 일정의 일시·장소·참석 대상·내용·비고를 넣습니다.\n" +
                     "켜고 끌 때마다 메일 내용을 다시 채웁니다(고친 내용이 있으면 먼저 묻습니다)."
                   }
                 >
@@ -203,8 +205,11 @@ export default function EventMailDialog({
                 }}
                 className="flex w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-              <p className="text-right text-xs text-muted-foreground">
-                {body.length} / {EVENT_LIMITS.mailBody}
+              <p className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span>메일 맨 위에는 메일 제목이 큰 글씨로 들어갑니다.</span>
+                <span className="shrink-0">
+                  {body.length} / {EVENT_LIMITS.mailBody}
+                </span>
               </p>
             </div>
           </section>

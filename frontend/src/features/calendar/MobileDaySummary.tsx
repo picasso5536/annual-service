@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Plus } from "lucide-react";
-import { calendarApi, eventTimeText, type DayEventDto, type DayLeaveDto } from "@/api/calendar";
+import { calendarApi, type DayEventDto, type DayLeaveDto } from "@/api/calendar";
 import { cn } from "@/lib/utils";
 import { HALF_DAY_LABEL } from "@/types";
 import { weekdayLabel } from "./useDateSelection";
@@ -97,7 +97,7 @@ export default function MobileDaySummary({
       dot: "bg-orange-500",
       title: e.title,
       // 시각·장소도 아랫줄에(휴대폰은 마우스를 올릴 수 없다)
-      sub: [EVENT_SCOPE_LABEL[e.scope], eventTimeText(e), e.location, e.createdByName && `등록 ${e.createdByName}`]
+      sub: [EVENT_SCOPE_LABEL[e.scope], e.createdByName && `등록 ${e.createdByName}`]
         .filter(Boolean)
         .join(" · "),
       eventId: e.id,

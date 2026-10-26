@@ -35,16 +35,21 @@ const TEXTAREA_CLASS =
   "flex w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background " +
   "placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+/** 열려 있는 단계: 일정 내용 작성 창, 안내 메일 창(추가·수정·삭제), 없으면 null */
+type Step = "content" | EventMailMode | null;
+
 /**
  * 회사·팀 일정 입력과 저장. 날짜는 부르는 쪽이 정한다(수정 창의 날짜 칸, 캘린더 선택).
  * 캘린더에서 여러 날짜를 고르면 spans(달력 날짜가 바로 이어진 묶음)마다 일정 하나를 한 번에 추가한다.
- * 칸: 제목, 시각(비우면 종일), 장소, 참석 대상, 내용, 비고(2026-10-23 사용자 시안).
- * 범위·색상 칸은 2026-10-26 없앴다: 참석 대상이 보이는 사람·알림 받는 사람을 정하고(비우면 전체 일정, 인사관리자 이상만),
- * 색은 서버가 같은 기간 다른 일정과 겹치지 않게 고른다.
- * 저장·삭제는 "일정 안내 메일 작성" 창({@link EventMailDialog})을 거친다: 메일 발송 또는 메일 없이 저장.
+ *
+ * 세 단계(2026-10-26 사용자 결정): 패널·수정 창에서는 날짜와 참석 대상만 정하고 →
+ * "일정 내용 작성" 창({@link EventContentDialog})에서 제목·시각·장소·내용·비고 →
+ * "일정 안내 메일 작성" 창({@link EventMailDialog})에서 메일 발송 또는 메일 없이 저장.
+ * 일정에는 제목·기간·참석 대상만 저장한다. 시각·장소·내용·비고는 안내 메일 내용을 채우는 데만 쓴다("상세 내용 = 메일").
+ * 참석 대상이 보이는 사람·알림 받는 사람을 정하고(비우면 전체 일정, 인사관리자 이상만), 색은 서버가 고른다.
  *
  * @param event  수정할 일정. 없으면 추가
- * @param detail 수정할 일정의 상세(시각·장소·참석 대상 등)
+ * @param detail 수정할 일정의 상세(제목·참석 대상)
  */
 function useEventForm({
   event,
@@ -66,16 +71,16 @@ function useEventForm({
   const { toast } = useToast();
   const isEdit = !!event;
   const [title, setTitle] = useState(detail?.title ?? event?.title ?? "");
-  const [startTime, setStartTime] = useState(detail?.startTime ?? "");
-  const [endTime, setEndTime] = useState(detail?.endTime ?? "");
-  /** 종일 일정(시각 없음). 시각을 고르면 끈다 */
-  const [allDay, setAllDay] = useState(!detail?.startTime);
-  const [location, setLocation] = useState(detail?.location ?? "");
-  const [description, setDescription] = useState(detail?.description ?? "");
-  const [note, setNote] = useState(detail?.note ?? "");
+  // 아래 다섯 칸은 메일 내용에만 쓰고 저장하지 않는다(수정할 때도 빈 칸에서 시작)
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
+  /** 종일(시각 없음). 시각을 고르면 끈다 */
+  const [allDay, setAllDay] = useState(true);
+  const [location, setLocation] = useState("");
+  const [description, setDescription] = useState("");
+  const [note, setNote] = useState("");
   const [attendees, setAttendees] = useState<AudienceItem[]>(detail?.attendees ?? []);
-  /** 열려 있는 안내 창(추가·수정·삭제), 없으면 null */
-  const [mailMode, setMailMode] = useState<EventMailMode | null>(null);
+  const [step, setStep] = useState<Step>(null);
   const { data: audienceOptions } = useAudienceOptions();
 
   const timeStart = allDay ? null : startTime || null;
@@ -88,11 +93,6 @@ function useEventForm({
     startDate,
     endDate,
     allDay: event?.allDay ?? true,
-    startTime: timeStart,
-    endTime: timeEnd,
-    location: location.trim() || null,
-    description: description.trim() || null,
-    note: note.trim() || null,
     attendees: toAudience(attendees),
     notice,
   });
@@ -103,18 +103,7 @@ function useEventForm({
         await calendarApi.update(Number(event.id.slice(1)), body(notice));
       } else if (spans) {
         const b = body(notice);
-        await calendarApi.createMany({
-          title: b.title,
-          allDay: b.allDay,
-          startTime: b.startTime,
-          endTime: b.endTime,
-          location: b.location,
-          description: b.description,
-          note: b.note,
-          attendees: b.attendees,
-          notice: b.notice,
-          spans,
-        });
+        await calendarApi.createMany({ title: b.title, allDay: b.allDay, attendees: b.attendees, notice, spans });
       } else {
         await calendarApi.create(body(notice));
       }
@@ -122,7 +111,7 @@ function useEventForm({
     },
     onSuccess: (notice) => {
       toast({ title: notice.sendMail ? "저장하고 안내 메일을 보냈습니다." : "저장되었습니다.", variant: "success" });
-      setMailMode(null);
+      setStep(null);
       onSaved();
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
@@ -135,7 +124,7 @@ function useEventForm({
     },
     onSuccess: (notice) => {
       toast({ title: notice.sendMail ? "삭제하고 안내 메일을 보냈습니다." : "일정이 삭제되었습니다.", variant: "success" });
-      setMailMode(null);
+      setStep(null);
       onDeleted?.();
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
@@ -143,15 +132,13 @@ function useEventForm({
 
   /** 비운 참석 대상(전체 일정)은 인사관리자 이상만. 팀장은 맡은 팀 사람을 하나 이상 골라야 한다 */
   const attendeesRequired = !!audienceOptions && audienceOptions.attendeeDepartmentIds != null;
-  /** 이 참석 대상으로 저장(안내 창 열기)할 수 있는지 */
-  const readyWith = (who: AudienceItem[]) =>
-    !!title.trim() &&
+  /** 날짜·이 참석 대상으로 다음 단계(일정 내용 작성)로 갈 수 있는지 */
+  const targetReadyWith = (who: AudienceItem[]) =>
     !!audienceOptions &&
     (!attendeesRequired || who.length > 0) &&
-    (spans ? spans.length > 0 : !!startDate && endDate >= startDate) &&
-    (allDay || !!startTime) &&
-    !timeInvalid &&
-    !save.isPending;
+    (spans ? spans.length > 0 : !!startDate && endDate >= startDate);
+  /** 일정 내용 창에서 안내 메일 창으로 갈 수 있는지 */
+  const contentReady = !!title.trim() && (allDay || !!startTime) && !timeInvalid && !save.isPending;
 
   /** 안내 창의 받는 사람 기본값: 참석 대상, 없으면(전체 일정) 최상위 부서들 */
   const defaultRecipients = (): AudienceItem[] => {
@@ -167,120 +154,213 @@ function useEventForm({
     time: eventTimeText({ startTime: timeStart, endTime: timeEnd }),
     location: location.trim(),
     description: description.trim(),
+    note: note.trim(),
     attendees,
     scopeLabel: "직원",
   };
 
+  const mailMode = step === "content" ? null : step;
+
   return {
     isEdit,
-    title,
-    setTitle,
-    allDay,
-    setAllDay,
-    startTime,
-    setStartTime,
-    endTime,
-    setEndTime,
-    timeInvalid,
-    location,
-    setLocation,
-    description,
-    setDescription,
-    note,
-    setNote,
     attendees,
     setAttendees,
     attendeesRequired,
-    canSubmit: readyWith(attendees),
+    canContinue: targetReadyWith(attendees),
     /**
-     * 추가할 때 참석 대상 창에서 "다음": 대상을 넣고 다른 칸이 다 차 있으면 바로 안내 메일 창으로 넘어간다(2026-10-26 사용자 요청).
-     * 수정은 적용만 한다. 다른 칸이 비어 있으면 적용만 하고 일정 창에 남는다.
+     * 추가할 때 참석 대상 창에서 "다음": 대상을 넣고 날짜가 정해져 있으면 바로 일정 내용 창으로 넘어간다(2026-10-26 사용자 요청).
+     * 수정은 적용만 한다.
      */
-    continueToMail: isEdit
+    continueFromAudience: isEdit
       ? undefined
       : (items: AudienceItem[]) => {
           setAttendees(items);
-          if (readyWith(items)) setMailMode("create");
-          else toast({ title: "빨간 * 칸을 채운 뒤 일정 안내 메일 작성을 눌러 주세요.", variant: "destructive" });
+          if (targetReadyWith(items)) setStep("content");
+          else toast({ title: "빨간 * 칸을 채운 뒤 다음을 눌러 주세요.", variant: "destructive" });
         },
-    /** "일정 안내 메일 작성": 안내 창을 연다(저장은 창에서) */
-    openMail: () => setMailMode(isEdit ? "update" : "create"),
-    openDelete: () => setMailMode("delete"),
-    mailDialog: mailMode && (
-      <EventMailDialog
-        mode={mailMode}
-        summary={summary}
-        defaultRecipients={defaultRecipients()}
-        pending={save.isPending || remove.isPending}
-        onCancel={() => setMailMode(null)}
-        onSubmit={(notice) => (mailMode === "delete" ? remove.mutate(notice) : save.mutate(notice))}
-      />
+    /** "다음": 일정 내용 작성 창을 연다 */
+    openContent: () => setStep("content"),
+    openDelete: () => setStep("delete"),
+    dialogs: (
+      <>
+        {step === "content" && (
+          <EventContentDialog
+            isEdit={isEdit}
+            fields={{
+              title,
+              setTitle,
+              allDay,
+              setAllDay,
+              startTime,
+              setStartTime,
+              endTime,
+              setEndTime,
+              timeInvalid,
+              location,
+              setLocation,
+              description,
+              setDescription,
+              note,
+              setNote,
+            }}
+            canSubmit={contentReady}
+            onCancel={() => setStep(null)}
+            onSubmit={() => setStep(isEdit ? "update" : "create")}
+          />
+        )}
+        {mailMode && (
+          <EventMailDialog
+            mode={mailMode}
+            summary={summary}
+            defaultRecipients={defaultRecipients()}
+            pending={save.isPending || remove.isPending}
+            // 추가·수정은 일정 내용 창으로 돌아가 쓴 칸을 그대로 둔다. 삭제는 닫는다
+            onCancel={() => setStep(mailMode === "delete" ? null : "content")}
+            onSubmit={(notice) => (mailMode === "delete" ? remove.mutate(notice) : save.mutate(notice))}
+          />
+        )}
+      </>
     ),
   };
 }
 
 type EventFormState = ReturnType<typeof useEventForm>;
 
-/** 제목, (기간), 시각, 장소, 참석 대상, 내용, 비고 */
-function EventFields({ form, dates }: { form: EventFormState; dates: React.ReactNode }) {
+interface ContentFields {
+  title: string;
+  setTitle: (v: string) => void;
+  allDay: boolean;
+  setAllDay: (v: boolean) => void;
+  startTime: string;
+  setStartTime: (v: string) => void;
+  endTime: string;
+  setEndTime: (v: string) => void;
+  timeInvalid: boolean;
+  location: string;
+  setLocation: (v: string) => void;
+  description: string;
+  setDescription: (v: string) => void;
+  note: string;
+  setNote: (v: string) => void;
+}
+
+/**
+ * "일정 내용 작성" 창: 제목, 시각(종일), 장소, 내용, 비고. 제목만 캘린더에 저장하고 나머지는 안내 메일 내용에 들어간다.
+ * 닫아도 쓴 칸은 남는다(다시 "다음"을 누르면 그대로).
+ */
+function EventContentDialog({
+  isEdit,
+  fields: f,
+  canSubmit,
+  onCancel,
+  onSubmit,
+}: {
+  isEdit: boolean;
+  fields: ContentFields;
+  canSubmit: boolean;
+  onCancel: () => void;
+  onSubmit: () => void;
+}) {
+  const id = useId();
+  return (
+    <Dialog open onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "일정 내용 수정" : "일정 내용 작성"}</DialogTitle>
+          <DialogDescription>
+            캘린더에는 제목만 저장됩니다. 시각·장소·내용·비고는 다음 단계의 안내 메일 내용에 들어갑니다.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-title`}>
+              제목
+              <RequiredMark />
+            </Label>
+            <Input id={`${id}-title`} value={f.title} maxLength={200} onChange={(e) => f.setTitle(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor={`${id}-start-time`}>
+                시각
+                {!f.allDay && <RequiredMark />}
+              </Label>
+              <label className="flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={f.allDay}
+                  onChange={(e) => {
+                    f.setAllDay(e.target.checked);
+                    if (e.target.checked) {
+                      f.setStartTime("");
+                      f.setEndTime("");
+                    }
+                  }}
+                />
+                종일
+              </label>
+            </div>
+            {!f.allDay && (
+              <div className="flex flex-wrap items-center gap-2">
+                <TimeSelect id={`${id}-start-time`} label="시작 시각" value={f.startTime} onChange={f.setStartTime} />
+                <span className="text-muted-foreground">~</span>
+                <TimeSelect label="끝 시각" value={f.endTime} onChange={f.setEndTime} disabled={!f.startTime} />
+              </div>
+            )}
+            {!f.allDay && f.timeInvalid && (
+              <p className="text-xs text-destructive">끝 시각은 시작 시각보다 늦어야 합니다.</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-location`}>장소</Label>
+            <Input
+              id={`${id}-location`}
+              value={f.location}
+              maxLength={EVENT_LIMITS.location}
+              placeholder="예: 3층 대회의실"
+              onChange={(e) => f.setLocation(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-description`}>내용</Label>
+            <textarea
+              id={`${id}-description`}
+              value={f.description}
+              rows={4}
+              maxLength={EVENT_LIMITS.description}
+              onChange={(e) => f.setDescription(e.target.value)}
+              className={TEXTAREA_CLASS}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-note`}>비고</Label>
+            <Input
+              id={`${id}-note`}
+              value={f.note}
+              maxLength={EVENT_LIMITS.note}
+              onChange={(e) => f.setNote(e.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onCancel}>
+            취소
+          </Button>
+          <Button onClick={onSubmit} disabled={!canSubmit}>
+            일정 안내 메일 작성
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** 패널·수정 창의 칸: (기간), 참석 대상 */
+function EventTargetFields({ form, dates }: { form: EventFormState; dates: React.ReactNode }) {
   const id = useId();
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="event-title">
-          제목
-          <RequiredMark />
-        </Label>
-        <Input id="event-title" value={form.title} maxLength={200} onChange={(e) => form.setTitle(e.target.value)} />
-      </div>
       {dates}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <Label htmlFor={`${id}-start-time`}>
-            시각
-            {!form.allDay && <RequiredMark />}
-          </Label>
-          <label className="flex items-center gap-1.5 text-sm">
-            <input
-              type="checkbox"
-              checked={form.allDay}
-              onChange={(e) => {
-                form.setAllDay(e.target.checked);
-                if (e.target.checked) {
-                  form.setStartTime("");
-                  form.setEndTime("");
-                }
-              }}
-            />
-            종일
-          </label>
-        </div>
-        {!form.allDay && (
-          <div className="flex flex-wrap items-center gap-2">
-            <TimeSelect id={`${id}-start-time`} label="시작 시각" value={form.startTime} onChange={form.setStartTime} />
-            <span className="text-muted-foreground">~</span>
-            <TimeSelect
-              label="끝 시각"
-              value={form.endTime}
-              onChange={form.setEndTime}
-              disabled={!form.startTime}
-            />
-          </div>
-        )}
-        {!form.allDay && form.timeInvalid && (
-          <p className="text-xs text-destructive">끝 시각은 시작 시각보다 늦어야 합니다.</p>
-        )}
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-location`}>장소</Label>
-        <Input
-          id={`${id}-location`}
-          value={form.location}
-          maxLength={EVENT_LIMITS.location}
-          placeholder="예: 3층 대회의실"
-          onChange={(e) => form.setLocation(e.target.value)}
-        />
-      </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-attendees`}>
           참석 대상
@@ -290,27 +370,7 @@ function EventFields({ form, dates }: { form: EventFormState; dates: React.React
           id={`${id}-attendees`}
           value={form.attendees}
           onChange={form.setAttendees}
-          onContinue={form.continueToMail}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-description`}>내용</Label>
-        <textarea
-          id={`${id}-description`}
-          value={form.description}
-          rows={3}
-          maxLength={EVENT_LIMITS.description}
-          onChange={(e) => form.setDescription(e.target.value)}
-          className={TEXTAREA_CLASS}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-note`}>비고</Label>
-        <Input
-          id={`${id}-note`}
-          value={form.note}
-          maxLength={EVENT_LIMITS.note}
-          onChange={(e) => form.setNote(e.target.value)}
+          onContinue={form.continueFromAudience}
         />
       </div>
     </div>
@@ -318,7 +378,7 @@ function EventFields({ form, dates }: { form: EventFormState; dates: React.React
 }
 
 /**
- * 일정 수정(일정 막대 클릭)·추가 창. 수정이면 상세(시각·장소·참석 대상 등)를 받아 온 뒤 칸을 채운다.
+ * 일정 수정(일정 막대 클릭)·추가 창. 수정이면 상세(제목·참석 대상)를 받아 온 뒤 칸을 채운다.
  *
  * @param onDeleted 있으면 삭제 버튼을 보이고, 삭제(안내 창을 거침)가 끝나면 부른다
  */
@@ -386,11 +446,11 @@ function EventDialogBody({
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{form.isEdit ? "일정 수정" : "일정 추가"}</DialogTitle>
-            <DialogDescription className="sr-only">
-              제목·기간·시각·장소·참석 대상·내용·비고·범위·색상을 정해 캘린더 일정을 저장합니다.
+            <DialogDescription>
+              {detail?.title ? `"${detail.title}" — ` : ""}날짜와 참석 대상을 정하고 다음을 누르면 제목과 안내 메일을 씁니다.
             </DialogDescription>
           </DialogHeader>
-          <EventFields
+          <EventTargetFields
             form={form}
             dates={
               <div className="grid grid-cols-2 gap-3">
@@ -423,14 +483,14 @@ function EventDialogBody({
               <Button variant="outline" onClick={onClose}>
                 취소
               </Button>
-              <Button onClick={form.openMail} disabled={!form.canSubmit}>
-                일정 안내 메일 작성
+              <Button onClick={form.openContent} disabled={!form.canContinue}>
+                다음
               </Button>
             </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {form.mailDialog}
+      {form.dialogs}
     </>
   );
 }
@@ -473,13 +533,13 @@ export function EventEntryPanel({
             <Button variant="outline" onClick={onClose}>
               취소
             </Button>
-            <Button onClick={form.openMail} disabled={!form.canSubmit}>
-              일정 안내 메일 작성
+            <Button onClick={form.openContent} disabled={!form.canContinue}>
+              다음
             </Button>
           </>
         }
       >
-        <EventFields
+        <EventTargetFields
           form={form}
           dates={
             <SelectionPeriod
@@ -493,7 +553,7 @@ export function EventEntryPanel({
           }
         />
       </EntryPanel>
-      {form.mailDialog}
+      {form.dialogs}
     </>
   );
 }
