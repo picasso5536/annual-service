@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { formatDays } from "@/lib/leaveFormat";
+import { AutoGrowTextarea } from "./awardUi";
 
 /** 0.5일 단위 0.5~30일(서버와 같다) */
 function validDays(days: number): boolean {
@@ -36,22 +37,12 @@ export default function AwardItemsCard() {
   const confirm = useConfirm();
   const { data: items = [] } = useQuery({ queryKey: ["awards", "items"], queryFn: awardApi.items });
   const { data: settings } = useQuery({ queryKey: ["awards", "settings"], queryFn: awardApi.settings });
-  const [name, setName] = useState("");
-  const [days, setDays] = useState(1);
-  const [description, setDescription] = useState("");
   const [editing, setEditing] = useState<AwardItem | null>(null);
+  /** 추가 창(2026-10-26 사용자 요청: 추가는 창에서 입력에만 집중) */
+  const [adding, setAdding] = useState(false);
 
   const err = (e: unknown) => toast({ title: extractErrorMessage(e), variant: "destructive" });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["awards"] });
-  const add = useMutation({
-    mutationFn: () => awardApi.createItem({ name: name.trim(), description: description.trim() || null, days }),
-    onSuccess: () => {
-      setName("");
-      setDescription("");
-      refresh();
-    },
-    onError: err,
-  });
   const remove = useMutation({ mutationFn: (id: number) => awardApi.removeItem(id), onSuccess: refresh, onError: err });
   const toggleAuto = useMutation({
     mutationFn: (on: boolean) => awardApi.saveSettings(on),
@@ -65,7 +56,12 @@ export default function AwardItemsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">일반 포상휴가</CardTitle>
+        <div className="flex items-start justify-between gap-3">
+          <CardTitle className="text-base">일반 포상휴가</CardTitle>
+          <Button size="sm" onClick={() => setAdding(true)} aria-label="포상 항목 추가">
+            <Plus className="h-4 w-4" /> 추가
+          </Button>
+        </div>
         <CardDescription>
           직원이 항목을 골라 신청하거나 포상 관리에서 바로 지급합니다. 승인·지급되면 지금 연차 기간 잔여에 더해지고, 기간이
           끝나면 남은 연차와 함께 소멸합니다.
@@ -84,28 +80,6 @@ export default function AwardItemsCard() {
             aria-label="포상 신청 자동 승인"
           />
         </label>
-
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex-1 space-y-1">
-            <Label htmlFor="award-item-name" className="text-xs">이름</Label>
-            <Input id="award-item-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)}
-              placeholder="예: 프로젝트 완성" />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="award-item-days" className="text-xs">일수</Label>
-            <Input id="award-item-days" type="number" step="0.5" min={0.5} max={30} className="w-20" value={days}
-              onChange={(e) => setDays(Number(e.target.value))} aria-invalid={!validDays(days)} />
-          </div>
-          <div className="w-full space-y-1">
-            <Label htmlFor="award-item-desc" className="text-xs">설명</Label>
-            <Input id="award-item-desc" value={description} maxLength={500}
-              onChange={(e) => setDescription(e.target.value)} placeholder="예: OO 프로젝트 마감으로 야근이 많아 지급" />
-          </div>
-          <Button size="sm" disabled={!name.trim() || !validDays(days) || add.isPending} onClick={() => add.mutate()}>
-            <Plus className="h-4 w-4" /> 추가
-          </Button>
-        </div>
-        {!validDays(days) && <p className="text-xs text-destructive">일수는 0.5일 단위로 0.5~30일입니다.</p>}
 
         <div className="overflow-x-auto rounded-md border">
           <Table>
@@ -158,22 +132,26 @@ export default function AwardItemsCard() {
           </Table>
         </div>
       </CardContent>
-      {editing && <EditItemDialog item={editing} onClose={() => setEditing(null)} />}
+      {editing && <ItemDialog item={editing} onClose={() => setEditing(null)} />}
+      {adding && <ItemDialog onClose={() => setAdding(false)} />}
     </Card>
   );
 }
 
-/** 항목 수정 창. 바꿔도 이미 있는 신청·지급 기록은 그때 값으로 남는다 */
-function EditItemDialog({ item, onClose }: { item: AwardItem; onClose: () => void }) {
+/** 항목 추가·수정 창. 바꿔도 이미 있는 신청·지급 기록은 그때 값으로 남는다 */
+function ItemDialog({ item, onClose }: { item?: AwardItem; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [name, setName] = useState(item.name);
-  const [days, setDays] = useState(item.days);
-  const [description, setDescription] = useState(item.description ?? "");
+  const [name, setName] = useState(item?.name ?? "");
+  const [days, setDays] = useState(item?.days ?? 1);
+  const [description, setDescription] = useState(item?.description ?? "");
   const save = useMutation({
-    mutationFn: () =>
-      awardApi.updateItem(item.id, { name: name.trim(), description: description.trim() || null, days, sortOrder: null }),
+    mutationFn: () => {
+      const body = { name: name.trim(), description: description.trim() || null, days };
+      return item ? awardApi.updateItem(item.id, { ...body, sortOrder: null }) : awardApi.createItem(body);
+    },
     onSuccess: () => {
+      if (!item) toast({ title: "포상 항목을 추가했습니다.", variant: "success" });
       void qc.invalidateQueries({ queryKey: ["awards"] });
       onClose();
     },
@@ -184,22 +162,29 @@ function EditItemDialog({ item, onClose }: { item: AwardItem; onClose: () => voi
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>포상 항목 수정</DialogTitle>
-          <DialogDescription>바꿔도 이미 있는 신청·지급 기록은 그때 값으로 남습니다.</DialogDescription>
+          <DialogTitle>{item ? "포상 항목 수정" : "포상 항목 추가"}</DialogTitle>
+          <DialogDescription>
+            {item
+              ? "바꿔도 이미 있는 신청·지급 기록은 그때 값으로 남습니다."
+              : "직원이 이 항목을 골라 신청하거나, 포상 관리에서 바로 지급할 수 있습니다."}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
             <Label htmlFor="edit-award-name">이름</Label>
-            <Input id="edit-award-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+            <Input id="edit-award-name" value={name} maxLength={60} autoFocus={!item} placeholder="예: 프로젝트 완성"
+              onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="edit-award-days">일수</Label>
             <Input id="edit-award-days" type="number" step="0.5" min={0.5} max={30} className="w-28" value={days}
               onChange={(e) => setDays(Number(e.target.value))} aria-invalid={!validDays(days)} />
+            {!validDays(days) && <p className="text-xs text-destructive">일수는 0.5일 단위로 0.5~30일입니다.</p>}
           </div>
           <div className="space-y-1">
             <Label htmlFor="edit-award-desc">설명</Label>
-            <Input id="edit-award-desc" value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} />
+            <AutoGrowTextarea id="edit-award-desc" value={description} maxLength={500} rows={2}
+              placeholder="예: OO 프로젝트 마감으로 야근이 많아 지급" onChange={(e) => setDescription(e.target.value)} />
           </div>
         </div>
         <DialogFooter>
@@ -207,7 +192,7 @@ function EditItemDialog({ item, onClose }: { item: AwardItem; onClose: () => voi
             취소
           </Button>
           <Button disabled={!name.trim() || !validDays(days) || save.isPending} onClick={() => save.mutate()}>
-            저장
+            {item ? "저장" : "추가"}
           </Button>
         </DialogFooter>
       </DialogContent>

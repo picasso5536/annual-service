@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +27,6 @@ import {
   type AnnualDeductionMode,
   type LeavePortion,
   type LeaveType,
-  type SpecialRuleDayBasis,
 } from "@/types";
 import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort, type SortValue } from "@/lib/useTableSort";
@@ -69,7 +68,6 @@ import { cn } from "@/lib/utils";
 import HolidayTab from "./HolidayTab";
 import PromotionTab from "./PromotionTab";
 import SpecialRuleEditDialog from "./SpecialRuleEditDialog";
-import DayBasisSelect from "./DayBasisSelect";
 import BlackoutSaveDialog from "./BlackoutSaveDialog";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
@@ -982,16 +980,10 @@ function RulesTab() {
   const orphans = specials.filter((r) => !ruleTypes.some((t) => t.code === r.leaveTypeCode));
   const typeName = (code: string | null) => types.find((t) => t.code === code)?.name ?? code ?? "-";
 
-  const [aYears, setAYears] = useState(5);
-  const [aDays, setADays] = useState(3);
-  const [aName, setAName] = useState("");
+  /** 장기근속 포상 추가 창 */
+  const [addingAward, setAddingAward] = useState(false);
 
   const err = (e: unknown) => toast({ title: extractErrorMessage(e), variant: "destructive" });
-  const addAward = useMutation({
-    mutationFn: () => policyRulesApi.createAward({ years: aYears, bonusDays: aDays, name: aName || null }),
-    onSuccess: () => { setAName(""); qc.invalidateQueries({ queryKey: ["awardRules"] }); },
-    onError: err,
-  });
   const delAward = useMutation({
     mutationFn: (id: number) => policyRulesApi.removeAward(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["awardRules"] }),
@@ -1002,33 +994,22 @@ function RulesTab() {
     // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다
     <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
       <Card>
-        <CardHeader><CardTitle className="text-base">장기근속 포상휴가</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1"><Label htmlFor="award-years" className="text-xs">근속(년)</Label>
-              <Input id="award-years" type="number" min={1} className="w-20" value={aYears} onChange={(e) => setAYears(Number(e.target.value))} /></div>
-            <div className="space-y-1"><Label htmlFor="award-days" className="text-xs">포상(일)</Label>
-              <Input id="award-days" type="number" step="0.5" className="w-20" value={aDays} onChange={(e) => setADays(Number(e.target.value))} /></div>
-            <div className="space-y-1 flex-1"><Label htmlFor="award-name" className="text-xs">명칭</Label>
-              <Input id="award-name" value={aName} onChange={(e) => setAName(e.target.value)} placeholder="예: 5년 근속 포상" /></div>
-            <Button
-              size="sm"
-              onClick={async () => {
-                const ok = await confirm({
-                  title: "포상휴가 규칙을 추가할까요?",
-                  description: `근속 ${aYears}년 도달 시 ${aDays}일을 부여하는 규칙을 추가합니다.`,
-                  confirmText: "추가",
-                });
-                if (ok) addAward.mutate();
-              }}
-            ><Plus className="h-4 w-4" /> 추가</Button>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-3">
+            <CardTitle className="text-base">장기근속 포상휴가</CardTitle>
+            <Button size="sm" onClick={() => setAddingAward(true)} aria-label="장기근속 포상 추가">
+              <Plus className="h-4 w-4" /> 추가
+            </Button>
           </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
           <RuleTable rows={awards.map((a) => ({ id: a.id, cells: [`${a.years}년`, `${a.bonusDays}일`, a.name ?? "-"], values: [a.years, a.bonusDays, a.name] }))}
             headers={["근속", "포상", "명칭"]} onDelete={async (id) => {
               const ok = await confirm({ title: "포상휴가 규칙을 삭제할까요?", confirmText: "삭제", destructive: true });
               if (ok) delAward.mutate(id);
             }} />
         </CardContent>
+        {addingAward && <AwardRuleAddDialog onClose={() => setAddingAward(false)} />}
       </Card>
 
       {/* 일반 포상(항목·자동 승인, 2026-10-23): 장기근속 포상 옆 */}
@@ -1043,7 +1024,60 @@ function RulesTab() {
   );
 }
 
-/** 경조사·공가처럼 연차와 무관한 휴가 종류 하나의 규정: 추가 칸 + 목록. 규정이 있으면 신청할 때 하나를 골라야 한다 */
+/** 장기근속 포상 규칙 추가 창(2026-10-26 사용자 요청: 추가는 창에서 입력에만 집중) */
+function AwardRuleAddDialog({ onClose }: { onClose: () => void }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [years, setYears] = useState(5);
+  const [days, setDays] = useState(3);
+  const [name, setName] = useState("");
+  const add = useMutation({
+    mutationFn: () => policyRulesApi.createAward({ years, bonusDays: days, name: name.trim() || null }),
+    onSuccess: () => {
+      toast({ title: "포상휴가 규칙을 추가했습니다.", variant: "success" });
+      void qc.invalidateQueries({ queryKey: ["awardRules"] });
+      onClose();
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>장기근속 포상 추가</DialogTitle>
+          <DialogDescription>근속 {years}년이 되는 연차 기간에 {days}일을 더해 부여합니다.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="award-years">근속(년)</Label>
+            <Input id="award-years" type="number" min={1} className="w-28" value={years} autoFocus
+              onChange={(e) => setYears(Number(e.target.value))} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="award-days">포상(일)</Label>
+            <Input id="award-days" type="number" step="0.5" className="w-28" value={days}
+              onChange={(e) => setDays(Number(e.target.value))} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="award-name">명칭</Label>
+            <Input id="award-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 5년 근속 포상" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            취소
+          </Button>
+          <Button onClick={() => add.mutate()} disabled={add.isPending}>
+            추가
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** 경조사·공가처럼 연차와 무관한 휴가 종류 하나의 규정: "추가" 버튼(창) + 목록. 규정이 있으면 신청할 때 하나를 골라야 한다 */
 function SpecialRuleCard({
   typeCode,
   typeName,
@@ -1060,17 +1094,10 @@ function SpecialRuleCard({
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
-  const [name, setName] = useState("");
-  const [days, setDays] = useState(1);
-  /** 연간 사용 횟수: 비우면 제한 없음 */
-  const [limit, setLimit] = useState("");
-  /** 일수 기준: 기본은 근무일(기존 규정과 같음) */
-  const [dayBasis, setDayBasis] = useState<SpecialRuleDayBasis>("WORKDAYS");
   const [editing, setEditing] = useState<SpecialRule | null>(null);
-  const limitValue = limit.trim() === "" ? null : Number(limit);
-  const limitInvalid = limitValue != null && (!Number.isInteger(limitValue) || limitValue < 1);
+  /** 추가 창(2026-10-26 사용자 요청: 추가는 창에서 입력에만 집중) */
+  const [adding, setAdding] = useState(false);
   const reasonLabel = typeCode === "CONDOLENCE" ? "사유/관계" : "사유";
-  const id = useId();
 
   const err = (e: unknown) => toast({ title: extractErrorMessage(e), variant: "destructive" });
   // 신청 창의 규정 목록은 휴가 종류에 붙어 온다: 함께 새로 받아야 지운 규정을 고르지 않는다(오류 분석 L7, 수정 창과 같음)
@@ -1078,23 +1105,6 @@ function SpecialRuleCard({
     void qc.invalidateQueries({ queryKey: ["specialRules"] });
     void qc.invalidateQueries({ queryKey: ["leaveTypes"] });
   };
-  const add = useMutation({
-    mutationFn: () =>
-      policyRulesApi.createSpecial({
-        name,
-        days,
-        leaveTypeCode: typeCode!,
-        sortOrder: 0,
-        annualLimit: limitValue,
-        dayBasis,
-      }),
-    onSuccess: () => {
-      setName("");
-      setLimit("");
-      invalidateSpecials();
-    },
-    onError: err,
-  });
   const remove = useMutation({
     mutationFn: (id: number) => policyRulesApi.removeSpecial(id),
     onSuccess: invalidateSpecials,
@@ -1104,7 +1114,14 @@ function SpecialRuleCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{typeName} 규정</CardTitle>
+        <div className="flex items-start justify-between gap-3">
+          <CardTitle className="text-base">{typeName} 규정</CardTitle>
+          {typeCode && (
+            <Button size="sm" onClick={() => setAdding(true)} aria-label={`${typeName} 규정 추가`}>
+              <Plus className="h-4 w-4" /> 추가
+            </Button>
+          )}
+        </div>
         <p className="text-xs text-muted-foreground">
           {typeCode
             ? "신청할 때 규정 하나를 골라야 하고, 규정 일수까지 쓸 수 있습니다(연차에서 빼지 않음)."
@@ -1112,36 +1129,6 @@ function SpecialRuleCard({
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
-        {typeCode && (
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1 flex-1"><Label htmlFor={`${id}-name`} className="text-xs">{reasonLabel}</Label>
-              <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} aria-label={`${typeName} ${reasonLabel}`}
-                placeholder={typeCode === "CONDOLENCE" ? "예: 본인 결혼" : typeCode === "OFFICIAL" ? "예: 예비군" : "예: 사유"} /></div>
-            <div className="space-y-1"><Label htmlFor={`${id}-days`} className="text-xs">일수</Label>
-              <Input id={`${id}-days`} type="number" step="0.5" className="w-20" value={days} onChange={(e) => setDays(Number(e.target.value))}
-                aria-label={`${typeName} 일수`} /></div>
-            <div className="space-y-1"><Label htmlFor={`${id}-basis`} className="text-xs">일수 기준</Label>
-              <DayBasisSelect id={`${id}-basis`} className="w-24" value={dayBasis} onChange={setDayBasis}
-                ariaLabel={`${typeName} 일수 기준`} /></div>
-            <div className="space-y-1"><Label htmlFor={`${id}-limit`} className="text-xs">연간 횟수</Label>
-              <Input id={`${id}-limit`} type="number" min={1} className="w-28" value={limit} placeholder="제한 없음"
-                onChange={(e) => setLimit(e.target.value)} aria-label={`${typeName} 연간 횟수`} /></div>
-            <Button
-              size="sm"
-              onClick={async () => {
-                const ok = await confirm({
-                  title: `${typeName} '${name}' 규정을 추가할까요?`,
-                  description: `${DAY_BASIS_LABEL[dayBasis]} ${days}일이 부여되는 규정으로 추가합니다.` +
-                    (limitValue != null ? ` 1년(1~12월)에 ${limitValue}회까지 쓸 수 있습니다.` : ""),
-                  confirmText: "추가",
-                });
-                if (ok) add.mutate();
-              }}
-              disabled={!name.trim() || limitInvalid}
-            ><Plus className="h-4 w-4" /> 추가</Button>
-          </div>
-        )}
-        {limitInvalid && <p className="text-xs text-destructive">연간 횟수는 1 이상의 정수로 입력해 주세요.</p>}
         <RuleTable
           rows={rules.map((r) => {
             const basis = DAY_BASIS_LABEL[r.dayBasis];
@@ -1163,6 +1150,9 @@ function SpecialRuleCard({
           }} />
       </CardContent>
       {editing && <SpecialRuleEditDialog rule={editing} onClose={() => setEditing(null)} />}
+      {adding && typeCode && (
+        <SpecialRuleEditDialog create={{ typeCode, typeName }} onClose={() => setAdding(false)} />
+      )}
     </Card>
   );
 }
