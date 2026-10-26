@@ -190,6 +190,61 @@ public class EmployeeService {
         return EmployeeResponse.from(employee);
     }
 
+    /**
+     * 부서 수정 창의 팀장 지정(2026-10-26 사용자 결정). 사용자 관리에서 그 사람의 맡을 부서에 이 부서를 더하거나 빼는 것과
+     * 같아서 결재·소속 규칙이 같다({@link DepartmentLeadSync#assign}).
+     * <ul>
+     *   <li>employeeId 가 null 이면 공석: 지금 팀장의 맡을 부서에서 이 부서를 뺀다. 맡은 부서가 없어지면 사원이 되고 소속은
+     *       이 부서에 그대로, 다른 부서도 맡고 있으면 대표 소속이 남은 맡은 부서로 옮긴다</li>
+     *   <li>재직자 누구나 고를 수 있다(다른 부서 사람도). 팀장 권한이 없던 사람은 팀장 권한이 생기고 소속이 이 부서로 바뀐다</li>
+     *   <li>다른 팀장이 있으면 replace(화면에서 교체를 확인받은 요청)일 때만 교체한다</li>
+     *   <li>본인의 팀장 권한이 생기거나 없어지는 지정은 막는다(사용자 관리에서 본인 권한을 못 바꾸는 것과 같게).
+     *       이미 팀장인 본인이 맡을 부서를 더하는 것은 된다</li>
+     * </ul>
+     */
+    @Transactional
+    public void assignDepartmentLead(Long actorId, Long departmentId, Long employeeId, boolean replace) {
+        Department department = departmentRepository.findById(departmentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.DEPARTMENT_NOT_FOUND));
+        Employee current = department.getLead();
+        if (employeeId == null) {
+            if (current == null) {
+                return;
+            }
+            List<Department> remaining = current.getLedDepartments().stream()
+                    .filter(d -> !d.getId().equals(department.getId()))
+                    .toList();
+            if (remaining.isEmpty() && current.getId().equals(actorId)) {
+                throw new BusinessException(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
+            }
+            if (!remaining.isEmpty() && current.getDepartment() != null
+                    && current.getDepartment().getId().equals(department.getId())) {
+                current.assignDepartment(primaryDepartment(remaining));
+            }
+            leadSync.assign(current, remaining, false);
+            return;
+        }
+        Employee next = getEntity(employeeId);
+        if (current != null && current.getId().equals(next.getId())) {
+            return;
+        }
+        if (!next.isActive()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "퇴사한 사람은 팀장으로 지정할 수 없습니다.");
+        }
+        if (next.isSystemAccount()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "관리 전용 계정은 팀장으로 지정할 수 없습니다.");
+        }
+        if (!next.isTeamLead() && next.getId().equals(actorId)) {
+            throw new BusinessException(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
+        }
+        DepartmentLeadSync.checkSingleLead(next, List.of(department), replace);
+        // 팀장 권한이 없던 사람은 맡을 부서가 이 부서 하나(소속도 이 부서), 팀장이면 맡던 부서에 더한다
+        List<Department> wanted = new ArrayList<>(next.getLedDepartments());
+        wanted.add(department);
+        next.assignDepartment(primaryDepartment(wanted));
+        leadSync.assign(next, wanted, replace);
+    }
+
     /** 퇴사 처리. actorId 는 처리하는 관리자: 본인은 퇴사 처리할 수 없다. */
     @Transactional
     public void resign(Long actorId, Long id, LocalDate resignedDate) {

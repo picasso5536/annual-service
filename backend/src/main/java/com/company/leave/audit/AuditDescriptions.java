@@ -47,6 +47,7 @@ final class AuditDescriptions {
         put("POST", "/api/departments", "부서 추가");
         put("PUT", "/api/departments/{id}", "부서 수정");
         put("PATCH", "/api/departments/{id}/move", "부서 이동");
+        put("PUT", "/api/departments/{id}/lead", "부서 팀장 지정");
         put("DELETE", "/api/departments/{id}", "부서 삭제");
         put("POST", "/api/employees", "사용자 추가");
         put("PUT", "/api/employees/{id}", "사용자 정보 수정");

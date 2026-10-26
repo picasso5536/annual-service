@@ -101,8 +101,9 @@ public class DepartmentService {
         if (req.sortOrder() != null) {
             dept.changeSortOrder(req.sortOrder());
         }
-        // 부서장은 여기서 받지 않는다. 사용자 관리(팀장 권한·소속 부서)에서만 정해진다(DepartmentLeadSync).
-        // 소속이 다른 팀장을 부서장으로 직접 넣으면 결재 경로가 어긋나 자기 휴가를 스스로 승인할 수 있게 되기 때문
+        // 부서장은 여기서 받지 않는다. 팀장 지정(PUT /{id}/lead, EmployeeService.assignDepartmentLead)이나 사용자 관리에서
+        // 정하고, 둘 다 DepartmentLeadSync 를 거친다. 팀장을 소속은 그대로 둔 채 부서장 칸에만 넣으면 결재 경로가 어긋나
+        // 자기 휴가를 스스로 승인할 수 있게 되기 때문(팀장은 맡은 부서에 소속된다)
         return toResponse(dept);
     }
 

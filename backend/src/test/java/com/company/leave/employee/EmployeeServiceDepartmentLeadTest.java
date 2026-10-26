@@ -1,0 +1,244 @@
+package com.company.leave.employee;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
+
+import com.company.leave.audit.AuditService;
+import com.company.leave.auth.SessionTerminator;
+import com.company.leave.auth.password.PasswordResetService;
+import com.company.leave.auth.password.TemporaryPasswordGenerator;
+import com.company.leave.common.exception.BusinessException;
+import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.department.domain.Department;
+import com.company.leave.department.repository.DepartmentRepository;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.EmployeeStatus;
+import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.license.LicenseService;
+import com.company.leave.notification.NotificationService;
+import java.time.LocalDate;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DisplayNameGeneration;
+import org.junit.jupiter.api.DisplayNameGenerator;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * 부서 수정 창의 팀장 지정({@link EmployeeService#assignDepartmentLead}, 2026-10-26 사용자 결정).
+ * <p>지키는 규칙: 사용자 관리에서 맡을 부서를 고른 것과 같다. 재직자 누구나 고를 수 있고, 팀장 권한이 없던 사람은 팀장 권한이
+ * 생기며 그 부서 소속이 된다. 다른 팀장이 있으면 교체를 확인받은 요청만 교체한다. 공석으로 두면 팀장 자리만 빈다.
+ * 본인의 팀장 권한이 생기거나 없어지는 지정은 막는다.
+ * <p>근거: docs/policy/policy-overview.md 14장, docs/decisions/2026-10-23-department-role-mapping.md.
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("부서 수정 창의 팀장 지정")
+@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
+class EmployeeServiceDepartmentLeadTest {
+    @Mock private EmployeeRepository employees;
+    @Mock private DepartmentRepository departments;
+    @Mock private ApplicationEventPublisher events;
+    @Mock private LicenseService license;
+    @Mock private SessionTerminator sessions;
+    @Mock private PasswordResetService resets;
+    @Mock private AuditService auditService;
+    @Mock private NotificationService notifications;
+
+    private EmployeeService service;
+    // 공통 준비: 연구소(10번) 아래 1팀(11번, 팀장 이일팀)·2팀(12번, 팀장 없음)
+    private Department 연구소;
+    private Department 일팀;
+    private Department 이팀;
+    private Employee 일팀장;
+
+    @BeforeEach
+    void setUp() {
+        service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
+                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService, notifications, employees));
+        연구소 = 부서(10L, "연구소", null);
+        일팀 = 부서(11L, "1팀", 연구소);
+        이팀 = 부서(12L, "2팀", 연구소);
+        일팀장 = 직원(1L, "이일팀", 일팀, Role.TEAM_LEAD);
+    }
+
+    // 부서 화면에서는 다른 부서 사람도 고른다. 팀장이 그 부서에 소속되지 않으면 결재 경로가 어긋난다.
+    @Test
+    void 팀장_없는_부서에_다른_부서_사원을_고르면_팀장이_되고_그_부서_소속이_된다() {
+        // given: 1팀 사원을 2팀 팀장으로
+        Employee 사원 = 직원(2L, "박사원", 일팀, Role.EMPLOYEE);
+        when(departments.findById(12L)).thenReturn(Optional.of(이팀));
+        when(employees.findById(2L)).thenReturn(Optional.of(사원));
+
+        // when: 팀장 지정
+        service.assignDepartmentLead(99L, 12L, 2L, false);
+
+        // then: 2팀 팀장이고 소속도 2팀(1팀에서는 빠짐)
+        assertThat(이팀.getLead()).isSameAs(사원);
+        assertThat(사원.isTeamLead()).isTrue();
+        assertThat(사원.getMemberDepartments()).containsExactly(이팀);
+    }
+
+    // 여러 팀 팀장(2026-10-23): 부서 화면에서 한 팀을 더 맡겨도 맡던 팀을 잃으면 안 된다.
+    @Test
+    void 이미_팀장인_사람을_고르면_맡던_부서는_그대로_두고_함께_맡는다() {
+        // given: 1팀 팀장을 2팀 팀장으로
+        when(departments.findById(12L)).thenReturn(Optional.of(이팀));
+        when(employees.findById(1L)).thenReturn(Optional.of(일팀장));
+
+        // when: 팀장 지정
+        service.assignDepartmentLead(99L, 12L, 1L, false);
+
+        // then: 1팀·2팀 둘 다 팀장
+        assertThat(일팀.getLead()).isSameAs(일팀장);
+        assertThat(이팀.getLead()).isSameAs(일팀장);
+        assertThat(일팀장.getLedDepartments()).containsExactlyInAnyOrder(일팀, 이팀);
+    }
+
+    // 한 부서에 팀장은 한 명. 확인 창을 거치지 않은 요청이 기존 팀장을 몰래 밀어내면 안 된다.
+    @Test
+    void 다른_팀장이_있으면_교체를_확인받지_않은_요청은_409이고_그대로다() {
+        // given: 2팀 사원을 1팀(팀장 있음) 팀장으로, replace 없음
+        Employee 사원 = 직원(2L, "박사원", 이팀, Role.EMPLOYEE);
+        when(departments.findById(11L)).thenReturn(Optional.of(일팀));
+        when(employees.findById(2L)).thenReturn(Optional.of(사원));
+
+        // when & then: 409, 1팀 팀장 그대로, 사원은 2팀 사원 그대로
+        assertThatThrownBy(() -> service.assignDepartmentLead(99L, 11L, 2L, false))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_LEAD_EXISTS));
+        assertThat(일팀.getLead()).isSameAs(일팀장);
+        assertThat(사원.isTeamLead()).isFalse();
+        assertThat(사원.getDepartment()).isSameAs(이팀);
+    }
+
+    // 사용자 관리의 교체(a040c69)와 같은 결과여야 한다: 기존 팀장은 맡은 부서가 없으면 사원으로 그 부서에 남는다.
+    @Test
+    void 교체를_확인받으면_새_팀장이_맡고_기존_팀장은_사원으로_남는다() {
+        // given: 2팀 사원을 1팀 팀장으로, replace
+        Employee 사원 = 직원(2L, "박사원", 이팀, Role.EMPLOYEE);
+        when(departments.findById(11L)).thenReturn(Optional.of(일팀));
+        when(employees.findById(2L)).thenReturn(Optional.of(사원));
+
+        // when: 교체
+        service.assignDepartmentLead(99L, 11L, 2L, true);
+
+        // then: 1팀 팀장은 박사원, 이일팀은 팀장 권한 없이 1팀 소속
+        assertThat(일팀.getLead()).isSameAs(사원);
+        assertThat(사원.getDepartment()).isSameAs(일팀);
+        assertThat(일팀장.isTeamLead()).isFalse();
+        assertThat(일팀장.getDepartment()).isSameAs(일팀);
+    }
+
+    // 공석: 팀장 자리만 비우고 사람은 그 부서에 남는다(퇴사로 비울 때와 같게).
+    @Test
+    void 공석으로_두면_팀장은_사원이_되고_소속은_그대로다() {
+        // given: 1팀 팀장 있음
+        when(departments.findById(11L)).thenReturn(Optional.of(일팀));
+
+        // when: 공석으로
+        service.assignDepartmentLead(99L, 11L, null, false);
+
+        // then: 1팀 팀장 없음, 이일팀은 1팀 사원
+        assertThat(일팀.getLead()).isNull();
+        assertThat(일팀장.isTeamLead()).isFalse();
+        assertThat(일팀장.getDepartment()).isSameAs(일팀);
+    }
+
+    // 여러 팀을 맡던 팀장의 한 팀만 비우면 나머지 팀장 자리와 소속은 남아야 한다.
+    @Test
+    void 여러_부서를_맡던_팀장의_한_부서만_공석으로_두면_나머지는_그대로이고_대표_소속이_옮긴다() {
+        // given: 이일팀이 1팀(대표 소속)·2팀 팀장
+        이팀.assignLead(일팀장);
+        when(departments.findById(11L)).thenReturn(Optional.of(일팀));
+
+        // when: 1팀을 공석으로
+        service.assignDepartmentLead(99L, 11L, null, false);
+
+        // then: 1팀 공석, 2팀 팀장 그대로, 대표 소속은 2팀
+        assertThat(일팀.getLead()).isNull();
+        assertThat(이팀.getLead()).isSameAs(일팀장);
+        assertThat(일팀장.getDepartment()).isSameAs(이팀);
+        assertThat(일팀장.getMemberDepartments()).containsExactly(이팀);
+    }
+
+    // 퇴사자는 결재를 할 수 없고, admin 은 팀장 줄을 두지 않는다(관리 전용 계정).
+    @Test
+    void 퇴사자와_관리_전용_계정은_팀장으로_고를_수_없다() {
+        // given: 퇴사자와 admin
+        Employee 퇴사자 = 직원(3L, "최퇴사", 일팀, Role.EMPLOYEE);
+        ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
+        Employee admin = Employee.builder().email("admin").name("관리자").passwordHash("hash")
+                .hireDate(LocalDate.of(2024, 1, 1)).department(연구소).systemAccount(true).build();
+        ReflectionTestUtils.setField(admin, "id", 4L);
+        when(departments.findById(12L)).thenReturn(Optional.of(이팀));
+        when(employees.findById(3L)).thenReturn(Optional.of(퇴사자));
+        when(employees.findById(4L)).thenReturn(Optional.of(admin));
+
+        // when & then: 둘 다 400, 2팀은 공석 그대로
+        assertThatThrownBy(() -> service.assignDepartmentLead(99L, 12L, 3L, false))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getMessage()).isEqualTo("퇴사한 사람은 팀장으로 지정할 수 없습니다."));
+        assertThatThrownBy(() -> service.assignDepartmentLead(99L, 12L, 4L, false))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getMessage()).isEqualTo("관리 전용 계정은 팀장으로 지정할 수 없습니다."));
+        assertThat(이팀.getLead()).isNull();
+    }
+
+    // 사용자 관리에서 본인 권한을 못 바꾸는 규칙(SELF_ROLE_CHANGE_NOT_ALLOWED)을 부서 화면으로 돌아가지 못하게 한다.
+    @Test
+    void 본인의_팀장_권한이_생기거나_없어지는_지정은_막는다() {
+        // given: 1팀 사원인 인사관리자 본인(5번), 1팀 팀장 본인(1번)
+        Employee 본인 = 직원(5L, "김인사", 일팀, Role.HR_ADMIN);
+        when(departments.findById(12L)).thenReturn(Optional.of(이팀));
+        when(departments.findById(11L)).thenReturn(Optional.of(일팀));
+        when(employees.findById(5L)).thenReturn(Optional.of(본인));
+
+        // when & then: 본인을 2팀 팀장으로, 본인이 맡은 유일한 1팀을 공석으로 → 둘 다 막힘
+        assertThatThrownBy(() -> service.assignDepartmentLead(5L, 12L, 5L, false))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED));
+        assertThatThrownBy(() -> service.assignDepartmentLead(1L, 11L, null, false))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED));
+        // then: 2팀 공석, 1팀 팀장 그대로
+        assertThat(이팀.getLead()).isNull();
+        assertThat(일팀.getLead()).isSameAs(일팀장);
+    }
+
+    // 이미 팀장인 본인이 한 팀을 더 맡는 것은 사용자 관리에서도 된다(60cde1b).
+    @Test
+    void 이미_팀장인_본인은_부서를_더_맡을_수_있다() {
+        // given: 1팀 팀장 본인
+        when(departments.findById(12L)).thenReturn(Optional.of(이팀));
+        when(employees.findById(1L)).thenReturn(Optional.of(일팀장));
+
+        // when: 본인을 2팀 팀장으로
+        service.assignDepartmentLead(1L, 12L, 1L, false);
+
+        // then: 1팀·2팀 팀장
+        assertThat(일팀장.getLedDepartments()).containsExactlyInAnyOrder(일팀, 이팀);
+    }
+
+    // 테스트용 부서(id 고정)
+    private Department 부서(Long id, String name, Department parent) {
+        Department d = new Department(name, parent, 0);
+        ReflectionTestUtils.setField(d, "id", id);
+        return d;
+    }
+
+    // 테스트용 재직 직원(id 고정). 팀장이면 그 부서 팀장 줄
+    private Employee 직원(Long id, String name, Department department, Role role) {
+        Employee e = Employee.builder().email(name + "@company.com").name(name).passwordHash("hash")
+                .hireDate(LocalDate.of(2024, 1, 1)).department(department).role(role).build();
+        ReflectionTestUtils.setField(e, "id", id);
+        return e;
+    }
+}

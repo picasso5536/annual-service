@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
+  Check,
   ChevronRight,
   ChevronDown,
   GripVertical,
@@ -10,12 +11,14 @@ import {
   Pencil,
   Trash2,
   MoveRight,
+  Search,
   Users,
 } from "lucide-react";
 import { departmentApi } from "@/api/departments";
+import { employeeApi } from "@/api/employees";
 import { flattenDepartments } from "@/lib/departmentTree";
 import { invalidateOrgData } from "@/lib/invalidate";
-import type { Department } from "@/types";
+import type { Department, Employee } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -421,14 +424,36 @@ function DepartmentDialog({
   const title =
     mode.type === "create" ? "부서 추가" : mode.type === "edit" ? "부서 수정" : "부서 이동";
 
+  // 팀장(수정만, 2026-10-26 사용자 결정): 재직자 누구나 고른다. 사용자 관리에서 맡을 부서를 고른 것과 같아서
+  // 팀장 권한이 없던 사람은 팀장이 되고 이 부서 소속이 된다. 비우면 공석
+  const [leadId, setLeadId] = useState<number | null>(mode.type === "edit" ? mode.dept.leadId : null);
+  const { data: people } = useQuery({
+    queryKey: ["employees", "leadCandidates"],
+    queryFn: () => employeeApi.search({ status: "ACTIVE", page: 0, size: 1000 }),
+    enabled: mode.type === "edit",
+  });
+  const candidates = useMemo(
+    () => (people?.content ?? []).filter((e) => e.status === "ACTIVE" && !e.systemAccount),
+    [people],
+  );
+  const leadChanged = mode.type === "edit" && leadId !== mode.dept.leadId;
+  const nameChanged = mode.type === "edit" && name.trim() !== mode.dept.name;
+
   const save = useMutation({
     mutationFn: async () => {
       if (mode.type === "create") {
         return departmentApi.create({ name, parentId: newParentId ? Number(newParentId) : null });
       }
       if (mode.type === "edit") {
-        // 부서장은 사용자 관리에서 정한다(부서 수정은 부서장을 바꾸지 않음)
-        return departmentApi.update(mode.dept.id, { name, sortOrder: mode.dept.sortOrder });
+        // 이름과 팀장은 따로 저장한다(팀장만 바꾸면 "부서 수정" 기록을 남기지 않음)
+        if (nameChanged || !leadChanged) {
+          await departmentApi.update(mode.dept.id, { name, sortOrder: mode.dept.sortOrder });
+        }
+        if (leadChanged) {
+          // 팀장이 있던 부서에 다른 사람을 고르면 확인 창에서 교체를 확인받은 것이다
+          await departmentApi.assignLead(mode.dept.id, leadId, mode.dept.leadId != null && leadId != null);
+        }
+        return;
       }
       return departmentApi.move(mode.dept.id, Number(newParentId));
     },
@@ -459,6 +484,16 @@ function DepartmentDialog({
           </div>
         )}
 
+        {mode.type === "edit" && (
+          <LeadPicker
+            departmentName={mode.dept.name}
+            candidates={candidates}
+            loading={!people}
+            value={leadId}
+            onChange={setLeadId}
+          />
+        )}
+
         {/* 상위 부서는 꼭 고른다: 최상위 부서는 하나만 둔다(2026-10-26 사용자 결정). 부서가 아직 없으면 첫 부서가 최상위 */}
         {(mode.type === "move" || (mode.type === "create" && parentOptions.length > 0)) && (
           <div className="space-y-2">
@@ -487,13 +522,24 @@ function DepartmentDialog({
           </Button>
           <Button
             onClick={async () => {
+              const lead =
+                mode.type === "edit" && leadChanged
+                  ? leadChangeNotice(mode.dept, name.trim(), candidates, leadId)
+                  : null;
               const ok = await confirm({
                 title:
                   mode.type === "create"
                     ? `'${name}' 부서를 추가할까요?`
                     : mode.type === "edit"
-                      ? `'${name}' 부서로 저장할까요?`
+                      ? (lead?.title ?? `'${name}' 부서로 저장할까요?`)
                       : `'${mode.dept.name}' 부서를 이동할까요?`,
+                description:
+                  mode.type === "edit" && lead
+                    ? [nameChanged ? `부서명: ${mode.dept.name} → ${name.trim()}` : null, ...lead.lines]
+                        .filter(Boolean)
+                        .join("\n")
+                    : undefined,
+                warning: lead?.warning,
                 confirmText: mode.type === "create" ? "추가" : mode.type === "edit" ? "저장" : "이동",
               });
               if (ok) save.mutate();
@@ -511,4 +557,138 @@ function DepartmentDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** 팀장을 맡은 사람인지(인사관리자 겸 팀장 포함) */
+function isLead(e: Employee): boolean {
+  return e.roles.includes("TEAM_LEAD");
+}
+
+/**
+ * 부서 수정 창의 팀장 고르기: 공석 + 재직자(관리 전용 계정 제외), 이름·소속으로 거른다.
+ * 팀장인 사람은 "팀장" 표시를 붙인다(고르면 맡던 부서에 이 부서를 더해 맡는다).
+ */
+function LeadPicker({
+  departmentName,
+  candidates,
+  loading,
+  value,
+  onChange,
+}: {
+  departmentName: string;
+  candidates: Employee[];
+  loading: boolean;
+  value: number | null;
+  onChange: (id: number | null) => void;
+}) {
+  const [keyword, setKeyword] = useState("");
+  const q = keyword.trim();
+  const shown = q
+    ? candidates.filter((e) => e.name.includes(q) || (e.departmentName ?? "").includes(q))
+    : candidates;
+  const selected = candidates.find((e) => e.id === value);
+  const row = (active: boolean) =>
+    cn("flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent", active && "bg-primary/10");
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="department-lead">팀장</Label>
+      <p className="text-sm">
+        {value == null ? (
+          <span className="text-muted-foreground">공석</span>
+        ) : (
+          <span className="font-medium">{selected?.name ?? "불러오는 중…"}</span>
+        )}
+      </p>
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="department-lead"
+          className="pl-9"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          placeholder="이름 또는 부서로 검색"
+        />
+      </div>
+      <ul className="max-h-48 divide-y overflow-y-auto rounded-md border" aria-label={`${departmentName} 팀장 고르기`}>
+        {!q && (
+          <li>
+            <button type="button" className={row(value == null)} onClick={() => onChange(null)}>
+              <span className="flex-1 text-muted-foreground">공석</span>
+              {value == null && <Check className="h-4 w-4 text-primary" />}
+            </button>
+          </li>
+        )}
+        {loading ? (
+          <li className="px-3 py-2 text-sm text-muted-foreground">불러오는 중…</li>
+        ) : shown.length === 0 ? (
+          <li className="px-3 py-2 text-sm text-muted-foreground">검색 결과가 없습니다.</li>
+        ) : (
+          shown.map((e) => (
+            <li key={e.id}>
+              <button type="button" className={row(e.id === value)} onClick={() => onChange(e.id)}>
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-medium">{e.name}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{e.departmentName ?? "부서 없음"}</span>
+                </span>
+                {isLead(e) && (
+                  <Badge variant="secondary" className="shrink-0">
+                    팀장
+                  </Badge>
+                )}
+                {e.id === value && <Check className="h-4 w-4 shrink-0 text-primary" />}
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * 팀장을 바꿀 때 확인 창 문구(사용자 관리의 교체 확인과 같은 내용): 누가 누구로 바뀌는지, 새 팀장의 권한·소속 변화,
+ * 기존 팀장이 맡은 부서가 없어지면 사원이 된다는 것, 자동 승인이 꺼진다는 것.
+ */
+function leadChangeNotice(
+  dept: Department,
+  deptName: string,
+  candidates: Employee[],
+  nextId: number | null,
+): { title: string; lines: string[]; warning: string } {
+  const prev = candidates.find((e) => e.id === dept.leadId);
+  const prevName = dept.leadName ?? prev?.name ?? null;
+  const next = candidates.find((e) => e.id === nextId);
+  const lines: string[] = [];
+  if (next) {
+    lines.push(
+      prevName
+        ? `${deptName} 팀장이 ${prevName} → ${next.name}님으로 교체됩니다.`
+        : `${deptName} 팀장: 공석 → ${next.name}님`,
+    );
+    if (isLead(next)) {
+      lines.push(`${next.name}님은 맡던 부서(${next.departmentName ?? ""})와 함께 ${deptName}도 맡습니다.`);
+    } else if (next.departmentId === dept.id) {
+      lines.push(`${next.name}님은 팀장 권한이 생깁니다.`);
+    } else {
+      lines.push(
+        `${next.name}님은 팀장 권한이 생기고 소속이 ${next.departmentName ?? "부서 없음"} → ${deptName}(으)로 바뀝니다.`,
+      );
+    }
+  } else if (prevName) {
+    lines.push(`${deptName} 팀장: ${prevName} → 공석`);
+  }
+  // 기존 팀장이 이 부서만 맡고 있었으면 팀장 권한이 빠진다(소속은 이 부서에 남음)
+  if (prev && prev.departmentIds.length <= 1) {
+    lines.push(
+      prev.roles.includes("HR_ADMIN")
+        ? `${prev.name}님은 맡은 부서가 없어 팀장 권한이 빠집니다(인사관리자 권한은 그대로).`
+        : `${prev.name}님은 맡은 부서가 없어 팀장 권한이 빠지고 ${deptName} 사원으로 남습니다.`,
+    );
+  }
+  return {
+    title: next && prevName ? "팀장을 교체할까요?" : "팀장을 바꿀까요?",
+    lines,
+    warning: `팀장이 바뀌면 ${deptName}의 신청·취소 자동 승인이 꺼집니다. 필요하면 새 팀장이 팀 › 설정에서 다시 켭니다.`,
+  };
 }

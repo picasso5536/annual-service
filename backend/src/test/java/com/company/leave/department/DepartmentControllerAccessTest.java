@@ -1,6 +1,7 @@
 package com.company.leave.department;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.company.leave.common.exception.GlobalExceptionHandler;
+import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.security.UserPrincipal;
@@ -37,7 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 부서 API 인가: 목록은 누구나, 만들기·고치기·옮기기·지우기는 인사관리자·시스템 관리자만. DB는 기동하지 않는다.
+ * 부서 API 인가: 목록은 누구나, 만들기·고치기·옮기기·지우기·팀장 지정은 인사관리자·시스템 관리자만. DB는 기동하지 않는다.
  * <p>부서 구조는 결재 경로(위로 올라가며 처음 만나는 부서장)를 정하므로 팀장이 바꿀 수 있으면 자기 결재 범위를 넓힐 수 있다.
  * 근거: docs/policy/policy-overview.md 6장(결재), 13장(부서와 팀장).
  */
@@ -49,9 +51,11 @@ class DepartmentControllerAccessTest {
     static class MethodSecurity {}
 
     private static final String BODY = "{\"name\":\"개발팀\",\"parentId\":1}";
+    private static final String LEAD_BODY = "{\"employeeId\":7,\"replaceLead\":true}";
 
     private AnnotationConfigApplicationContext context;
     private DepartmentService service;
+    private EmployeeService employeeService;
     private MockMvc mvc;
 
     /** 메서드 보안(@PreAuthorize)을 켠 작은 스프링 컨텍스트에 컨트롤러와 가짜 서비스를 올리고 MockMvc 로 감싼다. */
@@ -60,7 +64,9 @@ class DepartmentControllerAccessTest {
         context = new AnnotationConfigApplicationContext();
         service = mock(DepartmentService.class);
         context.register(MethodSecurity.class);
+        employeeService = mock(EmployeeService.class);
         context.registerBean(DepartmentService.class, () -> service);
+        context.registerBean(EmployeeService.class, () -> employeeService);
         context.registerBean(DepartmentController.class);
         context.refresh();
         mvc = MockMvcBuilders.standaloneSetup(context.getBean(DepartmentController.class))
@@ -100,12 +106,15 @@ class DepartmentControllerAccessTest {
             mvc.perform(patch("/api/departments/5/move").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"newParentId\":2}")).andExpect(status().isForbidden());
             mvc.perform(delete("/api/departments/5")).andExpect(status().isForbidden());
+            mvc.perform(put("/api/departments/5/lead").contentType(MediaType.APPLICATION_JSON)
+                    .content(LEAD_BODY)).andExpect(status().isForbidden());
         }
         // then: 서비스의 변경 메서드는 한 번도 불리지 않는다
         verify(service, never()).create(any());
         verify(service, never()).update(anyLong(), any());
         verify(service, never()).move(anyLong(), any());
         verify(service, never()).delete(anyLong());
+        verify(employeeService, never()).assignDepartmentLead(any(), any(), any(), anyBoolean());
     }
 
     // 시스템 관리자는 HR 과 같은 권한이다. 제한이 너무 좁아 관리자까지 막지 않는지 본다.
@@ -121,12 +130,16 @@ class DepartmentControllerAccessTest {
             mvc.perform(patch("/api/departments/5/move").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"newParentId\":2}")).andExpect(status().isOk());
             mvc.perform(delete("/api/departments/5")).andExpect(status().isOk());
+            mvc.perform(put("/api/departments/5/lead").contentType(MediaType.APPLICATION_JSON)
+                    .content(LEAD_BODY)).andExpect(status().isOk());
         }
         // then: 두 사람 몫으로 각 메서드가 두 번씩, 경로의 부서 5 로 불린다
         verify(service, times(2)).create(any());
         verify(service, times(2)).update(eq(5L), any());
         verify(service, times(2)).move(eq(5L), any());
         verify(service, times(2)).delete(5L);
+        // then: 팀장 지정은 로그인한 사람(1번)·부서 5·고른 사람 7·교체 확인으로 불린다
+        verify(employeeService, times(2)).assignDepartmentLead(1L, 5L, 7L, true);
     }
 
     // 이름 없는 부서는 트리·필터·리포트 경로에서 구분할 수 없다. 공백만 있는 이름도 빈 이름으로 본다.

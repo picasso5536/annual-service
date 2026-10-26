@@ -25,7 +25,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       요청(replace)이면 기존 팀장과 교체한다(2026-10-26 사용자 결정, {@link #replaceLead})</li>
  *   <li>퇴사하면 맡던 부서의 팀장 자리를 모두 비운다({@link #vacateAll}). 다른 팀장으로 자동으로 채우지 않는다</li>
  * </ul>
- * 부서장을 정하는 길은 이것뿐이다(부서 관리 화면·API 는 부서장을 받지 않는다).
+ * 부서장을 정하는 길은 이것뿐이다: 사용자 관리의 맡을 부서와 부서 수정 창의 팀장 지정
+ * ({@link EmployeeService#assignDepartmentLead}, 2026-10-26) 모두 여기로 온다.
  * 결재·결재함·일정 범위는 모두 부서장(팀장 줄)을 기준으로 판단한다.
  * <p>부서장이 바뀌면 그 부서의 자동 승인 설정이 꺼진다({@link Department#assignLead}). 켜져 있던 것이 꺼지면 이벤트 로그에
  * "자동 승인 해제"를 남긴다(팀원 신청이 왜 다시 결재 대기로 가는지 찾을 수 있게).

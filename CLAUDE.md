@@ -107,7 +107,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Blackout periods. Saving one auto-rejects or cancels overlapping leave depending on `BlackoutConflictMode`.
 
 **Departments (`department/`)**
-- Departments form a tree through `parent` with exactly one top department (the company, 2026-10-26): `create` requires a parent once a top exists, and `move` to the top is rejected (`DEPARTMENT_PARENT_REQUIRED`). A department's lead is set only from user management ("맡을 부서", `DepartmentLeadSync.assign`), never by the department API. Resigning vacates the person's lead rows; nothing refills them automatically.
+- Departments form a tree through `parent` with exactly one top department (the company, 2026-10-26): `create` requires a parent once a top exists, and `move` to the top is rejected (`DEPARTMENT_PARENT_REQUIRED`). A department's lead is set from user management ("맡을 부서") or the department edit dialog (`PUT /api/departments/{id}/lead`, `EmployeeService.assignDepartmentLead`, which turns it into "add/remove this department from that person's 맡을 부서"); both go through `DepartmentLeadSync.assign`, and the department create/update API never takes a lead. Resigning vacates the person's lead rows; nothing refills them automatically.
 - `DepartmentService.move/create/delete` take a PostgreSQL advisory lock (`DepartmentRepository.lockTree`) before reading anything. Without it, two concurrent moves (A under B, B under A) both passed the cycle check (security review M3).
 - Walk up the tree with `Department.selfAndAncestors()`, which stops at an already-visited department, never with a raw `getParent()` loop. `findSubtreeIds` uses `UNION`, so it also ends if a cycle ever exists.
 

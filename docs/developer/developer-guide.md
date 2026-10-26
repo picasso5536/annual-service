@@ -814,6 +814,12 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 교체하면 그 부서 소속 재직자(`findIdsByDepartmentIdIn`, 하위 부서 제외)와 새·기존 팀장에게 앱 알림 `LEAD_CHANGED`("팀장 변경", 링크 없음, 메일 없음, 2026-10-26 사용자 결정).
 - **팀장 자리 이벤트 로그** = 부서장 줄이 생기거나 지워질 때 `DepartmentLeadSync` 가 커밋 뒤 남기는 방식이다(2026-10-26): `lead_assign` "팀장 지정: 개발팀 이개발", `lead_vacate` "팀장 자리 비움: 개발팀 이개발(퇴사)"·"(팀장 권한·맡을 부서 변경)", 교체는 `lead_replace` 한 줄만. 대상은 부서. 예전에는 "사용자 정보 수정"·"사용자 퇴사 처리"로만 남아 누가 어느 부서 팀장이었는지 알 수 없었다. 테스트: `DepartmentLeadSyncTest`.
   - 테스트: `DepartmentLeadSyncTest`(교체 3건), `EmployeeServiceSingleLeadTest`(교체를 확인받은 수정).
+- **부서 수정 창의 팀장 지정** = `PUT /api/departments/{id}/lead` {`employeeId`(null = 공석), `replaceLead`} 를 `EmployeeService.assignDepartmentLead` 가 "그 사람의 맡을 부서에 이 부서를 더하기/빼기"로 바꿔 `DepartmentLeadSync.assign` 에 넘기는 방식이다(2026-10-26 사용자 결정). 부서장을 정하는 길은 여전히 `assign` 하나라 교체·알림·이벤트 로그·자동 승인 끄기가 사용자 관리와 같다.
+  - 고른 사람이 팀장이 아니면 맡을 부서 = [이 부서](소속도 이 부서), 팀장이면 맡던 부서 + 이 부서. 대표 소속은 `primaryDepartment`.
+  - 공석: 지금 팀장의 맡을 부서에서 이 부서를 빼고, 대표 소속이 이 부서였으면 남은 맡은 부서로 옮긴다(남은 게 없으면 사원으로 이 부서에 남음).
+  - 막는 것: 퇴사자·관리 전용 계정(400), 본인의 팀장 권한이 새로 생기거나 없어지는 지정(`SELF_ROLE_CHANGE_NOT_ALLOWED`), 교체 확인 없는 요청에서 다른 팀장이 있는 부서(409).
+  - 화면(`DepartmentPage` `LeadPicker`·`leadChangeNotice`): 수정 창에 공석 + 재직자 목록(이름·부서 검색, 팀장 표시). 바꾸면 확인 창에 교체·권한·소속 변화와 자동 승인 꺼짐을 보여 준다. 이름만 바꾸면 `PUT /{id}`, 팀장만 바꾸면 `/lead` 만 부른다. 이벤트 로그 상세 "부서 팀장 지정"(`AuditDescriptions`).
+  - 테스트: `EmployeeServiceDepartmentLeadTest`(9건), `DepartmentControllerAccessTest`(인사관리자·시스템 관리자만).
 - **엑셀**: 부서명·권한 칸 모두 쉼표로 여러 개(예: `1팀, 2팀`, `인사관리자, 팀장`).
 - **마이그레이션**(V20): 부서장 → 그 부서의 팀장 줄, 인사관리자·시스템 관리자 → 최상위 부서의 줄(최상위 부서가 없으면 "본사"를 만든다), 맡은 부서 없는 팀장 → 줄 없음(사원).
 - **확인**: `DepartmentRoleMigrationTest`(실제 PostgreSQL, 줄 옮기기·열 삭제·한 부서 팀장 한 명 제약), `EmployeeServiceDepartmentRoleTest`, `EmployeeServiceSingleLeadTest`, `DepartmentLeadSyncTest`, `EmployeeExcelServiceTest`, `EmployeeSchemaIntegrationTest`(validate).
