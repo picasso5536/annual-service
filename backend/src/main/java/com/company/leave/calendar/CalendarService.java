@@ -207,7 +207,7 @@ public class CalendarService {
         return created;
     }
 
-    /** 등록 한 건: 검사 → 저장(제목·기간·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
+    /** 등록 한 건: 검사 → 저장(제목·기간·상세 내용·참석 대상) → 앱 알림. 메일은 부르는 쪽이 보낸다 */
     private CalendarDtos.EventResponse save(CalendarDtos.CreateEvent req, UserPrincipal user,
                                             CalendarDtos.EventNotice notice) {
         boolean legacy = req.scope() != null;
@@ -238,6 +238,7 @@ public class CalendarService {
                 .departmentId(scope == CalendarEventScope.DEPARTMENT ? req.departmentId() : null)
                 .createdBy(user.getId())
                 .build();
+        event.updateContent(req.content());
         eventRepository.save(event);
         replaceAttendees(event, req.attendees());
         announce(Change.CREATED, view(event), null, req.attendees(), notice, true, user.getId());
@@ -321,6 +322,10 @@ public class CalendarService {
                 scope,
                 req.colorHex() != null ? req.colorHex() : event.getColorHex(),
                 scope == CalendarEventScope.DEPARTMENT ? req.departmentId() : null);
+        // 예전 요청(안내 없음)은 상세 내용을 건드리지 않는다. 안내 창을 거친 요청은 메일 창의 내용을 늘 보낸다
+        if (req.notice() != null) {
+            event.updateContent(req.content());
+        }
         replaceAttendees(event, req.attendees());
         // 알림은 바뀐 뒤 참석 대상(없으면 범위 전·후)에게. 바뀐 것이 없으면 알림은 보내지 않는다(고른 메일은 보낸다)
         announce(Change.UPDATED, view(event), before, attendeesOf(event), req.notice(),
@@ -352,7 +357,10 @@ public class CalendarService {
         sendMail(notice);
     }
 
-    /** 수정 창용 일정 상세(참석 대상 이름 포함). 등록 일정이고 캘린더에서 볼 수 있는 일정만 준다. */
+    /**
+     * 일정 상세(상세 내용·등록한 사람·참석 대상 이름). 등록 일정이고 캘린더에서 볼 수 있는 일정만 준다.
+     * 일정을 누르면 보는 창과 수정 창이 함께 쓴다(2026-10-26: 일정을 볼 수 있는 사람은 누구나 상세 내용을 본다).
+     */
     @Transactional(readOnly = true)
     public CalendarDtos.EventDetail getDetail(Long id, UserPrincipal user) {
         CalendarEvent e = eventRepository.findById(id)
@@ -363,7 +371,9 @@ public class CalendarService {
             throw new BusinessException(ErrorCode.CALENDAR_EVENT_NOT_FOUND);
         }
         boolean editable = canEdit(e, user, admin, admin ? Set.of() : ledDeptIds(user.getId()));
-        return new CalendarDtos.EventDetail("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(), e.getScope(),
+        String createdByName = e.getCreatedBy() == null ? null : creatorNames(List.of(e)).get(e.getCreatedBy());
+        return new CalendarDtos.EventDetail("E" + e.getId(), e.getTitle(), e.getStartDate(), e.getEndDate(),
+                e.getContent(), createdByName, e.getScope(),
                 e.getDepartmentId(), e.getColorHex(), e.isAllDay(), editable, attendeeItems(e));
     }
 
@@ -399,13 +409,13 @@ public class CalendarService {
 
     // --- V24: 참석 대상·안내 ---
 
-    /** 변경 알림을 보낼지 가리는 전체 내용(제목·기간·범위 + 참석 대상) */
-    private record Snapshot(EventView view, Set<Long> departmentIds, Set<Long> employeeIds) {
+    /** 변경 알림을 보낼지 가리는 전체 내용(제목·기간·범위 + 상세 내용 + 참석 대상) */
+    private record Snapshot(EventView view, String content, Set<Long> departmentIds, Set<Long> employeeIds) {
     }
 
     private Snapshot snapshot(CalendarEvent e) {
         CalendarDtos.Audience a = attendeesOf(e);
-        return new Snapshot(view(e), Set.copyOf(a.departments()), Set.copyOf(a.employees()));
+        return new Snapshot(view(e), e.getContent(), Set.copyOf(a.departments()), Set.copyOf(a.employees()));
     }
 
     /**

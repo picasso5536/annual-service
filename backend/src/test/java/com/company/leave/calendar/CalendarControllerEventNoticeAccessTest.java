@@ -75,14 +75,29 @@ class CalendarControllerEventNoticeAccessTest {
 
     // 선택지에는 전 직원 이름·팀이 들어 있다. 일정을 만들 수 없는 일반 직원에게는 줄 이유가 없다.
     @Test
-    void 일반_직원은_선택지와_일정_상세를_받을_수_없다() throws Exception {
+    void 일반_직원은_선택지를_받을_수_없다() throws Exception {
         // given: 일반 직원으로 로그인
         authenticate(Role.EMPLOYEE);
 
-        // when & then: 둘 다 403, 서비스는 불리지 않는다
+        // when & then: 403, 서비스는 불리지 않는다
         mvc.perform(get("/api/calendar/audience-options")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/calendar/events/1")).andExpect(status().isForbidden());
         verifyNoInteractions(service);
+    }
+
+    // 일정을 누르면 상세 내용(안내 메일에 쓴 내용)을 본다(2026-10-26 사용자 결정). 볼 수 있는 일정인지는 서비스가 가린다.
+    @Test
+    void 일반_직원도_일정_상세를_받는다() throws Exception {
+        // given: 일반 직원으로 로그인, 상세 내용이 있는 일정
+        authenticate(Role.EMPLOYEE);
+        when(service.getDetail(eq(1L), any())).thenReturn(new CalendarDtos.EventDetail("E1", "분기 회의",
+                java.time.LocalDate.of(2026, 11, 5), java.time.LocalDate.of(2026, 11, 5), "안녕하세요.", "김인사",
+                null, null, "#4f46e5", true, false, List.of()));
+
+        // when & then: 200, 상세 내용과 등록한 사람
+        mvc.perform(get("/api/calendar/events/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").value("안녕하세요."))
+                .andExpect(jsonPath("$.data.createdByName").value("김인사"));
     }
 
     // 팀장은 다른 팀도 참석 대상으로 고를 수 있어야 하므로 선택지를 받는다(응답에 이메일은 없다).

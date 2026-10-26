@@ -14,7 +14,7 @@ import lombok.Getter;
 
 /**
  * 캘린더 일정. 승인된 휴가(LEAVE_REQUEST), 관리자 등록(ADMIN_EVENT), 공휴일(HOLIDAY)을 표현.
- * 등록 일정은 제목·기간·참석 대상만 저장한다. 시각·장소·내용·비고는 안내 메일에만 쓴다(V27, 2026-10-26).
+ * 등록 일정은 제목·기간·참석 대상과 상세 내용(= 일정 안내 메일에 쓴 내용, V28)을 저장한다(2026-10-26).
  */
 @Entity
 @Table(name = "calendar_events")
@@ -60,6 +60,10 @@ public class CalendarEvent extends BaseTimeEntity {
     @Column(name = "created_by")
     private Long createdBy;
 
+    /** 상세 내용(V28): 일정 안내 메일 창에 쓴 메일 내용. 일정을 누르면 보인다 */
+    @Column(length = 5000)
+    private String content;
+
     protected CalendarEvent() {
     }
 
@@ -75,6 +79,11 @@ public class CalendarEvent extends BaseTimeEntity {
         this.employeeId = b.employeeId;
         this.leaveRequestId = b.leaveRequestId;
         this.createdBy = b.createdBy;
+    }
+
+    /** 상세 내용을 바꾼다. 비운 내용은 null 로 저장한다 */
+    public void updateContent(String content) {
+        this.content = content == null || content.isBlank() ? null : content.strip();
     }
 
     public static Builder builder() {

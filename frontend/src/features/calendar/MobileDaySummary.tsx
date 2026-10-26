@@ -96,7 +96,6 @@ export default function MobileDaySummary({
       key: e.id,
       dot: "bg-orange-500",
       title: e.title,
-      // 시각·장소도 아랫줄에(휴대폰은 마우스를 올릴 수 없다)
       sub: [EVENT_SCOPE_LABEL[e.scope], e.createdByName && `등록 ${e.createdByName}`]
         .filter(Boolean)
         .join(" · "),

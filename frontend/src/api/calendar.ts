@@ -52,6 +52,8 @@ export interface CalendarEventInput {
   scope?: "COMPANY" | "DEPARTMENT";
   departmentId?: number | null;
   colorHex?: string;
+  /** 상세 내용(V28) = 안내 메일 창에 쓴 메일 내용. "메일 없이 저장"해도 보낸다 */
+  content?: string | null;
   attendees?: Audience;
   notice?: EventNotice;
 }
@@ -65,14 +67,16 @@ export interface AudienceItem {
 }
 
 /**
- * 수정 창용 일정 상세. endDate 는 포함(마지막 날).
- * 일정에는 제목·기간·참석 대상만 저장한다(V27, 2026-10-26): 시각·장소·내용·비고는 안내 메일에만 들어간다.
+ * 일정 상세(일정을 누른 창·수정 창). endDate 는 포함(마지막 날). 일정을 볼 수 있는 사람이면 누구나 받는다.
+ * 상세 내용은 일정 안내 메일 창에 쓴 내용이다(V28, 2026-10-26).
  */
 export interface CalendarEventDetail {
   id: string;
   title: string;
   startDate: string;
   endDate: string;
+  content: string | null;
+  createdByName: string | null;
   scope: "COMPANY" | "DEPARTMENT" | "PERSONAL";
   departmentId: number | null;
   colorHex: string;
@@ -90,8 +94,8 @@ export interface AudienceOptions {
   attendeeDepartmentIds: number[] | null;
 }
 
-/** 메일 제목·내용은 서버 CalendarDtos 의 길이 제한과 같게. 장소·내용·비고는 메일 내용에만 들어가는 칸의 길이 */
-export const EVENT_LIMITS = { location: 200, description: 2000, note: 1000, mailSubject: 200, mailBody: 5000 };
+/** 서버 CalendarDtos 의 길이 제한과 같게(메일 내용 = 일정 상세 내용) */
+export const EVENT_LIMITS = { mailSubject: 200, mailBody: 5000 };
 
 /** 날짜 상세의 휴가 한 건(사유 없음). 결재 대기 건은 본인·결재자에게만 온다. */
 export interface DayLeaveDto {

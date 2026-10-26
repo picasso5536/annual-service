@@ -23,11 +23,6 @@ export interface EventSummary {
   title: string;
   /** "2026-11-05" 또는 "11/5 ~ 11/7" */
   period: string;
-  /** "14:00 ~ 15:30", 종일이면 "" */
-  time: string;
-  location: string;
-  description: string;
-  note: string;
   /** 참석 대상(비면 전 직원) */
   attendees: AudienceItem[];
   /** 참석 대상이 없을 때 보이는 이름(예: "직원" → "직원 전체") */
@@ -50,17 +45,12 @@ function attendeeText(s: EventSummary): string {
 function infoBlock(s: EventSummary): string {
   return [
     `■ 일정: ${s.title}`,
-    `■ 일시: ${s.period}${s.time ? ` ${s.time}` : " (종일)"}`,
-    s.location && `■ 장소: ${s.location}`,
+    `■ 날짜: ${s.period}`,
     `■ 참석 대상: ${attendeeText(s)}`,
-    s.description && `■ 내용: ${s.description}`,
-    s.note && `■ 비고: ${s.note}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].join("\n");
 }
 
-/** 미리 채우는 메일 내용: 인사말 + (일정 정보) + 맺음말 */
+/** 미리 채우는 메일 내용: 인사말 + (일정 정보) + 맺음말. 시각·장소 같은 자세한 내용은 사용자가 여기에 쓴다 */
 export function defaultMailBody(mode: EventMailMode, s: EventSummary, withInfo: boolean): string {
   const parts = ["안녕하세요.", INTRO[mode]];
   if (withInfo) parts.push(infoBlock(s));
@@ -71,14 +61,17 @@ export function defaultMailBody(mode: EventMailMode, s: EventSummary, withInfo: 
 /**
  * "일정 안내 메일 작성" 창(2026-10-23 사용자 시안). 왼쪽은 일정 요약, 오른쪽은 메일 작성(받는 사람·제목·내용).
  * 받는 사람은 참석 대상(없으면 최상위 부서 = 전 직원)으로, 제목은 일정 제목으로, 내용은 인사말 + 일정 정보 + 맺음말로 미리 채운다.
+ * 메일 내용은 일정의 상세 내용으로도 저장된다(2026-10-26 사용자 결정: 상세 내용 = 메일, "메일 없이 저장"해도).
  * 버튼: 취소 / 메일 없이 저장(삭제) / 메일 발송. 어느 쪽이든 앱 알림은 지금처럼 간다.
  *
- * @param onSubmit 고른 안내로 저장·삭제한다(실패하면 창은 열려 있다)
+ * @param savedBody 수정할 일정에 저장된 상세 내용. 있으면 메일 내용을 이것으로 채운다
+ * @param onSubmit  고른 안내와 메일 내용(= 저장할 상세 내용)으로 저장·삭제한다(실패하면 창은 열려 있다)
  */
 export default function EventMailDialog({
   mode,
   summary,
   defaultRecipients,
+  savedBody,
   pending,
   onCancel,
   onSubmit,
@@ -86,25 +79,26 @@ export default function EventMailDialog({
   mode: EventMailMode;
   summary: EventSummary;
   defaultRecipients: AudienceItem[];
+  savedBody?: string | null;
   pending: boolean;
   onCancel: () => void;
-  onSubmit: (notice: EventNotice) => void;
+  onSubmit: (notice: EventNotice, body: string) => void;
 }) {
   const id = useId();
   const confirm = useConfirm();
   const [recipients, setRecipients] = useState<AudienceItem[]>(defaultRecipients);
   const [subject, setSubject] = useState(`${SUBJECT_PREFIX[mode]}${summary.title}`);
   const [autoInfo, setAutoInfo] = useState(true);
-  const [body, setBody] = useState(() => defaultMailBody(mode, summary, true));
-  /** 사용자가 내용을 고쳤는지(자동 삽입을 바꿀 때 덮어쓰기 전에 묻는다) */
-  const [edited, setEdited] = useState(false);
+  const [body, setBody] = useState(() => savedBody || defaultMailBody(mode, summary, true));
+  /** 사용자가 내용을 고쳤는지(자동 삽입을 바꿀 때 덮어쓰기 전에 묻는다). 저장된 상세 내용도 고친 내용으로 본다 */
+  const [edited, setEdited] = useState(!!savedBody);
   const teamCount = summary.attendees.filter((a) => a.type === "DEPARTMENT").length;
 
   const toggleAutoInfo = async (next: boolean) => {
     if (edited) {
       const ok = await confirm({
         title: "메일 내용을 다시 채울까요?",
-        description: "고친 메일 내용은 사라지고 미리 채운 내용으로 바뀝니다.",
+        description: "지금 메일 내용은 사라지고 미리 채운 내용으로 바뀝니다.",
         confirmText: "다시 채우기",
       });
       if (!ok) return;
@@ -126,7 +120,7 @@ export default function EventMailDialog({
           <DialogDescription>
             {mode === "delete"
               ? "일정을 삭제하면서 받는 사람에게 삭제 안내 메일을 보냅니다."
-              : "일정을 저장하면서 받는 사람에게 안내 메일을 보냅니다."}{" "}
+              : "일정을 저장하면서 받는 사람에게 안내 메일을 보냅니다. 메일 내용은 일정의 상세 내용으로도 저장되어, 일정을 누르면 볼 수 있습니다(메일 없이 저장해도)."}{" "}
             앱 알림은 메일과 상관없이 참석 대상(없으면 전 직원)에게 갑니다.
           </DialogDescription>
         </DialogHeader>
@@ -140,15 +134,8 @@ export default function EventMailDialog({
                 <dd className="break-words font-medium">{summary.title}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">일시</dt>
-                <dd>
-                  {summary.period}
-                  {summary.time ? ` ${summary.time}` : " (종일)"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">장소</dt>
-                <dd className="break-words">{summary.location || "-"}</dd>
+                <dt className="text-xs text-muted-foreground">날짜</dt>
+                <dd>{summary.period}</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">
@@ -168,7 +155,7 @@ export default function EventMailDialog({
                 <span
                   className="text-muted-foreground"
                   title={
-                    "켜면 메일 내용에 일정의 일시·장소·참석 대상·내용·비고를 넣습니다.\n" +
+                    "켜면 메일 내용에 일정 제목·날짜·참석 대상을 넣습니다. 시각·장소 같은 자세한 내용은 메일 내용에 직접 씁니다.\n" +
                     "켜고 끌 때마다 메일 내용을 다시 채웁니다(고친 내용이 있으면 먼저 묻습니다)."
                   }
                 >
@@ -219,14 +206,14 @@ export default function EventMailDialog({
           <Button variant="outline" onClick={onCancel} disabled={pending}>
             취소
           </Button>
-          <Button variant="secondary" onClick={() => onSubmit({ sendMail: false })} disabled={pending}>
+          <Button variant="secondary" onClick={() => onSubmit({ sendMail: false }, body)} disabled={pending}>
             {withoutMailLabel}
           </Button>
           <Button
             variant={mode === "delete" ? "destructive" : "default"}
             disabled={!canSend}
             onClick={() =>
-              onSubmit({ sendMail: true, recipients: toAudience(recipients), subject: subject.trim(), body })
+              onSubmit({ sendMail: true, recipients: toAudience(recipients), subject: subject.trim(), body }, body)
             }
           >
             메일 발송

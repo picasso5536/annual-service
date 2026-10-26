@@ -24,7 +24,7 @@ import { useArrowKeyNavigation } from "@/lib/useArrowKeyNavigation";
 import { formatSpans, groupDates, useHolidaySet } from "@/lib/dateSpans";
 import LeaveEntryPanel from "./LeaveEntryPanel";
 import { BlackoutEntryPanel, RegisterEntryPanel } from "./AdminEntryPanels";
-import { EventDialog, EventEntryPanel } from "./EventForm";
+import { EventDialog, EventEntryPanel, EventViewDialog } from "./EventForm";
 import DayContextMenu, { type DayMenuTarget } from "./DayContextMenu";
 import DayDetailDialog from "./DayDetailDialog";
 import { CalendarLegend, DeptDropdown, type LegendItem } from "./CalendarBoardParts";
@@ -203,6 +203,8 @@ export default function CalendarPage() {
   const setView = (v: ViewScope) =>
     setParams(v === "ALL" ? {} : { view: v.toLowerCase() }, { replace: true });
   const [editing, setEditing] = useState<CalendarEventDto | null>(null);
+  /** 누른 등록 일정(보기 창: 상세 내용 = 안내 메일에 쓴 내용, 2026-10-26) */
+  const [viewing, setViewing] = useState<CalendarEventDto | null>(null);
 
   const { data: events = [] } = useQuery({
     queryKey: ["calendarEvents", range],
@@ -658,10 +660,10 @@ export default function CalendarPage() {
     return items;
   }, [filtered, q, leaveTypes, blackouts, range, showPeriod, periodMarks]);
 
-  /** 모바일 요약 카드 탭: 수정할 수 있는 회사 일정은 데스크톱처럼 수정 창, 그 밖은 그날 상세 */
+  /** 모바일 요약 카드 탭: 등록 일정은 데스크톱처럼 보기 창(고칠 수 있으면 거기서 수정), 그 밖은 그날 상세 */
   const onOpenSummaryItem = (eventId: string | null) => {
     const ev = eventId ? events.find((e) => e.id === eventId) : undefined;
-    if (ev?.editable) setEditing(ev);
+    if (ev?.source === "ADMIN_EVENT") setViewing(ev);
     else setDetailDate(focused);
   };
 
@@ -680,9 +682,10 @@ export default function CalendarPage() {
     });
   };
 
+  /** 등록 일정을 누르면 누구나 보기 창(제목·날짜·참석 대상·상세 내용). 고칠 수 있으면 보기 창의 "수정"으로 수정 창 */
   const onEventClick = (arg: EventClickArg) => {
     const ev = events.find((e) => e.id === arg.event.id);
-    if (ev && ev.editable) setEditing(ev);
+    if (ev?.source === "ADMIN_EVENT") setViewing(ev);
   };
 
   // 날짜 상세·모바일 요약 카드(calendarDay)도 일정을 보여 준다
@@ -997,6 +1000,17 @@ export default function CalendarPage() {
             </Button>
           </div>
         </div>
+      )}
+
+      {viewing && (
+        <EventViewDialog
+          event={viewing}
+          onClose={() => setViewing(null)}
+          onEdit={() => {
+            setEditing(viewing);
+            setViewing(null);
+          }}
+        />
       )}
 
       {editing && (

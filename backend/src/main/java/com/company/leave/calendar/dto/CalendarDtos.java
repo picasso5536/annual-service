@@ -150,12 +150,13 @@ public final class CalendarDtos {
             CalendarEventScope scope,
             Long departmentId,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex,
+            @Size(max = MAIL_BODY_MAX) String content,
             @Valid Audience attendees,
             @Valid EventNotice notice) {
 
         public CreateEvents(String title, List<DateSpan> spans, boolean allDay, CalendarEventScope scope,
                             Long departmentId, String colorHex) {
-            this(title, spans, allDay, scope, departmentId, colorHex, null, null);
+            this(title, spans, allDay, scope, departmentId, colorHex, null, null, null);
         }
 
         /**
@@ -163,14 +164,15 @@ public final class CalendarDtos {
          */
         public CreateEvent toCreate(DateSpan span) {
             return new CreateEvent(title, span.startDate(), span.endDate(), allDay, scope, departmentId, colorHex,
-                    attendees, null);
+                    content, attendees, null);
         }
     }
 
     /**
-     * 일정 등록·수정 요청. 참석 대상과 안내(notice)는 비워도 된다. 시각·장소·내용·비고는 받지 않는다(V27):
-     * 화면이 안내 메일 내용에만 넣는다.
+     * 일정 등록·수정 요청. 상세 내용·참석 대상·안내(notice)는 비워도 된다.
      *
+     * @param content   상세 내용(V28) = 안내 메일 창에 쓴 메일 내용. "메일 없이 저장"해도 보낸다.
+     *                  수정에서는 안내(notice)가 있는 요청만 바꾼다(예전 요청은 그대로 둔다)
      * @param scope     예전 요청의 범위. 비우면(2026-10-26 화면) 범위 없이 참석 대상이 보이는 사람·알림 받는 사람을 정한다:
      *                  참석 대상이 있으면 그 사람들(+ 만든 사람·인사관리자), 없으면 전체 일정
      * @param colorHex  비우면 추가할 때 같은 기간 다른 일정과 겹치지 않는 색을 고르고, 수정할 때는 그대로 둔다
@@ -185,12 +187,13 @@ public final class CalendarDtos {
             CalendarEventScope scope,
             Long departmentId,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "색은 #RRGGBB 형식이어야 합니다.") String colorHex,
+            @Size(max = MAIL_BODY_MAX) String content,
             @Valid Audience attendees,
             @Valid EventNotice notice) {
 
         public CreateEvent(String title, LocalDate startDate, LocalDate endDate, boolean allDay,
                            CalendarEventScope scope, Long departmentId, String colorHex) {
-            this(title, startDate, endDate, allDay, scope, departmentId, colorHex, null, null);
+            this(title, startDate, endDate, allDay, scope, departmentId, colorHex, null, null, null);
         }
     }
 
@@ -231,15 +234,19 @@ public final class CalendarDtos {
     }
 
     /**
-     * 수정 창용 일정 상세. endDate 는 포함(마지막 날).
+     * 일정 상세(일정을 누른 창·수정 창). endDate 는 포함(마지막 날). 일정을 볼 수 있는 사람이면 누구나 받는다.
      *
-     * @param attendees 참석 대상(이름 포함, 지운 팀·사용자는 빠진다)
+     * @param content       상세 내용(= 일정 안내 메일에 쓴 내용), 없으면 null
+     * @param createdByName 등록한 사람 이름(못 찾으면 null)
+     * @param attendees     참석 대상(이름 포함, 지운 팀·사용자는 빠진다)
      */
     public record EventDetail(
             String id,
             String title,
             LocalDate startDate,
             LocalDate endDate,
+            String content,
+            String createdByName,
             CalendarEventScope scope,
             Long departmentId,
             String colorHex,
