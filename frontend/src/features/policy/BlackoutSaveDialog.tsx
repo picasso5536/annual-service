@@ -171,7 +171,7 @@ export default function BlackoutSaveDialog({
             </div>
             {picking && (
               <DateRangePickerDialog
-                title="금지 기간 고르기"
+                title="금지 기간 선택"
                 initialDates={startDate && endDate ? datesBetween(startDate, endDate) : []}
                 oneSpan
                 bridge="none"

@@ -1195,7 +1195,7 @@ function BlackoutTab() {
       </CardContent>
       {picking && (
         <DateRangePickerDialog
-          title="금지 기간 고르기"
+          title="금지 기간 선택"
           initialDates={dates}
           bridge="workday"
           onPick={(picked, pickedSpans) => {

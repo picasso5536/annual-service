@@ -165,3 +165,114 @@
   font-size: 0.75rem;
   color: hsl(var(--muted-foreground));
 }
+/*
+ * 날짜 고르기 창 달력(2026-10-27 사용자 시안): 떨어진 테두리 단추(이전·다음·오늘), 가운데 큰 달 제목,
+ * 연한 요일 줄, 칸 가운데 날짜, 둥근 일정(색은 캘린더 화면과 같다). 오늘 칸은 칠하지 않고 숫자만 강조한다(고른 날 바탕과 헷갈리지 않게).
+ */
+.date-picker-board .fc {
+  --fc-today-bg-color: transparent;
+}
+.date-picker-board .fc .fc-toolbar.fc-header-toolbar {
+  position: relative;
+  margin-bottom: 0.75rem;
+}
+.date-picker-board .fc .fc-toolbar-chunk:first-child {
+  display: flex;
+  gap: 0.6rem;
+}
+.date-picker-board .fc .fc-toolbar-chunk:first-child > * {
+  margin: 0;
+}
+/* 달 제목은 단추 폭과 상관없이 달력 한가운데 */
+.date-picker-board .fc .fc-toolbar-chunk:nth-child(2) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.date-picker-board .fc .fc-toolbar-title {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+.date-picker-board .fc .fc-button {
+  height: 2.75rem;
+  min-width: 3.25rem;
+  padding: 0 1rem;
+  border-radius: 0.5rem;
+  background: hsl(var(--background));
+  border: 1px solid hsl(var(--border));
+  color: hsl(var(--foreground));
+  font-weight: 500;
+  box-shadow: none;
+}
+.date-picker-board .fc .fc-button:hover:not(:disabled) {
+  background: hsl(var(--accent));
+}
+.date-picker-board .fc .fc-button:focus,
+.date-picker-board .fc .fc-button:active {
+  box-shadow: none;
+}
+.date-picker-board .fc .fc-button:disabled {
+  opacity: 0.5;
+}
+.date-picker-board .fc .fc-scrollgrid {
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+.date-picker-board .fc .fc-col-header-cell {
+  background: hsl(var(--muted) / 0.7);
+}
+.date-picker-board .fc .fc-col-header-cell-cushion {
+  padding: 8px 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.date-picker-board .fc .fc-daygrid-day-number {
+  padding: 5px 4px 1px;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.date-picker-board .fc .fc-day-today .fc-daygrid-day-number,
+.date-picker-board .fc .picker-selected .fc-daygrid-day-number {
+  color: hsl(var(--primary));
+  font-weight: 700;
+}
+.date-picker-board .fc .fc-daygrid-event:not(.fc-bg-event) {
+  margin: 1px 10px 2px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+/* 결재 대기 휴가: 점선 테두리(아직 확정 전) */
+.date-picker-board .fc .picker-pending {
+  border-style: dashed;
+}
+/* 휴대폰: 가운데 겹쳐 놓은 달 제목이 단추와 부딪치지 않게 단추 옆 자리로, 단추·글씨는 작게 */
+@media (max-width: 640px) {
+  .date-picker-board .fc .fc-toolbar-chunk:nth-child(2) {
+    position: static;
+    transform: none;
+  }
+  .date-picker-board .fc .fc-toolbar-title {
+    font-size: 1.15rem;
+  }
+  .date-picker-board .fc .fc-button {
+    height: 2.25rem;
+    min-width: 2.5rem;
+    padding: 0 0.6rem;
+  }
+  .date-picker-board .fc .fc-toolbar-chunk:first-child {
+    gap: 0.4rem;
+  }
+  .date-picker-board .fc .fc-daygrid-event:not(.fc-bg-event) {
+    margin: 1px 2px 2px;
+    padding: 0 4px;
+  }
+}
+.date-picker-board .fc .fc-daygrid-more-link {
+  margin-left: 10px;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
