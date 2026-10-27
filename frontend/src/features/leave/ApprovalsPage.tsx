@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { APPROVAL_TABS, sectionOf } from "@/lib/pageSections";
+import { approvalTabs, sectionOf } from "@/lib/pageSections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import QueryError from "@/components/QueryError";
 import axios from "axios";
 import { AlertTriangle, CalendarPlus, Check, X, Inbox } from "lucide-react";
 import { leaveApi } from "@/api/leave";
+import { awardApi } from "@/api/awards";
+import { AwardApprovalTab } from "@/features/award/AwardsPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,7 +89,14 @@ export default function ApprovalsPage() {
   const canRegister = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
   const [registering, setRegistering] = useState(false);
   const [params, setParams] = useSearchParams();
-  const tab = sectionOf(APPROVAL_TABS, params.get("tab")).value;
+  // 포상 결재 탭은 인사관리자·시스템 관리자만(팀장이 ?tab=award 로 와도 결재 대기로)
+  const tabs = approvalTabs(canRegister);
+  const tab = sectionOf(tabs, params.get("tab")).value;
+  const { data: pendingAwards = [] } = useQuery({
+    queryKey: ["awards", "list", "PENDING"],
+    queryFn: () => awardApi.list(["PENDING"]),
+    enabled: canRegister,
+  });
 
   const [deciding, setDeciding] = useState<DecisionTarget | null>(null);
 
@@ -117,7 +126,7 @@ export default function ApprovalsPage() {
         <div>
           <h1 className="text-2xl font-bold">결재함</h1>
           <p className="text-sm text-muted-foreground">
-            휴가 신청을 승인하거나 반려합니다. 결재자 한 명이 승인하면 확정됩니다.
+            휴가 신청{canRegister && "과 포상 신청"}을 승인하거나 반려합니다. 결재자 한 명이 승인하면 확정됩니다.
           </p>
         </div>
         {canRegister && (
@@ -130,12 +139,19 @@ export default function ApprovalsPage() {
       {/* 탭은 주소(?tab=list)와 맞춘다: 상단 위치 표시가 지금 탭을 보여 준다 */}
       <Tabs value={tab} onValueChange={(v) => setParams(v === "pending" ? {} : { tab: v }, { replace: true })}>
         <TabsList>
-          <TabsTrigger value="pending">
-            {APPROVAL_TABS[0].label}
-            {pending.length > 0 && ` (${pending.length})`}
-          </TabsTrigger>
-          <TabsTrigger value="list">{APPROVAL_TABS[1].label}</TabsTrigger>
+          {tabs.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+              {t.value === "pending" && pending.length > 0 && ` (${pending.length})`}
+              {t.value === "award" && pendingAwards.length > 0 && ` (${pendingAwards.length})`}
+            </TabsTrigger>
+          ))}
         </TabsList>
+        {canRegister && (
+          <TabsContent value="award">
+            <AwardApprovalTab />
+          </TabsContent>
+        )}
         <TabsContent value="pending" className="space-y-3">
           {/* 실패를 "대기 중인 결재가 없습니다"로 보이면 결재할 건이 없다고 오해한다 */}
           {isError && <QueryError error={error} onRetry={() => void refetch()} />}

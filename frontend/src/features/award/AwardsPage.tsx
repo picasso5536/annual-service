@@ -34,25 +34,22 @@ import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKi
 const MAX_GRANT = 200;
 
 /**
- * 포상 관리(인사관리자·시스템 관리자): 결재 대기 신청의 승인·반려, 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수.
- * 팀장 결재함에는 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목과 자동 승인 스위치는 시스템 설정 › 포상 탭과
+ * 포상 관리(인사관리자·시스템 관리자): 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수, 포상 항목.
+ * 포상 신청의 승인·반려는 결재함 › 포상 결재 탭에서 한다(2026-10-27 사용자 결정, 결재를 한 곳으로). 팀장 결재함에는
+ * 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목과 자동 승인 스위치는 시스템 설정 › 포상 탭과
  * 여기 "포상 항목" 탭 두 곳에 같은 카드로 있다(2026-10-26 사용자 결정, 같은 데이터라 한쪽에서 바꾸면 다른 쪽도 바뀐다).
  */
 export default function AwardsPage() {
   const [params, setParams] = useSearchParams();
   const tab = sectionOf(AWARD_TABS, params.get("tab")).value;
-  const { data: pending = [] } = useQuery({
-    queryKey: ["awards", "list", "PENDING"],
-    queryFn: () => awardApi.list(["PENDING"]),
-  });
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">포상 관리</h1>
         <p className="text-sm text-muted-foreground">
-          포상 신청을 결재하고, 신청 없이 지급하고, 지급한 포상을 회수합니다. 승인·지급하면 그 일수가 받는 사람의 지금 연차
-          기간 잔여에 더해집니다.
+          신청 없이 지급하고, 지급한 포상을 회수합니다. 지급하면 그 일수가 받는 사람의 지금 연차 기간 잔여에 더해집니다.
+          포상 신청 결재는 결재함 › 포상 결재에서 합니다.
         </p>
       </div>
       {/* 탭은 주소(?tab=grant)와 맞춘다. 지급 탭은 다른 탭에 다녀와도 고른 사람이 남게 숨기기만 한다 */}
@@ -61,15 +58,9 @@ export default function AwardsPage() {
           {AWARD_TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
-              {t.value === "pending" && pending.length > 0 && (
-                <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-xs text-amber-700">{pending.length}</span>
-              )}
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="pending">
-          <PendingTab />
-        </TabsContent>
         <TabsContent value="grant" forceMount className="data-[state=inactive]:hidden">
           <GrantTab />
         </TabsContent>
@@ -84,9 +75,10 @@ export default function AwardsPage() {
   );
 }
 
-// --- 결재 대기 ---
+// --- 포상 결재(결재함 › 포상 결재 탭) ---
 
-function PendingTab() {
+/** 결재 대기 포상 신청의 승인·반려. 결재함의 "포상 결재" 탭이 보여 준다(인사관리자·시스템 관리자). */
+export function AwardApprovalTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();

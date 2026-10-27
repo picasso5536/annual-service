@@ -26,6 +26,7 @@ import { useAuthStore } from "@/store/auth";
 import { useRealtime } from "@/lib/useRealtime";
 import { dashboardApi } from "@/api/dashboard";
 import { leaveApi } from "@/api/leave";
+import { awardApi } from "@/api/awards";
 import { formatDays, formatGrantSummary } from "@/lib/leaveFormat";
 import { ROLE_LABEL, type Role } from "@/types";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ import {
   REPORT_TABS,
   SETTINGS_TABS,
   TEAM_TABS,
+  approvalTabs,
   reportTabs,
   sectionOf,
   type PageSection,
@@ -287,10 +289,19 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
   );
 }
 
-/** 결재함 옆 "대기 N": 내가 결재할 신청·취소 요청 수(결재함과 같은 데이터). 없으면 숨긴다 */
+/**
+ * 결재함 옆 "대기 N": 내가 결재할 휴가 신청·취소 요청 수, 인사관리자·시스템 관리자는 포상 신청 수도 더한다
+ * (결재함 탭과 같은 데이터). 없으면 숨긴다
+ */
 function PendingApprovalBadge() {
+  const manager = useAuthStore((s) => s.isManager());
   const { data } = useQuery({ queryKey: ["pendingApprovals"], queryFn: leaveApi.pending });
-  const count = data?.length ?? 0;
+  const { data: awards } = useQuery({
+    queryKey: ["awards", "list", "PENDING"],
+    queryFn: () => awardApi.list(["PENDING"]),
+    enabled: manager,
+  });
+  const count = (data?.length ?? 0) + (manager ? (awards?.length ?? 0) : 0);
   if (count === 0) return null;
   return (
     <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">
@@ -359,7 +370,11 @@ function Breadcrumb() {
   if (!item) return null;
   const page = PAGE_SECTIONS[item.to];
   // 리포트는 맡은 팀만 보는 팀장(인사관리자 아님)이면 "팀 현황"(서버 리포트 범위와 같은 기준)
-  const sections = item.to === "/admin/reports" ? reportTabs(!isManager()) : page?.sections;
+  // 결재함의 "포상 결재"는 인사관리자·시스템 관리자만
+  const sections =
+    item.to === "/admin/reports" ? reportTabs(!isManager())
+      : item.to === "/approvals" ? approvalTabs(isManager())
+        : page?.sections;
   const section = page && sections ? sectionOf(sections, params.get(page.param)) : null;
   return (
     <nav aria-label="현재 위치" className="hidden min-w-0 shrink items-center gap-1.5 text-sm sm:flex">
