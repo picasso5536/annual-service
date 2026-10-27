@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { calendarApi } from "@/api/calendar";
 import { leaveApi } from "@/api/leave";
 import { policyRulesApi } from "@/api/policy";
+import { useAuthStore } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,7 +36,8 @@ const HOLIDAY_COLOR = "#ef4444";
 /**
  * 일정만 보이는 달력에서 날짜를 고르는 창(블랙아웃 등록·휴가 직접 등록·내 휴가 신청).
  * 공휴일·회사 일정·팀 일정·연차 제한 기간만 보여 주고 휴가는 빼서 날짜를 고르기 쉽게 한다.
- * 휴가 직접 등록이면 등록할 직원의 휴가(승인·취소 요청 중·결재 대기)만 함께 보여 겹치지 않게 고르게 한다.
+ * 휴가 직접 등록이면 등록할 직원의, 내 휴가 신청이면 내 휴가(승인·취소 요청 중·결재 대기)만 함께 보여 겹치지 않게 고르게 한다
+ * (내 휴가는 2026-10-27 사용자 요청: 이미 신청한 날을 모르고 골라 "겹칩니다"를 만났다).
  * 고르는 규칙은 캘린더와 같다: 누를 때마다 그 날짜를 넣고 빼고, Shift+클릭은 앞서 누른 날부터 그 날까지 넣는다.
  * 고른 날짜는 이어진 묶음으로 넘긴다.
  *
@@ -44,7 +46,7 @@ const HOLIDAY_COLOR = "#ef4444";
  * @param bridge      묶음 규칙: "workday" 면 사이에 주말·공휴일만 있으면 이어진 것(휴가·금지 기간), "none" 이면 바로 이어진 날만
  * @param oneSpan     이어진 묶음 하나만(금지 기간 수정)
  * @param excludeBlackoutId 수정 중인 금지 기간은 달력에 그리지 않는다
- * @param employee    휴가 직접 등록에서 고른 직원: 그 사람의 휴가를 함께 그린다
+ * @param employee    휴가 직접 등록에서 고른 직원, 또는 내 휴가 신청의 나: 그 사람의 휴가를 함께 그린다
  */
 export default function DateRangePickerDialog({
   title,
@@ -79,13 +81,24 @@ export default function DateRangePickerDialog({
     enabled: !!range,
   });
   const { data: blackouts = [] } = useQuery({ queryKey: ["blackouts"], queryFn: policyRulesApi.blackouts });
+  // 내 휴가 신청이면 결재함 목록(팀장 이상 전용) 대신 내 신청 목록에서 받는다(오늘 이후 것, 사원도 볼 수 있음)
+  const me = useAuthStore((s) => s.user);
+  const self = !!employee && employee.id === me?.id;
   // 승인된 휴가는 캘린더 일정에 있고, 결재 대기는 캘린더에 없어 휴가 목록에서 그 직원 것만 따로 받는다
   const { data: pendingPage } = useQuery({
     queryKey: ["leaveList", "picker", employee?.id, range],
     queryFn: () =>
       leaveApi.search({ keyword: employee!.name, statuses: ["PENDING"], from: range!.start, to: range!.end, size: 100 }),
-    enabled: !!employee && !!range,
+    enabled: !!employee && !self && !!range,
   });
+  const { data: myPage } = useQuery({
+    queryKey: ["myRequests", "picker"],
+    queryFn: () => leaveApi.myRequests(0, 100, false),
+    enabled: self,
+  });
+  const pending = self
+    ? (myPage?.content ?? []).filter((r) => r.status === "PENDING")
+    : (pendingPage?.content ?? []);
 
   const holidays = useMemo(
     () => new Set(events.filter((e) => e.source === "HOLIDAY").map((e) => e.start)),
@@ -164,7 +177,7 @@ export default function DateRangePickerDialog({
       });
     }
     // 결재 대기는 흐린 색으로(아직 확정 전)
-    for (const r of pendingPage?.content ?? []) {
+    for (const r of pending) {
       if (r.employeeId !== employee.id) continue;
       calendarEvents.push({
         id: `P${r.id}`,
@@ -213,7 +226,11 @@ export default function DateRangePickerDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {employee ? `공휴일과 회사·팀 일정, ${employee.name}님의 휴가가 보입니다.` : "공휴일과 회사·팀 일정만 보입니다."}{" "}
+            {self
+              ? "공휴일과 회사·팀 일정, 내 휴가(결재 대기 포함)가 보입니다."
+              : employee
+                ? `공휴일과 회사·팀 일정, ${employee.name}님의 휴가가 보입니다.`
+                : "공휴일과 회사·팀 일정만 보입니다."}{" "}
             {hint}
           </DialogDescription>
         </DialogHeader>

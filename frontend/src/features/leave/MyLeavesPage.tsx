@@ -382,7 +382,7 @@ function StatCard({ label, value, accent, sub }: { label: string; value: number;
 }
 
 /**
- * 휴가 신청 창(내 휴가·대시보드에서 연다). 날짜는 일정만 보이는 달력에서 누를 때마다 넣고 빼며,
+ * 휴가 신청 창(내 휴가·대시보드에서 연다). 날짜는 일정과 내 휴가만 보이는 달력에서 누를 때마다 넣고 빼며,
  * 떨어진 날짜는 나눠서 여러 건으로 신청한다(캘린더 화면과 같은 규칙).
  */
 export function LeaveRequestDialog({ onClose, onSaved }: {
@@ -392,6 +392,8 @@ export function LeaveRequestDialog({ onClose, onSaved }: {
   const [dates, setDates] = useState<string[]>([]);
   const [spans, setSpans] = useState<DateSpan[]>([]);
   const [picking, setPicking] = useState(false);
+  // 달력에서 고르기에 내 휴가(승인·결재 대기)도 그려 이미 신청한 날을 피하게 한다
+  const me = useAuthStore((s) => s.user);
   const form = useLeaveRequestForm({
     spans,
     onSaved,
@@ -446,6 +448,7 @@ export function LeaveRequestDialog({ onClose, onSaved }: {
           single={isPartial}
           workdayOnly
           bridge="workday"
+          employee={me ? { id: me.id, name: me.name } : null}
           onPick={(picked, pickedSpans) => {
             setDates(picked);
             setSpans(pickedSpans);
