@@ -66,7 +66,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 실제 엑셀 파일로 다시 읽어 확인한다(수식은 계산해 둔 값으로).
  * <p>지키는 규칙: 양식과 같은 자리·문구, 연차처럼 차감하는 승인 휴가만(종일 날짜 값, 반차 "(반차)", 시간차 "(2h)"),
  * 남은 연차는 시스템 잔여와 같음(당겨쓴 연차 갚기 포함), 부서 트리 → 입사일 순, 고른 부서·사용자만, 팀장은 맡은 팀 범위 안만,
- * 틀 고정 없음·표 칸마다 상하좌우 가는 테두리(색은 양식의 선 색, 2026-10-27 사용자 요청·결정).
+ * 틀 고정·자동 필터 없음, 화면 눈금선 보임, 표 칸마다 상하좌우 가는 테두리(색은 양식의 선 색, 2026-10-27 사용자 요청·결정).
  * <p>근거: docs/policy/policy-overview.md 12장(리포트), docs/decisions/2026-10-27-report-excel-format.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -161,10 +161,14 @@ class LeaveReportServiceTest {
         assertThat(칸(sheet, HEADER_ROW, FIRST_DAY_COL)).isEqualTo("1.0");
         assertThat(칸(sheet, HEADER_ROW, FIRST_DAY_COL + 24)).isEqualTo("25.0");
         assertThat(sheet.getRow(HEADER_ROW).getCell(FIRST_DAY_COL + 25)).as("양식은 25칸").isNull();
-        // then: 틀 고정 없음(2026-10-27 사용자 요청), 머리줄에 자동 필터
+        // then: 틀 고정·자동 필터 없음(거르기 단추가 머리줄 글씨를 가림), 화면 눈금선은 보이고 인쇄는 안 함(2026-10-27 사용자 요청)
         assertThat(sheet.getPaneInformation()).isNull();
         assertThat(wb.getSheetAt(1).getPaneInformation()).as("직원 시트도 틀 고정 없음").isNull();
-        assertThat(wb.getSheetAt(0).getCTWorksheet().getAutoFilter().getRef()).isEqualTo("B6:AJ7");
+        assertThat(wb.getSheetAt(0).getCTWorksheet().isSetAutoFilter()).isFalse();
+        for (Sheet s : List.of(sheet, wb.getSheetAt(1))) {
+            assertThat(s.isDisplayGridlines()).as("%s 화면 눈금선", s.getSheetName()).isTrue();
+            assertThat(s.isPrintGridlines()).as("%s 인쇄 눈금선", s.getSheetName()).isFalse();
+        }
     }
 
     // 양식의 사용 수식은 종일은 날짜 값(COUNT), 반차·시간차는 "날짜(반차)"·"날짜(2h)" 글자(COUNTIF)로 센다.

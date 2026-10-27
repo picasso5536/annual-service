@@ -406,9 +406,9 @@ public class LeaveReportService {
         int last = r - 1;
         mergeTeams(sheet, people, first);
 
+        // 자동 필터는 걸지 않는다: 머리줄 칸의 거르기 단추가 좁은 칸의 글씨를 가렸다(2026-10-27 사용자 요청)
         if (!people.isEmpty()) {
             summaryRules(sheet, asOf, first, last, lastCol);
-            sheet.setAutoFilter(new CellRangeAddress(SUMMARY_HEADER_ROW, last, B, lastCol));
         }
         int next = Math.max(last, SUMMARY_HEADER_ROW) + 2;
         note(sheet, s, next++, SUMMARY_NOTE_USED);
@@ -718,9 +718,12 @@ public class LeaveReportService {
         styled(row(sheet, r, 15).createCell(B), s.note).setCellValue(text);
     }
 
-    /** A4 가로, 너비 pagesWide 쪽에 맞춤, 머리말(파일·시트·인쇄일)·꼬리말(쪽 번호·사내 한정), 눈금선 숨김. */
+    /**
+     * A4 가로, 너비 pagesWide 쪽에 맞춤, 머리말(파일·시트·인쇄일)·꼬리말(쪽 번호·사내 한정).
+     * 화면에는 눈금선을 보인다(빈 칸에도 칸 선이 보이게, 2026-10-27 사용자 요청). 인쇄에는 넣지 않는다.
+     */
     private static void page(XSSFWorkbook wb, Sheet sheet, int lastCol, int lastRow, int pagesWide) {
-        sheet.setDisplayGridlines(false);
+        sheet.setDisplayGridlines(true);
         sheet.setPrintGridlines(false);
         sheet.setFitToPage(true);
         PrintSetup ps = sheet.getPrintSetup();
