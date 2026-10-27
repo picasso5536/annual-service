@@ -63,20 +63,4 @@ class AccountMailTemplatesTest {
         // then: 토큰이 그대로 링크에 들어가고 바로 줄이 바뀐다
         assertThat(body).contains("/reset-password?token=Ab-_9xZ\n");
     }
-
-    /** 병가가 승인되면 남아 있던 1일 미만 연차가 소멸한다(정책 5장 병가). 왜 줄었는지와, 병가를 취소하면 돌아온다는 것을 알려야 한다. */
-    @Test
-    void 연차_소멸_메일에는_휴가_종류와_소멸_일수와_취소_시_복구_안내가_들어간다() {
-        // when: 병가(10/5~10/6) 승인으로 0.5일이 소멸한 안내 메일을 만든다
-        AccountMailTemplates.Mail mail = AccountMailTemplates.leaveForfeited(
-                "http://localhost:5173", "홍길동", "병가", "0.5", "2026-10-05 ~ 2026-10-06");
-
-        // then: 제목에 소멸 일수, 본문에 종류·기간·소멸 일수·내 휴가 링크·취소 시 복구 안내
-        assertThat(mail.subject()).isEqualTo("[연차관리] 잔여 연차 0.5일 소멸 안내");
-        assertThat(mail.body())
-                .startsWith("홍길동님, 병가(2026-10-05 ~ 2026-10-06)가 승인되었습니다.")
-                .contains("남아 있던 연차 0.5일이 소멸되었습니다.")
-                .contains("내 휴가: http://localhost:5173/my-leaves")
-                .contains("해당 병가가 취소되면 소멸된 연차는 다시 돌아옵니다.");
-    }
 }

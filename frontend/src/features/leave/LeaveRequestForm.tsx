@@ -116,7 +116,6 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   const [hours, setHours] = useState<string>("");
   // 시간차 시작 시각 "HH:mm"(2026-10-23). 끝 시각은 서버가 정해 미리보기로 알려 준다
   const [startTime, setStartTime] = useState<string>("");
-  const [forfeitAck, setForfeitAck] = useState(false);
   const [specialRuleId, setSpecialRuleId] = useState<string>("");
   const [halfDayPart, setHalfDayPart] = useState<HalfDayPart | "">("");
 
@@ -204,8 +203,6 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     placeholderData: (prev) => prev,
   });
   const eligibility = previewEnabled ? preview : undefined;
-  // 병가·공가의 소멸은 첫 승인 때 한 번이라 첫 묶음 기준으로 안내한다
-  const forfeitDays = eligibility?.items[0]?.forfeitDays ?? 0;
   const notAllowed = !!eligibility && !eligibility.allowed;
 
   // 시작일을 바꿔(연도가 달라지는 등) 선택해 둔 종류가 불가해지면 선택을 해제한다
@@ -222,11 +219,6 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     setHalfDayPart("");
   }, [typeId, specialRuleId]);
 
-  // 종류·날짜가 바뀌면 소멸 안내 확인을 다시 받는다
-  useEffect(() => {
-    setForfeitAck(false);
-  }, [typeId, spansKey]);
-
   const save = useMutation({
     mutationFn: () => {
       const body: LeaveRequestCreateMany = {
@@ -234,7 +226,6 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
         spans: sendSpans,
         reason: reason || undefined,
         hours: isHourly ? Number(hours) : undefined,
-        forfeitAcknowledged: forfeitDays > 0 ? true : undefined,
         specialRuleId: needsRule ? Number(specialRuleId) : undefined,
         halfDayPart: sentHalfDay,
         startTime: sentStartTime,
@@ -272,8 +263,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     !notAllowed &&
     (!isHourly || (!!hours && !!startTime)) &&
     (!needsRule || !!specialRuleId) &&
-    (!halfDayRule || !!halfDayPart) &&
-    (forfeitDays <= 0 || forfeitAck);
+    (!halfDayRule || !!halfDayPart);
 
   return {
     sendSpans,
@@ -302,9 +292,6 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     setReason,
     eligibility,
     notAllowed,
-    forfeitDays,
-    forfeitAck,
-    setForfeitAck,
     route,
     canSubmit,
     isSaving: save.isPending,
@@ -337,9 +324,6 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
     setStartTime,
     eligibility,
     notAllowed,
-    forfeitDays,
-    forfeitAck,
-    setForfeitAck,
     reason,
     setReason,
     route,
@@ -429,19 +413,6 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
         <p className="text-sm text-destructive">{eligibility.reason}</p>
       )}
       {eligibility?.allowed && (!isHourly || (!!hours && !!startTime)) && <DeductionSummary form={form} />}
-      {forfeitDays > 0 && (
-        <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>승인되면 남은 연차 {formatDays(forfeitDays)}일이 소멸됩니다(취소 시 복구).</p>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={forfeitAck}
-              onChange={(e) => setForfeitAck(e.target.checked)}
-            />
-            안내를 확인했습니다
-          </label>
-        </div>
-      )}
       <div className="space-y-2">
         <Label htmlFor={`${id}-reason`}>사유 (선택)</Label>
         <Input id={`${id}-reason`} value={reason} maxLength={REASON_MAX} onChange={(e) => setReason(e.target.value)} placeholder="예: 개인 사유" />

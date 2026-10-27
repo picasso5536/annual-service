@@ -262,7 +262,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
 
     // 직원이 DAY 하루 오전 반차로 생일 반차를 신청한다
     private static void 신청(LocalDate day) {
-        service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null, null,
+        service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null,
                 birthday.getId(), HalfDayPart.AM));
     }
 

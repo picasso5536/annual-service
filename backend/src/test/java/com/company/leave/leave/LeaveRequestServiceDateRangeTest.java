@@ -318,7 +318,7 @@ class LeaveRequestServiceDateRangeTest {
             // when: 묶음 미리보기와 묶음 신청
             LeaveRequestDtos.ManyEligibility preview = service.eligibilityMany(10L, 병가_ID, spans, null, null, null);
             BusinessException real = catchThrowableOfType(BusinessException.class, () -> service.createMany(10L,
-                    new LeaveRequestDtos.CreateMany(병가_ID, spans, "사유", null, null, null, null)));
+                    new LeaveRequestDtos.CreateMany(병가_ID, spans, "사유", null, null, null)));
 
             // then: 둘 다 같은 "날짜: 지난 날짜 안내"로 막히고 아무것도 저장되지 않음
             assertThat(preview.allowed()).isFalse();

@@ -37,7 +37,6 @@ public final class LeaveRequestDtos {
 
     /**
      * @param hours               시간차의 시간 수(1~3). 다른 종류는 무시
-     * @param forfeitAcknowledged 병가·공가 승인 시 남은 연차가 소멸된다는 안내를 확인했는지(소멸분이 있을 때 필수)
      * @param specialRuleId       경조사 규정(규정이 연결된 종류면 필수, 신청 근무일 수 ≤ 규정 일수)
      * @param halfDayPart         0.5일짜리 경조사 규정(예: 생일)이면 필수인 오전·오후. 그 외에는 비워 둔다
      * @param startTime           시간차의 시작 시각(시간차면 필수, 2026-10-23). 그 외 종류는 무시
@@ -48,28 +47,22 @@ public final class LeaveRequestDtos {
             @NotNull LocalDate endDate,
             @Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason,
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
-            Boolean forfeitAcknowledged,
             Long specialRuleId,
             HalfDayPart halfDayPart,
             LocalTime startTime) {
 
         public Create(Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason, Integer hours,
-                      Boolean forfeitAcknowledged, Long specialRuleId, HalfDayPart halfDayPart) {
-            this(leaveTypeId, startDate, endDate, reason, hours, forfeitAcknowledged, specialRuleId, halfDayPart, null);
+                      Long specialRuleId, HalfDayPart halfDayPart) {
+            this(leaveTypeId, startDate, endDate, reason, hours, specialRuleId, halfDayPart, null);
         }
 
         public Create(Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason) {
-            this(leaveTypeId, startDate, endDate, reason, null, null, null, null);
+            this(leaveTypeId, startDate, endDate, reason, null, null, null);
         }
 
         public Create(Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason,
-                      Integer hours, Boolean forfeitAcknowledged) {
-            this(leaveTypeId, startDate, endDate, reason, hours, forfeitAcknowledged, null, null);
-        }
-
-        public Create(Long leaveTypeId, LocalDate startDate, LocalDate endDate, String reason,
-                      Integer hours, Boolean forfeitAcknowledged, Long specialRuleId) {
-            this(leaveTypeId, startDate, endDate, reason, hours, forfeitAcknowledged, specialRuleId, null);
+                      Integer hours, Long specialRuleId) {
+            this(leaveTypeId, startDate, endDate, reason, hours, specialRuleId, null);
         }
     }
 
@@ -118,19 +111,18 @@ public final class LeaveRequestDtos {
             @NotEmpty @Size(max = DateSpan.MAX_SPANS) List<@Valid @NotNull DateSpan> spans,
             @Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason,
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
-            Boolean forfeitAcknowledged,
             Long specialRuleId,
             HalfDayPart halfDayPart,
             LocalTime startTime) {
 
         public CreateMany(Long leaveTypeId, List<DateSpan> spans, String reason, Integer hours,
-                          Boolean forfeitAcknowledged, Long specialRuleId, HalfDayPart halfDayPart) {
-            this(leaveTypeId, spans, reason, hours, forfeitAcknowledged, specialRuleId, halfDayPart, null);
+                          Long specialRuleId, HalfDayPart halfDayPart) {
+            this(leaveTypeId, spans, reason, hours, specialRuleId, halfDayPart, null);
         }
 
         public Create toCreate(DateSpan span) {
-            return new Create(leaveTypeId, span.startDate(), span.endDate(), reason, hours, forfeitAcknowledged,
-                    specialRuleId, halfDayPart, startTime);
+            return new Create(leaveTypeId, span.startDate(), span.endDate(), reason, hours, specialRuleId,
+                    halfDayPart, startTime);
         }
     }
 
@@ -182,12 +174,11 @@ public final class LeaveRequestDtos {
      * @param allowed       지금 신청할 수 있는지
      * @param reason        불가 사유(allowed=false 일 때)
      * @param remainingDays 승인 기준 잔여 연차
-     * @param forfeitDays   승인 시 소멸될 남은 연차(0 이면 경고 불필요)
      * @param workdays      미리보기: 기간 근무일 수(주말·공휴일 제외). 달력일 기준 경조사 규정이면 달력일 수(주말·공휴일 포함).
      *                      미리보기가 아니거나 불가면 null
      * @param deduction     미리보기: 이번 신청의 연차 차감 예정액
      * @param pendingDays   미리보기: 결재 대기 중인 다른 신청의 차감 예정액 합계
-     * @param remainingAfter 미리보기: 신청 후 잔여(잔여 − 결재 대기 − 이번 차감 − 소멸 예정)
+     * @param remainingAfter 미리보기: 신청 후 잔여(잔여 − 결재 대기 − 이번 차감)
      */
     /**
      * @param remainingDays       시작일이 속한 연차 기간에서 쓸 수 있는 연차(다음 기간이면 예상 부여 − 예약분)
@@ -195,20 +186,20 @@ public final class LeaveRequestDtos {
      * @param nextPeriodDeduction 차감 중 다음 연차 기간(periodEnd 다음 날부터)에서 뺄 몫(미리보기만)
      * @param timeRange           시간차 미리보기의 시각 "11:00~13:00"(시작 + 시간 수). 그 외 null
      */
-    public record Eligibility(boolean allowed, String reason, BigDecimal remainingDays, BigDecimal forfeitDays,
+    public record Eligibility(boolean allowed, String reason, BigDecimal remainingDays,
                               Integer workdays, BigDecimal deduction, BigDecimal pendingDays,
                               BigDecimal remainingAfter, LocalDate periodStart, LocalDate periodEnd,
                               BigDecimal nextPeriodDeduction, String timeRange) {
 
-        public Eligibility(boolean allowed, String reason, BigDecimal remainingDays, BigDecimal forfeitDays) {
-            this(allowed, reason, remainingDays, forfeitDays, null, null, null, null, null, null, null, null);
+        public Eligibility(boolean allowed, String reason, BigDecimal remainingDays) {
+            this(allowed, reason, remainingDays, null, null, null, null, null, null, null, null);
         }
 
-        public Eligibility(boolean allowed, String reason, BigDecimal remainingDays, BigDecimal forfeitDays,
+        public Eligibility(boolean allowed, String reason, BigDecimal remainingDays,
                            Integer workdays, BigDecimal deduction, BigDecimal pendingDays,
                            BigDecimal remainingAfter, LocalDate periodStart, LocalDate periodEnd,
                            BigDecimal nextPeriodDeduction) {
-            this(allowed, reason, remainingDays, forfeitDays, workdays, deduction, pendingDays, remainingAfter,
+            this(allowed, reason, remainingDays, workdays, deduction, pendingDays, remainingAfter,
                     periodStart, periodEnd, nextPeriodDeduction, null);
         }
     }

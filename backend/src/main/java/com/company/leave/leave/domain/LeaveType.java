@@ -147,7 +147,7 @@ public class LeaveType extends BaseTimeEntity {
 
     /**
      * 회사 규정: 연차 먼저 소진(EXHAUST_FIRST). 승인 기준 잔여 1일 미만이고 대기 중인 연차 차감 신청이 없을 때만
-     * 신청·승인되며, 승인 때 남은 연차(1일 미만)는 소멸된다.
+     * 신청·승인된다. 남은 연차(1일 미만)는 그대로 둔다(2026-10-27 사용자 결정, 예전에는 승인 때 소멸).
      */
     public boolean isRequiresAnnualExhausted() {
         return annualDeductionMode == AnnualDeductionMode.EXHAUST_FIRST;

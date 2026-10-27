@@ -161,7 +161,7 @@ class LeaveRequestServicePreviewTest {
         verify(requestRepository, never()).save(any());
 
         // when: 같은 기간 실제 신청
-        LeaveRequest created = 신청(연차, THU, SAT, null);
+        LeaveRequest created = 신청(연차, THU, SAT);
         // then: 저장된 일수·차감이 미리보기와 같음
         assertThat(created.getDays()).isEqualByComparingTo(BigDecimal.valueOf(preview.workdays()));
         assertThat(created.getDeductedDays()).isEqualByComparingTo(preview.deduction());
@@ -220,27 +220,27 @@ class LeaveRequestServicePreviewTest {
         assertThat(preview.reason()).contains("잔여 연차가 부족");
     }
 
-    // 병가는 남은 연차가 1일 미만일 때만 쓸 수 있고, 승인되면 그 남은 연차가 소멸한다(policy-overview 5장 병가).
-    // 미리보기가 안내한 소멸 일수와 실제 승인 때 소멸 일수가 같아야 한다.
+    // 병가는 남은 연차가 1일 미만일 때만 쓸 수 있고, 남은 연차는 소멸하지 않는다(policy-overview 5장 병가,
+    // 2026-10-27 사용자 결정). 미리보기의 "신청 후 잔여"와 실제 승인 뒤 잔여가 같아야 한다.
     @Test
-    void 병가_소멸_예정_일수가_실제_승인_때_소멸되는_일수와_같다() {
+    void 병가_미리보기의_신청_후_잔여가_실제_승인_뒤_잔여와_같다() {
         // given: 잔여 0.5일
         잔여(0.5);
 
         // when: 목 ~ 금 병가 미리보기
         LeaveRequestDtos.Eligibility preview = 미리보기(병가, THU, FRI, null);
 
-        // then: 가능, 소멸 예정 0.5일, 연차 차감 0일, 신청 후 잔여 0일
+        // then: 가능, 연차 차감 0일, 신청 후 잔여 0.5일 그대로
         assertThat(preview.allowed()).isTrue();
-        assertThat(preview.forfeitDays()).isEqualByComparingTo("0.5");
         assertThat(preview.deduction()).isEqualByComparingTo("0");
-        assertThat(preview.remainingAfter()).isEqualByComparingTo("0");
+        assertThat(preview.remainingAfter()).isEqualByComparingTo("0.5");
 
-        // when: 소멸 안내를 확인하고 실제 신청, 인사관리자가 승인
-        LeaveRequest created = 신청(병가, THU, FRI, true);
+        // when: 실제 신청, 인사관리자가 승인
+        LeaveRequest created = 신청(병가, THU, FRI);
         service.approve(created.getId(), ADMIN);
-        // then: 실제 소멸 일수가 미리보기와 같은 0.5일
-        assertThat(created.getForfeitedDays()).isEqualByComparingTo(preview.forfeitDays());
+        // then: 소멸 없음, 잔여가 미리보기와 같은 0.5일
+        assertThat(created.getForfeitedDays()).isEqualByComparingTo("0");
+        assertThat(balance.remaining()).isEqualByComparingTo(preview.remainingAfter());
     }
 
     // 종료일 없이 부르는 예전 호출(종류 선택 단계)은 날짜 규칙을 보지 않는다. 미리보기 도입으로 바뀌면 안 된다.
@@ -275,10 +275,10 @@ class LeaveRequestServicePreviewTest {
         return service.eligibility(EMP, type.getId(), start, end, hours, null);
     }
 
-    // 10번 직원의 실제 신청. acknowledged = 병가 "남은 연차 소멸" 안내 확인 여부
-    private LeaveRequest 신청(LeaveType type, LocalDate start, LocalDate end, Boolean acknowledged) {
+    // 10번 직원의 실제 신청
+    private LeaveRequest 신청(LeaveType type, LocalDate start, LocalDate end) {
         LeaveRequestDtos.Response response = service.create(EMP,
-                new LeaveRequestDtos.Create(type.getId(), start, end, "사유", null, acknowledged));
+                new LeaveRequestDtos.Create(type.getId(), start, end, "사유"));
         return saved.get(response.id());
     }
 }

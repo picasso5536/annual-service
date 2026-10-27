@@ -84,7 +84,7 @@ const DEDUCTION_MODES: AnnualDeductionMode[] = ["DEDUCT", "EXHAUST_FIRST", "NONE
 
 const DEDUCTION_MODE_DESC: Record<AnnualDeductionMode, string> = {
   DEDUCT: "쓴 일수만큼 연차에서 뺍니다. 예: 연차·반차·시간차",
-  EXHAUST_FIRST: "남은 연차를 다 쓴 뒤(1일 미만)에만 신청할 수 있고, 승인되면 남은 연차(1일 미만)는 소멸됩니다. 예: 병가",
+  EXHAUST_FIRST: "남은 연차를 다 쓴 뒤(1일 미만)에만 신청할 수 있습니다. 남은 1일 미만 연차는 그대로 남습니다. 예: 병가",
   NONE: "연차와 상관없이 신청하고 연차에서 빼지 않습니다. 연차 사용 금지 기간에도 신청할 수 있습니다. 예: 경조사·공가",
 };
 

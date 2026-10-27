@@ -218,7 +218,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
     void 반일_규정은_달력일_기준이어도_반차_0_5일이다() {
         // when: 생일(0.5일, 달력일 기준)을 목요일 오전으로 신청
         LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), THU, THU,
-                "생일", null, null, 생일_달력일.getId(), HalfDayPart.AM));
+                "생일", null, 생일_달력일.getId(), HalfDayPart.AM));
         LeaveRequest request = saved.get(response.id());
 
         // then: 0.5일, 종일 달력일 계산 대상이 아니다
@@ -245,7 +245,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     private LeaveRequest 신청(LeaveType type, LocalDate start, LocalDate end, Long ruleId) {
         LeaveRequestDtos.Response response = service.create(EMP,
-                new LeaveRequestDtos.Create(type.getId(), start, end, "사유", null, null, ruleId));
+                new LeaveRequestDtos.Create(type.getId(), start, end, "사유", null, ruleId));
         return saved.get(response.id());
     }
 

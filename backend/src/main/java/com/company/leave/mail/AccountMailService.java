@@ -47,14 +47,6 @@ public class AccountMailService {
                         event.resetToken()));
     }
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void onLeaveForfeited(AccountMailEvents.LeaveForfeited event) {
-        send(event.email(), "연차 소멸 안내",
-                AccountMailTemplates.leaveForfeited(properties.linkBaseUrl(), event.name(),
-                        event.leaveTypeName(), event.forfeitedDays(), event.period()));
-    }
-
     private void send(String to, String kind, AccountMailTemplates.Mail mail) {
         // 본문(임시 비밀번호·토큰)은 로그에 남기지 않는다
         SimpleMailMessage message = new SimpleMailMessage();
