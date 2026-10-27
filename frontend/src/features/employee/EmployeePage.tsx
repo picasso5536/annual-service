@@ -12,6 +12,8 @@ import {
   Download,
 } from "lucide-react";
 import { employeeApi, type EmployeeCreate } from "@/api/employees";
+import { positionApi } from "@/api/positions";
+import PositionCombobox from "@/components/PositionCombobox";
 import { leaveApi } from "@/api/leave";
 import { formatDays } from "@/lib/leaveFormat";
 import { departmentApi } from "@/api/departments";
@@ -464,7 +466,7 @@ function EmployeeDialog({
     email: employee?.email ?? "",
     name: employee?.name ?? "",
     departmentIds: employee?.departmentIds ?? [],
-    position: employee?.position ?? "",
+    positionId: employee?.positionId ?? null,
     phone: employee?.phone ?? "",
     hireDate: employee?.hireDate ?? todayString(),
     roles: employee?.roles.filter((r) => r !== "SYSTEM_ADMIN") ?? [],
@@ -477,6 +479,8 @@ function EmployeeDialog({
 
   const set = <K extends keyof EmployeeCreate>(k: K, v: EmployeeCreate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+  /** 직급 목록(시스템 설정 › 직급) */
+  const { data: positions = [] } = useQuery({ queryKey: ["positions"], queryFn: positionApi.list });
 
   const toggleRole = (role: Role) =>
     setForm((f) => {
@@ -510,7 +514,7 @@ function EmployeeDialog({
         email: form.email,
         name: form.name,
         departmentIds: hrOnly && topDepartment ? [topDepartment.id] : form.departmentIds,
-        position: form.position || undefined,
+        positionId: form.positionId ?? null,
         phone: form.phone || undefined,
         hireDate: form.hireDate,
         roles: form.roles,
@@ -596,7 +600,12 @@ function EmployeeDialog({
             />
           </Field>
           <Field id="employee-position" label="직급">
-            <Input id="employee-position" value={form.position} onChange={(e) => set("position", e.target.value)} />
+            <PositionCombobox
+              id="employee-position"
+              positions={positions}
+              value={form.positionId ?? null}
+              onChange={(id) => set("positionId", id)}
+            />
           </Field>
           {hrOnly && (
             <Field id="employee-department" label="부서">

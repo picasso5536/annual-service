@@ -70,7 +70,6 @@ public class CoreDataInitializer implements ApplicationRunner {
                 .passwordHash(passwordEncoder.encode(initialPassword))
                 .name("시스템관리자")
                 .department(root)
-                .position("관리자")
                 .hireDate(LocalDate.now())
                 .role(Role.SYSTEM_ADMIN)
                 .systemAccount(true)

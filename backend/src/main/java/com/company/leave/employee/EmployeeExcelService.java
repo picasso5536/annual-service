@@ -8,6 +8,8 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
+import com.company.leave.position.Position;
+import com.company.leave.position.PositionRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -36,6 +38,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -66,14 +69,24 @@ public class EmployeeExcelService {
 
     private final EmployeeService employeeService;
     private final DepartmentRepository departmentRepository;
+    /** 직급 이름 → 직급(V32). 없으면(예전 단위 테스트) 직급 칸이 채워진 줄은 오류 */
+    private final PositionRepository positionRepository;
     /** 화면 등록과 같은 입력 검사(@Email·@Size 등). 행마다 서비스에 넘기기 전에 확인한다 */
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
     private final DataFormatter formatter = new DataFormatter();
 
     public EmployeeExcelService(EmployeeService employeeService,
                                 DepartmentRepository departmentRepository) {
+        this(employeeService, departmentRepository, null);
+    }
+
+    @Autowired
+    public EmployeeExcelService(EmployeeService employeeService,
+                                DepartmentRepository departmentRepository,
+                                PositionRepository positionRepository) {
         this.employeeService = employeeService;
         this.departmentRepository = departmentRepository;
+        this.positionRepository = positionRepository;
     }
 
     /** 현재 사용자 목록을 엑셀로 내보낸다. */
@@ -171,7 +184,7 @@ public class EmployeeExcelService {
                             email,
                             cell(row, 1),
                             resolveDepartmentIds(cell(row, 2 + shift)),
-                            cell(row, 3 + shift),
+                            resolvePositionId(cell(row, 3 + shift)),
                             cell(row, 4 + shift),
                             parseDate(row.getCell(5 + shift)),
                             parseRoles(cell(row, 6 + shift)));
@@ -214,6 +227,21 @@ public class EmployeeExcelService {
     /**
      * 부서 칸: 쉼표로 여러 부서(팀장이 여러 팀을 맡을 때, 예: "1팀, 2팀"). 사원은 하나만 적는다(서비스가 검사).
      */
+    /**
+     * 직급 칸: 시스템 설정 › 직급 목록의 이름과 같아야 한다(앞뒤 공백 무시). 비우면 직급 없음.
+     * 목록에 없으면 그 줄은 오류(2026-10-27 사용자 결정: 자동으로 목록에 넣지 않는다).
+     */
+    private Long resolvePositionId(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        String name = value.trim();
+        return (positionRepository == null ? java.util.Optional.<Position>empty() : positionRepository.findByName(name))
+                .map(Position::getId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
+                        "등록되지 않은 직급입니다: " + name + " (시스템 설정 › 직급에서 먼저 추가해 주세요)"));
+    }
+
     private List<Long> resolveDepartmentIds(String value) {
         if (!StringUtils.hasText(value)) {
             return List.of();
@@ -288,7 +316,6 @@ public class EmployeeExcelService {
                 .map(v -> switch (v.getPropertyPath().toString()) {
                     case "email" -> "이메일 형식이 아닙니다";
                     case "name" -> "이름이 비어 있거나 100자를 넘습니다";
-                    case "position" -> "직급은 50자까지입니다";
                     case "phone" -> "전화번호는 30자까지입니다";
                     case "hireDate" -> "입사일이 비어 있습니다";
                     default -> v.getPropertyPath() + " 값이 올바르지 않습니다";

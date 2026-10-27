@@ -210,19 +210,20 @@ class EmployeeServiceResignTest {
     class 내_정보_수정 {
 
         // 부서·권한은 결재 경로와 접근 권한을 정하므로 본인이 바꿀 수 있으면 안 된다(사용자 관리에서만).
+        // 직급도 인사관리자만 부여한다(2026-10-27 사용자 결정, 개인 설정에서는 읽기 전용).
         @Test
-        void 이름_직급_연락처만_바꾸고_부서와_권한은_그대로_둔다() {
+        void 이름_연락처만_바꾸고_직급_부서_권한은_그대로_둔다() {
             // given: 개발팀 팀장 본인
             Employee 나 = employee(30L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
             when(employees.findById(30L)).thenReturn(Optional.of(나));
 
-            // when: 이름·직급·연락처 수정
+            // when: 이름·연락처 수정
             EmployeeResponse updated = service.updateMyProfile(30L,
-                    new EmployeeRequests.UpdateMyProfile("홍길순", "선임", "010-1234-5678"));
+                    new EmployeeRequests.UpdateMyProfile("홍길순", "010-1234-5678"));
 
-            // then: 세 칸만 바뀌고 부서·권한은 그대로
+            // then: 두 칸만 바뀌고 직급(사원)·부서·권한은 그대로
             assertThat(updated.name()).isEqualTo("홍길순");
-            assertThat(updated.position()).isEqualTo("선임");
+            assertThat(updated.position()).isEqualTo("사원");
             assertThat(updated.phone()).isEqualTo("010-1234-5678");
             assertThat(updated.departmentId()).isEqualTo(3L);
             assertThat(updated.role()).isEqualTo(Role.TEAM_LEAD);
@@ -237,7 +238,7 @@ class EmployeeServiceResignTest {
 
             // when: 이름만 수정
             EmployeeResponse updated = service.updateMyProfile(1L,
-                    new EmployeeRequests.UpdateMyProfile("관리자", null, null));
+                    new EmployeeRequests.UpdateMyProfile("관리자", null));
 
             // then: 이름이 바뀐다
             assertThat(updated.name()).isEqualTo("관리자");
@@ -246,7 +247,7 @@ class EmployeeServiceResignTest {
 
     /** 개발팀 소속 재직 직원. 권한을 여러 개 주면 가장 높은 하나만 준다(팀장이면 개발팀 팀장 줄). */
     private Employee employee(Long id, Set<Role> roles, boolean systemAccount) {
-        Employee e = Employee.builder().email("e" + id + "@company.com").name("홍길동").position("사원")
+        Employee e = Employee.builder().email("e" + id + "@company.com").name("홍길동").position(new com.company.leave.position.Position("사원", 0))
                 .phone("010-0000-0000").passwordHash("hash").hireDate(LocalDate.of(2024, 1, 1))
                 .department(개발팀).role(Role.highest(roles)).systemAccount(systemAccount).build();
         ReflectionTestUtils.setField(e, "id", id);

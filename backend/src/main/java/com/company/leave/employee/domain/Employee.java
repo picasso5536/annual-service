@@ -2,6 +2,7 @@ package com.company.leave.employee.domain;
 
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.department.domain.Department;
+import com.company.leave.position.Position;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -51,8 +52,10 @@ public class Employee extends BaseTimeEntity {
     @JoinColumn(name = "department_id")
     private Department department;
 
-    @Column(length = 50)
-    private String position;
+    /** 직급(V32, 인사관리자가 시스템 설정에서 만든 목록 중 하나). 없으면 null. 이름은 {@link #getPosition()} */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "position_id")
+    private Position position;
 
     @Column(length = 30)
     private String phone;
@@ -127,10 +130,24 @@ public class Employee extends BaseTimeEntity {
         this.passwordChangeRequired = false;
     }
 
-    public void updateProfile(String name, String position, String phone) {
+    /** 이름·전화번호(본인도 바꿀 수 있는 칸). 직급은 인사관리자만({@link #assignPosition}) */
+    public void updateProfile(String name, String phone) {
         this.name = name;
-        this.position = position;
         this.phone = phone;
+    }
+
+    /** 직급 부여(null 이면 없음). 사용자 관리·엑셀 가져오기에서만 */
+    public void assignPosition(Position position) {
+        this.position = position;
+    }
+
+    /** 직급 이름(화면·메일 표시용). 없으면 null */
+    public String getPosition() {
+        return position != null ? position.getName() : null;
+    }
+
+    public Long getPositionId() {
+        return position != null ? position.getId() : null;
     }
 
     public void changeEmail(String email) {
@@ -292,7 +309,7 @@ public class Employee extends BaseTimeEntity {
         private String passwordHash;
         private String name;
         private Department department;
-        private String position;
+        private Position position;
         private String phone;
         private LocalDate hireDate;
         private EmployeeStatus status;
@@ -319,7 +336,7 @@ public class Employee extends BaseTimeEntity {
             return this;
         }
 
-        public Builder position(String position) {
+        public Builder position(Position position) {
             this.position = position;
             return this;
         }

@@ -89,6 +89,10 @@ final class AuditDescriptions {
         put("DELETE", "/api/policy/blackouts/{id}", "금지 기간 삭제");
         put("PUT", "/api/team/settings", "팀 자동 승인 설정 저장");
         put("GET", "/api/reports/leave-usage/export", "연차현황표 엑셀 내보내기");
+        put("POST", "/api/positions", "직급 추가");
+        put("PUT", "/api/positions/{id}", "직급 이름 바꾸기");
+        put("PUT", "/api/positions/order", "직급 순서 바꾸기");
+        put("DELETE", "/api/positions/{id}", "직급 삭제");
         put("POST", "/api/awards/items", "포상 항목 추가");
         put("PUT", "/api/awards/items/{id}", "포상 항목 수정");
         put("DELETE", "/api/awards/items/{id}", "포상 항목 삭제");

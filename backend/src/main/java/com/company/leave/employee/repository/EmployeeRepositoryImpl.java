@@ -9,6 +9,7 @@ import com.company.leave.employee.domain.QDepartmentRole;
 import com.company.leave.employee.domain.QEmployee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
+import com.company.leave.position.QPosition;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.JPAExpressions;
@@ -82,12 +83,14 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         BooleanBuilder all = new BooleanBuilder();
         List<String> tokens = SearchKeywords.tokens(keyword);
         List<DepartmentNode> departments = tokens.isEmpty() ? List.of() : loadDepartments();
+        QPosition p = new QPosition("searchPosition");
         for (String token : tokens) {
             String like = SearchKeywords.likePattern(token);
             BooleanBuilder any = new BooleanBuilder()
                     .or(e.name.lower().like(like, '\\'))
                     .or(e.email.lower().like(like, '\\'))
-                    .or(e.position.lower().like(like, '\\'))
+                    // 직급은 이름으로(직급 없는 사람이 빠지지 않게 조인 대신 하위 질의)
+                    .or(e.position.id.in(JPAExpressions.select(p.id).from(p).where(p.name.lower().like(like, '\\'))))
                     .or(e.phone.lower().like(like, '\\'));
             Set<Long> deptIds = SearchKeywords.departmentSubtrees(departments, token);
             if (!deptIds.isEmpty()) {

@@ -21,10 +21,9 @@ import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
 import MailCcCard from "./MailCcCard";
 
-// 서버 검증과 동일: 이름 필수(100자), 직급 50자, 전화번호 30자
+// 서버 검증과 동일: 이름 필수(100자), 전화번호 30자. 직급은 인사관리자가 정한다(2026-10-27 사용자 결정)
 const profileSchema = z.object({
   name: z.string().trim().min(1, "이름을 입력하세요.").max(100, "이름은 100자 이하여야 합니다."),
-  position: z.string().max(50, "직급은 50자 이하여야 합니다."),
   phone: z.string().max(30, "전화번호는 30자 이하여야 합니다."),
 });
 type ProfileValues = z.infer<typeof profileSchema>;
@@ -41,7 +40,7 @@ function tenure(hireDate: string, today = new Date()): string {
   return [years > 0 ? `${years}년` : "", rest > 0 ? `${rest}개월` : ""].filter(Boolean).join(" ");
 }
 
-/** 읽기 전용 기본 정보: 관리자가 정하는 항목(이메일·부서·권한·입사일)과 프로필 값을 한눈에 */
+/** 읽기 전용 기본 정보: 관리자가 정하는 항목(이메일·부서·직급·권한·입사일)과 프로필 값을 한눈에 */
 function BasicInfo({ user }: { user: Me }) {
   const rows: { label: string; value: React.ReactNode }[] = [
     { label: "이름", value: user.name },
@@ -126,14 +125,13 @@ export default function MyInfoPage() {
   );
 }
 
-const profileForm = (p: { name: string; position?: string | null; phone?: string | null }): ProfileValues => ({
+const profileForm = (p: { name: string; phone?: string | null }): ProfileValues => ({
   name: p.name,
-  position: p.position ?? "",
   phone: p.phone ?? "",
 });
 
 /**
- * 기본 정보: 관리자가 정하는 항목(읽기 전용) + 직접 바꾸는 프로필(이름·직급·전화번호).
+ * 기본 정보: 관리자가 정하는 항목(읽기 전용, 직급 포함) + 직접 바꾸는 프로필(이름·전화번호).
  * 프로필 입력은 useServerForm(바탕은 로그인 정보), 나갈 때 저장 확인은 useUnsavedChanges(다른 설정 화면과 같음).
  */
 function ProfileTab() {
@@ -166,7 +164,6 @@ function ProfileTab() {
     try {
       const saved = await employeeApi.updateMyProfile({
         name: values.name,
-        position: values.position || undefined,
         phone: values.phone || undefined,
       });
       reset(profileForm(saved), values);
@@ -228,7 +225,7 @@ function ProfileTab() {
       <Card>
         <CardHeader>
           <CardTitle>프로필 수정</CardTitle>
-          <CardDescription>이름·직급·전화번호는 직접 바꿀 수 있습니다.</CardDescription>
+          <CardDescription>이름·전화번호는 직접 바꿀 수 있습니다. 직급은 인사관리자에게 요청해 주세요.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {changedElsewhere && <ChangedElsewhereNotice onReload={reload} />}
@@ -238,17 +235,10 @@ function ProfileTab() {
               <Input {...field("name")} />
               {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="position">직급</Label>
-                <Input {...field("position")} />
-                {errors.position && <p className="text-sm text-destructive">{errors.position}</p>}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="phone">전화번호</Label>
-                <Input {...field("phone")} />
-                {errors.phone && <p className="text-sm text-destructive">{errors.phone}</p>}
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="phone">전화번호</Label>
+              <Input {...field("phone")} />
+              {errors.phone && <p className="text-sm text-destructive">{errors.phone}</p>}
             </div>
             <Button type="submit" disabled={saving || !dirty}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
