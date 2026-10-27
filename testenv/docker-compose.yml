@@ -23,6 +23,10 @@ services:
       - no-new-privileges:true
     volumes:
       - pgdata:/var/lib/postgresql/data
+    ports:
+      # DB 프로그램(HeidiSQL 등)으로 보기용. 이 PC 에서만(127.0.0.1), 개발 DB 5432 와 겹치지 않게 15432.
+      # 비밀번호는 testenv/secrets/db_password (2026-10-27 사용자 요청)
+      - "127.0.0.1:15432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U leave -d annual_leave"]
       interval: 5s
