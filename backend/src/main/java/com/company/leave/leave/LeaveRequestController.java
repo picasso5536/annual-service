@@ -166,13 +166,15 @@ public class LeaveRequestController {
 
     @Operation(summary = "휴가 취소",
             description = "본인: 대기 건은 즉시 취소, 승인 건은 시작 전까지 취소 요청. "
-                    + "인사관리자·시스템 관리자: 즉시 취소, 다른 직원의 승인 휴가나 이미 시작된 휴가는 강제 취소(사유 필수).")
+                    + "인사관리자·시스템 관리자: 즉시 취소, 다른 직원의 승인 휴가나 이미 시작된 휴가는 강제 취소(사유 필수). "
+                    + "force=true 면 관리자 본인 휴가도 강제 취소.")
     @PostMapping("/{id}/cancel")
     public ApiResponse<LeaveRequestDtos.Response> cancel(
             @PathVariable Long id,
             @Valid @RequestBody(required = false) LeaveRequestDtos.CancelRequest req) {
         String reason = req != null ? req.reason() : null;
-        return ApiResponse.ok(leaveRequestService.cancel(id, SecurityUtils.currentEmployeeId(), reason));
+        boolean force = req != null && Boolean.TRUE.equals(req.force());
+        return ApiResponse.ok(leaveRequestService.cancel(id, SecurityUtils.currentEmployeeId(), reason, force));
     }
 
     @Operation(summary = "휴가 취소 요청 승인 (결재자: 담당 팀장·인사관리자·시스템 관리자)")

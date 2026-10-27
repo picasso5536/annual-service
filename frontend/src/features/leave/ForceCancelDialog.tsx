@@ -36,7 +36,7 @@ export default function ForceCancelDialog({ leave, onClose }: { leave: ForceCanc
   const period = leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} ~ ${leave.endDate}`;
 
   const cancel = useMutation({
-    mutationFn: () => leaveApi.cancel(leave.id, reason.trim()),
+    mutationFn: () => leaveApi.cancel(leave.id, reason.trim(), true),
     onSuccess: () => {
       toast({ title: "휴가를 강제 취소했습니다.", variant: "success" });
       invalidateLeaveData(qc);

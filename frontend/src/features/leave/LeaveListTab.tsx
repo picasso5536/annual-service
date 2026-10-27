@@ -56,12 +56,10 @@ function period(r: LeaveRequest): string {
 
 /**
  * 결재함 "휴가 목록" 탭: 캘린더에서 날짜를 눌러야 보이던 휴가를 목록으로 찾는다.
- * 팀장은 맡은 부서(하위 포함), 인사관리자·시스템 관리자는 전 직원. 승인된 휴가는 관리자가 여기서 강제 취소할 수 있다.
+ * 팀장은 맡은 부서(하위 포함), 인사관리자·시스템 관리자는 전 직원. 승인된 휴가는 관리자가 여기서 강제 취소할 수 있다(본인 휴가 포함, 2026-10-27).
  */
 export default function LeaveListTab() {
   const canForceCancel = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
-  // 본인 휴가는 강제 취소하지 않고 내 휴가에서 취소 요청한다(사원과 같음)
-  const myId = useAuthStore((s) => s.user?.id);
   const year = new Date().getFullYear();
   const [statusFilter, setStatusFilter] = useState("registered");
   const [from, setFrom] = useState(`${year}-01-01`);
@@ -272,7 +270,7 @@ export default function LeaveListTab() {
                     {canForceCancel && (
                       // 강제 취소 버튼을 눌러도 상세 창이 열리지 않게
                       <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        {r.status === "APPROVED" && r.employeeId !== myId && (
+                        {r.status === "APPROVED" && (
                           <Button
                             size="sm"
                             variant="ghost"

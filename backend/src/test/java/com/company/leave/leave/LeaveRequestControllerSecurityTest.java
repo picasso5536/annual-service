@@ -1,6 +1,7 @@
 package com.company.leave.leave;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -168,12 +169,12 @@ class LeaveRequestControllerSecurityTest {
     void 서비스가_대리_취소를_거부하면_403으로_응답한다() throws Exception {
         // given: 시스템 관리자로 로그인, 서비스가 이 취소를 권한 없음으로 거부
         authenticate(Set.of(Role.SYSTEM_ADMIN));
-        when(service.cancel(anyLong(), anyLong(), any()))
+        when(service.cancel(anyLong(), anyLong(), any(), anyBoolean()))
                 .thenThrow(new BusinessException(ErrorCode.FORBIDDEN));
         // when & then: 본문 없이 10번 휴가 취소 → 403
         mvc.perform(post("/api/leave-requests/10/cancel")).andExpect(status().isForbidden());
-        // then: 사유 없이(null) 서비스까지는 전달됨
-        verify(service).cancel(10L, 1L, null);
+        // then: 사유 없이(null), 강제 취소 표시 없이 서비스까지는 전달됨
+        verify(service).cancel(10L, 1L, null, false);
     }
 
     // 시스템 관리자는 결재에서 인사관리자와 같다. 남의 잔액 조회도 허용하되, 볼 수 있는 직원인지 검사는 늘 거친다.
@@ -216,8 +217,21 @@ class LeaveRequestControllerSecurityTest {
                 .andExpect(status().isOk());
         mvc.perform(post("/api/leave-requests/10/cancel")).andExpect(status().isOk());
         // then: 200자 사유와 사유 없음(null)이 그대로 서비스에 전달됨
-        verify(service).cancel(10L, 1L, "가".repeat(200));
-        verify(service).cancel(10L, 1L, null);
+        verify(service).cancel(10L, 1L, "가".repeat(200), false);
+        verify(service).cancel(10L, 1L, null, false);
+    }
+
+    // 2026-10-27: 강제 취소 창은 force=true 를 보내 관리자 본인 휴가도 강제 취소한다. 본문의 표시가 서비스까지 가야 한다.
+    @Test
+    void 강제_취소_표시는_서비스까지_전달된다() throws Exception {
+        // given: 인사관리자로 로그인
+        authenticate(Set.of(Role.HR_ADMIN));
+        // when & then: 사유와 force=true 로 취소 → 200
+        mvc.perform(post("/api/leave-requests/10/cancel").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"근태 정정\",\"force\":true}"))
+                .andExpect(status().isOk());
+        // then: 사유와 강제 취소 표시가 그대로 서비스에 전달됨
+        verify(service).cancel(10L, 1L, "근태 정정", true);
     }
 
     // 1번 직원을 주어진 역할로 로그인시킨다. 시스템 관리자면 시스템 계정(admin)으로 만든다.

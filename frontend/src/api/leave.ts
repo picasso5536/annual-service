@@ -162,8 +162,9 @@ export const leaveApi = {
   approve: (id: number) => unwrap<LeaveRequest>(api.post(`/leave-requests/${id}/approve`)),
   reject: (id: number, reason: string) =>
     unwrap<LeaveRequest>(api.post(`/leave-requests/${id}/reject`, { reason })),
-  cancel: (id: number, reason?: string) =>
-    unwrap<LeaveRequest>(api.post(`/leave-requests/${id}/cancel`, { reason })),
+  /** force: 관리자의 강제 취소 창에서만 true(본인 휴가도 강제 취소) */
+  cancel: (id: number, reason?: string, force?: boolean) =>
+    unwrap<LeaveRequest>(api.post(`/leave-requests/${id}/cancel`, { reason, force })),
   approveCancel: (id: number) =>
     unwrap<LeaveRequest>(api.post(`/leave-requests/${id}/cancel/approve`)),
   rejectCancel: (id: number, reason: string) =>

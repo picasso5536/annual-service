@@ -713,7 +713,8 @@ class LeaveRequestServiceApprovalTest {
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
     }
 
-    // 인사관리자 본인 휴가는 "본인" 규칙을 따른다(bc366c1): 이미 시작했으면 본인도 취소할 수 없고 강제 취소로 우회되지 않는다.
+    // 인사관리자 본인 휴가를 내 휴가에서 취소하면 "본인" 규칙을 따른다(bc366c1): 이미 시작했으면 취소할 수 없다.
+    // 강제 취소 창(force)에서 보낸 것만 강제 취소다(아래 테스트, 2026-10-27).
     @Test
     void 인사관리자도_본인의_시작된_휴가는_사원처럼_취소할_수_없다() {
         // given: 인사관리자 본인의 어제 시작한 승인 휴가
@@ -745,6 +746,40 @@ class LeaveRequestServiceApprovalTest {
         verify(auditService, never()).record(eq("force_cancel"), anyString(), anyString(), anyString(), anyBoolean());
         verify(auditService).record(eq("auto_approve_cancel"), eq("leave-requests"), anyString(), anyString(),
                 eq(true));
+    }
+
+    // 2026-10-27 사용자 요청: 인사관리자가 휴가 목록에서 자기 연차를 강제 취소하지 못했다. 강제 취소 창(force)이면
+    // 다른 직원 휴가와 같이 시작 전후 상관없이 사유와 함께 강제 취소한다.
+    @Test
+    void 인사관리자는_강제_취소_창에서_본인의_이미_시작한_휴가도_강제_취소한다() {
+        // given: 인사관리자 본인의 어제 시작한 승인 휴가, 1일 사용
+        LeaveRequest request = 승인된_휴가(인사관리자, LocalDate.now(TestClock.CLOCK).minusDays(1));
+        balance.addUsed(BigDecimal.ONE);
+
+        // when: 강제 취소 창에서 "근태 정정" 사유로 취소
+        service.cancel(request.getId(), 인사관리자.getId(), "근태 정정", true);
+
+        // then: 취소, 사유 저장, 사용 환원, 캘린더 삭제, 감사 로그 force_cancel
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+        assertThat(request.getCancelReason()).isEqualTo("근태 정정");
+        assertThat(balance.getUsed()).isEqualByComparingTo("0");
+        verify(calendarEventRepository).deleteByLeaveRequestId(request.getId());
+        verify(auditService).record(eq("force_cancel"), eq("leave-requests"), anyString(), contains("근태 정정"), eq(true));
+    }
+
+    // 강제 취소 표시는 관리자에게만 뜻이 있다. 사원이 보내도 본인 규칙(시작한 휴가는 취소 불가) 그대로다.
+    @Test
+    void 사원이_강제_취소_표시를_보내도_본인_규칙대로_시작한_휴가는_취소할_수_없다() {
+        // given: 파트원 본인의 어제 시작한 승인 휴가
+        LeaveRequest request = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
+
+        // when & then: force 를 붙여 보내도 이미 시작한 휴가라 거부
+        assertThatThrownBy(() -> service.cancel(request.getId(), 파트원.getId(), "출근함", true))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_ALREADY_STARTED));
+        // then: 승인 그대로, 강제 취소 감사 로그 없음
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        verify(auditService, never()).record(eq("force_cancel"), anyString(), anyString(), anyString(), anyBoolean());
     }
 
     // 이미 취소 요청 중인 본인 휴가를 다시 취소하면 상태 충돌로 알려 준다(중복 요청 방지).
