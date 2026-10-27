@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -64,7 +65,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 사용·남은 연차 수식, 아래 경조사·공가·병가 표), 그 뒤 직원마다 "이름_팀" 시트(개인별 휴가 사용 대장).
  * 실제 엑셀 파일로 다시 읽어 확인한다(수식은 계산해 둔 값으로).
  * <p>지키는 규칙: 양식과 같은 자리·문구, 연차처럼 차감하는 승인 휴가만(종일 날짜 값, 반차 "(반차)", 시간차 "(2h)"),
- * 남은 연차는 시스템 잔여와 같음(당겨쓴 연차 갚기 포함), 부서 트리 → 입사일 순, 고른 부서·사용자만, 팀장은 맡은 팀 범위 안만.
+ * 남은 연차는 시스템 잔여와 같음(당겨쓴 연차 갚기 포함), 부서 트리 → 입사일 순, 고른 부서·사용자만, 팀장은 맡은 팀 범위 안만,
+ * 틀 고정 없음·표 칸마다 상하좌우 가는 테두리(예전 리포트 방식, 2026-10-27 사용자 요청).
  * <p>근거: docs/policy/policy-overview.md 12장(리포트), docs/decisions/2026-10-27-report-excel-format.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -159,9 +161,9 @@ class LeaveReportServiceTest {
         assertThat(칸(sheet, HEADER_ROW, FIRST_DAY_COL)).isEqualTo("1.0");
         assertThat(칸(sheet, HEADER_ROW, FIRST_DAY_COL + 24)).isEqualTo("25.0");
         assertThat(sheet.getRow(HEADER_ROW).getCell(FIRST_DAY_COL + 25)).as("양식은 25칸").isNull();
-        // then: 첫 직원 줄 위·왼쪽(D열까지)을 고정하고 머리줄에 자동 필터
-        assertThat(sheet.getPaneInformation().getVerticalSplitLeftColumn()).isEqualTo((short) 4);
-        assertThat(sheet.getPaneInformation().getHorizontalSplitTopRow()).isEqualTo((short) 6);
+        // then: 틀 고정 없음(2026-10-27 사용자 요청), 머리줄에 자동 필터
+        assertThat(sheet.getPaneInformation()).isNull();
+        assertThat(wb.getSheetAt(1).getPaneInformation()).as("직원 시트도 틀 고정 없음").isNull();
         assertThat(wb.getSheetAt(0).getCTWorksheet().getAutoFilter().getRef()).isEqualTo("B6:AJ7");
     }
 
@@ -274,9 +276,41 @@ class LeaveReportServiceTest {
         assertThat(칸(sheet, FIRST_ROW, 2)).isEqualTo("개발팀");
         assertThat(칸(sheet, FIRST_ROW + 2, 2)).isEqualTo("QA");
         assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(FIRST_ROW, FIRST_ROW + 1, 2, 2));
-        // then: 개발팀 첫 줄은 옅은 선, 마지막 줄은 아래 선이 진하다(팀 묶음 끝)
-        assertThat(아래선(sheet, FIRST_ROW, 1)).isEqualTo("FFD5DCE6");
-        assertThat(아래선(sheet, FIRST_ROW + 1, 1)).isEqualTo("FF7F8FA6");
+    }
+
+    // 2026-10-27 사용자 요청: 양식의 옅은 아래 선만으로는 격자가 안 보여 예전 리포트처럼 표의 모든 칸에 상하좌우 가는 실선.
+    // 합친 칸(팀·사유·사용 기간)은 안쪽 칸까지 서식을 넣어야 바깥 테두리가 끊기지 않는다.
+    @Test
+    void 표의_모든_칸은_상하좌우_가는_테두리다() throws IOException {
+        // given: 같은 팀 둘(팀 칸 합침), 한 명은 7/1 연차, 경조사·공가·병가는 없음
+        Department 개발팀 = department(1L, "개발팀", null, 0);
+        Employee 가온 = employee(1L, "가온", 개발팀);
+        Employee 나래 = employee(2L, "나래", 개발팀);
+        when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
+                new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "1")),
+                new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0"))));
+        공휴일();
+        승인(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+
+        // when: 2024년 보고서
+        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+        Sheet summary = wb.getSheetAt(0);
+        Sheet personal = wb.getSheetAt(1);
+
+        // then: 요약 시트 머리줄·번호·합친 팀 칸 두 줄·남은 연차·사용일 칸(찬 칸, 빈 칸)
+        int condolence = 제목_줄(summary, LeaveReportService.CONDOLENCE_TITLE);
+        for (int[] at : new int[][] {{HEADER_ROW, B}, {HEADER_ROW, FIRST_DAY_COL}, {FIRST_ROW, B}, {FIRST_ROW, 2},
+                {FIRST_ROW + 1, 2}, {FIRST_ROW + 1, REMAINING_COL}, {FIRST_ROW, FIRST_DAY_COL},
+                {FIRST_ROW + 1, FIRST_DAY_COL + 24}, {condolence + 1, B}, {condolence + 2, B + 1},
+                {condolence + 2, B + 5}}) {
+            assertThat(테두리(summary, at[0], at[1])).as("요약 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
+        }
+        // then: 직원 시트 기본 정보·요약·연차 사용 내역(합친 사유 칸 끝 K열)·내역 없음 표
+        int sick = 제목_줄(personal, "병가 사용 내역  (0건 · 0일)");
+        for (int[] at : new int[][] {{4, B}, {5, B + 9}, {8, B + 5}, {11, B + 9}, {12, B + 1}, {12, B + 9},
+                {sick + 1, B + 2}, {sick + 2, B + 1}, {sick + 2, B + 7}}) {
+            assertThat(테두리(personal, at[0], at[1])).as("직원 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
+        }
     }
 
     // 부서를 체크하면 그 부서 소속만, 사용자를 체크하면 그 사람도. 하위 부서는 화면이 체크해 보낸다(여기서 펼치지 않음).
@@ -629,9 +663,10 @@ class LeaveReportServiceTest {
         return lines;
     }
 
-    /** 칸 아래 선 색(ARGB). */
-    private static String 아래선(Sheet sheet, int row, int col) {
-        return ((XSSFCellStyle) sheet.getRow(row).getCell(col).getCellStyle()).getBottomBorderXSSFColor().getARGBHex();
+    /** 칸의 위·아래·왼쪽·오른쪽 테두리. */
+    private static List<BorderStyle> 테두리(Sheet sheet, int row, int col) {
+        var style = sheet.getRow(row).getCell(col).getCellStyle();
+        return List.of(style.getBorderTop(), style.getBorderBottom(), style.getBorderLeft(), style.getBorderRight());
     }
 
     private static XSSFFont 글꼴(Sheet sheet, int row, int col) {
