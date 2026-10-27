@@ -851,7 +851,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 - **범위 정하기**(`ReportScopeService.of`): 인사관리자 이상(`hasRole(HR_ADMIN)`, 팀장을 겸해도)은 전체(`ReportScope.ALL`). 그 밖(팀장)은 맡은 부서(`DepartmentRepository.findByLeadId`)마다 `findSubtreeIds` 로 하위까지 펼친 부서와, 그 부서들 소속 직원(`EmployeeRepository.findIdsByDepartmentIdIn`, 팀장 줄의 동시 소속 포함, 퇴사자 포함)이다. 사용자 관리의 팀장 조회 범위(`EmployeeService`)와 같은 규칙이다. 맡은 부서가 없으면 빈 범위(아무도 안 보임)이고, 빈 범위를 전체로 읽지 않는다.
 - **API 권한**: `ReportController`(`/api/reports/**`)와 회사 현황 두 API(`GET /api/dashboard/admin`, `/admin/employees`)를 `TEAM_LEAD` 에도 연다. 범위는 컨트롤러가 `SecurityUtils.currentEmployeeId()` 로 구해 서비스에 넘기므로 요청 값으로 넓힐 수 없다. 사원은 403.
-- **엑셀**(`LeaveReportService.exportUsage(..., scope)`): 고른 부서·사용자(`selection`)와 범위를 함께 건다. 아래 경조사·공가 표도 같은 조건이다. 아무것도 고르지 않으면 범위 전체.
+- **엑셀**(`LeaveReportService.exportUsage(..., scope)`): 고른 부서·사용자(`selection`)와 범위를 함께 건다. 직원 시트와 경조사·공가·병가 표도 같은 조건이다. 아무것도 고르지 않으면 범위 전체. 엑셀 모양은 24장.
   - **범위 밖 id 는 403**(`FORBIDDEN`, "맡은 팀(하위 부서 포함) 밖의 부서나 사용자는 리포트에 넣을 수 없습니다."): 조용히 빼면 고른 것이 모두 빠질 때 "고른 것 없음"이 되어 범위 전체가 나간다. 엑셀 재료를 읽기 전에 막는다. 감사 로그(내려받기 기록)는 지금처럼 남는다.
 - **회사 현황**(`DashboardService.admin(scope)`·`employeeUsage(scope)`): 재직 인원(범위 직원 중 재직), 오늘 휴가, 결재 대기(`countByStatusInAndEmployeeIdIn`), 부여·사용·사용률, 월별·부서별 그래프, 직원별 표를 모두 범위 직원으로만 센다. 인사관리자는 지금과 같은 쿼리(전체)다.
   - **그래프 기간**(2026-10-26): `GET /api/dashboard/admin?from=yyyy-MM&to=yyyy-MM`(비우면 올해 1~12월, `MAX_RANGE_MONTHS` 24개월, 거꾸로·초과는 400). 기간은 그래프(`monthlyUsage`·`leaveTypeUsage`·`departmentUsage`)에만 걸고, 카드·직원별 표는 직원마다 연차 기간이 달라 달 범위로 자를 수 없어 지금 기준 그대로다.
@@ -915,6 +915,25 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - 테스트: `PositionServiceTest`, `PositionControllerAccessTest`, `EmployeeExcelServiceTest`(목록에 없는 직급), `EmployeeServiceResignTest`(본인 수정은 직급을 바꾸지 않음)
 
 결정 기록: `docs/decisions/2026-10-27-positions.md`. 관련 코드: `position/`, `employee/domain/Employee`, `employee/EmployeeExcelService`, `features/policy/PositionTab.tsx`, `components/PositionCombobox.tsx`
+
+## 24. 연차 사용 현황 엑셀
+
+**연차 사용 현황 엑셀 = 사용자가 준 양식(`연차_사용현황_2026.xlsx`)과 같은 자리·서식으로 POI 가 새로 그리고, 사용·남은 연차는 엑셀 수식으로 넣는 방식이다.** (2026-10-27 사용자 요청, 결정 기록 `docs/decisions/2026-10-27-report-excel-format.md`)
+
+- **시트**: 첫 시트 이름은 연도("2026"), 그 뒤 직원마다 "이름_팀"(`WorkbookUtil.createSafeSheetName`, 31자·못 쓰는 글자 `_`, 대소문자 무시로 겹치면 `(2)`).
+- **기준일**: 올해는 오늘, 지난해는 12월 31일. `balancesAsOf(기준일, false, false)`(퇴사자 포함, 관리 전용 계정 제외)로 직원마다 그날의 연차 기간과 잔액을 받는다.
+- **자료**: 모든 직원 기간을 덮는 범위의 승인 휴가를 한 번에 읽고(`findApprovedBetween`), 직원마다 자기 기간으로 자른다.
+  - 사용일 = `AnnualDeductionMode.DEDUCT` 종류만. 종일은 근무일마다 한 칸(달력일 기준 규정 휴가는 주말·공휴일도), 반차 0.5, 시간차는 `WorkdayCalculator.hoursOf` 시간 ÷ 8. 기산일에 걸친 휴가는 이번 기간 날만.
+  - 경조사·공가 표 = 코드 `CONDOLENCE`·`OFFICIAL` 중 규정을 고른 신청, 병가 표 = 코드 `SICK`. 기간 안에 시작한 것.
+- **칸 값**: 날짜는 엑셀 날짜 값(서식 `yyyy\-mm\-dd`). 요약 시트의 반차·시간차만 "날짜(반차)"·"날짜(2h)" 글자다. 사용 수식이 종일은 `COUNT`, 반차·시간차는 `COUNTIF("*(반차)")`·`COUNTIF("*(2h)")`로 세기 때문이다. 직원 시트의 반차·시간차는 날짜 값에 서식 `yyyy\-mm\-dd"(반차)"`를 건다.
+- **수식**: 요약 시트 전체 연차 `=G+H`, 사용 = `COUNT + COUNTIF(반차)×0.5 + (1h~7h 시간 합)/8`(양식은 3h 까지라 4h 이상이 빠져 7h 까지 넓힘), 남은 연차 `=I-J`. 직원 시트 연차 사용 = 연차 사용 내역 차감일수 `SUM`, 사용률 `=IF(D=0,0,E/D)`, 경조사·공가·병가 = 각 표 일수 `SUM`.
+  - **잔여 보정**: 시스템 잔여(`remaining()`)와 "연차 + 추가일 − 칸 합계"가 다르면(당겨쓴 연차 갚기 = 마이너스 이월, 소멸 등) 그 차이를 남은 연차·잔여 수식 뒤에 상수로 붙이고(`=I7-J7-2`) 요약 시트에 안내 줄을 단다.
+  - `XSSFFormulaEvaluator.evaluateAllFormulaCells` 로 값을 미리 넣는다(미리보기·뷰어에서도 숫자가 보이게). 엑셀은 열 때 다시 계산한다(`setForceFormulaRecalculation`).
+- **서식**: 글꼴 맑은 고딕, 머리줄 남색(0E1D36)·흰 굵은 글씨, 줄 번갈아 F7F9FC, 팀 묶음 끝 아래 선 7F8FA6, 사용일 칸 DCE8FB. 같은 조합은 `Styles` 가 한 번만 만든다(엑셀 서식 수 한도). 조건부 서식 세 묶음(사용일 반차·시간차·예정, 신입 이름, 남은 연차 음수). 고정 틀(요약 E7, 직원 시트 10행), 자동 필터, A4 가로 인쇄(요약 3쪽 너비, 직원 시트 1쪽), 머리말·꼬리말("사내 한정"), 인쇄 제목 6행·B:K.
+- **파일 이름**: `연차_사용현황_연도.xlsx`(`filename*=UTF-8`), 한글을 못 읽는 프로그램에는 `leave-usage_연도.xlsx`.
+- 테스트: `LeaveReportServiceTest`(양식 자리·문구, 사용일 값과 수식, 1~7h, 기간 밖·비차감 종류 제외, 잔여 보정, 정렬과 팀 칸 합치기, 고른 대상과 직원 시트, 경조사·공가·병가 표, 직원 시트 기본 정보·요약·내역·예정 파란 글씨, 구분·근속, 시트 이름, 25칸 넘김, 조건부 서식, 팀장 범위), `SystemAdminManagementAccessTest`(파일 이름)
+
+관련 코드: `report/LeaveReportService`, `report/ReportController`, `frontend/src/features/report/UsageExportTab.tsx`
 
 ## 부록: 로컬 실행과 관련 문서
 

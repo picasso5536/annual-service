@@ -7,56 +7,73 @@ import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.leave.LeaveBalanceService;
+import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.AnnualDeductionMode;
 import com.company.leave.leave.domain.DayPortion;
-import com.company.leave.leave.domain.HalfDayPart;
 import com.company.leave.leave.domain.LeaveBalance;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.repository.LeaveRequestRepository;
+import com.company.leave.policy.PolicyService;
+import com.company.leave.policy.domain.GrantBasis;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Period;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
 import org.apache.poi.ss.usermodel.FillPatternType;
-import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.FontFormatting;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
-import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.PatternFormatting;
+import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
-import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.ss.util.RegionUtil;
+import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFFormulaEvaluator;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 연차 사용 현황 리포트 (엑셀). 연구소 연차현황표 양식: 직원마다 한 줄, 부서별로 팀 칸을 묶고(부서 안은 입사일 순) 사용한 날을 한 칸씩 적는다.
+ * 연차 사용 현황 엑셀(2026-10-27 사용자가 준 양식 "연차_사용현황_2026.xlsx" 그대로).
  * <ul>
- *   <li>사용일: 연차처럼 차감하는 종류(연차·반차·시간차 등)의 승인된 휴가만. 경조사·병가·공가, 결재 대기·취소 요청 중은 넣지 않는다</li>
- *   <li>종일은 날짜, 반차는 "날짜(*)", 시간차는 "날짜(2h)". 여러 날 휴가는 주말·공휴일을 뺀 날마다 한 칸</li>
- *   <li>사용 = 사용일 칸 합계, 연차 = 부여, 추가일 = 일반 포상(없으면 빈칸), 전체 연차 = 연차 + 추가일,
- *       남은 연차 = 시스템 잔여(포상·당겨쓴 연차 차감·소멸 반영)</li>
- *   <li>아래에 "경조사 사용 내역": 그해에 시작한 승인된 경조사 규정 휴가(생일 반차 포함)</li>
- *   <li>그 아래에 같은 모양의 "공가 사용 내역": 그해에 시작한 승인된 공가(예비군 등 규정)</li>
+ *   <li>첫 시트 "연도": 직원마다 한 줄(팀별로 묶고 팀 칸을 합침), 연차·추가일·전체·사용·남은 연차, 사용한 날을 한 칸씩.
+ *       종일은 날짜 값, 반차는 "날짜(반차)", 시간차는 "날짜(2h)" 글자. 사용·남은 연차는 엑셀 수식이다.
+ *       아래에 경조사·공가·병가 사용 내역 표</li>
+ *   <li>그 뒤 직원마다 시트 "이름_팀"(개인별 휴가 사용 대장): 기본 정보, 요약(수식), 연차 사용 내역(날마다 한 줄),
+ *       경조사·공가·병가 사용 내역</li>
+ *   <li>연차 사용: 연차처럼 차감하는 종류(연차·반차·시간차 등)의 승인된 휴가 중 그 직원의 지금 연차 기간 안의 날.
+ *       여러 날 휴가는 주말·공휴일을 뺀 날마다 한 칸. 경조사·공가·병가 표도 그 직원의 연차 기간 안에 시작한 승인된 휴가</li>
+ *   <li>기준일(올해는 오늘, 지난해는 12월 31일) 뒤의 날은 파란 굵은 글씨(승인된 예정 일정)</li>
  * </ul>
  */
 @Service
@@ -64,73 +81,115 @@ public class LeaveReportService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LeaveReportService.class);
 
-    /** 사용일 기본 칸 수. 더 많이 쓴 직원이 있으면 그만큼 늘린다. */
-    static final int MIN_DAY_COLUMNS = 50;
-    static final String[] HEADERS =
-            {"번호", "이름", "팀", "사용", "입사일", "연차", "추가일", "전체 연차", "남은 연차", "사용 기간", "사용일"};
-    /** 받은 양식 맨 위 안내 문구(그대로 옮김). */
-    static final String NOTICE = "근속이 1년 미만인 경우 연차 관리 유념해주기 바랍니다.";
-    static final String NOTE_AWARD = "* 3년이상 근무한 사람은 2년당 1개의 추가 연차가 발생함 (3년 => 16개, 5년 => 17개)";
-    static final String NOTE_2019 =
-            "* 2019년 변경사항 : 신입의 경우 1개월 만근시 1개의 연차가 주어지고, 1년 만근하면 15개가 추가로 주어집니다. ";
-    static final String CHECK_NEEDED = "확인필요";
-    static final String LEGEND_HALF = "반차 : (*)";
-    static final String LEGEND_HOURLY = "시간차 : (2h)";
-    static final String NO_DEPARTMENT = "부서 없음";
+    /** 사용일 기본 칸 수(양식은 25칸). 더 많이 쓴 직원이 있으면 그만큼 늘린다. */
+    static final int MIN_DAY_COLUMNS = 25;
+    /** 요약 시트 머리줄(B~K). 그 뒤는 사용일 번호 1, 2, … */
+    static final String[] SUMMARY_HEADERS =
+            {"번호", "팀", "이름", "입사일", "사용 기간", "연차", "추가일", "전체 연차", "사용", "남은 연차"};
+    static final String SUBTITLE = "연차ON 내보내기";
+    static final String DAY_LEGEND = "사용일   (반차) = 0.5일  ·  (1h~3h) 시간차 = 시간 ÷ 8일";
+    static final String SUMMARY_NOTE_USED = "* 사용 = 날짜 수 + 반차 수 × 0.5 + 시간차 시간 합 ÷ 8. 결재 승인된 연차만 기록되며, "
+            + "경조사·공가·병가는 아래 표에 따로 기록합니다(연차 미차감).";
+    static final String SUMMARY_NOTE_SHEETS = "* 직원별 상세 내역은 하단 시트 탭(이름_팀)을 확인하세요.";
+    /** 남은 연차에 당겨쓴 연차 갚기·소멸처럼 사용일 칸 밖의 몫이 있을 때만 붙인다 */
+    static final String SUMMARY_NOTE_ADJUSTED = "* 남은 연차에는 지난 기간에서 당겨쓴 연차 갚기·소멸 등 사용일 칸 밖의 몫도 반영합니다.";
+    static final String PERSONAL_TITLE = "개인별 휴가 사용 대장";
+    static final String[] PERSONAL_NOTES = {
+            "* 승인된 휴가만 표시합니다(결재 대기·반려 제외). 파란 날짜 = 승인된 예정 일정.",
+            "* 날짜 뒤 (반차)는 0.5일, (1h~3h)는 시간차(1일 = 8시간 환산).",
+            "* 경조사·공가·병가는 연차에서 차감되지 않습니다. 미사용 연차는 다음 기산일에 소멸(이월 없음)."};
     static final String CONDOLENCE_TITLE = "경조사 사용 내역";
-    static final String CONDOLENCE_NONE = "해당 연도에 승인된 경조사 휴가가 없습니다.";
     static final String OFFICIAL_TITLE = "공가 사용 내역";
-    static final String OFFICIAL_NONE = "해당 연도에 승인된 공가가 없습니다.";
+    static final String SICK_TITLE = "병가 사용 내역";
+    static final String NONE = "내역 없음";
+    static final String NO_DEPARTMENT = "부서 없음";
     /** 팀장이 맡은 팀 밖의 부서·사용자를 고름 */
     static final String OUT_OF_SCOPE = "맡은 팀(하위 부서 포함) 밖의 부서나 사용자는 리포트에 넣을 수 없습니다.";
-    /** 표 사이 빈 줄: 연차 현황표 → 경조사 표, 경조사 표 → 공가 표 */
-    private static final int CONDOLENCE_GAP = 3;
     /** 규정 표를 쓰는 휴가 종류 코드 */
     private static final String CONDOLENCE_CODE = "CONDOLENCE";
     private static final String OFFICIAL_CODE = "OFFICIAL";
+    private static final String SICK_CODE = "SICK";
 
-    /** 받은 양식처럼 A열과 1행은 비워 두고 B2 부터 쓴다. */
-    private static final int FIRST_COL = 1;
-    private static final int TEAM_COL = FIRST_COL + 2;
-    private static final int FIRST_DAY_COL = FIRST_COL + HEADERS.length - 1;
-    /** 받은 양식의 행: 2 안내, 3 분홍 칸, 4~5 안내(5행 오른쪽은 사용일 번호), 6 기준일·확인필요·범례, 7 머리줄, 8~ 직원 */
-    private static final int NOTICE_ROW = 1;
-    private static final int NUMBER_ROW = 4;
-    private static final int INFO_ROW = 5;
-    private static final int HEADER_ROW = 6;
-    /** 안내 문구를 합치는 범위: B~J열 */
-    private static final int NOTICE_LAST_COL = FIRST_COL + 8;
+    /** 양식처럼 A열과 1행은 비워 두고 B열부터 쓴다. */
+    private static final int B = 1;
+    /** 요약 시트: 2행 제목, 3행 부제·기준일, 5행 사용일 안내, 6행 머리줄, 7행부터 직원 */
+    private static final int SUMMARY_HEADER_ROW = 5;
+    private static final int TEAM_COL = B + 1;
+    private static final int NAME_COL = B + 2;
+    private static final int HIRE_COL = B + 3;
+    private static final int GRANTED_COL = B + 5;
+    private static final int USED_COL = B + 8;
+    private static final int REMAINING_COL = B + 9;
+    private static final int FIRST_DAY_COL = B + SUMMARY_HEADERS.length;
+    /** 3행 오른쪽 기준일 칸(K열): 두 시트 모두 같은 자리 */
+    private static final int AS_OF_COL = B + 9;
+    /** 시간차 시간(1~7h): 사용 수식과 날짜 서식 */
+    private static final int MAX_HOURS = DayPortion.HOURS_PER_DAY - 1;
 
-    /** 받은 양식의 열 너비(글자 수): A 여백, B 번호 … K 사용 기간(양식 20.75보다 10px 넓게), L~U 사용일 앞 10칸. 그 뒤는 기본 너비 */
-    private static final double[] TEMPLATE_WIDTHS = {7.25, 14.0, 14.13, 7.88, 9.0, 10.38, 10.38, 8.63, 10.25, 11.25,
-            22.14, 14.5, 15.0, 15.0, 13.25, 12.63, 12.63, 13.75, 13.75, 13.75, 13.75};
-    private static final double TEMPLATE_DEFAULT_WIDTH = 12.63;
-    /** 받은 양식의 색 */
-    private static final int PINK_BAR = 0xF4CCCC;
-    private static final int HEADER_BLUE = 0x6FA8DC;
-    private static final int WHITE = 0xFFFFFF;
-    private static final int USED_PINK = 0xEAD1DC;
-    private static final int REMAINING_CYAN = 0x00FFFF;
-    private static final int PERIOD_GRAY = 0xF3F3F3;
-    private static final int DAY_BLUE = 0xCFE2F3;
+    /** 양식의 열 너비(글자 수) */
+    private static final double[] SUMMARY_WIDTHS = {2, 6, 12, 9, 21, 25, 8, 8, 10, 10, 10};
+    private static final double SUMMARY_DAY_WIDTH = 16.5;
+    private static final double[] PERSONAL_WIDTHS = {2, 9, 20, 9, 13.5, 11, 13.5, 13.5, 13.5, 13.5, 26};
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter PERIOD_FORMAT = DateTimeFormatter.ofPattern("yyyy.MM.dd");
-    private static final String PATH_SEPARATOR = " › ";
+    private static final String PATH_SEPARATOR = " > ";
 
     private final LeaveBalanceService balanceService;
     private final LeaveRequestRepository requestRepository;
     private final HolidayRepository holidayRepository;
     private final WorkdayCalculator workdayCalculator;
+    private final PolicyService policyService;
 
     public LeaveReportService(LeaveBalanceService balanceService, LeaveRequestRepository requestRepository,
-                              HolidayRepository holidayRepository, WorkdayCalculator workdayCalculator) {
+                              HolidayRepository holidayRepository, WorkdayCalculator workdayCalculator,
+                              PolicyService policyService) {
         this.balanceService = balanceService;
         this.requestRepository = requestRepository;
         this.holidayRepository = holidayRepository;
         this.workdayCalculator = workdayCalculator;
+        this.policyService = policyService;
     }
 
-    /** 사용일 한 칸: 날짜, 표시 기호(종일은 null), 차감 일수. */
-    record UsedDay(LocalDate date, String mark, BigDecimal days) {
+    /** 사용일 한 칸: 날짜, 단위(종일·반차·시간차), 시간차 시간, 차감 일수(종일 1, 반차 0.5, 시간차 시간 ÷ 8), 원래 신청. */
+    record UsedDay(LocalDate date, DayPortion portion, int hours, BigDecimal days, LeaveRequest request) {
+
+        /** 요약 시트·사용 수식이 읽는 표시: 반차 "(반차)", 시간차 "(2h)", 종일 없음 */
+        String mark() {
+            return switch (portion) {
+                case FULL -> "";
+                case HALF -> "(반차)";
+                case HOURLY -> "(" + hours + "h)";
+            };
+        }
+
+        /** 개인 시트 "구분": 종일 · 오전반차 · 오후반차 · 시간차(2h) */
+        String kind() {
+            return switch (portion) {
+                case FULL -> "종일";
+                case HALF -> request.getHalfDayPart() == null ? "반차" : request.getHalfDayPart().label() + "반차";
+                case HOURLY -> "시간차(" + hours + "h)";
+            };
+        }
+    }
+
+    /** 직원 한 명: 기간·잔액, 연차 사용일, 경조사·공가·병가 */
+    private record Person(Employee employee, LeavePeriodCalculator.Period period, LeaveBalance balance,
+                          List<UsedDay> days, List<LeaveRequest> condolences, List<LeaveRequest> officials,
+                          List<LeaveRequest> sick) {
+
+        /** 사용일 칸 합계(요약 시트 "사용" 수식과 같은 값) */
+        BigDecimal counted() {
+            return days.stream().map(UsedDay::days).reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        /**
+         * 시스템 잔여 − (연차 + 추가일 − 사용일 칸 합계): 당겨쓴 연차 갚기(이월)·소멸처럼 칸에 없는 몫.
+         * 남은 연차 수식에 더해 시스템 잔여와 같게 한다.
+         */
+        BigDecimal adjustment() {
+            return balance.remaining().subtract(balance.getGranted().add(balance.getAwarded()).subtract(counted()));
+        }
     }
 
     /**
@@ -162,7 +221,7 @@ public class LeaveReportService {
         if (!scope.covers(departmentIds, employeeIds)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, OUT_OF_SCOPE);
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(ZONE);
         LocalDate asOf = year == today.getYear() ? today : LocalDate.of(year, 12, 31);
         Predicate<Employee> selected = selection(departmentIds, employeeIds).and(scope::includes);
         List<LeaveBalanceService.PeriodBalance> rows = balanceService.balancesAsOf(asOf, false, false).stream()
@@ -173,118 +232,75 @@ public class LeaveReportService {
                         LeaveReportService::compareDepartments)
                 .thenComparing(pb -> pb.employee().getHireDate(), Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(pb -> pb.employee().getName()));
-        Map<Long, List<UsedDay>> usedDays = usedDays(rows);
+        List<Person> people = people(rows);
+        String basis = policyService.getActivePolicy().getGrantBasis() == GrantBasis.FISCAL_YEAR
+                ? "회계연도 기준" : "입사일 기준";
 
-        int dayColumns = Math.max(MIN_DAY_COLUMNS,
-                usedDays.values().stream().mapToInt(List::size).max().orElse(0));
-
-        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Styles styles = new Styles(wb);
-            Sheet sheet = wb.createSheet(String.valueOf(year));
-            writeNotices(sheet, styles, asOf);
-            Row numbers = sheet.getRow(NUMBER_ROW);
-            for (int i = 0; i < dayColumns; i++) {
-                styled(numbers.createCell(FIRST_DAY_COL + i), styles.dayNumber).setCellValue(i + 1);
+            writeSummary(wb, styles, year, asOf, people);
+            Set<String> sheetNames = new HashSet<>(Set.of(String.valueOf(year)));
+            for (Person p : people) {
+                writePersonal(wb, styles, uniqueSheetName(p.employee(), sheetNames), asOf, basis, p);
             }
-            Row header = sheet.createRow(HEADER_ROW);
-            for (int i = 0; i < HEADERS.length - 1 + dayColumns; i++) {
-                styled(header.createCell(FIRST_COL + i), styles.header)
-                        .setCellValue(i < HEADERS.length ? HEADERS[i] : "");
-            }
-            CellRangeAddress dayHeader = new CellRangeAddress(HEADER_ROW, HEADER_ROW,
-                    FIRST_DAY_COL, FIRST_DAY_COL + dayColumns - 1);
-            sheet.addMergedRegion(dayHeader);
-            outline(dayHeader, sheet);
-
-            int r = HEADER_ROW + 1;
-            int groupStart = r;
-            String groupTeam = null;
-            for (int n = 0; n < rows.size(); n++) {
-                LeaveBalanceService.PeriodBalance pb = rows.get(n);
-                Employee e = pb.employee();
-                LeaveBalance b = pb.balance();
-                List<UsedDay> days = usedDays.getOrDefault(e.getId(), List.of());
-                String team = teamPath(e);
-                if (!team.equals(groupTeam)) {
-                    mergeTeam(sheet, groupStart, r - 1);
-                    groupStart = r;
-                    groupTeam = team;
-                }
-
-                // 칸 색은 받은 양식대로: 사용 분홍, 남은 연차 하늘, 사용 기간 회색, 사용일 연파랑, 나머지 흰색
-                Row row = sheet.createRow(r++);
-                styled(row.createCell(FIRST_COL), styles.cell).setCellValue(n + 1);
-                styled(row.createCell(FIRST_COL + 1), styles.cell).setCellValue(e.getName());
-                styled(row.createCell(TEAM_COL), styles.team).setCellValue(team);
-                styled(row.createCell(FIRST_COL + 3), styles.used).setCellValue(
-                        days.stream().map(UsedDay::days).reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue());
-                // 날짜는 글자로 쓴다(날짜 값 + 서식이면 서식을 모르는 미리보기·뷰어에서 43241.0 처럼 보임).
-                // yyyy.MM.dd 라 글자로 정렬해도 날짜 순이다
-                Cell hire = styled(row.createCell(FIRST_COL + 4), styles.cell);
-                if (e.getHireDate() != null) {
-                    hire.setCellValue(e.getHireDate().format(PERIOD_FORMAT));
-                }
-                styled(row.createCell(FIRST_COL + 5), styles.cell).setCellValue(b.getGranted().doubleValue());
-                // 추가일 = 일반 포상으로 더한 일수(없으면 빈칸), 전체 연차 = 연차 + 추가일(2026-10-23)
-                Cell extra = styled(row.createCell(FIRST_COL + 6), styles.cell);
-                if (b.getAwarded().signum() != 0) {
-                    extra.setCellValue(b.getAwarded().doubleValue());
-                }
-                styled(row.createCell(FIRST_COL + 7), styles.cell)
-                        .setCellValue(b.getGranted().add(b.getAwarded()).doubleValue());
-                styled(row.createCell(FIRST_COL + 8), styles.remaining).setCellValue(b.remaining().doubleValue());
-                styled(row.createCell(FIRST_COL + 9), styles.period).setCellValue(
-                        pb.period().start().format(PERIOD_FORMAT) + " ~ " + pb.period().end().format(PERIOD_FORMAT));
-                for (int i = 0; i < dayColumns; i++) {
-                    Cell cell = row.createCell(FIRST_DAY_COL + i);
-                    if (i >= days.size()) {
-                        styled(cell, styles.day);
-                    } else if (days.get(i).mark() == null) {
-                        styled(cell, styles.day).setCellValue(days.get(i).date().toString());
-                    } else {
-                        styled(cell, styles.day).setCellValue(days.get(i).date() + days.get(i).mark());
-                    }
-                }
-            }
-            mergeTeam(sheet, groupStart, r - 1);
-            int next = writeRuleUses(sheet, styles, r + CONDOLENCE_GAP, CONDOLENCE_TITLE, "경조사 규정", CONDOLENCE_NONE,
-                    ruleUses(year, selected, CONDOLENCE_CODE));
-            writeRuleUses(sheet, styles, next + CONDOLENCE_GAP, OFFICIAL_TITLE, "공가 규정", OFFICIAL_NONE,
-                    ruleUses(year, selected, OFFICIAL_CODE));
-            applyTemplateSize(sheet, dayColumns, rows.stream()
-                    .map(pb -> teamPath(pb.employee())).toList());
+            // 미리보기·뷰어에서도 숫자가 보이게 수식 값을 미리 계산해 넣고, 엑셀은 열 때 다시 계산한다
+            XSSFFormulaEvaluator.evaluateAllFormulaCells(wb);
+            wb.setForceFormulaRecalculation(true);
             wb.write(out);
             return out.toByteArray();
         } catch (IOException ex) {
             // 라이브러리(POI) 원문은 화면에 내보내지 않고 서버 로그에만(자동 작업 L23 과 같은 기준)
-            log.error("연차현황표 엑셀 만들기 실패: {}년", year, ex);
+            log.error("연차 사용 현황 엑셀 만들기 실패: {}년", year, ex);
             throw new BusinessException(ErrorCode.INTERNAL_ERROR,
                     "리포트 파일을 만들지 못했습니다. 자세한 내용은 서버 로그를 확인하세요.");
         }
     }
 
+    // --- 자료 모으기 ---
+
     /**
-     * 직원별 사용일: 연차처럼 차감하는 종류의 승인된 휴가를 근무일마다 한 칸으로 펼치고, 그 직원의 연차 기간 안의 날만 남긴다.
-     * 칸마다 차감 일수는 휴가 차감 일수를 칸 수로 나눈 값(종일 1, 반차 0.5, 시간차 시간×0.125).
+     * 직원마다 그 연차 기간 안의 승인된 휴가: 연차처럼 차감하는 종류는 근무일마다 사용일 한 칸, 경조사·공가(규정 휴가)와
+     * 병가는 기간 안에 시작한 신청 하나가 한 줄.
      */
-    private Map<Long, List<UsedDay>> usedDays(List<LeaveBalanceService.PeriodBalance> rows) {
+    private List<Person> people(List<LeaveBalanceService.PeriodBalance> rows) {
         if (rows.isEmpty()) {
-            return Map.of();
+            return List.of();
         }
-        Map<Long, LeaveBalanceService.PeriodBalance> byEmployee = rows.stream()
-                .collect(Collectors.toMap(pb -> pb.employee().getId(), pb -> pb, (a, b) -> a));
         LocalDate from = rows.stream().map(pb -> pb.period().start()).min(Comparator.naturalOrder()).orElseThrow();
         LocalDate to = rows.stream().map(pb -> pb.period().end()).max(Comparator.naturalOrder()).orElseThrow();
         Set<LocalDate> holidays = holidayRepository.findByDateBetweenOrderByDateAsc(from, to).stream()
                 .map(Holiday::getDate).collect(Collectors.toSet());
-
-        Map<Long, List<UsedDay>> result = new HashMap<>();
+        Map<Long, List<LeaveRequest>> byEmployee = new HashMap<>();
         for (LeaveRequest req : requestRepository.findApprovedBetween(from, to)) {
-            LeaveBalanceService.PeriodBalance pb = byEmployee.get(req.getEmployee().getId());
-            if (pb == null || req.getLeaveType().getAnnualDeductionMode() != AnnualDeductionMode.DEDUCT) {
+            byEmployee.computeIfAbsent(req.getEmployee().getId(), k -> new ArrayList<>()).add(req);
+        }
+        List<Person> people = new ArrayList<>();
+        for (LeaveBalanceService.PeriodBalance pb : rows) {
+            List<LeaveRequest> requests = byEmployee.getOrDefault(pb.employee().getId(), List.of());
+            people.add(new Person(pb.employee(), pb.period(), pb.balance(), usedDays(requests, pb.period(), holidays),
+                    ruleUses(requests, pb.period(), CONDOLENCE_CODE, true),
+                    ruleUses(requests, pb.period(), OFFICIAL_CODE, true),
+                    ruleUses(requests, pb.period(), SICK_CODE, false)));
+        }
+        return people;
+    }
+
+    /** 연차처럼 차감하는 종류를 근무일마다 펼쳐 기간 안의 날만 날짜순으로. */
+    private List<UsedDay> usedDays(List<LeaveRequest> requests, LeavePeriodCalculator.Period period,
+                                   Set<LocalDate> holidays) {
+        List<UsedDay> result = new ArrayList<>();
+        for (LeaveRequest req : requests) {
+            if (req.getLeaveType().getAnnualDeductionMode() != AnnualDeductionMode.DEDUCT) {
                 continue;
             }
             DayPortion portion = req.getPortion();
+            int hours = portion == DayPortion.HOURLY ? WorkdayCalculator.hoursOf(req.getDays()) : 0;
+            BigDecimal perDay = switch (portion) {
+                case FULL -> BigDecimal.ONE;
+                case HALF -> new BigDecimal("0.5");
+                case HOURLY -> BigDecimal.valueOf(hours).divide(BigDecimal.valueOf(DayPortion.HOURS_PER_DAY), 3,
+                        RoundingMode.HALF_UP);
+            };
             List<LocalDate> dates = new ArrayList<>();
             if (portion == DayPortion.FULL) {
                 for (LocalDate d = req.getStartDate(); !d.isAfter(req.getEndDate()); d = d.plusDays(1)) {
@@ -296,120 +312,504 @@ public class LeaveReportService {
             } else {
                 dates.add(req.getStartDate());
             }
-            if (dates.isEmpty()) {
-                continue;
-            }
-            String mark = switch (portion) {
-                case FULL -> null;
-                case HALF -> "(*)";
-                case HOURLY -> "(" + WorkdayCalculator.hoursOf(req.getDays()) + "h)";
-            };
-            BigDecimal perDay = req.getDeductedDays().divide(BigDecimal.valueOf(dates.size()), 3, RoundingMode.HALF_UP);
             for (LocalDate d : dates) {
-                if (!d.isBefore(pb.period().start()) && !d.isAfter(pb.period().end())) {
-                    result.computeIfAbsent(req.getEmployee().getId(), k -> new ArrayList<>())
-                            .add(new UsedDay(d, mark, perDay));
+                if (!d.isBefore(period.start()) && !d.isAfter(period.end())) {
+                    result.add(new UsedDay(d, portion, hours, perDay, req));
                 }
             }
         }
-        result.values().forEach(list -> list.sort(Comparator.comparing(UsedDay::date)));
+        result.sort(Comparator.comparing(UsedDay::date));
         return result;
     }
 
-    /**
-     * 받은 양식의 맨 위(2~6행)를 그대로: 굵은 안내, 분홍 칸, 안내 두 줄, 기준일·확인필요·범례.
-     * 양식의 =TODAY() 자리에는 보고서 기준일(올해는 오늘)을 쓴다.
-     */
-    private static void writeNotices(Sheet sheet, Styles styles, LocalDate asOf) {
-        styled(sheet.createRow(NOTICE_ROW).createCell(FIRST_COL), styles.notice).setCellValue(NOTICE);
-        sheet.addMergedRegion(new CellRangeAddress(NOTICE_ROW, NOTICE_ROW, FIRST_COL, NOTICE_LAST_COL));
-
-        Row pink = sheet.createRow(NOTICE_ROW + 1);
-        for (int c = FIRST_COL; c <= NOTICE_LAST_COL; c++) {
-            styled(pink.createCell(c), styles.pinkBar);
-        }
-        CellRangeAddress pinkRange = new CellRangeAddress(NOTICE_ROW + 1, NOTICE_ROW + 1, FIRST_COL, NOTICE_LAST_COL);
-        sheet.addMergedRegion(pinkRange);
-        outline(pinkRange, sheet);
-
-        sheet.createRow(NOTICE_ROW + 2).createCell(FIRST_COL).setCellValue(NOTE_AWARD);
-        sheet.addMergedRegion(new CellRangeAddress(NOTICE_ROW + 2, NOTICE_ROW + 2, FIRST_COL, NOTICE_LAST_COL));
-        sheet.createRow(NUMBER_ROW).createCell(FIRST_COL).setCellValue(NOTE_2019);
-
-        Row info = sheet.createRow(INFO_ROW);
-        info.createCell(FIRST_COL).setCellValue(asOf.toString());
-        styled(info.createCell(FIRST_COL + 7), styles.red).setCellValue(CHECK_NEEDED);
-        info.createCell(FIRST_DAY_COL).setCellValue(LEGEND_HALF);
-        info.createCell(FIRST_DAY_COL + 1).setCellValue(LEGEND_HOURLY);
-    }
-
-    /**
-     * 규정 휴가 사용 내역(경조사·공가): 그해(1~12월)에 시작한 그 종류의 승인된 규정 휴가. 고른 대상만, 관리 전용 계정 제외.
-     * 시작일 순, 같으면 이름순.
-     */
-    private List<LeaveRequest> ruleUses(int year, Predicate<Employee> selected, String leaveTypeCode) {
-        LocalDate from = LocalDate.of(year, 1, 1);
-        LocalDate to = LocalDate.of(year, 12, 31);
-        return requestRepository.findApprovedBetween(from, to).stream()
-                .filter(r -> r.getSpecialRuleName() != null && leaveTypeCode.equals(r.getLeaveType().getCode()))
-                .filter(r -> !r.getStartDate().isBefore(from) && !r.getStartDate().isAfter(to))
-                .filter(r -> !r.getEmployee().isSystemAccount() && selected.test(r.getEmployee()))
-                .sorted(Comparator.comparing(LeaveRequest::getStartDate)
-                        .thenComparing(r -> r.getEmployee().getName()))
+    /** 기간 안에 시작한 그 종류의 승인된 휴가(경조사·공가는 규정을 고른 신청만), 시작일 순. */
+    private static List<LeaveRequest> ruleUses(List<LeaveRequest> requests, LeavePeriodCalculator.Period period,
+                                               String leaveTypeCode, boolean ruleOnly) {
+        return requests.stream()
+                .filter(r -> leaveTypeCode.equals(r.getLeaveType().getCode()))
+                .filter(r -> !ruleOnly || r.getSpecialRuleName() != null)
+                .filter(r -> !r.getStartDate().isBefore(period.start()) && !r.getStartDate().isAfter(period.end()))
+                .sorted(Comparator.comparing(LeaveRequest::getStartDate))
                 .toList();
     }
 
-    /**
-     * 연차 현황표 아래의 규정 휴가 표("경조사 사용 내역", "공가 사용 내역"). 열: 번호 · 이름 · 부서 · 규정 · 사용일 · 일수.
-     * 규정과 사용일은 위 표의 좁은 열을 세 칸씩 합쳐 쓴다(위 표 너비를 바꾸지 않으려고).
-     *
-     * @return 표 마지막 줄 다음 줄 번호(다음 표를 이어 쓸 위치)
-     */
-    private static int writeRuleUses(Sheet sheet, Styles styles, int top, String title, String ruleLabel,
-                                     String noneText, List<LeaveRequest> requests) {
-        styled(sheet.createRow(top).createCell(FIRST_COL), styles.sectionTitle).setCellValue(title);
-        Row header = sheet.createRow(top + 1);
-        String[] labels = {"번호", "이름", "부서", ruleLabel, "", "", "사용일", "", "", "일수"};
-        for (int i = 0; i < labels.length; i++) {
-            styled(header.createCell(FIRST_COL + i), styles.header).setCellValue(labels[i]);
-        }
-        mergeCondolenceRow(sheet, top + 1);
+    // --- 요약 시트 ---
 
+    private void writeSummary(XSSFWorkbook wb, Styles s, int year, LocalDate asOf, List<Person> people) {
+        Sheet sheet = wb.createSheet(String.valueOf(year));
+        int dayColumns = Math.max(MIN_DAY_COLUMNS, people.stream().mapToInt(p -> p.days().size()).max().orElse(0));
+        int lastCol = FIRST_DAY_COL + dayColumns - 1;
+        writeTop(sheet, s, year + "년 연차 사용 현황", s.title, asOf);
+
+        Row legend = row(sheet, 4, 15);
+        styled(legend.createCell(FIRST_DAY_COL), s.legend).setCellValue(DAY_LEGEND);
+        for (int c = FIRST_DAY_COL + 1; c <= lastCol; c++) {
+            styled(legend.createCell(c), s.legendFill);
+        }
+        Row header = row(sheet, SUMMARY_HEADER_ROW, 19.5);
+        for (int i = 0; i < SUMMARY_HEADERS.length; i++) {
+            styled(header.createCell(B + i), s.header).setCellValue(SUMMARY_HEADERS[i]);
+        }
+        for (int i = 0; i < dayColumns; i++) {
+            styled(header.createCell(FIRST_DAY_COL + i), s.header).setCellValue(i + 1);
+        }
+
+        int first = SUMMARY_HEADER_ROW + 1;
+        int r = first;
+        boolean adjusted = false;
+        for (int n = 0; n < people.size(); n++, r++) {
+            Person p = people.get(n);
+            Employee e = p.employee();
+            LeaveBalance b = p.balance();
+            boolean band = n % 2 == 1;
+            String team = teamPath(e);
+            boolean groupEnd = n == people.size() - 1 || !teamPath(people.get(n + 1).employee()).equals(team);
+            Row row = row(sheet, r, 15);
+            int excel = r + 1;
+
+            styled(row.createCell(B), s.number(band, groupEnd)).setCellValue(n + 1);
+            styled(row.createCell(TEAM_COL), groupEnd ? s.teamEnd : s.team).setCellValue(teamNames(e));
+            styled(row.createCell(NAME_COL), s.name(band, groupEnd)).setCellValue(e.getName());
+            Cell hire = styled(row.createCell(HIRE_COL), s.date(band, groupEnd));
+            if (e.getHireDate() != null) {
+                hire.setCellValue(e.getHireDate());
+            }
+            styled(row.createCell(B + 4), s.text(band, groupEnd)).setCellValue(
+                    p.period().start().format(PERIOD_FORMAT) + " ~ " + p.period().end().format(PERIOD_FORMAT));
+            styled(row.createCell(GRANTED_COL), s.days(band, groupEnd)).setCellValue(b.getGranted().doubleValue());
+            // 추가일 = 일반 포상으로 더한 일수(없으면 빈칸)
+            Cell extra = styled(row.createCell(B + 6), s.days(band, groupEnd));
+            if (b.getAwarded().signum() != 0) {
+                extra.setCellValue(b.getAwarded().doubleValue());
+            }
+            styled(row.createCell(B + 7), s.days(band, groupEnd)).setCellFormula("G" + excel + "+H" + excel);
+            String dayRange = CellReference.convertNumToColString(FIRST_DAY_COL) + excel + ":"
+                    + CellReference.convertNumToColString(lastCol) + excel;
+            styled(row.createCell(USED_COL), s.daysBold(band, groupEnd)).setCellFormula(usedFormula(dayRange));
+            BigDecimal adjustment = p.adjustment();
+            adjusted |= adjustment.signum() != 0;
+            styled(row.createCell(REMAINING_COL), s.daysBlue(band, groupEnd))
+                    .setCellFormula("I" + excel + "-J" + excel + signed(adjustment));
+            for (int i = 0; i < dayColumns; i++) {
+                Cell cell = styled(row.createCell(FIRST_DAY_COL + i), band ? s.dayBand : s.day);
+                if (i < p.days().size()) {
+                    UsedDay d = p.days().get(i);
+                    // 종일은 날짜 값(사용 수식의 COUNT), 반차·시간차는 "날짜(반차)" 글자(COUNTIF)
+                    if (d.portion() == DayPortion.FULL) {
+                        cell.setCellValue(d.date());
+                    } else {
+                        cell.setCellValue(d.date() + d.mark());
+                    }
+                }
+            }
+        }
+        int last = r - 1;
+        mergeTeams(sheet, people, first);
+
+        if (!people.isEmpty()) {
+            summaryRules(sheet, asOf, first, last, lastCol);
+            sheet.setAutoFilter(new CellRangeAddress(SUMMARY_HEADER_ROW, last, B, lastCol));
+        }
+        int next = Math.max(last, SUMMARY_HEADER_ROW) + 2;
+        note(sheet, s, next++, SUMMARY_NOTE_USED);
+        note(sheet, s, next++, SUMMARY_NOTE_SHEETS);
+        if (adjusted) {
+            note(sheet, s, next++, SUMMARY_NOTE_ADJUSTED);
+        }
+        next = summaryRuleTable(sheet, s, next + 1, CONDOLENCE_TITLE, people, Person::condolences, true) + 3;
+        next = summaryRuleTable(sheet, s, next, OFFICIAL_TITLE, people, Person::officials, true) + 3;
+        int end = summaryRuleTable(sheet, s, next, SICK_TITLE, people, Person::sick, false);
+
+        widths(sheet, SUMMARY_WIDTHS);
+        for (int c = FIRST_DAY_COL; c <= lastCol; c++) {
+            width(sheet, c, SUMMARY_DAY_WIDTH);
+        }
+        double team = people.stream().mapToDouble(p -> displayWidth(teamNames(p.employee()))).max().orElse(0) + 2;
+        width(sheet, TEAM_COL, Math.max(SUMMARY_WIDTHS[TEAM_COL], team));
+        sheet.createFreezePane(B + 3, SUMMARY_HEADER_ROW + 1);
+        page(wb, sheet, lastCol, end, 3);
+        sheet.setRepeatingRows(new CellRangeAddress(SUMMARY_HEADER_ROW, SUMMARY_HEADER_ROW, -1, -1));
+        sheet.setRepeatingColumns(new CellRangeAddress(-1, -1, B, REMAINING_COL));
+    }
+
+    /** 요약 시트 "사용": 날짜 수 + 반차 수 × 0.5 + 시간차 시간 합 ÷ 8(양식 수식, 1~7h). */
+    static String usedFormula(String range) {
+        String hourly = IntStream.rangeClosed(1, MAX_HOURS)
+                .mapToObj(h -> "COUNTIF(" + range + ",\"*(" + h + "h)\")" + (h > 1 ? "*" + h : ""))
+                .collect(Collectors.joining("+"));
+        return "COUNT(" + range + ")+COUNTIF(" + range + ",\"*(반차)\")*0.5+(" + hourly + ")/8";
+    }
+
+    /** 수식 뒤에 붙일 보정값: 0 이면 없음, 아니면 "+1.5" / "-2" */
+    private static String signed(BigDecimal v) {
+        if (v.signum() == 0) {
+            return "";
+        }
+        String plain = v.stripTrailingZeros().toPlainString();
+        return v.signum() > 0 ? "+" + plain : plain;
+    }
+
+    /**
+     * 양식의 조건부 서식: 사용일 반차 주황·시간차 보라·기준일 뒤 날짜 파란 굵게, 기준일 전 12개월 안 입사자 이름 분홍,
+     * 남은 연차 음수 빨간 굵게.
+     */
+    private static void summaryRules(Sheet sheet, LocalDate asOf, int first, int last, int lastCol) {
+        SheetConditionalFormatting cf = sheet.getSheetConditionalFormatting();
+        String date = "DATE(" + asOf.getYear() + "," + asOf.getMonthValue() + "," + asOf.getDayOfMonth() + ")";
+        String day = CellReference.convertNumToColString(FIRST_DAY_COL) + (first + 1);
+
+        ConditionalFormattingRule half = cf.createConditionalFormattingRule("ISNUMBER(FIND(\"(반차)\"," + day + "))");
+        fill(half, 0xFFF4E5);
+        ConditionalFormattingRule hourly = cf.createConditionalFormattingRule("ISNUMBER(FIND(\"h)\"," + day + "))");
+        fill(hourly, 0xE6D5F7);
+        ConditionalFormattingRule future = cf.createConditionalFormattingRule(
+                "AND(ISNUMBER(" + day + ")," + day + ">" + date + ")");
+        font(future, 0x1F5FD6);
+        cf.addConditionalFormatting(new CellRangeAddress[] {new CellRangeAddress(first, last, FIRST_DAY_COL, lastCol)},
+                new ConditionalFormattingRule[] {half, hourly, future});
+
+        ConditionalFormattingRule newcomer = cf.createConditionalFormattingRule(
+                "$E" + (first + 1) + ">EDATE(" + date + ",-12)");
+        fill(newcomer, 0xF8DADA);
+        cf.addConditionalFormatting(new CellRangeAddress[] {new CellRangeAddress(first, last, NAME_COL, NAME_COL)},
+                newcomer);
+
+        ConditionalFormattingRule negative = cf.createConditionalFormattingRule("$K" + (first + 1) + "<0");
+        font(negative, 0xC62828);
+        cf.addConditionalFormatting(
+                new CellRangeAddress[] {new CellRangeAddress(first, last, REMAINING_COL, REMAINING_COL)}, negative);
+    }
+
+    private static void fill(ConditionalFormattingRule rule, int rgb) {
+        PatternFormatting p = rule.createPatternFormatting();
+        p.setFillBackgroundColor(color(rgb));
+        p.setFillPattern(PatternFormatting.SOLID_FOREGROUND);
+    }
+
+    private static void font(ConditionalFormattingRule rule, int rgb) {
+        FontFormatting f = rule.createFontFormatting();
+        f.setFontStyle(false, true);
+        f.setFontColor(color(rgb));
+    }
+
+    /** 팀이 같은 연속된 줄의 팀 칸을 세로로 합친다. */
+    private static void mergeTeams(Sheet sheet, List<Person> people, int first) {
+        int start = 0;
+        for (int n = 1; n <= people.size(); n++) {
+            if (n == people.size() || !teamPath(people.get(n).employee()).equals(teamPath(people.get(start).employee()))) {
+                if (n - 1 > start) {
+                    sheet.addMergedRegion(new CellRangeAddress(first + start, first + n - 1, TEAM_COL, TEAM_COL));
+                }
+                start = n;
+            }
+        }
+    }
+
+    /**
+     * 요약 시트 아래 표(경조사·공가·병가): 번호 · 팀 · 이름 · 사유 · 사용 기간 · 일수. 대상 전원의 내역을 시작일 순으로.
+     *
+     * @return 표 마지막 줄 번호
+     */
+    private static int summaryRuleTable(Sheet sheet, Styles s, int top, String title, List<Person> people,
+                                        Function<Person, List<LeaveRequest>> uses, boolean rule) {
+        styled(row(sheet, top, 15).createCell(B), s.section).setCellValue(title);
+        Row header = row(sheet, top + 1, 19.5);
+        String[] labels = {"번호", "팀", "이름", "사유", "사용 기간", "일수"};
+        for (int i = 0; i < labels.length; i++) {
+            styled(header.createCell(B + i), s.header).setCellValue(labels[i]);
+        }
+        List<LeaveRequest> requests = people.stream().flatMap(p -> uses.apply(p).stream())
+                .sorted(Comparator.comparing(LeaveRequest::getStartDate).thenComparing(r -> r.getEmployee().getName()))
+                .toList();
         int r = top + 2;
         if (requests.isEmpty()) {
-            Row row = sheet.createRow(r);
-            for (int i = 0; i < labels.length; i++) {
-                styled(row.createCell(FIRST_COL + i), styles.cell);
+            Row row = row(sheet, r, 15);
+            styled(row.createCell(B), s.text(false, false)).setCellValue("-");
+            styled(row.createCell(B + 1), s.muted).setCellValue(NONE);
+            for (int i = 2; i < labels.length; i++) {
+                styled(row.createCell(B + i), s.text(false, false));
             }
-            row.getCell(FIRST_COL).setCellValue(noneText);
-            sheet.addMergedRegion(new CellRangeAddress(r, r, FIRST_COL, FIRST_COL + labels.length - 1));
-            return r + 1;
+            return r;
         }
         for (int n = 0; n < requests.size(); n++, r++) {
             LeaveRequest req = requests.get(n);
-            Row row = sheet.createRow(r);
-            for (int i = 0; i < labels.length; i++) {
-                styled(row.createCell(FIRST_COL + i), styles.cell);
-            }
-            row.getCell(FIRST_COL).setCellValue(n + 1);
-            row.getCell(FIRST_COL + 1).setCellValue(req.getEmployee().getName());
-            row.getCell(FIRST_COL + 2).setCellValue(teamPath(req.getEmployee()));
-            // 달력일 기준 규정은 일수가 주말·공휴일을 포함하므로 규정 칸에 기준을 적는다(근무일 기준은 예전처럼 이름만)
-            row.getCell(FIRST_COL + 3).setCellValue(req.getSpecialRuleName()
-                    + (req.getHalfDayPart() != null ? " · " + (req.getHalfDayPart() == HalfDayPart.AM ? "오전" : "오후") + " 반차" : "")
-                    + (req.countsCalendarDays() ? " · 달력일 기준" : ""));
-            row.getCell(FIRST_COL + 6).setCellValue(req.getStartDate().equals(req.getEndDate())
-                    ? req.getStartDate().toString() : req.getStartDate() + " ~ " + req.getEndDate());
-            row.getCell(FIRST_COL + 9).setCellValue(req.getDays().doubleValue());
-            mergeCondolenceRow(sheet, r);
+            boolean band = n % 2 == 1;
+            Row row = row(sheet, r, 15);
+            styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
+            styled(row.createCell(B + 1), s.plain(band)).setCellValue(teamNames(req.getEmployee()));
+            styled(row.createCell(B + 2), s.name(band, false)).setCellValue(req.getEmployee().getName());
+            styled(row.createCell(B + 3), s.plain(band)).setCellValue(reason(req, rule));
+            styled(row.createCell(B + 4), s.text(band, false)).setCellValue(span(req));
+            styled(row.createCell(B + 5), s.days(band, false)).setCellValue(req.getDays().doubleValue());
         }
-        return r;
+        return r - 1;
     }
 
-    /** 규정 휴가 표 한 줄: 규정(E~G), 사용일(H~J)을 세 칸씩 합친다. */
-    private static void mergeCondolenceRow(Sheet sheet, int row) {
-        sheet.addMergedRegion(new CellRangeAddress(row, row, FIRST_COL + 3, FIRST_COL + 5));
-        sheet.addMergedRegion(new CellRangeAddress(row, row, FIRST_COL + 6, FIRST_COL + 8));
+    // --- 개인 시트 ---
+
+    private void writePersonal(XSSFWorkbook wb, Styles s, String name, LocalDate asOf, String basis, Person p) {
+        Sheet sheet = wb.createSheet(name);
+        Employee e = p.employee();
+        LeaveBalance b = p.balance();
+        writeTop(sheet, s, PERSONAL_TITLE, s.title, asOf);
+
+        Row infoHeader = row(sheet, 4, 19.5);
+        String[] infoLabels = {"이름", "부서", "직급", "입사일", "근속", "기간 시작", "기간 종료", "다음 기산일", "부여 기준", "구분"};
+        for (int i = 0; i < infoLabels.length; i++) {
+            styled(infoHeader.createCell(B + i), s.header).setCellValue(infoLabels[i]);
+        }
+        Row info = row(sheet, 5, 15);
+        styled(info.createCell(B), s.name(false, false)).setCellValue(e.getName());
+        styled(info.createCell(B + 1), s.plain(false)).setCellValue(departmentLabel(e));
+        styled(info.createCell(B + 2), s.plain(false)).setCellValue(e.getPosition() != null ? e.getPosition() : "-");
+        Cell hire = styled(info.createCell(B + 3), s.date(false, false));
+        if (e.getHireDate() != null) {
+            hire.setCellValue(e.getHireDate());
+        }
+        styled(info.createCell(B + 4), s.text(false, false)).setCellValue(tenure(e.getHireDate(), asOf));
+        styled(info.createCell(B + 5), s.date(false, false)).setCellValue(p.period().start());
+        styled(info.createCell(B + 6), s.date(false, false)).setCellValue(p.period().end());
+        styled(info.createCell(B + 7), s.date(false, false)).setCellValue(p.period().end().plusDays(1));
+        styled(info.createCell(B + 8), s.plain(false)).setCellValue(basis);
+        styled(info.createCell(B + 9), s.text(false, false)).setCellValue(grantKind(e.getHireDate(), p.period()));
+
+        // 연차 사용 내역 줄 위치를 먼저 정한다(요약 줄의 합계 수식이 그 줄을 가리킨다)
+        int usedTop = 10;
+        int usedFirst = usedTop + 2;
+        int usedLast = usedFirst + Math.max(1, p.days().size()) - 1;
+        int condolenceTop = usedLast + 3;
+        int condolenceLast = condolenceTop + 1 + Math.max(1, p.condolences().size());
+        int officialTop = condolenceLast + 3;
+        int officialLast = officialTop + 1 + Math.max(1, p.officials().size());
+        int sickTop = officialLast + 3;
+        int sickLast = sickTop + 1 + Math.max(1, p.sick().size());
+
+        Row sumHeader = row(sheet, 7, 19.5);
+        String[] sumLabels = {"연차", "추가일", "전체 연차", "연차 사용", "잔여", "사용률", "경조사", "공가", "병가"};
+        for (int i = 0; i < sumLabels.length; i++) {
+            styled(sumHeader.createCell(B + i), s.header).setCellValue(sumLabels[i]);
+        }
+        Row sum = row(sheet, 8, 15);
+        styled(sum.createCell(B), s.daysBold(false, false)).setCellValue(b.getGranted().doubleValue());
+        Cell extra = styled(sum.createCell(B + 1), s.daysBold(false, false));
+        if (b.getAwarded().signum() != 0) {
+            extra.setCellValue(b.getAwarded().doubleValue());
+        }
+        styled(sum.createCell(B + 2), s.daysBold(false, false)).setCellFormula("B9+C9");
+        styled(sum.createCell(B + 3), s.daysBold(false, false))
+                .setCellFormula("SUM(F" + (usedFirst + 1) + ":F" + (usedLast + 1) + ")");
+        styled(sum.createCell(B + 4), s.daysBlue(false, false)).setCellFormula("D9-E9" + signed(p.adjustment()));
+        styled(sum.createCell(B + 5), s.rate).setCellFormula("IF(D9=0,0,E9/D9)");
+        styled(sum.createCell(B + 6), s.dayCount).setCellFormula(ruleSum(condolenceTop, condolenceLast));
+        styled(sum.createCell(B + 7), s.dayCount).setCellFormula(ruleSum(officialTop, officialLast));
+        styled(sum.createCell(B + 8), s.dayCount).setCellFormula(ruleSum(sickTop, sickLast));
+
+        styled(row(sheet, usedTop, 17.15).createCell(B), s.section)
+                .setCellValue("연차 사용 내역  (" + p.days().size() + "건)");
+        Row usedHeader = row(sheet, usedTop + 1, 19.5);
+        String[] usedLabels = {"No", "사용일", "요일", "구분", "차감일수", "신청일", "승인일", "사유", "", ""};
+        for (int i = 0; i < usedLabels.length; i++) {
+            styled(usedHeader.createCell(B + i), s.header).setCellValue(usedLabels[i]);
+        }
+        sheet.addMergedRegion(new CellRangeAddress(usedTop + 1, usedTop + 1, B + 7, B + 9));
+        if (p.days().isEmpty()) {
+            noneRow(sheet, s, usedFirst, 10);
+            sheet.addMergedRegion(new CellRangeAddress(usedFirst, usedFirst, B + 7, B + 9));
+        }
+        for (int n = 0; n < p.days().size(); n++) {
+            UsedDay d = p.days().get(n);
+            boolean band = n % 2 == 1;
+            int r = usedFirst + n;
+            Row row = row(sheet, r, 15);
+            styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
+            styled(row.createCell(B + 1), s.usedDate(band, d.date().isAfter(asOf), d.mark())).setCellValue(d.date());
+            styled(row.createCell(B + 2), s.plain(band)).setCellValue(weekday(d.date()));
+            styled(row.createCell(B + 3), s.plain(band)).setCellValue(d.kind());
+            styled(row.createCell(B + 4), s.days(band, false)).setCellValue(d.days().doubleValue());
+            dateCell(styled(row.createCell(B + 5), s.date(band, false)), d.request().getCreatedAt());
+            dateCell(styled(row.createCell(B + 6), s.date(band, false)), d.request().getApprovedAt());
+            styled(row.createCell(B + 7), s.plain(band)).setCellValue(orDash(d.request().getReason()));
+            styled(row.createCell(B + 8), s.plain(band));
+            styled(row.createCell(B + 9), s.plain(band));
+            sheet.addMergedRegion(new CellRangeAddress(r, r, B + 7, B + 9));
+        }
+
+        personalRuleTable(sheet, s, condolenceTop, CONDOLENCE_TITLE, p.condolences(), true);
+        personalRuleTable(sheet, s, officialTop, OFFICIAL_TITLE, p.officials(), true);
+        personalRuleTable(sheet, s, sickTop, SICK_TITLE, p.sick(), false);
+        int end = sickLast + 1;
+        for (String text : PERSONAL_NOTES) {
+            note(sheet, s, ++end, text);
+        }
+
+        widths(sheet, PERSONAL_WIDTHS);
+        sheet.createFreezePane(0, 9);
+        page(wb, sheet, B + 9, end, 1);
+    }
+
+    /** 개인 시트 요약 줄의 경조사·공가·병가 일수: 그 표의 일수 칸 합계(엑셀 줄 번호) */
+    private static String ruleSum(int top, int last) {
+        return "SUM(G" + (top + 3) + ":G" + (last + 1) + ")";
+    }
+
+    /** 개인 시트 경조사·공가·병가 표: No · 사용 기간(C:D) · 사유(E:F) · 일수 · 신청일 · 승인일. */
+    private static void personalRuleTable(Sheet sheet, Styles s, int top, String title, List<LeaveRequest> requests,
+                                          boolean rule) {
+        BigDecimal total = requests.stream().map(LeaveRequest::getDays).reduce(BigDecimal.ZERO, BigDecimal::add);
+        styled(row(sheet, top, 17.15).createCell(B), s.section).setCellValue(
+                title + "  (" + requests.size() + "건 · " + total.stripTrailingZeros().toPlainString() + "일)");
+        Row header = row(sheet, top + 1, 19.5);
+        String[] labels = {"No", "사용 기간", "", "사유", "", "일수", "신청일", "승인일"};
+        for (int i = 0; i < labels.length; i++) {
+            styled(header.createCell(B + i), s.header).setCellValue(labels[i]);
+        }
+        merge(sheet, top + 1);
+        int r = top + 2;
+        if (requests.isEmpty()) {
+            noneRow(sheet, s, r, labels.length);
+            merge(sheet, r);
+            return;
+        }
+        for (int n = 0; n < requests.size(); n++, r++) {
+            LeaveRequest req = requests.get(n);
+            boolean band = n % 2 == 1;
+            Row row = row(sheet, r, 15);
+            styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
+            styled(row.createCell(B + 1), s.text(band, false)).setCellValue(span(req));
+            styled(row.createCell(B + 2), s.text(band, false));
+            styled(row.createCell(B + 3), s.plain(band)).setCellValue(reason(req, rule));
+            styled(row.createCell(B + 4), s.plain(band));
+            styled(row.createCell(B + 5), s.days(band, false)).setCellValue(req.getDays().doubleValue());
+            dateCell(styled(row.createCell(B + 6), s.date(band, false)), req.getCreatedAt());
+            dateCell(styled(row.createCell(B + 7), s.date(band, false)), req.getApprovedAt());
+            merge(sheet, r);
+        }
+    }
+
+    /** 규정 표 한 줄: 사용 기간(C:D), 사유(E:F)를 두 칸씩 합친다. */
+    private static void merge(Sheet sheet, int row) {
+        sheet.addMergedRegion(new CellRangeAddress(row, row, B + 1, B + 2));
+        sheet.addMergedRegion(new CellRangeAddress(row, row, B + 3, B + 4));
+    }
+
+    /** 내역이 없을 때 한 줄: "-" · "내역 없음" */
+    private static void noneRow(Sheet sheet, Styles s, int r, int columns) {
+        Row row = row(sheet, r, 15);
+        styled(row.createCell(B), s.text(false, false)).setCellValue("-");
+        styled(row.createCell(B + 1), s.muted).setCellValue(NONE);
+        for (int i = 2; i < columns; i++) {
+            styled(row.createCell(B + i), s.text(false, false));
+        }
+    }
+
+    // --- 두 시트 공통 ---
+
+    /** 2행 제목, 3행 부제(B)·기준일(K)과 아래 파란 줄(B~K). */
+    private static void writeTop(Sheet sheet, Styles s, String title, CellStyle titleStyle, LocalDate asOf) {
+        row(sheet, 0, 9.75);
+        styled(row(sheet, 1, 21.75).createCell(B), titleStyle).setCellValue(title);
+        Row sub = row(sheet, 2, 15);
+        styled(sub.createCell(B), s.subtitle).setCellValue(SUBTITLE);
+        for (int c = B + 1; c < AS_OF_COL; c++) {
+            styled(sub.createCell(c), s.underline);
+        }
+        styled(sub.createCell(AS_OF_COL), s.asOf).setCellValue("기준일: " + asOf + "   단위: 일");
+    }
+
+    private static void note(Sheet sheet, Styles s, int r, String text) {
+        styled(row(sheet, r, 15).createCell(B), s.note).setCellValue(text);
+    }
+
+    /** A4 가로, 너비 pagesWide 쪽에 맞춤, 머리말(파일·시트·인쇄일)·꼬리말(쪽 번호·사내 한정), 눈금선 숨김. */
+    private static void page(XSSFWorkbook wb, Sheet sheet, int lastCol, int lastRow, int pagesWide) {
+        sheet.setDisplayGridlines(false);
+        sheet.setPrintGridlines(false);
+        sheet.setFitToPage(true);
+        PrintSetup ps = sheet.getPrintSetup();
+        ps.setPaperSize(PrintSetup.A4_PAPERSIZE);
+        ps.setLandscape(true);
+        ps.setFitWidth((short) pagesWide);
+        ps.setFitHeight((short) 0);
+        sheet.setMargin(Sheet.LeftMargin, 0.4);
+        sheet.setMargin(Sheet.RightMargin, 0.4);
+        sheet.setMargin(Sheet.TopMargin, 1);
+        sheet.setMargin(Sheet.BottomMargin, 1);
+        sheet.setMargin(Sheet.HeaderMargin, 0.5);
+        sheet.setMargin(Sheet.FooterMargin, 0.5);
+        sheet.getHeader().setLeft("&8&K6B7A90&F");
+        sheet.getHeader().setCenter("&8&K6B7A90&A");
+        sheet.getHeader().setRight("&8&K6B7A90인쇄일 &D");
+        sheet.getFooter().setCenter("&8&K6B7A90&P / &N");
+        sheet.getFooter().setRight("&8&K6B7A90사내 한정");
+        wb.setPrintArea(wb.getSheetIndex(sheet), 0, lastCol, 0, lastRow);
+    }
+
+    /** 시트 이름 "이름_팀"(엑셀이 못 쓰는 글자는 바꾸고 31자까지). 겹치면 뒤에 (2), (3)… */
+    static String uniqueSheetName(Employee e, Set<String> used) {
+        String base = WorkbookUtil.createSafeSheetName(e.getName() + "_" + teamNames(e), '_');
+        String name = base;
+        for (int i = 2; containsIgnoreCase(used, name); i++) {
+            String suffix = "(" + i + ")";
+            name = base.substring(0, Math.min(base.length(), 31 - suffix.length())) + suffix;
+        }
+        used.add(name);
+        return name;
+    }
+
+    private static boolean containsIgnoreCase(Set<String> names, String name) {
+        return names.stream().anyMatch(n -> n.equalsIgnoreCase(name));
+    }
+
+    // --- 표시 값 ---
+
+    /** 사용 기간: 하루면 "2026-06-29", 여러 날이면 "2026-07-01 ~ 2026-07-03" */
+    private static String span(LeaveRequest r) {
+        return r.getStartDate().equals(r.getEndDate()) ? r.getStartDate().toString()
+                : r.getStartDate() + " ~ " + r.getEndDate();
+    }
+
+    /**
+     * 사유: 경조사·공가는 규정 이름(반차면 "· 오전 반차", 달력일 기준이면 "· 달력일 기준"을 붙임), 병가는 신청 사유.
+     */
+    private static String reason(LeaveRequest r, boolean rule) {
+        if (!rule) {
+            return orDash(r.getReason());
+        }
+        return r.getSpecialRuleName()
+                + (r.getHalfDayPart() != null ? " · " + r.getHalfDayPart().label() + " 반차" : "")
+                + (r.countsCalendarDays() ? " · 달력일 기준" : "");
+    }
+
+    private static String orDash(String s) {
+        return s == null || s.isBlank() ? "-" : s.strip();
+    }
+
+    /** 근속 "11년 7개월"(입사일부터 기준일까지). 입사일이 없으면 "-" */
+    static String tenure(LocalDate hireDate, LocalDate asOf) {
+        if (hireDate == null) {
+            return "-";
+        }
+        Period p = hireDate.isAfter(asOf) ? Period.ZERO : Period.between(hireDate, asOf);
+        return p.getYears() + "년 " + p.getMonths() + "개월";
+    }
+
+    /** 구분: 기간 시작일에 1년이 안 됐으면 "1년 미만 · 월 단위 발생", 아니면 "N년차 정기 부여"(N = 기간 시작일의 만 근속 연수) */
+    static String grantKind(LocalDate hireDate, LeavePeriodCalculator.Period period) {
+        if (hireDate == null) {
+            return "-";
+        }
+        int years = hireDate.isAfter(period.start()) ? 0 : Period.between(hireDate, period.start()).getYears();
+        return years < 1 ? "1년 미만 · 월 단위 발생" : years + "년차 정기 부여";
+    }
+
+    private static String weekday(LocalDate d) {
+        return d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN);
+    }
+
+    private static void dateCell(Cell cell, Instant at) {
+        if (at != null) {
+            cell.setCellValue(LocalDate.ofInstant(at, ZONE));
+        }
     }
 
     /** 고른 부서 소속이거나 고른 사용자. 아무것도 고르지 않으면 모두. */
@@ -422,52 +822,31 @@ public class LeaveReportService {
         return e -> employees.contains(e.getId()) || e.belongsToAny(departments);
     }
 
-    /** 합친 칸 바깥 테두리(가는 선). */
-    private static void outline(CellRangeAddress range, Sheet sheet) {
-        RegionUtil.setBorderTop(BorderStyle.THIN, range, sheet);
-        RegionUtil.setBorderBottom(BorderStyle.THIN, range, sheet);
-        RegionUtil.setBorderLeft(BorderStyle.THIN, range, sheet);
-        RegionUtil.setBorderRight(BorderStyle.THIN, range, sheet);
+    /** 요약 시트 팀 칸·시트 이름의 팀: 소속 팀 이름(여러 팀을 맡은 팀장은 "1팀, 2팀"). 없으면 "부서 없음" */
+    static String teamNames(Employee e) {
+        List<Department> teams = e.getMemberDepartments();
+        return teams.isEmpty() ? NO_DEPARTMENT
+                : teams.stream().map(Department::getName).collect(Collectors.joining(", "));
     }
 
-    /**
-     * 받은 양식의 열 너비·행 높이(15.75). 사용일은 양식에 있는 25칸까지 양식 너비, 그 뒤는 양식 기본 너비(12.63).
-     * 팀 칸만 부서 경로가 들어가 양식(7.88)보다 넓어질 수 있다: 가장 긴 경로에 맞춘다.
-     */
-    private static void applyTemplateSize(Sheet sheet, int dayColumns, List<String> teams) {
-        sheet.setDefaultRowHeightInPoints(15.75f);
-        for (int c = 0; c < TEMPLATE_WIDTHS.length; c++) {
-            width(sheet, c, TEMPLATE_WIDTHS[c]);
-        }
-        for (int c = TEMPLATE_WIDTHS.length; c < FIRST_DAY_COL + dayColumns; c++) {
-            width(sheet, c, TEMPLATE_DEFAULT_WIDTH);
-        }
-        double team = teams.stream().mapToDouble(LeaveReportService::displayWidth).max().orElse(0) + 2;
-        width(sheet, TEAM_COL, Math.max(TEMPLATE_WIDTHS[TEAM_COL], team));
-    }
-
-    private static void width(Sheet sheet, int col, double chars) {
-        sheet.setColumnWidth(col, (int) Math.round(chars * 256));
-    }
-
-    /** 엑셀 글자 폭 어림: 한글 등 넓은 글자 2, 그 외 1. */
-    private static double displayWidth(String s) {
-        return s.codePoints().mapToDouble(cp -> cp > 0x2E80 ? 2 : 1).sum();
-    }
-
-    /** 같은 부서가 두 줄 이상이면 팀 칸을 세로로 합친다. */
-    private static void mergeTeam(Sheet sheet, int first, int last) {
-        if (last > first) {
-            sheet.addMergedRegion(new CellRangeAddress(first, last, TEAM_COL, TEAM_COL));
-        }
-    }
-
-    /** 부서 경로: "MLsoft › 연구소 › 개발팀". 부서가 없으면 "부서 없음". */
-    /** 직원의 "팀" 칸: 소속 부서 경로. 팀장이 여러 팀을 맡으면 쉼표로 함께(2026-10-23 사용자 결정, 예: "연구소 › 개발팀, 연구소 › QA"). */
+    /** 팀 묶음 기준: 소속 부서 경로 전부(이름이 같은 다른 부서를 한 묶음으로 합치지 않게) */
     static String teamPath(Employee e) {
         List<Department> teams = e.getMemberDepartments();
         return teams.isEmpty() ? NO_DEPARTMENT
                 : teams.stream().map(LeaveReportService::departmentPath).collect(Collectors.joining(", "));
+    }
+
+    /** 개인 시트 부서: 회사(최상위 부서)를 뺀 경로 "연구소 > 개발팀". 최상위 부서 소속이면 그 이름 */
+    static String departmentLabel(Employee e) {
+        List<Department> teams = e.getMemberDepartments();
+        if (teams.isEmpty()) {
+            return NO_DEPARTMENT;
+        }
+        return teams.stream().map(d -> {
+            List<Department> path = ancestry(d);
+            List<Department> shown = path.size() > 1 ? path.subList(1, path.size()) : path;
+            return shown.stream().map(Department::getName).collect(Collectors.joining(PATH_SEPARATOR));
+        }).collect(Collectors.joining(", "));
     }
 
     static String departmentPath(Department d) {
@@ -508,83 +887,235 @@ public class LeaveReportService {
         return d.selfAndAncestors().reversed();
     }
 
+    // --- 엑셀 도우미 ---
+
+    private static Row row(Sheet sheet, int r, double height) {
+        Row row = sheet.getRow(r) != null ? sheet.getRow(r) : sheet.createRow(r);
+        row.setHeightInPoints((float) height);
+        return row;
+    }
+
     private static Cell styled(Cell cell, CellStyle style) {
         cell.setCellStyle(style);
         return cell;
     }
 
+    private static void widths(Sheet sheet, double[] widths) {
+        for (int c = 0; c < widths.length; c++) {
+            width(sheet, c, widths[c]);
+        }
+    }
+
+    private static void width(Sheet sheet, int col, double chars) {
+        sheet.setColumnWidth(col, (int) Math.round(chars * 256));
+    }
+
+    /** 엑셀 글자 폭 어림: 한글 등 넓은 글자 2, 그 외 1. */
+    private static double displayWidth(String s) {
+        return s.codePoints().mapToDouble(cp -> cp > 0x2E80 ? 2 : 1).sum();
+    }
+
+    private static XSSFColor color(int rgb) {
+        return new XSSFColor(new byte[] {(byte) (rgb >> 16), (byte) (rgb >> 8), (byte) rgb}, null);
+    }
+
     /**
-     * 칸 서식: 받은 양식과 같은 글꼴(Arial 10)·색. 머리줄 파랑, 표 칸은 흰색에 가는 테두리·가운데 정렬,
-     * 사용 분홍, 남은 연차 하늘, 사용 기간 회색, 사용일 연파랑.
+     * 양식의 칸 서식(글꼴 맑은 고딕). 표 줄은 흰색/옅은 회색(F7F9FC)을 번갈아 칠하고, 팀 묶음의 마지막 줄은 아래 선을 진하게.
+     * 같은 조합은 한 번만 만든다(엑셀 서식 수 한도).
      */
     private static final class Styles {
-        final CellStyle notice;
-        final CellStyle sectionTitle;
-        final CellStyle pinkBar;
-        final CellStyle red;
-        final CellStyle dayNumber;
+        private static final int NAVY = 0x0E1D36;
+        private static final int INK = 0x11203A;
+        private static final int GRAY = 0x6B7A90;
+        private static final int BLUE = 0x1F5FD6;
+        private static final int WHITE = 0xFFFFFF;
+        private static final int BAND = 0xF7F9FC;
+        private static final int DAY = 0xDCE8FB;
+        private static final int DAY_BAND = 0xCFDFF8;
+        private static final int ROW_LINE = 0xD5DCE6;
+        private static final int GROUP_LINE = 0x7F8FA6;
+        private static final int DAY_LINE = 0x9FB8DE;
+
+        static final String DATE = "yyyy\\-mm\\-dd";
+        static final String INTEGER = "#,##0;\\(#,##0\\);\\-";
+        static final String DAYS = "#,##0.0##;\\(#,##0.0##\\);\\-";
+
+        private final XSSFWorkbook wb;
+        private final Map<String, XSSFCellStyle> cache = new HashMap<>();
+        private final Map<String, XSSFFont> fonts = new HashMap<>();
+
+        final CellStyle title;
+        final CellStyle subtitle;
+        final CellStyle underline;
+        final CellStyle asOf;
+        final CellStyle legend;
+        final CellStyle legendFill;
         final CellStyle header;
-        final CellStyle cell;
         final CellStyle team;
-        final CellStyle used;
-        final CellStyle remaining;
-        final CellStyle period;
+        final CellStyle teamEnd;
         final CellStyle day;
+        final CellStyle dayBand;
+        final CellStyle section;
+        final CellStyle note;
+        final CellStyle muted;
+        final CellStyle rate;
+        final CellStyle dayCount;
 
-        Styles(Workbook wb) {
-            Font base = wb.getFontAt(0);
-            base.setFontName("Arial");
-            base.setFontHeightInPoints((short) 10);
-            Font big = font(wb, true, 14, null);
-            Font redFont = font(wb, false, 10, IndexedColors.RED);
-
-            notice = wb.createCellStyle();
-            notice.setFont(big);
-            sectionTitle = wb.createCellStyle();
-            sectionTitle.setFont(font(wb, true, 12, null));
-            pinkBar = filled(wb.createCellStyle(), PINK_BAR);
-            red = wb.createCellStyle();
-            red.setFont(redFont);
-            dayNumber = wb.createCellStyle();
-            dayNumber.setAlignment(HorizontalAlignment.CENTER);
-
-            header = filled(bordered(wb), HEADER_BLUE);
-            cell = filled(bordered(wb), WHITE);
-            team = filled(bordered(wb), WHITE);
-            team.setWrapText(true);
-            used = filled(bordered(wb), USED_PINK);
-            remaining = filled(bordered(wb), REMAINING_CYAN);
-            period = filled(bordered(wb), PERIOD_GRAY);
-            day = filled(bordered(wb), DAY_BLUE);
+        Styles(XSSFWorkbook wb) {
+            this.wb = wb;
+            title = style("title", font(true, 12, NAVY), null, null, HorizontalAlignment.GENERAL, 0, null);
+            subtitle = style("subtitle", font(false, 9, GRAY), null, Line.TITLE, HorizontalAlignment.GENERAL, 0, null);
+            underline = style("underline", font(false, 10, INK), null, Line.TITLE, HorizontalAlignment.GENERAL, 0, null);
+            asOf = style("asOf", font(false, 9, GRAY), null, Line.TITLE, HorizontalAlignment.RIGHT, 0, null);
+            legend = style("legend", font(true, 10, WHITE), NAVY, null, HorizontalAlignment.LEFT, 1, null);
+            legendFill = style("legendFill", font(false, 10, INK), NAVY, null, HorizontalAlignment.GENERAL, 0, null);
+            header = style("header", font(true, 10, WHITE), NAVY, Line.HEADER, HorizontalAlignment.CENTER, 0, null);
+            team = style("team", font(true, 10, INK), WHITE, Line.TEAM, HorizontalAlignment.CENTER, 0, null);
+            teamEnd = style("teamEnd", font(true, 10, INK), WHITE, Line.TEAM_END, HorizontalAlignment.CENTER, 0, null);
+            day = style("day", font(false, 10, INK), DAY, Line.DAY, HorizontalAlignment.CENTER, 0, DATE);
+            dayBand = style("dayBand", font(false, 10, INK), DAY_BAND, Line.DAY, HorizontalAlignment.CENTER, 0, DATE);
+            section = style("section", font(true, 11, NAVY), null, null, HorizontalAlignment.GENERAL, 0, null);
+            note = style("note", font(false, 9, GRAY), null, null, HorizontalAlignment.GENERAL, 0, null);
+            muted = style("muted", font(false, 10, GRAY), null, Line.ROW, HorizontalAlignment.CENTER, 0, null);
+            rate = style("rate", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.RIGHT, 1, "0.0%;\\(0.0%\\);\\-");
+            dayCount = style("dayCount", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.CENTER, 0, "0\\일;;\\-");
         }
 
-        private static CellStyle filled(CellStyle s, int rgb) {
-            ((XSSFCellStyle) s).setFillForegroundColor(new XSSFColor(
-                    new byte[] {(byte) (rgb >> 16), (byte) (rgb >> 8), (byte) rgb}, null));
-            s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            return s;
+        /** 표 줄 아래 선: 보통 옅은 선, 팀 묶음 끝은 진한 선 */
+        private static Line rowLine(boolean groupEnd) {
+            return groupEnd ? Line.GROUP_END : Line.ROW;
         }
 
-        private static Font font(Workbook wb, boolean bold, int points, IndexedColors color) {
-            Font f = wb.createFont();
-            f.setFontName("Arial");
-            f.setFontHeightInPoints((short) points);
-            f.setBold(bold);
-            if (color != null) {
-                f.setColor(color.getIndex());
+        private static Integer band(boolean band) {
+            return band ? BAND : null;
+        }
+
+        CellStyle number(boolean band, boolean end) {
+            return row("number", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, INTEGER);
+        }
+
+        CellStyle name(boolean band, boolean end) {
+            return row("name", font(true, 10, INK), band, end, HorizontalAlignment.CENTER, 0, null);
+        }
+
+        CellStyle text(boolean band, boolean end) {
+            return row("text", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, null);
+        }
+
+        CellStyle plain(boolean band) {
+            return text(band, false);
+        }
+
+        CellStyle date(boolean band, boolean end) {
+            return row("date", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, DATE);
+        }
+
+        CellStyle days(boolean band, boolean end) {
+            return row("days", font(false, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
+        }
+
+        CellStyle daysBold(boolean band, boolean end) {
+            return row("daysBold", font(true, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
+        }
+
+        CellStyle daysBlue(boolean band, boolean end) {
+            return row("daysBlue", font(true, 10, BLUE), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
+        }
+
+        /** 개인 시트 사용일: 날짜 뒤 "(반차)"·"(2h)" 서식, 기준일 뒤면 파란 굵게 */
+        CellStyle usedDate(boolean band, boolean future, String mark) {
+            String format = mark.isEmpty() ? DATE : DATE + "\"" + mark + "\"";
+            return row("used" + mark + future, future ? font(true, 10, BLUE) : font(false, 10, INK), band, false,
+                    HorizontalAlignment.CENTER, 0, format);
+        }
+
+        private CellStyle row(String key, XSSFFont font, boolean band, boolean end, HorizontalAlignment align,
+                              int indent, String format) {
+            return style(key + band + end, font, band(band), rowLine(end), align, indent, format);
+        }
+
+        private XSSFCellStyle style(String key, XSSFFont font, Integer fill, Line line, HorizontalAlignment align,
+                                    int indent, String format) {
+            return cache.computeIfAbsent(key, k -> {
+                XSSFCellStyle s = wb.createCellStyle();
+                s.setFont(font);
+                if (fill != null) {
+                    s.setFillForegroundColor(color(fill));
+                    s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+                }
+                if (line != null) {
+                    line.apply(s);
+                }
+                s.setAlignment(align);
+                s.setVerticalAlignment(align == HorizontalAlignment.GENERAL ? VerticalAlignment.BOTTOM
+                        : VerticalAlignment.CENTER);
+                s.setIndention((short) indent);
+                if (format != null) {
+                    s.setDataFormat(wb.createDataFormat().getFormat(format));
+                }
+                return s;
+            });
+        }
+
+        private XSSFFont font(boolean bold, int points, int rgb) {
+            return fonts.computeIfAbsent(bold + "/" + points + "/" + rgb, k -> {
+                XSSFFont f = wb.createFont();
+                f.setFontName("맑은 고딕");
+                f.setFontHeightInPoints((short) points);
+                f.setBold(bold);
+                f.setColor(color(rgb));
+                return f;
+            });
+        }
+
+        /** 양식의 테두리 */
+        private enum Line {
+            /** 3행 아래 파란 굵은 선 */
+            TITLE,
+            /** 머리줄 아래 남색 선 */
+            HEADER,
+            /** 표 줄 아래 옅은 선 */
+            ROW,
+            /** 팀 묶음 마지막 줄 아래 진한 선 */
+            GROUP_END,
+            /** 팀 칸 좌우 옅은 선 */
+            TEAM,
+            /** 팀 칸 좌우 + 아래 진한 선 */
+            TEAM_END,
+            /** 사용일 칸 네 변 */
+            DAY;
+
+            void apply(XSSFCellStyle s) {
+                switch (this) {
+                    case TITLE -> bottom(s, BorderStyle.MEDIUM, BLUE);
+                    case HEADER -> bottom(s, BorderStyle.THIN, NAVY);
+                    case ROW -> bottom(s, BorderStyle.THIN, ROW_LINE);
+                    case GROUP_END -> bottom(s, BorderStyle.THIN, GROUP_LINE);
+                    case TEAM -> sides(s, ROW_LINE);
+                    case TEAM_END -> {
+                        sides(s, ROW_LINE);
+                        bottom(s, BorderStyle.THIN, GROUP_LINE);
+                    }
+                    case DAY -> {
+                        sides(s, DAY_LINE);
+                        bottom(s, BorderStyle.THIN, DAY_LINE);
+                        s.setBorderTop(BorderStyle.THIN);
+                        s.setTopBorderColor(color(DAY_LINE));
+                    }
+                }
             }
-            return f;
-        }
 
-        private static CellStyle bordered(Workbook wb) {
-            CellStyle s = wb.createCellStyle();
-            s.setBorderTop(BorderStyle.THIN);
-            s.setBorderBottom(BorderStyle.THIN);
-            s.setBorderLeft(BorderStyle.THIN);
-            s.setBorderRight(BorderStyle.THIN);
-            s.setAlignment(HorizontalAlignment.CENTER);
-            s.setVerticalAlignment(VerticalAlignment.CENTER);
-            return s;
+            private static void bottom(XSSFCellStyle s, BorderStyle style, int rgb) {
+                s.setBorderBottom(style);
+                s.setBottomBorderColor(color(rgb));
+            }
+
+            private static void sides(XSSFCellStyle s, int rgb) {
+                s.setBorderLeft(BorderStyle.THIN);
+                s.setLeftBorderColor(color(rgb));
+                s.setBorderRight(BorderStyle.THIN);
+                s.setRightBorderColor(color(rgb));
+            }
         }
     }
 }
