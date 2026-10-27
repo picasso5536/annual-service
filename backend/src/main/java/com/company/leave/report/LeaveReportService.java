@@ -715,7 +715,7 @@ public class LeaveReportService {
     /** 2행 제목, 3행 부제(B)·기준일(K)과 아래 파란 줄(B~K). */
     private static void writeTop(Sheet sheet, Styles s, String title, CellStyle titleStyle, LocalDate asOf) {
         row(sheet, 0, 9.75);
-        styled(row(sheet, 1, 21.75).createCell(B), titleStyle).setCellValue(title);
+        styled(row(sheet, 1, 27).createCell(B), titleStyle).setCellValue(title);
         Row sub = row(sheet, 2, 15);
         styled(sub.createCell(B), s.subtitle).setCellValue(SUBTITLE);
         for (int c = B + 1; c < AS_OF_COL; c++) {
@@ -977,7 +977,8 @@ public class LeaveReportService {
 
         Styles(XSSFWorkbook wb) {
             this.wb = wb;
-            title = style("title", font(true, 12, NAVY), null, null, HorizontalAlignment.GENERAL, 0, null);
+            // 맨 위 큰 제목은 양식(12pt)보다 크게 16pt(2026-10-27 사용자 요청), 줄 높이도 그만큼
+            title = style("title", font(true, 16, NAVY), null, null, HorizontalAlignment.GENERAL, 0, null);
             subtitle = style("subtitle", font(false, 9, GRAY), null, Line.TITLE, HorizontalAlignment.GENERAL, 0, null);
             underline = style("underline", font(false, 10, INK), null, Line.TITLE, HorizontalAlignment.GENERAL, 0, null);
             asOf = style("asOf", font(false, 9, GRAY), null, Line.TITLE, HorizontalAlignment.RIGHT, 0, null);

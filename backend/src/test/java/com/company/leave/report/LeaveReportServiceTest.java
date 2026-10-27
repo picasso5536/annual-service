@@ -154,6 +154,11 @@ class LeaveReportServiceTest {
         assertThat(sheet.getSheetName()).isEqualTo("2024");
         assertThat(sheet.getRow(0).getCell(B)).as("A열·1행은 비움").isNull();
         assertThat(칸(sheet, 1, B)).isEqualTo("2024년 연차 사용 현황");
+        // then: 맨 위 큰 제목은 16pt 굵게(2026-10-27 사용자 요청: 양식 12pt 보다 크게), 직원 시트 제목도 같다
+        for (Sheet s : List.of(sheet, wb.getSheetAt(1))) {
+            assertThat(wb.getFontAt(s.getRow(1).getCell(B).getCellStyle().getFontIndex()).getFontHeightInPoints())
+                    .as("%s 제목 글자 크기", s.getSheetName()).isEqualTo((short) 16);
+        }
         assertThat(칸(sheet, 2, B)).isEqualTo(LeaveReportService.SUBTITLE);
         assertThat(칸(sheet, 4, FIRST_DAY_COL)).isEqualTo(LeaveReportService.DAY_LEGEND);
         assertThat(칸들(sheet.getRow(HEADER_ROW)).subList(B, FIRST_DAY_COL)).containsExactly(
