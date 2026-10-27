@@ -9,8 +9,6 @@ export interface LeaveRequestCreate {
   reason?: string;
   /** 시간차(1~3)일 때만 전송 */
   hours?: number;
-  /** 소멸분이 있는 병가·공가면 true */
-  forfeitAcknowledged?: boolean;
   /** 종류에 경조사 규정이 있으면 필수 */
   specialRuleId?: number;
   /** 0.5일 경조사 규정(예: 생일)이면 필수인 오전·오후 */
@@ -42,14 +40,13 @@ export interface LeaveEligibility {
   allowed: boolean;
   reason: string | null;
   remainingDays: number | null;
-  forfeitDays: number;
   /** 미리보기(종료일까지 준 경우)에서만 채워짐: 기간 근무일 수 */
   workdays: number | null;
   /** 미리보기: 이번 신청의 연차 차감 예정 */
   deduction: number | null;
   /** 미리보기: 결재 대기 중인 다른 신청의 차감 예정 합계 */
   pendingDays: number | null;
-  /** 미리보기: 신청 후 잔여(잔여 − 대기 − 이번 차감(시작일 기간 몫) − 소멸 예정) */
+  /** 미리보기: 신청 후 잔여(잔여 − 대기 − 이번 차감(시작일 기간 몫)) */
   remainingAfter: number | null;
   /** 미리보기: 시작일이 속한 연차 기간 */
   periodStart: string | null;

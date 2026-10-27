@@ -166,7 +166,7 @@ class LeaveRequestServiceManyTest {
 
     // 여러 묶음 신청 본문(사유·시간·규정 등은 없음)
     private LeaveRequestDtos.CreateMany 신청(long typeId, DateSpan... spans) {
-        return new LeaveRequestDtos.CreateMany(typeId, List.of(spans), null, null, null, null, null);
+        return new LeaveRequestDtos.CreateMany(typeId, List.of(spans), null, null, null, null);
     }
 
     // 오류 문구 앞에 붙는 날짜 표기("6/2")

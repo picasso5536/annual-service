@@ -56,7 +56,7 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "deducted_days", nullable = false)
     private BigDecimal deductedDays = BigDecimal.ZERO;
 
-    /** 이 신청(병가·공가) 승인으로 소멸시킨 남은 연차. 취소되면 되돌린다. */
+    /** 이 신청(병가·공가) 승인으로 소멸시킨 남은 연차(2026-10-27 전 규칙, 이후 새 신청은 늘 0). 취소되면 되돌린다. */
     @Column(name = "forfeited_days", nullable = false)
     private BigDecimal forfeitedDays = BigDecimal.ZERO;
 

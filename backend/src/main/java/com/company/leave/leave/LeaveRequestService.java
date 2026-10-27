@@ -28,7 +28,6 @@ import com.company.leave.leave.domain.LeaveTimes;
 import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.repository.LeaveRequestRepository;
-import com.company.leave.mail.AccountMailEvents;
 import com.company.leave.mail.LeaveMailTemplates;
 import com.company.leave.notification.NotificationService;
 import com.company.leave.policy.PolicyService;
@@ -173,13 +172,7 @@ public class LeaveRequestService {
         LocalDate start = req.startDate();
         LocalDate end = req.endDate();
         Plan plan = plan(employee, type, policy, start, end, req.hours(), req.startTime(), req.specialRuleId(),
-                req.halfDayPart(), false, false, Map.of());
-
-        if (plan.forfeit().signum() > 0 && !Boolean.TRUE.equals(req.forfeitAcknowledged())) {
-            throw new BusinessException(ErrorCode.LEAVE_FORFEIT_NOT_ACKNOWLEDGED,
-                    type.getName() + "가 승인되면 남은 연차 " + plain(plan.forfeit())
-                            + "일이 소멸됩니다. 안내를 확인한 뒤 신청해 주세요.");
-        }
+                req.halfDayPart(), false, false, Map.of(), List.of());
 
         LeaveRequest request = new LeaveRequest(
                 employee, type, start, end, plan.days(), plan.deduction(), plan.appliedYear(), req.reason());
@@ -210,7 +203,7 @@ public class LeaveRequestService {
      * <ul>
      *   <li>지난 날짜도 가능. 시작일은 근무일이어야 한다(주말·공휴일 불가)</li>
      *   <li>사용 통제(블랙아웃·사전 신청·연속 일수)는 적용하지 않는다</li>
-     *   <li>겹침·잔액(마이너스 연차 정책)·경조사 규정·병가·공가 조건은 신청과 같다. 병가·공가는 남은 연차를 소멸시킨다.
+     *   <li>겹침·잔액(마이너스 연차 정책)·경조사 규정·병가·공가 조건은 신청과 같다(남은 1일 미만 연차는 그대로 둔다).
      *       경조사 규정의 연간 사용 횟수를 넘으면 막지 않고, 화면에서 경고를 확인(limitAcknowledged)한 뒤에만 등록한다</li>
      * </ul>
      * 신청자와 담당 팀장에게 알림·메일을 보낸다.
@@ -236,7 +229,7 @@ public class LeaveRequestService {
                     "현재 정책에서 사용할 수 없는 휴가 종류입니다: " + type.getName());
         }
         Plan plan = plan(employee, type, policy, req.startDate(), req.endDate(), req.hours(), req.startTime(),
-                req.specialRuleId(), req.halfDayPart(), false, true, Map.of());
+                req.specialRuleId(), req.halfDayPart(), false, true, Map.of(), List.of());
         // 경조사 규정의 연간 사용 횟수를 넘으면 막지는 않고, 화면에서 경고를 확인한 뒤에만 등록한다
         if (plan.limitWarning() != null && !Boolean.TRUE.equals(req.limitAcknowledged())) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED, plan.limitWarning());
@@ -258,18 +251,11 @@ public class LeaveRequestService {
         }
 
         LeaveCharges.charge(balanceService, request);
-        if (plan.forfeit().signum() > 0) {
-            balanceService.getOrCreate(employee.getId(), plan.appliedYear()).forfeit(plan.forfeit());
-            request.recordForfeit(plan.forfeit());
-        }
         request.approve(registrar, clock.instant());
         createCalendarEvent(request);
         // 지난 날짜 등록(시작일이 오늘 이전)이면 승인 안내 대신 등록 전용 메일(2026-10-23 사용자 답변)
         messenger.registered(request, registrar, informedLead(request, registrar),
                 request.getStartDate().isBefore(LocalDate.now(clock)), batch);
-        if (plan.forfeit().signum() > 0) {
-            notifyForfeited(request, plan.forfeit());
-        }
         return LeaveRequestDtos.Response.from(request);
     }
 
@@ -282,14 +268,13 @@ public class LeaveRequestService {
      * @param appliedYear 시작일이 속한 연차 기간
      * @param nextPeriodDeduction 차감액 중 다음 연차 기간에서 뺄 몫(기산일을 걸친 휴가)
      * @param specialRule 고른 경조사 규정(없으면 null)
-     * @param forfeit     승인 시 소멸될 남은 연차(병가·공가, 그 외 0)
      * @param halfDay     종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정), 그 외 null
      * @param limitWarning 인사관리자 직접 등록이 경조사 규정의 연간 사용 횟수를 넘으면 그 안내(그 외 null)
      * @param time        시간차의 시각(시작 + 시간 수). 그 외·시각을 아직 안 고른 미리보기는 null
      */
     private record Plan(BigDecimal days, int workdays, BigDecimal deduction, int appliedYear,
-                        BigDecimal nextPeriodDeduction, SpecialLeaveRule specialRule, BigDecimal forfeit,
-                        HalfDayPart halfDay, String limitWarning, LeaveTimes.TimeWindow time) {
+                        BigDecimal nextPeriodDeduction, SpecialLeaveRule specialRule, HalfDayPart halfDay,
+                        String limitWarning, LeaveTimes.TimeWindow time) {
     }
 
     /** 시간차의 시각을 신청에 적는다(시간차가 아니면 그대로). */
@@ -306,11 +291,13 @@ public class LeaveRequestService {
      * @param forced  인사관리자 강제 등록이면 true: 사용 통제(블랙아웃·사전 신청·연속 일수)를 건너뛴다
      * @param halfDayPart 종일 종류를 오전·오후 반차로 신청(0.5일 경조사 규정에서만). 그 외 null
      * @param extraPending 아직 저장하지 않은 결재 대기 차감(연차 기간 → 일수). 여러 묶음 미리보기에서 앞 묶음 몫. 그 외 빈 맵
+     * @param earlierSpans 아직 저장하지 않은 같은 묶음의 앞 날짜들(여러 묶음 미리보기, 연속 사용 한도에 합친다). 그 외 빈 목록
      * @param startTime   시간차의 시작 시각(시간차 신청·등록에 필수, 미리보기는 비어 있으면 시각 검사를 건너뛴다)
      */
     private Plan plan(Employee employee, LeaveType type, LeavePolicy policy, LocalDate start, LocalDate end,
                       Integer requestedHours, LocalTime startTime, Long specialRuleId, HalfDayPart halfDayPart,
-                      boolean preview, boolean forced, Map<Integer, BigDecimal> extraPending) {
+                      boolean preview, boolean forced, Map<Integer, BigDecimal> extraPending,
+                      List<DateSpan> earlierSpans) {
         Long employeeId = employee.getId();
         if (halfDayPart != null && type.getPortion() != DayPortion.FULL) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
@@ -351,16 +338,16 @@ public class LeaveRequestService {
                 halfDayPart != null ? halfDayPart : type.halfDayPart(), time, days, true);
 
         if (!forced) {
-            validateUsagePolicy(employee, type, start, end, days, policy);
+            validateUsagePolicy(employee, type, start, end, portion, days, policy, earlierSpans);
         }
         // 시작일이 속한 연차 기간. 기산일을 걸치면 기산일부터의 날짜분은 다음 기간에서 뺀다(nextPeriodDeduction)
         int appliedYear = periods.yearOf(employee.getHireDate(), start, policy);
 
         // 미리보기는 잔액 행을 만들지 않고 같은 값으로 계산한다(persist=false). 실제 신청은 지금처럼 만든다
         boolean persist = !preview;
-        BigDecimal forfeit = type.isRequiresAnnualExhausted()
-                ? requireAnnualExhausted(employeeId, appliedYear, type, false, persist)
-                : BigDecimal.ZERO;
+        if (type.isRequiresAnnualExhausted()) {
+            requireAnnualExhausted(employeeId, appliedYear, type, false, persist);
+        }
 
         // 실제 차감액 = 근무일수 × 휴가유형 deductDays (반차는 deductDays, 비차감 유형은 0)
         BigDecimal deduction = workdayCalculator.deductionFor(type, days);
@@ -392,8 +379,8 @@ public class LeaveRequestService {
             }
         }
         int workdays = calendarDays ? days.intValue() : workdayCalculator.countWorkdays(start, end, holidays);
-        return new Plan(days, workdays, deduction, appliedYear, nextPart, specialRule, forfeit, halfDayPart,
-                limitWarning, time);
+        return new Plan(days, workdays, deduction, appliedYear, nextPart, specialRule, halfDayPart, limitWarning,
+                time);
     }
 
     /** 연간 사용 횟수에 세는 신청: 결재 대기 · 승인 · 취소 요청 중 */
@@ -527,48 +514,48 @@ public class LeaveRequestService {
         LeaveType type = leaveTypeService.getEntity(leaveTypeId);
         LeavePolicy policy = policyService.getActivePolicy();
         if (!type.isActive() || !policy.allows(type.getPortion())) {
-            return new LeaveRequestDtos.Eligibility(false, "현재 정책에서 사용할 수 없는 휴가 종류입니다.",
-                    null, BigDecimal.ZERO);
+            return new LeaveRequestDtos.Eligibility(false, "현재 정책에서 사용할 수 없는 휴가 종류입니다.", null);
         }
         Employee employee = employeeService.getEntity(employeeId);
         int year = periods.yearOf(employee.getHireDate(), startDate != null ? startDate : LocalDate.now(clock), policy);
         BigDecimal remaining = available(employee, year, policy, false);
         if (startDate != null && endDate != null) {
             return preview(employee, type, policy, startDate, endDate, hours, startTime, specialRuleId, halfDayPart,
-                    remaining, Map.of());
+                    remaining, Map.of(), List.of());
         }
         if (!type.isRequiresAnnualExhausted()) {
-            return new LeaveRequestDtos.Eligibility(true, null, remaining, BigDecimal.ZERO);
+            return new LeaveRequestDtos.Eligibility(true, null, remaining);
         }
         try {
-            BigDecimal forfeit = requireAnnualExhausted(employeeId, year, type, false, false);
-            return new LeaveRequestDtos.Eligibility(true, null, remaining, forfeit);
+            requireAnnualExhausted(employeeId, year, type, false, false);
+            return new LeaveRequestDtos.Eligibility(true, null, remaining);
         } catch (BusinessException ex) {
-            return new LeaveRequestDtos.Eligibility(false, ex.getMessage(), remaining, BigDecimal.ZERO);
+            return new LeaveRequestDtos.Eligibility(false, ex.getMessage(), remaining);
         }
     }
 
     /**
-     * 신청 미리보기. 신청 후 잔여 = 잔여 − 결재 대기 차감 − 이번 차감(시작일 기간 몫) − 소멸 예정.
+     * 신청 미리보기. 신청 후 잔여 = 잔여 − 결재 대기 차감 − 이번 차감(시작일 기간 몫).
      * 기산일을 걸치면 다음 기간 몫은 따로 알려 준다(nextPeriodDeduction).
      */
     private LeaveRequestDtos.Eligibility preview(Employee employee, LeaveType type, LeavePolicy policy,
                                                  LocalDate start, LocalDate end, Integer hours, LocalTime startTime,
                                                  Long specialRuleId, HalfDayPart halfDayPart,
-                                                 BigDecimal remaining, Map<Integer, BigDecimal> extraPending) {
+                                                 BigDecimal remaining, Map<Integer, BigDecimal> extraPending,
+                                                 List<DateSpan> earlierSpans) {
         Long employeeId = employee.getId();
         Plan plan;
         try {
             plan = plan(employee, type, policy, start, end, hours, startTime, specialRuleId, halfDayPart, true, false,
-                    extraPending);
+                    extraPending, earlierSpans);
         } catch (BusinessException ex) {
-            return new LeaveRequestDtos.Eligibility(false, ex.getMessage(), remaining, BigDecimal.ZERO);
+            return new LeaveRequestDtos.Eligibility(false, ex.getMessage(), remaining);
         }
         BigDecimal pending = pendingOf(employeeId, plan.appliedYear(), extraPending);
         BigDecimal currentPart = plan.deduction().subtract(plan.nextPeriodDeduction());
-        BigDecimal remainingAfter = remaining.subtract(pending).subtract(currentPart).subtract(plan.forfeit());
+        BigDecimal remainingAfter = remaining.subtract(pending).subtract(currentPart);
         LeavePeriodCalculator.Period period = periods.period(employee.getHireDate(), plan.appliedYear(), policy);
-        return new LeaveRequestDtos.Eligibility(true, null, remaining, plan.forfeit(),
+        return new LeaveRequestDtos.Eligibility(true, null, remaining,
                 plan.workdays(), plan.deduction(), pending, remainingAfter,
                 period.start(), period.end(), plan.nextPeriodDeduction(),
                 plan.time() != null ? plan.time().label() : null);
@@ -657,16 +644,20 @@ public class LeaveRequestService {
         }
         Employee employee = employeeService.getEntity(employeeId);
         Map<Integer, BigDecimal> extraPending = new HashMap<>();
+        List<DateSpan> earlier = new ArrayList<>();
         List<LeaveRequestDtos.Eligibility> items = new ArrayList<>();
         for (DateSpan span : spans) {
             int year = periods.yearOf(employee.getHireDate(), span.startDate(), policy);
             LeaveRequestDtos.Eligibility e = preview(employee, type, policy, span.startDate(), span.endDate(), hours,
-                    startTime, specialRuleId, halfDayPart, available(employee, year, policy, false), extraPending);
+                    startTime, specialRuleId, halfDayPart, available(employee, year, policy, false), extraPending,
+                    List.copyOf(earlier));
             items.add(e);
             if (!e.allowed()) {
                 String reason = spans.size() > 1 ? span.label() + ": " + e.reason() : e.reason();
                 return new LeaveRequestDtos.ManyEligibility(false, reason, items);
             }
+            // 실제 신청은 앞 날짜를 저장한 뒤 다음 날짜를 보므로 저장된 휴가로 합쳐진다. 미리보기는 저장하지 않아 따로 넘긴다
+            earlier.add(span);
             if (type.isDeductFromAnnual()) {
                 BigDecimal next = e.nextPeriodDeduction() != null ? e.nextPeriodDeduction() : BigDecimal.ZERO;
                 extraPending.merge(year, e.deduction().subtract(next), BigDecimal::add);
@@ -817,7 +808,7 @@ public class LeaveRequestService {
     }
 
     /**
-     * 승인. 결재 권한({@link #canApprove})이 있는 한 명이 승인하면 바로 확정된다(잔액 차감·캘린더 등록·병가 소멸).
+     * 승인. 결재 권한({@link #canApprove})이 있는 한 명이 승인하면 바로 확정된다(잔액 차감·캘린더 등록).
      * 자가 승인(최상위 부서 팀장·인사관리자 본인 신청)은 감사 로그에 따로 남긴다.
      */
     @Transactional
@@ -834,13 +825,10 @@ public class LeaveRequestService {
             throw new BusinessException(ErrorCode.LEAVE_NOT_PENDING, "이미 처리된 신청입니다. 목록을 새로고침해 주세요.");
         }
         requireApprover(approver, request);
-        BigDecimal forfeited = checkApprovable(request);
-        confirmApproval(request, approver, forfeited, false);
+        checkApprovable(request);
+        confirmApproval(request, approver, false);
 
         messenger.approved(request, approver, informedLead(request, approver));
-        if (forfeited.signum() > 0) {
-            notifyForfeited(request, forfeited);
-        }
         if (request.getEmployee().getId().equals(approverId)) {
             auditAfterCommit("self_approve", request, "자가 승인: " + summary(request));
         }
@@ -853,10 +841,8 @@ public class LeaveRequestService {
      * 잔액·상태는 바꾸지 않는다(잔액 행이 없으면 빈 행을 만드는 것만 한다). 걸리면 BusinessException.
      * 사람의 승인과 자동 승인이 같이 쓴다: 검사가 모두 끝난 뒤에만 {@link #confirmApproval} 로 바꾸므로, 자동 승인이
      * 검사에 걸려도 반쯤 처리된 채로 남지 않는다.
-     *
-     * @return 승인하면 소멸될 남은 연차(병가·공가, 그 외 0)
      */
-    private BigDecimal checkApprovable(LeaveRequest request) {
+    private void checkApprovable(LeaveRequest request) {
         // 신청한 뒤 금지 기간이 생겼는데 결재 대기로 남은 신청(금지 기간 저장과 같은 때 낸 신청 등)은 승인하지 않는다.
         // 금지 기간 저장은 그때 보이는 결재 대기를 자동 반려하지만, 아직 커밋되지 않은 신청은 못 본다(오류 분석 L4)
         if (!request.getLeaveType().isAllowedDuringBlackout()
@@ -895,26 +881,22 @@ public class LeaveRequestService {
             }
         }
         if (request.getLeaveType().isRequiresAnnualExhausted()) {
-            // 신청 후 상황이 바뀌었을 수 있으므로 승인 시점에 조건을 다시 확인한다. 남은 연차(1일 미만)는 승인할 때 소멸
-            return requireAnnualExhausted(request.getEmployee().getId(), request.getAppliedYear(),
+            // 신청 후 상황이 바뀌었을 수 있으므로 승인 시점에 조건을 다시 확인한다. 남은 연차(1일 미만)는 그대로 둔다
+            // (2026-10-27 사용자 결정, 예전에는 승인할 때 소멸)
+            requireAnnualExhausted(request.getEmployee().getId(), request.getAppliedYear(),
                     request.getLeaveType(), true, true);
         }
-        return BigDecimal.ZERO;
     }
 
     /**
-     * 검사({@link #checkApprovable})를 통과한 신청을 승인 상태로: 연차 차감, 병가·공가 남은 연차 소멸, 상태, 캘린더 등록.
+     * 검사({@link #checkApprovable})를 통과한 신청을 승인 상태로: 연차 차감, 상태, 캘린더 등록.
      *
      * @param approver 결재자(자동 승인의 팀장 없는 부서 설정이면 null)
      * @param auto     자동 승인이면 true(신청에 자동 승인 표시)
      */
-    private void confirmApproval(LeaveRequest request, Employee approver, BigDecimal forfeited, boolean auto) {
+    private void confirmApproval(LeaveRequest request, Employee approver, boolean auto) {
         // 저장된 차감액만큼 뺀다(0이면 아무것도 안 함). 취소 때 돌려주는 양과 같다
         LeaveCharges.charge(balanceService, request);
-        if (forfeited.signum() > 0) {
-            balanceService.getOrCreate(request.getEmployee().getId(), request.getAppliedYear()).forfeit(forfeited);
-            request.recordForfeit(forfeited);
-        }
         if (auto) {
             request.autoApprove(approver, clock.instant());
         } else {
@@ -1408,19 +1390,15 @@ public class LeaveRequestService {
      */
     private String tryAutoApprove(LeaveRequest request, AutoApproval auto, LeaveMessenger.BatchMail batch,
                                   boolean atSubmit) {
-        BigDecimal forfeited;
         try {
-            forfeited = checkApprovable(request);
+            checkApprovable(request);
         } catch (BusinessException ex) {
             log.info("휴가 신청 id={} 자동 승인 안 함(결재 대기로 남김): {}", request.getId(), ex.getMessage());
             return ex.getMessage();
         }
-        confirmApproval(request, auto.approver(), forfeited, true);
+        confirmApproval(request, auto.approver(), true);
         messenger.autoApproved(request, auto.handler(), auto.label(), approversToNotify(request.getEmployee()),
                 batch, atSubmit);
-        if (forfeited.signum() > 0) {
-            notifyForfeited(request, forfeited);
-        }
         auditAfterCommit("auto_approve", request, "자동 승인(" + auto.label() + "): " + summary(request));
         return null;
     }
@@ -1642,9 +1620,15 @@ public class LeaveRequestService {
 
     // --- helpers ---
 
-    /** 정책 기반 사용 통제 검증 (블랙아웃/사전신청/연속일). 팀 최소 보류 인원은 막지 않고 결재할 때 경고한다(teamLimitWarning). */
+    /**
+     * 정책 기반 사용 통제 검증 (블랙아웃/사전신청/연속일). 팀 최소 보류 인원은 막지 않고 결재할 때 경고한다(teamLimitWarning).
+     *
+     * @param portion      이 신청의 실제 단위(종일·반차·시간차)
+     * @param earlierSpans 아직 저장하지 않은 같은 묶음의 앞 날짜들(여러 묶음 미리보기)
+     */
     private void validateUsagePolicy(Employee employee, LeaveType type, LocalDate start, LocalDate end,
-                                     BigDecimal days, LeavePolicy policy) {
+                                     DayPortion portion, BigDecimal days, LeavePolicy policy,
+                                     List<DateSpan> earlierSpans) {
         // 연차 사용 금지 기간: 연차와 무관인 종류(경조사·공가)는 허용, 병가·연차는 불가(V29, 차감 방식으로 정해짐).
         if (!type.isAllowedDuringBlackout() && blackoutPeriodRepository.existsOverlap(start, end)) {
             throw new BusinessException(ErrorCode.LEAVE_BLACKOUT);
@@ -1660,11 +1644,47 @@ public class LeaveRequestService {
                         "최소 " + policy.getMinAdvanceDays() + "일 전에 신청해야 합니다.");
             }
         }
-        if (policy.getMaxConsecutiveDays() > 0
-                && days.compareTo(BigDecimal.valueOf(policy.getMaxConsecutiveDays())) > 0) {
-            throw new BusinessException(ErrorCode.LEAVE_MAX_CONSECUTIVE,
-                    "최대 연속 " + policy.getMaxConsecutiveDays() + "일까지 사용할 수 있습니다.");
+        if (policy.getMaxConsecutiveDays() > 0) {
+            validateConsecutive(employee, start, end, portion, days, policy.getMaxConsecutiveDays(), earlierSpans);
         }
+    }
+
+    /** 연속 사용 한도에서 처음 읽어 올 앞뒤 범위(일). 이어진 휴가가 끝에 닿으면 두 배씩 넓혀 다시 본다 */
+    private static final int CONSECUTIVE_REACH_DAYS = 62;
+    /** 넓혀 보는 횟수 상한(62 → 124 → 248 → 496일) */
+    private static final int CONSECUTIVE_REACH_TRIES = 4;
+
+    /**
+     * 연속 사용 한도: 나눠 신청해도 앞뒤로 이어진 휴가와 합쳐 한도를 넘으면 막는다(2026-10-27 사용자 결정,
+     * 이어짐·일수 규칙은 {@link ConsecutiveUse}). 신청과 미리보기가 같이 쓴다(plan). 인사관리자 강제 등록은 보지 않는다.
+     */
+    private void validateConsecutive(Employee employee, LocalDate start, LocalDate end, DayPortion portion,
+                                     BigDecimal days, int limit, List<DateSpan> earlierSpans) {
+        ConsecutiveUse.Run run = null;
+        int reach = CONSECUTIVE_REACH_DAYS;
+        for (int i = 0; i < CONSECUTIVE_REACH_TRIES && (run == null || run.reachedEdge()); i++, reach *= 2) {
+            LocalDate from = start.minusDays(reach);
+            LocalDate to = end.plusDays(reach);
+            Set<LocalDate> holidays = holidaysBetween(from, to);
+            ConsecutiveUse use = new ConsecutiveUse(d -> workdayCalculator.isWorkday(d, holidays))
+                    .addAll(requestRepository.findActiveOverlapping(employee.getId(), from, to))
+                    .add(start, end, portion, days, true);
+            // 묶음 미리보기의 앞 날짜(같은 종류의 종일, 아직 저장 안 함)
+            for (DateSpan span : earlierSpans) {
+                use.add(span.startDate(), span.endDate(), DayPortion.FULL, BigDecimal.ONE, true);
+            }
+            run = use.around(start, end, from, to);
+        }
+        if (run.days().compareTo(BigDecimal.valueOf(limit)) <= 0) {
+            return;
+        }
+        if (run.first().equals(start) && run.last().equals(end)) {
+            throw new BusinessException(ErrorCode.LEAVE_MAX_CONSECUTIVE,
+                    "최대 연속 " + limit + "일까지 사용할 수 있습니다.");
+        }
+        throw new BusinessException(ErrorCode.LEAVE_MAX_CONSECUTIVE,
+                "앞뒤로 이어진 휴가와 합치면 " + run.first() + " ~ " + run.last() + " 동안 " + plain(run.days())
+                        + "일(주말·공휴일 제외)이 되어 최대 연속 " + limit + "일을 넘습니다.");
     }
 
     /** 팀 최소 보류 인원에서 부재로 세는 휴가: 결재 대기·승인·취소 요청 중(취소 요청은 반려되면 승인으로 돌아간다). */
@@ -1907,12 +1927,12 @@ public class LeaveRequestService {
     /**
      * 잔여 연차를 먼저 소진해야 하는 종류(병가·공가)의 조건:
      * 승인 기준 잔여 연차 1일 미만 + 결재 대기 중인 연차 차감 신청 없음. 신청과 승인 때 모두 확인한다.
+     * 남은 1일 미만(0.5일 등)은 그대로 둔다: 소멸·차감하지 않는다(2026-10-27 사용자 결정. 예전에는 승인할 때 소멸).
      *
      * @param approving 승인 시점 확인이면 true(결재자에게 보이는 문구)
      * @param persist   잔액 행이 없으면 만들지(신청·승인). 미리보기는 false: 만들지 않고 같은 값으로 본다
-     * @return 승인 시 소멸될 남은 연차(0 이상 1 미만)
      */
-    private BigDecimal requireAnnualExhausted(Long employeeId, int year, LeaveType type, boolean approving,
+    private void requireAnnualExhausted(Long employeeId, int year, LeaveType type, boolean approving,
                                               boolean persist) {
         // 아직 시작 전인 다음 기간 날짜면 그 기간에 부여될 연차(예상)로 따진다. 미래 잔액 행(부여 0)만 보면
         // 잔여 0 으로 보여 "1일 미만" 조건을 피해 갔다 — 다음 기간 날짜의 병가도 지금 기간과 똑같이 막는다
@@ -1932,21 +1952,6 @@ public class LeaveRequestService {
                     ? "신청자에게 결재 대기 중인 연차 신청이 있어 승인할 수 없습니다. 연차 신청을 먼저 처리해 주세요."
                     : "결재 대기 중인 연차 신청이 있습니다. 먼저 처리(승인·반려·취소)된 뒤 신청해 주세요.");
         }
-        return remaining.max(BigDecimal.ZERO);
-    }
-
-    /** 남은 연차 소멸 안내: 앱 알림 + 메일(커밋 후 발송). */
-    private void notifyForfeited(LeaveRequest request, BigDecimal forfeited) {
-        Employee employee = request.getEmployee();
-        String typeName = request.getLeaveType().getName();
-        String period = request.getStartDate().equals(request.getEndDate())
-                ? request.getStartDate().toString()
-                : request.getStartDate() + " ~ " + request.getEndDate();
-        notificationService.notify(employee.getId(), "LEAVE_FORFEITED", "잔여 연차 소멸 안내",
-                typeName + "(" + period + ") 승인으로 남은 연차 " + plain(forfeited) + "일이 소멸되었습니다.",
-                "/my-leaves");
-        eventPublisher.publishEvent(new AccountMailEvents.LeaveForfeited(
-                employee.getEmail(), employee.getName(), typeName, plain(forfeited), period));
     }
 
     private static String plain(BigDecimal value) {

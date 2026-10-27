@@ -231,7 +231,7 @@ class AutoApprovalConcurrencyIntegrationTest {
 
     // 팀원이 DAY 하루 오전 반차로 생일 반차를 신청한다(부서 설정으로 자동 승인 대상)
     private static void 신청(LocalDate day) {
-        service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null, null,
+        service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null,
                 birthday.getId(), HalfDayPart.AM));
     }
 

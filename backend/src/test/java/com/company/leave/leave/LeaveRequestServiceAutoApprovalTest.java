@@ -483,7 +483,7 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // when: 05-04, 05-07 두 묶음 신청
         List<LeaveRequestDtos.Response> created = service.createMany(파트원.getId(), new LeaveRequestDtos.CreateMany(
-                1L, List.of(new DateSpan(TUE, TUE), new DateSpan(FRI, FRI)), "가족 여행", null, null, null, null));
+                1L, List.of(new DateSpan(TUE, TUE), new DateSpan(FRI, FRI)), "가족 여행", null, null, null));
 
         // then: 두 건 모두 자동 승인, 2일 차감, 캘린더·감사 로그 두 건씩
         assertThat(created).hasSize(2).allSatisfy(r -> {
