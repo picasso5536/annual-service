@@ -33,18 +33,18 @@ import {
 
 /** 공휴일·연차 제한 막대 색(캘린더와 같음) */
 const HOLIDAY_COLOR = "#ef4444";
-/** 이미 신청한 휴가(승인·결재 대기) 색: 고르면 겹치는 날이라 회색으로 */
-const TAKEN_COLOR = "#64748b";
+/** 범례의 여러 색 점: 일정 자동 색, 기본 휴가 종류 색(종류·일정마다 색이 달라 한 색으로 나타낼 수 없다) */
+const EVENT_PALETTE = "conic-gradient(#0f766e, #c026d3, #a16207, #1e3a8a, #0f766e)";
+const LEAVE_PALETTE = "conic-gradient(#4f46e5, #22c55e, #0ea5e9, #f59e0b, #8b5cf6, #4f46e5)";
 
 /**
- * 연한 바탕 + 진한 글씨 일정(2026-10-27 사용자 시안). 바탕은 일정 색을 옅게, 글씨는 같은 색을 조금 어둡게 해 밝은 색도 읽힌다.
- * 결재 대기는 더 옅은 바탕에 점선 테두리(아직 확정 전).
+ * 일정 색: 캘린더 화면과 같은 진한 바탕 + 흰 글씨(2026-10-27 사용자 요청, 연한 색에서 되돌림).
+ * 결재 대기는 반투명 바탕에 점선 테두리(아직 확정 전, 캘린더에는 없는 것).
  */
-function tinted(color: string, pending = false): Pick<EventInput, "backgroundColor" | "borderColor" | "textColor" | "classNames"> {
+function colored(color: string, pending = false): Pick<EventInput, "backgroundColor" | "borderColor" | "classNames"> {
   return {
-    backgroundColor: `${color}${pending ? "14" : "2e"}`,
-    borderColor: pending ? color : "transparent",
-    textColor: `color-mix(in srgb, ${color} 78%, black)`,
+    backgroundColor: pending ? `${color}80` : color,
+    borderColor: color,
     classNames: pending ? ["picker-pending"] : [],
   };
 }
@@ -189,7 +189,7 @@ export default function DateRangePickerDialog({
       start: e.start,
       end: e.end,
       allDay: e.allDay,
-      ...tinted(e.source === "HOLIDAY" ? HOLIDAY_COLOR : e.colorHex),
+      ...colored(e.colorHex),
       order: e.source === "HOLIDAY" ? 0 : e.scope === "COMPANY" ? 2 : 3,
     }));
   if (employee) {
@@ -201,7 +201,7 @@ export default function DateRangePickerDialog({
         start: e.start,
         end: e.end,
         allDay: e.allDay,
-        ...tinted(TAKEN_COLOR),
+        ...colored(e.colorHex),
         order: 4,
       });
     }
@@ -214,7 +214,7 @@ export default function DateRangePickerDialog({
         start: r.startDate,
         end: addDays(r.endDate, 1),
         allDay: true,
-        ...tinted(TAKEN_COLOR, true),
+        ...colored(r.leaveTypeColor, true),
         order: 5,
       });
     }
@@ -227,7 +227,7 @@ export default function DateRangePickerDialog({
       start: b.startDate,
       end: addDays(b.endDate, 1),
       allDay: true,
-      ...tinted(HOLIDAY_COLOR),
+      ...colored(HOLIDAY_COLOR),
       order: 1,
     });
   }
@@ -248,12 +248,12 @@ export default function DateRangePickerDialog({
     : "여러 날짜를 선택할 수 있습니다. 클릭으로 추가/해제하고, Shift+클릭으로 구간 선택할 수 있습니다." +
       (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
   const selectedSet = new Set(selected);
-  // 달력에 무엇이 보이는지는 범례로(다른 사람 휴가는 보이지 않는다). 회사·팀 일정은 일정마다 색이 달라 여러 색 점
+  // 달력에 무엇이 보이는지는 범례로(다른 사람 휴가는 보이지 않는다). 일정·휴가는 저마다 색이 달라 여러 색 점
   const legend: { label: string; dot: string }[] = [
     { label: "공휴일 · 연차 제한", dot: HOLIDAY_COLOR },
-    { label: "회사·팀 일정", dot: "conic-gradient(#0f766e, #c026d3, #a16207, #1e3a8a, #0f766e)" },
+    { label: "회사·팀 일정", dot: EVENT_PALETTE },
     { label: "내 선택", dot: "hsl(var(--primary))" },
-    ...(employee ? [{ label: self ? "이미 신청한 휴가" : `${employee.name}님 휴가`, dot: TAKEN_COLOR }] : []),
+    ...(employee ? [{ label: self ? "이미 신청한 휴가" : `${employee.name}님 휴가`, dot: LEAVE_PALETTE }] : []),
   ];
 
   return (
