@@ -584,6 +584,38 @@ class LeaveReportServiceTest {
         assertThat(cf.getConditionalFormattingAt(2).getRule(0).getFormula1()).isEqualTo("$K7<0");
     }
 
+    // 2026-10-27 사용자 요청: 색만 칠해 두면 뜻을 모른다. 요약 시트 아래에 색마다 견본 칸과 설명을 단다.
+    // 견본 색이 조건부 서식 색과 다르면 안내가 틀리므로 같은 값인지도 본다.
+    @Test
+    void 요약_시트_아래에_색마다_견본과_설명을_단다() throws IOException {
+        // given: 직원 한 명
+        기간(employee(1L, "김하늘", null), balance(1L, "15", "0"));
+        공휴일();
+        승인();
+
+        // when: 2024년 보고서
+        Sheet sheet = 시트(service.exportUsage(2024), 0);
+
+        // then: "* 색 안내" 줄 아래 다섯 줄, C열 견본 글자와 D열 설명
+        int top = 제목_줄(sheet, LeaveReportService.COLOR_GUIDE_TITLE);
+        assertThat(top).isGreaterThan(FIRST_ROW);
+        for (int i = 0; i < LeaveReportService.COLOR_GUIDE.length; i++) {
+            assertThat(칸(sheet, top + 1 + i, B + 1)).isEqualTo(LeaveReportService.COLOR_GUIDE[i][0]);
+            assertThat(칸(sheet, top + 1 + i, B + 2)).isEqualTo(LeaveReportService.COLOR_GUIDE[i][1]);
+        }
+        // then: 견본 색은 조건부 서식과 같다(이름 연빨강·반차 주황·시간차 보라 바탕, 예정 파랑·음수 빨강 굵은 글씨)
+        assertThat(바탕(sheet, top + 1, B + 1)).isEqualTo("FFF8DADA");
+        assertThat(바탕(sheet, top + 2, B + 1)).isEqualTo("FFFFF4E5");
+        assertThat(바탕(sheet, top + 3, B + 1)).isEqualTo("FFE6D5F7");
+        assertThat(글꼴(sheet, top + 4, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
+        assertThat(글꼴(sheet, top + 4, B + 1).getBold()).isTrue();
+        assertThat(글꼴(sheet, top + 5, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FFC62828");
+        // then: 예정 설명은 "승인됐지만 아직 쓰지 않음"과 "이미 들어가 있음"을 말한다
+        assertThat(LeaveReportService.COLOR_GUIDE[3][1]).contains("승인됐지만 아직 쓰지 않은").contains("이미 들어가 있습니다");
+        // then: 아래 경조사 표는 색 안내 뒤에 온다
+        assertThat(제목_줄(sheet, LeaveReportService.CONDOLENCE_TITLE)).isGreaterThan(top + 5);
+    }
+
     // 팀장은 아무것도 고르지 않으면 맡은 팀 전체다. 범위 밖 직원은 요약·직원 시트·아래 표 어디에도 나오면 안 된다.
     @Test
     void 팀장_범위면_아무것도_고르지_않아도_맡은_팀_사람만_나온다() throws IOException {
@@ -732,6 +764,12 @@ class LeaveReportServiceTest {
         var style = (XSSFCellStyle) sheet.getRow(row).getCell(col).getCellStyle();
         return List.of(style.getTopBorderXSSFColor().getARGBHex(), style.getBottomBorderXSSFColor().getARGBHex(),
                 style.getLeftBorderXSSFColor().getARGBHex(), style.getRightBorderXSSFColor().getARGBHex());
+    }
+
+    /** 칸의 바탕색(ARGB). */
+    private static String 바탕(Sheet sheet, int row, int col) {
+        return ((XSSFCellStyle) sheet.getRow(row).getCell(col).getCellStyle()).getFillForegroundXSSFColor()
+                .getARGBHex();
     }
 
     private static XSSFFont 글꼴(Sheet sheet, int row, int col) {
