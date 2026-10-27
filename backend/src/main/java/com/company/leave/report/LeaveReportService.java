@@ -405,6 +405,7 @@ public class LeaveReportService {
         }
         int last = r - 1;
         mergeTeams(sheet, people, first);
+        s.outline(sheet, SUMMARY_HEADER_ROW, Math.max(last, SUMMARY_HEADER_ROW), B, lastCol);
 
         // 자동 필터는 걸지 않는다: 머리줄 칸의 거르기 단추가 좁은 칸의 글씨를 가렸다(2026-10-27 사용자 요청)
         if (!people.isEmpty()) {
@@ -528,6 +529,7 @@ public class LeaveReportService {
             for (int i = 2; i < labels.length; i++) {
                 styled(row.createCell(B + i), s.text(false, false));
             }
+            s.outline(sheet, top + 1, r, B, B + labels.length - 1);
             return r;
         }
         for (int n = 0; n < requests.size(); n++, r++) {
@@ -541,6 +543,7 @@ public class LeaveReportService {
             styled(row.createCell(B + 4), s.text(band, false)).setCellValue(span(req));
             styled(row.createCell(B + 5), s.days(band, false)).setCellValue(req.getDays().doubleValue());
         }
+        s.outline(sheet, top + 1, r - 1, B, B + labels.length - 1);
         return r - 1;
     }
 
@@ -636,6 +639,13 @@ public class LeaveReportService {
         personalRuleTable(sheet, s, condolenceTop, CONDOLENCE_TITLE, p.condolences(), true);
         personalRuleTable(sheet, s, officialTop, OFFICIAL_TITLE, p.officials(), true);
         personalRuleTable(sheet, s, sickTop, SICK_TITLE, p.sick(), false);
+        // 표마다 바깥 테두리를 조금 진하게(기본 정보·요약·연차 사용 내역·경조사·공가·병가)
+        s.outline(sheet, 4, 5, B, B + 9);
+        s.outline(sheet, 7, 8, B, B + 8);
+        s.outline(sheet, usedTop + 1, usedLast, B, B + 9);
+        s.outline(sheet, condolenceTop + 1, condolenceLast, B, B + 7);
+        s.outline(sheet, officialTop + 1, officialLast, B, B + 7);
+        s.outline(sheet, sickTop + 1, sickLast, B, B + 7);
         int end = sickLast + 1;
         for (String text : PERSONAL_NOTES) {
             note(sheet, s, ++end, text);
@@ -945,6 +955,8 @@ public class LeaveReportService {
         private final XSSFWorkbook wb;
         private final Map<String, XSSFCellStyle> cache = new HashMap<>();
         private final Map<String, XSSFFont> fonts = new HashMap<>();
+        /** 표 바깥 칸용 복사본: "원래 서식 번호/바깥 변" → 서식 */
+        private final Map<String, XSSFCellStyle> edges = new HashMap<>();
 
         final CellStyle title;
         final CellStyle subtitle;
@@ -1057,6 +1069,49 @@ public class LeaveReportService {
                 }
                 return s;
             });
+        }
+
+        /**
+         * 표(머리줄부터 마지막 줄까지) 바깥 테두리를 조금 진한 선(팀 묶음 끝과 같은 색)으로 그어 표끼리 구분되게 한다
+         * (2026-10-27 사용자 요청). 바깥 칸의 서식을 그 변만 바꾼 복사본으로 갈아 끼운다(안쪽 선은 그대로).
+         */
+        void outline(Sheet sheet, int firstRow, int lastRow, int firstCol, int lastCol) {
+            for (int r = firstRow; r <= lastRow; r++) {
+                Row row = sheet.getRow(r) != null ? sheet.getRow(r) : sheet.createRow(r);
+                for (int c = firstCol; c <= lastCol; c++) {
+                    boolean top = r == firstRow;
+                    boolean bottom = r == lastRow;
+                    boolean left = c == firstCol;
+                    boolean right = c == lastCol;
+                    if (!top && !bottom && !left && !right) {
+                        continue;
+                    }
+                    Cell cell = row.getCell(c) != null ? row.getCell(c) : row.createCell(c);
+                    XSSFCellStyle base = (XSSFCellStyle) cell.getCellStyle();
+                    String key = base.getIndex() + "/" + top + bottom + left + right;
+                    cell.setCellStyle(edges.computeIfAbsent(key, k -> {
+                        XSSFCellStyle s = wb.createCellStyle();
+                        s.cloneStyleFrom(base);
+                        if (top) {
+                            s.setBorderTop(BorderStyle.THIN);
+                            s.setTopBorderColor(color(GROUP_LINE));
+                        }
+                        if (bottom) {
+                            s.setBorderBottom(BorderStyle.THIN);
+                            s.setBottomBorderColor(color(GROUP_LINE));
+                        }
+                        if (left) {
+                            s.setBorderLeft(BorderStyle.THIN);
+                            s.setLeftBorderColor(color(GROUP_LINE));
+                        }
+                        if (right) {
+                            s.setBorderRight(BorderStyle.THIN);
+                            s.setRightBorderColor(color(GROUP_LINE));
+                        }
+                        return s;
+                    }));
+                }
+            }
         }
 
         private XSSFFont font(boolean bold, int points, int rgb) {

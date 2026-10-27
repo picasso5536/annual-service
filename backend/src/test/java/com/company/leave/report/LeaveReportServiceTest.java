@@ -316,12 +316,54 @@ class LeaveReportServiceTest {
                 {sick + 1, B + 2}, {sick + 2, B + 1}, {sick + 2, B + 7}}) {
             assertThat(테두리(personal, at[0], at[1])).as("직원 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
         }
-        // then: 선 색(위·아래·왼쪽·오른쪽)은 양식 그대로: 표 줄 옅은 회색, 팀 묶음 끝 아래 진한 회색, 머리줄 아래 남색, 사용일 칸 파랑
-        assertThat(선색(summary, FIRST_ROW, B)).containsExactly("FFD5DCE6", "FFD5DCE6", "FFD5DCE6", "FFD5DCE6");
-        assertThat(선색(summary, FIRST_ROW + 1, B)).containsExactly("FFD5DCE6", "FF7F8FA6", "FFD5DCE6", "FFD5DCE6");
+        // then: 안쪽 선 색(위·아래·왼쪽·오른쪽)은 양식 그대로: 표 줄 옅은 회색, 팀 묶음 끝 아래 진한 회색, 머리줄 아래 남색,
+        // 사용일 칸 파랑
+        assertThat(선색(summary, FIRST_ROW, 3)).containsExactly("FFD5DCE6", "FFD5DCE6", "FFD5DCE6", "FFD5DCE6");
         assertThat(선색(summary, FIRST_ROW + 1, 2)).as("합친 팀 칸 아래").element(1).isEqualTo("FF7F8FA6");
-        assertThat(선색(summary, HEADER_ROW, B)).element(1).isEqualTo("FF0E1D36");
+        assertThat(선색(summary, HEADER_ROW, 3)).element(1).isEqualTo("FF0E1D36");
         assertThat(선색(summary, FIRST_ROW, FIRST_DAY_COL)).containsOnly("FF9FB8DE");
+    }
+
+    // 2026-10-27 사용자 요청: 표가 어디서 어디까지인지 구분되게 표(머리줄 ~ 마지막 줄)의 바깥 테두리만 조금 진한 선.
+    @Test
+    void 표마다_바깥_테두리는_조금_진한_선이고_안쪽은_양식_선_그대로다() throws IOException {
+        // given: 직원 두 명(같은 팀), 한 명은 7/1 연차
+        Department 개발팀 = department(1L, "개발팀", null, 0);
+        Employee 가온 = employee(1L, "가온", 개발팀);
+        Employee 나래 = employee(2L, "나래", 개발팀);
+        when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
+                new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "1")),
+                new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0"))));
+        공휴일();
+        승인(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+
+        // when: 2024년 보고서
+        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+        Sheet summary = wb.getSheetAt(0);
+        Sheet personal = wb.getSheetAt(1);
+        String 진한 = "FF7F8FA6";
+        String 옅은 = "FFD5DCE6";
+        int lastDay = FIRST_DAY_COL + 24;
+
+        // then: 요약 표 네 모서리(머리줄 위·왼쪽, 마지막 줄 아래·오른쪽)는 진한 선, 안쪽 칸은 옅은 선
+        assertThat(선색(summary, HEADER_ROW, B)).as("왼쪽 위 칸").containsExactly(진한, "FF0E1D36", 진한, 옅은);
+        assertThat(선색(summary, FIRST_ROW, B)).as("왼쪽 변").element(2).isEqualTo(진한);
+        assertThat(선색(summary, FIRST_ROW + 1, lastDay)).as("오른쪽 아래 칸").containsExactly(
+                "FF9FB8DE", 진한, "FF9FB8DE", 진한);
+        assertThat(선색(summary, FIRST_ROW, 3)).as("안쪽 칸").containsOnly(옅은);
+        // then: 아래 경조사 표(내역 없음)도 머리줄 위·마지막 줄 아래가 진한 선
+        int condolence = 제목_줄(summary, LeaveReportService.CONDOLENCE_TITLE);
+        assertThat(선색(summary, condolence + 1, B + 2)).element(0).isEqualTo(진한);
+        assertThat(선색(summary, condolence + 2, B + 5)).element(1).isEqualTo(진한);
+        assertThat(선색(summary, condolence + 2, B + 5)).element(3).isEqualTo(진한);
+        // then: 직원 시트 연차 사용 내역 표(12~13행, B~K): 머리줄 위·마지막 줄 아래·K열 오른쪽이 진한 선
+        assertThat(선색(personal, 11, B + 4)).element(0).isEqualTo(진한);
+        assertThat(선색(personal, 12, B + 4)).element(1).isEqualTo(진한);
+        assertThat(선색(personal, 12, B + 9)).element(3).isEqualTo(진한);
+        // then: 기본 정보 표(5~6행)·요약 표(8~9행) 바깥도 진한 선
+        assertThat(선색(personal, 4, B)).element(0).isEqualTo(진한);
+        assertThat(선색(personal, 5, B + 9)).element(3).isEqualTo(진한);
+        assertThat(선색(personal, 8, B + 8)).element(1).isEqualTo(진한);
     }
 
     // 부서를 체크하면 그 부서 소속만, 사용자를 체크하면 그 사람도. 하위 부서는 화면이 체크해 보낸다(여기서 펼치지 않음).
