@@ -239,7 +239,6 @@ export const leaveTypeApi = {
   create: (body: LeaveTypeInput) => unwrap<LeaveType>(api.post("/leave-types", body)),
   update: (id: number, body: LeaveTypeInput) =>
     unwrap<LeaveType>(api.put(`/leave-types/${id}`, body)),
-  remove: (id: number) => unwrap<void>(api.delete(`/leave-types/${id}`)),
 };
 
 export const leaveAdminApi = {

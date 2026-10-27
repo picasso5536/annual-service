@@ -36,7 +36,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 휴가 종류 API 인가: 목록은 누구나, 추가·수정·삭제는 인사관리자·시스템 관리자만. DB는 기동하지 않는다.
+ * 휴가 종류 API 인가: 목록은 누구나, 추가·수정은 인사관리자·시스템 관리자만. 삭제 API 는 없다(2026-10-27 사용자 결정:
+ * 지난 휴가가 종류를 가리키므로 지우지 않고 비활성화한다). DB는 기동하지 않는다.
  *
  * <p>목록은 신청 창에서 모든 직원이 써야 하고, 종류(차감 방식·단위·금지 기간 허용)는 연차 계산 규칙이라
  * 인사 담당만 바꾼다({@code @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")}).
@@ -101,36 +102,42 @@ class LeaveTypeControllerAccessTest {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 일반 직원, 팀장 순서로 로그인
             authenticate(Set.of(role));
-            // when & then: 추가·수정·삭제 모두 403
+            // when & then: 추가·수정 모두 403
             mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON).content(CREATE))
                     .andExpect(status().isForbidden());
             mvc.perform(put("/api/leave-types/3").contentType(MediaType.APPLICATION_JSON).content(UPDATE))
                     .andExpect(status().isForbidden());
-            mvc.perform(delete("/api/leave-types/3")).andExpect(status().isForbidden());
         }
         // then: 서비스는 한 번도 호출되지 않음
         verify(service, never()).create(any());
         verify(service, never()).update(anyLong(), any());
-        verify(service, never()).delete(anyLong());
     }
 
     // 인사관리자, 그리고 그보다 상위인 시스템 관리자(admin 계정)는 휴가 종류를 관리할 수 있다.
     @Test
-    void 인사관리자와_시스템_관리자는_휴가_종류를_추가_수정_삭제할_수_있다() throws Exception {
+    void 인사관리자와_시스템_관리자는_휴가_종류를_추가_수정할_수_있다() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자, 시스템 관리자 순서로 로그인
             authenticate(Set.of(role));
-            // when & then: 추가·수정·삭제 모두 200
+            // when & then: 추가·수정 모두 200
             mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON).content(CREATE))
                     .andExpect(status().isOk());
             mvc.perform(put("/api/leave-types/3").contentType(MediaType.APPLICATION_JSON).content(UPDATE))
                     .andExpect(status().isOk());
-            mvc.perform(delete("/api/leave-types/3")).andExpect(status().isOk());
         }
         // then: 두 역할 각각 한 번씩, 서비스에 3번 종류로 전달
         verify(service, times(2)).create(any());
         verify(service, times(2)).update(eq(3L), any());
-        verify(service, times(2)).delete(3L);
+    }
+
+    // 2026-10-27 사용자 결정: 휴가 종류는 지우지 않고 비활성화한다. 예전 삭제 API 는 쓴 종류를 지우려다 엉뚱한
+    // 409 로 막혔고, 안 쓴 종류는 흔적 없이 지웠다. 인사관리자가 불러도 삭제 API 가 없어야 한다.
+    @Test
+    void 휴가_종류_삭제_API는_없다() throws Exception {
+        // given: 인사관리자로 로그인
+        authenticate(Set.of(Role.HR_ADMIN));
+        // when & then: DELETE 는 지원하지 않는 방식(405)
+        mvc.perform(delete("/api/leave-types/3")).andExpect(status().isMethodNotAllowed());
     }
 
     // 커밋 baedca7: 예전 두 스위치 대신 차감 방식이 필수값이 됐다. 빠진 요청이 기본값으로 저장되면 안 된다.

@@ -100,15 +100,8 @@ public class LeaveTypeService {
         if (open > 0) {
             throw new BusinessException(ErrorCode.CONFLICT, "'" + type.getName() + "'으로 진행 중이거나 앞으로 쓸 휴가가 "
                     + open + "건 있어 " + (modeChanged ? "차감 방식" : "단위") + "을 바꿀 수 없습니다. "
-                    + "새 휴가 종류를 만들어 쓰고 이 종류는 사용 안 함으로 두세요.");
+                    + "새 휴가 종류를 만들어 쓰고 이 종류는 비활성화하세요.");
         }
-    }
-
-    @Transactional
-    public void delete(Long id) {
-        // 사용 이력이 있을 수 있으므로 비활성화 처리 권장. 물리 삭제는 참조 없을 때만.
-        LeaveType type = getEntity(id);
-        leaveTypeRepository.delete(type);
     }
 
     @Transactional(readOnly = true)

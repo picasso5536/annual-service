@@ -673,10 +673,22 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
     invalidateLeaveData(qc);
   };
 
-  const remove = useMutation({
-    mutationFn: (id: number) => leaveTypeApi.remove(id),
-    onSuccess: () => {
-      toast({ title: "삭제되었습니다.", variant: "success" });
+  // 휴가 종류는 지우지 않고 비활성화 / 활성화한다(2026-10-27 사용자 결정: 지난 휴가가 그 종류를 가리킨다)
+  const setActive = useMutation({
+    mutationFn: ({ t, active }: { t: LeaveType; active: boolean }) =>
+      leaveTypeApi.update(t.id, {
+        name: t.name,
+        deductDays: t.deductDays,
+        paid: t.paid,
+        portion: t.portion,
+        annualDeductionMode: t.annualDeductionMode,
+        hiddenFromCoworkers: t.hiddenFromCoworkers,
+        colorHex: t.colorHex,
+        sortOrder: t.sortOrder,
+        active,
+      }),
+    onSuccess: (_, { active }) => {
+      toast({ title: active ? "활성화했습니다." : "비활성화했습니다.", variant: "success" });
       invalidate();
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
@@ -726,7 +738,7 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
                   <TableCell>{t.hiddenFromCoworkers ? "종류 숨김" : "-"}</TableCell>
                   <TableCell>
                     <Badge variant={t.active ? "success" : "outline"}>
-                      {t.active ? "사용" : "미사용"}
+                      {t.active ? "활성" : "비활성"}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -735,19 +747,22 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
                         수정
                       </Button>
                       <Button
-                        size="icon"
+                        size="sm"
                         variant="ghost"
-                        aria-label={`${t.name} 삭제`}
+                        disabled={setActive.isPending}
                         onClick={async () => {
-                          const ok = await confirm({
-                            title: `'${t.name}' 휴가 종류를 삭제할까요?`,
-                            confirmText: "삭제",
-                            destructive: true,
-                          });
-                          if (ok) remove.mutate(t.id);
+                          if (t.active) {
+                            const ok = await confirm({
+                              title: `'${t.name}' 휴가 종류를 비활성화할까요?`,
+                              description: "새로 신청·등록할 때 고를 수 없게 됩니다. 이미 낸 휴가와 기록은 그대로 남고, 언제든 다시 활성화할 수 있습니다.",
+                              confirmText: "비활성화",
+                            });
+                            if (!ok) return;
+                          }
+                          setActive.mutate({ t, active: !t.active });
                         }}
                       >
-                        <Trash2 className="h-4 w-4 text-destructive" />
+                        {t.active ? "비활성화" : "활성화"}
                       </Button>
                     </div>
                   </TableCell>
@@ -893,7 +908,7 @@ function LeaveTypeDialog({
             onChange={(v) => set("hiddenFromCoworkers", v)}
           />
           {isEdit && (
-            <ToggleRow label="사용" checked={form.active ?? true} onChange={(v) => set("active", v)} />
+            <ToggleRow label="활성화" checked={form.active ?? true} onChange={(v) => set("active", v)} />
           )}
         </div>
         <DialogFooter>

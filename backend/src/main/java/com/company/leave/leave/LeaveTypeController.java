@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,13 +47,5 @@ public class LeaveTypeController {
     public ApiResponse<LeaveTypeDtos.Response> update(
             @PathVariable Long id, @Valid @RequestBody LeaveTypeDtos.Update req) {
         return ApiResponse.ok(leaveTypeService.update(id, req));
-    }
-
-    @Operation(summary = "휴가 종류 삭제")
-    @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
-    @DeleteMapping("/{id}")
-    public ApiResponse<Void> delete(@PathVariable Long id) {
-        leaveTypeService.delete(id);
-        return ApiResponse.ok();
     }
 }

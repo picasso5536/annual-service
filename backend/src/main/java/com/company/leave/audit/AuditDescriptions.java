@@ -73,6 +73,7 @@ final class AuditDescriptions {
         put("POST", "/api/leave-requests/{id}/cancel/reject", "휴가 취소 요청 반려");
         put("POST", "/api/leave-types", "휴가 종류 추가");
         put("PUT", "/api/leave-types/{id}", "휴가 종류 수정");
+        // 삭제 API 는 2026-10-27 없앴다(비활성화로 대신). 예전 이벤트 로그를 읽을 수 있게 남겨 둔다
         put("DELETE", "/api/leave-types/{id}", "휴가 종류 삭제");
         put("POST", "/api/notifications/read-all", "알림 모두 읽음");
         put("PUT", "/api/policy", "연차 정책 저장");
