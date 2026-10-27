@@ -443,7 +443,7 @@ export function LeaveRequestDialog({ onClose, onSaved }: {
       </DialogContent>
       {picking && (
         <DateRangePickerDialog
-          title={isPartial ? "신청할 날짜 고르기" : "신청할 날짜 고르기 (여러 날 가능)"}
+          title="신청할 날짜 선택"
           initialDates={isPartial ? dates.slice(0, 1) : dates}
           single={isPartial}
           workdayOnly

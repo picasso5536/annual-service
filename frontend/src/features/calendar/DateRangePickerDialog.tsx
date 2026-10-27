@@ -5,6 +5,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import type { DatesSetArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import { useQuery } from "@tanstack/react-query";
+import { RotateCcw } from "lucide-react";
 import { calendarApi } from "@/api/calendar";
 import { leaveApi } from "@/api/leave";
 import { policyRulesApi } from "@/api/policy";
@@ -32,6 +33,30 @@ import {
 
 /** 공휴일·연차 제한 막대 색(캘린더와 같음) */
 const HOLIDAY_COLOR = "#ef4444";
+/** 이미 신청한 휴가(승인·결재 대기) 색: 고르면 겹치는 날이라 회색으로 */
+const TAKEN_COLOR = "#64748b";
+
+/**
+ * 연한 바탕 + 진한 글씨 일정(2026-10-27 사용자 시안). 바탕은 일정 색을 옅게, 글씨는 같은 색을 조금 어둡게 해 밝은 색도 읽힌다.
+ * 결재 대기는 더 옅은 바탕에 점선 테두리(아직 확정 전).
+ */
+function tinted(color: string, pending = false): Pick<EventInput, "backgroundColor" | "borderColor" | "textColor" | "classNames"> {
+  return {
+    backgroundColor: `${color}${pending ? "14" : "2e"}`,
+    borderColor: pending ? color : "transparent",
+    textColor: `color-mix(in srgb, ${color} 78%, black)`,
+    classNames: pending ? ["picker-pending"] : [],
+  };
+}
+
+/**
+ * 달력 높이: 창(화면의 90%)에서 제목·범례·아래 단추 줄(약 290px)을 뺀 만큼. 창이 낮은 노트북에서도 단추까지 한 화면에
+ * 보이게 하고, 큰 화면에서는 640px 에서 멈춘다(1080p 화면에서 시안과 같은 비율). 520px 아래로는 줄이지 않는다:
+ * 더 낮으면 칸마다 일정이 "더보기"로 접혀 버려, 낮은 노트북 화면에서는 창을 조금 내려 보는 편이 낫다
+ */
+function pickerHeight() {
+  return Math.max(520, Math.min(640, Math.round(window.innerHeight * 0.9) - 290));
+}
 
 /**
  * 일정만 보이는 달력에서 날짜를 고르는 창(블랙아웃 등록·휴가 직접 등록·내 휴가 신청).
@@ -72,6 +97,7 @@ export default function DateRangePickerDialog({
   onClose: () => void;
 }) {
   const { toast } = useToast();
+  const [height] = useState(pickerHeight);
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [selected, setSelected] = useState<string[]>(() => [...new Set(initialDates)].sort());
 
@@ -135,6 +161,11 @@ export default function DateRangePickerDialog({
     pickDate(modified.date, modified.range);
   };
 
+  const reset = () => {
+    anchor.current = null;
+    setSelected([]);
+  };
+
   const pick = () => {
     if (oneSpan && spans.length > 1) {
       toast({ title: "이어진 기간 하나만 고를 수 있습니다.", variant: "destructive" });
@@ -158,8 +189,7 @@ export default function DateRangePickerDialog({
       start: e.start,
       end: e.end,
       allDay: e.allDay,
-      backgroundColor: e.colorHex,
-      borderColor: e.colorHex,
+      ...tinted(e.source === "HOLIDAY" ? HOLIDAY_COLOR : e.colorHex),
       order: e.source === "HOLIDAY" ? 0 : e.scope === "COMPANY" ? 2 : 3,
     }));
   if (employee) {
@@ -171,8 +201,7 @@ export default function DateRangePickerDialog({
         start: e.start,
         end: e.end,
         allDay: e.allDay,
-        backgroundColor: e.colorHex,
-        borderColor: e.colorHex,
+        ...tinted(TAKEN_COLOR),
         order: 4,
       });
     }
@@ -185,8 +214,7 @@ export default function DateRangePickerDialog({
         start: r.startDate,
         end: addDays(r.endDate, 1),
         allDay: true,
-        backgroundColor: `${r.leaveTypeColor}80`,
-        borderColor: r.leaveTypeColor,
+        ...tinted(TAKEN_COLOR, true),
         order: 5,
       });
     }
@@ -199,8 +227,7 @@ export default function DateRangePickerDialog({
       start: b.startDate,
       end: addDays(b.endDate, 1),
       allDay: true,
-      backgroundColor: HOLIDAY_COLOR,
-      borderColor: HOLIDAY_COLOR,
+      ...tinted(HOLIDAY_COLOR),
       order: 1,
     });
   }
@@ -217,38 +244,58 @@ export default function DateRangePickerDialog({
   });
 
   const hint = single
-    ? "날짜 하나를 누르세요."
-    : "날짜를 누를 때마다 넣고 뺍니다. Shift+클릭은 앞서 누른 날부터 그 날까지 한 번에 고릅니다." + (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
+    ? "날짜 하나를 선택하세요."
+    : "여러 날짜를 선택할 수 있습니다. 클릭으로 추가/해제하고, Shift+클릭으로 구간 선택할 수 있습니다." +
+      (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
+  const selectedSet = new Set(selected);
+  // 달력에 무엇이 보이는지는 범례로(다른 사람 휴가는 보이지 않는다). 회사·팀 일정은 일정마다 색이 달라 여러 색 점
+  const legend: { label: string; dot: string }[] = [
+    { label: "공휴일 · 연차 제한", dot: HOLIDAY_COLOR },
+    { label: "회사·팀 일정", dot: "conic-gradient(#0f766e, #c026d3, #a16207, #1e3a8a, #0f766e)" },
+    { label: "내 선택", dot: "hsl(var(--primary))" },
+    ...(employee ? [{ label: self ? "이미 신청한 휴가" : `${employee.name}님 휴가`, dot: TAKEN_COLOR }] : []),
+  ];
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {self
-              ? "공휴일과 회사·팀 일정, 내 휴가(결재 대기 포함)가 보입니다."
-              : employee
-                ? `공휴일과 회사·팀 일정, ${employee.name}님의 휴가가 보입니다.`
-                : "공휴일과 회사·팀 일정만 보입니다."}{" "}
-            {hint}
-          </DialogDescription>
+      <DialogContent className="max-w-6xl gap-5 p-6 sm:p-8">
+        <DialogHeader className="space-y-2">
+          <DialogTitle className="text-2xl font-bold">{title}</DialogTitle>
+          <DialogDescription className="text-base">{hint}</DialogDescription>
         </DialogHeader>
+        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="범례">
+          {legend.map((l) => (
+            <li key={l.label} className="flex items-center gap-2">
+              <span className="h-3.5 w-3.5 rounded-full" style={{ background: l.dot }} aria-hidden />
+              {l.label}
+            </li>
+          ))}
+        </ul>
         {/* Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택하지 않게 */}
-        <div onMouseDown={(e) => e.shiftKey && e.preventDefault()} onClickCapture={onClickCapture}>
+        <div
+          className="date-picker-board rounded-xl border p-2 sm:p-3"
+          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+          onClickCapture={onClickCapture}
+        >
           <FullCalendar
             plugins={[dayGridPlugin, interactionPlugin]}
             initialView="dayGridMonth"
             initialDate={selected[0] ?? todayString()}
             locale="ko"
-            height={560}
+            height={height}
             fixedWeekCount
-            headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
+            // 이전·다음·오늘을 떨어진 단추로(쉼표로 묶으면 붙은 단추 하나가 된다)
+            headerToolbar={{ left: "prev next today", center: "title", right: "" }}
             buttonText={{ today: "오늘" }}
             events={calendarEvents}
+            // 시각이 있는 일정도 점 대신 둥근 막대로(시안: 모든 일정이 같은 모양)
+            eventDisplay="block"
             datesSet={onDatesSet}
             dateClick={onDateClick}
-            dayCellClassNames={(arg) => (holidays.has(localDateString(arg.date)) ? ["fc-holiday"] : [])}
+            dayCellClassNames={(arg) => {
+              const date = localDateString(arg.date);
+              return [...(holidays.has(date) ? ["fc-holiday"] : []), ...(selectedSet.has(date) ? ["picker-selected"] : [])];
+            }}
             // 작은 달력이라 칸 높이에 맞춰 접는다(줄 수로 자르면 일정 많은 주만 높아진다)
             dayMaxEvents
             eventOrder="order,start,-duration,title"
@@ -256,16 +303,22 @@ export default function DateRangePickerDialog({
           />
         </div>
         <DialogFooter className="items-center sm:justify-between">
-          <p className="text-sm font-medium">
-            {spans.length > 0 ? formatSpans(spans) : "고른 날짜 없음"}
-            {spans.length > 1 && <span className="ml-2 text-xs text-muted-foreground">({spans.length}건)</span>}
-          </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+            <Button variant="ghost" className="h-11 gap-2 px-3 text-base" disabled={selected.length === 0} onClick={reset}>
+              <RotateCcw className="h-4 w-4" />
+              선택 초기화
+            </Button>
+            <p className="text-sm font-medium">
+              {spans.length > 0 ? formatSpans(spans) : "고른 날짜 없음"}
+              {spans.length > 1 && <span className="ml-2 text-xs text-muted-foreground">({spans.length}건)</span>}
+            </p>
+          </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" className="h-11 px-6 text-base" onClick={onClose}>
               취소
             </Button>
-            <Button disabled={selected.length === 0} onClick={pick}>
-              이 날짜로
+            <Button className="h-11 px-6 text-base" disabled={selected.length === 0} onClick={pick}>
+              이 날짜로 선택
             </Button>
           </div>
         </DialogFooter>

@@ -437,7 +437,7 @@ export default function LeaveRegisterDialog({ onClose }: { onClose: () => void }
       </DialogContent>
       {picking && (
         <DateRangePickerDialog
-          title={form.isPartial ? "등록할 날짜 고르기" : "등록할 날짜 고르기 (여러 날 가능)"}
+          title="등록할 날짜 선택"
           initialDates={form.isPartial ? dates.slice(0, 1) : dates}
           single={form.isPartial}
           workdayOnly
