@@ -110,8 +110,8 @@ class AnnouncementMailTest {
                 인사, ALL, BASE).content().html();
 
         // then: 제목 줄·이스케이프된 이름·캘린더 버튼 링크가 있다
-        assertThat(html).contains(">연차 사용 금지 기간 추가 안내</h1>").contains("결산 &lt;주간&gt;")
-                .contains(">캘린더 보기</a>");
+        assertThat(html).contains(">연차 사용 금지 기간 추가</h1>").contains("결산 &lt;주간&gt;")
+                .contains(">캘린더 보기 &nbsp;›</a>");
     }
 
     // AnnouncementMailServiceTest 와 같은 규칙을, 보내는 주소에 표시 이름("연차관리 <…>")이 붙은 설정으로 확인한다. 받는 사람 칸에는 주소만 들어가야 한다

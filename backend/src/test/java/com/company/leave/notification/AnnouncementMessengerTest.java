@@ -118,7 +118,7 @@ class AnnouncementMessengerTest {
         AnnouncementMail mail = 보낸_메일();
         assertThat(mail.bcc()).containsExactly("qa1@company.com", "dev1@company.com");
         assertThat(mail.text()).contains("수신자: 재직 중인 전 직원").contains("처리자: 직원1 (인사관리자)");
-        assertThat(mail.html()).contains(">연차 사용 금지 기간 추가 안내</h1>");
+        assertThat(mail.html()).contains(">연차 사용 금지 기간 추가</h1>");
     }
 
     // 다른 부서 직원에게 상관없는 일정 알림이 쏟아지면 안 된다. 메일 주소가 없는 직원도 앱 알림은 받아야 한다
