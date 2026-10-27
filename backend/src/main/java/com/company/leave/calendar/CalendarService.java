@@ -18,6 +18,8 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveRequestService;
+import com.company.leave.leave.domain.LeaveType;
+import com.company.leave.leave.repository.LeaveTypeRepository;
 import com.company.leave.mail.AnnouncementMailTemplates.Change;
 import com.company.leave.notification.AnnouncementMessenger;
 import com.company.leave.notification.AnnouncementMessenger.EventView;
@@ -56,6 +58,9 @@ public class CalendarService {
     /** 참석 대상(V24). 없으면(예전 단위 테스트) 참석 대상을 저장·조회하지 않는다 */
     private final CalendarEventAttendeeRepository attendeeRepository;
 
+    /** 일정 자동 색에서 피할 휴가 종류 색. 없으면(단위 테스트) 피하지 않는다 */
+    private final LeaveTypeRepository leaveTypeRepository;
+
     public CalendarService(CalendarEventRepository eventRepository,
                            HolidayRepository holidayRepository,
                            DepartmentRepository departmentRepository,
@@ -75,7 +80,6 @@ public class CalendarService {
                 employeeRepository, null);
     }
 
-    @Autowired
     public CalendarService(CalendarEventRepository eventRepository,
                            HolidayRepository holidayRepository,
                            DepartmentRepository departmentRepository,
@@ -83,6 +87,20 @@ public class CalendarService {
                            AnnouncementMessenger announcementMessenger,
                            EmployeeRepository employeeRepository,
                            CalendarEventAttendeeRepository attendeeRepository) {
+        this(eventRepository, holidayRepository, departmentRepository, leaveRequestService, announcementMessenger,
+                employeeRepository, attendeeRepository, null);
+    }
+
+    @Autowired
+    public CalendarService(CalendarEventRepository eventRepository,
+                           HolidayRepository holidayRepository,
+                           DepartmentRepository departmentRepository,
+                           LeaveRequestService leaveRequestService,
+                           AnnouncementMessenger announcementMessenger,
+                           EmployeeRepository employeeRepository,
+                           CalendarEventAttendeeRepository attendeeRepository,
+                           LeaveTypeRepository leaveTypeRepository) {
+        this.leaveTypeRepository = leaveTypeRepository;
         this.eventRepository = eventRepository;
         this.holidayRepository = holidayRepository;
         this.departmentRepository = departmentRepository;
@@ -654,21 +672,56 @@ public class CalendarService {
     static final String DEFAULT_COLOR = "#4f46e5";
 
     /** 자동으로 고르는 일정 색(공휴일 빨강과 겹치지 않는 진한 색). 앞에 있을수록 먼저 쓴다 */
+    /**
+     * 일정 자동 색 후보. 기본 휴가 종류 색(남색·초록·하늘·주황·빨강·보라)과 멀리 떨어진 진한 색들이다
+     * (2026-10-27 사용자 요청: 예전 목록은 연차와 같은 #4f46e5 를 첫 색으로 써서 휴가 막대와 헷갈렸다).
+     */
     static final List<String> EVENT_COLORS = List.of(
-            "#4f46e5", "#0891b2", "#059669", "#d97706", "#db2777",
-            "#7c3aed", "#2563eb", "#65a30d", "#ea580c", "#0d9488");
+            "#0f766e", "#c026d3", "#a16207", "#1e3a8a", "#be123c", "#65a30d", "#475569", "#78350f");
+
+    /** 휴가 종류 색과 이보다 가까우면(redmean 색 거리) 비슷해 보인다고 보고 일정 색으로 쓰지 않는다 */
+    static final double MIN_COLOR_DISTANCE = 120;
 
     /**
-     * 새 일정 색: 같은 기간에 걸친 다른 등록 일정이 가장 적게 쓴 색(같으면 목록 앞쪽). 달력에서 나란히 놓인 일정끼리
-     * 색이 겹치지 않게 한다(2026-10-26 사용자 요청: 색상 칸을 없애고 자동).
+     * 새 일정 색: 사용 중인 휴가 종류 색과 비슷한 색은 빼고(인사관리자가 종류 색을 바꿔도 따라간다, 다 빠지면 전체 후보),
+     * 같은 기간에 걸친 다른 등록 일정이 가장 적게 쓴 색(같으면 목록 앞쪽). 달력에서 나란히 놓인 일정끼리, 그리고 휴가
+     * 막대와 색이 겹치지 않게 한다(2026-10-26 사용자 요청: 색상 칸을 없애고 자동, 2026-10-27: 휴가 종류와 안 겹치게).
      */
     private String autoColor(LocalDate start, LocalDate end) {
         Map<String, Long> used = eventRepository.findBetween(start, end).stream()
                 .filter(e -> e.getSource() == CalendarEventSource.ADMIN_EVENT && e.getColorHex() != null)
                 .collect(Collectors.groupingBy(e -> e.getColorHex().toLowerCase(), Collectors.counting()));
-        return EVENT_COLORS.stream()
+        List<String> typeColors = leaveTypeRepository == null ? List.of()
+                : leaveTypeRepository.findByActiveTrueOrderBySortOrderAscIdAsc().stream()
+                        .map(LeaveType::getColorHex).filter(Objects::nonNull).toList();
+        List<String> apart = EVENT_COLORS.stream()
+                .filter(c -> typeColors.stream().allMatch(t -> colorDistance(c, t) >= MIN_COLOR_DISTANCE))
+                .toList();
+        return (apart.isEmpty() ? EVENT_COLORS : apart).stream()
                 .min(Comparator.comparingLong(c -> used.getOrDefault(c, 0L)))
                 .orElse(DEFAULT_COLOR);
+    }
+
+    /** 두 색(#rrggbb)의 redmean 거리: 사람 눈에 비슷해 보이는 정도를 RGB 로 어림한다. 형식이 틀리면 아주 먼 것으로 본다 */
+    static double colorDistance(String a, String b) {
+        int[] x = rgb(a);
+        int[] y = rgb(b);
+        if (x == null || y == null) {
+            return Double.MAX_VALUE;
+        }
+        double rm = (x[0] + y[0]) / 2.0;
+        int dr = x[0] - y[0];
+        int dg = x[1] - y[1];
+        int db = x[2] - y[2];
+        return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
+    }
+
+    private static int[] rgb(String hex) {
+        if (hex == null || !hex.matches("#[0-9a-fA-F]{6}")) {
+            return null;
+        }
+        return new int[] {Integer.parseInt(hex.substring(1, 3), 16), Integer.parseInt(hex.substring(3, 5), 16),
+                Integer.parseInt(hex.substring(5, 7), 16)};
     }
 
     /**

@@ -87,6 +87,9 @@ public class LeaveMessenger {
         private Collection<Employee> approvers = List.of();
         private Handler by;
         private String setting;
+        /** 인사관리자 묶음 등록(registerMany)의 건들과 등록한 사람 */
+        private final List<Registered> registered = new ArrayList<>();
+        private Employee registrar;
 
         /** 이 건이 들어갈 묶음의 첫 신청 ID. 처음 부르면 그 건이 첫 신청이다(저장해 ID 가 생긴 뒤 부른다). */
         public Long rootIdFor(LeaveRequest r) {
@@ -95,6 +98,10 @@ public class LeaveMessenger {
             }
             return rootId;
         }
+    }
+
+    /** 묶음 등록의 건 하나: 결과를 참조로 받을 담당 팀장(없으면 null)과 지난 날짜 등록인지 */
+    private record Registered(LeaveRequest request, Employee lead, boolean past) {
     }
 
     /** 신청 접수: 신청자에게 접수 안내, 결재자에게 결재 요청. */
@@ -127,6 +134,10 @@ public class LeaveMessenger {
      * (2026-10-26 M-02 피드백: 예전에는 날짜를 모아 한 통이었다).
      */
     public void sendBatch(BatchMail batch) {
+        if (!batch.registered.isEmpty()) {
+            sendRegisteredBatch(batch);
+            return;
+        }
         List<LeaveRequest> all = new ArrayList<>(batch.submitted);
         all.addAll(batch.autoApproved);
         if (all.isEmpty()) {
@@ -157,6 +168,28 @@ public class LeaveMessenger {
                         batch.by, batch.setting, firstCc);
                 firstCc = false;
             }
+        }
+    }
+
+    /**
+     * 인사관리자 묶음 등록의 메일: 날짜순으로 건마다 직원에게(담당 팀장 참조) 등록 안내, 가장 이른 날짜가 대화의 첫 메일이고
+     * 나머지는 그 답장. 참조 안내도 날짜마다 한 통이고 둘째부터 답장(직원 묶음 신청과 같다, 2026-10-27 M-08 피드백).
+     */
+    private void sendRegisteredBatch(BatchMail batch) {
+        List<Registered> items = batch.registered.stream()
+                .sorted(Comparator.comparing(i -> i.request().getStartDate())).toList();
+        List<LeaveRequest> all = items.stream().map(Registered::request).toList();
+        Handler by = handler(batch.registrar);
+        boolean first = true;
+        for (Registered i : items) {
+            LeaveRequest r = i.request();
+            Info info = info(r, batchOf(all, r), period(r), amount(r), 1);
+            mailWithLeadCc(r.getEmployee(), i.lead(), i.past()
+                    ? LeaveMailTemplates.registeredPast(info, domain(), baseUrl(), by, first)
+                    : LeaveMailTemplates.registered(info, domain(), baseUrl(), by, first));
+            ccNotice(r, info, i.past() ? CcEvent.REGISTERED : CcEvent.APPROVED, i.lead(), batch.registrar, by, null,
+                    first);
+            first = false;
         }
     }
 
@@ -289,11 +322,21 @@ public class LeaveMessenger {
      *             (2026-10-23 사용자 답변)
      */
     public void registered(LeaveRequest r, Employee hr, Employee lead, boolean past) {
+        registered(r, hr, lead, past, null);
+    }
+
+    /** @param batch 여러 날짜를 한 번에 등록하면 알림만 보내고 메일은 {@link #sendBatch} 로 미룬다 */
+    public void registered(LeaveRequest r, Employee hr, Employee lead, boolean past, BatchMail batch) {
         Handler by = handler(hr);
         notify(r.getEmployee(), "LEAVE_REGISTERED", "휴가가 등록되었습니다.",
                 summary(r) + " · " + by.title() + " 등록", "/my-leaves");
         notify(lead, "LEAVE_APPROVED_INFO", "팀원 휴가 등록",
                 r.getEmployee().getName() + "님의 " + summary(r) + " · " + by.title() + " 등록", "/calendar");
+        if (batch != null) {
+            batch.registered.add(new Registered(r, lead, past));
+            batch.registrar = hr;
+            return;
+        }
         mailWithLeadCc(r.getEmployee(), lead, past
                 ? LeaveMailTemplates.registeredPast(info(r), domain(), baseUrl(), by)
                 : LeaveMailTemplates.registered(info(r), domain(), baseUrl(), by));

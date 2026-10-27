@@ -10,6 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.calendar.domain.CalendarEvent;
+import com.company.leave.leave.domain.LeaveType;
+import com.company.leave.leave.repository.LeaveTypeRepository;
+import java.math.BigDecimal;
 import com.company.leave.calendar.domain.CalendarEventAttendee;
 import com.company.leave.calendar.domain.CalendarEventScope;
 import com.company.leave.calendar.domain.CalendarEventSource;
@@ -112,9 +115,9 @@ class CalendarServiceAttendeeScopeTest {
     // 색상 칸을 없앴으므로 같은 기간 일정끼리 색이 겹치지 않게 서버가 고른다.
     @Test
     void 색은_같은_기간_다른_일정이_덜_쓴_색으로_고른다() {
-        // given: 같은 날 첫째 색(#4f46e5) 일정이 이미 있다
+        // given: 같은 날 첫째 색 일정이 이미 있다(대문자로 저장돼 있어도 같은 색)
         CalendarEvent 기존 = 등록_일정(2L, 10L);
-        ReflectionTestUtils.setField(기존, "colorHex", "#4F46E5");
+        ReflectionTestUtils.setField(기존, "colorHex", CalendarService.EVENT_COLORS.get(0).toUpperCase());
         when(events.findBetween(DAY, DAY)).thenReturn(List.of(기존));
 
         // when: 색 없이 저장
@@ -122,6 +125,39 @@ class CalendarServiceAttendeeScopeTest {
 
         // then: 둘째 색
         assertThat(저장된_일정().getColorHex()).isEqualTo(CalendarService.EVENT_COLORS.get(1));
+    }
+
+    // 2026-10-27 사용자 요청: 일정 색이 휴가 종류 색과 겹치면 휴가 막대로 헷갈린다. 종류 색과 비슷한 후보는 건너뛴다.
+    @Test
+    void 자동_색은_사용_중인_휴가_종류_색과_비슷한_색을_건너뛴다() {
+        // given: 사용 중인 휴가 종류가 첫째 후보 색과 거의 같은 색(#0f766f)
+        LeaveTypeRepository types = org.mockito.Mockito.mock(LeaveTypeRepository.class);
+        LeaveType 비슷한_종류 = new LeaveType("TEAL", "청록 휴가", BigDecimal.ONE, true, false, true, "#0f766f", 9);
+        when(types.findByActiveTrueOrderBySortOrderAscIdAsc()).thenReturn(List.of(비슷한_종류));
+        service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees,
+                attendees, types);
+        when(events.findBetween(DAY, DAY)).thenReturn(List.of());
+
+        // when: 같은 날 다른 일정 없이 색 없이 저장
+        service.create(일정(사람(21L)), hr);
+
+        // then: 첫째 후보는 건너뛰고 둘째 후보
+        assertThat(저장된_일정().getColorHex()).isEqualTo(CalendarService.EVENT_COLORS.get(1));
+    }
+
+    // 기본 휴가 종류 색(남색·초록·청록·하늘·주황·빨강·보라)과 후보 색이 모두 충분히 떨어져 있어야 기본 설치에서 하나도 빠지지 않는다.
+    @Test
+    void 일정_색_후보는_기본_휴가_종류_색과_모두_멀다() {
+        // given: 기본 휴가 종류 색
+        List<String> 기본_종류_색 = List.of("#4f46e5", "#22c55e", "#06b6d4", "#0ea5e9", "#f59e0b", "#ef4444", "#8b5cf6");
+
+        // when & then: 모든 후보가 모든 종류 색과 기준 거리 이상
+        for (String c : CalendarService.EVENT_COLORS) {
+            for (String t : 기본_종류_색) {
+                assertThat(CalendarService.colorDistance(c, t)).as(c + " vs " + t)
+                        .isGreaterThanOrEqualTo(CalendarService.MIN_COLOR_DISTANCE);
+            }
+        }
     }
 
     // 수정할 때 색을 보내지 않으면 원래 색 그대로다(다른 일정이 생겼다고 색이 바뀌면 헷갈린다).

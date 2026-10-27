@@ -217,6 +217,12 @@ public class LeaveRequestService {
      */
     @Transactional
     public LeaveRequestDtos.Response register(Long registrarId, LeaveRequestDtos.Register req) {
+        return register(registrarId, req, null);
+    }
+
+    /** @param batch 여러 날짜를 한 번에 등록하면 그 묶음(메일은 모았다가 {@link LeaveMessenger#sendBatch}), 아니면 null */
+    private LeaveRequestDtos.Response register(Long registrarId, LeaveRequestDtos.Register req,
+                                               LeaveMessenger.BatchMail batch) {
         Employee registrar = employeeService.getEntity(registrarId);
         if (!isHrApprover(registrar)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "휴가 강제 등록은 인사관리자만 할 수 있습니다.");
@@ -247,6 +253,9 @@ public class LeaveRequestService {
         request.markHalfDay(plan.halfDay());
         markTime(request, plan);
         requestRepository.save(request);
+        if (batch != null) {
+            request.joinBatch(batch.rootIdFor(request));
+        }
 
         LeaveCharges.charge(balanceService, request);
         if (plan.forfeit().signum() > 0) {
@@ -257,7 +266,7 @@ public class LeaveRequestService {
         createCalendarEvent(request);
         // 지난 날짜 등록(시작일이 오늘 이전)이면 승인 안내 대신 등록 전용 메일(2026-10-23 사용자 답변)
         messenger.registered(request, registrar, informedLead(request, registrar),
-                request.getStartDate().isBefore(LocalDate.now(clock)));
+                request.getStartDate().isBefore(LocalDate.now(clock)), batch);
         if (plan.forfeit().signum() > 0) {
             notifyForfeited(request, plan.forfeit());
         }
@@ -597,17 +606,25 @@ public class LeaveRequestService {
         return created;
     }
 
-    /** 휴가 강제 등록을 여러 묶음으로. 묶음마다 {@link #register}(바로 승인), 하나라도 걸리면 전부 되돌린다. */
+    /**
+     * 휴가 강제 등록을 여러 묶음으로. 묶음마다 {@link #register}(바로 승인), 하나라도 걸리면 전부 되돌린다.
+     * 묶음이 둘 이상이면 직원 묶음 신청({@link #createMany})처럼 batch_root_id 로 묶고, 등록 메일은 날짜마다 한 통이되 첫 날짜
+     * 메일에 나머지가 답장으로 붙는다(2026-10-27 사용자 결정, 2차 테스트 M-08 피드백).
+     */
     @Transactional
     public List<LeaveRequestDtos.Response> registerMany(Long registrarId, LeaveRequestDtos.RegisterMany req) {
         List<DateSpan> spans = checkSpans(req.spans(), req.leaveTypeId(), req.specialRuleId(), req.halfDayPart());
+        LeaveMessenger.BatchMail batch = spans.size() > 1 ? new LeaveMessenger.BatchMail() : null;
         List<LeaveRequestDtos.Response> created = new ArrayList<>();
         for (DateSpan span : spans) {
             try {
-                created.add(register(registrarId, req.toRegister(span)));
+                created.add(register(registrarId, req.toRegister(span), batch));
             } catch (BusinessException ex) {
                 throw span.label(ex, spans.size());
             }
+        }
+        if (batch != null) {
+            messenger.sendBatch(batch);
         }
         return created;
     }

@@ -210,6 +210,32 @@ class LeaveRequestServiceManyTest {
         verify(notificationService, times(2)).notify(eq(10L), eq("LEAVE_SUBMITTED"), any(), any(), any());
     }
 
+    // 2026-10-27 M-08 피드백: 인사관리자가 같은 직원의 떨어진 날짜를 한 번에 등록해도 직원 묶음 신청처럼 묶는다.
+    // 예전에는 묶음을 남기지 않아 날짜마다 새 메일이었고, 나중 취소 메일도 각자 대화로 흩어졌다.
+    @Test
+    void 인사관리자의_떨어진_날짜_묶음_등록도_첫_날짜_메일에_나머지를_답장으로_보내고_묶음을_남긴다() {
+        // given: 인사관리자 11번
+        Employee 인사 = Employee.builder().email("hr@company.com").passwordHash("h").name("김인사")
+                .role(Role.HR_ADMIN).build();
+        ReflectionTestUtils.setField(인사, "id", 11L);
+        lenient().when(employeeService.getEntity(11L)).thenReturn(인사);
+
+        // when: 월, 목 두 묶음을 직원 10번에게 등록
+        service.registerMany(11L, new LeaveRequestDtos.RegisterMany(10L, ANNUAL_ID, List.of(묶음(월, 월), 묶음(목, 목)),
+                null, null, null, null, null));
+
+        // then: 두 건 모두 승인 상태로 첫 등록(1000번)의 묶음
+        assertThat(requests.values()).extracting(LeaveRequest::getBatchRootId).containsExactly(1000L, 1000L);
+        assertThat(requests.values()).allMatch(r -> r.getStatus() == LeaveRequestStatus.APPROVED);
+        // then: 직원 메일은 월요일 건(첫 메일, 제목은 그 날짜)과 목요일 건(답장)
+        List<LeaveMail> mails = 휴가_메일();
+        assertThat(mails).hasSize(2);
+        assertThat(mails.get(0).subject()).endsWith(" " + 표시(월));
+        assertThat(mails.get(0).text()).contains("함께 등록한 다른 날짜는 이 메일에 답장으로");
+        assertThat(mails.get(1).subject()).startsWith("RE: ").endsWith(" " + 표시(목));
+        assertThat(mails.get(1).inReplyTo()).isEqualTo(mails.get(0).messageId());
+    }
+
     // 묶음 하나뿐이면 단건 신청과 같다: 묶음 대화를 만들지 않는다.
     @Test
     void 묶음이_하나면_묶음을_남기지_않고_평소_신청_메일을_보낸다() {

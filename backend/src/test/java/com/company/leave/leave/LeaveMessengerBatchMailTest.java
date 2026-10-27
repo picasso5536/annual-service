@@ -187,6 +187,43 @@ class LeaveMessengerBatchMailTest {
         assertThat(mails.get(3).inReplyTo()).isEqualTo(결재자_대화);
     }
 
+    // 2026-10-27 M-08 피드백: 인사관리자가 같은 직원의 여러 날짜를 한 번에 등록해도 직원 묶음 신청(M-01)처럼 묶는다.
+    // 예전에는 날짜마다 서로 다른 새 메일이라 직원 메일함에 흩어졌다.
+    @Test
+    void 인사관리자_묶음_등록은_첫_날짜_메일에_나머지가_답장으로_붙고_참조_안내도_날짜마다다() {
+        // given: 인사관리자가 두 건을 한 번에 등록(뒤 날짜를 먼저 넘겨도 날짜순으로 보낸다)
+        Employee 인사 = 직원(3L, "인사", Role.HR_ADMIN);
+        LeaveMessenger.BatchMail batch = new LeaveMessenger.BatchMail();
+        messenger.registered(둘째, 인사, 팀장, false, batch);
+        messenger.registered(첫째, 인사, 팀장, false, batch);
+        // then: 모으는 동안에는 메일을 보내지 않는다
+        assertThat(휴가_메일()).isEmpty();
+
+        // when: 묶음 메일을 보낸다
+        messenger.sendBatch(batch);
+
+        // then: 직원에게(팀장 참조) 11/3 등록 안내가 대화의 첫 메일, 11/5 는 답장이고 제목은 각자의 날짜
+        List<LeaveMail> mails = 휴가_메일();
+        assertThat(mails).hasSize(2);
+        assertThat(mails.get(0).to()).containsExactly("e1@company.com");
+        assertThat(mails.get(0).cc()).containsExactly("e2@company.com");
+        assertThat(mails.get(0).messageId()).isEqualTo(신청자_대화);
+        assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 휴가 - 신청자 연차 11/3");
+        assertThat(mails.get(0).text()).contains("함께 등록한 다른 날짜는 이 메일에 답장으로")
+                .contains("휴가 기간: 2026-11-03 (1일)");
+        assertThat(mails.get(1).messageId()).isNull();
+        assertThat(mails.get(1).inReplyTo()).isEqualTo(신청자_대화);
+        assertThat(mails.get(1).subject()).isEqualTo("RE: [연차관리] 휴가 - 신청자 연차 11/5");
+        assertThat(mails.get(1).text()).doesNotContain("함께 등록한 다른 날짜").contains("휴가 기간: 2026-11-05 (1일)");
+        // then: 참조 안내도 두 통, 둘째는 첫 안내의 답장
+        List<LeaveCcMail> cc = 참조_메일();
+        assertThat(cc).hasSize(2);
+        assertThat(cc.get(0).subject()).isEqualTo("[연차관리] 신청자님 휴가 승인 안내 (11/3)");
+        assertThat(cc.get(1).inReplyTo()).isEqualTo(cc.get(0).messageId());
+        // then: 앱 알림은 건마다 바로
+        verify(notifications, times(2)).notify(eq(1L), eq("LEAVE_REGISTERED"), any(), any(), any());
+    }
+
     // 묶음이 아닌 건(batch_root_id 없음)은 지금처럼 건마다 대화다.
     @Test
     void 묶음이_아닌_건은_건마다_대화다() {

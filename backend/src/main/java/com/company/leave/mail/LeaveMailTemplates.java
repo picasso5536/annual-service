@@ -133,10 +133,19 @@ public final class LeaveMailTemplates {
      * 담당 팀장이 참조로 함께 받을 수 있어 문장은 신청자 이름으로 쓴다(이하 결과 메일 모두 같음).
      */
     public static Mail registered(Info info, String domain, String baseUrl, Handler by) {
+        return registered(info, domain, baseUrl, by, true);
+    }
+
+    /**
+     * @param first 대화의 첫 메일이면 true. 여러 날짜를 한 번에 등록하면(info.batch()) 가장 이른 날짜만 true 이고 나머지는
+     *              그 답장이다(2026-10-27 M-08 피드백)
+     */
+    public static Mail registered(Info info, String domain, String baseUrl, Handler by, boolean first) {
         Content content = content("휴가 등록 안내",
-                List.of(by.honorific() + "이 " + info.applicantName() + "님의 휴가를 등록했습니다.", DONE),
+                withBatchNote(info, first, List.of(by.honorific() + "이 " + info.applicantName() + "님의 휴가를 등록했습니다.",
+                        DONE)),
                 by, info, List.of(), "승인 완료", MY_LEAVES, baseUrl, "/my-leaves");
-        return root(info, Thread.APPLICANT, domain, content);
+        return threadMail(info, Thread.APPLICANT, domain, content, first);
     }
 
     /**
@@ -144,11 +153,27 @@ public final class LeaveMailTemplates {
      * 결재·승인이 아닌 "등록됨"만 알린다. {@link #registered} 처럼 신청자 대화의 첫 메일이다.
      */
     public static Mail registeredPast(Info info, String domain, String baseUrl, Handler by) {
+        return registeredPast(info, domain, baseUrl, by, true);
+    }
+
+    /** @param first {@link #registered(Info, String, String, Handler, boolean)} 와 같다 */
+    public static Mail registeredPast(Info info, String domain, String baseUrl, Handler by, boolean first) {
         Content content = content("휴가 등록 안내",
-                List.of(by.honorific() + "이 " + info.applicantName() + "님의 지난 날짜 휴가를 등록했습니다.",
-                        "휴가 내역과 연차 잔여에 반영되었습니다."),
+                withBatchNote(info, first, List.of(
+                        by.honorific() + "이 " + info.applicantName() + "님의 지난 날짜 휴가를 등록했습니다.",
+                        "휴가 내역과 연차 잔여에 반영되었습니다.")),
                 "등록한 사람", by, info, List.of(), "등록 완료", MY_LEAVES, baseUrl, "/my-leaves");
-        return root(info, Thread.APPLICANT, domain, content);
+        return threadMail(info, Thread.APPLICANT, domain, content, first);
+    }
+
+    /** 묶음 등록의 첫 메일에만 "다른 날짜는 답장으로" 안내를 덧붙인다. 묶음이 아니거나 답장이면 그대로 */
+    private static List<String> withBatchNote(Info info, boolean first, List<String> intro) {
+        if (info.batch() == null || !first) {
+            return intro;
+        }
+        List<String> lines = new ArrayList<>(intro);
+        lines.add("함께 등록한 다른 날짜는 이 메일에 답장으로 한 건씩 안내됩니다.");
+        return lines;
     }
 
     /** 자가 승인도 같은 문장이다(누가 승인했는지는 표의 처리자 줄에 남는다). */

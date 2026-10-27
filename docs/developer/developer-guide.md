@@ -631,7 +631,8 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - 신청 메일은 `LeaveMessenger.BatchMail` 에 모았다가 묶음을 다 저장한 뒤(묶음 첫 신청 ID 가 정해진 뒤) 날짜순으로 건마다 보낸다. 가장 이른 날짜 메일이 묶음 ID 를 쓰는 첫 메일, 나머지는 그 답장이고 표에는 그 건의 기간만 나온다(2026-10-26 사용자 결정: 하나씩 신청할 때처럼 앞 메일에 답장으로. 그 전에는 묶음 한 통에 날짜·건수·합계 줄). 앱 알림은 건마다 바로 보낸다.
   - 자동 승인 묶음은 승인 메일·자동 승인 안내도 같은 방식(첫 날짜가 첫 메일, 나머지는 답장)이다. 참조 안내도 자동 승인된 건마다 한 통이고 가장 이른 날짜 안내가 `<leave-batch-….cc@도메인>` 첫 메일, 나머지는 그 답장이다(`LeaveMailTemplates.ccThreaded`, `LeaveCcMail.messageId/inReplyTo`. 2026-10-26 전에는 날짜·건수·합계를 담은 한 통). 일부만 승인 검사에 걸리면 날짜순으로 접수 메일과 승인 메일이 섞여 가고 첫 통만 첫 메일이다.
   - 그 뒤 건마다의 메일(승인·반려·철회·취소 요청·취소 결과·강제 취소·금지 기간 처리)은 `batch_root_id` 로 묶음의 첫 건을 읽어 같은 ID 로 답장한다. 제목·표에는 그 건의 날짜만 나온다. 나중에 따로 승인한 건의 참조 안내는 대화 없는 한 통이다.
-  - 묶음이 하나뿐인 `createMany`, 단건 신청, 인사관리자 등록(`registerMany` 포함)은 건마다 대화다.
+  - 인사관리자 `registerMany` 도 묶음이 둘 이상이면 같은 방식이다(2026-10-27 M-08 피드백): `register(…, batch)` 가 `joinBatch`, `LeaveMessenger.registered(…, batch)` 는 알림만 보내고 모았다가 `sendBatch` → `sendRegisteredBatch` 가 날짜순으로 등록 안내(`registered`/`registeredPast` 의 `first`)와 참조 안내(`ccThreaded`)를 첫 메일 + 답장으로 보낸다.
+  - 묶음이 하나뿐인 `createMany`·`registerMany`, 단건 신청·등록은 건마다 대화다.
 - **지난 날짜 등록(2026-10-23 사용자 답변)**: 인사관리자 직접 등록의 시작일이 오늘(`Clock`) 이전이면 승인 안내 대신 등록 전용 메일(`registeredPast`: 등록한 사람 줄, 처리 상태 "등록 완료")을 보내고, 참조 안내도 "휴가 등록 안내"로 쓴다. 오늘 이후 등록은 지금 메일(등록 안내, 승인 완료) 그대로다.
 - 테스트: `LeaveMailTemplatesTest`, `LeaveMessengerBatchMailTest`, `LeaveRequestServiceManyTest`, `LeaveRequestServiceDateRangeTest`
 
@@ -674,7 +675,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **응답**: `EventResponse.attending`(내가 참석 대상, 화면 "개인" 탭), `attendeeDepartmentIds`(참석 대상 사람의 소속 부서 + 팀 행, 화면 "부서" 탭). 만든 사람은 `editable` 이지만 `attending` 은 아니다.
 - **권한**(`authorizeAttendees`): 인사관리자 이상은 무엇이든(비우면 전 직원). 팀장은 비울 수 없고("전체 일정은 인사관리자만…"), 팀·사람이 모두 맡은 부서(`findByLeadId` → `findSubtreeIds`) 안이어야 한다(사람은 소속 부서 중 하나). 아니면 403. 수정·삭제는 `canEdit`(COMPANY 라 만든 사람·관리자).
 - **선택지**: `GET /audience-options` 에 `attendeeDepartmentIds`(인사관리자 이상 null = 제한 없음, 팀장은 맡은 하위 트리). 고르기 창(`AudienceDialog`)이 팀·사람을 이것으로 거른다.
-- **색**(`autoColor`): 새 일정마다 `EVENT_COLORS`(10색) 중 같은 기간과 겹치는 등록 일정이 가장 적게 쓴 색(같으면 앞 색). 수정은 원래 색 유지.
+- **색**(`autoColor`): 새 일정마다 `EVENT_COLORS`(8색, 기본 휴가 종류 색과 먼 진한 색) 중 사용 중인 휴가 종류 색과 redmean 거리 `MIN_COLOR_DISTANCE`(120) 미만인 색을 빼고(다 빠지면 전체), 같은 기간과 겹치는 등록 일정이 가장 적게 쓴 색(같으면 앞 색). 2026-10-27 사용자 요청(예전 첫 색이 연차와 같은 #4f46e5). 수정은 원래 색 유지. 테스트: `CalendarServiceAttendeeScopeTest` "자동_색은…", "일정_색_후보는…".
 - **화면 흐름**: 추가 창에서 참석 대상 창의 "다음"(`AudienceField.onContinue`)은 대상을 넣고 다른 필수 칸이 다 차 있으면 바로 안내 메일 창을 연다.
 - 알고 둔 한계: 예전 부서 일정(개발 DB 1건)은 고칠 때까지 예전 규칙으로 보인다. 팀 행이 남은 예전 일정은 화면이 열 때 사람으로 펼쳐 저장한다.
 - 테스트: `CalendarServiceAttendeeScopeTest`(12건), `CalendarControllerEventNoticeAccessTest`
