@@ -37,8 +37,6 @@ import com.company.leave.report.ReportScope;
 import com.company.leave.report.ReportScopeService;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -183,8 +181,8 @@ class SystemAdminManagementAccessTest {
     void 시스템_관리자는_보고서를_내려받을_수_있다() throws Exception {
         // given: 2027년 전체(부서·사용자 선택 없음) 보고서 파일
         when(reports.exportUsage(2027, List.of(), List.of(), ReportScope.ALL)).thenReturn(new byte[] {1, 2, 3});
-        // given: 파일 이름 "연차현황표_오늘.xlsx" 를 한글이 깨지지 않게 filename*=UTF-8 로
-        String fileName = "연차현황표_" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy_MM_dd")) + ".xlsx";
+        // given: 파일 이름 "연차_사용현황_연도.xlsx"(받은 양식 이름) 를 한글이 깨지지 않게 filename*=UTF-8 로
+        String fileName = "연차_사용현황_2027.xlsx";
         // when & then: 내려받기가 200 이고 UTF-8 로 인코딩한 파일 이름이 담긴다
         mvc.perform(get("/api/reports/leave-usage/export").param("year", "2027"))
                 .andExpect(status().isOk())

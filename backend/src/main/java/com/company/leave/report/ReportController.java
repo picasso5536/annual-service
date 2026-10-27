@@ -9,7 +9,6 @@ import jakarta.validation.constraints.Min;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
@@ -28,7 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN','TEAM_LEAD')")
 public class ReportController {
 
-    private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("yyyy_MM_dd");
 
     private final LeaveReportService reportService;
     private final ReportScopeService scopeService;
@@ -50,7 +48,7 @@ public class ReportController {
                 scope.all() ? List.of() : scope.departmentIds().stream().sorted().toList()));
     }
 
-    @Operation(summary = "연차현황표 엑셀",
+    @Operation(summary = "연차 사용 현황 엑셀(연도 요약 시트 + 직원별 시트)",
             description = "부서(departmentIds)·사용자(employeeIds)를 고르면 그 대상만(둘을 합침), 아무것도 고르지 않으면 전체. "
                     + "팀장은 맡은 부서(하위 포함) 범위 안에서만, 범위 밖 부서·사용자를 보내면 403.")
     @GetMapping("/leave-usage/export")
@@ -64,12 +62,12 @@ public class ReportController {
                 departmentIds != null ? departmentIds : List.of(),
                 employeeIds != null ? employeeIds : List.of(),
                 scopeService.of(SecurityUtils.currentEmployeeId()));
-        // 파일 이름: 연차현황표_내려받은날짜.xlsx. 한글은 filename*=UTF-8 로, 한글을 못 읽는 프로그램에는 영문 이름
-        String date = LocalDate.now().format(FILE_DATE);
-        String fileName = URLEncoder.encode("연차현황표_" + date + ".xlsx", StandardCharsets.UTF_8);
+        // 파일 이름: 연차_사용현황_연도.xlsx(2026-10-27 사용자가 준 양식 이름). 한글은 filename*=UTF-8 로,
+        // 한글을 못 읽는 프로그램에는 영문 이름
+        String fileName = URLEncoder.encode("연차_사용현황_" + y + ".xlsx", StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"leave-status_" + date + ".xlsx\"; filename*=UTF-8''" + fileName)
+                        "attachment; filename=\"leave-usage_" + y + ".xlsx\"; filename*=UTF-8''" + fileName)
                 .contentType(MediaType.parseMediaType(
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(new ByteArrayResource(bytes));

@@ -29,13 +29,6 @@ import { flattenDepartments, scopedTree } from "@/lib/departmentTree";
 import { cn } from "@/lib/utils";
 import type { Department, EmployeeStatus } from "@/types";
 
-/** 내려받는 파일 이름의 날짜: 오늘 2026_10_07 */
-function todayForFileName(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}_${pad(d.getMonth() + 1)}_${pad(d.getDate())}`;
-}
-
 /** 직원 목록은 한 번에 받아 화면에서 검색한다(리포트 대상 고르기용, 퇴사자 포함). */
 const ALL_EMPLOYEES = 1000;
 /** 연도 고르기: 내년부터 2000년까지(서버가 받는 범위 2000~2100 안) */
@@ -126,7 +119,7 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
     setLoading(true);
     try {
       const url = reportApi.usageExportUrl(year, [], [...employeeIds]);
-      await downloadFile(url, `연차현황표_${todayForFileName()}.xlsx`, "리포트를 내려받지 못했습니다.");
+      await downloadFile(url, `연차_사용현황_${year}.xlsx`, "리포트를 내려받지 못했습니다.");
     } catch (e) {
       toast({ title: (e as Error).message, variant: "destructive" });
     } finally {
@@ -144,7 +137,8 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
           <div className="min-w-0">
             <h2 className="text-lg font-semibold">연차현황표</h2>
             <p className="text-sm text-muted-foreground">
-              선택한 연도의 연차현황표(부서별 직원, 부여·사용·남은 연차, 사용한 날짜)를 엑셀로 출력합니다. 부서나
+              선택한 연도의 연차 사용 현황(첫 시트에 팀별 직원의 부여·사용·남은 연차와 사용한 날짜, 경조사·공가·병가
+              표, 그 뒤에 직원마다 개인별 휴가 사용 대장 시트)을 엑셀로 출력합니다. 부서나
               사용자를 고르면 그 대상만, 아무것도 고르지 않으면 {limited ? "맡은 팀 전체" : "전체"}를 출력합니다.
             </p>
           </div>
