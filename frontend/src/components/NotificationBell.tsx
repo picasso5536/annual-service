@@ -48,12 +48,14 @@ function actionOf(n: AppNotification): { to: string; label: string; primary?: bo
   if (n.type.startsWith("BACKUP_")) return { to: "/admin/policy?tab=backup", label: "백업 확인하기" };
   switch (to) {
     case "/approvals":
+    case "/approvals?tab=award":
       return { to, label: "결재함 보기" };
     case "/my-leaves":
       return { to, label: "내 휴가 확인하기" };
     case "/my-leaves?tab=awards":
       return { to, label: "내 포상 확인하기" };
     case "/admin/awards":
+    case "/admin/awards?tab=history":
       return { to, label: "포상 관리 보기" };
     case "/calendar":
       return { to, label: "캘린더에서 보기" };

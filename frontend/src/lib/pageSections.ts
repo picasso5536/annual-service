@@ -26,20 +26,25 @@ export const MY_LEAVES_TABS: PageSection[] = [
   { value: "awards", label: "포상" },
 ];
 
-/** 포상 관리(/admin/awards?tab=) */
+/** 포상 관리(/admin/awards?tab=). 포상 신청 결재는 결재함 › 포상 결재 탭(2026-10-27 사용자 결정) */
 export const AWARD_TABS: PageSection[] = [
-  { value: "pending", label: "결재 대기" },
   { value: "grant", label: "지급" },
   { value: "history", label: "기록 · 회수" },
   // 시스템 설정 › 포상 탭과 같은 카드(두 곳 모두, 2026-10-26 사용자 결정)
   { value: "items", label: "포상 항목" },
 ];
 
-/** 결재함(/approvals?tab=) */
+/** 결재함(/approvals?tab=). "포상 결재"는 인사관리자·시스템 관리자에게만(approvalTabs) */
 export const APPROVAL_TABS: PageSection[] = [
   { value: "pending", label: "결재 대기" },
+  { value: "award", label: "포상 결재" },
   { value: "list", label: "휴가 목록" },
 ];
+
+/** 결재함 탭: 포상을 결재하는 인사관리자·시스템 관리자(manager)만 "포상 결재"가 있다(팀장은 포상을 결재하지 않음, 2026-10-23) */
+export function approvalTabs(manager: boolean): PageSection[] {
+  return manager ? APPROVAL_TABS : APPROVAL_TABS.filter((t) => t.value !== "award");
+}
 
 /** 팀(/team?tab=) */
 export const TEAM_TABS: PageSection[] = [

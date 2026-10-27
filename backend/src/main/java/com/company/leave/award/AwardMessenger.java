@@ -49,7 +49,7 @@ public class AwardMessenger {
         AwardMailTemplates.Mail mail = AwardMailTemplates.requested(info(a), baseUrl());
         for (Employee hr : hrs) {
             notificationService.notify(hr.getId(), REQUESTED, "포상 신청 결재 요청",
-                    a.getEmployee().getName() + " - " + summary(a), AwardMailTemplates.MANAGE_PATH);
+                    a.getEmployee().getName() + " - " + summary(a), AwardMailTemplates.APPROVALS_PATH);
             send(hr, mail);
         }
     }
@@ -58,7 +58,7 @@ public class AwardMessenger {
     public void withdrawn(LeaveAward a, Collection<Employee> hrs) {
         for (Employee hr : hrs) {
             notificationService.notify(hr.getId(), WITHDRAWN, "포상 신청 철회",
-                    a.getEmployee().getName() + " - " + summary(a) + " · 신청자가 철회함", AwardMailTemplates.MANAGE_PATH);
+                    a.getEmployee().getName() + " - " + summary(a) + " · 신청자가 철회함", AwardMailTemplates.APPROVALS_PATH);
         }
     }
 
@@ -77,7 +77,7 @@ public class AwardMessenger {
         send(a.getEmployee(), AwardMailTemplates.autoApproved(info(a), baseUrl(), expiry));
         for (Employee hr : hrs) {
             notificationService.notify(hr.getId(), APPROVED_INFO, "포상 자동 승인",
-                    a.getEmployee().getName() + " - " + summary(a) + " · 자동 승인", AwardMailTemplates.MANAGE_PATH);
+                    a.getEmployee().getName() + " - " + summary(a) + " · 자동 승인", AwardMailTemplates.HISTORY_PATH);
         }
     }
 
