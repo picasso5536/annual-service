@@ -8,6 +8,7 @@ import com.company.leave.mail.AwardMailTemplates;
 import com.company.leave.mail.LeaveMail;
 import com.company.leave.notification.NotificationService;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Component;
  * 일반 포상 알림·메일. 신청 → 인사관리자들, 승인·반려·지급·회수 → 받는 사람(2026-10-23 사용자 결정).
  * 메일은 이벤트로 발행되어 트랜잭션 커밋 뒤 보내진다(휴가 메일과 같은 {@link LeaveMail}, 실패해도 처리에 영향 없음).
  * 알림은 모든 받는 사람에게, 메일은 이메일 주소가 있는 사람에게만 간다.
+ * 승인·지급 안내는 사용 기한과 "포상휴가가 먼저 차감된다"는 문구({@link AwardMailTemplates#notice})를 담는다
+ * (2026-10-27 사용자 요청: 기한이 하루 남아도 늘 같은 문구).
  */
 @Component
 public class AwardMessenger {
@@ -59,18 +62,19 @@ public class AwardMessenger {
         }
     }
 
-    public void approved(LeaveAward a, Employee by) {
+    /** @param expiry 사용 기한(더한 연차 기간의 마지막 날) */
+    public void approved(LeaveAward a, Employee by, LocalDate expiry) {
         String handler = LeaveMessenger.handler(by).display();
         notificationService.notify(a.getEmployee().getId(), APPROVED, "포상이 승인되었습니다.",
-                summary(a) + " · " + LeaveMessenger.handler(by).title(), AwardMailTemplates.MY_AWARDS_PATH);
-        send(a.getEmployee(), AwardMailTemplates.approved(info(a), baseUrl(), handler));
+                AwardMailTemplates.notice(days(a.getDays()), expiry), AwardMailTemplates.MY_AWARDS_PATH);
+        send(a.getEmployee(), AwardMailTemplates.approved(info(a), baseUrl(), handler, expiry));
     }
 
     /** 자동 승인: 받는 사람에게 승인 안내, 인사관리자들에게는 알림만(따로 결재할 필요 없음) */
-    public void autoApproved(LeaveAward a, Collection<Employee> hrs) {
+    public void autoApproved(LeaveAward a, Collection<Employee> hrs, LocalDate expiry) {
         notificationService.notify(a.getEmployee().getId(), APPROVED, "포상이 승인되었습니다.",
-                summary(a) + " · 자동 승인", AwardMailTemplates.MY_AWARDS_PATH);
-        send(a.getEmployee(), AwardMailTemplates.autoApproved(info(a), baseUrl()));
+                AwardMailTemplates.notice(days(a.getDays()), expiry), AwardMailTemplates.MY_AWARDS_PATH);
+        send(a.getEmployee(), AwardMailTemplates.autoApproved(info(a), baseUrl(), expiry));
         for (Employee hr : hrs) {
             notificationService.notify(hr.getId(), APPROVED_INFO, "포상 자동 승인",
                     a.getEmployee().getName() + " - " + summary(a) + " · 자동 승인", AwardMailTemplates.MANAGE_PATH);
@@ -86,10 +90,12 @@ public class AwardMessenger {
                 reason));
     }
 
-    public void granted(LeaveAward a, Employee by) {
+    /** @param expiry 사용 기한(더한 연차 기간의 마지막 날) */
+    public void granted(LeaveAward a, Employee by, LocalDate expiry) {
         notificationService.notify(a.getEmployee().getId(), GRANTED, "포상이 지급되었습니다.",
-                summary(a) + " · " + LeaveMessenger.handler(by).title(), AwardMailTemplates.MY_AWARDS_PATH);
-        send(a.getEmployee(), AwardMailTemplates.granted(info(a), baseUrl(), LeaveMessenger.handler(by).display()));
+                AwardMailTemplates.notice(days(a.getDays()), expiry), AwardMailTemplates.MY_AWARDS_PATH);
+        send(a.getEmployee(), AwardMailTemplates.granted(info(a), baseUrl(), LeaveMessenger.handler(by).display(),
+                expiry));
     }
 
     /** @param remaining 회수 뒤 그 기간 잔여 */

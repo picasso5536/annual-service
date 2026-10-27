@@ -156,7 +156,7 @@ public class AwardService {
                 blankToNull(req.reason())));
         if (policyService.getActivePolicy().isAwardAutoApprove()) {
             award.approve(null, clock.instant(), addToCurrentPeriod(employee, award.getDays()));
-            messenger.autoApproved(award, hrs());
+            messenger.autoApproved(award, hrs(), expiry(employee, award.getAppliedYear()));
             auditAfterCommit("auto_approve", award, "포상 자동 승인: " + describe(award));
         } else {
             messenger.requested(award, hrs());
@@ -215,7 +215,7 @@ public class AwardService {
         }
         Employee hr = employee(hrId);
         award.approve(hr, clock.instant(), addToCurrentPeriod(employee, award.getDays()));
-        messenger.approved(award, hr);
+        messenger.approved(award, hr, expiry(employee, award.getAppliedYear()));
         if (hr.getId().equals(employee.getId())) {
             auditAfterCommit("self_approve", award, "포상 본인 승인: " + describe(award));
         }
@@ -268,7 +268,7 @@ public class AwardService {
             Employee e = byId.get(id);
             int year = addToCurrentPeriod(e, item.getDays());
             LeaveAward award = awardRepository.save(LeaveAward.grant(e, item, reason, hr, clock.instant(), year));
-            messenger.granted(award, hr);
+            messenger.granted(award, hr, expiry(e, year));
             if (hr.getId().equals(e.getId())) {
                 auditAfterCommit("self_grant", award, "포상 본인 지급: " + describe(award));
             }
@@ -309,6 +309,11 @@ public class AwardService {
         int year = periods.yearOf(employee.getHireDate(), LocalDate.now(clock), policyService.getActivePolicy());
         balanceService.getOrCreate(employee.getId(), year).addAwarded(days);
         return year;
+    }
+
+    /** 포상 사용 기한: 더한 연차 기간의 마지막 날(다음 기산일 전날). 지나면 남은 연차와 함께 소멸한다. */
+    private LocalDate expiry(Employee employee, int year) {
+        return periods.period(employee.getHireDate(), year, policyService.getActivePolicy()).end();
     }
 
     /** 승인 상태이고 더한 기간이 아직 지금 기간이면 회수할 수 있다. */

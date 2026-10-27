@@ -67,6 +67,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AwardServiceTest {
 
     private static final int 지금_기간 = 2026;
+    /** 2020-03-02 입사, 입사일 기준: 지금 기간 2026-03-02 ~ 2027-03-01 의 마지막 날 */
+    private static final LocalDate 사용_기한 = LocalDate.of(2027, 3, 1);
 
     @Mock private AwardItemRepository itemRepository;
     @Mock private LeaveAwardRepository awardRepository;
@@ -151,14 +153,14 @@ class AwardServiceTest {
         // when: 직원이 신청
         AwardDtos.Award a = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
 
-        // then: 승인(자동, 결재자 없음), 2026년 기간 잔여 15 → 17, 승인 안내, 이벤트 로그 "auto_approve"
+        // then: 승인(자동, 결재자 없음), 2026년 기간 잔여 15 → 17, 사용 기한(지금 기간 마지막 날)을 담은 승인 안내, 이벤트 로그 "auto_approve"
         assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
         assertThat(a.autoApproved()).isTrue();
         assertThat(a.decidedByName()).isNull();
         assertThat(a.appliedYear()).isEqualTo(지금_기간);
         assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
         assertThat(balances.get(지금_기간).remaining()).isEqualByComparingTo("17");
-        verify(messenger).autoApproved(any(), eq(List.of(인사)));
+        verify(messenger).autoApproved(any(), eq(List.of(인사)), eq(사용_기한));
         verify(messenger, never()).requested(any(), any());
         verify(auditService).record(eq("auto_approve"), eq("awards"), anyString(), anyString(), eq(true));
     }
@@ -173,12 +175,12 @@ class AwardServiceTest {
         // when: 인사관리자가 승인
         AwardDtos.Award a = service.approve(applied.id(), 11L);
 
-        // then: 신청 시점 값 2일을 2026년 기간에 더함, 처리자는 인사관리자, 받는 사람에게 승인 안내
+        // then: 신청 시점 값 2일을 2026년 기간에 더함, 처리자는 인사관리자, 받는 사람에게 사용 기한을 담은 승인 안내
         assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
         assertThat(a.days()).isEqualByComparingTo("2");
         assertThat(a.decidedByName()).isEqualTo("이인사");
         assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
-        verify(messenger).approved(any(), eq(인사));
+        verify(messenger).approved(any(), eq(인사), eq(사용_기한));
     }
 
     // 두 인사관리자가 동시에 누르거나 오래된 화면에서 다시 누르면 두 번 더해지면 안 된다.
@@ -276,7 +278,7 @@ class AwardServiceTest {
         List<AwardDtos.Award> granted = service.grant(11L,
                 new AwardDtos.GrantRequest(1L, List.of(10L, 12L, 10L), "OO 프로젝트"));
 
-        // then: 두 건, 지급·승인 상태, 각자 2일씩 더함, 받는 사람마다 지급 안내
+        // then: 두 건, 지급·승인 상태, 각자 2일씩 더함, 받는 사람마다 사용 기한을 담은 지급 안내
         assertThat(granted).hasSize(2).allSatisfy(a -> {
             assertThat(a.kind()).isEqualTo(AwardKind.GRANT);
             assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
@@ -284,7 +286,7 @@ class AwardServiceTest {
         });
         assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
         assertThat(김사원_잔액.getAwarded()).isEqualByComparingTo("2");
-        verify(messenger, times(2)).granted(any(), eq(인사));
+        verify(messenger, times(2)).granted(any(), eq(인사), eq(사용_기한));
     }
 
     // 한 사람이라도 대상이 아니면 아무에게도 주지 않는다(일부만 지급되면 누가 받았는지 헷갈린다).

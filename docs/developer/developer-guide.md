@@ -871,6 +871,13 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
   - `leave_balances.awarded`: 그 기간에 더한 포상(승인·지급 − 회수). 잔여 식에 들어간다(`LeaveBalance.remaining()`, 쓸 수 있던 연차는 `usable()`).
   - `award_items`(항목), `leave_awards`(신청 `REQUEST`·지급 `GRANT` 기록, 항목 이름·설명·일수 스냅샷, `applied_year` = 더한 기간), `leave_policy.award_auto_approve`(자동 승인 스위치).
   - `granted` 에 섞지 않은 이유: 매일 연차 부여(10장)가 `granted` 를 다시 계산해 덮어쓴다.
+  - `leave_balances.award_used`(V31, 2026-10-27): `used` 중 포상에서 나간 일수. 잔여 식에는 쓰지 않는다(포상과 부여 연차가 같은 날 소멸해 합계가 같다).
+- **포상 먼저 차감**(2026-10-27 사용자 요청): 사용분이 바뀌는 곳은 모두 `LeaveBalance.addUsed`/`restoreUsed`(`LeaveCharges` 의 승인·취소·공휴일 재계산)를 거치므로 규칙은 엔티티 안에만 있다.
+  - `addUsed`: 남은 포상(`awardLeft()` = `awarded − award_used`)만큼 `award_used` 를 먼저 늘린다. 포상을 받기 전에 쓴 휴가는 포상과 상관없다.
+  - `restoreUsed`: 돌려주는 몫을 `award_used` 에서 먼저 뺀다(사용자 결정: 포상부터 돌려준다).
+  - `revokeAwarded`: `award_used` 를 줄어든 `awarded` 안으로 자른다. 넘친 사용분은 부여 연차에서 쓴 것이 된다.
+  - V31 은 이미 있는 행을 `LEAST(awarded, used)` 로 채웠다(운영 DB 가 없어 받은 시점 앞뒤를 가리지 않음).
+  - 화면·촉진·리포트는 바꾸지 않았다(사용자 결정: 남은 포상을 따로 보여 주지 않고, 촉진은 포상 포함 합계).
 - **흐름**(`award/AwardService`):
   - 신청 → 결재 대기. 자동 승인이 켜져 있으면 신청과 함께 승인(결재자 없음, `auto_approved`).
   - 승인·지급: 오늘(`Clock`)이 속한 기간(`LeavePeriodCalculator.yearOf`)의 잔액 행에 더하고 그 기간을 `applied_year` 로 남긴다.
@@ -882,8 +889,9 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **잔여 식을 쓰는 곳**: 대시보드·회사 현황 사용률 분모(부여 + 포상 + 이월), 회사 현황 직원별 표(포상 칸), 리포트 엑셀("추가일" = 포상, "전체 연차" = 연차 + 추가일), 촉진 대상의 부여 칸(`usable()`), 다음 기간 예약 한도(`LeaveRequestService.available` 에 `awarded`), 잔액 응답 `LeaveBalanceResponse.awarded`.
 - **권한**: 항목·설정 조회·신청·내 기록·철회는 모든 직원, 항목 관리·자동 승인 스위치·목록·승인·반려·지급·회수는 `HR_ADMIN`·`SYSTEM_ADMIN`(`AwardController`). 팀장은 결재하지 않는다. 인사관리자 본인 건도 처리할 수 있고, 이벤트 로그에 `self_approve`("자가 승인")·`self_grant`("본인 지급")를 따로 남긴다. 자동 승인은 `auto_approve`.
 - **알림·메일**(`award/AwardMessenger`, `mail/AwardMailTemplates`): 신청 → 재직 인사관리자·시스템 관리자, 승인·반려·지급·회수 → 받는 사람, 자동 승인 → 받는 사람(+ 인사관리자 알림만), 철회 → 인사관리자 알림만. 메일은 `LeaveMail` 이벤트(커밋 뒤 발송, 12장)로 보내고 대화(Message-ID)로 묶지 않는다. 알림 종류 `AWARD_*` 는 종 아이콘 색에 넣었다.
+  - 승인·자동 승인·지급의 받는 사람 알림 내용과 메일 둘째 문장은 `AwardMailTemplates.notice`(지급 일수, 사용 기한, 소멸, 포상 먼저 차감 안내, 2026-10-27 사용자 문장 그대로)다. 사용 기한은 `AwardService.expiry` = `applied_year` 기간의 마지막 날(`LeavePeriodCalculator.period(...).end()`). 메일 표에 "사용 기한" 줄도 있다.
 - **화면**: 정책 › 포상 · 경조사 · 공가의 "일반 포상휴가" 카드(`features/award/AwardItemsCard`), 내 휴가 › 포상 탭(`MyAwardsTab`, 기록만. 신청 창 `AwardApplyDialog` 은 `MyLeavesPage` 머리의 "포상휴가 신청" 버튼이 연다), 관리 › 포상 관리(`AwardsPage`: 결재 대기·지급·기록 · 회수). 지급의 부서·사람 고르기는 리포트 연차현황표와 같은 칸(`report/UsageExportTab` 의 `DepartmentPanel`·`PeoplePanel`·`usePickerPeople`)이다. 회수 창은 목록이 주는 지금 잔여(`remaining`)로 마이너스가 되는지 미리 경고한다.
-- 테스트: `AwardServiceTest`, `AwardControllerAccessTest`, `LeaveGrantServicePeriodTest`(기산일 당일·전날 포상 소멸), `LeaveReportServiceTest`(추가일), `DashboardServiceTest`(사용률 분모)
+- 테스트: `AwardServiceTest`(안내에 넘기는 사용 기한 포함), `AwardControllerAccessTest`, `LeaveGrantServicePeriodTest`(기산일 당일·전날 포상 소멸), `LeaveReportServiceTest`(추가일), `DashboardServiceTest`(사용률 분모), `LeaveBalanceAwardFirstTest`(포상 먼저 차감·취소·회수), `AwardMailTemplatesTest`(안내 문구)
 
 알고 둔 한계:
 - 장기근속 포상(자동, `granted` 에 포함)과 일반 포상(`awarded`)을 화면에서 합쳐 보이지 않는다(❓, 결정 기록).

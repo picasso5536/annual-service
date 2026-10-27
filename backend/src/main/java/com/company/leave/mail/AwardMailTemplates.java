@@ -2,6 +2,7 @@ package com.company.leave.mail;
 
 import com.company.leave.mail.MailLayout.Content;
 import com.company.leave.mail.MailLayout.Row;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -42,19 +43,31 @@ public final class AwardMailTemplates {
                 null, List.of(), "결재 대기", MANAGE, baseUrl, MANAGE_PATH);
     }
 
+    /**
+     * 승인·지급 안내 문구(2026-10-27 사용자 요청 문장 그대로, 기한이 며칠 남았든 늘 같다). 알림 내용과 메일 본문에 쓴다.
+     *
+     * @param days   "2일"처럼 단위를 붙인 일수
+     * @param expiry 사용 기한(더한 연차 기간의 마지막 날)
+     */
+    public static String notice(String days, LocalDate expiry) {
+        return "포상휴가 " + days + "이 지급되었습니다. 사용 기한은 " + expiry + "까지이며, 기한이 지나면 소멸됩니다. "
+                + "연차 신청 시 포상휴가가 먼저 차감됩니다. 자세한 사항은 인사담당자에게 문의하세요.";
+    }
+
     /** 승인(사람이 승인). by 는 "이인사 (인사관리자)" */
-    public static Mail approved(Info info, String baseUrl, String by) {
+    public static Mail approved(Info info, String baseUrl, String by, LocalDate expiry) {
         return mail("포상 승인 안내", info,
-                List.of(info.employeeName() + "님의 포상 신청이 승인되었습니다.", info.days() + "이 지금 연차 기간 잔여에 더해졌습니다."),
-                by, List.of(), "승인 완료", MY_AWARDS, baseUrl, MY_AWARDS_PATH);
+                List.of(info.employeeName() + "님의 포상 신청이 승인되었습니다.", notice(info.days(), expiry)),
+                by, List.of(Row.of("사용 기한", expiry.toString())), "승인 완료", MY_AWARDS, baseUrl, MY_AWARDS_PATH);
     }
 
     /** 자동 승인 설정으로 신청과 함께 승인 */
-    public static Mail autoApproved(Info info, String baseUrl) {
+    public static Mail autoApproved(Info info, String baseUrl, LocalDate expiry) {
         return mail("포상 승인 안내", info,
                 List.of(info.employeeName() + "님의 포상 신청이 자동 승인 설정에 따라 신청과 함께 승인되었습니다.",
-                        info.days() + "이 지금 연차 기간 잔여에 더해졌습니다."),
-                null, List.of(Row.of("결재 방식", "자동 승인")), "승인 완료", MY_AWARDS, baseUrl, MY_AWARDS_PATH);
+                        notice(info.days(), expiry)),
+                null, List.of(Row.of("사용 기한", expiry.toString()), Row.of("결재 방식", "자동 승인")), "승인 완료",
+                MY_AWARDS, baseUrl, MY_AWARDS_PATH);
     }
 
     public static Mail rejected(Info info, String baseUrl, String by, String reason) {
@@ -63,10 +76,10 @@ public final class AwardMailTemplates {
     }
 
     /** 인사관리자 지급(신청 없이) */
-    public static Mail granted(Info info, String baseUrl, String by) {
+    public static Mail granted(Info info, String baseUrl, String by, LocalDate expiry) {
         return mail("포상 지급 안내", info,
-                List.of(info.employeeName() + "님에게 포상이 지급되었습니다.", info.days() + "이 지금 연차 기간 잔여에 더해졌습니다."),
-                by, List.of(), "지급 완료", MY_AWARDS, baseUrl, MY_AWARDS_PATH);
+                List.of(info.employeeName() + "님에게 포상이 지급되었습니다.", notice(info.days(), expiry)),
+                by, List.of(Row.of("사용 기한", expiry.toString())), "지급 완료", MY_AWARDS, baseUrl, MY_AWARDS_PATH);
     }
 
     /** 회수. remaining 은 회수 뒤 그 기간 잔여("−1일"이면 마이너스 안내를 덧붙인다) */

@@ -41,6 +41,13 @@ public class LeaveBalance extends BaseTimeEntity {
     @Column(nullable = false)
     private BigDecimal awarded = BigDecimal.ZERO;
 
+    /**
+     * used 중 포상(awarded)에서 나간 일수(V31). 휴가를 쓰면 남은 포상부터 차감하고, 취소로 돌려줄 때도 포상부터 돌려준다
+     * (2026-10-27 사용자 요청). 잔여 계산에는 쓰지 않는다: 포상과 부여 연차는 같은 날 함께 소멸해 합계는 같다.
+     */
+    @Column(name = "award_used", nullable = false)
+    private BigDecimal awardUsed = BigDecimal.ZERO;
+
     @Column(nullable = false)
     private BigDecimal used = BigDecimal.ZERO;
 
@@ -78,9 +85,18 @@ public class LeaveBalance extends BaseTimeEntity {
         this.awarded = this.awarded.add(days);
     }
 
-    /** 일반 포상을 뺀다(회수). 이미 써서 모자라면 잔여가 마이너스가 된다(2026-10-23 사용자 결정: 그대로 허용). */
+    /**
+     * 일반 포상을 뺀다(회수). 이미 써서 모자라면 잔여가 마이너스가 된다(2026-10-23 사용자 결정: 그대로 허용).
+     * 회수로 줄어든 포상보다 많이 쓴 몫은 부여 연차에서 쓴 것이 된다.
+     */
     public void revokeAwarded(BigDecimal days) {
         this.awarded = this.awarded.subtract(days);
+        this.awardUsed = this.awardUsed.min(this.awarded.max(BigDecimal.ZERO));
+    }
+
+    /** 아직 쓰지 않은 포상 일수 */
+    public BigDecimal awardLeft() {
+        return awarded.subtract(awardUsed).max(BigDecimal.ZERO);
     }
 
     /** 부여 일수를 설정(재계산 시 덮어씀). */
@@ -88,11 +104,16 @@ public class LeaveBalance extends BaseTimeEntity {
         this.granted = granted;
     }
 
+    /** 사용분을 더한다. 남은 포상이 있으면 그만큼은 포상에서 먼저 나간다. */
     public void addUsed(BigDecimal days) {
+        this.awardUsed = this.awardUsed.add(days.min(awardLeft()).max(BigDecimal.ZERO));
         this.used = this.used.add(days);
     }
 
+    /** 사용분을 돌려준다(취소·공휴일 재계산). 포상에서 쓴 몫부터 돌려준다. */
     public void restoreUsed(BigDecimal days) {
+        BigDecimal back = days.min(this.used).max(BigDecimal.ZERO);
+        this.awardUsed = this.awardUsed.subtract(back.min(this.awardUsed));
         this.used = this.used.subtract(days);
         if (this.used.signum() < 0) {
             this.used = BigDecimal.ZERO;
