@@ -249,8 +249,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
         autoCount === 0
           ? null
           : autoCount === created.length
-            ? "자동 승인 설정에 따라 바로 승인되었습니다."
-            : `${autoCount}건은 자동 승인되었고, 나머지는 결재 대기입니다.`;
+            ? "자동 승인 설정으로 인해 자동승인 되었습니다."
+            : `${autoCount}건은 자동 승인 설정으로 인해 자동승인 되었고, 나머지는 결재 대기입니다.`;
       toast({
         title: created.length > 1 ? `휴가 ${created.length}건을 신청했습니다.` : "휴가를 신청했습니다.",
         description: [autoNote, warning].filter(Boolean).join(" ") || undefined,

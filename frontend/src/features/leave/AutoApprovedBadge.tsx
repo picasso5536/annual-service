@@ -7,7 +7,7 @@ export default function AutoApprovedBadge({ leave }: { leave: Pick<LeaveRequest,
   const label = autoApprovalLabel(leave);
   if (!label) return null;
   return (
-    <Badge variant="outline" className="whitespace-nowrap" title="팀 자동 승인 설정에 따라 결재자가 따로 처리하지 않고 바로 처리되었습니다">
+    <Badge variant="outline" className="whitespace-nowrap" title="자동 승인 설정으로 인해 자동승인 되었습니다">
       {label}
     </Badge>
   );
