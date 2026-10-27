@@ -934,10 +934,21 @@ public class LeaveRequestService {
      */
     @Transactional
     public LeaveRequestDtos.Response cancel(Long requestId, Long requesterId, String reason) {
+        return cancel(requestId, requesterId, reason, false);
+    }
+
+    /**
+     * @param force 관리자가 강제 취소 창(휴가 목록·캘린더 날짜 상세)에서 보냈으면 true: 본인 휴가도 다른 직원 휴가처럼
+     *              강제 취소(승인)·즉시 확정(취소 요청)한다(2026-10-27 사용자 요청: 인사관리자가 휴가 목록에서 자기 연차를
+     *              강제 취소하지 못했다). 관리자가 아니면 무시한다
+     */
+    @Transactional
+    public LeaveRequestDtos.Response cancel(Long requestId, Long requesterId, String reason, boolean force) {
         LeaveRequest request = getRequest(requestId);
         Employee requester = employeeService.getEntity(requesterId);
-        boolean owner = request.getEmployee().getId().equals(requesterId);
         boolean admin = isHrApprover(requester);
+        // 강제 취소면 본인 휴가도 "다른 직원의 휴가"와 같은 길로 간다
+        boolean owner = request.getEmployee().getId().equals(requesterId) && !(force && admin);
         if (!owner && !admin) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
@@ -953,7 +964,8 @@ public class LeaveRequestService {
                 }
             }
             case APPROVED -> {
-                // 본인 휴가는 인사관리자라도 사원과 같다: 시작 전 취소 요청(결재함에서 결재), 시작 후 불가
+                // 본인 휴가는 인사관리자라도 사원과 같다(내 휴가의 취소): 시작 전 취소 요청(결재함에서 결재), 시작 후 불가.
+                // 강제 취소 창에서 보낸 본인 휴가는 위에서 owner 가 아니므로 강제 취소로 간다
                 if (!owner) {
                     forceCancel(request, requester, reason);
                 } else if (!request.getStartDate().isAfter(LocalDate.now(clock))) {

@@ -273,7 +273,15 @@ public final class LeaveRequestDtos {
     public record Reject(@Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason) {
     }
 
-    public record CancelRequest(@Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason) {
+    /**
+     * @param force 인사관리자·시스템 관리자가 강제 취소 창에서 보낼 때 true. 본인 휴가도 강제 취소한다(2026-10-27 사용자 요청).
+     *              관리자가 아니면 무시한다. 내 휴가 화면의 취소는 보내지 않는다(본인 규칙: 시작 전 취소 요청)
+     */
+    public record CancelRequest(@Size(max = REASON_MAX, message = REASON_MAX_MESSAGE) String reason, Boolean force) {
+
+        public CancelRequest(String reason) {
+            this(reason, null);
+        }
     }
 
     public record Response(
