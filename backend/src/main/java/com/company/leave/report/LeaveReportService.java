@@ -93,9 +93,27 @@ public class LeaveReportService {
     static final String SUMMARY_NOTE_SHEETS = "* 직원별 상세 내역은 하단 시트 탭(이름_팀)을 확인하세요.";
     /** 남은 연차에 당겨쓴 연차 갚기·소멸처럼 사용일 칸 밖의 몫이 있을 때만 붙인다 */
     static final String SUMMARY_NOTE_ADJUSTED = "* 남은 연차에는 지난 기간에서 당겨쓴 연차 갚기·소멸 등 사용일 칸 밖의 몫도 반영합니다.";
+    /**
+     * 요약 시트 색 안내(2026-10-27 사용자 요청: 설명이 없으면 색의 뜻을 모른다). 줄마다 견본 칸 글자와 설명.
+     * 순서는 {@link #summaryRules} 의 조건부 서식과 같다.
+     */
+    static final String COLOR_GUIDE_TITLE = "* 색 안내";
+    static final String[][] COLOR_GUIDE = {
+            {"이름", "이름 칸 연빨강 바탕 = 입사 1년 미만(기준일 전 12개월 안에 입사)"},
+            {"반차", "사용일 칸 옅은 주황 바탕 = 반차(0.5일)"},
+            {"시간차", "사용일 칸 옅은 보라 바탕 = 시간차(시간 ÷ 8일)"},
+            {"예정", "사용일 칸 파란 굵은 글씨 = 승인됐지만 아직 쓰지 않은 예정 휴가(기준일 뒤). 사용·남은 연차에 이미 들어가 있습니다"},
+            {"-1.0", "남은 연차 빨간 굵은 글씨 = 0일보다 적음(당겨쓴 연차, 다음 연차 기간에서 갚습니다)"}};
+    /** 조건부 서식 색: 반차·시간차 바탕, 입사 1년 미만 이름 바탕, 예정 글씨, 음수 글씨 */
+    static final int HALF_FILL = 0xFFF4E5;
+    static final int HOURLY_FILL = 0xE6D5F7;
+    static final int NEWCOMER_FILL = 0xF8DADA;
+    static final int FUTURE_FONT = 0x1F5FD6;
+    static final int NEGATIVE_FONT = 0xC62828;
     static final String PERSONAL_TITLE = "개인별 휴가 사용 대장";
     static final String[] PERSONAL_NOTES = {
-            "* 승인된 휴가만 표시합니다(결재 대기·반려 제외). 파란 날짜 = 승인된 예정 일정.",
+            "* 승인된 휴가만 표시합니다(결재 대기·반려 제외). 파란 굵은 날짜 = 승인됐지만 아직 쓰지 않은 예정 휴가"
+                    + "(기준일 뒤, 연차 사용에 이미 포함).",
             "* 날짜 뒤 (반차)는 0.5일, (1h~3h)는 시간차(1일 = 8시간 환산).",
             "* 경조사·공가·병가는 연차에서 차감되지 않습니다. 미사용 연차는 다음 기산일에 소멸(이월 없음)."};
     static final String CONDOLENCE_TITLE = "경조사 사용 내역";
@@ -417,6 +435,7 @@ public class LeaveReportService {
         if (adjusted) {
             note(sheet, s, next++, SUMMARY_NOTE_ADJUSTED);
         }
+        next = colorGuide(sheet, s, next + 1);
         next = summaryRuleTable(sheet, s, next + 1, CONDOLENCE_TITLE, people, Person::condolences, true) + 3;
         next = summaryRuleTable(sheet, s, next, OFFICIAL_TITLE, people, Person::officials, true) + 3;
         int end = summaryRuleTable(sheet, s, next, SICK_TITLE, people, Person::sick, false);
@@ -459,23 +478,23 @@ public class LeaveReportService {
         String day = CellReference.convertNumToColString(FIRST_DAY_COL) + (first + 1);
 
         ConditionalFormattingRule half = cf.createConditionalFormattingRule("ISNUMBER(FIND(\"(반차)\"," + day + "))");
-        fill(half, 0xFFF4E5);
+        fill(half, HALF_FILL);
         ConditionalFormattingRule hourly = cf.createConditionalFormattingRule("ISNUMBER(FIND(\"h)\"," + day + "))");
-        fill(hourly, 0xE6D5F7);
+        fill(hourly, HOURLY_FILL);
         ConditionalFormattingRule future = cf.createConditionalFormattingRule(
                 "AND(ISNUMBER(" + day + ")," + day + ">" + date + ")");
-        font(future, 0x1F5FD6);
+        font(future, FUTURE_FONT);
         cf.addConditionalFormatting(new CellRangeAddress[] {new CellRangeAddress(first, last, FIRST_DAY_COL, lastCol)},
                 new ConditionalFormattingRule[] {half, hourly, future});
 
         ConditionalFormattingRule newcomer = cf.createConditionalFormattingRule(
                 "$E" + (first + 1) + ">EDATE(" + date + ",-12)");
-        fill(newcomer, 0xF8DADA);
+        fill(newcomer, NEWCOMER_FILL);
         cf.addConditionalFormatting(new CellRangeAddress[] {new CellRangeAddress(first, last, NAME_COL, NAME_COL)},
                 newcomer);
 
         ConditionalFormattingRule negative = cf.createConditionalFormattingRule("$K" + (first + 1) + "<0");
-        font(negative, 0xC62828);
+        font(negative, NEGATIVE_FONT);
         cf.addConditionalFormatting(
                 new CellRangeAddress[] {new CellRangeAddress(first, last, REMAINING_COL, REMAINING_COL)}, negative);
     }
@@ -722,6 +741,21 @@ public class LeaveReportService {
             styled(sub.createCell(c), s.underline);
         }
         styled(sub.createCell(AS_OF_COL), s.asOf).setCellValue("기준일: " + asOf + "   단위: 일");
+    }
+
+    /**
+     * 색 안내: 제목 줄 아래 줄마다 C열에 표와 같은 색의 견본 칸, D열부터 설명. 다음에 쓸 줄 번호를 돌려준다.
+     */
+    private static int colorGuide(Sheet sheet, Styles s, int top) {
+        note(sheet, s, top, COLOR_GUIDE_TITLE);
+        CellStyle[] samples = {s.sampleNewcomer, s.sampleHalf, s.sampleHourly, s.sampleFuture, s.sampleNegative};
+        int r = top + 1;
+        for (int i = 0; i < COLOR_GUIDE.length; i++, r++) {
+            Row row = row(sheet, r, 15);
+            styled(row.createCell(B + 1), samples[i]).setCellValue(COLOR_GUIDE[i][0]);
+            styled(row.createCell(B + 2), s.note).setCellValue(COLOR_GUIDE[i][1]);
+        }
+        return r;
     }
 
     private static void note(Sheet sheet, Styles s, int r, String text) {
@@ -974,6 +1008,12 @@ public class LeaveReportService {
         final CellStyle muted;
         final CellStyle rate;
         final CellStyle dayCount;
+        /** 색 안내 견본 칸(요약 시트 조건부 서식과 같은 색) */
+        final CellStyle sampleNewcomer;
+        final CellStyle sampleHalf;
+        final CellStyle sampleHourly;
+        final CellStyle sampleFuture;
+        final CellStyle sampleNegative;
 
         Styles(XSSFWorkbook wb) {
             this.wb = wb;
@@ -994,6 +1034,16 @@ public class LeaveReportService {
             muted = style("muted", font(false, 10, GRAY), null, Line.ROW, HorizontalAlignment.CENTER, 0, null);
             rate = style("rate", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.RIGHT, 1, "0.0%;\\(0.0%\\);\\-");
             dayCount = style("dayCount", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.CENTER, 0, "0\\일;;\\-");
+            sampleNewcomer = style("sampleNewcomer", font(true, 10, INK), NEWCOMER_FILL, Line.ROW,
+                    HorizontalAlignment.CENTER, 0, null);
+            sampleHalf = style("sampleHalf", font(false, 10, INK), HALF_FILL, Line.DAY, HorizontalAlignment.CENTER, 0,
+                    null);
+            sampleHourly = style("sampleHourly", font(false, 10, INK), HOURLY_FILL, Line.DAY,
+                    HorizontalAlignment.CENTER, 0, null);
+            sampleFuture = style("sampleFuture", font(true, 10, FUTURE_FONT), DAY, Line.DAY,
+                    HorizontalAlignment.CENTER, 0, null);
+            sampleNegative = style("sampleNegative", font(true, 10, NEGATIVE_FONT), null, Line.ROW,
+                    HorizontalAlignment.CENTER, 0, null);
         }
 
         /** 표 줄 아래 선: 보통 옅은 선, 팀 묶음 끝은 진한 선 */
