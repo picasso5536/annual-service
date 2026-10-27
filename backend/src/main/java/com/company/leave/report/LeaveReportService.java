@@ -362,31 +362,33 @@ public class LeaveReportService {
             Employee e = p.employee();
             LeaveBalance b = p.balance();
             boolean band = n % 2 == 1;
+            String team = teamPath(e);
+            boolean groupEnd = n == people.size() - 1 || !teamPath(people.get(n + 1).employee()).equals(team);
             Row row = row(sheet, r, 15);
             int excel = r + 1;
 
-            styled(row.createCell(B), s.number(band)).setCellValue(n + 1);
-            styled(row.createCell(TEAM_COL), s.team).setCellValue(teamNames(e));
-            styled(row.createCell(NAME_COL), s.name(band)).setCellValue(e.getName());
-            Cell hire = styled(row.createCell(HIRE_COL), s.date(band));
+            styled(row.createCell(B), s.number(band, groupEnd)).setCellValue(n + 1);
+            styled(row.createCell(TEAM_COL), groupEnd ? s.teamEnd : s.team).setCellValue(teamNames(e));
+            styled(row.createCell(NAME_COL), s.name(band, groupEnd)).setCellValue(e.getName());
+            Cell hire = styled(row.createCell(HIRE_COL), s.date(band, groupEnd));
             if (e.getHireDate() != null) {
                 hire.setCellValue(e.getHireDate());
             }
-            styled(row.createCell(B + 4), s.text(band)).setCellValue(
+            styled(row.createCell(B + 4), s.text(band, groupEnd)).setCellValue(
                     p.period().start().format(PERIOD_FORMAT) + " ~ " + p.period().end().format(PERIOD_FORMAT));
-            styled(row.createCell(GRANTED_COL), s.days(band)).setCellValue(b.getGranted().doubleValue());
+            styled(row.createCell(GRANTED_COL), s.days(band, groupEnd)).setCellValue(b.getGranted().doubleValue());
             // 추가일 = 일반 포상으로 더한 일수(없으면 빈칸)
-            Cell extra = styled(row.createCell(B + 6), s.days(band));
+            Cell extra = styled(row.createCell(B + 6), s.days(band, groupEnd));
             if (b.getAwarded().signum() != 0) {
                 extra.setCellValue(b.getAwarded().doubleValue());
             }
-            styled(row.createCell(B + 7), s.days(band)).setCellFormula("G" + excel + "+H" + excel);
+            styled(row.createCell(B + 7), s.days(band, groupEnd)).setCellFormula("G" + excel + "+H" + excel);
             String dayRange = CellReference.convertNumToColString(FIRST_DAY_COL) + excel + ":"
                     + CellReference.convertNumToColString(lastCol) + excel;
-            styled(row.createCell(USED_COL), s.daysBold(band)).setCellFormula(usedFormula(dayRange));
+            styled(row.createCell(USED_COL), s.daysBold(band, groupEnd)).setCellFormula(usedFormula(dayRange));
             BigDecimal adjustment = p.adjustment();
             adjusted |= adjustment.signum() != 0;
-            styled(row.createCell(REMAINING_COL), s.daysBlue(band))
+            styled(row.createCell(REMAINING_COL), s.daysBlue(band, groupEnd))
                     .setCellFormula("I" + excel + "-J" + excel + signed(adjustment));
             for (int i = 0; i < dayColumns; i++) {
                 Cell cell = styled(row.createCell(FIRST_DAY_COL + i), band ? s.dayBand : s.day);
@@ -521,10 +523,10 @@ public class LeaveReportService {
         int r = top + 2;
         if (requests.isEmpty()) {
             Row row = row(sheet, r, 15);
-            styled(row.createCell(B), s.text(false)).setCellValue("-");
+            styled(row.createCell(B), s.text(false, false)).setCellValue("-");
             styled(row.createCell(B + 1), s.muted).setCellValue(NONE);
             for (int i = 2; i < labels.length; i++) {
-                styled(row.createCell(B + i), s.text(false));
+                styled(row.createCell(B + i), s.text(false, false));
             }
             return r;
         }
@@ -532,12 +534,12 @@ public class LeaveReportService {
             LeaveRequest req = requests.get(n);
             boolean band = n % 2 == 1;
             Row row = row(sheet, r, 15);
-            styled(row.createCell(B), s.number(band)).setCellValue(n + 1);
+            styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
             styled(row.createCell(B + 1), s.plain(band)).setCellValue(teamNames(req.getEmployee()));
-            styled(row.createCell(B + 2), s.name(band)).setCellValue(req.getEmployee().getName());
+            styled(row.createCell(B + 2), s.name(band, false)).setCellValue(req.getEmployee().getName());
             styled(row.createCell(B + 3), s.plain(band)).setCellValue(reason(req, rule));
-            styled(row.createCell(B + 4), s.text(band)).setCellValue(span(req));
-            styled(row.createCell(B + 5), s.days(band)).setCellValue(req.getDays().doubleValue());
+            styled(row.createCell(B + 4), s.text(band, false)).setCellValue(span(req));
+            styled(row.createCell(B + 5), s.days(band, false)).setCellValue(req.getDays().doubleValue());
         }
         return r - 1;
     }
@@ -556,19 +558,19 @@ public class LeaveReportService {
             styled(infoHeader.createCell(B + i), s.header).setCellValue(infoLabels[i]);
         }
         Row info = row(sheet, 5, 15);
-        styled(info.createCell(B), s.name(false)).setCellValue(e.getName());
+        styled(info.createCell(B), s.name(false, false)).setCellValue(e.getName());
         styled(info.createCell(B + 1), s.plain(false)).setCellValue(departmentLabel(e));
         styled(info.createCell(B + 2), s.plain(false)).setCellValue(e.getPosition() != null ? e.getPosition() : "-");
-        Cell hire = styled(info.createCell(B + 3), s.date(false));
+        Cell hire = styled(info.createCell(B + 3), s.date(false, false));
         if (e.getHireDate() != null) {
             hire.setCellValue(e.getHireDate());
         }
-        styled(info.createCell(B + 4), s.text(false)).setCellValue(tenure(e.getHireDate(), asOf));
-        styled(info.createCell(B + 5), s.date(false)).setCellValue(p.period().start());
-        styled(info.createCell(B + 6), s.date(false)).setCellValue(p.period().end());
-        styled(info.createCell(B + 7), s.date(false)).setCellValue(p.period().end().plusDays(1));
+        styled(info.createCell(B + 4), s.text(false, false)).setCellValue(tenure(e.getHireDate(), asOf));
+        styled(info.createCell(B + 5), s.date(false, false)).setCellValue(p.period().start());
+        styled(info.createCell(B + 6), s.date(false, false)).setCellValue(p.period().end());
+        styled(info.createCell(B + 7), s.date(false, false)).setCellValue(p.period().end().plusDays(1));
         styled(info.createCell(B + 8), s.plain(false)).setCellValue(basis);
-        styled(info.createCell(B + 9), s.text(false)).setCellValue(grantKind(e.getHireDate(), p.period()));
+        styled(info.createCell(B + 9), s.text(false, false)).setCellValue(grantKind(e.getHireDate(), p.period()));
 
         // 연차 사용 내역 줄 위치를 먼저 정한다(요약 줄의 합계 수식이 그 줄을 가리킨다)
         int usedTop = 10;
@@ -587,15 +589,15 @@ public class LeaveReportService {
             styled(sumHeader.createCell(B + i), s.header).setCellValue(sumLabels[i]);
         }
         Row sum = row(sheet, 8, 15);
-        styled(sum.createCell(B), s.daysBold(false)).setCellValue(b.getGranted().doubleValue());
-        Cell extra = styled(sum.createCell(B + 1), s.daysBold(false));
+        styled(sum.createCell(B), s.daysBold(false, false)).setCellValue(b.getGranted().doubleValue());
+        Cell extra = styled(sum.createCell(B + 1), s.daysBold(false, false));
         if (b.getAwarded().signum() != 0) {
             extra.setCellValue(b.getAwarded().doubleValue());
         }
-        styled(sum.createCell(B + 2), s.daysBold(false)).setCellFormula("B9+C9");
-        styled(sum.createCell(B + 3), s.daysBold(false))
+        styled(sum.createCell(B + 2), s.daysBold(false, false)).setCellFormula("B9+C9");
+        styled(sum.createCell(B + 3), s.daysBold(false, false))
                 .setCellFormula("SUM(F" + (usedFirst + 1) + ":F" + (usedLast + 1) + ")");
-        styled(sum.createCell(B + 4), s.daysBlue(false)).setCellFormula("D9-E9" + signed(p.adjustment()));
+        styled(sum.createCell(B + 4), s.daysBlue(false, false)).setCellFormula("D9-E9" + signed(p.adjustment()));
         styled(sum.createCell(B + 5), s.rate).setCellFormula("IF(D9=0,0,E9/D9)");
         styled(sum.createCell(B + 6), s.dayCount).setCellFormula(ruleSum(condolenceTop, condolenceLast));
         styled(sum.createCell(B + 7), s.dayCount).setCellFormula(ruleSum(officialTop, officialLast));
@@ -618,13 +620,13 @@ public class LeaveReportService {
             boolean band = n % 2 == 1;
             int r = usedFirst + n;
             Row row = row(sheet, r, 15);
-            styled(row.createCell(B), s.number(band)).setCellValue(n + 1);
+            styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
             styled(row.createCell(B + 1), s.usedDate(band, d.date().isAfter(asOf), d.mark())).setCellValue(d.date());
             styled(row.createCell(B + 2), s.plain(band)).setCellValue(weekday(d.date()));
             styled(row.createCell(B + 3), s.plain(band)).setCellValue(d.kind());
-            styled(row.createCell(B + 4), s.days(band)).setCellValue(d.days().doubleValue());
-            dateCell(styled(row.createCell(B + 5), s.date(band)), d.request().getCreatedAt());
-            dateCell(styled(row.createCell(B + 6), s.date(band)), d.request().getApprovedAt());
+            styled(row.createCell(B + 4), s.days(band, false)).setCellValue(d.days().doubleValue());
+            dateCell(styled(row.createCell(B + 5), s.date(band, false)), d.request().getCreatedAt());
+            dateCell(styled(row.createCell(B + 6), s.date(band, false)), d.request().getApprovedAt());
             styled(row.createCell(B + 7), s.plain(band)).setCellValue(orDash(d.request().getReason()));
             styled(row.createCell(B + 8), s.plain(band));
             styled(row.createCell(B + 9), s.plain(band));
@@ -670,14 +672,14 @@ public class LeaveReportService {
             LeaveRequest req = requests.get(n);
             boolean band = n % 2 == 1;
             Row row = row(sheet, r, 15);
-            styled(row.createCell(B), s.number(band)).setCellValue(n + 1);
-            styled(row.createCell(B + 1), s.text(band)).setCellValue(span(req));
-            styled(row.createCell(B + 2), s.text(band));
+            styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
+            styled(row.createCell(B + 1), s.text(band, false)).setCellValue(span(req));
+            styled(row.createCell(B + 2), s.text(band, false));
             styled(row.createCell(B + 3), s.plain(band)).setCellValue(reason(req, rule));
             styled(row.createCell(B + 4), s.plain(band));
-            styled(row.createCell(B + 5), s.days(band)).setCellValue(req.getDays().doubleValue());
-            dateCell(styled(row.createCell(B + 6), s.date(band)), req.getCreatedAt());
-            dateCell(styled(row.createCell(B + 7), s.date(band)), req.getApprovedAt());
+            styled(row.createCell(B + 5), s.days(band, false)).setCellValue(req.getDays().doubleValue());
+            dateCell(styled(row.createCell(B + 6), s.date(band, false)), req.getCreatedAt());
+            dateCell(styled(row.createCell(B + 7), s.date(band, false)), req.getApprovedAt());
             merge(sheet, r);
         }
     }
@@ -691,10 +693,10 @@ public class LeaveReportService {
     /** 내역이 없을 때 한 줄: "-" · "내역 없음" */
     private static void noneRow(Sheet sheet, Styles s, int r, int columns) {
         Row row = row(sheet, r, 15);
-        styled(row.createCell(B), s.text(false)).setCellValue("-");
+        styled(row.createCell(B), s.text(false, false)).setCellValue("-");
         styled(row.createCell(B + 1), s.muted).setCellValue(NONE);
         for (int i = 2; i < columns; i++) {
-            styled(row.createCell(B + i), s.text(false));
+            styled(row.createCell(B + i), s.text(false, false));
         }
     }
 
@@ -916,8 +918,9 @@ public class LeaveReportService {
     }
 
     /**
-     * 양식의 칸 서식(글꼴 맑은 고딕). 표 줄은 흰색/옅은 회색(F7F9FC)을 번갈아 칠하고, 표의 모든 칸(머리줄·합친 팀 칸 포함)에
-     * 상하좌우 가는 실선(예전 리포트와 같은 격자, 2026-10-27 사용자 요청). 같은 조합은 한 번만 만든다(엑셀 서식 수 한도).
+     * 양식의 칸 서식(글꼴 맑은 고딕). 표 줄은 흰색/옅은 회색(F7F9FC)을 번갈아 칠하고, 팀 묶음의 마지막 줄은 아래 선을 진하게.
+     * 선 색은 양식 그대로 두고 표의 모든 칸에 상하좌우로 긋는다(격자가 보이게, 2026-10-27 사용자 결정).
+     * 같은 조합은 한 번만 만든다(엑셀 서식 수 한도).
      */
     private static final class Styles {
         private static final int NAVY = 0x0E1D36;
@@ -928,6 +931,9 @@ public class LeaveReportService {
         private static final int BAND = 0xF7F9FC;
         private static final int DAY = 0xDCE8FB;
         private static final int DAY_BAND = 0xCFDFF8;
+        private static final int ROW_LINE = 0xD5DCE6;
+        private static final int GROUP_LINE = 0x7F8FA6;
+        private static final int DAY_LINE = 0x9FB8DE;
 
         static final String DATE = "yyyy\\-mm\\-dd";
         static final String INTEGER = "#,##0;\\(#,##0\\);\\-";
@@ -945,6 +951,7 @@ public class LeaveReportService {
         final CellStyle legendFill;
         final CellStyle header;
         final CellStyle team;
+        final CellStyle teamEnd;
         final CellStyle day;
         final CellStyle dayBand;
         final CellStyle section;
@@ -961,63 +968,69 @@ public class LeaveReportService {
             asOf = style("asOf", font(false, 9, GRAY), null, Line.TITLE, HorizontalAlignment.RIGHT, 0, null);
             legend = style("legend", font(true, 10, WHITE), NAVY, null, HorizontalAlignment.LEFT, 1, null);
             legendFill = style("legendFill", font(false, 10, INK), NAVY, null, HorizontalAlignment.GENERAL, 0, null);
-            header = style("header", font(true, 10, WHITE), NAVY, Line.GRID, HorizontalAlignment.CENTER, 0, null);
-            team = style("team", font(true, 10, INK), WHITE, Line.GRID, HorizontalAlignment.CENTER, 0, null);
-            day = style("day", font(false, 10, INK), DAY, Line.GRID, HorizontalAlignment.CENTER, 0, DATE);
-            dayBand = style("dayBand", font(false, 10, INK), DAY_BAND, Line.GRID, HorizontalAlignment.CENTER, 0, DATE);
+            header = style("header", font(true, 10, WHITE), NAVY, Line.HEADER, HorizontalAlignment.CENTER, 0, null);
+            team = style("team", font(true, 10, INK), WHITE, Line.ROW, HorizontalAlignment.CENTER, 0, null);
+            teamEnd = style("teamEnd", font(true, 10, INK), WHITE, Line.GROUP_END, HorizontalAlignment.CENTER, 0, null);
+            day = style("day", font(false, 10, INK), DAY, Line.DAY, HorizontalAlignment.CENTER, 0, DATE);
+            dayBand = style("dayBand", font(false, 10, INK), DAY_BAND, Line.DAY, HorizontalAlignment.CENTER, 0, DATE);
             section = style("section", font(true, 11, NAVY), null, null, HorizontalAlignment.GENERAL, 0, null);
             note = style("note", font(false, 9, GRAY), null, null, HorizontalAlignment.GENERAL, 0, null);
-            muted = style("muted", font(false, 10, GRAY), null, Line.GRID, HorizontalAlignment.CENTER, 0, null);
-            rate = style("rate", font(true, 10, INK), null, Line.GRID, HorizontalAlignment.RIGHT, 1, "0.0%;\\(0.0%\\);\\-");
-            dayCount = style("dayCount", font(true, 10, INK), null, Line.GRID, HorizontalAlignment.CENTER, 0, "0\\일;;\\-");
+            muted = style("muted", font(false, 10, GRAY), null, Line.ROW, HorizontalAlignment.CENTER, 0, null);
+            rate = style("rate", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.RIGHT, 1, "0.0%;\\(0.0%\\);\\-");
+            dayCount = style("dayCount", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.CENTER, 0, "0\\일;;\\-");
+        }
+
+        /** 표 줄 아래 선: 보통 옅은 선, 팀 묶음 끝은 진한 선 */
+        private static Line rowLine(boolean groupEnd) {
+            return groupEnd ? Line.GROUP_END : Line.ROW;
         }
 
         private static Integer band(boolean band) {
             return band ? BAND : null;
         }
 
-        CellStyle number(boolean band) {
-            return row("number", font(false, 10, INK), band, HorizontalAlignment.CENTER, 0, INTEGER);
+        CellStyle number(boolean band, boolean end) {
+            return row("number", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, INTEGER);
         }
 
-        CellStyle name(boolean band) {
-            return row("name", font(true, 10, INK), band, HorizontalAlignment.CENTER, 0, null);
+        CellStyle name(boolean band, boolean end) {
+            return row("name", font(true, 10, INK), band, end, HorizontalAlignment.CENTER, 0, null);
         }
 
-        CellStyle text(boolean band) {
-            return row("text", font(false, 10, INK), band, HorizontalAlignment.CENTER, 0, null);
+        CellStyle text(boolean band, boolean end) {
+            return row("text", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, null);
         }
 
         CellStyle plain(boolean band) {
-            return text(band);
+            return text(band, false);
         }
 
-        CellStyle date(boolean band) {
-            return row("date", font(false, 10, INK), band, HorizontalAlignment.CENTER, 0, DATE);
+        CellStyle date(boolean band, boolean end) {
+            return row("date", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, DATE);
         }
 
-        CellStyle days(boolean band) {
-            return row("days", font(false, 10, INK), band, HorizontalAlignment.RIGHT, 1, DAYS);
+        CellStyle days(boolean band, boolean end) {
+            return row("days", font(false, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
         }
 
-        CellStyle daysBold(boolean band) {
-            return row("daysBold", font(true, 10, INK), band, HorizontalAlignment.RIGHT, 1, DAYS);
+        CellStyle daysBold(boolean band, boolean end) {
+            return row("daysBold", font(true, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
         }
 
-        CellStyle daysBlue(boolean band) {
-            return row("daysBlue", font(true, 10, BLUE), band, HorizontalAlignment.RIGHT, 1, DAYS);
+        CellStyle daysBlue(boolean band, boolean end) {
+            return row("daysBlue", font(true, 10, BLUE), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
         }
 
         /** 개인 시트 사용일: 날짜 뒤 "(반차)"·"(2h)" 서식, 기준일 뒤면 파란 굵게 */
         CellStyle usedDate(boolean band, boolean future, String mark) {
             String format = mark.isEmpty() ? DATE : DATE + "\"" + mark + "\"";
-            return row("used" + mark + future, future ? font(true, 10, BLUE) : font(false, 10, INK), band,
+            return row("used" + mark + future, future ? font(true, 10, BLUE) : font(false, 10, INK), band, false,
                     HorizontalAlignment.CENTER, 0, format);
         }
 
-        private CellStyle row(String key, XSSFFont font, boolean band, HorizontalAlignment align, int indent,
-                              String format) {
-            return style(key + band, font, band(band), Line.GRID, align, indent, format);
+        private CellStyle row(String key, XSSFFont font, boolean band, boolean end, HorizontalAlignment align,
+                              int indent, String format) {
+            return style(key + band + end, font, band(band), rowLine(end), align, indent, format);
         }
 
         private XSSFCellStyle style(String key, XSSFFont font, Integer fill, Line line, HorizontalAlignment align,
@@ -1054,26 +1067,46 @@ public class LeaveReportService {
             });
         }
 
-        /** 테두리 */
+        /**
+         * 양식의 테두리. 3행 아래 선 말고는 모두 상하좌우 가는 선이고, 양식의 선 색을 쓴다(아래 선 색이 양식과 같다:
+         * 머리줄 남색, 표 줄 옅은 회색, 팀 묶음 끝 진한 회색, 사용일 칸 파랑).
+         */
         private enum Line {
-            /** 3행 아래 파란 굵은 선(양식) */
+            /** 3행 아래 파란 굵은 선 */
             TITLE,
-            /** 표 칸: 상하좌우 가는 실선, 색은 기본(검정). 예전 리포트와 같은 격자 */
-            GRID;
+            /** 머리줄: 아래 남색, 위·좌우 옅은 회색 */
+            HEADER,
+            /** 표 칸(팀 칸 포함): 네 변 옅은 회색 */
+            ROW,
+            /** 팀 묶음 마지막 줄: 아래 진한 회색, 위·좌우 옅은 회색 */
+            GROUP_END,
+            /** 사용일 칸: 네 변 파랑 */
+            DAY;
 
             void apply(XSSFCellStyle s) {
                 switch (this) {
-                    case TITLE -> {
-                        s.setBorderBottom(BorderStyle.MEDIUM);
-                        s.setBottomBorderColor(color(BLUE));
-                    }
-                    case GRID -> {
-                        s.setBorderTop(BorderStyle.THIN);
-                        s.setBorderBottom(BorderStyle.THIN);
-                        s.setBorderLeft(BorderStyle.THIN);
-                        s.setBorderRight(BorderStyle.THIN);
-                    }
+                    case TITLE -> bottom(s, BorderStyle.MEDIUM, BLUE);
+                    case HEADER -> grid(s, ROW_LINE, NAVY);
+                    case ROW -> grid(s, ROW_LINE, ROW_LINE);
+                    case GROUP_END -> grid(s, ROW_LINE, GROUP_LINE);
+                    case DAY -> grid(s, DAY_LINE, DAY_LINE);
                 }
+            }
+
+            private static void bottom(XSSFCellStyle s, BorderStyle style, int rgb) {
+                s.setBorderBottom(style);
+                s.setBottomBorderColor(color(rgb));
+            }
+
+            /** 위·좌우는 sides 색, 아래는 bottom 색의 가는 선 */
+            private static void grid(XSSFCellStyle s, int sides, int bottom) {
+                s.setBorderTop(BorderStyle.THIN);
+                s.setTopBorderColor(color(sides));
+                s.setBorderLeft(BorderStyle.THIN);
+                s.setLeftBorderColor(color(sides));
+                s.setBorderRight(BorderStyle.THIN);
+                s.setRightBorderColor(color(sides));
+                bottom(s, BorderStyle.THIN, bottom);
             }
         }
     }

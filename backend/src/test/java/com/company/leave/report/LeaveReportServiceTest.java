@@ -66,7 +66,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 실제 엑셀 파일로 다시 읽어 확인한다(수식은 계산해 둔 값으로).
  * <p>지키는 규칙: 양식과 같은 자리·문구, 연차처럼 차감하는 승인 휴가만(종일 날짜 값, 반차 "(반차)", 시간차 "(2h)"),
  * 남은 연차는 시스템 잔여와 같음(당겨쓴 연차 갚기 포함), 부서 트리 → 입사일 순, 고른 부서·사용자만, 팀장은 맡은 팀 범위 안만,
- * 틀 고정 없음·표 칸마다 상하좌우 가는 테두리(예전 리포트 방식, 2026-10-27 사용자 요청).
+ * 틀 고정 없음·표 칸마다 상하좌우 가는 테두리(색은 양식의 선 색, 2026-10-27 사용자 요청·결정).
  * <p>근거: docs/policy/policy-overview.md 12장(리포트), docs/decisions/2026-10-27-report-excel-format.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -278,7 +278,8 @@ class LeaveReportServiceTest {
         assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(FIRST_ROW, FIRST_ROW + 1, 2, 2));
     }
 
-    // 2026-10-27 사용자 요청: 양식의 옅은 아래 선만으로는 격자가 안 보여 예전 리포트처럼 표의 모든 칸에 상하좌우 가는 실선.
+    // 2026-10-27 사용자 요청: 양식의 옅은 아래 선만으로는 격자가 안 보여 표의 모든 칸에 상하좌우 가는 선. 이어서 "양식 표 디자인은
+    // 없애지 말라"는 결정으로 선 색은 양식 그대로(표 줄 옅은 회색, 팀 묶음 끝 진한 회색, 머리줄 아래 남색, 사용일 칸 파랑).
     // 합친 칸(팀·사유·사용 기간)은 안쪽 칸까지 서식을 넣어야 바깥 테두리가 끊기지 않는다.
     @Test
     void 표의_모든_칸은_상하좌우_가는_테두리다() throws IOException {
@@ -311,6 +312,12 @@ class LeaveReportServiceTest {
                 {sick + 1, B + 2}, {sick + 2, B + 1}, {sick + 2, B + 7}}) {
             assertThat(테두리(personal, at[0], at[1])).as("직원 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
         }
+        // then: 선 색(위·아래·왼쪽·오른쪽)은 양식 그대로: 표 줄 옅은 회색, 팀 묶음 끝 아래 진한 회색, 머리줄 아래 남색, 사용일 칸 파랑
+        assertThat(선색(summary, FIRST_ROW, B)).containsExactly("FFD5DCE6", "FFD5DCE6", "FFD5DCE6", "FFD5DCE6");
+        assertThat(선색(summary, FIRST_ROW + 1, B)).containsExactly("FFD5DCE6", "FF7F8FA6", "FFD5DCE6", "FFD5DCE6");
+        assertThat(선색(summary, FIRST_ROW + 1, 2)).as("합친 팀 칸 아래").element(1).isEqualTo("FF7F8FA6");
+        assertThat(선색(summary, HEADER_ROW, B)).element(1).isEqualTo("FF0E1D36");
+        assertThat(선색(summary, FIRST_ROW, FIRST_DAY_COL)).containsOnly("FF9FB8DE");
     }
 
     // 부서를 체크하면 그 부서 소속만, 사용자를 체크하면 그 사람도. 하위 부서는 화면이 체크해 보낸다(여기서 펼치지 않음).
@@ -667,6 +674,13 @@ class LeaveReportServiceTest {
     private static List<BorderStyle> 테두리(Sheet sheet, int row, int col) {
         var style = sheet.getRow(row).getCell(col).getCellStyle();
         return List.of(style.getBorderTop(), style.getBorderBottom(), style.getBorderLeft(), style.getBorderRight());
+    }
+
+    /** 칸의 위·아래·왼쪽·오른쪽 테두리 색(ARGB). */
+    private static List<String> 선색(Sheet sheet, int row, int col) {
+        var style = (XSSFCellStyle) sheet.getRow(row).getCell(col).getCellStyle();
+        return List.of(style.getTopBorderXSSFColor().getARGBHex(), style.getBottomBorderXSSFColor().getARGBHex(),
+                style.getLeftBorderXSSFColor().getARGBHex(), style.getRightBorderXSSFColor().getARGBHex());
     }
 
     private static XSSFFont 글꼴(Sheet sheet, int row, int col) {
