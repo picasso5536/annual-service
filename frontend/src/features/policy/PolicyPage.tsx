@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
-import { AlertTriangle, CalendarRange, FileText, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
+import { AlertTriangle, Ban, CalendarRange, CheckCircle2, FileText, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
 import {
   automationApi,
   policyApi,
@@ -742,13 +742,18 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="ghost" aria-label={`${t.name} 수정`} onClick={() => setEditing(t)}>
-                        수정
+                    {/* 수정은 다른 표처럼 연필 단추, 비활성화·활성화는 테두리 단추에 아이콘·색을 달리해 구분(2026-10-27 U-07 피드백) */}
+                    <div className="flex items-center justify-end gap-1">
+                      <Button size="icon" variant="ghost" title="수정" aria-label={`${t.name} 수정`} onClick={() => setEditing(t)}>
+                        <Pencil className="h-4 w-4" />
                       </Button>
                       <Button
                         size="sm"
-                        variant="ghost"
+                        variant="outline"
+                        className={cn(
+                          "w-24 gap-1",
+                          t.active ? "text-destructive hover:text-destructive" : "text-emerald-700 hover:text-emerald-700",
+                        )}
                         disabled={setActive.isPending}
                         onClick={async () => {
                           if (t.active) {
@@ -762,6 +767,7 @@ function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null })
                           setActive.mutate({ t, active: !t.active });
                         }}
                       >
+                        {t.active ? <Ban className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
                         {t.active ? "비활성화" : "활성화"}
                       </Button>
                     </div>
