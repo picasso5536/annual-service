@@ -428,7 +428,7 @@ class LeaveRequestServiceAutoApprovalTest {
         // given: 직위 없는 파트장과, 같은 사람에게 직위 "파트장"을 넣은 경우
         LeaveRequestService.AutoApproval 직위_없음 = new LeaveRequestService.AutoApproval(파트장, 플랫폼파트, true, true, false);
         String 직위_없는_표시 = 직위_없음.label();
-        파트장.updateProfile(파트장.getName(), "파트장", null);
+        파트장.assignPosition(new com.company.leave.position.Position("파트장", 0));
 
         // when & then: 직위가 있으면 "부서, 직위", 없으면 부서만
         assertThat(직위_없는_표시).isEqualTo("담당자 | " + 파트장.getName() + " (플랫폼파트)");

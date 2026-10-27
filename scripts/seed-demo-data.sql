@@ -28,17 +28,29 @@ SELECT '데이터전략팀', 1, 60
 WHERE NOT EXISTS (SELECT 1 FROM departments WHERE name = '데이터전략팀');
 
 -- ---------------------------------------------------------------------
+-- Positions (V32): the employees below pick from this list.
+-- ---------------------------------------------------------------------
+INSERT INTO positions (name, sort_order)
+SELECT v.name, (SELECT COALESCE(MAX(sort_order), -1) FROM positions) + v.n
+FROM (VALUES
+    ('인사팀장', 1), ('플랫폼 파트장', 2), ('서비스 파트장', 3), ('디자인팀장', 4), ('영업마케팅팀장', 5),
+    ('고객성공팀장', 6), ('데이터전략팀장', 7), ('백엔드 엔지니어', 8), ('프론트엔드 엔지니어', 9), ('영업 매니저', 10),
+    ('고객성공 매니저', 11), ('재무 담당', 12), ('브랜드 디자이너', 13), ('데이터 분석가', 14), ('QA 엔지니어', 15)
+) AS v(name, n)
+ON CONFLICT (name) DO NOTHING;
+
+-- ---------------------------------------------------------------------
 -- Employees
 -- The hash is the BCrypt hash already used by the local admin account.
 -- ---------------------------------------------------------------------
 INSERT INTO employees (
-    email, password_hash, name, department_id, position, phone,
+    email, password_hash, name, department_id, position_id, phone,
     hire_date, status, system_account
 )
 SELECT v.email, '$2a$10$aM6NzZE.r0pbj/iIFH4Fk.J593PVuIXwvA52GWAAzlA0azODGdGt.',
        v.name,
        (SELECT d.id FROM departments d WHERE d.name = v.department_name ORDER BY d.id LIMIT 1),
-       v.position, v.phone, v.hire_date, 'ACTIVE', FALSE
+       (SELECT p.id FROM positions p WHERE p.name = v.position), v.phone, v.hire_date, 'ACTIVE', FALSE
 FROM (VALUES
     ('minjun.kim@example.com', '김민준', '경영지원팀', '인사팀장', '010-2000-1001', DATE '2022-03-14'),
     ('seoyeon.park@example.com', '박서연', '플랫폼파트', '플랫폼 파트장', '010-2000-1002', DATE '2023-01-09'),
@@ -80,7 +92,7 @@ WITH demo_employees (email, name, department_name, position, phone, hire_date) A
 UPDATE employees e
 SET name = d.name,
     department_id = (SELECT dept.id FROM departments dept WHERE dept.name = d.department_name ORDER BY dept.id LIMIT 1),
-    position = d.position,
+    position_id = (SELECT p.id FROM positions p WHERE p.name = d.position),
     phone = d.phone,
     hire_date = d.hire_date,
     updated_at = now()

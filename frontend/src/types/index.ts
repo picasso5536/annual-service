@@ -75,6 +75,9 @@ export interface Employee {
   departmentName: string | null;
   /** 소속 부서 전부(팀장은 맡은 팀 모두, 대표 소속이 맨 앞) */
   departmentIds: number[];
+  /** 직급 id(시스템 설정 › 직급). 없으면 null */
+  positionId: number | null;
+  /** 직급 이름 */
   position: string | null;
   phone: string | null;
   hireDate: string;

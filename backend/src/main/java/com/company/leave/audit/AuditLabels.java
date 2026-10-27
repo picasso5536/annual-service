@@ -75,6 +75,7 @@ public final class AuditLabels {
         RESOURCES.put("mail", "메일");
         RESOURCES.put("team", "팀 설정");
         RESOURCES.put("awards", "포상");
+        RESOURCES.put("positions", "직급");
     }
 
     public static String action(String code) {

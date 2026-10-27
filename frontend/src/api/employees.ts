@@ -17,7 +17,8 @@ export interface EmployeeCreate {
   name: string;
   /** 소속 부서. 팀장이면 맡을 부서(여럿 가능, 맡은 부서 모두에 소속), 그 밖은 하나(비우면 미배정) */
   departmentIds: number[];
-  position?: string;
+  /** 직급(시스템 설정 › 직급 목록의 id). null 이면 없음 */
+  positionId?: number | null;
   phone?: string;
   hireDate: string;
   /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서(회사 전체) 권한 */
@@ -54,7 +55,8 @@ export const employeeApi = {
   reactivate: (id: number) => unwrap<void>(api.patch(`/employees/${id}/reactivate`)),
   /** 관리자: 비밀번호는 그대로 두고 본인에게 재설정 링크 메일 발송 */
   sendPasswordResetMail: (id: number) => unwrap<void>(api.patch(`/employees/${id}/password`)),
-  updateMyProfile: (body: { name: string; position?: string; phone?: string }) =>
+  /** 본인이 바꾸는 칸은 이름·전화번호뿐(직급은 인사관리자가 사용자 관리에서) */
+  updateMyProfile: (body: { name: string; phone?: string }) =>
     unwrap<Employee>(api.put("/employees/me/profile", body)),
   changeMyPassword: (currentPassword: string, newPassword: string) =>
     unwrap<void>(api.patch("/employees/me/password", { currentPassword, newPassword })),

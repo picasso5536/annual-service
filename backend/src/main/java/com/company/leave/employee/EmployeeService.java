@@ -17,6 +17,8 @@ import com.company.leave.employee.dto.EmployeeSearchCondition;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
 import com.company.leave.mail.AccountMailEvents;
+import com.company.leave.position.Position;
+import com.company.leave.position.PositionRepository;
 import com.company.leave.security.SecurityUtils;
 import com.company.leave.security.UserPrincipal;
 import java.time.Duration;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -50,6 +53,8 @@ public class EmployeeService {
     private final TemporaryPasswordGenerator temporaryPasswordGenerator;
     private final PasswordResetService passwordResetService;
     private final DepartmentLeadSync leadSync;
+    /** 직급 목록(V32). 없으면(예전 단위 테스트) 직급을 고를 수 없다 */
+    private final PositionRepository positionRepository;
 
     public EmployeeService(EmployeeRepository employeeRepository,
                            DepartmentRepository departmentRepository,
@@ -60,6 +65,22 @@ public class EmployeeService {
                            TemporaryPasswordGenerator temporaryPasswordGenerator,
                            PasswordResetService passwordResetService,
                            DepartmentLeadSync leadSync) {
+        this(employeeRepository, departmentRepository, passwordEncoder, eventPublisher, licenseService,
+                sessionTerminator, temporaryPasswordGenerator, passwordResetService, leadSync, null);
+    }
+
+    @Autowired
+    public EmployeeService(EmployeeRepository employeeRepository,
+                           DepartmentRepository departmentRepository,
+                           PasswordEncoder passwordEncoder,
+                           ApplicationEventPublisher eventPublisher,
+                           LicenseService licenseService,
+                           SessionTerminator sessionTerminator,
+                           TemporaryPasswordGenerator temporaryPasswordGenerator,
+                           PasswordResetService passwordResetService,
+                           DepartmentLeadSync leadSync,
+                           PositionRepository positionRepository) {
+        this.positionRepository = positionRepository;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
         this.passwordEncoder = passwordEncoder;
@@ -126,7 +147,7 @@ public class EmployeeService {
                 .passwordHash(passwordEncoder.encode(temporaryPassword))
                 .name(req.name())
                 .department(primaryDepartment(departments))
-                .position(req.position())
+                .position(resolvePosition(req.positionId()))
                 .phone(req.phone())
                 .hireDate(req.hireDate())
                 .build();
@@ -182,7 +203,8 @@ public class EmployeeService {
             }
             employee.changeEmail(req.email());
         }
-        employee.updateProfile(req.name(), req.position(), req.phone());
+        employee.updateProfile(req.name(), req.phone());
+        employee.assignPosition(resolvePosition(req.positionId()));
         employee.changeHireDate(req.hireDate());
         employee.assignDepartment(primaryDepartment(departments));
         if (!system) {
@@ -323,8 +345,19 @@ public class EmployeeService {
     @Transactional
     public EmployeeResponse updateMyProfile(Long employeeId, EmployeeRequests.UpdateMyProfile req) {
         Employee employee = getEntity(employeeId);
-        employee.updateProfile(req.name(), req.position(), req.phone());
+        // 직급은 바꾸지 않는다(인사관리자만 부여, 2026-10-27 사용자 결정)
+        employee.updateProfile(req.name(), req.phone());
         return EmployeeResponse.from(employee);
+    }
+
+    /** 직급 id → 직급(비우면 없음). 목록에 없으면 400 */
+    private Position resolvePosition(Long positionId) {
+        if (positionId == null) {
+            return null;
+        }
+        return (positionRepository == null ? java.util.Optional.<Position>empty() : positionRepository.findById(positionId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
+                        "직급을 찾을 수 없습니다. 시스템 설정 › 직급에서 확인해 주세요."));
     }
 
     @Transactional(readOnly = true)

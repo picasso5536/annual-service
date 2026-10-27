@@ -72,6 +72,7 @@ import { formatSpans, type DateSpan } from "@/lib/dateSpans";
 import AutomationTab from "./AutomationTab";
 import BackupTab from "./BackupTab";
 import AwardItemsCard from "@/features/award/AwardItemsCard";
+import PositionTab from "./PositionTab";
 
 const PORTION_LABEL: Record<LeavePortion, string> = {
   FULL: "종일",
@@ -128,6 +129,7 @@ export default function PolicyPage() {
         </TabsList>
         {panel("policy", <PolicyTab />)}
         {panel("types", <LeaveTypeTab headerActions={tab === "types" ? headerActions : null} />)}
+        {panel("positions", <PositionTab />)}
         {panel("rules", <RulesTab />)}
         {panel("blackout", <BlackoutTab />)}
         {panel("holidays", <HolidayTab />)}

@@ -11,6 +11,7 @@ export interface PageSection {
 export const POLICY_TABS: PageSection[] = [
   { value: "policy", label: "연차 정책" },
   { value: "types", label: "휴가 종류" },
+  { value: "positions", label: "직급" },
   { value: "rules", label: "포상 · 경조사 · 공가" },
   { value: "blackout", label: "블랙아웃" },
   { value: "holidays", label: "공휴일" },

@@ -899,6 +899,23 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 결정 기록: `docs/decisions/2026-10-23-general-award-leave.md`. 관련 코드: `award/`, `leave/domain/LeaveBalance`, `mail/AwardMailTemplates`, `features/award/`
 
+## 23. 직급 목록
+
+**직급 = 인사관리자가 만든 `positions` 목록의 한 줄을 사용자가 `employees.position_id` 로 가리키는 방식이다.** (2026-10-27 사용자 결정, V32)
+
+- **저장**(V32): `positions`(id, 이름 50자 `UNIQUE`, `sort_order`). `employees.position_id` 는 외래 키(인덱스 있음)이고 예전 글자 칸 `employees.position` 은 지웠다.
+  - 옮기기: 지금 쓰인 값을 `TRIM` 해 빈 값을 뺀 `DISTINCT` 를 이름순으로 넣고, `TRIM(e.position)` 이 같은 행끼리 연결했다.
+- **엔티티**: `Employee.position` 은 `@ManyToOne(LAZY) Position`. `getPosition()` 은 이름(String)을 돌려줘서 화면·메일·결재 표시(`MeResponse`, `TeamDtos`, `MailCcService`, `LeaveRequestService.AutoApproval` 등)는 바꾸지 않았다. id 는 `getPositionId()`(`EmployeeResponse.positionId`).
+  - 부여는 `assignPosition` 하나뿐이고 `updateProfile(name, phone)` 은 직급을 받지 않는다. `UpdateMyProfile` 에 직급 칸이 없어 본인은 바꿀 수 없다.
+- **규칙**(`position/PositionService`): 이름은 앞뒤 공백을 빼고 겹치면 409. 지우기는 쓰는 사용자 수(퇴사자 포함, `countEmployees`)가 0 일 때만, 아니면 409 로 인원을 알린다. 순서는 모든 id 를 한 번에 받아 0부터 다시 매기고, 목록과 맞지 않으면(그 사이 추가·삭제) 400.
+- **사용자 쪽**: `EmployeeService.create/update` 가 `positionId` 를 찾고(없으면 400) `null` 이면 비운다. 엑셀 일괄 등록은 직급 칸 이름을 `findByName`(공백 제거)으로 찾고, 없으면 그 행만 오류다(`EmployeeExcelService.resolvePositionId`). 사용자 검색어의 직급은 `position.id IN (이름 LIKE 하위 질의)`라 직급 없는 사람이 조인으로 빠지지 않는다.
+- **권한**: `/api/positions` 전부 `HR_ADMIN`·`SYSTEM_ADMIN`(`PositionController`). 사용자 추가·수정 창도 인사관리자만 연다.
+- **화면**: 시스템 설정 › 직급(`features/policy/PositionTab`, 위·아래 버튼으로 순서), 사용자 관리 창의 `components/PositionCombobox`(입력할 때마다 거르는 목록, ↑↓·Enter, 맨 위 "없음"), 개인 설정은 기본 정보에 직급을 읽기 전용으로만 보여 준다.
+- **시드**: `CoreDataInitializer` 는 admin 에 직급을 넣지 않는다. `testenv/seed.ps1` 은 직급을 먼저 `POST /positions` 로 만들고 id 로 부여하고, `scripts/seed-demo-data.sql` 은 `positions` 에 넣은 뒤 `position_id` 를 이름으로 찾는다.
+- 테스트: `PositionServiceTest`, `PositionControllerAccessTest`, `EmployeeExcelServiceTest`(목록에 없는 직급), `EmployeeServiceResignTest`(본인 수정은 직급을 바꾸지 않음)
+
+결정 기록: `docs/decisions/2026-10-27-positions.md`. 관련 코드: `position/`, `employee/domain/Employee`, `employee/EmployeeExcelService`, `features/policy/PositionTab.tsx`, `components/PositionCombobox.tsx`
+
 ## 부록: 로컬 실행과 관련 문서
 
 ```powershell

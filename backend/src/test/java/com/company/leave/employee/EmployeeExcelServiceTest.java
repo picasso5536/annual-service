@@ -16,12 +16,15 @@ import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeResponse;
+import com.company.leave.position.Position;
+import com.company.leave.position.PositionRepository;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -60,16 +63,39 @@ class EmployeeExcelServiceTest {
     private EmployeeService employeeService;
     @Mock
     private DepartmentRepository departmentRepository;
+    @Mock
+    private PositionRepository positionRepository;
 
     private EmployeeExcelService excelService;
 
-    /** 이름이 하나뿐인 "개발팀"(id 2) 부서를 기본으로 찾을 수 있게 둔다. */
+    /** 이름이 하나뿐인 "개발팀"(id 2) 부서와 "대리"(id 5) 직급을 기본으로 찾을 수 있게 둔다. */
     @BeforeEach
     void setUp() {
-        excelService = new EmployeeExcelService(employeeService, departmentRepository);
+        excelService = new EmployeeExcelService(employeeService, departmentRepository, positionRepository);
         Department 개발팀 = new Department("개발팀", null, 0);
         ReflectionTestUtils.setField(개발팀, "id", 2L);
         lenient().when(departmentRepository.findByName("개발팀")).thenReturn(List.of(개발팀));
+        Position 대리 = new Position("대리", 0);
+        ReflectionTestUtils.setField(대리, "id", 5L);
+        lenient().when(positionRepository.findByName("대리")).thenReturn(Optional.of(대리));
+    }
+
+    // 직급은 시스템 설정 › 직급 목록에 있는 이름만 받는다(2026-10-27 사용자 결정: 모르는 이름을 목록에 자동으로 넣지 않는다).
+    @Test
+    void 목록에_없는_직급은_그_줄을_오류로_알린다() throws IOException {
+        // given: 직급 칸이 목록에 없는 "인턴"인 줄과 정상 줄
+        when(positionRepository.findByName("인턴")).thenReturn(Optional.empty());
+        byte[] file = 엑셀(NEW_HEADERS,
+                new String[] {"intern@company.com", "박인턴", "개발팀", "인턴", "", "2024-03-02", ""},
+                new String[] {"kim@company.com", "김철수", "개발팀", " 대리 ", "", "2024-03-02", ""});
+
+        // when: 일괄 등록
+        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+
+        // then: 첫 줄만 오류(직급 이름 안내), 둘째 줄은 공백을 빼고 "대리"로 등록
+        assertThat(result.created()).isEqualTo(1);
+        assertThat(result.errors()).singleElement().asString().contains("2행").contains("등록되지 않은 직급입니다: 인턴");
+        assertThat(등록_요청들()).singleElement().extracting(EmployeeRequests.Create::positionId).isEqualTo(5L);
     }
 
     // 사번 열을 뺀 뒤 열 위치가 한 칸씩 당겨졌으므로, 칸마다 제자리 값을 읽는지 하나씩 확인한다.
@@ -89,7 +115,7 @@ class EmployeeExcelServiceTest {
         assertThat(req.email()).isEqualTo("kim@company.com");
         assertThat(req.name()).isEqualTo("김철수");
         assertThat(req.departmentIds()).containsExactly(2L);
-        assertThat(req.position()).isEqualTo("대리");
+        assertThat(req.positionId()).isEqualTo(5L);
         assertThat(req.phone()).isEqualTo("010-1111-2222");
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
         assertThat(req.roles()).containsExactly(Role.TEAM_LEAD);
@@ -137,7 +163,7 @@ class EmployeeExcelServiceTest {
         Department 이팀 = 부서(8L, "2팀", null);
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(일팀, 이팀));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀, 2팀", List.of(7L, 8L), "팀장", null,
+                new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀, 2팀", List.of(7L, 8L), null, "팀장", null,
                         LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.HR_ADMIN,
                         List.of(Role.HR_ADMIN, Role.TEAM_LEAD), false))));
 
@@ -163,7 +189,7 @@ class EmployeeExcelServiceTest {
         assertThat(result.created()).isEqualTo(1);
         EmployeeRequests.Create req = 등록_요청들().get(0);
         assertThat(req.departmentIds()).containsExactly(2L);
-        assertThat(req.position()).isEqualTo("대리");
+        assertThat(req.positionId()).isEqualTo(5L);
         assertThat(req.phone()).isEqualTo("010-1111-2222");
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
         assertThat(req.roles()).isEmpty();
@@ -240,7 +266,7 @@ class EmployeeExcelServiceTest {
     void 내보내기_양식에는_사번_열이_없다() throws IOException {
         // given: 직원 한 명
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), "대리", "010-1111-2222",
+                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", "010-1111-2222",
                         LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
 
         // when: 내보내기
@@ -261,10 +287,10 @@ class EmployeeExcelServiceTest {
     void 내보내기에는_관리_전용_계정을_넣지_않는다() throws IOException {
         // given: 관리 전용 계정과 일반 직원
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "admin", "시스템관리자", 2L, "연구소", List.of(2L), null, null,
+                new EmployeeResponse(1L, "admin", "시스템관리자", 2L, "연구소", List.of(2L), null, null, null,
                         LocalDate.of(2023, 10, 6), EmployeeStatus.ACTIVE, Role.SYSTEM_ADMIN,
                         List.of(Role.SYSTEM_ADMIN), true),
-                new EmployeeResponse(2L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), "대리", null,
+                new EmployeeResponse(2L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", null,
                         LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
 
         // when & then: 제목 행 아래에 일반 직원 한 줄만 있다
@@ -309,7 +335,7 @@ class EmployeeExcelServiceTest {
         Department 개발팀 = 부서(2L, "개발팀", 연구소);
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(연구소, 개발팀));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), "대리", null,
+                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", null,
                         LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
 
         // when & then: 부서 칸이 "연구소 › 개발팀"
@@ -321,10 +347,10 @@ class EmployeeExcelServiceTest {
     // 엑셀 경로로 화면 검사(@Email·@Size)를 건너뛰면 DB 오류나 잘못된 데이터가 들어간다. 서비스에 넘기기 전에 막아야 한다.
     @Test
     void 화면_등록과_같은_입력_검사를_하고_칸_이름으로_알린다() throws IOException {
-        // given: 이메일 형식 오류, 직급 51자(한도 50자), 날짜 형식 오류 세 행
+        // given: 이메일 형식 오류, 전화번호 31자(한도 30자), 날짜 형식 오류 세 행
         byte[] file = 엑셀(NEW_HEADERS,
                 new String[] {"홍길동", "이메일아님", "", "", "", "2024-01-02", ""},
-                new String[] {"long@company.com", "직급초과", "", "가".repeat(51), "", "2024-01-02", ""},
+                new String[] {"long@company.com", "전화초과", "", "", "0".repeat(31), "2024-01-02", ""},
                 new String[] {"date@company.com", "날짜틀림", "", "", "", "2024/01/02", ""});
 
         // when: 일괄 등록
@@ -334,7 +360,7 @@ class EmployeeExcelServiceTest {
         assertThat(result.created()).isZero();
         assertThat(result.errors()).containsExactly(
                 "2행: 이메일 형식이 아닙니다.",
-                "3행: 직급은 50자까지입니다.",
+                "3행: 전화번호는 30자까지입니다.",
                 "4행: 입사일 형식이 올바르지 않습니다(예: 2024-03-01): 2024/01/02");
         verify(employeeService, never()).create(any());
     }

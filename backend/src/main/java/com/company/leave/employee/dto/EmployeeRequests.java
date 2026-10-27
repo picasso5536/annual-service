@@ -18,7 +18,8 @@ public final class EmployeeRequests {
             @NotBlank @Size(max = 100) String name,
             /** 소속 부서. 팀장이면 맡을 부서(여럿, 맡은 부서 전부에 동시 소속), 그 밖은 하나(비우면 미배정) */
             @Size(max = 50) List<Long> departmentIds,
-            @Size(max = 50) String position,
+            /** 직급(시스템 설정 › 직급 목록의 id). 비우면 없음 */
+            Long positionId,
             @Size(max = 30) String phone,
             @NotNull LocalDate hireDate,
             /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
@@ -30,9 +31,9 @@ public final class EmployeeRequests {
             Boolean replaceLeads) {
 
         /** 교체 없이(다른 팀장이 있는 부서면 막음) */
-        public Create(String email, String name, List<Long> departmentIds, String position, String phone,
+        public Create(String email, String name, List<Long> departmentIds, Long positionId, String phone,
                 LocalDate hireDate, List<Role> roles) {
-            this(email, name, departmentIds, position, phone, hireDate, roles, null);
+            this(email, name, departmentIds, positionId, phone, hireDate, roles, null);
         }
 
         public boolean replacesLeads() {
@@ -46,7 +47,8 @@ public final class EmployeeRequests {
             @NotBlank @Size(max = 100) String name,
             /** 소속 부서. 팀장이면 맡을 부서(여럿, 맡은 부서 전부에 동시 소속), 그 밖은 하나(비우면 미배정) */
             @Size(max = 50) List<Long> departmentIds,
-            @Size(max = 50) String position,
+            /** 직급(시스템 설정 › 직급 목록의 id). 비우면 없음 */
+            Long positionId,
             @Size(max = 30) String phone,
             @NotNull LocalDate hireDate,
             /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
@@ -58,9 +60,9 @@ public final class EmployeeRequests {
             Boolean replaceLeads) {
 
         /** 교체 없이(다른 팀장이 있는 부서면 막음) */
-        public Update(String email, String name, List<Long> departmentIds, String position, String phone,
+        public Update(String email, String name, List<Long> departmentIds, Long positionId, String phone,
                 LocalDate hireDate, List<Role> roles) {
-            this(email, name, departmentIds, position, phone, hireDate, roles, null);
+            this(email, name, departmentIds, positionId, phone, hireDate, roles, null);
         }
 
         public boolean replacesLeads() {
@@ -73,9 +75,9 @@ public final class EmployeeRequests {
             @NotBlank @Size(min = 8, max = 72) String newPassword) {
     }
 
+    /** 본인이 바꾸는 칸: 이름·전화번호. 직급은 인사관리자만 부여한다(2026-10-27 사용자 결정) */
     public record UpdateMyProfile(
             @NotBlank @Size(max = 100) String name,
-            @Size(max = 50) String position,
             @Size(max = 30) String phone) {
     }
 }

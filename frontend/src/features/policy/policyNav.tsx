@@ -1,4 +1,4 @@
-import { Ban, CalendarDays, Clock, Database, FileText, Gift, Settings, Tag, type LucideIcon } from "lucide-react";
+import { Award, Ban, CalendarDays, Clock, Database, FileText, Gift, Settings, Tag, type LucideIcon } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
 import { cn } from "@/lib/utils";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const POLICY_TAB_META: Record<string, { icon: LucideIcon; description: string }> = {
   policy: { icon: FileText, description: "연차 운영 정책과 부여 기준, 사용 규칙을 설정합니다." },
   types: { icon: Tag, description: "휴가 종류의 단위·차감 방식·색을 관리합니다." },
+  positions: { icon: Award, description: "사용자 관리에서 고를 직급 목록을 관리합니다." },
   rules: { icon: Gift, description: "장기근속 포상, 일반 포상 항목, 경조사·공가 규정을 관리합니다." },
   blackout: { icon: Ban, description: "연차를 쓸 수 없는 기간을 정합니다." },
   holidays: { icon: CalendarDays, description: "공휴일을 확인하고 공휴일 API 에서 받아옵니다." },
