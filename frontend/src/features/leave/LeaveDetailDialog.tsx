@@ -99,8 +99,8 @@ export default function LeaveDetailDialog({
       label: "결재 방식",
       value:
         auto === "자동 취소"
-          ? "자동 취소: 취소 자동 승인 설정에 따라 취소 요청 없이 바로 취소됨"
-          : "자동 승인: 자동 승인 설정에 따라 신청과 함께 바로 승인됨",
+          ? "자동 취소: 휴가 취소가 자동 승인 설정으로 인해 자동승인 됨"
+          : "자동 승인: 자동 승인 설정으로 인해 자동승인 됨",
     });
   }
   if (leave.status === "REJECTED") rows.push({ label: "반려 사유", value: leave.rejectReason || "-" });

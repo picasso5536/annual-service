@@ -131,7 +131,7 @@ export default function MyLeavesPage() {
         title: !approved
           ? "신청이 취소되었습니다."
           : r.status === "CANCELLED"
-            ? "휴가가 취소되었습니다. 취소 자동 승인 설정에 따라 바로 확정되었습니다."
+            ? "휴가 취소가 자동 승인 설정으로 인해 자동승인 되었습니다."
             : "취소 요청되었습니다. 결재자가 승인하면 확정됩니다.",
         variant: "success",
       });

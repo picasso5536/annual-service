@@ -140,7 +140,7 @@ export function AwardApplyDialog({ onClose, onApplied }: { onClose: () => void; 
       toast({
         title:
           a.status === "APPROVED"
-            ? `포상이 자동 승인되어 ${formatDays(a.days)}일이 잔여에 더해졌습니다.`
+            ? `포상 신청이 자동 승인 설정으로 인해 자동승인 되었습니다. ${formatDays(a.days)}일이 잔여에 더해졌습니다.`
             : "포상을 신청했습니다. 인사관리자가 결재하면 알려 드립니다.",
         variant: "success",
       });
