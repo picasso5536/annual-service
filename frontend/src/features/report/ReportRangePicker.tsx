@@ -40,7 +40,8 @@ function presets(today: Date): { label: string; range: ReportRange }[] {
   return [
     { label: "올해", range: thisYearRange(today) },
     { label: "작년", range: { from: ym(y - 1, 1), to: ym(y - 1, 12) } },
-    { label: "최근 12개월", range: { from: back(12), to: ym(y, m) } },
+    // "최근 12개월" 대신 "최근 1년"(2026-10-27 사용자 피드백)
+    { label: "최근 1년", range: { from: back(12), to: ym(y, m) } },
     { label: "최근 6개월", range: { from: back(6), to: ym(y, m) } },
   ];
 }
