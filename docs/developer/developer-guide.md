@@ -48,9 +48,9 @@
 
   | 패키지 | 맡은 일 | 장 |
   |---|---|---|
-  | `auth`, `security` | 로그인·세션·비밀번호 | 1~5 |
-  | `leave` | 신청·결재·잔액. 중심은 `LeaveRequestService`(검증은 `plan` 한 곳), 부여는 `LeaveGrantService`, 일수·기간 계산은 `leave/accrual` | 10, 11 |
-  | `policy` | 연차 정책(한 행), 경조사 규정, 연차 사용 금지 기간 | 10, 11 |
+  | `auth`, `security` | 로그인·세션·비밀번호, CSRF·계정 상태 확인, 권한 검사 | 1~5, 19-1 |
+  | `leave` | 신청·결재·잔액. 중심은 `LeaveRequestService`(검증은 `plan` 한 곳), 부여는 `LeaveGrantService`, 일수·기간 계산은 `leave/accrual` | 10~11-8 |
+  | `policy` | 연차 정책(한 행), 경조사 규정, 연차 사용 금지 기간 | 10, 11-8 |
   | `department`, `employee`, `team` | 부서 트리·팀장 지정, 직원, 팀 자동 승인 설정 | 11-3, 17 |
   | `calendar` | 일정, 공휴일 동기화 | 9 |
   | `notification`, `mail` | 화면 알림, 커밋 뒤 메일 | 12 |
@@ -59,6 +59,51 @@
   | `batch`, `backup` | 예약 작업·실행 기록, 백업·복원·점검 모드 | 7, 8 |
   | `license` | 라이선스 검사 | 14 |
 - **화면**(`frontend/src/`): `api/`(도메인별 axios, CSRF·401·503 처리), `features/<도메인>/`(화면), `lib/`(실시간 갱신·입력 보호·자동 로그아웃 같은 공통 훅), `types/index.ts`(백엔드 DTO 와 같은 모양, 함께 고친다).
+
+## 0-1. API 응답과 오류 규약
+
+**API 응답 = 모든 엔드포인트가 같은 봉투 `{success, data, error}` 로 답하고, 실패는 `ErrorCode` 하나가 HTTP 상태·코드 이름·기본 문구를 함께 정하는 방식이다.**
+
+- **봉투**(`common/dto/ApiResponse`): 성공 `{"success":true,"data":…}`, 실패 `{"success":false,"error":{"code":"LEAVE_BLACKOUT","message":"…","details":…}}`. `null` 칸은 빼고 보낸다. 화면의 `unwrap()` 이 `data` 만 꺼내고, 오류는 `extractErrorMessage`(문구)·`extractErrorCode`(코드)로 읽는다.
+- **실패를 던지는 법**: 서비스가 `BusinessException(ErrorCode, 문구?)` 를 던진다. 문구를 주지 않으면 `ErrorCode` 의 기본 문구다. 화면은 `error.message` 를 그대로 보여 주므로 문구는 사용자에게 보이는 한국어 문장이어야 한다. `ErrorCode` 는 60개쯤이고 `common/exception/ErrorCode` 가 상태를 정한다(400 입력·규칙 위반, 401 로그인, 403 권한, 404 없음, 409 상태 충돌·잔액 부족·겹침·금지 기간, 413 크기, 429 로그인 제한, 502 공휴일 API, 503 점검).
+- **`GlobalExceptionHandler` 가 바꾸는 예외**:
+  - `BusinessException` → 그 코드의 상태와 문구.
+  - `@Valid` 실패(`MethodArgumentNotValidException`) → 400 `INVALID_INPUT`, `details` 에 칸 이름 → 문구.
+  - 그 밖의 요청 형식 오류(JSON 깨짐, 타입 불일치, 필수 값·헤더 누락, 깨진 업로드, `@Min` 같은 제약) → 400 `INVALID_INPUT` "요청 값이 올바르지 않습니다…"(BUG-M7: 예전에는 500).
+  - `OptimisticLockingFailureException`(`@Version` 충돌) → 409 `CONFLICT`. 휴가 신청이면 "이미 처리된 신청입니다. 목록을 새로고침해 주세요.", 그 밖은 "다른 요청과 동시에 처리되어 충돌했습니다…".
+  - `DataIntegrityViolationException`(DB 제약) → 409 `CONFLICT`, 원인은 서버 로그만.
+  - `AccessDeniedException`(`@PreAuthorize`) → 403 `FORBIDDEN`. 로그인 전은 `RestAuthEntryPoints` 가 401 `UNAUTHORIZED`.
+  - 본문 1MB 초과 → 413 `REQUEST_TOO_LARGE`, 업로드 초과 → 413 `INVALID_INPUT`(4-1장). 없는 주소 404, 방식 405, 형식 406·415.
+  - 브라우저가 먼저 끊은 요청(`AsyncRequestNotUsableException`, SSE 탭 닫기)은 오류로 남기지 않는다.
+  - 나머지 → 500 `INTERNAL_ERROR` "서버 내부 오류가 발생했습니다." 원문은 로그에만(SEC-L23 과 같은 기준).
+- **화면 쪽 공통 처리**(`api/client.ts`): 401 `UNAUTHORIZED` 는 세션이 끝난 것으로 보고 로그인으로(돌아올 주소를 `?from=` 에, 같은 사이트 경로만), 403 `FORBIDDEN` 은 권한이 바뀐 것으로 보고 내 정보를 다시 받으며, 503 `MAINTENANCE` 는 점검 안내 전체 화면이다. 로그인 실패 401(`INVALID_CREDENTIALS`)은 입력 오류라 보내지 않는다.
+- **새 오류를 만들 때**: `ErrorCode` 에 상태와 기본 문구를 넣고, 화면이 코드로 분기해야 하면 `extractErrorCode` 로 읽는다(예: `LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED` → 확인 창).
+
+관련 코드: `common/dto/ApiResponse`, `common/exception/ErrorCode`, `common/exception/BusinessException`, `common/exception/GlobalExceptionHandler`, `security/RestAuthEntryPoints`, `frontend/src/api/client.ts`
+
+## 0-2. 기동 순서
+
+**기동 = Flyway 로 DB 를 맞춘 뒤 기본 데이터 → 공휴일 → 본인 결재 정리 순서로 `ApplicationRunner` 가 돌고, 그다음 "준비됨" 이벤트에서 예약 작업을 등록하는 방식이다.**
+
+| 순서 | 무엇 | 하는 일 |
+|---|---|---|
+| 1 | Flyway | `db/migration` 의 새 `V{n}` 적용(15장). 실패하면 앱이 뜨지 않는다 |
+| 2 | JPA `ddl-auto: validate` | 엔티티와 표가 다르면 앱이 뜨지 않는다 |
+| 3 | `LicenseService` `@PostConstruct` | 라이선스 검증. 무효여도 뜨되 API 를 막는다(14장) |
+| 4 | `RealtimeHub`(`SmartLifecycle`) | SSE 허브 시작. 끌 때는 가장 먼저 연결을 닫는다(6장) |
+| 5 | `CoreDataInitializer` `@Order(1)` | 직원이 없으면 최상위 부서 "본사"와 관리 전용 계정 `admin` 을 만든다. 운영(초기 비밀번호 미설정)은 첫 로그인 때 변경 강제, 로컬은 `app.admin.initial-password` 로 강제 없음 |
+| 6 | `LeaveDataInitializer` `@Order(2)` | 정책 한 행 보장. 휴가 종류가 없을 때만(첫 설치) 기본 종류 7개(11-9장)와 경조사·공가 규정 6개를 넣는다. 공휴일 API 키가 없고 공휴일이 없으면 2026년 공휴일을 코드 값으로 넣는다 |
+| 7 | `HolidayStartupSync` `@Order(3)` | 올해 공휴일이 없으면 API 로 한 번 받는다(9장). 실패해도 계속 |
+| 8 | `OwnApprovalStartup` `@Order(4)` | 본인 결재 규칙 전에 남은 본인 결재 대기·취소 요청을 건마다 처리(11-3장) |
+| 9 | `ApplicationReadyEvent` | `LeaveAccrualScheduler`·`AutoBackupScheduler` 가 정책·설정값 시각으로 예약 작업을 등록, `JobRunRecorder` 가 기동 전에 시작한 "실행 중" 기록을 "중단됨"으로 바꾼다(7장) |
+| 10 | 고정 `@Scheduled` | 공휴일 00:10, 촉진 09:00 은 cron 시각에 처음 돈다 |
+
+- **시간대**: `main` 이 기본 시간대를 Asia/Seoul 로 고정한 뒤 Spring 을 띄운다(10장).
+- **재시작해도 되살리지 않는 것**: 관리자가 지운 휴가 종류·규정(첫 설치 때만 넣는다), 장기근속 포상 규칙(기본값 없음).
+- **복원 뒤**: 복원은 재시작 없이 7장의 "복원 끝" 이벤트로 예약 작업 재등록·"실행 중" 정리·연차 재계산을 다시 한다(8장).
+- 테스트: `HolidayStartupSyncTest`, `OwnApprovalStartup` 은 `LeaveRequestServiceAutoApprovalTest`
+
+관련 코드: `config/init/CoreDataInitializer`, `config/init/LeaveDataInitializer`, `calendar/holiday/HolidayStartupSync`, `leave/OwnApprovalStartup`, `batch/JobRunRecorder`, `LeaveManagementApplication`
 
 ## 1. 로그인 방식 (서버 세션)
 
@@ -81,6 +126,31 @@
 
 변경 이력:
 - 2026-10-14 SEC-H1: `getRequestURI()` 로 판단해 `/%61pi/...` 처럼 한 글자만 인코딩해도 `/api/` 가 아닌 것으로 보여 `AccountStateFilter` 검사를 건너뛰었다. 디코딩한 경로로 판단하고 인코딩한 경로는 거절하게 고쳤다.
+
+## 1-1. CSRF 와 요청마다 계정 상태 확인
+
+**CSRF 방지 = Spring Security 의 SPA 방식으로, 서버가 준 `XSRF-TOKEN` 쿠키 값을 화면이 `X-XSRF-TOKEN` 헤더에 실어 보내야 데이터를 바꾸는 요청이 통과하는 방식이다.**
+
+- **발급**: `csrf.spa()` + `CookieCsrfTokenRepository.withHttpOnlyFalse()`. 쿠키는 스크립트가 읽을 수 있어야 하므로 HttpOnly 가 아니다(세션 쿠키와 다르다). 로그인 전에는 공개 경로 `GET /api/auth/csrf` 로 받는다.
+- **검사**: GET·HEAD·OPTIONS 는 검사하지 않고, POST/PUT/PATCH/DELETE 는 쿠키 값과 헤더 값이 같아야 한다. 다른 사이트의 스크립트는 우리 쿠키를 읽을 수 없어 헤더를 만들 수 없다. 세션 쿠키의 `SameSite=Lax`(1장)가 한 겹 더 막는다.
+- **교체**: 로그인·로그아웃 때 토큰을 새로 발급한다(세션 고정 방지와 같은 이유). 저장소를 빈으로 두어 `AuthService` 가 같은 저장소로 교체한다.
+- **화면**: `api/client.ts` 의 axios 설정(`xsrfCookieName`·`xsrfHeaderName`)이 같은 출처 요청에 쿠키 값을 헤더로 자동으로 붙인다. 403 이 오면 CSRF 가 아니라 권한이 바뀐 경우로 보고 내 정보를 한 번 다시 받는다(그 사이 팀장 → 사원 등).
+- **공개 경로**(`SecurityConfig.PUBLIC_PATHS`): 로그인, CSRF 토큰, 비밀번호 재설정, 라이선스 상태, Swagger, `/actuator/health`. 그 밖의 `/api/**` 는 로그인이 필요하고, 화면 파일(SPA)은 공개다.
+- **응답 헤더**: 기본(X-Frame-Options DENY, nosniff, HTTPS 면 HSTS)에 더해 CSP(`default-src 'self'`, 스크립트는 같은 출처만, 스타일만 inline 허용, `frame-ancestors 'none'`), Referrer-Policy `strict-origin-when-cross-origin`, Permissions-Policy(위치·마이크·카메라 끔)를 보낸다.
+
+**계정 상태 확인 = 로그인한 요청마다 그 사람을 DB 에서 다시 읽어 재직 여부·권한·비밀번호 변경 필요를 지금 값으로 바꾸는 방식이다(`AccountStateFilter`).**
+
+- **왜**: 세션에 든 사용자 정보는 로그인한 순간의 값이다. 퇴사·휴직·권한 변경을 다음 요청부터 바로 적용하려면 요청마다 다시 읽어야 한다. 그래서 권한을 바꾼 사람을 로그아웃시킬 필요가 없다(팀장 교체, 19장).
+- **위치**: 보안 필터 체인에서 `AnonymousAuthenticationFilter` 앞, 인가(`@PreAuthorize`) 판단 전. `/api/` 로 시작하는 요청만 본다(디코딩한 경로, SEC-H1).
+- **처리**:
+  - DB 에 없거나 재직이 아니면 세션을 지우고 401. 화면은 로그인으로 간다.
+  - 비밀번호 변경이 필요한 계정(임시 비밀번호)은 허용 목록(로그인·CSRF·내 정보·로그아웃·유휴 로그아웃·내 비밀번호 변경·라이선스)의 요청만 통과하고 나머지는 403 `PASSWORD_CHANGE_REQUIRED`.
+  - 그 밖에는 새로 읽은 사용자로 이 요청의 `SecurityContext` 만 바꾼다. 세션에는 저장하지 않으므로 다음 요청도 다시 읽는다.
+- **비용**: 요청마다 직원 조회 1번(권한 줄은 EAGER 라 같은 조회에 든다, 19장). 회사 규모에서는 문제가 없다.
+- **읽을 수 없는 세션**: 배포 뒤 클래스가 바뀌어 세션의 인증 정보를 역직렬화할 수 없으면 `SessionTolerantSecurityContextRepository` 가 그 세션을 버리고 미인증으로 처리한다(500 대신 재로그인).
+- 테스트: `AccountStateFilterTest`, `*ControllerAccessTest`
+
+관련 코드: `config/SecurityConfig`, `security/AccountStateFilter`, `security/SessionTolerantSecurityContextRepository`, `security/RestAuthEntryPoints`, `frontend/src/api/client.ts`
 
 ## 2. 로그인 세션 만료 (자동 로그아웃)
 
@@ -468,6 +538,28 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - 2026-10-21: 기간 계산·부여에 `Clock` 을 주입했다. 동작은 바뀌지 않았다.
 - 2026-10-21: 마이너스 허용이 켜져 있으면 잔여 검사를 통째로 건너뛰어 한없이 당겨쓸 수 있었다. 상한을 넣었다(V19).
 
+## 10-1. 연차 발생량과 기산일
+
+**연차 기간 = 기산일부터 다음 기산일 전날까지이고, 발생량은 그 기간 시작일 기준 근속으로 정하는 방식이다.** 계산은 순수 클래스 둘(`LeaveAccrualCalculator` 발생량, `LeavePeriodCalculator` 기간)에 있고 10장의 매일 부여가 이 값을 `granted` 에 쓴다.
+
+- **기산일 두 방식**(`leave_policy.grant_basis`):
+  - `HIRE_DATE`: 입사 기념일. 2월 29일 입사자는 평년에 2월 28일.
+  - `FISCAL_YEAR`: 정책의 월·일(`fiscal_start_month/day`). 그 달에 없는 날(4월 31일, 평년 2월 29일)은 말일.
+- **기간과 연도**: 기간은 `[기산일, 다음 기산일 − 1일]`. 잔액(`leave_balances.year`)과 휴가(`leave_requests.applied_year`)의 연도는 "그 기간이 시작한 해"다. 입사 전 날짜는 첫 기간으로 본다. 기산일을 걸친 휴가는 기산일부터의 날짜 몫을 다음 기간에서 뺀다(`nextPeriodDeduction`, 11-5장).
+- **발생량**(`annualEntitlement`, 값은 정책):
+  - 1년 미만(입사일 기준): 개근 월수만큼 월차(`monthly_accrual_enabled`, 상한 `monthly_accrual_max` 기본 11). 첫 기간은 "오늘까지" 쌓인 월수라 매일 부여가 돌 때마다 늘고, 기간이 끝났으면 기간 끝 기준이다.
+  - 1년 이상: `기본(15) + 가산(1) × ((근속 − 1) ÷ 주기(2))`, 상한 25. 근속은 그해 기념일이 지났는지로 센다(`completedYears`). `Period.between` 은 2월 29일 입사자가 평년 2월 28일에 1년이 모자라게 나와 쓰지 않는다.
+  - 회계연도 기준: 회계연도 도중 입사한 첫 기간은 `기본 × (입사일 ~ 다음 회계연도 시작 일수 ÷ 회계연도 일수)` 를 소수 첫째 자리로 반올림(비례 부여). 그다음 기간부터는 근속 연차이고, 근속 1년이 안 됐어도 1년으로 본다.
+- **장기근속 포상**(`service_award_rules`, 시스템 설정 › 포상 탭): 기간 시작일에 근속이 정확히 N년이고 N년 규칙이 있으면 그 기간에 한 번 `bonus_days` 를 더한다. 입사 첫 기간에는 없다. `granted` 에 포함되므로 일반 포상(`awarded`, 22장)과 다르다.
+- **오늘**: 두 계산기 모두 주입한 `Clock`(Asia/Seoul)으로 오늘을 정한다(10장).
+- 테스트: `LeaveAccrualCalculatorTest`, `LeavePeriodCalculatorTest`, `LeaveRequestServicePeriodTest`, `LeaveGrantServicePeriodTest`
+
+알고 둔 한계:
+- 회계연도 기준 둘째 기간은 근속 1년 미만이어도 기본 연차 전부를 준다(법정 최소보다 후하게, 월차와 비례분을 섞지 않는다). ❓ 회사 규정으로 확인된 적은 없다.
+- 1년 미만 월차는 "개근"을 보지 않는다(결근 기록이 없다).
+
+관련 코드: `leave/accrual/LeaveAccrualCalculator`, `leave/accrual/LeavePeriodCalculator`, `leave/accrual/ServiceAwardLookup`, `policy/domain/LeavePolicy`
+
 ## 11. 휴가 결재와 동시 처리
 
 **결재 = 결재 권한이 있는 한 명이 승인하면 바로 확정되는 1단계 방식이다.**
@@ -650,6 +742,110 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 변경 이력:
 - 2026-10-27: 연속 사용 한도를 신청 한 건에서 이어진 휴가 합계로 바꿨다. 병가 승인 때 남은 연차 소멸을 없앴다.
 
+## 11-5. 휴가 단위와 차감 일수 계산
+
+**휴가 단위 = 종류마다 정한 단위(종일·반차·시간차)로 "기록 일수"를 세고, 차감 방식과 하루당 차감으로 "차감 일수"를 따로 정해 신청 때 저장하는 방식이다.**
+
+- **단위**(`DayPortion`): 종일 `FULL`, 반차 `HALF`(0.5일), 시간차 `HOURLY`(1시간 = 0.125일, 8시간 = 1일, 1~3시간). 반반차 같은 다른 단위는 없고, 2시간 시간차가 그 자리를 맡는다. 종류의 단위는 고정이고, 예외는 1일 미만 경조사 규정(생일 0.5일)을 종일 종류로 오전·오후 반차 신청하는 것뿐이다(`half_day_part`). 반차·시간차는 하루만, 시작일은 근무일이어야 한다. 정책 스위치 `half_day_enabled`·`hourly_enabled` 로 종류를 끌 수 있다.
+- **기록 일수**(`leave_requests.days`, `WorkdayCalculator.computeLeaveDays`): 종일은 기간의 근무일 수(주말·공휴일 제외, 중간의 주말은 허용하되 세지 않음), 반차 0.5, 시간차 시간 × 0.125. 달력일 기준 경조사 규정(V22)으로 낸 종일 휴가만 주말·공휴일도 센다. 근무일이 0이면 신청할 수 없다.
+- **차감 일수**(`deducted_days`, `WorkdayCalculator.deductionFor`): 차감 방식이 `DEDUCT` 인 종류만. 종일 = 근무일 × 하루당 차감(`leave_types.deduct_days`, 보통 1), 반차 = 하루당 차감, 시간차 = 시간 × 하루당 차감. `NONE`·`EXHAUST_FIRST`(경조사·병가·공가)는 0 이라 잔액을 건드리지 않는다.
+  - **신청 때 정해 저장한다.** 승인·취소·공휴일 재계산은 저장된 값을 쓴다. 그 사이 종류의 차감 방식이나 하루당 차감을 바꿔도 승인 때 뺀 양과 취소 때 돌려주는 양이 같다(BUG-H3).
+- **기간 나누기**: 기산일을 걸친 종일 휴가는 기산일부터의 근무일 몫을 `next_period_deducted_days` 에 따로 적는다(10-1장). 지금 기간 몫은 `차감 − 다음 기간 몫`(`getCurrentPeriodDeductedDays`). 반차·시간차는 하루짜리라 걸치지 않는다.
+- **공휴일이 나중에 생기면**: 저장된 하루당 비율(`차감 ÷ 기록 일수`)로 다시 계산한다(9장, `HolidayImpactService.atStoredRate`).
+- **미리보기 = 신청**: 모두 `LeaveRequestService#plan` 한 곳이라 화면의 "차감 N일"과 저장되는 값이 같다.
+- 테스트: `WorkdayCalculatorTest`, `LeaveChargesTest`, `LeaveRequestServiceSickAndPartialTest`, `HolidayImpactCalendarDayRuleTest`, `LeaveTimesTest`(시각은 20장)
+
+관련 코드: `leave/domain/DayPortion`, `leave/domain/LeaveType`, `leave/accrual/WorkdayCalculator`, `leave/accrual/LeavePeriodCalculator`, `leave/LeaveRequestService`
+
+## 11-6. 휴가 상태 흐름 (신청 → 결재 → 차감, 취소·반려 환원)
+
+**휴가 상태 = 결재 대기 → 승인 → (취소 요청 →) 취소의 한 줄이고, 잔액은 승인될 때 빼고 취소가 확정될 때 그대로 돌려주는 방식이다.**
+
+- **상태**(`LeaveRequestStatus`): `PENDING`(결재 대기), `APPROVED`, `REJECTED`, `CANCEL_REQUESTED`(승인된 휴가의 취소 결재 대기), `CANCELLED`. 2단계 결재의 `LEAD_APPROVED` 는 없앴다.
+- **신청**: `plan` 검증 → `PENDING` 저장 → 결재자 알림·메일. 잔액은 바꾸지 않는다. 대신 신청 가능 일수를 셀 때 결재 대기 몫을 미리 뺀다(`pendingOf`). 자동 승인(11-3장)이면 같은 트랜잭션에서 바로 승인까지 간다. 인사관리자 강제 등록(`register`)은 검증 일부(사용 통제·날짜 하한)를 건너뛰고 바로 `APPROVED` 로 저장하며 차감도 그때 한다.
+- **승인**(`approve`): 직원 잠금(11장) → 상태를 DB 에서 다시 읽어 결재 대기인지 확인 → 결재 권한(11-7장) → 승인 검사(`checkApprovable`: 금지 기간, 경조사 연간 횟수, 이미 승인된 휴가와 겹침, 승인 시점 잔액·당겨쓰기 상한, 병가·공가 조건) → 반영(`confirmApproval`: `LeaveCharges.charge` 로 지금 기간·다음 기간 몫을 각각 `used` 에 더함, 상태 `APPROVED`, 캘린더 일정 생성) → 신청자 알림·메일(담당 팀장 참조). 검사와 반영을 나눈 이유는 11-3장.
+- **반려**(`reject`): 상태만 `REJECTED`. 잔액은 처음부터 빠지지 않았으므로 돌려줄 것이 없다.
+- **취소**(`cancel`, 누가·어느 상태인지로 갈린다):
+  - `PENDING`: 본인은 철회, 인사관리자는 취소. 바로 `CANCELLED`, 잔액 변화 없음.
+  - `APPROVED` 본인 휴가(내 휴가 화면): 시작일 전에만 `CANCEL_REQUESTED`(취소 자동 승인이 켜져 있으면 바로 확정). 시작한 뒤는 `LEAVE_ALREADY_STARTED`. 인사관리자도 내 휴가 화면에서는 같다.
+  - `APPROVED` 다른 직원 휴가: 인사관리자만 강제 취소(사유 필수, 시작 전후 무관). 팀장은 이 길로 취소하지 못하고 취소 요청만 결재한다. 인사관리자가 휴가 목록·캘린더 날짜 상세의 "강제 취소" 창에서 보내면(`force=true`) 본인 휴가도 다른 직원 휴가와 같은 길로 강제 취소된다(2026-10-27 사용자 요청. 관리자가 아니면 `force` 는 무시).
+  - `CANCEL_REQUESTED`: 결재자 승인(`approveCancellation`)이면 확정, 반려(`rejectCancellation`)면 `APPROVED` 로 되돌아간다. 인사관리자가 다른 직원 건(강제 취소 창이면 본인 건도)을 `cancel` 하면 바로 확정이다.
+- **환원**(`restoreAndClearCalendar`, 확정 취소 모두 같은 길): `LeaveCharges.restore` 가 저장된 지금 기간·다음 기간 몫을 각각 `used` 에서 뺀다 → 예전 규칙으로 병가가 소멸시킨 몫이 있으면 되돌린다(11-4장) → 캘린더 일정 삭제. 금지 기간 자동 취소(11-8장)와 공휴일 자동 취소(9장)도 이 길이다.
+- **잔액에서 빠지는 순서**: 잔액은 한 통(`잔여 = 부여 + 포상 + 이월 − 사용 − 소멸`)이라 "어느 몫에서 뺐는지"는 기록만 한다. 남은 일반 포상이 있으면 그만큼 먼저 `award_used` 로 적고(22장), 그다음 부여 연차, 잔여가 0 아래로 가면 당겨쓰기(마이너스 허용과 상한, 10장)다. 돌려줄 때는 포상 몫부터 돌려준다. 남은 포상은 기간이 끝날 때 부여 연차와 함께 소멸한다.
+- **지난 기간 날짜를 늦게 등록하면**: 그 기간은 이미 정리되어 남은 연차가 소멸된 뒤다. `LeaveCharges.addUsed` 가 모자라는 만큼을 소멸분에서 먼저 되살려 쓴다(`reclaimExpired`). 그러지 않으면 소멸에 더해 이번 기간에서 마이너스 상환으로 한 번 더 빠진다.
+- **이벤트 로그**: 결재·취소 기록은 커밋 뒤에만 남긴다(`auditAfterCommit`). 동시 결재로 롤백된 승인이 성공으로 남지 않게 하려는 것이다(13장).
+- 테스트: `LeaveRequestServiceApprovalTest`, `LeaveChargesTest`, `LeaveBalanceAwardFirstTest`, `LeaveRequestServiceSickAndPartialTest`
+
+관련 코드: `leave/LeaveRequestService`, `leave/LeaveCharges`, `leave/domain/LeaveRequest`, `leave/domain/LeaveBalance`, `leave/LeaveMessenger`
+
+## 11-7. 결재자 결정 규칙
+
+**결재자 = 신청자의 대표 소속 부서에서 위로 올라가며 처음 만나는 재직 중인 팀장이고, 인사관리자·시스템 관리자는 언제나 결재할 수 있는 방식이다.** 결재자는 신청에 저장하지 않고 결재할 때 판단한다.
+
+- **결재할 수 있는 사람**(`canApprove`, 승인·반려·취소 요청 승인·반려 공통):
+  - 인사관리자·시스템 관리자: 모든 신청(본인 신청 포함).
+  - 팀장: 맡은 부서(하위 부서 포함) 소속 직원의 신청(`isInChargeOf` = 신청자가 그 부서들 중 하나에 소속, 동시 소속 포함). 여러 팀을 맡으면 모두.
+  - 본인 신청: 자가 승인할 수 있는 사람만(아래).
+- **결재 팀장 찾기**(`leadApproverOf`): 신청자의 대표 소속 부서부터 `selfAndAncestors` 로 위로 가며, 그 부서의 팀장이 재직 중이고 관리 전용 계정이 아니며 신청자 본인이 아니면 그 사람. 팀장 본인의 신청은 자기 부서를 건너뛰어 상위 팀장이 된다. 끝까지 없으면 없음(`null`). 부서 고리가 있어도 멈춘다(17장).
+- **팀장이 없을 때**: 결재 팀장이 없는 사원의 신청은 인사관리자가 결재함에서 결재한다. 알림은 재직 인사관리자 전원에게 간다(`approversToNotify`). 결재 팀장이 있으면 그 팀장에게만 간다.
+- **자가 승인**(`canSelfApprove`): 인사관리자·시스템 관리자, 또는 부서를 맡고 있으면서 위에 결재할 팀장이 없는 사람(최상위 부서 팀장). 이 사람들의 본인 신청은 설정과 상관없이 자동 승인되고(11-3장) 결재 요청 알림을 아무에게도 보내지 않는다.
+- **신청 화면 안내**(`GET /api/leave-requests/approval-route`): `LEAD`(팀장 이름), `SELF`, `HR` 중 하나를 보여 준다.
+- **팀장이 바뀌면**: 결재자를 저장하지 않으므로 결재 대기 건은 그대로 새 팀장 결재함에 보인다(19장). 담당 팀장 참조 메일(`informedLead`)도 처리하는 시점의 팀장이다.
+- **다른 직원 데이터 조회**(`assertCanViewEmployeeData`): 본인, 인사관리자 이상, 담당 팀장(하위 부서 포함)만. 그 외 403.
+- 테스트: `LeaveRequestServiceApprovalTest`, `LeaveRequestServiceAutoApprovalTest`, `LeaveRequestControllerSecurityTest`
+
+관련 코드: `leave/LeaveRequestService`(`canApprove`, `leadApproverOf`, `approversToNotify`), `department/domain/Department`, `employee/domain/Employee`
+
+## 11-8. 병가·공가 규칙과 연차 사용 금지 기간
+
+**휴가 종류의 연차 관계 = 종류마다 차감 방식 하나(`annual_deduction_mode`)를 고르고, 그 값이 차감·병가 조건·금지 기간 허용을 모두 정하는 방식이다.**
+
+| 차감 방식 | 뜻 | 기본 종류 | 차감 | 금지 기간에 신청 |
+|---|---|---|---|---|
+| `DEDUCT` | 연차처럼 차감 | 연차·반차·시간차 | 기록 일수 × 하루당 차감 | 불가 |
+| `EXHAUST_FIRST` | 연차 먼저 소진 | 병가·공가 | 0 | 불가 |
+| `NONE` | 연차와 무관 | 경조사 | 0 | 가능 |
+
+- **연차 먼저 소진**(`requireAnnualExhausted`): 신청·승인·자동 승인·강제 등록 모두에서 두 조건을 본다. (1) 그 날짜가 속한 기간의 쓸 수 있는 연차가 1일 미만(아직 시작 전인 다음 기간이면 예상 부여량 기준. 미래 잔액 행이 0 이라 조건을 피해 가지 않게). (2) 결재 대기 중인 연차 차감 신청이 없음. 남은 1일 미만 연차는 소멸시키지 않는다(2026-10-27, 11-4장).
+- **예전 두 스위치**: `deduct_from_annual`·`requires_annual_exhausted` 는 V2 에서 방식 하나로 합쳤고(둘 다 켜져 있으면 차감), "금지 기간에도 신청 가능" 스위치는 2026-10-26 V29 에서 `NONE` 과 같은 뜻으로 합쳤다.
+
+**연차 사용 금지 기간 = 기간을 저장하는 트랜잭션에서 겹치는 휴가를 정리하고, 그 뒤 신청·승인 검사에서 겹치면 막는 방식이다.**
+
+- **신청·승인**: `DEDUCT`·`EXHAUST_FIRST` 종류가 금지 기간과 하루라도 겹치면 신청 `LEAVE_BLACKOUT`, 승인은 "반려해 주세요" 안내로 막는다(BUG-L4, 11장). 인사관리자 강제 등록은 금지 기간에도 등록할 수 있다.
+- **저장할 때**(`applyBlackout`, 미리보기 `planBlackout` 과 같은 계산): 겹치는 결재 대기·승인·취소 요청 중 휴가를 모아,
+  - 결재 대기는 자동 반려(사유 "연차 사용 금지 기간 지정 (이름, 기간)").
+  - 승인·취소 요청 중은 정책의 처리 방식(`blackout_conflict_mode`)이 "모두 취소"(`CANCEL_ALL`)면 자동 취소(환원·캘린더 삭제, 11-6장), "승인된 휴가만 유지"(`KEEP_APPROVED`, 기본)면 그대로.
+  - 오늘 전에 시작한 휴가는 상태와 관계없이 그대로 둔다(지난 날짜를 금지 기간에 넣어도 쓴 연차가 돌아오지 않게).
+  - 기간을 늘려 수정하면 새로 늘어난 날짜와 겹치는 건만 처리한다.
+  - `NONE` 종류는 목록에서도 뺀다. 처리한 건마다 당사자 알림·메일(커밋 뒤)과 이벤트 로그를 남기고, 금지 기간 밖 근무일이 남은 휴가에는 다시 신청하라는 문장을 붙인다.
+- **그 밖의 사용 통제**(`validateUsagePolicy`, `DEDUCT` 종류의 직원 신청만): 최소 사전 신청일(`min_advance_days`), 연속 사용 한도(11-4장). 팀 최소 보류 인원(`min_team_staff`)은 막지 않고 결재함에 경고만 보여 준다(`teamLimitWarning`: 같은 대표 소속 재직 인원에서 그날 쉬는 사람을 빼 가장 적게 남는 날).
+- 테스트: `LeaveRequestServiceSickAndPartialTest`, `PolicyRulesServiceBlackoutTest`, `LeaveRequestServiceApprovalTest`
+
+관련 코드: `leave/domain/AnnualDeductionMode`, `leave/domain/LeaveType`, `leave/LeaveRequestService`(`requireAnnualExhausted`, `planBlackout`, `applyBlackout`), `policy/PolicyRulesService`, `policy/domain/BlackoutConflictMode`
+
+## 11-9. 휴가 종류 설정 표
+
+**휴가 종류 = `leave_types` 한 행이 단위·차감·보이기를 모두 정하고, 신청·승인·차감·표시가 그 칸을 읽는 방식이다.** 시스템 설정 › 휴가 종류에서 인사관리자가 고친다(`LeaveTypeService`, `LeaveTypeController`).
+
+| 칸 | 값 | 어디에 걸리나 | 장 |
+|---|---|---|---|
+| `code` | 고유 코드(40자). 기본 7종: `ANNUAL`·`HALF_AM`·`HALF_PM`·`HOURLY`·`CONDOLENCE`·`SICK`·`OFFICIAL` | 반차의 오전·오후(`halfDayPart`), 리포트의 경조사·공가·병가 표, 촉진·엑셀이 코드로 찾는다. 바꾸지 않는다 | 11-5, 24 |
+| `name` | 화면 이름 | 알림·메일·캘린더 제목 | 12 |
+| `portion` | `FULL`·`HALF`·`HOURLY` | 기록 일수 단위, 하루만 신청, 같은 날 겹침 규칙 | 11-5, 20 |
+| `annual_deduction_mode` | `DEDUCT`·`EXHAUST_FIRST`·`NONE` | 차감 여부, 병가 조건, 금지 기간 허용, 사용 통제(사전 신청·연속 한도)는 `DEDUCT` 만, 리포트 사용일은 `DEDUCT` 만 | 11-8 |
+| `deduct_days` | 하루당(반차는 1회당, 시간차는 1시간당) 차감. 기본 연차 1, 반차 0.5, 시간차 0.125, 경조사·병가·공가 0 | 차감 일수 = 기록 일수 × 이 값(`DEDUCT` 만). 신청 때 저장해 나중에 바꿔도 이미 낸 휴가는 그대로 | 11-5 |
+| `hidden_from_coworkers` | 동료에게 종류 비공개(기본 경조사·병가) | 본인·결재자(담당 팀장·인사관리자 이상)가 아니면 캘린더·대시보드·참조 메일에서 "휴가"로만 보인다(`leaveTypeVisibility`, SEC-L15) | 12 |
+| `color_hex` | 캘린더 색 | 일정 색, 등록 일정 자동 색이 이 색과 먼 색을 고른다 | 12 |
+| `sort_order`·`active` | 순서, 사용 중 | 꺼진 종류는 신청 목록에서 빠진다. 신청이 달린 종류는 지울 수 없다(FK `RESTRICT`) | 15-1 |
+| `paid` | 유급 여부 | 원본부터 있던 값. 저장만 하고 계산·표시 규칙에는 쓰지 않는다. 유급 여부는 이 시스템에서 정하지 않지만 값은 그대로 둔다(2026-10-27 사용자 결정). | — |
+| `deduct_from_annual`·`requires_annual_exhausted` | 예전 두 스위치 | 읽지 않는다. `annual_deduction_mode` 에 맞춰 같이 저장만 한다(되돌릴 때를 위해) | 15 |
+
+- **정책 스위치**: 반차·시간차는 종류가 있어도 정책의 `half_day_enabled`·`hourly_enabled` 가 꺼져 있으면(`LeavePolicy.allows(portion)`) 신청할 수 없고, `active` 가 꺼진 종류도 같다(`LEAVE_TYPE_DISABLED`).
+- **경조사·공가 규정**(`special_leave_rules`): 종류 코드에 연결된 규정 목록(이름·일수·일수 기준·연간 횟수). 규정이 하나라도 있는 종류는 규정을 골라야 신청된다(`resolveSpecialRule`). 1일 미만 규정은 오전·오후 반차로만.
+- 테스트: `LeaveTypeControllerAccessTest`, `LeaveRequestServiceSickAndPartialTest`, `LeaveRequestServiceApprovalTest`(숨김 종류)
+
+관련 코드: `leave/domain/LeaveType`, `leave/LeaveTypeService`, `leave/dto/LeaveTypeDtos`, `config/init/LeaveDataInitializer`, `features/policy/PolicyPage.tsx`(휴가 종류 탭)
+
 ## 12. 메일과 알림
 
 **메일 = 데이터 저장이 끝난 뒤(커밋 후) 별도 스레드에서 보내는 방식이다.**
@@ -729,11 +925,34 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 변경 이력:
 - 2026-10-23: 묶음 신청의 메일을 묶음 한 통 + 답장으로 바꿨다(V23 `batch_root_id`). 지난 날짜 직접 등록에 등록 전용 메일을 넣었다. 자동 승인을 켤 때 처리한 결재 대기의 승인 메일이 접수 메일과 같은 Message-ID 를 다시 쓰던 것을 답장으로 고쳤다.
 
+## 12-1. 연차 사용 촉진
+
+**연차 촉진 = 지금 연차 기간의 사용 기한이 가까운데 남은 연차가 있는 재직자에게 앱 알림과 메일을 보내고, 발송 이력을 `promotion_notices` 에 남기는 방식이다.** 수동(관리자가 고름)과 자동(매일 09:00, 정책에서 켰을 때) 두 길이 같은 발송을 쓴다.
+
+- **대상**(`targets(months)`): 오늘이 속한 연차 기간의 사용 기한(`LeavePeriodCalculator.period().end()`: 입사일 기준이면 다음 기념일 전날, 회계연도 기준이면 회계연도 끝)이 오늘 + N개월(1~6) 이내이고 `remaining() > 0` 인 재직자. 관리 전용 계정도 든다. 결재 대기 일수는 빼지 않고 따로 보여 준다(`pending`). 잔액 행이 없는 직원은 빠진다. 사용 기한이 가까운 순.
+- **수동 발송**(`POST /api/leave/promotion/send`, 인사관리자 이상): 시스템 설정 › 자동화 › 촉진에서 개월 수·검색어·부서로 거른 목록에서 고른다. 보낼 때 대상 여부를 다시 확인해 그 사이 다 썼거나 기한이 지난 사람은 `skipped` 로 뺀다.
+- **자동 발송**(`autoSend`, `LeaveAccrualScheduler` 09:00, `JobRunRecorder.PROMOTION_AUTO`): 정책 `promotion_enabled` 가 켜져 있을 때만. 발송 시기는 `promotion_months`(쉼표 구분, 기본 "6,2" = 사용 기한 6개월 전·2개월 전, 1~6 사이 값만, 큰 값부터).
+  - 직원마다 지금 들어와 있는 시기 중 가장 가까운 것(가장 작은 개월 수)으로 한 번만 보낸다. 시기를 늦게 켜서 여러 시기에 한꺼번에 들어와 있어도 한 번이다.
+  - 같은 시기 창(사용 기한 − N개월 이후)에 이미 보낸 이력(수동 포함)이 있으면 건너뛴다(`alreadySent`). 다음 시기가 오면 다시 보낸다.
+  - 자동화 탭에서 시기를 바꾸는 동안 "지금 실행하면 보낼 대상"을 미리 본다(`autoPreview`).
+- **보내는 것**(`deliver`): 앱 알림 `LEAVE_PROMOTION`("연차 사용 촉진 안내", 남은 일수·결재 대기·사용 기한·남은 기간, 링크 내 휴가) + 메일(`PromotionMailTemplates.promotion`, 보낸 사람 줄은 관리자 이름 또는 "자동 발송 (사용 기한 N개월 전 안내)"). 메일 주소가 없으면 알림만. 메일은 커밋 뒤 한 사람씩(12장).
+- **이력**(`promotion_notices`): 직원, 잔액 연도, 사용 기한, 그때 남은 일수, 남은 날수, 보낸 주소, 보낸 관리자(자동이면 없음), 자동 시기. 대상 목록에 "보낸 횟수·마지막 발송"으로 보인다.
+- **오늘**: `LocalDate.now()`(기본 시간대 Asia/Seoul). 기간 계산의 `Clock` 과 다르다(11-2장 한계와 같다).
+- 테스트: `LeavePromotionServiceTest`, `LeavePromotionControllerAccessTest`, `LeaveAccrualSchedulerTest`
+
+알고 둔 한계:
+- 촉진은 안내일 뿐이다. 소멸한 연차의 수당 처리는 시스템이 판단하지 않는다(10장 한계).
+
+관련 코드: `leave/LeavePromotionService`, `leave/LeavePromotionController`, `leave/domain/PromotionNotice`, `mail/PromotionMailTemplates`, `batch/LeaveAccrualScheduler`, `features/policy/AutomationTab`
+
 ## 13. 이벤트 로그 (감사 기록)
 
 **이벤트 로그 = AOP 로 모든 데이터 변경 요청을 가로채 누가·언제·무엇을·성공했는지 자동으로 남기는 방식이다.**
 
 - **기록 대상**: `/api/**` 의 POST/PUT/PATCH/DELETE 와 엑셀 내보내기(GET `.../export`). 권한이 없어 거부된 시도도 실패로 남는다.
+- **별도 트랜잭션(`REQUIRES_NEW`)으로 저장하는 이유**: 요청이 실패해 본 트랜잭션이 롤백돼도 "실패했다"는 기록은 남아야 한다. 같은 트랜잭션이면 함께 사라진다. `AuditAspect` 는 예외를 잡아 실패로 기록한 뒤 다시 던진다.
+  - 대가: 기록하는 동안 DB 연결을 하나 더 쓴다. 로그인을 한 트랜잭션으로 묶었을 때 연결 풀이 바닥난 이유다(4장 SEC-M1). 그래서 로그인·비밀번호 찾기는 트랜잭션 밖에서 기록한다.
+  - 반대로 "성공했을 때만" 남겨야 하는 기록(결재·강제 취소·팀장 교체·금지 기간 처리·공휴일 재계산)은 `afterCommit` 으로 커밋 뒤에 남긴다(`auditAfterCommit`, `DepartmentLeadSync`, `HolidayImpactService`). 동시 결재로 롤백된 승인이 성공으로 남지 않게 하려는 것이다.
 - **새 API를 만들면** 화면에 보일 이름표를 `AuditLabels` 에 단다.
 - **동작·대상·번호를 정하는 기준**: 요청이 실제로 맞은 컨트롤러 경로 패턴(예: `/api/leave-requests/{id}/approve`)으로 동작·대상을 정한다. 번호는 경로 변수 중 마지막 숫자 값을 숫자로 풀어 정한다(`0000…02` → `2`, 서버가 실제로 처리한 대상). 패턴이 없으면 디코딩한 주소(`RequestPaths`)의 글자로 정한다.
 - **상세 = 주소가 아니라 한글 설명이다(2026-10-22 사용자 요청)**: `AuditDescriptions` 의 "메서드 + 경로 패턴" 목록으로 "사용자 정보 수정"·"부서 삭제"처럼 적고, 목록에 없으면 "대상 동작"(예: "공휴일 수정")으로 적는다. 내보내기는 조회 조건을 읽기 쉽게("연차현황표 엑셀 내보내기 · 연도 2026 · 직원 ID 8, 2"), 백업 내려받기는 파일 이름을 붙인다. 실패하면 화면에 보인 안내(BusinessException)는 그 문장만, 그 밖의 예외는 종류와 메시지를 붙인다. 새 엔드포인트를 만들면 `AuditDescriptions` 에도 한 줄 넣는다(2026-10-22 이전 기록은 주소 그대로 남아 있다).
@@ -765,13 +984,52 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 **DB 구조 변경 = Flyway 가 앱 시작 때 `V{번호}__설명.sql` 을 순서대로 한 번씩 적용하는 방식이다.**
 
-- **파일**: `backend/src/main/resources/db/migration`. 개발 중 쌓인 것을 2026-10-06 `V1__baseline.sql` 로 합쳤고, 그 뒤 번호를 이어 붙인다(2026-10-21 기준 V19).
+- **파일**: `backend/src/main/resources/db/migration`. 개발 중 쌓인 것을 2026-10-06 `V1__baseline.sql` 로 합쳤고, 그 뒤 번호를 이어 붙인다(2026-10-27 기준 V32).
 - **이미 적용된 파일은 고치지 않는다.** 바꿀 것은 새 번호로 추가한다. 새 마이그레이션은 만들기 전에 사용자에게 묻는다.
 - **엔티티 검사**: `ddl-auto: validate` 라 엔티티와 표가 다르면 앱이 뜨지 않는다.
 - **쓰지 않게 된 열은 지우지 않고 남긴다**: 이미 적용된 DB 가 있어 엔티티에서만 빼고 열은 둔다. 남는 열이 있어도 validate 를 통과하고, 새 행은 DB 기본값으로 채워진다. 지금 남아 있는 열:
   - `leave_policy.carry_over_enabled`·`max_carry_over_days`(이월 제거, 10장, `LeavePolicySchemaIntegrationTest`)
   - `employees.self_auto_approve_*`(본인 자동 승인 설정 제거, 11-3장, `EmployeeSchemaIntegrationTest`)
 - **시드 데이터**: 관리자, 정책, 휴가 종류는 마이그레이션이 아니라 앱 시작 때 `config/init/*Initializer` 가 넣는다.
+
+## 15-1. DB 표 목록
+
+**DB = `public` 스키마의 표 25개(마이그레이션 기록 포함)이고, 모두 현재 코드가 읽거나 쓴다(2026-10-27 개발 DB 로 확인).** 뷰는 없고 시퀀스는 각 표의 `id` 뿐이다.
+
+| 묶음 | 표 | 무엇 | 장 |
+|---|---|---|---|
+| 조직 | `departments` | 부서 트리(`parent_id` RESTRICT: 하위가 있으면 지울 수 없음), 자동 승인 두 스위치 | 11-3, 17 |
+| | `employees` | 직원. `department_id` 대표 소속(부서를 지우면 NULL), `position_id`(쓰는 직원이 있으면 직급을 지울 수 없음), 비밀번호 해시, 재직 상태 | 5, 19, 23 |
+| | `employee_department_roles` | 권한 줄(직원·부서·권한). 직원·부서를 지우면 함께 삭제 | 19 |
+| | `positions` | 직급 목록 | 23 |
+| | `employee_mail_cc` | 휴가 참조 메일 받을 사람(키 두 칸, 엔티티 없음) | 12 |
+| 휴가 | `leave_types` | 휴가 종류 설정 | 11-9 |
+| | `leave_requests` | 신청 한 건. 기록 일수·차감 일수·기간 몫, 상태, 경조사 규정 스냅샷(이름·일수·기준), 반차 쪽·시간차 시각, 묶음 `batch_root_id`, 예전 소멸분. 종류는 RESTRICT, 결재자·묶음 첫 건·규정은 지워지면 NULL | 11-5, 11-6 |
+| | `leave_balances` | 직원·연도마다 한 행: 부여·포상·포상 사용·사용·이월·소멸, `version` | 10, 22 |
+| | `leave_policy` | 정책 한 행 | 10 |
+| | `special_leave_rules` | 경조사·공가 규정(종류 코드로 연결) | 11-9 |
+| | `blackout_periods` | 연차 사용 금지 기간 | 11-8 |
+| | `promotion_notices` | 촉진 발송 이력 | 12-1 |
+| 포상 | `award_items` | 일반 포상 항목 | 22 |
+| | `leave_awards` | 포상 신청·지급 기록(항목 스냅샷, 항목을 지우면 NULL), `version` | 22 |
+| | `service_award_rules` | 장기근속 포상 규칙(근속 연수 → 일수) | 10-1 |
+| 일정 | `holidays` | 공휴일(날짜·이름) | 9 |
+| | `calendar_events` | 캘린더 일정. 휴가 일정은 `leave_request_id` 로 연결돼 신청이 지워지면 함께 삭제, 등록 일정은 제목·기간·시각·내용 | 12 |
+| | `calendar_event_attendees` | 등록 일정의 참석 대상(팀 또는 사람 한 줄씩). 일정·부서·직원을 지우면 함께 삭제 | 12 |
+| 알림·기록 | `notifications` | 앱 알림(종류·링크·읽음) | 12 |
+| | `audit_logs` | 이벤트 로그(직원 FK 없음: 퇴사·삭제 뒤에도 남는다) | 13 |
+| | `scheduled_job_runs` | 자동 작업 실행 기록(엔티티 없음, `JobRunRecorder`) | 7 |
+| 로그인 | `spring_session`·`spring_session_attributes` | Spring Session JDBC 표준 표. 백업에서 뺀다(`BackupService.SESSION_TABLES`) | 1, 8 |
+| | `password_reset_tokens` | 재설정 링크의 SHA-256 해시·만료 | 5 |
+| 설정 | `backup_settings` | 자동 백업 cron·보관 개월 | 8 |
+| | `flyway_schema_history` | 적용한 마이그레이션 | 15 |
+
+- **직원을 지우면**: 권한 줄·잔액·신청·알림·토큰·참조·일정·포상 기록이 함께 지워진다(`ON DELETE CASCADE`). 다만 화면에는 삭제가 없고 퇴사 처리만 있어, 실제로는 일어나지 않는다. 결재자·처리자처럼 "누가"를 가리키는 칸은 `SET NULL` 이라 기록이 남는다.
+- **비어 있어도 정상인 표**: 화면에서 등록해야 처음 행이 생기는 표(포상 항목·기록, 장기근속 규칙, 참석 대상, 금지 기간, 경조사 규정을 지운 경우, 메일 참조, 촉진 이력, 재설정 토큰, 백업 설정).
+- **지운 표**: `employee_roles`(V20 에서 권한 줄로 대체), `one_time_tasks`(V6). 개발 DB 에도 남아 있지 않다.
+- **행 수 추정치**: DB 도구의 행 수는 `pg_stat` 추정치라 0 으로 보일 수 있다. 실제 개수는 `count(*)` 로 본다.
+
+관련 코드: `resources/db/migration/V1__baseline.sql` 과 그 뒤 마이그레이션, 각 `domain/*` 엔티티
 
 ## 16. 입력 중인 화면 보호
 
@@ -786,6 +1044,25 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 
 변경 이력:
 - 2026-10-21 BUG-L10: 휴가 메일 참조에서 순서만 달라도 "저장하지 않은 변경"으로 보였다. 정렬해서 비교하게 했다(`MailCcCard`).
+
+## 16-1. 화면 데이터 흐름
+
+**화면 데이터 = 서버 데이터는 TanStack Query 캐시에, 로그인 사용자와 화면 상태는 zustand 에 두고, 바뀌면 캐시를 무효화해 다시 불러오는 방식이다.** 화면이 따로 상태를 들고 서버와 맞추지 않는다.
+
+- **API 호출**(`api/*.ts`): 도메인마다 axios 함수 묶음. 모든 호출은 `unwrap()` 으로 봉투에서 `data` 만 받는다(0-1장). 세션 쿠키·CSRF 헤더·탭 ID(`X-Client-Id`)는 `api/client.ts` 의 axios 인스턴스가 붙인다.
+- **서버 데이터 = TanStack Query**(`lib/queryClient.ts`): 기본 `staleTime` 30초, 실패하면 1번 재시도, 창 포커스로는 다시 불러오지 않는다(실시간 신호가 대신한다).
+  - 키는 `["도메인", 인자…]` 모양이다(`["leaveTypes"]`, `["holidays", year]`, `["dashboard", from, to]`). 도메인 이름 하나로 그 묶음을 모두 무효화할 수 있다.
+  - 변경(mutation)이 끝나면 관련 키를 `invalidateQueries` 한다(예: 신청 뒤 `["myRequests"]`·`["myBalance"]`·`["dashboard"]`·`["notifications"]`). 화면 32곳이 이렇게 한다. 바로 보여야 하는 순서 변경은 `setQueryData` 로 먼저 바꾸고 실패하면 서버 값으로 되돌린다(23장 직급 순서).
+  - 다른 사람·다른 탭이 바꾸면 실시간 신호(6장, `lib/useRealtime.ts`)가 `invalidateQueries()` 전체를 부르고, 지금 화면에 떠 있는 쿼리만 다시 요청된다. 0.4초 안의 신호는 한 번으로 묶는다.
+  - 로그인한 사람이 바뀌면 `store/auth` 가 캐시를 비운다.
+- **로그인 사용자 = zustand `store/auth.ts`**: `user`(내 정보 `Me`: 이름·부서·권한·자동 로그아웃 시간), `hasAnyRole`·`isManager`, `loadMe`(앱을 열 때)·`refreshMe`(403 뒤 권한 다시 읽기)·`login`·`logout`. 인증 정보 자체는 서버 세션에만 있고 브라우저 저장소에 두지 않는다. `localStorage` 에는 로그인 아이디와 유휴 시각(2장)만 있다.
+  - 라우팅(`main.tsx` `createBrowserRouter`, `routes/ProtectedRoute`): 로그인 확인 전에는 로딩, 세션이 없으면 로그인으로(돌아올 주소 기억), 서버·네트워크 오류면 로그인으로 보내지 않고 "다시 시도", 권한이 없는 화면은 접근 금지 화면(대시보드로 몰래 돌리지 않음, 2026-10-22). 메뉴·버튼은 `roleIncludes`(`types/index.ts`, 권한 순서 비교)로 숨긴다.
+  - 그 밖의 zustand: `store/maintenance`(점검 안내), `store/unsavedChanges`(16장).
+- **입력 중 상태**: 서버 데이터를 고치는 화면은 `useServerForm` 으로 입력을 따로 들고 있어, 실시간 무효화가 입력을 덮지 않는다(16장).
+- **타입**: `types/index.ts` 가 백엔드 DTO 와 같은 모양이다. 응답 DTO 를 바꾸면 여기와 그 화면을 같이 고친다. 프론트에는 테스트 러너가 없고 `npm run build`(tsc) 가 타입 검사다.
+- **공통 훅·유틸**(`lib/`): 날짜 묶음 `dateSpans.ts`(11-1장), 일수·반차 문구 `leaveFormat.ts`, 부서 트리 `departmentTree.ts`, 자동 로그아웃 `useIdleLogout.ts`(2장), 메뉴·탭 정의 `pageSections.ts`.
+
+관련 코드: `frontend/src/api/client.ts`, `lib/queryClient.ts`, `lib/useRealtime.ts`, `store/auth.ts`, `routes/ProtectedRoute.tsx`, `types/index.ts`
 
 ## 17. 부서 이동 (부서 구조 잠금)
 
@@ -875,6 +1152,27 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 알고 둔 한계:
 - 최상위 부서를 하나로 제한하지 않았다(회사에 제안 중). 최상위 부서가 여럿이면 화면 순서 첫 번째에 인사관리자 줄을 둔다. 나중에 최상위 부서가 바뀌어도 이미 있는 인사관리자 줄은 옮기지 않는다(권한 검사에는 부서를 쓰지 않아 기능은 같다).
 - 결정 기록: `docs/decisions/2026-10-23-department-role-mapping.md`.
+
+## 19-1. 권한 검사 두 단계 (API 입장 / 데이터 단위)
+
+**권한 검사 = API 입장에서 역할로 한 번, 서비스 안에서 "누구의 데이터인지"로 한 번 더 보는 두 단계 방식이다.** 화면의 메뉴 숨김은 편의일 뿐 판단은 모두 서버가 한다.
+
+- **1단계, API 입장(역할)**:
+  - `SecurityConfig`: 공개 경로(1-1장) 말고 `/api/**` 는 로그인 필요.
+  - 컨트롤러의 `@PreAuthorize("hasRole('HR_ADMIN')")` 같은 애너테이션(`@EnableMethodSecurity`). 상위 권한은 하위를 포함한다(`RoleHierarchy`: 시스템 관리자 > 인사관리자 > 팀장 > 사원. `UserPrincipal` 도 같은 순서로 권한을 펼친다). 가진 권한이 여럿이면 가장 높은 것으로 본다(19장).
+  - 실패는 `RestAuthEntryPoints` 가 401(로그인 안 됨)·403(권한 없음)의 `ApiResponse` 로 바꾼다. 거부된 시도도 이벤트 로그에 실패로 남는다(13장).
+  - 이 단계는 "역할"만 본다. 팀장이면 결재 API 에 들어올 수는 있다.
+- **2단계, 데이터 단위(서비스)**: 들어온 사람이 그 데이터를 다룰 수 있는지 서비스가 본다. 본인 ID 는 요청 값이 아니라 세션(`SecurityUtils.currentEmployeeId()`)에서 얻어 넘긴다.
+  - 결재: 그 신청의 결재자인지(`requireApprover`, 11-7장).
+  - 잔액·이력 조회: 본인·인사관리자·담당 팀장(`assertCanViewEmployeeData`).
+  - 리포트·회사 현황: 팀장은 맡은 팀 범위로 자르고, 범위 밖 id 는 403(`ReportScope`, 21장).
+  - 팀 설정: 맡지 않은 부서는 403(`TeamService`). 캘린더 일정: 참석 대상이 맡은 부서 안인지, 수정·삭제는 만든 사람·관리자(`authorizeAttendees`·`canEdit`), 볼 수 없는 일정은 404.
+  - 포상 철회·메일 참조·내 정보: 본인 것만(주소에 다른 사람 ID 를 받지 않는다).
+  - 실패는 `BusinessException(FORBIDDEN)` 403 이다. 존재 자체를 숨길 때만 404.
+- **화면**: `roleIncludes`(`types/index.ts`)와 `hasAnyRole`(`store/auth.ts`)로 메뉴·버튼을 숨긴다. 주소를 직접 쳐도 서버가 막는다.
+- **테스트**: 1단계는 `*ControllerAccessTest`(DB 없이 `standaloneSetup` + `@EnableMethodSecurity`, 역할마다 200/403), 2단계는 각 서비스 테스트(`LeaveRequestServiceApprovalTest`, `ReportScopeServiceTest`, `TeamServiceTest`, `CalendarServiceAttendeeScopeTest`).
+
+관련 코드: `config/SecurityConfig`, `security/UserPrincipal`, `security/RestAuthEntryPoints`, `security/SecurityUtils`, 각 `*Controller`·`*Service`
 
 ## 20. 반차·시간차 시각
 
