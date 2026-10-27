@@ -414,10 +414,10 @@ class LeaveRequestServiceAutoApprovalTest {
         verify(notificationService, never()).notify(anyLong(), eq("LEAVE_SUBMITTED"), anyString(), anyString(),
                 anyString());
         // 메일: 신청자에게 승인 안내(대화의 첫 메일), 팀장에게 자동 승인 안내
-        assertThat(받은_메일("e13@company.com").text()).contains("자동 승인 설정에 따라 신청과 함께 승인되었습니다")
+        assertThat(받은_메일("e13@company.com").text()).contains("자동 승인 설정으로 인해 자동승인 되었습니다")
                 .contains("결재 방식: 자동 승인 (" + "담당자 | " + 파트장.getName() + " (플랫폼파트))");
         assertThat(받은_메일("e13@company.com").messageId()).isNotNull();
-        assertThat(받은_메일("e7@company.com").text()).contains("따로 결재할 필요는 없습니다");
+        assertThat(받은_메일("e7@company.com").text()).contains("팀 설정에 따라 ").contains("님의 신청을 자동 승인하였습니다");
         verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
                 contains("자동 승인(" + "담당자 | " + 파트장.getName() + " (플랫폼파트))"), eq(true));
     }

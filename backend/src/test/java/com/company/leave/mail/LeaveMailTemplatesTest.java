@@ -338,10 +338,10 @@ class LeaveMailTemplatesTest {
         // when: 신청과 함께가 아닌(스위치를 켤 때) 자동 승인 메일
         Mail mail = LeaveMailTemplates.autoApproved(info, DOMAIN, BASE, 팀장, "김팀장 팀장 설정", false);
 
-        // then: 접수 메일에 답장하고, "신청과 함께"라고 쓰지 않는다
+        // then: 접수 메일에 답장하고, 결재 대기 중이던 휴가라고 쓴다
         assertThat(mail.messageId()).isNull();
         assertThat(mail.inReplyTo()).isEqualTo(LeaveMailTemplates.threadId(info, Thread.APPLICANT, DOMAIN));
-        assertThat(mail.body()).contains("자동 승인 설정에 따라 승인되었습니다").doesNotContain("신청과 함께");
+        assertThat(mail.body()).contains("결재 대기 중이던 휴가가 자동 승인 설정으로 인해 자동승인 되었습니다");
     }
 
     // --- 지난 날짜 직접 등록(2026-10-23 사용자 답변) ---

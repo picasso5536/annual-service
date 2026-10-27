@@ -31,6 +31,8 @@ public final class LeaveMailTemplates {
     private static final String APPROVALS = "결재함 바로가기";
     private static final String CALENDAR = "캘린더 보기";
     private static final String DONE = "아래 휴가 내역은 승인 완료 상태입니다.";
+    /** 자동 처리 메일의 둘째 줄(2026-10-27 사용자 문구) */
+    private static final String SEE_BELOW = "자세한 내용은 아래를 참고하세요.";
     private static final String RESTORED = "차감된 연차는 복원되었습니다.";
     /** 본인이 하지 않은 취소(인사관리자 강제 취소·금지 기간 등록 취소)에 붙이는 안내 */
     static final String ASK_MANAGER = "문제가 있을 시 담당자에게 문의하세요.";
@@ -308,8 +310,8 @@ public final class LeaveMailTemplates {
                                     boolean atSubmit) {
         Content content = content("휴가 승인 안내",
                 List.of(info.applicantName() + (atSubmit
-                        ? "님의 휴가가 자동 승인 설정에 따라 신청과 함께 승인되었습니다."
-                        : "님의 휴가가 자동 승인 설정에 따라 승인되었습니다."), DONE),
+                        ? "님의 휴가가 자동 승인 설정으로 인해 자동승인 되었습니다."
+                        : "님의 결재 대기 중이던 휴가가 자동 승인 설정으로 인해 자동승인 되었습니다."), SEE_BELOW),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 MY_LEAVES, baseUrl, "/my-leaves");
         return threadMail(info, Thread.APPLICANT, domain, content, atSubmit);
@@ -325,9 +327,8 @@ public final class LeaveMailTemplates {
                                         boolean atSubmit) {
         Content content = content("휴가 자동 승인 안내",
                 List.of(atSubmit
-                                ? info.applicantName() + "님이 휴가를 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다."
-                                : info.applicantName() + "님의 결재 대기 휴가가 자동 승인 설정에 따라 승인되었습니다.",
-                        "따로 결재할 필요는 없습니다."),
+                        ? "팀 설정에 따라 " + info.applicantName() + "님의 신청을 자동 승인하였습니다."
+                        : "팀 설정에 따라 " + info.applicantName() + "님의 결재 대기 중이던 신청을 자동 승인하였습니다."),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 CALENDAR, baseUrl, "/calendar");
         return threadMail(info, Thread.APPROVER, domain, content, atSubmit);
@@ -344,8 +345,8 @@ public final class LeaveMailTemplates {
     /** 취소 자동 승인: 신청자. */
     public static Mail autoCancelApproved(Info info, String domain, String baseUrl, Handler by, String setting) {
         return applicantReply(info, domain, baseUrl, "휴가 취소 승인 안내",
-                List.of(info.applicantName() + "님의 휴가 취소가 자동 승인 설정에 따라 바로 승인되어 휴가가 취소되었습니다.",
-                        RESTORED), by,
+                List.of(info.applicantName() + "님의 휴가 취소가 자동 승인 설정으로 인해 자동승인 되었습니다.",
+                        RESTORED, SEE_BELOW), by,
                 List.of(Row.of("결재 방식", "취소 자동 승인 (" + setting + ")")), "취소 완료");
     }
 
@@ -353,8 +354,7 @@ public final class LeaveMailTemplates {
     public static Mail autoCancelledInfo(Info info, String domain, String baseUrl, Handler by, String setting,
                                          String cancelReason) {
         Content content = content("팀원 휴가 취소 안내",
-                List.of(info.applicantName() + "님이 승인된 휴가를 취소했고, 취소 자동 승인 설정에 따라 바로 취소되었습니다.",
-                        "따로 결재할 필요는 없습니다."),
+                List.of("팀 설정에 따라 " + info.applicantName() + "님의 휴가 취소를 자동 승인하였습니다."),
                 by, info, List.of(Row.of("취소 사유", orNone(cancelReason)),
                         Row.of("결재 방식", "취소 자동 승인 (" + setting + ")")), "취소 완료",
                 CALENDAR, baseUrl, "/calendar");
@@ -389,7 +389,7 @@ public final class LeaveMailTemplates {
     public static Mail batchAutoApproved(Info info, String domain, String baseUrl, Handler by, String setting,
                                          boolean first) {
         Content content = content("휴가 승인 안내",
-                List.of(info.applicantName() + "님의 휴가가 자동 승인 설정에 따라 신청과 함께 승인되었습니다.", DONE),
+                List.of(info.applicantName() + "님의 휴가가 자동 승인 설정으로 인해 자동승인 되었습니다.", SEE_BELOW),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 MY_LEAVES, baseUrl, "/my-leaves");
         return threadMail(info, Thread.APPLICANT, domain, content, first);
@@ -399,8 +399,7 @@ public final class LeaveMailTemplates {
     public static Mail batchAutoApprovedInfo(Info info, String domain, String baseUrl, Handler by, String setting,
                                              boolean first) {
         Content content = content("휴가 자동 승인 안내",
-                List.of(info.applicantName() + "님이 휴가를 신청했고, 자동 승인 설정에 따라 바로 승인되었습니다.",
-                        "따로 결재할 필요는 없습니다."),
+                List.of("팀 설정에 따라 " + info.applicantName() + "님의 신청을 자동 승인하였습니다."),
                 by, info, List.of(Row.of("결재 방식", "자동 승인 (" + setting + ")")), "승인 완료",
                 CALENDAR, baseUrl, "/calendar");
         return threadMail(info, Thread.APPROVER, domain, content, first);

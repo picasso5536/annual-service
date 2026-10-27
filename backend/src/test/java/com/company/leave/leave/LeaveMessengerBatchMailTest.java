@@ -151,7 +151,7 @@ class LeaveMessengerBatchMailTest {
         // then: 11/3 승인 안내가 각 대화의 첫 메일, 11/5 는 답장
         List<LeaveMail> mails = 휴가_메일();
         assertThat(mails).extracting(LeaveMail::messageId).containsExactly(신청자_대화, 결재자_대화, null, null);
-        assertThat(mails.get(0).text()).contains("자동 승인 설정에 따라").contains("휴가 기간: 2026-11-03 (1일)");
+        assertThat(mails.get(0).text()).contains("자동 승인 설정으로 인해").contains("휴가 기간: 2026-11-03 (1일)");
         assertThat(mails.get(2).inReplyTo()).isEqualTo(신청자_대화);
         assertThat(mails.get(2).text()).contains("휴가 기간: 2026-11-05 (1일)");
         assertThat(mails.get(3).inReplyTo()).isEqualTo(결재자_대화);

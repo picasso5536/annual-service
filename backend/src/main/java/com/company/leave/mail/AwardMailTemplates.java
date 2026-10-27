@@ -64,7 +64,7 @@ public final class AwardMailTemplates {
     /** 자동 승인 설정으로 신청과 함께 승인 */
     public static Mail autoApproved(Info info, String baseUrl, LocalDate expiry) {
         return mail("포상 승인 안내", info,
-                List.of(info.employeeName() + "님의 포상 신청이 자동 승인 설정에 따라 신청과 함께 승인되었습니다.",
+                List.of(info.employeeName() + "님의 포상 신청이 자동 승인 설정으로 인해 자동승인 되었습니다.",
                         notice(info.days(), expiry)),
                 null, List.of(Row.of("사용 기한", expiry.toString()), Row.of("결재 방식", "자동 승인")), "승인 완료",
                 MY_AWARDS, baseUrl, MY_AWARDS_PATH);
