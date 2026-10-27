@@ -837,7 +837,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 | `hidden_from_coworkers` | 동료에게 종류 비공개(기본 경조사·병가) | 본인·결재자(담당 팀장·인사관리자 이상)가 아니면 캘린더·대시보드·참조 메일에서 "휴가"로만 보인다(`leaveTypeVisibility`, SEC-L15) | 12 |
 | `color_hex` | 캘린더 색 | 일정 색, 등록 일정 자동 색이 이 색과 먼 색을 고른다 | 12 |
 | `sort_order`·`active` | 순서, 사용 중 | 꺼진 종류는 신청 목록에서 빠진다. 신청이 달린 종류는 지울 수 없다(FK `RESTRICT`) | 15-1 |
-| `paid` | 유급 여부 | 저장·표시만 하고 어떤 계산에도 쓰지 않는다. ❓ 2026-10-27 사용자: 유급 여부는 이 시스템에서 정하지 않는다 → 칸을 없앨지 main 에 수정 요청 중 | — |
+| `paid` | 유급 여부 | 원본부터 있던 값. 저장만 하고 계산·표시 규칙에는 쓰지 않는다. 유급 여부는 이 시스템에서 정하지 않지만 값은 그대로 둔다(2026-10-27 사용자 결정). | — |
 | `deduct_from_annual`·`requires_annual_exhausted` | 예전 두 스위치 | 읽지 않는다. `annual_deduction_mode` 에 맞춰 같이 저장만 한다(되돌릴 때를 위해) | 15 |
 
 - **정책 스위치**: 반차·시간차는 종류가 있어도 정책의 `half_day_enabled`·`hourly_enabled` 가 꺼져 있으면(`LeavePolicy.allows(portion)`) 신청할 수 없고, `active` 가 꺼진 종류도 같다(`LEAVE_TYPE_DISABLED`).
