@@ -910,7 +910,7 @@ cron 은 6칸(초 분 시 일 월 요일)으로 쓴다. 예: `0 0 1 * * *` = 매
 - **규칙**(`position/PositionService`): 이름은 앞뒤 공백을 빼고 겹치면 409. 지우기는 쓰는 사용자 수(퇴사자 포함, `countEmployees`)가 0 일 때만, 아니면 409 로 인원을 알린다. 순서는 모든 id 를 한 번에 받아 0부터 다시 매기고, 목록과 맞지 않으면(그 사이 추가·삭제) 400.
 - **사용자 쪽**: `EmployeeService.create/update` 가 `positionId` 를 찾고(없으면 400) `null` 이면 비운다. 엑셀 일괄 등록은 직급 칸 이름을 `findByName`(공백 제거)으로 찾고, 없으면 그 행만 오류다(`EmployeeExcelService.resolvePositionId`). 사용자 검색어의 직급은 `position.id IN (이름 LIKE 하위 질의)`라 직급 없는 사람이 조인으로 빠지지 않는다.
 - **권한**: `/api/positions` 전부 `HR_ADMIN`·`SYSTEM_ADMIN`(`PositionController`). 사용자 추가·수정 창도 인사관리자만 연다.
-- **화면**: 시스템 설정 › 직급(`features/policy/PositionTab`, 위·아래 버튼으로 순서), 사용자 관리 창의 `components/PositionCombobox`(입력할 때마다 거르는 목록, ↑↓·Enter, 맨 위 "없음"), 개인 설정은 기본 정보에 직급을 읽기 전용으로만 보여 준다.
+- **화면**: 시스템 설정 › 직급(`features/policy/PositionTab`, 손잡이를 끌어 놓아 순서를 바꾼다(부서 관리와 같은 포인터 이벤트 방식, 키보드는 손잡이에서 ↑↓). 놓자마자 `setQueryData` 로 새 순서를 먼저 보여 주고 `PUT /positions/order` 실패 시 서버 값으로 되돌린다), 사용자 관리 창의 `components/PositionCombobox`(입력할 때마다 거르는 목록, ↑↓·Enter, 맨 위 "없음"), 개인 설정은 기본 정보에 직급을 읽기 전용으로만 보여 준다.
 - **시드**: `CoreDataInitializer` 는 admin 에 직급을 넣지 않는다. `testenv/seed.ps1` 은 직급을 먼저 `POST /positions` 로 만들고 id 로 부여하고, `scripts/seed-demo-data.sql` 은 `positions` 에 넣은 뒤 `position_id` 를 이름으로 찾는다.
 - 테스트: `PositionServiceTest`, `PositionControllerAccessTest`, `EmployeeExcelServiceTest`(목록에 없는 직급), `EmployeeServiceResignTest`(본인 수정은 직급을 바꾸지 않음)
 
