@@ -81,8 +81,21 @@ export default function CompanyStatusTab({ limited = false, range }: { limited?:
   );
 }
 
-/** 월별 휴가 사용 추이: 사용 일수(막대, 왼쪽 축)와 사용 인원(선, 오른쪽 축). 기간이 해를 걸치면 달 이름에 연도를 붙인다 */
+/** 월별 그래프에 보여 줄 값: 사용 일수(막대) 또는 사용 인원(선) */
+type TrendMetric = "days" | "people";
+
+const TREND_METRICS: { value: TrendMetric; label: string; unit: string }[] = [
+  { value: "days", label: "사용 일수", unit: "일" },
+  { value: "people", label: "사용 인원", unit: "명" },
+];
+
+/**
+ * 월별 휴가 사용 추이: 사용 일수(막대)와 사용 인원(선)을 단추로 바꿔 하나씩 본다. 기간이 해를 걸치면 달 이름에 연도를 붙인다.
+ * 예전에는 두 값을 왼쪽·오른쪽 눈금으로 한 그래프에 겹쳐, 1명 점이 왼쪽 "5일" 줄에 걸려 보였다(2026-10-27 사용자 결정).
+ */
 function MonthlyTrend({ data, className }: { data?: AdminDashboard; className?: string }) {
+  const [metric, setMetric] = useState<TrendMetric>("days");
+  const unit = TREND_METRICS.find((m) => m.value === metric)!.unit;
   const months = data?.monthlyUsage ?? [];
   const multiYear = new Set(months.map((m) => m.year)).size > 1;
   const rows = months.map((m) => ({
@@ -90,44 +103,52 @@ function MonthlyTrend({ data, className }: { data?: AdminDashboard; className?: 
     days: days1(m.days),
     people: m.people,
   }));
+  const valueLabel = (
+    <LabelList dataKey={metric} position="top" fontSize={11} fontWeight={600}
+      className="fill-primary" formatter={(v: number) => (v ? v : "")} />
+  );
   return (
     <Card className={className}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
         <CardTitle className="text-lg">월별 휴가 사용 추이</CardTitle>
-        <div className="flex items-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-primary/35" /> 사용 일수(일)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="relative flex h-2.5 w-5 items-center">
-              <span className="h-0.5 w-full bg-primary" />
-              <span className="absolute left-1/2 h-2 w-2 -translate-x-1/2 rounded-full border-2 border-primary bg-background" />
-            </span>
-            사용 인원(명)
-          </span>
+        <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="그래프 값">
+          {TREND_METRICS.map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              aria-pressed={metric === m.value}
+              onClick={() => setMetric(m.value)}
+              className={cn(
+                "rounded px-3 py-1 text-xs font-medium transition-colors",
+                metric === m.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
+              )}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
       </CardHeader>
       <CardContent>
-        <div className="flex justify-between text-xs text-muted-foreground">
-          <span>사용 일수 (일)</span>
-          <span>사용 인원 (명)</span>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          {metric === "days" ? "사용 일수 (일)" : "사용 인원 (명, 그 달에 하루라도 쉰 사람)"}
+        </p>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={rows} margin={{ top: 20, right: 0, left: -12, bottom: 0 }}>
+            <ComposedChart data={rows} margin={{ top: 20, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="label" fontSize={12} tickLine={false} />
-              <YAxis yAxisId="days" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
-              <YAxis yAxisId="people" orientation="right" fontSize={12} tickLine={false} axisLine={false}
-                allowDecimals={false} />
-              <Tooltip formatter={(v, name) => (name === "days" ? [`${v}일`, "사용 일수"] : [`${v}명`, "사용 인원"])} />
-              <Bar yAxisId="days" dataKey="days" fill="hsl(var(--primary))" fillOpacity={0.3} radius={[4, 4, 0, 0]}
-                maxBarSize={36}>
-                <LabelList dataKey="days" position="top" fontSize={11} fontWeight={600}
-                  className="fill-primary" formatter={(v: number) => (v ? v : "")} />
-              </Bar>
-              <Line yAxisId="people" dataKey="people" type="linear" stroke="hsl(var(--primary))" strokeWidth={2}
-                dot={{ r: 4, fill: "hsl(var(--background))", strokeWidth: 2 }} />
+              <YAxis fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
+              <Tooltip formatter={(v) => [`${v}${unit}`, metric === "days" ? "사용 일수" : "사용 인원"]} />
+              {metric === "days" ? (
+                <Bar dataKey="days" fill="hsl(var(--primary))" fillOpacity={0.3} radius={[4, 4, 0, 0]} maxBarSize={36}>
+                  {valueLabel}
+                </Bar>
+              ) : (
+                <Line dataKey="people" type="linear" stroke="hsl(var(--primary))" strokeWidth={2}
+                  dot={{ r: 4, fill: "hsl(var(--background))", strokeWidth: 2 }}>
+                  {valueLabel}
+                </Line>
+              )}
             </ComposedChart>
           </ResponsiveContainer>
         </div>
