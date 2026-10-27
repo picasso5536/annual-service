@@ -158,11 +158,11 @@ class LeaveMessengerBatchMailTest {
         // then: 동료 참조 안내는 두 통. 11/3 안내가 첫 메일, 11/5 안내는 그 답장이고 제목·표는 각자의 날짜
         List<LeaveCcMail> cc = 참조_메일();
         assertThat(cc).hasSize(2);
-        assertThat(cc.get(0).subject()).isEqualTo("[연차관리] 신청자님 휴가 승인 안내 (11/3)");
+        assertThat(cc.get(0).subject()).isEqualTo("[연차관리] 신청자님의 일정 (11/3)");
         assertThat(cc.get(0).messageId()).isEqualTo("<leave-batch-101-1700000000000.cc@company.com>");
         assertThat(cc.get(0).inReplyTo()).isNull();
         assertThat(cc.get(0).text()).contains("휴가 기간: 2026-11-03 (1일)").doesNotContain("건수:");
-        assertThat(cc.get(1).subject()).isEqualTo("RE: [연차관리] 신청자님 휴가 승인 안내 (11/5)");
+        assertThat(cc.get(1).subject()).isEqualTo("RE: [연차관리] 신청자님의 일정 (11/5)");
         assertThat(cc.get(1).messageId()).isNull();
         assertThat(cc.get(1).inReplyTo()).isEqualTo(cc.get(0).messageId());
         assertThat(cc.get(1).text()).contains("휴가 기간: 2026-11-05 (1일)");
@@ -218,7 +218,7 @@ class LeaveMessengerBatchMailTest {
         // then: 참조 안내도 두 통, 둘째는 첫 안내의 답장
         List<LeaveCcMail> cc = 참조_메일();
         assertThat(cc).hasSize(2);
-        assertThat(cc.get(0).subject()).isEqualTo("[연차관리] 신청자님 휴가 승인 안내 (11/3)");
+        assertThat(cc.get(0).subject()).isEqualTo("[연차관리] 신청자님의 일정 (11/3)");
         assertThat(cc.get(1).inReplyTo()).isEqualTo(cc.get(0).messageId());
         // then: 앱 알림은 건마다 바로
         verify(notifications, times(2)).notify(eq(1L), eq("LEAVE_REGISTERED"), any(), any(), any());

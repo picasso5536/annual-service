@@ -108,17 +108,17 @@ class LeaveMessengerMailCcTest {
 
     // 받는 사람이 많으므로 제목에는 종류를, 본문에는 신청 사유를 넣지 않는다(개인 사정 노출 방지).
     @Test
-    void 승인은_승인_안내이고_취소는_취소_안내이며_제목에_종류를_넣지_않는다() {
+    void 승인은_일정_추가이고_취소는_일정_취소이며_제목에_종류를_넣지_않는다() {
         // when: 팀장 승인 한 건, 인사관리자 강제 취소 한 건
         messenger.approved(신청(연차), 팀장, null);
         messenger.forceCancelled(신청(연차), 인사, "사유", null);
 
         // then: 제목은 "휴가 승인/취소 안내 (날짜)"로만, 종류(연차)는 본문에만, 신청 사유 "개인 사정"은 없음
         List<LeaveCcMail> mails = 참조_메일();
-        assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 신청자님 휴가 승인 안내 (2026-11-03)");
-        assertThat(mails.get(0).text()).contains("신청자님의 휴가가 승인되었습니다.").contains("연차");
-        assertThat(mails.get(1).subject()).isEqualTo("[연차관리] 신청자님 휴가 취소 안내 (2026-11-03)");
-        assertThat(mails.get(1).text()).contains("신청자님의 승인된 휴가가 취소되었습니다.")
+        assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 신청자님의 일정 (2026-11-03)");
+        assertThat(mails.get(0).text()).contains("신청자님의 일정이 추가되었습니다.").contains("연차");
+        assertThat(mails.get(1).subject()).isEqualTo("[연차관리] 신청자님의 일정 (2026-11-03)");
+        assertThat(mails.get(1).text()).contains("신청자님의 일정이 취소되었습니다.")
                 .doesNotContain("개인 사정"); // 신청 사유는 넣지 않는다
     }
 
@@ -150,13 +150,14 @@ class LeaveMessengerMailCcTest {
         받는_사람(true, 동료);
         messenger.approved(신청(병가), 팀장, null);
 
-        // then: 전원 발송은 "병가" 대신 휴가로, 고른 사람에게는 "병가"와 "일정이 변경되었습니다" 안내
+        // then: 전원 발송은 "병가" 대신 휴가로, 고른 사람에게는 "병가". 문장은 둘 다 "일정이 추가되었습니다"
         List<LeaveCcMail> mails = 참조_메일();
         // 전 직원 전송에는 "참조를 고르지 않아…" 설명을 넣지 않는다
         assertThat(mails.get(0).text()).doesNotContain("병가").contains("휴가 구분")
                 .doesNotContain("전 직원에게 보내는 안내").doesNotContain("고르지 않아");
         assertThat(mails.get(0).html()).doesNotContain("병가");
-        assertThat(mails.get(1).text()).contains("병가").contains("일정이 변경되었습니다. 일정을 확인해주세요.");
+        assertThat(mails.get(1).text()).contains("병가").contains("일정이 추가되었습니다.\n자세한 내용은 캘린더를 참고해주세요.");
+        assertThat(mails.get(0).text()).contains("일정이 추가되었습니다.");
     }
 
     // 숨김은 켠 종류에만 적용된다. 연차는 전원 발송이어도 종류를 그대로 쓴다.
@@ -195,8 +196,8 @@ class LeaveMessengerMailCcTest {
         // then: 승인 안내·취소 안내 두 통, 두 번 모두 팀장(2번)만 빼고 받는 사람을 고름
         List<LeaveCcMail> mails = 참조_메일();
         assertThat(mails).hasSize(2);
-        assertThat(mails.get(0).text()).contains("신청자님의 휴가가 승인되었습니다.");
-        assertThat(mails.get(1).text()).contains("신청자님의 승인된 휴가가 취소되었습니다.");
+        assertThat(mails.get(0).text()).contains("신청자님의 일정이 추가되었습니다.");
+        assertThat(mails.get(1).text()).contains("신청자님의 일정이 취소되었습니다.");
         verify(mailCc, org.mockito.Mockito.times(2)).recipientsFor(eq(신청자), eq(Set.of(2L)));
     }
 

@@ -362,16 +362,16 @@ class LeaveMailTemplatesTest {
                 .doesNotContain("승인");
     }
 
-    // 참조로 받는 동료에게도 지난 날짜 등록은 "승인"이 아니라 "등록"으로 알린다
+    // 참조로 받는 동료에게도 지난 날짜 등록은 처리 상태를 "승인"이 아니라 "등록"으로 알린다. 제목·문장은 "일정"으로(2026-10-27)
     @Test
-    void 지난_날짜_등록의_참조_안내는_등록_안내다() {
+    void 지난_날짜_등록의_참조_안내는_일정_추가로_알리고_처리_상태는_등록이다() {
         // when: 등록 사건의 참조 안내
         Mail mail = LeaveMailTemplates.ccNotice(info, LeaveMailTemplates.CcEvent.REGISTERED, true, "2026-10-14", BASE,
                 인사, null);
 
-        // then: 제목·문장·처리 상태 모두 "등록"
-        assertThat(mail.subject()).isEqualTo("[연차관리] 홍길동님 휴가 등록 안내 (2026-10-14 ~ 2026-10-16)");
-        assertThat(mail.body()).contains("홍길동님의 휴가가 등록되었습니다.").contains("처리 상태: 등록 완료")
-                .doesNotContain("승인");
+        // then: 제목은 "홍길동님의 일정", 문장은 "일정이 추가", 처리 상태는 "등록 완료"
+        assertThat(mail.subject()).isEqualTo("[연차관리] 홍길동님의 일정 (2026-10-14 ~ 2026-10-16)");
+        assertThat(mail.body()).startsWith("홍길동님의 일정\n\n홍길동님의 일정이 추가되었습니다.\n자세한 내용은 캘린더를 참고해주세요.")
+                .contains("처리 상태: 등록 완료").doesNotContain("승인");
     }
 }

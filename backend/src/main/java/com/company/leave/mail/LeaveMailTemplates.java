@@ -412,7 +412,8 @@ public final class LeaveMailTemplates {
 
     /**
      * 휴가 참조 안내: 신청자가 고른 사람(또는 고르지 않아 재직자 전원)에게 숨은 참조 한 통으로. 결재 대화와 따로 새 메일이다.
-     * 제목에는 휴가 종류를 넣지 않는다(메일 목록에서 종류가 보이지 않게). 사유도 넣지 않는다.
+     * 제목·문장은 "휴가" 대신 "일정"으로 쓴다(2026-10-27 사용자 문구: 제목 "홍길동님의 일정", 문장 "일정이 추가/취소되었습니다.
+     * 자세한 내용은 캘린더를 참고해주세요."). 휴가 종류는 표에만 있고 사유는 넣지 않는다.
      *
      * @param info      휴가 정보. 종류를 가릴 때는 leaveLabel 이 {@link #HIDDEN_LEAVE_LABEL}
      * @param cancelled 확정 취소면 true, 승인·등록이면 false
@@ -445,12 +446,10 @@ public final class LeaveMailTemplates {
             case REGISTERED -> "등록";
             case APPROVED -> "승인";
         };
-        String headline = cancelled ? info.applicantName() + "님의 승인된 휴가가 취소되었습니다."
-                : info.applicantName() + "님의 휴가가 " + what + "되었습니다.";
-        // 전 직원에게 보낼 때는 "참조를 고르지 않아…" 같은 설명을 넣지 않는다(2026-10-20 사용자)
-        List<String> intro = chosen
-                ? List.of(headline, info.applicantName() + "님의 일정이 변경되었습니다. 일정을 확인해주세요.")
-                : List.of(headline);
+        // 승인·등록은 "추가", 취소는 "취소"(2026-10-27 사용자 선택). 고른 사람·전 직원 모두 같은 문장이다
+        List<String> intro = List.of(
+                info.applicantName() + "님의 일정이 " + (cancelled ? "취소" : "추가") + "되었습니다.",
+                "자세한 내용은 캘린더를 참고해주세요.");
         List<Row> rows = new ArrayList<>(List.of(
                 Row.of("대상자", info.applicantName()),
                 Row.of("소속", info.departmentName() != null ? info.departmentName() : "-"),
@@ -462,11 +461,12 @@ public final class LeaveMailTemplates {
         rows.add(Row.strong("처리 상태", what + " 완료"));
         // 결과 메일과 같이 처리자는 표 맨 위 줄
         List<Row> head = by != null ? List.of(Row.of("처리자", by.display())) : List.of();
-        Content content = new Content("휴가 " + what + " 안내", intro, head, rows, CALENDAR,
+        String title = info.applicantName() + "님의 일정";
+        Content content = new Content(title, intro, head, rows, CALENDAR,
                 MailLayout.url(baseUrl, "/calendar?date=" + startDate));
         // 묶음 신청의 건이면 그 건의 날짜만(rootSubject 와 같다)
         String when = info.batch() != null ? info.batch().dates() : info.period();
-        String subject = PREFIX + info.applicantName() + "님 휴가 " + what + " 안내 (" + when + ")";
+        String subject = PREFIX + title + " (" + when + ")";
         return new Mail(subject, content, null, null, List.of());
     }
 
