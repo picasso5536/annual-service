@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -66,7 +66,7 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   roles?: Role[];
   end?: boolean;
-  /** 메뉴 묶음: 업무, 관리(접을 수 있음), 계정(아래 내 이름 메뉴에서 연다) */
+  /** 메뉴 묶음: 업무, 관리, 계정(아래 내 이름 메뉴에서도 연다). 묶음마다 접고 펼 수 있다 */
   group: "work" | "admin" | "account";
 }
 
@@ -198,74 +198,101 @@ export default function AppLayout() {
 
 // 메뉴·로고는 AppLayout 밖에 둔다. 안에서 만들면 다시 그릴 때마다 새 컴포넌트가 되어 통째로 다시 만들어진다.
 
-/** 관리 메뉴를 접어 둔 상태(이 브라우저에 기억) */
-const ADMIN_COLLAPSED_KEY = "annualLeave.sidebarAdminCollapsed";
+/**
+ * 메뉴 묶음과 접어 둔 상태를 기억하는 localStorage 키(묶음마다 따로, 이 브라우저에만).
+ * 관리 키는 처음부터 있던 것이라 이름을 바꾸지 않는다(이미 저장된 값 유지). 업무·계정은 2026-10-28 회사 요청으로 추가.
+ */
+const NAV_GROUPS: { group: NavItem["group"]; label: string; storageKey: string }[] = [
+  { group: "work", label: "업무", storageKey: "annualLeave.sidebarWorkCollapsed" },
+  { group: "admin", label: "관리", storageKey: "annualLeave.sidebarAdminCollapsed" },
+  { group: "account", label: "계정", storageKey: "annualLeave.sidebarAccountCollapsed" },
+];
 
-function readCollapsed(): boolean {
+function readCollapsed(key: string): boolean {
   try {
-    return localStorage.getItem(ADMIN_COLLAPSED_KEY) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
-/** 메뉴: "업무" 묶음, 접을 수 있는 "관리" 묶음, "계정"(개인 설정). 결재함에는 결재할 건수를 붙인다 */
+/** 지금 주소가 이 메뉴 화면(또는 그 아래 화면)인지. 상단 위치 표시(Breadcrumb)와 같은 기준 */
+function isCurrent(item: NavItem, pathname: string): boolean {
+  return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
+
+/** 메뉴: "업무"·"관리"·"계정" 묶음, 묶음마다 접고 펼 수 있다. 결재함에는 결재할 건수를 붙인다 */
 function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => void }) {
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.group) })).filter(
+    (g) => g.items.length > 0,
+  );
+  return (
+    <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2">
+      {groups.map((g, index) => (
+        <NavGroupSection
+          key={g.group}
+          label={g.label}
+          storageKey={g.storageKey}
+          items={g.items}
+          first={index === 0}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </nav>
+  );
+}
+
+/** 메뉴 묶음 하나: 제목을 누르면 접고 펴며, 그 상태를 묶음마다 이 브라우저에 기억한다 */
+function NavGroupSection({
+  label,
+  storageKey,
+  items,
+  first,
+  onNavigate,
+}: {
+  label: string;
+  storageKey: string;
+  items: NavItem[];
+  first: boolean;
+  onNavigate: () => void;
+}) {
   const { pathname } = useLocation();
-  const [collapsed, setCollapsed] = useState(readCollapsed);
-  const work = items.filter((i) => i.group === "work");
-  const admin = items.filter((i) => i.group === "admin");
-  const account = items.filter((i) => i.group === "account");
-  // 지금 보고 있는 화면이 관리 메뉴면 접어 두었어도 펼쳐 보인다
-  const inAdmin = admin.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
+  const listId = useId();
+  const [collapsed, setCollapsed] = useState(() => readCollapsed(storageKey));
+  // 지금 보고 있는 화면이 이 묶음 안이면 접어 두었어도 펼쳐 보인다(어디에 있는지 놓치지 않게)
+  const open = !collapsed || items.some((i) => isCurrent(i, pathname));
   const toggle = () => {
     const next = !collapsed;
     setCollapsed(next);
     try {
-      localStorage.setItem(ADMIN_COLLAPSED_KEY, next ? "1" : "0");
+      localStorage.setItem(storageKey, next ? "1" : "0");
     } catch {
       // 저장소를 쓸 수 없으면 기억하지 않는다
     }
   };
   return (
-    <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2">
-      <p className="px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground">업무</p>
-      <div className="flex flex-col gap-0.5">
-        {work.map((item) => (
-          <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
-        ))}
-      </div>
-      {admin.length > 0 && (
-        <>
-          <button
-            type="button"
-            onClick={toggle}
-            aria-expanded={!collapsed || inAdmin}
-            className="mt-4 flex items-center justify-between rounded-md px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            관리
-            <ChevronDown className={cn("h-4 w-4 transition-transform", collapsed && !inAdmin && "-rotate-90")} />
-          </button>
-          {(!collapsed || inAdmin) && (
-            <div className="flex flex-col gap-0.5">
-              {admin.map((item) => (
-                <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
-              ))}
-            </div>
-          )}
-        </>
+    <>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls={listId}
+        className={cn(
+          "flex items-center justify-between rounded-md px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground hover:text-foreground",
+          !first && "mt-4",
+        )}
+      >
+        {label}
+        <ChevronDown className={cn("h-4 w-4 transition-transform", !open && "-rotate-90")} />
+      </button>
+      {open && (
+        <div id={listId} className="flex flex-col gap-0.5">
+          {items.map((item) => (
+            <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
+          ))}
+        </div>
       )}
-      {account.length > 0 && (
-        <>
-          <p className="mt-4 px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground">계정</p>
-          <div className="flex flex-col gap-0.5">
-            {account.map((item) => (
-              <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
-            ))}
-          </div>
-        </>
-      )}
-    </nav>
+    </>
   );
 }
 

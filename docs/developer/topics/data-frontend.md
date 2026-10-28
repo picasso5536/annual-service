@@ -79,7 +79,7 @@
   - 변경(mutation)이 끝나면 관련 키를 `invalidateQueries` 한다(예: 신청 뒤 `["myRequests"]`·`["myBalance"]`·`["dashboard"]`·`["notifications"]`). 화면 32곳이 이렇게 한다. 바로 보여야 하는 순서 변경은 `setQueryData` 로 먼저 바꾸고 실패하면 서버 값으로 되돌린다(23장 직급 순서).
   - 다른 사람·다른 탭이 바꾸면 실시간 신호(6장, `lib/useRealtime.ts`)가 `invalidateQueries()` 전체를 부르고, 지금 화면에 떠 있는 쿼리만 다시 요청된다. 0.4초 안의 신호는 한 번으로 묶는다.
   - 로그인한 사람이 바뀌면 `store/auth` 가 캐시를 비운다.
-- **로그인 사용자 = zustand `store/auth.ts`**: `user`(내 정보 `Me`: 이름·부서·권한·자동 로그아웃 시간), `hasAnyRole`·`isManager`, `loadMe`(앱을 열 때)·`refreshMe`(403 뒤 권한 다시 읽기)·`login`·`logout`. 인증 정보 자체는 서버 세션에만 있고 브라우저 저장소에 두지 않는다. `localStorage` 에는 로그인 아이디와 유휴 시각(2장)만 있다.
+- **로그인 사용자 = zustand `store/auth.ts`**: `user`(내 정보 `Me`: 이름·부서·권한·자동 로그아웃 시간), `hasAnyRole`·`isManager`, `loadMe`(앱을 열 때)·`refreshMe`(403 뒤 권한 다시 읽기)·`login`·`logout`. 인증 정보 자체는 서버 세션에만 있고 브라우저 저장소에 두지 않는다. `localStorage` 에는 로그인 아이디, 유휴 시각(2장), 왼쪽 메뉴 묶음(업무·관리·계정)을 접어 둔 상태만 있다(`layouts/AppLayout.tsx` `NAV_GROUPS`, 묶음마다 키 따로 `annualLeave.sidebar{Work,Admin,Account}Collapsed`, 값 "1"=접음; 지금 화면이 든 묶음은 접어 두어도 펼쳐 보임; 2026-10-28 업무·계정 추가).
   - 라우팅(`main.tsx` `createBrowserRouter`, `routes/ProtectedRoute`): 로그인 확인 전에는 로딩, 세션이 없으면 로그인으로(돌아올 주소 기억), 서버·네트워크 오류면 로그인으로 보내지 않고 "다시 시도", 권한이 없는 화면은 접근 금지 화면(대시보드로 몰래 돌리지 않음, 2026-10-22). 메뉴·버튼은 `roleIncludes`(`types/index.ts`, 권한 순서 비교)로 숨긴다.
   - 그 밖의 zustand: `store/maintenance`(점검 안내), `store/unsavedChanges`(16장).
 - **입력 중 상태**: 서버 데이터를 고치는 화면은 `useServerForm` 으로 입력을 따로 들고 있어, 실시간 무효화가 입력을 덮지 않는다(16장).
