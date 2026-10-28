@@ -518,7 +518,7 @@ public class LeaveRequestService {
             return new LeaveRequestDtos.Eligibility(false, "현재 정책에서 사용할 수 없는 휴가 종류입니다.", null);
         }
         Employee employee = employeeService.getEntity(employeeId);
-        int year = periods.yearOf(employee.getHireDate(), startDate != null ? startDate : LocalDate.now(clock), policy);
+        int year = periods.yearOf(employee.getHireDate(), previewBasis(employee, startDate, policy), policy);
         BigDecimal remaining = available(employee, year, policy, false);
         if (startDate != null && endDate != null) {
             return preview(employee, type, policy, startDate, endDate, hours, startTime, specialRuleId, halfDayPart,
@@ -648,15 +648,17 @@ public class LeaveRequestService {
         List<DateSpan> earlier = new ArrayList<>();
         List<LeaveRequestDtos.Eligibility> items = new ArrayList<>();
         for (DateSpan span : spans) {
-            int year = periods.yearOf(employee.getHireDate(), span.startDate(), policy);
             LeaveRequestDtos.Eligibility e = preview(employee, type, policy, span.startDate(), span.endDate(), hours,
-                    startTime, specialRuleId, halfDayPart, available(employee, year, policy, false), extraPending,
-                    List.copyOf(earlier));
+                    startTime, specialRuleId, halfDayPart, available(employee, periods.yearOf(employee.getHireDate(),
+                            previewBasis(employee, span.startDate(), policy), policy), policy, false),
+                    extraPending, List.copyOf(earlier));
             items.add(e);
             if (!e.allowed()) {
                 String reason = spans.size() > 1 ? span.label() + ": " + e.reason() : e.reason();
                 return new LeaveRequestDtos.ManyEligibility(false, reason, items);
             }
+            // 통과한 날짜는 신청할 수 있는 범위 안이라 기간을 셀 수 있다
+            int year = periods.yearOf(employee.getHireDate(), span.startDate(), policy);
             // 실제 신청은 앞 날짜를 저장한 뒤 다음 날짜를 보므로 저장된 휴가로 합쳐진다. 미리보기는 저장하지 않아 따로 넘긴다
             earlier.add(span);
             if (type.isDeductFromAnnual()) {
@@ -2081,14 +2083,32 @@ public class LeaveRequestService {
             return;
         }
         boolean nextAllowed = forced || !deducting || policy.isNextPeriodReservationEnabled();
-        int current = periods.currentYear(hireDate, policy);
-        LocalDate last = periods.startOf(hireDate, current + (nextAllowed ? 2 : 1), policy).minusDays(1);
+        LocalDate last = lastBookableDay(hireDate, policy, nextAllowed);
         if (end.isAfter(last)) {
             String what = deducting ? "연차" : "휴가";
             throw new BusinessException(ErrorCode.LEAVE_DATE_TOO_FAR, nextAllowed
                     ? what + "는 다음 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다."
                     : what + "는 지금 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다.");
         }
+    }
+
+    /** 신청할 수 있는 마지막 날({@link #validateDateRange}): 다음 연차 기간 끝, nextAllowed 가 아니면 지금 기간 끝. */
+    private LocalDate lastBookableDay(LocalDate hireDate, LeavePolicy policy, boolean nextAllowed) {
+        int current = periods.currentYear(hireDate, policy);
+        return periods.startOf(hireDate, current + (nextAllowed ? 2 : 1), policy).minusDays(1);
+    }
+
+    /**
+     * 미리보기에서 "지금 잔여"를 셀 날짜. 보통은 시작일(그 날이 속한 연차 기간의 잔여)이고, 없으면 오늘.
+     * 신청할 수 있는 마지막 날(다음 연차 기간 끝)보다 뒤면 오늘로 센다: +999999999년 같은 날짜로 기간을 세면 연도가 넘쳐
+     * 500 이 났다(보안 점검 2026-10-28 L1). 그런 날짜는 {@link #plan} 의 날짜 범위 검사가 실제 신청과 같은 문구로 막는다.
+     */
+    private LocalDate previewBasis(Employee employee, LocalDate startDate, LeavePolicy policy) {
+        LocalDate today = LocalDate.now(clock);
+        if (startDate == null || startDate.isAfter(lastBookableDay(employee.getHireDate(), policy, true))) {
+            return today;
+        }
+        return startDate;
     }
 
     /** 캘린더 제목 끝의 시간차·반차 표시(" 3시간", " 오후 반차"). 종일이면 빈 문자열. 종류를 가린 제목에도 붙인다 */
