@@ -259,8 +259,8 @@ function NavGroupSection({
   const { pathname } = useLocation();
   const listId = useId();
   const [collapsed, setCollapsed] = useState(() => readCollapsed(storageKey));
-  // 지금 보고 있는 화면이 이 묶음 안이면 접어 두었어도 펼쳐 보인다(어디에 있는지 놓치지 않게)
-  const open = !collapsed || items.some((i) => isCurrent(i, pathname));
+  // 접어 두면 지금 보고 있는 메뉴 하나만 남긴다(어디에 있는지 놓치지 않게, 2026-10-28 사용자 요청: 예전에는 묶음을 다 펼쳤다)
+  const shown = collapsed ? items.filter((i) => isCurrent(i, pathname)) : items;
   const toggle = () => {
     const next = !collapsed;
     setCollapsed(next);
@@ -275,7 +275,7 @@ function NavGroupSection({
       <button
         type="button"
         onClick={toggle}
-        aria-expanded={open}
+        aria-expanded={!collapsed}
         aria-controls={listId}
         className={cn(
           "flex items-center justify-between rounded-md px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground hover:text-foreground",
@@ -283,11 +283,11 @@ function NavGroupSection({
         )}
       >
         {label}
-        <ChevronDown className={cn("h-4 w-4 transition-transform", !open && "-rotate-90")} />
+        <ChevronDown className={cn("h-4 w-4 transition-transform", collapsed && "-rotate-90")} />
       </button>
-      {open && (
+      {shown.length > 0 && (
         <div id={listId} className="flex flex-col gap-0.5">
-          {items.map((item) => (
+          {shown.map((item) => (
             <NavItemLink key={item.to} item={item} onNavigate={onNavigate} />
           ))}
         </div>
