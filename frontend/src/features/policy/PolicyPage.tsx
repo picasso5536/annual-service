@@ -343,7 +343,7 @@ function PolicyTab() {
               aria-describedby="policy-min-advance-desc"
               onChange={(e) => set("minAdvanceDays", Number(e.target.value))} />
             <p id="policy-min-advance-desc" className="text-xs text-muted-foreground">
-              휴가 시작일 며칠 전까지 신청해야 하는지 설정합니다. 0이면 제한 없음.
+              휴가 시작 며칠 전까지 신청해야 하는지 설정합니다. 0이면 제한 없음.
             </p>
           </div>
           <div className="space-y-2">
