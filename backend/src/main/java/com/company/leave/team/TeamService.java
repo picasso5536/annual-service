@@ -195,7 +195,7 @@ public class TeamService {
                         d.isAutoApproveCancellations(), waiting(d, AutoApprovalKind.REQUESTS),
                         waiting(d, AutoApprovalKind.CANCELLATIONS)))
                 .toList();
-        // 인사관리자·위에 결재할 팀장이 없는 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
+        // 인사관리자·최상위 부서 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
         return new TeamDtos.Settings(departments, leaveRequestService.ownLeaveAutoApproved(callerId));
     }
 

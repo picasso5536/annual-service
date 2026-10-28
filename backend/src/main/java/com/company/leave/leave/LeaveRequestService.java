@@ -1255,7 +1255,7 @@ public class LeaveRequestService {
      * <ul>
      *   <li>인사관리자·시스템 관리자: 모든 신청(본인 신청 포함)</li>
      *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 안 됨</li>
-     *   <li>최상위 부서 팀장(위에 결재할 팀장이 없음): 본인 신청도 자가 승인</li>
+     *   <li>최상위 부서(부모 없는 부서) 팀장: 본인 신청도 자가 승인. 그 아래 팀장은 위에 결재할 팀장이 없어도 인사관리자 결재(L8)</li>
      * </ul>
      */
     private boolean canApprove(Employee approver, LeaveRequest request) {
@@ -1275,10 +1275,15 @@ public class LeaveRequestService {
         }
     }
 
-    /** 자가 승인 가능: 인사관리자·시스템 관리자, 또는 위에 결재할 팀장이 없는 부서장(최상위 부서 팀장). */
+    /**
+     * 자가 승인 가능: 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, 회사)의 팀장 본인.
+     * 최상위가 아닌 부서의 팀장은 위로 끝까지 결재할 팀장이 없어도(최상위 팀장 자리가 비었거나 휴직·관리 전용 계정) 자가 승인하지
+     * 않는다: 같은 처지의 사원처럼 결재 대기로 두고 인사관리자가 결재함에서 결재한다. 예전에는 위에 팀장이 없다는 이유만으로
+     * 하위 팀장 전원이 본인 휴가를 늘 자동 승인했다(보안 점검 2026-10-28 L8, 사용자 결정).
+     */
     private boolean canSelfApprove(Employee e) {
         return isHrApprover(e)
-                || (!departmentRepository.findByLeadId(e.getId()).isEmpty() && leadApproverOf(e) == null);
+                || departmentRepository.findByLeadId(e.getId()).stream().anyMatch(d -> d.getParent() == null);
     }
 
     /**
@@ -1311,7 +1316,7 @@ public class LeaveRequestService {
      *
      * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자: 그 부서 팀장(본인 결재면 본인)
      * @param department 설정을 가진 부서(본인 결재면 null)
-     * @param own        자가 승인할 수 있는 사람(인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 팀장)의 본인 신청
+     * @param own        자가 승인할 수 있는 사람(인사관리자·시스템 관리자, 최상위 부서 팀장)의 본인 신청
      */
     public record AutoApproval(Employee approver, Department department, boolean requests, boolean cancellations,
                                boolean own) {
@@ -1370,12 +1375,12 @@ public class LeaveRequestService {
     /**
      * 신청자에게 적용할 자동 승인. 판단은 여기 한 곳에서만 한다(결재자 찾기와 같은 규칙).
      * <ol>
-     *   <li>자가 승인할 수 있는 사람({@link #canSelfApprove}: 인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 팀장)의
+     *   <li>자가 승인할 수 있는 사람({@link #canSelfApprove}: 인사관리자·시스템 관리자, 최상위 부서 팀장)의
      *       본인 신청은 부서 설정과 상관없이 항상 자동({@link AutoApproval#self}, 2026-10-21 사용자 결정)</li>
      *   <li>그 밖은 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는
      *       부서), 하위 부서 팀장은 상위 부서</li>
-     *   <li>결재 팀장도 없으면 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원.
-     *       인사관리자가 결재함에서 결재한다</li>
+     *   <li>결재 팀장도 없으면 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원, 그리고
+     *       최상위 팀장 자리가 비었거나 휴직인 하위 부서 팀장(L8). 인사관리자가 결재함에서 결재한다</li>
      * </ol>
      */
     private AutoApproval autoApprovalOf(Employee applicant) {

@@ -72,7 +72,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 휴가 결재(단일 결재): 권한 있는 한 명이 승인하면 확정.
  * <ul>
- *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 상위 부서 팀장에게 가고, 최상위 부서 팀장만 자가 승인</li>
+ *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 상위 부서 팀장에게 가고, 최상위 부서(부모 없는 부서) 팀장만
+ *       자가 승인(보안 점검 2026-10-28 L8: 자가 승인 테스트는 제품개발팀을 최상위 부서로 올려서 본다)</li>
  *   <li>인사관리자·시스템 관리자: 모든 신청(본인 포함), 강제 취소·강제 등록</li>
  * </ul>
  * 조직: 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장).
@@ -444,10 +445,11 @@ class LeaveRequestServiceApprovalTest {
                 .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, 대표.getName()));
     }
 
-    // 위에 결재할 팀장이 없는 최상위 팀장만 자가 승인할 수 있고, 그 사실을 감사 로그(self_approve)에 따로 남긴다.
+    // 최상위 부서(부모 없는 부서) 팀장만 자가 승인할 수 있고(L8), 그 사실을 감사 로그(self_approve)에 따로 남긴다.
     @Test
     void 최상위_부서_팀장은_본인_신청을_자가_승인하고_감사_로그에_남는다() {
-        // given: 최상위 팀장(개발팀장, 위 본사는 부서장 없음) 본인의 결재 대기
+        // given: 제품개발팀을 최상위 부서로 두고, 그 팀장(개발팀장) 본인의 결재 대기
+        최상위_부서로(제품개발팀);
         LeaveRequest request = 대기_신청(개발팀장);
 
         // when: 본인이 승인
@@ -463,7 +465,8 @@ class LeaveRequestServiceApprovalTest {
     // 최상위 팀장은 자가 승인 대상이라 결재함에 본인 신청도 보여야 한다(하위 팀장은 반대, 아래 테스트).
     @Test
     void 최상위_부서_팀장의_결재함에는_본인_신청도_보인다() {
-        // given: 개발팀장 본인과 개발팀원의 결재 대기, 결재함 범위는 제품개발팀·플랫폼파트 직원
+        // given: 제품개발팀이 최상위 부서, 개발팀장 본인과 개발팀원의 결재 대기, 결재함 범위는 제품개발팀·플랫폼파트 직원
+        최상위_부서로(제품개발팀);
         LeaveRequest 본인 = 대기_신청(개발팀장);
         LeaveRequest 팀원 = 대기_신청(개발팀원);
         when(employeeService.employeeIdsInDepartments(Set.of(2L, 3L))).thenReturn(Set.of(2L, 6L, 7L, 13L));
@@ -1098,7 +1101,8 @@ class LeaveRequestServiceApprovalTest {
         // 자가 승인도 신청자에게는 일반 승인과 같게 안내한다("자가 승인"이라는 말을 메일에 쓰지 않는다).
         @Test
         void 자가_승인_메일도_승인되었다고_안내하고_처리자_줄에_본인이_남는다() {
-            // given: 최상위 팀장(개발팀장) 본인의 결재 대기
+            // given: 최상위 부서(제품개발팀) 팀장 본인의 결재 대기
+            최상위_부서로(제품개발팀);
             LeaveRequest request = 대기_신청(개발팀장);
 
             // when: 본인이 승인
@@ -1301,6 +1305,11 @@ class LeaveRequestServiceApprovalTest {
         Department department = new Department(name, parent, 0);
         ReflectionTestUtils.setField(department, "id", id);
         return department;
+    }
+
+    // 이 부서를 부모 없는 최상위 부서로 만든다: 자가 승인은 최상위 부서 팀장만(L8)이라 본사 아래 제품개발팀을 올린다
+    private void 최상위_부서로(Department department) {
+        ReflectionTestUtils.setField(department, "parent", null);
     }
 
     // 테스트용 직원: 이메일 e{id}@company.com, 이름 직원{id}, 주어진 역할 중 가장 높은 하나(한 사람 한 역할)
