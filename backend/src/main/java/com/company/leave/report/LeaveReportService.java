@@ -181,12 +181,15 @@ public class LeaveReportService {
             };
         }
 
-        /** 개인 시트 "구분": 종일 · 오전반차 · 오후반차 · 시간차(2h) */
+        /**
+         * 개인 시트 "구분": 연차 · 반차 · 시간차 셋뿐(2026-10-28 사용자 요청). 시간 수는 사용일·차감일수 칸에 이미 있고,
+         * 오전·오후·시각은 따로 칸을 둘지 정하는 중이다.
+         */
         String kind() {
             return switch (portion) {
-                case FULL -> "종일";
-                case HALF -> request.getHalfDayPart() == null ? "반차" : request.getHalfDayPart().label() + "반차";
-                case HOURLY -> "시간차(" + hours + "h)";
+                case FULL -> "연차";
+                case HALF -> "반차";
+                case HOURLY -> "시간차";
             };
         }
     }

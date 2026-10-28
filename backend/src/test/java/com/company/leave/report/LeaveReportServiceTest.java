@@ -501,8 +501,8 @@ class LeaveReportServiceTest {
         assertThat(sheet.getRow(12).getCell(B + 1).getLocalDateTimeCellValue().toLocalDate())
                 .isEqualTo(TODAY.minusDays(1));
         assertThat(칸들(sheet.getRow(12)).subList(B + 2, B + 8)).containsExactly(
-                요일(TODAY.minusDays(1)), "오전반차", "0.5", "2024-01-01", "2024-01-02", "병원");
-        assertThat(칸들(sheet.getRow(13)).subList(B + 2, B + 5)).containsExactly(요일(TODAY.plusDays(1)), "시간차(3h)", "0.375");
+                요일(TODAY.minusDays(1)), "반차", "0.5", "2024-01-01", "2024-01-02", "병원");
+        assertThat(칸들(sheet.getRow(13)).subList(B + 2, B + 5)).containsExactly(요일(TODAY.plusDays(1)), "시간차", "0.375");
         assertThat(sheet.getRow(12).getCell(B + 1).getCellStyle().getDataFormatString()).isEqualTo("yyyy\\-mm\\-dd\"(반차)\"");
         assertThat(sheet.getRow(13).getCell(B + 1).getCellStyle().getDataFormatString()).isEqualTo("yyyy\\-mm\\-dd\"(3h)\"");
         // then: 어제는 보통 글씨, 내일(예정)은 파란 굵은 글씨
@@ -511,6 +511,21 @@ class LeaveReportServiceTest {
         assertThat(글꼴(sheet, 13, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
         // then: 사유는 I~K 를 합친다
         assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(12, 12, B + 7, B + 9));
+    }
+
+    // 2026-10-28 사용자 요청: 연차 사용 내역 "구분"은 연차·반차·시간차 셋만 쓴다. 예전에는 "종일", "오전반차",
+    // "시간차(3h)"였다. 시간 수는 옆 사용일·차감일수 칸에 있고, 오전·오후·시각은 다른 칸으로 정할 일이라 여기에 섞지 않는다.
+    @Test
+    void 연차_사용_내역_구분은_연차_반차_시간차_셋뿐이다() {
+        // given: 같은 날의 종일·반차·시간차(3시간) 사용일
+        LocalDate day = LocalDate.of(2026, 8, 20);
+
+        // when & then: 오전·오후와 시간 수 없이 세 가지 이름만
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.FULL, 0, BigDecimal.ONE, null).kind()).isEqualTo("연차");
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HALF, 0, new BigDecimal("0.5"), null).kind())
+                .isEqualTo("반차");
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 3, new BigDecimal("0.375"), null).kind())
+                .isEqualTo("시간차");
     }
 
     // 양식의 "구분": 기간 시작일에 근속 1년이 안 되면 월 단위로 생기는 연차, 아니면 근속 연차의 정기 부여.
