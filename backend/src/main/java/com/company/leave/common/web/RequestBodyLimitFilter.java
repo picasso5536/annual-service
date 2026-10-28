@@ -24,12 +24,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 파일 업로드(multipart)가 아닌 요청 본문은 1MB 까지만 받는다. 넘으면 413 {@link ErrorCode#REQUEST_TOO_LARGE}.
+ * 직원 엑셀 가져오기({@link #UPLOAD_PATH}) 말고는 요청 본문을 1MB 까지만 받는다. 넘으면 413 {@link ErrorCode#REQUEST_TOO_LARGE}.
  * <ul>
  *   <li>Content-Length 가 1MB 를 넘으면 본문을 읽기 전에 거절한다</li>
  *   <li>길이를 미리 알리지 않는 요청(chunked)은 읽으면서 세다가 1MB 를 넘는 순간 {@link TooLargeException} 으로 끊는다.
  *       읽는 쪽(JSON 변환 등)에서 난 오류는 GlobalExceptionHandler 가 같은 413 으로 바꾼다</li>
- *   <li>엑셀 업로드(multipart)는 spring.servlet.multipart 의 5MB/8MB 제한을 그대로 따른다</li>
+ *   <li>직원 엑셀 가져오기(multipart)만 spring.servlet.multipart 의 5MB/8MB 제한을 따른다. 다른 경로로 보낸 multipart 는
+ *       같은 1MB 제한이고, 길이를 알리지 않으면 셀 수 없어 바로 413(2026-10-28 보안 점검 L3)</li>
  * </ul>
  * 로그인 전 요청(로그인·비밀번호 찾기)에도 걸리도록 {@code EncodedPathRejectFilter} 바로 다음, 세션·보안 필터보다 앞에 둔다.
  * 화면이 보내는 JSON 은 길어야 수십 KB 라 1MB 는 넉넉하다.
@@ -40,6 +41,9 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
 
     /** multipart 가 아닌 요청 본문 최대 크기 */
     public static final long MAX_BODY_BYTES = 1024 * 1024;
+
+    /** 1MB 대신 spring.servlet.multipart 제한(5MB/8MB)을 따르는 파일 업로드 경로(직원 엑셀 가져오기) */
+    public static final String UPLOAD_PATH = "/api/employees/import";
 
     private final ObjectMapper objectMapper;
 
@@ -52,11 +56,15 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain)
             throws ServletException, IOException {
-        if (isMultipart(request)) {
+        boolean multipart = isMultipart(request);
+        if (multipart && isUploadPath(request)) {
             filterChain.doFilter(request, response);
             return;
         }
-        if (request.getContentLengthLong() > MAX_BODY_BYTES) {
+        long length = request.getContentLengthLong();
+        // multipart 는 서블릿 컨테이너가 원래 요청에서 직접 읽어(getParts) 아래 감싼 요청으로 셀 수 없다.
+        // 그래서 업로드 경로가 아닌 multipart 는 길이를 알리지 않으면(chunked) 바로 거절한다(2026-10-28 보안 점검 L3)
+        if (length > MAX_BODY_BYTES || (multipart && length < 0)) {
             writeTooLarge(response);
             return;
         }
@@ -66,6 +74,15 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
     private static boolean isMultipart(HttpServletRequest request) {
         String type = request.getContentType();
         return type != null && type.toLowerCase(Locale.ROOT).startsWith("multipart/");
+    }
+
+    /**
+     * multipart 를 받는 유일한 곳: 직원 엑셀 가져오기({@code POST /api/employees/import}, EmployeeController).
+     * 경로는 {@link RequestPaths#of} 로 본다(인코딩·{@code ;} 우회 방지). 다른 경로의 multipart 는 다른 요청과 같은 1MB 제한
+     * (2026-10-28 보안 점검 L3: 전에는 로그인 전 {@code POST /api/auth/login} 등에도 multipart 로 8MB 까지 보낼 수 있었다).
+     */
+    private static boolean isUploadPath(HttpServletRequest request) {
+        return "POST".equalsIgnoreCase(request.getMethod()) && UPLOAD_PATH.equals(RequestPaths.of(request));
     }
 
     private void writeTooLarge(HttpServletResponse response) throws IOException {
