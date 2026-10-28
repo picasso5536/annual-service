@@ -135,6 +135,9 @@ export interface LeaveTypeSpecialRule {
 
 export type LeavePortion = "FULL" | "HALF" | "HOURLY";
 
+/** 병가 종류 코드(서버 LeaveType.SICK_CODE). 병가는 회사 규칙상 종일로만 쓴다(2026-10-28) */
+export const SICK_LEAVE_CODE = "SICK";
+
 /** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정, 예: 생일 반차) */
 export type HalfDayPart = "AM" | "PM";
 

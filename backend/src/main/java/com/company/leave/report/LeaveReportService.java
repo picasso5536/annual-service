@@ -13,6 +13,7 @@ import com.company.leave.leave.domain.AnnualDeductionMode;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveBalance;
 import com.company.leave.leave.domain.LeaveRequest;
+import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.GrantBasis;
@@ -126,7 +127,7 @@ public class LeaveReportService {
     /** 규정 표를 쓰는 휴가 종류 코드 */
     private static final String CONDOLENCE_CODE = "CONDOLENCE";
     private static final String OFFICIAL_CODE = "OFFICIAL";
-    private static final String SICK_CODE = "SICK";
+    private static final String SICK_CODE = LeaveType.SICK_CODE;
 
     /** 양식처럼 A열과 1행은 비워 두고 B열부터 쓴다. */
     private static final int B = 1;
