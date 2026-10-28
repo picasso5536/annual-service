@@ -276,7 +276,7 @@
 |---|---|---|---|
 | `code` | 고유 코드(40자). 기본 7종: `ANNUAL`·`HALF_AM`·`HALF_PM`·`HOURLY`·`CONDOLENCE`·`SICK`·`OFFICIAL` | 반차의 오전·오후(`halfDayPart`), 리포트의 경조사·공가·병가 표, 촉진·엑셀이 코드로 찾는다. 바꾸지 않는다 | 11-5, 24 |
 | `name` | 화면 이름 | 알림·메일·캘린더 제목 | 12 |
-| `portion` | `FULL`·`HALF`·`HOURLY` | 기록 일수 단위, 하루만 신청, 같은 날 겹침 규칙 | 11-5, 20 |
+| `portion` | `FULL`·`HALF`·`HOURLY`. 병가(`SICK`, `LeaveType.SICK_CODE`)는 `FULL` 만: 생성·수정에서 다른 값이면 400 `INVALID_INPUT`("병가는 종일로만…"), 안 보내면(null) 종일. 화면도 단위 칸을 종일로 고정(2026-10-28 사용자 결정, 회사 규칙 "시간 단위 병가 불가") | 기록 일수 단위, 하루만 신청, 같은 날 겹침 규칙 | 11-5, 20 |
 | `annual_deduction_mode` | `DEDUCT`·`EXHAUST_FIRST`·`NONE` | 차감 여부, 병가 조건, 금지 기간 허용, 사용 통제(사전 신청·연속 한도)는 `DEDUCT` 만, 리포트 사용일은 `DEDUCT` 만 | 11-8 |
 | `deduct_days` | 하루당(반차는 1회당, 시간차는 1시간당) 차감. 기본 연차 1, 반차 0.5, 시간차 0.125, 경조사·병가·공가 0 | 차감 일수 = 기록 일수 × 이 값(`DEDUCT` 만). 신청 때 저장해 나중에 바꿔도 이미 낸 휴가는 그대로 | 11-5 |
 | `hidden_from_coworkers` | 동료에게 종류 비공개(기본 경조사·병가) | 본인·결재자(담당 팀장·인사관리자 이상)가 아니면 캘린더·대시보드·참조 메일에서 "휴가"로만 보인다(`leaveTypeVisibility`, SEC-L15) | 12 |
@@ -287,7 +287,7 @@
 
 - **정책 스위치**: 반차·시간차는 종류가 있어도 정책의 `half_day_enabled`·`hourly_enabled` 가 꺼져 있으면(`LeavePolicy.allows(portion)`) 신청할 수 없고, `active` 가 꺼진 종류도 같다(`LEAVE_TYPE_DISABLED`).
 - **경조사·공가 규정**(`special_leave_rules`): 종류 코드에 연결된 규정 목록(이름·일수·일수 기준·연간 횟수). 규정이 하나라도 있는 종류는 규정을 골라야 신청된다(`resolveSpecialRule`). 1일 미만 규정은 오전·오후 반차로만.
-- 테스트: `LeaveTypeControllerAccessTest`, `LeaveRequestServiceSickAndPartialTest`, `LeaveRequestServiceApprovalTest`(숨김 종류)
+- 테스트: `LeaveTypeControllerAccessTest`, `LeaveTypeDeductionModeTest`(병가 종일만 "병가는_반차나_시간차로…"), `LeaveRequestServiceSickAndPartialTest`, `LeaveRequestServiceApprovalTest`(숨김 종류)
 
 관련 코드: `leave/domain/LeaveType`, `leave/LeaveTypeService`, `leave/dto/LeaveTypeDtos`, `config/init/LeaveDataInitializer`, `features/policy/PolicyPage.tsx`(휴가 종류 탭)
 

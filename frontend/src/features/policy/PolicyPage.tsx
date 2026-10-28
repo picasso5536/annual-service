@@ -23,6 +23,7 @@ import {
   ANNUAL_DEDUCTION_LABEL,
   DAY_BASIS_LABEL,
   DAY_BASIS_SHORT_LABEL,
+  SICK_LEAVE_CODE,
   type AnnualDeductionMode,
   type LeavePortion,
   type LeaveType,
@@ -919,9 +920,15 @@ function LeaveTypeDialog({
   });
   const set = <K extends keyof LeaveTypeInput>(k: K, v: LeaveTypeInput[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+  // 병가는 회사 규칙상 종일로만 쓴다(2026-10-28, 서버 LeaveTypeService 도 반차·시간차를 거부)
+  const isSick = form.code === SICK_LEAVE_CODE;
+  const portion: LeavePortion = isSick ? "FULL" : form.portion;
 
   const save = useMutation({
-    mutationFn: () => (isEdit && type ? leaveTypeApi.update(type.id, form) : leaveTypeApi.create(form)),
+    mutationFn: () => {
+      const body = { ...form, portion };
+      return isEdit && type ? leaveTypeApi.update(type.id, body) : leaveTypeApi.create(body);
+    },
     onSuccess: () => {
       toast({ title: "저장되었습니다.", variant: "success" });
       onSaved();
@@ -970,8 +977,8 @@ function LeaveTypeDialog({
           <ToggleRow label="유급" checked={form.paid} onChange={(v) => set("paid", v)} />
           <div className="space-y-2">
             <Label htmlFor="leave-type-portion">단위</Label>
-            <Select value={form.portion} onValueChange={(v) => set("portion", v as LeavePortion)}>
-              <SelectTrigger id="leave-type-portion">
+            <Select value={portion} disabled={isSick} onValueChange={(v) => set("portion", v as LeavePortion)}>
+              <SelectTrigger id="leave-type-portion" aria-describedby={isSick ? "leave-type-portion-sick" : undefined}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -982,6 +989,11 @@ function LeaveTypeDialog({
                 ))}
               </SelectContent>
             </Select>
+            {isSick && (
+              <p id="leave-type-portion-sick" className="text-xs text-muted-foreground">
+                병가는 회사 규칙상 종일로만 씁니다.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label id="leave-type-deduction-mode">연차 차감 방식</Label>

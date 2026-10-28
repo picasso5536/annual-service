@@ -20,6 +20,9 @@ import lombok.Getter;
 @Getter
 public class LeaveType extends BaseTimeEntity {
 
+    /** 병가 코드(시드 LeaveDataInitializer). 병가는 회사 규칙상 종일로만 쓴다(2026-10-28 사용자 결정). */
+    public static final String SICK_CODE = "SICK";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

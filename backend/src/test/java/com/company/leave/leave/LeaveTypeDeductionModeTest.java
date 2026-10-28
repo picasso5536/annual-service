@@ -41,7 +41,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  *
  * <p>규칙 출처: docs/policy/policy-overview.md 4장 "연차와의 관계"·"경조사·공가 규정", 커밋 baedca7(차감 방식 하나로),
  * 340140a(금지 기간 허용을 차감 방식과 분리), f2c4249(진행 중 휴가가 있으면 차감 방식·단위 변경 금지),
- * 17bebfb(동료에게 종류 숨기기, 2026-10-14 보안 점검 L15).
+ * 17bebfb(동료에게 종류 숨기기, 2026-10-14 보안 점검 L15), 병가는 종일만(policy-overview.md "병가",
+ * 2026-10-28 사용자 결정: 회사 규칙상 시간 단위 병가 불가).
  */
 @DisplayName("휴가 종류 차감 방식")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
@@ -327,6 +328,67 @@ class LeaveTypeDeductionModeTest {
             service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, false, "#ef4444", 5, true));
             assertThat(병가.isHiddenFromCoworkers()).isFalse();
+        }
+
+        // 2026-10-28 사용자 결정(회사 규칙 "시간 단위 병가 불가"): 수정 창에서 병가를 반차·시간차로 바꾸면
+        // 반나절·몇 시간 병가를 신청할 수 있게 되므로 서버에서 막는다. 화면이 막아도 API 로 직접 보낼 수 있다.
+        @ParameterizedTest(name = "단위 {0}")
+        @CsvSource({"HALF", "HOURLY"})
+        void 병가는_반차나_시간차로_바꿀_수_없다(DayPortion portion) {
+            // given: 종일인 병가(6번)
+            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+                    AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
+            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+
+            // when & then: 단위를 반차·시간차로 수정하면 400 과 "종일" 안내, 병가는 종일 그대로
+            assertThatThrownBy(() -> service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false,
+                    portion, AnnualDeductionMode.EXHAUST_FIRST, null, "#ef4444", 5, true)))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(ex.getMessage()).contains("병가는 종일로만");
+                    });
+            assertThat(병가.getPortion()).isEqualTo(DayPortion.FULL);
+        }
+
+        // 막는 것은 단위뿐이다. 종일로 보내거나 단위를 안 보내면(종일로 저장) 이름·색 같은 다른 수정은 그대로 된다.
+        @Test
+        void 병가도_종일이거나_단위를_안_보내면_수정할_수_있다() {
+            // given: 종일인 병가(6번)
+            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+                    AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
+            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+
+            // when: 종일로 이름을 바꾸고, 다음엔 단위 없이 색을 바꾼다
+            service().update(6L, new LeaveTypeDtos.Update("병가휴가", BigDecimal.ZERO, false, DayPortion.FULL,
+                    AnnualDeductionMode.EXHAUST_FIRST, null, "#ef4444", 5, true));
+            service().update(6L, new LeaveTypeDtos.Update("병가휴가", BigDecimal.ZERO, false, null,
+                    AnnualDeductionMode.EXHAUST_FIRST, null, "#000000", 5, true));
+
+            // then: 두 수정 모두 반영되고 단위는 종일
+            assertThat(병가.getName()).isEqualTo("병가휴가");
+            assertThat(병가.getColorHex()).isEqualTo("#000000");
+            assertThat(병가.getPortion()).isEqualTo(DayPortion.FULL);
+        }
+
+        // 병가 종류를 지웠다가 다시 만드는 경우에도 같은 규칙이어야 한다. 병가가 아닌 종류는 반차로 만들 수 있다.
+        @Test
+        void 병가_코드로_새로_만들_때도_종일만_되고_다른_종류는_반차도_된다() {
+            // given: 저장하면 받은 종류를 그대로 돌려줌, 아직 병가 코드는 없음
+            lenient().when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            // when & then: SICK 코드를 시간차로 만들면 400, 저장하지 않음
+            assertThatThrownBy(() -> service().create(new LeaveTypeDtos.Create("SICK", "병가",
+                    BigDecimal.ZERO, false, DayPortion.HOURLY, AnnualDeductionMode.EXHAUST_FIRST, null, "#ef4444", 5)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+            org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
+
+            // when: 병가가 아닌 '보상반차'는 반차로 생성
+            LeaveTypeDtos.Response 반차 = service().create(new LeaveTypeDtos.Create("COMP_HALF", "보상반차",
+                    new BigDecimal("0.5"), true, DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, "#22c55e", 9));
+
+            // then: 반차 종류로 만들어짐
+            assertThat(반차.portion()).isEqualTo(DayPortion.HALF);
         }
     }
 

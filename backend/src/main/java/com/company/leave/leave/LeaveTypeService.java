@@ -2,6 +2,7 @@ package com.company.leave.leave;
 
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveTypeDtos;
@@ -64,6 +65,7 @@ public class LeaveTypeService {
         if (leaveTypeRepository.existsByCode(req.code())) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 존재하는 휴가 코드입니다: " + req.code());
         }
+        requireFullDayIfSick(req.code(), req.portion());
         LeaveType type = new LeaveType(req.code(), req.name(), req.deductDays(), req.paid(),
                 req.portion(), req.annualDeductionMode(), req.colorHex(),
                 req.sortOrder() != null ? req.sortOrder() : 0);
@@ -74,6 +76,7 @@ public class LeaveTypeService {
     @Transactional
     public LeaveTypeDtos.Response update(Long id, LeaveTypeDtos.Update req) {
         LeaveType type = getEntity(id);
+        requireFullDayIfSick(type.getCode(), req.portion());
         requireNoOpenRequestsIfRulesChange(type, req);
         type.update(req.name(), req.deductDays(), req.paid(), req.portion(),
                 req.annualDeductionMode(), req.colorHex(),
@@ -82,6 +85,16 @@ public class LeaveTypeService {
             type.hideFromCoworkers(req.hiddenFromCoworkers());
         }
         return toResponse(type);
+    }
+
+    /**
+     * 병가(code "SICK")는 회사 규칙상 시간 단위로 쓸 수 없어 종일만 허용한다(2026-10-28 사용자 결정).
+     * 단위를 안 보내면(null) 종일로 저장되므로 그대로 둔다.
+     */
+    private static void requireFullDayIfSick(String code, DayPortion portion) {
+        if (LeaveType.SICK_CODE.equals(code) && portion != null && portion != DayPortion.FULL) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "병가는 종일로만 쓸 수 있습니다. 단위를 종일로 두세요.");
+        }
     }
 
     /**
