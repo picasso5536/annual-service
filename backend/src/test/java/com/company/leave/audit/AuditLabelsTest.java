@@ -27,6 +27,13 @@ class AuditLabelsTest {
         assertThat(AuditLabels.action("LOGIN")).isEqualTo("로그인");
     }
 
+    // 보안 점검 2026-10-28 L7: 인사관리자의 본인 휴가 강제 등록은 따로 남기므로 이벤트 로그에서 한글로 찾을 수 있어야 한다.
+    @Test
+    void 본인_휴가_강제_등록_기록은_한글_이름으로_보인다() {
+        // when & then: self_register → 본인 휴가 강제 등록
+        assertThat(AuditLabels.action("self_register")).isEqualTo("본인 휴가 강제 등록");
+    }
+
     // 대상은 URL 의 /api 다음 칸이라 영어 경로 이름이다. 화면에는 한글로 보여야 한다.
     @Test
     void 대상_코드를_한글로_바꾼다() {

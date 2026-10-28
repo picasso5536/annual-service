@@ -257,6 +257,11 @@ public class LeaveRequestService {
         // 지난 날짜 등록(시작일이 오늘 이전)이면 승인 안내 대신 등록 전용 메일(2026-10-23 사용자 답변)
         messenger.registered(request, registrar, informedLead(request, registrar),
                 request.getStartDate().isBefore(LocalDate.now(clock)), batch);
+        // 본인 휴가 강제 등록은 막지 않되 이벤트 로그에 따로 남긴다: 강제 등록은 금지 기간·사전 신청·연속 한도를 건너뛰므로
+        // 누가 자기 휴가를 그렇게 넣었는지 보여야 한다(포상 본인 지급 self_grant 와 같은 방식, 보안 점검 2026-10-28 L7)
+        if (registrar.getId().equals(employee.getId())) {
+            auditAfterCommit("self_register", request, "본인 휴가 강제 등록: " + summary(request));
+        }
         return LeaveRequestDtos.Response.from(request);
     }
 

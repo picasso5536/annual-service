@@ -85,7 +85,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>승인 때 다시 하는 검사: 같은 날 두 번 승인(dddd8e3), 오류 분석 L2(취소 요청 중 반차 옆의 반차)·L3(동시 승인 문구)·
  *       L4(금지 기간과 겹친 결재 대기)(d9016c8). 5장 "기본"·"금지 기간을 새로 정할 때 이미 있는 휴가"</li>
  *   <li>취소·강제 취소: 7장 "취소". 자가 승인할 수 있는 사람의 본인 취소는 바로 확정(5c1059e, 2026-10-21)</li>
- *   <li>강제 등록: 8장 "인사관리자 직접 처리"</li>
+ *   <li>강제 등록: 8장 "인사관리자 직접 처리". 본인 휴가 강제 등록은 이벤트 로그에 따로 남김
+ *       (docs/decisions/2026-10-28-security-review.md L7)</li>
  *   <li>결재 메일(받는 사람·참조·한 대화로 묶기·처리자 표시): 34ed854, fdb36e8, 1fe7892</li>
  *   <li>금지 기간 등록 때 기존 휴가 처리(@Nested 금지_기간_등록): 5장 "금지 기간을 새로 정할 때 이미 있는 휴가"</li>
  * </ul>
@@ -892,6 +893,30 @@ class LeaveRequestServiceApprovalTest {
         LeaveRequestDtos.Response response = service.register(시스템관리자.getId(), 등록서(파트원, PAST_TUE));
         // then: 승인 상태로 등록된다
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+    }
+
+    // 보안 점검 2026-10-28 L7: 인사관리자가 본인 휴가를 강제 등록하면 금지 기간·사전 신청·연속 한도를 건너뛴다.
+    // 막지는 않되(사용자 결정) 포상 본인 지급(self_grant)처럼 이벤트 로그에 본인 등록을 따로 남겨 나중에 찾을 수 있게 한다.
+    @Test
+    void 인사관리자가_본인_휴가를_강제_등록하면_본인_등록으로_이벤트_로그에_남는다() {
+        // when: 인사관리자가 자기 지난 화요일 연차를 강제 등록
+        LeaveRequestDtos.Response response = service.register(인사관리자.getId(), 등록서(인사관리자, PAST_TUE));
+
+        // then: 등록은 지금처럼 승인 상태로 되고, 이벤트 로그에 "self_register"(본인 휴가 강제 등록)가 남는다
+        assertThat(response.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+        verify(auditService).record(eq("self_register"), eq("leave-requests"), eq(String.valueOf(response.id())),
+                contains("본인 휴가 강제 등록"), eq(true));
+    }
+
+    // L7 의 반대쪽: 다른 직원을 등록하는 평소의 강제 등록에는 본인 표시를 남기지 않는다(엉뚱한 기록이 섞이지 않게).
+    @Test
+    void 다른_직원의_휴가를_강제_등록하면_본인_등록_기록은_남지_않는다() {
+        // when: 인사관리자가 파트원의 지난 화요일 연차를 강제 등록
+        service.register(인사관리자.getId(), 등록서(파트원, PAST_TUE));
+
+        // then: self_register 기록이 없다
+        verify(auditService, never()).record(eq("self_register"), anyString(), anyString(), anyString(),
+                anyBoolean());
     }
 
     // --- 관리 전용 계정·경고·조회 ---
