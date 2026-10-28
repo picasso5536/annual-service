@@ -64,7 +64,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-slate-100 p-4">
+    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-[#eef4fc] via-white to-slate-100 p-4">
       <Card className="w-full max-w-sm">
         <CardHeader className="space-y-3 text-center">
           {/* 회사 로고(파란 둥근 사각형이 그림에 들어 있어 바탕 상자를 따로 두지 않는다, 2026-10-28 사용자 요청) */}

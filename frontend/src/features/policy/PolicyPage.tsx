@@ -914,7 +914,7 @@ function LeaveTypeDialog({
     portion: type?.portion ?? "FULL",
     annualDeductionMode: type?.annualDeductionMode ?? "DEDUCT",
     hiddenFromCoworkers: type?.hiddenFromCoworkers ?? false,
-    colorHex: type?.colorHex ?? "#4f46e5",
+    colorHex: type?.colorHex ?? "#20529c",
     sortOrder: type?.sortOrder ?? 0,
     active: type?.active ?? true,
   });

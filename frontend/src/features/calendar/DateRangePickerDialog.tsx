@@ -35,7 +35,7 @@ import {
 const HOLIDAY_COLOR = "#ef4444";
 /** 범례의 여러 색 점: 일정 자동 색, 기본 휴가 종류 색(종류·일정마다 색이 달라 한 색으로 나타낼 수 없다) */
 const EVENT_PALETTE = "conic-gradient(#0f766e, #c026d3, #a16207, #1e3a8a, #0f766e)";
-const LEAVE_PALETTE = "conic-gradient(#4f46e5, #22c55e, #0ea5e9, #f59e0b, #8b5cf6, #4f46e5)";
+const LEAVE_PALETTE = "conic-gradient(#20529c, #22c55e, #0ea5e9, #f59e0b, #8b5cf6, #20529c)";
 
 /**
  * 일정 색: 캘린더 화면과 같은 진한 바탕 + 흰 글씨(2026-10-27 사용자 요청, 연한 색에서 되돌림).
@@ -239,7 +239,7 @@ export default function DateRangePickerDialog({
       end: addDays(s.endDate, 1),
       allDay: true,
       display: "background",
-      backgroundColor: "#4f46e5",
+      backgroundColor: "#20529c",
     });
   });
 

@@ -33,7 +33,7 @@ import { useTableSort } from "@/lib/useTableSort";
 import { cn } from "@/lib/utils";
 
 /** 종류 색이 없거나 겹칠 때 쓰는 색 */
-const PALETTE = ["#4f46e5", "#a5b4fc", "#38bdf8", "#4ade80", "#fb923c", "#f472b6", "#facc15", "#94a3b8"];
+const PALETTE = ["#20529c", "#95b7e9", "#38bdf8", "#4ade80", "#fb923c", "#f472b6", "#facc15", "#94a3b8"];
 
 /** 그래프 숫자는 소수 첫째 자리까지(여러 날 휴가를 근무일로 나눠 1.333… 같은 몫이 생긴다) */
 const days1 = (n: number) => Number(n.toFixed(1));

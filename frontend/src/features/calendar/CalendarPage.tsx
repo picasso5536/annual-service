@@ -577,7 +577,7 @@ export default function CalendarPage() {
       end: addDays(s.endDate, 1),
       allDay: true,
       display: "background",
-      backgroundColor: mode === "BLACKOUT" ? HOLIDAY_COLOR : "#4f46e5",
+      backgroundColor: mode === "BLACKOUT" ? HOLIDAY_COLOR : "#20529c",
     });
   });
 
