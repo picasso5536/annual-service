@@ -334,8 +334,7 @@ function PolicyTab() {
               aria-describedby="policy-min-team-staff-desc"
               onChange={(e) => set("minTeamStaff", Number(e.target.value))} />
             <p id="policy-min-team-staff-desc" className="text-xs text-muted-foreground">
-              휴가 날마다 같은 부서에 최소 몇 명은 남아 있어야 하는지. 0이면 제한 없음. 모자라도 신청은 되고, 결재할 때
-              경고합니다.
+              부서에 남아 있어야 하는 최소 인원을 설정합니다. 0이면 제한 없음.
             </p>
           </div>
           <div className="space-y-2">
@@ -344,7 +343,7 @@ function PolicyTab() {
               aria-describedby="policy-min-advance-desc"
               onChange={(e) => set("minAdvanceDays", Number(e.target.value))} />
             <p id="policy-min-advance-desc" className="text-xs text-muted-foreground">
-              휴가 시작일 며칠 전까지 신청해야 하는지. 0이면 제한 없음. 연차처럼 차감하는 휴가에만 적용합니다.
+              휴가 시작일 며칠 전까지 신청해야 하는지 설정합니다. 0이면 제한 없음.
             </p>
           </div>
           <div className="space-y-2">
@@ -353,7 +352,7 @@ function PolicyTab() {
               aria-describedby="policy-max-consecutive-desc"
               onChange={(e) => set("maxConsecutiveDays", Number(e.target.value))} />
             <p id="policy-max-consecutive-desc" className="text-xs text-muted-foreground">
-              한 번에 이어서 쓸 수 있는 최대 일수. 0이면 제한 없음. 연차처럼 차감하는 휴가에만 적용합니다.
+              연차를 이어서 쓸 수 있는 최대 일수입니다(금·토·일·월 = 2일 연속 사용). 0이면 제한 없음.
             </p>
           </div>
         </div>
