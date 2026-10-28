@@ -21,6 +21,9 @@ import lombok.Getter;
 @Getter
 public class LeaveBalance extends BaseTimeEntity {
 
+    /** 일수 칸(NUMERIC(6,3))에 담을 수 있는 가장 큰 값. 넘으면 DB 가 저장을 거부한다(2026-10-28 보안 점검 M3). */
+    public static final BigDecimal MAX_DAYS = new BigDecimal("999.999");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
