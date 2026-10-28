@@ -326,18 +326,14 @@ function PolicyTab() {
         <p className="text-xs text-muted-foreground">
           예) 기본 15 · 주기 2년 · 가산 1일 · 상한 25 → 3년차 16일, 5년차 17일 … (근로기준법 기본값)
         </p>
-        <div className="space-y-4 border-t pt-4">
-          <ToggleRow label="1년 미만 월차 부여" desc="1개월 개근 시 1일" checked={form.monthlyAccrualEnabled}
-            onChange={(v) => set("monthlyAccrualEnabled", v)} />
-          {form.monthlyAccrualEnabled && (
-            <div className="space-y-2">
-              <Label htmlFor="policy-monthly-max">월차 상한</Label>
-              <UnitInput id="policy-monthly-max" unit="일" type="number" min={0} className="w-40"
-                value={form.monthlyAccrualMax}
-                onChange={(e) => set("monthlyAccrualMax", Number(e.target.value))} />
-            </div>
-          )}
-        </div>
+        {/* 1년 미만 월차는 법으로 정해진 값이라 끄거나 상한을 바꾸는 칸을 뺐다(2026-10-28 사용자 결정). 서버 값(켜짐, 11일)은 그대로 */}
+        <p className="flex items-start gap-2 rounded-md bg-primary/5 px-3 py-2.5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <span>
+            입사 1년 미만(입사일 기준)은 1개월 만근 시 1일, 최대 11일을 줍니다. 결근 기록이 없어 만근 여부는 따로 보지 않고,
+            입사 후 한 달이 지날 때마다 1일씩 늘어납니다.
+          </span>
+        </p>
       </PolicyCard>
 
       <PolicyCard step={4} title="사용 통제" desc="연차 신청 제한 및 사용 가능 인원을 설정합니다.">
