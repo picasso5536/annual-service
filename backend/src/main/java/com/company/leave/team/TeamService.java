@@ -152,13 +152,24 @@ public class TeamService {
         return new TeamDtos.SaveResult(settings(callerId), approved, expired, left, cancelled, leftReasons);
     }
 
-    /** 권한을 확인하고 바꾼다. 꺼져 있다가 켜진 스위치 목록을 돌려준다. */
+    /**
+     * 권한을 확인하고 바꾼다. 꺼져 있다가 켜진 스위치 목록을 돌려준다.
+     * <p>보낸 부서 행을 먼저 잠그고(FOR UPDATE) 그 뒤에 맡은 부서를 DB 에서 다시 읽어 확인한다(2026-10-28 보안 점검 L4).
+     * 인사관리자가 팀장을 바꾸며 자동 승인을 끄는 저장이 먼저 커밋되면, 잠금을 기다린 뒤 새 팀장을 보고 막는다
+     * (예전에는 미리 읽은 팀장 정보로 통과해 꺼진 자동 승인을 예전 팀장 설정으로 다시 켤 수 있었다).
+     */
     private List<AutoApprovalScope> apply(Long callerId, TeamDtos.SaveRequest req) {
-        Map<Long, Department> led = ledDepartments(callerId).stream()
-                .collect(Collectors.toMap(Department::getId, Function.identity()));
         List<TeamDtos.DepartmentSwitches> departments = req.departments() != null ? req.departments() : List.of();
+        List<Long> requested = departments.stream().map(TeamDtos.DepartmentSwitches::departmentId)
+                .filter(Objects::nonNull).distinct().sorted().toList();
+        if (!requested.isEmpty()) {
+            departmentRepository.lockAllById(requested);
+        }
+        Map<Long, Department> led = ledDepartments(callerId).stream()
+                .collect(Collectors.toMap(Department::getId, Function.identity(), (a, b) -> a));
         if (departments.stream().anyMatch(d -> !led.containsKey(d.departmentId()))) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "맡은 부서의 설정만 바꿀 수 있습니다.");
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "맡은 부서의 설정만 바꿀 수 있습니다. 그사이 팀장이 바뀌었을 수 있으니 화면을 새로고침해 주세요.");
         }
 
         List<AutoApprovalScope> turnedOn = new ArrayList<>();

@@ -33,6 +33,24 @@
 - 2026-10-26: 최상위 부서 하나로 제한(상위 없는 생성·최상위로 이동 거부, 화면의 "최상위 부서" 버튼·최상위로 놓는 칸 제거).
 - 2026-10-20 SEC-M3: 부서 이동에 잠금이 없어 동시 이동으로 고리가 생겼다(사본 DB 재현: 첫 시도에 A↔B 고리, 하위 부서 쿼리가 끝나지 않고 트리에서 두 부서가 사라짐). 잠금, `UNION ALL` → `UNION`, 올라가는 반복의 방문 확인을 넣었다.
 
+## 17-1. 부서 행 저장 (바뀐 칸만, 자동 승인 저장 다시 확인)
+
+**부서 행 저장 = 바뀐 칸만 UPDATE 하고(`@DynamicUpdate`), 팀 자동 승인 저장은 부서 행을 잠근(FOR UPDATE) 뒤에 맡은 부서를 DB 에서 다시 읽어 확인하는 방식이다.** (2026-10-28 보안 점검 L4)
+
+- **바뀐 칸만**: `Department` 에 `@DynamicUpdate`. 예전에는 Hibernate 가 행 전체(이름·상위 부서·순서·자동 승인 두 칸)를 썼다. 팀장의 "팀 › 설정" 저장과 인사관리자의 부서 이동(17장, `lockTree`)·이름 바꾸기가 겹치면 늦게 커밋한 쪽이 상대가 바꾼 칸을 예전 값으로 되돌렸다. 이제 자동 승인 저장은 `auto_approve_*` 두 칸만, 이동은 `parent_id` 만 쓴다.
+- **자동 승인 저장 다시 확인**(`TeamService.apply`): 보낸 부서 id 를 정렬해 `DepartmentRepository.lockAllById`(PESSIMISTIC_WRITE, `order by id`)로 잠그고, 그 뒤에 `findByLeadId` 로 맡은 부서를 읽어 확인한다. 맡지 않은 부서가 있으면 403(`FORBIDDEN`, "…그사이 팀장이 바뀌었을 수 있으니 화면을 새로고침해 주세요.").
+  - 막는 겹침: 인사관리자의 팀장 교체(`DepartmentLeadSync.changeLead` → `Department.assignLead` 가 자동 승인을 끔)가 부서 행을 고치고 먼저 커밋하면, 팀장 저장은 잠금을 기다린 뒤(READ COMMITTED) 새 팀장을 보고 막힌다. 잠금 전에 확인하던 예전 방식은 미리 읽은 팀장 정보로 통과해, 꺼진 자동 승인을 예전 팀장 설정으로 다시 켤 수 있었다.
+  - id 순 잠금: 여러 부서를 맡은 팀장의 두 저장이 서로 기다리다 멈추지 않게.
+- **`@Version` 은 두지 않았다**: `departments` 에 버전 칸이 없어 마이그레이션이 필요하다.
+- **팀장 교체 쪽도 잠근다**(`DepartmentLeadSync.assign`·`vacateAll`): 바뀔 수 있는 부서(지금 맡은 부서 + 맡을 부서, 퇴사면 맡던 부서 전부)를 맨 앞에서 `lockAllById` 로 **한 번에, id 순으로** 잠근다. 팀 자동 승인 저장과 같은 순서라 두 쪽이 서로 기다리다 멈추지 않는다(부서마다 따로 잠그면 "QA 다음 개발팀"처럼 순서가 뒤집혀 교착이 생길 수 있다).
+  - 팀장 저장이 먼저 잠그고 켜서 커밋한 경우: 교체 쪽은 잠금을 기다린 뒤 `isAutoApprovalOn`(엔티티가 아니라 값만 읽는 조회라 영속성 컨텍스트의 예전 "꺼짐"을 거치지 않음)으로 DB 의 지금 값을 보고, 켜져 있으면 `turnOffAutoApproval`(JPQL bulk update)로 DB 에서 바로 끈다. 메모리의 부서가 이미 꺼짐이면 엔티티 저장은 바뀐 칸이 없다고 보고 UPDATE 를 하지 않으므로 bulk update 가 필요하다. "자동 승인 해제" 이벤트 로그도 이 지금 값으로 남긴다.
+  - 교체 쪽이 먼저 잠근 경우: 팀 저장은 잠금을 기다린 뒤 새 팀장을 보고 403(위).
+  - 잠금 쿼리 결과의 엔티티는 쓰지 않는다(이미 올라온 부서면 Hibernate 1차 캐시의 예전 값이 돌아온다). `refresh` 는 쓰지 않았다: 같은 트랜잭션에서 메모리로만 바꾼 팀장 줄 목록(`roleAssignments`)까지 DB 값으로 되돌릴 수 있다.
+  - DB 없는 단위 테스트용 3인자 생성자는 잠그지 않는다(스프링은 `DepartmentRepository` 를 받는 생성자를 쓴다).
+- 테스트: `TeamSettingsConcurrentLeadChangeTest`(잠금 → 확인 순서, id 순 잠금, 잠금을 기다리는 사이 팀장이 바뀐 경우 403·자동 승인 꺼진 그대로, `@DynamicUpdate` 표시), `DepartmentLeadSyncLockTest`(바뀔 부서를 맨 앞에서 id 순으로 한 번에 잠금, 메모리는 꺼짐·DB 는 켜짐이면 DB 에서 끄고 해제 기록, 둘 다 꺼짐이면 쓰지 않음, 퇴사도 같음), `TeamServiceTest`, `DepartmentLeadSyncTest`. 실제 행 잠금의 기다림은 DB 가 하므로 실제 PostgreSQL 테스트는 없다(Docker 테스트를 돌리지 않는 PC).
+
+관련 코드: `department/domain/Department`, `department/repository/DepartmentRepository`(`lockAllById`·`isAutoApprovalOn`·`turnOffAutoApproval`), `team/TeamService.apply`, `employee/DepartmentLeadSync`, 자동 승인 규칙은 11-3장
+
 ## 21. 리포트 범위 (팀장은 맡은 팀)
 
 **리포트 범위 = 요청한 사람으로 서버가 범위(`ReportScope`)를 정하고, 리포트의 모든 숫자와 엑셀 줄을 그 범위의 직원으로 거르는 방식이다.** (2026-10-23 사용자 요청)
@@ -67,7 +85,7 @@
   - V31 은 이미 있는 행을 `LEAST(awarded, used)` 로 채웠다(운영 DB 가 없어 받은 시점 앞뒤를 가리지 않음).
   - 화면·촉진·리포트는 바꾸지 않았다(사용자 결정: 남은 포상을 따로 보여 주지 않고, 촉진은 포상 포함 합계).
 - **흐름**(`award/AwardService`):
-  - 신청 → 결재 대기. 자동 승인이 켜져 있으면 신청과 함께 승인(결재자 없음, `auto_approved`).
+  - 신청 → 결재 대기. 자동 승인이 켜져 있으면 신청과 함께 승인(결재자 없음, `auto_approved`). 같은 항목은 기간에 한 번만(22-1장).
   - 승인·지급: 오늘(`Clock`)이 속한 기간(`LeavePeriodCalculator.yearOf`)의 잔액 행에 더하고 그 기간을 `applied_year` 로 남긴다.
   - 회수: 승인 상태이고 `applied_year` 가 아직 지금 기간일 때만. 끝난 기간은 409("…지난 기간의 포상은 회수할 수 없습니다"). 지난 기간에서 빼면 그 기간 잔여가 음수가 되어 다음 기간 `carried_over`(갚기)로 넘어가기 때문이다. 이미 써서 모자라면 잔여가 마이너스가 되는 것을 허용한다.
   - 철회: 본인·결재 대기만. 반려는 잔여를 바꾸지 않는다.
@@ -86,6 +104,23 @@
 - 포상 기록 목록은 페이지 없이 전부 준다(회사 규모가 작아서). 많아지면 페이지를 나눈다.
 
 결정 기록: `docs/decisions/2026-10-23-general-award-leave.md`. 관련 코드: `award/`, `leave/domain/LeaveBalance`, `mail/AwardMailTemplates`, `features/award/`
+
+## 22-1. 포상 자동 승인 한 번만과 포상 칸 한도
+
+**포상 자동 승인 한 번만 = 직원 잠금을 잡은 뒤 "이 직원이 이 항목을 지금 기간에 이미 받았는지"를 DB 에서 세어, 받았으면 자동 승인 대신 결재 대기로 두는 방식이다.** (2026-10-28 보안 점검 M3, 사용자 승인)
+
+- **문제**: 자동 승인이 켜져 있으면 직원이 30일짜리 항목으로 `POST /api/awards` 를 반복할 때마다 `awarded` 에 바로 더해졌다. `NUMERIC(6,3)` 한도(999.999)를 넘어 DB 오류가 날 때까지 쌓였고 휴가에 쓸 수 있었다.
+- **세는 기준**(`LeaveAwardRepository.existsInPeriod`): 같은 `employee_id`·`item_id`·`applied_year`(지금 기간, `LeavePeriodCalculator.yearOf`)이고 상태가 `AwardService.ONCE_PER_PERIOD` = `APPROVED`·`REVOKED`. 결재 승인·자동 승인·지급(`GRANT`)을 가리지 않는다.
+  - 회수(`REVOKED`)도 센다: 회수한 포상을 다시 신청해 자동 승인으로 되살리면 인사관리자의 회수 결정이 없던 일이 된다.
+  - 반려·철회·결재 대기는 받은 적이 없어 세지 않는다(대기 신청은 `applied_year` 도 비어 있다).
+  - 항목 기준은 `item_id` 다. 항목을 지우면 그 항목으로는 신청할 수 없으니 상관없다. 이름·일수를 바꿔도 같은 항목이다.
+- **받았으면**: 신청은 막지 않고 결재 대기로 저장, 평소처럼 인사관리자에게 결재 요청(`AwardMessenger.requested`). 인사관리자는 평소처럼 승인·반려한다. 다른 항목, 다음 기간(기산일부터)이면 다시 자동 승인.
+- **동시 신청**: 세기 전에 직원 잠금(`lockEmployee`, `pg_advisory_xact_lock`)을 잡는다. 같은 직원의 두 요청이 동시에 오면 뒤 요청은 잠금을 기다린 뒤(READ COMMITTED) 앞 요청이 커밋한 승인 기록을 보고 결재 대기가 된다.
+- **포상 칸 한도**(`AwardService.addToCurrentPeriod`): 승인·지급·자동 승인 모두 이 한 곳에서 더한다. `awarded + 일수 > LeaveBalance.MAX_DAYS`(999.999)이면 400(`INVALID_INPUT`, "{이름}님의 이번 연차 기간 포상이 999.999일을 넘게 되어 더할 수 없습니다. …"). 지급은 한 트랜잭션이라 한 명이라도 넘으면 아무에게도 주지 않는다.
+- **화면**: 신청 창 설명에 "같은 항목은 연차 기간에 한 번만 바로 승인되고, 그다음은 인사관리자가 결재합니다."를 붙였다. 자동 승인이 켜져 있는데 결재 대기로 돌아오면 "이번 연차 기간에 이미 받은 항목이라 인사관리자 결재로 넘겼습니다…" 안내(`MyAwardsTab` 의 `AwardApplyDialog`).
+- 테스트: `AwardAutoApprovalOncePerPeriodTest`(첫째 자동·둘째 대기, 둘째도 결재하면 더함, 다른 항목은 자동, 기산일 전날·당일 경계, 회수·지급도 셈, 반려·철회는 안 셈, 잠금 → 세기 → 저장 순서, 꺼져 있으면 안 셈, 한도 넘으면 400·한도 안이면 더함, 결재 승인·지급도 400), `AwardServiceTest`. 실제 동시 요청(PostgreSQL) 테스트는 없다(Docker 테스트를 돌리지 않는 PC).
+
+관련 코드: `award/AwardService.apply`·`addToCurrentPeriod`, `award/repository/LeaveAwardRepository.existsInPeriod`, `leave/domain/LeaveBalance.MAX_DAYS`
 
 ## 23. 직급 목록
 

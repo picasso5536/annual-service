@@ -4,15 +4,18 @@ import com.company.leave.audit.AuditService;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
+import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.notification.NotificationService;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -43,21 +46,35 @@ public class DepartmentLeadSync {
     private final AuditService auditService;
     private final NotificationService notificationService;
     private final EmployeeRepository employeeRepository;
+    /** 부서 행 잠금·자동 승인 칸 읽기/끄기({@link #lockDepartments}). null 이면(DB 없는 단위 테스트) 잠그지 않는다 */
+    private final DepartmentRepository departmentRepository;
 
+    @Autowired
     public DepartmentLeadSync(AuditService auditService, NotificationService notificationService,
-                              EmployeeRepository employeeRepository) {
+                              EmployeeRepository employeeRepository, DepartmentRepository departmentRepository) {
         this.auditService = auditService;
         this.notificationService = notificationService;
         this.employeeRepository = employeeRepository;
+        this.departmentRepository = departmentRepository;
+    }
+
+    /** 부서 행을 잠그지 않는 생성자(DB 없는 단위 테스트용) */
+    public DepartmentLeadSync(AuditService auditService, NotificationService notificationService,
+                              EmployeeRepository employeeRepository) {
+        this(auditService, notificationService, employeeRepository, null);
     }
 
     /**
      * 이 직원이 팀장을 맡은 부서를 {@code wanted} 로 맞춘다(빈 목록이면 팀장 아님). 다른 팀장이 있는 부서가 있으면
      * replace 가 아닐 때 아무것도 바꾸지 않고 막는다({@link #checkSingleLead}), replace 면 그 팀장과 교체한다.
+     * 바뀔 수 있는 부서(지금 맡은 부서 + 맡을 부서)의 행을 맨 앞에서 id 순으로 잠근다({@link #lockDepartments}).
      */
     public void assign(Employee employee, Collection<Department> wanted, boolean replace) {
-        checkSingleLead(employee, wanted, replace);
         List<Department> ledBefore = List.copyOf(employee.getLedDepartments());
+        List<Department> touched = new ArrayList<>(ledBefore);
+        touched.addAll(wanted);
+        lockDepartments(touched);
+        checkSingleLead(employee, wanted, replace);
         for (Department led : ledBefore) {
             if (wanted.stream().noneMatch(d -> sameDepartment(d, led))) {
                 vacate(led, employee, "팀장 권한·맡을 부서 변경");
@@ -136,8 +153,27 @@ public class DepartmentLeadSync {
 
     /** 퇴사: 맡던 부서의 팀장 자리를 모두 비운다(그 부서 자동 승인도 꺼진다). 인사관리자 줄은 남긴다. */
     public void vacateAll(Employee employee) {
-        for (Department led : List.copyOf(employee.getLedDepartments())) {
-            vacate(led, employee, "퇴사");
+        List<Department> led = List.copyOf(employee.getLedDepartments());
+        lockDepartments(led);
+        for (Department d : led) {
+            vacate(d, employee, "퇴사");
+        }
+    }
+
+    /**
+     * 팀장을 바꿀 부서 행을 id 순으로 잠근다(SELECT ... FOR UPDATE, 2026-10-28 보안 점검 L4). 팀 자동 승인 저장
+     * ({@code TeamService.apply})도 같은 잠금을 같은 id 순으로 잡으므로 서로 기다리다 멈추지 않는다. 어느 쪽이든 늦게 온 쪽이
+     * 앞쪽 커밋을 기다린 뒤 지금 값을 본다: 팀 저장은 새 팀장을 보고 막히고, 팀장 교체는 켜진 자동 승인을 보고 끈다
+     * ({@link #changeLead}).
+     */
+    private void lockDepartments(Collection<Department> departments) {
+        if (departmentRepository == null) {
+            return;
+        }
+        List<Long> ids = departments.stream().map(Department::getId).filter(Objects::nonNull)
+                .distinct().sorted().toList();
+        if (!ids.isEmpty()) {
+            departmentRepository.lockAllById(ids);
         }
     }
 
@@ -168,13 +204,30 @@ public class DepartmentLeadSync {
 
     /** 부서장 지정. 켜져 있던 자동 승인이 꺼지면 커밋 뒤 이벤트 로그에 남긴다. */
     private void changeLead(Department department, Employee lead) {
-        boolean wasOn = department.hasAutoApproval();
+        boolean wasOn = autoApprovalOnNow(department);
         String before = department.getLead() != null ? department.getLead().getName() : "없음";
         department.assignLead(lead);
+        if (wasOn && departmentRepository != null && department.getId() != null) {
+            // 메모리의 부서는 잠그기 전에 읽은 값(꺼짐)일 수 있다. 그러면 Hibernate 는 바뀐 칸이 없다고 보고 UPDATE 를 하지 않아
+            // 그사이 커밋된 "켜짐"이 남는다. DB 에 직접 끈다(2026-10-28 보안 점검 L4)
+            departmentRepository.turnOffAutoApproval(department.getId());
+        }
         if (wasOn && !department.hasAutoApproval()) {
             recordAfterCommit("auto_approve_reset", department.getId(), department.getName() + " 팀장 변경(" + before + " → "
                     + (lead != null ? lead.getName() : "없음") + ")으로 신청·취소 자동 승인을 껐습니다.");
         }
+    }
+
+    /**
+     * 자동 승인이 지금 켜져 있는지. 메모리 값과 DB 의 지금 값(잠근 뒤 읽음, 1차 캐시를 거치지 않는 조회) 중 하나라도 켜져 있으면
+     * 켜짐으로 본다: 팀장이 잠금 전에 켜고 커밋한 값은 메모리에 없다.
+     */
+    private boolean autoApprovalOnNow(Department department) {
+        if (department.hasAutoApproval()) {
+            return true;
+        }
+        return departmentRepository != null && department.getId() != null
+                && departmentRepository.isAutoApprovalOn(department.getId());
     }
 
     private void recordAfterCommit(String action, Long departmentId, String detail) {

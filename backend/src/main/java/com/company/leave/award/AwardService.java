@@ -42,7 +42,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 일반 포상휴가(2026-10-23 사용자 요구·결정, docs/decisions/2026-10-23-general-award-leave.md).
  * <ul>
  *   <li>항목(이름·설명·일수)은 인사관리자가 정한다. 직원은 항목을 골라 신청하고, 인사관리자·시스템 관리자가 결재한다
- *       (팀장 결재함에는 나오지 않는다). 자동 승인 스위치가 켜져 있으면 신청과 함께 승인한다.</li>
+ *       (팀장 결재함에는 나오지 않는다). 자동 승인 스위치가 켜져 있으면 신청과 함께 승인한다. 단 같은 항목은 연차 기간에
+ *       한 번만 자동 승인하고, 그다음은 결재 대기로 둔다(2026-10-28 보안 점검 M3).</li>
  *   <li>인사관리자는 신청 없이 여러 명에게 한 번에 지급할 수 있다(관리 전용 계정·퇴사자 제외, 한 번에 200명까지).</li>
  *   <li>승인·지급되면 그날이 속한 연차 기간의 잔액 {@code awarded} 에 일수를 더한다. 휴가를 쓰는 신청이 아니다.
  *       기간이 끝나면 남은 연차와 함께 소멸한다(이월 없음, {@code LeaveGrantService} 의 기간 정리).</li>
@@ -56,6 +57,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class AwardService {
 
     private static final BigDecimal HALF = new BigDecimal("0.5");
+    /**
+     * 같은 기간·같은 항목을 이미 받은 것으로 세는 상태: 승인·지급(자동이든 결재든)과 회수. 회수도 센다: 인사관리자가 회수한 포상을
+     * 다시 신청해 자동 승인으로 되살리면 회수 결정이 없던 일이 된다. 반려·철회·결재 대기는 받은 적이 없어 세지 않는다.
+     */
+    static final Set<AwardStatus> ONCE_PER_PERIOD = EnumSet.of(AwardStatus.APPROVED, AwardStatus.REVOKED);
     /** 이벤트 로그 대상(경로 /api/awards 와 같다) */
     static final String AUDIT_RESOURCE = "awards";
 
@@ -144,6 +150,10 @@ public class AwardService {
     /**
      * 항목을 골라 신청한다. 퇴사자는 신청할 수 없다. 자동 승인이 켜져 있으면 신청과 함께 승인하고(결재자 없이),
      * 꺼져 있으면 인사관리자들에게 결재를 요청한다.
+     * <p>자동 승인은 같은 직원·같은 항목·같은 연차 기간에 한 번만이다(2026-10-28 보안 점검 M3: 30일 항목을 반복 신청해
+     * 잔여를 끝없이 늘릴 수 있었다). 그 기간에 같은 항목이 이미 승인·지급된 적이 있으면(회수된 것 포함,
+     * {@link #ONCE_PER_PERIOD}) 신청은 받되 결재 대기로 두고 평소처럼 인사관리자에게 결재를 요청한다.
+     * 직원 잠금을 잡은 뒤에 세므로 같은 직원의 동시 신청이 둘 다 자동 승인되지 않는다.
      */
     @Transactional
     public AwardDtos.Award apply(Long employeeId, AwardDtos.ApplyRequest req) {
@@ -152,9 +162,11 @@ public class AwardService {
         if (employee.getStatus() == EmployeeStatus.RESIGNED) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "퇴사한 직원은 포상을 신청할 수 없습니다.");
         }
-        LeaveAward award = awardRepository.save(LeaveAward.request(employee, item(req.itemId()),
-                blankToNull(req.reason())));
-        if (policyService.getActivePolicy().isAwardAutoApprove()) {
+        AwardItem item = item(req.itemId());
+        boolean auto = policyService.getActivePolicy().isAwardAutoApprove()
+                && !awardRepository.existsInPeriod(employeeId, item.getId(), currentYear(employee), ONCE_PER_PERIOD);
+        LeaveAward award = awardRepository.save(LeaveAward.request(employee, item, blankToNull(req.reason())));
+        if (auto) {
             award.approve(null, clock.instant(), addToCurrentPeriod(employee, award.getDays()));
             messenger.autoApproved(award, hrs(), expiry(employee, award.getAppliedYear()));
             auditAfterCommit("auto_approve", award, "포상 자동 승인: " + describe(award));
@@ -304,11 +316,24 @@ public class AwardService {
 
     // --- 내부 ---
 
-    /** 오늘이 속한 연차 기간 잔액에 더하고 그 기간을 돌려준다. */
+    /**
+     * 오늘이 속한 연차 기간 잔액에 더하고 그 기간을 돌려준다. 더하면 칸 한도({@link LeaveBalance#MAX_DAYS})를 넘을 때는
+     * DB 오류(500) 대신 400 으로 막는다(2026-10-28 보안 점검 M3). 지급은 한 트랜잭션이라 한 명이라도 넘으면 아무에게도 주지 않는다.
+     */
     private int addToCurrentPeriod(Employee employee, BigDecimal days) {
-        int year = periods.yearOf(employee.getHireDate(), LocalDate.now(clock), policyService.getActivePolicy());
-        balanceService.getOrCreate(employee.getId(), year).addAwarded(days);
+        int year = currentYear(employee);
+        LeaveBalance balance = balanceService.getOrCreate(employee.getId(), year);
+        if (balance.getAwarded().add(days).compareTo(LeaveBalance.MAX_DAYS) > 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, employee.getName() + "님의 이번 연차 기간 포상이 "
+                    + LeaveBalance.MAX_DAYS.toPlainString() + "일을 넘게 되어 더할 수 없습니다. 포상 기록을 확인해 주세요.");
+        }
+        balance.addAwarded(days);
         return year;
+    }
+
+    /** 오늘이 속한 연차 기간 */
+    private int currentYear(Employee employee) {
+        return periods.yearOf(employee.getHireDate(), LocalDate.now(clock), policyService.getActivePolicy());
     }
 
     /** 포상 사용 기한: 더한 연차 기간의 마지막 날(다음 기산일 전날). 지나면 남은 연차와 함께 소멸한다. */

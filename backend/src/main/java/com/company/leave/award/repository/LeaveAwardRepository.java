@@ -23,4 +23,13 @@ public interface LeaveAwardRepository extends JpaRepository<LeaveAward, Long> {
      */
     @Query("select a.status from LeaveAward a where a.id = :id")
     Optional<AwardStatus> findCurrentStatus(@Param("id") Long id);
+
+    /**
+     * 이 직원이 이 항목을 이 연차 기간에 이미 받았는지(주어진 상태 중 하나로). 자동 승인을 기간에 한 번만 하려고 직원 잠금을
+     * 잡은 뒤에 부른다(2026-10-28 보안 점검 M3). 결재 승인·자동 승인·인사관리자 지급을 가리지 않는다.
+     */
+    @Query("select (count(a) > 0) from LeaveAward a where a.employee.id = :employeeId and a.item.id = :itemId "
+            + "and a.appliedYear = :year and a.status in :statuses")
+    boolean existsInPeriod(@Param("employeeId") Long employeeId, @Param("itemId") Long itemId,
+                           @Param("year") int year, @Param("statuses") Collection<AwardStatus> statuses);
 }

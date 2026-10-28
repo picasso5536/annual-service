@@ -141,7 +141,9 @@ export function AwardApplyDialog({ onClose, onApplied }: { onClose: () => void; 
         title:
           a.status === "APPROVED"
             ? `포상 신청이 자동 승인 설정으로 인해 자동승인 되었습니다. ${formatDays(a.days)}일이 잔여에 더해졌습니다.`
-            : "포상을 신청했습니다. 인사관리자가 결재하면 알려 드립니다.",
+            : settings?.autoApprove
+              ? "이번 연차 기간에 이미 받은 항목이라 인사관리자 결재로 넘겼습니다. 결재하면 알려 드립니다."
+              : "포상을 신청했습니다. 인사관리자가 결재하면 알려 드립니다.",
         variant: "success",
       });
       invalidateLeaveData(qc);
@@ -158,7 +160,7 @@ export function AwardApplyDialog({ onClose, onApplied }: { onClose: () => void; 
           <DialogTitle>포상휴가 신청</DialogTitle>
           <DialogDescription>
             {settings?.autoApprove
-              ? "자동 승인이 켜져 있어 신청하면 바로 승인됩니다."
+              ? "자동 승인이 켜져 있어 신청하면 바로 승인됩니다. 같은 항목은 연차 기간에 한 번만 바로 승인되고, 그다음은 인사관리자가 결재합니다."
               : "인사관리자가 결재하면 그 일수가 지금 연차 기간 잔여에 더해집니다."}
           </DialogDescription>
         </DialogHeader>

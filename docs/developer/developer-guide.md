@@ -67,12 +67,14 @@
 | 16 | 입력 중인 화면 보호 | [data-frontend.md](topics/data-frontend.md) |
 | 16-1 | 화면 데이터 흐름 | [data-frontend.md](topics/data-frontend.md) |
 | 17 | 부서 이동 (부서 구조 잠금) | [organization-reports.md](topics/organization-reports.md) |
+| 17-1 | 부서 행 저장 (바뀐 칸만, 자동 승인 저장 다시 확인) | [organization-reports.md](topics/organization-reports.md) |
 | 18 | 서버를 늘릴 때 바꿀 것 (서버 한 대 전제) | [architecture.md](topics/architecture.md) |
 | 19 | 권한 저장 (직원 | 부서 | 권한 매핑) | [auth-security.md](topics/auth-security.md) |
 | 19-1 | 권한 검사 두 단계 (API 입장 / 데이터 단위) | [auth-security.md](topics/auth-security.md) |
 | 20 | 반차·시간차 시각 | [leave-requests.md](topics/leave-requests.md) |
 | 21 | 리포트 범위 (팀장은 맡은 팀) | [organization-reports.md](topics/organization-reports.md) |
 | 22 | 일반 포상휴가 | [organization-reports.md](topics/organization-reports.md) |
+| 22-1 | 포상 자동 승인 한 번만과 포상 칸 한도 | [organization-reports.md](topics/organization-reports.md) |
 | 23 | 직급 목록 | [organization-reports.md](topics/organization-reports.md) |
 | 24 | 연차 사용 현황 엑셀 | [organization-reports.md](topics/organization-reports.md) |
 
