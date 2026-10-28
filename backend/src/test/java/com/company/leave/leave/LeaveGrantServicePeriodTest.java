@@ -54,7 +54,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  *
  * <p>지키는 규칙(출처):
  * - 기간·부여 일수: docs/policy/policy-overview.md 1장(기산일)·2장(부여).
- * - 지난 기간 소멸, 결재 대기 몫 남기기: 3장(소멸), docs/decisions/2026-10-20-no-carryover.md, 보안 점검 L4(docs/security/todoList.md).
+ * - 지난 기간 소멸, 결재 대기 몫 남기기: 3장(소멸), docs/decisions/2026-10-20-no-carryover.md, 보안 점검 L4(docs/decisions/2026-10-14-security-review.md).
  * - 당겨쓴 연차 갚기: 3장, docs/decisions/2026-10-13-negative-leave-repayment.md.
  * - 직원별 커밋과 부분 실패 알림, 부여끼리 겹치면 409: 2026-10-21 오류 분석 M5(같은 잔액 행을 함께 고치다 500 이 났다).
  * - 부여 연도 범위(전 직원 2000년~올해, 개별은 입사 첫 기간부터): 보안 점검 L21.

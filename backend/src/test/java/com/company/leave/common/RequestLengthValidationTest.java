@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
  * 목록 안 null 은 500 이 났다. 요청을 받을 때(400) 거르는지 확인한다. 길이는 DB 컬럼 길이와 같다.
  *
  * <p>점검 번호: SEC-L1(길이 검사 누락)·SEC-L2(null·범위로 500), 휴가 사유 200자는 BUG-M1(긴 사유로 알림 문구가 500자를 넘어
- * 처리 전체가 실패). 경계값(딱 한도, 한도+1)을 함께 본다. 근거: docs/security/todoList.md L1·L2, docs/policy/policy-overview.md(사유 200자).
+ * 처리 전체가 실패). 경계값(딱 한도, 한도+1)을 함께 본다. 근거: docs/decisions/2026-10-14-security-review.md L1·L2, docs/policy/policy-overview.md(사유 200자).
  */
 @DisplayName("요청 값 길이·null 검사(DB 컬럼 길이와 같게)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)

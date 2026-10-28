@@ -80,7 +80,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  *
  * <p>규칙 출처: docs/policy/policy-overview.md 6장 "자동 승인 (팀 설정)"(승인 때 하는 검사는 그대로, 걸리면 결재 대기로 남음,
  * 켜는 순간 이미 들어온 결재 대기도 처리)·4장 "경조사·공가 규정"(연간 횟수, 결재 대기도 센다),
- * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md, docs/security/todoList.md L5(같은 직원의 처리는 advisory lock 으로 하나씩).
+ * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md, docs/decisions/2026-10-14-security-review.md L5(같은 직원의 처리는 advisory lock 으로 하나씩).
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("자동 승인과 동시 신청·처리(실제 PostgreSQL)")

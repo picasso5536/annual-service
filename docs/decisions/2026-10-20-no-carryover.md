@@ -1,7 +1,7 @@
 # 남은 연차 이월 없애기 (보안 L4)
 
 - 작성: 2026-10-20
-- 관련: [2026-10-14 취약점 분석](2026-10-14-security-review.md) L4, [할 일 목록](../security/todoList.md), [당겨쓴 연차 갚기](2026-10-13-negative-leave-repayment.md)
+- 관련: [2026-10-14 취약점 분석](2026-10-14-security-review.md) L4, [당겨쓴 연차 갚기](2026-10-13-negative-leave-repayment.md)
 - 상태: 고침 `25d8c96`·`5217e56`(병합 `a589936`, fast-forward)
 
 ## 문제

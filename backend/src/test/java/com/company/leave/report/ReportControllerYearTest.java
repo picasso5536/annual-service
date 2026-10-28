@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * 보안 점검 L2: 연차현황표 연도에 범위가 없어 999999999 는 409, 20억은 500, 0·음수는 빈 엑셀이었다.
  * 공휴일 API 처럼 2000~2100 만 받는다.
- * <p>근거: SEC-L2(docs/security/todoList.md, docs/decisions/2026-10-14-security-review.md).
+ * <p>근거: SEC-L2(docs/decisions/2026-10-14-security-review.md).
  */
 @DisplayName("연차현황표 엑셀 연도 범위")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)

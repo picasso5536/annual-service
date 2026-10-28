@@ -149,7 +149,7 @@ docker compose -f docker-compose.prod.yml up -d --build
   - 합치기 전부터 있던 로컬 DB는 데이터를 유지하고 `flyway_schema_history`만 `V1__baseline` 한 줄로 바꿨습니다. 다른 로컬 DB도 같은 방법으로 맞추거나 지우고 새로 만듭니다.
   - 스키마 변경은 이제 `V1__baseline.sql`을 고치지 않고 `V2`부터 새 버전으로 추가합니다. 첫 배포 전에 다시 합칠지는 그때 정합니다.
   - **운영 DB가 한 번이라도 생긴 뒤에는 이미 적용된 마이그레이션을 고치거나 합치지 않습니다.** 바꿀 것은 새 버전으로 추가합니다.
-- **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 기술 방식(자동 작업 시각·세션 만료·로그인 제한·SSE·백업/복원 등) [docs/developer/developer-guide.md](docs/developer/developer-guide.md), 결정 기록 `docs/decisions/`, 보안 할 일 목록 [docs/security/todoList.md](docs/security/todoList.md), 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 보안 [SECURITY.md](docs/security/SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md)
+- **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 기술 방식(자동 작업 시각·세션 만료·로그인 제한·SSE·백업/복원 등) [docs/developer/developer-guide.md](docs/developer/developer-guide.md), 결정 기록 `docs/decisions/`, 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 보안 [SECURITY.md](docs/security/SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md)
 
 ## 라이선스
 사내 사용 목적.

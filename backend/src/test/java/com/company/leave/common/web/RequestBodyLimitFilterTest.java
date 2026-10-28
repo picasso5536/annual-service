@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>SEC-M2: 전에는 JSON 본문 크기 제한이 없어 로그인하지 않은 사람도 요청 하나에 약 100MB 를 서버 메모리에 올릴 수 있었다.
  * 길이를 알린 요청은 읽기 전에, 길이를 감춘(chunked) 요청은 읽다가 1MB 를 넘는 순간 끊는다. 엑셀 업로드는 따로 5MB·8MB 제한.
- * 근거: docs/developer/developer-guide.md 4-1장, docs/security/todoList.md M2.
+ * 근거: docs/developer/developer-guide.md 4-1장, docs/decisions/2026-10-14-security-review.md M2.
  */
 @DisplayName("요청 본문 크기 제한(파일 업로드가 아닌 요청 1MB)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)

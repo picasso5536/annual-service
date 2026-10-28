@@ -80,7 +80,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * 저장소는 실제, 정책·알림 같은 주변 서비스는 모의 객체다.
  *
  * <p>규칙 출처: docs/policy/policy-overview.md 4장 "경조사·공가 규정"(연간 사용 횟수, 승인할 때 다시 센다),
- * docs/security/todoList.md L5(887884d: 같은 직원의 신청·강제 등록·승인을 advisory lock 으로 하나씩, 승인 때 승인된 횟수를 다시 셈).
+ * docs/decisions/2026-10-14-security-review.md L5(887884d: 같은 직원의 신청·강제 등록·승인을 advisory lock 으로 하나씩, 승인 때 승인된 횟수를 다시 셈).
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("경조사 연간 횟수와 동시 신청·승인(실제 PostgreSQL)")

@@ -47,7 +47,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *
  * <p>휴가 종류 가리기: "동료에게 종류 숨기기"를 켠 종류(기본 데이터는 병가·경조사)는 본인·그 직원을 맡은 팀장·인사관리자 외에는
  * "휴가"(회색)로만 보이고, 반차 표시는 남긴다. 날짜 상세와 캘린더 일정 제목이 같은 규칙이다.
- * 규칙 출처: docs/policy/policy-overview.md 11장(캘린더에서 보이는 것), docs/security/todoList.md L15(17bebfb: 고정 코드 대신 종류 설정으로 판단),
+ * 규칙 출처: docs/policy/policy-overview.md 11장(캘린더에서 보이는 것), docs/decisions/2026-10-14-security-review.md L15(17bebfb: 고정 코드 대신 종류 설정으로 판단),
  * c29447b(동료의 병가·경조사 가리기), b2329c3(가린 제목에 반차 표시), c00e36a(날짜 상세 API, 사유 미포함).
  */
 @ExtendWith(MockitoExtension.class)

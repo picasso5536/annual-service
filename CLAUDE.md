@@ -192,9 +192,9 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `docs/policy/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
 - `docs/developer/developer-guide.md` is now only the table of contents (chapter number → file) plus the writing rules. The chapters live in the topic files `docs/developer/topics/*.md` (architecture, auth-security, realtime-jobs-backup, accrual, leave-requests, mail-audit, data-frontend, organization-reports). New topics go in as sub-sections ("11-4.", "19-1.") of the closest chapter in the closest topic file, and get one line in the table of contents; don't renumber existing chapters. Update the "마지막 정리" date of the file you touch. The developer document has one entry per technical mechanism, each starting "X = 어떤 방식이다", followed by values, reasons, verification results (e.g. the SSE load test) and related code. Covers cron jobs, session expiry, login limits, SSE, backup and restore. Add or update an entry when a mechanism or its values change.
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
-- `docs/security/todoList.md`: security to-do checklist for `docs/decisions/2026-10-14-security-review.md`.
-  - H/M/L numbers are IDs local to that review.
-  - When an item is fixed, mark it `[x] (완료)` with the commit, and update the review's 결정·진행 table.
+- `docs/decisions/2026-10-14-security-review.md`: security review items (H/M/L numbers are IDs local to that review).
+  - When an item is fixed or decided, add a row to its 결정·진행 table with the commit.
+  - The old checklist `docs/security/todoList.md` was moved to Notion and dropped (2026-10-28 user decision). Don't recreate it or link to it.
 - `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
 - `docs/testing/functional-test-checklist*.md`: manual test checklists the user ticks on testenv. Add items for new user-visible behavior.
 - `docs/SESSION.md`, if present, is a temporary hand-off note for continuing work.

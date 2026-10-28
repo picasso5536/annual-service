@@ -21,7 +21,7 @@
 
 | 접두어 | 점검 | 대장 |
 |---|---|---|
-| `SEC-` | 2026-10-14 보안 취약점 분석(H1, M1~M7, L1~L23) | 결정·진행 `docs/decisions/2026-10-14-security-review.md`, 할 일 `docs/security/todoList.md` |
+| `SEC-` | 2026-10-14 보안 취약점 분석(H1, M1~M7, L1~L23) | 결정·진행 `docs/decisions/2026-10-14-security-review.md` |
 | `BUG-` | 2026-10-21 오류 분석 | 따로 대장 파일이 없다. 고친 커밋 메시지 끝에 "(오류 분석 L6)"처럼 번호가 있다 |
 
 ---
@@ -92,7 +92,7 @@ cd frontend; npm run build               # 화면 타입 검사 + 빌드
 |---|---|
 | 휴가 규칙 | `docs/policy/policy-overview.md` |
 | 결정 기록·열린 질문(❓) | `docs/decisions/` |
-| 보안 점검 할 일(SEC-) | `docs/security/todoList.md` |
+| 보안 점검 항목·결정(SEC-) | `docs/decisions/2026-10-14-security-review.md` 결정·진행 표 |
 | 설치·백업·복원 절차 | `docs/operations/DEPLOY.md` |
 | 보안 설정 | `docs/security/SECURITY.md` |
 | 라이선스 발급 | `docs/operations/LICENSING.md` (난독화는 사내 배포라 쓰지 않음, `docs/security/SECURITY.md` 5장) |

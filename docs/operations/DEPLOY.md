@@ -430,7 +430,7 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 - [ ] 가능하면 모드 A(HTTPS)로 운영
 - [ ] SMTP 설정 후 테스트 메일 수신·스팸함 확인
 
-> ❓ 아직 정하지 않은 운영 항목(admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, 모드 B 평문, Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전)은 [보안 점검 2026-10-13](../decisions/2026-10-13-security-review.md)·[보안 할 일 목록](../security/todoList.md)을 참고하세요.
+> ❓ 아직 정하지 않은 운영 항목(admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, 모드 B 평문, Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전)은 [보안 점검 2026-10-13](../decisions/2026-10-13-security-review.md)을 참고하세요.
 
 ---
 
