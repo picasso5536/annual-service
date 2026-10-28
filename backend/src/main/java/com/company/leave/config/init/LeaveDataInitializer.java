@@ -61,7 +61,7 @@ public class LeaveDataInitializer implements ApplicationRunner {
             // 연차 사용 금지 기간에도 신청 가능: 연차와 무관인 경조사·공가(병가는 불가, V29 부터 차감 방식으로 정해짐)
             // 동료에게 종류 숨기기: 병가·경조사(건강·가족사가 드러남)
             leaveTypeRepository.saveAll(List.of(
-                    type("ANNUAL", "연차", "1.0", true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#4f46e5", 1),
+                    type("ANNUAL", "연차", "1.0", true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#20529c", 1),
                     type("HALF_AM", "오전 반차", "0.5", true, DayPortion.HALF, AnnualDeductionMode.DEDUCT, "#22c55e", 2),
                     type("HALF_PM", "오후 반차", "0.5", true, DayPortion.HALF, AnnualDeductionMode.DEDUCT, "#06b6d4", 3),
                     type("HOURLY", "시간차", "0.125", true, DayPortion.HOURLY, AnnualDeductionMode.DEDUCT, "#0ea5e9", 3),

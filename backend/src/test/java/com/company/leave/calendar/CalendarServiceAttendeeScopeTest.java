@@ -149,11 +149,12 @@ class CalendarServiceAttendeeScopeTest {
         assertThat(저장된_일정().getColorHex()).isEqualTo(CalendarService.EVENT_COLORS.get(1));
     }
 
-    // 기본 휴가 종류 색(남색·초록·청록·하늘·주황·빨강·보라)과 후보 색이 모두 충분히 떨어져 있어야 기본 설치에서 하나도 빠지지 않는다.
+    // 기본 휴가 종류 색(파랑·초록·청록·하늘·주황·빨강·보라)과 후보 색이 모두 충분히 떨어져 있어야 기본 설치에서 하나도 빠지지 않는다
+    // (2026-10-28 연차 색을 로고 파랑 #20529c 로 바꿔 후보 셋을 바꿨다).
     @Test
     void 일정_색_후보는_기본_휴가_종류_색과_모두_멀다() {
         // given: 기본 휴가 종류 색
-        List<String> 기본_종류_색 = List.of("#4f46e5", "#22c55e", "#06b6d4", "#0ea5e9", "#f59e0b", "#ef4444", "#8b5cf6");
+        List<String> 기본_종류_색 = List.of("#20529c", "#22c55e", "#06b6d4", "#0ea5e9", "#f59e0b", "#ef4444", "#8b5cf6");
 
         // when & then: 모든 후보가 모든 종류 색과 기준 거리 이상
         for (String c : CalendarService.EVENT_COLORS) {

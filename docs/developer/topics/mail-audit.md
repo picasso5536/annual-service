@@ -73,7 +73,7 @@
 - **응답**: `EventResponse.attending`(내가 참석 대상, 화면 "개인" 탭), `attendeeDepartmentIds`(참석 대상 사람의 소속 부서 + 팀 행, 화면 "부서" 탭). 만든 사람은 `editable` 이지만 `attending` 은 아니다.
 - **권한**(`authorizeAttendees`): 인사관리자 이상은 무엇이든(비우면 전 직원). 팀장은 비울 수 없고("전체 일정은 인사관리자만…"), 팀·사람이 모두 맡은 부서(`findByLeadId` → `findSubtreeIds`) 안이어야 한다(사람은 소속 부서 중 하나). 아니면 403. 수정·삭제는 `canEdit`(COMPANY 라 만든 사람·관리자).
 - **선택지**: `GET /audience-options` 에 `attendeeDepartmentIds`(인사관리자 이상 null = 제한 없음, 팀장은 맡은 하위 트리). 고르기 창(`AudienceDialog`)이 팀·사람을 이것으로 거른다.
-- **색**(`autoColor`): 새 일정마다 `EVENT_COLORS`(8색, 기본 휴가 종류 색과 먼 진한 색) 중 사용 중인 휴가 종류 색과 redmean 거리 `MIN_COLOR_DISTANCE`(120) 미만인 색을 빼고(다 빠지면 전체), 같은 기간과 겹치는 등록 일정이 가장 적게 쓴 색(같으면 앞 색). 2026-10-27 사용자 요청(예전 첫 색이 연차와 같은 #4f46e5). 수정은 원래 색 유지. 테스트: `CalendarServiceAttendeeScopeTest` "자동_색은…", "일정_색_후보는…".
+- **색**(`autoColor`): 새 일정마다 `EVENT_COLORS`(8색, 기본 휴가 종류 색과 먼 진한 색) 중 사용 중인 휴가 종류 색과 redmean 거리 `MIN_COLOR_DISTANCE`(120) 미만인 색을 빼고(다 빠지면 전체), 같은 기간과 겹치는 등록 일정이 가장 적게 쓴 색(같으면 앞 색). 2026-10-27 사용자 요청(예전 첫 색이 연차와 같은 #4f46e5). 2026-10-28 연차 기본 색이 로고 파랑 #20529c 로 바뀌어 가까워진 후보 셋(#0f766e·#1e3a8a·#475569)을 #134e4a·#581c87·#374151 로 바꿈. 수정은 원래 색 유지. 테스트: `CalendarServiceAttendeeScopeTest` "자동_색은…", "일정_색_후보는…".
 - **화면 흐름**: 추가 창에서 참석 대상 창의 "다음"(`AudienceField.onContinue`)은 대상을 넣고 다른 필수 칸이 다 차 있으면 바로 안내 메일 창을 연다.
 - 알고 둔 한계: 예전 부서 일정(개발 DB 1건)은 고칠 때까지 예전 규칙으로 보인다. 팀 행이 남은 예전 일정은 화면이 열 때 사람으로 펼쳐 저장한다.
 - 테스트: `CalendarServiceAttendeeScopeTest`(12건), `CalendarControllerEventNoticeAccessTest`

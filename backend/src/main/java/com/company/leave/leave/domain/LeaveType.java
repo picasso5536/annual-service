@@ -65,7 +65,7 @@ public class LeaveType extends BaseTimeEntity {
     private boolean hiddenFromCoworkers = false;
 
     @Column(name = "color_hex", nullable = false, length = 7)
-    private String colorHex = "#4f46e5";
+    private String colorHex = "#20529c";
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 0;
