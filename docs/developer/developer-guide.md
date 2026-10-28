@@ -14,7 +14,7 @@
 - 테스트는 클래스 이름만 적는다. 무엇을 확인하는지는 테스트의 `@DisplayName` 을 본다. 이 문서에는 테스트 이름만으로 드러나지 않는 확인 결과(부하 수치, "잠금을 빼면 실패한다" 같은 것)만 남긴다.
 - 값이나 방식을 바꾸면 그 항목과 위의 "마지막 정리" 날짜를 같이 고친다.
 - 서버 메모리에 상태를 두는 기능을 새로 만들면 18장 표에도 넣는다.
-- 새 장은 내용이 가장 가까운 주제 파일(`docs/developer/*.md`)에 넣는다. 번호는 전체에서 이어 붙이고(기존 번호는 바꾸지 않는다) 아래 "장 번호 찾아보기" 에도 한 줄 넣는다.
+- 새 장은 내용이 가장 가까운 주제 파일(`docs/developer/topics/*.md`)에 넣는다. 번호는 전체에서 이어 붙이고(기존 번호는 바꾸지 않는다) 아래 "문서" 표에도 한 줄 넣는다.
 - "마지막 정리" 날짜는 고친 파일의 것을 고친다(주제 파일마다 따로 있다).
 
 **점검 번호**: 점검마다 번호를 따로 매겨 L4·L13 처럼 같은 번호가 다른 문제를 가리킨다. 이 문서에서는 접두어를 꼭 붙인다.
@@ -26,55 +26,55 @@
 
 ---
 
-## 장 번호 찾아보기
+##  문서
 
-장 번호는 바뀌지 않는다. 본문과 테스트 주석의 "N장" 은 아래 표의 파일에서 찾는다.
+ 자세한 내용은 아래 문서를 참고해주세요.
 
 | 장 | 제목 | 파일 |
 |---|---|---|
-| 0 | 전체 그림 | [architecture.md](architecture.md) |
-| 0-1 | API 응답과 오류 규약 | [architecture.md](architecture.md) |
-| 0-2 | 기동 순서 | [architecture.md](architecture.md) |
-| 1 | 로그인 방식 (서버 세션) | [auth-security.md](auth-security.md) |
-| 1-1 | CSRF 와 요청마다 계정 상태 확인 | [auth-security.md](auth-security.md) |
-| 2 | 로그인 세션 만료 (자동 로그아웃) | [auth-security.md](auth-security.md) |
-| 3 | 로그아웃과 강제 로그아웃 | [auth-security.md](auth-security.md) |
-| 4 | 로그인 시도 제한 | [auth-security.md](auth-security.md) |
-| 4-1 | 요청 크기 제한 | [auth-security.md](auth-security.md) |
-| 5 | 비밀번호 암호화·규칙·재설정 | [auth-security.md](auth-security.md) |
-| 6 | SSE 실시간 갱신 | [realtime-jobs-backup.md](realtime-jobs-backup.md) |
-| 7 | Cron 자동 작업 (스케줄러) | [realtime-jobs-backup.md](realtime-jobs-backup.md) |
-| 8 | 자동 백업과 복원 | [realtime-jobs-backup.md](realtime-jobs-backup.md) |
-| 9 | 공휴일 동기화 | [realtime-jobs-backup.md](realtime-jobs-backup.md) |
-| 10 | 연차 부여·이월·당겨쓴 연차 | [accrual.md](accrual.md) |
-| 10-1 | 연차 발생량과 기산일 | [accrual.md](accrual.md) |
-| 11 | 휴가 결재와 동시 처리 | [leave-requests.md](leave-requests.md) |
-| 11-1 | 여러 날짜 골라 신청 (묶음 신청) | [leave-requests.md](leave-requests.md) |
-| 11-2 | 신청 가능 날짜 범위 | [leave-requests.md](leave-requests.md) |
-| 11-3 | 자동 승인 (팀 설정) | [leave-requests.md](leave-requests.md) |
-| 11-4 | 연속 사용 한도와 병가 남은 연차 | [leave-requests.md](leave-requests.md) |
-| 11-5 | 휴가 단위와 차감 일수 계산 | [leave-requests.md](leave-requests.md) |
-| 11-6 | 휴가 상태 흐름 (신청 → 결재 → 차감, 취소·반려 환원) | [leave-requests.md](leave-requests.md) |
-| 11-7 | 결재자 결정 규칙 | [leave-requests.md](leave-requests.md) |
-| 11-8 | 병가·공가 규칙과 연차 사용 금지 기간 | [leave-requests.md](leave-requests.md) |
-| 11-9 | 휴가 종류 설정 표 | [leave-requests.md](leave-requests.md) |
-| 12 | 메일과 알림 | [mail-audit.md](mail-audit.md) |
-| 12-1 | 연차 사용 촉진 | [mail-audit.md](mail-audit.md) |
-| 13 | 이벤트 로그 (감사 기록) | [mail-audit.md](mail-audit.md) |
-| 14 | 라이선스 | [auth-security.md](auth-security.md) |
-| 15 | DB 마이그레이션 (Flyway) | [data-frontend.md](data-frontend.md) |
-| 15-1 | DB 표 목록 | [data-frontend.md](data-frontend.md) |
-| 16 | 입력 중인 화면 보호 | [data-frontend.md](data-frontend.md) |
-| 16-1 | 화면 데이터 흐름 | [data-frontend.md](data-frontend.md) |
-| 17 | 부서 이동 (부서 구조 잠금) | [organization-reports.md](organization-reports.md) |
-| 18 | 서버를 늘릴 때 바꿀 것 (서버 한 대 전제) | [architecture.md](architecture.md) |
-| 19 | 권한 저장 (직원 | 부서 | 권한 매핑) | [auth-security.md](auth-security.md) |
-| 19-1 | 권한 검사 두 단계 (API 입장 / 데이터 단위) | [auth-security.md](auth-security.md) |
-| 20 | 반차·시간차 시각 | [leave-requests.md](leave-requests.md) |
-| 21 | 리포트 범위 (팀장은 맡은 팀) | [organization-reports.md](organization-reports.md) |
-| 22 | 일반 포상휴가 | [organization-reports.md](organization-reports.md) |
-| 23 | 직급 목록 | [organization-reports.md](organization-reports.md) |
-| 24 | 연차 사용 현황 엑셀 | [organization-reports.md](organization-reports.md) |
+| 0 | 전체 그림 | [architecture.md](topics/architecture.md) |
+| 0-1 | API 응답과 오류 규약 | [architecture.md](topics/architecture.md) |
+| 0-2 | 기동 순서 | [architecture.md](topics/architecture.md) |
+| 1 | 로그인 방식 (서버 세션) | [auth-security.md](topics/auth-security.md) |
+| 1-1 | CSRF 와 요청마다 계정 상태 확인 | [auth-security.md](topics/auth-security.md) |
+| 2 | 로그인 세션 만료 (자동 로그아웃) | [auth-security.md](topics/auth-security.md) |
+| 3 | 로그아웃과 강제 로그아웃 | [auth-security.md](topics/auth-security.md) |
+| 4 | 로그인 시도 제한 | [auth-security.md](topics/auth-security.md) |
+| 4-1 | 요청 크기 제한 | [auth-security.md](topics/auth-security.md) |
+| 5 | 비밀번호 암호화·규칙·재설정 | [auth-security.md](topics/auth-security.md) |
+| 6 | SSE 실시간 갱신 | [realtime-jobs-backup.md](topics/realtime-jobs-backup.md) |
+| 7 | Cron 자동 작업 (스케줄러) | [realtime-jobs-backup.md](topics/realtime-jobs-backup.md) |
+| 8 | 자동 백업과 복원 | [realtime-jobs-backup.md](topics/realtime-jobs-backup.md) |
+| 9 | 공휴일 동기화 | [realtime-jobs-backup.md](topics/realtime-jobs-backup.md) |
+| 10 | 연차 부여·이월·당겨쓴 연차 | [accrual.md](topics/accrual.md) |
+| 10-1 | 연차 발생량과 기산일 | [accrual.md](topics/accrual.md) |
+| 11 | 휴가 결재와 동시 처리 | [leave-requests.md](topics/leave-requests.md) |
+| 11-1 | 여러 날짜 골라 신청 (묶음 신청) | [leave-requests.md](topics/leave-requests.md) |
+| 11-2 | 신청 가능 날짜 범위 | [leave-requests.md](topics/leave-requests.md) |
+| 11-3 | 자동 승인 (팀 설정) | [leave-requests.md](topics/leave-requests.md) |
+| 11-4 | 연속 사용 한도와 병가 남은 연차 | [leave-requests.md](topics/leave-requests.md) |
+| 11-5 | 휴가 단위와 차감 일수 계산 | [leave-requests.md](topics/leave-requests.md) |
+| 11-6 | 휴가 상태 흐름 (신청 → 결재 → 차감, 취소·반려 환원) | [leave-requests.md](topics/leave-requests.md) |
+| 11-7 | 결재자 결정 규칙 | [leave-requests.md](topics/leave-requests.md) |
+| 11-8 | 병가·공가 규칙과 연차 사용 금지 기간 | [leave-requests.md](topics/leave-requests.md) |
+| 11-9 | 휴가 종류 설정 표 | [leave-requests.md](topics/leave-requests.md) |
+| 12 | 메일과 알림 | [mail-audit.md](topics/mail-audit.md) |
+| 12-1 | 연차 사용 촉진 | [mail-audit.md](topics/mail-audit.md) |
+| 13 | 이벤트 로그 (감사 기록) | [mail-audit.md](topics/mail-audit.md) |
+| 14 | 라이선스 | [auth-security.md](topics/auth-security.md) |
+| 15 | DB 마이그레이션 (Flyway) | [data-frontend.md](topics/data-frontend.md) |
+| 15-1 | DB 표 목록 | [data-frontend.md](topics/data-frontend.md) |
+| 16 | 입력 중인 화면 보호 | [data-frontend.md](topics/data-frontend.md) |
+| 16-1 | 화면 데이터 흐름 | [data-frontend.md](topics/data-frontend.md) |
+| 17 | 부서 이동 (부서 구조 잠금) | [organization-reports.md](topics/organization-reports.md) |
+| 18 | 서버를 늘릴 때 바꿀 것 (서버 한 대 전제) | [architecture.md](topics/architecture.md) |
+| 19 | 권한 저장 (직원 | 부서 | 권한 매핑) | [auth-security.md](topics/auth-security.md) |
+| 19-1 | 권한 검사 두 단계 (API 입장 / 데이터 단위) | [auth-security.md](topics/auth-security.md) |
+| 20 | 반차·시간차 시각 | [leave-requests.md](topics/leave-requests.md) |
+| 21 | 리포트 범위 (팀장은 맡은 팀) | [organization-reports.md](topics/organization-reports.md) |
+| 22 | 일반 포상휴가 | [organization-reports.md](topics/organization-reports.md) |
+| 23 | 직급 목록 | [organization-reports.md](topics/organization-reports.md) |
+| 24 | 연차 사용 현황 엑셀 | [organization-reports.md](topics/organization-reports.md) |
 
 ---
 

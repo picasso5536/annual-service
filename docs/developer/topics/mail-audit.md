@@ -1,6 +1,6 @@
 # 개발자 문서 — 메일과 이벤트 로그
 
-장 번호는 전체 문서에서 이어진다. 목차와 쓰는 규칙은 [developer-guide.md](developer-guide.md).
+장 번호는 전체 문서에서 이어진다. 목차와 쓰는 규칙은 [developer-guide.md](../developer-guide.md).
 
 마지막 정리: 2026-10-28
 
