@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg"],
+      includeAssets: ["favicon.ico", "favicon.svg"],
       manifest: {
         name: "연차관리 시스템",
         short_name: "연차관리",
