@@ -513,6 +513,8 @@ class LeaveReportServiceTest {
         assertThat(글꼴(sheet, 12, B + 1).getBold()).isFalse();
         assertThat(글꼴(sheet, 13, B + 1).getBold()).isTrue();
         assertThat(글꼴(sheet, 13, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
+        // then: 시간구분 열은 시각 범위가 잘리지 않게 양식 너비 11 의 1.5배
+        assertThat(sheet.getColumnWidth(B + 4)).isEqualTo((int) Math.round(16.5 * 256));
         // then: 사유는 J~K 를 합친다(시간구분 칸만큼 한 칸 줄어 표 너비는 그대로)
         assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(12, 12, B + 8, B + 9));
     }

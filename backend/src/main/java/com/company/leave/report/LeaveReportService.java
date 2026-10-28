@@ -147,7 +147,8 @@ public class LeaveReportService {
     /** 양식의 열 너비(글자 수) */
     private static final double[] SUMMARY_WIDTHS = {2, 6, 12, 9, 21, 25, 8, 8, 10, 10, 10};
     private static final double SUMMARY_DAY_WIDTH = 16.5;
-    private static final double[] PERSONAL_WIDTHS = {2, 9, 20, 9, 13.5, 11, 13.5, 13.5, 13.5, 13.5, 26};
+    /** 직원 시트 F열(시간구분)은 양식 11 의 1.5배: "10:00 ~ 13:00"이 잘렸다(2026-10-28 사용자 요청). */
+    private static final double[] PERSONAL_WIDTHS = {2, 9, 20, 9, 13.5, 16.5, 13.5, 13.5, 13.5, 13.5, 26};
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter PERIOD_FORMAT = DateTimeFormatter.ofPattern("yyyy.MM.dd");
