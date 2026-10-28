@@ -280,18 +280,13 @@ function PolicyTab() {
               onChange={(v) => set("allowNegative", v)}
             />
           </div>
-          {/* 오른쪽: 당겨쓰기 한도(켰을 때만)와 다음 기간 예약. 넓은 화면에서는 세로줄로 나눈다 */}
-          <div className="space-y-4 border-t pt-4 md:border-l md:border-t-0 md:pl-6 md:pt-0">
-            {form.allowNegative && (
+          {/* 오른쪽: 당겨쓰기 한도(켰을 때만). 넓은 화면에서는 세로줄로 나눈다.
+              다음 연차 기간 예약은 몇 달 앞 여행 준비처럼 늘 쓰는 신청이라 스위치를 뺐다(2026-10-28 사용자 결정). 서버 값(켜짐)은 그대로 */}
+          {form.allowNegative && (
+            <div className="border-t pt-4 md:border-l md:border-t-0 md:pl-6 md:pt-0">
               <NegativeLimitField value={form.negativeLimitDays} onChange={(v) => set("negativeLimitDays", v)} />
-            )}
-            <ToggleRow
-              label="다음 연차 기간 예약 허용"
-              desc="다음 기산일 이후 날짜도 신청(그 기간 예상 부여 일수 안에서, 다음 기간 끝까지)"
-              checked={form.nextPeriodReservationEnabled}
-              onChange={(v) => set("nextPeriodReservationEnabled", v)}
-            />
-          </div>
+            </div>
+          )}
         </div>
       </PolicyCard>
 
@@ -488,7 +483,6 @@ function PolicySummary({ policy }: { policy: Policy }) {
       value: policy.allowNegative ? `최대 ${days(policy.negativeLimitDays)}` : null,
       on: policy.allowNegative,
     },
-    { label: "다음 연차 기간 예약 허용", value: null, on: policy.nextPeriodReservationEnabled },
   ];
   return (
     <Card>
