@@ -3,6 +3,8 @@ package com.company.leave.policy.dto;
 import com.company.leave.policy.domain.BlackoutConflictMode;
 import com.company.leave.policy.domain.GrantBasis;
 import com.company.leave.policy.domain.LeavePolicy;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -63,22 +65,57 @@ public final class PolicyDtos {
         }
     }
 
+    /** 일수 칸(기본 연차·가산량·상한)의 최댓값. DB NUMERIC(4,1) 안이고 실제 정책보다 넉넉하다(2026-10-28 보안 점검 L2) */
+    public static final String MAX_POLICY_DAYS = "99.5";
+    /** 사전 신청·연속 사용 한도(일)의 최댓값: 1년 */
+    public static final int MAX_POLICY_DAY_COUNT = 365;
+    /** 근속 가산 주기(년)의 최댓값 */
+    public static final int MAX_SENIORITY_STEP_YEARS = 50;
+    /** 1년 미만 월차 상한(일): 근로기준법 최대 11일(화면에서는 숨긴 칸, 기본 11) */
+    public static final int MAX_MONTHLY_ACCRUAL = 11;
+    /** 팀 최소 보류 인원(명)의 최댓값 */
+    public static final int MAX_MIN_TEAM_STAFF = 999;
+
+    /**
+     * 연차 정책 저장. 숫자 칸마다 위아래 범위가 있다(2026-10-28 보안 점검 L2: 음수·아주 큰 값이 저장되거나 DB 제약에 걸려
+     * 409 엉뚱한 안내가 났다). 화면(PolicyPage)의 입력 범위와 같다. 화면에서 숨긴 칸(월차 켜짐·상한 11, 반차·예약 스위치)은
+     * 저장된 값을 그대로 보내므로 기본값이 통과해야 한다.
+     */
     public record UpdateRequest(
             @NotNull GrantBasis grantBasis,
             @Min(1) @Max(12) int fiscalStartMonth,
             @Min(1) @Max(31) int fiscalStartDay,
-            @NotNull BigDecimal baseAnnualDays,
-            @Min(1) int seniorityStepYears,
-            @NotNull BigDecimal seniorityIncrementDays,
-            @NotNull BigDecimal maxAnnualDays,
+            @NotNull(message = "기본 연차를 입력해 주세요.")
+            @DecimalMin(value = "0", message = "기본 연차는 0~99.5일 사이로 정해 주세요.")
+            @DecimalMax(value = MAX_POLICY_DAYS, message = "기본 연차는 0~99.5일 사이로 정해 주세요.")
+            BigDecimal baseAnnualDays,
+            @Min(value = 1, message = "가산 주기는 1~50년 사이로 정해 주세요.")
+            @Max(value = MAX_SENIORITY_STEP_YEARS, message = "가산 주기는 1~50년 사이로 정해 주세요.")
+            int seniorityStepYears,
+            @NotNull(message = "가산량을 입력해 주세요.")
+            @DecimalMin(value = "0", message = "가산량은 0~99.5일 사이로 정해 주세요.")
+            @DecimalMax(value = MAX_POLICY_DAYS, message = "가산량은 0~99.5일 사이로 정해 주세요.")
+            BigDecimal seniorityIncrementDays,
+            @NotNull(message = "상한(최대 연차)을 입력해 주세요.")
+            @DecimalMin(value = "0", message = "상한(최대 연차)은 0~99.5일 사이로 정해 주세요.")
+            @DecimalMax(value = MAX_POLICY_DAYS, message = "상한(최대 연차)은 0~99.5일 사이로 정해 주세요.")
+            BigDecimal maxAnnualDays,
             boolean monthlyAccrualEnabled,
-            @Min(0) int monthlyAccrualMax,
+            @Min(value = 0, message = "1년 미만 월차 상한은 0~11일 사이로 정해 주세요.")
+            @Max(value = MAX_MONTHLY_ACCRUAL, message = "1년 미만 월차 상한은 0~11일 사이로 정해 주세요.")
+            int monthlyAccrualMax,
             boolean allowNegative,
             boolean halfDayEnabled,
             boolean hourlyEnabled,
-            @Min(0) int minTeamStaff,
-            @Min(0) int minAdvanceDays,
-            @Min(0) int maxConsecutiveDays,
+            @Min(value = 0, message = "팀 최소 보류 인원은 0~999명 사이로 정해 주세요.")
+            @Max(value = MAX_MIN_TEAM_STAFF, message = "팀 최소 보류 인원은 0~999명 사이로 정해 주세요.")
+            int minTeamStaff,
+            @Min(value = 0, message = "최소 며칠 전까지 신청은 0~365일 사이로 정해 주세요.")
+            @Max(value = MAX_POLICY_DAY_COUNT, message = "최소 며칠 전까지 신청은 0~365일 사이로 정해 주세요.")
+            int minAdvanceDays,
+            @Min(value = 0, message = "연속 사용 한도는 0~365일 사이로 정해 주세요.")
+            @Max(value = MAX_POLICY_DAY_COUNT, message = "연속 사용 한도는 0~365일 사이로 정해 주세요.")
+            int maxConsecutiveDays,
             /** 다음 연차 기간 예약 허용. 보내지 않으면(이전 화면) 켜짐 */
             Boolean nextPeriodReservationEnabled,
             /** 금지 기간 등록 시 기존 휴가 처리 방식. 보내지 않으면 그대로 */
