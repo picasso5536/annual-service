@@ -265,13 +265,8 @@ function PolicyTab() {
 
       <PolicyCard step={2} title="사용 규칙" desc="연차 사용과 신청에 대한 규칙을 설정합니다.">
         <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+          {/* 반차는 늘 쓰는 휴가라 실수로 끄는 쪽이 더 위험해 스위치를 뺐다(2026-10-28 사용자 결정). 서버 값(켜짐)은 그대로 */}
           <div className="space-y-4">
-            <ToggleRow
-              label="반차 사용 허용"
-              desc="오전·오후 반나절(0.5일) 단위로 신청"
-              checked={form.halfDayEnabled}
-              onChange={(v) => set("halfDayEnabled", v)}
-            />
             <ToggleRow
               label="시간차 사용"
               desc="1시간(0.125일) 단위, 한 건 1~3시간, 기본 꺼짐"
@@ -486,7 +481,6 @@ function PolicySummary({ policy }: { policy: Policy }) {
     { label: "상한(최대 연차)", value: days(policy.maxAnnualDays) },
     { label: "가산 주기", value: `${policy.seniorityStepYears}년` },
     { label: "가산량", value: days(policy.seniorityIncrementDays) },
-    { label: "반차 사용 허용", value: null, on: policy.halfDayEnabled },
     { label: "시간차 사용", value: null, on: policy.hourlyEnabled },
     // 켜져 있으면 "사용함" 대신 당겨쓰기 한도를 보인다
     {
