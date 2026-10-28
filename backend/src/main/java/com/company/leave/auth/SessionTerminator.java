@@ -47,8 +47,14 @@ public class SessionTerminator {
      * 현재 ID 기준으로 다른 세션을 먼저 지운 뒤 ID 를 바꾼다.
      */
     public void renewCurrentAndTerminateOthers(Long employeeId, HttpServletRequest request) {
-        terminateAllExcept(employeeId, request.getSession().getId());
-        request.changeSessionId();
+        String oldId = request.getSession().getId();
+        terminateAllExcept(employeeId, oldId);
+        String newId = request.changeSessionId();
+        // 이 브라우저의 실시간 연결은 옛 세션 ID 로 기억돼 있다. 새 ID 로 바꿔 두지 않으면 뒤이은 자동 로그아웃이
+        // 그 연결을 찾지 못한다(L10). 다른 세션을 지워 signOut 을 보냈으면 연결이 이미 닫혀 바꿀 것이 없다
+        if (realtimeHub != null) {
+            realtimeHub.renameSession(oldId, newId);
+        }
     }
 
     /** 해당 사용자의 세션 중 keepSessionId 를 제외하고 모두 삭제. */

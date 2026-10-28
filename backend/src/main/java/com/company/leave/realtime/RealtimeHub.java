@@ -162,6 +162,11 @@ public class RealtimeHub implements SmartLifecycle {
                 }));
     }
 
+    /** 세션 ID 가 바뀌었다(본인 비밀번호 변경): 옛 ID 로 기억한 연결을 새 ID 로 옮긴다. */
+    public void renameSession(String oldId, String newId) {
+        sessionIds.replaceAll((emitter, id) -> id.equals(oldId) ? newId : id);
+    }
+
     /** 지금 연결 수(점검·테스트용). */
     public int connectionCount() {
         return connections.values().stream().mapToInt(Collection::size).sum();

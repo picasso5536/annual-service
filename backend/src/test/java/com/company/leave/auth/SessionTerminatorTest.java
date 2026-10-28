@@ -110,6 +110,21 @@ class SessionTerminatorTest {
         assertThat(request.getSession().getId()).isNotEqualTo("current");
     }
 
+    // L10 빈틈: 세션 ID 만 바뀌고 실시간 연결은 옛 ID 로 남아, 뒤이은 자동 로그아웃이 그 연결을 닫지 못했다.
+    @Test
+    void 비밀번호_변경으로_세션_ID가_바뀌면_실시간_연결의_세션_ID도_바꾼다() {
+        // given: 다른 기기 세션 없이 지금 브라우저 세션 "current" 하나
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(new MockHttpSession(null, "current"));
+        when(sessionRepository.findByPrincipalName("9")).thenReturn(세션들("current"));
+
+        // when: 현재 세션 갱신 + 나머지 종료를 한다
+        new SessionTerminator(sessionRepository, realtimeHub).renewCurrentAndTerminateOthers(EMPLOYEE_ID, request);
+
+        // then: 실시간 연결의 세션 ID 를 "current" 에서 새 ID 로 옮긴다
+        verify(realtimeHub).renameSession("current", request.getSession().getId());
+    }
+
     // 현재 세션만 있을 때 실수로 현재 세션을 지우지 않는지 확인한다.
     @Test
     void 다른_세션이_없으면_아무것도_지우지_않는다() {

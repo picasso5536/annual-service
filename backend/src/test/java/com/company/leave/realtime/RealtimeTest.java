@@ -216,6 +216,22 @@ class RealtimeTest {
         assertThat(신호_수(pc)).isZero();
     }
 
+    // L10 빈틈: 비밀번호를 바꾸면 세션 ID 가 바뀌는데 연결은 옛 ID 로 남아, 자동 로그아웃이 그 연결을 닫지 못했다.
+    @Test
+    void 세션_ID가_바뀐_뒤에도_새_ID로_자동_로그아웃하면_그_연결을_닫는다() throws Exception {
+        // given: 사원이 세션 old 로 연결한 뒤 세션 ID 가 new 로 바뀜
+        MvcResult pc = 연결(사원, new MockHttpSession(null, "old"));
+        기다림(() -> 내용(pc).contains("event:connected"));
+        hub.renameSession("old", "new");
+
+        // when: 새 세션 ID 로 자동 로그아웃
+        hub.signOutSession(사원, "new");
+
+        // then: 그 연결이 signed-out 을 받고 닫힌다
+        기다림(() -> 내용(pc).contains("event:signed-out") && 닫힘(pc));
+        assertThat(hub.connectionCount(사원)).isZero();
+    }
+
     // SSE 연결은 끝나지 않는 요청이라, 먼저 닫지 않으면 서버 종료가 열린 탭을 기다리다 늦어져 컨테이너가 강제 종료된다.
     @Test
     void 서버를_끌_때는_열린_연결을_먼저_모두_닫는다() throws Exception {
