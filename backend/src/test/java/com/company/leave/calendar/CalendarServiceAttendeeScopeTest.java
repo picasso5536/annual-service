@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.calendar.domain.CalendarEvent;
@@ -49,8 +50,11 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 규칙: 참석 대상이 있으면 참석 대상(팀은 하위 포함)·만든 사람·인사관리자 이상에게만 보이고, 없으면 전체 일정.
  * 전체 일정(비우기)은 인사관리자 이상만, 팀장은 맡은 팀(하위 포함)의 팀·사람만 고른다. 색은 같은 기간 다른 일정이 덜 쓴 색.
  * 범위를 보내는 예전 요청은 예전 규칙 그대로다(CalendarServiceEventScopesTest·CalendarServiceVisibilityTest).
+ * 다만 예전 요청이어도 참석 대상을 함께 보내면 그 참석 대상은 같은 "맡은 팀만" 규칙으로 검사한다(등록·수정 모두).
  *
- * <p>규칙 출처: 2026-10-26 사용자 결정(범위 없애기, 색 자동, 개인 탭에 참석 일정, 팀장은 맡은 팀 사람만).
+ * <p>규칙 출처: 2026-10-26 사용자 결정(범위 없애기, 색 자동, 개인 탭에 참석 일정, 팀장은 맡은 팀 사람만),
+ * docs/decisions/2026-10-26-event-attendee-visibility.md "저장 방식", 2026-10-28 보안 점검 M1(예전 형식 요청이 참석 대상
+ * 검사를 건너뜀).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("범위 없는 일정: 참석 대상이 보이는 사람을 정한다")
@@ -299,7 +303,106 @@ class CalendarServiceAttendeeScopeTest {
         assertThat(forHr.attendeeDepartmentIds()).isNull();
     }
 
+    // 2026-10-28 보안 점검 M1: 예전 형식은 범위만 검사해서, 맡은 부서 범위로 최상위 부서를 참석 대상에 넣으면
+    // 전 직원에게 보이는 일정과 전 직원 앱 알림이 생겼다.
+    @Test
+    void 팀장이_예전_형식으로_맡지_않은_부서를_참석_대상에_넣어_등록하면_막는다() {
+        // when & then: 개발팀장이 개발팀 범위 + 본사(최상위) 참석으로 등록하면 403
+        assertThatThrownBy(() -> service.create(예전_일정(3L, 팀(1L)), 개발팀장))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        // then: 일정·참석 대상 저장도, 알림도 없다
+        verify(events, never()).save(any());
+        verify(attendees, never()).saveAll(anyList());
+        verifyNoInteractions(announcements);
+    }
+
+    // 2026-10-28 보안 점검 M1: 수정(PUT)도 같은 구조라 이미 있는 부서 일정의 참석 대상을 최상위로 바꿀 수 있었다.
+    @Test
+    void 팀장이_예전_형식으로_맡지_않은_부서를_참석_대상에_넣어_수정하면_막는다() {
+        // given: 개발팀장이 고칠 수 있는 개발팀 일정
+        CalendarEvent 기존 = 부서_일정(1L, 3L, 30L);
+        when(events.findById(1L)).thenReturn(Optional.of(기존));
+
+        // when & then: 개발팀 범위 그대로, 참석 대상만 본사(최상위)로 바꾸면 403
+        assertThatThrownBy(() -> service.update(1L, 예전_일정(3L, 팀(1L)), 개발팀장))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        // then: 일정 내용·참석 대상 그대로, 알림 없음
+        assertThat(기존.getTitle()).isEqualTo("분기 회의");
+        verify(attendees, never()).deleteByEventId(any());
+        verify(attendees, never()).saveAll(anyList());
+        verifyNoInteractions(announcements);
+    }
+
+    // 2026-10-28 보안 점검 M1 수정이 정상 요청까지 막지 않는지: 맡은 팀 안의 참석 대상은 예전 형식이어도 된다.
+    @Test
+    void 팀장이_예전_형식으로_맡은_팀을_참석_대상에_넣으면_등록된다() {
+        // given: 개발팀이 있는 팀이다
+        when(departments.findAllById(List.of(3L))).thenReturn(List.of(개발팀));
+
+        // when: 개발팀장이 개발팀 범위 + 개발팀 참석으로 등록
+        service.create(예전_일정(3L, 팀(3L)), 개발팀장);
+
+        // then: 개발팀 부서 일정으로 저장되고 참석 대상도 개발팀
+        CalendarEvent saved = 저장된_일정();
+        assertThat(saved.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
+        assertThat(saved.getDepartmentId()).isEqualTo(3L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<CalendarEventAttendee>> rows = ArgumentCaptor.forClass(List.class);
+        verify(attendees).saveAll(rows.capture());
+        assertThat(rows.getValue()).extracting(CalendarEventAttendee::getDepartmentId).containsExactly(3L);
+    }
+
+    // 2026-10-28 보안 점검 M1 수정은 참석 대상이 있을 때만 검사한다. 참석 대상을 보내지 않는 예전 요청은 범위 규칙만 본다
+    // (빈 참석 대상을 "전체 일정"으로 보는 새 형식 규칙이 예전 요청에 번지면 팀장의 부서 일정이 막힌다).
+    @Test
+    void 팀장이_예전_형식으로_참석_대상_없이_등록하면_예전처럼_된다() {
+        // when: 개발팀장이 개발팀 범위로, 참석 대상 없이 등록
+        service.create(예전_일정(3L, null), 개발팀장);
+
+        // then: 개발팀 부서 일정으로 저장, 참석 대상 저장 없음, 범위 알림(예전 방식)
+        CalendarEvent saved = 저장된_일정();
+        assertThat(saved.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
+        assertThat(saved.getDepartmentId()).isEqualTo(3L);
+        verify(attendees, never()).saveAll(anyList());
+        verify(announcements).event(any(), any(), any(), any());
+    }
+
+    // 위와 같은 경계: 참석 대상을 빈 목록으로 보내도 예전 형식이면 막지 않는다.
+    @Test
+    void 팀장이_예전_형식으로_빈_참석_대상을_보내도_예전처럼_된다() {
+        // when: 개발팀장이 개발팀 범위 + 빈 참석 대상으로 등록
+        service.create(예전_일정(3L, CalendarDtos.Audience.EMPTY), 개발팀장);
+
+        // then: 개발팀 부서 일정으로 저장
+        CalendarEvent saved = 저장된_일정();
+        assertThat(saved.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
+        assertThat(saved.getDepartmentId()).isEqualTo(3L);
+    }
+
     // --- helpers ---
+
+    // 2026-11-05 범위(부서)를 보내는 예전 형식 "팀 회의"(안내 없음)
+    private static CalendarDtos.CreateEvent 예전_일정(Long departmentId, CalendarDtos.Audience who) {
+        return new CalendarDtos.CreateEvent("팀 회의", DAY, DAY, true, CalendarEventScope.DEPARTMENT, departmentId,
+                null, null, null, null, who, null);
+    }
+
+    private static CalendarDtos.Audience 팀(Long id) {
+        return new CalendarDtos.Audience(List.of(id), List.of());
+    }
+
+    // 부서 범위 등록 일정(2026-11-05)
+    private static CalendarEvent 부서_일정(Long id, Long departmentId, Long createdBy) {
+        CalendarEvent e = CalendarEvent.builder().title("분기 회의").startDate(DAY).endDate(DAY).allDay(true)
+                .scope(CalendarEventScope.DEPARTMENT).departmentId(departmentId)
+                .source(CalendarEventSource.ADMIN_EVENT).colorHex("#4f46e5").createdBy(createdBy).build();
+        ReflectionTestUtils.setField(e, "id", id);
+        return e;
+    }
 
     // 2026-11-05 범위 없는 "분기 회의"(색 없음)
     private static CalendarDtos.CreateEvent 일정(CalendarDtos.Audience who) {

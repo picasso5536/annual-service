@@ -239,6 +239,7 @@ public class CalendarService {
         validateTimes(req.startDate(), req.endDate(), req.startTime(), req.endTime());
         if (legacy) {
             authorizeScope(user, req.scope(), req.departmentId());
+            authorizeLegacyAttendees(user, req.attendees());
         } else {
             authorizeAttendees(user, req.attendees());
         }
@@ -332,6 +333,7 @@ public class CalendarService {
         CalendarEvent event = getEditableAdminEvent(id, user);
         if (legacy) {
             authorizeScope(user, req.scope(), req.departmentId());
+            authorizeLegacyAttendees(user, req.attendees());
         } else {
             authorizeAttendees(user, req.attendees() != null ? req.attendees() : attendeesOf(event));
         }
@@ -725,7 +727,7 @@ public class CalendarService {
     }
 
     /**
-     * 범위 없는 요청의 참석 대상 권한. 인사관리자 이상은 누구든(비우면 전체 일정), 팀장은 맡은 부서(하위 포함)의 팀과
+     * 범위 없는 요청(과 참석 대상이 있는 예전 요청, {@link #authorizeLegacyAttendees})의 참석 대상 권한. 인사관리자 이상은 누구든(비우면 전체 일정), 팀장은 맡은 부서(하위 포함)의 팀과
      * 그 소속 사람만 고를 수 있고 비울 수 없다(2026-10-26 사용자 결정).
      */
     private void authorizeAttendees(UserPrincipal user, CalendarDtos.Audience attendees) {
@@ -744,6 +746,17 @@ public class CalendarService {
         }
         if (outside) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "맡은 팀(하위 포함) 사람만 참석 대상으로 고를 수 있습니다.");
+        }
+    }
+
+    /**
+     * 범위 있는 예전 요청의 참석 대상 권한. 참석 대상이 있으면 범위 없는 요청과 같이 맡은 팀(하위 포함)만 고를 수 있다:
+     * 범위 검사만 하면 팀장이 맡은 부서 범위로 최상위 부서를 참석 대상에 넣어 전 직원 일정·알림을 만들 수 있었다
+     * (2026-10-28 보안 점검 M1). 참석 대상이 없거나 비었으면 예전처럼 범위 검사({@link #authorizeScope})만 한다.
+     */
+    private void authorizeLegacyAttendees(UserPrincipal user, CalendarDtos.Audience attendees) {
+        if (attendees != null && !attendees.isEmpty()) {
+            authorizeAttendees(user, attendees);
         }
     }
 
