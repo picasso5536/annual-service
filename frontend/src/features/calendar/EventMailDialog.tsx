@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm";
+import TimeSelect from "@/components/TimeSelect";
 import AudiencePicker, { toAudience } from "./AudiencePicker";
 import { RequiredMark } from "./EntryPanel";
 
@@ -112,7 +113,7 @@ export default function EventMailDialog({
   const readOnly = mode === "delete";
   const [recipients, setRecipients] = useState<AudienceItem[]>(defaultRecipients);
   const [title, setTitle] = useState(saved?.title ?? "");
-  const [allDay, setAllDay] = useState(!saved?.startTime);
+  // 시각은 늘 보이는 시·분 칸(2026-10-28 사용자 요청: 종일 체크 대신, 시간차 시각 고르기처럼). 비우면 종일이 기본
   const [startTime, setStartTime] = useState(saved?.startTime ?? "");
   const [endTime, setEndTime] = useState(saved?.endTime ?? "");
   const [autoInfo, setAutoInfo] = useState(true);
@@ -120,8 +121,8 @@ export default function EventMailDialog({
   const [editedBody, setEditedBody] = useState<string | null>(saved?.content || null);
   const teamCount = summary.attendees.filter((a) => a.type === "DEPARTMENT").length;
 
-  const start = allDay ? null : startTime || null;
-  const end = allDay || !start ? null : endTime || null;
+  const start = startTime || null;
+  const end = start ? endTime || null : null;
   const timeText = eventTimeText({ startTime: start, endTime: end });
   const body = editedBody ?? defaultMailBody(mode, summary, autoInfo, title.trim(), timeText);
 
@@ -138,14 +139,9 @@ export default function EventMailDialog({
     setEditedBody(null);
   };
 
-  /** 시각 칸 오류(없으면 null): 종일이 아니면 시작 시각이 있어야 하고, 하루 일정이면 끝이 시작보다 늦어야 한다 */
-  const timeError = allDay
-    ? null
-    : !start
-      ? "시작 시각을 골라 주세요. 시각이 없으면 종일에 체크합니다."
-      : end && summary.hasSingleDay && end <= start
-        ? "끝 시각은 시작 시각보다 늦어야 합니다."
-        : null;
+  /** 시각 칸 오류(없으면 null): 하루 일정이면 끝이 시작보다 늦어야 한다. 시작이 비면 종일이라 오류가 없다 */
+  const timeError =
+    start && end && summary.hasSingleDay && end <= start ? "끝 시각은 시작 시각보다 늦어야 합니다." : null;
   const canSave = readOnly || (!!title.trim() && !timeError);
   const canSend = canSave && recipients.length > 0 && !!body.trim() && !pending;
   const withoutMailLabel = mode === "delete" ? "메일 없이 삭제" : "메일 없이 저장";
@@ -231,44 +227,50 @@ export default function EventMailDialog({
               </p>
             </div>
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor={`${id}-start`}>시각</Label>
-                <label className="flex items-center gap-1.5 text-sm">
-                  <input type="checkbox" checked={allDay} disabled={readOnly} onChange={(e) => setAllDay(e.target.checked)} />
-                  종일
-                </label>
+              <Label htmlFor={`${id}-start`}>시각</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <TimeSelect
+                  id={`${id}-start`}
+                  value={startTime}
+                  onChange={setStartTime}
+                  fromHour={0}
+                  toHour={23}
+                  minuteStep={5}
+                  disabled={readOnly}
+                  label="시작 시각"
+                />
+                <span className="text-muted-foreground">~</span>
+                <TimeSelect
+                  value={endTime}
+                  onChange={setEndTime}
+                  fromHour={0}
+                  toHour={23}
+                  minuteStep={5}
+                  disabled={readOnly || !startTime}
+                  label="끝 시각(선택)"
+                />
+                {startTime && !readOnly && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setStartTime("");
+                      setEndTime("");
+                    }}
+                  >
+                    종일로
+                  </Button>
+                )}
               </div>
-              {!allDay && (
-                <div className="flex items-center gap-2">
-                  <Input
-                    id={`${id}-start`}
-                    type="time"
-                    aria-label="시작 시각"
-                    value={startTime}
-                    readOnly={readOnly}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    className="w-36"
-                  />
-                  <span className="text-muted-foreground">~</span>
-                  <Input
-                    type="time"
-                    aria-label="끝 시각(선택)"
-                    value={endTime}
-                    readOnly={readOnly}
-                    disabled={!startTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className="w-36"
-                  />
-                </div>
-              )}
               {timeError ? (
                 <p className="text-xs text-destructive">{timeError}</p>
               ) : (
-                !allDay && (
-                  <p className="text-xs text-muted-foreground">
-                    끝 시각은 비워도 됩니다. 여러 날 일정이면 시작일의 시작 시각, 종료일의 끝 시각입니다.
-                  </p>
-                )
+                <p className="text-xs text-muted-foreground">
+                  {start
+                    ? "끝 시각은 비워도 됩니다. 여러 날 일정이면 시작일의 시작 시각, 종료일의 끝 시각입니다."
+                    : "시각을 고르지 않으면 종일 일정입니다."}
+                </p>
               )}
             </div>
             <div className="space-y-2">
