@@ -94,9 +94,9 @@ public class EmployeeService {
 
     @Transactional(readOnly = true)
     public Page<EmployeeResponse> search(EmployeeSearchCondition condition, Pageable pageable) {
-        Set<Long> scope = currentScopeDeptIds();
-        if (scope != null) {                       // 비관리자(팀장): 담당 부서로 제한
-            condition = condition.withAllowedDepartmentIds(scope);
+        LeadScope scope = currentScope();
+        if (scope != null) {                       // 비관리자(팀장): 담당 부서로 제한, 그 팀장보다 위에 있는 사람은 뺀다
+            condition = condition.withScope(scope.departmentIds(), scope.superiorIds());
         }
         return employeeRepository.search(condition, pageable).map(EmployeeResponse::from);
     }
@@ -104,29 +104,27 @@ public class EmployeeService {
     @Transactional(readOnly = true)
     public EmployeeResponse get(Long id) {
         Employee employee = getEntity(id);
-        Set<Long> scope = currentScopeDeptIds();
-        if (scope != null && !employee.belongsToAny(scope)) {
+        LeadScope scope = currentScope();
+        if (scope != null && !scope.covers(employee)) {
             throw new BusinessException(ErrorCode.EMPLOYEE_NOT_FOUND); // 팀 범위 밖 → 없는 것으로 처리
         }
         return EmployeeResponse.from(employee);
     }
 
     /**
-     * 현재 사용자의 조회 허용 부서 집합.
-     * 관리자(SUPER/HR) → null(제한 없음). 그 외(팀장 등) → 리드하는 부서(하위 포함) 집합(없으면 빈 집합).
+     * 현재 사용자의 조회 범위.
+     * 관리자(SUPER/HR) → null(제한 없음). 그 외(팀장 등) → 맡은 부서(하위 포함)에서 그 팀장보다 위에 있는 사람을 뺀 범위
+     * ({@link LeadScope}, 휴가 결재와 같은 판단, 점검 2026-10-28 M2). 맡은 부서가 없으면 빈 범위.
      */
-    private Set<Long> currentScopeDeptIds() {
+    private LeadScope currentScope() {
         UserPrincipal p = SecurityUtils.currentPrincipal();
         boolean admin = p.getAuthorities().stream().anyMatch(a ->
                 a.getAuthority().equals("ROLE_SYSTEM_ADMIN") || a.getAuthority().equals("ROLE_HR_ADMIN"));
         if (admin) {
             return null;
         }
-        Set<Long> ids = new HashSet<>();
-        for (Department led : departmentRepository.findByLeadId(p.getId())) {
-            ids.addAll(departmentRepository.findSubtreeIds(led.getId()));
-        }
-        return ids;
+        return LeadScope.of(p.getId(), departmentRepository.findByLeadId(p.getId()),
+                departmentRepository::findSubtreeIds);
     }
 
     @Transactional

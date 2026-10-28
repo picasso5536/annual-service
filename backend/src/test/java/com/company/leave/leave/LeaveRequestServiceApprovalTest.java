@@ -72,7 +72,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 휴가 결재(단일 결재): 권한 있는 한 명이 승인하면 확정.
  * <ul>
- *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 상위 부서 팀장에게 가고, 최상위 부서 팀장만 자가 승인</li>
+ *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 상위 부서 팀장에게 가고, 최상위 부서(부모 없는 부서) 팀장만
+ *       자가 승인(보안 점검 2026-10-28 L8: 자가 승인 테스트는 제품개발팀을 최상위 부서로 올려서 본다)</li>
  *   <li>인사관리자·시스템 관리자: 모든 신청(본인 포함), 강제 취소·강제 등록</li>
  * </ul>
  * 조직: 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장).
@@ -84,7 +85,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>승인 때 다시 하는 검사: 같은 날 두 번 승인(dddd8e3), 오류 분석 L2(취소 요청 중 반차 옆의 반차)·L3(동시 승인 문구)·
  *       L4(금지 기간과 겹친 결재 대기)(d9016c8). 5장 "기본"·"금지 기간을 새로 정할 때 이미 있는 휴가"</li>
  *   <li>취소·강제 취소: 7장 "취소". 자가 승인할 수 있는 사람의 본인 취소는 바로 확정(5c1059e, 2026-10-21)</li>
- *   <li>강제 등록: 8장 "인사관리자 직접 처리"</li>
+ *   <li>강제 등록: 8장 "인사관리자 직접 처리". 본인 휴가 강제 등록은 이벤트 로그에 따로 남김
+ *       (docs/decisions/2026-10-28-security-review.md L7)</li>
  *   <li>결재 메일(받는 사람·참조·한 대화로 묶기·처리자 표시): 34ed854, fdb36e8, 1fe7892</li>
  *   <li>금지 기간 등록 때 기존 휴가 처리(@Nested 금지_기간_등록): 5장 "금지 기간을 새로 정할 때 이미 있는 휴가"</li>
  * </ul>
@@ -444,10 +446,11 @@ class LeaveRequestServiceApprovalTest {
                 .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, 대표.getName()));
     }
 
-    // 위에 결재할 팀장이 없는 최상위 팀장만 자가 승인할 수 있고, 그 사실을 감사 로그(self_approve)에 따로 남긴다.
+    // 최상위 부서(부모 없는 부서) 팀장만 자가 승인할 수 있고(L8), 그 사실을 감사 로그(self_approve)에 따로 남긴다.
     @Test
     void 최상위_부서_팀장은_본인_신청을_자가_승인하고_감사_로그에_남는다() {
-        // given: 최상위 팀장(개발팀장, 위 본사는 부서장 없음) 본인의 결재 대기
+        // given: 제품개발팀을 최상위 부서로 두고, 그 팀장(개발팀장) 본인의 결재 대기
+        최상위_부서로(제품개발팀);
         LeaveRequest request = 대기_신청(개발팀장);
 
         // when: 본인이 승인
@@ -463,7 +466,8 @@ class LeaveRequestServiceApprovalTest {
     // 최상위 팀장은 자가 승인 대상이라 결재함에 본인 신청도 보여야 한다(하위 팀장은 반대, 아래 테스트).
     @Test
     void 최상위_부서_팀장의_결재함에는_본인_신청도_보인다() {
-        // given: 개발팀장 본인과 개발팀원의 결재 대기, 결재함 범위는 제품개발팀·플랫폼파트 직원
+        // given: 제품개발팀이 최상위 부서, 개발팀장 본인과 개발팀원의 결재 대기, 결재함 범위는 제품개발팀·플랫폼파트 직원
+        최상위_부서로(제품개발팀);
         LeaveRequest 본인 = 대기_신청(개발팀장);
         LeaveRequest 팀원 = 대기_신청(개발팀원);
         when(employeeService.employeeIdsInDepartments(Set.of(2L, 3L))).thenReturn(Set.of(2L, 6L, 7L, 13L));
@@ -891,6 +895,30 @@ class LeaveRequestServiceApprovalTest {
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.APPROVED);
     }
 
+    // 보안 점검 2026-10-28 L7: 인사관리자가 본인 휴가를 강제 등록하면 금지 기간·사전 신청·연속 한도를 건너뛴다.
+    // 막지는 않되(사용자 결정) 포상 본인 지급(self_grant)처럼 이벤트 로그에 본인 등록을 따로 남겨 나중에 찾을 수 있게 한다.
+    @Test
+    void 인사관리자가_본인_휴가를_강제_등록하면_본인_등록으로_이벤트_로그에_남는다() {
+        // when: 인사관리자가 자기 지난 화요일 연차를 강제 등록
+        LeaveRequestDtos.Response response = service.register(인사관리자.getId(), 등록서(인사관리자, PAST_TUE));
+
+        // then: 등록은 지금처럼 승인 상태로 되고, 이벤트 로그에 "self_register"(본인 휴가 강제 등록)가 남는다
+        assertThat(response.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+        verify(auditService).record(eq("self_register"), eq("leave-requests"), eq(String.valueOf(response.id())),
+                contains("본인 휴가 강제 등록"), eq(true));
+    }
+
+    // L7 의 반대쪽: 다른 직원을 등록하는 평소의 강제 등록에는 본인 표시를 남기지 않는다(엉뚱한 기록이 섞이지 않게).
+    @Test
+    void 다른_직원의_휴가를_강제_등록하면_본인_등록_기록은_남지_않는다() {
+        // when: 인사관리자가 파트원의 지난 화요일 연차를 강제 등록
+        service.register(인사관리자.getId(), 등록서(파트원, PAST_TUE));
+
+        // then: self_register 기록이 없다
+        verify(auditService, never()).record(eq("self_register"), anyString(), anyString(), anyString(),
+                anyBoolean());
+    }
+
     // --- 관리 전용 계정·경고·조회 ---
 
     // 관리 전용 계정(admin)도 새 기능 테스트용으로 휴가를 신청하고 등록 대상이 될 수 있다(d0fb939).
@@ -1098,7 +1126,8 @@ class LeaveRequestServiceApprovalTest {
         // 자가 승인도 신청자에게는 일반 승인과 같게 안내한다("자가 승인"이라는 말을 메일에 쓰지 않는다).
         @Test
         void 자가_승인_메일도_승인되었다고_안내하고_처리자_줄에_본인이_남는다() {
-            // given: 최상위 팀장(개발팀장) 본인의 결재 대기
+            // given: 최상위 부서(제품개발팀) 팀장 본인의 결재 대기
+            최상위_부서로(제품개발팀);
             LeaveRequest request = 대기_신청(개발팀장);
 
             // when: 본인이 승인
@@ -1301,6 +1330,11 @@ class LeaveRequestServiceApprovalTest {
         Department department = new Department(name, parent, 0);
         ReflectionTestUtils.setField(department, "id", id);
         return department;
+    }
+
+    // 이 부서를 부모 없는 최상위 부서로 만든다: 자가 승인은 최상위 부서 팀장만(L8)이라 본사 아래 제품개발팀을 올린다
+    private void 최상위_부서로(Department department) {
+        ReflectionTestUtils.setField(department, "parent", null);
     }
 
     // 테스트용 직원: 이메일 e{id}@company.com, 이름 직원{id}, 주어진 역할 중 가장 높은 하나(한 사람 한 역할)

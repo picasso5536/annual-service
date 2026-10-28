@@ -15,6 +15,7 @@ import com.company.leave.common.search.SearchKeywords.DepartmentNode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
+import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
@@ -256,6 +257,11 @@ public class LeaveRequestService {
         // 지난 날짜 등록(시작일이 오늘 이전)이면 승인 안내 대신 등록 전용 메일(2026-10-23 사용자 답변)
         messenger.registered(request, registrar, informedLead(request, registrar),
                 request.getStartDate().isBefore(LocalDate.now(clock)), batch);
+        // 본인 휴가 강제 등록은 막지 않되 이벤트 로그에 따로 남긴다: 강제 등록은 금지 기간·사전 신청·연속 한도를 건너뛰므로
+        // 누가 자기 휴가를 그렇게 넣었는지 보여야 한다(포상 본인 지급 self_grant 와 같은 방식, 보안 점검 2026-10-28 L7)
+        if (registrar.getId().equals(employee.getId())) {
+            auditAfterCommit("self_register", request, "본인 휴가 강제 등록: " + summary(request));
+        }
         return LeaveRequestDtos.Response.from(request);
     }
 
@@ -517,7 +523,7 @@ public class LeaveRequestService {
             return new LeaveRequestDtos.Eligibility(false, "현재 정책에서 사용할 수 없는 휴가 종류입니다.", null);
         }
         Employee employee = employeeService.getEntity(employeeId);
-        int year = periods.yearOf(employee.getHireDate(), startDate != null ? startDate : LocalDate.now(clock), policy);
+        int year = periods.yearOf(employee.getHireDate(), previewBasis(employee, startDate, policy), policy);
         BigDecimal remaining = available(employee, year, policy, false);
         if (startDate != null && endDate != null) {
             return preview(employee, type, policy, startDate, endDate, hours, startTime, specialRuleId, halfDayPart,
@@ -647,15 +653,17 @@ public class LeaveRequestService {
         List<DateSpan> earlier = new ArrayList<>();
         List<LeaveRequestDtos.Eligibility> items = new ArrayList<>();
         for (DateSpan span : spans) {
-            int year = periods.yearOf(employee.getHireDate(), span.startDate(), policy);
             LeaveRequestDtos.Eligibility e = preview(employee, type, policy, span.startDate(), span.endDate(), hours,
-                    startTime, specialRuleId, halfDayPart, available(employee, year, policy, false), extraPending,
-                    List.copyOf(earlier));
+                    startTime, specialRuleId, halfDayPart, available(employee, periods.yearOf(employee.getHireDate(),
+                            previewBasis(employee, span.startDate(), policy), policy), policy, false),
+                    extraPending, List.copyOf(earlier));
             items.add(e);
             if (!e.allowed()) {
                 String reason = spans.size() > 1 ? span.label() + ": " + e.reason() : e.reason();
                 return new LeaveRequestDtos.ManyEligibility(false, reason, items);
             }
+            // 통과한 날짜는 신청할 수 있는 범위 안이라 기간을 셀 수 있다
+            int year = periods.yearOf(employee.getHireDate(), span.startDate(), policy);
             // 실제 신청은 앞 날짜를 저장한 뒤 다음 날짜를 보므로 저장된 휴가로 합쳐진다. 미리보기는 저장하지 않아 따로 넘긴다
             earlier.add(span);
             if (type.isDeductFromAnnual()) {
@@ -714,7 +722,7 @@ public class LeaveRequestService {
                                                   LocalDate from, LocalDate to, Collection<Long> departmentIds,
                                                   int page, int size) {
         Employee caller = employeeService.getEntity(callerId);
-        Set<Long> scope = isHrApprover(caller) ? null : subordinateDeptIds(caller);
+        LeadScope scope = isHrApprover(caller) ? null : leadScope(caller);
         PageRequest pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         if (scope != null && scope.isEmpty()) {
@@ -726,7 +734,9 @@ public class LeaveRequestService {
                                 d.getParent() != null ? d.getParent().getId() : null, d.getName()))
                         .toList();
         return requestRepository.findAll(
-                        LeaveRequestSearch.of(keyword, statuses, from, to, scope, departmentIds, departments), pageable)
+                        LeaveRequestSearch.of(keyword, statuses, from, to,
+                                scope != null ? scope.departmentIds() : null,
+                                scope != null ? scope.superiorIds() : Set.of(), departmentIds, departments), pageable)
                 .map(LeaveRequestDtos.Response::from);
     }
 
@@ -802,7 +812,7 @@ public class LeaveRequestService {
         }
         Employee caller = employeeService.getEntity(callerId);
         Employee target = employeeService.getEntity(targetEmployeeId);
-        if (!isHrApprover(caller) && !isInChargeOf(caller, target)) {
+        if (!isHrApprover(caller) && !leadScope(caller).covers(target)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }
@@ -1252,7 +1262,7 @@ public class LeaveRequestService {
      * <ul>
      *   <li>인사관리자·시스템 관리자: 모든 신청(본인 신청 포함)</li>
      *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 안 됨</li>
-     *   <li>최상위 부서 팀장(위에 결재할 팀장이 없음): 본인 신청도 자가 승인</li>
+     *   <li>최상위 부서(부모 없는 부서) 팀장: 본인 신청도 자가 승인. 그 아래 팀장은 위에 결재할 팀장이 없어도 인사관리자 결재(L8)</li>
      * </ul>
      */
     private boolean canApprove(Employee approver, LeaveRequest request) {
@@ -1263,7 +1273,7 @@ public class LeaveRequestService {
         if (approver.getId().equals(applicant.getId())) {
             return canSelfApprove(applicant);
         }
-        return isInChargeOf(approver, applicant);
+        return leadScope(approver).covers(applicant);
     }
 
     private void requireApprover(Employee approver, LeaveRequest request) {
@@ -1272,10 +1282,15 @@ public class LeaveRequestService {
         }
     }
 
-    /** 자가 승인 가능: 인사관리자·시스템 관리자, 또는 위에 결재할 팀장이 없는 부서장(최상위 부서 팀장). */
+    /**
+     * 자가 승인 가능: 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, 회사)의 팀장 본인.
+     * 최상위가 아닌 부서의 팀장은 위로 끝까지 결재할 팀장이 없어도(최상위 팀장 자리가 비었거나 휴직·관리 전용 계정) 자가 승인하지
+     * 않는다: 같은 처지의 사원처럼 결재 대기로 두고 인사관리자가 결재함에서 결재한다. 예전에는 위에 팀장이 없다는 이유만으로
+     * 하위 팀장 전원이 본인 휴가를 늘 자동 승인했다(보안 점검 2026-10-28 L8, 사용자 결정).
+     */
     private boolean canSelfApprove(Employee e) {
         return isHrApprover(e)
-                || (!departmentRepository.findByLeadId(e.getId()).isEmpty() && leadApproverOf(e) == null);
+                || departmentRepository.findByLeadId(e.getId()).stream().anyMatch(d -> d.getParent() == null);
     }
 
     /**
@@ -1308,7 +1323,7 @@ public class LeaveRequestService {
      *
      * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자: 그 부서 팀장(본인 결재면 본인)
      * @param department 설정을 가진 부서(본인 결재면 null)
-     * @param own        자가 승인할 수 있는 사람(인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 팀장)의 본인 신청
+     * @param own        자가 승인할 수 있는 사람(인사관리자·시스템 관리자, 최상위 부서 팀장)의 본인 신청
      */
     public record AutoApproval(Employee approver, Department department, boolean requests, boolean cancellations,
                                boolean own) {
@@ -1367,12 +1382,12 @@ public class LeaveRequestService {
     /**
      * 신청자에게 적용할 자동 승인. 판단은 여기 한 곳에서만 한다(결재자 찾기와 같은 규칙).
      * <ol>
-     *   <li>자가 승인할 수 있는 사람({@link #canSelfApprove}: 인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 팀장)의
+     *   <li>자가 승인할 수 있는 사람({@link #canSelfApprove}: 인사관리자·시스템 관리자, 최상위 부서 팀장)의
      *       본인 신청은 부서 설정과 상관없이 항상 자동({@link AutoApproval#self}, 2026-10-21 사용자 결정)</li>
      *   <li>그 밖은 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는
      *       부서), 하위 부서 팀장은 상위 부서</li>
-     *   <li>결재 팀장도 없으면 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원.
-     *       인사관리자가 결재함에서 결재한다</li>
+     *   <li>결재 팀장도 없으면 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원, 그리고
+     *       최상위 팀장 자리가 비었거나 휴직인 하위 부서 팀장(L8). 인사관리자가 결재함에서 결재한다</li>
      * </ol>
      */
     private AutoApproval autoApprovalOf(Employee applicant) {
@@ -2073,14 +2088,32 @@ public class LeaveRequestService {
             return;
         }
         boolean nextAllowed = forced || !deducting || policy.isNextPeriodReservationEnabled();
-        int current = periods.currentYear(hireDate, policy);
-        LocalDate last = periods.startOf(hireDate, current + (nextAllowed ? 2 : 1), policy).minusDays(1);
+        LocalDate last = lastBookableDay(hireDate, policy, nextAllowed);
         if (end.isAfter(last)) {
             String what = deducting ? "연차" : "휴가";
             throw new BusinessException(ErrorCode.LEAVE_DATE_TOO_FAR, nextAllowed
                     ? what + "는 다음 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다."
                     : what + "는 지금 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다.");
         }
+    }
+
+    /** 신청할 수 있는 마지막 날({@link #validateDateRange}): 다음 연차 기간 끝, nextAllowed 가 아니면 지금 기간 끝. */
+    private LocalDate lastBookableDay(LocalDate hireDate, LeavePolicy policy, boolean nextAllowed) {
+        int current = periods.currentYear(hireDate, policy);
+        return periods.startOf(hireDate, current + (nextAllowed ? 2 : 1), policy).minusDays(1);
+    }
+
+    /**
+     * 미리보기에서 "지금 잔여"를 셀 날짜. 보통은 시작일(그 날이 속한 연차 기간의 잔여)이고, 없으면 오늘.
+     * 신청할 수 있는 마지막 날(다음 연차 기간 끝)보다 뒤면 오늘로 센다: +999999999년 같은 날짜로 기간을 세면 연도가 넘쳐
+     * 500 이 났다(보안 점검 2026-10-28 L1). 그런 날짜는 {@link #plan} 의 날짜 범위 검사가 실제 신청과 같은 문구로 막는다.
+     */
+    private LocalDate previewBasis(Employee employee, LocalDate startDate, LeavePolicy policy) {
+        LocalDate today = LocalDate.now(clock);
+        if (startDate == null || startDate.isAfter(lastBookableDay(employee.getHireDate(), policy, true))) {
+            return today;
+        }
+        return startDate;
     }
 
     /** 캘린더 제목 끝의 시간차·반차 표시(" 3시간", " 오후 반차"). 종일이면 빈 문자열. 종류를 가린 제목에도 붙인다 */
@@ -2150,10 +2183,10 @@ public class LeaveRequestService {
         if (isHrApprover(viewer)) {
             return r -> true;
         }
-        Set<Long> inCharge = subordinateDeptIds(viewer);
+        LeadScope inCharge = leadScope(viewer);
         return r -> !r.getLeaveType().isHiddenFromCoworkers()
                 || r.getEmployee().getId().equals(viewerId)
-                || r.getEmployee().belongsToAny(inCharge);
+                || inCharge.covers(r.getEmployee());
     }
 
     /**
@@ -2177,25 +2210,21 @@ public class LeaveRequestService {
         return e.hasRole(Role.HR_ADMIN) || e.hasRole(Role.SYSTEM_ADMIN);
     }
 
-    /** 대상자가 본인이 팀장인 부서(하위 포함)에 속함(동시 소속이면 그중 하나라도). 조회 권한 판단에도 쓴다. */
-    private boolean isInChargeOf(Employee lead, Employee target) {
-        return target.belongsToAny(subordinateDeptIds(lead));
-    }
-
-    private Set<Long> subordinateDeptIds(Employee lead) {
-        Set<Long> deptIds = new HashSet<>();
-        for (Department led : departmentRepository.findByLeadId(lead.getId())) {
-            deptIds.addAll(departmentRepository.findSubtreeIds(led.getId()));
-        }
-        return deptIds;
+    /**
+     * 팀장이 맡은 사람의 범위: 맡은 부서(하위 포함)에 소속(동시 소속이면 그중 하나라도)되고, 이 팀장보다 위에 있지 않은 사람
+     * ({@link LeadScope}, 보안 점검 2026-10-28 M2). 결재 권한과 조회 권한이 같은 판단을 쓴다.
+     */
+    private LeadScope leadScope(Employee lead) {
+        return LeadScope.of(lead.getId(), departmentRepository.findByLeadId(lead.getId()),
+                departmentRepository::findSubtreeIds);
     }
 
     private Set<Long> subordinateEmployeeIds(Employee lead) {
-        Set<Long> deptIds = subordinateDeptIds(lead);
-        if (deptIds.isEmpty()) {
+        LeadScope scope = leadScope(lead);
+        if (scope.isEmpty()) {
             return Set.of();
         }
-        return employeeService.employeeIdsInDepartments(deptIds);
+        return scope.filter(employeeService.employeeIdsInDepartments(scope.departmentIds()));
     }
 
     private java.util.Collection<Long> allEmployeeIds() {

@@ -28,6 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 리포트 범위: 인사관리자·시스템 관리자는 전체, 팀장은 맡은 부서마다 하위 부서까지 펼친 부서와 그 소속 직원(동시 소속 포함).
  * 리포트의 모든 탭(연차현황표 엑셀, 회사 현황)이 이 범위로 거른다.
+ * 그 팀장보다 위에 있는 사람(맡은 부서의 상위 부서 중 범위 밖 부서의 팀장)은 뺀다(docs/decisions/2026-10-28-security-review.md M2).
  * <p>근거: 2026-10-23 사용자 요청("팀장도 리포트를 팀 단위로 스코프를 제한해서"), policy-overview 12장, developer-guide 20장.
  */
 @ExtendWith(MockitoExtension.class)
@@ -103,6 +104,58 @@ class ReportScopeServiceTest {
         verify(employeeRepository, never()).findIdsByDepartmentIdIn(any());
     }
 
+    // 보안 점검 2026-10-28 M2: 연구소장이 연구소와 손자 팀(개발1파트)을 함께 맡으면 손자 팀 소속으로 플랫폼실장의 범위에 들어가
+    // 플랫폼실장이 연구소장의 연차를 리포트로 봤다. 맡은 부서의 상위 부서(범위 밖)를 맡은 사람은 빼야 한다.
+    @Test
+    void 중간_팀장의_리포트에는_손자_팀을_함께_맡은_상위_팀장이_빠진다() {
+        // given: 연구소(2) ⊃ 플랫폼실(3) ⊃ 개발1파트(4). 연구소장(20)이 연구소·개발1파트, 플랫폼실장(30)이 플랫폼실을 맡음
+        Department 연구소 = 부서(2L);
+        Department 플랫폼실 = 하위_부서(3L, 연구소);
+        Department 개발1파트 = 하위_부서(4L, 플랫폼실);
+        Employee 연구소장 = 직원(20L, Role.TEAM_LEAD);
+        연구소.assignLead(연구소장);
+        개발1파트.assignLead(연구소장);
+        when(employeeRepository.findById(30L)).thenReturn(Optional.of(직원(30L, Role.TEAM_LEAD)));
+        when(departmentRepository.findByLeadId(30L)).thenReturn(List.of(플랫폼실));
+        when(departmentRepository.findSubtreeIds(3L)).thenReturn(List.of(3L, 4L));
+        // 플랫폼실·개발1파트 소속(동시 소속 포함): 플랫폼실장 30, 개발1파트원 31, 연구소장 20
+        when(employeeRepository.findIdsByDepartmentIdIn(Set.of(3L, 4L))).thenReturn(List.of(30L, 31L, 20L));
+
+        // when: 플랫폼실장의 범위
+        ReportScope scope = service.of(30L);
+
+        // then: 연구소장은 빠지고, 고르면 범위 밖(403)이다. 진짜 팀원은 그대로
+        assertThat(scope.employeeIds()).containsExactlyInAnyOrder(30L, 31L);
+        assertThat(scope.includes(연구소장)).isFalse();
+        assertThat(scope.covers(List.of(), List.of(20L))).as("상위 팀장을 고르면 범위 밖").isFalse();
+        assertThat(scope.departmentIds()).containsExactlyInAnyOrder(3L, 4L);
+    }
+
+    // M2 의 반대쪽: 위에 있는 연구소장의 리포트에는 아래 플랫폼실장이 그대로 들어간다(맡은 손자 팀 때문에 빼지 않는다).
+    @Test
+    void 상위_팀장의_리포트에는_아래_중간_팀장이_그대로_들어간다() {
+        // given: 같은 조직에서 연구소장(20)의 범위, 소속은 연구소장·플랫폼실장(30)·개발1파트원(31)
+        Department 연구소 = 부서(2L);
+        Department 플랫폼실 = 하위_부서(3L, 연구소);
+        Department 개발1파트 = 하위_부서(4L, 플랫폼실);
+        Employee 연구소장 = 직원(20L, Role.TEAM_LEAD);
+        Employee 플랫폼실장 = 직원(30L, Role.TEAM_LEAD);
+        연구소.assignLead(연구소장);
+        개발1파트.assignLead(연구소장);
+        플랫폼실.assignLead(플랫폼실장);
+        when(employeeRepository.findById(20L)).thenReturn(Optional.of(연구소장));
+        when(departmentRepository.findByLeadId(20L)).thenReturn(List.of(연구소, 개발1파트));
+        when(departmentRepository.findSubtreeIds(2L)).thenReturn(List.of(2L, 3L, 4L));
+        when(departmentRepository.findSubtreeIds(4L)).thenReturn(List.of(4L));
+        when(employeeRepository.findIdsByDepartmentIdIn(Set.of(2L, 3L, 4L))).thenReturn(List.of(20L, 30L, 31L));
+
+        // when: 연구소장의 범위
+        ReportScope scope = service.of(20L);
+
+        // then: 플랫폼실장까지 모두 들어간다
+        assertThat(scope.employeeIds()).containsExactlyInAnyOrder(20L, 30L, 31L);
+    }
+
     // 주어진 권한의 직원
     private static Employee 직원(Long id, Role role) {
         Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
@@ -113,7 +166,12 @@ class ReportScopeServiceTest {
 
     // 이름만 있는 최상위 부서
     private static Department 부서(Long id) {
-        Department d = new Department("부서" + id, null, 0);
+        return 하위_부서(id, null);
+    }
+
+    // 상위 부서 아래의 부서
+    private static Department 하위_부서(Long id, Department parent) {
+        Department d = new Department("부서" + id, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }

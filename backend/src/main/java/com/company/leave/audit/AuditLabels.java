@@ -31,6 +31,7 @@ public final class AuditLabels {
         ACTIONS.put("self_approve", "자가 승인");
         ACTIONS.put("force_cancel", "강제 취소");
         ACTIONS.put("register", "강제 등록");
+        ACTIONS.put("self_register", "본인 휴가 강제 등록");
         ACTIONS.put("move", "이동");
         ACTIONS.put("reactivate", "복원");
         ACTIONS.put("password", "비밀번호 변경");

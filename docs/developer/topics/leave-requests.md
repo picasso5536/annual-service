@@ -91,6 +91,7 @@
   - 입사일이 없는 직원은 연차를 깎는 종류에만 건다(달력 연도 기간). DB 에서 `hire_date` 가 NOT NULL 이라 실제로는 생기지 않는다.
 - **왜 맨 앞인가**: 범위를 하루씩 센 뒤에 보면 "~ 9999-12-31" 같은 신청이 거부되기 전에 수억 일을 센다. 그래서 `plan()` 에서 기간 형식 검사 바로 다음, 공휴일 조회·일수 계산보다 먼저 본다.
 - **미리보기 = 실제 신청**: 검사가 `plan()` 안에 있어 미리보기(`eligibility`, `eligibility/batch`)와 신청(단건·묶음)이 같은 문구로 막힌다. 묶음은 걸린 날짜를 앞에 붙인다("10/16: 오늘 이전 날짜는…").
+  - 미리보기는 `plan()` 전에 "지금 잔여"(시작일이 속한 기간)를 센다. 시작일이 신청할 수 있는 마지막 날(다음 기간 끝, `lastBookableDay`)보다 뒤면 오늘 기간으로 센다(`previewBasis`). 예전에는 +999999999년 시작일로 기간을 세다 연도가 넘쳐 `DateTimeException` 500 이 났다(실제 신청은 400, 2026-10-28 보안 점검 L1). 시작일만 준 종류 확인도 같다.
 - **확인 (2026-10-20, 사본 DB)**:
   - 병가 2026-10-21~9999-12-31, ~+999999-12-31 신청: 28~50ms 만에 400, 저장된 신청 수 그대로.
   - 어제·1900-01-02: 미리보기와 신청이 같은 안내로 막힘. 오늘·다음 기간 마지막 날(2027-11-23)은 저장됨, 하루 넘기면 막힘.
@@ -106,6 +107,7 @@
 
 변경 이력:
 - 2026-10-20 SEC-M5: 범위 검사가 하루씩 센 뒤에 있었고, 연차를 깎지 않는 종류는 아예 건너뛰었다. 그래서 병가 "~ 9999-12-31" 이 결재 대기로 저장돼 결재함 경고·공휴일 재계산이 그 기간을 매번 돌았고, "+999999년" 은 거부되기 전에 수억 일을 셌다. 검사를 맨 앞으로 옮기고 모든 종류에 걸었다.
+- 2026-10-28 보안 점검 L1: 미리보기(단건·묶음·시작일만)가 시작일 +999999999년에서 500 이었다. 잔여를 셀 날짜를 신청 가능 범위 안으로 두어(`previewBasis`) 실제 신청과 같은 문구로 막힌다. 테스트 `LeaveRequestServiceDateRangeTest`(고치기 전 코드로 돌리면 3건 `DateTimeException`, 고친 뒤 통과).
 
 ## 11-3. 자동 승인 (팀 설정)
 
@@ -113,7 +115,7 @@
 
 - **설정 위치(V17)**: `departments.auto_approve_requests`·`auto_approve_cancellations`(부서), 기본 `FALSE`. 설정은 부서마다만 있다. 위로 끝까지 팀장이 없는 부서는 설정이 없다(인사관리자가 결재함에서 직접 결재한다).
 - **어느 설정을 따르나**(판단은 한 곳, `LeaveRequestService#autoApprovalOf`):
-  - 스스로 결재할 수밖에 없는 사람(인사관리자·시스템 관리자, 위에 결재할 팀장이 없는 부서장)의 본인 신청은 **설정과 상관없이 늘 자동**이다(신청·취소 모두, 승인자 본인). 수동이면 자기가 신청하고 자기가 결재해야 해서다. 위에 팀장이 있는 부서의 인사관리자도 인사관리자라 여기에 든다.
+  - 스스로 결재할 수밖에 없는 사람(인사관리자·시스템 관리자, 최상위 부서 팀장. 최상위가 아닌 부서의 팀장은 위에 팀장이 없어도 들지 않는다, 11-7장 L8)의 본인 신청은 **설정과 상관없이 늘 자동**이다(신청·취소 모두, 승인자 본인). 수동이면 자기가 신청하고 자기가 결재해야 해서다. 위에 팀장이 있는 부서의 인사관리자도 인사관리자라 여기에 든다.
   - 그 밖은 결재자 찾기와 같은 규칙: 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정, 없으면 자동 승인 없음(인사관리자가 결재함에서 결재).
   - 직속 부서 팀장의 설정이 꺼져 있으면 상위 팀장이 켜 두었어도 결재 대기다. 결재함 범위·결재 권한은 바뀌지 않아 상위 팀장·인사관리자도 지금처럼 결재한다.
   - `leave_requests.auto_approved` 는 "결재자의 마지막 처리가 자동이었는지"(승인·취소 요청 중이면 승인, 취소면 취소)다. 사람이 처리하면 `false` 로 돌아간다.
@@ -141,7 +143,7 @@
   - 사본 DB(2026-10-20, 팀장 없는 부서 설정을 빼기 전): 켜는 순간 개발팀 결재 대기 5건 승인·취소 요청 2건 확정, 새 신청 즉시 승인, 본인 취소 즉시 확정, 최상위 팀장 자가 자동 승인, 팀장 해제로 꺼짐·로그, 화면(팀 메뉴·설정·나갈 때 확인·자동 승인 표시).
 
 알고 둔 한계:
-- **인사관리자·최상위 팀장의 본인 휴가는 아무도 보지 않고 확정된다.** 2026-10-21 사용자 결정으로 받아들인 위험이다. 남는 흔적은 이벤트 로그의 "자동 승인(본인 결재)" 뿐이라, 확인하려면 이벤트 로그를 따로 봐야 한다. 인사관리자가 본인 휴가를 강제 등록하는 것도 그대로 둔다(BUG-L1, 2026-10-21 사용자 결정).
+- **인사관리자·최상위 팀장의 본인 휴가는 아무도 보지 않고 확정된다.** 2026-10-21 사용자 결정으로 받아들인 위험이다. 남는 흔적은 이벤트 로그의 "자동 승인(본인 결재)" 뿐이라, 확인하려면 이벤트 로그를 따로 봐야 한다. 인사관리자가 본인 휴가를 강제 등록하는 것도 그대로 둔다(BUG-L1, 2026-10-21 사용자 결정). 다만 2026-10-28 보안 점검 L7 로 이벤트 로그에 "본인 휴가 강제 등록"(`self_register`, 대상 휴가 신청 번호)을 평소의 "강제 등록" 기록과 따로 남긴다(포상 `self_grant` 와 같은 방식, `LeaveRequestService.register`).
 - 날짜 판단(지난 결재 대기 자동 취소, 시작한 휴가의 취소 요청 남김)은 `LocalDate.now()` 를 쓴다. 기간 계산의 `Clock` 과 다르다(11-2장 한계).
 - 예전 본인 설정 열(`employees.self_auto_approve_*`)은 엔티티에서 뺐지만 지우지 않았다(15장).
 
@@ -151,6 +153,7 @@
 - 2026-10-20: 자동 승인을 만들었다(V17). 처음에는 "내 연차 자동 승인" 본인 설정(`employees.self_auto_approve_*`)이 있었으나 같은 날 없앴다.
 - 2026-10-20: 팀장이 없는 부서의 설정을 없앴다(인사관리자가 직접 결재).
 - 2026-10-21: 스스로 결재할 수밖에 없는 사람의 본인 신청·취소를 설정과 상관없이 늘 자동으로 했다. 남아 있던 본인 결재 대기는 기동 때 한 번 처리한다. 팀 설정 화면의 "내 연차는 … 자동 승인됩니다" 안내는 사용자 요청으로 없앴다.
+- 2026-10-28 보안 점검 L8: 본인 결재를 최상위 부서 팀장으로 좁혔다. 최상위 팀장 공석·휴직 때 그 아래 팀장은 `NONE`(인사관리자 결재).
 
 ## 11-4. 연속 사용 한도와 병가 남은 연차
 
@@ -229,17 +232,23 @@
 
 - **결재할 수 있는 사람**(`canApprove`, 승인·반려·취소 요청 승인·반려 공통):
   - 인사관리자·시스템 관리자: 모든 신청(본인 신청 포함).
-  - 팀장: 맡은 부서(하위 부서 포함) 소속 직원의 신청(`isInChargeOf` = 신청자가 그 부서들 중 하나에 소속, 동시 소속 포함). 여러 팀을 맡으면 모두.
+  - 팀장: 맡은 부서(하위 부서 포함) 소속 직원의 신청(`LeadScope.covers` = 신청자가 그 부서들 중 하나에 소속, 동시 소속 포함, 단 그 팀장보다 위에 있는 사람은 뺀다. 11-10장). 여러 팀을 맡으면 모두.
   - 본인 신청: 자가 승인할 수 있는 사람만(아래).
 - **결재 팀장 찾기**(`leadApproverOf`): 신청자의 대표 소속 부서부터 `selfAndAncestors` 로 위로 가며, 그 부서의 팀장이 재직 중이고 관리 전용 계정이 아니며 신청자 본인이 아니면 그 사람. 팀장 본인의 신청은 자기 부서를 건너뛰어 상위 팀장이 된다. 끝까지 없으면 없음(`null`). 부서 고리가 있어도 멈춘다(17장).
 - **팀장이 없을 때**: 결재 팀장이 없는 사원의 신청은 인사관리자가 결재함에서 결재한다. 알림은 재직 인사관리자 전원에게 간다(`approversToNotify`). 결재 팀장이 있으면 그 팀장에게만 간다.
-- **자가 승인**(`canSelfApprove`): 인사관리자·시스템 관리자, 또는 부서를 맡고 있으면서 위에 결재할 팀장이 없는 사람(최상위 부서 팀장). 이 사람들의 본인 신청은 설정과 상관없이 자동 승인되고(11-3장) 결재 요청 알림을 아무에게도 보내지 않는다.
+- **자가 승인**(`canSelfApprove`): 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, `getParent() == null`)를 맡은 팀장. 이 사람들의 본인 신청은 설정과 상관없이 자동 승인되고(11-3장) 결재 요청 알림을 아무에게도 보내지 않는다.
+  - 최상위가 아닌 부서의 팀장은 위로 끝까지 결재 팀장이 없어도(최상위 팀장 공석·휴직·관리 전용 계정) 자가 승인하지 않는다(2026-10-28 보안 점검 L8, 사용자 결정). 같은 처지의 사원과 같이 `AutoApproval.NONE` 이고, 결재 경로 `HR`, 결재 요청 알림은 재직 인사관리자 전원(`approversToNotify`), 본인 취소는 취소 요청으로 남는다. 예전에는 "팀장이고 `leadApproverOf == null`"이라 최상위 팀장 자리가 비면 그 아래 팀장 전원이 본인 휴가를 늘 자동 승인했다.
+  - 중간 부서 팀장만 비면 바뀌지 않는다: `leadApproverOf` 가 위로 올라가 처음 만나는 재직 팀장(최상위 팀장)을 찾는다.
 - **신청 화면 안내**(`GET /api/leave-requests/approval-route`): `LEAD`(팀장 이름), `SELF`, `HR` 중 하나를 보여 준다.
 - **팀장이 바뀌면**: 결재자를 저장하지 않으므로 결재 대기 건은 그대로 새 팀장 결재함에 보인다(19장). 담당 팀장 참조 메일(`informedLead`)도 처리하는 시점의 팀장이다.
-- **다른 직원 데이터 조회**(`assertCanViewEmployeeData`): 본인, 인사관리자 이상, 담당 팀장(하위 부서 포함)만. 그 외 403.
-- 테스트: `LeaveRequestServiceApprovalTest`, `LeaveRequestServiceAutoApprovalTest`, `LeaveRequestControllerSecurityTest`
+- **다른 직원 데이터 조회**(`assertCanViewEmployeeData`): 본인, 인사관리자 이상, 담당 팀장(하위 부서 포함, 11-10장 범위)만. 그 외 403.
+- 테스트: `LeaveRequestServiceApprovalTest`, `LeaveRequestServiceAutoApprovalTest`, `LeaveRequestServiceLeadScopeTest`, `LeaveRequestControllerSecurityTest`
 
-관련 코드: `leave/LeaveRequestService`(`canApprove`, `leadApproverOf`, `approversToNotify`), `department/domain/Department`, `employee/domain/Employee`
+관련 코드: `leave/LeaveRequestService`(`canApprove`, `canSelfApprove`, `leadApproverOf`, `approversToNotify`), `department/domain/Department`, `employee/domain/Employee`
+
+변경 이력:
+- 2026-10-28 보안 점검 L8: 자가 승인을 "위에 결재 팀장이 없는 팀장"에서 "최상위 부서 팀장"으로 좁혔다.
+- 2026-10-28 보안 점검 M2: 팀장 담당 판단을 `isInChargeOf`(소속만 봄)에서 `LeadScope`(위 팀장 제외)로 바꿨다(11-10장).
 
 ## 11-8. 병가·공가 규칙과 연차 사용 금지 기간
 
@@ -290,6 +299,20 @@
 - 테스트: `LeaveTypeControllerAccessTest`, `LeaveTypeDeductionModeTest`(병가 종일만 "병가는_반차나_시간차로…"), `LeaveRequestServiceSickAndPartialTest`, `LeaveRequestServiceApprovalTest`(숨김 종류)
 
 관련 코드: `leave/domain/LeaveType`, `leave/LeaveTypeService`, `leave/dto/LeaveTypeDtos`, `config/init/LeaveDataInitializer`, `features/policy/PolicyPage.tsx`(휴가 종류 탭)
+
+## 11-10. 팀장 담당 범위 (위 팀장 빼기)
+
+**팀장 담당 범위 = 맡은 부서마다 하위 부서까지 펼친 부서에 소속(동시 소속 포함)된 사람에서, 그 팀장보다 위에 있는 사람을 뺀 범위를 한 곳(`employee/LeadScope`)에서 정하는 방식이다.** (2026-10-28 보안 점검 M2)
+
+- **위에 있는 사람**(`superiorIds`): 맡은 부서마다 `selfAndAncestors()` 로 상위 부서를 올라가며, **범위(맡은 부서 하위 포함) 밖**의 상위 부서를 맡은 팀장. 본인은 넣지 않는다. 고리가 있어도 멈춘다(17장).
+  - 왜: 팀장은 맡은 부서 모두에 소속된다(`Employee.getMemberDepartments`). 연구소장 S 가 연구소와 손자 팀(연구소 › 플랫폼실 › 개발1파트)을 함께 맡으면 S 는 개발1파트 소속이라, 소속만 보던 `isInChargeOf` 로는 플랫폼실장 L 의 범위에 S 가 들어가 L 이 S 의 휴가를 승인·반려(취소 요청 포함)하고 잔액·상세·리포트를 봤다.
+  - "범위 밖"만 빼는 이유: S 의 범위에서는 개발1파트의 상위인 플랫폼실이 연구소 하위(범위 안)라 L 을 빼지 않는다. 그래야 S 가 L 을 결재하는 정상 줄기가 그대로다.
+- **같은 판단을 쓰는 곳**: 결재 권한(`canApprove` → 승인·반려·취소 승인·반려), 결재함(`approvalQueue` 의 조회 대상 직원), 휴가 목록 검색(`LeaveRequestSearch` 에 뺄 직원 조건), 잔액·상세(`assertCanViewEmployeeData`), 동료에게 종류 숨기기(`leaveTypeVisibility`, 캘린더·대시보드·팀원 현황), 팀원 현황(`TeamService.readMembers`), 사용자 단건·목록(`EmployeeService.get`·`search`, `EmployeeSearchCondition.excludedEmployeeIds` → `e.id not in`), 리포트(`ReportScopeService`, 21장).
+- **바꾸지 않은 것**: 결재 팀장 찾기(`leadApproverOf`, 대표 소속에서 위로)와 동시 소속 표시(여러 팀 목록에 보이는 것). 캘린더의 부서 일정 범위(`CalendarService.ledDeptIds`)는 직원 데이터가 아니라 부서 일정이라 그대로다.
+- **값**: `LeadScope(leadId, departmentIds, superiorIds)`, `covers(employee)` = 위 사람이 아니고 `belongsToAny(departmentIds)`, `filter(ids)` = 위 사람 제거. 맡은 부서가 없으면 빈 범위(아무도 안 맡음).
+- 테스트: `LeadScopeTest`, `LeaveRequestServiceLeadScopeTest`(승인·반려·취소 결재·잔액·결재함·종류 가림·정상 줄기), `TeamServiceTest`, `EmployeeServiceLeadScopeTest`, `ReportScopeServiceTest`
+
+관련 코드: `employee/LeadScope`, `leave/LeaveRequestService`(`leadScope`), `leave/LeaveRequestSearch`, `team/TeamService`, `employee/EmployeeService`(`currentScope`), `employee/repository/EmployeeRepositoryImpl`, `report/ReportScopeService`
 
 ## 20. 반차·시간차 시각
 

@@ -55,7 +55,7 @@
 
 **리포트 범위 = 요청한 사람으로 서버가 범위(`ReportScope`)를 정하고, 리포트의 모든 숫자와 엑셀 줄을 그 범위의 직원으로 거르는 방식이다.** (2026-10-23 사용자 요청)
 
-- **범위 정하기**(`ReportScopeService.of`): 인사관리자 이상(`hasRole(HR_ADMIN)`, 팀장을 겸해도)은 전체(`ReportScope.ALL`). 그 밖(팀장)은 맡은 부서(`DepartmentRepository.findByLeadId`)마다 `findSubtreeIds` 로 하위까지 펼친 부서와, 그 부서들 소속 직원(`EmployeeRepository.findIdsByDepartmentIdIn`, 팀장 줄의 동시 소속 포함, 퇴사자 포함)이다. 사용자 관리의 팀장 조회 범위(`EmployeeService`)와 같은 규칙이다. 맡은 부서가 없으면 빈 범위(아무도 안 보임)이고, 빈 범위를 전체로 읽지 않는다.
+- **범위 정하기**(`ReportScopeService.of`): 인사관리자 이상(`hasRole(HR_ADMIN)`, 팀장을 겸해도)은 전체(`ReportScope.ALL`). 그 밖(팀장)은 맡은 부서(`DepartmentRepository.findByLeadId`)마다 `findSubtreeIds` 로 하위까지 펼친 부서와, 그 부서들 소속 직원(`EmployeeRepository.findIdsByDepartmentIdIn`, 팀장 줄의 동시 소속 포함, 퇴사자 포함)이다. 사용자 관리의 팀장 조회 범위(`EmployeeService`)와 같은 규칙이다. 그 팀장보다 위에 있는 사람(손자 팀을 함께 맡아 소속된 상위 팀장)은 직원에서 뺀다(`LeadScope`, 11-10장, 2026-10-28 보안 점검 M2). 부서 목록은 그대로라 화면 부서 트리는 바뀌지 않고, 그 사람을 고르면 범위 밖 403 이다. 맡은 부서가 없으면 빈 범위(아무도 안 보임)이고, 빈 범위를 전체로 읽지 않는다.
 - **API 권한**: `ReportController`(`/api/reports/**`)와 회사 현황 두 API(`GET /api/dashboard/admin`, `/admin/employees`)를 `TEAM_LEAD` 에도 연다. 범위는 컨트롤러가 `SecurityUtils.currentEmployeeId()` 로 구해 서비스에 넘기므로 요청 값으로 넓힐 수 없다. 사원은 403.
 - **엑셀**(`LeaveReportService.exportUsage(..., scope)`): 팀장도 맡은 범위로 내려받는다(2026-10-27 사용자 결정: 회사 확인 질문이었고 지금대로 둠). 고른 부서·사용자(`selection`)와 범위를 함께 건다. 직원 시트와 경조사·공가·병가 표도 같은 조건이다. 아무것도 고르지 않으면 범위 전체. 엑셀 모양은 24장.
   - **범위 밖 id 는 403**(`FORBIDDEN`, "맡은 팀(하위 부서 포함) 밖의 부서나 사용자는 리포트에 넣을 수 없습니다."): 조용히 빼면 고른 것이 모두 빠질 때 "고른 것 없음"이 되어 범위 전체가 나간다. 엑셀 재료를 읽기 전에 막는다. 감사 로그(내려받기 기록)는 지금처럼 남는다.

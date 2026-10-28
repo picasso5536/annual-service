@@ -5,6 +5,7 @@ import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
+import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveBalanceService;
@@ -205,7 +206,7 @@ public class TeamService {
                         d.isAutoApproveCancellations(), waiting(d, AutoApprovalKind.REQUESTS),
                         waiting(d, AutoApprovalKind.CANCELLATIONS)))
                 .toList();
-        // 인사관리자·위에 결재할 팀장이 없는 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
+        // 인사관리자·최상위 부서 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
         return new TeamDtos.Settings(departments, leaveRequestService.ownLeaveAutoApproved(callerId));
     }
 
@@ -225,7 +226,8 @@ public class TeamService {
         Set<Long> deptIds = new HashSet<>();
         // 맡은 부서마다 그 하위 부서: 여러 팀을 맡은 팀장이 팀마다 따로 보도록 사람마다 어느 팀에 드는지 알려 준다
         Map<Long, Set<Long>> subtreeByTeam = new java.util.LinkedHashMap<>();
-        for (Department d : ledDepartments(callerId)) {
+        List<Department> led = ledDepartments(callerId);
+        for (Department d : led) {
             Set<Long> subtree = new HashSet<>(departmentRepository.findSubtreeIds(d.getId()));
             subtreeByTeam.put(d.getId(), subtree);
             deptIds.addAll(subtree);
@@ -233,7 +235,9 @@ public class TeamService {
         if (deptIds.isEmpty()) {
             return List.of();
         }
-        List<Employee> members = employeeRepository.findAllById(employeeService.employeeIdsInDepartments(deptIds))
+        // 이 팀장보다 위에 있는 사람(맡은 손자 팀에도 소속된 상위 팀장)은 팀원이 아니다(LeadScope, 점검 2026-10-28 M2)
+        LeadScope scope = LeadScope.of(callerId, led, subtreeByTeam::get);
+        List<Employee> members = employeeRepository.findAllById(scope.filter(employeeService.employeeIdsInDepartments(deptIds)))
                 .stream()
                 .filter(e -> e.isActive() && !e.isSystemAccount() && !e.getId().equals(callerId))
                 .sorted(Comparator.comparing((Employee e) -> e.getDepartment() != null ? e.getDepartment().getName() : "")

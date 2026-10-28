@@ -67,7 +67,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 기산일(다음 입사 기념일)을 오늘부터 한 달 넘게 뒤의 월요일로 잡는다(입사 3년차).
  *
  * <p>규칙 근거: docs/policy/policy-overview.md 5장 "신청 가능 범위", docs/decisions/2026-10-20-leave-date-range.md,
- * 보안 점검 M5(docs/decisions/2026-10-14-security-review.md, 1cdcd77). 여기의 병가·경조사는 연차를 깎지 않는 종류일 뿐이고
+ * 보안 점검 M5(docs/decisions/2026-10-14-security-review.md, 1cdcd77), 미리보기의 먼 날짜 500(docs/decisions/2026-10-28-security-review.md
+ * L1). 여기의 병가·경조사는 연차를 깎지 않는 종류일 뿐이고
  * 병가의 연차 소진 조건은 걸지 않았다(날짜 범위만 본다).
  */
 @ExtendWith(MockitoExtension.class)
@@ -231,6 +232,53 @@ class LeaveRequestServiceDateRangeTest {
             // then: 일수 계산과 공휴일 조회를 한 번도 하지 않았다
             verify(workdays, never()).computeLeaveDays(any(LocalDate.class), any(LocalDate.class), any(DayPortion.class), any(), any());
             verify(holidayRepository, never()).findByDateBetweenOrderByDateAsc(any(), any());
+        }
+
+        // 보안 점검 2026-10-28 L1: 미리보기가 날짜 범위 검사 전에 시작일의 연차 기간·잔여를 세서, 시작일이 +999999999년이면
+        // 연도가 넘쳐 500 이 났다(실제 신청은 400). 미리보기도 실제 신청과 같은 "허용 안 됨 + 같은 문구"여야 한다.
+        @Test
+        @DisplayName("시작일이 +999999999년이어도 미리보기는 500 없이 실제 신청과 같은 문구로 막는다")
+        void 시작일이_아주_먼_미래여도_미리보기는_실제_신청과_같은_문구로_막는다() {
+            // given: 날짜가 가질 수 있는 가장 먼 날(+999999999-12-31)
+            LocalDate 끝날 = LocalDate.MAX;
+
+            // when & then: 연차·병가 모두 미리보기와 실제 신청이 같은 "다음 연차 기간이 끝나는 ...까지" 문구로 거부
+            assertThat(거부_문구(연차_ID, 끝날, 끝날))
+                    .isEqualTo("연차는 다음 연차 기간이 끝나는 " + 다음_기간_끝 + "까지 신청할 수 있습니다.");
+            assertThat(거부_문구(병가_ID, 끝날, 끝날))
+                    .isEqualTo("휴가는 다음 연차 기간이 끝나는 " + 다음_기간_끝 + "까지 신청할 수 있습니다.");
+        }
+
+        // L1 의 묶음 미리보기 쪽: 묶음도 날짜마다 기간 잔여를 먼저 세던 곳이라 같은 500 이 났다.
+        @Test
+        @DisplayName("묶음 미리보기에 +999999999년 날짜가 있어도 500 없이 묶음 신청과 같은 문구로 막는다")
+        void 묶음_미리보기에_아주_먼_날짜가_있어도_묶음_신청과_같은_문구로_막는다() {
+            // given: 일주일 뒤 평일 하나와 +999999999-12-31 하나를 한 묶음으로
+            LocalDate 다음_평일 = 평일_후(오늘.plusDays(7));
+            List<DateSpan> spans = List.of(new DateSpan(다음_평일, 다음_평일), new DateSpan(LocalDate.MAX, LocalDate.MAX));
+
+            // when: 묶음 미리보기와 묶음 신청
+            LeaveRequestDtos.ManyEligibility preview = service.eligibilityMany(10L, 연차_ID, spans, null, null, null);
+            BusinessException real = catchThrowableOfType(BusinessException.class, () -> service.createMany(10L,
+                    new LeaveRequestDtos.CreateMany(연차_ID, spans, "사유", null, null, null)));
+
+            // then: 둘 다 먼 날짜를 앞에 붙인 같은 문구로 막힌다
+            assertThat(preview.allowed()).isFalse();
+            assertThat(real).isNotNull();
+            assertThat(preview.reason()).isEqualTo(real.getMessage())
+                    .contains("다음 연차 기간이 끝나는 " + 다음_기간_끝);
+        }
+
+        // L1 의 종류 단위 확인(종료일 없이 시작일만): 이 경로도 시작일로 기간 잔여를 세서 500 이 났다. 신청할 수 없는 먼 날이면
+        // 기간을 셀 수 없으므로 오늘 기간의 잔여를 보여 준다(종류 조건 판단은 그대로).
+        @Test
+        @DisplayName("시작일만 준 종류 확인에 +999999999년을 줘도 500 없이 오늘 기간 잔여를 보여 준다")
+        void 시작일만_준_확인에_아주_먼_날짜를_줘도_오늘_기간_잔여를_보여준다() {
+            // when: 시작일만 +999999999-12-31 로 연차 종류 확인
+            LeaveRequestDtos.Eligibility e = service.eligibility(10L, 연차_ID, LocalDate.MAX);
+
+            // then: 예외 없이 오늘 기간(부여 15일)의 잔여
+            assertThat(e.remainingDays()).isEqualByComparingTo("15");
         }
     }
 
