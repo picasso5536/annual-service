@@ -36,6 +36,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -470,13 +471,14 @@ class LeaveReportServiceTest {
         // then: 요약 줄: 연차 16, 추가일 빈칸, 전체 16, 사용 1.5, 잔여 14.5, 사용률 1.5/16, 경조사 0, 공가 0, 병가 2
         assertThat(칸들(sheet.getRow(8)).subList(B, B + 9)).containsExactly(
                 "16.0", "", "16.0", "1.5", "14.5", "0.09375", "0.0", "0.0", "2.0");
-        assertThat(sheet.getRow(8).getCell(B + 3).getCellFormula()).isEqualTo("SUM(F13:F14)");
+        assertThat(sheet.getRow(8).getCell(B + 3).getCellFormula()).isEqualTo("SUM(G13:G14)");
     }
 
     // 개인 시트 연차 사용 내역은 날마다 한 줄. 반차·시간차는 날짜 서식에 표시를 붙이고, 기준일 뒤(예정)는 파란 굵게.
+    // 시간구분(2026-10-28 사용자 결정)은 구분 바로 옆: 반차는 오전·오후, 시간차는 신청한 시각.
     @Test
-    void 개인_시트_연차_사용_내역은_날마다_요일_구분_차감일수_신청일_승인일_사유를_쓰고_예정은_파란_글씨다() throws IOException {
-        // given: 올해 기간, 어제 오전 반차(사유 병원), 내일 시간차 3시간
+    void 개인_시트_연차_사용_내역은_날마다_요일_구분_시간구분_차감일수_신청일_승인일_사유를_쓰고_예정은_파란_글씨다() throws IOException {
+        // given: 올해 기간, 어제 오전 반차(사유 병원), 내일 10시부터 시간차 3시간
         Employee 김하늘 = employee(1L, "김하늘", null);
         LeavePeriodCalculator.Period period = new LeavePeriodCalculator.Period(TODAY.getYear(),
                 TODAY.minusMonths(6), TODAY.plusMonths(6));
@@ -489,6 +491,7 @@ class LeaveReportServiceTest {
         ReflectionTestUtils.setField(어제, "createdAt", Instant.parse("2024-01-01T01:00:00Z"));
         어제.approve(null, Instant.parse("2024-01-02T01:00:00Z"));
         LeaveRequest 내일 = request(김하늘, 시간차, TODAY.plusDays(1), TODAY.plusDays(1), "0.375", "0.375");
+        내일.markTime(LocalTime.of(10, 0), LocalTime.of(13, 0));
         승인(어제, 내일);
 
         // when: 올해 보고서
@@ -496,25 +499,26 @@ class LeaveReportServiceTest {
 
         // then: 제목 "(2건)", 머리줄, 두 줄(사용일은 날짜 값에 "(반차)"·"(3h)"를 붙인 서식)
         assertThat(칸(sheet, 10, B)).isEqualTo("연차 사용 내역  (2건)");
-        assertThat(칸들(sheet.getRow(11)).subList(B, B + 8))
-                .containsExactly("No", "사용일", "요일", "구분", "차감일수", "신청일", "승인일", "사유");
+        assertThat(칸들(sheet.getRow(11)).subList(B, B + 9))
+                .containsExactly("No", "사용일", "요일", "구분", "시간구분", "차감일수", "신청일", "승인일", "사유");
         assertThat(sheet.getRow(12).getCell(B + 1).getLocalDateTimeCellValue().toLocalDate())
                 .isEqualTo(TODAY.minusDays(1));
-        assertThat(칸들(sheet.getRow(12)).subList(B + 2, B + 8)).containsExactly(
-                요일(TODAY.minusDays(1)), "반차", "0.5", "2024-01-01", "2024-01-02", "병원");
-        assertThat(칸들(sheet.getRow(13)).subList(B + 2, B + 5)).containsExactly(요일(TODAY.plusDays(1)), "시간차", "0.375");
+        assertThat(칸들(sheet.getRow(12)).subList(B + 2, B + 9)).containsExactly(
+                요일(TODAY.minusDays(1)), "반차", "오전", "0.5", "2024-01-01", "2024-01-02", "병원");
+        assertThat(칸들(sheet.getRow(13)).subList(B + 2, B + 6))
+                .containsExactly(요일(TODAY.plusDays(1)), "시간차", "10:00 ~ 13:00", "0.375");
         assertThat(sheet.getRow(12).getCell(B + 1).getCellStyle().getDataFormatString()).isEqualTo("yyyy\\-mm\\-dd\"(반차)\"");
         assertThat(sheet.getRow(13).getCell(B + 1).getCellStyle().getDataFormatString()).isEqualTo("yyyy\\-mm\\-dd\"(3h)\"");
         // then: 어제는 보통 글씨, 내일(예정)은 파란 굵은 글씨
         assertThat(글꼴(sheet, 12, B + 1).getBold()).isFalse();
         assertThat(글꼴(sheet, 13, B + 1).getBold()).isTrue();
         assertThat(글꼴(sheet, 13, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
-        // then: 사유는 I~K 를 합친다
-        assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(12, 12, B + 7, B + 9));
+        // then: 사유는 J~K 를 합친다(시간구분 칸만큼 한 칸 줄어 표 너비는 그대로)
+        assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(12, 12, B + 8, B + 9));
     }
 
     // 2026-10-28 사용자 요청: 연차 사용 내역 "구분"은 연차·반차·시간차 셋만 쓴다. 예전에는 "종일", "오전반차",
-    // "시간차(3h)"였다. 시간 수는 옆 사용일·차감일수 칸에 있고, 오전·오후·시각은 다른 칸으로 정할 일이라 여기에 섞지 않는다.
+    // "시간차(3h)"였다. 시간 수는 옆 사용일·차감일수 칸에 있고, 오전·오후·시각은 "시간구분" 칸에 따로 쓴다.
     @Test
     void 연차_사용_내역_구분은_연차_반차_시간차_셋뿐이다() {
         // given: 같은 날의 종일·반차·시간차(3시간) 사용일
@@ -526,6 +530,32 @@ class LeaveReportServiceTest {
                 .isEqualTo("반차");
         assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 3, new BigDecimal("0.375"), null).kind())
                 .isEqualTo("시간차");
+    }
+
+    // 2026-10-28 사용자 결정 "시간구분": 종일 / 오전 / 오후 / "12:00 ~ 13:00". 시각을 저장하기 전(V21 전)의 시간차와
+    // 오전·오후를 알 수 없는 반차도 빈칸이나 오류 없이 무언가 보여야 한다.
+    @Test
+    void 연차_사용_내역_시간구분은_종일_오전_오후_시간차_시각이고_시각이_없으면_시간_수다() {
+        // given: 종일 연차, 오후 반차 종류, 12시~13시 시간차, 시각 없는 예전 시간차 2시간, 오전·오후 없는 반차
+        Employee 김하늘 = employee(1L, "김하늘", null);
+        LocalDate day = LocalDate.of(2026, 8, 20);
+        LeaveType 오후반차 = type("HALF_PM", DayPortion.HALF, "0.5", AnnualDeductionMode.DEDUCT);
+        LeaveRequest 점심 = request(김하늘, 시간차, day, day, "0.125", "0.125");
+        점심.markTime(LocalTime.of(12, 0), LocalTime.of(13, 0));
+        LeaveRequest 예전 = request(김하늘, 시간차, day, day, "0.25", "0.25");
+        LeaveRequest 모름 = request(김하늘, 연차, day, day, "0.5", "0.5");
+
+        // when & then: 종일, 오후, 시각 범위, "2시간", "-"
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.FULL, 0, BigDecimal.ONE,
+                request(김하늘, 연차, day, day, "1", "1")).timeKind()).isEqualTo("종일");
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HALF, 0, new BigDecimal("0.5"),
+                request(김하늘, 오후반차, day, day, "0.5", "0.5")).timeKind()).isEqualTo("오후");
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 1, new BigDecimal("0.125"), 점심).timeKind())
+                .isEqualTo("12:00 ~ 13:00");
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 2, new BigDecimal("0.25"), 예전).timeKind())
+                .isEqualTo("2시간");
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HALF, 0, new BigDecimal("0.5"), 모름).timeKind())
+                .isEqualTo("-");
     }
 
     // 양식의 "구분": 기간 시작일에 근속 1년이 안 되면 월 단위로 생기는 연차, 아니면 근속 연차의 정기 부여.

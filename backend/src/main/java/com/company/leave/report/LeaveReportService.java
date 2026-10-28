@@ -151,6 +151,7 @@ public class LeaveReportService {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter PERIOD_FORMAT = DateTimeFormatter.ofPattern("yyyy.MM.dd");
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
     private static final String PATH_SEPARATOR = " > ";
 
     private final LeaveBalanceService balanceService;
@@ -181,15 +182,26 @@ public class LeaveReportService {
             };
         }
 
-        /**
-         * 개인 시트 "구분": 연차 · 반차 · 시간차 셋뿐(2026-10-28 사용자 요청). 시간 수는 사용일·차감일수 칸에 이미 있고,
-         * 오전·오후·시각은 따로 칸을 둘지 정하는 중이다.
-         */
+        /** 개인 시트 "구분": 연차 · 반차 · 시간차 셋뿐(2026-10-28 사용자 요청). 오전·오후·시각은 "시간구분" 칸에 쓴다. */
         String kind() {
             return switch (portion) {
                 case FULL -> "연차";
                 case HALF -> "반차";
                 case HOURLY -> "시간차";
+            };
+        }
+
+        /**
+         * 개인 시트 "시간구분"(2026-10-28 사용자 결정): 종일, 반차는 오전·오후, 시간차는 "10:00 ~ 12:00".
+         * 시각이 없는 예전 시간차(V21 전)는 "2시간", 오전·오후를 알 수 없는 반차는 "-".
+         */
+        String timeKind() {
+            return switch (portion) {
+                case FULL -> "종일";
+                case HALF -> request.halfSide() == null ? "-" : request.halfSide().label();
+                case HOURLY -> request.getStartTime() == null || request.getEndTime() == null
+                        ? hours + "시간"
+                        : request.getStartTime().format(TIME_FORMAT) + " ~ " + request.getEndTime().format(TIME_FORMAT);
             };
         }
     }
@@ -621,7 +633,7 @@ public class LeaveReportService {
         }
         styled(sum.createCell(B + 2), s.daysBold(false, false)).setCellFormula("B9+C9");
         styled(sum.createCell(B + 3), s.daysBold(false, false))
-                .setCellFormula("SUM(F" + (usedFirst + 1) + ":F" + (usedLast + 1) + ")");
+                .setCellFormula("SUM(G" + (usedFirst + 1) + ":G" + (usedLast + 1) + ")");
         styled(sum.createCell(B + 4), s.daysBlue(false, false)).setCellFormula("D9-E9" + signed(p.adjustment()));
         styled(sum.createCell(B + 5), s.rate).setCellFormula("IF(D9=0,0,E9/D9)");
         styled(sum.createCell(B + 6), s.dayCount).setCellFormula(ruleSum(condolenceTop, condolenceLast));
@@ -631,14 +643,14 @@ public class LeaveReportService {
         styled(row(sheet, usedTop, 17.15).createCell(B), s.section)
                 .setCellValue("연차 사용 내역  (" + p.days().size() + "건)");
         Row usedHeader = row(sheet, usedTop + 1, 19.5);
-        String[] usedLabels = {"No", "사용일", "요일", "구분", "차감일수", "신청일", "승인일", "사유", "", ""};
+        String[] usedLabels = {"No", "사용일", "요일", "구분", "시간구분", "차감일수", "신청일", "승인일", "사유", ""};
         for (int i = 0; i < usedLabels.length; i++) {
             styled(usedHeader.createCell(B + i), s.header).setCellValue(usedLabels[i]);
         }
-        sheet.addMergedRegion(new CellRangeAddress(usedTop + 1, usedTop + 1, B + 7, B + 9));
+        sheet.addMergedRegion(new CellRangeAddress(usedTop + 1, usedTop + 1, B + 8, B + 9));
         if (p.days().isEmpty()) {
             noneRow(sheet, s, usedFirst, 10);
-            sheet.addMergedRegion(new CellRangeAddress(usedFirst, usedFirst, B + 7, B + 9));
+            sheet.addMergedRegion(new CellRangeAddress(usedFirst, usedFirst, B + 8, B + 9));
         }
         for (int n = 0; n < p.days().size(); n++) {
             UsedDay d = p.days().get(n);
@@ -649,13 +661,13 @@ public class LeaveReportService {
             styled(row.createCell(B + 1), s.usedDate(band, d.date().isAfter(asOf), d.mark())).setCellValue(d.date());
             styled(row.createCell(B + 2), s.plain(band)).setCellValue(weekday(d.date()));
             styled(row.createCell(B + 3), s.plain(band)).setCellValue(d.kind());
-            styled(row.createCell(B + 4), s.days(band, false)).setCellValue(d.days().doubleValue());
-            dateCell(styled(row.createCell(B + 5), s.date(band, false)), d.request().getCreatedAt());
-            dateCell(styled(row.createCell(B + 6), s.date(band, false)), d.request().getApprovedAt());
-            styled(row.createCell(B + 7), s.plain(band)).setCellValue(orDash(d.request().getReason()));
-            styled(row.createCell(B + 8), s.plain(band));
+            styled(row.createCell(B + 4), s.plain(band)).setCellValue(d.timeKind());
+            styled(row.createCell(B + 5), s.days(band, false)).setCellValue(d.days().doubleValue());
+            dateCell(styled(row.createCell(B + 6), s.date(band, false)), d.request().getCreatedAt());
+            dateCell(styled(row.createCell(B + 7), s.date(band, false)), d.request().getApprovedAt());
+            styled(row.createCell(B + 8), s.plain(band)).setCellValue(orDash(d.request().getReason()));
             styled(row.createCell(B + 9), s.plain(band));
-            sheet.addMergedRegion(new CellRangeAddress(r, r, B + 7, B + 9));
+            sheet.addMergedRegion(new CellRangeAddress(r, r, B + 8, B + 9));
         }
 
         personalRuleTable(sheet, s, condolenceTop, CONDOLENCE_TITLE, p.condolences(), true);
