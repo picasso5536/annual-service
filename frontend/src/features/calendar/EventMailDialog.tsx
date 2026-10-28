@@ -249,27 +249,28 @@ export default function EventMailDialog({
                   disabled={readOnly || !startTime}
                   label="끝 시각(선택)"
                 />
-                {startTime && !readOnly && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setStartTime("");
-                      setEndTime("");
-                    }}
-                  >
-                    종일로
-                  </Button>
-                )}
+                {/* 늘 보이는 버튼(2026-10-28 사용자 요청: 글씨 같아 안 보였다). 시각이 비면 눌린 모양 = 지금 하루 종일 */}
+                <Button
+                  type="button"
+                  variant={start ? "outline" : "default"}
+                  size="sm"
+                  aria-pressed={!start}
+                  disabled={readOnly}
+                  onClick={() => {
+                    setStartTime("");
+                    setEndTime("");
+                  }}
+                >
+                  하루 종일
+                </Button>
               </div>
               {timeError ? (
                 <p className="text-xs text-destructive">{timeError}</p>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   {start
-                    ? "끝 시각은 비워도 됩니다. 여러 날 일정이면 시작일의 시작 시각, 종료일의 끝 시각입니다."
-                    : "시각을 고르지 않으면 종일 일정입니다."}
+                    ? "끝 시각은 비워도 됩니다. 여러 날 일정이면 시작일의 시작 시각, 종료일의 끝 시각입니다. 하루 종일로 되돌리려면 \"하루 종일\"을 누릅니다."
+                    : "지금은 하루 종일 일정입니다. 시각을 정하려면 시작 시각을 고릅니다."}
                 </p>
               )}
             </div>
