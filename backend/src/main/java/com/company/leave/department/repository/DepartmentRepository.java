@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -44,6 +45,22 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from Department d where d.id in :ids order by d.id")
     List<Department> lockAllById(@Param("ids") Collection<Long> ids);
+
+    /**
+     * 신청·취소 자동 승인 중 하나라도 DB 에서 지금 켜져 있는지. 엔티티가 아니라 값만 읽어 영속성 컨텍스트(1차 캐시)의 예전 값을
+     * 거치지 않는다. 팀장 교체가 부서 행을 잠근 뒤에 부른다(2026-10-28 보안 점검 L4).
+     */
+    @Query("select (count(d) > 0) from Department d where d.id = :id "
+            + "and (d.autoApproveRequests = true or d.autoApproveCancellations = true)")
+    boolean isAutoApprovalOn(@Param("id") Long id);
+
+    /**
+     * 자동 승인 두 칸을 DB 에서 바로 끈다. 메모리의 부서가 이미 꺼짐으로 읽혀 있으면 엔티티 저장은 바뀐 칸이 없다고 보고 쓰지 않으므로,
+     * 팀장 교체가 그사이 커밋된 "켜짐"을 끌 때 쓴다(2026-10-28 보안 점검 L4).
+     */
+    @Modifying
+    @Query("update Department d set d.autoApproveRequests = false, d.autoApproveCancellations = false where d.id = :id")
+    int turnOffAutoApproval(@Param("id") Long id);
 
     List<Department> findByParentIsNullOrderBySortOrderAscNameAsc();
 

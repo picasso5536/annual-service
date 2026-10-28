@@ -42,10 +42,14 @@
   - 막는 겹침: 인사관리자의 팀장 교체(`DepartmentLeadSync.changeLead` → `Department.assignLead` 가 자동 승인을 끔)가 부서 행을 고치고 먼저 커밋하면, 팀장 저장은 잠금을 기다린 뒤(READ COMMITTED) 새 팀장을 보고 막힌다. 잠금 전에 확인하던 예전 방식은 미리 읽은 팀장 정보로 통과해, 꺼진 자동 승인을 예전 팀장 설정으로 다시 켤 수 있었다.
   - id 순 잠금: 여러 부서를 맡은 팀장의 두 저장이 서로 기다리다 멈추지 않게.
 - **`@Version` 은 두지 않았다**: `departments` 에 버전 칸이 없어 마이그레이션이 필요하다.
-- **남은 틈**: 팀장 저장이 먼저 잠그고 커밋하는 사이, 인사관리자 쪽이 그보다 먼저 부서를 읽어 둔 경우(자동 승인 꺼짐으로 읽음) 교체 저장은 바뀐 칸이 없다고 보고 자동 승인을 다시 끄지 않는다. 막으려면 팀장 교체도 부서 행을 잠그고 다시 읽어야 한다(❓, 시간 창이 수 ms 라 이번에는 팀 쪽만 고침).
-- 테스트: `TeamSettingsConcurrentLeadChangeTest`(잠금 → 확인 순서, id 순 잠금, 잠금을 기다리는 사이 팀장이 바뀐 경우 403·자동 승인 꺼진 그대로, `@DynamicUpdate` 표시), `TeamServiceTest`. 실제 행 잠금의 기다림은 DB 가 하므로 실제 PostgreSQL 테스트는 없다(Docker 테스트를 돌리지 않는 PC).
+- **팀장 교체 쪽도 잠근다**(`DepartmentLeadSync.assign`·`vacateAll`): 바뀔 수 있는 부서(지금 맡은 부서 + 맡을 부서, 퇴사면 맡던 부서 전부)를 맨 앞에서 `lockAllById` 로 **한 번에, id 순으로** 잠근다. 팀 자동 승인 저장과 같은 순서라 두 쪽이 서로 기다리다 멈추지 않는다(부서마다 따로 잠그면 "QA 다음 개발팀"처럼 순서가 뒤집혀 교착이 생길 수 있다).
+  - 팀장 저장이 먼저 잠그고 켜서 커밋한 경우: 교체 쪽은 잠금을 기다린 뒤 `isAutoApprovalOn`(엔티티가 아니라 값만 읽는 조회라 영속성 컨텍스트의 예전 "꺼짐"을 거치지 않음)으로 DB 의 지금 값을 보고, 켜져 있으면 `turnOffAutoApproval`(JPQL bulk update)로 DB 에서 바로 끈다. 메모리의 부서가 이미 꺼짐이면 엔티티 저장은 바뀐 칸이 없다고 보고 UPDATE 를 하지 않으므로 bulk update 가 필요하다. "자동 승인 해제" 이벤트 로그도 이 지금 값으로 남긴다.
+  - 교체 쪽이 먼저 잠근 경우: 팀 저장은 잠금을 기다린 뒤 새 팀장을 보고 403(위).
+  - 잠금 쿼리 결과의 엔티티는 쓰지 않는다(이미 올라온 부서면 Hibernate 1차 캐시의 예전 값이 돌아온다). `refresh` 는 쓰지 않았다: 같은 트랜잭션에서 메모리로만 바꾼 팀장 줄 목록(`roleAssignments`)까지 DB 값으로 되돌릴 수 있다.
+  - DB 없는 단위 테스트용 3인자 생성자는 잠그지 않는다(스프링은 `DepartmentRepository` 를 받는 생성자를 쓴다).
+- 테스트: `TeamSettingsConcurrentLeadChangeTest`(잠금 → 확인 순서, id 순 잠금, 잠금을 기다리는 사이 팀장이 바뀐 경우 403·자동 승인 꺼진 그대로, `@DynamicUpdate` 표시), `DepartmentLeadSyncLockTest`(바뀔 부서를 맨 앞에서 id 순으로 한 번에 잠금, 메모리는 꺼짐·DB 는 켜짐이면 DB 에서 끄고 해제 기록, 둘 다 꺼짐이면 쓰지 않음, 퇴사도 같음), `TeamServiceTest`, `DepartmentLeadSyncTest`. 실제 행 잠금의 기다림은 DB 가 하므로 실제 PostgreSQL 테스트는 없다(Docker 테스트를 돌리지 않는 PC).
 
-관련 코드: `department/domain/Department`, `department/repository/DepartmentRepository.lockAllById`, `team/TeamService.apply`, 자동 승인 규칙은 11-3장
+관련 코드: `department/domain/Department`, `department/repository/DepartmentRepository`(`lockAllById`·`isAutoApprovalOn`·`turnOffAutoApproval`), `team/TeamService.apply`, `employee/DepartmentLeadSync`, 자동 승인 규칙은 11-3장
 
 ## 21. 리포트 범위 (팀장은 맡은 팀)
 
