@@ -16,6 +16,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  *   <li>그 외: 모두에게</li>
  * </ul>
  * 요청 헤더 {@value #CLIENT_ID_HEADER}(탭 ID)를 신호에 실어, 바꾼 탭은 신호를 무시한다(이미 스스로 다시 불러옴).
+ * 탭 ID 는 바꾼 사람의 연결에만 싣는다(보안 점검 L20).
  */
 public class RealtimeChangeInterceptor implements HandlerInterceptor {
 
@@ -39,14 +40,14 @@ public class RealtimeChangeInterceptor implements HandlerInterceptor {
         }
         String origin = request.getHeader(CLIENT_ID_HEADER);
         String path = RequestPaths.of(request);
+        Long me = currentEmployeeIdOrNull();
         if (PERSONAL.stream().anyMatch(path::startsWith)) {
-            Long me = currentEmployeeIdOrNull();
             if (me != null) {
                 hub.sendTo(me, origin);
             }
             return;
         }
-        hub.broadcast(origin);
+        hub.broadcast(origin, me);
     }
 
     private static Long currentEmployeeIdOrNull() {

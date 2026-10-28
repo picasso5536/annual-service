@@ -108,14 +108,25 @@ public class RealtimeHub implements SmartLifecycle {
         return emitter;
     }
 
-    /**
-     * 모두에게 "바뀜" 신호.
-     *
-     * @param origin 바꾼 화면(탭)의 ID. 그 탭은 이미 스스로 다시 불러왔으므로 신호를 무시한다. 자동 작업이면 null
-     */
+    /** 바꾼 사람을 모를 때(자동 작업은 {@code broadcast(null)}): 모두에게 "바뀜" 신호, 탭 ID 는 아무에게도 싣지 않는다. */
     public void broadcast(String origin) {
-        String data = payload(origin);
-        submit(() -> connections.forEach((id, deque) -> deque.forEach(e -> deliver(id, e, change(data)))));
+        broadcast(origin, null);
+    }
+
+    /**
+     * 모두에게 "바뀜" 신호. 탭 ID 는 바꾼 사람의 연결에만 싣고, 다른 사람에게는 빈 값으로 보낸다
+     * (보안 점검 L20: 남의 탭 ID 를 알면 그 ID 를 붙인 요청으로 그 탭이 신호를 무시하게 만들 수 있었다).
+     *
+     * @param origin  바꾼 화면(탭)의 ID. 그 탭은 이미 스스로 다시 불러왔으므로 신호를 무시한다. 자동 작업이면 null
+     * @param actorId 바꾼 직원 ID. 모르면 null
+     */
+    public void broadcast(String origin, Long actorId) {
+        String mine = payload(origin);
+        String others = payload(null);
+        submit(() -> connections.forEach((id, deque) -> {
+            String data = id.equals(actorId) ? mine : others;
+            deque.forEach(e -> deliver(id, e, change(data)));
+        }));
     }
 
     /** 한 사람(의 모든 탭·기기)에게만 "바뀜" 신호. */

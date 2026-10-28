@@ -111,8 +111,9 @@ class RealtimeTest {
     }
 
     // 승인 결과는 신청자·결재자 모두의 화면에 바로 보여야 한다. 탭 ID 가 있어야 바꾼 본인 탭은 자기 신호를 무시한다.
+    // 보안 점검 L20: 탭 ID 를 모두에게 보내면 남의 탭 ID 를 붙인 요청으로 그 탭이 신호를 무시하게 만들 수 있었다.
     @Test
-    void 휴가를_승인하면_모두에게_바꾼_탭_ID_를_담아_신호를_보낸다() throws Exception {
+    void 휴가를_승인하면_모두에게_신호를_보내되_탭_ID_는_바꾼_사람에게만_싣는다() throws Exception {
         // given: 사원과 팀장이 연결
         MvcResult mine = 연결(사원);
         MvcResult lead = 연결(팀장);
@@ -121,10 +122,24 @@ class RealtimeTest {
         로그인(팀장);
         mvc.perform(post("/api/leave-requests/1/approve").header("X-Client-Id", "tab-1"));
 
-        // then: 두 연결 모두 origin tab-1 이 든 change 신호
+        // then: 팀장 연결엔 origin tab-1, 사원 연결엔 빈 origin 이 든 change 신호
         기다림(() -> 내용(mine).contains("event:change") && 내용(lead).contains("event:change"));
-        assertThat(내용(mine)).contains("data:{\"origin\":\"tab-1\"}");
         assertThat(내용(lead)).contains("data:{\"origin\":\"tab-1\"}");
+        assertThat(내용(mine)).contains("data:{\"origin\":\"\"}").doesNotContain("tab-1");
+    }
+
+    // 예약 작업은 바꾼 사람이 없다. 탭 ID 가 실리면 어떤 탭이 자기 변경으로 알고 다시 불러오지 않는다.
+    @Test
+    void 바꾼_사람을_모르는_신호는_누구에게도_탭_ID_를_싣지_않는다() throws Exception {
+        // given: 사원이 연결
+        MvcResult mine = 연결(사원);
+
+        // when: 바꾼 사람 없이 tab-1 을 담아 모두에게 신호
+        hub.broadcast("tab-1");
+
+        // then: 빈 origin 으로 받는다
+        기다림(() -> 내용(mine).contains("event:change"));
+        assertThat(내용(mine)).contains("data:{\"origin\":\"\"}").doesNotContain("tab-1");
     }
 
     // 알림 읽음은 자주 일어나는데 다른 사람 화면과 무관하다. 모두에게 보내면 전 직원 화면이 쓸데없이 다시 불러온다.
