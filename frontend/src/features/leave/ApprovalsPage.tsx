@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import QueryError from "@/components/QueryError";
 import axios from "axios";
-import { AlertTriangle, CalendarPlus, Check, X, Inbox } from "lucide-react";
+import { AlertTriangle, CalendarPlus, Check, X, Inbox, Search } from "lucide-react";
 import { leaveApi } from "@/api/leave";
 import { awardApi } from "@/api/awards";
 import { AwardApprovalTab } from "@/features/award/AwardsPage";
@@ -79,6 +79,13 @@ function isRecent(r: LeaveRequest): boolean {
   return Date.now() - new Date(r.requestedAt).getTime() < RECENT_MS;
 }
 
+/** 검색어가 신청자·부서·종류(규정 이름 포함)·구분·사유(취소 사유 포함) 중 하나에 들어 있는지. 대소문자는 가리지 않는다 */
+function matchesKeyword(r: LeaveRequest, keyword: string): boolean {
+  const q = keyword.toLowerCase();
+  return [r.employeeName, r.departmentName, r.leaveTypeName, r.specialRuleName, kindLabel(r), r.reason, r.cancelReason]
+    .some((v) => v?.toLowerCase().includes(q));
+}
+
 /** 다른 결재자가 먼저 처리한 신청(409): 목록을 새로 불러와야 한다. */
 function isAlreadyProcessed(e: unknown): boolean {
   return axios.isAxiosError(e) && e.response?.status === 409;
@@ -105,8 +112,11 @@ export default function ApprovalsPage() {
     queryFn: leaveApi.pending,
   });
   const [kindFilter, setKindFilter] = useState<KindFilter>("ALL");
-  const countOf = (k: KindFilter) => (k === "ALL" ? pending.length : pending.filter((r) => r.status === k).length);
-  const shown = kindFilter === "ALL" ? pending : pending.filter((r) => r.status === kindFilter);
+  // 신청자·부서·종류·사유 검색(2026-10-28 사용자 요청: 결재 대기에도 검색). 대기 목록은 한 번에 다 받으므로 화면에서 거른다
+  const [keyword, setKeyword] = useState("");
+  const matched = keyword.trim() ? pending.filter((r) => matchesKeyword(r, keyword.trim())) : pending;
+  const countOf = (k: KindFilter) => (k === "ALL" ? matched.length : matched.filter((r) => r.status === k).length);
+  const shown = kindFilter === "ALL" ? matched : matched.filter((r) => r.status === kindFilter);
   // 서버가 결재가 들어온 때 최신순으로 준다(취소 요청은 취소를 요청한 때)
   const { sorted, sort, toggle } = useTableSort(shown, {
     // 구분: 종류 이름 순, 같은 종류에서는 신청 → 취소 요청
@@ -155,20 +165,33 @@ export default function ApprovalsPage() {
         <TabsContent value="pending" className="space-y-3">
           {/* 실패를 "대기 중인 결재가 없습니다"로 보이면 결재할 건이 없다고 오해한다 */}
           {isError && <QueryError error={error} onRetry={() => void refetch()} />}
-          <div className="space-y-1">
-            <Label htmlFor="approval-kind" className="text-xs text-muted-foreground">구분</Label>
-            <Select value={kindFilter} onValueChange={(v) => setKindFilter(v as KindFilter)}>
-              <SelectTrigger id="approval-kind" className="w-[180px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {KIND_FILTERS.map((f) => (
-                  <SelectItem key={f.value} value={f.value}>
-                    {f.label} ({countOf(f.value)})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="approval-kind" className="text-xs text-muted-foreground">구분</Label>
+              <Select value={kindFilter} onValueChange={(v) => setKindFilter(v as KindFilter)}>
+                <SelectTrigger id="approval-kind" className="w-[180px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {KIND_FILTERS.map((f) => (
+                    <SelectItem key={f.value} value={f.value}>
+                      {f.label} ({countOf(f.value)})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {/* 입력하는 대로 거른다(대기 목록은 화면에 다 있어 검색 단추가 필요 없다) */}
+            <div className="relative w-full max-w-sm sm:w-auto sm:flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                aria-label="신청자·부서·종류·사유 검색"
+                placeholder="신청자·부서·종류·사유 검색"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+              />
+            </div>
           </div>
           <Card>
             <CardContent className="p-0">
@@ -282,7 +305,9 @@ export default function ApprovalsPage() {
                         ) : (
                           <>
                             <Inbox className="mx-auto mb-2 h-8 w-8 opacity-40" />
-                            {kindFilter === "ALL"
+                            {keyword.trim() && pending.length > 0
+                              ? `"${keyword.trim()}"에 맞는 결재가 없습니다.`
+                              : kindFilter === "ALL"
                               ? "대기 중인 결재가 없습니다."
                               : `대기 중인 ${KIND_FILTERS.find((f) => f.value === kindFilter)?.label}이 없습니다.`}
                           </>
