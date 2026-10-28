@@ -18,9 +18,16 @@ cd frontend; npm ci; npm run dev               # Vite on 5173, proxies /api → 
 cd frontend; npm run build                     # `tsc && vite build`; this is the frontend type check
 ```
 
+- **Don't run Testcontainers tests** (`*IntegrationTest`, `*MigrationTest`): the machine is short on memory (user rule, 2026-10-26). Gradle's `--tests` cannot exclude, so pass an init script that does, kept outside the repo (e.g. in the scratchpad):
+  ```groovy
+  // no-docker-tests.gradle → .\gradlew.bat -I <path>\no-docker-tests.gradle :backend:test
+  allprojects { tasks.withType(Test).configureEach { filter {
+    excludeTestsMatching "*IntegrationTest"; excludeTestsMatching "*MigrationTest"; failOnNoMatchingTests = false } } }
+  ```
+  Use it with `--tests` patterns too: `*AutoApproval*` also matches `AutoApprovalConcurrencyIntegrationTest`.
 - There is no frontend test runner, and no ESLint config even though `npm run lint` exists.
 - If the repo path contains non-ASCII (e.g. Korean) characters, Gradle test workers fail with `ClassNotFoundException`. Run tests through an ASCII junction (see README).
-- `scripts/smoke-test.ps1` / `smoke-cleanup.ps1` run an end-to-end smoke test against a running app. Use them only on local or test DBs.
+- `scripts/smoke-test.ps1` / `smoke-cleanup.ps1` run an end-to-end smoke test against a running app. Use them only on local or test DBs. They still use old request fields and are out of date with the current API (2026-10-27).
 - **Default profile is `prod`** (`application.yml`). Running the jar directly without `SPRING_PROFILES_ACTIVE=local` uses the prod config.
   - Local secrets (holiday API key, SMTP) live in the gitignored `backend/application-secret.yml`.
   - The local admin login is `admin` / `admin1234!`.
@@ -76,6 +83,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `LeaveRequestService` is the core: apply, approve, reject, cancel, HR force-register, blackout handling.
 - `plan(...)` is the single validation path. Both the preview (`GET /leave-requests/eligibility`) and the real submit go through it. Change rules there so the preview and submit stay identical.
   - Same-day overlap rules (2026-10-23): cancel-requested leave blocks everything; half days AM+PM allowed, AM+AM / PM+PM blocked; half + hourly allowed when the hourly time window does not overlap the half-day window; hourly windows must not overlap; total ≤ 1 day.
+  - Max consecutive days (policy `maxConsecutiveDays`, 0 = off): `validateConsecutive` merges the request with the employee's adjacent pending/approved/cancel-requested leave via `leave/ConsecutiveUse`. Adjacency is by workday (weekends and holidays bridge but don't count); only DEDUCT types count (half 0.5, hourly hours ÷ 8); 경조사·병가·공가 bridge without counting. HR force-register is exempt, and approval does not re-check (2026-10-27).
+  - Sick leave (EXHAUST_FIRST) needs remaining annual leave < 1 day and no pending annual request (`requireAnnualExhausted`), but no longer forfeits the remainder (2026-10-27). `forfeited_days` and `restoreForfeit` remain only to undo old records on cancel.
   - Hourly leave stores `start_time`/`end_time` (V21). Times come from `leave/domain/LeaveTimes`: an hourly window is start + hours (no lunch handling, must not cross midnight), and half days split only at noon (AM = before 12:00, PM = from 12:00). There are no company work hours (flexible work; the V21 `leave_policy` work-hour columns were dropped in V26, 2026-10-26). Old hourly rows have no times.
 - Multi-date selection: the `/batch` endpoints (leave apply, HR register, eligibility, calendar events, blackouts) take a list of `common/dto/DateSpan` (max 31).
   - Each span becomes its own request or event, so approval and notifications are per span.
@@ -90,6 +99,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - `awarded` is general award leave (`award/`, V25): approved requests or HR grants add an item's days to the current period. HR alone approves, with an auto-approve switch; HR can revoke within the current period, even into negative. It expires with the period, like granted leave. Rules: `docs/policy/policy-overview.md` "일반 포상".
   - `LeaveGrantService` (the daily batch, at the policy's `grant_run_time`, default 01:00) grants the current period. When a new period starts, the previous positive remainder expires (no carry-over).
   - A negative previous remainder (borrowed leave) becomes a negative `carriedOver`, i.e. it is repaid from the new period.
+- Cancel (`LeaveRequestService.cancel`): the owner's cancel follows the owner rules (approved leave: cancel request before start, never after; self-approvers are confirmed at once). HR/SYSTEM_ADMIN cancelling someone else's approved leave is a force cancel (reason required). The force-cancel dialog sends `force=true`, which makes an admin's **own** leave a force cancel too (2026-10-27); `force` from a non-admin is ignored.
 - `LeaveCharges` charges and restores balances per period. A leave can split between `appliedYear` and `appliedYear + 1` (`next_period_deducted_days`).
 - `LeaveMessenger` creates in-app notifications (`notification/`). Mail is sent after commit via events and `@TransactionalEventListener` in `mail/*MailService`.
   - Notification `type` and `link` drive the frontend bell (action button, title color).
@@ -103,6 +113,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 **Policy (`policy/`)**
 - One `leave_policy` row.
+- Leave types: `annualDeductionMode` (DEDUCT / EXHAUST_FIRST / NONE) drives the rules. `paid` came with the original project and is stored but used nowhere; keep it (2026-10-27 user decision).
+- Positions (`position/`, V32): a list HR/SYSTEM_ADMIN manage (add, rename, delete, drag to reorder; order is display only) and assign in user management. Employees only see their own.
 - Special leave rules (경조사, e.g. the birthday half day with an annual limit).
 - Blackout periods. Saving one auto-rejects or cancels overlapping leave depending on `BlackoutConflictMode`.
 
@@ -110,6 +122,18 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Departments form a tree through `parent` with exactly one top department (the company, 2026-10-26): `create` requires a parent once a top exists, and `move` to the top is rejected (`DEPARTMENT_PARENT_REQUIRED`). A department's lead is set from user management ("맡을 부서") or the department edit dialog (`PUT /api/departments/{id}/lead`, `EmployeeService.assignDepartmentLead`, which turns it into "add/remove this department from that person's 맡을 부서"); both go through `DepartmentLeadSync.assign`, and the department create/update API never takes a lead. Resigning vacates the person's lead rows; nothing refills them automatically.
 - `DepartmentService.move/create/delete` take a PostgreSQL advisory lock (`DepartmentRepository.lockTree`) before reading anything. Without it, two concurrent moves (A under B, B under A) both passed the cycle check (security review M3).
 - Walk up the tree with `Department.selfAndAncestors()`, which stops at an already-visited department, never with a raw `getParent()` loop. `findSubtreeIds` uses `UNION`, so it also ends if a cycle ever exists.
+
+**Award leave approvals**: HR/SYSTEM_ADMIN approve award requests in 결재함 › 포상 결재 (`/approvals?tab=award`, `lib/pageSections.approvalTabs`), not on the 포상 관리 page; the 결재함 "대기 N" adds pending awards for them.
+
+**Report Excel (`report/LeaveReportService`)**
+- POI draws the user's template (`연차_사용현황_2026.xlsx`, not read at runtime) cell by cell: a year summary sheet, then one "이름_팀" sheet per employee. Rules: `docs/decisions/2026-10-27-report-excel-format.md`.
+- 사용 and 남은 연차 are Excel formulas. When the system balance differs from 연차 + 추가일 − counted days (borrowed-leave repayment, expiry), the difference is appended as a constant.
+- 추가일 = general award (`awarded`) only. 경조사·공가·병가 are listed in their own tables, not counted (whether 경조사 joins 추가일 is on hold).
+- Styles (line colors, outlines, gridlines, no freeze panes or autofilter, title size, color legend) are user-requested and asserted in `LeaveReportServiceTest`.
+
+**Mail HTML (`mail/MailLayout`)**
+- Every mail has a text body and an HTML body built from the same `Content`; most tests assert on the text body.
+- The HTML follows the user's mockup: brand header, status circle, heading, tinted callout, rounded table, status pill, blue button. Color comes from the "처리 상태" row (`MailLayout.lookOf`). Use tables only (Gmail strips SVG, Outlook drops flex) and glyphs for icons.
 
 **Scheduled jobs (`batch/`, `backup/`)**
 - Jobs: holiday sync 00:10, accrual (daily at `leave_policy.grant_run_time`, set on the 연차 정책 tab, default 01:00), promotion 09:00, and auto backup.
@@ -166,12 +190,13 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 ## Docs to keep in sync
 
 - `docs/policy/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
-- `docs/developer/developer-guide.md`: the developer document. One entry per technical mechanism, each starting "X = 어떤 방식이다", followed by values, reasons, verification results (e.g. the SSE load test) and related code. Covers cron jobs, session expiry, login limits, SSE, backup and restore. Add or update an entry when a mechanism or its values change.
+- `docs/developer/developer-guide.md`: the developer document. New topics go in as sub-sections next to the closest chapter ("11-4.", "19-1."); don't renumber existing chapters. One entry per technical mechanism, each starting "X = 어떤 방식이다", followed by values, reasons, verification results (e.g. the SSE load test) and related code. Covers cron jobs, session expiry, login limits, SSE, backup and restore. Add or update an entry when a mechanism or its values change.
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
 - `docs/security/todoList.md`: security to-do checklist for `docs/decisions/2026-10-14-security-review.md`.
   - H/M/L numbers are IDs local to that review.
   - When an item is fixed, mark it `[x] (완료)` with the commit, and update the review's 결정·진행 table.
 - `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
+- `docs/testing/functional-test-checklist*.md`: manual test checklists the user ticks on testenv. Add items for new user-visible behavior.
 - `docs/SESSION.md`, if present, is a temporary hand-off note for continuing work.
 
 ## Repo rules
