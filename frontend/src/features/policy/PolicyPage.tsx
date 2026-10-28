@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
-import { AlertTriangle, Ban, CalendarRange, CheckCircle2, FileText, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
+import { AlertTriangle, Ban, CalendarRange, CheckCircle2, FileText, Info, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
 import {
   automationApi,
   policyApi,
@@ -208,15 +208,15 @@ function PolicyTab() {
     return <p className="text-sm text-muted-foreground">불러오는 중…</p>;
   }
 
-  // 한 상자 안에 분류(부여 기준 · 사용 규칙 · 근속 가산 · 사용 통제)를 위에서 아래로 늘어놓고 가로줄로 나눈다.
-  // 아주 넓은 화면(1536px 이상)은 오른쪽에 저장된 정책 요약, 그보다 좁으면 요약이 입력 아래로(2026-10-21 사용자 요청)
+  // 분류마다 번호 붙은 상자(부여 기준 · 사용 규칙 · 근속 가산 · 사용 통제 · 금지 기간과 겹치는 휴가)를 위에서 아래로 늘어놓는다.
+  // 아주 넓은 화면(1536px 이상)은 오른쪽에 저장된 정책 요약, 그보다 좁으면 요약이 입력 아래로(2026-10-28 사용자 그림)
   return (
-    <div className="grid gap-6 2xl:grid-cols-[minmax(0,48rem)_minmax(18rem,22rem)] 2xl:items-start">
+    <div className="grid gap-6 2xl:grid-cols-[minmax(0,64rem)_minmax(18rem,22rem)] 2xl:items-start">
     <div className="min-w-0 space-y-4">
       {changedElsewhere && <ChangedElsewhereNotice onReload={reload} />}
-      <Card>
-        <CardContent className="pt-6">
-          <PolicySection title="부여 기준" first>
+      <PolicyCard step={1} title="부여 기준" desc="연차 부여 기준과 계산일을 설정합니다.">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="policy-grant-basis">연차 부여 기준</Label>
               <Select value={form.grantBasis} onValueChange={(v) => set("grantBasis", v as GrantBasis)}>
@@ -233,8 +233,9 @@ function PolicyTab() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
                   <Label htmlFor="policy-fiscal-month">회계 시작 월</Label>
-                  <Input
+                  <UnitInput
                     id="policy-fiscal-month"
+                    unit="월"
                     type="number"
                     min={1}
                     max={12}
@@ -244,8 +245,9 @@ function PolicyTab() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="policy-fiscal-day">회계 시작 일</Label>
-                  <Input
+                  <UnitInput
                     id="policy-fiscal-day"
+                    unit="일"
                     type="number"
                     min={1}
                     max={31}
@@ -255,12 +257,18 @@ function PolicyTab() {
                 </div>
               </div>
             )}
-            <GrantRunTimeField value={form.grantRunTime} onChange={(v) => set("grantRunTime", v)} />
-          </PolicySection>
+          </div>
+          <GrantRunTimeField value={form.grantRunTime} onChange={(v) => set("grantRunTime", v)} />
+        </div>
+        <GrantRunTimeNote value={form.grantRunTime} />
+      </PolicyCard>
 
-          <PolicySection title="사용 규칙">
+      <PolicyCard step={2} title="사용 규칙" desc="연차 사용과 신청에 대한 규칙을 설정합니다.">
+        <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+          <div className="space-y-4">
             <ToggleRow
               label="반차 사용 허용"
+              desc="오전·오후 반나절(0.5일) 단위로 신청"
               checked={form.halfDayEnabled}
               onChange={(v) => set("halfDayEnabled", v)}
             />
@@ -272,10 +280,13 @@ function PolicyTab() {
             />
             <ToggleRow
               label="연차 당겨쓰기 허용"
-              desc="잔여 연차보다 더 신청 가능(아래 한도까지, 다음 기간에서 갚음)"
+              desc="잔여 연차보다 더 신청 가능(당겨쓰기 한도까지, 다음 기간에서 갚음)"
               checked={form.allowNegative}
               onChange={(v) => set("allowNegative", v)}
             />
+          </div>
+          {/* 오른쪽: 당겨쓰기 한도(켰을 때만)와 다음 기간 예약. 넓은 화면에서는 세로줄로 나눈다 */}
+          <div className="space-y-4 border-t pt-4 md:border-l md:border-t-0 md:pl-6 md:pt-0">
             {form.allowNegative && (
               <NegativeLimitField value={form.negativeLimitDays} onChange={(v) => set("negativeLimitDays", v)} />
             )}
@@ -285,123 +296,132 @@ function PolicyTab() {
               checked={form.nextPeriodReservationEnabled}
               onChange={(v) => set("nextPeriodReservationEnabled", v)}
             />
-          </PolicySection>
+          </div>
+        </div>
+      </PolicyCard>
 
-          <PolicySection title="근속 가산 연차">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label htmlFor="policy-base-annual">기본 연차(1년 이상)</Label>
-                <Input id="policy-base-annual" type="number" step="0.5" value={form.baseAnnualDays}
-                  onChange={(e) => set("baseAnnualDays", Number(e.target.value))} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="policy-max-annual">상한(최대 연차)</Label>
-                <Input id="policy-max-annual" type="number" step="0.5" value={form.maxAnnualDays}
-                  onChange={(e) => set("maxAnnualDays", Number(e.target.value))} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="policy-seniority-step">가산 주기(년)</Label>
-                <Input id="policy-seniority-step" type="number" min={1} value={form.seniorityStepYears}
-                  onChange={(e) => set("seniorityStepYears", Number(e.target.value))} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="policy-seniority-increment">가산량(일)</Label>
-                <Input id="policy-seniority-increment" type="number" step="0.5" value={form.seniorityIncrementDays}
-                  onChange={(e) => set("seniorityIncrementDays", Number(e.target.value))} />
-              </div>
+      <PolicyCard step={3} title="근속 가산 연차" desc="근속에 따른 추가 연차를 설정합니다.">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-2">
+            <Label htmlFor="policy-base-annual">기본 연차(1년 이상)</Label>
+            <UnitInput id="policy-base-annual" unit="일" type="number" step="0.5" value={form.baseAnnualDays}
+              onChange={(e) => set("baseAnnualDays", Number(e.target.value))} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="policy-max-annual">상한(최대 연차)</Label>
+            <UnitInput id="policy-max-annual" unit="일" type="number" step="0.5" value={form.maxAnnualDays}
+              onChange={(e) => set("maxAnnualDays", Number(e.target.value))} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="policy-seniority-step">가산 주기</Label>
+            <UnitInput id="policy-seniority-step" unit="년" type="number" min={1} value={form.seniorityStepYears}
+              onChange={(e) => set("seniorityStepYears", Number(e.target.value))} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="policy-seniority-increment">가산량</Label>
+            <UnitInput id="policy-seniority-increment" unit="일" type="number" step="0.5" value={form.seniorityIncrementDays}
+              onChange={(e) => set("seniorityIncrementDays", Number(e.target.value))} />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          예) 기본 15 · 주기 2년 · 가산 1일 · 상한 25 → 3년차 16일, 5년차 17일 … (근로기준법 기본값)
+        </p>
+        <div className="space-y-4 border-t pt-4">
+          <ToggleRow label="1년 미만 월차 부여" desc="1개월 개근 시 1일" checked={form.monthlyAccrualEnabled}
+            onChange={(v) => set("monthlyAccrualEnabled", v)} />
+          {form.monthlyAccrualEnabled && (
+            <div className="space-y-2">
+              <Label htmlFor="policy-monthly-max">월차 상한</Label>
+              <UnitInput id="policy-monthly-max" unit="일" type="number" min={0} className="w-40"
+                value={form.monthlyAccrualMax}
+                onChange={(e) => set("monthlyAccrualMax", Number(e.target.value))} />
             </div>
-            <p className="text-xs text-muted-foreground">
-              예) 기본 15 · 주기 2년 · 가산 1일 · 상한 25 → 3년차 16일, 5년차 17일 … (근로기준법 기본값)
+          )}
+        </div>
+      </PolicyCard>
+
+      <PolicyCard step={4} title="사용 통제" desc="연차 신청 제한 및 사용 가능 인원을 설정합니다.">
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="space-y-2">
+            <Label htmlFor="policy-min-team-staff">팀 최소 보류 인원</Label>
+            <UnitInput id="policy-min-team-staff" unit="명" type="number" min={0} value={form.minTeamStaff}
+              aria-describedby="policy-min-team-staff-desc"
+              onChange={(e) => set("minTeamStaff", Number(e.target.value))} />
+            <p id="policy-min-team-staff-desc" className="text-xs text-muted-foreground">
+              휴가 날마다 같은 부서에 최소 몇 명은 남아 있어야 하는지. 0이면 제한 없음. 모자라도 신청은 되고, 결재할 때
+              경고합니다.
             </p>
-            <ToggleRow label="1년 미만 월차 부여" desc="1개월 개근 시 1일" checked={form.monthlyAccrualEnabled}
-              onChange={(v) => set("monthlyAccrualEnabled", v)} />
-            {form.monthlyAccrualEnabled && (
-              <div className="space-y-2">
-                <Label htmlFor="policy-monthly-max">월차 상한(일)</Label>
-                <Input id="policy-monthly-max" type="number" min={0} value={form.monthlyAccrualMax}
-                  onChange={(e) => set("monthlyAccrualMax", Number(e.target.value))} />
-              </div>
-            )}
-          </PolicySection>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="policy-min-advance">최소 며칠 전까지 신청</Label>
+            <UnitInput id="policy-min-advance" unit="일" type="number" min={0} value={form.minAdvanceDays}
+              aria-describedby="policy-min-advance-desc"
+              onChange={(e) => set("minAdvanceDays", Number(e.target.value))} />
+            <p id="policy-min-advance-desc" className="text-xs text-muted-foreground">
+              휴가 시작일 며칠 전까지 신청해야 하는지. 0이면 제한 없음. 연차처럼 차감하는 휴가에만 적용합니다.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="policy-max-consecutive">연속 사용 한도</Label>
+            <UnitInput id="policy-max-consecutive" unit="일" type="number" min={0} value={form.maxConsecutiveDays}
+              aria-describedby="policy-max-consecutive-desc"
+              onChange={(e) => set("maxConsecutiveDays", Number(e.target.value))} />
+            <p id="policy-max-consecutive-desc" className="text-xs text-muted-foreground">
+              한 번에 이어서 쓸 수 있는 최대 일수. 0이면 제한 없음. 연차처럼 차감하는 휴가에만 적용합니다.
+            </p>
+          </div>
+        </div>
+      </PolicyCard>
 
-          <PolicySection title="사용 통제">
-            <div className="space-y-2">
-              <Label htmlFor="policy-min-team-staff">팀 최소 보류 인원</Label>
-              <Input id="policy-min-team-staff" type="number" min={0} value={form.minTeamStaff}
-                aria-describedby="policy-min-team-staff-desc"
-                onChange={(e) => set("minTeamStaff", Number(e.target.value))} />
-              <p id="policy-min-team-staff-desc" className="text-xs text-muted-foreground">
-                휴가 날마다 같은 부서에 최소 몇 명은 남아 있어야 하는지(명). 0이면 제한 없음. 모자라도 신청은 되고, 결재할 때
-                경고합니다.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="policy-min-advance">최소 며칠 전까지 신청</Label>
-              <Input id="policy-min-advance" type="number" min={0} value={form.minAdvanceDays}
-                aria-describedby="policy-min-advance-desc"
-                onChange={(e) => set("minAdvanceDays", Number(e.target.value))} />
-              <p id="policy-min-advance-desc" className="text-xs text-muted-foreground">
-                휴가 시작일 며칠 전까지 신청해야 하는지(일). 0이면 제한 없음. 연차처럼 차감하는 휴가에만 적용합니다.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="policy-max-consecutive">연속 사용 한도</Label>
-              <Input id="policy-max-consecutive" type="number" min={0} value={form.maxConsecutiveDays}
-                aria-describedby="policy-max-consecutive-desc"
-                onChange={(e) => set("maxConsecutiveDays", Number(e.target.value))} />
-              <p id="policy-max-consecutive-desc" className="text-xs text-muted-foreground">
-                한 번에 이어서 쓸 수 있는 최대 일수(일). 0이면 제한 없음. 연차처럼 차감하는 휴가에만 적용합니다.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label id="policy-blackout-conflict">사용 금지 기간을 등록할 때 겹치는 기존 휴가</Label>
-              <div className="grid gap-2" role="radiogroup" aria-labelledby="policy-blackout-conflict">
-                {(Object.keys(BLACKOUT_CONFLICT_LABEL) as BlackoutConflictMode[]).map((mode) => (
-                  <label
-                    key={mode}
-                    className={cn(
-                      "flex cursor-pointer gap-3 rounded-md border p-3 text-sm",
-                      form.blackoutConflictMode === mode && "border-primary bg-primary/5",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="blackoutConflictMode"
-                      className="mt-0.5"
-                      checked={form.blackoutConflictMode === mode}
-                      onChange={() => set("blackoutConflictMode", mode)}
-                    />
-                    <span>
-                      <span className="font-medium">
-                        {BLACKOUT_CONFLICT_LABEL[mode]}
-                        {mode === "KEEP_APPROVED" && " (기본)"}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {mode === "KEEP_APPROVED"
-                          ? "승인된 휴가(취소 요청 중 포함)는 그대로 두고, 결재 대기 휴가만 자동 반려합니다."
-                          : "승인된 휴가(취소 요청 중 포함)도 자동 취소하고 연차를 돌려주며, 결재 대기 휴가는 자동 반려합니다."}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                경조사·공가처럼 연차와 무관인 종류(금지 기간에도 신청 가능)는 처리하지 않습니다. 처리된 휴가마다 당사자에게 메일과 알림이
-                갑니다. 정책을 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.
-              </p>
-            </div>
-          </PolicySection>
-        </CardContent>
-      </Card>
-
+      <PolicyCard
+        step={5}
+        title="사용 금지 기간을 등록할 때 겹치는 기존 휴가"
+        titleId="policy-blackout-conflict"
+        desc="금지 기간을 새로 등록하거나 고칠 때, 그 기간과 겹치는 휴가를 어떻게 처리할지 정합니다."
+      >
+        <div className="grid gap-2 md:grid-cols-2" role="radiogroup" aria-labelledby="policy-blackout-conflict">
+          {(Object.keys(BLACKOUT_CONFLICT_LABEL) as BlackoutConflictMode[]).map((mode) => (
+            <label
+              key={mode}
+              className={cn(
+                "flex cursor-pointer gap-3 rounded-md border p-3 text-sm",
+                form.blackoutConflictMode === mode && "border-primary bg-primary/5",
+              )}
+            >
+              <input
+                type="radio"
+                name="blackoutConflictMode"
+                className="mt-0.5"
+                checked={form.blackoutConflictMode === mode}
+                onChange={() => set("blackoutConflictMode", mode)}
+              />
+              <span>
+                <span className="font-medium">
+                  {BLACKOUT_CONFLICT_LABEL[mode]}
+                  {mode === "KEEP_APPROVED" && " (기본)"}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {mode === "KEEP_APPROVED"
+                    ? "승인된 휴가(취소 요청 중 포함)는 그대로 두고, 결재 대기 휴가만 자동 반려합니다."
+                    : "승인된 휴가(취소 요청 중 포함)도 자동 취소하고 연차를 돌려주며, 결재 대기 휴가는 자동 반려합니다."}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          경조사·공가처럼 연차와 무관인 종류(금지 기간에도 신청 가능)는 처리하지 않습니다. 처리된 휴가마다 당사자에게 메일과 알림이
+          갑니다. 정책을 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.
+        </p>
+      </PolicyCard>
     </div>
-    {/* 정책 저장·전 직원 부여는 정책 요약 아래 한 줄(2026-10-21 사용자 요청). 넓은 화면에서는 요약과 함께 오른쪽에 붙어
-        스크롤해도 보인다 */}
+    {/* 정책 요약 아래에 정책 저장·전 직원 부여를 한 줄씩 꽉 차게 쌓는다(2026-10-28 사용자 그림). 넓은 화면에서는 요약과 함께
+        오른쪽에 붙어 스크롤해도 보인다 */}
     <div className="max-w-3xl space-y-3 2xl:sticky 2xl:top-24 2xl:max-w-none">
       {data && <PolicySummary policy={data} />}
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2">
         <Button
-          className="flex-1"
+          className="w-full"
           onClick={async () => {
             const ok = await confirm({
               title: "정책을 저장할까요?",
@@ -416,7 +436,7 @@ function PolicyTab() {
         </Button>
         <Button
           variant="outline"
-          className="flex-1"
+          className="w-full"
           onClick={async () => {
             // 전 직원 잔액을 다시 계산하는 큰 작업이라 백업 복원처럼 글자를 입력해야 실행한다(2026-10-21 사용자 요청).
             // 무엇을 기준으로 다시 계산하는지, 부여 기준을 바꿨을 때 크게 바뀐다는 것을 함께 알린다(2026-10-22 사용자 요청)
@@ -567,11 +587,6 @@ const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"))
  */
 function GrantRunTimeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [hour, minute] = value.split(":");
-  const warnings = useQuery({
-    queryKey: ["grantTimeWarnings", value],
-    queryFn: () => automationApi.grantTimeWarnings(value),
-    staleTime: 60_000,
-  });
   return (
     <div className="space-y-2">
       <Label htmlFor="policy-grant-hour">연차 부여·소멸 실행 시각 (매일)</Label>
@@ -603,9 +618,25 @@ function GrantRunTimeField({ value, onChange }: { value: string; onChange: (v: s
         </Select>
         <span className="text-sm">분</span>
       </div>
-      <p className="text-xs text-muted-foreground">
-        직원마다 지금 기간 연차를 부여·재계산하고, 기산일이 지난 직원은 지난 기간 잔여를 소멸합니다(한국 시각, 기본 01:00).
-        늦게 잡으면 그날 기산일인 직원은 그 시각까지 지난 기간 잔여가 보입니다.
+    </div>
+  );
+}
+
+/** 부여 기준 상자 아래 안내 상자: 실행 시각이 하는 일과, 다른 작업과 시각이 겹칠 때의 경고 */
+function GrantRunTimeNote({ value }: { value: string }) {
+  const warnings = useQuery({
+    queryKey: ["grantTimeWarnings", value],
+    queryFn: () => automationApi.grantTimeWarnings(value),
+    staleTime: 60_000,
+  });
+  return (
+    <div className="space-y-2">
+      <p className="flex items-start gap-2 rounded-md bg-primary/5 px-3 py-2.5 text-xs text-muted-foreground">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+        <span>
+          직원마다 지금 기간 연차를 부여·재계산하고, 기산일이 지난 직원은 지난 기간 잔여를 소멸합니다(한국 시각, 기본 01:00).
+          늦게 잡으면 그날 기산일인 직원은 그 시각까지 지난 기간 잔여가 보입니다.
+        </span>
       </p>
       {warnings.data?.map((w) => (
         <p key={w} className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -616,13 +647,49 @@ function GrantRunTimeField({ value, onChange }: { value: string; onChange: (v: s
   );
 }
 
-/** 연차 정책 상자 안의 한 분류. 첫 분류가 아니면 위에 가로줄을 긋는다 */
-function PolicySection({ title, first, children }: { title: string; first?: boolean; children: React.ReactNode }) {
+/** 연차 정책의 한 분류 상자: 번호 동그라미 + 제목 + 한 줄 설명 */
+function PolicyCard({
+  step,
+  title,
+  titleId,
+  desc,
+  children,
+}: {
+  step: number;
+  title: string;
+  titleId?: string;
+  desc: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section className={cn("space-y-4", !first && "mt-6 border-t pt-6")} aria-label={title}>
-      <h2 className="text-base font-semibold">{title}</h2>
-      {children}
-    </section>
+    <Card>
+      <section aria-label={title}>
+        <CardHeader className="flex-row items-start gap-3 space-y-0 pb-4">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+            {step}
+          </span>
+          <div>
+            <h2 id={titleId} className="text-base font-semibold leading-7">
+              {title}
+            </h2>
+            <p className="text-sm text-muted-foreground">{desc}</p>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">{children}</CardContent>
+      </section>
+    </Card>
+  );
+}
+
+/** 숫자 칸 안 오른쪽에 단위(일·년·명)를 붙인 입력 */
+function UnitInput({ unit, className, ...props }: React.ComponentProps<typeof Input> & { unit: string }) {
+  return (
+    <div className={cn("relative", className)}>
+      <Input {...props} className="pr-9" />
+      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+        {unit}
+      </span>
+    </div>
   );
 }
 
@@ -638,7 +705,7 @@ function ToggleRow({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex items-center justify-between gap-4">
       <div>
         <p className="text-sm font-medium">{label}</p>
         {desc && <p className="text-xs text-muted-foreground">{desc}</p>}
