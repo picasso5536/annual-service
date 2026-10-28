@@ -154,6 +154,32 @@ function policyForm(p: Policy): PolicyInput {
   return rest;
 }
 
+/**
+ * 연차 정책 숫자 칸의 범위. 서버 PolicyDtos.UpdateRequest 의 범위·안내 문구와 같다(2026-10-28 보안 점검 L2).
+ * 입력 칸의 min/max 도 이 값을 쓴다. 월차 상한은 화면에서 숨긴 칸이지만 저장된 값을 그대로 보내므로 같이 본다.
+ */
+const POLICY_RANGES = {
+  fiscalStartMonth: { min: 1, max: 12, message: "회계 시작 월은 1~12월 사이로 정해 주세요." },
+  fiscalStartDay: { min: 1, max: 31, message: "회계 시작 일은 1~31일 사이로 정해 주세요." },
+  baseAnnualDays: { min: 0, max: 99.5, message: "기본 연차는 0~99.5일 사이로 정해 주세요." },
+  maxAnnualDays: { min: 0, max: 99.5, message: "상한(최대 연차)은 0~99.5일 사이로 정해 주세요." },
+  seniorityStepYears: { min: 1, max: 50, message: "가산 주기는 1~50년 사이로 정해 주세요." },
+  seniorityIncrementDays: { min: 0, max: 99.5, message: "가산량은 0~99.5일 사이로 정해 주세요." },
+  monthlyAccrualMax: { min: 0, max: 11, message: "1년 미만 월차 상한은 0~11일 사이로 정해 주세요." },
+  minTeamStaff: { min: 0, max: 999, message: "팀 최소 보류 인원은 0~999명 사이로 정해 주세요." },
+  minAdvanceDays: { min: 0, max: 365, message: "최소 며칠 전까지 신청은 0~365일 사이로 정해 주세요." },
+  maxConsecutiveDays: { min: 0, max: 365, message: "연속 사용 한도는 0~365일 사이로 정해 주세요." },
+} as const satisfies Partial<Record<keyof PolicyInput, { min: number; max: number; message: string }>>;
+
+/** 범위를 벗어난 첫 칸의 안내(없으면 null). 저장 전에 보여 주고, 서버도 같은 범위로 다시 본다 */
+function policyRangeError(form: PolicyInput): string | null {
+  for (const [key, r] of Object.entries(POLICY_RANGES) as [keyof typeof POLICY_RANGES, (typeof POLICY_RANGES)[keyof typeof POLICY_RANGES]][]) {
+    const v = Number(form[key]);
+    if (!Number.isFinite(v) || v < r.min || v > r.max) return r.message;
+  }
+  return null;
+}
+
 function PolicyTab() {
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -182,8 +208,15 @@ function PolicyTab() {
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
   // 화면을 나갈 때 "저장"을 고르면 확인 창 없이 바로 저장한다(나가기 확인 창이 이미 물었다)
-  useUnsavedChanges("연차 정책", dirty, () =>
-    form ? save.mutateAsync(form).then(() => true, () => false) : Promise.resolve(false));
+  useUnsavedChanges("연차 정책", dirty, () => {
+    if (!form) return Promise.resolve(false);
+    const rangeError = policyRangeError(form);
+    if (rangeError) {
+      toast({ title: rangeError, variant: "destructive" });
+      return Promise.resolve(false);
+    }
+    return save.mutateAsync(form).then(() => true, () => false);
+  });
 
   const grant = useMutation({
     mutationFn: () => leaveAdminApi.grantAll(),
@@ -295,21 +328,25 @@ function PolicyTab() {
           <div className="space-y-2">
             <Label htmlFor="policy-base-annual">기본 연차(1년 이상)</Label>
             <UnitInput id="policy-base-annual" unit="일" type="number" step="0.5" value={form.baseAnnualDays}
+              min={POLICY_RANGES.baseAnnualDays.min} max={POLICY_RANGES.baseAnnualDays.max}
               onChange={(e) => set("baseAnnualDays", Number(e.target.value))} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="policy-max-annual">상한(최대 연차)</Label>
             <UnitInput id="policy-max-annual" unit="일" type="number" step="0.5" value={form.maxAnnualDays}
+              min={POLICY_RANGES.maxAnnualDays.min} max={POLICY_RANGES.maxAnnualDays.max}
               onChange={(e) => set("maxAnnualDays", Number(e.target.value))} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="policy-seniority-step">가산 주기</Label>
-            <UnitInput id="policy-seniority-step" unit="년" type="number" min={1} value={form.seniorityStepYears}
+            <UnitInput id="policy-seniority-step" unit="년" type="number" value={form.seniorityStepYears}
+              min={POLICY_RANGES.seniorityStepYears.min} max={POLICY_RANGES.seniorityStepYears.max}
               onChange={(e) => set("seniorityStepYears", Number(e.target.value))} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="policy-seniority-increment">가산량</Label>
             <UnitInput id="policy-seniority-increment" unit="일" type="number" step="0.5" value={form.seniorityIncrementDays}
+              min={POLICY_RANGES.seniorityIncrementDays.min} max={POLICY_RANGES.seniorityIncrementDays.max}
               onChange={(e) => set("seniorityIncrementDays", Number(e.target.value))} />
           </div>
         </div>
@@ -330,7 +367,8 @@ function PolicyTab() {
         <div className="grid gap-4 md:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="policy-min-team-staff">팀 최소 보류 인원</Label>
-            <UnitInput id="policy-min-team-staff" unit="명" type="number" min={0} value={form.minTeamStaff}
+            <UnitInput id="policy-min-team-staff" unit="명" type="number" value={form.minTeamStaff}
+              min={POLICY_RANGES.minTeamStaff.min} max={POLICY_RANGES.minTeamStaff.max}
               aria-describedby="policy-min-team-staff-desc"
               onChange={(e) => set("minTeamStaff", Number(e.target.value))} />
             <p id="policy-min-team-staff-desc" className="text-xs text-muted-foreground">
@@ -339,7 +377,8 @@ function PolicyTab() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="policy-min-advance">최소 며칠 전까지 신청</Label>
-            <UnitInput id="policy-min-advance" unit="일" type="number" min={0} value={form.minAdvanceDays}
+            <UnitInput id="policy-min-advance" unit="일" type="number" value={form.minAdvanceDays}
+              min={POLICY_RANGES.minAdvanceDays.min} max={POLICY_RANGES.minAdvanceDays.max}
               aria-describedby="policy-min-advance-desc"
               onChange={(e) => set("minAdvanceDays", Number(e.target.value))} />
             <p id="policy-min-advance-desc" className="text-xs text-muted-foreground">
@@ -348,7 +387,8 @@ function PolicyTab() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="policy-max-consecutive">연속 사용 한도</Label>
-            <UnitInput id="policy-max-consecutive" unit="일" type="number" min={0} value={form.maxConsecutiveDays}
+            <UnitInput id="policy-max-consecutive" unit="일" type="number" value={form.maxConsecutiveDays}
+              min={POLICY_RANGES.maxConsecutiveDays.min} max={POLICY_RANGES.maxConsecutiveDays.max}
               aria-describedby="policy-max-consecutive-desc"
               onChange={(e) => set("maxConsecutiveDays", Number(e.target.value))} />
             <p id="policy-max-consecutive-desc" className="text-xs text-muted-foreground">
@@ -408,6 +448,11 @@ function PolicyTab() {
         <Button
           className="w-full"
           onClick={async () => {
+            const rangeError = policyRangeError(form);
+            if (rangeError) {
+              toast({ title: rangeError, variant: "destructive" });
+              return;
+            }
             const ok = await confirm({
               title: "정책을 저장할까요?",
               description: "저장하면 이후 연차 계산에 바로 적용됩니다.",

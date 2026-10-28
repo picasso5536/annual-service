@@ -140,13 +140,16 @@
 
 ## 4-1. 요청 크기 제한
 
-**요청 크기 제한 = 파일 업로드가 아닌 요청 본문은 앱이 1MB 까지만 받고, 그 앞의 Caddy 가 모든 요청을 10MB 까지만 넘기는 방식이다.**
+**요청 크기 제한 = 직원 엑셀 가져오기가 아닌 요청 본문은 앱이 1MB 까지만 받고, 그 앞의 Caddy 가 모든 요청을 10MB 까지만 넘기는 방식이다.**
 
 - **앱(1MB)**: `RequestBodyLimitFilter` 가 로그인 전 요청까지 포함해 모든 요청에 건다(세션·보안 필터보다 앞).
   - Content-Length 가 1MB 를 넘으면 본문을 읽기 전에 413 `REQUEST_TOO_LARGE` "요청이 너무 큽니다…" 로 거절한다.
   - 길이를 미리 알리지 않는 요청(chunked)은 읽으면서 세다가 1MB 를 넘는 순간 끊고 같은 413 을 준다.
   - 화면이 보내는 JSON 은 길어야 수십 KB 라 1MB 는 넉넉하다.
-- **엑셀 업로드(multipart)**: 이 필터를 건너뛰고 `spring.servlet.multipart` 제한(파일 5MB, 요청 8MB)을 따른다.
+- **엑셀 업로드(multipart)**: `POST /api/employees/import`(`RequestBodyLimitFilter.UPLOAD_PATH`, multipart 를 받는 유일한 곳) 만 이 필터를 건너뛰고 `spring.servlet.multipart` 제한(파일 5MB, 요청 8MB)을 따른다. 경로는 `RequestPaths.of` 로 본다(`;` 를 붙여도 같은 경로).
+  - 다른 경로로 보낸 multipart 는 다른 요청과 같은 1MB 다(Content-Length 가 넘으면 413).
+  - 길이를 알리지 않은(chunked) multipart 는 바로 413 이다. multipart 본문은 컨테이너가 원래 요청에서 직접 읽어(`getParts`) 필터가 감싼 스트림으로 셀 수 없어서다. 화면은 엑셀 가져오기 말고 multipart 를 보내지 않는다.
+  - 테스트: `RequestBodyLimitFilterTest`(로그인 경로 2MB multipart 413, 딱 1MB 통과·1MB+1 413, 길이 감춘 multipart 413, 가져오기 경로라도 PUT 은 413, `;x=1` 붙인 가져오기 경로는 통과).
 - **Caddy(10MB)**: `frontend/Caddyfile` 의 `request_body { max_size 10MB }`. 넘으면 앱까지 보내지 않는다.
 - **올리는 요청에만 건다**: 리포트 엑셀·백업 내려받기 같은 응답 크기와는 관계없다.
 
@@ -154,6 +157,7 @@
 
 변경 이력:
 - 2026-10-14 SEC-M2: JSON 본문 크기 제한이 없어, 로그인하지 않은 사람도 요청 하나에 약 100MB(Jackson 문자열 한도)를 서버 메모리에 올릴 수 있었다. 앱 1MB·Caddy 10MB 제한을 넣었다.
+- 2026-10-28 보안 점검 L3: Content-Type 이 `multipart/` 이기만 하면 경로와 상관없이 건너뛰어, 로그인 전 `POST /api/auth/login` 등에도 8MB 까지 보낼 수 있었다. 건너뛰기를 엑셀 가져오기 경로에만 남겼다.
 
 ## 5. 비밀번호 암호화·규칙·재설정
 
@@ -257,7 +261,7 @@
   - 결재: 그 신청의 결재자인지(`requireApprover`, 11-7장).
   - 잔액·이력 조회: 본인·인사관리자·담당 팀장(`assertCanViewEmployeeData`).
   - 리포트·회사 현황: 팀장은 맡은 팀 범위로 자르고, 범위 밖 id 는 403(`ReportScope`, 21장).
-  - 팀 설정: 맡지 않은 부서는 403(`TeamService`). 캘린더 일정: 참석 대상이 맡은 부서 안인지, 수정·삭제는 만든 사람·관리자(`authorizeAttendees`·`canEdit`), 볼 수 없는 일정은 404.
+  - 팀 설정: 맡지 않은 부서는 403(`TeamService`). 캘린더 일정: 참석 대상과 안내 메일 받는 사람이 맡은 부서 안인지(`authorizeAttendees`·`validateNotice` → `requireLedTeams`, 2026-10-28 보안 점검 M4), 수정·삭제는 만든 사람·관리자(`canEdit`), 볼 수 없는 일정은 404.
   - 포상 철회·메일 참조·내 정보: 본인 것만(주소에 다른 사람 ID 를 받지 않는다).
   - 실패는 `BusinessException(FORBIDDEN)` 403 이다. 존재 자체를 숨길 때만 404.
 - **화면**: `roleIncludes`(`types/index.ts`)와 `hasAnyRole`(`store/auth.ts`)로 메뉴·버튼을 숨긴다. 주소를 직접 쳐도 서버가 막는다.
