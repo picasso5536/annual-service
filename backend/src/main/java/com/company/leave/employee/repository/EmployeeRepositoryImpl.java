@@ -51,6 +51,10 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
             // 권한 스코프 제한(예: 팀장은 담당 부서만). 빈 집합이면 결과 없음.
             where.and(inDepartments(e, condition.allowedDepartmentIds()));
         }
+        if (condition.excludedEmployeeIds() != null && !condition.excludedEmployeeIds().isEmpty()) {
+            // 그 팀장보다 위에 있는 사람(맡은 손자 팀 소속으로 범위에 들어온 상위 팀장)은 뺀다
+            where.and(e.id.notIn(condition.excludedEmployeeIds()));
+        }
         if (condition.status() != null) {
             where.and(e.status.eq(condition.status()));
         }

@@ -12,15 +12,22 @@ import java.util.Set;
  * @param status                재직 상태 필터
  * @param allowedDepartmentIds  조회 허용 부서 제한(권한 스코프). null=제한 없음(관리자),
  *                              빈 집합=조회 대상 없음
+ * @param excludedEmployeeIds   권한 스코프에서 뺄 직원: 그 팀장보다 위에 있는 사람(LeadScope, 점검 2026-10-28 M2).
+ *                              null 이나 빈 집합이면 조건 없음
  */
 public record EmployeeSearchCondition(String keyword, Set<Long> departmentIds, EmployeeStatus status,
-                                      Set<Long> allowedDepartmentIds) {
+                                      Set<Long> allowedDepartmentIds, Set<Long> excludedEmployeeIds) {
 
     public EmployeeSearchCondition(String keyword, Set<Long> departmentIds, EmployeeStatus status) {
-        this(keyword, departmentIds, status, null);
+        this(keyword, departmentIds, status, null, null);
     }
 
     public EmployeeSearchCondition withAllowedDepartmentIds(Set<Long> ids) {
-        return new EmployeeSearchCondition(keyword, departmentIds, status, ids);
+        return new EmployeeSearchCondition(keyword, departmentIds, status, ids, excludedEmployeeIds);
+    }
+
+    /** 팀장 조회 범위: 허용 부서와 뺄 직원. */
+    public EmployeeSearchCondition withScope(Set<Long> allowedIds, Set<Long> excludedIds) {
+        return new EmployeeSearchCondition(keyword, departmentIds, status, allowedIds, excludedIds);
     }
 }

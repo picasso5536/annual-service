@@ -15,6 +15,7 @@ import com.company.leave.common.search.SearchKeywords.DepartmentNode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
+import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
@@ -714,7 +715,7 @@ public class LeaveRequestService {
                                                   LocalDate from, LocalDate to, Collection<Long> departmentIds,
                                                   int page, int size) {
         Employee caller = employeeService.getEntity(callerId);
-        Set<Long> scope = isHrApprover(caller) ? null : subordinateDeptIds(caller);
+        LeadScope scope = isHrApprover(caller) ? null : leadScope(caller);
         PageRequest pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         if (scope != null && scope.isEmpty()) {
@@ -726,7 +727,9 @@ public class LeaveRequestService {
                                 d.getParent() != null ? d.getParent().getId() : null, d.getName()))
                         .toList();
         return requestRepository.findAll(
-                        LeaveRequestSearch.of(keyword, statuses, from, to, scope, departmentIds, departments), pageable)
+                        LeaveRequestSearch.of(keyword, statuses, from, to,
+                                scope != null ? scope.departmentIds() : null,
+                                scope != null ? scope.superiorIds() : Set.of(), departmentIds, departments), pageable)
                 .map(LeaveRequestDtos.Response::from);
     }
 
@@ -802,7 +805,7 @@ public class LeaveRequestService {
         }
         Employee caller = employeeService.getEntity(callerId);
         Employee target = employeeService.getEntity(targetEmployeeId);
-        if (!isHrApprover(caller) && !isInChargeOf(caller, target)) {
+        if (!isHrApprover(caller) && !leadScope(caller).covers(target)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }
@@ -1263,7 +1266,7 @@ public class LeaveRequestService {
         if (approver.getId().equals(applicant.getId())) {
             return canSelfApprove(applicant);
         }
-        return isInChargeOf(approver, applicant);
+        return leadScope(approver).covers(applicant);
     }
 
     private void requireApprover(Employee approver, LeaveRequest request) {
@@ -2150,10 +2153,10 @@ public class LeaveRequestService {
         if (isHrApprover(viewer)) {
             return r -> true;
         }
-        Set<Long> inCharge = subordinateDeptIds(viewer);
+        LeadScope inCharge = leadScope(viewer);
         return r -> !r.getLeaveType().isHiddenFromCoworkers()
                 || r.getEmployee().getId().equals(viewerId)
-                || r.getEmployee().belongsToAny(inCharge);
+                || inCharge.covers(r.getEmployee());
     }
 
     /**
@@ -2177,25 +2180,21 @@ public class LeaveRequestService {
         return e.hasRole(Role.HR_ADMIN) || e.hasRole(Role.SYSTEM_ADMIN);
     }
 
-    /** 대상자가 본인이 팀장인 부서(하위 포함)에 속함(동시 소속이면 그중 하나라도). 조회 권한 판단에도 쓴다. */
-    private boolean isInChargeOf(Employee lead, Employee target) {
-        return target.belongsToAny(subordinateDeptIds(lead));
-    }
-
-    private Set<Long> subordinateDeptIds(Employee lead) {
-        Set<Long> deptIds = new HashSet<>();
-        for (Department led : departmentRepository.findByLeadId(lead.getId())) {
-            deptIds.addAll(departmentRepository.findSubtreeIds(led.getId()));
-        }
-        return deptIds;
+    /**
+     * 팀장이 맡은 사람의 범위: 맡은 부서(하위 포함)에 소속(동시 소속이면 그중 하나라도)되고, 이 팀장보다 위에 있지 않은 사람
+     * ({@link LeadScope}, 보안 점검 2026-10-28 M2). 결재 권한과 조회 권한이 같은 판단을 쓴다.
+     */
+    private LeadScope leadScope(Employee lead) {
+        return LeadScope.of(lead.getId(), departmentRepository.findByLeadId(lead.getId()),
+                departmentRepository::findSubtreeIds);
     }
 
     private Set<Long> subordinateEmployeeIds(Employee lead) {
-        Set<Long> deptIds = subordinateDeptIds(lead);
-        if (deptIds.isEmpty()) {
+        LeadScope scope = leadScope(lead);
+        if (scope.isEmpty()) {
             return Set.of();
         }
-        return employeeService.employeeIdsInDepartments(deptIds);
+        return scope.filter(employeeService.employeeIdsInDepartments(scope.departmentIds()));
     }
 
     private java.util.Collection<Long> allEmployeeIds() {
