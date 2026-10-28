@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { useConfirm } from "@/components/ui/confirm";
 import TimeSelect from "@/components/TimeSelect";
-import AudiencePicker, { toAudience } from "./AudiencePicker";
+import AudiencePicker, { toAudience, useAudienceOptions } from "./AudiencePicker";
 import { RequiredMark } from "./EntryPanel";
 
 /** 안내 창을 연 이유: 추가 · 수정 · 삭제 */
@@ -120,6 +120,9 @@ export default function EventMailDialog({
   /** 사용자가 고친 메일 내용. 고치기 전(null)에는 제목·시각에 맞춰 미리 채운 내용을 보인다. 저장된 상세 내용도 고친 내용으로 본다 */
   const [editedBody, setEditedBody] = useState<string | null>(saved?.content || null);
   const teamCount = summary.attendees.filter((a) => a.type === "DEPARTMENT").length;
+  /** 팀장이면 받는 사람을 맡은 팀(하위 포함)으로만 고른다(고르기 칸이 거른다, 보낼 때 서버가 다시 본다) */
+  const { data: audienceOptions } = useAudienceOptions();
+  const limited = audienceOptions?.attendeeDepartmentIds != null;
 
   const start = startTime || null;
   const end = start ? endTime || null : null;
@@ -207,6 +210,7 @@ export default function EventMailDialog({
               <AudiencePicker id={`${id}-to`} value={recipients} onChange={setRecipients} placeholder="팀·이름을 검색해 추가" />
               <p className="text-xs text-muted-foreground">
                 선택한 팀(하위 팀 포함)의 모든 구성원에게 메일이 발송됩니다. 받는 사람끼리는 주소가 보이지 않습니다(숨은 참조).
+                {limited && " 팀장은 맡은 팀(하위 팀 포함)과 그 소속 사람에게만 보낼 수 있습니다."}
               </p>
             </div>
             <div className="space-y-2">

@@ -25,7 +25,7 @@ import { useToast } from "@/components/ui/toast";
 import EntryPanel, { RequiredMark, SelectionPeriod } from "./EntryPanel";
 import { todayString } from "./useDateSelection";
 import { formatSpans, type DateSpan } from "@/lib/dateSpans";
-import { toAudience, useAudienceOptions } from "./AudiencePicker";
+import { allowedDepartments, toAudience, useAudienceOptions, withinAllowed } from "./AudiencePicker";
 import AudienceField from "./AudienceDialog";
 import EventMailDialog, { type EventMailFields, type EventMailMode, type EventSummary } from "./EventMailDialog";
 
@@ -145,11 +145,23 @@ function useEventForm({
     (spans ? spans.length > 0 : !!startDate && endDate >= startDate) &&
     !save.isPending;
 
-  /** 안내 창의 받는 사람 기본값: 참석 대상, 없으면(전체 일정) 최상위 부서들 */
+  /**
+   * 안내 창의 받는 사람 기본값: 참석 대상, 없으면(전체 일정) 최상위 부서들.
+   * 팀장은 받는 사람도 맡은 팀(하위 포함)과 그 소속 사람만이라(2026-10-28 보안 점검 M4) 범위 밖 참석 대상은 빼고,
+   * 남는 것이 없으면(예전 부서 일정 등) "전 직원" 대신 맡은 팀 중 가장 위의 팀들로 채운다.
+   */
   const defaultRecipients = (): AudienceItem[] => {
-    if (attendees.length > 0) return attendees;
+    const allowed = allowedDepartments(audienceOptions);
+    const inRange = attendees.filter((a) => withinAllowed(a, allowed, audienceOptions));
+    if (inRange.length > 0) return inRange;
+    const departments = audienceOptions?.departments ?? [];
+    if (allowed) {
+      return departments
+        .filter((d) => allowed.has(d.id) && (d.parentId == null || !allowed.has(d.parentId)))
+        .map((d) => ({ type: "DEPARTMENT" as const, id: d.id, name: d.name }));
+    }
     // 최상위 부서는 하나(회사)라 받는 사람 칩도 "전 직원"으로 보인다(2026-10-26 사용자 요청: "MLsoft" 칩이 전 직원이란 뜻이었다)
-    const tops = (audienceOptions?.departments ?? []).filter((d) => d.parentId == null);
+    const tops = departments.filter((d) => d.parentId == null);
     return tops.map((d) => ({ type: "DEPARTMENT" as const, id: d.id, name: tops.length === 1 ? "전 직원" : d.name }));
   };
 

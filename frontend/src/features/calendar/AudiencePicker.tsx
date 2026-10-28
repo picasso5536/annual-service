@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, User, X } from "lucide-react";
-import { calendarApi, type Audience, type AudienceItem } from "@/api/calendar";
+import { calendarApi, type Audience, type AudienceItem, type AudienceOptions } from "@/api/calendar";
 import { Input } from "@/components/ui/input";
 
 /** 고른 팀·사용자 → 서버에 보내는 모양 */
@@ -17,11 +17,32 @@ export function useAudienceOptions() {
   return useQuery({ queryKey: ["audienceOptions"], queryFn: calendarApi.audienceOptions, staleTime: 5 * 60_000 });
 }
 
+/** 선택지의 attendeeDepartmentIds 를 집합으로. null 이면 제한 없음(인사관리자 이상) */
+export function allowedDepartments(options: AudienceOptions | undefined): Set<number> | null {
+  return options?.attendeeDepartmentIds ? new Set(options.attendeeDepartmentIds) : null;
+}
+
+/**
+ * 팀장이 고를 수 있는 범위(맡은 팀과 하위) 안의 팀·사람인지. allowed 가 null 이면 늘 참.
+ * 참석 대상과 메일 받는 사람이 같은 기준이다(서버 CalendarService.requireLedTeams, 2026-10-28 보안 점검 M4).
+ */
+export function withinAllowed(
+  item: AudienceItem,
+  allowed: Set<number> | null,
+  options: AudienceOptions | undefined,
+): boolean {
+  if (!allowed) return true;
+  if (item.type === "DEPARTMENT") return allowed.has(item.id);
+  const person = options?.employees.find((e) => e.id === item.id);
+  return !!person && (person.departmentIds ?? []).some((d) => allowed.has(d));
+}
+
 const MAX_RESULTS = 30;
 
 /**
  * 팀·사용자를 검색해 여러 개 고르는 칸(참석 대상, 메일 받는 사람). 고른 것은 칩으로 보이고 X 로 뺀다.
  * 팀은 하위 팀까지 포함한다(서버). 선택지는 재직자만(퇴사자·관리 전용 계정 제외).
+ * 팀장에게는 맡은 팀(하위 포함)과 그 소속 사람만 보인다(참석 대상 고르기 창과 같은 범위, 보낼 때 서버가 다시 본다).
  */
 export default function AudiencePicker({
   id,
@@ -43,11 +64,13 @@ export default function AudiencePicker({
   const results = useMemo(() => {
     const q = query.trim();
     if (!options || !q) return [];
+    const allowed = allowedDepartments(options);
     const teams = options.departments
-      .filter((d) => d.name.includes(q))
+      .filter((d) => d.name.includes(q) && (!allowed || allowed.has(d.id)))
       .map((d) => ({ item: { type: "DEPARTMENT", id: d.id, name: d.name } as AudienceItem, sub: "팀(하위 팀 포함)" }));
     const people = options.employees
       .filter((e) => e.name.includes(q) || (e.teamNames ?? "").includes(q))
+      .filter((e) => !allowed || (e.departmentIds ?? []).some((d) => allowed.has(d)))
       .map((e) => ({
         item: { type: "EMPLOYEE", id: e.id, name: e.name } as AudienceItem,
         sub: [e.teamNames, e.position].filter(Boolean).join(" · "),

@@ -200,7 +200,7 @@ public class CalendarService {
      */
     @Transactional
     public List<CalendarDtos.EventResponse> createMany(CalendarDtos.CreateEvents req, UserPrincipal user) {
-        validateNotice(req.notice());
+        validateNotice(req.notice(), user);
         List<DateSpan> spans = DateSpan.normalize(req.spans());
         List<CalendarDtos.EventResponse> created = new ArrayList<>();
         for (DateSpan span : spans) {
@@ -220,7 +220,7 @@ public class CalendarService {
      */
     @Transactional
     public CalendarDtos.EventResponse create(CalendarDtos.CreateEvent req, UserPrincipal user) {
-        validateNotice(req.notice());
+        validateNotice(req.notice(), user);
         CalendarDtos.EventResponse created = save(req, user, req.notice());
         sendMail(req.notice());
         return created;
@@ -329,7 +329,7 @@ public class CalendarService {
         if (req.endDate().isBefore(req.startDate())) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "종료일이 시작일보다 빠릅니다.");
         }
-        validateNotice(req.notice());
+        validateNotice(req.notice(), user);
         CalendarEvent event = getEditableAdminEvent(id, user);
         if (legacy) {
             authorizeScope(user, req.scope(), req.departmentId());
@@ -371,7 +371,7 @@ public class CalendarService {
      */
     @Transactional
     public void delete(Long id, UserPrincipal user, CalendarDtos.EventNotice notice) {
-        validateNotice(notice);
+        validateNotice(notice, user);
         CalendarEvent event = getEditableAdminEvent(id, user);
         CalendarDtos.Audience attendees = attendeesOf(event);
         if (attendeeRepository != null) {
@@ -481,8 +481,13 @@ public class CalendarService {
                 notice.recipients().employees());
     }
 
-    /** 메일을 보내기로 했으면 제목·내용·받는 사람이 있어야 한다. 저장보다 먼저 본다 */
-    private void validateNotice(CalendarDtos.EventNotice notice) {
+    /**
+     * 메일을 보내기로 했으면 제목·내용·받는 사람이 있어야 한다. 저장보다 먼저 본다.
+     * 팀장은 받는 사람도 참석 대상과 같이 맡은 팀(하위 포함)과 그 소속 사람만 고를 수 있다: 팀·사용자가 있는지만 보면
+     * 팀장이 최상위 부서를 받는 사람에 넣어 직접 쓴 메일을 회사 메일 서식으로 재직자 전원에게 보낼 수 있었다
+     * (2026-10-28 보안 점검 M4, 사용자 결정). 인사관리자 이상은 제한 없다.
+     */
+    private void validateNotice(CalendarDtos.EventNotice notice, UserPrincipal user) {
         if (notice == null || !notice.sendMail()) {
             return;
         }
@@ -494,6 +499,9 @@ public class CalendarService {
         }
         if (notice.recipients() == null || notice.recipients().isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "메일 받는 사람을 골라 주세요.");
+        }
+        if (!isAdmin(user)) {
+            requireLedTeams(user, notice.recipients(), "맡은 팀(하위 포함) 사람에게만 안내 메일을 보낼 수 있습니다.");
         }
         validateAudience(notice.recipients(), "메일 받는 사람");
     }
@@ -738,14 +746,23 @@ public class CalendarService {
             throw new BusinessException(ErrorCode.FORBIDDEN,
                     "전체 일정은 인사관리자만 등록할 수 있습니다. 참석 대상을 골라 주세요.");
         }
+        requireLedTeams(user, attendees, "맡은 팀(하위 포함) 사람만 참석 대상으로 고를 수 있습니다.");
+    }
+
+    /**
+     * 고른 팀이 모두 맡은 부서(하위 포함)이고 고른 사람이 모두 그 부서 중 한 곳에 속하는지. 아니면 403(message).
+     * 참석 대상({@link #authorizeAttendees})과 메일 받는 사람({@link #validateNotice})이 같은 기준으로 쓴다.
+     * 없는 사용자는 여기서 빠지고 {@link #validateAudience} 가 "새로 고친 뒤 다시" 안내로 막는다.
+     */
+    private void requireLedTeams(UserPrincipal user, CalendarDtos.Audience audience, String message) {
         Set<Long> led = ledDeptIds(user.getId());
-        boolean outside = attendees.departments().stream().anyMatch(d -> !led.contains(d));
-        if (!outside && employeeRepository != null && !attendees.employees().isEmpty()) {
-            outside = employeeRepository.findAllById(attendees.employees()).stream()
+        boolean outside = audience.departments().stream().anyMatch(d -> !led.contains(d));
+        if (!outside && employeeRepository != null && !audience.employees().isEmpty()) {
+            outside = employeeRepository.findAllById(audience.employees()).stream()
                     .anyMatch(emp -> emp.getMemberDepartmentIds().stream().noneMatch(led::contains));
         }
         if (outside) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "맡은 팀(하위 포함) 사람만 참석 대상으로 고를 수 있습니다.");
+            throw new BusinessException(ErrorCode.FORBIDDEN, message);
         }
     }
 
