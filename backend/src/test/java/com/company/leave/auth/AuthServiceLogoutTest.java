@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.audit.AuditService;
@@ -179,10 +181,27 @@ class AuthServiceLogoutTest {
         assertThat(session.isInvalid()).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(response.getCookie("XSRF-TOKEN").getMaxAge()).isZero();
-        verifyNoInteractions(sessionTerminator);
+        verify(sessionTerminator).sessionEnded(EMPLOYEE_ID, session.getId());
+        verifyNoMoreInteractions(sessionTerminator);
         // then: 자동 로그아웃 사유(10분)가 담긴 기록을 남긴다
         verify(auditService).record(eq(EMPLOYEE_ID), eq("테스트사원"), eq("LOGOUT"), eq("auth"), isNull(),
                 eq("자동 로그아웃(10분 동안 사용 없음)"), eq(true));
+    }
+
+    // 보안 점검 L10: 세션을 지워도 이 브라우저가 열어 둔 실시간 연결이 최대 30분 남아 신호를 계속 받았다.
+    @Test
+    void 자동_로그아웃하면_이_세션으로_연_실시간_연결을_닫게_한다() {
+        // given: 세션 ID 가 "idle-1" 인 로그인 상태
+        MockHttpSession session = new MockHttpSession(null, "idle-1");
+        request.setSession(session);
+        로그인된_상태(직원(false));
+
+        // when: 자동 로그아웃한다
+        authService.idleLogout(request, response);
+
+        // then: 그 직원의 "idle-1" 세션 연결만 닫도록 알린다(모든 기기 종료는 하지 않는다)
+        verify(sessionTerminator).sessionEnded(EMPLOYEE_ID, "idle-1");
+        verify(sessionTerminator, never()).terminateAll(any());
     }
 
     // 서버 세션이 먼저 만료된 뒤 화면 타이머가 자동 로그아웃을 보내는 경우가 흔하다. 이때 오류 없이 끝나야 한다.

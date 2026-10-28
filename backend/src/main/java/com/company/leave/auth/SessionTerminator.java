@@ -61,4 +61,14 @@ public class SessionTerminator {
             realtimeHub.signOut(employeeId);
         }
     }
+
+    /**
+     * 세션 하나가 끝났다(자동 로그아웃, 세션 삭제는 호출한 쪽이 한다): 그 세션으로 연 실시간 연결만 닫는다.
+     * 같은 사람의 다른 기기 연결은 남긴다.
+     */
+    public void sessionEnded(Long employeeId, String sessionId) {
+        if (realtimeHub != null) {
+            realtimeHub.signOutSession(employeeId, sessionId);
+        }
+    }
 }

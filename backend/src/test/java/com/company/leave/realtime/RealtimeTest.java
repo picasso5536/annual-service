@@ -25,11 +25,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -178,6 +180,27 @@ class RealtimeTest {
         assertThat(hub.connectionCount()).isEqualTo(1);
     }
 
+    // 보안 점검 L10: 자동 로그아웃으로 세션을 지워도 그 브라우저의 연결이 최대 30분 남아 신호를 계속 받았다.
+    // 같은 사람의 다른 기기(다른 세션) 연결까지 닫으면 휴대폰 화면이 쓸데없이 로그인 확인을 한다.
+    @Test
+    void 세션_하나가_끝나면_그_세션으로_연_연결에만_signed_out_을_보내고_닫는다() throws Exception {
+        // given: 사원이 PC(세션 pc)와 휴대폰(세션 phone)에서 연결
+        MvcResult pc = 연결(사원, new MockHttpSession(null, "pc"));
+        MvcResult phone = 연결(사원, new MockHttpSession(null, "phone"));
+        기다림(() -> 내용(pc).contains("event:connected") && 내용(phone).contains("event:connected"));
+
+        // when: PC 세션이 자동 로그아웃으로 끝남
+        hub.signOutSession(사원, "pc");
+
+        // then: PC 연결만 signed-out 을 받고 닫히며, 휴대폰 연결은 남아 신호를 계속 받는다
+        기다림(() -> 내용(pc).contains("event:signed-out") && 닫힘(pc));
+        assertThat(내용(phone)).doesNotContain("signed-out");
+        assertThat(hub.connectionCount(사원)).isEqualTo(1);
+        hub.sendTo(사원, null);
+        기다림(() -> 신호_수(phone) == 1);
+        assertThat(신호_수(pc)).isZero();
+    }
+
     // SSE 연결은 끝나지 않는 요청이라, 먼저 닫지 않으면 서버 종료가 열린 탭을 기다리다 늦어져 컨테이너가 강제 종료된다.
     @Test
     void 서버를_끌_때는_열린_연결을_먼저_모두_닫는다() throws Exception {
@@ -306,8 +329,17 @@ class RealtimeTest {
 
     /** 그 직원으로 로그인해 GET /api/realtime 을 열고, 비동기(SSE) 응답이 시작됐는지 확인한 뒤 돌려준다. */
     private MvcResult 연결(long employeeId) throws Exception {
+        return 연결(employeeId, null);
+    }
+
+    /** 위와 같되 그 세션으로 연결한다(세션이 null 이면 세션 없이). */
+    private MvcResult 연결(long employeeId, MockHttpSession session) throws Exception {
         로그인(employeeId);
-        MvcResult result = mvc.perform(get("/api/realtime")).andReturn();
+        MockHttpServletRequestBuilder request = get("/api/realtime");
+        if (session != null) {
+            request.session(session);
+        }
+        MvcResult result = mvc.perform(request).andReturn();
         assertThat(result.getRequest().isAsyncStarted()).isTrue();
         return result;
     }

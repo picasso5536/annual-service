@@ -279,15 +279,24 @@ public class AuthService {
     /**
      * 자동 로그아웃(화면에서 클릭·키보드·스크롤 입력 없이 idleTimeout 이 지남): 이 브라우저의 세션만 끝낸다.
      * 자리를 비운 PC 때문에 다른 기기(휴대폰 등)에서 쓰던 로그인까지 끊지 않는다.
+     * 이 세션으로 연 실시간 연결도 닫는다(보안 점검 L10: 전에는 최대 30분 남았다).
      */
     public void idleLogout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         Authentication authentication = contextHolderStrategy.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof UserPrincipal principal) {
+        UserPrincipal principal = authentication != null && authentication.getPrincipal() instanceof UserPrincipal p
+                ? p : null;
+        // 세션을 지우기 전에 ID 를 기억해 둔다
+        HttpSession session = httpRequest.getSession(false);
+        String sessionId = session != null ? session.getId() : null;
+        if (principal != null) {
             auditService.record(principal.getId(), principal.getName(), "LOGOUT", "auth", null,
                     "자동 로그아웃(" + idleTimeout.toMinutes() + "분 동안 사용 없음)", true);
         }
         csrfLogoutHandler.logout(httpRequest, httpResponse, authentication);
         securityContextLogoutHandler.logout(httpRequest, httpResponse, authentication);
+        if (principal != null && sessionId != null) {
+            sessionTerminator.sessionEnded(principal.getId(), sessionId);
+        }
     }
 
     @Transactional(readOnly = true)

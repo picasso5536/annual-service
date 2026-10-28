@@ -66,6 +66,17 @@ class SessionTerminatorTest {
         verify(realtimeHub, never()).signOut(EMPLOYEE_ID);
     }
 
+    // 보안 점검 L10: 자동 로그아웃은 세션 하나만 끝낸다. 그 세션의 연결만 닫아야 다른 기기 화면이 로그인 확인을 헛되이 하지 않는다.
+    @Test
+    void 세션_하나가_끝나면_그_세션의_실시간_연결만_닫게_한다() {
+        // when: 직원 9의 세션 "a" 가 끝났다고 알린다
+        new SessionTerminator(sessionRepository, realtimeHub).sessionEnded(EMPLOYEE_ID, "a");
+
+        // then: 그 세션의 연결만 닫고, 그 사람 전체 연결 종료는 하지 않는다
+        verify(realtimeHub).signOutSession(EMPLOYEE_ID, "a");
+        verify(realtimeHub, never()).signOut(EMPLOYEE_ID);
+    }
+
     // 퇴사·재설정·로그아웃 뒤 한 기기라도 세션이 남으면 그 기기에서 계속 쓸 수 있다.
     @Test
     void 모두_종료하면_그_사용자의_세션을_전부_삭제한다() {
