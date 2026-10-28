@@ -1,8 +1,11 @@
 package com.company.leave.department.repository;
 
 import com.company.leave.department.domain.Department;
+import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -33,6 +36,14 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
             SELECT id FROM subtree
             """, nativeQuery = true)
     List<Long> findSubtreeIds(@Param("rootId") Long rootId);
+
+    /**
+     * 부서 행을 잠그고(SELECT ... FOR UPDATE) 지금 값으로 읽는다. 트랜잭션이 끝날 때 풀린다. id 순으로 잠가 두 저장이 서로
+     * 기다리다 멈추지 않게 한다. 팀 자동 승인 저장이 팀장 교체(자동 승인을 끔)와 겹칠 때 쓴다(2026-10-28 보안 점검 L4).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from Department d where d.id in :ids order by d.id")
+    List<Department> lockAllById(@Param("ids") Collection<Long> ids);
 
     List<Department> findByParentIsNullOrderBySortOrderAscNameAsc();
 

@@ -20,12 +20,17 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import lombok.Getter;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * 부서. 자기참조(parent)로 계층 구조를 이룬다.
+ * <p>저장할 때 바뀐 칸만 UPDATE 한다({@link DynamicUpdate}, 2026-10-28 보안 점검 L4). 행 전체를 쓰면 팀장의 자동 승인 저장과
+ * 인사관리자의 부서 이동·이름 바꾸기가 겹칠 때 늦게 커밋한 쪽이 상대가 바꾼 칸(상위 부서, 이름)을 예전 값으로 되돌렸다.
+ * 버전 칸({@code @Version})은 마이그레이션이 필요해 두지 않았다.
  */
 @Entity
 @Table(name = "departments")
+@DynamicUpdate
 @Getter
 public class Department extends BaseTimeEntity {
 
