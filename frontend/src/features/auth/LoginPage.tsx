@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { CalendarCheck2, Clock, Loader2 } from "lucide-react";
+import { Clock, Loader2 } from "lucide-react";
+import { LOGO_SRC } from "@/lib/brand";
 import { useAuthStore } from "@/store/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,9 +67,8 @@ export default function LoginPage() {
     <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-slate-100 p-4">
       <Card className="w-full max-w-sm">
         <CardHeader className="space-y-3 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <CalendarCheck2 className="h-6 w-6" />
-          </div>
+          {/* 회사 로고(파란 둥근 사각형이 그림에 들어 있어 바탕 상자를 따로 두지 않는다, 2026-10-28 사용자 요청) */}
+          <img src={LOGO_SRC} alt="MLsoft" className="mx-auto block h-12 w-12" />
           <CardTitle className="text-xl">연차관리 시스템</CardTitle>
           <CardDescription>회사 이메일로 로그인하세요 (관리자는 아이디)</CardDescription>
         </CardHeader>

@@ -30,6 +30,7 @@ import { awardApi } from "@/api/awards";
 import { formatDays, formatGrantSummary } from "@/lib/leaveFormat";
 import { ROLE_LABEL, type Role } from "@/types";
 import { cn } from "@/lib/utils";
+import { LOGO_SRC } from "@/lib/brand";
 import {
   APPROVAL_TABS,
   AWARD_TABS,
@@ -427,9 +428,8 @@ function UnreadNotice({ onOpen }: { onOpen: () => void }) {
 function Brand() {
   return (
     <div className="flex h-16 items-center gap-2 px-6">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-        <CalendarCheck2 className="h-5 w-5" />
-      </div>
+      {/* 회사 로고(그림에 파란 바탕이 들어 있다, 2026-10-28 사용자 요청) */}
+      <img src={LOGO_SRC} alt="MLsoft" className="h-8 w-8 shrink-0" />
       <span className="font-semibold">연차관리</span>
     </div>
   );
