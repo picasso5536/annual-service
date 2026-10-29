@@ -102,6 +102,14 @@ export default function PositionCombobox({
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(o)}
+                // 키보드로는 칸에서 ↑↓·Enter 로 고른다(포커스는 칸에 있고 줄은 aria-activedescendant 로 가리킨다).
+                // 줄에 포커스가 오는 일은 없지만 클릭과 짝이 되는 키 처리를 둔다
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    pick(o);
+                  }
+                }}
                 className={cn(
                   "flex cursor-pointer items-center justify-between rounded-sm px-2 py-1.5",
                   i === active && "bg-accent text-accent-foreground",

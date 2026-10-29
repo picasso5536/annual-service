@@ -274,7 +274,8 @@ function RecentRequests({ className }: { className?: string }) {
               {/* 모자란 줄은 보이지 않는 빈 줄로 채운다(실제 줄과 같은 높이). 표는 테두리를 합쳐 그려 invisible 로는
                   구분선이 남으므로 선을 투명하게 한다(선 두께는 그대로 두어 높이가 같게) */}
               {Array.from({ length: RECENT_ROWS - rows.length }, (_, i) => (
-                <tr key={`empty-${i}`} aria-hidden className="invisible !border-transparent">
+                // invisible(visibility: hidden)이라 화면 읽기 프로그램에도 이미 나오지 않으므로 aria-hidden 은 두지 않는다
+                <tr key={`empty-${i}`} className="invisible !border-transparent">
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-3">
                       <div className="h-9 w-9 shrink-0" />

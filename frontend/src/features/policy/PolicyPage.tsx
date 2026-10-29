@@ -421,12 +421,11 @@ function PolicyTab() {
                 checked={form.blackoutConflictMode === mode}
                 onChange={() => set("blackoutConflictMode", mode)}
               />
-              <span>
-                <span className="font-medium">
-                  {BLACKOUT_CONFLICT_LABEL[mode]}
-                  {mode === "KEEP_APPROVED" && " (기본)"}
-                </span>
-                <span className="block text-xs text-muted-foreground">
+              {/* 선택지 이름을 감싸개 span 에 바로 두어 label 의 글자로 바로 읽히게(설명은 굵기를 되돌린다) */}
+              <span className="font-medium">
+                {BLACKOUT_CONFLICT_LABEL[mode]}
+                {mode === "KEEP_APPROVED" && " (기본)"}
+                <span className="block text-xs font-normal text-muted-foreground">
                   {mode === "KEEP_APPROVED"
                     ? "승인된 휴가(취소 요청 중 포함)는 그대로 두고, 결재 대기 휴가만 자동 반려합니다."
                     : "승인된 휴가(취소 요청 중 포함)도 자동 취소하고 연차를 돌려주며, 결재 대기 휴가는 자동 반려합니다."}

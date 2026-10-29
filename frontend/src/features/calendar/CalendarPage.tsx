@@ -850,7 +850,9 @@ export default function CalendarPage() {
                   </div>
                 </div>
               </div>
+              {/* 달력 안의 클릭·우클릭을 모아 받는 감싸개일 뿐 그 자체는 누르는 요소가 아니다(role="presentation") */}
               <div
+                role="presentation"
                 onContextMenu={onContextMenu}
                 onClickCapture={onClickCapture}
                 // Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택(파랗게 칠함)하지 않게

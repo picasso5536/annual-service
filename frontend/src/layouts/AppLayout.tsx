@@ -134,7 +134,8 @@ export default function AppLayout() {
       {/* Mobile drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
+          {/* 배경을 누르면 닫히는 마우스·터치용 막. 키보드로는 아래 "메뉴 닫기" 단추로 닫는다 */}
+          <div className="absolute inset-0 bg-black/40" aria-hidden="true" onClick={() => setMobileOpen(false)} />
           <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-background shadow-xl">
             <div className="flex items-center justify-between pr-3">
               <Brand />

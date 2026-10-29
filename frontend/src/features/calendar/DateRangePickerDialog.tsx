@@ -271,8 +271,10 @@ export default function DateRangePickerDialog({
             </li>
           ))}
         </ul>
-        {/* Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택하지 않게 */}
+        {/* Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택하지 않게.
+            달력 안의 클릭을 모아 받는 감싸개일 뿐 그 자체는 누르는 요소가 아니다(role="presentation") */}
         <div
+          role="presentation"
           className="date-picker-board rounded-xl border p-2 sm:p-3"
           onMouseDown={(e) => e.shiftKey && e.preventDefault()}
           onClickCapture={onClickCapture}
