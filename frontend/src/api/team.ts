@@ -24,11 +24,17 @@ export interface DepartmentAutoApproval extends AutoApprovalSwitches {
   waitingRequests: WaitingApproval[];
   /** 취소 스위치를 켜면 확정될 취소 요청(시작 전 휴가만). 켜져 있으면 빈 목록 */
   waitingCancellations: WaitingApproval[];
+  /**
+   * 팀장 공석인 최상위 부서: 위로 끝까지 결재 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장 없는 부서 사원 휴가)에 적용.
+   * 인사관리자·시스템 관리자가 다룬다(2026-10-28)
+   */
+  vacantTop: boolean;
 }
 
 /**
  * 내가 다룰 수 있는 자동 승인 설정: 내가 팀장인 부서마다(그 부서 팀장이 결재하는 팀원 신청에 적용).
- * 위로 끝까지 팀장이 없는 부서는 자동 승인이 없다(인사관리자가 결재함에서 결재).
+ * 인사관리자·시스템 관리자에게는 팀장 공석인 최상위 부서도 나온다(위로 끝까지 팀장이 없는 신청에 적용, 꺼져 있으면 인사관리자가
+ * 결재함에서 결재).
  */
 export interface TeamSettings {
   departments: DepartmentAutoApproval[];

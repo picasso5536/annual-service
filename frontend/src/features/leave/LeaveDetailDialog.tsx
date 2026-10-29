@@ -84,14 +84,17 @@ export default function LeaveDetailDialog({
     {
       label: "처리자",
       // 결재 전에 취소된 신청(본인 철회·인사관리자 취소 등)은 처리자가 없다: "아직 처리 전"이 아니라 "-"
+      // 최상위 부서 팀장 공석 설정으로 자동 승인된 건은 결재자가 없다(2026-10-28): "-" 대신 자동 승인이라고 쓴다
       value: processed
         ? `${approverText(leave)} (${processedLabel(leave.status)})`
         : leave.status === "PENDING"
           ? "아직 처리 전"
-          : "-",
+          : auto === "자동 승인"
+            ? "없음 (자동 승인)"
+            : "-",
     },
   ];
-  if (processed && leave.approvedAt) {
+  if ((processed || auto === "자동 승인") && leave.approvedAt) {
     rows.push({ label: `${processedLabel(leave.status)} 일시`, value: formatDateTime(leave.approvedAt) });
   }
   if (auto) {

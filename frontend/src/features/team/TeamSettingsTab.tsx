@@ -57,10 +57,18 @@ function resultMessage(r: TeamSettingsSaveResult): { title: string; description?
   };
 }
 
+/** 맡은 부서 카드의 안내 */
+const LEAD_DESCRIPTION =
+  "이 부서 팀장이 결재하는 신청에 적용됩니다: 이 부서 팀원, 팀장이 없는 하위 부서 팀원, 하위 부서 팀장. 팀장이 바뀌면 자동으로 꺼집니다.";
+/** 팀장 공석인 최상위 부서 카드의 안내(인사관리자·시스템 관리자에게만 보인다, 2026-10-28) */
+const VACANT_TOP_DESCRIPTION =
+  "팀장 공석: 위로 끝까지 결재할 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장이 없는 부서 사원 휴가)에 적용됩니다. 결재자는 인사관리자이고, 꺼 두면 지금처럼 결재함에서 처리합니다. 이 부서에 팀장을 지정하면 자동으로 꺼집니다.";
+
 /**
  * 팀 › 설정: 맡은 부서마다 신청·취소 자동 승인. 위에 결재할 팀장이 없는 최상위 팀장은 내 휴가도 자기 소속 부서 설정을
  * 따른다(그 부서 카드에 안내).
- * 위로 끝까지 팀장이 없는 부서는 자동 승인이 없다(인사관리자가 결재함에서 결재).
+ * 인사관리자·시스템 관리자에게는 팀장 공석인 최상위 부서 카드도 보인다: 위로 끝까지 팀장이 없는 신청은 이 설정을 따르고,
+ * 꺼져 있으면 인사관리자가 결재함에서 결재한다(2026-10-28).
  * 꺼져 있던 스위치를 켜면 이미 들어온 결재도 함께 처리한다.
  */
 export default function TeamSettingsTab() {
@@ -158,7 +166,8 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
     return (
       <Card>
         <CardContent className="py-8 text-center text-sm text-muted-foreground">
-          다룰 수 있는 자동 승인 설정이 없습니다. 부서장으로 지정된 부서가 있어야 부서 설정이 보입니다.
+          다룰 수 있는 자동 승인 설정이 없습니다. 부서장으로 지정된 부서가 있어야 부서 설정이 보입니다(인사관리자는 최상위
+          부서 팀장이 공석일 때 최상위 부서 설정도 보입니다).
         </CardContent>
       </Card>
     );
@@ -171,10 +180,8 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       {current.departments.map((d) => (
         <SwitchCard
           key={d.departmentId}
-          title={d.departmentName}
-          description={
-            "이 부서 팀장이 결재하는 신청에 적용됩니다: 이 부서 팀원, 팀장이 없는 하위 부서 팀원, 하위 부서 팀장. 팀장이 바뀌면 자동으로 꺼집니다."
-          }
+          title={d.vacantTop ? `${d.departmentName} (팀장 공석)` : d.departmentName}
+          description={d.vacantTop ? VACANT_TOP_DESCRIPTION : LEAD_DESCRIPTION}
           value={d}
           onChange={(patch) => setDepartment(d.departmentId, patch)}
           labels={["신청 자동 승인", "취소 자동 승인"]}
@@ -188,7 +195,10 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
             꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다. 켜기 전에 처리될
             휴가를 보여 줍니다. 신청한 날짜가 지난 결재 대기도 승인하고, 이미 시작한 휴가의 취소 요청은 결재함에 남겨 둡니다.
           </li>
-          <li>위로 끝까지 팀장이 없는 부서의 신청은 자동 승인 없이 인사관리자가 결재함에서 처리합니다.</li>
+          <li>
+            위로 끝까지 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장이 없는 부서 사원 휴가)은 최상위 부서 설정을 따릅니다.
+            최상위 부서 팀장이 공석이면 인사관리자가 이 화면에서 켜고 끄며, 꺼져 있으면 인사관리자가 결재함에서 처리합니다.
+          </li>
           <li>반려, 인사관리자 강제 등록·강제 취소, 결재 대기 철회는 지금과 같습니다.</li>
         </ul>
       </div>
