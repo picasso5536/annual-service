@@ -383,7 +383,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
                     mock(HolidayRepository.class), workdays, policies,
                     new LeavePeriodCalculator(new LeaveAccrualCalculator(), workdays),
                     mock(CalendarEventRepository.class), notifications, mock(DepartmentRepository.class),
-                    mock(BlackoutPeriodRepository.class), events,
+                    mock(BlackoutPeriodRepository.class),
                     new LeaveMessenger(notifications, events,
                             new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
                     mock(AuditService.class));

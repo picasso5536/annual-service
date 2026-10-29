@@ -117,7 +117,6 @@ class LeaveRequestServiceDateRangeTest {
                 new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
                         com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
-                eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173")),
                 org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);

@@ -129,7 +129,6 @@ class LeaveRequestServiceLeadScopeTest {
                 new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
                         com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
-                eventPublisher,
                 new LeaveMessenger(notificationService, eventPublisher,
                         new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
                 auditService, TestClock.CLOCK);

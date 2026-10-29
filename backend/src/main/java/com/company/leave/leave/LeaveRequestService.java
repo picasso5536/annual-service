@@ -55,7 +55,6 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -85,7 +84,6 @@ public class LeaveRequestService {
     private final NotificationService notificationService;
     private final DepartmentRepository departmentRepository;
     private final BlackoutPeriodRepository blackoutPeriodRepository;
-    private final ApplicationEventPublisher eventPublisher;
     private final LeaveMessenger messenger;
     private final AuditService auditService;
     /**
@@ -107,12 +105,11 @@ public class LeaveRequestService {
                                NotificationService notificationService,
                                DepartmentRepository departmentRepository,
                                BlackoutPeriodRepository blackoutPeriodRepository,
-                               ApplicationEventPublisher eventPublisher,
                                LeaveMessenger messenger,
                                AuditService auditService) {
         this(requestRepository, leaveTypeService, employeeService, balanceService, holidayRepository,
                 workdayCalculator, policyService, periods, calendarEventRepository, notificationService,
-                departmentRepository, blackoutPeriodRepository, eventPublisher, messenger, auditService,
+                departmentRepository, blackoutPeriodRepository, messenger, auditService,
                 Clock.system(ZoneId.of("Asia/Seoul")));
     }
 
@@ -128,7 +125,6 @@ public class LeaveRequestService {
                                NotificationService notificationService,
                                DepartmentRepository departmentRepository,
                                BlackoutPeriodRepository blackoutPeriodRepository,
-                               ApplicationEventPublisher eventPublisher,
                                LeaveMessenger messenger,
                                AuditService auditService,
                                Clock clock) {
@@ -144,7 +140,6 @@ public class LeaveRequestService {
         this.notificationService = notificationService;
         this.departmentRepository = departmentRepository;
         this.blackoutPeriodRepository = blackoutPeriodRepository;
-        this.eventPublisher = eventPublisher;
         this.messenger = messenger;
         this.auditService = auditService;
         this.clock = clock;
