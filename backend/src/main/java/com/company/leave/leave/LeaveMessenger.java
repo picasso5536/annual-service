@@ -390,7 +390,7 @@ public class LeaveMessenger {
             info = info.withLeaveLabel(LeaveMailTemplates.HIDDEN_LEAVE_LABEL);
         }
         // 누가 처리했는지(처리자 줄)와 자동 승인이면 따른 설정도 함께 알린다(2026-10-21 사용자 요청)
-        LeaveMailTemplates.Mail mail = LeaveMailTemplates.ccNotice(info, event, recipients.chosen(),
+        LeaveMailTemplates.Mail mail = LeaveMailTemplates.ccNotice(info, event,
                 r.getStartDate().toString(), baseUrl(), by, autoSetting);
         if (ccFirst != null) {
             mail = LeaveMailTemplates.ccThreaded(mail, info, domain(), ccFirst);

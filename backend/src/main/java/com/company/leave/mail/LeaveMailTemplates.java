@@ -417,20 +417,19 @@ public final class LeaveMailTemplates {
      *
      * @param info      휴가 정보. 종류를 가릴 때는 leaveLabel 이 {@link #HIDDEN_LEAVE_LABEL}
      * @param cancelled 확정 취소면 true, 승인·등록이면 false
-     * @param chosen    신청자가 직접 고른 사람에게 보내면 true, 고르지 않아 재직자 전원에게 보내면 false
      * @param startDate 캘린더 바로가기에 쓸 시작일(yyyy-MM-dd)
      */
-    public static Mail ccNotice(Info info, boolean cancelled, boolean chosen, String startDate, String baseUrl) {
-        return ccNotice(info, cancelled, chosen, startDate, baseUrl, null, null);
+    public static Mail ccNotice(Info info, boolean cancelled, String startDate, String baseUrl) {
+        return ccNotice(info, cancelled, startDate, baseUrl, null, null);
     }
 
     /**
      * @param by          처리한 사람("처리자: 홍길동 (팀장)" 줄, 2026-10-21 사용자 요청). 없으면 줄을 넣지 않는다
      * @param autoSetting 자동 승인(취소 자동 승인)이면 따른 설정 이름("결재 방식" 줄), 아니면 null
      */
-    public static Mail ccNotice(Info info, boolean cancelled, boolean chosen, String startDate, String baseUrl,
+    public static Mail ccNotice(Info info, boolean cancelled, String startDate, String baseUrl,
                                 Handler by, String autoSetting) {
-        return ccNotice(info, cancelled ? CcEvent.CANCELLED : CcEvent.APPROVED, chosen, startDate, baseUrl, by,
+        return ccNotice(info, cancelled ? CcEvent.CANCELLED : CcEvent.APPROVED, startDate, baseUrl, by,
                 autoSetting);
     }
 
@@ -438,7 +437,7 @@ public final class LeaveMailTemplates {
      * @param event 승인·등록·취소. 등록(인사관리자 직접 등록)은 지난 날짜 등록일 때만 "등록"으로 쓰고, 그 밖의 등록은 승인과 같다
      *              (2026-10-23 사용자 답변: 오늘 이후 직접 등록은 지금 메일 그대로)
      */
-    public static Mail ccNotice(Info info, CcEvent event, boolean chosen, String startDate, String baseUrl,
+    public static Mail ccNotice(Info info, CcEvent event, String startDate, String baseUrl,
                                 Handler by, String autoSetting) {
         boolean cancelled = event == CcEvent.CANCELLED;
         String what = switch (event) {

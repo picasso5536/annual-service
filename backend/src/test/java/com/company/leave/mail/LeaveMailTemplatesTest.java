@@ -366,7 +366,7 @@ class LeaveMailTemplatesTest {
     @Test
     void 지난_날짜_등록의_참조_안내는_일정_추가로_알리고_처리_상태는_등록이다() {
         // when: 등록 사건의 참조 안내
-        Mail mail = LeaveMailTemplates.ccNotice(info, LeaveMailTemplates.CcEvent.REGISTERED, true, "2026-10-14", BASE,
+        Mail mail = LeaveMailTemplates.ccNotice(info, LeaveMailTemplates.CcEvent.REGISTERED, "2026-10-14", BASE,
                 인사, null);
 
         // then: 제목은 "홍길동님의 일정", 문장은 "일정이 추가", 처리 상태는 "등록 완료"

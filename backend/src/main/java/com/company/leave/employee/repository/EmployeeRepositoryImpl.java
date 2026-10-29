@@ -43,7 +43,7 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         // 부서 이름 검색에도 부서가 없는 직원이 빠지지 않도록 left join
         QDepartment d = new QDepartment("dept");
         BooleanBuilder where = new BooleanBuilder();
-        where.and(keyword(e, d, condition.keyword()));
+        where.and(keyword(e, condition.keyword()));
         if (condition.departmentIds() != null && !condition.departmentIds().isEmpty()) {
             where.and(inDepartments(e, condition.departmentIds()));
         }
@@ -83,7 +83,7 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
      * 예: "연구소" → 연구소·QA·개발팀 소속), 권한·상태(코드 또는 한글 이름, 예: "팀장", "퇴사").
      * 공백으로 나눈 단어는 모두 맞아야 한다(예: "연구소 팀장").
      */
-    private BooleanBuilder keyword(QEmployee e, QDepartment d, String keyword) {
+    private BooleanBuilder keyword(QEmployee e, String keyword) {
         BooleanBuilder all = new BooleanBuilder();
         List<String> tokens = SearchKeywords.tokens(keyword);
         List<DepartmentNode> departments = tokens.isEmpty() ? List.of() : loadDepartments();
