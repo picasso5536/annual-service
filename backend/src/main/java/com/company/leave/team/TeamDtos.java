@@ -19,10 +19,12 @@ public final class TeamDtos {
      *
      * @param waitingRequests      신청 스위치를 켜면 처리될 결재 대기 신청(날짜가 지난 것 포함, 승인 검사에 걸리면 남음)
      * @param waitingCancellations 취소 스위치를 켜면 확정될 취소 요청(시작 전 휴가만)
+     * @param vacantTop            팀장 공석인 최상위 부서: 위로 끝까지 결재 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장 없는
+     *                             부서 사원 휴가)에 적용되고, 인사관리자·시스템 관리자가 다룬다(2026-10-28)
      */
     public record DepartmentSetting(Long departmentId, String departmentName, boolean requests,
                                     boolean cancellations, List<Waiting> waitingRequests,
-                                    List<Waiting> waitingCancellations) {
+                                    List<Waiting> waitingCancellations, boolean vacantTop) {
     }
 
     /** 켜면 처리될 결재 한 건: 화면의 "홍길동 · 연차 · 2026-10-19 (1일)" */
@@ -33,7 +35,7 @@ public final class TeamDtos {
     /**
      * 내가 다룰 수 있는 자동 승인 설정. 설정은 부서마다만 있다.
      *
-     * @param departments           내가 팀장인 부서(없으면 빈 목록)
+     * @param departments           내가 팀장인 부서(없으면 빈 목록). 인사관리자·시스템 관리자는 팀장 공석인 최상위 부서도
      * @param ownLeaveAutoApproved  내 본인 신청·취소는 설정과 상관없이 늘 자동(자가 승인할 수 있는 사람, 2026-10-21)
      */
     public record Settings(List<DepartmentSetting> departments, boolean ownLeaveAutoApproved) {

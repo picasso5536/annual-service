@@ -901,7 +901,7 @@ public class LeaveRequestService {
     /**
      * 검사({@link #checkApprovable})를 통과한 신청을 승인 상태로: 연차 차감, 상태, 캘린더 등록.
      *
-     * @param approver 결재자(자동 승인의 팀장 없는 부서 설정이면 null)
+     * @param approver 결재자(자동 승인의 최상위 부서 팀장 공석 설정이면 null)
      * @param auto     자동 승인이면 true(신청에 자동 승인 표시)
      */
     private void confirmApproval(LeaveRequest request, Employee approver, boolean auto) {
@@ -1286,7 +1286,8 @@ public class LeaveRequestService {
      * 자가 승인 가능: 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, 회사)의 팀장 본인.
      * 최상위가 아닌 부서의 팀장은 위로 끝까지 결재할 팀장이 없어도(최상위 팀장 자리가 비었거나 휴직·관리 전용 계정) 자가 승인하지
      * 않는다: 같은 처지의 사원처럼 결재 대기로 두고 인사관리자가 결재함에서 결재한다. 예전에는 위에 팀장이 없다는 이유만으로
-     * 하위 팀장 전원이 본인 휴가를 늘 자동 승인했다(보안 점검 2026-10-28 L8, 사용자 결정).
+     * 하위 팀장 전원이 본인 휴가를 늘 자동 승인했다(보안 점검 2026-10-28 L8, 사용자 결정). 인사관리자가 최상위 부서(팀장 공석)
+     * 자동 승인을 켜면 그 설정으로 자동 승인된다({@link #autoApprovalOf}).
      */
     private boolean canSelfApprove(Employee e) {
         return isHrApprover(e)
@@ -1307,12 +1308,43 @@ public class LeaveRequestService {
     private Department leadDepartmentOf(Employee applicant) {
         Department dept = applicant.getDepartment();
         for (Department d : dept != null ? dept.selfAndAncestors() : List.<Department>of()) {
-            Employee lead = d.getLead();
-            if (lead != null && !lead.isSystemAccount() && !lead.getId().equals(applicant.getId()) && lead.isActive()) {
+            if (!leadVacant(d) && !d.getLead().getId().equals(applicant.getId())) {
                 return d;
             }
         }
         return null;
+    }
+
+    /**
+     * 이 부서에 결재할 팀장이 없는지: 팀장 자리가 비었거나, 팀장이 재직 중이 아니거나(휴직 등), 관리 전용 계정(admin)이다.
+     * 결재 팀장 찾기({@link #leadDepartmentOf})와 팀 설정 화면의 최상위 부서 공석 줄({@link #vacantTopDepartments})이
+     * 같은 판단을 쓴다.
+     */
+    public static boolean leadVacant(Department department) {
+        Employee lead = department.getLead();
+        return lead == null || lead.isSystemAccount() || !lead.isActive();
+    }
+
+    /** 신청자 소속 부서의 맨 위 부서(최상위, 부모 없는 부서). 소속이 없거나 부서 고리로 맨 위에 닿지 못하면 null. */
+    private static Department topDepartmentOf(Employee applicant) {
+        Department dept = applicant.getDepartment();
+        if (dept == null) {
+            return null;
+        }
+        List<Department> chain = dept.selfAndAncestors();
+        Department top = chain.get(chain.size() - 1);
+        return top.getParent() == null ? top : null;
+    }
+
+    /**
+     * 팀장 공석인 최상위 부서(부모 없는 부서 중 결재할 팀장이 없는 곳, {@link #leadVacant}). 인사관리자·시스템 관리자가
+     * 팀 › 설정에서 이 부서의 자동 승인 스위치를 다룬다(2026-10-28 사용자 결정). 최상위에 결재 팀장이 있으면 빈 목록.
+     */
+    @Transactional(readOnly = true)
+    public List<Department> vacantTopDepartments() {
+        return departmentRepository.findByParentIsNullOrderBySortOrderAscNameAsc().stream()
+                .filter(LeaveRequestService::leadVacant)
+                .toList();
     }
 
     // --- 자동 승인(팀 설정) ---
@@ -1320,20 +1352,30 @@ public class LeaveRequestService {
     /**
      * 신청자에게 적용되는 자동 승인({@link #autoApprovalOf}). 팀원 신청은 결재 팀장이 있는 부서의 설정을 따르고,
      * 자가 승인할 수 있는 사람의 본인 신청은 설정과 상관없이 항상 자동이다(2026-10-21 사용자 결정).
+     * 위로 끝까지 결재 팀장이 없는 신청은 최상위 부서(팀장 공석) 설정을 따른다({@link #vacantTop}, 2026-10-28 사용자 결정).
      *
-     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자: 그 부서 팀장(본인 결재면 본인)
+     * @param approver   자동 승인·취소 승인을 처리한 사람으로 남길 결재자: 그 부서 팀장(본인 결재면 본인).
+     *                   최상위 부서 팀장 공석 설정이면 결재자가 없어 null(신청의 결재자 칸은 비고 자동 승인 표시만 남는다)
      * @param department 설정을 가진 부서(본인 결재면 null)
      * @param own        자가 승인할 수 있는 사람(인사관리자·시스템 관리자, 최상위 부서 팀장)의 본인 신청
      */
     public record AutoApproval(Employee approver, Department department, boolean requests, boolean cancellations,
                                boolean own) {
 
-        /** 자동 승인이 없는 신청자(위로 끝까지 팀장이 없는 부서의 사원): 인사관리자가 결재함에서 결재한다 */
+        /** 자동 승인이 없는 신청자(소속 부서가 없거나 부서 고리로 최상위에 닿지 못함): 인사관리자가 결재함에서 결재한다 */
         static final AutoApproval NONE = new AutoApproval(null, null, false, false, false);
 
         static AutoApproval of(Department department) {
             return new AutoApproval(department.getLead(), department, department.isAutoApproveRequests(),
                     department.isAutoApproveCancellations(), false);
+        }
+
+        /**
+         * 최상위 부서 팀장 공석: 위로 끝까지 결재 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장 없는 부서 사원 휴가)은
+         * 최상위 부서 설정을 따른다. 인사관리자·시스템 관리자가 팀 › 설정에서 켠다. 결재자는 없다(null).
+         */
+        static AutoApproval vacantTop(Department top) {
+            return new AutoApproval(null, top, top.isAutoApproveRequests(), top.isAutoApproveCancellations(), false);
         }
 
         /** 본인 결재: 수동이면 자기가 신청하고 자기가 승인해야 하므로 신청·취소 모두 늘 자동이다 */
@@ -1348,15 +1390,19 @@ public class LeaveRequestService {
             if (own) {
                 return "본인 결재";
             }
+            // 최상위 부서 팀장 공석 설정: "MLsoft, 팀장 공석"(이벤트 로그 "자동 승인(MLsoft, 팀장 공석): …")
+            if (approver == null) {
+                return department.getName() + ", 팀장 공석";
+            }
             String position = approver.getPosition();
             String where = position == null || position.isBlank()
                     ? department.getName() : department.getName() + ", " + position.trim();
             return "담당자 | " + approver.getName() + " (" + where + ")";
         }
 
-        /** 메일 표의 처리자 줄: 결재자(팀장, 최상위 팀장 본인 신청이면 본인). */
+        /** 메일 표의 처리자 줄: 결재자(팀장, 최상위 팀장 본인 신청이면 본인). 팀장 공석 설정이면 null(처리자 줄 없음). */
         LeaveMailTemplates.Handler handler() {
-            return LeaveMessenger.handler(approver);
+            return approver != null ? LeaveMessenger.handler(approver) : null;
         }
 
         /** 이 설정이 scope(켠 스위치) 의 것인지. */
@@ -1386,8 +1432,11 @@ public class LeaveRequestService {
      *       본인 신청은 부서 설정과 상관없이 항상 자동({@link AutoApproval#self}, 2026-10-21 사용자 결정)</li>
      *   <li>그 밖은 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는
      *       부서), 하위 부서 팀장은 상위 부서</li>
-     *   <li>결재 팀장도 없으면 자동 승인 없음({@link AutoApproval#NONE}): 위로 끝까지 팀장이 없는 부서의 사원, 그리고
-     *       최상위 팀장 자리가 비었거나 휴직인 하위 부서 팀장(L8). 인사관리자가 결재함에서 결재한다</li>
+     *   <li>결재 팀장도 없으면 최상위 부서(팀장 공석) 설정({@link AutoApproval#vacantTop}): 위로 끝까지 팀장이 없는 부서의
+     *       사원, 그리고 최상위 팀장 자리가 비었거나 휴직인 하위 부서 팀장(L8). 기본은 꺼짐이라 인사관리자가 결재함에서
+     *       결재하고, 인사관리자·시스템 관리자가 팀 › 설정에서 켜면 자동 승인된다(2026-10-28 사용자 결정: 최상위 부서에는
+     *       팀장 없이 인사관리자만 둔다)</li>
+     *   <li>소속 부서가 없으면(부서 고리로 최상위에 닿지 못해도) 자동 승인 없음({@link AutoApproval#NONE})</li>
      * </ol>
      */
     private AutoApproval autoApprovalOf(Employee applicant) {
@@ -1395,7 +1444,11 @@ public class LeaveRequestService {
             return AutoApproval.self(applicant);
         }
         Department dept = leadDepartmentOf(applicant);
-        return dept != null ? AutoApproval.of(dept) : AutoApproval.NONE;
+        if (dept != null) {
+            return AutoApproval.of(dept);
+        }
+        Department top = topDepartmentOf(applicant);
+        return top != null ? AutoApproval.vacantTop(top) : AutoApproval.NONE;
     }
 
     /** 이 직원의 본인 신청이 설정과 상관없이 늘 자동 승인되는지(팀 설정 화면 안내용). */
@@ -1445,6 +1498,7 @@ public class LeaveRequestService {
      * 스위치를 켤 때 처리할 신청 ID(신청한 순서): 신청 스위치면 결재 대기, 취소 스위치면 취소 요청 중.
      * 스위치를 따르는 신청만 고르는 것은 처리할 때({@link #autoApprovePending}) 다시 판단하므로 여기서는 넉넉히 고른다:
      * 그 부서(하위 포함) 직원. 자가 승인 대상의 본인 신청은 부서 설정을 따르지 않으므로 처리할 때 건너뛴다.
+     * 최상위 부서(팀장 공석) 스위치면 전 직원을 고르고, 처리할 때 위로 끝까지 결재 팀장이 없는 신청만 남는다.
      */
     @Transactional(readOnly = true)
     public List<Long> pendingIdsFor(AutoApprovalScope scope) {

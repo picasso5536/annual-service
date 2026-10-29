@@ -234,6 +234,78 @@ class TeamServiceTest {
         verify(leaveRequestService, Mockito.times(1)).pendingIdsFor(any());
     }
 
+    // --- 최상위 부서 팀장 공석(2026-10-28 사용자 결정: 최상위에는 팀장 없이 인사관리자만 둔다) ---
+
+    // 인사관리자가 회사 공석 줄을 보고 켜야 위로 끝까지 팀장이 없는 신청이 자동 승인될 수 있다. 맡은 부서 줄과 함께 나오고
+    // 공석 줄에는 화면 안내용 표시(vacantTop)가 붙는다.
+    @Test
+    void 인사관리자에게는_팀장_공석인_최상위_부서_줄이_공석_표시와_함께_보인다() {
+        // given: 회사(최상위, 팀장 공석)
+        Department 회사 = 부서(1L, "회사", null);
+        when(leaveRequestService.vacantTopDepartments()).thenReturn(List.of(회사));
+
+        // when: 인사관리자의 설정 조회
+        TeamDtos.Settings settings = service.settings(인사관리자.getId());
+
+        // then: 맡은 경영지원팀과 회사 두 줄, 회사만 공석 표시
+        assertThat(settings.departments()).extracting(TeamDtos.DepartmentSetting::departmentName)
+                .containsExactlyInAnyOrder("경영지원팀", "회사");
+        assertThat(settings.departments()).filteredOn(d -> d.departmentName().equals("회사")).singleElement()
+                .satisfies(d -> assertThat(d.vacantTop()).isTrue());
+        assertThat(settings.departments()).filteredOn(d -> d.departmentName().equals("경영지원팀")).singleElement()
+                .satisfies(d -> assertThat(d.vacantTop()).isFalse());
+    }
+
+    // 저장 권한 검사도 화면과 같은 판단이어야 한다: 인사관리자는 공석 줄을 저장할 수 있고, 켜면 그 범위의 기존 결재를 처리한다.
+    @Test
+    void 인사관리자는_팀장_공석인_최상위_부서_스위치를_켜고_기존_결재를_처리한다() {
+        // given: 회사(팀장 공석), 회사 신청 스위치를 따르는 결재 대기 한 건
+        Department 회사 = 부서(1L, "회사", null);
+        when(leaveRequestService.vacantTopDepartments()).thenReturn(List.of(회사));
+        AutoApprovalScope 회사_신청 = new AutoApprovalScope(1L, AutoApprovalKind.REQUESTS);
+        when(leaveRequestService.pendingIdsFor(회사_신청)).thenReturn(List.of(31L));
+        when(leaveRequestService.autoApprovePending(31L, 회사_신청))
+                .thenReturn(new PendingResult(PendingOutcome.APPROVED, null));
+
+        // when: 인사관리자가 회사 신청 스위치를 켠다
+        TeamDtos.SaveResult result = service.save(인사관리자.getId(), new TeamDtos.SaveRequest(
+                List.of(new TeamDtos.DepartmentSwitches(1L, true, false))));
+
+        // then: 회사 행을 잠근 뒤 저장, 신청 스위치 켜짐, 결재 대기 1건 승인
+        verify(departmentRepository).lockAllById(List.of(1L));
+        assertThat(회사.isAutoApproveRequests()).isTrue();
+        assertThat(회사.isAutoApproveCancellations()).isFalse();
+        assertThat(result.approved()).isEqualTo(1);
+    }
+
+    // 공석 줄은 인사관리자·시스템 관리자 몫이다. 팀장일 뿐인 사람이 회사 스위치를 켜면 자기 본인 휴가가 자동 승인되므로 막는다.
+    @Test
+    void 인사관리자가_아닌_팀장은_팀장_공석인_최상위_부서를_보지도_저장하지도_못한다() {
+        // given: 회사(팀장 공석)
+        Department 회사 = 부서(1L, "회사", null);
+        lenient().when(leaveRequestService.vacantTopDepartments()).thenReturn(List.of(회사));
+
+        // when & then: 파트장의 설정에는 플랫폼파트만
+        assertThat(service.settings(파트장.getId()).departments())
+                .extracting(TeamDtos.DepartmentSetting::departmentName).containsExactly("플랫폼파트");
+        // when & then: 회사 스위치 저장은 FORBIDDEN, 꺼진 그대로
+        거부(() -> service.save(파트장.getId(), new TeamDtos.SaveRequest(
+                List.of(new TeamDtos.DepartmentSwitches(1L, true, true)))));
+        assertThat(회사.isAutoApproveRequests()).isFalse();
+    }
+
+    // 보안 점검 L4 와 같은 흐름: 화면을 연 뒤 회사에 팀장이 지정되면(지정하며 자동 승인이 꺼짐) 잠근 뒤 다시 읽은 판단으로 막는다.
+    @Test
+    void 잠근_뒤_최상위_부서에_팀장이_생겼으면_인사관리자의_저장을_막는다() {
+        // given: 화면에서는 공석이었지만 잠근 뒤 다시 읽으니 팀장이 있어 공석 부서가 없다
+        when(leaveRequestService.vacantTopDepartments()).thenReturn(List.of());
+
+        // when & then: 인사관리자가 회사(1) 스위치를 켜는 저장은 FORBIDDEN
+        거부(() -> service.save(인사관리자.getId(), new TeamDtos.SaveRequest(
+                List.of(new TeamDtos.DepartmentSwitches(1L, true, false)))));
+        verify(leaveRequestService, never()).pendingIdsFor(any());
+    }
+
     // --- 팀원 현황 ---
 
     // 팀원 현황 한 화면에 여러 규칙이 겹친다: 하위 부서 포함, 본인·퇴사자 제외, 같은 부서는 이름순, 숨김 종류는 "휴가"로,

@@ -7,6 +7,7 @@ import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.LeaveRequestService;
@@ -47,6 +48,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  *   <li>팀장: 맡은 부서(부서장으로 지정된 부서)마다 신청·취소 자동 승인</li>
  *   <li>위에 결재할 팀장이 없는 최상위 팀장은 본인 휴가도 자기 소속 부서 설정을 따른다("내 연차 자동 승인"은 없앰)</li>
+ *   <li>인사관리자·시스템 관리자: 팀장 공석인 최상위 부서의 신청·취소 자동 승인. 위로 끝까지 결재 팀장이 없는 신청
+ *       (하위 부서 팀장 본인 휴가, 팀장 없는 부서 사원 휴가)에 적용된다(2026-10-28 사용자 결정)</li>
  * </ul>
  * 어느 신청이 어느 설정을 따르는지는 {@link LeaveRequestService} 의 한 곳(autoApprovalOf)에서 정한다.
  * 사원은 같은 부서 동료 현황({@link #colleagues})만 본다(2026-10-21).
@@ -166,7 +169,8 @@ public class TeamService {
         if (!requested.isEmpty()) {
             departmentRepository.lockAllById(requested);
         }
-        Map<Long, Department> led = ledDepartments(callerId).stream()
+        // 팀장 공석인 최상위 부서도 잠근 뒤에 다시 판단한다: 그사이 팀장이 지정되면 인사관리자는 막힌다(지정하며 자동 승인도 꺼진다)
+        Map<Long, Department> led = settingDepartments(callerId).stream()
                 .collect(Collectors.toMap(Department::getId, Function.identity(), (a, b) -> a));
         if (departments.stream().anyMatch(d -> !led.containsKey(d.departmentId()))) {
             throw new BusinessException(ErrorCode.FORBIDDEN,
@@ -200,11 +204,11 @@ public class TeamService {
     }
 
     private TeamDtos.Settings readSettings(Long callerId) {
-        List<TeamDtos.DepartmentSetting> departments = ledDepartments(callerId).stream()
+        List<TeamDtos.DepartmentSetting> departments = settingDepartments(callerId).stream()
                 .sorted(Comparator.comparing(Department::getSortOrder).thenComparing(Department::getName))
                 .map(d -> new TeamDtos.DepartmentSetting(d.getId(), d.getName(), d.isAutoApproveRequests(),
                         d.isAutoApproveCancellations(), waiting(d, AutoApprovalKind.REQUESTS),
-                        waiting(d, AutoApprovalKind.CANCELLATIONS)))
+                        waiting(d, AutoApprovalKind.CANCELLATIONS), vacantTop(d)))
                 .toList();
         // 인사관리자·최상위 부서 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
         return new TeamDtos.Settings(departments, leaveRequestService.ownLeaveAutoApproved(callerId));
@@ -318,6 +322,31 @@ public class TeamService {
 
     private static List<LeaveRequestDtos.DayLeave> onDay(List<LeaveRequestDtos.DayLeave> leaves, LocalDate day) {
         return leaves.stream().filter(l -> !l.startDate().isAfter(day) && !l.endDate().isBefore(day)).toList();
+    }
+
+    /**
+     * 자동 승인 설정을 다룰 수 있는 부서: 맡은 부서({@link #ledDepartments})에, 인사관리자·시스템 관리자면 팀장 공석인 최상위
+     * 부서를 더한다(2026-10-28 사용자 결정: 최상위 부서에는 팀장 없이 인사관리자만 두고, 위로 끝까지 팀장이 없는 신청의 자동
+     * 승인을 인사관리자가 켠다). 팀원 현황 범위({@link #readMembers})는 그대로 맡은 부서만이다.
+     */
+    private List<Department> settingDepartments(Long callerId) {
+        List<Department> led = ledDepartments(callerId);
+        Employee caller = employeeService.getEntity(callerId);
+        if (caller == null || !caller.hasRole(Role.HR_ADMIN)) {
+            return led;
+        }
+        List<Department> withTop = new ArrayList<>(led);
+        for (Department top : leaveRequestService.vacantTopDepartments()) {
+            if (withTop.stream().noneMatch(d -> d.getId().equals(top.getId()))) {
+                withTop.add(top);
+            }
+        }
+        return withTop;
+    }
+
+    /** 팀장 공석인 최상위 부서인지(화면이 "팀장 공석" 안내를 붙인다). 판단은 결재 팀장 찾기와 같다. */
+    private static boolean vacantTop(Department d) {
+        return d.getParent() == null && LeaveRequestService.leadVacant(d);
     }
 
     /**

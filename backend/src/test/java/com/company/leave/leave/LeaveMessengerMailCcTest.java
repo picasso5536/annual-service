@@ -217,6 +217,26 @@ class LeaveMessengerMailCcTest {
         verify(mailCc).recipientsFor(eq(신청자), eq(Set.of()));
     }
 
+    // 최상위 부서 팀장 공석 설정의 자동 승인(2026-10-28)은 결재자가 없고, 자동 승인 안내는 인사관리자 여럿이 받는다.
+    // 안내를 받은 인사관리자 모두를 참조에서 빼야 같은 내용을 두 번 받지 않는다(예전에는 첫 사람만 뺐다).
+    @Test
+    void 팀장_공석_설정의_자동_승인은_처리자_줄_없이_보내고_안내받는_인사관리자를_모두_뺀다() {
+        // given: 2026-11-03 연차 한 건, 자동 승인 안내를 받는 인사관리자 두 명(3번, 5번)
+        LeaveRequest r = 신청(연차);
+        Employee 인사2 = 직원(5L, "인사2", Role.HR_ADMIN);
+
+        // when: 회사(팀장 공석) 설정으로 자동 승인과 취소 자동 승인, 처리자 없음
+        messenger.autoApproved(r, null, "회사, 팀장 공석", List.of(인사, 인사2));
+        messenger.autoCancelApproved(r, null, "회사, 팀장 공석", List.of(인사, 인사2));
+
+        // then: 두 통 모두 처리자 줄 없이 "자동 승인 (회사, 팀장 공석)", 3번·5번을 빼고 받는 사람을 고름
+        List<LeaveCcMail> mails = 참조_메일();
+        assertThat(mails).hasSize(2);
+        assertThat(mails.get(0).text()).contains("자동 승인 (회사, 팀장 공석)").doesNotContain("처리자");
+        assertThat(mails.get(1).text()).contains("취소 자동 승인 (회사, 팀장 공석)");
+        verify(mailCc, org.mockito.Mockito.times(2)).recipientsFor(eq(신청자), eq(Set.of(3L, 5L)));
+    }
+
     // 고른 사람이 담당 팀장뿐이라 빼고 나면 아무도 없는 경우 등: 빈 숨은 참조 메일을 보내지 않는다.
     @Test
     void 받을_사람이_없으면_보내지_않는다() {

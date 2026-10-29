@@ -17,6 +17,7 @@ import com.company.leave.mail.MailLayout;
 import com.company.leave.notification.NotificationService;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -160,11 +161,10 @@ public class LeaveMessenger {
             }
             first = false;
         }
-        Employee decider = deciderOf(batch.approvers);
         boolean firstCc = true;
         for (LeaveRequest r : all) {
             if (batch.autoApproved.contains(r)) {
-                ccNotice(r, info(r, batchOf(all, r), period(r), amount(r), 1), CcEvent.APPROVED, decider, decider,
+                autoCcNotice(r, info(r, batchOf(all, r), period(r), amount(r), 1), CcEvent.APPROVED, batch.approvers,
                         batch.by, batch.setting, firstCc);
                 firstCc = false;
             }
@@ -362,16 +362,26 @@ public class LeaveMessenger {
      */
     private void ccNotice(LeaveRequest r, Info info, CcEvent event, Employee lead, Employee actor, Handler by,
                           String autoSetting, Boolean ccFirst) {
+        ccNoticeExcluding(r, info, event, Arrays.asList(lead, actor), by, autoSetting, ccFirst);
+    }
+
+    /**
+     * 자동 승인·취소 자동 승인의 참조 안내: 자동 승인 안내를 이미 받은 결재자 모두를 뺀다. 결재자는 팀장 한 명이거나
+     * (최상위 부서 팀장 공석 설정이면) 인사관리자 여럿이다(2026-10-28).
+     */
+    private void autoCcNotice(LeaveRequest r, Info info, CcEvent event, Collection<Employee> approvers, Handler by,
+                              String autoSetting, Boolean ccFirst) {
+        ccNoticeExcluding(r, info, event, approvers, by, autoSetting, ccFirst);
+    }
+
+    /** @param excluded 참조 안내에서 뺄 사람(결과 메일을 이미 받는 담당 팀장·결재자, 처리한 사람). null 은 건너뛴다 */
+    private void ccNoticeExcluding(LeaveRequest r, Info info, CcEvent event, Collection<Employee> excluded, Handler by,
+                                   String autoSetting, Boolean ccFirst) {
         if (mailCc == null) {
             return;
         }
-        Set<Long> exclude = new HashSet<>();
-        if (lead != null) {
-            exclude.add(lead.getId());
-        }
-        if (actor != null) {
-            exclude.add(actor.getId());
-        }
+        Set<Long> exclude = excluded.stream().filter(Objects::nonNull).map(Employee::getId)
+                .collect(Collectors.toCollection(HashSet::new));
         MailCcService.Recipients recipients = mailCc.recipientsFor(r.getEmployee(), exclude);
         if (recipients.people().isEmpty()) {
             return;
@@ -391,9 +401,10 @@ public class LeaveMessenger {
 
     /**
      * 신청 자동 승인(팀 설정): 신청자에게는 승인 안내(접수 안내 대신 이 메일이 대화의 첫 메일), 결재자에게는 결재 요청 대신
-     * 자동 승인 안내. 결재자가 팀장이면 그 팀장, 최상위 팀장 본인 신청(자기 부서 설정)이면 없음.
+     * 자동 승인 안내. 결재자가 팀장이면 그 팀장, 최상위 팀장 본인 신청(자기 부서 설정)이면 없음, 최상위 부서 팀장 공석
+     * 설정이면 인사관리자 전원(결재함에서 결재했을 사람들).
      *
-     * @param by      처리자(결재자: 팀장, 최상위 팀장 본인 신청이면 본인)
+     * @param by      처리자(결재자: 팀장, 최상위 팀장 본인 신청이면 본인). 팀장 공석 설정이면 null(메일에 처리자 줄 없음)
      * @param setting 따른 설정 이름("홍길동 팀장 설정" 등)
      */
     public void autoApproved(LeaveRequest r, Handler by, String setting, Collection<Employee> approvers) {
@@ -423,16 +434,9 @@ public class LeaveMessenger {
                 LeaveMailTemplates.autoApproved(info, domain(), baseUrl(), by, setting, atSubmit));
         deliver(approvers, "LEAVE_APPROVED_INFO", "팀원 휴가 자동 승인", infoMessage, "/calendar",
                 LeaveMailTemplates.autoApprovedInfo(info, domain(), baseUrl(), by, setting, atSubmit));
-        Employee decider = deciderOf(approvers);
-        ccNotice(r, CcEvent.APPROVED, decider, decider, by, setting);
-    }
-
-    /**
-     * 자동 승인·취소 자동 승인의 결재자: 안내를 받는 팀장(최상위 팀장 본인 신청이면 없음). 참조 안내에서 빼는 담당 팀장이자 처리한 사람이다.
-     * 팀장 없는 부서는 자동 승인이 없어 결재자는 많아야 한 명이다.
-     */
-    private static Employee deciderOf(Collection<Employee> approvers) {
-        return approvers.stream().filter(Objects::nonNull).findFirst().orElse(null);
+        if (mailCc != null) {
+            autoCcNotice(r, info, CcEvent.APPROVED, approvers, by, setting, null);
+        }
     }
 
     /**
@@ -461,8 +465,9 @@ public class LeaveMessenger {
                 r.getEmployee().getName() + "님의 " + r.getLeaveType().getName() + "(" + period(r)
                         + ") 사용이 취소되었습니다. · 취소 자동 승인(" + setting + ")", "/calendar",
                 LeaveMailTemplates.autoCancelledInfo(info, domain(), baseUrl(), by, setting, r.getCancelReason()));
-        Employee decider = deciderOf(approvers);
-        ccNotice(r, CcEvent.CANCELLED, decider, decider, by, setting);
+        if (mailCc != null) {
+            autoCcNotice(r, info, CcEvent.CANCELLED, approvers, by, setting, null);
+        }
     }
 
     // --- 공통 ---
