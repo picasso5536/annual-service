@@ -362,6 +362,21 @@ class AuthServiceLoginTest {
         verify(employeeRepository, never()).existsByEmailEndingWithIgnoreCase(anyString());
     }
 
+    // 도메인 정규식의 반복 그룹은 입력이 아주 길면 스택을 깊게 쓴다(SonarQube 2026-10-29). 100자 넘는 값은 정규식 전에 길이로 거른다.
+    @Test
+    void 아주_긴_도메인은_정규식_전에_길이로_걸러_예외_없이_가린다() {
+        // given: 점과 글자를 2만 번 이어 붙인 4만 자 넘는 도메인(모양은 도메인 규칙에 맞는다)
+        String longDomain = "a" + ".a".repeat(20_000);
+
+        // when: 그 도메인을 붙인 없는 아이디의 기록용 이름을 만든다
+        AuthService.LoginLog log = authService.loginIdForLog("nobody@" + longDomain);
+
+        // then: 예외 없이 @ 뒤가 "***"로 가려진다
+        assertThat(log.actor()).isEqualTo("no***@***");
+        // then: 길이에서 걸렸으므로 회사 도메인인지 DB 에 묻지 않는다
+        verify(employeeRepository, never()).existsByEmailEndingWithIgnoreCase(anyString());
+    }
+
     // 로그인 아이디는 형식 검사가 없어 줄바꿈·방향 바꾸기 문자 등이 들어올 수 있다. 이벤트 로그 한 줄을 여러 줄처럼 꾸미지 못하게 지운다.
     @Test
     void 제어_문자는_기록에서_지운다() {
@@ -370,7 +385,7 @@ class AuthServiceLoginTest {
 
         // when & then: 줄바꿈·방향 바꾸기·NUL·탭을 지운 뒤 가린다(지운 뒤 도메인이 맞으면 그대로 남는다)
         assertThat(authService.loginIdForLog("\nx\r\n@company.com").actor()).isEqualTo("x***@company.com");
-        assertThat(authService.loginIdForLog("ab‮cd\u0000").actor()).isEqualTo("ab*** (없는 아이디)");
+        assertThat(authService.loginIdForLog("ab\u202Ecd\u0000").actor()).isEqualTo("ab*** (없는 아이디)");
         assertThat(authService.loginIdForLog("a\tb@com\npany.com").actor()).isEqualTo("ab***@company.com");
     }
 

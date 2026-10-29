@@ -250,7 +250,8 @@ public class AuthService {
 
     /** 없는 아이디의 @ 뒤: 직원 이메일에 쓰는 도메인이면 그대로, 아니면 "***". */
     private String domainForLog(String domain) {
-        if (DOMAIN.matcher(domain).matches() && domain.length() <= 100
+        // 길이를 먼저 본다: 반복 그룹 정규식은 아주 긴 입력에서 스택을 깊게 쓰므로 100자 넘는 값은 정규식에 넣지 않는다
+        if (domain.length() <= 100 && DOMAIN.matcher(domain).matches()
                 && employeeRepository.existsByEmailEndingWithIgnoreCase("@" + domain)) {
             return domain;
         }
