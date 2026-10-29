@@ -42,6 +42,7 @@
 | 4 | 로그인 시도 제한 | [auth-security.md](topics/auth-security.md) |
 | 4-1 | 요청 크기 제한 | [auth-security.md](topics/auth-security.md) |
 | 5 | 비밀번호 암호화·규칙·재설정 | [auth-security.md](topics/auth-security.md) |
+| 5-1 | 개인정보 칸 암호화 (설계 확정, 구현 전) | [auth-security.md](topics/auth-security.md) |
 | 6 | SSE 실시간 갱신 | [realtime-jobs-backup.md](topics/realtime-jobs-backup.md) |
 | 7 | Cron 자동 작업 (스케줄러) | [realtime-jobs-backup.md](topics/realtime-jobs-backup.md) |
 | 8 | 자동 백업과 복원 | [realtime-jobs-backup.md](topics/realtime-jobs-backup.md) |
