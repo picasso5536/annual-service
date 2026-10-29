@@ -190,7 +190,7 @@
 - **요청 횟수 제한**: 이메일마다 30분에 1회(링크 유효 시간과 같다, 2026-10-22 B3, 예전 1시간 3회), 접속 IP(4장과 같은 값)마다 1시간에 20회(`ResetRequestLimiter`). 넘으면 메일을 보내지 않고 DB도 읽지 않는다. 이메일 제한은 한 사람에게 메일을 퍼붓는 것을, IP 제한은 한 사람이 여러 직원 이메일을 돌아가며 넣는 것을 막는다. 기록은 서버 메모리에 있다(18장).
 
 알고 둔 한계:
-- 있는 재직 계정이면 토큰을 저장하는 DB 쓰기만큼 응답이 조금 늦을 수 있다. 다만 횟수 안의 요청만 DB 를 보므로, 시간 차로 계정을 가려내려 해도 이메일마다 1시간에 3번, IP마다 20번만 재 볼 수 있다.
+- 있는 재직 계정이면 토큰을 저장하는 DB 쓰기만큼 응답이 조금 늦을 수 있다. 다만 횟수 안의 요청만 DB 를 보므로, 시간 차로 계정을 가려내려 해도 이메일마다 30분에 1번, IP마다 1시간에 20번만 재 볼 수 있다.
 
 관련 코드: `config/SecurityConfig`, `auth/password/PasswordPolicy`, `PasswordResetService`, `ResetRequestLimiter`, `TemporaryPasswordGenerator`, `employee/EmployeeService`(현재 비밀번호 확인)
 
