@@ -2,7 +2,7 @@
 
 이 시스템에 쓰인 기술과 동작 방식을 항목별로 적는다. 휴가 규칙 자체는 `docs/policy/policy-overview.md`, 설치·운영 절차는 `docs/operations/DEPLOY.md`, 결정 과정은 `docs/decisions/` 에 있다.
 
-마지막 정리: 2026-10-28
+마지막 정리: 2026-10-29
 
 **이 문서를 쓰는 규칙**
 
@@ -59,6 +59,7 @@
 | 11-8 | 병가·공가 규칙과 연차 사용 금지 기간 | [leave-requests.md](topics/leave-requests.md) |
 | 11-9 | 휴가 종류 설정 표 | [leave-requests.md](topics/leave-requests.md) |
 | 11-10 | 팀장 담당 범위 (위 팀장 빼기) | [leave-requests.md](topics/leave-requests.md) |
+| 11-11 | 최상위 부서 팀장 공석 자동 승인 | [leave-requests.md](topics/leave-requests.md) |
 | 12 | 메일과 알림 | [mail-audit.md](topics/mail-audit.md) |
 | 12-1 | 연차 사용 촉진 | [mail-audit.md](topics/mail-audit.md) |
 | 13 | 이벤트 로그 (감사 기록) | [mail-audit.md](topics/mail-audit.md) |

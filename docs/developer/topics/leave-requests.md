@@ -2,7 +2,7 @@
 
 장 번호는 전체 문서에서 이어진다. 목차와 쓰는 규칙은 [developer-guide.md](../developer-guide.md).
 
-마지막 정리: 2026-10-28
+마지막 정리: 2026-10-29
 
 ## 11. 휴가 결재와 동시 처리
 
@@ -113,10 +113,10 @@
 
 **자동 승인 = 결재자가 켠 설정에 따라 신청·취소를 저장하는 트랜잭션 안에서 결재자 이름으로 바로 승인하는 방식이다.**
 
-- **설정 위치(V17)**: `departments.auto_approve_requests`·`auto_approve_cancellations`(부서), 기본 `FALSE`. 설정은 부서마다만 있다. 위로 끝까지 팀장이 없는 부서는 설정이 없다(인사관리자가 결재함에서 직접 결재한다).
+- **설정 위치(V17)**: `departments.auto_approve_requests`·`auto_approve_cancellations`(부서), 기본 `FALSE`. 설정은 부서마다만 있다. 위로 끝까지 결재 팀장이 없는 신청은 최상위 부서(팀장 공석)의 설정을 따르고, 인사관리자·시스템 관리자가 그 스위치를 다룬다(11-11장, 2026-10-28). 꺼져 있으면 인사관리자가 결재함에서 직접 결재한다.
 - **어느 설정을 따르나**(판단은 한 곳, `LeaveRequestService#autoApprovalOf`):
   - 스스로 결재할 수밖에 없는 사람(인사관리자·시스템 관리자, 최상위 부서 팀장. 최상위가 아닌 부서의 팀장은 위에 팀장이 없어도 들지 않는다, 11-7장 L8)의 본인 신청은 **설정과 상관없이 늘 자동**이다(신청·취소 모두, 승인자 본인). 수동이면 자기가 신청하고 자기가 결재해야 해서다. 위에 팀장이 있는 부서의 인사관리자도 인사관리자라 여기에 든다.
-  - 그 밖은 결재자 찾기와 같은 규칙: 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정, 없으면 자동 승인 없음(인사관리자가 결재함에서 결재).
+  - 그 밖은 결재자 찾기와 같은 규칙: 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정(`AutoApproval.of`), 없으면 신청자 소속의 맨 위 부서 설정(`AutoApproval.vacantTop`, 결재자 `null`, 11-11장). 소속 부서가 없을 때만 자동 승인 없음(`AutoApproval.NONE`).
   - 직속 부서 팀장의 설정이 꺼져 있으면 상위 팀장이 켜 두었어도 결재 대기다. 결재함 범위·결재 권한은 바뀌지 않아 상위 팀장·인사관리자도 지금처럼 결재한다.
   - `leave_requests.auto_approved` 는 "결재자의 마지막 처리가 자동이었는지"(승인·취소 요청 중이면 승인, 취소면 취소)다. 사람이 처리하면 `false` 로 돌아간다.
 - **승인 검사와 반영을 나눔**: 승인은 검사(바꾸는 것 없음) → 반영(차감·상태·캘린더) 두 단계다. 자동 승인은 검사에서 `BusinessException` 이 나면 잡아서 결재 대기로 두고 평소 결재 요청을 보낸다. 같은 클래스 안 호출이라 트랜잭션이 rollback-only 가 되지 않고, 검사 전에는 아무것도 바꾸지 않아 반쯤 처리되지 않는다.
@@ -134,11 +134,11 @@
   - 저장 응답: `approved`·`expired`·`cancelled`·`leftPending`·`leftReasons`.
 - **기동 때 한 번**(`OwnApprovalStartup`): 본인 결재 규칙이 생기기 전에 남은 본인 결재 대기·취소 요청을 건마다 처리한다. 날짜 지난 신청은 자동 취소하고, 취소 요청은 이미 시작한 휴가여도 확정한다(본인이 어차피 처리하므로. 팀원 경로는 시작한 휴가면 남긴다). 실패해도 기동은 계속하고, 처리된 건은 상태가 바뀌어 다음 기동 때 다시 건드리지 않는다.
 - **팀장이 바뀌면 끔**: 부서장이 다른 사람으로 바뀌면(비우기 포함) 두 스위치를 끈다. 부서장은 `DepartmentLeadSync`(`assign`·`vacateAll`, 19장)로만 바뀌므로 팀장 지정·해제, 맡을 부서 변경, 퇴사가 모두 여기를 지난다. 켜져 있던 것이 꺼지면 이벤트 로그 "자동 승인 해제"를 남긴다.
-- **알림**: 신청자에게는 승인(취소 승인) 알림·메일(신청과 함께 자동 승인되면 접수 메일 없이 신청자 대화의 첫 메일, 켜는 순간·기동 때 처리한 결재 대기는 접수 메일의 답장. 묶음 신청은 묶음 한 통, 12장), 결재 팀장에게는 결재 요청 대신 `LEAVE_APPROVED_INFO`·`LEAVE_CANCELLED_INFO` 안내. 본인 결재면 안내받을 결재자가 없다(위 팀장이 있는 인사관리자는 그 팀장이 안내를 받는다). 새 알림 type 은 만들지 않았다(종 색·버튼이 그대로 맞는다).
-- **이벤트 로그**: "자동 승인", "취소 자동 승인", "기한 경과 자동 취소". 내용에 따른 설정("홍길동 팀장 설정", 본인 결재면 "본인 결재")을 적는다. 본인 결재의 자동 승인은 "자가 승인"(`self_approve`)을 따로 남기지 않는다. 사람이 하는 자가 승인은 지금처럼 `self_approve` 다.
+- **알림**: 신청자에게는 승인(취소 승인) 알림·메일(신청과 함께 자동 승인되면 접수 메일 없이 신청자 대화의 첫 메일, 켜는 순간·기동 때 처리한 결재 대기는 접수 메일의 답장. 묶음 신청은 묶음 한 통, 12장), 결재 팀장에게는 결재 요청 대신 `LEAVE_APPROVED_INFO`·`LEAVE_CANCELLED_INFO` 안내. 본인 결재면 안내받을 결재자가 없다(위 팀장이 있는 인사관리자는 그 팀장이 안내를 받는다). 최상위 부서 팀장 공석 설정이면 재직 인사관리자 전원이 안내를 받고, 참조 안내(8-1장)에서는 안내받은 결재자 모두를 뺀다(`LeaveMessenger.autoCcNotice`, 2026-10-28 전에는 첫 사람만 뺐다). 새 알림 type 은 만들지 않았다(종 색·버튼이 그대로 맞는다).
+- **이벤트 로그**: "자동 승인", "취소 자동 승인", "기한 경과 자동 취소". 내용에 따른 설정("담당자 | 홍길동 (플랫폼파트, 파트장)", 본인 결재면 "본인 결재", 팀장 공석이면 "MLsoft, 팀장 공석")을 적는다. 본인 결재의 자동 승인은 "자가 승인"(`self_approve`)을 따로 남기지 않는다. 사람이 하는 자가 승인은 지금처럼 `self_approve` 다.
 - **API**: `GET /api/team/settings`, `PUT /api/team/settings`(부서마다, 보낸 것만 바꿈, 맡지 않은 부서는 403), `GET /api/team/members`(맡은 부서 하위 포함 팀원의 잔여·오늘·이번 주 휴가·결재 대기 수, 종류 가리기 적용). 팀장·인사관리자·시스템 관리자만.
 - **확인**:
-  - 테스트: `LeaveRequestServiceAutoApprovalTest`, `TeamServiceTest`, `TeamControllerAccessTest`, `DepartmentLeadSyncTest`, `EmployeeSchemaIntegrationTest`
+  - 테스트: `LeaveRequestServiceAutoApprovalTest`, `LeaveRequestServiceVacantTopAutoApprovalTest`(11-11장), `TeamServiceTest`, `TeamControllerAccessTest`, `DepartmentLeadSyncTest`, `EmployeeSchemaIntegrationTest`
   - 실제 PostgreSQL `AutoApprovalConcurrencyIntegrationTest`(각 20회): 자동 승인 생일 반차 동시 두 번 → 하나만 승인, 켤 때 같은 직원의 대기 두 건 동시 처리 → 하나 승인·하나 대기, 처리 중 새 신청 → 멈추지 않고 횟수 안 넘음.
   - 사본 DB(2026-10-20, 팀장 없는 부서 설정을 빼기 전): 켜는 순간 개발팀 결재 대기 5건 승인·취소 요청 2건 확정, 새 신청 즉시 승인, 본인 취소 즉시 확정, 최상위 팀장 자가 자동 승인, 팀장 해제로 꺼짐·로그, 화면(팀 메뉴·설정·나갈 때 확인·자동 승인 표시).
 
@@ -154,6 +154,7 @@
 - 2026-10-20: 팀장이 없는 부서의 설정을 없앴다(인사관리자가 직접 결재).
 - 2026-10-21: 스스로 결재할 수밖에 없는 사람의 본인 신청·취소를 설정과 상관없이 늘 자동으로 했다. 남아 있던 본인 결재 대기는 기동 때 한 번 처리한다. 팀 설정 화면의 "내 연차는 … 자동 승인됩니다" 안내는 사용자 요청으로 없앴다.
 - 2026-10-28 보안 점검 L8: 본인 결재를 최상위 부서 팀장으로 좁혔다. 최상위 팀장 공석·휴직 때 그 아래 팀장은 `NONE`(인사관리자 결재).
+- 2026-10-28 사용자 결정: 위로 끝까지 결재 팀장이 없는 신청(위 L8 대상과 팀장 없는 부서 사원)이 `NONE` 대신 최상위 부서 설정을 따르게 했다. 인사관리자가 켠다(11-11장).
 
 ## 11-4. 연속 사용 한도와 병가 남은 연차
 
@@ -237,7 +238,7 @@
 - **결재 팀장 찾기**(`leadApproverOf`): 신청자의 대표 소속 부서부터 `selfAndAncestors` 로 위로 가며, 그 부서의 팀장이 재직 중이고 관리 전용 계정이 아니며 신청자 본인이 아니면 그 사람. 팀장 본인의 신청은 자기 부서를 건너뛰어 상위 팀장이 된다. 끝까지 없으면 없음(`null`). 부서 고리가 있어도 멈춘다(17장).
 - **팀장이 없을 때**: 결재 팀장이 없는 사원의 신청은 인사관리자가 결재함에서 결재한다. 알림은 재직 인사관리자 전원에게 간다(`approversToNotify`). 결재 팀장이 있으면 그 팀장에게만 간다.
 - **자가 승인**(`canSelfApprove`): 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, `getParent() == null`)를 맡은 팀장. 이 사람들의 본인 신청은 설정과 상관없이 자동 승인되고(11-3장) 결재 요청 알림을 아무에게도 보내지 않는다.
-  - 최상위가 아닌 부서의 팀장은 위로 끝까지 결재 팀장이 없어도(최상위 팀장 공석·휴직·관리 전용 계정) 자가 승인하지 않는다(2026-10-28 보안 점검 L8, 사용자 결정). 같은 처지의 사원과 같이 `AutoApproval.NONE` 이고, 결재 경로 `HR`, 결재 요청 알림은 재직 인사관리자 전원(`approversToNotify`), 본인 취소는 취소 요청으로 남는다. 예전에는 "팀장이고 `leadApproverOf == null`"이라 최상위 팀장 자리가 비면 그 아래 팀장 전원이 본인 휴가를 늘 자동 승인했다.
+  - 최상위가 아닌 부서의 팀장은 위로 끝까지 결재 팀장이 없어도(최상위 팀장 공석·휴직·관리 전용 계정) 자가 승인하지 않는다(2026-10-28 보안 점검 L8, 사용자 결정). 같은 처지의 사원과 같이 최상위 부서(팀장 공석) 설정을 따르고(기본 꺼짐, 11-11장. 2026-10-28 사용자 결정 전에는 `AutoApproval.NONE`), 결재 경로 `HR`, 결재 요청 알림은 재직 인사관리자 전원(`approversToNotify`), 본인 취소는 취소 요청으로 남는다. 예전에는 "팀장이고 `leadApproverOf == null`"이라 최상위 팀장 자리가 비면 그 아래 팀장 전원이 본인 휴가를 늘 자동 승인했다.
   - 중간 부서 팀장만 비면 바뀌지 않는다: `leadApproverOf` 가 위로 올라가 처음 만나는 재직 팀장(최상위 팀장)을 찾는다.
 - **신청 화면 안내**(`GET /api/leave-requests/approval-route`): `LEAD`(팀장 이름), `SELF`, `HR` 중 하나를 보여 준다.
 - **팀장이 바뀌면**: 결재자를 저장하지 않으므로 결재 대기 건은 그대로 새 팀장 결재함에 보인다(19장). 담당 팀장 참조 메일(`informedLead`)도 처리하는 시점의 팀장이다.
@@ -313,6 +314,26 @@
 - 테스트: `LeadScopeTest`, `LeaveRequestServiceLeadScopeTest`(승인·반려·취소 결재·잔액·결재함·종류 가림·정상 줄기), `TeamServiceTest`, `EmployeeServiceLeadScopeTest`, `ReportScopeServiceTest`
 
 관련 코드: `employee/LeadScope`, `leave/LeaveRequestService`(`leadScope`), `leave/LeaveRequestSearch`, `team/TeamService`, `employee/EmployeeService`(`currentScope`), `employee/repository/EmployeeRepositoryImpl`, `report/ReportScopeService`
+
+## 11-11. 최상위 부서 팀장 공석 자동 승인
+
+**최상위 부서 팀장 공석 자동 승인 = 위로 끝까지 결재 팀장이 없는 신청이 신청자 소속의 맨 위 부서 행의 자동 승인 두 칸을 따르고, 그 칸은 인사관리자·시스템 관리자가 팀 › 설정에서 켜는 방식이다.** (2026-10-28 사용자 결정: 회사 "MLsoft" 에는 팀장 없이 인사관리자만 둔다.) DB 칸은 새로 만들지 않고 최상위 부서의 `auto_approve_requests`·`auto_approve_cancellations`(V17, 11-3장)를 그대로 쓴다.
+
+- **대상**(`autoApprovalOf` 의 세 번째 갈래, `AutoApproval.vacantTop(top)`): 자가 승인 대상이 아니고(`canSelfApprove`) 결재 팀장을 못 찾은(`leadDepartmentOf == null`) 신청. 곧 (1) 최상위 팀장이 공석·휴직·관리 전용 계정일 때 그 아래 부서 팀장의 본인 휴가(11-7장 L8), (2) 위로 끝까지 팀장이 없는 부서의 사원 휴가. 맨 위 부서는 `selfAndAncestors()` 의 마지막이고 부모가 없어야 한다(고리면 `NONE`). 소속 부서가 없으면 `NONE`.
+- **공석 판단**(`LeaveRequestService.leadVacant`, 결재 팀장 찾기와 팀 설정 화면이 같이 씀): 팀장 줄이 없거나, 팀장이 재직 중(`ACTIVE`)이 아니거나, 관리 전용 계정. 최상위에 결재 팀장이 있으면 결재 팀장을 거기서 찾으므로(`AutoApproval.of`) 지금 동작 그대로다(그 팀장이 결재자이고 스위치 주인).
+- **결재자 없음**: `AutoApproval.approver` 가 `null` 이다. `confirmApproval(request, null, true)` 로 `approver_id` 는 비고 `approved_at`·`auto_approved` 만 채운다(칸은 원래 null 허용, 캘린더 `created_by` 도 null). `label()` 은 "MLsoft, 팀장 공석"이라 알림·이벤트 로그가 "자동 승인(MLsoft, 팀장 공석)", 메일의 결재 방식 줄이 "자동 승인 (MLsoft, 팀장 공석)"이 되고, `handler()` 는 `null` 이라 메일 표에 처리자 줄이 없다(`LeaveMailTemplates` 가 null 을 받으면 줄을 뺀다). 화면의 휴가 상세는 처리자 "없음 (자동 승인)"과 승인 일시를 보여 준다(`LeaveDetailDialog`). 엔티티에 "공석 자동 승인" 표시 칸은 없다(마이그레이션이 필요해 넣지 않음).
+- **안내 받는 사람**: `approversToNotify` 를 바꾸지 않았다. 결재 대기였다면 결재했을 재직 인사관리자 전원이 `LEAVE_APPROVED_INFO`·`LEAVE_CANCELLED_INFO` 를 받고, 참조 안내에서는 이들을 모두 뺀다(11-3장).
+- **팀 › 설정**(`TeamService.settingDepartments`): 맡은 부서(`ledDepartments`, 시스템 관리자는 소속 부서 포함)에, 부르는 사람이 `hasRole(HR_ADMIN)`(시스템 관리자 포함)이면 `vacantTopDepartments()`(부모 없는 부서 중 `leadVacant`)를 더한다. 응답 `DepartmentSetting.vacantTop` 이 참이면 화면이 "MLsoft (팀장 공석)" 제목과 공석 안내 문구를 쓴다. 팀원 현황(`readMembers`)의 범위는 그대로 맡은 부서만이다.
+- **저장 권한**(`TeamService.apply`): 보안 점검 L4 흐름 그대로, 보낸 부서 행을 `lockAllById` 로 먼저 잠근 뒤 `settingDepartments` 를 다시 계산한다. 그사이 사용자 관리·부서 수정에서 MLsoft 에 팀장이 지정돼 커밋됐으면(지정하며 두 칸이 꺼짐, `DepartmentLeadSync.changeLead`) 공석이 아니어서 인사관리자의 저장은 403 이다(시스템 관리자는 MLsoft 가 소속 부서라 지금처럼 저장된다). 팀장일 뿐인 사람은 공석 줄을 보지도 저장하지도 못한다(켜면 자기 본인 휴가가 자동 승인되므로).
+- **켜는 순간**: 바꾼 것 없음. `AutoApprovalScope(최상위 id, …)` 로 `pendingIdsFor` 가 전 직원의 대기를 넉넉히 고르고, `autoApprovePending`·`waitingFor` 가 `belongsTo(scope)`(적용 설정의 부서가 최상위인지)로 위로 끝까지 팀장이 없는 신청만 남긴다. 중간에 결재 팀장이 있는 신청은 `SKIPPED`.
+- **바꾸지 않은 것**: 자가 승인(`canSelfApprove`: 인사관리자·시스템 관리자·최상위 부서 팀장), 결재 권한(`canApprove`, 인사관리자는 지금처럼 직접 결재 가능), 결재 경로 안내(`HR`), 결재함.
+- 테스트: `LeaveRequestServiceVacantTopAutoApprovalTest`(꺼짐 결재 대기, 켜짐 하위 팀장·팀장 없는 부서 사원 자동 승인, 중간 결재 팀장이 있으면 따르지 않음, 최상위 팀장 있으면 그 팀장 설정·결재자, 휴직은 공석, 취소 자동 승인, 켤 때 대기·취소 요청 처리, 인사관리자 본인 결재 그대로), `TeamServiceTest`(인사관리자에게 공석 줄·저장·켤 때 처리, 팀장 거부, 잠근 뒤 팀장 생기면 거부), `LeaveMessengerMailCcTest`(처리자 줄 없음, 인사관리자 모두 참조에서 뺌), `LeaveRequestServiceLeadScopeTest`(L8 기본 동작). 2026-10-29 Docker 를 쓰지 않는 백엔드 테스트 1609개 통과. 실제 DB·화면은 확인하지 않았다.
+
+알고 둔 한계:
+- 최상위 팀장이 **휴직**이면 공석으로 본다. 휴직 전에 그 팀장이 켜 둔 MLsoft 스위치가 있으면 그대로 하위 팀장 본인 휴가에도 적용되고, 인사관리자 화면에 공석 줄로 보인다. 휴직은 팀장 교체가 아니라 스위치가 꺼지지 않는다.
+- 결재자가 없는 승인이라 휴가 목록의 처리자 칸은 "-" 다(상세 창만 "없음 (자동 승인)").
+
+관련 코드: `leave/LeaveRequestService`(`autoApprovalOf`, `leadVacant`, `vacantTopDepartments`), `leave/LeaveMessenger`, `team/TeamService`, `team/TeamDtos`, `features/team/TeamSettingsTab.tsx`, `features/leave/LeaveDetailDialog.tsx`
 
 ## 20. 반차·시간차 시각
 
