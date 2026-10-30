@@ -5,26 +5,84 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>연차관리 시스템 개발자 문서</title>
 <style>
-  body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; line-height: 1.6; color: #222; max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
-  h1 { border-bottom: 3px solid #20529c; padding-bottom: 8px; }
-  h2 { border-bottom: 1px solid #bbb; padding-bottom: 4px; margin-top: 48px; }
+  :root {
+    --bg: #ffffff; --fg: #222222; --muted: #555555; --line: #cccccc; --rule: #bbbbbb;
+    --accent: #20529c; --head-bg: #f0f3f8; --code-bg: #f4f4f4; --link: #1a4f9c;
+    --note-bg: #fff8e1; --note-line: #f0b400; --warn-bg: #fdecea; --warn-line: #d93025;
+    --btn-bg: #f0f3f8; --btn-fg: #222222;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1e1f22; --fg: #e4e4e4; --muted: #a8a8a8; --line: #45474d; --rule: #55575e;
+    --accent: #7aa7e8; --head-bg: #2a2d33; --code-bg: #2a2d33; --link: #8ab4f8;
+    --note-bg: #3a3320; --note-line: #d9a400; --warn-bg: #3d2522; --warn-line: #e06c60;
+    --btn-bg: #2a2d33; --btn-fg: #e4e4e4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1e1f22; --fg: #e4e4e4; --muted: #a8a8a8; --line: #45474d; --rule: #55575e;
+      --accent: #7aa7e8; --head-bg: #2a2d33; --code-bg: #2a2d33; --link: #8ab4f8;
+      --note-bg: #3a3320; --note-line: #d9a400; --warn-bg: #3d2522; --warn-line: #e06c60;
+      --btn-bg: #2a2d33; --btn-fg: #e4e4e4;
+    }
+  }
+  html { background: var(--bg); }
+  body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; line-height: 1.6; color: var(--fg); background: var(--bg); max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+  a { color: var(--link); }
+  h1 { border-bottom: 3px solid var(--accent); padding-bottom: 8px; }
+  h2 { border-bottom: 1px solid var(--rule); padding-bottom: 4px; margin-top: 48px; }
   h3 { margin-top: 32px; }
   h4 { margin-top: 24px; }
   table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.93em; }
-  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: top; }
-  th { background: #f0f3f8; }
-  code { background: #f4f4f4; padding: 1px 4px; border-radius: 3px; font-size: 0.92em; }
-  pre { background: #f4f4f4; padding: 12px; overflow-x: auto; border-left: 4px solid #20529c; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--head-bg); }
+  code { background: var(--code-bg); padding: 1px 4px; border-radius: 3px; font-size: 0.92em; }
+  pre { background: var(--code-bg); padding: 12px; overflow-x: auto; border-left: 4px solid var(--accent); }
   pre code { background: none; padding: 0; }
-  .note { background: #fff8e1; border-left: 4px solid #f0b400; padding: 8px 12px; margin: 12px 0; }
-  .warn { background: #fdecea; border-left: 4px solid #d93025; padding: 8px 12px; margin: 12px 0; }
-  .meta td:first-child { width: 160px; font-weight: bold; background: #f0f3f8; }
+  .note { background: var(--note-bg); border-left: 4px solid var(--note-line); padding: 8px 12px; margin: 12px 0; }
+  .warn { background: var(--warn-bg); border-left: 4px solid var(--warn-line); padding: 8px 12px; margin: 12px 0; }
+  .meta td:first-child { width: 160px; font-weight: bold; background: var(--head-bg); }
   nav ol { columns: 2; }
   nav li { margin: 2px 0; }
-  .small { font-size: 0.88em; color: #555; }
+  .small { font-size: 0.88em; color: var(--muted); }
+  #theme-toggle { position: fixed; top: 12px; right: 12px; z-index: 10; padding: 6px 12px; font-size: 0.9em; cursor: pointer;
+    color: var(--btn-fg); background: var(--btn-bg); border: 1px solid var(--line); border-radius: 6px; }
+  @media print { #theme-toggle { display: none; } }
 </style>
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem("devdoc.theme");
+      if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+    } catch (e) { /* 저장소를 쓸 수 없으면 OS 설정을 따른다 */ }
+  })();
+</script>
 </head>
 <body>
+
+<button id="theme-toggle" type="button" aria-label="화면 모드 전환">다크 모드</button>
+<script>
+  (function () {
+    var btn = document.getElementById("theme-toggle");
+    var root = document.documentElement;
+    function isDark() {
+      var t = root.getAttribute("data-theme");
+      if (t === "dark") return true;
+      if (t === "light") return false;
+      return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+    function render() { btn.textContent = isDark() ? "라이트 모드" : "다크 모드"; }
+    btn.addEventListener("click", function () {
+      var next = isDark() ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("devdoc.theme", next); } catch (e) { /* 무시 */ }
+      render();
+    });
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+    }
+    render();
+  })();
+</script>
 
 <h1>연차관리 시스템 개발자 문서</h1>
 
