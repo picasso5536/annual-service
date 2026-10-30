@@ -6,6 +6,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,7 +17,9 @@ import org.springframework.stereotype.Component;
  *   <li>키가 들어가므로 DB 만 가진 사람은 "이 이메일의 지문"을 만들어 맞춰 볼 수 없다.</li>
  *   <li>결과는 16진수 64자리. NULL 은 NULL.</li>
  * </ul>
+ * {@code @Lazy}: 처음 쓰일 때 만든다({@link DataKeys} 참고).
  */
+@Lazy
 @Component
 public class BlindIndex {
 

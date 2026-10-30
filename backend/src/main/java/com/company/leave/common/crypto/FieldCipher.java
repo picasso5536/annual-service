@@ -8,6 +8,7 @@ import java.util.Base64;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,7 +22,9 @@ import org.springframework.stereotype.Component;
  *   <li>NULL 은 NULL 그대로 둔다.</li>
  * </ul>
  * 오류 문장에는 값(평문·암호문)을 넣지 않는다. 결정: docs/decisions/2026-10-29-personal-data-encryption.md
+ * <p>{@code @Lazy}: 처음 쓰일 때 만든다({@link DataKeys} 참고).
  */
+@Lazy
 @Component
 public class FieldCipher {
 
