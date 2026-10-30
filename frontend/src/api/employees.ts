@@ -1,5 +1,6 @@
 import { api, unwrap } from "./client";
-import type { Employee, EmployeeStatus, Page, Role } from "@/types";
+import { downloadPost } from "@/lib/download";
+import type { Employee, EmployeeStatus, Page, ProtectedExportBody, Role } from "@/types";
 
 /** 휴가 메일 참조로 고르는 직원 */
 export interface MailCcPerson {
@@ -66,7 +67,9 @@ export const employeeApi = {
     unwrap<MailCcPerson[]>(api.put("/employees/me/mail-cc", { ccEmployeeIds })),
   /** 참조로 고를 수 있는 직원(재직자, 본인·관리 전용 계정 제외) */
   mailCcCandidates: () => unwrap<MailCcPerson[]>(api.get("/employees/me/mail-cc/candidates")),
-  exportUrl: "/api/employees/export",
+  /** 사용자 엑셀(비밀번호를 건 파일). 비밀번호는 메일로만 오고, 메일이 실패하면 파일도 오지 않는다 */
+  exportExcel: (body: ProtectedExportBody) =>
+    downloadPost("/employees/export", body, "employees.xlsx", "사용자 목록을 내려받지 못했습니다."),
   importExcel: (file: File) => {
     const form = new FormData();
     form.append("file", file);

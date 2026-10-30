@@ -8,6 +8,7 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
+import com.company.leave.excel.ExcelEncryption;
 import com.company.leave.position.Position;
 import com.company.leave.position.PositionRepository;
 import jakarta.validation.ConstraintViolation;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
+import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -66,6 +68,9 @@ public class EmployeeExcelService {
     private static final long MAX_ENTRY_BYTES = 20L * 1024 * 1024;
     /** 압축 비율 하한(POI 기본값과 같음): 이보다 많이 줄어든 항목은 폭탄으로 본다 */
     private static final double MIN_INFLATE_RATIO = 0.01;
+    /** 비밀번호가 걸린 파일을 올렸을 때의 안내 */
+    static final String ENCRYPTED_FILE = "비밀번호가 걸린 엑셀 파일은 올릴 수 없습니다. 엑셀에서 파일을 열고 "
+            + "파일 › 정보 › 통합 문서 보호 › 암호 설정에서 암호를 지워 저장한 뒤 다시 올려 주세요.";
 
     private final EmployeeService employeeService;
     private final DepartmentRepository departmentRepository;
@@ -216,8 +221,17 @@ public class EmployeeExcelService {
     private static Workbook open(InputStream in) throws IOException {
         ZipSecureFile.setMinInflateRatio(MIN_INFLATE_RATIO);
         ZipSecureFile.setMaxEntrySize(MAX_ENTRY_BYTES);
+        // 내보내기 파일에는 비밀번호가 걸려 있다(2026-10-30). 그 파일을 고쳐 그대로 올리면 xlsx 가 아니라 옛 오피스 상자(OLE2)라
+        // "읽을 수 없습니다"만 보였다. 암호 걸린 파일이면 풀고 올리라고 알린다(여기서 암호를 받아 풀지는 않는다)
+        InputStream checked = FileMagic.prepareToCheckMagic(in);
+        if (FileMagic.valueOf(checked) == FileMagic.OLE2) {
+            if (ExcelEncryption.isEncrypted(checked.readAllBytes())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, ENCRYPTED_FILE);
+            }
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "엑셀 파일을 읽을 수 없습니다. .xlsx 파일인지 확인해 주세요.");
+        }
         try {
-            return new XSSFWorkbook(in);
+            return new XSSFWorkbook(checked);
         } catch (RuntimeException ex) {
             log.warn("엑셀 파일 열기 실패", ex);
             throw new BusinessException(ErrorCode.INVALID_INPUT, "엑셀 파일을 읽을 수 없습니다. .xlsx 파일인지 확인해 주세요.");

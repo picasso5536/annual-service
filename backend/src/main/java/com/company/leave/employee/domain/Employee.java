@@ -199,6 +199,14 @@ public class Employee extends BaseTimeEntity {
         return status == EmployeeStatus.ACTIVE;
     }
 
+    /**
+     * 메일을 받을 주소가 있는지. 관리 전용 계정(admin)은 이메일 칸에 로그인 아이디("admin")가 들어 있어 주소가 없다.
+     * 다른 메일 발송 코드(LeaveMessenger 등)의 "@ 가 있으면 주소" 기준과 같다.
+     */
+    public boolean hasMailAddress() {
+        return email != null && email.contains("@");
+    }
+
     /** 가진 권한 중 가장 높은 것(줄이 없으면 사원). 화면 표시·권한 검사의 기준. */
     public Role getRole() {
         return Role.highest(roleAssignments.stream().map(RoleAssignment::getRole).toList());

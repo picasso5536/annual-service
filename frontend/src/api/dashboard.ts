@@ -1,5 +1,6 @@
 import { api, unwrap } from "./client";
-import type { HalfDayPart, LeaveBalance, LeavePortion, LeaveRequest } from "@/types";
+import { downloadPost } from "@/lib/download";
+import type { HalfDayPart, LeaveBalance, LeavePortion, LeaveRequest, UsageExportBody } from "@/types";
 
 export interface PersonalDashboard {
   balance: LeaveBalance;
@@ -88,11 +89,15 @@ export interface ReportScope {
 
 export const reportApi = {
   scope: () => unwrap<ReportScope>(api.get("/reports/scope")),
-  /** 부서·사용자를 고르면 그 대상만(둘을 합침), 아무것도 고르지 않으면 전체 */
-  usageExportUrl: (year: number, departmentIds: number[] = [], employeeIds: number[] = []) => {
-    const params = new URLSearchParams({ year: String(year) });
-    departmentIds.forEach((id) => params.append("departmentIds", String(id)));
-    employeeIds.forEach((id) => params.append("employeeIds", String(id)));
-    return `/api/reports/leave-usage/export?${params}`;
-  },
+  /**
+   * 연차현황표 엑셀(비밀번호를 건 파일). 부서·사용자를 고르면 그 대상만(둘을 합침), 아무것도 고르지 않으면 전체.
+   * 비밀번호는 메일로만 오고, 메일이 실패하면 파일도 오지 않는다.
+   */
+  usageExport: (body: UsageExportBody) =>
+    downloadPost(
+      "/reports/leave-usage/export",
+      body,
+      `연차_사용현황_${body.year}.xlsx`,
+      "리포트를 내려받지 못했습니다.",
+    ),
 };

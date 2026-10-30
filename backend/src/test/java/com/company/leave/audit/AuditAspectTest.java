@@ -38,7 +38,9 @@ import org.springframework.web.servlet.HandlerMapping;
  * ("사용자 정보 수정", 실패면 이유를 붙임, 2026-10-22 사용자 요청). 인증 경로는 남기지 않고(AuthService 가 따로 남김),
  * 기록 실패는 요청 처리를 막지 않는다.
  *
- * <p>GET 은 내보내기(export)·백업 내려받기만 남긴다(개인정보가 밖으로 나가는 길). 복원은 DB 를 통째로 바꾸므로 여기서
+ * <p>엑셀 내보내기는 2026-10-30부터 POST(본문에 사유)라 변경 요청처럼 남고, 컨트롤러가 넘긴 문구(사유·비밀번호 받는 사람·
+ * 조회 조건, {@link AuditNotes})를 상세에 붙인다(docs/decisions/2026-10-30-encrypted-excel-export.md).
+ * GET 은 백업 내려받기(와 /export 로 끝나는 GET)만 남긴다(개인정보가 밖으로 나가는 길). 복원은 DB 를 통째로 바꾸므로 여기서
  * 남기지 않고 RestoreService 가 끝난 뒤 직접 남긴다. 인코딩한 경로(/%61pi/…)도 디코딩해 판단하고(SEC-H1), 대상 번호는
  * 경로 변수의 실제 값으로 남긴다(SEC-M4). 근거: CLAUDE.md "Audit log", docs/decisions/2026-10-14-security-review.md,
  * docs/developer/developer-guide.md 13장.
@@ -238,35 +240,63 @@ class AuditAspectTest {
                 "LeaveAdminController.grantAll(..)", true);
     }
 
-    // --- GET 내보내기·내려받기, 백업·복원, 인코딩한 경로, 경로 변수 ---
+    // --- 엑셀 내보내기(POST)·백업 내려받기, 백업·복원, 인코딩한 경로, 경로 변수 ---
 
-    // 어떤 부서·직원의 자료를 가져갔는지가 중요하므로 조회 조건(쿼리)까지 남긴다.
+    // 2026-10-30: 내보내기는 POST(본문에 사유)다. 누가 왜(사유)·누구에게 비밀번호를 보내고·어떤 범위를 가져갔는지가 남아야 한다.
+    // 컨트롤러가 처리 중에 넘긴 문구(AuditNotes)를 처리가 끝난 뒤 상세에 붙이는지 본다.
     @Test
-    void 리포트_내보내기는_조회_조건과_함께_export로_남긴다() throws Throwable {
-        // given: 연도·부서 두 개·직원 조건이 붙은 리포트 엑셀 내보내기
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/reports/leave-usage/export");
-        request.setQueryString("year=2026&departmentIds=26&departmentIds=27&employeeIds=112");
+    void 리포트_내보내기는_사유_받는_사람_조회_조건과_함께_export로_남긴다() throws Throwable {
+        // given: 리포트 엑셀 내보내기, 처리 중에 컨트롤러가 사유·받는 사람·조회 조건을 넘긴다
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/reports/leave-usage/export");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        when(pjp.proceed()).thenAnswer(inv -> {
+            AuditNotes.add(request, "사유: 감사 제출");
+            AuditNotes.add(request, "비밀번호 받는 사람 홍길동");
+            AuditNotes.add(request, "연도 2026 · 부서 ID 26, 27 · 직원 ID 112");
+            return "파일";
+        });
 
-        // when: GET 용 aspect 를 거쳐 처리
-        aspect.aroundGet(pjp);
+        // when: aspect 를 거쳐 처리
+        aspect.around(pjp);
 
-        // then: 동작 export, 상세에 읽기 쉬운 조회 조건까지
+        // then: 동작 export, 상세에 사유·받는 사람·조회 조건이 차례로
         verify(auditService).record("export", "reports", null,
-                "연차현황표 엑셀 내보내기 · 연도 2026 · 부서 ID 26, 27 · 직원 ID 112", true);
+                "연차현황표 엑셀 내보내기 · 사유: 감사 제출 · 비밀번호 받는 사람 홍길동 · 연도 2026 · 부서 ID 26, 27 · 직원 ID 112",
+                true);
     }
 
-    // 사용자 엑셀에는 전 직원 개인정보가 들어 있어 내려받은 기록이 필요하다.
+    // 사용자 엑셀에는 전 직원 개인정보가 들어 있어 내려받은 기록이 필요하다. 실시간 신호와 달리 POST 라도 기록은 남긴다.
     @Test
     void 사용자_엑셀_내보내기도_남긴다() throws Throwable {
-        // given: 사용자 엑셀 내보내기
-        요청("GET", "/api/employees/export");
+        // given: 사용자 엑셀 내보내기(POST)
+        요청("POST", "/api/employees/export");
 
-        // when: GET 용 aspect 를 거쳐 처리
-        aspect.aroundGet(pjp);
+        // when: aspect 를 거쳐 처리
+        aspect.around(pjp);
 
         // then: export·employees 로 남는다
         verify(auditService).record("export", "employees", null, "사용자 엑셀 내보내기", true);
+    }
+
+    // 메일 실패처럼 내려받기가 막혀도 누가 무슨 사유로 시도했는지는 남아야 한다. 실패 이유는 문구 뒤에 붙는다.
+    @Test
+    void 내보내기가_막혀도_넘긴_문구와_실패_이유를_함께_남긴다() throws Throwable {
+        // given: 사유·받는 사람을 넘긴 뒤 메일 실패로 막힌 사용자 엑셀 내보내기
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/employees/export");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        when(pjp.proceed()).thenAnswer(inv -> {
+            AuditNotes.add(request, "사유: 인사 감사");
+            AuditNotes.add(request, "비밀번호 받는 사람 홍길동");
+            throw new BusinessException(ErrorCode.EXPORT_MAIL_FAILED);
+        });
+
+        // when & then: 예외는 그대로 던진다
+        assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(BusinessException.class);
+
+        // then: 문구 뒤에 화면에 보인 안내를 붙여 실패로 남긴다
+        verify(auditService).record("export", "employees", null,
+                "사용자 엑셀 내보내기 · 사유: 인사 감사 · 비밀번호 받는 사람 홍길동 · "
+                        + ErrorCode.EXPORT_MAIL_FAILED.defaultMessage(), false);
     }
 
     // 백업 파일은 DB 전체다. 어떤 파일을 가져갔는지 이름까지 남긴다.
@@ -309,15 +339,15 @@ class AuditAspectTest {
         verify(auditService, never()).record(anyString(), anyString(), any(), anyString(), anyBoolean());
     }
 
-    // GET 쪽도 변경 요청과 같은 실패 규칙을 따라야 한다.
+    // 화면 안내가 아닌 오류(엑셀을 만들다 난 예외)는 원인을 찾을 수 있게 예외 종류까지 남긴다.
     @Test
     void 내보내기가_실패해도_실패로_남기고_예외는_그대로_던진다() throws Throwable {
         // given: 사용자 엑셀 내보내기가 "엑셀 오류"로 실패
-        요청("GET", "/api/employees/export");
+        요청("POST", "/api/employees/export");
         when(pjp.proceed()).thenThrow(new IllegalStateException("엑셀 오류"));
 
         // when & then: 예외는 그대로 던진다
-        assertThatThrownBy(() -> aspect.aroundGet(pjp)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(IllegalStateException.class);
 
         // then: 예외 종류·메시지를 붙여 실패로 남긴다
         verify(auditService).record(eq("export"), eq("employees"), isNull(),
@@ -328,10 +358,10 @@ class AuditAspectTest {
     @Test
     void 경로를_인코딩한_내보내기도_디코딩한_경로로_export로_남긴다() throws Throwable {
         // given: "e" 를 %65 로 인코딩한 내보내기 경로
-        요청("GET", "/api/employees/%65xport");
+        요청("POST", "/api/employees/%65xport");
 
-        // when: GET 용 aspect 를 거쳐 처리
-        aspect.aroundGet(pjp);
+        // when: aspect 를 거쳐 처리
+        aspect.around(pjp);
 
         // then: 디코딩한 경로로 export 기록
         verify(auditService).record("export", "employees", null, "사용자 엑셀 내보내기", true);

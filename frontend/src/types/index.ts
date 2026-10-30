@@ -45,8 +45,33 @@ export interface Me {
   passwordChangeRequired: boolean;
   /** true 면 직원이 아닌 관리 전용 계정(연차·휴가 신청 대상 아님) */
   systemAccount: boolean;
+  /** 메일 주소가 있는지(관리 전용 계정은 없다). 없으면 엑셀 비밀번호를 받을 재직자를 골라야 한다 */
+  hasMailAddress: boolean;
   /** 자동 로그아웃 시간(초): 이만큼 클릭·키보드·스크롤 입력이 없으면 로그아웃(서버 세션 만료와 같은 값) */
   idleTimeoutSeconds: number;
+}
+
+/**
+ * 비밀번호를 건 엑셀 내려받기의 공통 본문(서버 ReportController.UsageExportRequest·EmployeeController.ExportRequest).
+ * 사유는 개인정보일 수 있어 주소가 아니라 본문으로 보낸다.
+ */
+export interface ProtectedExportBody {
+  /** 내려받는 사유(필수, 200자까지) */
+  reason: string;
+  /** 비밀번호 받을 재직자. 내 메일 주소가 없을 때(관리 전용 계정)만 보낸다 */
+  passwordRecipientId: number | null;
+}
+
+/** 연차현황표 내려받기 본문 */
+export interface UsageExportBody extends ProtectedExportBody {
+  year: number;
+  departmentIds: number[];
+  employeeIds: number[];
+}
+
+/** 비밀번호를 건 엑셀 내려받기 결과: 비밀번호를 보낸 메일 주소(일부 가림) */
+export interface ProtectedDownloadResult {
+  mailTo: string | null;
 }
 
 export type EmployeeStatus = "ACTIVE" | "ON_LEAVE" | "RESIGNED";

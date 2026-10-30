@@ -23,11 +23,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/components/ui/toast";
-import { downloadFile } from "@/lib/download";
+import ProtectedExportDialog from "@/components/ProtectedExportDialog";
 import { flattenDepartments, scopedTree } from "@/lib/departmentTree";
 import { cn } from "@/lib/utils";
-import type { Department, EmployeeStatus } from "@/types";
+import type { Department, EmployeeStatus, ProtectedExportBody } from "@/types";
 
 /** 직원 목록은 한 번에 받아 화면에서 검색한다(리포트 대상 고르기용, 퇴사자 포함). */
 const ALL_EMPLOYEES = 1000;
@@ -74,14 +73,13 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
   limited: boolean;
   scopeDepartmentIds: number[];
 }) {
-  const { toast } = useToast();
   const thisYear = new Date().getFullYear();
   const years = useMemo(
     () => Array.from({ length: thisYear + 1 - FIRST_YEAR + 1 }, (_, i) => thisYear + 1 - i),
     [thisYear],
   );
   const [year, setYear] = useState(thisYear);
-  const [loading, setLoading] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
   const [employeeIds, setEmployeeIds] = useState<Set<number>>(new Set());
 
@@ -115,17 +113,9 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
   // 부서는 골랐는데 체크된 사람이 없으면(빈 부서이거나 모두 해제) 막는다. 빈 목록을 보내면 전체가 출력된다
   const emptyDepartments = departmentIds.size > 0 && employeeIds.size === 0;
 
-  const download = async () => {
-    setLoading(true);
-    try {
-      const url = reportApi.usageExportUrl(year, [], [...employeeIds]);
-      await downloadFile(url, `연차_사용현황_${year}.xlsx`, "리포트를 내려받지 못했습니다.");
-    } catch (e) {
-      toast({ title: (e as Error).message, variant: "destructive" });
-    } finally {
-      setLoading(false);
-    }
-  };
+  // 내려받기는 창에서 사유(필수)를 받은 뒤 POST 로(비밀번호를 건 파일, 비밀번호는 메일로만, 2026-10-30)
+  const download = (body: ProtectedExportBody) =>
+    reportApi.usageExport({ ...body, year, departmentIds: [], employeeIds: [...employeeIds] });
 
   return (
     <Card>
@@ -184,7 +174,7 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button size="lg" onClick={download} disabled={loading || emptyDepartments}>
+          <Button size="lg" onClick={() => setExportOpen(true)} disabled={emptyDepartments}>
             <Download className="h-4 w-4" /> 엑셀 다운로드
           </Button>
           <Button variant="ghost" onClick={reset} disabled={nothingChosen}>
@@ -200,6 +190,15 @@ export default function UsageExportTab({ limited, scopeDepartmentIds }: {
                 : `사용자 ${employeeIds.size}명을 출력합니다.`}
           </span>
         </div>
+        <ProtectedExportDialog
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+          title="연차현황표 엑셀 내려받기"
+          summary={`${year}년 · ${
+            nothingChosen ? (limited ? "맡은 팀 직원 전체" : "전체 직원") : `사용자 ${employeeIds.size}명`
+          }`}
+          onDownload={download}
+        />
       </CardContent>
     </Card>
   );
