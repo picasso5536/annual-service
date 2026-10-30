@@ -1,5 +1,6 @@
 package com.company.leave.employee.domain;
 
+import com.company.leave.common.crypto.EncryptedLocalDateConverter;
 import com.company.leave.common.crypto.EncryptedStringConverter;
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.department.domain.Department;
@@ -31,7 +32,8 @@ import java.util.stream.Collectors;
 import lombok.Getter;
 
 /**
- * 사용자(직원). 이메일·이름·전화번호는 암호화해서 저장한다(V33·V34). 이메일로 찾을 때는 {@link #emailHash} 를 쓴다.
+ * 사용자(직원). 이메일·이름·전화번호는 암호화해서 저장한다(V33·V34), 입사일·퇴사일도 마찬가지다(V35).
+ * 이메일로 찾을 때는 {@link #emailHash} 를 쓴다. 입사일·퇴사일로 DB 에서 찾거나 정렬하지 않는다(자바에서 비교).
  */
 @Entity
 @Table(name = "employees")
@@ -74,14 +76,16 @@ public class Employee extends BaseTimeEntity {
     @Column(columnDefinition = "text")
     private String phone;
 
-    @Column(name = "hire_date", nullable = false)
+    @Convert(converter = EncryptedLocalDateConverter.class)
+    @Column(name = "hire_date", nullable = false, columnDefinition = "text")
     private LocalDate hireDate;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private EmployeeStatus status = EmployeeStatus.ACTIVE;
 
-    @Column(name = "resigned_date")
+    @Convert(converter = EncryptedLocalDateConverter.class)
+    @Column(name = "resigned_date", columnDefinition = "text")
     private LocalDate resignedDate;
 
     /** 기본 제공 시스템 관리자 여부. true 면 사용자(계정) 목록에서 숨겨진다. */

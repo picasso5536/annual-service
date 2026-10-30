@@ -56,7 +56,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - The admin can take leave like an employee, but is excluded from report Excel, the user Excel export and license counts.
   - The README's `SUPER_ADMIN` is outdated.
 - Use `SecurityUtils.currentEmployeeId()` in controllers.
-- Personal-data columns (16: employee email/name/phone, leave/award reasons, calendar title/content, notification title/message, audit actor_name/detail, promotion email) are AES-256-GCM encrypted via `@Convert(converter = EncryptedStringConverter.class)` (`common/crypto/`, V33/V34); sessions too (`SessionEncryptionConfig`).
+- Personal-data columns (16: employee email/name/phone, leave/award reasons, calendar title/content, notification title/message, audit actor_name/detail, promotion email) are AES-256-GCM encrypted via `@Convert(converter = EncryptedStringConverter.class)` (`common/crypto/`, V33/V34); employee hire/resigned dates too via `EncryptedLocalDateConverter` (V35, columns are TEXT); sessions too (`SessionEncryptionConfig`).
   - The key is `app.crypto.key` (64 hex chars): testenv/prod read Docker secret `data_key`. Never change it; old data and backups need it.
   - Never filter or sort those columns in SQL/JPQL (ciphertext differs every time). Find by email through `email_hash` (`EmployeeRepositoryImpl.findByEmail`); text search loads `findAllTexts()` and matches in Java. Leave reason and audit detail are not searchable.
   - Native SQL/JdbcTemplate bypasses the converter. Rules: `docs/decisions/2026-10-29-personal-data-encryption.md`.

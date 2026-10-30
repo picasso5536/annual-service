@@ -142,8 +142,8 @@ class AutoApprovalConcurrencyIntegrationTest {
     private static long 직원(String email, String name, String hireDate) {
         Map<String, String> sealed = TestCrypto.employee(email, name);
         return jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
-                + "VALUES (?, ?, 'h', ?, CAST(? AS date)) RETURNING id", Long.class,
-                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), hireDate);
+                + "VALUES (?, ?, 'h', ?, ?) RETURNING id", Long.class,
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date(hireDate));
     }
 
     @AfterAll

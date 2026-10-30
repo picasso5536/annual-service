@@ -80,7 +80,7 @@ public class PersonalDataEncryptionMigration implements JavaMigration {
     void migrate(JdbcTemplate jdbc) {
         fillEmailHash(jdbc);
         for (Target target : TARGETS) {
-            encrypt(jdbc, target);
+            encrypt(jdbc, cipher, target);
         }
         jdbc.execute("ALTER TABLE employees ALTER COLUMN email_hash SET NOT NULL");
         jdbc.execute("ALTER TABLE employees ADD CONSTRAINT uq_employees_email_hash UNIQUE (email_hash)");
@@ -103,7 +103,8 @@ public class PersonalDataEncryptionMigration implements JavaMigration {
         }
     }
 
-    private void encrypt(JdbcTemplate jdbc, Target target) {
+    /** 표의 칸들을 id 순서로 {@link #CHUNK} 줄씩 읽어 암호화해 다시 쓴다(V35 입사일·퇴사일도 이 방법을 쓴다) */
+    static void encrypt(JdbcTemplate jdbc, FieldCipher cipher, Target target) {
         String columns = String.join(", ", target.columns());
         String select = "SELECT id, " + columns + " FROM " + target.table() + " WHERE id > ? ORDER BY id LIMIT " + CHUNK;
         String update = "UPDATE " + target.table() + " SET "

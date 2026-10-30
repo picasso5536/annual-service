@@ -401,7 +401,7 @@ class LeaveAccrualJobIntegrationTest {
         Map<String, String> sealed = TestCrypto.employee(email, email);
         return jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date, status) "
                 + "VALUES (?, ?, 'h', ?, ?, ?) RETURNING id", Long.class,
-                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), hireDate, status);
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date(hireDate.toString()), status);
     }
 
     // 그 기간에 부여·승인된 사용 일수를 넣은 잔액 행(이월·소멸은 0)

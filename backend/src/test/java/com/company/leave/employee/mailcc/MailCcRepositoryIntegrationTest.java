@@ -50,7 +50,7 @@ class MailCcRepositoryIntegrationTest {
     private static void 직원(long id, String email, String name) {
         Map<String, String> sealed = TestCrypto.employee(email, name);
         jdbc.update("INSERT INTO employees (id, email, email_hash, password_hash, name, hire_date) "
-                + "VALUES (?, ?, ?, 'x', ?, DATE '2024-01-02')", id, sealed.get("email"), sealed.get("email_hash"), sealed.get("name"));
+                + "VALUES (?, ?, ?, 'x', ?, ?)", id, sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date("2024-01-02"));
     }
 
     // 저장은 "더하기"가 아니라 "바꾸기"다. 예전 행이 남으면 해제한 사람에게도 계속 메일이 간다.

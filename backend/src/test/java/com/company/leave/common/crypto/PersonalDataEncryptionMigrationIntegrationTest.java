@@ -18,14 +18,16 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * 개인정보 칸 암호화 마이그레이션 V33(칸 넓히기·email_hash 칸)과 V34(제자리 암호화)를 실제 PostgreSQL 로 본다.
+ * 개인정보 칸 암호화 마이그레이션 V33(칸 넓히기·email_hash 칸), V34(제자리 암호화), V35(입사일·퇴사일)를 실제 PostgreSQL 로 본다.
  * 지키는 규칙: V32 시절 평문이 V34 뒤에는 모두 "v1:" 암호문이고 풀면 원래 값이다, 이메일 지문은 소문자 기준이고
- * 유일·NOT NULL 이다, 로그인 세션은 모두 지워진다, 대소문자만 다른 같은 이메일이 있으면 V34 가 멈추고 아무것도 바꾸지 않는다.
- * 근거: docs/decisions/2026-10-29-personal-data-encryption.md "구현하며 정한 것", docs/developer/topics/auth-security.md 5-1장.
- * 테스트마다 같은 컨테이너 안에 새 DB 를 만들어 V32 부터 따로 올린다. Docker 가 없으면 건너뛴다.
+ * 유일·NOT NULL 이다, 로그인 세션은 모두 지워진다, 대소문자만 다른 같은 이메일이 있으면 V34 가 멈추고 아무것도 바꾸지 않는다,
+ * V35 뒤 입사일·퇴사일은 TEXT 칸의 암호문이고 풀면 "YYYY-MM-DD" 다.
+ * 근거: docs/decisions/2026-10-29-personal-data-encryption.md "구현하며 정한 것"·"추가 결정 (2026-10-30)",
+ * docs/developer/topics/auth-security.md 5-1장.
+ * 테스트마다 같은 컨테이너 안에 새 DB 를 만들어 따로 올린다. Docker 가 없으면 건너뛴다.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@DisplayName("개인정보 암호화 마이그레이션 V33·V34(실제 PostgreSQL)")
+@DisplayName("개인정보 암호화 마이그레이션 V33·V34·V35(실제 PostgreSQL)")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PersonalDataEncryptionMigrationIntegrationTest {
 
@@ -72,7 +74,7 @@ class PersonalDataEncryptionMigrationIntegrationTest {
                 + "VALUES (?, 2026, DATE '2026-12-31', 3, 30, 'Hong@Company.com')", hong);
         jdbc.update("INSERT INTO spring_session VALUES ('p1', 's1', 0, 0, 1800, 9999999999999, 'Hong@Company.com')");
 
-        // when: 최신까지(V33 SQL, V34 자바) 올린다
+        // when: 최신까지(V33 SQL, V34·V35 자바) 올린다
         TestCrypto.flyway(jdbc.getDataSource()).load().migrate();
 
         // then: 일곱 표 16칸의 값은 빈칸(null)을 빼고 모두 암호문이다
@@ -105,8 +107,43 @@ class PersonalDataEncryptionMigrationIntegrationTest {
         // when & then: 대소문자만 다른 같은 이메일은 지문이 같아 DB 가 막는다
         Map<String, String> same = TestCrypto.employee("HONG@company.com", "홍길동2");
         assertThatThrownBy(() -> jdbc.update("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
-                + "VALUES (?, ?, 'x', ?, DATE '2024-01-02')", same.get("email"), same.get("email_hash"), same.get("name")))
+                + "VALUES (?, ?, 'x', ?, ?)", same.get("email"), same.get("email_hash"), same.get("name"),
+                TestCrypto.date("2024-01-02")))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // 입사일은 평문 부서·직급과 합치면 사람을 알아볼 수 있어 2026-10-30 에 암호화하기로 했다(V35).
+    // 날짜 칸을 글자 칸으로 바꾸므로 글자 모양이 하나라도 다르면 앱이 그 직원을 읽지 못한다.
+    @Test
+    void V35_가_입사일과_퇴사일을_TEXT_로_바꾸고_제자리에서_암호화한다() {
+        // given: V34 까지 올린 DB 에 퇴사자 1명(퇴사일 있음), 재직자 1명(퇴사일 없음). 이때 두 칸은 아직 날짜 칸이다
+        JdbcTemplate jdbc = newDatabase("dates");
+        TestCrypto.flyway(jdbc.getDataSource()).target("34").load().migrate();
+        Map<String, String> left = TestCrypto.employee("left@company.com", "퇴사자");
+        long leftId = jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date, "
+                + "resigned_date, status) VALUES (?, ?, 'x', ?, DATE '2019-03-04', DATE '2026-06-30', 'RESIGNED') RETURNING id",
+                Long.class, left.get("email"), left.get("email_hash"), left.get("name"));
+        Map<String, String> active = TestCrypto.employee("active@company.com", "재직자");
+        long activeId = jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
+                + "VALUES (?, ?, 'x', ?, DATE '2024-05-13') RETURNING id",
+                Long.class, active.get("email"), active.get("email_hash"), active.get("name"));
+
+        // when: 최신까지(V35 자바) 올린다
+        TestCrypto.flyway(jdbc.getDataSource()).load().migrate();
+
+        // then: 두 칸은 TEXT, 입사일은 계속 NOT NULL
+        assertThat(jdbc.queryForList("SELECT column_name || ':' || data_type || ':' || is_nullable FROM information_schema.columns "
+                + "WHERE table_name = 'employees' AND column_name IN ('hire_date', 'resigned_date') ORDER BY column_name", String.class))
+                .containsExactly("hire_date:text:NO", "resigned_date:text:YES");
+        // then: 값은 암호문이고 풀면 "YYYY-MM-DD", 빈 퇴사일은 NULL 그대로
+        Map<String, Object> leftRow = jdbc.queryForMap("SELECT hire_date, resigned_date FROM employees WHERE id = ?", leftId);
+        assertThat(CIPHER.decrypt((String) leftRow.get("hire_date"))).isEqualTo("2019-03-04");
+        assertThat(CIPHER.decrypt((String) leftRow.get("resigned_date"))).isEqualTo("2026-06-30");
+        Map<String, Object> activeRow = jdbc.queryForMap("SELECT hire_date, resigned_date FROM employees WHERE id = ?", activeId);
+        assertThat(CIPHER.decrypt((String) activeRow.get("hire_date"))).isEqualTo("2024-05-13");
+        assertThat(activeRow.get("resigned_date")).isNull();
+        // then: 평문 날짜가 남은 줄이 없다
+        assertThat(jdbc.queryForList("SELECT hire_date FROM employees", String.class)).allMatch(FieldCipher::isEncrypted);
     }
 
     // 예전에는 대소문자가 다르면 다른 계정이었다. 지문은 소문자 기준이라 그대로 두면 유일 제약에서 반쯤 실패한다.

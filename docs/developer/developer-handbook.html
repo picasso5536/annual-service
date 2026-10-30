@@ -1535,7 +1535,7 @@ void 회계연도_기준_7월_입사자는_비례_연차를_받는다() {
 
 <section class="cat" id="cat-crypto">
 <h2 class="cat-title">14. 개인정보 암호화</h2>
-<p class="lead">이 장에서 알 수 있는 것: 암호화의 기본 개념, DB를 암호화하는 여러 방법과 차이, 이 프로젝트가 고른 방식(백엔드 AES-256-GCM)과 그 이유, 어떤 칸을 암호화하고 어떤 칸을 빼는지 정하는 기준입니다. 2026-10-29에 설계를 확정했고 <b>2026-10-30에 구현</b>했습니다(마이그레이션 V33·V34). 실제 DB(Testcontainers)에서 돌려 보는 확인도 같은 날 마쳤습니다.</p>
+<p class="lead">이 장에서 알 수 있는 것: 암호화의 기본 개념, DB를 암호화하는 여러 방법과 차이, 이 프로젝트가 고른 방식(백엔드 AES-256-GCM)과 그 이유, 어떤 칸을 암호화하고 어떤 칸을 빼는지 정하는 기준입니다. 2026-10-29에 설계를 확정했고 <b>2026-10-30에 구현</b>했습니다(마이그레이션 V33·V34, 입사일·퇴사일은 V35). 실제 DB(Testcontainers)에서 돌려 보는 확인도 같은 날 마쳤습니다.</p>
 
 <article id="crypto-summary">
 <h3>한눈에 보기</h3>
@@ -1721,6 +1721,7 @@ private String reason;</code></pre>
 <tr><td>employees</td><td>email</td><td>로그인 아이디입니다. 지문 칸을 둬서 로그인과 중복 금지를 유지합니다</td></tr>
 <tr><td>employees</td><td>name</td><td>이름입니다. 검색과 이름순 정렬은 자바에서 합니다</td></tr>
 <tr><td>employees</td><td>phone</td><td>전화번호입니다. 지금은 모든 값이 비어 있습니다(NULL은 그대로 NULL)</td></tr>
+<tr><td>employees</td><td>hire_date, resigned_date</td><td>입사일·퇴사일입니다(2026-10-30 추가, V35). 혼자서는 누구인지 모르지만 평문인 부서·직급과 합치면 알아볼 수 있습니다. DB 쿼리에서 이 칸으로 찾거나 정렬하는 곳이 없어(연차 계산은 자바) 기능은 그대로입니다</td></tr>
 <tr><td>leave_requests</td><td>reason, reject_reason, cancel_reason</td><td>휴가·반려·취소 사유입니다. 병가 사유에 건강 정보(법적 민감정보)가 들어갈 수 있습니다</td></tr>
 <tr><td>leave_awards</td><td>reason, reject_reason, revoke_reason</td><td>포상·반려·회수 사유입니다</td></tr>
 <tr><td>calendar_events</td><td>title, content</td><td>일정 제목과 내용입니다. 휴가 일정 제목에 이름이 들어갑니다</td></tr>
@@ -1735,8 +1736,9 @@ private String reason;</code></pre>
 <tr><th>대상</th><th>기준</th></tr>
 <tr><td>password_hash, token_hash</td><td>1</td></tr>
 <tr><td>spring_session의 나머지 칸(세션 주인 칸은 이메일이 아니라 직원 ID), flyway_schema_history, <code>version</code></td><td>2</td></tr>
-<tr><td>부서, 직급, 휴가 종류, 공휴일, 금지 기간, 특별휴가·근속 규칙, 포상 항목, 정책, 백업 설정, 자동화 기록, 규칙·포상 항목 이름의 사본</td><td>3</td></tr>
-<tr><td>모든 ID, 생성·수정 시각, 휴가·일정 날짜와 시각, 입사일·퇴사일, 상태·종류 칸, 일수·잔여 같은 숫자, 참·거짓, 색, 링크, 연결 표(참조 대상, 권한, 일정 참석자, 잔여 표)</td><td>4</td></tr>
+<tr><td>부서, 직급, 휴가 종류, 공휴일, 금지 기간, 특별휴가·근속 규칙, 포상 항목, 정책, 백업 설정, 자동화 기록</td><td>3</td></tr>
+<tr><td>휴가·포상에 남긴 규칙·포상 항목 이름의 사본(예: 부모/배우자 사망, 예비군)</td><td>그 사람이 쓴 경조사 종류라 개인정보와 이어집니다. 하지만 같은 줄의 규칙 번호로 규칙 표에서 같은 이름을 알 수 있어 이 칸만 암호화해도 막히지 않습니다. 누구인지는 이름·이메일·입사일 암호화로 가립니다(2026-10-30 재검토)</td></tr>
+<tr><td>모든 ID, 생성·수정 시각, 휴가·일정 날짜와 시각, 상태·종류 칸, 일수·잔여 같은 숫자, 참·거짓, 색, 링크, 연결 표(참조 대상, 권한, 일정 참석자, 잔여 표)</td><td>4</td></tr>
 </table></div>
 <p>쓰지 않는 칸인 <code>leave_requests.hr_direct_reason</code>(모두 비어 있음)은 헷갈리지 않게 암호화 마이그레이션 때 지웁니다.</p>
 </article>
@@ -1753,10 +1755,10 @@ private String reason;</code></pre>
 <tr><td>로그인 실패 기록의 도메인</td><td>이메일 끝부분을 DB에서 비교</td><td>직원 이메일을 복호화해 자바에서 비교합니다</td></tr>
 <tr><td>리포트·엑셀·메일·화면</td><td>엔티티 값을 씀</td><td>영향 없습니다. 엔티티에는 복호화된 값이 들어 있습니다</td></tr>
 <tr><td>칸 크기</td><td>VARCHAR(30~5000)</td><td>암호문이 원문보다 길어서(한글 500자 → 2,043자) V33이 TEXT로 넓혔습니다. 원문 길이 제한은 입력 검사가 그대로 합니다</td></tr>
-<tr><td>기존 데이터</td><td>평문</td><td>V34(자바 마이그레이션)가 처음 켤 때 한 번에 암호화하고, 로그인 세션을 지웁니다(모두 다시 로그인)</td></tr>
+<tr><td>기존 데이터</td><td>평문</td><td>V34(자바 마이그레이션)가 처음 켤 때 한 번에 암호화하고, 로그인 세션을 지웁니다(모두 다시 로그인). 이어서 V35가 입사일·퇴사일 칸을 날짜에서 글자 칸으로 바꾸고 암호화합니다</td></tr>
 <tr><td>로그인 세션 표</td><td>자바 직렬화 바이트</td><td>같은 AES-256-GCM으로 한 번 더 암호화합니다(<code>SessionEncryptionConfig</code>)</td></tr>
 </table></div>
-<div class="callout note"><b>직접 쓴 SQL은 변환기를 거치지 않습니다</b>JPA를 거치지 않고 직접 쓴 SQL(native query, JdbcTemplate)은 변환기가 돌지 않습니다. 지금 코드에는 암호화 칸을 직접 SQL로 쓰는 곳이 없습니다(V34만 <code>FieldCipher</code>를 직접 부릅니다). 새로 쓸 때도 이 점을 지킵니다.</div>
+<div class="callout note"><b>직접 쓴 SQL은 변환기를 거치지 않습니다</b>JPA를 거치지 않고 직접 쓴 SQL(native query, JdbcTemplate)은 변환기가 돌지 않습니다. 지금 코드에는 암호화 칸을 직접 SQL로 쓰는 곳이 없습니다(V34·V35만 <code>FieldCipher</code>를 직접 부릅니다). 새로 쓸 때도 이 점을 지킵니다.</div>
 <div class="callout tip"><b>새 개인정보 칸을 만들 때</b>필드에 <code>@Convert(converter = EncryptedStringConverter.class)</code>와 <code>@Column(columnDefinition = "text")</code>를 붙이고, 마이그레이션으로 칸을 TEXT로 만듭니다. 그 칸으로 DB에서 검색·정렬하지 않도록 하고, 위의 분류 결과 표에 한 줄 넣습니다. 관련 코드는 <code>common/crypto/</code> 패키지에 모여 있습니다.</div>
 </article>
 
@@ -3135,7 +3137,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
   <li>백업 만들기는 인사관리자·시스템 관리자, 내려받기와 복원은 시스템 관리자만 합니다.</li>
   <li><b>파일은 암호화하지 않습니다.</b> 전 직원 정보와 비밀번호 해시가 그대로 들어 있으므로 서버 밖으로 옮길 때 주의해야 합니다.</li>
 </ul>
-<div class="callout note"><b>백업 파일 암호화에 대한 2026-10-29 결정</b>백업 파일을 따로 암호화하지 않기로 했습니다. 개인정보 칸이 이미 DB 안에서 암호화되어 있으면 백업 파일에도 암호화된 채로 담기기 때문입니다. 개인정보 칸 암호화는 2026-10-30에 구현했습니다(V33·V34). 자세한 내용은 "3. 개인정보 암호화" 장을 보세요.</div>
+<div class="callout note"><b>백업 파일 암호화에 대한 2026-10-29 결정</b>백업 파일을 따로 암호화하지 않기로 했습니다. 개인정보 칸이 이미 DB 안에서 암호화되어 있으면 백업 파일에도 암호화된 채로 담기기 때문입니다. 개인정보 칸 암호화는 2026-10-30에 구현했습니다(V33·V34·V35). 자세한 내용은 "3. 개인정보 암호화" 장을 보세요.</div>
 
 <h4>복원 진행 순서</h4>
 <ol>

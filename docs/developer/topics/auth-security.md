@@ -201,12 +201,12 @@
 
 ## 5-1. 개인정보 칸 암호화
 
-> 상태: **구현**(2026-10-30, V33·V34). 실제 DB(Testcontainers) 확인까지 마쳤다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
+> 상태: **구현**(2026-10-30, V33·V34, 입사일·퇴사일은 V35). V33·V34 는 실제 DB(Testcontainers) 확인까지 마쳤다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
 
 **개인정보 칸 암호화 = 백엔드가 AES-256-GCM 으로 암호화한 값을 DB에 저장하고, 읽을 때 복호화하는 방식이다.** DB 자체 암호화 기능(TDE, pgcrypto)은 쓰지 않는다. DB 에는 암호문만 들어가므로 DB 계정으로 SELECT 하거나 덤프를 빼 가도 개인정보 칸은 읽을 수 없다. 화면·메일·엑셀에는 앱이 복호화한 평문이 나간다.
 
 현재 동작:
-- **적용**: 엔티티 칸에 `@Convert(converter = EncryptedStringConverter.class)` 를 달면 Hibernate 가 그 칸을 저장(insert·update)하기 직전과 DB 에서 읽은 직후에 변환기를 부른다. 변환기는 `FieldCipher` 로 암호화·복호화한다. 엔티티 안의 값은 늘 평문이라 서비스·화면 코드는 바뀌지 않는다. 칸은 TEXT 다(`@Column(columnDefinition = "text")`). 원문 길이 제한은 DTO 검사가 계속 한다.
+- **적용**: 엔티티 칸에 `@Convert(converter = EncryptedStringConverter.class)` 를 달면 Hibernate 가 그 칸을 저장(insert·update)하기 직전과 DB 에서 읽은 직후에 변환기를 부른다. 변환기는 `FieldCipher` 로 암호화·복호화한다. 엔티티 안의 값은 늘 평문이라 서비스·화면 코드는 바뀌지 않는다. 칸은 TEXT 다(`@Column(columnDefinition = "text")`). 원문 길이 제한은 DTO 검사가 계속 한다. 날짜 칸(입사일·퇴사일)은 `EncryptedLocalDateConverter` 가 `"2024-01-02"` 글자로 바꿔 같은 방법으로 암호화한다.
   - 서비스 메서드 AOP 로 하지 않는 이유는 두 가지다. 복호화한 엔티티를 JPA 가 변경으로 보고 트랜잭션 끝에 평문을 다시 저장할 수 있다. 메서드 안에서 따로 읽은 엔티티를 놓치기 쉽다.
 - **알고리즘**: AES-256-GCM 이다. 값마다 새 무작위 nonce(12바이트)와 위변조 검사 태그(16바이트)를 붙이고, 암호문 앞에 키 버전을 둔다. 저장 모양은 `"v1:" + Base64(nonce + 암호문 + 태그)` 이다(한글 500자 사유 → 2,043자). 같은 값도 매번 다른 암호문이 된다. 키가 틀리거나 암호문이 바뀌면 오류를 내고 멈춘다. NULL 은 NULL 로 둔다. 오류 문장에는 값을 넣지 않는다.
 - **찾기용 지문**: 암호화한 칸으로 찾거나 중복을 막아야 하면 HMAC 지문 칸을 같이 둔다. 지문 칸으로는 정확히 같은 값만 찾을 수 있다. 지금은 `employees.email_hash` 하나다(로그인, 중복 금지 `uq_employees_email_hash`). 지문은 앞뒤 공백을 지운 소문자 이메일의 HMAC-SHA256(16진수 64자리)이라 **로그인 아이디가 대소문자를 가리지 않게 됐다**. 직원을 저장·수정하기 직전에 `EmployeeEmailHashListener`(JPA 엔티티 리스너)가 이메일로 다시 만든다.
@@ -223,7 +223,7 @@
 - **덤프 파일**: 따로 암호화하지 않는다. 덤프 안의 개인정보 칸은 이미 암호문이고, ID·날짜·숫자·회사 설정은 평문이다.
 - **서버 로그 파일**: 암호화하지 않는다. 대신 로그 문장에 이메일·이름·메일 제목을 쓰지 않고 직원 ID·인원 수만 남긴다(메일 발송, 연차 부여 실패 로그를 고쳤다). 로그인 아이디는 4장처럼 가려서 남긴다.
 - **로그인 세션 표**(`spring_session_attributes`): JPA 엔티티가 아니다. `SessionEncryptionConfig` 가 `springSessionConversionService` 빈을 만든다. 자바 직렬화한 바이트를 같은 AES-256-GCM 으로 한 번 더 암호화한다(`"v1:"` 3바이트 + nonce + 암호문 + 태그). 세션에 이메일·이름이 들어가기 때문이다.
-- **기존 데이터**: V33(SQL)이 칸을 TEXT 로 넓히고 `email_hash` 칸을 만들고 중복 금지를 옮기고 `hr_direct_reason` 을 지운다. V34(자바, `PersonalDataEncryptionMigration`)가 이어서 평문을 그 자리에서 500줄씩 암호화하고, 지문을 채우고, NOT NULL·중복 금지를 걸고, 세션을 모두 지운다(모든 사용자가 다시 로그인). 대소문자만 다른 이메일이 있으면 V34 가 멈추고 몇 쌍인지 알린다. 옛 백업을 복원해도 복원 뒤 Flyway 가 V33·V34 를 다시 돌려 암호화한다.
+- **기존 데이터**: V33(SQL)이 칸을 TEXT 로 넓히고 `email_hash` 칸을 만들고 중복 금지를 옮기고 `hr_direct_reason` 을 지운다. V34(자바, `PersonalDataEncryptionMigration`)가 이어서 평문을 그 자리에서 500줄씩 암호화하고, 지문을 채우고, NOT NULL·중복 금지를 걸고, 세션을 모두 지운다(모든 사용자가 다시 로그인). 대소문자만 다른 이메일이 있으면 V34 가 멈추고 몇 쌍인지 알린다. V35(자바, `EmployeeDateEncryptionMigration`)는 입사일·퇴사일 칸을 DATE 에서 TEXT 로 바꾸고(`to_char(…, 'YYYY-MM-DD')`, DB 날짜 표시 설정과 상관없게) V34 와 같은 방법으로 암호화한다. 옛 백업을 복원해도 복원 뒤 Flyway 가 V33~V35 를 다시 돌려 암호화한다.
 
 **분류 기준**: 칸 하나마다 위에서부터 차례로 본다. 새 칸을 만들면 이 기준으로 판단하고 아래 표에 한 줄 넣는다.
 
@@ -242,6 +242,7 @@
 | employees | email | 지문 칸 둠(로그인 `findByEmail`, 중복 금지) |
 | employees | name | 검색·이름순 정렬은 자바에서 |
 | employees | phone | |
+| employees | hire_date, resigned_date | 2026-10-30 추가(V35). 혼자서는 누구인지 모르지만 평문 부서·직급과 합치면 알아볼 수 있다. DB 쿼리에서 이 칸으로 찾거나 정렬하지 않는다(연차 계산은 자바) |
 | leave_requests | reason, reject_reason, cancel_reason | 병가 사유에 건강 정보가 들어갈 수 있다 |
 | leave_awards | reason, reject_reason, revoke_reason | |
 | calendar_events | title, content | 휴가 일정 제목에 이름이 들어간다 |
@@ -256,8 +257,9 @@
 |---|---|
 | password_hash, token_hash | 1 |
 | spring_session 의 나머지 칸(principal_name 은 직원 ID), flyway_schema_history, `version` | 2 |
-| departments, positions, leave_types, holidays, blackout_periods, special_leave_rules, service_award_rules, award_items, leave_policy, backup_settings, scheduled_job_runs, special_rule_name, item_name·item_description | 3 |
-| 모든 id·*_id, 생성·수정 시각, 휴가·일정 날짜와 시각, hire_date·resigned_date, status·kind·scope·type·source·action·entity_type·entity_id, 일수·잔여 같은 숫자, 참·거짓, color_hex, link, employee_mail_cc·employee_department_roles·calendar_event_attendees·leave_balances | 4 |
+| departments, positions, leave_types, holidays, blackout_periods, special_leave_rules, service_award_rules, award_items, leave_policy, backup_settings, scheduled_job_runs | 3 |
+| leave_requests.special_rule_name, leave_awards.item_name·item_description(규칙·포상 항목 이름의 사본) | 그 사람이 쓴 경조사 종류(예: 부모·배우자 사망, 예비군)라 개인정보와 이어진다. 하지만 같은 줄의 `special_rule_id`·`item_id` 로 규칙 표에서 같은 이름을 알 수 있어 이 칸만 암호화해도 막히지 않는다. 누구인지는 이름·이메일·입사일 암호화로 가린다(2026-10-30 재검토) |
+| 모든 id·*_id, 생성·수정 시각, 휴가·일정 날짜와 시각, status·kind·scope·type·source·action·entity_type·entity_id, 일수·잔여 같은 숫자, 참·거짓, color_hex, link, employee_mail_cc·employee_department_roles·calendar_event_attendees·leave_balances | 4 |
 
 **검색이 바뀌는 곳**
 
@@ -270,7 +272,7 @@ Spring Data 가 이름으로 만들어 주는 질의(`findByEmail` 등)는 암�
 
 알고 둔 한계:
 - **앱 서버를 장악당하면 못 막는다.** 키가 앱에 있으므로 앱처럼 복호화할 수 있다. 관리자 계정으로 로그인한 경우도 화면은 원래 평문이다. 이쪽은 앱 보안(취약점 점검, 계정 관리)으로 막는다.
-- **제외한 칸은 평문이다.** 이름이 암호문이라 누구 것인지 잇기는 어렵다. 하지만 날짜·휴가 종류(예: 병가)·ID 는 DB 와 덤프에서 보인다.
+- **제외한 칸은 평문이다.** 이름·입사일이 암호문이라 누구 것인지 잇기는 어렵다. 하지만 날짜·휴가 종류(예: 병가)·경조사 종류·ID 는 DB 와 덤프에서 보인다. 부서·직급은 연결 번호라 암호화할 수 없어, 한 팀에 한 직급이 한 명뿐이면 그것으로 누구인지 짐작할 수 있다. 이쪽은 DB 에 접속할 수 있는 사람을 줄이는 운영 일로 막는다(보류).
 - **암호화한 칸은 DB 에서 부분 검색·정렬·범위 조회가 안 된다.** HeidiSQL 로 열어도 암호문이라, 문의나 오류를 볼 때는 복호화 도구가 필요하다.
 - **직접 쓴 SQL(native query)은 변환기를 거치지 않는다.** 그런 곳에서 암호화 칸을 쓰면 직접 처리해야 한다.
 - **키를 잃으면 그 키로 암호화한 칸을 못 연다.** 옛 백업도 마찬가지라 키 사본을 따로 보관한다. **다른 환경의 백업을 복원하면**(예: 운영 백업을 testenv 에) 키가 달라 앱이 그 데이터를 읽지 못한다.
@@ -279,17 +281,18 @@ Spring Data 가 이름으로 만들어 주는 질의(`findByEmail` 등)는 암�
 - **임시 키에서 회사 라이브러리로 옮기기는 보류**다. 라이브러리를 받으면 이 순서로 진행한다. 새 값은 새 키로 저장한다 → 옛 데이터를 한 번에 다시 암호화한다 → 임시 키는 옛 백업 보관 기간(기본 6개월)이 끝날 때까지 보관한다. 덤프를 따로 암호화하지 않으므로, 옛 백업 안의 개인정보 칸은 임시 키로만 풀린다.
 
 관련 코드:
-- `common/crypto/`: `CryptoProperties`(설정), `DataKeys`(키 읽기·용도별 키), `FieldCipher`(AES-256-GCM 글자·바이트), `BlindIndex`(이메일 지문), `EncryptedStringConverter`(JPA 변환기), `SessionEncryptionConfig`(세션), `PersonalDataEncryptionMigration`(V34)
+- `common/crypto/`: `CryptoProperties`(설정), `DataKeys`(키 읽기·용도별 키), `FieldCipher`(AES-256-GCM 글자·바이트), `BlindIndex`(이메일 지문), `EncryptedStringConverter`(JPA 변환기), `EncryptedLocalDateConverter`(날짜 변환기), `SessionEncryptionConfig`(세션), `PersonalDataEncryptionMigration`(V34), `EmployeeDateEncryptionMigration`(V35)
 - `employee/domain/EmployeeEmailHashListener`, `employee/repository/EmployeeRepositoryImpl`·`EmployeeText`, `leave/LeaveRequestSearch`, `audit/AuditLogSearch`
-- 마이그레이션 `V33__personal_data_encryption_columns.sql`, 자바 `PersonalDataEncryptionMigration`(V34)
+- 마이그레이션 `V33__personal_data_encryption_columns.sql`, 자바 `PersonalDataEncryptionMigration`(V34)·`EmployeeDateEncryptionMigration`(V35)
 - 키 파일: `testenv/setup.ps1`·`testenv/docker-compose.yml`, `install.sh`·`secrets-encrypt.sh`·`secrets-decrypt.sh`·`docker-compose.prod.yml`
 
-검증: 단위 테스트 `DataKeysTest`, `FieldCipherTest`, `BlindIndexTest`, `EncryptedStringConverterTest`, `SessionEncryptionConfigTest`, `PersonalDataEncryptionMigrationStepsTest`, `EmployeeEmailHashListenerTest`, `AuditLogSearchActorTest`, `LeaveRequestSearchNameTest`. 실제 PostgreSQL(Testcontainers): `PersonalDataEncryptionMigrationIntegrationTest`(V32 평문 → V34 암호문·지문·유일 제약·세션 삭제, 대소문자만 다른 이메일이면 V34 가 멈추고 평문 그대로), `EmployeeEncryptedLookupIntegrationTest`(로그인 찾기, 이메일 변경 시 지문 갱신, 유일 제약, 검색·이름순 페이지), `AuditLogIntegrationTest`(사용자 이름 검색). 2026-10-30 모두 통과. 실제 DB 테스트는 `TestCrypto`(테스트 키, `flyway(ds)` = SQL + V34, `useSpringBeans(emf)` = 변환기·리스너 생성자 주입, `employee(...)` = SQL 로 넣을 암호문·지문)를 쓴다. 맨 Flyway 로 올리면 V34 가 빠져 email_hash 가 비고 평문이 남는다.
+검증: 단위 테스트 `DataKeysTest`, `FieldCipherTest`, `BlindIndexTest`, `EncryptedStringConverterTest`, `EncryptedLocalDateConverterTest`, `SessionEncryptionConfigTest`, `PersonalDataEncryptionMigrationStepsTest`, `EmployeeDateEncryptionMigrationStepsTest`, `EmployeeEmailHashListenerTest`, `AuditLogSearchActorTest`, `LeaveRequestSearchNameTest`. 실제 PostgreSQL(Testcontainers): `PersonalDataEncryptionMigrationIntegrationTest`(V32 평문 → V34 암호문·지문·유일 제약·세션 삭제, 대소문자만 다른 이메일이면 V34 가 멈추고 평문 그대로, V34 → V35 입사일·퇴사일 TEXT·암호문), `EmployeeEncryptedLookupIntegrationTest`(로그인 찾기·입사일 암호문, 이메일 변경 시 지문 갱신, 유일 제약, 검색·이름순 페이지), `AuditLogIntegrationTest`(사용자 이름 검색). 2026-10-30 모두 통과(V35 부분은 아래 변경 이력 참고). 실제 DB 테스트는 `TestCrypto`(테스트 키, `flyway(ds)` = SQL + V34·V35, `useSpringBeans(emf)` = 변환기·리스너 생성자 주입, `employee(...)` = SQL 로 넣을 암호문·지문, `date(...)` = SQL 로 넣을 암호문 입사일)를 쓴다. 맨 Flyway 로 올리면 V34·V35 가 빠져 email_hash 가 비고 평문이 남는다.
 
 변경 이력:
 - 2026-10-29 설계 확정(구현 전). 처음 검토한 DB 전체 암호화 + 덤프 파일 암호화는 하지 않기로 했다. 기본 PostgreSQL 에 TDE 가 없고, DB 전체 암호화는 SELECT 하면 평문이라 물리적 유출만 막기 때문이다.
 - 2026-10-30 1단계: 암호화 부품과 변환기(엔티티에는 아직 안 붙임).
 - 2026-10-30 2단계: 16칸에 변환기, V33·V34, 지문 로그인, 검색 변경(휴가 사유·이벤트 로그 상세 검색 없앰), 세션 암호화, 환경별 키 파일, 서버 로그의 개인정보 제거. 처음 설계의 "화면에서 직원을 골라 처리자 찾기"와 "도메인 목록 기억"은 검색창·매번 계산으로 단순하게 했다.
+- 2026-10-30 3단계: 입사일·퇴사일 암호화(V35, 사용자 결정). 경조사 규정 이름 사본은 같은 줄의 규정 번호로 알 수 있어 그대로 두기로 재검토했다. 단위 테스트 통과, V35 실제 DB 테스트는 Docker 허락 뒤 돌린다.
 
 ## 14. 라이선스
 

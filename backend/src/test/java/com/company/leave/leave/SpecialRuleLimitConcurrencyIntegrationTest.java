@@ -311,8 +311,8 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
     private static long 직원(String email, String name, String role) {
         Map<String, String> sealed = TestCrypto.employee(email, name);
         long id = jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
-                + "VALUES (?, ?, 'h', ?, DATE '2020-01-01') RETURNING id", Long.class,
-                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"));
+                + "VALUES (?, ?, 'h', ?, ?) RETURNING id", Long.class,
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date("2020-01-01"));
         if (!"EMPLOYEE".equals(role)) {
             Long root = jdbc.query("SELECT id FROM departments WHERE parent_id IS NULL ORDER BY id LIMIT 1",
                     rs -> rs.next() ? rs.getLong(1) : null);

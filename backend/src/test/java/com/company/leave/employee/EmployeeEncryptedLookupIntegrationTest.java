@@ -102,12 +102,14 @@ class EmployeeEncryptedLookupIntegrationTest {
         // when: 저장할 때와 다른 대소문자, 앞뒤 공백
         Employee found = employees.findByEmail("  HONG@company.COM ").orElseThrow();
 
-        // then: 그 직원이 나오고 이메일·이름·전화번호는 풀린 평문이다
+        // then: 그 직원이 나오고 이메일·이름·전화번호·입사일은 풀린 원래 값이다
         assertThat(found.getEmail()).isEqualTo("Hong@Company.com");
         assertThat(found.getName()).isEqualTo("홍길동");
         assertThat(found.getPhone()).isEqualTo("010-1234-5678");
-        // then: DB 칸에는 평문이 없다
-        Map<String, Object> row = jdbc.queryForMap("SELECT email, name, phone FROM employees WHERE id = ?", found.getId());
+        assertThat(found.getHireDate()).isEqualTo(LocalDate.of(2024, 1, 2));
+        // then: DB 칸에는 평문이 없다(입사일 V35 포함)
+        Map<String, Object> row = jdbc.queryForMap("SELECT email, name, phone, hire_date FROM employees WHERE id = ?",
+                found.getId());
         assertThat(row.values()).allMatch(v -> FieldCipher.isEncrypted((String) v));
         assertThat(employees.findByEmail("nobody@company.com")).isEmpty();
     }

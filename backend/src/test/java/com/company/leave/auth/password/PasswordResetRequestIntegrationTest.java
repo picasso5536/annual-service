@@ -71,8 +71,8 @@ class PasswordResetRequestIntegrationTest {
         jdbc = new JdbcTemplate(ds);
         Map<String, String> sealed = TestCrypto.employee(EMAIL, "직원");
         Long id = jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
-                + "VALUES (?, ?, 'x', ?, DATE '2024-01-02') RETURNING id", Long.class,
-                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"));
+                + "VALUES (?, ?, 'x', ?, ?) RETURNING id", Long.class,
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date("2024-01-02"));
         Employee employee = Employee.builder().email(EMAIL).passwordHash("x").name("직원")
                 .hireDate(LocalDate.of(2024, 1, 2)).build();
         ReflectionTestUtils.setField(employee, "id", id);
