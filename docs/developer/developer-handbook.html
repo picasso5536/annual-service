@@ -2689,7 +2689,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 <h4>순서 (<code>excel/ProtectedExportService</code>)</h4>
 <ol>
 <li>사유를 확인합니다. 비었거나 빈칸뿐이면 막고, 200자까지 받습니다. 줄바꿈은 빈칸으로 바꿉니다.</li>
-<li>비밀번호를 받을 사람을 정합니다. 본인에게 메일 주소가 있으면 본인입니다(다른 사람을 보내면 400). <code>admin</code> 처럼 메일 주소가 없는 계정은 화면에서 재직 중이고 메일 주소가 있는 사람을 꼭 골라야 합니다.</li>
+<li>비밀번호를 받을 사람을 정합니다. 본인에게 메일 주소가 있으면 본인입니다(다른 사람을 보내면 400). <code>admin</code> 처럼 메일 주소가 없는 계정은 화면에서 재직 중이고 메일 주소가 있는 사람을 꼭 골라야 합니다. 잘못 고르지 않도록, 내려받기를 누르면 받는 사람의 이름·부서·메일을 보여 주는 확인 창이 먼저 뜨고 "보내고 내려받기"를 눌러야 보냅니다.</li>
 <li>예전과 같은 코드로 엑셀을 만들고(리포트 범위·권한 그대로), 비밀번호 12자를 새로 만들어(<code>SecureRandom</code>, 헷갈리는 0·O·1·l·I 뺌) 파일을 암호화합니다.</li>
 <li>비밀번호 메일을 요청 안에서 바로 보냅니다(<code>mail/ExportPasswordMailService</code>). 실패하면 파일을 주지 않고 502 <code>EXPORT_MAIL_FAILED</code> 로 "비밀번호 메일을 보내지 못해 파일을 내려보내지 않았습니다…"를 돌려줍니다.</li>
 <li>성공하면 파일과 함께 가린 주소(예: <code>ho***@company.com</code>)를 헤더 <code>X-Password-Mail-To</code> 로 보내고, 화면은 "비밀번호를 … 메일로 보냈습니다."를 띄웁니다.</li>

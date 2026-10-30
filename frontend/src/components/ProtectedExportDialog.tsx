@@ -27,7 +27,7 @@ const TEXTAREA_CLASS =
 /**
  * 비밀번호를 건 엑셀 내려받기 창(2026-10-30): 연차현황표와 사용자 엑셀이 함께 쓴다.
  * 사유를 꼭 적고, 내 메일 주소가 없으면(관리 전용 계정) 비밀번호를 받을 재직자를 고른다. 파일은 내려받을 때마다 새 비밀번호로 잠기고
- * 비밀번호는 메일로만 간다. 메일이 실패하면 서버가 파일을 주지 않으므로 창을 닫지 않고 안내를 띄운다.
+ * 비밀번호는 메일로만 간다. 받는 사람을 고른 경우엔 보내기 전에 이름·메일을 보여 주고 확인받는다. 메일이 실패하면 서버가 파일을 주지 않으므로 창을 닫지 않고 안내를 띄운다.
  */
 export default function ProtectedExportDialog({
   open,
@@ -49,6 +49,8 @@ export default function ProtectedExportDialog({
   const [reason, setReason] = useState("");
   const [recipientId, setRecipientId] = useState("");
   const [pending, setPending] = useState(false);
+  // 받는 사람을 고른 경우 보내기 전에 이름·메일을 한 번 더 보여 주고 확인받는다(잘못 고른 사람에게 비밀번호가 가지 않게)
+  const [confirming, setConfirming] = useState(false);
 
   // 내 메일 주소가 없을 때만 받는 사람 후보(재직 중이고 메일 주소가 있는 사람, 관리 전용 계정 제외)를 받는다
   const { data: page } = useQuery({
@@ -64,6 +66,7 @@ export default function ProtectedExportDialog({
     [page],
   );
 
+  const recipient = candidates.find((e) => String(e.id) === recipientId);
   const trimmed = reason.trim();
   const ready = trimmed.length > 0 && (hasMail || recipientId !== "") && !pending;
 
@@ -72,11 +75,13 @@ export default function ProtectedExportDialog({
     if (!next) {
       setReason("");
       setRecipientId("");
+      setConfirming(false);
     }
     onOpenChange(next);
   };
 
   const submit = async () => {
+    setConfirming(false);
     setPending(true);
     try {
       const result = await onDownload({
@@ -155,11 +160,38 @@ export default function ProtectedExportDialog({
           <Button variant="outline" onClick={() => close(false)} disabled={pending}>
             취소
           </Button>
-          <Button onClick={submit} disabled={!ready}>
+          <Button onClick={hasMail ? submit : () => setConfirming(true)} disabled={!ready}>
             <Download className="h-4 w-4" /> {pending ? "내려받는 중…" : "내려받기"}
           </Button>
         </DialogFooter>
       </DialogContent>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent className="max-w-md" hideClose>
+          <DialogHeader>
+            <DialogTitle>이 사람에게 비밀번호를 보낼까요?</DialogTitle>
+            <DialogDescription>보낸 뒤에는 되돌릴 수 없습니다. 받는 사람이 맞는지 확인하세요.</DialogDescription>
+          </DialogHeader>
+          {recipient && (
+            <dl className="grid grid-cols-[4rem_1fr] gap-y-1 rounded-md bg-muted px-3 py-2 text-sm">
+              <dt className="text-muted-foreground">이름</dt>
+              <dd className="font-medium">
+                {recipient.name}
+                {recipient.departmentName ? ` · ${recipient.departmentName}` : ""}
+              </dd>
+              <dt className="text-muted-foreground">메일</dt>
+              <dd className="break-all font-medium">{recipient.email}</dd>
+            </dl>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirming(false)}>
+              취소
+            </Button>
+            <Button onClick={submit} autoFocus>
+              보내고 내려받기
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
