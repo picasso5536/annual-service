@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.company.leave.calendar.repository.CalendarEventRepository;
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
@@ -22,7 +23,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -76,7 +76,7 @@ class DepartmentMoveConcurrencyIntegrationTest {
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
         context = new AnnotationConfigApplicationContext(Config.class);
         service = context.getBean(DepartmentService.class);
@@ -262,8 +262,10 @@ class DepartmentMoveConcurrencyIntegrationTest {
         LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
             LocalContainerEntityManagerFactoryBean emf = new LocalContainerEntityManagerFactoryBean();
             emf.setDataSource(dataSource);
-            emf.setPackagesToScan("com.company.leave.department.domain", "com.company.leave.employee.domain");
+            emf.setPackagesToScan("com.company.leave.department.domain", "com.company.leave.employee.domain",
+                    "com.company.leave.position");
             emf.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+            TestCrypto.useSpringBeans(emf);
             return emf;
         }
 

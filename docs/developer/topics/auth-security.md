@@ -201,7 +201,7 @@
 
 ## 5-1. 개인정보 칸 암호화
 
-> 상태: **구현**(2026-10-30, V33·V34). 실제 DB(Docker) 확인은 아직이다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
+> 상태: **구현**(2026-10-30, V33·V34). 실제 DB(Testcontainers) 확인까지 마쳤다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
 
 **개인정보 칸 암호화 = 백엔드가 AES-256-GCM 으로 암호화한 값을 DB에 저장하고, 읽을 때 복호화하는 방식이다.** DB 자체 암호화 기능(TDE, pgcrypto)은 쓰지 않는다. DB 에는 암호문만 들어가므로 DB 계정으로 SELECT 하거나 덤프를 빼 가도 개인정보 칸은 읽을 수 없다. 화면·메일·엑셀에는 앱이 복호화한 평문이 나간다.
 
@@ -284,7 +284,7 @@ Spring Data 가 이름으로 만들어 주는 질의(`findByEmail` 등)는 암�
 - 마이그레이션 `V33__personal_data_encryption_columns.sql`, 자바 `PersonalDataEncryptionMigration`(V34)
 - 키 파일: `testenv/setup.ps1`·`testenv/docker-compose.yml`, `install.sh`·`secrets-encrypt.sh`·`secrets-decrypt.sh`·`docker-compose.prod.yml`
 
-검증: 단위 테스트 `DataKeysTest`, `FieldCipherTest`, `BlindIndexTest`, `EncryptedStringConverterTest`, `SessionEncryptionConfigTest`, `PersonalDataEncryptionMigrationStepsTest`, `EmployeeEmailHashListenerTest`, `AuditLogSearchActorTest`, `LeaveRequestSearchNameTest`. **실제 PostgreSQL 에서 V33·V34·로그인·검색을 돌려 보는 확인과 Docker 테스트(`*IntegrationTest`·`*MigrationTest`)의 키 설정 보강은 Docker 를 쓸 수 있을 때 한다.**
+검증: 단위 테스트 `DataKeysTest`, `FieldCipherTest`, `BlindIndexTest`, `EncryptedStringConverterTest`, `SessionEncryptionConfigTest`, `PersonalDataEncryptionMigrationStepsTest`, `EmployeeEmailHashListenerTest`, `AuditLogSearchActorTest`, `LeaveRequestSearchNameTest`. 실제 PostgreSQL(Testcontainers): `PersonalDataEncryptionMigrationIntegrationTest`(V32 평문 → V34 암호문·지문·유일 제약·세션 삭제, 대소문자만 다른 이메일이면 V34 가 멈추고 평문 그대로), `EmployeeEncryptedLookupIntegrationTest`(로그인 찾기, 이메일 변경 시 지문 갱신, 유일 제약, 검색·이름순 페이지), `AuditLogIntegrationTest`(사용자 이름 검색). 2026-10-30 모두 통과. 실제 DB 테스트는 `TestCrypto`(테스트 키, `flyway(ds)` = SQL + V34, `useSpringBeans(emf)` = 변환기·리스너 생성자 주입, `employee(...)` = SQL 로 넣을 암호문·지문)를 쓴다. 맨 Flyway 로 올리면 V34 가 빠져 email_hash 가 비고 평문이 남는다.
 
 변경 이력:
 - 2026-10-29 설계 확정(구현 전). 처음 검토한 DB 전체 암호화 + 덤프 파일 암호화는 하지 않기로 했다. 기본 PostgreSQL 에 TDE 가 없고, DB 전체 암호화는 SELECT 하면 평문이라 물리적 유출만 막기 때문이다.
