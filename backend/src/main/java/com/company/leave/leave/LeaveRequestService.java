@@ -1472,7 +1472,8 @@ public class LeaveRequestService {
         try {
             checkApprovable(request);
         } catch (BusinessException ex) {
-            log.info("휴가 신청 id={} 자동 승인 안 함(결재 대기로 남김): {}", request.getId(), ex.getMessage());
+            // 문구에 신청자 이름이 들어갈 수 있어("홍길동님은 …") 로그에는 오류 코드만 쓴다(2026-10-29 추가 결정 1)
+            log.info("휴가 신청 id={} 자동 승인 안 함(결재 대기로 남김): {}", request.getId(), ex.getErrorCode());
             return ex.getMessage();
         }
         confirmApproval(request, auto.approver(), true);

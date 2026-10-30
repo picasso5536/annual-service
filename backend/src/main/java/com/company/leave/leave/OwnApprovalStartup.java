@@ -49,7 +49,8 @@ public class OwnApprovalStartup implements ApplicationRunner {
                 PendingResult result = leaveRequestService.autoApproveOwnWaiting(id);
                 counts.merge(result.outcome(), 1, Integer::sum);
                 if (result.reason() != null) {
-                    log.info("[본인 결재 자동 처리] 신청 id={} 결재 대기로 남김: {}", id, result.reason());
+                    // 이유 문구는 신청자 이름으로 시작해 로그에 쓰지 않는다. 오류 코드는 자동 승인 쪽 로그에 남는다
+                    log.info("[본인 결재 자동 처리] 신청 id={} 결재 대기로 남김", id);
                 }
             } catch (RuntimeException ex) {
                 log.warn("[본인 결재 자동 처리] 신청 id={} 처리 실패", id, ex);

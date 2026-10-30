@@ -135,7 +135,9 @@ public class TeamService {
                     result = leaveRequestService.autoApprovePending(id, scope);
                 } catch (RuntimeException ex) {
                     // 동시에 다른 결재자가 처리한 경우(@Version) 등. 그 건만 그대로 두고 계속한다
-                    log.warn("자동 승인 설정을 켜며 신청 id={} 처리 실패: {}", id, ex.toString());
+                    // 안내 문구에 이름이 들어갈 수 있어 오류 코드나 종류만 쓴다(2026-10-29 추가 결정 1)
+                    log.warn("자동 승인 설정을 켜며 신청 id={} 처리 실패: {}", id,
+                            ex instanceof BusinessException b ? b.getErrorCode() : ex.getClass().getSimpleName());
                     continue;
                 }
                 switch (result.outcome()) {

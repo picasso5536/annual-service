@@ -508,7 +508,8 @@ class LeaveGrantServicePeriodTest {
         assertThat(잔액(2027).getCarriedOver()).isEqualByComparingTo("-2");
     }
 
-    // 매일 배치는 직원마다 따로 커밋한다: 한 명의 실패(잔액 충돌 등)가 다른 직원 부여를 되돌리지 않고, 실패자는 이름으로 알린다.
+    // 매일 배치는 직원마다 따로 커밋한다: 한 명의 실패(잔액 충돌 등)가 다른 직원 부여를 되돌리지 않고 실패자를 알린다.
+    // 문구는 자동화 실행 기록(암호화하지 않는 표)과 서버 로그에 남으므로 이름 대신 직원 번호를 쓴다(2026-10-30).
     @Test
     void 한_명이_실패해도_다른_직원은_부여되고_실패를_알린다() {
         // given: 김실패(id 11)는 잔액을 읽다 오류가 나고 홍길동은 정상
@@ -517,13 +518,13 @@ class LeaveGrantServicePeriodTest {
         when(employeeRepository.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(다른, 직원));
         when(balanceService.getOrCreate(eq(11L), anyInt())).thenThrow(new IllegalStateException("잔액 충돌"));
 
-        // when & then: 배치는 끝까지 돈 뒤 "1명 부여, 1명 실패(김실패)" 부분 실패로 알림
+        // when & then: 배치는 끝까지 돈 뒤 "1명 부여, 1명 실패(직원 #11)" 부분 실패로 알림(이름은 응답용 목록에만)
         assertThatThrownBy(() -> service.grantCurrentPeriods())
                 .isInstanceOfSatisfying(LeaveGrantService.PartialFailure.class, ex -> {
                     assertThat(ex.granted()).isEqualTo(1);
                     assertThat(ex.failed()).containsExactly("김실패");
                 })
-                .hasMessage("연차 부여: 1명 부여, 1명 실패(김실패)");
+                .hasMessage("연차 부여: 1명 부여, 1명 실패(직원 #11)");
 
         // then: 홍길동은 16일 정상 부여
         assertThat(잔액(지금_기간).getGranted()).isEqualByComparingTo("16");

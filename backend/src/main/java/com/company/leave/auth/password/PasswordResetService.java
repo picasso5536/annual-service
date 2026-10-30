@@ -104,8 +104,9 @@ public class PasswordResetService {
      */
     public void requestReset(String email, String clientIp) {
         if (!(clientIp == null ? requestLimiter.tryAcquire(email) : requestLimiter.tryAcquire(email, clientIp))) {
-            log.warn("비밀번호 재설정 요청 제한 초과(이메일 30분 {}회 · IP 1시간 {}회): {} / {}",
-                    ResetRequestLimiter.MAX_REQUESTS, ResetRequestLimiter.MAX_REQUESTS_PER_IP, email, clientIp);
+            // 입력한 이메일·IP 는 개인정보라 서버 로그에 쓰지 않는다(2026-10-29 추가 결정 1)
+            log.warn("비밀번호 재설정 요청 제한 초과(이메일 30분 {}회 · IP 1시간 {}회)",
+                    ResetRequestLimiter.MAX_REQUESTS, ResetRequestLimiter.MAX_REQUESTS_PER_IP);
             return;
         }
         Employee issued = tx.execute(status -> employeeRepository.findByEmail(email.trim())
