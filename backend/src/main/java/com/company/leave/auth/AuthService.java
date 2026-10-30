@@ -140,7 +140,7 @@ public class AuthService {
             // 막힌 동안의 요청은 DB 를 쓰지 않는다. 감사 기록은 IP·차단 기간마다 처음 한 번만
             if (blocked.get().firstInLock()) {
                 LoginLog who = loginIdForLog(request.email());
-                auditService.record(null, who.actor(), "LOGIN", "auth", null,
+                auditService.record(null, who.actor(), "LOGIN", "auth", who.accountId(),
                         "로그인 차단(시도 과다): " + who.label() + " · IP " + clientIp, false);
             }
             // 차단 중 안내(2026-10-22 사용자가 정한 문장, W1) 뒤에 풀릴 때까지 남은 시간(분, 올림)
@@ -154,7 +154,7 @@ public class AuthService {
         } catch (AuthenticationException ex) {
             equalizeTiming(ex, request.password());
             LoginLog who = loginIdForLog(request.email());
-            auditService.record(null, who.actor(), "LOGIN", "auth", null,
+            auditService.record(null, who.actor(), "LOGIN", "auth", who.accountId(),
                     "로그인 실패: " + who.label() + " · IP " + clientIp, false);
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, failureMessage(clientIp));
         }
@@ -206,8 +206,10 @@ public class AuthService {
      * 로그인 실패·차단 기록의 사용자 칸(actor)과 내용에 넣을 이름(label).
      * @param actor 사용자 칸: 있는 계정이면 "이름 (아이디)", 없는 아이디면 가린 값
      * @param label 내용 문구: 있는 계정이면 "이름 계정", 없는 아이디면 가린 값
+     * @param accountId 대상 ID 칸: 있는 계정이면 그 직원 ID, 없는 아이디면 null. 사용자 칸이 암호문이라(V33·V34)
+     *                  이벤트 로그에서 그 직원 이름으로 찾을 때 이 칸으로 찾는다
      */
-    record LoginLog(String actor, String label) {
+    record LoginLog(String actor, String label, String accountId) {
     }
 
     /** 이메일 도메인으로 그대로 남길 수 있는 글자만으로 된 도메인(점으로 나뉜 영문·숫자·하이픈). */
@@ -218,7 +220,8 @@ public class AuthService {
 
     /**
      * 로그인 실패 기록에 남길 이름. 실제로 누가 입력했는지 모르므로 그 직원이 한 것으로 연결하지 않고(actorId 없음)
-     * "어느 계정에 대한 시도인지"만 이름과 아이디로 보여 준다.
+     * "어느 계정에 대한 시도인지"만 이름과 아이디로 보여 준다. 그 계정의 직원 ID 는 대상 ID 칸(entity_id)에 남겨
+     * 이벤트 로그에서 그 직원 이름으로 찾을 수 있게 한다(2026-10-30, 암호화 뒤 사용자 칸 글자 검색이 없어져서).
      * <ul>
      *   <li>없는 아이디는 앞 두 글자만 남기고 가린다: 아이디 칸에 비밀번호를 잘못 넣은 경우 평문 비밀번호가 이벤트 로그에
      *       남지 않게. @ 뒤도 기본은 "***"로 가린다("Spring@2026!" → "Sp***@***", 보안 점검 L8). 직원 이메일에 실제로 쓰는
@@ -235,7 +238,8 @@ public class AuthService {
                 String name = printable(account.get().getName());
                 String actor = name + " (" + printable(id) + ")";
                 // audit_logs.actor_name 은 100자
-                return new LoginLog(actor.length() > 100 ? actor.substring(0, 100) : actor, name + " 계정");
+                return new LoginLog(actor.length() > 100 ? actor.substring(0, 100) : actor, name + " 계정",
+                        String.valueOf(account.get().getId()));
             }
         }
         String visible = printable(id);
@@ -245,7 +249,7 @@ public class AuthService {
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append) + "***";
         String hidden = at >= 0 ? masked + "@" + domainForLog(visible.substring(at + 1))
                 : masked + " (없는 아이디)";
-        return new LoginLog(hidden, hidden);
+        return new LoginLog(hidden, hidden, null);
     }
 
     /** 없는 아이디의 @ 뒤: 직원 이메일에 쓰는 도메인이면 그대로, 아니면 "***". */

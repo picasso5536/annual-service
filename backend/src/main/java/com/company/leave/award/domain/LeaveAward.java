@@ -1,10 +1,12 @@
 package com.company.leave.award.domain;
 
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -63,7 +65,8 @@ public class LeaveAward extends BaseTimeEntity {
     private AwardStatus status;
 
     /** 신청 사유(선택) 또는 지급 사유(선택) */
-    @Column(length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String reason;
 
     /** 일수를 더한 잔액 행의 연차 기간. 승인·지급 전에는 null */
@@ -82,7 +85,8 @@ public class LeaveAward extends BaseTimeEntity {
     @Column(name = "decided_at")
     private Instant decidedAt;
 
-    @Column(name = "reject_reason", length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "reject_reason", columnDefinition = "text")
     private String rejectReason;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -92,7 +96,8 @@ public class LeaveAward extends BaseTimeEntity {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
-    @Column(name = "revoke_reason", length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "revoke_reason", columnDefinition = "text")
     private String revokeReason;
 
     /** 낙관적 락: 두 인사관리자가 같은 신청을 동시에 처리하면 한쪽만 반영된다. */

@@ -3,6 +3,7 @@ package com.company.leave.leave;
 import com.company.leave.common.search.SearchKeywords;
 import com.company.leave.common.search.SearchKeywords.DepartmentNode;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.domain.LeaveType;
@@ -17,6 +18,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -26,8 +28,9 @@ import org.springframework.data.jpa.domain.Specification;
  *   <li>기간: 휴가 기간이 [from, to] 와 겹치는 것</li>
  *   <li>범위: 팀장은 맡은 부서(하위 포함) 소속 직원만(그 팀장보다 위에 있는 사람은 뺀다), 인사관리자·시스템 관리자는 전체</li>
  *   <li>부서: 부서 트리에서 체크한 부서 소속만(체크한 그대로, 하위 부서를 펼치지 않음). 비면 조건 없음</li>
- *   <li>검색어: 단어마다 신청자 이름, 부서(상위 부서로 찾으면 하위 포함), 휴가 종류, 경조사 규정, 사유, 결재자, 상태(한글) 중
- *       하나라도 맞으면 되고, 단어끼리는 모두 맞아야 한다</li>
+ *   <li>검색어: 단어마다 신청자 이름, 부서(상위 부서로 찾으면 하위 포함), 휴가 종류, 경조사·공가 규정, 결재자, 상태(한글) 중
+ *       하나라도 맞으면 되고, 단어끼리는 모두 맞아야 한다. 이름은 암호문이라(V33·V34) 자바에서 이름이 맞는 직원을 골라
+ *       그 직원 ID 로 찾는다. 사유는 암호문이라 찾지 않는다(2026-10-30 결정)</li>
  * </ul>
  */
 final class LeaveRequestSearch {
@@ -47,11 +50,13 @@ final class LeaveRequestSearch {
      * @param excludedEmployeeIds 범위 부서에 있어도 뺄 직원: 그 팀장보다 위에 있는 사람(LeadScope, 점검 2026-10-28 M2)
      * @param departmentIds   화면 부서 트리에서 체크한 부서 id(비면 조건 없음)
      * @param departments     검색어의 부서 조건용 전체 부서(검색어가 없으면 빈 목록이어도 된다)
+     * @param employees       검색어의 이름 조건용 전체 직원 이름(검색어가 없으면 빈 목록이어도 된다)
      */
     static Specification<LeaveRequest> of(String keyword, Collection<LeaveRequestStatus> statuses, LocalDate from,
                                           LocalDate to, Collection<Long> departmentScope,
                                           Collection<Long> excludedEmployeeIds,
-                                          Collection<Long> departmentIds, List<DepartmentNode> departments) {
+                                          Collection<Long> departmentIds, List<DepartmentNode> departments,
+                                          List<EmployeeText> employees) {
         List<String> tokens = SearchKeywords.tokens(keyword);
         return (root, query, cb) -> {
             Join<LeaveRequest, Employee> employee = root.join("employee", JoinType.INNER);
@@ -78,7 +83,7 @@ final class LeaveRequestSearch {
                 Join<LeaveRequest, LeaveType> type = root.join("leaveType", JoinType.INNER);
                 Join<LeaveRequest, Employee> approver = root.join("approver", JoinType.LEFT);
                 for (String token : tokens) {
-                    all.add(cb.or(anyColumn(cb, root, employee, type, approver, departments, token)
+                    all.add(cb.or(anyColumn(cb, root, employee, type, approver, departments, employees, token)
                             .toArray(Predicate[]::new)));
                 }
             }
@@ -89,14 +94,17 @@ final class LeaveRequestSearch {
     private static List<Predicate> anyColumn(CriteriaBuilder cb, Root<LeaveRequest> root,
                                              Join<LeaveRequest, Employee> employee, Join<LeaveRequest, LeaveType> type,
                                              Join<LeaveRequest, Employee> approver, List<DepartmentNode> departments,
-                                             String token) {
+                                             List<EmployeeText> employees, String token) {
         String like = SearchKeywords.likePattern(token);
         List<Predicate> or = new ArrayList<>();
-        or.add(cb.like(cb.lower(employee.get("name")), like, '\\'));
         or.add(cb.like(cb.lower(type.get("name")), like, '\\'));
         or.add(cb.like(cb.lower(root.get("specialRuleName")), like, '\\'));
-        or.add(cb.like(cb.lower(root.get("reason")), like, '\\'));
-        or.add(cb.like(cb.lower(approver.get("name")), like, '\\'));
+        Set<Long> named = employees.stream().filter(e -> e.nameContains(token)).map(EmployeeText::id)
+                .collect(Collectors.toSet());
+        if (!named.isEmpty()) {
+            or.add(employee.get("id").in(named));
+            or.add(approver.get("id").in(named));
+        }
         Set<Long> deptIds = SearchKeywords.departmentSubtrees(departments, token);
         if (!deptIds.isEmpty()) {
             or.add(employee.get("department").get("id").in(deptIds));

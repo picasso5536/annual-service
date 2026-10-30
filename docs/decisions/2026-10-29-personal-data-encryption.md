@@ -2,7 +2,7 @@
 
 - 날짜: 2026-10-29
 - 결정한 사람: 범위·덤프는 사내 프로그램 담당 선임 개발자(지시). 적용 방법과 세부 결정은 우리가 권장안을 내고 사용자가 정함
-- 상태: 설계 확정, 구현 전. **보류**라고 적은 것은 나중에 정한다
+- 상태: **구현**(2026-10-30, V33·V34, 입사일·퇴사일 V35). V33~V35 모두 실제 DB(Testcontainers) 확인까지 마쳤다. **보류**라고 적은 것은 나중에 정한다
 - 바뀔 것: 개인정보가 들어 있는 DB 칸을 백엔드가 암호화해서 저장하고, 읽을 때 복호화한다
 - 개발자 문서: `docs/developer/topics/auth-security.md` 5-1장
 
@@ -47,6 +47,7 @@
 | employees | email | 로그인 아이디 | 둔다 | 로그인(`findByEmail`), 중복 금지(`uq_employees_email`) |
 | employees | name | 이름 | 두지 않음 | 검색·정렬은 자바에서 한다(추가 결정 2) |
 | employees | phone | 전화번호 | - | 지금 모든 값이 NULL이다. NULL은 그대로 NULL |
+| employees | hire_date, resigned_date | 입사일·퇴사일 | - | 2026-10-30 추가 결정 8. 날짜를 "YYYY-MM-DD" 글자로 바꿔 암호화한다(V35) |
 | leave_requests | reason, reject_reason, cancel_reason | 휴가·반려·취소 사유 | - | 병가 사유에 건강 정보(법적 민감정보)가 들어갈 수 있다 |
 | leave_awards | reason, reject_reason, revoke_reason | 포상·반려·회수 사유 | - | |
 | calendar_events | title | 일정 제목 | - | 휴가 일정 제목에 이름이 들어간다 |
@@ -65,9 +66,9 @@
 | spring_session의 나머지 칸 | Spring 내부 칸이다. 세션 인덱스(principal_name)는 이메일이 아니라 직원 ID다 (2) |
 | flyway_schema_history, 모든 `version` 칸 | 내부 동작 (2) |
 | departments, positions, leave_types, holidays, blackout_periods, special_leave_rules, service_award_rules, award_items, leave_policy, backup_settings, scheduled_job_runs | 회사 설정, 개인정보 아님 (3) |
-| leave_requests.special_rule_name, leave_awards.item_name·item_description | 규칙·포상 항목 이름의 사본, 개인정보 아님 (3) |
-| 모든 id·*_id, created_at·updated_at, 휴가·일정 날짜와 시각, employees.hire_date·resigned_date, status·kind·scope·type·source·action·entity_type·entity_id, days·잔여·부여 같은 숫자, 참·거짓 칸, color_hex, link | 비교·계산·연결에 쓰임 (4) |
-| employee_mail_cc, employee_department_roles, calendar_event_attendees, leave_balances | ID와 숫자만 있다 (4) |
+| leave_requests.special_rule_name, leave_awards.item_name·item_description | 규칙·포상 항목 이름의 사본. 그 사람의 경조사 종류라 개인정보와 이어지지만, 같은 줄의 `special_rule_id`·`item_id` 로 같은 이름을 알 수 있어 이 칸만 암호화해도 막히지 않는다(추가 결정 9) |
+| 모든 id·*_id, created_at·updated_at, 휴가·일정 날짜와 시각, status·kind·scope·type·source·action·entity_type·entity_id, days·잔여·부여 같은 숫자, 참·거짓 칸, color_hex, link | 비교·계산·연결에 쓰임 (4) |
+| employee_mail_cc, role_assignments, calendar_event_attendees, leave_balances | ID와 숫자만 있다 (4) |
 | leave_requests.hr_direct_reason | 쓰지 않는 칸(모두 NULL)이라 암호화 마이그레이션 때 지운다(추가 결정 7) |
 
 ## 추가 결정 (2026-10-29)
@@ -84,6 +85,19 @@
 | 6 | 임시 키 → 회사 라이브러리 | 처음부터 암호문에 **키 버전**을 붙인다. 나머지는 **보류**하고, 라이브러리를 받으면 진행한다. 순서는 이렇다. 새 키로 새 값을 저장한다 → 옛 데이터를 한 번에 다시 암호화한다 → 임시 키는 옛 백업 보관 기간(기본 6개월)이 끝날 때까지 따로 보관한다 | 덤프를 따로 암호화하지 않으므로, 옛 백업 안의 개인정보 칸은 임시 키로만 풀린다 |
 | 7 | 쓰지 않는 `leave_requests.hr_direct_reason` | 암호화 마이그레이션 때 지운다 | 개인정보 칸처럼 보여 헷갈린다. 어차피 마이그레이션을 한다 |
 
+## 추가 결정 (2026-10-30)
+
+구현 뒤 사용자가 "이것도 개인정보가 될 수 있지 않을까" 하고 짚은 칸을 다시 봤다.
+
+| # | 항목 | 결정 | 이유 |
+| --- | --- | --- | --- |
+| 8 | 입사일·퇴사일(`employees.hire_date`·`resigned_date`) | **암호화한다**(V35, 사용자 결정) | 혼자서는 누구인지 모르지만 평문인 부서·직급과 합치면 사내 사람은 알아볼 수 있다(개인정보보호법의 "다른 정보와 쉽게 결합"). 처음에는 기준 4(계산에 쓰는 날짜)로 뺐지만, DB 쿼리에서 이 칸으로 찾거나 정렬하는 곳이 없고 연차 계산은 모두 자바에서 해서 기준 4에 실제로 해당하지 않았다 |
+| 9 | 경조사 규정·포상 항목 이름의 사본(`special_rule_name`, `item_name`·`item_description`) | **그대로 둔다**(사용자 동의). 제외 이유를 "개인정보 아님"에서 바로잡았다 | "부모/배우자 사망", "예비군"처럼 그 사람의 사정이 드러나 개인정보와 이어진다. 하지만 같은 줄의 규정 번호(`special_rule_id`·`item_id`)로 규정 표에서 같은 이름을 알 수 있고, 그 번호는 신청 확인·엑셀에 써서 숨길 수 없다. 이 칸만 암호화해도 막히지 않는다. 누구인지는 이름·이메일·입사일 암호화로 가린다 |
+
+실제 DB 확인(2026-10-30): V34 → V35 뒤 두 칸이 TEXT(입사일 NOT NULL 유지)이고 값은 암호문, 풀면 "YYYY-MM-DD", 빈 퇴사일은 NULL. Docker 테스트 15개 클래스 51개 통과.
+
+남는 한계: 부서·직급은 다른 표와 잇는 번호라 암호화할 수 없다. 한 팀에 한 직급이 한 명뿐이면 그것으로 누구인지 짐작할 수 있다. DB 에 접속할 수 있는 사람을 줄이는 운영 일로 막는다(보류된 운영 항목과 함께).
+
 ## 기능에 생기는 영향
 
 | 기능 | 지금 | 바뀌는 것 |
@@ -98,6 +112,27 @@
 | 칸 크기 | VARCHAR(30~5000) | 암호문은 원문보다 길다(한글 500자 사유 → 약 2,000자). TEXT로 바꾸는 마이그레이션이 필요하다(구현 전 사용자에게 묻는다) |
 | 기존 데이터 | 평문 | 한 번에 암호화하는 작업이 필요하다(마이그레이션과 같이) |
 | 직접 쓴 SQL(native query) | - | 변환기를 거치지 않는다. 구현 때 전부 찾아 확인한다 |
+
+## 구현하며 정한 것 (2026-10-30)
+
+| 항목 | 결정 | 이유 |
+| --- | --- | --- |
+| 결재함 휴가 목록의 사유 검색 | **없앤다.** 신청자·결재자 이름은 맞는 직원 ID 로 찾는다 | 사유는 병가 사유 같은 민감정보라 암호화했다. 휴가 신청은 계속 쌓여 전부 불러와 거르기 무겁다(사용자 동의) |
+| 이벤트 로그 처리자 검색 | 화면에서 직원을 고르는 대신 **검색창 그대로** 이름·이메일이 맞는 직원 ID 로 찾는다 | 화면을 바꾸지 않아도 된다. 직원이 아닌 기록(없는 아이디 로그인 실패)은 이름으로 못 찾는다 |
+| 직원 계정의 로그인 실패·차단 기록 | 처리자 ID 는 그대로 비우고(누가 입력했는지 모름), **시도한 계정의 직원 ID 를 대상 ID 칸에** 남긴다. 이름 검색은 이 칸으로도 찾는다(`AuthService`, `AuditLogSearch`). 화면의 대상 칸에 "인증 #직원번호"가 보인다 | 암호화 전에는 사용자 칸의 "이름 (아이디)" 글자로 찾혔는데, 암호화 뒤 찾을 수 없게 된 것을 2026-10-30 사용자 확인으로 되살렸다. 고친 뒤 기록부터 적용되고, 그 전 기록은 동작·결과·날짜로 찾는다 |
+| 도메인 판단 목록 | 기억해 두지 않고 매번 직원 이메일을 복호화해 비교한다 | 로그인 실패 때만 돌고(IP 당 5번) 직원이 수백 명이라 빠르다. 기억하면 직원이 바뀔 때 맞추는 일이 생긴다 |
+| 로그인 아이디 대소문자 | 가리지 않는다 | 지문을 소문자 이메일로 만든다. 중복 검사는 원래 대소문자를 가리지 않았다 |
+| 이메일 지문 채우기 | JPA 엔티티 리스너(`EmployeeEmailHashListener`)가 저장·수정 직전에 만든다 | 직원을 만드는 곳(사용자 관리·엑셀·초기 관리자)이 지문을 잊어도 어긋나지 않는다 |
+| 서버 로그 | 메일 발송 로그의 받는 주소·제목, 연차 부여 실패 로그의 이름을 뺐다 | 추가 결정 1 |
+
+실제 DB 확인(2026-10-30, Testcontainers PostgreSQL 16):
+- V32 평문 → V34 뒤 일곱 표 16칸이 모두 암호문, 풀면 원래 값, 지문 NOT NULL·유일, 세션 삭제, hr_direct_reason 삭제
+- 대소문자만 다른 같은 이메일이 있으면 V34 가 멈추고 평문 그대로(DB 버전 33)
+- 로그인 찾기(대소문자·공백 무관), 이메일 변경 시 지문 갱신, 사용자 검색·이름순 페이지, 이벤트 로그 사용자 검색
+- 기존 Docker 테스트 13개에 테스트 키·V34·변환기 설정을 넣어 모두 통과
+
+남은 것:
+- 연차 부여 실패 때 자동화 탭 실행 기록(`scheduled_job_runs.message`)에 실패한 직원 이름이 평문으로 남는다. 화면에서 누구인지 알아야 해서 그대로 두었다. ❓ 직원 ID 로 바꿀지
 
 ## 보류
 

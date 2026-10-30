@@ -70,7 +70,7 @@ final class ConsecutiveUse {
             if (workday.test(d)) {
                 mark(d, BigDecimal.ONE, deducts);
             } else if (!deducts) {
-                // 달력일 기준 경조사처럼 주말·공휴일에 걸친 비차감 휴가: 이어짐에는 상관없지만 기간 표시에 넣는다
+                // 달력일 기준 경조사·공가 규정처럼 주말·공휴일에 걸친 비차감 휴가: 이어짐에는 상관없지만 기간 표시에 넣는다
                 covered.add(d);
             }
         }

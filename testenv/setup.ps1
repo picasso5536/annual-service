@@ -47,6 +47,10 @@ $bytes = New-Object byte[] 32
 $rng.GetBytes($bytes)
 WriteSecret "db_password" (-join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] }))
 WriteSecret "mail_password" ""
+# 개인정보 암호화 키(16진수 64자리). 처음 한 번만 만든다: 바꾸면 이 DB 의 이메일·이름 등을 풀 수 없다(-Reset 도 지우지 않는다)
+$keyBytes = New-Object byte[] 32
+$rng.GetBytes($keyBytes)
+WriteSecret "data_key" (-join ($keyBytes | ForEach-Object { $_.ToString("x2") }))
 # 공휴일 API 키: 개발용 backend/application-secret.yml 에 있으면 같은 키를 쓴다(없으면 공휴일 동기화만 안 됨)
 $holidayKey = ""
 $devSecret = Join-Path $root "backend\application-secret.yml"

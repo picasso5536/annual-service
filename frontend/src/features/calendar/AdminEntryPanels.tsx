@@ -97,7 +97,7 @@ export function RegisterEntryPanel({
   heading,
 }: PanelProps & {
   onPartialChange: (partial: boolean) => void;
-  /** 경조사 규정을 처음 고를 때 자동으로 고른 날짜를 달력 선택에 넣는다 */
+  /** 경조사·공가 규정을 처음 고를 때 자동으로 고른 날짜를 달력 선택에 넣는다 */
   onAutoDates?: (dates: string[]) => void;
 }) {
   const form = useLeaveRegisterForm({

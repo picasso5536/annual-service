@@ -12,8 +12,8 @@ import java.math.BigDecimal;
 import lombok.Getter;
 
 /**
- * 경조사 등 사유별 휴가 규칙 (관계/사유별 부여 일수).
- * 예) 본인 결혼 5일, 배우자 출산 10일, 부모상 5일.
+ * 경조사·공가처럼 "연차와 무관" 휴가 종류에 붙는 사유별 규정(사유별 부여 일수). 어느 종류의 규정인지는 {@link #leaveTypeCode}.
+ * 예) 경조사: 본인 결혼 5일, 배우자 출산 10일, 부모상 5일. 공가: 예비군 1일.
  */
 @Entity
 @Table(name = "special_leave_rules")

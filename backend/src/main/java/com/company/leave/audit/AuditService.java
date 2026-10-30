@@ -2,8 +2,12 @@ package com.company.leave.audit;
 
 import com.company.leave.audit.domain.AuditLog;
 import com.company.leave.audit.dto.AuditLogResponse;
+import com.company.leave.common.search.SearchKeywords;
+import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.security.SecurityUtils;
 import com.company.leave.security.UserPrincipal;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -16,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditService {
 
     private final AuditLogRepository auditLogRepository;
+    private final EmployeeRepository employeeRepository;
 
-    public AuditService(AuditLogRepository auditLogRepository) {
+    public AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository) {
         this.auditLogRepository = auditLogRepository;
+        this.employeeRepository = employeeRepository;
     }
 
     /**
@@ -86,7 +92,7 @@ public class AuditService {
     }
 
     /**
-     * 이벤트 로그 검색(최신순). 표의 모든 칸(시간·사용자·동작·대상·결과·상세)으로 찾는다({@link AuditLogSearch}).
+     * 이벤트 로그 검색(최신순). 시간·사용자·동작·대상·결과로 찾는다({@link AuditLogSearch}). 상세는 암호문이라 찾지 않는다.
      * 공백으로 나눈 단어는 모두 맞아야 한다(예: "QA 로그인").
      */
     @Transactional(readOnly = true)
@@ -103,6 +109,8 @@ public class AuditService {
         Sort.Direction dir = oldestFirst ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 Sort.by(dir, "createdAt").and(Sort.by(dir, "id")));
-        return auditLogRepository.findAll(AuditLogSearch.of(keyword), ordered).map(AuditLogResponse::from);
+        List<EmployeeText> employees = SearchKeywords.tokens(keyword).isEmpty() ? List.of()
+                : employeeRepository.findAllTexts();
+        return auditLogRepository.findAll(AuditLogSearch.of(keyword, employees), ordered).map(AuditLogResponse::from);
     }
 }

@@ -30,6 +30,8 @@ dec_one db_password
 if [ -f "$ENC_DIR/mail_password.enc" ]; then dec_one mail_password; else : > "$PLAIN_DIR/mail_password"; fi
 # holiday_api_key 도 선택 항목(동일 처리)
 if [ -f "$ENC_DIR/holiday_api_key.enc" ]; then dec_one holiday_api_key; else : > "$PLAIN_DIR/holiday_api_key"; fi
+# 개인정보 암호화 키는 꼭 있어야 한다(없으면 앱이 켜지지 않는다)
+dec_one data_key
 # 파일 644: 컨테이너 비-root 사용자가 /run/secrets 읽기 가능(상위 디렉터리 700 이 호스트 보호)
 chmod 644 "$PLAIN_DIR"/* 2>/dev/null || true
 echo "[OK] 복호화 완료 → $PLAIN_DIR/ (이제 docker compose up 가능)"

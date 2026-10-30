@@ -3,8 +3,9 @@ package com.company.leave.employee.mailcc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.company.leave.common.crypto.TestCrypto;
 import java.util.List;
-import org.flywaydb.core.Flyway;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -37,13 +38,19 @@ class MailCcRepositoryIntegrationTest {
     @BeforeAll
     static void setUp() {
         DriverManagerDataSource ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
         repository = new MailCcRepository(jdbc);
         for (long id = 1; id <= 4; id++) {
-            jdbc.update("INSERT INTO employees (id, email, password_hash, name, hire_date) VALUES (?, ?, 'x', '직원', DATE '2024-01-02')",
-                    id, "e" + id + "@company.com");
+            직원(id, "e" + id + "@company.com", "직원");
         }
+    }
+
+    // 직원 행 추가. 이메일·이름은 암호문, email_hash 는 지문으로 넣는다(V34)
+    private static void 직원(long id, String email, String name) {
+        Map<String, String> sealed = TestCrypto.employee(email, name);
+        jdbc.update("INSERT INTO employees (id, email, email_hash, password_hash, name, hire_date) "
+                + "VALUES (?, ?, ?, 'x', ?, ?)", id, sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date("2024-01-02"));
     }
 
     // 저장은 "더하기"가 아니라 "바꾸기"다. 예전 행이 남으면 해제한 사람에게도 계속 메일이 간다.
@@ -83,7 +90,7 @@ class MailCcRepositoryIntegrationTest {
     @Test
     void 직원_행을_지우면_참조도_함께_지워진다() {
         // given: 임시 직원 9번을 3번이 참조로 고름
-        jdbc.update("INSERT INTO employees (id, email, password_hash, name, hire_date) VALUES (9, 'e9@company.com', 'x', '임시', DATE '2024-01-02')");
+        직원(9, "e9@company.com", "임시");
         repository.replace(3L, List.of(9L));
 
         // when: 9번 직원 행 삭제

@@ -147,7 +147,7 @@ public class LeavePeriodCalculator {
     }
 
     /**
-     * @param calendarDays 달력일 기준 경조사 규정이면 true: 기산일부터의 주말·공휴일도 센다
+     * @param calendarDays 달력일 기준 경조사·공가 규정이면 true: 기산일부터의 주말·공휴일도 센다
      */
     public BigDecimal nextPeriodDeduction(LocalDate hireDate, int appliedYear, LeaveType type,
                                           LocalDate start, LocalDate end, Set<LocalDate> holidays,

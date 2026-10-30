@@ -1,4 +1,4 @@
-package com.company.leave.team;
+package com.company.leave.department.team;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;

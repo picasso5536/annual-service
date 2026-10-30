@@ -1,4 +1,4 @@
-package com.company.leave.team;
+package com.company.leave.department.team;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;

@@ -249,7 +249,8 @@ class AuthServiceLoginTest {
         verify(loginAttemptService, never()).loginSucceeded(anyString(), anyString());
         verify(securityContextRepository, never()).saveContext(any(), any(), any());
         assertThat(request.getSession(false)).isNull();
-        verify(auditService).record(isNull(), eq("테스트사원 (" + EMAIL + ")"), eq("LOGIN"), eq("auth"), isNull(),
+        // then: 처리자(직원 ID)는 비우고, 시도한 계정의 직원 ID 는 대상 ID 로 남긴다(이벤트 로그에서 그 직원 이름으로 찾게)
+        verify(auditService).record(isNull(), eq("테스트사원 (" + EMAIL + ")"), eq("LOGIN"), eq("auth"), eq(String.valueOf(EMPLOYEE_ID)),
                 eq("로그인 실패: 테스트사원 계정 · IP " + IP), eq(false));
     }
 
@@ -343,6 +344,7 @@ class AuthServiceLoginTest {
         // when & then: 사용자 칸·내용 모두 앞 두 글자만 가리고 도메인은 그대로 남는다
         assertThat(authService.loginIdForLog("nobody@company.com").actor()).isEqualTo("no***@company.com");
         assertThat(authService.loginIdForLog("nobody@company.com").label()).isEqualTo("no***@company.com");
+        assertThat(authService.loginIdForLog("nobody@company.com").accountId()).isNull();
     }
 
     // 도메인 모양이 아닌 값(비밀번호 등)은 DB 에 묻지도 않고 가려, 쓸데없는 조회와 노출을 함께 막는다.
@@ -403,9 +405,11 @@ class AuthServiceLoginTest {
         // then: 줄바꿈만 지운 "이름 (아이디)"와 "이름 계정"이다
         assertThat(log.actor()).isEqualTo("테스트사원 (" + EMAIL + ")");
         assertThat(log.label()).isEqualTo("테스트사원 계정");
+        assertThat(log.accountId()).isEqualTo(String.valueOf(EMPLOYEE_ID));
     }
 
-    // 막힌 시도는 누가 입력했는지 모르므로 그 직원이 한 일로 연결하면 안 된다(직원 ID 없이 이름만 기록).
+    // 막힌 시도는 누가 입력했는지 모르므로 그 직원이 한 일로 연결하면 안 된다(처리자 직원 ID 없음).
+    // 다만 사용자 칸이 암호문이라 이름으로 찾을 수 있게 시도한 계정을 대상 ID 로 남긴다(2026-10-30).
     @Test
     void 막힌_IP에서_있는_계정으로_시도하면_사용자_칸에_이름과_아이디를_남기고_그_직원에_연결하지_않는다() {
         // given: 이 IP 는 막혀 있고 이번이 차단 기간의 첫 요청이다. 입력한 이메일의 계정은 있다
@@ -417,8 +421,8 @@ class AuthServiceLoginTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, PASSWORD), request, response))
                 .isInstanceOf(BusinessException.class);
 
-        // then: 직원 ID 없이(null) "이름 (아이디)"로 차단 기록을 남긴다
-        verify(auditService).record(isNull(), eq("테스트사원 (" + EMAIL + ")"), eq("LOGIN"), eq("auth"), isNull(),
+        // then: 처리자 직원 ID 없이(null) "이름 (아이디)"로, 대상 ID 는 그 계정으로 차단 기록을 남긴다
+        verify(auditService).record(isNull(), eq("테스트사원 (" + EMAIL + ")"), eq("LOGIN"), eq("auth"), eq(String.valueOf(EMPLOYEE_ID)),
                 eq("로그인 차단(시도 과다): 테스트사원 계정 · IP " + IP), eq(false));
     }
 

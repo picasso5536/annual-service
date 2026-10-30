@@ -1,9 +1,11 @@
 package com.company.leave.leave.domain;
 
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.policy.domain.SpecialRuleDayBasis;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -56,11 +58,11 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "deducted_days", nullable = false)
     private BigDecimal deductedDays = BigDecimal.ZERO;
 
-    /** 이 신청(병가·공가) 승인으로 소멸시킨 남은 연차(2026-10-27 전 규칙, 이후 새 신청은 늘 0). 취소되면 되돌린다. */
+    /** 이 신청(병가 등 연차 소진 후 쓰는 종류) 승인으로 소멸시킨 남은 연차(2026-10-27 전 규칙, 이후 새 신청은 늘 0). 취소되면 되돌린다. */
     @Column(name = "forfeited_days", nullable = false)
     private BigDecimal forfeitedDays = BigDecimal.ZERO;
 
-    /** 신청 때 고른 경조사 규정(규정이 삭제되면 null, 이름·일수는 신청 당시 값으로 남음). */
+    /** 신청 때 고른 경조사·공가 규정(규정이 삭제되면 null, 이름·일수는 신청 당시 값으로 남음). */
     @Column(name = "special_rule_id")
     private Long specialRuleId;
 
@@ -75,7 +77,7 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "special_rule_day_basis", length = 20)
     private SpecialRuleDayBasis specialRuleDayBasis;
 
-    /** 종일 단위 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정). 그 외 null. */
+    /** 종일 단위 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사·공가 규정). 그 외 null. */
     @Enumerated(EnumType.STRING)
     @Column(name = "half_day_part", length = 2)
     private HalfDayPart halfDayPart;
@@ -101,7 +103,8 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private LeaveRequestStatus status = LeaveRequestStatus.PENDING;
 
-    @Column(length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String reason;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -118,10 +121,11 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "auto_approved", nullable = false)
     private boolean autoApproved = false;
 
-    // lead_approver_id·lead_approved_at·hr_direct_reason 열은 예전 2단계 결재 기록으로 DB 에 남아 있지만
-    // 단일 결재에서는 쓰지 않아 매핑하지 않는다.
+    // lead_approver_id·lead_approved_at 열은 예전 2단계 결재 기록으로 DB 에 남아 있지만
+    // 단일 결재에서는 쓰지 않아 매핑하지 않는다. hr_direct_reason 은 V33 에서 지웠다.
 
-    @Column(name = "reject_reason", length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "reject_reason", columnDefinition = "text")
     private String rejectReason;
 
     /** 낙관적 락: 두 결재자가 같은 신청을 동시에 처리하면 한쪽만 반영된다. */
@@ -130,7 +134,8 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(nullable = false)
     private long version;
 
-    @Column(name = "cancel_reason", length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "cancel_reason", columnDefinition = "text")
     private String cancelReason;
 
     /**
@@ -211,12 +216,12 @@ public class LeaveRequest extends BaseTimeEntity {
         this.nextPeriodDeductedDays = nextPeriodDeductedDays != null ? nextPeriodDeductedDays : BigDecimal.ZERO;
     }
 
-    /** 경조사 규정 연결(신청 당시 이름·일수를 함께 기록). 근무일 기준 규정. */
+    /** 경조사·공가 규정 연결(신청 당시 이름·일수를 함께 기록). 근무일 기준 규정. */
     public void attachSpecialRule(Long ruleId, String ruleName, BigDecimal ruleDays) {
         attachSpecialRule(ruleId, ruleName, ruleDays, SpecialRuleDayBasis.WORKDAYS);
     }
 
-    /** 경조사 규정 연결(신청 당시 이름·일수·일수 기준을 함께 기록). */
+    /** 경조사·공가 규정 연결(신청 당시 이름·일수·일수 기준을 함께 기록). */
     public void attachSpecialRule(Long ruleId, String ruleName, BigDecimal ruleDays, SpecialRuleDayBasis dayBasis) {
         this.specialRuleId = ruleId;
         this.specialRuleName = ruleName;
@@ -232,7 +237,7 @@ public class LeaveRequest extends BaseTimeEntity {
         return specialRuleDayBasis == SpecialRuleDayBasis.CALENDAR_DAYS && getPortion() == DayPortion.FULL;
     }
 
-    /** 종일 단위 종류를 오전·오후 반차로 신청(0.5일 경조사 규정). */
+    /** 종일 단위 종류를 오전·오후 반차로 신청(0.5일 경조사·공가 규정). */
     public void markHalfDay(HalfDayPart part) {
         this.halfDayPart = part;
     }

@@ -114,7 +114,7 @@ export const LEAVE_STATUS_LABEL: Record<LeaveRequestStatus, string> = {
   CANCELLED: "취소",
 };
 
-/** 경조사 규정의 일수 기준: 근무일(주말·공휴일 제외) / 달력일(주말·공휴일 포함). 서버 SpecialRuleDayBasis */
+/** 경조사·공가 규정의 일수 기준: 근무일(주말·공휴일 제외) / 달력일(주말·공휴일 포함). 서버 SpecialRuleDayBasis */
 export type SpecialRuleDayBasis = "WORKDAYS" | "CALENDAR_DAYS";
 
 export const DAY_BASIS_SHORT_LABEL: Record<SpecialRuleDayBasis, string> = { WORKDAYS: "근무일", CALENDAR_DAYS: "달력일" };
@@ -138,7 +138,7 @@ export type LeavePortion = "FULL" | "HALF" | "HOURLY";
 /** 병가 종류 코드(서버 LeaveType.SICK_CODE). 병가는 회사 규칙상 종일로만 쓴다(2026-10-28) */
 export const SICK_LEAVE_CODE = "SICK";
 
-/** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정, 예: 생일 반차) */
+/** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사·공가 규정, 예: 생일 반차) */
 export type HalfDayPart = "AM" | "PM";
 
 export const HALF_DAY_LABEL: Record<HalfDayPart, string> = { AM: "오전", PM: "오후" };
@@ -168,7 +168,7 @@ export interface LeaveType {
   hiddenFromCoworkers: boolean;
   /** 현재 정책에서 사용 가능한 종류인지 */
   policyEnabled: boolean;
-  /** 연결된 경조사 규정(없으면 빈 배열). 있으면 신청 때 하나를 반드시 선택 */
+  /** 연결된 경조사·공가 규정(없으면 빈 배열). 있으면 신청 때 하나를 반드시 선택 */
   specialRules: LeaveTypeSpecialRule[];
   deductFromAnnual: boolean;
   colorHex: string;
@@ -210,14 +210,14 @@ export interface LeaveRequest {
   hours: number | null;
   /** 시간차 시각 "10:00~12:00"(시각이 없는 예전 시간차·다른 단위는 null) */
   timeRange?: string | null;
-  /** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정), 그 외 null */
+  /** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사·공가 규정), 그 외 null */
   halfDayPart: HalfDayPart | null;
-  /** 승인으로 소멸되는 연차(병가·공가) */
+  /** 승인으로 소멸되는 연차(예전 규칙의 병가 등) */
   forfeitedDays: number;
   /** 기산일을 걸친 휴가의 차감 몫: 시작일 기간(이번 기간)·다음 기간. 걸치지 않으면 다음 기간 0 */
   currentPeriodDays: number;
   nextPeriodDays: number;
-  /** 경조사 규정으로 신청한 경우의 규정 이름·일수 */
+  /** 경조사·공가 규정으로 신청한 경우의 규정 이름·일수 */
   specialRuleName: string | null;
   specialRuleDays: number | null;
   /** 신청 당시 규정의 일수 기준(달력일 기준이면 days 가 주말·공휴일 포함). 규정이 없으면 null */

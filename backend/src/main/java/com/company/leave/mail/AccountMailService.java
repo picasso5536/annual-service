@@ -12,7 +12,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * 계정·휴가 안내 메일 발송(계정 생성, 비밀번호 재설정, 연차 소멸).
+ * 계정 안내 메일 발송(계정 생성, 비밀번호 재설정).
  * <p>요청 트랜잭션이 <b>커밋된 뒤</b>(롤백되면 발송 안 함) 별도 스레드에서 보낸다.
  * SMTP 지연·실패가 API 응답에 영향을 주지 않도록, 실패는 로그로만 남기고 예외를 던지지 않는다.
  */
@@ -48,7 +48,7 @@ public class AccountMailService {
     }
 
     private void send(String to, String kind, AccountMailTemplates.Mail mail) {
-        // 본문(임시 비밀번호·토큰)은 로그에 남기지 않는다
+        // 본문(임시 비밀번호·토큰)은 로그에 남기지 않는다. 받는 주소도 개인정보라 서버 로그에 쓰지 않는다(2026-10-29 추가 결정 1)
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.from());
         message.setTo(to);
@@ -56,10 +56,10 @@ public class AccountMailService {
         message.setText(mail.body());
         try {
             mailSender.send(message);
-            log.info("[{}] 메일 발송 완료: {}", kind, to);
+            log.info("[{}] 메일 발송 완료", kind);
             recorder.record(kind, List.of(to), List.of(), mail.subject(), null);
         } catch (MailException ex) {
-            log.warn("[{}] 메일 발송 실패: {} ({})", kind, to, ex.getMessage());
+            log.warn("[{}] 메일 발송 실패 ({})", kind, ex.getMessage());
             recorder.record(kind, List.of(to), List.of(), mail.subject(), ex.getMessage());
         }
     }

@@ -37,8 +37,8 @@ public final class LeaveRequestDtos {
 
     /**
      * @param hours               시간차의 시간 수(1~3). 다른 종류는 무시
-     * @param specialRuleId       경조사 규정(규정이 연결된 종류면 필수, 신청 근무일 수 ≤ 규정 일수)
-     * @param halfDayPart         0.5일짜리 경조사 규정(예: 생일)이면 필수인 오전·오후. 그 외에는 비워 둔다
+     * @param specialRuleId       경조사·공가 규정(규정이 연결된 종류면 필수, 신청 근무일 수 ≤ 규정 일수)
+     * @param halfDayPart         0.5일짜리 경조사·공가 규정(예: 생일)이면 필수인 오전·오후. 그 외에는 비워 둔다
      * @param startTime           시간차의 시작 시각(시간차면 필수, 2026-10-23). 그 외 종류는 무시
      */
     public record Create(
@@ -79,7 +79,7 @@ public final class LeaveRequestDtos {
             @Min(1) @Max(DayPortion.MAX_HOURLY_HOURS) Integer hours,
             Long specialRuleId,
             HalfDayPart halfDayPart,
-            /** 경조사 규정의 연간 사용 횟수나 당겨쓰기 상한을 넘는 등록임을 확인했는지(넘을 때 필수) */
+            /** 경조사·공가 규정의 연간 사용 횟수나 당겨쓰기 상한을 넘는 등록임을 확인했는지(넘을 때 필수) */
             Boolean limitAcknowledged,
             /** 시간차의 시작 시각(시간차면 필수) */
             LocalTime startTime) {
@@ -104,7 +104,7 @@ public final class LeaveRequestDtos {
     /**
      * 달력에서 여러 날짜를 골라 한 번에 신청. 이어진 묶음(spans)마다 신청 한 건이 생기고, 결재·취소·알림은 건마다 따로다.
      * 하나라도 규칙에 걸리면 전부 신청하지 않는다. 다른 칸의 뜻은 {@link Create}.
-     * 반차·시간차·반일 규정·경조사 규정은 묶음 하나만 받는다.
+     * 반차·시간차·반일 규정·경조사·공가 규정은 묶음 하나만 받는다.
      */
     public record CreateMany(
             @NotNull Long leaveTypeId,
@@ -174,7 +174,7 @@ public final class LeaveRequestDtos {
      * @param allowed       지금 신청할 수 있는지
      * @param reason        불가 사유(allowed=false 일 때)
      * @param remainingDays 승인 기준 잔여 연차
-     * @param workdays      미리보기: 기간 근무일 수(주말·공휴일 제외). 달력일 기준 경조사 규정이면 달력일 수(주말·공휴일 포함).
+     * @param workdays      미리보기: 기간 근무일 수(주말·공휴일 제외). 달력일 기준 경조사·공가 규정이면 달력일 수(주말·공휴일 포함).
      *                      미리보기가 아니거나 불가면 null
      * @param deduction     미리보기: 이번 신청의 연차 차감 예정액
      * @param pendingDays   미리보기: 결재 대기 중인 다른 신청의 차감 예정액 합계
@@ -297,7 +297,7 @@ public final class LeaveRequestDtos {
             BigDecimal days,
             DayPortion portion,
             Integer hours,
-            /** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정), 그 외 null */
+            /** 종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사·공가 규정), 그 외 null */
             HalfDayPart halfDayPart,
             BigDecimal forfeitedDays,
             /** 기산일을 걸친 휴가의 차감 몫: 시작일 기간(이번 기간)·다음 기간. 걸치지 않으면 다음 기간 0 */

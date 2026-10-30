@@ -1,11 +1,15 @@
 package com.company.leave.employee.domain;
 
+import com.company.leave.common.crypto.EncryptedLocalDateConverter;
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.department.domain.Department;
 import com.company.leave.position.Position;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
@@ -28,10 +32,12 @@ import java.util.stream.Collectors;
 import lombok.Getter;
 
 /**
- * 사용자(직원).
+ * 사용자(직원). 이메일·이름·전화번호는 암호화해서 저장한다(V33·V34), 입사일·퇴사일도 마찬가지다(V35).
+ * 이메일로 찾을 때는 {@link #emailHash} 를 쓴다. 입사일·퇴사일로 DB 에서 찾거나 정렬하지 않는다(자바에서 비교).
  */
 @Entity
 @Table(name = "employees")
+@EntityListeners(EmployeeEmailHashListener.class)
 @Getter
 public class Employee extends BaseTimeEntity {
 
@@ -39,13 +45,22 @@ public class Employee extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
     private String email;
+
+    /**
+     * 이메일(로그인 아이디) 찾기용 지문(V33): 소문자 이메일의 HMAC. 로그인·중복 검사는 이 칸으로 하고 중복 금지도 이 칸에 걸려 있다.
+     * 저장·수정 직전에 {@link EmployeeEmailHashListener} 가 이메일로 다시 만든다(직접 바꾸지 않는다)
+     */
+    @Column(name = "email_hash", nullable = false, length = 64)
+    private String emailHash;
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(nullable = false, length = 100)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
     private String name;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -57,17 +72,20 @@ public class Employee extends BaseTimeEntity {
     @JoinColumn(name = "position_id")
     private Position position;
 
-    @Column(length = 30)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String phone;
 
-    @Column(name = "hire_date", nullable = false)
+    @Convert(converter = EncryptedLocalDateConverter.class)
+    @Column(name = "hire_date", nullable = false, columnDefinition = "text")
     private LocalDate hireDate;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private EmployeeStatus status = EmployeeStatus.ACTIVE;
 
-    @Column(name = "resigned_date")
+    @Convert(converter = EncryptedLocalDateConverter.class)
+    @Column(name = "resigned_date", columnDefinition = "text")
     private LocalDate resignedDate;
 
     /** 기본 제공 시스템 관리자 여부. true 면 사용자(계정) 목록에서 숨겨진다. */
@@ -83,7 +101,7 @@ public class Employee extends BaseTimeEntity {
      * 로그인 정보·권한 검사에 늘 쓰여 직원과 함께 읽는다(직원 수가 적고 batch fetch 로 묶인다).
      */
     @OneToMany(mappedBy = "employee", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    private Set<DepartmentRole> departmentRoles = new LinkedHashSet<>();
+    private Set<RoleAssignment> roleAssignments = new LinkedHashSet<>();
 
     // self_auto_approve_requests·self_auto_approve_cancellations 열(V17, 예전 "내 연차 자동 승인")은 본인 설정을 없애
     // (2026-10-20, 최상위 팀장은 자기 부서 설정을 따름) 읽지 않는다. 열은 DB 에 남긴다(기본값 FALSE 라 새 행을 넣어도 문제없다).
@@ -154,6 +172,11 @@ public class Employee extends BaseTimeEntity {
         this.email = email;
     }
 
+    /** {@link EmployeeEmailHashListener} 만 부른다 */
+    void refreshEmailHash(String emailHash) {
+        this.emailHash = emailHash;
+    }
+
     public void assignDepartment(Department department) {
         this.department = department;
     }
@@ -178,12 +201,12 @@ public class Employee extends BaseTimeEntity {
 
     /** 가진 권한 중 가장 높은 것(줄이 없으면 사원). 화면 표시·권한 검사의 기준. */
     public Role getRole() {
-        return Role.highest(departmentRoles.stream().map(DepartmentRole::getRole).toList());
+        return Role.highest(roleAssignments.stream().map(RoleAssignment::getRole).toList());
     }
 
     /** 가진 권한(높은 순, 같은 권한은 한 번). 줄이 없으면 빈 목록(사원). */
     public List<Role> getRoles() {
-        return departmentRoles.stream().map(DepartmentRole::getRole).distinct().sorted().toList();
+        return roleAssignments.stream().map(RoleAssignment::getRole).distinct().sorted().toList();
     }
 
     /** 이 권한의 기능을 쓸 수 있는지(같거나 상위 권한이면 true). 예: 인사관리자는 팀장 기능도 쓴다. */
@@ -193,7 +216,7 @@ public class Employee extends BaseTimeEntity {
 
     /** 이 권한의 줄이 직접 있는지(상위 권한 포함 안 함). 예: 인사관리자라도 팀장 줄이 없으면 false. */
     public boolean holds(Role role) {
-        return departmentRoles.stream().anyMatch(r -> r.getRole() == role);
+        return roleAssignments.stream().anyMatch(r -> r.getRole() == role);
     }
 
     /** 팀장을 맡은 부서가 하나라도 있음(인사관리자의 팀장 기능 포함은 {@link #hasRole}). */
@@ -203,9 +226,9 @@ public class Employee extends BaseTimeEntity {
 
     /** 팀장을 맡은 부서(소속 부서를 맨 앞에). */
     public List<Department> getLedDepartments() {
-        return departmentRoles.stream()
-                .filter(DepartmentRole::isTeamLead)
-                .map(DepartmentRole::getDepartment)
+        return roleAssignments.stream()
+                .filter(RoleAssignment::isTeamLead)
+                .map(RoleAssignment::getDepartment)
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing((Department d) -> !sameDepartment(d, department)))
                 .toList();
@@ -247,14 +270,14 @@ public class Employee extends BaseTimeEntity {
 
     /** 이 부서의 팀장 줄을 만든다(이미 있으면 그대로). 부서 쪽 목록도 함께 맞춘다. {@link Department#assignLead} 에서 쓴다. */
     public void addTeamLead(Department led) {
-        if (departmentRoles.stream().noneMatch(r -> r.isTeamLead() && sameDepartment(r.getDepartment(), led))) {
+        if (roleAssignments.stream().noneMatch(r -> r.isTeamLead() && sameDepartment(r.getDepartment(), led))) {
             addRole(led, Role.TEAM_LEAD);
         }
     }
 
     /** 이 부서의 팀장 줄을 지운다(없으면 그대로). {@link Department#assignLead} 에서 쓴다. */
     public void removeTeamLead(Department led) {
-        departmentRoles.removeIf(r -> {
+        roleAssignments.removeIf(r -> {
             boolean match = r.isTeamLead() && sameDepartment(r.getDepartment(), led);
             if (match && led != null) {
                 led.unlinkRole(r);
@@ -269,7 +292,7 @@ public class Employee extends BaseTimeEntity {
      */
     public void changeCompanyRoles(Collection<Role> roles, Department root) {
         Set<Role> wanted = roles.stream().filter(Role::isCompanyWide).collect(Collectors.toSet());
-        departmentRoles.removeIf(r -> {
+        roleAssignments.removeIf(r -> {
             boolean drop = r.getRole().isCompanyWide() && !wanted.contains(r.getRole());
             if (drop && r.getDepartment() != null) {
                 r.getDepartment().unlinkRole(r);
@@ -284,8 +307,8 @@ public class Employee extends BaseTimeEntity {
     }
 
     private void addRole(Department dept, Role role) {
-        DepartmentRole r = new DepartmentRole(this, dept, role);
-        departmentRoles.add(r);
+        RoleAssignment r = new RoleAssignment(this, dept, role);
+        roleAssignments.add(r);
         if (dept != null) {
             dept.linkRole(r);
         }

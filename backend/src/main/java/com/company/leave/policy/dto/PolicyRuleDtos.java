@@ -41,7 +41,7 @@ public final class PolicyRuleDtos {
             @Size(max = 60) String name) {
     }
 
-    // --- 경조사 규칙 ---
+    // --- 경조사·공가 규정 ---
     /**
      * @param annualLimit 연간 사용 횟수(달력 연도). null 이면 제한 없음
      * @param dayBasis    일수 기준(근무일·달력일)

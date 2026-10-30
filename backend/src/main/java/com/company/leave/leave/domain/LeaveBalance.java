@@ -142,12 +142,12 @@ public class LeaveBalance extends BaseTimeEntity {
         expire(remaining());
     }
 
-    /** 남은 연차 소멸(예전 규칙의 병가·공가 승인 시. 2026-10-27 부터는 소멸시키지 않고 예전 기록·테스트만 쓴다). */
+    /** 남은 연차 소멸(예전 규칙의 병가 등 연차 소진 후 쓰는 종류 승인 시. 2026-10-27 부터는 소멸시키지 않고 예전 기록·테스트만 쓴다). */
     public void forfeit(BigDecimal days) {
         this.expired = this.expired.add(days);
     }
 
-    /** 소멸 되돌림(소멸을 일으킨 병가·공가가 취소될 때). */
+    /** 소멸 되돌림(소멸을 일으킨 병가 등이 취소될 때). */
     public void restoreForfeit(BigDecimal days) {
         this.expired = this.expired.subtract(days);
         if (this.expired.signum() < 0) {

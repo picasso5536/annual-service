@@ -2,6 +2,7 @@ package com.company.leave.audit;
 
 import com.company.leave.audit.domain.AuditLog;
 import com.company.leave.common.search.SearchKeywords;
+import com.company.leave.employee.repository.EmployeeText;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -12,12 +13,16 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
  * 이벤트 로그 검색 조건. 검색 단어마다 표의 어느 칸이든 맞으면 되고, 단어끼리는 모두 만족해야 한다.
  * <ul>
- *   <li>사용자(이름·이메일), 상세, 대상 ID: 부분 일치</li>
+ *   <li>사용자: 이름·이메일이 맞는 직원이 처리한 기록(actor_id), 그리고 그 직원 계정에 대한 로그인 실패·차단 기록
+ *       (대상 ID = 직원 ID). 처리자 이름은 암호문이라(V33·V34) 자바에서 직원을 고른다.
+ *       직원이 아닌 기록(없는 아이디로 로그인 실패 등)은 이름으로 찾지 못한다</li>
+ *   <li>대상 ID: 부분 일치. 상세는 암호문이라 찾지 않는다(2026-10-29 추가 결정 2)</li>
  *   <li>동작·대상: 코드 또는 한글 표시 이름(예: "로그인" → LOGIN, "휴가" → leave-requests·leave-types)</li>
  *   <li>결과: "성공" / "실패"</li>
  *   <li>날짜: 2026-10-01, 2026.10.01, 2026-10 (한국 시간 기준 그날·그달)</li>
@@ -31,22 +36,32 @@ final class AuditLogSearch {
     private AuditLogSearch() {
     }
 
-    static Specification<AuditLog> of(String keyword) {
+    /** @param employees 사용자 조건용 전체 직원 이름·이메일(검색어가 없으면 빈 목록이어도 된다) */
+    static Specification<AuditLog> of(String keyword, List<EmployeeText> employees) {
         List<String> tokens = SearchKeywords.tokens(keyword);
         return (root, query, cb) -> {
             List<Predicate> all = new ArrayList<>();
             for (String token : tokens) {
-                all.add(cb.or(anyColumn(root, cb, token).toArray(Predicate[]::new)));
+                all.add(cb.or(anyColumn(root, cb, employees, token).toArray(Predicate[]::new)));
             }
             return cb.and(all.toArray(Predicate[]::new));
         };
     }
 
-    private static List<Predicate> anyColumn(Root<AuditLog> root, CriteriaBuilder cb, String token) {
+    private static List<Predicate> anyColumn(Root<AuditLog> root, CriteriaBuilder cb, List<EmployeeText> employees,
+                                             String token) {
         String like = SearchKeywords.likePattern(token);
         List<Predicate> or = new ArrayList<>();
-        for (String column : List.of("actorName", "action", "entityType", "entityId", "detail")) {
+        for (String column : List.of("action", "entityType", "entityId")) {
             or.add(cb.like(cb.lower(root.get(column)), like, '\\'));
+        }
+        Set<Long> actors = employees.stream().filter(e -> e.nameOrEmailContains(token)).map(EmployeeText::id)
+                .collect(Collectors.toSet());
+        if (!actors.isEmpty()) {
+            or.add(root.get("actorId").in(actors));
+            // 로그인 실패·차단: 누가 입력했는지 몰라 처리자(actor_id)는 비우고, 시도한 계정을 대상 ID 로 남긴다(AuthService)
+            or.add(cb.and(cb.equal(root.get("action"), "LOGIN"), cb.equal(root.get("entityType"), "auth"),
+                    root.get("entityId").in(actors.stream().map(String::valueOf).toList())));
         }
         String id = token.startsWith("#") ? token.substring(1) : null;
         if (id != null && !id.isEmpty()) {

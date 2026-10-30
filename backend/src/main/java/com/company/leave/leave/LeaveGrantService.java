@@ -179,7 +179,8 @@ public class LeaveGrantService {
                 perEmployee.executeWithoutResult(status -> grant(employee, yearOf.applyAsInt(employee), policy));
                 count++;
             } catch (RuntimeException ex) {
-                log.error("연차 부여 실패: 직원 {}({})", employee.getName(), employee.getId(), ex);
+                // 서버 로그에는 이름을 쓰지 않는다(2026-10-29 추가 결정 1). 이름은 화면의 실행 기록(failed)에 남는다
+                log.error("연차 부여 실패: 직원 ID {}", employee.getId(), ex);
                 failed.add(employee.getName());
             }
         }

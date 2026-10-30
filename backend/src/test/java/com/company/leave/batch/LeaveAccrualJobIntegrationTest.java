@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.LeaveGrantService;
@@ -27,7 +28,6 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -98,7 +99,7 @@ class LeaveAccrualJobIntegrationTest {
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
         annualTypeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
                 + "annual_deduction_mode) VALUES ('ANNUAL_IT', '연차', 1, true, 'DEDUCT') RETURNING id", Long.class);
@@ -396,9 +397,11 @@ class LeaveAccrualJobIntegrationTest {
 
     // 입사일을 정한 일반 직원(EMPLOYEE) 추가
     private static long 직원(String email, String status, LocalDate hireDate) {
-        // 권한 줄(employee_department_roles)이 없으면 사원이다(V20)
-        return jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date, status) "
-                + "VALUES (?, 'h', ?, ?, ?) RETURNING id", Long.class, email, email, hireDate, status);
+        // 권한 줄(role_assignments)이 없으면 사원이다(V20). 이메일·이름은 암호문, email_hash 는 지문(V34)
+        Map<String, String> sealed = TestCrypto.employee(email, email);
+        return jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date, status) "
+                + "VALUES (?, ?, 'h', ?, ?, ?) RETURNING id", Long.class,
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date(hireDate.toString()), status);
     }
 
     // 그 기간에 부여·승인된 사용 일수를 넣은 잔액 행(이월·소멸은 0)
@@ -439,6 +442,7 @@ class LeaveAccrualJobIntegrationTest {
     @Configuration
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {LeaveBalanceRepository.class, EmployeeRepository.class})
+    @Import(TestCrypto.Beans.class)
     @EnableJpaAuditing
     static class Config {
 
@@ -453,6 +457,7 @@ class LeaveAccrualJobIntegrationTest {
             emf.setDataSource(dataSource);
             emf.setPackagesToScan("com.company.leave");
             emf.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+            TestCrypto.useSpringBeans(emf);
             return emf;
         }
 

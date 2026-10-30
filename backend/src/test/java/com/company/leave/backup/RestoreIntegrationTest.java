@@ -10,6 +10,7 @@ import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
 import com.company.leave.backup.BackupService.DbTarget;
 import com.company.leave.backup.RestoreService.Source;
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import java.nio.file.Files;
@@ -91,8 +92,8 @@ class RestoreIntegrationTest {
         jdbc.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
         jdbc.execute("DROP ROLE IF EXISTS restore_probe");
         // 백업은 V8 시절에 만든다(복원한 뒤 지금 버전(코드의 마지막 마이그레이션)까지 다시 올라가는지 보려고)
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("8").load().migrate();
-        flyway = Flyway.configure().dataSource(ds).locations("classpath:db/migration").load();
+        TestCrypto.flyway(ds).target("8").load().migrate();
+        flyway = TestCrypto.flyway(ds).load();
         FlywayDbVersion version = new FlywayDbVersion(flyway);
         maintenance = new MaintenanceMode();
         backups = new BackupService(new BackupProperties(dir.toString(), bin), new BackupProcessRunner(),
@@ -153,7 +154,7 @@ class RestoreIntegrationTest {
     @Test
     void V10_은_저장된_월간_보관_개수를_보관_기간으로_옮기고_예전_칸을_지운다() {
         // given: V9 구조에서 월간 보관 개수를 12로 저장
-        Flyway.configure().dataSource(jdbc.getDataSource()).locations("classpath:db/migration").target("9").load().migrate();
+        TestCrypto.flyway(jdbc.getDataSource()).target("9").load().migrate();
         jdbc.update("UPDATE backup_settings SET keep_monthly = 12");
 
         // when: 최신까지 마이그레이션

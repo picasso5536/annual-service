@@ -7,14 +7,15 @@ import static org.mockito.Mockito.when;
 
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.SessionTerminator;
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.repository.EmployeeRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -66,10 +67,12 @@ class PasswordResetRequestIntegrationTest {
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
-        Long id = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date) "
-                + "VALUES (?, 'x', '직원', DATE '2024-01-02') RETURNING id", Long.class, EMAIL);
+        Map<String, String> sealed = TestCrypto.employee(EMAIL, "직원");
+        Long id = jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
+                + "VALUES (?, ?, 'x', ?, ?) RETURNING id", Long.class,
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), TestCrypto.date("2024-01-02"));
         Employee employee = Employee.builder().email(EMAIL).passwordHash("x").name("직원")
                 .hireDate(LocalDate.of(2024, 1, 2)).build();
         ReflectionTestUtils.setField(employee, "id", id);

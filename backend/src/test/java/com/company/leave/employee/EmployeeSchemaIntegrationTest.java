@@ -2,6 +2,7 @@ package com.company.leave.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Role;
@@ -11,8 +12,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy;
+import org.hibernate.cfg.AvailableSettings;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +53,7 @@ class EmployeeSchemaIntegrationTest {
     @BeforeAll
     static void setUp() {
         DriverManagerDataSource ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
         factory = entityManagerFactory(ds);
         emf = factory.getObject();
@@ -118,7 +119,8 @@ class EmployeeSchemaIntegrationTest {
                 "hibernate.hbm2ddl.auto", "validate",
                 "hibernate.physical_naming_strategy", CamelCaseToUnderscoresNamingStrategy.class.getName(),
                 "hibernate.implicit_naming_strategy", SpringImplicitNamingStrategy.class.getName(),
-                "hibernate.jdbc.time_zone", "Asia/Seoul"));
+                "hibernate.jdbc.time_zone", "Asia/Seoul",
+                AvailableSettings.BEAN_CONTAINER, TestCrypto.beanContainer()));
         bean.afterPropertiesSet();
         return bean;
     }

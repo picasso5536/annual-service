@@ -2,7 +2,7 @@
 
 장 번호는 전체 문서에서 이어진다. 목차와 쓰는 규칙은 [developer-guide.md](../developer-guide.md).
 
-마지막 정리: 2026-10-29
+마지막 정리: 2026-10-30
 
 ## 11. 휴가 결재와 동시 처리
 
@@ -147,7 +147,7 @@
 - 날짜 판단(지난 결재 대기 자동 취소, 시작한 휴가의 취소 요청 남김)은 `LocalDate.now()` 를 쓴다. 기간 계산의 `Clock` 과 다르다(11-2장 한계).
 - 예전 본인 설정 열(`employees.self_auto_approve_*`)은 엔티티에서 뺐지만 지우지 않았다(15장).
 
-결정 기록: `docs/decisions/2026-10-20-auto-approval-and-mail-cc.md`. 관련 코드: `LeaveRequestService`(`autoApprovalOf`), `team/TeamService`, `employee/DepartmentLeadSync`, `leave/OwnApprovalStartup`, `features/team/`
+결정 기록: `docs/decisions/2026-10-20-auto-approval-and-mail-cc.md`. 관련 코드: `LeaveRequestService`(`autoApprovalOf`), `department/team/TeamService`, `employee/DepartmentLeadSync`, `leave/OwnApprovalStartup`, `features/team/`
 
 변경 이력:
 - 2026-10-20: 자동 승인을 만들었다(V17). 처음에는 "내 연차 자동 승인" 본인 설정(`employees.self_auto_approve_*`)이 있었으나 같은 날 없앴다.
@@ -313,7 +313,7 @@
 - **값**: `LeadScope(leadId, departmentIds, superiorIds)`, `covers(employee)` = 위 사람이 아니고 `belongsToAny(departmentIds)`, `filter(ids)` = 위 사람 제거. 맡은 부서가 없으면 빈 범위(아무도 안 맡음).
 - 테스트: `LeadScopeTest`, `LeaveRequestServiceLeadScopeTest`(승인·반려·취소 결재·잔액·결재함·종류 가림·정상 줄기), `TeamServiceTest`, `EmployeeServiceLeadScopeTest`, `ReportScopeServiceTest`
 
-관련 코드: `employee/LeadScope`, `leave/LeaveRequestService`(`leadScope`), `leave/LeaveRequestSearch`, `team/TeamService`, `employee/EmployeeService`(`currentScope`), `employee/repository/EmployeeRepositoryImpl`, `report/ReportScopeService`
+관련 코드: `employee/LeadScope`, `leave/LeaveRequestService`(`leadScope`), `leave/LeaveRequestSearch`, `department/team/TeamService`, `employee/EmployeeService`(`currentScope`), `employee/repository/EmployeeRepositoryImpl`, `report/ReportScopeService`
 
 ## 11-11. 최상위 부서 팀장 공석 자동 승인
 
@@ -333,7 +333,7 @@
 - 최상위 팀장이 **휴직**이면 공석으로 본다. 휴직 전에 그 팀장이 켜 둔 MLsoft 스위치가 있으면 그대로 하위 팀장 본인 휴가에도 적용되고, 인사관리자 화면에 공석 줄로 보인다. 휴직은 팀장 교체가 아니라 스위치가 꺼지지 않는다.
 - 결재자가 없는 승인이라 휴가 목록의 처리자 칸은 "-" 다(상세 창만 "없음 (자동 승인)").
 
-관련 코드: `leave/LeaveRequestService`(`autoApprovalOf`, `leadVacant`, `vacantTopDepartments`), `leave/LeaveMessenger`, `team/TeamService`, `team/TeamDtos`, `features/team/TeamSettingsTab.tsx`, `features/leave/LeaveDetailDialog.tsx`
+관련 코드: `leave/LeaveRequestService`(`autoApprovalOf`, `leadVacant`, `vacantTopDepartments`), `leave/LeaveMessenger`, `department/team/TeamService`, `department/team/TeamDtos`, `features/team/TeamSettingsTab.tsx`, `features/leave/LeaveDetailDialog.tsx`
 
 ## 20. 반차·시간차 시각
 

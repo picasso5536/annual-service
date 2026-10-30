@@ -63,7 +63,7 @@ $TestHash = '$2a$10$QEKgCyX0DtaISNPCePtV8epv0lo68xTAxKV1NPB4R7l8.5mHVeX/u'
 
 Write-Host "===== 1. 관리자 ====="
 # 운영 설정이라 admin 은 첫 로그인 때 비밀번호 변경을 강제한다. 테스트 데이터를 넣으려고 테스트 비밀번호로 바꿔 둔다
-Sql "UPDATE employees SET password_hash='$TestHash', password_change_required=false WHERE email='admin'" | Out-Null
+Sql "UPDATE employees SET password_hash='$TestHash', password_change_required=false WHERE system_account = true" | Out-Null
 $admin = Login "admin"
 if ($admin -eq $null) { exit 1 }
 Step "admin 로그인" $true
@@ -112,7 +112,7 @@ foreach ($p in $people) {
   Step "직원 $($p.name) ($($p.role))" $r.ok $r.error
 }
 # 테스트 계정은 메일의 임시 비밀번호 대신 공통 비밀번호로(변경 강제 없음)
-Sql "UPDATE employees SET password_hash='$TestHash', password_change_required=false WHERE email LIKE '%@example.com'" | Out-Null
+Sql "UPDATE employees SET password_hash='$TestHash', password_change_required=false WHERE system_account = false" | Out-Null
 
 Write-Host "===== 4. 휴가 신청(결재함·캘린더용) ====="
 # 오늘 + 7일 뒤부터 주말·공휴일을 뺀 근무일

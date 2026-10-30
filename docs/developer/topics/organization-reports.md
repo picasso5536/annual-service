@@ -2,7 +2,7 @@
 
 장 번호는 전체 문서에서 이어진다. 목차와 쓰는 규칙은 [developer-guide.md](../developer-guide.md).
 
-마지막 정리: 2026-10-28
+마지막 정리: 2026-10-30
 
 ## 17. 부서 이동 (부서 구조 잠금)
 
@@ -49,7 +49,7 @@
   - DB 없는 단위 테스트용 3인자 생성자는 잠그지 않는다(스프링은 `DepartmentRepository` 를 받는 생성자를 쓴다).
 - 테스트: `TeamSettingsConcurrentLeadChangeTest`(잠금 → 확인 순서, id 순 잠금, 잠금을 기다리는 사이 팀장이 바뀐 경우 403·자동 승인 꺼진 그대로, `@DynamicUpdate` 표시), `DepartmentLeadSyncLockTest`(바뀔 부서를 맨 앞에서 id 순으로 한 번에 잠금, 메모리는 꺼짐·DB 는 켜짐이면 DB 에서 끄고 해제 기록, 둘 다 꺼짐이면 쓰지 않음, 퇴사도 같음), `TeamServiceTest`, `DepartmentLeadSyncTest`. 실제 행 잠금의 기다림은 DB 가 하므로 실제 PostgreSQL 테스트는 없다(Docker 테스트를 돌리지 않는 PC).
 
-관련 코드: `department/domain/Department`, `department/repository/DepartmentRepository`(`lockAllById`·`isAutoApprovalOn`·`turnOffAutoApproval`), `team/TeamService.apply`, `employee/DepartmentLeadSync`, 자동 승인 규칙은 11-3장
+관련 코드: `department/domain/Department`, `department/repository/DepartmentRepository`(`lockAllById`·`isAutoApprovalOn`·`turnOffAutoApproval`), `department/team/TeamService.apply`, `employee/DepartmentLeadSync`, 자동 승인 규칙은 11-3장
 
 ## 21. 리포트 범위 (팀장은 맡은 팀)
 

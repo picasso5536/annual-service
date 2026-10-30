@@ -40,7 +40,7 @@ import { HalfDayPartSelect } from "./LeaveRequestForm";
 export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
   spans: DateSpan[];
   onDone: () => void;
-  /** 경조사 규정을 처음 고를 때 시작일부터 규정 일수만큼 자동으로 고른 근무일(신청 창과 같음) */
+  /** 경조사·공가 규정을 처음 고를 때 시작일부터 규정 일수만큼 자동으로 고른 근무일(신청 창과 같음) */
   onAutoDates?: (dates: string[], spans: DateSpan[]) => void;
 }) {
   const start = spans[0]?.startDate ?? "";
@@ -121,7 +121,7 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
       onDone();
     },
     onError: async (e) => {
-      // 경조사 규정의 연간 사용 횟수(예: 생일 반차 연 1회)를 넘거나 잔여 연차가 모자라면(당겨쓰기 상한 초과·당겨쓰기 꺼짐 포함)
+      // 경조사·공가 규정의 연간 사용 횟수(예: 생일 반차 연 1회)를 넘거나 잔여 연차가 모자라면(당겨쓰기 상한 초과·당겨쓰기 꺼짐 포함)
       // 막지 않고 경고를 확인받아 다시 보낸다.
       // 어느 쪽인지(둘 다일 수도)는 서버 안내 문장에 들어 있다
       if (extractErrorCode(e) === "LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED") {

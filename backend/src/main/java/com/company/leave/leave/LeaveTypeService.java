@@ -123,7 +123,7 @@ public class LeaveTypeService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.LEAVE_TYPE_NOT_FOUND));
     }
 
-    /** 이 종류에 연결된 경조사 규정(신청 때 선택). */
+    /** 이 종류에 연결된 경조사·공가 규정(신청 때 선택). */
     @Transactional(readOnly = true)
     public List<SpecialLeaveRule> specialRulesOf(LeaveType type) {
         return specialRuleRepository.findByLeaveTypeCodeOrderBySortOrderAscIdAsc(type.getCode());

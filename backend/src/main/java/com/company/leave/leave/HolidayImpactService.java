@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *   <li>현재 holidays 기준으로 처음부터 다시 계산해 덮어쓴다 → 같은 동기화를 반복해도 이중 환원 없음</li>
  *   <li>기간 내 근무일이 0이 되면 자동 취소(캘린더 일정 삭제)</li>
  *   <li>승인·취소요청 건만 잔액 환원(대기 건은 아직 차감 전이라 신청 값만 갱신)</li>
- *   <li>달력일 기준 경조사 규정으로 낸 휴가는 공휴일도 일수에 들어 있어 건드리지 않는다</li>
+ *   <li>달력일 기준 경조사·공가 규정으로 낸 휴가는 공휴일도 일수에 들어 있어 건드리지 않는다</li>
  * </ul>
  * 공휴일 저장과 같은 트랜잭션에서 실행된다(HolidaySyncService).
  */
@@ -102,7 +102,7 @@ public class HolidayImpactService {
         List<String> auditDetails = new ArrayList<>();
         for (LeaveRequest request : requestRepository.findByStatusInOverlapping(TARGET_STATUSES, min, max)) {
             Map<LocalDate, String> hit = holidaysWithin(request, newHolidays);
-            // 달력일 기준 경조사 규정 휴가는 공휴일도 일수에 들어 있어 공휴일이 생겨도 일수·차감이 그대로다(자동 취소도 없음)
+            // 달력일 기준 경조사·공가 규정 휴가는 공휴일도 일수에 들어 있어 공휴일이 생겨도 일수·차감이 그대로다(자동 취소도 없음)
             if (hit.isEmpty() || request.countsCalendarDays()) {
                 continue;
             }
@@ -142,7 +142,7 @@ public class HolidayImpactService {
             if (chargedBalance) {
                 LeaveCharges.restore(balanceService, request);
             }
-            restoreForfeit(request); // 병가·공가 승인으로 소멸시켰던 연차도 되돌림
+            restoreForfeit(request); // 병가 등 승인으로 소멸시켰던 연차도 되돌림
             calendarEventRepository.deleteByLeaveRequestId(request.getId());
             request.autoCancel(AUTO_CANCEL_REASON);
             String message = period + ": " + holidayText + " 지정으로 근무일이 없어 자동 취소되었습니다. "

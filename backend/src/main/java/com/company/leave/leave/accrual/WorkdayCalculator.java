@@ -35,7 +35,7 @@ public class WorkdayCalculator {
     }
 
     /**
-     * 단위를 직접 주는 계산. 신청 건의 실제 단위가 종류와 다를 때(종일 종류를 반차로 신청한 0.5일 경조사 규정) 쓴다.
+     * 단위를 직접 주는 계산. 신청 건의 실제 단위가 종류와 다를 때(종일 종류를 반차로 신청한 0.5일 경조사·공가 규정) 쓴다.
      *
      * @see com.company.leave.leave.domain.LeaveRequest#getPortion()
      */
@@ -56,7 +56,7 @@ public class WorkdayCalculator {
         };
     }
 
-    /** 기간의 달력일 수(주말·공휴일 포함, 양 끝 포함). 달력일 기준 경조사 규정의 일수. */
+    /** 기간의 달력일 수(주말·공휴일 포함, 양 끝 포함). 달력일 기준 경조사·공가 규정의 일수. */
     public int countCalendarDays(LocalDate start, LocalDate end) {
         return (int) ChronoUnit.DAYS.between(start, end) + 1;
     }
