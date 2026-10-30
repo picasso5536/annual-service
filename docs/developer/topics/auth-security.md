@@ -201,7 +201,7 @@
 
 ## 5-1. 개인정보 칸 암호화
 
-> 상태: **구현**(2026-10-30, V33·V34, 입사일·퇴사일은 V35). V33·V34 는 실제 DB(Testcontainers) 확인까지 마쳤다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
+> 상태: **구현**(2026-10-30, V33·V34, 입사일·퇴사일은 V35). V33~V35 모두 실제 DB(Testcontainers) 확인까지 마쳤다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
 
 **개인정보 칸 암호화 = 백엔드가 AES-256-GCM 으로 암호화한 값을 DB에 저장하고, 읽을 때 복호화하는 방식이다.** DB 자체 암호화 기능(TDE, pgcrypto)은 쓰지 않는다. DB 에는 암호문만 들어가므로 DB 계정으로 SELECT 하거나 덤프를 빼 가도 개인정보 칸은 읽을 수 없다. 화면·메일·엑셀에는 앱이 복호화한 평문이 나간다.
 
@@ -286,13 +286,13 @@ Spring Data 가 이름으로 만들어 주는 질의(`findByEmail` 등)는 암�
 - 마이그레이션 `V33__personal_data_encryption_columns.sql`, 자바 `PersonalDataEncryptionMigration`(V34)·`EmployeeDateEncryptionMigration`(V35)
 - 키 파일: `testenv/setup.ps1`·`testenv/docker-compose.yml`, `install.sh`·`secrets-encrypt.sh`·`secrets-decrypt.sh`·`docker-compose.prod.yml`
 
-검증: 단위 테스트 `DataKeysTest`, `FieldCipherTest`, `BlindIndexTest`, `EncryptedStringConverterTest`, `EncryptedLocalDateConverterTest`, `SessionEncryptionConfigTest`, `PersonalDataEncryptionMigrationStepsTest`, `EmployeeDateEncryptionMigrationStepsTest`, `EmployeeEmailHashListenerTest`, `AuditLogSearchActorTest`, `LeaveRequestSearchNameTest`. 실제 PostgreSQL(Testcontainers): `PersonalDataEncryptionMigrationIntegrationTest`(V32 평문 → V34 암호문·지문·유일 제약·세션 삭제, 대소문자만 다른 이메일이면 V34 가 멈추고 평문 그대로, V34 → V35 입사일·퇴사일 TEXT·암호문), `EmployeeEncryptedLookupIntegrationTest`(로그인 찾기·입사일 암호문, 이메일 변경 시 지문 갱신, 유일 제약, 검색·이름순 페이지), `AuditLogIntegrationTest`(사용자 이름 검색). 2026-10-30 모두 통과(V35 부분은 아래 변경 이력 참고). 실제 DB 테스트는 `TestCrypto`(테스트 키, `flyway(ds)` = SQL + V34·V35, `useSpringBeans(emf)` = 변환기·리스너 생성자 주입, `employee(...)` = SQL 로 넣을 암호문·지문, `date(...)` = SQL 로 넣을 암호문 입사일)를 쓴다. 맨 Flyway 로 올리면 V34·V35 가 빠져 email_hash 가 비고 평문이 남는다.
+검증: 단위 테스트 `DataKeysTest`, `FieldCipherTest`, `BlindIndexTest`, `EncryptedStringConverterTest`, `EncryptedLocalDateConverterTest`, `SessionEncryptionConfigTest`, `PersonalDataEncryptionMigrationStepsTest`, `EmployeeDateEncryptionMigrationStepsTest`, `EmployeeEmailHashListenerTest`, `AuditLogSearchActorTest`, `LeaveRequestSearchNameTest`. 실제 PostgreSQL(Testcontainers): `PersonalDataEncryptionMigrationIntegrationTest`(V32 평문 → V34 암호문·지문·유일 제약·세션 삭제, 대소문자만 다른 이메일이면 V34 가 멈추고 평문 그대로, V34 → V35 입사일·퇴사일 TEXT·암호문), `EmployeeEncryptedLookupIntegrationTest`(로그인 찾기·입사일 암호문, 이메일 변경 시 지문 갱신, 유일 제약, 검색·이름순 페이지), `AuditLogIntegrationTest`(사용자 이름 검색). 2026-10-30 모두 통과(V35 포함, Docker 테스트 15개 클래스 51개). 실제 DB 테스트는 `TestCrypto`(테스트 키, `flyway(ds)` = SQL + V34·V35, `useSpringBeans(emf)` = 변환기·리스너 생성자 주입, `employee(...)` = SQL 로 넣을 암호문·지문, `date(...)` = SQL 로 넣을 암호문 입사일)를 쓴다. 맨 Flyway 로 올리면 V34·V35 가 빠져 email_hash 가 비고 평문이 남는다.
 
 변경 이력:
 - 2026-10-29 설계 확정(구현 전). 처음 검토한 DB 전체 암호화 + 덤프 파일 암호화는 하지 않기로 했다. 기본 PostgreSQL 에 TDE 가 없고, DB 전체 암호화는 SELECT 하면 평문이라 물리적 유출만 막기 때문이다.
 - 2026-10-30 1단계: 암호화 부품과 변환기(엔티티에는 아직 안 붙임).
 - 2026-10-30 2단계: 16칸에 변환기, V33·V34, 지문 로그인, 검색 변경(휴가 사유·이벤트 로그 상세 검색 없앰), 세션 암호화, 환경별 키 파일, 서버 로그의 개인정보 제거. 처음 설계의 "화면에서 직원을 골라 처리자 찾기"와 "도메인 목록 기억"은 검색창·매번 계산으로 단순하게 했다.
-- 2026-10-30 3단계: 입사일·퇴사일 암호화(V35, 사용자 결정). 경조사 규정 이름 사본은 같은 줄의 규정 번호로 알 수 있어 그대로 두기로 재검토했다. 단위 테스트 통과, V35 실제 DB 테스트는 Docker 허락 뒤 돌린다.
+- 2026-10-30 3단계: 입사일·퇴사일 암호화(V35, 사용자 결정). 경조사 규정 이름 사본은 같은 줄의 규정 번호로 알 수 있어 그대로 두기로 재검토했다. 단위 테스트와 실제 DB 테스트(15개 클래스) 모두 통과.
 
 ## 14. 라이선스
 
