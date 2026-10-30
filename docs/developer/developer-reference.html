@@ -355,6 +355,7 @@
       <li><a href="#s6-9">6.9 암호 기법 사용 요약</a></li>
       <li><a href="#s6-10">6.10 이벤트(감사) 로그</a></li>
       <li><a href="#s6-11">6.11 이벤트 로그에 남는 사건 목록</a></li>
+      <li><a href="#s6-12">6.12 개인정보 칸 암호화</a></li>
     </ol>
   </li>
   <li><a href="#s7"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3.3-5.5 6.5-5.5s5.8 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/></svg><span class="lbl">7. 권한 모델과 역할별 범위</span></a>
@@ -378,7 +379,7 @@
       <li><a href="#s8-10">8.10 취소</a></li>
       <li><a href="#s8-11">8.11 인사 직접 등록(register, HR)</a></li>
       <li><a href="#s8-12">8.12 금지 기간</a></li>
-      <li><a href="#s8-13">8.13 경조사 규칙</a></li>
+      <li><a href="#s8-13">8.13 경조사·공가 규정</a></li>
       <li><a href="#s8-14">8.14 공휴일</a></li>
       <li><a href="#s8-15">8.15 일반 포상휴가</a></li>
       <li><a href="#s8-16">8.16 연차 사용 촉진</a></li>
@@ -443,7 +444,7 @@
 <div class="card-head" data-deco><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></svg><span>문서 개요</span></div>
 <table class="meta">
   <tr><td>문서 목적</td><td>본 시스템을 처음 접하는 개발자가 코드만으로 운영·유지보수·기능 추가를 수행할 수 있도록 구조, 규칙, 절차를 기록한다.</td></tr>
-  <tr><td>작성 근거</td><td>2026년 10월 30일 기준 소스 코드, 설정 파일(application*.yml), 데이터베이스 마이그레이션(V1~V32), 빌드 스크립트, 컨테이너 구성 파일, 설치 스크립트. 기존 문서는 참조하지 않았다.</td></tr>
+  <tr><td>작성 근거</td><td>2026년 10월 30일 기준 소스 코드, 설정 파일(application*.yml), 데이터베이스 마이그레이션(V1~V36), 빌드 스크립트, 컨테이너 구성 파일, 설치 스크립트. 기존 문서는 참조하지 않았다.</td></tr>
   <tr><td>대상 독자</td><td>본 시스템을 인수하여 유지보수, 수정, 기능 추가, 배포를 담당하는 개발자</td></tr>
   <tr><td>시스템 명칭</td><td>연차관리 시스템 (Spring Boot 애플리케이션 이름 <code>annual-leave</code>, 버전 0.1.0)</td></tr>
   <tr><td>표기 규칙</td><td>자바 패키지 경로는 <code>backend/src/main/java/com/company/leave/</code> 이하를 기준으로 표기한다. 프런트엔드 경로는 <code>frontend/src/</code> 이하를 기준으로 표기한다. 역할 표기는 HR = <code>HR_ADMIN</code> 또는 <code>SYSTEM_ADMIN</code>, LEAD+ = <code>TEAM_LEAD</code> 이상, SYS = <code>SYSTEM_ADMIN</code> 전용, 인증 = 로그인한 모든 사용자, 공개 = 로그인 불필요를 뜻한다.</td></tr>
@@ -461,11 +462,11 @@
   <li>입사일 또는 회계연도 기준의 연차 부여 계산, 잔여 산정, 기간 종료 시 소멸, 당겨쓰기(마이너스) 상환</li>
   <li>부서 트리, 부서별 팀장, 역할(시스템관리자·인사관리자·팀장·사원) 관리</li>
   <li>일반 포상휴가 항목·신청·승인·부여·회수</li>
-  <li>연차 사용 금지 기간, 경조사 규칙, 근속 포상 규칙, 직급 관리</li>
+  <li>연차 사용 금지 기간, 경조사·공가 규정, 근속 포상 규칙, 직급 관리</li>
   <li>공휴일 자동 동기화(공공데이터포털 특일 정보 API), 캘린더 일정</li>
   <li>연차 사용 촉진 안내(수동·자동), 메일 발송, 앱 내 알림, SSE 기반 실시간 화면 갱신</li>
   <li>연차 사용현황 엑셀 리포트, 사용자 엑셀 가져오기·내보내기</li>
-  <li>이벤트(감사) 로그, 데이터베이스 백업·복원, 라이선스 검증</li>
+  <li>이벤트(감사) 로그, 개인정보 칸 암호화(AES-256-GCM), 데이터베이스 백업·복원, 라이선스 검증</li>
 </ul>
 
 </section>
@@ -476,7 +477,7 @@
   <tr><td rowspan="9">백엔드</td><td>Java</td><td>21 (Gradle 툴체인, foojay-resolver 로 자동 내려받기)</td></tr>
   <tr><td>Spring Boot</td><td>4.1.1 (webmvc, security, data-jpa, validation, mail, actuator, aspectj, flyway, session-jdbc 스타터)</td></tr>
   <tr><td>데이터베이스</td><td>PostgreSQL 16 (컨테이너 이미지 <code>postgres:16-alpine</code>)</td></tr>
-  <tr><td>마이그레이션</td><td>Flyway (<code>resources/db/migration</code>, V1~V32)</td></tr>
+  <tr><td>마이그레이션</td><td>Flyway (<code>resources/db/migration</code>, V1~V36. V34·V35 는 자바 마이그레이션)</td></tr>
   <tr><td>세션 저장</td><td>Spring Session JDBC (<code>spring_session</code> 테이블)</td></tr>
   <tr><td>쿼리</td><td>Spring Data JPA, QueryDSL 7.7 (OpenFeign 포크, <code>io.github.openfeign.querydsl</code>), JdbcTemplate 일부</td></tr>
   <tr><td>기타 라이브러리</td><td>MapStruct 1.6.3, Lombok, Apache POI 5.4.0(엑셀), springdoc-openapi 3.1.1(Swagger, 운영에서는 비활성)</td></tr>
@@ -521,10 +522,10 @@
   <tr><td><code>config</code></td><td>보안 설정·초기 데이터</td><td><code>SecurityConfig</code> filterChain · passwordEncoder</td></tr>
   <tr><td><code>employee</code></td><td>직원·역할 매핑·팀장 동기화</td><td><code>EmployeeService</code> create · update · resign · reactivate · assignDepartmentLead<br><code>Employee</code> getRole · isTeamLead · belongsToAny</td></tr>
   <tr><td><code>department</code></td><td>부서 트리</td><td><code>DepartmentService</code> create · update · move · delete</td></tr>
-  <tr><td><code>team</code></td><td>팀 자동 승인 설정</td><td><code>TeamService</code> save</td></tr>
+  <tr><td><code>department.team</code></td><td>팀 자동 승인 설정·구성원 조회(부서 패키지 하위)</td><td><code>TeamService</code> save</td></tr>
   <tr><td><code>leave</code></td><td>휴가 신청·결재·잔여(핵심). 하위 <code>accrual</code> 은 부여 계산</td><td><code>LeaveRequestService</code> create · register · eligibility · plan · approve · reject · cancel<br><code>LeaveGrantService</code> grantAll · grantForEmployee<br><code>LeaveCharges</code> charge · restore<br><code>LeaveBalance</code> remaining · expireRemaining<br><code>accrual.LeaveAccrualCalculator</code> annualEntitlement<br><code>accrual.LeavePeriodCalculator</code> period · nextPeriodDeduction<br><code>accrual.WorkdayCalculator</code> countWorkdays · deductionFor</td></tr>
   <tr><td><code>award</code></td><td>일반 포상휴가</td><td><code>AwardService</code> apply · approve · grant · revoke</td></tr>
-  <tr><td><code>policy</code></td><td>연차 정책·경조사 규칙·금지 기간</td><td><code>PolicyService</code> update<br><code>PolicyRulesService</code> createBlackout · blackoutImpact</td></tr>
+  <tr><td><code>policy</code></td><td>연차 정책·경조사·공가 규정·금지 기간</td><td><code>PolicyService</code> update<br><code>PolicyRulesService</code> createBlackout · blackoutImpact</td></tr>
   <tr><td><code>position</code></td><td>직급</td><td><code>PositionService</code> create · rename · reorder</td></tr>
   <tr><td><code>calendar</code></td><td>일정·공휴일</td><td><code>CalendarService</code> getEvents · create<br><code>holiday.HolidaySyncService</code> sync</td></tr>
   <tr><td><code>dashboard</code></td><td>대시보드 집계</td><td><code>DashboardService</code> personal · admin</td></tr>
@@ -537,6 +538,7 @@
   <tr><td><code>backup</code></td><td>백업·복원·점검 모드</td><td><code>BackupService</code> backup<br><code>RestoreService</code> restore<br><code>MaintenanceMode</code> runDataJob</td></tr>
   <tr><td><code>license</code></td><td>라이선스 검증</td><td><code>LicenseService</code> valid</td></tr>
   <tr><td><code>common</code></td><td>응답 형식·예외·검색·요청 유틸</td><td><code>RequestPaths</code> of<br><code>ApiResponse</code> ok · error<br><code>GlobalExceptionHandler</code> handleBusiness · handleUnexpected</td></tr>
+  <tr><td><code>common.crypto</code></td><td>개인정보 칸 암호화(6.12 절)</td><td><code>FieldCipher</code> encrypt · decrypt<br><code>BlindIndex</code> email<br><code>DataKeys</code> encryption · blindIndex</td></tr>
 </table>
 
 <h4>프런트엔드 폴더(<code>frontend/src/</code>)</h4>
@@ -608,6 +610,7 @@
 <ul>
   <li><code>bootRun</code> 태스크는 <code>--spring.profiles.active=local</code> 을 강제로 붙인다. 기동 시 Flyway 가 마이그레이션을 적용하고 초기 데이터(1.4 절, 2.6 절)를 넣는다.</li>
   <li>API 는 8080 포트, Swagger UI 는 <code>http://localhost:8080/swagger-ui</code> 에서 확인한다(local 프로필에서만 활성).</li>
+  <li>local 프로필도 개인정보 암호화 키가 필요하다. <code>backend/application-secret.yml</code> 에 <code>app.crypto.key</code> 가 없으면 기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 로 실패한다(2.5 절, 6.12 절).</li>
 </ul>
 <div class="warn"><strong>프로필 규칙.</strong> <code>application.yml</code> 의 기본 활성 프로필은 <code>prod</code> 이다. jar 를 직접 실행하면서 <code>SPRING_PROFILES_ACTIVE=local</code> 을 주지 않으면 운영 설정으로 기동하며, 이때 <code>DB_URL</code>·<code>DB_USERNAME</code> 에 기본값이 없어 기동에 실패한다. 로컬 실행은 반드시 <code>bootRun</code> 또는 <code>--spring.profiles.active=local</code> 로 한다.</div>
 
@@ -626,7 +629,7 @@ npm run dev</code></pre>
 </section>
 <section class="card">
 <h3 id="s2-5"><span class="badge">2.5</span> <span class="ttl">로컬 비밀값</span></h3>
-<p>local 프로필은 <code>./application-secret.yml</code> 또는 <code>./backend/application-secret.yml</code> 을 선택적으로 읽는다. 이 파일은 <code>.gitignore</code> 대상이며 공휴일 API 키(<code>app.holiday-api.service-key</code>)와 SMTP 계정(<code>spring.mail.username</code>, <code>spring.mail.password</code>)을 넣는다. 파일이 없어도 기동되며, 이 경우 공휴일 동기화는 건너뛰고 메일은 로컬 1025 포트(인증 없음)로 보낸다.</p>
+<p>local 프로필은 <code>./application-secret.yml</code> 또는 <code>./backend/application-secret.yml</code> 을 선택적으로 읽는다. 이 파일은 <code>.gitignore</code> 대상이며 개인정보 암호화 키(<code>app.crypto.key</code>, 16진수 64자리, <code>openssl rand -hex 32</code> 로 생성), 공휴일 API 키(<code>app.holiday-api.service-key</code>)와 SMTP 계정(<code>spring.mail.username</code>, <code>spring.mail.password</code>)을 넣는다. 암호화 키는 필수여서 없으면 기동되지 않는다. 나머지 두 값이 없어도 기동되며, 이 경우 공휴일 동기화는 건너뛰고 메일은 로컬 1025 포트(인증 없음)로 보낸다. 로컬 DB 에 이미 암호화된 데이터가 있으면 그때 쓴 키를 그대로 둔다. 키를 바꾸면 기존 값을 풀 수 없다.</p>
 
 </section>
 <section class="card">
@@ -637,7 +640,7 @@ npm run dev</code></pre>
   <tr><td>관리자 초기 비밀번호</td><td><code>app.admin.initial-password</code> 가 있으면 그 값(local 프로필은 <code>admin1234!</code>), 없으면(운영) <code>admin1234!</code> 로 생성하되 첫 로그인 시 비밀번호 변경을 강제한다.</td><td>같은 클래스</td></tr>
   <tr><td>연차 정책</td><td>활성 정책 행이 없으면 기본값(8.2 절)으로 생성</td><td><code>config/init/LeaveDataInitializer</code>, <code>PolicyService.getActivePolicy</code></td></tr>
   <tr><td>휴가 종류</td><td>테이블이 비어 있을 때만 연차·오전 반차·오후 반차·시간차·경조사 휴가·병가·공가 7종 생성(8.4 절)</td><td>같은 클래스</td></tr>
-  <tr><td>경조사 규칙</td><td>테이블이 비어 있을 때 6건 생성(8.12 절)</td><td>같은 클래스</td></tr>
+  <tr><td>경조사·공가 규정</td><td>테이블이 비어 있을 때 6건 생성(8.12 절)</td><td>같은 클래스</td></tr>
   <tr><td>공휴일</td><td>테이블이 비어 있고 API 키가 없을 때 2026년 공휴일 19일을 하드코딩 값으로 생성. 키가 있으면 기동 시 API 로 올해·내년을 동기화</td><td>같은 클래스, <code>calendar/holiday/HolidayStartupSync</code></td></tr>
 </table>
 <div class="warn">운영 서버 첫 기동 후에는 반드시 <code>admin</code> 으로 로그인하여 비밀번호를 변경해야 한다. 변경 전까지 로그인·내 정보·비밀번호 변경·로그아웃 외의 모든 API 는 403 <code>PASSWORD_CHANGE_REQUIRED</code> 로 거부된다.</div>
@@ -735,6 +738,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><td>DB 비밀번호</td><td><code>secrets/db_password</code></td><td><code>/run/secrets/db_password</code></td><td><code>spring.datasource.password</code> = <code>${db_password}</code></td><td>필수(postgres 컨테이너도 <code>POSTGRES_PASSWORD_FILE</code> 로 같은 파일 사용)</td></tr>
   <tr><td>SMTP 비밀번호</td><td><code>secrets/mail_password</code></td><td><code>/run/secrets/mail_password</code></td><td><code>spring.mail.password</code></td><td>파일은 있어야 함(빈 파일 가능)</td></tr>
   <tr><td>공휴일 API 키</td><td><code>secrets/holiday_api_key</code></td><td><code>/run/secrets/holiday_api_key</code></td><td><code>app.holiday-api.service-key</code>(없으면 <code>HOLIDAY_API_KEY</code>, 그것도 없으면 동기화 안 함)</td><td>파일은 있어야 함(빈 파일 가능)</td></tr>
+  <tr><td>개인정보 암호화 키</td><td><code>secrets/data_key</code></td><td><code>/run/secrets/data_key</code></td><td><code>app.crypto.key</code> = <code>${data_key:${DATA_KEY:}}</code></td><td>필수(없거나 16진수 64자리가 아니면 기동 실패). <code>install.sh</code> 가 없을 때만 한 번 무작위로 만들고 다시 만들지 않는다. 사본을 서버 밖에 보관하고 바꾸지 않는다(6.12 절)</td></tr>
 </table>
 <p>시크릿을 암호문으로 보관하려면 다음 스크립트를 사용한다.</p>
 <pre><code>bash secrets-encrypt.sh     # secrets/* → secrets.enc/*.enc, 마스터키 없으면 생성
@@ -744,7 +748,7 @@ AL_KEY_FILE=/경로/master.key bash secrets-encrypt.sh   # 키 위치 변경</co
   <tr><th>항목</th><th>값</th></tr>
   <tr><td>암호 알고리즘</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code> (AES-256-CBC, PBKDF2 키 유도 10만 회, 무작위 salt)</td></tr>
   <tr><td>마스터키</td><td><code>openssl rand -base64 48</code> 로 생성, 기본 위치 <code>~/.config/annual-leave/master.key</code>(디렉터리 700, 파일 600). 앱 폴더 밖에 두므로 앱 폴더를 백업·공유해도 복호화할 수 없다. 키를 잃으면 복호화가 불가능하므로 별도 보관한다.</td></tr>
-  <tr><td>동작</td><td>평문 <code>secrets/</code> 가 있으면 그 값을, 없으면 <code>db_password</code> 는 무작위 28자를 생성하여 암호화한다. <code>mail_password</code>, <code>holiday_api_key</code> 는 사용자 입력값이므로 없으면 빈 값으로 암호화한다.</td></tr>
+  <tr><td>동작</td><td>평문 <code>secrets/</code> 가 있으면 그 값을, 없으면 <code>db_password</code> 는 무작위 28자를 생성하여 암호화한다. <code>mail_password</code>, <code>holiday_api_key</code> 는 사용자 입력값이므로 없으면 빈 값으로 암호화한다. <code>data_key</code> 는 없으면 16진수 64자리를 새로 만들어 암호화하므로(<code>enc_one data_key hex</code>), 데이터가 이미 있는 서버에서는 반드시 기존 <code>secrets/data_key</code> 를 둔 채 실행한다. <code>secrets-decrypt.sh</code> 는 <code>data_key</code> 를 필수로 복원한다.</td></tr>
 </table>
 
 </section>
@@ -766,6 +770,7 @@ AL_KEY_FILE=/경로/master.key bash secrets-encrypt.sh   # 키 위치 변경</co
   <tr><td><code>MAIL_STARTTLS</code></td><td>backend</td><td>STARTTLS 사용 여부</td><td><code>true</code></td></tr>
   <tr><td><code>MAIL_FROM</code></td><td>backend</td><td>보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code></td></tr>
   <tr><td><code>BACKUP_DIR</code></td><td>backend 볼륨</td><td>호스트의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code></td></tr>
+  <tr><td><code>DATA_KEY</code></td><td>backend</td><td>개인정보 암호화 키. 시크릿 <code>data_key</code> 가 없을 때의 대체 경로이며, compose 는 시크릿 파일을 쓰므로 보통 두지 않는다(<code>.env</code> 에 적어도 backend <code>environment</code> 에 추가해야 전달됨)</td><td>없음</td></tr>
 </table>
 <p class="small">compose 가 읽지 않는 <code>SESSION_TIMEOUT</code> 등 백엔드 변수를 바꾸려면 <code>docker-compose.prod.yml</code> 의 backend <code>environment</code> 에 항목을 추가해야 한다. 전체 변수 목록은 4장을 참조한다.</p>
 
@@ -834,6 +839,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td><code>app.holiday-api.service-key</code></td><td><code>HOLIDAY_API_KEY</code>(운영은 시크릿 우선)</td><td>빈 값</td><td>비어 있으면 동기화 생략</td></tr>
   <tr><td><code>app.backup.dir</code></td><td><code>BACKUP_DIR</code></td><td><code>/backups</code></td><td>비어 있으면 기동 실패</td></tr>
   <tr><td><code>app.backup.pg-bin</code></td><td><code>BACKUP_PG_BIN</code></td><td>빈 값(PATH 사용)</td><td>pg_dump 등의 폴더</td></tr>
+  <tr><td><code>app.crypto.key</code></td><td><code>DATA_KEY</code>(운영은 시크릿 <code>data_key</code> 우선)</td><td>빈 값</td><td>개인정보 암호화 마스터 키, 16진수 64자리. 비어 있거나 형식이 다르면 기동 실패(6.12 절)</td></tr>
   <tr><td><code>app.license.key / host</code></td><td><code>LICENSE_KEY</code> / <code>LICENSE_HOST</code></td><td>빈 값</td><td>6.8 절</td></tr>
   <tr><td><code>management.endpoints.web.exposure.include</code></td><td>-</td><td><code>health,info</code></td><td></td></tr>
   <tr><td><code>springdoc.swagger-ui.path</code></td><td>-</td><td><code>/swagger-ui</code></td><td>운영 프로필에서 비활성</td></tr>
@@ -850,6 +856,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td><code>app.admin.initial-password</code></td><td><code>admin1234!</code>(관리자 비밀번호 변경 강제 해제)</td></tr>
   <tr><td><code>app.backup.dir / pg-bin</code></td><td><code>C:/annual-leave-backup</code> / <code>C:/tool/pgsql/bin</code></td></tr>
   <tr><td><code>app.license.*</code></td><td>개발용 고정 키(host=localhost)</td></tr>
+  <tr><td><code>app.crypto.key</code></td><td>local 파일에는 없다. <code>backend/application-secret.yml</code> 에 넣는다(2.5 절)</td></tr>
   <tr><td>로깅</td><td><code>com.company.leave</code> DEBUG, <code>org.hibernate.SQL</code> DEBUG, <code>show_sql: true</code></td></tr>
 </table>
 
@@ -862,6 +869,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td><code>spring.datasource.password</code></td><td><code>${db_password}</code>(Docker secret), Hikari 풀 20</td></tr>
   <tr><td><code>spring.mail.password</code></td><td><code>${mail_password:}</code></td></tr>
   <tr><td><code>app.holiday-api.service-key</code></td><td><code>${holiday_api_key:${HOLIDAY_API_KEY:}}</code></td></tr>
+  <tr><td><code>app.crypto.key</code></td><td><code>${data_key:${DATA_KEY:}}</code>(Docker secret 우선, 없으면 환경변수)</td></tr>
   <tr><td><code>springdoc.api-docs.enabled / swagger-ui.enabled</code></td><td>false (API 문서 노출 차단)</td></tr>
   <tr><td>로깅</td><td>root INFO, <code>com.company.leave</code> INFO. 파일 로깅 설정은 없으며 컨테이너 표준 출력으로 남는다.</td></tr>
 </table>
@@ -875,7 +883,8 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <h3 id="s5-1"><span class="badge">5.1</span> <span class="ttl">마이그레이션 규칙</span></h3>
 <ul>
   <li>Flyway 설정: <code>enabled: true</code>, <code>baseline-on-migrate: true</code>, 위치 <code>classpath:db/migration</code>.</li>
-  <li>이력은 <code>V1__baseline.sql</code> 로 통합되어 있고 그 뒤 V2~V32 가 이어진다. 새 변경은 다음 번호의 <code>V{n}__설명.sql</code> 파일로 추가한다.</li>
+  <li>이력은 <code>V1__baseline.sql</code> 로 통합되어 있고 그 뒤 V2~V36 이 이어진다. 새 변경은 다음 번호의 <code>V{n}__설명.sql</code> 파일로 추가한다.</li>
+  <li>V34(<code>common/crypto/PersonalDataEncryptionMigration</code>)와 V35(<code>EmployeeDateEncryptionMigration</code>)는 암호화 키가 필요해 SQL 이 아닌 자바 마이그레이션이다(<code>JavaMigration</code> 을 구현한 <code>@Component</code>, Spring Boot 가 Flyway 에 자동 등록). 번호는 SQL 파일과 하나의 순서를 이룬다(V33 SQL → V34·V35 자바 → V36 SQL). 절차는 6.12 절.</li>
   <li>이미 적용된 마이그레이션 파일은 수정하지 않는다(체크섬 불일치로 기동 실패).</li>
   <li><code>ddl-auto: validate</code> 이므로 엔티티 변경과 마이그레이션은 항상 함께 반영한다.</li>
   <li>QueryDSL Q클래스는 <code>build/generated/sources/annotationProcessor/java/main</code> 에 생성되며 편집하지 않는다. QueryDSL 은 <code>employee/repository/EmployeeRepositoryImpl</code> 에서만 사용한다.</li>
@@ -892,18 +901,19 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
     <li><code>sort_order</code> 표시 순서</li>
     <li><code>auto_approve_requests</code>, <code>auto_approve_cancellations</code> 자동 승인 스위치</li></ul></td><td>V1, V17, V20(<code>lead_id</code> 삭제)</td></tr>
   <tr><td><code>employees</code></td><td>직원<ul>
-    <li><code>email</code> 로그인 ID(UNIQUE)</li>
+    <li><code>email</code> 로그인 ID(암호문). 중복 금지는 지문 칸 <code>email_hash</code> VARCHAR(64) UNIQUE NOT NULL(소문자 이메일의 HMAC-SHA256)로 건다</li>
+    <li><code>name</code>, <code>phone</code> 암호문</li>
     <li><code>password_hash</code> BCrypt 해시</li>
     <li><code>department_id</code> 주 소속, <code>position_id</code> 직급</li>
-    <li><code>hire_date</code>, <code>status</code>(ACTIVE/ON_LEAVE/RESIGNED), <code>resigned_date</code></li>
+    <li><code>hire_date</code>, <code>resigned_date</code> TEXT 암호문("YYYY-MM-DD" 를 암호화), <code>status</code>(ACTIVE/ON_LEAVE/RESIGNED)</li>
     <li><code>system_account</code> 시스템 계정 여부</li>
     <li><code>password_change_required</code> 비밀번호 변경 요구</li>
-    <li><code>self_auto_approve_*</code> 본인 결재 자동 승인 스위치</li></ul></td><td>V1, V17, V20(<code>role</code> 삭제), V32(<code>position</code> 문자열 삭제)</td></tr>
-  <tr><td><code>employee_department_roles</code></td><td>역할 매핑. <code>employee_id</code>, <code>department_id</code>, <code>role</code>(SYSTEM_ADMIN/HR_ADMIN/TEAM_LEAD). 행이 없으면 EMPLOYEE. 부서당 팀장 1명을 EXCLUDE 제약(<code>ex_one_team_lead_per_department</code>, DEFERRABLE)으로 보장</td><td>V20</td></tr>
+    <li><code>self_auto_approve_*</code> 본인 결재 자동 승인 스위치</li></ul></td><td>V1, V17, V20(<code>role</code> 삭제), V32(<code>position</code> 문자열 삭제), V33~V35(개인정보 암호화)</td></tr>
+  <tr><td><code>role_assignments</code></td><td>역할 매핑(V36 전 이름 <code>employee_department_roles</code>). <code>employee_id</code>, <code>department_id</code>, <code>role</code>(SYSTEM_ADMIN/HR_ADMIN/TEAM_LEAD). 행이 없으면 EMPLOYEE. 부서당 팀장 1명을 EXCLUDE 제약(<code>ex_one_team_lead_per_department</code>, DEFERRABLE)으로 보장</td><td>V20, V36(이름 변경)</td></tr>
   <tr><td><code>positions</code></td><td>직급 목록(<code>name</code> UNIQUE, <code>sort_order</code>)</td><td>V32</td></tr>
   <tr><td><code>employee_mail_cc</code></td><td>개인별 휴가 메일 참조 대상(복합 PK, 자기 자신 금지 CHECK)</td><td>V16</td></tr>
   <tr><td><code>password_reset_tokens</code></td><td><code>token_hash</code> CHAR(64) UNIQUE(SHA-256), <code>expires_at</code>, <code>used_at</code></td><td>V1</td></tr>
-  <tr><td><code>spring_session</code>, <code>spring_session_attributes</code></td><td>로그인 세션(Spring Session JDBC). 백업 시 데이터는 제외</td><td>V1</td></tr>
+  <tr><td><code>spring_session</code>, <code>spring_session_attributes</code></td><td>로그인 세션(Spring Session JDBC). <code>spring_session_attributes.attribute_bytes</code> 는 AES-256-GCM 암호문(6.12 절). 백업 시 데이터는 제외</td><td>V1</td></tr>
   <tr><td><code>leave_policy</code></td><td>연차 정책<ul>
     <li>단일 행(<code>active = TRUE</code> 부분 유니크 인덱스)</li>
     <li>필드는 8.2 절</li>
@@ -925,18 +935,19 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
     <li>날짜, <code>days</code>, <code>applied_year</code>, <code>status</code></li>
     <li><code>half_day_part</code>, <code>start_time</code>/<code>end_time</code> 반차·시간차</li>
     <li><code>deducted_days</code>, <code>next_period_deducted_days</code>, <code>forfeited_days</code> 차감 내역</li>
-    <li><code>special_rule_*</code> 경조사 규칙 스냅샷</li>
-    <li><code>auto_approved</code>, <code>batch_root_id</code>, <code>version</code></li></ul></td><td>V1, V4, V17, V21~V23</td></tr>
-  <tr><td><code>award_items</code>, <code>leave_awards</code></td><td>일반 포상 항목(일수 0.5~30 CHECK)과 포상 기록(<code>kind</code> REQUEST/GRANT, <code>status</code>, <code>applied_year</code>, 항목 스냅샷, <code>version</code>)</td><td>V25</td></tr>
+    <li><code>special_rule_*</code> 경조사·공가 규정 스냅샷</li>
+    <li><code>reason</code>, <code>reject_reason</code>, <code>cancel_reason</code> 암호문. 쓰지 않던 <code>hr_direct_reason</code> 은 V33 에서 삭제</li>
+    <li><code>auto_approved</code>, <code>batch_root_id</code>, <code>version</code></li></ul></td><td>V1, V4, V17, V21~V23, V33</td></tr>
+  <tr><td><code>award_items</code>, <code>leave_awards</code></td><td>일반 포상 항목(일수 0.5~30 CHECK)과 포상 기록(<code>kind</code> REQUEST/GRANT, <code>status</code>, <code>applied_year</code>, 항목 스냅샷, <code>version</code>). 사유 세 칸(<code>reason</code>, <code>reject_reason</code>, <code>revoke_reason</code>)은 암호문</td><td>V25, V33</td></tr>
   <tr><td><code>holidays</code></td><td>공휴일(<code>holiday_date</code> UNIQUE, <code>name</code> ≤60)</td><td>V1</td></tr>
-  <tr><td><code>calendar_events</code>, <code>calendar_event_attendees</code></td><td>일정(<code>scope</code> COMPANY/DEPARTMENT/PERSONAL, <code>source</code> LEAVE_REQUEST/ADMIN_EVENT, <code>content</code> ≤5000, 시간)과 참석 대상(부서 또는 직원 중 하나)</td><td>V1, V24, V27, V28, V30</td></tr>
-  <tr><td><code>notifications</code></td><td>앱 내 알림(<code>type</code>, <code>title</code>, <code>message</code>, <code>link</code>, <code>is_read</code>)</td><td>V1</td></tr>
+  <tr><td><code>calendar_events</code>, <code>calendar_event_attendees</code></td><td>일정(<code>scope</code> COMPANY/DEPARTMENT/PERSONAL, <code>source</code> LEAVE_REQUEST/ADMIN_EVENT, <code>title</code>·<code>content</code>(원문 ≤5000) 암호문, 시간)과 참석 대상(부서 또는 직원 중 하나)</td><td>V1, V24, V27, V28, V30, V33</td></tr>
+  <tr><td><code>notifications</code></td><td>앱 내 알림(<code>type</code>, <code>title</code>·<code>message</code> 암호문, <code>link</code>, <code>is_read</code>)</td><td>V1, V33</td></tr>
   <tr><td><code>audit_logs</code></td><td>이벤트 로그<ul>
-    <li><code>actor_id</code>, <code>actor_name</code> 행위자</li>
+    <li><code>actor_id</code>, <code>actor_name</code>(암호문) 행위자</li>
     <li><code>action</code>, <code>entity_type</code>, <code>entity_id</code> 동작과 대상</li>
-    <li><code>detail</code> ≤1000, <code>success</code></li>
-    <li>보존 기간 정리 로직 없음</li></ul></td><td>V1</td></tr>
-  <tr><td><code>promotion_notices</code></td><td>연차 사용 촉진 발송 기록(<code>auto_months</code> 로 자동 발송 단계 기록)</td><td>V1</td></tr>
+    <li><code>detail</code>(원문 ≤1000) 암호문, <code>success</code></li>
+    <li>보존 기간 정리 로직 없음</li></ul></td><td>V1, V33</td></tr>
+  <tr><td><code>promotion_notices</code></td><td>연차 사용 촉진 발송 기록(<code>email</code> 암호문, <code>auto_months</code> 로 자동 발송 단계 기록)</td><td>V1, V33</td></tr>
   <tr><td><code>scheduled_job_runs</code></td><td>예약 작업 마지막 실행(<code>job</code> PK, <code>success</code> TRUE/FALSE/NULL=건너뜀, <code>message</code> ≤500)</td><td>V1</td></tr>
   <tr><td><code>backup_settings</code></td><td>자동 백업 설정 단일 행(id=1). <code>enabled</code>, <code>cron</code>(기본 <code>0 0 2 * * *</code>), <code>keep_months</code>(1~24, 기본 6)</td><td>V9, V10, V13</td></tr>
 </table>
@@ -951,7 +962,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <h4>로그인 처리 순서(<code>auth/AuthService.login</code>)</h4>
 <ol>
   <li>접속 IP 를 구하고 <code>LoginAttemptService.tryAcquire</code> 로 시도 횟수를 선점한다. 차단 중이면 429 <code>TOO_MANY_LOGIN_ATTEMPTS</code>.</li>
-  <li><code>AuthenticationManager</code> 로 ID(<code>employees.email</code>, 관리자는 <code>admin</code>)와 비밀번호를 검증한다. 실패 시 응답 시간을 균등화한 뒤 401 <code>INVALID_CREDENTIALS</code> 와 함께 "(n / 5)" 횟수를 알린다. 재직(ACTIVE) 상태가 아닌 계정은 여기서 실패한다.</li>
+  <li><code>AuthenticationManager</code> 로 ID(<code>employees.email</code>, 관리자는 <code>admin</code>)와 비밀번호를 검증한다. 이메일 칸이 암호문이므로 계정은 소문자 이메일의 HMAC 지문 <code>email_hash</code> 로 찾는다(<code>EmployeeRepositoryImpl.findByEmail</code>, 대소문자 무시). 실패 시 응답 시간을 균등화한 뒤 401 <code>INVALID_CREDENTIALS</code> 와 함께 "(n / 5)" 횟수를 알린다. 재직(ACTIVE) 상태가 아닌 계정은 여기서 실패한다.</li>
   <li>짧은 읽기 전용 트랜잭션으로 직원 정보를 다시 읽어 <code>MeResponse</code> 를 만든다.</li>
   <li>성공 횟수 처리와 감사 기록(<code>LOGIN</code>) 후 세션을 수립한다: 기존 세션 무효화 → 세션 ID 교체(세션 고정 공격 방지) → CSRF 토큰 회전 → 세션 속성에 직원 ID 를 <code>principal_name</code> 으로 저장(ID 기준이라 이메일 변경에 영향받지 않음).</li>
 </ol>
@@ -1030,7 +1041,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>선점 방식</td><td>비밀번호 검증 전에 시도를 먼저 집계(원자적 <code>compute</code>)하므로 동시 요청으로도 5회를 넘길 수 없다.</td></tr>
   <tr><td>성공 처리</td><td>성공한 ID 의 실패 횟수만 차감. 다른 ID 의 실패는 남는다.</td></tr>
   <tr><td>메시지</td><td>실패: "이메일 또는 비밀번호가 올바르지 않습니다. (n / 5)", 차단: "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (N분)"</td></tr>
-  <tr><td>감사</td><td>실패마다 기록, 차단 중에는 첫 요청만 기록. ID 는 마스킹(존재하는 계정은 "이름 계정", 없는 ID 는 앞 2자 + ***)</td></tr>
+  <tr><td>감사</td><td>실패마다 기록, 차단 중에는 첫 요청만 기록. ID 는 마스킹(존재하는 계정은 "이름 계정", 없는 ID 는 앞 2자 + ***). 존재하는 계정이면 대상 ID 칸에 그 직원 ID 를 남겨 이벤트 로그에서 직원 이름으로 찾을 수 있다(<code>AuthService.LoginLog.accountId</code>)</td></tr>
   <tr><td>IP 신뢰</td><td><code>forward-headers-strategy: native</code> 와 Caddy 의 <code>header_up -Forwarded</code> 로 클라이언트가 넣은 헤더를 무시한다.</td></tr>
   <tr><td>제약</td><td>단일 인스턴스 메모리 저장. 재기동 시 초기화. 여러 사용자가 같은 공인 IP 뒤에 있으면 차단을 공유한다.</td></tr>
 </table>
@@ -1089,7 +1100,11 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>백업 파일 무결성</td><td>SHA-256 체크섬(<code>.json</code> 사이드카)</td><td><code>BackupService</code>, <code>RestoreService</code></td></tr>
   <tr><td>운영 시크릿 보관</td><td>OpenSSL AES-256-CBC + PBKDF2(10만 회)</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
   <tr><td>전송 구간</td><td>Caddy 자동 TLS(도메인 모드)</td><td><code>frontend/Caddyfile</code></td></tr>
-  <tr><td>미구현</td><td>개인정보 컬럼 암호화(AES-GCM 등), HMAC, JWT 는 코드에 없다. 엔티티 <code>AttributeConverter</code> 도 없다.</td><td>-</td></tr>
+  <tr><td>개인정보 칸 암호화</td><td>AES-256-GCM(nonce 12바이트, 태그 128비트), 저장 모양 <code>v1:</code> + Base64. JPA <code>AttributeConverter</code> 로 저장 직전 암호화·조회 직후 복호화</td><td><code>common/crypto/FieldCipher</code>, <code>EncryptedStringConverter</code>, <code>EncryptedLocalDateConverter</code>(6.12 절)</td></tr>
+  <tr><td>이메일 찾기용 지문</td><td>HMAC-SHA256(trim·소문자 이메일), 16진수 64자</td><td><code>BlindIndex</code>, <code>employees.email_hash</code></td></tr>
+  <tr><td>용도별 키 유도</td><td>마스터 키(16진수 64자리)에서 HMAC-SHA256(마스터 키, 용도 라벨)로 암호화 키와 지문 키를 따로 뽑는다</td><td><code>DataKeys</code></td></tr>
+  <tr><td>로그인 세션 내용</td><td>같은 AES-256-GCM(바이트, Base64 없이 <code>v1:</code> 3바이트 접두)</td><td><code>SessionEncryptionConfig</code>, <code>spring_session_attributes.attribute_bytes</code></td></tr>
+  <tr><td>미사용</td><td>JWT 는 쓰지 않는다. DB 자체 암호화(TDE, pgcrypto)도 쓰지 않는다</td><td>-</td></tr>
 </table>
 
 </section>
@@ -1100,7 +1115,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <li>기록 항목: 행위자(없으면 "SYSTEM"), action(경로 마지막 동사 approve/reject/cancel/... 또는 HTTP 메서드), entity_type(<code>api</code> 다음 경로 조각), entity_id(숫자 경로 변수), detail(<code>AuditDescriptions</code> 의 한국어 설명, 실패 시 사유 추가), success.</li>
   <li><code>AuditService.record</code> 는 <code>REQUIRES_NEW</code> 트랜잭션으로 저장하여 본 처리가 롤백되어도 남는다. 컬럼 길이에 맞춰 잘라내며 NUL 문자를 제거한다.</li>
   <li>메일 발송도 action <code>mail_send</code> 로 기록된다(본문은 저장하지 않음).</li>
-  <li>조회: <code>GET /api/audit-logs</code>(HR). 키워드는 공백으로 나누어 AND 결합, 한국어 라벨(<code>AuditLabels</code>)은 코드로 역변환, <code>#id</code> 는 정확한 대상 ID, "성공"/"실패", 날짜(<code>YYYY-MM-DD</code> 등) 필터를 지원한다.</li>
+  <li>조회: <code>GET /api/audit-logs</code>(HR). 키워드는 공백으로 나누어 AND 결합, 한국어 라벨(<code>AuditLabels</code>)은 코드로 역변환, <code>#id</code> 는 정확한 대상 ID, "성공"/"실패", 날짜(<code>YYYY-MM-DD</code> 등) 필터를 지원한다. 사용자 검색은 <code>actor_name</code> 이 암호문이라 전체 직원의 이름·이메일을 복호화해(<code>EmployeeRepositoryImpl.findAllTexts</code>) 맞는 직원 ID 로 <code>actor_id</code> 를 찾고, 그 직원 계정에 대한 로그인 실패·차단 기록(action LOGIN, entity_type auth, entity_id = 직원 ID)도 함께 찾는다(<code>AuditLogSearch</code>). 상세(<code>detail</code>) 본문 검색은 없다(암호문).</li>
   <li>보존 기간 정리(삭제) 기능은 없다.</li>
 </ul>
 
@@ -1172,8 +1187,8 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <table>
   <tr><th>동작 코드(화면 표시)</th><th>대상</th><th>언제</th><th>상세 문구</th><th>행위자</th><th>위치</th></tr>
   <tr><td>LOGIN(로그인)</td><td>auth</td><td>로그인 성공</td><td>"로그인 성공"</td><td>본인</td><td rowspan="5"><code>auth/AuthService</code></td></tr>
-  <tr><td>LOGIN, 실패</td><td>auth</td><td>ID·비밀번호 오류, 비활성 계정</td><td>"로그인 실패: {이름 계정 | 마스킹 ID} · IP {ip}"</td><td>없음(actor_name 에 마스킹 ID)</td></tr>
-  <tr><td>LOGIN, 실패</td><td>auth</td><td>IP 차단 중 첫 요청(차단 기간당 1회)</td><td>"로그인 차단(시도 과다): … · IP {ip}"</td><td>없음</td></tr>
+  <tr><td>LOGIN, 실패</td><td>auth</td><td>ID·비밀번호 오류, 비활성 계정</td><td>"로그인 실패: {이름 계정 | 마스킹 ID} · IP {ip}"</td><td>없음(actor_name 에 마스킹 ID). 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
+  <tr><td>LOGIN, 실패</td><td>auth</td><td>IP 차단 중 첫 요청(차단 기간당 1회)</td><td>"로그인 차단(시도 과다): … · IP {ip}"</td><td>없음. 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
   <tr><td>LOGOUT(로그아웃)</td><td>auth</td><td>수동 로그아웃</td><td>"로그아웃(모든 기기)"</td><td>본인</td></tr>
   <tr><td>LOGOUT</td><td>auth</td><td>미사용 자동 로그아웃</td><td>"자동 로그아웃(N분 동안 사용 없음)"</td><td>본인</td></tr>
   <tr><td>PASSWORD_RESET_REQUEST(비밀번호 찾기 요청)</td><td>auth</td><td>재직 계정에 실제로 토큰이 발급되었을 때만(없는 이메일은 기록 없음)</td><td>"비밀번호 재설정 링크 요청"</td><td>해당 직원</td><td rowspan="2"><code>auth/password/PasswordResetService</code></td></tr>
@@ -1212,6 +1227,86 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <p class="small">동작 코드 <code>run</code>(촉진 발송)과 <code>DELETE /api/leave-types/{id}</code>(휴가 종류 삭제)는 지금은 없는 엔드포인트의 과거 기록을 읽기 위해 라벨만 남아 있다.</p>
 
 </section>
+<section class="card">
+<h3 id="s6-12"><span class="badge">6.12</span> <span class="ttl">개인정보 칸 암호화(<code>common/crypto</code>)</span></h3>
+<p>개인정보 칸 암호화는 백엔드가 저장 직전에 AES-256-GCM 으로 암호화하고 조회 직후 복호화하는 JPA 변환기 방식이다. DB 자체 암호화(TDE, pgcrypto)는 쓰지 않으며, 엔티티에는 복호화된 값이 들어 있으므로 화면·메일·엑셀 코드는 영향을 받지 않는다. 분류 기준과 결정 내역은 <code>docs/decisions/2026-10-29-personal-data-encryption.md</code> 에 있다(V33~V35, 2026-10-29·30 결정).</p>
+
+<h4>구성 요소</h4>
+<table>
+  <tr><th>클래스</th><th>역할</th></tr>
+  <tr><td><code>CryptoProperties</code></td><td><code>app.crypto.key</code> 바인딩. 16진수 64자리(32바이트) 마스터 키</td></tr>
+  <tr><td><code>DataKeys</code></td><td>마스터 키를 검사하고 HMAC-SHA256(마스터 키, 용도 라벨)로 암호화 키와 지문 키를 따로 유도한다. 키가 없거나 형식이 다르면 <code>IllegalStateException</code> 으로 앱이 켜지지 않는다</td></tr>
+  <tr><td><code>FieldCipher</code></td><td>AES/GCM/NoPadding, nonce 12바이트(매번 무작위), 태그 128비트. <code>encrypt</code>/<code>decrypt</code>(글자), <code>encryptBytes</code>/<code>decryptBytes</code>(세션 바이트). NULL 은 NULL 그대로</td></tr>
+  <tr><td><code>BlindIndex</code></td><td>이메일 지문: trim·소문자 이메일의 HMAC-SHA256 16진수 64자. 같은 값만 찾을 수 있고 부분 검색·정렬은 안 된다</td></tr>
+  <tr><td><code>EncryptedStringConverter</code>, <code>EncryptedLocalDateConverter</code></td><td>JPA <code>AttributeConverter</code>. 엔티티 필드의 <code>@Convert</code> 로 붙인다. 날짜는 <code>LocalDate.toString()</code>("YYYY-MM-DD")을 암호화한다</td></tr>
+  <tr><td><code>employee/domain/EmployeeEmailHashListener</code></td><td><code>@PrePersist</code>·<code>@PreUpdate</code> 에서 <code>email_hash</code> 를 다시 만든다. 직원을 만드는 모든 경로(사용자 관리, 엑셀 가져오기, 초기 관리자)가 자동으로 거친다</td></tr>
+  <tr><td><code>SessionEncryptionConfig</code></td><td><code>springSessionConversionService</code> 빈. Spring Session JDBC 가 세션 값을 바이트로 바꿀 때 같은 <code>FieldCipher</code> 로 암호화한다</td></tr>
+  <tr><td><code>PersonalDataEncryptionMigration</code>(V34), <code>EmployeeDateEncryptionMigration</code>(V35)</td><td>Flyway 자바 마이그레이션. 기존 평문을 암호화한다(아래 절차)</td></tr>
+</table>
+
+<h4>저장 모양</h4>
+<table>
+  <tr><th>대상</th><th>모양</th></tr>
+  <tr><td>글자 칸</td><td><code>"v1:" + Base64(nonce 12바이트 + 암호문 + 태그 16바이트)</code>. 원문보다 길어 칸은 모두 TEXT(한글 500자 사유 → 약 2,000자). 길이 검사는 DTO 가 원문 기준으로 계속 한다</td></tr>
+  <tr><td>세션 바이트</td><td><code>"v1:"</code> 3바이트 + nonce + 암호문 + 태그. Base64 는 하지 않는다</td></tr>
+  <tr><td>지문</td><td>HMAC-SHA256 16진수 64자(<code>employees.email_hash</code>). 중복 금지(<code>uq_employees_email_hash</code>)는 이 칸에 건다. 암호문은 매번 달라 UNIQUE 를 걸 수 없다</td></tr>
+  <tr><td>키 버전</td><td>접두 <code>v1:</code>. 다른 접두의 값은 "암호화되지 않았거나 알 수 없는 형식" 예외를 낸다. 회사 키 라이브러리로 바꿀 때 접두를 올려 구분할 수 있게 둔 것이며 재암호화 기능은 아직 없다</td></tr>
+</table>
+
+<h4>암호화하는 칸</h4>
+<table>
+  <tr><th>표</th><th>칸</th><th>비고</th></tr>
+  <tr><td><code>employees</code></td><td><code>email</code>, <code>name</code>, <code>phone</code>, <code>hire_date</code>, <code>resigned_date</code></td><td><code>email</code> 은 지문 <code>email_hash</code> 로 로그인·중복 검사. 날짜 두 칸은 V35 에서 DATE → TEXT</td></tr>
+  <tr><td><code>leave_requests</code></td><td><code>reason</code>, <code>reject_reason</code>, <code>cancel_reason</code></td><td>병가 사유에 건강 정보가 들어갈 수 있다</td></tr>
+  <tr><td><code>leave_awards</code></td><td><code>reason</code>, <code>reject_reason</code>, <code>revoke_reason</code></td><td></td></tr>
+  <tr><td><code>calendar_events</code></td><td><code>title</code>, <code>content</code></td><td>휴가 일정 제목에 이름이 들어간다</td></tr>
+  <tr><td><code>notifications</code></td><td><code>title</code>, <code>message</code></td><td></td></tr>
+  <tr><td><code>audit_logs</code></td><td><code>actor_name</code>, <code>detail</code></td><td>처리자 검색은 <code>actor_id</code> 로 한다</td></tr>
+  <tr><td><code>promotion_notices</code></td><td><code>email</code></td><td></td></tr>
+  <tr><td><code>spring_session_attributes</code></td><td><code>attribute_bytes</code></td><td>세션에 이메일·이름이 들어간다. JPA 가 아니므로 Spring Session 변환기로 처리</td></tr>
+</table>
+<p>칸을 나눌 때는 다음 순서로 판단한다(결정 문서 "분류 기준"). ① 이미 일방향 해시인가(비밀번호, 재설정 토큰) → 제외. ② Spring·DB 내부 칸인가(Flyway 기록, <code>version</code>) → 제외. ③ 사람을 알아볼 수 있는 값이거나 사람이 쓴 내용인가 → 아니면 제외(부서명, 직급명, 휴가 종류, 공휴일, 정책). ④ DB 가 비교·계산·연결에 쓰는가(ID·FK, 범위로 찾는 날짜, 상태·종류, 더하는 숫자, 참·거짓) → 제외. ⑤ 남으면 암호화하고, 그 칸으로 찾기·중복 검사를 해야 하면 HMAC 지문 칸을 함께 둔다. 경조사·공가 규정 이름과 포상 항목 이름의 사본(<code>special_rule_name</code>, <code>item_name</code>, <code>item_description</code>)은 그대로 둔다(추가 결정 9).</p>
+
+<h4>키 관리</h4>
+<table>
+  <tr><th>항목</th><th>내용</th></tr>
+  <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 회사 키 라이브러리를 받기 전까지 쓰는 임시 키다</td></tr>
+  <tr><td>위치</td><td>로컬: <code>backend/application-secret.yml</code> 의 <code>app.crypto.key</code>. 운영·testenv: Docker secret <code>secrets/data_key</code>(<code>/run/secrets/data_key</code> → <code>app.crypto.key = ${data_key:${DATA_KEY:}}</code>). 환경변수 <code>DATA_KEY</code> 는 시크릿이 없을 때의 대체 경로. 코드·git 에는 두지 않는다</td></tr>
+  <tr><td>생성</td><td><code>install.sh</code> 와 <code>testenv/setup.ps1</code> 이 파일이 없을 때만 한 번 무작위로 만든다(<code>-Reset</code> 도 지우지 않음). <code>secrets-encrypt.sh</code> 는 없으면 만들어 암호화하므로 기존 서버에서는 기존 파일을 둔 채 실행한다</td></tr>
+  <tr><td>없을 때</td><td>기동 실패("개인정보 암호화 키(app.crypto.key)가 없습니다"). 형식이 다르면 "16진수(0~9, a~f) 64자리여야 합니다"</td></tr>
+  <tr><td>분실</td><td>DB 와 모든 백업의 개인정보 칸(이메일·이름·사유 등)을 풀 수 없다. 복구 수단이 없으므로 사본을 서버 밖에 따로 보관한다</td></tr>
+  <tr><td>변경</td><td>하지 않는다. 바꾸면 기존 값을 풀 수 없고 재암호화 기능이 없다</td></tr>
+  <tr><td>환경 간</td><td>환경마다 키가 다르므로 다른 환경의 덤프를 복원하면 복호화에 실패한다. 복원하는 서버의 키를 덤프를 만든 서버의 키와 같게 맞춘다(10.2 절, 14장)</td></tr>
+  <tr><td>덤프</td><td>따로 암호화하지 않는다. 개인정보 칸은 이미 암호문이고 나머지는 ID·날짜·숫자다</td></tr>
+</table>
+
+<h4>검색·조회에 생긴 영향</h4>
+<ul>
+  <li>로그인·비밀번호 재설정·관리자 계정 찾기: <code>EmployeeRepositoryImpl.findByEmail</code> 이 <code>email_hash</code> 로 찾는다(대소문자 무시). Spring Data 가 이름으로 만들던 <code>findByEmail</code> 은 암호문과 비교하므로 쓰지 않는다.</li>
+  <li>직원 검색·정렬: 이름·이메일·전화가 암호문이라 전체 직원의 세 칸을 복호화한 뒤(<code>findAllTexts</code> → <code>EmployeeText</code>) 자바에서 부분 검색·이름순 정렬·페이지를 나눈다.</li>
+  <li>이벤트 로그 사용자 검색: 이름·이메일이 맞는 직원 ID 로 <code>actor_id</code> 를 찾고, 그 직원 계정의 로그인 실패·차단 기록(대상 ID = 직원 ID)도 함께 찾는다. 상세(<code>detail</code>) 본문 검색은 없어졌다(화면 안내문에서도 "상세" 제거).</li>
+  <li>휴가 목록 검색: 신청자·결재자 이름은 직원 ID 로 바꿔 찾고, 사유 검색은 없어졌다(2026-10-30 결정).</li>
+  <li>로그인 실패 기록의 도메인 판단(<code>AuthService.domainForLog</code>): 끝부분 일치 질의 대신 직원 이메일을 복호화해 도메인 목록과 비교한다.</li>
+  <li>서버 로그에는 이메일·이름을 쓰지 않고 직원 ID 만 남긴다(메일 발송 로그의 받는 주소·제목, 연차 부여 실패 로그의 이름 제거).</li>
+</ul>
+
+<h4>기존 데이터 암호화 절차(V33 → V34 → V35)</h4>
+<ol>
+  <li>V33(SQL): 대상 칸을 TEXT 로 바꾸고 <code>employees.email_hash VARCHAR(64)</code> 를 추가, <code>uq_employees_email</code> 삭제, 쓰지 않던 <code>leave_requests.hr_direct_reason</code> 삭제.</li>
+  <li>V34(자바, 한 트랜잭션): 모든 직원의 <code>email_hash</code> 를 채우고 중복을 검사한다. 대소문자만 다른 같은 이메일이 있으면 "대소문자만 다른 같은 이메일을 쓰는 사용자가 N쌍" 으로 중단한다(이메일 값은 메시지에 넣지 않음). 이어서 7개 표 16개 칸을 id 순서로 500행씩 읽어 암호화해 다시 쓰고, <code>email_hash</code> 에 NOT NULL·UNIQUE 를 건 뒤 <code>spring_session</code> 을 비운다(전원 다시 로그인).</li>
+  <li>V35(자바): <code>hire_date</code>·<code>resigned_date</code> 를 <code>to_char(…, 'YYYY-MM-DD')</code> 로 TEXT 로 바꾼 뒤 같은 방법으로 암호화한다.</li>
+  <li>V36(SQL): <code>employee_department_roles</code> → <code>role_assignments</code> 이름 변경(암호화와 무관).</li>
+</ol>
+<p class="small">자바 마이그레이션은 <code>FieldCipher</code>·<code>BlindIndex</code> 빈을 주입받으므로 키가 있어야만 실행된다. 체크섬을 두지 않아(<code>getChecksum</code> = null) 클래스를 고쳐도 Flyway 검증은 통과하지만, 이미 적용된 마이그레이션은 수정하지 않는다는 규칙은 같다.</p>
+
+<h4>주의</h4>
+<ul>
+  <li>native query 와 JPQL 비교 조건은 변환기를 거치지 않는다. 암호화 칸을 WHERE·ORDER BY 에 쓰면 암호문과 비교되므로 지문 칸이나 자바 비교로 바꾼다.</li>
+  <li>암호화 칸은 매번 다른 암호문이 되므로 같은 값인지 DB 에서 비교할 수 없다. 같은 값 찾기가 필요하면 지문 칸을 둔다.</li>
+  <li>새 개인정보 칸을 추가하는 절차는 13.3 절.</li>
+</ul>
+
+</section>
 <!-- ===================================================== -->
 <h2 id="s7"><span class="num">7<span class="vh">.</span></span> <span class="ttl">권한 모델과 역할별 범위</span></h2>
 
@@ -1226,7 +1321,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 </table>
 <ul>
   <li>계층: <code>SYSTEM_ADMIN &gt; HR_ADMIN &gt; TEAM_LEAD &gt; EMPLOYEE</code>(<code>RoleHierarchy</code> 빈, <code>Role.includes</code>). 상위 역할은 하위 역할의 권한을 포함하므로 <code>hasAnyRole('TEAM_LEAD', ...)</code> 검사는 HR 도 통과한다. <code>UserPrincipal</code> 은 도달 가능한 권한을 모두 펼쳐 담는다.</li>
-  <li>저장: <code>employee_department_roles</code>(직원·부서·역할). <code>Employee.getRole()</code> 은 보유 역할 중 최상위를 돌려주며 권한 검사는 이 값으로 한다.</li>
+  <li>저장: <code>role_assignments</code>(직원·부서·역할, 엔티티 <code>employee/domain/RoleAssignment</code>, <code>Employee.roleAssignments</code>. V36 전 이름 <code>employee_department_roles</code>). <code>Employee.getRole()</code> 은 보유 역할 중 최상위를 돌려주며 권한 검사는 이 값으로 한다.</li>
   <li>"이 사람이 부서장인가"는 <code>Employee.isTeamLead()</code>/<code>holds(TEAM_LEAD)</code> 로 판단한다. <code>hasRole(TEAM_LEAD)</code> 는 HR 도 참이므로 부서장 판별에 쓰지 않는다.</li>
   <li>팀장은 맡은 모든 부서에 소속된다(<code>getMemberDepartments()</code>). <code>employees.department_id</code> 는 주 소속(최상위에 가까운 부서) 하나이다. 소속 필터는 <code>belongsToAny</code>/<code>EmployeeRepository.findIdsByDepartmentIdIn</code> 을 사용한다.</li>
   <li>팀장 지정은 사용자 관리("맡을 부서")와 부서 수정 창(<code>PUT /api/departments/{id}/lead</code>) 두 경로가 모두 <code>DepartmentLeadSync.assign</code> 으로 모인다. 기존 팀장이 있는 부서를 다른 사람에게 주려면 <code>replaceLeads</code>(또는 <code>replaceLead</code>) 가 참이어야 하며, 아니면 409 <code>DEPARTMENT_LEAD_EXISTS</code>. 퇴사 처리 시 그 사람의 팀장 행은 비워지고 자동으로 채워지지 않는다.</li>
@@ -1369,7 +1464,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ul>
   <li>반차는 정오 기준으로만 나눈다: 오전 = 12:00 이전, 오후 = 12:00 이후. 시간차는 <code>startTime</code> + 시간 수의 창(<code>start_time</code>/<code>end_time</code> 저장)이며 자정을 넘을 수 없다. 점심시간 처리와 회사 근무시간 개념은 없다.</li>
   <li>시간차는 1~3시간(<code>MAX_HOURLY_HOURS = 3</code>, 4시간 이상은 반차). <code>days</code> 에는 0.125 × 시간이 저장된다.</li>
-  <li>FULL 종류라도 0.5일 경조사 규칙으로 신청하면 <code>half_day_part</code> 가 설정되어 반차로 처리된다.</li>
+  <li>FULL 종류라도 0.5일 경조사·공가 규정으로 신청하면 <code>half_day_part</code> 가 설정되어 반차로 처리된다.</li>
   <li>V21 이전의 시간차 기록은 시간 정보가 없다(겹침 검사 시 시간 비교를 생략).</li>
 </ul>
 
@@ -1383,7 +1478,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>날짜 범위: 시작일이 오늘 이전이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝. 초과 시 <code>LEAVE_DATE_TOO_FAR</code>.</li>
   <li>시간차: 시간 수 1~3, 시작 시각 필수, 자정 넘김 금지.</li>
   <li>시작일은 근무일이어야 한다(주말·공휴일 시작 불가). 중간·끝의 주말·공휴일은 허용되며 일수에 세지 않는다. 근무일이 0 이면 <code>LEAVE_INVALID_PERIOD</code>.</li>
-  <li>경조사 규칙: 종류에 규칙이 있으면 반드시 하나를 선택, 0.5일 규칙은 반차 지정 필수, 규칙 일수 초과 → <code>LEAVE_SPECIAL_RULE_EXCEEDED</code>. 연간 한도(<code>annualLimit</code>, 시작일 기준 1~12월, 대기·승인·취소요청 건 포함) 초과 → <code>LEAVE_SPECIAL_RULE_LIMIT</code>.</li>
+  <li>경조사·공가 규정: 종류에 규칙이 있으면 반드시 하나를 선택, 0.5일 규칙은 반차 지정 필수, 규칙 일수 초과 → <code>LEAVE_SPECIAL_RULE_EXCEEDED</code>. 연간 한도(<code>annualLimit</code>, 시작일 기준 1~12월, 대기·승인·취소요청 건 포함) 초과 → <code>LEAVE_SPECIAL_RULE_LIMIT</code>.</li>
   <li>겹침 검사(8.8 절) → <code>LEAVE_DATE_OVERLAP</code>.</li>
   <li>사용 정책(직접 등록은 생략): 금지 기간(비 NONE 종류) → <code>LEAVE_BLACKOUT</code>; 차감 종류에 한해 사전 신청 일수 → <code>LEAVE_MIN_ADVANCE</code>, 최대 연속 사용 → <code>LEAVE_MAX_CONSECUTIVE</code>.</li>
   <li>EXHAUST_FIRST 조건(8.5 절).</li>
@@ -1394,7 +1489,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h4>부서 최소 인원 경고</h4>
 <p><code>minTeamStaff</code> 가 0 보다 크면 결재함의 대기 건마다 날짜별로 (부서 재직 인원 − 같은 부서의 다른 부재자 − 신청자) 를 계산하여 기준 미달인 가장 심한 날을 경고(<code>approvalWarning</code>)로 보여 준다. 신청을 막지는 않는다.</p>
 <h4>여러 날짜 묶음 신청(<code>/batch</code>)</h4>
-<p><code>DateSpan</code> 목록(최대 31개, 겹침 금지, 시작 ≤ 종료)을 받아 구간마다 별도 신청을 만든다. 하나라도 실패하면 전체 롤백하며 오류 메시지 앞에 실패한 날짜("10/13: ")를 붙인다. 반차·시간차·경조사 규칙은 구간 하나만 허용된다. 앞 구간의 차감은 뒤 구간 검사에 대기 중으로 반영된다. 메일은 <code>batch_root_id</code> 로 스레드를 묶는다.</p>
+<p><code>DateSpan</code> 목록(최대 31개, 겹침 금지, 시작 ≤ 종료)을 받아 구간마다 별도 신청을 만든다. 하나라도 실패하면 전체 롤백하며 오류 메시지 앞에 실패한 날짜("10/13: ")를 붙인다. 반차·시간차·경조사·공가 규정은 구간 하나만 허용된다. 앞 구간의 차감은 뒤 구간 검사에 대기 중으로 반영된다. 메일은 <code>batch_root_id</code> 로 스레드를 묶는다.</p>
 
 </section>
 <section class="card">
@@ -1464,7 +1559,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <section class="card">
 <h3 id="s8-11"><span class="badge">8.11</span> <span class="ttl">인사 직접 등록(<code>register</code>, HR)</span></h3>
 <ul>
-  <li>과거 날짜 허용. 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일 조건, 겹침, 경조사 규칙, EXHAUST_FIRST 조건은 그대로 적용된다.</li>
+  <li>과거 날짜 허용. 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일 조건, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건은 그대로 적용된다.</li>
   <li>경조사 연간 한도 초과와 잔여 부족(당겨쓰기 한도 포함)은 오류 대신 경고가 되며, 호출 시 <code>limitAcknowledged = true</code> 를 보내야 한다. 아니면 400 <code>LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED</code>.</li>
   <li>즉시 승인 상태로 저장하고 등록자를 결재자로 기록한다. 시작일이 과거이면 "과거 등록" 메일을 보낸다. 본인 등록은 감사 <code>self_register</code>.</li>
 </ul>
@@ -1480,7 +1575,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 
 </section>
 <section class="card">
-<h3 id="s8-13"><span class="badge">8.13</span> <span class="ttl">경조사 규칙(<code>policy/domain/SpecialLeaveRule</code>)</span></h3>
+<h3 id="s8-13"><span class="badge">8.13</span> <span class="ttl">경조사·공가 규정(<code>policy/domain/SpecialLeaveRule</code>)</span></h3>
 <ul>
   <li>필드: 이름(≤60), 일수(0.5 또는 1 이상의 정수), 연결 휴가 종류 코드, 정렬, 연간 한도(NULL 또는 ≥1, 시작일의 1~12월 기준), 일수 기준(<code>WORKDAYS</code> 기본 / <code>CALENDAR_DAYS</code> 는 주말·공휴일도 셈).</li>
   <li>신청 시 규칙 이름·일수·기준을 신청에 스냅샷으로 저장하므로 규칙을 바꿔도 과거 신청은 바뀌지 않는다.</li>
@@ -1566,7 +1661,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h3 id="s9-3"><span class="badge">9.3</span> <span class="ttl">직원 <code>/api/employees</code>(<code>employee/EmployeeController</code>, <code>employee/mailcc/MailCcController</code>)</span></h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th><th>요청 / 응답</th></tr>
-  <tr><td>GET&nbsp;/api/employees<wbr>?keyword<wbr>&amp;departmentIds<wbr>&amp;status<wbr>&amp;page<wbr>&amp;size</td><td>LEAD+</td><td>직원 검색(팀장은 범위 내)</td><td>- / <code>PageResponse&lt;EmployeeResponse&gt;</code></td></tr>
+  <tr><td>GET&nbsp;/api/employees<wbr>?keyword<wbr>&amp;departmentIds<wbr>&amp;status<wbr>&amp;page<wbr>&amp;size</td><td>LEAD+</td><td>직원 검색(팀장은 범위 내). 이름·이메일·전화가 암호문이라 전체 직원을 복호화한 뒤 자바에서 부분 검색·이름순 정렬·페이지 나눔(<code>EmployeeRepositoryImpl</code>)</td><td>- / <code>PageResponse&lt;EmployeeResponse&gt;</code></td></tr>
   <tr><td>GET&nbsp;/api/employees/{id}</td><td>LEAD+</td><td>직원 상세</td><td>- / <code>EmployeeResponse</code></td></tr>
   <tr><td>POST&nbsp;/api/employees</td><td>HR</td><td>직원 생성. 임시 비밀번호 메일 발송, 현재 기간 연차 부여</td><td><code>Create{email, name, departmentIds(≤50), positionId, phone, hireDate, roles(≤4), replaceLeads}</code> / <code>EmployeeResponse</code></td></tr>
   <tr><td>PUT&nbsp;/api/employees/{id}</td><td>HR</td><td>직원 수정(역할·맡을 부서 포함)</td><td><code>Update</code>(Create 와 같고 email 선택) / <code>EmployeeResponse</code></td></tr>
@@ -1613,7 +1708,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>POST&nbsp;/api/leave-requests/register</td><td>HR</td><td>다른 직원 휴가 직접 등록(승인 상태)</td><td><code>Register{employeeId, leaveTypeId, startDate, endDate, reason, hours, specialRuleId, halfDayPart, startTime, limitAcknowledged}</code> / <code>Response</code></td></tr>
   <tr><td>POST&nbsp;/api/leave-requests/batch/register</td><td>HR</td><td>여러 구간 직접 등록</td><td><code>RegisterMany{employeeId, leaveTypeId, spans[], …}</code> / <code>Response[]</code></td></tr>
   <tr><td>GET&nbsp;/api/leave-requests/me<wbr>?page<wbr>&amp;size<wbr>&amp;includePast</td><td>인증</td><td>내 신청 목록</td><td>- / <code>PageResponse&lt;Response&gt;</code></td></tr>
-  <tr><td>GET&nbsp;/api/leave-requests<wbr>?keyword<wbr>&amp;statuses<wbr>&amp;from<wbr>&amp;to<wbr>&amp;departmentIds<wbr>&amp;page<wbr>&amp;size</td><td>LEAD+</td><td>휴가 목록 검색(팀장은 범위 내)</td><td>- / <code>PageResponse&lt;Response&gt;</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests<wbr>?keyword<wbr>&amp;statuses<wbr>&amp;from<wbr>&amp;to<wbr>&amp;departmentIds<wbr>&amp;page<wbr>&amp;size</td><td>LEAD+</td><td>휴가 목록 검색(팀장은 범위 내). 검색어는 신청자·결재자 이름(직원 ID 로 변환), 부서, 휴가 종류, 경조사·공가 규정, 상태. 사유는 찾지 않는다(암호문, <code>LeaveRequestSearch</code>)</td><td>- / <code>PageResponse&lt;Response&gt;</code></td></tr>
   <tr><td>GET&nbsp;/api/leave-requests/pending</td><td>LEAD+</td><td>내가 결재할 대기·취소요청 건</td><td>- / <code>Response[]</code></td></tr>
   <tr><td>POST&nbsp;/api/leave-requests/{id}/approve</td><td>LEAD+</td><td>승인</td><td>- / <code>Response</code></td></tr>
   <tr><td>POST&nbsp;/api/leave-requests/{id}/reject</td><td>LEAD+</td><td>반려</td><td><code>{reason}</code> / <code>Response</code></td></tr>
@@ -1665,7 +1760,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>GET&nbsp;/api/policy</td><td>인증</td><td>연차 정책 조회</td></tr>
   <tr><td>PUT&nbsp;/api/policy</td><td>HR</td><td>정책 수정. <code>UpdateRequest</code> 필드는 8.2 절(촉진·포상 자동 승인 제외)</td></tr>
   <tr><td>GET/POST/PUT/DELETE&nbsp;/api/policy/award-rules[/{id}]</td><td>조회 인증, 변경 HR</td><td>근속 포상 규칙 <code>{years(≥1), bonusDays(0.5~99.5), name}</code></td></tr>
-  <tr><td>GET/POST/PUT/DELETE&nbsp;/api/policy/special-rules[/{id}]</td><td>조회 인증, 변경 HR</td><td>경조사 규칙 <code>{name, days, leaveTypeCode, sortOrder, annualLimit, dayBasis}</code></td></tr>
+  <tr><td>GET/POST/PUT/DELETE&nbsp;/api/policy/special-rules[/{id}]</td><td>조회 인증, 변경 HR</td><td>경조사·공가 규정 <code>{name, days, leaveTypeCode, sortOrder, annualLimit, dayBasis}</code></td></tr>
   <tr><td>GET&nbsp;/api/policy/blackouts</td><td>인증</td><td>금지 기간 목록</td></tr>
   <tr><td>POST&nbsp;/api/policy/blackouts, PUT /api/policy/blackouts/{id}, DELETE /api/policy/blackouts/{id}</td><td>HR</td><td><code>{startDate, endDate, name(≤100)}</code></td></tr>
   <tr><td>POST&nbsp;/api/policy/blackouts/batch</td><td>HR</td><td>여러 구간 <code>{spans[], name}</code></td></tr>
@@ -1707,7 +1802,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>GET&nbsp;/api/notifications<wbr>?limit(1~100)</td><td>인증</td><td>내 알림</td></tr>
   <tr><td>GET&nbsp;/api/notifications/unread-count</td><td>인증</td><td><code>{count}</code></td></tr>
   <tr><td>POST&nbsp;/api/notifications/read-all</td><td>인증</td><td>모두 읽음</td></tr>
-  <tr><td>GET&nbsp;/api/audit-logs<wbr>?keyword<wbr>&amp;page<wbr>&amp;size<wbr>&amp;order=desc|asc</td><td>HR</td><td>이벤트 로그 검색</td></tr>
+  <tr><td>GET&nbsp;/api/audit-logs<wbr>?keyword<wbr>&amp;page<wbr>&amp;size<wbr>&amp;order=desc|asc</td><td>HR</td><td>이벤트 로그 검색(6.10 절. 상세 본문은 찾지 않는다)</td></tr>
 </table>
 
 </section>
@@ -1758,6 +1853,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>파일명 <code>annual_leave_yyyyMMdd_HHmmss_{manual|auto|pre-restore}.dump</code> + 같은 이름의 <code>.json</code>(생성 시각, 종류, Flyway 버전, 크기, SHA-256). 임시 파일에 쓴 뒤 원자적으로 이동.</li>
   <li>외부에서 가져온 덤프는 <code>&lt;dir&gt;/import/</code> 에 두면 IMPORTED 로 목록에 나타난다(화면 삭제 불가, 복원 시 <code>source=import</code>).</li>
   <li>동시 실행 1건(<code>BACKUP_IN_PROGRESS</code>). 자동 백업 실패 시 SYSTEM_ADMIN·HR 에게 알림·메일.</li>
+  <li>덤프는 따로 암호화하지 않는다. 개인정보 칸은 이미 암호문이며, 복원하는 서버의 <code>data_key</code> 가 덤프를 만든 서버와 같아야 복호화된다(6.12 절).</li>
 </ul>
 <h4>복원(<code>RestoreService</code>, SYSTEM_ADMIN)</h4>
 <ol>
@@ -1924,7 +2020,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ul>
   <li>새 <code>V{n}__*.sql</code> 파일을 추가하고 엔티티를 맞춘다. 기동 시 <code>validate</code> 가 불일치를 잡는다.</li>
   <li>적용된 마이그레이션은 수정하지 않는다. 되돌리려면 새 마이그레이션으로 되돌린다.</li>
-  <li>개인정보가 담기는 컬럼을 추가하면 백업 파일에도 담긴다는 점을 고려한다(백업 폴더 권한 700).</li>
+  <li>개인정보가 담기는 칸을 추가하면 6.12 절의 분류 기준으로 판단한 뒤 TEXT 타입으로 만들고 엔티티 필드에 <code>@Convert(converter = EncryptedStringConverter.class)</code> 를 붙인다. 기존 값은 V34 방식(<code>PersonalDataEncryptionMigration.encrypt</code>)의 자바 마이그레이션으로 암호화하고, 그 칸을 조건으로 쓰는 질의·검색은 자바 비교로 바꾼다. 결정 문서의 분류 결과 표에도 한 줄 넣는다. 백업 파일에도 담긴다(백업 폴더 권한 700).</li>
   <li>새 테이블에 세션처럼 백업에서 제외할 데이터가 있으면 <code>BackupService</code> 의 <code>--exclude-table-data</code> 목록을 검토한다.</li>
 </ul>
 
@@ -1946,6 +2042,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>경로를 보는 필터·인터셉터·AOP 는 <code>RequestPaths.of(request)</code> 를 쓴다.</li>
   <li>로그인 관련 로직에서 BCrypt 와 DB 트랜잭션을 한 트랜잭션에 묶지 않는다.</li>
   <li>공개 경로를 추가하려면 <code>SecurityConfig.PUBLIC_PATHS</code> 와 <code>AccountStateFilter</code> 의 허용 목록을 검토한다.</li>
+  <li>개인정보 칸은 native query·JPQL 조건에 쓰지 않는다(변환기를 거치지 않아 암호문과 비교된다). 서버 로그 문장에는 이메일·이름을 쓰지 않고 직원 ID 만 남긴다.</li>
 </ul>
 
 </section>
@@ -1989,6 +2086,9 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>엑셀 업로드 413</td><td>파일 5MB 또는 요청 8MB 초과, Caddy 10MB 초과</td><td>파일 분할</td></tr>
   <tr><td>Gradle 테스트 <code>ClassNotFoundException</code></td><td>저장소 경로에 비ASCII 문자</td><td>ASCII 경로 정션에서 실행</td></tr>
   <tr><td><code>bootJar</code> 중 npm 오류</td><td><code>node_modules</code> 없음</td><td><code>frontend/</code> 에서 <code>npm ci</code> 후 재시도</td></tr>
+  <tr><td>기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 또는 "16진수(0~9, a~f) 64자리여야 합니다"</td><td>시크릿 <code>data_key</code> 누락·형식 오류(<code>secrets-decrypt.sh</code> 미실행 포함), 로컬은 <code>application-secret.yml</code> 에 <code>app.crypto.key</code> 없음</td><td><code>secrets/data_key</code> 가 16진수 64자리인지 확인. 새 서버면 <code>install.sh</code> 가 만든 파일을, 기존 서버면 보관한 사본을 둔다</td></tr>
+  <tr><td>기동 중 V34 마이그레이션 중단 "대소문자만 다른 같은 이메일을 쓰는 사용자가 N쌍"</td><td>이메일 지문이 소문자 기준이라 대소문자만 다른 두 계정이 충돌</td><td>한쪽 계정의 이메일을 바꾼 뒤 재기동. 마이그레이션은 트랜잭션이라 중단 전 상태로 남는다</td></tr>
+  <tr><td>복원 뒤 로그인 불가, 이름·사유가 "암호화되지 않았거나 알 수 없는 형식" 오류</td><td>덤프를 만든 서버와 <code>data_key</code> 가 다름</td><td>덤프를 만든 서버의 <code>data_key</code> 로 바꾸고 재기동. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다</td></tr>
   <tr><td>관리자 비밀번호 분실</td><td>-</td><td>다른 HR 계정으로 재설정 메일 발송(시스템 계정은 거부됨)이 불가하므로 DB 에서 <code>employees.password_hash</code> 를 알려진 BCrypt 해시로 갱신하고 <code>password_change_required = true</code> 로 설정</td></tr>
 </table>
 
@@ -2006,7 +2106,6 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>라이선스는 기동 시 한 번만 평가되어 운영 중 만료가 즉시 반영되지 않는다.</li>
   <li>이벤트 로그와 사용된 비밀번호 재설정 토큰에 보존 기간 정리가 없다.</li>
   <li>로그인 제한·재설정 요청 제한·비밀번호 변경 시도 제한은 메모리 저장이라 다중 인스턴스에서는 공유되지 않는다.</li>
-  <li><code>AnnualDeductionMode</code> 의 Javadoc 은 공가도 EXHAUST_FIRST 라고 설명하지만 초기 데이터와 V12 는 공가를 NONE 으로 둔다.</li>
   <li><code>TeamService.save</code> 의 Javadoc 은 자동 승인 스위치를 켤 때 지난 날짜의 대기 건을 취소한다고 하지만 코드는 승인한다.</li>
   <li><code>AuditDescriptions</code> 에 <code>DELETE /api/leave-types/{id}</code> 항목이 있으나 해당 엔드포인트는 없다.</li>
   <li><code>AutomationController</code> 의 <code>@Operation</code> 요약 "ON/OFF·발송 시기 저장"이 미리보기 메서드에 붙어 있다.</li>
@@ -2016,6 +2115,9 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>ProGuard 태스크 <code>bootJarObf</code> 와 <code>proguard-rules.pro</code> 는 현재 코드와 검증되지 않았다.</li>
   <li><code>/actuator/info</code> 는 비 API 경로이므로 로그인 없이 접근된다.</li>
   <li><code>scripts/smoke-test.ps1</code> 은 옛 요청 필드를 사용하여 현재 API 와 맞지 않는다.</li>
+  <li>직원 검색, 이벤트 로그의 사용자 검색, 휴가 목록의 이름 검색, 로그인 실패 시 도메인 판단은 검색어가 있을 때마다 전체 직원의 이름·이메일을 복호화한다(<code>findAllTexts</code>). 직원 수가 수천 명 규모가 되면 비용을 검토한다.</li>
+  <li>연차 부여 작업의 부분 실패 메시지(<code>LeaveGrantService.PartialFailure</code>)에는 실패한 직원 이름이 들어가며, 이 메시지는 암호화되지 않는 <code>scheduled_job_runs.message</code> 에 남는다.</li>
+  <li><code>common/crypto</code> 의 키 버전 접두는 <code>v1:</code> 하나뿐이다. 다른 접두의 값은 복호화하지 않고 예외를 내므로 키 교체(재암호화) 기능은 아직 없다.</li>
 </ol>
 
 </section>
@@ -2069,7 +2171,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>LEAVE_ANNUAL_NOT_EXHAUSTED</td><td>409</td><td>연차 1일 이상 남음(병가)</td></tr>
   <tr><td>LEAVE_PENDING_ANNUAL_EXISTS</td><td>409</td><td>대기 중 연차 신청 있음(병가)</td></tr>
   <tr><td>LEAVE_TYPE_DISABLED</td><td>400</td><td>정책상 사용 불가 단위·종류</td></tr>
-  <tr><td>LEAVE_SPECIAL_RULE_INVALID</td><td>400</td><td>경조사 규칙 선택 오류</td></tr>
+  <tr><td>LEAVE_SPECIAL_RULE_INVALID</td><td>400</td><td>경조사·공가 규정 선택 오류</td></tr>
   <tr><td>LEAVE_SPECIAL_RULE_EXCEEDED</td><td>400</td><td>규칙 일수 초과</td></tr>
   <tr><td>LEAVE_SPECIAL_RULE_LIMIT</td><td>400</td><td>연간 한도 초과</td></tr>
   <tr><td>LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED</td><td>400</td><td>직접 등록 시 한도 초과 확인 필요</td></tr>
