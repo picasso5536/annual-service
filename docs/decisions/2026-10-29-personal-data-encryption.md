@@ -67,7 +67,7 @@
 | departments, positions, leave_types, holidays, blackout_periods, special_leave_rules, service_award_rules, award_items, leave_policy, backup_settings, scheduled_job_runs | 회사 설정, 개인정보 아님 (3) |
 | leave_requests.special_rule_name, leave_awards.item_name·item_description | 규칙·포상 항목 이름의 사본, 개인정보 아님 (3) |
 | 모든 id·*_id, created_at·updated_at, 휴가·일정 날짜와 시각, employees.hire_date·resigned_date, status·kind·scope·type·source·action·entity_type·entity_id, days·잔여·부여 같은 숫자, 참·거짓 칸, color_hex, link | 비교·계산·연결에 쓰임 (4) |
-| employee_mail_cc, employee_department_roles, calendar_event_attendees, leave_balances | ID와 숫자만 있다 (4) |
+| employee_mail_cc, role_assignments, calendar_event_attendees, leave_balances | ID와 숫자만 있다 (4) |
 | leave_requests.hr_direct_reason | 쓰지 않는 칸(모두 NULL)이라 암호화 마이그레이션 때 지운다(추가 결정 7) |
 
 ## 추가 결정 (2026-10-29)

@@ -1,8 +1,8 @@
 package com.company.leave.department.domain;
 
 import com.company.leave.common.entity.BaseTimeEntity;
-import com.company.leave.employee.domain.DepartmentRole;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.RoleAssignment;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -47,10 +47,10 @@ public class Department extends BaseTimeEntity {
 
     /**
      * 이 부서에 걸린 권한 줄(팀장, 최상위 부서면 인사관리자·시스템 관리자). 읽기 전용: 저장은 직원 쪽
-     * ({@link Employee#getDepartmentRoles})이 맡고, 바꿀 때는 {@link #assignLead}·{@link Employee} 메서드가 양쪽을 맞춘다.
+     * ({@link Employee#getRoleAssignments})이 맡고, 바꿀 때는 {@link #assignLead}·{@link Employee} 메서드가 양쪽을 맞춘다.
      */
     @OneToMany(mappedBy = "department")
-    private Set<DepartmentRole> roleAssignments = new HashSet<>();
+    private Set<RoleAssignment> roleAssignments = new HashSet<>();
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 0;
@@ -90,8 +90,8 @@ public class Department extends BaseTimeEntity {
     /** 부서장(팀장): 이 부서의 팀장 줄({@code TEAM_LEAD}). 결재 권한 판단에 사용. 없으면 null. */
     public Employee getLead() {
         return roleAssignments.stream()
-                .filter(DepartmentRole::isTeamLead)
-                .map(DepartmentRole::getEmployee)
+                .filter(RoleAssignment::isTeamLead)
+                .map(RoleAssignment::getEmployee)
                 .findFirst()
                 .orElse(null);
     }
@@ -117,12 +117,12 @@ public class Department extends BaseTimeEntity {
     }
 
     /** 권한 줄을 부서 쪽 목록에 더한다. {@link Employee} 가 줄을 만들 때만 부른다. */
-    public void linkRole(DepartmentRole role) {
+    public void linkRole(RoleAssignment role) {
         roleAssignments.add(role);
     }
 
     /** 권한 줄을 부서 쪽 목록에서 뺀다. {@link Employee} 가 줄을 지울 때만 부른다. */
-    public void unlinkRole(DepartmentRole role) {
+    public void unlinkRole(RoleAssignment role) {
         roleAssignments.remove(role);
     }
 

@@ -192,7 +192,7 @@ class EmployeeServiceRoleTest {
         service.update(hr.getId(), 20L, update(Role.HR_ADMIN));
         // then: 권한이 인사관리자 하나이고, 그 줄의 부서와 소속 모두 MLsoft
         assertThat(target.getRoles()).containsExactly(Role.HR_ADMIN);
-        assertThat(target.getDepartmentRoles()).singleElement()
+        assertThat(target.getRoleAssignments()).singleElement()
                 .satisfies(r -> assertThat(r.getDepartment()).isSameAs(회사));
         assertThat(target.getDepartment()).isSameAs(회사);
     }

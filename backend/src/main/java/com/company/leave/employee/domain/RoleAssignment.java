@@ -15,18 +15,18 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 
 /**
- * 권한 한 줄: 직원 | 부서 | 권한(V20, docs/decisions/2026-10-23-department-role-mapping.md).
+ * 권한 한 줄: 직원 | 부서 | 권한(V20, 표 이름 role_assignments 는 V36, docs/decisions/2026-10-23-department-role-mapping.md).
  * <ul>
  *   <li>{@link Role#TEAM_LEAD}: 그 부서의 팀장. 부서마다 한 줄만(DB 제약). 한 사람이 여러 부서의 팀장일 수 있다</li>
  *   <li>{@link Role#HR_ADMIN}·{@link Role#SYSTEM_ADMIN}: 회사 전체 권한. 부서는 최상위 부서로 고정</li>
  * </ul>
- * 줄이 없으면 사원이다({@link Role#EMPLOYEE} 줄은 만들지 않는다). 직원 쪽({@link Employee#getDepartmentRoles})이 저장을 맡고,
+ * 줄이 없으면 사원이다({@link Role#EMPLOYEE} 줄은 만들지 않는다). 직원 쪽({@link Employee#getRoleAssignments})이 저장을 맡고,
  * 부서 쪽은 읽기만 한다({@link Department#getLead}). 둘 다 바꾸는 것은 {@link Employee}·{@link Department} 의 메서드로만 한다.
  */
 @Entity
-@Table(name = "employee_department_roles")
+@Table(name = "role_assignments")
 @Getter
-public class DepartmentRole {
+public class RoleAssignment {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,10 +44,10 @@ public class DepartmentRole {
     @Column(nullable = false, length = 30)
     private Role role;
 
-    protected DepartmentRole() {
+    protected RoleAssignment() {
     }
 
-    DepartmentRole(Employee employee, Department department, Role role) {
+    RoleAssignment(Employee employee, Department department, Role role) {
         this.employee = employee;
         this.department = department;
         this.role = role;

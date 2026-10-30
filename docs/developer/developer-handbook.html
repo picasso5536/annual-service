@@ -763,7 +763,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend</code></pre>
 <article id="code-permission"><h3>권한(역할) 작업</h3>
 <ul>
 <li><b>역할 계층</b>: <code>SYSTEM_ADMIN &gt; HR_ADMIN &gt; TEAM_LEAD &gt; EMPLOYEE</code>. 상위 역할은 하위 역할을 포함합니다(<code>RoleHierarchy</code> 빈, <code>Role.includes</code>, <code>Employee.hasRole</code>).</li>
-<li><b>역할 저장 방식</b>: 역할은 <code>employee_department_roles</code> 표(사원, 부서, 역할)의 행입니다. 행이 없으면 EMPLOYEE 입니다. 한 사람이 여러 역할(예: HR_ADMIN + TEAM_LEAD)을 가질 수 있고, 권한 검사는 가장 높은 역할(<code>Employee.getRole()</code>)을 씁니다.</li>
+<li><b>역할 저장 방식</b>: 역할은 <code>role_assignments</code> 표(사원, 부서, 역할)의 행입니다. 행이 없으면 EMPLOYEE 입니다. 한 사람이 여러 역할(예: HR_ADMIN + TEAM_LEAD)을 가질 수 있고, 권한 검사는 가장 높은 역할(<code>Employee.getRole()</code>)을 씁니다.</li>
 <li><b>hasRole 과 isTeamLead() 는 다릅니다</b>: "이 사람이 어떤 부서의 팀장인가" 는 <code>Employee.isTeamLead()</code> / <code>holds</code> 로 묻습니다. <code>hasRole(TEAM_LEAD)</code> 로 물으면 HR·시스템 관리자도 참이 됩니다.</li>
 <li><b>소속 부서 판정</b>: 팀장은 맡은 모든 부서에 속합니다. 소속으로 거를 때는 <code>belongsToAny</code> 또는 <code>EmployeeRepository.findIdsByDepartmentIdIn</code> 을 쓰고, <code>getDepartmentId()</code>(대표 소속 하나)를 쓰지 않습니다.</li>
 <li><b>SYSTEM_ADMIN</b>: <code>admin</code> 시스템 계정만 가지며, 결재에서는 HR 처럼 동작합니다. 관리자도 일반 직원처럼 휴가를 쓸 수 있지만 보고서 Excel, 사용자 Excel 내보내기, 라이선스 인원 수에서는 빠집니다.</li>
@@ -772,7 +772,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend</code></pre>
 <li><b>문서</b>: 규칙은 <code>docs/decisions/2026-10-23-department-role-mapping.md</code> 에 있습니다.</li>
 </ul>
 <div class="callout note"><b>README 의 SUPER_ADMIN</b>README 에 나오는 <code>SUPER_ADMIN</code> 은 오래된 이름입니다. 현재 이름은 <code>SYSTEM_ADMIN</code> 입니다.</div>
-<p class="code-ref">관련 코드: <code>employee/domain/DepartmentRole</code>, <code>employee/DepartmentLeadSync</code>, <code>security/UserPrincipal</code>, <code>frontend/src/types/index.ts</code></p>
+<p class="code-ref">관련 코드: <code>employee/domain/RoleAssignment</code>, <code>employee/DepartmentLeadSync</code>, <code>security/UserPrincipal</code>, <code>frontend/src/types/index.ts</code></p>
 </article>
 
 <article id="code-password-rule"><h3>비밀번호 규칙 변경</h3>
@@ -942,7 +942,7 @@ void 회계연도_기준_7월_입사자는_비례_연차를_받는다() {
 </table></div>
 <div class="callout note"><b>한 사람이 여러 권한을 가질 수 있습니다</b>권한은 "직원 · 부서 · 권한" 한 줄씩 저장되어서, 예를 들어 인사관리자이면서 팀장인 사람도 가능합니다. 이때 권한 검사는 가장 높은 권한을 기준으로 합니다. README 의 "한 사람은 권한을 하나만"이라는 문장은 예전 설명이라 지금과 다릅니다. 자세한 구조는 권한 장을 보시면 됩니다.</div>
 <div class="callout tip"><b>admin 계정</b>관리 전용 계정이지만 직원처럼 휴가도 신청해 볼 수 있어서 새 기능을 시험하기 좋습니다. 다만 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 수에서는 빠지고, 퇴사 처리와 권한 변경은 막혀 있습니다.</div>
-<p class="code-ref">관련 코드: <code>employee/domain/DepartmentRole</code>, <code>Employee</code>, <code>Role</code></p>
+<p class="code-ref">관련 코드: <code>employee/domain/RoleAssignment</code>, <code>Employee</code>, <code>Role</code></p>
 </article>
 
 <article id="tech-and-shape">
@@ -1116,7 +1116,7 @@ void 회계연도_기준_7월_입사자는_비례_연차를_받는다() {
 <tr><th>묶음</th><th>표</th><th>무엇</th></tr>
 <tr><td rowspan="5">조직</td><td><code>departments</code></td><td>부서 트리. 하위 부서가 있으면 지울 수 없고, 자동 승인 스위치 두 개가 있습니다</td></tr>
 <tr><td><code>employees</code></td><td>직원. 대표 소속 부서, 직급, 비밀번호 해시(암호화한 값), 재직 상태</td></tr>
-<tr><td><code>employee_department_roles</code></td><td>권한 줄(직원 · 부서 · 권한)</td></tr>
+<tr><td><code>role_assignments</code></td><td>권한 줄(직원 · 부서 · 권한)</td></tr>
 <tr><td><code>positions</code></td><td>직급 목록</td></tr>
 <tr><td><code>employee_mail_cc</code></td><td>휴가 참조 메일을 받을 사람</td></tr>
 <tr><td rowspan="6">휴가</td><td><code>leave_types</code></td><td>휴가 종류 설정</td></tr>
@@ -1450,7 +1450,7 @@ void 회계연도_기준_7월_입사자는_비례_연차를_받는다() {
 
 <article id="sec-role-storage">
 <h3>권한 저장 (직원 | 부서 | 권한)</h3>
-<p>권한은 <code>employee_department_roles</code> 표의 줄(직원, 부서, 권한)로 저장합니다. 줄이 없으면 사원입니다.</p>
+<p>권한은 <code>role_assignments</code> 표의 줄(직원, 부서, 권한)로 저장합니다(V20; 표 이름은 V36 에서 <code>employee_department_roles</code> 를 줄인 것). 줄이 없으면 사원입니다.</p>
 <h4>줄의 종류</h4>
 <ul>
 <li><code>TEAM_LEAD</code>: 그 부서의 팀장(부서장)입니다. 한 사람이 여러 부서의 줄을 가질 수 있습니다. <code>Department.getLead()</code> 가 이 줄을 읽습니다(예전의 <code>departments.lead_id</code> 는 없앴습니다).</li>
@@ -1484,7 +1484,7 @@ void 회계연도_기준_7월_입사자는_비례_연차를_받는다() {
 <div class="callout note"><b>마이그레이션 (V20)</b>부서장은 그 부서의 팀장 줄로, 인사관리자·시스템 관리자는 최상위 부서의 줄로 옮겼습니다. 맡은 부서가 없는 팀장은 줄 없음(사원)이 되었습니다.</div>
 <div class="callout warn"><b>알고 둔 한계</b>최상위 부서를 DB에서 하나로 제한하지는 않았습니다. 최상위 부서가 여럿이면 화면 순서 첫 번째에 인사관리자 줄을 둡니다. 나중에 최상위 부서가 바뀌어도 이미 있는 인사관리자 줄은 옮기지 않습니다(권한 검사에는 부서를 쓰지 않아 기능은 같습니다).</div>
 <p>결정 기록: <code>docs/decisions/2026-10-23-department-role-mapping.md</code></p>
-<p class="code-ref">관련 코드: <code>employee/domain/DepartmentRole</code>, <code>Employee.departmentRoles</code>, <code>DepartmentLeadSync</code>, <code>EmployeeService</code>, <code>EmployeeRepository</code></p>
+<p class="code-ref">관련 코드: <code>employee/domain/RoleAssignment</code>, <code>Employee.roleAssignments</code>, <code>DepartmentLeadSync</code>, <code>EmployeeService</code>, <code>EmployeeRepository</code></p>
 </article>
 
 <article id="sec-authorization">

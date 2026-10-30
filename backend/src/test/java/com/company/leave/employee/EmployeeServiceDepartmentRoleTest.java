@@ -14,9 +14,9 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
-import com.company.leave.employee.domain.DepartmentRole;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.domain.RoleAssignment;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.employee.repository.EmployeeRepository;
@@ -164,8 +164,8 @@ class EmployeeServiceDepartmentRoleTest {
 
     /** 이 직원의 권한 줄을 "부서-권한"으로. */
     private static List<String> 줄(Employee e) {
-        return e.getDepartmentRoles().stream()
-                .map((DepartmentRole r) -> r.getDepartment().getName() + "-" + r.getRole()).toList();
+        return e.getRoleAssignments().stream()
+                .map((RoleAssignment r) -> r.getDepartment().getName() + "-" + r.getRole()).toList();
     }
 
     private static Department 부서(Long id, String name, Department parent) {

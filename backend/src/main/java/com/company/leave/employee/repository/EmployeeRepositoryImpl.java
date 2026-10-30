@@ -6,8 +6,8 @@ import com.company.leave.common.search.SearchKeywords.DepartmentNode;
 import com.company.leave.department.domain.QDepartment;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
-import com.company.leave.employee.domain.QDepartmentRole;
 import com.company.leave.employee.domain.QEmployee;
+import com.company.leave.employee.domain.QRoleAssignment;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
 import com.company.leave.position.QPosition;
@@ -155,14 +155,14 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
 
     /** 이 부서들 소속: 소속 부서가 맞거나 그 부서의 팀장(동시 소속, V20). */
     private static BooleanExpression inDepartments(QEmployee e, java.util.Collection<Long> deptIds) {
-        QDepartmentRole r = new QDepartmentRole("leadRole");
+        QRoleAssignment r = new QRoleAssignment("leadRole");
         return e.department.id.in(deptIds).or(JPAExpressions.selectOne().from(r)
                 .where(r.employee.eq(e), r.role.eq(Role.TEAM_LEAD), r.department.id.in(deptIds)).exists());
     }
 
     /** 이 권한 중 하나의 줄이 있음. 사원은 줄이 하나도 없는 사람. */
     private static BooleanExpression hasAnyRole(QEmployee e, Set<Role> roles) {
-        QDepartmentRole r = new QDepartmentRole("searchRole");
+        QRoleAssignment r = new QRoleAssignment("searchRole");
         Set<Role> held = roles.stream().filter(x -> x != Role.EMPLOYEE).collect(Collectors.toSet());
         BooleanExpression any = held.isEmpty() ? null
                 : JPAExpressions.selectOne().from(r).where(r.employee.eq(e), r.role.in(held)).exists();

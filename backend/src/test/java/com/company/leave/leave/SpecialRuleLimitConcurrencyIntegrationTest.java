@@ -319,7 +319,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
             if (root == null) {
                 root = jdbc.queryForObject("INSERT INTO departments (name) VALUES ('본사') RETURNING id", Long.class);
             }
-            jdbc.update("INSERT INTO employee_department_roles (employee_id, department_id, role) VALUES (?, ?, ?)",
+            jdbc.update("INSERT INTO role_assignments (employee_id, department_id, role) VALUES (?, ?, ?)",
                     id, root, role);
         }
         return id;

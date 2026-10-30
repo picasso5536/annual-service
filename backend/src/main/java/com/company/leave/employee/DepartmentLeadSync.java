@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 부서장(결재 팀장) 지정. 사용자 관리에서 고른 "팀장을 맡은 부서"대로 팀장 줄(employee_department_roles, V20)을 맞춘다
+ * 부서장(결재 팀장) 지정. 사용자 관리에서 고른 "팀장을 맡은 부서"대로 팀장 줄(role_assignments, V20·V36)을 맞춘다
  * (2026-10-23 사용자 결정, docs/decisions/2026-10-23-department-role-mapping.md).
  * <ul>
  *   <li>한 사람이 여러 부서의 팀장일 수 있고, 맡은 부서 전부에 동시 소속이다</li>

@@ -257,7 +257,7 @@
 | password_hash, token_hash | 1 |
 | spring_session 의 나머지 칸(principal_name 은 직원 ID), flyway_schema_history, `version` | 2 |
 | departments, positions, leave_types, holidays, blackout_periods, special_leave_rules, service_award_rules, award_items, leave_policy, backup_settings, scheduled_job_runs, special_rule_name, item_name·item_description | 3 |
-| 모든 id·*_id, 생성·수정 시각, 휴가·일정 날짜와 시각, hire_date·resigned_date, status·kind·scope·type·source·action·entity_type·entity_id, 일수·잔여 같은 숫자, 참·거짓, color_hex, link, employee_mail_cc·employee_department_roles·calendar_event_attendees·leave_balances | 4 |
+| 모든 id·*_id, 생성·수정 시각, 휴가·일정 날짜와 시각, hire_date·resigned_date, status·kind·scope·type·source·action·entity_type·entity_id, 일수·잔여 같은 숫자, 참·거짓, color_hex, link, employee_mail_cc·role_assignments·calendar_event_attendees·leave_balances | 4 |
 
 **검색이 바뀌는 곳**
 
@@ -304,7 +304,7 @@ Spring Data 가 이름으로 만들어 주는 질의(`findByEmail` 등)는 암�
 
 ## 19. 권한 저장 (직원 | 부서 | 권한 매핑)
 
-권한 = `employee_department_roles` 표의 줄(직원, 부서, 권한)로 저장하는 방식이다(V20, 2026-10-23). 줄이 없으면 사원이다.
+권한 = `role_assignments` 표의 줄(직원, 부서, 권한)로 저장하는 방식이다(V20, 2026-10-23; 표 이름은 V36 에서 `employee_department_roles` 를 줄인 것, 2026-10-30). 줄이 없으면 사원이다.
 
 - **줄의 종류**
   - `TEAM_LEAD`: 그 부서의 팀장(부서장). 한 사람이 여러 부서의 줄을 가질 수 있다. `Department.getLead()` 가 이 줄을 읽는다(예전 `departments.lead_id` 는 없앴다).
@@ -312,7 +312,7 @@ Spring Data 가 이름으로 만들어 주는 질의(`findByEmail` 등)는 암�
   - `EMPLOYEE` 줄은 만들지 않는다(예전 `employees.role` 은 없앴다).
 - **DB 제약**: `UNIQUE (employee_id, department_id, role)`, `EXCLUDE USING btree (department_id WITH =) WHERE (role = 'TEAM_LEAD')`(한 부서에 팀장 한 명). 둘 다 `DEFERRABLE INITIALLY DEFERRED` 라 팀장을 바꾸는 트랜잭션 안에서 지우고 넣는 순서(Hibernate flush 순서)와 상관없이 커밋 때 검사한다. 화면 오류 문구는 그 전에 `DepartmentLeadSync.checkSingleLead` 가 낸다(409 `DEPARTMENT_LEAD_EXISTS`). 교체(아래)는 같은 트랜잭션에서 기존 팀장 줄을 지우고 새 줄을 넣으므로 이 지연 검사 덕분에 순서 문제가 없다.
   - FK 는 직원·부서 모두 `ON DELETE CASCADE`. 부서 삭제는 줄이 걸린 부서를 소속이 있는 것으로 보고 막는다(`DepartmentRepository.hasRoleAssignments`).
-- **엔티티**: `DepartmentRole`. 저장은 `Employee.departmentRoles`(cascade·orphanRemoval, EAGER — 로그인 정보와 권한 검사에 늘 쓰고 `default_batch_fetch_size: 100` 으로 묶인다). `Department.roleAssignments` 는 읽기 전용(mappedBy). 양쪽 목록은 `Employee.addTeamLead`·`removeTeamLead`·`changeCompanyRoles`, `Department.assignLead` 만 맞춘다.
+- **엔티티**: `RoleAssignment`. 저장은 `Employee.roleAssignments`(cascade·orphanRemoval, EAGER — 로그인 정보와 권한 검사에 늘 쓰고 `default_batch_fetch_size: 100` 으로 묶인다). `Department.roleAssignments` 는 읽기 전용(mappedBy). 양쪽 목록은 `Employee.addTeamLead`·`removeTeamLead`·`changeCompanyRoles`, `Department.assignLead` 만 맞춘다.
 - **권한 검사**: 가진 줄 중 가장 높은 권한(`Employee.getRole()`)으로 `hasRole`·`UserPrincipal`·`MeResponse.role` 을 정한다. 응답에는 `roles`(전부)도 함께 준다. 부서장인지는 `isTeamLead()`(인사관리자라도 팀장 줄이 없으면 부서장이 아니다).
 - **동시 소속**: 팀장은 맡은 부서 모두에 소속이다(`Employee.getMemberDepartments()`, 표시 `getTeamNames()` = "1팀, 2팀"). `employees.department_id` 는 대표 소속으로, 고른 부서 중 최상위에 가장 가까운 것이다. 본인 휴가 결재 경로(`leadDepartmentOf`)는 대표 소속에서 위로 올라가며 본인이 맡은 부서는 건너뛴다.
   - 소속으로 거를 때는 `belongsToAny`, `EmployeeRepository.findIdsByDepartmentIdIn`(팀장 줄 포함), 검색의 `inDepartments` 를 쓴다. 결재함·팀원 현황·동료·캘린더 부서 일정·부서 일정 알림·메일 참조·리포트 고르기·촉진 대상이 이 기준이다.

@@ -74,11 +74,11 @@ public interface DepartmentRepository extends JpaRepository<Department, Long> {
     List<Department> findByName(String name);
 
     /** 이 사람이 팀장을 맡은 부서(팀장 줄, V20). */
-    @Query("select r.department from DepartmentRole r where r.employee.id = :leadId "
+    @Query("select r.department from RoleAssignment r where r.employee.id = :leadId "
             + "and r.role = com.company.leave.employee.domain.Role.TEAM_LEAD")
     List<Department> findByLeadId(@Param("leadId") Long leadId);
 
     /** 이 부서에 걸린 권한 줄이 있는지(팀장, 최상위 부서면 인사관리자·시스템 관리자). 부서 삭제 가능 여부 판단용. */
-    @Query("select (count(r) > 0) from DepartmentRole r where r.department.id = :departmentId")
+    @Query("select (count(r) > 0) from RoleAssignment r where r.department.id = :departmentId")
     boolean hasRoleAssignments(@Param("departmentId") Long departmentId);
 }
