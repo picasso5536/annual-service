@@ -714,50 +714,50 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명. 내보내기·내려받기는 조회 조건("연도 2026 · 직원 ID 8, 2")이나 파일명을 덧붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
 </table>
 
-<h4>자동 기록되는 요청과 상세 문구</h4>
+<h4>자동 기록되는 상세 문구와 요청</h4>
 <table>
-  <tr><th>영역</th><th>요청</th><th>상세 문구</th></tr>
-  <tr><td rowspan="8">사용자</td><td>POST /api/employees</td><td>사용자 추가</td></tr>
-  <tr><td>PUT /api/employees/{id}</td><td>사용자 정보 수정</td></tr>
-  <tr><td>DELETE /api/employees/{id}</td><td>사용자 퇴사 처리</td></tr>
-  <tr><td>PATCH /api/employees/{id}/reactivate</td><td>사용자 재입사(복원)</td></tr>
-  <tr><td>PATCH /api/employees/{id}/password</td><td>비밀번호 재설정 메일 발송</td></tr>
-  <tr><td>PUT /api/employees/me/profile · PATCH /api/employees/me/password · PUT /api/employees/me/mail-cc</td><td>내 정보 수정 · 내 비밀번호 변경 · 휴가 메일 참조 저장</td></tr>
-  <tr><td>POST /api/employees/import</td><td>사용자 엑셀 일괄 등록</td></tr>
-  <tr><td>GET /api/employees/export</td><td>사용자 엑셀 내보내기(조회 조건 포함)</td></tr>
-  <tr><td rowspan="5">부서·팀</td><td>POST /api/departments</td><td>부서 추가</td></tr>
-  <tr><td>PUT /api/departments/{id}</td><td>부서 수정</td></tr>
-  <tr><td>PATCH /api/departments/{id}/move</td><td>부서 이동</td></tr>
-  <tr><td>PUT /api/departments/{id}/lead · DELETE /api/departments/{id}</td><td>부서 팀장 지정 · 부서 삭제</td></tr>
-  <tr><td>PUT /api/team/settings</td><td>팀 자동 승인 설정 저장</td></tr>
-  <tr><td rowspan="7">휴가 신청</td><td>POST /api/leave-requests · /batch</td><td>휴가 신청 · 휴가 신청(여러 날짜)</td></tr>
-  <tr><td>POST /api/leave-requests/register · /batch/register</td><td>휴가 직접 등록 · 휴가 직접 등록(여러 날짜)</td></tr>
-  <tr><td>POST /api/leave-requests/{id}/approve</td><td>휴가 승인</td></tr>
-  <tr><td>POST /api/leave-requests/{id}/reject</td><td>휴가 반려</td></tr>
-  <tr><td>POST /api/leave-requests/{id}/cancel</td><td>휴가 취소</td></tr>
-  <tr><td>POST /api/leave-requests/{id}/cancel/approve</td><td>휴가 취소 요청 승인</td></tr>
-  <tr><td>POST /api/leave-requests/{id}/cancel/reject</td><td>휴가 취소 요청 반려</td></tr>
-  <tr><td rowspan="3">연차 운영</td><td>POST /api/leave/admin/grant · /grant/{employeeId}</td><td>전 직원 연차 부여/재계산 · 직원 연차 부여/재계산</td></tr>
-  <tr><td>POST /api/leave/promotion/send</td><td>연차 촉진 안내 발송</td></tr>
-  <tr><td>POST /api/leave-types · PUT /api/leave-types/{id}</td><td>휴가 종류 추가 · 휴가 종류 수정</td></tr>
-  <tr><td rowspan="5">정책</td><td>PUT /api/policy</td><td>연차 정책 저장</td></tr>
-  <tr><td>POST/PUT/DELETE /api/policy/award-rules[/{id}]</td><td>장기근속 포상 추가 · 수정 · 삭제</td></tr>
-  <tr><td>POST/PUT/DELETE /api/policy/special-rules[/{id}]</td><td>경조사·공가 규정 추가 · 수정 · 삭제</td></tr>
-  <tr><td>POST /api/policy/blackouts · /batch · PUT · DELETE /{id}</td><td>금지 기간 등록 · 등록(여러 날짜) · 수정 · 삭제</td></tr>
-  <tr><td>PUT /api/policy/automation/promotion</td><td>촉진 자동 발송 설정 변경</td></tr>
-  <tr><td>직급</td><td>POST /api/positions · PUT /{id} · PUT /order · DELETE /{id}</td><td>직급 추가 · 직급 이름 바꾸기 · 직급 순서 바꾸기 · 직급 삭제</td></tr>
-  <tr><td rowspan="4">포상</td><td>POST/PUT/DELETE /api/awards/items[/{id}]</td><td>포상 항목 추가 · 수정 · 삭제</td></tr>
-  <tr><td>PUT /api/awards/settings</td><td>포상 자동 승인 설정 저장</td></tr>
-  <tr><td>POST /api/awards · /{id}/withdraw</td><td>포상 신청 · 포상 신청 철회</td></tr>
-  <tr><td>POST /api/awards/{id}/approve · /reject · /grants · /{id}/revoke</td><td>포상 승인 · 포상 반려 · 포상 지급 · 포상 회수</td></tr>
-  <tr><td rowspan="2">캘린더·공휴일</td><td>POST /api/calendar/events · /batch · PUT /{id} · DELETE /{id}</td><td>일정 추가 · 일정 추가(여러 날짜) · 일정 수정 · 일정 삭제</td></tr>
-  <tr><td>POST /api/holidays/sync</td><td>공휴일 동기화</td></tr>
-  <tr><td>알림</td><td>POST /api/notifications/read-all</td><td>알림 모두 읽음</td></tr>
-  <tr><td>리포트</td><td>GET /api/reports/leave-usage/export</td><td>연차현황표 엑셀 내보내기(연도·부서 ID·직원 ID 조건 포함)</td></tr>
-  <tr><td rowspan="4">백업</td><td>POST /api/backups</td><td>지금 백업</td></tr>
-  <tr><td>PUT /api/backups/settings</td><td>자동 백업 설정 변경</td></tr>
-  <tr><td>DELETE /api/backups/{fileName}</td><td>백업 파일 삭제</td></tr>
-  <tr><td>GET /api/backups/{fileName}/download</td><td>백업 파일 내려받기(파일명 포함)</td></tr>
+  <tr><th>영역</th><th>상세 문구</th><th>요청</th></tr>
+  <tr><td rowspan="8">사용자</td><td>사용자 추가</td><td>POST /api/employees</td></tr>
+  <tr><td>사용자 정보 수정</td><td>PUT /api/employees/{id}</td></tr>
+  <tr><td>사용자 퇴사 처리</td><td>DELETE /api/employees/{id}</td></tr>
+  <tr><td>사용자 재입사(복원)</td><td>PATCH /api/employees/{id}/reactivate</td></tr>
+  <tr><td>비밀번호 재설정 메일 발송</td><td>PATCH /api/employees/{id}/password</td></tr>
+  <tr><td>내 정보 수정 · 내 비밀번호 변경 · 휴가 메일 참조 저장</td><td>PUT /api/employees/me/profile · PATCH /api/employees/me/password · PUT /api/employees/me/mail-cc</td></tr>
+  <tr><td>사용자 엑셀 일괄 등록</td><td>POST /api/employees/import</td></tr>
+  <tr><td>사용자 엑셀 내보내기(조회 조건 포함)</td><td>GET /api/employees/export</td></tr>
+  <tr><td rowspan="5">부서·팀</td><td>부서 추가</td><td>POST /api/departments</td></tr>
+  <tr><td>부서 수정</td><td>PUT /api/departments/{id}</td></tr>
+  <tr><td>부서 이동</td><td>PATCH /api/departments/{id}/move</td></tr>
+  <tr><td>부서 팀장 지정 · 부서 삭제</td><td>PUT /api/departments/{id}/lead · DELETE /api/departments/{id}</td></tr>
+  <tr><td>팀 자동 승인 설정 저장</td><td>PUT /api/team/settings</td></tr>
+  <tr><td rowspan="7">휴가 신청</td><td>휴가 신청 · 휴가 신청(여러 날짜)</td><td>POST /api/leave-requests · /batch</td></tr>
+  <tr><td>휴가 직접 등록 · 휴가 직접 등록(여러 날짜)</td><td>POST /api/leave-requests/register · /batch/register</td></tr>
+  <tr><td>휴가 승인</td><td>POST /api/leave-requests/{id}/approve</td></tr>
+  <tr><td>휴가 반려</td><td>POST /api/leave-requests/{id}/reject</td></tr>
+  <tr><td>휴가 취소</td><td>POST /api/leave-requests/{id}/cancel</td></tr>
+  <tr><td>휴가 취소 요청 승인</td><td>POST /api/leave-requests/{id}/cancel/approve</td></tr>
+  <tr><td>휴가 취소 요청 반려</td><td>POST /api/leave-requests/{id}/cancel/reject</td></tr>
+  <tr><td rowspan="3">연차 운영</td><td>전 직원 연차 부여/재계산 · 직원 연차 부여/재계산</td><td>POST /api/leave/admin/grant · /grant/{employeeId}</td></tr>
+  <tr><td>연차 촉진 안내 발송</td><td>POST /api/leave/promotion/send</td></tr>
+  <tr><td>휴가 종류 추가 · 휴가 종류 수정</td><td>POST /api/leave-types · PUT /api/leave-types/{id}</td></tr>
+  <tr><td rowspan="5">정책</td><td>연차 정책 저장</td><td>PUT /api/policy</td></tr>
+  <tr><td>장기근속 포상 추가 · 수정 · 삭제</td><td>POST/PUT/DELETE /api/policy/award-rules[/{id}]</td></tr>
+  <tr><td>경조사·공가 규정 추가 · 수정 · 삭제</td><td>POST/PUT/DELETE /api/policy/special-rules[/{id}]</td></tr>
+  <tr><td>금지 기간 등록 · 등록(여러 날짜) · 수정 · 삭제</td><td>POST /api/policy/blackouts · /batch · PUT · DELETE /{id}</td></tr>
+  <tr><td>촉진 자동 발송 설정 변경</td><td>PUT /api/policy/automation/promotion</td></tr>
+  <tr><td>직급</td><td>직급 추가 · 직급 이름 바꾸기 · 직급 순서 바꾸기 · 직급 삭제</td><td>POST /api/positions · PUT /{id} · PUT /order · DELETE /{id}</td></tr>
+  <tr><td rowspan="4">포상</td><td>포상 항목 추가 · 수정 · 삭제</td><td>POST/PUT/DELETE /api/awards/items[/{id}]</td></tr>
+  <tr><td>포상 자동 승인 설정 저장</td><td>PUT /api/awards/settings</td></tr>
+  <tr><td>포상 신청 · 포상 신청 철회</td><td>POST /api/awards · /{id}/withdraw</td></tr>
+  <tr><td>포상 승인 · 포상 반려 · 포상 지급 · 포상 회수</td><td>POST /api/awards/{id}/approve · /reject · /grants · /{id}/revoke</td></tr>
+  <tr><td rowspan="2">캘린더·공휴일</td><td>일정 추가 · 일정 추가(여러 날짜) · 일정 수정 · 일정 삭제</td><td>POST /api/calendar/events · /batch · PUT /{id} · DELETE /{id}</td></tr>
+  <tr><td>공휴일 동기화</td><td>POST /api/holidays/sync</td></tr>
+  <tr><td>알림</td><td>알림 모두 읽음</td><td>POST /api/notifications/read-all</td></tr>
+  <tr><td>리포트</td><td>연차현황표 엑셀 내보내기(연도·부서 ID·직원 ID 조건 포함)</td><td>GET /api/reports/leave-usage/export</td></tr>
+  <tr><td rowspan="4">백업</td><td>지금 백업</td><td>POST /api/backups</td></tr>
+  <tr><td>자동 백업 설정 변경</td><td>PUT /api/backups/settings</td></tr>
+  <tr><td>백업 파일 삭제</td><td>DELETE /api/backups/{fileName}</td></tr>
+  <tr><td>백업 파일 내려받기(파일명 포함)</td><td>GET /api/backups/{fileName}/download</td></tr>
 </table>
 
 <h4>서비스가 직접 기록하는 사건</h4>
