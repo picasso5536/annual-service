@@ -8,37 +8,37 @@
   /* ---------- 색상 토큰 ---------- */
   :root {
     color-scheme: light;
-    --bg: #f2f5fa; --appbar: #ffffff; --toc-bg: #f8fafd; --surface: #ffffff; --surface-2: #f6f8fc;
-    --fg: #172033; --fg-2: #2c3850; --muted: #5d6a80; --line: #d9e0ea; --line-soft: #e7ecf3;
-    --accent: #2563eb; --on-accent: #ffffff; --accent-text: #1d4ed8; --accent-soft: #e8effd; --accent-line: #b9cdf7;
-    --badge-bg: #eef3fe; --head-bg: #eef2f8; --zebra: #f9fbfd; --table-bg: #ffffff;
-    --code-bg: #edf2fd; --code-fg: #1e3fa0; --code-line: #d3def8; --pre-bg: #f4f7fb; --pre-fg: #172033; --link: #1d4ed8;
-    --input-bg: #f4f6fa; --note-bg: #fff8e1; --note-line: #d99c00; --warn-bg: #fdeeee; --warn-line: #d1434b;
+    --bg: #f4f5f7; --appbar: #ffffff; --toc-bg: #f8f9fb; --surface: #ffffff; --surface-2: #f5f6f8;
+    --fg: #1f2328; --fg-2: #30363d; --muted: #5f6873; --line: #d8dce2; --line-soft: #e8ebef;
+    --accent: #25569e; --on-accent: #ffffff; --accent-text: #1f4a8a; --accent-soft: #e9eef7; --accent-line: #b7c7e3;
+    --badge-bg: #edf1f8; --head-bg: #eef1f5; --zebra: #f8f9fb; --table-bg: #ffffff;
+    --code-bg: #edf1f8; --code-fg: #1f4a8a; --code-line: #d2dcec; --pre-bg: #f5f6f8; --pre-fg: #1f2328; --link: #1f4a8a;
+    --input-bg: #f4f5f7; --note-bg: #fff8e1; --note-line: #d99c00; --warn-bg: #fdeeee; --warn-line: #d1434b;
     --hit: #f59e0b; --hit-soft: #fff3c4; --shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
-    --accent-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    --accent-shadow: 0 4px 12px rgba(37, 86, 158, 0.25);
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b1322; --appbar: #0d1628; --toc-bg: #0d1628; --surface: #101b2e; --surface-2: #0c1627;
-    --fg: #e4e9f2; --fg-2: #c9d2e1; --muted: #8e9bb2; --line: #1f2c43; --line-soft: #1a263b;
-    --accent: #2f6fed; --on-accent: #ffffff; --accent-text: #6ea2ff; --accent-soft: #15233d; --accent-line: #2a4c8f;
-    --badge-bg: #11213d; --head-bg: #142036; --zebra: #0f1a2c; --table-bg: #0e182a;
-    --code-bg: #13254a; --code-fg: #8db8ff; --code-line: #1f3a6b; --pre-bg: #0a1424; --pre-fg: #dbe3f0; --link: #6ea2ff;
-    --input-bg: #0f1a2d; --note-bg: #2a2412; --note-line: #c99a12; --warn-bg: #2e1a1f; --warn-line: #e06c6c;
-    --hit: #fbbf24; --hit-soft: #3a3113; --shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-    --accent-shadow: 0 4px 14px rgba(47, 111, 237, 0.35);
+    --bg: #1a1a1a; --appbar: #202020; --toc-bg: #202020; --surface: #262626; --surface-2: #222222;
+    --fg: #e6e6e6; --fg-2: #cfcfcf; --muted: #9a9a9a; --line: #363636; --line-soft: #2e2e2e;
+    --accent: #3a6cb8; --on-accent: #ffffff; --accent-text: #8fb1e3; --accent-soft: #2a3240; --accent-line: #3e5a86;
+    --badge-bg: #2a3240; --head-bg: #2b2b2b; --zebra: #232323; --table-bg: #202020;
+    --code-bg: #2d3340; --code-fg: #afc8ee; --code-line: #3d4860; --pre-bg: #1c1c1c; --pre-fg: #dcdcdc; --link: #8fb1e3;
+    --input-bg: #2a2a2a; --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c;
+    --hit: #fbbf24; --hit-soft: #3a3113; --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    --accent-shadow: 0 4px 14px rgba(58, 108, 184, 0.35);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #0b1322; --appbar: #0d1628; --toc-bg: #0d1628; --surface: #101b2e; --surface-2: #0c1627;
-      --fg: #e4e9f2; --fg-2: #c9d2e1; --muted: #8e9bb2; --line: #1f2c43; --line-soft: #1a263b;
-      --accent: #2f6fed; --on-accent: #ffffff; --accent-text: #6ea2ff; --accent-soft: #15233d; --accent-line: #2a4c8f;
-      --badge-bg: #11213d; --head-bg: #142036; --zebra: #0f1a2c; --table-bg: #0e182a;
-      --code-bg: #13254a; --code-fg: #8db8ff; --code-line: #1f3a6b; --pre-bg: #0a1424; --pre-fg: #dbe3f0; --link: #6ea2ff;
-      --input-bg: #0f1a2d; --note-bg: #2a2412; --note-line: #c99a12; --warn-bg: #2e1a1f; --warn-line: #e06c6c;
-      --hit: #fbbf24; --hit-soft: #3a3113; --shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-      --accent-shadow: 0 4px 14px rgba(47, 111, 237, 0.35);
+      --bg: #1a1a1a; --appbar: #202020; --toc-bg: #202020; --surface: #262626; --surface-2: #222222;
+    --fg: #e6e6e6; --fg-2: #cfcfcf; --muted: #9a9a9a; --line: #363636; --line-soft: #2e2e2e;
+    --accent: #3a6cb8; --on-accent: #ffffff; --accent-text: #8fb1e3; --accent-soft: #2a3240; --accent-line: #3e5a86;
+    --badge-bg: #2a3240; --head-bg: #2b2b2b; --zebra: #232323; --table-bg: #202020;
+    --code-bg: #2d3340; --code-fg: #afc8ee; --code-line: #3d4860; --pre-bg: #1c1c1c; --pre-fg: #dcdcdc; --link: #8fb1e3;
+    --input-bg: #2a2a2a; --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c;
+    --hit: #fbbf24; --hit-soft: #3a3113; --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    --accent-shadow: 0 4px 14px rgba(58, 108, 184, 0.35);
     }
   }
 
