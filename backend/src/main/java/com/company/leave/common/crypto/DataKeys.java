@@ -6,17 +6,14 @@ import java.util.HexFormat;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /**
  * 마스터 키 하나에서 용도별 키 두 개를 뽑는다: 칸 암호화용(AES-256-GCM)과 찾기용 지문(HMAC-SHA256).
  * 관리할 키는 하나로 두되, 지문이 새어도 암호화 키를 짐작할 수 없게 용도마다 다른 키를 쓴다.
  * 키가 없거나 형식이 틀리면 만들어지지 않는다(평문으로 저장되는 일이 없게).
- * <p>{@code @Lazy}: 처음 쓰일 때 만든다. 엔티티 칸에 변환기를 붙이기 전(1단계)에는 아무도 쓰지 않으므로 키가 없는 PC·testenv 도
- * 지금처럼 켜진다. 변환기를 붙이면 앱이 켜질 때 쓰이므로, 그때부터 키가 없으면 앱이 켜지지 않는다.
+ * <p>엔티티 칸 변환기({@link EncryptedStringConverter})와 V34 마이그레이션이 앱이 켜질 때 쓰므로, 키가 없으면 앱이 켜지지 않는다.
  */
-@Lazy
 @Component
 public class DataKeys {
 

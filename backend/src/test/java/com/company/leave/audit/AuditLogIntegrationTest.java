@@ -1,7 +1,9 @@
 package com.company.leave.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
+import com.company.leave.employee.repository.EmployeeRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -111,7 +113,7 @@ class AuditLogIntegrationTest {
 
         @Bean
         AuditService auditService(AuditLogRepository repository) {
-            return new AuditService(repository);
+            return new AuditService(repository, mock(EmployeeRepository.class));
         }
     }
 }

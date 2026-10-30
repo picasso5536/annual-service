@@ -15,6 +15,7 @@ import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
 import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.license.LicenseService;
 import com.company.leave.mail.AccountMailEvents;
 import com.company.leave.position.Position;
@@ -362,6 +363,12 @@ public class EmployeeService {
     public Employee getEntity(Long id) {
         return employeeRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EMPLOYEE_NOT_FOUND));
+    }
+
+    /** 검색어를 자바에서 맞춰 볼 전체 직원의 이름·이메일·전화번호(복호화된 값, 이름 등은 DB 에 암호문으로 있다) */
+    @Transactional(readOnly = true)
+    public java.util.List<EmployeeText> searchTexts() {
+        return employeeRepository.findAllTexts();
     }
 
     @Transactional(readOnly = true)

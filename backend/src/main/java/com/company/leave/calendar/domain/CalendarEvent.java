@@ -1,7 +1,9 @@
 package com.company.leave.calendar.domain;
 
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import com.company.leave.common.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -26,7 +28,8 @@ public class CalendarEvent extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 200)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
     private String title;
 
     @Column(name = "start_date", nullable = false)
@@ -62,7 +65,8 @@ public class CalendarEvent extends BaseTimeEntity {
     private Long createdBy;
 
     /** 상세 내용(V28): 일정 안내 메일 창에 쓴 메일 내용. 일정을 누르면 보인다 */
-    @Column(length = 5000)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String content;
 
     /** 시작 시각(V30). 비우면 종일 일정. 시작일의 시각이다 */

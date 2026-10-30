@@ -18,6 +18,7 @@ import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.AnnualDeductionMode;
@@ -723,15 +724,18 @@ public class LeaveRequestService {
         if (scope != null && scope.isEmpty()) {
             return Page.empty(pageable);
         }
-        List<DepartmentNode> departments = SearchKeywords.tokens(keyword).isEmpty() ? List.of()
+        boolean noKeyword = SearchKeywords.tokens(keyword).isEmpty();
+        List<DepartmentNode> departments = noKeyword ? List.of()
                 : departmentRepository.findAll().stream()
                         .map(d -> new DepartmentNode(d.getId(),
                                 d.getParent() != null ? d.getParent().getId() : null, d.getName()))
                         .toList();
+        List<EmployeeText> employees = noKeyword ? List.of() : employeeService.searchTexts();
         return requestRepository.findAll(
                         LeaveRequestSearch.of(keyword, statuses, from, to,
                                 scope != null ? scope.departmentIds() : null,
-                                scope != null ? scope.superiorIds() : Set.of(), departmentIds, departments), pageable)
+                                scope != null ? scope.superiorIds() : Set.of(), departmentIds, departments, employees),
+                        pageable)
                 .map(LeaveRequestDtos.Response::from);
     }
 

@@ -16,6 +16,7 @@ import jakarta.persistence.criteria.Root;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -49,7 +50,7 @@ class AuditLogSearchTest {
     @Test
     void 날짜를_넣으면_그날_한국_시간_0시부터_다음_날_0시_전까지_찾는다() {
         // when: "2026-10-01" 로 검색
-        AuditLogSearch.of("2026-10-01").toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("2026-10-01", List.of()).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: 10월 1일 0시(서울) 이상, 10월 2일 0시(서울) 미만
         verify(cb).greaterThanOrEqualTo(any(Expression.class),
@@ -62,7 +63,7 @@ class AuditLogSearchTest {
     void 아주_먼_날짜는_오류_없이_날짜가_아닌_글자로만_찾는다() {
         // when & then: 아주 먼 미래·서기 1년·다섯 자리 연도 모두 예외 없이 조건을 만든다
         for (String keyword : new String[] {"+999999999-12-31", "+999999999-12", "0001-01-01", "10000-01"}) {
-            assertThatCode(() -> AuditLogSearch.of(keyword).toPredicate(root, mock(CriteriaQuery.class), cb))
+            assertThatCode(() -> AuditLogSearch.of(keyword, List.of()).toPredicate(root, mock(CriteriaQuery.class), cb))
                     .as(keyword).doesNotThrowAnyException();
         }
 
@@ -74,8 +75,8 @@ class AuditLogSearchTest {
     @Test
     void 날짜로_보는_연도는_1900년부터_9999년까지다() {
         // when: 범위 양 끝의 날짜·달로 검색
-        AuditLogSearch.of("1900-01-01").toPredicate(root, mock(CriteriaQuery.class), cb);
-        AuditLogSearch.of("9999-12").toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("1900-01-01", List.of()).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("9999-12", List.of()).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: 둘 다 날짜로 보고 그날·그달 1일 0시(서울)부터 찾는다
         verify(cb).greaterThanOrEqualTo(any(Expression.class),

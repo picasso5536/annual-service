@@ -188,6 +188,16 @@ else
   [ -f secrets/db_password ] || { printf '%s' "$(gen_secret 28)" > secrets/db_password; c_ok "secrets/db_password 생성(무작위)"; }
   [ -f secrets/mail_password ] || { : > secrets/mail_password; c_ok "secrets/mail_password 생성(빈 파일 - SMTP 비밀번호는 직접 입력)"; }
   [ -f secrets/holiday_api_key ] || { : > secrets/holiday_api_key; c_ok "secrets/holiday_api_key 생성(빈 파일 - 공휴일 API Decoding 키는 직접 입력)"; }
+  # 개인정보 암호화 키: 16진수 64자리. 처음 한 번만 만든다(바꾸면 저장된 개인정보를 풀 수 없다)
+  if [ ! -f secrets/data_key ]; then
+    if command -v openssl >/dev/null 2>&1; then
+      openssl rand -hex 32 | tr -d '\n' > secrets/data_key
+    else
+      head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/data_key
+    fi
+    c_ok "secrets/data_key 생성(무작위 개인정보 암호화 키)"
+    c_warn "secrets/data_key 사본을 서버 밖에 따로 보관하세요. 잃으면 개인정보(이메일·이름·사유)와 백업을 풀 수 없습니다"
+  fi
   chmod 700 secrets 2>/dev/null || true
   # 파일은 644: 컨테이너 비-root(appuser) 사용자가 /run/secrets 를 읽어야 함.
   # 상위 디렉터리가 700 이라 호스트의 다른 사용자는 진입 불가 → 실질 보호 유지.

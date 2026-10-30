@@ -48,7 +48,7 @@ public class AccountMailService {
     }
 
     private void send(String to, String kind, AccountMailTemplates.Mail mail) {
-        // 본문(임시 비밀번호·토큰)은 로그에 남기지 않는다
+        // 본문(임시 비밀번호·토큰)은 로그에 남기지 않는다. 받는 주소도 개인정보라 서버 로그에 쓰지 않는다(2026-10-29 추가 결정 1)
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.from());
         message.setTo(to);
@@ -56,10 +56,10 @@ public class AccountMailService {
         message.setText(mail.body());
         try {
             mailSender.send(message);
-            log.info("[{}] 메일 발송 완료: {}", kind, to);
+            log.info("[{}] 메일 발송 완료", kind);
             recorder.record(kind, List.of(to), List.of(), mail.subject(), null);
         } catch (MailException ex) {
-            log.warn("[{}] 메일 발송 실패: {} ({})", kind, to, ex.getMessage());
+            log.warn("[{}] 메일 발송 실패 ({})", kind, ex.getMessage());
             recorder.record(kind, List.of(to), List.of(), mail.subject(), ex.getMessage());
         }
     }

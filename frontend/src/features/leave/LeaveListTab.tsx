@@ -171,8 +171,8 @@ export default function LeaveListTab() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="pl-9"
-              aria-label="이름·부서·종류·사유·결재자·상태 검색"
-              placeholder="이름·부서·종류·사유·결재자·상태 검색"
+              aria-label="이름·부서·종류·결재자·상태 검색"
+              placeholder="이름·부서·종류·결재자·상태 검색"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
             />
