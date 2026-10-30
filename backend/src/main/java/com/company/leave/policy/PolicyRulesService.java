@@ -119,7 +119,7 @@ public class PolicyRulesService {
         boolean whole = days.signum() > 0 && days.stripTrailingZeros().scale() <= 0;
         if (!half && !whole) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
-                    "경조사 일수는 0.5일(반차) 또는 1일 단위로 입력해 주세요.");
+                    "규정 일수는 0.5일(반차) 또는 1일 단위로 입력해 주세요.");
         }
     }
 

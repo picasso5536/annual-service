@@ -12,7 +12,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * 계정·휴가 안내 메일 발송(계정 생성, 비밀번호 재설정, 연차 소멸).
+ * 계정 안내 메일 발송(계정 생성, 비밀번호 재설정).
  * <p>요청 트랜잭션이 <b>커밋된 뒤</b>(롤백되면 발송 안 함) 별도 스레드에서 보낸다.
  * SMTP 지연·실패가 API 응답에 영향을 주지 않도록, 실패는 로그로만 남기고 예외를 던지지 않는다.
  */
