@@ -26,7 +26,7 @@
 |---|---|---|---|
 | 조직 | `departments` | 부서 트리(`parent_id` RESTRICT: 하위가 있으면 지울 수 없음), 자동 승인 두 스위치 | 11-3, 17 |
 | | `employees` | 직원. `department_id` 대표 소속(부서를 지우면 NULL), `position_id`(쓰는 직원이 있으면 직급을 지울 수 없음), 비밀번호 해시, 재직 상태. 이메일·이름·전화는 암호문, 로그인·중복 금지는 `email_hash`(지문) | 5, 5-1, 19, 23 |
-| | `employee_department_roles` | 권한 줄(직원·부서·권한). 직원·부서를 지우면 함께 삭제 | 19 |
+| | `role_assignments` | 권한 줄(직원·부서·권한). 직원·부서를 지우면 함께 삭제 | 19 |
 | | `positions` | 직급 목록 | 23 |
 | | `employee_mail_cc` | 휴가 참조 메일 받을 사람(키 두 칸, 엔티티 없음) | 12 |
 | 휴가 | `leave_types` | 휴가 종류 설정 | 11-9 |

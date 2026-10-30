@@ -397,7 +397,7 @@ class LeaveAccrualJobIntegrationTest {
 
     // 입사일을 정한 일반 직원(EMPLOYEE) 추가
     private static long 직원(String email, String status, LocalDate hireDate) {
-        // 권한 줄(employee_department_roles)이 없으면 사원이다(V20). 이메일·이름은 암호문, email_hash 는 지문(V34)
+        // 권한 줄(role_assignments)이 없으면 사원이다(V20). 이메일·이름은 암호문, email_hash 는 지문(V34)
         Map<String, String> sealed = TestCrypto.employee(email, email);
         return jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date, status) "
                 + "VALUES (?, ?, 'h', ?, ?, ?) RETURNING id", Long.class,

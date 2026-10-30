@@ -101,7 +101,7 @@ public class Employee extends BaseTimeEntity {
      * 로그인 정보·권한 검사에 늘 쓰여 직원과 함께 읽는다(직원 수가 적고 batch fetch 로 묶인다).
      */
     @OneToMany(mappedBy = "employee", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    private Set<DepartmentRole> departmentRoles = new LinkedHashSet<>();
+    private Set<RoleAssignment> roleAssignments = new LinkedHashSet<>();
 
     // self_auto_approve_requests·self_auto_approve_cancellations 열(V17, 예전 "내 연차 자동 승인")은 본인 설정을 없애
     // (2026-10-20, 최상위 팀장은 자기 부서 설정을 따름) 읽지 않는다. 열은 DB 에 남긴다(기본값 FALSE 라 새 행을 넣어도 문제없다).
@@ -201,12 +201,12 @@ public class Employee extends BaseTimeEntity {
 
     /** 가진 권한 중 가장 높은 것(줄이 없으면 사원). 화면 표시·권한 검사의 기준. */
     public Role getRole() {
-        return Role.highest(departmentRoles.stream().map(DepartmentRole::getRole).toList());
+        return Role.highest(roleAssignments.stream().map(RoleAssignment::getRole).toList());
     }
 
     /** 가진 권한(높은 순, 같은 권한은 한 번). 줄이 없으면 빈 목록(사원). */
     public List<Role> getRoles() {
-        return departmentRoles.stream().map(DepartmentRole::getRole).distinct().sorted().toList();
+        return roleAssignments.stream().map(RoleAssignment::getRole).distinct().sorted().toList();
     }
 
     /** 이 권한의 기능을 쓸 수 있는지(같거나 상위 권한이면 true). 예: 인사관리자는 팀장 기능도 쓴다. */
@@ -216,7 +216,7 @@ public class Employee extends BaseTimeEntity {
 
     /** 이 권한의 줄이 직접 있는지(상위 권한 포함 안 함). 예: 인사관리자라도 팀장 줄이 없으면 false. */
     public boolean holds(Role role) {
-        return departmentRoles.stream().anyMatch(r -> r.getRole() == role);
+        return roleAssignments.stream().anyMatch(r -> r.getRole() == role);
     }
 
     /** 팀장을 맡은 부서가 하나라도 있음(인사관리자의 팀장 기능 포함은 {@link #hasRole}). */
@@ -226,9 +226,9 @@ public class Employee extends BaseTimeEntity {
 
     /** 팀장을 맡은 부서(소속 부서를 맨 앞에). */
     public List<Department> getLedDepartments() {
-        return departmentRoles.stream()
-                .filter(DepartmentRole::isTeamLead)
-                .map(DepartmentRole::getDepartment)
+        return roleAssignments.stream()
+                .filter(RoleAssignment::isTeamLead)
+                .map(RoleAssignment::getDepartment)
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing((Department d) -> !sameDepartment(d, department)))
                 .toList();
@@ -270,14 +270,14 @@ public class Employee extends BaseTimeEntity {
 
     /** 이 부서의 팀장 줄을 만든다(이미 있으면 그대로). 부서 쪽 목록도 함께 맞춘다. {@link Department#assignLead} 에서 쓴다. */
     public void addTeamLead(Department led) {
-        if (departmentRoles.stream().noneMatch(r -> r.isTeamLead() && sameDepartment(r.getDepartment(), led))) {
+        if (roleAssignments.stream().noneMatch(r -> r.isTeamLead() && sameDepartment(r.getDepartment(), led))) {
             addRole(led, Role.TEAM_LEAD);
         }
     }
 
     /** 이 부서의 팀장 줄을 지운다(없으면 그대로). {@link Department#assignLead} 에서 쓴다. */
     public void removeTeamLead(Department led) {
-        departmentRoles.removeIf(r -> {
+        roleAssignments.removeIf(r -> {
             boolean match = r.isTeamLead() && sameDepartment(r.getDepartment(), led);
             if (match && led != null) {
                 led.unlinkRole(r);
@@ -292,7 +292,7 @@ public class Employee extends BaseTimeEntity {
      */
     public void changeCompanyRoles(Collection<Role> roles, Department root) {
         Set<Role> wanted = roles.stream().filter(Role::isCompanyWide).collect(Collectors.toSet());
-        departmentRoles.removeIf(r -> {
+        roleAssignments.removeIf(r -> {
             boolean drop = r.getRole().isCompanyWide() && !wanted.contains(r.getRole());
             if (drop && r.getDepartment() != null) {
                 r.getDepartment().unlinkRole(r);
@@ -307,8 +307,8 @@ public class Employee extends BaseTimeEntity {
     }
 
     private void addRole(Department dept, Role role) {
-        DepartmentRole r = new DepartmentRole(this, dept, role);
-        departmentRoles.add(r);
+        RoleAssignment r = new RoleAssignment(this, dept, role);
+        roleAssignments.add(r);
         if (dept != null) {
             dept.linkRole(r);
         }

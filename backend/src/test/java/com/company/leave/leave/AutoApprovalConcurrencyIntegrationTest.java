@@ -129,7 +129,7 @@ class AutoApprovalConcurrencyIntegrationTest {
         // 팀원(홍길동)은 김팀장이 결재하는 부서의 설정을 따른다. 신청 자동 승인을 켜 둔다
         long departmentId = jdbc.queryForObject("INSERT INTO departments (name, auto_approve_requests) "
                 + "VALUES ('경영지원팀', TRUE) RETURNING id", Long.class);
-        jdbc.update("INSERT INTO employee_department_roles (employee_id, department_id, role) VALUES (?, ?, 'TEAM_LEAD')",
+        jdbc.update("INSERT INTO role_assignments (employee_id, department_id, role) VALUES (?, ?, 'TEAM_LEAD')",
                 leadId, departmentId);
         jdbc.update("UPDATE employees SET department_id = ? WHERE id IN (?, ?)", departmentId, employeeId, leadId);
         deptRequests = new AutoApprovalScope(departmentId, AutoApprovalKind.REQUESTS);
