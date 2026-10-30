@@ -80,6 +80,7 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 ## 알아 둘 점
 - **공휴일 동기화:** 개발용 `backend/application-secret.yml`에 공휴일 API 키가 있으면 같은 키를 씁니다. 키가 없으면 동기화만 실패합니다.
 - **비밀 값:** DB 비밀번호 등 비밀 값은 `testenv/secrets/`에 자동으로 만들어집니다. 이 폴더는 git에서 빠집니다.
+- **개인정보 암호화 키:** `testenv/secrets/data_key`(16진수 64자리)도 처음 한 번 자동으로 만들어집니다. `-Reset`도 이 파일은 지우지 않습니다. 지우거나 바꾸면 이 DB의 이름·이메일 등을 풀 수 없어 앱이 오류를 냅니다. 그때는 `-Reset`으로 DB를 새로 만드세요. 다른 환경(개발 PC·운영)의 백업은 키가 달라 testenv에 복원해도 읽지 못합니다.
 - **jar 복사본:** 빌드한 jar는 `testenv/build/app.jar`로 복사됩니다. 배포용 `backend/app.jar`는 건드리지 않습니다.
 - **취약점 점검 전 백업:** 시스템 설정 › 백업에서 백업을 받아 두세요. 점검으로 데이터가 어질러지면 그 백업으로 복원하거나 `-Reset`으로 처음부터 다시 만듭니다.
 - **실제 직원 데이터 금지:** 실제 직원 데이터는 넣지 마세요.

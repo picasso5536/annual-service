@@ -2,7 +2,7 @@
 
 장 번호는 전체 문서에서 이어진다. 목차와 쓰는 규칙은 [developer-guide.md](../developer-guide.md).
 
-마지막 정리: 2026-10-29
+마지막 정리: 2026-10-30
 
 ## 1. 로그인 방식 (서버 세션)
 
@@ -201,21 +201,29 @@
 
 ## 5-1. 개인정보 칸 암호화
 
-> 상태: **설계 확정, 구현 전**(2026-10-29). 구현하면 이 장의 "현재 동작"을 실제 값으로 고치고 관련 코드를 채운다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
+> 상태: **구현**(2026-10-30, V33·V34). 실제 DB(Docker) 확인은 아직이다. 결정 경위는 `docs/decisions/2026-10-29-personal-data-encryption.md`.
 
 **개인정보 칸 암호화 = 백엔드가 AES-256-GCM 으로 암호화한 값을 DB에 저장하고, 읽을 때 복호화하는 방식이다.** DB 자체 암호화 기능(TDE, pgcrypto)은 쓰지 않는다. DB 에는 암호문만 들어가므로 DB 계정으로 SELECT 하거나 덤프를 빼 가도 개인정보 칸은 읽을 수 없다. 화면·메일·엑셀에는 앱이 복호화한 평문이 나간다.
 
-현재 동작(설계):
-- **적용**: 엔티티 칸에 암호화 어노테이션을 달면 JPA `AttributeConverter` 가 저장(insert·update) 직전에 암호화하고, DB 에서 읽은 직후 복호화한다. 엔티티 안의 값은 늘 평문이다.
+현재 동작:
+- **적용**: 엔티티 칸에 `@Convert(converter = EncryptedStringConverter.class)` 를 달면 Hibernate 가 그 칸을 저장(insert·update)하기 직전과 DB 에서 읽은 직후에 변환기를 부른다. 변환기는 `FieldCipher` 로 암호화·복호화한다. 엔티티 안의 값은 늘 평문이라 서비스·화면 코드는 바뀌지 않는다. 칸은 TEXT 다(`@Column(columnDefinition = "text")`). 원문 길이 제한은 DTO 검사가 계속 한다.
   - 서비스 메서드 AOP 로 하지 않는 이유는 두 가지다. 복호화한 엔티티를 JPA 가 변경으로 보고 트랜잭션 끝에 평문을 다시 저장할 수 있다. 메서드 안에서 따로 읽은 엔티티를 놓치기 쉽다.
-- **알고리즘**: AES-256-GCM 이다. 값마다 새 무작위 nonce(12바이트)와 위변조 검사 태그(16바이트)를 붙이고, 암호문 앞에 키 버전을 둔다. 같은 값도 매번 다른 암호문이 된다. 키가 틀리거나 암호문이 바뀌면 오류를 내고 멈춘다. NULL 은 NULL 로 둔다.
-- **찾기용 지문**: 암호화한 칸으로 찾거나 중복을 막아야 하면 HMAC 지문 칸을 같이 둔다. 지문 칸으로는 정확히 같은 값만 찾을 수 있다. 지금은 `employees.email` 하나다(로그인, 중복 금지).
-- **키**: 회사 키 라이브러리를 받기 전까지 임시 키를 쓴다. 임시 키는 16진수 64자리(= 32바이트 = AES-256 키, `openssl rand -hex 32`)다.
-  - 코드와 Git 에 넣지 않는다. 로컬은 `backend/application-secret.yml`(Git 제외)에 두고, testenv·운영은 Docker secret 에 둔다. 환경마다 다른 키를 쓴다.
-  - 키를 읽는 곳은 한 군데라서 라이브러리로 바꾸기 쉽다.
+- **알고리즘**: AES-256-GCM 이다. 값마다 새 무작위 nonce(12바이트)와 위변조 검사 태그(16바이트)를 붙이고, 암호문 앞에 키 버전을 둔다. 저장 모양은 `"v1:" + Base64(nonce + 암호문 + 태그)` 이다(한글 500자 사유 → 2,043자). 같은 값도 매번 다른 암호문이 된다. 키가 틀리거나 암호문이 바뀌면 오류를 내고 멈춘다. NULL 은 NULL 로 둔다. 오류 문장에는 값을 넣지 않는다.
+- **찾기용 지문**: 암호화한 칸으로 찾거나 중복을 막아야 하면 HMAC 지문 칸을 같이 둔다. 지문 칸으로는 정확히 같은 값만 찾을 수 있다. 지금은 `employees.email_hash` 하나다(로그인, 중복 금지 `uq_employees_email_hash`). 지문은 앞뒤 공백을 지운 소문자 이메일의 HMAC-SHA256(16진수 64자리)이라 **로그인 아이디가 대소문자를 가리지 않게 됐다**. 직원을 저장·수정하기 직전에 `EmployeeEmailHashListener`(JPA 엔티티 리스너)가 이메일로 다시 만든다.
+- **키**: 회사 키 라이브러리를 받기 전까지 임시 키를 쓴다. 임시 키는 16진수 64자리(= 32바이트 = AES-256 키, `openssl rand -hex 32`)이고 설정 이름은 `app.crypto.key` 다.
+  - 코드와 Git 에 넣지 않는다. 환경마다 다른 키를 쓴다. **키가 없거나 형식이 틀리면 앱이 켜지지 않는다**(평문으로 저장되는 일이 없게).
+
+    | 환경 | 두는 곳 | 만드는 것 |
+    |---|---|---|
+    | 로컬 | `backend/application-secret.yml` 의 `app.crypto.key` (또는 환경 변수 `DATA_KEY`) | 개발자가 한 번 |
+    | testenv | `testenv/secrets/data_key` → `/run/secrets/data_key` | `setup.ps1` 이 처음 한 번(`-Reset` 도 지우지 않음) |
+    | 운영 | 서버 `secrets/data_key` → `/run/secrets/data_key` | `install.sh` 가 처음 한 번. `secrets-encrypt.sh` 도 함께 암호화 |
+
+  - 키를 읽는 곳은 `DataKeys` 한 군데다. 마스터 키 하나에서 HMAC 으로 암호화용·지문용 키를 따로 뽑는다(지문이 새어도 암호화 키를 짐작할 수 없게). 라이브러리로 바꿀 때 이 클래스만 바꾼다.
 - **덤프 파일**: 따로 암호화하지 않는다. 덤프 안의 개인정보 칸은 이미 암호문이고, ID·날짜·숫자·회사 설정은 평문이다.
-- **서버 로그 파일**: 암호화하지 않는다. 대신 로그 문장에 이메일·이름을 쓰지 않고 직원 ID 만 남긴다. 로그인 아이디는 4장처럼 가려서 남긴다.
-- **로그인 세션 표**(`spring_session_attributes`): JPA 엔티티가 아니다. Spring Session 의 저장 변환에서 같은 AES-256-GCM 으로 암호화한다. 세션에 이메일·이름이 들어가기 때문이다.
+- **서버 로그 파일**: 암호화하지 않는다. 대신 로그 문장에 이메일·이름·메일 제목을 쓰지 않고 직원 ID·인원 수만 남긴다(메일 발송, 연차 부여 실패 로그를 고쳤다). 로그인 아이디는 4장처럼 가려서 남긴다.
+- **로그인 세션 표**(`spring_session_attributes`): JPA 엔티티가 아니다. `SessionEncryptionConfig` 가 `springSessionConversionService` 빈을 만든다. 자바 직렬화한 바이트를 같은 AES-256-GCM 으로 한 번 더 암호화한다(`"v1:"` 3바이트 + nonce + 암호문 + 태그). 세션에 이메일·이름이 들어가기 때문이다.
+- **기존 데이터**: V33(SQL)이 칸을 TEXT 로 넓히고 `email_hash` 칸을 만들고 중복 금지를 옮기고 `hr_direct_reason` 을 지운다. V34(자바, `PersonalDataEncryptionMigration`)가 이어서 평문을 그 자리에서 500줄씩 암호화하고, 지문을 채우고, NOT NULL·중복 금지를 걸고, 세션을 모두 지운다(모든 사용자가 다시 로그인). 대소문자만 다른 이메일이 있으면 V34 가 멈추고 몇 쌍인지 알린다. 옛 백업을 복원해도 복원 뒤 Flyway 가 V33·V34 를 다시 돌려 암호화한다.
 
 **분류 기준**: 칸 하나마다 위에서부터 차례로 본다. 새 칸을 만들면 이 기준으로 판단하고 아래 표에 한 줄 넣는다.
 
@@ -252,24 +260,36 @@
 | 모든 id·*_id, 생성·수정 시각, 휴가·일정 날짜와 시각, hire_date·resigned_date, status·kind·scope·type·source·action·entity_type·entity_id, 일수·잔여 같은 숫자, 참·거짓, color_hex, link, employee_mail_cc·employee_department_roles·calendar_event_attendees·leave_balances | 4 |
 
 **검색이 바뀌는 곳**
-- **로그인·비밀번호 재설정·관리자 계정 찾기**: email 지문 칸으로 찾는다. 이메일 중복 금지도 지문 칸에 건다.
-- **사용자 관리 검색·목록**: 직원을 불러와 복호화한 뒤 자바에서 이름·이메일·전화 부분 검색, 이름순 정렬, 페이지 나누기를 한다. 직원이 수백 명이라 빠르다.
-- **이벤트 로그 검색**: 처리자는 암호화하지 않는 `actor_id` 로 찾는다(화면에서 직원을 고름). 상세 부분 검색은 없고, 동작 종류·대상 검색은 그대로다. 로그가 계속 쌓여 전부 불러오기 무겁기 때문이다.
-- **로그인 실패 기록의 도메인 판단**(`AuthService.domainForLog`): 직원 이메일로 만든 도메인 목록과 자바에서 비교한다. 목록은 잠깐 기억했다가 직원이 바뀌면 다시 만든다.
+
+Spring Data 가 이름으로 만들어 주는 질의(`findByEmail` 등)는 암호문 칸에서 맞는 줄을 못 찾는다. 그래서 같은 이름의 메서드를 `EmployeeRepositoryImpl` 이 직접 구현한다(구현이 있으면 Spring Data 는 질의를 만들지 않는다). 부르는 쪽 코드는 그대로다.
+- **로그인·비밀번호 재설정·관리자 계정 찾기**(`findByEmail`), **이메일 중복 검사**(`findAllByEmailIgnoreCase`): email 지문 칸으로 찾는다.
+- **사용자 관리 검색·목록**: 이름·이메일·전화는 전체 직원을 복호화해(`findAllTexts`) 자바에서 맞는 직원 ID 를 고르고, 부서·직급·권한·상태 조건과 함께 DB 에 넘긴다. 이름순 정렬과 페이지 나누기는 자바에서 한다(한국어 정렬, 같은 이름은 id 순). 직원이 수백 명이라 빠르다.
+- **결재함 휴가 목록 검색**: 신청자·결재자 이름은 같은 방법으로 직원 ID 로 찾는다. **사유는 검색하지 않는다**(2026-10-30 결정, 병가 사유 같은 민감정보라 암호화). 결재 대기 목록의 화면 안 거르기는 받은 평문으로 하므로 그대로다.
+- **이벤트 로그 검색**: 처리자는 이름·이메일이 맞는 직원 ID 로 `actor_id` 를 찾는다(검색창은 그대로). 직원이 아닌 기록(없는 아이디로 로그인 실패 등)은 이름으로 못 찾는다. **상세는 검색하지 않는다.** 동작·대상·대상 ID·결과·날짜 검색은 그대로다.
+- **로그인 실패 기록의 도메인 판단**(`existsByEmailEndingWithIgnoreCase`): 직원 이메일을 모두 복호화해 자바에서 끝부분을 비교한다. 로그인 실패 때만 돌고(IP 당 5번 제한) 직원이 수백 명이라 기억해 두지 않는다.
 
 알고 둔 한계:
 - **앱 서버를 장악당하면 못 막는다.** 키가 앱에 있으므로 앱처럼 복호화할 수 있다. 관리자 계정으로 로그인한 경우도 화면은 원래 평문이다. 이쪽은 앱 보안(취약점 점검, 계정 관리)으로 막는다.
 - **제외한 칸은 평문이다.** 이름이 암호문이라 누구 것인지 잇기는 어렵다. 하지만 날짜·휴가 종류(예: 병가)·ID 는 DB 와 덤프에서 보인다.
 - **암호화한 칸은 DB 에서 부분 검색·정렬·범위 조회가 안 된다.** HeidiSQL 로 열어도 암호문이라, 문의나 오류를 볼 때는 복호화 도구가 필요하다.
 - **직접 쓴 SQL(native query)은 변환기를 거치지 않는다.** 그런 곳에서 암호화 칸을 쓰면 직접 처리해야 한다.
-- **키를 잃으면 그 키로 암호화한 칸을 못 연다.** 옛 백업도 마찬가지라 키 사본을 따로 보관한다.
+- **키를 잃으면 그 키로 암호화한 칸을 못 연다.** 옛 백업도 마찬가지라 키 사본을 따로 보관한다. **다른 환경의 백업을 복원하면**(예: 운영 백업을 testenv 에) 키가 달라 앱이 그 데이터를 읽지 못한다.
+- **키를 바꾸지 않는다.** 바꾸면 DB 의 암호문과 남은 세션을 모두 풀 수 없다. 바꿔야 하면 키 버전을 올려 옮기는 작업(아래 라이브러리 이전과 같은 순서)이 필요하다.
 - **디스크 암호화는 보류**다. 서버를 준비할 때 정한다.
 - **임시 키에서 회사 라이브러리로 옮기기는 보류**다. 라이브러리를 받으면 이 순서로 진행한다. 새 값은 새 키로 저장한다 → 옛 데이터를 한 번에 다시 암호화한다 → 임시 키는 옛 백업 보관 기간(기본 6개월)이 끝날 때까지 보관한다. 덤프를 따로 암호화하지 않으므로, 옛 백업 안의 개인정보 칸은 임시 키로만 풀린다.
 
-관련 코드: 구현 전. 구현하면 변환기·키 읽는 곳·세션 변환·지문 계산 클래스와 마이그레이션 번호를 적는다. 이때 칸을 TEXT 로 넓히고, 기존 데이터를 암호화하고, 쓰지 않는 `leave_requests.hr_direct_reason` 을 지운다.
+관련 코드:
+- `common/crypto/`: `CryptoProperties`(설정), `DataKeys`(키 읽기·용도별 키), `FieldCipher`(AES-256-GCM 글자·바이트), `BlindIndex`(이메일 지문), `EncryptedStringConverter`(JPA 변환기), `SessionEncryptionConfig`(세션), `PersonalDataEncryptionMigration`(V34)
+- `employee/domain/EmployeeEmailHashListener`, `employee/repository/EmployeeRepositoryImpl`·`EmployeeText`, `leave/LeaveRequestSearch`, `audit/AuditLogSearch`
+- 마이그레이션 `V33__personal_data_encryption_columns.sql`, 자바 `PersonalDataEncryptionMigration`(V34)
+- 키 파일: `testenv/setup.ps1`·`testenv/docker-compose.yml`, `install.sh`·`secrets-encrypt.sh`·`secrets-decrypt.sh`·`docker-compose.prod.yml`
+
+검증: 단위 테스트 `DataKeysTest`, `FieldCipherTest`, `BlindIndexTest`, `EncryptedStringConverterTest`, `SessionEncryptionConfigTest`, `PersonalDataEncryptionMigrationStepsTest`, `EmployeeEmailHashListenerTest`, `AuditLogSearchActorTest`, `LeaveRequestSearchNameTest`. **실제 PostgreSQL 에서 V33·V34·로그인·검색을 돌려 보는 확인과 Docker 테스트(`*IntegrationTest`·`*MigrationTest`)의 키 설정 보강은 Docker 를 쓸 수 있을 때 한다.**
 
 변경 이력:
 - 2026-10-29 설계 확정(구현 전). 처음 검토한 DB 전체 암호화 + 덤프 파일 암호화는 하지 않기로 했다. 기본 PostgreSQL 에 TDE 가 없고, DB 전체 암호화는 SELECT 하면 평문이라 물리적 유출만 막기 때문이다.
+- 2026-10-30 1단계: 암호화 부품과 변환기(엔티티에는 아직 안 붙임).
+- 2026-10-30 2단계: 16칸에 변환기, V33·V34, 지문 로그인, 검색 변경(휴가 사유·이벤트 로그 상세 검색 없앰), 세션 암호화, 환경별 키 파일, 서버 로그의 개인정보 제거. 처음 설계의 "화면에서 직원을 골라 처리자 찾기"와 "도메인 목록 기억"은 검색창·매번 계산으로 단순하게 했다.
 
 ## 14. 라이선스
 
