@@ -159,8 +159,9 @@
 
   /* ---------- 표 ---------- */
   .table-wrap { overflow-x: auto; margin: 12px 0 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--table-bg); }
-  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; line-height: 1.6; }
-  th, td { padding: 9px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+  table { border-collapse: collapse; width: 100%; font-size: 16px; line-height: 1.7; }
+  th, td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+  td[rowspan] { text-align: center; vertical-align: middle; }
   th + th, td + td { border-left: 1px solid var(--line-soft); }
   th { background: var(--head-bg); font-weight: 700; white-space: nowrap; }
   tr:last-child td { border-bottom: 0; }
@@ -179,7 +180,7 @@
     background: var(--code-bg); color: var(--code-fg); border: 1px solid var(--code-line); padding: 1px 6px; border-radius: 5px;
     font-size: 0.86em; overflow-wrap: normal; word-break: keep-all;
   }
-  th code, td code { font-size: 0.9em; }
+  th code, td code { font-size: 0.92em; }
   main h2 code { font-size: 0.7em; vertical-align: 0.15em; }
   pre {
     background: var(--pre-bg); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px;
