@@ -160,6 +160,19 @@
   /* ---------- 표 ---------- */
   .table-wrap { overflow-x: auto; margin: 12px 0 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--table-bg); }
   table { border-collapse: collapse; width: 100%; font-size: 16px; line-height: 1.7; }
+  /* ERD */
+  figure.erd { margin: 0 0 16px; }
+  figure.erd svg { width: 100%; height: auto; display: block; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
+  figure.erd figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 8px; }
+  .erd .ent rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+  .erd .ent .head { fill: var(--accent-soft); }
+  .erd .ent .name { font: 600 13px ui-monospace, Consolas, "Courier New", monospace; fill: var(--accent-text); }
+  .erd .ent .col { font: 12px ui-monospace, Consolas, "Courier New", monospace; fill: var(--fg-2); }
+  .erd .ent .col.pk { font-weight: 600; fill: var(--fg); }
+  .erd .ent .col.enc, .erd .ent .col.ref { fill: var(--muted); }
+  .erd .rel { fill: none; stroke: var(--accent-line); stroke-width: 1.5; }
+  .erd .rel.dashed { stroke-dasharray: 5 4; stroke: var(--muted); }
+  .erd marker path { fill: var(--accent-line); }
   th, td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
   td[rowspan] { text-align: center; vertical-align: middle; }
   th + th, td + td { border-left: 1px solid var(--line-soft); }
@@ -894,6 +907,67 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 </section>
 <section class="card">
 <h3 id="s5-2"><span class="badge">5.2</span> <span class="ttl">주요 테이블</span></h3>
+<figure class="erd">
+<svg viewBox="0 0 1108 883" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="주요 테이블 ERD">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<path class="rel" d="M524,81.5 h5 V27 h-5" marker-end="url(#arr)"/>
+<path class="rel" d="M524,321.5 H532 V33 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M524,342.5 H536 V157 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M242,81.5 H250 V267 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M242,102.5 H254 V39 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M242,190.5 H258 V273 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M242,211.5 H262 V279 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M242,301.5 H266 V285 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M242,431.5 H270 V267 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M242,561.5 H274 V273 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M242,582.5 H278 V279 H302" marker-end="url(#arr)"/>
+<path class="rel dashed" d="M242,691.5 H282 V285 H302" marker-end="url(#arr)"/>
+<path class="rel" d="M1088,510.5 H1096 V387 H1088" marker-end="url(#arr)"/>
+<path class="rel" d="M584,81.5 H540 V267 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M584,201.5 H544 V273 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M806,222.5 H814 V27 H866" marker-end="url(#arr)"/>
+<path class="rel" d="M584,243.5 H548 V279 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M806,264.5 H818 V157 H866" marker-end="url(#arr)"/>
+<path class="rel" d="M806,285.5 h5 V147 h-5" marker-end="url(#arr)"/>
+<path class="rel" d="M584,431.5 H552 V285 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M806,452.5 H822 V277 H866" marker-end="url(#arr)"/>
+<path class="rel" d="M584,473.5 H556 V267 H524" marker-end="url(#arr)"/>
+<path class="rel dashed" d="M1088,211.5 H1100 V33 H1088" marker-end="url(#arr)"/>
+<path class="rel" d="M806,621.5 H826 V153 H806" marker-end="url(#arr)"/>
+<path class="rel" d="M584,642.5 H560 V273 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M584,663.5 H564 V45 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M584,684.5 H568 V279 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M806,810.5 H830 V567 H806" marker-end="url(#arr)"/>
+<path class="rel" d="M584,831.5 H572 V27 H524" marker-end="url(#arr)"/>
+<path class="rel" d="M584,852.5 H576 V285 H524" marker-end="url(#arr)"/>
+<g class="ent"><rect x="20" y="20" width="222" height="114" rx="6"/><path class="head" d="M20,50 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="30" y="40">role_assignments</text><text class="col pk" x="30" y="65">PK id</text><text class="col fk" x="30" y="86">FK employee_id</text><text class="col fk" x="30" y="107">FK department_id</text><text class="col" x="30" y="128">role</text></g>
+<g class="ent"><rect x="20" y="150" width="222" height="72" rx="6"/><path class="head" d="M20,180 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="30" y="170">employee_mail_cc</text><text class="col fk" x="30" y="195">FK employee_id</text><text class="col fk" x="30" y="216">FK cc_employee_id</text></g>
+<g class="ent"><rect x="20" y="240" width="222" height="114" rx="6"/><path class="head" d="M20,270 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="30" y="260">password_reset_tokens</text><text class="col pk" x="30" y="285">PK id</text><text class="col fk" x="30" y="306">FK employee_id</text><text class="col" x="30" y="327">token_hash</text><text class="col" x="30" y="348">expires_at</text></g>
+<g class="ent"><rect x="20" y="370" width="222" height="114" rx="6"/><path class="head" d="M20,400 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="30" y="390">notifications</text><text class="col pk" x="30" y="415">PK id</text><text class="col fk" x="30" y="436">FK employee_id</text><text class="col" x="30" y="457">type</text><text class="col enc" x="30" y="478">🔒 title · message</text></g>
+<g class="ent"><rect x="20" y="500" width="222" height="114" rx="6"/><path class="head" d="M20,530 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="30" y="520">promotion_notices</text><text class="col pk" x="30" y="545">PK id</text><text class="col fk" x="30" y="566">FK employee_id</text><text class="col fk" x="30" y="587">FK sent_by</text><text class="col enc" x="30" y="608">🔒 email</text></g>
+<g class="ent"><rect x="20" y="630" width="222" height="114" rx="6"/><path class="head" d="M20,660 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="30" y="650">audit_logs</text><text class="col pk" x="30" y="675">PK id</text><text class="col ref" x="30" y="696">actor_id (FK 없음)</text><text class="col" x="30" y="717">action · entity_type</text><text class="col enc" x="30" y="738">🔒 actor_name · detail</text></g>
+<g class="ent"><rect x="20" y="760" width="222" height="93" rx="6"/><path class="head" d="M20,790 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="30" y="780">leave_policy</text><text class="col pk" x="30" y="805">PK id</text><text class="col" x="30" y="826">active (단일 행)</text><text class="col" x="30" y="847">grant_run_time</text></g>
+<g class="ent"><rect x="302" y="20" width="222" height="114" rx="6"/><path class="head" d="M302,50 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="312" y="40">departments</text><text class="col pk" x="312" y="65">PK id</text><text class="col fk" x="312" y="86">FK parent_id</text><text class="col" x="312" y="107">name</text><text class="col" x="312" y="128">auto_approve_*</text></g>
+<g class="ent"><rect x="302" y="150" width="222" height="93" rx="6"/><path class="head" d="M302,180 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="312" y="170">positions</text><text class="col pk" x="312" y="195">PK id</text><text class="col" x="312" y="216">name</text><text class="col" x="312" y="237">sort_order</text></g>
+<g class="ent"><rect x="302" y="260" width="222" height="198" rx="6"/><path class="head" d="M302,290 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="312" y="280">employees</text><text class="col pk" x="312" y="305">PK id</text><text class="col fk" x="312" y="326">FK department_id</text><text class="col fk" x="312" y="347">FK position_id</text><text class="col enc" x="312" y="368">🔒 email</text><text class="col" x="312" y="389">email_hash (UNIQUE)</text><text class="col enc" x="312" y="410">🔒 name · phone</text><text class="col enc" x="312" y="431">🔒 hire_date · resigned_date</text><text class="col" x="312" y="452">status</text></g>
+<g class="ent"><rect x="302" y="480" width="222" height="93" rx="6"/><path class="head" d="M302,510 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="312" y="500">holidays</text><text class="col pk" x="312" y="525">PK id</text><text class="col" x="312" y="546">holiday_date (UNIQUE)</text><text class="col" x="312" y="567">name</text></g>
+<g class="ent"><rect x="302" y="590" width="222" height="93" rx="6"/><path class="head" d="M302,620 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="312" y="610">blackout_periods</text><text class="col pk" x="312" y="635">PK id</text><text class="col" x="312" y="656">start_date · end_date</text><text class="col" x="312" y="677">name</text></g>
+<g class="ent"><rect x="302" y="700" width="222" height="93" rx="6"/><path class="head" d="M302,730 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="312" y="720">service_award_rules</text><text class="col pk" x="312" y="745">PK id</text><text class="col" x="312" y="766">years</text><text class="col" x="312" y="787">bonus_days</text></g>
+<g class="ent"><rect x="584" y="20" width="222" height="114" rx="6"/><path class="head" d="M584,50 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="594" y="40">leave_balances</text><text class="col pk" x="594" y="65">PK id</text><text class="col fk" x="594" y="86">FK employee_id</text><text class="col" x="594" y="107">year</text><text class="col" x="594" y="128">granted · awarded · used …</text></g>
+<g class="ent"><rect x="584" y="140" width="222" height="198" rx="6"/><path class="head" d="M584,170 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="594" y="160">leave_requests</text><text class="col pk" x="594" y="185">PK id</text><text class="col fk" x="594" y="206">FK employee_id</text><text class="col fk" x="594" y="227">FK leave_type_id</text><text class="col fk" x="594" y="248">FK approver_id</text><text class="col fk" x="594" y="269">FK special_rule_id</text><text class="col fk" x="594" y="290">FK batch_root_id</text><text class="col" x="594" y="311">status · days</text><text class="col enc" x="594" y="332">🔒 reason · reject · cancel</text></g>
+<g class="ent"><rect x="584" y="370" width="222" height="156" rx="6"/><path class="head" d="M584,400 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="594" y="390">leave_awards</text><text class="col pk" x="594" y="415">PK id</text><text class="col fk" x="594" y="436">FK employee_id</text><text class="col fk" x="594" y="457">FK item_id</text><text class="col fk" x="594" y="478">FK decided_by · revoked_by</text><text class="col" x="594" y="499">kind · status</text><text class="col enc" x="594" y="520">🔒 reason · reject · revoke</text></g>
+<g class="ent"><rect x="584" y="560" width="222" height="177" rx="6"/><path class="head" d="M584,590 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="594" y="580">calendar_events</text><text class="col pk" x="594" y="605">PK id</text><text class="col fk" x="594" y="626">FK leave_request_id</text><text class="col fk" x="594" y="647">FK employee_id</text><text class="col fk" x="594" y="668">FK department_id</text><text class="col fk" x="594" y="689">FK created_by</text><text class="col" x="594" y="710">scope · source</text><text class="col enc" x="594" y="731">🔒 title · content</text></g>
+<g class="ent"><rect x="584" y="770" width="222" height="93" rx="6"/><path class="head" d="M584,800 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="594" y="790">calendar_event_attendees</text><text class="col fk" x="594" y="815">FK event_id</text><text class="col fk" x="594" y="836">FK department_id</text><text class="col fk" x="594" y="857">FK employee_id</text></g>
+<g class="ent"><rect x="866" y="20" width="222" height="114" rx="6"/><path class="head" d="M866,50 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="876" y="40">leave_types</text><text class="col pk" x="876" y="65">PK id</text><text class="col" x="876" y="86">code (UNIQUE)</text><text class="col" x="876" y="107">portion</text><text class="col" x="876" y="128">annual_deduction_mode</text></g>
+<g class="ent"><rect x="866" y="150" width="222" height="93" rx="6"/><path class="head" d="M866,180 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="876" y="170">special_leave_rules</text><text class="col pk" x="876" y="195">PK id</text><text class="col ref" x="876" y="216">leave_type_code → code</text><text class="col" x="876" y="237">days · annual_limit</text></g>
+<g class="ent"><rect x="866" y="270" width="222" height="93" rx="6"/><path class="head" d="M866,300 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="876" y="290">award_items</text><text class="col pk" x="876" y="315">PK id</text><text class="col" x="876" y="336">name</text><text class="col" x="876" y="357">days</text></g>
+<g class="ent"><rect x="866" y="380" width="222" height="72" rx="6"/><path class="head" d="M866,410 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="876" y="400">spring_session</text><text class="col pk" x="876" y="425">PK primary_id</text><text class="col" x="876" y="446">principal_name = 직원 ID</text></g>
+<g class="ent"><rect x="866" y="470" width="222" height="72" rx="6"/><path class="head" d="M866,500 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="876" y="490">spring_session_attributes</text><text class="col fk" x="876" y="515">FK session_primary_id</text><text class="col enc" x="876" y="536">🔒 attribute_bytes</text></g>
+<g class="ent"><rect x="866" y="560" width="222" height="72" rx="6"/><path class="head" d="M866,590 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="876" y="580">scheduled_job_runs</text><text class="col pk" x="876" y="605">PK job</text><text class="col" x="876" y="626">success · message</text></g>
+<g class="ent"><rect x="866" y="650" width="222" height="72" rx="6"/><path class="head" d="M866,680 v-24 a6,6 0 0 1 6,-6 h210 a6,6 0 0 1 6,6 v24 z"/><text class="name" x="876" y="670">backup_settings</text><text class="col pk" x="876" y="695">PK id</text><text class="col" x="876" y="716">enabled · 주기</text></g>
+</svg>
+<figcaption>주요 테이블 ERD(V36 기준). 화살표는 외래키에서 참조 테이블로 향한다. 점선은 외래키 제약 없이 코드에서만 잇는 관계(<code>audit_logs.actor_id</code>, <code>special_leave_rules.leave_type_code</code>). 🔒 는 암호문으로 저장되는 칸(6.12 절). <code>leave_requests.lead_approver_id</code> 등 예전 2단계 결재 칸은 생략했다.</figcaption>
+</figure>
 <table>
   <tr><th>테이블</th><th>용도와 주요 컬럼</th><th>관련 마이그레이션</th></tr>
   <tr><td><code>departments</code></td><td>부서 트리<ul>
