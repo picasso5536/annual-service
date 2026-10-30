@@ -95,7 +95,7 @@ cd frontend; npm run build               # 화면 타입 검사 + 빌드
 
 | 알고 싶은 것 | 문서 |
 |---|---|
-| 처음 보는 사람용 읽기 안내서(HTML, 이 문서와 암호화 결정을 주제별로 쉽게 풀어 씀) | `docs/developer/developer-handbook.html` (주제 파일이 기준이다. 크게 바뀌면 다시 만든다) |
+| 개발 안내서(HTML): 1부 실행·배포·운영, 2부 코드 고치는 법, 3부 이 문서를 쉬운 말로 옮긴 구조 설명 | `docs/developer/developer-handbook.html` (3부는 주제 파일이 기준이다. 배포 방법이나 규칙을 바꾸면 해당 장도 고친다) |
 | 휴가 규칙 | `docs/policy/policy-overview.md` |
 | 결정 기록·열린 질문(❓) | `docs/decisions/` |
 | 보안 점검 항목·결정(SEC-) | `docs/decisions/2026-10-14-security-review.md` 결정·진행 표 |

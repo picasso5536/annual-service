@@ -105,6 +105,20 @@
     article { break-inside: avoid-page; border-color: #ccc; }
     section.cat { break-before: page; }
   }
+
+  .part { margin: 48px 0 22px; padding: 18px 22px; border-radius: 12px; background: var(--brand-soft); border: 1px solid var(--line); }
+  .part h1 { margin: 0 0 4px; font-size: 23px; color: var(--brand); }
+  .part p { margin: 0; color: var(--muted); }
+  nav.toc li.toc-part { margin-top: 16px; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+  nav.toc li.toc-part a { color: var(--brand); padding-left: 0; }
+  ol.check { list-style: none; padding-left: 0; counter-reset: c; }
+  ol.check > li { counter-increment: c; position: relative; padding: 6px 0 6px 34px; border-bottom: 1px dashed var(--line); }
+  ol.check > li:last-child { border-bottom: 0; }
+  ol.check > li::before { content: counter(c); position: absolute; left: 0; top: 7px; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--brand); color: var(--surface); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  table.quick td:first-child { white-space: nowrap; }
+  @media (max-width: 600px) { table.quick td:first-child { white-space: normal; } }
+  @media print { .part { break-before: page; } }
 </style>
 </head>
 <body>
@@ -112,52 +126,792 @@
   <nav class="toc" aria-label="목차">
     <div class="toc-head"><strong>목차</strong><button type="button" class="theme" id="theme-btn">밝게 / 어둡게</button></div>
     <ol>
-      <li class="toc-cat"><a href="#how-to-read">이 문서 읽는 법</a></li>
-      <li class="toc-cat"><a href="#cat-start">1. 프로젝트 한눈에 보기</a><ol><li><a href="#what-is-this">이 프로그램은 무엇인가</a></li><li><a href="#tech-and-shape">쓰인 기술과 전체 구조</a></li><li><a href="#folder-structure">폴더 구조</a></li><li><a href="#request-flow">요청 하나가 처리되는 흐름</a></li><li><a href="#startup-order">서버가 켜지는 순서</a></li><li><a href="#db-migration">DB 구조와 마이그레이션</a></li><li><a href="#frontend-data-flow">화면(React) 데이터 흐름</a></li><li><a href="#scaling-out">서버를 늘릴 때 바꿀 것</a></li><li><a href="#run-locally">내 PC에서 실행하는 방법</a></li><li><a href="#doc-map">다른 문서 지도</a></li></ol></li>
-      <li class="toc-cat"><a href="#cat-security">2. 로그인·권한·보안</a><ol><li><a href="#sec-roles">권한(역할) 네 가지</a></li><li><a href="#sec-session-login">로그인 방식 (서버 세션)</a></li><li><a href="#sec-csrf-account">CSRF 방지와 요청마다 계정 상태 확인</a></li><li><a href="#sec-idle-logout">자동 로그아웃 (세션 만료)</a></li><li><a href="#sec-logout">로그아웃과 강제 로그아웃</a></li><li><a href="#sec-login-throttle">로그인 시도 제한</a></li><li><a href="#sec-request-size">요청 크기 제한</a></li><li><a href="#sec-password">비밀번호 저장·규칙·재설정</a></li><li><a href="#sec-role-storage">권한 저장 (직원 | 부서 | 권한)</a></li><li><a href="#sec-authorization">권한 검사 두 단계 (API 입장 / 데이터 단위)</a></li><li><a href="#sec-license">라이선스</a></li></ol></li>
-      <li class="toc-cat"><a href="#cat-crypto">3. 개인정보 암호화</a><ol><li><a href="#crypto-summary">한눈에 보기</a></li><li><a href="#crypto-basics">암호화의 세 종류</a></li><li><a href="#crypto-layers">어디서 잠글까: 층으로 보기</a></li><li><a href="#crypto-full-vs-column">전체 암호화와 컬럼 암호화의 차이</a></li><li><a href="#crypto-postgres">PostgreSQL에서 쓸 수 있는 방법</a></li><li><a href="#crypto-aes-gcm">AES-256-GCM이란</a></li><li><a href="#crypto-keys">키 관리</a></li><li><a href="#crypto-decision">이 프로젝트의 결정</a></li><li><a href="#crypto-criteria">암호화할 칸을 고르는 기준</a></li><li><a href="#crypto-impact">암호화로 바뀌는 기능</a></li><li><a href="#crypto-limits">막는 것과 한계</a></li><li><a href="#crypto-sources">더 공부하실 자료</a></li></ol></li>
-      <li class="toc-cat"><a href="#cat-leave">4. 휴가 신청과 결재</a><ol><li><a href="#leave-lifecycle">휴가 한 건의 일생</a></li><li><a href="#leave-units">휴가 단위와 차감 일수</a></li><li><a href="#leave-times">반차·시간차 시각</a></li><li><a href="#leave-approver">결재자 결정 규칙</a></li><li><a href="#leave-auto-approval">자동 승인 (팀 설정)</a></li><li><a href="#leave-vacant-top">최상위 부서 팀장 공석 자동 승인</a></li><li><a href="#leave-lead-scope">팀장 담당 범위 (위 팀장 빼기)</a></li><li><a href="#leave-concurrency">동시 처리 막기와 승인 검사</a></li><li><a href="#leave-batch">여러 날짜 골라 신청 (묶음 신청)</a></li><li><a href="#leave-date-range">신청 가능 날짜 범위</a></li><li><a href="#leave-consecutive-sick">연속 사용 한도와 병가 남은 연차</a></li><li><a href="#leave-sick-blackout">병가·공가 규칙과 연차 사용 금지 기간</a></li><li><a href="#leave-type-table">휴가 종류 설정 표</a></li></ol></li>
-      <li class="toc-cat"><a href="#cat-accrual">5. 연차 계산 (부여·이월·당겨쓰기)</a><ol><li><a href="#accrual-balance-formula">남은 연차 계산식과 전체 흐름</a></li><li><a href="#accrual-period">연차 기간과 기산일</a></li><li><a href="#accrual-entitlement">연차 발생량(며칠이 생기나)</a></li><li><a href="#accrual-daily-batch">매일 다시 계산하는 부여 작업과 소멸</a></li><li><a href="#accrual-borrowed">당겨쓴 연차와 갚기</a></li><li><a href="#accrual-borrow-limit">당겨쓰기 한도</a></li><li><a href="#accrual-policy-ranges">정책 칸 입력 범위</a></li><li><a href="#accrual-verification">어떻게 확인했나 (테스트)</a></li></ol></li>
-      <li class="toc-cat"><a href="#cat-org">6. 조직·포상·리포트</a><ol><li><a href="#org-department-tree">부서 구조와 부서 이동 잠금</a></li><li><a href="#org-department-save">부서 행 저장 (바뀐 칸만, 자동 승인 저장 다시 확인)</a></li><li><a href="#org-positions">직급 목록</a></li><li><a href="#org-award-leave">일반 포상휴가</a></li><li><a href="#org-award-once">포상 자동 승인과 한도</a></li><li><a href="#org-report-scope">리포트 범위 (팀장은 맡은 팀)</a></li><li><a href="#org-usage-excel">연차 사용 현황 엑셀</a></li></ol></li>
-      <li class="toc-cat"><a href="#cat-mail">7. 메일·알림·이벤트 로그</a><ol><li><a href="#mail-basics">메일은 저장이 끝난 뒤에 따로 보냅니다</a></li><li><a href="#mail-leave-thread">휴가 결재 메일은 "대화"로 묶어 보냅니다</a></li><li><a href="#mail-cc">휴가 메일 참조: 캘린더가 바뀔 때 동료에게 알리기</a></li><li><a href="#mail-event-notice">일정 안내 메일: 일정을 저장하면서 메일도 함께 보냅니다</a></li><li><a href="#mail-no-scope-event">범위 없는 일정: 보이는 사람을 "참석 대상"으로 정합니다</a></li><li><a href="#notification-bell">화면 알림: 상단 종 아이콘</a></li><li><a href="#leave-promotion">연차 사용 촉진: 사용 기한이 다가오면 남은 연차를 알려 줍니다</a></li><li><a href="#audit-log">이벤트 로그: 누가 무엇을 했는지 자동으로 남깁니다</a></li></ol></li>
-      <li class="toc-cat"><a href="#cat-ops">8. 실시간 갱신·자동 작업·백업</a><ol><li><a href="#realtime-sse">실시간 갱신: 새로 고침 없이 화면이 바뀝니다</a></li><li><a href="#realtime-load-test">실시간 갱신 부하 테스트 (2026-10-14)</a></li><li><a href="#cron-jobs">Cron 자동 작업: 정해진 시각에 저절로 도는 일들</a></li><li><a href="#backup-restore">자동 백업과 복원</a></li><li><a href="#holiday-sync">공휴일 동기화: 공공 API 에서 받아 휴가를 다시 계산합니다</a></li></ol></li>
+      <li class="toc-cat"><a href="#how-to-read">이 문서 쓰는 법</a></li>
+      <li class="toc-part"><a href="#part-run">1부 실행·배포·운영</a></li>
+      <li class="toc-cat"><a href="#cat-env">1. 환경 세 가지와 준비물</a><ol><li><a href="#run-envs">개발 · 테스트 · 운영 비교</a></li><li><a href="#run-prereq">준비물</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-dev">2. 개발 환경 켜고 끄기</a><ol><li><a href="#run-dev-start">켜기 (순서대로 3단계)</a></li><li><a href="#run-dev-stop">끄기와 다시 켜기</a></li><li><a href="#run-dev-build">빌드와 확인 명령</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-testenv">3. 테스트 환경(testenv) 켜고 끄기</a><ol><li><a href="#run-testenv-cmd">명령</a></li><li><a href="#run-testenv-notes">계정과 알아 둘 점</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-deploy">4. 운영 배포 (Docker)</a><ol><li><a href="#run-deploy-shape">운영 서버의 모양: 상자 세 개</a></li><li><a href="#run-deploy-first">처음 설치하기</a></li><li><a href="#run-deploy-update">새 버전으로 바꾸기 (업데이트 배포)</a></li><li><a href="#run-deploy-rollback">이전 버전으로 되돌리기</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-config">5. 설정 값 (.env · 비밀 값 · 환경 변수)</a><ol><li><a href="#run-config-env">.env (운영 서버)</a></li><li><a href="#run-config-secrets">비밀 값 (secrets 폴더)</a></li><li><a href="#run-config-other">그 밖의 환경 변수와 개발용 비밀 값</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-ops-cmd">6. 운영 명령과 백업·복원</a><ol><li><a href="#run-ops-daily">자주 쓰는 명령</a></li><li><a href="#run-ops-backup">백업 받기</a></li><li><a href="#run-ops-restore">복원하기</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-trouble">7. 문제 해결과 배포 전 점검</a><ol><li><a href="#run-trouble-table">증상별 대처</a></li><li><a href="#run-trouble-checklist">운영 시작 전 점검</a></li></ol></li>
+      <li class="toc-part"><a href="#part-code">2부 코드 고치는 법</a></li>
+      <li class="toc-cat"><a href="#cat-workflow">8. 작업 흐름과 저장소 규칙</a><ol><li><a href="#code-flow">변경 하나의 전체 흐름</a></li><li><a href="#code-repo-rules">저장소 규칙</a></li><li><a href="#code-docs-sync">같이 고쳐야 하는 문서</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-recipes">9. 작업별 체크리스트</a><ol><li><a href="#code-new-api">새 API(엔드포인트) 추가</a></li><li><a href="#code-db-change">DB 컬럼·테이블 변경</a></li><li><a href="#code-leave-rule">휴가 규칙 변경</a></li><li><a href="#code-frontend">화면 변경</a></li><li><a href="#code-job">스케줄 작업(자동 실행) 추가</a></li><li><a href="#code-mail">메일·알림 추가</a></li><li><a href="#code-permission">권한(역할) 작업</a></li><li><a href="#code-password-rule">비밀번호 규칙 변경</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-testing">10. 테스트 쓰고 돌리기</a><ol><li><a href="#code-test-run">테스트 실행 명령</a></li><li><a href="#code-test-write">테스트 쓰는 약속</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-api">11. 핵심 API 지도</a><ol><li><a href="#code-api-rules">API 공통 규칙</a></li><li><a href="#code-api-map">기본 경로별 지도</a></li><li><a href="#code-api-key-endpoints">꼭 알아둘 개별 엔드포인트</a></li></ol></li>
+      <li class="toc-part"><a href="#part-arch">3부 구조와 동작 원리</a></li>
+      <li class="toc-cat"><a href="#cat-start">12. 프로젝트 한눈에 보기</a><ol><li><a href="#what-is-this">이 프로그램은 무엇인가</a></li><li><a href="#tech-and-shape">쓰인 기술과 전체 구조</a></li><li><a href="#folder-structure">폴더 구조</a></li><li><a href="#request-flow">요청 하나가 처리되는 흐름</a></li><li><a href="#startup-order">서버가 켜지는 순서</a></li><li><a href="#db-migration">DB 구조와 마이그레이션</a></li><li><a href="#frontend-data-flow">화면(React) 데이터 흐름</a></li><li><a href="#scaling-out">서버를 늘릴 때 바꿀 것</a></li><li><a href="#doc-map">다른 문서 지도</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-security">13. 로그인·권한·보안</a><ol><li><a href="#sec-roles">권한(역할) 네 가지</a></li><li><a href="#sec-session-login">로그인 방식 (서버 세션)</a></li><li><a href="#sec-csrf-account">CSRF 방지와 요청마다 계정 상태 확인</a></li><li><a href="#sec-idle-logout">자동 로그아웃 (세션 만료)</a></li><li><a href="#sec-logout">로그아웃과 강제 로그아웃</a></li><li><a href="#sec-login-throttle">로그인 시도 제한</a></li><li><a href="#sec-request-size">요청 크기 제한</a></li><li><a href="#sec-password">비밀번호 저장·규칙·재설정</a></li><li><a href="#sec-role-storage">권한 저장 (직원 | 부서 | 권한)</a></li><li><a href="#sec-authorization">권한 검사 두 단계 (API 입장 / 데이터 단위)</a></li><li><a href="#sec-license">라이선스</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-crypto">14. 개인정보 암호화</a><ol><li><a href="#crypto-summary">한눈에 보기</a></li><li><a href="#crypto-basics">암호화의 세 종류</a></li><li><a href="#crypto-layers">어디서 잠글까: 층으로 보기</a></li><li><a href="#crypto-full-vs-column">전체 암호화와 컬럼 암호화의 차이</a></li><li><a href="#crypto-postgres">PostgreSQL에서 쓸 수 있는 방법</a></li><li><a href="#crypto-aes-gcm">AES-256-GCM이란</a></li><li><a href="#crypto-keys">키 관리</a></li><li><a href="#crypto-decision">이 프로젝트의 결정</a></li><li><a href="#crypto-criteria">암호화할 칸을 고르는 기준</a></li><li><a href="#crypto-impact">암호화로 바뀌는 기능</a></li><li><a href="#crypto-limits">막는 것과 한계</a></li><li><a href="#crypto-sources">더 공부하실 자료</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-leave">15. 휴가 신청과 결재</a><ol><li><a href="#leave-lifecycle">휴가 한 건의 일생</a></li><li><a href="#leave-units">휴가 단위와 차감 일수</a></li><li><a href="#leave-times">반차·시간차 시각</a></li><li><a href="#leave-approver">결재자 결정 규칙</a></li><li><a href="#leave-auto-approval">자동 승인 (팀 설정)</a></li><li><a href="#leave-vacant-top">최상위 부서 팀장 공석 자동 승인</a></li><li><a href="#leave-lead-scope">팀장 담당 범위 (위 팀장 빼기)</a></li><li><a href="#leave-concurrency">동시 처리 막기와 승인 검사</a></li><li><a href="#leave-batch">여러 날짜 골라 신청 (묶음 신청)</a></li><li><a href="#leave-date-range">신청 가능 날짜 범위</a></li><li><a href="#leave-consecutive-sick">연속 사용 한도와 병가 남은 연차</a></li><li><a href="#leave-sick-blackout">병가·공가 규칙과 연차 사용 금지 기간</a></li><li><a href="#leave-type-table">휴가 종류 설정 표</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-accrual">16. 연차 계산 (부여·이월·당겨쓰기)</a><ol><li><a href="#accrual-balance-formula">남은 연차 계산식과 전체 흐름</a></li><li><a href="#accrual-period">연차 기간과 기산일</a></li><li><a href="#accrual-entitlement">연차 발생량(며칠이 생기나)</a></li><li><a href="#accrual-daily-batch">매일 다시 계산하는 부여 작업과 소멸</a></li><li><a href="#accrual-borrowed">당겨쓴 연차와 갚기</a></li><li><a href="#accrual-borrow-limit">당겨쓰기 한도</a></li><li><a href="#accrual-policy-ranges">정책 칸 입력 범위</a></li><li><a href="#accrual-verification">어떻게 확인했나 (테스트)</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-org">17. 조직·포상·리포트</a><ol><li><a href="#org-department-tree">부서 구조와 부서 이동 잠금</a></li><li><a href="#org-department-save">부서 행 저장 (바뀐 칸만, 자동 승인 저장 다시 확인)</a></li><li><a href="#org-positions">직급 목록</a></li><li><a href="#org-award-leave">일반 포상휴가</a></li><li><a href="#org-award-once">포상 자동 승인과 한도</a></li><li><a href="#org-report-scope">리포트 범위 (팀장은 맡은 팀)</a></li><li><a href="#org-usage-excel">연차 사용 현황 엑셀</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-mail">18. 메일·알림·이벤트 로그</a><ol><li><a href="#mail-basics">메일은 저장이 끝난 뒤에 따로 보냅니다</a></li><li><a href="#mail-leave-thread">휴가 결재 메일은 "대화"로 묶어 보냅니다</a></li><li><a href="#mail-cc">휴가 메일 참조: 캘린더가 바뀔 때 동료에게 알리기</a></li><li><a href="#mail-event-notice">일정 안내 메일: 일정을 저장하면서 메일도 함께 보냅니다</a></li><li><a href="#mail-no-scope-event">범위 없는 일정: 보이는 사람을 "참석 대상"으로 정합니다</a></li><li><a href="#notification-bell">화면 알림: 상단 종 아이콘</a></li><li><a href="#leave-promotion">연차 사용 촉진: 사용 기한이 다가오면 남은 연차를 알려 줍니다</a></li><li><a href="#audit-log">이벤트 로그: 누가 무엇을 했는지 자동으로 남깁니다</a></li></ol></li>
+      <li class="toc-cat"><a href="#cat-ops">19. 실시간 갱신·자동 작업·백업</a><ol><li><a href="#realtime-sse">실시간 갱신: 새로 고침 없이 화면이 바뀝니다</a></li><li><a href="#realtime-load-test">실시간 갱신 부하 테스트 (2026-10-14)</a></li><li><a href="#cron-jobs">Cron 자동 작업: 정해진 시각에 저절로 도는 일들</a></li><li><a href="#backup-restore">자동 백업과 복원</a></li><li><a href="#holiday-sync">공휴일 동기화: 공공 API 에서 받아 휴가를 다시 계산합니다</a></li></ol></li>
+      <li class="toc-part"><a href="#part-appendix">부록</a></li>
       <li class="toc-cat"><a href="#glossary">용어 사전</a></li>
     </ol>
   </nav>
   <main>
     <header class="hero">
       <h1>연차 관리 시스템 개발 안내서</h1>
-      <p>MLsoft 사내 연차 관리 프로그램의 구조와 동작 방식을 처음 보는 분도 읽을 수 있게 주제별로 정리한 문서입니다.</p>
-      <div class="meta">2026-10-29 정리 · 개발자 문서(docs/developer/topics/*.md)와 개인정보 암호화 결정을 합친 읽기용 판</div>
+      <p>MLsoft 사내 연차 관리 프로그램을 실행하고, 배포하고, 고치는 데 필요한 내용을 한곳에 모은 문서입니다.</p>
+      <div class="meta">2026-10-30 정리 · 1부 실행·배포·운영 → 2부 코드 고치는 법 → 3부 구조와 동작 원리</div>
     </header>
 
     <section class="intro" id="how-to-read">
-      <h3>이 문서 읽는 법</h3>
-      <p>이 문서는 저장소의 개발자 문서 8개 주제 파일과 개인정보 암호화 조사·결정 자료를 <b>하나로 합쳐 쉬운 말로 다시 쓴 것</b>입니다. 각 장은 따로 읽어도 이해되도록 썼습니다.</p>
-      <h4>추천하는 읽는 순서</h4>
-      <ol>
-        <li><a href="#cat-start">1장 프로젝트 한눈에 보기</a>: 무엇을, 어떤 기술로, 어떤 폴더 구조로 만들었는지 봅니다.</li>
-        <li><a href="#cat-security">2장 로그인·권한·보안</a>: 누가 무엇을 할 수 있는지 정하는 방법을 봅니다.</li>
-        <li><a href="#cat-leave">4장 휴가 신청과 결재</a>, <a href="#cat-accrual">5장 연차 계산</a>: 이 프로그램의 핵심 업무 규칙입니다.</li>
-        <li>나머지(3장 암호화, 6장 조직·리포트, 7장 메일, 8장 운영)는 관심 있는 순서대로 읽으시면 됩니다.</li>
-      </ol>
+      <h3>이 문서 쓰는 법</h3>
+      <p>처음부터 끝까지 읽기보다는, <b>할 일이 생겼을 때 해당 장을 펴서 따라 하는</b> 문서입니다. 1부와 2부는 명령과 체크리스트, 3부는 "왜 그렇게 동작하는가"의 설명입니다.</p>
+      <h4>이럴 땐 여기</h4>
+      <div class="table-wrap"><table class="quick"><tr><th>하려는 일</th><th>볼 곳</th></tr><tr><td>코드를 고치면서 화면을 보고 싶다</td><td><a href="#cat-dev">2. 개발 환경 켜고 끄기</a></td></tr><tr><td>운영과 같은 모양으로 테스트하고 싶다</td><td><a href="#cat-testenv">3. 테스트 환경(testenv) 켜고 끄기</a></td></tr><tr><td>서버에 처음 설치한다</td><td><a href="#run-deploy-first">4장 › 처음 설치하기</a></td></tr><tr><td>새 버전을 서버에 올린다</td><td><a href="#run-deploy-update">4장 › 새 버전으로 바꾸기 (업데이트 배포)</a></td></tr><tr><td>올린 버전에 문제가 있어 되돌린다</td><td><a href="#run-deploy-rollback">4장 › 이전 버전으로 되돌리기</a></td></tr><tr><td>.env나 비밀 값에 무엇을 넣는지 모르겠다</td><td><a href="#cat-config">5. 설정 값 (.env · 비밀 값 · 환경 변수)</a></td></tr><tr><td>백업을 받거나 복원한다</td><td><a href="#cat-ops-cmd">6. 운영 명령과 백업·복원</a></td></tr><tr><td>오류가 났다</td><td><a href="#run-trouble-table">7장 › 증상별 대처</a></td></tr><tr><td>API를 새로 만든다</td><td><a href="#code-new-api">9장 › 새 API(엔드포인트) 추가</a></td></tr><tr><td>DB 칸을 추가하거나 바꾼다</td><td><a href="#code-db-change">9장 › DB 컬럼·테이블 변경</a></td></tr><tr><td>휴가 규칙을 바꾼다</td><td><a href="#code-leave-rule">9장 › 휴가 규칙 변경</a></td></tr><tr><td>테스트를 돌리거나 새로 쓴다</td><td><a href="#cat-testing">10. 테스트 쓰고 돌리기</a></td></tr><tr><td>어떤 API가 있는지 찾는다</td><td><a href="#cat-api">11. 핵심 API 지도</a></td></tr><tr><td>권한(누가 무엇을 할 수 있나)을 알고 싶다</td><td><a href="#cat-security">13. 로그인·권한·보안</a></td></tr><tr><td>연차가 왜 이 숫자인지 알고 싶다</td><td><a href="#cat-accrual">16. 연차 계산 (부여·이월·당겨쓰기)</a></td></tr></table></div>
       <h4>상자 색의 뜻</h4>
       <div class="legend">
-        <div class="callout tip"><b>도움말</b>이해를 돕는 비유와 예시입니다.</div>
+        <div class="callout tip"><b>도움말</b>이해를 돕는 비유, 예시, 요령입니다.</div>
         <div class="callout note"><b>참고</b>함께 알아 두면 좋은 사실입니다.</div>
         <div class="callout warn"><b>주의</b>알고 둔 한계, 하면 안 되는 일입니다.</div>
       </div>
       <h4>알아 두실 점</h4>
       <ul>
-        <li><b>3장 개인정보 암호화는 설계만 정했고 아직 구현하지 않았습니다.</b> 나머지 장은 지금 코드가 하는 일입니다.</li>
-        <li>각 글 끝의 "관련 코드"는 실제 클래스·파일 이름입니다. 코드를 찾아볼 때 검색어로 쓰시면 됩니다.</li>
-        <li>이 문서와 저장소의 원본 문서(<code>docs/developer/</code>, <code>docs/policy/policy-overview.md</code>)가 다르면 <b>원본 문서가 기준</b>입니다. 원본이 바뀌면 이 문서도 다시 만들어야 합니다.</li>
-        <li>휴가 규칙 자체를 쉬운 말로 정리한 문서는 <code>docs/policy/policy-overview.md</code>입니다. 이 문서는 "어떻게 만들었는가"에 집중합니다.</li>
+        <li>명령은 따로 적지 않으면 <b>저장소 맨 위 폴더</b>(<code>C:\projects\annual-leave</code>)의 PowerShell, 또는 <b>운영 서버의 <code>~/annual-leave</code></b>에서 실행합니다.</li>
+        <li><b>14장 개인정보 암호화는 설계만 정했고 아직 구현하지 않았습니다.</b> 나머지는 지금 코드가 하는 일입니다.</li>
+        <li>각 글 끝의 "관련 코드"는 실제 클래스·파일 이름입니다. 코드를 찾을 때 검색어로 쓰시면 됩니다.</li>
+        <li>3부는 개발자 문서(<code>docs/developer/topics/*.md</code>)를 쉬운 말로 옮긴 것입니다. 둘이 다르면 <b>원본 문서가 기준</b>입니다. 휴가 규칙 자체는 <code>docs/policy/policy-overview.md</code>에 있습니다.</li>
+        <li><b>이 문서를 고칠 때</b>: 이 HTML 파일을 직접 고치면 됩니다. 배포 방법이나 규칙을 바꾸면 이 문서의 해당 장과 원본 문서(<code>DEPLOY.md</code>, 주제 파일 등)를 함께 고쳐 주세요.</li>
       </ul>
     </section>
 
+<div class="part" id="part-run"><h1>1부 실행·배포·운영</h1><p>컨테이너를 켜고 끄는 명령부터 배포, 업데이트, 백업, 장애 대처까지. 일할 때 가장 자주 펴 보는 부분입니다.</p></div>
+<section class="cat" id="cat-env">
+<h2 class="cat-title">1. 환경 세 가지와 준비물</h2>
+<p class="lead">이 장에서 알 수 있는 것: 이 프로그램이 도는 세 곳(개발, 테스트, 운영)의 차이와 각각 필요한 프로그램입니다. 나머지 1부는 이 표를 기준으로 읽으시면 됩니다.</p>
+
+<article id="run-envs">
+<h3>개발 · 테스트 · 운영 비교</h3>
+<p>세 환경 모두 <b>PostgreSQL(DB) → Spring Boot(백엔드, 화면 포함) → 브라우저</b> 순서로 돕니다. 차이는 "무엇을 Docker 상자에 넣느냐"와 "설정 프로필"입니다.</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>개발 (내 PC)</th><th>테스트 (testenv, 내 PC)</th><th>운영 (리눅스 서버)</th></tr>
+<tr><td>용도</td><td>코드를 고치면서 바로 확인합니다</td><td>운영과 똑같은 모양으로 기능 테스트·취약점 점검을 합니다</td><td>직원들이 실제로 씁니다</td></tr>
+<tr><td>Docker 상자</td><td>DB 하나만 (<code>annual-leave-db</code>)</td><td>DB, 백엔드, 웹(Caddy), 가짜 메일(mailpit) 네 개</td><td>DB, 백엔드, 웹(Caddy) 세 개</td></tr>
+<tr><td>백엔드</td><td><code>gradlew bootRun</code>으로 직접 실행 (8080)</td><td>배포용 jar를 상자 안에서 실행</td><td>배포용 jar를 상자 안에서 실행</td></tr>
+<tr><td>화면</td><td>Vite 개발 서버 (5173), 저장하면 바로 바뀜</td><td>jar 안에 묶인 화면</td><td>jar 안에 묶인 화면</td></tr>
+<tr><td>접속 주소</td><td>http://localhost:5173</td><td>http://localhost:8088</td><td>https://도메인 (또는 http://서버IP)</td></tr>
+<tr><td>설정 프로필</td><td><code>local</code></td><td><code>prod</code></td><td><code>prod</code></td></tr>
+<tr><td>compose 파일</td><td><code>docker-compose.yml</code></td><td><code>testenv/docker-compose.yml</code></td><td><code>docker-compose.prod.yml</code></td></tr>
+<tr><td>비밀 값</td><td><code>backend/application-secret.yml</code></td><td><code>testenv/secrets/</code> (자동 생성)</td><td><code>secrets/</code> 폴더 (Docker secret)</td></tr>
+<tr><td>메일</td><td>실제로 보내려면 SMTP 설정 필요</td><td>밖으로 나가지 않고 mailpit에 모임 (http://localhost:8025)</td><td>회사 SMTP로 보냄</td></tr>
+<tr><td>DB 접속 (HeidiSQL 등)</td><td>localhost:5432, leave / leave1234</td><td>localhost:15432, 비밀번호는 <code>testenv/secrets/db_password</code></td><td>밖으로 열지 않음</td></tr>
+</table></div>
+<div class="callout tip"><b>운영도 testenv와 같은 모양입니다</b>운영 서버는 testenv처럼 백엔드와 웹(Caddy)을 모두 Docker 상자에 넣어 돌립니다. 다른 점은 mailpit 대신 회사 SMTP를 쓰고, HTTP 대신 HTTPS를 쓰고, 테스트 데이터가 없다는 것뿐입니다. 그래서 testenv에서 되는 것은 운영에서도 됩니다.</div>
+<div class="callout note"><b>프로필이란</b>Spring Boot가 어떤 설정 파일 묶음을 쓸지 고르는 이름입니다. <code>local</code>은 개발용(Swagger 켜짐, 개발용 라이선스 키), <code>prod</code>는 운영용(Swagger 꺼짐, 비밀 값은 Docker secret에서 읽음)입니다. <b>아무것도 지정하지 않으면 <code>prod</code></b>로 뜹니다.</div>
+</article>
+
+<article id="run-prereq">
+<h3>준비물</h3>
+<h4>개발 PC (Windows)</h4>
+<div class="table-wrap"><table>
+<tr><th>프로그램</th><th>쓰는 곳</th></tr>
+<tr><td>JDK 21</td><td>백엔드 실행·빌드·테스트. PC에 JDK 17도 있으면 <code>JAVA_HOME</code>을 21로 지정합니다</td></tr>
+<tr><td>Node.js</td><td>화면 개발 서버, 배포용 jar를 만들 때 화면 빌드</td></tr>
+<tr><td>Docker Desktop</td><td>개발 DB, testenv</td></tr>
+<tr><td>IntelliJ (선택)</td><td>백엔드 실행·디버깅</td></tr>
+<tr><td>PostgreSQL 16 클라이언트 도구 (선택)</td><td>개발 환경에서 화면 백업을 쓸 때 <code>pg_dump</code>. 기본 위치 <code>C:/tool/pgsql/bin</code> (<code>BACKUP_PG_BIN</code>으로 변경)</td></tr>
+</table></div>
+<h4>운영 서버 (리눅스)</h4>
+<ul>
+  <li><b>Docker만 있으면 됩니다.</b> 자바, PostgreSQL, Node는 상자 안에 들어 있습니다. <code>install.sh</code>가 Docker 설치까지 해 줍니다.</li>
+  <li>2 vCPU / 2GB 메모리 이상을 권장합니다. 상자별 메모리 한도는 DB 512MB, 백엔드 1GB, 웹 256MB입니다.</li>
+  <li>방화벽은 22(SSH), 80, 443만 엽니다. DB(5432)와 백엔드(8080)는 밖으로 열리지 않게 되어 있습니다.</li>
+  <li>HTTPS를 쓰려면 도메인과 DNS 설정(도메인 → 서버 IP)이 필요합니다.</li>
+</ul>
+<div class="callout warn"><b>이 PC는 메모리가 넉넉하지 않습니다</b>Docker Desktop, testenv, Docker를 쓰는 테스트를 한꺼번에 켜면 PC가 멈출 수 있습니다(2026-10-28 실제로 멈춤). 필요한 것만 켜고, 다 쓰면 <code>stop</code>으로 멈춰 두세요.</div>
+</article>
+</section>
+
+<section class="cat" id="cat-dev">
+<h2 class="cat-title">2. 개발 환경 켜고 끄기</h2>
+<p class="lead">이 장에서 알 수 있는 것: 코드를 고칠 때 쓰는 개발 환경을 켜고, 확인하고, 끄는 명령입니다. 모든 명령은 저장소 맨 위 폴더(<code>C:\projects\annual-leave</code>)에서 PowerShell로 실행합니다.</p>
+
+<article id="run-dev-start">
+<h3>켜기 (순서대로 3단계)</h3>
+<pre><code># 1) DB 상자 켜기 (Docker Desktop이 먼저 켜져 있어야 합니다)
+docker compose up -d postgres
+docker compose ps postgres          # STATUS 가 Up (healthy) 이면 준비 완료
+
+# 2) 백엔드 (터미널 하나를 계속 차지합니다)
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.11'
+.\gradlew.bat :backend:bootRun      # "Started LeaveManagementApplication" 이 보이면 완료
+
+# 3) 화면 (새 터미널)
+cd frontend
+npm ci                              # 처음 한 번, 또는 package-lock.json 이 바뀌었을 때
+npm run dev                         # http://localhost:5173</code></pre>
+<ul>
+  <li><b>로그인</b>: <code>admin</code> / <code>admin1234!</code>. 개발 환경은 첫 로그인 비밀번호 변경을 강제하지 않습니다.</li>
+  <li><b>API 문서(Swagger)</b>: http://localhost:8080/swagger-ui (개발 환경에서만 켜져 있습니다)</li>
+  <li><code>bootRun</code>은 자동으로 <code>local</code> 프로필로 뜹니다. 공휴일 API 키와 SMTP 같은 비밀 값은 git에 없는 <code>backend/application-secret.yml</code>에서 읽습니다.</li>
+  <li>화면은 <code>/api</code> 요청을 8080으로 넘겨 줍니다(Vite 프록시).</li>
+  <li><b>휴대폰으로 확인</b>: 같은 와이파이에서 <code>http://&lt;PC IP&gt;:5173</code>. Vite를 켤 때 "Network:" 줄에 주소가 나옵니다. 안 열리면 Windows 방화벽에서 5173을 허용합니다.</li>
+</ul>
+<div class="callout tip"><b>IntelliJ로 실행해도 됩니다</b><code>LeaveManagementApplication</code>을 ▶ 실행하면 백엔드가 뜹니다(Gradle JVM이 JDK 21인지 확인). 화면은 아래 Terminal에서 <code>cd frontend; npm run dev</code>.</div>
+</article>
+
+<article id="run-dev-stop">
+<h3>끄기와 다시 켜기</h3>
+<pre><code># 백엔드·화면: 실행 중인 터미널에서 Ctrl + C (IntelliJ는 ■ 정지)
+
+# 터미널을 잃어버렸을 때 포트로 강제 종료
+Stop-Process -Id (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess -Force
+Stop-Process -Id (Get-NetTCPConnection -LocalPort 5173 -State Listen).OwningProcess -Force
+
+# Gradle 백그라운드 프로세스 정리 (메모리 확보)
+.\gradlew.bat --stop
+
+# DB 상자 (데이터는 남습니다)
+docker compose stop postgres
+docker compose up -d postgres</code></pre>
+<div class="callout warn"><b>DB를 완전히 지우는 명령</b><code>docker compose down -v</code>는 상자와 함께 <b>데이터 볼륨까지 지웁니다</b>. 개발 데이터를 처음부터 다시 만들고 싶을 때만 쓰세요. 다음에 켜면 admin, 정책, 휴가 종류, 공휴일만 들어 있는 빈 DB가 됩니다.</div>
+</article>
+
+<article id="run-dev-build">
+<h3>빌드와 확인 명령</h3>
+<div class="table-wrap"><table>
+<tr><th>명령</th><th>하는 일</th></tr>
+<tr><td><code>cd frontend; npm run build</code></td><td>화면 타입 검사와 빌드입니다. 화면 테스트 도구가 없어서 <b>이것이 화면 검사</b>입니다</td></tr>
+<tr><td><code>.\gradlew.bat :backend:test -I &lt;경로&gt;\no-docker-tests.gradle</code></td><td>Docker가 필요 없는 백엔드 테스트 전체 (<a href="#cat-testing">10장 테스트 쓰고 돌리기</a> 참고)</td></tr>
+<tr><td><code>.\gradlew.bat :backend:bootJar</code></td><td>화면 빌드까지 포함한 배포용 jar를 만듭니다 → <code>backend/build/libs/backend-0.1.0.jar</code></td></tr>
+</table></div>
+<div class="callout note"><b>화면이 옛 코드로 보일 때</b>파일을 셸 명령(sed, mv 등)으로 고치거나 한 파일을 빠르게 여러 번 고치면, 켜 둔 Vite(5173)가 반쯤 고친 파일을 들고 있을 수 있습니다. 그 파일을 편집기에서 한 번 더 저장하면 다시 읽습니다.</div>
+<div class="callout note"><b>8080 옆에 백엔드를 하나 더 띄울 때</b><code>$env:SERVER_PORT='18080'</code>로 포트를 바꾸고, <code>CORS_ORIGINS</code>에 추가로 띄운 화면 주소를 넣습니다.</div>
+</article>
+</section>
+
+<section class="cat" id="cat-testenv">
+<h2 class="cat-title">3. 테스트 환경(testenv) 켜고 끄기</h2>
+<p class="lead">이 장에서 알 수 있는 것: 운영과 같은 Docker 구성(배포용 jar + prod 설정 + Caddy)을 내 PC에 띄워 기능을 확인하는 방법입니다. 개발 환경(5432, 8080, 5173)과 완전히 따로 돌아서 서로 건드리지 않습니다.</p>
+
+<article id="run-testenv-cmd">
+<h3>명령</h3>
+<pre><code>.\testenv\setup.ps1              # 지금 코드로 jar 를 빌드하고 띄웁니다 (데이터는 그대로)
+.\testenv\setup.ps1 -SkipBuild   # 빌드 없이 지난번 jar 로 띄웁니다
+.\testenv\setup.ps1 -Reset       # DB·백업·메일을 모두 지우고 처음부터 (테스트 데이터 다시 넣음)
+.\testenv\setup.ps1 -SkipBuild -Lan   # 사내망(휴대폰·다른 PC)에도 엽니다
+docker compose -f testenv\docker-compose.yml stop               # 잠시 멈춤 (데이터 유지)
+docker compose -f testenv\docker-compose.yml logs -f backend    # 서버 로그 보기
+docker compose -f testenv\docker-compose.yml down -v            # 완전히 지움</code></pre>
+<p><code>setup.ps1</code>은 아래 순서로 일합니다.</p>
+<ol>
+  <li>비밀 값(DB 비밀번호 등)을 <code>testenv/secrets/</code>에 없으면 만듭니다. 공휴일 API 키는 개발용 <code>application-secret.yml</code>에서 가져옵니다.</li>
+  <li><code>gradlew :backend:bootJar</code>로 배포용 jar를 만들어 <code>testenv/build/app.jar</code>로 복사합니다. 운영 배포용 <code>backend/app.jar</code>는 건드리지 않습니다.</li>
+  <li><code>docker compose up -d --build</code>로 상자 네 개를 띄웁니다.</li>
+  <li>서버가 응답할 때까지 최대 3분 기다립니다.</li>
+  <li>직원이 admin뿐이면 테스트 데이터(부서, 직원 12명, 휴가 몇 건)를 넣습니다.</li>
+</ol>
+<div class="table-wrap"><table>
+<tr><th>무엇</th><th>주소</th></tr>
+<tr><td>앱</td><td>http://localhost:8088</td></tr>
+<tr><td>받은 메일 (mailpit)</td><td>http://localhost:8025</td></tr>
+<tr><td>DB (HeidiSQL 등)</td><td>localhost:15432, DB <code>annual_leave</code>, 사용자 <code>leave</code></td></tr>
+</table></div>
+</article>
+
+<article id="run-testenv-notes">
+<h3>계정과 알아 둘 점</h3>
+<ul>
+  <li><b>계정</b>: <code>admin</code>과 테스트 직원 모두 비밀번호가 <code>qwer1234</code>입니다. 계정 목록은 <code>testenv/README.md</code>에 있습니다. 이 비밀번호는 지금 비밀번호 규칙에 맞지 않아서 화면에서 이 값으로 바꾸려 하면 거부됩니다(DB에 직접 넣은 값입니다).</li>
+  <li><b>HTTP로 엽니다</b>: 자체 인증서 경고가 번거로워 HTTPS를 껐습니다. 그래서 세션 쿠키의 Secure 설정도 끕니다(<code>SESSION_COOKIE_SECURE=false</code>). 운영의 "모드 B(IP + HTTP)"와 같은 모양입니다.</li>
+  <li><b>사내망에 열 때</b>: 비밀번호가 모두 같으므로 테스트하는 동안만 엽니다. <code>-Lan</code> 없이 다시 실행하면 닫힙니다.</li>
+  <li><b>IP 차단 시험은 못 합니다</b>: Windows Docker Desktop은 밖에서 들어온 접속을 모두 같은 주소(예: 172.21.0.1)로 바꿔 넘깁니다. 그래서 휴대폰에서 5번 틀리면 PC도 함께 막힙니다. 리눅스 운영 서버에서는 PC마다 실제 IP가 보입니다.</li>
+  <li><b>점검 전에 백업</b>: 취약점 점검 전에 시스템 설정 › 백업에서 백업을 받아 두면, 데이터가 어질러져도 복원할 수 있습니다. 또는 <code>-Reset</code>으로 처음부터 다시 만듭니다.</li>
+  <li><b>실제 직원 데이터는 넣지 마세요.</b></li>
+</ul>
+</article>
+</section>
+
+<section class="cat" id="cat-deploy">
+<h2 class="cat-title">4. 운영 배포 (Docker)</h2>
+<p class="lead">이 장에서 알 수 있는 것: 리눅스 서버에 처음 설치하는 순서, 새 버전으로 바꾸는 순서, 문제가 생겼을 때 이전 버전으로 되돌리는 방법입니다. 더 자세한 원본은 <code>docs/operations/DEPLOY.md</code>입니다.</p>
+
+<article id="run-deploy-shape">
+<h3>운영 서버의 모양: 상자 세 개</h3>
+<pre><code>브라우저 ─▶ [web: Caddy] ─▶ [backend: app.jar] ─▶ [postgres: DB]
+            HTTPS·프록시        화면 + API            데이터</code></pre>
+<div class="table-wrap"><table>
+<tr><th>상자 (컨테이너 이름)</th><th>이미지</th><th>하는 일</th></tr>
+<tr><td><code>leave-postgres</code></td><td>postgres:16-alpine</td><td>DB입니다. 데이터는 Docker 볼륨 <code>pgdata</code>에 남아서 상자를 다시 만들어도 사라지지 않습니다</td></tr>
+<tr><td><code>leave-backend</code></td><td>eclipse-temurin:21-jre + <code>app.jar</code></td><td>화면과 API를 함께 내보냅니다. 백업용 <code>pg_dump</code>가 들어 있고, 일반 계정(uid 10001)으로 돕니다</td></tr>
+<tr><td><code>leave-web</code></td><td>caddy:2.8-alpine</td><td>80·443을 받아 백엔드로 넘깁니다. 도메인을 주면 HTTPS 인증서를 자동으로 받습니다. 요청 크기는 10MB까지입니다</td></tr>
+</table></div>
+<div class="callout note"><b>서버에는 소스가 없습니다</b>개발 PC에서 jar(화면 포함)를 만들고, 그 jar와 Docker 설정 파일만 묶은 "배포 패키지"를 서버에 올립니다. 서버는 그 jar를 실행만 합니다.</div>
+<h4>접속 방식 두 가지</h4>
+<div class="table-wrap"><table>
+<tr><th></th><th>모드 A: 도메인 + HTTPS (운영 권장)</th><th>모드 B: 서버 IP + HTTP (임시)</th></tr>
+<tr><td>주소</td><td>https://leave.회사.com</td><td>http://서버IP</td></tr>
+<tr><td>준비물</td><td>도메인과 DNS 설정</td><td>없음</td></tr>
+<tr><td>.env 차이</td><td><code>SITE_ADDRESS=leave.회사.com</code></td><td><code>SITE_ADDRESS=:80</code>, <code>SESSION_COOKIE_SECURE=false</code> 필수</td></tr>
+</table></div>
+<p>모드 B로 먼저 띄웠다가, 도메인이 생기면 <code>.env</code>의 <code>SITE_ADDRESS</code>와 <code>APP_ORIGIN</code>만 바꾸고 다시 켜면 HTTPS로 바뀝니다. 데이터는 그대로입니다.</p>
+</article>
+
+<article id="run-deploy-first">
+<h3>처음 설치하기</h3>
+<h4>1. 개발 PC: jar 만들고 패키지 묶기</h4>
+<pre><code>.\gradlew.bat :backend:bootJar                                  # 화면까지 포함해 빌드
+copy backend\build\libs\backend-0.1.0.jar backend\app.jar       # 배포용 자리로 복사
+.\scripts\package-deploy.ps1                                    # 바탕화면에 annual-leave-deploy.tar.gz
+scp "$env:USERPROFILE\Desktop\annual-leave-deploy.tar.gz" 사용자@서버IP:~/</code></pre>
+<p>패키지에 들어가는 것: <code>docker-compose.prod.yml</code>, <code>.env.prod.example</code>, <code>DEPLOY.md</code>, <code>install.sh</code>, 시크릿 암호화 스크립트, <code>backend/Dockerfile</code> + <code>app.jar</code>, <code>frontend/Dockerfile</code> + <code>Caddyfile</code>. 스크립트는 소스 파일이 섞이지 않았는지도 검사합니다.</p>
+<div class="callout warn"><b>git에 없는 파일 두 개</b><code>backend/app.jar</code>와 <code>.env.prod.example</code>은 git에서 빠져 있어 <b>main 폴더(<code>C:\projects\annual-leave</code>)에만</b> 있습니다. 작업 폴더(워크트리)에서 패키지를 만들면 이 두 파일이 없어 실패합니다. <code>.env.prod.example</code>을 잃어버리면 <a href="#cat-config">5장 설정 값</a>의 표를 보고 다시 만드세요.</div>
+<div class="callout note"><b>스크립트 안내문은 옛날 것입니다</b><code>package-deploy.ps1</code> 머리말에는 "난독화 빌드(bootJarObf)" 안내가 남아 있습니다. 사내 전용이라 난독화는 하지 않기로 했으므로(2026-10-20), 위처럼 <code>bootJar</code> 결과를 복사하면 됩니다. <code>DEPLOY.md</code>의 예시 경로(<code>C:\Users\picas\...</code>)도 원래 개발자 PC 경로이니 지금 경로로 바꿔 읽으세요.</div>
+
+<h4>2. 서버: 간편 설치 (권장)</h4>
+<pre><code>sudo bash install.sh                  # 메뉴에서 OS 선택
+sudo bash install.sh --os ubuntu      # 또는 바로 지정 (ubuntu | centos)</code></pre>
+<p><code>install.sh</code>가 하는 일:</p>
+<ol>
+  <li>Docker를 설치합니다(이미 있으면 건너뜀).</li>
+  <li>패키지를 풉니다.</li>
+  <li><code>secrets/</code>를 만듭니다. DB 비밀번호는 무작위 값으로 만들고, 메일 비밀번호와 공휴일 키는 빈 파일로 둡니다.</li>
+  <li>백업 폴더 <code>/var/backups/annual-leave</code>를 만들고 주인을 uid 10001로 바꿉니다.</li>
+  <li><code>.env</code>를 만듭니다.</li>
+  <li>기동할지 묻습니다.</li>
+</ol>
+<p><b>.env를 고치기 전에는 기동하지 말고</b>, 아래 3번을 먼저 하세요.</p>
+
+<h4>3. 서버: 설정 채우기</h4>
+<pre><code>nano .env                                            # 주소, DB 이름, 라이선스, 메일 (설정 값 장 참고)
+printf '%s' '&lt;SMTP 비밀번호&gt;' &gt; secrets/mail_password
+printf '%s' '&lt;공휴일 API Decoding 키&gt;' &gt; secrets/holiday_api_key
+chmod 700 secrets &amp;&amp; chmod 644 secrets/*</code></pre>
+<ul>
+  <li>비밀 값 파일은 <b>끝에 줄바꿈이 없어야</b> 합니다. <code>printf '%s'</code>를 쓰면 줄바꿈이 붙지 않습니다.</li>
+  <li>메일이나 공휴일 API를 안 쓰더라도 파일은 있어야 합니다(빈 파일 가능).</li>
+</ul>
+
+<h4>4. 서버: 켜고 확인하기</h4>
+<pre><code>docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml ps                       # 세 개 모두 Up
+docker compose -f docker-compose.prod.yml logs backend | grep "Started LeaveManagementApplication"
+docker compose -f docker-compose.prod.yml logs -f web               # (모드 A) "certificate obtained"</code></pre>
+
+<h4>5. 첫 로그인</h4>
+<ul>
+  <li><code>admin</code> / <code>admin1234!</code>로 로그인하면 <b>비밀번호 변경 화면이 강제로</b> 뜹니다. 바꾸기 전에는 다른 기능을 쓸 수 없습니다.</li>
+  <li>부서 → 사용자 순서로 등록합니다. 사용자를 만들면 임시 비밀번호가 <b>메일로만</b> 가므로 SMTP 설정이 꼭 필요합니다.</li>
+  <li>기본 정책, 휴가 종류 7개, 경조사·공가 규정은 처음 켤 때 자동으로 들어갑니다. 공휴일은 API 키가 있으면 올해·내년을 받아 옵니다.</li>
+</ul>
+</article>
+
+<article id="run-deploy-update">
+<h3>새 버전으로 바꾸기 (업데이트 배포)</h3>
+<ol class="check">
+  <li><b>서버에서 백업을 받아 둡니다.</b> 화면의 시스템 설정 › 백업에서 "지금 백업"을 누르거나, <a href="#run-ops-backup">6장 "백업 받기"</a>의 명령을 씁니다. 문제가 생기면 되돌릴 유일한 방법입니다.</li>
+  <li><b>지금 서버의 <code>backend/app.jar</code>를 다른 이름으로 보관</b>합니다. 예: <code>cp backend/app.jar backend/app.jar.이전날짜</code></li>
+  <li>개발 PC에서 jar를 새로 만들고 올립니다.
+<pre><code>.\gradlew.bat :backend:bootJar
+copy backend\build\libs\backend-0.1.0.jar backend\app.jar
+scp backend\app.jar 사용자@서버IP:~/annual-leave/backend/app.jar     # jar 만 바꿀 때
+#   설정 파일(compose, Caddyfile)도 바뀌었으면 package-deploy.ps1 로 패키지 전체를 올립니다</code></pre></li>
+  <li>서버에서 다시 켭니다. 새 jar로 상자를 다시 만들고, DB 구조 변경(Flyway 마이그레이션)은 켜질 때 자동으로 적용됩니다. 데이터는 그대로입니다.
+<pre><code>cd ~/annual-leave
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml logs --tail=100 backend</code></pre></li>
+  <li>로그에 "Started LeaveManagementApplication"이 보이면, 브라우저에서 로그인해 바뀐 기능을 확인합니다.</li>
+</ol>
+<div class="callout tip"><b>먼저 testenv에서</b>같은 jar를 testenv(<code>.\testenv\setup.ps1</code>)에 먼저 띄워 확인하면 운영에서 놀랄 일이 줄어듭니다. 특히 DB 마이그레이션이 들어간 버전은 꼭 testenv에서 먼저 켜 보세요.</div>
+<div class="callout note"><b>업데이트하면 다시 로그인해야 할 수 있습니다</b>세션 표 형식이 바뀌면 로그인이 풀립니다. 정상이니 다시 로그인하면 됩니다.</div>
+</article>
+
+<article id="run-deploy-rollback">
+<h3>이전 버전으로 되돌리기</h3>
+<p>DB 마이그레이션은 <b>앞으로만</b> 갑니다. 새 버전이 DB 구조를 바꿨다면, 옛 jar는 바뀐 DB를 보고 "구조가 다르다"며 켜지지 않습니다(<code>ddl-auto: validate</code>). 그래서 되돌릴 때는 <b>jar와 DB를 함께</b> 되돌립니다.</p>
+<ol>
+  <li>서버의 백엔드와 웹을 멈춥니다: <code>docker compose -f docker-compose.prod.yml stop web backend</code></li>
+  <li>보관해 둔 옛 jar를 <code>backend/app.jar</code> 자리로 되돌립니다.</li>
+  <li><b>업데이트 전에 받은 백업</b>으로 DB를 복원합니다(<a href="#run-ops-restore">6장 "복원하기"</a>의 "서버에서 직접 복원" 순서).</li>
+  <li><code>docker compose -f docker-compose.prod.yml up -d --build</code>로 다시 켭니다.</li>
+</ol>
+<div class="callout warn"><b>업데이트 뒤에 들어온 데이터는 사라집니다</b>백업 시점으로 돌아가므로, 업데이트 뒤에 직원들이 신청·결재한 내용은 없어집니다. 마이그레이션이 없는 버전이라면 jar만 되돌려도 됩니다.</div>
+</article>
+</section>
+
+<section class="cat" id="cat-config">
+<h2 class="cat-title">5. 설정 값 (.env · 비밀 값 · 환경 변수)</h2>
+<p class="lead">이 장에서 알 수 있는 것: 운영 서버의 <code>.env</code>에 넣는 값, <code>secrets/</code> 폴더의 비밀 값, 그 밖에 바꿀 수 있는 환경 변수와 기본값입니다.</p>
+
+<article id="run-config-env">
+<h3>.env (운영 서버)</h3>
+<p><code>docker-compose.prod.yml</code>이 이 파일을 읽어 상자에 넘깁니다. <b>비밀번호는 여기에 넣지 않습니다</b>(다음 글의 secrets).</p>
+<div class="table-wrap"><table>
+<tr><th>이름</th><th>뜻</th><th>예 / 기본값</th></tr>
+<tr><td><code>SITE_ADDRESS</code></td><td>Caddy가 받을 주소. 도메인이면 HTTPS, <code>:80</code>이면 HTTP</td><td><code>leave.회사.com</code> 또는 <code>:80</code></td></tr>
+<tr><td><code>APP_ORIGIN</code></td><td>사용자가 접속하는 주소. 메일 속 링크와 허용 출처(CORS)에 씁니다</td><td><code>https://leave.회사.com</code></td></tr>
+<tr><td><code>POSTGRES_DB</code> / <code>POSTGRES_USER</code></td><td>DB 이름과 계정</td><td><code>annual_leave</code> / <code>leave</code></td></tr>
+<tr><td><code>LICENSE_KEY</code> / <code>LICENSE_HOST</code></td><td>라이선스 문자열과 발급 때 정한 주소. <b>없으면 로그인 포함 모든 기능이 막힙니다</b></td><td>발급받은 값</td></tr>
+<tr><td><code>SESSION_COOKIE_SECURE</code></td><td>세션 쿠키를 HTTPS에서만 보낼지. HTTP(모드 B)면 반드시 <code>false</code></td><td>기본 <code>true</code></td></tr>
+<tr><td><code>MAIL_HOST</code> / <code>MAIL_PORT</code></td><td>회사 SMTP 주소와 포트</td><td>기본 <code>localhost</code> / <code>587</code></td></tr>
+<tr><td><code>MAIL_USERNAME</code></td><td>SMTP 계정</td><td>빈 값</td></tr>
+<tr><td><code>MAIL_AUTH</code> / <code>MAIL_STARTTLS</code></td><td>SMTP 인증, STARTTLS 사용</td><td>기본 <code>true</code> / <code>true</code></td></tr>
+<tr><td><code>MAIL_FROM</code></td><td>보내는 사람 주소. 회사 SMTP가 허용하는 주소여야 합니다</td><td><code>no-reply@annual-leave.local</code></td></tr>
+<tr><td><code>BACKUP_DIR</code></td><td>서버의 백업 폴더 (주인은 uid 10001)</td><td><code>/var/backups/annual-leave</code></td></tr>
+</table></div>
+</article>
+
+<article id="run-config-secrets">
+<h3>비밀 값 (secrets 폴더)</h3>
+<p>파일 하나에 값 하나를 넣습니다. 상자 안에서는 <code>/run/secrets/파일이름</code>으로만 보이고, Spring이 그 파일 이름을 설정 이름으로 읽습니다.</p>
+<div class="table-wrap"><table>
+<tr><th>파일</th><th>내용</th><th>없을 때</th></tr>
+<tr><td><code>secrets/db_password</code></td><td>DB 비밀번호 (DB 상자와 백엔드가 함께 씀)</td><td>필수. <code>install.sh</code>가 무작위로 만듭니다</td></tr>
+<tr><td><code>secrets/mail_password</code></td><td>SMTP 비밀번호</td><td>빈 파일이면 인증 없이 보냅니다</td></tr>
+<tr><td><code>secrets/holiday_api_key</code></td><td>공공데이터포털 공휴일 API <b>Decoding</b> 키</td><td>빈 파일이면 공휴일 동기화를 하지 않고 기존 데이터만 씁니다</td></tr>
+<tr><td>(예정) 개인정보 암호화 키</td><td>16진수 64자리 임시 키</td><td>암호화를 구현할 때 추가합니다 (<a href="#cat-crypto">14장 개인정보 암호화</a>)</td></tr>
+</table></div>
+<div class="callout warn"><b>DB 비밀번호는 처음 한 번만 적용됩니다</b>PostgreSQL 상자는 데이터 볼륨을 처음 만들 때만 이 파일을 읽습니다. 나중에 파일만 바꾸면 DB와 앱의 비밀번호가 어긋나 "DB 연결 실패"가 납니다. 바꾸는 방법은 <code>docs/security/SECURITY.md</code> 4장을 보세요.</div>
+<div class="callout note"><b>비밀 값을 암호문으로 보관하기 (선택)</b><code>bash secrets-encrypt.sh</code>를 실행하면 마스터 키(<code>~/.config/annual-leave/master.key</code>)로 <code>secrets.enc/</code>에 암호문을 만들고, <code>install.sh</code>가 켤 때 다시 풉니다. 마스터 키를 잃으면 풀 수 없으니 따로 보관하세요.</div>
+<p><code>secrets/</code>, <code>secrets.enc/</code>, <code>.env</code>는 git에 올리지 않습니다(<code>.gitignore</code>에 들어 있습니다).</p>
+</article>
+
+<article id="run-config-other">
+<h3>그 밖의 환경 변수와 개발용 비밀 값</h3>
+<div class="table-wrap"><table>
+<tr><th>이름</th><th>뜻</th><th>기본값</th></tr>
+<tr><td><code>SPRING_PROFILES_ACTIVE</code></td><td>설정 프로필</td><td><code>prod</code> (지정하지 않으면 운영 설정)</td></tr>
+<tr><td><code>SESSION_TIMEOUT</code></td><td>입력이 없을 때 자동 로그아웃까지의 시간. 화면도 같은 값을 씁니다</td><td><code>10m</code></td></tr>
+<tr><td><code>CORS_ORIGINS</code></td><td>API를 부를 수 있는 화면 주소 목록(쉼표로 구분). 운영은 <code>APP_ORIGIN</code>과 같게 넣습니다</td><td><code>http://localhost:5173,http://localhost:3000</code></td></tr>
+<tr><td><code>DB_URL</code> / <code>DB_USERNAME</code> / <code>DB_PASSWORD</code></td><td>DB 접속. 개발 기본값은 localhost:5432, leave / leave1234</td><td>운영은 compose가 넣어 줌</td></tr>
+<tr><td><code>BACKUP_PG_BIN</code></td><td><code>pg_dump</code>가 있는 폴더. 상자 안에서는 비워 둡니다</td><td>개발: <code>C:/tool/pgsql/bin</code></td></tr>
+<tr><td><code>SERVER_PORT</code></td><td>백엔드 포트</td><td><code>8080</code></td></tr>
+<tr><td><code>APP_ADMIN_INITIAL_PASSWORD</code></td><td>처음 설치할 때 admin 비밀번호를 정해서 만듭니다. 이때는 첫 로그인 변경을 강제하지 않으므로 운영에서는 쓰지 않습니다</td><td>없음 (<code>admin1234!</code>)</td></tr>
+</table></div>
+<h4>개발용 비밀 값: backend/application-secret.yml</h4>
+<p>개발 환경(<code>local</code>)에서 공휴일 API 키, SMTP 같은 값을 둡니다. <b>git에 올리지 않습니다.</b> 이 파일이 없어도 백엔드는 뜨지만 공휴일 동기화와 메일 발송만 실패합니다. testenv도 이 파일의 공휴일 키를 가져다 씁니다.</p>
+</article>
+</section>
+
+<section class="cat" id="cat-ops-cmd">
+<h2 class="cat-title">6. 운영 명령과 백업·복원</h2>
+<p class="lead">이 장에서 알 수 있는 것: 운영 서버에서 자주 쓰는 명령, 백업을 받고 복원하는 방법입니다. 서버 명령은 모두 <code>~/annual-leave</code> 폴더에서 실행합니다.</p>
+
+<article id="run-ops-daily">
+<h3>자주 쓰는 명령</h3>
+<p>매번 <code>-f docker-compose.prod.yml</code>을 붙이기 번거로우면 <code>alias dc='docker compose -f docker-compose.prod.yml'</code>를 만들어 <code>dc ps</code>처럼 씁니다.</p>
+<pre><code># 상태와 로그
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs -f backend          # 계속 보기 (Ctrl+C 로 나옴)
+docker compose -f docker-compose.prod.yml logs --tail=200 backend  # 최근 200줄
+docker compose -f docker-compose.prod.yml logs -f web
+
+# 멈추기 / 켜기 / 다시 켜기 (데이터는 그대로)
+docker compose -f docker-compose.prod.yml stop
+docker compose -f docker-compose.prod.yml start
+docker compose -f docker-compose.prod.yml restart backend
+
+# 설정(.env)을 바꾼 뒤 반영
+docker compose -f docker-compose.prod.yml up -d
+
+# DB 에 직접 들어가기 (조회만 하세요)
+docker exec -it leave-postgres psql -U leave -d annual_leave
+
+# 남은 디스크 확인
+df -h; docker system df</code></pre>
+<div class="callout note"><b>서버 로그는 파일이 아니라 Docker 로그입니다</b>백엔드는 로그를 화면(표준 출력)으로 내보내고, Docker가 그것을 모아 둡니다. 그래서 <code>logs</code> 명령으로 봅니다. 로그에는 개인정보(이메일, 이름)를 쓰지 않고 직원 ID만 남기기로 했습니다.</div>
+<div class="callout warn"><b>쓰면 안 되는 명령</b><code>docker compose ... down -v</code>는 DB 볼륨까지 지웁니다. 운영 서버에서는 절대 쓰지 마세요. <code>down</code>(‑v 없이)은 상자만 지우고 데이터는 남기지만, 보통은 <code>stop</code>으로 충분합니다.</div>
+</article>
+
+<article id="run-ops-backup">
+<h3>백업 받기</h3>
+<h4>화면에서 (평소)</h4>
+<ul>
+  <li><b>시스템 설정 › 백업</b>에서 "지금 백업"을 누르면 서버의 <code>/var/backups/annual-leave</code>에 <code>annual_leave_날짜_시각_manual.dump</code>와 같은 이름의 <code>.json</code>(만든 시각, DB 버전, 크기, SHA-256)이 생깁니다.</li>
+  <li><b>자동 백업</b>: 같은 화면에서 켜고, 시각(cron 6칸, 기본 매일 02:00)과 보관 기간(기본 6개월)을 정합니다. 실패하면 관리자에게 알림과 메일이 갑니다.</li>
+  <li>내려받기는 시스템 관리자만 할 수 있습니다.</li>
+</ul>
+<h4>서버 명령으로</h4>
+<pre><code>docker exec leave-postgres pg_dump -U leave -Fc \
+  --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes \
+  annual_leave &gt; /var/backups/annual-leave/annual_leave_$(date +%Y%m%d_%H%M%S)_manual.dump
+chown 10001:10001 /var/backups/annual-leave/*.dump</code></pre>
+<div class="callout warn"><b>백업 파일은 서버 밖에도 한 부</b>서버 디스크가 고장 나면 서버 안의 백업도 함께 사라집니다. 주기적으로 다른 곳에 복사해 두세요. 백업에는 전 직원 정보가 들어 있으니 옮길 때 주의하세요. 개인정보 암호화를 구현한 뒤에는 개인정보 칸이 백업 안에서도 암호문이라 따로 암호화하지 않기로 했습니다.</div>
+</article>
+
+<article id="run-ops-restore">
+<h3>복원하기</h3>
+<h4>화면에서 (앱이 켜져 있을 때)</h4>
+<p>시스템 관리자가 시스템 설정 › 백업 목록에서 "복원"을 누르고, 확인 창에 "복원"을 입력합니다.</p>
+<ul>
+  <li>복원 직전 상태를 <code>..._pre-restore.dump</code>로 먼저 저장합니다.</li>
+  <li>복원하는 동안 다른 사람에게는 "시스템 점검 중"이 보입니다.</li>
+  <li>끝나면 모두 다시 로그인해야 합니다.</li>
+</ul>
+<p>다른 서버의 백업은 <code>/var/backups/annual-leave/import/</code>에 넣으면 화면의 "가져온 파일"에 보입니다. 파일 이름은 영문, 숫자, <code>._-</code>만 쓰고 <code>.dump</code>로 끝나야 하며, 주인은 10001이어야 합니다.</p>
+<h4>앱이 고장 났을 때 서버에서 직접 복원</h4>
+<pre><code># 0) 복원할 파일 고르기 (.json 의 dbVersion 이 지금 앱보다 높으면 복원하면 안 됩니다)
+ls -lh /var/backups/annual-leave/
+FILE=/var/backups/annual-leave/annual_leave_20261008_020000_auto.dump
+
+# 1) 서비스 중지 (DB 는 켜 둠)
+docker compose -f docker-compose.prod.yml stop web backend
+
+# 2) 지금 상태를 먼저 백업 (되돌릴 때 씀)
+NOW=/var/backups/annual-leave/annual_leave_$(date +%Y%m%d_%H%M%S)_pre-restore.dump
+docker exec leave-postgres pg_dump -U leave -Fc \
+  --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes annual_leave &gt; "$NOW"
+chown 10001:10001 "$NOW"
+
+# 3) 백업 파일을 DB 상자로 복사하고 정상인지 확인 (표 목록이 나오면 정상)
+docker cp "$FILE" leave-postgres:/tmp/restore.dump
+docker exec leave-postgres pg_restore --list /tmp/restore.dump | head
+
+# 4) 한 트랜잭션으로 복원. 중간에 오류가 나면 전부 되돌아가 DB 는 그대로입니다
+docker exec leave-postgres pg_restore --no-owner -f /tmp/restore.sql /tmp/restore.dump
+docker exec leave-postgres sh -c "printf 'DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n' &gt; /tmp/reset.sql"
+docker exec leave-postgres psql -X -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -U leave -d annual_leave \
+  -f /tmp/reset.sql -f /tmp/restore.sql &amp;&amp; echo "복원 성공"
+docker exec leave-postgres rm -f /tmp/restore.dump /tmp/restore.sql /tmp/reset.sql
+
+# 5) 로그인 세션 정리
+docker exec leave-postgres psql -U leave -d annual_leave -c "DELETE FROM spring_session"
+
+# 6) 서비스 시작 (옛 백업이면 앱이 켜지며 지금 구조로 자동 변환)
+docker compose -f docker-compose.prod.yml start backend web
+docker compose -f docker-compose.prod.yml logs --tail=50 backend</code></pre>
+<p>4)에서 "복원 성공"이 나오지 않으면 DB는 복원 전 그대로입니다. 6)으로 서비스만 다시 켜고 오류 내용을 확인하세요. <code>leave</code> / <code>annual_leave</code>는 <code>.env</code>의 값과 다르면 바꿔 입력합니다.</p>
+</article>
+</section>
+
+<section class="cat" id="cat-trouble">
+<h2 class="cat-title">7. 문제 해결과 배포 전 점검</h2>
+<p class="lead">이 장에서 알 수 있는 것: 자주 생기는 증상별 원인과 조치, 운영을 시작하기 전에 확인할 목록입니다. 먼저 <b>로그부터</b> 보세요: 개발은 bootRun 터미널, testenv와 운영은 <code>logs backend</code>입니다.</p>
+
+<article id="run-trouble-table">
+<h3>증상별 대처</h3>
+<div class="table-wrap"><table>
+<tr><th>증상</th><th>원인과 조치</th></tr>
+<tr><td>로그인 버튼을 눌러도 다시 로그인 화면</td><td>HTTP로 접속하는데 <code>SESSION_COOKIE_SECURE</code>가 <code>true</code>입니다. HTTP(모드 B, testenv)는 <code>false</code>로 둡니다</td></tr>
+<tr><td>모든 화면이 라이선스 오류로 막힘</td><td><code>LICENSE_KEY</code>·<code>LICENSE_HOST</code>가 없거나, 만료됐거나, 주소가 다릅니다. <code>GET /api/license</code>로 상태를 봅니다(발급은 <code>docs/operations/LICENSING.md</code>)</td></tr>
+<tr><td>502 Bad Gateway</td><td>백엔드가 아직 켜지는 중이거나 죽었습니다. <code>logs backend</code>에서 "Started ..." 또는 오류를 봅니다</td></tr>
+<tr><td>백엔드가 켜지자마자 꺼짐: "Schema-validation" 오류</td><td>DB 구조와 엔티티가 다릅니다. 옛 jar를 새 DB에 띄웠거나 마이그레이션 파일이 빠졌습니다. 맞는 jar로 바꾸거나 백업으로 복원합니다</td></tr>
+<tr><td>"DB 연결 실패"</td><td><code>secrets/db_password</code>(줄바꿈 없이)와 <code>.env</code>의 DB 이름·계정을 확인합니다. 볼륨을 만든 뒤 비밀번호 파일을 바꿨다면 <code>SECURITY.md</code> 4장 참고. 개발 환경이면 Docker Desktop과 <code>docker compose ps postgres</code>를 확인합니다</td></tr>
+<tr><td>HTTPS 인증서 실패</td><td>DNS가 서버 IP를 가리키지 않거나 80 포트가 막혔습니다. 고친 뒤 <code>restart web</code></td></tr>
+<tr><td>80/443 포트 충돌</td><td>서버에 nginx, apache가 이미 돌고 있습니다: <code>sudo systemctl stop nginx</code></td></tr>
+<tr><td>"백업 폴더를 만들 수 없습니다(권한 확인)"</td><td>백업 폴더 주인이 root입니다: <code>sudo chown -R 10001:10001 /var/backups/annual-leave</code></td></tr>
+<tr><td>화면 전체에 "시스템 점검 중"</td><td>복원이 진행 중입니다(503 MAINTENANCE). 끝나면 저절로 풀립니다</td></tr>
+<tr><td>메일이 안 옴</td><td><code>MAIL_*</code>와 <code>secrets/mail_password</code>를 확인하고, 로그에서 "메일 발송 실패"를 찾습니다. 메일이 실패해도 신청·결재 자체는 정상 처리됩니다. testenv는 http://localhost:8025 에서 봅니다</td></tr>
+<tr><td>공휴일이 안 들어옴</td><td>키가 Decoding 키인지 확인합니다(Encoding 키는 이중 인코딩 오류). 로그에서 "공휴일 동기화 실패"를 찾습니다</td></tr>
+<tr><td>로그인이 "(5 / 5)" 뒤로 막힘</td><td>같은 IP에서 5번 틀렸습니다. 일정 시간이 지나면 풀립니다. 서버를 다시 켜도 풀립니다(기록이 메모리에 있음)</td></tr>
+<tr><td>413 요청이 너무 큼</td><td>업로드가 아닌 요청은 1MB, 엑셀 업로드는 5MB, Caddy 전체는 10MB까지입니다</td></tr>
+<tr><td>업데이트 뒤 로그인이 풀림</td><td>정상입니다. 다시 로그인합니다</td></tr>
+<tr><td>(개발) 포트 8080/5173 사용 중</td><td><a href="#run-dev-stop">2장</a>의 포트 강제 종료 명령을 씁니다</td></tr>
+<tr><td>(개발) <code>gradlew</code>가 JDK를 못 찾음</td><td><code>JAVA_HOME</code>을 JDK 21로 지정합니다</td></tr>
+<tr><td>(개발) 테스트가 <code>ClassNotFoundException</code></td><td>저장소 경로에 한글이 들어 있습니다. 한글 없는 경로(또는 junction)에서 실행합니다</td></tr>
+<tr><td>(HTTP) 앱 설치 버튼이 없음</td><td>HTTP에서는 브라우저가 앱 설치(PWA)를 막습니다. 기능에는 지장 없습니다</td></tr>
+</table></div>
+</article>
+
+<article id="run-trouble-checklist">
+<h3>운영 시작 전 점검</h3>
+<ol class="check">
+  <li>admin 기본 비밀번호를 바꿨나요? (운영은 첫 로그인 때 강제)</li>
+  <li><code>secrets/</code>는 무작위 값이고 폴더 700, 파일 644인가요?</li>
+  <li><code>secrets/</code>, <code>.env</code>는 git과 공유 폴더에서 빠져 있나요?</li>
+  <li>방화벽은 22, 80, 443만 열려 있나요?</li>
+  <li>자동 백업을 켰고, 백업을 서버 밖으로 옮길 방법이 있나요?</li>
+  <li>가능하면 모드 A(HTTPS)인가요?</li>
+  <li>SMTP 설정 뒤 테스트 메일이 오고, 스팸함으로 가지 않나요?</li>
+  <li>라이선스 상태가 정상인가요?</li>
+  <li>testenv에서 같은 jar로 기능 체크리스트(<code>docs/testing/functional-test-checklist*.md</code>)를 확인했나요?</li>
+</ol>
+<div class="callout note"><b>아직 정하지 않은 운영 항목</b>admin 초기 비밀번호가 고정값인 점, 앱이 DB 슈퍼유저로 접속하는 점, HTTP 모드의 평문 통신, Caddy 상자가 root로 도는 점은 운영 항목으로 보류 중입니다. 서버를 준비할 때 다시 정합니다.</div>
+</article>
+</section>
+
+<div class="part" id="part-code"><h1>2부 코드 고치는 법</h1><p>기능을 고치거나 더할 때 어떤 파일을 어떤 순서로 손대는지, 테스트와 커밋 규칙, API 지도입니다.</p></div>
+<section class="cat" id="cat-workflow">
+<h2 class="cat-title">8. 작업 흐름과 저장소 규칙</h2><p class="lead">이 장에서 알 수 있는 것: 변경 하나를 시작부터 배포까지 어떤 순서로 진행하는지, 저장소에서 지켜야 할 규칙, 코드를 바꿀 때 같이 고쳐야 하는 문서가 무엇인지.</p>
+
+<article id="code-flow"><h3>변경 하나의 전체 흐름</h3>
+<p>어떤 변경이든 아래 순서를 따르면 빠뜨리는 일이 줄어듭니다. 각 단계에 짧은 설명을 붙였습니다.</p>
+<ol class="check">
+<li><b>브랜치(또는 워크트리) 만들기</b>: 워크트리는 같은 저장소를 다른 폴더에 한 벌 더 펼쳐 놓은 작업 공간입니다. main 을 직접 고치지 않고 새 브랜치에서 작업하면 실수해도 main 이 안전합니다.</li>
+<li><b>코드 작성</b>: 백엔드는 <code>backend/src/main/java/com/company/leave/</code> 아래 도메인별 폴더, 프론트엔드는 <code>frontend/src/</code> 입니다. 다음 장의 "작업별 체크리스트"를 먼저 확인합니다.</li>
+<li><b>백엔드 테스트</b>: <code>.\gradlew.bat :backend:test</code> 를 돌립니다. 이 PC 에서는 Docker 가 필요한 테스트를 빼고 돌립니다(다음 장 "테스트 쓰고 돌리기" 참고).</li>
+<li><b>프론트 타입 검사</b>: <code>cd frontend; npm run build</code>. 프론트에는 테스트 실행기가 없어서 이 빌드(<code>tsc &amp;&amp; vite build</code>)가 곧 검사입니다.</li>
+<li><b>문서 갱신</b>: 규칙·값·방식이 바뀌었다면 아래 "같이 고쳐야 하는 문서" 표를 보고 해당 문서를 고칩니다.</li>
+<li><b>커밋</b>: 기능 단위로 묶고 한국어 메시지를 씁니다. 비밀 파일이 섞이지 않았는지 커밋 전에 확인합니다.</li>
+<li><b>testenv 에서 확인</b>: testenv 는 실제 배포와 같은 모양(릴리스 jar + prod 설정 + Caddy)으로 따로 띄운 시험 환경입니다(http://localhost:8088, 메일은 http://localhost:8025 의 mailpit 이 받음). <code>.\testenv\setup.ps1</code> 로 빌드·기동·시드하고, 처음부터 다시 하려면 <code>-Reset</code> 을 붙입니다. 개발 DB 는 건드리지 않습니다. Docker 를 켜기 전에는 허락이 필요하다는 점을 기억하세요.</li>
+<li><b>배포</b>: 절차는 <code>docs/operations/DEPLOY.md</code> 를 따릅니다. 사내 전용이라 릴리스 jar 는 일반 <code>bootJar</code> 빌드입니다.</li>
+</ol>
+<div class="callout note"><b>main 병합은 신중히</b>작업 브랜치를 main 에 합치는 일은 확인을 받고 진행합니다.</div>
+<p class="code-ref">관련 코드: <code>CLAUDE.md</code>, <code>testenv/README.md</code>, <code>docs/operations/DEPLOY.md</code></p>
+</article>
+
+<article id="code-repo-rules"><h3>저장소 규칙</h3>
+<ul>
+<li><b>올리면 안 되는 파일</b>: <code>backend/application-secret.yml</code>, <code>.env*</code> 파일(예시 템플릿 포함), 덤프(<code>*.dump</code>), 실제 직원 데이터는 절대 커밋하지 않습니다. 비밀번호·키가 한 번이라도 기록에 남으면 지우기 어렵습니다.</li>
+<li><b>커밋 단위</b>: 기능별로 묶고, 메시지는 한국어로 씁니다.</li>
+<li><b>원격 저장소 없음</b>: 이 코드는 Git 호스팅(GitHub 등)에 올리면 안 됩니다. 원격을 추가하거나 push 하지 않습니다. 그래서 변경 기록은 이 PC 의 저장소 폴더에만 있습니다.</li>
+<li><b>의존성·마이그레이션은 신중히</b>: 라이브러리 추가·버전 변경, 새 DB 마이그레이션, 공유·운영 상태에 닿는 작업은 하기 전에 먼저 확인합니다.</li>
+</ul>
+<div class="callout warn"><b>저장소 폴더 자체를 백업하세요</b>원격이 없으므로 PC 가 고장 나면 코드와 변경 기록이 함께 사라집니다. 저장소 폴더(<code>.git</code> 포함)를 정기적으로 다른 저장 장치에 복사해 두어야 합니다.</div>
+<p class="code-ref">관련 코드: <code>.gitignore</code>, <code>CLAUDE.md</code> "Repo rules"</p>
+</article>
+
+<article id="code-docs-sync"><h3>같이 고쳐야 하는 문서</h3>
+<p>코드만 바꾸고 문서를 두면 몇 달 뒤 아무도 규칙을 알 수 없게 됩니다. 아래 표를 기준으로 합니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>문서</th><th>언제 고치나</th></tr></thead>
+<tbody>
+<tr><td><code>docs/policy/policy-overview.md</code></td><td>휴가 규칙이 바뀔 때. 쉬운 한국어로 모든 규칙을 요약한 문서입니다.</td></tr>
+<tr><td><code>docs/developer/topics/*.md</code> (목차는 <code>docs/developer/developer-guide.md</code>)</td><td>기술 방식이나 값(시간·횟수 등)이 바뀔 때. 항목은 "X = 어떤 방식이다"로 시작합니다. 새 장은 가장 가까운 주제 파일에 "11-4." 같은 하위 번호로 넣고 목차에 한 줄 추가합니다. 기존 번호는 바꾸지 않고, 고친 파일의 "마지막 정리" 날짜를 갱신합니다.</td></tr>
+<tr><td><code>docs/decisions/YYYY-MM-DD-주제.md</code></td><td>정책·설계를 결정했을 때. 아직 정하지 못한 항목은 ❓ 로 표시합니다.</td></tr>
+<tr><td><code>docs/decisions/2026-10-14-security-review.md</code></td><td>보안 점검 항목을 고치거나 결정했을 때. "결정·진행" 표에 커밋과 함께 한 줄 추가합니다.</td></tr>
+<tr><td><code>docs/operations/DEPLOY.md</code>, <code>docs/security/SECURITY.md</code>, <code>README.md</code>, <code>docs/operations/RUN.md</code></td><td>설치·배포·백업·복원 절차나 보안 설정이 바뀔 때.</td></tr>
+<tr><td><code>docs/testing/functional-test-checklist*.md</code></td><td>사용자가 눈에 보는 동작이 새로 생겼을 때. testenv 에서 직접 체크하는 목록에 항목을 추가합니다.</td></tr>
+</tbody></table></div>
+<div class="callout tip"><b>작은 팁</b>개발자 문서 항목에는 "현재 동작 → 알고 둔 한계 → 관련 코드 → 변경 이력" 순서로 적습니다. 예전 동작은 변경 이력에만 적습니다.</div>
+<p class="code-ref">관련 코드: <code>docs/developer/developer-guide.md</code>, <code>docs/policy/policy-overview.md</code></p>
+</article>
+</section>
+
+<section class="cat" id="cat-recipes">
+<h2 class="cat-title">9. 작업별 체크리스트</h2><p class="lead">이 장에서 알 수 있는 것: 새 API, DB 변경, 휴가 규칙 변경, 화면 변경, 스케줄 작업, 메일, 권한, 비밀번호 규칙을 바꿀 때 어떤 파일을 어떤 순서로 만지는지.</p>
+
+<article id="code-new-api"><h3>새 API(엔드포인트) 추가</h3>
+<ol class="check">
+<li><b>응답 형식</b>: 컨트롤러는 모든 응답을 <code>ApiResponse</code>(<code>{success, data, error}</code>)로 감쌉니다.</li>
+<li><b>오류 처리</b>: 실패는 <code>BusinessException(ErrorCode, 메시지)</code> 를 던집니다. 화면이 <code>error.message</code> 를 그대로 사용자에게 보여 주므로 메시지는 사용자가 읽는 한국어 문장으로 씁니다. HTTP 상태는 <code>ErrorCode</code> 에 정해져 있고 <code>GlobalExceptionHandler</code> 가 변환합니다. 새 오류 종류가 필요하면 <code>ErrorCode</code> 에 추가합니다.</li>
+<li><b>권한</b>: 컨트롤러 또는 메서드에 <code>@PreAuthorize</code> 를 붙입니다(예: <code>hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')</code>). 붙이지 않으면 로그인한 사람은 누구나 부를 수 있으니 의도했는지 확인합니다.</li>
+<li><b>로그인한 사람 구하기</b>: 컨트롤러에서는 <code>SecurityUtils.currentEmployeeId()</code> 를 씁니다. 요청 본문에서 사원 ID 를 받아 신뢰하지 않습니다.</li>
+<li><b>이벤트 로그 문구</b>: POST/PUT/PATCH/DELETE 는 <code>AuditAspect</code> 가 자동으로 기록합니다. 화면에 보이는 한국어 이름을 위해 <code>AuditLabels</code>(동작·대상 라벨)와 <code>AuditDescriptions</code>(메서드+경로 패턴 → "상세" 문구)에 줄을 추가합니다. 빠뜨리면 이벤트 로그에 원래 주소가 그대로 나옵니다.</li>
+<li><b>실시간 갱신</b>: 따로 할 일이 없습니다. 성공한 POST/PUT/PATCH/DELETE 뒤에 <code>RealtimeChangeInterceptor</code> 가 알아서 다른 화면에 "바뀜" 신호를 보냅니다.</li>
+<li><b>주소로 분기하는 필터·인터셉터</b>: 요청 주소를 보고 동작을 나누는 코드를 만들 때는 <code>getRequestURI()</code> 가 아니라 <code>RequestPaths.of(request)</code> 를 씁니다. 인코딩된 주소(<code>/%61pi/...</code>)로 검사를 피해 가는 구멍이 있었기 때문입니다.</li>
+<li><b>프론트 API 함수</b>: <code>frontend/src/api/</code> 의 해당 도메인 파일에 함수를 추가하고 <code>unwrap()</code> 으로 <code>data</code> 만 꺼내 돌려줍니다.</li>
+<li><b>타입 맞추기</b>: <code>frontend/src/types/index.ts</code> 는 백엔드 DTO 를 그대로 옮긴 것입니다. 양쪽을 함께 고칩니다.</li>
+<li><b>권한 테스트</b>: <code>*ControllerAccessTest</code> 에 역할별로 호출이 허용·거부되는지 추가합니다(방식은 "테스트 쓰고 돌리기" 장).</li>
+</ol>
+<p class="code-ref">관련 코드: <code>common/dto/ApiResponse</code>, <code>common/exception/ErrorCode</code>, <code>security/SecurityUtils</code>, <code>audit/AuditLabels</code>, <code>audit/AuditDescriptions</code>, <code>common/web/RequestPaths</code></p>
+</article>
+
+<article id="code-db-change"><h3>DB 컬럼·테이블 변경</h3>
+<ol class="check">
+<li><b>새 마이그레이션 파일</b>: <code>backend/src/main/resources/db/migration/</code> 에 <code>V{번호}__설명.sql</code> 을 추가합니다. 번호는 폴더에서 가장 큰 번호의 다음입니다(2026-10-30 기준 <code>V32__positions.sql</code>까지 있으므로 다음은 V33). 2026-10-06에 그 전 이력을 <code>V1__baseline.sql</code> 하나로 합쳤습니다. 마이그레이션은 Flyway 라는 도구가 기동할 때 순서대로 적용합니다.</li>
+<li><b>적용된 마이그레이션은 절대 수정하지 않습니다</b>: 이미 적용된 파일을 고치면 Flyway 가 불일치로 기동을 거부합니다. 고칠 일이 생기면 새 번호 파일을 만듭니다.</li>
+<li><b>엔티티를 DB 와 정확히 일치</b>: 설정이 <code>ddl-auto: validate</code> 라서, 엔티티의 칸 이름·타입이 DB 와 다르면 기동할 때 실패합니다.</li>
+<li><b>QueryDSL Q-클래스</b>: 빌드할 때 자동 생성되는 파일입니다. 직접 고치지 않습니다.</li>
+<li><b>시드 데이터</b>(관리자, 정책, 휴가 종류, 공휴일 등 기본값)는 마이그레이션이 아니라 <code>config/init/*Initializer</code>(기동 시 실행) 에 넣습니다.</li>
+<li><b>문서</b>: 개발자 문서의 DB 표(<code>docs/developer/topics/data-frontend.md</code>)에 테이블·칸 설명을 갱신합니다.</li>
+</ol>
+<div class="callout warn"><b>먼저 확인</b>새 마이그레이션은 실제 DB 구조를 바꾸므로 만들기 전에 확인을 받습니다. 운영 DB 는 아직 없지만 같은 습관을 유지하는 편이 안전합니다.</div>
+<p class="code-ref">관련 코드: <code>backend/src/main/resources/db/migration/V1__baseline.sql</code>, <code>config/init/*Initializer</code></p>
+</article>
+
+<article id="code-leave-rule"><h3>휴가 규칙 변경</h3>
+<ol class="check">
+<li><b>검증은 한 곳</b>: <code>LeaveRequestService.plan(...)</code> 이 유일한 검증 경로입니다. 신청 전 미리보기(<code>GET /api/leave-requests/eligibility</code>)와 실제 신청이 모두 여기를 지나므로, 규칙은 여기서만 바꿔야 두 결과가 같습니다.</li>
+<li><b>기간이 나뉘는 휴가</b>: 한 휴가가 올해와 다음 해로 걸치면 잔여를 기간별로 차감·복원해야 합니다. 이 일은 <code>LeaveCharges</code> 가 맡습니다.</li>
+<li><b>정책 문서</b>: <code>docs/policy/policy-overview.md</code> 를 같이 고칩니다.</li>
+<li><b>회귀 테스트가 필요한 경우</b>: 휴가 계산을 바꿀 때는 다음을 확인하는 테스트를 추가합니다: 입사 기념일, 회계연도 경계, 이월, 취소, 동시에 상태가 바뀌는 경우.</li>
+<li><b>화면</b>: 신청 화면의 미리보기와 오류 문구가 바뀌는지 확인하고, 필요하면 체크리스트 문서에 항목을 추가합니다.</li>
+</ol>
+<p class="code-ref">관련 코드: <code>leave/LeaveRequestService</code>, <code>leave/LeaveCharges</code>, <code>accrual/</code>, <code>docs/policy/policy-overview.md</code></p>
+</article>
+
+<article id="code-frontend"><h3>화면 변경</h3>
+<ol class="check">
+<li><b>서버 데이터 갱신</b>: 서버 데이터는 TanStack Query 가 관리합니다. 저장·삭제 같은 변경 뒤에는 관련 키를 무효화(invalidate)해서 다시 불러오게 합니다. 예: <code>["dashboard"]</code>, <code>["notifications"]</code>, <code>["leavePreview"]</code>.</li>
+<li><b>수정 폼</b>: 서버 데이터를 복사해 편집하는 화면은 <code>lib/useServerForm.ts</code> 를 씁니다. 다른 사용자가 바꿔서 실시간 새로고침이 일어나도 입력 중인 내용이 지워지지 않습니다. <code>useEffect</code> 로 쿼리 데이터를 폼 상태에 복사하는 방식은 쓰지 않습니다.</li>
+<li><b>저장 안 한 입력</b>: 같은 폼에서 <code>lib/useUnsavedChanges.ts</code> 도 호출합니다. 화면을 떠날 때 "저장 / 저장 안 함 / 취소" 를 묻습니다.</li>
+<li><b>역할 검사</b>: 프론트에서 역할을 따질 때는 <code>types/index.ts</code> 의 <code>roleIncludes</code> 를 씁니다(상위 역할이 하위 역할을 포함합니다).</li>
+<li><b>한국어 표시 형식</b>: 일수, 반차 라벨, 기간 분할 같은 표시는 <code>lib/leaveFormat.ts</code> 의 함수를 재사용합니다.</li>
+<li><b>공용 부품</b>: 버튼·대화상자 등은 <code>components/ui/</code>(shadcn/Radix) 부품을 씁니다.</li>
+<li><b>확인 방법</b>: 프론트 테스트 실행기도 ESLint 설정도 없습니다. <code>npm run build</code> 로 타입 검사를 하고, 화면은 직접 열어서 확인합니다.</li>
+</ol>
+<div class="callout note"><b>Vite 가 옛 코드를 보여 줄 때</b>셸 명령(<code>sed -i</code>, <code>mv</code>, 짧은 시간에 여러 번 수정)으로 파일을 바꾸면 실행 중인 Vite(5173)가 예전 내용을 계속 보여 줄 수 있습니다. 파일을 한 번 다시 저장한 뒤 <code>curl http://localhost:5173/src/...</code> 로 실제로 제공되는 내용을 확인합니다.</div>
+<p class="code-ref">관련 코드: <code>frontend/src/lib/useServerForm.ts</code>, <code>frontend/src/lib/useUnsavedChanges.ts</code>, <code>frontend/src/lib/leaveFormat.ts</code>, <code>frontend/src/types/index.ts</code></p>
+</article>
+
+<article id="code-job"><h3>스케줄 작업(자동 실행) 추가</h3>
+<ol class="check">
+<li><b>실행 기록</b>: 작업은 <code>JobRunRecorder.run</code> 으로 감싸서 실행합니다. 그래야 실행 이력이 남고 끝난 뒤 화면에 갱신 신호가 갑니다.</li>
+<li><b>자동화 탭에 등록</b>: 모든 작업은 <code>AutomationService</code>(관리 화면의 자동화 탭)에 나타나야 합니다. 빠뜨리면 작업이 돌고 있어도 화면에서 보이지 않습니다.</li>
+<li><b>복원 중 충돌 방지</b>: 휴가 데이터를 바꾸는 작업은 <code>MaintenanceMode.runDataJob</code>(또는 <code>tryStartJob</code>)을 통해 실행합니다. 백업 복원이 진행되는 동안에는 그런 작업이 돌지 않고, 건너뛴 작업은 복원이 끝난 뒤에 기록됩니다.</li>
+<li><b>실시간 알림</b>: 요청이나 작업 바깥에서 데이터를 바꾸는 새 백그라운드 일이라면 <code>RealtimeHub.broadcast(null)</code> 을 호출합니다.</li>
+<li><b>시각 설정</b>: 적립 작업과 자동 백업은 설정 값(<code>leave_policy</code>, <code>backup_settings</code>)으로 <code>TaskScheduler</code> 에 동적으로 등록되며, 기동·저장·복원 뒤에 다시 등록됩니다. 공휴일 동기화(00:10)와 연차 촉진 발송(09:00)은 시각이 고정된 <code>@Scheduled</code> 작업입니다.</li>
+<li><b>문서</b>: 개발자 문서의 작업 목록(실시간·작업·백업 주제 파일)에 항목을 추가합니다.</li>
+</ol>
+<p class="code-ref">관련 코드: <code>batch/JobRunRecorder</code>, <code>batch/AutomationService</code>, <code>backup/MaintenanceMode</code>, <code>realtime/RealtimeHub</code></p>
+</article>
+
+<article id="code-mail"><h3>메일·알림 추가</h3>
+<ol class="check">
+<li><b>앱 안 알림</b>: 휴가 관련 알림은 <code>LeaveMessenger</code> 가 <code>notification/</code> 쪽에 만듭니다.</li>
+<li><b>메일은 커밋 뒤에 보냅니다</b>: 이벤트를 발행하고 <code>mail/*MailService</code> 의 <code>@TransactionalEventListener</code> 가 받아 보냅니다. 이렇게 하면 DB 저장이 실패했는데 메일만 나가는 일이 없습니다.</li>
+<li><b>메일 모양</b>: 모든 메일은 같은 <code>Content</code> 로 글 본문(text)과 HTML 본문을 만듭니다(<code>MailLayout</code>). 대부분의 테스트는 글 본문을 검사합니다. HTML 은 표(table)만 쓰고(Gmail 은 SVG 를 지우고 Outlook 은 flex 를 무시함), 아이콘은 이미지 대신 글자 기호(glyph)를 씁니다. 색은 "처리 상태" 행을 보고 정해집니다(<code>MailLayout.lookOf</code>).</li>
+<li><b>알림의 type 과 link</b>: 알림의 <code>type</code> 과 <code>link</code> 값이 화면 종 아이콘의 동작 버튼과 제목 색을 결정합니다. 새 알림 종류를 만들면 프론트의 종 아이콘 쪽도 함께 확인합니다.</li>
+<li><b>테스트</b>: 메일 본문 문구를 확인하는 단위 테스트를 추가합니다.</li>
+</ol>
+<p class="code-ref">관련 코드: <code>leave/LeaveMessenger</code>, <code>mail/MailLayout</code>, <code>mail/*MailService</code>, <code>notification/</code></p>
+</article>
+
+<article id="code-permission"><h3>권한(역할) 작업</h3>
+<ul>
+<li><b>역할 계층</b>: <code>SYSTEM_ADMIN &gt; HR_ADMIN &gt; TEAM_LEAD &gt; EMPLOYEE</code>. 상위 역할은 하위 역할을 포함합니다(<code>RoleHierarchy</code> 빈, <code>Role.includes</code>, <code>Employee.hasRole</code>).</li>
+<li><b>역할 저장 방식</b>: 역할은 <code>employee_department_roles</code> 표(사원, 부서, 역할)의 행입니다. 행이 없으면 EMPLOYEE 입니다. 한 사람이 여러 역할(예: HR_ADMIN + TEAM_LEAD)을 가질 수 있고, 권한 검사는 가장 높은 역할(<code>Employee.getRole()</code>)을 씁니다.</li>
+<li><b>hasRole 과 isTeamLead() 는 다릅니다</b>: "이 사람이 어떤 부서의 팀장인가" 는 <code>Employee.isTeamLead()</code> / <code>holds</code> 로 묻습니다. <code>hasRole(TEAM_LEAD)</code> 로 물으면 HR·시스템 관리자도 참이 됩니다.</li>
+<li><b>소속 부서 판정</b>: 팀장은 맡은 모든 부서에 속합니다. 소속으로 거를 때는 <code>belongsToAny</code> 또는 <code>EmployeeRepository.findIdsByDepartmentIdIn</code> 을 쓰고, <code>getDepartmentId()</code>(대표 소속 하나)를 쓰지 않습니다.</li>
+<li><b>SYSTEM_ADMIN</b>: <code>admin</code> 시스템 계정만 가지며, 결재에서는 HR 처럼 동작합니다. 관리자도 일반 직원처럼 휴가를 쓸 수 있지만 보고서 Excel, 사용자 Excel 내보내기, 라이선스 인원 수에서는 빠집니다.</li>
+<li><b>부서 팀장 변경</b>: 팀장은 부서마다 한 명입니다. 지정은 <code>DepartmentLeadSync.assign</code> 을 거치며, 부서 생성·수정 API 는 팀장을 받지 않습니다.</li>
+<li><b>프론트</b>: 역할 판정은 <code>roleIncludes</code> 를 씁니다.</li>
+<li><b>문서</b>: 규칙은 <code>docs/decisions/2026-10-23-department-role-mapping.md</code> 에 있습니다.</li>
+</ul>
+<div class="callout note"><b>README 의 SUPER_ADMIN</b>README 에 나오는 <code>SUPER_ADMIN</code> 은 오래된 이름입니다. 현재 이름은 <code>SYSTEM_ADMIN</code> 입니다.</div>
+<p class="code-ref">관련 코드: <code>employee/domain/DepartmentRole</code>, <code>employee/DepartmentLeadSync</code>, <code>security/UserPrincipal</code>, <code>frontend/src/types/index.ts</code></p>
+</article>
+
+<article id="code-password-rule"><h3>비밀번호 규칙 변경</h3>
+<ol class="check">
+<li>새 비밀번호 규칙은 백엔드 <code>auth/password/PasswordPolicy</code> 에 있습니다.</li>
+<li>프론트의 <code>frontend/src/features/auth/passwordSchema.ts</code> 가 같은 규칙을 그대로 따라 합니다. 화면에서 미리 알려 주기 위해서입니다.</li>
+<li><b>두 파일을 반드시 함께 고칩니다.</b> 한쪽만 고치면 화면에서는 통과하는데 서버가 거부하거나 그 반대가 됩니다.</li>
+<li>관련 테스트와 개발자 문서의 로그인·보안 항목도 같이 갱신합니다.</li>
+</ol>
+<p class="code-ref">관련 코드: <code>auth/password/PasswordPolicy</code>, <code>frontend/src/features/auth/passwordSchema.ts</code></p>
+</article>
+</section>
+
+<section class="cat" id="cat-testing">
+<h2 class="cat-title">10. 테스트 쓰고 돌리기</h2><p class="lead">이 장에서 알 수 있는 것: 이 PC 에서 테스트를 돌리는 명령, 테스트를 쓸 때의 약속(이름·주석 형식), 권한 테스트 만드는 방식.</p>
+
+<article id="code-test-run"><h3>테스트 실행 명령</h3>
+<p>명령은 저장소 루트에서 실행하며, 아래는 Windows(PowerShell)용입니다(Unix 에서는 <code>./gradlew</code>).</p>
+<ul>
+<li>전체: <code>.\gradlew.bat :backend:test</code></li>
+<li>한 클래스만: <code>.\gradlew.bat :backend:test --tests "*LeaveRequestServiceSickAndPartialTest*"</code></li>
+</ul>
+<h4>이 PC 에서는 Docker 테스트를 뺍니다</h4>
+<p>Testcontainers 는 테스트 중에 Docker 로 실제 PostgreSQL 을 띄우는 도구입니다. 이 PC 는 메모리가 부족해서 <code>*IntegrationTest</code>, <code>*MigrationTest</code> 는 돌리지 않습니다. Gradle 의 <code>--tests</code> 는 제외 기능이 없으므로, 저장소 밖(예: 작업 임시 폴더)에 아래 init 스크립트를 두고 <code>-I</code> 로 지정합니다.</p>
+<pre><code>// no-docker-tests.gradle
+allprojects { tasks.withType(Test).configureEach { filter {
+  excludeTestsMatching "*IntegrationTest"; excludeTestsMatching "*MigrationTest"; failOnNoMatchingTests = false } } }</code></pre>
+<pre><code>.\gradlew.bat -I &lt;경로&gt;\no-docker-tests.gradle :backend:test</code></pre>
+<p><code>--tests</code> 와 함께 써도 됩니다. 단 패턴이 넓으면 제외 대상이 섞일 수 있습니다. 예를 들어 <code>*AutoApproval*</code> 은 <code>AutoApprovalConcurrencyIntegrationTest</code> 도 가리키지만 init 스크립트가 제외해 줍니다.</p>
+<h4>커버리지 보고서</h4>
+<p><code>.\gradlew.bat :backend:test :backend:jacocoTestReport</code> 를 실행하면 <code>backend/build/reports/jacoco/test/html/index.html</code> 이 생깁니다. Q-클래스, <code>dto/</code>, 메인 클래스는 제외됩니다. 테스트가 없는 코드를 찾는 용도이고, 퍼센트 목표로 삼지는 않습니다.</p>
+<div class="callout warn"><b>경로에 한글이 있으면</b>저장소 경로에 한글 같은 비ASCII 문자가 있으면 Gradle 테스트 작업자가 <code>ClassNotFoundException</code> 으로 실패합니다. 영문 경로의 연결 폴더(ASCII junction)를 통해 실행합니다(README 참고).</div>
+<div class="callout note"><b>프론트</b>프론트에는 테스트 실행기가 없습니다. <code>npm run build</code> 가 타입 검사입니다.</div>
+<p class="code-ref">관련 코드: <code>backend/build.gradle</code>, <code>README.md</code></p>
+</article>
+
+<article id="code-test-write"><h3>테스트 쓰는 약속</h3>
+<ul>
+<li><b>도구</b>: JUnit 5 + AssertJ + Mockito.</li>
+<li><b>이름</b>: 테스트 메서드 이름은 지금 한국어이고, <code>@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)</code> 와 한국어 <code>@DisplayName</code> 을 씁니다. 예: <code>void 취소_요청_중인_반차가_있는_날에는_반차_시간차도_신청할_수_없다()</code>. 나중에 영어로 바꿀 예정입니다.</li>
+<li><b>클래스 설명</b>: 각 테스트 클래스 위에 한국어 Javadoc 으로 어떤 기능과 규칙을 지키는 테스트인지, 규칙의 출처(<code>docs/policy/policy-overview.md</code> 절, 결정 문서, 보안·오류 점검 번호)를 적습니다.</li>
+<li><b>이유 주석</b>: 테스트마다 "왜 이 테스트가 있는지"(규칙, 과거 버그, 틀리기 쉬운 경계)를 짧은 한국어 주석으로 적습니다.</li>
+<li><b>given/when/then</b>: 본문은 <code>// given:</code>, <code>// when:</code>, <code>// then:</code> 주석으로 나누고 각각 뒤에 한국어 설명을 붙입니다. 호출과 검증이 한 문장이면(예외 검사) <code>// when &amp; then:</code> 을 씁니다. 코드를 그대로 읽어 주는 설명("assertThat 으로 비교한다")은 쓰지 않습니다.</li>
+</ul>
+<pre><code>@Test
+void 회계연도_기준_7월_입사자는_비례_연차를_받는다() {
+    // given: 회계연도 기준, 7월 1일 입사
+    ...
+    // when: 다음 해 1월 1일 부여 작업 실행
+    ...
+    // then: 비례 연차 7.5일
+    assertThat(...).isEqualTo(...);
+}</code></pre>
+<h4>권한 테스트(*ControllerAccessTest)</h4>
+<p>DB 없이 "누가 이 API 를 부를 수 있는가"만 검사하는 테스트입니다.</p>
+<ol>
+<li><code>AnnotationConfigApplicationContext</code> 를 만들고 <code>@EnableMethodSecurity</code> 를 켭니다.</li>
+<li>컨트롤러와 서비스 목(mock)을 등록합니다.</li>
+<li><code>MockMvcBuilders.standaloneSetup</code> 으로 요청을 보냅니다.</li>
+<li><code>UserPrincipal</code> 을 <code>SecurityContextHolder</code> 에 넣어 로그인한 사람을 흉내 냅니다.</li>
+</ol>
+<h4>실제 DB 테스트</h4>
+<p><code>RestoreIntegrationTest</code> 처럼 실제 DB 가 필요한 테스트는 Testcontainers PostgreSQL 을 씁니다. 이름이 <code>*IntegrationTest</code> / <code>*MigrationTest</code> 이면 위 init 스크립트로 제외됩니다.</p>
+<p>휴가 계산을 바꿀 때는 기념일, 회계연도 경계, 이월, 취소, 동시 상태 전이의 회귀 테스트가 필요합니다.</p>
+<p class="code-ref">관련 코드: <code>backend/src/test/java/com/company/leave/</code>, <code>*ControllerAccessTest</code></p>
+</article>
+</section>
+
+<section class="cat" id="cat-api">
+<h2 class="cat-title">11. 핵심 API 지도</h2><p class="lead">이 장에서 알 수 있는 것: API 공통 규칙, 기본 경로별 담당 기능과 호출 가능한 역할, 가장 중요한 개별 엔드포인트.</p>
+
+<article id="code-api-rules"><h3>API 공통 규칙</h3>
+<ul>
+<li><b>응답 형식</b>: 모든 응답이 <code>{success, data, error}</code> 모양입니다. 성공이면 <code>data</code>, 실패면 <code>error</code> 가 채워집니다.</li>
+<li><b>오류 메시지</b>: 실패는 <code>BusinessException(ErrorCode, 메시지)</code> 로 던지고, HTTP 상태는 <code>ErrorCode</code> 가 정합니다. 메시지는 사용자에게 그대로 보이는 한국어 문장입니다.</li>
+<li><b>인증</b>: JWT 가 아니라 서버 세션 쿠키입니다. 세션은 DB(Spring Session JDBC)에 저장됩니다. 로그인하지 않은 호출은 401 입니다.</li>
+<li><b>CSRF</b>: 쓰기 요청(POST/PUT/PATCH/DELETE)은 <code>XSRF-TOKEN</code> 쿠키 값을 <code>X-XSRF-TOKEN</code> 헤더로 함께 보내야 합니다. 프론트의 <code>api/client.ts</code> 가 자동으로 처리합니다. CSRF(Cross-Site Request Forgery)는 다른 사이트가 로그인된 사용자 몰래 요청을 보내는 공격입니다.</li>
+<li><b>본문 크기</b>: 업로드가 아닌 요청 본문은 1MB 까지입니다(초과하면 413 <code>REQUEST_TOO_LARGE</code>). 엑셀 가져오기(multipart)만 파일당 5MB, 요청당 8MB 입니다. 다운로드에는 이 제한이 없습니다.</li>
+<li><b>점검 중</b>: 백업 복원 중에는 <code>/api/**</code> 가 503 <code>MAINTENANCE</code> 를 돌려줍니다.</li>
+<li><b>Swagger(API 문서 화면)</b>: 로컬 실행 때 <code>http://localhost:8080/swagger-ui</code> 에서 볼 수 있습니다. 운영(prod) 설정에서는 꺼져 있습니다. 기본 설정이 prod 이므로 jar 를 직접 실행할 때는 <code>SPRING_PROFILES_ACTIVE=local</code> 이 필요합니다.</li>
+<li><b>라이선스</b>: 유효한 라이선스 키가 없으면 라이선스 상태 조회를 뺀 모든 API 가 막힙니다(<code>LicenseEnforcementFilter</code>).</li>
+<li><b>이벤트 로그</b>: POST/PUT/PATCH/DELETE 와 <code>.../export</code> GET 은 자동으로 기록됩니다.</li>
+</ul>
+<p class="code-ref">관련 코드: <code>common/dto/ApiResponse</code>, <code>common/exception/GlobalExceptionHandler</code>, <code>common/web/RequestBodyLimitFilter</code>, <code>frontend/src/api/client.ts</code></p>
+</article>
+
+<article id="code-api-map"><h3>기본 경로별 지도</h3>
+<p>"호출 가능"은 <code>@PreAuthorize</code> 기준입니다. "로그인" 이라고 쓴 곳은 로그인한 모든 사용자가 호출할 수 있고, 안에서 서비스가 범위를 다시 거릅니다. 각 경로 안에서 일부 메서드는 더 엄격합니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>기본 경로</th><th>하는 일</th><th>호출 가능</th><th>프론트 api 파일</th></tr></thead>
+<tbody>
+<tr><td><code>/api/auth</code></td><td>로그인·로그아웃·자동 로그아웃·CSRF·비밀번호 재설정·내 정보(<code>/me</code>)</td><td>로그인·CSRF·비밀번호 재설정: 누구나(로그인 전). 나머지(<code>/me</code>, 로그아웃 등): 로그인</td><td><code>auth.ts</code></td></tr>
+<tr><td><code>/api/employees</code></td><td>사용자 목록·상세·등록·수정·퇴직·복직·비밀번호 초기화, 내 프로필·비밀번호, 엑셀 내보내기·가져오기</td><td>목록·상세: TEAM_LEAD 이상. 변경·엑셀: HR_ADMIN, SYSTEM_ADMIN. <code>/me/*</code>: 본인</td><td><code>employees.ts</code></td></tr>
+<tr><td><code>/api/employees/me/mail-cc</code></td><td>내 휴가 메일의 참조(CC) 대상 조회·저장</td><td>로그인</td><td><code>employees.ts</code></td></tr>
+<tr><td><code>/api/departments</code></td><td>부서 트리 조회, 생성·수정·이동·삭제, 부서 팀장 지정(<code>/{id}/lead</code>)</td><td>조회: 로그인. 변경: HR_ADMIN, SYSTEM_ADMIN</td><td><code>departments.ts</code></td></tr>
+<tr><td><code>/api/team</code></td><td>팀원·동료 조회, 팀 설정</td><td>TEAM_LEAD 이상(<code>/colleagues</code> 는 로그인)</td><td><code>team.ts</code></td></tr>
+<tr><td><code>/api/positions</code></td><td>직급 목록 관리(추가·수정·순서·삭제)</td><td>HR_ADMIN, SYSTEM_ADMIN</td><td><code>positions.ts</code></td></tr>
+<tr><td><code>/api/leave-requests</code></td><td>휴가 신청·미리보기·결재·취소·HR 등록·잔액 조회</td><td>신청·본인 조회: 로그인. 결재·목록: TEAM_LEAD 이상. 등록: HR_ADMIN, SYSTEM_ADMIN</td><td><code>leave.ts</code></td></tr>
+<tr><td><code>/api/leave/admin</code></td><td>연차 부여 작업 수동 실행(전체·특정 사원)</td><td>HR_ADMIN, SYSTEM_ADMIN</td><td><code>policy.ts</code></td></tr>
+<tr><td><code>/api/leave/promotion</code></td><td>연차 사용 촉진 대상 조회·발송</td><td>HR_ADMIN, SYSTEM_ADMIN</td><td><code>policy.ts</code></td></tr>
+<tr><td><code>/api/leave-types</code></td><td>휴가 종류 조회·추가·수정</td><td>조회: 로그인. 변경: HR_ADMIN, SYSTEM_ADMIN</td><td><code>leave.ts</code>, <code>policy.ts</code></td></tr>
+<tr><td><code>/api/policy</code></td><td>연차 정책, 포상 규칙·경조사 규칙·금지 기간 관리</td><td>조회: 로그인. 변경: HR_ADMIN, SYSTEM_ADMIN</td><td><code>policy.ts</code></td></tr>
+<tr><td><code>/api/policy/automation</code></td><td>자동화 탭(작업 목록, 촉진 설정·미리보기, 부여 시각 경고)</td><td>HR_ADMIN, SYSTEM_ADMIN</td><td><code>policy.ts</code></td></tr>
+<tr><td><code>/api/holidays</code></td><td>공휴일 조회, 공휴일 동기화(<code>/sync</code>)</td><td>조회: 로그인. 동기화: HR_ADMIN, SYSTEM_ADMIN</td><td><code>holidays.ts</code></td></tr>
+<tr><td><code>/api/calendar</code></td><td>캘린더 이벤트(회사·팀 일정) 조회·등록·수정·삭제</td><td>조회: 로그인. 변경: TEAM_LEAD 이상</td><td><code>calendar.ts</code></td></tr>
+<tr><td><code>/api/awards</code></td><td>일반 포상 항목·설정, 포상 신청·철회, 승인·반려·부여·회수</td><td>항목·설정 조회, 신청, 내 포상: 로그인. 항목·설정 변경, 목록, 승인·반려·부여·회수: HR_ADMIN, SYSTEM_ADMIN</td><td><code>awards.ts</code></td></tr>
+<tr><td><code>/api/dashboard</code></td><td>내 대시보드, 관리자 대시보드와 직원 목록</td><td><code>/me</code>: 로그인. <code>/admin</code>: TEAM_LEAD 이상</td><td><code>dashboard.ts</code></td></tr>
+<tr><td><code>/api/notifications</code></td><td>알림 목록·안 읽은 개수·모두 읽음</td><td>로그인(본인 것)</td><td><code>leave.ts</code></td></tr>
+<tr><td><code>/api/reports</code></td><td>보고서 범위 조회, 연차 사용 현황 엑셀 내보내기</td><td>TEAM_LEAD 이상(맡은 범위)</td><td><code>dashboard.ts</code></td></tr>
+<tr><td><code>/api/audit-logs</code></td><td>이벤트 로그 조회</td><td>HR_ADMIN, SYSTEM_ADMIN</td><td><code>audit.ts</code></td></tr>
+<tr><td><code>/api/backups</code></td><td>백업 목록·생성·설정. 삭제·검사·복원·다운로드</td><td>목록·생성·설정: HR_ADMIN, SYSTEM_ADMIN. 삭제·검사·복원·다운로드: SYSTEM_ADMIN</td><td><code>backups.ts</code></td></tr>
+<tr><td><code>/api/license</code></td><td>라이선스 상태 조회</td><td>인증 제한 없음(라이선스가 없어도 열려 있음)</td><td><code>license.ts</code></td></tr>
+<tr><td><code>/api/realtime</code></td><td>실시간 갱신 신호(SSE)</td><td>로그인</td><td>없음(<code>lib/useRealtime.ts</code> 가 직접 연결)</td></tr>
+</tbody></table></div>
+<p class="code-ref">관련 코드: <code>backend/src/main/java/com/company/leave/**/*Controller.java</code>, <code>frontend/src/api/*.ts</code></p>
+</article>
+
+<article id="code-api-key-endpoints"><h3>꼭 알아둘 개별 엔드포인트</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>메서드와 경로</th><th>하는 일</th></tr></thead>
+<tbody>
+<tr><td><code>POST /api/auth/login</code></td><td>로그인. 세션 쿠키가 발급됩니다(IP 별 실패 횟수 제한 5회).</td></tr>
+<tr><td><code>GET /api/auth/me</code></td><td>현재 로그인 사용자 정보와 자동 로그아웃 시간. 화면이 세션이 살아 있는지 확인할 때도 씁니다.</td></tr>
+<tr><td><code>POST /api/auth/idle-logout</code></td><td>사용하지 않아 자동 로그아웃될 때 이 브라우저 세션만 끝냅니다.</td></tr>
+<tr><td><code>POST /api/leave-requests/batch</code></td><td>여러 날짜(구간)를 한 번에 휴가 신청합니다. 전부 성공하거나 전부 실패합니다.</td></tr>
+<tr><td><code>GET /api/leave-requests/eligibility/batch</code></td><td>신청 전 미리보기(가능 여부, 차감 일수). 실제 신청과 같은 검증을 탑니다. 단일 날짜는 <code>GET /api/leave-requests/eligibility</code>.</td></tr>
+<tr><td><code>GET /api/leave-requests/pending</code></td><td>내가 결재할 대기 목록(TEAM_LEAD 이상).</td></tr>
+<tr><td><code>POST /api/leave-requests/{id}/approve</code></td><td>휴가 승인(TEAM_LEAD 이상).</td></tr>
+<tr><td><code>POST /api/leave-requests/{id}/reject</code></td><td>휴가 반려(TEAM_LEAD 이상).</td></tr>
+<tr><td><code>POST /api/leave-requests/{id}/cancel</code></td><td>휴가 취소. 본인 취소와 HR 강제 취소가 같은 경로이고, 규칙은 서비스가 판단합니다.</td></tr>
+<tr><td><code>POST /api/leave-requests/batch/register</code></td><td>HR 이 직원 대신 여러 날짜를 등록합니다(HR_ADMIN, SYSTEM_ADMIN).</td></tr>
+<tr><td><code>GET /api/leave-requests/balances/me</code></td><td>내 연차 잔액.</td></tr>
+<tr><td><code>GET /api/reports/leave-usage/export</code></td><td>연차 사용 현황 엑셀 다운로드(이벤트 로그에도 기록됨).</td></tr>
+<tr><td><code>POST /api/backups</code></td><td>지금 백업 만들기. 복원은 <code>POST /api/backups/{fileName}/restore</code>(SYSTEM_ADMIN)입니다.</td></tr>
+<tr><td><code>POST /api/awards/{id}/approve</code></td><td>포상 신청 승인(HR_ADMIN, SYSTEM_ADMIN). 부여는 <code>POST /api/awards/grants</code>.</td></tr>
+<tr><td><code>GET /api/realtime</code></td><td>SSE(서버가 한 방향으로 계속 보내는 연결). 데이터는 없고 "바뀜" 신호와 보낸 탭 ID(<code>X-Client-Id</code>)만 옵니다.</td></tr>
+</tbody></table></div>
+<div class="callout tip"><b>더 자세히</b>전체 목록은 로컬에서 Swagger(<code>/swagger-ui</code>)로 직접 호출해 볼 수 있습니다. 동작 방식 설명은 개발자 문서의 각 주제 파일에 있습니다.</div>
+<p class="code-ref">관련 코드: <code>leave/LeaveRequestController</code>, <code>auth/AuthController</code>, <code>report/ReportController</code>, <code>backup/BackupController</code>, <code>award/AwardController</code>, <code>realtime/RealtimeController</code></p>
+</article>
+</section>
+
+<div class="part" id="part-arch"><h1>3부 구조와 동작 원리</h1><p>각 기능이 왜, 어떻게 그렇게 동작하는지 주제별로 설명합니다. 코드를 고치기 전에 해당 장을 읽으세요.</p></div>
 <section class="cat" id="cat-start">
-<h2 class="cat-title">1. 프로젝트 한눈에 보기</h2>
+<h2 class="cat-title">12. 프로젝트 한눈에 보기</h2>
 <p class="lead">이 장에서 알 수 있는 것: 이 프로그램이 무엇을 하는지, 어떤 기술로 어떻게 이어져 있는지, 폴더가 어떻게 나뉘어 있는지, 요청 하나가 처리되는 흐름, 서버가 켜지는 순서, DB 표 구성, 화면 데이터가 움직이는 방식, 내 PC에서 실행하는 방법, 그리고 다른 문서를 찾아가는 길입니다.</p>
 
 <article id="what-is-this">
@@ -448,31 +1202,6 @@
 <p class="code-ref">관련 코드: <code>LoginAttemptService</code>, <code>ResetRequestLimiter</code>, <code>RealtimeHub</code>, <code>MaintenanceMode</code>, <code>LeaveGrantService</code>, <code>HolidaySyncService</code>, <code>BackupService</code>, <code>RestoreService</code></p>
 </article>
 
-<article id="run-locally">
-<h3>내 PC에서 실행하는 방법</h3>
-<p>Windows 기준 명령입니다(Mac/Linux 는 <code>./gradlew</code> 를 씁니다). 저장소 맨 위 폴더에서 실행합니다. 먼저 JDK 21, Node.js 20 이상, Docker Desktop 이 있어야 합니다.</p>
-<pre><code>docker compose up -d postgres            # DB: localhost:5432 (DB annual_leave / 사용자 leave / 비밀번호 leave1234)
-.\gradlew.bat :backend:bootRun           # API 서버 8080 (local 프로필)
-cd frontend; npm ci; npm run dev         # 화면 5173
-.\gradlew.bat :backend:test              # 백엔드 테스트
-cd frontend; npm run build               # 화면 타입 검사 + 빌드</code></pre>
-<ol>
-<li><b>DB 를 켭니다.</b> 도커로 PostgreSQL 이 뜹니다.</li>
-<li><b>백엔드를 켭니다.</b> 처음 켜면 Flyway 가 표를 만들고, 앱이 관리자 계정·기본 정책·휴가 종류·공휴일을 넣습니다.</li>
-<li><b>화면을 켭니다.</b> 브라우저에서 http://localhost:5173 을 열면 됩니다. <code>/api</code> 요청은 8080 으로 자동 전달됩니다.</li>
-</ol>
-<ul>
-<li><b>로컬 관리자 로그인</b>: 아이디 <code>admin</code> / 비밀번호 <code>admin1234!</code> (로컬은 비밀번호 변경을 강제하지 않습니다).</li>
-<li><b>프로필 주의</b>: 기본 프로필은 <code>prod</code> 입니다. <code>bootRun</code> 은 자동으로 <code>local</code> 을 쓰지만, jar 를 직접 실행하면 <code>SPRING_PROFILES_ACTIVE=local</code> 을 지정해야 로컬 설정을 씁니다.</li>
-<li><b>비밀 설정</b>: 공휴일 API 키와 SMTP(메일 서버) 계정은 git 에 올리지 않는 <code>backend/application-secret.yml</code> 에 넣습니다.</li>
-<li><b>휴대폰으로 접속</b>: 개발 서버는 모든 네트워크 주소에서 받으므로 같은 와이파이의 휴대폰에서 <code>http://&lt;PC의 IP 주소&gt;:5173</code> 으로 열 수 있습니다.</li>
-<li><b>빌드</b>: <code>:backend:bootJar</code> 를 실행하면 화면 빌드까지 포함한 jar 가 만들어집니다.</li>
-</ul>
-<div class="callout warn"><b>알아 둘 점</b>프로젝트 경로에 한글이 있으면 Gradle 테스트가 클래스를 못 찾아 실패합니다(앱 실행은 됩니다). 이때는 영문 경로로 연결(junction)해서 실행합니다. 또 Docker 가 필요한 테스트(Testcontainers)는 PC 메모리 사정상 돌리지 않는 것이 이 프로젝트의 규칙입니다.</div>
-<div class="callout tip"><b>testenv</b>기능 테스트·취약점 점검용으로 운영과 비슷한 환경(jar + Caddy, http://localhost:8088, 메일은 mailpit 이 받아 http://localhost:8025 에서 확인)을 따로 띄울 수 있습니다. 개발 DB 와 8080, 5173 을 건드리지 않는 별도 환경입니다.</div>
-<p class="code-ref">관련 코드: <code>docker-compose.yml</code>, <code>backend/build.gradle</code>, <code>frontend/vite.config.ts</code>, <code>testenv/setup.ps1</code></p>
-</article>
-
 <article id="doc-map">
 <h3>다른 문서 지도</h3>
 <p>이 핸드북은 개발자 문서를 읽기 쉽게 풀어 쓴 것입니다. 원본 개발자 문서는 목차(<code>docs/developer/developer-guide.md</code>)와 주제 파일 8개(<code>docs/developer/topics/*.md</code>: architecture, auth-security, realtime-jobs-backup, accrual, leave-requests, mail-audit, data-frontend, organization-reports)로 이루어져 있습니다. 장 번호는 전체에서 이어집니다.</p>
@@ -495,7 +1224,7 @@ cd frontend; npm run build               # 화면 타입 검사 + 빌드</code><
 </section>
 
 <section class="cat" id="cat-security">
-<h2 class="cat-title">2. 로그인·권한·보안</h2>
+<h2 class="cat-title">13. 로그인·권한·보안</h2>
 <p class="lead">이 장에서 알 수 있는 것: 사람이 어떻게 로그인하고 로그인 상태가 어떻게 유지·종료되는지, 비밀번호는 어떻게 저장되고 재설정되는지, 누가 무엇을 할 수 있는지를 서버가 어떻게 판단하는지, 그리고 무차별 대입·과도한 요청 같은 공격을 어떻게 막는지를 설명합니다.</p>
 
 <article id="sec-roles">
@@ -799,7 +1528,7 @@ cd frontend; npm run build               # 화면 타입 검사 + 빌드</code><
 </section>
 
 <section class="cat" id="cat-crypto">
-<h2 class="cat-title">3. 개인정보 암호화</h2>
+<h2 class="cat-title">14. 개인정보 암호화</h2>
 <p class="lead">이 장에서 알 수 있는 것: 암호화의 기본 개념, DB를 암호화하는 여러 방법과 차이, 이 프로젝트가 고른 방식(백엔드 AES-256-GCM)과 그 이유, 어떤 칸을 암호화하고 어떤 칸을 빼는지 정하는 기준입니다. 2026-10-29에 설계를 확정했고 <b>아직 구현 전</b>입니다.</p>
 
 <article id="crypto-summary">
@@ -825,7 +1554,7 @@ cd frontend; npm run build               # 화면 타입 검사 + 빌드</code><
 <tr><td><b>전송 구간</b></td><td>오가는 길을 터널로 감쌉니다</td><td>받는 쪽이 자동으로 풉니다</td><td>HTTPS(TLS)</td><td>브라우저와 서버 사이</td></tr>
 </table></div>
 <ul>
-  <li><b>비밀번호가 일방향인 이유</b>: 비밀번호는 다시 볼 필요 없이 "맞는지"만 확인하면 됩니다. 로그인할 때 입력한 값도 똑같이 갈아서 지문끼리 비교합니다. 이 프로젝트는 이미 BCrypt로 저장하고 있습니다(<a href="#sec-password">2장 "비밀번호 저장·규칙·재설정"</a> 참고).</li>
+  <li><b>비밀번호가 일방향인 이유</b>: 비밀번호는 다시 볼 필요 없이 "맞는지"만 확인하면 됩니다. 로그인할 때 입력한 값도 똑같이 갈아서 지문끼리 비교합니다. 이 프로젝트는 이미 BCrypt로 저장하고 있습니다(<a href="#sec-password">13장 "비밀번호 저장·규칙·재설정"</a> 참고).</li>
   <li><b>전화번호가 양방향인 이유</b>: 화면에 다시 보여 줘야 하므로 풀 수 있어야 합니다.</li>
 </ul>
 <div class="callout note"><b>데이터가 있는 세 곳</b>개인정보는 오가는 중(브라우저 ↔ 서버), 저장된 곳(DB), 복사본(백업 파일)에 있습니다. 보통 세 곳을 모두 보호합니다.</div>
@@ -1060,7 +1789,7 @@ private String reason;</code></pre>
 </section>
 
 <section class="cat" id="cat-leave">
-<h2 class="cat-title">4. 휴가 신청과 결재</h2>
+<h2 class="cat-title">15. 휴가 신청과 결재</h2>
 <p class="lead">이 장에서 알 수 있는 것: 휴가 한 건이 신청에서 결재, 차감, 취소까지 어떤 길을 지나는지, 누가 결재하는지, 자동 승인은 언제 일어나는지, 같은 시각에 여러 사람이 눌러도 잔액이 꼬이지 않는 이유, 그리고 신청 때 걸리는 여러 규칙(날짜 범위, 연속 사용 한도, 병가, 금지 기간)입니다.</p>
 
 <article id="leave-lifecycle">
@@ -1546,7 +2275,7 @@ private String reason;</code></pre>
 </section>
 
 <section class="cat" id="cat-accrual">
-<h2 class="cat-title">5. 연차 계산 (부여·이월·당겨쓰기)</h2>
+<h2 class="cat-title">16. 연차 계산 (부여·이월·당겨쓰기)</h2>
 <p class="lead">이 장에서 알 수 있는 것: 직원에게 연차가 며칠 생기는지, 그 연차를 언제부터 언제까지 쓰는지(연차 기간), 남은 연차 숫자를 어떤 식으로 계산하는지, 기간이 끝나면 남은 연차가 어떻게 되는지, 잔여보다 더 쓰는 "당겨쓰기"를 어떻게 제한하고 갚는지를 설명합니다.</p>
 
 <article id="accrual-balance-formula">
@@ -1716,7 +2445,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 </section>
 
 <section class="cat" id="cat-org">
-<h2 class="cat-title">6. 조직·포상·리포트</h2>
+<h2 class="cat-title">17. 조직·포상·리포트</h2>
 <p class="lead">이 장에서 알 수 있는 것: 부서가 어떤 구조로 저장되고 동시에 옮길 때 어떻게 꼬이지 않게 하는지, 직급 목록이 어떻게 관리되는지, 일반 포상휴가가 잔액에 어떻게 더해지고 어떤 제한이 있는지, 팀장이 리포트에서 어디까지 볼 수 있는지, 연차 사용 현황 엑셀이 어떤 규칙으로 그려지는지를 설명합니다.</p>
 
 <article id="org-department-tree">
@@ -1945,7 +2674,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 </section>
 
 <section class="cat" id="cat-mail">
-<h2 class="cat-title">7. 메일·알림·이벤트 로그</h2>
+<h2 class="cat-title">18. 메일·알림·이벤트 로그</h2>
 <p class="lead">이 장에서 알 수 있는 것: 시스템이 언제 어떤 메일을 어떻게 보내는지(휴가 결재 메일, 참조 메일, 일정 안내 메일, 연차 사용 촉진 메일), 화면 위쪽 종 아이콘 알림이 어떻게 동작하는지, 그리고 "누가 언제 무엇을 했는지"를 자동으로 남기는 이벤트 로그가 어떤 원리로 만들어지는지.</p>
 
 <article id="mail-basics">
@@ -2124,7 +2853,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 
 <article id="notification-bell">
 <h3>화면 알림: 상단 종 아이콘</h3>
-<p>알림은 DB 에 저장해 두고, 화면 위쪽 종 아이콘이 1분마다(보이는 탭만) 새로 불러오는 방식입니다. <a href="#realtime-sse">8장 "실시간 갱신"</a>의 실시간 신호가 오면 기다리지 않고 바로 불러옵니다. 알림에 달린 <code>type</code>(종류)과 <code>link</code>(이동할 곳)가 종 안의 버튼과 제목 색을 정합니다. 앱 안의 알림은 <code>LeaveMessenger</code> 가 만들고, 메일은 커밋 뒤 이벤트로 따로 나갑니다.</p>
+<p>알림은 DB 에 저장해 두고, 화면 위쪽 종 아이콘이 1분마다(보이는 탭만) 새로 불러오는 방식입니다. <a href="#realtime-sse">19장 "실시간 갱신"</a>의 실시간 신호가 오면 기다리지 않고 바로 불러옵니다. 알림에 달린 <code>type</code>(종류)과 <code>link</code>(이동할 곳)가 종 안의 버튼과 제목 색을 정합니다. 앱 안의 알림은 <code>LeaveMessenger</code> 가 만들고, 메일은 커밋 뒤 이벤트로 따로 나갑니다.</p>
 <p class="code-ref">관련 코드: <code>notification/</code>, <code>leave/LeaveMessenger</code>, <code>components/NotificationBell.tsx</code></p>
 </article>
 
@@ -2211,7 +2940,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 </section>
 
 <section class="cat" id="cat-ops">
-<h2 class="cat-title">8. 실시간 갱신·자동 작업·백업</h2>
+<h2 class="cat-title">19. 실시간 갱신·자동 작업·백업</h2>
 <p class="lead">이 장에서 알 수 있는 것: 다른 사람이 바꾼 내용이 새로 고침 없이 화면에 나타나는 원리(SSE), 정해진 시각에 저절로 도는 자동 작업(Cron)의 종류와 안전장치, 데이터베이스 백업과 복원이 어떤 순서로 진행되는지, 공휴일을 자동으로 받아 반영하는 방법.</p>
 
 <article id="realtime-sse">
@@ -2258,7 +2987,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 <h4>새 기능을 만들 때</h4>
 <p>새 API 는 따로 할 일이 없습니다. 요청·예약 작업 밖에서 데이터를 바꾸는 백그라운드 작업을 만들면 <code>RealtimeHub.broadcast(null)</code> 을 불러 주면 됩니다.</p>
 
-<div class="callout warn"><b>알고 둔 한계</b>연결은 그 서버의 메모리에 있습니다. 서버를 여러 대로 늘리면 다른 서버에 붙은 화면에는 신호가 가지 않습니다(<a href="#scaling-out">1장 "서버를 늘릴 때 바꿀 것"</a>). 사용자가 수백 명으로 늘면 신호에 바뀐 종류를 실어 관련 화면만 다시 불러오거나, 다시 불러오는 시점을 탭마다 조금씩 흩뜨리는 방법을 고려합니다.</div>
+<div class="callout warn"><b>알고 둔 한계</b>연결은 그 서버의 메모리에 있습니다. 서버를 여러 대로 늘리면 다른 서버에 붙은 화면에는 신호가 가지 않습니다(<a href="#scaling-out">12장 "서버를 늘릴 때 바꿀 것"</a>). 사용자가 수백 명으로 늘면 신호에 바뀐 종류를 실어 관련 화면만 다시 불러오거나, 다시 불러오는 시점을 탭마다 조금씩 흩뜨리는 방법을 고려합니다.</div>
 <p class="code-ref">관련 코드: <code>realtime/RealtimeHub</code>, <code>RealtimeChangeInterceptor</code>, <code>RealtimeConfig</code>, <code>lib/useRealtime.ts</code></p>
 </article>
 
@@ -2369,7 +3098,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 <ul>
   <li>연차 부여 시각을 늦게 잡으면, 그날 기산일인 직원은 그 시각까지 지난 기간 잔여가 보입니다(화면에도 안내합니다).</li>
   <li>연차 부여를 공휴일 동기화(00:10)보다 앞으로 잡으면, 그날 새로 받은 공휴일은 다음 날 재계산에 반영됩니다(막지 않습니다).</li>
-  <li>"실행 중" 숫자, 연차 부여·공휴일 동기화 잠금, 점검 모드 표시는 서버 메모리에 있어서 서버를 늘리면 바꿔야 합니다(<a href="#scaling-out">1장 "서버를 늘릴 때 바꿀 것"</a>).</li>
+  <li>"실행 중" 숫자, 연차 부여·공휴일 동기화 잠금, 점검 모드 표시는 서버 메모리에 있어서 서버를 늘리면 바꿔야 합니다(<a href="#scaling-out">12장 "서버를 늘릴 때 바꿀 것"</a>).</li>
 </ul></div>
 <p class="code-ref">관련 코드: <code>batch/HolidaySyncScheduler</code>, <code>batch/LeaveAccrualScheduler</code>, <code>batch/JobRunRecorder</code>, <code>batch/AutomationService</code>, <code>backup/AutoBackupScheduler</code>, <code>backup/MaintenanceMode</code>, <code>backup/MaintenanceSchedulingAspect</code>, <code>leave/LeaveGrantService</code></p>
 </article>
@@ -2427,7 +3156,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
   <li>보통 요청은 1초 안에 끝나므로 30초를 넘기는 것은 멈춘 요청뿐입니다. 서버 로그의 "[복원] 처리 중인 요청이 30초 안에 끝나지 않아 그대로 진행합니다"로 생긴 일을 알 수 있습니다.</li>
   <li>❓ 연차 데이터 작업(3단계)과 달리 기다리다 거절하지 않고 넘겨서 진행하게 한 이유는 기록돼 있지 않습니다.</li>
 </ul>
-점검 모드 표시와 처리 중 요청 수는 서버 메모리에 있습니다. 서버를 늘리면 다른 서버는 점검 중인지 모릅니다(<a href="#scaling-out">1장 "서버를 늘릴 때 바꿀 것"</a>).</div>
+점검 모드 표시와 처리 중 요청 수는 서버 메모리에 있습니다. 서버를 늘리면 다른 서버는 점검 중인지 모릅니다(<a href="#scaling-out">12장 "서버를 늘릴 때 바꿀 것"</a>).</div>
 <p class="code-ref">관련 코드: <code>backup/BackupService</code>, <code>RestoreService</code>, <code>MaintenanceMode</code>, <code>MaintenanceFilter</code>, <code>AutoBackupScheduler</code>, <code>features/policy/CronScheduleBuilder.tsx</code></p>
 </article>
 
@@ -2438,7 +3167,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
   <li><b>받는 범위</b>: 매일 00:10 에 올해와 내년을 받습니다.</li>
   <li><b>앱 시작 때</b>: 올해 공휴일이 하나도 없으면 바로 한 번 받습니다. 결과는 00:10 작업과 같이 자동화 탭(공휴일 동기화)에 "기동 시 동기화: …"로 남습니다. 실패해도 기동은 계속합니다.</li>
   <li><b>API 키가 없으면</b> 동기화를 건너뛰고 자동화 탭에 "건너뜀"으로 남깁니다.</li>
-  <li><b>한 번에 하나만 돕니다</b>: 수동 동기화는 다른 동기화가 돌고 있으면 409 "공휴일 동기화가 이미 실행 중입니다…"로 돌려주고, 00:10 작업과 기동 시 동기화는 앞 실행을 기다립니다. 잠금은 서버 메모리에 있습니다(<a href="#scaling-out">1장 "서버를 늘릴 때 바꿀 것"</a>).</li>
+  <li><b>한 번에 하나만 돕니다</b>: 수동 동기화는 다른 동기화가 돌고 있으면 409 "공휴일 동기화가 이미 실행 중입니다…"로 돌려주고, 00:10 작업과 기동 시 동기화는 앞 실행을 기다립니다. 잠금은 서버 메모리에 있습니다(<a href="#scaling-out">12장 "서버를 늘릴 때 바꿀 것"</a>).</li>
   <li><b>자동화 탭 문구</b>: 한 해만 받으면 "올해·내년 중 받지 못한 해가 있습니다(2026년만 성공)…", 두 해 모두 못 받으면 "올해·내년 공휴일을 모두 받지 못했습니다…"로 보입니다.</li>
 </ul>
 
@@ -2454,9 +3183,10 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 </section>
 
 
+    <div class="part" id="part-appendix"><h1>부록</h1><p>문서에 자주 나오는 낱말 풀이입니다.</p></div>
     <section class="cat" id="glossary">
       <h2 class="cat-title">용어 사전</h2>
-      <p class="lead">문서에 자주 나오는 낱말을 쉬운 말로 풀었습니다.</p>
+      <p class="lead">처음 보는 낱말이 나오면 여기서 찾아보세요.</p>
       <article id="glossary-terms">
         <h3>낱말 풀이</h3>
 <h4>기본 구조</h4><div class="table-wrap"><table class="gloss"><tbody><tr><th>백엔드 / 프론트엔드</th><td>백엔드는 서버에서 도는 Spring Boot 프로그램(데이터 저장, 규칙 검사)이고, 프론트엔드는 브라우저에 보이는 React 화면입니다.</td></tr><tr><th>API</th><td>화면이 서버에 "이것 해 주세요" 하고 요청하는 주소입니다. 예: <code>POST /api/leave-requests</code>는 휴가 신청입니다.</td></tr><tr><th>엔티티(Entity)</th><td>DB 표의 한 줄을 자바 객체로 옮긴 것입니다. 예: <code>Employee</code> 하나가 <code>employees</code> 표의 한 줄입니다.</td></tr><tr><th>JPA</th><td>자바 객체와 DB 표 사이를 자동으로 옮겨 주는 기술입니다. SQL을 직접 쓰지 않아도 저장·조회가 됩니다.</td></tr><tr><th>트랜잭션</th><td>여러 DB 작업을 "모두 성공하거나 모두 취소"로 묶는 단위입니다. <code>@Transactional</code>을 붙인 메서드가 하나의 트랜잭션입니다.</td></tr><tr><th>어노테이션</th><td><code>@</code>로 시작하는 표시입니다. 코드에 붙이면 Spring이 그 표시를 보고 정해진 일을 대신 해 줍니다.</td></tr><tr><th>마이그레이션(Flyway)</th><td>DB 표 구조를 바꾸는 SQL 파일을 순서대로(V1, V2 …) 적용하는 방식입니다. 한 번 적용한 파일은 고치지 않습니다.</td></tr><tr><th>TanStack Query</th><td>화면에서 서버 데이터를 불러오고 잠시 보관(캐시)하는 라이브러리입니다. 데이터가 바뀌면 "다시 불러오기"를 지시합니다.</td></tr></tbody></table></div>
