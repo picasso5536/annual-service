@@ -699,6 +699,111 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <li>보존 기간 정리(삭제) 기능은 없다.</li>
 </ul>
 
+<h3 id="s6-11">6.11 이벤트 로그에 남는 사건 목록</h3>
+<p>이벤트 로그(<code>audit_logs</code>)는 두 경로로 쌓인다. 하나는 <code>AuditAspect</code> 가 HTTP 요청 단위로 자동 기록하는 것이고, 다른 하나는 서비스가 특정 사건에 대해 직접 기록하는 것이다. 한 요청이 두 가지 모두에 해당하면 두 건이 남는다(예: 인사관리자가 본인 휴가를 승인하면 "휴가 승인"과 "자가 승인"이 각각 남는다).</p>
+
+<h4>자동 기록 규칙(<code>audit/AuditAspect</code>)</h4>
+<table>
+  <tr><th>항목</th><th>규칙</th></tr>
+  <tr><td>대상 요청</td><td>모든 컨트롤러의 POST, PUT, PATCH, DELETE. GET 은 경로가 <code>/export</code> 또는 <code>/download</code> 로 끝나는 것만</td></tr>
+  <tr><td>제외</td><td><code>/api/auth/**</code>(인증 서비스가 직접 기록), <code>POST /api/backups/{fileName}/restore</code>(복원 서비스가 복원 뒤에 기록)</td></tr>
+  <tr><td>성공·실패</td><td>응답이 예외 없이 끝나면 성공, 예외가 나면 실패로 기록하고 상세 뒤에 " · 사유"를 붙인다. 권한 검사보다 바깥에서 동작하므로 권한 없는 시도(403)도 실패로 남는다.</td></tr>
+  <tr><td>행위자</td><td>로그인한 사용자(ID·이름). 없으면 "SYSTEM"</td></tr>
+  <tr><td>동작(action)</td><td>경로 마지막 조각이 approve, reject, cancel, move, reactivate, password, grant, run, send, import, export, read-all, register, sync, withdraw, revoke 이면 그 동사(<code>cancel/approve</code> 는 <code>cancel_approve</code>), 아니면 HTTP 메서드(POST=생성, PUT=수정, PATCH=변경, DELETE=삭제)</td></tr>
+  <tr><td>대상(entity_type, entity_id)</td><td><code>/api/</code> 다음 조각(employees, leave-requests 등)과 경로의 숫자 변수(화면에는 <code>#14</code> 처럼 표시)</td></tr>
+  <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명. 내보내기·내려받기는 조회 조건("연도 2026 · 직원 ID 8, 2")이나 파일명을 덧붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
+</table>
+
+<h4>자동 기록되는 요청과 상세 문구</h4>
+<table>
+  <tr><th>영역</th><th>요청</th><th>상세 문구</th></tr>
+  <tr><td rowspan="8">사용자</td><td>POST /api/employees</td><td>사용자 추가</td></tr>
+  <tr><td>PUT /api/employees/{id}</td><td>사용자 정보 수정</td></tr>
+  <tr><td>DELETE /api/employees/{id}</td><td>사용자 퇴사 처리</td></tr>
+  <tr><td>PATCH /api/employees/{id}/reactivate</td><td>사용자 재입사(복원)</td></tr>
+  <tr><td>PATCH /api/employees/{id}/password</td><td>비밀번호 재설정 메일 발송</td></tr>
+  <tr><td>PUT /api/employees/me/profile · PATCH /api/employees/me/password · PUT /api/employees/me/mail-cc</td><td>내 정보 수정 · 내 비밀번호 변경 · 휴가 메일 참조 저장</td></tr>
+  <tr><td>POST /api/employees/import</td><td>사용자 엑셀 일괄 등록</td></tr>
+  <tr><td>GET /api/employees/export</td><td>사용자 엑셀 내보내기(조회 조건 포함)</td></tr>
+  <tr><td rowspan="5">부서·팀</td><td>POST /api/departments</td><td>부서 추가</td></tr>
+  <tr><td>PUT /api/departments/{id}</td><td>부서 수정</td></tr>
+  <tr><td>PATCH /api/departments/{id}/move</td><td>부서 이동</td></tr>
+  <tr><td>PUT /api/departments/{id}/lead · DELETE /api/departments/{id}</td><td>부서 팀장 지정 · 부서 삭제</td></tr>
+  <tr><td>PUT /api/team/settings</td><td>팀 자동 승인 설정 저장</td></tr>
+  <tr><td rowspan="7">휴가 신청</td><td>POST /api/leave-requests · /batch</td><td>휴가 신청 · 휴가 신청(여러 날짜)</td></tr>
+  <tr><td>POST /api/leave-requests/register · /batch/register</td><td>휴가 직접 등록 · 휴가 직접 등록(여러 날짜)</td></tr>
+  <tr><td>POST /api/leave-requests/{id}/approve</td><td>휴가 승인</td></tr>
+  <tr><td>POST /api/leave-requests/{id}/reject</td><td>휴가 반려</td></tr>
+  <tr><td>POST /api/leave-requests/{id}/cancel</td><td>휴가 취소</td></tr>
+  <tr><td>POST /api/leave-requests/{id}/cancel/approve</td><td>휴가 취소 요청 승인</td></tr>
+  <tr><td>POST /api/leave-requests/{id}/cancel/reject</td><td>휴가 취소 요청 반려</td></tr>
+  <tr><td rowspan="3">연차 운영</td><td>POST /api/leave/admin/grant · /grant/{employeeId}</td><td>전 직원 연차 부여/재계산 · 직원 연차 부여/재계산</td></tr>
+  <tr><td>POST /api/leave/promotion/send</td><td>연차 촉진 안내 발송</td></tr>
+  <tr><td>POST /api/leave-types · PUT /api/leave-types/{id}</td><td>휴가 종류 추가 · 휴가 종류 수정</td></tr>
+  <tr><td rowspan="5">정책</td><td>PUT /api/policy</td><td>연차 정책 저장</td></tr>
+  <tr><td>POST/PUT/DELETE /api/policy/award-rules[/{id}]</td><td>장기근속 포상 추가 · 수정 · 삭제</td></tr>
+  <tr><td>POST/PUT/DELETE /api/policy/special-rules[/{id}]</td><td>경조사·공가 규정 추가 · 수정 · 삭제</td></tr>
+  <tr><td>POST /api/policy/blackouts · /batch · PUT · DELETE /{id}</td><td>금지 기간 등록 · 등록(여러 날짜) · 수정 · 삭제</td></tr>
+  <tr><td>PUT /api/policy/automation/promotion</td><td>촉진 자동 발송 설정 변경</td></tr>
+  <tr><td>직급</td><td>POST /api/positions · PUT /{id} · PUT /order · DELETE /{id}</td><td>직급 추가 · 직급 이름 바꾸기 · 직급 순서 바꾸기 · 직급 삭제</td></tr>
+  <tr><td rowspan="4">포상</td><td>POST/PUT/DELETE /api/awards/items[/{id}]</td><td>포상 항목 추가 · 수정 · 삭제</td></tr>
+  <tr><td>PUT /api/awards/settings</td><td>포상 자동 승인 설정 저장</td></tr>
+  <tr><td>POST /api/awards · /{id}/withdraw</td><td>포상 신청 · 포상 신청 철회</td></tr>
+  <tr><td>POST /api/awards/{id}/approve · /reject · /grants · /{id}/revoke</td><td>포상 승인 · 포상 반려 · 포상 지급 · 포상 회수</td></tr>
+  <tr><td rowspan="2">캘린더·공휴일</td><td>POST /api/calendar/events · /batch · PUT /{id} · DELETE /{id}</td><td>일정 추가 · 일정 추가(여러 날짜) · 일정 수정 · 일정 삭제</td></tr>
+  <tr><td>POST /api/holidays/sync</td><td>공휴일 동기화</td></tr>
+  <tr><td>알림</td><td>POST /api/notifications/read-all</td><td>알림 모두 읽음</td></tr>
+  <tr><td>리포트</td><td>GET /api/reports/leave-usage/export</td><td>연차현황표 엑셀 내보내기(연도·부서 ID·직원 ID 조건 포함)</td></tr>
+  <tr><td rowspan="4">백업</td><td>POST /api/backups</td><td>지금 백업</td></tr>
+  <tr><td>PUT /api/backups/settings</td><td>자동 백업 설정 변경</td></tr>
+  <tr><td>DELETE /api/backups/{fileName}</td><td>백업 파일 삭제</td></tr>
+  <tr><td>GET /api/backups/{fileName}/download</td><td>백업 파일 내려받기(파일명 포함)</td></tr>
+</table>
+
+<h4>서비스가 직접 기록하는 사건</h4>
+<p>요청 단위 기록과 별개로, 결과가 확정된 뒤(대부분 트랜잭션 커밋 후)에만 남긴다. 롤백되면 남지 않는다.</p>
+<table>
+  <tr><th>동작 코드(화면 표시)</th><th>대상</th><th>언제</th><th>상세 문구</th><th>행위자</th><th>위치</th></tr>
+  <tr><td>LOGIN(로그인)</td><td>auth</td><td>로그인 성공</td><td>"로그인 성공"</td><td>본인</td><td rowspan="5"><code>auth/AuthService</code></td></tr>
+  <tr><td>LOGIN, 실패</td><td>auth</td><td>ID·비밀번호 오류, 비활성 계정</td><td>"로그인 실패: {이름 계정 | 마스킹 ID} · IP {ip}"</td><td>없음(actor_name 에 마스킹 ID)</td></tr>
+  <tr><td>LOGIN, 실패</td><td>auth</td><td>IP 차단 중 첫 요청(차단 기간당 1회)</td><td>"로그인 차단(시도 과다): … · IP {ip}"</td><td>없음</td></tr>
+  <tr><td>LOGOUT(로그아웃)</td><td>auth</td><td>수동 로그아웃</td><td>"로그아웃(모든 기기)"</td><td>본인</td></tr>
+  <tr><td>LOGOUT</td><td>auth</td><td>미사용 자동 로그아웃</td><td>"자동 로그아웃(N분 동안 사용 없음)"</td><td>본인</td></tr>
+  <tr><td>PASSWORD_RESET_REQUEST(비밀번호 찾기 요청)</td><td>auth</td><td>재직 계정에 실제로 토큰이 발급되었을 때만(없는 이메일은 기록 없음)</td><td>"비밀번호 재설정 링크 요청"</td><td>해당 직원</td><td rowspan="2"><code>auth/password/PasswordResetService</code></td></tr>
+  <tr><td>PASSWORD_RESET(비밀번호 재설정)</td><td>auth</td><td>재설정 링크로 변경 완료</td><td>"재설정 링크로 비밀번호 변경"</td><td>해당 직원</td></tr>
+  <tr><td>self_register(본인 휴가 강제 등록)</td><td>leave-requests #id</td><td>관리자가 본인 휴가를 직접 등록</td><td>"본인 휴가 강제 등록: {요약}"</td><td>본인</td><td rowspan="8"><code>leave/LeaveRequestService</code></td></tr>
+  <tr><td>self_approve(자가 승인)</td><td>leave-requests #id</td><td>본인 신청을 본인이 승인</td><td>"자가 승인: {요약}"</td><td>본인</td></tr>
+  <tr><td>force_cancel(강제 취소)</td><td>leave-requests #id</td><td>관리자 강제 취소</td><td>"강제 취소: {요약} / 사유: {사유}"</td><td>관리자</td></tr>
+  <tr><td>blackout_reject(금지 기간 자동 반려)</td><td>leave-requests #id</td><td>금지 기간 지정으로 대기 건 반려</td><td>"금지 기간 자동 반려: {요약} / {금지 기간 이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
+  <tr><td>blackout_cancel(금지 기간 자동 취소)</td><td>leave-requests #id</td><td>CANCEL_ALL 모드로 승인 건 취소</td><td>"금지 기간 자동 취소: {요약} / {이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
+  <tr><td>auto_approve(자동 승인)</td><td>leave-requests #id</td><td>신청 즉시 또는 스위치를 켤 때 자동 승인</td><td>"자동 승인({경로 라벨}): {요약}"</td><td>신청자 또는 스위치를 켠 사람</td></tr>
+  <tr><td>auto_approve_cancel(취소 자동 승인)</td><td>leave-requests #id</td><td>취소 요청 자동 확정</td><td>"취소 자동 승인({경로 라벨}): {요약}"</td><td>같음</td></tr>
+  <tr><td>auto_expire(기한 경과 자동 취소)</td><td>leave-requests #id</td><td>기동 시(<code>leave/OwnApprovalStartup</code>) 본인 결재 대상 중 날짜가 지난 대기 건 취소</td><td>"기한 경과 자동 취소({경로 라벨}): {요약}"</td><td>SYSTEM</td></tr>
+  <tr><td>auto_approve(자동 승인)</td><td>awards #id</td><td>포상 신청 자동 승인</td><td>"포상 자동 승인: {항목·직원}"</td><td>신청자</td><td rowspan="3"><code>award/AwardService</code></td></tr>
+  <tr><td>self_approve(자가 승인)</td><td>awards #id</td><td>본인 포상을 본인이 승인</td><td>"포상 본인 승인: …"</td><td>본인</td></tr>
+  <tr><td>self_grant(본인 지급)</td><td>awards #id</td><td>지급 대상에 본인 포함</td><td>"포상 본인 지급: …"</td><td>본인</td></tr>
+  <tr><td>lead_assign(팀장 지정)</td><td>departments #id</td><td>사용자 관리·부서 창에서 팀장 지정</td><td>"{부서} 팀장 지정: {이름}"</td><td>관리자</td><td rowspan="4"><code>employee/DepartmentLeadSync</code></td></tr>
+  <tr><td>lead_replace(팀장 교체)</td><td>departments #id</td><td>기존 팀장을 다른 사람으로 교체</td><td>"{부서} 팀장 교체: {전} → {후}"(맡은 부서가 없어지면 권한 상실 문구 추가)</td><td>관리자</td></tr>
+  <tr><td>lead_vacate(팀장 자리 비움)</td><td>departments #id</td><td>팀장 해제, 퇴사 처리로 공석</td><td>"{부서} 팀장 자리 비움: {이름}({사유})"</td><td>관리자</td></tr>
+  <tr><td>auto_approve_reset(자동 승인 해제)</td><td>departments #id</td><td>팀장이 바뀌어 그 부서의 자동 승인 스위치를 끔</td><td>"{부서} 팀장 변경({전} → {후}) …"</td><td>관리자</td></tr>
+  <tr><td>HOLIDAY_ADJUST</td><td>leave_request</td><td>새 공휴일로 휴가 일수 재계산·자동 취소(동기화 커밋 후)</td><td>조정 내용(직원·기간·변경 일수)</td><td>SYSTEM</td><td><code>leave/HolidayImpactService</code></td></tr>
+  <tr><td>restore(데이터 복원)</td><td>backups</td><td>복원 성공·실패(검증 실패 포함). 복원이 이벤트 로그 테이블도 되돌리므로 복원 뒤에 기록</td><td>파일명, 버전, 결과</td><td>복원한 SYSTEM_ADMIN</td><td><code>backup/RestoreService</code></td></tr>
+  <tr><td>mail_send(메일 발송)</td><td>mail</td><td>모든 메일 발송 시도(계정 생성, 재설정, 휴가, 참조, 공지). 실패는 success=false</td><td>"{종류} · 받는 사람 {최대 10명, 외 N명} (참조 …) · 제목: … [· 실패: 첫 줄]". 본문은 저장하지 않음</td><td>SYSTEM</td><td><code>mail/AuditMailRecorder</code></td></tr>
+</table>
+
+<h4>기록되지 않는 것</h4>
+<ul>
+  <li>조회(GET) 요청 전반. 내보내기·내려받기만 예외</li>
+  <li>비밀번호 재설정 토큰 확인(<code>/check</code>)과 확정 실패, 존재하지 않는 이메일로의 재설정 요청</li>
+  <li>IP 차단 중의 두 번째 이후 로그인 시도(DB 를 전혀 쓰지 않음)</li>
+  <li>세션 만료에 의한 자동 로그아웃 중 화면이 <code>idle-logout</code> 을 호출하지 못한 경우(브라우저 종료 등). 서버 세션 만료 자체는 기록되지 않는다.</li>
+  <li>예약 작업(공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업)의 실행 자체. 이는 <code>scheduled_job_runs</code>(자동화 탭)에 마지막 결과만 남고, 그 과정에서 보낸 메일(mail_send)과 공휴일 조정(HOLIDAY_ADJUST)만 이벤트 로그에 남는다.</li>
+  <li>알림 생성, SSE 연결, 실시간 신호</li>
+  <li>라이선스 검증 결과, 점검 모드 진입·해제(복원 기록에 포함)</li>
+  <li>이벤트 로그 자체의 삭제·정리(기능 없음)</li>
+</ul>
+<p class="small">동작 코드 <code>run</code>(촉진 발송)과 <code>DELETE /api/leave-types/{id}</code>(휴가 종류 삭제)는 지금은 없는 엔드포인트의 과거 기록을 읽기 위해 라벨만 남아 있다.</p>
+
 <!-- ===================================================== -->
 <h2 id="s7">7. 권한 모델과 역할별 범위</h2>
 
