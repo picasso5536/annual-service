@@ -11,6 +11,9 @@ spring:
     password: ${mail_password:}
 
 app:
+  crypto:
+    # Docker secret: /run/secrets/data_key (configtree → 'data_key'). 비어 있으면 환경변수 DATA_KEY
+    key: ${data_key:${DATA_KEY:}}
   holiday-api:
     # Docker secret: /run/secrets/holiday_api_key (configtree → 'holiday_api_key').
     # 비어 있으면 환경변수 HOLIDAY_API_KEY, 그것도 없으면 동기화하지 않음

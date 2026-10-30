@@ -118,6 +118,10 @@ app:
     dir: ${BACKUP_DIR:/backups}
     # pg_dump 가 있는 폴더. 비우면 PATH 의 pg_dump (운영 이미지에 postgresql-client-16 설치됨)
     pg-bin: ${BACKUP_PG_BIN:}
+  crypto:
+    # 개인정보 칸 암호화(AES-256-GCM) 마스터 키: 16진수 64자리(openssl rand -hex 32). 없으면 앱이 켜지지 않는다.
+    # 저장소에 커밋 금지 → 환경변수 DATA_KEY, 로컬은 backend/application-secret.yml, 운영은 Docker secret data_key
+    key: ${DATA_KEY:}
   license:
     # 라이선스는 항상 집행됩니다. 유효한 키가 없으면 모든 기능이 차단됩니다.
     key: ${LICENSE_KEY:}                 # 발급받은 라이선스 문자열 (운영 필수)
