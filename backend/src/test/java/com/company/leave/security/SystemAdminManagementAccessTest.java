@@ -24,6 +24,8 @@ import com.company.leave.employee.EmployeeExcelService;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
+import com.company.leave.excel.ProtectedExportService;
+import com.company.leave.excel.ProtectedExportStub;
 import com.company.leave.leave.LeaveAdminController;
 import com.company.leave.batch.AutomationController;
 import com.company.leave.batch.AutomationService;
@@ -105,6 +107,8 @@ class SystemAdminManagementAccessTest {
         ReportScopeService scopes = mock(ReportScopeService.class);
         when(scopes.of(any())).thenReturn(ReportScope.ALL);
         context.registerBean(ReportScopeService.class, () -> scopes);
+        // 엑셀 비밀번호·메일은 건너뛰고 엑셀 만들기를 그대로 부른다(검사 자체는 ProtectedExportServiceTest)
+        context.registerBean(ProtectedExportService.class, ProtectedExportStub::passThrough);
         context.registerBean(AuditService.class, () -> audit);
         context.registerBean(LeaveGrantService.class, () -> grants);
         jobRunJdbc = mock(JdbcTemplate.class);
@@ -184,7 +188,8 @@ class SystemAdminManagementAccessTest {
         // given: 파일 이름 "연차_사용현황_연도.xlsx"(받은 양식 이름) 를 한글이 깨지지 않게 filename*=UTF-8 로
         String fileName = "연차_사용현황_2027.xlsx";
         // when & then: 내려받기가 200 이고 UTF-8 로 인코딩한 파일 이름이 담긴다
-        mvc.perform(get("/api/reports/leave-usage/export").param("year", "2027"))
+        mvc.perform(post("/api/reports/leave-usage/export").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"year\":2027,\"reason\":\"연말 점검\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition",
                         containsString("filename*=UTF-8''" + URLEncoder.encode(fileName, StandardCharsets.UTF_8))));
@@ -198,8 +203,8 @@ class SystemAdminManagementAccessTest {
         // given: 부서 3·4, 사용자 9 를 고른 보고서 파일
         when(reports.exportUsage(2027, List.of(3L, 4L), List.of(9L), ReportScope.ALL)).thenReturn(new byte[] {1});
         // when & then: 여러 값 파라미터로 내려받기가 200 이다
-        mvc.perform(get("/api/reports/leave-usage/export").param("year", "2027")
-                        .param("departmentIds", "3", "4").param("employeeIds", "9"))
+        mvc.perform(post("/api/reports/leave-usage/export").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"year\":2027,\"departmentIds\":[3,4],\"employeeIds\":[9],\"reason\":\"연말 점검\"}"))
                 .andExpect(status().isOk());
         // then: 고른 값이 그대로 서비스에 넘어간다
         verify(reports).exportUsage(2027, List.of(3L, 4L), List.of(9L), ReportScope.ALL);

@@ -19,8 +19,10 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.HandlerMapping;
 
 /**
- * 모든 상태 변경 요청(POST/PUT/PATCH/DELETE)과 엑셀 내보내기(GET .../export)를 자동으로 감사 로그에 기록한다.
+ * 모든 상태 변경 요청(POST/PUT/PATCH/DELETE)과 파일 내려받기(GET .../download)를 자동으로 감사 로그에 기록한다.
+ * 엑셀 내보내기는 2026-10-30부터 POST(.../export, 본문에 사유)라 변경 요청과 함께 남는다.
  * 인증 관련(/api/auth/*)은 AuthService 에서 별도로 남긴다.
+ * 컨트롤러가 {@link AuditNotes} 로 넘긴 문구(엑셀 사유·비밀번호 받는 사람·조회 조건)는 상세 설명 뒤에 붙인다.
  * 권한 검사(@PreAuthorize)보다 바깥에서 돈다(가장 먼저): 권한이 없어 거부된 변경 시도도 실패로 남는다.
  * 동작·대상은 요청이 실제로 맞은 경로 패턴(예: /api/leave-requests/{id}/approve)으로, 대상 번호는 경로 변수 값을
  * 숫자로 풀어(0002 → 2) 정한다. 주소 글자를 그대로 쓰면 앞에 0 을 잔뜩 붙인 번호가 칸 길이를 넘겨 기록이 사라졌다.
@@ -74,13 +76,13 @@ public class AuditAspect {
         String resource = resourceOf(pattern);
         // 요청 밖(CALL)이면 무엇이 불렸는지 알 수 있게 메서드 이름을 그대로 둔다
         String detail = request == null ? uri : AuditDescriptions.describe(httpMethod, pattern, action, resource);
-        return proceedAndRecord(pjp, action, resource, entityIdOf(request, uri), detail, !auth && !restore);
+        return proceedAndRecord(pjp, request, action, resource, entityIdOf(request, uri), detail, !auth && !restore);
     }
 
     /**
-     * 조회 중에는 파일로 나가는 요청만 남긴다: 엑셀 내보내기(/export 로 끝나는 GET, 리포트·사용자 엑셀)와
-     * 백업 파일 내려받기(/download). 직원 정보가 파일로 나가므로 누가 언제 어떤 조건(연도·고른 부서·사용자,
-     * 요청 주소의 조회 조건·파일 이름)으로 내려받았는지 기록한다.
+     * 조회 중에는 파일로 나가는 요청만 남긴다: 백업 파일 내려받기(/download)와, /export 로 끝나는 GET(지금은 없다.
+     * 엑셀 내보내기는 2026-10-30 POST 로 바꿨다. 새 GET 내보내기가 생겨도 기록에서 빠지지 않게 남겨 둔다).
+     * 직원 정보가 파일로 나가므로 누가 언제 어떤 조건(요청 주소의 조회 조건·파일 이름)으로 내려받았는지 기록한다.
      */
     @Around("getMapping()")
     public Object aroundGet(ProceedingJoinPoint pjp) throws Throwable {
@@ -105,7 +107,7 @@ public class AuditAspect {
         if (query != null && !query.isBlank()) {
             detail += " · " + AuditDescriptions.conditions(query);
         }
-        return proceedAndRecord(pjp, action, resource, entityIdOf(request, uri), detail, true);
+        return proceedAndRecord(pjp, request, action, resource, entityIdOf(request, uri), detail, true);
     }
 
     private static String fileActionOf(String uri) {
@@ -115,12 +117,13 @@ public class AuditAspect {
         return uri.endsWith("/download") ? "download" : null;
     }
 
-    private Object proceedAndRecord(ProceedingJoinPoint pjp, String action, String entityType, String entityId,
-                                    String detail, boolean record) throws Throwable {
+    private Object proceedAndRecord(ProceedingJoinPoint pjp, HttpServletRequest request, String action,
+                                    String entityType, String entityId, String detail, boolean record)
+            throws Throwable {
         try {
             Object result = pjp.proceed();
             if (record) {
-                safeRecord(action, entityType, entityId, detail, true);
+                safeRecord(action, entityType, entityId, withNote(detail, request), true);
             }
             return result;
         } catch (Throwable ex) {
@@ -128,10 +131,16 @@ public class AuditAspect {
                 // 화면에 보인 안내(BusinessException)는 그 문장만, 그 밖의 예외는 종류도 함께(원인을 찾을 수 있게)
                 String reason = ex instanceof BusinessException
                         ? safeMessage(ex) : ex.getClass().getSimpleName() + ": " + safeMessage(ex);
-                safeRecord(action, entityType, entityId, detail + " · " + reason, false);
+                safeRecord(action, entityType, entityId, withNote(detail, request) + " · " + reason, false);
             }
             throw ex;
         }
+    }
+
+    /** 컨트롤러가 처리 중에 넘긴 문구({@link AuditNotes})를 붙인다. 처리가 끝난 뒤에 읽어야 해서 기록할 때 붙인다 */
+    private static String withNote(String detail, HttpServletRequest request) {
+        String note = AuditNotes.of(request);
+        return note == null ? detail : detail + " · " + note;
     }
 
     /** 요청이 맞은 컨트롤러 경로 패턴(예: /api/employees/{id}/password). 없으면(요청 밖·매핑 전) 디코딩한 주소 */

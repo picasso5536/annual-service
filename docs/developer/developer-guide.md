@@ -80,6 +80,7 @@
 | 22-1 | 포상 자동 승인 한 번만과 포상 칸 한도 | [organization-reports.md](topics/organization-reports.md) |
 | 23 | 직급 목록 | [organization-reports.md](topics/organization-reports.md) |
 | 24 | 연차 사용 현황 엑셀 | [organization-reports.md](topics/organization-reports.md) |
+| 24-1 | 엑셀 파일 암호화 (사유 필수, 비밀번호는 메일로만) | [organization-reports.md](topics/organization-reports.md) |
 
 ---
 

@@ -57,6 +57,8 @@ final class AuditDescriptions {
         put("PUT", "/api/employees/me/profile", "내 정보 수정");
         put("PATCH", "/api/employees/me/password", "내 비밀번호 변경");
         put("POST", "/api/employees/import", "사용자 엑셀 일괄 등록");
+        // 엑셀 내보내기는 2026-10-30 POST(본문에 사유, 비밀번호를 건 파일)로 바꿨다. GET 줄은 예전 이벤트 로그를 읽으려고 남긴다
+        put("POST", "/api/employees/export", "사용자 엑셀 내보내기");
         put("GET", "/api/employees/export", "사용자 엑셀 내보내기");
         put("PUT", "/api/employees/me/mail-cc", "휴가 메일 참조 저장");
         put("POST", "/api/leave/admin/grant", "전 직원 연차 부여/재계산");
@@ -88,6 +90,7 @@ final class AuditDescriptions {
         put("PUT", "/api/policy/blackouts/{id}", "금지 기간 수정");
         put("DELETE", "/api/policy/blackouts/{id}", "금지 기간 삭제");
         put("PUT", "/api/team/settings", "팀 자동 승인 설정 저장");
+        put("POST", "/api/reports/leave-usage/export", "연차현황표 엑셀 내보내기");
         put("GET", "/api/reports/leave-usage/export", "연차현황표 엑셀 내보내기");
         put("POST", "/api/positions", "직급 추가");
         put("PUT", "/api/positions/{id}", "직급 이름 바꾸기");
