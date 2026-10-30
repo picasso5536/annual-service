@@ -36,7 +36,7 @@
   body {
     margin: 0; padding: 0; color: var(--fg); background: var(--bg);
     font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
-    font-size: 16px; line-height: 1.8; letter-spacing: -0.005em; word-break: keep-all; overflow-wrap: anywhere;
+    font-size: 16px; line-height: 1.8; letter-spacing: -0.005em; word-break: keep-all; overflow-wrap: break-word;
   }
   a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -86,11 +86,14 @@
   tr:last-child td { border-bottom: 0; }
   tr:nth-child(even) td { background: var(--zebra); }
   td:first-child { font-weight: 500; }
+  td ul, td ol { margin: 0.2em 0 0; padding-left: 1.1em; }
+  td li { margin: 0.15em 0; }
+  td li::marker { color: var(--muted); }
   .meta td:first-child { font-weight: 700; }
 
   /* ---------- 코드 ---------- */
   code, pre, kbd { font-family: Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", "Courier New", "Malgun Gothic", monospace; }
-  code { background: var(--code-bg); color: var(--code-fg); padding: 2px 6px; border-radius: 4px; font-size: 0.88em; }
+  code { background: var(--code-bg); color: var(--code-fg); padding: 2px 6px; border-radius: 4px; font-size: 0.88em; overflow-wrap: normal; word-break: keep-all; }
   th code, td code { font-size: 0.9em; }
   pre { background: var(--pre-bg); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 14px 18px; margin: 12px 0 20px; overflow-x: auto; font-size: 0.9rem; line-height: 1.7; }
   pre code { background: none; color: var(--fg); padding: 0; font-size: inherit; }
@@ -365,11 +368,11 @@
 <table>
   <tr><th>경로</th><th>내용</th></tr>
   <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용), <code>Dockerfile.source</code>(서버에서 소스 빌드 대안), <code>proguard-rules.pro</code></td></tr>
-  <tr><td><code>backend/src/main/java/com/company/leave/</code></td><td>도메인별 패키지: <code>auth</code>(로그인·세션·비밀번호 재설정), <code>security</code>(필터·주체), <code>config</code>(보안 설정·초기 데이터), <code>employee</code>, <code>department</code>, <code>team</code>, <code>leave</code>(핵심 휴가 로직, <code>accrual</code> 부여 계산), <code>award</code>(포상), <code>policy</code>(정책·규칙·금지기간), <code>position</code>, <code>calendar</code>(일정·공휴일), <code>dashboard</code>, <code>report</code>(엑셀), <code>notification</code>, <code>mail</code>, <code>realtime</code>(SSE), <code>audit</code>, <code>batch</code>(예약 작업), <code>backup</code>(백업·복원·점검 모드), <code>license</code>, <code>common</code>(응답 형식·예외·검색·요청 유틸)</td></tr>
+  <tr><td><code>backend/src/main/java/com/company/leave/</code></td><td>도메인별 패키지. 아래 "백엔드 패키지" 표 참조</td></tr>
   <tr><td><code>backend/src/main/resources/</code></td><td><code>application.yml</code>(공통, 기본 프로필 prod), <code>application-local.yml</code>, <code>application-prod.yml</code>, <code>db/migration/V*.sql</code></td></tr>
   <tr><td><code>backend/src/test/java/</code></td><td>단위·권한·통합 테스트 171개 파일</td></tr>
   <tr><td><code>frontend/</code></td><td>Vite 프로젝트. <code>Dockerfile</code>(Caddy 전용 이미지), <code>Caddyfile</code>, <code>vite.config.ts</code></td></tr>
-  <tr><td><code>frontend/src/</code></td><td><code>api/</code>(도메인별 axios 호출), <code>features/</code>(화면), <code>components/</code>(공용 UI), <code>layouts/</code>(사이드바·헤더), <code>lib/</code>(훅·포맷), <code>store/</code>(zustand), <code>routes/</code>, <code>types/</code>(DTO 타입)</td></tr>
+  <tr><td><code>frontend/src/</code></td><td>프런트엔드 소스. 아래 "프런트엔드 폴더" 표 참조</td></tr>
   <tr><td><code>docker-compose.yml</code></td><td>로컬 개발용 DB(및 선택 백엔드) 구성</td></tr>
   <tr><td><code>docker-compose.prod.yml</code></td><td>운영 배포 구성(web, backend, postgres, Docker secrets)</td></tr>
   <tr><td><code>install.sh</code>, <code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td><td>리눅스 서버 설치 및 시크릿 암·복호화 스크립트</td></tr>
@@ -377,6 +380,45 @@
   <tr><td><code>testenv/</code></td><td>운영과 같은 구성의 기능 테스트 환경(HTTP 8088, mailpit 8025, DB 15432)</td></tr>
   <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서(본 문서 작성 시 참조하지 않음)</td></tr>
   <tr><td><code>_notUse/</code></td><td>사용하지 않는 과거 자료</td></tr>
+</table>
+
+<h4>백엔드 패키지(<code>backend/src/main/java/com/company/leave/</code>)</h4>
+<table>
+  <tr><th>패키지</th><th>역할</th><th>주요 메서드</th></tr>
+  <tr><td><code>auth</code></td><td>로그인·세션·비밀번호 재설정</td><td><code>AuthService</code> login · logout · idleLogout · me<br><code>LoginAttemptService</code> tryAcquire · loginSucceeded · isBlocked · lockRemaining<br><code>PasswordResetService</code> requestReset · check · confirm · revokeUnused<br><code>SessionTerminator</code> terminateAll · terminateAllExcept · renewCurrentAndTerminateOthers<br><code>PasswordPolicy</code> check</td></tr>
+  <tr><td><code>security</code></td><td>서블릿 필터·인증 주체(<code>UserPrincipal</code>)</td><td><code>SecurityUtils</code> currentEmployeeId · currentPrincipal<br><code>UserPrincipal</code> from · getAuthorities<br><code>CustomUserDetailsService</code> loadUserByUsername · loadById</td></tr>
+  <tr><td><code>config</code></td><td>보안 설정·초기 데이터</td><td><code>SecurityConfig</code> filterChain · passwordEncoder · corsConfigurationSource · csrfTokenRepository</td></tr>
+  <tr><td><code>employee</code></td><td>직원·역할 매핑·팀장 동기화</td><td><code>EmployeeService</code> create · update · resign · reactivate · assignDepartmentLead · search · changeMyPassword · updateMyProfile · sendPasswordResetMail<br><code>DepartmentLeadSync</code> assign · vacateAll<br><code>LeadScope</code> of · covers · filter<br><code>Employee</code> getRole · hasRole · holds · isTeamLead · belongsToAny · getMemberDepartments · getLedDepartments · resign · reactivate</td></tr>
+  <tr><td><code>department</code></td><td>부서 트리</td><td><code>DepartmentService</code> create · update · move · delete · getTree · getFlat</td></tr>
+  <tr><td><code>team</code></td><td>팀 자동 승인 설정</td><td><code>TeamService</code> settings · save · members · colleagues</td></tr>
+  <tr><td><code>leave</code></td><td>휴가 신청·결재·잔여(핵심). 하위 <code>accrual</code> 은 부여 계산</td><td><code>LeaveRequestService</code> create · createMany · register · registerMany · eligibility · eligibilityMany · plan · approve · reject · cancel · approveCancellation · rejectCancellation · approvalRoute · autoApprovePending · autoApproveOwnWaiting · waitingFor · planBlackouts · applyBlackouts · search · myRequests · pendingForApprover<br><code>LeaveGrantService</code> grantAll · grantForEmployee · grantCurrentPeriod · grantCurrentPeriods<br><code>LeaveBalanceService</code> getOrCreate · getResponse · listResponses · balancesAsOf · remainingWithoutCreating · settledExpired · currentYear<br><code>LeaveCharges</code> charge · restore<br><code>LeaveBalance</code> remaining · usable · addUsed · restoreUsed · addAwarded · revokeAwarded · expireRemaining · setGranted · setCarriedOver<br><code>LeaveRequest</code> approve · reject · cancel · requestCancel · forceCancel · autoApprove · autoApproveCancel · autoCancel · assignPeriods · adjustDays<br><code>LeaveTimes</code> hourly · halfDay · overlaps · label<br><code>ConsecutiveUse</code> add · addAll · around<br><code>LeaveTypeService</code> list · create · update · specialRulesOf<br><code>LeavePromotionService</code> targets · send · autoPreview · autoSend<br><code>HolidayImpactService</code> applyNewHolidays<br><code>OwnApprovalStartup</code> run<br><code>LeaveMessenger</code> submitted · approved · rejected · cancelRequested · cancelApproved · cancelRejected · forceCancelled · registered · autoApproved · expiredPending · blackoutRejected<br><code>accrual.LeaveAccrualCalculator</code> annualEntitlement · completedYears · anniversary · currentFiscalStart<br><code>accrual.LeavePeriodCalculator</code> period · currentYear · yearOf · entitlement · firstYear · nextPeriodDeduction · nextPeriodWorkdays · serviceAward<br><code>accrual.WorkdayCalculator</code> countWorkdays · countCalendarDays · computeLeaveDays · deductionFor · hoursOf · isWorkday</td></tr>
+  <tr><td><code>award</code></td><td>일반 포상휴가</td><td><code>AwardService</code> apply · withdraw · approve · reject · grant · revoke · list · mine · createItem · updateItem · deleteItem · updateSettings</td></tr>
+  <tr><td><code>policy</code></td><td>연차 정책·경조사 규칙·금지 기간</td><td><code>PolicyService</code> get · update · updateAutomation · getActivePolicy · parseRunTime<br><code>PolicyRulesService</code> createBlackout · createBlackouts · updateBlackout · deleteBlackout · blackoutImpact · blackoutsImpact · createSpecial · updateSpecial · deleteSpecial · createAward · updateAward · deleteAward</td></tr>
+  <tr><td><code>position</code></td><td>직급</td><td><code>PositionService</code> list · create · rename · reorder · delete</td></tr>
+  <tr><td><code>calendar</code></td><td>일정·공휴일</td><td><code>CalendarService</code> getEvents · getDay · getDetail · create · createMany · update · delete<br><code>holiday.HolidaySyncService</code> sync · syncCurrentAndNextYear · syncManually · isConfigured</td></tr>
+  <tr><td><code>dashboard</code></td><td>대시보드 집계</td><td><code>DashboardService</code> personal · admin · employeeUsage</td></tr>
+  <tr><td><code>report</code></td><td>연차현황표 엑셀</td><td><code>LeaveReportService</code> exportUsage</td></tr>
+  <tr><td><code>notification</code></td><td>앱 내 알림</td><td><code>NotificationService</code> notify · list · unreadCount · markAllRead</td></tr>
+  <tr><td><code>mail</code></td><td>메일 발송</td><td><code>LeaveMailService</code> onLeaveMail · onLeaveCcMail<br><code>AccountMailService</code> onAccountCreated · onPasswordReset<br><code>AnnouncementMailService</code> onAnnouncement</td></tr>
+  <tr><td><code>realtime</code></td><td>SSE 실시간 신호</td><td><code>RealtimeHub</code> connect · broadcast · sendTo · signOut · signOutSession · connectionCount</td></tr>
+  <tr><td><code>audit</code></td><td>이벤트 로그</td><td><code>AuditService</code> record · search</td></tr>
+  <tr><td><code>batch</code></td><td>예약 작업</td><td><code>LeaveAccrualScheduler</code> dailyRecompute · reschedule · onGrantRunTimeChanged · afterRestore<br><code>HolidaySyncScheduler</code> dailySync<br><code>JobRunRecorder</code> run · skipped · lastRuns · onStartup<br><code>AutomationService</code> overview · updatePromotion · previewPromotion · grantRunTimeWarnings</td></tr>
+  <tr><td><code>backup</code></td><td>백업·복원·점검 모드</td><td><code>BackupService</code> backup · delete · cleanupAuto · overview · resolveImport<br><code>RestoreService</code> check · restore<br><code>MaintenanceMode</code> begin · end · isActive · runDataJob · tryStartJob · runAfterEnd</td></tr>
+  <tr><td><code>license</code></td><td>라이선스 검증</td><td><code>LicenseService</code> status · valid · checkUserQuota</td></tr>
+  <tr><td><code>common</code></td><td>응답 형식·예외·검색·요청 유틸</td><td><code>RequestPaths</code> of<br><code>PageRequests</code> of<br><code>RequestBodyLimitFilter</code> isTooLarge<br><code>GlobalExceptionHandler</code> -<br><code>ApiResponse</code> ok · error</td></tr>
+</table>
+
+<h4>프런트엔드 폴더(<code>frontend/src/</code>)</h4>
+<table>
+  <tr><th>폴더</th><th>내용</th></tr>
+  <tr><td><code>api/</code></td><td>도메인별 axios 호출</td></tr>
+  <tr><td><code>features/</code></td><td>화면(도메인별 페이지·대화상자)</td></tr>
+  <tr><td><code>components/</code></td><td>공용 UI</td></tr>
+  <tr><td><code>layouts/</code></td><td>사이드바·헤더</td></tr>
+  <tr><td><code>lib/</code></td><td>훅·포맷 유틸</td></tr>
+  <tr><td><code>store/</code></td><td>zustand 상태</td></tr>
+  <tr><td><code>routes/</code></td><td>라우트 보호</td></tr>
+  <tr><td><code>types/</code></td><td>DTO 타입</td></tr>
 </table>
 
 <h3 id="s1-4">1.4 운영 구성</h3>
@@ -556,7 +598,12 @@ AL_KEY_FILE=/경로/master.key bash secrets-encrypt.sh   # 키 위치 변경</co
   <tr><td><code>APP_ORIGIN</code></td><td>backend</td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td>없음(필수)</td></tr>
   <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>backend</td><td>서명된 라이선스 키와 설치처 호스트. 없으면 라이선스 상태 API 외 모든 API 가 403</td><td>없음(필수)</td></tr>
   <tr><td><code>SESSION_COOKIE_SECURE</code></td><td>backend</td><td>세션 쿠키 Secure 속성. HTTP 로 운영할 때만 <code>false</code></td><td><code>true</code></td></tr>
-  <tr><td><code>MAIL_HOST</code>, <code>MAIL_PORT</code>, <code>MAIL_USERNAME</code>, <code>MAIL_AUTH</code>, <code>MAIL_STARTTLS</code>, <code>MAIL_FROM</code></td><td>backend</td><td>회사 SMTP 설정. 비밀번호는 시크릿 파일</td><td><code>localhost</code>, <code>587</code>, 빈 값, <code>true</code>, <code>true</code>, <code>no-reply@annual-leave.local</code></td></tr>
+  <tr><td><code>MAIL_HOST</code></td><td>backend</td><td>SMTP 서버 주소</td><td><code>localhost</code></td></tr>
+  <tr><td><code>MAIL_PORT</code></td><td>backend</td><td>SMTP 포트</td><td><code>587</code></td></tr>
+  <tr><td><code>MAIL_USERNAME</code></td><td>backend</td><td>SMTP 계정. 비밀번호는 시크릿 파일</td><td>빈 값</td></tr>
+  <tr><td><code>MAIL_AUTH</code></td><td>backend</td><td>SMTP 인증 사용 여부</td><td><code>true</code></td></tr>
+  <tr><td><code>MAIL_STARTTLS</code></td><td>backend</td><td>STARTTLS 사용 여부</td><td><code>true</code></td></tr>
+  <tr><td><code>MAIL_FROM</code></td><td>backend</td><td>보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code></td></tr>
   <tr><td><code>BACKUP_DIR</code></td><td>backend 볼륨</td><td>호스트의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code></td></tr>
 </table>
 <p class="small">compose 가 읽지 않는 <code>SESSION_TIMEOUT</code> 등 백엔드 변수를 바꾸려면 <code>docker-compose.prod.yml</code> 의 backend <code>environment</code> 에 항목을 추가해야 한다. 전체 변수 목록은 4장을 참조한다.</p>
@@ -585,11 +632,11 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <h3 id="s3-8">3.8 상태 확인 지점</h3>
 <table>
   <tr><th>경로</th><th>인증</th><th>내용</th></tr>
-  <tr><td><code>GET /actuator/health</code></td><td>공개</td><td>DB 연결을 포함한 상태. 메일 상태는 제외(<code>management.health.mail.enabled: false</code>)</td></tr>
-  <tr><td><code>GET /actuator/info</code></td><td>공개(비 API 경로라 permitAll)</td><td>Boot info 엔드포인트</td></tr>
-  <tr><td><code>GET /api/license</code></td><td>공개</td><td>라이선스 유효 여부, 사유, 피허가자</td></tr>
-  <tr><td><code>GET /api/backups/status</code></td><td>공개(필터가 직접 응답)</td><td><code>{"maintenance": true|false}</code>, 복원 진행 여부</td></tr>
-  <tr><td><code>GET /api/auth/csrf</code></td><td>공개</td><td>200 이면 애플리케이션 기동 완료. testenv 의 setup 스크립트가 기동 대기에 사용</td></tr>
+  <tr><td><code>GET&nbsp;/actuator/health</code></td><td>공개</td><td>DB 연결을 포함한 상태. 메일 상태는 제외(<code>management.health.mail.enabled: false</code>)</td></tr>
+  <tr><td><code>GET&nbsp;/actuator/info</code></td><td>공개(비 API 경로라 permitAll)</td><td>Boot info 엔드포인트</td></tr>
+  <tr><td><code>GET&nbsp;/api/license</code></td><td>공개</td><td>라이선스 유효 여부, 사유, 피허가자</td></tr>
+  <tr><td><code>GET&nbsp;/api/backups/status</code></td><td>공개(필터가 직접 응답)</td><td><code>{"maintenance": true|false}</code>, 복원 진행 여부</td></tr>
+  <tr><td><code>GET&nbsp;/api/auth/csrf</code></td><td>공개</td><td>200 이면 애플리케이션 기동 완료. testenv 의 setup 스크립트가 기동 대기에 사용</td></tr>
 </table>
 
 <!-- ===================================================== -->
@@ -663,25 +710,55 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <h3 id="s5-2">5.2 주요 테이블</h3>
 <table>
   <tr><th>테이블</th><th>용도와 주요 컬럼</th><th>관련 마이그레이션</th></tr>
-  <tr><td><code>departments</code></td><td>부서 트리. <code>parent_id</code>(자기 참조, RESTRICT), <code>sort_order</code>, 자동 승인 스위치 <code>auto_approve_requests</code>, <code>auto_approve_cancellations</code></td><td>V1, V17, V20(<code>lead_id</code> 삭제)</td></tr>
-  <tr><td><code>employees</code></td><td>직원. <code>email</code>(로그인 ID, UNIQUE), <code>password_hash</code>(BCrypt), <code>department_id</code>(주 소속), <code>position_id</code>, <code>hire_date</code>, <code>status</code>(ACTIVE/ON_LEAVE/RESIGNED), <code>resigned_date</code>, <code>system_account</code>, <code>password_change_required</code>, <code>self_auto_approve_*</code></td><td>V1, V17, V20(<code>role</code> 삭제), V32(<code>position</code> 문자열 삭제)</td></tr>
+  <tr><td><code>departments</code></td><td>부서 트리<ul>
+    <li><code>parent_id</code> 상위 부서(자기 참조, RESTRICT)</li>
+    <li><code>sort_order</code> 표시 순서</li>
+    <li><code>auto_approve_requests</code>, <code>auto_approve_cancellations</code> 자동 승인 스위치</li></ul></td><td>V1, V17, V20(<code>lead_id</code> 삭제)</td></tr>
+  <tr><td><code>employees</code></td><td>직원<ul>
+    <li><code>email</code> 로그인 ID(UNIQUE)</li>
+    <li><code>password_hash</code> BCrypt 해시</li>
+    <li><code>department_id</code> 주 소속, <code>position_id</code> 직급</li>
+    <li><code>hire_date</code>, <code>status</code>(ACTIVE/ON_LEAVE/RESIGNED), <code>resigned_date</code></li>
+    <li><code>system_account</code> 시스템 계정 여부</li>
+    <li><code>password_change_required</code> 비밀번호 변경 요구</li>
+    <li><code>self_auto_approve_*</code> 본인 결재 자동 승인 스위치</li></ul></td><td>V1, V17, V20(<code>role</code> 삭제), V32(<code>position</code> 문자열 삭제)</td></tr>
   <tr><td><code>employee_department_roles</code></td><td>역할 매핑. <code>employee_id</code>, <code>department_id</code>, <code>role</code>(SYSTEM_ADMIN/HR_ADMIN/TEAM_LEAD). 행이 없으면 EMPLOYEE. 부서당 팀장 1명을 EXCLUDE 제약(<code>ex_one_team_lead_per_department</code>, DEFERRABLE)으로 보장</td><td>V20</td></tr>
   <tr><td><code>positions</code></td><td>직급 목록(<code>name</code> UNIQUE, <code>sort_order</code>)</td><td>V32</td></tr>
   <tr><td><code>employee_mail_cc</code></td><td>개인별 휴가 메일 참조 대상(복합 PK, 자기 자신 금지 CHECK)</td><td>V16</td></tr>
   <tr><td><code>password_reset_tokens</code></td><td><code>token_hash</code> CHAR(64) UNIQUE(SHA-256), <code>expires_at</code>, <code>used_at</code></td><td>V1</td></tr>
   <tr><td><code>spring_session</code>, <code>spring_session_attributes</code></td><td>로그인 세션(Spring Session JDBC). 백업 시 데이터는 제외</td><td>V1</td></tr>
-  <tr><td><code>leave_policy</code></td><td>연차 정책 단일 행(<code>active = TRUE</code> 부분 유니크 인덱스). 8.2 절 필드. 매핑되지 않은 과거 컬럼 <code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code> 가 남아 있음</td><td>V1, V8, V14, V17~V19, V21, V25, V26</td></tr>
-  <tr><td><code>leave_types</code></td><td>휴가 종류. <code>code</code> UNIQUE, <code>deduct_days</code> NUMERIC(5,3), <code>paid</code>, <code>portion</code>(FULL/HALF/HOURLY), <code>annual_deduction_mode</code>(DEDUCT/EXHAUST_FIRST/NONE), <code>hidden_from_coworkers</code>, <code>color_hex</code>, <code>active</code></td><td>V1, V2, V5, V15, V29</td></tr>
+  <tr><td><code>leave_policy</code></td><td>연차 정책<ul>
+    <li>단일 행(<code>active = TRUE</code> 부분 유니크 인덱스)</li>
+    <li>필드는 8.2 절</li>
+    <li>매핑되지 않은 과거 컬럼: <code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code></li></ul></td><td>V1, V8, V14, V17~V19, V21, V25, V26</td></tr>
+  <tr><td><code>leave_types</code></td><td>휴가 종류<ul>
+    <li><code>code</code> UNIQUE</li>
+    <li><code>deduct_days</code> NUMERIC(5,3)</li>
+    <li><code>portion</code> FULL/HALF/HOURLY</li>
+    <li><code>annual_deduction_mode</code> DEDUCT/EXHAUST_FIRST/NONE</li>
+    <li><code>paid</code>, <code>hidden_from_coworkers</code>, <code>color_hex</code>, <code>active</code></li></ul></td><td>V1, V2, V5, V15, V29</td></tr>
   <tr><td><code>special_leave_rules</code></td><td>경조사 등 규칙. <code>days</code>, <code>leave_type_code</code>, <code>annual_limit</code>(≥1, NULL 허용), <code>day_basis</code>(WORKDAYS/CALENDAR_DAYS)</td><td>V1, V7, V12, V22</td></tr>
   <tr><td><code>service_award_rules</code></td><td>근속 포상. <code>years</code> UNIQUE, <code>bonus_days</code></td><td>V1</td></tr>
   <tr><td><code>blackout_periods</code></td><td>연차 사용 금지 기간(<code>start_date</code>, <code>end_date</code>, <code>name</code>)</td><td>V1</td></tr>
-  <tr><td><code>leave_balances</code></td><td>직원·기간별 잔여. <code>employee_id + year</code> UNIQUE, <code>granted</code>, <code>awarded</code>, <code>award_used</code>, <code>used</code>, <code>carried_over</code>, <code>expired</code>, <code>version</code>(낙관적 잠금). 금액 컬럼은 NUMERIC(6,3)</td><td>V1, V25, V31</td></tr>
-  <tr><td><code>leave_requests</code></td><td>휴가 신청. 날짜, <code>days</code>, <code>applied_year</code>, <code>status</code>, <code>half_day_part</code>, <code>start_time</code>/<code>end_time</code>, <code>deducted_days</code>, <code>next_period_deducted_days</code>, <code>forfeited_days</code>, 경조사 규칙 스냅샷(<code>special_rule_*</code>), <code>auto_approved</code>, <code>batch_root_id</code>, <code>version</code></td><td>V1, V4, V17, V21~V23</td></tr>
+  <tr><td><code>leave_balances</code></td><td>직원·기간별 잔여<ul>
+    <li><code>employee_id + year</code> UNIQUE</li>
+    <li><code>granted</code>, <code>awarded</code>, <code>award_used</code>, <code>used</code>, <code>carried_over</code>, <code>expired</code> NUMERIC(6,3)</li>
+    <li><code>version</code> 낙관적 잠금</li></ul></td><td>V1, V25, V31</td></tr>
+  <tr><td><code>leave_requests</code></td><td>휴가 신청<ul>
+    <li>날짜, <code>days</code>, <code>applied_year</code>, <code>status</code></li>
+    <li><code>half_day_part</code>, <code>start_time</code>/<code>end_time</code> 반차·시간차</li>
+    <li><code>deducted_days</code>, <code>next_period_deducted_days</code>, <code>forfeited_days</code> 차감 내역</li>
+    <li><code>special_rule_*</code> 경조사 규칙 스냅샷</li>
+    <li><code>auto_approved</code>, <code>batch_root_id</code>, <code>version</code></li></ul></td><td>V1, V4, V17, V21~V23</td></tr>
   <tr><td><code>award_items</code>, <code>leave_awards</code></td><td>일반 포상 항목(일수 0.5~30 CHECK)과 포상 기록(<code>kind</code> REQUEST/GRANT, <code>status</code>, <code>applied_year</code>, 항목 스냅샷, <code>version</code>)</td><td>V25</td></tr>
   <tr><td><code>holidays</code></td><td>공휴일(<code>holiday_date</code> UNIQUE, <code>name</code> ≤60)</td><td>V1</td></tr>
   <tr><td><code>calendar_events</code>, <code>calendar_event_attendees</code></td><td>일정(<code>scope</code> COMPANY/DEPARTMENT/PERSONAL, <code>source</code> LEAVE_REQUEST/ADMIN_EVENT, <code>content</code> ≤5000, 시간)과 참석 대상(부서 또는 직원 중 하나)</td><td>V1, V24, V27, V28, V30</td></tr>
   <tr><td><code>notifications</code></td><td>앱 내 알림(<code>type</code>, <code>title</code>, <code>message</code>, <code>link</code>, <code>is_read</code>)</td><td>V1</td></tr>
-  <tr><td><code>audit_logs</code></td><td>이벤트 로그(<code>actor_id</code>, <code>actor_name</code>, <code>action</code>, <code>entity_type</code>, <code>entity_id</code>, <code>detail</code> ≤1000, <code>success</code>). 보존 기간 정리 로직은 없다.</td><td>V1</td></tr>
+  <tr><td><code>audit_logs</code></td><td>이벤트 로그<ul>
+    <li><code>actor_id</code>, <code>actor_name</code> 행위자</li>
+    <li><code>action</code>, <code>entity_type</code>, <code>entity_id</code> 동작과 대상</li>
+    <li><code>detail</code> ≤1000, <code>success</code></li>
+    <li>보존 기간 정리 로직 없음</li></ul></td><td>V1</td></tr>
   <tr><td><code>promotion_notices</code></td><td>연차 사용 촉진 발송 기록(<code>auto_months</code> 로 자동 발송 단계 기록)</td><td>V1</td></tr>
   <tr><td><code>scheduled_job_runs</code></td><td>예약 작업 마지막 실행(<code>job</code> PK, <code>success</code> TRUE/FALSE/NULL=건너뜀, <code>message</code> ≤500)</td><td>V1</td></tr>
   <tr><td><code>backup_settings</code></td><td>자동 백업 설정 단일 행(id=1). <code>enabled</code>, <code>cron</code>(기본 <code>0 0 2 * * *</code>), <code>keep_months</code>(1~24, 기본 6)</td><td>V9, V10, V13</td></tr>
@@ -710,8 +787,8 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <h4>로그아웃</h4>
 <table>
   <tr><th>엔드포인트</th><th>동작</th></tr>
-  <tr><td><code>POST /api/auth/logout</code></td><td>해당 사용자의 모든 기기 세션을 삭제(<code>SessionTerminator.terminateAll</code>)하고 SSE 로 다른 탭에 <code>signed-out</code> 을 보낸다. 감사 "로그아웃(모든 기기)".</td></tr>
-  <tr><td><code>POST /api/auth/idle-logout</code></td><td>현재 브라우저 세션만 종료. 화면이 <code>idleTimeoutSeconds</code>(기본 600초) 동안 사람의 입력(클릭·키보드·휠·터치·스크롤)이 없을 때 호출한다. 감사 "자동 로그아웃(N분 동안 사용 없음)".</td></tr>
+  <tr><td><code>POST&nbsp;/api/auth/logout</code></td><td>해당 사용자의 모든 기기 세션을 삭제(<code>SessionTerminator.terminateAll</code>)하고 SSE 로 다른 탭에 <code>signed-out</code> 을 보낸다. 감사 "로그아웃(모든 기기)".</td></tr>
+  <tr><td><code>POST&nbsp;/api/auth/idle-logout</code></td><td>현재 브라우저 세션만 종료. 화면이 <code>idleTimeoutSeconds</code>(기본 600초) 동안 사람의 입력(클릭·키보드·휠·터치·스크롤)이 없을 때 호출한다. 감사 "자동 로그아웃(N분 동안 사용 없음)".</td></tr>
 </table>
 <p>세션은 비밀번호 변경(다른 세션 종료 + 현재 세션 ID 교체), 비밀번호 재설정 완료(전체 종료), 퇴사 처리(전체 종료), 복원 완료(전체 삭제) 시에도 종료된다. 동시 로그인 수 제한은 없다. "로그인 상태 유지" 기능은 없으며 로그인 화면은 ID 만 <code>localStorage</code> 에 기억한다.</p>
 
@@ -778,7 +855,11 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>CORS</td><td>허용 출처 <code>app.cors.allowed-origins</code>, 메서드 GET/POST/PUT/PATCH/DELETE/OPTIONS, <code>allowCredentials=false</code>(동일 출처 전제), 노출 헤더 <code>Content-Disposition</code>, maxAge 3600</td></tr>
   <tr><td>CSP</td><td><code>default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'</code></td></tr>
   <tr><td>기타 헤더</td><td>Spring 기본(X-Frame-Options DENY, X-Content-Type-Options nosniff, HTTPS 시 HSTS) + <code>Referrer-Policy: strict-origin-when-cross-origin</code>, <code>Permissions-Policy: geolocation=(), microphone=(), camera=()</code></td></tr>
-  <tr><td>공개 경로</td><td><code>/api/auth/login</code>, <code>/api/auth/csrf</code>, <code>/api/auth/password-reset/**</code>, <code>/api/license</code>, Swagger 경로, <code>/actuator/health</code>. 그 외 <code>/api/**</code> 는 인증 필요, 비 API 경로(SPA 정적 파일)는 허용</td></tr>
+  <tr><td>공개 경로</td><td><ul>
+    <li><code>/api/auth/login</code>, <code>/api/auth/csrf</code>, <code>/api/auth/password-reset/**</code></li>
+    <li><code>/api/license</code></li>
+    <li>Swagger 경로, <code>/actuator/health</code></li>
+    <li>그 외 <code>/api/**</code> 는 인증 필요. 비 API 경로(SPA 정적 파일)는 허용</li></ul></td></tr>
 </table>
 
 <h3 id="s6-7">6.7 서블릿 필터</h3>
@@ -1226,72 +1307,72 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h3 id="s9-2">9.2 인증 <code>/api/auth</code>(<code>auth/AuthController</code>)</h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th><th>요청 / 응답</th></tr>
-  <tr><td>POST /api/auth/login</td><td>공개</td><td>로그인. 세션 쿠키 발급. 이후 CSRF 재발급 필요</td><td><code>LoginRequest{email, password}</code> / <code>MeResponse</code></td></tr>
-  <tr><td>POST /api/auth/logout</td><td>인증</td><td>모든 기기 세션 종료</td><td>- / -</td></tr>
-  <tr><td>POST /api/auth/idle-logout</td><td>인증</td><td>현재 브라우저 세션만 종료</td><td>- / -</td></tr>
-  <tr><td>GET /api/auth/csrf</td><td>공개</td><td>XSRF-TOKEN 쿠키 발급</td><td>- / -</td></tr>
-  <tr><td>GET /api/auth/me</td><td>인증</td><td>내 정보</td><td>- / <code>MeResponse{id, email, name, position, phone, departmentId, departmentName, departmentIds, hireDate, role, roles, passwordChangeRequired, systemAccount, idleTimeoutSeconds}</code></td></tr>
-  <tr><td>POST /api/auth/password-reset/request</td><td>공개</td><td>재설정 메일 요청(항상 같은 응답)</td><td><code>{email}</code> / -</td></tr>
-  <tr><td>POST /api/auth/password-reset/check</td><td>공개</td><td>토큰 유효 확인</td><td><code>{token}</code> / -</td></tr>
-  <tr><td>POST /api/auth/password-reset/confirm</td><td>공개</td><td>새 비밀번호 설정, 전체 세션 종료</td><td><code>{token, newPassword}</code> / -</td></tr>
+  <tr><td>POST&nbsp;/api/auth/login</td><td>공개</td><td>로그인. 세션 쿠키 발급. 이후 CSRF 재발급 필요</td><td><code>LoginRequest{email, password}</code> / <code>MeResponse</code></td></tr>
+  <tr><td>POST&nbsp;/api/auth/logout</td><td>인증</td><td>모든 기기 세션 종료</td><td>- / -</td></tr>
+  <tr><td>POST&nbsp;/api/auth/idle-logout</td><td>인증</td><td>현재 브라우저 세션만 종료</td><td>- / -</td></tr>
+  <tr><td>GET&nbsp;/api/auth/csrf</td><td>공개</td><td>XSRF-TOKEN 쿠키 발급</td><td>- / -</td></tr>
+  <tr><td>GET&nbsp;/api/auth/me</td><td>인증</td><td>내 정보</td><td>- / <code>MeResponse{id, email, name, position, phone, departmentId, departmentName, departmentIds, hireDate, role, roles, passwordChangeRequired, systemAccount, idleTimeoutSeconds}</code></td></tr>
+  <tr><td>POST&nbsp;/api/auth/password-reset/request</td><td>공개</td><td>재설정 메일 요청(항상 같은 응답)</td><td><code>{email}</code> / -</td></tr>
+  <tr><td>POST&nbsp;/api/auth/password-reset/check</td><td>공개</td><td>토큰 유효 확인</td><td><code>{token}</code> / -</td></tr>
+  <tr><td>POST&nbsp;/api/auth/password-reset/confirm</td><td>공개</td><td>새 비밀번호 설정, 전체 세션 종료</td><td><code>{token, newPassword}</code> / -</td></tr>
 </table>
 
 <h3 id="s9-3">9.3 직원 <code>/api/employees</code>(<code>employee/EmployeeController</code>, <code>employee/mailcc/MailCcController</code>)</h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th><th>요청 / 응답</th></tr>
-  <tr><td>GET /api/employees?keyword&amp;departmentIds&amp;status&amp;page&amp;size</td><td>LEAD+</td><td>직원 검색(팀장은 범위 내)</td><td>- / <code>PageResponse&lt;EmployeeResponse&gt;</code></td></tr>
-  <tr><td>GET /api/employees/{id}</td><td>LEAD+</td><td>직원 상세</td><td>- / <code>EmployeeResponse</code></td></tr>
-  <tr><td>POST /api/employees</td><td>HR</td><td>직원 생성. 임시 비밀번호 메일 발송, 현재 기간 연차 부여</td><td><code>Create{email, name, departmentIds(≤50), positionId, phone, hireDate, roles(≤4), replaceLeads}</code> / <code>EmployeeResponse</code></td></tr>
-  <tr><td>PUT /api/employees/{id}</td><td>HR</td><td>직원 수정(역할·맡을 부서 포함)</td><td><code>Update</code>(Create 와 같고 email 선택) / <code>EmployeeResponse</code></td></tr>
-  <tr><td>DELETE /api/employees/{id}?resignedDate</td><td>HR</td><td>퇴사 처리(행 삭제 아님). 세션 종료, 팀장 행 비움</td><td>- / -</td></tr>
-  <tr><td>PATCH /api/employees/{id}/reactivate</td><td>HR</td><td>복직</td><td>- / -</td></tr>
-  <tr><td>PATCH /api/employees/{id}/password</td><td>HR</td><td>비밀번호 재설정 메일 발송</td><td>- / -</td></tr>
-  <tr><td>PUT /api/employees/me/profile</td><td>인증</td><td>내 이름·전화 수정</td><td><code>{name, phone}</code> / <code>EmployeeResponse</code></td></tr>
-  <tr><td>PATCH /api/employees/me/password</td><td>인증</td><td>내 비밀번호 변경</td><td><code>{currentPassword, newPassword}</code> / -</td></tr>
-  <tr><td>GET /api/employees/export</td><td>HR</td><td>사용자 엑셀(<code>employees.xlsx</code>, 시스템 계정 제외)</td><td>- / xlsx</td></tr>
+  <tr><td>GET&nbsp;/api/employees<wbr>?keyword<wbr>&amp;departmentIds<wbr>&amp;status<wbr>&amp;page<wbr>&amp;size</td><td>LEAD+</td><td>직원 검색(팀장은 범위 내)</td><td>- / <code>PageResponse&lt;EmployeeResponse&gt;</code></td></tr>
+  <tr><td>GET&nbsp;/api/employees/{id}</td><td>LEAD+</td><td>직원 상세</td><td>- / <code>EmployeeResponse</code></td></tr>
+  <tr><td>POST&nbsp;/api/employees</td><td>HR</td><td>직원 생성. 임시 비밀번호 메일 발송, 현재 기간 연차 부여</td><td><code>Create{email, name, departmentIds(≤50), positionId, phone, hireDate, roles(≤4), replaceLeads}</code> / <code>EmployeeResponse</code></td></tr>
+  <tr><td>PUT&nbsp;/api/employees/{id}</td><td>HR</td><td>직원 수정(역할·맡을 부서 포함)</td><td><code>Update</code>(Create 와 같고 email 선택) / <code>EmployeeResponse</code></td></tr>
+  <tr><td>DELETE&nbsp;/api/employees/{id}<wbr>?resignedDate</td><td>HR</td><td>퇴사 처리(행 삭제 아님). 세션 종료, 팀장 행 비움</td><td>- / -</td></tr>
+  <tr><td>PATCH&nbsp;/api/employees/{id}/reactivate</td><td>HR</td><td>복직</td><td>- / -</td></tr>
+  <tr><td>PATCH&nbsp;/api/employees/{id}/password</td><td>HR</td><td>비밀번호 재설정 메일 발송</td><td>- / -</td></tr>
+  <tr><td>PUT&nbsp;/api/employees/me/profile</td><td>인증</td><td>내 이름·전화 수정</td><td><code>{name, phone}</code> / <code>EmployeeResponse</code></td></tr>
+  <tr><td>PATCH&nbsp;/api/employees/me/password</td><td>인증</td><td>내 비밀번호 변경</td><td><code>{currentPassword, newPassword}</code> / -</td></tr>
+  <tr><td>GET&nbsp;/api/employees/export</td><td>HR</td><td>사용자 엑셀(<code>employees.xlsx</code>, 시스템 계정 제외)</td><td>- / xlsx</td></tr>
   <tr><td>POST /api/employees/import (multipart <code>file</code>)</td><td>HR</td><td>엑셀 일괄 등록</td><td>파일 / <code>{created, errors[]}</code></td></tr>
-  <tr><td>GET /api/employees/me/mail-cc</td><td>인증</td><td>내 휴가 메일 참조 대상(빈 목록 = 재직자 전원)</td><td>- / <code>Person[]</code></td></tr>
-  <tr><td>PUT /api/employees/me/mail-cc</td><td>인증</td><td>참조 대상 저장(최대 200)</td><td><code>{ccEmployeeIds}</code> / <code>Person[]</code></td></tr>
-  <tr><td>GET /api/employees/me/mail-cc/candidates</td><td>인증</td><td>선택 가능한 직원</td><td>- / <code>Person[]</code></td></tr>
+  <tr><td>GET&nbsp;/api/employees/me/mail-cc</td><td>인증</td><td>내 휴가 메일 참조 대상(빈 목록 = 재직자 전원)</td><td>- / <code>Person[]</code></td></tr>
+  <tr><td>PUT&nbsp;/api/employees/me/mail-cc</td><td>인증</td><td>참조 대상 저장(최대 200)</td><td><code>{ccEmployeeIds}</code> / <code>Person[]</code></td></tr>
+  <tr><td>GET&nbsp;/api/employees/me/mail-cc/candidates</td><td>인증</td><td>선택 가능한 직원</td><td>- / <code>Person[]</code></td></tr>
 </table>
 <p><code>EmployeeResponse</code>: id, email, name, departmentId, departmentName("1팀, 2팀"), departmentIds, positionId, position, phone, hireDate, status(ACTIVE/ON_LEAVE/RESIGNED), role, roles, systemAccount.</p>
 
 <h3 id="s9-4">9.4 부서·팀 <code>/api/departments</code>, <code>/api/team</code></h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th><th>요청 / 응답</th></tr>
-  <tr><td>GET /api/departments?view=tree|flat</td><td>인증</td><td>부서 트리 또는 목록</td><td>- / <code>DepartmentResponse[]</code></td></tr>
-  <tr><td>POST /api/departments</td><td>HR</td><td>생성. 최상위가 있으면 parent 필수(<code>DEPARTMENT_PARENT_REQUIRED</code>)</td><td><code>Create</code> / <code>DepartmentResponse</code></td></tr>
-  <tr><td>PUT /api/departments/{id}</td><td>HR</td><td>수정(팀장은 받지 않음)</td><td><code>Update</code> / <code>DepartmentResponse</code></td></tr>
-  <tr><td>PUT /api/departments/{id}/lead</td><td>HR</td><td>팀장 지정·해제</td><td><code>{employeeId(null=공석), replaceLead}</code> / -</td></tr>
-  <tr><td>PATCH /api/departments/{id}/move</td><td>HR</td><td>상위 부서 이동. 트리 어드바이저리 잠금 후 순환 검사. 최상위로 이동 불가</td><td><code>{newParentId}</code> / <code>DepartmentResponse</code></td></tr>
-  <tr><td>DELETE /api/departments/{id}</td><td>HR</td><td>삭제. 하위 부서·구성원 있으면 409</td><td>- / -</td></tr>
-  <tr><td>GET /api/team/members</td><td>LEAD+</td><td>맡은 부서(하위 포함) 구성원</td><td>- / <code>Member[]</code></td></tr>
-  <tr><td>GET /api/team/colleagues</td><td>인증</td><td>같은 부서 동료와 오늘·이번 주 휴가</td><td>- / <code>Colleague[]</code></td></tr>
-  <tr><td>GET /api/team/settings</td><td>LEAD+</td><td>자동 승인 설정</td><td>- / <code>Settings{departments[], ownLeaveAutoApproved}</code></td></tr>
-  <tr><td>PUT /api/team/settings</td><td>LEAD+</td><td>자동 승인 저장. 켜면 대기 건 즉시 처리</td><td><code>{departments[{departmentId, requests, cancellations}]}</code> / <code>SaveResult</code></td></tr>
+  <tr><td>GET&nbsp;/api/departments<wbr>?view=tree|flat</td><td>인증</td><td>부서 트리 또는 목록</td><td>- / <code>DepartmentResponse[]</code></td></tr>
+  <tr><td>POST&nbsp;/api/departments</td><td>HR</td><td>생성. 최상위가 있으면 parent 필수(<code>DEPARTMENT_PARENT_REQUIRED</code>)</td><td><code>Create</code> / <code>DepartmentResponse</code></td></tr>
+  <tr><td>PUT&nbsp;/api/departments/{id}</td><td>HR</td><td>수정(팀장은 받지 않음)</td><td><code>Update</code> / <code>DepartmentResponse</code></td></tr>
+  <tr><td>PUT&nbsp;/api/departments/{id}/lead</td><td>HR</td><td>팀장 지정·해제</td><td><code>{employeeId(null=공석), replaceLead}</code> / -</td></tr>
+  <tr><td>PATCH&nbsp;/api/departments/{id}/move</td><td>HR</td><td>상위 부서 이동. 트리 어드바이저리 잠금 후 순환 검사. 최상위로 이동 불가</td><td><code>{newParentId}</code> / <code>DepartmentResponse</code></td></tr>
+  <tr><td>DELETE&nbsp;/api/departments/{id}</td><td>HR</td><td>삭제. 하위 부서·구성원 있으면 409</td><td>- / -</td></tr>
+  <tr><td>GET&nbsp;/api/team/members</td><td>LEAD+</td><td>맡은 부서(하위 포함) 구성원</td><td>- / <code>Member[]</code></td></tr>
+  <tr><td>GET&nbsp;/api/team/colleagues</td><td>인증</td><td>같은 부서 동료와 오늘·이번 주 휴가</td><td>- / <code>Colleague[]</code></td></tr>
+  <tr><td>GET&nbsp;/api/team/settings</td><td>LEAD+</td><td>자동 승인 설정</td><td>- / <code>Settings{departments[], ownLeaveAutoApproved}</code></td></tr>
+  <tr><td>PUT&nbsp;/api/team/settings</td><td>LEAD+</td><td>자동 승인 저장. 켜면 대기 건 즉시 처리</td><td><code>{departments[{departmentId, requests, cancellations}]}</code> / <code>SaveResult</code></td></tr>
 </table>
 
 <h3 id="s9-5">9.5 휴가 신청 <code>/api/leave-requests</code>(<code>leave/LeaveRequestController</code>)</h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th><th>요청 / 응답</th></tr>
-  <tr><td>POST /api/leave-requests</td><td>인증</td><td>휴가 신청</td><td><code>Create{leaveTypeId, startDate, endDate, reason(≤200), hours(1~3), specialRuleId, halfDayPart(AM|PM), startTime}</code> / <code>Response</code></td></tr>
-  <tr><td>POST /api/leave-requests/batch</td><td>인증</td><td>여러 구간 신청(전부 또는 전무)</td><td><code>CreateMany{leaveTypeId, spans[], reason, hours, specialRuleId, halfDayPart, startTime}</code> / <code>Response[]</code></td></tr>
-  <tr><td>GET /api/leave-requests/eligibility?leaveTypeId&amp;startDate&amp;endDate&amp;hours&amp;specialRuleId&amp;halfDayPart&amp;startTime</td><td>인증</td><td>신청 가능 여부 미리보기(저장 없음)</td><td>- / <code>Eligibility{allowed, reason, remainingDays, workdays, deduction, pendingDays, remainingAfter, periodStart, periodEnd, nextPeriodDeduction, timeRange}</code></td></tr>
-  <tr><td>GET /api/leave-requests/eligibility/batch?leaveTypeId&amp;spans=…</td><td>인증</td><td>여러 구간 미리보기</td><td>- / <code>ManyEligibility{allowed, reason, items[]}</code></td></tr>
-  <tr><td>GET /api/leave-requests/approval-route</td><td>인증</td><td>내 결재 경로(LEAD/HR/SELF)</td><td>- / <code>{approverKind, leadName}</code></td></tr>
-  <tr><td>POST /api/leave-requests/register</td><td>HR</td><td>다른 직원 휴가 직접 등록(승인 상태)</td><td><code>Register{employeeId, leaveTypeId, startDate, endDate, reason, hours, specialRuleId, halfDayPart, startTime, limitAcknowledged}</code> / <code>Response</code></td></tr>
-  <tr><td>POST /api/leave-requests/batch/register</td><td>HR</td><td>여러 구간 직접 등록</td><td><code>RegisterMany{employeeId, leaveTypeId, spans[], …}</code> / <code>Response[]</code></td></tr>
-  <tr><td>GET /api/leave-requests/me?page&amp;size&amp;includePast</td><td>인증</td><td>내 신청 목록</td><td>- / <code>PageResponse&lt;Response&gt;</code></td></tr>
-  <tr><td>GET /api/leave-requests?keyword&amp;statuses&amp;from&amp;to&amp;departmentIds&amp;page&amp;size</td><td>LEAD+</td><td>휴가 목록 검색(팀장은 범위 내)</td><td>- / <code>PageResponse&lt;Response&gt;</code></td></tr>
-  <tr><td>GET /api/leave-requests/pending</td><td>LEAD+</td><td>내가 결재할 대기·취소요청 건</td><td>- / <code>Response[]</code></td></tr>
-  <tr><td>POST /api/leave-requests/{id}/approve</td><td>LEAD+</td><td>승인</td><td>- / <code>Response</code></td></tr>
-  <tr><td>POST /api/leave-requests/{id}/reject</td><td>LEAD+</td><td>반려</td><td><code>{reason}</code> / <code>Response</code></td></tr>
-  <tr><td>POST /api/leave-requests/{id}/cancel</td><td>인증(서비스에서 판단)</td><td>취소·취소 요청·강제 취소(8.10 절)</td><td><code>{reason, force}</code>(선택) / <code>Response</code></td></tr>
-  <tr><td>POST /api/leave-requests/{id}/cancel/approve</td><td>LEAD+</td><td>취소 요청 승인</td><td>- / <code>Response</code></td></tr>
-  <tr><td>POST /api/leave-requests/{id}/cancel/reject</td><td>LEAD+</td><td>취소 요청 반려</td><td><code>{reason}</code> / <code>Response</code></td></tr>
-  <tr><td>GET /api/leave-requests/balances/me?year</td><td>인증</td><td>내 잔여(기본 현재 기간)</td><td>- / <code>LeaveBalanceResponse</code></td></tr>
-  <tr><td>GET /api/leave-requests/balances/me/history</td><td>인증</td><td>내 기간별 잔여 전체</td><td>- / <code>LeaveBalanceResponse[]</code></td></tr>
-  <tr><td>GET /api/leave-requests/balances/{employeeId}?year</td><td>LEAD+(범위 검사)</td><td>타인 잔여</td><td>- / <code>LeaveBalanceResponse</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests</td><td>인증</td><td>휴가 신청</td><td><code>Create{leaveTypeId, startDate, endDate, reason(≤200), hours(1~3), specialRuleId, halfDayPart(AM|PM), startTime}</code> / <code>Response</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/batch</td><td>인증</td><td>여러 구간 신청(전부 또는 전무)</td><td><code>CreateMany{leaveTypeId, spans[], reason, hours, specialRuleId, halfDayPart, startTime}</code> / <code>Response[]</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/eligibility<wbr>?leaveTypeId<wbr>&amp;startDate<wbr>&amp;endDate<wbr>&amp;hours<wbr>&amp;specialRuleId<wbr>&amp;halfDayPart<wbr>&amp;startTime</td><td>인증</td><td>신청 가능 여부 미리보기(저장 없음)</td><td>- / <code>Eligibility{allowed, reason, remainingDays, workdays, deduction, pendingDays, remainingAfter, periodStart, periodEnd, nextPeriodDeduction, timeRange}</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/eligibility/batch<wbr>?leaveTypeId<wbr>&amp;spans=…</td><td>인증</td><td>여러 구간 미리보기</td><td>- / <code>ManyEligibility{allowed, reason, items[]}</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/approval-route</td><td>인증</td><td>내 결재 경로(LEAD/HR/SELF)</td><td>- / <code>{approverKind, leadName}</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/register</td><td>HR</td><td>다른 직원 휴가 직접 등록(승인 상태)</td><td><code>Register{employeeId, leaveTypeId, startDate, endDate, reason, hours, specialRuleId, halfDayPart, startTime, limitAcknowledged}</code> / <code>Response</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/batch/register</td><td>HR</td><td>여러 구간 직접 등록</td><td><code>RegisterMany{employeeId, leaveTypeId, spans[], …}</code> / <code>Response[]</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/me<wbr>?page<wbr>&amp;size<wbr>&amp;includePast</td><td>인증</td><td>내 신청 목록</td><td>- / <code>PageResponse&lt;Response&gt;</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests<wbr>?keyword<wbr>&amp;statuses<wbr>&amp;from<wbr>&amp;to<wbr>&amp;departmentIds<wbr>&amp;page<wbr>&amp;size</td><td>LEAD+</td><td>휴가 목록 검색(팀장은 범위 내)</td><td>- / <code>PageResponse&lt;Response&gt;</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/pending</td><td>LEAD+</td><td>내가 결재할 대기·취소요청 건</td><td>- / <code>Response[]</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/{id}/approve</td><td>LEAD+</td><td>승인</td><td>- / <code>Response</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/{id}/reject</td><td>LEAD+</td><td>반려</td><td><code>{reason}</code> / <code>Response</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/{id}/cancel</td><td>인증(서비스에서 판단)</td><td>취소·취소 요청·강제 취소(8.10 절)</td><td><code>{reason, force}</code>(선택) / <code>Response</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/{id}/cancel/approve</td><td>LEAD+</td><td>취소 요청 승인</td><td>- / <code>Response</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave-requests/{id}/cancel/reject</td><td>LEAD+</td><td>취소 요청 반려</td><td><code>{reason}</code> / <code>Response</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/balances/me<wbr>?year</td><td>인증</td><td>내 잔여(기본 현재 기간)</td><td>- / <code>LeaveBalanceResponse</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/balances/me/history</td><td>인증</td><td>내 기간별 잔여 전체</td><td>- / <code>LeaveBalanceResponse[]</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-requests/balances/{employeeId}<wbr>?year</td><td>LEAD+(범위 검사)</td><td>타인 잔여</td><td>- / <code>LeaveBalanceResponse</code></td></tr>
 </table>
 <p><code>Response</code> 주요 필드: id, employeeId, employeeName, departmentName, leaveTypeId/Name/Color, startDate, endDate, days, portion(FULL/HALF/HOURLY), hours, halfDayPart, currentPeriodDays, nextPeriodDays, specialRuleName/Days/DayBasis, status, reason, approverName, approvedAt, autoApproved, rejectReason, cancelReason, createdAt, timeRange, (결재함) ownRequest, approvalWarning, requestWarning.<br>
 <code>LeaveBalanceResponse</code>: year, periodStart, periodEnd, granted, awarded, used, pending, carriedOver, expired, remaining, nextPeriodReserved.</p>
@@ -1299,90 +1380,90 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h3 id="s9-6">9.6 휴가 종류·연차 관리·촉진</h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th></tr>
-  <tr><td>GET /api/leave-types?includeInactive</td><td>인증</td><td>휴가 종류 목록</td></tr>
-  <tr><td>POST /api/leave-types, PUT /api/leave-types/{id}</td><td>HR</td><td>생성·수정(삭제 API 없음)</td></tr>
-  <tr><td>POST /api/leave/admin/grant?year</td><td>HR</td><td>전 직원 부여·재계산. 실행 중이면 409. 일부 실패는 200 + <code>failed[]</code></td></tr>
-  <tr><td>POST /api/leave/admin/grant/{employeeId}?year</td><td>HR</td><td>한 직원 부여·재계산</td></tr>
-  <tr><td>GET /api/leave/promotion/targets?months&amp;keyword&amp;departmentIds</td><td>HR</td><td>촉진 대상(1~6개월)</td></tr>
-  <tr><td>POST /api/leave/promotion/send</td><td>HR</td><td>촉진 안내 발송 <code>{employeeIds(≤1000)}</code></td></tr>
+  <tr><td>GET&nbsp;/api/leave-types<wbr>?includeInactive</td><td>인증</td><td>휴가 종류 목록</td></tr>
+  <tr><td>POST&nbsp;/api/leave-types, PUT /api/leave-types/{id}</td><td>HR</td><td>생성·수정(삭제 API 없음)</td></tr>
+  <tr><td>POST&nbsp;/api/leave/admin/grant<wbr>?year</td><td>HR</td><td>전 직원 부여·재계산. 실행 중이면 409. 일부 실패는 200 + <code>failed[]</code></td></tr>
+  <tr><td>POST&nbsp;/api/leave/admin/grant/{employeeId}<wbr>?year</td><td>HR</td><td>한 직원 부여·재계산</td></tr>
+  <tr><td>GET&nbsp;/api/leave/promotion/targets<wbr>?months<wbr>&amp;keyword<wbr>&amp;departmentIds</td><td>HR</td><td>촉진 대상(1~6개월)</td></tr>
+  <tr><td>POST&nbsp;/api/leave/promotion/send</td><td>HR</td><td>촉진 안내 발송 <code>{employeeIds(≤1000)}</code></td></tr>
 </table>
 
 <h3 id="s9-7">9.7 포상 <code>/api/awards</code>(<code>award/AwardController</code>)</h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th></tr>
-  <tr><td>GET /api/awards/items</td><td>인증</td><td>항목 목록</td></tr>
-  <tr><td>POST /api/awards/items, PUT /api/awards/items/{id}, DELETE /api/awards/items/{id}</td><td>HR</td><td>항목 관리 <code>{name, description, days}</code></td></tr>
-  <tr><td>GET /api/awards/settings, PUT /api/awards/settings</td><td>인증 / HR</td><td><code>{autoApprove}</code></td></tr>
-  <tr><td>POST /api/awards</td><td>인증</td><td>신청 <code>{itemId, reason(≤500)}</code></td></tr>
-  <tr><td>GET /api/awards/me</td><td>인증</td><td>내 기록</td></tr>
-  <tr><td>POST /api/awards/{id}/withdraw</td><td>본인</td><td>대기 건 철회</td></tr>
-  <tr><td>GET /api/awards?status=…</td><td>HR</td><td>전체 기록(PENDING/APPROVED/REJECTED/WITHDRAWN/REVOKED 필터)</td></tr>
-  <tr><td>POST /api/awards/{id}/approve, /reject</td><td>HR</td><td>승인 / 반려 <code>{reason}</code></td></tr>
-  <tr><td>POST /api/awards/grants</td><td>HR</td><td>직접 부여 <code>{itemId, employeeIds(≤200), reason}</code></td></tr>
-  <tr><td>POST /api/awards/{id}/revoke</td><td>HR</td><td>회수 <code>{reason}</code>(필수)</td></tr>
+  <tr><td>GET&nbsp;/api/awards/items</td><td>인증</td><td>항목 목록</td></tr>
+  <tr><td>POST&nbsp;/api/awards/items, PUT /api/awards/items/{id}, DELETE /api/awards/items/{id}</td><td>HR</td><td>항목 관리 <code>{name, description, days}</code></td></tr>
+  <tr><td>GET&nbsp;/api/awards/settings, PUT /api/awards/settings</td><td>인증 / HR</td><td><code>{autoApprove}</code></td></tr>
+  <tr><td>POST&nbsp;/api/awards</td><td>인증</td><td>신청 <code>{itemId, reason(≤500)}</code></td></tr>
+  <tr><td>GET&nbsp;/api/awards/me</td><td>인증</td><td>내 기록</td></tr>
+  <tr><td>POST&nbsp;/api/awards/{id}/withdraw</td><td>본인</td><td>대기 건 철회</td></tr>
+  <tr><td>GET&nbsp;/api/awards<wbr>?status=…</td><td>HR</td><td>전체 기록(PENDING/APPROVED/REJECTED/WITHDRAWN/REVOKED 필터)</td></tr>
+  <tr><td>POST&nbsp;/api/awards/{id}/approve, /reject</td><td>HR</td><td>승인 / 반려 <code>{reason}</code></td></tr>
+  <tr><td>POST&nbsp;/api/awards/grants</td><td>HR</td><td>직접 부여 <code>{itemId, employeeIds(≤200), reason}</code></td></tr>
+  <tr><td>POST&nbsp;/api/awards/{id}/revoke</td><td>HR</td><td>회수 <code>{reason}</code>(필수)</td></tr>
 </table>
 
 <h3 id="s9-8">9.8 정책·규칙·금지 기간·직급·자동화 <code>/api/policy</code>, <code>/api/positions</code></h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th></tr>
-  <tr><td>GET /api/policy</td><td>인증</td><td>연차 정책 조회</td></tr>
-  <tr><td>PUT /api/policy</td><td>HR</td><td>정책 수정. <code>UpdateRequest</code> 필드는 8.2 절(촉진·포상 자동 승인 제외)</td></tr>
-  <tr><td>GET/POST/PUT/DELETE /api/policy/award-rules[/{id}]</td><td>조회 인증, 변경 HR</td><td>근속 포상 규칙 <code>{years(≥1), bonusDays(0.5~99.5), name}</code></td></tr>
-  <tr><td>GET/POST/PUT/DELETE /api/policy/special-rules[/{id}]</td><td>조회 인증, 변경 HR</td><td>경조사 규칙 <code>{name, days, leaveTypeCode, sortOrder, annualLimit, dayBasis}</code></td></tr>
-  <tr><td>GET /api/policy/blackouts</td><td>인증</td><td>금지 기간 목록</td></tr>
-  <tr><td>POST /api/policy/blackouts, PUT /api/policy/blackouts/{id}, DELETE /api/policy/blackouts/{id}</td><td>HR</td><td><code>{startDate, endDate, name(≤100)}</code></td></tr>
-  <tr><td>POST /api/policy/blackouts/batch</td><td>HR</td><td>여러 구간 <code>{spans[], name}</code></td></tr>
-  <tr><td>GET /api/policy/blackouts/impact?startDate&amp;endDate&amp;id, …/impact/batch?spans</td><td>HR</td><td>영향 미리보기(반려·취소·유지 건)</td></tr>
-  <tr><td>GET /api/policy/automation</td><td>HR</td><td>예약 작업 4종의 일정·마지막 결과, 촉진 설정·대상 미리보기</td></tr>
-  <tr><td>GET /api/policy/automation/promotion/preview?months</td><td>HR</td><td>자동 발송 대상 미리보기</td></tr>
-  <tr><td>GET /api/policy/automation/grant-time/warnings?time</td><td>HR</td><td>부여 시각이 다른 작업과 겹치는지 경고</td></tr>
-  <tr><td>PUT /api/policy/automation/promotion</td><td>HR</td><td><code>{promotionEnabled, promotionMonths[]}</code></td></tr>
-  <tr><td>GET /api/positions</td><td>HR</td><td>직급 목록(인원 수 포함)</td></tr>
-  <tr><td>POST /api/positions, PUT /api/positions/{id}, DELETE /api/positions/{id}</td><td>HR</td><td>추가(이름 중복 409)·이름 변경·삭제(사용 중 409)</td></tr>
-  <tr><td>PUT /api/positions/order</td><td>HR</td><td>순서 저장 <code>{ids[]}</code>(전체 ID)</td></tr>
+  <tr><td>GET&nbsp;/api/policy</td><td>인증</td><td>연차 정책 조회</td></tr>
+  <tr><td>PUT&nbsp;/api/policy</td><td>HR</td><td>정책 수정. <code>UpdateRequest</code> 필드는 8.2 절(촉진·포상 자동 승인 제외)</td></tr>
+  <tr><td>GET/POST/PUT/DELETE&nbsp;/api/policy/award-rules[/{id}]</td><td>조회 인증, 변경 HR</td><td>근속 포상 규칙 <code>{years(≥1), bonusDays(0.5~99.5), name}</code></td></tr>
+  <tr><td>GET/POST/PUT/DELETE&nbsp;/api/policy/special-rules[/{id}]</td><td>조회 인증, 변경 HR</td><td>경조사 규칙 <code>{name, days, leaveTypeCode, sortOrder, annualLimit, dayBasis}</code></td></tr>
+  <tr><td>GET&nbsp;/api/policy/blackouts</td><td>인증</td><td>금지 기간 목록</td></tr>
+  <tr><td>POST&nbsp;/api/policy/blackouts, PUT /api/policy/blackouts/{id}, DELETE /api/policy/blackouts/{id}</td><td>HR</td><td><code>{startDate, endDate, name(≤100)}</code></td></tr>
+  <tr><td>POST&nbsp;/api/policy/blackouts/batch</td><td>HR</td><td>여러 구간 <code>{spans[], name}</code></td></tr>
+  <tr><td>GET&nbsp;/api/policy/blackouts/impact<wbr>?startDate<wbr>&amp;endDate<wbr>&amp;id, …/impact/batch<wbr>?spans</td><td>HR</td><td>영향 미리보기(반려·취소·유지 건)</td></tr>
+  <tr><td>GET&nbsp;/api/policy/automation</td><td>HR</td><td>예약 작업 4종의 일정·마지막 결과, 촉진 설정·대상 미리보기</td></tr>
+  <tr><td>GET&nbsp;/api/policy/automation/promotion/preview<wbr>?months</td><td>HR</td><td>자동 발송 대상 미리보기</td></tr>
+  <tr><td>GET&nbsp;/api/policy/automation/grant-time/warnings<wbr>?time</td><td>HR</td><td>부여 시각이 다른 작업과 겹치는지 경고</td></tr>
+  <tr><td>PUT&nbsp;/api/policy/automation/promotion</td><td>HR</td><td><code>{promotionEnabled, promotionMonths[]}</code></td></tr>
+  <tr><td>GET&nbsp;/api/positions</td><td>HR</td><td>직급 목록(인원 수 포함)</td></tr>
+  <tr><td>POST&nbsp;/api/positions, PUT /api/positions/{id}, DELETE /api/positions/{id}</td><td>HR</td><td>추가(이름 중복 409)·이름 변경·삭제(사용 중 409)</td></tr>
+  <tr><td>PUT&nbsp;/api/positions/order</td><td>HR</td><td>순서 저장 <code>{ids[]}</code>(전체 ID)</td></tr>
 </table>
 
 <h3 id="s9-9">9.9 캘린더·공휴일 <code>/api/calendar</code>, <code>/api/holidays</code></h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th></tr>
-  <tr><td>GET /api/calendar/events?start&amp;end</td><td>인증</td><td>기간 내 보이는 일정(휴가, 관리 일정, 공휴일). 공휴일 ID 는 <code>H{id}</code></td></tr>
-  <tr><td>GET /api/calendar/day?date</td><td>인증</td><td>하루 상세</td></tr>
-  <tr><td>GET /api/calendar/events/{id}</td><td>인증(가시 범위)</td><td>일정 상세</td></tr>
-  <tr><td>GET /api/calendar/event-scopes, /audience-options</td><td>LEAD+</td><td>등록 가능한 범위, 참석 대상 선택지</td></tr>
-  <tr><td>POST /api/calendar/events, POST /api/calendar/events/batch</td><td>LEAD+</td><td>일정 생성(팀장은 맡은 부서 범위만, 전사는 HR)</td></tr>
-  <tr><td>PUT /api/calendar/events/{id}</td><td>LEAD+</td><td>수정</td></tr>
-  <tr><td>DELETE /api/calendar/events/{id}</td><td>LEAD+</td><td>삭제. 본문 <code>EventNotice</code> 로 알림·메일 발송 선택</td></tr>
-  <tr><td>GET /api/holidays?year</td><td>인증</td><td>연도별 공휴일(2000~2100)</td></tr>
-  <tr><td>POST /api/holidays/sync?year</td><td>HR</td><td>수동 동기화. API 실패 502 <code>HOLIDAY_SYNC_FAILED</code>, 동시 실행 409</td></tr>
+  <tr><td>GET&nbsp;/api/calendar/events<wbr>?start<wbr>&amp;end</td><td>인증</td><td>기간 내 보이는 일정(휴가, 관리 일정, 공휴일). 공휴일 ID 는 <code>H{id}</code></td></tr>
+  <tr><td>GET&nbsp;/api/calendar/day<wbr>?date</td><td>인증</td><td>하루 상세</td></tr>
+  <tr><td>GET&nbsp;/api/calendar/events/{id}</td><td>인증(가시 범위)</td><td>일정 상세</td></tr>
+  <tr><td>GET&nbsp;/api/calendar/event-scopes, /audience-options</td><td>LEAD+</td><td>등록 가능한 범위, 참석 대상 선택지</td></tr>
+  <tr><td>POST&nbsp;/api/calendar/events, POST /api/calendar/events/batch</td><td>LEAD+</td><td>일정 생성(팀장은 맡은 부서 범위만, 전사는 HR)</td></tr>
+  <tr><td>PUT&nbsp;/api/calendar/events/{id}</td><td>LEAD+</td><td>수정</td></tr>
+  <tr><td>DELETE&nbsp;/api/calendar/events/{id}</td><td>LEAD+</td><td>삭제. 본문 <code>EventNotice</code> 로 알림·메일 발송 선택</td></tr>
+  <tr><td>GET&nbsp;/api/holidays<wbr>?year</td><td>인증</td><td>연도별 공휴일(2000~2100)</td></tr>
+  <tr><td>POST&nbsp;/api/holidays/sync<wbr>?year</td><td>HR</td><td>수동 동기화. API 실패 502 <code>HOLIDAY_SYNC_FAILED</code>, 동시 실행 409</td></tr>
 </table>
 
 <h3 id="s9-10">9.10 대시보드·리포트·알림·이벤트 로그</h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th></tr>
-  <tr><td>GET /api/dashboard/me</td><td>인증</td><td>개인 대시보드</td></tr>
-  <tr><td>GET /api/dashboard/admin?from&amp;to(yyyy-MM, 최대 24개월), /admin/employees</td><td>LEAD+</td><td>회사·팀 현황(범위 적용)</td></tr>
-  <tr><td>GET /api/reports/scope</td><td>LEAD+</td><td>내 리포트 범위 <code>{all, departmentIds}</code></td></tr>
-  <tr><td>GET /api/reports/leave-usage/export?year&amp;departmentIds&amp;employeeIds</td><td>LEAD+</td><td>연차 사용현황 엑셀(<code>연차_사용현황_{year}.xlsx</code>). 연도 요약 시트 + 직원별 시트. 범위 밖 ID 는 403</td></tr>
-  <tr><td>GET /api/notifications?limit(1~100)</td><td>인증</td><td>내 알림</td></tr>
-  <tr><td>GET /api/notifications/unread-count</td><td>인증</td><td><code>{count}</code></td></tr>
-  <tr><td>POST /api/notifications/read-all</td><td>인증</td><td>모두 읽음</td></tr>
-  <tr><td>GET /api/audit-logs?keyword&amp;page&amp;size&amp;order=desc|asc</td><td>HR</td><td>이벤트 로그 검색</td></tr>
+  <tr><td>GET&nbsp;/api/dashboard/me</td><td>인증</td><td>개인 대시보드</td></tr>
+  <tr><td>GET&nbsp;/api/dashboard/admin<wbr>?from<wbr>&amp;to(yyyy-MM, 최대 24개월), /admin/employees</td><td>LEAD+</td><td>회사·팀 현황(범위 적용)</td></tr>
+  <tr><td>GET&nbsp;/api/reports/scope</td><td>LEAD+</td><td>내 리포트 범위 <code>{all, departmentIds}</code></td></tr>
+  <tr><td>GET&nbsp;/api/reports/leave-usage/export<wbr>?year<wbr>&amp;departmentIds<wbr>&amp;employeeIds</td><td>LEAD+</td><td>연차 사용현황 엑셀(<code>연차_사용현황_{year}.xlsx</code>). 연도 요약 시트 + 직원별 시트. 범위 밖 ID 는 403</td></tr>
+  <tr><td>GET&nbsp;/api/notifications<wbr>?limit(1~100)</td><td>인증</td><td>내 알림</td></tr>
+  <tr><td>GET&nbsp;/api/notifications/unread-count</td><td>인증</td><td><code>{count}</code></td></tr>
+  <tr><td>POST&nbsp;/api/notifications/read-all</td><td>인증</td><td>모두 읽음</td></tr>
+  <tr><td>GET&nbsp;/api/audit-logs<wbr>?keyword<wbr>&amp;page<wbr>&amp;size<wbr>&amp;order=desc|asc</td><td>HR</td><td>이벤트 로그 검색</td></tr>
 </table>
 
 <h3 id="s9-11">9.11 백업·라이선스·실시간 <code>/api/backups</code>, <code>/api/license</code>, <code>/api/realtime</code></h3>
 <table>
   <tr><th>메서드·경로</th><th>권한</th><th>설명</th></tr>
-  <tr><td>GET /api/backups</td><td>HR</td><td>폴더, 여유 공간, 실행 중 여부, 파일 목록(종류 MANUAL/AUTO/PRE_RESTORE/IMPORTED)</td></tr>
-  <tr><td>POST /api/backups</td><td>HR</td><td>지금 백업(완료까지 대기, 실행 중이면 409)</td></tr>
-  <tr><td>GET /api/backups/settings, PUT /api/backups/settings</td><td>HR</td><td>자동 백업 <code>{enabled, cron(6필드), keepMonths(1~24)}</code></td></tr>
-  <tr><td>GET /api/backups/settings/preview?cron</td><td>HR</td><td>cron 설명과 다음 실행 시각</td></tr>
-  <tr><td>DELETE /api/backups/{fileName}</td><td>SYS</td><td>백업 파일 삭제(IMPORTED 는 불가)</td></tr>
-  <tr><td>GET /api/backups/{fileName}/check?source=import</td><td>SYS</td><td>복원 사전 점검(체크섬, 형식, DB 버전)</td></tr>
-  <tr><td>POST /api/backups/{fileName}/restore?source=import</td><td>SYS</td><td>복원. 본문 <code>{"confirm":"복원"}</code> 필수. 완료 후 모든 세션 삭제</td></tr>
-  <tr><td>GET /api/backups/{fileName}/download</td><td>SYS</td><td>백업 내려받기(<code>application/octet-stream</code>)</td></tr>
-  <tr><td>GET /api/backups/status</td><td>공개(필터 응답)</td><td><code>{maintenance}</code></td></tr>
-  <tr><td>GET /api/license</td><td>공개</td><td>라이선스 상태 <code>{enforced, valid, reason, licensee, …}</code></td></tr>
-  <tr><td>GET /api/realtime</td><td>인증</td><td>SSE(<code>text/event-stream</code>). 10.3 절</td></tr>
+  <tr><td>GET&nbsp;/api/backups</td><td>HR</td><td>폴더, 여유 공간, 실행 중 여부, 파일 목록(종류 MANUAL/AUTO/PRE_RESTORE/IMPORTED)</td></tr>
+  <tr><td>POST&nbsp;/api/backups</td><td>HR</td><td>지금 백업(완료까지 대기, 실행 중이면 409)</td></tr>
+  <tr><td>GET&nbsp;/api/backups/settings, PUT /api/backups/settings</td><td>HR</td><td>자동 백업 <code>{enabled, cron(6필드), keepMonths(1~24)}</code></td></tr>
+  <tr><td>GET&nbsp;/api/backups/settings/preview<wbr>?cron</td><td>HR</td><td>cron 설명과 다음 실행 시각</td></tr>
+  <tr><td>DELETE&nbsp;/api/backups/{fileName}</td><td>SYS</td><td>백업 파일 삭제(IMPORTED 는 불가)</td></tr>
+  <tr><td>GET&nbsp;/api/backups/{fileName}/check<wbr>?source=import</td><td>SYS</td><td>복원 사전 점검(체크섬, 형식, DB 버전)</td></tr>
+  <tr><td>POST&nbsp;/api/backups/{fileName}/restore<wbr>?source=import</td><td>SYS</td><td>복원. 본문 <code>{"confirm":"복원"}</code> 필수. 완료 후 모든 세션 삭제</td></tr>
+  <tr><td>GET&nbsp;/api/backups/{fileName}/download</td><td>SYS</td><td>백업 내려받기(<code>application/octet-stream</code>)</td></tr>
+  <tr><td>GET&nbsp;/api/backups/status</td><td>공개(필터 응답)</td><td><code>{maintenance}</code></td></tr>
+  <tr><td>GET&nbsp;/api/license</td><td>공개</td><td>라이선스 상태 <code>{enforced, valid, reason, licensee, …}</code></td></tr>
+  <tr><td>GET&nbsp;/api/realtime</td><td>인증</td><td>SSE(<code>text/event-stream</code>). 10.3 절</td></tr>
 </table>
 
 <!-- ===================================================== -->
@@ -1431,8 +1512,15 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>항목</th><th>값</th></tr>
   <tr><td>연결</td><td><code>GET /api/realtime</code>, 직원당 최대 10연결(초과 시 가장 오래된 연결에 <code>replaced</code> 후 종료), 30분 후 타임아웃(브라우저 재연결, 힌트 3초), 25초마다 <code>ping</code> 주석</td></tr>
-  <tr><td>이벤트</td><td><code>connected</code>, <code>change</code>(<code>{"origin": "탭ID"}</code>, 본인 연결에만 origin 포함), <code>replaced</code>, <code>signed-out</code></td></tr>
-  <tr><td>신호 발생</td><td><code>RealtimeChangeInterceptor</code>: <code>/api/**</code>(<code>/api/auth/**</code>, <code>/api/realtime</code> 제외)의 성공한(상태 &lt;400) POST/PUT/PATCH/DELETE 뒤. 개인 경로(<code>/api/notifications</code>, <code>/api/employees/me/password</code>, <code>/api/employees/me/mail-cc</code>)는 본인에게만, 그 외는 전원에게. 예약 작업은 <code>JobRunRecorder</code> 가 전원 신호</td></tr>
+  <tr><td>이벤트</td><td><ul>
+    <li><code>connected</code> 연결 완료</li>
+    <li><code>change</code> 데이터 변경 신호. 본문 <code>{"origin": "탭ID"}</code>, origin 은 본인 연결에만 포함</li>
+    <li><code>replaced</code> 연결 수 초과로 밀려남</li>
+    <li><code>signed-out</code> 세션 종료</li></ul></td></tr>
+  <tr><td>신호 발생</td><td><code>RealtimeChangeInterceptor</code> 가 보낸다.<ul>
+    <li>대상: <code>/api/**</code> 의 성공한(상태 &lt;400) POST/PUT/PATCH/DELETE. <code>/api/auth/**</code>, <code>/api/realtime</code> 은 제외</li>
+    <li>본인에게만: <code>/api/notifications</code>, <code>/api/employees/me/password</code>, <code>/api/employees/me/mail-cc</code></li>
+    <li>그 외는 전원에게. 예약 작업은 <code>JobRunRecorder</code> 가 전원 신호</li></ul></td></tr>
   <tr><td>세션 종료 알림</td><td><code>SessionTerminator</code> → <code>RealtimeHub.signOut</code>. 열린 탭은 <code>/auth/me</code> 를 다시 확인하고 세션이 없으면 로그인으로 이동</td></tr>
   <tr><td>프런트(<code>lib/useRealtime.ts</code>)</td><td>탭이 보일 때만 연결, 숨기면 해제. <code>change</code> 수신 시 origin 이 자기 탭이 아니면 400ms 뒤 모든 쿼리 무효화(최소 2초 간격). 오류 시 즉시 1회, 이후 10초마다 재시도</td></tr>
   <tr><td>Caddy</td><td><code>/api/realtime</code> 은 압축 대상에서 제외(버퍼링 방지)</td></tr>
@@ -1472,8 +1560,15 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>기동 시 지난 대기 건 취소</td><td><code>LEAVE_EXPIRED</code></td><td>자동 취소 안내</td></tr>
   <tr><td>공휴일 지정 조정</td><td><code>LEAVE_HOLIDAY_ADJUSTED</code></td><td>없음</td></tr>
   <tr><td>촉진</td><td><code>LEAVE_PROMOTION</code></td><td>촉진 안내</td></tr>
-  <tr><td>포상</td><td><code>AWARD_REQUESTED</code>(HR), <code>AWARD_WITHDRAWN</code>(HR, 알림만), <code>AWARD_APPROVED</code>, <code>AWARD_APPROVED_INFO</code>(자동 승인 시 HR, 알림만), <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code></td><td>철회·INFO 외 발송</td></tr>
-  <tr><td>금지 기간 / 일정 / 백업</td><td><code>BLACKOUT_CREATED/UPDATED/DELETED</code>, <code>CALENDAR_EVENT_CREATED/UPDATED/DELETED</code>, <code>BACKUP_FAILED</code>, <code>BACKUP_RESTORED</code>, <code>DATA_RESTORED</code></td><td>공지 메일(BCC)</td></tr>
+  <tr><td>포상</td><td><ul>
+    <li><code>AWARD_REQUESTED</code> → HR</li>
+    <li><code>AWARD_WITHDRAWN</code> → HR, 알림만</li>
+    <li><code>AWARD_APPROVED_INFO</code> → 자동 승인 시 HR, 알림만</li>
+    <li><code>AWARD_APPROVED</code>, <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code></li></ul></td><td>철회·INFO 외 발송</td></tr>
+  <tr><td>금지 기간 / 일정 / 백업</td><td><ul>
+    <li><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code></li>
+    <li><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code></li>
+    <li><code>BACKUP_FAILED</code>, <code>BACKUP_RESTORED</code>, <code>DATA_RESTORED</code></li></ul></td><td>공지 메일(BCC)</td></tr>
 </table>
 <ul>
   <li>"결재자"는 결재 경로의 팀장이며, 없으면 자가 승인 가능자는 없음, 그 외는 신청자를 제외한 재직 HR·SYSTEM_ADMIN 전원이다.</li>
