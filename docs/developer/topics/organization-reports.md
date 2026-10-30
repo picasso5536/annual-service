@@ -158,3 +158,32 @@
 - 테스트: `LeaveReportServiceTest`(양식 자리·문구, 틀 고정 없음, 칸마다 상하좌우 테두리, 사용일 값과 수식, 1~7h, 기간 밖·비차감 종류 제외, 잔여 보정, 정렬과 팀 칸 합치기, 고른 대상과 직원 시트, 경조사·공가·병가 표, 직원 시트 기본 정보·요약·내역·예정 파란 글씨, 구분·근속, 시트 이름, 25칸 넘김, 조건부 서식, 색 안내 견본·설명, 팀장 범위), `SystemAdminManagementAccessTest`(파일 이름)
 
 관련 코드: `report/LeaveReportService`, `report/ReportController`, `frontend/src/features/report/UsageExportTab.tsx`
+
+## 24-1. 엑셀 파일 암호화 (사유 필수, 비밀번호는 메일로만)
+
+**엑셀 파일 암호화 = 엑셀 내용은 지금 서비스가 그대로 만들고, 내려보내기 직전에 내려받을 때마다 새로 만든 비밀번호로 파일 전체를 오피스 Agile 방식으로 잠근 뒤, 그 비밀번호를 요청 안에서 바로 메일로 보내고 메일이 성공했을 때만 파일을 돌려주는 방식이다.** (2026-10-30 사용자 요구·결정, 결정 기록 `docs/decisions/2026-10-30-encrypted-excel-export.md`)
+
+- **대상**: 연차현황표(`POST /api/reports/leave-usage/export`, 인사관리자·시스템 관리자·팀장, 팀장은 21장 범위 그대로)와 사용자 엑셀(`POST /api/employees/export`, 인사관리자·시스템 관리자). 예전 `GET` 주소는 없앴다(사유·비밀번호를 건너뛰는 길이 남지 않게). `GET /api/employees/export` 는 이제 단건 조회(`/{id}`)로 읽혀 400 이다.
+- **POST 로 바꾼 이유**: 사유는 개인정보가 될 수 있어 주소(쿼리)에 넣지 않는다(서버·프록시 접속 기록에 남는다). 본문은 `{year, departmentIds, employeeIds, reason, passwordRecipientId}`(사용자 엑셀은 `reason`·`passwordRecipientId` 만), 응답 본문이 파일이다. 데이터를 바꾸지 않으므로 실시간 신호(6장)는 보내지 않는다(`RealtimeConfig` 의 제외 경로).
+- **순서**(`excel/ProtectedExportService.export`, 트랜잭션 없음: SMTP 를 기다리는 동안 DB 연결을 잡지 않게):
+  1. 사유: 앞뒤 공백을 빼고 제어 문자(줄바꿈·탭)는 빈칸으로. 비면 400 "내려받는 사유를 적어 주세요.", 200자를 넘으면 400.
+  2. 비밀번호 받는 사람: 내려받는 사람에게 메일 주소가 있으면(`Employee.hasMailAddress`, "@" 가 있음) 본인뿐이고, 다른 사람을 보내면 400(남의 메일로 비밀번호를 보내 파일을 넘기는 길을 막음). 주소가 없으면(관리 전용 계정 admin) `passwordRecipientId` 가 필수이고, 그 사람은 재직 중·관리 전용 계정 아님·메일 주소 있음이어야 한다(아니면 400).
+  3. 엑셀 만들기(`LeaveReportService.exportUsage`·`EmployeeExcelService.export`, 각자 읽기 트랜잭션·범위 검사). 범위 밖이면 여기서 403 이고 메일은 가지 않는다.
+  4. 비밀번호 12자: `SecureRandom` 으로 영문 대소문자·숫자에서 헷갈리는 `0 O 1 l I` 를 뺀 57글자 중에서 뽑는다(약 70비트). 메일을 보고 손으로 옮겨 적기 때문이다.
+  5. 암호화(`excel/ExcelEncryption.encrypt`): POI 5.4.0 `EncryptionInfo(EncryptionMode.agile, aes256, sha512, cbc)` + `Encryptor` → `POIFSFileSystem`. 키 만들기 반복은 POI 기본 100,000번(엑셀과 같다). JDK 기본 암호 모듈로 되어 BouncyCastle 같은 새 의존성은 없다. 만든 파일은 바깥이 OLE2(옛 오피스 상자)이고 안에 `EncryptedPackage` 가 있다. 확장자·Content-Type 은 그대로 `.xlsx` 다(엑셀이 열 때 비밀번호를 묻는다).
+  6. 메일(`mail/ExportPasswordMailService.send`): 다른 메일(12장, 커밋 뒤 비동기)과 달리 **동기**로 보내고, 실패하면 502 `EXPORT_MAIL_FAILED`("비밀번호 메일을 보내지 못해 파일을 내려보내지 않았습니다. …")로 끝낸다. 파일 바이트는 돌려주지 않는다. SMTP 시간 제한은 application.yml 의 연결 5초·응답 10초.
+  7. 응답: 파일 + 머리글 `X-Password-Mail-To`(보낸 주소 앞 두 글자만 남기고 가림, 예 `ho***@company.com`, URL 인코딩). 화면은 "비밀번호를 ho***@company.com 메일로 보냈습니다." 안내를 띄운다.
+- **메일 본문**(`mail/ExportPasswordMailTemplates.password`, `MailLayout` 텍스트·HTML 같은 내용): 제목 "[연차관리] 엑셀 파일 비밀번호 안내 (연차현황표 엑셀, 2026-10-30 14:05)", 표는 수신자·내려받은 사람 | 파일(종류와 파일 이름)·내려받은 시각·사유·비밀번호(굵게). 대신 받는 사람에게는 "○○님이 내려받은 엑셀 파일의 비밀번호를 대신 받으셨습니다." + "내려받은 사람에게 직접 전해 주세요." 버튼은 그 화면(`/admin/reports`·`/admin/employees`).
+- **비밀번호가 남지 않는 곳**: DB(저장하지 않음), 서버 로그(메일 실패 로그는 SMTP 오류 문장만), 이벤트 로그(메일 발송 기록은 종류 "엑셀 비밀번호 메일"·받는 주소·제목뿐, 제목에 비밀번호 없음), 응답(가린 주소만), 실패 안내(정해 둔 문장만, 암호화 실패도 "엑셀 파일에 비밀번호를 걸지 못했습니다…"로 바꿔 원문은 서버 로그에만).
+- **이벤트 로그**(13장): 사유는 이벤트 로그에만 남긴다(사용자 결정, 새 표 없음). 컨트롤러가 처리 중에 `audit/AuditNotes.add(request, 문구)` 로 요청 속성에 문구를 넘기고, `AuditAspect` 가 처리가 끝난 뒤(성공·실패 모두) 상세 끝에 붙인다. 순서는 "사유: …" → "비밀번호 받는 사람 이름" → 조회 조건("연도 2026 · 부서 ID … · 직원 ID …")이다. 사유와 받는 사람을 앞에 둔 이유는 직원을 많이 고르면 상세 칸(1000자) 끝이 잘리기 때문이다. 사유가 비어 막히면 "사유 없음"과 조건이 남는다. 상세 칸은 이미 암호화된다(5-1장).
+- **가져오기**: 사용자가 내려받은 파일을 고쳐 그대로 올리면 xlsx 가 아니다. `EmployeeExcelService.open` 이 `FileMagic` 으로 OLE2 를 보고 `ExcelEncryption.isEncrypted`(`EncryptedPackage` 있음)면 400 "비밀번호가 걸린 엑셀 파일은 올릴 수 없습니다. 엑셀에서 파일을 열고 파일 › 정보 › 통합 문서 보호 › 암호 설정에서 암호를 지워 저장한 뒤 다시 올려 주세요."를 준다. 서버가 암호를 받아 풀지는 않는다. 그 밖의 OLE2(옛 .xls)는 지금처럼 ".xlsx 파일인지 확인" 안내.
+- **화면**: 두 곳이 같은 창 `components/ProtectedExportDialog` 를 쓴다(사유 칸 필수·200자, 내 메일 주소가 없으면(`MeResponse.hasMailAddress` = false) 재직자 고르기 칸 필수). 내려받기는 `lib/download.downloadPost`(fetch POST, CSRF 머리글·탭 ID, 오류면 서버 문구, 401·503 처리는 `downloadFile` 과 같음). 메일이 실패하면 창을 닫지 않고 안내를 띄운다.
+- **확인**: POI Agile + AES-256 이 BouncyCastle 없이 만들고 풀리는 것을 테스트로 확인했다(`ExcelEncryptionTest`: 맞는 비밀번호로 원래 바이트 그대로, 그대로는 xlsx 로 안 열림, 틀린 비밀번호 실패, 방식·반복 횟수). 엑셀·LibreOffice 로 직접 연 확인은 사용자가 testenv 에서 한다(기능 체크리스트).
+- 테스트: `ExcelEncryptionTest`, `ProtectedExportServiceTest`, `ExcelExportControllerTest`, `ExportPasswordMailTemplatesTest`, `EmployeeExcelServiceTest`(암호 걸린 파일 가져오기), `AuditAspectTest`(문구 붙이기), `ReportControllerAccessTest`·`ReportControllerYearTest`·`SystemAdminManagementAccessTest`(POST 로 바꾼 권한·범위·연도)
+
+알고 둔 한계:
+- 메일 서버가 없는 환경(SMTP 설정 없는 로컬 개발, 메일 서버 장애)에서는 엑셀을 전혀 내려받을 수 없다(사용자 결정의 결과). testenv 는 mailpit 이 받는다.
+- 비밀번호는 한 번만 메일로 가고 다시 보내 주는 기능이 없다. 잃으면 다시 내려받는다(새 비밀번호).
+- 파일 암호는 파일을 받은 사람이 비밀번호까지 함께 넘기면 막지 못한다. 메일과 파일을 다른 사람에게 넘기지 말라는 안내만 한다.
+
+관련 코드: `excel/ProtectedExportService`, `excel/ExcelEncryption`, `mail/ExportPasswordMailService`, `mail/ExportPasswordMailTemplates`, `audit/AuditNotes`, `report/ReportController`, `employee/EmployeeController`, `employee/EmployeeExcelService.open`, `frontend/src/components/ProtectedExportDialog.tsx`, `frontend/src/lib/download.ts`
