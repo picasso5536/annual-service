@@ -1,5 +1,7 @@
 package com.company.leave.audit;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * 이벤트 로그 검색어의 사용자·상세. 처리자 이름(actor_name)과 상세(detail)는 암호문이라(V33·V34) DB 에서 글자로 찾을 수 없다.
  * 그래서 이름·이메일이 맞는 직원을 자바에서 고른 뒤 그 직원 ID(actor_id)로 찾고, 상세는 찾지 않는다.
+ * 그 직원 계정에 대한 로그인 실패·차단(처리자 ID 없음)은 대상 ID(entity_id)로 찾는다.
  * 근거: docs/decisions/2026-10-29-personal-data-encryption.md 추가 결정 2.
  */
 @DisplayName("이벤트 로그 검색어의 사용자")
@@ -76,6 +79,24 @@ class AuditLogSearchActorTest {
         // then: actor_name·detail 칸은 꺼내지도 않는다
         verify(root, never()).get("actorName");
         verify(root, never()).get("detail");
+    }
+
+    // 직원 계정에 대한 로그인 실패·차단은 처리자 ID 가 비어 있다(누가 입력했는지 모름). 암호화 전에는 사용자 칸 글자로
+    // 찾혔으므로, 그 계정을 남긴 대상 ID 로 찾아야 "누가 내 계정에 로그인하려 했나"를 다시 볼 수 있다(2026-10-30)
+    @Test
+    void 이름으로_찾으면_그_직원_계정에_대한_로그인_실패_기록도_대상_ID_로_찾는다() {
+        // given: 대상 ID 칸
+        @SuppressWarnings("unchecked")
+        Path<Object> entityId = mock(Path.class, RETURNS_MOCKS);
+        doReturn(entityId).when(root).get("entityId");
+
+        // when: "길동" 으로 검색
+        AuditLogSearch.of("길동", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
+
+        // then: 처리자 ID 7, 그리고 로그인 기록의 대상 ID "7"
+        verify(actorId).in(Set.of(7L));
+        verify(entityId).in(List.of("7"));
+        verify(cb).equal(any(), eq("LOGIN"));
     }
 
     // 맞는 직원이 없으면 빈 ID 목록으로 IN () 을 만들지 않는다(DB 문법 오류가 난다)

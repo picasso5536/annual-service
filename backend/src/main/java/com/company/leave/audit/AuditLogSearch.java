@@ -19,7 +19,8 @@ import org.springframework.data.jpa.domain.Specification;
 /**
  * 이벤트 로그 검색 조건. 검색 단어마다 표의 어느 칸이든 맞으면 되고, 단어끼리는 모두 만족해야 한다.
  * <ul>
- *   <li>사용자: 이름·이메일이 맞는 직원이 처리한 기록(actor_id). 처리자 이름은 암호문이라(V33·V34) 자바에서 직원을 고른다.
+ *   <li>사용자: 이름·이메일이 맞는 직원이 처리한 기록(actor_id), 그리고 그 직원 계정에 대한 로그인 실패·차단 기록
+ *       (대상 ID = 직원 ID). 처리자 이름은 암호문이라(V33·V34) 자바에서 직원을 고른다.
  *       직원이 아닌 기록(없는 아이디로 로그인 실패 등)은 이름으로 찾지 못한다</li>
  *   <li>대상 ID: 부분 일치. 상세는 암호문이라 찾지 않는다(2026-10-29 추가 결정 2)</li>
  *   <li>동작·대상: 코드 또는 한글 표시 이름(예: "로그인" → LOGIN, "휴가" → leave-requests·leave-types)</li>
@@ -58,6 +59,9 @@ final class AuditLogSearch {
                 .collect(Collectors.toSet());
         if (!actors.isEmpty()) {
             or.add(root.get("actorId").in(actors));
+            // 로그인 실패·차단: 누가 입력했는지 몰라 처리자(actor_id)는 비우고, 시도한 계정을 대상 ID 로 남긴다(AuthService)
+            or.add(cb.and(cb.equal(root.get("action"), "LOGIN"), cb.equal(root.get("entityType"), "auth"),
+                    root.get("entityId").in(actors.stream().map(String::valueOf).toList())));
         }
         String id = token.startsWith("#") ? token.substring(1) : null;
         if (id != null && !id.isEmpty()) {
