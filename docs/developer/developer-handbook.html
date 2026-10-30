@@ -983,7 +983,7 @@ void 회계연도_기준_7월_입사자는_비례_연차를_받는다() {
 <tr><td><code>auth</code>, <code>security</code></td><td>로그인·세션·비밀번호, CSRF·계정 상태 확인, 권한 검사</td></tr>
 <tr><td><code>leave</code></td><td>신청·결재·잔액. 중심은 <code>LeaveRequestService</code>(검증은 <code>plan</code> 한 곳에서 합니다), 연차 부여는 <code>LeaveGrantService</code>, 일수·기간 계산은 <code>leave/accrual</code></td></tr>
 <tr><td><code>policy</code></td><td>연차 정책(표에 한 행), 경조사 규정, 연차 사용 금지 기간</td></tr>
-<tr><td><code>department</code>, <code>employee</code>, <code>team</code></td><td>부서 트리와 팀장 지정, 직원, 팀 자동 승인 설정</td></tr>
+<tr><td><code>department</code>(하위 <code>department/team</code>), <code>employee</code></td><td>부서 트리와 팀장 지정, 팀 메뉴(팀원 현황·자동 승인 설정, 부서를 팀장 시점에서 다룸), 직원</td></tr>
 <tr><td><code>calendar</code></td><td>일정, 공휴일 동기화</td></tr>
 <tr><td><code>notification</code>, <code>mail</code></td><td>화면 알림, 처리가 끝난 뒤 보내는 메일</td></tr>
 <tr><td><code>realtime</code></td><td>다른 사람이 바꾼 내용을 열린 화면에 알리는 실시간 신호(SSE)</td></tr>
@@ -1999,7 +1999,7 @@ private String reason;</code></pre>
 
 <div class="callout warn"><b>알고 둔 한계</b>인사관리자·최상위 팀장의 본인 휴가는 아무도 보지 않고 확정됩니다. 2026-10-21 사용자 결정으로 받아들인 위험입니다. 남는 흔적은 이벤트 로그의 "자동 승인(본인 결재)"뿐이라 확인하려면 이벤트 로그를 따로 봐야 합니다. 인사관리자가 본인 휴가를 강제 등록하는 것도 그대로 두되, 이벤트 로그에 "본인 휴가 강제 등록"(<code>self_register</code>)을 평소의 "강제 등록"과 따로 남깁니다.</div>
 
-<p class="code-ref">관련 코드: <code>LeaveRequestService</code>(<code>autoApprovalOf</code>), <code>team/TeamService</code>, <code>employee/DepartmentLeadSync</code>, <code>leave/OwnApprovalStartup</code></p>
+<p class="code-ref">관련 코드: <code>LeaveRequestService</code>(<code>autoApprovalOf</code>), <code>department/team/TeamService</code>, <code>employee/DepartmentLeadSync</code>, <code>leave/OwnApprovalStartup</code></p>
 </article>
 
 <article id="leave-vacant-top">
@@ -2031,7 +2031,7 @@ private String reason;</code></pre>
 
 <div class="callout warn"><b>알고 둔 한계</b>최상위 팀장이 <b>휴직</b>이면 공석으로 봅니다. 휴직 전에 그 팀장이 켜 둔 스위치가 있으면 그대로 하위 팀장의 본인 휴가에도 적용되고, 인사관리자 화면에 공석 줄로 보입니다. 휴직은 팀장 교체가 아니라서 스위치가 꺼지지 않습니다. 또 휴가 목록의 처리자 칸은 "-"입니다.</div>
 
-<p class="code-ref">관련 코드: <code>leave/LeaveRequestService</code>(<code>autoApprovalOf</code>, <code>leadVacant</code>, <code>vacantTopDepartments</code>), <code>leave/LeaveMessenger</code>, <code>team/TeamService</code>, <code>features/team/TeamSettingsTab.tsx</code></p>
+<p class="code-ref">관련 코드: <code>leave/LeaveRequestService</code>(<code>autoApprovalOf</code>, <code>leadVacant</code>, <code>vacantTopDepartments</code>), <code>leave/LeaveMessenger</code>, <code>department/team/TeamService</code>, <code>features/team/TeamSettingsTab.tsx</code></p>
 </article>
 
 <article id="leave-lead-scope">
@@ -2058,7 +2058,7 @@ private String reason;</code></pre>
 <h4>값</h4>
 <p><code>LeadScope(leadId, departmentIds, superiorIds)</code>입니다. <code>covers(employee)</code>는 "위 사람이 아니고 맡은 부서 중 하나에 소속"이면 참입니다. 맡은 부서가 없으면 빈 범위(아무도 안 맡음)입니다.</p>
 
-<p class="code-ref">관련 코드: <code>employee/LeadScope</code>, <code>leave/LeaveRequestService</code>(<code>leadScope</code>), <code>leave/LeaveRequestSearch</code>, <code>team/TeamService</code>, <code>employee/EmployeeService</code>, <code>report/ReportScopeService</code></p>
+<p class="code-ref">관련 코드: <code>employee/LeadScope</code>, <code>leave/LeaveRequestService</code>(<code>leadScope</code>), <code>leave/LeaveRequestSearch</code>, <code>department/team/TeamService</code>, <code>employee/EmployeeService</code>, <code>report/ReportScopeService</code></p>
 </article>
 
 <article id="leave-concurrency">
@@ -2505,7 +2505,7 @@ remaining = granted + awarded + carriedOver − used − expired</code></pre>
 <li><code>@Version</code>(낙관적 락용 버전 칸)은 두지 않았습니다. <code>departments</code> 테이블에 버전 칸이 없어 마이그레이션이 필요하기 때문입니다.</li>
 <li>실제 행 잠금의 기다림은 DB가 하므로, 이 부분의 실제 PostgreSQL 테스트는 없습니다(Docker 테스트를 돌리지 않는 PC라서). 대신 잠금 → 확인 순서와 id 순 잠금을 단위 테스트로 확인합니다.</li>
 </ul></div>
-<p class="code-ref">관련 코드: <code>department/domain/Department</code>, <code>department/repository/DepartmentRepository</code> (<code>lockAllById</code>, <code>isAutoApprovalOn</code>, <code>turnOffAutoApproval</code>), <code>team/TeamService.apply</code>, <code>employee/DepartmentLeadSync</code></p>
+<p class="code-ref">관련 코드: <code>department/domain/Department</code>, <code>department/repository/DepartmentRepository</code> (<code>lockAllById</code>, <code>isAutoApprovalOn</code>, <code>turnOffAutoApproval</code>), <code>department/team/TeamService.apply</code>, <code>employee/DepartmentLeadSync</code></p>
 </article>
 
 <article id="org-positions">

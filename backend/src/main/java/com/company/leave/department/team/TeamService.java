@@ -1,4 +1,4 @@
-package com.company.leave.team;
+package com.company.leave.department.team;
 
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
@@ -45,6 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * "팀" 메뉴: 팀원 현황과 자동 승인 설정(2026-10-20 기획, docs/decisions/2026-10-20-auto-approval-and-mail-cc.md).
+ * <p>"팀"은 부서와 다른 개념이 아니다. 부서({@link Department})를 팀장 시점에서 보고 설정하는 화면이라 department 아래에
+ * 둔다(2026-10-30). 휴가(leave) 패키지를 쓰는 부서 코드는 이 하위 패키지에만 두고, 부서 관리({@code DepartmentService})는
+ * 휴가를 모르게 둔다.
  * <ul>
  *   <li>팀장: 맡은 부서(부서장으로 지정된 부서)마다 신청·취소 자동 승인</li>
  *   <li>위에 결재할 팀장이 없는 최상위 팀장은 본인 휴가도 자기 소속 부서 설정을 따른다("내 연차 자동 승인"은 없앰)</li>

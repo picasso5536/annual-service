@@ -2,7 +2,7 @@
 
 장 번호는 전체 문서에서 이어진다. 목차와 쓰는 규칙은 [developer-guide.md](../developer-guide.md).
 
-마지막 정리: 2026-10-28
+마지막 정리: 2026-10-30
 
 ## 0. 전체 그림
 
@@ -31,7 +31,7 @@
   | `auth`, `security` | 로그인·세션·비밀번호, CSRF·계정 상태 확인, 권한 검사 | 1~5, 19-1 |
   | `leave` | 신청·결재·잔액. 중심은 `LeaveRequestService`(검증은 `plan` 한 곳), 부여는 `LeaveGrantService`, 일수·기간 계산은 `leave/accrual` | 10~11-8 |
   | `policy` | 연차 정책(한 행), 경조사 규정, 연차 사용 금지 기간 | 10, 11-8 |
-  | `department`, `employee`, `team` | 부서 트리·팀장 지정, 직원, 팀 자동 승인 설정 | 11-3, 17 |
+  | `department`(하위 `department/team`), `employee` | 부서 트리·팀장 지정, 팀 메뉴(팀원 현황·자동 승인 설정, 부서를 팀장 시점에서 다룸), 직원 | 11-3, 17 |
   | `calendar` | 일정, 공휴일 동기화 | 9 |
   | `notification`, `mail` | 화면 알림, 커밋 뒤 메일 | 12 |
   | `realtime` | SSE 신호 | 6 |

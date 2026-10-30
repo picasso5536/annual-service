@@ -1,4 +1,4 @@
-package com.company.leave.team;
+package com.company.leave.department.team;
 
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.security.SecurityUtils;

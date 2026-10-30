@@ -1,4 +1,4 @@
-package com.company.leave.team;
+package com.company.leave.department.team;
 
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import jakarta.validation.Valid;
