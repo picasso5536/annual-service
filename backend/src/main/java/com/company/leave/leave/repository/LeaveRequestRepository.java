@@ -66,7 +66,7 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
                                              @Param("end") LocalDate end);
 
     /**
-     * 본인의 year 연차 기간에서 뺄 결재 대기 신청(차감액 > 0)이 있는지 (병가·공가 신청 조건).
+     * 본인의 year 연차 기간에서 뺄 결재 대기 신청(차감액 > 0)이 있는지 (병가 등 신청 조건).
      * 앞 기간 휴가가 기산일을 걸쳐 이 기간에서 빼는 몫도 포함한다.
      */
     @Query("""
@@ -93,7 +93,7 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
             """)
     BigDecimal sumPendingDeductedDays(@Param("employeeId") Long employeeId, @Param("year") int year);
 
-    /** 그 기간(applied_year)에서 병가·공가 승인으로 소멸시킨 연차 합계. 그 휴가가 취소되면 0으로 돌아가 빠진다. */
+    /** 그 기간(applied_year)에서 병가 등 승인으로 소멸시킨 연차 합계. 그 휴가가 취소되면 0으로 돌아가 빠진다. */
     @Query("""
             select coalesce(sum(r.forfeitedDays), 0)
             from LeaveRequest r
@@ -101,7 +101,7 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
             """)
     BigDecimal sumForfeitedDays(@Param("employeeId") Long employeeId, @Param("year") int year);
 
-    /** 경조사 규정 사용 횟수: 그 직원이 [from, to] 에 시작한, 주어진 상태의 그 규정 신청 수(연간 사용 횟수 검사용). */
+    /** 경조사·공가 규정 사용 횟수: 그 직원이 [from, to] 에 시작한, 주어진 상태의 그 규정 신청 수(연간 사용 횟수 검사용). */
     @Query("""
             select count(r) from LeaveRequest r
             where r.employee.id = :employeeId

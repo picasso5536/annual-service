@@ -78,7 +78,7 @@ public class PolicyRulesService {
         awardRepository.deleteById(id);
     }
 
-    // --- 경조사 ---
+    // --- 경조사·공가 규정 ---
     @Transactional(readOnly = true)
     public List<PolicyRuleDtos.SpecialRule> listSpecials() {
         return specialRepository.findAllByOrderBySortOrderAscIdAsc().stream()
@@ -111,8 +111,8 @@ public class PolicyRulesService {
     }
 
     /**
-     * 경조사 규정 일수는 0.5(오전·오후 반차로 신청, 예: 생일) 또는 1 이상의 정수.
-     * 경조사 휴가는 종일 단위라 그 밖의 값(0.25, 1.5 등)은 그대로 신청할 수 없다.
+     * 경조사·공가 규정 일수는 0.5(오전·오후 반차로 신청, 예: 생일) 또는 1 이상의 정수.
+     * 규정이 붙는 종류(경조사·공가)는 종일 단위라 그 밖의 값(0.25, 1.5 등)은 그대로 신청할 수 없다.
      */
     private static void validateSpecialDays(BigDecimal days) {
         boolean half = days.compareTo(HALF_DAY) == 0;

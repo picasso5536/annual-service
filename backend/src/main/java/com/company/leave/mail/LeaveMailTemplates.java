@@ -51,7 +51,7 @@ public final class LeaveMailTemplates {
      * 메일에 쓰는 신청 정보.
      *
      * @param createdEpochMillis 신청 시각. 신청 번호와 함께 Message-ID 에 넣어 DB 를 초기화해도 대화가 섞이지 않게 한다
-     * @param leaveLabel         휴가 구분(경조사 규정 포함, 예: "경조사 휴가 (생일)")
+     * @param leaveLabel         휴가 구분(경조사·공가 규정 포함, 예: "경조사 휴가 (생일)")
      * @param period             기간(예: "2026-10-14 ~ 2026-10-15", 하루면 날짜 하나). 여러 건을 한 통에 담으면 날짜 목록
      *                           ("10/10, 10/14")
      * @param amount             일수·시간(예: "2일", "0.5일", "2시간"). 여러 건이면 합계

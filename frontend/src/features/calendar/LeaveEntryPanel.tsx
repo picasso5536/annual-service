@@ -21,7 +21,7 @@ export default function LeaveEntryPanel({
   heading,
 }: {
   spans: DateSpan[];
-  /** 경조사 규정을 처음 고를 때 자동으로 고른 날짜를 달력 선택에 넣는다 */
+  /** 경조사·공가 규정을 처음 고를 때 자동으로 고른 날짜를 달력 선택에 넣는다 */
   onAutoDates?: (dates: string[]) => void;
   /** 관리자: 제목 자리의 할 일 드롭다운(휴가 신청·강제 등록·블랙아웃 등록) */
   heading?: React.ReactNode;

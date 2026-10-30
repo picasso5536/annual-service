@@ -63,7 +63,7 @@ export function approverText(r: { approverName: string | null }): string {
 }
 
 /**
- * 경조사 규정으로 신청한 건의 표시: "· 본인 결혼(규정 5일)", 달력일 기준이면 "· 부모상(규정 달력일 5일)".
+ * 경조사·공가 규정으로 신청한 건의 표시: "· 본인 결혼(규정 5일)", 달력일 기준이면 "· 부모상(규정 달력일 5일)".
  * 규정이 없으면 빈 문자열. 기준 안내 전체 문구는 {@link specialRuleTitle}(마우스 올림).
  */
 export function formatSpecialRule(r: {

@@ -199,8 +199,8 @@ public class LeaveRequestService {
      * <ul>
      *   <li>지난 날짜도 가능. 시작일은 근무일이어야 한다(주말·공휴일 불가)</li>
      *   <li>사용 통제(블랙아웃·사전 신청·연속 일수)는 적용하지 않는다</li>
-     *   <li>겹침·잔액(마이너스 연차 정책)·경조사 규정·병가·공가 조건은 신청과 같다(남은 1일 미만 연차는 그대로 둔다).
-     *       경조사 규정의 연간 사용 횟수를 넘으면 막지 않고, 화면에서 경고를 확인(limitAcknowledged)한 뒤에만 등록한다</li>
+     *   <li>겹침·잔액(마이너스 연차 정책)·경조사·공가 규정·병가 조건은 신청과 같다(남은 1일 미만 연차는 그대로 둔다).
+     *       경조사·공가 규정의 연간 사용 횟수를 넘으면 막지 않고, 화면에서 경고를 확인(limitAcknowledged)한 뒤에만 등록한다</li>
      * </ul>
      * 신청자와 담당 팀장에게 알림·메일을 보낸다.
      */
@@ -226,7 +226,7 @@ public class LeaveRequestService {
         }
         Plan plan = plan(employee, type, policy, req.startDate(), req.endDate(), req.hours(), req.startTime(),
                 req.specialRuleId(), req.halfDayPart(), false, true, Map.of(), List.of());
-        // 경조사 규정의 연간 사용 횟수를 넘으면 막지는 않고, 화면에서 경고를 확인한 뒤에만 등록한다
+        // 경조사·공가 규정의 연간 사용 횟수를 넘으면 막지는 않고, 화면에서 경고를 확인한 뒤에만 등록한다
         if (plan.limitWarning() != null && !Boolean.TRUE.equals(req.limitAcknowledged())) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED, plan.limitWarning());
         }
@@ -263,14 +263,14 @@ public class LeaveRequestService {
     /**
      * 신청 검증·계산 결과. 신청 생성과 미리보기가 같은 계산({@link #plan})을 써서 화면 안내와 실제 처리가 어긋나지 않게 한다.
      *
-     * @param days        기록 일수(종일=근무일 수, 달력일 기준 경조사 규정이면 달력일 수, 반차 0.5 …)
-     * @param workdays    기간 내 근무일 수(주말·공휴일 제외). 달력일 기준 경조사 규정이면 달력일 수
+     * @param days        기록 일수(종일=근무일 수, 달력일 기준 경조사·공가 규정이면 달력일 수, 반차 0.5 …)
+     * @param workdays    기간 내 근무일 수(주말·공휴일 제외). 달력일 기준 경조사·공가 규정이면 달력일 수
      * @param deduction   연차 차감액(비차감 종류는 0)
      * @param appliedYear 시작일이 속한 연차 기간
      * @param nextPeriodDeduction 차감액 중 다음 연차 기간에서 뺄 몫(기산일을 걸친 휴가)
-     * @param specialRule 고른 경조사 규정(없으면 null)
-     * @param halfDay     종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사 규정), 그 외 null
-     * @param limitWarning 인사관리자 직접 등록이 경조사 규정의 연간 사용 횟수를 넘으면 그 안내(그 외 null)
+     * @param specialRule 고른 경조사·공가 규정(없으면 null)
+     * @param halfDay     종일 종류를 반차로 신청한 경우의 오전·오후(0.5일 경조사·공가 규정), 그 외 null
+     * @param limitWarning 인사관리자 직접 등록이 경조사·공가 규정의 연간 사용 횟수를 넘으면 그 안내(그 외 null)
      * @param time        시간차의 시각(시작 + 시간 수). 그 외·시각을 아직 안 고른 미리보기는 null
      */
     private record Plan(BigDecimal days, int workdays, BigDecimal deduction, int appliedYear,
@@ -288,9 +288,9 @@ public class LeaveRequestService {
     /**
      * 신청 기간·종류에 대한 검증과 일수·차감 계산(저장하지 않음). 규칙 위반은 BusinessException.
      *
-     * @param preview 미리보기면 true: 경조사 규정을 아직 고르지 않았으면 규정 검사를 건너뛴다
+     * @param preview 미리보기면 true: 경조사·공가 규정을 아직 고르지 않았으면 규정 검사를 건너뛴다
      * @param forced  인사관리자 강제 등록이면 true: 사용 통제(블랙아웃·사전 신청·연속 일수)를 건너뛴다
-     * @param halfDayPart 종일 종류를 오전·오후 반차로 신청(0.5일 경조사 규정에서만). 그 외 null
+     * @param halfDayPart 종일 종류를 오전·오후 반차로 신청(0.5일 경조사·공가 규정에서만). 그 외 null
      * @param extraPending 아직 저장하지 않은 결재 대기 차감(연차 기간 → 일수). 여러 묶음 미리보기에서 앞 묶음 몫. 그 외 빈 맵
      * @param earlierSpans 아직 저장하지 않은 같은 묶음의 앞 날짜들(여러 묶음 미리보기, 연속 사용 한도에 합친다). 그 외 빈 목록
      * @param startTime   시간차의 시작 시각(시간차 신청·등록에 필수, 미리보기는 비어 있으면 시각 검사를 건너뛴다)
@@ -304,7 +304,7 @@ public class LeaveRequestService {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
                     type.getName() + "는 오전·오후를 따로 고를 수 없습니다.");
         }
-        // 이 신청의 실제 단위. 종일 종류를 반차로 신청하면(0.5일 경조사 규정) 반차와 같이 계산한다
+        // 이 신청의 실제 단위. 종일 종류를 반차로 신청하면(0.5일 경조사·공가 규정) 반차와 같이 계산한다
         DayPortion portion = halfDayPart != null ? DayPortion.HALF : type.getPortion();
         validatePeriod(start, end, type, portion);
         // 날짜 범위(과거·먼 미래)는 하루씩 세기 전에 먼저 본다: 9999년 같은 날짜도 계산 없이 바로 거부
@@ -389,7 +389,7 @@ public class LeaveRequestService {
             LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
 
     /**
-     * 경조사 규정의 연간 사용 횟수 검사(예: 생일 반차 연 1회). 1년은 달력 연도(1~12월), 휴가 시작일 기준.
+     * 경조사·공가 규정의 연간 사용 횟수 검사(예: 생일 반차 연 1회). 1년은 달력 연도(1~12월), 휴가 시작일 기준.
      * 직원 신청·미리보기는 넘으면 거부하고, 인사관리자 직접 등록(forced)은 막지 않고 안내 문구를 돌려준다.
      * 같은 직원의 신청이 동시에 들어와도 직원 잠금({@link #lockEmployee})으로 하나씩 센다. 승인 때 다시 센다
      * ({@link #checkAnnualLimitOnApproval}).
@@ -419,7 +419,7 @@ public class LeaveRequestService {
             LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
 
     /**
-     * 승인 시점에 경조사 규정의 연간 사용 횟수를 다시 센다(점검 L5). 그해(달력 연도, 시작일 기준) 승인된 같은 규정이
+     * 승인 시점에 경조사·공가 규정의 연간 사용 횟수를 다시 센다(점검 L5). 그해(달력 연도, 시작일 기준) 승인된 같은 규정이
      * 이미 횟수만큼 있으면 결재자가 누구든 승인을 막는다. 꼭 넣어야 하면 인사관리자가 강제 등록(경고 확인)을 쓴다.
      * 승인하는 이 신청은 아직 결재 대기라 세지 않는다. 규정이 지워졌거나 횟수 제한이 없으면 그대로 승인한다.
      */
@@ -449,7 +449,7 @@ public class LeaveRequestService {
 
     /**
      * 직원 한 명의 휴가 신청·강제 등록·승인을 한 번에 하나씩 하게 한다(점검 L5, 트랜잭션이 끝나면 풀린다).
-     * 경조사 연간 횟수처럼 세어 본 뒤 저장하는 검사를 같은 직원의 요청 두 개가 동시에 통과하지 못하게 한다.
+     * 경조사·공가 규정의 연간 횟수처럼 세어 본 뒤 저장하는 검사를 같은 직원의 요청 두 개가 동시에 통과하지 못하게 한다.
      * 트랜잭션 앞쪽, 검사용 조회보다 먼저 부른다. 한 트랜잭션에서 두 직원을 잠그지 않는다(서로 기다리는 일이 없게).
      * 미리보기는 저장하지 않으므로 잠그지 않는다.
      */
@@ -473,7 +473,7 @@ public class LeaveRequestService {
     }
 
     /**
-     * 휴가 종류별 신청 가능 여부(신청 화면 안내용). 정책·병가·공가 조건만 본다(기간·잔액 검사는 신청 때).
+     * 휴가 종류별 신청 가능 여부(신청 화면 안내용). 정책·병가 조건만 본다(기간·잔액 검사는 신청 때).
      *
      * @param startDate 신청 예정 시작일(적용 연도 판단). 없으면 오늘
      */
@@ -485,10 +485,10 @@ public class LeaveRequestService {
     /**
      * 신청 가능 여부. 시작일과 종료일을 모두 주면 신청 미리보기: 신청과 같은 계산({@link #plan})으로
      * 기간 근무일·연차 차감·신청 후 잔여를 알려 주고, 규칙 위반이면 allowed=false 와 사유를 준다. 저장하지 않는다.
-     * 종료일이 없으면 종류 단위 조건(정책·병가·공가)만 본다.
+     * 종료일이 없으면 종류 단위 조건(정책·병가)만 본다.
      *
      * @param hours         시간차의 시간 수(시간차 미리보기에 필요)
-     * @param specialRuleId 경조사 규정(아직 안 골랐으면 null, 규정 일수 검사를 건너뛴다)
+     * @param specialRuleId 경조사·공가 규정(아직 안 골랐으면 null, 규정 일수 검사를 건너뛴다)
      */
     @Transactional(readOnly = true)
     public LeaveRequestDtos.Eligibility eligibility(Long employeeId, Long leaveTypeId, LocalDate startDate,
@@ -497,7 +497,7 @@ public class LeaveRequestService {
     }
 
     /**
-     * @param halfDayPart 0.5일 경조사 규정의 오전·오후(그 외 null)
+     * @param halfDayPart 0.5일 경조사·공가 규정의 오전·오후(그 외 null)
      * 조회 전용: 잔액 행이 없는 연도여도 만들지 않고 실제 신청과 같은 값(빈 행 = 0)으로 계산한다.
      */
     @Transactional(readOnly = true)
@@ -674,7 +674,7 @@ public class LeaveRequestService {
 
     /**
      * 묶음 목록 검사: 정렬·겹침·개수({@link DateSpan#normalize}), 그리고 하루만 신청하는 경우(반차·시간차·반일 규정)와
-     * 경조사 규정은 묶음 하나만. 경조사는 규정 일수를 묶음마다 세면 나눠 신청해 규정보다 많이 쓸 수 있어서다.
+     * 경조사·공가 규정은 묶음 하나만. 규정 일수를 묶음마다 세면 나눠 신청해 규정보다 많이 쓸 수 있어서다.
      */
     private List<DateSpan> checkSpans(List<DateSpan> raw, Long leaveTypeId, Long specialRuleId,
                                       HalfDayPart halfDayPart) {
@@ -841,7 +841,7 @@ public class LeaveRequestService {
     }
 
     /**
-     * 승인 검사: 연차 사용 금지 기간, 경조사 연간 횟수, 이미 승인된 휴가와의 겹침, 승인 시점 잔여 연차, 병가·공가 조건.
+     * 승인 검사: 연차 사용 금지 기간, 경조사·공가 규정 연간 횟수, 이미 승인된 휴가와의 겹침, 승인 시점 잔여 연차, 병가 조건.
      * 인사관리자 강제 등록은 이 검사를 거치지 않는다(금지 기간에도 등록할 수 있다).
      * 잔액·상태는 바꾸지 않는다(잔액 행이 없으면 빈 행을 만드는 것만 한다). 걸리면 BusinessException.
      * 사람의 승인과 자동 승인이 같이 쓴다: 검사가 모두 끝난 뒤에만 {@link #confirmApproval} 로 바꾸므로, 자동 승인이
@@ -1238,10 +1238,10 @@ public class LeaveRequestService {
         return spans.size() > 1 ? label + " 외 " + (spans.size() - 1) + "묶음" : label;
     }
 
-    /** 승인 때 반영한 것 되돌리기: 연차 차감 환원, 병가·공가 소멸분 환원, 캘린더 일정 삭제. */
+    /** 승인 때 반영한 것 되돌리기: 연차 차감 환원, 병가 등 소멸분 환원, 캘린더 일정 삭제. */
     private void restoreAndClearCalendar(LeaveRequest request) {
         LeaveCharges.restore(balanceService, request);
-        // 병가·공가 승인으로 소멸시켰던 남은 연차 되돌림
+        // 병가 등 승인으로 소멸시켰던 남은 연차 되돌림
         BigDecimal forfeited = request.takeForfeitForRestore();
         if (forfeited.signum() > 0) {
             balanceService.getOrCreate(request.getEmployee().getId(), request.getAppliedYear())
@@ -1839,7 +1839,7 @@ public class LeaveRequestService {
     }
 
     /**
-     * 경조사 규정 확인. 종류에 규정이 연결돼 있으면 하나를 골라야 하고,
+     * 경조사·공가 규정 확인. 종류에 규정이 연결돼 있으면 하나를 골라야 하고,
      * 신청 일수가 규정 일수를 넘을 수 없다. 일수는 규정의 기준대로 센다: 근무일 기준(주말·공휴일 제외) 또는
      * 달력일 기준(주말·공휴일 포함). 연간 사용 횟수는 {@link #checkAnnualLimit}.
      * 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만, 오전·오후 반차는 그런 규정에서만 신청할 수 있다.
@@ -2001,7 +2001,7 @@ public class LeaveRequestService {
     }
 
     /**
-     * 잔여 연차를 먼저 소진해야 하는 종류(병가·공가)의 조건:
+     * 잔여 연차를 먼저 소진해야 하는 종류(병가 등, 차감 방식 EXHAUST_FIRST)의 조건:
      * 승인 기준 잔여 연차 1일 미만 + 결재 대기 중인 연차 차감 신청 없음. 신청과 승인 때 모두 확인한다.
      * 남은 1일 미만(0.5일 등)은 그대로 둔다: 소멸·차감하지 않는다(2026-10-27 사용자 결정. 예전에는 승인할 때 소멸).
      *

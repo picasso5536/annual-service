@@ -339,7 +339,7 @@ public class LeaveReportService {
             List<LocalDate> dates = new ArrayList<>();
             if (portion == DayPortion.FULL) {
                 for (LocalDate d = req.getStartDate(); !d.isAfter(req.getEndDate()); d = d.plusDays(1)) {
-                    // 달력일 기준 경조사 규정 휴가는 주말·공휴일도 사용일이다(차감도 그 날 수로 했다)
+                    // 달력일 기준 경조사·공가 규정 휴가는 주말·공휴일도 사용일이다(차감도 그 날 수로 했다)
                     if (req.countsCalendarDays() || workdayCalculator.isWorkday(d, holidays)) {
                         dates.add(d);
                     }

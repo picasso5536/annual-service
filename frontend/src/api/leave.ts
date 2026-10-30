@@ -9,9 +9,9 @@ export interface LeaveRequestCreate {
   reason?: string;
   /** 시간차(1~3)일 때만 전송 */
   hours?: number;
-  /** 종류에 경조사 규정이 있으면 필수 */
+  /** 종류에 경조사·공가 규정이 있으면 필수 */
   specialRuleId?: number;
-  /** 0.5일 경조사 규정(예: 생일)이면 필수인 오전·오후 */
+  /** 0.5일 경조사·공가 규정(예: 생일)이면 필수인 오전·오후 */
   halfDayPart?: HalfDayPart;
   /** 시간차의 시작 시각 "HH:mm"(시간차면 필수). 끝 시각 = 시작 + 시간 수(서버가 정한다) */
   startTime?: string;
@@ -26,11 +26,11 @@ export interface LeaveRegister {
   reason?: string;
   /** 시간차(1~3)일 때만 전송 */
   hours?: number;
-  /** 종류에 경조사 규정이 있으면 필수 */
+  /** 종류에 경조사·공가 규정이 있으면 필수 */
   specialRuleId?: number;
-  /** 0.5일 경조사 규정(예: 생일)이면 필수인 오전·오후 */
+  /** 0.5일 경조사·공가 규정(예: 생일)이면 필수인 오전·오후 */
   halfDayPart?: HalfDayPart;
-  /** 경조사 규정의 연간 사용 횟수나 당겨쓰기 상한을 넘는 등록임을 확인함(넘을 때 서버가 확인을 요구) */
+  /** 경조사·공가 규정의 연간 사용 횟수나 당겨쓰기 상한을 넘는 등록임을 확인함(넘을 때 서버가 확인을 요구) */
   limitAcknowledged?: boolean;
   /** 시간차의 시작 시각 "HH:mm"(시간차면 필수) */
   startTime?: string;

@@ -73,7 +73,7 @@ export const policyApi = {
   update: (body: PolicyInput) => unwrap<Policy>(api.put("/policy", body)),
 };
 
-// --- 정책 규칙 (포상 / 경조사 / 블랙아웃) ---
+// --- 정책 규칙 (포상 / 경조사·공가 / 블랙아웃) ---
 export interface AwardRule {
   id: number;
   years: number;

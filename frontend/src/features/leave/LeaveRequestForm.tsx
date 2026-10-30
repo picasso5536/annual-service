@@ -60,7 +60,7 @@ function approvalRouteText(route: ApprovalRoute): string {
   }
 }
 
-/** 0.5일 경조사 규정(예: 생일)의 오전·오후 선택. 휴가 직접 등록 창도 같이 쓴다. */
+/** 0.5일 경조사·공가 규정(예: 생일)의 오전·오후 선택. 휴가 직접 등록 창도 같이 쓴다. */
 export function HalfDayPartSelect({
   value,
   onChange,
@@ -95,7 +95,7 @@ export interface LeaveRequestFormOptions {
   rememberType?: boolean;
   /** warning: 신청은 됐지만 결재할 인사관리자가 없는 경우 등의 안내(없으면 null) */
   onSaved: (warning?: string | null) => void;
-  /** 경조사 규정을 처음 고를 때 시작일부터 규정 일수만큼 근무일을 자동으로 고른다: 고른 날짜를 호출하는 쪽에 넣는다 */
+  /** 경조사·공가 규정을 처음 고를 때 시작일부터 규정 일수만큼 근무일을 자동으로 고른다: 고른 날짜를 호출하는 쪽에 넣는다 */
   onAutoDates?: (dates: string[], spans: DateSpan[]) => void;
 }
 
@@ -131,7 +131,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     () => usableTypes.find((t) => String(t.id) === typeId),
     [usableTypes, typeId],
   );
-  // 경조사 규정이 연결된 종류는 규정 하나를 반드시 선택해야 한다
+  // 경조사·공가 규정이 연결된 종류는 규정 하나를 반드시 선택해야 한다
   const specialRules = selectedType?.specialRules ?? [];
   const needsRule = specialRules.length > 0;
   // 1일 미만 규정(예: 생일 0.5일)은 오전·오후 반차로만 신청한다
@@ -151,7 +151,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     if (types.length > 0 && typeId && !selectedType) setTypeIdState("");
   }, [types.length, typeId, selectedType]);
 
-  // 병가·공가처럼 잔여 연차 소진 후 쓰는 종류는 목록을 열기 전에 신청 가능 여부를 미리 조회해,
+  // 병가처럼 잔여 연차 소진 후 쓰는 종류는 목록을 열기 전에 신청 가능 여부를 미리 조회해,
   // 불가하면 드롭다운에서 회색으로 표시하고 선택할 수 없게 한다.
   const restrictedTypes = useMemo(() => usableTypes.filter((t) => t.requiresAnnualExhausted), [usableTypes]);
   const restrictedEligibility = useQueries({
@@ -171,7 +171,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
       blockedRemaining = e.remainingDays;
     }
   });
-  // 불가 사유는 종류마다 같은 조건이라 한 줄로 합쳐 보여 준다(예: "병가·공가는 …")
+  // 불가 사유는 종류마다 같은 조건이라 한 줄로 합쳐 보여 준다(예: "병가는 …")
   const blockedHint = (() => {
     if (blockedNames.length === 0) return null;
     const names = blockedNames.join("·");

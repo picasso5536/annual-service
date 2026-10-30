@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "PolicyRules", description = "정책 규칙 (포상/경조사/블랙아웃)")
+@Tag(name = "PolicyRules", description = "정책 규칙 (포상/경조사·공가/블랙아웃)")
 @RestController
 @RequestMapping("/api/policy")
 public class PolicyRulesController {
@@ -59,7 +59,7 @@ public class PolicyRulesController {
         return ApiResponse.ok();
     }
 
-    // 경조사
+    // 경조사·공가 규정
     @GetMapping("/special-rules")
     public ApiResponse<List<PolicyRuleDtos.SpecialRule>> specials() {
         return ApiResponse.ok(service.listSpecials());
