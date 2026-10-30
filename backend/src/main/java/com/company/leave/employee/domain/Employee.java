@@ -1,11 +1,14 @@
 package com.company.leave.employee.domain;
 
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.department.domain.Department;
 import com.company.leave.position.Position;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
@@ -28,10 +31,11 @@ import java.util.stream.Collectors;
 import lombok.Getter;
 
 /**
- * 사용자(직원).
+ * 사용자(직원). 이메일·이름·전화번호는 암호화해서 저장한다(V33·V34). 이메일로 찾을 때는 {@link #emailHash} 를 쓴다.
  */
 @Entity
 @Table(name = "employees")
+@EntityListeners(EmployeeEmailHashListener.class)
 @Getter
 public class Employee extends BaseTimeEntity {
 
@@ -39,13 +43,22 @@ public class Employee extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
     private String email;
+
+    /**
+     * 이메일(로그인 아이디) 찾기용 지문(V33): 소문자 이메일의 HMAC. 로그인·중복 검사는 이 칸으로 하고 중복 금지도 이 칸에 걸려 있다.
+     * 저장·수정 직전에 {@link EmployeeEmailHashListener} 가 이메일로 다시 만든다(직접 바꾸지 않는다)
+     */
+    @Column(name = "email_hash", nullable = false, length = 64)
+    private String emailHash;
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
-    @Column(nullable = false, length = 100)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
     private String name;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -57,7 +70,8 @@ public class Employee extends BaseTimeEntity {
     @JoinColumn(name = "position_id")
     private Position position;
 
-    @Column(length = 30)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String phone;
 
     @Column(name = "hire_date", nullable = false)
@@ -152,6 +166,11 @@ public class Employee extends BaseTimeEntity {
 
     public void changeEmail(String email) {
         this.email = email;
+    }
+
+    /** {@link EmployeeEmailHashListener} 만 부른다 */
+    void refreshEmailHash(String emailHash) {
+        this.emailHash = emailHash;
     }
 
     public void assignDepartment(Department department) {

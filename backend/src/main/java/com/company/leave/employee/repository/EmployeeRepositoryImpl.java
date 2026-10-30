@@ -1,5 +1,6 @@
 package com.company.leave.employee.repository;
 
+import com.company.leave.common.crypto.BlindIndex;
 import com.company.leave.common.search.SearchKeywords;
 import com.company.leave.common.search.SearchKeywords.DepartmentNode;
 import com.company.leave.department.domain.QDepartment;
@@ -14,9 +15,13 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import java.text.Collator;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -32,9 +37,41 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
             .collect(Collectors.toMap(Function.identity(), EmployeeStatus::label));
 
     private final JPAQueryFactory queryFactory;
+    private final BlindIndex blindIndex;
 
-    public EmployeeRepositoryImpl(JPAQueryFactory queryFactory) {
+    public EmployeeRepositoryImpl(JPAQueryFactory queryFactory, BlindIndex blindIndex) {
         this.queryFactory = queryFactory;
+        this.blindIndex = blindIndex;
+    }
+
+    @Override
+    public Optional<Employee> findByEmail(String email) {
+        if (email == null) {
+            return Optional.empty();
+        }
+        QEmployee e = QEmployee.employee;
+        return Optional.ofNullable(queryFactory.selectFrom(e).where(e.emailHash.eq(blindIndex.email(email))).fetchOne());
+    }
+
+    @Override
+    public List<Employee> findAllByEmailIgnoreCase(String email) {
+        return findByEmail(email).map(List::of).orElse(List.of());
+    }
+
+    @Override
+    public boolean existsByEmailEndingWithIgnoreCase(String suffix) {
+        String end = suffix.toLowerCase(Locale.ROOT);
+        QEmployee e = QEmployee.employee;
+        return queryFactory.select(e.email).from(e).fetch().stream()
+                .anyMatch(email -> email != null && email.toLowerCase(Locale.ROOT).endsWith(end));
+    }
+
+    @Override
+    public List<EmployeeText> findAllTexts() {
+        QEmployee e = QEmployee.employee;
+        return queryFactory.select(e.id, e.name, e.email, e.phone).from(e).fetch().stream()
+                .map(t -> new EmployeeText(t.get(e.id), t.get(e.name), t.get(e.email), t.get(e.phone)))
+                .toList();
     }
 
     @Override
@@ -43,7 +80,8 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         // 부서 이름 검색에도 부서가 없는 직원이 빠지지 않도록 left join
         QDepartment d = new QDepartment("dept");
         BooleanBuilder where = new BooleanBuilder();
-        where.and(keyword(e, condition.keyword()));
+        List<EmployeeText> texts = SearchKeywords.tokens(condition.keyword()).isEmpty() ? List.of() : findAllTexts();
+        where.and(keyword(e, condition.keyword(), texts));
         if (condition.departmentIds() != null && !condition.departmentIds().isEmpty()) {
             where.and(inDepartments(e, condition.departmentIds()));
         }
@@ -59,31 +97,30 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
             where.and(e.status.eq(condition.status()));
         }
 
-        List<Employee> content = queryFactory
+        // 이름이 암호문이라 DB 에서 이름순으로 정렬할 수 없다: 조건에 맞는 직원을 모두 불러와 자바에서 정렬하고 페이지를 나눈다
+        List<Employee> matched = queryFactory
                 .selectFrom(e)
                 .leftJoin(e.department, d)
                 .where(where)
-                .orderBy(e.name.asc())
-                .offset(pageable.getOffset())
-                .limit(pageable.getPageSize())
-                .fetch();
-
-        Long total = queryFactory
-                .select(e.count())
-                .from(e)
-                .leftJoin(e.department, d)
-                .where(where)
-                .fetchOne();
-
-        return new PageImpl<>(content, pageable, total == null ? 0 : total);
+                .fetch().stream()
+                .sorted(BY_NAME)
+                .toList();
+        int from = (int) Math.min(pageable.getOffset(), matched.size());
+        int to = Math.min(from + pageable.getPageSize(), matched.size());
+        return new PageImpl<>(matched.subList(from, to), pageable, matched.size());
     }
 
+    /** 이름 가나다순(한국어 정렬), 같은 이름은 id 순 */
+    private static final Comparator<Employee> BY_NAME = Comparator
+            .comparing(Employee::getName, Comparator.nullsLast(Collator.getInstance(Locale.KOREAN)))
+            .thenComparing(Employee::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+
     /**
-     * 목록 표의 모든 칸으로 검색: 이름·이메일·직급·연락처(부분 일치), 부서(이름이 맞는 부서와 그 하위 부서 전부,
+     * 목록 표의 모든 칸으로 검색: 이름·이메일·직급·연락처(부분 일치. 이름·이메일·연락처는 암호문이라 {@code texts} 를 자바에서 맞춰 본다), 부서(이름이 맞는 부서와 그 하위 부서 전부,
      * 예: "연구소" → 연구소·QA·개발팀 소속), 권한·상태(코드 또는 한글 이름, 예: "팀장", "퇴사").
      * 공백으로 나눈 단어는 모두 맞아야 한다(예: "연구소 팀장").
      */
-    private BooleanBuilder keyword(QEmployee e, String keyword) {
+    private BooleanBuilder keyword(QEmployee e, String keyword, List<EmployeeText> texts) {
         BooleanBuilder all = new BooleanBuilder();
         List<String> tokens = SearchKeywords.tokens(keyword);
         List<DepartmentNode> departments = tokens.isEmpty() ? List.of() : loadDepartments();
@@ -91,11 +128,13 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         for (String token : tokens) {
             String like = SearchKeywords.likePattern(token);
             BooleanBuilder any = new BooleanBuilder()
-                    .or(e.name.lower().like(like, '\\'))
-                    .or(e.email.lower().like(like, '\\'))
                     // 직급은 이름으로(직급 없는 사람이 빠지지 않게 조인 대신 하위 질의)
-                    .or(e.position.id.in(JPAExpressions.select(p.id).from(p).where(p.name.lower().like(like, '\\'))))
-                    .or(e.phone.lower().like(like, '\\'));
+                    .or(e.position.id.in(JPAExpressions.select(p.id).from(p).where(p.name.lower().like(like, '\\'))));
+            Set<Long> textIds = texts.stream().filter(t -> t.anyContains(token)).map(EmployeeText::id)
+                    .collect(Collectors.toSet());
+            if (!textIds.isEmpty()) {
+                any.or(e.id.in(textIds));
+            }
             Set<Long> deptIds = SearchKeywords.departmentSubtrees(departments, token);
             if (!deptIds.isEmpty()) {
                 any.or(inDepartments(e, deptIds));

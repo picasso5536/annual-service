@@ -1,6 +1,8 @@
 package com.company.leave.leave.domain;
 
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -43,7 +45,8 @@ public class PromotionNotice {
     private int daysLeft;
 
     /** 메일을 보낸 주소. 없으면 앱 알림만 보냈다. */
-    @Column(length = 255)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String email;
 
     /** 보낸 관리자. 자동 발송이면 null. */

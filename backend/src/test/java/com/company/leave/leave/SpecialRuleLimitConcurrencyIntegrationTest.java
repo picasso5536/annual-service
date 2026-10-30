@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.company.leave.audit.AuditService;
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.calendar.repository.HolidayRepository;
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.repository.DepartmentRepository;
@@ -35,6 +36,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -44,7 +46,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -114,7 +115,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
         employeeId = 직원("emp@company.com", "홍길동", "EMPLOYEE");
         hrId = 직원("hr@company.com", "김인사", "HR_ADMIN");
@@ -306,9 +307,12 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
     }
 
     // 2020-01-01 입사 직원 추가. 사원이 아니면 최상위 부서(없으면 만든다)에 권한 줄을 둔다(V20)
+    // 이메일·이름은 암호문, email_hash 는 지문으로 넣는다(V34)
     private static long 직원(String email, String name, String role) {
-        long id = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date) "
-                + "VALUES (?, 'h', ?, DATE '2020-01-01') RETURNING id", Long.class, email, name);
+        Map<String, String> sealed = TestCrypto.employee(email, name);
+        long id = jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
+                + "VALUES (?, ?, 'h', ?, DATE '2020-01-01') RETURNING id", Long.class,
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"));
         if (!"EMPLOYEE".equals(role)) {
             Long root = jdbc.query("SELECT id FROM departments WHERE parent_id IS NULL ORDER BY id LIMIT 1",
                     rs -> rs.next() ? rs.getLong(1) : null);
@@ -358,6 +362,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
             emf.setDataSource(dataSource);
             emf.setPackagesToScan("com.company.leave");
             emf.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+            TestCrypto.useSpringBeans(emf);
             return emf;
         }
 

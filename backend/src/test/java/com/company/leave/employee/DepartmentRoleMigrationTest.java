@@ -2,7 +2,7 @@ package com.company.leave.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.flywaydb.core.Flyway;
+import com.company.leave.common.crypto.TestCrypto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -36,7 +36,7 @@ class DepartmentRoleMigrationTest {
         // given: V19 까지 올린 DB 에 MLsoft › 경영지원팀 › 1팀, 시스템 관리자·인사관리자(경영지원팀장)·1팀장·맡은 부서 없는 팀장·사원
         DriverManagerDataSource ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
         JdbcTemplate jdbc = new JdbcTemplate(ds);
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("19").load().migrate();
+        TestCrypto.flyway(ds).target("19").load().migrate();
         jdbc.update("INSERT INTO departments (id, name) VALUES (1, 'MLsoft')");
         jdbc.update("INSERT INTO departments (id, name, parent_id) VALUES (2, '경영지원팀', 1)");
         jdbc.update("INSERT INTO departments (id, name, parent_id) VALUES (3, '1팀', 2)");
@@ -49,7 +49,7 @@ class DepartmentRoleMigrationTest {
         jdbc.update("UPDATE departments SET lead_id = 3 WHERE id = 3");
 
         // when: V20 을 올린다
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
 
         // then: 줄은 (직원, 부서, 권한) 네 개, 예전 열은 없다
         assertThat(jdbc.queryForList("SELECT employee_id || '-' || department_id || '-' || role "

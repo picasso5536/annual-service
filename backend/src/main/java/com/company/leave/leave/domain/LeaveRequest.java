@@ -1,9 +1,11 @@
 package com.company.leave.leave.domain;
 
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import com.company.leave.common.entity.BaseTimeEntity;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.policy.domain.SpecialRuleDayBasis;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -101,7 +103,8 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private LeaveRequestStatus status = LeaveRequestStatus.PENDING;
 
-    @Column(length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String reason;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -118,10 +121,11 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "auto_approved", nullable = false)
     private boolean autoApproved = false;
 
-    // lead_approver_id·lead_approved_at·hr_direct_reason 열은 예전 2단계 결재 기록으로 DB 에 남아 있지만
-    // 단일 결재에서는 쓰지 않아 매핑하지 않는다.
+    // lead_approver_id·lead_approved_at 열은 예전 2단계 결재 기록으로 DB 에 남아 있지만
+    // 단일 결재에서는 쓰지 않아 매핑하지 않는다. hr_direct_reason 은 V33 에서 지웠다.
 
-    @Column(name = "reject_reason", length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "reject_reason", columnDefinition = "text")
     private String rejectReason;
 
     /** 낙관적 락: 두 결재자가 같은 신청을 동시에 처리하면 한쪽만 반영된다. */
@@ -130,7 +134,8 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(nullable = false)
     private long version;
 
-    @Column(name = "cancel_reason", length = 500)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "cancel_reason", columnDefinition = "text")
     private String cancelReason;
 
     /**

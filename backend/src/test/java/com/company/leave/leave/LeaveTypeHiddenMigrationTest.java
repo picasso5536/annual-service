@@ -2,7 +2,7 @@ package com.company.leave.leave;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.flywaydb.core.Flyway;
+import com.company.leave.common.crypto.TestCrypto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
@@ -34,7 +34,7 @@ class LeaveTypeHiddenMigrationTest {
         // given: V14 까지 적용한 DB 에 연차·경조사·병가·공가와 관리자가 만든 난임치료 종류
         DriverManagerDataSource ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
         JdbcTemplate jdbc = new JdbcTemplate(ds);
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("14").load().migrate();
+        TestCrypto.flyway(ds).target("14").load().migrate();
 
         종류(jdbc, "ANNUAL", "연차");
         종류(jdbc, "CONDOLENCE", "경조사 휴가");
@@ -43,7 +43,7 @@ class LeaveTypeHiddenMigrationTest {
         종류(jdbc, "FERTILITY", "난임치료"); // 관리자가 만든 종류: 이번 변경 뒤 화면에서 직접 켠다
 
         // when: 남은 마이그레이션(V15~) 적용
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
 
         // then: 경조사·병가만 숨김 켜짐, 연차·공가·난임치료는 꺼짐
         assertThat(jdbc.queryForList(

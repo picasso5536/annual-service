@@ -1,6 +1,8 @@
 package com.company.leave.notification.domain;
 
+import com.company.leave.common.crypto.EncryptedStringConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -24,12 +26,14 @@ public class Notification {
     @Column(nullable = false, length = 30)
     private String type;
 
-    @Column(nullable = false, length = 200)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(nullable = false, columnDefinition = "text")
     private String title;
 
     static final int MAX_MESSAGE = 500;
 
-    @Column(length = MAX_MESSAGE)
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(columnDefinition = "text")
     private String message;
 
     @Column(length = 200)

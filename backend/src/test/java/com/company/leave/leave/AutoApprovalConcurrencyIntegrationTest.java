@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.company.leave.audit.AuditService;
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.calendar.repository.HolidayRepository;
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.repository.DepartmentRepository;
@@ -37,6 +38,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -44,7 +46,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -115,12 +116,10 @@ class AutoApprovalConcurrencyIntegrationTest {
     @BeforeAll
     static void setUp() {
         DataSource ds = dataSource();
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
-        employeeId = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date) "
-                + "VALUES ('emp@company.com', 'h', '홍길동', DATE '2020-01-01') RETURNING id", Long.class);
-        long leadId = jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, hire_date) "
-                + "VALUES ('lead@company.com', 'h', '김팀장', DATE '2015-01-01') RETURNING id", Long.class);
+        employeeId = 직원("emp@company.com", "홍길동", "2020-01-01");
+        long leadId = 직원("lead@company.com", "김팀장", "2015-01-01");
         typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
                 + "annual_deduction_mode) VALUES ('CONDOLENCE', '경조사 휴가', 0, false, 'NONE') RETURNING id", Long.class);
         long ruleId = jdbc.queryForObject("INSERT INTO special_leave_rules (name, days, leave_type_code, annual_limit) "
@@ -137,6 +136,14 @@ class AutoApprovalConcurrencyIntegrationTest {
 
         context = new AnnotationConfigApplicationContext(Config.class);
         service = context.getBean(LeaveRequestService.class);
+    }
+
+    // 직원 추가. 이메일·이름은 암호문, email_hash 는 지문으로 넣는다(V34)
+    private static long 직원(String email, String name, String hireDate) {
+        Map<String, String> sealed = TestCrypto.employee(email, name);
+        return jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
+                + "VALUES (?, ?, 'h', ?, CAST(? AS date)) RETURNING id", Long.class,
+                sealed.get("email"), sealed.get("email_hash"), sealed.get("name"), hireDate);
     }
 
     @AfterAll
@@ -295,6 +302,7 @@ class AutoApprovalConcurrencyIntegrationTest {
             emf.setDataSource(dataSource);
             emf.setPackagesToScan("com.company.leave");
             emf.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+            TestCrypto.useSpringBeans(emf);
             return emf;
         }
 

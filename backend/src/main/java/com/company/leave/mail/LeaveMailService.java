@@ -43,16 +43,14 @@ public class LeaveMailService {
         }
         try {
             mailSender.send(toMimeMessage(mail));
-            log.info("[휴가 메일] 발송 완료: {} → {}{}", mail.subject(), mail.to(), ccNote(mail));
+            // 제목(이름이 들어간다)·주소는 개인정보라 서버 로그에 쓰지 않는다(2026-10-29 추가 결정 1). 자세한 것은 이벤트 로그
+            log.info("[휴가 메일] 발송 완료: 받는 사람 {}명, 참조 {}명", mail.to().size(), mail.cc().size());
             recorder.record("휴가 메일", mail.to(), mail.cc(), mail.subject(), null);
         } catch (MailException | MessagingException ex) {
-            log.warn("[휴가 메일] 발송 실패: {} → {}{} ({})", mail.subject(), mail.to(), ccNote(mail), ex.getMessage());
+            log.warn("[휴가 메일] 발송 실패: 받는 사람 {}명, 참조 {}명 ({})", mail.to().size(), mail.cc().size(),
+                    ex.getMessage());
             recorder.record("휴가 메일", mail.to(), mail.cc(), mail.subject(), ex.getMessage());
         }
-    }
-
-    private static String ccNote(LeaveMail mail) {
-        return mail.cc().isEmpty() ? "" : " (참조 " + mail.cc() + ")";
     }
 
     /**
@@ -68,10 +66,10 @@ public class LeaveMailService {
         }
         try {
             mailSender.send(toMimeMessage(mail));
-            log.info("[휴가 참조 메일] 발송 완료: {} → {}명", mail.subject(), mail.bcc().size());
+            log.info("[휴가 참조 메일] 발송 완료: {}명", mail.bcc().size());
             recorder.record(CC_KIND, mail.bcc(), java.util.List.of(), mail.subject(), null);
         } catch (MailException | MessagingException ex) {
-            log.warn("[휴가 참조 메일] 발송 실패: {} → {}명 ({})", mail.subject(), mail.bcc().size(), ex.getMessage());
+            log.warn("[휴가 참조 메일] 발송 실패: {}명 ({})", mail.bcc().size(), ex.getMessage());
             recorder.record(CC_KIND, mail.bcc(), java.util.List.of(), mail.subject(), ex.getMessage());
         }
     }

@@ -4,20 +4,11 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface EmployeeRepository extends JpaRepository<Employee, Long>, EmployeeRepositoryCustom {
-
-    Optional<Employee> findByEmail(String email);
-
-    /** 이 끝("@회사도메인")으로 끝나는 이메일을 가진 직원이 있는지. 로그인 실패 기록에서 회사 도메인인지 볼 때 쓴다. */
-    boolean existsByEmailEndingWithIgnoreCase(String suffix);
-
-    /** 대소문자를 가리지 않고 같은 이메일(중복 검사용). */
-    List<Employee> findAllByEmailIgnoreCase(String email);
 
     // 주의: Employee 에는 편의 getter getDepartmentId() 가 있어 파생 쿼리(findByDepartmentId)가
     // department.id 로 분해되지 않고 충돌한다. 따라서 명시적 JPQL 로 작성한다.

@@ -29,7 +29,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - If the repo path contains non-ASCII (e.g. Korean) characters, Gradle test workers fail with `ClassNotFoundException`. Run tests through an ASCII junction (see README).
 - `scripts/smoke-test.ps1` / `smoke-cleanup.ps1` run an end-to-end smoke test against a running app. Use them only on local or test DBs. They still use old request fields and are out of date with the current API (2026-10-27).
 - **Default profile is `prod`** (`application.yml`). Running the jar directly without `SPRING_PROFILES_ACTIVE=local` uses the prod config.
-  - Local secrets (holiday API key, SMTP) live in the gitignored `backend/application-secret.yml`.
+  - Local secrets (holiday API key, SMTP, personal-data key `app.crypto.key`) live in the gitignored `backend/application-secret.yml`. Without the data key the app does not start.
   - The local admin login is `admin` / `admin1234!`.
 - `testenv/` is the test environment for functional testing and vulnerability scans: the release jar with the `prod` profile behind Caddy at http://localhost:8088 (plain HTTP like DEPLOY.md mode B, so `SESSION_COOKIE_SECURE=false`), plus mailpit (http://localhost:8025) that catches all mail. It is a separate compose project (`annual-leave-test`) that never touches the dev DB, 8080 or 5173. `.\testenv\setup.ps1` builds, starts and seeds it (`-Reset` starts over); accounts are listed in `testenv/README.md`.
 - To run a second backend next to the user's 8080 for verification, use `SERVER_PORT=18080` and set `CORS_ORIGINS` to include the extra Vite origin.
@@ -56,6 +56,10 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - The admin can take leave like an employee, but is excluded from report Excel, the user Excel export and license counts.
   - The README's `SUPER_ADMIN` is outdated.
 - Use `SecurityUtils.currentEmployeeId()` in controllers.
+- Personal-data columns (16: employee email/name/phone, leave/award reasons, calendar title/content, notification title/message, audit actor_name/detail, promotion email) are AES-256-GCM encrypted via `@Convert(converter = EncryptedStringConverter.class)` (`common/crypto/`, V33/V34); sessions too (`SessionEncryptionConfig`).
+  - The key is `app.crypto.key` (64 hex chars): testenv/prod read Docker secret `data_key`. Never change it; old data and backups need it.
+  - Never filter or sort those columns in SQL/JPQL (ciphertext differs every time). Find by email through `email_hash` (`EmployeeRepositoryImpl.findByEmail`); text search loads `findAllTexts()` and matches in Java. Leave reason and audit detail are not searchable.
+  - Native SQL/JdbcTemplate bypasses the converter. Rules: `docs/decisions/2026-10-29-personal-data-encryption.md`.
 - Session lifetime is one value, `SESSION_TIMEOUT` (`spring.session.timeout`, default `10m`), sent to the frontend as `MeResponse.idleTimeoutSeconds`.
   - `lib/useIdleLogout.ts` counts only human input (not polling or SSE) and calls `POST /api/auth/idle-logout`, which ends just this browser's session. The normal logout ends all of the user's sessions.
   - There is no "remember me". The login screen only remembers the ID in `localStorage`.

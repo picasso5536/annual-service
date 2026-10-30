@@ -131,6 +131,38 @@ class FieldCipherTest {
         assertThat(stored).hasSize(3 + 2040);
     }
 
+    // 로그인 세션 내용은 바이트라 Base64 없이 키 버전 3바이트만 붙인다. 원문 바이트(이메일)가 보이면 안 된다
+    @Test
+    @DisplayName("바이트도 암호화했다가 풀면 그대로이고 앞에 키 버전이 붙는다")
+    void 바이트도_암호화했다가_풀면_그대로이고_앞에_키_버전이_붙는다() {
+        // given: 이메일이 들어 있는 바이트
+        byte[] plain = "hong@company.com".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        // when: 암호화
+        byte[] stored = cipher.encryptBytes(plain);
+
+        // then: "v1:" 3바이트 + nonce 12 + 원문 + 태그 16, 원문 글자가 없고, 풀면 그대로
+        assertThat(new String(stored, 0, 3, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("v1:");
+        assertThat(stored).hasSize(3 + 12 + plain.length + 16);
+        assertThat(new String(stored, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain("hong@company.com");
+        assertThat(cipher.decryptBytes(stored)).isEqualTo(plain);
+        assertThat(cipher.encryptBytes(null)).isNull();
+        assertThat(cipher.decryptBytes(null)).isNull();
+    }
+
+    // 암호화 전에 저장된 세션(자바 직렬화 바이트)을 잘못 풀어 엉뚱한 객체가 되지 않게 형식부터 거부한다
+    @Test
+    @DisplayName("키 버전이 없는 바이트는 풀지 않는다")
+    void 키_버전이_없는_바이트는_풀지_않는다() {
+        // given: 자바 직렬화 바이트처럼 생긴 평문
+        byte[] plain = {(byte) 0xAC, (byte) 0xED, 0x00, 0x05, 0x74};
+
+        // when & then: 형식 오류
+        assertThatThrownBy(() -> cipher.decryptBytes(plain))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("키 버전 v1:");
+    }
+
     static FieldCipher cipherWith(String hexKey) {
         return new FieldCipher(new DataKeys(new CryptoProperties(hexKey)));
     }

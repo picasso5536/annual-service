@@ -2,6 +2,7 @@ package com.company.leave.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -9,6 +10,7 @@ import com.company.leave.audit.domain.AuditLog;
 import com.company.leave.audit.dto.AuditLogResponse;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.security.UserPrincipal;
 import java.util.List;
 import java.util.Set;
@@ -51,7 +53,7 @@ class AuditServiceTest {
     /** 가짜 저장소를 쓰는 기록 서비스를 만든다. */
     @BeforeEach
     void setUp() {
-        service = new AuditService(repository);
+        service = new AuditService(repository, mock(EmployeeRepository.class));
     }
 
     /** 다음 테스트에 로그인 정보가 남지 않게 지운다. */
