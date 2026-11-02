@@ -95,6 +95,11 @@ public enum ErrorCode {
     BACKUP_RESTORE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "복원에 실패했습니다."),
     MAINTENANCE(HttpStatus.SERVICE_UNAVAILABLE, "시스템 점검 중입니다. 잠시 후 다시 접속해 주세요."),
 
+    // 엑셀 내려받기(비밀번호를 건 파일, 2026-10-30)
+    /** 비밀번호 메일을 보내지 못함: 파일도 내려보내지 않는다(비밀번호를 알 길이 없는 파일이 된다) */
+    EXPORT_MAIL_FAILED(HttpStatus.BAD_GATEWAY,
+            "비밀번호 메일을 보내지 못해 파일을 내려보내지 않았습니다. 메일 서버 상태를 확인한 뒤 다시 시도해 주세요."),
+
     // 라이선스
     LICENSE_INVALID(HttpStatus.FORBIDDEN, "유효한 라이선스가 없습니다. 관리자에게 문의하세요."),
     LICENSE_USER_LIMIT(HttpStatus.CONFLICT, "라이선스 최대 사용자 수에 도달했습니다.");

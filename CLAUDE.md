@@ -134,6 +134,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - 사용 and 남은 연차 are Excel formulas. When the system balance differs from 연차 + 추가일 − counted days (borrowed-leave repayment, expiry), the difference is appended as a constant.
 - 추가일 = general award (`awarded`) only. 경조사·공가·병가 are listed in their own tables, not counted (whether 경조사 joins 추가일 is on hold).
 - Styles (line colors, outlines, gridlines, no freeze panes or autofilter, title size, color legend) are user-requested and asserted in `LeaveReportServiceTest`.
+- Both Excel exports (`POST /api/reports/leave-usage/export`, `POST /api/employees/export`) go through `excel/ProtectedExportService`: a required reason (≤ 200 chars), a fresh 12-char password, POI Agile encryption, and the password mailed synchronously to the downloader (or, for `admin` with no address, to a chosen active employee). No file if the mail fails (502 `EXPORT_MAIL_FAILED`). Reason and recipient go only into the audit detail (`audit/AuditNotes`), never the password. Rules: `docs/decisions/2026-10-30-encrypted-excel-export.md`.
 
 **Mail HTML (`mail/MailLayout`)**
 - Every mail has a text body and an HTML body built from the same `Content`; most tests assert on the text body.
@@ -144,6 +145,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Accrual and auto backup are registered dynamically on `TaskScheduler` (from `leave_policy` and `backup_settings`); they are not fixed `@Scheduled` jobs and are rescheduled on startup, on save and after a restore.
 - Jobs that change leave data (accrual, holiday sync, including manual runs) never run during a restore: `MaintenanceMode.runDataJob`/`tryStartJob` and `RestoreService` wait for each other. Jobs skipped during a restore are recorded after it ends (`MaintenanceMode.runAfterEnd`).
 - Every job records runs through `JobRunRecorder` and must appear in `AutomationService`, which is the 자동화 tab.
+  - `scheduled_job_runs` is not encrypted and its message also reaches server logs, so job messages name employees only as `JobRunRecorder.employeeRef(id)` ("직원 #12"); `AutomationService.withNames` shows names on the tab (2026-10-30). Never put names or emails in a job message or a log line.
 
 **Backup and restore (`backup/`)**
 - Uses `pg_dump` / `pg_restore` / `psql`. The tools come from `app.backup.pg-bin`.

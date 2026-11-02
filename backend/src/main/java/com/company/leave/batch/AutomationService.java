@@ -4,6 +4,8 @@ import com.company.leave.backup.BackupSchedule;
 import com.company.leave.backup.BackupSettings;
 import com.company.leave.backup.BackupSettingsService;
 import com.company.leave.calendar.holiday.HolidaySyncService;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeavePromotionService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
@@ -13,6 +15,8 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +31,12 @@ public class AutomationService {
     private final HolidaySyncService holidaySyncService;
     private final JobRunRecorder recorder;
     private final BackupSettingsService backupSettingsService;
+    private final EmployeeRepository employeeRepository;
 
     public AutomationService(PolicyService policyService, LeavePromotionService promotionService,
                              HolidaySyncService holidaySyncService, JobRunRecorder recorder,
-                             BackupSettingsService backupSettingsService) {
+                             BackupSettingsService backupSettingsService, EmployeeRepository employeeRepository) {
+        this.employeeRepository = employeeRepository;
         this.backupSettingsService = backupSettingsService;
         this.policyService = policyService;
         this.promotionService = promotionService;
@@ -118,12 +124,31 @@ public class AutomationService {
         return overview();
     }
 
-    private static Job job(Map<String, JobRunRecorder.Run> runs, String key, String name, String schedule,
-                           String description, State state) {
+    private Job job(Map<String, JobRunRecorder.Run> runs, String key, String name, String schedule,
+                    String description, State state) {
         JobRunRecorder.Run run = runs.get(key);
         return new Job(key, name, description, schedule, state,
                 run != null ? run.startedAt() : null, run != null ? run.finishedAt() : null,
-                run != null ? run.success() : null, run != null ? run.message() : null);
+                run != null ? run.success() : null, run != null ? withNames(run.message()) : null);
+    }
+
+    /**
+     * 실행 기록 문구의 "직원 #12" 를 지금 이름으로 바꿔 보여 준다. 기록(암호화하지 않는 표)과 서버 로그에는 번호만 남는다
+     * ({@link JobRunRecorder#EMPLOYEE_REF}). 찾지 못한 번호는 그대로 둔다.
+     */
+    String withNames(String message) {
+        if (message == null) {
+            return null;
+        }
+        List<Long> ids = JobRunRecorder.EMPLOYEE_REF.matcher(message).results()
+                .map(r -> Long.valueOf(r.group(1))).distinct().toList();
+        if (ids.isEmpty()) {
+            return message;
+        }
+        Map<Long, String> names = employeeRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Employee::getId, Employee::getName));
+        return JobRunRecorder.EMPLOYEE_REF.matcher(message).replaceAll(r -> Matcher.quoteReplacement(
+                names.getOrDefault(Long.valueOf(r.group(1)), r.group())));
     }
 
     /** [6, 2] → "기한 6개월 전·2개월 전" */

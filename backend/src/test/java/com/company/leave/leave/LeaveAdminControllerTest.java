@@ -59,7 +59,9 @@ class LeaveAdminControllerTest {
     void 일부_직원만_실패하면_200과_부여_수와_실패한_직원_이름을_준다() throws Exception {
         // given: 지금 기간 부여에서 18명 부여, 홍길동·김철수 실패
         잠금_통과();
-        when(grants.grantCurrentPeriods()).thenThrow(new LeaveGrantService.PartialFailure(18, List.of("홍길동", "김철수")));
+        when(grants.grantCurrentPeriods()).thenThrow(new LeaveGrantService.PartialFailure(18,
+                List.of(new LeaveGrantService.PartialFailure.Failed(7L, "홍길동"),
+                        new LeaveGrantService.PartialFailure.Failed(8L, "김철수"))));
 
         // when & then: 연도 없이 부여 → 200, 부여 18, 실패 [홍길동, 김철수]
         mvc.perform(post("/api/leave/admin/grant"))
@@ -74,7 +76,8 @@ class LeaveAdminControllerTest {
     void 연도를_정한_부여도_일부만_실패하면_200과_실패_목록을_준다() throws Exception {
         // given: 2026년 부여에서 3명 부여, 홍길동 실패
         잠금_통과();
-        when(grants.grantAll(2026)).thenThrow(new LeaveGrantService.PartialFailure(3, List.of("홍길동")));
+        when(grants.grantAll(2026)).thenThrow(new LeaveGrantService.PartialFailure(3,
+                List.of(new LeaveGrantService.PartialFailure.Failed(7L, "홍길동"))));
 
         // when & then: year=2026 부여 → 200, 연도 2026, 부여 3, 실패 [홍길동]
         mvc.perform(post("/api/leave/admin/grant").param("year", "2026"))

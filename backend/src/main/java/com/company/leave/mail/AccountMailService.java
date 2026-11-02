@@ -59,7 +59,8 @@ public class AccountMailService {
             log.info("[{}] 메일 발송 완료", kind);
             recorder.record(kind, List.of(to), List.of(), mail.subject(), null);
         } catch (MailException ex) {
-            log.warn("[{}] 메일 발송 실패 ({})", kind, ex.getMessage());
+            // 오류 문구에는 받는 주소가 섞일 수 있어 로그에는 종류만, 원문은 이벤트 로그(암호화)에 남긴다
+            log.warn("[{}] 메일 발송 실패 ({})", kind, ex.getClass().getSimpleName());
             recorder.record(kind, List.of(to), List.of(), mail.subject(), ex.getMessage());
         }
     }

@@ -45,7 +45,7 @@ import { useTableSort } from "@/lib/useTableSort";
 import { todayString } from "@/lib/dateFormat";
 import { useArrowKeyNavigation } from "@/lib/useArrowKeyNavigation";
 import { invalidateOrgData } from "@/lib/invalidate";
-import { downloadFile } from "@/lib/download";
+import ProtectedExportDialog from "@/components/ProtectedExportDialog";
 import {
   Dialog,
   DialogContent,
@@ -110,6 +110,8 @@ export default function EmployeePage() {
   const [creating, setCreating] = useState(false);
   /** 엑셀 일괄 등록에서 등록하지 못한 행과 이유(닫을 때까지 보여 줌) */
   const [importErrors, setImportErrors] = useState<string[]>([]);
+  /** 사용자 엑셀 내려받기 창(사유·비밀번호 받는 사람) */
+  const [exporting, setExporting] = useState(false);
 
   // 부서 선택은 부서 관리 트리와 같은 순서·들여쓰기로 보여 준다
   const { data: departmentTree = [] } = useQuery({
@@ -179,11 +181,6 @@ export default function EmployeePage() {
     }
   };
 
-  const onExport = () => {
-    downloadFile(employeeApi.exportUrl, "employees.xlsx", "사용자 목록을 내려받지 못했습니다.").catch((e: Error) =>
-      toast({ title: e.message, variant: "destructive" }),
-    );
-  };
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -218,9 +215,17 @@ export default function EmployeePage() {
           >
             <Upload className="h-4 w-4" /> 엑셀 등록
           </Button>
-          <Button variant="outline" onClick={onExport}>
+          {/* 내보내기는 창에서 사유(필수)를 받고 비밀번호를 건 파일로(비밀번호는 메일로만, 2026-10-30) */}
+          <Button variant="outline" onClick={() => setExporting(true)}>
             <Download className="h-4 w-4" /> 내보내기
           </Button>
+          <ProtectedExportDialog
+            open={exporting}
+            onOpenChange={setExporting}
+            title="사용자 엑셀 내려받기"
+            summary="전 직원의 이메일·이름·부서·직급·전화번호·입사일·권한"
+            onDownload={employeeApi.exportExcel}
+          />
           <Button onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" /> 사용자 추가
           </Button>

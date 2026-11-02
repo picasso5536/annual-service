@@ -94,8 +94,8 @@ class JobRunRecorderTest {
     // 실패도 자동화 탭에 남아야 하고, 호출한 쪽(수동 실행 화면)이 실패를 알 수 있게 예외는 그대로 다시 던진다.
     @Test
     void 작업이_실패하면_실패로_남기고_예외는_그대로_던진다() {
-        // given: 우리가 쓴 안내 문구의 부분 실패("18명 부여, 2명 실패")
-        BusinessException failure = new BusinessException(ErrorCode.INTERNAL_ERROR, "연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)");
+        // given: 우리가 쓴 안내 문구의 부분 실패("18명 부여, 2명 실패", 직원은 번호로)
+        BusinessException failure = new BusinessException(ErrorCode.INTERNAL_ERROR, "연차 부여: 18명 부여, 2명 실패(직원 #12, 직원 #34)");
 
         // when & then: 작업이 그 예외로 실패하면 같은 예외가 그대로 나옴
         assertThatThrownBy(() -> recorder.run("leave-grant", () -> {
@@ -105,7 +105,7 @@ class JobRunRecorderTest {
         // then: 실패로 기록되고 문구는 "실패: " + 안내 문구 그대로
         List<Object[]> saves = 저장_인자(2);
         assertThat(saves.get(1)[3]).isEqualTo(false);
-        assertThat(saves.get(1)[4]).isEqualTo("실패: 연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)");
+        assertThat(saves.get(1)[4]).isEqualTo("실패: 연차 부여: 18명 부여, 2명 실패(직원 #12, 직원 #34)");
     }
 
     // --- 실패 문구: 예상 못 한 오류 원문은 화면·DB 에 남기지 않는다(보안 점검 L23) ---

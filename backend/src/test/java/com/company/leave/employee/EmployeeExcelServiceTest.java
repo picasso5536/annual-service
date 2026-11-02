@@ -45,7 +45,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 사용자 엑셀 내보내기·일괄 등록({@link EmployeeExcelService}). 사번 열은 없어졌고, 예전 양식(사번 열 포함)도 그 열만 건너뛰고 읽는다.
  * <p>지키는 규칙: 권한은 한 칸에 하나(여러 개면 가장 높은 것), 부서는 경로로 내보내고 이름이 겹치면 경로를 요구,
  * 화면 등록과 같은 입력 검사, 관리 전용 계정(admin)은 내보내지 않고 시스템 관리자 권한은 올릴 수 없음,
- * 한 번에 2000명, 깨진 파일·DB 오류 원문은 화면에 내보내지 않음.
+ * 한 번에 2000명, 깨진 파일·DB 오류 원문은 화면에 내보내지 않음, 비밀번호가 걸린 파일(내보낸 파일 그대로)은 암호를 풀고
+ * 올리라고 안내(2026-10-30, docs/decisions/2026-10-30-encrypted-excel-export.md).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 오류 분석 BUG-M8(시트 없는 파일),
  * SEC-L23 후속(라이브러리 오류 원문 숨김, 커밋 11e4d40).
  */
@@ -473,6 +474,24 @@ class EmployeeExcelServiceTest {
         assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(notExcel)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+    }
+
+    // 내보낸 파일에는 비밀번호가 걸려 있다(2026-10-30). 그대로 고쳐 올리면 "xlsx 인지 확인" 같은 엉뚱한 안내 대신
+    // 암호를 풀고 올리라는 안내가 나와야 한다(여기서 암호를 받아 풀지는 않는다).
+    @Test
+    void 비밀번호가_걸린_파일은_암호를_풀고_올리라고_알린다() throws Exception {
+        // given: 정상 행이 든 엑셀에 비밀번호를 건 파일
+        byte[] file = com.company.leave.excel.ExcelEncryption.encrypt(엑셀(NEW_HEADERS,
+                new String[] {"kim@company.com", "김철수", "개발팀", "", "", "2024-03-02", ""}), "Abc23defGHJk");
+
+        // when & then: INVALID_INPUT, 암호를 풀라는 안내
+        assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(file)))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(ex.getMessage()).isEqualTo(EmployeeExcelService.ENCRYPTED_FILE);
+                });
+        // then: 아무도 등록하지 않았다
+        verify(employeeService, never()).create(any());
     }
 
     // --- 도우미 ---

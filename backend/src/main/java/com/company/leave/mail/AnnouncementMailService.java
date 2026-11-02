@@ -41,10 +41,11 @@ public class AnnouncementMailService {
         }
         try {
             mailSender.send(toMimeMessage(mail));
-            log.info("[공지 메일] 발송 완료: {} → {}명", mail.subject(), mail.bcc().size());
+            // 제목(인사관리자가 쓴 글)·주소는 서버 로그에 쓰지 않는다(2026-10-29 추가 결정 1). 자세한 것은 이벤트 로그
+            log.info("[공지 메일] 발송 완료: {}명", mail.bcc().size());
             recorder.record("공지 메일", mail.bcc(), List.of(), mail.subject(), null);
         } catch (MailException | MessagingException ex) {
-            log.warn("[공지 메일] 발송 실패: {} → {}명 ({})", mail.subject(), mail.bcc().size(), ex.getMessage());
+            log.warn("[공지 메일] 발송 실패: {}명 ({})", mail.bcc().size(), ex.getClass().getSimpleName());
             recorder.record("공지 메일", mail.bcc(), List.of(), mail.subject(), ex.getMessage());
         }
     }

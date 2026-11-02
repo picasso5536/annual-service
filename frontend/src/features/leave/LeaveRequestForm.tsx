@@ -18,21 +18,32 @@ import { extractErrorMessage } from "@/api/client";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { spanParam, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth";
 
-/** 캘린더 패널에서 마지막으로 고른 휴가 종류(id 만 저장) */
-const LAST_TYPE_KEY = "annualLeave.lastLeaveTypeId";
+/**
+ * 캘린더 패널에서 마지막으로 고른 휴가 종류(id 만 저장). 직원마다 따로 기억한다: 브라우저에 하나만 두면 공용 PC 에서
+ * 다음 사람의 신청 칸에 앞사람이 고른 종류(예: 병가)가 미리 골라져 보인다(2026-10-30).
+ */
+const LAST_TYPE_KEY_PREFIX = "annualLeave.lastLeaveTypeId";
 
-function readLastTypeId(): string {
+function lastTypeKey(employeeId: number): string {
+  return `${LAST_TYPE_KEY_PREFIX}.${employeeId}`;
+}
+
+function readLastTypeId(employeeId: number | undefined): string {
   try {
-    return localStorage.getItem(LAST_TYPE_KEY) ?? "";
+    // 예전에 사람 구분 없이 남긴 값은 누구 것인지 모르므로 지운다
+    localStorage.removeItem(LAST_TYPE_KEY_PREFIX);
+    return employeeId == null ? "" : (localStorage.getItem(lastTypeKey(employeeId)) ?? "");
   } catch {
     return "";
   }
 }
 
-function writeLastTypeId(id: string) {
+function writeLastTypeId(employeeId: number | undefined, id: string) {
+  if (employeeId == null) return;
   try {
-    localStorage.setItem(LAST_TYPE_KEY, id);
+    localStorage.setItem(lastTypeKey(employeeId), id);
   } catch {
     // 저장소를 쓸 수 없는 환경(사생활 보호 모드 등)이면 기억하지 않는다
   }
@@ -111,7 +122,8 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
   const { toast } = useToast();
   const qc = useQueryClient();
   const { data: types = [] } = useQuery({ queryKey: ["leaveTypes", "active"], queryFn: leaveApi.activeTypes });
-  const [typeId, setTypeIdState] = useState<string>(() => (rememberType ? readLastTypeId() : ""));
+  const employeeId = useAuthStore((s) => s.user?.id);
+  const [typeId, setTypeIdState] = useState<string>(() => (rememberType ? readLastTypeId(employeeId) : ""));
   const [reason, setReason] = useState("");
   const [hours, setHours] = useState<string>("");
   // 시간차 시작 시각 "HH:mm"(2026-10-23). 끝 시각은 서버가 정해 미리보기로 알려 준다
@@ -121,7 +133,7 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
 
   const setTypeId = (id: string) => {
     setTypeIdState(id);
-    if (rememberType && id) writeLastTypeId(id);
+    if (rememberType && id) writeLastTypeId(employeeId, id);
   };
 
   const { data: route } = useQuery({ queryKey: ["approvalRoute"], queryFn: leaveApi.approvalRoute });

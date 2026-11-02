@@ -47,8 +47,9 @@ public class LeaveMailService {
             log.info("[휴가 메일] 발송 완료: 받는 사람 {}명, 참조 {}명", mail.to().size(), mail.cc().size());
             recorder.record("휴가 메일", mail.to(), mail.cc(), mail.subject(), null);
         } catch (MailException | MessagingException ex) {
+            // 오류 문구에는 거부된 받는 주소가 섞일 수 있어 로그에는 종류만, 원문은 이벤트 로그(암호화)에 남긴다
             log.warn("[휴가 메일] 발송 실패: 받는 사람 {}명, 참조 {}명 ({})", mail.to().size(), mail.cc().size(),
-                    ex.getMessage());
+                    ex.getClass().getSimpleName());
             recorder.record("휴가 메일", mail.to(), mail.cc(), mail.subject(), ex.getMessage());
         }
     }
@@ -69,7 +70,7 @@ public class LeaveMailService {
             log.info("[휴가 참조 메일] 발송 완료: {}명", mail.bcc().size());
             recorder.record(CC_KIND, mail.bcc(), java.util.List.of(), mail.subject(), null);
         } catch (MailException | MessagingException ex) {
-            log.warn("[휴가 참조 메일] 발송 실패: {}명 ({})", mail.bcc().size(), ex.getMessage());
+            log.warn("[휴가 참조 메일] 발송 실패: {}명 ({})", mail.bcc().size(), ex.getClass().getSimpleName());
             recorder.record(CC_KIND, mail.bcc(), java.util.List.of(), mail.subject(), ex.getMessage());
         }
     }

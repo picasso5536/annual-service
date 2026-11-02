@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +34,13 @@ public class JobRunRecorder {
 
     /** 예상 못 한 오류 대신 화면·DB 에 남기는 문구(원문은 서버 로그에만, 보안 점검 L23) */
     public static final String UNEXPECTED_FAILURE = "예상하지 못한 오류로 실패했습니다. 자세한 내용은 서버 로그를 확인하세요.";
+
+    /**
+     * 실행 기록 문구에 직원을 적을 때 쓰는 꼴("직원 #12"). 이 표는 암호화하지 않으므로 이름 대신 번호만 남기고,
+     * 자동화 탭이 보여 줄 때 이름으로 바꾼다({@link AutomationService}). 서버 로그에 같은 문구가 찍혀도 이름이 남지 않는다
+     * (2026-10-30, 개인정보 암호화 결정 추가 결정 1).
+     */
+    static final Pattern EMPLOYEE_REF = Pattern.compile("직원 #(\\d{1,18})");
 
     private static final Logger log = LoggerFactory.getLogger(JobRunRecorder.class);
     private static final int MAX_MESSAGE = 500;
@@ -63,6 +71,11 @@ public class JobRunRecorder {
         this.jdbc = jdbc;
         this.realtime = realtime;
         this.maintenance = maintenance;
+    }
+
+    /** 실행 기록 문구에 넣을 직원 표시. {@link #EMPLOYEE_REF} 와 짝이다. */
+    public static String employeeRef(Long employeeId) {
+        return "직원 #" + employeeId;
     }
 
     /**
@@ -145,7 +158,7 @@ public class JobRunRecorder {
 
     /**
      * 자동화 탭(scheduled_job_runs)에 보일 실패 문구. BusinessException 은 우리가 쓴 사용자용 한국어 문구라 그대로
-     * (예: "연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)", "백업에 실패했습니다. …"). 그 밖의 예외(DB 오류·NPE·외부
+     * (예: "연차 부여: 18명 부여, 2명 실패(직원 #12, 직원 #34)", "백업에 실패했습니다. …"). 그 밖의 예외(DB 오류·NPE·외부
      * 라이브러리)는 메시지에 SQL·클래스 이름·경로·URL 이 섞일 수 있어 일반 문구로 바꾼다(자동 백업 L13 과 같은 기준, 점검 L23).
      */
     public static String failureMessage(RuntimeException ex) {

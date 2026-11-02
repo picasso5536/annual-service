@@ -1,5 +1,6 @@
 package com.company.leave.leave;
 
+import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
@@ -173,15 +174,15 @@ public class LeaveGrantService {
     /** 직원마다 따로 커밋해 부여한다. 실패한 직원은 로그에 남기고 이어 가며, 끝에 {@link PartialFailure} 로 알린다. */
     private int grantEach(List<Employee> targets, ToIntFunction<Employee> yearOf, LeavePolicy policy) {
         int count = 0;
-        List<String> failed = new ArrayList<>();
+        List<PartialFailure.Failed> failed = new ArrayList<>();
         for (Employee employee : targets) {
             try {
                 perEmployee.executeWithoutResult(status -> grant(employee, yearOf.applyAsInt(employee), policy));
                 count++;
             } catch (RuntimeException ex) {
-                // 서버 로그에는 이름을 쓰지 않는다(2026-10-29 추가 결정 1). 이름은 화면의 실행 기록(failed)에 남는다
+                // 서버 로그에는 이름을 쓰지 않는다(2026-10-29 추가 결정 1). 이름은 수동 실행 응답(failed)에만 간다
                 log.error("연차 부여 실패: 직원 ID {}", employee.getId(), ex);
-                failed.add(employee.getName());
+                failed.add(new PartialFailure.Failed(employee.getId(), employee.getName()));
             }
         }
         if (!failed.isEmpty()) {
@@ -193,24 +194,32 @@ public class LeaveGrantService {
 
     /**
      * 일부 직원만 부여하지 못했다. 나머지 직원은 이미 커밋됐다. 자동화 탭에는 실패로 남고(다음 날 배치가 다시 맞춘다),
-     * 관리자 수동 실행은 200 과 실패한 직원 목록으로 돌려준다({@code LeaveAdminController}).
+     * 관리자 수동 실행은 200 과 실패한 직원 이름 목록으로 돌려준다({@code LeaveAdminController}).
+     * <p>문구에는 이름 대신 직원 번호("직원 #12")를 쓴다. 이 문구는 자동화 실행 기록(scheduled_job_runs, 암호화하지 않는 표)과
+     * 서버 로그에 그대로 남기 때문이다. 자동화 탭은 보여 줄 때 번호를 이름으로 바꾼다(2026-10-30, 개인정보 암호화 결정).
      */
     public static final class PartialFailure extends BusinessException {
         private final int granted;
         private final List<String> failed;
 
-        PartialFailure(int granted, List<String> failed) {
+        /** 부여하지 못한 직원 한 명 */
+        public record Failed(Long employeeId, String name) {
+        }
+
+        PartialFailure(int granted, List<Failed> failed) {
             super(ErrorCode.INTERNAL_ERROR, "연차 부여: " + granted + "명 부여, " + failed.size() + "명 실패("
-                    + String.join(", ", failed.subList(0, Math.min(5, failed.size())))
+                    + String.join(", ", failed.subList(0, Math.min(5, failed.size())).stream()
+                            .map(f -> JobRunRecorder.employeeRef(f.employeeId())).toList())
                     + (failed.size() > 5 ? " 외" : "") + ")");
             this.granted = granted;
-            this.failed = List.copyOf(failed);
+            this.failed = failed.stream().map(Failed::name).toList();
         }
 
         public int granted() {
             return granted;
         }
 
+        /** 실패한 직원 이름(수동 실행 응답용, DB·로그에는 남지 않는다) */
         public List<String> failed() {
             return failed;
         }

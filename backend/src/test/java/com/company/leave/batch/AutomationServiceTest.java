@@ -2,7 +2,9 @@ package com.company.leave.batch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +13,8 @@ import com.company.leave.backup.BackupSettingsService;
 import com.company.leave.calendar.holiday.HolidaySyncService;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeavePromotionService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
@@ -28,6 +32,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 정책 → 자동화 탭 정보: 자동 작업 4개(순서·상태·마지막 실행), 촉진 자동 발송 설정과 미리보기, 설정 저장.
@@ -35,6 +40,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
  * <p>규칙 출처: docs/policy/policy-overview.md 9장 "연차 사용 촉진"·10장 "자동으로 도는 작업".
  * 모든 자동 작업은 이 탭에 보여야 한다(CLAUDE.md: JobRunRecorder 로 기록하고 AutomationService 에 등록).
  * 연차 부여 실행 시각은 연차 정책 탭에서 정하고(d616ab0), 다른 자동 작업과 같은 시각이면 막지 않고 안내만 한다.
+ * 실행 기록에는 직원 이름 대신 번호("직원 #12")만 남기고 탭에서 이름으로 바꿔 보여 준다
+ * (docs/decisions/2026-10-29-personal-data-encryption.md, 2026-10-30).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("자동화 탭 정보")
@@ -46,6 +53,7 @@ class AutomationServiceTest {
     @Mock private HolidaySyncService holidaySyncService;
     @Mock private JobRunRecorder recorder;
     @Mock private BackupSettingsService backupSettingsService;
+    @Mock private EmployeeRepository employeeRepository;
     @InjectMocks private AutomationService service;
 
     private final LeavePolicy policy = LeavePolicy.createDefault();
@@ -238,5 +246,44 @@ class AutomationServiceTest {
         // when & then: 정책이 큰 값부터 돌려주므로 설명은 "기한 6개월 전·2개월 전"
         assertThat(정책.getPromotionMonths()).containsExactly(6, 2);
         assertThat(AutomationService.monthsLabel(정책.getPromotionMonths())).isEqualTo("기한 6개월 전·2개월 전");
+    }
+
+    // 실행 기록 표는 암호화하지 않아 이름 대신 번호만 남긴다. 관리자는 누가 실패했는지 알아야 하므로 탭에서는 이름으로 보여야 한다.
+    @Test
+    void 실행_기록의_직원_번호는_지금_이름으로_바꿔_보여준다() {
+        // given: 연차 부여 부분 실패 기록(직원 #7, #8), 7은 홍길동·8은 김철수
+        Instant at = Instant.parse("2026-10-02T16:00:00Z");
+        when(recorder.lastRuns()).thenReturn(Map.of(JobRunRecorder.LEAVE_GRANT, new JobRunRecorder.Run(
+                JobRunRecorder.LEAVE_GRANT, at, at, false, "실패: 연차 부여: 18명 부여, 2명 실패(직원 #7, 직원 #8)")));
+        when(employeeRepository.findAllById(List.of(7L, 8L))).thenReturn(List.of(직원(7L, "홍길동"), 직원(8L, "김철수")));
+
+        // when: 자동화 탭 조회
+        AutomationService.Job grant = service.overview().jobs().get(1);
+
+        // then: 문구의 번호 자리에 이름
+        assertThat(grant.lastMessage()).isEqualTo("실패: 연차 부여: 18명 부여, 2명 실패(홍길동, 김철수)");
+    }
+
+    // 찾지 못한 번호를 지우면 몇 명이 실패했는지 문구가 어긋난다. 번호가 없는 문구는 직원을 찾지도 않는다(매번 전 직원 복호화 방지).
+    @Test
+    void 찾지_못한_직원_번호는_그대로_두고_번호가_없는_문구는_직원을_찾지_않는다() {
+        // given: 9번 직원은 없음
+        when(employeeRepository.findAllById(List.of(9L))).thenReturn(List.of());
+
+        // when & then: "직원 #9" 는 그대로
+        assertThat(service.withNames("1명 실패(직원 #9)")).isEqualTo("1명 실패(직원 #9)");
+
+        // when & then: 번호 없는 문구·빈 문구는 그대로이고 직원을 더 찾지 않음
+        assertThat(service.withNames("재직자 20명 부여·재계산")).isEqualTo("재직자 20명 부여·재계산");
+        assertThat(service.withNames(null)).isNull();
+        verify(employeeRepository, never()).findAllById(List.of());
+        verify(employeeRepository).findAllById(any());
+    }
+
+    private static Employee 직원(Long id, String name) {
+        Employee e = Employee.builder().email(name + "@company.com").passwordHash("h").name(name)
+                .hireDate(LocalDate.of(2020, 1, 1)).build();
+        ReflectionTestUtils.setField(e, "id", id);
+        return e;
     }
 }

@@ -1,7 +1,11 @@
 package com.company.leave.employee;
 
+import com.company.leave.audit.AuditNotes;
 import com.company.leave.auth.SessionTerminator;
 import com.company.leave.common.dto.ApiResponse;
+import com.company.leave.excel.ProtectedExportService;
+import com.company.leave.excel.ProtectedExportService.ExportFile;
+import com.company.leave.excel.ProtectedExportService.ProtectedFile;
 import com.company.leave.common.dto.PageResponse;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.dto.EmployeeRequests;
@@ -13,6 +17,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Set;
 import org.springframework.core.io.ByteArrayResource;
@@ -44,12 +50,14 @@ public class EmployeeController {
     private final EmployeeService employeeService;
     private final EmployeeExcelService excelService;
     private final SessionTerminator sessionTerminator;
+    private final ProtectedExportService protectedExport;
 
     public EmployeeController(EmployeeService employeeService, EmployeeExcelService excelService,
-                              SessionTerminator sessionTerminator) {
+                              SessionTerminator sessionTerminator, ProtectedExportService protectedExport) {
         this.employeeService = employeeService;
         this.excelService = excelService;
         this.sessionTerminator = sessionTerminator;
+        this.protectedExport = protectedExport;
     }
 
     @Operation(summary = "사용자 목록/검색 (페이지)",
@@ -138,18 +146,33 @@ public class EmployeeController {
 
     // --- 엑셀 ---
 
-    @Operation(summary = "사용자 엑셀 내보내기")
+    /**
+     * 사용자 엑셀 내려받기 요청(2026-10-30). 사유는 개인정보일 수 있어 주소가 아니라 본문으로 받는다.
+     *
+     * @param reason              내려받는 사유(필수)
+     * @param passwordRecipientId 비밀번호 받을 재직자. 내 메일 주소가 없을 때(관리 전용 계정)만 보낸다
+     */
+    public record ExportRequest(String reason, Long passwordRecipientId) {
+    }
+
+    @Operation(summary = "사용자 엑셀 내보내기(비밀번호를 건 파일)",
+            description = "사유(reason)는 필수다. 파일은 내려받을 때마다 새 비밀번호로 잠그고, 비밀번호는 내려받는 사람 메일"
+                    + "(메일 주소가 없으면 passwordRecipientId 의 재직자)로만 보낸다. 메일이 실패하면 파일을 주지 않는다(502). "
+                    + "보낸 주소(일부 가림)는 응답 머리글 " + ProtectedExportService.MAIL_TO_HEADER + " 에 담는다.")
     @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
-    @GetMapping("/export")
-    public ResponseEntity<ByteArrayResource> export() {
-        byte[] bytes = excelService.export();
+    @PostMapping("/export")
+    public ResponseEntity<ByteArrayResource> export(@RequestBody ExportRequest req, HttpServletRequest request) {
         String filename = "employees.xlsx";
+        ProtectedFile file = protectedExport.export(SecurityUtils.currentEmployeeId(), req.reason(),
+                req.passwordRecipientId(), new ExportFile("사용자 엑셀", filename, "/admin/employees"), null,
+                excelService::export, note -> AuditNotes.add(request, note));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + filename + "\"")
-                .contentType(MediaType.parseMediaType(
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .body(new ByteArrayResource(bytes));
+                .header(ProtectedExportService.MAIL_TO_HEADER,
+                        URLEncoder.encode(file.maskedMailTo(), StandardCharsets.UTF_8))
+                .contentType(ProtectedExportService.XLSX)
+                .body(new ByteArrayResource(file.bytes()));
     }
 
     @Operation(summary = "사용자 엑셀 일괄 등록")

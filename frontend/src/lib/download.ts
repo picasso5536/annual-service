@@ -1,9 +1,13 @@
-import { loginUrlReturningHere, type ApiEnvelope } from "@/api/client";
+import { CLIENT_ID, loginUrlReturningHere, type ApiEnvelope } from "@/api/client";
 import { useMaintenanceStore } from "@/store/maintenance";
 import { useUnsavedChangesStore } from "@/store/unsavedChanges";
+import type { ProtectedDownloadResult } from "@/types";
+
+/** 서버가 비밀번호를 보낸 메일 주소(일부 가림)를 담아 주는 응답 머리글(ProtectedExportService.MAIL_TO_HEADER) */
+const MAIL_TO_HEADER = "X-Password-Mail-To";
 
 /**
- * 파일 내려받기(엑셀·백업). 서비스 워커가 /api 로 가는 페이지 이동을 가로채지 않도록 링크 대신 fetch 로 받아 저장한다.
+ * 파일 내려받기(백업). 서비스 워커가 /api 로 가는 페이지 이동을 가로채지 않도록 링크 대신 fetch 로 받아 저장한다.
  * axios 를 거치지 않으므로 api/client 와 같게 처리한다:
  * - 오류 응답이면 서버 문구로 Error 를 던진다(오류 JSON 을 .xlsx 로 저장하지 않게).
  * - 세션이 끊겼으면(401) 로그인 화면으로, 점검 중(503 MAINTENANCE)이면 점검 안내를 띄운다.
@@ -12,6 +16,39 @@ import { useUnsavedChangesStore } from "@/store/unsavedChanges";
  */
 export async function downloadFile(url: string, fileName: string, failMessage: string): Promise<void> {
   const res = await fetch(url, { credentials: "same-origin" });
+  await save(res, fileName, failMessage);
+}
+
+/**
+ * 본문(JSON)을 POST 로 보내 파일을 받는다(비밀번호를 건 엑셀, 2026-10-30). 사유는 개인정보일 수 있어 주소에 넣지 않는다.
+ * axios 처럼 CSRF 토큰(XSRF-TOKEN 쿠키 → X-XSRF-TOKEN)과 탭 ID(X-Client-Id)를 싣는다.
+ *
+ * @param path /api 다음 경로(예: "/reports/leave-usage/export")
+ * @returns 비밀번호를 보낸 메일 주소(일부 가림)
+ * @throws Error 사용자에게 보여 줄 문구(메일 실패면 서버가 파일을 주지 않고 안내를 준다)
+ */
+export async function downloadPost(
+  path: string,
+  body: unknown,
+  fileName: string,
+  failMessage: string,
+): Promise<ProtectedDownloadResult> {
+  const headers: Record<string, string> = { "Content-Type": "application/json", "X-Client-Id": CLIENT_ID };
+  const csrf = readCookie("XSRF-TOKEN");
+  if (csrf) headers["X-XSRF-TOKEN"] = csrf;
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers,
+    body: JSON.stringify(body),
+  });
+  await save(res, fileName, failMessage);
+  const mailTo = res.headers.get(MAIL_TO_HEADER);
+  return { mailTo: mailTo ? decodeURIComponent(mailTo) : null };
+}
+
+/** 응답이 오류면 서버 문구로 던지고, 아니면 파일로 저장한다 */
+async function save(res: Response, fileName: string, failMessage: string): Promise<void> {
   if (!res.ok) {
     let body: ApiEnvelope<unknown> | undefined;
     try {
@@ -36,4 +73,9 @@ export async function downloadFile(url: string, fileName: string, failMessage: s
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
+function readCookie(name: string): string | null {
+  const found = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
+  return found ? decodeURIComponent(found.slice(name.length + 1)) : null;
 }
