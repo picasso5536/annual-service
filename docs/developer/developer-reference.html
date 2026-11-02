@@ -1077,7 +1077,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <h4>로그인 처리 순서(<code>auth/AuthService.login</code>)</h4>
 <ol>
   <li>접속 IP 를 구하고 <code>LoginAttemptService.tryAcquire</code> 로 시도 횟수를 선점한다. 차단 중이면 429 <code>TOO_MANY_LOGIN_ATTEMPTS</code>.</li>
-  <li><code>AuthenticationManager</code> 로 ID(<code>employees.email</code>, 관리자는 <code>admin</code>)와 비밀번호를 검증한다. 이메일 칸이 암호문이므로 계정은 소문자 이메일의 HMAC 지문 <code>email_hash</code> 로 찾는다(<code>EmployeeRepositoryImpl.findByEmail</code>, 대소문자 무시). 실패 시 응답 시간을 균등화한 뒤 401 <code>INVALID_CREDENTIALS</code> 와 함께 "(n / 5)" 횟수를 알린다. 재직(ACTIVE) 상태가 아닌 계정은 여기서 실패한다.</li>
+  <li><code>AuthenticationManager</code> 로 ID(<code>employees.email</code>, 관리자는 <code>admin</code>)와 비밀번호를 검증한다. 이메일 칸이 암호문이므로 계정은 소문자 이메일의 HMAC 지문 <code>email_hash</code> 로 찾는다(<code>EmployeeRepositoryImpl.findByEmail</code>, 대소문자 무시). 지문과 BCrypt 해시로 어떻게 대조하는지는 6.2 절 "로그인 대조 과정"에 있다. 실패 시 응답 시간을 균등화한 뒤 401 <code>INVALID_CREDENTIALS</code> 와 함께 "(n / 5)" 횟수를 알린다. 재직(ACTIVE) 상태가 아닌 계정은 여기서 실패한다.</li>
   <li>짧은 읽기 전용 트랜잭션으로 직원 정보를 다시 읽어 <code>MeResponse</code> 를 만든다.</li>
   <li>성공 횟수 처리와 감사 기록(<code>LOGIN</code>) 후 세션을 수립한다: 기존 세션 무효화 → 세션 ID 교체(세션 고정 공격 방지) → CSRF 토큰 회전 → 세션 속성에 직원 ID 를 <code>principal_name</code> 으로 저장(ID 기준이라 이메일 변경에 영향받지 않음).</li>
 </ol>
@@ -1110,6 +1110,17 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>세션 내 보관</td><td><code>UserPrincipal</code> 이 <code>CredentialsContainer</code> 를 구현하여 인증 후 해시를 지운다(<code>eraseCredentials</code>).</td></tr>
   <tr><td>검증 경로</td><td><code>security/CustomUserDetailsService.loadUserByUsername</code> + <code>PasswordEncoder.matches</code></td></tr>
 </table>
+
+<h4>로그인 대조 과정(이메일 지문 → 비밀번호 해시)</h4>
+<p>이메일과 비밀번호는 둘 다 DB 에 원문이 없다. 이메일은 복호화할 수 있는 암호문(AES-256-GCM, 6.12 절)이고, 비밀번호는 되돌릴 수 없는 해시(BCrypt)다. 그래서 로그인은 "저장된 값을 풀어서 비교"하지 않고, <strong>입력값을 저장할 때와 같은 방법으로 다시 계산해 저장된 값과 같은지</strong>만 본다. <code>POST /api/auth/login</code> 한 번은 다음 순서로 진행된다.</p>
+<ol>
+  <li><strong>이메일 지문 만들기.</strong> 입력한 ID(이메일, 관리자는 <code>admin</code>)를 앞뒤 공백 제거·소문자로 정리한 뒤 HMAC-SHA256 으로 지문을 만든다(<code>common/crypto/BlindIndex.email</code>, 16진수 64자). 키는 마스터 키 <code>app.crypto.key</code> 에서 "지문" 라벨로 유도한 전용 키다(<code>DataKeys</code>). 같은 키·같은 이메일이면 늘 같은 지문이 나오고, 키 없이는 이메일에서 지문을 만들 수도, 지문에서 이메일을 되돌릴 수도 없다.</li>
+  <li><strong><code>email_hash</code> 로 계정 한 행 찾기.</strong> <code>employees.email</code> 은 AES 암호문이라 같은 이메일도 저장할 때마다 다른 값이어서 <code>WHERE email = ?</code> 로는 찾을 수 없다. 대신 저장·변경 때 <code>EmployeeEmailHashListener</code>(<code>@PrePersist</code>/<code>@PreUpdate</code>)가 같은 식으로 채워 둔 <code>email_hash</code> 칸을 <code>WHERE email_hash = ?</code> 로 조회한다(<code>EmployeeRepositoryImpl.findByEmail</code>, UNIQUE 칸). <code>CustomUserDetailsService.loadUserByUsername</code> 이 그 행을 <code>UserPrincipal</code>(직원 ID, 이메일, <code>password_hash</code>, 권한, 재직 여부)로 바꾼다. 없는 ID 면 <code>UsernameNotFoundException</code> 이 나지만 Spring 의 <code>DaoAuthenticationProvider</code> 가 비밀번호 오류와 같은 <code>BadCredentialsException</code> 으로 바꾸어, 응답만으로는 "ID 가 있는지"를 알 수 없다.</li>
+  <li><strong>계정 상태 확인.</strong> <code>UserPrincipal.isEnabled()</code> 가 <code>employees.status = ACTIVE</code> 일 때만 참이다. 휴직·퇴직 계정은 비밀번호를 비교하기 전에 <code>AccountStatusException</code> 으로 실패하므로, <code>AuthService.equalizeTiming</code> 이 미리 만들어 둔 <code>timingHash</code> 와 한 번 비교해 비밀번호 오류와 응답 시간을 맞춘다(위 표 "시간 균등화").</li>
+  <li><strong>비밀번호 대조(BCrypt, 솔트 내장).</strong> <code>employees.password_hash</code> 는 60자 문자열 <code>$2a$10$</code> + 솔트 22자 + 해시 31자다. 비밀번호를 저장할 때(<code>PasswordEncoder.encode</code>: 임시 비밀번호 발급·본인 변경·재설정·초기 관리자) BCrypt 가 무작위 16바이트 솔트를 새로 만들어 비밀번호와 함께 해시하고, 그 솔트를 결과 문자열 앞에 그대로 붙여 둔다. 따로 솔트 칸은 없다. 로그인 때 <code>PasswordEncoder.matches(입력 비밀번호, 저장 해시)</code> 는 저장 해시에서 강도(10)와 솔트를 읽어 <strong>입력 비밀번호를 같은 솔트로 다시 해시</strong>한 뒤 두 문자열이 같은지만 본다. 같은 비밀번호도 사람마다 솔트가 달라 해시가 다르고(미리 계산한 표 공격 무력), 해시에서 비밀번호를 되돌릴 수는 없다. 평문 비밀번호는 이 비교 순간에만 메모리에 있고 어디에도 저장·기록되지 않는다.</li>
+  <li><strong>결과.</strong> 세 단계 중 어느 하나라도 실패하면 모두 같은 401 <code>INVALID_CREDENTIALS</code> "(n / 5)" 로 답하고 감사 기록에 "로그인 실패"를 남긴다(없는 ID 는 앞 두 글자만 남기고 가림). 모두 통과하면 <code>findByEmail</code> 로 직원 정보를 다시 읽어 <code>MeResponse</code> 를 만들고 세션을 수립하며(6.1 절), <code>UserPrincipal.eraseCredentials</code> 가 세션에 올라갈 주체에서 <code>password_hash</code> 를 지운다.</li>
+</ol>
+<p class="small">정리: 이메일은 "지문이 같은가"(HMAC, 키 있는 쪽만 계산 가능), 비밀번호는 "같은 솔트로 다시 해시한 값이 같은가"(BCrypt, 누구도 되돌릴 수 없음)로 대조한다. 두 값 모두 DB 가 유출되어도 그대로는 쓸 수 없고, 지문 키가 바뀌면 모든 직원의 <code>email_hash</code> 를 다시 채워야 로그인이 된다(6.12 절 "키 관리").</p>
 
 </section>
 <section class="card">
