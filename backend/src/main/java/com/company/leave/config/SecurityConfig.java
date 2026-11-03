@@ -47,6 +47,24 @@ public class SecurityConfig {
             "/actuator/health",
     };
 
+    /**
+     * 응답 헤더 Content-Security-Policy.
+     * <p>form-action 은 default-src 로 대신 정해지지 않는 지시어라 따로 적는다(2026-11-03 ZAP Z4 "Failure to Define Directive
+     * with No Fallback"). 화면의 form 은 모두 action 없이 onSubmit 에서 막고 API 를 부르므로 'self' 로 충분하고, 주입된 form 이
+     * 다른 사이트로 입력을 보내는 것을 막는다. frame-ancestors·base-uri 도 같은 까닭으로 따로 적어 두었다.
+     * style-src 'unsafe-inline' 은 UI 라이브러리(Radix 등)의 인라인 style 때문에 둔다(결정 문서 "하지 않음").
+     */
+    static final String CONTENT_SECURITY_POLICY = "default-src 'self'; "
+            + "script-src 'self'; "
+            + "style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data:; "
+            + "font-src 'self' data:; "
+            + "connect-src 'self'; "
+            + "object-src 'none'; "
+            + "base-uri 'self'; "
+            + "frame-ancestors 'none'; "
+            + "form-action 'self'";
+
     private final RestAuthEntryPoints authEntryPoints;
     private final CustomUserDetailsService userDetailsService;
     private final Environment environment;
@@ -74,16 +92,7 @@ public class SecurityConfig {
                 .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
                 .headers(headers -> headers
                         // 기본(X-Frame-Options:DENY, X-Content-Type-Options:nosniff, HSTS-over-HTTPS)에 더해
-                        .contentSecurityPolicy(csp -> csp.policyDirectives(
-                                "default-src 'self'; "
-                                + "script-src 'self'; "
-                                + "style-src 'self' 'unsafe-inline'; "
-                                + "img-src 'self' data:; "
-                                + "font-src 'self' data:; "
-                                + "connect-src 'self'; "
-                                + "object-src 'none'; "
-                                + "base-uri 'self'; "
-                                + "frame-ancestors 'none'"))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
                         .referrerPolicy(rp -> rp.policy(
                                 ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                         .addHeaderWriter(new StaticHeadersWriter(

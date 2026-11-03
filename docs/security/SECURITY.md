@@ -111,6 +111,7 @@ sudo systemctl enable --now fail2ban
   - 퇴사 등 비활성 계정도 같은 비용의 비밀번호 비교를 한 번 해 응답 시간으로 "있었던 계정"을 구분하지 못하게 한다
   - 접속 IP 판단: `forward-headers-strategy: native`(Tomcat RemoteIpValve)라 사설망 프록시(Caddy)가 보낸 X-Forwarded-For 만 믿는다. 클라이언트가 넣은 `Forwarded` 헤더는 쓰지 않고, Caddy 도 지운다(`header_up -Forwarded`) — IP 를 바꿔 가며 차단을 피하거나 남의 IP 를 잠그는 것을 막는다
 - **보안 응답 헤더**: Content-Security-Policy, Referrer-Policy, Permissions-Policy, X-Frame-Options: DENY, X-Content-Type-Options: nosniff
+  - CSP(`SecurityConfig.CONTENT_SECURITY_POLICY`): 스크립트·연결·글꼴·그림은 같은 출처만(그림·글꼴은 data: 도), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `form-action 'self'`(default-src 로 대신 정해지지 않아 따로 적음, 2026-11-03 ZAP Z4). `style-src` 는 UI 라이브러리의 인라인 style 때문에 `'unsafe-inline'` 을 둔다
 - **비밀정보 Docker secrets 분리**
 - 운영 프로파일에서 **Swagger/OpenAPI 문서 비활성**(API 명세 비노출)
 - **Docker 컨테이너 비-root 실행**(uid 10001)
