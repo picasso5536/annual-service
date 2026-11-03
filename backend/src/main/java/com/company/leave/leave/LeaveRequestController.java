@@ -16,6 +16,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 import com.company.leave.common.web.PageRequests;
+import com.company.leave.common.web.RequestParams;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -136,8 +137,9 @@ public class LeaveRequestController {
             @RequestParam(required = false) List<Long> departmentIds,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+        // 빈 값(null)은 빼고, 남는 것이 없으면 조건 없음(전부)
         return ApiResponse.ok(PageResponse.from(leaveRequestService.search(SecurityUtils.currentEmployeeId(),
-                keyword, statuses, from, to, departmentIds != null ? departmentIds : List.of(),
+                keyword, RequestParams.withoutNullsSet(statuses), from, to, RequestParams.withoutNulls(departmentIds),
                 PageRequests.page(page), PageRequests.size(size, 100))));
     }
 

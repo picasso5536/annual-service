@@ -10,7 +10,7 @@
 | # | 결정 | 상태 |
 |---|---|---|
 | Z1 | 한 줄 칸에 줄바꿈·탭 같은 제어 문자를 받지 않는다(400, 칸 이름이 든 안내). 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서 빼고 만든다(DB 값은 그대로) | 고침 `0f8036a` |
-| Z2 | 400이어야 할 요청 형식 오류 두 가지(이름 없는 주소 조건, 빈 상태 값)를 500 대신 400·정상 목록으로 | 고침 `a406897` |
+| Z2 | 400이어야 할 요청 형식 오류 두 가지(이름 없는 주소 조건, 빈 상태 값)를 500 대신 400·정상 목록으로 | 고침 `a406897`, 남은 목록 조건(c)은 `fix/zap-remaining` |
 | Z3 | 메일 STARTTLS 를 켠 곳(운영 compose)에서는 "꼭" 쓴다: 암호화가 안 되면 평문으로 보내지 않고 발송 실패. 로컬·testenv 는 그대로 끔 | 고침(이 문서와 같은 커밋) |
 
 ## Z1. 한 줄 칸의 제어 문자 → 리포트 엑셀 500
@@ -60,6 +60,16 @@
   - 조치: null 을 걸러 내고, 남는 것이 없으면 전부(`EnumSet.allOf`).
   - 같은 꼴: `GET /api/leave/promotion/targets?departmentIds=` 도 `LeavePromotionService.targets` 의 `Set.copyOf` 에서 NPE 라
     null 을 걸러 냈다(남는 부서가 없으면 부서 조건 없음).
+  - 덧붙임: MockMvc 로 같은 요청을 보내 보니 하나뿐인 `?status=` 는 Spring 이 빈 집합으로 바꿔 원래부터 "전부"였다. NPE 는
+    `?status=PENDING&status=`(→ [PENDING, null])나 `?status=,`(→ [null])처럼 빈 값이 섞일 때 났다.
+- **(c) 다른 목록 조건의 빈 값(열린 항목이던 것)**
+  - 확인한 동작(고치기 전, MockMvc 로 서비스에 넘어간 값을 잡아 봄): `GET /api/leave-requests` 는
+    `?statuses=PENDING&statuses=&departmentIds=3&departmentIds=` → 상태 [PENDING, null]·부서 [3, null],
+    `?statuses=,&departmentIds=,` → [null]·[null, null]. `GET /api/employees?departmentIds=,` 도 [null]. 이 값이 그대로 `IN` 조건이
+    되어 [null] 은 아무것도 맞지 않는 빈 목록(조건이 없을 때의 "전부"와 다름)이었다. 500 이 날 자리는 없었다.
+  - 조치: `common/web/RequestParams` 로 두 컨트롤러가 null 을 빼고 넘긴다. 남는 것이 없으면 빈 목록 = 조건 없음(전부)으로,
+    주소에 조건이 없을 때와 같다(`LeaveRequestSearch`·`EmployeeRepositoryImpl` 은 원래 빈 목록을 조건 없음으로 읽는다).
+    `RequestParamsTest` 가 실제 컨트롤러로 확인한다.
 
 ## Z3. 메일 STARTTLS 가 "켬"이지만 "꼭"은 아님
 
@@ -77,8 +87,7 @@
 
 - 해결(2026-11-03 사용자: 같이 막는다): 검사를 미뤘던 칸(금지 기간 명칭, 장기근속 포상 명칭, 휴가 종류 코드, 포상 항목 설명)에도
   붙였다. Z1 조치 참고.
-- ❓ 다른 목록 조건의 빈 값: `GET /api/leave-requests?statuses=`·`departmentIds=`, `GET /api/employees?departmentIds=` 는
-  null 이 든 채로 `IN` 조건이 된다. 500 이 날 자리(copyOf 등)는 없지만, 빈 값이 "전부"가 아니라 "해당 없음"으로 읽힐 수 있다.
-  DB 를 띄워 확인하지 않았다.
+- 해결: 다른 목록 조건의 빈 값(`GET /api/leave-requests?statuses=`·`departmentIds=`, `GET /api/employees?departmentIds=`).
+  Z2 (c) 참고.
 - ❓ 이미 DB 에 제어 문자가 든 값(ZAP 이 넣은 testenv 직원 이름 등)은 그대로다. 화면에서 그 직원을 수정하려면 이름을 고쳐야
   저장된다. testenv 는 -Reset 으로 지울지, 그대로 둘지.

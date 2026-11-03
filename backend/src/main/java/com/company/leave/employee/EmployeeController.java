@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.util.Set;
 import org.springframework.core.io.ByteArrayResource;
 import com.company.leave.common.web.PageRequests;
+import com.company.leave.common.web.RequestParams;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -70,7 +71,8 @@ public class EmployeeController {
             @RequestParam(required = false) EmployeeStatus status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        var condition = new EmployeeSearchCondition(keyword, departmentIds, status);
+        // 빈 값(null)은 빼고, 남는 것이 없으면 부서 조건 없음(전부)
+        var condition = new EmployeeSearchCondition(keyword, RequestParams.withoutNullsSet(departmentIds), status);
         return ApiResponse.ok(PageResponse.from(employeeService.search(condition,
                 PageRequests.of(page, size, MAX_PAGE_SIZE))));
     }
