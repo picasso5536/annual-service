@@ -24,8 +24,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -41,37 +39,36 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("휴가 메일 참조 받는 사람")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class MailCcServiceTest {
 
     @Mock private MailCcRepository repository;
     @Mock private EmployeeRepository employeeRepository;
 
     private MailCcService service;
-    private Employee 신청자;
-    private Employee 팀장;
-    private Employee 동료3;
-    private Employee 동료4;
-    private Employee 퇴사자;
-    private Employee 관리계정;
+    private Employee applicant;
+    private Employee teamLead;
+    private Employee colleague3;
+    private Employee colleague4;
+    private Employee resigned;
+    private Employee adminAccount;
 
     /** 위 여섯 명을 만들고, 재직자 조회와 ID 목록 조회가 이 메모리 목록에서 답하게 한다. */
     @BeforeEach
     void setUp() {
         service = new MailCcService(repository, employeeRepository);
-        신청자 = 직원(1L, "a@company.com");
-        팀장 = 직원(2L, "lead@company.com");
-        동료3 = 직원(3L, "c@company.com");
-        동료4 = 직원(4L, "d@company.com");
-        퇴사자 = 직원(5L, "gone@company.com");
-        ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
-        관리계정 = Employee.builder().email("admin").passwordHash("h").name("관리자").role(Role.SYSTEM_ADMIN)
+        applicant = employee(1L, "a@company.com");
+        teamLead = employee(2L, "lead@company.com");
+        colleague3 = employee(3L, "c@company.com");
+        colleague4 = employee(4L, "d@company.com");
+        resigned = employee(5L, "gone@company.com");
+        ReflectionTestUtils.setField(resigned, "status", EmployeeStatus.RESIGNED);
+        adminAccount = Employee.builder().email("admin").passwordHash("h").name("관리자").role(Role.SYSTEM_ADMIN)
                 .systemAccount(true).build();
-        ReflectionTestUtils.setField(관리계정, "id", 9L);
-        List<Employee> 모두 = List.of(신청자, 팀장, 동료3, 동료4, 퇴사자, 관리계정);
-        Map<Long, Employee> byId = 모두.stream().collect(Collectors.toMap(Employee::getId, Function.identity()));
+        ReflectionTestUtils.setField(adminAccount, "id", 9L);
+        List<Employee> everyone = List.of(applicant, teamLead, colleague3, colleague4, resigned, adminAccount);
+        Map<Long, Employee> byId = everyone.stream().collect(Collectors.toMap(Employee::getId, Function.identity()));
         lenient().when(employeeRepository.findByStatus(EmployeeStatus.ACTIVE))
-                .thenReturn(모두.stream().filter(Employee::isActive).toList());
+                .thenReturn(everyone.stream().filter(Employee::isActive).toList());
         lenient().when(employeeRepository.findAllById(any())).thenAnswer(inv -> {
             Iterable<Long> ids = inv.getArgument(0);
             List<Employee> found = new java.util.ArrayList<>();
@@ -86,65 +83,70 @@ class MailCcServiceTest {
 
     // chosen=true 여야 "동료에게 종류 숨기기" 종류도 가리지 않고 그대로 보여 준다(정책 8-1장).
     @Test
-    void 고른_사람이_있으면_그_사람들에게만_보낸다() {
+    @DisplayName("고른 사람이 있으면 그 사람들에게만 보낸다")
+    void sendsOnlyToSelectedRecipients() {
         // given: 신청자가 동료4 만 고름
         when(repository.findCcIds(1L)).thenReturn(List.of(4L));
 
         // when: 받는 사람 계산(뺄 사람 없음)
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of());
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of());
 
         // then: 직접 고름 표시, 동료4 만
         assertThat(r.chosen()).isTrue();
-        assertThat(r.people()).containsExactly(동료4);
+        assertThat(r.people()).containsExactly(colleague4);
     }
 
     // 기본값이 "전원"이라 범위가 넓다. 본인·admin(메일 주소 없음)·퇴사자가 섞이면 받을 필요 없는 사람에게 휴가 정보가 간다.
     @Test
-    void 고르지_않으면_재직자_전원에게_보내고_본인_관리_계정_퇴사자는_뺀다() {
+    @DisplayName("고르지 않으면 재직자 전원에게 보내고 본인 관리 계정 퇴사자는 뺀다")
+    void sendsToAllActiveExceptSelfAdminAndResignedWhenNoneSelected() {
         // given: 신청자가 아무도 고르지 않음
         when(repository.findCcIds(1L)).thenReturn(List.of());
 
         // when: 받는 사람 계산
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of());
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of());
 
         // then: 전원 표시, 팀장·동료3·동료4
         assertThat(r.chosen()).isFalse();
-        assertThat(r.people()).containsExactly(팀장, 동료3, 동료4);
+        assertThat(r.people()).containsExactly(teamLead, colleague3, colleague4);
     }
 
     // 퇴사자 행은 지우지 않고 조회 때 뺀다(복직하면 다시 받음). 남은 사람이 없으면 "고르지 않음"과 같아야 한다(정책 8-1장).
     @Test
-    void 고른_사람이_모두_퇴사했으면_재직자_전원으로_돌아간다() {
+    @DisplayName("고른 사람이 모두 퇴사했으면 재직자 전원으로 돌아간다")
+    void fallsBackToAllActiveWhenAllSelectedResigned() {
         // given: 신청자가 고른 사람은 퇴사자 5번뿐
         when(repository.findCcIds(1L)).thenReturn(List.of(5L));
 
         // when: 받는 사람 계산
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of());
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of());
 
         // then: 전원으로 돌아가고, 내 설정 화면에서도 빈 목록으로 보인다
         assertThat(r.chosen()).isFalse();
-        assertThat(r.people()).containsExactly(팀장, 동료3, 동료4);
+        assertThat(r.people()).containsExactly(teamLead, colleague3, colleague4);
         assertThat(service.selected(1L)).isEmpty(); // 화면에도 비어 보여 "전체에게 보냄"과 맞는다
     }
 
     // 담당 팀장은 결과 메일을, 처리한 사람은 자기가 한 일이라 참조 메일까지 받으면 같은 내용이 두 번 간다.
     @Test
-    void 담당_팀장과_처리한_사람은_빼서_중복으로_보내지_않는다() {
+    @DisplayName("담당 팀장과 처리한 사람은 빼서 중복으로 보내지 않는다")
+    void excludesLeadAndActorToAvoidDuplicates() {
         // given: 신청자가 아무도 고르지 않음
         when(repository.findCcIds(1L)).thenReturn(List.of());
 
         // when & then: 팀장(2)·처리자(3)를 빼면 동료4 만
-        assertThat(service.recipientsFor(신청자, Set.of(2L, 3L)).people()).containsExactly(동료4);
+        assertThat(service.recipientsFor(applicant, Set.of(2L, 3L)).people()).containsExactly(colleague4);
     }
 
     // 틀리기 쉬운 순서: "누구에게 보낼지"를 정한 뒤에 빼야 한다. 먼저 빼면 빈 목록이 "고르지 않음"으로 보여 전원에게 가 버린다.
     @Test
-    void 고른_사람이_담당_팀장뿐이면_전원으로_넓히지_않고_아무에게도_보내지_않는다() {
+    @DisplayName("고른 사람이 담당 팀장뿐이면 전원으로 넓히지 않고 아무에게도 보내지 않는다")
+    void sendsNobodyWhenOnlySelectedIsLead() {
         // given: 신청자가 담당 팀장(2)만 고름
         when(repository.findCcIds(1L)).thenReturn(List.of(2L));
 
         // when: 담당 팀장을 빼고 받는 사람 계산
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of(2L));
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of(2L));
 
         // then: 직접 고른 상태 그대로, 받는 사람 없음
         assertThat(r.chosen()).isTrue();
@@ -153,14 +155,16 @@ class MailCcServiceTest {
 
     // 화면에 보이는 후보와 저장 때 받아 주는 사람이 같아야, 고를 수 있게 보인 사람을 저장에서 거절하는 일이 없다.
     @Test
-    void 고를_수_있는_사람은_재직자에서_본인과_관리_계정을_뺀_사람이다() {
+    @DisplayName("고를 수 있는 사람은 재직자에서 본인과 관리 계정을 뺀 사람이다")
+    void selectableAreActiveExceptSelfAndAdmin() {
         // when & then: 신청자 1번의 후보는 팀장·동료3·동료4(퇴사자·admin·본인 제외)
         assertThat(service.candidates(1L)).extracting(MailCcService.Person::id).containsExactlyInAnyOrder(2L, 3L, 4L);
     }
 
     // 같은 사람을 두 번 보내면 DB 기본 키 위반(500)이 난다. 저장 전에 중복을 없애야 한다.
     @Test
-    void 저장하면_통째로_바꾸고_빈_목록이면_전체에게_보내는_기본으로_돌아간다() {
+    @DisplayName("저장하면 통째로 바꾸고 빈 목록이면 전체에게 보내는 기본으로 돌아간다")
+    void saveReplacesAllAndEmptyListRestoresDefault() {
         // when: 3·4·3 저장 / then: 중복을 뺀 3·4 로 통째로 바꾼다
         service.save(1L, List.of(3L, 4L, 3L));
         verify(repository).replace(eq(1L), eq(new java.util.LinkedHashSet<>(List.of(3L, 4L))));
@@ -172,7 +176,8 @@ class MailCcServiceTest {
 
     // 화면 후보 밖의 ID 를 API 로 직접 보내도 받아 주면 안 된다. 하나라도 섞이면 전체를 저장하지 않는다.
     @Test
-    void 본인_퇴사자_관리_계정_없는_직원은_고를_수_없다() {
+    @DisplayName("본인 퇴사자 관리 계정 없는 직원은 고를 수 없다")
+    void cannotSelectSelfResignedAdminOrMissingEmployee() {
         // when & then: 본인 → "본인" 안내, 정상 3번과 함께 퇴사자·admin·없는 99번 → "고를 수 없는 직원" 안내, 저장은 한 번도 없음
         assertThatThrownBy(() -> service.save(1L, List.of(1L))).isInstanceOf(BusinessException.class)
                 .hasMessageContaining("본인");
@@ -185,7 +190,8 @@ class MailCcServiceTest {
 
     // 한 사람당 상한(200명)이 없으면 아주 긴 목록 하나로 DB 조회·저장을 크게 만들 수 있다.
     @Test
-    void 너무_많이_고르면_저장하지_않는다() {
+    @DisplayName("너무 많이 고르면 저장하지 않는다")
+    void rejectsTooManySelections() {
         // given: 상한보다 한 명 많은 ID(100번부터 201개)
         Collection<Long> many = java.util.stream.LongStream.rangeClosed(100, 100 + MailCcService.MAX_SELECTED)
                 .boxed().toList();
@@ -197,7 +203,7 @@ class MailCcServiceTest {
     }
 
     /** 재직 중인 사원 한 명. */
-    private static Employee 직원(Long id, String email) {
+    private static Employee employee(Long id, String email) {
         Employee e = Employee.builder().email(email).passwordHash("h").name("직원" + id).role(Role.EMPLOYEE).build();
         ReflectionTestUtils.setField(e, "id", id);
         return e;

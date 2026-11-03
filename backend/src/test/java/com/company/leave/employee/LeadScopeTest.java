@@ -10,8 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -24,19 +22,18 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 조직: 회사(대표) ⊃ 연구소(연구소장) ⊃ 플랫폼실(실장) ⊃ 개발1파트(연구소장이 함께 맡음), 개발2파트(파트장).
  */
 @DisplayName("팀장이 맡은 사람의 범위")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeadScopeTest {
 
-    private Department 회사;
-    private Department 연구소;
-    private Department 플랫폼실;
-    private Department 개발1파트;
-    private Department 개발2파트;
-    private Employee 대표;
-    private Employee 연구소장;
-    private Employee 실장;
-    private Employee 파트장;
-    private Employee 개발1파트원;
+    private Department company;
+    private Department lab;
+    private Department platformOffice;
+    private Department dev1Part;
+    private Department dev2Part;
+    private Employee ceo;
+    private Employee labHead;
+    private Employee officeHead;
+    private Employee partLead;
+    private Employee dev1PartMember;
 
     /** 부서 ID → 그 부서와 하위 부서 ID(DepartmentRepository.findSubtreeIds 대신) */
     private final Map<Long, List<Long>> subtrees = Map.of(
@@ -49,93 +46,98 @@ class LeadScopeTest {
     // 공통 준비: 위 조직과 부서장 지정(연구소장은 연구소·개발1파트 두 곳의 팀장 줄)
     @BeforeEach
     void setUp() {
-        회사 = 부서(1L, null);
-        연구소 = 부서(2L, 회사);
-        플랫폼실 = 부서(3L, 연구소);
-        개발1파트 = 부서(4L, 플랫폼실);
-        개발2파트 = 부서(5L, 플랫폼실);
-        대표 = 직원(101L, 회사, Role.TEAM_LEAD);
-        연구소장 = 직원(102L, 연구소, Role.TEAM_LEAD);
-        실장 = 직원(103L, 플랫폼실, Role.TEAM_LEAD);
-        파트장 = 직원(104L, 개발2파트, Role.TEAM_LEAD);
-        개발1파트원 = 직원(106L, 개발1파트, Role.EMPLOYEE);
-        회사.assignLead(대표);
-        연구소.assignLead(연구소장);
-        개발1파트.assignLead(연구소장);
-        플랫폼실.assignLead(실장);
-        개발2파트.assignLead(파트장);
+        company = department(1L, null);
+        lab = department(2L, company);
+        platformOffice = department(3L, lab);
+        dev1Part = department(4L, platformOffice);
+        dev2Part = department(5L, platformOffice);
+        ceo = employee(101L, company, Role.TEAM_LEAD);
+        labHead = employee(102L, lab, Role.TEAM_LEAD);
+        officeHead = employee(103L, platformOffice, Role.TEAM_LEAD);
+        partLead = employee(104L, dev2Part, Role.TEAM_LEAD);
+        dev1PartMember = employee(106L, dev1Part, Role.EMPLOYEE);
+        company.assignLead(ceo);
+        lab.assignLead(labHead);
+        dev1Part.assignLead(labHead);
+        platformOffice.assignLead(officeHead);
+        dev2Part.assignLead(partLead);
     }
 
     // M2 본래 사례: 연구소장은 개발1파트 소속이라 부서만 보면 실장 범위에 들지만, 실장보다 위에 있으므로 빠져야 한다.
     @Test
-    void 손자_팀을_함께_맡은_상위_팀장은_중간_팀장의_범위에서_빠진다() {
+    @DisplayName("손자 팀을 함께 맡은 상위 팀장은 중간 팀장의 범위에서 빠진다")
+    void upperLeadAlsoLeadingGrandchildIsExcludedFromMiddleScope() {
         // when: 플랫폼실장의 범위
-        LeadScope scope = LeadScope.of(실장.getId(), List.of(플랫폼실), subtrees::get);
+        LeadScope scope = LeadScope.of(officeHead.getId(), List.of(platformOffice), subtrees::get);
 
         // then: 위에 있는 사람은 연구소장·대표, 연구소장은 맡은 사람이 아니고 손자 팀원·하위 팀장은 맡은 사람
-        assertThat(scope.superiorIds()).containsExactlyInAnyOrder(연구소장.getId(), 대표.getId());
-        assertThat(연구소장.belongsToAny(scope.departmentIds())).as("부서만 보면 범위 안").isTrue();
-        assertThat(scope.covers(연구소장)).isFalse();
-        assertThat(scope.covers(개발1파트원)).isTrue();
-        assertThat(scope.covers(파트장)).isTrue();
-        assertThat(scope.filter(Set.of(연구소장.getId(), 개발1파트원.getId(), 파트장.getId())))
-                .containsExactlyInAnyOrder(개발1파트원.getId(), 파트장.getId());
+        assertThat(scope.superiorIds()).containsExactlyInAnyOrder(labHead.getId(), ceo.getId());
+        assertThat(labHead.belongsToAny(scope.departmentIds())).as("부서만 보면 범위 안").isTrue();
+        assertThat(scope.covers(labHead)).isFalse();
+        assertThat(scope.covers(dev1PartMember)).isTrue();
+        assertThat(scope.covers(partLead)).isTrue();
+        assertThat(scope.filter(Set.of(labHead.getId(), dev1PartMember.getId(), partLead.getId())))
+                .containsExactlyInAnyOrder(dev1PartMember.getId(), partLead.getId());
     }
 
     // 반대쪽 경계: 연구소장이 맡은 개발1파트의 상위 부서(플랫폼실)는 연구소 범위 안이라, 그 팀장(실장)은 빼지 않는다.
     @Test
-    void 상위_팀장의_범위에서는_맡은_부서_안의_중간_팀장을_빼지_않는다() {
+    @DisplayName("상위 팀장의 범위에서는 맡은 부서 안의 중간 팀장을 빼지 않는다")
+    void upperLeadScopeKeepsMiddleLeadsInside() {
         // when: 연구소장의 범위(연구소·개발1파트)
-        LeadScope scope = LeadScope.of(연구소장.getId(), List.of(연구소, 개발1파트), subtrees::get);
+        LeadScope scope = LeadScope.of(labHead.getId(), List.of(lab, dev1Part), subtrees::get);
 
         // then: 위에 있는 사람은 대표뿐, 실장·파트장은 맡은 사람
-        assertThat(scope.superiorIds()).containsExactly(대표.getId());
-        assertThat(scope.covers(실장)).isTrue();
-        assertThat(scope.covers(파트장)).isTrue();
+        assertThat(scope.superiorIds()).containsExactly(ceo.getId());
+        assertThat(scope.covers(officeHead)).isTrue();
+        assertThat(scope.covers(partLead)).isTrue();
     }
 
     // 본인은 빼는 대상이 아니다: 여러 부서를 맡아 자기 부서가 다른 맡은 부서의 상위가 되어도 본인을 위 사람으로 세지 않는다.
     @Test
-    void 본인은_위에_있는_사람으로_세지_않는다() {
+    @DisplayName("본인은 위에 있는 사람으로 세지 않는다")
+    void selfIsNotCountedAsAbove() {
         // when: 연구소장의 범위
-        LeadScope scope = LeadScope.of(연구소장.getId(), List.of(연구소, 개발1파트), subtrees::get);
+        LeadScope scope = LeadScope.of(labHead.getId(), List.of(lab, dev1Part), subtrees::get);
 
         // then: 본인은 빼지 않고 소속 판단 그대로
-        assertThat(scope.superiorIds()).doesNotContain(연구소장.getId());
-        assertThat(scope.covers(연구소장)).isTrue();
+        assertThat(scope.superiorIds()).doesNotContain(labHead.getId());
+        assertThat(scope.covers(labHead)).isTrue();
     }
 
     // 맡은 부서가 없으면 빈 범위다. 빈 범위를 "제한 없음"으로 읽으면 전체가 보이므로 아무도 맡지 않아야 한다.
     @Test
-    void 맡은_부서가_없으면_아무도_맡지_않는다() {
+    @DisplayName("맡은 부서가 없으면 아무도 맡지 않는다")
+    void noLedDepartmentsMeansEmptyScope() {
         // when: 맡은 부서 없는 사람의 범위
         LeadScope scope = LeadScope.of(106L, List.of(), subtrees::get);
 
         // then: 비었고 누구도 맡지 않는다
         assertThat(scope.isEmpty()).isTrue();
-        assertThat(scope.covers(개발1파트원)).isFalse();
+        assertThat(scope.covers(dev1PartMember)).isFalse();
     }
 
     // 상위 부서를 따라 올라갈 때 부서가 서로를 상위로 가리키는 고리가 있어도 멈춰야 한다(selfAndAncestors, 보안 점검 M3).
     @Test
-    void 부서_고리가_있어도_멈춘다() {
+    @DisplayName("부서 고리가 있어도 멈춘다")
+    void stopsEvenWithDepartmentCycle() {
         // given: 회사의 상위를 플랫폼실로 바꿔 고리를 만든다(회사 → 플랫폼실 → 연구소 → 회사)
-        ReflectionTestUtils.setField(회사, "parent", 플랫폼실);
+        ReflectionTestUtils.setField(company, "parent", platformOffice);
 
         // when: 플랫폼실장의 범위
-        LeadScope scope = LeadScope.of(실장.getId(), List.of(플랫폼실), subtrees::get);
+        LeadScope scope = LeadScope.of(officeHead.getId(), List.of(platformOffice), subtrees::get);
 
         // then: 끝나고, 위 사람은 연구소장·대표
-        assertThat(scope.superiorIds()).containsExactlyInAnyOrder(연구소장.getId(), 대표.getId());
+        assertThat(scope.superiorIds()).containsExactlyInAnyOrder(labHead.getId(), ceo.getId());
     }
 
-    private static Department 부서(Long id, Department parent) {
+    private static Department department(Long id, Department parent) {
         Department d = new Department("부서" + id, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
-    private static Employee 직원(Long id, Department department, Role role) {
+    private static Employee employee(Long id, Department department, Role role) {
         Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
                 .department(department).role(role).build();
         ReflectionTestUtils.setField(e, "id", id);

@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -17,12 +15,12 @@ import org.junit.jupiter.api.Test;
  * 잘못된 값이 섞인 입력은 저장 전에 거절해야 한다(보안 점검 L2: null 이 섞이면 500 이 났다).
  */
 @DisplayName("연차 촉진 자동 발송 설정")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeavePolicyAutomationTest {
 
     // 새로 설치한 회사도 따로 설정하지 않으면 법정 1차·2차 촉진 시기에 자동으로 안내가 나가야 한다(740a97e).
     @Test
-    void 기본은_켜져_있고_발송_시기는_6개월_전과_2개월_전이다() {
+    @DisplayName("기본은 켜져 있고 발송 시기는 6개월 전과 2개월 전이다")
+    void defaultIsOnWithSixAndTwoMonthWindows() {
         // given: 새로 설치할 때 만드는 기본 정책
         LeavePolicy policy = LeavePolicy.createDefault();
 
@@ -33,7 +31,8 @@ class LeavePolicyAutomationTest {
 
     // 화면에서 고른 순서·중복과 상관없이 같은 시기가 두 번 발송되지 않게 저장한다.
     @Test
-    void 발송_시기는_겹치지_않게_큰_값부터_저장한다() {
+    @DisplayName("발송 시기는 겹치지 않게 큰 값부터 저장한다")
+    void windowsAreDedupedAndStoredDescending() {
         // given: 기본 정책
         LeavePolicy policy = LeavePolicy.createDefault();
 
@@ -47,7 +46,8 @@ class LeavePolicyAutomationTest {
 
     // 범위 밖(0·7개월)이나 빈 목록은 거절하고, 거절되면 기존 설정이 그대로 남아야 한다.
     @Test
-    void 발송_시기는_1개월에서_6개월_전_사이이고_하나_이상이어야_한다() {
+    @DisplayName("발송 시기는 1개월에서 6개월 전 사이이고 하나 이상이어야 한다")
+    void windowsMustBeOneToSixMonthsAndNotEmpty() {
         // given: 기본 정책(6·2개월 전)
         LeavePolicy policy = LeavePolicy.createDefault();
 

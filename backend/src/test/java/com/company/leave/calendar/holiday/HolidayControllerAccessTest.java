@@ -20,8 +20,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -38,7 +36,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * docs/developer/developer-guide.md 9장(공휴일 동기화).
  */
 @DisplayName("공휴일 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class HolidayControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -74,7 +71,8 @@ class HolidayControllerAccessTest {
 
     // 대시보드 "다가오는 휴일"은 모든 직원 화면에 있으므로 목록이 막히면 대시보드가 깨진다
     @Test
-    void 사원과_팀장도_공휴일_목록을_볼_수_있다() throws Exception {
+    @DisplayName("사원과 팀장도 공휴일 목록을 볼 수 있다")
+    void employeeAndLeadCanViewHolidays() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 사원 또는 팀장으로 로그인
             authenticate(Set.of(role));
@@ -88,7 +86,8 @@ class HolidayControllerAccessTest {
 
     // 동기화는 휴가 차감 일수를 다시 계산해 잔액을 바꾼다. 일반 직원이 부르면 안 된다
     @Test
-    void 사원과_팀장은_공휴일을_동기화할_수_없다() throws Exception {
+    @DisplayName("사원과 팀장은 공휴일을 동기화할 수 없다")
+    void employeeAndLeadCannotSyncHolidays() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 사원 또는 팀장으로 로그인
             authenticate(Set.of(role));
@@ -101,7 +100,8 @@ class HolidayControllerAccessTest {
 
     // 관리자 두 역할이 모두 통과하고, 점검 모드 감싸기를 거쳐 실제 동기화까지 가는지 본다
     @Test
-    void 인사관리자와_시스템_관리자는_공휴일을_동기화할_수_있다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자는 공휴일을 동기화할 수 있다")
+    void hrAndSystemAdminCanSyncHolidays() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자 또는 시스템 관리자로 로그인
             authenticate(Set.of(role));

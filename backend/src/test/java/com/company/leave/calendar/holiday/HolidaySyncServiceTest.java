@@ -27,8 +27,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -44,7 +42,6 @@ import org.springframework.transaction.PlatformTransactionManager;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 동기화")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class HolidaySyncServiceTest {
 
     private static final int YEAR = 2025;
@@ -80,11 +77,12 @@ class HolidaySyncServiceTest {
 
     // holiday_date 는 UNIQUE 라 같은 날 두 행을 넣으면 동기화 전체가 실패한다(2025-05-05 어린이날·부처님오신날이 실제 사례)
     @Test
-    void 같은_날짜의_공휴일_두_개는_이름을_합쳐_한_행으로_저장한다() {
+    @DisplayName("같은 날짜의 공휴일 두 개는 이름을 합쳐 한 행으로 저장한다")
+    void mergesTwoHolidaysOnSameDateIntoOneRow() {
         // given: 5월 응답에 같은 날짜 공휴일 두 건
         when(apiClient.fetchMonth(YEAR, 5)).thenReturn(List.of(
-                항목(LocalDate.of(2025, 5, 5), "어린이날"),
-                항목(LocalDate.of(2025, 5, 5), "부처님오신날")));
+                item(LocalDate.of(2025, 5, 5), "어린이날"),
+                item(LocalDate.of(2025, 5, 5), "부처님오신날")));
 
         // when: 2025년을 동기화한다
         HolidaySyncService.SyncResult result = service.sync(YEAR);
@@ -99,9 +97,10 @@ class HolidaySyncServiceTest {
 
     // 일부 달만 저장되면 나머지 달 공휴일이 빠진 채 휴가가 계산된다. 받기는 트랜잭션 밖에서 모두 끝나야 한다
     @Test
-    void 열두_달_중_한_달이라도_실패하면_DB를_건드리지_않는다() {
+    @DisplayName("열두 달 중 한 달이라도 실패하면 DB를 건드리지 않는다")
+    void leavesDbUntouchedWhenAnyMonthFails() {
         // given: 1월은 성공, 7월 호출은 실패
-        when(apiClient.fetchMonth(YEAR, 1)).thenReturn(List.of(항목(LocalDate.of(2025, 1, 1), "신정")));
+        when(apiClient.fetchMonth(YEAR, 1)).thenReturn(List.of(item(LocalDate.of(2025, 1, 1), "신정")));
         when(apiClient.fetchMonth(YEAR, 7)).thenThrow(new HolidayApiException("7월 호출 실패"));
 
         // when & then: 공휴일 API 예외가 그대로 나온다
@@ -114,10 +113,11 @@ class HolidaySyncServiceTest {
 
     /** 매일 00:10 에 같은 해를 다시 받는다. 이미 넣은 날짜를 또 "새 공휴일"로 보면 같은 휴가를 두 번 환원한다(개발 문서 9장). */
     @Test
-    void 두_번_연속_실행하면_두_번째는_추가가_없고_휴가_재계산_대상도_없다() {
+    @DisplayName("두 번 연속 실행하면 두 번째는 추가가 없고 휴가 재계산 대상도 없다")
+    void secondConsecutiveRunAddsNothingAndRecalculatesNothing() {
         // given: 3월에 공휴일 두 건
         when(apiClient.fetchMonth(YEAR, 3)).thenReturn(List.of(
-                항목(LocalDate.of(2025, 3, 1), "삼일절"), 항목(LocalDate.of(2025, 3, 3), "대체공휴일(삼일절)")));
+                item(LocalDate.of(2025, 3, 1), "삼일절"), item(LocalDate.of(2025, 3, 3), "대체공휴일(삼일절)")));
 
         // when: 같은 해를 두 번 연속 동기화한다
         HolidaySyncService.SyncResult first = service.sync(YEAR);
@@ -135,11 +135,12 @@ class HolidaySyncServiceTest {
 
     // 이미 있던 신정까지 넘기면 신정에 걸친 휴가를 다시 환원해 잔액이 늘어난다
     @Test
-    void 새로_추가된_날짜만_휴가_재계산에_넘긴다() {
+    @DisplayName("새로 추가된 날짜만 휴가 재계산에 넘긴다")
+    void recalculatesLeaveOnlyForNewlyAddedDates() {
         // given: 신정은 이미 저장돼 있고, API 에는 신정과 새 임시공휴일(6/3)이 있다
         table.add(new Holiday(LocalDate.of(2025, 1, 1), "신정"));
-        when(apiClient.fetchMonth(YEAR, 1)).thenReturn(List.of(항목(LocalDate.of(2025, 1, 1), "신정")));
-        when(apiClient.fetchMonth(YEAR, 6)).thenReturn(List.of(항목(LocalDate.of(2025, 6, 3), "임시공휴일")));
+        when(apiClient.fetchMonth(YEAR, 1)).thenReturn(List.of(item(LocalDate.of(2025, 1, 1), "신정")));
+        when(apiClient.fetchMonth(YEAR, 6)).thenReturn(List.of(item(LocalDate.of(2025, 6, 3), "임시공휴일")));
 
         // when: 동기화한다
         service.sync(YEAR);
@@ -150,10 +151,11 @@ class HolidaySyncServiceTest {
 
     // 이름만 바뀐 날은 쉬는 날이 늘지 않았으니 휴가 재계산 대상(추가)이 아니다
     @Test
-    void 이름이_바뀐_날짜는_이름만_갱신한다() {
+    @DisplayName("이름이 바뀐 날짜는 이름만 갱신한다")
+    void updatesOnlyNameForRenamedDate() {
         // given: 3/3 이 "삼일절 대체공휴일"로 저장돼 있고, API 는 "대체공휴일(삼일절)"로 준다
         table.add(new Holiday(LocalDate.of(2025, 3, 3), "삼일절 대체공휴일"));
-        when(apiClient.fetchMonth(YEAR, 3)).thenReturn(List.of(항목(LocalDate.of(2025, 3, 3), "대체공휴일(삼일절)")));
+        when(apiClient.fetchMonth(YEAR, 3)).thenReturn(List.of(item(LocalDate.of(2025, 3, 3), "대체공휴일(삼일절)")));
 
         // when: 동기화한다
         HolidaySyncService.SyncResult result = service.sync(YEAR);
@@ -167,7 +169,8 @@ class HolidaySyncServiceTest {
 
     // 회사가 따로 넣은 휴일(창립기념일 등)이 API 에 없다고 지워지면 그날 휴가 일수가 다시 늘어난다
     @Test
-    void API_응답에_없는_기존_날짜는_지우지_않고_결과에만_알린다() {
+    @DisplayName("API 응답에 없는 기존 날짜는 지우지 않고 결과에만 알린다")
+    void reportsButKeepsExistingDatesMissingFromApi() {
         // given: API 에 없는 "회사 창립기념일"(12/31)이 저장돼 있고, API 는 모든 달 빈 응답
         table.add(new Holiday(LocalDate.of(2025, 12, 31), "회사 창립기념일"));
 
@@ -182,11 +185,12 @@ class HolidaySyncServiceTest {
 
     // 쉬지 않는 기념일(제헌절)을 넣으면 그날 휴가가 0일로 계산되고, 다른 해 날짜는 그 해 동기화에서 다룬다
     @Test
-    void 공휴일이_아닌_특일과_다른_해_날짜는_저장하지_않는다() {
+    @DisplayName("공휴일이 아닌 특일과 다른 해 날짜는 저장하지 않는다")
+    void skipsNonHolidaySpecialDaysAndOtherYears() {
         // given: 7월 응답에 공휴일 아닌 제헌절과 2026년 날짜가 섞여 있다
         when(apiClient.fetchMonth(YEAR, 7)).thenReturn(List.of(
                 new HolidayApiClient.HolidayItem(LocalDate.of(2025, 7, 17), "제헌절", false),
-                항목(LocalDate.of(2026, 1, 1), "다른 해")));
+                item(LocalDate.of(2026, 1, 1), "다른 해")));
 
         // when: 2025년을 동기화한다
         service.sync(YEAR);
@@ -197,7 +201,8 @@ class HolidaySyncServiceTest {
 
     // 키 없이 부르면 의미 없는 호출 12번이 모두 실패한다. 미리 막고 이유를 알린다
     @Test
-    void 키가_없으면_API를_부르지_않고_예외를_던진다() {
+    @DisplayName("키가 없으면 API를 부르지 않고 예외를 던진다")
+    void throwsWithoutCallingApiWhenKeyMissing() {
         // given: 키 미설정
         when(apiClient.isConfigured()).thenReturn(false);
 
@@ -210,11 +215,12 @@ class HolidaySyncServiceTest {
 
     // holidays.name 은 60자 컬럼이라 넘치면 저장이 실패해 동기화 전체가 되돌아간다
     @Test
-    void 합친_이름이_60자를_넘으면_컬럼_길이에_맞춰_자른다() {
+    @DisplayName("합친 이름이 60자를 넘으면 컬럼 길이에 맞춰 자른다")
+    void truncatesMergedNameOver60Chars() {
         // given: 같은 날 40자 이름 두 개(합치면 82자)
         when(apiClient.fetchMonth(YEAR, 9)).thenReturn(List.of(
-                항목(LocalDate.of(2025, 9, 1), "가".repeat(40)),
-                항목(LocalDate.of(2025, 9, 1), "나".repeat(40))));
+                item(LocalDate.of(2025, 9, 1), "가".repeat(40)),
+                item(LocalDate.of(2025, 9, 1), "나".repeat(40))));
 
         // when: 동기화한다
         service.sync(YEAR);
@@ -227,10 +233,11 @@ class HolidaySyncServiceTest {
 
     // API 가 같은 항목을 중복으로 줄 때 "개천절, 개천절"처럼 보이면 안 된다
     @Test
-    void 같은_날짜에_같은_이름이_두_번_오면_한_번만_쓴다() {
+    @DisplayName("같은 날짜에 같은 이름이 두 번 오면 한 번만 쓴다")
+    void writesDuplicateNameOnSameDateOnce() {
         // given: 같은 날짜·같은 이름 두 건
         when(apiClient.fetchMonth(YEAR, 10)).thenReturn(List.of(
-                항목(LocalDate.of(2025, 10, 3), "개천절"), 항목(LocalDate.of(2025, 10, 3), "개천절")));
+                item(LocalDate.of(2025, 10, 3), "개천절"), item(LocalDate.of(2025, 10, 3), "개천절")));
 
         // when: 동기화한다
         service.sync(YEAR);
@@ -241,9 +248,10 @@ class HolidaySyncServiceTest {
 
     // 수동 동기화 화면과 자동화 탭은 결과의 연도·추가 목록·조정된 휴가 수·환원 일수를 보여 준다
     @Test
-    void 결과에_연도와_휴가_조정_요약을_담는다() {
+    @DisplayName("결과에 연도와 휴가 조정 요약을 담는다")
+    void resultIncludesYearAndLeaveAdjustmentSummary() {
         // given: 새 대체공휴일 한 건, 휴가 재계산은 휴가 3건 조정·2.5일 환원
-        when(apiClient.fetchMonth(YEAR, 5)).thenReturn(List.of(항목(LocalDate.of(2025, 5, 6), "대체공휴일")));
+        when(apiClient.fetchMonth(YEAR, 5)).thenReturn(List.of(item(LocalDate.of(2025, 5, 6), "대체공휴일")));
         when(impactService.applyNewHolidays(anyMap()))
                 .thenReturn(new HolidayImpactService.ImpactSummary(3, new BigDecimal("2.5")));
 
@@ -260,7 +268,8 @@ class HolidaySyncServiceTest {
 
     // 00:10 작업은 올해·내년을 함께 받는다. 한 해 실패로 다른 해까지 못 받으면 연말에 내년 공휴일이 비어 있게 된다
     @Test
-    void 올해_동기화가_실패해도_내년_동기화는_진행한다() {
+    @DisplayName("올해 동기화가 실패해도 내년 동기화는 진행한다")
+    void syncsNextYearEvenIfThisYearFails() {
         // given: 올해 호출은 모두 실패, 내년 호출은 빈 응답
         int thisYear = LocalDate.now().getYear();
         when(apiClient.fetchMonth(eq(thisYear), anyInt())).thenThrow(new HolidayApiException("올해 실패"));
@@ -279,17 +288,18 @@ class HolidaySyncServiceTest {
      * 수동은 기다리지 않고 409 로 알려야 관리자 화면이 멈추지 않는다. 실제로 다른 스레드에서 동기화를 붙잡아 둔다.
      */
     @Test
-    void 동기화가_돌고_있으면_수동_동기화는_기다리지_않고_409로_안내한다() throws Exception {
+    @DisplayName("동기화가 돌고 있으면 수동 동기화는 기다리지 않고 409로 안내한다")
+    void manualSyncReturns409WithoutWaitingWhenSyncRunning() throws Exception {
         // given: 00:10 작업이 API 를 받는 도중(1월 응답을 기다리게 해 둔다)
-        CountDownLatch 받는_중 = new CountDownLatch(1);
-        CountDownLatch 풀기 = new CountDownLatch(1);
+        CountDownLatch downloading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         when(apiClient.fetchMonth(YEAR, 1)).thenAnswer(inv -> {
-            받는_중.countDown();
-            풀기.await(5, TimeUnit.SECONDS);
+            downloading.countDown();
+            release.await(5, TimeUnit.SECONDS);
             return List.of();
         });
-        CompletableFuture<HolidaySyncService.SyncResult> 자동 = CompletableFuture.supplyAsync(() -> service.sync(YEAR));
-        assertThat(받는_중.await(5, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<HolidaySyncService.SyncResult> autoSync = CompletableFuture.supplyAsync(() -> service.sync(YEAR));
+        assertThat(downloading.await(5, TimeUnit.SECONDS)).isTrue();
 
         // when & then: 그 사이 수동 동기화는 CONFLICT(409)와 "이미 실행 중" 문구
         assertThatThrownBy(() -> service.syncManually(YEAR))
@@ -299,23 +309,24 @@ class HolidaySyncServiceTest {
                 });
 
         // then: 붙잡아 둔 자동 동기화는 풀어 주면 정상으로 끝난다
-        풀기.countDown();
-        assertThat(자동.get(5, TimeUnit.SECONDS).year()).isEqualTo(YEAR);
+        release.countDown();
+        assertThat(autoSync.get(5, TimeUnit.SECONDS).year()).isEqualTo(YEAR);
         verify(apiClient).fetchMonth(YEAR, 1); // 수동 동기화는 API 를 부르지 않았다
     }
 
     // 잠금을 잡은 수동 동기화가 안에서 sync 를 부를 때 같은 잠금에 스스로 막히지 않는지(재진입) 본다
     @Test
-    void 아무것도_돌고_있지_않으면_수동_동기화는_바로_한다() {
+    @DisplayName("아무것도 돌고 있지 않으면 수동 동기화는 바로 한다")
+    void manualSyncRunsImmediatelyWhenIdle() {
         // given: 6월에 새 임시공휴일
-        when(apiClient.fetchMonth(YEAR, 6)).thenReturn(List.of(항목(LocalDate.of(2025, 6, 3), "임시공휴일")));
+        when(apiClient.fetchMonth(YEAR, 6)).thenReturn(List.of(item(LocalDate.of(2025, 6, 3), "임시공휴일")));
 
         // when & then: 수동 동기화가 바로 끝나 한 건 추가
         assertThat(service.syncManually(YEAR).added()).hasSize(1);
     }
 
     // 공휴일(isHoliday=Y)인 API 항목 하나
-    private static HolidayApiClient.HolidayItem 항목(LocalDate date, String name) {
+    private static HolidayApiClient.HolidayItem item(LocalDate date, String name) {
         return new HolidayApiClient.HolidayItem(date, name, true);
     }
 }

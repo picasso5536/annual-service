@@ -42,7 +42,7 @@ class LeaveAccrualCalculatorTest {
     // 커밋 34f5659: 4월 31일 같은 없는 날이 저장돼 있으면 LocalDate 생성에서 예외가 나 부여 배치가 멈출 수 있었다.
     @Test
     @DisplayName("회계연도 시작일이 그 달에 없는 날(4월 31일)로 저장돼 있어도 말일로 보고 계산한다")
-    void 회계연도_시작일이_그_달에_없는_날이면_말일로_본다() {
+    void fiscalStartDayMissingInMonthFallsToLastDay() {
         // given: 회계연도 시작일이 4월 31일로 저장된 정책
         LeavePolicy p = LeavePolicy.createDefault();
         p.apply(new LeavePolicy.Settings(

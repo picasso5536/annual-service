@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Base64;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -14,7 +12,6 @@ import org.junit.jupiter.api.Test;
  * 근거: docs/decisions/2026-10-29-personal-data-encryption.md, 개발자 문서 auth-security.md 5-1장.
  */
 @DisplayName("개인정보 칸 암호화")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class FieldCipherTest {
 
     private static final String OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
@@ -24,7 +21,7 @@ class FieldCipherTest {
     // 기본: 화면에 다시 보여 줘야 하므로 한글·특수문자·빈 문자열까지 그대로 돌아와야 한다
     @Test
     @DisplayName("암호화한 값을 풀면 원래 값이 된다")
-    void 암호화한_값을_풀면_원래_값이_된다() {
+    void decryptReturnsOriginalValue() {
         // given: 한글·이모지·줄바꿈이 섞인 사유, 빈 문자열
         String reason = "병원 진료 (내과) 😷\n오후 반차";
 
@@ -36,7 +33,7 @@ class FieldCipherTest {
     // 비어 있는 전화번호 같은 칸은 NULL 그대로 둔다(빈 값을 암호문으로 바꾸면 "있음"처럼 보인다)
     @Test
     @DisplayName("NULL 은 NULL 그대로 둔다")
-    void NULL_은_NULL_그대로_둔다() {
+    void keepsNullAsNull() {
         // when & then: 양쪽 모두 NULL
         assertThat(cipher.encrypt(null)).isNull();
         assertThat(cipher.decrypt(null)).isNull();
@@ -45,7 +42,7 @@ class FieldCipherTest {
     // DB 에는 키 버전이 붙은 암호문만 있어야 하고 원문 글자가 보이면 안 된다
     @Test
     @DisplayName("저장 모양은 키 버전 v1 과 Base64 이고 원문이 보이지 않는다")
-    void 저장_모양은_키_버전_v1_과_Base64_이고_원문이_보이지_않는다() {
+    void storedFormIsV1PrefixAndBase64WithoutPlaintext() {
         // given: 이름
         String name = "홍길동";
 
@@ -63,7 +60,7 @@ class FieldCipherTest {
     // nonce 를 매번 새로 뽑는지: 같으면 암호문만 보고 "두 사람 사유가 같다"는 것이 드러난다
     @Test
     @DisplayName("같은 값도 암호화할 때마다 다른 암호문이 된다")
-    void 같은_값도_암호화할_때마다_다른_암호문이_된다() {
+    void sameValueEncryptsToDifferentCiphertextEachTime() {
         // when: 같은 이메일을 두 번 암호화
         String first = cipher.encrypt("hong@example.com");
         String second = cipher.encrypt("hong@example.com");
@@ -76,7 +73,7 @@ class FieldCipherTest {
     // GCM 태그: DB 에서 암호문을 한 글자라도 고치면 엉뚱한 값을 보여 주지 않고 멈춰야 한다
     @Test
     @DisplayName("암호문이 바뀌면 풀지 않고 오류를 낸다")
-    void 암호문이_바뀌면_풀지_않고_오류를_낸다() {
+    void tamperedCiphertextFailsToDecrypt() {
         // given: 암호문 본문의 한 바이트를 바꾼다
         String stored = cipher.encrypt("연차 사유");
         byte[] body = Base64.getDecoder().decode(stored.substring(3));
@@ -92,7 +89,7 @@ class FieldCipherTest {
     // 환경마다 키가 다르다(로컬·testenv·운영). 다른 환경의 백업을 그대로 가져오면 풀리지 않아야 한다
     @Test
     @DisplayName("다른 키로 만든 암호문은 풀지 못한다")
-    void 다른_키로_만든_암호문은_풀지_못한다() {
+    void cannotDecryptWithDifferentKey() {
         // given: 다른 키로 암호화
         String stored = cipherWith(OTHER_KEY).encrypt("홍길동");
 
@@ -103,7 +100,7 @@ class FieldCipherTest {
     // 마이그레이션이 빠져 평문이 남았을 때 평문을 그대로 보여 주면 빠진 것을 모른다. 값은 오류 문장에 넣지 않는다
     @Test
     @DisplayName("암호화되지 않은 값은 풀지 않고 오류 문장에 값을 넣지 않는다")
-    void 암호화되지_않은_값은_풀지_않고_오류_문장에_값을_넣지_않는다() {
+    void rejectsPlaintextWithoutEchoingValueInError() {
         // when & then: 평문, Base64 가 아닌 본문, 너무 짧은 본문
         assertThatThrownBy(() -> cipher.decrypt("hong@example.com"))
                 .isInstanceOf(IllegalStateException.class)
@@ -120,7 +117,7 @@ class FieldCipherTest {
     // 칸 크기(TEXT로 넓히는 이유): 한글 500자 사유가 암호문으로 몇 자가 되는지 확인해 둔다
     @Test
     @DisplayName("한글 500자 사유의 암호문은 2100자 안팎이라 VARCHAR(500)에 들어가지 않는다")
-    void 한글_500자_사유의_암호문은_2100자_안팎이라_VARCHAR_500_에_들어가지_않는다() {
+    void ciphertextOf500KoreanCharsIsAbout2100CharsAndExceedsVarchar500() {
         // given: 한글 500자(UTF-8 1500바이트)
         String reason = "가".repeat(500);
 
@@ -134,7 +131,7 @@ class FieldCipherTest {
     // 로그인 세션 내용은 바이트라 Base64 없이 키 버전 3바이트만 붙인다. 원문 바이트(이메일)가 보이면 안 된다
     @Test
     @DisplayName("바이트도 암호화했다가 풀면 그대로이고 앞에 키 버전이 붙는다")
-    void 바이트도_암호화했다가_풀면_그대로이고_앞에_키_버전이_붙는다() {
+    void bytesRoundTripWithKeyVersionPrefix() {
         // given: 이메일이 들어 있는 바이트
         byte[] plain = "hong@company.com".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
@@ -153,7 +150,7 @@ class FieldCipherTest {
     // 암호화 전에 저장된 세션(자바 직렬화 바이트)을 잘못 풀어 엉뚱한 객체가 되지 않게 형식부터 거부한다
     @Test
     @DisplayName("키 버전이 없는 바이트는 풀지 않는다")
-    void 키_버전이_없는_바이트는_풀지_않는다() {
+    void rejectsBytesWithoutKeyVersion() {
         // given: 자바 직렬화 바이트처럼 생긴 평문
         byte[] plain = {(byte) 0xAC, (byte) 0xED, 0x00, 0x05, 0x74};
 

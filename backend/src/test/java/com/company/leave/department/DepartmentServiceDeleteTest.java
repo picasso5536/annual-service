@@ -16,8 +16,6 @@ import com.company.leave.employee.repository.EmployeeRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -30,7 +28,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("부서 삭제")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DepartmentServiceDeleteTest {
 
     @Mock private DepartmentRepository departments;
@@ -38,18 +35,19 @@ class DepartmentServiceDeleteTest {
     @Mock private CalendarEventRepository events;
 
     private DepartmentService service;
-    private final Department 옛부서 = new Department("옛부서", null, 0);
+    private final Department oldDept = new Department("옛부서", null, 0);
 
     /** 5번 부서로 "옛부서"를 찾을 수 있게 둔다. */
     @BeforeEach
     void setUp() {
         service = new DepartmentService(departments, employees, events);
-        when(departments.findById(5L)).thenReturn(Optional.of(옛부서));
+        when(departments.findById(5L)).thenReturn(Optional.of(oldDept));
     }
 
     // 휴가 일정까지 지우면 지난 휴가 기록이 캘린더에서 사라진다(커밋 bccb0f2 에서 고친 문제).
     @Test
-    void 부서를_지우면_그_부서_전용_일정만_지우고_휴가_일정은_건드리지_않는다() {
+    @DisplayName("부서를 지우면 그 부서 전용 일정만 지우고 휴가 일정은 건드리지 않는다")
+    void deletingDepartmentRemovesOnlyItsEventsNotLeaveEvents() {
         // given: 하위 부서·소속 직원이 없는 부서
         when(departments.existsByParentId(5L)).thenReturn(false);
         when(employees.countByDepartmentId(5L)).thenReturn(0L);
@@ -60,12 +58,13 @@ class DepartmentServiceDeleteTest {
         // then: 부서 일정만 지우고 휴가 일정 삭제는 부르지 않으며 부서를 지운다
         verify(events).deleteDepartmentEvents(5L);
         verify(events, never()).deleteByLeaveRequestId(anyLong());
-        verify(departments).delete(옛부서);
+        verify(departments).delete(oldDept);
     }
 
     // 직원이 남은 부서를 지우면 그 직원들의 결재 경로가 끊긴다. 거부할 때는 일정도 먼저 지워 버리면 안 된다.
     @Test
-    void 직원이_남은_부서는_지우지_않고_일정도_건드리지_않는다() {
+    @DisplayName("직원이 남은 부서는 지우지 않고 일정도 건드리지 않는다")
+    void departmentWithEmployeesIsNotDeletedNorItsEvents() {
         // given: 하위 부서는 없고 직원이 2명 남은 부서
         when(departments.existsByParentId(5L)).thenReturn(false);
         when(employees.countByDepartmentId(5L)).thenReturn(2L);
@@ -74,6 +73,6 @@ class DepartmentServiceDeleteTest {
         assertThatThrownBy(() -> service.delete(5L)).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_HAS_MEMBERS));
         verify(events, never()).deleteDepartmentEvents(anyLong());
-        verify(departments, never()).delete(옛부서);
+        verify(departments, never()).delete(oldDept);
     }
 }

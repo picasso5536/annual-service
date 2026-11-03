@@ -20,8 +20,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -34,7 +32,6 @@ import org.springframework.jdbc.core.RowMapper;
  * 근거: docs/decisions/2026-10-29-personal-data-encryption.md "기능에 생기는 영향"의 기존 데이터.
  */
 @DisplayName("개인정보 칸 암호화 마이그레이션(V34)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PersonalDataEncryptionMigrationStepsTest {
 
     private final FieldCipher cipher = FieldCipherTest.cipherWith(DataKeysTest.KEY);
@@ -92,7 +89,8 @@ class PersonalDataEncryptionMigrationStepsTest {
 
     // 핵심: 칸마다 평문이 암호문으로 바뀌고, 풀면 원래 값이다. 비어 있는 전화번호는 NULL 그대로
     @Test
-    void 직원의_이메일_이름_전화번호를_암호화하고_NULL_은_그대로_둔다() {
+    @DisplayName("직원의 이메일 이름 전화번호를 암호화하고 NULL 은 그대로 둔다")
+    void encryptsEmployeeEmailNamePhoneAndKeepsNull() {
         // given: 전화번호가 없는 직원 한 명
         tables.get("employees").add(row(1L, "email", "Hong@Company.com", "name", "홍길동", "phone", null));
 
@@ -110,7 +108,8 @@ class PersonalDataEncryptionMigrationStepsTest {
 
     // 로그인은 지문으로 찾으므로 지문은 평문 이메일(소문자)로 만들어야 한다. 암호문으로 만들면 아무도 로그인하지 못한다
     @Test
-    void 이메일_지문은_평문_이메일로_만든다() {
+    @DisplayName("이메일 지문은 평문 이메일로 만든다")
+    void emailHashIsBuiltFromPlainEmail() {
         // given: 대문자가 섞인 이메일
         tables.get("employees").add(row(1L, "email", "Hong@Company.com", "name", "홍길동", "phone", null));
 
@@ -125,7 +124,8 @@ class PersonalDataEncryptionMigrationStepsTest {
 
     // 이 시점의 값은 모두 평문이다. 사용자가 사유에 "v1:" 로 시작하는 글을 썼어도 건너뛰면 나중에 풀 때 오류가 난다
     @Test
-    void v1_로_시작하는_평문도_건너뛰지_않고_암호화한다() {
+    @DisplayName("v1 로 시작하는 평문도 건너뛰지 않고 암호화한다")
+    void encryptsPlaintextStartingWithV1Too() {
         // given: "v1:" 로 시작하는 휴가 사유
         tables.get("leave_requests").add(row(5L, "reason", "v1: 개인 사정", "reject_reason", null, "cancel_reason", null));
 
@@ -140,7 +140,8 @@ class PersonalDataEncryptionMigrationStepsTest {
 
     // 대소문자만 다른 이메일이 둘이면 지문이 같아 중복 금지를 걸 수 없다. 이메일은 오류 문장(로그)에 남기지 않는다
     @Test
-    void 대소문자만_다른_이메일이_있으면_멈추고_오류_문장에_이메일을_넣지_않는다() {
+    @DisplayName("대소문자만 다른 이메일이 있으면 멈추고 오류 문장에 이메일을 넣지 않는다")
+    void stopsOnCaseOnlyDuplicateEmailsWithoutEmailInMessage() {
         // given: 지문이 같은 이메일 한 쌍
         tables.get("employees").add(row(1L, "email", "hong@company.com", "name", "홍길동", "phone", null));
         tables.get("employees").add(row(2L, "email", "HONG@company.com", "name", "홍길동2", "phone", null));
@@ -156,7 +157,8 @@ class PersonalDataEncryptionMigrationStepsTest {
 
     // 암호화를 다 한 뒤에 제약을 걸고, 평문이 든 옛 세션은 지운다(이제부터 세션은 암호문으로 저장해 옛 것은 못 읽는다)
     @Test
-    void 지문_칸에_NOT_NULL_과_중복_금지를_걸고_세션을_모두_지운다() {
+    @DisplayName("지문 칸에 NOT NULL 과 중복 금지를 걸고 세션을 모두 지운다")
+    void addsNotNullAndUniqueToHashAndClearsSessions() {
         // when: 마이그레이션(줄 없음)
         migration.migrate(jdbc);
 
@@ -170,7 +172,8 @@ class PersonalDataEncryptionMigrationStepsTest {
 
     // 결정 문서의 "암호화하는 칸"(세션 표 제외) 16칸이 빠짐없이 들어 있어야 한다
     @Test
-    void 암호화할_칸은_결정_문서의_16칸이다() {
+    @DisplayName("암호화할 칸은 결정 문서의 16칸이다")
+    void encryptedColumnsAreThe16FromDecision() {
         // when: 표마다 칸 수를 센다
         int columns = PersonalDataEncryptionMigration.TARGETS.stream().mapToInt(t -> t.columns().size()).sum();
 

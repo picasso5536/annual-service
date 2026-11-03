@@ -22,8 +22,6 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -42,7 +40,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * DB 는 기동하지 않는다. 규칙 출처: 2026-10-23 사용자 결정("일정 안내 메일 작성"), CalendarController 의 @PreAuthorize.
  */
 @DisplayName("일정 안내 API 인가와 요청 모양")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class CalendarControllerEventNoticeAccessTest {
 
     @Configuration(proxyBeanMethods = false)
@@ -75,7 +72,8 @@ class CalendarControllerEventNoticeAccessTest {
 
     // 선택지에는 전 직원 이름·팀이 들어 있다. 일정을 만들 수 없는 일반 직원에게는 줄 이유가 없다.
     @Test
-    void 일반_직원은_선택지를_받을_수_없다() throws Exception {
+    @DisplayName("일반 직원은 선택지를 받을 수 없다")
+    void employeeCannotGetOptions() throws Exception {
         // given: 일반 직원으로 로그인
         authenticate(Role.EMPLOYEE);
 
@@ -86,7 +84,8 @@ class CalendarControllerEventNoticeAccessTest {
 
     // 일정을 누르면 상세 내용(안내 메일에 쓴 내용)을 본다(2026-10-26 사용자 결정). 볼 수 있는 일정인지는 서비스가 가린다.
     @Test
-    void 일반_직원도_일정_상세를_받는다() throws Exception {
+    @DisplayName("일반 직원도 일정 상세를 받는다")
+    void employeeCanGetEventDetail() throws Exception {
         // given: 일반 직원으로 로그인, 상세 내용이 있는 일정
         authenticate(Role.EMPLOYEE);
         when(service.getDetail(eq(1L), any())).thenReturn(new CalendarDtos.EventDetail("E1", "분기 회의",
@@ -102,7 +101,8 @@ class CalendarControllerEventNoticeAccessTest {
 
     // 팀장은 다른 팀도 참석 대상으로 고를 수 있어야 하므로 선택지를 받는다(응답에 이메일은 없다).
     @Test
-    void 팀장은_선택지를_받는다() throws Exception {
+    @DisplayName("팀장은 선택지를 받는다")
+    void teamLeadGetsOptions() throws Exception {
         // given: 팀장으로 로그인, 팀 하나·사용자 하나
         authenticate(Role.TEAM_LEAD);
         when(service.audienceOptions(any())).thenReturn(new CalendarDtos.AudienceOptions(
@@ -120,7 +120,8 @@ class CalendarControllerEventNoticeAccessTest {
 
     // 예전 화면·스크립트는 본문 없이 지운다. 본문이 없으면 안내 없음(null)으로 넘어가야 한다.
     @Test
-    void 본문_없는_삭제는_안내_없이_넘어간다() throws Exception {
+    @DisplayName("본문 없는 삭제는 안내 없이 넘어간다")
+    void deleteWithoutBodyPassesNoNotice() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Role.HR_ADMIN);
 
@@ -131,7 +132,8 @@ class CalendarControllerEventNoticeAccessTest {
 
     // 새 화면은 삭제 안내(메일 없이/메일 발송)를 본문으로 보낸다.
     @Test
-    void 본문이_있는_삭제는_안내를_넘긴다() throws Exception {
+    @DisplayName("본문이 있는 삭제는 안내를 넘긴다")
+    void deleteWithBodyPassesNotice() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Role.HR_ADMIN);
 
@@ -150,7 +152,8 @@ class CalendarControllerEventNoticeAccessTest {
 
     // 메일 내용은 사용자가 쓰는 글이라 상한이 있어야 한다(요청 1MB 필터와 따로, 5000자).
     @Test
-    void 메일_내용이_5000자를_넘으면_400이다() throws Exception {
+    @DisplayName("메일 내용이 5000자를 넘으면 400이다")
+    void mailContentOver5000CharsReturns400() throws Exception {
         // given: 인사관리자로 로그인, 5001자 내용
         authenticate(Role.HR_ADMIN);
         String body = "가".repeat(CalendarDtos.MAIL_BODY_MAX + 1);

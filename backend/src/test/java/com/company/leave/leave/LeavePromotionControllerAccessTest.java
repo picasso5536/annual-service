@@ -19,8 +19,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -41,7 +39,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 부서 필터는 커밋 70eb730, 권한 하나·상위 권한 포함은 69739e1.
  */
 @DisplayName("연차 촉진 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeavePromotionControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -72,7 +69,8 @@ class LeavePromotionControllerAccessTest {
 
     // 다른 직원의 남은 연차를 보고 회사 이름으로 촉진 안내를 보내는 기능이라, 팀장을 포함한 일반 권한은 막는다.
     @Test
-    void 일반_직원과_팀장은_촉진_대상을_보거나_안내를_보낼_수_없다() throws Exception {
+    @DisplayName("일반 직원과 팀장은 촉진 대상을 보거나 안내를 보낼 수 없다")
+    void employeeAndLeadCannotViewTargetsOrSend() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 일반 직원, 팀장 순서로 로그인
             authenticate(Set.of(role));
@@ -87,7 +85,8 @@ class LeavePromotionControllerAccessTest {
 
     // 화면이 값을 안 보내면 정책 기본인 "사용 기한 6개월 안"으로 조회하고, 고른 개월·검색어·부서는 그대로 넘겨야 한다.
     @Test
-    void 대상_조회는_기본_6개월이고_개월과_검색어와_고른_부서를_넘긴다() throws Exception {
+    @DisplayName("대상 조회는 기본 6개월이고 개월과 검색어와 고른 부서를 넘긴다")
+    void targetQueryDefaults6MonthsAndPassesFilters() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when: 값 없이, 2개월+검색어 '연구소', 부서 3·4번으로 각각 조회
@@ -104,7 +103,8 @@ class LeavePromotionControllerAccessTest {
 
     // 시스템 관리자(admin)도 인사관리자처럼 보낼 수 있고, 발송 이력의 보낸 사람은 요청 본문이 아니라 로그인한 사람이다.
     @Test
-    void 시스템_관리자가_보내면_고른_직원과_보낸_사람_id를_넘긴다() throws Exception {
+    @DisplayName("시스템 관리자가 보내면 고른 직원과 보낸 사람 id를 넘긴다")
+    void systemAdminSendPassesSelectedEmployeesAndSenderId() throws Exception {
         // given: 시스템 관리자(1번)로 로그인
         authenticate(Set.of(Role.SYSTEM_ADMIN));
         // when: 3·4번 직원에게 발송
@@ -116,7 +116,8 @@ class LeavePromotionControllerAccessTest {
 
     // 받는 사람 목록은 필수(@NotEmpty)다. 빈 목록이나 값 없는 요청을 "아무도 안 보냄"으로 200 처리하지 않는다.
     @Test
-    void 아무도_고르지_않으면_400이고_보내지_않는다() throws Exception {
+    @DisplayName("아무도 고르지 않으면 400이고 보내지 않는다")
+    void noSelectionGets400AndSendsNothing() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 빈 목록, 목록 없는 본문 모두 400

@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -45,7 +43,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("자동화 탭 정보")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AutomationServiceTest {
 
     @Mock private PolicyService policyService;
@@ -71,7 +68,8 @@ class AutomationServiceTest {
 
     // 자동화 탭의 줄 순서·실행 시각·상태가 정책 문서 10장과 맞는지 본다. 공휴일·연차 부여는 끌 수 없는 작업(항상)이다.
     @Test
-    void 자동_작업은_공휴일_연차_부여_촉진_자동_백업_순서로_실행_시각과_함께_보여준다() {
+    @DisplayName("자동 작업은 공휴일 연차 부여 촉진 자동 백업 순서로 실행 시각과 함께 보여준다")
+    void listsJobsInOrderWithRunTimes() {
         // when: 기본 설정으로 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
@@ -88,7 +86,8 @@ class AutomationServiceTest {
 
     // 키가 없으면 매일 건너뛰므로 "항상" 대신 "설정 없음"으로 보여 관리자가 키 설정을 알아채게 한다.
     @Test
-    void 공휴일_API_키가_없으면_공휴일_동기화는_설정_없음이다() {
+    @DisplayName("공휴일 API 키가 없으면 공휴일 동기화는 설정 없음이다")
+    void holidaySyncIsNotConfiguredWithoutApiKey() {
         // given: 공휴일 API 키 없음
         when(holidaySyncService.isConfigured()).thenReturn(false);
 
@@ -98,7 +97,8 @@ class AutomationServiceTest {
 
     // 촉진 줄 설명에 지금 고른 발송 시기가 들어가야 관리자가 언제 메일이 나가는지 탭에서 바로 안다.
     @Test
-    void 촉진_자동_발송을_켜면_켜짐이고_발송_시기를_설명에_넣는다() {
+    @DisplayName("촉진 자동 발송을 켜면 켜짐이고 발송 시기를 설명에 넣는다")
+    void promotionAutoSendOnShowsEnabledWithSchedule() {
         // given: 촉진 자동 발송 켜짐, 사용 기한 6개월 전·2개월 전
         policy.applyAutomation(true, List.of(6, 2));
 
@@ -115,7 +115,8 @@ class AutomationServiceTest {
 
     // 끄는 설정이 탭 상태에 반영되는지(꺼진 작업을 켜짐으로 보이면 관리자가 오해한다).
     @Test
-    void 촉진_자동_발송을_끄면_꺼짐이다() {
+    @DisplayName("촉진 자동 발송을 끄면 꺼짐이다")
+    void promotionAutoSendOffShowsDisabled() {
         // given: 촉진 자동 발송 끔
         policy.applyAutomation(false, List.of(6, 2));
 
@@ -129,7 +130,8 @@ class AutomationServiceTest {
 
     // 실행 기록이 다른 작업 줄에 붙거나, 한 번도 안 돈 작업에 가짜 결과가 보이면 안 된다.
     @Test
-    void 마지막_실행_결과를_작업별로_붙이고_기록이_없으면_비워_둔다() {
+    @DisplayName("마지막 실행 결과를 작업별로 붙이고 기록이 없으면 비워 둔다")
+    void attachesLatestRunPerJobOrLeavesEmpty() {
         // given: 연차 부여만 실행 기록이 있음(3초 걸려 성공, "재직자 20명 부여·재계산")
         Instant start = Instant.parse("2026-10-02T16:00:00Z");
         Instant end = Instant.parse("2026-10-02T16:00:03Z");
@@ -153,7 +155,8 @@ class AutomationServiceTest {
 
     // 자동화 탭에서 다음 자동 발송 때 누가 받을지 미리 보여 준다.
     @Test
-    void 촉진_자동_발송_미리보기를_함께_돌려준다() {
+    @DisplayName("촉진 자동 발송 미리보기를 함께 돌려준다")
+    void returnsPromotionAutoSendPreview() {
         // given: 사용 기한 2026-11-30 인 홍길동(남은 연차 2일)이 자동 발송 대상
         LeavePromotionService.AutoTarget target = new LeavePromotionService.AutoTarget(1L, "홍길동", "개발팀",
                 LocalDate.of(2026, 11, 30), "1개월 28일", 2);
@@ -165,7 +168,8 @@ class AutomationServiceTest {
 
     // 저장 뒤 화면이 다시 조회하지 않아도 되게, 저장하고 새 탭 정보를 바로 돌려준다.
     @Test
-    void 촉진_자동_발송_설정을_저장하고_새_정보를_돌려준다() {
+    @DisplayName("촉진 자동 발송 설정을 저장하고 새 정보를 돌려준다")
+    void savesPromotionAutoSendAndReturnsUpdatedInfo() {
         // when: 켜짐·3개월 전으로 저장
         AutomationService.Overview o = service.updatePromotion(true, List.of(3));
 
@@ -176,7 +180,8 @@ class AutomationServiceTest {
 
     // 부여 시각은 고정 01:00 이 아니라 연차 정책 탭 설정값이다(d616ab0). 탭 표시도 그 값을 따라야 한다.
     @Test
-    void 연차_부여_소멸_줄은_정책에서_정한_실행_시각을_보여준다() {
+    @DisplayName("연차 부여 소멸 줄은 정책에서 정한 실행 시각을 보여준다")
+    void grantRowShowsPolicyRunTime() {
         // given: 연차 부여 시각을 03:30 으로 바꿈
         policy.changeGrantRunTime(LocalTime.of(3, 30));
 
@@ -186,7 +191,8 @@ class AutomationServiceTest {
 
     // 같은 시각에 돌면 서로 DB 를 붙잡을 수 있어 경고는 하되, 정책 문서대로 저장을 막지는 않는다.
     @Test
-    void 연차_부여_시각이_다른_자동_작업과_같으면_막지_않고_안내한다() {
+    @DisplayName("연차 부여 시각이 다른 자동 작업과 같으면 막지 않고 안내한다")
+    void grantTimeClashWarnsWithoutBlocking() {
         // when & then: 00:10(공휴일)·09:00(촉진)·02:00(자동 백업)은 각각 안내, 겹치는 작업이 없는 03:30 은 안내 없음
         assertThat(service.grantRunTimeWarnings("00:10"))
                 .containsExactly("공휴일 동기화(매일 00:10)과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
@@ -200,7 +206,8 @@ class AutomationServiceTest {
 
     // 꺼진 자동 백업은 돌지 않으므로 겹칠 일이 없다.
     @Test
-    void 자동_백업이_꺼져_있으면_같은_시각이어도_안내하지_않는다() {
+    @DisplayName("자동 백업이 꺼져 있으면 같은 시각이어도 안내하지 않는다")
+    void noClashWarningWhenAutoBackupOff() {
         // given: 자동 백업 꺼짐(시각은 매일 02:00 그대로)
         BackupSettings off = BackupSettings.defaults();
         off.update(false, "0 0 2 * * *", 6);
@@ -212,7 +219,8 @@ class AutomationServiceTest {
 
     // 백업 cron 이 하루 여러 번이면 첫 실행 시각만 비교하면 놓친다. 하루 중 모든 실행 시각과 비교해야 한다.
     @Test
-    void 자동_백업이_여러_시각에_돌면_그중_하나만_같아도_안내한다() {
+    @DisplayName("자동 백업이 여러 시각에 돌면 그중 하나만 같아도 안내한다")
+    void warnsWhenAnyAutoBackupTimeClashes() {
         // given: 자동 백업 6시간마다(00·06·12·18시)
         BackupSettings every6h = BackupSettings.defaults();
         every6h.update(true, "0 0 0/6 * * *", 6);
@@ -225,7 +233,8 @@ class AutomationServiceTest {
 
     // 없는 시각은 500 이 아니라 사용자에게 보이는 입력 오류(400)여야 한다.
     @Test
-    void 연차_부여_시각_형식이_틀리면_입력_오류다() {
+    @DisplayName("연차 부여 시각 형식이 틀리면 입력 오류다")
+    void invalidGrantTimeFormatIsInputError() {
         // when & then: "25:00" → INVALID_INPUT
         assertThatThrownBy(() -> service.grantRunTimeWarnings("25:00"))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -235,27 +244,29 @@ class AutomationServiceTest {
     // 촉진 줄 설명 문구 모양. monthsLabel 은 정렬하지 않고 받은 순서대로 잇는다. 큰 값부터 오는 것은
     // 유일한 호출처가 넘기는 LeavePolicy.getPromotionMonths() 가 읽을 때 큰 값부터 정렬해 돌려주기 때문이다.
     @Test
-    void 발송_시기_설명은_정책이_큰_값부터_돌려준_순서대로_가운뎃점으로_잇는다() {
+    @DisplayName("발송 시기 설명은 정책이 큰 값부터 돌려준 순서대로 가운뎃점으로 잇는다")
+    void scheduleDescriptionJoinsPolicyOrderWithMiddleDot() {
         // when & then: [6, 2] → "기한 6개월 전·2개월 전", [1] → "기한 1개월 전"
         assertThat(AutomationService.monthsLabel(List.of(6, 2))).isEqualTo("기한 6개월 전·2개월 전");
         assertThat(AutomationService.monthsLabel(List.of(1))).isEqualTo("기한 1개월 전");
 
         // given: 정책에 시기가 작은 값부터("2,6") 저장돼 있어도
-        LeavePolicy 정책 = LeavePolicy.createDefault();
-        org.springframework.test.util.ReflectionTestUtils.setField(정책, "promotionMonths", "2,6");
+        LeavePolicy leavePolicy = LeavePolicy.createDefault();
+        org.springframework.test.util.ReflectionTestUtils.setField(leavePolicy, "promotionMonths", "2,6");
         // when & then: 정책이 큰 값부터 돌려주므로 설명은 "기한 6개월 전·2개월 전"
-        assertThat(정책.getPromotionMonths()).containsExactly(6, 2);
-        assertThat(AutomationService.monthsLabel(정책.getPromotionMonths())).isEqualTo("기한 6개월 전·2개월 전");
+        assertThat(leavePolicy.getPromotionMonths()).containsExactly(6, 2);
+        assertThat(AutomationService.monthsLabel(leavePolicy.getPromotionMonths())).isEqualTo("기한 6개월 전·2개월 전");
     }
 
     // 실행 기록 표는 암호화하지 않아 이름 대신 번호만 남긴다. 관리자는 누가 실패했는지 알아야 하므로 탭에서는 이름으로 보여야 한다.
     @Test
-    void 실행_기록의_직원_번호는_지금_이름으로_바꿔_보여준다() {
+    @DisplayName("실행 기록의 직원 번호는 지금 이름으로 바꿔 보여준다")
+    void replacesEmployeeRefsWithCurrentNames() {
         // given: 연차 부여 부분 실패 기록(직원 #7, #8), 7은 홍길동·8은 김철수
         Instant at = Instant.parse("2026-10-02T16:00:00Z");
         when(recorder.lastRuns()).thenReturn(Map.of(JobRunRecorder.LEAVE_GRANT, new JobRunRecorder.Run(
                 JobRunRecorder.LEAVE_GRANT, at, at, false, "실패: 연차 부여: 18명 부여, 2명 실패(직원 #7, 직원 #8)")));
-        when(employeeRepository.findAllById(List.of(7L, 8L))).thenReturn(List.of(직원(7L, "홍길동"), 직원(8L, "김철수")));
+        when(employeeRepository.findAllById(List.of(7L, 8L))).thenReturn(List.of(employee(7L, "홍길동"), employee(8L, "김철수")));
 
         // when: 자동화 탭 조회
         AutomationService.Job grant = service.overview().jobs().get(1);
@@ -266,7 +277,8 @@ class AutomationServiceTest {
 
     // 찾지 못한 번호를 지우면 몇 명이 실패했는지 문구가 어긋난다. 번호가 없는 문구는 직원을 찾지도 않는다(매번 전 직원 복호화 방지).
     @Test
-    void 찾지_못한_직원_번호는_그대로_두고_번호가_없는_문구는_직원을_찾지_않는다() {
+    @DisplayName("찾지 못한 직원 번호는 그대로 두고 번호가 없는 문구는 직원을 찾지 않는다")
+    void keepsUnknownRefsAndSkipsLookupWithoutRefs() {
         // given: 9번 직원은 없음
         when(employeeRepository.findAllById(List.of(9L))).thenReturn(List.of());
 
@@ -280,7 +292,7 @@ class AutomationServiceTest {
         verify(employeeRepository).findAllById(any());
     }
 
-    private static Employee 직원(Long id, String name) {
+    private static Employee employee(Long id, String name) {
         Employee e = Employee.builder().email(name + "@company.com").passwordHash("h").name(name)
                 .hireDate(LocalDate.of(2020, 1, 1)).build();
         ReflectionTestUtils.setField(e, "id", id);

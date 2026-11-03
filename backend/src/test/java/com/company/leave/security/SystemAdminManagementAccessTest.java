@@ -44,8 +44,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -67,7 +65,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * DB 없이 컨트롤러와 목 서비스만 띄운다(CLAUDE.md 권한 테스트 방식).
  */
 @DisplayName("시스템 관리자 관리 API 접근")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class SystemAdminManagementAccessTest {
     // 공통 준비: @PreAuthorize 검사를 실제로 거치게 하는 메서드 보안 설정
     @Configuration(proxyBeanMethods = false)
@@ -144,7 +141,8 @@ class SystemAdminManagementAccessTest {
 
     // 사용자 관리는 관리 전용 계정의 주된 일이다. 조회·생성·수정 세 API 가 모두 열려 있어야 한다.
     @Test
-    void 시스템_관리자는_일반_직원을_조회_생성_수정할_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 일반 직원을 조회 생성 수정할 수 있다")
+    void systemAdminCanListCreateAndUpdateEmployees() throws Exception {
         // given: 직원 검색 결과는 빈 페이지
         when(employees.search(any(), any())).thenReturn(Page.empty(PageRequest.of(0, 20)));
         // when & then: 직원 목록 조회가 200 이다
@@ -166,7 +164,8 @@ class SystemAdminManagementAccessTest {
 
     // 연차 정책 저장은 인사관리자 이상만 할 수 있다. 시스템 관리자도 그 안에 들어가야 한다.
     @Test
-    void 시스템_관리자는_정책을_수정할_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 정책을 수정할 수 있다")
+    void systemAdminCanUpdatePolicy() throws Exception {
         // when & then: 정책 저장 요청이 200 이다
         mvc.perform(put("/api/policy").contentType(MediaType.APPLICATION_JSON).content("""
                 {"grantBasis":"HIRE_DATE","fiscalStartMonth":1,"fiscalStartDay":1,
@@ -182,7 +181,8 @@ class SystemAdminManagementAccessTest {
 
     // 보고서 엑셀 내려받기가 열려 있는지와, 한글 파일 이름이 깨지지 않게 내려가는지(filename*=UTF-8) 함께 본다.
     @Test
-    void 시스템_관리자는_보고서를_내려받을_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 보고서를 내려받을 수 있다")
+    void systemAdminCanDownloadReport() throws Exception {
         // given: 2027년 전체(부서·사용자 선택 없음) 보고서 파일
         when(reports.exportUsage(2027, List.of(), List.of(), ReportScope.ALL)).thenReturn(new byte[] {1, 2, 3});
         // given: 파일 이름 "연차_사용현황_연도.xlsx"(받은 양식 이름) 를 한글이 깨지지 않게 filename*=UTF-8 로
@@ -199,7 +199,8 @@ class SystemAdminManagementAccessTest {
 
     // 화면에서 고른 부서·사용자가 빠지면 전체 직원 보고서가 내려가 고른 범위와 다른 파일을 받게 된다.
     @Test
-    void 보고서는_고른_부서와_사용자를_그대로_넘긴다() throws Exception {
+    @DisplayName("보고서는 고른 부서와 사용자를 그대로 넘긴다")
+    void reportPassesChosenDepartmentsAndUsers() throws Exception {
         // given: 부서 3·4, 사용자 9 를 고른 보고서 파일
         when(reports.exportUsage(2027, List.of(3L, 4L), List.of(9L), ReportScope.ALL)).thenReturn(new byte[] {1});
         // when & then: 여러 값 파라미터로 내려받기가 200 이다
@@ -212,7 +213,8 @@ class SystemAdminManagementAccessTest {
 
     // 이벤트 로그 화면도 관리자 전용 기능이다. 시스템 관리자가 볼 수 있어야 한다.
     @Test
-    void 시스템_관리자는_감사_로그를_볼_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 감사 로그를 볼 수 있다")
+    void systemAdminCanViewAuditLog() throws Exception {
         // given: 감사 로그 검색 결과는 빈 페이지
         when(audit.search(isNull(), any(), eq(false))).thenReturn(Page.empty(PageRequest.of(0, 30)));
         // when & then: 이벤트 로그 조회가 200 이다
@@ -223,7 +225,8 @@ class SystemAdminManagementAccessTest {
 
     // 수동 연차 부여(연도 지정 전 직원, 직원 한 명)가 시스템 관리자에게도 열려 있어야 한다.
     @Test
-    void 시스템_관리자는_연차를_부여할_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 연차를 부여할 수 있다")
+    void systemAdminCanGrantLeave() throws Exception {
         // given: 2027년 전 직원 부여는 3명에게 된다
         when(grants.grantAll(2027)).thenReturn(3);
         // when & then: 2027년 전 직원 부여와 20번 직원 부여가 모두 200 이다
@@ -238,7 +241,8 @@ class SystemAdminManagementAccessTest {
 
     // 연도를 고르지 않은 수동 부여는 매일 도는 부여 작업과 같은 "지금 기간 부여"로 이어져야 한다.
     @Test
-    void 시스템_관리자는_전_직원의_지금_연차_기간을_부여하고_실행_기록을_남긴다() throws Exception {
+    @DisplayName("시스템 관리자는 전 직원의 지금 연차 기간을 부여하고 실행 기록을 남긴다")
+    void systemAdminGrantsAllCurrentPeriodsAndRecordsRun() throws Exception {
         // given: 지금 기간 부여는 20명에게 된다
         when(grants.grantCurrentPeriods()).thenReturn(20);
         // when & then: 연도 없이 부여 요청이 200 이다
@@ -251,7 +255,8 @@ class SystemAdminManagementAccessTest {
 
     // 자동화 탭 조회와 촉진 메일 자동 발송 설정이 시스템 관리자에게 열려 있어야 한다. 고른 달 목록이 그대로 넘어가는지도 본다.
     @Test
-    void 시스템_관리자는_자동화를_보고_촉진_자동_발송을_설정할_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 자동화를 보고 촉진 자동 발송을 설정할 수 있다")
+    void systemAdminCanViewAutomationAndSetPromotion() throws Exception {
         // when & then: 자동화 조회와 촉진 자동 발송 설정(6월·2월)이 모두 200 이다
         mvc.perform(get("/api/policy/automation")).andExpect(status().isOk());
         mvc.perform(put("/api/policy/automation/promotion").contentType(MediaType.APPLICATION_JSON)

@@ -16,8 +16,6 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -45,7 +43,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("이벤트 로그 칸 길이(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AuditLogIntegrationTest {
 
     @Container
@@ -76,7 +73,7 @@ class AuditLogIntegrationTest {
     // 기록이 저장되지 않으면 그 변경·내려받기는 아무 흔적이 없다. 실제 DB 에서 INSERT 가 성공하는지가 핵심이다.
     @Test
     @DisplayName("모든 칸이 한도를 넘어도(NUL 문자 포함) 행이 저장되고 칸 길이 안에 들어간다")
-    void 한도를_넘는_값도_저장된다() {
+    void valuesOverLimitAreStored() {
         // when: 사용자 150자, 동작·대상 80자, 0 70개 붙인 번호, NUL 이 든 1100자 넘는 상세로 기록
         context.getBean(AuditService.class).record(null, "이".repeat(150), "a".repeat(80),
                 "b".repeat(80), "0".repeat(70) + "2", "/api/employees/export?pad=" + "A".repeat(1100) + "\0", true);
@@ -94,7 +91,8 @@ class AuditLogIntegrationTest {
 
     // 처리자 이름은 암호문이라 DB 에서 글자로 찾지 못한다. 이름이 맞는 직원 ID 로 찾는 조건이 실제 DB 에서도 맞는지 본다.
     @Test
-    void 사용자_이름_일부로_찾으면_그_직원이_처리한_기록만_나오고_상세의_글자로는_찾지_않는다() {
+    @DisplayName("사용자 이름 일부로 찾으면 그 직원이 처리한 기록만 나오고 상세의 글자로는 찾지 않는다")
+    void partialNameSearchFindsActorRecordsNotDetailText() {
         // given: 홍길동(7)·김철수(8)이 처리한 기록. 홍길동 기록의 상세에는 "철수" 가 들어 있다
         when(EMPLOYEES.findAllTexts()).thenReturn(List.of(
                 new EmployeeText(7L, "홍길동", "hong@company.com", null),

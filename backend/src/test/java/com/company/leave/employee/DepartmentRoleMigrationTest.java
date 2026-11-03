@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.company.leave.common.crypto.TestCrypto;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,7 +21,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("권한 매핑 테이블 마이그레이션(V20)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DepartmentRoleMigrationTest {
 
     @Container
@@ -32,7 +29,8 @@ class DepartmentRoleMigrationTest {
     // 로컬 DB 처럼 인사관리자가 경영지원팀 부서장을 겸하던 데이터가 "MLsoft 인사관리자 + 경영지원팀 팀장" 두 줄이 되어야 한다.
     // 팀장 권한만 있고 맡은 부서가 없던 사람(퇴사한 팀장 등)은 줄이 없어 사원이 된다.
     @Test
-    void 부서장과_회사_전체_권한이_매핑_줄로_옮겨지고_예전_열은_없어진다() {
+    @DisplayName("부서장과 회사 전체 권한이 매핑 줄로 옮겨지고 예전 열은 없어진다")
+    void movesLeadAndCompanyRolesToMappingRowsAndDropsOldColumns() {
         // given: V19 까지 올린 DB 에 MLsoft › 경영지원팀 › 1팀, 시스템 관리자·인사관리자(경영지원팀장)·1팀장·맡은 부서 없는 팀장·사원
         DriverManagerDataSource ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
         JdbcTemplate jdbc = new JdbcTemplate(ds);
@@ -40,11 +38,11 @@ class DepartmentRoleMigrationTest {
         jdbc.update("INSERT INTO departments (id, name) VALUES (1, 'MLsoft')");
         jdbc.update("INSERT INTO departments (id, name, parent_id) VALUES (2, '경영지원팀', 1)");
         jdbc.update("INSERT INTO departments (id, name, parent_id) VALUES (3, '1팀', 2)");
-        사람(jdbc, 1, "admin", "SYSTEM_ADMIN", 1);
-        사람(jdbc, 2, "hr@company.com", "HR_ADMIN", 2);
-        사람(jdbc, 3, "lead@company.com", "TEAM_LEAD", 3);
-        사람(jdbc, 4, "old@company.com", "TEAM_LEAD", 3);
-        사람(jdbc, 5, "emp@company.com", "EMPLOYEE", 3);
+        insertPerson(jdbc, 1, "admin", "SYSTEM_ADMIN", 1);
+        insertPerson(jdbc, 2, "hr@company.com", "HR_ADMIN", 2);
+        insertPerson(jdbc, 3, "lead@company.com", "TEAM_LEAD", 3);
+        insertPerson(jdbc, 4, "old@company.com", "TEAM_LEAD", 3);
+        insertPerson(jdbc, 5, "emp@company.com", "EMPLOYEE", 3);
         jdbc.update("UPDATE departments SET lead_id = 2 WHERE id = 2");
         jdbc.update("UPDATE departments SET lead_id = 3 WHERE id = 3");
 
@@ -55,9 +53,9 @@ class DepartmentRoleMigrationTest {
         assertThat(jdbc.queryForList("SELECT employee_id || '-' || department_id || '-' || role "
                 + "FROM role_assignments ORDER BY employee_id, role", String.class))
                 .containsExactly("1-1-SYSTEM_ADMIN", "2-1-HR_ADMIN", "2-2-TEAM_LEAD", "3-3-TEAM_LEAD");
-        assertThat(열_있음(jdbc, "employees", "role")).isFalse();
-        assertThat(열_있음(jdbc, "departments", "lead_id")).isFalse();
-        assertThat(표_있음(jdbc, "employee_department_roles")).isFalse();
+        assertThat(columnExists(jdbc, "employees", "role")).isFalse();
+        assertThat(columnExists(jdbc, "departments", "lead_id")).isFalse();
+        assertThat(tableExists(jdbc, "employee_department_roles")).isFalse();
 
         // when & then: 같은 부서에 팀장 줄을 하나 더 넣으면 커밋 때 막힌다(한 부서에 팀장 한 명)
         assertThatThrownBy(() -> jdbc.update(
@@ -66,17 +64,17 @@ class DepartmentRoleMigrationTest {
     }
 
     /** V20 이전 구조로 직원 한 명(권한 열 포함)을 넣는다. */
-    private static void 사람(JdbcTemplate jdbc, long id, String email, String role, long departmentId) {
+    private static void insertPerson(JdbcTemplate jdbc, long id, String email, String role, long departmentId) {
         jdbc.update("INSERT INTO employees (id, email, password_hash, name, hire_date, role, department_id) "
                 + "VALUES (?, ?, 'x', '직원', DATE '2024-01-02', ?, ?)", id, email, role, departmentId);
     }
 
-    private static boolean 표_있음(JdbcTemplate jdbc, String table) {
+    private static boolean tableExists(JdbcTemplate jdbc, String table) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM information_schema.tables "
                 + "WHERE table_name = ?)", Boolean.class, table));
     }
 
-    private static boolean 열_있음(JdbcTemplate jdbc, String table, String column) {
+    private static boolean columnExists(JdbcTemplate jdbc, String table, String column) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM information_schema.columns "
                 + "WHERE table_name = ? AND column_name = ?)", Boolean.class, table, column));
     }

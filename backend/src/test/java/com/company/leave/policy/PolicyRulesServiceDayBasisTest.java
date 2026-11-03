@@ -16,8 +16,6 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -31,7 +29,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("경조사 규정 저장: 일수 기준")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PolicyRulesServiceDayBasisTest {
 
     @Mock private ServiceAwardRuleRepository awards;
@@ -51,7 +48,8 @@ class PolicyRulesServiceDayBasisTest {
 
     // 고른 기준이 저장되고 목록 응답에도 실려 화면이 마우스 올림 안내를 띄울 수 있다.
     @Test
-    void 달력일_기준을_골라_추가하면_그대로_저장된다() {
+    @DisplayName("달력일 기준을 골라 추가하면 그대로 저장된다")
+    void createWithCalendarDayBasisSavesIt() {
         // given: 저장은 받은 규정을 그대로 돌려준다
         when(specials.save(any(SpecialLeaveRule.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -65,7 +63,8 @@ class PolicyRulesServiceDayBasisTest {
 
     // 예전 화면·요청처럼 기준을 보내지 않으면 지금까지와 같은 근무일 기준이다.
     @Test
-    void 기준을_보내지_않고_추가하면_근무일_기준이다() {
+    @DisplayName("기준을 보내지 않고 추가하면 근무일 기준이다")
+    void createWithoutBasisDefaultsToWorkday() {
         // given: 저장은 받은 규정을 그대로 돌려준다
         when(specials.save(any(SpecialLeaveRule.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -79,7 +78,8 @@ class PolicyRulesServiceDayBasisTest {
 
     // 수정에서 기준을 바꿀 수 있다.
     @Test
-    void 수정에서_달력일_기준으로_바꿀_수_있다() {
+    @DisplayName("수정에서 달력일 기준으로 바꿀 수 있다")
+    void updateCanSwitchToCalendarDayBasis() {
         // given: 근무일 기준 부모상 규정(3)
         SpecialLeaveRule rule = new SpecialLeaveRule("부모상", new BigDecimal("5"), "CONDOLENCE", 1);
         when(specials.findById(3L)).thenReturn(Optional.of(rule));
@@ -94,7 +94,8 @@ class PolicyRulesServiceDayBasisTest {
 
     // 순서처럼, 기준을 보내지 않은 수정은 지금 기준을 지운 것으로 보지 않는다(예전 요청이 달력일 규정을 근무일로 되돌리지 않게).
     @Test
-    void 기준을_보내지_않은_수정은_지금_기준을_그대로_둔다() {
+    @DisplayName("기준을 보내지 않은 수정은 지금 기준을 그대로 둔다")
+    void updateWithoutBasisKeepsCurrentBasis() {
         // given: 달력일 기준 부모상 규정(3)
         SpecialLeaveRule rule = new SpecialLeaveRule("부모상", new BigDecimal("5"), "CONDOLENCE", 1, null,
                 SpecialRuleDayBasis.CALENDAR_DAYS);

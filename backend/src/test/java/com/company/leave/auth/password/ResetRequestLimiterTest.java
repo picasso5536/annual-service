@@ -7,8 +7,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,18 +17,18 @@ import org.junit.jupiter.api.Test;
  * (예전 1시간 3번이라 "계속 보내진다"고 보였다).
  */
 @DisplayName("비밀번호 재설정 요청 횟수 제한")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class ResetRequestLimiterTest {
 
     private static final String EMAIL = "user@company.com";
 
     // 공통 준비: 시간을 마음대로 앞으로 돌릴 수 있는 시계와 그 시계를 쓰는 제한기
-    private final 조정_가능한_시계 clock = new 조정_가능한_시계(Instant.parse("2027-01-04T00:00:00Z"));
+    private final AdjustableClock clock = new AdjustableClock(Instant.parse("2027-01-04T00:00:00Z"));
     private final ResetRequestLimiter limiter = new ResetRequestLimiter(clock);
 
     // 한도 경계(첫 번째 허용, 두 번째 거부)가 하나 밀리지 않았는지 본다.
     @Test
-    void 같은_이메일은_30분에_1번만_허용하고_두_번째는_거부한다() {
+    @DisplayName("같은 이메일은 30분에 1번만 허용하고 두 번째는 거부한다")
+    void allowsSameEmailOncePer30Minutes() {
         // when & then: 첫 번째는 허용된다
         assertThat(limiter.tryAcquire(EMAIL)).isTrue();
 
@@ -40,7 +38,8 @@ class ResetRequestLimiterTest {
 
     // 창은 "첫 요청부터 30분"(링크가 만료되는 때)이다. 29분에는 아직 막히고 정확히 30분이 되면 풀리는 경계를 확인한다.
     @Test
-    void 첫_요청에서_30분이_지나면_다시_허용한다() {
+    @DisplayName("첫 요청에서 30분이 지나면 다시 허용한다")
+    void allowsAgainAfter30MinutesFromFirst() {
         // given: 같은 이메일로 한 번 보낸다
         limiter.tryAcquire(EMAIL);
 
@@ -55,7 +54,8 @@ class ResetRequestLimiterTest {
 
     // 대소문자나 공백만 바꿔 같은 사람에게 계속 메일을 보내는 우회를 막는다.
     @Test
-    void 대소문자와_앞뒤_공백이_달라도_같은_이메일로_센다() {
+    @DisplayName("대소문자와 앞뒤 공백이 달라도 같은 이메일로 센다")
+    void countsEmailIgnoringCaseAndSurroundingSpaces() {
         // given: 대소문자·공백만 다른 같은 주소로 한 번 요청한다
         limiter.tryAcquire(" User@Company.COM ");
 
@@ -65,7 +65,8 @@ class ResetRequestLimiterTest {
 
     // 이메일만 바꿔 가며 여러 직원에게 재설정 메일을 퍼붓는 것을 IP 한도가 막는다.
     @Test
-    void 같은_IP_에서는_이메일을_바꿔도_한_시간에_20번까지만_허용한다() {
+    @DisplayName("같은 IP 에서는 이메일을 바꿔도 한 시간에 20번까지만 허용한다")
+    void allowsUpTo20PerHourPerIpAcrossEmails() {
         // given: 한 IP 에서 서로 다른 이메일로 IP 한도(20번)를 채운다
         for (int i = 0; i < ResetRequestLimiter.MAX_REQUESTS_PER_IP; i++) {
             assertThat(limiter.tryAcquire("user" + i + "@company.com", "10.0.0.9")).isTrue();
@@ -81,7 +82,8 @@ class ResetRequestLimiterTest {
 
     // 거부된 요청까지 IP 횟수에 넣으면, 한 이메일만 반복해 눌러도 같은 사무실 IP 전체가 막힌다.
     @Test
-    void 이메일_한도에_걸린_요청은_IP_횟수에도_세지_않는다() {
+    @DisplayName("이메일 한도에 걸린 요청은 IP 횟수에도 세지 않는다")
+    void emailLimitedRequestIsNotCountedForIp() {
         // given: 한 이메일로 1번 허용받은 뒤, 같은 이메일로 5번 더 보내 모두 거부된다
         limiter.tryAcquire(EMAIL, "10.0.0.9");
         for (int i = 0; i < 5; i++) {
@@ -96,7 +98,8 @@ class ResetRequestLimiterTest {
 
     // 한 사람이 한도에 걸려도 다른 직원의 비밀번호 찾기는 영향을 받지 않아야 한다.
     @Test
-    void 다른_이메일은_따로_센다() {
+    @DisplayName("다른 이메일은 따로 센다")
+    void countsDifferentEmailsSeparately() {
         // given: 한 이메일로 한도를 채운다
         limiter.tryAcquire(EMAIL);
 
@@ -105,11 +108,11 @@ class ResetRequestLimiterTest {
     }
 
     /** 테스트에서 시간을 앞으로 돌릴 수 있는 시계. */
-    static final class 조정_가능한_시계 extends Clock {
+    static final class AdjustableClock extends Clock {
 
         private Instant now;
 
-        조정_가능한_시계(Instant now) {
+        AdjustableClock(Instant now) {
             this.now = now;
         }
 

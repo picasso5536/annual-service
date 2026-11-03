@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Internal annual-leave (연차) management system: Spring Boot 4.1 / Java 21 backend + React 18 / TypeScript / Vite frontend, PostgreSQL 16. The UI, docs, commit messages and test names are Korean. `C:\projects\AGENTS.md` (parent folder) also applies.
+Internal annual-leave (연차) management system: Spring Boot 4.1 / Java 21 backend + React 18 / TypeScript / Vite frontend, PostgreSQL 16. The UI, docs, commit messages and test `@DisplayName`s are Korean (test method names are English). `C:\projects\AGENTS.md` (parent folder) also applies.
 
 ## Commands
 
@@ -32,6 +32,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Local secrets (holiday API key, SMTP, personal-data key `app.crypto.key`) live in the gitignored `backend/application-secret.yml`. Without the data key the app does not start.
   - The local admin login is `admin` / `admin1234!`.
 - `testenv/` is the test environment for functional testing and vulnerability scans: the release jar with the `prod` profile behind Caddy at http://localhost:8088 (plain HTTP like DEPLOY.md mode B, so `SESSION_COOKIE_SECURE=false`), plus mailpit (http://localhost:8025) that catches all mail. It is a separate compose project (`annual-leave-test`) that never touches the dev DB, 8080 or 5173. `.\testenv\setup.ps1` builds, starts and seeds it (`-Reset` starts over); accounts are listed in `testenv/README.md`.
+  - Rebuild it whenever main's app code changes, after dumping its DB first: `docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc > <scratchpad>\testenv-<when>.dump` (restore with `pg_restore --clean --if-exists --no-owner --single-transaction` while the backend container is stopped). Never delete `testenv/secrets/data_key`.
+  - OWASP ZAP scans run against it. The ZAP context includes `http://localhost:8088.*` and excludes logout, idle-logout, login, `/api/realtime`, backup restore, password change and backup create (`.*/api/backups`). Before Active Scan, log in once through Manual Explore, close that browser window (the 10-minute idle logout would end the scan's session), and Set Active the single fresh session in HTTP Sessions. A scan writes data (edits employees, adds audit rows, mails to mailpit), so dump before and restore after. Findings and what was left as is: `docs/decisions/2026-11-03-zap-active-scan.md`.
 - To run a second backend next to the user's 8080 for verification, use `SERVER_PORT=18080` and set `CORS_ORIGINS` to include the extra Vite origin.
 - Vite listens on all interfaces (`server.host: true`) so phones on the LAN can test. The proxy rewrites `Origin` to localhost. Verification copies of `vite.config.ts` should set `host: false`.
 - Shell edits can leave the user's long-running Vite (5173) on stale code. This happens with `sed -i`, `mv`, or several quick edits to one file. Re-save the file afterwards, then check what is actually served with `curl http://localhost:5173/src/...`.
@@ -44,10 +46,15 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Every endpoint returns `common/dto/ApiResponse` (`{success, data, error}`).
 - Failures throw `BusinessException(ErrorCode, message?)`. `GlobalExceptionHandler` maps them to the HTTP status in `ErrorCode`.
 - The frontend shows `error.message` to users, so messages are user-facing Korean sentences.
+  - Bean Validation failures answer the generic "입력값이 올바르지 않습니다." (per-field texts go only in `details`, which the frontend doesn't show), except `@SingleLine`, whose sentence becomes the message.
+- Single-line text fields in request DTOs (names, phone, titles, codes) carry `common/validation/SingleLine(label = "…")`, which rejects control characters (`Character.isISOControl`). A `\r` in an employee name once broke every report Excel (ZAP Z1). Multi-line fields (reasons, content, mail body) don't get it.
+- Collection query params can contain `null` (`?statuses=,`). Pass them through `common/web/RequestParams.withoutNulls`/`withoutNullsSet` before `IN` conditions or `EnumSet.copyOf`. An empty result means "no filter".
+- Malformed query strings (Tomcat `InvalidParameterException`, e.g. `?=abc`) are mapped to 400 `INVALID_INPUT` in `GlobalExceptionHandler.handleBadRequest`. New request-format exceptions belong in that list, not the 500 fallback.
 
 **Security**
 - Server sessions are stored in the DB via Spring Session JDBC (`spring_session` tables), not JWT.
-- The CSRF cookie is `XSRF-TOKEN`.
+- The CSRF cookie is `XSRF-TOKEN` (`SecurityConfig.xsrfCookieRepository`). It is `SameSite=Lax` like the `SESSION` cookie, and deliberately not HttpOnly because axios reads it into `X-XSRF-TOKEN`.
+- Security headers come from `SecurityConfig`. The CSP string is `CONTENT_SECURITY_POLICY`, which includes `form-action 'self'`, and `SecurityConfigHeadersTest` asserts it. `style-src 'unsafe-inline'` stays for Radix inline styles.
 - Authorization uses `@PreAuthorize` per controller or method. Roles: `SYSTEM_ADMIN`, `HR_ADMIN`, `TEAM_LEAD`, `EMPLOYEE`.
   - Roles are rows in `role_assignments` (employee | department | role, V20, renamed from `employee_department_roles` in V36; entity `employee/domain/RoleAssignment`, owned by `Employee.roleAssignments`). No row = `EMPLOYEE`. One person can hold several (e.g. HR_ADMIN + TEAM_LEAD). `TEAM_LEAD` rows are per department (one per department, DB exclusion constraint; giving a led department to someone else replaces the old lead only when the request has `replaceLeads`, which the UI sends after a confirm); `HR_ADMIN`/`SYSTEM_ADMIN` rows always sit on the top department, and an HR admin who leads no department also *belongs* to the top department (`EmployeeService.memberDepartments`, `DepartmentLeadSync.moveHrToTop`; 2026-10-26). There is no `employees.role` or `departments.lead_id` any more (`Department.getLead()` reads the TEAM_LEAD row). Rules: `docs/decisions/2026-10-23-department-role-mapping.md`.
   - Permission checks use the highest held role (`Employee.getRole()`). Higher roles include lower ones: `SYSTEM_ADMIN > HR_ADMIN > TEAM_LEAD > EMPLOYEE` (`RoleHierarchy` bean, `Role.includes`, `Employee.hasRole`; `UserPrincipal` expands the reachable authorities). "Is this person a department lead" is `Employee.isTeamLead()`/`holds`, not `hasRole(TEAM_LEAD)`. Frontend checks go through `roleIncludes` in `types/index.ts`.
@@ -70,7 +77,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Filters, aspects and interceptors that branch on the URL use `common/web/RequestPaths.of(request)` (decoded, `;` stripped), never `getRequestURI()`. Before this, `/%61pi/...` skipped `AccountStateFilter` (security review H1).
   - `security/EncodedPathRejectFilter` runs first and returns 400 for percent-encoded letters, digits and `-._~` in the path.
 - `common/web/RequestBodyLimitFilter` runs second and caps non-multipart request bodies at 1MB (413 `REQUEST_TOO_LARGE`), chunked bodies included.
-  - Multipart (only the employee Excel import) keeps the `spring.servlet.multipart` limits of 5MB per file and 8MB per request.
+  - Multipart (only the employee Excel import) keeps the `spring.servlet.multipart` limits of 5MB per file and 8MB per request. `file-size-threshold` is also 5MB, so an accepted upload (it holds names, emails and phone numbers) stays in memory and never becomes a temp file.
   - Production Caddy caps every request body at 10MB.
   - These limits apply to uploads only, never to downloads such as report Excel or backups.
 - New-password rules live in `auth/password/PasswordPolicy` and are mirrored in `frontend/src/features/auth/passwordSchema.ts`. Change both together.
@@ -106,6 +113,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Cancel (`LeaveRequestService.cancel`): the owner's cancel follows the owner rules (approved leave: cancel request before start, never after; self-approvers are confirmed at once). HR/SYSTEM_ADMIN cancelling someone else's approved leave is a force cancel (reason required). The force-cancel dialog sends `force=true`, which makes an admin's **own** leave a force cancel too (2026-10-27); `force` from a non-admin is ignored.
 - `LeaveCharges` charges and restores balances per period. A leave can split between `appliedYear` and `appliedYear + 1` (`next_period_deducted_days`).
 - `LeaveMessenger` creates in-app notifications (`notification/`). Mail is sent after commit via events and `@TransactionalEventListener` in `mail/*MailService`.
+  - SMTP STARTTLS: `MAIL_STARTTLS` (app default `false` for local and testenv mailpit, `true` in `docker-compose.prod.yml`). `MAIL_STARTTLS_REQUIRED` follows it unless set, so prod never falls back to plaintext (ZAP Z3).
   - Notification `type` and `link` drive the frontend bell (action button, title color).
 
 **Realtime refresh (`realtime/`)**
@@ -179,8 +187,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 - **Unit tests**:
   - JUnit 5 + AssertJ + Mockito.
-  - Korean method names with `@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)` and a Korean `@DisplayName`.
-  - Example: `void 취소_요청_중인_반차가_있는_날에는_반차_시간차도_신청할_수_없다()`.
+  - English lowerCamelCase method names, each with a Korean `@DisplayName` saying what it checks (2026-11-03; before that, method names were Korean). The class keeps its Korean `@DisplayName`; `@Nested` classes get English names and a Korean `@DisplayName` too. Helper methods are English and get no `@DisplayName`. Fields, local variables, parameters and constants are English too (`devTeam`, `hrAdmin`, `MONDAY`); Korean stays only in comments, strings and `@DisplayName`.
+  - Example: `@Test @DisplayName("취소 요청 중인 반차가 있는 날에는 반차 시간차도 신청할 수 없다") void rejectsHalfDayOrHourlyOnDayWithCancelRequestedHalfDay()`.
 - **Authorization tests** (`*ControllerAccessTest`) use no DB:
   - Build an `AnnotationConfigApplicationContext` with `@EnableMethodSecurity`, register the controller and its mocked services, and drive it with `MockMvcBuilders.standaloneSetup`.
   - Authenticate by putting a `UserPrincipal` in `SecurityContextHolder`.
@@ -196,11 +204,12 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 ## Docs to keep in sync
 
 - `docs/policy/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
-- `docs/developer/developer-guide.md` is now only the table of contents (chapter number → file) plus the writing rules. The chapters live in the topic files `docs/developer/topics/*.md` (architecture, auth-security, realtime-jobs-backup, accrual, leave-requests, mail-audit, data-frontend, organization-reports). New topics go in as sub-sections ("11-4.", "19-1.") of the closest chapter in the closest topic file, and get one line in the table of contents; don't renumber existing chapters. Update the "마지막 정리" date of the file you touch. The developer document has one entry per technical mechanism, each starting "X = 어떤 방식이다", followed by values, reasons, verification results (e.g. the SSE load test) and related code. Covers cron jobs, session expiry, login limits, SSE, backup and restore. Add or update an entry when a mechanism or its values change.
+- The developer document is `docs/developer/developer-reference.html` (since 2026-10-30). A separate "개발자 문서 작성" session maintains it, and the user asks that session to update it. Don't edit it from other work; when a mechanism or its values change, tell the user what that session should add. `developer-guide.md`, `topics/*.md` and `developer-handbook.html` are the older versions and are no longer updated (the user plans new md docs based on the HTML).
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
 - `docs/decisions/2026-10-14-security-review.md`: security review items (H/M/L numbers are IDs local to that review).
   - When an item is fixed or decided, add a row to its 결정·진행 table with the commit.
   - The old checklist `docs/security/todoList.md` was moved to Notion and dropped (2026-10-28 user decision). Don't recreate it or link to it.
+- `docs/decisions/2026-11-03-zap-active-scan.md`: ZAP findings (Z1…), the scan log, false positives and items left as is with reasons, and what ZAP can't see (login endpoint, access logs, SMTP).
 - `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
 - `docs/testing/functional-test-checklist*.md`: manual test checklists the user ticks on testenv. Add items for new user-visible behavior.
 - `docs/SESSION.md`, if present, is a temporary hand-off note for continuing work.

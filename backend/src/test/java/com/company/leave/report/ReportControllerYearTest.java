@@ -20,8 +20,6 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,7 +37,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * <p>근거: SEC-L2(docs/decisions/2026-10-14-security-review.md), docs/decisions/2026-10-30-encrypted-excel-export.md.
  */
 @DisplayName("연차현황표 엑셀 연도 범위")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class ReportControllerYearTest {
 
     private LeaveReportService service;
@@ -73,10 +70,11 @@ class ReportControllerYearTest {
 
     // 예전 증상(409·500·빈 엑셀)을 낸 값과 경계 바로 밖(1999·2101)을 모두 넣는다. 엑셀을 만들기 전에 막아야 헛일이 없다.
     @ParameterizedTest
+    @DisplayName("범위 밖 연도는 엑셀을 만들기 전에 400")
     @ValueSource(strings = {"999999999", "2000000000", "0", "-5", "1999", "2101"})
-    void 범위_밖_연도는_엑셀을_만들기_전에_400(String year) throws Exception {
+    void outOfRangeYearReturns400BeforeBuildingExcel(String year) throws Exception {
         // when & then: 400 INVALID_INPUT, 서비스는 불리지 않는다
-        mvc.perform(내려받기("{\"year\":" + year + ",\"reason\":\"점검\"}"))
+        mvc.perform(download("{\"year\":" + year + ",\"reason\":\"점검\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
         verifyNoInteractions(service);
@@ -84,24 +82,26 @@ class ReportControllerYearTest {
 
     // 경계값(2000·2100)이 포함되는지 본다. 하나 차이로 막히면 그해 보고서를 받을 수 없다.
     @ParameterizedTest
+    @DisplayName("범위 안 연도는 그 연도로 만든다")
     @ValueSource(ints = {2000, 2026, 2100})
-    void 범위_안_연도는_그_연도로_만든다(int year) throws Exception {
+    void inRangeYearBuildsThatYear(int year) throws Exception {
         // when & then: 200, 받은 연도 그대로 서비스에 넘긴다
-        mvc.perform(내려받기("{\"year\":" + year + ",\"reason\":\"점검\"}"))
+        mvc.perform(download("{\"year\":" + year + ",\"reason\":\"점검\"}"))
                 .andExpect(status().isOk());
         verify(service).exportUsage(eq(year), any(), any(), any());
     }
 
     // 범위 검사를 넣으면서 연도 없는 기본 요청까지 막지 않는지 본다.
     @Test
-    void 연도를_주지_않으면_올해로_만든다() throws Exception {
+    @DisplayName("연도를 주지 않으면 올해로 만든다")
+    void missingYearBuildsCurrentYear() throws Exception {
         // when & then: 연도 없이 요청 → 200, 올해로 만든다
-        mvc.perform(내려받기("{\"reason\":\"점검\"}")).andExpect(status().isOk());
+        mvc.perform(download("{\"reason\":\"점검\"}")).andExpect(status().isOk());
         verify(service).exportUsage(eq(LocalDate.now().getYear()), any(), any(), any());
     }
 
     /** 본문(JSON)을 실은 내려받기 요청 */
-    private static MockHttpServletRequestBuilder 내려받기(String json) {
+    private static MockHttpServletRequestBuilder download(String json) {
         return post("/api/reports/leave-usage/export").contentType(MediaType.APPLICATION_JSON).content(json);
     }
 }

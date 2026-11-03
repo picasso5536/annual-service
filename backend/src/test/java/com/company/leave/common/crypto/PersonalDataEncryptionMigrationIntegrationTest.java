@@ -7,8 +7,6 @@ import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,7 +26,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("개인정보 암호화 마이그레이션 V33·V34·V35(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PersonalDataEncryptionMigrationIntegrationTest {
 
     @Container
@@ -45,19 +42,20 @@ class PersonalDataEncryptionMigrationIntegrationTest {
     }
 
     /** V32 구조의 직원 한 명(평문) */
-    private static long 직원(JdbcTemplate jdbc, String email, String name, String phone) {
+    private static long insertEmployee(JdbcTemplate jdbc, String email, String name, String phone) {
         return jdbc.queryForObject("INSERT INTO employees (email, password_hash, name, phone, hire_date) "
                 + "VALUES (?, 'x', ?, ?, DATE '2024-01-02') RETURNING id", Long.class, email, name, phone);
     }
 
     // 운영 DB 를 올릴 때 실제로 지나는 길이다. 평문이 하나라도 남으면 읽을 때 풀기 오류가 나고, 지문이 틀리면 로그인이 안 된다.
     @Test
-    void V32_의_평문을_V34_가_제자리에서_암호화하고_이메일_지문과_유일_제약을_만들고_세션을_지운다() {
+    @DisplayName("V32의 평문을 V34가 제자리에서 암호화하고 이메일 지문과 유일 제약을 만들고 세션을 지운다")
+    void v34EncryptsV32PlaintextAddsEmailHashAndClearsSessions() {
         // given: V32 까지 올린 DB 에 일곱 표의 개인정보 칸을 평문으로 채우고 로그인 세션 하나
         JdbcTemplate jdbc = newDatabase("upgrade");
         TestCrypto.flyway(jdbc.getDataSource()).target("32").load().migrate();
-        long hong = 직원(jdbc, "Hong@Company.com", "홍길동", "010-1234-5678");
-        직원(jdbc, "kim@company.com", "김철수", null);
+        long hong = insertEmployee(jdbc, "Hong@Company.com", "홍길동", "010-1234-5678");
+        insertEmployee(jdbc, "kim@company.com", "김철수", null);
         long typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
                 + "annual_deduction_mode) VALUES ('SICK', '병가', 1, false, 'EXHAUST_FIRST') RETURNING id", Long.class);
         jdbc.update("INSERT INTO leave_requests (employee_id, leave_type_id, start_date, end_date, days, applied_year, "
@@ -115,7 +113,8 @@ class PersonalDataEncryptionMigrationIntegrationTest {
     // 입사일은 평문 부서·직급과 합치면 사람을 알아볼 수 있어 2026-10-30 에 암호화하기로 했다(V35).
     // 날짜 칸을 글자 칸으로 바꾸므로 글자 모양이 하나라도 다르면 앱이 그 직원을 읽지 못한다.
     @Test
-    void V35_가_입사일과_퇴사일을_TEXT_로_바꾸고_제자리에서_암호화한다() {
+    @DisplayName("V35가 입사일과 퇴사일을 TEXT로 바꾸고 제자리에서 암호화한다")
+    void v35ConvertsHireAndResignDatesToTextAndEncrypts() {
         // given: V34 까지 올린 DB 에 퇴사자 1명(퇴사일 있음), 재직자 1명(퇴사일 없음). 이때 두 칸은 아직 날짜 칸이다
         JdbcTemplate jdbc = newDatabase("dates");
         TestCrypto.flyway(jdbc.getDataSource()).target("34").load().migrate();
@@ -149,12 +148,13 @@ class PersonalDataEncryptionMigrationIntegrationTest {
     // 예전에는 대소문자가 다르면 다른 계정이었다. 지문은 소문자 기준이라 그대로 두면 유일 제약에서 반쯤 실패한다.
     // 사람이 고칠 수 있게 무엇이 문제인지 알리고, 한 트랜잭션이라 평문이 반만 암호화된 채 남지 않아야 한다.
     @Test
-    void 대소문자만_다른_같은_이메일이_있으면_V34_가_멈추고_데이터는_평문_그대로다() {
+    @DisplayName("대소문자만 다른 같은 이메일이 있으면 V34가 멈추고 데이터는 평문 그대로다")
+    void v34StopsOnCaseOnlyDuplicateEmailAndKeepsPlaintext() {
         // given: V32 DB 에 a@company.com 과 A@company.com 두 계정
         JdbcTemplate jdbc = newDatabase("duplicate");
         TestCrypto.flyway(jdbc.getDataSource()).target("32").load().migrate();
-        직원(jdbc, "a@company.com", "가", null);
-        직원(jdbc, "A@company.com", "나", null);
+        insertEmployee(jdbc, "a@company.com", "가", null);
+        insertEmployee(jdbc, "A@company.com", "나", null);
 
         // when & then: 최신까지 올리면 V34 가 이유를 말하며 멈춘다
         assertThatThrownBy(() -> TestCrypto.flyway(jdbc.getDataSource()).load().migrate())

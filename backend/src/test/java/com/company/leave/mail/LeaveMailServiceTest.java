@@ -19,8 +19,6 @@ import java.util.List;
 import java.util.Properties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailSendException;
@@ -33,7 +31,6 @@ import org.springframework.mail.javamail.JavaMailSender;
  * 근거: docs/developer/developer-guide.md 12장(메일과 알림, 휴가 메일 참조), docs/policy/policy-overview.md 8-1장, LeaveMailTemplates 클래스 주석.
  */
 @DisplayName("휴가 결재 메일 발송")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveMailServiceTest {
 
     private JavaMailSender sender;
@@ -50,7 +47,8 @@ class LeaveMailServiceTest {
 
     /** 대화의 첫 메일 ID 를 우리가 정해 둬야 뒤따르는 답장(승인·반려 등)이 같은 대화에 붙는다. 메일 서버가 ID 를 새로 만들면 묶이지 않는다. */
     @Test
-    void 대화의_첫_메일은_정한_Message_ID_로_한_통에_모든_받는_사람에게_보낸다() throws Exception {
+    @DisplayName("대화의 첫 메일은 정한 Message-ID로 한 통에 모든 받는 사람에게 보낸다")
+    void firstMailUsesGivenMessageIdAndOneMailForAllRecipients() throws Exception {
         // when: 두 사람에게 정해 둔 Message-ID 로 결재 요청 메일을 보낸다
         service.onLeaveMail(new LeaveMail(List.of("a@company.com", "b@company.com"), "[연차관리] 휴가 결재 요청",
                 "본문", "<p>본문</p>", "<leave-1-0.hr@company.com>", null));
@@ -68,7 +66,8 @@ class LeaveMailServiceTest {
 
     // 답장은 첫 메일 ID 를 In-Reply-To·References 에 넣어야 메일 프로그램이 같은 대화로 묶는다. 답장에 같은 Message-ID 를 또 쓰면 안 된다
     @Test
-    void 답장은_In_Reply_To_와_References_로_같은_대화에_묶는다() throws Exception {
+    @DisplayName("답장은 In-Reply-To와 References로 같은 대화에 묶는다")
+    void replyThreadsWithInReplyToAndReferences() throws Exception {
         // when: 신청자 대화 첫 메일에 대한 답장을 보낸다
         service.onLeaveMail(new LeaveMail(List.of("a@company.com"), "RE: [연차관리] 휴가 신청 접수", "본문", "<p>본문</p>",
                 null, "<leave-1-0.applicant@company.com>"));
@@ -85,7 +84,8 @@ class LeaveMailServiceTest {
      * 이어 붙어야 하므로 References 에 신청자 대화와 결재 요청 대화의 첫 메일 ID 를 모두 넣는다(LeaveMailTemplates 주석).
      */
     @Test
-    void 참조와_References_를_함께_보내면_두_대화의_첫_메일_ID_를_모두_넣는다() throws Exception {
+    @DisplayName("참조와 References를 함께 보내면 두 대화의 첫 메일 ID를 모두 넣는다")
+    void ccWithReferencesIncludesBothThreadFirstIds() throws Exception {
         // when: 신청자에게 팀장 참조로, 두 대화 ID 를 References 에 담아 답장을 보낸다
         service.onLeaveMail(new LeaveMail(List.of("emp@company.com"), List.of("lead@company.com"),
                 "RE: [연차관리] 휴가 - 홍길동 연차 2026-10-14", "본문", "<p>본문</p>", null,
@@ -105,7 +105,8 @@ class LeaveMailServiceTest {
 
     // 빈 CC 머리글이 붙으면 일부 메일 서버가 거절하거나 빈 참조 줄이 보인다
     @Test
-    void 참조가_없으면_CC_헤더를_넣지_않는다() throws Exception {
+    @DisplayName("참조가 없으면 CC 헤더를 넣지 않는다")
+    void omitsCcHeaderWithoutCc() throws Exception {
         // when: 참조 없이 보낸다
         service.onLeaveMail(new LeaveMail(List.of("a@company.com"), "제목", "본문", "<p>본문</p>", null, null));
 
@@ -115,7 +116,8 @@ class LeaveMailServiceTest {
 
     // HTML 을 못 그리는 메일 프로그램도 읽을 수 있게 두 형식을 함께(multipart/alternative) 넣어야 한다
     @Test
-    void HTML_본문과_일반_텍스트_본문을_함께_담는다() throws Exception {
+    @DisplayName("HTML 본문과 일반 텍스트 본문을 함께 담는다")
+    void includesHtmlAndPlainTextBodies() throws Exception {
         // when: 일반 텍스트·HTML 본문이 다른 메일을 보낸다
         service.onLeaveMail(new LeaveMail(List.of("a@company.com"), "제목", "plain body", "<p>html body</p>",
                 null, null));
@@ -131,7 +133,8 @@ class LeaveMailServiceTest {
 
     // 메일 주소가 없는 사람만 남은 경우 등: 받는 사람 없이 보내면 SMTP 가 거절한다
     @Test
-    void 받는_사람이_없으면_보내지_않는다() {
+    @DisplayName("받는 사람이 없으면 보내지 않는다")
+    void skipsSendingWithoutRecipients() {
         // when: 받는 사람 없는 메일을 처리한다
         service.onLeaveMail(new LeaveMail(List.of(), "제목", "본문", "<p>본문</p>", null, null));
 
@@ -141,7 +144,8 @@ class LeaveMailServiceTest {
 
     // 메일은 커밋 뒤에 보낸다. 메일 서버 장애가 신청·승인 요청을 실패로 만들면 안 된다(개발 문서 12장)
     @Test
-    void 발송에_실패해도_예외를_밖으로_던지지_않는다() {
+    @DisplayName("발송에 실패해도 예외를 밖으로 던지지 않는다")
+    void sendFailureDoesNotThrow() {
         // given: SMTP 발송이 실패한다
         doThrow(new MailSendException("SMTP down")).when(sender).send(any(MimeMessage.class));
 
@@ -157,7 +161,8 @@ class LeaveMailServiceTest {
      * 한 명씩 보내면 사건마다 수십 통이라 숨은 참조 한 통으로 보낸다. 이벤트 로그에는 "휴가 참조 메일"로 남아야 한다.
      */
     @Test
-    void 참조_안내는_받는_사람끼리_주소가_보이지_않게_숨은_참조_한_통으로_보내고_메일_기록에_남긴다() throws Exception {
+    @DisplayName("참조 안내는 받는 사람끼리 주소가 보이지 않게 숨은 참조 한 통으로 보내고 메일 기록에 남긴다")
+    void ccNoticeGoesAsOneBccMailAndIsLogged() throws Exception {
         // given: 메일 기록을 확인할 수 있는 서비스
         MailRecorder recorder = mock(MailRecorder.class);
         LeaveMailService withRecorder = new LeaveMailService(sender,
@@ -181,7 +186,8 @@ class LeaveMailServiceTest {
     // 묶음 신청 자동 승인의 참조 안내는 날짜마다 한 통이고 둘째부터는 첫 안내의 답장이다(2026-10-26 M-02 피드백).
     // 헤더가 빠지면 메일함에 날짜별 안내가 흩어진다
     @Test
-    void 참조_안내_답장은_In_Reply_To_와_References_로_첫_안내에_붙는다() throws Exception {
+    @DisplayName("참조 안내 답장은 In-Reply-To와 References로 첫 안내에 붙는다")
+    void ccNoticeReplyThreadsToFirstNotice() throws Exception {
         // when: 둘째 날짜의 참조 안내(첫 안내에 답장)를 보낸다
         service.onLeaveCcMail(new LeaveCcMail(List.of("c@company.com"),
                 "RE: [연차관리] 홍길동님 휴가 승인 안내 (11/5)", "본문", "<p>본문</p>", null,
@@ -196,7 +202,8 @@ class LeaveMailServiceTest {
 
     // 고른 사람이 담당 팀장뿐이면 받을 사람이 없다(정책 8-1장). 이때 보내는 주소에만 빈 메일이 가면 안 된다
     @Test
-    void 참조_안내를_받을_사람이_없으면_보내지_않는다() {
+    @DisplayName("참조 안내를 받을 사람이 없으면 보내지 않는다")
+    void skipsCcNoticeWithoutRecipients() {
         // when: 받을 사람 없는 참조 안내를 처리한다
         service.onLeaveCcMail(new LeaveCcMail(List.of(), "제목", "본문", "<p>본문</p>"));
 

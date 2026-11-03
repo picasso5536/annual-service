@@ -25,8 +25,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -44,7 +42,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 근거: docs/policy/policy-overview.md 6장(결재), 13장(부서와 팀장).
  */
 @DisplayName("부서 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DepartmentControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -82,7 +79,8 @@ class DepartmentControllerAccessTest {
 
     // 캘린더 부서 탭·부서 필터 등 일반 화면도 부서 목록을 쓰므로 막으면 안 된다.
     @Test
-    void 일반_직원도_부서_목록을_트리나_평면으로_볼_수_있다() throws Exception {
+    @DisplayName("일반 직원도 부서 목록을 트리나 평면으로 볼 수 있다")
+    void employeeCanViewDepartmentTreeOrFlatList() throws Exception {
         // given: 사원으로 로그인
         authenticate(Set.of(Role.EMPLOYEE));
         // when: 트리·평면 목록 조회 → 200
@@ -95,7 +93,8 @@ class DepartmentControllerAccessTest {
 
     // 팀장은 부서 관련 화면을 많이 쓰지만 부서 구조를 바꾸는 권한은 없다. 네 가지 변경 API 를 모두 확인한다.
     @Test
-    void 일반_직원과_팀장은_부서를_만들거나_고치거나_옮기거나_지울_수_없다() throws Exception {
+    @DisplayName("일반 직원과 팀장은 부서를 만들거나 고치거나 옮기거나 지울 수 없다")
+    void employeeAndLeadCannotManageDepartments() throws Exception {
         // when & then: 사원·팀장 각각 만들기·고치기·옮기기·지우기 → 모두 403
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             authenticate(Set.of(role));
@@ -119,7 +118,8 @@ class DepartmentControllerAccessTest {
 
     // 시스템 관리자는 HR 과 같은 권한이다. 제한이 너무 좁아 관리자까지 막지 않는지 본다.
     @Test
-    void 인사관리자와_시스템_관리자는_부서를_관리할_수_있다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자는 부서를 관리할 수 있다")
+    void hrAndSystemAdminCanManageDepartments() throws Exception {
         // when: 인사관리자·시스템 관리자 각각 네 가지 변경 → 모두 200
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             authenticate(Set.of(role));
@@ -144,7 +144,8 @@ class DepartmentControllerAccessTest {
 
     // 이름 없는 부서는 트리·필터·리포트 경로에서 구분할 수 없다. 공백만 있는 이름도 빈 이름으로 본다.
     @Test
-    void 부서_이름이_비어_있으면_400이고_만들지_않는다() throws Exception {
+    @DisplayName("부서 이름이 비어 있으면 400이고 만들지 않는다")
+    void blankDepartmentNameReturns400() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 공백 이름으로 만들기, 이름 없이 고치기 → 400, 서비스는 불리지 않는다

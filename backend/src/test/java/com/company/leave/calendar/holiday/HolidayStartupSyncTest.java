@@ -19,8 +19,6 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -37,7 +35,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("기동 시 공휴일 동기화")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class HolidayStartupSyncTest {
 
     @Mock
@@ -58,7 +55,8 @@ class HolidayStartupSyncTest {
 
     // 키 없는 개발·테스트 환경에서 매 기동마다 실패 기록이 쌓이거나 DB 를 건드리면 안 된다
     @Test
-    void 키가_없으면_공휴일_테이블도_보지_않고_건너뛴다() {
+    @DisplayName("키가 없으면 공휴일 테이블도 보지 않고 건너뛴다")
+    void skipsWithoutKeyAndDoesNotReadHolidayTable() {
         // given: API 키 없음
         when(syncService.isConfigured()).thenReturn(false);
 
@@ -72,7 +70,8 @@ class HolidayStartupSyncTest {
 
     // 재기동할 때마다 API 를 부르면 호출 한도를 쓰고 기동이 느려진다. 올해 공휴일이 있으면 00:10 작업에 맡긴다
     @Test
-    void 올해_공휴일이_이미_있으면_동기화하지_않는다() {
+    @DisplayName("올해 공휴일이 이미 있으면 동기화하지 않는다")
+    void skipsSyncWhenThisYearHolidaysExist() {
         // given: 키 있음, 올해 신정이 이미 저장돼 있다
         when(syncService.isConfigured()).thenReturn(true);
         when(holidayRepository.findByDateBetweenOrderByDateAsc(
@@ -89,11 +88,12 @@ class HolidayStartupSyncTest {
 
     /** 처음 설치한 서버는 공휴일이 비어 있어 휴가 일수가 틀리게 계산된다. 기동 때 바로 받고, 예전에는 없던 자동화 탭 기록을 남긴다(BUG-L6). */
     @Test
-    void 키가_있고_올해_공휴일이_하나도_없으면_올해와_내년을_동기화하고_자동화_탭에_남긴다() {
+    @DisplayName("키가 있고 올해 공휴일이 하나도 없으면 올해와 내년을 동기화하고 자동화 탭에 남긴다")
+    void syncsThisAndNextYearWhenNoHolidaysAndRecordsRun() {
         // given: 키 있음, 공휴일 표가 비어 있음, 동기화는 두 해 모두 성공(변경 없음)
         when(syncService.isConfigured()).thenReturn(true);
         when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any())).thenReturn(List.of());
-        when(syncService.syncCurrentAndNextYear()).thenReturn(List.of(결과(thisYear), 결과(thisYear + 1)));
+        when(syncService.syncCurrentAndNextYear()).thenReturn(List.of(result(thisYear), result(thisYear + 1)));
 
         // when: 기동 작업을 돌린다
         startupSync.run(new DefaultApplicationArguments());
@@ -102,13 +102,14 @@ class HolidayStartupSyncTest {
         verify(holidayRepository).findByDateBetweenOrderByDateAsc(
                 LocalDate.of(thisYear, 1, 1), LocalDate.of(thisYear, 12, 31));
         verify(syncService).syncCurrentAndNextYear();
-        assertThat(마지막_기록()).isEqualTo(new Object[] {true,
+        assertThat(lastRecord()).isEqualTo(new Object[] {true,
                 "기동 시 동기화: " + thisYear + "년 추가 0·변경 0 / " + (thisYear + 1) + "년 추가 0·변경 0"});
     }
 
     // 외부 API 가 죽어 있어도 서버는 떠야 한다. 대신 실패를 자동화 탭에 남기고, 두 해 실패 문구가 깨지지 않아야 한다(BUG-L6)
     @Test
-    void 두_해_모두_받지_못해도_기동은_계속하고_실패로_남긴다() {
+    @DisplayName("두 해 모두 받지 못해도 기동은 계속하고 실패로 남긴다")
+    void startupContinuesAndRecordsFailureWhenBothYearsFail() {
         // given: 키 있음, 공휴일 표가 비어 있음, 동기화는 한 해도 받지 못했다(빈 결과)
         when(syncService.isConfigured()).thenReturn(true);
         when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any())).thenReturn(List.of());
@@ -118,12 +119,12 @@ class HolidayStartupSyncTest {
         assertThatCode(() -> startupSync.run(new DefaultApplicationArguments())).doesNotThrowAnyException();
 
         // then: 자동화 탭에는 실패와 "올해·내년 공휴일을 모두 받지 못했습니다…" 문구가 남는다
-        assertThat(마지막_기록()).isEqualTo(new Object[] {false,
+        assertThat(lastRecord()).isEqualTo(new Object[] {false,
                 "실패: 올해·내년 공휴일을 모두 받지 못했습니다. 자세한 내용은 서버 로그를 확인하세요."});
     }
 
     /** 마지막으로 저장한 실행 기록의 성공 여부·문구 */
-    private Object[] 마지막_기록() {
+    private Object[] lastRecord() {
         ArgumentCaptor<Object> args = ArgumentCaptor.forClass(Object.class);
         verify(jdbc, org.mockito.Mockito.atLeastOnce()).update(any(String.class), eq(JobRunRecorder.HOLIDAY_SYNC),
                 any(Timestamp.class), args.capture(), args.capture(), args.capture());
@@ -132,7 +133,7 @@ class HolidayStartupSyncTest {
     }
 
     // 변경이 하나도 없는 한 해 동기화 결과
-    private static HolidaySyncService.SyncResult 결과(int year) {
+    private static HolidaySyncService.SyncResult result(int year) {
         return new HolidaySyncService.SyncResult(year, List.of(), List.of(), List.of(), 0, BigDecimal.ZERO);
     }
 }

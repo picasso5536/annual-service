@@ -31,8 +31,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -50,7 +48,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("블랙아웃·일정 공지 받는 사람")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AnnouncementMessengerTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 12, 28);
@@ -62,28 +59,28 @@ class AnnouncementMessengerTest {
 
     private AnnouncementMessenger messenger;
 
-    private final Department QA팀 = 부서(3L, "QA팀");
-    private final Department 개발팀 = 부서(4L, "개발팀");
-    private Employee 인사관리자;
-    private Employee 큐에이1;
-    private Employee 큐에이2;
-    private Employee 개발1;
+    private final Department qaTeam = department(3L, "QA팀");
+    private final Department devTeam = department(4L, "개발팀");
+    private Employee hrAdmin;
+    private Employee qa1;
+    private Employee qa2;
+    private Employee dev1;
 
     // 직원 네 명(부서 없는 인사관리자 1, QA팀 11·12(12는 메일 없음), 개발팀 21)과 하위 부서 없는 QA팀·개발팀을 준비한다
     @BeforeEach
     void setUp() {
         messenger = new AnnouncementMessenger(employees, departments, notifications, publisher,
                 new AccountMailProperties("no-reply@company.com", "http://localhost"));
-        인사관리자 = 직원(1L, null, "hr@company.com", Role.HR_ADMIN);
-        큐에이1 = 직원(11L, QA팀, "qa1@company.com", Role.EMPLOYEE);
-        큐에이2 = 직원(12L, QA팀, null, Role.EMPLOYEE); // 이메일 없음: 알림만
-        개발1 = 직원(21L, 개발팀, "dev1@company.com", Role.EMPLOYEE);
-        lenient().when(employees.findById(1L)).thenReturn(Optional.of(인사관리자));
+        hrAdmin = employee(1L, null, "hr@company.com", Role.HR_ADMIN);
+        qa1 = employee(11L, qaTeam, "qa1@company.com", Role.EMPLOYEE);
+        qa2 = employee(12L, qaTeam, null, Role.EMPLOYEE); // 이메일 없음: 알림만
+        dev1 = employee(21L, devTeam, "dev1@company.com", Role.EMPLOYEE);
+        lenient().when(employees.findById(1L)).thenReturn(Optional.of(hrAdmin));
         lenient().when(employees.findByStatus(EmployeeStatus.ACTIVE))
-                .thenReturn(List.of(인사관리자, 큐에이1, 큐에이2, 개발1));
-        소속(List.of(큐에이1, 큐에이2, 개발1));
-        lenient().when(departments.findById(3L)).thenReturn(Optional.of(QA팀));
-        lenient().when(departments.findById(4L)).thenReturn(Optional.of(개발팀));
+                .thenReturn(List.of(hrAdmin, qa1, qa2, dev1));
+        stubMembers(List.of(qa1, qa2, dev1));
+        lenient().when(departments.findById(3L)).thenReturn(Optional.of(qaTeam));
+        lenient().when(departments.findById(4L)).thenReturn(Optional.of(devTeam));
         // 하위 부서 없음: 자기 부서만
         lenient().when(departments.findSubtreeIds(3L)).thenReturn(List.of(3L));
         lenient().when(departments.findSubtreeIds(4L)).thenReturn(List.of(4L));
@@ -91,7 +88,8 @@ class AnnouncementMessengerTest {
 
     // 알림 받는 사람은 캘린더에서 그 일정을 보는 사람과 같아야 한다. 하위 부서 직원이 일정은 보는데 알림을 못 받으면 안 된다(정책 11장)
     @Test
-    void 부서_일정은_하위_부서_직원에게도_알린다() {
+    @DisplayName("부서 일정은 하위 부서 직원에게도 알린다")
+    void departmentEventNotifiesSubDepartmentMembers() {
         // given: QA팀(3) 아래에 개발팀(4)이 있다고 하면, QA팀 일정은 개발팀 직원도 캘린더에서 본다
         when(departments.findSubtreeIds(3L)).thenReturn(List.of(3L, 4L));
 
@@ -101,12 +99,13 @@ class AnnouncementMessengerTest {
         // then: QA팀 직원과 하위 부서(개발팀) 직원 모두 알림·메일을 받는다
         verify(notifications).notify(eq(11L), anyString(), anyString(), anyString(), anyString());
         verify(notifications).notify(eq(21L), anyString(), anyString(), anyString(), anyString());
-        assertThat(보낸_메일().bcc()).contains("qa1@company.com", "dev1@company.com");
+        assertThat(sentMail().bcc()).contains("qa1@company.com", "dev1@company.com");
     }
 
     /** 금지 기간은 모든 직원의 연차 신청에 걸리므로 전원에게 알린다. 저장한 관리자 본인은 이미 알고 있어 뺀다(정책 5장). */
     @Test
-    void 블랙아웃은_처리한_본인을_뺀_전_직원에게_알리고_메일은_주소_있는_사람만_한_통으로_보낸다() {
+    @DisplayName("블랙아웃은 처리한 본인을 뺀 전 직원에게 알리고 메일은 주소 있는 사람만 한 통으로 보낸다")
+    void blackoutNotifiesAllButActorAndSendsOneMailToAddresses() {
         // when: 인사관리자(1)가 금지 기간을 추가한다
         messenger.blackout(Change.CREATED, new Schedule("결산 주간", DAY, DAY, null), null, 1L);
 
@@ -115,7 +114,7 @@ class AnnouncementMessengerTest {
         verify(notifications).notify(eq(12L), eq("BLACKOUT_CREATED"), anyString(), anyString(), eq("/calendar"));
         verify(notifications).notify(eq(21L), eq("BLACKOUT_CREATED"), anyString(), anyString(), eq("/calendar"));
         verify(notifications, never()).notify(eq(1L), anyString(), anyString(), anyString(), anyString());
-        AnnouncementMail mail = 보낸_메일();
+        AnnouncementMail mail = sentMail();
         assertThat(mail.bcc()).containsExactly("qa1@company.com", "dev1@company.com");
         assertThat(mail.text()).contains("수신자: 재직 중인 전 직원").contains("처리자: 직원1 (인사관리자)");
         assertThat(mail.html()).contains(">연차 사용 금지 기간 추가</h1>");
@@ -123,25 +122,27 @@ class AnnouncementMessengerTest {
 
     // 다른 부서 직원에게 상관없는 일정 알림이 쏟아지면 안 된다. 메일 주소가 없는 직원도 앱 알림은 받아야 한다
     @Test
-    void 부서_일정은_그_부서_소속에게만_간다() {
+    @DisplayName("부서 일정은 그 부서 소속에게만 간다")
+    void departmentEventGoesOnlyToItsMembers() {
         // when: QA팀 일정을 추가한다(하위 부서 없음)
-        messenger.event(Change.CREATED, 일정(CalendarEventScope.DEPARTMENT, 3L), null, 1L);
+        messenger.event(Change.CREATED, event(CalendarEventScope.DEPARTMENT, 3L), null, 1L);
 
         // then: 메일은 QA팀 주소 있는 사람만, 메일 없는 QA팀원도 "QA팀 일정 추가" 알림, 개발팀은 받지 않는다
-        assertThat(보낸_메일().bcc()).containsExactly("qa1@company.com");
+        assertThat(sentMail().bcc()).containsExactly("qa1@company.com");
         verify(notifications).notify(eq(12L), eq("CALENDAR_EVENT_CREATED"), eq("QA팀 일정 추가"), anyString(), anyString());
         verify(notifications, never()).notify(eq(21L), anyString(), anyString(), anyString(), anyString());
     }
 
     // 옮기기 전 부서 직원은 일정이 캘린더에서 사라지므로 그 이유를 알아야 한다
     @Test
-    void 부서_일정을_다른_부서로_옮기면_옮기기_전과_후_부서_모두에게_간다() {
+    @DisplayName("부서 일정을 다른 부서로 옮기면 옮기기 전과 후 부서 모두에게 간다")
+    void movedDepartmentEventGoesToBothOldAndNewDepartments() {
         // when: QA팀 일정을 개발팀 일정으로 옮긴다
-        messenger.event(Change.UPDATED, 일정(CalendarEventScope.DEPARTMENT, 4L),
-                일정(CalendarEventScope.DEPARTMENT, 3L), 1L);
+        messenger.event(Change.UPDATED, event(CalendarEventScope.DEPARTMENT, 4L),
+                event(CalendarEventScope.DEPARTMENT, 3L), 1L);
 
         // then: 두 부서 직원 모두 메일을 받고, 수신자 줄에 두 부서, 새 범위와 변경 전 범위가 보인다
-        AnnouncementMail mail = 보낸_메일();
+        AnnouncementMail mail = sentMail();
         assertThat(mail.bcc()).containsExactlyInAnyOrder("qa1@company.com", "dev1@company.com");
         assertThat(mail.text()).contains("수신자: 개발팀·QA팀(하위 부서 포함) 소속 직원")
                 .contains("범위: 개발팀 일정").contains("변경 전 범위: QA팀 일정");
@@ -149,9 +150,10 @@ class AnnouncementMessengerTest {
 
     // 개인 일정은 본인만 보는 일정이라 다른 사람에게 알릴 것이 없다
     @Test
-    void 개인_일정은_아무에게도_보내지_않는다() {
+    @DisplayName("개인 일정은 아무에게도 보내지 않는다")
+    void personalEventNotifiesNoOne() {
         // when: 개인 일정 추가를 알린다
-        messenger.event(Change.CREATED, 일정(CalendarEventScope.PERSONAL, null), null, 1L);
+        messenger.event(Change.CREATED, event(CalendarEventScope.PERSONAL, null), null, 1L);
 
         // then: 알림도 메일도 없다
         verifyNoInteractions(notifications, publisher);
@@ -159,9 +161,10 @@ class AnnouncementMessengerTest {
 
     // 저장 버튼만 다시 눌러 내용이 같을 때 전 직원에게 "변경" 공지가 가면 안 된다
     @Test
-    void 바뀐_내용이_없으면_보내지_않는다() {
+    @DisplayName("바뀐 내용이 없으면 보내지 않는다")
+    void sendsNothingWhenNothingChanged() {
         // when: 변경 전후가 같은 전체 일정·금지 기간 변경을 알린다
-        messenger.event(Change.UPDATED, 일정(CalendarEventScope.COMPANY, null), 일정(CalendarEventScope.COMPANY, null), 1L);
+        messenger.event(Change.UPDATED, event(CalendarEventScope.COMPANY, null), event(CalendarEventScope.COMPANY, null), 1L);
         messenger.blackout(Change.UPDATED, new Schedule("결산", DAY, DAY, null), new Schedule("결산", DAY, DAY, null), 1L);
 
         // then: 알림도 메일도 없다
@@ -172,37 +175,38 @@ class AnnouncementMessengerTest {
      * 부서 소속 목록에는 퇴사자도 남아 있어 걸러야 한다. 관리 전용 계정(admin)은 휴가를 쓰는 직원처럼 다루므로 공지도 받는다.
      */
     @Test
-    void 퇴사자는_받지_않고_관리_전용_계정은_받는다() {
+    @DisplayName("퇴사자는 받지 않고 관리 전용 계정은 받는다")
+    void resignedExcludedButAdminAccountIncluded() {
         // given: QA팀 소속 목록에 재직자 1명, 퇴사자 1명, 시스템 관리자 계정 1명
-        Employee 퇴사자 = 직원(31L, QA팀, "gone@company.com", Role.EMPLOYEE);
-        ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
-        Employee 관리계정 = 직원(32L, QA팀, "admin@company.com", Role.SYSTEM_ADMIN);
-        ReflectionTestUtils.setField(관리계정, "systemAccount", true);
-        소속(List.of(큐에이1, 퇴사자, 관리계정));
+        Employee resigned = employee(31L, qaTeam, "gone@company.com", Role.EMPLOYEE);
+        ReflectionTestUtils.setField(resigned, "status", EmployeeStatus.RESIGNED);
+        Employee adminAccount = employee(32L, qaTeam, "admin@company.com", Role.SYSTEM_ADMIN);
+        ReflectionTestUtils.setField(adminAccount, "systemAccount", true);
+        stubMembers(List.of(qa1, resigned, adminAccount));
 
         // when: QA팀 일정 삭제를 알린다
-        messenger.event(Change.DELETED, 일정(CalendarEventScope.DEPARTMENT, 3L), null, 1L);
+        messenger.event(Change.DELETED, event(CalendarEventScope.DEPARTMENT, 3L), null, 1L);
 
         // then: 메일·알림은 재직자와 관리 계정이 받고 퇴사자는 받지 않는다
-        assertThat(보낸_메일().bcc()).containsExactly("qa1@company.com", "admin@company.com");
+        assertThat(sentMail().bcc()).containsExactly("qa1@company.com", "admin@company.com");
         verify(notifications, never()).notify(eq(31L), anyString(), anyString(), anyString(), anyString());
         verify(notifications).notify(eq(32L), anyString(), anyString(), anyString(), anyString());
     }
 
     // 발행한 공지 메일 이벤트를 꺼낸다(한 번 발행됐어야 한다)
-    private AnnouncementMail 보낸_메일() {
+    private AnnouncementMail sentMail() {
         ArgumentCaptor<AnnouncementMail> captor = ArgumentCaptor.forClass(AnnouncementMail.class);
         verify(publisher).publishEvent(captor.capture());
         return captor.getValue();
     }
 
     // 2026-12-28 하루짜리 "워크숍" 일정(범위·부서 지정)
-    private static EventView 일정(CalendarEventScope scope, Long departmentId) {
+    private static EventView event(CalendarEventScope scope, Long departmentId) {
         return new EventView("워크숍", DAY, DAY, scope, departmentId);
     }
 
     // ID 를 정해 둔 최상위 부서
-    private static Department 부서(Long id, String name) {
+    private static Department department(Long id, String name) {
         Department department = new Department(name, null, 0);
         ReflectionTestUtils.setField(department, "id", id);
         return department;
@@ -210,7 +214,7 @@ class AnnouncementMessengerTest {
 
     // 이름이 "직원{id}"인 재직자(부서·메일·역할 지정)
     /** 부서 소속 조회(부서 id 목록 → 그 부서 소속 직원)를 이 직원 목록으로 답한다. */
-    private void 소속(List<Employee> members) {
+    private void stubMembers(List<Employee> members) {
         lenient().when(employees.findIdsByDepartmentIdIn(anyCollection())).thenAnswer(inv -> {
             Collection<Long> ids = inv.getArgument(0);
             return members.stream().filter(e -> e.belongsToAny(ids)).map(Employee::getId).toList();
@@ -222,7 +226,7 @@ class AnnouncementMessengerTest {
         });
     }
 
-    private static Employee 직원(Long id, Department department, String email, Role role) {
+    private static Employee employee(Long id, Department department, String email, Role role) {
         Employee employee = Employee.builder()
                 .email(email).passwordHash("h").name("직원" + id)
                 .department(department).role(role)

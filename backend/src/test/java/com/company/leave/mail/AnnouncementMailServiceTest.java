@@ -19,8 +19,6 @@ import java.util.List;
 import java.util.Properties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailSendException;
@@ -33,7 +31,6 @@ import org.springframework.mail.javamail.JavaMailSender;
  * 근거: docs/policy/policy-overview.md 5장(금지 기간 안내)·11장(부서 일정 알림), docs/developer/developer-guide.md 12장(메일).
  */
 @DisplayName("공지 메일 발송")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AnnouncementMailServiceTest {
 
     private JavaMailSender sender;
@@ -50,7 +47,8 @@ class AnnouncementMailServiceTest {
 
     /** 전원 공지를 받는 사람 칸에 모두 넣으면 전 직원 주소가 서로에게 보인다. 한 명씩 보내면 사건마다 수십 통이 된다. */
     @Test
-    void 받는_사람끼리_주소가_보이지_않게_숨은_참조로_한_통만_보낸다() throws Exception {
+    @DisplayName("받는 사람끼리 주소가 보이지 않게 숨은 참조로 한 통만 보낸다")
+    void sendsOneMailWithBccSoRecipientsAreHidden() throws Exception {
         // when: 두 사람에게 금지 기간 추가 공지를 보낸다
         service.onAnnouncement(new AnnouncementMail(List.of("a@company.com", "b@company.com"),
                 "[연차관리] 연차 사용 금지 기간 추가", "본문", "<p>본문</p>"));
@@ -67,7 +65,8 @@ class AnnouncementMailServiceTest {
 
     // HTML 을 못 그리는 메일 프로그램도 읽을 수 있게 두 형식을 함께(multipart/alternative) 넣어야 한다
     @Test
-    void HTML_본문과_일반_텍스트_본문을_함께_담는다() throws Exception {
+    @DisplayName("HTML 본문과 일반 텍스트 본문을 함께 담는다")
+    void includesHtmlAndPlainTextBodies() throws Exception {
         // when: 일반 텍스트·HTML 본문이 다른 공지를 보낸다
         service.onAnnouncement(new AnnouncementMail(List.of("a@company.com"), "제목", "plain body", "<p>html body</p>"));
 
@@ -82,7 +81,8 @@ class AnnouncementMailServiceTest {
 
     // 받는 사람 없이 보내면 SMTP 가 거절하거나, 보내는 주소(받는 사람 칸)에만 메일이 쌓인다
     @Test
-    void 받는_사람이_없으면_보내지_않는다() {
+    @DisplayName("받는 사람이 없으면 보내지 않는다")
+    void doesNotSendWithoutRecipients() {
         // when: 받는 사람 없는 공지를 처리한다
         service.onAnnouncement(new AnnouncementMail(List.of(), "제목", "본문", "<p>본문</p>"));
 
@@ -92,7 +92,8 @@ class AnnouncementMailServiceTest {
 
     // 공지는 저장이 끝난 뒤 보내므로 메일 서버 장애가 금지 기간·일정 저장을 실패로 만들면 안 된다
     @Test
-    void 발송에_실패해도_예외를_밖으로_던지지_않는다() {
+    @DisplayName("발송에 실패해도 예외를 밖으로 던지지 않는다")
+    void sendFailureDoesNotThrow() {
         // given: SMTP 발송이 실패한다
         doThrow(new MailSendException("SMTP 연결 실패")).when(sender).send(any(MimeMessage.class));
 

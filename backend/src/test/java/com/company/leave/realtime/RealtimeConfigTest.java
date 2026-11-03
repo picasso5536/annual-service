@@ -5,8 +5,6 @@ import static org.mockito.Mockito.mock;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -22,7 +20,6 @@ import org.springframework.web.servlet.handler.MappedInterceptor;
  * 근거: docs/developer/developer-guide.md 6장 "신호를 보내지 않는 요청", CLAUDE.md "Realtime refresh".
  */
 @DisplayName("실시간 신호 범위")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class RealtimeConfigTest {
 
     /** InterceptorRegistry 가 만든 등록 결과를 꺼내 본다 */
@@ -43,6 +40,7 @@ class RealtimeConfigTest {
     // 제외 경로를 넓게 잡으면 알림 읽음·백업 설정 같은 일반 변경까지 빠진다. 양쪽 경계를 함께 본다.
     // (알림 읽음은 대상이지만 받는 사람은 본인뿐 — RealtimeTest 에서 확인)
     @ParameterizedTest(name = "{0} {1} → 신호 대상 {2}")
+    @DisplayName("로그인 로그아웃 비밀번호 찾기와 실시간 연결은 신호 대상이 아니다")
     @CsvSource({
             "POST, /api/auth/login, false",
             "POST, /api/auth/logout, false",
@@ -54,7 +52,7 @@ class RealtimeConfigTest {
             "PUT, /api/backups/settings, true",
             "POST, /api/notifications/read-all, true",
     })
-    void 로그인_로그아웃_비밀번호_찾기와_실시간_연결은_신호_대상이_아니다(String method, String uri, boolean expected) {
+    void authPasswordResetAndRealtimeAreNotBroadcast(String method, String uri, boolean expected) {
         // given: 표의 방법·경로로 만든 요청
         MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
         request.setRequestURI(uri);

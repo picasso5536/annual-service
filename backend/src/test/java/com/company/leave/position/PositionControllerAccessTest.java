@@ -19,8 +19,6 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -38,7 +36,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * <p>근거: docs/decisions/2026-10-27-positions.md(직급은 인사관리자가 만들고 부여한다), PositionController 의 @PreAuthorize.
  */
 @DisplayName("직급 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PositionControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -71,7 +68,7 @@ class PositionControllerAccessTest {
     }
 
     /** 직급 API 전부 */
-    private static List<MockHttpServletRequestBuilder> 모든_요청() {
+    private static List<MockHttpServletRequestBuilder> allRequests() {
         return List.of(
                 get("/api/positions"),
                 post("/api/positions").contentType(MediaType.APPLICATION_JSON).content(NAME),
@@ -83,11 +80,12 @@ class PositionControllerAccessTest {
     // 직급은 인사관리자만 만들고 부여한다. 사원·팀장은 목록 조회도 403 이고 서비스까지 가지 않는다
     // (화면 표시용 직급 이름은 사용자 응답에 이미 들어 있다).
     @Test
-    void 사원과_팀장은_직급_API_를_쓸_수_없다() throws Exception {
+    @DisplayName("사원과 팀장은 직급 API를 쓸 수 없다")
+    void employeeAndTeamLeadCannotUsePositionApi() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 사원 또는 팀장으로 로그인
             authenticate(role, 7L);
-            for (MockHttpServletRequestBuilder request : 모든_요청()) {
+            for (MockHttpServletRequestBuilder request : allRequests()) {
                 // when & then: 403
                 mvc.perform(request).andExpect(status().isForbidden());
             }
@@ -98,11 +96,12 @@ class PositionControllerAccessTest {
 
     // 인사관리자와 시스템 관리자는 모두 쓸 수 있다(시스템 관리자는 인사관리자를 포함한다).
     @Test
-    void 인사관리자와_시스템_관리자는_직급_API_를_쓸_수_있다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자는 직급 API를 쓸 수 있다")
+    void hrAndSystemAdminCanUsePositionApi() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자 또는 시스템 관리자로 로그인
             authenticate(role, 1L);
-            for (MockHttpServletRequestBuilder request : 모든_요청()) {
+            for (MockHttpServletRequestBuilder request : allRequests()) {
                 // when & then: 200
                 mvc.perform(request).andExpect(status().isOk());
             }
@@ -111,7 +110,8 @@ class PositionControllerAccessTest {
 
     // "order" 가 직급 id 자리({id})로 잘못 잡히면 이름 바꾸기가 불린다. 순서 바꾸기로 가는지 확인한다.
     @Test
-    void 순서_바꾸기_주소는_이름_바꾸기로_잡히지_않는다() throws Exception {
+    @DisplayName("순서 바꾸기 주소는 이름 바꾸기로 잡히지 않는다")
+    void reorderPathIsNotMatchedAsRename() throws Exception {
         // given: 인사관리자
         authenticate(Role.HR_ADMIN, 1L);
 
@@ -126,7 +126,8 @@ class PositionControllerAccessTest {
 
     // 빈 이름·50자 넘는 이름은 서비스까지 가기 전에 400 이다.
     @Test
-    void 이름이_비었거나_50자를_넘으면_400() throws Exception {
+    @DisplayName("이름이 비었거나 50자를 넘으면 400")
+    void blankOrOver50CharNameReturns400() throws Exception {
         // given: 인사관리자
         authenticate(Role.HR_ADMIN, 1L);
 

@@ -15,8 +15,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -32,7 +30,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 근거: docs/operations/LICENSING.md.
  */
 @DisplayName("라이선스 상태 API")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LicenseControllerTest {
     // 공통 준비: @PreAuthorize 검사를 실제로 거치게 하는 메서드 보안 설정
     @Configuration(proxyBeanMethods = false)
@@ -64,7 +61,8 @@ class LicenseControllerTest {
 
     // 이 API 를 관리자 전용으로 바꾸면 일반 직원 화면의 만료 임박 배너가 403 으로 깨진다.
     @Test
-    void 일반_직원도_라이선스_만료일과_남은_일수를_본다() throws Exception {
+    @DisplayName("일반 직원도 라이선스 만료일과 남은 일수를 본다")
+    void employeeSeesLicenseExpiryAndRemainingDays() throws Exception {
         // given: 일반 직원으로 로그인한 상태, 2027-01-01 만료(91일 남음) 유효 라이선스
         Employee employee = Employee.builder().email("user@company.com").name("사용자")
                 .role(Role.EMPLOYEE).build();

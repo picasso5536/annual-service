@@ -21,8 +21,6 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,7 +36,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("포상휴가·경조사 규정")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PolicyRulesServiceAwardSpecialTest {
 
     @Mock private ServiceAwardRuleRepository awards;
@@ -59,11 +56,12 @@ class PolicyRulesServiceAwardSpecialTest {
     // 근속 N년이 되는 기간에 정한 일수를 더 주는 포상 규칙(기본 규칙 없음, 관리자가 등록)
     @Nested
     @DisplayName("장기근속 포상휴가")
-    class 포상휴가 {
+    class AwardLeave {
 
         // 새 근속연수 규칙이 입력한 값 그대로 저장되는지 본다.
         @Test
-        void 등록되지_않은_근속연수면_규칙을_저장한다() {
+        @DisplayName("등록되지 않은 근속연수면 규칙을 저장한다")
+        void savesRuleForNewServiceYears() {
             // given: 5년 규칙 없음
             when(awards.findByYears(5)).thenReturn(Optional.empty());
             when(awards.save(any(ServiceAwardRule.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -80,7 +78,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 같은 근속연수에 규칙이 둘이면 그해 포상이 두 번 더해질 수 있어, 근속연수마다 하나만 둔다.
         @Test
-        void 이미_있는_근속연수는_다시_등록할_수_없다() {
+        @DisplayName("이미 있는 근속연수는 다시 등록할 수 없다")
+        void cannotRegisterExistingServiceYears() {
             // given: 5년 3일 규칙이 이미 있음
             when(awards.findByYears(5)).thenReturn(Optional.of(new ServiceAwardRule(5, new BigDecimal("3"), null)));
 
@@ -94,7 +93,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 수정은 근속연수·일수·명칭 세 값을 모두 바꾼다.
         @Test
-        void 규칙을_고치면_근속연수와_일수와_명칭이_바뀐다() {
+        @DisplayName("규칙을 고치면 근속연수와 일수와 명칭이 바뀐다")
+        void updateChangesServiceYearsDaysAndName() {
             // given: 7번 규칙 = 5년 3일
             ServiceAwardRule rule = new ServiceAwardRule(5, new BigDecimal("3"), "5년 근속 포상");
             when(awards.findById(7L)).thenReturn(Optional.of(rule));
@@ -111,7 +111,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 다른 관리자가 먼저 지운 규칙을 고치면 500 이 아니라 "없음"(404)이어야 한다.
         @Test
-        void 없는_규칙은_고칠_수_없다() {
+        @DisplayName("없는 규칙은 고칠 수 없다")
+        void cannotUpdateMissingRule() {
             // given: 99번 규칙 없음
             when(awards.findById(99L)).thenReturn(Optional.empty());
 
@@ -124,7 +125,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 고른 번호의 규칙만 지운다.
         @Test
-        void 삭제하면_그_규칙을_지운다() {
+        @DisplayName("삭제하면 그 규칙을 지운다")
+        void deleteRemovesRule() {
             // when: 7번 규칙 삭제
             service.deleteAward(7L);
 
@@ -136,11 +138,12 @@ class PolicyRulesServiceAwardSpecialTest {
     // 경조사·공가 휴가를 신청할 때 고르는 규정(본인 결혼 5일, 생일 0.5일 등)
     @Nested
     @DisplayName("경조사 규정")
-    class 경조사 {
+    class Condolence {
 
         // 경조사 휴가는 종일 단위라 0.5일(반차) 외의 소수·0·음수는 그대로 신청할 수 없는 규정이 된다.
         @Test
-        void 일수는_반일이나_하루_단위만_받는다() {
+        @DisplayName("일수는 반일이나 하루 단위만 받는다")
+        void acceptsOnlyHalfOrWholeDays() {
             // given: 저장소는 받은 규정을 그대로 저장
             when(specials.save(any(SpecialLeaveRule.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -162,7 +165,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 등록만 막고 수정을 열어 두면 우회된다. 거부되면 기존 일수도 그대로여야 한다.
         @Test
-        void 고칠_때도_일수는_반일이나_하루_단위만_받는다() {
+        @DisplayName("고칠 때도 일수는 반일이나 하루 단위만 받는다")
+        void updateAlsoAcceptsOnlyHalfOrWholeDays() {
             // given: 3번 규정 = 생일 0.5일
             SpecialLeaveRule rule = new SpecialLeaveRule("생일", new BigDecimal("0.5"), "CONDOLENCE", 1);
             when(specials.findById(3L)).thenReturn(Optional.of(rule));
@@ -178,7 +182,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 정렬순서는 선택 입력이다. 비워서 등록해도 null 이 아니라 맨 앞(0)으로 들어간다.
         @Test
-        void 정렬순서를_주지_않으면_0으로_만든다() {
+        @DisplayName("정렬순서를 주지 않으면 0으로 만든다")
+        void defaultsSortOrderToZero() {
             // given: 저장소는 받은 규정을 그대로 저장
             when(specials.save(any(SpecialLeaveRule.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -195,7 +200,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 수정이 이름·일수·휴가 종류·정렬순서를 모두 새 값으로 바꾸는지 본다.
         @Test
-        void 규정을_고치면_이름과_일수와_휴가_종류와_정렬순서가_바뀐다() {
+        @DisplayName("규정을 고치면 이름과 일수와 휴가 종류와 정렬순서가 바뀐다")
+        void updateChangesNameDaysLeaveTypeAndSortOrder() {
             // given: 3번 규정 = 본인 결혼 5일, 경조사(CONDOLENCE), 순서 0
             SpecialLeaveRule rule = new SpecialLeaveRule("본인 결혼", new BigDecimal("5"), "CONDOLENCE", 0);
             when(specials.findById(3L)).thenReturn(Optional.of(rule));
@@ -214,7 +220,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 예전에는 순서를 빼고 고치면 0으로 초기화돼 목록 순서가 바뀌었다. 연간 횟수(생일 반차 연 1회)는 비우면 제한 없음.
         @Test
-        void 정렬순서를_보내지_않고_고치면_지금_순서를_그대로_두고_연간_횟수를_바꾼다() {
+        @DisplayName("정렬순서를 보내지 않고 고치면 지금 순서를 그대로 두고 연간 횟수를 바꾼다")
+        void updateWithoutSortOrderKeepsOrderAndChangesAnnualLimit() {
             // given: 9번 규정 = 생일 0.5일, 순서 7, 연간 횟수 없음
             SpecialLeaveRule rule = new SpecialLeaveRule("생일", new BigDecimal("0.5"), "CONDOLENCE", 7);
             when(specials.findById(9L)).thenReturn(Optional.of(rule));
@@ -235,7 +242,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 이미 지워진 규정을 고치면 "없음"(404)이어야 한다.
         @Test
-        void 없는_규정은_고칠_수_없다() {
+        @DisplayName("없는 규정은 고칠 수 없다")
+        void cannotUpdateMissingRegulation() {
             // given: 99번 규정 없음
             when(specials.findById(99L)).thenReturn(Optional.empty());
 
@@ -248,7 +256,8 @@ class PolicyRulesServiceAwardSpecialTest {
 
         // 고른 번호의 규정만 지운다.
         @Test
-        void 삭제하면_그_규정을_지운다() {
+        @DisplayName("삭제하면 그 규정을 지운다")
+        void deleteRemovesRegulation() {
             // when: 3번 규정 삭제
             service.deleteSpecial(3L);
 

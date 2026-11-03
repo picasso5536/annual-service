@@ -29,8 +29,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -46,7 +44,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("블랙아웃 추가·변경·삭제 공지")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PolicyRulesServiceBlackoutTest {
 
     private static final LocalDate D1 = LocalDate.of(2026, 12, 28);
@@ -73,7 +70,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 새 금지 기간은 기간 전체가 "새 날짜"다. 처리 방식은 저장 시점의 정책 값을 써야 한다.
     @Test
-    void 추가하면_금지_기간_전체와_겹치는_휴가를_지금_정책대로_처리한다() {
+    @DisplayName("추가하면 금지 기간 전체와 겹치는 휴가를 지금 정책대로 처리한다")
+    void createHandlesLeaveOverlappingWholeBlackoutByCurrentMode() {
         // given: 정책이 "모두 취소"
         when(blackouts.save(any(BlackoutPeriod.class))).thenAnswer(inv -> inv.getArgument(0));
         policy.changeBlackoutConflictMode(BlackoutConflictMode.CANCEL_ALL);
@@ -88,7 +86,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 원래 기간에 있던 휴가는 예전 정책으로 이미 유지된 것이라 다시 처리하면 안 된다. 늘어난 날짜만 넘긴다.
     @Test
-    void 늘려_수정하면_새로_늘어난_날짜만_처리한다() {
+    @DisplayName("늘려 수정하면 새로 늘어난 날짜만 처리한다")
+    void extendingUpdateHandlesOnlyAddedDates() {
         // given: 기존 금지 기간은 12-28 하루
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D1, "결산")));
 
@@ -102,7 +101,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 새 날짜가 없는 수정으로 기존 휴가가 반려·취소되면 안 된다.
     @Test
-    void 이름만_바꾸거나_기간을_줄이면_휴가를_처리하지_않는다() {
+    @DisplayName("이름만 바꾸거나 기간을 줄이면 휴가를 처리하지 않는다")
+    void renamingOrShrinkingHandlesNoLeave() {
         // given: 기존 금지 기간 12-28 ~ 12-31
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D2, "결산")));
 
@@ -116,7 +116,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 추가뿐 아니라 수정에서도 뒤집힌 기간을 막아야 한다. 거부되면 전 직원 공지도 나가면 안 된다.
     @Test
-    void 수정도_종료일이_시작일보다_빠르면_거부한다() {
+    @DisplayName("수정도 종료일이 시작일보다 빠르면 거부한다")
+    void updateRejectsEndBeforeStart() {
         // given: 기존 금지 기간 12-28 ~ 12-31
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D2, "결산")));
 
@@ -129,7 +130,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 늘어난 날짜 계산의 경계: 앞뒤 양쪽으로 늘린 경우, 그대로인 경우, 원래 기간과 아예 안 겹치게 옮긴 경우.
     @Test
-    void 새로_늘어난_날짜는_원래_기간_앞뒤로_나뉘고_겹치지_않으면_새_기간_전체다() {
+    @DisplayName("새로 늘어난 날짜는 원래 기간 앞뒤로 나뉘고 겹치지 않으면 새 기간 전체다")
+    void addedDatesSplitAroundOriginalOrWholeRangeWhenDisjoint() {
         // given: 원래 기간 10-19 ~ 10-23
         LocalDate d = LocalDate.of(2026, 10, 19);
         // when & then: 10-17 ~ 10-25 로 늘림 → 앞 10-17~18, 뒤 10-24~25 두 구간 / 같은 기간 → 없음 /
@@ -143,7 +145,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 저장 전 확인 창의 명단(미리보기)이 실제 저장 때 처리할 날짜와 같아야 한다. 늘렸는지 여부는 화면 경고에 쓴다.
     @Test
-    void 미리보기는_등록이면_전체를_늘려_수정이면_늘어난_날짜만_보고_늘렸는지_알려_준다() {
+    @DisplayName("미리보기는 등록이면 전체를 늘려 수정이면 늘어난 날짜만 보고 늘렸는지 알려 준다")
+    void previewChecksWholeOnCreateAddedOnExtendAndReportsExtension() {
         // given: 5번 금지 기간은 12-28 하루, 처리될 휴가 없음
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D1, "결산")));
         LeaveRequestService.BlackoutPlan empty = new LeaveRequestService.BlackoutPlan(List.of(), List.of(), List.of());
@@ -164,7 +167,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 금지 기간이 생기면 재직 중인 전 직원이 알아야 한다(저장한 관리자 본인 제외는 AnnouncementMessenger 몫).
     @Test
-    void 추가하면_추가_공지를_보낸다() {
+    @DisplayName("추가하면 추가 공지를 보낸다")
+    void createSendsCreatedNotice() {
         // given: 저장소는 받은 금지 기간을 그대로 저장
         when(blackouts.save(any(BlackoutPeriod.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -177,7 +181,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 변경 공지는 무엇이 어떻게 바뀌었는지 보여 주도록 변경 전 이름·기간을 함께 싣는다.
     @Test
-    void 변경하면_변경_전_내용과_함께_공지를_보낸다() {
+    @DisplayName("변경하면 변경 전 내용과 함께 공지를 보낸다")
+    void updateSendsNoticeWithPreviousContent() {
         // given: 기존 "결산" 12-28 하루
         when(blackouts.findById(5L)).thenReturn(Optional.of(new BlackoutPeriod(D1, D1, "결산")));
 
@@ -191,7 +196,8 @@ class PolicyRulesServiceBlackoutTest {
 
     // 삭제 공지는 지운 기간 내용으로 보내고, 이미 없는 기간을 지우면(중복 클릭 등) 오류도 공지도 없어야 한다.
     @Test
-    void 삭제하면_지운_기간으로_삭제_공지를_보내고_없는_기간이면_아무것도_하지_않는다() {
+    @DisplayName("삭제하면 지운 기간으로 삭제 공지를 보내고 없는 기간이면 아무것도 하지 않는다")
+    void deleteSendsNoticeForRemovedPeriodAndIgnoresMissing() {
         // given: 5번은 "결산 주간" 12-28 ~ 12-31, 6번은 없음
         BlackoutPeriod period = new BlackoutPeriod(D1, D2, "결산 주간");
         when(blackouts.findById(5L)).thenReturn(Optional.of(period));

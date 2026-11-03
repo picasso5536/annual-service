@@ -16,8 +16,6 @@ import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -26,16 +24,16 @@ import org.junit.jupiter.api.Test;
  * <p>근거: docs/decisions/2026-10-30-encrypted-excel-export.md(엑셀 파일 자체에 비밀번호).
  */
 @DisplayName("엑셀 파일 암호화")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class ExcelEncryptionTest {
 
     private static final String PASSWORD = "Abc23defGHJk";
 
     // 기본 규칙: 걸어 둔 비밀번호로 풀면 원래 파일과 한 글자도 다르지 않아야 한다(엑셀 내용 테스트가 그대로 유효하다).
     @Test
-    void 맞는_비밀번호로_풀면_원래_엑셀이_그대로_나온다() throws Exception {
+    @DisplayName("맞는 비밀번호로 풀면 원래 엑셀이 그대로 나온다")
+    void correctPasswordDecryptsToOriginalWorkbook() throws Exception {
         // given: 시트 하나짜리 xlsx
-        byte[] xlsx = 엑셀("연차 내용");
+        byte[] xlsx = xlsxWithText("연차 내용");
 
         // when: 비밀번호를 걸었다가 같은 비밀번호로 푼다
         byte[] restored = ExcelEncryption.decrypt(ExcelEncryption.encrypt(xlsx, PASSWORD), PASSWORD);
@@ -49,9 +47,10 @@ class ExcelEncryptionTest {
 
     // 비밀번호 없이 열리면 암호화가 아니다. 감싼 파일은 xlsx(zip)가 아니라 그대로는 엑셀로 읽히지 않아야 한다.
     @Test
-    void 비밀번호를_건_파일은_그대로는_엑셀로_열리지_않는다() throws Exception {
+    @DisplayName("비밀번호를 건 파일은 그대로는 엑셀로 열리지 않는다")
+    void encryptedFileDoesNotOpenAsPlainExcel() throws Exception {
         // given: 비밀번호를 건 파일
-        byte[] encrypted = ExcelEncryption.encrypt(엑셀("비밀"), PASSWORD);
+        byte[] encrypted = ExcelEncryption.encrypt(xlsxWithText("비밀"), PASSWORD);
 
         // when & then: zip 이 아니라 OLE2 상자이고, xlsx 로 열면 실패한다
         assertThat(FileMagic.valueOf(encrypted)).isEqualTo(FileMagic.OLE2);
@@ -63,9 +62,10 @@ class ExcelEncryptionTest {
 
     // 틀린 비밀번호로 열리면 안 된다. 대소문자 한 글자만 달라도 막혀야 한다.
     @Test
-    void 틀린_비밀번호로는_풀리지_않는다() throws Exception {
+    @DisplayName("틀린 비밀번호로는 풀리지 않는다")
+    void wrongPasswordDoesNotDecrypt() throws Exception {
         // given: 비밀번호를 건 파일
-        byte[] encrypted = ExcelEncryption.encrypt(엑셀("비밀"), PASSWORD);
+        byte[] encrypted = ExcelEncryption.encrypt(xlsxWithText("비밀"), PASSWORD);
 
         // when & then: 대소문자 하나 다른 비밀번호·빈 비밀번호 모두 실패
         assertThatThrownBy(() -> ExcelEncryption.decrypt(encrypted, "abc23defGHJk"))
@@ -76,9 +76,10 @@ class ExcelEncryptionTest {
 
     // 엑셀 2010 이후의 기본 방식(Agile, AES-256, SHA-512)이어야 엑셀·LibreOffice 가 비밀번호를 묻고 연다. 약한 방식으로 바뀌지 않게 본다.
     @Test
-    void Agile_AES_256_SHA_512_방식으로_건다() throws Exception {
+    @DisplayName("Agile AES-256 SHA-512 방식으로 건다")
+    void encryptsWithAgileAes256Sha512() throws Exception {
         // given: 비밀번호를 건 파일
-        byte[] encrypted = ExcelEncryption.encrypt(엑셀("비밀"), PASSWORD);
+        byte[] encrypted = ExcelEncryption.encrypt(xlsxWithText("비밀"), PASSWORD);
 
         // when: 파일 안의 암호화 정보를 읽는다
         try (POIFSFileSystem fs = new POIFSFileSystem(new ByteArrayInputStream(encrypted))) {
@@ -94,9 +95,10 @@ class ExcelEncryptionTest {
 
     // 가져오기는 이 판단으로 "암호를 풀고 올려 주세요"를 띄운다. 평범한 xlsx·엉뚱한 파일을 암호 파일로 보면 안내가 틀린다.
     @Test
-    void 암호_파일만_암호_파일로_알아본다() throws Exception {
+    @DisplayName("암호 파일만 암호 파일로 알아본다")
+    void detectsOnlyEncryptedFilesAsEncrypted() throws Exception {
         // given: 암호 건 파일, 평범한 xlsx, 글자 파일, 빈 OLE2 상자(옛 .xls 처럼 EncryptedPackage 가 없음)
-        byte[] xlsx = 엑셀("평문");
+        byte[] xlsx = xlsxWithText("평문");
         byte[] encrypted = ExcelEncryption.encrypt(xlsx, PASSWORD);
         byte[] text = "이메일,이름".getBytes(StandardCharsets.UTF_8);
         byte[] plainOle2;
@@ -113,7 +115,7 @@ class ExcelEncryptionTest {
     }
 
     /** 첫 칸에 글자 하나를 쓴 xlsx */
-    static byte[] 엑셀(String text) throws IOException {
+    static byte[] xlsxWithText(String text) throws IOException {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             wb.createSheet("시트").createRow(0).createCell(0).setCellValue(text);
             wb.write(out);

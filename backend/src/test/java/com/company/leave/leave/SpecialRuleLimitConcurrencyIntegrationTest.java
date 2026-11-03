@@ -51,8 +51,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.context.ApplicationEventPublisher;
@@ -85,7 +83,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("경조사 연간 횟수와 동시 신청·승인(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class SpecialRuleLimitConcurrencyIntegrationTest {
 
     // 클래스 전체가 함께 쓰는 PostgreSQL 16 컨테이너
@@ -117,8 +114,8 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         DataSource ds = dataSource();
         TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
-        employeeId = 직원("emp@company.com", "홍길동", "EMPLOYEE");
-        hrId = 직원("hr@company.com", "김인사", "HR_ADMIN");
+        employeeId = insertEmployee("emp@company.com", "홍길동", "EMPLOYEE");
+        hrId = insertEmployee("hr@company.com", "김인사", "HR_ADMIN");
         typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
                 + "annual_deduction_mode) VALUES ('CONDOLENCE', '경조사 휴가', 0, false, 'NONE') RETURNING id", Long.class);
         long ruleId = jdbc.queryForObject("INSERT INTO special_leave_rules (name, days, leave_type_code, annual_limit) "
@@ -140,13 +137,13 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
 
     // 테스트마다 휴가 신청을 비워 생일 반차 0회에서 시작
     @BeforeEach
-    void 휴가_신청_비우기() {
+    void clearLeaveRequests() {
         jdbc.update("DELETE FROM leave_requests");
     }
 
     // 테스트가 끝나면 남은 스레드를 멈춘다
     @AfterEach
-    void 스레드_정리() {
+    void shutdownThreads() {
         pool.shutdownNow();
     }
 
@@ -155,21 +152,22 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
     // L5: 두 번째 신청이 첫 번째 커밋 전에 0회로 보고 통과했다. 이제 직원 잠금에서 기다렸다가 1회를 보고 거부된다.
     // 미리보기(GET)는 저장하지 않으므로 잠금을 잡지 않아 화면이 멈추지 않아야 한다.
     @Test
+    @DisplayName("먼저 들어온 신청이 끝날 때까지 다음 신청은 기다렸다가 횟수 초과로 거부되고 미리보기는 기다리지 않는다")
     @Timeout(30)
-    void 먼저_들어온_신청이_끝날_때까지_다음_신청은_기다렸다가_횟수_초과로_거부되고_미리보기는_기다리지_않는다()
+    void nextApplyWaitsThenFailsLimitWhilePreviewDoesNotWait()
             throws Exception {
         CountDownLatch applied = new CountDownLatch(1);
         CountDownLatch commit = new CountDownLatch(1);
         // given: 첫 번째 신청(DAY1 생일 반차)을 저장하고 커밋하기 전에 멈춘다(직원 잠금을 쥔 채로)
         Future<?> first = pool.submit(() -> tx.executeWithoutResult(s -> {
-            신청(DAY1);
+            apply(DAY1);
             applied.countDown();
             await(commit);
         }));
         assertThat(applied.await(10, TimeUnit.SECONDS)).isTrue();
 
         // when: 두 번째 신청(DAY2) — 잠금이 없으면 첫 번째가 아직 커밋 전이라 0회로 보고 바로 저장된다
-        Future<?> second = pool.submit(() -> 신청(DAY2));
+        Future<?> second = pool.submit(() -> apply(DAY2));
         // then: 두 번째는 1초 안에 끝나지 않음(잠금에서 기다리는 중)
         assertThatThrownBy(() -> second.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
         // then: 미리보기는 저장하지 않으므로 잠그지 않는다 — 5초 안에 답이 온다
@@ -181,27 +179,28 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         commit.countDown();
         first.get(10, TimeUnit.SECONDS);
         // then: 기다리던 두 번째는 연간 횟수 초과로 거부, 결재 대기는 한 건뿐
-        횟수_초과로_거부(second);
-        assertThat(신청_수("PENDING")).isEqualTo(1);
+        assertRejectedForLimit(second);
+        assertThat(countRequests("PENDING")).isEqualTo(1);
     }
 
     // L5: 같은 순간에 들어온 두 신청이 모두 저장되면 안 된다. 경합은 매번 다르게 나므로 20번 되풀이한다.
     @Test
+    @DisplayName("같은 직원의 생일 반차를 동시에 두 번 신청하면 하나만 저장된다")
     @Timeout(60)
-    void 같은_직원의_생일_반차를_동시에_두_번_신청하면_하나만_저장된다() throws Exception {
+    void concurrentBirthdayHalfDayAppliesSaveOnlyOne() throws Exception {
         for (int round = 0; round < 20; round++) {
             // given: 매 회 신청을 비우고 두 스레드가 출발선에서 함께 출발
-            휴가_신청_비우기();
+            clearLeaveRequests();
             CyclicBarrier start = new CyclicBarrier(2);
             // when: DAY1·DAY2 생일 반차를 동시에 신청
-            Future<Boolean> a = pool.submit(성공_여부(start, () -> 신청(DAY1)));
-            Future<Boolean> b = pool.submit(성공_여부(start, () -> 신청(DAY2)));
+            Future<Boolean> a = pool.submit(succeeded(start, () -> apply(DAY1)));
+            Future<Boolean> b = pool.submit(succeeded(start, () -> apply(DAY2)));
 
             int succeeded = (a.get(10, TimeUnit.SECONDS) ? 1 : 0) + (b.get(10, TimeUnit.SECONDS) ? 1 : 0);
 
             // then: 성공은 하나, 나머지는 횟수 초과, 결재 대기 한 건
             assertThat(succeeded).as("%d번째", round + 1).isEqualTo(1);
-            assertThat(신청_수("PENDING")).as("%d번째", round + 1).isEqualTo(1);
+            assertThat(countRequests("PENDING")).as("%d번째", round + 1).isEqualTo(1);
         }
     }
 
@@ -209,11 +208,12 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
 
     // L5 승인 쪽: 예전에 쌓인 결재 대기 두 건을 승인할 때도 잠금에서 기다렸다가 승인된 횟수를 다시 세어 거부해야 한다.
     @Test
+    @DisplayName("먼저 시작한 승인이 끝날 때까지 같은 직원의 다른 승인은 기다렸다가 횟수 초과로 거부된다")
     @Timeout(30)
-    void 먼저_시작한_승인이_끝날_때까지_같은_직원의_다른_승인은_기다렸다가_횟수_초과로_거부된다() throws Exception {
+    void secondApprovalWaitsThenFailsLimit() throws Exception {
         // given: 결재 대기 생일 반차 두 건, 인사관리자가 첫 건을 승인하고 커밋 전에 멈춤
-        long p1 = 결재_대기(DAY1);
-        long p2 = 결재_대기(DAY2);
+        long p1 = createPending(DAY1);
+        long p2 = createPending(DAY2);
         CountDownLatch approved = new CountDownLatch(1);
         CountDownLatch commit = new CountDownLatch(1);
         Future<?> first = pool.submit(() -> tx.executeWithoutResult(s -> {
@@ -232,43 +232,44 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         commit.countDown();
         first.get(10, TimeUnit.SECONDS);
         // then: 둘째 승인은 횟수 초과로 거부되고 결재 대기로 남음, 첫 건만 승인
-        횟수_초과로_거부(second);
-        assertThat(상태(p1)).isEqualTo("APPROVED");
-        assertThat(상태(p2)).isEqualTo("PENDING");
+        assertRejectedForLimit(second);
+        assertThat(statusOf(p1)).isEqualTo("APPROVED");
+        assertThat(statusOf(p2)).isEqualTo("PENDING");
     }
 
     // L5 승인 쪽 경합: 결재 대기 두 건을 동시에 승인하면 하나만 승인돼야 한다(20번 되풀이).
     @Test
+    @DisplayName("같은 직원의 결재 대기 두 건을 동시에 승인하면 하나만 승인된다")
     @Timeout(60)
-    void 같은_직원의_결재_대기_두_건을_동시에_승인하면_하나만_승인된다() throws Exception {
+    void concurrentApprovalOfTwoPendingApprovesOnlyOne() throws Exception {
         for (int round = 0; round < 20; round++) {
             // given: 매 회 결재 대기 두 건을 새로 넣음
-            휴가_신청_비우기();
-            long p1 = 결재_대기(DAY1);
-            long p2 = 결재_대기(DAY2);
+            clearLeaveRequests();
+            long p1 = createPending(DAY1);
+            long p2 = createPending(DAY2);
             CyclicBarrier start = new CyclicBarrier(2);
             // when: 두 건을 동시에 승인
-            Future<Boolean> a = pool.submit(성공_여부(start, () -> service.approve(p1, hrId)));
-            Future<Boolean> b = pool.submit(성공_여부(start, () -> service.approve(p2, hrId)));
+            Future<Boolean> a = pool.submit(succeeded(start, () -> service.approve(p1, hrId)));
+            Future<Boolean> b = pool.submit(succeeded(start, () -> service.approve(p2, hrId)));
 
             int succeeded = (a.get(10, TimeUnit.SECONDS) ? 1 : 0) + (b.get(10, TimeUnit.SECONDS) ? 1 : 0);
 
             // then: 승인 성공은 하나, 승인된 신청도 한 건
             assertThat(succeeded).as("%d번째", round + 1).isEqualTo(1);
-            assertThat(신청_수("APPROVED")).as("%d번째", round + 1).isEqualTo(1);
+            assertThat(countRequests("APPROVED")).as("%d번째", round + 1).isEqualTo(1);
         }
     }
 
     // --- helpers ---
 
     // 직원이 DAY 하루 오전 반차로 생일 반차를 신청한다
-    private static void 신청(LocalDate day) {
+    private static void apply(LocalDate day) {
         service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null,
                 birthday.getId(), HalfDayPart.AM));
     }
 
     /** 예전(잠금·승인 재확인 전)에 쌓였을 수 있는 결재 대기 생일 반차 */
-    private static long 결재_대기(LocalDate day) {
+    private static long createPending(LocalDate day) {
         return jdbc.queryForObject("INSERT INTO leave_requests (employee_id, leave_type_id, start_date, end_date, days, "
                         + "applied_year, status, special_rule_id, special_rule_name, special_rule_days, half_day_part) "
                         + "VALUES (?, ?, ?, ?, 0.5, ?, 'PENDING', ?, '생일 반차', 0.5, 'AM') RETURNING id", Long.class,
@@ -276,7 +277,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
     }
 
     /** 출발선에서 같이 시작해 성공하면 true, 횟수 초과로 거부되면 false */
-    private static Callable<Boolean> 성공_여부(CyclicBarrier start, Runnable action) {
+    private static Callable<Boolean> succeeded(CyclicBarrier start, Runnable action) {
         return () -> {
             start.await(10, TimeUnit.SECONDS);
             try {
@@ -289,7 +290,7 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
         };
     }
 
-    private static void 횟수_초과로_거부(Future<?> future) {
+    private static void assertRejectedForLimit(Future<?> future) {
         assertThatThrownBy(() -> future.get(10, TimeUnit.SECONDS))
                 .hasCauseInstanceOf(BusinessException.class)
                 .cause().satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
@@ -297,18 +298,18 @@ class SpecialRuleLimitConcurrencyIntegrationTest {
     }
 
     // 그 상태인 신청 수
-    private static int 신청_수(String status) {
+    private static int countRequests(String status) {
         return jdbc.queryForObject("SELECT count(*) FROM leave_requests WHERE status = ?", Integer.class, status);
     }
 
     // 신청 하나의 상태
-    private static String 상태(long id) {
+    private static String statusOf(long id) {
         return jdbc.queryForObject("SELECT status FROM leave_requests WHERE id = ?", String.class, id);
     }
 
     // 2020-01-01 입사 직원 추가. 사원이 아니면 최상위 부서(없으면 만든다)에 권한 줄을 둔다(V20)
     // 이메일·이름은 암호문, email_hash 는 지문으로 넣는다(V34)
-    private static long 직원(String email, String name, String role) {
+    private static long insertEmployee(String email, String name, String role) {
         Map<String, String> sealed = TestCrypto.employee(email, name);
         long id = jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
                 + "VALUES (?, ?, 'h', ?, ?) RETURNING id", Long.class,

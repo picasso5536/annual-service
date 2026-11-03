@@ -28,8 +28,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -63,7 +61,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AuthService 로그인")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AuthServiceLoginTest {
 
     // 공통 준비: 로그인할 직원의 이메일·접속 IP·비밀번호·직원 ID
@@ -112,9 +109,10 @@ class AuthServiceLoginTest {
 
     // 커스텀 JSON 로그인이라 Spring Security 6 이상은 인증 정보를 세션에 자동 저장하지 않는다. 직접 저장하지 않으면 다음 요청이 로그인 안 된 상태가 된다.
     @Test
-    void 성공하면_사용자_정보를_반환하고_인증_정보를_세션_저장소에_명시적으로_저장한다() {
+    @DisplayName("성공하면 사용자 정보를 반환하고 인증 정보를 세션 저장소에 명시적으로 저장한다")
+    void successReturnsUserAndSavesAuthToSessionRepository() {
         // given: 인증에 성공하는 재직 직원
-        Authentication authenticated = 인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
+        Authentication authenticated = givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
 
         // when: 로그인한다
         MeResponse me = authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
@@ -135,9 +133,10 @@ class AuthServiceLoginTest {
 
     // 비밀번호 비교는 직접 하지 않고 Spring Security(BCrypt·계정 상태 검사)에 맡겨야 한다. 입력값이 그대로 전달되는지 본다.
     @Test
-    void 인증은_이메일과_비밀번호를_담은_미인증_토큰으로_AuthenticationManager에_위임한다() {
+    @DisplayName("인증은 이메일과 비밀번호를 담은 미인증 토큰으로 AuthenticationManager에 위임한다")
+    void delegatesToAuthenticationManagerWithUnauthenticatedToken() {
         // given: 인증에 성공하는 재직 직원
-        인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
 
         // when: 로그인한다
         authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
@@ -152,9 +151,10 @@ class AuthServiceLoginTest {
 
     // 퇴사·비밀번호 재설정 때 그 사람의 세션을 모두 찾아 지우는 기준이 이 인덱스다. 이메일은 바뀔 수 있어 직원 ID 로 둔다.
     @Test
-    void 세션의_사용자별_조회_인덱스를_이메일이_아닌_직원_ID로_기록한다() {
+    @DisplayName("세션의 사용자별 조회 인덱스를 이메일이 아닌 직원 ID로 기록한다")
+    void recordsSessionPrincipalIndexAsEmployeeIdNotEmail() {
         // given: 인증에 성공하는 재직 직원
-        인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
 
         // when: 로그인한다
         authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
@@ -168,9 +168,10 @@ class AuthServiceLoginTest {
 
     // 공격자가 미리 심어 둔 세션 ID 로 피해자가 로그인하면 공격자가 그 로그인을 이어 쓸 수 있다(세션 고정 공격).
     @Test
-    void 세션_고정_방지를_위해_로그인_전_세션이_있으면_세션_ID를_재발급한다() {
+    @DisplayName("세션 고정 방지를 위해 로그인 전 세션이 있으면 세션 ID를 재발급한다")
+    void changesSessionIdWhenPreLoginSessionExists() {
         // given: 로그인 전부터 있던 세션
-        인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
         MockHttpSession preLoginSession = new MockHttpSession();
         request.setSession(preLoginSession);
         String before = preLoginSession.getId();
@@ -184,9 +185,10 @@ class AuthServiceLoginTest {
 
     // 로그인 전에 받은 CSRF 토큰을 계속 쓰게 두면 로그인 전에 알려진 토큰으로 요청을 위조할 수 있다.
     @Test
-    void 로그인하면_기존_CSRF_토큰을_폐기한다() {
+    @DisplayName("로그인하면 기존 CSRF 토큰을 폐기한다")
+    void loginDiscardsExistingCsrfToken() {
         // given: 로그인 전 CSRF 쿠키가 있다
-        인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
         request.setCookies(new Cookie("XSRF-TOKEN", "old-token"));
 
         // when: 로그인한다
@@ -200,9 +202,10 @@ class AuthServiceLoginTest {
 
     // 화면의 자동 로그아웃 타이머는 서버 세션 만료(SESSION_TIMEOUT, 기본 10분)와 같은 값을 써야 한다(developer-guide 2장).
     @Test
-    void 로그인_응답에_화면이_쓸_자동_로그아웃_시간을_담는다() {
+    @DisplayName("로그인 응답에 화면이 쓸 자동 로그아웃 시간을 담는다")
+    void loginResponseIncludesIdleTimeout() {
         // given: 인증에 성공하는 재직 직원(자동 로그아웃 시간은 기본 10분)
-        인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
 
         // when: 로그인한다
         MeResponse me = authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
@@ -215,29 +218,31 @@ class AuthServiceLoginTest {
 
     // 세션 ID 만 바꾸면 앞사람 세션의 속성이 새 로그인에 그대로 넘어온다. 공용 PC 에서 다른 사람 정보가 섞이지 않게 통째로 버린다.
     @Test
-    void 같은_브라우저에_앞사람_세션이_남아_있으면_버리고_새로_만든다() {
+    @DisplayName("같은 브라우저에 앞사람 세션이 남아 있으면 버리고 새로 만든다")
+    void replacesPreviousUsersSessionInSameBrowser() {
         // given: 공용 PC: 앞사람이 쓰던 세션이 남아 있다
-        인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
-        MockHttpSession 앞사람 = new MockHttpSession();
-        앞사람.setAttribute("앞사람_속성", "x");
-        request.setSession(앞사람);
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
+        MockHttpSession previousSession = new MockHttpSession();
+        previousSession.setAttribute("앞사람_속성", "x");
+        request.setSession(previousSession);
 
         // when: 다른 사람이 로그인한다
         authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
 
         // then: 앞사람 세션은 무효가 되고, 새 세션에는 앞사람 속성이 없다
-        assertThat(앞사람.isInvalid()).isTrue();
-        assertThat(request.getSession(false)).isNotSameAs(앞사람);
+        assertThat(previousSession.isInvalid()).isTrue();
+        assertThat(request.getSession(false)).isNotSameAs(previousSession);
         assertThat(request.getSession(false).getAttribute("앞사람_속성")).isNull();
     }
 
     // 틀린 로그인은 세션을 만들지 않고, 시도 횟수에 남고, 누구 계정에 대한 시도인지 이벤트 로그에 남아야 한다(직원에게 연결하지는 않음).
     @Test
-    void 비밀번호가_틀리면_인증_실패로_처리하고_실패_횟수를_기록하며_세션을_만들지_않는다() {
+    @DisplayName("비밀번호가 틀리면 인증 실패로 처리하고 실패 횟수를 기록하며 세션을 만들지 않는다")
+    void wrongPasswordFailsRecordsAttemptAndCreatesNoSession() {
         // given: 비밀번호가 틀려 인증이 실패하는 재직 직원 계정
         when(authenticationManager.authenticate(any()))
                 .thenThrow(new BadCredentialsException("bad"));
-        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(직원(EmployeeStatus.ACTIVE)));
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.ACTIVE)));
 
         // when & then: INVALID_CREDENTIALS 로 거부된다
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong!"), request, response))
@@ -256,7 +261,8 @@ class AuthServiceLoginTest {
 
     // 사용자가 몇 번 남았는지 알아야 막히기 전에 멈출 수 있다(2026-10-22 사용자 요청: "(1 / 5)" 표시).
     @Test
-    void 틀린_로그인_안내에_이_PC의_실패_횟수를_붙인다() {
+    @DisplayName("틀린 로그인 안내에 이 PC의 실패 횟수를 붙인다")
+    void failureMessageShowsThisIpFailureCount() {
         // given: 이 PC 에서 이번까지 2번 틀렸다
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
         when(loginAttemptService.failures(IP)).thenReturn(2);
@@ -268,7 +274,8 @@ class AuthServiceLoginTest {
 
     // 다섯 번째로 틀린 순간 막히므로, 차단 중 안내와 같은 문장에 막히는 시간(15분)을 알려야 다음 시도에 놀라지 않는다(2026-10-22 사용자 요청).
     @Test
-    void 다섯_번째로_틀리면_15분_동안_막힌다고_함께_알린다() {
+    @DisplayName("다섯 번째로 틀리면 15분 동안 막힌다고 함께 알린다")
+    void fifthFailureAlsoAnnounces15MinuteBlock() {
         // given: 이번이 5번째 실패다
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
         when(loginAttemptService.failures(IP)).thenReturn(5);
@@ -280,10 +287,11 @@ class AuthServiceLoginTest {
 
     // 퇴사 계정은 Spring 이 비밀번호 비교 없이 바로 끝내 응답이 눈에 띄게 빠르다. 그 시간 차이로 "있었던 계정"을 가려내지 못하게 한다.
     @Test
-    void 퇴사자_계정도_비밀번호_비교를_한_번_거쳐_다른_실패와_응답_시간이_같다() {
+    @DisplayName("퇴사자 계정도 비밀번호 비교를 한 번 거쳐 다른 실패와 응답 시간이 같다")
+    void resignedAccountStillComparesPasswordForEqualTiming() {
         // given: Spring 은 비활성 계정을 비밀번호 비교 전에 DisabledException 으로 끝낸다
         when(authenticationManager.authenticate(any())).thenThrow(new DisabledException("disabled"));
-        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(직원(EmployeeStatus.RESIGNED)));
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.RESIGNED)));
 
         // when & then: 일반 실패와 같은 INVALID_CREDENTIALS 로 거부된다(퇴사 여부를 알리지 않음)
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong!"), request, response))
@@ -296,10 +304,11 @@ class AuthServiceLoginTest {
 
     // 이미 BCrypt 비교를 거친 실패에서 한 번 더 비교하면 틀린 로그인만 두 배로 느려지고 서버 부하만 는다.
     @Test
-    void 비밀번호가_틀린_실패는_이미_비교를_거쳤으므로_다시_비교하지_않는다() {
+    @DisplayName("비밀번호가 틀린 실패는 이미 비교를 거쳤으므로 다시 비교하지 않는다")
+    void wrongPasswordFailureIsNotComparedAgain() {
         // given: 비밀번호가 틀려 실패하는 재직 직원 계정
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
-        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(직원(EmployeeStatus.ACTIVE)));
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.ACTIVE)));
 
         // when & then: 로그인이 거부된다
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong!"), request, response))
@@ -311,7 +320,8 @@ class AuthServiceLoginTest {
 
     // 아이디 칸에 비밀번호를 잘못 넣는 실수가 흔해, 없는 아이디를 그대로 남기면 평문 비밀번호가 이벤트 로그에 남는다.
     @Test
-    void 없는_아이디로_실패하면_이벤트_로그에_앞_두_글자만_남긴다() {
+    @DisplayName("없는 아이디로 실패하면 이벤트 로그에 앞 두 글자만 남긴다")
+    void unknownIdIsLoggedWithFirstTwoCharsOnly() {
         // given: 인증이 실패하고, 입력한 아이디의 계정은 없다
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
 
@@ -328,7 +338,8 @@ class AuthServiceLoginTest {
 
     // 예전에는 @ 뒤를 그대로 붙여 비밀번호 뒷부분이 남거나("Sp***@2026!") "x@ 관리자가 승인함" 같은 글로 기록을 꾸밀 수 있었다(SEC-L8).
     @Test
-    void 없는_아이디에_골뱅이가_있으면_뒤쪽도_가린다() {
+    @DisplayName("없는 아이디에 골뱅이가 있으면 뒤쪽도 가린다")
+    void unknownIdWithAtSignMasksDomainToo() {
         // when & then: 직원 도메인이 아닌 @ 뒤, 꾸민 글, @ 가 두 개인 값 모두 "***"로 가린다
         assertThat(authService.loginIdForLog("nobody@gmail.com").actor()).isEqualTo("no***@***");
         assertThat(authService.loginIdForLog("x@ 관리자가 승인함").actor()).isEqualTo("x***@***");
@@ -337,7 +348,8 @@ class AuthServiceLoginTest {
 
     // 직원 도메인까지 가리면 오타로 실패한 직원 시도인지 알아볼 수 없다. 실제로 직원 이메일에 쓰는 도메인만 남긴다.
     @Test
-    void 직원_이메일에_쓰는_회사_도메인이면_뒤쪽은_그대로_둔다() {
+    @DisplayName("직원 이메일에 쓰는 회사 도메인이면 뒤쪽은 그대로 둔다")
+    void keepsDomainWhenItIsCompanyEmailDomain() {
         // given: company.com 으로 끝나는 직원 이메일이 DB 에 있다
         when(employeeRepository.existsByEmailEndingWithIgnoreCase("@company.com")).thenReturn(true);
 
@@ -349,7 +361,8 @@ class AuthServiceLoginTest {
 
     // 도메인 모양이 아닌 값(비밀번호 등)은 DB 에 묻지도 않고 가려, 쓸데없는 조회와 노출을 함께 막는다.
     @Test
-    void 비밀번호처럼_생긴_값은_골뱅이_앞뒤를_모두_가리고_도메인_조회도_하지_않는다() {
+    @DisplayName("비밀번호처럼 생긴 값은 골뱅이 앞뒤를 모두 가리고 도메인 조회도 하지 않는다")
+    void passwordLikeValueMasksBothSidesWithoutDomainLookup() {
         // given: 인증이 실패한다
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
 
@@ -366,7 +379,8 @@ class AuthServiceLoginTest {
 
     // 도메인 정규식의 반복 그룹은 입력이 아주 길면 스택을 깊게 쓴다(SonarQube 2026-10-29). 100자 넘는 값은 정규식 전에 길이로 거른다.
     @Test
-    void 아주_긴_도메인은_정규식_전에_길이로_걸러_예외_없이_가린다() {
+    @DisplayName("아주 긴 도메인은 정규식 전에 길이로 걸러 예외 없이 가린다")
+    void veryLongDomainIsMaskedByLengthCheckBeforeRegex() {
         // given: 점과 글자를 2만 번 이어 붙인 4만 자 넘는 도메인(모양은 도메인 규칙에 맞는다)
         String longDomain = "a" + ".a".repeat(20_000);
 
@@ -381,7 +395,8 @@ class AuthServiceLoginTest {
 
     // 로그인 아이디는 형식 검사가 없어 줄바꿈·방향 바꾸기 문자 등이 들어올 수 있다. 이벤트 로그 한 줄을 여러 줄처럼 꾸미지 못하게 지운다.
     @Test
-    void 제어_문자는_기록에서_지운다() {
+    @DisplayName("제어 문자는 기록에서 지운다")
+    void stripsControlCharsFromLog() {
         // given: company.com 은 직원이 쓰는 도메인이다
         when(employeeRepository.existsByEmailEndingWithIgnoreCase("@company.com")).thenReturn(true);
 
@@ -393,11 +408,12 @@ class AuthServiceLoginTest {
 
     // 있는 계정은 누구 계정에 대한 시도인지 알아보도록 "이름 (아이디)"로 남긴다. 다만 이름에 섞인 줄바꿈으로 기록을 꾸미지 못하게 한다.
     @Test
-    void 있는_계정은_이름과_아이디를_그대로_남기되_이름의_줄바꿈은_지운다() {
+    @DisplayName("있는 계정은 이름과 아이디를 그대로 남기되 이름의 줄바꿈은 지운다")
+    void existingAccountLogsNameAndIdWithoutNewlines() {
         // given: 이름에 줄바꿈이 섞인 재직 직원
-        Employee 직원 = 직원(EmployeeStatus.ACTIVE);
-        org.springframework.test.util.ReflectionTestUtils.setField(직원, "name", "테스트\n사원");
-        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(직원));
+        Employee targetEmployee = employee(EmployeeStatus.ACTIVE);
+        org.springframework.test.util.ReflectionTestUtils.setField(targetEmployee, "name", "테스트\n사원");
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(targetEmployee));
 
         // when: 그 이메일의 기록용 이름을 만든다
         AuthService.LoginLog log = authService.loginIdForLog(EMAIL);
@@ -411,11 +427,12 @@ class AuthServiceLoginTest {
     // 막힌 시도는 누가 입력했는지 모르므로 그 직원이 한 일로 연결하면 안 된다(처리자 직원 ID 없음).
     // 다만 사용자 칸이 암호문이라 이름으로 찾을 수 있게 시도한 계정을 대상 ID 로 남긴다(2026-10-30).
     @Test
-    void 막힌_IP에서_있는_계정으로_시도하면_사용자_칸에_이름과_아이디를_남기고_그_직원에_연결하지_않는다() {
+    @DisplayName("막힌 IP에서 있는 계정으로 시도하면 사용자 칸에 이름과 아이디를 남기고 그 직원에 연결하지 않는다")
+    void blockedIpAttemptLogsNameAndIdWithoutLinkingEmployee() {
         // given: 이 IP 는 막혀 있고 이번이 차단 기간의 첫 요청이다. 입력한 이메일의 계정은 있다
         when(loginAttemptService.tryAcquire(IP, EMAIL)).thenReturn(Optional.of(
                 new LoginAttemptService.Block(java.time.Duration.ofMinutes(3), true)));
-        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(직원(EmployeeStatus.ACTIVE)));
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.ACTIVE)));
 
         // when & then: 로그인이 거부된다
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, PASSWORD), request, response))
@@ -428,7 +445,8 @@ class AuthServiceLoginTest {
 
     // 막힌 뒤에도 요청마다 DB 를 쓰면 동시 요청만으로 연결 풀이 바닥났다(SEC-M1). 두 번째부터는 DB 를 전혀 건드리지 않아야 한다.
     @Test
-    void 막힌_동안_두_번째부터는_DB를_쓰지_않고_감사_기록도_남기지_않는다() {
+    @DisplayName("막힌 동안 두 번째부터는 DB를 쓰지 않고 감사 기록도 남기지 않는다")
+    void whileBlockedLaterAttemptsSkipDbAndAudit() {
         // given: 이 IP 는 막혀 있고, 이번 차단 기간에 이미 한 번 기록했다
         when(loginAttemptService.tryAcquire(IP, EMAIL)).thenReturn(Optional.of(
                 new LoginAttemptService.Block(java.time.Duration.ofMinutes(3), false)));
@@ -444,9 +462,10 @@ class AuthServiceLoginTest {
 
     // 비교 뒤에 세면 동시에 보낸 요청이 모두 한도를 통과했다(SEC-L6). 순서가 "세기 → 인증 → 성공이면 되돌리기"인지 본다.
     @Test
-    void 시도는_비밀번호_비교_전에_먼저_세고_성공하면_되돌린다() {
+    @DisplayName("시도는 비밀번호 비교 전에 먼저 세고 성공하면 되돌린다")
+    void countsAttemptBeforePasswordCheckAndRevertsOnSuccess() {
         // given: 인증에 성공하는 재직 직원
-        인증에_성공하는_직원(직원(EmployeeStatus.ACTIVE));
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
 
         // when: 로그인한다
         authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
@@ -460,7 +479,8 @@ class AuthServiceLoginTest {
 
     // 막힌 동안 맞는 비밀번호를 넣어도 로그인되면 차단이 의미가 없다. 남은 시간은 분 단위로 올림해 안내한다(14분 5초 → 15분).
     @Test
-    void 접속_IP가_막혀_있으면_인증을_시도하지_않고_남은_시간을_알려준다() {
+    @DisplayName("접속 IP가 막혀 있으면 인증을 시도하지 않고 남은 시간을 알려준다")
+    void blockedIpSkipsAuthenticationAndShowsRemainingTime() {
         // given: 이 IP 는 14분 5초 남은 차단 상태다
         when(loginAttemptService.tryAcquire(IP, EMAIL)).thenReturn(Optional.of(
                 new LoginAttemptService.Block(java.time.Duration.ofSeconds(14 * 60 + 5), true)));
@@ -480,9 +500,10 @@ class AuthServiceLoginTest {
 
     // 인증 뒤 DB 에서 다시 읽은 상태가 퇴사면 막는다. 이 경우 실패 횟수를 되돌리지 않아 성공으로 치지 않는다.
     @Test
-    void 재직_중이_아닌_계정은_비활성_계정_오류를_내고_세션을_만들지_않는다() {
+    @DisplayName("재직 중이 아닌 계정은 비활성 계정 오류를 내고 세션을 만들지 않는다")
+    void inactiveAccountFailsWithDisabledErrorAndNoSession() {
         // given: 인증은 통과했지만 DB 의 직원 상태가 퇴사다
-        인증에_성공하는_직원(직원(EmployeeStatus.RESIGNED));
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.RESIGNED));
 
         // when & then: ACCOUNT_INACTIVE 로 거부된다
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, PASSWORD), request, response))
@@ -498,7 +519,7 @@ class AuthServiceLoginTest {
     // --- 테스트 데이터 ---
 
     // 주어진 재직 상태의 일반 직원(ID 42, 이름 "테스트사원")을 만든다
-    private Employee 직원(EmployeeStatus status) {
+    private Employee employee(EmployeeStatus status) {
         Employee employee = Employee.builder()
                 .email(EMAIL)
                 .passwordHash("$2a$10$hash")
@@ -511,7 +532,7 @@ class AuthServiceLoginTest {
     }
 
     /** 인증 성공 + 이메일로 직원 조회 성공 상황. */
-    private Authentication 인증에_성공하는_직원(Employee employee) {
+    private Authentication givenAuthenticationSucceedsFor(Employee employee) {
         UserPrincipal principal = UserPrincipal.from(employee);
         Authentication authenticated = UsernamePasswordAuthenticationToken.authenticated(
                 principal, null, principal.getAuthorities());

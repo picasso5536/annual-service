@@ -12,8 +12,6 @@ import com.company.leave.security.UserPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -33,7 +31,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 사원에게 계속 막혀 있는지는 {@link TeamControllerAccessTest} 가 본다. DB는 기동하지 않는다.
  */
 @DisplayName("팀 API 권한: 같은 부서 동료 현황")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class TeamColleaguesAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -64,8 +61,9 @@ class TeamColleaguesAccessTest {
 
     // 사원도 팀 메뉴에서 동료 현황을 봐야 한다. 클래스의 팀장 이상 제한에 걸려 403 이 나면 메뉴가 빈 화면이 된다.
     @ParameterizedTest
+    @DisplayName("모든 역할이 본인 기준으로 동료 현황을 본다")
     @EnumSource(Role.class)
-    void 모든_역할이_본인_기준으로_동료_현황을_본다(Role role) throws Exception {
+    void everyRoleSeesColleaguesRelativeToSelf(Role role) throws Exception {
         // given: 이 역할로 로그인
         authenticate(role, 13L);
 

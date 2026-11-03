@@ -17,8 +17,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -43,7 +41,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("이벤트 로그")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AuditServiceTest {
 
     @Mock private AuditLogRepository repository;
@@ -65,12 +62,12 @@ class AuditServiceTest {
     // SEC-M4: 조회 조건을 1000자 넘게 붙인 직원 엑셀 내려받기가 기록 없이 됐다. 표시를 붙인 결과도 한도 안이어야 한다.
     @Test
     @DisplayName("상세가 1000자를 넘으면 잘림 표시를 붙여 1000자 이하로 남긴다")
-    void 긴_상세는_잘림_표시를_붙여_남긴다() {
+    void truncatesLongDetailWithMarker() {
         // when: 1100자 넘는 상세로 기록
         service.record("export", "employees", null, "/api/employees/export?pad=" + "A".repeat(1100), true);
 
         // then: 1000자 이하, 앞부분은 그대로, 끝에 잘림 표시
-        String detail = 저장된_로그().getDetail();
+        String detail = savedLog().getDetail();
         assertThat(detail).hasSizeLessThanOrEqualTo(AuditLog.DETAIL_LENGTH)
                 .startsWith("/api/employees/export?pad=AAA")
                 .endsWith(AuditService.TRUNCATED_MARK);
@@ -79,12 +76,12 @@ class AuditServiceTest {
     // SEC-M4: 상세만 자르면 0 을 70개 붙인 번호처럼 다른 칸에서 INSERT 가 여전히 실패한다.
     @Test
     @DisplayName("사용자·동작·대상·번호도 칸 길이에 맞춰 자른다")
-    void 다른_칸도_칸_길이에_맞춰_자른다() {
+    void truncatesOtherColumnsToLength() {
         // when: 사용자 150자, 동작·대상 70자, 번호 71자로 기록
         service.record(null, "가".repeat(150), "a".repeat(70), "b".repeat(70), "0".repeat(70) + "2", "상세", false);
 
         // then: 각 칸은 한도 길이로 잘리고, 짧은 상세는 그대로
-        AuditLog log = 저장된_로그();
+        AuditLog log = savedLog();
         assertThat(log.getActorName()).isEqualTo("가".repeat(AuditLog.ACTOR_NAME_LENGTH));
         assertThat(log.getAction()).hasSize(AuditLog.ACTION_LENGTH);
         assertThat(log.getEntityType()).hasSize(AuditLog.ENTITY_TYPE_LENGTH);
@@ -95,18 +92,18 @@ class AuditServiceTest {
     // SEC-M4: 조회 조건에 %00 을 넣으면 INSERT 가 실패해 기록 없이 내려받을 수 있었다.
     @Test
     @DisplayName("PostgreSQL 이 받지 않는 NUL 문자는 지운다")
-    void NUL_문자는_지운다() {
+    void removesNulCharacters() {
         // when: 상세에 NUL 이 든 기록
         service.record("export", "employees", null, "/api/employees/export?pad=a\0b", true);
 
         // then: NUL 만 빠지고 나머지는 그대로
-        assertThat(저장된_로그().getDetail()).isEqualTo("/api/employees/export?pad=ab");
+        assertThat(savedLog().getDetail()).isEqualTo("/api/employees/export?pad=ab");
     }
 
     // 이모지는 Java 문자 두 개라 가운데서 자르면 깨진 문자가 남아 화면·DB 에서 문제가 된다.
     @Test
     @DisplayName("자르는 자리가 이모지 가운데면 그 앞에서 자른다")
-    void 이모지를_반으로_자르지_않는다() {
+    void doesNotSplitEmoji() {
         // when & then: 7자로 자를 때 이모지가 걸리면 이모지 앞에서 잘리고, 짧은 값·null 은 그대로
         String cut = AuditService.fit("a".repeat(5) + "😀" + "b".repeat(10), 7, "…");
 
@@ -117,15 +114,16 @@ class AuditServiceTest {
 
     // 이벤트 로그의 핵심은 "누가"다. 자동 기록(AuditAspect)은 처리자를 넘기지 않으므로 로그인 정보에서 꺼내야 한다.
     @Test
-    void 로그인한_사용자를_처리자로_남긴다() {
+    @DisplayName("로그인한 사용자를 처리자로 남긴다")
+    void recordsLoggedInUserAsActor() {
         // given: 7번 "김인사"로 로그인
-        로그인(7L, "김인사");
+        login(7L, "김인사");
 
         // when: 12번 휴가 승인 기록
         service.record("approve", "leave-requests", "12", "/api/leave-requests/12/approve", true);
 
         // then: 처리자 7번 김인사와 넘긴 값이 그대로 저장
-        AuditLog log = 저장된_로그();
+        AuditLog log = savedLog();
         assertThat(log.getActorId()).isEqualTo(7L);
         assertThat(log.getActorName()).isEqualTo("김인사");
         assertThat(log.getAction()).isEqualTo("approve");
@@ -137,12 +135,13 @@ class AuditServiceTest {
 
     // 로그인 정보가 없을 때 예외가 나면 배치 작업·로그인 전 요청의 기록이 통째로 빠진다.
     @Test
-    void 로그인_전이나_배치에서는_SYSTEM_으로_남긴다() {
+    @DisplayName("로그인 전이나 배치에서는 SYSTEM으로 남긴다")
+    void recordsSystemBeforeLoginOrInBatch() {
         // when: 로그인 정보 없이 기록
         service.record("POST", "leave", null, "배치", false);
 
         // then: 처리자 번호 없음, 이름 SYSTEM, 실패 그대로
-        AuditLog log = 저장된_로그();
+        AuditLog log = savedLog();
         assertThat(log.getActorId()).isNull();
         assertThat(log.getActorName()).isEqualTo("SYSTEM");
         assertThat(log.isSuccess()).isFalse();
@@ -150,15 +149,16 @@ class AuditServiceTest {
 
     // 로그인 실패·복원처럼 "로그인 정보의 사람"과 "기록할 사람"이 다른 경우가 있다. 넘긴 처리자가 우선이어야 한다.
     @Test
-    void 처리자를_직접_주면_로그인_사용자와_상관없이_그대로_남긴다() {
+    @DisplayName("처리자를 직접 주면 로그인 사용자와 상관없이 그대로 남긴다")
+    void recordsGivenActorRegardlessOfLoggedInUser() {
         // given: 7번 김인사로 로그인된 상태
-        로그인(7L, "김인사");
+        login(7L, "김인사");
 
         // when: 3번 홍길동의 로그인 실패를 직접 처리자로 넘겨 기록
         service.record(3L, "홍길동", "LOGIN", "auth", "3", "로그인 실패", false);
 
         // then: 처리자는 3번 홍길동
-        AuditLog log = 저장된_로그();
+        AuditLog log = savedLog();
         assertThat(log.getActorId()).isEqualTo(3L);
         assertThat(log.getActorName()).isEqualTo("홍길동");
         assertThat(log.getAction()).isEqualTo("LOGIN");
@@ -167,8 +167,9 @@ class AuditServiceTest {
 
     // 같은 시각 기록이 여럿이면 정렬이 흔들려 페이지를 넘길 때 기록이 빠지거나 겹친다. 화면이 보낸 정렬(actorName)은 쓰지 않는다.
     @Test
+    @DisplayName("검색은 최신순이고 같은 시각이면 id 역순이며 한글 표시 이름을 붙인다")
     @SuppressWarnings("unchecked")
-    void 검색은_최신순이고_같은_시각이면_id_역순이며_한글_표시_이름을_붙인다() {
+    void searchSortsNewestThenIdDescAndAddsKoreanLabels() {
         // given: 강제 취소 기록 하나가 검색됨
         AuditLog log = new AuditLog(7L, "김인사", "force_cancel", "leave-requests", "12", "사유: 일정 변경", true);
         ReflectionTestUtils.setField(log, "id", 99L);
@@ -193,8 +194,9 @@ class AuditServiceTest {
 
     // 한 쪽만 뒤집으면 "오래된 순" 1쪽이 사실은 최근 30개를 뒤집은 것이 된다. DB 정렬 자체를 바꿔야 한다.
     @Test
+    @DisplayName("오래된 순을 고르면 전체 기록을 시간 오름차순으로 정렬한 뒤 페이지를 나눈다")
     @SuppressWarnings("unchecked")
-    void 오래된_순을_고르면_전체_기록을_시간_오름차순으로_정렬한_뒤_페이지를_나눈다() {
+    void oldestFirstSortsAllAscendingBeforePaging() {
         // given: 빈 검색 결과
         when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
 
@@ -212,7 +214,7 @@ class AuditServiceTest {
     // --- helpers ---
 
     /** 주어진 번호·이름의 인사관리자로 로그인한 상태를 만든다. */
-    private static void 로그인(Long id, String name) {
+    private static void login(Long id, String name) {
         Employee e = Employee.builder().email("hr@company.com").passwordHash("h").name(name)
                 .role(Role.HR_ADMIN).build();
         ReflectionTestUtils.setField(e, "id", id);
@@ -222,7 +224,7 @@ class AuditServiceTest {
     }
 
     /** 저장소에 한 번 저장된 기록을 꺼낸다. */
-    private AuditLog 저장된_로그() {
+    private AuditLog savedLog() {
         ArgumentCaptor<AuditLog> saved = ArgumentCaptor.forClass(AuditLog.class);
         verify(repository).save(saved.capture());
         return saved.getValue();

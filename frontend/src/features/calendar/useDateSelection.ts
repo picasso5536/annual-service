@@ -18,8 +18,13 @@ export function isWeekend(date: string): boolean {
   return dow === 0 || dow === 6;
 }
 
+/** 요일 번호: 0 = 일요일 … 6 = 토요일 */
+export function weekdayIndex(date: string): number {
+  return toUtc(date).getUTCDay();
+}
+
 export function weekdayLabel(date: string): string {
-  return WEEKDAYS[toUtc(date).getUTCDay()];
+  return WEEKDAYS[weekdayIndex(date)];
 }
 
 /** "2026-10-05 (월)" */

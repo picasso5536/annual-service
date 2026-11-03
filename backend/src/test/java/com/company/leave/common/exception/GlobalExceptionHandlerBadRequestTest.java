@@ -13,8 +13,6 @@ import java.util.Map;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -36,7 +34,6 @@ import org.springframework.web.multipart.MultipartException;
  * (docs/decisions/2026-11-03-zap-active-scan.md).
  */
 @DisplayName("요청 형식 오류 응답")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class GlobalExceptionHandlerBadRequestTest {
 
     private static final String BAD_REQUEST_MESSAGE = "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.";
@@ -119,7 +116,8 @@ class GlobalExceptionHandlerBadRequestTest {
 
     // 원문("no multipart boundary…")은 사용자에게 뜻이 없고 내부 구현이 드러난다. 일반 입력 오류 문구로 바꾼다.
     @Test
-    void 깨진_파일_업로드_요청은_400이고_원문을_보이지_않는다() throws Exception {
+    @DisplayName("깨진 파일 업로드 요청은 400이고 원문을 보이지 않는다")
+    void brokenMultipartGets400WithoutRawMessage() throws Exception {
         // when & then: 400, INVALID_INPUT, 일반 안내 문구
         mvc.perform(post("/broken-multipart"))
                 .andExpect(status().isBadRequest())
@@ -129,14 +127,16 @@ class GlobalExceptionHandlerBadRequestTest {
 
     // 필수 헤더가 빠진 것은 요청을 보낸 쪽 잘못이다(BUG-M7).
     @Test
-    void 필수_헤더가_없으면_400이다() throws Exception {
+    @DisplayName("필수 헤더가 없으면 400이다")
+    void missingRequiredHeaderGets400() throws Exception {
         // when & then: 400
         mvc.perform(post("/missing-header")).andExpect(status().isBadRequest());
     }
 
     // 크기 초과는 MultipartException 의 한 종류라, 400 처리를 넓게 잡으면 413 안내까지 400 으로 바뀐다.
     @Test
-    void 파일_크기_초과는_그대로_413이다() throws Exception {
+    @DisplayName("파일 크기 초과는 그대로 413이다")
+    void fileTooLargeStays413() throws Exception {
         // when & then: 413
         mvc.perform(post("/too-large")).andExpect(status().isContentTooLarge());
     }
@@ -144,7 +144,8 @@ class GlobalExceptionHandlerBadRequestTest {
     // ZAP Z2: "?=abc" 같은 이름 없는 조건 25건이 500 이었다. Spring 의 @RequestParam 처리가 Tomcat 예외를 감싸지 않고
     // 그대로 넘기는 길을 그대로 지나가게 해서, 오류 처리기가 그 타입을 400 으로 받는지 본다. Tomcat 원문은 보이지 않는다.
     @Test
-    void 주소_조건을_읽을_수_없으면_400이고_Tomcat_원문을_보이지_않는다() throws Exception {
+    @DisplayName("주소 조건을 읽을 수 없으면 400이고 Tomcat 원문을 보이지 않는다")
+    void unreadableQueryParamGets400WithoutTomcatMessage() throws Exception {
         // when & then: 400, INVALID_INPUT, 일반 안내 문구
         mvc.perform(get("/with-param"))
                 .andExpect(status().isBadRequest())
@@ -154,7 +155,8 @@ class GlobalExceptionHandlerBadRequestTest {
 
     // 같은 예외가 다른 예외(감사 기록·라이브러리 등)에 싸여 와도 전체 처리기가 500 으로 보내면 안 된다.
     @Test
-    void 주소_조건_읽기_실패가_다른_예외에_싸여_와도_400이다() throws Exception {
+    @DisplayName("주소 조건 읽기 실패가 다른 예외에 싸여 와도 400이다")
+    void wrappedQueryParamFailureGets400() throws Exception {
         // when & then: 400, INVALID_INPUT
         mvc.perform(get("/wrapped-invalid-param"))
                 .andExpect(status().isBadRequest())
@@ -163,7 +165,8 @@ class GlobalExceptionHandlerBadRequestTest {
 
     // 원인을 보는 처리가 진짜 서버 버그까지 400 으로 숨기면 운영자가 장애를 놓친다.
     @Test
-    void 원인이_주소_조건과_무관한_예외는_그대로_500이다() throws Exception {
+    @DisplayName("원인이 주소 조건과 무관한 예외는 그대로 500이다")
+    void unrelatedCauseStays500() throws Exception {
         // when & then: 500, INTERNAL_ERROR
         mvc.perform(get("/bug"))
                 .andExpect(status().isInternalServerError())

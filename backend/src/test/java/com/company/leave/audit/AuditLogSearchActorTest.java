@@ -18,8 +18,6 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,7 +27,6 @@ import org.junit.jupiter.api.Test;
  * 근거: docs/decisions/2026-10-29-personal-data-encryption.md 추가 결정 2.
  */
 @DisplayName("이벤트 로그 검색어의 사용자")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AuditLogSearchActorTest {
 
     private static final List<EmployeeText> EMPLOYEES = List.of(
@@ -52,7 +49,8 @@ class AuditLogSearchActorTest {
 
     // 이름 일부로 찾던 것을 그대로 쓰게 한다: 이름이 맞는 직원이 처리한 기록
     @Test
-    void 이름_일부로_찾으면_그_직원이_처리한_기록을_찾는다() {
+    @DisplayName("이름 일부로 찾으면 그 직원이 처리한 기록을 찾는다")
+    void partialNameFindsRecordsByThatActor() {
         // when: "길동" 으로 검색
         AuditLogSearch.of("길동", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
 
@@ -62,7 +60,8 @@ class AuditLogSearchActorTest {
 
     // 로그인 기록 등에서 이메일로 찾던 경우도 남긴다
     @Test
-    void 이메일_일부로도_처리자를_찾는다() {
+    @DisplayName("이메일 일부로도 처리자를 찾는다")
+    void partialEmailFindsActor() {
         // when: "kim@" 으로 검색
         AuditLogSearch.of("kim@", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
 
@@ -72,7 +71,8 @@ class AuditLogSearchActorTest {
 
     // 암호문 칸에 LIKE 를 걸면 늘 빈 결과라 헷갈린다. 아예 조건에 넣지 않는다
     @Test
-    void 처리자_이름과_상세_칸은_글자로_찾지_않는다() {
+    @DisplayName("처리자 이름과 상세 칸은 글자로 찾지 않는다")
+    void doesNotTextSearchActorNameOrDetail() {
         // when: 아무 단어로 검색
         AuditLogSearch.of("홍길동", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
 
@@ -84,7 +84,8 @@ class AuditLogSearchActorTest {
     // 직원 계정에 대한 로그인 실패·차단은 처리자 ID 가 비어 있다(누가 입력했는지 모름). 암호화 전에는 사용자 칸 글자로
     // 찾혔으므로, 그 계정을 남긴 대상 ID 로 찾아야 "누가 내 계정에 로그인하려 했나"를 다시 볼 수 있다(2026-10-30)
     @Test
-    void 이름으로_찾으면_그_직원_계정에_대한_로그인_실패_기록도_대상_ID_로_찾는다() {
+    @DisplayName("이름으로 찾으면 그 직원 계정에 대한 로그인 실패 기록도 대상 ID 로 찾는다")
+    void nameSearchAlsoFindsLoginFailuresByTargetId() {
         // given: 대상 ID 칸
         @SuppressWarnings("unchecked")
         Path<Object> entityId = mock(Path.class, RETURNS_MOCKS);
@@ -101,7 +102,8 @@ class AuditLogSearchActorTest {
 
     // 맞는 직원이 없으면 빈 ID 목록으로 IN () 을 만들지 않는다(DB 문법 오류가 난다)
     @Test
-    void 맞는_직원이_없으면_처리자_조건을_넣지_않는다() {
+    @DisplayName("맞는 직원이 없으면 처리자 조건을 넣지 않는다")
+    void addsNoActorConditionWhenNoEmployeeMatches() {
         // when: 아무 직원과도 맞지 않는 단어
         AuditLogSearch.of("없는사람", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
 

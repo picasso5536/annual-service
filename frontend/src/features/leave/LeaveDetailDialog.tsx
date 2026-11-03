@@ -11,7 +11,7 @@ import {
 import { formatDateTime } from "@/lib/dateFormat";
 import {
   approverText,
-  autoApprovalLabel,
+  autoApprovalKind,
   formatDays,
   formatLeaveAmount,
   formatPeriodSplit,
@@ -50,7 +50,7 @@ export default function LeaveDetailDialog({
   const period = leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} ~ ${leave.endDate}`;
   const split = formatPeriodSplit(leave);
   const processed = leave.approverName != null && leave.status !== "PENDING";
-  const auto = autoApprovalLabel(leave);
+  const auto = autoApprovalKind(leave);
   const rows: { label: string; value: React.ReactNode }[] = [
     ...(showEmployee
       ? [{ label: "신청자", value: `${leave.employeeName}${leave.departmentName ? ` (${leave.departmentName})` : ""}` }]
@@ -89,19 +89,19 @@ export default function LeaveDetailDialog({
         ? `${approverText(leave)} (${processedLabel(leave.status)})`
         : leave.status === "PENDING"
           ? "아직 처리 전"
-          : auto === "자동 승인"
+          : auto === "APPROVED"
             ? "없음 (자동 승인)"
             : "-",
     },
   ];
-  if ((processed || auto === "자동 승인") && leave.approvedAt) {
+  if ((processed || auto === "APPROVED") && leave.approvedAt) {
     rows.push({ label: `${processedLabel(leave.status)} 일시`, value: formatDateTime(leave.approvedAt) });
   }
   if (auto) {
     rows.push({
       label: "결재 방식",
       value:
-        auto === "자동 취소"
+        auto === "CANCELLED"
           ? "자동 취소: 휴가 취소가 자동 승인 설정으로 인해 자동승인 됨"
           : "자동 승인: 자동 승인 설정으로 인해 자동승인 됨",
     });

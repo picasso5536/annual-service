@@ -26,8 +26,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -49,7 +47,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * docs/decisions/2026-10-30-encrypted-excel-export.md.
  */
 @DisplayName("리포트 API 인가와 범위")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class ReportControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -57,7 +54,7 @@ class ReportControllerAccessTest {
 
     private static final String EXPORT = "/api/reports/leave-usage/export";
     /** 7번 팀장의 범위: 개발팀(2)·하위(3), 직원 7·8 */
-    private static final ReportScope 팀장_범위 = new ReportScope(Set.of(2L, 3L), Set.of(7L, 8L));
+    private static final ReportScope TEAM_LEAD_SCOPE = new ReportScope(Set.of(2L, 3L), Set.of(7L, 8L));
 
     private AnnotationConfigApplicationContext context;
     private LeaveReportService reports;
@@ -70,7 +67,7 @@ class ReportControllerAccessTest {
         context = new AnnotationConfigApplicationContext();
         reports = mock(LeaveReportService.class);
         scopes = mock(ReportScopeService.class);
-        when(scopes.of(7L)).thenReturn(팀장_범위);
+        when(scopes.of(7L)).thenReturn(TEAM_LEAD_SCOPE);
         when(scopes.of(1L)).thenReturn(ReportScope.ALL);
         when(reports.exportUsage(anyInt(), any(), any(), any())).thenReturn(new byte[] {1});
         context.register(MethodSecurity.class);
@@ -92,12 +89,13 @@ class ReportControllerAccessTest {
 
     // 사원은 다른 사람의 연차 숫자를 볼 수 없다. 팀장에게 열면서 사원까지 열리면 안 된다.
     @Test
-    void 사원은_리포트를_쓸_수_없다() throws Exception {
+    @DisplayName("사원은 리포트를 쓸 수 없다")
+    void employeeCannotUseReports() throws Exception {
         // given: 사원으로 로그인
         authenticate(Role.EMPLOYEE, 9L);
 
         // when & then: 엑셀·범위 모두 403
-        mvc.perform(내려받기("{\"reason\":\"확인\"}")).andExpect(status().isForbidden());
+        mvc.perform(download("{\"reason\":\"확인\"}")).andExpect(status().isForbidden());
         mvc.perform(get("/api/reports/scope")).andExpect(status().isForbidden());
         // then: 서비스는 불리지 않았다
         verifyNoInteractions(reports, scopes);
@@ -105,7 +103,8 @@ class ReportControllerAccessTest {
 
     // 사유를 받지 않던 옛 GET 주소가 남아 있으면 사유·비밀번호를 건너뛰는 우회로가 된다(2026-10-30).
     @Test
-    void 옛_GET_내려받기는_없어서_엑셀을_만들지_않는다() throws Exception {
+    @DisplayName("옛 GET 내려받기는 없어서 엑셀을 만들지 않는다")
+    void legacyGetDownloadIsGoneAndBuildsNoExcel() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Role.HR_ADMIN, 1L);
 
@@ -117,27 +116,29 @@ class ReportControllerAccessTest {
 
     // 팀장은 범위를 직접 보내지 않는다. 서버가 로그인한 팀장의 맡은 팀으로 정해 엑셀에 넘긴다.
     @Test
-    void 팀장은_자기_맡은_팀_범위로_엑셀을_받는다() throws Exception {
+    @DisplayName("팀장은 자기 맡은 팀 범위로 엑셀을 받는다")
+    void teamLeadGetsExcelScopedToLedTeams() throws Exception {
         // given: 7번 팀장으로 로그인
         authenticate(Role.TEAM_LEAD, 7L);
 
         // when & then: 200
-        mvc.perform(내려받기("{\"year\":2026,\"employeeIds\":[8],\"reason\":\"팀 연차 점검\"}"))
+        mvc.perform(download("{\"year\":2026,\"employeeIds\":[8],\"reason\":\"팀 연차 점검\"}"))
                 .andExpect(status().isOk());
         // then: 고른 사용자와 함께 7번의 범위가 넘어갔다
-        verify(reports).exportUsage(eq(2026), eq(List.of()), eq(List.of(8L)), eq(팀장_범위));
+        verify(reports).exportUsage(eq(2026), eq(List.of()), eq(List.of(8L)), eq(TEAM_LEAD_SCOPE));
     }
 
     // 범위 밖 부서·사용자는 서버가 403 으로 막고 화면은 그 안내를 보여 준다(무시하면 고른 것과 다른 파일이 나간다).
     @Test
-    void 팀장이_범위_밖을_고르면_403과_안내를_받는다() throws Exception {
+    @DisplayName("팀장이 범위 밖을 고르면 403과 안내를 받는다")
+    void teamLeadOutOfScopeGets403WithMessage() throws Exception {
         // given: 7번 팀장, 범위 밖 사용자 99 를 고르면 서비스가 FORBIDDEN
         authenticate(Role.TEAM_LEAD, 7L);
         when(reports.exportUsage(anyInt(), any(), eq(List.of(99L)), any()))
                 .thenThrow(new BusinessException(ErrorCode.FORBIDDEN, LeaveReportService.OUT_OF_SCOPE));
 
         // when & then: 403 FORBIDDEN, 안내 문구
-        mvc.perform(내려받기("{\"employeeIds\":[99],\"reason\":\"팀 연차 점검\"}"))
+        mvc.perform(download("{\"employeeIds\":[99],\"reason\":\"팀 연차 점검\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.error.message").value(LeaveReportService.OUT_OF_SCOPE));
@@ -145,7 +146,8 @@ class ReportControllerAccessTest {
 
     // 화면은 이 값으로 부서 트리를 맡은 팀으로 줄이고 "맡은 팀만 보입니다" 안내를 띄운다.
     @Test
-    void 범위_조회는_팀장에게_맡은_부서를_인사관리자에게_전체를_알려_준다() throws Exception {
+    @DisplayName("범위 조회는 팀장에게 맡은 부서를 인사관리자에게 전체를 알려 준다")
+    void scopeShowsLedDepartmentsToLeadAndAllToHr() throws Exception {
         // given: 7번 팀장
         authenticate(Role.TEAM_LEAD, 7L);
         // when & then: 전체 아님, 부서 2·3
@@ -165,12 +167,13 @@ class ReportControllerAccessTest {
 
     // 인사관리자·시스템 관리자는 지금처럼 전체다.
     @Test
-    void 인사관리자와_시스템_관리자는_전체로_엑셀을_받는다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자는 전체로 엑셀을 받는다")
+    void hrAndSystemAdminGetCompanyWideExcel() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 1번 인사관리자 또는 시스템 관리자
             authenticate(role, 1L);
             // when & then: 200
-            mvc.perform(내려받기("{\"year\":2026,\"reason\":\"연말 정산\"}")).andExpect(status().isOk());
+            mvc.perform(download("{\"year\":2026,\"reason\":\"연말 정산\"}")).andExpect(status().isOk());
         }
         // then: 두 번 모두 전체 범위로 넘어갔다
         verify(reports, times(2))
@@ -178,7 +181,7 @@ class ReportControllerAccessTest {
     }
 
     /** 본문(JSON)을 실은 내려받기 요청 */
-    private static MockHttpServletRequestBuilder 내려받기(String json) {
+    private static MockHttpServletRequestBuilder download(String json) {
         return post(EXPORT).contentType(MediaType.APPLICATION_JSON).content(json);
     }
 

@@ -6,8 +6,6 @@ import static org.mockito.Mockito.when;
 
 import com.company.leave.employee.EmployeeService;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -22,7 +20,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("신규 사용자 첫 연차 부여")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class EmployeeLeaveInitListenerTest {
 
     @Mock private LeaveGrantService leaveGrantService;
@@ -30,7 +27,8 @@ class EmployeeLeaveInitListenerTest {
 
     // 새 직원이 다음 날 부여 작업 전까지 잔액 0으로 보이지 않도록, 생성 직후 이번 기간 연차를 준다.
     @Test
-    void 사용자가_생기면_그_직원의_지금_연차_기간을_부여한다() {
+    @DisplayName("사용자가 생기면 그 직원의 지금 연차 기간을 부여한다")
+    void grantsCurrentPeriodWhenEmployeeIsCreated() {
         // when: 10번 직원 생성 이벤트(커밋 뒤)
         listener.onEmployeeCreated(new EmployeeService.EmployeeCreatedEvent(10L));
 
@@ -40,7 +38,8 @@ class EmployeeLeaveInitListenerTest {
 
     // 첫 부여는 부차적 작업이다. 실패해도 이미 커밋된 사용자 생성을 깨지 않고 로그만 남겨야 한다.
     @Test
-    void 부여에_실패해도_예외를_밖으로_던지지_않는다() {
+    @DisplayName("부여에 실패해도 예외를 밖으로 던지지 않는다")
+    void doesNotThrowWhenGrantFails() {
         // given: 연차 부여가 DB 오류로 실패
         when(leaveGrantService.grantCurrentPeriod(10L)).thenThrow(new IllegalStateException("DB 오류"));
 

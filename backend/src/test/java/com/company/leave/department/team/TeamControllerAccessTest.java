@@ -16,8 +16,6 @@ import com.company.leave.security.UserPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -37,7 +35,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-guide.md 11-3장(API 권한).
  */
 @DisplayName("팀 API 권한")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class TeamControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -71,7 +68,8 @@ class TeamControllerAccessTest {
 
     // 팀원 현황에는 동료의 잔여 연차·휴가 종류가 보이고, 설정은 팀원 휴가 자동 승인을 켠다. 사원에게 열리면 안 된다.
     @Test
-    void 사원은_팀원_현황도_설정도_볼_수_없다() throws Exception {
+    @DisplayName("사원은 팀원 현황도 설정도 볼 수 없다")
+    void employeeCannotViewMembersOrSettings() throws Exception {
         // given: 사원으로 로그인
         authenticate(Role.EMPLOYEE, 13L);
 
@@ -86,8 +84,9 @@ class TeamControllerAccessTest {
 
     // 위 권한은 아래 권한을 포함한다. 주소·본문으로 다른 사람 id 를 받지 않고 늘 로그인한 본인 id 로 서비스를 불러야 한다.
     @ParameterizedTest
+    @DisplayName("팀장 이상은 본인 기준으로 조회하고 저장한다")
     @EnumSource(value = Role.class, names = {"TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"})
-    void 팀장_이상은_본인_기준으로_조회하고_저장한다(Role role) throws Exception {
+    void leadOrAboveReadsAndSavesForSelf(Role role) throws Exception {
         // given: 팀장·인사관리자·시스템 관리자 중 하나로, id 7 로 로그인
         authenticate(role, 7L);
 
@@ -104,7 +103,8 @@ class TeamControllerAccessTest {
 
     // 부서 ID 가 빠지면 어느 부서 스위치인지 알 수 없다. 서비스까지 null 이 가면 권한 검사·저장에서 500 이 날 수 있다.
     @Test
-    void 부서_ID_없이_보내면_저장하지_않는다() throws Exception {
+    @DisplayName("부서 ID 없이 보내면 저장하지 않는다")
+    void doesNotSaveWithoutDepartmentId() throws Exception {
         // given: 팀장으로 로그인
         authenticate(Role.TEAM_LEAD, 7L);
 

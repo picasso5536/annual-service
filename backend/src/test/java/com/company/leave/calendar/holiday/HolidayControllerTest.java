@@ -14,8 +14,6 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -29,7 +27,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 관리자 API")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class HolidayControllerTest {
 
     @Mock
@@ -48,7 +45,8 @@ class HolidayControllerTest {
 
     // 1월 1일·12월 31일 공휴일이 빠지지 않게 조회 경계가 그해 전체인지 본다
     @Test
-    void 연도별_목록은_그해_1월_1일부터_12월_31일까지_날짜와_이름을_돌려준다() {
+    @DisplayName("연도별 목록은 그해 1월 1일부터 12월 31일까지 날짜와 이름을 돌려준다")
+    void yearListReturnsDatesAndNamesFromJan1ToDec31() {
         // given: 2027-01-01 ~ 12-31 조회 때만 공휴일 두 건이 나온다
         when(holidayRepository.findByDateBetweenOrderByDateAsc(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31)))
                 .thenReturn(List.of(new Holiday(LocalDate.of(2027, 1, 1), "1월1일"),
@@ -66,7 +64,8 @@ class HolidayControllerTest {
 
     // 화면은 추가·삭제된 공휴일과 조정된 휴가 수를 보여 준다. 결과를 가공하지 않고 넘겨야 한다
     @Test
-    void 수동_동기화는_동기화_결과를_그대로_돌려준다() {
+    @DisplayName("수동 동기화는 동기화 결과를 그대로 돌려준다")
+    void manualSyncReturnsSyncResult() {
         // given: 동기화 서비스가 공휴일 한 건 추가, 휴가 한 건 조정 결과를 돌려준다
         HolidaySyncService.SyncResult result = new HolidaySyncService.SyncResult(2027,
                 List.of(new HolidaySyncService.NamedDate(LocalDate.of(2027, 5, 3), "대체공휴일(노동절)")),
@@ -79,7 +78,8 @@ class HolidayControllerTest {
 
     // 공휴일 API 예외가 그대로 나가면 500 이 된다. 정해진 오류 코드로 바꾸고 원인(resultCode 등)은 문구에 붙여 관리자가 알 수 있게 한다
     @Test
-    void 공휴일_API가_실패하면_동기화_실패_오류와_원인을_함께_알린다() {
+    @DisplayName("공휴일 API가 실패하면 동기화 실패 오류와 원인을 함께 알린다")
+    void holidayApiFailureReportsSyncErrorWithCause() {
         // given: 동기화 중 공휴일 API 가 resultCode 22 로 실패한다
         when(syncService.syncManually(2027)).thenThrow(new HolidayApiException("공휴일 API 오류 resultCode=22"));
 
@@ -93,7 +93,8 @@ class HolidayControllerTest {
 
     // 누군가 클래스 전체에 권한을 걸거나 동기화 권한을 바꾸면 바로 알 수 있게 애너테이션 자체를 확인한다
     @Test
-    void 목록은_권한_제한이_없고_수동_동기화만_인사_관리자와_시스템_관리자가_호출할_수_있다() throws Exception {
+    @DisplayName("목록은 권한 제한이 없고 수동 동기화만 인사 관리자와 시스템 관리자가 호출할 수 있다")
+    void listIsOpenButManualSyncIsHrOrSystemAdminOnly() throws Exception {
         // when & then: 클래스·목록에는 @PreAuthorize 가 없다
         assertThat(HolidayController.class.getAnnotation(PreAuthorize.class)).isNull();
         assertThat(HolidayController.class.getMethod("list", int.class).getAnnotation(PreAuthorize.class)).isNull();

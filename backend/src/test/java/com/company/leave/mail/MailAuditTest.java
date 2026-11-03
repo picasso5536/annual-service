@@ -20,8 +20,6 @@ import java.util.List;
 import java.util.Properties;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -32,7 +30,6 @@ import org.springframework.mail.javamail.JavaMailSender;
  * 근거: AuditMailRecorder 클래스 주석, docs/developer/developer-guide.md 12장(메일)·13장(이벤트 로그).
  */
 @DisplayName("메일 발송 이벤트 로그")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class MailAuditTest {
 
     private final AuditService auditService = mock(AuditService.class);
@@ -40,7 +37,8 @@ class MailAuditTest {
 
     // 이벤트 로그 화면은 한글 이름표로 보여 주므로 동작·대상 코드와 이름표도 함께 맞아야 한다
     @Test
-    void 성공하면_종류_받는_사람_참조_제목을_SYSTEM_으로_남긴다() {
+    @DisplayName("성공하면 종류 받는 사람 참조 제목을 SYSTEM 으로 남긴다")
+    void successRecordsTypeRecipientsCcAndSubjectAsSystem() {
         // when: 참조가 있는 휴가 메일 성공을 기록한다
         recorder.record("휴가 메일", List.of("a@company.com"), List.of("lead@company.com"), "[연차관리] 휴가 승인 안내", null);
 
@@ -53,7 +51,8 @@ class MailAuditTest {
 
     // 실패 원문은 여러 줄 스택 정보까지 담겨 화면이 지저분해진다. 첫 줄만 사유로 붙이고 참조가 없으면 참조 괄호도 없다
     @Test
-    void 실패하면_사유를_붙여_실패로_남긴다() {
+    @DisplayName("실패하면 사유를 붙여 실패로 남긴다")
+    void failureRecordsWithReason() {
         // when: 두 줄짜리 오류로 실패한 계정 메일을 기록한다
         recorder.record("계정 생성", List.of("new@company.com"), List.of(), "[연차관리] 계정 안내",
                 "Connection refused\n  nested exception is: java.net.ConnectException");
@@ -65,7 +64,8 @@ class MailAuditTest {
 
     // 전원 공지는 수십 명에게 간다. 모두 적으면 상세 칸(1000자)을 넘으므로 10명까지만 적고 나머지는 인원수로
     @Test
-    void 받는_사람이_많으면_10명까지_적고_나머지는_인원만_적는다() {
+    @DisplayName("받는 사람이 많으면 10명까지 적고 나머지는 인원만 적는다")
+    void listsUpTo10RecipientsThenCount() {
         // given: 받는 사람 13명
         List<String> many = IntStream.rangeClosed(1, 13).mapToObj(i -> "u" + i + "@company.com").toList();
 
@@ -78,7 +78,8 @@ class MailAuditTest {
 
     // 이벤트 로그 DB 쓰기가 실패해도 메일 발송 처리(다음 메일 포함)가 멈추면 안 된다
     @Test
-    void 기록이_실패해도_메일_흐름을_깨지_않는다() {
+    @DisplayName("기록이 실패해도 메일 흐름을 깨지 않는다")
+    void auditFailureDoesNotBreakMailFlow() {
         // given: 이벤트 로그 저장이 실패한다
         doThrow(new IllegalStateException("db down")).when(auditService)
                 .record(any(), anyString(), anyString(), anyString(), any(), anyString(), anyBoolean());
@@ -89,7 +90,8 @@ class MailAuditTest {
 
     // 기록기만 따로 맞아도 메일 서비스가 성공·실패 때 실제로 기록기를 부르지 않으면 소용없다. 두 경우를 이어서 확인한다
     @Test
-    void 휴가_메일은_보내면_성공을_보내지_못하면_실패를_남긴다() {
+    @DisplayName("휴가 메일은 보내면 성공을 보내지 못하면 실패를 남긴다")
+    void leaveMailRecordsSuccessOrFailure() {
         // given: 기록을 목록에 모으는 휴가 메일 서비스, 같은 메일 하나
         JavaMailSender sender = mock(JavaMailSender.class);
         when(sender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
@@ -110,7 +112,8 @@ class MailAuditTest {
 
     // 새 API·동작을 만들면 AuditLabels 에 이름표를 달아야 이벤트 로그에 영문 코드가 그대로 보이지 않는다(CLAUDE.md 감사 로그 규칙)
     @Test
-    void 공휴일_라이선스_대상과_동기화_동작도_한글로_보인다() {
+    @DisplayName("공휴일 라이선스 대상과 동기화 동작도 한글로 보인다")
+    void holidayLicenseTargetsAndSyncActionsShowInKorean() {
         // when & then: 공휴일·라이선스 대상, 동기화·금지 기간 자동 반려·비밀번호 찾기 요청 동작의 한글 이름표
         assertThat(AuditLabels.resource("holidays")).isEqualTo("공휴일");
         assertThat(AuditLabels.resource("license")).isEqualTo("라이선스");

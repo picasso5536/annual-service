@@ -14,8 +14,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,7 +25,6 @@ import org.junit.jupiter.api.Test;
  * 걸려 409 "데이터 제약 조건과 충돌"이 났다). 경계값(딱 한도, 한도+0.5 또는 +1, 음수)을 함께 본다.
  */
 @DisplayName("연차 정책 저장: 숫자 칸 범위")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PolicyUpdateRequestRangeTest {
 
     private static ValidatorFactory factory;
@@ -48,17 +45,19 @@ class PolicyUpdateRequestRangeTest {
 
     // 화면에서 숨긴 칸(월차 켜짐·상한 11, 반차·예약 켜짐)은 저장된 값을 그대로 보낸다. 기본값이 막히면 정책 저장이 아예 안 된다.
     @Test
-    void 기본_정책_값은_그대로_통과한다() {
+    @DisplayName("기본 정책 값은 그대로 통과한다")
+    void defaultPolicyValuesPass() {
         // given: 근로기준법 기본값(기본 15 · 주기 2년 · 가산 1 · 상한 25, 월차 11, 반차·예약 켜짐)
-        Fields 기본 = new Fields();
+        Fields baseFields = new Fields();
 
         // when & then: 위반 없음
-        assertThat(validator.validate(기본.build())).isEmpty();
+        assertThat(validator.validate(baseFields.build())).isEmpty();
     }
 
     // 일수 칸 세 개는 같은 0~99.5 범위다. 딱 0 과 99.5 는 통과해야 한다(0 = 가산 없음 등 실제로 쓰는 값).
     @Test
-    void 일수_칸은_0과_99점5까지_받는다() {
+    @DisplayName("일수 칸은 0과 99점5까지 받는다")
+    void dayFieldsAccept0To99Point5() {
         // when & then: 세 칸 모두 0, 99.5 통과
         assertThat(validator.validate(new Fields().base("0").increment("0").max("0").build())).isEmpty();
         assertThat(validator.validate(new Fields().base("99.5").increment("99.5").max("99.5").build())).isEmpty();
@@ -66,7 +65,8 @@ class PolicyUpdateRequestRangeTest {
 
     // L2: 음수·99.5 초과가 저장되던 칸. 한도 바로 위(100)와 음수(-0.5)를 칸마다 본다.
     @Test
-    void 일수_칸은_음수와_99점5_초과를_막고_칸마다_안내한다() {
+    @DisplayName("일수 칸은 음수와 99점5 초과를 막고 칸마다 안내한다")
+    void dayFieldsRejectNegativeAndOver99Point5PerField() {
         // when & then: 기본 연차
         assertThat(messages(new Fields().base("100"))).containsExactly("기본 연차는 0~99.5일 사이로 정해 주세요.");
         assertThat(messages(new Fields().base("-0.5"))).containsExactly("기본 연차는 0~99.5일 사이로 정해 주세요.");
@@ -80,7 +80,8 @@ class PolicyUpdateRequestRangeTest {
 
     // 사전 신청·연속 사용 한도는 "며칠"이라 1년(365)이 상한이다. 0 은 "제한 없음"이라 꼭 통과해야 한다.
     @Test
-    void 사전_신청과_연속_사용_한도는_0부터_365일까지다() {
+    @DisplayName("사전 신청과 연속 사용 한도는 0부터 365일까지다")
+    void advanceNoticeAndConsecutiveLimitRange0To365() {
         // when & then: 0·365 통과
         assertThat(validator.validate(new Fields().advance(0).consecutive(0).build())).isEmpty();
         assertThat(validator.validate(new Fields().advance(365).consecutive(365).build())).isEmpty();
@@ -93,7 +94,8 @@ class PolicyUpdateRequestRangeTest {
 
     // 가산 주기 0 년은 나눗셈 주기가 없어지므로 1 이 하한(예전부터), 상한 50년을 새로 둔다.
     @Test
-    void 가산_주기는_1년부터_50년까지다() {
+    @DisplayName("가산 주기는 1년부터 50년까지다")
+    void incrementCycleRange1To50Years() {
         // when & then: 1·50 통과, 0·51 은 안내
         assertThat(validator.validate(new Fields().step(1).build())).isEmpty();
         assertThat(validator.validate(new Fields().step(50).build())).isEmpty();
@@ -103,7 +105,8 @@ class PolicyUpdateRequestRangeTest {
 
     // 팀 최소 보류 인원은 사람 수라 0(제한 없음)~999명. 음수는 의미가 없다.
     @Test
-    void 팀_최소_보류_인원은_0명부터_999명까지다() {
+    @DisplayName("팀 최소 보류 인원은 0명부터 999명까지다")
+    void teamMinimumStaffRange0To999() {
         // when & then: 0·999 통과, 1000·음수는 안내
         assertThat(validator.validate(new Fields().staff(0).build())).isEmpty();
         assertThat(validator.validate(new Fields().staff(999).build())).isEmpty();
@@ -113,7 +116,8 @@ class PolicyUpdateRequestRangeTest {
 
     // 1년 미만 월차 상한은 화면에서 숨겼지만 요청으로는 보낼 수 있다. 법정 최대 11일(기본값)이 상한이다.
     @Test
-    void 숨긴_월차_상한도_0일부터_11일까지만_받는다() {
+    @DisplayName("숨긴 월차 상한도 0일부터 11일까지만 받는다")
+    void hiddenMonthlyLeaveCapRange0To11() {
         // when & then: 0·11 통과, 12·음수는 안내
         assertThat(validator.validate(new Fields().monthly(0).build())).isEmpty();
         assertThat(validator.validate(new Fields().monthly(11).build())).isEmpty();
@@ -123,7 +127,8 @@ class PolicyUpdateRequestRangeTest {
 
     // 일수 칸은 비울 수 없다(예전부터 @NotNull). 비우면 무엇을 채워야 하는지 알려 준다.
     @Test
-    void 일수_칸을_비우면_입력하라고_안내한다() {
+    @DisplayName("일수 칸을 비우면 입력하라고 안내한다")
+    void blankDayFieldAsksForInput() {
         // when & then: 기본 연차 없음
         assertThat(messages(new Fields().base(null))).containsExactly("기본 연차를 입력해 주세요.");
     }

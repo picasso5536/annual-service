@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -14,14 +12,14 @@ import org.junit.jupiter.api.Test;
  * <p>근거: docs/decisions/2026-10-30-encrypted-excel-export.md, MailLayout(텍스트·HTML 같은 내용).
  */
 @DisplayName("엑셀 비밀번호 안내 메일")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class ExportPasswordMailTemplatesTest {
 
     private static final LocalDateTime AT = LocalDateTime.of(2026, 10, 30, 14, 5);
 
     // 받는 사람이 파일을 열려면 비밀번호와 무슨 파일인지가 보여야 한다. HTML 을 못 여는 메일 앱도 같은 내용을 본다.
     @Test
-    void 본문에는_파일_시각_사유_비밀번호가_있고_제목에는_비밀번호가_없다() {
+    @DisplayName("본문에는 파일 시각 사유 비밀번호가 있고 제목에는 비밀번호가 없다")
+    void bodyHasFileTimeReasonPasswordButSubjectHasNoPassword() {
         // when: 본인이 내려받은 연차현황표의 비밀번호 메일
         var mail = ExportPasswordMailTemplates.password("연차현황표 엑셀", "연차_사용현황_2026.xlsx", "홍길동", "홍길동",
                 AT, "연말 점검", "Abc23defGHJk", "https://leave.company.com", "/admin/reports");
@@ -38,7 +36,8 @@ class ExportPasswordMailTemplatesTest {
 
     // admin 대신 받은 사람은 왜 이 메일이 왔는지 알아야 내려받은 사람에게 전해 준다.
     @Test
-    void 대신_받는_사람에게는_누가_내려받았는지와_전해_달라는_안내가_간다() {
+    @DisplayName("대신 받는 사람에게는 누가 내려받았는지와 전해 달라는 안내가 간다")
+    void proxyRecipientIsToldWhoDownloadedAndToPassItOn() {
         // when: 관리자가 내려받고 김재직이 대신 받는다
         var mail = ExportPasswordMailTemplates.password("사용자 엑셀", "employees.xlsx", "관리자", "김재직",
                 AT, "감사 자료", "Abc23defGHJk", "https://leave.company.com", "/admin/employees");
@@ -50,7 +49,8 @@ class ExportPasswordMailTemplatesTest {
 
     // 사유는 사용자가 적은 글이다. HTML 에 태그로 들어가면 메일 앱에서 다른 내용이 보일 수 있다.
     @Test
-    void 사유의_태그는_HTML에서_글자로_보인다() {
+    @DisplayName("사유의 태그는 HTML에서 글자로 보인다")
+    void reasonTagsAreEscapedInHtml() {
         // when: 태그가 섞인 사유
         var mail = ExportPasswordMailTemplates.password("사용자 엑셀", "employees.xlsx", "홍길동", "홍길동",
                 AT, "<b>급함</b>", "Abc23defGHJk", "https://leave.company.com", "/admin/employees");
