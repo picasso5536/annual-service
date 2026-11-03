@@ -9,9 +9,13 @@
 
 | # | 결정 | 상태 |
 |---|---|---|
-| Z1 | 한 줄 칸에 줄바꿈·탭 같은 제어 문자를 받지 않는다(400, 칸 이름이 든 안내). 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서 빼고 만든다(DB 값은 그대로) | 고침 `0f8036a` |
-| Z2 | 400이어야 할 요청 형식 오류 두 가지(이름 없는 주소 조건, 빈 상태 값)를 500 대신 400·정상 목록으로 | 고침 `a406897`, 남은 목록 조건(c)은 `fix/zap-remaining` |
-| Z3 | 메일 STARTTLS 를 켠 곳(운영 compose)에서는 "꼭" 쓴다: 암호화가 안 되면 평문으로 보내지 않고 발송 실패. 로컬·testenv 는 그대로 끔 | 고침(이 문서와 같은 커밋) |
+| Z1 | 한 줄 칸에 줄바꿈·탭 같은 제어 문자를 받지 않는다(400, 칸 이름이 든 안내). 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서 빼고 만든다(DB 값은 그대로). 2026-11-03 사용자: 미뤘던 칸도 같이 막는다 | 고침 `0f8036a`, 남은 칸 `fabcbcc` |
+| Z2 | 400이어야 할 요청 형식 오류 두 가지(이름 없는 주소 조건, 빈 상태 값)를 500 대신 400·정상 목록으로. 다른 목록 조건의 빈 값도 "조건 없음"으로 | 고침 `a406897`, 남은 목록 조건(c) `e4f46bf` |
+| Z3 | 메일 STARTTLS 를 켠 곳(운영 compose)에서는 "꼭" 쓴다: 암호화가 안 되면 평문으로 보내지 않고 발송 실패. 로컬·testenv 는 그대로 끔 | 고침 `9e6fe95` |
+| Z4 | CSP 에 `form-action 'self'` 를 더한다(ZAP 중간 "CSP: Failure to Define Directive with No Fallback") | 고침 `0271e8c` |
+| Z5 | XSRF-TOKEN 쿠키에 SameSite=Lax(ZAP 낮음 "Cookie without SameSite Attribute"). HttpOnly 는 의도대로 없음 | 고침 `761c556` |
+| Z6 | 엑셀 업로드를 5MB 까지 메모리에서만 다뤄 디스크 임시 파일을 만들지 않는다 | 고침 `cc10e25` |
+| - | 오탐·의도·운영 항목은 고치지 않는다(아래 "하지 않음") | 안 함 |
 
 ## Z1. 한 줄 칸의 제어 문자 → 리포트 엑셀 500
 
@@ -82,6 +86,54 @@
   `MAIL_STARTTLS_REQUIRED` 를 넘긴다(비우면 `MAIL_STARTTLS`). DEPLOY.md 6-1-1 에 변수와 "회사 SMTP 가 STARTTLS 를 지원하는지
   배포 전 확인" 안내를 넣었다. 설정 해석은 `MailStartTlsSettingTest`, compose 해석은 `docker compose config` 로 확인했다.
 - ❓ 회사 SMTP 가 STARTTLS 를 지원하는지는 배포 전에 메일 담당자에게 확인한다(지원하지 않으면 메일이 나가지 않는다).
+
+## Z4. CSP 에 form-action 이 없음
+
+- **상황**: ZAP 중간 "CSP: Failure to Define Directive with No Fallback". CSP 는 있었지만 `form-action` 이 없었다.
+- **문제**: `form-action` 은 `default-src 'self'` 가 대신 정해 주지 않는 지시어다. 화면에 form 이 끼워 넣어지면 입력(비밀번호 등)을
+  다른 사이트로 보낼 수 있다.
+- **조치**: `SecurityConfig.CONTENT_SECURITY_POLICY` 끝에 `form-action 'self'`. 화면의 `<form>`(로그인·비밀번호·검색·직급
+  추가(PositionTab)·팀원 검색(TeamMembersTab) 등)은 모두 `action` 없이 `onSubmit` 에서 `preventDefault`(react-hook-form 은
+  `handleSubmit`)로 막고 API 를 부르는 것을 확인했다. 같은 출처라 막혀도 깨지지 않는다. `SecurityConfigHeadersTest` 가
+  지시어를 확인한다. SECURITY.md 6장에 CSP 지시어를 적었다.
+
+## Z5. XSRF-TOKEN 쿠키에 SameSite 없음
+
+- **상황**: ZAP 낮음 "Cookie without SameSite Attribute"(XSRF-TOKEN). 세션 쿠키 `SESSION` 은 이미 SameSite=Lax 였다.
+- **조치**: `SecurityConfig.xsrfCookieRepository()` 가 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 에
+  `setCookieCustomizer(c -> c.sameSite("Lax"))` 를 더한다. Secure 는 예전처럼 HTTPS 요청일 때만(운영은 Caddy 뒤 HTTPS 로 보임).
+  `SecurityConfigHeadersTest` 는 Tomcat 쿠키 처리기(`Rfc6265CookieProcessor`)가 실제로 쓰는 Set-Cookie 글자로
+  SameSite=Lax·HttpOnly 없음·Secure 를 확인한다(MockHttpServletResponse 의 머리글은 SameSite 를 빼고 적는다).
+- 함께 나온 ZAP "Cookie No HttpOnly Flag"(XSRF-TOKEN)는 고치지 않는다(아래 "하지 않음").
+
+## Z6. 엑셀 업로드 임시 파일
+
+- **상황**: `spring.servlet.multipart.file-size-threshold` 가 기본 0 이라 올린 파일은 모두 디스크 임시 폴더(Tomcat 작업 폴더)에
+  쓰였다가 요청이 끝나면 지워진다. 직원 엑셀 업로드에는 이름·이메일·전화번호가 들어 있어, 처리 중 서버가 갑자기 꺼지면 남을 수 있다.
+- **조치**: `file-size-threshold: 5MB`(파일 한도 `max-file-size` 와 같음). 받을 수 있는 파일은 메모리에서만 다룬다. 엑셀을 읽는
+  POI(`new XSSFWorkbook(InputStream)`)도 메모리에서 풀고 임시 파일을 만들지 않는다. 5MB 를 넘는 파일은 원래대로 거절된다
+  (거절되기 전 넘는 부분은 잠깐 디스크에 쓰일 수 있다). `MultipartTempFileSettingTest` 가 두 값이 같은지 확인한다.
+  SECURITY.md 6장(요청 크기 제한)에 적었다. DEPLOY.md 에는 업로드 설정 설명이 없어 고치지 않았다.
+
+## 하지 않음 (오탐·의도·운영 항목)
+
+| ZAP 알림 | 판단 | 이유 |
+|---|---|---|
+| 경로 추적(Path Traversal), `PUT /api/employees/{id}` | 오탐 | `{id}` 는 숫자(Long)로만 받아 파일 경로에 쓰이지 않는다. 응답이 달라진 것은 다른 id·형식 오류 때문 |
+| JSON 응답의 XSS(Reflected/Persistent) | 오탐 | 응답은 `application/json` 이고, 화면(React)은 글자를 이스케이프해 그린다. 프론트에 `innerHTML`·`dangerouslySetInnerHTML` 이 없다. 메일 HTML 은 `MailLayout` 이 이스케이프한다 |
+| XSRF-TOKEN 쿠키에 HttpOnly 없음 | 의도 | SPA 방식 CSRF: 화면(axios)이 쿠키 값을 읽어 `X-XSRF-TOKEN` 헤더로 보내야 한다. 다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다. 세션 쿠키 `SESSION` 은 HttpOnly |
+| CSP `style-src 'unsafe-inline'` | 그대로 | UI 라이브러리(Radix·shadcn)가 위치·크기를 인라인 style 로 쓴다. 스크립트는 `script-src 'self'` 로 막혀 있어 인라인 style 만으로는 스크립트를 실행할 수 없다 |
+| Private IP Disclosure | 의도·testenv | 이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다 |
+| Spring Actuator `/actuator/health` 공개 | 그대로 | `{"status":"UP"}` 만 준다(세부 정보 끔). 컨테이너 상태 확인(healthcheck)용. `info` 는 빈 값 |
+| HTTP Only Site(HTTPS 없음) | 운영 항목 | testenv 는 DEPLOY.md 방식 B(평문 HTTP)다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 2026-10-13 부터 보류 중 |
+| 참고(Informational) 항목 | 그대로 | 현대 웹앱(SPA) 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음 |
+
+## ZAP 이 보지 못하는 것 (따로 점검)
+
+- ❓ 로그인 주소(`/api/auth/login`·비밀번호 찾기)는 로그인 차단(5번 실패 시 15분) 때문에 검사에서 뺐다. 로그인 쪽 점검은 따로
+  남아 있다.
+- ❓ 접속기록: 누가 언제 무엇을 봤는지(조회 기록)와 보관 기간은 ZAP 이 판단하지 못한다. 지금 이벤트 로그는 변경·로그인·엑셀
+  내려받기·메일 발송을 남기고 단순 조회는 남기지 않는다. 회사(개인정보 담당)가 정할 일이라 확인이 필요하다.
 
 ## ❓ 열린 항목
 
