@@ -383,6 +383,34 @@ class AwardServiceTest {
         assertThat(list.get(1).revocable()).isFalse();
     }
 
+    // 2026-11-03 ZAP Z2: "GET /api/awards?status=" 의 빈 값은 Spring 이 null 로 바꿔 집합에 넣는다. EnumSet.copyOf 가
+    // null 에서 NPE 를 내 500 이었다. null 은 버리고 고른 상태만 찾는다.
+    @Test
+    void 목록_상태에_빈_값이_섞여_오면_빼고_나머지_상태만_찾는다() {
+        // given: 빈 기록 목록
+        when(awardRepository.findByStatusInOrderByCreatedAtDescIdDesc(any())).thenReturn(List.of());
+
+        // when: 대기 상태와 빈 값(null)으로 목록
+        List<AwardDtos.Award> list = service.list(java.util.Arrays.asList(AwardStatus.PENDING, null));
+
+        // then: 오류 없이 대기 상태만 찾는다
+        assertThat(list).isEmpty();
+        verify(awardRepository).findByStatusInOrderByCreatedAtDescIdDesc(java.util.EnumSet.of(AwardStatus.PENDING));
+    }
+
+    // 빈 값만 오면 "아무 상태도 고르지 않음"과 같다. 결과가 비어 버리면 화면이 기록이 없다고 잘못 보인다.
+    @Test
+    void 목록_상태가_빈_값뿐이면_전부를_찾는다() {
+        // given: 빈 기록 목록
+        when(awardRepository.findByStatusInOrderByCreatedAtDescIdDesc(any())).thenReturn(List.of());
+
+        // when: 빈 값(null) 하나만 든 집합으로 목록
+        service.list(java.util.Collections.singleton(null));
+
+        // then: 모든 상태로 찾는다
+        verify(awardRepository).findByStatusInOrderByCreatedAtDescIdDesc(java.util.EnumSet.allOf(AwardStatus.class));
+    }
+
     // --- 항목 ---
 
     // 일수는 0.5일 단위만 받는다(범위 0.5~30 은 요청 검증이 본다).

@@ -1,9 +1,16 @@
 package com.company.leave.common.exception;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import java.util.Enumeration;
+import java.util.Map;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -12,20 +19,30 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 
 /**
- * 깨진 업로드·필수 헤더 누락 같은 요청 형식 오류는 500 이 아니라 400 이다(2026-10-21 오류 분석 M7).
+ * 깨진 업로드·필수 헤더 누락·읽을 수 없는 주소 조건 같은 요청 형식 오류는 500 이 아니라 400 이다(2026-10-21 오류 분석 M7,
+ * 2026-11-03 ZAP Z2).
  *
  * <p>BUG-M7: 사용자 잘못을 500(서버 오류)으로 돌려주면 화면은 "서버 오류"를 띄우고 운영자는 없는 장애를 찾게 된다.
  * 라이브러리 오류 원문은 화면에 보이지 않는다. 파일 크기 초과는 원래대로 413 이다.
+ * <p>ZAP Z2: 이름 없는 주소 조건("?=abc")은 Tomcat 이 getParameter 에서 InvalidParameterException 을 던져 500 이었다
+ * (docs/decisions/2026-11-03-zap-active-scan.md).
  */
 @DisplayName("요청 형식 오류 응답")
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class GlobalExceptionHandlerBadRequestTest {
+
+    private static final String BAD_REQUEST_MESSAGE = "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.";
+    /** ZAP 점검 때 서버 로그에 찍힌 Tomcat 문구와 같은 모양 */
+    private static final String TOMCAT_MESSAGE =
+            "Invalid chunk starting at byte [0] and ending at byte [4] with a value of [=abc] ignored";
 
     private MockMvc mvc;
 
@@ -48,12 +65,56 @@ class GlobalExceptionHandlerBadRequestTest {
         void tooLarge() {
             throw new MaxUploadSizeExceededException(5 * 1024 * 1024);
         }
+
+        /** 주소 조건을 받는 화면 API(예: 포상 목록 ?status=) */
+        @GetMapping("/with-param")
+        String withParam(@RequestParam(required = false) String status) {
+            return status;
+        }
+
+        @GetMapping("/wrapped-invalid-param")
+        void wrappedInvalidParam() {
+            throw new IllegalStateException("감싼 예외", new InvalidParameterException(TOMCAT_MESSAGE, 400));
+        }
+
+        @GetMapping("/bug")
+        void bug() {
+            throw new IllegalStateException("서버 버그");
+        }
     }
+
+    /**
+     * Tomcat 11 이 "?=abc" 를 받았을 때처럼, 주소 조건을 읽으려 하면 InvalidParameterException 을 던지는 요청으로 바꾼다.
+     * MockMvc 는 Tomcat 의 조건 해석을 쓰지 않아서 이렇게 흉내 낸다.
+     */
+    private static final Filter TOMCAT_INVALID_PARAMETER = (request, response, chain) ->
+            chain.doFilter(new HttpServletRequestWrapper((HttpServletRequest) request) {
+                @Override
+                public String getParameter(String name) {
+                    throw new InvalidParameterException(TOMCAT_MESSAGE, 400);
+                }
+
+                @Override
+                public String[] getParameterValues(String name) {
+                    throw new InvalidParameterException(TOMCAT_MESSAGE, 400);
+                }
+
+                @Override
+                public Map<String, String[]> getParameterMap() {
+                    throw new InvalidParameterException(TOMCAT_MESSAGE, 400);
+                }
+
+                @Override
+                public Enumeration<String> getParameterNames() {
+                    throw new InvalidParameterException(TOMCAT_MESSAGE, 400);
+                }
+            }, response);
 
     /** 가짜 컨트롤러에 실제 오류 처리기(GlobalExceptionHandler)를 붙인다. */
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new Throwing()).setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(new Throwing()).setControllerAdvice(new GlobalExceptionHandler())
+                .addFilter(TOMCAT_INVALID_PARAMETER, "/with-param").build();
     }
 
     // 원문("no multipart boundary…")은 사용자에게 뜻이 없고 내부 구현이 드러난다. 일반 입력 오류 문구로 바꾼다.
@@ -63,7 +124,7 @@ class GlobalExceptionHandlerBadRequestTest {
         mvc.perform(post("/broken-multipart"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
-                .andExpect(jsonPath("$.error.message").value("요청 값이 올바르지 않습니다. 입력을 확인해 주세요."));
+                .andExpect(jsonPath("$.error.message").value(BAD_REQUEST_MESSAGE));
     }
 
     // 필수 헤더가 빠진 것은 요청을 보낸 쪽 잘못이다(BUG-M7).
@@ -78,5 +139,34 @@ class GlobalExceptionHandlerBadRequestTest {
     void 파일_크기_초과는_그대로_413이다() throws Exception {
         // when & then: 413
         mvc.perform(post("/too-large")).andExpect(status().isContentTooLarge());
+    }
+
+    // ZAP Z2: "?=abc" 같은 이름 없는 조건 25건이 500 이었다. Spring 의 @RequestParam 처리가 Tomcat 예외를 감싸지 않고
+    // 그대로 넘기는 길을 그대로 지나가게 해서, 오류 처리기가 그 타입을 400 으로 받는지 본다. Tomcat 원문은 보이지 않는다.
+    @Test
+    void 주소_조건을_읽을_수_없으면_400이고_Tomcat_원문을_보이지_않는다() throws Exception {
+        // when & then: 400, INVALID_INPUT, 일반 안내 문구
+        mvc.perform(get("/with-param"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.message").value(BAD_REQUEST_MESSAGE));
+    }
+
+    // 같은 예외가 다른 예외(감사 기록·라이브러리 등)에 싸여 와도 전체 처리기가 500 으로 보내면 안 된다.
+    @Test
+    void 주소_조건_읽기_실패가_다른_예외에_싸여_와도_400이다() throws Exception {
+        // when & then: 400, INVALID_INPUT
+        mvc.perform(get("/wrapped-invalid-param"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    // 원인을 보는 처리가 진짜 서버 버그까지 400 으로 숨기면 운영자가 장애를 놓친다.
+    @Test
+    void 원인이_주소_조건과_무관한_예외는_그대로_500이다() throws Exception {
+        // when & then: 500, INTERNAL_ERROR
+        mvc.perform(get("/bug"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR"));
     }
 }

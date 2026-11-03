@@ -1,5 +1,6 @@
 package com.company.leave.award.dto;
 
+import com.company.leave.common.validation.SingleLine;
 import com.company.leave.award.domain.AwardItem;
 import com.company.leave.award.domain.AwardKind;
 import com.company.leave.award.domain.AwardStatus;
@@ -33,7 +34,7 @@ public final class AwardDtos {
 
     /** @param sortOrder null 이면 추가는 맨 뒤, 수정은 지금 순서 그대로 */
     public record ItemRequest(
-            @NotBlank @Size(max = 60) String name,
+            @NotBlank @Size(max = 60) @SingleLine(label = "포상 항목 이름") String name,
             @Size(max = 500) String description,
             @NotNull @DecimalMin("0.5") @DecimalMax("30") BigDecimal days,
             Integer sortOrder) {

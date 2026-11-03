@@ -2,6 +2,7 @@ package com.company.leave.employee;
 
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.common.validation.SingleLine;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
@@ -327,17 +328,26 @@ public class EmployeeExcelService {
             return;
         }
         String message = violations.stream()
-                .map(v -> switch (v.getPropertyPath().toString()) {
-                    case "email" -> "이메일 형식이 아닙니다";
-                    case "name" -> "이름이 비어 있거나 100자를 넘습니다";
-                    case "phone" -> "전화번호는 30자까지입니다";
-                    case "hireDate" -> "입사일이 비어 있습니다";
-                    default -> v.getPropertyPath() + " 값이 올바르지 않습니다";
-                })
+                .map(EmployeeExcelService::rowMessage)
                 .sorted()
                 .distinct()
                 .collect(Collectors.joining(", "));
         throw new BusinessException(ErrorCode.INVALID_INPUT, message + ".");
+    }
+
+    /** 검사 위반 하나의 행 안내(끝 마침표 없이, 모아서 한 번만 붙인다). */
+    private static String rowMessage(ConstraintViolation<?> v) {
+        // 셀 안 줄바꿈(Alt+Enter)·탭: "이름에는 줄바꿈이나 탭 같은 … 쓸 수 없습니다" 처럼 칸 이름이 든 검사 문구를 그대로
+        if (v.getConstraintDescriptor().getAnnotation() instanceof SingleLine) {
+            return v.getMessage().replaceFirst("\\.$", "");
+        }
+        return switch (v.getPropertyPath().toString()) {
+            case "email" -> "이메일 형식이 아닙니다";
+            case "name" -> "이름이 비어 있거나 100자를 넘습니다";
+            case "phone" -> "전화번호는 30자까지입니다";
+            case "hireDate" -> "입사일이 비어 있습니다";
+            default -> v.getPropertyPath() + " 값이 올바르지 않습니다";
+        };
     }
 
     /** 입사일 칸: 글자(2024-03-01) 또는 엑셀 날짜 서식 칸. */

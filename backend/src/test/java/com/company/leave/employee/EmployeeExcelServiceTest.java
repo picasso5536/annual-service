@@ -366,6 +366,27 @@ class EmployeeExcelServiceTest {
         verify(employeeService, never()).create(any());
     }
 
+    // 2026-11-03 ZAP Z1: 이름에 줄바꿈이 저장되면 리포트 엑셀이 500 이었다. 엑셀 셀 안 줄바꿈(Alt+Enter)으로도 같은 값이
+    // 들어올 수 있으므로 일괄 등록도 막아야 하고, 안내는 "이름이 비어 있거나 100자를 넘습니다"가 아니라 진짜 까닭이어야 한다.
+    @Test
+    void 셀_안_줄바꿈이나_탭이_든_이름_전화번호는_그_행을_칸_이름과_함께_오류로_알린다() throws IOException {
+        // given: 이름 칸 가운데 줄바꿈, 전화번호 칸 가운데 탭, 정상 행
+        byte[] file = 엑셀(NEW_HEADERS,
+                new String[] {"hong@company.com", "홍\n길동", "", "", "", "2024-01-02", ""},
+                new String[] {"tab@company.com", "탭전화", "", "", "010\t1111", "2024-01-02", ""},
+                new String[] {"kim@company.com", "김철수", "", "", "", "2024-01-02", ""});
+
+        // when: 일괄 등록
+        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+
+        // then: 정상 행만 등록하고, 앞의 두 행은 칸 이름이 든 문장으로 알린다
+        assertThat(result.created()).isEqualTo(1);
+        assertThat(result.errors()).containsExactly(
+                "2행: 이름에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.",
+                "3행: 전화번호에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.");
+        assertThat(등록_요청들()).singleElement().extracting(EmployeeRequests.Create::name).isEqualTo("김철수");
+    }
+
     // SQL 문·제약 이름 같은 DB 내부 정보가 화면에 보이지 않게 한다.
     @Test
     void DB_오류_문구는_화면에_내보내지_않는다() throws IOException {

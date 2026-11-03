@@ -1,5 +1,6 @@
 package com.company.leave.position;
 
+import com.company.leave.common.validation.SingleLine;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -19,7 +20,7 @@ public final class PositionDtos {
     }
 
     /** 추가·이름 바꾸기 */
-    public record Request(@NotBlank @Size(max = 50) String name) {
+    public record Request(@NotBlank @Size(max = 50) @SingleLine(label = "직급명") String name) {
     }
 
     /** 순서 바꾸기: 모든 직급 id 를 새 순서대로 */

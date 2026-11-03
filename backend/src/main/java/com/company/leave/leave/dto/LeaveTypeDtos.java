@@ -1,5 +1,6 @@
 package com.company.leave.leave.dto;
 
+import com.company.leave.common.validation.SingleLine;
 import com.company.leave.leave.domain.AnnualDeductionMode;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveType;
@@ -67,7 +68,7 @@ public final class LeaveTypeDtos {
      */
     public record Create(
             @NotBlank @Size(max = 40) String code,
-            @NotBlank @Size(max = 60) String name,
+            @NotBlank @Size(max = 60) @SingleLine(label = "휴가 종류 이름") String name,
             @NotNull BigDecimal deductDays,
             boolean paid,
             DayPortion portion,
@@ -79,7 +80,7 @@ public final class LeaveTypeDtos {
 
     /** portion 이 없으면 종일(FULL). hiddenFromCoworkers 가 없으면(null) 지금 값을 유지. */
     public record Update(
-            @NotBlank @Size(max = 60) String name,
+            @NotBlank @Size(max = 60) @SingleLine(label = "휴가 종류 이름") String name,
             @NotNull BigDecimal deductDays,
             boolean paid,
             DayPortion portion,
