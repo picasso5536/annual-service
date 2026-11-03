@@ -29,6 +29,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -198,11 +199,19 @@ public class AwardService {
 
     // --- 인사관리자 ---
 
-    /** 포상 기록(신청·지급) 목록. 승인 건에는 회수할 수 있는지와 더한 기간의 지금 잔여를 함께 준다. */
+    /**
+     * 포상 기록(신청·지급) 목록. 승인 건에는 회수할 수 있는지와 더한 기간의 지금 잔여를 함께 준다.
+     * <p>상태를 고르지 않으면 전부. "?status=" 처럼 빈 값은 null 로 들어오므로 걸러 내고, 남는 것이 없으면 전부다
+     * (EnumSet.copyOf 가 null 에서 NPE → 500 이었다, 2026-11-03 ZAP Z2).
+     */
     @Transactional(readOnly = true)
     public List<AwardDtos.Award> list(Collection<AwardStatus> statuses) {
-        Set<AwardStatus> wanted = statuses == null || statuses.isEmpty()
-                ? EnumSet.allOf(AwardStatus.class) : EnumSet.copyOf(statuses);
+        Set<AwardStatus> wanted = statuses == null ? EnumSet.noneOf(AwardStatus.class)
+                : statuses.stream().filter(Objects::nonNull)
+                        .collect(Collectors.toCollection(() -> EnumSet.noneOf(AwardStatus.class)));
+        if (wanted.isEmpty()) {
+            wanted = EnumSet.allOf(AwardStatus.class);
+        }
         LeavePolicy policy = policyService.getActivePolicy();
         return awardRepository.findByStatusInOrderByCreatedAtDescIdDesc(wanted).stream()
                 .map(a -> {

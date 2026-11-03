@@ -6,6 +6,7 @@ import com.company.leave.common.web.RequestBodyLimitFilter;
 import com.company.leave.leave.domain.LeaveRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -135,11 +136,14 @@ public class GlobalExceptionHandler {
      * 요청 형식 오류: 본문 JSON·값 형식·필수 값·범위(@Min 등), 깨진 파일 업로드(boundary 없는 multipart 등),
      * 필수 헤더·쿠키 누락. 사용자 입력 실수이므로 400. 업로드·바인딩 오류는 전에 전체 처리기로 가 500 이었다(오류 분석 M7).
      * 파일 크기 초과(MaxUploadSizeExceededException)는 아래 413 처리기가 먼저 받는다.
+     * <p>주소 뒤 조건을 못 읽는 경우(이름 없는 "?=abc" 등)도 같다: Tomcat 11 은 request.getParameter* 를 처음 부를 때
+     * {@link InvalidParameterException} 을 감싸지 않고 그대로 던지고, Spring 의 인자 처리도 그대로 넘긴다. 전에는 500 이었다
+     * (2026-11-03 ZAP Z2). 다른 예외 안에 들어 오면 {@link #handleUnexpected} 가 원인을 보고 여기로 보낸다.
      */
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class, MissingServletRequestPartException.class,
             ConstraintViolationException.class, HandlerMethodValidationException.class,
-            MultipartException.class, ServletRequestBindingException.class})
+            MultipartException.class, ServletRequestBindingException.class, InvalidParameterException.class})
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception ex) {
         // 본문을 읽다가 1MB 를 넘어 끊긴 경우(JSON 변환이 감싸 보낸다)
         if (RequestBodyLimitFilter.isTooLarge(ex)) {
@@ -173,9 +177,23 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception ex) {
+        if (causedByInvalidParameter(ex)) {
+            return handleBadRequest(ex);
+        }
         log.error("Unhandled exception", ex);
         ErrorCode code = ErrorCode.INTERNAL_ERROR;
         return ResponseEntity.status(code.status())
                 .body(ApiResponse.error(code.name(), code.defaultMessage()));
+    }
+
+    /** 원인을 따라가다 주소 조건 읽기 실패(Tomcat InvalidParameterException)가 있는지. 원인이 돌고 돌아도 20단계에서 멈춘다. */
+    private static boolean causedByInvalidParameter(Throwable ex) {
+        Throwable t = ex.getCause();
+        for (int depth = 0; t != null && depth < 20; depth++, t = t.getCause()) {
+            if (t instanceof InvalidParameterException) {
+                return true;
+            }
+        }
+        return false;
     }
 }

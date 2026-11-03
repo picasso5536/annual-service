@@ -31,6 +31,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Function;
@@ -152,7 +153,9 @@ public class LeavePromotionService {
         LocalDate today = LocalDate.now();
         // 기준일 = 오늘 + m개월. 말일은 그 달 말일로 맞춰진다(8/31 + 6개월 = 2/28)
         LocalDate limit = today.plusMonths(m);
-        Set<Long> departments = departmentIds == null ? Set.of() : Set.copyOf(departmentIds);
+        // "?departmentIds=" 처럼 빈 값은 null 로 들어온다. Set.copyOf 는 null 에서 NPE(500)라 걸러 낸다(2026-11-03 ZAP Z2)
+        Set<Long> departments = departmentIds == null ? Set.of()
+                : departmentIds.stream().filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
         Predicate<Employee> matches = keywordFilter(keyword)
                 .and(e -> departments.isEmpty() || e.belongsToAny(departments));
         // 재직자 전원(관리 전용 계정 포함)의 오늘이 속한 연차 기간과 그 잔액. 잔액 행이 없는 직원은 빠진다.

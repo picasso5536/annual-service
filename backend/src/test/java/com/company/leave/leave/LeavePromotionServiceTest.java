@@ -197,6 +197,22 @@ class LeavePromotionServiceTest {
         assertThat(service.targets(6, null, List.of())).hasSize(4);
     }
 
+    // 2026-11-03 ZAP Z2 와 같은 꼴: "?departmentIds=" 의 빈 값은 null 로 들어오고, Set.copyOf 가 null 에서 NPE(500)였다.
+    // 빈 값은 버리고, 남는 부서가 없으면 부서 조건 없음(전원)이다.
+    @Test
+    void 고른_부서에_빈_값이_섞여도_오류_없이_나머지_부서로_거른다() {
+        // given: 개발팀·영업팀 소속 직원
+        Department 개발팀 = 부서(2L, "개발팀", null);
+        Department 영업팀 = 부서(3L, "영업팀", null);
+        기간(소속(직원(1L, "김개발", "a@company.com"), 개발팀), TODAY.plusMonths(2), "15", "5");
+        기간(소속(직원(2L, "박영업", "b@company.com"), 영업팀), TODAY.plusMonths(3), "15", "5");
+
+        // when & then: 개발팀 + 빈 값이면 김개발만, 빈 값만이면 둘 다
+        assertThat(service.targets(6, null, java.util.Arrays.asList(2L, null)))
+                .extracting(LeavePromotionService.Target::name).containsExactly("김개발");
+        assertThat(service.targets(6, null, java.util.Collections.singletonList(null))).hasSize(2);
+    }
+
     // 남은 기간 문구는 서버가 계산해 화면·알림·메일이 같은 문구를 쓴다. 말일·딱 맞는 개월·당일 경계를 본다.
     @Test
     void 남은_기간은_서버가_개월과_일로_계산한다() {
