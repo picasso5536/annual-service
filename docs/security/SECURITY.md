@@ -118,6 +118,7 @@ sudo systemctl enable --now fail2ban
 - **요청 크기 제한**(메모리 소진/DoS 완화)
   - 파일 업로드가 아닌 요청 본문은 1MB 까지(길이를 미리 알리지 않는 chunked 요청 포함). 넘으면 413 `REQUEST_TOO_LARGE`(`RequestBodyLimitFilter`)
   - 직원 엑셀 등록(multipart)은 파일 5MB·요청 8MB(`spring.servlet.multipart`). 압축 폭탄은 항목 20MB·압축 비율로 막고, 한 번에 2000명까지, 엑셀이 아닌 파일은 400
+  - 올린 파일은 5MB(파일 한도와 같음)까지 메모리에서만 다룬다(`file-size-threshold`, 2026-11-03 ZAP Z6). 직원 명단이 디스크 임시 폴더에 남지 않는다. 엑셀을 읽는 POI 도 메모리에서 푼다(임시 파일 없음)
   - 운영 Caddy 는 모든 요청 본문을 10MB 까지만 앱으로 넘긴다(`Caddyfile` 의 `request_body`)
   - 올리는 요청에만 적용하며, 내려받기(리포트 엑셀·백업)는 제한하지 않는다
 - 목록 API 의 page·size 범위 제한(page ≥ 0, size 1~100, 사용자 목록은 리포트 화면 때문에 1~1000)
