@@ -1287,16 +1287,17 @@ docker compose -p annual-leave -f docker-compose.prod.yml up -d     # --build �
 </section>
 <section class="card">
 <h3 id="s6-5"><span class="badge">6.5</span> <span class="ttl">로그인 시도 제한(<code>auth/LoginAttemptService</code>)</span></h3>
+<p>비밀번호를 계속 바꿔 넣어 맞히는 공격(무차별 대입)을 막기 위해, 같은 곳(IP)에서 로그인을 여러 번 틀리면 잠시 로그인을 막는다.</p>
 <table>
-  <tr><th>항목</th><th>값</th></tr>
-  <tr><td>단위</td><td>접속 IP(<code>getRemoteAddr()</code>). 계정은 잠기지 않는다.</td></tr>
-  <tr><td>한도</td><td>5회 실패 → 15분 차단</td></tr>
-  <tr><td>선점 방식</td><td>비밀번호 검증 전에 시도를 먼저 집계(원자적 <code>compute</code>)하므로 동시 요청으로도 5회를 넘길 수 없다.</td></tr>
-  <tr><td>성공 처리</td><td>성공한 ID 의 실패 횟수만 차감. 다른 ID 의 실패는 남는다.</td></tr>
-  <tr><td>메시지</td><td>실패: "이메일 또는 비밀번호가 올바르지 않습니다. (n / 5)", 차단: "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (N분)"</td></tr>
-  <tr><td>감사</td><td>실패마다 기록, 차단 중에는 첫 요청만 기록. ID 는 마스킹(존재하는 계정은 "이름 계정", 없는 ID 는 앞 2자 + ***). 존재하는 계정이면 대상 ID 칸에 그 직원 ID 를 남겨 이벤트 로그에서 직원 이름으로 찾을 수 있다(<code>AuthService.LoginLog.accountId</code>)</td></tr>
-  <tr><td>IP 신뢰</td><td><code>forward-headers-strategy: native</code> 와 Caddy 의 <code>header_up -Forwarded</code> 로 클라이언트가 넣은 헤더를 무시한다.</td></tr>
-  <tr><td>제약</td><td>단일 인스턴스 메모리 저장. 재기동 시 초기화. 여러 사용자가 같은 공인 IP 뒤에 있으면 차단을 공유한다.</td></tr>
+  <tr><th>항목</th><th>내용</th></tr>
+  <tr><td>막는 기준</td><td>접속한 IP 단위로 센다(<code>request.getRemoteAddr()</code>). 같은 IP 에서 여러 아이디로 나눠 틀려도 합쳐서 센다. 계정은 잠그지 않으므로, 누가 남의 아이디로 일부러 틀려도 그 사람은 다른 IP(자기 PC)에서 로그인할 수 있다.</td></tr>
+  <tr><td>몇 번까지</td><td>같은 IP 에서 5번 틀리면 그 IP 의 로그인을 15분 동안 막는다(<code>MAX_ATTEMPTS = 5</code>, <code>LOCK_DURATION = 15분</code>). 4번까지는 다시 시도할 수 있고, 5번째로 틀리는 순간 막힌다. 막혀도 같은 IP 에서 이미 로그인해 쓰는 사람은 그대로 쓴다.</td></tr>
+  <tr><td>횟수가 지워질 때</td><td>마지막으로 틀린 뒤 15분 동안 더 틀리지 않으면 지운다(몇 주에 걸친 실수가 쌓여 막히지 않게). 로그인에 성공하면 그 아이디로 틀린 횟수만 지운다. 다른 아이디로 틀린 횟수는 남겨, 남의 비밀번호를 틀리다가 자기 계정으로 로그인해 횟수를 지우는 우회를 막는다.</td></tr>
+  <tr><td>동시에 많이 보낼 때</td><td>비밀번호를 확인하기 <strong>전에</strong> 이번 시도를 먼저 한 번 센다(맞으면 되돌린다). 확인과 세기를 한 번에 하므로(<code>ConcurrentHashMap.compute</code>) 요청을 한꺼번에 많이 보내도 비밀번호를 확인받는 것은 5번까지다. 확인 뒤에 세면 동시에 들어온 요청이 모두 "아직 안 막힘"을 보고 통과한다.</td></tr>
+  <tr><td>화면에 보이는 문구</td><td>틀렸을 때: "이메일 또는 비밀번호가 올바르지 않습니다. (2 / 5)"(그 IP 의 지금까지 실패 수). 5번째로 틀렸을 때와 막힌 동안: "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (15분)"(남은 분). 숫자는 아이디가 아니라 IP 기준이라 없는 아이디로 틀려도 똑같이 늘어나, 계정이 있는지 알려 주지 않는다.</td></tr>
+  <tr><td>이벤트 로그 기록</td><td>틀릴 때마다 "로그인 실패"를 남긴다. 막힌 동안에는 첫 요청만 남기고 나머지는 DB 에 쓰지 않는다. 아이디는 가려서 남긴다(있는 계정은 "이름 계정", 없는 아이디는 앞 2글자 + ***). 있는 계정이면 대상 칸에 그 직원 번호를 남겨 이벤트 로그에서 직원 이름으로 찾을 수 있다(<code>AuthService.LoginLog.accountId</code>).</td></tr>
+  <tr><td>IP 를 믿는 방법</td><td>운영에서는 앱 앞의 Caddy 가 진짜 접속 IP 를 <code>X-Forwarded-For</code> 로 넘기고, 앱은 내부망 프록시가 보낸 이 값만 믿는다(<code>forward-headers-strategy: native</code>). 사용자가 직접 넣은 <code>Forwarded</code> 헤더는 Caddy 가 지운다(<code>header_up -Forwarded</code>). 그래서 IP 를 바꿔 가며 차단을 피하거나 남의 IP 를 막을 수 없다.</td></tr>
+  <tr><td>한계</td><td>횟수는 서버 메모리에만 있어 서버를 재시작하면 지워지고, 서버를 여러 대로 늘리면 서버마다 따로 센다(그때는 Redis 같은 공용 저장소로 바꾼다). 회사 공유기처럼 여러 사람이 같은 IP 로 나가면 한 사람이 5번 틀릴 때 같은 IP 의 다른 사람도 15분 동안 로그인하지 못한다. testenv 에서는 PC 와 휴대폰이 같은 IP(<code>172.21.0.1</code>)로 보여 차단을 함께 받는다.</td></tr>
 </table>
 
 </section>
