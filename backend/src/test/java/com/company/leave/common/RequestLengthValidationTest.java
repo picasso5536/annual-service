@@ -20,8 +20,6 @@ import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,7 +30,6 @@ import org.junit.jupiter.api.Test;
  * 처리 전체가 실패). 경계값(딱 한도, 한도+1)을 함께 본다. 근거: docs/decisions/2026-10-14-security-review.md L1·L2, docs/policy/policy-overview.md(사유 200자).
  */
 @DisplayName("요청 값 길이·null 검사(DB 컬럼 길이와 같게)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class RequestLengthValidationTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 11, 2);
@@ -55,7 +52,8 @@ class RequestLengthValidationTest {
 
     // SEC-L1: 금지 기간 이름(단건·여러 기간 묶음)이 길면 409 가 났다. 묶음 요청에도 같은 한도가 걸려야 한다.
     @Test
-    void 금지_기간_이름은_100자까지다() {
+    @DisplayName("금지 기간 이름은 100자까지다")
+    void blackoutNameMax100() {
         // when & then: 단건·묶음 모두 100자는 통과, 101자는 위반
         assertThat(validator.validate(new PolicyRuleDtos.BlackoutRequest(DAY, DAY, "가".repeat(100)))).isEmpty();
         assertThat(validator.validate(new PolicyRuleDtos.BlackoutRequest(DAY, DAY, "가".repeat(101)))).isNotEmpty();
@@ -66,7 +64,8 @@ class RequestLengthValidationTest {
 
     // SEC-L1: 이메일 형식 검사는 통과하면서 255자를 넘는 주소가 있어 409 가 났다. 형식이 맞는 아주 긴 주소로 경계를 본다.
     @Test
-    void 직원_이메일은_255자까지다() {
+    @DisplayName("직원 이메일은 255자까지다")
+    void employeeEmailMax255() {
         // given: 형식이 맞는 255자, 256자 이메일
         String ok = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(58) + ".com";
         String tooLong = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(59) + ".com";
@@ -81,7 +80,8 @@ class RequestLengthValidationTest {
 
     // SEC-L1 함께 맞춤: 규정 이름·휴가 종류 코드도 DB 칸 길이와 같은 한도가 있어야 한다.
     @Test
-    void 경조사_규정_이름은_60자_휴가_종류_코드는_40자까지다() {
+    @DisplayName("경조사 규정 이름은 60자 휴가 종류 코드는 40자까지다")
+    void specialRuleNameMax60AndLeaveTypeCodeMax40() {
         BigDecimal days = new BigDecimal("1");
         // when & then: 이름 60자·코드 40자는 통과, 이름 61자·코드 41자는 위반
         assertThat(validator.validate(new PolicyRuleDtos.SpecialRuleRequest("가".repeat(60), days, "A".repeat(40), 1)))
@@ -94,7 +94,8 @@ class RequestLengthValidationTest {
 
     // SEC-L1 함께 맞춤: 장기근속 포상 이름도 DB 칸 길이와 같은 60자.
     @Test
-    void 장기근속_포상_이름은_60자까지다() {
+    @DisplayName("장기근속 포상 이름은 60자까지다")
+    void longServiceAwardNameMax60() {
         BigDecimal days = new BigDecimal("1");
         // when & then: 60자는 통과, 61자는 위반
         assertThat(validator.validate(new PolicyRuleDtos.AwardRuleRequest(5, days, "가".repeat(60)))).isEmpty();
@@ -104,7 +105,8 @@ class RequestLengthValidationTest {
     // BUG-M1: 사유가 길면 알림 문구(사유+날짜+이름)가 알림 칸 500자를 넘어 반려·취소 처리 전체가 실패했다.
     // 사유를 200자로 줄였고(사용자 결정), 화면에 보일 문구도 함께 확인한다.
     @Test
-    void 휴가_신청_등록_반려_취소_사유는_200자까지다() {
+    @DisplayName("휴가 신청 등록 반려 취소 사유는 200자까지다")
+    void leaveReasonsMax200() {
         // given: 200자, 201자 사유
         String ok = "가".repeat(200);
         String tooLong = "가".repeat(201);
@@ -124,7 +126,8 @@ class RequestLengthValidationTest {
 
     // SEC-L2: 촉진 월 목록에 null 이 있으면 500 이 났다. 요청 검사에서 먼저 400 으로 거른다.
     @Test
-    void 촉진_발송_시기에_null이_섞이면_요청에서_거른다() {
+    @DisplayName("촉진 발송 시기에 null이 섞이면 요청에서 거른다")
+    void promotionTimingsWithNullFailValidation() {
         // when & then: [6, 2] 는 통과, [null, 1] 은 위반
         assertThat(validator.validate(new AutomationController.PromotionRequest(true, List.of(6, 2)))).isEmpty();
         assertThat(validator.validate(new AutomationController.PromotionRequest(true, Arrays.asList(null, 1))))
@@ -133,7 +136,8 @@ class RequestLengthValidationTest {
 
     // SEC-L2: 요청 검사를 거치지 않는 길로 들어와도 정책 객체가 NullPointerException(500) 대신 입력 오류를 낸다.
     @Test
-    void 촉진_발송_시기에_null이_섞여도_500이_아니라_입력_오류로_알린다() {
+    @DisplayName("촉진 발송 시기에 null이 섞여도 500이 아니라 입력 오류로 알린다")
+    void promotionTimingsWithNullGiveInputErrorNot500() {
         // given: 기본 정책
         LeavePolicy policy = LeavePolicy.createDefault();
 

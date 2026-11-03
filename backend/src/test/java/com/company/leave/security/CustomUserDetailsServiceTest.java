@@ -11,8 +11,6 @@ import com.company.leave.employee.repository.EmployeeRepository;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -30,7 +28,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("로그인 사용자 조회")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class CustomUserDetailsServiceTest {
 
     @Mock
@@ -41,9 +38,10 @@ class CustomUserDetailsServiceTest {
 
     // Spring Security 가 비밀번호 비교와 권한 검사를 이 결과로 한다. 해시·권한이 빠지면 로그인이나 화면 접근이 깨진다.
     @Test
-    void 이메일로_찾아_권한과_비밀번호_해시를_담는다() {
+    @DisplayName("이메일로 찾아 권한과 비밀번호 해시를 담는다")
+    void loadsByEmailWithRolesAndPasswordHash() {
         // given: 이메일로 찾을 수 있는 재직 팀장(ID 7)
-        Employee e = 직원(7L, "hong@company.com", EmployeeStatus.ACTIVE, Role.EMPLOYEE, Role.TEAM_LEAD);
+        Employee e = employee(7L, "hong@company.com", EmployeeStatus.ACTIVE, Role.EMPLOYEE, Role.TEAM_LEAD);
         when(employeeRepository.findByEmail("hong@company.com")).thenReturn(Optional.of(e));
 
         // when: 이메일로 로그인 사용자를 찾는다
@@ -61,9 +59,10 @@ class CustomUserDetailsServiceTest {
 
     // 관리 전용 계정(admin)은 이메일이 아닌 아이디로 로그인하고, 인사관리자 화면까지 모두 써야 한다.
     @Test
-    void 관리_전용_계정은_아이디로_찾는다() {
+    @DisplayName("관리 전용 계정은 아이디로 찾는다")
+    void systemAccountIsFoundByLoginId() {
         // given: 이메일 칸에 아이디 "admin" 이 저장된 시스템 관리자
-        Employee admin = 직원(1L, "admin", EmployeeStatus.ACTIVE, Role.SYSTEM_ADMIN);
+        Employee admin = employee(1L, "admin", EmployeeStatus.ACTIVE, Role.SYSTEM_ADMIN);
         when(employeeRepository.findByEmail("admin")).thenReturn(Optional.of(admin));
 
         // when & then: "admin" 으로 찾은 사용자는 시스템 관리자부터 사원까지 모든 권한을 가진다
@@ -74,7 +73,8 @@ class CustomUserDetailsServiceTest {
 
     // Spring Security 는 이 예외를 받아야 "아이디·비밀번호 틀림"으로 처리한다. null 을 돌려주면 500 이 난다.
     @Test
-    void 없는_이메일이면_사용자를_찾을_수_없다는_예외를_던진다() {
+    @DisplayName("없는 이메일이면 사용자를 찾을 수 없다는 예외를 던진다")
+    void unknownEmailThrowsUsernameNotFound() {
         // given: 그 이메일의 직원이 없다
         when(employeeRepository.findByEmail("none@company.com")).thenReturn(Optional.empty());
 
@@ -85,9 +85,10 @@ class CustomUserDetailsServiceTest {
 
     // 퇴사자를 "없음"으로 처리하지 않고 비활성으로 돌려줘야 Spring 이 계정 상태 오류로 막고, 응답 시간 맞추기도 적용된다.
     @Test
-    void 퇴사자는_찾지만_로그인할_수_없는_상태로_돌려준다() {
+    @DisplayName("퇴사자는 찾지만 로그인할 수 없는 상태로 돌려준다")
+    void resignedUserIsFoundButDisabled() {
         // given: 퇴사한 직원
-        Employee e = 직원(9L, "left@company.com", EmployeeStatus.RESIGNED, Role.EMPLOYEE);
+        Employee e = employee(9L, "left@company.com", EmployeeStatus.RESIGNED, Role.EMPLOYEE);
         when(employeeRepository.findByEmail("left@company.com")).thenReturn(Optional.of(e));
 
         // when & then: 찾아지지만 비활성(isEnabled=false)이다
@@ -96,10 +97,11 @@ class CustomUserDetailsServiceTest {
 
     // 요청마다 DB 에서 역할·상태를 다시 읽을 때 ID 로 찾는다. 이메일은 바뀔 수 있어 ID 가 기준이다.
     @Test
-    void id로_찾고_없으면_예외를_던진다() {
+    @DisplayName("id로 찾고 없으면 예외를 던진다")
+    void loadsByIdOrThrows() {
         // given: ID 7 은 있고 ID 8 은 없다
         when(employeeRepository.findById(7L))
-                .thenReturn(Optional.of(직원(7L, "hong@company.com", EmployeeStatus.ACTIVE, Role.EMPLOYEE)));
+                .thenReturn(Optional.of(employee(7L, "hong@company.com", EmployeeStatus.ACTIVE, Role.EMPLOYEE)));
         when(employeeRepository.findById(8L)).thenReturn(Optional.empty());
 
         // when & then: ID 7 은 그 직원으로 찾고, ID 8 은 "id=8"을 담은 UsernameNotFoundException 이 난다
@@ -109,7 +111,7 @@ class CustomUserDetailsServiceTest {
     }
 
     // 주어진 ID·이메일·상태의 직원을 만든다. 역할은 넘긴 것 중 가장 높은 하나만 갖는다(한 사람 한 역할)
-    private static Employee 직원(Long id, String email, EmployeeStatus status, Role... roles) {
+    private static Employee employee(Long id, String email, EmployeeStatus status, Role... roles) {
         Employee e = Employee.builder().email(email).passwordHash("hash").name("직원" + id)
                 .status(status).role(Role.highest(roles)).build();
         ReflectionTestUtils.setField(e, "id", id);

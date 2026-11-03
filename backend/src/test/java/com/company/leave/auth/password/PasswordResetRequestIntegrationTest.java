@@ -19,8 +19,6 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -51,7 +49,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("비밀번호 찾기 요청(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PasswordResetRequestIntegrationTest {
 
     @Container
@@ -89,7 +86,8 @@ class PasswordResetRequestIntegrationTest {
 
     // 두 번째 요청이 "이전 미사용 토큰 삭제"(@Modifying) 쿼리를 실제로 실행하게 해, 트랜잭션이 빠지면 예외로 드러나게 한다.
     @Test
-    void 재직_중인_계정이면_IP와_함께_요청해도_오류_없이_재설정_토큰이_저장된다() {
+    @DisplayName("재직 중인 계정이면 IP와 함께 요청해도 오류 없이 재설정 토큰이 저장된다")
+    void activeAccountRequestWithIpStoresResetTokenWithoutError() {
         // when: 같은 재직 직원 이메일로 IP 와 함께 두 번 요청한다
         context.getBean(PasswordResetService.class).requestReset(EMAIL, "10.0.0.1");
         context.getBean(PasswordResetService.class).requestReset(EMAIL, "10.0.0.1");

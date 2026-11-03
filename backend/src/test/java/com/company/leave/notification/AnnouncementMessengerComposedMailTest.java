@@ -31,8 +31,6 @@ import java.util.List;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -51,7 +49,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("작성한 일정 안내 메일과 참석 대상 알림")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AnnouncementMessengerComposedMailTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 11, 5);
@@ -62,8 +59,8 @@ class AnnouncementMessengerComposedMailTest {
     @Mock private ApplicationEventPublisher publisher;
 
     private AnnouncementMessenger messenger;
-    private final Department 개발팀 = 부서(3L, "개발팀");
-    private final Department 백엔드파트 = 부서(4L, "백엔드파트");
+    private final Department 개발팀 = department(3L, "개발팀");
+    private final Department 백엔드파트 = department(4L, "백엔드파트");
     private final List<Employee> members = new ArrayList<>();
 
     // 공통 준비: 개발팀(3) 아래 백엔드파트(4), 소속 조회는 members 목록으로 답한다
@@ -86,14 +83,15 @@ class AnnouncementMessengerComposedMailTest {
 
     // 팀을 고르면 하위 팀도 받는다(부서 일정을 하위 팀도 보는 규칙과 같게). 따로 고른 사용자도 함께, 중복 없이.
     @Test
-    void 팀은_하위_팀까지_사용자는_따로_받고_퇴사자와_주소_없는_사람은_뺀다() {
+    @DisplayName("팀은 하위 팀까지 사용자는 따로 받고 퇴사자와 주소 없는 사람은 뺀다")
+    void teamsIncludeSubteamsAndUsersExcludingResignedOrNoEmail() {
         // given: 개발팀 1명, 하위 백엔드파트 1명(메일 없음 1명 포함), 퇴사자 1명, 다른 팀 사용자 1명
-        Employee 개발 = 직원(11L, 개발팀, "dev@company.com");
-        Employee 백엔드 = 직원(12L, 백엔드파트, "be@company.com");
-        Employee 메일없음 = 직원(13L, 백엔드파트, null);
-        Employee 퇴사자 = 직원(14L, 개발팀, "gone@company.com");
+        Employee 개발 = employee(11L, 개발팀, "dev@company.com");
+        Employee 백엔드 = employee(12L, 백엔드파트, "be@company.com");
+        Employee 메일없음 = employee(13L, 백엔드파트, null);
+        Employee 퇴사자 = employee(14L, 개발팀, "gone@company.com");
         ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
-        Employee 다른팀 = 직원(21L, null, "other@company.com");
+        Employee 다른팀 = employee(21L, null, "other@company.com");
         members.addAll(List.of(개발, 백엔드, 메일없음, 퇴사자, 다른팀));
 
         // when: 개발팀 + 다른팀 사용자 + 개발팀 사람을 또 고른 메일
@@ -101,20 +99,21 @@ class AnnouncementMessengerComposedMailTest {
 
         // then: 세 명에게 숨은 참조 한 통
         assertThat(count).isEqualTo(3);
-        assertThat(보낸_메일().bcc()).containsExactlyInAnyOrder("dev@company.com", "be@company.com", "other@company.com");
+        assertThat(sentMail().bcc()).containsExactlyInAnyOrder("dev@company.com", "be@company.com", "other@company.com");
     }
 
     // 사용자가 쓴 글에 태그를 넣어도 메일 HTML 에는 글자로만 들어가야 한다(줄바꿈만 살린다).
     @Test
-    void 메일_내용은_이스케이프하고_줄바꿈만_살린다() {
+    @DisplayName("메일 내용은 이스케이프하고 줄바꿈만 살린다")
+    void escapesMailContentKeepingLineBreaks() {
         // given: 받는 사람 한 명
-        members.add(직원(11L, 개발팀, "dev@company.com"));
+        members.add(employee(11L, 개발팀, "dev@company.com"));
 
         // when: 태그가 섞인 두 줄 내용으로 보낸다
         messenger.composedMail("회의 <안내>", "안녕하세요.\n<script>alert(1)</script>", List.of(), List.of(11L));
 
         // then: HTML 은 이스케이프 + <br>, 글자 본문과 제목은 쓴 그대로, 캘린더 링크
-        AnnouncementMail mail = 보낸_메일();
+        AnnouncementMail mail = sentMail();
         assertThat(mail.html()).contains("안녕하세요.<br>&lt;script&gt;alert(1)&lt;/script&gt;")
                 .doesNotContain("<script>").contains("http://localhost/calendar");
         assertThat(mail.text()).contains("안녕하세요.\n<script>alert(1)</script>").contains("캘린더 보기: http://localhost/calendar");
@@ -123,15 +122,16 @@ class AnnouncementMessengerComposedMailTest {
 
     // 본문이 "안녕하세요"로 시작해서 제목을 안 보면 무슨 메일인지 모른다(2026-10-26 사용자 요청): 맨 위에 제목을 크게 넣는다.
     @Test
-    void 메일_본문_맨_위에_메일_제목이_큰_제목으로_들어간다() {
+    @DisplayName("메일 본문 맨 위에 메일 제목이 큰 제목으로 들어간다")
+    void mailBodyStartsWithSubjectAsHeading() {
         // given: 받는 사람 한 명
-        members.add(직원(11L, 개발팀, "dev@company.com"));
+        members.add(employee(11L, 개발팀, "dev@company.com"));
 
         // when: 제목 "[변경] 분기 회의 <2차>"로 보낸다
         messenger.composedMail("[변경] 분기 회의 <2차>", "안녕하세요.", List.of(), List.of(11L));
 
         // then: HTML 은 이스케이프한 제목이 h1 으로 본문보다 먼저, 글자 본문도 제목 줄로 시작
-        AnnouncementMail mail = 보낸_메일();
+        AnnouncementMail mail = sentMail();
         assertThat(mail.html()).contains("[변경] 분기 회의 &lt;2차&gt;</h1>");
         assertThat(mail.html().indexOf("<h1")).isLessThan(mail.html().indexOf("안녕하세요."));
         assertThat(mail.text()).startsWith("[변경] 분기 회의 <2차>\n\n안녕하세요.");
@@ -139,9 +139,10 @@ class AnnouncementMessengerComposedMailTest {
 
     // 한 통에 너무 많은 사람을 넣으면 메일 서버가 거부하거나 스팸으로 묶인다(리드 요청: 500명까지, 넘으면 400).
     @Test
-    void 받는_사람이_500명을_넘으면_거부한다() {
+    @DisplayName("받는 사람이 500명을 넘으면 거부한다")
+    void rejectsOver500Recipients() {
         // given: 메일 주소가 있는 501명
-        LongStream.rangeClosed(1, 501).forEach(id -> members.add(직원(id, null, "u" + id + "@company.com")));
+        LongStream.rangeClosed(1, 501).forEach(id -> members.add(employee(id, null, "u" + id + "@company.com")));
         List<Long> ids = members.stream().map(Employee::getId).toList();
 
         // when & then: 입력 오류(400), 메일은 나가지 않는다
@@ -155,9 +156,10 @@ class AnnouncementMessengerComposedMailTest {
 
     // 고른 사람이 모두 메일 주소가 없으면 아무에게도 안 가는데 "보냈다"고 보이면 안 된다.
     @Test
-    void 메일_주소가_있는_사람이_없으면_거부한다() {
+    @DisplayName("메일 주소가 있는 사람이 없으면 거부한다")
+    void rejectsWhenNoRecipientHasEmail() {
         // given: 메일 주소 없는 한 명
-        members.add(직원(13L, 개발팀, null));
+        members.add(employee(13L, 개발팀, null));
 
         // when & then: "메일을 받을 사람이 없습니다…"
         assertThatThrownBy(() -> messenger.composedMail("제목", "내용", List.of(), List.of(13L)))
@@ -167,10 +169,11 @@ class AnnouncementMessengerComposedMailTest {
 
     // 참석 대상이 있으면 알림은 참석 대상에게만(범위 전체가 아니라). 처리한 본인은 받지 않는다.
     @Test
-    void 참석_대상이_있으면_알림은_참석_대상에게만_가고_메일은_없다() {
+    @DisplayName("참석 대상이 있으면 알림은 참석 대상에게만 가고 메일은 없다")
+    void withAttendeesNotifiesOnlyAttendeesWithoutMail() {
         // given: 참석 대상 두 명(그중 한 명이 처리한 본인)
-        Employee 본인 = 직원(10L, 개발팀, "me@company.com");
-        Employee 참석자 = 직원(11L, 개발팀, "dev@company.com");
+        Employee 본인 = employee(10L, 개발팀, "me@company.com");
+        Employee 참석자 = employee(11L, 개발팀, "dev@company.com");
 
         // when: 전체 일정 추가 알림
         messenger.eventNotifications(Change.CREATED, new EventView("회의", DAY, DAY, CalendarEventScope.COMPANY, null),
@@ -185,9 +188,10 @@ class AnnouncementMessengerComposedMailTest {
 
     // 참석 대상을 비우면 예전처럼 범위(부서 일정은 그 부서와 하위 부서)가 알림을 받는다.
     @Test
-    void 참석_대상이_없으면_범위_소속에게_알린다() {
+    @DisplayName("참석 대상이 없으면 범위 소속에게 알린다")
+    void withoutAttendeesNotifiesScopeMembers() {
         // given: 개발팀 소속 한 명
-        members.add(직원(11L, 개발팀, "dev@company.com"));
+        members.add(employee(11L, 개발팀, "dev@company.com"));
         when(departments.findById(3L)).thenReturn(java.util.Optional.of(개발팀));
 
         // when: 개발팀 일정 추가 알림(참석 대상 없음)
@@ -200,20 +204,20 @@ class AnnouncementMessengerComposedMailTest {
 
     // --- helpers ---
 
-    private AnnouncementMail 보낸_메일() {
+    private AnnouncementMail sentMail() {
         ArgumentCaptor<AnnouncementMail> captor = ArgumentCaptor.forClass(AnnouncementMail.class);
         verify(publisher).publishEvent(captor.capture());
         return captor.getValue();
     }
 
-    private static Department 부서(Long id, String name) {
+    private static Department department(Long id, String name) {
         Department d = new Department(name, null, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
     // 이름이 "직원{id}"인 재직자(부서·메일 지정)
-    private static Employee 직원(Long id, Department department, String email) {
+    private static Employee employee(Long id, Department department, String email) {
         Employee e = Employee.builder().email(email).passwordHash("h").name("직원" + id).department(department).build();
         ReflectionTestUtils.setField(e, "id", id);
         return e;

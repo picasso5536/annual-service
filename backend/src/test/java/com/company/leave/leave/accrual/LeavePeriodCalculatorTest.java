@@ -12,8 +12,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +24,6 @@ import org.junit.jupiter.api.Test;
  * 회계연도 도중 입사 비례 부여는 오류 분석 H1(3c14f12), 고정 시계 경계 테스트는 afe97f3.
  */
 @DisplayName("연차 기간 계산")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeavePeriodCalculatorTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -50,7 +47,8 @@ class LeavePeriodCalculatorTest {
 
         // 연차 기간은 달력 연도가 아니라 입사 기념일부터 1년이다(policy-overview 1장).
         @Test
-        void 기간은_입사_기념일부터_다음_기념일_전날까지다() {
+        @DisplayName("기간은 입사 기념일부터 다음 기념일 전날까지다")
+        void periodRunsFromHireAnniversaryToDayBeforeNext() {
             // when: 2026년에 시작하는 기간
             LeavePeriodCalculator.Period p = periods.period(입사, 2026, hireDate);
 
@@ -61,7 +59,8 @@ class LeavePeriodCalculatorTest {
 
         // 기념일 하루 차이로 어느 기간에서 차감할지가 갈리는 경계. 1월 초는 아직 전년도에 시작한 기간이다.
         @Test
-        void 기념일_전날은_앞_기간이고_기념일_당일부터_새_기간이다() {
+        @DisplayName("기념일 전날은 앞 기간이고 기념일 당일부터 새 기간이다")
+        void dayBeforeAnniversaryIsPreviousAndAnniversaryStartsNew() {
             // when & then: 7/4 는 2025년 기간, 7/5 부터 2026년 기간, 1/2 도 2025년 기간
             assertThat(periods.yearOf(입사, LocalDate.of(2026, 7, 4), hireDate)).isEqualTo(2025);
             assertThat(periods.yearOf(입사, LocalDate.of(2026, 7, 5), hireDate)).isEqualTo(2026);
@@ -70,14 +69,16 @@ class LeavePeriodCalculatorTest {
 
         // 입사 전 날짜를 계산하면 2020년 기간(존재하지 않는 기간)이 나오지 않게 첫 기간으로 묶는다.
         @Test
-        void 입사_전_날짜는_첫_기간으로_본다() {
+        @DisplayName("입사 전 날짜는 첫 기간으로 본다")
+        void dateBeforeHireBelongsToFirstPeriod() {
             // when & then: 2021-07-05 입사자의 2021-01-04 는 첫 기간(2021)
             assertThat(periods.yearOf(입사, LocalDate.of(2021, 1, 4), hireDate)).isEqualTo(2021);
         }
 
         // 입사일이 비어 있는 데이터가 있어도 계산이 깨지지 않도록 달력 연도로 대신한다.
         @Test
-        void 입사일이_없으면_달력_연도로_본다() {
+        @DisplayName("입사일이 없으면 달력 연도로 본다")
+        void usesCalendarYearWithoutHireDate() {
             // when & then: 3월 날짜는 2026년 기간, 2026년 기간은 12월 31일에 끝남
             assertThat(periods.yearOf(null, LocalDate.of(2026, 3, 2), hireDate)).isEqualTo(2026);
             assertThat(periods.period(null, 2026, hireDate).end()).isEqualTo(LocalDate.of(2026, 12, 31));
@@ -86,7 +87,8 @@ class LeavePeriodCalculatorTest {
         // 1년 미만 첫 기간은 1개월 개근마다 1일(월차), 다음 기간부터는 근속 연차 15일(policy-overview 2장).
         // "오늘"은 고정 시계(2026-10-21 한국 시각)로 정해 자정·월말에 돌려도 결과가 같게 한다.
         @Test
-        void 첫_기간은_오늘까지_쌓인_월차_다음_기간은_기념일_기준_근속_연차다() {
+        @DisplayName("첫 기간은 오늘까지 쌓인 월차 다음 기간은 기념일 기준 근속 연차다")
+        void firstPeriodIsMonthlyAccruedAndNextIsSeniorityAnnual() {
             // given: 오늘이 2026-10-21 인 계산기, 7개월 전(2026-03-21) 입사
             LeavePeriodCalculator fixed = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
                     ServiceAwardLookup.NONE, com.company.leave.leave.TestClock.CLOCK);
@@ -99,7 +101,8 @@ class LeavePeriodCalculatorTest {
 
         // 근속 연수는 오늘이 아니라 기간 시작일(입사 기념일)에 센다(policy-overview 2장).
         @Test
-        void 근속_가산은_기간_시작일의_근속_연수로_정한다() {
+        @DisplayName("근속 가산은 기간 시작일의 근속 연수로 정한다")
+        void seniorityBonusUsesYearsAtPeriodStart() {
             // when & then: 2026-07-05 시작 기간: 근속 5년 → 15 + (5-1)/2 = 17
             assertThat(periods.entitlement(입사, 2026, hireDate)).isEqualByComparingTo("17");
         }
@@ -114,7 +117,8 @@ class LeavePeriodCalculatorTest {
 
         // 평년에는 2월 29일이 없으므로 2월 28일부터 새 기간, 윤년에는 2월 29일부터다.
         @Test
-        void 평년에는_2월_28일부터_새_기간이다() {
+        @DisplayName("평년에는 2월 28일부터 새 기간이다")
+        void newPeriodStartsFeb28InCommonYear() {
             // when & then: 2026(평년) 기간은 2/28 시작, 2028(윤년) 기간은 2/29 시작, 2/27 은 앞 기간
             assertThat(periods.startOf(입사, 2026, hireDate)).isEqualTo(LocalDate.of(2026, 2, 28));
             assertThat(periods.startOf(입사, 2028, hireDate)).isEqualTo(LocalDate.of(2028, 2, 29));
@@ -124,7 +128,8 @@ class LeavePeriodCalculatorTest {
 
         // 과거 버그(bb28537에서 수정): Period.between 은 평년 2/28 에 근속을 1년 적게 세어 가산이 하루 모자랐다.
         @Test
-        void 평년_기념일에_근속_1년을_채운_것으로_본다() {
+        @DisplayName("평년 기념일에 근속 1년을 채운 것으로 본다")
+        void commonYearAnniversaryCompletesOneYear() {
             // when & then: 2025-02-28 시작 기간: 근속 5년 → 17일 (Period.between 은 4년으로 계산해 16일이 되던 문제)
             assertThat(LeaveAccrualCalculator.completedYears(입사, LocalDate.of(2025, 2, 28))).isEqualTo(5);
             assertThat(periods.entitlement(입사, 2025, hireDate)).isEqualByComparingTo("17");
@@ -145,7 +150,8 @@ class LeavePeriodCalculatorTest {
 
         // 서버가 UTC 로 돌아도 "오늘"은 한국 날짜여야 한다. 한국 새벽은 UTC 로 전날 저녁이라 틀리기 쉽다.
         @Test
-        void 시계를_넣으면_오늘이_그_시계의_한국_날짜다() {
+        @DisplayName("시계를 넣으면 오늘이 그 시계의 한국 날짜다")
+        void todayIsKoreanDateOfGivenClock() {
             // given: UTC 로는 아직 3월 31일이지만 한국은 4월 1일 새벽
             Clock utcEvening = Clock.fixed(Instant.parse("2027-03-31T15:30:00Z"), SEOUL);
             LeavePeriodCalculator p = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
@@ -158,7 +164,8 @@ class LeavePeriodCalculatorTest {
 
         // 2월 29일 입사자의 지금 기간은 평년 2/28, 윤년 2/29 에 바뀐다. 전날·당일 모두 확인한다.
         @Test
-        void 입사일이_2월_29일이면_평년_2월_28일_당일부터_지금_기간이_바뀐다() {
+        @DisplayName("입사일이 2월 29일이면 평년 2월 28일 당일부터 지금 기간이 바뀐다")
+        void feb29HireSwitchesCurrentPeriodOnFeb28InCommonYear() {
             // given: 2024-02-29 입사
             LocalDate 입사 = LocalDate.of(2024, 2, 29);
 
@@ -172,7 +179,8 @@ class LeavePeriodCalculatorTest {
 
         // 회계연도 기준은 입사일과 상관없이 회계연도 시작일(4/1)에 지금 기간이 바뀐다.
         @Test
-        void 회계연도_시작일_전날은_앞_기간이고_당일부터_새_기간이다() {
+        @DisplayName("회계연도 시작일 전날은 앞 기간이고 당일부터 새 기간이다")
+        void dayBeforeFiscalStartIsPreviousAndStartDayIsNew() {
             // given: 4월 1일 시작 회계연도, 2020-09-01 입사
             LeavePolicy fiscal = fiscalPolicy(4, 1);
             LocalDate 입사 = LocalDate.of(2020, 9, 1);
@@ -184,7 +192,8 @@ class LeavePeriodCalculatorTest {
 
         // 1년 미만 월차는 "1개월 개근"이므로 매달 입사일과 같은 날에 하루씩 는다. 기간이 끝나면 기간 끝까지로 고정.
         @Test
-        void 첫_기간_월차는_매달_입사일과_같은_날에_하나씩_는다() {
+        @DisplayName("첫 기간 월차는 매달 입사일과 같은 날에 하나씩 는다")
+        void firstPeriodMonthlyLeaveGrowsOnHireDayEachMonth() {
             // given: 2026-01-15 입사
             LocalDate 입사 = LocalDate.of(2026, 1, 15);
 
@@ -203,7 +212,8 @@ class LeavePeriodCalculatorTest {
 
         // 회계연도 기준이면 입사일과 무관하게 기간 = 회계연도다.
         @Test
-        void 기간은_회계연도와_같다() {
+        @DisplayName("기간은 회계연도와 같다")
+        void periodMatchesFiscalYear() {
             // given: 4월 1일 시작 회계연도
             LeavePolicy fiscal = fiscalPolicy(4, 1);
 
@@ -216,7 +226,8 @@ class LeavePeriodCalculatorTest {
 
         // 오류 분석 H1(3c14f12): 기간 시작일(입사 전)을 기준으로 계산해 첫 기간 연차가 0일이던 버그의 회귀 테스트.
         @Test
-        void 회계연도_도중_입사한_첫_기간은_남은_기간에_비례해_부여한다() {
+        @DisplayName("회계연도 도중 입사한 첫 기간은 남은 기간에 비례해 부여한다")
+        void midFiscalYearHireGetsProratedFirstPeriod() {
             // given: 1월 1일 시작 회계연도, 2026-07-01 입사
             LeavePolicy fiscal = fiscalPolicy(1, 1);
             LocalDate 입사 = LocalDate.of(2026, 7, 1);
@@ -228,7 +239,8 @@ class LeavePeriodCalculatorTest {
 
         // 비례 부여의 경계: 시작일 당일 입사는 "도중 입사"가 아니라 1년 전부를 일한 것으로 본다.
         @Test
-        void 회계연도_기간_시작일에_입사하면_그_기간은_기본_연차_전부다() {
+        @DisplayName("회계연도 기간 시작일에 입사하면 그 기간은 기본 연차 전부다")
+        void hireOnFiscalStartGetsFullBaseLeave() {
             // given: 4월 1일 시작 회계연도
             LeavePolicy fiscal = fiscalPolicy(4, 1);
 
@@ -238,7 +250,8 @@ class LeavePeriodCalculatorTest {
 
         // H1 수정이 입사 전 기간에까지 비례 연차를 주지 않는지 확인한다.
         @Test
-        void 회계연도_입사_전_기간은_0일이다() {
+        @DisplayName("회계연도 입사 전 기간은 0일이다")
+        void fiscalPeriodBeforeHireIsZero() {
             // given: 1월 1일 시작 회계연도
             LeavePolicy fiscal = fiscalPolicy(1, 1);
 
@@ -259,7 +272,8 @@ class LeavePeriodCalculatorTest {
 
         // 다음 기간 몫은 달력일이 아니라 기산일(일요일) 뒤 근무일만 센다.
         @Test
-        void 기산일부터의_근무일만_다음_기간_몫이다() {
+        @DisplayName("기산일부터의 근무일만 다음 기간 몫이다")
+        void onlyWorkdaysFromAnniversaryGoToNextPeriod() {
             // when: 2026년 기간에 신청한 3/11(목)~3/16(화) 연차의 다음 기간 몫
             BigDecimal next = periods.nextPeriodDeduction(입사, 2026, 연차, 목, 화, Set.of(), null, hireDate);
 
@@ -269,7 +283,8 @@ class LeavePeriodCalculatorTest {
 
         // 공휴일은 어느 기간에서도 차감하지 않는다.
         @Test
-        void 기산일_뒤_공휴일은_다음_기간_몫에서도_빠진다() {
+        @DisplayName("기산일 뒤 공휴일은 다음 기간 몫에서도 빠진다")
+        void holidaysAfterAnniversaryAreExcludedFromNextPeriodShare() {
             // when: 3/15(월)이 공휴일일 때 같은 휴가의 다음 기간 몫
             BigDecimal next = periods.nextPeriodDeduction(입사, 2026, 연차, 목, 화,
                     Set.of(LocalDate.of(2027, 3, 15)), null, hireDate);
@@ -280,7 +295,8 @@ class LeavePeriodCalculatorTest {
 
         // 기산일을 걸치지 않으면 전부 시작일이 속한 기간에서 뺀다.
         @Test
-        void 기산일_전에_끝나는_휴가는_다음_기간_몫이_없다() {
+        @DisplayName("기산일 전에 끝나는 휴가는 다음 기간 몫이 없다")
+        void leaveEndingBeforeAnniversaryHasNoNextPeriodShare() {
             // when & then: 3/11(목)~3/12(금) 휴가는 다음 기간 몫 0
             assertThat(periods.nextPeriodDeduction(입사, 2026, 연차, 목, LocalDate.of(2027, 3, 12),
                     Set.of(), null, hireDate)).isZero();
@@ -288,7 +304,8 @@ class LeavePeriodCalculatorTest {
 
         // 연차와 무관한 종류(경조사)는 나눌 차감이 없고, 반차는 하루짜리라 기간을 걸칠 수 없다.
         @Test
-        void 연차를_차감하지_않는_종류와_반차는_나누지_않는다() {
+        @DisplayName("연차를 차감하지 않는 종류와 반차는 나누지 않는다")
+        void nonDeductTypesAndHalfDaysAreNotSplit() {
             // when & then: 기산일을 걸친 경조사 목~화는 다음 기간 몫 0
             assertThat(periods.nextPeriodDeduction(입사, 2026, 경조사, 목, 화, Set.of(), null, hireDate)).isZero();
             // when & then: 기산일 직전 근무일 3/12(금) 오전 반차(2026 기간)와 기산일 뒤 3/16(화) 오전 반차(2027 기간)도 0

@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.company.leave.department.domain.Department;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -15,12 +13,12 @@ import org.springframework.test.util.ReflectionTestUtils;
  * docs/developer/developer-guide.md 17장(부서 이동). 실제 DB 로 같은 상황을 보는 테스트는 DepartmentMoveConcurrencyIntegrationTest.
  */
 @DisplayName("자신부터 최상위까지의 부서")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DepartmentSelfAndAncestorsTest {
 
     // 결재 요청은 소속 부서부터 위로 올라가며 처음 만나는 부서장에게 간다(정책 6장). 순서가 틀리면 엉뚱한 결재자가 된다.
     @Test
-    void 자신부터_최상위까지_차례로_돌려준다() {
+    @DisplayName("자신부터 최상위까지 차례로 돌려준다")
+    void returnsSelfThenAncestorsUpToTop() {
         // given: 본사 › 연구소 › 개발팀
         Department 본사 = department(1L, "본사", null);
         Department 연구소 = department(2L, "연구소", 본사);
@@ -33,7 +31,8 @@ class DepartmentSelfAndAncestorsTest {
 
     // SEC-M3: 동시 이동으로 생기던 A ↔ B 고리. getParent() 를 그대로 따라가면 끝나지 않는다.
     @Test
-    void 서로를_상위로_가리키는_고리가_있으면_지나온_부서에서_멈춘다() {
+    @DisplayName("서로를 상위로 가리키는 고리가 있으면 지나온 부서에서 멈춘다")
+    void stopsAtVisitedDepartmentOnMutualParentCycle() {
         // given: A 의 상위는 B, B 의 상위는 A
         Department a = department(1L, "A", null);
         Department b = department(2L, "B", a);
@@ -46,7 +45,8 @@ class DepartmentSelfAndAncestorsTest {
 
     // 시작 부서가 고리 밖(고리 아래 하위 부서)이어도 멈춰야 한다. 시작 부서만 기억하면 여기서 무한 반복한다.
     @Test
-    void 위쪽에서_고리가_생겨도_멈춘다() {
+    @DisplayName("위쪽에서 고리가 생겨도 멈춘다")
+    void stopsOnCycleHigherUp() {
         // given: C › B ↔ A (C 의 상위 B, B 와 A 가 서로 상위)
         Department a = department(1L, "A", null);
         Department b = department(2L, "B", a);
@@ -59,7 +59,8 @@ class DepartmentSelfAndAncestorsTest {
 
     // 지나온 부서를 id 로만 기억하면 id 가 모두 null 인 새 부서들을 같은 부서로 보고 너무 일찍 멈추거나, 고리에서 멈추지 못한다.
     @Test
-    void 저장_전이라_id가_없는_부서는_객체로_구분한다() {
+    @DisplayName("저장 전이라 id가 없는 부서는 객체로 구분한다")
+    void distinguishesUnsavedDepartmentsWithoutIdByIdentity() {
         // given: id 없는 본사 › 개발팀
         Department 본사 = new Department("본사", null, 0);
         Department 개발팀 = new Department("개발팀", 본사, 0);

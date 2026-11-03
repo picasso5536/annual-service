@@ -22,8 +22,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -45,7 +43,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 권한 하나·상위 권한 포함 규칙은 커밋 69739e1, 차감 방식 필수값은 baedca7.
  */
 @DisplayName("휴가 종류 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveTypeControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -85,7 +82,8 @@ class LeaveTypeControllerAccessTest {
 
     // 신청 창의 종류 고르기는 모든 직원이 쓰므로 목록은 권한 제한이 없다. includeInactive 기본값(false)도 확인한다.
     @Test
-    void 일반_직원도_휴가_종류_목록을_보고_비활성_포함_여부를_넘긴다() throws Exception {
+    @DisplayName("일반 직원도 휴가 종류 목록을 보고 비활성 포함 여부를 넘긴다")
+    void employeeCanListTypesAndPassesIncludeInactive() throws Exception {
         // given: 일반 직원으로 로그인
         authenticate(Set.of(Role.EMPLOYEE));
         // when: 목록을 기본값으로 한 번, 비활성 포함으로 한 번 조회
@@ -98,7 +96,8 @@ class LeaveTypeControllerAccessTest {
 
     // 휴가 종류는 회사 전체의 연차 규칙이라 팀장도 바꾸면 안 된다(팀장 권한은 결재까지).
     @Test
-    void 일반_직원과_팀장은_휴가_종류를_바꿀_수_없다() throws Exception {
+    @DisplayName("일반 직원과 팀장은 휴가 종류를 바꿀 수 없다")
+    void employeeAndLeadCannotChangeTypes() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 일반 직원, 팀장 순서로 로그인
             authenticate(Set.of(role));
@@ -115,7 +114,8 @@ class LeaveTypeControllerAccessTest {
 
     // 인사관리자, 그리고 그보다 상위인 시스템 관리자(admin 계정)는 휴가 종류를 관리할 수 있다.
     @Test
-    void 인사관리자와_시스템_관리자는_휴가_종류를_추가_수정할_수_있다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자는 휴가 종류를 추가 수정할 수 있다")
+    void hrAndSystemAdminCanCreateAndUpdateTypes() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자, 시스템 관리자 순서로 로그인
             authenticate(Set.of(role));
@@ -133,7 +133,8 @@ class LeaveTypeControllerAccessTest {
     // 2026-10-27 사용자 결정: 휴가 종류는 지우지 않고 비활성화한다. 예전 삭제 API 는 쓴 종류를 지우려다 엉뚱한
     // 409 로 막혔고, 안 쓴 종류는 흔적 없이 지웠다. 인사관리자가 불러도 삭제 API 가 없어야 한다.
     @Test
-    void 휴가_종류_삭제_API는_없다() throws Exception {
+    @DisplayName("휴가 종류 삭제 API는 없다")
+    void thereIsNoTypeDeleteApi() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: DELETE 는 지원하지 않는 방식(405)
@@ -142,7 +143,8 @@ class LeaveTypeControllerAccessTest {
 
     // 커밋 baedca7: 예전 두 스위치 대신 차감 방식이 필수값이 됐다. 빠진 요청이 기본값으로 저장되면 안 된다.
     @Test
-    void 차감_방식이_빠지면_400이고_저장하지_않는다() throws Exception {
+    @DisplayName("차감 방식이 빠지면 400이고 저장하지 않는다")
+    void missingDeductionModeReturns400WithoutSaving() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 차감 방식을 뺀 추가·수정 요청은 400
@@ -159,7 +161,8 @@ class LeaveTypeControllerAccessTest {
 
     // 코드·이름·색은 화면 표시와 종류 구분에 꼭 필요한 값(@NotBlank)이다. 권한이 있어도 빠지면 거부한다.
     @Test
-    void 코드_이름_색이_빠지면_400이고_저장하지_않는다() throws Exception {
+    @DisplayName("코드 이름 색이 빠지면 400이고 저장하지 않는다")
+    void missingCodeNameOrColorReturns400WithoutSaving() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 코드·색이 없는 추가, 이름이 없는 수정은 400

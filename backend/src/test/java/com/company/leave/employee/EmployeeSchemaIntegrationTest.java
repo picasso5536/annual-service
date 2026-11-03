@@ -17,8 +17,6 @@ import org.hibernate.cfg.AvailableSettings;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,7 +37,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("직원 테이블에 남겨 둔 내 연차 자동 승인 열(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class EmployeeSchemaIntegrationTest {
 
     @Container
@@ -68,7 +65,8 @@ class EmployeeSchemaIntegrationTest {
 
     // ddl-auto: validate 는 운영에서도 켜져 있다. 엔티티와 DB 가 어긋나면 서버가 아예 뜨지 않으므로 실제 DB 로 확인한다.
     @Test
-    void 엔티티에_없는_내_연차_자동_승인_열이_남아_있어도_스키마_검사를_통과한다() {
+    @DisplayName("엔티티에 없는 내 연차 자동 승인 열이 남아 있어도 스키마 검사를 통과한다")
+    void schemaValidationPassesWithLeftoverAutoApproveColumn() {
         // when & then: 엔티티 매니저가 열려 있고, 두 열은 DB 에 그대로 남아 있다
         // setUp 에서 validate 로 만들었다: 맞지 않으면 여기까지 오지 못한다
         assertThat(emf.isOpen()).isTrue();
@@ -81,7 +79,8 @@ class EmployeeSchemaIntegrationTest {
 
     // 엔티티가 열을 모르니 INSERT 에 값이 빠진다. NOT NULL 열에 기본값이 없으면 직원 등록이 실패하므로 기본값을 확인한다.
     @Test
-    void 새_직원_행을_넣으면_남겨_둔_열은_꺼짐으로_채워진다() {
+    @DisplayName("새 직원 행을 넣으면 남겨 둔 열은 꺼짐으로 채워진다")
+    void newEmployeeRowFillsLeftoverColumnWithFalse() {
         EntityManager em = emf.createEntityManager();
         try {
             // given: 새 인사관리자 직원(권한 줄은 최상위 부서)

@@ -47,8 +47,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -78,7 +76,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("병가·공가 조건과 부분 휴가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestServiceSickAndPartialTest {
 
     private static final LocalDate TUE = LocalDate.of(2027, 5, 4);
@@ -118,15 +115,15 @@ class LeaveRequestServiceSickAndPartialTest {
     private Employee employee;
 
     // LeaveType(code, name, deductDays, paid, portion, deductFromAnnual, requiresAnnualExhausted, color, sort)
-    private final LeaveType 연차 = 종류(1L, "ANNUAL", "연차", "1.0", DayPortion.FULL, true, false);
-    private final LeaveType 반차 = 종류(2L, "HALF_AM", "오전 반차", "0.5", DayPortion.HALF, true, false);
-    private final LeaveType 오후_반차 = 종류(3L, "HALF_PM", "오후 반차", "0.5", DayPortion.HALF, true, false);
-    private final LeaveType 반차_기타 = 종류(8L, "HALF_ETC", "반차(기타)", "0.5", DayPortion.HALF, true, false);
-    private final LeaveType 시간차 = 종류(4L, "HOURLY", "시간차", "0.125", DayPortion.HOURLY, true, false);
+    private final LeaveType 연차 = leaveType(1L, "ANNUAL", "연차", "1.0", DayPortion.FULL, true, false);
+    private final LeaveType 반차 = leaveType(2L, "HALF_AM", "오전 반차", "0.5", DayPortion.HALF, true, false);
+    private final LeaveType 오후_반차 = leaveType(3L, "HALF_PM", "오후 반차", "0.5", DayPortion.HALF, true, false);
+    private final LeaveType 반차_기타 = leaveType(8L, "HALF_ETC", "반차(기타)", "0.5", DayPortion.HALF, true, false);
+    private final LeaveType 시간차 = leaveType(4L, "HOURLY", "시간차", "0.125", DayPortion.HOURLY, true, false);
     // 공가는 경조사처럼 연차와 무관(차감·소진 조건 없음) → 연차 사용 금지 기간에도 신청 가능(V29). 병가는 불가
-    private final LeaveType 경조사 = 종류(5L, "CONDOLENCE", "경조사 휴가", "0.0", DayPortion.FULL, false, false);
-    private final LeaveType 병가 = 종류(6L, "SICK", "병가", "0.0", DayPortion.FULL, false, true);
-    private final LeaveType 공가 = 종류(7L, "OFFICIAL", "공가", "0.0", DayPortion.FULL, false, false);
+    private final LeaveType 경조사 = leaveType(5L, "CONDOLENCE", "경조사 휴가", "0.0", DayPortion.FULL, false, false);
+    private final LeaveType 병가 = leaveType(6L, "SICK", "병가", "0.0", DayPortion.FULL, false, true);
+    private final LeaveType 공가 = leaveType(7L, "OFFICIAL", "공가", "0.0", DayPortion.FULL, false, false);
 
     // 공통 준비: 직원 홍길동(10)·인사관리자(1), 휴가 종류 조회, 정책(모든 단위 허용, 당겨쓰기 넉넉히), 잔액 하나, 저장 때 id 부여
     @BeforeEach
@@ -173,17 +170,17 @@ class LeaveRequestServiceSickAndPartialTest {
     // 병가·공가를 신청할 수 있는 조건(병가: 잔여 1일 미만 + 결재 대기 연차 없음)
     @Nested
     @DisplayName("병가·공가 신청 조건")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 신청_조건 {
+    class ApplyConditions {
 
         // 병가는 연차를 다 쓴 뒤(잔여 1일 미만)에만 쓴다. 남은 일수를 문구로 알려 준다.
         @Test
-        void 잔여_연차가_1일_이상이면_병가를_신청할_수_없다() {
+        @DisplayName("잔여 연차가 1일 이상이면 병가를 신청할 수 없다")
+        void rejectsSickLeaveWhenAnnualRemainingIsOneDayOrMore() {
             // given: 잔여 연차 3일
-            잔여(3);
+            setRemaining(3);
 
             // when & then: 병가 신청은 "연차 미소진"으로 거부되고 남은 3일을 알려 준다
-            assertThatThrownBy(() -> 신청(병가, null))
+            assertThatThrownBy(() -> request(병가, null))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED);
                         assertThat(ex.getMessage()).contains("3일");
@@ -194,12 +191,13 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 공가는 연차와 무관(23c6e1f): 병가와 달리 잔여가 있어도 신청되고 차감하지 않는다.
         @Test
-        void 공가는_연차와_무관해_잔여_연차가_있어도_신청되고_차감하지_않는다() {
+        @DisplayName("공가는 연차와 무관해 잔여 연차가 있어도 신청되고 차감하지 않는다")
+        void officialLeaveIsAppliedWithoutDeductionEvenWithAnnualRemaining() {
             // given: 잔여 10일
-            잔여(10);
+            setRemaining(10);
 
             // when: 공가 신청(규정 없음)
-            LeaveRequest request = 신청(공가, null);
+            LeaveRequest request = request(공가, null);
 
             // then: 결재 대기, 차감 0, 잔여 10일 그대로
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -209,15 +207,16 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 공가에 규정(예비군 등)이 있으면 경조사처럼 규정을 골라야 하고, 골라도 연차는 차감하지 않는다.
         @Test
-        void 공가에_규정이_있으면_예비군처럼_규정을_골라야_하고_연차는_그대로다() {
+        @DisplayName("공가에 규정이 있으면 예비군처럼 규정을 골라야 하고 연차는 그대로다")
+        void officialLeaveWithRulesRequiresRuleAndKeepsAnnualBalance() {
             // given: 잔여 10일, 공가 규정 "예비군 1일"
-            잔여(10);
+            setRemaining(10);
             SpecialLeaveRule 예비군 = new SpecialLeaveRule("예비군", BigDecimal.ONE, "OFFICIAL", 1, null);
             ReflectionTestUtils.setField(예비군, "id", 31L);
             when(leaveTypeService.specialRulesOf(공가)).thenReturn(List.of(예비군));
 
             // when & then: 규정 없이 신청하면 규정 선택 오류
-            assertThatThrownBy(() -> 신청(공가, null))
+            assertThatThrownBy(() -> request(공가, null))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_INVALID);
                         assertThat(ex.getMessage()).contains("공가는 사유(규정)를 선택해야");
@@ -235,25 +234,27 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 병가의 두 번째 조건: 결재 대기 중인 연차 신청이 있으면 잔여가 1일 미만이어도 병가를 신청할 수 없다.
         @Test
-        void 잔여가_1일_미만이어도_대기_중인_연차_신청이_있으면_신청할_수_없다() {
+        @DisplayName("잔여가 1일 미만이어도 대기 중인 연차 신청이 있으면 신청할 수 없다")
+        void rejectsSickLeaveWhenAnnualRequestPendingEvenBelowOneDay() {
             // given: 잔여 0.5일, 결재 대기 중인 연차 차감 신청이 있음
-            잔여(0.5);
+            setRemaining(0.5);
             when(requestRepository.existsPendingDeducting(EMP, 2027)).thenReturn(true);
 
             // when & then: 병가 신청은 거부
-            assertThatThrownBy(() -> 신청(병가, null))
+            assertThatThrownBy(() -> request(병가, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_PENDING_ANNUAL_EXISTS));
         }
 
         // 2026-10-27 사용자 결정: 남은 연차가 1일 미만이면 소멸 안내 확인 없이 바로 신청된다(예전에는 확인 필수).
         @Test
-        void 잔여가_1일_미만이면_확인_없이_신청되고_잔액은_그대로다() {
+        @DisplayName("잔여가 1일 미만이면 확인 없이 신청되고 잔액은 그대로다")
+        void appliesSickLeaveBelowOneDayWithoutConfirmAndKeepsBalance() {
             // given: 잔여 0.5일
-            잔여(0.5);
+            setRemaining(0.5);
 
             // when: 병가 신청
-            LeaveRequest request = 신청(병가, null);
+            LeaveRequest request = request(병가, null);
 
             // then: 결재 대기, 잔여 0.5일 그대로, 소멸 기록 없음
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -263,50 +264,53 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 1일 미만의 경계: 잔여가 딱 1일이면 아직 연차를 다 쓰지 않은 것이라 병가를 쓸 수 없다.
         @Test
-        void 잔여가_딱_1일이면_병가를_신청할_수_없다() {
+        @DisplayName("잔여가 딱 1일이면 병가를 신청할 수 없다")
+        void rejectsSickLeaveWhenRemainingIsExactlyOneDay() {
             // given: 잔여 1일
-            잔여(1);
+            setRemaining(1);
 
             // when & then: "연차 미소진"으로 거부
-            assertThatThrownBy(() -> 신청(병가, null))
+            assertThatThrownBy(() -> request(병가, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED));
         }
 
         // 잔여 0이어도 병가는 그대로 신청된다.
         @Test
-        void 잔여가_0이면_신청할_수_있다() {
+        @DisplayName("잔여가 0이면 신청할 수 있다")
+        void allowsSickLeaveWhenRemainingIsZero() {
             // given: 잔여 0일
-            잔여(0);
+            setRemaining(0);
 
             // when & then: 병가가 결재 대기로 저장된다
-            assertThat(신청(병가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request(병가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
 
         // 연차 소진 조건은 병가만의 것이다. 연차와 무관한 다른 종류(경조사)는 잔여와 상관없다.
         @Test
-        void 병가_공가가_아닌_비차감_휴가는_잔여와_관계없이_신청할_수_있다() {
+        @DisplayName("병가 공가가 아닌 비차감 휴가는 잔여와 관계없이 신청할 수 있다")
+        void allowsOtherNonDeductLeaveRegardlessOfRemaining() {
             // given: 잔여 10일
-            잔여(10);
+            setRemaining(10);
 
             // when & then: 경조사 신청이 결재 대기로 저장된다
-            assertThat(신청(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
     }
 
     // 병가 승인 때 남은 연차를 그대로 두는지, 승인 때 조건 다시 보기, 예전 소멸분 되돌리기
     @Nested
     @DisplayName("병가·공가 승인")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 승인과_소멸 {
+    class ApprovalAndForfeit {
 
         // 2026-10-27 사용자 결정: 병가가 승인되어도 남은 1일 미만 연차(0.5일)는 소멸하지 않고 그대로 남는다.
         // 예전에는 승인과 함께 소멸시키고 알림·메일로 안내했다.
         @Test
-        void 승인되어도_남은_연차는_소멸하지_않고_그대로_남는다() {
+        @DisplayName("승인되어도 남은 연차는 소멸하지 않고 그대로 남는다")
+        void approvalDoesNotForfeitRemainingAnnualLeave() {
             // given: 잔여 0.5일에서 낸 병가 결재 대기
-            잔여(0.5);
-            LeaveRequest request = 신청(병가, null);
+            setRemaining(0.5);
+            LeaveRequest request = request(병가, null);
 
             // when: 인사관리자가 승인
             service.approve(request.getId(), ADMIN);
@@ -321,9 +325,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 자동 승인처럼 다른 길로 승인돼도 같은 규칙이어야 한다: 인사관리자 직접 등록도 남은 연차를 그대로 둔다.
         @Test
-        void 인사관리자가_직접_등록해도_남은_연차는_그대로다() {
+        @DisplayName("인사관리자가 직접 등록해도 남은 연차는 그대로다")
+        void hrRegistrationKeepsRemainingAnnualLeave() {
             // given: 잔여 0.5일
-            잔여(0.5);
+            setRemaining(0.5);
 
             // when: 인사관리자가 병가를 직접 등록(바로 승인)
             LeaveRequestDtos.Response response = service.register(ADMIN,
@@ -338,10 +343,11 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 병가 조건은 승인 때 다시 본다: 신청 뒤 결재 대기 연차 신청이 생겼으면 승인할 수 없다.
         @Test
-        void 신청_후_대기_중인_연차_신청이_생기면_승인할_수_없다() {
+        @DisplayName("신청 후 대기 중인 연차 신청이 생기면 승인할 수 없다")
+        void rejectsApprovalWhenAnnualRequestBecamePending() {
             // given: 잔여 0.5일에서 낸 병가 결재 대기, 그 뒤 결재 대기 연차 신청이 생김
-            잔여(0.5);
-            LeaveRequest request = 신청(병가, null);
+            setRemaining(0.5);
+            LeaveRequest request = request(병가, null);
             when(requestRepository.existsPendingDeducting(EMP, 2027)).thenReturn(true);
 
             // when & then: 승인은 거부되고 문구는 결재자가 읽도록 "신청자"를 주어로 쓴다
@@ -357,11 +363,12 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 신청 뒤 잔여가 1일 이상으로 늘었으면(예: 월별 발생) 병가 조건이 깨져 승인할 수 없다.
         @Test
-        void 신청_후_잔여가_1일_이상으로_늘면_승인할_수_없다() {
+        @DisplayName("신청 후 잔여가 1일 이상으로 늘면 승인할 수 없다")
+        void rejectsApprovalWhenRemainingGrewToOneDayOrMore() {
             // given: 잔여 0.5일일 때 낸 병가, 그 뒤 잔여가 1.5일로 늘어남
-            잔여(0.5);
-            LeaveRequest request = 신청(병가, null);
-            잔여(1.5); // 예: 월별 적치로 연차가 새로 생김
+            setRemaining(0.5);
+            LeaveRequest request = request(병가, null);
+            setRemaining(1.5); // 예: 월별 적치로 연차가 새로 생김
 
             // when & then: 승인은 "연차 미소진"으로 거부
             assertThatThrownBy(() -> service.approve(request.getId(), ADMIN))
@@ -371,10 +378,11 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 반려된 병가는 잔액을 건드리지 않는다.
         @Test
-        void 반려되면_잔액은_그대로다() {
+        @DisplayName("반려되면 잔액은 그대로다")
+        void rejectionKeepsBalance() {
             // given: 잔여 0.5일에서 낸 병가 결재 대기
-            잔여(0.5);
-            LeaveRequest request = 신청(병가, null);
+            setRemaining(0.5);
+            LeaveRequest request = request(병가, null);
 
             // when: 인사관리자가 반려
             service.reject(request.getId(), ADMIN, "서류 미비");
@@ -386,10 +394,11 @@ class LeaveRequestServiceSickAndPartialTest {
         // 예전 규칙(2026-10-27 전)으로 승인 때 소멸시킨 기록이 남은 병가: 취소하면 그 연차를 돌려주고,
         // 소멸 기록을 0으로 지워 다시 돌려주지 않게 한다.
         @Test
-        void 예전에_소멸시킨_병가가_취소되면_소멸된_연차를_한_번만_되돌린다() {
+        @DisplayName("예전에 소멸시킨 병가가 취소되면 소멸된 연차를 한 번만 되돌린다")
+        void cancellingOldForfeitingSickLeaveRestoresForfeitOnlyOnce() {
             // given: 잔여 0.5일에서 승인된 병가에 예전 규칙의 0.5일 소멸 기록
-            잔여(0.5);
-            LeaveRequest request = 신청(병가, null);
+            setRemaining(0.5);
+            LeaveRequest request = request(병가, null);
             service.approve(request.getId(), ADMIN);
             balance.forfeit(new BigDecimal("0.5"));
             request.recordForfeit(new BigDecimal("0.5"));
@@ -416,14 +425,14 @@ class LeaveRequestServiceSickAndPartialTest {
     // 신청 창 미리보기가 병가 가능 여부·불가 사유·꺼진 단위를 알려 주는지
     @Nested
     @DisplayName("신청 가능 여부 조회")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 신청_가능_여부 {
+    class Eligibility {
 
         // 잔여 1일 미만이면 미리보기도 병가 신청 가능으로 알려 준다(실제 신청과 같은 판단).
         @Test
-        void 잔여가_1일_미만이면_병가를_신청할_수_있다고_알려준다() {
+        @DisplayName("잔여가 1일 미만이면 병가를 신청할 수 있다고 알려준다")
+        void reportsSickLeaveEligibleWhenRemainingBelowOneDay() {
             // given: 잔여 0.5일
-            잔여(0.5);
+            setRemaining(0.5);
 
             // when: 병가 미리보기
             LeaveRequestDtos.Eligibility result = service.eligibility(EMP, 병가.getId(), TUE);
@@ -435,9 +444,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 병가가 불가하면 미리보기에서 사유와 남은 일수를 알려 준다.
         @Test
-        void 잔여가_남아_있으면_불가_사유를_알려준다() {
+        @DisplayName("잔여가 남아 있으면 불가 사유를 알려준다")
+        void reportsIneligibleReasonWhenRemainingLeft() {
             // given: 잔여 3일
-            잔여(3);
+            setRemaining(3);
 
             // when: 병가 미리보기
             LeaveRequestDtos.Eligibility result = service.eligibility(EMP, 병가.getId(), TUE);
@@ -450,7 +460,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 정책에서 끈 단위(시간차)는 미리보기에서도 불가로 나와야 한다.
         @Test
-        void 정책에서_꺼진_종류는_불가로_알려준다() {
+        @DisplayName("정책에서 꺼진 종류는 불가로 알려준다")
+        void reportsTypeDisabledInPolicyAsIneligible() {
             // given: 정책에서 시간차를 끔
             when(policy.allows(DayPortion.HOURLY)).thenReturn(false);
 
@@ -462,12 +473,12 @@ class LeaveRequestServiceSickAndPartialTest {
     // 같은 날 부분 휴가 조합(5장 "기본"), 취소 요청 중인 날, 시간차 단위, 정책 켜기·끄기
     @Nested
     @DisplayName("부분 휴가")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 부분_휴가 {
+    class PartialLeave {
 
         // 388d8fc: 취소 요청 중인 휴가와 같은 날 새 신청이 되던 버그. 취소가 반려되면 원래 휴가가 되살아나므로 막는다.
         @Test
-        void 취소_요청_중인_휴가와_같은_날에는_다시_신청할_수_없다() {
+        @DisplayName("취소 요청 중인 휴가와 같은 날에는 다시 신청할 수 없다")
+        void rejectsApplyOnSameDayAsCancelRequestedLeave() {
             // given: 05-04 승인된 연차를 취소 요청하는 중
             LeaveRequest 취소_요청 = new LeaveRequest(employee, 연차, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "기존");
             취소_요청.approve(employee, TestClock.CLOCK.instant());
@@ -475,7 +486,7 @@ class LeaveRequestServiceSickAndPartialTest {
             when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(취소_요청));
 
             // when & then: 같은 날 연차 신청은 "취소 요청 중인 휴가와 날짜가 겹칩니다"로 거부
-            assertThatThrownBy(() -> 신청(연차, null))
+            assertThatThrownBy(() -> request(연차, null))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP);
                         assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다");
@@ -486,12 +497,13 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 866e7b3: 취소 요청 중인 날은 종류와 상관없이 막는다. 시간차도 막고 미리보기도 같은 사유를 보인다.
         @Test
-        void 취소_요청_중인_연차와_같은_날_시간차도_신청할_수_없다() {
+        @DisplayName("취소 요청 중인 연차와 같은 날 시간차도 신청할 수 없다")
+        void rejectsHourlyOnSameDayAsCancelRequestedAnnual() {
             // given: 05-04 연차가 취소 요청 중
-            취소_요청_중(연차, BigDecimal.ONE);
+            existingCancelRequested(연차, BigDecimal.ONE);
 
             // when & then: 시간차 2시간 신청은 거부
-            assertThatThrownBy(() -> 신청(시간차, 2))
+            assertThatThrownBy(() -> request(시간차, 2))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다"));
             // when: 같은 날 시간차 미리보기
@@ -503,14 +515,15 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 취소 요청 중인 날에는 병가·공가(연차와 무관한 종류)도 신청할 수 없다.
         @Test
-        void 취소_요청_중인_연차와_같은_날_병가_공가도_신청할_수_없다() {
+        @DisplayName("취소 요청 중인 연차와 같은 날 병가 공가도 신청할 수 없다")
+        void rejectsSickOrOfficialOnSameDayAsCancelRequestedAnnual() {
             // given: 잔여 0일, 05-04 연차가 취소 요청 중
-            잔여(0);
-            취소_요청_중(연차, BigDecimal.ONE);
+            setRemaining(0);
+            existingCancelRequested(연차, BigDecimal.ONE);
 
             // when & then: 병가·공가 모두 같은 사유로 거부
             for (LeaveType type : List.of(병가, 공가)) {
-                assertThatThrownBy(() -> 신청(type, null))
+                assertThatThrownBy(() -> request(type, null))
                         .as(type.getName())
                         .isInstanceOfSatisfying(BusinessException.class,
                                 ex -> assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다"));
@@ -519,15 +532,16 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 취소 요청 중인 것이 반차여도 오전·오후 조합을 따지지 않고 그날 반차·시간차를 모두 막는다.
         @Test
-        void 취소_요청_중인_반차가_있는_날에는_반차_시간차도_신청할_수_없다() {
+        @DisplayName("취소 요청 중인 반차가 있는 날에는 반차 시간차도 신청할 수 없다")
+        void rejectsHalfDayOrHourlyOnDayWithCancelRequestedHalfDay() {
             // given: 05-04 오전 반차가 취소 요청 중
-            취소_요청_중(반차, new BigDecimal("0.5"));
+            existingCancelRequested(반차, new BigDecimal("0.5"));
 
             // when & then: 반차·시간차 신청 모두 같은 사유로 거부
-            assertThatThrownBy(() -> 신청(반차, null))
+            assertThatThrownBy(() -> request(반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다"));
-            assertThatThrownBy(() -> 신청(시간차, 1))
+            assertThatThrownBy(() -> request(시간차, 1))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다"));
             // then: 저장하지 않는다
@@ -537,7 +551,8 @@ class LeaveRequestServiceSickAndPartialTest {
         // 7cac51f + 2026-10-23: 같은 날 반차는 오전+오후만 되고 같은 쪽 두 번은 막는다. 시간차는 오전 반차(12:00 전, 2026-10-26)와
         // 겹치면 막고 오후 시각이면 된다. 종일 휴가는 함께 쓸 수 없다.
         @Test
-        void 승인된_오전_반차가_있는_날은_오후_반차와_오후_시각의_시간차만_신청할_수_있다() {
+        @DisplayName("승인된 오전 반차가 있는 날은 오후 반차와 오후 시각의 시간차만 신청할 수 있다")
+        void allowsOnlyPmHalfOrPmHourlyOnDayWithApprovedAmHalf() {
             // given: 05-04 승인된 오전 반차
             LeaveRequest 승인 = new LeaveRequest(employee, 반차, TUE, TUE, new BigDecimal("0.5"),
                     new BigDecimal("0.5"), 2027, "기존");
@@ -545,67 +560,71 @@ class LeaveRequestServiceSickAndPartialTest {
             when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(승인));
 
             // when & then: 오후 반차·15시 시간차는 신청되고, 오전 반차·10시 시간차·종일 연차는 거부
-            assertThat(신청(오후_반차, null).getDays()).isEqualByComparingTo("0.5");
-            assertThat(시간차_신청(2, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~17:00");
-            assertThatThrownBy(() -> 신청(반차, null))
+            assertThat(request(오후_반차, null).getDays()).isEqualByComparingTo("0.5");
+            assertThat(hourlyRequest(2, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~17:00");
+            assertThatThrownBy(() -> request(반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("같은 날 오전 반차가 이미 있습니다"));
-            assertThatThrownBy(() -> 시간차_신청(1, LocalTime.of(10, 0)))
+            assertThatThrownBy(() -> hourlyRequest(1, LocalTime.of(10, 0)))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getMessage())
                             .isEqualTo("같은 날 오전 반차(12:00 전)와 시간차(10:00~11:00)의 시각이 겹칩니다."));
-            assertThatThrownBy(() -> 신청(연차, null))
+            assertThatThrownBy(() -> request(연차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
         }
 
         // 경계(2026-10-26): 오전 반차는 12:00 전이라 12:00 에 시작하는 시간차는 겹치지 않고, 12:00 을 걸치는 시간차는 겹친다.
         @Test
-        void 오전_반차가_있는_날은_12시부터_시작하는_시간차만_함께_쓸_수_있다() {
+        @DisplayName("오전 반차가 있는 날은 12시부터 시작하는 시간차만 함께 쓸 수 있다")
+        void allowsOnlyHourlyFromNoonOnDayWithAmHalf() {
             // given: 05-04 오전 반차 결재 대기
-            기존_신청(반차, "0.5");
+            existingRequest(반차, "0.5");
 
             // when: 12:00 부터 1시간
-            LeaveRequest request = 시간차_신청(1, LocalTime.of(12, 0));
+            LeaveRequest request = hourlyRequest(1, LocalTime.of(12, 0));
 
             // then: 12:00~13:00 으로 신청된다
             assertThat(request.getStartTime()).isEqualTo(LocalTime.of(12, 0));
             assertThat(request.getEndTime()).isEqualTo(LocalTime.of(13, 0));
             // when & then: 11:00 부터 2시간(11:00~13:00)은 정오를 걸쳐 거부
-            assertThatThrownBy(() -> 시간차_신청(2, LocalTime.of(11, 0)))
+            assertThatThrownBy(() -> hourlyRequest(2, LocalTime.of(11, 0)))
                     .hasMessage("같은 날 오전 반차(12:00 전)와 시간차(11:00~13:00)의 시각이 겹칩니다.");
         }
 
         // 시각이 있는 시간차(15:00~17:00)가 있으면 오후 반차(12:00부터)는 겹치고 오전 반차는 된다.
         @Test
-        void 오후_시각의_시간차가_있는_날에는_오전_반차만_신청할_수_있다() {
+        @DisplayName("오후 시각의 시간차가 있는 날에는 오전 반차만 신청할 수 있다")
+        void allowsOnlyAmHalfOnDayWithPmHourly() {
             // given: 05-04 15:00~17:00 시간차 결재 대기
-            기존_시간차(LocalTime.of(15, 0), LocalTime.of(17, 0));
+            existingHourly(LocalTime.of(15, 0), LocalTime.of(17, 0));
 
             // when & then: 오전 반차는 되고 오후 반차는 시각이 겹쳐 거부
-            assertThat(신청(반차, null).getDays()).isEqualByComparingTo("0.5");
-            assertThatThrownBy(() -> 신청(오후_반차, null))
+            assertThat(request(반차, null).getDays()).isEqualByComparingTo("0.5");
+            assertThatThrownBy(() -> request(오후_반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("오후 반차(12:00부터)와 시간차(15:00~17:00)"));
         }
 
         // 시간차끼리는 합계 1일 안이어도 시각이 겹치면 막는다(같은 시간에 두 번 쉬는 것은 없으므로).
         @Test
-        void 시간차끼리_시각이_겹치면_거부한다() {
+        @DisplayName("시간차끼리 시각이 겹치면 거부한다")
+        void rejectsOverlappingHourlyWindows() {
             // given: 05-04 10:00~12:00 시간차 결재 대기
-            기존_시간차(LocalTime.of(10, 0), LocalTime.of(12, 0));
+            existingHourly(LocalTime.of(10, 0), LocalTime.of(12, 0));
 
             // when & then: 11:00 부터 1시간은 거부, 15:00 부터 1시간은 된다
-            assertThatThrownBy(() -> 시간차_신청(1, LocalTime.of(11, 0)))
+            assertThatThrownBy(() -> hourlyRequest(1, LocalTime.of(11, 0)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).isEqualTo("같은 날 10:00~12:00 시간차와 시각이 겹칩니다."));
-            assertThat(시간차_신청(1, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~16:00");
+            assertThat(hourlyRequest(1, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~16:00");
         }
 
         // 2026-10-26 유연근무제: 점심시간을 따로 셈하지 않는다. 11:00 부터 2시간은 11:00~13:00 이다(예전에는 14:00).
         @Test
-        void 시간차는_점심시간과_상관없이_시작부터_시간_수만큼이다() {
+        @DisplayName("시간차는 점심시간과 상관없이 시작부터 시간 수만큼이다")
+        void hourlyWindowIsStartPlusHoursIgnoringLunch() {
             // when: 11:00 부터 2시간
-            LeaveRequest request = 시간차_신청(2, LocalTime.of(11, 0));
+            LeaveRequest request = hourlyRequest(2, LocalTime.of(11, 0));
 
             // then: 11:00~13:00, 차감은 2시간(0.25일)
             assertThat(request.timeRange()).isEqualTo("11:00~13:00");
@@ -615,12 +634,13 @@ class LeaveRequestServiceSickAndPartialTest {
         // 출퇴근 시각이 사람마다 달라 이른 시각·늦은 시각도 된다. 막는 것은 자정을 넘기는 것과 시각을 고르지 않은 것뿐이다.
         // 미리보기는 시각을 고르기 전이라 시각 검사를 건너뛴다.
         @Test
-        void 시간차는_자정을_넘지_않으면_아무_시각에나_시작할_수_있다() {
+        @DisplayName("시간차는 자정을 넘지 않으면 아무 시각에나 시작할 수 있다")
+        void hourlyCanStartAnytimeIfNotCrossingMidnight() {
             // when & then: 07:00 부터 1시간, 20:00 부터 3시간(23:00 끝)은 된다
-            assertThat(시간차_신청(1, LocalTime.of(7, 0)).timeRange()).isEqualTo("07:00~08:00");
-            assertThat(시간차_신청(3, LocalTime.of(20, 0)).timeRange()).isEqualTo("20:00~23:00");
+            assertThat(hourlyRequest(1, LocalTime.of(7, 0)).timeRange()).isEqualTo("07:00~08:00");
+            assertThat(hourlyRequest(3, LocalTime.of(20, 0)).timeRange()).isEqualTo("20:00~23:00");
             // when & then: 22:00 부터 2시간(00:00 끝, 자정 넘김), 시각 없음은 거부
-            assertThatThrownBy(() -> 시간차_신청(2, LocalTime.of(22, 0)))
+            assertThatThrownBy(() -> hourlyRequest(2, LocalTime.of(22, 0)))
                     .hasMessage("시간차가 자정을 넘습니다. 시작 시각이나 시간을 줄여 주세요.");
             assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(시간차.getId(), TUE, TUE, "사유",
                     1, null, null, null))).hasMessage("시간차는 시작 시각을 골라 주세요.");
@@ -632,36 +652,39 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 시각이 없는 예전 시간차는 오전·오후 어느 쪽과 겹치는지 알 수 없어 반차와 함께 쓸 수 없다(예전 규칙 유지).
         @Test
-        void 시각이_없는_예전_시간차가_있는_날에는_반차를_신청할_수_없다() {
+        @DisplayName("시각이 없는 예전 시간차가 있는 날에는 반차를 신청할 수 없다")
+        void rejectsHalfDayOnDayWithLegacyHourlyWithoutTimes() {
             // given: 05-04 시간차 2시간(0.25일) 결재 대기
-            기존_신청(시간차, "0.25");
+            existingRequest(시간차, "0.25");
 
             // when & then: 오후 반차 신청은 거부
-            assertThatThrownBy(() -> 신청(오후_반차, null))
+            assertThatThrownBy(() -> request(오후_반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("시간차가 있어 반차를 신청할 수 없습니다"));
         }
 
         // 관리자가 새로 만든 반차처럼 오전·오후를 알 수 없는 반차는 어느 반차와도 함께 쓸 수 없다.
         @Test
-        void 오전_오후를_알_수_없는_반차는_어느_반차와도_함께_쓸_수_없다() {
+        @DisplayName("오전 오후를 알 수 없는 반차는 어느 반차와도 함께 쓸 수 없다")
+        void halfDayWithUnknownPortionCannotCombineWithAnyHalfDay() {
             // given: 05-04 오전·오후 구분이 없는 "반차(기타)" 결재 대기
-            기존_신청(반차_기타, "0.5");
+            existingRequest(반차_기타, "0.5");
 
             // when & then: 오전 반차·오후 반차 모두 거부
-            assertThatThrownBy(() -> 신청(반차, null))
+            assertThatThrownBy(() -> request(반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("같은 날 반차가 이미 있습니다"));
-            assertThatThrownBy(() -> 신청(오후_반차, null))
+            assertThatThrownBy(() -> request(오후_반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
         }
 
         // 시간차는 1시간 = 0.125일: 2시간이면 0.25일(옛 반반차를 대신한다, 0a3a6e2).
         @Test
-        void 시간차_2시간은_0_25일을_차감한다() {
+        @DisplayName("시간차 2시간은 0.25일을 차감한다")
+        void twoHourHourlyDeductsQuarterDay() {
             // when: 시간차 2시간 신청
-            LeaveRequest request = 신청(시간차, 2);
+            LeaveRequest request = request(시간차, 2);
 
             // then: 0.25일 신청, 0.25일 차감
             assertThat(request.getDays()).isEqualByComparingTo("0.25");
@@ -670,9 +693,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 시간 수만큼 0.125일씩 뺀다: 3시간이면 0.375일.
         @Test
-        void 시간차는_시간_수만큼_0_125일씩_차감한다() {
+        @DisplayName("시간차는 시간 수만큼 0.125일씩 차감한다")
+        void hourlyDeductsEighthDayPerHour() {
             // when: 시간차 3시간 신청
-            LeaveRequest request = 신청(시간차, 3);
+            LeaveRequest request = request(시간차, 3);
 
             // then: 0.375일 신청, 0.375일 차감
             assertThat(request.getDays()).isEqualByComparingTo("0.375");
@@ -681,28 +705,31 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 시간차는 한 건에 1~3시간이다(4시간부터는 반차). 시간을 안 고르거나 4시간이면 거부한다.
         @Test
-        void 시간차는_1에서_3시간만_신청할_수_있다() {
+        @DisplayName("시간차는 1에서 3시간만 신청할 수 있다")
+        void hourlyAllowsOnlyOneToThreeHours() {
             // when & then: 시간 없이 낸 신청과 4시간 신청은 거부
-            assertThatThrownBy(() -> 신청(시간차, null)).isInstanceOf(BusinessException.class)
+            assertThatThrownBy(() -> request(시간차, null)).isInstanceOf(BusinessException.class)
                     .hasMessageContaining("1~3시간");
-            assertThatThrownBy(() -> 신청(시간차, 4)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> request(시간차, 4)).isInstanceOf(BusinessException.class);
         }
 
         // 정책에서 끈 단위(반차)는 신청할 수 없다.
         @Test
-        void 정책에서_끈_단위는_신청할_수_없다() {
+        @DisplayName("정책에서 끈 단위는 신청할 수 없다")
+        void rejectsUnitDisabledInPolicy() {
             // given: 정책에서 반차를 끔
             when(policy.allows(DayPortion.HALF)).thenReturn(false);
 
             // when & then: 오전 반차 신청은 꺼진 종류 오류로 거부
-            assertThatThrownBy(() -> 신청(반차, null))
+            assertThatThrownBy(() -> request(반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_TYPE_DISABLED));
         }
 
         // 반차·시간차 같은 부분 휴가는 하루만 신청할 수 있다.
         @Test
-        void 부분_휴가는_하루만_신청할_수_있다() {
+        @DisplayName("부분 휴가는 하루만 신청할 수 있다")
+        void partialLeaveAllowsSingleDayOnly() {
             // when & then: 05-04~05-05 이틀짜리 반차 신청은 기간 오류
             assertThatThrownBy(() -> service.create(EMP,
                     new LeaveRequestDtos.Create(반차.getId(), TUE, TUE.plusDays(1), "사유")))
@@ -712,13 +739,14 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 시간차끼리는 같은 날 합계 1일까지 된다(경계: 정확히 1일은 허용).
         @Test
-        void 같은_날_시간차는_합계_1일까지_함께_신청할_수_있다() {
+        @DisplayName("같은 날 시간차는 합계 1일까지 함께 신청할 수 있다")
+        void allowsSameDayHourlyUpToOneDayTotal() {
             // given: 05-04 시간차 3시간 두 건(0.75일) 결재 대기
-            기존_신청(시간차, "0.375");
-            기존_신청(시간차, "0.375");
+            existingRequest(시간차, "0.375");
+            existingRequest(시간차, "0.375");
 
             // when: 2시간 더 신청(합계 1일)
-            LeaveRequest request = 신청(시간차, 2); // 0.375 + 0.375 + 0.25 = 1.0
+            LeaveRequest request = request(시간차, 2); // 0.375 + 0.375 + 0.25 = 1.0
 
             // then: 0.25일로 신청된다
             assertThat(request.getDays()).isEqualByComparingTo("0.25");
@@ -726,13 +754,14 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 경계 바로 위: 시간차 합계가 1일을 넘으면(1.125일) 막고, 이미 있는 0.75일을 알려 준다.
         @Test
-        void 같은_날_시간차_합계가_1일을_넘으면_거부한다() {
+        @DisplayName("같은 날 시간차 합계가 1일을 넘으면 거부한다")
+        void rejectsSameDayHourlyOverOneDayTotal() {
             // given: 05-04 시간차 3시간 두 건(0.75일) 결재 대기
-            기존_신청(시간차, "0.375");
-            기존_신청(시간차, "0.375");
+            existingRequest(시간차, "0.375");
+            existingRequest(시간차, "0.375");
 
             // when & then: 3시간 더(합계 1.125일)는 겹침으로 거부
-            assertThatThrownBy(() -> 신청(시간차, 3)) // 1.125일
+            assertThatThrownBy(() -> request(시간차, 3)) // 1.125일
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP);
                         assertThat(ex.getMessage()).contains("0.75일");
@@ -741,24 +770,26 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 종일 휴가가 있는 날에는 어떤 부분 휴가도 더할 수 없다.
         @Test
-        void 종일_휴가가_있는_날에는_부분_휴가를_신청할_수_없다() {
+        @DisplayName("종일 휴가가 있는 날에는 부분 휴가를 신청할 수 없다")
+        void rejectsPartialLeaveOnDayWithFullDayLeave() {
             // given: 05-04 종일 연차 결재 대기
-            기존_신청(연차, "1");
+            existingRequest(연차, "1");
 
             // when & then: 시간차 1시간도 거부
-            assertThatThrownBy(() -> 신청(시간차, 1))
+            assertThatThrownBy(() -> request(시간차, 1))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
         }
 
         // 반대로 부분 휴가가 있는 날에는 종일 휴가를 신청할 수 없다.
         @Test
-        void 부분_휴가가_있는_날에는_종일_휴가를_신청할_수_없다() {
+        @DisplayName("부분 휴가가 있는 날에는 종일 휴가를 신청할 수 없다")
+        void rejectsFullDayLeaveOnDayWithPartialLeave() {
             // given: 05-04 시간차 2시간 결재 대기
-            기존_신청(시간차, "0.25");
+            existingRequest(시간차, "0.25");
 
             // when & then: 종일 연차는 거부
-            assertThatThrownBy(() -> 신청(연차, null))
+            assertThatThrownBy(() -> request(연차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
         }
@@ -767,29 +798,29 @@ class LeaveRequestServiceSickAndPartialTest {
     // 경조사 규정: 규정 선택 필수, 근무일 기준 규정 일수, 반일(0.5일) 규정은 오전·오후 반차, 연간 사용 횟수
     @Nested
     @DisplayName("경조사 규정")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 경조사_규정 {
+    class CondolenceRules {
 
         // 2027-05-04(화) ~ 05-10(월): 달력 7일, 근무일 5일(주말 제외)
         private static final LocalDate MON_NEXT = LocalDate.of(2027, 5, 10);
-        private final SpecialLeaveRule 본인_결혼 = 규정(1L, "본인 결혼", "5.0");
-        private final SpecialLeaveRule 자녀_결혼 = 규정(2L, "자녀 결혼", "1.0");
-        private final SpecialLeaveRule 생일 = 규정(3L, "생일", "0.5");
+        private final SpecialLeaveRule 본인_결혼 = rule(1L, "본인 결혼", "5.0");
+        private final SpecialLeaveRule 자녀_결혼 = rule(2L, "자녀 결혼", "1.0");
+        private final SpecialLeaveRule 생일 = rule(3L, "생일", "0.5");
         /** 연 1회만 쓸 수 있는 생일 반차 규정 */
-        private final SpecialLeaveRule 생일_연1회 = 규정(4L, "생일 반차", "0.5", 1);
+        private final SpecialLeaveRule 생일_연1회 = rule(4L, "생일 반차", "0.5", 1);
         private static final LocalDate JAN_1 = LocalDate.of(2027, 1, 1);
         private static final LocalDate DEC_31 = LocalDate.of(2027, 12, 31);
 
         // 경조사 종류에 규정 네 개(본인 결혼 5일, 자녀 결혼 1일, 생일 0.5일, 연 1회 생일 반차)를 연결
         @BeforeEach
-        void 규정_연결() {
+        void linkRules() {
             lenient().when(leaveTypeService.specialRulesOf(경조사))
                     .thenReturn(List.of(본인_결혼, 자녀_결혼, 생일, 생일_연1회));
         }
 
         // 746c5b8: 연간 횟수를 다 쓴 규정은 직원 신청과 미리보기 모두에서 같은 이유로 막는다.
         @Test
-        void 연간_사용_횟수를_채운_규정은_신청과_미리보기에서_막는다() {
+        @DisplayName("연간 사용 횟수를 채운 규정은 신청과 미리보기에서 막는다")
+        void blocksRuleAtAnnualLimitInApplyAndPreview() {
             // given: 생일 반차(연 1회)를 2027년에 이미 1회 씀
             when(requestRepository.countSpecialRuleUses(eq(EMP), eq(4L), any(), eq(JAN_1), eq(DEC_31))).thenReturn(1L);
 
@@ -811,7 +842,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 횟수는 휴가 시작일이 속한 해(1~12월)의 결재 대기·승인·취소 요청 중 신청을 센다(반려·취소된 건은 빼고).
         @Test
-        void 연간_사용_횟수는_그해_1월부터_12월에_시작한_대기_승인_취소_요청_중인_신청을_센다() {
+        @DisplayName("연간 사용 횟수는 그해 1월부터 12월에 시작한 대기 승인 취소 요청 중인 신청을 센다")
+        void annualLimitCountsPendingApprovedCancelRequestedStartingThatYear() {
             // when: 05-04 생일 오전 반차 신청
             service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), TUE, TUE, "생일", null, 4L,
                     HalfDayPart.AM));
@@ -828,7 +860,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 인사관리자 직접 등록은 횟수를 넘어도 막지 않고 확인 창을 거친다(8장). 확인 전에는 저장하지 않는다.
         @Test
-        void 인사관리자_직접_등록은_횟수를_넘어도_막지_않고_경고를_확인한_뒤에만_등록한다() {
+        @DisplayName("인사관리자 직접 등록은 횟수를 넘어도 막지 않고 경고를 확인한 뒤에만 등록한다")
+        void hrRegistrationOverLimitRequiresWarningConfirmation() {
             // given: 생일 반차를 2027년에 이미 1회 씀
             when(requestRepository.countSpecialRuleUses(eq(EMP), eq(4L), any(), eq(JAN_1), eq(DEC_31))).thenReturn(1L);
 
@@ -852,9 +885,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 횟수 제한이 없는 규정은 셀 필요가 없으니 횟수 조회를 하지 않는다.
         @Test
-        void 횟수_제한이_없는_규정은_사용_횟수를_세지_않는다() {
+        @DisplayName("횟수 제한이 없는 규정은 사용 횟수를 세지 않는다")
+        void ruleWithoutLimitDoesNotCountUsage() {
             // when: 자녀 결혼(횟수 제한 없음) 신청
-            경조사_신청(TUE, TUE, 자녀_결혼.getId());
+            applyCondolence(TUE, TUE, 자녀_결혼.getId());
 
             // then: 횟수 조회 없음
             verify(requestRepository, never()).countSpecialRuleUses(any(), any(), any(), any(), any());
@@ -863,9 +897,9 @@ class LeaveRequestServiceSickAndPartialTest {
         // 보안 점검 L5(887884d): 결재 대기를 여러 건 쌓아 승인받으면 횟수를 넘던 우회를 막으려고 승인 때 다시 센다.
         @Test
         @DisplayName("승인할 때 그해 승인된 같은 규정이 횟수만큼 있으면 인사관리자도 승인할 수 없다")
-        void 승인할_때_승인된_횟수를_다시_세어_채웠으면_막는다() {
+        void approvalRecountsApprovedUsageAndBlocksAtLimit() {
             // given: 생일 반차 결재 대기, 그해 같은 규정이 이미 1회 승인됨
-            LeaveRequest 두번째 = 생일_반차_신청();
+            LeaveRequest 두번째 = applyBirthdayHalfDay();
             when(requestRepository.countSpecialRuleUses(eq(EMP), eq(4L), eq(승인된_상태), eq(JAN_1), eq(DEC_31)))
                     .thenReturn(1L);
 
@@ -884,9 +918,9 @@ class LeaveRequestServiceSickAndPartialTest {
         // 승인 때 다시 셀 때는 승인·취소 요청 중만 센다. 결재 대기끼리는 먼저 승인하는 건이 그 횟수를 쓴다.
         @Test
         @DisplayName("승인 때는 승인·취소 요청 중만 세어, 결재 대기끼리는 먼저 승인하는 건이 쓴다")
-        void 승인할_때는_결재_대기를_세지_않는다() {
+        void approvalDoesNotCountPendingRequests() {
             // given: 생일 반차 결재 대기(그해 승인된 같은 규정 없음)
-            LeaveRequest request = 생일_반차_신청();
+            LeaveRequest request = applyBirthdayHalfDay();
 
             // when: 인사관리자가 승인
             service.approve(request.getId(), ADMIN);
@@ -898,9 +932,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 횟수 제한 없는 규정은 승인 때도 세지 않는다.
         @Test
-        void 횟수_제한이_없는_규정은_승인할_때도_세지_않는다() {
+        @DisplayName("횟수 제한이 없는 규정은 승인할 때도 세지 않는다")
+        void ruleWithoutLimitIsNotCountedOnApproval() {
             // given: 자녀 결혼 결재 대기
-            LeaveRequest request = 경조사_신청(TUE, TUE, 자녀_결혼.getId());
+            LeaveRequest request = applyCondolence(TUE, TUE, 자녀_결혼.getId());
 
             // when: 인사관리자가 승인
             service.approve(request.getId(), ADMIN);
@@ -915,7 +950,7 @@ class LeaveRequestServiceSickAndPartialTest {
                 java.util.EnumSet.of(LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
 
         /** 신청 때는 횟수가 남아 결재 대기로 저장된 생일 반차(연 1회) */
-        private LeaveRequest 생일_반차_신청() {
+        private LeaveRequest applyBirthdayHalfDay() {
             LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), TUE,
                     TUE, "생일", null, 생일_연1회.getId(), HalfDayPart.AM));
             return saved.get(response.id());
@@ -923,7 +958,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 8d012ad: 1일 미만 규정(생일 0.5일)은 오전·오후를 골라 반차로 신청되고, 경조사라 연차는 차감하지 않는다.
         @Test
-        void 반일_규정은_오전_오후를_고르면_반차로_신청된다() {
+        @DisplayName("반일 규정은 오전 오후를 고르면 반차로 신청된다")
+        void halfDayRuleWithPortionIsAppliedAsHalfDay() {
             // when: 생일 규정을 오전으로 골라 신청
             LeaveRequestDtos.Response response = service.create(EMP,
                     new LeaveRequestDtos.Create(경조사.getId(), TUE, TUE, "생일", null, 생일.getId(), HalfDayPart.AM));
@@ -940,9 +976,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 반일 규정은 반차로만 쓰므로 오전·오후를 안 고르면 거부한다.
         @Test
-        void 반일_규정은_오전_오후를_고르지_않으면_거부한다() {
+        @DisplayName("반일 규정은 오전 오후를 고르지 않으면 거부한다")
+        void rejectsHalfDayRuleWithoutPortion() {
             // when & then: 오전·오후 없이 생일 규정 신청은 규정 오류
-            assertThatThrownBy(() -> 경조사_신청(TUE, TUE, 생일.getId()))
+            assertThatThrownBy(() -> applyCondolence(TUE, TUE, 생일.getId()))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_INVALID);
                         assertThat(ex.getMessage()).contains("반차(0.5일)로만").contains("오전·오후");
@@ -953,7 +990,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 반일 규정 반차도 반차라 하루만 된다.
         @Test
-        void 반일_규정_반차는_하루만_신청할_수_있다() {
+        @DisplayName("반일 규정 반차는 하루만 신청할 수 있다")
+        void halfDayRuleAllowsSingleDayOnly() {
             // when & then: 05-04~05-05 생일 오후 반차는 기간 오류
             assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), TUE,
                     TUE.plusDays(1), "생일", null, 생일.getId(), HalfDayPart.PM)))
@@ -965,7 +1003,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 오전·오후 선택은 1일 미만 규정에만 쓴다. 하루 이상 규정에 보내면 거부한다.
         @Test
-        void 하루_이상_규정에는_오전_오후를_고를_수_없다() {
+        @DisplayName("하루 이상 규정에는 오전 오후를 고를 수 없다")
+        void rejectsPortionForRuleOfOneDayOrMore() {
             // when & then: 자녀 결혼(1일)에 오후를 고르면 규정 오류
             assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), TUE, TUE,
                     "사유", null, 자녀_결혼.getId(), HalfDayPart.PM)))
@@ -977,7 +1016,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 오전·오후 선택은 반일 규정 전용이다. 연차나 원래 반차 종류(오전·오후가 종류로 정해짐)에는 고를 수 없다.
         @Test
-        void 규정이_없는_종류나_반차_종류에는_오전_오후를_고를_수_없다() {
+        @DisplayName("규정이 없는 종류나 반차 종류에는 오전 오후를 고를 수 없다")
+        void rejectsPortionForTypeWithoutRulesOrHalfDayType() {
             // when & then: 연차·오전 반차에 오전을 고르면 거부
             assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(연차.getId(), TUE, TUE,
                     "사유", null, null, HalfDayPart.AM)))
@@ -991,9 +1031,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 반일 규정 반차는 반차 규칙을 따른다: 같은 날 다른 쪽 반차와 합쳐 하루까지 된다.
         @Test
-        void 반일_규정_반차는_같은_날_다른_반차와_합쳐_하루까지_신청된다() {
+        @DisplayName("반일 규정 반차는 같은 날 다른 반차와 합쳐 하루까지 신청된다")
+        void halfDayRuleCombinesWithOtherHalfDayUpToOneDay() {
             // given: 05-04 오전 반차 결재 대기
-            기존_신청(반차, "0.5");
+            existingRequest(반차, "0.5");
 
             // when: 생일 규정 오후 반차 신청
             LeaveRequestDtos.Response response = service.create(EMP,
@@ -1005,9 +1046,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 반일 규정 반차도 같은 날 종일 휴가와는 겹칠 수 없다.
         @Test
-        void 반일_규정_반차는_같은_날_종일_휴가와_겹칠_수_없다() {
+        @DisplayName("반일 규정 반차는 같은 날 종일 휴가와 겹칠 수 없다")
+        void halfDayRuleCannotOverlapFullDayLeave() {
             // given: 05-04 종일 연차 결재 대기
-            기존_신청(연차, "1");
+            existingRequest(연차, "1");
 
             // when & then: 생일 오후 반차는 겹침으로 거부
             assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), TUE, TUE,
@@ -1018,7 +1060,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 생일 반차(경조사)도 오전·오후가 있는 반차로 쳐서 같은 날 조합 규칙을 그대로 적용한다.
         @Test
-        void 생일_오전_반차가_있는_날은_오후_반차만_되고_오전_반차와_시간차는_안_된다() {
+        @DisplayName("생일 오전 반차가 있는 날은 오후 반차만 되고 오전 반차와 시간차는 안 된다")
+        void birthdayAmHalfAllowsOnlyPmHalfNotAmHalfOrHourly() {
             // given: 05-04 생일 오전 반차
             LeaveRequest 생일_반차 = new LeaveRequest(employee, 경조사, TUE, TUE, new BigDecimal("0.5"),
                     BigDecimal.ZERO, 2027, "생일");
@@ -1026,20 +1069,21 @@ class LeaveRequestServiceSickAndPartialTest {
             when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(생일_반차));
 
             // when & then: 오후 반차는 되고, 오전 반차·오전 시각(09:00) 시간차는 거부
-            assertThat(신청(오후_반차, null).getDays()).isEqualByComparingTo("0.5");
-            assertThatThrownBy(() -> 신청(반차, null))
+            assertThat(request(오후_반차, null).getDays()).isEqualByComparingTo("0.5");
+            assertThatThrownBy(() -> request(반차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("같은 날 오전 반차가 이미 있습니다"));
-            assertThatThrownBy(() -> 신청(시간차, 1))
+            assertThatThrownBy(() -> request(시간차, 1))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getMessage()).contains("오전 반차(12:00 전)와 시간차(09:00~10:00)의 시각이 겹칩니다"));
         }
 
         // 반대 방향: 일반 오후 반차가 있는 날 생일 반차는 오전만 된다.
         @Test
-        void 오후_반차가_있는_날_생일_반차는_오전만_된다() {
+        @DisplayName("오후 반차가 있는 날 생일 반차는 오전만 된다")
+        void birthdayHalfDayIsAmOnlyOnDayWithPmHalf() {
             // given: 05-04 오후 반차 결재 대기
-            기존_신청(오후_반차, "0.5");
+            existingRequest(오후_반차, "0.5");
 
             // when & then: 생일 오후 반차는 거부, 생일 오전 반차는 신청된다
             assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), TUE, TUE,
@@ -1052,7 +1096,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // plan() 한 경로: 반일 규정 미리보기도 실제 신청과 같은 판단을 내린다.
         @Test
-        void 반일_규정_미리보기도_실제_신청과_같다() {
+        @DisplayName("반일 규정 미리보기도 실제 신청과 같다")
+        void halfDayRulePreviewMatchesSubmit() {
             // when: 생일 규정을 오전으로 고른 미리보기와 오전·오후 없이 한 미리보기
             LeaveRequestDtos.Eligibility 오전 = service.eligibility(EMP, 경조사.getId(), TUE, TUE, null, 생일.getId(),
                     HalfDayPart.AM);
@@ -1068,7 +1113,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 인사관리자가 반일 규정을 등록해도 캘린더 제목과 메일에 규정·오전/오후 반차가 드러나야 한다(8b1330c, d27ed71).
         @Test
-        void 인사관리자가_반일_규정을_등록하면_캘린더에_오전_오후_반차로_표시된다() {
+        @DisplayName("인사관리자가 반일 규정을 등록하면 캘린더에 오전 오후 반차로 표시된다")
+        void hrRegisteredHalfDayRuleShowsAsAmPmHalfOnCalendar() {
             // when: 인사관리자가 홍길동의 생일 규정 오후 반차를 등록
             service.register(ADMIN, new LeaveRequestDtos.Register(EMP, 경조사.getId(), TUE, TUE, "생일", null,
                     생일.getId(), HalfDayPart.PM));
@@ -1094,9 +1140,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 규정이 있는 종류(경조사)는 규정 선택이 필수다(8756bdd).
         @Test
-        void 규정이_있는_종류는_규정을_고르지_않으면_신청할_수_없다() {
+        @DisplayName("규정이 있는 종류는 규정을 고르지 않으면 신청할 수 없다")
+        void rejectsTypeWithRulesWhenNoRuleChosen() {
             // when & then: 규정 없이 낸 경조사 신청은 규정 오류
-            assertThatThrownBy(() -> 경조사_신청(TUE, TUE, null))
+            assertThatThrownBy(() -> applyCondolence(TUE, TUE, null))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_INVALID);
                         assertThat(ex.getMessage()).contains("사유(규정)를 선택");
@@ -1105,18 +1152,20 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 그 종류에 속하지 않는 규정 id 는 받지 않는다.
         @Test
-        void 해당_종류의_규정이_아니면_신청할_수_없다() {
+        @DisplayName("해당 종류의 규정이 아니면 신청할 수 없다")
+        void rejectsRuleOfAnotherType() {
             // when & then: 경조사에 없는 규정(99) 신청은 규정 오류
-            assertThatThrownBy(() -> 경조사_신청(TUE, TUE, 99L))
+            assertThatThrownBy(() -> applyCondolence(TUE, TUE, 99L))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_INVALID));
         }
 
         // 규정 일수는 근무일로 센다: 화~다음 주 월(달력 7일)은 주말을 빼면 5일이라 본인 결혼(5일) 안이다.
         @Test
-        void 주말을_뺀_근무일이_규정_일수_이내면_신청되고_규정을_기록한다() {
+        @DisplayName("주말을 뺀 근무일이 규정 일수 이내면 신청되고 규정을 기록한다")
+        void appliesWithinRuleWorkdaysAndRecordsRule() {
             // when: 05-04~05-10 본인 결혼 규정으로 신청
-            LeaveRequest request = 경조사_신청(TUE, MON_NEXT, 본인_결혼.getId());
+            LeaveRequest request = applyCondolence(TUE, MON_NEXT, 본인_결혼.getId());
 
             // then: 5일, 규정 id·이름·일수 기록, 차감 0
             assertThat(request.getDays()).isEqualByComparingTo("5");
@@ -1128,9 +1177,10 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 경계 바로 위: 근무일 6일이면 규정 5일을 넘어 거부한다.
         @Test
-        void 근무일이_규정_일수를_넘으면_거부한다() {
+        @DisplayName("근무일이 규정 일수를 넘으면 거부한다")
+        void rejectsWorkdaysOverRuleDays() {
             // when & then: 05-04~05-11(근무일 6일)은 규정 초과 오류, 최대 5일·신청 6일 안내
-            assertThatThrownBy(() -> 경조사_신청(TUE, MON_NEXT.plusDays(1), 본인_결혼.getId()))
+            assertThatThrownBy(() -> applyCondolence(TUE, MON_NEXT.plusDays(1), 본인_결혼.getId()))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_EXCEEDED);
                         assertThat(ex.getMessage()).contains("최대 5일").contains("신청 6일");
@@ -1141,10 +1191,11 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 횟수 제한이 없는 규정은 같은 규정을 여러 번 쓸 수 있다.
         @Test
-        void 같은_규정을_여러_번_신청할_수_있다() {
+        @DisplayName("같은 규정을 여러 번 신청할 수 있다")
+        void allowsSameRuleMultipleTimes() {
             // when: 자녀 결혼 규정으로 두 번 신청
-            경조사_신청(TUE, TUE, 자녀_결혼.getId());
-            경조사_신청(TUE.plusDays(7), TUE.plusDays(7), 자녀_결혼.getId());
+            applyCondolence(TUE, TUE, 자녀_결혼.getId());
+            applyCondolence(TUE.plusDays(7), TUE.plusDays(7), 자녀_결혼.getId());
 
             // then: 두 건 모두 자녀 결혼으로 저장
             assertThat(saved.values()).hasSize(2)
@@ -1153,7 +1204,8 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 규정이 없는 종류(연차)에 규정 id 를 보내면 거부한다.
         @Test
-        void 규정이_없는_종류에_규정을_보내면_거부한다() {
+        @DisplayName("규정이 없는 종류에 규정을 보내면 거부한다")
+        void rejectsRuleForTypeWithoutRules() {
             // when & then: 연차에 본인 결혼 규정을 붙이면 규정 오류
             assertThatThrownBy(() -> service.create(EMP,
                     new LeaveRequestDtos.Create(연차.getId(), TUE, TUE, "사유", null, 본인_결혼.getId())))
@@ -1162,19 +1214,19 @@ class LeaveRequestServiceSickAndPartialTest {
         }
 
         // 경조사를 지정한 규정으로 신청하고 저장된 신청을 돌려준다
-        private LeaveRequest 경조사_신청(LocalDate start, LocalDate end, Long ruleId) {
+        private LeaveRequest applyCondolence(LocalDate start, LocalDate end, Long ruleId) {
             LeaveRequestDtos.Response response = service.create(EMP,
                     new LeaveRequestDtos.Create(경조사.getId(), start, end, "사유", null, ruleId));
             return saved.get(response.id());
         }
 
         // 횟수 제한 없는 경조사 규정
-        private static SpecialLeaveRule 규정(long id, String name, String days) {
-            return 규정(id, name, days, null);
+        private static SpecialLeaveRule rule(long id, String name, String days) {
+            return rule(id, name, days, null);
         }
 
         // 경조사 규정(annualLimit 이 null 이면 연간 횟수 제한 없음)
-        private static SpecialLeaveRule 규정(long id, String name, String days, Integer annualLimit) {
+        private static SpecialLeaveRule rule(long id, String name, String days, Integer annualLimit) {
             SpecialLeaveRule rule = new SpecialLeaveRule(name, new BigDecimal(days), "CONDOLENCE", (int) id, annualLimit);
             ReflectionTestUtils.setField(rule, "id", id);
             return rule;
@@ -1184,29 +1236,30 @@ class LeaveRequestServiceSickAndPartialTest {
     // 금지 기간·최소 사전 신청일·최대 연속 사용일·팀 최소 보류 인원과 거기서 빠지는 종류(5장 "사용 통제", d7b19f8·340140a)
     @Nested
     @DisplayName("연차 사용 금지 기간과 사용 통제")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 사용_통제_제외 {
+    class UsageControlExemptions {
 
         // 340140a: 금지 기간 허용은 종류마다 정한다. 경조사·공가는 되고, 병가와 연차는 막힌다.
         @Test
-        void 금지_기간에_경조사와_공가는_신청되고_병가와_연차는_막힌다() {
+        @DisplayName("금지 기간에 경조사와 공가는 신청되고 병가와 연차는 막힌다")
+        void blackoutAllowsCondolenceAndOfficialButBlocksSickAndAnnual() {
             // given: 모든 날이 금지 기간, 잔여 0일
             when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
-            잔여(0);
+            setRemaining(0);
 
             // when & then: 경조사·공가는 결재 대기로 저장, 병가·연차는 금지 기간으로 거부
-            assertThat(신청(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(신청(공가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-            금지_기간이라_막힌다(병가);
-            금지_기간이라_막힌다(연차);
+            assertThat(request(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request(공가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertBlockedByBlackout(병가);
+            assertBlockedByBlackout(연차);
         }
 
         // 미리보기도 실제 신청과 같은 금지 기간 판단을 낸다.
         @Test
-        void 금지_기간_미리보기도_실제_신청과_같다() {
+        @DisplayName("금지 기간 미리보기도 실제 신청과 같다")
+        void blackoutPreviewMatchesSubmit() {
             // given: 모든 날이 금지 기간, 잔여 0일
             when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
-            잔여(0);
+            setRemaining(0);
 
             // when: 병가·공가 미리보기
             LeaveRequestDtos.Eligibility 병가_미리보기 = service.eligibility(EMP, 병가.getId(), TUE, TUE, null, null);
@@ -1220,87 +1273,93 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 2026-10-26 사용자 결정(V29): 금지 기간 허용은 차감 방식에 합쳤다. 공가를 연차 차감으로 바꾸면 금지 기간에 막힌다.
         @Test
-        void 공가를_연차처럼_차감으로_바꾸면_금지_기간에는_막힌다() {
+        @DisplayName("공가를 연차처럼 차감으로 바꾸면 금지 기간에는 막힌다")
+        void officialSetToDeductIsBlockedInBlackout() {
             // given: 모든 날이 금지 기간, 잔여 5일, 공가를 연차 1일 차감 방식으로 수정
             when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
-            잔여(5);
+            setRemaining(5);
             공가.update("공가", BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#000", 1, true);
 
             // when & then: 연차와 무관이 아니게 됐으니 금지 기간 신청 불가
-            assertThatThrownBy(() -> 신청(공가, null))
+            assertThatThrownBy(() -> request(공가, null))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.LEAVE_BLACKOUT);
         }
 
         // 반대로 병가를 연차 차감 방식으로 바꾸면 차감은 되지만 금지 기간 불허는 그대로다.
         @Test
-        void 병가를_연차처럼_차감으로_바꾸면_차감되고_금지_기간에는_여전히_막힌다() {
+        @DisplayName("병가를 연차처럼 차감으로 바꾸면 차감되고 금지 기간에는 여전히 막힌다")
+        void sickSetToDeductIsDeductedAndStillBlockedInBlackout() {
             // given: 잔여 5일, 병가를 연차 1일 차감 방식으로 수정
-            잔여(5);
+            setRemaining(5);
             병가.update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#000", 1, true);
 
             // when & then: 금지 기간인 날에는 병가가 막힌다
             when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
-            금지_기간이라_막힌다(병가);
+            assertBlockedByBlackout(병가);
 
             // when & then: 금지 기간이 아니면 신청되고 1일 차감
             when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(false);
-            assertThat(신청(병가, null).getDeductedDays()).isEqualByComparingTo("1");
+            assertThat(request(병가, null).getDeductedDays()).isEqualByComparingTo("1");
         }
 
         // 연차와 무관한 경조사는 마이너스 불허·잔여 0이어도 신청되고 차감하지 않는다(같은 조건의 연차는 잔여 부족).
         @Test
-        void 연차와_무관한_경조사는_잔여_연차가_없어도_신청되고_차감하지_않는다() {
+        @DisplayName("연차와 무관한 경조사는 잔여 연차가 없어도 신청되고 차감하지 않는다")
+        void nonDeductCondolenceAppliesWithoutRemainingAndNoDeduction() {
             // given: 마이너스 연차 불허, 잔여 0일
             when(policy.isAllowNegative()).thenReturn(false);
-            잔여(0);
+            setRemaining(0);
 
             // when: 경조사 신청
-            LeaveRequest request = 신청(경조사, null);
+            LeaveRequest request = request(경조사, null);
 
             // then: 결재 대기, 차감 0. 같은 조건의 연차는 잔여 부족으로 거부
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
             assertThat(request.getDeductedDays()).isEqualByComparingTo("0");
-            assertThatThrownBy(() -> 신청(연차, null))
+            assertThatThrownBy(() -> request(연차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE));
         }
 
         // 이 종류의 05-04 신청이 금지 기간 오류로 거부되는지 확인
-        private void 금지_기간이라_막힌다(LeaveType type) {
-            assertThatThrownBy(() -> 신청(type, null))
+        private void assertBlockedByBlackout(LeaveType type) {
+            assertThatThrownBy(() -> request(type, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_BLACKOUT));
         }
 
         // d7b19f8: 최소 사전 신청일은 일반 연차 차감 종류에만 건다. 병가·공가에는 적용하지 않는다.
         @Test
-        void 최소_사전_신청_기한은_병가와_공가에도_적용하지_않는다() {
+        @DisplayName("최소 사전 신청 기한은 병가와 공가에도 적용하지 않는다")
+        void minAdvanceNoticeDoesNotApplyToSickOrOfficial() {
             // given: 최소 사전 신청 10000일, 잔여 0일
             lenient().when(policy.getMinAdvanceDays()).thenReturn(10_000);
-            잔여(0);
+            setRemaining(0);
 
             // when & then: 05-04 병가·공가 모두 결재 대기로 저장
-            assertThat(신청(병가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(신청(공가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request(병가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request(공가, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
 
         // 최소 사전 신청일은 경조사에도 적용하지 않는다(같은 조건의 연차는 막혀 대조된다).
         @Test
-        void 최소_사전_신청_기한은_경조사에_적용하지_않는다() {
+        @DisplayName("최소 사전 신청 기한은 경조사에 적용하지 않는다")
+        void minAdvanceNoticeDoesNotApplyToCondolence() {
             // given: 최소 사전 신청 10000일
             when(policy.getMinAdvanceDays()).thenReturn(10_000);
 
             // when & then: 경조사는 저장되고 연차는 사전 신청 기한 오류
-            assertThat(신청(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThatThrownBy(() -> 신청(연차, null))
+            assertThat(request(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThatThrownBy(() -> request(연차, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_MIN_ADVANCE));
         }
 
         // 최대 연속 사용일은 경조사에 적용하지 않는다(같은 조건의 연차 3일은 막힌다).
         @Test
-        void 최대_연속_사용일은_경조사에_적용하지_않는다() {
+        @DisplayName("최대 연속 사용일은 경조사에 적용하지 않는다")
+        void maxConsecutiveDaysDoesNotApplyToCondolence() {
             // given: 최대 연속 사용 1일
             when(policy.getMaxConsecutiveDays()).thenReturn(1);
 
@@ -1316,81 +1375,87 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // d6affa4·4916d84: 팀 최소 보류 인원은 신청을 막지 않고 결재 때 경고만 한다.
         @Test
-        void 팀_최소_보류_인원보다_적게_남아도_연차와_경조사_모두_신청은_막지_않는다() {
+        @DisplayName("팀 최소 보류 인원보다 적게 남아도 연차와 경조사 모두 신청은 막지 않는다")
+        void belowTeamMinStaffDoesNotBlockAnnualOrCondolenceApply() {
             // given: 개발팀 3명, 최소 보류 3명, 동료 한 명이 같은 날 승인 휴가
-            같은_부서_동료_휴가(3, 3, 동료_휴가(11L, TUE, TUE, LeaveRequestStatus.APPROVED));
+            stubSameDepartmentColleagueLeave(3, 3, colleagueLeave(11L, TUE, TUE, LeaveRequestStatus.APPROVED));
 
             // when & then: 연차·경조사 모두 결재 대기로 저장된다
-            assertThat(신청(연차, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(신청(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request(연차, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request(경조사, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
 
         // 결재함 경고: 부서 재직 인원에서 그날 쉬는 사람(승인·결재 대기·이 신청)을 빼 남는 인원을 세고 내역을 문구로 보여 준다.
         @Test
-        void 결재함_경고는_부서_재직_인원에서_결재_대기와_승인_휴가를_함께_빼서_남는_인원을_센다() {
+        @DisplayName("결재함 경고는 부서 재직 인원에서 결재 대기와 승인 휴가를 함께 빼서 남는 인원을 센다")
+        void approvalWarningCountsStaffMinusPendingAndApprovedLeave() {
             // given: 5명 중 동료 2명(승인·결재 대기)과 이 신청이 쉬면 2명이 남아 최소 보류 인원 3명보다 적다
-            같은_부서_동료_휴가(3, 5, 동료_휴가(11L, TUE, TUE, LeaveRequestStatus.APPROVED),
-                    동료_휴가(12L, TUE, TUE, LeaveRequestStatus.PENDING));
-            LeaveRequest request = 신청(연차, null);
+            stubSameDepartmentColleagueLeave(3, 5, colleagueLeave(11L, TUE, TUE, LeaveRequestStatus.APPROVED),
+                    colleagueLeave(12L, TUE, TUE, LeaveRequestStatus.PENDING));
+            LeaveRequest request = request(연차, null);
 
             // when & then: 결재함 경고에 05-04 남는 인원 2명과 부재 내역(승인 1·결재 대기 1·이 신청)
-            assertThat(결재함_경고(request)).isEqualTo(TUE.getMonthValue() + "/" + TUE.getDayOfMonth()
+            assertThat(approvalWarning(request)).isEqualTo(TUE.getMonthValue() + "/" + TUE.getDayOfMonth()
                     + " 개발팀 남는 인원 2명(전체 5명 · 부재 3명: 승인 1명 · 결재 대기 1명 · 이 신청)으로"
                     + " 최소 보류 인원(3명)보다 적습니다. 승인 여부를 판단해 주세요.");
         }
 
         // 경계: 남는 인원이 최소 보류 인원과 같으면 경고하지 않는다.
         @Test
-        void 남는_인원이_최소_보류_인원_이상이면_결재함_경고가_없다() {
+        @DisplayName("남는 인원이 최소 보류 인원 이상이면 결재함 경고가 없다")
+        void noApprovalWarningWhenRemainingStaffMeetsMinimum() {
             // given: 5명 중 2명(동료·이 신청)이 쉬어도 3명이 남는다(최소 보류 3명)
-            같은_부서_동료_휴가(3, 5, 동료_휴가(11L, TUE, TUE, LeaveRequestStatus.PENDING));
+            stubSameDepartmentColleagueLeave(3, 5, colleagueLeave(11L, TUE, TUE, LeaveRequestStatus.PENDING));
 
             // when & then: 경조사 신청의 결재함 경고는 없다
-            assertThat(결재함_경고(신청(경조사, null))).isNull();
+            assertThat(approvalWarning(request(경조사, null))).isNull();
         }
 
         // 날마다 따로 센다: 신청 기간 안이어도 다른 날 쉬는 동료를 같은 날로 합치지 않는다.
         @Test
-        void 다른_날_쉬는_동료는_같은_날로_세지_않는다() {
+        @DisplayName("다른 날 쉬는 동료는 같은 날로 세지 않는다")
+        void colleagueOffOnOtherDayIsNotCounted() {
             // given: 화·수 신청, 동료 한 명은 화요일만, 다른 한 명은 수요일만 → 날마다 2명(이 신청 포함)만 쉬어 5명 중 3명이 남는다
-            같은_부서_동료_휴가(3, 5, 동료_휴가(11L, TUE, TUE, LeaveRequestStatus.APPROVED),
-                    동료_휴가(12L, TUE.plusDays(1), TUE.plusDays(1), LeaveRequestStatus.PENDING));
+            stubSameDepartmentColleagueLeave(3, 5, colleagueLeave(11L, TUE, TUE, LeaveRequestStatus.APPROVED),
+                    colleagueLeave(12L, TUE.plusDays(1), TUE.plusDays(1), LeaveRequestStatus.PENDING));
             LeaveRequestDtos.Response r = service.create(EMP,
                     new LeaveRequestDtos.Create(연차.getId(), TUE, TUE.plusDays(1), "사유"));
 
             // when & then: 결재함 경고 없음
-            assertThat(결재함_경고(saved.get(r.id()))).isNull();
+            assertThat(approvalWarning(saved.get(r.id()))).isNull();
         }
 
         // d673c0c: 공휴일은 근무일이 아니므로 그날 쉬는 사람이 많아도 부재로 세지 않는다.
         @Test
-        void 공휴일은_부재로_세지_않는다() {
+        @DisplayName("공휴일은 부재로 세지 않는다")
+        void holidayIsNotCountedAsAbsence() {
             // given: 화~목 신청인데 수요일이 공휴일, 그 수요일에 동료 2명이 쉰다(4명, 최소 보류 3명)
             java.time.LocalDate wed = TUE.plusDays(1);
-            같은_부서_동료_휴가(3, 4, 동료_휴가(11L, wed, wed, LeaveRequestStatus.APPROVED),
-                    동료_휴가(12L, wed, wed, LeaveRequestStatus.PENDING));
+            stubSameDepartmentColleagueLeave(3, 4, colleagueLeave(11L, wed, wed, LeaveRequestStatus.APPROVED),
+                    colleagueLeave(12L, wed, wed, LeaveRequestStatus.PENDING));
             lenient().when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any()))
                     .thenReturn(List.of(new com.company.leave.calendar.domain.Holiday(wed, "임시공휴일")));
             LeaveRequestDtos.Response r = service.create(EMP,
                     new LeaveRequestDtos.Create(연차.getId(), TUE, TUE.plusDays(2), "사유"));
 
             // when & then: 근무일(화·목)에는 3명이 남아 경고 없음
-            assertThat(결재함_경고(saved.get(r.id()))).isNull();
+            assertThat(approvalWarning(saved.get(r.id()))).isNull();
         }
 
         // 다른 부서 사람의 휴가는 이 부서 남는 인원에 영향이 없고, 반려·취소된 휴가는 겹침 조회 조건(상태)에서 빠진다.
         @Test
-        void 다른_부서와_반려_취소된_휴가는_세지_않는다() {
+        @DisplayName("다른 부서와 반려 취소된 휴가는 세지 않는다")
+        void otherDepartmentAndRejectedOrCancelledLeaveAreNotCounted() {
             // given: 개발팀 2명·최소 보류 1명, 같은 날 영업팀 직원의 휴가가 겹침 조회에 섞여 들어옴
             Employee 다른_부서 = Employee.builder().email("other@company.com").passwordHash("h").name("타부서")
                     .department(new com.company.leave.department.domain.Department("영업팀", null, 0)).build();
             ReflectionTestUtils.setField(다른_부서.getDepartment(), "id", 9L);
             ReflectionTestUtils.setField(다른_부서, "id", 21L);
             LeaveRequest 타부서_휴가 = new LeaveRequest(다른_부서, 연차, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "휴가");
-            같은_부서_동료_휴가(1, 2, 타부서_휴가);
+            stubSameDepartmentColleagueLeave(1, 2, 타부서_휴가);
 
             // when & then: 개발팀은 이 신청만 빠져 1명이 남아 경고 없음(타부서 휴가까지 셌다면 0명이 남아 경고)
-            assertThat(결재함_경고(신청(연차, null))).isNull();
+            assertThat(approvalWarning(request(연차, null))).isNull();
             // then: 겹치는 휴가는 결재 대기·승인·취소 요청 중 상태로만 찾는다(반려·취소된 휴가는 조회에 들어오지 않는다)
             @SuppressWarnings("unchecked")
             ArgumentCaptor<java.util.Collection<LeaveRequestStatus>> statuses =
@@ -1404,47 +1469,50 @@ class LeaveRequestServiceSickAndPartialTest {
 
         // 부서 인원이 최소 보류 인원과 같으면 한 명만 쉬어도 경고한다.
         @Test
-        void 부서_인원이_최소_보류_인원보다_적으면_혼자_쉬어도_경고한다() {
+        @DisplayName("부서 인원이 최소 보류 인원보다 적으면 혼자 쉬어도 경고한다")
+        void warnsEvenAloneWhenDepartmentSmallerThanMinimum() {
             // given: 개발팀 2명, 최소 보류 2명, 다른 휴가 없음
-            같은_부서_동료_휴가(2, 2);
+            stubSameDepartmentColleagueLeave(2, 2);
 
             // when & then: 경고에 남는 인원 1명과 최소 보류 인원(2명)
-            assertThat(결재함_경고(신청(연차, null)))
+            assertThat(approvalWarning(request(연차, null)))
                     .contains("개발팀 남는 인원 1명(전체 2명 · 부재 1명: 승인 0명 · 결재 대기 0명 · 이 신청)")
                     .contains("최소 보류 인원(2명)");
         }
 
         // 관리 전용 계정은 재직 인원에 들어가지 않으므로 그 휴가도 부재로 빼지 않는다.
         @Test
-        void 관리_전용_계정의_휴가는_남는_인원을_줄이지_않는다() {
+        @DisplayName("관리 전용 계정의 휴가는 남는 인원을 줄이지 않는다")
+        void adminOnlyAccountLeaveDoesNotReduceRemainingStaff() {
             // given: 재직 인원 3명(관리 전용 계정은 인원에 없음), 최소 보류 2명. 관리 전용 계정이 같은 날 쉬어도 2명이 남는다
-            LeaveRequest 관리자_휴가 = 동료_휴가(15L, TUE, TUE, LeaveRequestStatus.APPROVED);
+            LeaveRequest 관리자_휴가 = colleagueLeave(15L, TUE, TUE, LeaveRequestStatus.APPROVED);
             ReflectionTestUtils.setField(관리자_휴가.getEmployee(), "systemAccount", true);
-            같은_부서_동료_휴가(2, 3, 관리자_휴가);
+            stubSameDepartmentColleagueLeave(2, 3, 관리자_휴가);
 
             // when & then: 결재함 경고 없음
-            assertThat(결재함_경고(신청(연차, null))).isNull();
+            assertThat(approvalWarning(request(연차, null))).isNull();
         }
 
         // 여러 날 신청이면 가장 적게 남는 날을 골라 경고한다.
         @Test
-        void 가장_적게_남는_날을_알려_준다() {
+        @DisplayName("가장 적게 남는 날을 알려 준다")
+        void reportsDayWithFewestRemainingStaff() {
             // given: 화·수 신청. 화요일은 동료 1명, 수요일은 동료 2명이 쉰다 → 4명 중 수요일에 1명만 남는다
             java.time.LocalDate wed = TUE.plusDays(1);
-            같은_부서_동료_휴가(3, 4, 동료_휴가(11L, TUE, wed, LeaveRequestStatus.APPROVED),
-                    동료_휴가(12L, wed, wed, LeaveRequestStatus.PENDING));
+            stubSameDepartmentColleagueLeave(3, 4, colleagueLeave(11L, TUE, wed, LeaveRequestStatus.APPROVED),
+                    colleagueLeave(12L, wed, wed, LeaveRequestStatus.PENDING));
             LeaveRequestDtos.Response r = service.create(EMP,
                     new LeaveRequestDtos.Create(연차.getId(), TUE, wed, "사유"));
 
             // when & then: 경고는 수요일 기준(남는 인원 1명, 부재 3명)
-            assertThat(결재함_경고(saved.get(r.id())))
+            assertThat(approvalWarning(saved.get(r.id())))
                     .startsWith(wed.getMonthValue() + "/" + wed.getDayOfMonth() + " 개발팀 남는 인원 1명(전체 4명 · 부재 3명");
         }
 
-        private final com.company.leave.department.domain.Department 개발팀 = 부서();
+        private final com.company.leave.department.domain.Department 개발팀 = department();
 
         // 팀 최소 보류 인원 계산에 쓰는 개발팀(id 3)
-        private com.company.leave.department.domain.Department 부서() {
+        private com.company.leave.department.domain.Department department() {
             com.company.leave.department.domain.Department team =
                     new com.company.leave.department.domain.Department("개발팀", null, 0);
             ReflectionTestUtils.setField(team, "id", 3L);
@@ -1454,7 +1522,7 @@ class LeaveRequestServiceSickAndPartialTest {
         /**
          * 신청자를 개발팀에 넣고, 팀 최소 보류 인원과 개발팀 재직 인원, 겹치는 다른 사람의 휴가(대기·승인·취소 요청 중 조회 결과)를 정한다.
          */
-        private void 같은_부서_동료_휴가(int minStaff, long headcount, LeaveRequest... leaves) {
+        private void stubSameDepartmentColleagueLeave(int minStaff, long headcount, LeaveRequest... leaves) {
             ReflectionTestUtils.setField(employee, "department", 개발팀);
             lenient().when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(leaves));
             lenient().when(policy.getMinTeamStaff()).thenReturn(minStaff);
@@ -1462,7 +1530,7 @@ class LeaveRequestServiceSickAndPartialTest {
         }
 
         // 개발팀 동료의 휴가(APPROVED 면 승인 처리, 아니면 결재 대기)
-        private LeaveRequest 동료_휴가(long id, java.time.LocalDate start, java.time.LocalDate end,
+        private LeaveRequest colleagueLeave(long id, java.time.LocalDate start, java.time.LocalDate end,
                                    LeaveRequestStatus status) {
             Employee mate = Employee.builder().email("mate" + id + "@company.com").passwordHash("h").name("동료" + id)
                     .department(개발팀).build();
@@ -1475,7 +1543,7 @@ class LeaveRequestServiceSickAndPartialTest {
         }
 
         // 이 신청 하나가 든 인사관리자 결재함을 열어 결재 경고 문구를 읽는다
-        private String 결재함_경고(LeaveRequest request) {
+        private String approvalWarning(LeaveRequest request) {
             when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(request));
             return service.pendingForApprover(ADMIN).getFirst().approvalWarning();
         }
@@ -1484,7 +1552,7 @@ class LeaveRequestServiceSickAndPartialTest {
     // --- helpers ---
 
     // 휴가 종류(id 고정): 단위, 연차 차감 여부, 연차 소진 후 사용 여부를 정한다
-    private static LeaveType 종류(long id, String code, String name, String deduct, DayPortion portion,
+    private static LeaveType leaveType(long id, String code, String name, String deduct, DayPortion portion,
                                 boolean deductFromAnnual, boolean requiresAnnualExhausted) {
         LeaveType type = new LeaveType(code, name, new BigDecimal(deduct), true, portion, deductFromAnnual,
                 requiresAnnualExhausted, "#000", 1);
@@ -1493,12 +1561,12 @@ class LeaveRequestServiceSickAndPartialTest {
     }
 
     /** 승인 기준 잔여 연차를 맞춘다(부여 = 잔여, 사용·소멸 0 기준에서 현재 소멸분은 유지). */
-    private void 잔여(double remaining) {
+    private void setRemaining(double remaining) {
         balance.setGranted(BigDecimal.valueOf(remaining).add(balance.getUsed()).add(balance.getExpired()));
     }
 
     /** TUE 하루짜리 승인 휴가를 취소 요청 중으로 만들어 겹침 조회에 걸리게 한다. */
-    private void 취소_요청_중(LeaveType type, BigDecimal days) {
+    private void existingCancelRequested(LeaveType type, BigDecimal days) {
         LeaveRequest r = new LeaveRequest(employee, type, TUE, TUE, days, days, 2027, "기존");
         r.approve(employee, TestClock.CLOCK.instant());
         r.requestCancel("일정 변경");
@@ -1506,7 +1574,7 @@ class LeaveRequestServiceSickAndPartialTest {
     }
 
     // 직원이 05-04 하루를 신청(시간차 시간)하고 저장된 신청을 돌려준다. 시간차는 09:00 부터
-    private LeaveRequest 신청(LeaveType type, Integer hours) {
+    private LeaveRequest request(LeaveType type, Integer hours) {
         LocalTime start = type.getPortion() == DayPortion.HOURLY ? LocalTime.of(9, 0) : null;
         LeaveRequestDtos.Response response = service.create(EMP,
                 new LeaveRequestDtos.Create(type.getId(), TUE, TUE, "사유", hours, null, null, start));
@@ -1514,14 +1582,14 @@ class LeaveRequestServiceSickAndPartialTest {
     }
 
     // 직원이 05-04 에 시작 시각을 정해 시간차를 신청한다
-    private LeaveRequest 시간차_신청(int hours, LocalTime start) {
+    private LeaveRequest hourlyRequest(int hours, LocalTime start) {
         LeaveRequestDtos.Response response = service.create(EMP,
                 new LeaveRequestDtos.Create(시간차.getId(), TUE, TUE, "사유", hours, null, null, start));
         return saved.get(response.id());
     }
 
     /** 같은 날(TUE) 대기 중인 시각이 있는 시간차. */
-    private void 기존_시간차(LocalTime start, LocalTime end) {
+    private void existingHourly(LocalTime start, LocalTime end) {
         int hours = end.getHour() - start.getHour();
         BigDecimal days = new BigDecimal("0.125").multiply(BigDecimal.valueOf(hours));
         LeaveRequest existing = new LeaveRequest(employee, 시간차, TUE, TUE, days, days, 2027, "기존");
@@ -1533,7 +1601,7 @@ class LeaveRequestServiceSickAndPartialTest {
     }
 
     /** 같은 날(TUE) 대기 중인 기존 신청. */
-    private void 기존_신청(LeaveType type, String days) {
+    private void existingRequest(LeaveType type, String days) {
         LeaveRequest existing = new LeaveRequest(employee, type, TUE, TUE, new BigDecimal(days),
                 new BigDecimal(days), 2027, "기존");
         List<LeaveRequest> current = new java.util.ArrayList<>(

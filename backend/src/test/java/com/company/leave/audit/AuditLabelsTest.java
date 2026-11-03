@@ -3,8 +3,6 @@ package com.company.leave.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -14,12 +12,12 @@ import org.junit.jupiter.api.Test;
  * 기록이 사라지거나 빈칸이 되지 않게 코드 그대로 보여 준다. 근거: CLAUDE.md "Audit log"(엔드포인트를 더하면 AuditLabels 도).
  */
 @DisplayName("이벤트 로그 한글 표시 이름")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AuditLabelsTest {
 
     // HTTP 메서드, 경로 끝 동사, 서비스가 직접 남기는 코드(LOGIN 등) 모두 한 표에서 바뀌어야 한다.
     @Test
-    void 동작_코드를_한글로_바꾼다() {
+    @DisplayName("동작 코드를 한글로 바꾼다")
+    void translatesActionCodesToKorean() {
         // when & then: POST → 생성, cancel_reject → 취소 반려, self_approve → 자가 승인, LOGIN → 로그인
         assertThat(AuditLabels.action("POST")).isEqualTo("생성");
         assertThat(AuditLabels.action("cancel_reject")).isEqualTo("취소 반려");
@@ -29,14 +27,16 @@ class AuditLabelsTest {
 
     // 보안 점검 2026-10-28 L7: 인사관리자의 본인 휴가 강제 등록은 따로 남기므로 이벤트 로그에서 한글로 찾을 수 있어야 한다.
     @Test
-    void 본인_휴가_강제_등록_기록은_한글_이름으로_보인다() {
+    @DisplayName("본인 휴가 강제 등록 기록은 한글 이름으로 보인다")
+    void selfForceRegisterShowsKoreanLabel() {
         // when & then: self_register → 본인 휴가 강제 등록
         assertThat(AuditLabels.action("self_register")).isEqualTo("본인 휴가 강제 등록");
     }
 
     // 대상은 URL 의 /api 다음 칸이라 영어 경로 이름이다. 화면에는 한글로 보여야 한다.
     @Test
-    void 대상_코드를_한글로_바꾼다() {
+    @DisplayName("대상 코드를 한글로 바꾼다")
+    void translatesEntityCodesToKorean() {
         // when & then: leave-requests → 휴가 신청, policy → 정책
         assertThat(AuditLabels.resource("leave-requests")).isEqualTo("휴가 신청");
         assertThat(AuditLabels.resource("policy")).isEqualTo("정책");
@@ -44,7 +44,8 @@ class AuditLabelsTest {
 
     // 표에 없는 코드에서 예외가 나거나 빈 값이 되면 이벤트 로그 화면 전체가 깨진다.
     @Test
-    void 모르는_코드는_그대로_보여주고_대상이_없으면_null_이다() {
+    @DisplayName("모르는 코드는 그대로 보여주고 대상이 없으면 null 이다")
+    void unknownCodeShownAsIsAndNullEntityIsNull() {
         // when & then: 모르는 코드는 코드 그대로, 대상이 없으면 null
         assertThat(AuditLabels.action("unknown_action")).isEqualTo("unknown_action");
         assertThat(AuditLabels.resource("unknown-resource")).isEqualTo("unknown-resource");

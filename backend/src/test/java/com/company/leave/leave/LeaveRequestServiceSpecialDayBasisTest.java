@@ -39,8 +39,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -57,7 +55,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("경조사 규정의 일수 기준(근무일·달력일)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestServiceSpecialDayBasisTest {
 
     private static final LocalDate THU = LocalDate.of(2027, 5, 6);
@@ -82,12 +79,12 @@ class LeaveRequestServiceSpecialDayBasisTest {
     private final Map<Long, LeaveRequest> saved = new HashMap<>();
 
     // 경조사(연차와 무관)와, 규정을 단 연차처럼 차감하는 종류
-    private final LeaveType 경조사 = 종류(5L, "CONDOLENCE", "경조사 휴가", "0.0", false);
-    private final LeaveType 차감_특별휴가 = 종류(9L, "SPECIAL_DEDUCT", "특별 휴가", "1.0", true);
+    private final LeaveType 경조사 = leaveType(5L, "CONDOLENCE", "경조사 휴가", "0.0", false);
+    private final LeaveType 차감_특별휴가 = leaveType(9L, "SPECIAL_DEDUCT", "특별 휴가", "1.0", true);
 
-    private final SpecialLeaveRule 부모상_달력일 = 규정(1L, "부모상", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
-    private final SpecialLeaveRule 본인_결혼_근무일 = 규정(2L, "본인 결혼", "5", SpecialRuleDayBasis.WORKDAYS);
-    private final SpecialLeaveRule 생일_달력일 = 규정(3L, "생일", "0.5", SpecialRuleDayBasis.CALENDAR_DAYS);
+    private final SpecialLeaveRule 부모상_달력일 = specialRule(1L, "부모상", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
+    private final SpecialLeaveRule 본인_결혼_근무일 = specialRule(2L, "본인 결혼", "5", SpecialRuleDayBasis.WORKDAYS);
+    private final SpecialLeaveRule 생일_달력일 = specialRule(3L, "생일", "0.5", SpecialRuleDayBasis.CALENDAR_DAYS);
 
     // 공통 준비: 직원 홍길동, 정책(모든 단위 허용, 당겨쓰기 넉넉히), 경조사에 규정 세 개, 저장 때 id 부여
     @BeforeEach
@@ -127,9 +124,10 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 달력일 기준의 핵심: 목~월은 근무일 3일이지만 주말을 포함해 5일로 센다.
     @Test
-    void 달력일_기준_규정은_주말을_포함해_일수를_센다() {
+    @DisplayName("달력일 기준 규정은 주말을 포함해 일수를 센다")
+    void calendarDayRuleCountsWeekends() {
         // when: 부모상(달력일 5일)으로 목~월 신청
-        LeaveRequest request = 신청(경조사, THU, MON, 부모상_달력일.getId());
+        LeaveRequest request = leaveRequest(경조사, THU, MON, 부모상_달력일.getId());
 
         // then: 5일, 신청에 달력일 기준이 남는다
         assertThat(request.getDays()).isEqualByComparingTo("5");
@@ -139,9 +137,10 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 기존 규정(근무일 기준)은 예전 계산 그대로다: 같은 목~월이 3일.
     @Test
-    void 근무일_기준_규정은_예전처럼_주말을_빼고_센다() {
+    @DisplayName("근무일 기준 규정은 예전처럼 주말을 빼고 센다")
+    void workdayRuleExcludesWeekendsAsBefore() {
         // when: 본인 결혼(근무일 5일)으로 목~월 신청
-        LeaveRequest request = 신청(경조사, THU, MON, 본인_결혼_근무일.getId());
+        LeaveRequest request = leaveRequest(경조사, THU, MON, 본인_결혼_근무일.getId());
 
         // then: 3일, 근무일 기준으로 남는다
         assertThat(request.getDays()).isEqualByComparingTo("3");
@@ -151,9 +150,10 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 규정 일수 상한도 달력일로 센다: 목~다음 화는 근무일 4일이라 근무일 기준이면 됐겠지만 달력일 6일이라 넘는다.
     @Test
-    void 달력일_기준_규정은_주말을_포함한_일수가_규정을_넘으면_거부한다() {
+    @DisplayName("달력일 기준 규정은 주말을 포함한 일수가 규정을 넘으면 거부한다")
+    void calendarDayRuleRejectsWhenDaysWithWeekendsExceedLimit() {
         // when & then: 부모상(달력일 5일)으로 목~다음 화(달력 6일) 신청은 달력일 기준 초과로 거부
-        assertThatThrownBy(() -> 신청(경조사, THU, MON.plusDays(1), 부모상_달력일.getId()))
+        assertThatThrownBy(() -> leaveRequest(경조사, THU, MON.plusDays(1), 부모상_달력일.getId()))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_EXCEEDED);
                     assertThat(ex.getMessage()).isEqualTo("부모상은(는) 달력일 기준 최대 5일까지 신청할 수 있습니다. (신청 6일)");
@@ -162,9 +162,10 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 같은 기간이라도 근무일 기준 규정은 4일이라 통과한다(기준에 따라 상한 판단이 갈린다).
     @Test
-    void 같은_기간도_근무일_기준_규정은_규정_일수_안이라_신청된다() {
+    @DisplayName("같은 기간도 근무일 기준 규정은 규정 일수 안이라 신청된다")
+    void workdayRuleAcceptsSameRangeWithinLimit() {
         // when: 본인 결혼(근무일 5일)으로 목~다음 화 신청
-        LeaveRequest request = 신청(경조사, THU, MON.plusDays(1), 본인_결혼_근무일.getId());
+        LeaveRequest request = leaveRequest(경조사, THU, MON.plusDays(1), 본인_결혼_근무일.getId());
 
         // then: 근무일 4일
         assertThat(request.getDays()).isEqualByComparingTo("4");
@@ -172,7 +173,8 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 미리보기와 실제 신청은 같은 계산이어야 한다: 일수 칸(workdays)도 달력일 수로 보인다.
     @Test
-    void 미리보기도_달력일_기준으로_일수와_초과를_알려준다() {
+    @DisplayName("미리보기도 달력일 기준으로 일수와 초과를 알려준다")
+    void previewAlsoReportsCalendarDaysAndExcess() {
         // when: 같은 규정으로 목~월(5일)과 목~다음 화(6일) 미리보기
         LeaveRequestDtos.Eligibility within = service.eligibility(EMP, 경조사.getId(), THU, MON, null,
                 부모상_달력일.getId());
@@ -189,14 +191,15 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // "주말·공휴일 포함"이므로 기간 중 공휴일도 센다.
     @Test
-    void 달력일_기준은_기간_중_공휴일도_센다() {
+    @DisplayName("달력일 기준은 기간 중 공휴일도 센다")
+    void calendarDayRuleCountsHolidays() {
         // given: 금요일(05-07)이 공휴일
         when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any()))
                 .thenReturn(List.of(new Holiday(THU.plusDays(1), "임시공휴일")));
 
         // when: 부모상(달력일)·본인 결혼(근무일)으로 각각 목~월 신청
-        LeaveRequest calendar = 신청(경조사, THU, MON, 부모상_달력일.getId());
-        LeaveRequest workdays = 신청(경조사, THU, MON, 본인_결혼_근무일.getId());
+        LeaveRequest calendar = leaveRequest(경조사, THU, MON, 부모상_달력일.getId());
+        LeaveRequest workdays = leaveRequest(경조사, THU, MON, 본인_결혼_근무일.getId());
 
         // then: 달력일은 그대로 5일, 근무일 기준은 공휴일·주말을 빼고 2일
         assertThat(calendar.getDays()).isEqualByComparingTo("5");
@@ -205,16 +208,18 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 시작일 규칙은 기준과 상관없다: 휴가는 근무일부터 고른다(달력에서도 주말은 휴가로 고를 수 없다).
     @Test
-    void 달력일_기준이어도_시작일은_근무일이어야_한다() {
+    @DisplayName("달력일 기준이어도 시작일은 근무일이어야 한다")
+    void calendarDayRuleStillRequiresWorkdayStart() {
         // when & then: 토요일(05-08) 시작은 거부
-        assertThatThrownBy(() -> 신청(경조사, THU.plusDays(2), MON, 부모상_달력일.getId()))
+        assertThatThrownBy(() -> leaveRequest(경조사, THU.plusDays(2), MON, 부모상_달력일.getId()))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD));
     }
 
     // 반일 규정 반차는 하루짜리라 기준과 상관없이 0.5일이다.
     @Test
-    void 반일_규정은_달력일_기준이어도_반차_0_5일이다() {
+    @DisplayName("반일 규정은 달력일 기준이어도 반차 0 5일이다")
+    void halfDayRuleIsHalfDayEvenOnCalendarBasis() {
         // when: 생일(0.5일, 달력일 기준)을 목요일 오전으로 신청
         LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), THU, THU,
                 "생일", null, 생일_달력일.getId(), HalfDayPart.AM));
@@ -227,13 +232,14 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 연차처럼 차감하는 종류에 달력일 규정을 달면 차감도 센 일수(달력일)대로다: 일수와 차감이 어긋나지 않게.
     @Test
-    void 차감하는_종류의_달력일_규정은_달력일만큼_차감한다() {
+    @DisplayName("차감하는 종류의 달력일 규정은 달력일만큼 차감한다")
+    void deductingTypeCalendarRuleDeductsCalendarDays() {
         // given: 차감하는 특별 휴가에 달력일 5일 규정
-        SpecialLeaveRule 특별 = 규정(4L, "특별", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
+        SpecialLeaveRule 특별 = specialRule(4L, "특별", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
         when(leaveTypeService.specialRulesOf(차감_특별휴가)).thenReturn(List.of(특별));
 
         // when: 목~월 신청
-        LeaveRequest request = 신청(차감_특별휴가, THU, MON, 특별.getId());
+        LeaveRequest request = leaveRequest(차감_특별휴가, THU, MON, 특별.getId());
 
         // then: 5일 기록, 5일 차감
         assertThat(request.getDays()).isEqualByComparingTo("5");
@@ -242,20 +248,20 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // --- helpers ---
 
-    private LeaveRequest 신청(LeaveType type, LocalDate start, LocalDate end, Long ruleId) {
+    private LeaveRequest leaveRequest(LeaveType type, LocalDate start, LocalDate end, Long ruleId) {
         LeaveRequestDtos.Response response = service.create(EMP,
                 new LeaveRequestDtos.Create(type.getId(), start, end, "사유", null, ruleId));
         return saved.get(response.id());
     }
 
-    private static LeaveType 종류(long id, String code, String name, String deduct, boolean deductFromAnnual) {
+    private static LeaveType leaveType(long id, String code, String name, String deduct, boolean deductFromAnnual) {
         LeaveType type = new LeaveType(code, name, new BigDecimal(deduct), true, DayPortion.FULL, deductFromAnnual,
                 false, "#000", 1);
         ReflectionTestUtils.setField(type, "id", id);
         return type;
     }
 
-    private static SpecialLeaveRule 규정(long id, String name, String days, SpecialRuleDayBasis basis) {
+    private static SpecialLeaveRule specialRule(long id, String name, String days, SpecialRuleDayBasis basis) {
         SpecialLeaveRule rule = new SpecialLeaveRule(name, new BigDecimal(days), "CONDOLENCE", (int) id, null, basis);
         ReflectionTestUtils.setField(rule, "id", id);
         return rule;

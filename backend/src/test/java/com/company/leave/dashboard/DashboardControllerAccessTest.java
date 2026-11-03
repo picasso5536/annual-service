@@ -21,8 +21,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -39,7 +37,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 근거: DashboardController 의 @PreAuthorize, CLAUDE.md(역할과 SecurityUtils.currentEmployeeId), ReportScopeService.
  */
 @DisplayName("대시보드 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DashboardControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -78,7 +75,8 @@ class DashboardControllerAccessTest {
 
     // 주소에 직원 ID 를 받지 않고 로그인 정보에서 꺼내야 남의 대시보드(잔액 등)를 볼 수 없다
     @Test
-    void 개인_대시보드는_로그인한_본인_id로_조회한다() throws Exception {
+    @DisplayName("개인 대시보드는 로그인한 본인 id로 조회한다")
+    void personalDashboardUsesSignedInId() throws Exception {
         // given: 직원 7로 로그인
         authenticate(Set.of(Role.EMPLOYEE), 7L);
         // when & then: 개인 대시보드 요청은 200
@@ -89,7 +87,8 @@ class DashboardControllerAccessTest {
 
     // 사원은 다른 사람의 연차 숫자를 볼 수 없다. 팀장에게 열면서 사원까지 열리면 안 된다.
     @Test
-    void 사원은_회사_현황과_직원별_사용을_볼_수_없다() throws Exception {
+    @DisplayName("사원은 회사 현황과 직원별 사용을 볼 수 없다")
+    void employeeCannotViewCompanyStatusOrUsage() throws Exception {
         // given: 사원으로 로그인
         authenticate(Set.of(Role.EMPLOYEE), 9L);
         // when & then: 둘 다 403
@@ -102,7 +101,8 @@ class DashboardControllerAccessTest {
 
     // 팀장은 맡은 팀(하위 포함)만 본다. 범위는 로그인한 팀장으로 서버가 정한다.
     @Test
-    void 팀장은_맡은_팀_범위로_회사_현황과_직원별_사용을_본다() throws Exception {
+    @DisplayName("팀장은 맡은 팀 범위로 회사 현황과 직원별 사용을 본다")
+    void leadViewsCompanyStatusAndUsageForLedTeams() throws Exception {
         // given: 7번 팀장으로 로그인
         authenticate(Set.of(Role.TEAM_LEAD), 7L);
         // when & then: 둘 다 200
@@ -115,7 +115,8 @@ class DashboardControllerAccessTest {
 
     // 시스템 관리자는 인사관리자를 포함하는 역할이라 함께 통과하고, 둘 다 범위 제한이 없다
     @Test
-    void 인사관리자와_시스템_관리자는_전체를_본다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자는 전체를 본다")
+    void hrAndSystemAdminViewEverything() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자 또는 시스템 관리자로 로그인
             authenticate(Set.of(role), 1L);
@@ -130,7 +131,8 @@ class DashboardControllerAccessTest {
 
     // 그래프 기간(2026-10-26)은 "2025-07" 같은 달로 받는다. 형식이 틀리면 서비스까지 가지 않아야 한다.
     @Test
-    void 그래프_기간은_연_월로_받아_서비스에_넘긴다() throws Exception {
+    @DisplayName("그래프 기간은 연 월로 받아 서비스에 넘긴다")
+    void chartPeriodPassedAsYearMonthToService() throws Exception {
         // given: 7번 팀장으로 로그인
         authenticate(Set.of(Role.TEAM_LEAD), 7L);
         // when & then: 2025년 7월 ~ 2026년 6월은 200, 날짜 형식(2025-07-01)은 400

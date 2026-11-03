@@ -24,8 +24,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,85 +43,88 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 2026-10-28 사용자 결정: 회사 규칙상 시간 단위 병가 불가).
  */
 @DisplayName("휴가 종류 차감 방식")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveTypeDeductionModeTest {
 
     /** 예전 두 스위치 값 → 새 차감 방식 변환(V2 마이그레이션과 기존 생성자가 같은 규칙을 쓴다). */
     @Nested
     @DisplayName("예전 두 스위치에서 변환")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 변환 {
+    class Conversion {
 
         // 두 스위치를 함께 켠 모순 상태까지 포함해 네 조합 모두 하나의 방식으로 정해져야 한다.
         @ParameterizedTest(name = "차감 {0}, 소진 후 사용 {1} → {2}")
+        @DisplayName("표대로 바뀐다")
         @CsvSource({
                 "true,  false, DEDUCT",
                 "false, true,  EXHAUST_FIRST",
                 "false, false, NONE",
                 "true,  true,  DEDUCT"   // 모순 상태는 차감 우선(V2 마이그레이션과 같은 규칙)
         })
-        void 표대로_바뀐다(boolean deduct, boolean exhausted, AnnualDeductionMode expected) {
+        void convertsPerTable(boolean deduct, boolean exhausted, AnnualDeductionMode expected) {
             // when & then: 두 스위치 조합이 표의 차감 방식으로 바뀜
             assertThat(AnnualDeductionMode.of(deduct, exhausted)).isEqualTo(expected);
         }
 
         // 기존 호출부가 쓰는 "두 스위치 생성자"로 만든 종류도 같은 변환을 거쳐야 한다.
         @Test
-        void 예전_스위치로_만든_종류도_같은_규칙을_따른다() {
+        @DisplayName("예전 스위치로 만든 종류도 같은 규칙을 따른다")
+        void legacySwitchConstructorFollowsSameRule() {
             // when & then: 차감만 → DEDUCT, 소진만 → EXHAUST_FIRST, 둘 다 끔 → NONE
-            assertThat(종류(true, false).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
-            assertThat(종류(false, true).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.EXHAUST_FIRST);
-            assertThat(종류(false, false).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.NONE);
+            assertThat(leaveType(true, false).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
+            assertThat(leaveType(false, true).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.EXHAUST_FIRST);
+            assertThat(leaveType(false, false).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.NONE);
         }
     }
 
     /** 차감 방식에서 계산하는 판단값(isDeductFromAnnual·isRequiresAnnualExhausted)과, 되돌릴 때를 위해 DB 에 남긴 예전 두 열. */
     @Nested
     @DisplayName("차감 방식별 판단과 예전 열")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 판단 {
+    class DerivedFlags {
 
         // 연차·반차·시간차의 기본 방식: 쓴 만큼 연차에서 빼고, 남은 연차 조건은 없다.
         @Test
-        void 연차처럼_차감은_차감_대상이고_소진_조건은_없다() {
+        @DisplayName("연차처럼 차감은 차감 대상이고 소진 조건은 없다")
+        void deductIsDeductibleWithoutExhaustCondition() {
             // given: DEDUCT 종류
-            LeaveType type = 종류(AnnualDeductionMode.DEDUCT);
+            LeaveType type = leaveType(AnnualDeductionMode.DEDUCT);
 
             // then: 차감 대상, 소진 조건 없음, 예전 열도 (true, false)
             assertThat(type.isDeductFromAnnual()).isTrue();
             assertThat(type.isRequiresAnnualExhausted()).isFalse();
-            예전_열(type, true, false);
+            assertLegacyColumns(type, true, false);
         }
 
         // 병가의 기본 방식: 남은 연차가 1일 미만일 때만 신청하고, 연차에서 빼지는 않는다.
         @Test
-        void 연차_먼저_소진은_차감하지_않고_소진_조건이_있다() {
+        @DisplayName("연차 먼저 소진은 차감하지 않고 소진 조건이 있다")
+        void exhaustFirstDoesNotDeductAndRequiresExhaustion() {
             // given: EXHAUST_FIRST 종류
-            LeaveType type = 종류(AnnualDeductionMode.EXHAUST_FIRST);
+            LeaveType type = leaveType(AnnualDeductionMode.EXHAUST_FIRST);
 
             // then: 차감 안 함, 소진 조건 있음, 예전 열도 (false, true)
             assertThat(type.isDeductFromAnnual()).isFalse();
             assertThat(type.isRequiresAnnualExhausted()).isTrue();
-            예전_열(type, false, true);
+            assertLegacyColumns(type, false, true);
         }
 
         // 경조사의 기본 방식: 연차와 상관없이 신청하고 차감하지 않는다.
         @Test
-        void 연차와_무관은_차감도_소진_조건도_없다() {
+        @DisplayName("연차와 무관은 차감도 소진 조건도 없다")
+        void noneHasNeitherDeductionNorExhaustCondition() {
             // given: NONE 종류
-            LeaveType type = 종류(AnnualDeductionMode.NONE);
+            LeaveType type = leaveType(AnnualDeductionMode.NONE);
 
             // then: 차감 안 함, 소진 조건 없음, 예전 열도 (false, false)
             assertThat(type.isDeductFromAnnual()).isFalse();
             assertThat(type.isRequiresAnnualExhausted()).isFalse();
-            예전_열(type, false, false);
+            assertLegacyColumns(type, false, false);
         }
 
         // 수정 때 예전 열을 갱신하지 않으면 DB 의 두 열이 새 값과 어긋난다.
         @Test
-        void 차감_방식을_고치면_예전_열도_같이_바뀐다() {
+        @DisplayName("차감 방식을 고치면 예전 열도 같이 바뀐다")
+        void changingModeAlsoUpdatesLegacyColumns() {
             // given: 연차 먼저 소진인 종류
-            LeaveType type = 종류(AnnualDeductionMode.EXHAUST_FIRST);
+            LeaveType type = leaveType(AnnualDeductionMode.EXHAUST_FIRST);
 
             // when: 병가를 연차처럼 차감으로 수정
             type.update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#ef4444", 5, true);
@@ -131,18 +132,19 @@ class LeaveTypeDeductionModeTest {
             // then: 방식·판단값·예전 열이 모두 DEDUCT 기준으로 바뀜
             assertThat(type.getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
             assertThat(type.isDeductFromAnnual()).isTrue();
-            예전_열(type, true, false);
+            assertLegacyColumns(type, true, false);
         }
 
         // 값이 비어 있으면 기본값(연차처럼 차감)으로 본다. null 로 저장돼 판단이 깨지지 않게 한다.
         @Test
-        void 차감_방식이_비어_있으면_연차처럼_차감으로_본다() {
+        @DisplayName("차감 방식이 비어 있으면 연차처럼 차감으로 본다")
+        void nullModeIsTreatedAsDeduct() {
             // when & then: 차감 방식 null 로 만든 종류는 DEDUCT
-            assertThat(종류(null).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
+            assertThat(leaveType(null).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
         }
 
         // 확인 도우미: 엔티티의 예전 두 열(deductFromAnnual, requiresAnnualExhausted)에 저장될 값
-        private void 예전_열(LeaveType type, boolean deductFromAnnual, boolean requiresAnnualExhausted) {
+        private void assertLegacyColumns(LeaveType type, boolean deductFromAnnual, boolean requiresAnnualExhausted) {
             assertThat(ReflectionTestUtils.getField(type, "deductFromAnnual")).isEqualTo(deductFromAnnual);
             assertThat(ReflectionTestUtils.getField(type, "requiresAnnualExhausted")).isEqualTo(requiresAnnualExhausted);
         }
@@ -152,8 +154,7 @@ class LeaveTypeDeductionModeTest {
     @Nested
     @ExtendWith(MockitoExtension.class)
     @DisplayName("관리 화면에서 생성·수정")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 생성_수정 {
+    class CreateAndUpdate {
 
         @Mock private LeaveTypeRepository repository;
         @Mock private PolicyService policyService;
@@ -169,7 +170,8 @@ class LeaveTypeDeductionModeTest {
 
         // 관리자가 병가 규정을 "연차 먼저 소진"에서 "연차처럼 차감"으로 바꾸는 경우: 응답과 엔티티 모두 새 방식이어야 한다.
         @Test
-        void 병가를_연차처럼_차감으로_바꾸면_차감_대상이_된다() {
+        @DisplayName("병가를 연차처럼 차감으로 바꾸면 차감 대상이 된다")
+        void sickLeaveChangedToDeductBecomesDeductible() {
             // given: 연차 먼저 소진인 병가(6번)
             LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
@@ -189,7 +191,8 @@ class LeaveTypeDeductionModeTest {
         // 커밋 f2c4249: 결재 대기·승인·취소 요청 중이고 아직 안 끝난 휴가가 있는데 규칙을 바꾸면
         // 그 휴가의 일수·취소 환원이 새 규칙으로 다시 해석돼 연차가 어긋난다. 이름·색은 바꿔도 된다.
         @Test
-        void 진행_중이거나_앞으로_쓸_휴가가_있으면_차감_방식과_단위를_바꿀_수_없다() {
+        @DisplayName("진행 중이거나 앞으로 쓸 휴가가 있으면 차감 방식과 단위를 바꿀 수 없다")
+        void cannotChangeModeOrPortionWithOngoingOrUpcomingLeave() {
             // given: 연차(1번) 종류로 오늘 이후까지 걸친 진행 중 휴가 2건
             LeaveRequestRepository requests = org.mockito.Mockito.mock(LeaveRequestRepository.class);
             LeaveType 연차 = new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, DayPortion.FULL,
@@ -222,7 +225,8 @@ class LeaveTypeDeductionModeTest {
 
         // 위 제한은 진행 중 휴가가 있을 때만이다. 없으면 차감 방식을 바꿀 수 있어야 한다.
         @Test
-        void 진행_중인_휴가가_없으면_차감_방식을_바꿀_수_있다() {
+        @DisplayName("진행 중인 휴가가 없으면 차감 방식을 바꿀 수 있다")
+        void canChangeModeWithoutOngoingLeave() {
             // given: 진행 중 휴가 0건인 병가(6번, 연차 먼저 소진)
             LeaveRequestRepository requests = org.mockito.Mockito.mock(LeaveRequestRepository.class);
             LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
@@ -243,7 +247,8 @@ class LeaveTypeDeductionModeTest {
 
         // 새 종류를 만들 때 고른 차감 방식이 응답에 그대로 나오고, 연차와 무관이면 금지 기간에도 신청할 수 있다(V29).
         @Test
-        void 새_종류를_연차와_무관으로_만든다() {
+        @DisplayName("새 종류를 연차와 무관으로 만든다")
+        void createsNewTypeWithNoneMode() {
             // given: 저장하면 받은 종류를 그대로 돌려줌
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -261,7 +266,8 @@ class LeaveTypeDeductionModeTest {
         // 2026-10-26 사용자 결정(V29): 금지 기간 허용은 따로 정하지 않고 차감 방식으로 정해진다. 연차처럼 차감하거나
         // 연차를 먼저 소진하는(병가) 종류는 금지 기간에 신청할 수 없다.
         @Test
-        void 연차와_무관이_아니면_금지_기간에_신청할_수_없다() {
+        @DisplayName("연차와 무관이 아니면 금지 기간에 신청할 수 없다")
+        void nonNoneTypesCannotBeRequestedDuringBlackout() {
             // given: 저장하면 받은 종류를 그대로 돌려줌
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -278,7 +284,8 @@ class LeaveTypeDeductionModeTest {
 
         // V29: 차감 방식을 바꾸면 금지 기간 신청 가능 여부도 함께 바뀐다(따로 남는 스위치가 없다).
         @Test
-        void 연차와_무관에서_연차처럼_차감으로_바꾸면_금지_기간에_신청할_수_없게_된다() {
+        @DisplayName("연차와 무관에서 연차처럼 차감으로 바꾸면 금지 기간에 신청할 수 없게 된다")
+        void changingNoneToDeductBlocksRequestsDuringBlackout() {
             // given: 연차와 무관인 공가(7번), 지금은 금지 기간에도 신청 가능
             LeaveType 공가 = new LeaveType("OFFICIAL", "공가", BigDecimal.ZERO, true, DayPortion.FULL,
                     AnnualDeductionMode.NONE, "#8b5cf6", 6);
@@ -296,7 +303,8 @@ class LeaveTypeDeductionModeTest {
 
         // 보안 점검 L15(17bebfb): 새로 만든 민감 종류(난임치료)도 동료에게 종류를 숨길 수 있어야 한다. 기본은 공개.
         @Test
-        void 새_종류를_동료에게_숨기기로_만들_수_있고_안_보내면_숨기지_않는다() {
+        @DisplayName("새 종류를 동료에게 숨기기로 만들 수 있고 안 보내면 숨기지 않는다")
+        void newTypeCanBeHiddenFromCoworkersAndDefaultsToVisible() {
             // given: 저장하면 받은 종류를 그대로 돌려줌
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -313,7 +321,8 @@ class LeaveTypeDeductionModeTest {
 
         // L15: 수정 화면에서 값이 안 오면 병가의 숨김이 풀리면 안 되고, 끄면 꺼져야 한다.
         @Test
-        void 숨기기는_안_보내면_그대로이고_끄면_꺼진다() {
+        @DisplayName("숨기기는 안 보내면 그대로이고 끄면 꺼진다")
+        void hiddenFlagKeptWhenOmittedAndClearedWhenOff() {
             // given: 숨기기가 켜진 병가
             LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5).hideFromCoworkers(true);
@@ -333,8 +342,9 @@ class LeaveTypeDeductionModeTest {
         // 2026-10-28 사용자 결정(회사 규칙 "시간 단위 병가 불가"): 수정 창에서 병가를 반차·시간차로 바꾸면
         // 반나절·몇 시간 병가를 신청할 수 있게 되므로 서버에서 막는다. 화면이 막아도 API 로 직접 보낼 수 있다.
         @ParameterizedTest(name = "단위 {0}")
+        @DisplayName("병가는 반차나 시간차로 바꿀 수 없다")
         @CsvSource({"HALF", "HOURLY"})
-        void 병가는_반차나_시간차로_바꿀_수_없다(DayPortion portion) {
+        void sickLeaveCannotBeChangedToHalfOrHourly(DayPortion portion) {
             // given: 종일인 병가(6번)
             LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
@@ -352,7 +362,8 @@ class LeaveTypeDeductionModeTest {
 
         // 막는 것은 단위뿐이다. 종일로 보내거나 단위를 안 보내면(종일로 저장) 이름·색 같은 다른 수정은 그대로 된다.
         @Test
-        void 병가도_종일이거나_단위를_안_보내면_수정할_수_있다() {
+        @DisplayName("병가도 종일이거나 단위를 안 보내면 수정할 수 있다")
+        void sickLeaveCanBeUpdatedWhenFullDayOrPortionOmitted() {
             // given: 종일인 병가(6번)
             LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
@@ -372,7 +383,8 @@ class LeaveTypeDeductionModeTest {
 
         // 병가 종류를 지웠다가 다시 만드는 경우에도 같은 규칙이어야 한다. 병가가 아닌 종류는 반차로 만들 수 있다.
         @Test
-        void 병가_코드로_새로_만들_때도_종일만_되고_다른_종류는_반차도_된다() {
+        @DisplayName("병가 코드로 새로 만들 때도 종일만 되고 다른 종류는 반차도 된다")
+        void newSickCodeTypeIsFullDayOnlyWhileOthersAllowHalf() {
             // given: 저장하면 받은 종류를 그대로 돌려줌, 아직 병가 코드는 없음
             lenient().when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -393,13 +405,13 @@ class LeaveTypeDeductionModeTest {
     }
 
     // 준비: 예전 두 스위치 생성자로 만든 종일 종류
-    private static LeaveType 종류(boolean deductFromAnnual, boolean requiresAnnualExhausted) {
+    private static LeaveType leaveType(boolean deductFromAnnual, boolean requiresAnnualExhausted) {
         return new LeaveType("T", "종류", BigDecimal.ONE, true, DayPortion.FULL, deductFromAnnual,
                 requiresAnnualExhausted, "#000000", 1);
     }
 
     // 준비: 차감 방식을 직접 주는 생성자로 만든 종일 종류
-    private static LeaveType 종류(AnnualDeductionMode mode) {
+    private static LeaveType leaveType(AnnualDeductionMode mode) {
         return new LeaveType("T", "종류", BigDecimal.ONE, true, DayPortion.FULL, mode, "#000000", 1);
     }
 }

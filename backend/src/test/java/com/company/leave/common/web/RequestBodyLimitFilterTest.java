@@ -13,8 +13,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -40,7 +38,6 @@ import tools.jackson.databind.json.JsonMapper;
  * docs/decisions/2026-10-28-security-review.md L3.
  */
 @DisplayName("요청 본문 크기 제한(엑셀 가져오기가 아닌 요청 1MB)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class RequestBodyLimitFilterTest {
 
     private static final int LIMIT = (int) RequestBodyLimitFilter.MAX_BODY_BYTES;
@@ -110,7 +107,8 @@ class RequestBodyLimitFilterTest {
 
     // 본문을 다 읽은 뒤에 거르면 이미 메모리를 쓴 뒤다. Content-Length 만 보고 바로 거절해야 한다.
     @Test
-    void 길이를_알린_1MB_넘는_JSON은_읽기_전에_413() throws Exception {
+    @DisplayName("길이를 알린 1MB 넘는 JSON은 읽기 전에 413")
+    void declaredJsonOver1MbGets413BeforeReading() throws Exception {
         // when & then: 1MB+100바이트 JSON 은 413, 코드 REQUEST_TOO_LARGE, 사용자용 안내 문구
         mvc().perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT + 100)))
                 .andExpect(status().isContentTooLarge())
@@ -120,7 +118,8 @@ class RequestBodyLimitFilterTest {
 
     // Content-Length 만 보면 길이를 감춘(chunked) 요청으로 제한을 그대로 피할 수 있다.
     @Test
-    void 길이를_알리지_않은_1MB_넘는_JSON은_읽다가_끊고_413() throws Exception {
+    @DisplayName("길이를 알리지 않은 1MB 넘는 JSON은 읽다가 끊고 413")
+    void undeclaredJsonOver1MbIsCutOffWith413() throws Exception {
         // when & then: 길이를 감춘 1MB+100바이트 JSON 도 413, REQUEST_TOO_LARGE
         mvc(HIDE_CONTENT_LENGTH)
                 .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT + 100)))
@@ -130,7 +129,8 @@ class RequestBodyLimitFilterTest {
 
     // 공격은 보통 아주 크게 보낸다. 한도를 한참 넘는 길이 감춘 본문도 같은 413 으로 끝나야 한다.
     @Test
-    void 길이를_알리지_않은_30MB_JSON도_413() throws Exception {
+    @DisplayName("길이를 알리지 않은 30MB JSON도 413")
+    void undeclared30MbJsonGets413() throws Exception {
         // when & then: 길이를 감춘 30MB JSON 도 413
         mvc(HIDE_CONTENT_LENGTH)
                 .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(30 * LIMIT)))
@@ -139,7 +139,8 @@ class RequestBodyLimitFilterTest {
 
     // 경계: 한도 바로 아래 크기는 막지 않고, 본문 내용도 잘리지 않고 컨트롤러까지 그대로 간다.
     @Test
-    void 크기가_1MB_이하인_JSON은_그대로_처리한다() throws Exception {
+    @DisplayName("크기가 1MB 이하인 JSON은 그대로 처리한다")
+    void jsonUpTo1MbPasses() throws Exception {
         // when & then: 약 1MB JSON 은 200, 받은 글자 수가 보낸 그대로
         mvc().perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT)))
                 .andExpect(status().isOk())
@@ -148,7 +149,8 @@ class RequestBodyLimitFilterTest {
 
     // 세면서 읽는 방식이 정상 크기의 chunked 요청까지 끊지 않는지 본다.
     @Test
-    void 길이를_알리지_않아도_1MB_이하면_처리한다() throws Exception {
+    @DisplayName("길이를 알리지 않아도 1MB 이하면 처리한다")
+    void undeclaredJsonUpTo1MbPasses() throws Exception {
         // when & then: 길이를 감춘 약 1MB JSON 은 200
         mvc(HIDE_CONTENT_LENGTH)
                 .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT)))
@@ -157,7 +159,8 @@ class RequestBodyLimitFilterTest {
 
     // 사용자 엑셀 가져오기 파일은 1MB 를 넘을 수 있다. multipart 는 이 필터가 아니라 기존 5MB·8MB 제한을 따른다.
     @Test
-    void 엑셀_업로드_multipart는_1MB가_넘어도_막지_않는다() throws Exception {
+    @DisplayName("엑셀 업로드 multipart는 1MB가 넘어도 막지 않는다")
+    void excelUploadMultipartOver1MbIsAllowed() throws Exception {
         // given: 2MB 엑셀 파일
         byte[] excel = new byte[2 * LIMIT];
         // when & then: 200, 파일 크기 그대로 받음
@@ -169,7 +172,8 @@ class RequestBodyLimitFilterTest {
 
     // L3 의 바로 그 경우: 로그인 전 경로에 multipart 형식으로 1MB 넘게 보내면 예전에는 검사를 건너뛰었다.
     @Test
-    void 엑셀_가져오기가_아닌_경로의_1MB_넘는_multipart는_413() throws Exception {
+    @DisplayName("엑셀 가져오기가 아닌 경로의 1MB 넘는 multipart는 413")
+    void multipartOver1MbOnOtherPathGets413() throws Exception {
         // given: multipart 형식이라고만 밝힌 2MB 본문
         byte[] body = new byte[2 * LIMIT];
 
@@ -181,7 +185,8 @@ class RequestBodyLimitFilterTest {
 
     // 경계: 다른 요청과 같은 1MB 라 딱 1MB 는 지나가고 1MB+1 바이트는 막힌다.
     @Test
-    void 다른_경로의_multipart도_딱_1MB까지는_지나간다() throws Exception {
+    @DisplayName("다른 경로의 multipart도 딱 1MB까지는 지나간다")
+    void multipartOnOtherPathPassesUpToExactly1Mb() throws Exception {
         // when & then: 1MB 는 200, 1MB+1 은 413
         mvc().perform(post("/api/auth/login").contentType("multipart/form-data; boundary=x").content(new byte[LIMIT]))
                 .andExpect(status().isOk());
@@ -193,7 +198,8 @@ class RequestBodyLimitFilterTest {
     // multipart 본문은 서블릿 컨테이너가 원래 요청에서 직접 읽어 필터가 셀 수 없다. 길이를 감춘 multipart 는 바로 막아야
     // chunked 로 8MB 까지 보내는 우회가 남지 않는다.
     @Test
-    void 다른_경로로_길이를_감춘_multipart는_바로_413() throws Exception {
+    @DisplayName("다른 경로로 길이를 감춘 multipart는 바로 413")
+    void undeclaredMultipartOnOtherPathGets413Immediately() throws Exception {
         // when & then: 길이를 감춘 작은 multipart 도 413
         mvc(HIDE_CONTENT_LENGTH)
                 .perform(post("/api/auth/login").contentType("multipart/form-data; boundary=x").content(new byte[10]))
@@ -202,7 +208,8 @@ class RequestBodyLimitFilterTest {
 
     // 엑셀 가져오기와 같은 경로라도 POST 가 아니면 업로드가 아니다(받는 곳은 POST 하나뿐).
     @Test
-    void 엑셀_가져오기_경로라도_POST가_아니면_1MB_제한이다() throws Exception {
+    @DisplayName("엑셀 가져오기 경로라도 POST가 아니면 1MB 제한이다")
+    void nonPostOnExcelImportPathHas1MbLimit() throws Exception {
         // when & then: PUT /api/employees/import 에 2MB multipart 는 413
         mvc().perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/employees/import")
                         .contentType("multipart/form-data; boundary=x").content(new byte[2 * LIMIT]))
@@ -211,7 +218,8 @@ class RequestBodyLimitFilterTest {
 
     // 업로드 경로 판단은 RequestPaths 로 해야 ";" 를 붙인 경로도 같은 경로로 본다(MVC 가 맞추는 경로와 같게).
     @Test
-    void 세미콜론을_붙인_엑셀_가져오기_경로도_업로드로_본다() throws Exception {
+    @DisplayName("세미콜론을 붙인 엑셀 가져오기 경로도 업로드로 본다")
+    void excelImportPathWithSemicolonCountsAsUpload() throws Exception {
         // given: 2MB 엑셀 파일
         byte[] excel = new byte[2 * LIMIT];
 
@@ -223,7 +231,8 @@ class RequestBodyLimitFilterTest {
 
     // 이 필터는 모든 요청 앞에 있다. 본문이 없는 조회에서 오류가 나면 앱 전체가 멈춘다.
     @Test
-    void 본문_없는_요청은_통과한다() throws Exception {
+    @DisplayName("본문 없는 요청은 통과한다")
+    void requestWithoutBodyPasses() throws Exception {
         // when & then: GET 은 200
         mvc().perform(get("/api/ping")).andExpect(status().isOk());
     }

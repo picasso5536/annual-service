@@ -28,8 +28,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -45,7 +43,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 추가: 달력일 기준 경조사 휴가는 그대로")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class HolidayImpactCalendarDayRuleTest {
 
     private static final LocalDate MON = LocalDate.of(2027, 5, 3);
@@ -77,9 +74,10 @@ class HolidayImpactCalendarDayRuleTest {
 
     // 달력일 기준은 공휴일도 일수에 넣었으므로 공휴일이 생겨도 5일 그대로, 알림도 없다.
     @Test
-    void 달력일_기준_경조사_휴가는_공휴일이_생겨도_일수가_그대로다() {
+    @DisplayName("달력일 기준 경조사 휴가는 공휴일이 생겨도 일수가 그대로다")
+    void calendarDayCondolenceKeepsDaysOnNewHoliday() {
         // given: 부모상(달력일 기준)으로 월~금 5일 승인된 경조사
-        LeaveRequest request = 승인된_경조사(MON, FRI, "5", SpecialRuleDayBasis.CALENDAR_DAYS);
+        LeaveRequest request = approvedCondolence(MON, FRI, "5", SpecialRuleDayBasis.CALENDAR_DAYS);
 
         // when: 월요일이 공휴일로 추가됨
         HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
@@ -93,9 +91,10 @@ class HolidayImpactCalendarDayRuleTest {
 
     // 하루짜리 달력일 기준 휴가도 공휴일이 됐다고 자동 취소하지 않는다(규정 사용 기록이 남아야 한다).
     @Test
-    void 하루짜리_달력일_기준_휴가도_공휴일이_돼도_자동_취소하지_않는다() {
+    @DisplayName("하루짜리 달력일 기준 휴가도 공휴일이 돼도 자동 취소하지 않는다")
+    void oneDayCalendarDayLeaveIsNotAutoCancelled() {
         // given: 월요일 하루 달력일 기준 경조사
-        LeaveRequest request = 승인된_경조사(MON, MON, "1", SpecialRuleDayBasis.CALENDAR_DAYS);
+        LeaveRequest request = approvedCondolence(MON, MON, "1", SpecialRuleDayBasis.CALENDAR_DAYS);
 
         // when: 월요일이 공휴일로 추가됨
         service.applyNewHolidays(새_공휴일);
@@ -107,9 +106,10 @@ class HolidayImpactCalendarDayRuleTest {
 
     // 대조군: 같은 휴가가 근무일 기준이면 예전처럼 공휴일만큼 줄어든다.
     @Test
-    void 근무일_기준_경조사_휴가는_예전처럼_공휴일만큼_줄어든다() {
+    @DisplayName("근무일 기준 경조사 휴가는 예전처럼 공휴일만큼 줄어든다")
+    void workdayCondolenceShrinksByHolidaysAsBefore() {
         // given: 본인 결혼(근무일 기준)으로 월~금 5일 승인된 경조사
-        LeaveRequest request = 승인된_경조사(MON, FRI, "5", SpecialRuleDayBasis.WORKDAYS);
+        LeaveRequest request = approvedCondolence(MON, FRI, "5", SpecialRuleDayBasis.WORKDAYS);
 
         // when: 월요일이 공휴일로 추가됨
         service.applyNewHolidays(새_공휴일);
@@ -120,7 +120,7 @@ class HolidayImpactCalendarDayRuleTest {
 
     // --- 테스트 데이터 ---
     // 직원 1(홍길동)의 승인된 경조사(연차 차감 없음)를 만들고 저장소가 돌려주게 한다
-    private LeaveRequest 승인된_경조사(LocalDate start, LocalDate end, String days, SpecialRuleDayBasis basis) {
+    private LeaveRequest approvedCondolence(LocalDate start, LocalDate end, String days, SpecialRuleDayBasis basis) {
         Employee employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(employee, "id", 1L);
         LeaveRequest request = new LeaveRequest(employee, 경조사, start, end, new BigDecimal(days), BigDecimal.ZERO,

@@ -20,8 +20,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -38,7 +36,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 같은 역할에만 열려 있어야 한다. 근거: docs/policy/policy-overview.md 11장(일정 추가), CalendarController 의 @PreAuthorize.
  */
 @DisplayName("일정 등록 범위 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class CalendarControllerEventScopesSecurityTest {
 
     @Configuration(proxyBeanMethods = false)
@@ -71,7 +68,8 @@ class CalendarControllerEventScopesSecurityTest {
 
     /** 일반 직원은 일정을 만들 수 없으므로, 부서 목록 같은 내부 정보가 서비스까지 가기 전에 막혀야 한다. */
     @Test
-    void 일반_직원은_403이고_서비스를_호출하지_않는다() throws Exception {
+    @DisplayName("일반 직원은 403이고 서비스를 호출하지 않는다")
+    void employeeGets403WithoutCallingService() throws Exception {
         // given: 일반 직원으로 로그인
         authenticate(Role.EMPLOYEE);
 
@@ -84,7 +82,8 @@ class CalendarControllerEventScopesSecurityTest {
 
     /** 팀장은 맡은 부서 일정을 만들 수 있어 목록을 받아야 하고, 응답 JSON 모양(scope·departmentId·label)도 화면과 맞아야 한다. */
     @Test
-    void 팀장은_범위_목록을_받는다() throws Exception {
+    @DisplayName("팀장은 범위 목록을 받는다")
+    void teamLeadGetsScopes() throws Exception {
         // given: 팀장으로 로그인, 서비스는 플랫폼파트 일정 하나를 돌려준다
         authenticate(Role.TEAM_LEAD);
         when(service.eventScopes(any())).thenReturn(List.of(
@@ -102,7 +101,8 @@ class CalendarControllerEventScopesSecurityTest {
 
     /** 관리자 역할(인사관리자·시스템 관리자)은 전체·모든 부서 일정을 만들 수 있으니 막히면 안 된다. */
     @Test
-    void 인사관리자와_시스템_관리자도_호출할_수_있다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자도 호출할 수 있다")
+    void hrAndSystemAdminCanCall() throws Exception {
         // given: 서비스는 빈 목록을 돌려준다
         when(service.eventScopes(any())).thenReturn(List.of());
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {

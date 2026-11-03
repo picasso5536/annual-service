@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.MapPropertySource;
@@ -19,7 +17,6 @@ import org.springframework.core.io.ClassPathResource;
  * <p>근거: 2026-11-03 ZAP Active Scan Z3(docs/decisions/2026-11-03-zap-active-scan.md), docs/operations/DEPLOY.md 6-1-1.
  */
 @DisplayName("메일 STARTTLS 설정")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class MailStartTlsSettingTest {
 
     private static final String ENABLE = "spring.mail.properties.mail.smtp.starttls.enable";
@@ -36,7 +33,8 @@ class MailStartTlsSettingTest {
 
     // 운영 compose 는 MAIL_STARTTLS=true 만 넘긴다. 그것만으로 "꼭"이 되어야 다운그레이드(STARTTLS 지우기)에 평문이 나가지 않는다
     @Test
-    void STARTTLS_를_켜면_따로_정하지_않아도_꼭_쓰게_된다() throws IOException {
+    @DisplayName("STARTTLS 를 켜면 따로 정하지 않아도 꼭 쓰게 된다")
+    void enablingStartTlsAlsoRequiresItByDefault() throws IOException {
         // given: 운영 compose 처럼 MAIL_STARTTLS=true 만 있음
         StandardEnvironment env = environment(Map.of("MAIL_STARTTLS", "true"));
 
@@ -47,7 +45,8 @@ class MailStartTlsSettingTest {
 
     // 로컬 개발·testenv(mailpit)는 암호화를 지원하지 않아 꺼 둔다. 새 설정 때문에 메일이 막히면 안 된다
     @Test
-    void 아무것도_정하지_않으면_지금처럼_끈_채로_보낸다() throws IOException {
+    @DisplayName("아무것도 정하지 않으면 지금처럼 끈 채로 보낸다")
+    void sendsWithoutStartTlsByDefault() throws IOException {
         // given: 환경 변수 없음(인텔리제이 로컬 실행)
         StandardEnvironment env = environment(Map.of());
 
@@ -58,7 +57,8 @@ class MailStartTlsSettingTest {
 
     // 회사 SMTP 가 STARTTLS 를 지원하지 않을 때만 쓰는 탈출구(DEPLOY.md 안내). 켬은 그대로 두고 꼭만 끌 수 있어야 한다
     @Test
-    void 꼭_쓰기만_따로_끌_수_있다() throws IOException {
+    @DisplayName("꼭 쓰기만 따로 끌 수 있다")
+    void requiredCanBeTurnedOffSeparately() throws IOException {
         // given: 켬 + 꼭 쓰기만 끔
         StandardEnvironment env = environment(Map.of("MAIL_STARTTLS", "true", "MAIL_STARTTLS_REQUIRED", "false"));
 

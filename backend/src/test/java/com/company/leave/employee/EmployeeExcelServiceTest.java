@@ -31,8 +31,6 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -52,7 +50,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 엑셀")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class EmployeeExcelServiceTest {
 
     private static final String[] NEW_HEADERS =
@@ -83,10 +80,11 @@ class EmployeeExcelServiceTest {
 
     // 직급은 시스템 설정 › 직급 목록에 있는 이름만 받는다(2026-10-27 사용자 결정: 모르는 이름을 목록에 자동으로 넣지 않는다).
     @Test
-    void 목록에_없는_직급은_그_줄을_오류로_알린다() throws IOException {
+    @DisplayName("목록에 없는 직급은 그 줄을 오류로 알린다")
+    void reportsRowErrorForPositionNotInList() throws IOException {
         // given: 직급 칸이 목록에 없는 "인턴"인 줄과 정상 줄
         when(positionRepository.findByName("인턴")).thenReturn(Optional.empty());
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"intern@company.com", "박인턴", "개발팀", "인턴", "", "2024-03-02", ""},
                 new String[] {"kim@company.com", "김철수", "개발팀", " 대리 ", "", "2024-03-02", ""});
 
@@ -96,14 +94,15 @@ class EmployeeExcelServiceTest {
         // then: 첫 줄만 오류(직급 이름 안내), 둘째 줄은 공백을 빼고 "대리"로 등록
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.errors()).singleElement().asString().contains("2행").contains("등록되지 않은 직급입니다: 인턴");
-        assertThat(등록_요청들()).singleElement().extracting(EmployeeRequests.Create::positionId).isEqualTo(5L);
+        assertThat(createRequests()).singleElement().extracting(EmployeeRequests.Create::positionId).isEqualTo(5L);
     }
 
     // 사번 열을 뺀 뒤 열 위치가 한 칸씩 당겨졌으므로, 칸마다 제자리 값을 읽는지 하나씩 확인한다.
     @Test
-    void 새_양식은_사번_없이_각_열을_읽어_등록한다() throws IOException {
+    @DisplayName("새 양식은 사번 없이 각 열을 읽어 등록한다")
+    void newTemplateReadsColumnsWithoutEmployeeNumber() throws IOException {
         // given: 새 양식 한 행, 권한 칸에 예전처럼 두 개
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"kim@company.com", "김철수", "개발팀", "대리", "010-1111-2222", "2024-03-02", "EMPLOYEE,TEAM_LEAD"});
 
         // when: 일괄 등록
@@ -112,7 +111,7 @@ class EmployeeExcelServiceTest {
         // then: 한 명 등록, 칸마다 값이 맞고 권한은 팀장(사원은 줄이 없어 빠진다)
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.errors()).isEmpty();
-        EmployeeRequests.Create req = 등록_요청들().get(0);
+        EmployeeRequests.Create req = createRequests().get(0);
         assertThat(req.email()).isEqualTo("kim@company.com");
         assertThat(req.name()).isEqualTo("김철수");
         assertThat(req.departmentIds()).containsExactly(2L);
@@ -124,7 +123,8 @@ class EmployeeExcelServiceTest {
 
     // 2026-10-23 매핑 테이블: 겸직(인사관리자 + 팀장)을 한 칸에 쉼표로 적는다. 사원은 줄이 없어 목록에서 빠진다.
     @Test
-    void 권한_칸은_쉼표로_여러_개를_받고_한글_이름도_읽으며_사원은_빠진다() {
+    @DisplayName("권한 칸은 쉼표로 여러 개를 받고 한글 이름도 읽으며 사원은 빠진다")
+    void roleColumnAcceptsCommaSeparatedAndKoreanNamesDroppingEmployee() {
         // when & then: 빈 칸은 권한 없음(사원), 영문·한글 이름, 여러 개는 모두(높은 순 아님, 적은 순서), 모르는 이름은 거부
         assertThat(EmployeeExcelService.parseRoles(null)).isEmpty();
         assertThat(EmployeeExcelService.parseRoles("TEAM_LEAD")).containsExactly(Role.TEAM_LEAD);
@@ -139,11 +139,12 @@ class EmployeeExcelServiceTest {
 
     // 2026-10-23 사용자 결정: 여러 팀을 맡은 팀장은 부서명 칸에 "1팀, 2팀"처럼 쉼표로 적는다. 칸을 따로 만들지 않는다.
     @Test
-    void 부서명_칸에_쉼표로_여러_부서를_적으면_모두_넘긴다() throws IOException {
+    @DisplayName("부서명 칸에 쉼표로 여러 부서를 적으면 모두 넘긴다")
+    void passesAllCommaSeparatedDepartments() throws IOException {
         // given: 1팀(id 7)·2팀(id 8), 두 팀을 맡는 팀장 한 행
-        when(departmentRepository.findByName("1팀")).thenReturn(List.of(부서(7L, "1팀", null)));
-        when(departmentRepository.findByName("2팀")).thenReturn(List.of(부서(8L, "2팀", null)));
-        byte[] file = 엑셀(NEW_HEADERS,
+        when(departmentRepository.findByName("1팀")).thenReturn(List.of(department(7L, "1팀", null)));
+        when(departmentRepository.findByName("2팀")).thenReturn(List.of(department(8L, "2팀", null)));
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"lead@company.com", "박팀장", "1팀, 2팀", "", "", "2024-01-02", "팀장"});
 
         // when: 일괄 등록
@@ -151,17 +152,18 @@ class EmployeeExcelServiceTest {
 
         // then: 두 부서를 적은 순서대로, 권한은 팀장으로 넘긴다
         assertThat(result.errors()).isEmpty();
-        EmployeeRequests.Create req = 등록_요청들().get(0);
+        EmployeeRequests.Create req = createRequests().get(0);
         assertThat(req.departmentIds()).containsExactly(7L, 8L);
         assertThat(req.roles()).containsExactly(Role.TEAM_LEAD);
     }
 
     // 내보낸 파일을 다시 올리면 같은 겸직·동시 소속이 되어야 한다.
     @Test
-    void 내보내기는_동시_소속과_겸직_권한을_쉼표로_쓴다() throws IOException {
+    @DisplayName("내보내기는 동시 소속과 겸직 권한을 쉼표로 쓴다")
+    void exportWritesMembershipsAndRolesCommaSeparated() throws IOException {
         // given: 1팀·2팀을 맡은 인사관리자 겸 팀장
-        Department 일팀 = 부서(7L, "1팀", null);
-        Department 이팀 = 부서(8L, "2팀", null);
+        Department 일팀 = department(7L, "1팀", null);
+        Department 이팀 = department(8L, "2팀", null);
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(일팀, 이팀));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
                 new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀, 2팀", List.of(7L, 8L), null, "팀장", null,
@@ -178,9 +180,10 @@ class EmployeeExcelServiceTest {
 
     // 예전에 내려받아 둔 양식으로 올리면 열이 한 칸 밀려 부서 칸에 사번이 들어가는 일을 막는다.
     @Test
-    void 사번_열이_있는_예전_양식은_사번만_건너뛰고_나머지를_같게_읽는다() throws IOException {
+    @DisplayName("사번 열이 있는 예전 양식은 사번만 건너뛰고 나머지를 같게 읽는다")
+    void legacyTemplateSkipsEmployeeNumberColumnAndReadsRest() throws IOException {
         // given: 3번째 열이 "사번"인 예전 양식 한 행
-        byte[] file = 엑셀(LEGACY_HEADERS,
+        byte[] file = workbookBytes(LEGACY_HEADERS,
                 new String[] {"kim@company.com", "김철수", "E001", "개발팀", "대리", "010-1111-2222", "2024-03-02", "EMPLOYEE"});
 
         // when: 일괄 등록
@@ -188,7 +191,7 @@ class EmployeeExcelServiceTest {
 
         // then: 사번 뒤 칸들이 새 양식과 같은 자리 값으로 읽힌다
         assertThat(result.created()).isEqualTo(1);
-        EmployeeRequests.Create req = 등록_요청들().get(0);
+        EmployeeRequests.Create req = createRequests().get(0);
         assertThat(req.departmentIds()).containsExactly(2L);
         assertThat(req.positionId()).isEqualTo(5L);
         assertThat(req.phone()).isEqualTo("010-1111-2222");
@@ -198,9 +201,10 @@ class EmployeeExcelServiceTest {
 
     // 일괄 등록은 행마다 따로 저장한다. 한 행 실패로 전체가 롤백되던 문제(서비스 Javadoc 참고)가 다시 생기지 않게 한다.
     @Test
-    void 실패한_행은_오류로_모으고_나머지_행은_등록한다() throws IOException {
+    @DisplayName("실패한 행은 오류로 모으고 나머지 행은 등록한다")
+    void collectsFailedRowsAsErrorsAndRegistersRest() throws IOException {
         // given: 입사일이 빈 행과 정상 행
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"bad@company.com", "입사일없음", "", "", "", "", ""},
                 new String[] {"ok@company.com", "정상", "", "", "", "2024-01-02", ""});
 
@@ -215,7 +219,8 @@ class EmployeeExcelServiceTest {
 
     // 오류 분석 BUG-M8: 시트가 하나도 없는 파일은 getSheetAt(0) 에서 500 이 났다.
     @Test
-    void 시트가_없는_엑셀_파일은_500이_아니라_양식_안내로_거부한다() throws IOException {
+    @DisplayName("시트가 없는 엑셀 파일은 500이 아니라 양식 안내로 거부한다")
+    void rejectsWorkbookWithoutSheetWithTemplateGuideNot500() throws IOException {
         // given: 시트가 없는 빈 xlsx
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         try (org.apache.poi.xssf.usermodel.XSSFWorkbook empty = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
@@ -230,7 +235,8 @@ class EmployeeExcelServiceTest {
 
     // SEC-L23 후속: POI 오류 원문에는 서버 임시 파일 경로 등이 들어 있어 화면에 보이면 안 된다(원문은 서버 로그에만).
     @Test
-    void 파일을_읽다_라이브러리_오류가_나면_원문_대신_일반_안내를_보인다() {
+    @DisplayName("파일을 읽다 라이브러리 오류가 나면 원문 대신 일반 안내를 보인다")
+    void showsGenericMessageInsteadOfLibraryErrorWhileReading() {
         // given: 읽으면 서버 경로가 담긴 오류를 던지는 입력
         java.io.InputStream broken = new java.io.InputStream() {
             @Override
@@ -247,9 +253,10 @@ class EmployeeExcelServiceTest {
 
     // 라이브러리 원문을 숨기면서 우리가 쓴 행별 안내까지 일반 문구로 바뀌면 사용자가 무엇을 고칠지 모른다.
     @Test
-    void 행마다_고쳐야_할_안내는_우리가_쓴_문구_그대로_남긴다() throws IOException {
+    @DisplayName("행마다 고쳐야 할 안내는 우리가 쓴 문구 그대로 남긴다")
+    void keepsOwnRowFixMessagesAsWritten() throws IOException {
         // given: 날짜 형식이 틀린 행, 이메일 형식이 틀린 행
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"bad@company.com", "날짜틀림", "", "", "", "2024/01/02", ""},
                 new String[] {"not-an-email", "이메일틀림", "", "", "", "2024-01-02", ""});
 
@@ -264,7 +271,8 @@ class EmployeeExcelServiceTest {
 
     // 내보낸 파일을 그대로 다시 올릴 수 있어야 하므로, 내보내기 제목 행은 새 가져오기 양식과 같아야 한다.
     @Test
-    void 내보내기_양식에는_사번_열이_없다() throws IOException {
+    @DisplayName("내보내기 양식에는 사번 열이 없다")
+    void exportTemplateHasNoEmployeeNumberColumn() throws IOException {
         // given: 직원 한 명
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
                 new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", "010-1111-2222",
@@ -285,7 +293,8 @@ class EmployeeExcelServiceTest {
 
     // admin 은 사용자 엑셀에서 빠진다(정책 14장). 넣으면 그 파일을 다시 올릴 때 시스템 관리자 권한 제한에 걸린다.
     @Test
-    void 내보내기에는_관리_전용_계정을_넣지_않는다() throws IOException {
+    @DisplayName("내보내기에는 관리 전용 계정을 넣지 않는다")
+    void exportExcludesSystemAccount() throws IOException {
         // given: 관리 전용 계정과 일반 직원
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
                 new EmployeeResponse(1L, "admin", "시스템관리자", 2L, "연구소", List.of(2L), null, null, null,
@@ -303,16 +312,17 @@ class EmployeeExcelServiceTest {
 
     // 예전에는 이름만 보고 아무 "개발팀"에나 넣어 엉뚱한 부서·결재 팀장으로 등록될 수 있었다(정책 14장).
     @Test
-    void 이름이_같은_부서가_여럿이면_아무_데나_넣지_않고_경로로_적어_달라고_한다() throws IOException {
+    @DisplayName("이름이 같은 부서가 여럿이면 아무 데나 넣지 않고 경로로 적어 달라고 한다")
+    void asksForPathWhenSeveralDepartmentsShareName() throws IOException {
         // given: 연구소·사업부 아래 같은 이름 "개발팀" 둘, 이름만 적은 행과 "›"·">" 경로로 적은 행
-        Department 연구소 = 부서(1L, "연구소", null);
-        Department 사업부 = 부서(5L, "사업부", null);
-        Department 연구소_개발팀 = 부서(2L, "개발팀", 연구소);
-        Department 사업부_개발팀 = 부서(6L, "개발팀", 사업부);
+        Department 연구소 = department(1L, "연구소", null);
+        Department 사업부 = department(5L, "사업부", null);
+        Department 연구소_개발팀 = department(2L, "개발팀", 연구소);
+        Department 사업부_개발팀 = department(6L, "개발팀", 사업부);
         when(departmentRepository.findByName("개발팀")).thenReturn(List.of(연구소_개발팀, 사업부_개발팀));
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc())
                 .thenReturn(List.of(연구소, 사업부, 연구소_개발팀, 사업부_개발팀));
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"a@company.com", "가", "개발팀", "", "", "2024-01-02", ""},
                 new String[] {"b@company.com", "나", "사업부 › 개발팀", "", "", "2024-01-02", ""},
                 new String[] {"c@company.com", "다", "연구소>개발팀", "", "", "2024-01-02", ""});
@@ -324,16 +334,17 @@ class EmployeeExcelServiceTest {
         assertThat(result.errors()).singleElement().asString()
                 .startsWith("2행: 이름이 같은 부서가 여러 개입니다(")
                 .contains("연구소 › 개발팀").contains("사업부 › 개발팀");
-        assertThat(등록_요청들()).extracting(EmployeeRequests.Create::departmentIds)
+        assertThat(createRequests()).extracting(EmployeeRequests.Create::departmentIds)
                 .containsExactly(List.of(6L), List.of(2L));
     }
 
     // 경로로 내보내야 이름이 같은 부서가 있어도 그 파일을 다시 올렸을 때 같은 부서로 들어간다.
     @Test
-    void 내보내기의_부서는_경로로_쓴다() throws IOException {
+    @DisplayName("내보내기의 부서는 경로로 쓴다")
+    void exportWritesDepartmentAsPath() throws IOException {
         // given: 연구소 › 개발팀 소속 직원
-        Department 연구소 = 부서(1L, "연구소", null);
-        Department 개발팀 = 부서(2L, "개발팀", 연구소);
+        Department 연구소 = department(1L, "연구소", null);
+        Department 개발팀 = department(2L, "개발팀", 연구소);
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(연구소, 개발팀));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
                 new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", null,
@@ -347,9 +358,10 @@ class EmployeeExcelServiceTest {
 
     // 엑셀 경로로 화면 검사(@Email·@Size)를 건너뛰면 DB 오류나 잘못된 데이터가 들어간다. 서비스에 넘기기 전에 막아야 한다.
     @Test
-    void 화면_등록과_같은_입력_검사를_하고_칸_이름으로_알린다() throws IOException {
+    @DisplayName("화면 등록과 같은 입력 검사를 하고 칸 이름으로 알린다")
+    void validatesLikeScreenRegistrationAndNamesColumn() throws IOException {
         // given: 이메일 형식 오류, 전화번호 31자(한도 30자), 날짜 형식 오류 세 행
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"홍길동", "이메일아님", "", "", "", "2024-01-02", ""},
                 new String[] {"long@company.com", "전화초과", "", "", "0".repeat(31), "2024-01-02", ""},
                 new String[] {"date@company.com", "날짜틀림", "", "", "", "2024/01/02", ""});
@@ -369,9 +381,10 @@ class EmployeeExcelServiceTest {
     // 2026-11-03 ZAP Z1: 이름에 줄바꿈이 저장되면 리포트 엑셀이 500 이었다. 엑셀 셀 안 줄바꿈(Alt+Enter)으로도 같은 값이
     // 들어올 수 있으므로 일괄 등록도 막아야 하고, 안내는 "이름이 비어 있거나 100자를 넘습니다"가 아니라 진짜 까닭이어야 한다.
     @Test
-    void 셀_안_줄바꿈이나_탭이_든_이름_전화번호는_그_행을_칸_이름과_함께_오류로_알린다() throws IOException {
+    @DisplayName("셀 안 줄바꿈이나 탭이 든 이름 전화번호는 그 행을 칸 이름과 함께 오류로 알린다")
+    void reportsRowWithColumnNameForLineBreakOrTabInNameOrPhone() throws IOException {
         // given: 이름 칸 가운데 줄바꿈, 전화번호 칸 가운데 탭, 정상 행
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"hong@company.com", "홍\n길동", "", "", "", "2024-01-02", ""},
                 new String[] {"tab@company.com", "탭전화", "", "", "010\t1111", "2024-01-02", ""},
                 new String[] {"kim@company.com", "김철수", "", "", "", "2024-01-02", ""});
@@ -384,17 +397,18 @@ class EmployeeExcelServiceTest {
         assertThat(result.errors()).containsExactly(
                 "2행: 이름에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.",
                 "3행: 전화번호에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.");
-        assertThat(등록_요청들()).singleElement().extracting(EmployeeRequests.Create::name).isEqualTo("김철수");
+        assertThat(createRequests()).singleElement().extracting(EmployeeRequests.Create::name).isEqualTo("김철수");
     }
 
     // SQL 문·제약 이름 같은 DB 내부 정보가 화면에 보이지 않게 한다.
     @Test
-    void DB_오류_문구는_화면에_내보내지_않는다() throws IOException {
+    @DisplayName("DB 오류 문구는 화면에 내보내지 않는다")
+    void doesNotExposeDbErrorMessage() throws IOException {
         // given: 첫 행은 이메일 중복(무결성 위반), 둘째 행은 그 밖의 DB 오류로 등록 실패
         when(employeeService.create(any())).thenThrow(
                 new org.springframework.dao.DataIntegrityViolationException("insert into employees ... uq_employees_email"))
                 .thenThrow(new IllegalStateException("could not execute statement [insert into employees (...)]"));
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"dup@company.com", "중복", "", "", "", "2024-01-02", ""},
                 new String[] {"err@company.com", "오류", "", "", "", "2024-01-02", ""});
 
@@ -409,14 +423,15 @@ class EmployeeExcelServiceTest {
 
     // 엑셀에서 날짜를 입력하면 글자가 아니라 날짜 서식 숫자 칸이 된다. 글자만 읽으면 대부분의 실제 파일이 실패한다.
     @Test
-    void 엑셀_날짜_서식_칸의_입사일도_읽는다() throws IOException {
+    @DisplayName("엑셀 날짜 서식 칸의 입사일도 읽는다")
+    void readsHireDateFromExcelDateFormattedCell() throws IOException {
         // given: 입사일 칸이 yyyy-mm-dd 서식의 날짜 칸인 파일
         byte[] file;
         try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("사용자");
-            쓰기(sheet.createRow(0), NEW_HEADERS);
+            writeRow(sheet.createRow(0), NEW_HEADERS);
             Row row = sheet.createRow(1);
-            쓰기(row, new String[] {"kim@company.com", "김철수", "", "", "", "", ""});
+            writeRow(row, new String[] {"kim@company.com", "김철수", "", "", "", "", ""});
             org.apache.poi.ss.usermodel.CellStyle dateStyle = wb.createCellStyle();
             dateStyle.setDataFormat(wb.getCreationHelper().createDataFormat().getFormat("yyyy-mm-dd"));
             row.getCell(5).setCellValue(LocalDate.of(2024, 3, 2));
@@ -430,11 +445,11 @@ class EmployeeExcelServiceTest {
 
         // then: 오류 없이 2024-03-02 로 읽는다
         assertThat(result.errors()).isEmpty();
-        assertThat(등록_요청들().get(0).hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
+        assertThat(createRequests().get(0).hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
     }
 
     /** 상위 부서를 가진 부서를 id 를 붙여 만든다(경로 계산용). */
-    private static Department 부서(Long id, String name, Department parent) {
+    private static Department department(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
@@ -444,9 +459,10 @@ class EmployeeExcelServiceTest {
     // 시스템 관리자 권한은 admin 계정에만 줄 수 있다. 앞선 정상 행이 이미 저장된 뒤 거부되면 반쪽 등록이 되므로,
     // 파일 전체를 먼저 검사해 한 명도 등록하지 않아야 한다. 공백·여러 권한 사이에 섞여 있어도 찾아야 한다.
     @Test
-    void 시스템_관리자_권한이_뒤쪽_행에_있어도_아무_직원도_등록하지_않고_400으로_거부한다() throws IOException {
+    @DisplayName("시스템 관리자 권한이 뒤쪽 행에 있어도 아무 직원도 등록하지 않고 400으로 거부한다")
+    void rejectsWholeImportWith400WhenLaterRowHasSystemAdminRole() throws IOException {
         // given: 정상 행 뒤에 " HR_ADMIN, SYSTEM_ADMIN " 권한 행
-        byte[] file = 엑셀(NEW_HEADERS,
+        byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"ok@company.com", "정상", "", "", "", "2024-01-02", "EMPLOYEE"},
                 new String[] {"bad@company.com", "권한상승", "", "", "", "2024-01-02", " HR_ADMIN, SYSTEM_ADMIN "});
 
@@ -456,9 +472,10 @@ class EmployeeExcelServiceTest {
 
     // 사번 열 때문에 권한 칸 위치가 다른 예전 양식에서도 검사가 빠지면 안 된다.
     @Test
-    void 예전_양식의_시스템_관리자_권한도_거부한다() throws IOException {
+    @DisplayName("예전 양식의 시스템 관리자 권한도 거부한다")
+    void legacyTemplateAlsoRejectsSystemAdminRole() throws IOException {
         // given: 예전 양식, 권한 칸에 SYSTEM_ADMIN
-        byte[] file = 엑셀(LEGACY_HEADERS,
+        byte[] file = workbookBytes(LEGACY_HEADERS,
                 new String[] {"bad@company.com", "권한상승", "E001", "", "", "", "2024-01-02", "SYSTEM_ADMIN"});
 
         // when & then: 400 SYSTEM_ADMIN_ROLE_RESTRICTED, 아무도 등록하지 않음
@@ -468,13 +485,14 @@ class EmployeeExcelServiceTest {
     // 행 수에 한도가 없으면 큰 파일 하나로 서버를 오래 붙잡을 수 있다(사용자 엑셀 등록 과다 행 막기, 커밋 8fed798).
     // 한도를 넘으면 일부만 등록하지 않고 전부 거부해야 다시 올릴 때 중복이 생기지 않는다.
     @Test
-    void 한_번에_받는_인원을_넘으면_아무도_등록하지_않고_나눠_올리라고_한다() throws IOException {
+    @DisplayName("한 번에 받는 인원을 넘으면 아무도 등록하지 않고 나눠 올리라고 한다")
+    void registersNobodyAndAsksToSplitWhenOverRowLimit() throws IOException {
         // given: 한도(2000명)보다 한 명 많은 행
         String[][] rows = new String[EmployeeExcelService.MAX_IMPORT_ROWS + 1][];
         for (int i = 0; i < rows.length; i++) {
             rows[i] = new String[] {"u" + i + "@company.com", "직원", "", "", "", "2024-01-02", ""};
         }
-        byte[] file = 엑셀(NEW_HEADERS, rows);
+        byte[] file = workbookBytes(NEW_HEADERS, rows);
 
         // when & then: 입력 오류 "2000명까지", 아무도 등록하지 않음
         assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(file)))
@@ -487,7 +505,8 @@ class EmployeeExcelServiceTest {
 
     // CSV 등을 올리면 POI 런타임 예외로 500 이 났다. 사용자가 고칠 수 있는 입력 오류(400)여야 한다.
     @Test
-    void 엑셀이_아닌_파일은_서버_오류가_아니라_입력_오류로_알린다() {
+    @DisplayName("엑셀이 아닌 파일은 서버 오류가 아니라 입력 오류로 알린다")
+    void reportsNonExcelFileAsInputErrorNotServerError() {
         // given: CSV 글자
         byte[] notExcel = "이메일,이름\nuser@company.com,홍길동".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
@@ -500,9 +519,10 @@ class EmployeeExcelServiceTest {
     // 내보낸 파일에는 비밀번호가 걸려 있다(2026-10-30). 그대로 고쳐 올리면 "xlsx 인지 확인" 같은 엉뚱한 안내 대신
     // 암호를 풀고 올리라는 안내가 나와야 한다(여기서 암호를 받아 풀지는 않는다).
     @Test
-    void 비밀번호가_걸린_파일은_암호를_풀고_올리라고_알린다() throws Exception {
+    @DisplayName("비밀번호가 걸린 파일은 암호를 풀고 올리라고 알린다")
+    void asksToRemovePasswordFromProtectedFile() throws Exception {
         // given: 정상 행이 든 엑셀에 비밀번호를 건 파일
-        byte[] file = com.company.leave.excel.ExcelEncryption.encrypt(엑셀(NEW_HEADERS,
+        byte[] file = com.company.leave.excel.ExcelEncryption.encrypt(workbookBytes(NEW_HEADERS,
                 new String[] {"kim@company.com", "김철수", "개발팀", "", "", "2024-03-02", ""}), "Abc23defGHJk");
 
         // when & then: INVALID_INPUT, 암호를 풀라는 안내
@@ -527,19 +547,19 @@ class EmployeeExcelServiceTest {
     }
 
     /** 서비스에 넘어간 등록 요청을 순서대로 꺼낸다(한 번 이상 불렸어야 한다). */
-    private List<EmployeeRequests.Create> 등록_요청들() {
+    private List<EmployeeRequests.Create> createRequests() {
         ArgumentCaptor<EmployeeRequests.Create> captor = ArgumentCaptor.forClass(EmployeeRequests.Create.class);
         verify(employeeService, org.mockito.Mockito.atLeastOnce()).create(captor.capture());
         return captor.getAllValues();
     }
 
     /** 제목 행과 데이터 행을 모두 글자 칸으로 쓴 xlsx 를 만든다. */
-    private static byte[] 엑셀(String[] headers, String[]... rows) throws IOException {
+    private static byte[] workbookBytes(String[] headers, String[]... rows) throws IOException {
         try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("사용자");
-            쓰기(sheet.createRow(0), headers);
+            writeRow(sheet.createRow(0), headers);
             for (int i = 0; i < rows.length; i++) {
-                쓰기(sheet.createRow(i + 1), rows[i]);
+                writeRow(sheet.createRow(i + 1), rows[i]);
             }
             wb.write(out);
             return out.toByteArray();
@@ -547,7 +567,7 @@ class EmployeeExcelServiceTest {
     }
 
     /** 한 행에 값을 왼쪽부터 글자 칸으로 채운다. */
-    private static void 쓰기(Row row, String[] values) {
+    private static void writeRow(Row row, String[] values) {
         for (int i = 0; i < values.length; i++) {
             row.createCell(i).setCellValue(values[i]);
         }

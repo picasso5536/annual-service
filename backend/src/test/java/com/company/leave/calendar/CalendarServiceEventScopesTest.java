@@ -32,8 +32,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -47,7 +45,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("캘린더 일정 등록 범위")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class CalendarServiceEventScopesTest {
 
     @Mock private CalendarEventRepository events;
@@ -82,7 +79,8 @@ class CalendarServiceEventScopesTest {
      * 부서 관리 화면과 같이 상위 다음 하위 순서로 다시 세우는지, 관리자는 맡은 부서를 조회하지 않는지 본다.
      */
     @Test
-    void 관리자는_전체_일정과_모든_부서를_부서_관리_트리_순서로_받는다() {
+    @DisplayName("관리자는 전체 일정과 모든 부서를 부서 관리 트리 순서로 받는다")
+    void adminGetsCompanyScopeAndAllDepartmentsInTreeOrder() {
         // when: 인사관리자가 범위 선택지를 받는다
         List<CalendarDtos.EventScopeOption> options = service.eventScopes(user(10L, Role.HR_ADMIN));
 
@@ -102,7 +100,8 @@ class CalendarServiceEventScopesTest {
 
     // 시스템 관리자(admin 계정)는 결재·일정에서 인사관리자처럼 동작해야 한다(CLAUDE.md 역할 규칙)
     @Test
-    void 시스템_관리자도_관리자와_같은_목록을_받는다() {
+    @DisplayName("시스템 관리자도 관리자와 같은 목록을 받는다")
+    void systemAdminGetsSameListAsAdmin() {
         // when: 시스템 관리자가 범위 선택지를 받는다
         List<CalendarDtos.EventScopeOption> options = service.eventScopes(user(1L, Role.SYSTEM_ADMIN));
 
@@ -113,7 +112,8 @@ class CalendarServiceEventScopesTest {
 
     /** 팀장은 전체 일정을 만들 수 없고, 맡은 부서의 하위 부서까지만 고를 수 있다. 맡지 않은 경영지원팀은 빠져야 한다. */
     @Test
-    void 팀장은_전체_일정_없이_맡은_부서와_그_하위_부서만_받는다() {
+    @DisplayName("팀장은 전체 일정 없이 맡은 부서와 그 하위 부서만 받는다")
+    void leadGetsOnlyLedDepartmentsAndChildrenWithoutCompanyScope() {
         // given: 팀장(20)은 제품개발팀을 맡고, 그 하위는 플랫폼파트·서비스파트
         when(departments.findByLeadId(20L)).thenReturn(List.of(product));
         when(departments.findSubtreeIds(2L)).thenReturn(List.of(2L, 3L, 4L));
@@ -130,7 +130,8 @@ class CalendarServiceEventScopesTest {
 
     // 팀장 역할이지만 아직 부서를 맡지 않은 경우: 전체 일정이 끼어들거나 오류가 나면 안 된다
     @Test
-    void 맡은_부서가_없는_팀장은_빈_목록을_받는다() {
+    @DisplayName("맡은 부서가 없는 팀장은 빈 목록을 받는다")
+    void leadWithoutDepartmentsGetsEmptyList() {
         // given: 팀장(21)이 맡은 부서가 없다
         when(departments.findByLeadId(21L)).thenReturn(List.of());
 
@@ -140,7 +141,8 @@ class CalendarServiceEventScopesTest {
 
     /** 화면 선택지만 막으면 API 를 직접 불러 우회할 수 있다. 저장 때도 같은 기준으로 다시 검사해야 한다. */
     @Test
-    void 팀장이_맡지_않은_부서로_일정을_저장하면_거부된다() {
+    @DisplayName("팀장이 맡지 않은 부서로 일정을 저장하면 거부된다")
+    void rejectsLeadSavingEventToUnledDepartment() {
         // given: 팀장(20)은 제품개발팀(하위 포함)만 맡는다
         when(departments.findByLeadId(20L)).thenReturn(List.of(product));
         when(departments.findSubtreeIds(2L)).thenReturn(List.of(2L, 3L, 4L));
@@ -155,7 +157,8 @@ class CalendarServiceEventScopesTest {
 
     /** 부서 없는 부서 일정은 누구에게도 보이지 않는 일정이 된다. 입력 오류로 막고, 기존 일정을 읽기도 전에 끝나야 한다. */
     @Test
-    void 부서를_고르지_않은_부서_일정은_수정할_수_없다() {
+    @DisplayName("부서를 고르지 않은 부서 일정은 수정할 수 없다")
+    void departmentEventWithoutDepartmentCannotBeSaved() {
         // when & then: 관리자라도 부서 ID 없이 부서 일정으로 바꾸면 INVALID_INPUT
         assertThatThrownBy(() -> service.update(1L, event(CalendarEventScope.DEPARTMENT, null), user(10L, Role.HR_ADMIN)))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -169,7 +172,8 @@ class CalendarServiceEventScopesTest {
      * "무엇이 무엇으로 바뀌었는지" 쓸 수 있다. 근거: docs/policy/policy-overview.md 11장(부서 일정 알림).
      */
     @Test
-    void 일정을_추가_변경_삭제하면_변경_전후_내용으로_공지한다() {
+    @DisplayName("일정을 추가 변경 삭제하면 변경 전후 내용으로 공지한다")
+    void announcesBeforeAndAfterOnCreateUpdateDelete() {
         // given: 저장된 전체 일정 "워크숍"(2026-10-14), 인사관리자로 처리
         LocalDate day = LocalDate.of(2026, 10, 14);
         CalendarEvent saved = CalendarEvent.builder().title("워크숍").startDate(day).endDate(day)

@@ -25,8 +25,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -48,7 +46,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 서비스는 모두 가짜이고 {@code @EnableMethodSecurity} 로 컨트롤러의 {@code @PreAuthorize} 만 검사한다.
  */
 @DisplayName("정책 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PolicyControllersAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -102,7 +99,8 @@ class PolicyControllersAccessTest {
 
     // 신청 화면이 쓰는 조회 API 를 직원에게 막으면 휴가 신청 자체가 안 된다.
     @Test
-    void 일반_직원도_연차_정책과_포상_경조사_블랙아웃_목록을_볼_수_있다() throws Exception {
+    @DisplayName("일반 직원도 연차 정책과 포상 경조사 블랙아웃 목록을 볼 수 있다")
+    void employeeCanViewPolicyAwardCondolenceAndBlackoutLists() throws Exception {
         // given: 일반 직원으로 로그인
         authenticate(Set.of(Role.EMPLOYEE));
         // when & then: 정책·포상·경조사·금지 기간 목록 조회 모두 200, 각 서비스 조회가 실제로 불림
@@ -118,7 +116,8 @@ class PolicyControllersAccessTest {
 
     // 연차 정책·포상·경조사·금지 기간 변경은 회사 전체에 영향을 주므로 인사관리자 이상만. 팀장도 안 된다.
     @Test
-    void 일반_직원과_팀장은_정책과_규칙을_바꿀_수_없다() throws Exception {
+    @DisplayName("일반 직원과 팀장은 정책과 규칙을 바꿀 수 없다")
+    void employeeAndLeadCannotChangePolicyOrRules() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 일반 직원, 이어서 팀장으로 로그인
             authenticate(Set.of(role));
@@ -141,7 +140,8 @@ class PolicyControllersAccessTest {
 
     // 자동화 탭은 조회도 관리자 전용이다(촉진 대상 직원 명단·남은 연차가 보임).
     @Test
-    void 일반_직원과_팀장은_자동화를_보거나_바꿀_수_없다() throws Exception {
+    @DisplayName("일반 직원과 팀장은 자동화를 보거나 바꿀 수 없다")
+    void employeeAndLeadCannotViewOrChangeAutomation() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 일반 직원, 이어서 팀장으로 로그인
             authenticate(Set.of(role));
@@ -158,7 +158,8 @@ class PolicyControllersAccessTest {
 
     // 인사관리자가 정책 화면의 저장·규정 관리를 실제로 쓸 수 있는지(막히면 정책을 바꿀 사람이 없다).
     @Test
-    void 인사관리자는_정책과_포상_경조사를_바꿀_수_있다() throws Exception {
+    @DisplayName("인사관리자는 정책과 포상 경조사를 바꿀 수 있다")
+    void hrCanChangePolicyAwardAndCondolence() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 정책 저장, 포상·경조사의 추가·수정(7번)·삭제(7번) 모두 200
@@ -187,7 +188,8 @@ class PolicyControllersAccessTest {
     // 금지 기간 저장자는 공지에서 빠지고, 자동 반려·취소의 처리자로 감사 로그에 남는다. 로그인한 사람 id 를 넘겨야 한다.
     // 시스템 관리자(admin)도 인사관리자와 같이 금지 기간을 관리할 수 있다.
     @Test
-    void 블랙아웃을_바꾸면_처리한_관리자_id를_넘긴다() throws Exception {
+    @DisplayName("블랙아웃을 바꾸면 처리한 관리자 id를 넘긴다")
+    void blackoutChangePassesActingAdminId() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자, 이어서 시스템 관리자로 로그인(둘 다 직원 번호 1)
             authenticate(Set.of(role));
@@ -206,7 +208,8 @@ class PolicyControllersAccessTest {
 
     // 인사관리자가 자동화 탭을 쓰고, 발송 시기를 바꿀 때 저장 전 미리보기(16543f7)도 받을 수 있는지 본다.
     @Test
-    void 인사관리자는_자동화를_보고_촉진_자동_발송을_설정할_수_있다() throws Exception {
+    @DisplayName("인사관리자는 자동화를 보고 촉진 자동 발송을 설정할 수 있다")
+    void hrCanViewAutomationAndConfigurePromotionAutoSend() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 자동화 조회·촉진 설정 저장·6·2개월 전 미리보기 모두 200
@@ -223,7 +226,8 @@ class PolicyControllersAccessTest {
 
     // 권한이 있어도 빈 값·범위 밖 값은 서비스까지 가기 전에 요청 검증(@Valid)에서 400 으로 막혀야 한다(500 방지).
     @Test
-    void 필수값이_빠진_요청은_400이고_서비스를_부르지_않는다() throws Exception {
+    @DisplayName("필수값이 빠진 요청은 400이고 서비스를 부르지 않는다")
+    void missingRequiredFieldReturns400WithoutCallingService() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 이름 빈 금지 기간, 근속 0년 포상, 일수 없는 경조사, 발송 시기 없는 촉진 설정 → 모두 400

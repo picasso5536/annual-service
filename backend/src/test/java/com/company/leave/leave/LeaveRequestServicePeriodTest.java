@@ -39,8 +39,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -59,7 +57,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("휴가 신청과 연차 기간")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestServicePeriodTest {
 
     // 연차 종류 id
@@ -138,14 +135,15 @@ class LeaveRequestServicePeriodTest {
         lenient().when(requestRepository.findById(anyLong()))
                 .thenAnswer(inv -> Optional.ofNullable(requests.get(inv.<Long>getArgument(0))));
 
-        잔액(지금_기간).setGranted(new BigDecimal("15"));
+        balance(지금_기간).setGranted(new BigDecimal("15"));
     }
 
     // 기산일을 걸친 한 건은 기간별로 나눠 뺀다: 지금 기간에 시작한 휴가라도 기산일부터의 날짜는 다음 기간 몫이다.
     @Test
-    void 기산일을_걸친_휴가는_기산일부터의_날짜를_다음_기간에서_뺀다() {
+    @DisplayName("기산일을 걸친 휴가는 기산일부터의 날짜를 다음 기간에서 뺀다")
+    void leaveSpanningAnniversaryDeductsLaterDaysFromNextPeriod() {
         // when: 금~화(주말 빼고 3일) 연차 신청
-        LeaveRequest saved = 신청(금, 화);
+        LeaveRequest saved = apply(금, 화);
 
         // then: 지금 기간 휴가로 3일 차감, 그중 금요일 1일은 지금 기간, 월·화 2일은 다음 기간
         assertThat(saved.getAppliedYear()).isEqualTo(지금_기간);
@@ -156,34 +154,36 @@ class LeaveRequestServicePeriodTest {
 
     // 나눠 뺀 휴가는 승인·취소 때도 기간마다 같은 몫을 빼고 돌려줘야 한다.
     @Test
-    void 승인하면_두_기간_잔액에서_나눠_빼고_취소하면_나눠_돌려준다() {
+    @DisplayName("승인하면 두 기간 잔액에서 나눠 빼고 취소하면 나눠 돌려준다")
+    void approvalSplitsDeductionAcrossPeriodsAndCancelRestoresBoth() {
         // given: 금~화 3일 신청
-        LeaveRequest saved = 신청(금, 화);
+        LeaveRequest saved = apply(금, 화);
 
         // when: 인사관리자가 승인
         service.approve(saved.getId(), 인사관리자.getId());
 
         // then: 지금 기간 1일, 다음 기간 2일 사용
-        assertThat(잔액(지금_기간).getUsed()).isEqualByComparingTo("1");
-        assertThat(잔액(지금_기간 + 1).getUsed()).isEqualByComparingTo("2");
+        assertThat(balance(지금_기간).getUsed()).isEqualByComparingTo("1");
+        assertThat(balance(지금_기간 + 1).getUsed()).isEqualByComparingTo("2");
 
         // when: 인사관리자가 취소
         service.cancel(saved.getId(), 인사관리자.getId(), "일정 변경");
 
         // then: 취소 상태, 두 기간 모두 사용 0으로 돌아옴
         assertThat(saved.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
-        assertThat(잔액(지금_기간).getUsed()).isZero();
-        assertThat(잔액(지금_기간 + 1).getUsed()).isZero();
+        assertThat(balance(지금_기간).getUsed()).isZero();
+        assertThat(balance(지금_기간 + 1).getUsed()).isZero();
     }
 
     // 지금 기간을 다 써도 다음 기간 날짜는 그 기간 연차로 미리 신청할 수 있다(다음 기간 예약 기본 허용).
     @Test
-    void 지금_기간_잔여가_0이어도_다음_기간_날짜는_신청할_수_있다() {
+    @DisplayName("지금 기간 잔여가 0이어도 다음 기간 날짜는 신청할 수 있다")
+    void canApplyForNextPeriodDatesWithZeroCurrentBalance() {
         // given: 지금 기간 15일 모두 사용
-        잔액(지금_기간).addUsed(new BigDecimal("15"));
+        balance(지금_기간).addUsed(new BigDecimal("15"));
 
         // when: 기산일 다음 날(화) 하루 신청
-        LeaveRequest saved = 신청(화, 화);
+        LeaveRequest saved = apply(화, 화);
 
         // then: 다음 기간 휴가로 저장(전부 그 기간 몫이라 "다음 기간 몫"은 0)
         assertThat(saved.getAppliedYear()).isEqualTo(지금_기간 + 1);
@@ -192,14 +192,15 @@ class LeaveRequestServicePeriodTest {
 
     // 병가는 남은 연차가 1일 미만일 때만: 다음 기간 날짜는 그 기간에 부여될 연차로 같은 조건을 본다(4f3b132, 정책 5장 병가).
     @Test
-    void 병가는_다음_기간_날짜여도_그_기간에_부여될_연차가_1일_이상이면_신청할_수_없다() {
+    @DisplayName("병가는 다음 기간 날짜여도 그 기간에 부여될 연차가 1일 이상이면 신청할 수 없다")
+    void sickLeaveBlockedWhenNextPeriodGrantIsAtLeastOneDay() {
         // given: 연차 소진 후 사용(EXHAUST_FIRST) 병가 종류, 지금 기간 15일 모두 사용
         LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false,
                 com.company.leave.leave.domain.DayPortion.FULL,
                 com.company.leave.leave.domain.AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
         ReflectionTestUtils.setField(병가, "id", 6L);
         lenient().when(leaveTypeService.getEntity(6L)).thenReturn(병가);
-        잔액(지금_기간).addUsed(new BigDecimal("15")); // 지금 기간은 다 썼다
+        balance(지금_기간).addUsed(new BigDecimal("15")); // 지금 기간은 다 썼다
 
         // when & then: 지금 기간 날짜(금)는 잔여 0이라 신청된다
         LeaveRequestDtos.Response now = service.create(10L, new LeaveRequestDtos.Create(6L, 금, 금, "아픔"));
@@ -215,24 +216,26 @@ class LeaveRequestServicePeriodTest {
 
     // 걸친 휴가도 지금 기간 몫(금요일 1일)은 지금 기간 잔여 안이어야 한다: 다음 기간 몫이 있다고 통과하면 안 된다.
     @Test
-    void 기산일을_걸친_휴가도_지금_기간_몫이_잔여를_넘으면_신청할_수_없다() {
+    @DisplayName("기산일을 걸친 휴가도 지금 기간 몫이 잔여를 넘으면 신청할 수 없다")
+    void spanningLeaveBlockedWhenCurrentShareExceedsBalance() {
         // given: 지금 기간 15일 모두 사용
-        잔액(지금_기간).addUsed(new BigDecimal("15"));
+        balance(지금_기간).addUsed(new BigDecimal("15"));
 
         // when & then: 금~화 신청은 잔여 부족
-        assertThatThrownBy(() -> 신청(금, 화))
+        assertThatThrownBy(() -> apply(금, 화))
                 .isInstanceOfSatisfying(BusinessException.class, ex ->
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE));
     }
 
     // 다음 기간 예약은 그 기간의 예상 부여 일수(3년차 16일)까지만 된다.
     @Test
-    void 다음_기간_예약은_예상_부여_일수를_넘을_수_없다() {
+    @DisplayName("다음 기간 예약은 예상 부여 일수를 넘을 수 없다")
+    void nextPeriodReservationCannotExceedExpectedGrant() {
         // given: 다음 기간 16일을 이미 예약
-        잔액(지금_기간 + 1).addUsed(new BigDecimal("16")); // 입사 3년차 예상 부여 16일을 이미 예약
+        balance(지금_기간 + 1).addUsed(new BigDecimal("16")); // 입사 3년차 예상 부여 16일을 이미 예약
 
         // when & then: 하루 더 신청하면 잔여 부족, 안내에 "다음 연차 기간(기산일부터)"과 "예약 가능 0일"
-        assertThatThrownBy(() -> 신청(화, 화))
+        assertThatThrownBy(() -> apply(화, 화))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
                     assertThat(ex.getMessage()).contains("다음 연차 기간(" + 기산일 + "부터)", "예약 가능 0일");
@@ -241,14 +244,15 @@ class LeaveRequestServicePeriodTest {
 
     // 당겨쓴 연차는 다음 기간이 시작되면 갚으므로, 다음 기간 예약 가능 일수도 그만큼 줄어야 한다(3a2a892, 정책 3장).
     @Test
-    void 지금_기간에_당겨쓴_연차가_있으면_다음_기간_예약_가능_일수도_그만큼_줄어든다() {
+    @DisplayName("지금 기간에 당겨쓴 연차가 있으면 다음 기간 예약 가능 일수도 그만큼 줄어든다")
+    void borrowedCurrentLeaveReducesNextPeriodReservation() {
         // given: 지금 기간 잔여 -2(마이너스 허용을 켰다가 끈 경우 등) — 다음 기간이 시작되면 2일을 갚으므로 예상 16일 중 14일만. 이미 14일 예약
-        잔액(지금_기간).setGranted(new BigDecimal("15"));
-        잔액(지금_기간).addUsed(new BigDecimal("17"));
-        잔액(지금_기간 + 1).addUsed(new BigDecimal("14"));
+        balance(지금_기간).setGranted(new BigDecimal("15"));
+        balance(지금_기간).addUsed(new BigDecimal("17"));
+        balance(지금_기간 + 1).addUsed(new BigDecimal("14"));
 
         // when & then: 하루 더 신청하면 "예약 가능 0일"로 잔여 부족
-        assertThatThrownBy(() -> 신청(화, 화))
+        assertThatThrownBy(() -> apply(화, 화))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
                     assertThat(ex.getMessage()).contains("예약 가능 0일");
@@ -257,12 +261,13 @@ class LeaveRequestServicePeriodTest {
 
     // 신청 범위 상한: 잔액은 지금·다음 두 기간만 관리하므로 다음 기간이 끝난 뒤 날짜는 받지 않는다(신청 범위 결정, 정책 5장).
     @Test
-    void 다음_기간이_끝난_뒤의_날짜는_신청할_수_없다() {
+    @DisplayName("다음 기간이 끝난 뒤의 날짜는 신청할 수 없다")
+    void cannotApplyForDatesAfterNextPeriodEnds() {
         // given: 다다음 기간 첫 주의 평일
         LocalDate 다다음_기간 = 기산일.plusYears(1).plusDays(1); // 화요일 근처, 시작일 검사보다 범위 검사가 먼저
 
         // when & then: 날짜가 너무 멀다는 오류, 안내에 다음 기간 마지막 날
-        assertThatThrownBy(() -> 신청(평일(다다음_기간), 평일(다다음_기간)))
+        assertThatThrownBy(() -> apply(weekday(다다음_기간), weekday(다다음_기간)))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_TOO_FAR);
                     assertThat(ex.getMessage()).contains(기산일.plusYears(1).minusDays(1).toString());
@@ -271,12 +276,13 @@ class LeaveRequestServicePeriodTest {
 
     // 정책에서 다음 기간 예약을 끄면 직원은 지금 기간 끝까지만 신청한다. 인사관리자 강제 등록은 이 스위치와 상관없다(정책 8장).
     @Test
-    void 다음_기간_예약을_끄면_기산일_이후_날짜는_신청할_수_없지만_인사관리자_등록은_된다() {
+    @DisplayName("다음 기간 예약을 끄면 기산일 이후 날짜는 신청할 수 없지만 인사관리자 등록은 된다")
+    void reservationOffBlocksLaterDatesButAllowsHrRegister() {
         // given: 다음 기간 예약 끔
         ReflectionTestUtils.setField(policy, "nextPeriodReservationEnabled", false);
 
         // when & then: 직원의 금~화 신청은 "지금 연차 기간" 끝(기산일 전날)까지라는 오류
-        assertThatThrownBy(() -> 신청(금, 화))
+        assertThatThrownBy(() -> apply(금, 화))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_TOO_FAR);
                     assertThat(ex.getMessage()).contains("지금 연차 기간", 기산일.minusDays(1).toString());
@@ -286,12 +292,13 @@ class LeaveRequestServicePeriodTest {
         service.register(인사관리자.getId(), new LeaveRequestDtos.Register(10L, ANNUAL_ID, 금, 화, "등록", null, null));
 
         // then: 등록되고 다음 기간 몫 2일이 빠짐
-        assertThat(잔액(지금_기간 + 1).getUsed()).isEqualByComparingTo("2");
+        assertThat(balance(지금_기간 + 1).getUsed()).isEqualByComparingTo("2");
     }
 
     // 신청 창 미리보기: 남은 연차에서는 지금 기간 몫만 빼서 보여 주고, 다음 기간 몫은 따로 알린다(신청과 같은 계산).
     @Test
-    void 미리보기는_지금_기간_몫만_잔여에서_빼고_다음_기간_몫을_따로_알려준다() {
+    @DisplayName("미리보기는 지금 기간 몫만 잔여에서 빼고 다음 기간 몫을 따로 알려준다")
+    void previewDeductsCurrentShareAndReportsNextShareSeparately() {
         // when: 금~화 미리보기
         LeaveRequestDtos.Eligibility e = service.eligibility(10L, ANNUAL_ID, 금, 화, null, null);
 
@@ -306,7 +313,8 @@ class LeaveRequestServicePeriodTest {
 
     // 다음 기간에 시작하는 휴가는 지금 잔여가 아니라 그 기간 예상 부여 일수(16일)를 잔여로 보여 준다.
     @Test
-    void 다음_기간에_시작하는_휴가의_미리보기_잔여는_예상_부여_일수다() {
+    @DisplayName("다음 기간에 시작하는 휴가의 미리보기 잔여는 예상 부여 일수다")
+    void previewBalanceForNextPeriodLeaveIsExpectedGrant() {
         // when: 기산일 다음 날(화) 하루 미리보기
         LeaveRequestDtos.Eligibility e = service.eligibility(10L, ANNUAL_ID, 화, 화, null, null);
 
@@ -317,15 +325,16 @@ class LeaveRequestServicePeriodTest {
 
     // 오류 분석 H2: 기산일 뒤 지난 기간 날짜를 늦게 등록하면 소멸된 연차에서 먼저 빼야 한다. 예전에는 잔여가 마이너스가 됐다.
     @Test
-    void 정리된_지난_기간_날짜를_늦게_등록하면_소멸된_몫에서_빼고_마이너스로_넘기지_않는다() {
+    @DisplayName("정리된 지난 기간 날짜를 늦게 등록하면 소멸된 몫에서 빼고 마이너스로 넘기지 않는다")
+    void lateRegisterInClosedPeriodUsesExpiredDaysWithoutGoingNegative() {
         // given: 지난 기간 15일 중 12일 사용, 기간이 끝나 3일 소멸(잔여 0). 인사관리자가 그 기간 날짜 1일을 늦게 등록
-        LeaveBalance 지난기간 = 잔액(지금_기간 - 1);
+        LeaveBalance 지난기간 = balance(지금_기간 - 1);
         지난기간.setGranted(new BigDecimal("15"));
         지난기간.addUsed(new BigDecimal("12"));
         지난기간.expire(new BigDecimal("3"));
         lenient().when(balanceService.currentYear(10L)).thenReturn(지금_기간);
         lenient().when(balanceService.settledExpired(any())).thenAnswer(inv -> inv.<LeaveBalance>getArgument(0).getExpired());
-        LocalDate 지난날 = 평일(기산일.minusYears(1).minusDays(10));
+        LocalDate 지난날 = weekday(기산일.minusYears(1).minusDays(10));
 
         // when: 지난 기간 평일 하루를 강제 등록
         service.register(인사관리자.getId(), new LeaveRequestDtos.Register(10L, ANNUAL_ID, 지난날, 지난날, "늦은 등록", null, null));
@@ -338,9 +347,10 @@ class LeaveRequestServicePeriodTest {
 
     // 오류 분석 H3: 결재 대기 중에 종류를 "연차와 무관"으로 바꿔도 승인은 신청 때 정한 차감을 빼야 한다. 안 빼고 취소 때 돌려주면 연차가 늘었다.
     @Test
-    void 결재_대기_중에_종류가_연차와_무관으로_바뀌어도_승인은_신청_때_차감액을_빼고_취소하면_그만큼_돌려준다() {
+    @DisplayName("결재 대기 중에 종류가 연차와 무관으로 바뀌어도 승인은 신청 때 차감액을 빼고 취소하면 그만큼 돌려준다")
+    void approvalUsesDeductionFromRequestTimeEvenIfTypeChanged() {
         // given: 금요일 하루 연차 신청(1일 차감) 뒤 관리자가 종류를 차감 안 함으로 바꿈
-        LeaveRequest saved = 신청(금, 금);
+        LeaveRequest saved = apply(금, 금);
         ReflectionTestUtils.setField(연차, "annualDeductionMode",
                 com.company.leave.leave.domain.AnnualDeductionMode.NONE); // 관리자가 종류를 바꿈
 
@@ -348,30 +358,30 @@ class LeaveRequestServicePeriodTest {
         service.approve(saved.getId(), 인사관리자.getId());
 
         // then: 그래도 1일 사용
-        assertThat(잔액(지금_기간).getUsed()).isEqualByComparingTo("1"); // 안 빼고 취소 때 1일을 돌려주면 1일이 늘었다
+        assertThat(balance(지금_기간).getUsed()).isEqualByComparingTo("1"); // 안 빼고 취소 때 1일을 돌려주면 1일이 늘었다
 
         // when: 취소
         service.cancel(saved.getId(), 인사관리자.getId(), "일정 변경");
 
         // then: 사용 0(뺀 만큼만 돌려줌)
-        assertThat(잔액(지금_기간).getUsed()).isZero();
+        assertThat(balance(지금_기간).getUsed()).isZero();
     }
 
     // --- helpers ---
 
     // 지금 기간 잔액 등 연도별 잔액(없으면 빈 잔액을 만들어 둔다)
-    private LeaveBalance 잔액(int year) {
+    private LeaveBalance balance(int year) {
         return balances.computeIfAbsent(year, y -> new LeaveBalance(10L, y));
     }
 
     // 직원 본인이 연차를 신청하고 저장된 신청을 돌려준다
-    private LeaveRequest 신청(LocalDate start, LocalDate end) {
+    private LeaveRequest apply(LocalDate start, LocalDate end) {
         LeaveRequestDtos.Response r = service.create(10L, new LeaveRequestDtos.Create(ANNUAL_ID, start, end, "사유"));
         return requests.get(r.id());
     }
 
     // 주말이면 다음 월요일로 옮긴다
-    private static LocalDate 평일(LocalDate date) {
+    private static LocalDate weekday(LocalDate date) {
         return date.getDayOfWeek().getValue() >= 6 ? date.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) : date;
     }
 }

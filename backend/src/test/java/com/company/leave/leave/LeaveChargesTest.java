@@ -18,8 +18,6 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -41,7 +39,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("휴가 차감·환원의 기간별 반영")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveChargesTest {
 
     @Mock private LeaveBalanceService balanceService;
@@ -64,9 +61,10 @@ class LeaveChargesTest {
 
     // 기산일을 걸친 휴가를 시작일 기간에서 전부 빼면 이번 기간은 과하게, 다음 기간은 덜 빠진다.
     @Test
-    void 기산일을_걸친_휴가는_시작일_기간과_다음_기간에서_나눠_뺀다() {
+    @DisplayName("기산일을 걸친 휴가는 시작일 기간과 다음 기간에서 나눠 뺀다")
+    void leaveAcrossAnniversarySplitsBetweenStartAndNextPeriod() {
         // given: 2026 기간에 신청한 3일 연차 중 2일이 기산일 뒤(2027 기간) 몫
-        LeaveRequest r = 휴가(연차, "3", 2026, "2");
+        LeaveRequest r = leave(연차, "3", 2026, "2");
 
         // when: 승인 차감
         LeaveCharges.charge(balanceService, r);
@@ -78,9 +76,10 @@ class LeaveChargesTest {
 
     // 다음 기간 몫이 0인데 다음 기간 잔액 행을 만들면 아직 부여 전인 빈 행이 생긴다.
     @Test
-    void 다음_기간_몫이_없으면_다음_기간_잔액은_건드리지_않는다() {
+    @DisplayName("다음 기간 몫이 없으면 다음 기간 잔액은 건드리지 않는다")
+    void noNextPeriodShareLeavesNextBalanceUntouched() {
         // given: 2026 기간 안에 끝나는 2일 연차
-        LeaveRequest r = 휴가(연차, "2", 2026, "0");
+        LeaveRequest r = leave(연차, "2", 2026, "0");
 
         // when: 승인 차감
         LeaveCharges.charge(balanceService, r);
@@ -93,9 +92,10 @@ class LeaveChargesTest {
 
     // 경조사처럼 연차에서 빼지 않는 휴가는 저장된 차감액이 0이므로 잔액을 아예 건드리지 않는다.
     @Test
-    void 연차를_차감하지_않는_종류는_차감도_환원도_하지_않는다() {
+    @DisplayName("연차를 차감하지 않는 종류는 차감도 환원도 하지 않는다")
+    void nonDeductTypeNeitherChargesNorRestores() {
         // given: 차감액 0인 경조사 휴가
-        LeaveRequest r = 휴가(경조사, "0", 2026, "0");
+        LeaveRequest r = leave(경조사, "0", 2026, "0");
 
         // when: 승인 차감 뒤 취소 환원
         LeaveCharges.charge(balanceService, r);
@@ -107,9 +107,10 @@ class LeaveChargesTest {
 
     // 취소는 승인 때 기간별로 뺀 양을 그대로 각 기간에 돌려줘야 한다(한쪽에 몰아 돌려주면 잔액이 어긋남).
     @Test
-    void 취소하면_나눠_뺀_만큼_각_기간에_모두_돌려준다() {
+    @DisplayName("취소하면 나눠 뺀 만큼 각 기간에 모두 돌려준다")
+    void cancelRestoresEachPeriodsSplitShare() {
         // given: 2026 기간 1일 + 2027 기간 2일로 나눠 차감된 승인 휴가
-        LeaveRequest r = 휴가(연차, "3", 2026, "2");
+        LeaveRequest r = leave(연차, "3", 2026, "2");
         LeaveCharges.charge(balanceService, r);
 
         // when: 취소 환원
@@ -122,9 +123,10 @@ class LeaveChargesTest {
 
     // 승인 뒤 휴가 기간 안의 날이 공휴일로 지정되면 줄어든 만큼만, 그날이 속한 기간에 돌려준다.
     @Test
-    void 일부_환원은_주어진_기간별_양만큼만_돌려준다() {
+    @DisplayName("일부 환원은 주어진 기간별 양만큼만 돌려준다")
+    void partialRestoreReturnsOnlyGivenAmountsPerPeriod() {
         // given: 2026 기간 1일 + 2027 기간 2일로 나눠 차감된 승인 휴가
-        LeaveRequest r = 휴가(연차, "3", 2026, "2");
+        LeaveRequest r = leave(연차, "3", 2026, "2");
         LeaveCharges.charge(balanceService, r);
 
         // when: 2027 기간 쪽 하루만 환원(그날이 공휴일로 바뀐 경우)
@@ -137,9 +139,10 @@ class LeaveChargesTest {
 
     // 돌려줄 것이 없는 기간의 잔액 행을 괜히 조회·생성하지 않는다.
     @Test
-    void 환원할_양이_0이면_그_기간_잔액은_조회하지_않는다() {
+    @DisplayName("환원할 양이 0이면 그 기간 잔액은 조회하지 않는다")
+    void zeroRestoreSkipsBalanceLookup() {
         // given: 기산일을 걸친 승인 휴가
-        LeaveRequest r = 휴가(연차, "3", 2026, "2");
+        LeaveRequest r = leave(연차, "3", 2026, "2");
 
         // when: 2026 기간 1일만 환원, 2027 기간은 0
         LeaveCharges.restore(balanceService, r, BigDecimal.ONE, BigDecimal.ZERO);
@@ -151,9 +154,10 @@ class LeaveChargesTest {
 
     // 예전에는 지금 종류 설정 기준으로 환원해, '연차와 무관'으로 바꾼 뒤 취소하면 연차가 돌아오지 않았다(commit f2c4249).
     @Test
-    void 승인_뒤_종류의_차감_방식이_연차와_무관으로_바뀌어도_취소하면_뺀_만큼_돌려준다() {
+    @DisplayName("승인 뒤 종류의 차감 방식이 연차와 무관으로 바뀌어도 취소하면 뺀 만큼 돌려준다")
+    void cancelRestoresChargeEvenIfTypeBecameNonDeductAfterApproval() {
         // given: 연차로 3일(2026 기간 1일 + 2027 기간 2일) 차감된 승인 휴가
-        LeaveRequest r = 휴가(연차, "3", 2026, "2");
+        LeaveRequest r = leave(연차, "3", 2026, "2");
         LeaveCharges.charge(balanceService, r);
 
         // when: 관리자가 연차 종류를 "연차와 무관"으로 바꾼 뒤 취소
@@ -168,14 +172,15 @@ class LeaveChargesTest {
 
     // 오류 분석 H2: 정리된 지난 기간에 늦게 등록하면 소멸 3일 + 이번 기간 마이너스 상환으로 하루가 두 번 빠졌다.
     @Test
-    void 정리된_지난_기간에_늦게_등록하면_소멸된_몫에서_먼저_되살려_쓴다() {
+    @DisplayName("정리된 지난 기간에 늦게 등록하면 소멸된 몫에서 먼저 되살려 쓴다")
+    void lateLeaveInClosedPeriodRevivesExpiredFirst() {
         // given: 2025 기간 15일 중 12일 사용, 기간이 끝나 3일 소멸. 지금은 2026 기간
-        LeaveBalance 지난기간 = 잔액(2025, "15", "12");
+        LeaveBalance 지난기간 = balance(2025, "15", "12");
         지난기간.expire(new BigDecimal("3"));
-        지금은(2026);
+        setCurrentYear(2026);
 
         // when: 2025 기간에 1일 연차를 늦게 등록(강제 등록 등)
-        LeaveCharges.charge(balanceService, 휴가(연차, "1", 2025, "0"));
+        LeaveCharges.charge(balanceService, leave(연차, "1", 2025, "0"));
 
         // then: 사용 13일, 소멸 3 → 2일로 하루를 되살려 씀, 남은 연차 0
         assertThat(지난기간.getUsed()).isEqualByComparingTo("13");
@@ -185,14 +190,15 @@ class LeaveChargesTest {
 
     // 지난 기간에 남은 연차가 있으면 그것을 먼저 쓰고, 모자란 만큼만 소멸분에서 되살린다(필요 이상 되살리지 않음).
     @Test
-    void 지난_기간에_남겨_둔_연차가_있으면_그것부터_쓰고_모자란_만큼만_되살린다() {
+    @DisplayName("지난 기간에 남겨 둔 연차가 있으면 그것부터 쓰고 모자란 만큼만 되살린다")
+    void usesLeftoverInPastPeriodBeforeRevivingExpired() {
         // given: 2025 기간 15일 중 12일 사용, 2일만 소멸시켜 1일이 남아 있음. 지금은 2026 기간
-        LeaveBalance 지난기간 = 잔액(2025, "15", "12");
+        LeaveBalance 지난기간 = balance(2025, "15", "12");
         지난기간.expire(new BigDecimal("2")); // 결재 대기 1일 몫은 남겨 두고 소멸
-        지금은(2026);
+        setCurrentYear(2026);
 
         // when: 2025 기간에 2일 연차 차감
-        LeaveCharges.charge(balanceService, 휴가(연차, "2", 2025, "0"));
+        LeaveCharges.charge(balanceService, leave(연차, "2", 2025, "0"));
 
         // then: 남은 1일 + 소멸분에서 1일만 되살림(소멸 2 → 1), 남은 연차 0
         assertThat(지난기간.getExpired()).isEqualByComparingTo("1");
@@ -201,14 +207,15 @@ class LeaveChargesTest {
 
     // 되살릴 수 있는 것은 소멸된 만큼뿐이다. 그 이상은 마이너스(당겨쓴 연차)로 남아 다음 기간에서 갚는다.
     @Test
-    void 되살릴_소멸분보다_많이_쓰면_나머지는_마이너스로_남는다() {
+    @DisplayName("되살릴 소멸분보다 많이 쓰면 나머지는 마이너스로 남는다")
+    void usageBeyondRevivableExpiredGoesNegative() {
         // given: 2025 기간 15일 중 14일 사용, 1일 소멸. 지금은 2026 기간
-        LeaveBalance 지난기간 = 잔액(2025, "15", "14");
+        LeaveBalance 지난기간 = balance(2025, "15", "14");
         지난기간.expire(BigDecimal.ONE);
-        지금은(2026);
+        setCurrentYear(2026);
 
         // when: 2025 기간에 3일 연차 차감
-        LeaveCharges.charge(balanceService, 휴가(연차, "3", 2025, "0"));
+        LeaveCharges.charge(balanceService, leave(연차, "3", 2025, "0"));
 
         // then: 소멸 1일을 모두 되살리고 나머지 2일은 −2일로 남음
         assertThat(지난기간.getExpired()).isZero();
@@ -217,14 +224,15 @@ class LeaveChargesTest {
 
     // 되살리기는 이미 정리된 지난 기간에만 한다. 지금 기간의 소멸(병가 승인 등)은 되살리지 않는다.
     @Test
-    void 지금_기간은_소멸분을_되살리지_않는다() {
+    @DisplayName("지금 기간은 소멸분을 되살리지 않는다")
+    void currentPeriodDoesNotReviveExpired() {
         // given: 2026 기간 15일 모두 사용하고 병가 승인으로 1일 소멸(남은 연차 −1). 지금도 2026 기간
-        LeaveBalance 지금기간 = 잔액(2026, "15", "15");
+        LeaveBalance 지금기간 = balance(2026, "15", "15");
         지금기간.forfeit(BigDecimal.ONE); // 병가 승인으로 소멸
-        지금은(2026);
+        setCurrentYear(2026);
 
         // when: 2026 기간에 1일 연차 차감
-        LeaveCharges.charge(balanceService, 휴가(연차, "1", 2026, "0"));
+        LeaveCharges.charge(balanceService, leave(연차, "1", 2026, "0"));
 
         // then: 소멸 1일 그대로, 남은 연차 −2일, 되살릴 소멸분은 조회조차 하지 않음
         assertThat(지금기간.getExpired()).isEqualByComparingTo("1");
@@ -233,7 +241,7 @@ class LeaveChargesTest {
     }
 
     // 그 해 기간 잔액 행을 부여·사용 일수로 미리 채운다.
-    private LeaveBalance 잔액(int year, String granted, String used) {
+    private LeaveBalance balance(int year, String granted, String used) {
         LeaveBalance b = balances.computeIfAbsent(year, y -> new LeaveBalance(10L, y));
         b.setGranted(new BigDecimal(granted));
         b.addUsed(new BigDecimal(used));
@@ -241,14 +249,14 @@ class LeaveChargesTest {
     }
 
     /** 오늘이 속한 기간. 정리된 지난 기간의 소멸분은 병가 소멸 없이 전부 기간 정리로 생긴 것으로 본다. */
-    private void 지금은(int year) {
+    private void setCurrentYear(int year) {
         lenient().when(balanceService.currentYear(10L)).thenReturn(year);
         lenient().when(balanceService.settledExpired(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> inv.<LeaveBalance>getArgument(0).getExpired());
     }
 
     // 2027-03-12(금)~03-16(화) 휴가. 종류·차감액·시작일 기간·다음 기간 몫만 바꿔 가며 쓴다.
-    private LeaveRequest 휴가(LeaveType type, String deducted, int year, String nextPart) {
+    private LeaveRequest leave(LeaveType type, String deducted, int year, String nextPart) {
         LeaveRequest r = new LeaveRequest(직원, type, LocalDate.of(2027, 3, 12), LocalDate.of(2027, 3, 16),
                 new BigDecimal(deducted), new BigDecimal(deducted), year, "사유");
         r.assignPeriods(year, new BigDecimal(nextPart));

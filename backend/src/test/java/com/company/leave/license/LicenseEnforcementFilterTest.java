@@ -7,8 +7,6 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -25,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("라이선스 집행 필터")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LicenseEnforcementFilterTest {
 
     @Mock
@@ -43,14 +40,15 @@ class LicenseEnforcementFilterTest {
 
     // 화면은 오류 코드(LICENSE_INVALID)와 사유 문장을 보고 안내를 띄우므로 JSON 형식과 사유가 함께 와야 한다.
     @Test
-    void 라이선스가_유효하지_않으면_API를_403과_사유로_막는다() throws Exception {
+    @DisplayName("라이선스가 유효하지 않으면 API를 403과 사유로 막는다")
+    void blocksApiWith403AndReasonWhenLicenseInvalid() throws Exception {
         // given: 라이선스가 유효하지 않다(만료)
         when(licenseService.valid()).thenReturn(false);
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
         // when: 일반 API 를 부른다
-        filter.doFilter(요청("/api/employees"), response, chain);
+        filter.doFilter(request("/api/employees"), response, chain);
 
         // then: 요청은 더 진행되지 않고, 403 JSON 에 LICENSE_INVALID 와 만료 사유가 담긴다
         assertThat(chain.getRequest()).isNull();
@@ -63,14 +61,15 @@ class LicenseEnforcementFilterTest {
 
     // /%61pi/... 처럼 한 글자만 인코딩해 "API 가 아님"으로 보이게 해서 집행을 피하던 우회를 막는다(SEC-H1).
     @Test
-    void 경로를_인코딩해도_API로_보고_막는다() throws Exception {
+    @DisplayName("경로를 인코딩해도 API로 보고 막는다")
+    void blocksEncodedApiPath() throws Exception {
         // given: 라이선스가 유효하지 않다
         when(licenseService.valid()).thenReturn(false);
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
         // when: "a" 를 %61 로 인코딩한 API 경로를 부른다
-        filter.doFilter(요청("/%61pi/employees"), response, chain);
+        filter.doFilter(request("/%61pi/employees"), response, chain);
 
         // then: 디코딩한 경로로 API 로 보고 403 으로 막는다
         assertThat(chain.getRequest()).isNull();
@@ -79,13 +78,14 @@ class LicenseEnforcementFilterTest {
 
     // 상태 조회까지 막으면 화면이 "왜 막혔는지"를 보여 줄 수 없다.
     @Test
-    void 라이선스가_유효하지_않아도_라이선스_상태_조회는_통과시킨다() throws Exception {
+    @DisplayName("라이선스가 유효하지 않아도 라이선스 상태 조회는 통과시킨다")
+    void allowsLicenseStatusWhenLicenseInvalid() throws Exception {
         // given: 라이선스가 유효하지 않다
         lenient().when(licenseService.valid()).thenReturn(false);
         MockFilterChain chain = new MockFilterChain();
 
         // when: 화면이 실제로 부르는 상태 조회 주소(GET /api/license)를 부른다
-        filter.doFilter(요청("/api/license"), new MockHttpServletResponse(), chain);
+        filter.doFilter(request("/api/license"), new MockHttpServletResponse(), chain);
 
         // then: 다음 단계로 넘어간다
         assertThat(chain.getRequest()).isNotNull();
@@ -93,15 +93,16 @@ class LicenseEnforcementFilterTest {
 
     // 화면 파일까지 막으면 안내 화면조차 뜨지 않는다. API 만 막는다.
     @Test
-    void 라이선스가_유효하지_않아도_화면_파일은_막지_않는다() throws Exception {
+    @DisplayName("라이선스가 유효하지 않아도 화면 파일은 막지 않는다")
+    void allowsStaticFilesWhenLicenseInvalid() throws Exception {
         // given: 라이선스가 유효하지 않다
         lenient().when(licenseService.valid()).thenReturn(false);
         MockFilterChain root = new MockFilterChain();
         MockFilterChain asset = new MockFilterChain();
 
         // when: 첫 화면과 화면 스크립트 파일을 부른다
-        filter.doFilter(요청("/"), new MockHttpServletResponse(), root);
-        filter.doFilter(요청("/assets/index.js"), new MockHttpServletResponse(), asset);
+        filter.doFilter(request("/"), new MockHttpServletResponse(), root);
+        filter.doFilter(request("/assets/index.js"), new MockHttpServletResponse(), asset);
 
         // then: 둘 다 다음 단계로 넘어간다
         assertThat(root.getRequest()).isNotNull();
@@ -110,14 +111,15 @@ class LicenseEnforcementFilterTest {
 
     // 정상 라이선스에서 필터가 요청을 건드리면 앱 전체가 멈춘다.
     @Test
-    void 라이선스가_유효하면_API를_그대로_통과시킨다() throws Exception {
+    @DisplayName("라이선스가 유효하면 API를 그대로 통과시킨다")
+    void passesApiWhenLicenseValid() throws Exception {
         // given: 라이선스가 유효하다
         when(licenseService.valid()).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
         // when: 일반 API 를 부른다
-        filter.doFilter(요청("/api/employees"), response, chain);
+        filter.doFilter(request("/api/employees"), response, chain);
 
         // then: 다음 단계로 넘어가고 응답은 손대지 않은 200 이다
         assertThat(chain.getRequest()).isNotNull();
@@ -125,7 +127,7 @@ class LicenseEnforcementFilterTest {
     }
 
     // 주어진 주소의 GET 요청을 만든다
-    private static MockHttpServletRequest 요청(String uri) {
+    private static MockHttpServletRequest request(String uri) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
         request.setRequestURI(uri);
         return request;

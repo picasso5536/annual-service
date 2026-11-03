@@ -32,8 +32,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -51,7 +49,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("일정 안내 메일: 팀장은 맡은 팀에게만 보낸다")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class CalendarServiceNoticeRecipientScopeTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 11, 5);
@@ -65,13 +62,13 @@ class CalendarServiceNoticeRecipientScopeTest {
     @Mock private CalendarEventAttendeeRepository attendees;
 
     private CalendarService service;
-    private final Department 본사 = 부서(1L, "본사", null);
-    private final Department 개발팀 = 부서(3L, "개발팀", 본사);
-    private final Department 영업팀 = 부서(4L, "영업팀", 본사);
-    private final Department 개발1파트 = 부서(5L, "개발1파트", 개발팀);
-    private final Employee 김개발 = 직원(21L, "김개발", 개발팀);
-    private final Employee 박영업 = 직원(22L, "박영업", 영업팀);
-    private final Employee 이파트 = 직원(23L, "이파트", 개발1파트);
+    private final Department 본사 = department(1L, "본사", null);
+    private final Department 개발팀 = department(3L, "개발팀", 본사);
+    private final Department 영업팀 = department(4L, "영업팀", 본사);
+    private final Department 개발1파트 = department(5L, "개발1파트", 개발팀);
+    private final Employee 김개발 = employee(21L, "김개발", 개발팀);
+    private final Employee 박영업 = employee(22L, "박영업", 영업팀);
+    private final Employee 이파트 = employee(23L, "이파트", 개발1파트);
     private final UserPrincipal hr = user(10L, Role.HR_ADMIN);
     private final UserPrincipal 개발팀장 = user(30L, Role.TEAM_LEAD);
 
@@ -97,9 +94,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // M4 의 바로 그 경우: 화면 기본값 "전 직원" 칩(최상위 부서)을 받는 사람으로 보내면 재직자 전원에게 메일이 나갔다.
     @Test
-    void 팀장이_최상위_부서를_받는_사람에_넣어_등록하면_막는다() {
+    @DisplayName("팀장이 최상위 부서를 받는 사람에 넣어 등록하면 막는다")
+    void blocksLeadAddingTopDepartmentAsRecipient() {
         // when & then: 개발팀장이 김개발 참석 일정을 본사(최상위) 받는 사람 메일과 함께 등록하면 403
-        assertThatThrownBy(() -> service.create(일정(메일(팀(1L))), 개발팀장))
+        assertThatThrownBy(() -> service.create(eventRequest(mailNotice(team(1L))), 개발팀장))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("맡은 팀")
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
@@ -111,9 +109,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 팀 대신 사람을 하나씩 넣어 우회하지 못해야 한다(참석 대상 검사와 같은 "소속 사람만" 기준).
     @Test
-    void 팀장이_맡은_팀_밖_사람을_받는_사람에_넣으면_막는다() {
+    @DisplayName("팀장이 맡은 팀 밖 사람을 받는 사람에 넣으면 막는다")
+    void blocksLeadAddingPersonOutsideLedTeams() {
         // when & then: 받는 사람에 영업팀 박영업을 넣으면 403
-        assertThatThrownBy(() -> service.create(일정(메일(사람(22L))), 개발팀장))
+        assertThatThrownBy(() -> service.create(eventRequest(mailNotice(person(22L))), 개발팀장))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
 
@@ -123,9 +122,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 맡은 팀 하나만 섞여 있어도 안 된다: 한 명이라도 범위 밖이면 전부 막는다(일부만 보내지 않는다).
     @Test
-    void 팀장이_맡은_팀과_다른_팀을_섞어_넣어도_막는다() {
+    @DisplayName("팀장이 맡은 팀과 다른 팀을 섞어 넣어도 막는다")
+    void blocksLeadMixingLedAndOtherTeams() {
         // when & then: 받는 사람 개발팀 + 영업팀이면 403
-        assertThatThrownBy(() -> service.create(일정(메일(new CalendarDtos.Audience(List.of(3L, 4L), List.of()))),
+        assertThatThrownBy(() -> service.create(eventRequest(mailNotice(new CalendarDtos.Audience(List.of(3L, 4L), List.of()))),
                 개발팀장))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
@@ -136,9 +136,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 고친 뒤에도 정상 사용(맡은 팀과 그 사람에게 메일)은 그대로 되어야 한다.
     @Test
-    void 팀장은_맡은_팀과_소속_사람에게_메일을_보낸다() {
+    @DisplayName("팀장은 맡은 팀과 소속 사람에게 메일을 보낸다")
+    void leadMailsLedTeamAndItsMembers() {
         // when: 개발팀장이 받는 사람 개발팀 + 김개발로 메일 발송
-        service.create(일정(메일(new CalendarDtos.Audience(List.of(3L), List.of(21L)))), 개발팀장);
+        service.create(eventRequest(mailNotice(new CalendarDtos.Audience(List.of(3L), List.of(21L)))), 개발팀장);
 
         // then: 고른 그대로 한 통
         verify(announcements).composedMail(eq("[안내] 분기 회의"), any(), eq(List.of(3L)), eq(List.of(21L)));
@@ -146,9 +147,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 맡은 팀은 하위 포함(참석 대상과 같은 기준): 하위 파트·그 소속 사람도 받는 사람이 될 수 있다.
     @Test
-    void 팀장은_맡은_팀의_하위_팀과_그_소속_사람에게도_보낸다() {
+    @DisplayName("팀장은 맡은 팀의 하위 팀과 그 소속 사람에게도 보낸다")
+    void leadAlsoMailsSubTeamsAndTheirMembers() {
         // when: 받는 사람 개발1파트(개발팀 하위) + 이파트
-        service.create(일정(메일(new CalendarDtos.Audience(List.of(5L), List.of(23L)))), 개발팀장);
+        service.create(eventRequest(mailNotice(new CalendarDtos.Audience(List.of(5L), List.of(23L)))), 개발팀장);
 
         // then: 메일 발송
         verify(announcements).composedMail(any(), any(), eq(List.of(5L)), eq(List.of(23L)));
@@ -156,9 +158,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 인사관리자 이상은 지금처럼 제한이 없다(사용자 결정). 전 직원 안내가 막히면 안 된다.
     @Test
-    void 인사관리자는_최상위_부서에게_메일을_보낸다() {
+    @DisplayName("인사관리자는 최상위 부서에게 메일을 보낸다")
+    void hrMailsTopDepartment() {
         // when: 인사관리자가 본사(전 직원)로 메일 발송
-        service.create(일정(메일(팀(1L))), hr);
+        service.create(eventRequest(mailNotice(team(1L))), hr);
 
         // then: 메일 발송
         verify(announcements).composedMail(any(), any(), eq(List.of(1L)), eq(List.of()));
@@ -166,12 +169,13 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // "메일 없이 저장"은 메일이 나가지 않으므로, 화면에 남은 받는 사람 값이 범위 밖이어도 저장을 막지 않는다.
     @Test
-    void 메일_없이_저장하면_받는_사람은_보지_않는다() {
+    @DisplayName("메일 없이 저장하면 받는 사람은 보지 않는다")
+    void savingWithoutMailIgnoresRecipients() {
         // given: 메일 발송은 끄고 받는 사람 칸에 본사가 남아 있다
-        CalendarDtos.EventNotice 메일_안_함 = new CalendarDtos.EventNotice(false, 팀(1L), null, null);
+        CalendarDtos.EventNotice 메일_안_함 = new CalendarDtos.EventNotice(false, team(1L), null, null);
 
         // when: 개발팀장이 저장
-        service.create(일정(메일_안_함), 개발팀장);
+        service.create(eventRequest(메일_안_함), 개발팀장);
 
         // then: 저장되고 메일은 없다
         verify(events).save(any());
@@ -180,11 +184,12 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 묶음 등록(여러 날짜)도 같은 검사를 거쳐야 한다: 메일은 끝에 한 통이라 검사가 빠지기 쉬운 길이다.
     @Test
-    void 팀장이_묶음_등록에서_최상위_부서에게_메일을_보내려_하면_막는다() {
+    @DisplayName("팀장이 묶음 등록에서 최상위 부서에게 메일을 보내려 하면 막는다")
+    void blocksLeadMailingTopDepartmentInBatchCreate() {
         // given: 두 날짜 묶음, 받는 사람 본사
         CalendarDtos.CreateEvents req = new CalendarDtos.CreateEvents("분기 회의",
                 List.of(new DateSpan(DAY, DAY), new DateSpan(DAY.plusDays(1), DAY.plusDays(1))), true, null, null,
-                null, "회의가 있습니다.", null, null, 사람(21L), 메일(팀(1L)));
+                null, "회의가 있습니다.", null, null, person(21L), mailNotice(team(1L)));
 
         // when & then: 403
         assertThatThrownBy(() -> service.createMany(req, 개발팀장))
@@ -197,9 +202,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 수정 안내 메일도 같은 범위다. 일정을 불러오기 전에 막으므로 일정 내용도 그대로다.
     @Test
-    void 팀장이_수정_안내_메일을_최상위_부서에게_보내려_하면_막는다() {
+    @DisplayName("팀장이 수정 안내 메일을 최상위 부서에게 보내려 하면 막는다")
+    void blocksLeadMailingTopDepartmentOnUpdate() {
         // when & then: 일정 1 수정 + 본사 받는 사람이면 403
-        assertThatThrownBy(() -> service.update(1L, 일정(메일(팀(1L))), 개발팀장))
+        assertThatThrownBy(() -> service.update(1L, eventRequest(mailNotice(team(1L))), 개발팀장))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
 
@@ -210,9 +216,10 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 삭제 안내 메일도 같은 범위다. 막히면 일정도 지워지지 않아야 한다(메일만 빼고 지우지 않는다).
     @Test
-    void 팀장이_삭제_안내_메일을_최상위_부서에게_보내려_하면_막고_지우지_않는다() {
+    @DisplayName("팀장이 삭제 안내 메일을 최상위 부서에게 보내려 하면 막고 지우지 않는다")
+    void blocksLeadMailingTopDepartmentOnDeleteAndKeepsEvent() {
         // when & then: 일정 1 삭제 + 본사 받는 사람이면 403
-        assertThatThrownBy(() -> service.delete(1L, 개발팀장, 메일(팀(1L))))
+        assertThatThrownBy(() -> service.delete(1L, 개발팀장, mailNotice(team(1L))))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
 
@@ -223,7 +230,8 @@ class CalendarServiceNoticeRecipientScopeTest {
 
     // 맡은 팀에게 보내는 삭제 안내는 그대로 된다(만든 사람이 자기 일정을 지우며 참석 팀에 알림).
     @Test
-    void 팀장은_자기_일정을_지우며_맡은_팀에게_안내_메일을_보낸다() {
+    @DisplayName("팀장은 자기 일정을 지우며 맡은 팀에게 안내 메일을 보낸다")
+    void leadDeletesOwnEventAndMailsLedTeam() {
         // given: 개발팀장이 만든 일정
         CalendarEvent 기존 = CalendarEvent.builder().title("분기 회의").startDate(DAY).endDate(DAY).allDay(true)
                 .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.ADMIN_EVENT).colorHex("#0f766e")
@@ -232,7 +240,7 @@ class CalendarServiceNoticeRecipientScopeTest {
         lenient().when(events.findById(1L)).thenReturn(Optional.of(기존));
 
         // when: 개발팀 받는 사람으로 삭제 안내
-        service.delete(1L, 개발팀장, 메일(팀(3L)));
+        service.delete(1L, 개발팀장, mailNotice(team(3L)));
 
         // then: 지우고 메일 한 통
         verify(events).delete(기존);
@@ -242,31 +250,31 @@ class CalendarServiceNoticeRecipientScopeTest {
     // --- helpers ---
 
     // 2026-11-05 범위 없는 "분기 회의"(참석 대상 김개발)
-    private static CalendarDtos.CreateEvent 일정(CalendarDtos.EventNotice notice) {
+    private static CalendarDtos.CreateEvent eventRequest(CalendarDtos.EventNotice notice) {
         return new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true, null, null, null,
-                "회의가 있습니다.", null, null, 사람(21L), notice);
+                "회의가 있습니다.", null, null, person(21L), notice);
     }
 
     // 사용자가 쓴 안내 메일(받는 사람만 바꾼다)
-    private static CalendarDtos.EventNotice 메일(CalendarDtos.Audience recipients) {
+    private static CalendarDtos.EventNotice mailNotice(CalendarDtos.Audience recipients) {
         return new CalendarDtos.EventNotice(true, recipients, "[안내] 분기 회의", "안녕하세요.\n회의가 있습니다.");
     }
 
-    private static CalendarDtos.Audience 팀(Long id) {
+    private static CalendarDtos.Audience team(Long id) {
         return new CalendarDtos.Audience(List.of(id), List.of());
     }
 
-    private static CalendarDtos.Audience 사람(Long id) {
+    private static CalendarDtos.Audience person(Long id) {
         return new CalendarDtos.Audience(List.of(), List.of(id));
     }
 
-    private static Department 부서(Long id, String name, Department parent) {
+    private static Department department(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
-    private static Employee 직원(Long id, String name, Department department) {
+    private static Employee employee(Long id, String name, Department department) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name(name).passwordHash("h")
                 .hireDate(LocalDate.of(2024, 1, 1)).department(department).build();
         ReflectionTestUtils.setField(e, "id", id);

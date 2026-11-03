@@ -19,8 +19,6 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -39,7 +37,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * <p>근거: docs/policy/policy-overview.md 8-1장(휴가 메일 참조), docs/decisions/2026-10-20-auto-approval-and-mail-cc.md.
  */
 @DisplayName("휴가 메일 참조 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class MailCcControllerAccessTest {
 
     @Configuration(proxyBeanMethods = false)
@@ -72,9 +69,10 @@ class MailCcControllerAccessTest {
 
     // 개인 설정이라 권한 제한이 없어야 하고, 주소에 대상 ID 가 없으므로 다른 사람 설정을 건드릴 길이 없어야 한다.
     @Test
-    void 일반_직원도_자기_참조_대상을_보고_저장하고_고를_수_있는_목록을_본다() throws Exception {
+    @DisplayName("일반 직원도 자기 참조 대상을 보고 저장하고 고를 수 있는 목록을 본다")
+    void employeeCanViewSaveAndListOwnCcCandidates() throws Exception {
         // given: 7번 사원으로 로그인
-        로그인(7L, Role.EMPLOYEE);
+        loginAs(7L, Role.EMPLOYEE);
 
         // when: 조회·후보 목록·저장 세 API 호출 → 모두 200
         mvc.perform(get("/api/employees/me/mail-cc")).andExpect(status().isOk());
@@ -92,7 +90,8 @@ class MailCcControllerAccessTest {
     // 먼저 401 로 막고, 이 테스트는 그 뒤의 한 겹인 컨트롤러의 @PreAuthorize("isAuthenticated()")가 막는지 본다.
     // 필터 없이 띄운 이 테스트에서는 응답 코드가 아니라 "인증 정보 없음" 예외로 막혔는지를 확인한다(다른 오류로 실패해도 통과하지 않게).
     @Test
-    void 로그인하지_않으면_보거나_저장할_수_없다() throws Exception {
+    @DisplayName("로그인하지 않으면 보거나 저장할 수 없다")
+    void anonymousCannotViewOrSave() throws Exception {
         // when & then: 로그인 없이 조회·저장 → @PreAuthorize 가 인증 정보 없음으로 거부
         mvc.perform(get("/api/employees/me/mail-cc")).andExpect(result ->
                 org.assertj.core.api.Assertions.assertThat(result.getResolvedException())
@@ -108,9 +107,10 @@ class MailCcControllerAccessTest {
 
     // 목록 칸이 빠진 요청을 "빈 목록(전원에게 보냄)"으로 받으면 실수로 고른 사람이 모두 지워진다. 빠짐과 빈 목록은 달라야 한다.
     @Test
-    void 목록이_없으면_저장하지_않는다() throws Exception {
+    @DisplayName("목록이 없으면 저장하지 않는다")
+    void doesNotSaveWithoutList() throws Exception {
         // given: 7번 사원으로 로그인
-        로그인(7L, Role.EMPLOYEE);
+        loginAs(7L, Role.EMPLOYEE);
 
         // when & then: ccEmployeeIds 없는 본문 → 400, 저장 안 함
         mvc.perform(put("/api/employees/me/mail-cc").contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -121,9 +121,10 @@ class MailCcControllerAccessTest {
 
     // 고른 사람을 모두 해제하는 것은 정상 동작(재직자 전원에게 보내는 기본으로 돌아가기)이라 막으면 안 된다.
     @Test
-    void 빈_목록은_전체에게_보내는_기본으로_저장한다() throws Exception {
+    @DisplayName("빈 목록은 전체에게 보내는 기본으로 저장한다")
+    void emptyListSavesAsDefaultSendToAll() throws Exception {
         // given: 7번 팀장으로 로그인
-        로그인(7L, Role.TEAM_LEAD);
+        loginAs(7L, Role.TEAM_LEAD);
 
         // when: 빈 목록 저장 → 200
         mvc.perform(put("/api/employees/me/mail-cc").contentType(MediaType.APPLICATION_JSON)
@@ -134,7 +135,7 @@ class MailCcControllerAccessTest {
     }
 
     /** 주어진 ID·권한의 직원으로 로그인한 상태를 만든다. */
-    private void 로그인(long id, Role role) {
+    private void loginAs(long id, Role role) {
         Employee employee = Employee.builder().email("user@company.com").name("사용자").role(role).build();
         ReflectionTestUtils.setField(employee, "id", id);
         UserPrincipal principal = UserPrincipal.from(employee);

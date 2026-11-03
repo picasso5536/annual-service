@@ -21,8 +21,6 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -46,7 +44,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("팀장 교체의 부서 행 잠금")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DepartmentLeadSyncLockTest {
 
     @Mock private AuditService auditService;
@@ -63,17 +60,18 @@ class DepartmentLeadSyncLockTest {
     @BeforeEach
     void setUp() {
         sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository, departmentRepository);
-        연구소 = 부서(10L, "연구소", null);
-        개발팀 = 부서(11L, "개발팀", 연구소);
-        qa = 부서(12L, "QA", 연구소);
+        연구소 = department(10L, "연구소", null);
+        개발팀 = department(11L, "개발팀", 연구소);
+        qa = department(12L, "QA", 연구소);
         lenient().when(departmentRepository.isAutoApprovalOn(anyLong())).thenReturn(false);
     }
 
     // 부서마다 따로 잠그면 "QA 다음 개발팀" 순서가 되어, id 순으로 잠그는 팀 자동 승인 저장과 서로 기다리다 멈출 수 있다.
     @Test
-    void 바뀔_부서를_맨_앞에서_id_순으로_한_번에_잠근다() {
+    @DisplayName("바뀔 부서를 맨 앞에서 id 순으로 한 번에 잠근다")
+    void locksAffectedDepartmentsFirstInIdOrder() {
         // given: QA(12)를 맡은 팀장에게 개발팀(11)·연구소(10)를 맡기고 QA 는 내려놓게 함
-        Employee 팀장 = 직원(7L, qa);
+        Employee 팀장 = employee(7L, qa);
         팀장.addTeamLead(qa);
 
         // when: 맡을 부서를 개발팀·연구소로
@@ -89,11 +87,12 @@ class DepartmentLeadSyncLockTest {
 
     // L4 의 남은 틈: 교체 쪽이 부서를 "꺼짐"으로 읽어 둔 사이 예전 팀장이 켜고 커밋했다. 메모리 값만 보면 바뀐 칸이 없어 켜진 채 남았다.
     @Test
-    void 메모리에는_꺼짐이어도_DB에서_켜져_있으면_교체하며_DB에서_끄고_해제를_기록한다() {
+    @DisplayName("메모리에는 꺼짐이어도 DB에서 켜져 있으면 교체하며 DB에서 끄고 해제를 기록한다")
+    void turnsOffInDbAndRecordsWhenDbOnDespiteMemoryOff() {
         // given: 개발팀 팀장 김팀장(메모리의 개발팀은 자동 승인 꺼짐), 잠금을 기다리는 사이 김팀장이 켜고 커밋해 DB 는 켜짐
-        Employee 김팀장 = 직원(7L, 개발팀);
+        Employee 김팀장 = employee(7L, 개발팀);
         김팀장.addTeamLead(개발팀);
-        Employee 박새팀장 = 직원(8L, 개발팀);
+        Employee 박새팀장 = employee(8L, 개발팀);
         when(departmentRepository.isAutoApprovalOn(11L)).thenReturn(true);
 
         // when: 인사관리자가 개발팀을 박새팀장으로 교체
@@ -112,9 +111,10 @@ class DepartmentLeadSyncLockTest {
 
     // 꺼져 있는 부서까지 끄는 쿼리를 보내면 필요 없는 쓰기가 생기고, "자동 승인 해제" 로그가 거짓으로 남는다.
     @Test
-    void DB에서도_꺼져_있으면_끄는_쿼리도_해제_기록도_없다() {
+    @DisplayName("DB에서도 꺼져 있으면 끄는 쿼리도 해제 기록도 없다")
+    void noQueryOrRecordWhenAlreadyOffInDb() {
         // given: 개발팀 팀장, 자동 승인은 메모리·DB 모두 꺼짐
-        Employee 김팀장 = 직원(7L, 개발팀);
+        Employee 김팀장 = employee(7L, 개발팀);
         김팀장.addTeamLead(개발팀);
 
         // when: 자리를 비움
@@ -130,9 +130,10 @@ class DepartmentLeadSyncLockTest {
 
     // 퇴사로 맡던 자리를 모두 비울 때도 같은 틈이 있다. 맡던 부서를 id 순으로 잠그고 DB 에서 켜진 것을 끈다.
     @Test
-    void 퇴사로_자리를_비울_때도_id_순으로_잠그고_켜진_자동_승인을_끈다() {
+    @DisplayName("퇴사로 자리를 비울 때도 id 순으로 잠그고 켜진 자동 승인을 끈다")
+    void resignationLocksInIdOrderAndTurnsOffAutoApproval() {
         // given: QA(12)·개발팀(11)을 맡은 팀장, DB 에서 QA 만 자동 승인 켜짐
-        Employee 팀장 = 직원(7L, qa);
+        Employee 팀장 = employee(7L, qa);
         팀장.addTeamLead(qa);
         팀장.addTeamLead(개발팀);
         when(departmentRepository.isAutoApprovalOn(12L)).thenReturn(true);
@@ -151,14 +152,14 @@ class DepartmentLeadSyncLockTest {
     // --- helpers ---
 
     /** 상위 부서를 가진 부서를 id 를 붙여 만든다. */
-    private static Department 부서(Long id, String name, Department parent) {
+    private static Department department(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
     /** 재직 사원("직원{id}"). 팀장 줄은 테스트가 붙인다. */
-    private static Employee 직원(Long id, Department department) {
+    private static Employee employee(Long id, Department department) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name("직원" + id).passwordHash("h")
                 .hireDate(LocalDate.of(2024, 1, 1)).department(department).role(Role.EMPLOYEE).build();
         ReflectionTestUtils.setField(e, "id", id);

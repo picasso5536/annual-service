@@ -32,8 +32,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -70,7 +68,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("매일 연차 부여 작업(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveAccrualJobIntegrationTest {
 
     // 클래스 전체가 함께 쓰는 PostgreSQL 16 컨테이너
@@ -116,7 +113,7 @@ class LeaveAccrualJobIntegrationTest {
 
     // 테스트마다 휴가·잔액·직원·실행 기록을 비우고 시계(지금)와 정책(입사일 기준 기본값)을 되돌린다
     @BeforeEach
-    void 비우기() {
+    void clearTables() {
         jdbc.update("DELETE FROM leave_requests");
         jdbc.update("DELETE FROM leave_balances");
         jdbc.update("DELETE FROM employees");
@@ -127,19 +124,20 @@ class LeaveAccrualJobIntegrationTest {
 
     // 기본 흐름: 새 기간이 시작된 직원은 지난 기간 잔여가 소멸하고 이번 기간은 근속 연차로 새로 부여된다(이월 없음).
     @Test
-    void 지난_기간에_남은_연차는_소멸하고_이번_기간은_근속_연차로_새로_부여된다() {
+    @DisplayName("지난 기간에 남은 연차는 소멸하고 이번 기간은 근속 연차로 새로 부여된다")
+    void previousRemainderExpiresAndCurrentPeriodGrantedBySeniority() {
         // given: 근속 3년, 두어 달 전 새 기간 시작, 지난 기간 15일 중 5일 사용(잔여 10일)
-        long emp = 직원("a@example.test", "ACTIVE");
-        잔액_넣기(emp, PREV, "15", "5");
+        long emp = insertEmployee("a@example.test", "ACTIVE");
+        insertBalance(emp, PREV, "15", "5");
 
         // when: 매일 부여 작업 실행
         scheduler.dailyRecompute();
 
         // then: 지난 기간 10일 소멸, 이번 기간은 근속 연차(15일 이상)만큼 부여되고 이월 0
-        잔액 prev = 잔액(emp, PREV);
+        BalanceRow prev = balance(emp, PREV);
         assertThat(prev.expired()).isEqualByComparingTo("10");
         assertThat(prev.remaining()).isEqualByComparingTo("0");
-        잔액 cur = 잔액(emp, CUR);
+        BalanceRow cur = balance(emp, CUR);
         assertThat(cur.granted()).isEqualByComparingTo(PERIODS.entitlement(HIRE, CUR, POLICY))
                 .isGreaterThanOrEqualTo(new BigDecimal("15"));
         assertThat(cur.carriedOver()).as("이월 없음").isEqualByComparingTo("0");
@@ -148,100 +146,106 @@ class LeaveAccrualJobIntegrationTest {
 
     // 당겨쓴 연차는 새 기간에서 갚는다: 지난 기간은 음수 기록을 그대로 두고 이번 기간 이월을 음수로 넣는다.
     @Test
-    void 당겨쓴_연차는_이번_기간에서_갚고_지난_기간_기록은_음수로_그대로_둔다() {
+    @DisplayName("당겨쓴 연차는 이번 기간에서 갚고 지난 기간 기록은 음수로 그대로 둔다")
+    void borrowedLeaveIsRepaidFromCurrentAndPreviousStaysNegative() {
         // given: 지난 기간 15일에 17일 사용(잔여 -2일)
-        long emp = 직원("b@example.test", "ACTIVE");
-        잔액_넣기(emp, PREV, "15", "17");
+        long emp = insertEmployee("b@example.test", "ACTIVE");
+        insertBalance(emp, PREV, "15", "17");
 
         // when: 매일 부여 작업 실행
         scheduler.dailyRecompute();
 
         // then: 지난 기간은 소멸 없이 -2 그대로, 이번 기간 이월 -2로 그만큼 잔여가 줄어듦
-        잔액 prev = 잔액(emp, PREV);
+        BalanceRow prev = balance(emp, PREV);
         assertThat(prev.expired()).isEqualByComparingTo("0");
         assertThat(prev.remaining()).isEqualByComparingTo("-2");
-        잔액 cur = 잔액(emp, CUR);
+        BalanceRow cur = balance(emp, CUR);
         assertThat(cur.carriedOver()).isEqualByComparingTo("-2");
         assertThat(cur.remaining()).isEqualByComparingTo(cur.granted().subtract(new BigDecimal("2")));
     }
 
     // 지난 기간 날짜로 결재 대기 중인 연차는 기산일 뒤 승인돼도 뺄 수 있게 소멸하지 않고 남긴다(정책 3장).
     @Test
-    void 지난_기간_날짜로_결재_대기_중인_몫은_소멸하지_않고_남긴다() {
+    @DisplayName("지난 기간 날짜로 결재 대기 중인 몫은 소멸하지 않고 남긴다")
+    void pendingDaysInPreviousPeriodAreNotExpired() {
         // given: 지난 기간 15일 중 5일 사용(잔여 10일), 그 기간 날짜로 2일 결재 대기
-        long emp = 직원("c@example.test", "ACTIVE");
-        잔액_넣기(emp, PREV, "15", "5");
-        결재_대기(emp, PREV, "2");
+        long emp = insertEmployee("c@example.test", "ACTIVE");
+        insertBalance(emp, PREV, "15", "5");
+        insertPending(emp, PREV, "2");
 
         // when: 매일 부여 작업 실행
         scheduler.dailyRecompute();
 
         // then: 10일 중 8일만 소멸, 결재 대기 2일은 잔여로 남김
-        잔액 prev = 잔액(emp, PREV);
+        BalanceRow prev = balance(emp, PREV);
         assertThat(prev.expired()).isEqualByComparingTo("8");
         assertThat(prev.remaining()).as("승인되면 뺄 몫").isEqualByComparingTo("2");
     }
 
     // 바로 전 기간보다 오래된 기간(서버가 오래 꺼져 있었던 경우 등)에 남은 연차도 소멸한다.
     @Test
-    void 그보다_오래된_기간에_남은_연차도_소멸한다() {
+    @DisplayName("그보다 오래된 기간에 남은 연차도 소멸한다")
+    void remainderInOlderPeriodsAlsoExpires() {
         // given: 두 기간 전 15일 중 3일 사용(잔여 12일), 지난 기간은 다 씀
-        long emp = 직원("d@example.test", "ACTIVE");
-        잔액_넣기(emp, PREV - 1, "15", "3");
-        잔액_넣기(emp, PREV, "15", "15");
+        long emp = insertEmployee("d@example.test", "ACTIVE");
+        insertBalance(emp, PREV - 1, "15", "3");
+        insertBalance(emp, PREV, "15", "15");
 
         // when: 매일 부여 작업 실행
         scheduler.dailyRecompute();
 
         // then: 두 기간 전 잔여 12일 소멸, 지난 기간은 소멸할 것 없음
-        assertThat(잔액(emp, PREV - 1).expired()).isEqualByComparingTo("12");
-        assertThat(잔액(emp, PREV - 1).remaining()).isEqualByComparingTo("0");
-        assertThat(잔액(emp, PREV).expired()).isEqualByComparingTo("0");
+        assertThat(balance(emp, PREV - 1).expired()).isEqualByComparingTo("12");
+        assertThat(balance(emp, PREV - 1).remaining()).isEqualByComparingTo("0");
+        assertThat(balance(emp, PREV).expired()).isEqualByComparingTo("0");
     }
 
     // 같은 날 다시 돌아도(수동 실행·복원 뒤 재계산) 결과가 같아야 한다: 두 번 소멸하거나 두 번 갚으면 안 된다.
     @Test
-    void 같은_날_두_번_실행해도_두_번_소멸하거나_두_번_갚지_않는다() {
+    @DisplayName("같은 날 두 번 실행해도 두 번 소멸하거나 두 번 갚지 않는다")
+    void runningTwiceSameDayDoesNotExpireOrRepayTwice() {
         // given: 잔여 10일 남은 직원과 2일 당겨쓴 직원
-        long plus = 직원("e@example.test", "ACTIVE");
-        잔액_넣기(plus, PREV, "15", "5");
-        long minus = 직원("f@example.test", "ACTIVE");
-        잔액_넣기(minus, PREV, "15", "17");
+        long plus = insertEmployee("e@example.test", "ACTIVE");
+        insertBalance(plus, PREV, "15", "5");
+        long minus = insertEmployee("f@example.test", "ACTIVE");
+        insertBalance(minus, PREV, "15", "17");
 
         // when: 같은 날 두 번 실행
         scheduler.dailyRecompute();
-        List<Map<String, Object>> first = 전체_잔액();
+        List<Map<String, Object>> first = allBalances();
         scheduler.dailyRecompute();
 
         // then: 두 번째 실행 뒤 잔액 표가 첫 실행 뒤와 똑같음(소멸 10일, 이월 -2 그대로)
-        assertThat(전체_잔액()).isEqualTo(first);
-        assertThat(잔액(plus, PREV).expired()).isEqualByComparingTo("10");
-        assertThat(잔액(minus, CUR).carriedOver()).isEqualByComparingTo("-2");
+        assertThat(allBalances()).isEqualTo(first);
+        assertThat(balance(plus, PREV).expired()).isEqualByComparingTo("10");
+        assertThat(balance(minus, CUR).carriedOver()).isEqualByComparingTo("-2");
     }
 
     // 부여·소멸은 재직자만 대상이다: 퇴사자의 잔액은 건드리지 않는다.
     @Test
-    void 퇴사자는_부여하지도_소멸하지도_않는다() {
+    @DisplayName("퇴사자는 부여하지도 소멸하지도 않는다")
+    void resignedEmployeeIsNeitherGrantedNorExpired() {
         // given: 퇴사자, 지난 기간 잔여 10일
-        long gone = 직원("g@example.test", "RESIGNED");
-        잔액_넣기(gone, PREV, "15", "5");
+        long gone = insertEmployee("g@example.test", "RESIGNED");
+        insertBalance(gone, PREV, "15", "5");
 
         // when: 매일 부여 작업 실행
         scheduler.dailyRecompute();
 
         // then: 소멸 없음, 이번 기간 잔액 행도 생기지 않음
-        assertThat(잔액(gone, PREV).expired()).isEqualByComparingTo("0");
+        assertThat(balance(gone, PREV).expired()).isEqualByComparingTo("0");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM leave_balances WHERE employee_id = ? AND year = ?",
                 Integer.class, gone, CUR)).isZero();
     }
 
     // 자동화 탭은 scheduled_job_runs 기록을 보여 준다: 성공 여부, "재직자 N명 부여·재계산" 문구, 끝난 시각.
     @Test
-    void 실행_결과가_자동화_탭_기록에_성공과_재직자_수로_남는다() {
+    @DisplayName("실행 결과가 자동화 탭 기록에 성공과 재직자 수로 남는다")
+    void runIsRecordedAsSuccessWithActiveCount() {
         // given: 재직자 2명, 퇴사자 1명
-        직원("h@example.test", "ACTIVE");
-        직원("i@example.test", "ACTIVE");
-        직원("j@example.test", "RESIGNED");
+        insertEmployee("h@example.test", "ACTIVE");
+        insertEmployee("i@example.test", "ACTIVE");
+        insertEmployee("j@example.test", "RESIGNED");
 
         // when: 매일 부여 작업 실행
         scheduler.dailyRecompute();
@@ -258,80 +262,83 @@ class LeaveAccrualJobIntegrationTest {
 
     // 날짜 경계: 기산일 전날 작업은 아무것도 바꾸지 않고, 당일 01:00 작업에서 소멸과 새 부여가 일어난다.
     @Test
-    void 기산일_전날_01시_작업은_지난_기간을_그대로_두고_당일_01시_작업이_소멸과_새_부여를_한다() {
+    @DisplayName("기산일 전날 01시 작업은 지난 기간을 그대로 두고 당일 01시 작업이 소멸과 새 부여를 한다")
+    void anniversaryEveRunKeepsPeriodAndAnniversaryRunExpiresAndGrants() {
         // given: 2023-03-10 입사 — 2025년 기간 = 2025-03-10 ~ 2026-03-09, 2026-03-10 에 근속 3년. 2025년 기간 15일 중 5일 사용
-        long emp = 직원("k@example.test", "ACTIVE", LocalDate.of(2023, 3, 10));
-        잔액_넣기(emp, 2025, "15", "5");
+        long emp = insertEmployee("k@example.test", "ACTIVE", LocalDate.of(2023, 3, 10));
+        insertBalance(emp, 2025, "15", "5");
 
         // when: 기산일 전날(2026-03-09) 01:00 작업
         CLOCK.set(LocalDate.of(2026, 3, 9));
         scheduler.dailyRecompute();
 
         // then: 2025년 기간 잔여 10일 그대로, 2026년 기간 행은 아직 없음
-        assertThat(잔액(emp, 2025).expired()).isEqualByComparingTo("0");
-        assertThat(잔액(emp, 2025).remaining()).isEqualByComparingTo("10");
-        assertThat(잔액_행_수(emp, 2026)).as("새 기간은 아직 없다").isZero();
+        assertThat(balance(emp, 2025).expired()).isEqualByComparingTo("0");
+        assertThat(balance(emp, 2025).remaining()).isEqualByComparingTo("10");
+        assertThat(balanceRowCount(emp, 2026)).as("새 기간은 아직 없다").isZero();
 
         // when: 기산일 당일(2026-03-10) 01:00 작업
         CLOCK.set(LocalDate.of(2026, 3, 10));
         scheduler.dailyRecompute();
 
         // then: 2025년 잔여 10일 소멸, 2026년 기간은 근속 3년 16일 부여
-        assertThat(잔액(emp, 2025).expired()).isEqualByComparingTo("10");
-        assertThat(잔액(emp, 2025).remaining()).isEqualByComparingTo("0");
-        assertThat(잔액(emp, 2026).granted()).as("근속 3년: 15 + 1").isEqualByComparingTo("16");
+        assertThat(balance(emp, 2025).expired()).isEqualByComparingTo("10");
+        assertThat(balance(emp, 2025).remaining()).isEqualByComparingTo("0");
+        assertThat(balance(emp, 2026).granted()).as("근속 3년: 15 + 1").isEqualByComparingTo("16");
     }
 
     // 2월 29일 입사자는 평년에 2월 28일을 기념일로 본다(정책 1장): 그날 01:00 작업에서 새 기간이 시작돼야 한다.
     @Test
-    void 입사일이_2월_29일이면_평년_2월_28일_01시_작업에서_새_기간이_시작된다() {
+    @DisplayName("입사일이 2월 29일이면 평년 2월 28일 01시 작업에서 새 기간이 시작된다")
+    void feb29HireStartsNewPeriodOnFeb28InCommonYear() {
         // given: 2024-02-29 입사 — 2026년 기간 = 2026-02-28 ~ 2027-02-27, 2027-02-28 에 근속 3년. 2026년 기간 4일 사용
-        long emp = 직원("l@example.test", "ACTIVE", LocalDate.of(2024, 2, 29));
-        잔액_넣기(emp, 2026, "15", "4");
+        long emp = insertEmployee("l@example.test", "ACTIVE", LocalDate.of(2024, 2, 29));
+        insertBalance(emp, 2026, "15", "4");
 
         // when: 기간 마지막 날(2027-02-27) 01:00 작업
         CLOCK.set(LocalDate.of(2027, 2, 27));
         scheduler.dailyRecompute();
 
         // then: 소멸 없음, 2027년 기간 행 없음
-        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("0");
-        assertThat(잔액_행_수(emp, 2027)).isZero();
+        assertThat(balance(emp, 2026).expired()).isEqualByComparingTo("0");
+        assertThat(balanceRowCount(emp, 2027)).isZero();
 
         // when: 평년 기념일(2027-02-28) 01:00 작업
         CLOCK.set(LocalDate.of(2027, 2, 28));
         scheduler.dailyRecompute();
 
         // then: 2026년 기간 잔여 11일(근속 2년 15일 − 4일) 소멸, 2027년 기간 16일 부여
-        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("11");
-        assertThat(잔액(emp, 2027).granted()).as("근속 3년: 15 + 1").isEqualByComparingTo("16");
+        assertThat(balance(emp, 2026).expired()).isEqualByComparingTo("11");
+        assertThat(balance(emp, 2027).granted()).as("근속 3년: 15 + 1").isEqualByComparingTo("16");
     }
 
     // 회계연도 기준(4월 1일 시작)도 같다: 시작일 전날은 그대로, 시작일 01:00 작업에서 소멸과 새 부여가 일어난다.
     @Test
-    void 회계연도_기준이면_회계_시작일_전날은_그대로이고_당일_01시_작업이_소멸과_새_부여를_한다() {
+    @DisplayName("회계연도 기준이면 회계 시작일 전날은 그대로이고 당일 01시 작업이 소멸과 새 부여를 한다")
+    void fiscalYearStartRunExpiresAndGrantsButEveDoesNot() {
         // given: 회계연도 기준(4월 1일 시작)
         policy = fiscalPolicy(4, 1);
         // 2020-09-01 입사: 2026년 기간 = 2026-04-01 ~ 2027-03-31, 그 기간 17일 중 7일 사용
-        long emp = 직원("m@example.test", "ACTIVE", LocalDate.of(2020, 9, 1));
-        잔액_넣기(emp, 2026, "17", "7");
+        long emp = insertEmployee("m@example.test", "ACTIVE", LocalDate.of(2020, 9, 1));
+        insertBalance(emp, 2026, "17", "7");
 
         // when: 회계연도 마지막 날(2027-03-31) 01:00 작업
         CLOCK.set(LocalDate.of(2027, 3, 31));
         scheduler.dailyRecompute();
 
         // then: 2026년 기간은 근속 5년 17일로 다시 계산될 뿐 소멸 없음, 2027년 행 없음
-        assertThat(잔액(emp, 2026).granted()).as("근속 5년: 15 + 2").isEqualByComparingTo("17");
-        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("0");
-        assertThat(잔액_행_수(emp, 2027)).isZero();
+        assertThat(balance(emp, 2026).granted()).as("근속 5년: 15 + 2").isEqualByComparingTo("17");
+        assertThat(balance(emp, 2026).expired()).isEqualByComparingTo("0");
+        assertThat(balanceRowCount(emp, 2027)).isZero();
 
         // when: 새 회계연도 시작일(2027-04-01) 01:00 작업
         CLOCK.set(LocalDate.of(2027, 4, 1));
         scheduler.dailyRecompute();
 
         // then: 2026년 잔여 10일 소멸, 2027년 17일 부여, 이월 0
-        assertThat(잔액(emp, 2026).expired()).isEqualByComparingTo("10");
-        assertThat(잔액(emp, 2027).granted()).as("근속 6년: 15 + 2").isEqualByComparingTo("17");
-        assertThat(잔액(emp, 2027).carriedOver()).isEqualByComparingTo("0");
+        assertThat(balance(emp, 2026).expired()).isEqualByComparingTo("10");
+        assertThat(balance(emp, 2027).granted()).as("근속 6년: 15 + 2").isEqualByComparingTo("17");
+        assertThat(balance(emp, 2027).carriedOver()).isEqualByComparingTo("0");
     }
 
     // --- helpers ---
@@ -378,25 +385,25 @@ class LeaveAccrualJobIntegrationTest {
     }
 
     // 그 직원·연도의 잔액 행 수(새 기간 행이 생겼는지 볼 때)
-    private static int 잔액_행_수(long employeeId, int year) {
+    private static int balanceRowCount(long employeeId, int year) {
         return jdbc.queryForObject("SELECT count(*) FROM leave_balances WHERE employee_id = ? AND year = ?",
                 Integer.class, employeeId, year);
     }
 
     // DB 에서 읽은 잔액 한 행. 잔여 = 부여 + 이월 − 사용 − 소멸
-    record 잔액(BigDecimal granted, BigDecimal used, BigDecimal carriedOver, BigDecimal expired) {
+    record BalanceRow(BigDecimal granted, BigDecimal used, BigDecimal carriedOver, BigDecimal expired) {
         BigDecimal remaining() {
             return granted.add(carriedOver).subtract(used).subtract(expired);
         }
     }
 
     // 기본 입사일(근속 3년, 두어 달 전 새 기간 시작) 직원 추가
-    private static long 직원(String email, String status) {
-        return 직원(email, status, HIRE);
+    private static long insertEmployee(String email, String status) {
+        return insertEmployee(email, status, HIRE);
     }
 
     // 입사일을 정한 일반 직원(EMPLOYEE) 추가
-    private static long 직원(String email, String status, LocalDate hireDate) {
+    private static long insertEmployee(String email, String status, LocalDate hireDate) {
         // 권한 줄(role_assignments)이 없으면 사원이다(V20). 이메일·이름은 암호문, email_hash 는 지문(V34)
         Map<String, String> sealed = TestCrypto.employee(email, email);
         return jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date, status) "
@@ -405,13 +412,13 @@ class LeaveAccrualJobIntegrationTest {
     }
 
     // 그 기간에 부여·승인된 사용 일수를 넣은 잔액 행(이월·소멸은 0)
-    private static void 잔액_넣기(long employeeId, int year, String granted, String used) {
+    private static void insertBalance(long employeeId, int year, String granted, String used) {
         jdbc.update("INSERT INTO leave_balances (employee_id, year, granted, used) VALUES (?, ?, ?, ?)",
                 employeeId, year, new BigDecimal(granted), new BigDecimal(used));
     }
 
     /** year 기간에서 뺄 결재 대기 연차(기간 시작 열흘 뒤부터) */
-    private static void 결재_대기(long employeeId, int year, String days) {
+    private static void insertPending(long employeeId, int year, String days) {
         LocalDate start = PERIODS.startOf(HIRE, year, POLICY).plusDays(10);
         BigDecimal d = new BigDecimal(days);
         jdbc.update("INSERT INTO leave_requests (employee_id, leave_type_id, start_date, end_date, days, applied_year, "
@@ -420,16 +427,16 @@ class LeaveAccrualJobIntegrationTest {
     }
 
     // 그 직원·연도의 잔액 행 읽기
-    private static 잔액 잔액(long employeeId, int year) {
+    private static BalanceRow balance(long employeeId, int year) {
         return jdbc.queryForObject("SELECT granted, used, carried_over, expired FROM leave_balances "
                         + "WHERE employee_id = ? AND year = ?",
-                (rs, i) -> new 잔액(rs.getBigDecimal("granted"), rs.getBigDecimal("used"),
+                (rs, i) -> new BalanceRow(rs.getBigDecimal("granted"), rs.getBigDecimal("used"),
                         rs.getBigDecimal("carried_over"), rs.getBigDecimal("expired")),
                 employeeId, year);
     }
 
     // 모든 잔액 행(두 번 실행해도 그대로인지 비교할 때)
-    private static List<Map<String, Object>> 전체_잔액() {
+    private static List<Map<String, Object>> allBalances() {
         return jdbc.queryForList("SELECT employee_id, year, granted, used, carried_over, expired FROM leave_balances "
                 + "ORDER BY employee_id, year");
     }

@@ -19,8 +19,6 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,7 +27,6 @@ import org.junit.jupiter.api.Test;
  * 근거: docs/decisions/2026-10-29-personal-data-encryption.md 추가 결정 2.
  */
 @DisplayName("휴가 목록 검색어의 이름")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestSearchNameTest {
 
     private static final List<EmployeeText> EMPLOYEES = List.of(
@@ -64,7 +61,8 @@ class LeaveRequestSearchNameTest {
 
     // 이름 일부로 찾던 것을 그대로 쓰게 한다: 그 사람이 신청했거나 결재한 휴가
     @Test
-    void 이름_일부로_찾으면_그_직원이_신청하거나_결재한_휴가를_찾는다() {
+    @DisplayName("이름 일부로 찾으면 그 직원이 신청하거나 결재한 휴가를 찾는다")
+    void partialNameFindsLeaveRequestedOrApprovedByThatEmployee() {
         // when: "철수" 로 검색
         search("철수");
 
@@ -75,7 +73,8 @@ class LeaveRequestSearchNameTest {
 
     // 사유는 병가 사유 같은 민감정보라 암호화했다. 암호문에 LIKE 는 늘 빈 결과라 조건에서 뺐다
     @Test
-    void 사유는_검색어로_찾지_않는다() {
+    @DisplayName("사유는 검색어로 찾지 않는다")
+    void doesNotSearchReason() {
         // when: 사유에 있을 법한 단어로 검색
         search("병원");
 

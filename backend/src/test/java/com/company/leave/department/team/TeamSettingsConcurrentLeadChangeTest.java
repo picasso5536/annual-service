@@ -33,8 +33,6 @@ import java.util.Map;
 import org.hibernate.annotations.DynamicUpdate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -58,7 +56,6 @@ import org.springframework.transaction.support.TransactionOperations;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("팀 자동 승인 저장과 팀장 교체가 겹칠 때")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class TeamSettingsConcurrentLeadChangeTest {
 
     @Mock private EmployeeService employeeService;
@@ -89,13 +86,13 @@ class TeamSettingsConcurrentLeadChangeTest {
                 leaveRequestService, requestRepository, balanceService,
                 new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
                 TransactionOperations.withoutTransaction());
-        Department 회사 = 부서(1L, "회사", null);
-        플랫폼파트 = 부서(3L, "플랫폼파트", 회사);
-        개발1파트 = 부서(4L, "개발1파트", 회사);
-        개발2파트 = 부서(9L, "개발2파트", 회사);
-        파트장 = 직원(7L, 플랫폼파트);
-        새_파트장 = 직원(8L, 플랫폼파트);
-        겸임_팀장 = 직원(20L, 개발1파트);
+        Department 회사 = department(1L, "회사", null);
+        플랫폼파트 = department(3L, "플랫폼파트", 회사);
+        개발1파트 = department(4L, "개발1파트", 회사);
+        개발2파트 = department(9L, "개발2파트", 회사);
+        파트장 = employee(7L, 플랫폼파트);
+        새_파트장 = employee(8L, 플랫폼파트);
+        겸임_팀장 = employee(20L, 개발1파트);
         플랫폼파트.assignLead(파트장);
         개발1파트.assignLead(겸임_팀장);
         개발2파트.assignLead(겸임_팀장);
@@ -109,7 +106,8 @@ class TeamSettingsConcurrentLeadChangeTest {
 
     // 확인을 잠금보다 먼저 하면 잠금을 기다리는 동안 바뀐 팀장을 못 본다. 잠금은 id 순이어야 두 저장이 서로 기다리다 멈추지 않는다.
     @Test
-    void 보낸_부서를_id_순으로_잠근_뒤에_맡은_부서를_다시_읽어_확인한다() {
+    @DisplayName("보낸 부서를 id 순으로 잠근 뒤에 맡은 부서를 다시 읽어 확인한다")
+    void locksDepartmentsByIdThenRereadsLedDepartments() {
         // given: 겸임 팀장이 개발2파트(9)·개발1파트(4) 순서로 신청 자동 승인을 켜는 요청
         TeamDtos.SaveRequest req = new TeamDtos.SaveRequest(List.of(
                 new TeamDtos.DepartmentSwitches(9L, true, false),
@@ -129,7 +127,8 @@ class TeamSettingsConcurrentLeadChangeTest {
     // L4 의 겹침: 파트장이 저장을 누른 사이 인사관리자가 팀장을 교체(자동 승인을 끔)하고 먼저 커밋했다. 예전에는 미리 읽은
     // 팀장 정보로 통과해 새 팀장 부서의 자동 승인을 예전 팀장 설정으로 다시 켰다.
     @Test
-    void 잠금을_기다리는_사이_팀장이_바뀌었으면_자동_승인을_켜지_않고_403으로_막는다() {
+    @DisplayName("잠금을 기다리는 사이 팀장이 바뀌었으면 자동 승인을 켜지 않고 403으로 막는다")
+    void rejectsWith403WhenLeadChangesWhileWaitingForLock() {
         // given: 파트장이 플랫폼파트 신청·취소 자동 승인을 켜는 요청. 부서 잠금을 기다리는 사이 팀장이 새 파트장으로 교체됨
         TeamDtos.SaveRequest req = new TeamDtos.SaveRequest(List.of(new TeamDtos.DepartmentSwitches(3L, true, true)));
         when(departmentRepository.lockAllById(List.of(3L))).thenAnswer(inv -> {
@@ -152,7 +151,8 @@ class TeamSettingsConcurrentLeadChangeTest {
 
     // 보낼 부서가 없으면 잠글 것도 없다(빈 IN 목록으로 조회하지 않는다).
     @Test
-    void 보낸_부서가_없으면_잠그지_않는다() {
+    @DisplayName("보낸 부서가 없으면 잠그지 않는다")
+    void doesNotLockWithoutDepartments() {
         // when: 빈 요청 저장
         service.save(파트장.getId(), new TeamDtos.SaveRequest(List.of()));
 
@@ -162,7 +162,8 @@ class TeamSettingsConcurrentLeadChangeTest {
 
     // 행 전체 UPDATE 면 자동 승인 저장이 동시에 커밋된 부서 이동의 상위 부서를 예전 값으로 되돌린다. 이 표시가 빠지면 다시 생긴다.
     @Test
-    void 부서는_바뀐_칸만_저장한다() {
+    @DisplayName("부서는 바뀐 칸만 저장한다")
+    void savesOnlyChangedDepartmentFields() {
         // when & then: Department 에 @DynamicUpdate
         assertThat(Department.class.isAnnotationPresent(DynamicUpdate.class)).isTrue();
     }
@@ -170,14 +171,14 @@ class TeamSettingsConcurrentLeadChangeTest {
     // --- helpers ---
 
     /** 상위 부서를 가진 부서를 id 를 붙여 만든다. */
-    private static Department 부서(Long id, String name, Department parent) {
+    private static Department department(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
     /** 재직 팀장("직원{id}")을 만들어 직원 조회 맵에 넣는다. */
-    private Employee 직원(Long id, Department department) {
+    private Employee employee(Long id, Department department) {
         Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
                 .hireDate(LocalDate.of(2020, 3, 1)).department(department).role(Role.TEAM_LEAD).build();
         ReflectionTestUtils.setField(e, "id", id);

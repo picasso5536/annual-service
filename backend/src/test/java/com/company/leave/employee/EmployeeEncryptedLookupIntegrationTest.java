@@ -21,8 +21,6 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -55,7 +53,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("암호화된 직원 표의 로그인 찾기와 검색(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class EmployeeEncryptedLookupIntegrationTest {
 
     @Container
@@ -75,9 +72,9 @@ class EmployeeEncryptedLookupIntegrationTest {
         context = new AnnotationConfigApplicationContext(Config.class);
         employees = context.getBean(EmployeeRepository.class);
         tx = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-        저장("Hong@Company.com", "홍길동", "010-1234-5678");
-        저장("kim@company.com", "김철수", null);
-        저장("lee@partner.co.kr", "이영희", null);
+        saveEmployee("Hong@Company.com", "홍길동", "010-1234-5678");
+        saveEmployee("kim@company.com", "김철수", null);
+        saveEmployee("lee@partner.co.kr", "이영희", null);
     }
 
     @AfterAll
@@ -88,7 +85,7 @@ class EmployeeEncryptedLookupIntegrationTest {
     }
 
     // 스프링 JPA 감사가 없는 작은 컨텍스트라 생성·수정 시각은 직접 넣는다
-    private static Employee 저장(String email, String name, String phone) {
+    private static Employee saveEmployee(String email, String name, String phone) {
         Employee employee = Employee.builder().email(email).passwordHash("h").name(name).phone(phone)
                 .hireDate(LocalDate.of(2024, 1, 2)).build();
         ReflectionTestUtils.setField(employee, "createdAt", Instant.now());
@@ -98,7 +95,8 @@ class EmployeeEncryptedLookupIntegrationTest {
 
     // 로그인은 DB 에서 이메일을 글자로 비교할 수 없다(암호문은 매번 다르다). 지문이 틀리면 아무도 로그인하지 못한다.
     @Test
-    void 로그인_이메일은_대소문자와_앞뒤_공백을_달리_써도_찾고_DB에는_암호문만_있다() {
+    @DisplayName("로그인 이메일은 대소문자와 앞뒤 공백을 달리 써도 찾고 DB에는 암호문만 있다")
+    void findsLoginEmailIgnoringCaseAndSpacesAndStoresCiphertext() {
         // when: 저장할 때와 다른 대소문자, 앞뒤 공백
         Employee found = employees.findByEmail("  HONG@company.COM ").orElseThrow();
 
@@ -116,9 +114,10 @@ class EmployeeEncryptedLookupIntegrationTest {
 
     // 지문은 엔티티 리스너가 저장 직전에 채운다. 바꾼 이메일의 지문이 안 바뀌면 새 이메일로 로그인할 수 없다.
     @Test
-    void 이메일을_바꾸면_지문도_바뀌어_새_이메일로만_찾는다() {
+    @DisplayName("이메일을 바꾸면 지문도 바뀌어 새 이메일로만 찾는다")
+    void changingEmailUpdatesHashAndFindsOnlyNewEmail() {
         // given: 이 테스트만 쓰는 직원
-        Long id = 저장("before@company.com", "박변경", null).getId();
+        Long id = saveEmployee("before@company.com", "박변경", null).getId();
 
         // when: 엔티티의 이메일만 바꾸고 커밋(변경 감지로 UPDATE)
         tx.executeWithoutResult(status -> employees.findById(id).orElseThrow().changeEmail("after@company.com"));
@@ -130,15 +129,17 @@ class EmployeeEncryptedLookupIntegrationTest {
 
     // 예전에는 이메일 칸 자체에 유일 제약이 있었다. 암호문은 매번 달라 그 제약이 의미가 없어 지문 칸으로 옮겼다.
     @Test
-    void 대소문자만_다른_같은_이메일은_두_번_저장할_수_없다() {
+    @DisplayName("대소문자만 다른 같은 이메일은 두 번 저장할 수 없다")
+    void cannotSaveSameEmailDifferingOnlyInCase() {
         // when & then: kim@company.com 이 있는데 KIM@Company.com 저장
-        assertThatThrownBy(() -> 저장("KIM@Company.com", "김철수2", null))
+        assertThatThrownBy(() -> saveEmployee("KIM@Company.com", "김철수2", null))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     // 사용자 관리 검색은 이름·이메일·전화번호 일부로 찾는다. DB 에서 못 하니 자바에서 고른 ID 로 다시 찾는 길을 본다.
     @Test
-    void 이름_일부나_이메일_일부로_찾는다() {
+    @DisplayName("이름 일부나 이메일 일부로 찾는다")
+    void searchesByPartialNameOrEmail() {
         // when & then: 이름 일부
         assertThat(search("길동", 0, 20).getContent()).extracting(Employee::getName).containsExactly("홍길동");
         // when & then: 이메일 일부(대소문자 무관)
@@ -149,7 +150,8 @@ class EmployeeEncryptedLookupIntegrationTest {
 
     // 이름순 정렬도 자바에서 한다. 페이지를 나눈 뒤 정렬하면 쪽마다 순서가 어긋나므로 전체를 정렬한 뒤 나누는지 본다.
     @Test
-    void 이름_가나다순으로_정렬한_뒤_페이지를_나눈다() {
+    @DisplayName("이름 가나다순으로 정렬한 뒤 페이지를 나눈다")
+    void sortsByNameThenPaginates() {
         // given: 저장된 모든 직원 이름의 가나다순
         Collator korean = Collator.getInstance(Locale.KOREAN);
         List<String> sorted = employees.findAll().stream().map(Employee::getName)
@@ -168,7 +170,8 @@ class EmployeeEncryptedLookupIntegrationTest {
 
     // 회사 메일 도메인인지 보는 기능(domainForLog 등)이 이메일 끝을 비교한다. LIKE 대신 자바에서 비교한다.
     @Test
-    void 이메일_끝_도메인으로_있는지_본다() {
+    @DisplayName("이메일 끝 도메인으로 있는지 본다")
+    void checksExistenceByEmailDomain() {
         // when & then: 대소문자 무관하게 끝이 맞으면 있음
         assertThat(employees.existsByEmailEndingWithIgnoreCase("@PARTNER.co.kr")).isTrue();
         assertThat(employees.existsByEmailEndingWithIgnoreCase("@none.com")).isFalse();

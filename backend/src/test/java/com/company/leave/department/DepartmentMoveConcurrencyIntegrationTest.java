@@ -28,8 +28,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -56,7 +54,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("부서 동시 이동과 부서 고리(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DepartmentMoveConcurrencyIntegrationTest {
 
     @Container
@@ -93,7 +90,7 @@ class DepartmentMoveConcurrencyIntegrationTest {
 
     /** 부서를 모두 지우고 최상위 부서 A·B 두 개만 새로 만든다(반복 테스트에서도 매 회 부른다). */
     @BeforeEach
-    void 최상위_부서_A와_B() {
+    void createTopDepartmentsAAndB() {
         jdbc.update("UPDATE departments SET parent_id = NULL");
         jdbc.update("DELETE FROM departments");
         a = jdbc.queryForObject("INSERT INTO departments (name) VALUES ('A') RETURNING id", Long.class);
@@ -102,15 +99,16 @@ class DepartmentMoveConcurrencyIntegrationTest {
 
     /** 기다리던 작업 스레드를 멈춘다. */
     @AfterEach
-    void 스레드_정리() {
+    void shutdownThreads() {
         pool.shutdownNow();
     }
 
     // SEC-M3 재현을 순서대로 고정한다. 잠금이 없으면 두 번째 이동이 첫 이동의 커밋 전 상태를 보고 검사를 통과해 고리가 생긴다.
     // 잠금을 빼면 이 테스트가 실패한다(개발 문서 17장).
     @Test
+    @DisplayName("먼저 시작한 이동이 끝날 때까지 다음 이동은 기다렸다가 고리가 되면 거부된다")
     @Timeout(30)
-    void 먼저_시작한_이동이_끝날_때까지_다음_이동은_기다렸다가_고리가_되면_거부된다() throws Exception {
+    void secondMoveWaitsForFirstAndIsRejectedIfItMakesCycle() throws Exception {
         // given: 첫 이동(A → B 아래)이 잠금을 쥔 채 커밋 전에 멈춰 있다
         CountDownLatch movedA = new CountDownLatch(1);
         CountDownLatch commitA = new CountDownLatch(1);
@@ -143,11 +141,12 @@ class DepartmentMoveConcurrencyIntegrationTest {
 
     // 순서를 고정하지 않은 실제 경합. 타이밍에 따라 한 번은 통과할 수 있어 20번 되풀이한다(잠금을 빼면 실패한다, 개발 문서 17장).
     @Test
+    @DisplayName("서로를 상위로 옮기는 두 이동을 동시에 보내면 하나만 성공하고 고리가 생기지 않는다")
     @Timeout(60)
-    void 서로를_상위로_옮기는_두_이동을_동시에_보내면_하나만_성공하고_고리가_생기지_않는다() throws Exception {
+    void concurrentMutualMovesLetOnlyOneSucceedWithoutCycle() throws Exception {
         for (int round = 0; round < 20; round++) {
             // given: 최상위 A·B 를 새로 만든다
-            최상위_부서_A와_B();
+            createTopDepartmentsAAndB();
             // when: 두 스레드가 같은 순간에 A → B 아래, B → A 아래 이동을 보낸다
             CyclicBarrier start = new CyclicBarrier(2);
             Future<Boolean> ab = pool.submit(() -> moveAfter(start, a, b));
@@ -163,10 +162,11 @@ class DepartmentMoveConcurrencyIntegrationTest {
 
     // 고치기 전에 생긴 고리가 DB 에 남아 있을 수 있다. 재귀 CTE 가 UNION(중복 제거)이 아니면 끝없이 돌아 팀장 범위 계산·이동이 멈춘다.
     @Test
+    @DisplayName("고리가 이미 있어도 하위 부서 조회는 한 바퀴 돌고 끝난다")
     @Timeout(30)
-    void 고리가_이미_있어도_하위_부서_조회는_한_바퀴_돌고_끝난다() {
+    void subtreeQueryEndsAfterOneLoopOnExistingCycle() {
         // given: A ↔ B 고리
-        만든_고리();
+        createCycle();
 
         // when & then: 어느 쪽에서 조회해도 A·B 두 개로 끝난다(문장 5초 제한에 걸리지 않음)
         assertThat(departments.findSubtreeIds(a)).containsExactlyInAnyOrder(a, b);
@@ -175,10 +175,11 @@ class DepartmentMoveConcurrencyIntegrationTest {
 
     // 리포트 부서 경로·결재 팀장 찾기가 상위로 올라간다. getParent() 를 그대로 따라가면 고리에서 무한 반복한다.
     @Test
+    @DisplayName("고리가 이미 있어도 상위 부서 따라가기는 지나온 부서에서 멈춘다")
     @Timeout(30)
-    void 고리가_이미_있어도_상위_부서_따라가기는_지나온_부서에서_멈춘다() {
+    void ancestorWalkStopsAtVisitedDepartmentOnExistingCycle() {
         // given: A ↔ B 고리
-        만든_고리();
+        createCycle();
 
         // when: 실제 엔티티로 A 에서 위로 따라간다
         List<Long> chain = tx.execute(s -> departments.findById(a).orElseThrow().selfAndAncestors().stream()
@@ -190,10 +191,11 @@ class DepartmentMoveConcurrencyIntegrationTest {
 
     // 남아 있는 고리를 관리자가 화면에서 풀 수 있어야 한다. 고리 안 이동은 막고, 고리 밖 부서 아래로 옮기는 것은 허용한다.
     @Test
+    @DisplayName("고리가 이미 있으면 고리 안으로의 이동도 거부된다")
     @Timeout(30)
-    void 고리가_이미_있으면_고리_안으로의_이동도_거부된다() {
+    void moveIntoExistingCycleIsRejected() {
         // given: A ↔ B 고리와 고리 밖 최상위 부서 C
-        만든_고리();
+        createCycle();
         long c = jdbc.queryForObject("INSERT INTO departments (name) VALUES ('C') RETURNING id", Long.class);
 
         // when & then: A 를 B 아래로(고리 안) → 거부
@@ -206,7 +208,7 @@ class DepartmentMoveConcurrencyIntegrationTest {
     }
 
     /** SQL 로 A → B → A 고리를 직접 만든다(이 수정 전 동시 이동으로 생기던 상태) */
-    private void 만든_고리() {
+    private void createCycle() {
         jdbc.update("UPDATE departments SET parent_id = ? WHERE id = ?", b, a);
         jdbc.update("UPDATE departments SET parent_id = ? WHERE id = ?", a, b);
     }

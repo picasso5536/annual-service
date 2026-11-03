@@ -25,8 +25,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -49,7 +47,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 조회의 팀장 범위")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class EmployeeServiceLeadScopeTest {
 
     @Mock private EmployeeRepository employees;
@@ -71,12 +68,12 @@ class EmployeeServiceLeadScopeTest {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
                 org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees));
-        Department 연구소 = 부서(2L, null);
-        플랫폼실 = 부서(3L, 연구소);
-        Department 개발1파트 = 부서(4L, 플랫폼실);
-        연구소장 = 직원(102L, 연구소, Role.TEAM_LEAD);
-        Employee 실장 = 직원(103L, 플랫폼실, Role.TEAM_LEAD);
-        개발1파트원 = 직원(106L, 개발1파트, Role.EMPLOYEE);
+        Department 연구소 = department(2L, null);
+        플랫폼실 = department(3L, 연구소);
+        Department 개발1파트 = department(4L, 플랫폼실);
+        연구소장 = employee(102L, 연구소, Role.TEAM_LEAD);
+        Employee 실장 = employee(103L, 플랫폼실, Role.TEAM_LEAD);
+        개발1파트원 = employee(106L, 개발1파트, Role.EMPLOYEE);
         연구소.assignLead(연구소장);
         개발1파트.assignLead(연구소장);
         플랫폼실.assignLead(실장);
@@ -98,7 +95,8 @@ class EmployeeServiceLeadScopeTest {
 
     // M2: 연구소장은 개발1파트 소속이라 부서만 보면 실장 범위지만, 실장보다 위라 "없는 사람"으로 처리해야 한다(범위 밖과 같은 응답).
     @Test
-    void 중간_팀장은_손자_팀을_함께_맡은_상위_팀장의_상세를_볼_수_없다() {
+    @DisplayName("중간 팀장은 손자 팀을 함께 맡은 상위 팀장의 상세를 볼 수 없다")
+    void midLeadCannotViewUpperLeadAlsoLeadingGrandchild() {
         // when & then: 연구소장 상세는 EMPLOYEE_NOT_FOUND
         assertThatThrownBy(() -> service.get(연구소장.getId()))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -107,14 +105,16 @@ class EmployeeServiceLeadScopeTest {
 
     // 고친 뒤에도 맡은 손자 팀의 팀원은 그대로 보인다(빼는 범위가 넓어지지 않게).
     @Test
-    void 중간_팀장은_손자_팀_팀원의_상세를_본다() {
+    @DisplayName("중간 팀장은 손자 팀 팀원의 상세를 본다")
+    void midLeadViewsGrandchildTeamMember() {
         // when & then: 개발1파트원 상세는 그대로 보인다
         assertThat(service.get(개발1파트원.getId()).id()).isEqualTo(개발1파트원.getId());
     }
 
     // 목록 검색은 DB 조건으로 거른다: 허용 부서(플랫폼실·개발1파트)와 뺄 직원(연구소장)을 함께 넘겨야 한다.
     @Test
-    void 중간_팀장의_사용자_목록_조건에서_상위_팀장을_뺀다() {
+    @DisplayName("중간 팀장의 사용자 목록 조건에서 상위 팀장을 뺀다")
+    void midLeadUserListExcludesUpperLead() {
         // given: 검색 결과는 비어 있다(조건만 본다)
         when(employees.search(any(), any())).thenReturn(Page.empty());
         Pageable pageable = PageRequest.of(0, 20);
@@ -129,13 +129,13 @@ class EmployeeServiceLeadScopeTest {
         assertThat(condition.getValue().excludedEmployeeIds()).containsExactly(연구소장.getId());
     }
 
-    private static Department 부서(Long id, Department parent) {
+    private static Department department(Long id, Department parent) {
         Department d = new Department("부서" + id, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
-    private static Employee 직원(Long id, Department department, Role role) {
+    private static Employee employee(Long id, Department department, Role role) {
         Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
                 .department(department).role(role).build();
         ReflectionTestUtils.setField(e, "id", id);

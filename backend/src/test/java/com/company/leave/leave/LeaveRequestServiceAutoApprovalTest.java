@@ -51,8 +51,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -78,7 +76,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("자동 승인")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestServiceAutoApprovalTest {
 
     private static final LocalDate TUE = LocalDate.of(2027, 5, 4);
@@ -132,20 +129,20 @@ class LeaveRequestServiceAutoApprovalTest {
                         new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
                 auditService, TestClock.CLOCK);
 
-        Department 본사 = 부서(1L, "본사", null);
+        Department 본사 = department(1L, "본사", null);
         // 자가 승인은 최상위 부서(부모 없는 부서) 팀장만이라(L8) 제품개발팀을 부모 없는 부서로 둔다
-        제품개발팀 = 부서(2L, "제품개발팀", null);
-        플랫폼파트 = 부서(3L, "플랫폼파트", 제품개발팀);
-        Department 데이터파트 = 부서(4L, "데이터파트", 제품개발팀);
-        경영지원팀 = 부서(5L, "경영지원팀", 본사);
-        총무팀 = 부서(10L, "총무팀", 본사);
+        제품개발팀 = department(2L, "제품개발팀", null);
+        플랫폼파트 = department(3L, "플랫폼파트", 제품개발팀);
+        Department 데이터파트 = department(4L, "데이터파트", 제품개발팀);
+        경영지원팀 = department(5L, "경영지원팀", 본사);
+        총무팀 = department(10L, "총무팀", 본사);
 
-        인사관리자 = 직원(11L, 경영지원팀, Role.HR_ADMIN);
-        개발팀장 = 직원(2L, 제품개발팀, Role.TEAM_LEAD);
-        파트장 = 직원(7L, 플랫폼파트, Role.TEAM_LEAD);
-        파트원 = 직원(13L, 플랫폼파트, Role.EMPLOYEE);
-        데이터파트원 = 직원(15L, 데이터파트, Role.EMPLOYEE);
-        총무팀원 = 직원(14L, 총무팀, Role.EMPLOYEE);
+        인사관리자 = employee(11L, 경영지원팀, Role.HR_ADMIN);
+        개발팀장 = employee(2L, 제품개발팀, Role.TEAM_LEAD);
+        파트장 = employee(7L, 플랫폼파트, Role.TEAM_LEAD);
+        파트원 = employee(13L, 플랫폼파트, Role.EMPLOYEE);
+        데이터파트원 = employee(15L, 데이터파트, Role.EMPLOYEE);
+        총무팀원 = employee(14L, 총무팀, Role.EMPLOYEE);
 
         제품개발팀.assignLead(개발팀장);
         플랫폼파트.assignLead(파트장);
@@ -187,17 +184,17 @@ class LeaveRequestServiceAutoApprovalTest {
     // 어느 부서의 스위치를 따르는지(6장 자동 승인 표)
     @Nested
     @DisplayName("따르는 설정")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 따르는_설정 {
+    class FollowedSetting {
 
         // 기본 경우: 사원은 직속 부서(팀장 있음)의 설정을 따르고, 승인자는 그 팀장 이름으로 남는다.
         @Test
-        void 사원은_직속_부서_설정을_따라_그_팀장_이름으로_자동_승인된다() {
+        @DisplayName("사원은 직속 부서 설정을 따라 그 팀장 이름으로 자동 승인된다")
+        void employeeFollowsOwnDepartmentSettingAndIsApprovedInLeadsName() {
             // given: 플랫폼파트 신청 자동 승인 켬
             플랫폼파트.changeAutoApproval(true, false);
 
             // when: 파트원이 05-04 연차 신청
-            LeaveRequestDtos.Response res = service.create(파트원.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(파트원.getId(), createRequest(TUE));
 
             // then: 바로 승인, 자동 표시, 승인자 파트장
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -207,12 +204,13 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 직속 부서에 팀장이 있으면 그 부서 설정만 본다. 상위 부서가 켜져 있어도 따르지 않는다.
         @Test
-        void 상위_부서만_켜져_있으면_직속_부서에_팀장이_있는_사원은_따르지_않는다() {
+        @DisplayName("상위 부서만 켜져 있으면 직속 부서에 팀장이 있는 사원은 따르지 않는다")
+        void ignoresParentSettingWhenOwnDepartmentHasLead() {
             // given: 상위 제품개발팀만 켬(플랫폼파트는 꺼짐)
             제품개발팀.changeAutoApproval(true, true);
 
             // when: 파트원 신청
-            LeaveRequestDtos.Response res = service.create(파트원.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(파트원.getId(), createRequest(TUE));
 
             // then: 결재 대기, 자동 아님
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -221,12 +219,13 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 직속 부서에 팀장이 없으면 결재할 팀장을 찾아 올라간 부서(제품개발팀)의 설정을 따른다.
         @Test
-        void 직속_부서에_팀장이_없으면_위로_처음_팀장이_있는_부서_설정을_따른다() {
+        @DisplayName("직속 부서에 팀장이 없으면 위로 처음 팀장이 있는 부서 설정을 따른다")
+        void followsNearestAncestorWithLeadWhenOwnDepartmentHasNone() {
             // given: 제품개발팀 신청 자동 승인 켬
             제품개발팀.changeAutoApproval(true, false);
 
             // when: 부서장 없는 데이터파트의 직원이 신청
-            LeaveRequestDtos.Response res = service.create(데이터파트원.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(데이터파트원.getId(), createRequest(TUE));
 
             // then: 승인, 승인자 개발팀장
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -235,16 +234,17 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 하위 팀장의 신청은 그것을 결재할 상위 팀장의 부서 설정을 따른다(자기 부서 설정이 아니다).
         @Test
-        void 하위_팀장은_자기_부서가_아니라_상위_부서_설정을_따른다() {
+        @DisplayName("하위 팀장은 자기 부서가 아니라 상위 부서 설정을 따른다")
+        void subLeadFollowsParentDepartmentSettingNotOwn() {
             // given: 파트장 자기 부서(플랫폼파트)만 켬
             플랫폼파트.changeAutoApproval(true, true);
 
             // when & then: 파트장 신청은 결재 대기
-            assertThat(service.create(파트장.getId(), 신청서(TUE)).status()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(service.create(파트장.getId(), createRequest(TUE)).status()).isEqualTo(LeaveRequestStatus.PENDING);
 
             // when: 상위 제품개발팀도 켜고 다른 날 다시 신청
             제품개발팀.changeAutoApproval(true, false);
-            LeaveRequestDtos.Response res = service.create(파트장.getId(), 신청서(WED));
+            LeaveRequestDtos.Response res = service.create(파트장.getId(), createRequest(WED));
             // then: 승인, 승인자 개발팀장
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(res.approverName()).isEqualTo(개발팀장.getName());
@@ -252,9 +252,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 5c1059e(2026-10-21): 위에 결재할 팀장이 없는 최상위 팀장의 본인 신청은 부서 설정과 상관없이 늘 자동 승인(본인 결재).
         @Test
-        void 최상위_팀장의_본인_신청은_부서_설정이_꺼져_있어도_자가_자동_승인된다() {
+        @DisplayName("최상위 팀장의 본인 신청은 부서 설정이 꺼져 있어도 자가 자동 승인된다")
+        void topLeadOwnRequestSelfApprovedEvenWhenSettingOff() {
             // when: 개발팀장(제품개발팀 스위치 꺼짐)이 본인 신청
-            LeaveRequestDtos.Response res = service.create(개발팀장.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(개발팀장.getId(), createRequest(TUE));
 
             // then: 승인, 자동 표시, 승인자 본인, 감사 로그는 "자동 승인(본인 결재)"(self_approve 아님), 결재자 안내 없음
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -271,9 +272,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 본인 결재 대상의 본인 취소(시작 전)도 설정과 상관없이 취소 요청 없이 바로 확정된다.
         @Test
-        void 최상위_팀장의_본인_취소도_설정과_상관없이_바로_확정된다() {
+        @DisplayName("최상위 팀장의 본인 취소도 설정과 상관없이 바로 확정된다")
+        void topLeadOwnCancelConfirmedImmediatelyRegardlessOfSetting() {
             // given: 개발팀장 본인의 30일 뒤 승인 휴가
-            LeaveRequest 승인 = 승인된_휴가(개발팀장, LocalDate.now(TestClock.CLOCK).plusDays(30));
+            LeaveRequest 승인 = approvedLeave(개발팀장, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
             // when: 본인이 취소
             service.cancel(승인.getId(), 개발팀장.getId(), "일정 변경");
@@ -287,9 +289,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 인사관리자의 본인 신청도 부서 설정과 상관없이 늘 자동 승인된다.
         @Test
-        void 인사관리자의_본인_신청은_부서_설정과_상관없이_자동_승인된다() {
+        @DisplayName("인사관리자의 본인 신청은 부서 설정과 상관없이 자동 승인된다")
+        void hrAdminOwnRequestAutoApprovedRegardlessOfSetting() {
             // when: 인사관리자(경영지원팀 부서장) 본인 신청
-            LeaveRequestDtos.Response res = service.create(인사관리자.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(인사관리자.getId(), createRequest(TUE));
 
             // then: 승인, 승인자 본인, 감사 로그 "자동 승인(본인 결재)"
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -300,12 +303,13 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 부서장이 아닌 인사관리자도 본인 결재 대상이다(인사관리자는 모든 신청을 결재할 수 있으므로).
         @Test
-        void 팀장이_아닌_인사관리자도_본인_신청은_자동_승인된다() {
+        @DisplayName("팀장이 아닌 인사관리자도 본인 신청은 자동 승인된다")
+        void hrAdminWhoIsNotLeadOwnRequestAutoApproved() {
             // given: 부서장이 아닌 총무팀 인사관리자
-            Employee 인사담당 = 직원(16L, 총무팀, Role.HR_ADMIN);
+            Employee 인사담당 = employee(16L, 총무팀, Role.HR_ADMIN);
 
             // when: 본인 신청
-            LeaveRequestDtos.Response res = service.create(인사담당.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(인사담당.getId(), createRequest(TUE));
 
             // then: 자동 승인, 승인자 본인
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -315,12 +319,13 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 위에 결재할 팀장이 있는 부서의 인사관리자도 팀장에게 가지 않고 본인 결재로 자동 승인된다.
         @Test
-        void 위에_팀장이_있는_부서의_인사관리자도_본인_신청은_자동_승인된다() {
+        @DisplayName("위에 팀장이 있는 부서의 인사관리자도 본인 신청은 자동 승인된다")
+        void hrAdminUnderLedDepartmentOwnRequestAutoApproved() {
             // given: 플랫폼파트(부서장 파트장) 소속 인사관리자. 인사관리자는 누구의 신청이든 결재할 수 있어 자기 신청도 자기가 결재하게 된다
-            Employee 파트_인사담당 = 직원(18L, 플랫폼파트, Role.HR_ADMIN);
+            Employee 파트_인사담당 = employee(18L, 플랫폼파트, Role.HR_ADMIN);
 
             // when: 본인 신청
-            LeaveRequestDtos.Response res = service.create(파트_인사담당.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(파트_인사담당.getId(), createRequest(TUE));
 
             // then: 승인, 승인자 본인
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -329,14 +334,15 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 늘 자동이어도 승인 검사는 그대로 한다. 걸리면 결재 대기로 남는다.
         @Test
-        void 본인_신청도_승인_검사에_걸리면_결재_대기로_남는다() {
+        @DisplayName("본인 신청도 승인 검사에 걸리면 결재 대기로 남는다")
+        void ownRequestStaysPendingWhenApprovalCheckFails() {
             // given: 신청 검사 때는 겹치는 휴가가 없다가 승인 검사 때 같은 날 승인 휴가가 보임
-            LeaveRequest 이미_승인 = 승인된_휴가(개발팀장, TUE);
+            LeaveRequest 이미_승인 = approvedLeave(개발팀장, TUE);
             when(requestRepository.findActiveOverlapping(개발팀장.getId(), TUE, TUE))
                     .thenReturn(List.of(), List.of(이미_승인));
 
             // when: 개발팀장 본인 신청
-            LeaveRequestDtos.Response res = service.create(개발팀장.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(개발팀장.getId(), createRequest(TUE));
 
             // then: 결재 대기, 자동 아님
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -345,13 +351,14 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 3b7365f: 위로 끝까지 팀장이 없는 부서의 사원은 자동 승인이 없고 인사관리자가 결재함에서 직접 결재한다.
         @Test
-        void 팀장이_위로_끝까지_없는_부서는_자동_승인_없이_인사관리자가_결재함에서_결재한다() {
+        @DisplayName("팀장이 위로 끝까지 없는 부서는 자동 승인 없이 인사관리자가 결재함에서 결재한다")
+        void departmentWithoutAnyLeadAboveIsApprovedManuallyByHr() {
             // given: 다른 부서 설정이 모두 켜져 있어도 따르지 않는다(총무팀·본사는 부서장 없음)
             제품개발팀.changeAutoApproval(true, true);
             경영지원팀.changeAutoApproval(true, true);
 
             // when: 총무팀원 신청
-            LeaveRequestDtos.Response res = service.create(총무팀원.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(총무팀원.getId(), createRequest(TUE));
 
             // then: 결재 대기, 인사관리자에게 결재 요청, 인사관리자 결재함에 보인다
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -365,12 +372,13 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 직속 팀장이 수동이면 상위 팀장이 켜 두었어도 결재 대기. 상위 팀장 결재함에도 보이고 사람이 승인할 수 있다.
         @Test
-        void 직속_부서_팀장이_수동이면_상위_팀장이_켜_두었어도_결재_대기이고_상위_팀장_결재함에서도_결재할_수_있다() {
+        @DisplayName("직속 부서 팀장이 수동이면 상위 팀장이 켜 두었어도 결재 대기이고 상위 팀장 결재함에서도 결재할 수 있다")
+        void staysPendingWhenDirectLeadIsManualAndUpperLeadCanAlsoApprove() {
             // given: 상위 제품개발팀만 켬
             제품개발팀.changeAutoApproval(true, true); // 플랫폼파트는 꺼짐(수동)
 
             // when: 파트원 신청
-            LeaveRequestDtos.Response res = service.create(파트원.getId(), 신청서(TUE));
+            LeaveRequestDtos.Response res = service.create(파트원.getId(), createRequest(TUE));
 
             // then: 결재 대기, 개발팀장 결재함에 보인다
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -393,12 +401,13 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 자동 승인은 사람 승인과 같은 결과(차감·캘린더)를 내고, 결재자에게는 결재 요청 대신 "자동 승인됨" 안내를 보낸다.
     @Test
-    void 자동_승인하면_연차를_차감하고_캘린더에_올리며_결재자에게는_결재_요청_대신_안내를_보낸다() {
+    @DisplayName("자동 승인하면 연차를 차감하고 캘린더에 올리며 결재자에게는 결재 요청 대신 안내를 보낸다")
+    void autoApprovalDeductsAddsCalendarAndNotifiesApprover() {
         // given: 플랫폼파트 신청 자동 승인 켬
         플랫폼파트.changeAutoApproval(true, false);
 
         // when: 파트원 신청
-        service.create(파트원.getId(), 신청서(TUE));
+        service.create(파트원.getId(), createRequest(TUE));
 
         // then: 1일 차감, 캘린더 일정(만든 사람 파트장), 신청자 승인 알림, 파트장 안내, 결재 요청·접수 알림 없음, 메일·감사 로그
         assertThat(balance.getUsed()).isEqualByComparingTo("1");
@@ -414,17 +423,18 @@ class LeaveRequestServiceAutoApprovalTest {
         verify(notificationService, never()).notify(anyLong(), eq("LEAVE_SUBMITTED"), anyString(), anyString(),
                 anyString());
         // 메일: 신청자에게 승인 안내(대화의 첫 메일), 팀장에게 자동 승인 안내
-        assertThat(받은_메일("e13@company.com").text()).contains("자동 승인 설정으로 인해 자동승인 되었습니다")
+        assertThat(mailTo("e13@company.com").text()).contains("자동 승인 설정으로 인해 자동승인 되었습니다")
                 .contains("결재 방식: 자동 승인 (" + "담당자 | " + 파트장.getName() + " (플랫폼파트))");
-        assertThat(받은_메일("e13@company.com").messageId()).isNotNull();
-        assertThat(받은_메일("e7@company.com").text()).contains("팀 설정에 따라 ").contains("님의 신청을 자동 승인하였습니다");
+        assertThat(mailTo("e13@company.com").messageId()).isNotNull();
+        assertThat(mailTo("e7@company.com").text()).contains("팀 설정에 따라 ").contains("님의 신청을 자동 승인하였습니다");
         verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
                 contains("자동 승인(" + "담당자 | " + 파트장.getName() + " (플랫폼파트))"), eq(true));
     }
 
     // 메일·알림의 "자동 승인 (담당자 | 이름 (부서, 직위))"(2026-10-22 사용자 요청). 직위가 비어 있으면 괄호에 부서만 남아야 한다.
     @Test
-    void 자동_승인_담당자_표시는_이름과_부서_직위이고_직위가_없으면_부서만이다() {
+    @DisplayName("자동 승인 담당자 표시는 이름과 부서 직위이고 직위가 없으면 부서만이다")
+    void autoApproverLabelIsNameDepartmentAndPositionOrDepartmentOnly() {
         // given: 직위 없는 파트장과, 같은 사람에게 직위 "파트장"을 넣은 경우
         LeaveRequestService.AutoApproval 직위_없음 = new LeaveRequestService.AutoApproval(파트장, 플랫폼파트, true, true, false);
         String 직위_없는_표시 = 직위_없음.label();
@@ -437,9 +447,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 꺼져 있으면 예전과 똑같이 결재 대기와 결재 요청이다.
     @Test
-    void 꺼져_있으면_지금처럼_결재_대기로_남고_결재_요청을_보낸다() {
+    @DisplayName("꺼져 있으면 지금처럼 결재 대기로 남고 결재 요청을 보낸다")
+    void staysPendingAndSendsApprovalRequestWhenOff() {
         // when: 스위치가 모두 꺼진 채 파트원 신청
-        LeaveRequestDtos.Response res = service.create(파트원.getId(), 신청서(TUE));
+        LeaveRequestDtos.Response res = service.create(파트원.getId(), createRequest(TUE));
 
         // then: 결재 대기, 차감 없음, 파트장에게 결재 요청, 자동 승인 감사 로그 없음
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -452,16 +463,17 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 자동 승인 중 승인 검사에 걸리면 반쯤 처리된 상태 없이 결재 대기로 두고 평소처럼 결재 요청을 보낸다.
     @Test
-    void 승인_검사에_걸리면_아무것도_바꾸지_않고_결재_대기로_남기며_평소처럼_결재_요청을_보낸다() {
+    @DisplayName("승인 검사에 걸리면 아무것도 바꾸지 않고 결재 대기로 남기며 평소처럼 결재 요청을 보낸다")
+    void leavesPendingUnchangedAndSendsRequestWhenApprovalCheckFails() {
         // given: 플랫폼파트 신청 자동 승인 켬
         플랫폼파트.changeAutoApproval(true, false);
         // 신청 검사(대기 포함)는 통과했지만 승인 검사 때 같은 날 승인된 종일 휴가가 보인다
-        LeaveRequest 이미_승인 = 승인된_휴가(파트원, TUE);
+        LeaveRequest 이미_승인 = approvedLeave(파트원, TUE);
         when(requestRepository.findActiveOverlapping(파트원.getId(), TUE, TUE))
                 .thenReturn(List.of(), List.of(이미_승인));
 
         // when: 파트원 신청
-        LeaveRequestDtos.Response res = service.create(파트원.getId(), 신청서(TUE));
+        LeaveRequestDtos.Response res = service.create(파트원.getId(), createRequest(TUE));
 
         // then: 결재 대기, 자동 아님, 승인자 없음, 차감·캘린더 없음, 결재 요청은 가고 승인 알림은 없음
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -477,7 +489,8 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 여러 날짜 묶음 신청은 건마다 따로 자동 승인한다(결재·알림은 건마다, multi-date-selection 결정).
     @Test
-    void 여러_날짜_묶음_신청은_건마다_자동_승인한다() {
+    @DisplayName("여러 날짜 묶음 신청은 건마다 자동 승인한다")
+    void autoApprovesEachSpanOfBatchRequest() {
         // given: 플랫폼파트 신청 자동 승인 켬
         플랫폼파트.changeAutoApproval(true, false);
 
@@ -498,9 +511,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 사람이 결재하면 자동 승인 표시가 붙지 않는다(목록의 "자동 승인" 표시 구분).
     @Test
-    void 사람이_승인하면_자동_승인_표시가_없다() {
+    @DisplayName("사람이 승인하면 자동 승인 표시가 없다")
+    void manualApprovalHasNoAutoApprovalMark() {
         // given: 파트원의 결재 대기
-        LeaveRequest 대기 = 대기_신청(파트원, TUE);
+        LeaveRequest 대기 = pendingRequest(파트원, TUE);
 
         // when: 파트장이 승인
         service.approve(대기.getId(), 파트장.getId());
@@ -514,10 +528,11 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 취소 자동 승인: 시작 전 승인 휴가를 본인이 취소하면 취소 요청 없이 바로 취소하고 연차를 돌려준다.
     @Test
-    void 취소_자동_승인이_켜져_있으면_취소_요청_없이_바로_확정하고_연차를_돌려준다() {
+    @DisplayName("취소 자동 승인이 켜져 있으면 취소 요청 없이 바로 확정하고 연차를 돌려준다")
+    void cancelAutoApprovalOnConfirmsCancelAndRestoresLeave() {
         // given: 플랫폼파트 취소 자동 승인만 켬, 파트원의 30일 뒤 승인 휴가(1일 사용)
         플랫폼파트.changeAutoApproval(false, true);
-        LeaveRequest 승인 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
+        LeaveRequest 승인 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
         balance.addUsed(BigDecimal.ONE);
 
         // when: 파트원이 취소
@@ -541,10 +556,11 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 신청 스위치만 켜져 있고 취소 스위치가 꺼져 있으면 취소는 예전처럼 취소 요청으로 남는다.
     @Test
-    void 취소_자동_승인이_꺼져_있으면_지금처럼_취소_요청으로_남는다() {
+    @DisplayName("취소 자동 승인이 꺼져 있으면 지금처럼 취소 요청으로 남는다")
+    void cancelAutoApprovalOffLeavesCancelRequest() {
         // given: 신청 자동 승인만 켬, 파트원의 30일 뒤 승인 휴가
         플랫폼파트.changeAutoApproval(true, false);
-        LeaveRequest 승인 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
+        LeaveRequest 승인 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
         // when: 파트원이 취소
         service.cancel(승인.getId(), 파트원.getId(), "일정 변경");
@@ -557,10 +573,11 @@ class LeaveRequestServiceAutoApprovalTest {
 
     // 자동 승인됐던 휴가라도 취소를 사람이 승인하면 "자동" 표시를 지운다(취소는 사람이 처리했으므로).
     @Test
-    void 사람이_취소를_승인하면_자동_표시가_지워진다() {
+    @DisplayName("사람이 취소를 승인하면 자동 표시가 지워진다")
+    void manualCancelApprovalClearsAutoMark() {
         // given: 자동 승인된 파트원 휴가를 취소 요청(이때는 아직 자동 표시)
         플랫폼파트.changeAutoApproval(true, false);
-        LeaveRequestDtos.Response 자동 = service.create(파트원.getId(), 신청서(TUE));
+        LeaveRequestDtos.Response 자동 = service.create(파트원.getId(), createRequest(TUE));
         LeaveRequest request = requests.get(자동.id());
         request.requestCancel("변경");
         assertThat(request.isAutoApproved()).as("취소 요청 중에도 승인은 자동이었다").isTrue();
@@ -578,8 +595,7 @@ class LeaveRequestServiceAutoApprovalTest {
     // 스위치를 켜는 순간 이미 들어와 있던 결재 대기·취소 요청 처리(6장 "켜는 순간")
     @Nested
     @DisplayName("켤 때 이미 들어온 결재")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 켤_때_이미_들어온_결재 {
+    class PendingApprovalsWhenSwitchedOn {
 
         // 플랫폼파트(id 3)의 신청 스위치와 취소 스위치
         private final AutoApprovalScope 플랫폼파트_신청 =
@@ -589,12 +605,13 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 켜면 기존 결재 대기도 승인하되, 검사에 걸린 건은 "이름 날짜: 사유"와 함께 결재 대기로 남긴다.
         @Test
-        void 켜면_결재_대기_신청이_승인되고_검사에_걸린_건은_사유와_함께_남는다() {
+        @DisplayName("켜면 결재 대기 신청이 승인되고 검사에 걸린 건은 사유와 함께 남는다")
+        void switchingOnApprovesPendingAndKeepsFailedWithReason() {
             // given: 05-04, 05-05 파트원 결재 대기. 05-05에는 승인된 휴가가 있어 승인 검사에 걸림. 플랫폼파트 신청 스위치 켬
-            LeaveRequest 통과 = 대기_신청(파트원, TUE);
-            LeaveRequest 걸림 = 대기_신청(파트원, WED);
+            LeaveRequest 통과 = pendingRequest(파트원, TUE);
+            LeaveRequest 걸림 = pendingRequest(파트원, WED);
             lenient().when(requestRepository.findActiveOverlapping(파트원.getId(), WED, WED))
-                    .thenReturn(List.of(승인된_휴가(파트원, WED)));
+                    .thenReturn(List.of(approvedLeave(파트원, WED)));
             플랫폼파트.changeAutoApproval(true, false);
 
             // when: 두 건을 차례로 처리
@@ -617,10 +634,11 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 이 스위치를 따르지 않는 신청(하위 팀장 신청은 상위 부서 설정)이나 이미 처리된 신청은 건드리지 않는다.
         @Test
-        void 다른_스위치를_따르는_신청이나_이미_처리된_신청은_건너뛴다() {
+        @DisplayName("다른 스위치를 따르는 신청이나 이미 처리된 신청은 건너뛴다")
+        void skipsRequestsFollowingOtherSwitchOrAlreadyProcessed() {
             // given: 파트장 결재 대기(제품개발팀 설정을 따름), 이미 승인된 파트원 휴가, 플랫폼파트 신청 스위치 켬
-            LeaveRequest 하위_팀장_신청 = 대기_신청(파트장, TUE); // 제품개발팀 설정을 따른다
-            LeaveRequest 이미_승인 = 승인된_휴가(파트원, WED);
+            LeaveRequest 하위_팀장_신청 = pendingRequest(파트장, TUE); // 제품개발팀 설정을 따른다
+            LeaveRequest 이미_승인 = approvedLeave(파트원, WED);
             플랫폼파트.changeAutoApproval(true, false);
 
             // when & then: 둘 다 건너뜀
@@ -634,10 +652,11 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 부서 스위치 처리에서 본인 결재 대상(최상위 팀장)의 본인 신청은 건너뛴다(본인 결재는 따로 늘 자동). 하위 팀장 대기는 처리한다.
         @Test
-        void 부서_스위치를_켜도_자가_승인_대상의_본인_결재는_건너뛰고_하위_팀장_대기는_처리된다() {
+        @DisplayName("부서 스위치를 켜도 자가 승인 대상의 본인 결재는 건너뛰고 하위 팀장 대기는 처리된다")
+        void departmentSwitchSkipsSelfApproverOwnButProcessesSubLead() {
             // given: 개발팀장 본인과 파트장의 결재 대기, 제품개발팀 스위치 켬
-            LeaveRequest 본인_대기 = 대기_신청(개발팀장, TUE);
-            LeaveRequest 파트장_대기 = 대기_신청(파트장, WED);
+            LeaveRequest 본인_대기 = pendingRequest(개발팀장, TUE);
+            LeaveRequest 파트장_대기 = pendingRequest(파트장, WED);
             제품개발팀.changeAutoApproval(true, true);
             AutoApprovalScope 제품개발팀_신청 = new AutoApprovalScope(2L, AutoApprovalKind.REQUESTS);
 
@@ -651,9 +670,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 켠 뒤 처리 전에 스위치를 다시 껐으면 건너뛴다(처리할 때 스위치를 다시 본다).
         @Test
-        void 처리_전에_스위치가_다시_꺼졌으면_건너뛴다() {
+        @DisplayName("처리 전에 스위치가 다시 꺼졌으면 건너뛴다")
+        void skipsWhenSwitchTurnedOffBeforeProcessing() {
             // given: 파트원 결재 대기, 플랫폼파트 스위치는 꺼져 있음
-            LeaveRequest 대기 = 대기_신청(파트원, TUE);
+            LeaveRequest 대기 = pendingRequest(파트원, TUE);
 
             // when & then: 건너뜀, 결재 대기 그대로
             assertThat(service.autoApprovePending(대기.getId(), 플랫폼파트_신청).outcome())
@@ -663,9 +683,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 취소 스위치를 켜면 시작 전 휴가의 기존 취소 요청을 확정해 연차를 돌려주고 캘린더에서 지운다.
         @Test
-        void 취소_자동_승인을_켜면_기존_취소_요청이_확정되고_연차가_돌아오며_캘린더에서_지워진다() {
+        @DisplayName("취소 자동 승인을 켜면 기존 취소 요청이 확정되고 연차가 돌아오며 캘린더에서 지워진다")
+        void enablingCancelAutoApprovalConfirmsExistingCancelRequests() {
             // given: 파트원의 20일 뒤 휴가가 취소 요청 중(1일 사용), 플랫폼파트 취소 스위치 켬
-            LeaveRequest 취소요청 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
+            LeaveRequest 취소요청 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
             취소요청.requestCancel("일정 변경");
             balance.addUsed(BigDecimal.ONE);
             플랫폼파트.changeAutoApproval(false, true);
@@ -684,11 +705,12 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 3b7365f: 이미 시작한 휴가(시작일이 어제·오늘)의 팀원 취소 요청은 자동 확정하지 않고 결재함에 남긴다.
         @Test
-        void 이미_시작한_휴가의_취소_요청은_확정하지_않고_사유와_함께_사람이_처리하도록_남긴다() {
+        @DisplayName("이미 시작한 휴가의 취소 요청은 확정하지 않고 사유와 함께 사람이 처리하도록 남긴다")
+        void leavesCancelRequestOfStartedLeaveForManualHandling() {
             // given: 어제·오늘 시작한 휴가의 취소 요청 두 건(2일 사용), 취소 스위치 켬
-            LeaveRequest 어제_시작 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
+            LeaveRequest 어제_시작 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
             어제_시작.requestCancel("병원 일정 취소");
-            LeaveRequest 오늘_시작 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK));
+            LeaveRequest 오늘_시작 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK));
             오늘_시작.requestCancel("출근함");
             balance.addUsed(new BigDecimal("2"));
             플랫폼파트.changeAutoApproval(false, true);
@@ -711,11 +733,12 @@ class LeaveRequestServiceAutoApprovalTest {
         // 2026-10-26 사용자 결정: 팀장이 결재함에서 지난 날짜 결재 대기를 직접 승인할 수 있으므로, 스위치를 켤 때도
         // 날짜가 지난 결재 대기를 승인한다(예전 3b7365f 는 자동 취소했다). 켜기 전에 화면이 대상을 보여 준다.
         @Test
-        void 날짜가_지난_결재_대기_신청도_켤_때_자동_승인한다() {
+        @DisplayName("날짜가 지난 결재 대기 신청도 켤 때 자동 승인한다")
+        void autoApprovesPastDatedPendingRequestsWhenSwitchedOn() {
             // given: 어제와 오늘 날짜의 결재 대기, 신청 스위치 켬
             LocalDate 어제 = LocalDate.now(TestClock.CLOCK).minusDays(1);
-            LeaveRequest 지난_대기 = 대기_신청(파트원, 어제);
-            LeaveRequest 오늘_대기 = 대기_신청(파트원, LocalDate.now(TestClock.CLOCK));
+            LeaveRequest 지난_대기 = pendingRequest(파트원, 어제);
+            LeaveRequest 오늘_대기 = pendingRequest(파트원, LocalDate.now(TestClock.CLOCK));
             플랫폼파트.changeAutoApproval(true, false);
 
             // when: 두 건 처리
@@ -734,13 +757,14 @@ class LeaveRequestServiceAutoApprovalTest {
         // 켜기 전에 "누구의 휴가가 승인되는지" 보여 주는 목록(2026-10-26 사용자 요청). 처리할 때와 같은 기준이어야
         // 안내와 실제 결과가 어긋나지 않는다: 취소 스위치는 시작 전 휴가의 취소 요청만 확정한다.
         @Test
-        void 켜면_처리될_결재_목록은_지난_날짜_신청을_포함하고_취소는_시작_전만_담는다() {
+        @DisplayName("켜면 처리될 결재 목록은 지난 날짜 신청을 포함하고 취소는 시작 전만 담는다")
+        void previewIncludesPastRequestsAndOnlyNotStartedCancels() {
             // given: 플랫폼파트 파트원의 어제 결재 대기, 어제 시작한 휴가와 20일 뒤 휴가의 취소 요청
             when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(파트장.getId(), 파트원.getId()));
-            LeaveRequest 지난_대기 = 대기_신청(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
-            LeaveRequest 시작한_휴가 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
+            LeaveRequest 지난_대기 = pendingRequest(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
+            LeaveRequest 시작한_휴가 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK).minusDays(1));
             시작한_휴가.requestCancel("출근");
-            LeaveRequest 앞날_휴가 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
+            LeaveRequest 앞날_휴가 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
             앞날_휴가.requestCancel("변경");
             when(requestRepository.findForApproval(any(), eq(java.util.EnumSet.of(LeaveRequestStatus.PENDING))))
                     .thenReturn(List.of(지난_대기));
@@ -754,9 +778,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 신청 스위치만 켰으면 취소 스위치 처리에서는 취소 요청을 건드리지 않는다.
         @Test
-        void 취소_자동_승인이_꺼져_있으면_취소_요청은_그대로다() {
+        @DisplayName("취소 자동 승인이 꺼져 있으면 취소 요청은 그대로다")
+        void cancelRequestsUntouchedWhenCancelAutoApprovalOff() {
             // given: 20일 뒤 휴가가 취소 요청 중, 신청 스위치만 켬
-            LeaveRequest 취소요청 = 승인된_휴가(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
+            LeaveRequest 취소요청 = approvedLeave(파트원, LocalDate.now(TestClock.CLOCK).plusDays(20));
             취소요청.requestCancel("일정 변경");
             플랫폼파트.changeAutoApproval(true, false);
 
@@ -770,10 +795,11 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 켤 때 처리 대상은 스위치 종류에 맞는 상태만 고른다: 신청 스위치는 플랫폼파트 직원의 결재 대기만.
         @Test
-        void 처리할_대상은_스위치_종류에_맞는_상태만_고른다() {
+        @DisplayName("처리할 대상은 스위치 종류에 맞는 상태만 고른다")
+        void selectsOnlyStatusesMatchingSwitchKind() {
             // given: 플랫폼파트 직원은 파트장·파트원, 파트원의 결재 대기 한 건
             when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(파트장.getId(), 파트원.getId()));
-            LeaveRequest 대기 = 대기_신청(파트원, TUE);
+            LeaveRequest 대기 = pendingRequest(파트원, TUE);
             when(requestRepository.findForApproval(any(), eq(java.util.EnumSet.of(LeaveRequestStatus.PENDING))))
                     .thenReturn(List.of(대기));
 
@@ -790,18 +816,18 @@ class LeaveRequestServiceAutoApprovalTest {
     // 1596ccd: 본인 결재 규칙(2026-10-21) 전에 남은 본인 결재 대기·취소 요청을 서버가 뜰 때 한 번 정리
     @Nested
     @DisplayName("기동 때 본인 결재 정리")
-    @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
-    class 기동_때_본인_결재_정리 {
+    class StartupSelfApprovalCleanup {
 
         // 기동 정리 대상은 자가 승인할 수 있는 사람(최상위 팀장·인사관리자)의 결재 대기·취소 요청뿐이다.
         @Test
-        void 대상은_자가_승인할_수_있는_사람의_결재_대기와_취소_요청뿐이다() {
+        @DisplayName("대상은 자가 승인할 수 있는 사람의 결재 대기와 취소 요청뿐이다")
+        void targetsOnlySelfApproversPendingAndCancelRequests() {
             // given: 개발팀장 대기, 인사관리자 취소 요청, 파트원 대기, 파트장 대기
-            LeaveRequest 팀장_대기 = 대기_신청(개발팀장, TUE);
-            LeaveRequest 인사_취소요청 = 승인된_휴가(인사관리자, LocalDate.now(TestClock.CLOCK).plusDays(10));
+            LeaveRequest 팀장_대기 = pendingRequest(개발팀장, TUE);
+            LeaveRequest 인사_취소요청 = approvedLeave(인사관리자, LocalDate.now(TestClock.CLOCK).plusDays(10));
             인사_취소요청.requestCancel("변경");
-            LeaveRequest 사원_대기 = 대기_신청(파트원, WED);
-            LeaveRequest 파트장_대기 = 대기_신청(파트장, FRI);
+            LeaveRequest 사원_대기 = pendingRequest(파트원, WED);
+            LeaveRequest 파트장_대기 = pendingRequest(파트장, FRI);
             when(requestRepository.findByStatusIn(any()))
                     .thenReturn(List.of(팀장_대기, 인사_취소요청, 사원_대기, 파트장_대기));
 
@@ -812,11 +838,12 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 정리 방식: 결재 대기는 자동 승인, 날짜가 지난 대기는 자동 취소, 취소 요청은 확정.
         @Test
-        void 결재_대기는_자동_승인하고_날짜가_지난_것은_자동_취소하며_취소_요청은_확정한다() {
+        @DisplayName("결재 대기는 자동 승인하고 날짜가 지난 것은 자동 취소하며 취소 요청은 확정한다")
+        void approvesPendingCancelsPastAndConfirmsCancelRequests() {
             // given: 개발팀장의 앞날·이틀 전 결재 대기, 인사관리자의 10일 뒤 휴가 취소 요청
-            LeaveRequest 앞날 = 대기_신청(개발팀장, TUE);
-            LeaveRequest 지난날 = 대기_신청(개발팀장, LocalDate.now(TestClock.CLOCK).minusDays(2));
-            LeaveRequest 취소요청 = 승인된_휴가(인사관리자, LocalDate.now(TestClock.CLOCK).plusDays(10));
+            LeaveRequest 앞날 = pendingRequest(개발팀장, TUE);
+            LeaveRequest 지난날 = pendingRequest(개발팀장, LocalDate.now(TestClock.CLOCK).minusDays(2));
+            LeaveRequest 취소요청 = approvedLeave(인사관리자, LocalDate.now(TestClock.CLOCK).plusDays(10));
             취소요청.requestCancel("변경");
 
             // when & then: 차례로 승인·날짜 지나 취소·확정
@@ -834,9 +861,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 본인 결재는 이미 시작한 휴가의 취소 요청도 확정하고(팀원 취소 요청은 남김), 두 번 돌려도 처리된 건은 건너뛴다.
         @Test
-        void 이미_시작한_휴가의_취소_요청도_본인_결재면_확정하고_두_번_불러도_처리된_건은_건너뛴다() {
+        @DisplayName("이미 시작한 휴가의 취소 요청도 본인 결재면 확정하고 두 번 불러도 처리된 건은 건너뛴다")
+        void confirmsStartedOwnCancelAndSkipsProcessedOnSecondRun() {
             // given: 개발팀장의 닷새 전 시작한 휴가를 취소 요청(1일 사용). 본인 결재는 어차피 본인이 처리하므로 확정한다(2026-10-21)
-            LeaveRequest 지난주 = 승인된_휴가(개발팀장, LocalDate.now(TestClock.CLOCK).minusDays(5));
+            LeaveRequest 지난주 = approvedLeave(개발팀장, LocalDate.now(TestClock.CLOCK).minusDays(5));
             지난주.requestCancel("출근함");
             balance.addUsed(BigDecimal.ONE);
 
@@ -853,9 +881,10 @@ class LeaveRequestServiceAutoApprovalTest {
 
         // 자가 승인 대상이 아닌 사원의 신청은 부서 스위치가 켜져 있어도 기동 정리에서 건너뛴다.
         @Test
-        void 자가_승인_대상이_아니면_건너뛴다() {
+        @DisplayName("자가 승인 대상이 아니면 건너뛴다")
+        void skipsNonSelfApprovers() {
             // given: 파트원 결재 대기, 플랫폼파트 스위치 모두 켬
-            LeaveRequest 사원_대기 = 대기_신청(파트원, TUE);
+            LeaveRequest 사원_대기 = pendingRequest(파트원, TUE);
             플랫폼파트.changeAutoApproval(true, true);
 
             // when & then: 건너뜀, 결재 대기 그대로
@@ -867,7 +896,7 @@ class LeaveRequestServiceAutoApprovalTest {
     // --- helpers ---
 
     // 이 주소로 간 첫 휴가 메일
-    private LeaveMail 받은_메일(String to) {
+    private LeaveMail mailTo(String to) {
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, Mockito.atLeast(0)).publishEvent(events.capture());
         return events.getAllValues().stream()
@@ -877,14 +906,14 @@ class LeaveRequestServiceAutoApprovalTest {
     }
 
     // 테스트용 부서(id 고정)
-    private Department 부서(Long id, String name, Department parent) {
+    private Department department(Long id, String name, Department parent) {
         Department department = new Department(name, parent, 0);
         ReflectionTestUtils.setField(department, "id", id);
         return department;
     }
 
     // 테스트용 직원: 이메일 e{id}@company.com, 이름 직원{id}
-    private Employee 직원(Long id, Department department, Role role) {
+    private Employee employee(Long id, Department department, Role role) {
         Employee employee = Employee.builder()
                 .email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
                 .department(department).role(role)
@@ -895,7 +924,7 @@ class LeaveRequestServiceAutoApprovalTest {
     }
 
     // 지정한 날 하루짜리 연차 1일 결재 대기
-    private LeaveRequest 대기_신청(Employee employee, LocalDate day) {
+    private LeaveRequest pendingRequest(Employee employee, LocalDate day) {
         LeaveRequest request = new LeaveRequest(employee, 연차, day, day, BigDecimal.ONE, BigDecimal.ONE, 2027, "사유");
         long id = 1000L + requests.size();
         ReflectionTestUtils.setField(request, "id", id);
@@ -904,14 +933,14 @@ class LeaveRequestServiceAutoApprovalTest {
     }
 
     // 지정한 날 하루짜리 연차를 인사관리자가 승인해 둔 상태
-    private LeaveRequest 승인된_휴가(Employee employee, LocalDate day) {
-        LeaveRequest request = 대기_신청(employee, day);
+    private LeaveRequest approvedLeave(Employee employee, LocalDate day) {
+        LeaveRequest request = pendingRequest(employee, day);
         request.approve(인사관리자, TestClock.CLOCK.instant());
         return request;
     }
 
     // 지정한 날 연차 1일 신청서
-    private static LeaveRequestDtos.Create 신청서(LocalDate day) {
+    private static LeaveRequestDtos.Create createRequest(LocalDate day) {
         return new LeaveRequestDtos.Create(1L, day, day, "사유");
     }
 }

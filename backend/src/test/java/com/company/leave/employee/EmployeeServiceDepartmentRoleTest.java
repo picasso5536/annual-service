@@ -26,8 +26,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -45,7 +43,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("권한 매핑으로 사용자 등록·수정")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class EmployeeServiceDepartmentRoleTest {
     @Mock private EmployeeRepository employees;
     @Mock private DepartmentRepository departments;
@@ -68,11 +65,11 @@ class EmployeeServiceDepartmentRoleTest {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
                 org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees));
-        mlsoft = 부서(1L, "MLsoft", null);
-        경영지원팀 = 부서(2L, "경영지원팀", mlsoft);
-        연구소 = 부서(3L, "연구소", mlsoft);
-        개발팀 = 부서(4L, "개발팀", 연구소);
-        qa = 부서(5L, "QA", 연구소);
+        mlsoft = department(1L, "MLsoft", null);
+        경영지원팀 = department(2L, "경영지원팀", mlsoft);
+        연구소 = department(3L, "연구소", mlsoft);
+        개발팀 = department(4L, "개발팀", 연구소);
+        qa = department(5L, "QA", 연구소);
         for (Department d : List.of(mlsoft, 경영지원팀, 연구소, 개발팀, qa)) {
             lenient().when(departments.findById(d.getId())).thenReturn(Optional.of(d));
         }
@@ -82,7 +79,8 @@ class EmployeeServiceDepartmentRoleTest {
 
     // 회사 요구의 예: MLsoft 인사관리자이면서 경영지원팀 팀장. 소속 표시는 MLsoft(회사 전체)가 아니라 경영지원팀이다.
     @Test
-    void 인사관리자_겸_팀장은_최상위_부서의_인사관리자_줄과_맡은_부서의_팀장_줄을_갖는다() {
+    @DisplayName("인사관리자 겸 팀장은 최상위 부서의 인사관리자 줄과 맡은 부서의 팀장 줄을 갖는다")
+    void hrLeadHasHrRowOnTopAndLeadRowOnLedDepartment() {
         // given: 경영지원팀을 맡는 인사관리자 겸 팀장 등록 요청
         EmployeeRequests.Create req = new EmployeeRequests.Create("hr@company.com", "정인사", List.of(2L), null, null,
                 LocalDate.of(2024, 1, 1), List.of(Role.HR_ADMIN, Role.TEAM_LEAD));
@@ -96,12 +94,13 @@ class EmployeeServiceDepartmentRoleTest {
         assertThat(saved.departmentName()).isEqualTo("경영지원팀");
         assertThat(경영지원팀.getLead()).isNotNull();
         assertThat(경영지원팀.getLead().getName()).isEqualTo("정인사");
-        assertThat(줄(경영지원팀.getLead())).containsExactlyInAnyOrder("MLsoft-HR_ADMIN", "경영지원팀-TEAM_LEAD");
+        assertThat(roleRows(경영지원팀.getLead())).containsExactlyInAnyOrder("MLsoft-HR_ADMIN", "경영지원팀-TEAM_LEAD");
     }
 
     // 연구소장처럼 상위 부서 사람이 아래 팀까지 맡으면, 대표 소속이 위 부서여야 본인 휴가 결재가 자기 자신이 아닌 위로 간다.
     @Test
-    void 팀장이_여러_부서를_맡으면_모두에_소속되고_대표_소속은_최상위에_가까운_부서다() {
+    @DisplayName("팀장이 여러 부서를 맡으면 모두에 소속되고 대표 소속은 최상위에 가까운 부서다")
+    void multiDepartmentLeadBelongsToAllWithPrimaryClosestToTop() {
         // given: 개발팀·QA·연구소 순서로 고른 팀장 등록 요청
         EmployeeRequests.Create req = new EmployeeRequests.Create("lab@company.com", "김연구", List.of(4L, 5L, 3L),
                 null, null, LocalDate.of(2024, 1, 1), List.of(Role.TEAM_LEAD));
@@ -118,7 +117,8 @@ class EmployeeServiceDepartmentRoleTest {
 
     // 여러 팀 동시 소속은 팀장만 된다(2026-10-23 사용자 확인: X팀 사원이면서 Y팀 소속인 경우는 없다).
     @Test
-    void 팀장이_아니면_부서를_두_개_고를_수_없다() {
+    @DisplayName("팀장이 아니면 부서를 두 개 고를 수 없다")
+    void nonLeadCannotChooseTwoDepartments() {
         // given: 사원으로 개발팀·QA 를 고른 등록 요청
         EmployeeRequests.Create req = new EmployeeRequests.Create("emp@company.com", "박사원", List.of(4L, 5L),
                 null, null, LocalDate.of(2024, 1, 1), List.of());
@@ -132,7 +132,8 @@ class EmployeeServiceDepartmentRoleTest {
 
     // 팀장 줄은 부서마다 있어야 하므로, 맡을 부서 없이 팀장 권한만 주는 것은 막는다(예전 "부서 없는 팀장 역할자"가 생기지 않게).
     @Test
-    void 팀장은_맡을_부서가_있어야_한다() {
+    @DisplayName("팀장은 맡을 부서가 있어야 한다")
+    void leadRequiresLedDepartment() {
         // given: 부서 없이 팀장 등록 요청
         EmployeeRequests.Create req = new EmployeeRequests.Create("lead@company.com", "이팀장", List.of(),
                 null, null, LocalDate.of(2024, 1, 1), List.of(Role.TEAM_LEAD));
@@ -144,7 +145,8 @@ class EmployeeServiceDepartmentRoleTest {
 
     // 인사관리자를 내려도 팀장 줄은 남아야 한다(두 권한은 따로 붙고 따로 떨어진다).
     @Test
-    void 인사관리자만_빼면_팀장_줄은_그대로_남는다() {
+    @DisplayName("인사관리자만 빼면 팀장 줄은 그대로 남는다")
+    void removingOnlyHrKeepsLeadRows() {
         // given: 경영지원팀 팀장 겸 인사관리자
         Employee 정인사 = Employee.builder().email("hr@company.com").name("정인사").passwordHash("h")
                 .hireDate(LocalDate.of(2024, 1, 1)).department(경영지원팀).build();
@@ -163,12 +165,12 @@ class EmployeeServiceDepartmentRoleTest {
     }
 
     /** 이 직원의 권한 줄을 "부서-권한"으로. */
-    private static List<String> 줄(Employee e) {
+    private static List<String> roleRows(Employee e) {
         return e.getRoleAssignments().stream()
                 .map((RoleAssignment r) -> r.getDepartment().getName() + "-" + r.getRole()).toList();
     }
 
-    private static Department 부서(Long id, String name, Department parent) {
+    private static Department department(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;

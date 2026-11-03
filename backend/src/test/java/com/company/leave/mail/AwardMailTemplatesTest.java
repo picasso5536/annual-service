@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.company.leave.mail.MailLayout.Row;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -16,7 +14,6 @@ import org.junit.jupiter.api.Test;
  * 근거: docs/policy/policy-overview.md "일반 포상", docs/decisions/2026-10-27-award-approvals-in-inbox.md.
  */
 @DisplayName("포상 메일 안내 문구")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AwardMailTemplatesTest {
 
     private static final LocalDate 기한 = LocalDate.of(2027, 3, 1);
@@ -27,7 +24,8 @@ class AwardMailTemplatesTest {
 
     // 사용자가 정해 준 문장 그대로여야 한다(알림 내용에도 같은 문장을 쓴다)
     @Test
-    void 안내_문구는_일수와_사용_기한을_넣은_정해진_문장이다() {
+    @DisplayName("안내 문구는 일수와 사용 기한을 넣은 정해진 문장이다")
+    void noticeIsFixedSentenceWithDaysAndDeadline() {
         // when & then: 2일, 기한 2027-03-01 이면 요청 문장 그대로. 반일 단위 일수도 그대로 들어간다
         assertThat(AwardMailTemplates.notice("2일", 기한)).isEqualTo(안내);
         assertThat(AwardMailTemplates.notice("0.5일", 기한)).startsWith("포상휴가 0.5일이 지급되었습니다.");
@@ -35,7 +33,8 @@ class AwardMailTemplatesTest {
 
     // 지급·승인·자동 승인 메일 모두 둘째 문장이 안내 문구이고, 표에도 사용 기한 줄이 있다(받는 사람이 어느 길로 받든 같은 안내)
     @Test
-    void 지급_승인_자동_승인_메일_모두_안내_문구와_사용_기한을_담는다() {
+    @DisplayName("지급 승인 자동 승인 메일 모두 안내 문구와 사용 기한을 담는다")
+    void grantApprovalAndAutoApprovalMailsIncludeNoticeAndDeadline() {
         // when: 세 가지 메일을 만든다
         var 지급 = AwardMailTemplates.granted(정보, "http://x", "이인사 (인사관리자)", 기한).content();
         var 승인 = AwardMailTemplates.approved(정보, "http://x", "이인사 (인사관리자)", 기한).content();
@@ -50,7 +49,8 @@ class AwardMailTemplatesTest {
 
     // 2026-10-27 포상 결재를 포상 관리에서 결재함 › 포상 결재 탭으로 옮겼다. 결재 요청 메일이 예전 화면(지급 탭)으로 보내면 안 된다.
     @Test
-    void 포상_신청_결재_요청_메일은_결재함_포상_결재_탭으로_보낸다() {
+    @DisplayName("포상 신청 결재 요청 메일은 결재함 포상 결재 탭으로 보낸다")
+    void awardApprovalRequestMailLinksToAwardApprovalTab() {
         // when: 결재 요청 메일
         var 요청 = AwardMailTemplates.requested(정보, "http://x").content();
 

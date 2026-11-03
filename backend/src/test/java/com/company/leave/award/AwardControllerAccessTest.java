@@ -22,8 +22,6 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -42,7 +40,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * <p>근거: 2026-10-23 사용자 결정 3("결재는 인사관리자·시스템 관리자만"), AwardController 의 @PreAuthorize.
  */
 @DisplayName("일반 포상 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AwardControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -75,7 +72,7 @@ class AwardControllerAccessTest {
     }
 
     /** 인사관리자만 쓰는 요청들 */
-    private static List<MockHttpServletRequestBuilder> 관리_요청() {
+    private static List<MockHttpServletRequestBuilder> adminRequests() {
         return List.of(
                 post("/api/awards/items").contentType(MediaType.APPLICATION_JSON).content(ITEM),
                 put("/api/awards/items/1").contentType(MediaType.APPLICATION_JSON).content(ITEM),
@@ -91,11 +88,12 @@ class AwardControllerAccessTest {
 
     // 팀장도 포상은 결재하지 않는다(사용자 결정 3). 사원·팀장 모두 관리 요청은 403 이고 서비스까지 가지 않는다.
     @Test
-    void 사원과_팀장은_항목_관리_결재_지급_회수를_할_수_없다() throws Exception {
+    @DisplayName("사원과 팀장은 항목 관리 결재 지급 회수를 할 수 없다")
+    void employeeAndLeadCannotManageApproveGrantOrRevoke() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 사원 또는 팀장으로 로그인
             authenticate(role, 7L);
-            for (MockHttpServletRequestBuilder request : 관리_요청()) {
+            for (MockHttpServletRequestBuilder request : adminRequests()) {
                 // when & then: 403
                 mvc.perform(request).andExpect(status().isForbidden());
             }
@@ -106,11 +104,12 @@ class AwardControllerAccessTest {
 
     // 인사관리자와 시스템 관리자는 모두 쓸 수 있다(시스템 관리자는 인사관리자를 포함한다).
     @Test
-    void 인사관리자와_시스템_관리자는_관리_요청을_쓸_수_있다() throws Exception {
+    @DisplayName("인사관리자와 시스템 관리자는 관리 요청을 쓸 수 있다")
+    void hrAndSystemAdminCanUseAdminRequests() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
             // given: 인사관리자 또는 시스템 관리자로 로그인
             authenticate(role, 1L);
-            for (MockHttpServletRequestBuilder request : 관리_요청()) {
+            for (MockHttpServletRequestBuilder request : adminRequests()) {
                 // when & then: 200
                 mvc.perform(request).andExpect(status().isOk());
             }
@@ -121,7 +120,8 @@ class AwardControllerAccessTest {
 
     // 신청·철회·내 기록은 누구나, 그리고 언제나 로그인한 본인 이름으로 한다(주소에 직원 ID 를 받지 않는다).
     @Test
-    void 직원은_항목을_보고_본인_이름으로_신청하고_철회한다() throws Exception {
+    @DisplayName("직원은 항목을 보고 본인 이름으로 신청하고 철회한다")
+    void employeeViewsItemsAndAppliesAndWithdrawsOwn() throws Exception {
         // given: 사원 7번으로 로그인
         authenticate(Role.EMPLOYEE, 7L);
 
@@ -141,7 +141,8 @@ class AwardControllerAccessTest {
 
     // 지급은 한 번에 200명까지다. 넘으면 서비스까지 가기 전에 400 이다.
     @Test
-    void 지급은_한_번에_200명을_넘으면_400() throws Exception {
+    @DisplayName("지급은 한 번에 200명을 넘으면 400")
+    void grantOver200EmployeesAtOnceGets400() throws Exception {
         // given: 인사관리자, 201명
         authenticate(Role.HR_ADMIN, 1L);
         String ids = java.util.stream.IntStream.rangeClosed(1, 201).mapToObj(String::valueOf)

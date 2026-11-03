@@ -7,8 +7,6 @@ import com.company.leave.common.crypto.CryptoProperties;
 import com.company.leave.common.crypto.DataKeys;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -17,7 +15,6 @@ import org.junit.jupiter.api.Test;
  * 근거: docs/decisions/2026-10-29-personal-data-encryption.md "암호화하는 칸"의 employees.email.
  */
 @DisplayName("이메일 지문 채우기")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class EmployeeEmailHashListenerTest {
 
     private static final String KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
@@ -27,7 +24,8 @@ class EmployeeEmailHashListenerTest {
 
     // 새 직원: 만드는 쪽(사용자 관리·엑셀 가져오기·초기 관리자)이 지문을 따로 챙기지 않아도 저장 전에 채워진다
     @Test
-    void 처음_저장할_때_이메일로_지문을_만든다() {
+    @DisplayName("처음 저장할 때 이메일로 지문을 만든다")
+    void buildsHashFromEmailOnFirstSave() {
         // given: 지문이 없는 새 직원
         Employee employee = Employee.builder().email("Hong@Company.com").passwordHash("h").name("홍길동")
                 .hireDate(LocalDate.of(2024, 1, 2)).build();
@@ -41,7 +39,8 @@ class EmployeeEmailHashListenerTest {
 
     // 이메일을 바꾸면 지문도 바뀌어야 새 이메일로 로그인된다(옛 이메일로는 안 된다)
     @Test
-    void 이메일을_바꾸면_수정_저장_직전에_지문도_바뀐다() {
+    @DisplayName("이메일을 바꾸면 수정 저장 직전에 지문도 바뀐다")
+    void updatesHashBeforeUpdateWhenEmailChanges() {
         // given: 저장된 직원의 이메일을 바꾼다
         Employee employee = Employee.builder().email("old@company.com").passwordHash("h").name("홍길동")
                 .hireDate(LocalDate.of(2024, 1, 2)).build();

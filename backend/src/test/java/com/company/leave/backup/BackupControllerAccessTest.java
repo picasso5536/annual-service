@@ -28,8 +28,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -51,7 +49,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 근거: {@code BackupController} 의 {@code @PreAuthorize}, docs/developer/developer-guide.md 8장.
  */
 @DisplayName("백업 API 인가")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class BackupControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -100,7 +97,8 @@ class BackupControllerAccessTest {
 
     // 컨트롤러 전체에 HR 이상 조건이 걸려 있다. 새 엔드포인트가 이 조건에서 빠지지 않았는지 모든 길을 두드려 본다.
     @Test
-    void 일반_직원과_팀장은_백업을_보거나_실행하거나_내려받을_수_없다() throws Exception {
+    @DisplayName("일반 직원과 팀장은 백업을 보거나 실행하거나 내려받을 수 없다")
+    void employeeAndLeadCannotViewRunOrDownloadBackups() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 일반 직원, 그다음 팀장으로 로그인
             authenticate(Set.of(role));
@@ -121,7 +119,8 @@ class BackupControllerAccessTest {
 
     // 인사관리자는 백업을 만들 수는 있지만, 개인정보가 든 파일을 가져가거나 지우는 일은 시스템 관리자만 한다.
     @Test
-    void 인사관리자는_백업을_보고_실행하지만_내려받거나_지울_수는_없다() throws Exception {
+    @DisplayName("인사관리자는 백업을 보고 실행하지만 내려받거나 지울 수는 없다")
+    void hrAdminCanViewAndRunButNotDownloadOrDelete() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 목록·실행은 200, 내려받기·삭제는 403
@@ -138,7 +137,8 @@ class BackupControllerAccessTest {
 
     // 내려받기는 파일 이름 그대로 첨부로 내려가야 관리자가 다른 서버에 옮겨 복원할 수 있다.
     @Test
-    void 시스템_관리자는_백업_파일을_내려받고_지울_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 백업 파일을 내려받고 지울 수 있다")
+    void systemAdminCanDownloadAndDeleteBackups() throws Exception {
         // given: 임시 폴더의 백업 파일, 시스템 관리자로 로그인
         Path file = Files.writeString(dir.resolve(NAME), "PGDMP");
         when(service.resolve(NAME)).thenReturn(file);
@@ -158,7 +158,8 @@ class BackupControllerAccessTest {
 
     // 복원은 DB 전체를 되돌리고 모두를 로그아웃시키므로 인사관리자에게도 열지 않는다.
     @Test
-    void 인사관리자_팀장_직원은_복원하거나_복원_전_확인을_할_수_없다() throws Exception {
+    @DisplayName("인사관리자 팀장 직원은 복원하거나 복원 전 확인을 할 수 없다")
+    void nonSystemAdminsCannotRestoreOrPreCheck() throws Exception {
         for (Role role : List.of(Role.HR_ADMIN, Role.TEAM_LEAD, Role.EMPLOYEE)) {
             // given: 인사관리자·팀장·직원으로 차례로 로그인
             authenticate(Set.of(role));
@@ -173,7 +174,8 @@ class BackupControllerAccessTest {
 
     // 잘못 누른 요청 하나로 DB 가 되돌아가지 않게, 정확히 "복원"이라고 쓴 요청만 받는다. 띄어쓰기도 다르면 거절.
     @Test
-    void 확인_문구_복원이_없거나_다르면_400이고_복원하지_않는다() throws Exception {
+    @DisplayName("확인 문구 복원이 없거나 다르면 400이고 복원하지 않는다")
+    void missingOrWrongConfirmPhraseReturns400() throws Exception {
         // given: 시스템 관리자로 로그인
         authenticate(Set.of(Role.SYSTEM_ADMIN));
         // when & then: 본문 없음, 빈 본문, "복 원" 모두 400
@@ -188,7 +190,8 @@ class BackupControllerAccessTest {
 
     // 복원 대상은 백업 폴더의 파일과 다른 서버에서 가져온(import) 파일 둘 다다. source 값이 서비스에 바르게 전해져야 한다.
     @Test
-    void 시스템_관리자는_확인_문구와_함께_복원하고_가져온_파일도_고를_수_있다() throws Exception {
+    @DisplayName("시스템 관리자는 확인 문구와 함께 복원하고 가져온 파일도 고를 수 있다")
+    void systemAdminRestoresWithConfirmPhraseIncludingUploaded() throws Exception {
         // given: 시스템 관리자로 로그인
         authenticate(Set.of(Role.SYSTEM_ADMIN));
         // when & then: 백업 폴더 파일을 확인 문구와 함께 복원하면 200
@@ -210,7 +213,8 @@ class BackupControllerAccessTest {
 
     // 자동 백업 시각·보관 기간은 정책 화면의 백업 탭에서 인사관리자도 정한다.
     @Test
-    void 인사관리자는_자동_백업_설정을_보고_바꿀_수_있다() throws Exception {
+    @DisplayName("인사관리자는 자동 백업 설정을 보고 바꿀 수 있다")
+    void hrAdminCanViewAndChangeAutoBackupSettings() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
         // when & then: 설정 조회·미리보기·저장 모두 200
@@ -226,7 +230,8 @@ class BackupControllerAccessTest {
 
     // 보관 기간은 1~24개월, cron 은 비어 있으면 안 된다(BackupDtos.SettingsRequest 검증). 서비스에 닿기 전에 막는다.
     @Test
-    void 범위를_벗어난_설정은_400이다() throws Exception {
+    @DisplayName("범위를 벗어난 설정은 400이다")
+    void outOfRangeSettingsReturn400() throws Exception {
         // given: 시스템 관리자로 로그인
         authenticate(Set.of(Role.SYSTEM_ADMIN));
         // when & then: 보관 25개월, 공백뿐인 cron 모두 400

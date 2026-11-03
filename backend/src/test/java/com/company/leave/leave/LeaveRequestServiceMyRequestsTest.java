@@ -22,8 +22,6 @@ import com.company.leave.policy.repository.BlackoutPeriodRepository;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -39,7 +37,6 @@ import org.springframework.data.domain.PageRequest;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("내 휴가 신청 내역의 지난 휴가 보기")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestServiceMyRequestsTest {
 
     @Mock private LeaveRequestRepository requestRepository;
@@ -72,7 +69,8 @@ class LeaveRequestServiceMyRequestsTest {
 
     // "지난 휴가 보기"를 켜면 날짜로 거르지 않은 전체 신청 내역(최신 신청순)을 준다.
     @Test
-    void 지난_휴가도_보면_전체_목록을_그대로_준다() {
+    @DisplayName("지난 휴가도 보면 전체 목록을 그대로 준다")
+    void includingPastReturnsFullList() {
         // given: 10번 직원의 전체 신청 내역 조회
         when(requestRepository.findByEmployeeIdOrderByCreatedAtDescIdDesc(10L, 첫_페이지)).thenReturn(Page.empty());
 
@@ -86,7 +84,8 @@ class LeaveRequestServiceMyRequestsTest {
 
     // 화면에서 걸러 내면 페이지가 비거나 덜 찬다. 그래서 서버 쿼리에서 끝나는 날 ≥ 오늘로 거른다(오늘 끝나는 휴가는 포함).
     @Test
-    void 지난_휴가를_빼면_끝나는_날이_오늘_이후인_것만_찾는다() {
+    @DisplayName("지난 휴가를 빼면 끝나는 날이 오늘 이후인 것만 찾는다")
+    void excludingPastFindsOnlyThoseEndingFromToday() {
         // given: 끝나는 날로 거른 조회 결과가 비어 있음
         when(requestRepository.findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
                 eq(10L), any(), eq(첫_페이지))).thenReturn(Page.empty());

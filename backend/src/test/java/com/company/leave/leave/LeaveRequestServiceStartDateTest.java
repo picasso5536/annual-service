@@ -35,8 +35,6 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -57,7 +55,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("휴가 신청 시작일 규칙")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestServiceStartDateTest {
 
     private static final LocalDate FRI = LocalDate.of(2027, 4, 30);
@@ -142,46 +139,52 @@ class LeaveRequestServiceStartDateTest {
 
     // 예전 버그: 토요일 반차가 접수되고 0.5일이 빠졌다(commit f7ba0cf).
     @Test
-    void 토요일_반차는_신청할_수_없다() {
+    @DisplayName("토요일 반차는 신청할 수 없다")
+    void rejectsSaturdayHalfDay() {
         // when & then: 2027-05-01(토) 오전 반차는 시작일 오류, 저장 안 됨
-        시작일_오류(HALF_ID, SAT, SAT);
+        assertStartDateRejected(HALF_ID, SAT, SAT);
     }
 
     // 반차는 하루뿐이라 그날이 공휴일이면 근무일이 없다.
     @Test
-    void 공휴일_반차는_신청할_수_없다() {
+    @DisplayName("공휴일 반차는 신청할 수 없다")
+    void rejectsHolidayHalfDay() {
         // when & then: 2027-05-05(수, 어린이날) 오전 반차는 시작일 오류
-        시작일_오류(HALF_ID, HOLIDAY_WED, HOLIDAY_WED);
+        assertStartDateRejected(HALF_ID, HOLIDAY_WED, HOLIDAY_WED);
     }
 
     // 기간 안에 근무일이 있어도 시작일 자체는 근무일이어야 한다(주말부터 잡는 신청 방지).
     @Test
-    void 뒤에_평일이_있어도_토요일에_시작하면_신청할_수_없다() {
+    @DisplayName("뒤에 평일이 있어도 토요일에 시작하면 신청할 수 없다")
+    void rejectsSaturdayStartEvenWithWeekdaysAfter() {
         // when & then: 토(05-01) ~ 화(05-04) 연차는 시작일 오류
-        시작일_오류(ANNUAL_ID, SAT, TUE);
+        assertStartDateRejected(ANNUAL_ID, SAT, TUE);
     }
 
     // 토요일과 같은 규칙을 일요일에도 적용하는지
     @Test
-    void 뒤에_평일이_있어도_일요일에_시작하면_신청할_수_없다() {
+    @DisplayName("뒤에 평일이 있어도 일요일에 시작하면 신청할 수 없다")
+    void rejectsSundayStartEvenWithWeekdaysAfter() {
         // when & then: 일(05-02) ~ 화(05-04) 연차는 시작일 오류
-        시작일_오류(ANNUAL_ID, SUN, TUE);
+        assertStartDateRejected(ANNUAL_ID, SUN, TUE);
     }
 
     // 평일이지만 공휴일인 날(대체공휴일)도 시작일이 될 수 없다. 요일만 보면 놓치기 쉽다.
     @Test
-    void 뒤에_평일이_있어도_공휴일에_시작하면_신청할_수_없다() {
+    @DisplayName("뒤에 평일이 있어도 공휴일에 시작하면 신청할 수 없다")
+    void rejectsHolidayStartEvenWithWeekdaysAfter() {
         // when & then: 월(05-03, 대체공휴일) ~ 화(05-04) 연차는 시작일 오류
-        시작일_오류(ANNUAL_ID, HOLIDAY_MON, TUE);
+        assertStartDateRejected(ANNUAL_ID, HOLIDAY_MON, TUE);
     }
 
     // --- 허용 ---
 
     // 평일에 시작하면 중간의 주말·공휴일은 막지 않고 차감에서만 뺀다.
     @Test
-    void 평일에_시작하면_중간의_주말과_공휴일을_끼고_한_번에_신청할_수_있다() {
+    @DisplayName("평일에 시작하면 중간의 주말과 공휴일을 끼고 한 번에 신청할 수 있다")
+    void weekdayStartCanSpanWeekendsAndHolidaysInOneRequest() {
         // when: 금(04-30) ~ 화(05-04) 연차 신청
-        LeaveRequest saved = 신청(ANNUAL_ID, FRI, TUE);
+        LeaveRequest saved = apply(ANNUAL_ID, FRI, TUE);
 
         // then: 금·화만 근무일(토·일·월 대체공휴일 제외)이라 2일, 차감도 2일
         assertThat(saved.getDays()).isEqualByComparingTo("2");
@@ -190,17 +193,19 @@ class LeaveRequestServiceStartDateTest {
 
     // 끝나는 날은 근무일이 아니어도 된다(시작일만 검사).
     @Test
-    void 평일에_시작하면_주말이나_공휴일로_끝나도_신청할_수_있다() {
+    @DisplayName("평일에 시작하면 주말이나 공휴일로 끝나도 신청할 수 있다")
+    void weekdayStartCanEndOnWeekendOrHoliday() {
         // when & then: 금 ~ 일은 금요일 1일, 화 ~ 수(어린이날)는 화요일 1일
-        assertThat(신청(ANNUAL_ID, FRI, SUN).getDays()).isEqualByComparingTo("1");
-        assertThat(신청(ANNUAL_ID, TUE, HOLIDAY_WED).getDays()).isEqualByComparingTo("1");
+        assertThat(apply(ANNUAL_ID, FRI, SUN).getDays()).isEqualByComparingTo("1");
+        assertThat(apply(ANNUAL_ID, TUE, HOLIDAY_WED).getDays()).isEqualByComparingTo("1");
     }
 
     // 근무일 검사를 넣으면서 반차 0.5일 계산이 깨지지 않았는지
     @Test
-    void 평일_반차는_0_5일로_신청된다() {
+    @DisplayName("평일 반차는 0 5일로 신청된다")
+    void weekdayHalfDayIsHalfADay() {
         // when: 화(05-04) 오전 반차 신청
-        LeaveRequest saved = 신청(HALF_ID, TUE, TUE);
+        LeaveRequest saved = apply(HALF_ID, TUE, TUE);
 
         // then: 0.5일, 차감도 0.5일
         assertThat(saved.getDays()).isEqualByComparingTo("0.5");
@@ -210,7 +215,7 @@ class LeaveRequestServiceStartDateTest {
     // --- helpers ---
 
     // 신청이 시작일 오류(LEAVE_INVALID_PERIOD, 문구에 "시작일")로 거부되고 저장되지 않았는지 확인
-    private void 시작일_오류(long typeId, LocalDate start, LocalDate end) {
+    private void assertStartDateRejected(long typeId, LocalDate start, LocalDate end) {
         assertThatThrownBy(() -> service.create(10L, new LeaveRequestDtos.Create(typeId, start, end, "사유")))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
@@ -220,7 +225,7 @@ class LeaveRequestServiceStartDateTest {
     }
 
     // 10번 직원으로 신청하고, 마지막으로 저장된 신청을 돌려준다
-    private LeaveRequest 신청(long typeId, LocalDate start, LocalDate end) {
+    private LeaveRequest apply(long typeId, LocalDate start, LocalDate end) {
         service.create(10L, new LeaveRequestDtos.Create(typeId, start, end, "사유"));
         ArgumentCaptor<LeaveRequest> captor = ArgumentCaptor.forClass(LeaveRequest.class);
         verify(requestRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());

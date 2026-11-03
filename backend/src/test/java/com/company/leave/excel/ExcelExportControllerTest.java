@@ -48,8 +48,6 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -75,7 +73,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * <p>근거: docs/decisions/2026-10-30-encrypted-excel-export.md.
  */
 @DisplayName("엑셀 내려받기 API(비밀번호를 건 파일)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class ExcelExportControllerTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -105,7 +102,7 @@ class ExcelExportControllerTest {
                         new AccountMailProperties("no-reply@company.com", "https://leave.company.com"), MailRecorder.NONE),
                 Clock.fixed(Instant.parse("2026-10-30T05:05:00Z"), ZoneId.of("Asia/Seoul")));
         reports = mock(LeaveReportService.class);
-        byte[] xlsx = ExcelEncryptionTest.엑셀("연차 내용");
+        byte[] xlsx = ExcelEncryptionTest.xlsxWithText("연차 내용");
         lenient().when(reports.exportUsage(anyInt(), any(), any(), any())).thenReturn(xlsx);
         excel = mock(EmployeeExcelService.class);
         lenient().when(excel.export()).thenReturn(xlsx);
@@ -127,9 +124,9 @@ class ExcelExportControllerTest {
                         context.getBean(EmployeeController.class))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
 
-        인사 = 직원(2L, "hr.kim@company.com", "인사담당", Role.HR_ADMIN, false, EmployeeStatus.ACTIVE);
-        admin = 직원(1L, "admin", "관리자", Role.SYSTEM_ADMIN, true, EmployeeStatus.ACTIVE);
-        직원(8L, "kim@company.com", "김재직", Role.EMPLOYEE, false, EmployeeStatus.ACTIVE);
+        인사 = employee(2L, "hr.kim@company.com", "인사담당", Role.HR_ADMIN, false, EmployeeStatus.ACTIVE);
+        admin = employee(1L, "admin", "관리자", Role.SYSTEM_ADMIN, true, EmployeeStatus.ACTIVE);
+        employee(8L, "kim@company.com", "김재직", Role.EMPLOYEE, false, EmployeeStatus.ACTIVE);
     }
 
     // 다음 테스트에 로그인 정보가 남지 않게 지운다
@@ -141,12 +138,13 @@ class ExcelExportControllerTest {
 
     // 사용자 엑셀에는 전 직원 개인정보가 있다. 비밀번호를 걸었다고 팀장·사원에게 열면 안 된다.
     @Test
-    void 사원과_팀장은_사용자_엑셀을_내려받을_수_없다() throws Exception {
+    @DisplayName("사원과 팀장은 사용자 엑셀을 내려받을 수 없다")
+    void employeeAndLeadCannotDownloadUserExcel() throws Exception {
         for (Role role : List.of(Role.EMPLOYEE, Role.TEAM_LEAD)) {
             // given: 사원 또는 팀장으로 로그인
-            로그인(직원(9L, "lead@company.com", "팀장", role, false, EmployeeStatus.ACTIVE));
+            login(employee(9L, "lead@company.com", "팀장", role, false, EmployeeStatus.ACTIVE));
             // when & then: 403
-            mvc.perform(내려받기(EMPLOYEES, "{\"reason\":\"확인\"}")).andExpect(status().isForbidden());
+            mvc.perform(download(EMPLOYEES, "{\"reason\":\"확인\"}")).andExpect(status().isForbidden());
         }
         // then: 엑셀도 메일도 없다
         verifyNoInteractions(excel);
@@ -155,19 +153,20 @@ class ExcelExportControllerTest {
 
     // 끝까지 한 번: 파일은 비밀번호로 잠겨 오고, 메일 비밀번호로 열리며, 화면에는 가린 주소만, 이벤트 로그 문구에는 비밀번호가 없다.
     @Test
-    void 인사관리자는_사유를_적으면_비밀번호를_건_사용자_엑셀과_보낸_주소를_받는다() throws Exception {
+    @DisplayName("인사관리자는 사유를 적으면 비밀번호를 건 사용자 엑셀과 보낸 주소를 받는다")
+    void hrWithReasonGetsProtectedUserExcelAndMailedAddress() throws Exception {
         // given: 인사관리자로 로그인
-        로그인(인사);
+        login(인사);
 
         // when: 사유를 적어 사용자 엑셀을 내려받는다
-        MvcResult result = mvc.perform(내려받기(EMPLOYEES, "{\"reason\":\"인사 감사 제출\"}"))
+        MvcResult result = mvc.perform(download(EMPLOYEES, "{\"reason\":\"인사 감사 제출\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(ProtectedExportService.MAIL_TO_HEADER,
                         URLEncoder.encode("hr***@company.com", StandardCharsets.UTF_8)))
                 .andReturn();
 
         // then: 받은 파일은 메일의 비밀번호로 열린다
-        String password = SentMails.password(보낸_메일());
+        String password = SentMails.password(sentMail());
         byte[] body = result.getResponse().getContentAsByteArray();
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(ExcelEncryption.decrypt(body, password)))) {
             assertThat(wb.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isEqualTo("연차 내용");
@@ -182,12 +181,13 @@ class ExcelExportControllerTest {
 
     // 사유 없이는 내려받을 수 없다. 화면이 막아도 API 를 직접 부르면 들어오므로 서버가 막는다.
     @Test
-    void 사유_없이_연차현황표를_내려받으면_400과_안내를_받는다() throws Exception {
+    @DisplayName("사유 없이 연차현황표를 내려받으면 400과 안내를 받는다")
+    void leaveReportWithoutReasonReturns400WithMessage() throws Exception {
         // given: 인사관리자로 로그인
-        로그인(인사);
+        login(인사);
 
         // when & then: 400, 사유를 적으라는 안내
-        mvc.perform(내려받기(REPORT, "{\"year\":2026,\"reason\":\"   \"}"))
+        mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"   \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.message").value("내려받는 사유를 적어 주세요."));
         // then: 엑셀을 만들지 않았다
@@ -196,9 +196,10 @@ class ExcelExportControllerTest {
 
     // 사유를 받지 않던 옛 GET 주소가 남으면 우회로가 된다. GET 은 사용자 단건 조회(/{id})로 해석돼 숫자가 아니라 400 이다.
     @Test
-    void 옛_GET_주소로는_사용자_엑셀을_받을_수_없다() throws Exception {
+    @DisplayName("옛 GET 주소로는 사용자 엑셀을 받을 수 없다")
+    void oldGetUrlCannotDownloadUserExcel() throws Exception {
         // given: 인사관리자로 로그인
-        로그인(인사);
+        login(인사);
 
         // when & then: 200 이 아니다(400)
         mvc.perform(get(EMPLOYEES)).andExpect(status().isBadRequest());
@@ -208,31 +209,33 @@ class ExcelExportControllerTest {
 
     // admin 은 메일 주소가 없어 받는 사람을 꼭 골라야 하고, 고른 재직자에게 비밀번호가 간다.
     @Test
-    void admin은_받는_사람을_골라야_하고_그_사람에게_비밀번호가_간다() throws Exception {
+    @DisplayName("admin은 받는 사람을 골라야 하고 그 사람에게 비밀번호가 간다")
+    void adminMustChooseRecipientWhoGetsPassword() throws Exception {
         // given: admin 으로 로그인
-        로그인(admin);
+        login(admin);
 
         // when & then: 받는 사람 없이 → 400
-        mvc.perform(내려받기(REPORT, "{\"year\":2026,\"reason\":\"감사 자료\"}"))
+        mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"감사 자료\"}"))
                 .andExpect(status().isBadRequest());
         // when & then: 김재직(8)을 고르면 200, 가린 주소는 김재직 것
-        mvc.perform(내려받기(REPORT, "{\"year\":2026,\"reason\":\"감사 자료\",\"passwordRecipientId\":8}"))
+        mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"감사 자료\",\"passwordRecipientId\":8}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(ProtectedExportService.MAIL_TO_HEADER,
                         URLEncoder.encode("ki***@company.com", StandardCharsets.UTF_8)));
         // then: 메일은 김재직에게
-        assertThat(보낸_메일().getRecipients(Message.RecipientType.TO)[0].toString()).isEqualTo("kim@company.com");
+        assertThat(sentMail().getRecipients(Message.RecipientType.TO)[0].toString()).isEqualTo("kim@company.com");
     }
 
     // 사용자 결정: 메일이 실패하면 파일도 주지 않는다. 엑셀 대신 오류 JSON(502)이 와야 화면이 안내를 띄운다.
     @Test
-    void 메일이_실패하면_파일_없이_502와_안내를_받는다() throws Exception {
+    @DisplayName("메일이 실패하면 파일 없이 502와 안내를 받는다")
+    void mailFailureReturns502WithMessageAndNoFile() throws Exception {
         // given: 인사관리자, SMTP 가 거부한다
-        로그인(인사);
+        login(인사);
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(MimeMessage.class));
 
         // when & then: 502 EXPORT_MAIL_FAILED, 비밀번호 머리글 없음
-        mvc.perform(내려받기(REPORT, "{\"year\":2026,\"reason\":\"점검\"}"))
+        mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"점검\"}"))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error.code").value("EXPORT_MAIL_FAILED"))
                 .andExpect(header().doesNotExist(ProtectedExportService.MAIL_TO_HEADER));
@@ -241,26 +244,26 @@ class ExcelExportControllerTest {
     // --- 도우미 ---
 
     /** 본문(JSON)을 실은 내려받기 요청 */
-    private static MockHttpServletRequestBuilder 내려받기(String path, String json) {
+    private static MockHttpServletRequestBuilder download(String path, String json) {
         return post(path).contentType(MediaType.APPLICATION_JSON).content(json);
     }
 
     /** 저장소에서 찾을 수 있는 직원 */
-    private Employee 직원(Long id, String email, String name, Role role, boolean system, EmployeeStatus status) {
+    private Employee employee(Long id, String email, String name, Role role, boolean system, EmployeeStatus status) {
         Employee e = Employee.builder().email(email).name(name).role(role).systemAccount(system).status(status).build();
         ReflectionTestUtils.setField(e, "id", id);
         lenient().when(employees.findById(id)).thenReturn(Optional.of(e));
         return e;
     }
 
-    private static void 로그인(Employee e) {
+    private static void login(Employee e) {
         UserPrincipal principal = UserPrincipal.from(e);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
     }
 
     /** 마지막으로 보낸 메일 */
-    private MimeMessage 보낸_메일() {
+    private MimeMessage sentMail() {
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender, org.mockito.Mockito.atLeastOnce()).send(captor.capture());
         return captor.getValue();

@@ -14,8 +14,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -30,7 +28,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("직급 목록")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PositionServiceTest {
 
     @Mock
@@ -52,7 +49,8 @@ class PositionServiceTest {
 
     // 화면이 지우기 버튼을 막고 "N명"을 보여 주려면 직급마다 쓰는 사람 수가 필요하다. 아무도 안 쓰면 0 이다.
     @Test
-    void 목록은_순서대로_쓰는_사용자_수와_함께_준다() {
+    @DisplayName("목록은 순서대로 쓰는 사용자 수와 함께 준다")
+    void listsInOrderWithUserCounts() {
         // given: 사원 3명, 대리는 아무도 안 씀
         when(positions.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(사원, 대리));
         when(positions.countEmployeesByPosition()).thenReturn(List.<Object[]>of(new Object[] {1L, 3L}));
@@ -68,7 +66,8 @@ class PositionServiceTest {
 
     // 새 직급은 맨 뒤에 붙는다. 앞뒤 공백은 빼고 저장해야 엑셀 가져오기(이름으로 찾기)와 맞는다.
     @Test
-    void 추가하면_공백을_빼고_맨_뒤에_넣는다() {
+    @DisplayName("추가하면 공백을 빼고 맨 뒤에 넣는다")
+    void addTrimsAndAppendsAtEnd() {
         // given: 지금 마지막 순서 1
         when(positions.existsByName("과장")).thenReturn(false);
         when(positions.maxSortOrder()).thenReturn(1);
@@ -84,7 +83,8 @@ class PositionServiceTest {
 
     // 같은 이름이 둘이면 사용자 관리에서 고를 때와 엑셀 가져오기에서 어느 것인지 알 수 없다.
     @Test
-    void 이미_있는_이름은_추가할_수_없다() {
+    @DisplayName("이미 있는 이름은 추가할 수 없다")
+    void cannotAddDuplicateName() {
         // given: "대리"가 이미 있음
         when(positions.existsByName("대리")).thenReturn(true);
 
@@ -98,7 +98,8 @@ class PositionServiceTest {
 
     // 이름 바꾸기는 다른 직급과 겹치면 안 되지만, 자기 이름 그대로 저장(대소문자·공백만 고침)은 막지 않는다.
     @Test
-    void 이름_바꾸기는_다른_직급과_겹치면_막고_자기_이름은_허용한다() {
+    @DisplayName("이름 바꾸기는 다른 직급과 겹치면 막고 자기 이름은 허용한다")
+    void renameBlocksDuplicateButAllowsOwnName() {
         // given: "대리"는 2번 직급
         when(positions.findByName("대리")).thenReturn(Optional.of(대리));
 
@@ -116,7 +117,8 @@ class PositionServiceTest {
 
     // 사용자는 직급 id 로 연결되므로 이름을 바꾸면 쓰는 사람 모두에게 새 이름이 보인다(2026-10-27 사용자 결정).
     @Test
-    void 이름을_바꾸면_같은_직급_객체의_이름이_바뀐다() {
+    @DisplayName("이름을 바꾸면 같은 직급 객체의 이름이 바뀐다")
+    void renameUpdatesSamePositionEntity() {
         // given: "사원"을 쓰는 사람 4명
         when(positions.findByName("스태프")).thenReturn(Optional.empty());
         when(positions.countEmployees(1L)).thenReturn(4L);
@@ -132,7 +134,8 @@ class PositionServiceTest {
     // 쓰는 사람이 있는 직급을 지우면 그 사람들의 직급이 사라진다. 퇴사자도 기록에 직급이 남아 있어 함께 센다
     // (2026-10-27 사용자 결정: 지우기를 막고 몇 명인지 알린다).
     @Test
-    void 쓰는_사용자가_있는_직급은_지울_수_없다() {
+    @DisplayName("쓰는 사용자가 있는 직급은 지울 수 없다")
+    void cannotDeletePositionInUse() {
         // given: "사원"을 쓰는 사람 3명(퇴사자 포함)
         when(positions.countEmployees(1L)).thenReturn(3L);
 
@@ -146,7 +149,8 @@ class PositionServiceTest {
 
     // 아무도 안 쓰는 직급은 지운다.
     @Test
-    void 아무도_안_쓰는_직급은_지운다() {
+    @DisplayName("아무도 안 쓰는 직급은 지운다")
+    void deletesUnusedPosition() {
         // given: "대리"를 쓰는 사람 없음
         when(positions.countEmployees(2L)).thenReturn(0L);
 
@@ -159,7 +163,8 @@ class PositionServiceTest {
 
     // 다른 사람이 그 사이 직급을 추가·삭제했으면 보낸 순서가 전체 목록과 맞지 않는다. 일부만 바꾸지 않고 거절한다.
     @Test
-    void 순서는_모든_직급을_받아_새로_매기고_목록과_다르면_거절한다() {
+    @DisplayName("순서는 모든 직급을 받아 새로 매기고 목록과 다르면 거절한다")
+    void reorderRequiresAllPositionsOrRejects() {
         // given: 직급 두 개
         when(positions.findAll()).thenReturn(List.of(사원, 대리));
         when(positions.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(대리, 사원));

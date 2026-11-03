@@ -3,8 +3,6 @@ package com.company.leave.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -13,12 +11,12 @@ import org.junit.jupiter.api.Test;
  * 근거: docs/developer/developer-guide.md 5장(재설정 링크 30분·1회), docs/policy/policy-overview.md 5장(병가 승인 시 남은 연차 소멸).
  */
 @DisplayName("계정 메일 문구")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AccountMailTemplatesTest {
 
     // 첫 로그인에 필요한 세 가지(로그인 주소·임시 비밀번호·바꿔야 한다는 안내)가 빠지면 직원이 로그인할 수 없다
     @Test
-    void 계정_생성_메일에는_로그인_주소와_임시_비밀번호와_변경_안내가_들어간다() {
+    @DisplayName("계정 생성 메일에는 로그인 주소와 임시 비밀번호와 변경 안내가 들어간다")
+    void accountCreatedMailHasLoginUrlTempPasswordAndChangeNotice() {
         // when: 홍길동 계정 생성 메일을 만든다
         AccountMailTemplates.Mail mail = AccountMailTemplates.accountCreated("http://localhost:5173", "홍길동", "Tmp-1234");
 
@@ -33,7 +31,8 @@ class AccountMailTemplatesTest {
 
     // 설정의 기준 주소 끝에 / 가 있어도 "//login" 링크가 되면 안 된다
     @Test
-    void 기본_주소_끝의_슬래시는_한_번만_쓴다() {
+    @DisplayName("기본 주소 끝의 슬래시는 한 번만 쓴다")
+    void baseUrlTrailingSlashIsWrittenOnce() {
         // when & then: 끝에 / 가 붙은 기준 주소로 만들어도 /login 앞 슬래시는 하나
         assertThat(AccountMailTemplates.accountCreated("http://localhost:5173/", "홍길동", "x").body())
                 .contains("로그인 주소: http://localhost:5173/login")
@@ -42,7 +41,8 @@ class AccountMailTemplatesTest {
 
     // 링크의 제한(30분·한 번)과, 링크를 쓰기 전에는 기존 비밀번호가 그대로라는 점을 알려 놀라지 않게 한다(개발 문서 5장)
     @Test
-    void 비밀번호_재설정_메일에는_토큰_링크와_유효_시간을_넣는다() {
+    @DisplayName("비밀번호 재설정 메일에는 토큰 링크와 유효 시간을 넣는다")
+    void resetMailHasTokenLinkAndValidity() {
         // when: 토큰 abc123 재설정 메일을 만든다
         AccountMailTemplates.Mail mail = AccountMailTemplates.passwordReset("http://localhost:5173", "홍길동", "abc123");
 
@@ -56,7 +56,8 @@ class AccountMailTemplatesTest {
 
     /** 토큰은 Base64URL 이라 '-'·'_'가 들어간다. 바꾸거나 인코딩하면 링크가 깨진다. 토큰 바로 뒤가 줄바꿈이라 뒤에 글자가 붙지 않는 것도 본다. */
     @Test
-    void Base64URL_토큰의_하이픈과_밑줄은_그대로_링크에_들어간다() {
+    @DisplayName("Base64URL 토큰의 하이픈과 밑줄은 그대로 링크에 들어간다")
+    void base64UrlTokenHyphenAndUnderscoreStayInLink() {
         // when: '-'·'_'가 든 토큰으로 재설정 메일 본문을 만든다
         String body = AccountMailTemplates.passwordReset("http://localhost:5173", "홍길동", "Ab-_9xZ").body();
 

@@ -8,8 +8,6 @@ import static org.mockito.Mockito.when;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -31,7 +29,6 @@ import org.springframework.security.web.context.SecurityContextRepository;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("역직렬화 실패 세션 처리")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class SessionTolerantSecurityContextRepositoryTest {
 
     @Mock
@@ -52,10 +49,11 @@ class SessionTolerantSecurityContextRepositoryTest {
 
     // 감싼 저장소가 정상 세션까지 건드리면 멀쩡한 사용자가 로그아웃된다.
     @Test
-    void 정상_세션은_저장된_인증_정보를_그대로_돌려준다() {
+    @DisplayName("정상 세션은 저장된 인증 정보를 그대로 돌려준다")
+    void validSessionReturnsStoredContext() {
         // given: 원래 저장소가 정상 인증 정보를 돌려준다
         SecurityContext stored = new SecurityContextImpl(new TestingAuthenticationToken("user", null, "ROLE_EMPLOYEE"));
-        when(delegate.loadDeferredContext(request)).thenReturn(지연_컨텍스트(() -> stored, false));
+        when(delegate.loadDeferredContext(request)).thenReturn(deferredContext(() -> stored, false));
 
         // when: 인증 정보를 읽는다
         DeferredSecurityContext loaded = repository.loadDeferredContext(request);
@@ -68,9 +66,10 @@ class SessionTolerantSecurityContextRepositoryTest {
 
     // 배포 뒤 옛 세션을 읽지 못해 모든 요청이 500 이면 사용자는 쿠키를 지우기 전까지 아무것도 못 한다.
     @Test
-    void 역직렬화에_실패하면_세션을_폐기하고_빈_인증_정보를_돌려준다() {
+    @DisplayName("역직렬화에 실패하면 세션을 폐기하고 빈 인증 정보를 돌려준다")
+    void deserializationFailureInvalidatesSessionAndReturnsEmpty() {
         // given: 세션 속성을 읽다가 직렬화 실패(SerializationFailedException)가 원인인 예외가 난다
-        when(delegate.loadDeferredContext(request)).thenReturn(지연_컨텍스트(() -> {
+        when(delegate.loadDeferredContext(request)).thenReturn(deferredContext(() -> {
             throw new IllegalStateException("세션 속성 읽기 실패",
                     new SerializationFailedException("클래스 구조가 바뀜"));
         }, false));
@@ -86,9 +85,10 @@ class SessionTolerantSecurityContextRepositoryTest {
 
     // 모든 예외를 삼키면 DB 장애 같은 진짜 문제가 "로그아웃됨"으로 숨겨지고 멀쩡한 세션까지 지운다.
     @Test
-    void 역직렬화_실패가_아닌_예외는_숨기지_않고_그대로_던진다() {
+    @DisplayName("역직렬화 실패가 아닌 예외는 숨기지 않고 그대로 던진다")
+    void rethrowsExceptionsOtherThanDeserializationFailure() {
         // given: 직렬화와 무관한 예외(DB 연결 끊김)가 난다
-        when(delegate.loadDeferredContext(request)).thenReturn(지연_컨텍스트(() -> {
+        when(delegate.loadDeferredContext(request)).thenReturn(deferredContext(() -> {
             throw new IllegalStateException("DB 연결 끊김");
         }, false));
 
@@ -102,11 +102,12 @@ class SessionTolerantSecurityContextRepositoryTest {
 
     // 요청 한 번에 여러 번 꺼내 쓰는데 매번 세션(DB)을 다시 읽으면 느려지고, 결과가 달라질 수도 있다.
     @Test
-    void 인증_정보는_처음_한_번만_읽는다() {
+    @DisplayName("인증 정보는 처음 한 번만 읽는다")
+    void readsContextOnlyOnce() {
         // given: 읽힌 횟수를 세는 원래 저장소
         int[] calls = {0};
         SecurityContext stored = new SecurityContextImpl();
-        when(delegate.loadDeferredContext(request)).thenReturn(지연_컨텍스트(() -> {
+        when(delegate.loadDeferredContext(request)).thenReturn(deferredContext(() -> {
             calls[0]++;
             return stored;
         }, false));
@@ -123,7 +124,8 @@ class SessionTolerantSecurityContextRepositoryTest {
 
     // "세션에 인증 정보가 있나" 확인에서도 같은 실패가 나므로 그 경로도 500 이 아니라 없음으로 처리해야 한다.
     @Test
-    void 세션_존재_확인_중_역직렬화에_실패하면_없음으로_보고_세션을_폐기한다() {
+    @DisplayName("세션 존재 확인 중 역직렬화에 실패하면 없음으로 보고 세션을 폐기한다")
+    void deserializationFailureInContainsCheckIsAbsentAndInvalidates() {
         // given: 존재 확인 중 직렬화 실패가 난다
         when(delegate.containsContext(request)).thenThrow(new SerializationFailedException("복원 불가"));
 
@@ -134,7 +136,8 @@ class SessionTolerantSecurityContextRepositoryTest {
 
     // 감싼 저장소는 읽기 실패만 다룬다. 저장(로그인 직후)은 원래 저장소에 그대로 넘겨야 로그인이 유지된다.
     @Test
-    void 저장은_원래_저장소에_그대로_맡긴다() {
+    @DisplayName("저장은 원래 저장소에 그대로 맡긴다")
+    void saveDelegatesToOriginalRepository() {
         // given: 저장할 인증 정보와 응답
         SecurityContext context = new SecurityContextImpl();
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -147,7 +150,7 @@ class SessionTolerantSecurityContextRepositoryTest {
     }
 
     // 주어진 함수로 인증 정보를 꺼내는 지연 인증 정보(원래 저장소가 돌려주는 모양)를 만든다
-    private static DeferredSecurityContext 지연_컨텍스트(Supplier<SecurityContext> supplier, boolean generated) {
+    private static DeferredSecurityContext deferredContext(Supplier<SecurityContext> supplier, boolean generated) {
         return new DeferredSecurityContext() {
             @Override
             public SecurityContext get() {

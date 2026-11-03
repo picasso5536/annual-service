@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -18,12 +16,12 @@ import tools.jackson.databind.json.JsonMapper;
  * 근거: {@code PageResponse} 클래스 주석, frontend {@code types/index.ts}.
  */
 @DisplayName("페이지 응답")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class PageResponseTest {
 
     // 값을 하나라도 잘못 옮기면 화면의 "전체 N건"·페이지 번호가 틀린다.
     @Test
-    void Page_의_목록과_전체_건수_페이지_정보를_그대로_옮긴다() {
+    @DisplayName("Page 의 목록과 전체 건수 페이지 정보를 그대로 옮긴다")
+    void copiesContentTotalsAndPageInfoFromPage() {
         // given: 전체 5건 중 2번째 쪽(2개씩)
         var page = new PageImpl<>(List.of("c", "d"), PageRequest.of(1, 2), 5);
 
@@ -40,7 +38,8 @@ class PageResponseTest {
 
     // 필드를 더하거나 이름을 바꾸면 화면 타입과 어긋난다. JSON 구조 자체를 고정해 둔다.
     @Test
-    void JSON_에는_화면이_쓰는_다섯_필드만_나간다() {
+    @DisplayName("JSON 에는 화면이 쓰는 다섯 필드만 나간다")
+    void jsonHasOnlyFiveFieldsUsedByUi() {
         // given: 한 건짜리 페이지
         var page = new PageImpl<>(List.of("a"), PageRequest.of(0, 20), 1);
 
@@ -55,7 +54,8 @@ class PageResponseTest {
 
     // 빈 목록에서 페이지 수가 1로 나오면 화면이 "1/1쪽"을 보여 주는 등 빈 상태 표시가 틀어진다.
     @Test
-    void 빈_목록이면_전체_건수와_페이지_수가_0이다() {
+    @DisplayName("빈 목록이면 전체 건수와 페이지 수가 0이다")
+    void emptyListHasZeroTotalsAndPages() {
         // given: 결과가 없는 페이지
         var page = new PageImpl<String>(List.of(), PageRequest.of(0, 20), 0);
 

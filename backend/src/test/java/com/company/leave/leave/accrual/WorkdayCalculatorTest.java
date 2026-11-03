@@ -9,8 +9,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,7 +19,6 @@ import org.junit.jupiter.api.Test;
  * 시간차 1시간 = 0.125일. 기록 일수(얼마나 쉬었나)와 차감액(연차에서 얼마나 빼나)은 따로 계산한다.
  */
 @DisplayName("근무일·차감 계산")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class WorkdayCalculatorTest {
 
     private static final LocalDate MON = LocalDate.of(2027, 5, 3);
@@ -37,14 +34,16 @@ class WorkdayCalculatorTest {
 
     // 월~일 한 주에서 토·일은 근무일이 아니다.
     @Test
-    void 주말은_근무일이_아니다() {
+    @DisplayName("주말은 근무일이 아니다")
+    void weekendIsNotWorkday() {
         // when & then: 월~일 7일 중 근무일 5일
         assertThat(calculator.countWorkdays(MON, SUN, Set.of())).isEqualTo(5);
     }
 
     // 공휴일 목록에 든 평일도 근무일이 아니다. 공휴일이 아니면 같은 날이 다시 근무일이다.
     @Test
-    void 공휴일은_근무일에서_뺀다() {
+    @DisplayName("공휴일은 근무일에서 뺀다")
+    void holidayIsNotWorkday() {
         // when & then: 월·수가 공휴일이면 근무일 3일, 수요일은 공휴일일 때만 근무일이 아님
         assertThat(calculator.countWorkdays(MON, SUN, Set.of(MON, WED))).isEqualTo(3);
         assertThat(calculator.isWorkday(WED, Set.of(WED))).isFalse();
@@ -53,14 +52,16 @@ class WorkdayCalculatorTest {
 
     // 종일 휴가는 달력일이 아니라 근무일만 센다(주말·공휴일은 쉬어도 연차가 아니다).
     @Test
-    void 종일_휴가_일수는_주말과_공휴일을_뺀_근무일_수다() {
+    @DisplayName("종일 휴가 일수는 주말과 공휴일을 뺀 근무일 수다")
+    void fullDayLeaveDaysAreWorkdaysExcludingWeekendsAndHolidays() {
         // when & then: 월~일 연차, 수요일 공휴일 → 4일
         assertThat(calculator.computeLeaveDays(MON, SUN, 연차, Set.of(WED))).isEqualByComparingTo("4");
     }
 
     // 반차는 단위 일수 0.5일이다. 공휴일에 신청했는지는 이 계산이 아니라 근무일 검사에서 막아야 한다.
     @Test
-    void 반차_일수는_날짜와_관계없이_0_5일이다() {
+    @DisplayName("반차 일수는 날짜와 관계없이 0 5일이다")
+    void halfDayIsAlwaysHalfADay() {
         // when & then: 공휴일인 수요일 오전 반차도 기록 일수는 0.5일
         // 근무일 여부는 countWorkdays/isWorkday 로 따로 판단해야 한다
         assertThat(calculator.computeLeaveDays(WED, WED, 오전반차, Set.of(WED))).isEqualByComparingTo("0.5");
@@ -68,7 +69,8 @@ class WorkdayCalculatorTest {
 
     // 종일 종류의 차감액은 근무일 수 × 그 종류의 하루당 차감(관리자가 1.0 이 아닌 값으로 정할 수 있다).
     @Test
-    void 종일_휴가_차감액은_일수_곱하기_유형_차감값이다() {
+    @DisplayName("종일 휴가 차감액은 일수 곱하기 유형 차감값이다")
+    void fullDayDeductionIsDaysTimesTypeDeduction() {
         // when & then: 연차 3일 → 3일 차감
         assertThat(calculator.deductionFor(연차, new BigDecimal("3"))).isEqualByComparingTo("3");
 
@@ -80,14 +82,16 @@ class WorkdayCalculatorTest {
 
     // 반차는 일수를 곱하지 않고 종류의 차감값(0.5일) 그대로 뺀다.
     @Test
-    void 반차_차감액은_일수와_관계없이_유형_차감값이다() {
+    @DisplayName("반차 차감액은 일수와 관계없이 유형 차감값이다")
+    void halfDayDeductionIsTypeDeductionRegardlessOfDays() {
         // when & then: 오전 반차 0.5일 → 0.5일 차감
         assertThat(calculator.deductionFor(오전반차, new BigDecimal("0.5"))).isEqualByComparingTo("0.5");
     }
 
     // 시간차는 시간 × 0.125일이고, 기록 일수에서 시간 수를 되살릴 수 있어야 한다. 시간 수 없이 계산하면 오류다.
     @Test
-    void 시간차는_시간마다_0_125일이고_시간_수가_없으면_계산할_수_없다() {
+    @DisplayName("시간차는 시간마다 0 125일이고 시간 수가 없으면 계산할 수 없다")
+    void hourlyIsEighthOfDayPerHourAndRequiresHours() {
         // given: 시간당 0.125일 차감하는 시간차 종류
         LeaveType 시간차 = new LeaveType("HOURLY", "시간차", new BigDecimal("0.125"), true, DayPortion.HOURLY,
                 true, false, "#000", 3);
@@ -105,7 +109,8 @@ class WorkdayCalculatorTest {
 
     // 연차와 무관한 종류(여기서는 연차 비차감으로 만든 병가)는 며칠을 쉬어도 연차에서 빼지 않는다.
     @Test
-    void 연차를_차감하지_않는_유형은_차감액이_0이다() {
+    @DisplayName("연차를 차감하지 않는 유형은 차감액이 0이다")
+    void nonDeductingTypeHasZeroDeduction() {
         // when & then: 병가 3일 → 차감 0
         assertThat(calculator.deductionFor(병가, new BigDecimal("3"))).isEqualByComparingTo("0");
     }

@@ -53,8 +53,6 @@ import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -72,7 +70,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("연차 사용 현황 엑셀")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveReportServiceTest {
 
     private static final LocalDate TODAY = LocalDate.now();
@@ -113,7 +110,8 @@ class LeaveReportServiceTest {
 
     // 올해 보고서를 12월 31일 기준으로 뽑으면 아직 안 온 기간이 섞인다. 퇴사자도 그해 사용 기록이 있으므로 빼지 않는다.
     @Test
-    void 올해_보고서는_오늘_기준이고_퇴사자도_포함해_조회한다() throws IOException {
+    @DisplayName("올해 보고서는 오늘 기준이고 퇴사자도 포함해 조회한다")
+    void currentYearReportUsesTodayAndIncludesResigned() throws IOException {
         // given: 대상 없음
         when(balanceService.balancesAsOf(any(), anyBoolean(), anyBoolean())).thenReturn(List.of());
 
@@ -126,46 +124,48 @@ class LeaveReportServiceTest {
 
     // 지난해 보고서는 그해가 끝난 시점(12월 31일)에 쓰고 있던 기간이어야 한다.
     @Test
-    void 다른_해_보고서는_그해_12월_31일_기준이다() throws IOException {
+    @DisplayName("다른 해 보고서는 그해 12월 31일 기준이다")
+    void otherYearReportUsesDecember31OfThatYear() throws IOException {
         // given: 대상 없음
         when(balanceService.balancesAsOf(any(), anyBoolean(), anyBoolean())).thenReturn(List.of());
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 12월 31일 기준으로 조회하고 3행 오른쪽에 기준일
         verify(balanceService).balancesAsOf(LocalDate.of(2024, 12, 31), false, false);
-        assertThat(칸(sheet, 2, 10)).isEqualTo("기준일: 2024-12-31   단위: 일");
+        assertThat(cell(sheet, 2, 10)).isEqualTo("기준일: 2024-12-31   단위: 일");
     }
 
     // 받은 양식과 칸 자리·문구가 같아야 회사가 쓰던 파일과 나란히 보거나 이어 붙일 수 있다.
     @Test
-    void 요약_시트는_양식과_같은_자리에_제목_머리줄_사용일_번호_25칸을_쓴다() throws IOException {
+    @DisplayName("요약 시트는 양식과 같은 자리에 제목 머리줄 사용일 번호 25칸을 쓴다")
+    void summarySheetWritesTitleHeaderAnd25DayColumnsLikeTemplate() throws IOException {
         // given: 직원 한 명
         Employee 김하늘 = employee(1L, "김하늘", null);
-        기간(김하늘, balance(1L, "15", "0"));
-        공휴일();
-        승인();
+        givenPeriodBalance(김하늘, balance(1L, "15", "0"));
+        givenHolidays();
+        givenApproved();
 
         // when: 2024년 보고서
-        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+        XSSFWorkbook wb = workbook(service.exportUsage(2024));
         Sheet sheet = wb.getSheetAt(0);
 
         // then: 시트 이름 2024, B2 제목, B3 부제, 5행 사용일 안내, 6행 머리줄 B~K 와 사용일 번호 1~25
         assertThat(sheet.getSheetName()).isEqualTo("2024");
         assertThat(sheet.getRow(0).getCell(B)).as("A열·1행은 비움").isNull();
-        assertThat(칸(sheet, 1, B)).isEqualTo("2024년 연차 사용 현황");
+        assertThat(cell(sheet, 1, B)).isEqualTo("2024년 연차 사용 현황");
         // then: 맨 위 큰 제목은 16pt 굵게(2026-10-27 사용자 요청: 양식 12pt 보다 크게), 직원 시트 제목도 같다
         for (Sheet s : List.of(sheet, wb.getSheetAt(1))) {
             assertThat(wb.getFontAt(s.getRow(1).getCell(B).getCellStyle().getFontIndex()).getFontHeightInPoints())
                     .as("%s 제목 글자 크기", s.getSheetName()).isEqualTo((short) 16);
         }
-        assertThat(칸(sheet, 2, B)).isEqualTo(LeaveReportService.SUBTITLE);
-        assertThat(칸(sheet, 4, FIRST_DAY_COL)).isEqualTo(LeaveReportService.DAY_LEGEND);
-        assertThat(칸들(sheet.getRow(HEADER_ROW)).subList(B, FIRST_DAY_COL)).containsExactly(
+        assertThat(cell(sheet, 2, B)).isEqualTo(LeaveReportService.SUBTITLE);
+        assertThat(cell(sheet, 4, FIRST_DAY_COL)).isEqualTo(LeaveReportService.DAY_LEGEND);
+        assertThat(cells(sheet.getRow(HEADER_ROW)).subList(B, FIRST_DAY_COL)).containsExactly(
                 "번호", "팀", "이름", "입사일", "사용 기간", "연차", "추가일", "전체 연차", "사용", "남은 연차");
-        assertThat(칸(sheet, HEADER_ROW, FIRST_DAY_COL)).isEqualTo("1.0");
-        assertThat(칸(sheet, HEADER_ROW, FIRST_DAY_COL + 24)).isEqualTo("25.0");
+        assertThat(cell(sheet, HEADER_ROW, FIRST_DAY_COL)).isEqualTo("1.0");
+        assertThat(cell(sheet, HEADER_ROW, FIRST_DAY_COL + 24)).isEqualTo("25.0");
         assertThat(sheet.getRow(HEADER_ROW).getCell(FIRST_DAY_COL + 25)).as("양식은 25칸").isNull();
         // then: 틀 고정·자동 필터 없음(거르기 단추가 머리줄 글씨를 가림), 화면 눈금선은 보이고 인쇄는 안 함(2026-10-27 사용자 요청)
         assertThat(sheet.getPaneInformation()).isNull();
@@ -180,34 +180,36 @@ class LeaveReportServiceTest {
     // 양식의 사용 수식은 종일은 날짜 값(COUNT), 반차·시간차는 "날짜(반차)"·"날짜(2h)" 글자(COUNTIF)로 센다.
     // 글자로만 쓰면 COUNT 가 0 이 되고, 반차를 날짜 값으로 쓰면 COUNTIF 가 못 센다.
     @Test
-    void 사용일은_종일은_날짜_값_반차와_시간차는_표시를_붙인_글자이고_사용은_수식으로_센다() throws IOException {
+    @DisplayName("사용일은 종일은 날짜 값 반차와 시간차는 표시를 붙인 글자이고 사용은 수식으로 센다")
+    void usageDaysAreDatesOrMarkedTextAndUsedIsFormula() throws IOException {
         // given: 2/29~3/4 연차(3/1 공휴일), 6/3 시간차 2시간, 5/8 반차. 신청 순서와 날짜 순서가 다르다
         Employee 김하늘 = employee(1L, "김하늘", null);
-        기간(김하늘, balance(1L, "15", "2.75"));
-        공휴일(LocalDate.of(2024, 3, 1));
-        승인(
+        givenPeriodBalance(김하늘, balance(1L, "15", "2.75"));
+        givenHolidays(LocalDate.of(2024, 3, 1));
+        givenApproved(
                 // 목~월: 3/1 공휴일, 주말을 빼면 2/29·3/4 두 칸
                 request(김하늘, 연차, LocalDate.of(2024, 2, 29), LocalDate.of(2024, 3, 4), "2", "2"),
                 request(김하늘, 시간차, LocalDate.of(2024, 6, 3), LocalDate.of(2024, 6, 3), "0.25", "0.25"),
                 request(김하늘, 반차, LocalDate.of(2024, 5, 8), LocalDate.of(2024, 5, 8), "0.5", "0.5"));
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 날짜 순 네 칸(종일 두 칸은 날짜 값), 다섯째 칸은 빈칸
-        assertThat(칸들(sheet.getRow(FIRST_ROW)).subList(FIRST_DAY_COL, FIRST_DAY_COL + 5)).containsExactly(
+        assertThat(cells(sheet.getRow(FIRST_ROW)).subList(FIRST_DAY_COL, FIRST_DAY_COL + 5)).containsExactly(
                 "2024-02-29", "2024-03-04", "2024-05-08(반차)", "2024-06-03(2h)", "");
         assertThat(sheet.getRow(FIRST_ROW).getCell(FIRST_DAY_COL).getCellType()).isEqualTo(CellType.NUMERIC);
         // then: 사용 = 2 + 0.5 + 2/8 = 2.75(수식), 남은 연차 = 전체 − 사용 = 12.25
         assertThat(sheet.getRow(FIRST_ROW).getCell(USED_COL).getCellFormula()).startsWith("COUNT(L7:AJ7)");
-        assertThat(칸(sheet, FIRST_ROW, USED_COL)).isEqualTo("2.75");
+        assertThat(cell(sheet, FIRST_ROW, USED_COL)).isEqualTo("2.75");
         assertThat(sheet.getRow(FIRST_ROW).getCell(REMAINING_COL).getCellFormula()).isEqualTo("I7-J7");
-        assertThat(칸(sheet, FIRST_ROW, REMAINING_COL)).isEqualTo("12.25");
+        assertThat(cell(sheet, FIRST_ROW, REMAINING_COL)).isEqualTo("12.25");
     }
 
     // 시간차는 1~7시간이 있다. 양식 수식(1h~3h)만 따라 쓰면 4시간 이상이 사용에서 빠진다.
     @Test
-    void 사용_수식은_1시간부터_7시간까지_시간차를_센다() {
+    @DisplayName("사용 수식은 1시간부터 7시간까지 시간차를 센다")
+    void usedFormulaCountsHourlyLeaveFrom1To7Hours() {
         // when: 사용 수식
         String formula = LeaveReportService.usedFormula("L7:AJ7");
 
@@ -220,48 +222,51 @@ class LeaveReportServiceTest {
     // 정책 12장: 연차·반차·시간차의 승인 사용만, 기간은 직원마다 자기 연차 기간. 기산일에 걸친 휴가는 이번 기간 날만 센다
     // (지난 기간 날을 넣으면 두 기간 보고서에 같은 날이 두 번 나온다).
     @Test
-    void 연차처럼_차감하지_않는_종류와_연차_기간_밖의_날은_사용일에_넣지_않는다() throws IOException {
+    @DisplayName("연차처럼 차감하지 않는 종류와 연차 기간 밖의 날은 사용일에 넣지 않는다")
+    void excludesNonDeductTypesAndDaysOutsidePeriodFromUsageDays() throws IOException {
         // given: 경조사 하루, 작년 12/29~올해 1/2 연차(올해 몫 1/1·1/2), 7/1 연차
         Employee 김하늘 = employee(1L, "김하늘", null);
-        기간(김하늘, balance(1L, "15", "3"));
-        공휴일();
-        승인(request(김하늘, 경조사, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "0"),
+        givenPeriodBalance(김하늘, balance(1L, "15", "3"));
+        givenHolidays();
+        givenApproved(request(김하늘, 경조사, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "0"),
                 request(김하늘, 연차, LocalDate.of(2023, 12, 29), LocalDate.of(2024, 1, 2), "3", "3"),
                 request(김하늘, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 1/1·1/2·7/1 세 칸, 사용 3
-        assertThat(칸들(sheet.getRow(FIRST_ROW)).subList(FIRST_DAY_COL, FIRST_DAY_COL + 4))
+        assertThat(cells(sheet.getRow(FIRST_ROW)).subList(FIRST_DAY_COL, FIRST_DAY_COL + 4))
                 .containsExactly("2024-01-01", "2024-01-02", "2024-07-01", "");
-        assertThat(칸(sheet, FIRST_ROW, USED_COL)).isEqualTo("3.0");
+        assertThat(cell(sheet, FIRST_ROW, USED_COL)).isEqualTo("3.0");
     }
 
     // 당겨쓴 연차는 다음 기간 이월(마이너스)로 갚는다. 칸에 없는 몫이라 "전체 − 사용"만 쓰면 시스템 잔여와 달라진다.
     @Test
-    void 남은_연차는_당겨쓴_연차_갚기를_반영해_시스템_잔여와_같고_안내_줄을_붙인다() throws IOException {
+    @DisplayName("남은 연차는 당겨쓴 연차 갚기를 반영해 시스템 잔여와 같고 안내 줄을 붙인다")
+    void remainingMatchesSystemBalanceWithBorrowRepaymentAndNote() throws IOException {
         // given: 부여 15, 포상 1, 이월 −2(지난 기간에 당겨씀), 7/1 하루 사용 → 시스템 잔여 13
         Employee 김하늘 = employee(1L, "김하늘", null);
         LeaveBalance b = balance(1L, "15", "1");
         b.addAwarded(BigDecimal.ONE);
         b.setCarriedOver(new BigDecimal("-2"));
-        기간(김하늘, b);
-        공휴일();
-        승인(request(김하늘, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+        givenPeriodBalance(김하늘, b);
+        givenHolidays();
+        givenApproved(request(김하늘, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 연차 15, 추가일 1, 전체 16, 사용 1, 남은 연차 = I−J−2 = 13
-        assertThat(칸들(sheet.getRow(FIRST_ROW)).subList(6, 11)).containsExactly("15.0", "1.0", "16.0", "1.0", "13.0");
+        assertThat(cells(sheet.getRow(FIRST_ROW)).subList(6, 11)).containsExactly("15.0", "1.0", "16.0", "1.0", "13.0");
         assertThat(sheet.getRow(FIRST_ROW).getCell(REMAINING_COL).getCellFormula()).isEqualTo("I7-J7-2");
-        assertThat(줄들(sheet)).contains(LeaveReportService.SUMMARY_NOTE_ADJUSTED);
+        assertThat(columnBTexts(sheet)).contains(LeaveReportService.SUMMARY_NOTE_ADJUSTED);
     }
 
     // 정책 12장: 부서 트리 순서 → 부서 안은 입사일 순. 같은 팀은 팀 칸을 하나로 합쳐 양식처럼 보인다.
     @Test
-    void 부서_트리_순서와_입사일_순으로_정렬하고_같은_팀은_팀_칸을_합친다() throws IOException {
+    @DisplayName("부서 트리 순서와 입사일 순으로 정렬하고 같은 팀은 팀 칸을 합친다")
+    void sortsByDepartmentTreeAndHireDateAndMergesTeamCells() throws IOException {
         // given: 연구소 > 개발팀(정렬 0) · QA(정렬 1). 개발팀 둘(입사 2020, 2018), QA 하나
         Department 연구소 = department(1L, "연구소", null, 0);
         Department 개발팀 = department(2L, "개발팀", 연구소, 0);
@@ -275,16 +280,16 @@ class LeaveReportServiceTest {
                 new LeaveBalanceService.PeriodBalance(큐에이, Y2024, balance(3L, "15", "0")),
                 new LeaveBalanceService.PeriodBalance(나중, Y2024, balance(1L, "15", "0")),
                 new LeaveBalanceService.PeriodBalance(먼저, Y2024, balance(2L, "15", "0"))));
-        공휴일();
-        승인();
+        givenHolidays();
+        givenApproved();
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 먼저 · 나중 · 큐에이, 팀 칸은 팀 이름, 개발팀 두 줄만 합침
-        assertThat(이름들(sheet)).containsExactly("먼저", "나중", "큐에이");
-        assertThat(칸(sheet, FIRST_ROW, 2)).isEqualTo("개발팀");
-        assertThat(칸(sheet, FIRST_ROW + 2, 2)).isEqualTo("QA");
+        assertThat(summaryNames(sheet)).containsExactly("먼저", "나중", "큐에이");
+        assertThat(cell(sheet, FIRST_ROW, 2)).isEqualTo("개발팀");
+        assertThat(cell(sheet, FIRST_ROW + 2, 2)).isEqualTo("QA");
         assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(FIRST_ROW, FIRST_ROW + 1, 2, 2));
     }
 
@@ -292,7 +297,8 @@ class LeaveReportServiceTest {
     // 없애지 말라"는 결정으로 선 색은 양식 그대로(표 줄 옅은 회색, 팀 묶음 끝 진한 회색, 머리줄 아래 남색, 사용일 칸 파랑).
     // 합친 칸(팀·사유·사용 기간)은 안쪽 칸까지 서식을 넣어야 바깥 테두리가 끊기지 않는다.
     @Test
-    void 표의_모든_칸은_상하좌우_가는_테두리다() throws IOException {
+    @DisplayName("표의 모든 칸은 상하좌우 가는 테두리다")
+    void allTableCellsHaveThinBordersOnAllSides() throws IOException {
         // given: 같은 팀 둘(팀 칸 합침), 한 명은 7/1 연차, 경조사·공가·병가는 없음
         Department 개발팀 = department(1L, "개발팀", null, 0);
         Employee 가온 = employee(1L, "가온", 개발팀);
@@ -300,39 +306,40 @@ class LeaveReportServiceTest {
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
                 new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "1")),
                 new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0"))));
-        공휴일();
-        승인(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+        givenHolidays();
+        givenApproved(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
-        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+        XSSFWorkbook wb = workbook(service.exportUsage(2024));
         Sheet summary = wb.getSheetAt(0);
         Sheet personal = wb.getSheetAt(1);
 
         // then: 요약 시트 머리줄·번호·합친 팀 칸 두 줄·남은 연차·사용일 칸(찬 칸, 빈 칸)
-        int condolence = 제목_줄(summary, LeaveReportService.CONDOLENCE_TITLE);
+        int condolence = titleRow(summary, LeaveReportService.CONDOLENCE_TITLE);
         for (int[] at : new int[][] {{HEADER_ROW, B}, {HEADER_ROW, FIRST_DAY_COL}, {FIRST_ROW, B}, {FIRST_ROW, 2},
                 {FIRST_ROW + 1, 2}, {FIRST_ROW + 1, REMAINING_COL}, {FIRST_ROW, FIRST_DAY_COL},
                 {FIRST_ROW + 1, FIRST_DAY_COL + 24}, {condolence + 1, B}, {condolence + 2, B + 1},
                 {condolence + 2, B + 5}}) {
-            assertThat(테두리(summary, at[0], at[1])).as("요약 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
+            assertThat(borders(summary, at[0], at[1])).as("요약 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
         }
         // then: 직원 시트 기본 정보·요약·연차 사용 내역(합친 사유 칸 끝 K열)·내역 없음 표
-        int sick = 제목_줄(personal, "병가 사용 내역  (0건 · 0일)");
+        int sick = titleRow(personal, "병가 사용 내역  (0건 · 0일)");
         for (int[] at : new int[][] {{4, B}, {5, B + 9}, {8, B + 5}, {11, B + 9}, {12, B + 1}, {12, B + 9},
                 {sick + 1, B + 2}, {sick + 2, B + 1}, {sick + 2, B + 7}}) {
-            assertThat(테두리(personal, at[0], at[1])).as("직원 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
+            assertThat(borders(personal, at[0], at[1])).as("직원 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
         }
         // then: 안쪽 선 색(위·아래·왼쪽·오른쪽)은 양식 그대로: 표 줄 옅은 회색, 팀 묶음 끝 아래 진한 회색, 머리줄 아래 남색,
         // 사용일 칸 파랑
-        assertThat(선색(summary, FIRST_ROW, 3)).containsExactly("FFD5DCE6", "FFD5DCE6", "FFD5DCE6", "FFD5DCE6");
-        assertThat(선색(summary, FIRST_ROW + 1, 2)).as("합친 팀 칸 아래").element(1).isEqualTo("FF7F8FA6");
-        assertThat(선색(summary, HEADER_ROW, 3)).element(1).isEqualTo("FF0E1D36");
-        assertThat(선색(summary, FIRST_ROW, FIRST_DAY_COL)).containsOnly("FF9FB8DE");
+        assertThat(borderColors(summary, FIRST_ROW, 3)).containsExactly("FFD5DCE6", "FFD5DCE6", "FFD5DCE6", "FFD5DCE6");
+        assertThat(borderColors(summary, FIRST_ROW + 1, 2)).as("합친 팀 칸 아래").element(1).isEqualTo("FF7F8FA6");
+        assertThat(borderColors(summary, HEADER_ROW, 3)).element(1).isEqualTo("FF0E1D36");
+        assertThat(borderColors(summary, FIRST_ROW, FIRST_DAY_COL)).containsOnly("FF9FB8DE");
     }
 
     // 2026-10-27 사용자 요청: 표가 어디서 어디까지인지 구분되게 표(머리줄 ~ 마지막 줄)의 바깥 테두리만 조금 진한 선.
     @Test
-    void 표마다_바깥_테두리는_조금_진한_선이고_안쪽은_양식_선_그대로다() throws IOException {
+    @DisplayName("표마다 바깥 테두리는 조금 진한 선이고 안쪽은 양식 선 그대로다")
+    void tableOutlineIsDarkerAndInnerLinesMatchTemplate() throws IOException {
         // given: 직원 두 명(같은 팀), 한 명은 7/1 연차
         Department 개발팀 = department(1L, "개발팀", null, 0);
         Employee 가온 = employee(1L, "가온", 개발팀);
@@ -340,11 +347,11 @@ class LeaveReportServiceTest {
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
                 new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "1")),
                 new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0"))));
-        공휴일();
-        승인(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+        givenHolidays();
+        givenApproved(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
-        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+        XSSFWorkbook wb = workbook(service.exportUsage(2024));
         Sheet summary = wb.getSheetAt(0);
         Sheet personal = wb.getSheetAt(1);
         String 진한 = "FF7F8FA6";
@@ -352,29 +359,30 @@ class LeaveReportServiceTest {
         int lastDay = FIRST_DAY_COL + 24;
 
         // then: 요약 표 네 모서리(머리줄 위·왼쪽, 마지막 줄 아래·오른쪽)는 진한 선, 안쪽 칸은 옅은 선
-        assertThat(선색(summary, HEADER_ROW, B)).as("왼쪽 위 칸").containsExactly(진한, "FF0E1D36", 진한, 옅은);
-        assertThat(선색(summary, FIRST_ROW, B)).as("왼쪽 변").element(2).isEqualTo(진한);
-        assertThat(선색(summary, FIRST_ROW + 1, lastDay)).as("오른쪽 아래 칸").containsExactly(
+        assertThat(borderColors(summary, HEADER_ROW, B)).as("왼쪽 위 칸").containsExactly(진한, "FF0E1D36", 진한, 옅은);
+        assertThat(borderColors(summary, FIRST_ROW, B)).as("왼쪽 변").element(2).isEqualTo(진한);
+        assertThat(borderColors(summary, FIRST_ROW + 1, lastDay)).as("오른쪽 아래 칸").containsExactly(
                 "FF9FB8DE", 진한, "FF9FB8DE", 진한);
-        assertThat(선색(summary, FIRST_ROW, 3)).as("안쪽 칸").containsOnly(옅은);
+        assertThat(borderColors(summary, FIRST_ROW, 3)).as("안쪽 칸").containsOnly(옅은);
         // then: 아래 경조사 표(내역 없음)도 머리줄 위·마지막 줄 아래가 진한 선
-        int condolence = 제목_줄(summary, LeaveReportService.CONDOLENCE_TITLE);
-        assertThat(선색(summary, condolence + 1, B + 2)).element(0).isEqualTo(진한);
-        assertThat(선색(summary, condolence + 2, B + 5)).element(1).isEqualTo(진한);
-        assertThat(선색(summary, condolence + 2, B + 5)).element(3).isEqualTo(진한);
+        int condolence = titleRow(summary, LeaveReportService.CONDOLENCE_TITLE);
+        assertThat(borderColors(summary, condolence + 1, B + 2)).element(0).isEqualTo(진한);
+        assertThat(borderColors(summary, condolence + 2, B + 5)).element(1).isEqualTo(진한);
+        assertThat(borderColors(summary, condolence + 2, B + 5)).element(3).isEqualTo(진한);
         // then: 직원 시트 연차 사용 내역 표(12~13행, B~K): 머리줄 위·마지막 줄 아래·K열 오른쪽이 진한 선
-        assertThat(선색(personal, 11, B + 4)).element(0).isEqualTo(진한);
-        assertThat(선색(personal, 12, B + 4)).element(1).isEqualTo(진한);
-        assertThat(선색(personal, 12, B + 9)).element(3).isEqualTo(진한);
+        assertThat(borderColors(personal, 11, B + 4)).element(0).isEqualTo(진한);
+        assertThat(borderColors(personal, 12, B + 4)).element(1).isEqualTo(진한);
+        assertThat(borderColors(personal, 12, B + 9)).element(3).isEqualTo(진한);
         // then: 기본 정보 표(5~6행)·요약 표(8~9행) 바깥도 진한 선
-        assertThat(선색(personal, 4, B)).element(0).isEqualTo(진한);
-        assertThat(선색(personal, 5, B + 9)).element(3).isEqualTo(진한);
-        assertThat(선색(personal, 8, B + 8)).element(1).isEqualTo(진한);
+        assertThat(borderColors(personal, 4, B)).element(0).isEqualTo(진한);
+        assertThat(borderColors(personal, 5, B + 9)).element(3).isEqualTo(진한);
+        assertThat(borderColors(personal, 8, B + 8)).element(1).isEqualTo(진한);
     }
 
     // 부서를 체크하면 그 부서 소속만, 사용자를 체크하면 그 사람도. 하위 부서는 화면이 체크해 보낸다(여기서 펼치지 않음).
     @Test
-    void 고른_부서_소속과_고른_사용자만_합쳐서_출력하고_직원_시트도_그_사람만_만든다() throws IOException {
+    @DisplayName("고른 부서 소속과 고른 사용자만 합쳐서 출력하고 직원 시트도 그 사람만 만든다")
+    void exportsOnlySelectedDepartmentsAndUsersWithTheirSheets() throws IOException {
         // given: 개발팀(1) 가온, 하위 부서(2) 나래, 다른팀(3) 다솜
         Department 개발팀 = department(1L, "개발팀", null, 0);
         Department 하위 = department(2L, "하위", 개발팀, 0);
@@ -386,14 +394,14 @@ class LeaveReportServiceTest {
                 new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "0")),
                 new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0")),
                 new LeaveBalanceService.PeriodBalance(다솜, Y2024, balance(3L, "15", "0"))));
-        공휴일();
-        승인();
+        givenHolidays();
+        givenApproved();
 
         // when: 개발팀과 다솜을 골라 2024년 보고서
-        XSSFWorkbook wb = 엑셀(service.exportUsage(2024, List.of(1L), List.of(3L)));
+        XSSFWorkbook wb = workbook(service.exportUsage(2024, List.of(1L), List.of(3L)));
 
         // then: 가온·다솜 두 줄, 시트는 요약 + "가온_개발팀" + "다솜_다른팀"
-        assertThat(이름들(wb.getSheetAt(0))).containsExactly("가온", "다솜");
+        assertThat(summaryNames(wb.getSheetAt(0))).containsExactly("가온", "다솜");
         assertThat(wb.getNumberOfSheets()).isEqualTo(3);
         assertThat(wb.getSheetName(1)).isEqualTo("가온_개발팀");
         assertThat(wb.getSheetName(2)).isEqualTo("다솜_다른팀");
@@ -402,12 +410,13 @@ class LeaveReportServiceTest {
     // 경조사·공가·병가는 연차에서 빼지 않아 사용일 칸에 없으므로 아래 표로 따로 보여 준다(양식).
     // 그 직원의 연차 기간 안에 시작한 승인 휴가만, 시작일 순. 섞이기 쉬운 경조사·공가는 표를 나눈다.
     @Test
-    void 요약_시트_아래에_경조사_공가_병가_사용_내역을_시작일_순으로_쓰고_없으면_내역_없음이다() throws IOException {
+    @DisplayName("요약 시트 아래에 경조사 공가 병가 사용 내역을 시작일 순으로 쓰고 없으면 내역 없음이다")
+    void listsCondolenceOfficialSickUsageBelowSummaryByStartDate() throws IOException {
         // given: 가온의 생일 오전 반차(5/8)·본인 결혼(3/4~8)·작년 결혼(2023-12-29)·예비군(6/3)
         Department 개발팀 = department(1L, "개발팀", null, 0);
         Employee 가온 = employee(1L, "가온", 개발팀);
-        기간(가온, balance(1L, "15", "0"));
-        공휴일();
+        givenPeriodBalance(가온, balance(1L, "15", "0"));
+        givenHolidays();
         LeaveRequest 생일 = request(가온, 경조사, LocalDate.of(2024, 5, 8), LocalDate.of(2024, 5, 8), "0.5", "0");
         생일.attachSpecialRule(9L, "생일", new BigDecimal("0.5"));
         생일.markHalfDay(HalfDayPart.AM);
@@ -417,29 +426,30 @@ class LeaveReportServiceTest {
         작년.attachSpecialRule(1L, "자녀 결혼", BigDecimal.ONE);
         LeaveRequest 예비군 = request(가온, 공가, LocalDate.of(2024, 6, 3), LocalDate.of(2024, 6, 3), "1", "0");
         예비군.attachSpecialRule(5L, "예비군", BigDecimal.ONE);
-        승인(생일, 결혼, 작년, 예비군);
+        givenApproved(생일, 결혼, 작년, 예비군);
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 경조사 표는 결혼·생일 두 줄(작년 것 없음), 공가 표는 예비군, 병가 표는 내역 없음
-        int condolence = 제목_줄(sheet, LeaveReportService.CONDOLENCE_TITLE);
-        assertThat(칸들(sheet.getRow(condolence + 1)).subList(B, B + 6))
+        int condolence = titleRow(sheet, LeaveReportService.CONDOLENCE_TITLE);
+        assertThat(cells(sheet.getRow(condolence + 1)).subList(B, B + 6))
                 .containsExactly("번호", "팀", "이름", "사유", "사용 기간", "일수");
-        assertThat(칸들(sheet.getRow(condolence + 2)).subList(B, B + 6))
+        assertThat(cells(sheet.getRow(condolence + 2)).subList(B, B + 6))
                 .containsExactly("1.0", "개발팀", "가온", "본인 결혼", "2024-03-04 ~ 2024-03-08", "5.0");
-        assertThat(칸들(sheet.getRow(condolence + 3)).subList(B, B + 6))
+        assertThat(cells(sheet.getRow(condolence + 3)).subList(B, B + 6))
                 .containsExactly("2.0", "개발팀", "가온", "생일 · 오전 반차", "2024-05-08", "0.5");
-        int official = 제목_줄(sheet, LeaveReportService.OFFICIAL_TITLE);
+        int official = titleRow(sheet, LeaveReportService.OFFICIAL_TITLE);
         assertThat(official).as("경조사 표 마지막 줄 뒤 두 줄을 띄움").isEqualTo(condolence + 6);
-        assertThat(칸(sheet, official + 2, B + 3)).isEqualTo("예비군");
-        int sick = 제목_줄(sheet, LeaveReportService.SICK_TITLE);
-        assertThat(칸들(sheet.getRow(sick + 2)).subList(B, B + 2)).containsExactly("-", LeaveReportService.NONE);
+        assertThat(cell(sheet, official + 2, B + 3)).isEqualTo("예비군");
+        int sick = titleRow(sheet, LeaveReportService.SICK_TITLE);
+        assertThat(cells(sheet.getRow(sick + 2)).subList(B, B + 2)).containsExactly("-", LeaveReportService.NONE);
     }
 
     // 개인 시트 위쪽은 양식의 기본 정보·요약 칸 그대로. 부서는 회사(최상위)를 뺀 경로, 다음 기산일은 기간 끝 다음 날.
     @Test
-    void 개인_시트는_기본_정보와_요약_수식을_양식_자리에_쓴다() throws IOException {
+    @DisplayName("개인 시트는 기본 정보와 요약 수식을 양식 자리에 쓴다")
+    void personalSheetWritesBasicInfoAndSummaryFormulas() throws IOException {
         // given: MLsoft > 연구소 > 개발팀, 직급 선임, 2020-03-02 입사, 부여 16·사용 1.5, 병가 2일
         Department 회사 = department(1L, "MLsoft", null, 0);
         Department 연구소 = department(2L, "연구소", 회사, 0);
@@ -451,25 +461,25 @@ class LeaveReportServiceTest {
                 new LeavePeriodCalculator.Period(2024, LocalDate.of(2024, 3, 2), LocalDate.of(2025, 3, 1));
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
                 new LeaveBalanceService.PeriodBalance(조현우, period, balance(1L, "16", "1.5"))));
-        공휴일();
-        승인(request(조현우, 연차, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "1"),
+        givenHolidays();
+        givenApproved(request(조현우, 연차, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "1"),
                 request(조현우, 반차, LocalDate.of(2024, 4, 2), LocalDate.of(2024, 4, 2), "0.5", "0.5"),
                 request(조현우, 병가, LocalDate.of(2024, 9, 10), LocalDate.of(2024, 9, 11), "2", "0"));
 
         // when: 2024년 보고서
-        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+        XSSFWorkbook wb = workbook(service.exportUsage(2024));
         Sheet sheet = wb.getSheetAt(1);
 
         // then: 시트 이름·제목, 기본 정보 줄(근속은 기준일 2024-12-31 까지)
         assertThat(sheet.getSheetName()).isEqualTo("조현우_개발팀");
-        assertThat(칸(sheet, 1, B)).isEqualTo(LeaveReportService.PERSONAL_TITLE);
-        assertThat(칸들(sheet.getRow(4)).subList(B, B + 10)).containsExactly(
+        assertThat(cell(sheet, 1, B)).isEqualTo(LeaveReportService.PERSONAL_TITLE);
+        assertThat(cells(sheet.getRow(4)).subList(B, B + 10)).containsExactly(
                 "이름", "부서", "직급", "입사일", "근속", "기간 시작", "기간 종료", "다음 기산일", "부여 기준", "구분");
-        assertThat(칸들(sheet.getRow(5)).subList(B, B + 10)).containsExactly(
+        assertThat(cells(sheet.getRow(5)).subList(B, B + 10)).containsExactly(
                 "조현우", "연구소 > 개발팀", "선임", "2020-03-02", "4년 9개월", "2024-03-02", "2025-03-01", "2025-03-02",
                 "입사일 기준", "4년차 정기 부여");
         // then: 요약 줄: 연차 16, 추가일 빈칸, 전체 16, 사용 1.5, 잔여 14.5, 사용률 1.5/16, 경조사 0, 공가 0, 병가 2
-        assertThat(칸들(sheet.getRow(8)).subList(B, B + 9)).containsExactly(
+        assertThat(cells(sheet.getRow(8)).subList(B, B + 9)).containsExactly(
                 "16.0", "", "16.0", "1.5", "14.5", "0.09375", "0.0", "0.0", "2.0");
         assertThat(sheet.getRow(8).getCell(B + 3).getCellFormula()).isEqualTo("SUM(G13:G14)");
     }
@@ -477,14 +487,15 @@ class LeaveReportServiceTest {
     // 개인 시트 연차 사용 내역은 날마다 한 줄. 반차·시간차는 날짜 서식에 표시를 붙이고, 기준일 뒤(예정)는 파란 굵게.
     // 시간구분(2026-10-28 사용자 결정)은 구분 바로 옆: 반차는 오전·오후, 시간차는 신청한 시각.
     @Test
-    void 개인_시트_연차_사용_내역은_날마다_요일_구분_시간구분_차감일수_신청일_승인일_사유를_쓰고_예정은_파란_글씨다() throws IOException {
+    @DisplayName("개인 시트 연차 사용 내역은 날마다 요일 구분 시간구분 차감일수 신청일 승인일 사유를 쓰고 예정은 파란 글씨다")
+    void personalSheetUsageRowsHaveDayDetailsAndFutureInBlue() throws IOException {
         // given: 올해 기간, 어제 오전 반차(사유 병원), 내일 10시부터 시간차 3시간
         Employee 김하늘 = employee(1L, "김하늘", null);
         LeavePeriodCalculator.Period period = new LeavePeriodCalculator.Period(TODAY.getYear(),
                 TODAY.minusMonths(6), TODAY.plusMonths(6));
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
                 new LeaveBalanceService.PeriodBalance(김하늘, period, balance(1L, "15", "0.875"))));
-        공휴일();
+        givenHolidays();
         LeaveRequest 어제 = new LeaveRequest(김하늘, 반차, TODAY.minusDays(1), TODAY.minusDays(1), new BigDecimal("0.5"),
                 new BigDecimal("0.5"), TODAY.getYear(), "병원");
         어제.markHalfDay(HalfDayPart.AM);
@@ -492,27 +503,27 @@ class LeaveReportServiceTest {
         어제.approve(null, Instant.parse("2024-01-02T01:00:00Z"));
         LeaveRequest 내일 = request(김하늘, 시간차, TODAY.plusDays(1), TODAY.plusDays(1), "0.375", "0.375");
         내일.markTime(LocalTime.of(10, 0), LocalTime.of(13, 0));
-        승인(어제, 내일);
+        givenApproved(어제, 내일);
 
         // when: 올해 보고서
-        Sheet sheet = 시트(service.exportUsage(TODAY.getYear()), 1);
+        Sheet sheet = sheet(service.exportUsage(TODAY.getYear()), 1);
 
         // then: 제목 "(2건)", 머리줄, 두 줄(사용일은 날짜 값에 "(반차)"·"(3h)"를 붙인 서식)
-        assertThat(칸(sheet, 10, B)).isEqualTo("연차 사용 내역  (2건)");
-        assertThat(칸들(sheet.getRow(11)).subList(B, B + 9))
+        assertThat(cell(sheet, 10, B)).isEqualTo("연차 사용 내역  (2건)");
+        assertThat(cells(sheet.getRow(11)).subList(B, B + 9))
                 .containsExactly("No", "사용일", "요일", "구분", "시간구분", "차감일수", "신청일", "승인일", "사유");
         assertThat(sheet.getRow(12).getCell(B + 1).getLocalDateTimeCellValue().toLocalDate())
                 .isEqualTo(TODAY.minusDays(1));
-        assertThat(칸들(sheet.getRow(12)).subList(B + 2, B + 9)).containsExactly(
-                요일(TODAY.minusDays(1)), "반차", "오전", "0.5", "2024-01-01", "2024-01-02", "병원");
-        assertThat(칸들(sheet.getRow(13)).subList(B + 2, B + 6))
-                .containsExactly(요일(TODAY.plusDays(1)), "시간차", "10:00 ~ 13:00", "0.375");
+        assertThat(cells(sheet.getRow(12)).subList(B + 2, B + 9)).containsExactly(
+                dayOfWeek(TODAY.minusDays(1)), "반차", "오전", "0.5", "2024-01-01", "2024-01-02", "병원");
+        assertThat(cells(sheet.getRow(13)).subList(B + 2, B + 6))
+                .containsExactly(dayOfWeek(TODAY.plusDays(1)), "시간차", "10:00 ~ 13:00", "0.375");
         assertThat(sheet.getRow(12).getCell(B + 1).getCellStyle().getDataFormatString()).isEqualTo("yyyy\\-mm\\-dd\"(반차)\"");
         assertThat(sheet.getRow(13).getCell(B + 1).getCellStyle().getDataFormatString()).isEqualTo("yyyy\\-mm\\-dd\"(3h)\"");
         // then: 어제는 보통 글씨, 내일(예정)은 파란 굵은 글씨
-        assertThat(글꼴(sheet, 12, B + 1).getBold()).isFalse();
-        assertThat(글꼴(sheet, 13, B + 1).getBold()).isTrue();
-        assertThat(글꼴(sheet, 13, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
+        assertThat(font(sheet, 12, B + 1).getBold()).isFalse();
+        assertThat(font(sheet, 13, B + 1).getBold()).isTrue();
+        assertThat(font(sheet, 13, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
         // then: 시간구분 열은 시각 범위가 잘리지 않게 양식 너비 11 의 1.5배
         assertThat(sheet.getColumnWidth(B + 4)).isEqualTo((int) Math.round(16.5 * 256));
         // then: 사유는 J~K 를 합친다(시간구분 칸만큼 한 칸 줄어 표 너비는 그대로)
@@ -522,7 +533,8 @@ class LeaveReportServiceTest {
     // 2026-10-28 사용자 요청: 연차 사용 내역 "구분"은 연차·반차·시간차 셋만 쓴다. 예전에는 "종일", "오전반차",
     // "시간차(3h)"였다. 시간 수는 옆 사용일·차감일수 칸에 있고, 오전·오후·시각은 "시간구분" 칸에 따로 쓴다.
     @Test
-    void 연차_사용_내역_구분은_연차_반차_시간차_셋뿐이다() {
+    @DisplayName("연차 사용 내역 구분은 연차 반차 시간차 셋뿐이다")
+    void usageKindIsOnlyAnnualHalfOrHourly() {
         // given: 같은 날의 종일·반차·시간차(3시간) 사용일
         LocalDate day = LocalDate.of(2026, 8, 20);
 
@@ -537,7 +549,8 @@ class LeaveReportServiceTest {
     // 2026-10-28 사용자 결정 "시간구분": 종일 / 오전 / 오후 / "12:00 ~ 13:00". 시각을 저장하기 전(V21 전)의 시간차와
     // 오전·오후를 알 수 없는 반차도 빈칸이나 오류 없이 무언가 보여야 한다.
     @Test
-    void 연차_사용_내역_시간구분은_종일_오전_오후_시간차_시각이고_시각이_없으면_시간_수다() {
+    @DisplayName("연차 사용 내역 시간구분은 종일 오전 오후 시간차 시각이고 시각이 없으면 시간 수다")
+    void usageTimeSlotIsFullAmPmOrTimeRangeElseHours() {
         // given: 종일 연차, 오후 반차 종류, 12시~13시 시간차, 시각 없는 예전 시간차 2시간, 오전·오후 없는 반차
         Employee 김하늘 = employee(1L, "김하늘", null);
         LocalDate day = LocalDate.of(2026, 8, 20);
@@ -562,7 +575,8 @@ class LeaveReportServiceTest {
 
     // 양식의 "구분": 기간 시작일에 근속 1년이 안 되면 월 단위로 생기는 연차, 아니면 근속 연차의 정기 부여.
     @Test
-    void 구분은_기간_시작일의_근속으로_1년_미만이면_월_단위_발생_아니면_N년차_정기_부여다() {
+    @DisplayName("구분은 기간 시작일의 근속으로 1년 미만이면 월 단위 발생 아니면 N년차 정기 부여다")
+    void grantKindIsMonthlyUnderOneYearElseNthYearGrant() {
         // given: 2024-03-02 ~ 2025-03-01 기간
         LeavePeriodCalculator.Period period =
                 new LeavePeriodCalculator.Period(2024, LocalDate.of(2024, 3, 2), LocalDate.of(2025, 3, 1));
@@ -577,7 +591,8 @@ class LeaveReportServiceTest {
 
     // 시트 이름은 31자까지이고 []:*?/\ 를 못 쓰며 겹치면 파일이 만들어지지 않는다(대소문자도 같게 본다).
     @Test
-    void 직원_시트_이름은_못_쓰는_글자를_바꾸고_겹치면_번호를_붙인다() {
+    @DisplayName("직원 시트 이름은 못 쓰는 글자를 바꾸고 겹치면 번호를 붙인다")
+    void sheetNameReplacesInvalidCharsAndNumbersDuplicates() {
         // given: 같은 팀의 동명이인, 이름에 못 쓰는 글자
         Department 개발팀 = department(1L, "개발/팀", null, 0);
         Set<String> used = new HashSet<>(Set.of("2024"));
@@ -596,16 +611,17 @@ class LeaveReportServiceTest {
     // 2026-11-03 ZAP Z1: 이름에 "\r\n" 이 저장된 직원이 한 명이라도 있으면 시트 인쇄 영역을 만들다 파일 전체가 500 이었다.
     // 입력 검사(@SingleLine)가 생기기 전에 들어간 옛 값도 있으므로 리포트 쪽에서도 지워야 한다. DB 값은 바꾸지 않는다.
     @Test
-    void 이름이나_부서명에_줄바꿈_탭이_든_직원이_있어도_리포트_엑셀이_만들어진다() throws IOException {
+    @DisplayName("이름이나 부서명에 줄바꿈 탭이 든 직원이 있어도 리포트 엑셀이 만들어진다")
+    void buildsReportEvenWithNewlinesOrTabsInNames() throws IOException {
         // given: 이름에 CR·LF·NULL, 부서명에 탭이 이미 저장된 직원
         Department 개발팀 = department(1L, "개발\t팀", null, 0);
         Employee 김하늘 = employee(1L, "김\r\n\u0000하늘", 개발팀);
-        기간(김하늘, balance(1L, "15", "0"));
-        공휴일();
-        승인();
+        givenPeriodBalance(김하늘, balance(1L, "15", "0"));
+        givenHolidays();
+        givenApproved();
 
         // when: 2024년 보고서
-        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+        XSSFWorkbook wb = workbook(service.exportUsage(2024));
 
         // then: 직원 시트가 제어 문자를 뺀 이름으로 만들어진다
         assertThat(wb.getNumberOfSheets()).isEqualTo(2);
@@ -617,7 +633,8 @@ class LeaveReportServiceTest {
     // 제어 문자는 CR·LF·탭만이 아니다. NULL(0x00)·DEL(0x7F)·C1 제어 문자(0x85 등)도 시트 이름에 남으면 안 된다.
     // 반대로 보이는 역슬래시는 엑셀이 못 쓰는 글자라 "_" 로 바뀌는 것이지 지워지는 것이 아니다.
     @Test
-    void 직원_시트_이름에서_보이지_않는_제어_문자는_모두_지운다() {
+    @DisplayName("직원 시트 이름에서 보이지 않는 제어 문자는 모두 지운다")
+    void sheetNameStripsInvisibleControlChars() {
         // given: NULL·DEL·C1(NEL) 이 든 이름, 보이는 "\t" 두 글자가 든 이름
         Set<String> used = new HashSet<>();
 
@@ -632,32 +649,34 @@ class LeaveReportServiceTest {
 
     // 양식은 25칸이지만 장기 사용자가 있으면 26번째 날부터 잘리면 안 된다. 번호·필터·수식 범위도 함께 늘어야 한다.
     @Test
-    void 사용일이_25일보다_많으면_칸을_그만큼_늘린다() throws IOException {
+    @DisplayName("사용일이 25일보다 많으면 칸을 그만큼 늘린다")
+    void widensUsageColumnsBeyond25Days() throws IOException {
         // given: 1월 1일 ~ 2월 9일 연차(근무일 30일)
         Employee 최유나 = employee(1L, "최유나", null);
-        기간(최유나, balance(1L, "30", "30"));
-        공휴일();
-        승인(request(최유나, 연차, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 9), "30", "30"));
+        givenPeriodBalance(최유나, balance(1L, "30", "30"));
+        givenHolidays();
+        givenApproved(request(최유나, 연차, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 9), "30", "30"));
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 30번째 칸까지 번호·날짜(2/9)가 있고 사용 30
-        assertThat(칸(sheet, HEADER_ROW, FIRST_DAY_COL + 29)).isEqualTo("30.0");
-        assertThat(칸(sheet, FIRST_ROW, FIRST_DAY_COL + 29)).isEqualTo("2024-02-09");
-        assertThat(칸(sheet, FIRST_ROW, USED_COL)).isEqualTo("30.0");
+        assertThat(cell(sheet, HEADER_ROW, FIRST_DAY_COL + 29)).isEqualTo("30.0");
+        assertThat(cell(sheet, FIRST_ROW, FIRST_DAY_COL + 29)).isEqualTo("2024-02-09");
+        assertThat(cell(sheet, FIRST_ROW, USED_COL)).isEqualTo("30.0");
     }
 
     // 양식의 조건부 서식(반차 주황·시간차 보라·예정 파랑, 신입 이름 분홍, 남은 연차 음수 빨강)이 빠지면 한눈에 안 보인다.
     @Test
-    void 요약_시트에_양식의_조건부_서식_세_묶음을_넣는다() throws IOException {
+    @DisplayName("요약 시트에 양식의 조건부 서식 세 묶음을 넣는다")
+    void summarySheetHasThreeConditionalFormattingGroups() throws IOException {
         // given: 직원 한 명
-        기간(employee(1L, "김하늘", null), balance(1L, "15", "0"));
-        공휴일();
-        승인();
+        givenPeriodBalance(employee(1L, "김하늘", null), balance(1L, "15", "0"));
+        givenHolidays();
+        givenApproved();
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: 사용일(규칙 3개, 기준일 2024-12-31), 이름, 남은 연차
         var cf = sheet.getSheetConditionalFormatting();
@@ -671,38 +690,40 @@ class LeaveReportServiceTest {
     // 2026-10-27 사용자 요청: 색만 칠해 두면 뜻을 모른다. 요약 시트 아래에 색마다 견본 칸과 설명을 단다.
     // 견본 색이 조건부 서식 색과 다르면 안내가 틀리므로 같은 값인지도 본다.
     @Test
-    void 요약_시트_아래에_색마다_견본과_설명을_단다() throws IOException {
+    @DisplayName("요약 시트 아래에 색마다 견본과 설명을 단다")
+    void summarySheetHasColorLegendBelow() throws IOException {
         // given: 직원 한 명
-        기간(employee(1L, "김하늘", null), balance(1L, "15", "0"));
-        공휴일();
-        승인();
+        givenPeriodBalance(employee(1L, "김하늘", null), balance(1L, "15", "0"));
+        givenHolidays();
+        givenApproved();
 
         // when: 2024년 보고서
-        Sheet sheet = 시트(service.exportUsage(2024), 0);
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
 
         // then: "* 색 안내" 줄 아래 다섯 줄, C열 견본 글자와 D열 설명
-        int top = 제목_줄(sheet, LeaveReportService.COLOR_GUIDE_TITLE);
+        int top = titleRow(sheet, LeaveReportService.COLOR_GUIDE_TITLE);
         assertThat(top).isGreaterThan(FIRST_ROW);
         for (int i = 0; i < LeaveReportService.COLOR_GUIDE.length; i++) {
-            assertThat(칸(sheet, top + 1 + i, B + 1)).isEqualTo(LeaveReportService.COLOR_GUIDE[i][0]);
-            assertThat(칸(sheet, top + 1 + i, B + 2)).isEqualTo(LeaveReportService.COLOR_GUIDE[i][1]);
+            assertThat(cell(sheet, top + 1 + i, B + 1)).isEqualTo(LeaveReportService.COLOR_GUIDE[i][0]);
+            assertThat(cell(sheet, top + 1 + i, B + 2)).isEqualTo(LeaveReportService.COLOR_GUIDE[i][1]);
         }
         // then: 견본 색은 조건부 서식과 같다(이름 연빨강·반차 주황·시간차 보라 바탕, 예정 파랑·음수 빨강 굵은 글씨)
-        assertThat(바탕(sheet, top + 1, B + 1)).isEqualTo("FFF8DADA");
-        assertThat(바탕(sheet, top + 2, B + 1)).isEqualTo("FFFFF4E5");
-        assertThat(바탕(sheet, top + 3, B + 1)).isEqualTo("FFE6D5F7");
-        assertThat(글꼴(sheet, top + 4, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
-        assertThat(글꼴(sheet, top + 4, B + 1).getBold()).isTrue();
-        assertThat(글꼴(sheet, top + 5, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FFC62828");
+        assertThat(fillColor(sheet, top + 1, B + 1)).isEqualTo("FFF8DADA");
+        assertThat(fillColor(sheet, top + 2, B + 1)).isEqualTo("FFFFF4E5");
+        assertThat(fillColor(sheet, top + 3, B + 1)).isEqualTo("FFE6D5F7");
+        assertThat(font(sheet, top + 4, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FF1F5FD6");
+        assertThat(font(sheet, top + 4, B + 1).getBold()).isTrue();
+        assertThat(font(sheet, top + 5, B + 1).getXSSFColor().getARGBHex()).isEqualTo("FFC62828");
         // then: 예정 설명은 "승인됐지만 아직 쓰지 않음"과 "이미 들어가 있음"을 말한다
         assertThat(LeaveReportService.COLOR_GUIDE[3][1]).contains("승인됐지만 아직 쓰지 않은").contains("이미 들어가 있습니다");
         // then: 아래 경조사 표는 색 안내 뒤에 온다
-        assertThat(제목_줄(sheet, LeaveReportService.CONDOLENCE_TITLE)).isGreaterThan(top + 5);
+        assertThat(titleRow(sheet, LeaveReportService.CONDOLENCE_TITLE)).isGreaterThan(top + 5);
     }
 
     // 팀장은 아무것도 고르지 않으면 맡은 팀 전체다. 범위 밖 직원은 요약·직원 시트·아래 표 어디에도 나오면 안 된다.
     @Test
-    void 팀장_범위면_아무것도_고르지_않아도_맡은_팀_사람만_나온다() throws IOException {
+    @DisplayName("팀장 범위면 아무것도 고르지 않아도 맡은 팀 사람만 나온다")
+    void teamLeadScopeShowsOnlyLedTeamsWithoutSelection() throws IOException {
         // given: 개발팀(1) 가온과 범위 밖 다른팀. 범위는 개발팀·가온
         Department 개발팀 = department(1L, "개발팀", null, 0);
         Employee 가온 = employee(1L, "가온", 개발팀);
@@ -710,20 +731,21 @@ class LeaveReportServiceTest {
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
                 new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "0")),
                 new LeaveBalanceService.PeriodBalance(다른팀, Y2024, balance(2L, "15", "0"))));
-        공휴일();
-        승인();
+        givenHolidays();
+        givenApproved();
 
         // when: 고른 것 없이 팀장 범위로 2024년 보고서
-        XSSFWorkbook wb = 엑셀(service.exportUsage(2024, List.of(), List.of(), new ReportScope(Set.of(1L), Set.of(1L))));
+        XSSFWorkbook wb = workbook(service.exportUsage(2024, List.of(), List.of(), new ReportScope(Set.of(1L), Set.of(1L))));
 
         // then: 요약에 가온만, 직원 시트도 가온 하나
-        assertThat(이름들(wb.getSheetAt(0))).containsExactly("가온");
+        assertThat(summaryNames(wb.getSheetAt(0))).containsExactly("가온");
         assertThat(wb.getNumberOfSheets()).isEqualTo(2);
     }
 
     // 범위 밖 id 를 조용히 빼면, 고른 것이 모두 빠졌을 때 "아무것도 고르지 않음"이 되어 범위 전체가 나간다. 그래서 막는다.
     @Test
-    void 팀장이_범위_밖_부서나_사용자를_고르면_엑셀을_만들지_않고_403() {
+    @DisplayName("팀장이 범위 밖 부서나 사용자를 고르면 엑셀을 만들지 않고 403")
+    void teamLeadSelectingOutOfScopeGets403WithoutExcel() {
         // given: 범위는 개발팀(1)·가온(1)
         ReportScope 범위 = new ReportScope(Set.of(1L), Set.of(1L));
 
@@ -742,19 +764,19 @@ class LeaveReportServiceTest {
     // --- helpers ---
 
     /** 보고 대상을 이 직원 한 명(2024년 1~12월 기간, 주어진 잔액)으로 둔다. */
-    private void 기간(Employee e, LeaveBalance b) {
+    private void givenPeriodBalance(Employee e, LeaveBalance b) {
         when(balanceService.balancesAsOf(any(), eq(false), eq(false)))
                 .thenReturn(List.of(new LeaveBalanceService.PeriodBalance(e, Y2024, b)));
     }
 
     /** 조회 기간의 공휴일을 주어진 날들로 둔다(없으면 공휴일 없음). */
-    private void 공휴일(LocalDate... dates) {
+    private void givenHolidays(LocalDate... dates) {
         when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any()))
                 .thenReturn(java.util.Arrays.stream(dates).map(d -> new Holiday(d, "공휴일")).toList());
     }
 
     /** 조회 기간의 승인된 휴가를 주어진 것들로 둔다. */
-    private void 승인(LeaveRequest... requests) {
+    private void givenApproved(LeaveRequest... requests) {
         when(requestRepository.findApprovedBetween(any(), any())).thenReturn(List.of(requests));
     }
 
@@ -797,28 +819,28 @@ class LeaveReportServiceTest {
 
     /** 메모리의 엑셀이라 닫지 않고 읽는다(닫으면 시트를 더 읽을 수 없다). */
     @SuppressWarnings("resource")
-    private static XSSFWorkbook 엑셀(byte[] xlsx) throws IOException {
+    private static XSSFWorkbook workbook(byte[] xlsx) throws IOException {
         return new XSSFWorkbook(new ByteArrayInputStream(xlsx));
     }
 
-    private static Sheet 시트(byte[] xlsx, int index) throws IOException {
-        return 엑셀(xlsx).getSheetAt(index);
+    private static Sheet sheet(byte[] xlsx, int index) throws IOException {
+        return workbook(xlsx).getSheetAt(index);
     }
 
     /** 요약 시트 직원 줄의 이름(위에서부터). 직원 줄 아래 빈 줄에서 멈춘다. */
-    private static List<String> 이름들(Sheet sheet) {
+    private static List<String> summaryNames(Sheet sheet) {
         List<String> names = new ArrayList<>();
         for (int r = FIRST_ROW; sheet.getRow(r) != null; r++) {
-            names.add(칸(sheet, r, 3));
+            names.add(cell(sheet, r, 3));
         }
         return names;
     }
 
     /** 제목이 title 인 표의 제목 줄 번호(없으면 -1). */
-    private static int 제목_줄(Sheet sheet, String title) {
+    private static int titleRow(Sheet sheet, String title) {
         for (int r = FIRST_ROW; r <= sheet.getLastRowNum(); r++) {
             Row row = sheet.getRow(r);
-            if (row != null && title.equals(값(row.getCell(B)))) {
+            if (row != null && title.equals(cellValue(row.getCell(B)))) {
                 return r;
             }
         }
@@ -826,60 +848,60 @@ class LeaveReportServiceTest {
     }
 
     /** B열의 모든 글자(안내 줄 찾기용). */
-    private static List<String> 줄들(Sheet sheet) {
+    private static List<String> columnBTexts(Sheet sheet) {
         List<String> lines = new ArrayList<>();
         for (int r = 0; r <= sheet.getLastRowNum(); r++) {
             Row row = sheet.getRow(r);
             if (row != null) {
-                lines.add(값(row.getCell(B)));
+                lines.add(cellValue(row.getCell(B)));
             }
         }
         return lines;
     }
 
     /** 칸의 위·아래·왼쪽·오른쪽 테두리. */
-    private static List<BorderStyle> 테두리(Sheet sheet, int row, int col) {
+    private static List<BorderStyle> borders(Sheet sheet, int row, int col) {
         var style = sheet.getRow(row).getCell(col).getCellStyle();
         return List.of(style.getBorderTop(), style.getBorderBottom(), style.getBorderLeft(), style.getBorderRight());
     }
 
     /** 칸의 위·아래·왼쪽·오른쪽 테두리 색(ARGB). */
-    private static List<String> 선색(Sheet sheet, int row, int col) {
+    private static List<String> borderColors(Sheet sheet, int row, int col) {
         var style = (XSSFCellStyle) sheet.getRow(row).getCell(col).getCellStyle();
         return List.of(style.getTopBorderXSSFColor().getARGBHex(), style.getBottomBorderXSSFColor().getARGBHex(),
                 style.getLeftBorderXSSFColor().getARGBHex(), style.getRightBorderXSSFColor().getARGBHex());
     }
 
     /** 칸의 바탕색(ARGB). */
-    private static String 바탕(Sheet sheet, int row, int col) {
+    private static String fillColor(Sheet sheet, int row, int col) {
         return ((XSSFCellStyle) sheet.getRow(row).getCell(col).getCellStyle()).getFillForegroundXSSFColor()
                 .getARGBHex();
     }
 
-    private static XSSFFont 글꼴(Sheet sheet, int row, int col) {
+    private static XSSFFont font(Sheet sheet, int row, int col) {
         return ((XSSFCellStyle) sheet.getRow(row).getCell(col).getCellStyle()).getFont();
     }
 
-    private static String 요일(LocalDate d) {
+    private static String dayOfWeek(LocalDate d) {
         return d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.KOREAN);
     }
 
     /** 한 칸의 값(형식은 값() 참고). */
-    private static String 칸(Sheet sheet, int row, int col) {
-        return 값(sheet.getRow(row).getCell(col));
+    private static String cell(Sheet sheet, int row, int col) {
+        return cellValue(sheet.getRow(row).getCell(col));
     }
 
     /** 한 줄의 모든 칸 값(A열부터). */
-    private static List<String> 칸들(Row row) {
+    private static List<String> cells(Row row) {
         List<String> values = new ArrayList<>();
         for (int i = 0; i < row.getLastCellNum(); i++) {
-            values.add(값(row.getCell(i)));
+            values.add(cellValue(row.getCell(i)));
         }
         return values;
     }
 
     /** 날짜 칸은 yyyy-MM-dd, 숫자 칸(수식은 계산해 둔 값)은 숫자 글자, 빈칸은 "". */
-    private static String 값(Cell c) {
+    private static String cellValue(Cell c) {
         if (c == null || c.getCellType() == CellType.BLANK) {
             return "";
         }

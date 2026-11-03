@@ -51,8 +51,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.context.ApplicationEventPublisher;
@@ -85,7 +83,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("자동 승인과 동시 신청·처리(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AutoApprovalConcurrencyIntegrationTest {
 
     // 클래스 전체가 함께 쓰는 PostgreSQL 16 컨테이너
@@ -118,8 +115,8 @@ class AutoApprovalConcurrencyIntegrationTest {
         DataSource ds = dataSource();
         TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
-        employeeId = 직원("emp@company.com", "홍길동", "2020-01-01");
-        long leadId = 직원("lead@company.com", "김팀장", "2015-01-01");
+        employeeId = insertEmployee("emp@company.com", "홍길동", "2020-01-01");
+        long leadId = insertEmployee("lead@company.com", "김팀장", "2015-01-01");
         typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
                 + "annual_deduction_mode) VALUES ('CONDOLENCE', '경조사 휴가', 0, false, 'NONE') RETURNING id", Long.class);
         long ruleId = jdbc.queryForObject("INSERT INTO special_leave_rules (name, days, leave_type_code, annual_limit) "
@@ -139,7 +136,7 @@ class AutoApprovalConcurrencyIntegrationTest {
     }
 
     // 직원 추가. 이메일·이름은 암호문, email_hash 는 지문으로 넣는다(V34)
-    private static long 직원(String email, String name, String hireDate) {
+    private static long insertEmployee(String email, String name, String hireDate) {
         Map<String, String> sealed = TestCrypto.employee(email, name);
         return jdbc.queryForObject("INSERT INTO employees (email, email_hash, password_hash, name, hire_date) "
                 + "VALUES (?, ?, 'h', ?, ?) RETURNING id", Long.class,
@@ -155,35 +152,36 @@ class AutoApprovalConcurrencyIntegrationTest {
 
     // 테스트마다 휴가 신청을 비워 생일 반차 0회에서 시작
     @BeforeEach
-    void 휴가_신청_비우기() {
+    void clearLeaveRequests() {
         jdbc.update("DELETE FROM leave_requests");
     }
 
     // 테스트가 끝나면 남은 스레드를 멈춘다
     @AfterEach
-    void 스레드_정리() {
+    void shutdownThreads() {
         pool.shutdownNow();
     }
 
     // 자동 승인은 신청 저장과 승인이 한 번에 일어난다: 동시에 들어온 두 신청이 모두 0회로 보고 자동 승인되면 연 1회를 넘는다.
     // 경합은 매번 다르게 나므로 20번 되풀이한다.
     @Test
+    @DisplayName("자동 승인이 켜진 생일 반차를 동시에 두 번 신청하면 하나만 자동 승인되고 하나는 거부된다")
     @Timeout(60)
-    void 자동_승인이_켜진_생일_반차를_동시에_두_번_신청하면_하나만_자동_승인되고_하나는_거부된다() throws Exception {
+    void concurrentBirthdayHalfDayAutoApprovesOneRejectsOther() throws Exception {
         for (int round = 0; round < 20; round++) {
             // given: 매 회 신청을 비우고 두 스레드가 출발선에서 함께 출발
-            휴가_신청_비우기();
+            clearLeaveRequests();
             CyclicBarrier start = new CyclicBarrier(2);
             // when: 자동 승인이 켜진 부서의 팀원이 DAY1·DAY2 생일 반차를 동시에 신청
-            Future<Boolean> a = pool.submit(성공_여부(start, () -> 신청(DAY1)));
-            Future<Boolean> b = pool.submit(성공_여부(start, () -> 신청(DAY2)));
+            Future<Boolean> a = pool.submit(succeeds(start, () -> apply(DAY1)));
+            Future<Boolean> b = pool.submit(succeeds(start, () -> apply(DAY2)));
 
             // then: 성공은 하나이고 그 건은 자동 승인, 다른 하나는 횟수 초과로 저장되지 않아 결재 대기도 없음
             int succeeded = (a.get(10, TimeUnit.SECONDS) ? 1 : 0) + (b.get(10, TimeUnit.SECONDS) ? 1 : 0);
 
             assertThat(succeeded).as("%d번째", round + 1).isEqualTo(1);
-            assertThat(신청_수("APPROVED")).as("%d번째", round + 1).isEqualTo(1);
-            assertThat(신청_수("PENDING")).as("%d번째", round + 1).isZero();
+            assertThat(requestCount("APPROVED")).as("%d번째", round + 1).isEqualTo(1);
+            assertThat(requestCount("PENDING")).as("%d번째", round + 1).isZero();
             assertThat(jdbc.queryForObject("SELECT bool_and(auto_approved) FROM leave_requests", Boolean.class))
                     .isTrue();
         }
@@ -192,44 +190,46 @@ class AutoApprovalConcurrencyIntegrationTest {
     // 스위치를 켜는 순간 기존 결재 대기를 한 건씩 자동 승인한다: 같은 직원의 두 건이 동시에 처리돼도 하나만 승인돼야 한다.
     // 검사에 걸린 건은 거부가 아니라 결재 대기로 남는다(정책 6장).
     @Test
+    @DisplayName("스위치를 켜며 같은 직원의 결재 대기 두 건을 동시에 처리하면 하나만 승인되고 하나는 결재 대기로 남는다")
     @Timeout(60)
-    void 스위치를_켜며_같은_직원의_결재_대기_두_건을_동시에_처리하면_하나만_승인되고_하나는_결재_대기로_남는다()
+    void enablingSwitchConcurrentlyApprovesOnlyOnePending()
             throws Exception {
         for (int round = 0; round < 20; round++) {
             // given: 매 회 스위치를 켜기 전부터 있던 결재 대기 생일 반차 두 건
-            휴가_신청_비우기();
-            long p1 = 결재_대기(DAY1);
-            long p2 = 결재_대기(DAY2);
+            clearLeaveRequests();
+            long p1 = insertPending(DAY1);
+            long p2 = insertPending(DAY2);
             CyclicBarrier start = new CyclicBarrier(2);
             // when: 두 건을 동시에 자동 승인 처리
-            Future<PendingOutcome> a = pool.submit(처리(start, p1));
-            Future<PendingOutcome> b = pool.submit(처리(start, p2));
+            Future<PendingOutcome> a = pool.submit(processPending(start, p1));
+            Future<PendingOutcome> b = pool.submit(processPending(start, p2));
 
             // then: 하나는 승인, 하나는 결재 대기로 남음
             assertThat(List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS))).as("%d번째", round + 1)
                     .containsExactlyInAnyOrder(PendingOutcome.APPROVED, PendingOutcome.LEFT_PENDING);
-            assertThat(신청_수("APPROVED")).isEqualTo(1);
-            assertThat(신청_수("PENDING")).isEqualTo(1);
+            assertThat(requestCount("APPROVED")).isEqualTo(1);
+            assertThat(requestCount("PENDING")).isEqualTo(1);
         }
     }
 
     // 기존 결재 대기 처리와 같은 직원의 새 신청이 겹쳐도 서로 잠금을 기다리다 멈추지 않고, 순서와 상관없이 연 1회를 지킨다.
     @Test
+    @DisplayName("스위치를 켜며 처리하는 중에 같은 직원이 새로 신청해도 멈추지 않고 횟수를 넘지 않는다")
     @Timeout(60)
-    void 스위치를_켜며_처리하는_중에_같은_직원이_새로_신청해도_멈추지_않고_횟수를_넘지_않는다() throws Exception {
+    void newRequestDuringSwitchProcessingNeitherBlocksNorExceedsLimit() throws Exception {
         for (int round = 0; round < 20; round++) {
-            휴가_신청_비우기();
+            clearLeaveRequests();
             // given: 매 회 결재 대기 생일 반차 한 건
-            long p1 = 결재_대기(DAY1);
+            long p1 = insertPending(DAY1);
             CyclicBarrier start = new CyclicBarrier(2);
             // when: 그 건의 자동 승인 처리와 DAY2 새 신청을 동시에
-            Future<PendingOutcome> a = pool.submit(처리(start, p1));
-            Future<Boolean> b = pool.submit(성공_여부(start, () -> 신청(DAY2)));
+            Future<PendingOutcome> a = pool.submit(processPending(start, p1));
+            Future<Boolean> b = pool.submit(succeeds(start, () -> apply(DAY2)));
 
             // then: 결재 대기 건은 늘 승인, 새 신청은 결재 대기도 횟수에 들어가 어느 순서든 거부, 신청은 한 건뿐
             assertThat(a.get(10, TimeUnit.SECONDS)).as("%d번째", round + 1).isEqualTo(PendingOutcome.APPROVED);
             assertThat(b.get(10, TimeUnit.SECONDS)).as("결재 대기도 횟수에 들어가 새 신청은 거부").isFalse();
-            assertThat(신청_수("APPROVED")).isEqualTo(1);
+            assertThat(requestCount("APPROVED")).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM leave_requests", Integer.class)).isEqualTo(1);
         }
     }
@@ -237,13 +237,13 @@ class AutoApprovalConcurrencyIntegrationTest {
     // --- helpers ---
 
     // 팀원이 DAY 하루 오전 반차로 생일 반차를 신청한다(부서 설정으로 자동 승인 대상)
-    private static void 신청(LocalDate day) {
+    private static void apply(LocalDate day) {
         service.create(employeeId, new LeaveRequestDtos.Create(typeId, day, day, "생일", null,
                 birthday.getId(), HalfDayPart.AM));
     }
 
     // 출발선에서 같이 시작해 결재 대기 한 건을 부서의 신청 자동 승인 설정으로 처리하고 결과(승인·대기로 남음 등)를 돌려준다
-    private static Callable<PendingOutcome> 처리(CyclicBarrier start, long requestId) {
+    private static Callable<PendingOutcome> processPending(CyclicBarrier start, long requestId) {
         return () -> {
             start.await(10, TimeUnit.SECONDS);
             return service.autoApprovePending(requestId, deptRequests).outcome();
@@ -251,7 +251,7 @@ class AutoApprovalConcurrencyIntegrationTest {
     }
 
     /** 스위치를 켜기 전에 들어와 있던 결재 대기 생일 반차 */
-    private static long 결재_대기(LocalDate day) {
+    private static long insertPending(LocalDate day) {
         return jdbc.queryForObject("INSERT INTO leave_requests (employee_id, leave_type_id, start_date, end_date, days, "
                         + "applied_year, status, special_rule_id, special_rule_name, special_rule_days, half_day_part) "
                         + "VALUES (?, ?, ?, ?, 0.5, ?, 'PENDING', ?, '생일 반차', 0.5, 'AM') RETURNING id", Long.class,
@@ -259,7 +259,7 @@ class AutoApprovalConcurrencyIntegrationTest {
     }
 
     /** 출발선에서 같이 시작해 성공하면 true, 횟수 초과로 거부되면 false */
-    private static Callable<Boolean> 성공_여부(CyclicBarrier start, Runnable action) {
+    private static Callable<Boolean> succeeds(CyclicBarrier start, Runnable action) {
         return () -> {
             start.await(10, TimeUnit.SECONDS);
             try {
@@ -273,7 +273,7 @@ class AutoApprovalConcurrencyIntegrationTest {
     }
 
     // 그 상태인 신청 수
-    private static int 신청_수(String status) {
+    private static int requestCount(String status) {
         return jdbc.queryForObject("SELECT count(*) FROM leave_requests WHERE status = ?", Integer.class, status);
     }
 

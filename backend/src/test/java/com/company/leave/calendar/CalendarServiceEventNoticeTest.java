@@ -40,8 +40,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -60,7 +58,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("일정 안내: 참석 대상 알림과 작성한 메일")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class CalendarServiceEventNoticeTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 11, 5);
@@ -75,8 +72,8 @@ class CalendarServiceEventNoticeTest {
 
     private CalendarService service;
     private final UserPrincipal hr = user(10L, Role.HR_ADMIN);
-    private final Department 개발팀 = 부서(3L, "개발팀");
-    private final Employee 김개발 = 직원(21L, "김개발");
+    private final Department 개발팀 = department(3L, "개발팀");
+    private final Employee 김개발 = employee(21L, "김개발");
     /** 참석 대상 저장소에 저장된 행(일정 1) */
     private final List<CalendarEventAttendee> saved = new ArrayList<>();
 
@@ -104,12 +101,13 @@ class CalendarServiceEventNoticeTest {
     // "메일 없이 저장"해도 메일 창에 쓴 내용이 일정 상세로 남아야 한다(2026-10-26 사용자 결정: 상세 내용 = 메일 내용).
     // 참석 대상은 팀·사용자 행으로 남아야 수정 창에서 다시 보이고, 보이는 사람·알림 받는 사람을 정할 수 있다.
     @Test
-    void 메일_없이_저장해도_메일_창에_쓴_내용과_참석_대상이_저장된다() {
+    @DisplayName("메일 없이 저장해도 메일 창에 쓴 내용과 참석 대상이 저장된다")
+    void savingWithoutMailStoresNoticeContentAndAttendees() {
         // when: 회의를 개발팀·김개발 참석, 상세 내용과 함께 메일 없이 저장
-        service.create(회의(CalendarDtos.EventNotice.withoutMail()), hr);
+        service.create(meeting(CalendarDtos.EventNotice.withoutMail()), hr);
 
         // then: 제목·상세 내용(앞뒤 공백 없이), 참석 대상 두 행(팀·사용자)
-        CalendarEvent event = 저장된_일정();
+        CalendarEvent event = savedEvent();
         assertThat(event.getTitle()).isEqualTo("분기 회의");
         assertThat(event.getContent()).isEqualTo("안녕하세요.\n3층 회의실에서 분기 회의가 있습니다.");
         assertThat(saved).extracting(CalendarEventAttendee::getDepartmentId, CalendarEventAttendee::getEmployeeId)
@@ -119,9 +117,10 @@ class CalendarServiceEventNoticeTest {
 
     // "메일 없이 저장"은 앱 알림만 지금처럼 보낸다. 예전 자동 메일(event)도 작성 메일도 나가면 안 된다.
     @Test
-    void 메일_없이_저장하면_참석_대상에게_알림만_간다() {
+    @DisplayName("메일 없이 저장하면 참석 대상에게 알림만 간다")
+    void savingWithoutMailOnlyNotifiesAttendees() {
         // when: 메일 없이 저장
-        service.create(회의(CalendarDtos.EventNotice.withoutMail()), hr);
+        service.create(meeting(CalendarDtos.EventNotice.withoutMail()), hr);
 
         // then: 참석 대상(김개발)에게 추가 알림, 메일은 없다
         verify(announcements).eventNotifications(eq(Change.CREATED), any(), eq(null), eq(List.of(김개발)), eq(10L));
@@ -131,12 +130,13 @@ class CalendarServiceEventNoticeTest {
 
     // "메일 발송"은 사용자가 고친 받는 사람·제목·내용 그대로 보낸다(참석 대상과 다를 수 있다).
     @Test
-    void 메일_발송을_고르면_고른_받는_사람에게_쓴_메일을_보낸다() {
+    @DisplayName("메일 발송을 고르면 고른 받는 사람에게 쓴 메일을 보낸다")
+    void sendMailOptionSendsWrittenMailToChosenRecipients() {
         // given: 받는 사람은 개발팀만, 제목·내용은 사용자가 고쳤다
-        CalendarDtos.EventNotice notice = 메일(new CalendarDtos.Audience(List.of(3L), List.of()));
+        CalendarDtos.EventNotice notice = mailNotice(new CalendarDtos.Audience(List.of(3L), List.of()));
 
         // when: 메일 발송
-        service.create(회의(notice), hr);
+        service.create(meeting(notice), hr);
 
         // then: 알림은 참석 대상에게, 메일은 개발팀에게 쓴 제목·내용으로
         verify(announcements).eventNotifications(eq(Change.CREATED), any(), eq(null), eq(List.of(김개발)), eq(10L));
@@ -145,13 +145,14 @@ class CalendarServiceEventNoticeTest {
 
     // 여러 날짜를 골라 일정이 여러 개 생겨도 안내 메일은 한 통이어야 한다(같은 사람에게 묶음 수만큼 가지 않게).
     @Test
-    void 여러_날짜로_추가해도_알림은_일정마다_메일은_한_통이다() {
+    @DisplayName("여러 날짜로 추가해도 알림은 일정마다 메일은 한 통이다")
+    void multiDateAddNotifiesPerEventButSendsOneMail() {
         // given: 11-05, 11-07 두 묶음
         CalendarDtos.CreateEvents req = new CalendarDtos.CreateEvents("분기 회의",
                 List.of(new DateSpan(DAY, DAY), new DateSpan(DAY.plusDays(2), DAY.plusDays(2))), true,
                 CalendarEventScope.COMPANY, null, null, "안녕하세요.", null, null,
                 new CalendarDtos.Audience(List.of(3L), List.of(21L)),
-                메일(new CalendarDtos.Audience(List.of(3L), List.of())));
+                mailNotice(new CalendarDtos.Audience(List.of(3L), List.of())));
 
         // when: 한 번에 추가
         service.createMany(req, hr);
@@ -163,13 +164,14 @@ class CalendarServiceEventNoticeTest {
 
     // 제목 없는 메일이 나가거나, 메일을 못 보내는데 일정만 저장되면 안 된다: 저장 전에 막는다.
     @Test
-    void 메일_발송인데_제목이_비면_저장하지_않는다() {
+    @DisplayName("메일 발송인데 제목이 비면 저장하지 않는다")
+    void doesNotSaveWhenMailSubjectIsBlank() {
         // given: 제목이 빈 메일
         CalendarDtos.EventNotice notice = new CalendarDtos.EventNotice(true,
                 new CalendarDtos.Audience(List.of(3L), List.of()), " ", "내용");
 
         // when & then: 입력 오류, 저장·알림 없음
-        assertThatThrownBy(() -> service.create(회의(notice), hr))
+        assertThatThrownBy(() -> service.create(meeting(notice), hr))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                     assertThat(ex.getMessage()).isEqualTo("메일 제목을 입력해 주세요.");
@@ -179,19 +181,21 @@ class CalendarServiceEventNoticeTest {
 
     // 받는 사람을 다 지운 채 "메일 발송"을 누르면 아무에게도 안 가는데 성공처럼 보인다.
     @Test
-    void 메일_발송인데_받는_사람이_없으면_거부한다() {
+    @DisplayName("메일 발송인데 받는 사람이 없으면 거부한다")
+    void rejectsMailWithoutRecipients() {
         // given: 받는 사람이 빈 메일
-        CalendarDtos.EventNotice notice = 메일(CalendarDtos.Audience.EMPTY);
+        CalendarDtos.EventNotice notice = mailNotice(CalendarDtos.Audience.EMPTY);
 
         // when & then: "메일 받는 사람을 골라 주세요."
-        assertThatThrownBy(() -> service.create(회의(notice), hr))
+        assertThatThrownBy(() -> service.create(meeting(notice), hr))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).isEqualTo("메일 받는 사람을 골라 주세요."));
     }
 
     // 지워진 팀을 참석 대상으로 고른 오래된 화면에서 저장하면, 대상 없이 조용히 저장되지 않고 다시 고르라고 알린다.
     @Test
-    void 없는_팀을_참석_대상으로_고르면_거부한다() {
+    @DisplayName("없는 팀을 참석 대상으로 고르면 거부한다")
+    void rejectsUnknownTeamAsAttendee() {
         // given: 99번 팀은 없다
         when(departments.findAllById(List.of(99L))).thenReturn(List.of());
         CalendarDtos.CreateEvent req = new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true,
@@ -206,14 +210,15 @@ class CalendarServiceEventNoticeTest {
 
     // 저장만 다시 누른 수정은 알림을 보내지 않지만, 사용자가 "메일 발송"을 골랐으면 메일은 보낸다.
     @Test
-    void 바뀐_것이_없는_수정은_알림_없이_고른_메일만_보낸다() {
+    @DisplayName("바뀐 것이 없는 수정은 알림 없이 고른 메일만 보낸다")
+    void unchangedUpdateSendsOnlyChosenMailWithoutNotification() {
         // given: 저장돼 있는 회의(참석 대상 개발팀·김개발)와 같은 내용으로 수정
-        CalendarEvent existing = 저장된_회의();
+        CalendarEvent existing = savedMeeting();
         saved.addAll(List.of(CalendarEventAttendee.department(1L, 3L), CalendarEventAttendee.employee(1L, 21L)));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
 
         // when: 같은 내용 + 메일 발송
-        service.update(1L, 회의(메일(new CalendarDtos.Audience(List.of(3L), List.of()))), hr);
+        service.update(1L, meeting(mailNotice(new CalendarDtos.Audience(List.of(3L), List.of()))), hr);
 
         // then: 알림 없음, 메일 한 통
         verify(announcements, never()).eventNotifications(any(), any(), any(), any(), any());
@@ -222,14 +227,15 @@ class CalendarServiceEventNoticeTest {
 
     // 참석 대상만 바뀌어도 바뀐 일정이다(예전 비교는 제목·기간·범위만 봤다). 새로 들어온 사람도 알아야 한다.
     @Test
-    void 참석_대상만_바뀐_수정도_참석_대상에게_알린다() {
+    @DisplayName("참석 대상만 바뀐 수정도 참석 대상에게 알린다")
+    void attendeeOnlyChangeNotifiesAttendees() {
         // given: 저장돼 있는 회의(참석 대상 개발팀), 김개발을 더한 요청
-        CalendarEvent existing = 저장된_회의();
+        CalendarEvent existing = savedMeeting();
         saved.add(CalendarEventAttendee.department(1L, 3L));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
 
         // when: 메일 없이 저장
-        service.update(1L, 회의(CalendarDtos.EventNotice.withoutMail()), hr);
+        service.update(1L, meeting(CalendarDtos.EventNotice.withoutMail()), hr);
 
         // then: 변경 알림
         verify(announcements).eventNotifications(eq(Change.UPDATED), any(), any(), eq(List.of(김개발)), eq(10L));
@@ -237,9 +243,10 @@ class CalendarServiceEventNoticeTest {
 
     // 상세 내용(예: 장소를 바꾼 안내 글)만 바뀌어도 참석자에게는 바뀐 일정이다.
     @Test
-    void 상세_내용만_바뀐_수정도_참석_대상에게_알리고_내용을_바꾼다() {
+    @DisplayName("상세 내용만 바뀐 수정도 참석 대상에게 알리고 내용을 바꾼다")
+    void detailOnlyChangeNotifiesAttendeesAndUpdatesContent() {
         // given: 저장돼 있는 회의(같은 참석 대상), 상세 내용만 바꾼 요청
-        CalendarEvent existing = 저장된_회의();
+        CalendarEvent existing = savedMeeting();
         saved.addAll(List.of(CalendarEventAttendee.department(1L, 3L), CalendarEventAttendee.employee(1L, 21L)));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
         CalendarDtos.CreateEvent req = new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true,
@@ -256,9 +263,10 @@ class CalendarServiceEventNoticeTest {
 
     // 예전 화면·스크립트는 안내(notice) 없이 수정한다. 그때 상세 내용·시각을 지우면 안 된다.
     @Test
-    void 안내_없는_예전_수정은_상세_내용과_시각을_그대로_둔다() {
+    @DisplayName("안내 없는 예전 수정은 상세 내용과 시각을 그대로 둔다")
+    void legacyUpdateWithoutNoticeKeepsDetailAndTimes() {
         // given: 저장돼 있는 회의(상세 내용 있음, 14:00 ~ 15:00)
-        CalendarEvent existing = 저장된_회의();
+        CalendarEvent existing = savedMeeting();
         existing.updateTimes(LocalTime.of(14, 0), LocalTime.of(15, 0));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
 
@@ -274,14 +282,15 @@ class CalendarServiceEventNoticeTest {
 
     // V30(2026-10-26): 시각은 메일 창에서 정해 저장한다. 시각만 바뀌어도 참석자에게는 바뀐 일정이다.
     @Test
-    void 시각만_바뀐_수정도_시각을_저장하고_참석_대상에게_알린다() {
+    @DisplayName("시각만 바뀐 수정도 시각을 저장하고 참석 대상에게 알린다")
+    void timeOnlyChangeSavesTimesAndNotifiesAttendees() {
         // given: 저장돼 있는 종일 회의(같은 참석 대상)
-        CalendarEvent existing = 저장된_회의();
+        CalendarEvent existing = savedMeeting();
         saved.addAll(List.of(CalendarEventAttendee.department(1L, 3L), CalendarEventAttendee.employee(1L, 21L)));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
 
         // when: 시각만 10:00 ~ 11:30 으로 바꿔 메일 없이 저장
-        service.update(1L, 회의_시각(LocalTime.of(10, 0), LocalTime.of(11, 30)), hr);
+        service.update(1L, meetingAt(LocalTime.of(10, 0), LocalTime.of(11, 30)), hr);
 
         // then: 시각 저장, 변경 알림
         assertThat(existing.getStartTime()).isEqualTo(LocalTime.of(10, 0));
@@ -291,9 +300,10 @@ class CalendarServiceEventNoticeTest {
 
     // 하루 일정에서 끝 시각이 시작 시각과 같거나 빠르면 잘못 고른 것이다. 저장 전에 막는다.
     @Test
-    void 하루_일정의_끝_시각이_시작_시각보다_빠르면_저장하지_않는다() {
+    @DisplayName("하루 일정의 끝 시각이 시작 시각보다 빠르면 저장하지 않는다")
+    void doesNotSaveOneDayEventEndingBeforeStart() {
         // when & then: 15:00 ~ 14:00 은 입력 오류, 저장 없음
-        assertThatThrownBy(() -> service.create(회의_시각(LocalTime.of(15, 0), LocalTime.of(14, 0)), hr))
+        assertThatThrownBy(() -> service.create(meetingAt(LocalTime.of(15, 0), LocalTime.of(14, 0)), hr))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).isEqualTo("끝 시각은 시작 시각보다 늦어야 합니다."));
         verify(events, never()).save(any());
@@ -301,18 +311,20 @@ class CalendarServiceEventNoticeTest {
 
     // 끝 시각만 있으면 언제 시작하는지 알 수 없다(DB 제약 chk_calendar_events_time 와 같은 규칙).
     @Test
-    void 끝_시각만_있으면_저장하지_않는다() {
+    @DisplayName("끝 시각만 있으면 저장하지 않는다")
+    void doesNotSaveWithOnlyEndTime() {
         // when & then: 시작 없이 끝 11:00 은 입력 오류
-        assertThatThrownBy(() -> service.create(회의_시각(null, LocalTime.of(11, 0)), hr))
+        assertThatThrownBy(() -> service.create(meetingAt(null, LocalTime.of(11, 0)), hr))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).startsWith("끝 시각만 정할 수 없습니다."));
     }
 
     // 일정을 지우면 참석 대상 행도 사라지므로, 알림 받을 사람을 지우기 전에 읽어야 한다.
     @Test
-    void 삭제는_지우기_전에_읽은_참석_대상에게_알린다() {
+    @DisplayName("삭제는 지우기 전에 읽은 참석 대상에게 알린다")
+    void deleteNotifiesAttendeesReadBeforeDeletion() {
         // given: 저장돼 있는 회의(참석 대상 개발팀·김개발)
-        CalendarEvent existing = 저장된_회의();
+        CalendarEvent existing = savedMeeting();
         saved.addAll(List.of(CalendarEventAttendee.department(1L, 3L), CalendarEventAttendee.employee(1L, 21L)));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
 
@@ -329,14 +341,15 @@ class CalendarServiceEventNoticeTest {
 
     // 수정 창은 참석 대상 이름이 필요하다. 지워진 사용자는 이름을 못 찾아 빠진다.
     @Test
-    void 상세는_참석_대상_이름을_주고_지워진_대상은_뺀다() {
+    @DisplayName("상세는 참석 대상 이름을 주고 지워진 대상은 뺀다")
+    void detailGivesAttendeeNamesAndSkipsDeleted() {
         // given: 참석 대상 개발팀·김개발·지워진 사용자(99)
-        CalendarEvent existing = 저장된_회의();
+        CalendarEvent existing = savedMeeting();
         saved.addAll(List.of(CalendarEventAttendee.department(1L, 3L), CalendarEventAttendee.employee(1L, 21L),
                 CalendarEventAttendee.employee(1L, 99L)));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
         when(employees.findAllById(List.of(21L, 99L))).thenReturn(List.of(김개발));
-        when(employees.findAllById(java.util.Set.of(10L))).thenReturn(List.of(직원(10L, "김인사")));
+        when(employees.findAllById(java.util.Set.of(10L))).thenReturn(List.of(employee(10L, "김인사")));
 
         // when: 상세 조회
         CalendarDtos.EventDetail detail = service.getDetail(1L, hr);
@@ -351,9 +364,10 @@ class CalendarServiceEventNoticeTest {
 
     // 고르기 선택지에 퇴사자나 관리 전용 계정(admin)이 보이면 안 된다(리드 요청 2026-10-23).
     @Test
-    void 선택지에는_퇴사자와_관리_전용_계정이_없다() {
+    @DisplayName("선택지에는 퇴사자와 관리 전용 계정이 없다")
+    void optionsExcludeResignedAndSystemAccount() {
         // given: 재직자 조회는 김개발과 관리 전용 계정을 준다(퇴사자는 재직자 조회에 오지 않는다)
-        Employee 관리계정 = 직원(1L, "시스템관리자");
+        Employee 관리계정 = employee(1L, "시스템관리자");
         ReflectionTestUtils.setField(관리계정, "systemAccount", true);
         when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(관리계정, 김개발));
         when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(개발팀));
@@ -369,7 +383,8 @@ class CalendarServiceEventNoticeTest {
 
     // 참석 대상 고르기 창은 팀을 체크하면 그 팀 사람을 함께 체크한다. 소속 부서 id 가 빠지면 아무도 체크되지 않는다.
     @Test
-    void 선택지의_사용자에는_소속_부서_id가_있다() {
+    @DisplayName("선택지의 사용자에는 소속 부서 id가 있다")
+    void optionUsersIncludeDepartmentId() {
         // given: 박개발은 개발팀 소속
         Employee 개발자 = Employee.builder().email("e22@company.com").name("박개발").passwordHash("h")
                 .hireDate(LocalDate.of(2024, 1, 1)).department(개발팀).build();
@@ -388,26 +403,26 @@ class CalendarServiceEventNoticeTest {
     // --- helpers ---
 
     // 2026-11-05 전체 일정 "분기 회의"(참석 대상 개발팀·김개발, 상세 내용 = 메일 창에 쓴 내용)
-    private static CalendarDtos.CreateEvent 회의(CalendarDtos.EventNotice notice) {
+    private static CalendarDtos.CreateEvent meeting(CalendarDtos.EventNotice notice) {
         return new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true, CalendarEventScope.COMPANY, null, null,
                 "  안녕하세요.\n3층 회의실에서 분기 회의가 있습니다.  ", null, null,
                 new CalendarDtos.Audience(List.of(3L), List.of(21L)), notice);
     }
 
     // 회의() 와 같고 시각만 정한 것(메일 없이 저장)
-    private static CalendarDtos.CreateEvent 회의_시각(LocalTime start, LocalTime end) {
+    private static CalendarDtos.CreateEvent meetingAt(LocalTime start, LocalTime end) {
         return new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true, CalendarEventScope.COMPANY, null, null,
                 "안녕하세요.\n3층 회의실에서 분기 회의가 있습니다.", start, end,
                 new CalendarDtos.Audience(List.of(3L), List.of(21L)), CalendarDtos.EventNotice.withoutMail());
     }
 
     // 사용자가 쓴 메일(제목·내용 고정, 받는 사람만 바꾼다)
-    private static CalendarDtos.EventNotice 메일(CalendarDtos.Audience recipients) {
+    private static CalendarDtos.EventNotice mailNotice(CalendarDtos.Audience recipients) {
         return new CalendarDtos.EventNotice(true, recipients, "[안내] 분기 회의", "안녕하세요.\n회의가 있습니다.");
     }
 
     // 저장된 "분기 회의"(ID 1, 인사관리자가 등록, 회의() 와 같은 내용)
-    private static CalendarEvent 저장된_회의() {
+    private static CalendarEvent savedMeeting() {
         CalendarEvent e = CalendarEvent.builder().title("분기 회의").startDate(DAY).endDate(DAY)
                 .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.ADMIN_EVENT).createdBy(10L).build();
         e.updateContent("안녕하세요.\n3층 회의실에서 분기 회의가 있습니다.");
@@ -415,19 +430,19 @@ class CalendarServiceEventNoticeTest {
         return e;
     }
 
-    private CalendarEvent 저장된_일정() {
+    private CalendarEvent savedEvent() {
         org.mockito.ArgumentCaptor<CalendarEvent> captor = org.mockito.ArgumentCaptor.forClass(CalendarEvent.class);
         verify(events).save(captor.capture());
         return captor.getValue();
     }
 
-    private static Department 부서(Long id, String name) {
+    private static Department department(Long id, String name) {
         Department d = new Department(name, null, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
-    private static Employee 직원(Long id, String name) {
+    private static Employee employee(Long id, String name) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name(name).passwordHash("h")
                 .hireDate(LocalDate.of(2024, 1, 1)).build();
         ReflectionTestUtils.setField(e, "id", id);

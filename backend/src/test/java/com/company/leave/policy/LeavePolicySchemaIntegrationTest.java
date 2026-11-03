@@ -16,8 +16,6 @@ import org.hibernate.cfg.AvailableSettings;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,7 +36,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("연차 정책 테이블에 남겨 둔 이월 열(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeavePolicySchemaIntegrationTest {
 
     @Container
@@ -67,7 +64,8 @@ class LeavePolicySchemaIntegrationTest {
 
     // 열을 남긴 채 엔티티 필드만 지우면 운영 기동(ddl-auto: validate)이 깨질 수 있어, 실제 DB 로 확인한다.
     @Test
-    void 엔티티에_없는_이월_열이_남아_있어도_스키마_검사를_통과한다() {
+    @DisplayName("엔티티에 없는 이월 열이 남아 있어도 스키마 검사를 통과한다")
+    void schemaValidationPassesWithUnmappedCarryOverColumns() {
         // given: setUp 에서 마이그레이션 + validate 로 팩토리 생성
         // setUp 에서 validate 로 만들었다: 맞지 않으면 여기까지 오지 못한다
         // then: 팩토리가 열려 있고, 이월 두 열은 DB 에 그대로 남아 있음
@@ -80,7 +78,8 @@ class LeavePolicySchemaIntegrationTest {
 
     // 엔티티가 두 열을 모르므로 INSERT 에 빠진다. NOT NULL 열이라 DB 기본값(FALSE·0)이 없으면 저장이 실패한다.
     @Test
-    void 새_정책_행을_넣으면_이월_열은_꺼짐과_0으로_채워진다() {
+    @DisplayName("새 정책 행을 넣으면 이월 열은 꺼짐과 0으로 채워진다")
+    void newPolicyRowFillsCarryOverColumnsWithOffAndZero() {
         EntityManager em = emf.createEntityManager();
         try {
             // given & when: 기본 정책 한 행을 엔티티로 저장

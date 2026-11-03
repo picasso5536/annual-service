@@ -26,8 +26,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
@@ -41,7 +39,6 @@ import tools.jackson.databind.json.JsonMapper;
  * 근거: {@code BackupService} 클래스 주석, docs/developer/developer-guide.md 8장.
  */
 @DisplayName("백업 서비스")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class BackupServiceTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -98,7 +95,8 @@ class BackupServiceTest {
 
     // 내려받기·복원은 이름으로 파일을 찾는다. 거부 규칙만 있고 정상 이름을 못 찾으면 기능이 멈춘다.
     @Test
-    void 정상_이름은_백업_폴더_안의_파일로_찾는다() throws IOException {
+    @DisplayName("정상 이름은 백업 폴더 안의 파일로 찾는다")
+    void resolvesValidNameToFileInBackupFolder() throws IOException {
         // given: 백업 폴더에 정상 이름의 파일
         Files.writeString(dir.resolve(NAME), "PGDMP");
 
@@ -108,7 +106,8 @@ class BackupServiceTest {
 
     // 파일 이름은 URL 로 들어온다. "../" 등으로 백업 폴더 밖 파일(설정·비밀 파일)을 내려받거나 지우지 못하게 한다.
     @Test
-    void 경로를_벗어나거나_형식이_다른_이름은_거부한다() {
+    @DisplayName("경로를 벗어나거나 형식이 다른 이름은 거부한다")
+    void rejectsNamesEscapingPathOrWithWrongFormat() {
         BackupService service = service(new FakeRunner(0, ""));
         // when & then: 상위 폴더(/·\), 하위 폴더, 다른 확장자, 진행 중 .tmp, 없는 종류, 빈 이름 모두 BACKUP_INVALID_NAME
         for (String bad : List.of("../x.dump", "..\\x.dump", "x.dump", "annual_leave_20261008_093000_manual.sql",
@@ -123,7 +122,8 @@ class BackupServiceTest {
 
     // 이름 형식 오류(400)와 없는 파일(404)을 구분해야 화면이 맞는 안내를 띄운다.
     @Test
-    void 형식은_맞지만_없는_파일은_찾을_수_없다() {
+    @DisplayName("형식은 맞지만 없는 파일은 찾을 수 없다")
+    void cannotFindMissingFileWithValidName() {
         // when & then: 빈 폴더에서 정상 이름을 찾으면 BACKUP_NOT_FOUND
         assertThatThrownBy(() -> service(new FakeRunner(0, "")).resolve(NAME))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -132,7 +132,8 @@ class BackupServiceTest {
 
     // 처음부터 정식 이름으로 쓰면 덤프 도중 목록에 미완성 파일이 보이고, 그 파일로 복원할 수도 있다.
     @Test
-    void 백업하면_임시_이름으로_쓴_뒤_정해진_이름으로_바꾼다() throws IOException {
+    @DisplayName("백업하면 임시 이름으로 쓴 뒤 정해진 이름으로 바꾼다")
+    void backupWritesTempFileThenRenames() throws IOException {
         // given: 성공하는 가짜 pg_dump
         FakeRunner runner = new FakeRunner(0, "");
 
@@ -150,7 +151,8 @@ class BackupServiceTest {
 
     // 세션 내용을 백업하면 복원했을 때 예전 로그인이 살아난다. 명령 인자의 비밀번호는 서버의 프로세스 목록에 보인다.
     @Test
-    void 세션_데이터는_빼고_비밀번호는_명령_인자가_아닌_환경변수로_넘긴다() {
+    @DisplayName("세션 데이터는 빼고 비밀번호는 명령 인자가 아닌 환경변수로 넘긴다")
+    void excludesSessionDataAndPassesPasswordViaEnvironment() {
         // given: 성공하는 가짜 pg_dump
         FakeRunner runner = new FakeRunner(0, "");
 
@@ -167,7 +169,8 @@ class BackupServiceTest {
 
     // 화면·알림·메일에 DB 호스트·사용자 이름이 나가지 않게 출력은 서버 로그에만(SEC-L13)
     @Test
-    void pg_dump가_실패하면_종료_코드만_알리고_출력은_내보내지_않으며_만들다_만_파일을_지운다() throws IOException {
+    @DisplayName("pg dump가 실패하면 종료 코드만 알리고 출력은 내보내지 않으며 만들다 만 파일을 지운다")
+    void pgDumpFailureReportsExitCodeOnlyAndDeletesPartialFile() throws IOException {
         // given: DB 주소·사용자 이름이 담긴 출력과 종료 코드 1로 실패하는 pg_dump
         FakeRunner runner = new FakeRunner(1, "pg_dump: error: connection to server at \"db\" (10.0.0.5), port 5432 "
                 + "failed: FATAL:  password authentication failed for user \"leave\"\n");
@@ -185,7 +188,8 @@ class BackupServiceTest {
 
     // pg_dump 경로 설정이 틀린 것이 가장 흔한 실패다. 고칠 설정 이름은 알려 주되 서버의 실제 경로는 숨긴다(SEC-L13).
     @Test
-    void pg_dump를_실행할_수_없으면_실패로_알린다() throws IOException {
+    @DisplayName("pg dump를 실행할 수 없으면 실패로 알린다")
+    void reportsFailureWhenPgDumpCannotRun() throws IOException {
         // given: 실행 파일을 찾지 못하는 실행기(오류에 서버 경로가 들어 있음)
         BackupProcessRunner missing = new BackupProcessRunner() {
             @Override
@@ -206,7 +210,8 @@ class BackupServiceTest {
 
     // DB 가 응답하지 않아 pg_dump 가 멈추면 백업 잠금이 영영 풀리지 않는다. 10분에서 끊고 반쯤 쓴 파일을 지운다.
     @Test
-    void 제한_시간을_넘기면_실패로_알리고_임시_파일을_지운다() throws IOException {
+    @DisplayName("제한 시간을 넘기면 실패로 알리고 임시 파일을 지운다")
+    void timeoutReportsFailureAndDeletesTempFile() throws IOException {
         // given: 임시 파일을 조금 쓰다 시간 초과가 나는 pg_dump
         FakeRunner slow = new FakeRunner(0, "") {
             @Override
@@ -227,7 +232,8 @@ class BackupServiceTest {
 
     // 두 백업이 동시에 돌면 DB 부하가 두 배이고 같은 초면 이름도 부딪힌다. 한 번에 하나만 받는다.
     @Test
-    void 백업이_진행_중이면_두_번째_요청은_거부한다() throws Exception {
+    @DisplayName("백업이 진행 중이면 두 번째 요청은 거부한다")
+    void rejectsSecondBackupWhileOneIsRunning() throws Exception {
         // given: 신호를 줄 때까지 멈춰 있는 pg_dump
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -260,7 +266,8 @@ class BackupServiceTest {
 
     // 새로 설치한 서버는 백업 폴더가 없다. 목록에 진행 중 .tmp·다른 파일·가져온 파일이 섞이면 잘못 고를 수 있다.
     @Test
-    void 목록은_백업_파일만_최신순으로_보여_주고_폴더가_없으면_만든다() throws IOException {
+    @DisplayName("목록은 백업 파일만 최신순으로 보여 주고 폴더가 없으면 만든다")
+    void listShowsBackupsNewestFirstAndCreatesFolder() throws IOException {
         // given: 아직 없는 백업 폴더
         Path backups = dir.resolve("backups");
         BackupService service = new BackupService(new BackupProperties(backups.toString(), ""),
@@ -291,7 +298,8 @@ class BackupServiceTest {
 
     // BackupRetention 의 규칙이 실제 파일 삭제까지 이어지는지 본다. 경계(04-08 09:31)는 1분 차이로 남는다.
     @Test
-    void 보관_정리는_보관_기간이_지난_자동_백업만_지우고_수동_백업은_남긴다() throws IOException {
+    @DisplayName("보관 정리는 보관 기간이 지난 자동 백업만 지우고 수동 백업은 남긴다")
+    void retentionDeletesOnlyExpiredAutoBackups() throws IOException {
         // given: 지금 2026-10-08 09:30, 6개월 → 2026-04-08 09:30 이전 자동 백업만 삭제
         for (String name : List.of("annual_leave_20260401_020000_auto.dump", "annual_leave_20260408_093100_auto.dump",
                 "annual_leave_20261008_020000_auto.dump", "annual_leave_20260101_090000_manual.dump")) {
@@ -309,7 +317,8 @@ class BackupServiceTest {
 
     // 삭제도 이름이 URL 로 들어오므로 내려받기와 같은 경로 검사를 거쳐야 한다.
     @Test
-    void 삭제는_정해진_이름의_백업_파일만_지운다() throws IOException {
+    @DisplayName("삭제는 정해진 이름의 백업 파일만 지운다")
+    void deleteRemovesOnlyValidlyNamedBackups() throws IOException {
         // given: 백업 파일 하나
         Files.writeString(dir.resolve(NAME), "PGDMP");
         BackupService service = service(new FakeRunner(0, ""));
@@ -329,7 +338,8 @@ class BackupServiceTest {
 
     // 복원할 때 DB 버전으로 "이 앱보다 새 백업"을 막고, 체크섬으로 파일이 깨졌는지 본다. 정보 파일이 그 근거다.
     @Test
-    void 백업할_때_같은_이름의_정보_파일에_만든_시각_종류_DB_버전_크기_체크섬을_남긴다() throws Exception {
+    @DisplayName("백업할 때 같은 이름의 정보 파일에 만든 시각 종류 DB 버전 크기 체크섬을 남긴다")
+    void backupWritesInfoFileWithTimeKindVersionSizeChecksum() throws Exception {
         // when: 수동 백업
         service(new FakeRunner(0, "")).backup(Kind.MANUAL);
 
@@ -342,7 +352,8 @@ class BackupServiceTest {
 
     // 정보 파일이 생기기 전에 만든 백업도 목록에 보여야 한다. 버전을 모르면 지어내지 않고 비워 둔다.
     @Test
-    void 목록에_정보_파일의_DB_버전을_붙이고_정보_파일이_없으면_비워_둔다() throws IOException {
+    @DisplayName("목록에 정보 파일의 DB 버전을 붙이고 정보 파일이 없으면 비워 둔다")
+    void listAddsDbVersionFromInfoFileOrLeavesBlank() throws IOException {
         // given: 정보 파일이 있는 새 백업과, 정보 파일이 없는 예전 백업
         BackupService service = service(new FakeRunner(0, ""));
         service.backup(Kind.MANUAL);
@@ -357,7 +368,8 @@ class BackupServiceTest {
 
     // 종류 코드 "pre-restore" 에는 하이픈이 있어 이름 규칙을 잘못 짜면 목록에서 빠진다.
     @Test
-    void 복원_전_백업은_정해진_이름으로_인식한다() throws IOException {
+    @DisplayName("복원 전 백업은 정해진 이름으로 인식한다")
+    void recognizesPreRestoreBackupByName() throws IOException {
         // given: 복원 전 백업 파일
         Files.writeString(dir.resolve("annual_leave_20261008_100000_pre-restore.dump"), "PGDMP");
 
@@ -368,7 +380,8 @@ class BackupServiceTest {
 
     // 백업만 지우고 .json 이 남으면 폴더에 주인 없는 정보 파일이 쌓인다.
     @Test
-    void 삭제와_보관_정리는_정보_파일도_함께_지운다() throws IOException {
+    @DisplayName("삭제와 보관 정리는 정보 파일도 함께 지운다")
+    void deleteAndRetentionAlsoRemoveInfoFiles() throws IOException {
         // given: 정보 파일과 함께 만든 백업
         BackupService service = service(new FakeRunner(0, ""));
         service.backup(Kind.MANUAL);
@@ -394,7 +407,8 @@ class BackupServiceTest {
 
     // 서버 관리자가 다른 서버의 백업을 import 폴더에 넣어 복원한다. 이름은 자유롭지만 .dump 이고 숨김 파일이 아니어야 한다.
     @Test
-    void import_폴더의_파일은_가져온_파일로_보이고_이름_규칙에_맞는_것만_보인다() throws IOException {
+    @DisplayName("import 폴더의 파일은 가져온 파일로 보이고 이름 규칙에 맞는 것만 보인다")
+    void importFolderFilesShownAsImportedWhenNameMatches() throws IOException {
         // given: import 폴더에 다른 서버 백업, 메모 파일, 숨김 파일
         BackupService service = service(new FakeRunner(0, ""));
         service.overview();
@@ -412,7 +426,8 @@ class BackupServiceTest {
 
     // 가져온 파일 이름 규칙이 느슨한 만큼 경로 조작을 따로 막아야 한다. 상위 폴더의 정식 백업도 import 로는 찾지 않는다.
     @Test
-    void 가져온_파일도_import_폴더_밖은_찾지_않는다() throws IOException {
+    @DisplayName("가져온 파일도 import 폴더 밖은 찾지 않는다")
+    void importedFileLookupStaysInsideImportFolder() throws IOException {
         // given: import 폴더 바깥(백업 폴더)에만 있는 파일
         BackupService service = service(new FakeRunner(0, ""));
         Files.writeString(dir.resolve(NAME), "PGDMP");
@@ -430,7 +445,8 @@ class BackupServiceTest {
     // 정보 파일이 없는 예전·가져온 백업은 덤프 안의 Flyway 기록으로 버전을 판단한다.
     // 실패한 마이그레이션(V10, f)과 버전이 빈 Baseline 줄은 버전으로 치지 않는다. 적용 순서가 아니라 버전 값으로 고른다.
     @Test
-    void 정보_파일이_없으면_백업_안의_flyway_기록에서_가장_높은_성공_버전을_읽는다() {
+    @DisplayName("정보 파일이 없으면 백업 안의 flyway 기록에서 가장 높은 성공 버전을 읽는다")
+    void readsHighestFlywayVersionFromBackupWithoutInfoFile() {
         // given: pg_restore 가 꺼낸 flyway_schema_history COPY 블록(성공 1·2·9, 실패 10, Baseline 줄)
         String copy = """
                 --
@@ -453,7 +469,8 @@ class BackupServiceTest {
 
     // 깨진 파일이나 덤프가 아닌 파일로 복원을 시작하기 전에 "올바른 백업 파일이 아님"으로 걸러야 한다.
     @Test
-    void 백업_안의_버전을_읽다가_pg_restore가_실패하면_올바른_백업_파일이_아니다() throws IOException {
+    @DisplayName("백업 안의 버전을 읽다가 pg restore가 실패하면 올바른 백업 파일이 아니다")
+    void invalidBackupWhenPgRestoreFailsReadingVersion() throws IOException {
         // given: 덤프가 아닌 파일, 실패하는 pg_restore
         Files.writeString(dir.resolve(NAME), "broken");
         FakeRunner failing = new FakeRunner(1, "pg_restore: error: input file does not appear to be a valid archive");
@@ -468,7 +485,8 @@ class BackupServiceTest {
 
     // 파일 이름은 초 단위라 복원 직후 다시 복원하면 같은 초에 "복원 전 백업"을 두 번 만들 수 있다. 덮어쓰면 앞 백업이 사라진다.
     @Test
-    void 같은_초에_같은_종류를_또_만들면_다음_초까지_기다렸다_만든다() {
+    @DisplayName("같은 초에 같은 종류를 또 만들면 다음 초까지 기다렸다 만든다")
+    void waitsForNextSecondWhenSameKindCreatedInSameSecond() {
         // given: 실제 시계를 쓰는 서비스
         BackupService service = new BackupService(new BackupProperties(dir.toString(), ""), new FakeRunner(0, ""), DB,
                 Clock.system(ZoneId.of("Asia/Seoul")), () -> "9", JSON);
@@ -484,7 +502,8 @@ class BackupServiceTest {
 
     // pg_dump 는 JDBC 주소를 모르므로 앱 설정의 주소에서 접속 대상을 꺼낸다. 포트·옵션이 빠진 주소도 흔하다.
     @Test
-    void JDBC_주소에서_호스트_포트_DB_이름을_꺼낸다() {
+    @DisplayName("JDBC 주소에서 호스트 포트 DB 이름을 꺼낸다")
+    void parsesHostPortAndDbNameFromJdbcUrl() {
         // when & then: 포트가 있으면 그대로, 없으면 5432, ?옵션은 버리고, PostgreSQL 이 아니면 거부
         assertThat(DbTarget.fromJdbcUrl("jdbc:postgresql://postgres:5432/annual_leave", "u", "p"))
                 .isEqualTo(new DbTarget("postgres", 5432, "annual_leave", "u", "p"));

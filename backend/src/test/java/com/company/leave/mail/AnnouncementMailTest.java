@@ -19,8 +19,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Properties;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -31,7 +29,6 @@ import org.springframework.mail.javamail.JavaMailSender;
  * 근거: docs/policy/policy-overview.md 5장(금지 기간 추가·변경·삭제 안내)·11장(부서 일정 알림·메일).
  */
 @DisplayName("블랙아웃·일정 공지 메일")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class AnnouncementMailTest {
 
     private static final String BASE = "https://leave.company.com";
@@ -44,7 +41,8 @@ class AnnouncementMailTest {
 
     // 금지 기간 메일은 연차 신청이 막힌다는 사실과 기간·처리자를 알려야 한다. 금지 기간은 전사라 "범위" 줄은 넣지 않는다
     @Test
-    void 블랙아웃_추가_메일에는_수신_범위_처리자_이름_기간이_들어간다() {
+    @DisplayName("블랙아웃 추가 메일에는 수신 범위 처리자 이름 기간이 들어간다")
+    void blackoutAddedMailHasScopeActorNameAndPeriod() {
         // when: 인사관리자가 "결산 주간"(12/28~12/31) 금지 기간을 추가한 공지를 만든다
         Mail mail = AnnouncementMailTemplates.blackout(Change.CREATED, new Schedule("결산 주간", D1, D2, null), null,
                 인사, ALL, BASE);
@@ -63,7 +61,8 @@ class AnnouncementMailTest {
 
     // 변경 메일만 보고 무엇이 바뀌었는지 알 수 있어야 한다. 하루짜리 기간은 "시작 ~ 끝" 대신 날짜 하나로 쓴다
     @Test
-    void 블랙아웃_변경_메일에는_변경_전_내용이_함께_들어간다() {
+    @DisplayName("블랙아웃 변경 메일에는 변경 전 내용이 함께 들어간다")
+    void blackoutChangedMailIncludesPreviousContent() {
         // when: "결산"(12/28 하루)을 "결산 주간"(12/28~12/31)으로 바꾼 공지를 만든다
         Mail mail = AnnouncementMailTemplates.blackout(Change.UPDATED, new Schedule("결산 주간", D1, D2, null),
                 new Schedule("결산", D1, D1, null), 인사, ALL, BASE);
@@ -74,7 +73,8 @@ class AnnouncementMailTest {
 
     // 금지 기간이 풀리면 그 기간에 다시 신청할 수 있다는 것이 핵심 안내다. 삭제에는 변경 전 내용이 없다
     @Test
-    void 블랙아웃_삭제_메일은_다시_신청할_수_있다고_안내한다() {
+    @DisplayName("블랙아웃 삭제 메일은 다시 신청할 수 있다고 안내한다")
+    void blackoutDeletedMailSaysLeaveCanBeRequestedAgain() {
         // when: "결산 주간" 금지 기간 삭제 공지를 만든다
         Mail mail = AnnouncementMailTemplates.blackout(Change.DELETED, new Schedule("결산 주간", D1, D2, null), null,
                 인사, ALL, BASE);
@@ -87,7 +87,8 @@ class AnnouncementMailTest {
 
     /** 일정 공지는 범위(전체·부서)에 따라 받는 사람이 다르다. 부서 일정이 전체 일정으로 옮겨지면 이전 범위도 보여야 왜 받았는지 안다. */
     @Test
-    void 일정_메일에는_범위가_들어가고_범위가_바뀌면_변경_전_범위도_보인다() {
+    @DisplayName("일정 메일에는 범위가 들어가고 범위가 바뀌면 변경 전 범위도 보인다")
+    void eventMailShowsScopeAndPreviousScopeWhenChanged() {
         // when: QA팀 일정 "워크숍" 추가 공지와, 그 일정을 전체 일정으로 옮긴 변경 공지를 만든다
         Mail created = AnnouncementMailTemplates.event(Change.CREATED, new Schedule("워크숍", D1, D1, "QA팀 일정"), null,
                 인사, "QA팀 소속 직원", BASE);
@@ -104,7 +105,8 @@ class AnnouncementMailTest {
 
     // 금지 기간 이름은 관리자가 입력한 글자다. HTML 에 그대로 넣으면 태그로 해석돼 메일이 깨지거나 조작될 수 있다
     @Test
-    void HTML_본문도_같은_내용으로_만든다() {
+    @DisplayName("HTML 본문도 같은 내용으로 만든다")
+    void htmlBodyHasSameContent() {
         // when: 이름에 < > 가 든 금지 기간 추가 공지의 HTML 본문을 만든다
         String html = AnnouncementMailTemplates.blackout(Change.CREATED, new Schedule("결산 <주간>", D1, D2, null), null,
                 인사, ALL, BASE).content().html();
@@ -116,7 +118,8 @@ class AnnouncementMailTest {
 
     // AnnouncementMailServiceTest 와 같은 규칙을, 보내는 주소에 표시 이름("연차관리 <…>")이 붙은 설정으로 확인한다. 받는 사람 칸에는 주소만 들어가야 한다
     @Test
-    void 받는_사람끼리_주소가_보이지_않게_숨은_참조로_한_통만_보낸다() throws Exception {
+    @DisplayName("받는 사람끼리 주소가 보이지 않게 숨은 참조로 한 통만 보낸다")
+    void sendsOneMailWithBccSoRecipientsAreHidden() throws Exception {
         // given: 표시 이름이 붙은 보내는 주소 설정의 공지 메일 서비스
         JavaMailSender sender = mock(JavaMailSender.class);
         when(sender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
@@ -138,7 +141,8 @@ class AnnouncementMailTest {
 
     // 받는 사람 없이 보내면 SMTP 가 거절하거나 보내는 주소에만 메일이 쌓인다(AnnouncementMailServiceTest 와 같은 검사)
     @Test
-    void 받는_사람이_없으면_보내지_않는다() {
+    @DisplayName("받는 사람이 없으면 보내지 않는다")
+    void doesNotSendWithoutRecipients() {
         // when: 받는 사람 없는 공지를 처리한다
         JavaMailSender sender = mock(JavaMailSender.class);
         new AnnouncementMailService(sender, new AccountMailProperties("no-reply@company.com", BASE), MailRecorder.NONE)

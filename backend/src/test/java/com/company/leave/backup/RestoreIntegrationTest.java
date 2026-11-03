@@ -24,8 +24,6 @@ import java.util.stream.Stream;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.ApplicationEventPublisher;
@@ -46,7 +44,6 @@ import tools.jackson.databind.json.JsonMapper;
  * 가짜 도구로는 알 수 없는 pg_restore·psql 의 실제 동작을 본다. 근거: docs/developer/developer-guide.md 8장 "복원".
  */
 @DisplayName("복원(실제 PostgreSQL)")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 @Testcontainers(disabledWithoutDocker = true)
 class RestoreIntegrationTest {
 
@@ -119,7 +116,8 @@ class RestoreIntegrationTest {
     // 복원의 기본 흐름 전체. 앱 업데이트 뒤 예전 백업으로 복원하면 표 구조가 옛것이라, 복원 후 마이그레이션을 다시
     // 돌리지 않으면 앱이 뜨지 않는다(ddl-auto validate).
     @Test
-    void 데이터를_바꾼_뒤_복원하면_원래대로_돌아오고_낮은_버전_백업은_지금_버전으로_올린다() throws Exception {
+    @DisplayName("데이터를 바꾼 뒤 복원하면 원래대로 돌아오고 낮은 버전 백업은 지금 버전으로 올린다")
+    void restoreRevertsDataAndMigratesOlderBackup() throws Exception {
         // given: V8 시절 백업(정보 파일 버전 "8")
         BackupFile backup = backups.backup(Kind.MANUAL);
         assertThat(backups.readInfo(dir.resolve(backup.fileName())).orElseThrow().dbVersion()).isEqualTo("8");
@@ -152,7 +150,8 @@ class RestoreIntegrationTest {
 
     // 예전 백업을 복원하면 V10 이 다시 돈다. 관리자가 정해 둔 값이 기본값으로 바뀌면 안 된다.
     @Test
-    void V10_은_저장된_월간_보관_개수를_보관_기간으로_옮기고_예전_칸을_지운다() {
+    @DisplayName("V10 은 저장된 월간 보관 개수를 보관 기간으로 옮기고 예전 칸을 지운다")
+    void v10MovesMonthlyRetentionCountToRetentionPeriodAndDropsOldColumn() {
         // given: V9 구조에서 월간 보관 개수를 12로 저장
         TestCrypto.flyway(jdbc.getDataSource()).target("9").load().migrate();
         jdbc.update("UPDATE backup_settings SET keep_monthly = 12");
@@ -168,7 +167,8 @@ class RestoreIntegrationTest {
 
     // 잘못된 백업으로 복원했을 때 되돌릴 길은 복원 전 백업뿐이다. 그 파일이 실제로 복원 가능한지 본다.
     @Test
-    void 복원_전_백업으로_다시_복원하면_복원하기_직전_상태로_돌아온다() {
+    @DisplayName("복원 전 백업으로 다시 복원하면 복원하기 직전 상태로 돌아온다")
+    void restoringPreRestoreBackupReturnsToPriorState() {
         // given: 최신 버전 백업 뒤 "복원 직전 데이터" 추가
         flyway.migrate();
         BackupFile backup = backups.backup(Kind.MANUAL);
@@ -186,7 +186,8 @@ class RestoreIntegrationTest {
     // 복원은 지금 DB 를 지우는 일이라, 시작하기 전에 확인할 수 있는 문제는 모두 확인하고 DB 를 건드리지 않아야 한다.
     // 이 앱이 모르는 더 새 버전의 표 구조는 되돌릴 방법이 없어 거부한다.
     @Test
-    void 체크섬이_다르거나_더_새_버전이거나_깨진_파일이면_거부하고_DB는_그대로다() throws Exception {
+    @DisplayName("체크섬이 다르거나 더 새 버전이거나 깨진 파일이면 거부하고 DB는 그대로다")
+    void rejectsBadChecksumNewerVersionOrCorruptFileAndKeepsDb() throws Exception {
         // given: 최신 버전 백업 뒤 "나중 데이터" 추가
         flyway.migrate();
         BackupFile backup = backups.backup(Kind.MANUAL);
@@ -221,7 +222,8 @@ class RestoreIntegrationTest {
 
     // 다른 서버에서 가져온 파일은 정보 파일(.json)이 없다. 그래도 "더 새 버전" 검사를 할 수 있어야 한다.
     @Test
-    void 정보_파일이_없는_백업은_백업_안의_기록으로_버전을_확인한다() throws Exception {
+    @DisplayName("정보 파일이 없는 백업은 백업 안의 기록으로 버전을 확인한다")
+    void checksVersionFromHistoryInsideBackupWithoutInfoFile() throws Exception {
         // given: V8 백업을 정보 파일 없이 import 폴더에 복사, DB 는 최신으로 올림
         BackupFile backup = backups.backup(Kind.MANUAL);
         flyway.migrate();
@@ -240,7 +242,8 @@ class RestoreIntegrationTest {
 
     // 표를 비운 뒤 넣다가 실패하면 DB 가 빈 채로 남을 수 있다. 한 트랜잭션으로 되돌려지는지 실제 psql 로 확인한다.
     @Test
-    void 복원_중간에_실패하면_한_트랜잭션이라_DB는_그대로다() throws Exception {
+    @DisplayName("복원 중간에 실패하면 한 트랜잭션이라 DB는 그대로다")
+    void midRestoreFailureKeepsDbInSingleTransaction() throws Exception {
         flyway.migrate();
         // given: 백업 안에 "이 역할에게 권한 주기"가 들어가게 한 뒤 역할을 지운다 → 복원 끝부분(권한)에서 실패
         jdbc.execute("CREATE ROLE restore_probe");

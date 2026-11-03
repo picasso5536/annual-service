@@ -40,8 +40,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,7 +58,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("신청 미리보기는 잔액 행을 만들지 않는다")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LeaveRequestServicePreviewNoWriteTest {
 
     private static final long ANNUAL_ID = 1L;
@@ -131,51 +128,56 @@ class LeaveRequestServicePreviewNoWriteTest {
     // 기본 정책(입사일 기준 기간)
     @Nested
     @DisplayName("입사일 기준")
-    class 입사일_기준 {
+    class HireDateBasis {
 
         // 잔액 행이 없으면 남은 연차 0, 마이너스 불가라 막힌다. 미리보기와 실제 신청의 사유가 달라지면 안 된다.
         @Test
-        void 잔액_행이_없는_기간의_미리보기는_행을_만들지_않고_실제_신청과_같은_사유로_막는다() {
+        @DisplayName("잔액 행이 없는 기간의 미리보기는 행을 만들지 않고 실제 신청과 같은 사유로 막는다")
+        void previewWithoutBalanceRowCreatesNoRowAndRejectsLikeSubmit() {
             // given·when·then: 공통 시나리오(아래 미리보기와_실제_신청이_같은_사유로_막힌다)
-            미리보기와_실제_신청이_같은_사유로_막힌다();
+            assertPreviewAndSubmitRejectWithSameReason();
         }
 
         // 행 없이 계산한 미리보기 숫자가, 실제 신청이 만든 빈 행으로 계산한 숫자와 같아야 한다(L14 수정의 핵심).
         @Test
-        void 마이너스를_허용하면_미리보기_잔여가_실제_신청으로_만들어진_행의_잔여와_같다() {
+        @DisplayName("마이너스를 허용하면 미리보기 잔여가 실제 신청으로 만들어진 행의 잔여와 같다")
+        void previewRemainderMatchesSubmittedRowWhenNegativeAllowed() {
             // given·when·then: 공통 시나리오(아래 마이너스_허용이면_미리보기_숫자가_실제_행과_같다)
-            마이너스_허용이면_미리보기_숫자가_실제_행과_같다();
+            assertPreviewNumbersMatchSubmittedRowWhenNegativeAllowed();
         }
     }
 
     // 같은 시나리오를 회계연도(1월 1일 시작) 기간으로
     @Nested
     @DisplayName("회계연도 기준")
-    class 회계연도_기준 {
+    class FiscalYearBasis {
 
         // 정책을 회계연도 기준으로 바꾼다
         @BeforeEach
-        void 회계연도로() {
+        void useFiscalYear() {
             ReflectionTestUtils.setField(policy, "grantBasis", GrantBasis.FISCAL_YEAR);
         }
 
         // 입사일 기준과 같은 규칙: 미리보기는 행을 만들지 않고 실제 신청과 같은 사유로 막는다.
         @Test
-        void 잔액_행이_없는_기간의_미리보기는_행을_만들지_않고_실제_신청과_같은_사유로_막는다() {
+        @DisplayName("잔액 행이 없는 기간의 미리보기는 행을 만들지 않고 실제 신청과 같은 사유로 막는다")
+        void previewWithoutBalanceRowCreatesNoRowAndRejectsLikeSubmit() {
             // given·when·then: 공통 시나리오
-            미리보기와_실제_신청이_같은_사유로_막힌다();
+            assertPreviewAndSubmitRejectWithSameReason();
         }
 
         // 입사일 기준과 같은 규칙: 미리보기 잔여 = 실제 신청이 만든 행의 잔여
         @Test
-        void 마이너스를_허용하면_미리보기_잔여가_실제_신청으로_만들어진_행의_잔여와_같다() {
+        @DisplayName("마이너스를 허용하면 미리보기 잔여가 실제 신청으로 만들어진 행의 잔여와 같다")
+        void previewRemainderMatchesSubmittedRowWhenNegativeAllowed() {
             // given·when·then: 공통 시나리오
-            마이너스_허용이면_미리보기_숫자가_실제_행과_같다();
+            assertPreviewNumbersMatchSubmittedRowWhenNegativeAllowed();
         }
 
         // L14 점검 때 재현한 문제: 아무 연도로 미리보기를 불러 그 연도의 빈 잔액 행을 만들 수 있었다.
         @Test
-        void 아주_옛날_날짜로_조회해도_그_연도의_잔액_행이_생기지_않는다() {
+        @DisplayName("아주 옛날 날짜로 조회해도 그 연도의 잔액 행이 생기지 않는다")
+        void veryOldDateQueryCreatesNoBalanceRow() {
             // when: 시작일만 1900-01-02 로 준 미리보기(종료일 없이 종류 조건만 보는 조회)
             // 점검 때 재현한 요청: GET /eligibility?leaveTypeId=1&startDate=1900-01-02
             LeaveRequestDtos.Eligibility e = service.eligibility(10L, ANNUAL_ID, LocalDate.of(1900, 1, 2));
@@ -189,7 +191,8 @@ class LeaveRequestServicePreviewNoWriteTest {
 
     // 여러 날짜 미리보기(/eligibility/batch)도 같은 조회 전용 경로를 써야 한다. 앞 묶음 차감은 뒤 묶음 잔여에 반영된다.
     @Test
-    void 여러_묶음_미리보기도_잔액_행을_만들지_않는다() {
+    @DisplayName("여러 묶음 미리보기도 잔액 행을 만들지 않는다")
+    void batchPreviewCreatesNoBalanceRow() {
         // given: 마이너스 연차 허용, 남은 연차 0
         ReflectionTestUtils.setField(policy, "allowNegative", true);
 
@@ -209,7 +212,7 @@ class LeaveRequestServicePreviewNoWriteTest {
     // --- 공통 시나리오 ---
 
     // 남은 연차 0일·마이너스 불가에서 하루 연차: 미리보기가 막고 행을 만들지 않으며, 실제 신청도 같은 문구로 막힌다.
-    private void 미리보기와_실제_신청이_같은_사유로_막힌다() {
+    private void assertPreviewAndSubmitRejectWithSameReason() {
         // when: 신청일 하루 연차 미리보기
         LeaveRequestDtos.Eligibility preview = service.eligibility(10L, ANNUAL_ID, 신청일, 신청일, null, null);
 
@@ -224,7 +227,7 @@ class LeaveRequestServicePreviewNoWriteTest {
     }
 
     // 마이너스 허용에서 하루 연차: 미리보기 숫자(잔여 0 → −1)와 실제 신청이 만든 행의 숫자가 같다.
-    private void 마이너스_허용이면_미리보기_숫자가_실제_행과_같다() {
+    private void assertPreviewNumbersMatchSubmittedRowWhenNegativeAllowed() {
         // given: 마이너스 연차 허용
         ReflectionTestUtils.setField(policy, "allowNegative", true);
 

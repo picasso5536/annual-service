@@ -20,8 +20,6 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -38,7 +36,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("부서장 지정")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class DepartmentLeadSyncTest {
 
     @Mock private AuditService auditService;
@@ -54,16 +51,17 @@ class DepartmentLeadSyncTest {
     @BeforeEach
     void setUp() {
         sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository);
-        연구소 = 부서(10L, "연구소", null);
-        개발팀 = 부서(11L, "개발팀", 연구소);
-        qa = 부서(12L, "QA", 연구소);
+        연구소 = department(10L, "연구소", null);
+        개발팀 = department(11L, "개발팀", 연구소);
+        qa = department(12L, "QA", 연구소);
     }
 
     // 연구소장처럼 상위 부서 사람이 아래 팀 둘을 맡는 경우(2026-10-23 회사 요구). 맡은 팀 모두의 부서장이고 모두에 소속된다.
     @Test
-    void 한_사람이_여러_부서의_팀장을_맡고_맡은_부서_모두에_소속된다() {
+    @DisplayName("한 사람이 여러 부서의 팀장을 맡고 맡은 부서 모두에 소속된다")
+    void onePersonLeadsSeveralDepartmentsAndBelongsToAll() {
         // given: 연구소 소속 사원
-        Employee 연구소장 = 직원(1L, 연구소, Role.EMPLOYEE);
+        Employee 연구소장 = employee(1L, 연구소, Role.EMPLOYEE);
 
         // when: 연구소·개발팀·QA 를 맡긴다
         sync.assign(연구소장, List.of(연구소, 개발팀, qa), false);
@@ -79,9 +77,10 @@ class DepartmentLeadSyncTest {
 
     // 맡은 부서 목록에서 뺀 부서만 비워야 한다. 나머지까지 비우면 그 팀 결재자가 사라진다.
     @Test
-    void 맡은_부서에서_뺀_부서만_팀장_자리를_비운다() {
+    @DisplayName("맡은 부서에서 뺀 부서만 팀장 자리를 비운다")
+    void vacatesOnlyRemovedDepartments() {
         // given: 개발팀·QA 팀장
-        Employee 팀장 = 직원(1L, 개발팀, Role.EMPLOYEE);
+        Employee 팀장 = employee(1L, 개발팀, Role.EMPLOYEE);
         sync.assign(팀장, List.of(개발팀, qa), false);
 
         // when: 개발팀만 맡게 바꾼다
@@ -95,9 +94,10 @@ class DepartmentLeadSyncTest {
 
     // 사원으로 내리면 맡던 부서가 모두 비고, 줄이 없으니 사원이다(EMPLOYEE 줄은 만들지 않는다).
     @Test
-    void 빈_목록이면_팀장이_아니고_소속은_대표_소속_하나만_남는다() {
+    @DisplayName("빈 목록이면 팀장이 아니고 소속은 대표 소속 하나만 남는다")
+    void emptyListMeansNotLeadAndOnlyPrimaryMembership() {
         // given: 개발팀·QA 팀장
-        Employee 팀장 = 직원(1L, 개발팀, Role.EMPLOYEE);
+        Employee 팀장 = employee(1L, 개발팀, Role.EMPLOYEE);
         sync.assign(팀장, List.of(개발팀, qa), false);
 
         // when: 맡은 부서를 비운다
@@ -112,11 +112,12 @@ class DepartmentLeadSyncTest {
 
     // 2026-10-22 테스트 B2: 같은 부서에 팀장이 둘이면 먼저 등록된 사람만 결재자가 됐다. 하나라도 걸리면 아무것도 바꾸지 않는다.
     @Test
-    void 다른_팀장이_있는_부서가_하나라도_있으면_막고_아무것도_바꾸지_않는다() {
+    @DisplayName("다른 팀장이 있는 부서가 하나라도 있으면 막고 아무것도 바꾸지 않는다")
+    void blocksWithoutChangesIfAnyDepartmentHasOtherLead() {
         // given: QA 팀장 김큐에이, 개발팀만 맡은 이개발
-        Employee 김큐에이 = 직원(2L, qa, Role.EMPLOYEE);
+        Employee 김큐에이 = employee(2L, qa, Role.EMPLOYEE);
         sync.assign(김큐에이, List.of(qa), false);
-        Employee 이개발 = 직원(3L, 개발팀, Role.EMPLOYEE);
+        Employee 이개발 = employee(3L, 개발팀, Role.EMPLOYEE);
         sync.assign(이개발, List.of(개발팀), false);
 
         // when & then: 이개발에게 개발팀·QA 를 맡기면 409, 개발팀은 그대로 이개발, QA 는 그대로 김큐에이
@@ -131,9 +132,10 @@ class DepartmentLeadSyncTest {
 
     // 퇴사한 팀장이 부서장으로 남으면 팀원 신청이 결재할 수 없는 사람에게 쌓인다. 새 팀장은 사용자 관리에서 정한다.
     @Test
-    void 퇴사하면_맡던_부서를_모두_비우고_인사관리자_줄은_남긴다() {
+    @DisplayName("퇴사하면 맡던 부서를 모두 비우고 인사관리자 줄은 남긴다")
+    void resignationVacatesLedDepartmentsButKeepsHrRow() {
         // given: 인사관리자이면서 개발팀·QA 팀장
-        Employee 팀장 = 직원(1L, 개발팀, Role.HR_ADMIN);
+        Employee 팀장 = employee(1L, 개발팀, Role.HR_ADMIN);
         sync.assign(팀장, List.of(개발팀, qa), false);
 
         // when: 퇴사로 팀장 자리를 비운다
@@ -147,9 +149,10 @@ class DepartmentLeadSyncTest {
 
     // 인사관리자는 팀장 기능을 포함하지만, 이제는 팀장 줄이 따로 있어야 부서장이다(예전 자동 지정 없음).
     @Test
-    void 인사관리자라도_팀장_줄이_없으면_부서장이_아니다() {
+    @DisplayName("인사관리자라도 팀장 줄이 없으면 부서장이 아니다")
+    void hrWithoutLeadRowIsNotDepartmentLead() {
         // given: 개발팀 소속 인사관리자
-        Employee 인사 = 직원(1L, 개발팀, Role.HR_ADMIN);
+        Employee 인사 = employee(1L, 개발팀, Role.HR_ADMIN);
 
         // when: 맡은 부서 없이 저장
         sync.assign(인사, List.of(), false);
@@ -165,11 +168,12 @@ class DepartmentLeadSyncTest {
     // 교체 전에는 기존 팀장을 먼저 빼고 새 팀장을 넣는 두 번의 수정이 필요했다. 확인받은 요청이면 한 번에 바꾼다.
     // 기존 팀장이 그 부서만 맡았다면 팀장 권한이 빠지고 소속은 그 부서에 남는다.
     @Test
-    void 교체를_확인받으면_기존_팀장은_사원이_되고_소속은_그대로_남는다() {
+    @DisplayName("교체를 확인받으면 기존 팀장은 사원이 되고 소속은 그대로 남는다")
+    void confirmedReplacementMakesOldLeadEmployeeKeepingMembership() {
         // given: QA 팀장 김큐에이(QA 하나만 맡음), QA 소속 사원 박새팀장
-        Employee 김큐에이 = 직원(2L, qa, Role.EMPLOYEE);
+        Employee 김큐에이 = employee(2L, qa, Role.EMPLOYEE);
         sync.assign(김큐에이, List.of(qa), false);
-        Employee 박새팀장 = 직원(3L, qa, Role.EMPLOYEE);
+        Employee 박새팀장 = employee(3L, qa, Role.EMPLOYEE);
 
         // when: 박새팀장에게 QA 를 교체로 맡긴다
         sync.assign(박새팀장, List.of(qa), true);
@@ -185,12 +189,13 @@ class DepartmentLeadSyncTest {
     // 여러 팀을 맡은 팀장은 교체된 부서만 빠진다. 대표 소속이 그 부서였으면 남은 맡은 부서로 옮겨야 "팀장 소속 = 맡은 팀"이 유지된다.
     // 2026-10-26 사용자 결정: 팀장이 바뀌면 그 부서 팀원에게 앱 알림만 보낸다(메일 없음). 새·기존 팀장도 받는다.
     @Test
-    void 교체하면_그_부서_팀원과_새_기존_팀장에게_앱_알림을_보낸다() {
+    @DisplayName("교체하면 그 부서 팀원과 새 기존 팀장에게 앱 알림을 보낸다")
+    void replacementNotifiesMembersAndNewAndOldLeads() {
         // given: QA 팀장 김큐에이, QA 팀원 한팀원, 새 팀장 박새팀장
-        Employee 김큐에이 = 직원(2L, qa, Role.EMPLOYEE);
+        Employee 김큐에이 = employee(2L, qa, Role.EMPLOYEE);
         sync.assign(김큐에이, List.of(qa), false);
-        Employee 한팀원 = 직원(6L, qa, Role.EMPLOYEE);
-        Employee 박새팀장 = 직원(3L, 연구소, Role.EMPLOYEE);
+        Employee 한팀원 = employee(6L, qa, Role.EMPLOYEE);
+        Employee 박새팀장 = employee(3L, 연구소, Role.EMPLOYEE);
         when(employeeRepository.findIdsByDepartmentIdIn(List.of(12L))).thenReturn(List.of(2L, 6L));
         when(employeeRepository.findAllById(List.of(2L, 6L))).thenReturn(List.of(김큐에이, 한팀원));
 
@@ -206,9 +211,10 @@ class DepartmentLeadSyncTest {
 
     // 예전에는 퇴사·맡을 부서 빼기가 "사용자 퇴사 처리"·"사용자 정보 수정"으로만 남아 누가 어느 부서 팀장이었는지 몰랐다.
     @Test
-    void 팀장_자리가_생기거나_비면_이벤트_로그에_부서와_이름을_남긴다() {
+    @DisplayName("팀장 자리가 생기거나 비면 이벤트 로그에 부서와 이름을 남긴다")
+    void auditsDepartmentAndNameWhenLeadSetOrVacated() {
         // given: 개발팀·QA 를 맡은 직원7
-        Employee 팀장 = 직원(7L, 개발팀, Role.EMPLOYEE);
+        Employee 팀장 = employee(7L, 개발팀, Role.EMPLOYEE);
         sync.assign(팀장, List.of(개발팀, qa), false);
 
         // when: QA 를 빼고, 그 뒤 퇴사
@@ -223,11 +229,12 @@ class DepartmentLeadSyncTest {
     }
 
     @Test
-    void 여러_부서를_맡은_팀장은_교체된_부서만_빠지고_대표_소속은_남은_부서로_옮긴다() {
+    @DisplayName("여러 부서를 맡은 팀장은 교체된 부서만 빠지고 대표 소속은 남은 부서로 옮긴다")
+    void multiLeadLosesOnlyReplacedDepartmentAndPrimaryMoves() {
         // given: 개발팀이 대표 소속인 이개발이 개발팀·QA 팀장, 연구소 소속 최신임
-        Employee 이개발 = 직원(4L, 개발팀, Role.EMPLOYEE);
+        Employee 이개발 = employee(4L, 개발팀, Role.EMPLOYEE);
         sync.assign(이개발, List.of(개발팀, qa), false);
-        Employee 최신임 = 직원(5L, 연구소, Role.EMPLOYEE);
+        Employee 최신임 = employee(5L, 연구소, Role.EMPLOYEE);
 
         // when: 최신임에게 개발팀을 교체로 맡긴다
         sync.assign(최신임, List.of(개발팀), true);
@@ -241,12 +248,13 @@ class DepartmentLeadSyncTest {
 
     // 교체도 팀장이 바뀌는 것이다. 예전 팀장이 켠 자동 승인이 새 팀장 모르게 이어지면 안 된다.
     @Test
-    void 교체하면_그_부서의_자동_승인이_꺼진다() {
+    @DisplayName("교체하면 그 부서의 자동 승인이 꺼진다")
+    void replacementTurnsOffAutoApproval() {
         // given: 개발팀 팀장 이개발이 자동 승인을 켜 둠
-        Employee 이개발 = 직원(4L, 개발팀, Role.EMPLOYEE);
+        Employee 이개발 = employee(4L, 개발팀, Role.EMPLOYEE);
         sync.assign(이개발, List.of(개발팀), false);
         개발팀.changeAutoApproval(true, true);
-        Employee 최신임 = 직원(5L, 개발팀, Role.EMPLOYEE);
+        Employee 최신임 = employee(5L, 개발팀, Role.EMPLOYEE);
 
         // when: 최신임에게 교체로 맡긴다
         sync.assign(최신임, List.of(개발팀), true);
@@ -261,9 +269,10 @@ class DepartmentLeadSyncTest {
     // 자동 승인은 그 팀장이 켠 것이다. 새 팀장이 모르는 채로 팀원 휴가가 자동 승인되면 안 되고, 팀원 신청이 왜 다시
     // 결재 대기로 가는지 이벤트 로그로 찾을 수 있어야 한다.
     @Test
-    void 팀장이_자리를_내려놓으면_자동_승인이_꺼지고_이벤트_로그에_남는다() {
+    @DisplayName("팀장이 자리를 내려놓으면 자동 승인이 꺼지고 이벤트 로그에 남는다")
+    void leadStepDownTurnsOffAutoApprovalAndAudits() {
         // given: 개발팀 팀장이 신청·취소 자동 승인을 켜 둠
-        Employee 팀장 = 직원(7L, 개발팀, Role.EMPLOYEE);
+        Employee 팀장 = employee(7L, 개발팀, Role.EMPLOYEE);
         sync.assign(팀장, List.of(개발팀), false);
         개발팀.changeAutoApproval(true, true);
 
@@ -279,10 +288,11 @@ class DepartmentLeadSyncTest {
 
     // 예전 값이 DB 에 남아 있어도 새 팀장은 자기가 켜기 전까지 자동 승인되지 않아야 한다.
     @Test
-    void 비어_있던_부서에_새_팀장이_오면_꺼진_상태로_시작한다() {
+    @DisplayName("비어 있던 부서에 새 팀장이 오면 꺼진 상태로 시작한다")
+    void newLeadOnVacantDepartmentStartsWithAutoApprovalOff() {
         // given: 부서장이 빈 개발팀에 스위치가 켜진 값이 남아 있음
         개발팀.changeAutoApproval(true, true);
-        Employee 강현우 = 직원(9L, 개발팀, Role.EMPLOYEE);
+        Employee 강현우 = employee(9L, 개발팀, Role.EMPLOYEE);
 
         // when: 강현우에게 개발팀을 맡긴다
         sync.assign(강현우, List.of(개발팀), false);
@@ -294,9 +304,10 @@ class DepartmentLeadSyncTest {
 
     // 팀장 이름·전화만 고쳐도 스위치가 꺼지면 팀장이 매번 다시 켜야 한다. "바뀌었을 때만" 꺼야 한다.
     @Test
-    void 같은_부서를_그대로_맡으면_다시_저장해도_자동_승인이_유지되고_이벤트_로그도_없다() {
+    @DisplayName("같은 부서를 그대로 맡으면 다시 저장해도 자동 승인이 유지되고 이벤트 로그도 없다")
+    void resavingSameDepartmentsKeepsAutoApprovalWithoutAudit() {
         // given: 개발팀 팀장이 두 스위치를 켜 둠
-        Employee 팀장 = 직원(7L, 개발팀, Role.EMPLOYEE);
+        Employee 팀장 = employee(7L, 개발팀, Role.EMPLOYEE);
         sync.assign(팀장, List.of(개발팀), false);
         개발팀.changeAutoApproval(true, true);
         org.mockito.Mockito.clearInvocations(auditService); // 처음 지정할 때의 "팀장 지정" 기록은 빼고 본다
@@ -312,14 +323,14 @@ class DepartmentLeadSyncTest {
     }
 
     /** id 를 붙인 부서. */
-    private static Department 부서(Long id, String name, Department parent) {
+    private static Department department(Long id, String name, Department parent) {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
     }
 
     /** 재직 직원. 인사관리자면 소속 부서에 인사관리자 줄(테스트용, 실제로는 최상위 부서), 사원이면 줄 없음. */
-    private static Employee 직원(Long id, Department department, Role role) {
+    private static Employee employee(Long id, Department department, Role role) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name("직원" + id).passwordHash("h")
                 .hireDate(LocalDate.of(2024, 1, 1)).department(department).role(role).build();
         ReflectionTestUtils.setField(e, "id", id);

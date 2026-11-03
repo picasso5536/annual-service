@@ -16,8 +16,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
@@ -34,7 +32,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 근거: docs/developer/developer-guide.md 12장(화면 알림), CLAUDE.md(컨트롤러는 SecurityUtils.currentEmployeeId 사용).
  */
 @DisplayName("알림 API")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class NotificationControllerAccessTest {
     @Configuration(proxyBeanMethods = false)
     @EnableMethodSecurity
@@ -67,7 +64,8 @@ class NotificationControllerAccessTest {
 
     // 종 아이콘은 기본 개수로 부르고, 화면에 따라 개수를 줄일 수 있다. 어느 쪽이든 로그인한 본인(7) 것만 조회해야 한다
     @Test
-    void 알림_목록은_본인_것을_기본_20건_조회하고_건수를_바꿀_수_있다() throws Exception {
+    @DisplayName("알림 목록은 본인 것을 기본 20건 조회하고 건수를 바꿀 수 있다")
+    void listsOwnNotificationsDefault20WithAdjustableSize() throws Exception {
         // when & then: 개수 없이, 그리고 limit=5 로 목록을 요청하면 둘 다 200
         mvc.perform(get("/api/notifications")).andExpect(status().isOk());
         mvc.perform(get("/api/notifications").param("limit", "5")).andExpect(status().isOk());
@@ -78,7 +76,8 @@ class NotificationControllerAccessTest {
 
     // 화면의 종 아이콘 숫자는 응답의 data.count 를 읽는다. 키 이름이 바뀌면 숫자가 사라진다
     @Test
-    void 읽지_않은_알림_수를_count로_돌려준다() throws Exception {
+    @DisplayName("읽지 않은 알림 수를 count로 돌려준다")
+    void returnsUnreadCountAsCount() throws Exception {
         // given: 본인의 읽지 않은 알림이 3건
         when(service.unreadCount(7L)).thenReturn(3L);
         // when & then: 200 이고 data.count 가 3
@@ -89,7 +88,8 @@ class NotificationControllerAccessTest {
 
     // 모두 읽음이 다른 사람 알림까지 바꾸면 그 사람이 알림을 놓친다
     @Test
-    void 모두_읽음은_본인_알림에만_적용한다() throws Exception {
+    @DisplayName("모두 읽음은 본인 알림에만 적용한다")
+    void markAllReadAppliesOnlyToOwnNotifications() throws Exception {
         // when & then: 모두 읽음 요청은 200
         mvc.perform(post("/api/notifications/read-all")).andExpect(status().isOk());
         // then: 본인 ID 로만 읽음 처리했다

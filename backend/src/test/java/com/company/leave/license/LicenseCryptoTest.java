@@ -8,8 +8,6 @@ import java.security.KeyPairGenerator;
 import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -18,7 +16,6 @@ import org.junit.jupiter.api.Test;
  * 서명하면 통과하지 못해야 한다. 근거: docs/operations/LICENSING.md.
  */
 @DisplayName("라이선스 서명 유틸")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class LicenseCryptoTest {
 
     private KeyPair keys;
@@ -31,7 +28,8 @@ class LicenseCryptoTest {
 
     // 정상 경로: 서명과 검증이 짝을 이루지 않으면 진짜 라이선스도 거부된다. 한글 내용(UTF-8)도 확인한다.
     @Test
-    void 비공개_키로_서명한_내용은_짝인_공개_키로_검증된다() {
+    @DisplayName("비공개 키로 서명한 내용은 짝인 공개 키로 검증된다")
+    void privateKeySignatureVerifiesWithMatchingPublicKey() {
         // given: 한글이 든 라이선스 내용
         byte[] data = LicenseCrypto.utf8("{\"licensee\":\"테스트 회사\"}");
 
@@ -44,7 +42,8 @@ class LicenseCryptoTest {
 
     // 정원(maxUsers) 숫자만 바꿔 쓰는 위조를 막는다.
     @Test
-    void 내용을_한_글자라도_바꾸면_검증에_실패한다() {
+    @DisplayName("내용을 한 글자라도 바꾸면 검증에 실패한다")
+    void verificationFailsIfContentChangesByOneChar() {
         // given: 정원 10명 내용에 서명한다
         byte[] sig = LicenseCrypto.sign(keys.getPrivate(), LicenseCrypto.utf8("{\"maxUsers\":10}"));
 
@@ -54,7 +53,8 @@ class LicenseCryptoTest {
 
     // 누군가 자기 키 쌍으로 라이선스를 만들어도 내장 공개 키로는 통과하지 못해야 한다.
     @Test
-    void 다른_키로_서명한_내용은_검증에_실패한다() throws Exception {
+    @DisplayName("다른 키로 서명한 내용은 검증에 실패한다")
+    void verificationFailsForSignatureFromOtherKey() throws Exception {
         // given: 다른 키 쌍과 내용
         KeyPair other = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         byte[] data = LicenseCrypto.utf8("payload");
@@ -68,7 +68,8 @@ class LicenseCryptoTest {
 
     // 깨진 서명에서 예외가 나면 기동이나 모든 API 가 500 이 된다. "유효하지 않음"으로만 끝나야 한다.
     @Test
-    void 서명_형식이_깨져_있으면_예외_없이_실패로_본다() {
+    @DisplayName("서명 형식이 깨져 있으면 예외 없이 실패로 본다")
+    void malformedSignatureFailsWithoutException() {
         // when & then: 3바이트짜리 엉터리 서명은 예외 없이 false
         assertThat(LicenseCrypto.verify(keys.getPublic(), LicenseCrypto.utf8("payload"), new byte[] {1, 2, 3}))
                 .isFalse();
@@ -76,7 +77,8 @@ class LicenseCryptoTest {
 
     // 공개 키는 앱에, 비공개 키는 발급 도구에 Base64 문자열로 둔다. 문자열로 내보냈다 읽어도 그대로 쓸 수 있어야 한다.
     @Test
-    void Base64로_내보낸_키를_다시_읽어_서명과_검증에_쓸_수_있다() {
+    @DisplayName("Base64로 내보낸 키를 다시 읽어 서명과 검증에 쓸 수 있다")
+    void base64ExportedKeysCanBeReadBackForSignAndVerify() {
         // given: 두 키를 Base64 문자열로 내보낸다
         String pub = Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());
         String priv = Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded());
@@ -91,7 +93,8 @@ class LicenseCryptoTest {
 
     // 키 설정이 잘못됐을 때 원인을 알 수 있는 문구로 실패해야 운영자가 고칠 수 있다.
     @Test
-    void 잘못된_키_문자열은_읽을_수_없다는_예외를_던진다() {
+    @DisplayName("잘못된 키 문자열은 읽을 수 없다는 예외를 던진다")
+    void invalidKeyStringThrowsUnreadableException() {
         // when & then: 키가 아닌 Base64("not-a-key")는 공개 키·비공개 키 모두 "로드 실패" 예외
         assertThatThrownBy(() -> LicenseCrypto.publicKeyFromBase64("bm90LWEta2V5"))
                 .isInstanceOf(IllegalStateException.class).hasMessageStartingWith("공개키 로드 실패");
@@ -101,7 +104,8 @@ class LicenseCryptoTest {
 
     // 라이선스 키는 설정 파일·환경 변수에 한 줄로 넣으므로 =, +, / 가 없어야 한다. 0xfb·0xff 는 일반 Base64 라면 + / 가 나오는 값이다.
     @Test
-    void Base64URL은_패딩_없이_만들고_되돌리면_원래_값이_된다() {
+    @DisplayName("Base64URL은 패딩 없이 만들고 되돌리면 원래 값이 된다")
+    void base64UrlEncodesWithoutPaddingAndRoundTrips() {
         // given: 일반 Base64 에서 + 와 / 가 나오는 바이트
         byte[] data = {(byte) 0xfb, (byte) 0xff, 0x01};
 

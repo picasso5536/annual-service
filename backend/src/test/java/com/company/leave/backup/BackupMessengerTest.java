@@ -22,8 +22,6 @@ import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.DisplayNameGeneration;
-import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -44,7 +42,6 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("백업·복원 안내 받는 사람")
-@DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 class BackupMessengerTest {
 
     private static final LocalDateTime BACKUP_AT = LocalDateTime.of(2026, 10, 1, 4, 0, 12);
@@ -55,10 +52,10 @@ class BackupMessengerTest {
 
     private BackupMessenger messenger;
 
-    private final Employee 시스템관리자 = 직원(1L, "admin", Role.SYSTEM_ADMIN);
-    private final Employee 인사관리자 = 직원(2L, "hr@company.com", Role.HR_ADMIN);
-    private final Employee 직원1 = 직원(11L, "e1@company.com", Role.EMPLOYEE);
-    private final Employee 직원2 = 직원(12L, null, Role.EMPLOYEE); // 이메일 없음: 알림만
+    private final Employee 시스템관리자 = employee(1L, "admin", Role.SYSTEM_ADMIN);
+    private final Employee 인사관리자 = employee(2L, "hr@company.com", Role.HR_ADMIN);
+    private final Employee 직원1 = employee(11L, "e1@company.com", Role.EMPLOYEE);
+    private final Employee 직원2 = employee(12L, null, Role.EMPLOYEE); // 이메일 없음: 알림만
 
     /** 메일 링크 주소와 현재 시각(2026-10-13 15:30 서울)을 고정한 안내 객체를 만든다. */
     @BeforeEach
@@ -70,7 +67,8 @@ class BackupMessengerTest {
 
     // 복원하면 백업 시점 뒤의 신청·결재가 사라지므로 모든 직원이 알아야 한다. 완료 보고는 인사관리자에게만 간다.
     @Test
-    void 복원_완료_안내는_인사관리자에게만_가고_전_직원에게는_휴가를_다시_확인하라는_안내가_간다() {
+    @DisplayName("복원 완료 안내는 인사관리자에게만 가고 전 직원에게는 휴가를 다시 확인하라는 안내가 간다")
+    void restoreNoticeGoesToHrAndRecheckNoticeToAllEmployees() {
         // given: 재직 중 인사관리자 1명, 재직자 4명(시스템 관리자, 인사관리자, 이메일 있는 직원, 이메일 없는 직원)
         when(employees.findIdsByAnyRoleAndStatus(List.of(Role.HR_ADMIN), EmployeeStatus.ACTIVE)).thenReturn(List.of(2L));
         when(employees.findAllById(List.of(2L))).thenReturn(List.of(인사관리자));
@@ -90,7 +88,7 @@ class BackupMessengerTest {
 
         // then: 메일은 두 통. 완료 메일은 인사관리자에게, 복원 안내는 이메일이 있는 재직자에게
         // ("admin" 은 "@"가 없고 직원2 는 이메일이 없어 빠진다)
-        List<AnnouncementMail> mails = 보낸_메일(2);
+        List<AnnouncementMail> mails = sentMails(2);
         assertThat(mails.get(0).bcc()).containsExactly("hr@company.com");
         assertThat(mails.get(0).subject()).isEqualTo("[연차관리] 데이터 복원 완료 (2026-10-01 04:00 시점)");
         assertThat(mails.get(0).text()).contains("수신자: 인사관리자").contains("처리자: 시스템관리자")
@@ -106,7 +104,8 @@ class BackupMessengerTest {
 
     // 자동 백업 실패는 복원 안내와 받는 사람이 다르다. 복원 안내를 바꾸면서 이쪽이 바뀌지 않았는지 지킨다.
     @Test
-    void 자동_백업_실패는_지금처럼_시스템_관리자와_인사관리자에게_간다() {
+    @DisplayName("자동 백업 실패는 지금처럼 시스템 관리자와 인사관리자에게 간다")
+    void autoBackupFailureGoesToSystemAdminAndHr() {
         // given: 재직 중 시스템 관리자와 인사관리자
         when(employees.findIdsByAnyRoleAndStatus(List.of(Role.SYSTEM_ADMIN, Role.HR_ADMIN), EmployeeStatus.ACTIVE))
                 .thenReturn(List.of(1L, 2L));
@@ -118,18 +117,18 @@ class BackupMessengerTest {
         // then: 두 사람 모두 정책 화면으로 가는 알림, 메일 한 통
         verify(notifications).notify(eq(1L), eq("BACKUP_FAILED"), anyString(), anyString(), eq("/admin/policy"));
         verify(notifications).notify(eq(2L), eq("BACKUP_FAILED"), anyString(), anyString(), eq("/admin/policy"));
-        assertThat(보낸_메일(1).get(0).text()).contains("수신자: 시스템 관리자·인사관리자");
+        assertThat(sentMails(1).get(0).text()).contains("수신자: 시스템 관리자·인사관리자");
     }
 
     /** 발행된 메일 이벤트가 정확히 count 통인지 보고, 보낸 순서대로 돌려준다. */
-    private List<AnnouncementMail> 보낸_메일(int count) {
+    private List<AnnouncementMail> sentMails(int count) {
         ArgumentCaptor<AnnouncementMail> captor = ArgumentCaptor.forClass(AnnouncementMail.class);
         verify(publisher, times(count)).publishEvent(captor.capture());
         return captor.getAllValues();
     }
 
     /** 번호·이메일·역할만 정한 직원을 만든다. 이름은 "직원{번호}". */
-    private static Employee 직원(Long id, String email, Role role) {
+    private static Employee employee(Long id, String email, Role role) {
         Employee employee = Employee.builder()
                 .email(email).passwordHash("h").name("직원" + id).role(role)
                 .build();
