@@ -75,9 +75,9 @@ class ProtectedExportServiceTest {
     private List<String> notes;
     private int builds;
 
-    private Employee 홍길동;
+    private Employee hongGildong;
     private Employee admin;
-    private Employee 김재직;
+    private Employee kimActive;
 
     // 메일은 가짜 발송기로 받아 두고, 시각은 2026-10-30 14:05(서울)로 고정한다
     @BeforeEach
@@ -93,9 +93,9 @@ class ProtectedExportServiceTest {
         notes = new ArrayList<>();
         builds = 0;
 
-        홍길동 = employee(7L, "hong.gildong@company.com", "홍길동", EmployeeStatus.ACTIVE, false);
+        hongGildong = employee(7L, "hong.gildong@company.com", "홍길동", EmployeeStatus.ACTIVE, false);
         admin = employee(1L, "admin", "관리자", EmployeeStatus.ACTIVE, true);
-        김재직 = employee(8L, "kim@company.com", "김재직", EmployeeStatus.ACTIVE, false);
+        kimActive = employee(8L, "kim@company.com", "김재직", EmployeeStatus.ACTIVE, false);
     }
 
     // 핵심 규칙: 비밀번호 없이는 못 열고, 메일로 받은 비밀번호로는 원래 엑셀이 열린다. 틀린 비밀번호는 실패한다.
@@ -104,7 +104,7 @@ class ProtectedExportServiceTest {
     void fileOpensOnlyWithMailedPassword() throws Exception {
         // given: 메일 주소가 있는 홍길동
         // when: 사유를 적고 내려받는다
-        ProtectedFile file = download(홍길동, "연말 연차 점검", null);
+        ProtectedFile file = download(hongGildong, "연말 연차 점검", null);
 
         // then: 홍길동 본인에게 메일 한 통, 본문의 비밀번호로 풀면 원래 엑셀이 열린다
         MimeMessage sent = sentMail();
@@ -127,8 +127,8 @@ class ProtectedExportServiceTest {
     @DisplayName("비밀번호는 내려받을 때마다 새로 만들고 헷갈리는 글자가 없다")
     void generatesFreshPasswordEachDownloadWithoutAmbiguousChars() throws Exception {
         // given: 같은 사람이 두 번 내려받는다
-        download(홍길동, "1차", null);
-        download(홍길동, "2차", null);
+        download(hongGildong, "1차", null);
+        download(hongGildong, "2차", null);
 
         // when: 두 메일의 비밀번호를 꺼낸다
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
@@ -151,7 +151,7 @@ class ProtectedExportServiceTest {
     @ValueSource(strings = {"", "   ", "\n\t "})
     void rejectsMissingOrBlankReason(String reason) {
         // when & then: INVALID_INPUT, 사유를 적으라는 안내
-        assertThatThrownBy(() -> download(홍길동, reason, null))
+        assertThatThrownBy(() -> download(hongGildong, reason, null))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                     assertThat(ex.getMessage()).isEqualTo("내려받는 사유를 적어 주세요.");
@@ -167,9 +167,9 @@ class ProtectedExportServiceTest {
     @DisplayName("사유는 200자까지 받는다")
     void acceptsReasonUpTo200Chars() {
         // when & then: 200자는 통과
-        download(홍길동, "가".repeat(200), null);
+        download(hongGildong, "가".repeat(200), null);
         // when & then: 201자는 막힌다
-        assertThatThrownBy(() -> download(홍길동, "가".repeat(201), null))
+        assertThatThrownBy(() -> download(hongGildong, "가".repeat(201), null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).isEqualTo("사유는 200자까지 적을 수 있습니다."));
         // then: 엑셀은 처음 한 번만 만들었다
@@ -229,13 +229,13 @@ class ProtectedExportServiceTest {
     @DisplayName("본인 메일이 있는 사람은 남을 받는 사람으로 고를 수 없다")
     void userWithOwnEmailCannotChooseAnotherRecipient() throws Exception {
         // when & then: 홍길동이 김재직을 고르면 막힌다
-        assertThatThrownBy(() -> download(홍길동, "점검", 8L))
+        assertThatThrownBy(() -> download(hongGildong, "점검", 8L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("본인의 메일로만"));
         verify(mailSender, never()).send(any(MimeMessage.class));
 
         // when: 자기 번호를 보내면 그대로 본인에게
-        download(홍길동, "점검", 7L);
+        download(hongGildong, "점검", 7L);
         // then: 홍길동에게 갔다
         assertThat(sentMail().getRecipients(Message.RecipientType.TO)[0].toString())
                 .isEqualTo("hong.gildong@company.com");
@@ -250,7 +250,7 @@ class ProtectedExportServiceTest {
         doThrow(new MailSendException("smtp down")).when(mailSender).send(captor.capture());
 
         // when & then: EXPORT_MAIL_FAILED, 파일은 돌려받지 못한다
-        assertThatThrownBy(() -> download(홍길동, "연말 점검", null))
+        assertThatThrownBy(() -> download(hongGildong, "연말 점검", null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.EXPORT_MAIL_FAILED));
 
@@ -272,7 +272,7 @@ class ProtectedExportServiceTest {
     @DisplayName("이벤트 로그 문구에는 사유와 받는 사람과 조건이 있고 비밀번호는 없다")
     void auditNoteHasReasonRecipientAndFiltersButNoPassword() throws Exception {
         // when: 줄바꿈이 섞인 사유로 내려받는다
-        download(홍길동, "  연말\n연차 점검  ", null);
+        download(hongGildong, "  연말\n연차 점검  ", null);
 
         // then: 사유(줄바꿈은 빈칸으로) → 받는 사람 → 조건 순서
         assertThat(notes).containsExactly("사유: 연말 연차 점검", "비밀번호 받는 사람 홍길동", CONDITIONS);

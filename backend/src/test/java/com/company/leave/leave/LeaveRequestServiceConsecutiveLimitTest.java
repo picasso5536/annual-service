@@ -75,15 +75,15 @@ class LeaveRequestServiceConsecutiveLimitTest {
     private static final LeavePeriodCalculator PERIODS =
             new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
                     com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK);
-    private static final LocalDate 월 =
+    private static final LocalDate MON =
             LocalDate.now(TestClock.CLOCK).plusWeeks(3).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
-    private static final LocalDate 화 = 월.plusDays(1);
-    private static final LocalDate 수 = 월.plusDays(2);
-    private static final LocalDate 목 = 월.plusDays(3);
-    private static final LocalDate 금 = 월.plusDays(4);
-    private static final LocalDate 다음_월 = 월.plusWeeks(1);
-    private static final LocalDate 다음_화 = 화.plusWeeks(1);
-    private static final LocalDate 다음_수 = 수.plusWeeks(1);
+    private static final LocalDate TUE = MON.plusDays(1);
+    private static final LocalDate WED = MON.plusDays(2);
+    private static final LocalDate THU = MON.plusDays(3);
+    private static final LocalDate FRI = MON.plusDays(4);
+    private static final LocalDate NEXT_MON = MON.plusWeeks(1);
+    private static final LocalDate NEXT_TUE = TUE.plusWeeks(1);
+    private static final LocalDate NEXT_WED = WED.plusWeeks(1);
 
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private LeaveTypeService leaveTypeService;
@@ -102,11 +102,11 @@ class LeaveRequestServiceConsecutiveLimitTest {
     private final Map<Integer, LeaveBalance> balances = new HashMap<>();
     private final Map<Long, LeaveRequest> requests = new LinkedHashMap<>();
     private final List<Holiday> holidays = new ArrayList<>();
-    private Employee 직원;
+    private Employee employee;
 
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
-    private final LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
-    private final LeaveType 경조사 = new LeaveType("SPECIAL", "경조사", new BigDecimal("1.0"), true, false, false, "#000", 3);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType morningHalf = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
+    private final LeaveType condolence = new LeaveType("SPECIAL", "경조사", new BigDecimal("1.0"), true, false, false, "#000", 3);
 
     // 입사 약 4년 6개월 된 10번 직원, 기본 정책에 최대 연속 5일, 이번 기간 15일 부여.
     // 저장된 신청은 Map 에 쌓여 겹침·연속 조회(findActiveOverlapping)와 결재 대기 합계에 잡힌다.
@@ -119,17 +119,17 @@ class LeaveRequestServiceConsecutiveLimitTest {
                         "noreply@company.com", "http://localhost:5173")),
                 org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
-        직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
-                .hireDate(월.plusMonths(6).minusYears(5)).role(Role.EMPLOYEE).build();
-        ReflectionTestUtils.setField(직원, "id", 10L);
-        ReflectionTestUtils.setField(연차, "id", ANNUAL_ID);
-        ReflectionTestUtils.setField(오전반차, "id", HALF_ID);
-        ReflectionTestUtils.setField(경조사, "id", SPECIAL_ID);
+        employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
+                .hireDate(MON.plusMonths(6).minusYears(5)).role(Role.EMPLOYEE).build();
+        ReflectionTestUtils.setField(employee, "id", 10L);
+        ReflectionTestUtils.setField(annual, "id", ANNUAL_ID);
+        ReflectionTestUtils.setField(morningHalf, "id", HALF_ID);
+        ReflectionTestUtils.setField(condolence, "id", SPECIAL_ID);
         ReflectionTestUtils.setField(policy, "maxConsecutiveDays", 5);
-        lenient().when(employeeService.getEntity(10L)).thenReturn(직원);
-        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(연차);
-        lenient().when(leaveTypeService.getEntity(HALF_ID)).thenReturn(오전반차);
-        lenient().when(leaveTypeService.getEntity(SPECIAL_ID)).thenReturn(경조사);
+        lenient().when(employeeService.getEntity(10L)).thenReturn(employee);
+        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(annual);
+        lenient().when(leaveTypeService.getEntity(HALF_ID)).thenReturn(morningHalf);
+        lenient().when(leaveTypeService.getEntity(SPECIAL_ID)).thenReturn(condolence);
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
         lenient().when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any())).thenAnswer(inv ->
                 holidays.stream().filter(h -> !h.getDate().isBefore(inv.getArgument(0))
@@ -163,20 +163,20 @@ class LeaveRequestServiceConsecutiveLimitTest {
             return r;
         });
 
-        int 기간 = PERIODS.yearOf(직원.getHireDate(), 월, policy);
-        balances.computeIfAbsent(기간, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
+        int period = PERIODS.yearOf(employee.getHireDate(), MON, policy);
+        balances.computeIfAbsent(period, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
     }
 
     // 이미 있는 휴가(상태를 정해 Map 에 넣는다)
     private LeaveRequest existingLeave(LeaveType type, LocalDate start, LocalDate end, String days, LeaveRequestStatus status) {
-        int year = PERIODS.yearOf(직원.getHireDate(), start, policy);
+        int year = PERIODS.yearOf(employee.getHireDate(), start, policy);
         BigDecimal deducted = type.isDeductFromAnnual() ? new BigDecimal(days) : BigDecimal.ZERO;
-        LeaveRequest r = new LeaveRequest(직원, type, start, end, new BigDecimal(days), deducted, year, "기존");
+        LeaveRequest r = new LeaveRequest(employee, type, start, end, new BigDecimal(days), deducted, year, "기존");
         ReflectionTestUtils.setField(r, "id", 1000L + requests.size());
         if (status == LeaveRequestStatus.APPROVED) {
-            r.approve(직원, TestClock.CLOCK.instant());
+            r.approve(employee, TestClock.CLOCK.instant());
         } else if (status == LeaveRequestStatus.REJECTED) {
-            r.reject(직원, "반려", TestClock.CLOCK.instant());
+            r.reject(employee, "반려", TestClock.CLOCK.instant());
         } else if (status == LeaveRequestStatus.CANCELLED) {
             r.cancel();
         }
@@ -197,10 +197,10 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("주말을 사이에 두고 이어져도 합계가 한도 이하면 신청된다")
     void allowsAcrossWeekendWhenTotalWithinLimit() {
         // given: 수~금 승인된 연차 3일
-        existingLeave(연차, 수, 금, "3", LeaveRequestStatus.APPROVED);
+        existingLeave(annual, WED, FRI, "3", LeaveRequestStatus.APPROVED);
 
         // when: 다음 월~화 연차 2일 신청
-        LeaveRequestDtos.Response response = applyAnnual(다음_월, 다음_화);
+        LeaveRequestDtos.Response response = applyAnnual(NEXT_MON, NEXT_TUE);
 
         // then: 결재 대기로 저장
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -211,13 +211,13 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("이어진 휴가와 합쳐 한도를 넘으면 막고 이어진 기간과 합계를 알려준다")
     void rejectsOverLimitWithAdjacentLeaveAndReportsRangeAndTotal() {
         // given: 수~금 결재 대기 연차 3일
-        existingLeave(연차, 수, 금, "3", LeaveRequestStatus.PENDING);
+        existingLeave(annual, WED, FRI, "3", LeaveRequestStatus.PENDING);
 
         // when & then: 다음 월~수 3일 신청은 연속 사용 한도 오류, 문구에 수 ~ 다음 수와 6일
-        assertThatThrownBy(() -> applyAnnual(다음_월, 다음_수))
+        assertThatThrownBy(() -> applyAnnual(NEXT_MON, NEXT_WED))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_MAX_CONSECUTIVE);
-                    assertThat(ex.getMessage()).contains(수 + " ~ " + 다음_수).contains("6일")
+                    assertThat(ex.getMessage()).contains(WED + " ~ " + NEXT_WED).contains("6일")
                             .contains("최대 연속 5일");
                 });
     }
@@ -227,10 +227,10 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("미리보기도 이어진 휴가와 합쳐 같은 사유로 불가를 알려준다")
     void previewReportsSameReasonWithAdjacentLeave() {
         // given: 수~금 승인된 연차 3일
-        existingLeave(연차, 수, 금, "3", LeaveRequestStatus.APPROVED);
+        existingLeave(annual, WED, FRI, "3", LeaveRequestStatus.APPROVED);
 
         // when: 다음 월~수 미리보기
-        LeaveRequestDtos.Eligibility preview = service.eligibility(10L, ANNUAL_ID, 다음_월, 다음_수, null, null);
+        LeaveRequestDtos.Eligibility preview = service.eligibility(10L, ANNUAL_ID, NEXT_MON, NEXT_WED, null, null);
 
         // then: 불가, 사유에 6일
         assertThat(preview.allowed()).isFalse();
@@ -242,11 +242,11 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("취소 요청 중인 휴가도 합친다")
     void includesCancelRequestedLeave() {
         // given: 수~금 승인 뒤 취소 요청 중인 연차 3일
-        LeaveRequest r = existingLeave(연차, 수, 금, "3", LeaveRequestStatus.APPROVED);
+        LeaveRequest r = existingLeave(annual, WED, FRI, "3", LeaveRequestStatus.APPROVED);
         r.requestCancel("일정 변경");
 
         // when & then: 다음 월~수 3일 신청은 막힌다
-        assertThatThrownBy(() -> applyAnnual(다음_월, 다음_수))
+        assertThatThrownBy(() -> applyAnnual(NEXT_MON, NEXT_WED))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_MAX_CONSECUTIVE));
     }
@@ -256,11 +256,11 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("반려되거나 취소된 휴가는 합치지 않는다")
     void excludesRejectedOrCancelledLeave() {
         // given: 수~목 반려된 연차, 금 취소된 연차
-        existingLeave(연차, 수, 목, "2", LeaveRequestStatus.REJECTED);
-        existingLeave(연차, 금, 금, "1", LeaveRequestStatus.CANCELLED);
+        existingLeave(annual, WED, THU, "2", LeaveRequestStatus.REJECTED);
+        existingLeave(annual, FRI, FRI, "1", LeaveRequestStatus.CANCELLED);
 
         // when: 다음 월~수 3일 신청
-        LeaveRequestDtos.Response response = applyAnnual(다음_월, 다음_수);
+        LeaveRequestDtos.Response response = applyAnnual(NEXT_MON, NEXT_WED);
 
         // then: 결재 대기로 저장
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -271,16 +271,16 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("사이의 공휴일은 이어 주고 일수에는 넣지 않는다")
     void holidayInBetweenBridgesWithoutCounting() {
         // given: 다음 월요일 공휴일, 수~금 승인된 연차 3일
-        holidays.add(new Holiday(다음_월, "대체공휴일"));
-        existingLeave(연차, 수, 금, "3", LeaveRequestStatus.APPROVED);
+        holidays.add(new Holiday(NEXT_MON, "대체공휴일"));
+        existingLeave(annual, WED, FRI, "3", LeaveRequestStatus.APPROVED);
 
         // when: 다음 화~수 2일 신청(공휴일을 사이에 두고 5일)
-        LeaveRequestDtos.Response ok = applyAnnual(다음_화, 다음_수);
+        LeaveRequestDtos.Response ok = applyAnnual(NEXT_TUE, NEXT_WED);
 
         // then: 결재 대기로 저장
         assertThat(ok.status()).isEqualTo(LeaveRequestStatus.PENDING);
         // when & then: 다음 목요일 하루를 더 신청하면 6일이 되어 막힌다
-        assertThatThrownBy(() -> applyAnnual(다음_수.plusDays(1), 다음_수.plusDays(1)))
+        assertThatThrownBy(() -> applyAnnual(NEXT_WED.plusDays(1), NEXT_WED.plusDays(1)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("6일"));
     }
@@ -290,10 +290,10 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("휴가 없는 근무일이 끼면 따로 센다")
     void workdayWithoutLeaveBreaksTheRun() {
         // given: 월~화 승인된 연차 2일, 수요일 출근
-        existingLeave(연차, 월, 화, "2", LeaveRequestStatus.APPROVED);
+        existingLeave(annual, MON, TUE, "2", LeaveRequestStatus.APPROVED);
 
         // when: 목 ~ 다음 수 5일 신청
-        LeaveRequestDtos.Response response = applyAnnual(목, 다음_수);
+        LeaveRequestDtos.Response response = applyAnnual(THU, NEXT_WED);
 
         // then: 결재 대기로 저장(월~화와 합치지 않음)
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -304,10 +304,10 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("이어진 반차는 반나절로 합친다")
     void adjacentHalfDayCountsAsHalf() {
         // given: 다음 월 결재 대기 오전 반차
-        existingLeave(오전반차, 다음_월, 다음_월, "0.5", LeaveRequestStatus.PENDING);
+        existingLeave(morningHalf, NEXT_MON, NEXT_MON, "0.5", LeaveRequestStatus.PENDING);
 
         // when & then: 월~금 5일 신청은 5.5일이 되어 막힌다
-        assertThatThrownBy(() -> applyAnnual(월, 금))
+        assertThatThrownBy(() -> applyAnnual(MON, FRI))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("5.5일"));
     }
@@ -317,18 +317,18 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("사이에 낀 경조사는 이어 주되 세지 않는다")
     void condolenceLeaveInBetweenBridgesWithoutCounting() {
         // given: 월~화 승인된 연차 2일, 수 승인된 경조사
-        existingLeave(연차, 월, 화, "2", LeaveRequestStatus.APPROVED);
-        existingLeave(경조사, 수, 수, "1", LeaveRequestStatus.APPROVED);
+        existingLeave(annual, MON, TUE, "2", LeaveRequestStatus.APPROVED);
+        existingLeave(condolence, WED, WED, "1", LeaveRequestStatus.APPROVED);
 
         // when: 목~금 2일 신청(연차만 4일)
-        LeaveRequestDtos.Response ok = applyAnnual(목, 금);
+        LeaveRequestDtos.Response ok = applyAnnual(THU, FRI);
 
         // then: 결재 대기로 저장
         assertThat(ok.status()).isEqualTo(LeaveRequestStatus.PENDING);
         // when & then: 다음 월~화를 더 신청하면 연차 6일(경조사 하루 제외)로 막히고 기간은 월부터
-        assertThatThrownBy(() -> applyAnnual(다음_월, 다음_화))
+        assertThatThrownBy(() -> applyAnnual(NEXT_MON, NEXT_TUE))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getMessage())
-                        .contains(월 + " ~ " + 다음_화).contains("6일"));
+                        .contains(MON + " ~ " + NEXT_TUE).contains("6일"));
     }
 
     // 경조사 자체는 한도 밖이다(갑자기 생기는 휴가). 이어진 연차가 많아도 경조사 신청은 막지 않는다.
@@ -336,11 +336,11 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("경조사 신청은 한도를 보지 않는다")
     void condolenceRequestIgnoresLimit() {
         // given: 월~금 승인된 연차 5일
-        existingLeave(연차, 월, 금, "5", LeaveRequestStatus.APPROVED);
+        existingLeave(annual, MON, FRI, "5", LeaveRequestStatus.APPROVED);
 
         // when: 다음 월 경조사 신청
         LeaveRequestDtos.Response response = service.create(10L,
-                new LeaveRequestDtos.Create(SPECIAL_ID, 다음_월, 다음_월, "사유"));
+                new LeaveRequestDtos.Create(SPECIAL_ID, NEXT_MON, NEXT_MON, "사유"));
 
         // then: 결재 대기로 저장
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -351,16 +351,16 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("기산일을 사이에 두고도 합친다")
     void mergesAcrossAnniversary() {
         // given: 다음 월요일이 입사 기념일(새 연차 기간 시작)인 직원, 수~금 승인된 연차 3일
-        직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
-                .hireDate(다음_월.minusYears(5)).role(Role.EMPLOYEE).build();
-        ReflectionTestUtils.setField(직원, "id", 10L);
-        lenient().when(employeeService.getEntity(10L)).thenReturn(직원);
-        existingLeave(연차, 수, 금, "3", LeaveRequestStatus.APPROVED);
-        assertThat(PERIODS.yearOf(직원.getHireDate(), 다음_월, policy))
-                .as("다음 월요일부터 새 기간").isEqualTo(PERIODS.yearOf(직원.getHireDate(), 금, policy) + 1);
+        employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
+                .hireDate(NEXT_MON.minusYears(5)).role(Role.EMPLOYEE).build();
+        ReflectionTestUtils.setField(employee, "id", 10L);
+        lenient().when(employeeService.getEntity(10L)).thenReturn(employee);
+        existingLeave(annual, WED, FRI, "3", LeaveRequestStatus.APPROVED);
+        assertThat(PERIODS.yearOf(employee.getHireDate(), NEXT_MON, policy))
+                .as("다음 월요일부터 새 기간").isEqualTo(PERIODS.yearOf(employee.getHireDate(), FRI, policy) + 1);
 
         // when & then: 새 기간의 다음 월~수 3일 신청은 6일로 막힌다
-        assertThatThrownBy(() -> applyAnnual(다음_월, 다음_수))
+        assertThatThrownBy(() -> applyAnnual(NEXT_MON, NEXT_WED))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_MAX_CONSECUTIVE);
                     assertThat(ex.getMessage()).contains("6일");
@@ -373,10 +373,10 @@ class LeaveRequestServiceConsecutiveLimitTest {
     void batchRequestMergesWithEarlierSpansInBatch() {
         // when & then: 수~금, 다음 월~수 두 묶음 신청은 두 번째 묶음에서 6일로 막힌다
         assertThatThrownBy(() -> service.createMany(10L, new LeaveRequestDtos.CreateMany(ANNUAL_ID,
-                List.of(span(수, 금), span(다음_월, 다음_수)), null, null, null, null)))
+                List.of(span(WED, FRI), span(NEXT_MON, NEXT_WED)), null, null, null, null)))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_MAX_CONSECUTIVE);
-                    assertThat(ex.getMessage()).startsWith(span(다음_월, 다음_수).label() + ": ").contains("6일");
+                    assertThat(ex.getMessage()).startsWith(span(NEXT_MON, NEXT_WED).label() + ": ").contains("6일");
                 });
     }
 
@@ -386,13 +386,13 @@ class LeaveRequestServiceConsecutiveLimitTest {
     void batchPreviewMergesEarlierSpansLikeSubmit() {
         // when: 수~금, 다음 월~수 두 묶음 미리보기 / 수~금, 다음 월~화 두 묶음 미리보기
         LeaveRequestDtos.ManyEligibility over = service.eligibilityMany(10L, ANNUAL_ID,
-                List.of(span(수, 금), span(다음_월, 다음_수)), null, null, null);
+                List.of(span(WED, FRI), span(NEXT_MON, NEXT_WED)), null, null, null);
         LeaveRequestDtos.ManyEligibility fit = service.eligibilityMany(10L, ANNUAL_ID,
-                List.of(span(수, 금), span(다음_월, 다음_화)), null, null, null);
+                List.of(span(WED, FRI), span(NEXT_MON, NEXT_TUE)), null, null, null);
 
         // then: 6일은 불가(두 번째 묶음 날짜를 앞에 붙인 사유), 5일은 가능
         assertThat(over.allowed()).isFalse();
-        assertThat(over.reason()).startsWith(span(다음_월, 다음_수).label() + ": ").contains("6일");
+        assertThat(over.reason()).startsWith(span(NEXT_MON, NEXT_WED).label() + ": ").contains("6일");
         assertThat(fit.allowed()).isTrue();
         // then: 미리보기는 아무것도 저장하지 않는다
         assertThat(requests).isEmpty();
@@ -403,15 +403,15 @@ class LeaveRequestServiceConsecutiveLimitTest {
     @DisplayName("인사관리자 강제 등록은 한도를 보지 않는다")
     void hrForceRegisterIgnoresLimit() {
         // given: 인사관리자 11번, 수~금 승인된 연차 3일
-        Employee 인사 = Employee.builder().email("hr@company.com").passwordHash("h").name("김인사")
+        Employee hr = Employee.builder().email("hr@company.com").passwordHash("h").name("김인사")
                 .role(Role.HR_ADMIN).build();
-        ReflectionTestUtils.setField(인사, "id", 11L);
-        lenient().when(employeeService.getEntity(11L)).thenReturn(인사);
-        existingLeave(연차, 수, 금, "3", LeaveRequestStatus.APPROVED);
+        ReflectionTestUtils.setField(hr, "id", 11L);
+        lenient().when(employeeService.getEntity(11L)).thenReturn(hr);
+        existingLeave(annual, WED, FRI, "3", LeaveRequestStatus.APPROVED);
 
         // when: 다음 월~수 3일 강제 등록(합치면 6일)
         LeaveRequestDtos.Response response = service.register(11L,
-                new LeaveRequestDtos.Register(10L, ANNUAL_ID, 다음_월, 다음_수, "사유", null, null));
+                new LeaveRequestDtos.Register(10L, ANNUAL_ID, NEXT_MON, NEXT_WED, "사유", null, null));
 
         // then: 바로 승인
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.APPROVED);

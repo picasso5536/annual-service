@@ -291,15 +291,15 @@ class HolidaySyncServiceTest {
     @DisplayName("동기화가 돌고 있으면 수동 동기화는 기다리지 않고 409로 안내한다")
     void manualSyncReturns409WithoutWaitingWhenSyncRunning() throws Exception {
         // given: 00:10 작업이 API 를 받는 도중(1월 응답을 기다리게 해 둔다)
-        CountDownLatch 받는_중 = new CountDownLatch(1);
-        CountDownLatch 풀기 = new CountDownLatch(1);
+        CountDownLatch downloading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         when(apiClient.fetchMonth(YEAR, 1)).thenAnswer(inv -> {
-            받는_중.countDown();
-            풀기.await(5, TimeUnit.SECONDS);
+            downloading.countDown();
+            release.await(5, TimeUnit.SECONDS);
             return List.of();
         });
-        CompletableFuture<HolidaySyncService.SyncResult> 자동 = CompletableFuture.supplyAsync(() -> service.sync(YEAR));
-        assertThat(받는_중.await(5, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<HolidaySyncService.SyncResult> autoSync = CompletableFuture.supplyAsync(() -> service.sync(YEAR));
+        assertThat(downloading.await(5, TimeUnit.SECONDS)).isTrue();
 
         // when & then: 그 사이 수동 동기화는 CONFLICT(409)와 "이미 실행 중" 문구
         assertThatThrownBy(() -> service.syncManually(YEAR))
@@ -309,8 +309,8 @@ class HolidaySyncServiceTest {
                 });
 
         // then: 붙잡아 둔 자동 동기화는 풀어 주면 정상으로 끝난다
-        풀기.countDown();
-        assertThat(자동.get(5, TimeUnit.SECONDS).year()).isEqualTo(YEAR);
+        release.countDown();
+        assertThat(autoSync.get(5, TimeUnit.SECONDS).year()).isEqualTo(YEAR);
         verify(apiClient).fetchMonth(YEAR, 1); // 수동 동기화는 API 를 부르지 않았다
     }
 

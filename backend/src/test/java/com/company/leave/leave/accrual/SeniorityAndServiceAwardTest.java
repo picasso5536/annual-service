@@ -36,9 +36,9 @@ class SeniorityAndServiceAwardTest {
     }
 
     // 준비: "근속 N년 → 포상 일수" 맵을 포상 규칙으로 쓰는 기간 계산기(맵에 없는 근속은 포상 0)
-    private LeavePeriodCalculator calculator(Map<Integer, String> 포상) {
+    private LeavePeriodCalculator calculator(Map<Integer, String> awardRules) {
         return new LeavePeriodCalculator(accrual, new WorkdayCalculator(),
-                years -> new BigDecimal(포상.getOrDefault(years, "0")));
+                years -> new BigDecimal(awardRules.getOrDefault(years, "0")));
     }
 
     /** 근속 가산: 2010-03-02 입사자, 포상 규칙 없음. 정책 화면에서 바꾼 주기·가산량·상한이 그대로 반영되는지 본다. */
@@ -46,7 +46,7 @@ class SeniorityAndServiceAwardTest {
     @DisplayName("근속 가산")
     class SeniorityBonus {
 
-        private final LocalDate 입사 = LocalDate.of(2010, 3, 2);
+        private final LocalDate hireDate = LocalDate.of(2010, 3, 2);
         private final LeavePeriodCalculator periods = calculator(Map.of());
 
         // 가산식 기본 + 가산량 × (근속-1)/주기 에서 단계가 바뀌는 근속(3→4년, 6→7년) 경계를 본다.
@@ -56,11 +56,11 @@ class SeniorityAndServiceAwardTest {
             // given: 3년마다 2일, 상한 30일
             LeavePolicy p = policy(3, "2", "30");
             // when & then: 기간 시작일 근속: 1~3년 15일, 4~6년 17일, 7~9년 19일
-            assertThat(periods.entitlement(입사, 2011, p)).isEqualByComparingTo("15"); // 1년
-            assertThat(periods.entitlement(입사, 2013, p)).isEqualByComparingTo("15"); // 3년
-            assertThat(periods.entitlement(입사, 2014, p)).isEqualByComparingTo("17"); // 4년
-            assertThat(periods.entitlement(입사, 2016, p)).isEqualByComparingTo("17"); // 6년
-            assertThat(periods.entitlement(입사, 2017, p)).isEqualByComparingTo("19"); // 7년
+            assertThat(periods.entitlement(hireDate, 2011, p)).isEqualByComparingTo("15"); // 1년
+            assertThat(periods.entitlement(hireDate, 2013, p)).isEqualByComparingTo("15"); // 3년
+            assertThat(periods.entitlement(hireDate, 2014, p)).isEqualByComparingTo("17"); // 4년
+            assertThat(periods.entitlement(hireDate, 2016, p)).isEqualByComparingTo("17"); // 6년
+            assertThat(periods.entitlement(hireDate, 2017, p)).isEqualByComparingTo("19"); // 7년
         }
 
         // 상한(최대 일수)을 기본 25일이 아닌 값으로 바꿔도 그 값에서 멈추는지 본다.
@@ -70,9 +70,9 @@ class SeniorityAndServiceAwardTest {
             // given: 1년마다 1일, 상한 20일
             LeavePolicy p = policy(1, "1", "20");
             // when & then: 5년 19일, 6년 20일, 16년도 20일
-            assertThat(periods.entitlement(입사, 2015, p)).isEqualByComparingTo("19"); // 5년: 15 + 4
-            assertThat(periods.entitlement(입사, 2016, p)).isEqualByComparingTo("20"); // 6년: 15 + 5
-            assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("20"); // 16년: 상한
+            assertThat(periods.entitlement(hireDate, 2015, p)).isEqualByComparingTo("19"); // 5년: 15 + 4
+            assertThat(periods.entitlement(hireDate, 2016, p)).isEqualByComparingTo("20"); // 6년: 15 + 5
+            assertThat(periods.entitlement(hireDate, 2026, p)).isEqualByComparingTo("20"); // 16년: 상한
         }
 
         // 근속은 오늘이 아니라 기간 시작일에 세므로, 기념일 전날 날짜는 앞 기간(앞 근속)에 속한다.
@@ -82,11 +82,11 @@ class SeniorityAndServiceAwardTest {
             // given: 2년마다 1일, 상한 25일
             LeavePolicy p = policy(2, "1", "25");
             // when & then: 2026-03-01 은 2025 기간(근속 15년, 22일), 2026-03-02 부터 2026 기간(근속 16년, 22일 → 17년부터 23일)
-            assertThat(periods.yearOf(입사, LocalDate.of(2026, 3, 1), p)).isEqualTo(2025);
-            assertThat(periods.yearOf(입사, LocalDate.of(2026, 3, 2), p)).isEqualTo(2026);
-            assertThat(periods.entitlement(입사, 2025, p)).isEqualByComparingTo("22");
-            assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("22");
-            assertThat(periods.entitlement(입사, 2027, p)).isEqualByComparingTo("23");
+            assertThat(periods.yearOf(hireDate, LocalDate.of(2026, 3, 1), p)).isEqualTo(2025);
+            assertThat(periods.yearOf(hireDate, LocalDate.of(2026, 3, 2), p)).isEqualTo(2026);
+            assertThat(periods.entitlement(hireDate, 2025, p)).isEqualByComparingTo("22");
+            assertThat(periods.entitlement(hireDate, 2026, p)).isEqualByComparingTo("22");
+            assertThat(periods.entitlement(hireDate, 2027, p)).isEqualByComparingTo("23");
         }
 
         // 가산량은 소수(0.5일)도 허용되므로 정수로 반올림하지 않고 더해야 한다.
@@ -96,9 +96,9 @@ class SeniorityAndServiceAwardTest {
             // given: 2년마다 0.5일, 상한 25일
             LeavePolicy p = policy(2, "0.5", "25");
             // when & then: 5·6년 16일, 7년 16.5일
-            assertThat(periods.entitlement(입사, 2015, p)).isEqualByComparingTo("16"); // 5년: 15 + 0.5*2
-            assertThat(periods.entitlement(입사, 2016, p)).isEqualByComparingTo("16"); // 6년: (6-1)/2 = 2단계
-            assertThat(periods.entitlement(입사, 2017, p)).isEqualByComparingTo("16.5"); // 7년: 3단계
+            assertThat(periods.entitlement(hireDate, 2015, p)).isEqualByComparingTo("16"); // 5년: 15 + 0.5*2
+            assertThat(periods.entitlement(hireDate, 2016, p)).isEqualByComparingTo("16"); // 6년: (6-1)/2 = 2단계
+            assertThat(periods.entitlement(hireDate, 2017, p)).isEqualByComparingTo("16.5"); // 7년: 3단계
         }
     }
 
@@ -107,7 +107,7 @@ class SeniorityAndServiceAwardTest {
     @DisplayName("2월 29일 입사자")
     class LeapDayHire {
 
-        private final LocalDate 입사 = LocalDate.of(2016, 2, 29);
+        private final LocalDate hireDate = LocalDate.of(2016, 2, 29);
         private final LeavePolicy p = policy(2, "1", "25");
 
         // Period.between 을 쓰던 시절 평년 2/28 에 근속이 1년 모자라 10년 포상이 빠질 수 있던 경계다.
@@ -117,11 +117,11 @@ class SeniorityAndServiceAwardTest {
             // given: 근속 10년에 5일 포상 규칙
             LeavePeriodCalculator periods = calculator(Map.of(10, "5"));
             // when & then: 2026-02-28(평년)에 근속 10년: 15 + (10-1)/2 = 19, 포상 5 → 24
-            assertThat(periods.startOf(입사, 2026, p)).isEqualTo(LocalDate.of(2026, 2, 28));
-            assertThat(LeaveAccrualCalculator.completedYears(입사, LocalDate.of(2026, 2, 28))).isEqualTo(10);
-            assertThat(periods.serviceAward(입사, 2026, p)).isEqualByComparingTo("5");
-            assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("24");
-            assertThat(periods.entitlement(입사, 2025, p)).isEqualByComparingTo("19"); // 9년, 포상 없음
+            assertThat(periods.startOf(hireDate, 2026, p)).isEqualTo(LocalDate.of(2026, 2, 28));
+            assertThat(LeaveAccrualCalculator.completedYears(hireDate, LocalDate.of(2026, 2, 28))).isEqualTo(10);
+            assertThat(periods.serviceAward(hireDate, 2026, p)).isEqualByComparingTo("5");
+            assertThat(periods.entitlement(hireDate, 2026, p)).isEqualByComparingTo("24");
+            assertThat(periods.entitlement(hireDate, 2025, p)).isEqualByComparingTo("19"); // 9년, 포상 없음
         }
     }
 
@@ -130,7 +130,7 @@ class SeniorityAndServiceAwardTest {
     @DisplayName("장기근속 포상")
     class LongServiceAward {
 
-        private final LocalDate 입사 = LocalDate.of(2016, 7, 1);
+        private final LocalDate hireDate = LocalDate.of(2016, 7, 1);
         private final LeavePolicy p = policy(2, "1", "25");
         private final LeavePeriodCalculator periods = calculator(Map.of(5, "3", 10, "5"));
 
@@ -139,13 +139,13 @@ class SeniorityAndServiceAwardTest {
         @DisplayName("근속 N년이 되는 기간에만 한 번 더한다")
         void addsOnceOnlyInPeriodReachingNYears() {
             // when & then: 4·6년 기간은 0, 5년 기간 3일, 10년 기간 5일
-            assertThat(periods.serviceAward(입사, 2020, p)).isZero();               // 4년
-            assertThat(periods.serviceAward(입사, 2021, p)).isEqualByComparingTo("3"); // 5년
-            assertThat(periods.serviceAward(입사, 2022, p)).isZero();               // 6년
-            assertThat(periods.serviceAward(입사, 2026, p)).isEqualByComparingTo("5"); // 10년
+            assertThat(periods.serviceAward(hireDate, 2020, p)).isZero();               // 4년
+            assertThat(periods.serviceAward(hireDate, 2021, p)).isEqualByComparingTo("3"); // 5년
+            assertThat(periods.serviceAward(hireDate, 2022, p)).isZero();               // 6년
+            assertThat(periods.serviceAward(hireDate, 2026, p)).isEqualByComparingTo("5"); // 10년
             // 부여 일수 = 근속 연차 + 포상: 5년 17 + 3, 10년 19 + 5
-            assertThat(periods.entitlement(입사, 2021, p)).isEqualByComparingTo("20");
-            assertThat(periods.entitlement(입사, 2026, p)).isEqualByComparingTo("24");
+            assertThat(periods.entitlement(hireDate, 2021, p)).isEqualByComparingTo("20");
+            assertThat(periods.entitlement(hireDate, 2026, p)).isEqualByComparingTo("24");
         }
 
         // 포상은 상한을 적용한 뒤에 더하므로 부여 일수가 상한을 넘을 수 있다(policy-overview 2장 "상한과 별개").
@@ -153,9 +153,9 @@ class SeniorityAndServiceAwardTest {
         @DisplayName("포상은 최대 일수와 별개로 더한다")
         void awardIsAddedBeyondMaxDays() {
             // given: 1년마다 1일, 상한 16일
-            LeavePolicy 상한 = policy(1, "1", "16");
+            LeavePolicy cappedPolicy = policy(1, "1", "16");
             // when & then: 근속 10년 기간 = 상한 16 + 포상 5 = 21일
-            assertThat(periods.entitlement(입사, 2026, 상한)).isEqualByComparingTo("21"); // 상한 16 + 포상 5
+            assertThat(periods.entitlement(hireDate, 2026, cappedPolicy)).isEqualByComparingTo("21"); // 상한 16 + 포상 5
         }
 
         // 입사 첫 기간(근속 0년)에는 규칙이 있어도 포상하지 않는다. 근속 1년 규칙은 둘째 기간에 적용된다.
@@ -163,10 +163,10 @@ class SeniorityAndServiceAwardTest {
         @DisplayName("입사 첫 기간에는 포상이 없다")
         void noAwardInFirstPeriod() {
             // given: 근속 0년 9일·1년 2일이라는 극단적인 규칙
-            LeavePeriodCalculator 첫해포상 = calculator(Map.of(0, "9", 1, "2"));
+            LeavePeriodCalculator firstYearAwardCalculator = calculator(Map.of(0, "9", 1, "2"));
             // when & then: 2016 첫 기간 0, 2017 기간(근속 1년) 2일
-            assertThat(첫해포상.serviceAward(입사, 2016, p)).isZero();
-            assertThat(첫해포상.serviceAward(입사, 2017, p)).isEqualByComparingTo("2"); // 근속 1년 규칙은 적용
+            assertThat(firstYearAwardCalculator.serviceAward(hireDate, 2016, p)).isZero();
+            assertThat(firstYearAwardCalculator.serviceAward(hireDate, 2017, p)).isEqualByComparingTo("2"); // 근속 1년 규칙은 적용
         }
 
         // 기본 포상 규칙은 삭제됐다(3b9d2c3). 관리자가 등록하지 않으면 포상 없이 근속 연차만 준다.
@@ -174,10 +174,10 @@ class SeniorityAndServiceAwardTest {
         @DisplayName("규칙이 없으면 포상은 0이다")
         void awardIsZeroWithoutRules() {
             // given: 포상 규칙 조회가 없는 계산기
-            LeavePeriodCalculator 없음 = new LeavePeriodCalculator(accrual, new WorkdayCalculator());
+            LeavePeriodCalculator noAwardCalculator = new LeavePeriodCalculator(accrual, new WorkdayCalculator());
             // when & then: 근속 5년 기간 포상 0, 부여 17일
-            assertThat(없음.serviceAward(입사, 2021, p)).isZero();
-            assertThat(없음.entitlement(입사, 2021, p)).isEqualByComparingTo("17");
+            assertThat(noAwardCalculator.serviceAward(hireDate, 2021, p)).isZero();
+            assertThat(noAwardCalculator.entitlement(hireDate, 2021, p)).isEqualByComparingTo("17");
         }
     }
 }

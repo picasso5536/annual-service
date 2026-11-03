@@ -24,11 +24,11 @@ class LeaveBalanceAwardFirstTest {
 
         // when: 1일, 3일 차례로 사용
         b.addUsed(new BigDecimal("1"));
-        BigDecimal 첫_사용_뒤 = b.getAwardUsed();
+        BigDecimal usedAfterFirstUse = b.getAwardUsed();
         b.addUsed(new BigDecimal("3"));
 
         // then: 첫 1일은 모두 포상, 다음 3일 중 1일만 포상(포상 소진), 잔여 합계는 17 − 4 = 13
-        assertThat(첫_사용_뒤).isEqualByComparingTo("1");
+        assertThat(usedAfterFirstUse).isEqualByComparingTo("1");
         assertThat(b.getAwardUsed()).isEqualByComparingTo("2");
         assertThat(b.awardLeft()).isEqualByComparingTo("0");
         assertThat(b.remaining()).isEqualByComparingTo("13");

@@ -91,12 +91,12 @@ class LeaveReportServiceTest {
     @Mock private PolicyService policyService;
 
     private LeaveReportService service;
-    private final LeaveType 연차 = type("ANNUAL", DayPortion.FULL, "1.0", AnnualDeductionMode.DEDUCT);
-    private final LeaveType 반차 = type("HALF_AM", DayPortion.HALF, "0.5", AnnualDeductionMode.DEDUCT);
-    private final LeaveType 시간차 = type("HOURLY", DayPortion.HOURLY, "0.125", AnnualDeductionMode.DEDUCT);
-    private final LeaveType 경조사 = type("CONDOLENCE", DayPortion.FULL, "0.0", AnnualDeductionMode.NONE);
-    private final LeaveType 공가 = type("OFFICIAL", DayPortion.FULL, "0.0", AnnualDeductionMode.NONE);
-    private final LeaveType 병가 = type("SICK", DayPortion.FULL, "0.0", AnnualDeductionMode.EXHAUST_FIRST);
+    private final LeaveType annual = type("ANNUAL", DayPortion.FULL, "1.0", AnnualDeductionMode.DEDUCT);
+    private final LeaveType halfDay = type("HALF_AM", DayPortion.HALF, "0.5", AnnualDeductionMode.DEDUCT);
+    private final LeaveType hourly = type("HOURLY", DayPortion.HOURLY, "0.125", AnnualDeductionMode.DEDUCT);
+    private final LeaveType condolenceType = type("CONDOLENCE", DayPortion.FULL, "0.0", AnnualDeductionMode.NONE);
+    private final LeaveType publicDuty = type("OFFICIAL", DayPortion.FULL, "0.0", AnnualDeductionMode.NONE);
+    private final LeaveType sickLeave = type("SICK", DayPortion.FULL, "0.0", AnnualDeductionMode.EXHAUST_FIRST);
 
     /** 잔액·휴가·공휴일 저장소와 정책은 가짜로(입사일 기준), 근무일 계산은 실제 것으로 서비스를 만든다. */
     @BeforeEach
@@ -142,8 +142,8 @@ class LeaveReportServiceTest {
     @DisplayName("요약 시트는 양식과 같은 자리에 제목 머리줄 사용일 번호 25칸을 쓴다")
     void summarySheetWritesTitleHeaderAnd25DayColumnsLikeTemplate() throws IOException {
         // given: 직원 한 명
-        Employee 김하늘 = employee(1L, "김하늘", null);
-        givenPeriodBalance(김하늘, balance(1L, "15", "0"));
+        Employee kimHaneul = employee(1L, "김하늘", null);
+        givenPeriodBalance(kimHaneul, balance(1L, "15", "0"));
         givenHolidays();
         givenApproved();
 
@@ -183,14 +183,14 @@ class LeaveReportServiceTest {
     @DisplayName("사용일은 종일은 날짜 값 반차와 시간차는 표시를 붙인 글자이고 사용은 수식으로 센다")
     void usageDaysAreDatesOrMarkedTextAndUsedIsFormula() throws IOException {
         // given: 2/29~3/4 연차(3/1 공휴일), 6/3 시간차 2시간, 5/8 반차. 신청 순서와 날짜 순서가 다르다
-        Employee 김하늘 = employee(1L, "김하늘", null);
-        givenPeriodBalance(김하늘, balance(1L, "15", "2.75"));
+        Employee kimHaneul = employee(1L, "김하늘", null);
+        givenPeriodBalance(kimHaneul, balance(1L, "15", "2.75"));
         givenHolidays(LocalDate.of(2024, 3, 1));
         givenApproved(
                 // 목~월: 3/1 공휴일, 주말을 빼면 2/29·3/4 두 칸
-                request(김하늘, 연차, LocalDate.of(2024, 2, 29), LocalDate.of(2024, 3, 4), "2", "2"),
-                request(김하늘, 시간차, LocalDate.of(2024, 6, 3), LocalDate.of(2024, 6, 3), "0.25", "0.25"),
-                request(김하늘, 반차, LocalDate.of(2024, 5, 8), LocalDate.of(2024, 5, 8), "0.5", "0.5"));
+                request(kimHaneul, annual, LocalDate.of(2024, 2, 29), LocalDate.of(2024, 3, 4), "2", "2"),
+                request(kimHaneul, hourly, LocalDate.of(2024, 6, 3), LocalDate.of(2024, 6, 3), "0.25", "0.25"),
+                request(kimHaneul, halfDay, LocalDate.of(2024, 5, 8), LocalDate.of(2024, 5, 8), "0.5", "0.5"));
 
         // when: 2024년 보고서
         Sheet sheet = sheet(service.exportUsage(2024), 0);
@@ -225,12 +225,12 @@ class LeaveReportServiceTest {
     @DisplayName("연차처럼 차감하지 않는 종류와 연차 기간 밖의 날은 사용일에 넣지 않는다")
     void excludesNonDeductTypesAndDaysOutsidePeriodFromUsageDays() throws IOException {
         // given: 경조사 하루, 작년 12/29~올해 1/2 연차(올해 몫 1/1·1/2), 7/1 연차
-        Employee 김하늘 = employee(1L, "김하늘", null);
-        givenPeriodBalance(김하늘, balance(1L, "15", "3"));
+        Employee kimHaneul = employee(1L, "김하늘", null);
+        givenPeriodBalance(kimHaneul, balance(1L, "15", "3"));
         givenHolidays();
-        givenApproved(request(김하늘, 경조사, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "0"),
-                request(김하늘, 연차, LocalDate.of(2023, 12, 29), LocalDate.of(2024, 1, 2), "3", "3"),
-                request(김하늘, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+        givenApproved(request(kimHaneul, condolenceType, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "0"),
+                request(kimHaneul, annual, LocalDate.of(2023, 12, 29), LocalDate.of(2024, 1, 2), "3", "3"),
+                request(kimHaneul, annual, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
         Sheet sheet = sheet(service.exportUsage(2024), 0);
@@ -246,13 +246,13 @@ class LeaveReportServiceTest {
     @DisplayName("남은 연차는 당겨쓴 연차 갚기를 반영해 시스템 잔여와 같고 안내 줄을 붙인다")
     void remainingMatchesSystemBalanceWithBorrowRepaymentAndNote() throws IOException {
         // given: 부여 15, 포상 1, 이월 −2(지난 기간에 당겨씀), 7/1 하루 사용 → 시스템 잔여 13
-        Employee 김하늘 = employee(1L, "김하늘", null);
+        Employee kimHaneul = employee(1L, "김하늘", null);
         LeaveBalance b = balance(1L, "15", "1");
         b.addAwarded(BigDecimal.ONE);
         b.setCarriedOver(new BigDecimal("-2"));
-        givenPeriodBalance(김하늘, b);
+        givenPeriodBalance(kimHaneul, b);
         givenHolidays();
-        givenApproved(request(김하늘, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+        givenApproved(request(kimHaneul, annual, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
         Sheet sheet = sheet(service.exportUsage(2024), 0);
@@ -268,18 +268,18 @@ class LeaveReportServiceTest {
     @DisplayName("부서 트리 순서와 입사일 순으로 정렬하고 같은 팀은 팀 칸을 합친다")
     void sortsByDepartmentTreeAndHireDateAndMergesTeamCells() throws IOException {
         // given: 연구소 > 개발팀(정렬 0) · QA(정렬 1). 개발팀 둘(입사 2020, 2018), QA 하나
-        Department 연구소 = department(1L, "연구소", null, 0);
-        Department 개발팀 = department(2L, "개발팀", 연구소, 0);
-        Department qa = department(3L, "QA", 연구소, 1);
-        Employee 나중 = employee(1L, "나중", 개발팀);
-        ReflectionTestUtils.setField(나중, "hireDate", LocalDate.of(2020, 1, 1));
-        Employee 먼저 = employee(2L, "먼저", 개발팀);
-        ReflectionTestUtils.setField(먼저, "hireDate", LocalDate.of(2018, 1, 1));
-        Employee 큐에이 = employee(3L, "큐에이", qa);
+        Department lab = department(1L, "연구소", null, 0);
+        Department devTeam = department(2L, "개발팀", lab, 0);
+        Department qa = department(3L, "QA", lab, 1);
+        Employee laterHire = employee(1L, "나중", devTeam);
+        ReflectionTestUtils.setField(laterHire, "hireDate", LocalDate.of(2020, 1, 1));
+        Employee earlierHire = employee(2L, "먼저", devTeam);
+        ReflectionTestUtils.setField(earlierHire, "hireDate", LocalDate.of(2018, 1, 1));
+        Employee qaMember = employee(3L, "큐에이", qa);
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
-                new LeaveBalanceService.PeriodBalance(큐에이, Y2024, balance(3L, "15", "0")),
-                new LeaveBalanceService.PeriodBalance(나중, Y2024, balance(1L, "15", "0")),
-                new LeaveBalanceService.PeriodBalance(먼저, Y2024, balance(2L, "15", "0"))));
+                new LeaveBalanceService.PeriodBalance(qaMember, Y2024, balance(3L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(laterHire, Y2024, balance(1L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(earlierHire, Y2024, balance(2L, "15", "0"))));
         givenHolidays();
         givenApproved();
 
@@ -300,14 +300,14 @@ class LeaveReportServiceTest {
     @DisplayName("표의 모든 칸은 상하좌우 가는 테두리다")
     void allTableCellsHaveThinBordersOnAllSides() throws IOException {
         // given: 같은 팀 둘(팀 칸 합침), 한 명은 7/1 연차, 경조사·공가·병가는 없음
-        Department 개발팀 = department(1L, "개발팀", null, 0);
-        Employee 가온 = employee(1L, "가온", 개발팀);
-        Employee 나래 = employee(2L, "나래", 개발팀);
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Employee kaon = employee(1L, "가온", devTeam);
+        Employee narae = employee(2L, "나래", devTeam);
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
-                new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "1")),
-                new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0"))));
+                new LeaveBalanceService.PeriodBalance(kaon, Y2024, balance(1L, "15", "1")),
+                new LeaveBalanceService.PeriodBalance(narae, Y2024, balance(2L, "15", "0"))));
         givenHolidays();
-        givenApproved(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+        givenApproved(request(kaon, annual, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
         XSSFWorkbook wb = workbook(service.exportUsage(2024));
@@ -341,42 +341,42 @@ class LeaveReportServiceTest {
     @DisplayName("표마다 바깥 테두리는 조금 진한 선이고 안쪽은 양식 선 그대로다")
     void tableOutlineIsDarkerAndInnerLinesMatchTemplate() throws IOException {
         // given: 직원 두 명(같은 팀), 한 명은 7/1 연차
-        Department 개발팀 = department(1L, "개발팀", null, 0);
-        Employee 가온 = employee(1L, "가온", 개발팀);
-        Employee 나래 = employee(2L, "나래", 개발팀);
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Employee kaon = employee(1L, "가온", devTeam);
+        Employee narae = employee(2L, "나래", devTeam);
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
-                new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "1")),
-                new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0"))));
+                new LeaveBalanceService.PeriodBalance(kaon, Y2024, balance(1L, "15", "1")),
+                new LeaveBalanceService.PeriodBalance(narae, Y2024, balance(2L, "15", "0"))));
         givenHolidays();
-        givenApproved(request(가온, 연차, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
+        givenApproved(request(kaon, annual, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
         // when: 2024년 보고서
         XSSFWorkbook wb = workbook(service.exportUsage(2024));
         Sheet summary = wb.getSheetAt(0);
         Sheet personal = wb.getSheetAt(1);
-        String 진한 = "FF7F8FA6";
-        String 옅은 = "FFD5DCE6";
+        String darkLine = "FF7F8FA6";
+        String lightLine = "FFD5DCE6";
         int lastDay = FIRST_DAY_COL + 24;
 
         // then: 요약 표 네 모서리(머리줄 위·왼쪽, 마지막 줄 아래·오른쪽)는 진한 선, 안쪽 칸은 옅은 선
-        assertThat(borderColors(summary, HEADER_ROW, B)).as("왼쪽 위 칸").containsExactly(진한, "FF0E1D36", 진한, 옅은);
-        assertThat(borderColors(summary, FIRST_ROW, B)).as("왼쪽 변").element(2).isEqualTo(진한);
+        assertThat(borderColors(summary, HEADER_ROW, B)).as("왼쪽 위 칸").containsExactly(darkLine, "FF0E1D36", darkLine, lightLine);
+        assertThat(borderColors(summary, FIRST_ROW, B)).as("왼쪽 변").element(2).isEqualTo(darkLine);
         assertThat(borderColors(summary, FIRST_ROW + 1, lastDay)).as("오른쪽 아래 칸").containsExactly(
-                "FF9FB8DE", 진한, "FF9FB8DE", 진한);
-        assertThat(borderColors(summary, FIRST_ROW, 3)).as("안쪽 칸").containsOnly(옅은);
+                "FF9FB8DE", darkLine, "FF9FB8DE", darkLine);
+        assertThat(borderColors(summary, FIRST_ROW, 3)).as("안쪽 칸").containsOnly(lightLine);
         // then: 아래 경조사 표(내역 없음)도 머리줄 위·마지막 줄 아래가 진한 선
         int condolence = titleRow(summary, LeaveReportService.CONDOLENCE_TITLE);
-        assertThat(borderColors(summary, condolence + 1, B + 2)).element(0).isEqualTo(진한);
-        assertThat(borderColors(summary, condolence + 2, B + 5)).element(1).isEqualTo(진한);
-        assertThat(borderColors(summary, condolence + 2, B + 5)).element(3).isEqualTo(진한);
+        assertThat(borderColors(summary, condolence + 1, B + 2)).element(0).isEqualTo(darkLine);
+        assertThat(borderColors(summary, condolence + 2, B + 5)).element(1).isEqualTo(darkLine);
+        assertThat(borderColors(summary, condolence + 2, B + 5)).element(3).isEqualTo(darkLine);
         // then: 직원 시트 연차 사용 내역 표(12~13행, B~K): 머리줄 위·마지막 줄 아래·K열 오른쪽이 진한 선
-        assertThat(borderColors(personal, 11, B + 4)).element(0).isEqualTo(진한);
-        assertThat(borderColors(personal, 12, B + 4)).element(1).isEqualTo(진한);
-        assertThat(borderColors(personal, 12, B + 9)).element(3).isEqualTo(진한);
+        assertThat(borderColors(personal, 11, B + 4)).element(0).isEqualTo(darkLine);
+        assertThat(borderColors(personal, 12, B + 4)).element(1).isEqualTo(darkLine);
+        assertThat(borderColors(personal, 12, B + 9)).element(3).isEqualTo(darkLine);
         // then: 기본 정보 표(5~6행)·요약 표(8~9행) 바깥도 진한 선
-        assertThat(borderColors(personal, 4, B)).element(0).isEqualTo(진한);
-        assertThat(borderColors(personal, 5, B + 9)).element(3).isEqualTo(진한);
-        assertThat(borderColors(personal, 8, B + 8)).element(1).isEqualTo(진한);
+        assertThat(borderColors(personal, 4, B)).element(0).isEqualTo(darkLine);
+        assertThat(borderColors(personal, 5, B + 9)).element(3).isEqualTo(darkLine);
+        assertThat(borderColors(personal, 8, B + 8)).element(1).isEqualTo(darkLine);
     }
 
     // 부서를 체크하면 그 부서 소속만, 사용자를 체크하면 그 사람도. 하위 부서는 화면이 체크해 보낸다(여기서 펼치지 않음).
@@ -384,16 +384,16 @@ class LeaveReportServiceTest {
     @DisplayName("고른 부서 소속과 고른 사용자만 합쳐서 출력하고 직원 시트도 그 사람만 만든다")
     void exportsOnlySelectedDepartmentsAndUsersWithTheirSheets() throws IOException {
         // given: 개발팀(1) 가온, 하위 부서(2) 나래, 다른팀(3) 다솜
-        Department 개발팀 = department(1L, "개발팀", null, 0);
-        Department 하위 = department(2L, "하위", 개발팀, 0);
-        Department 다른팀 = department(3L, "다른팀", null, 1);
-        Employee 가온 = employee(1L, "가온", 개발팀);
-        Employee 나래 = employee(2L, "나래", 하위);
-        Employee 다솜 = employee(3L, "다솜", 다른팀);
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Department subDept = department(2L, "하위", devTeam, 0);
+        Department otherTeam = department(3L, "다른팀", null, 1);
+        Employee kaon = employee(1L, "가온", devTeam);
+        Employee narae = employee(2L, "나래", subDept);
+        Employee dasom = employee(3L, "다솜", otherTeam);
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
-                new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "0")),
-                new LeaveBalanceService.PeriodBalance(나래, Y2024, balance(2L, "15", "0")),
-                new LeaveBalanceService.PeriodBalance(다솜, Y2024, balance(3L, "15", "0"))));
+                new LeaveBalanceService.PeriodBalance(kaon, Y2024, balance(1L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(narae, Y2024, balance(2L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(dasom, Y2024, balance(3L, "15", "0"))));
         givenHolidays();
         givenApproved();
 
@@ -413,20 +413,20 @@ class LeaveReportServiceTest {
     @DisplayName("요약 시트 아래에 경조사 공가 병가 사용 내역을 시작일 순으로 쓰고 없으면 내역 없음이다")
     void listsCondolenceOfficialSickUsageBelowSummaryByStartDate() throws IOException {
         // given: 가온의 생일 오전 반차(5/8)·본인 결혼(3/4~8)·작년 결혼(2023-12-29)·예비군(6/3)
-        Department 개발팀 = department(1L, "개발팀", null, 0);
-        Employee 가온 = employee(1L, "가온", 개발팀);
-        givenPeriodBalance(가온, balance(1L, "15", "0"));
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Employee kaon = employee(1L, "가온", devTeam);
+        givenPeriodBalance(kaon, balance(1L, "15", "0"));
         givenHolidays();
-        LeaveRequest 생일 = request(가온, 경조사, LocalDate.of(2024, 5, 8), LocalDate.of(2024, 5, 8), "0.5", "0");
-        생일.attachSpecialRule(9L, "생일", new BigDecimal("0.5"));
-        생일.markHalfDay(HalfDayPart.AM);
-        LeaveRequest 결혼 = request(가온, 경조사, LocalDate.of(2024, 3, 4), LocalDate.of(2024, 3, 8), "5", "0");
-        결혼.attachSpecialRule(1L, "본인 결혼", new BigDecimal("5"));
-        LeaveRequest 작년 = request(가온, 경조사, LocalDate.of(2023, 12, 29), LocalDate.of(2023, 12, 29), "1", "0");
-        작년.attachSpecialRule(1L, "자녀 결혼", BigDecimal.ONE);
-        LeaveRequest 예비군 = request(가온, 공가, LocalDate.of(2024, 6, 3), LocalDate.of(2024, 6, 3), "1", "0");
-        예비군.attachSpecialRule(5L, "예비군", BigDecimal.ONE);
-        givenApproved(생일, 결혼, 작년, 예비군);
+        LeaveRequest birthdayLeave = request(kaon, condolenceType, LocalDate.of(2024, 5, 8), LocalDate.of(2024, 5, 8), "0.5", "0");
+        birthdayLeave.attachSpecialRule(9L, "생일", new BigDecimal("0.5"));
+        birthdayLeave.markHalfDay(HalfDayPart.AM);
+        LeaveRequest weddingLeave = request(kaon, condolenceType, LocalDate.of(2024, 3, 4), LocalDate.of(2024, 3, 8), "5", "0");
+        weddingLeave.attachSpecialRule(1L, "본인 결혼", new BigDecimal("5"));
+        LeaveRequest lastYearLeave = request(kaon, condolenceType, LocalDate.of(2023, 12, 29), LocalDate.of(2023, 12, 29), "1", "0");
+        lastYearLeave.attachSpecialRule(1L, "자녀 결혼", BigDecimal.ONE);
+        LeaveRequest reservistLeave = request(kaon, publicDuty, LocalDate.of(2024, 6, 3), LocalDate.of(2024, 6, 3), "1", "0");
+        reservistLeave.attachSpecialRule(5L, "예비군", BigDecimal.ONE);
+        givenApproved(birthdayLeave, weddingLeave, lastYearLeave, reservistLeave);
 
         // when: 2024년 보고서
         Sheet sheet = sheet(service.exportUsage(2024), 0);
@@ -451,20 +451,20 @@ class LeaveReportServiceTest {
     @DisplayName("개인 시트는 기본 정보와 요약 수식을 양식 자리에 쓴다")
     void personalSheetWritesBasicInfoAndSummaryFormulas() throws IOException {
         // given: MLsoft > 연구소 > 개발팀, 직급 선임, 2020-03-02 입사, 부여 16·사용 1.5, 병가 2일
-        Department 회사 = department(1L, "MLsoft", null, 0);
-        Department 연구소 = department(2L, "연구소", 회사, 0);
-        Department 개발팀 = department(3L, "개발팀", 연구소, 0);
-        Employee 조현우 = employee(1L, "조현우", 개발팀);
-        ReflectionTestUtils.setField(조현우, "hireDate", LocalDate.of(2020, 3, 2));
-        조현우.assignPosition(new Position("선임", 0));
+        Department rootDept = department(1L, "MLsoft", null, 0);
+        Department lab = department(2L, "연구소", rootDept, 0);
+        Department devTeam = department(3L, "개발팀", lab, 0);
+        Employee choHyeonu = employee(1L, "조현우", devTeam);
+        ReflectionTestUtils.setField(choHyeonu, "hireDate", LocalDate.of(2020, 3, 2));
+        choHyeonu.assignPosition(new Position("선임", 0));
         LeavePeriodCalculator.Period period =
                 new LeavePeriodCalculator.Period(2024, LocalDate.of(2024, 3, 2), LocalDate.of(2025, 3, 1));
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
-                new LeaveBalanceService.PeriodBalance(조현우, period, balance(1L, "16", "1.5"))));
+                new LeaveBalanceService.PeriodBalance(choHyeonu, period, balance(1L, "16", "1.5"))));
         givenHolidays();
-        givenApproved(request(조현우, 연차, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "1"),
-                request(조현우, 반차, LocalDate.of(2024, 4, 2), LocalDate.of(2024, 4, 2), "0.5", "0.5"),
-                request(조현우, 병가, LocalDate.of(2024, 9, 10), LocalDate.of(2024, 9, 11), "2", "0"));
+        givenApproved(request(choHyeonu, annual, LocalDate.of(2024, 4, 1), LocalDate.of(2024, 4, 1), "1", "1"),
+                request(choHyeonu, halfDay, LocalDate.of(2024, 4, 2), LocalDate.of(2024, 4, 2), "0.5", "0.5"),
+                request(choHyeonu, sickLeave, LocalDate.of(2024, 9, 10), LocalDate.of(2024, 9, 11), "2", "0"));
 
         // when: 2024년 보고서
         XSSFWorkbook wb = workbook(service.exportUsage(2024));
@@ -490,20 +490,20 @@ class LeaveReportServiceTest {
     @DisplayName("개인 시트 연차 사용 내역은 날마다 요일 구분 시간구분 차감일수 신청일 승인일 사유를 쓰고 예정은 파란 글씨다")
     void personalSheetUsageRowsHaveDayDetailsAndFutureInBlue() throws IOException {
         // given: 올해 기간, 어제 오전 반차(사유 병원), 내일 10시부터 시간차 3시간
-        Employee 김하늘 = employee(1L, "김하늘", null);
+        Employee kimHaneul = employee(1L, "김하늘", null);
         LeavePeriodCalculator.Period period = new LeavePeriodCalculator.Period(TODAY.getYear(),
                 TODAY.minusMonths(6), TODAY.plusMonths(6));
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
-                new LeaveBalanceService.PeriodBalance(김하늘, period, balance(1L, "15", "0.875"))));
+                new LeaveBalanceService.PeriodBalance(kimHaneul, period, balance(1L, "15", "0.875"))));
         givenHolidays();
-        LeaveRequest 어제 = new LeaveRequest(김하늘, 반차, TODAY.minusDays(1), TODAY.minusDays(1), new BigDecimal("0.5"),
+        LeaveRequest yesterdayLeave = new LeaveRequest(kimHaneul, halfDay, TODAY.minusDays(1), TODAY.minusDays(1), new BigDecimal("0.5"),
                 new BigDecimal("0.5"), TODAY.getYear(), "병원");
-        어제.markHalfDay(HalfDayPart.AM);
-        ReflectionTestUtils.setField(어제, "createdAt", Instant.parse("2024-01-01T01:00:00Z"));
-        어제.approve(null, Instant.parse("2024-01-02T01:00:00Z"));
-        LeaveRequest 내일 = request(김하늘, 시간차, TODAY.plusDays(1), TODAY.plusDays(1), "0.375", "0.375");
-        내일.markTime(LocalTime.of(10, 0), LocalTime.of(13, 0));
-        givenApproved(어제, 내일);
+        yesterdayLeave.markHalfDay(HalfDayPart.AM);
+        ReflectionTestUtils.setField(yesterdayLeave, "createdAt", Instant.parse("2024-01-01T01:00:00Z"));
+        yesterdayLeave.approve(null, Instant.parse("2024-01-02T01:00:00Z"));
+        LeaveRequest tomorrowLeave = request(kimHaneul, hourly, TODAY.plusDays(1), TODAY.plusDays(1), "0.375", "0.375");
+        tomorrowLeave.markTime(LocalTime.of(10, 0), LocalTime.of(13, 0));
+        givenApproved(yesterdayLeave, tomorrowLeave);
 
         // when: 올해 보고서
         Sheet sheet = sheet(service.exportUsage(TODAY.getYear()), 1);
@@ -552,24 +552,24 @@ class LeaveReportServiceTest {
     @DisplayName("연차 사용 내역 시간구분은 종일 오전 오후 시간차 시각이고 시각이 없으면 시간 수다")
     void usageTimeSlotIsFullAmPmOrTimeRangeElseHours() {
         // given: 종일 연차, 오후 반차 종류, 12시~13시 시간차, 시각 없는 예전 시간차 2시간, 오전·오후 없는 반차
-        Employee 김하늘 = employee(1L, "김하늘", null);
+        Employee kimHaneul = employee(1L, "김하늘", null);
         LocalDate day = LocalDate.of(2026, 8, 20);
-        LeaveType 오후반차 = type("HALF_PM", DayPortion.HALF, "0.5", AnnualDeductionMode.DEDUCT);
-        LeaveRequest 점심 = request(김하늘, 시간차, day, day, "0.125", "0.125");
-        점심.markTime(LocalTime.of(12, 0), LocalTime.of(13, 0));
-        LeaveRequest 예전 = request(김하늘, 시간차, day, day, "0.25", "0.25");
-        LeaveRequest 모름 = request(김하늘, 연차, day, day, "0.5", "0.5");
+        LeaveType afternoonHalf = type("HALF_PM", DayPortion.HALF, "0.5", AnnualDeductionMode.DEDUCT);
+        LeaveRequest lunchLeave = request(kimHaneul, hourly, day, day, "0.125", "0.125");
+        lunchLeave.markTime(LocalTime.of(12, 0), LocalTime.of(13, 0));
+        LeaveRequest legacyLeave = request(kimHaneul, hourly, day, day, "0.25", "0.25");
+        LeaveRequest unknownTimeLeave = request(kimHaneul, annual, day, day, "0.5", "0.5");
 
         // when & then: 종일, 오후, 시각 범위, "2시간", "-"
         assertThat(new LeaveReportService.UsedDay(day, DayPortion.FULL, 0, BigDecimal.ONE,
-                request(김하늘, 연차, day, day, "1", "1")).timeKind()).isEqualTo("종일");
+                request(kimHaneul, annual, day, day, "1", "1")).timeKind()).isEqualTo("종일");
         assertThat(new LeaveReportService.UsedDay(day, DayPortion.HALF, 0, new BigDecimal("0.5"),
-                request(김하늘, 오후반차, day, day, "0.5", "0.5")).timeKind()).isEqualTo("오후");
-        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 1, new BigDecimal("0.125"), 점심).timeKind())
+                request(kimHaneul, afternoonHalf, day, day, "0.5", "0.5")).timeKind()).isEqualTo("오후");
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 1, new BigDecimal("0.125"), lunchLeave).timeKind())
                 .isEqualTo("12:00 ~ 13:00");
-        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 2, new BigDecimal("0.25"), 예전).timeKind())
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HOURLY, 2, new BigDecimal("0.25"), legacyLeave).timeKind())
                 .isEqualTo("2시간");
-        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HALF, 0, new BigDecimal("0.5"), 모름).timeKind())
+        assertThat(new LeaveReportService.UsedDay(day, DayPortion.HALF, 0, new BigDecimal("0.5"), unknownTimeLeave).timeKind())
                 .isEqualTo("-");
     }
 
@@ -594,12 +594,12 @@ class LeaveReportServiceTest {
     @DisplayName("직원 시트 이름은 못 쓰는 글자를 바꾸고 겹치면 번호를 붙인다")
     void sheetNameReplacesInvalidCharsAndNumbersDuplicates() {
         // given: 같은 팀의 동명이인, 이름에 못 쓰는 글자
-        Department 개발팀 = department(1L, "개발/팀", null, 0);
+        Department devTeam = department(1L, "개발/팀", null, 0);
         Set<String> used = new HashSet<>(Set.of("2024"));
 
         // when: 세 사람의 시트 이름
-        String a = LeaveReportService.uniqueSheetName(employee(1L, "김민수", 개발팀), used);
-        String b = LeaveReportService.uniqueSheetName(employee(2L, "김민수", 개발팀), used);
+        String a = LeaveReportService.uniqueSheetName(employee(1L, "김민수", devTeam), used);
+        String b = LeaveReportService.uniqueSheetName(employee(2L, "김민수", devTeam), used);
         String c = LeaveReportService.uniqueSheetName(employee(3L, "A:B", null), used);
 
         // then: "/"·":" 는 "_", 두 번째 동명이인은 (2)
@@ -614,9 +614,9 @@ class LeaveReportServiceTest {
     @DisplayName("이름이나 부서명에 줄바꿈 탭이 든 직원이 있어도 리포트 엑셀이 만들어진다")
     void buildsReportEvenWithNewlinesOrTabsInNames() throws IOException {
         // given: 이름에 CR·LF·NULL, 부서명에 탭이 이미 저장된 직원
-        Department 개발팀 = department(1L, "개발\t팀", null, 0);
-        Employee 김하늘 = employee(1L, "김\r\n\u0000하늘", 개발팀);
-        givenPeriodBalance(김하늘, balance(1L, "15", "0"));
+        Department devTeam = department(1L, "개발\t팀", null, 0);
+        Employee kimHaneul = employee(1L, "김\r\n\u0000하늘", devTeam);
+        givenPeriodBalance(kimHaneul, balance(1L, "15", "0"));
         givenHolidays();
         givenApproved();
 
@@ -627,7 +627,7 @@ class LeaveReportServiceTest {
         assertThat(wb.getNumberOfSheets()).isEqualTo(2);
         assertThat(wb.getSheetAt(1).getSheetName()).isEqualTo("김하늘_개발팀");
         // then: 저장된 이름 자체는 그대로다(리포트는 읽기만 한다)
-        assertThat(김하늘.getName()).isEqualTo("김\r\n\u0000하늘");
+        assertThat(kimHaneul.getName()).isEqualTo("김\r\n\u0000하늘");
     }
 
     // 제어 문자는 CR·LF·탭만이 아니다. NULL(0x00)·DEL(0x7F)·C1 제어 문자(0x85 등)도 시트 이름에 남으면 안 된다.
@@ -652,10 +652,10 @@ class LeaveReportServiceTest {
     @DisplayName("사용일이 25일보다 많으면 칸을 그만큼 늘린다")
     void widensUsageColumnsBeyond25Days() throws IOException {
         // given: 1월 1일 ~ 2월 9일 연차(근무일 30일)
-        Employee 최유나 = employee(1L, "최유나", null);
-        givenPeriodBalance(최유나, balance(1L, "30", "30"));
+        Employee choYuna = employee(1L, "최유나", null);
+        givenPeriodBalance(choYuna, balance(1L, "30", "30"));
         givenHolidays();
-        givenApproved(request(최유나, 연차, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 9), "30", "30"));
+        givenApproved(request(choYuna, annual, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 9), "30", "30"));
 
         // when: 2024년 보고서
         Sheet sheet = sheet(service.exportUsage(2024), 0);
@@ -725,12 +725,12 @@ class LeaveReportServiceTest {
     @DisplayName("팀장 범위면 아무것도 고르지 않아도 맡은 팀 사람만 나온다")
     void teamLeadScopeShowsOnlyLedTeamsWithoutSelection() throws IOException {
         // given: 개발팀(1) 가온과 범위 밖 다른팀. 범위는 개발팀·가온
-        Department 개발팀 = department(1L, "개발팀", null, 0);
-        Employee 가온 = employee(1L, "가온", 개발팀);
-        Employee 다른팀 = employee(2L, "다른팀", null);
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Employee kaon = employee(1L, "가온", devTeam);
+        Employee otherTeam = employee(2L, "다른팀", null);
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
-                new LeaveBalanceService.PeriodBalance(가온, Y2024, balance(1L, "15", "0")),
-                new LeaveBalanceService.PeriodBalance(다른팀, Y2024, balance(2L, "15", "0"))));
+                new LeaveBalanceService.PeriodBalance(kaon, Y2024, balance(1L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(otherTeam, Y2024, balance(2L, "15", "0"))));
         givenHolidays();
         givenApproved();
 
@@ -747,15 +747,15 @@ class LeaveReportServiceTest {
     @DisplayName("팀장이 범위 밖 부서나 사용자를 고르면 엑셀을 만들지 않고 403")
     void teamLeadSelectingOutOfScopeGets403WithoutExcel() {
         // given: 범위는 개발팀(1)·가온(1)
-        ReportScope 범위 = new ReportScope(Set.of(1L), Set.of(1L));
+        ReportScope scope = new ReportScope(Set.of(1L), Set.of(1L));
 
         // when & then: 범위 밖 부서 3, 범위 밖 사용자 2 는 각각 FORBIDDEN 과 안내 문구
-        assertThatThrownBy(() -> service.exportUsage(2024, List.of(3L), List.of(), 범위))
+        assertThatThrownBy(() -> service.exportUsage(2024, List.of(3L), List.of(), scope))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
                     assertThat(ex.getMessage()).isEqualTo(LeaveReportService.OUT_OF_SCOPE);
                 });
-        assertThatThrownBy(() -> service.exportUsage(2024, List.of(1L), List.of(2L), 범위))
+        assertThatThrownBy(() -> service.exportUsage(2024, List.of(1L), List.of(2L), scope))
                 .isInstanceOf(BusinessException.class);
         // then: 엑셀 재료(잔액)를 읽지도 않았다
         verify(balanceService, never()).balancesAsOf(any(), anyBoolean(), anyBoolean());

@@ -69,13 +69,13 @@ class CalendarServiceAttendeeScopeTest {
     @Mock private CalendarEventAttendeeRepository attendees;
 
     private CalendarService service;
-    private final Department 본사 = department(1L, "본사", null);
-    private final Department 개발팀 = department(3L, "개발팀", 본사);
-    private final Department 영업팀 = department(4L, "영업팀", 본사);
-    private final Employee 김개발 = employee(21L, "김개발", 개발팀);
-    private final Employee 박영업 = employee(22L, "박영업", 영업팀);
+    private final Department headOffice = department(1L, "본사", null);
+    private final Department devTeam = department(3L, "개발팀", headOffice);
+    private final Department salesTeam = department(4L, "영업팀", headOffice);
+    private final Employee kimDev = employee(21L, "김개발", devTeam);
+    private final Employee parkSales = employee(22L, "박영업", salesTeam);
     private final UserPrincipal hr = user(10L, Role.HR_ADMIN);
-    private final UserPrincipal 개발팀장 = user(30L, Role.TEAM_LEAD);
+    private final UserPrincipal devLead = user(30L, Role.TEAM_LEAD);
 
     // 공통 준비: 저장하면 일정 ID 1, 개발팀장은 개발팀(3)만 맡는다
     @BeforeEach
@@ -87,10 +87,10 @@ class CalendarServiceAttendeeScopeTest {
             ReflectionTestUtils.setField(e, "id", 1L);
             return e;
         });
-        lenient().when(departments.findByLeadId(30L)).thenReturn(List.of(개발팀));
+        lenient().when(departments.findByLeadId(30L)).thenReturn(List.of(devTeam));
         lenient().when(departments.findSubtreeIds(3L)).thenReturn(List.of(3L));
-        lenient().when(employees.findAllById(List.of(21L))).thenReturn(List.of(김개발));
-        lenient().when(employees.findAllById(List.of(22L))).thenReturn(List.of(박영업));
+        lenient().when(employees.findAllById(List.of(21L))).thenReturn(List.of(kimDev));
+        lenient().when(employees.findAllById(List.of(22L))).thenReturn(List.of(parkSales));
         lenient().when(attendees.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -119,9 +119,9 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("색은 같은 기간 다른 일정이 덜 쓴 색으로 고른다")
     void picksColorLeastUsedByOtherEventsInSamePeriod() {
         // given: 같은 날 첫째 색 일정이 이미 있다(대문자로 저장돼 있어도 같은 색)
-        CalendarEvent 기존 = registeredEvent(2L, 10L);
-        ReflectionTestUtils.setField(기존, "colorHex", CalendarService.EVENT_COLORS.get(0).toUpperCase());
-        when(events.findBetween(DAY, DAY)).thenReturn(List.of(기존));
+        CalendarEvent existing = registeredEvent(2L, 10L);
+        ReflectionTestUtils.setField(existing, "colorHex", CalendarService.EVENT_COLORS.get(0).toUpperCase());
+        when(events.findBetween(DAY, DAY)).thenReturn(List.of(existing));
 
         // when: 색 없이 저장
         service.create(event(person(21L)), hr);
@@ -136,8 +136,8 @@ class CalendarServiceAttendeeScopeTest {
     void autoColorSkipsColorsSimilarToLeaveTypeColors() {
         // given: 사용 중인 휴가 종류가 첫째 후보 색과 거의 같은 색(#0f766f)
         LeaveTypeRepository types = org.mockito.Mockito.mock(LeaveTypeRepository.class);
-        LeaveType 비슷한_종류 = new LeaveType("TEAL", "청록 휴가", BigDecimal.ONE, true, false, true, "#0f766f", 9);
-        when(types.findByActiveTrueOrderBySortOrderAscIdAsc()).thenReturn(List.of(비슷한_종류));
+        LeaveType similarType = new LeaveType("TEAL", "청록 휴가", BigDecimal.ONE, true, false, true, "#0f766f", 9);
+        when(types.findByActiveTrueOrderBySortOrderAscIdAsc()).thenReturn(List.of(similarType));
         service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees,
                 attendees, types);
         when(events.findBetween(DAY, DAY)).thenReturn(List.of());
@@ -155,11 +155,11 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("일정 색 후보는 기본 휴가 종류 색과 모두 멀다")
     void eventColorCandidatesAreFarFromDefaultLeaveTypeColors() {
         // given: 기본 휴가 종류 색
-        List<String> 기본_종류_색 = List.of("#20529c", "#22c55e", "#06b6d4", "#0ea5e9", "#f59e0b", "#ef4444", "#8b5cf6");
+        List<String> defaultTypeColors = List.of("#20529c", "#22c55e", "#06b6d4", "#0ea5e9", "#f59e0b", "#ef4444", "#8b5cf6");
 
         // when & then: 모든 후보가 모든 종류 색과 기준 거리 이상
         for (String c : CalendarService.EVENT_COLORS) {
-            for (String t : 기본_종류_색) {
+            for (String t : defaultTypeColors) {
                 assertThat(CalendarService.colorDistance(c, t)).as(c + " vs " + t)
                         .isGreaterThanOrEqualTo(CalendarService.MIN_COLOR_DISTANCE);
             }
@@ -171,15 +171,15 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("수정할 때 색을 비우면 그대로 둔다")
     void updateWithBlankColorKeepsColor() {
         // given: 인사관리자가 만든 초록 일정
-        CalendarEvent 기존 = registeredEvent(1L, 10L);
-        ReflectionTestUtils.setField(기존, "colorHex", "#059669");
-        when(events.findById(1L)).thenReturn(Optional.of(기존));
+        CalendarEvent existing = registeredEvent(1L, 10L);
+        ReflectionTestUtils.setField(existing, "colorHex", "#059669");
+        when(events.findById(1L)).thenReturn(Optional.of(existing));
 
         // when: 색 없이 제목만 바꿔 저장
         service.update(1L, event(person(21L)), hr);
 
         // then: 초록 그대로
-        assertThat(기존.getColorHex()).isEqualTo("#059669");
+        assertThat(existing.getColorHex()).isEqualTo("#059669");
     }
 
     // 전체 일정(참석 대상 비우기)은 전 직원 알림이 가므로 인사관리자 이상만(2026-10-26 사용자 결정).
@@ -187,7 +187,7 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("팀장은 참석 대상을 비워 전체 일정을 만들 수 없다")
     void teamLeadCannotCreateCompanyWideEventWithoutAttendees() {
         // when & then: 참석 대상 없이 저장하면 403, 저장 안 함
-        assertThatThrownBy(() -> service.create(event(CalendarDtos.Audience.EMPTY), 개발팀장))
+        assertThatThrownBy(() -> service.create(event(CalendarDtos.Audience.EMPTY), devLead))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
         verify(events, never()).save(any());
@@ -198,7 +198,7 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("팀장은 맡은 팀 밖 사람을 참석 대상으로 고를 수 없다")
     void teamLeadCannotPickAttendeeOutsideLedTeams() {
         // when & then: 개발팀장이 영업팀 박영업을 넣으면 403
-        assertThatThrownBy(() -> service.create(event(person(22L)), 개발팀장))
+        assertThatThrownBy(() -> service.create(event(person(22L)), devLead))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("맡은 팀");
         verify(events, never()).save(any());
@@ -212,7 +212,7 @@ class CalendarServiceAttendeeScopeTest {
         when(events.findBetween(DAY, DAY)).thenReturn(List.of());
 
         // when: 개발팀장이 김개발 참석으로 저장
-        service.create(event(person(21L)), 개발팀장);
+        service.create(event(person(21L)), devLead);
 
         // then: 저장됨
         assertThat(savedEvent().getCreatedBy()).isEqualTo(30L);
@@ -224,7 +224,7 @@ class CalendarServiceAttendeeScopeTest {
     void hiddenFromEmployeesWhoAreNotAttendees() {
         // given: 김개발만 참석하는 일정, 박영업이 캘린더를 연다
         stubCalendar(registeredEvent(1L, 10L), CalendarEventAttendee.employee(1L, 21L));
-        when(employees.findById(22L)).thenReturn(Optional.of(박영업));
+        when(employees.findById(22L)).thenReturn(Optional.of(parkSales));
 
         // when: 박영업의 캘린더
         List<CalendarDtos.EventResponse> result = service.getEvents(DAY, DAY, user(22L, Role.EMPLOYEE));
@@ -239,7 +239,7 @@ class CalendarServiceAttendeeScopeTest {
     void visibleToAttendeeAndMarkedAttending() {
         // given: 김개발만 참석하는 일정
         stubCalendar(registeredEvent(1L, 10L), CalendarEventAttendee.employee(1L, 21L));
-        when(employees.findById(21L)).thenReturn(Optional.of(김개발));
+        when(employees.findById(21L)).thenReturn(Optional.of(kimDev));
 
         // when: 김개발의 캘린더
         List<CalendarDtos.EventResponse> result = service.getEvents(DAY, DAY, user(21L, Role.EMPLOYEE));
@@ -257,7 +257,7 @@ class CalendarServiceAttendeeScopeTest {
     void childTeamMembersAttendWhenParentDepartmentIsAttendee() {
         // given: 본사 팀 참석 일정, 김개발(개발팀 ⊂ 본사)이 연다
         stubCalendar(registeredEvent(1L, 10L), CalendarEventAttendee.department(1L, 1L));
-        when(employees.findById(21L)).thenReturn(Optional.of(김개발));
+        when(employees.findById(21L)).thenReturn(Optional.of(kimDev));
 
         // when: 김개발의 캘린더
         List<CalendarDtos.EventResponse> result = service.getEvents(DAY, DAY, user(21L, Role.EMPLOYEE));
@@ -275,7 +275,7 @@ class CalendarServiceAttendeeScopeTest {
         when(employees.findById(30L)).thenReturn(Optional.empty());
 
         // when: 개발팀장의 캘린더
-        List<CalendarDtos.EventResponse> result = service.getEvents(DAY, DAY, 개발팀장);
+        List<CalendarDtos.EventResponse> result = service.getEvents(DAY, DAY, devLead);
 
         // then: 보이고 고칠 수 있지만 참석 표시는 없음(개인 탭에는 안 나옴)
         assertThat(result).singleElement().satisfies(e -> {
@@ -307,7 +307,7 @@ class CalendarServiceAttendeeScopeTest {
         when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of());
 
         // when: 팀장과 인사관리자의 선택지
-        CalendarDtos.AudienceOptions forLead = service.audienceOptions(개발팀장);
+        CalendarDtos.AudienceOptions forLead = service.audienceOptions(devLead);
         CalendarDtos.AudienceOptions forHr = service.audienceOptions(hr);
 
         // then: 팀장은 개발팀(3)만, 인사관리자는 제한 없음
@@ -321,7 +321,7 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("팀장이 예전 형식으로 맡지 않은 부서를 참석 대상에 넣어 등록하면 막는다")
     void blocksTeamLeadLegacyCreateWithUnledDepartment() {
         // when & then: 개발팀장이 개발팀 범위 + 본사(최상위) 참석으로 등록하면 403
-        assertThatThrownBy(() -> service.create(legacyEvent(3L, team(1L)), 개발팀장))
+        assertThatThrownBy(() -> service.create(legacyEvent(3L, team(1L)), devLead))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
 
@@ -336,16 +336,16 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("팀장이 예전 형식으로 맡지 않은 부서를 참석 대상에 넣어 수정하면 막는다")
     void blocksTeamLeadLegacyUpdateWithUnledDepartment() {
         // given: 개발팀장이 고칠 수 있는 개발팀 일정
-        CalendarEvent 기존 = departmentEvent(1L, 3L, 30L);
-        when(events.findById(1L)).thenReturn(Optional.of(기존));
+        CalendarEvent existing = departmentEvent(1L, 3L, 30L);
+        when(events.findById(1L)).thenReturn(Optional.of(existing));
 
         // when & then: 개발팀 범위 그대로, 참석 대상만 본사(최상위)로 바꾸면 403
-        assertThatThrownBy(() -> service.update(1L, legacyEvent(3L, team(1L)), 개발팀장))
+        assertThatThrownBy(() -> service.update(1L, legacyEvent(3L, team(1L)), devLead))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
 
         // then: 일정 내용·참석 대상 그대로, 알림 없음
-        assertThat(기존.getTitle()).isEqualTo("분기 회의");
+        assertThat(existing.getTitle()).isEqualTo("분기 회의");
         verify(attendees, never()).deleteByEventId(any());
         verify(attendees, never()).saveAll(anyList());
         verifyNoInteractions(announcements);
@@ -356,10 +356,10 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("팀장이 예전 형식으로 맡은 팀을 참석 대상에 넣으면 등록된다")
     void teamLeadLegacyCreateWithLedTeamSucceeds() {
         // given: 개발팀이 있는 팀이다
-        when(departments.findAllById(List.of(3L))).thenReturn(List.of(개발팀));
+        when(departments.findAllById(List.of(3L))).thenReturn(List.of(devTeam));
 
         // when: 개발팀장이 개발팀 범위 + 개발팀 참석으로 등록
-        service.create(legacyEvent(3L, team(3L)), 개발팀장);
+        service.create(legacyEvent(3L, team(3L)), devLead);
 
         // then: 개발팀 부서 일정으로 저장되고 참석 대상도 개발팀
         CalendarEvent saved = savedEvent();
@@ -377,7 +377,7 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("팀장이 예전 형식으로 참석 대상 없이 등록하면 예전처럼 된다")
     void teamLeadLegacyCreateWithoutAttendeesWorksAsBefore() {
         // when: 개발팀장이 개발팀 범위로, 참석 대상 없이 등록
-        service.create(legacyEvent(3L, null), 개발팀장);
+        service.create(legacyEvent(3L, null), devLead);
 
         // then: 개발팀 부서 일정으로 저장, 참석 대상 저장 없음, 범위 알림(예전 방식)
         CalendarEvent saved = savedEvent();
@@ -392,7 +392,7 @@ class CalendarServiceAttendeeScopeTest {
     @DisplayName("팀장이 예전 형식으로 빈 참석 대상을 보내도 예전처럼 된다")
     void teamLeadLegacyCreateWithEmptyAttendeesWorksAsBefore() {
         // when: 개발팀장이 개발팀 범위 + 빈 참석 대상으로 등록
-        service.create(legacyEvent(3L, CalendarDtos.Audience.EMPTY), 개발팀장);
+        service.create(legacyEvent(3L, CalendarDtos.Audience.EMPTY), devLead);
 
         // then: 개발팀 부서 일정으로 저장
         CalendarEvent saved = savedEvent();

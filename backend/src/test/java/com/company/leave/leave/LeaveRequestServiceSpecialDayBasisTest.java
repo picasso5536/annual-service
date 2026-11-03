@@ -79,12 +79,12 @@ class LeaveRequestServiceSpecialDayBasisTest {
     private final Map<Long, LeaveRequest> saved = new HashMap<>();
 
     // 경조사(연차와 무관)와, 규정을 단 연차처럼 차감하는 종류
-    private final LeaveType 경조사 = leaveType(5L, "CONDOLENCE", "경조사 휴가", "0.0", false);
-    private final LeaveType 차감_특별휴가 = leaveType(9L, "SPECIAL_DEDUCT", "특별 휴가", "1.0", true);
+    private final LeaveType condolence = leaveType(5L, "CONDOLENCE", "경조사 휴가", "0.0", false);
+    private final LeaveType deductSpecial = leaveType(9L, "SPECIAL_DEDUCT", "특별 휴가", "1.0", true);
 
-    private final SpecialLeaveRule 부모상_달력일 = specialRule(1L, "부모상", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
-    private final SpecialLeaveRule 본인_결혼_근무일 = specialRule(2L, "본인 결혼", "5", SpecialRuleDayBasis.WORKDAYS);
-    private final SpecialLeaveRule 생일_달력일 = specialRule(3L, "생일", "0.5", SpecialRuleDayBasis.CALENDAR_DAYS);
+    private final SpecialLeaveRule parentFuneralCalendar = specialRule(1L, "부모상", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
+    private final SpecialLeaveRule ownWeddingWorkdays = specialRule(2L, "본인 결혼", "5", SpecialRuleDayBasis.WORKDAYS);
+    private final SpecialLeaveRule birthdayCalendar = specialRule(3L, "생일", "0.5", SpecialRuleDayBasis.CALENDAR_DAYS);
 
     // 공통 준비: 직원 홍길동, 정책(모든 단위 허용, 당겨쓰기 넉넉히), 경조사에 규정 세 개, 저장 때 id 부여
     @BeforeEach
@@ -101,10 +101,10 @@ class LeaveRequestServiceSpecialDayBasisTest {
         Employee employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(employee, "id", EMP);
         lenient().when(employeeService.getEntity(EMP)).thenReturn(employee);
-        for (LeaveType t : List.of(경조사, 차감_특별휴가)) {
+        for (LeaveType t : List.of(condolence, deductSpecial)) {
             lenient().when(leaveTypeService.getEntity(t.getId())).thenReturn(t);
         }
-        lenient().when(leaveTypeService.specialRulesOf(경조사)).thenReturn(List.of(부모상_달력일, 본인_결혼_근무일, 생일_달력일));
+        lenient().when(leaveTypeService.specialRulesOf(condolence)).thenReturn(List.of(parentFuneralCalendar, ownWeddingWorkdays, birthdayCalendar));
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
         lenient().when(policy.allows(any())).thenReturn(true);
         lenient().when(policy.isAllowNegative()).thenReturn(true);
@@ -127,7 +127,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("달력일 기준 규정은 주말을 포함해 일수를 센다")
     void calendarDayRuleCountsWeekends() {
         // when: 부모상(달력일 5일)으로 목~월 신청
-        LeaveRequest request = leaveRequest(경조사, THU, MON, 부모상_달력일.getId());
+        LeaveRequest request = leaveRequest(condolence, THU, MON, parentFuneralCalendar.getId());
 
         // then: 5일, 신청에 달력일 기준이 남는다
         assertThat(request.getDays()).isEqualByComparingTo("5");
@@ -140,7 +140,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("근무일 기준 규정은 예전처럼 주말을 빼고 센다")
     void workdayRuleExcludesWeekendsAsBefore() {
         // when: 본인 결혼(근무일 5일)으로 목~월 신청
-        LeaveRequest request = leaveRequest(경조사, THU, MON, 본인_결혼_근무일.getId());
+        LeaveRequest request = leaveRequest(condolence, THU, MON, ownWeddingWorkdays.getId());
 
         // then: 3일, 근무일 기준으로 남는다
         assertThat(request.getDays()).isEqualByComparingTo("3");
@@ -153,7 +153,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("달력일 기준 규정은 주말을 포함한 일수가 규정을 넘으면 거부한다")
     void calendarDayRuleRejectsWhenDaysWithWeekendsExceedLimit() {
         // when & then: 부모상(달력일 5일)으로 목~다음 화(달력 6일) 신청은 달력일 기준 초과로 거부
-        assertThatThrownBy(() -> leaveRequest(경조사, THU, MON.plusDays(1), 부모상_달력일.getId()))
+        assertThatThrownBy(() -> leaveRequest(condolence, THU, MON.plusDays(1), parentFuneralCalendar.getId()))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_EXCEEDED);
                     assertThat(ex.getMessage()).isEqualTo("부모상은(는) 달력일 기준 최대 5일까지 신청할 수 있습니다. (신청 6일)");
@@ -165,7 +165,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("같은 기간도 근무일 기준 규정은 규정 일수 안이라 신청된다")
     void workdayRuleAcceptsSameRangeWithinLimit() {
         // when: 본인 결혼(근무일 5일)으로 목~다음 화 신청
-        LeaveRequest request = leaveRequest(경조사, THU, MON.plusDays(1), 본인_결혼_근무일.getId());
+        LeaveRequest request = leaveRequest(condolence, THU, MON.plusDays(1), ownWeddingWorkdays.getId());
 
         // then: 근무일 4일
         assertThat(request.getDays()).isEqualByComparingTo("4");
@@ -176,10 +176,10 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("미리보기도 달력일 기준으로 일수와 초과를 알려준다")
     void previewAlsoReportsCalendarDaysAndExcess() {
         // when: 같은 규정으로 목~월(5일)과 목~다음 화(6일) 미리보기
-        LeaveRequestDtos.Eligibility within = service.eligibility(EMP, 경조사.getId(), THU, MON, null,
-                부모상_달력일.getId());
-        LeaveRequestDtos.Eligibility over = service.eligibility(EMP, 경조사.getId(), THU, MON.plusDays(1), null,
-                부모상_달력일.getId());
+        LeaveRequestDtos.Eligibility within = service.eligibility(EMP, condolence.getId(), THU, MON, null,
+                parentFuneralCalendar.getId());
+        LeaveRequestDtos.Eligibility over = service.eligibility(EMP, condolence.getId(), THU, MON.plusDays(1), null,
+                parentFuneralCalendar.getId());
 
         // then: 5일은 가능(일수 5), 6일은 신청과 같은 문구로 불가, 아무것도 저장하지 않음
         assertThat(within.allowed()).isTrue();
@@ -198,8 +198,8 @@ class LeaveRequestServiceSpecialDayBasisTest {
                 .thenReturn(List.of(new Holiday(THU.plusDays(1), "임시공휴일")));
 
         // when: 부모상(달력일)·본인 결혼(근무일)으로 각각 목~월 신청
-        LeaveRequest calendar = leaveRequest(경조사, THU, MON, 부모상_달력일.getId());
-        LeaveRequest workdays = leaveRequest(경조사, THU, MON, 본인_결혼_근무일.getId());
+        LeaveRequest calendar = leaveRequest(condolence, THU, MON, parentFuneralCalendar.getId());
+        LeaveRequest workdays = leaveRequest(condolence, THU, MON, ownWeddingWorkdays.getId());
 
         // then: 달력일은 그대로 5일, 근무일 기준은 공휴일·주말을 빼고 2일
         assertThat(calendar.getDays()).isEqualByComparingTo("5");
@@ -211,7 +211,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("달력일 기준이어도 시작일은 근무일이어야 한다")
     void calendarDayRuleStillRequiresWorkdayStart() {
         // when & then: 토요일(05-08) 시작은 거부
-        assertThatThrownBy(() -> leaveRequest(경조사, THU.plusDays(2), MON, 부모상_달력일.getId()))
+        assertThatThrownBy(() -> leaveRequest(condolence, THU.plusDays(2), MON, parentFuneralCalendar.getId()))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD));
     }
@@ -221,8 +221,8 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("반일 규정은 달력일 기준이어도 반차 0 5일이다")
     void halfDayRuleIsHalfDayEvenOnCalendarBasis() {
         // when: 생일(0.5일, 달력일 기준)을 목요일 오전으로 신청
-        LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(경조사.getId(), THU, THU,
-                "생일", null, 생일_달력일.getId(), HalfDayPart.AM));
+        LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(condolence.getId(), THU, THU,
+                "생일", null, birthdayCalendar.getId(), HalfDayPart.AM));
         LeaveRequest request = saved.get(response.id());
 
         // then: 0.5일, 종일 달력일 계산 대상이 아니다
@@ -235,11 +235,11 @@ class LeaveRequestServiceSpecialDayBasisTest {
     @DisplayName("차감하는 종류의 달력일 규정은 달력일만큼 차감한다")
     void deductingTypeCalendarRuleDeductsCalendarDays() {
         // given: 차감하는 특별 휴가에 달력일 5일 규정
-        SpecialLeaveRule 특별 = specialRule(4L, "특별", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
-        when(leaveTypeService.specialRulesOf(차감_특별휴가)).thenReturn(List.of(특별));
+        SpecialLeaveRule special = specialRule(4L, "특별", "5", SpecialRuleDayBasis.CALENDAR_DAYS);
+        when(leaveTypeService.specialRulesOf(deductSpecial)).thenReturn(List.of(special));
 
         // when: 목~월 신청
-        LeaveRequest request = leaveRequest(차감_특별휴가, THU, MON, 특별.getId());
+        LeaveRequest request = leaveRequest(deductSpecial, THU, MON, special.getId());
 
         // then: 5일 기록, 5일 차감
         assertThat(request.getDays()).isEqualByComparingTo("5");

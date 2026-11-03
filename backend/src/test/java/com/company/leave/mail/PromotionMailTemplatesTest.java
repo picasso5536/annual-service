@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("연차 사용 촉진 메일 문구")
 class PromotionMailTemplatesTest {
 
-    private static final LocalDate 기한 = LocalDate.of(2026, 11, 30);
+    private static final LocalDate DEADLINE = LocalDate.of(2026, 11, 30);
 
     // 메일 목록에서 열어 보지 않아도 남은 연차와 기한이 보이게 제목에 넣는다
     @Test
@@ -83,7 +83,7 @@ class PromotionMailTemplatesTest {
     void showsHyphenWithoutDepartment() {
         // given: 소속이 null 인 촉진 대상
         PromotionMailTemplates.Notice n = new PromotionMailTemplates.Notice("홍길동", null, LocalDate.of(2025, 12, 1),
-                기한, new BigDecimal("15"), new BigDecimal("4"), new BigDecimal("11"), BigDecimal.ZERO, "1개월 28일", 59);
+                DEADLINE, new BigDecimal("15"), new BigDecimal("4"), new BigDecimal("11"), BigDecimal.ZERO, "1개월 28일", 59);
 
         // when & then: 표의 소속 칸은 "-"
         assertThat(PromotionMailTemplates.promotion(n, null, "http://localhost:5173").content().rows())
@@ -114,7 +114,7 @@ class PromotionMailTemplatesTest {
     // 홍길동(개발팀), 2025-12-01 ~ 2026-11-30 기간, 부여 15·사용 4·남은 11일, 기한까지 1개월 28일(D-59)인 촉진 메일(결재 대기·발송자 지정)
     private static PromotionMailTemplates.Mail mail(String pending, String sender) {
         PromotionMailTemplates.Notice n = new PromotionMailTemplates.Notice("홍길동", "개발팀", LocalDate.of(2025, 12, 1),
-                기한, new BigDecimal("15"), new BigDecimal("4"), new BigDecimal("11"), new BigDecimal(pending),
+                DEADLINE, new BigDecimal("15"), new BigDecimal("4"), new BigDecimal("11"), new BigDecimal(pending),
                 "1개월 28일", 59);
         return PromotionMailTemplates.promotion(n, sender, "http://localhost:5173");
     }

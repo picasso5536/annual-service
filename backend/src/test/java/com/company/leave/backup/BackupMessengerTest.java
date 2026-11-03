@@ -52,10 +52,10 @@ class BackupMessengerTest {
 
     private BackupMessenger messenger;
 
-    private final Employee 시스템관리자 = employee(1L, "admin", Role.SYSTEM_ADMIN);
-    private final Employee 인사관리자 = employee(2L, "hr@company.com", Role.HR_ADMIN);
-    private final Employee 직원1 = employee(11L, "e1@company.com", Role.EMPLOYEE);
-    private final Employee 직원2 = employee(12L, null, Role.EMPLOYEE); // 이메일 없음: 알림만
+    private final Employee systemAdmin = employee(1L, "admin", Role.SYSTEM_ADMIN);
+    private final Employee hrAdmin = employee(2L, "hr@company.com", Role.HR_ADMIN);
+    private final Employee employee1 = employee(11L, "e1@company.com", Role.EMPLOYEE);
+    private final Employee employee2 = employee(12L, null, Role.EMPLOYEE); // 이메일 없음: 알림만
 
     /** 메일 링크 주소와 현재 시각(2026-10-13 15:30 서울)을 고정한 안내 객체를 만든다. */
     @BeforeEach
@@ -71,8 +71,8 @@ class BackupMessengerTest {
     void restoreNoticeGoesToHrAndRecheckNoticeToAllEmployees() {
         // given: 재직 중 인사관리자 1명, 재직자 4명(시스템 관리자, 인사관리자, 이메일 있는 직원, 이메일 없는 직원)
         when(employees.findIdsByAnyRoleAndStatus(List.of(Role.HR_ADMIN), EmployeeStatus.ACTIVE)).thenReturn(List.of(2L));
-        when(employees.findAllById(List.of(2L))).thenReturn(List.of(인사관리자));
-        when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(시스템관리자, 인사관리자, 직원1, 직원2));
+        when(employees.findAllById(List.of(2L))).thenReturn(List.of(hrAdmin));
+        when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(systemAdmin, hrAdmin, employee1, employee2));
 
         // when: 10월 1일 04:00 백업으로 복원 완료
         messenger.restored("시스템관리자", "auto-20261001-0400.dump", BACKUP_AT, "pre-restore-20261013-1530.dump");
@@ -109,7 +109,7 @@ class BackupMessengerTest {
         // given: 재직 중 시스템 관리자와 인사관리자
         when(employees.findIdsByAnyRoleAndStatus(List.of(Role.SYSTEM_ADMIN, Role.HR_ADMIN), EmployeeStatus.ACTIVE))
                 .thenReturn(List.of(1L, 2L));
-        when(employees.findAllById(List.of(1L, 2L))).thenReturn(List.of(시스템관리자, 인사관리자));
+        when(employees.findAllById(List.of(1L, 2L))).thenReturn(List.of(systemAdmin, hrAdmin));
 
         // when: 자동 백업 실패 안내
         messenger.autoBackupFailed("pg_dump 실행 실패");

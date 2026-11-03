@@ -48,10 +48,10 @@ class PolicyUpdateRequestRangeTest {
     @DisplayName("기본 정책 값은 그대로 통과한다")
     void defaultPolicyValuesPass() {
         // given: 근로기준법 기본값(기본 15 · 주기 2년 · 가산 1 · 상한 25, 월차 11, 반차·예약 켜짐)
-        Fields 기본 = new Fields();
+        Fields baseFields = new Fields();
 
         // when & then: 위반 없음
-        assertThat(validator.validate(기본.build())).isEmpty();
+        assertThat(validator.validate(baseFields.build())).isEmpty();
     }
 
     // 일수 칸 세 개는 같은 0~99.5 범위다. 딱 0 과 99.5 는 통과해야 한다(0 = 가산 없음 등 실제로 쓰는 값).

@@ -62,7 +62,7 @@ class LeaveRequestServicePreviewNoWriteTest {
 
     private static final long ANNUAL_ID = 1L;
     /** 지금 기간 안의 평일(오늘부터 2주 뒤 수요일) */
-    private static final LocalDate 신청일 = LocalDate.now(TestClock.CLOCK).plusDays(14).with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY));
+    private static final LocalDate APPLIED_ON = LocalDate.now(TestClock.CLOCK).plusDays(14).with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY));
 
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private LeaveTypeService leaveTypeService;
@@ -84,7 +84,7 @@ class LeaveRequestServicePreviewNoWriteTest {
     private final Map<Long, LeaveRequest> requests = new HashMap<>();
 
     // LeaveType(code, name, deductDays, paid, halfDay, deductFromAnnual, color, sortOrder)
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
 
     // 실제 잔액 서비스 + Map 저장소. 10번 직원은 입사 3년 2개월, 공휴일·맡은 부서·결재 대기 없음
     @BeforeEach
@@ -101,11 +101,11 @@ class LeaveRequestServicePreviewNoWriteTest {
                 org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         // 입사 3년차(입사일 기준이면 지금 기간이 진행 중). 이 직원의 잔액 행은 아직 하나도 없다
-        Employee 직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
+        Employee employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
                 .hireDate(LocalDate.now(TestClock.CLOCK).minusYears(3).minusMonths(2)).role(Role.EMPLOYEE).build();
-        ReflectionTestUtils.setField(직원, "id", 10L);
-        lenient().when(employeeService.getEntity(10L)).thenReturn(직원);
-        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(연차);
+        ReflectionTestUtils.setField(employee, "id", 10L);
+        lenient().when(employeeService.getEntity(10L)).thenReturn(employee);
+        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(annual);
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
         lenient().when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any())).thenReturn(List.of());
         lenient().when(departmentRepository.findByLeadId(anyLong())).thenReturn(List.of());
@@ -198,7 +198,7 @@ class LeaveRequestServicePreviewNoWriteTest {
 
         // when: 신청일과 그다음 날, 하루씩 두 묶음 미리보기
         LeaveRequestDtos.ManyEligibility many = service.eligibilityMany(10L, ANNUAL_ID,
-                List.of(new DateSpan(신청일, 신청일), new DateSpan(신청일.plusDays(1), 신청일.plusDays(1))),
+                List.of(new DateSpan(APPLIED_ON, APPLIED_ON), new DateSpan(APPLIED_ON.plusDays(1), APPLIED_ON.plusDays(1))),
                 null, null, null);
 
         // then: 신청 가능, 신청 후 잔여는 −1일 → −2일, 잔액 행은 생기지 않음
@@ -214,14 +214,14 @@ class LeaveRequestServicePreviewNoWriteTest {
     // 남은 연차 0일·마이너스 불가에서 하루 연차: 미리보기가 막고 행을 만들지 않으며, 실제 신청도 같은 문구로 막힌다.
     private void assertPreviewAndSubmitRejectWithSameReason() {
         // when: 신청일 하루 연차 미리보기
-        LeaveRequestDtos.Eligibility preview = service.eligibility(10L, ANNUAL_ID, 신청일, 신청일, null, null);
+        LeaveRequestDtos.Eligibility preview = service.eligibility(10L, ANNUAL_ID, APPLIED_ON, APPLIED_ON, null, null);
 
         // then: 신청 불가, 잔액 행은 생기지 않음
         assertThat(preview.allowed()).isFalse();
         assertThat(rows).as("미리보기는 잔액 행을 만들지 않는다").isEmpty();
 
         // when & then: 같은 날 실제 신청은 미리보기 사유와 똑같은 문구로 거부
-        assertThatThrownBy(() -> service.create(10L, new LeaveRequestDtos.Create(ANNUAL_ID, 신청일, 신청일, "사유")))
+        assertThatThrownBy(() -> service.create(10L, new LeaveRequestDtos.Create(ANNUAL_ID, APPLIED_ON, APPLIED_ON, "사유")))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).isEqualTo(preview.reason()));
     }
@@ -232,7 +232,7 @@ class LeaveRequestServicePreviewNoWriteTest {
         ReflectionTestUtils.setField(policy, "allowNegative", true);
 
         // when: 신청일 하루 연차 미리보기
-        LeaveRequestDtos.Eligibility preview = service.eligibility(10L, ANNUAL_ID, 신청일, 신청일, null, null);
+        LeaveRequestDtos.Eligibility preview = service.eligibility(10L, ANNUAL_ID, APPLIED_ON, APPLIED_ON, null, null);
 
         // then: 신청 가능, 지금 잔여 0일, 신청 후 −1일, 잔액 행은 아직 없음
         assertThat(preview.allowed()).isTrue();
@@ -242,7 +242,7 @@ class LeaveRequestServicePreviewNoWriteTest {
 
         // when: 같은 날 실제로 신청
         LeaveRequestDtos.Response created = service.create(10L,
-                new LeaveRequestDtos.Create(ANNUAL_ID, 신청일, 신청일, "사유"));
+                new LeaveRequestDtos.Create(ANNUAL_ID, APPLIED_ON, APPLIED_ON, "사유"));
 
         // then: 차감 일수가 미리보기와 같고, 새로 생긴 행의 잔여가 미리보기 잔여와 같음
         LeaveRequest saved = requests.get(created.id());

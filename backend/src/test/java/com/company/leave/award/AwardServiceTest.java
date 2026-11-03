@@ -63,9 +63,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 @DisplayName("일반 포상휴가")
 class AwardServiceTest {
 
-    private static final int 지금_기간 = 2026;
+    private static final int currentPeriod = 2026;
     /** 2020-03-02 입사, 입사일 기준: 지금 기간 2026-03-02 ~ 2027-03-01 의 마지막 날 */
-    private static final LocalDate 사용_기한 = LocalDate.of(2027, 3, 1);
+    private static final LocalDate useDeadline = LocalDate.of(2027, 3, 1);
 
     @Mock private AwardItemRepository itemRepository;
     @Mock private LeaveAwardRepository awardRepository;
@@ -81,9 +81,9 @@ class AwardServiceTest {
     private final Map<Integer, LeaveBalance> balances = new HashMap<>();
     private final Map<Long, LeaveAward> saved = new HashMap<>();
 
-    private Employee 직원;
-    private Employee 인사;
-    private AwardItem 프로젝트;
+    private Employee targetEmployee;
+    private Employee hr;
+    private AwardItem projectItem;
 
     // 공통 준비: 직원(10)·인사관리자(11), 항목 "프로젝트 완성" 2일, 지금 기간 부여 15일. 저장한 기록은 Map 에 쌓이고
     // 지금 상태 조회는 그 기록의 상태를 돌려준다
@@ -94,17 +94,17 @@ class AwardServiceTest {
         service = new AwardService(itemRepository, awardRepository, employeeRepository, requestRepository,
                 balanceService, periods, policyService, messenger, auditService, TestClock.CLOCK);
 
-        직원 = employee(10L, "홍길동", Role.EMPLOYEE);
-        인사 = employee(11L, "이인사", Role.HR_ADMIN);
-        프로젝트 = new AwardItem("프로젝트 완성", "OO 프로젝트 마감으로 야근이 많아 지급", new BigDecimal("2"), 0);
-        ReflectionTestUtils.setField(프로젝트, "id", 1L);
+        targetEmployee = employee(10L, "홍길동", Role.EMPLOYEE);
+        hr = employee(11L, "이인사", Role.HR_ADMIN);
+        projectItem = new AwardItem("프로젝트 완성", "OO 프로젝트 마감으로 야근이 많아 지급", new BigDecimal("2"), 0);
+        ReflectionTestUtils.setField(projectItem, "id", 1L);
 
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
-        lenient().when(itemRepository.findById(1L)).thenReturn(Optional.of(프로젝트));
-        lenient().when(employeeRepository.findById(10L)).thenReturn(Optional.of(직원));
-        lenient().when(employeeRepository.findById(11L)).thenReturn(Optional.of(인사));
+        lenient().when(itemRepository.findById(1L)).thenReturn(Optional.of(projectItem));
+        lenient().when(employeeRepository.findById(10L)).thenReturn(Optional.of(targetEmployee));
+        lenient().when(employeeRepository.findById(11L)).thenReturn(Optional.of(hr));
         lenient().when(employeeRepository.findIdsByAnyRoleAndStatus(any(), any())).thenReturn(List.of(11L));
-        lenient().when(employeeRepository.findAllById(List.of(11L))).thenReturn(List.of(인사));
+        lenient().when(employeeRepository.findAllById(List.of(11L))).thenReturn(List.of(hr));
         lenient().when(balanceService.getOrCreate(eq(10L), anyInt())).thenAnswer(inv ->
                 balances.computeIfAbsent(inv.<Integer>getArgument(1), y -> new LeaveBalance(10L, y)));
         lenient().when(balanceService.find(eq(10L), anyInt()))
@@ -120,7 +120,7 @@ class AwardServiceTest {
         lenient().when(awardRepository.findCurrentStatus(anyLong()))
                 .thenAnswer(inv -> Optional.ofNullable(saved.get(inv.<Long>getArgument(0))).map(LeaveAward::getStatus));
 
-        balances.computeIfAbsent(지금_기간, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
+        balances.computeIfAbsent(currentPeriod, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
     }
 
     // --- 신청과 결재 ---
@@ -138,8 +138,8 @@ class AwardServiceTest {
         assertThat(a.status()).isEqualTo(AwardStatus.PENDING);
         assertThat(a.kind()).isEqualTo(AwardKind.REQUEST);
         assertThat(a.reason()).isEqualTo("야근 많았음");
-        assertThat(balances.get(지금_기간).getAwarded()).isZero();
-        verify(messenger).requested(any(), eq(List.of(인사)));
+        assertThat(balances.get(currentPeriod).getAwarded()).isZero();
+        verify(messenger).requested(any(), eq(List.of(hr)));
     }
 
     // 사용자 결정 3: 자동 승인 스위치를 켜면 신청과 함께 승인된다(결재자 없음). 이벤트 로그에 자동 승인을 남긴다.
@@ -156,10 +156,10 @@ class AwardServiceTest {
         assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
         assertThat(a.autoApproved()).isTrue();
         assertThat(a.decidedByName()).isNull();
-        assertThat(a.appliedYear()).isEqualTo(지금_기간);
-        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
-        assertThat(balances.get(지금_기간).remaining()).isEqualByComparingTo("17");
-        verify(messenger).autoApproved(any(), eq(List.of(인사)), eq(사용_기한));
+        assertThat(a.appliedYear()).isEqualTo(currentPeriod);
+        assertThat(balances.get(currentPeriod).getAwarded()).isEqualByComparingTo("2");
+        assertThat(balances.get(currentPeriod).remaining()).isEqualByComparingTo("17");
+        verify(messenger).autoApproved(any(), eq(List.of(hr)), eq(useDeadline));
         verify(messenger, never()).requested(any(), any());
         verify(auditService).record(eq("auto_approve"), eq("awards"), anyString(), anyString(), eq(true));
     }
@@ -170,7 +170,7 @@ class AwardServiceTest {
     void approvalAddsRequestedDaysToTodaysPeriod() {
         // given: 2일 항목으로 신청한 뒤 항목을 5일로 바꿈
         AwardDtos.Award applied = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
-        프로젝트.update("프로젝트 완성", null, new BigDecimal("5"), 0);
+        projectItem.update("프로젝트 완성", null, new BigDecimal("5"), 0);
 
         // when: 인사관리자가 승인
         AwardDtos.Award a = service.approve(applied.id(), 11L);
@@ -179,8 +179,8 @@ class AwardServiceTest {
         assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
         assertThat(a.days()).isEqualByComparingTo("2");
         assertThat(a.decidedByName()).isEqualTo("이인사");
-        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
-        verify(messenger).approved(any(), eq(인사), eq(사용_기한));
+        assertThat(balances.get(currentPeriod).getAwarded()).isEqualByComparingTo("2");
+        verify(messenger).approved(any(), eq(hr), eq(useDeadline));
     }
 
     // 두 인사관리자가 동시에 누르거나 오래된 화면에서 다시 누르면 두 번 더해지면 안 된다.
@@ -197,7 +197,7 @@ class AwardServiceTest {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
         assertThatThrownBy(() -> service.reject(applied.id(), 11L, "중복"))
                 .isInstanceOf(BusinessException.class);
-        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
+        assertThat(balances.get(currentPeriod).getAwarded()).isEqualByComparingTo("2");
     }
 
     // 반려는 잔여를 바꾸지 않고 사유를 남긴다.
@@ -213,8 +213,8 @@ class AwardServiceTest {
         // then: 반려, 사유(앞뒤 공백 없이), 잔여 그대로, 반려 안내
         assertThat(a.status()).isEqualTo(AwardStatus.REJECTED);
         assertThat(a.rejectReason()).isEqualTo("대상 아님");
-        assertThat(balances.get(지금_기간).getAwarded()).isZero();
-        verify(messenger).rejected(any(), eq(인사), eq("대상 아님"));
+        assertThat(balances.get(currentPeriod).getAwarded()).isZero();
+        verify(messenger).rejected(any(), eq(hr), eq("대상 아님"));
     }
 
     // 사용자 결정 3: 인사관리자 본인 신청도 본인이 승인할 수 있고, 이벤트 로그에 본인 승인임이 보여야 한다.
@@ -222,7 +222,7 @@ class AwardServiceTest {
     @DisplayName("인사관리자가 본인 신청을 승인하면 본인 승인으로 남긴다")
     void hrApprovingOwnRequestIsRecordedAsSelfApproval() {
         // given: 인사관리자(11) 본인 신청
-        lenient().when(balanceService.getOrCreate(eq(11L), anyInt())).thenReturn(new LeaveBalance(11L, 지금_기간));
+        lenient().when(balanceService.getOrCreate(eq(11L), anyInt())).thenReturn(new LeaveBalance(11L, currentPeriod));
         AwardDtos.Award applied = service.apply(11L, new AwardDtos.ApplyRequest(1L, null));
 
         // when: 본인이 승인
@@ -237,7 +237,7 @@ class AwardServiceTest {
     @DisplayName("퇴사자는 신청할 수 없다")
     void resignedEmployeeCannotRequest() {
         // given: 퇴사한 직원
-        직원.resign(LocalDate.of(2026, 10, 1));
+        targetEmployee.resign(LocalDate.of(2026, 10, 1));
 
         // when & then: 403, 아무것도 저장하지 않음
         assertThatThrownBy(() -> service.apply(10L, new AwardDtos.ApplyRequest(1L, null)))
@@ -265,7 +265,7 @@ class AwardServiceTest {
 
         // then: 철회, 인사관리자에게 알림
         assertThat(a.status()).isEqualTo(AwardStatus.WITHDRAWN);
-        verify(messenger).withdrawn(any(), eq(List.of(인사)));
+        verify(messenger).withdrawn(any(), eq(List.of(hr)));
     }
 
     // --- 지급 ---
@@ -275,10 +275,10 @@ class AwardServiceTest {
     @DisplayName("지급은 고른 사람마다 승인된 기록을 만들고 지금 기간 잔여에 더한다")
     void grantCreatesApprovedRecordPerRecipientAndAddsBalance() {
         // given: 직원(10)과 다른 직원(12)
-        Employee 김사원 = employee(12L, "김사원", Role.EMPLOYEE);
-        LeaveBalance 김사원_잔액 = new LeaveBalance(12L, 지금_기간);
-        when(employeeRepository.findAllById(List.of(10L, 12L))).thenReturn(List.of(직원, 김사원));
-        when(balanceService.getOrCreate(eq(12L), anyInt())).thenReturn(김사원_잔액);
+        Employee kimStaff = employee(12L, "김사원", Role.EMPLOYEE);
+        LeaveBalance kimStaffBalance = new LeaveBalance(12L, currentPeriod);
+        when(employeeRepository.findAllById(List.of(10L, 12L))).thenReturn(List.of(targetEmployee, kimStaff));
+        when(balanceService.getOrCreate(eq(12L), anyInt())).thenReturn(kimStaffBalance);
 
         // when: 인사관리자가 둘에게 "프로젝트 완성" 지급(같은 사람을 두 번 보내도 한 번)
         List<AwardDtos.Award> granted = service.grant(11L,
@@ -290,9 +290,9 @@ class AwardServiceTest {
             assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
             assertThat(a.reason()).isEqualTo("OO 프로젝트");
         });
-        assertThat(balances.get(지금_기간).getAwarded()).isEqualByComparingTo("2");
-        assertThat(김사원_잔액.getAwarded()).isEqualByComparingTo("2");
-        verify(messenger, times(2)).granted(any(), eq(인사), eq(사용_기한));
+        assertThat(balances.get(currentPeriod).getAwarded()).isEqualByComparingTo("2");
+        assertThat(kimStaffBalance.getAwarded()).isEqualByComparingTo("2");
+        verify(messenger, times(2)).granted(any(), eq(hr), eq(useDeadline));
     }
 
     // 한 사람이라도 대상이 아니면 아무에게도 주지 않는다(일부만 지급되면 누가 받았는지 헷갈린다).
@@ -303,10 +303,10 @@ class AwardServiceTest {
         Employee admin = Employee.builder().email("admin").name("시스템 관리자").systemAccount(true)
                 .role(Role.SYSTEM_ADMIN).build();
         ReflectionTestUtils.setField(admin, "id", 1L);
-        Employee 퇴사자 = employee(13L, "퇴사자", Role.EMPLOYEE);
-        퇴사자.resign(LocalDate.of(2026, 9, 30));
-        when(employeeRepository.findAllById(List.of(10L, 1L))).thenReturn(List.of(직원, admin));
-        when(employeeRepository.findAllById(List.of(10L, 13L))).thenReturn(List.of(직원, 퇴사자));
+        Employee resigned = employee(13L, "퇴사자", Role.EMPLOYEE);
+        resigned.resign(LocalDate.of(2026, 9, 30));
+        when(employeeRepository.findAllById(List.of(10L, 1L))).thenReturn(List.of(targetEmployee, admin));
+        when(employeeRepository.findAllById(List.of(10L, 13L))).thenReturn(List.of(targetEmployee, resigned));
 
         // when & then: 둘 다 400, 직원(10)에게도 더하지 않음
         assertThatThrownBy(() -> service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L, 1L), null)))
@@ -315,7 +315,7 @@ class AwardServiceTest {
         assertThatThrownBy(() -> service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L, 13L), null)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("퇴사자"));
-        assertThat(balances.get(지금_기간).getAwarded()).isZero();
+        assertThat(balances.get(currentPeriod).getAwarded()).isZero();
         verify(awardRepository, never()).save(any());
     }
 
@@ -324,8 +324,8 @@ class AwardServiceTest {
     @DisplayName("인사관리자가 본인에게 지급하면 본인 지급으로 남긴다")
     void hrGrantingSelfIsRecordedAsSelfGrant() {
         // given: 받는 사람에 인사관리자 본인
-        when(employeeRepository.findAllById(List.of(11L))).thenReturn(List.of(인사));
-        when(balanceService.getOrCreate(eq(11L), anyInt())).thenReturn(new LeaveBalance(11L, 지금_기간));
+        when(employeeRepository.findAllById(List.of(11L))).thenReturn(List.of(hr));
+        when(balanceService.getOrCreate(eq(11L), anyInt())).thenReturn(new LeaveBalance(11L, currentPeriod));
 
         // when: 본인에게 지급
         service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(11L), null));
@@ -341,9 +341,9 @@ class AwardServiceTest {
     @DisplayName("회수하면 더한 일수를 빼고 이미 써서 모자라면 잔여가 마이너스가 된다")
     void revokeSubtractsDaysAndCanGoNegative() {
         // given: 지급 2일 뒤 17일을 모두 쓴 상태(잔여 0)
-        when(employeeRepository.findAllById(List.of(10L))).thenReturn(List.of(직원));
+        when(employeeRepository.findAllById(List.of(10L))).thenReturn(List.of(targetEmployee));
         AwardDtos.Award granted = service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L), null)).get(0);
-        balances.get(지금_기간).addUsed(new BigDecimal("17"));
+        balances.get(currentPeriod).addUsed(new BigDecimal("17"));
 
         // when: "중복 지급"으로 회수
         AwardDtos.Award a = service.revoke(granted.id(), 11L, "중복 지급");
@@ -351,9 +351,9 @@ class AwardServiceTest {
         // then: 회수, 포상 0, 잔여 −2, 회수 안내에 잔여 −2
         assertThat(a.status()).isEqualTo(AwardStatus.REVOKED);
         assertThat(a.revokeReason()).isEqualTo("중복 지급");
-        assertThat(balances.get(지금_기간).getAwarded()).isZero();
-        assertThat(balances.get(지금_기간).remaining()).isEqualByComparingTo("-2");
-        verify(messenger).revoked(any(), eq(인사), eq("중복 지급"), argThat(r -> r.compareTo(new BigDecimal("-2")) == 0));
+        assertThat(balances.get(currentPeriod).getAwarded()).isZero();
+        assertThat(balances.get(currentPeriod).remaining()).isEqualByComparingTo("-2");
+        verify(messenger).revoked(any(), eq(hr), eq("중복 지급"), argThat(r -> r.compareTo(new BigDecimal("-2")) == 0));
     }
 
     // 사용자 결정 1: 기간이 끝난 포상은 남은 연차와 함께 이미 소멸했다. 지난 기간에서 빼면 다음 기간 갚을 몫이 되어 버린다.
@@ -361,9 +361,9 @@ class AwardServiceTest {
     @DisplayName("기간이 끝난 포상은 회수할 수 없다")
     void cannotRevokeAwardFromEndedPeriod() {
         // given: 지난 기간(2025년 기간)에 더한 승인 포상
-        LeaveAward 지난 = LeaveAward.grant(직원, 프로젝트, null, 인사, TestClock.CLOCK.instant(), 2025);
-        ReflectionTestUtils.setField(지난, "id", 900L);
-        saved.put(900L, 지난);
+        LeaveAward pastAward = LeaveAward.grant(targetEmployee, projectItem, null, hr, TestClock.CLOCK.instant(), 2025);
+        ReflectionTestUtils.setField(pastAward, "id", 900L);
+        saved.put(900L, pastAward);
 
         // when & then: 409 와 안내, 상태는 승인 그대로
         assertThatThrownBy(() -> service.revoke(900L, 11L, "회수"))
@@ -371,7 +371,7 @@ class AwardServiceTest {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
                     assertThat(ex.getMessage()).isEqualTo(AwardService.NOT_REVOCABLE);
                 });
-        assertThat(지난.getStatus()).isEqualTo(AwardStatus.APPROVED);
+        assertThat(pastAward.getStatus()).isEqualTo(AwardStatus.APPROVED);
     }
 
     // 인사관리자 목록은 승인 건마다 회수할 수 있는지와 지금 잔여를 함께 줘서, 화면이 마이너스가 되는지 미리 경고한다.
@@ -379,11 +379,11 @@ class AwardServiceTest {
     @DisplayName("목록은 승인 건에 회수 가능 여부와 지금 잔여를 함께 준다")
     void listIncludesRevocabilityAndCurrentBalance() {
         // given: 지금 기간 지급 한 건, 지난 기간 지급 한 건
-        when(employeeRepository.findAllById(List.of(10L))).thenReturn(List.of(직원));
-        AwardDtos.Award 지금 = service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L), null)).get(0);
-        LeaveAward 지난 = LeaveAward.grant(직원, 프로젝트, null, 인사, TestClock.CLOCK.instant(), 2025);
+        when(employeeRepository.findAllById(List.of(10L))).thenReturn(List.of(targetEmployee));
+        AwardDtos.Award currentAward = service.grant(11L, new AwardDtos.GrantRequest(1L, List.of(10L), null)).get(0);
+        LeaveAward pastAward = LeaveAward.grant(targetEmployee, projectItem, null, hr, TestClock.CLOCK.instant(), 2025);
         when(awardRepository.findByStatusInOrderByCreatedAtDescIdDesc(any()))
-                .thenReturn(List.of(saved.get(지금.id()), 지난));
+                .thenReturn(List.of(saved.get(currentAward.id()), pastAward));
 
         // when: 승인 건 목록
         List<AwardDtos.Award> list = service.list(List.of(AwardStatus.APPROVED));

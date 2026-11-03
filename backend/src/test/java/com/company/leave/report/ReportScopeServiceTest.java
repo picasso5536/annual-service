@@ -110,14 +110,14 @@ class ReportScopeServiceTest {
     @DisplayName("중간 팀장의 리포트에는 손자 팀을 함께 맡은 상위 팀장이 빠진다")
     void midLeadReportExcludesUpperLeadAlsoLeadingGrandchild() {
         // given: 연구소(2) ⊃ 플랫폼실(3) ⊃ 개발1파트(4). 연구소장(20)이 연구소·개발1파트, 플랫폼실장(30)이 플랫폼실을 맡음
-        Department 연구소 = department(2L);
-        Department 플랫폼실 = childDepartment(3L, 연구소);
-        Department 개발1파트 = childDepartment(4L, 플랫폼실);
-        Employee 연구소장 = employee(20L, Role.TEAM_LEAD);
-        연구소.assignLead(연구소장);
-        개발1파트.assignLead(연구소장);
+        Department lab = department(2L);
+        Department platformOffice = childDepartment(3L, lab);
+        Department dev1Part = childDepartment(4L, platformOffice);
+        Employee labHead = employee(20L, Role.TEAM_LEAD);
+        lab.assignLead(labHead);
+        dev1Part.assignLead(labHead);
         when(employeeRepository.findById(30L)).thenReturn(Optional.of(employee(30L, Role.TEAM_LEAD)));
-        when(departmentRepository.findByLeadId(30L)).thenReturn(List.of(플랫폼실));
+        when(departmentRepository.findByLeadId(30L)).thenReturn(List.of(platformOffice));
         when(departmentRepository.findSubtreeIds(3L)).thenReturn(List.of(3L, 4L));
         // 플랫폼실·개발1파트 소속(동시 소속 포함): 플랫폼실장 30, 개발1파트원 31, 연구소장 20
         when(employeeRepository.findIdsByDepartmentIdIn(Set.of(3L, 4L))).thenReturn(List.of(30L, 31L, 20L));
@@ -127,7 +127,7 @@ class ReportScopeServiceTest {
 
         // then: 연구소장은 빠지고, 고르면 범위 밖(403)이다. 진짜 팀원은 그대로
         assertThat(scope.employeeIds()).containsExactlyInAnyOrder(30L, 31L);
-        assertThat(scope.includes(연구소장)).isFalse();
+        assertThat(scope.includes(labHead)).isFalse();
         assertThat(scope.covers(List.of(), List.of(20L))).as("상위 팀장을 고르면 범위 밖").isFalse();
         assertThat(scope.departmentIds()).containsExactlyInAnyOrder(3L, 4L);
     }
@@ -137,16 +137,16 @@ class ReportScopeServiceTest {
     @DisplayName("상위 팀장의 리포트에는 아래 중간 팀장이 그대로 들어간다")
     void upperLeadReportIncludesMidLead() {
         // given: 같은 조직에서 연구소장(20)의 범위, 소속은 연구소장·플랫폼실장(30)·개발1파트원(31)
-        Department 연구소 = department(2L);
-        Department 플랫폼실 = childDepartment(3L, 연구소);
-        Department 개발1파트 = childDepartment(4L, 플랫폼실);
-        Employee 연구소장 = employee(20L, Role.TEAM_LEAD);
-        Employee 플랫폼실장 = employee(30L, Role.TEAM_LEAD);
-        연구소.assignLead(연구소장);
-        개발1파트.assignLead(연구소장);
-        플랫폼실.assignLead(플랫폼실장);
-        when(employeeRepository.findById(20L)).thenReturn(Optional.of(연구소장));
-        when(departmentRepository.findByLeadId(20L)).thenReturn(List.of(연구소, 개발1파트));
+        Department lab = department(2L);
+        Department platformOffice = childDepartment(3L, lab);
+        Department dev1Part = childDepartment(4L, platformOffice);
+        Employee labHead = employee(20L, Role.TEAM_LEAD);
+        Employee officeHead = employee(30L, Role.TEAM_LEAD);
+        lab.assignLead(labHead);
+        dev1Part.assignLead(labHead);
+        platformOffice.assignLead(officeHead);
+        when(employeeRepository.findById(20L)).thenReturn(Optional.of(labHead));
+        when(departmentRepository.findByLeadId(20L)).thenReturn(List.of(lab, dev1Part));
         when(departmentRepository.findSubtreeIds(2L)).thenReturn(List.of(2L, 3L, 4L));
         when(departmentRepository.findSubtreeIds(4L)).thenReturn(List.of(4L));
         when(employeeRepository.findIdsByDepartmentIdIn(Set.of(2L, 3L, 4L))).thenReturn(List.of(20L, 30L, 31L));

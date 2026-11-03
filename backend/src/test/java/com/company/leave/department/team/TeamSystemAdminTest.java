@@ -59,11 +59,11 @@ class TeamSystemAdminTest {
     private TeamService service;
     private final Map<Long, Employee> employees = new HashMap<>();
 
-    private Department 연구소;
-    private Department 경영지원팀;
-    private Employee 관리자;
-    private Employee 연구소장;
-    private Employee 개발팀원;
+    private Department lab;
+    private Department supportTeam;
+    private Employee admin;
+    private Employee labHead;
+    private Employee devMember;
 
     // 공통 준비: 연구소(하위 개발팀)에 소속된 시스템 관리자, 연구소장, 개발팀원
     @BeforeEach
@@ -72,21 +72,21 @@ class TeamSystemAdminTest {
                 leaveRequestService, requestRepository, balanceService,
                 new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
                 TransactionOperations.withoutTransaction());
-        연구소 = department(26L, "연구소", null);
-        Department 개발팀 = department(27L, "개발팀", 연구소);
-        경영지원팀 = department(29L, "경영지원팀", null);
-        관리자 = employee(1L, "시스템관리자", 연구소, Role.SYSTEM_ADMIN);
-        ReflectionTestUtils.setField(관리자, "systemAccount", true);
-        연구소장 = employee(12L, "박태호", 연구소, Role.TEAM_LEAD);
-        개발팀원 = employee(94L, "문예린", 개발팀, Role.EMPLOYEE);
-        연구소.assignLead(연구소장);
+        lab = department(26L, "연구소", null);
+        Department devTeam = department(27L, "개발팀", lab);
+        supportTeam = department(29L, "경영지원팀", null);
+        admin = employee(1L, "시스템관리자", lab, Role.SYSTEM_ADMIN);
+        ReflectionTestUtils.setField(admin, "systemAccount", true);
+        labHead = employee(12L, "박태호", lab, Role.TEAM_LEAD);
+        devMember = employee(94L, "문예린", devTeam, Role.EMPLOYEE);
+        lab.assignLead(labHead);
 
         lenient().when(employeeService.getEntity(anyLong())).thenAnswer(inv -> employees.get(inv.<Long>getArgument(0)));
         lenient().when(departmentRepository.findByLeadId(anyLong())).thenReturn(List.of());
-        lenient().when(departmentRepository.findByLeadId(12L)).thenReturn(List.of(연구소));
+        lenient().when(departmentRepository.findByLeadId(12L)).thenReturn(List.of(lab));
         lenient().when(departmentRepository.findSubtreeIds(26L)).thenReturn(List.of(26L, 27L));
         lenient().when(employeeService.employeeIdsInDepartments(Set.of(26L, 27L))).thenReturn(Set.of(1L, 12L, 94L));
-        lenient().when(employeeRepository.findAllById(any())).thenReturn(List.of(관리자, 연구소장, 개발팀원));
+        lenient().when(employeeRepository.findAllById(any())).thenReturn(List.of(admin, labHead, devMember));
         lenient().when(policyService.getActivePolicy()).thenReturn(LeavePolicy.createDefault());
     }
 
@@ -96,7 +96,7 @@ class TeamSystemAdminTest {
     void systemAdminWithDepartmentSeesMembersIncludingSubDepartments() {
         // given: 연구소 소속 시스템 관리자(부서장 아님)
         // when: 팀원 현황을 연다
-        List<TeamDtos.Member> members = service.members(관리자.getId());
+        List<TeamDtos.Member> members = service.members(admin.getId());
 
         // then: 연구소장과 하위 개발팀원이 보인다
         assertThat(members).extracting(TeamDtos.Member::name).containsExactlyInAnyOrder("박태호", "문예린");
@@ -108,7 +108,7 @@ class TeamSystemAdminTest {
     void systemAdminIsNotInLeadsMemberList() {
         // given: 시스템 관리자가 소속된 연구소의 팀장
         // when: 연구소장이 팀원 현황을 연다
-        List<TeamDtos.Member> members = service.members(연구소장.getId());
+        List<TeamDtos.Member> members = service.members(labHead.getId());
 
         // then: 개발팀원만, 시스템 관리자는 빠진다
         assertThat(members).extracting(TeamDtos.Member::name).containsExactly("문예린");
@@ -119,12 +119,12 @@ class TeamSystemAdminTest {
     @DisplayName("시스템 관리자는 직원의 동료 목록에도 들지 않는다")
     void systemAdminIsNotInEmployeesColleagueList() {
         // given: 연구소 소속 직원 화면(연구소에는 시스템 관리자·연구소장)
-        Employee 연구원 = employee(93L, "김도현", 연구소, Role.EMPLOYEE);
+        Employee researcher = employee(93L, "김도현", lab, Role.EMPLOYEE);
         when(employeeService.employeeIdsInDepartments(List.of(26L))).thenReturn(Set.of(1L, 12L, 93L));
-        when(employeeRepository.findAllById(any())).thenReturn(List.of(관리자, 연구소장, 연구원));
+        when(employeeRepository.findAllById(any())).thenReturn(List.of(admin, labHead, researcher));
 
         // when: 연구원이 팀원 현황을 연다
-        List<TeamDtos.Colleague> colleagues = service.colleagues(연구원.getId());
+        List<TeamDtos.Colleague> colleagues = service.colleagues(researcher.getId());
 
         // then: 연구소장만 보인다
         assertThat(colleagues).extracting(TeamDtos.Colleague::name).containsExactly("박태호");
@@ -136,7 +136,7 @@ class TeamSystemAdminTest {
     void systemAdminSeesOwnDepartmentAutoApproval() {
         // given: 연구소 소속 시스템 관리자
         // when: 설정 탭을 연다
-        TeamDtos.Settings settings = service.settings(관리자.getId());
+        TeamDtos.Settings settings = service.settings(admin.getId());
 
         // then: 연구소 한 부서
         assertThat(settings.departments()).extracting(TeamDtos.DepartmentSetting::departmentName)
@@ -152,11 +152,11 @@ class TeamSystemAdminTest {
                 List.of(new TeamDtos.DepartmentSwitches(26L, true, false)));
 
         // when: 시스템 관리자가 신청 자동 승인을 켜고 저장
-        service.save(관리자.getId(), req);
+        service.save(admin.getId(), req);
 
         // then: 연구소 설정이 켜졌다
-        assertThat(연구소.isAutoApproveRequests()).isTrue();
-        assertThat(연구소.isAutoApproveCancellations()).isFalse();
+        assertThat(lab.isAutoApproveRequests()).isTrue();
+        assertThat(lab.isAutoApproveCancellations()).isFalse();
     }
 
     // 소속 부서만 맡는다. 다른 부서 설정까지 열면 팀장 권한 경계가 무너진다.
@@ -168,10 +168,10 @@ class TeamSystemAdminTest {
                 List.of(new TeamDtos.DepartmentSwitches(29L, true, true)));
 
         // when & then: 거부되고 경영지원팀 설정은 그대로
-        assertThatThrownBy(() -> service.save(관리자.getId(), req))
+        assertThatThrownBy(() -> service.save(admin.getId(), req))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-        assertThat(경영지원팀.isAutoApproveRequests()).isFalse();
+        assertThat(supportTeam.isAutoApproveRequests()).isFalse();
     }
 
     // 부서가 없는 시스템 관리자에게는 맡을 팀이 없다(예전과 같음).
@@ -179,11 +179,11 @@ class TeamSystemAdminTest {
     @DisplayName("소속 부서가 없는 시스템 관리자는 팀원도 설정도 없다")
     void systemAdminWithoutDepartmentHasNoMembersOrSettings() {
         // given: 부서가 없는 시스템 관리자
-        ReflectionTestUtils.setField(관리자, "department", null);
+        ReflectionTestUtils.setField(admin, "department", null);
 
         // when: 팀원 현황과 설정을 연다
-        List<TeamDtos.Member> members = service.members(관리자.getId());
-        TeamDtos.Settings settings = service.settings(관리자.getId());
+        List<TeamDtos.Member> members = service.members(admin.getId());
+        TeamDtos.Settings settings = service.settings(admin.getId());
 
         // then: 둘 다 비어 있다
         assertThat(members).isEmpty();
@@ -195,11 +195,11 @@ class TeamSystemAdminTest {
     @DisplayName("관리 전용 계정이 아니면 소속 부서를 맡은 부서로 보지 않는다")
     void nonSystemAccountDepartmentIsNotTreatedAsLed() {
         // given: 경영지원팀 소속 인사관리자, 부서장 아님
-        Employee 인사관리자 = employee(2L, "인사관리자", 경영지원팀, Role.HR_ADMIN);
+        Employee hrAdmin = employee(2L, "인사관리자", supportTeam, Role.HR_ADMIN);
 
         // when: 팀원 현황과 설정을 연다
-        List<TeamDtos.Member> members = service.members(인사관리자.getId());
-        TeamDtos.Settings settings = service.settings(인사관리자.getId());
+        List<TeamDtos.Member> members = service.members(hrAdmin.getId());
+        TeamDtos.Settings settings = service.settings(hrAdmin.getId());
 
         // then: 맡은 부서가 없어 비어 있다
         assertThat(members).isEmpty();

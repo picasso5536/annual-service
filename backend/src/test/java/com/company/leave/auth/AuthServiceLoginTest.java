@@ -222,16 +222,16 @@ class AuthServiceLoginTest {
     void replacesPreviousUsersSessionInSameBrowser() {
         // given: 공용 PC: 앞사람이 쓰던 세션이 남아 있다
         givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
-        MockHttpSession 앞사람 = new MockHttpSession();
-        앞사람.setAttribute("앞사람_속성", "x");
-        request.setSession(앞사람);
+        MockHttpSession previousSession = new MockHttpSession();
+        previousSession.setAttribute("앞사람_속성", "x");
+        request.setSession(previousSession);
 
         // when: 다른 사람이 로그인한다
         authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
 
         // then: 앞사람 세션은 무효가 되고, 새 세션에는 앞사람 속성이 없다
-        assertThat(앞사람.isInvalid()).isTrue();
-        assertThat(request.getSession(false)).isNotSameAs(앞사람);
+        assertThat(previousSession.isInvalid()).isTrue();
+        assertThat(request.getSession(false)).isNotSameAs(previousSession);
         assertThat(request.getSession(false).getAttribute("앞사람_속성")).isNull();
     }
 
@@ -411,9 +411,9 @@ class AuthServiceLoginTest {
     @DisplayName("있는 계정은 이름과 아이디를 그대로 남기되 이름의 줄바꿈은 지운다")
     void existingAccountLogsNameAndIdWithoutNewlines() {
         // given: 이름에 줄바꿈이 섞인 재직 직원
-        Employee 직원 = employee(EmployeeStatus.ACTIVE);
-        org.springframework.test.util.ReflectionTestUtils.setField(직원, "name", "테스트\n사원");
-        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(직원));
+        Employee targetEmployee = employee(EmployeeStatus.ACTIVE);
+        org.springframework.test.util.ReflectionTestUtils.setField(targetEmployee, "name", "테스트\n사원");
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(targetEmployee));
 
         // when: 그 이메일의 기록용 이름을 만든다
         AuthService.LoginLog log = authService.loginIdForLog(EMAIL);

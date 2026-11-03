@@ -179,7 +179,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 - **Unit tests**:
   - JUnit 5 + AssertJ + Mockito.
-  - English lowerCamelCase method names, each with a Korean `@DisplayName` saying what it checks (2026-11-03; before that, method names were Korean). The class keeps its Korean `@DisplayName`; `@Nested` classes get English names and a Korean `@DisplayName` too. Helper methods are English and get no `@DisplayName`.
+  - English lowerCamelCase method names, each with a Korean `@DisplayName` saying what it checks (2026-11-03; before that, method names were Korean). The class keeps its Korean `@DisplayName`; `@Nested` classes get English names and a Korean `@DisplayName` too. Helper methods are English and get no `@DisplayName`. Fields, local variables, parameters and constants are English too (`devTeam`, `hrAdmin`, `MONDAY`); Korean stays only in comments, strings and `@DisplayName`.
   - Example: `@Test @DisplayName("취소 요청 중인 반차가 있는 날에는 반차 시간차도 신청할 수 없다") void rejectsHalfDayOrHourlyOnDayWithCancelRequestedHalfDay()`.
 - **Authorization tests** (`*ControllerAccessTest`) use no DB:
   - Build an `AnnotationConfigApplicationContext` with `@EnableMethodSecurity`, register the controller and its mocked services, and drive it with `MockMvcBuilders.standaloneSetup`.

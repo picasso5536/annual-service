@@ -55,9 +55,9 @@ class EmployeeServiceDepartmentRoleTest {
     private EmployeeService service;
     // 공통 준비: MLsoft › 경영지원팀, MLsoft › 연구소 › 개발팀·QA
     private Department mlsoft;
-    private Department 경영지원팀;
-    private Department 연구소;
-    private Department 개발팀;
+    private Department supportTeam;
+    private Department lab;
+    private Department devTeam;
     private Department qa;
 
     @BeforeEach
@@ -66,11 +66,11 @@ class EmployeeServiceDepartmentRoleTest {
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
                 org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees));
         mlsoft = department(1L, "MLsoft", null);
-        경영지원팀 = department(2L, "경영지원팀", mlsoft);
-        연구소 = department(3L, "연구소", mlsoft);
-        개발팀 = department(4L, "개발팀", 연구소);
-        qa = department(5L, "QA", 연구소);
-        for (Department d : List.of(mlsoft, 경영지원팀, 연구소, 개발팀, qa)) {
+        supportTeam = department(2L, "경영지원팀", mlsoft);
+        lab = department(3L, "연구소", mlsoft);
+        devTeam = department(4L, "개발팀", lab);
+        qa = department(5L, "QA", lab);
+        for (Department d : List.of(mlsoft, supportTeam, lab, devTeam, qa)) {
             lenient().when(departments.findById(d.getId())).thenReturn(Optional.of(d));
         }
         lenient().when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(mlsoft));
@@ -92,9 +92,9 @@ class EmployeeServiceDepartmentRoleTest {
         assertThat(saved.roles()).containsExactly(Role.HR_ADMIN, Role.TEAM_LEAD);
         assertThat(saved.role()).isEqualTo(Role.HR_ADMIN);
         assertThat(saved.departmentName()).isEqualTo("경영지원팀");
-        assertThat(경영지원팀.getLead()).isNotNull();
-        assertThat(경영지원팀.getLead().getName()).isEqualTo("정인사");
-        assertThat(roleRows(경영지원팀.getLead())).containsExactlyInAnyOrder("MLsoft-HR_ADMIN", "경영지원팀-TEAM_LEAD");
+        assertThat(supportTeam.getLead()).isNotNull();
+        assertThat(supportTeam.getLead().getName()).isEqualTo("정인사");
+        assertThat(roleRows(supportTeam.getLead())).containsExactlyInAnyOrder("MLsoft-HR_ADMIN", "경영지원팀-TEAM_LEAD");
     }
 
     // 연구소장처럼 상위 부서 사람이 아래 팀까지 맡으면, 대표 소속이 위 부서여야 본인 휴가 결재가 자기 자신이 아닌 위로 간다.
@@ -112,7 +112,7 @@ class EmployeeServiceDepartmentRoleTest {
         assertThat(saved.departmentId()).isEqualTo(3L);
         assertThat(saved.departmentIds()).containsExactly(3L, 4L, 5L);
         assertThat(saved.departmentName()).isEqualTo("연구소, 개발팀, QA");
-        assertThat(List.of(연구소, 개발팀, qa)).allSatisfy(d -> assertThat(d.getLead().getName()).isEqualTo("김연구"));
+        assertThat(List.of(lab, devTeam, qa)).allSatisfy(d -> assertThat(d.getLead().getName()).isEqualTo("김연구"));
     }
 
     // 여러 팀 동시 소속은 팀장만 된다(2026-10-23 사용자 확인: X팀 사원이면서 Y팀 소속인 경우는 없다).
@@ -148,20 +148,20 @@ class EmployeeServiceDepartmentRoleTest {
     @DisplayName("인사관리자만 빼면 팀장 줄은 그대로 남는다")
     void removingOnlyHrKeepsLeadRows() {
         // given: 경영지원팀 팀장 겸 인사관리자
-        Employee 정인사 = Employee.builder().email("hr@company.com").name("정인사").passwordHash("h")
-                .hireDate(LocalDate.of(2024, 1, 1)).department(경영지원팀).build();
-        ReflectionTestUtils.setField(정인사, "id", 30L);
-        정인사.changeCompanyRoles(List.of(Role.HR_ADMIN), mlsoft);
-        경영지원팀.assignLead(정인사);
-        when(employees.findById(30L)).thenReturn(Optional.of(정인사));
+        Employee jungHr = Employee.builder().email("hr@company.com").name("정인사").passwordHash("h")
+                .hireDate(LocalDate.of(2024, 1, 1)).department(supportTeam).build();
+        ReflectionTestUtils.setField(jungHr, "id", 30L);
+        jungHr.changeCompanyRoles(List.of(Role.HR_ADMIN), mlsoft);
+        supportTeam.assignLead(jungHr);
+        when(employees.findById(30L)).thenReturn(Optional.of(jungHr));
 
         // when: 팀장만 남기는 수정
         service.update(99L, 30L, new EmployeeRequests.Update("hr@company.com", "정인사", List.of(2L), null, null,
                 LocalDate.of(2024, 1, 1), List.of(Role.TEAM_LEAD)));
 
         // then: 팀장 하나, 경영지원팀 부서장 그대로
-        assertThat(정인사.getRoles()).containsExactly(Role.TEAM_LEAD);
-        assertThat(경영지원팀.getLead()).isSameAs(정인사);
+        assertThat(jungHr.getRoles()).containsExactly(Role.TEAM_LEAD);
+        assertThat(supportTeam.getLead()).isSameAs(jungHr);
     }
 
     /** 이 직원의 권한 줄을 "부서-권한"으로. */

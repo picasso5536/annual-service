@@ -54,7 +54,7 @@ class ReportControllerAccessTest {
 
     private static final String EXPORT = "/api/reports/leave-usage/export";
     /** 7번 팀장의 범위: 개발팀(2)·하위(3), 직원 7·8 */
-    private static final ReportScope 팀장_범위 = new ReportScope(Set.of(2L, 3L), Set.of(7L, 8L));
+    private static final ReportScope TEAM_LEAD_SCOPE = new ReportScope(Set.of(2L, 3L), Set.of(7L, 8L));
 
     private AnnotationConfigApplicationContext context;
     private LeaveReportService reports;
@@ -67,7 +67,7 @@ class ReportControllerAccessTest {
         context = new AnnotationConfigApplicationContext();
         reports = mock(LeaveReportService.class);
         scopes = mock(ReportScopeService.class);
-        when(scopes.of(7L)).thenReturn(팀장_범위);
+        when(scopes.of(7L)).thenReturn(TEAM_LEAD_SCOPE);
         when(scopes.of(1L)).thenReturn(ReportScope.ALL);
         when(reports.exportUsage(anyInt(), any(), any(), any())).thenReturn(new byte[] {1});
         context.register(MethodSecurity.class);
@@ -125,7 +125,7 @@ class ReportControllerAccessTest {
         mvc.perform(download("{\"year\":2026,\"employeeIds\":[8],\"reason\":\"팀 연차 점검\"}"))
                 .andExpect(status().isOk());
         // then: 고른 사용자와 함께 7번의 범위가 넘어갔다
-        verify(reports).exportUsage(eq(2026), eq(List.of()), eq(List.of(8L)), eq(팀장_범위));
+        verify(reports).exportUsage(eq(2026), eq(List.of()), eq(List.of(8L)), eq(TEAM_LEAD_SCOPE));
     }
 
     // 범위 밖 부서·사용자는 서버가 403 으로 막고 화면은 그 안내를 보여 준다(무시하면 고른 것과 다른 파일이 나간다).

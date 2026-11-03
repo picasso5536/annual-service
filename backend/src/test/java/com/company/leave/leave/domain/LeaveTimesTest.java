@@ -21,21 +21,21 @@ class LeaveTimesTest {
     @DisplayName("반차는 정오로 나뉜다")
     void halfDaySplitsAtNoon() {
         // given: 오전·오후 반차
-        LeaveTimes.TimeWindow 오전 = LeaveTimes.halfDay(HalfDayPart.AM);
-        LeaveTimes.TimeWindow 오후 = LeaveTimes.halfDay(HalfDayPart.PM);
+        LeaveTimes.TimeWindow morning = LeaveTimes.halfDay(HalfDayPart.AM);
+        LeaveTimes.TimeWindow afternoon = LeaveTimes.halfDay(HalfDayPart.PM);
 
         // then: 12:00~13:00 시간차는 오후와만, 11:00~12:00 은 오전과만, 11:00~13:00 은 둘 다와 겹친다
-        LeaveTimes.TimeWindow 정오부터 = new LeaveTimes.TimeWindow(LocalTime.of(12, 0), LocalTime.of(13, 0));
-        LeaveTimes.TimeWindow 정오까지 = new LeaveTimes.TimeWindow(LocalTime.of(11, 0), LocalTime.of(12, 0));
-        LeaveTimes.TimeWindow 걸침 = new LeaveTimes.TimeWindow(LocalTime.of(11, 0), LocalTime.of(13, 0));
-        assertThat(오전.overlaps(정오부터)).isFalse();
-        assertThat(오후.overlaps(정오부터)).isTrue();
-        assertThat(오전.overlaps(정오까지)).isTrue();
-        assertThat(오후.overlaps(정오까지)).isFalse();
-        assertThat(오전.overlaps(걸침)).isTrue();
-        assertThat(오후.overlaps(걸침)).isTrue();
+        LeaveTimes.TimeWindow fromNoon = new LeaveTimes.TimeWindow(LocalTime.of(12, 0), LocalTime.of(13, 0));
+        LeaveTimes.TimeWindow untilNoon = new LeaveTimes.TimeWindow(LocalTime.of(11, 0), LocalTime.of(12, 0));
+        LeaveTimes.TimeWindow straddlesNoon = new LeaveTimes.TimeWindow(LocalTime.of(11, 0), LocalTime.of(13, 0));
+        assertThat(morning.overlaps(fromNoon)).isFalse();
+        assertThat(afternoon.overlaps(fromNoon)).isTrue();
+        assertThat(morning.overlaps(untilNoon)).isTrue();
+        assertThat(afternoon.overlaps(untilNoon)).isFalse();
+        assertThat(morning.overlaps(straddlesNoon)).isTrue();
+        assertThat(afternoon.overlaps(straddlesNoon)).isTrue();
         // then: 늦은 밤 시간차도 오후 반차와 겹친다(오후 = 12:00부터 하루 끝까지)
-        assertThat(오후.overlaps(new LeaveTimes.TimeWindow(LocalTime.of(22, 0), LocalTime.of(23, 0)))).isTrue();
+        assertThat(afternoon.overlaps(new LeaveTimes.TimeWindow(LocalTime.of(22, 0), LocalTime.of(23, 0)))).isTrue();
         assertThat(LeaveTimes.halfDayLabel(HalfDayPart.AM)).isEqualTo("12:00 전");
         assertThat(LeaveTimes.halfDayLabel(HalfDayPart.PM)).isEqualTo("12:00부터");
     }

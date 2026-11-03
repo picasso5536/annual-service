@@ -116,21 +116,21 @@ class LeaveAccrualSchedulerTest {
         private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
         private final ScheduledFuture<?> future = mock(ScheduledFuture.class);
         private final MaintenanceMode maintenance = new MaintenanceMode();
-        private final LeavePolicy 정책 = LeavePolicy.createDefault();
-        private LeaveAccrualScheduler 예약;
+        private final LeavePolicy activePolicy = LeavePolicy.createDefault();
+        private LeaveAccrualScheduler accrualScheduler;
 
         // 테스트마다: 예약하면 가짜 예약 핸들을 돌려주고, 정책은 기본값(부여 시각 01:00)
         @BeforeEach
         void setUpDefaultPolicySchedule() {
             lenient().doAnswer(i -> future).when(taskScheduler).schedule(any(Runnable.class), any(CronTrigger.class));
-            lenient().when(policyService.getActivePolicy()).thenReturn(정책);
-            예약 = new LeaveAccrualScheduler(leaveGrantService, promotionService, policyService, recorder,
+            lenient().when(policyService.getActivePolicy()).thenReturn(activePolicy);
+            accrualScheduler = new LeaveAccrualScheduler(leaveGrantService, promotionService, policyService, recorder,
                     taskScheduler, maintenance);
         }
 
         /** 등록한 규칙으로 본 from(한국 시각) 다음 실행 시각 */
         private ZonedDateTime nextRun(ZonedDateTime from) {
-            Instant next = 예약.trigger().nextExecution(new SimpleTriggerContext(Clock.fixed(from.toInstant(), SEOUL)));
+            Instant next = accrualScheduler.trigger().nextExecution(new SimpleTriggerContext(Clock.fixed(from.toInstant(), SEOUL)));
             return next.atZone(SEOUL);
         }
 
@@ -139,7 +139,7 @@ class LeaveAccrualSchedulerTest {
         @DisplayName("시작하면 정책의 기본 시각인 매일 한국 시각 01시로 예약한다")
         void schedulesDailyAt0100KstByDefaultOnStart() {
             // when: 앱 기동 완료
-            예약.onReady();
+            accrualScheduler.onReady();
 
             // then: 한 번 예약, 00:59 다음은 그날 01:00, 01:00 다음은 다음 날 01:00
             verify(taskScheduler).schedule(any(Runnable.class), any(CronTrigger.class));
@@ -152,11 +152,11 @@ class LeaveAccrualSchedulerTest {
         @DisplayName("정책 시각을 바꾸면 기존 예약을 취소하고 새 시각으로 바로 다시 예약한다")
         void policyTimeChangeCancelsAndReschedulesImmediately() {
             // given: 기본 01:00 으로 예약된 상태
-            예약.onReady();
+            accrualScheduler.onReady();
 
             // when: 정책 시각을 03:30 으로 저장
-            정책.changeGrantRunTime(LocalTime.of(3, 30));
-            예약.onGrantRunTimeChanged(new PolicyService.GrantRunTimeChanged(LocalTime.of(3, 30)));
+            activePolicy.changeGrantRunTime(LocalTime.of(3, 30));
+            accrualScheduler.onGrantRunTimeChanged(new PolicyService.GrantRunTimeChanged(LocalTime.of(3, 30)));
 
             // then: 옛 예약 취소 뒤 다시 예약, 01:00 다음은 그날 03:30, 03:30 다음은 다음 날 03:30
             verify(future).cancel(false);
@@ -170,13 +170,13 @@ class LeaveAccrualSchedulerTest {
         @DisplayName("하루의 처음과 끝도 예약할 수 있다")
         void canScheduleStartAndEndOfDay() {
             // when & then: 23:59 로 예약하면 12-31 23:58 다음은 그날 23:59
-            정책.changeGrantRunTime(LocalTime.of(23, 59));
-            예약.onReady();
+            activePolicy.changeGrantRunTime(LocalTime.of(23, 59));
+            accrualScheduler.onReady();
             assertThat(nextRun(seoul(2026, 12, 31, 23, 58))).isEqualTo(seoul(2026, 12, 31, 23, 59));
 
             // when & then: 자정으로 바꾸면 12-31 23:59 다음은 다음 해 1-1 00:00
-            정책.changeGrantRunTime(LocalTime.MIDNIGHT);
-            예약.reschedule();
+            activePolicy.changeGrantRunTime(LocalTime.MIDNIGHT);
+            accrualScheduler.reschedule();
             assertThat(nextRun(seoul(2026, 12, 31, 23, 59))).isEqualTo(seoul(2027, 1, 1, 0, 0));
         }
 
@@ -185,11 +185,11 @@ class LeaveAccrualSchedulerTest {
         @DisplayName("복원이 끝나면 되돌아간 정책 시각으로 다시 예약한다")
         void reschedulesToRestoredPolicyTimeAfterRestore() {
             // given: 01:00 으로 예약된 뒤 정책이 백업 속 05:00 으로 되돌아감
-            예약.onReady();
-            정책.changeGrantRunTime(LocalTime.of(5, 0)); // 백업 속 정책
+            accrualScheduler.onReady();
+            activePolicy.changeGrantRunTime(LocalTime.of(5, 0)); // 백업 속 정책
 
             // when: 복원 완료
-            예약.afterRestore();
+            accrualScheduler.afterRestore();
 
             // then: 옛 예약 취소, 다음 실행은 05:00
             verify(future).cancel(false);
@@ -204,7 +204,7 @@ class LeaveAccrualSchedulerTest {
             maintenance.begin();
 
             // when: 예약 시각 도래
-            예약.runScheduled();
+            accrualScheduler.runScheduled();
 
             // then: 부여도, 실행 기록도, 건너뜀 기록도 없음
             verifyNoInteractions(leaveGrantService);
@@ -226,7 +226,7 @@ class LeaveAccrualSchedulerTest {
             when(leaveGrantService.grantCurrentPeriods()).thenThrow(new IllegalStateException("DB 끊김"));
 
             // when: 예약 시각 실행(예외 없이 끝나야 함)
-            예약.runScheduled(); // 실패는 자동화 탭에 남고 다음 날 같은 시각에 다시 한다
+            accrualScheduler.runScheduled(); // 실패는 자동화 탭에 남고 다음 날 같은 시각에 다시 한다
 
             // then: 연차 부여 기록으로 실행했고 부여를 시도함
             verify(recorder).run(eq(JobRunRecorder.LEAVE_GRANT), any());

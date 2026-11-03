@@ -72,8 +72,8 @@ class CalendarServiceEventNoticeTest {
 
     private CalendarService service;
     private final UserPrincipal hr = user(10L, Role.HR_ADMIN);
-    private final Department 개발팀 = department(3L, "개발팀");
-    private final Employee 김개발 = employee(21L, "김개발");
+    private final Department devTeam = department(3L, "개발팀");
+    private final Employee kimDev = employee(21L, "김개발");
     /** 참석 대상 저장소에 저장된 행(일정 1) */
     private final List<CalendarEventAttendee> saved = new ArrayList<>();
 
@@ -87,15 +87,15 @@ class CalendarServiceEventNoticeTest {
             ReflectionTestUtils.setField(e, "id", 1L);
             return e;
         });
-        lenient().when(departments.findAllById(List.of(3L))).thenReturn(List.of(개발팀));
-        lenient().when(employees.findAllById(List.of(21L))).thenReturn(List.of(김개발));
+        lenient().when(departments.findAllById(List.of(3L))).thenReturn(List.of(devTeam));
+        lenient().when(employees.findAllById(List.of(21L))).thenReturn(List.of(kimDev));
         lenient().when(attendees.saveAll(anyList())).thenAnswer(inv -> {
             saved.clear();
             saved.addAll(inv.getArgument(0));
             return inv.getArgument(0);
         });
         lenient().when(attendees.findByEventIdOrderByIdAsc(1L)).thenAnswer(inv -> List.copyOf(saved));
-        lenient().when(announcements.resolve(List.of(3L), List.of(21L))).thenReturn(List.of(김개발));
+        lenient().when(announcements.resolve(List.of(3L), List.of(21L))).thenReturn(List.of(kimDev));
     }
 
     // "메일 없이 저장"해도 메일 창에 쓴 내용이 일정 상세로 남아야 한다(2026-10-26 사용자 결정: 상세 내용 = 메일 내용).
@@ -123,7 +123,7 @@ class CalendarServiceEventNoticeTest {
         service.create(meeting(CalendarDtos.EventNotice.withoutMail()), hr);
 
         // then: 참석 대상(김개발)에게 추가 알림, 메일은 없다
-        verify(announcements).eventNotifications(eq(Change.CREATED), any(), eq(null), eq(List.of(김개발)), eq(10L));
+        verify(announcements).eventNotifications(eq(Change.CREATED), any(), eq(null), eq(List.of(kimDev)), eq(10L));
         verify(announcements, never()).composedMail(any(), any(), any(), any());
         verify(announcements, never()).event(any(), any(), any(), any());
     }
@@ -139,7 +139,7 @@ class CalendarServiceEventNoticeTest {
         service.create(meeting(notice), hr);
 
         // then: 알림은 참석 대상에게, 메일은 개발팀에게 쓴 제목·내용으로
-        verify(announcements).eventNotifications(eq(Change.CREATED), any(), eq(null), eq(List.of(김개발)), eq(10L));
+        verify(announcements).eventNotifications(eq(Change.CREATED), any(), eq(null), eq(List.of(kimDev)), eq(10L));
         verify(announcements).composedMail("[안내] 분기 회의", "안녕하세요.\n회의가 있습니다.", List.of(3L), List.of());
     }
 
@@ -238,7 +238,7 @@ class CalendarServiceEventNoticeTest {
         service.update(1L, meeting(CalendarDtos.EventNotice.withoutMail()), hr);
 
         // then: 변경 알림
-        verify(announcements).eventNotifications(eq(Change.UPDATED), any(), any(), eq(List.of(김개발)), eq(10L));
+        verify(announcements).eventNotifications(eq(Change.UPDATED), any(), any(), eq(List.of(kimDev)), eq(10L));
     }
 
     // 상세 내용(예: 장소를 바꾼 안내 글)만 바뀌어도 참석자에게는 바뀐 일정이다.
@@ -258,7 +258,7 @@ class CalendarServiceEventNoticeTest {
 
         // then: 상세 내용이 바뀌고 변경 알림
         assertThat(existing.getContent()).isEqualTo("장소가 5층으로 바뀌었습니다.");
-        verify(announcements).eventNotifications(eq(Change.UPDATED), any(), any(), eq(List.of(김개발)), eq(10L));
+        verify(announcements).eventNotifications(eq(Change.UPDATED), any(), any(), eq(List.of(kimDev)), eq(10L));
     }
 
     // 예전 화면·스크립트는 안내(notice) 없이 수정한다. 그때 상세 내용·시각을 지우면 안 된다.
@@ -295,7 +295,7 @@ class CalendarServiceEventNoticeTest {
         // then: 시각 저장, 변경 알림
         assertThat(existing.getStartTime()).isEqualTo(LocalTime.of(10, 0));
         assertThat(existing.getEndTime()).isEqualTo(LocalTime.of(11, 30));
-        verify(announcements).eventNotifications(eq(Change.UPDATED), any(), any(), eq(List.of(김개발)), eq(10L));
+        verify(announcements).eventNotifications(eq(Change.UPDATED), any(), any(), eq(List.of(kimDev)), eq(10L));
     }
 
     // 하루 일정에서 끝 시각이 시작 시각과 같거나 빠르면 잘못 고른 것이다. 저장 전에 막는다.
@@ -336,7 +336,7 @@ class CalendarServiceEventNoticeTest {
         order.verify(attendees).findByEventIdOrderByIdAsc(1L);
         order.verify(attendees).deleteByEventId(1L);
         order.verify(events).delete(existing);
-        verify(announcements).eventNotifications(eq(Change.DELETED), any(), eq(null), eq(List.of(김개발)), eq(10L));
+        verify(announcements).eventNotifications(eq(Change.DELETED), any(), eq(null), eq(List.of(kimDev)), eq(10L));
     }
 
     // 수정 창은 참석 대상 이름이 필요하다. 지워진 사용자는 이름을 못 찾아 빠진다.
@@ -348,7 +348,7 @@ class CalendarServiceEventNoticeTest {
         saved.addAll(List.of(CalendarEventAttendee.department(1L, 3L), CalendarEventAttendee.employee(1L, 21L),
                 CalendarEventAttendee.employee(1L, 99L)));
         when(events.findById(1L)).thenReturn(Optional.of(existing));
-        when(employees.findAllById(List.of(21L, 99L))).thenReturn(List.of(김개발));
+        when(employees.findAllById(List.of(21L, 99L))).thenReturn(List.of(kimDev));
         when(employees.findAllById(java.util.Set.of(10L))).thenReturn(List.of(employee(10L, "김인사")));
 
         // when: 상세 조회
@@ -367,10 +367,10 @@ class CalendarServiceEventNoticeTest {
     @DisplayName("선택지에는 퇴사자와 관리 전용 계정이 없다")
     void optionsExcludeResignedAndSystemAccount() {
         // given: 재직자 조회는 김개발과 관리 전용 계정을 준다(퇴사자는 재직자 조회에 오지 않는다)
-        Employee 관리계정 = employee(1L, "시스템관리자");
-        ReflectionTestUtils.setField(관리계정, "systemAccount", true);
-        when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(관리계정, 김개발));
-        when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(개발팀));
+        Employee adminAccount = employee(1L, "시스템관리자");
+        ReflectionTestUtils.setField(adminAccount, "systemAccount", true);
+        when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(adminAccount, kimDev));
+        when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(devTeam));
 
         // when: 선택지 조회
         CalendarDtos.AudienceOptions options = service.audienceOptions();
@@ -386,11 +386,11 @@ class CalendarServiceEventNoticeTest {
     @DisplayName("선택지의 사용자에는 소속 부서 id가 있다")
     void optionUsersIncludeDepartmentId() {
         // given: 박개발은 개발팀 소속
-        Employee 개발자 = Employee.builder().email("e22@company.com").name("박개발").passwordHash("h")
-                .hireDate(LocalDate.of(2024, 1, 1)).department(개발팀).build();
-        ReflectionTestUtils.setField(개발자, "id", 22L);
-        when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(개발자));
-        when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(개발팀));
+        Employee developer = Employee.builder().email("e22@company.com").name("박개발").passwordHash("h")
+                .hireDate(LocalDate.of(2024, 1, 1)).department(devTeam).build();
+        ReflectionTestUtils.setField(developer, "id", 22L);
+        when(employees.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(developer));
+        when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(devTeam));
 
         // when: 선택지 조회
         CalendarDtos.AudienceOptions options = service.audienceOptions();

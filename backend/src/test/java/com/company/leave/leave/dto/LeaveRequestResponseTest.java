@@ -20,7 +20,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @DisplayName("휴가 신청 응답의 기간별 차감")
 class LeaveRequestResponseTest {
 
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
 
     // 신청한 뒤에도 "이번 기간 1일 + 다음 기간 2일"처럼 나눠 보여 주려면 응답에 두 몫이 따로 있어야 한다.
     @Test
@@ -63,9 +63,9 @@ class LeaveRequestResponseTest {
 
     // 2026 기간에 신청한 2027-03-12(금)~03-16(화) 연차. 차감 일수와 다음 기간 몫만 바꿔 가며 쓴다.
     private LeaveRequest leaveRequest(String deducted, String nextPart) {
-        Employee 직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
-        ReflectionTestUtils.setField(직원, "id", 10L);
-        LeaveRequest r = new LeaveRequest(직원, 연차, LocalDate.of(2027, 3, 12), LocalDate.of(2027, 3, 16),
+        Employee employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
+        ReflectionTestUtils.setField(employee, "id", 10L);
+        LeaveRequest r = new LeaveRequest(employee, annual, LocalDate.of(2027, 3, 12), LocalDate.of(2027, 3, 16),
                 new BigDecimal(deducted), new BigDecimal(deducted), 2026, "사유");
         r.assignPeriods(2026, new BigDecimal(nextPart));
         return r;

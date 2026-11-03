@@ -260,8 +260,8 @@ class EmployeeServicePasswordTest {
     @DisplayName("대소문자만 다른 이메일은 같은 주소로 보고 등록하지 않는다")
     void rejectsEmailDifferingOnlyInCase() {
         // given: user@company.com 이 이미 있다
-        Employee 기존 = employeeWithPassword("hash");
-        when(employeeRepository.findAllByEmailIgnoreCase("User@Company.com")).thenReturn(List.of(기존));
+        Employee existingEmployee = employeeWithPassword("hash");
+        when(employeeRepository.findAllByEmailIgnoreCase("User@Company.com")).thenReturn(List.of(existingEmployee));
 
         // when & then: User@Company.com 등록은 EMAIL_DUPLICATED
         assertThatThrownBy(() -> service.create(new EmployeeRequests.Create("User@Company.com", "신입", null, null, null,

@@ -62,7 +62,7 @@ class EmployeeServiceResignTest {
     private static final Long HR_ID = 11L;
 
     private EmployeeService service;
-    private final Department 개발팀 = department(3L, "개발팀");
+    private final Department devTeam = department(3L, "개발팀");
 
     /** 모든 협력 객체를 가짜로 둔 서비스. 부서장 지정(leadSync)은 무엇을 넘겼는지만 본다. */
     @BeforeEach
@@ -81,17 +81,17 @@ class EmployeeServiceResignTest {
         @DisplayName("퇴사 처리하면 상태와 퇴사일을 남기고 로그인 세션을 모두 끊는다")
         void resignSetsStatusAndDateAndEndsAllSessions() {
             // given: 개발팀 사원
-            Employee 직원 = employee(30L, Set.of(Role.EMPLOYEE), false);
-            when(employees.findById(30L)).thenReturn(Optional.of(직원));
+            Employee targetEmployee = employee(30L, Set.of(Role.EMPLOYEE), false);
+            when(employees.findById(30L)).thenReturn(Optional.of(targetEmployee));
 
             // when: 10월 31일자로 퇴사 처리
             service.resign(HR_ID, 30L, LocalDate.of(2026, 10, 31));
 
             // then: 퇴사 상태·퇴사일, 모든 세션 종료, 맡던 팀장 자리 비우기 호출
-            assertThat(직원.getStatus()).isEqualTo(EmployeeStatus.RESIGNED);
-            assertThat(직원.getResignedDate()).isEqualTo(LocalDate.of(2026, 10, 31));
+            assertThat(targetEmployee.getStatus()).isEqualTo(EmployeeStatus.RESIGNED);
+            assertThat(targetEmployee.getResignedDate()).isEqualTo(LocalDate.of(2026, 10, 31));
             verify(sessionTerminator).terminateAll(30L);
-            verify(leadSync).vacateAll(직원);
+            verify(leadSync).vacateAll(targetEmployee);
         }
 
         // 화면에서 퇴사일을 비워 보내도 퇴사일 없는 퇴사자가 생기지 않게 한다. 오늘 날짜에 기대므로 자정 직전에 돌리면 어긋날 수 있다.
@@ -99,14 +99,14 @@ class EmployeeServiceResignTest {
         @DisplayName("퇴사일을 주지 않으면 오늘로 처리한다")
         void resignWithoutDateUsesToday() {
             // given: 개발팀 사원
-            Employee 직원 = employee(30L, Set.of(Role.EMPLOYEE), false);
-            when(employees.findById(30L)).thenReturn(Optional.of(직원));
+            Employee targetEmployee = employee(30L, Set.of(Role.EMPLOYEE), false);
+            when(employees.findById(30L)).thenReturn(Optional.of(targetEmployee));
 
             // when: 퇴사일 없이 퇴사 처리
             service.resign(HR_ID, 30L, null);
 
             // then: 퇴사일은 오늘
-            assertThat(직원.getResignedDate()).isEqualTo(LocalDate.now());
+            assertThat(targetEmployee.getResignedDate()).isEqualTo(LocalDate.now());
         }
 
         // 퇴사한 팀장이 계속 부서장으로 남으면 팀원 신청이 퇴사자에게 결재 대기로 쌓인다. 새 팀장은 자동으로 채우지 않는다.
@@ -114,14 +114,14 @@ class EmployeeServiceResignTest {
         @DisplayName("팀장이 퇴사하면 맡던 부서의 팀장 자리를 비운다")
         void resigningLeadVacatesLedDepartments() {
             // given: 개발팀 팀장
-            Employee 팀장 = employee(20L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
-            when(employees.findById(20L)).thenReturn(Optional.of(팀장));
+            Employee teamLead = employee(20L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
+            when(employees.findById(20L)).thenReturn(Optional.of(teamLead));
 
             // when: 퇴사 처리
             service.resign(HR_ID, 20L, LocalDate.of(2026, 10, 31));
 
             // then: 맡던 팀장 자리를 비운다
-            verify(leadSync).vacateAll(팀장);
+            verify(leadSync).vacateAll(teamLead);
         }
 
         // admin 은 시스템 관리자 권한을 가진 유일한 계정이라 퇴사시키면 시스템 관리 기능을 쓸 사람이 없어진다.
@@ -129,14 +129,14 @@ class EmployeeServiceResignTest {
         @DisplayName("관리 전용 계정은 퇴사 처리하지 않는다")
         void systemAccountCannotResign() {
             // given: 관리 전용 계정
-            Employee 관리계정 = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
-            when(employees.findById(1L)).thenReturn(Optional.of(관리계정));
+            Employee adminAccount = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
+            when(employees.findById(1L)).thenReturn(Optional.of(adminAccount));
 
             // when & then: SYSTEM_ACCOUNT_CANNOT_RESIGN, 재직 그대로이고 세션도 끊지 않는다
             assertThatThrownBy(() -> service.resign(HR_ID, 1L, LocalDate.of(2026, 10, 31)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SYSTEM_ACCOUNT_CANNOT_RESIGN));
-            assertThat(관리계정.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+            assertThat(adminAccount.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             verify(sessionTerminator, never()).terminateAll(anyLong());
         }
 
@@ -145,14 +145,14 @@ class EmployeeServiceResignTest {
         @DisplayName("인사관리자는 본인을 퇴사 처리할 수 없다")
         void hrCannotResignSelf() {
             // given: 처리하는 인사관리자 본인
-            Employee 인사 = employee(HR_ID, Set.of(Role.HR_ADMIN), false);
-            when(employees.findById(HR_ID)).thenReturn(Optional.of(인사));
+            Employee hrAdmin = employee(HR_ID, Set.of(Role.HR_ADMIN), false);
+            when(employees.findById(HR_ID)).thenReturn(Optional.of(hrAdmin));
 
             // when & then: SELF_RESIGN_NOT_ALLOWED, 재직 그대로이고 세션도 끊지 않는다
             assertThatThrownBy(() -> service.resign(HR_ID, HR_ID, null))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SELF_RESIGN_NOT_ALLOWED));
-            assertThat(인사.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+            assertThat(hrAdmin.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             verify(sessionTerminator, never()).terminateAll(anyLong());
         }
 
@@ -180,16 +180,16 @@ class EmployeeServiceResignTest {
         @DisplayName("복원하면 재직으로 돌리고 퇴사일을 지운다")
         void restoreMakesActiveAndClearsResignDate() {
             // given: 9월 30일 퇴사한 팀장
-            Employee 퇴사자 = employee(30L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
-            퇴사자.resign(LocalDate.of(2026, 9, 30));
-            when(employees.findById(30L)).thenReturn(Optional.of(퇴사자));
+            Employee resigned = employee(30L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
+            resigned.resign(LocalDate.of(2026, 9, 30));
+            when(employees.findById(30L)).thenReturn(Optional.of(resigned));
 
             // when: 복원
             service.reactivate(30L);
 
             // then: 재직, 퇴사일 없음, 팀장 지정은 건드리지 않는다
-            assertThat(퇴사자.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
-            assertThat(퇴사자.getResignedDate()).isNull();
+            assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+            assertThat(resigned.getResignedDate()).isNull();
             verify(leadSync, never()).assign(any(), any(), anyBoolean());
         }
 
@@ -198,14 +198,14 @@ class EmployeeServiceResignTest {
         @DisplayName("관리 전용 계정은 퇴사하지 않으므로 복원해도 재직 그대로다")
         void restoringSystemAccountKeepsItActive() {
             // given: 재직 중인 관리 전용 계정
-            Employee 관리계정 = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
-            when(employees.findById(1L)).thenReturn(Optional.of(관리계정));
+            Employee adminAccount = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
+            when(employees.findById(1L)).thenReturn(Optional.of(adminAccount));
 
             // when: 복원
             service.reactivate(1L);
 
             // then: 재직 그대로
-            assertThat(관리계정.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+            assertThat(adminAccount.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
         }
     }
 
@@ -220,8 +220,8 @@ class EmployeeServiceResignTest {
         @DisplayName("이름 연락처만 바꾸고 직급 부서 권한은 그대로 둔다")
         void changesOnlyNameAndPhoneKeepingPositionDepartmentRole() {
             // given: 개발팀 팀장 본인
-            Employee 나 = employee(30L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
-            when(employees.findById(30L)).thenReturn(Optional.of(나));
+            Employee me = employee(30L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
+            when(employees.findById(30L)).thenReturn(Optional.of(me));
 
             // when: 이름·연락처 수정
             EmployeeResponse updated = service.updateMyProfile(30L,
@@ -240,8 +240,8 @@ class EmployeeServiceResignTest {
         @DisplayName("관리 전용 계정도 본인 정보는 고칠 수 있다")
         void systemAccountCanEditOwnInfo() {
             // given: 관리 전용 계정
-            Employee 관리계정 = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
-            when(employees.findById(1L)).thenReturn(Optional.of(관리계정));
+            Employee adminAccount = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
+            when(employees.findById(1L)).thenReturn(Optional.of(adminAccount));
 
             // when: 이름만 수정
             EmployeeResponse updated = service.updateMyProfile(1L,
@@ -256,7 +256,7 @@ class EmployeeServiceResignTest {
     private Employee employee(Long id, Set<Role> roles, boolean systemAccount) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name("홍길동").position(new com.company.leave.position.Position("사원", 0))
                 .phone("010-0000-0000").passwordHash("hash").hireDate(LocalDate.of(2024, 1, 1))
-                .department(개발팀).role(Role.highest(roles)).systemAccount(systemAccount).build();
+                .department(devTeam).role(Role.highest(roles)).systemAccount(systemAccount).build();
         ReflectionTestUtils.setField(e, "id", id);
         return e;
     }

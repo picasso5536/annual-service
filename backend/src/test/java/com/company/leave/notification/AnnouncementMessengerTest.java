@@ -59,28 +59,28 @@ class AnnouncementMessengerTest {
 
     private AnnouncementMessenger messenger;
 
-    private final Department QA팀 = department(3L, "QA팀");
-    private final Department 개발팀 = department(4L, "개발팀");
-    private Employee 인사관리자;
-    private Employee 큐에이1;
-    private Employee 큐에이2;
-    private Employee 개발1;
+    private final Department qaTeam = department(3L, "QA팀");
+    private final Department devTeam = department(4L, "개발팀");
+    private Employee hrAdmin;
+    private Employee qa1;
+    private Employee qa2;
+    private Employee dev1;
 
     // 직원 네 명(부서 없는 인사관리자 1, QA팀 11·12(12는 메일 없음), 개발팀 21)과 하위 부서 없는 QA팀·개발팀을 준비한다
     @BeforeEach
     void setUp() {
         messenger = new AnnouncementMessenger(employees, departments, notifications, publisher,
                 new AccountMailProperties("no-reply@company.com", "http://localhost"));
-        인사관리자 = employee(1L, null, "hr@company.com", Role.HR_ADMIN);
-        큐에이1 = employee(11L, QA팀, "qa1@company.com", Role.EMPLOYEE);
-        큐에이2 = employee(12L, QA팀, null, Role.EMPLOYEE); // 이메일 없음: 알림만
-        개발1 = employee(21L, 개발팀, "dev1@company.com", Role.EMPLOYEE);
-        lenient().when(employees.findById(1L)).thenReturn(Optional.of(인사관리자));
+        hrAdmin = employee(1L, null, "hr@company.com", Role.HR_ADMIN);
+        qa1 = employee(11L, qaTeam, "qa1@company.com", Role.EMPLOYEE);
+        qa2 = employee(12L, qaTeam, null, Role.EMPLOYEE); // 이메일 없음: 알림만
+        dev1 = employee(21L, devTeam, "dev1@company.com", Role.EMPLOYEE);
+        lenient().when(employees.findById(1L)).thenReturn(Optional.of(hrAdmin));
         lenient().when(employees.findByStatus(EmployeeStatus.ACTIVE))
-                .thenReturn(List.of(인사관리자, 큐에이1, 큐에이2, 개발1));
-        stubMembers(List.of(큐에이1, 큐에이2, 개발1));
-        lenient().when(departments.findById(3L)).thenReturn(Optional.of(QA팀));
-        lenient().when(departments.findById(4L)).thenReturn(Optional.of(개발팀));
+                .thenReturn(List.of(hrAdmin, qa1, qa2, dev1));
+        stubMembers(List.of(qa1, qa2, dev1));
+        lenient().when(departments.findById(3L)).thenReturn(Optional.of(qaTeam));
+        lenient().when(departments.findById(4L)).thenReturn(Optional.of(devTeam));
         // 하위 부서 없음: 자기 부서만
         lenient().when(departments.findSubtreeIds(3L)).thenReturn(List.of(3L));
         lenient().when(departments.findSubtreeIds(4L)).thenReturn(List.of(4L));
@@ -178,11 +178,11 @@ class AnnouncementMessengerTest {
     @DisplayName("퇴사자는 받지 않고 관리 전용 계정은 받는다")
     void resignedExcludedButAdminAccountIncluded() {
         // given: QA팀 소속 목록에 재직자 1명, 퇴사자 1명, 시스템 관리자 계정 1명
-        Employee 퇴사자 = employee(31L, QA팀, "gone@company.com", Role.EMPLOYEE);
-        ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
-        Employee 관리계정 = employee(32L, QA팀, "admin@company.com", Role.SYSTEM_ADMIN);
-        ReflectionTestUtils.setField(관리계정, "systemAccount", true);
-        stubMembers(List.of(큐에이1, 퇴사자, 관리계정));
+        Employee resigned = employee(31L, qaTeam, "gone@company.com", Role.EMPLOYEE);
+        ReflectionTestUtils.setField(resigned, "status", EmployeeStatus.RESIGNED);
+        Employee adminAccount = employee(32L, qaTeam, "admin@company.com", Role.SYSTEM_ADMIN);
+        ReflectionTestUtils.setField(adminAccount, "systemAccount", true);
+        stubMembers(List.of(qa1, resigned, adminAccount));
 
         // when: QA팀 일정 삭제를 알린다
         messenger.event(Change.DELETED, event(CalendarEventScope.DEPARTMENT, 3L), null, 1L);

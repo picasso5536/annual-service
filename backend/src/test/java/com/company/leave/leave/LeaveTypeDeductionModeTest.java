@@ -173,9 +173,9 @@ class LeaveTypeDeductionModeTest {
         @DisplayName("병가를 연차처럼 차감으로 바꾸면 차감 대상이 된다")
         void sickLeaveChangedToDeductBecomesDeductible() {
             // given: 연차 먼저 소진인 병가(6번)
-            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+            LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
-            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+            when(repository.findById(6L)).thenReturn(Optional.of(sick));
 
             // when: 연차처럼 차감, 하루 1일 차감으로 수정
             LeaveTypeDtos.Response response = service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ONE,
@@ -185,7 +185,7 @@ class LeaveTypeDeductionModeTest {
             assertThat(response.annualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
             assertThat(response.deductFromAnnual()).isTrue();
             assertThat(response.requiresAnnualExhausted()).isFalse();
-            assertThat(병가.isDeductFromAnnual()).isTrue();
+            assertThat(sick.isDeductFromAnnual()).isTrue();
         }
 
         // 커밋 f2c4249: 결재 대기·승인·취소 요청 중이고 아직 안 끝난 휴가가 있는데 규칙을 바꾸면
@@ -195,10 +195,10 @@ class LeaveTypeDeductionModeTest {
         void cannotChangeModeOrPortionWithOngoingOrUpcomingLeave() {
             // given: 연차(1번) 종류로 오늘 이후까지 걸친 진행 중 휴가 2건
             LeaveRequestRepository requests = org.mockito.Mockito.mock(LeaveRequestRepository.class);
-            LeaveType 연차 = new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, DayPortion.FULL,
+            LeaveType annual = new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, DayPortion.FULL,
                     AnnualDeductionMode.DEDUCT, "#4f46e5", 1);
-            ReflectionTestUtils.setField(연차, "id", 1L);
-            when(repository.findById(1L)).thenReturn(Optional.of(연차));
+            ReflectionTestUtils.setField(annual, "id", 1L);
+            when(repository.findById(1L)).thenReturn(Optional.of(annual));
             when(requests.countByLeaveTypeIdAndStatusInAndEndDateGreaterThanEqual(eq(1L), any(), eq(LocalDate.now())))
                     .thenReturn(2L);
             lenient().when(policyService.getActivePolicy()).thenReturn(policy);
@@ -215,12 +215,12 @@ class LeaveTypeDeductionModeTest {
             assertThatThrownBy(() -> service.update(1L, new LeaveTypeDtos.Update("연차", BigDecimal.ONE, true,
                     DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, "#4f46e5", 1, true)))
                     .hasMessageContaining("단위");
-            assertThat(연차.getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
+            assertThat(annual.getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
 
             // when & then: 이름·색만 바꾸는 것은 된다
             service.update(1L, new LeaveTypeDtos.Update("연차휴가", BigDecimal.ONE, true, DayPortion.FULL,
                     AnnualDeductionMode.DEDUCT, null, "#000000", 1, true));
-            assertThat(연차.getName()).isEqualTo("연차휴가");
+            assertThat(annual.getName()).isEqualTo("연차휴가");
         }
 
         // 위 제한은 진행 중 휴가가 있을 때만이다. 없으면 차감 방식을 바꿀 수 있어야 한다.
@@ -229,10 +229,10 @@ class LeaveTypeDeductionModeTest {
         void canChangeModeWithoutOngoingLeave() {
             // given: 진행 중 휴가 0건인 병가(6번, 연차 먼저 소진)
             LeaveRequestRepository requests = org.mockito.Mockito.mock(LeaveRequestRepository.class);
-            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+            LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
-            ReflectionTestUtils.setField(병가, "id", 6L);
-            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+            ReflectionTestUtils.setField(sick, "id", 6L);
+            when(repository.findById(6L)).thenReturn(Optional.of(sick));
             when(requests.countByLeaveTypeIdAndStatusInAndEndDateGreaterThanEqual(anyLong(), any(), any())).thenReturn(0L);
             lenient().when(policyService.getActivePolicy()).thenReturn(policy);
             lenient().when(specialRules.findByLeaveTypeCodeOrderBySortOrderAscIdAsc(any())).thenReturn(List.of());
@@ -242,7 +242,7 @@ class LeaveTypeDeductionModeTest {
                     new LeaveTypeDtos.Update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#ef4444", 5, true));
 
             // then: 병가가 차감 대상이 됨
-            assertThat(병가.isDeductFromAnnual()).isTrue();
+            assertThat(sick.isDeductFromAnnual()).isTrue();
         }
 
         // 새 종류를 만들 때 고른 차감 방식이 응답에 그대로 나오고, 연차와 무관이면 금지 기간에도 신청할 수 있다(V29).
@@ -272,14 +272,14 @@ class LeaveTypeDeductionModeTest {
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when: 연차처럼 차감하는 '보상휴가', 연차 먼저 소진하는 '병가2' 생성
-            LeaveTypeDtos.Response 차감 = service().create(new LeaveTypeDtos.Create("COMP", "보상휴가",
+            LeaveTypeDtos.Response deductType = service().create(new LeaveTypeDtos.Create("COMP", "보상휴가",
                     BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#22c55e", 7));
-            LeaveTypeDtos.Response 소진 = service().create(new LeaveTypeDtos.Create("SICK2", "병가2",
+            LeaveTypeDtos.Response exhaustType = service().create(new LeaveTypeDtos.Create("SICK2", "병가2",
                     BigDecimal.ZERO, false, DayPortion.FULL, AnnualDeductionMode.EXHAUST_FIRST, null, "#ef4444", 8));
 
             // then: 둘 다 금지 기간에 신청 불가
-            assertThat(차감.allowedDuringBlackout()).isFalse();
-            assertThat(소진.allowedDuringBlackout()).isFalse();
+            assertThat(deductType.allowedDuringBlackout()).isFalse();
+            assertThat(exhaustType.allowedDuringBlackout()).isFalse();
         }
 
         // V29: 차감 방식을 바꾸면 금지 기간 신청 가능 여부도 함께 바뀐다(따로 남는 스위치가 없다).
@@ -287,10 +287,10 @@ class LeaveTypeDeductionModeTest {
         @DisplayName("연차와 무관에서 연차처럼 차감으로 바꾸면 금지 기간에 신청할 수 없게 된다")
         void changingNoneToDeductBlocksRequestsDuringBlackout() {
             // given: 연차와 무관인 공가(7번), 지금은 금지 기간에도 신청 가능
-            LeaveType 공가 = new LeaveType("OFFICIAL", "공가", BigDecimal.ZERO, true, DayPortion.FULL,
+            LeaveType publicDuty = new LeaveType("OFFICIAL", "공가", BigDecimal.ZERO, true, DayPortion.FULL,
                     AnnualDeductionMode.NONE, "#8b5cf6", 6);
-            when(repository.findById(7L)).thenReturn(Optional.of(공가));
-            assertThat(공가.isAllowedDuringBlackout()).isTrue();
+            when(repository.findById(7L)).thenReturn(Optional.of(publicDuty));
+            assertThat(publicDuty.isAllowedDuringBlackout()).isTrue();
 
             // when: 차감 방식을 연차처럼 차감으로 바꾼다
             LeaveTypeDtos.Response response = service().update(7L, new LeaveTypeDtos.Update("공가", BigDecimal.ONE,
@@ -309,14 +309,14 @@ class LeaveTypeDeductionModeTest {
             when(repository.save(any(LeaveType.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when: 숨기기 켠 '난임치료', 값 없이 '리프레시' 생성
-            LeaveTypeDtos.Response 숨김 = service().create(new LeaveTypeDtos.Create("FERTILITY", "난임치료",
+            LeaveTypeDtos.Response hiddenType = service().create(new LeaveTypeDtos.Create("FERTILITY", "난임치료",
                     BigDecimal.ZERO, true, DayPortion.FULL, AnnualDeductionMode.NONE, true, "#ec4899", 8));
-            LeaveTypeDtos.Response 공개 = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
+            LeaveTypeDtos.Response visibleType = service().create(new LeaveTypeDtos.Create("REFRESH", "리프레시",
                     BigDecimal.ONE, true, DayPortion.FULL, AnnualDeductionMode.NONE, null, "#22c55e", 9));
 
             // then: 난임치료는 숨김, 리프레시는 공개
-            assertThat(숨김.hiddenFromCoworkers()).isTrue();
-            assertThat(공개.hiddenFromCoworkers()).isFalse();
+            assertThat(hiddenType.hiddenFromCoworkers()).isTrue();
+            assertThat(visibleType.hiddenFromCoworkers()).isFalse();
         }
 
         // L15: 수정 화면에서 값이 안 오면 병가의 숨김이 풀리면 안 되고, 끄면 꺼져야 한다.
@@ -324,19 +324,19 @@ class LeaveTypeDeductionModeTest {
         @DisplayName("숨기기는 안 보내면 그대로이고 끄면 꺼진다")
         void hiddenFlagKeptWhenOmittedAndClearedWhenOff() {
             // given: 숨기기가 켜진 병가
-            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+            LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5).hideFromCoworkers(true);
-            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+            when(repository.findById(6L)).thenReturn(Optional.of(sick));
 
             // when & then: 숨기기 값 없이 수정 → 그대로 숨김
             service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, null, "#ef4444", 5, true));
-            assertThat(병가.isHiddenFromCoworkers()).isTrue();
+            assertThat(sick.isHiddenFromCoworkers()).isTrue();
 
             // when & then: 숨기기 false 로 수정 → 공개
             service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, false, "#ef4444", 5, true));
-            assertThat(병가.isHiddenFromCoworkers()).isFalse();
+            assertThat(sick.isHiddenFromCoworkers()).isFalse();
         }
 
         // 2026-10-28 사용자 결정(회사 규칙 "시간 단위 병가 불가"): 수정 창에서 병가를 반차·시간차로 바꾸면
@@ -346,9 +346,9 @@ class LeaveTypeDeductionModeTest {
         @CsvSource({"HALF", "HOURLY"})
         void sickLeaveCannotBeChangedToHalfOrHourly(DayPortion portion) {
             // given: 종일인 병가(6번)
-            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+            LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
-            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+            when(repository.findById(6L)).thenReturn(Optional.of(sick));
 
             // when & then: 단위를 반차·시간차로 수정하면 400 과 "종일" 안내, 병가는 종일 그대로
             assertThatThrownBy(() -> service().update(6L, new LeaveTypeDtos.Update("병가", BigDecimal.ZERO, false,
@@ -357,7 +357,7 @@ class LeaveTypeDeductionModeTest {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                         assertThat(ex.getMessage()).contains("병가는 종일로만");
                     });
-            assertThat(병가.getPortion()).isEqualTo(DayPortion.FULL);
+            assertThat(sick.getPortion()).isEqualTo(DayPortion.FULL);
         }
 
         // 막는 것은 단위뿐이다. 종일로 보내거나 단위를 안 보내면(종일로 저장) 이름·색 같은 다른 수정은 그대로 된다.
@@ -365,9 +365,9 @@ class LeaveTypeDeductionModeTest {
         @DisplayName("병가도 종일이거나 단위를 안 보내면 수정할 수 있다")
         void sickLeaveCanBeUpdatedWhenFullDayOrPortionOmitted() {
             // given: 종일인 병가(6번)
-            LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
+            LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
                     AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
-            when(repository.findById(6L)).thenReturn(Optional.of(병가));
+            when(repository.findById(6L)).thenReturn(Optional.of(sick));
 
             // when: 종일로 이름을 바꾸고, 다음엔 단위 없이 색을 바꾼다
             service().update(6L, new LeaveTypeDtos.Update("병가휴가", BigDecimal.ZERO, false, DayPortion.FULL,
@@ -376,9 +376,9 @@ class LeaveTypeDeductionModeTest {
                     AnnualDeductionMode.EXHAUST_FIRST, null, "#000000", 5, true));
 
             // then: 두 수정 모두 반영되고 단위는 종일
-            assertThat(병가.getName()).isEqualTo("병가휴가");
-            assertThat(병가.getColorHex()).isEqualTo("#000000");
-            assertThat(병가.getPortion()).isEqualTo(DayPortion.FULL);
+            assertThat(sick.getName()).isEqualTo("병가휴가");
+            assertThat(sick.getColorHex()).isEqualTo("#000000");
+            assertThat(sick.getPortion()).isEqualTo(DayPortion.FULL);
         }
 
         // 병가 종류를 지웠다가 다시 만드는 경우에도 같은 규칙이어야 한다. 병가가 아닌 종류는 반차로 만들 수 있다.
@@ -396,11 +396,11 @@ class LeaveTypeDeductionModeTest {
             org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
 
             // when: 병가가 아닌 '보상반차'는 반차로 생성
-            LeaveTypeDtos.Response 반차 = service().create(new LeaveTypeDtos.Create("COMP_HALF", "보상반차",
+            LeaveTypeDtos.Response halfDay = service().create(new LeaveTypeDtos.Create("COMP_HALF", "보상반차",
                     new BigDecimal("0.5"), true, DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, "#22c55e", 9));
 
             // then: 반차 종류로 만들어짐
-            assertThat(반차.portion()).isEqualTo(DayPortion.HALF);
+            assertThat(halfDay.portion()).isEqualTo(DayPortion.HALF);
         }
     }
 

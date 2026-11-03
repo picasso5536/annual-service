@@ -35,13 +35,13 @@ class DepartmentServiceDeleteTest {
     @Mock private CalendarEventRepository events;
 
     private DepartmentService service;
-    private final Department 옛부서 = new Department("옛부서", null, 0);
+    private final Department oldDept = new Department("옛부서", null, 0);
 
     /** 5번 부서로 "옛부서"를 찾을 수 있게 둔다. */
     @BeforeEach
     void setUp() {
         service = new DepartmentService(departments, employees, events);
-        when(departments.findById(5L)).thenReturn(Optional.of(옛부서));
+        when(departments.findById(5L)).thenReturn(Optional.of(oldDept));
     }
 
     // 휴가 일정까지 지우면 지난 휴가 기록이 캘린더에서 사라진다(커밋 bccb0f2 에서 고친 문제).
@@ -58,7 +58,7 @@ class DepartmentServiceDeleteTest {
         // then: 부서 일정만 지우고 휴가 일정 삭제는 부르지 않으며 부서를 지운다
         verify(events).deleteDepartmentEvents(5L);
         verify(events, never()).deleteByLeaveRequestId(anyLong());
-        verify(departments).delete(옛부서);
+        verify(departments).delete(oldDept);
     }
 
     // 직원이 남은 부서를 지우면 그 직원들의 결재 경로가 끊긴다. 거부할 때는 일정도 먼저 지워 버리면 안 된다.
@@ -73,6 +73,6 @@ class DepartmentServiceDeleteTest {
         assertThatThrownBy(() -> service.delete(5L)).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_HAS_MEMBERS));
         verify(events, never()).deleteDepartmentEvents(anyLong());
-        verify(departments, never()).delete(옛부서);
+        verify(departments, never()).delete(oldDept);
     }
 }

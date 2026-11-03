@@ -65,13 +65,13 @@ class TeamColleaguesTest {
 
     private TeamService service;
     private final Map<Long, Employee> employees = new HashMap<>();
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, false, true, "#000", 1);
-    private final LeaveType 병가 = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, false, true, "#f00", 2);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, false, true, "#000", 1);
+    private final LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, false, true, "#f00", 2);
 
-    private Department 플랫폼파트;
-    private Employee 파트장;
-    private Employee 파트원;
-    private Employee 다른_파트원;
+    private Department platformPart;
+    private Employee partLead;
+    private Employee partMember;
+    private Employee otherPartMember;
 
     // 공통 준비: 플랫폼파트 동료 셋과, 병가 종류는 사원에게 가리는 판단
     @BeforeEach
@@ -80,16 +80,16 @@ class TeamColleaguesTest {
                 leaveRequestService, requestRepository, balanceService,
                 new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
                 TransactionOperations.withoutTransaction());
-        Department 제품개발팀 = department(2L, "제품개발팀", null);
-        플랫폼파트 = department(3L, "플랫폼파트", 제품개발팀);
-        employee(2L, "개발팀장", 제품개발팀, Role.TEAM_LEAD);
-        파트장 = employee(7L, "파트장", 플랫폼파트, Role.TEAM_LEAD);
-        파트원 = employee(13L, "파트원", 플랫폼파트, Role.EMPLOYEE);
-        다른_파트원 = employee(14L, "다른파트원", 플랫폼파트, Role.EMPLOYEE);
+        Department productTeam = department(2L, "제품개발팀", null);
+        platformPart = department(3L, "플랫폼파트", productTeam);
+        employee(2L, "개발팀장", productTeam, Role.TEAM_LEAD);
+        partLead = employee(7L, "파트장", platformPart, Role.TEAM_LEAD);
+        partMember = employee(13L, "파트원", platformPart, Role.EMPLOYEE);
+        otherPartMember = employee(14L, "다른파트원", platformPart, Role.EMPLOYEE);
 
         lenient().when(employeeService.getEntity(anyLong())).thenAnswer(inv -> employees.get(inv.<Long>getArgument(0)));
         lenient().when(employeeService.employeeIdsInDepartments(List.of(3L))).thenReturn(Set.of(7L, 13L, 14L));
-        lenient().when(employeeRepository.findAllById(any())).thenReturn(List.of(파트장, 파트원, 다른_파트원));
+        lenient().when(employeeRepository.findAllById(any())).thenReturn(List.of(partLead, partMember, otherPartMember));
         lenient().when(leaveRequestService.leaveTypeVisibility(13L))
                 .thenReturn(r -> !r.getLeaveType().getCode().equals("SICK"));
     }
@@ -100,7 +100,7 @@ class TeamColleaguesTest {
     void listsSameDepartmentColleaguesByNameExcludingSelf() {
         // given: 플랫폼파트 사원(파트원), 같은 부서에 파트장·다른 파트원
         // when: 파트원이 팀원 현황을 연다
-        List<TeamDtos.Colleague> colleagues = service.colleagues(파트원.getId());
+        List<TeamDtos.Colleague> colleagues = service.colleagues(partMember.getId());
 
         // then: 본인을 뺀 두 사람이 이름순, 부서·직위가 함께 온다
         assertThat(colleagues).extracting(TeamDtos.Colleague::name).containsExactly("다른파트원", "파트장");
@@ -113,7 +113,7 @@ class TeamColleaguesTest {
     void looksOnlyAtOwnDepartmentsNotChildren() {
         // given: 파트원의 소속은 플랫폼파트
         // when: 팀원 현황을 연다
-        service.colleagues(파트원.getId());
+        service.colleagues(partMember.getId());
 
         // then: 소속 부서 하나로만 직원을 찾고, 하위 부서 트리는 읽지 않는다
         verify(employeeService).employeeIdsInDepartments(List.of(3L));
@@ -126,7 +126,7 @@ class TeamColleaguesTest {
     void findsOnlyApprovedAndCancelRequestedLeaveNotPending() {
         // given: 파트원이 팀원 현황을 연다
         // when: 이번 주 휴가를 찾는다
-        service.colleagues(파트원.getId());
+        service.colleagues(partMember.getId());
 
         // then: 상태는 승인·취소 요청 중만, 기간은 이번 주 월~일
         LocalDate monday = LocalDate.now().with(DayOfWeek.MONDAY);
@@ -141,21 +141,21 @@ class TeamColleaguesTest {
     void splitsTodayAndThisWeekLeave() {
         // given: 파트장은 오늘 연차, 다른 파트원은 이번 주 다른 날 연차
         LocalDate today = LocalDate.now();
-        LocalDate 이번주_다른날 = today.getDayOfWeek() == DayOfWeek.MONDAY ? today.plusDays(1) : today.with(DayOfWeek.MONDAY);
+        LocalDate otherDayThisWeek = today.getDayOfWeek() == DayOfWeek.MONDAY ? today.plusDays(1) : today.with(DayOfWeek.MONDAY);
         when(requestRepository.findByStatusInOverlapping(any(), any(), any()))
-                .thenReturn(List.of(leave(1L, 파트장, 연차, today), leave(2L, 다른_파트원, 연차, 이번주_다른날)));
+                .thenReturn(List.of(leave(1L, partLead, annual, today), leave(2L, otherPartMember, annual, otherDayThisWeek)));
 
         // when: 파트원이 팀원 현황을 연다
-        List<TeamDtos.Colleague> colleagues = service.colleagues(파트원.getId());
+        List<TeamDtos.Colleague> colleagues = service.colleagues(partMember.getId());
 
         // then: 파트장은 오늘·이번 주 모두, 다른 파트원은 이번 주에만
-        TeamDtos.Colleague 다른파트원_현황 = colleagues.get(0);
-        TeamDtos.Colleague 파트장_현황 = colleagues.get(1);
-        assertThat(파트장_현황.today()).singleElement().satisfies(l -> assertThat(l.startDate()).isEqualTo(today));
-        assertThat(파트장_현황.thisWeek()).hasSize(1);
-        assertThat(다른파트원_현황.today()).isEmpty();
-        assertThat(다른파트원_현황.thisWeek()).singleElement()
-                .satisfies(l -> assertThat(l.startDate()).isEqualTo(이번주_다른날));
+        TeamDtos.Colleague otherMemberView = colleagues.get(0);
+        TeamDtos.Colleague partLeadView = colleagues.get(1);
+        assertThat(partLeadView.today()).singleElement().satisfies(l -> assertThat(l.startDate()).isEqualTo(today));
+        assertThat(partLeadView.thisWeek()).hasSize(1);
+        assertThat(otherMemberView.today()).isEmpty();
+        assertThat(otherMemberView.thisWeek()).singleElement()
+                .satisfies(l -> assertThat(l.startDate()).isEqualTo(otherDayThisWeek));
     }
 
     // 병가처럼 동료에게 종류를 숨기는 휴가가 이 화면으로 새면 캘린더에서 가린 의미가 없다(보안 점검 L15).
@@ -164,13 +164,13 @@ class TeamColleaguesTest {
     void typeHiddenFromColleaguesShowsAsPlainLeave() {
         // given: 다른 파트원이 오늘 병가, 파트원에게 병가는 가리는 종류
         when(requestRepository.findByStatusInOverlapping(any(), any(), any()))
-                .thenReturn(List.of(leave(1L, 다른_파트원, 병가, LocalDate.now())));
+                .thenReturn(List.of(leave(1L, otherPartMember, sick, LocalDate.now())));
 
         // when: 파트원이 팀원 현황을 연다
-        TeamDtos.Colleague 다른파트원_현황 = service.colleagues(파트원.getId()).get(0);
+        TeamDtos.Colleague otherMemberView = service.colleagues(partMember.getId()).get(0);
 
         // then: 종류 이름은 "휴가"
-        assertThat(다른파트원_현황.today()).singleElement()
+        assertThat(otherMemberView.today()).singleElement()
                 .satisfies(l -> assertThat(l.leaveTypeName()).isEqualTo("휴가"));
     }
 
@@ -180,7 +180,7 @@ class TeamColleaguesTest {
     void doesNotReadRemainingLeaveOrPending() {
         // given: 파트원이 팀원 현황을 연다
         // when: 동료 목록을 만든다
-        service.colleagues(파트원.getId());
+        service.colleagues(partMember.getId());
 
         // then: 잔액·결재 대기 조회가 한 번도 없다
         verifyNoInteractions(balanceService, policyService);
@@ -192,14 +192,14 @@ class TeamColleaguesTest {
     @DisplayName("퇴사자와 관리 전용 계정은 빠진다")
     void excludesResignedAndAdminAccounts() {
         // given: 같은 부서에 어제 퇴사한 직원과 관리 전용 계정이 있다
-        Employee 퇴사자 = employee(20L, "퇴사자", 플랫폼파트, Role.EMPLOYEE);
-        퇴사자.resign(LocalDate.now().minusDays(1));
-        Employee 관리계정 = employee(1L, "관리자", 플랫폼파트, Role.SYSTEM_ADMIN);
-        ReflectionTestUtils.setField(관리계정, "systemAccount", true);
-        when(employeeRepository.findAllById(any())).thenReturn(List.of(파트장, 퇴사자, 관리계정));
+        Employee resigned = employee(20L, "퇴사자", platformPart, Role.EMPLOYEE);
+        resigned.resign(LocalDate.now().minusDays(1));
+        Employee adminAccount = employee(1L, "관리자", platformPart, Role.SYSTEM_ADMIN);
+        ReflectionTestUtils.setField(adminAccount, "systemAccount", true);
+        when(employeeRepository.findAllById(any())).thenReturn(List.of(partLead, resigned, adminAccount));
 
         // when: 파트원이 팀원 현황을 연다
-        List<TeamDtos.Colleague> colleagues = service.colleagues(파트원.getId());
+        List<TeamDtos.Colleague> colleagues = service.colleagues(partMember.getId());
 
         // then: 재직 중인 파트장만 남는다
         assertThat(colleagues).extracting(TeamDtos.Colleague::name).containsExactly("파트장");
@@ -210,10 +210,10 @@ class TeamColleaguesTest {
     @DisplayName("소속 부서가 없으면 빈 목록이다")
     void emptyListWithoutDepartment() {
         // given: 부서가 없는 사원
-        Employee 무소속 = employee(30L, "무소속", null, Role.EMPLOYEE);
+        Employee unassigned = employee(30L, "무소속", null, Role.EMPLOYEE);
 
         // when: 팀원 현황을 연다
-        List<TeamDtos.Colleague> colleagues = service.colleagues(무소속.getId());
+        List<TeamDtos.Colleague> colleagues = service.colleagues(unassigned.getId());
 
         // then: 아무도 보이지 않고 직원 조회도 하지 않는다
         assertThat(colleagues).isEmpty();

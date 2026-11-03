@@ -45,30 +45,30 @@ class MailCcServiceTest {
     @Mock private EmployeeRepository employeeRepository;
 
     private MailCcService service;
-    private Employee 신청자;
-    private Employee 팀장;
-    private Employee 동료3;
-    private Employee 동료4;
-    private Employee 퇴사자;
-    private Employee 관리계정;
+    private Employee applicant;
+    private Employee teamLead;
+    private Employee colleague3;
+    private Employee colleague4;
+    private Employee resigned;
+    private Employee adminAccount;
 
     /** 위 여섯 명을 만들고, 재직자 조회와 ID 목록 조회가 이 메모리 목록에서 답하게 한다. */
     @BeforeEach
     void setUp() {
         service = new MailCcService(repository, employeeRepository);
-        신청자 = employee(1L, "a@company.com");
-        팀장 = employee(2L, "lead@company.com");
-        동료3 = employee(3L, "c@company.com");
-        동료4 = employee(4L, "d@company.com");
-        퇴사자 = employee(5L, "gone@company.com");
-        ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
-        관리계정 = Employee.builder().email("admin").passwordHash("h").name("관리자").role(Role.SYSTEM_ADMIN)
+        applicant = employee(1L, "a@company.com");
+        teamLead = employee(2L, "lead@company.com");
+        colleague3 = employee(3L, "c@company.com");
+        colleague4 = employee(4L, "d@company.com");
+        resigned = employee(5L, "gone@company.com");
+        ReflectionTestUtils.setField(resigned, "status", EmployeeStatus.RESIGNED);
+        adminAccount = Employee.builder().email("admin").passwordHash("h").name("관리자").role(Role.SYSTEM_ADMIN)
                 .systemAccount(true).build();
-        ReflectionTestUtils.setField(관리계정, "id", 9L);
-        List<Employee> 모두 = List.of(신청자, 팀장, 동료3, 동료4, 퇴사자, 관리계정);
-        Map<Long, Employee> byId = 모두.stream().collect(Collectors.toMap(Employee::getId, Function.identity()));
+        ReflectionTestUtils.setField(adminAccount, "id", 9L);
+        List<Employee> everyone = List.of(applicant, teamLead, colleague3, colleague4, resigned, adminAccount);
+        Map<Long, Employee> byId = everyone.stream().collect(Collectors.toMap(Employee::getId, Function.identity()));
         lenient().when(employeeRepository.findByStatus(EmployeeStatus.ACTIVE))
-                .thenReturn(모두.stream().filter(Employee::isActive).toList());
+                .thenReturn(everyone.stream().filter(Employee::isActive).toList());
         lenient().when(employeeRepository.findAllById(any())).thenAnswer(inv -> {
             Iterable<Long> ids = inv.getArgument(0);
             List<Employee> found = new java.util.ArrayList<>();
@@ -89,11 +89,11 @@ class MailCcServiceTest {
         when(repository.findCcIds(1L)).thenReturn(List.of(4L));
 
         // when: 받는 사람 계산(뺄 사람 없음)
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of());
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of());
 
         // then: 직접 고름 표시, 동료4 만
         assertThat(r.chosen()).isTrue();
-        assertThat(r.people()).containsExactly(동료4);
+        assertThat(r.people()).containsExactly(colleague4);
     }
 
     // 기본값이 "전원"이라 범위가 넓다. 본인·admin(메일 주소 없음)·퇴사자가 섞이면 받을 필요 없는 사람에게 휴가 정보가 간다.
@@ -104,11 +104,11 @@ class MailCcServiceTest {
         when(repository.findCcIds(1L)).thenReturn(List.of());
 
         // when: 받는 사람 계산
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of());
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of());
 
         // then: 전원 표시, 팀장·동료3·동료4
         assertThat(r.chosen()).isFalse();
-        assertThat(r.people()).containsExactly(팀장, 동료3, 동료4);
+        assertThat(r.people()).containsExactly(teamLead, colleague3, colleague4);
     }
 
     // 퇴사자 행은 지우지 않고 조회 때 뺀다(복직하면 다시 받음). 남은 사람이 없으면 "고르지 않음"과 같아야 한다(정책 8-1장).
@@ -119,11 +119,11 @@ class MailCcServiceTest {
         when(repository.findCcIds(1L)).thenReturn(List.of(5L));
 
         // when: 받는 사람 계산
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of());
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of());
 
         // then: 전원으로 돌아가고, 내 설정 화면에서도 빈 목록으로 보인다
         assertThat(r.chosen()).isFalse();
-        assertThat(r.people()).containsExactly(팀장, 동료3, 동료4);
+        assertThat(r.people()).containsExactly(teamLead, colleague3, colleague4);
         assertThat(service.selected(1L)).isEmpty(); // 화면에도 비어 보여 "전체에게 보냄"과 맞는다
     }
 
@@ -135,7 +135,7 @@ class MailCcServiceTest {
         when(repository.findCcIds(1L)).thenReturn(List.of());
 
         // when & then: 팀장(2)·처리자(3)를 빼면 동료4 만
-        assertThat(service.recipientsFor(신청자, Set.of(2L, 3L)).people()).containsExactly(동료4);
+        assertThat(service.recipientsFor(applicant, Set.of(2L, 3L)).people()).containsExactly(colleague4);
     }
 
     // 틀리기 쉬운 순서: "누구에게 보낼지"를 정한 뒤에 빼야 한다. 먼저 빼면 빈 목록이 "고르지 않음"으로 보여 전원에게 가 버린다.
@@ -146,7 +146,7 @@ class MailCcServiceTest {
         when(repository.findCcIds(1L)).thenReturn(List.of(2L));
 
         // when: 담당 팀장을 빼고 받는 사람 계산
-        MailCcService.Recipients r = service.recipientsFor(신청자, Set.of(2L));
+        MailCcService.Recipients r = service.recipientsFor(applicant, Set.of(2L));
 
         // then: 직접 고른 상태 그대로, 받는 사람 없음
         assertThat(r.chosen()).isTrue();

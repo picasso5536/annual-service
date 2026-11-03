@@ -88,7 +88,7 @@ class ExcelExportControllerTest {
     private LeaveReportService reports;
     private EmployeeExcelService excel;
 
-    private Employee 인사;
+    private Employee hrAdmin;
     private Employee admin;
 
     // 두 컨트롤러를 실제 내려받기 서비스와 함께 올린다. 엑셀은 시트 하나짜리 파일로 대신한다
@@ -124,7 +124,7 @@ class ExcelExportControllerTest {
                         context.getBean(EmployeeController.class))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
 
-        인사 = employee(2L, "hr.kim@company.com", "인사담당", Role.HR_ADMIN, false, EmployeeStatus.ACTIVE);
+        hrAdmin = employee(2L, "hr.kim@company.com", "인사담당", Role.HR_ADMIN, false, EmployeeStatus.ACTIVE);
         admin = employee(1L, "admin", "관리자", Role.SYSTEM_ADMIN, true, EmployeeStatus.ACTIVE);
         employee(8L, "kim@company.com", "김재직", Role.EMPLOYEE, false, EmployeeStatus.ACTIVE);
     }
@@ -156,7 +156,7 @@ class ExcelExportControllerTest {
     @DisplayName("인사관리자는 사유를 적으면 비밀번호를 건 사용자 엑셀과 보낸 주소를 받는다")
     void hrWithReasonGetsProtectedUserExcelAndMailedAddress() throws Exception {
         // given: 인사관리자로 로그인
-        login(인사);
+        login(hrAdmin);
 
         // when: 사유를 적어 사용자 엑셀을 내려받는다
         MvcResult result = mvc.perform(download(EMPLOYEES, "{\"reason\":\"인사 감사 제출\"}"))
@@ -184,7 +184,7 @@ class ExcelExportControllerTest {
     @DisplayName("사유 없이 연차현황표를 내려받으면 400과 안내를 받는다")
     void leaveReportWithoutReasonReturns400WithMessage() throws Exception {
         // given: 인사관리자로 로그인
-        login(인사);
+        login(hrAdmin);
 
         // when & then: 400, 사유를 적으라는 안내
         mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"   \"}"))
@@ -199,7 +199,7 @@ class ExcelExportControllerTest {
     @DisplayName("옛 GET 주소로는 사용자 엑셀을 받을 수 없다")
     void oldGetUrlCannotDownloadUserExcel() throws Exception {
         // given: 인사관리자로 로그인
-        login(인사);
+        login(hrAdmin);
 
         // when & then: 200 이 아니다(400)
         mvc.perform(get(EMPLOYEES)).andExpect(status().isBadRequest());
@@ -231,7 +231,7 @@ class ExcelExportControllerTest {
     @DisplayName("메일이 실패하면 파일 없이 502와 안내를 받는다")
     void mailFailureReturns502WithMessageAndNoFile() throws Exception {
         // given: 인사관리자, SMTP 가 거부한다
-        login(인사);
+        login(hrAdmin);
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(MimeMessage.class));
 
         // when & then: 502 EXPORT_MAIL_FAILED, 비밀번호 머리글 없음

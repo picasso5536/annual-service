@@ -96,27 +96,27 @@ class LeaveRequestServiceLeadScopeTest {
 
     private LeaveRequestService service;
 
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
     private final Map<Long, Employee> employees = new HashMap<>();
     private final Map<Long, LeaveRequest> requests = new HashMap<>();
     private final LeaveBalance balance = new LeaveBalance(0L, 2027);
 
-    private Department 회사;
-    private Department 연구소;
-    private Department 플랫폼실;
-    private Department 개발1파트;
-    private Department 개발2파트;
-    private Department 경영지원팀;
+    private Department company;
+    private Department lab;
+    private Department platformOffice;
+    private Department dev1Part;
+    private Department dev2Part;
+    private Department supportTeam;
 
-    private Employee 관리자;
-    private Employee 대표;
-    private Employee 연구소장;
-    private Employee 실장;
-    private Employee 파트장;
-    private Employee 플랫폼실원;
-    private Employee 개발1파트원;
-    private Employee 연구소원;
-    private Employee 인사관리자;
+    private Employee admin;
+    private Employee ceo;
+    private Employee labHead;
+    private Employee officeHead;
+    private Employee partLead;
+    private Employee officeStaff;
+    private Employee dev1PartMember;
+    private Employee labStaff;
+    private Employee hrAdmin;
 
     // 공통 준비: 위 조직도와 직원, 부서장·하위 부서 조회, 활성 관리자(admin·인사관리자), 잔액(당겨쓰기 넉넉히), 저장 때 id 부여
     @BeforeEach
@@ -130,34 +130,34 @@ class LeaveRequestServiceLeadScopeTest {
                         new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
                 auditService, TestClock.CLOCK);
 
-        회사 = department(1L, "회사", null);
-        연구소 = department(2L, "연구소", 회사);
-        플랫폼실 = department(3L, "플랫폼실", 연구소);
-        개발1파트 = department(4L, "개발1파트", 플랫폼실);
-        개발2파트 = department(5L, "개발2파트", 플랫폼실);
-        경영지원팀 = department(6L, "경영지원팀", 회사);
+        company = department(1L, "회사", null);
+        lab = department(2L, "연구소", company);
+        platformOffice = department(3L, "플랫폼실", lab);
+        dev1Part = department(4L, "개발1파트", platformOffice);
+        dev2Part = department(5L, "개발2파트", platformOffice);
+        supportTeam = department(6L, "경영지원팀", company);
 
-        관리자 = employee(100L, 회사, Role.SYSTEM_ADMIN);
-        ReflectionTestUtils.setField(관리자, "systemAccount", true);
-        대표 = employee(101L, 회사, Role.TEAM_LEAD);
-        연구소장 = employee(102L, 연구소, Role.TEAM_LEAD);
-        실장 = employee(103L, 플랫폼실, Role.TEAM_LEAD);
-        파트장 = employee(104L, 개발2파트, Role.TEAM_LEAD);
-        플랫폼실원 = employee(105L, 플랫폼실, Role.EMPLOYEE);
-        개발1파트원 = employee(106L, 개발1파트, Role.EMPLOYEE);
-        연구소원 = employee(107L, 연구소, Role.EMPLOYEE);
-        인사관리자 = employee(110L, 경영지원팀, Role.HR_ADMIN);
+        admin = employee(100L, company, Role.SYSTEM_ADMIN);
+        ReflectionTestUtils.setField(admin, "systemAccount", true);
+        ceo = employee(101L, company, Role.TEAM_LEAD);
+        labHead = employee(102L, lab, Role.TEAM_LEAD);
+        officeHead = employee(103L, platformOffice, Role.TEAM_LEAD);
+        partLead = employee(104L, dev2Part, Role.TEAM_LEAD);
+        officeStaff = employee(105L, platformOffice, Role.EMPLOYEE);
+        dev1PartMember = employee(106L, dev1Part, Role.EMPLOYEE);
+        labStaff = employee(107L, lab, Role.EMPLOYEE);
+        hrAdmin = employee(110L, supportTeam, Role.HR_ADMIN);
 
-        회사.assignLead(대표);
-        연구소.assignLead(연구소장);
-        개발1파트.assignLead(연구소장); // 연구소장이 손자 팀도 함께 맡는다 → 개발1파트에도 소속
-        플랫폼실.assignLead(실장);
-        개발2파트.assignLead(파트장);
+        company.assignLead(ceo);
+        lab.assignLead(labHead);
+        dev1Part.assignLead(labHead); // 연구소장이 손자 팀도 함께 맡는다 → 개발1파트에도 소속
+        platformOffice.assignLead(officeHead);
+        dev2Part.assignLead(partLead);
         lenient().when(departmentRepository.findByLeadId(anyLong())).thenReturn(List.of());
-        lenient().when(departmentRepository.findByLeadId(101L)).thenReturn(List.of(회사));
-        lenient().when(departmentRepository.findByLeadId(102L)).thenReturn(List.of(연구소, 개발1파트));
-        lenient().when(departmentRepository.findByLeadId(103L)).thenReturn(List.of(플랫폼실));
-        lenient().when(departmentRepository.findByLeadId(104L)).thenReturn(List.of(개발2파트));
+        lenient().when(departmentRepository.findByLeadId(101L)).thenReturn(List.of(company));
+        lenient().when(departmentRepository.findByLeadId(102L)).thenReturn(List.of(lab, dev1Part));
+        lenient().when(departmentRepository.findByLeadId(103L)).thenReturn(List.of(platformOffice));
+        lenient().when(departmentRepository.findByLeadId(104L)).thenReturn(List.of(dev2Part));
         lenient().when(departmentRepository.findSubtreeIds(1L)).thenReturn(List.of(1L, 2L, 3L, 4L, 5L, 6L));
         lenient().when(departmentRepository.findSubtreeIds(2L)).thenReturn(List.of(2L, 3L, 4L, 5L));
         lenient().when(departmentRepository.findSubtreeIds(3L)).thenReturn(List.of(3L, 4L, 5L));
@@ -185,7 +185,7 @@ class LeaveRequestServiceLeadScopeTest {
         lenient().when(balanceService.remainingWithoutCreating(anyLong(), anyInt()))
                 .thenAnswer(inv -> balance.remaining());
         lenient().when(requestRepository.sumPendingDeductedDays(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
-        lenient().when(leaveTypeService.getEntity(1L)).thenReturn(연차);
+        lenient().when(leaveTypeService.getEntity(1L)).thenReturn(annual);
         lenient().when(requestRepository.save(any(LeaveRequest.class))).thenAnswer(inv -> {
             LeaveRequest r = inv.getArgument(0);
             long id = 1000L + requests.size();
@@ -206,11 +206,11 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("중간 팀장은 손자 팀을 함께 맡은 상위 팀장의 신청을 승인도 반려도 못 한다")
         void middleLeadCannotApproveOrRejectUpperLeadRequest() {
             // given: 연구소장 본인의 결재 대기
-            LeaveRequest request = pendingRequest(연구소장);
+            LeaveRequest request = pendingRequest(labHead);
 
             // when & then: 플랫폼실장의 승인·반려는 결재 권한 없음
-            assertNoApprovalPermission(() -> service.approve(request.getId(), 실장.getId()));
-            assertNoApprovalPermission(() -> service.reject(request.getId(), 실장.getId(), "사유"));
+            assertNoApprovalPermission(() -> service.approve(request.getId(), officeHead.getId()));
+            assertNoApprovalPermission(() -> service.reject(request.getId(), officeHead.getId(), "사유"));
             // then: 결재 대기 그대로
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
@@ -220,11 +220,11 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("중간 팀장은 상위 팀장의 취소 요청도 승인도 반려도 못 한다")
         void middleLeadCannotApproveOrRejectUpperLeadCancelRequest() {
             // given: 연구소장의 승인된 휴가(50일 뒤)를 취소 요청 중
-            LeaveRequest request = cancelRequest(연구소장);
+            LeaveRequest request = cancelRequest(labHead);
 
             // when & then: 플랫폼실장의 취소 승인·반려는 결재 권한 없음
-            assertNoApprovalPermission(() -> service.approveCancellation(request.getId(), 실장.getId()));
-            assertNoApprovalPermission(() -> service.rejectCancellation(request.getId(), 실장.getId(), "사유"));
+            assertNoApprovalPermission(() -> service.approveCancellation(request.getId(), officeHead.getId()));
+            assertNoApprovalPermission(() -> service.rejectCancellation(request.getId(), officeHead.getId(), "사유"));
             // then: 취소 요청 그대로
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
         }
@@ -234,7 +234,7 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("중간 팀장은 상위 팀장의 잔액과 상세를 볼 수 없다")
         void middleLeadCannotViewUpperLeadBalanceOrDetail() {
             // when & then: 플랫폼실장이 연구소장 데이터를 보면 FORBIDDEN
-            assertThatThrownBy(() -> service.assertCanViewEmployeeData(실장.getId(), 연구소장.getId()))
+            assertThatThrownBy(() -> service.assertCanViewEmployeeData(officeHead.getId(), labHead.getId()))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
         }
@@ -244,24 +244,24 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("중간 팀장의 결재함에는 상위 팀장 신청이 없고 팀원과 하위 팀장 신청은 보인다")
         void middleLeadInboxHidesUpperLeadButShowsMembersAndSubLeads() {
             // given: 연구소장·개발1파트원·파트장·플랫폼실원의 결재 대기
-            LeaveRequest 상위 = pendingRequest(연구소장);
-            LeaveRequest 손자팀원 = pendingRequest(개발1파트원);
-            LeaveRequest 하위팀장 = pendingRequest(파트장);
-            LeaveRequest 팀원 = pendingRequest(플랫폼실원);
-            when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(상위, 손자팀원, 하위팀장, 팀원));
+            LeaveRequest upperLeadRequest = pendingRequest(labHead);
+            LeaveRequest grandchildMemberRequest = pendingRequest(dev1PartMember);
+            LeaveRequest childLeadRequest = pendingRequest(partLead);
+            LeaveRequest memberRequest = pendingRequest(officeStaff);
+            when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(upperLeadRequest, grandchildMemberRequest, childLeadRequest, memberRequest));
 
             // when: 플랫폼실장의 결재함
-            List<LeaveRequestDtos.Response> inbox = service.pendingForApprover(실장.getId());
+            List<LeaveRequestDtos.Response> inbox = service.pendingForApprover(officeHead.getId());
 
             // then: 연구소장 건은 없고 나머지 셋은 보인다
             assertThat(inbox).extracting(LeaveRequestDtos.Response::id)
-                    .containsExactlyInAnyOrder(손자팀원.getId(), 하위팀장.getId(), 팀원.getId());
+                    .containsExactlyInAnyOrder(grandchildMemberRequest.getId(), childLeadRequest.getId(), memberRequest.getId());
             // then: 조회 대상 직원에도 연구소장이 없다(플랫폼실·개발1파트·개발2파트 소속에서 위 팀장을 뺀 사람)
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Collection<Long>> targets = ArgumentCaptor.forClass(Collection.class);
             verify(requestRepository).findForApproval(targets.capture(), any());
             assertThat(targets.getValue()).containsExactlyInAnyOrder(
-                    실장.getId(), 파트장.getId(), 플랫폼실원.getId(), 개발1파트원.getId());
+                    officeHead.getId(), partLead.getId(), officeStaff.getId(), dev1PartMember.getId());
         }
 
         // "동료에게 종류 숨기기" 판단도 담당 범위를 쓴다: 위 팀장의 병가·경조사 종류를 아래 팀장이 보면 안 된다.
@@ -269,17 +269,17 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("중간 팀장에게는 상위 팀장의 숨긴 휴가 종류가 가려진다")
         void middleLeadSeesUpperLeadHiddenLeaveTypeMasked() {
             // given: 동료에게 숨기는 종류(병가)로 낸 연구소장·개발1파트원의 휴가
-            LeaveType 병가 = new LeaveType("SICK", "병가", new BigDecimal("1.0"), true, false, false, "#111", 2)
+            LeaveType sick = new LeaveType("SICK", "병가", new BigDecimal("1.0"), true, false, false, "#111", 2)
                     .hideFromCoworkers(true);
-            LeaveRequest 상위 = oneDayRequest(연구소장, 병가);
-            LeaveRequest 팀원 = oneDayRequest(개발1파트원, 병가);
+            LeaveRequest upperLeadRequest = oneDayRequest(labHead, sick);
+            LeaveRequest memberRequest = oneDayRequest(dev1PartMember, sick);
 
             // when: 플랫폼실장의 종류 판단기
-            Predicate<LeaveRequest> visible = service.leaveTypeVisibility(실장.getId());
+            Predicate<LeaveRequest> visible = service.leaveTypeVisibility(officeHead.getId());
 
             // then: 연구소장 건은 가리고, 맡은 팀원 건은 보인다
-            assertThat(visible.test(상위)).isFalse();
-            assertThat(visible.test(팀원)).isTrue();
+            assertThat(visible.test(upperLeadRequest)).isFalse();
+            assertThat(visible.test(memberRequest)).isTrue();
         }
 
         // 고친 뒤에도 중간 팀장이 맡은 진짜 팀원(손자 팀 포함)과 하위 팀장은 그대로 결재·조회한다(빼는 범위가 넓어지지 않게).
@@ -287,20 +287,20 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("중간 팀장은 맡은 팀원과 하위 팀장을 그대로 결재하고 조회한다")
         void middleLeadStillApprovesAndViewsMembersAndSubLeads() {
             // given: 플랫폼실원·개발1파트원·파트장의 결재 대기
-            LeaveRequest 팀원 = pendingRequest(플랫폼실원);
-            LeaveRequest 손자팀원 = pendingRequest(개발1파트원);
-            LeaveRequest 하위팀장 = pendingRequest(파트장);
+            LeaveRequest memberRequest = pendingRequest(officeStaff);
+            LeaveRequest grandchildMemberRequest = pendingRequest(dev1PartMember);
+            LeaveRequest childLeadRequest = pendingRequest(partLead);
 
             // when: 플랫폼실장이 셋 다 승인
-            service.approve(팀원.getId(), 실장.getId());
-            service.approve(손자팀원.getId(), 실장.getId());
-            service.approve(하위팀장.getId(), 실장.getId());
+            service.approve(memberRequest.getId(), officeHead.getId());
+            service.approve(grandchildMemberRequest.getId(), officeHead.getId());
+            service.approve(childLeadRequest.getId(), officeHead.getId());
 
             // then: 모두 승인, 세 사람의 데이터도 볼 수 있다
-            assertThat(List.of(팀원, 손자팀원, 하위팀장)).extracting(LeaveRequest::getStatus)
+            assertThat(List.of(memberRequest, grandchildMemberRequest, childLeadRequest)).extracting(LeaveRequest::getStatus)
                     .containsOnly(LeaveRequestStatus.APPROVED);
-            for (Employee e : List.of(플랫폼실원, 개발1파트원, 파트장)) {
-                assertThatCode(() -> service.assertCanViewEmployeeData(실장.getId(), e.getId()))
+            for (Employee e : List.of(officeStaff, dev1PartMember, partLead)) {
+                assertThatCode(() -> service.assertCanViewEmployeeData(officeHead.getId(), e.getId()))
                         .doesNotThrowAnyException();
             }
         }
@@ -311,18 +311,18 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("상위 팀장은 아래 중간 팀장과 손자 팀원을 그대로 결재한다")
         void upperLeadApprovesMiddleLeadAndGrandchildMembers() {
             // given: 플랫폼실장·개발1파트원의 결재 대기
-            LeaveRequest 중간팀장 = pendingRequest(실장);
-            LeaveRequest 손자팀원 = pendingRequest(개발1파트원);
+            LeaveRequest midLeadRequest = pendingRequest(officeHead);
+            LeaveRequest grandchildMemberRequest = pendingRequest(dev1PartMember);
 
             // when: 연구소장이 둘 다 승인
-            service.approve(중간팀장.getId(), 연구소장.getId());
-            service.approve(손자팀원.getId(), 연구소장.getId());
+            service.approve(midLeadRequest.getId(), labHead.getId());
+            service.approve(grandchildMemberRequest.getId(), labHead.getId());
 
             // then: 둘 다 승인, 플랫폼실장의 결재 경로는 연구소장
-            assertThat(중간팀장.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-            assertThat(손자팀원.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-            assertThat(service.approvalRoute(실장.getId()))
-                    .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, 연구소장.getName()));
+            assertThat(midLeadRequest.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(grandchildMemberRequest.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(service.approvalRoute(officeHead.getId()))
+                    .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, labHead.getName()));
         }
 
         // 연구소장 본인의 신청은 대표 소속 줄기로 위(대표)에게 간다. 대표는 결재·조회할 수 있다.
@@ -330,16 +330,16 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("상위 팀장의 신청은 그 위 대표가 결재한다")
         void upperLeadRequestIsApprovedByLeadAbove() {
             // given: 연구소장 본인의 결재 대기
-            LeaveRequest request = pendingRequest(연구소장);
+            LeaveRequest request = pendingRequest(labHead);
 
             // when: 대표가 승인
-            service.approve(request.getId(), 대표.getId());
+            service.approve(request.getId(), ceo.getId());
 
             // then: 승인, 결재 경로는 대표, 대표는 연구소장 데이터를 볼 수 있다
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-            assertThat(service.approvalRoute(연구소장.getId()))
-                    .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, 대표.getName()));
-            assertThatCode(() -> service.assertCanViewEmployeeData(대표.getId(), 연구소장.getId()))
+            assertThat(service.approvalRoute(labHead.getId()))
+                    .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, ceo.getName()));
+            assertThatCode(() -> service.assertCanViewEmployeeData(ceo.getId(), labHead.getId()))
                     .doesNotThrowAnyException();
         }
     }
@@ -355,13 +355,13 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("최상위 부서 팀장의 본인 신청은 자동 승인된다")
         void topDepartmentLeadOwnRequestIsAutoApproved() {
             // when: 대표가 본인 신청
-            LeaveRequestDtos.Response res = service.create(대표.getId(), createRequest());
+            LeaveRequestDtos.Response res = service.create(ceo.getId(), createRequest());
 
             // then: 승인, 자동 표시, 결재 경로 SELF, 본인 신청 늘 자동 안내
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(res.autoApproved()).isTrue();
-            assertThat(service.approvalRoute(대표.getId()).approverKind()).isEqualTo(ApproverKind.SELF);
-            assertThat(service.ownLeaveAutoApproved(대표.getId())).isTrue();
+            assertThat(service.approvalRoute(ceo.getId()).approverKind()).isEqualTo(ApproverKind.SELF);
+            assertThat(service.ownLeaveAutoApproved(ceo.getId())).isTrue();
         }
 
         // 중간 부서(연구소) 팀장만 비면 바뀌지 않는다: 위로 올라가 처음 만나는 재직 팀장(대표)이 결재한다.
@@ -369,17 +369,17 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("중간 부서 팀장만 비면 그 위 최상위 팀장이 결재한다")
         void vacantMiddleLeadPassesApprovalToTopLead() {
             // given: 연구소 팀장 자리를 비움(연구소장은 개발1파트만 맡음)
-            연구소.assignLead(null);
-            lenient().when(departmentRepository.findByLeadId(102L)).thenReturn(List.of(개발1파트));
+            lab.assignLead(null);
+            lenient().when(departmentRepository.findByLeadId(102L)).thenReturn(List.of(dev1Part));
 
             // when: 플랫폼실장이 신청
-            LeaveRequestDtos.Response res = service.create(실장.getId(), createRequest());
+            LeaveRequestDtos.Response res = service.create(officeHead.getId(), createRequest());
 
             // then: 결재 대기, 결재 경로와 결재 요청 알림은 대표
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(service.approvalRoute(실장.getId()))
-                    .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, 대표.getName()));
-            verify(notificationService).notify(eq(대표.getId()), eq("LEAVE_REQUESTED"), anyString(), anyString(),
+            assertThat(service.approvalRoute(officeHead.getId()))
+                    .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, ceo.getName()));
+            verify(notificationService).notify(eq(ceo.getId()), eq("LEAVE_REQUESTED"), anyString(), anyString(),
                     anyString());
         }
 
@@ -388,21 +388,21 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("최상위 팀장이 공석이면 하위 팀장의 신청은 인사관리자 결재 대기가 된다")
         void vacantTopLeadSendsSubLeadRequestToHr() {
             // given: 회사 팀장 자리를 비움
-            회사.assignLead(null);
+            company.assignLead(null);
 
             // when: 연구소장이 본인 신청
-            LeaveRequestDtos.Response res = service.create(연구소장.getId(), createRequest());
+            LeaveRequestDtos.Response res = service.create(labHead.getId(), createRequest());
 
             // then: 결재 대기(자동 아님), 결재 경로는 인사관리자, 본인 신청 늘 자동 안내 없음
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
             assertThat(res.autoApproved()).isFalse();
-            assertThat(service.approvalRoute(연구소장.getId()))
+            assertThat(service.approvalRoute(labHead.getId()))
                     .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.HR, null));
-            assertThat(service.ownLeaveAutoApproved(연구소장.getId())).isFalse();
+            assertThat(service.ownLeaveAutoApproved(labHead.getId())).isFalse();
             // then: 결재 요청 알림은 같은 처지의 사원처럼 인사관리자에게, 본인에게는 가지 않는다
-            verify(notificationService).notify(eq(인사관리자.getId()), eq("LEAVE_REQUESTED"), anyString(), anyString(),
+            verify(notificationService).notify(eq(hrAdmin.getId()), eq("LEAVE_REQUESTED"), anyString(), anyString(),
                     anyString());
-            verify(notificationService, never()).notify(eq(연구소장.getId()), eq("LEAVE_REQUESTED"), anyString(),
+            verify(notificationService, never()).notify(eq(labHead.getId()), eq("LEAVE_REQUESTED"), anyString(),
                     anyString(), anyString());
         }
 
@@ -411,16 +411,16 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("최상위 팀장이 공석이면 하위 팀장은 본인 신청을 승인할 수 없고 인사관리자가 승인한다")
         void vacantTopLeadSubLeadCannotSelfApproveHrApproves() {
             // given: 회사 팀장 공석, 연구소장 본인의 결재 대기
-            회사.assignLead(null);
-            LeaveRequest request = pendingRequest(연구소장);
+            company.assignLead(null);
+            LeaveRequest request = pendingRequest(labHead);
 
             // when & then: 본인 승인은 결재 권한 없음
-            assertNoApprovalPermission(() -> service.approve(request.getId(), 연구소장.getId()));
+            assertNoApprovalPermission(() -> service.approve(request.getId(), labHead.getId()));
             // when: 인사관리자가 승인
-            service.approve(request.getId(), 인사관리자.getId());
+            service.approve(request.getId(), hrAdmin.getId());
             // then: 승인, 처리자 인사관리자
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-            assertThat(request.getApprover()).isSameAs(인사관리자);
+            assertThat(request.getApprover()).isSameAs(hrAdmin);
         }
 
         // 휴직 중인 최상위 팀장은 결재자가 아니다(공석과 같음): 하위 팀장의 본인 신청은 인사관리자 결재 대기.
@@ -428,14 +428,14 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("최상위 팀장이 휴직이면 하위 팀장의 신청은 인사관리자 결재 대기가 된다")
         void topLeadOnLeaveOfAbsenceSendsSubLeadRequestToHr() {
             // given: 대표가 휴직
-            ReflectionTestUtils.setField(대표, "status", EmployeeStatus.ON_LEAVE);
+            ReflectionTestUtils.setField(ceo, "status", EmployeeStatus.ON_LEAVE);
 
             // when: 연구소장이 본인 신청
-            LeaveRequestDtos.Response res = service.create(연구소장.getId(), createRequest());
+            LeaveRequestDtos.Response res = service.create(labHead.getId(), createRequest());
 
             // then: 결재 대기, 결재 경로 인사관리자
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(service.approvalRoute(연구소장.getId()).approverKind()).isEqualTo(ApproverKind.HR);
+            assertThat(service.approvalRoute(labHead.getId()).approverKind()).isEqualTo(ApproverKind.HR);
         }
 
         // 최상위 부서 팀장 자리에 관리 전용 계정(admin)이 있으면 결재 팀장으로 보지 않는다: 하위 팀장은 인사관리자 결재 대기.
@@ -443,14 +443,14 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("최상위 팀장이 관리 전용 계정이면 하위 팀장의 신청은 인사관리자 결재 대기가 된다")
         void topLeadSystemAccountSendsSubLeadRequestToHr() {
             // given: 회사 팀장 자리에 admin
-            회사.assignLead(관리자);
+            company.assignLead(admin);
 
             // when: 연구소장이 본인 신청
-            LeaveRequestDtos.Response res = service.create(연구소장.getId(), createRequest());
+            LeaveRequestDtos.Response res = service.create(labHead.getId(), createRequest());
 
             // then: 결재 대기, 결재 경로 인사관리자
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(service.approvalRoute(연구소장.getId()).approverKind()).isEqualTo(ApproverKind.HR);
+            assertThat(service.approvalRoute(labHead.getId()).approverKind()).isEqualTo(ApproverKind.HR);
         }
 
         // 인사관리자가 하위 부서 팀장을 겸해도 인사관리자라서 본인 신청은 그대로 자동 승인이다(L8 이 좁힌 것은 팀장 쪽뿐).
@@ -458,12 +458,12 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("인사관리자 겸 하위 팀장의 본인 신청은 인사관리자라서 자동 승인된다")
         void hrAdminSubLeadOwnRequestIsAutoApprovedAsHr() {
             // given: 회사 팀장 공석, 인사관리자가 경영지원팀 팀장을 겸함
-            회사.assignLead(null);
-            경영지원팀.assignLead(인사관리자);
-            lenient().when(departmentRepository.findByLeadId(110L)).thenReturn(List.of(경영지원팀));
+            company.assignLead(null);
+            supportTeam.assignLead(hrAdmin);
+            lenient().when(departmentRepository.findByLeadId(110L)).thenReturn(List.of(supportTeam));
 
             // when: 인사관리자가 본인 신청
-            LeaveRequestDtos.Response res = service.create(인사관리자.getId(), createRequest());
+            LeaveRequestDtos.Response res = service.create(hrAdmin.getId(), createRequest());
 
             // then: 자동 승인(본인 결재)
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -475,15 +475,15 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("최상위 팀장이 공석이면 하위 팀장의 본인 취소는 취소 요청으로 인사관리자에게 간다")
         void vacantTopLeadSubLeadCancelGoesToHrAsCancelRequest() {
             // given: 회사 팀장 공석, 연구소장의 30일 뒤 승인 휴가
-            회사.assignLead(null);
-            LeaveRequest 승인 = approvedLeave(연구소장, LocalDate.now(TestClock.CLOCK).plusDays(30));
+            company.assignLead(null);
+            LeaveRequest approvedRequest = approvedLeave(labHead, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
             // when: 연구소장이 본인 취소
-            service.cancel(승인.getId(), 연구소장.getId(), "일정 변경");
+            service.cancel(approvedRequest.getId(), labHead.getId(), "일정 변경");
 
             // then: 취소 요청 중, 인사관리자에게 취소 요청 알림
-            assertThat(승인.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
-            verify(notificationService).notify(eq(인사관리자.getId()), eq("LEAVE_CANCEL_REQUESTED"), anyString(),
+            assertThat(approvedRequest.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
+            verify(notificationService).notify(eq(hrAdmin.getId()), eq("LEAVE_CANCEL_REQUESTED"), anyString(),
                     anyString(), anyString());
         }
 
@@ -492,16 +492,16 @@ class LeaveRequestServiceLeadScopeTest {
         @DisplayName("기동 때 본인 결재 정리는 최상위 부서 팀장 것만 고른다")
         void startupSelfApprovalCleanupPicksOnlyTopDepartmentLeads() {
             // given: 대표의 결재 대기, 연구소장의 결재 대기
-            LeaveRequest 대표_대기 = pendingRequest(대표);
-            LeaveRequest 연구소장_대기 = pendingRequest(연구소장);
-            when(requestRepository.findByStatusIn(any())).thenReturn(List.of(대표_대기, 연구소장_대기));
+            LeaveRequest ceoPending = pendingRequest(ceo);
+            LeaveRequest labHeadPending = pendingRequest(labHead);
+            when(requestRepository.findByStatusIn(any())).thenReturn(List.of(ceoPending, labHeadPending));
 
             // when & then: 대표 건만 대상
-            assertThat(service.waitingIdsForOwnApproval()).containsExactly(대표_대기.getId());
+            assertThat(service.waitingIdsForOwnApproval()).containsExactly(ceoPending.getId());
             // given: 회사 팀장도 비움
-            회사.assignLead(null);
+            company.assignLead(null);
             // when & then: 연구소장 건은 여전히 대상이 아니다
-            assertThat(service.waitingIdsForOwnApproval()).containsExactly(대표_대기.getId());
+            assertThat(service.waitingIdsForOwnApproval()).containsExactly(ceoPending.getId());
         }
     }
 
@@ -526,7 +526,7 @@ class LeaveRequestServiceLeadScopeTest {
 
     /** TUE 하루짜리 연차 결재 대기 */
     private LeaveRequest pendingRequest(Employee employee) {
-        return oneDayRequest(employee, 연차);
+        return oneDayRequest(employee, annual);
     }
 
     /** TUE 하루짜리 결재 대기 */
@@ -543,7 +543,7 @@ class LeaveRequestServiceLeadScopeTest {
         LeaveRequest request = pendingRequest(employee);
         ReflectionTestUtils.setField(request, "startDate", start);
         ReflectionTestUtils.setField(request, "endDate", start);
-        request.approve(인사관리자, TestClock.CLOCK.instant());
+        request.approve(hrAdmin, TestClock.CLOCK.instant());
         return request;
     }
 

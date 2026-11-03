@@ -26,8 +26,8 @@ class LeaveMailTemplatesTest {
     // 신청 42번: 홍길동(개발팀)의 경조사(본인 결혼) 2026-10-14 ~ 10-16, 3일, 사유 "결혼식"
     private final Info info = new Info(42L, 1_700_000_000_000L, "홍길동", "개발팀", "경조사(본인 결혼)",
             "2026-10-14 ~ 2026-10-16", "3일", "결혼식");
-    private final Handler 팀장 = new Handler("팀장", "김팀장");
-    private final Handler 인사 = new Handler("인사관리자", "이인사");
+    private final Handler teamLead = new Handler("팀장", "김팀장");
+    private final Handler hrHandler = new Handler("인사관리자", "이인사");
 
     /** 첫 메일 ID 는 신청 번호만으로 정하면 DB 를 초기화한 뒤 같은 번호의 옛 대화와 섞인다. 그래서 신청 시각도 넣는다. */
     @Test
@@ -50,7 +50,7 @@ class LeaveMailTemplatesTest {
     void replyReferencesFirstMailIdWithReSubject() {
         // when: 접수 메일과 팀장 승인 메일을 만든다
         Mail root = LeaveMailTemplates.submitted(info, DOMAIN, BASE);
-        Mail reply = LeaveMailTemplates.approved(info, DOMAIN, BASE, 팀장);
+        Mail reply = LeaveMailTemplates.approved(info, DOMAIN, BASE, teamLead);
 
         // then: 승인 메일은 자기 ID 없이 접수 메일에 답장하고, 제목은 "RE: " + 접수 제목, 본문은 승인 안내
         assertThat(reply.messageId()).isNull();
@@ -66,7 +66,7 @@ class LeaveMailTemplatesTest {
         // when: 접수·결재 요청·인사관리자 승인 메일을 만든다
         Mail submitted = LeaveMailTemplates.submitted(info, DOMAIN, BASE);
         Mail request = LeaveMailTemplates.approvalRequest(info, DOMAIN, BASE);
-        Mail approved = LeaveMailTemplates.approved(info, DOMAIN, BASE, 인사);
+        Mail approved = LeaveMailTemplates.approved(info, DOMAIN, BASE, hrHandler);
 
         // then: 두 대화는 제목이 같고 ID 는 다르며(.approver), 승인 메일은 두 ID 를 순서대로 참조한다
         assertThat(request.subject()).isEqualTo(submitted.subject());
@@ -80,9 +80,9 @@ class LeaveMailTemplatesTest {
     @DisplayName("자가 승인도 승인되었다고 안내하고 처리자 줄에 승인한 사람이 남는다")
     void selfApprovalSaysApprovedAndShowsApprover() {
         // given: 신청자 홍길동 본인이 팀장으로 승인한다
-        Handler 본인 = new Handler("팀장", "홍길동");
+        Handler self = new Handler("팀장", "홍길동");
         // when & then: 일반 승인 문구, "자가 승인" 없음, 처리자 줄은 본인
-        assertThat(LeaveMailTemplates.approved(info, DOMAIN, BASE, 본인).body())
+        assertThat(LeaveMailTemplates.approved(info, DOMAIN, BASE, self).body())
                 .contains("홍길동님의 휴가가 승인되었습니다").doesNotContain("자가 승인")
                 .contains("처리자: 홍길동 (팀장)");
     }
@@ -94,7 +94,7 @@ class LeaveMailTemplatesTest {
         // when & then: 접수 메일에는 결재 후 안내 예고, 취소 반려 메일에는 승인 유지 안내
         assertThat(LeaveMailTemplates.submitted(info, DOMAIN, BASE).body())
                 .contains("결재가 처리되면 안내 메일이 발송됩니다.");
-        assertThat(LeaveMailTemplates.cancelRejected(info, DOMAIN, BASE, 팀장, "인력 부족").body())
+        assertThat(LeaveMailTemplates.cancelRejected(info, DOMAIN, BASE, teamLead, "인력 부족").body())
                 .contains("휴가가 승인 상태로 유지됩니다.");
     }
 
@@ -113,7 +113,7 @@ class LeaveMailTemplatesTest {
     @DisplayName("강제 등록은 신청자 대화의 첫 메일이다")
     void forceRegistrationIsFirstMailOfApplicantThread() {
         // when: 인사관리자 강제 등록 메일을 만든다
-        Mail mail = LeaveMailTemplates.registered(info, DOMAIN, BASE, 인사);
+        Mail mail = LeaveMailTemplates.registered(info, DOMAIN, BASE, hrHandler);
 
         // then: 신청자 대화의 첫 메일 ID 를 쓰고, 누가 등록했고 승인 완료 상태라는 안내로 시작한다
         assertThat(mail.messageId()).isEqualTo(LeaveMailTemplates.threadId(info, Thread.APPLICANT, DOMAIN));
@@ -125,9 +125,9 @@ class LeaveMailTemplatesTest {
     @DisplayName("표의 휴가 주인은 신청자가 아니라 대상자로 쓴다")
     void tableShowsLeaveOwnerAsTargetNotRequester() {
         // when & then: 등록·반려·결재 요청 메일 모두 "대상자: 홍길동", "신청자:" 줄은 없다
-        assertThat(LeaveMailTemplates.registered(info, DOMAIN, BASE, 인사).body())
+        assertThat(LeaveMailTemplates.registered(info, DOMAIN, BASE, hrHandler).body())
                 .contains("대상자: 홍길동").doesNotContain("신청자:");
-        assertThat(LeaveMailTemplates.rejected(info, DOMAIN, BASE, 인사, "인원 부족").body())
+        assertThat(LeaveMailTemplates.rejected(info, DOMAIN, BASE, hrHandler, "인원 부족").body())
                 .contains("대상자: 홍길동").doesNotContain("신청자:");
         assertThat(LeaveMailTemplates.approvalRequest(info, DOMAIN, BASE).body())
                 .contains("대상자: 홍길동").doesNotContain("신청자:");
@@ -156,7 +156,7 @@ class LeaveMailTemplatesTest {
     void leadOnlyCancelNoticeRepliesToApprovalThread() {
         // when: 결재 요청과 팀장용 취소 안내를 만든다
         Mail request = LeaveMailTemplates.approvalRequest(info, DOMAIN, BASE);
-        Mail cancelled = LeaveMailTemplates.leadCancelledInfo(info, DOMAIN, BASE, 인사);
+        Mail cancelled = LeaveMailTemplates.leadCancelledInfo(info, DOMAIN, BASE, hrHandler);
 
         // then: "RE: 결재 요청 제목"으로 결재 요청에 답장하고, 취소 안내와 캘린더 링크가 있다
         assertThat(cancelled.subject()).isEqualTo("RE: " + request.subject());
@@ -170,7 +170,7 @@ class LeaveMailTemplatesTest {
     @DisplayName("팀장 참조용 링크를 덧붙이면 내 휴가와 캘린더 링크가 모두 들어간다")
     void leadCcLinksIncludeMyLeaveAndCalendar() {
         // given: 인사관리자 승인 메일
-        Mail approved = LeaveMailTemplates.approved(info, DOMAIN, BASE, 인사);
+        Mail approved = LeaveMailTemplates.approved(info, DOMAIN, BASE, hrHandler);
 
         // when: 수신자 줄(홍길동)을 넣고 팀장용 캘린더 링크를 덧붙인다
         MailLayout.Content content = LeaveMailTemplates.withLeadLink(
@@ -210,9 +210,9 @@ class LeaveMailTemplatesTest {
     @DisplayName("반려와 강제 취소에는 사유가 들어가고 없으면 미기재다")
     void rejectAndForceCancelShowReasonOrNotProvided() {
         // given: 사유 있는 반려, 공백 사유 반려, 강제 취소
-        Mail rejected = LeaveMailTemplates.rejected(info, DOMAIN, BASE, 팀장, "마감 주간");
-        Mail noReason = LeaveMailTemplates.rejected(info, DOMAIN, BASE, 인사, " ");
-        Mail forced = LeaveMailTemplates.forceCancelled(info, DOMAIN, BASE, 인사, "근태 정정");
+        Mail rejected = LeaveMailTemplates.rejected(info, DOMAIN, BASE, teamLead, "마감 주간");
+        Mail noReason = LeaveMailTemplates.rejected(info, DOMAIN, BASE, hrHandler, " ");
+        Mail forced = LeaveMailTemplates.forceCancelled(info, DOMAIN, BASE, hrHandler, "근태 정정");
 
         // then: 반려 사유, 공백이면 "미기재", 강제 취소 문구·사유·문의 안내
         assertThat(rejected.body()).contains("김팀장님이 휴가 신청을 반려했습니다").contains("반려 사유: 마감 주간");
@@ -220,14 +220,14 @@ class LeaveMailTemplatesTest {
         assertThat(forced.body()).contains("홍길동님의 휴가가 이인사님에 의해 강제로 취소되었습니다.").contains("취소 사유: 근태 정정")
                 .contains("문제가 있을 시 담당자에게 문의하세요.");
         // when & then: 금지 기간 자동 취소(겹치지 않는 근무일 있음)는 정책 문구와 재신청 안내, 문의 안내는 없음, 처리 상태 "강제 취소"
-        Mail blackout = LeaveMailTemplates.blackoutCancelled(info, DOMAIN, BASE, 인사, "2026-12-24 ~ 2026-12-31",
+        Mail blackout = LeaveMailTemplates.blackoutCancelled(info, DOMAIN, BASE, hrHandler, "2026-12-24 ~ 2026-12-31",
                 "연차 사용 금지 기간 지정 (결산, 2026-12-24 ~ 2026-12-31)", true);
         assertThat(blackout.body()).contains("연차 사용 금지 기간(2026-12-24 ~ 2026-12-31) 등록으로 인해 연차 사용이 강제로 취소되었습니다.")
                 .contains("금지 기간과 겹치지 않는 날에 다시 신청해 주시기 바랍니다. (자세한 내용은 관리자에게 문의하세요)")
                 .doesNotContain("문제가 있을 시 담당자에게").contains("취소 사유: 연차 사용 금지 기간 지정 (결산")
                 .contains("처리 상태: 강제 취소");
         // when & then: 결재 대기 중 인사관리자 취소는 "휴가 신청이 … 강제로 취소" 문구·문의 안내·사유·처리 상태 "강제 취소"
-        Mail pending = LeaveMailTemplates.cancelledByHr(info, DOMAIN, BASE, 인사, "중복 신청");
+        Mail pending = LeaveMailTemplates.cancelledByHr(info, DOMAIN, BASE, hrHandler, "중복 신청");
         assertThat(pending.body()).contains("홍길동님의 휴가 신청이 이인사님에 의해 강제로 취소되었습니다.")
                 .contains("문제가 있을 시 담당자에게 문의하세요.").contains("취소 사유: 중복 신청").contains("처리 상태: 강제 취소");
     }
@@ -238,20 +238,20 @@ class LeaveMailTemplatesTest {
     @DisplayName("처리 결과 메일에는 처리자의 이름과 자격이 들어간다")
     void resultMailIncludesProcessorNameAndCapacity() {
         // given: 시스템 관리자 처리자
-        Handler 시스템관리자 = new Handler("시스템 관리자", "관리자");
+        Handler systemAdmin = new Handler("시스템 관리자", "관리자");
 
         // when & then: 승인·취소 승인·취소 반려·결재 대기 취소·팀장용 취소 안내·철회 모두 "처리자: 이름 (자격)" 줄이 있다(철회는 신청자 본인)
-        assertThat(LeaveMailTemplates.approved(info, DOMAIN, BASE, 팀장).body())
+        assertThat(LeaveMailTemplates.approved(info, DOMAIN, BASE, teamLead).body())
                 .contains("처리자: 김팀장 (팀장)");
-        assertThat(LeaveMailTemplates.cancelApproved(info, DOMAIN, BASE, 인사).body())
+        assertThat(LeaveMailTemplates.cancelApproved(info, DOMAIN, BASE, hrHandler).body())
                 .contains("홍길동님의 휴가 취소 요청이 승인되어 휴가가 취소되었습니다")
                 .contains("처리자: 이인사 (인사관리자)");
-        assertThat(LeaveMailTemplates.cancelRejected(info, DOMAIN, BASE, 팀장, "인력 부족").body())
+        assertThat(LeaveMailTemplates.cancelRejected(info, DOMAIN, BASE, teamLead, "인력 부족").body())
                 .contains("김팀장님이 휴가 취소 요청을 반려했습니다")
                 .contains("처리자: 김팀장 (팀장)");
-        assertThat(LeaveMailTemplates.cancelledByHr(info, DOMAIN, BASE, 시스템관리자, null).body())
+        assertThat(LeaveMailTemplates.cancelledByHr(info, DOMAIN, BASE, systemAdmin, null).body())
                 .contains("처리자: 관리자 (시스템 관리자)");
-        assertThat(LeaveMailTemplates.leadCancelledInfo(info, DOMAIN, BASE, 인사).body())
+        assertThat(LeaveMailTemplates.leadCancelledInfo(info, DOMAIN, BASE, hrHandler).body())
                 .contains("처리자: 이인사 (인사관리자)");
         assertThat(LeaveMailTemplates.withdrawn(info, DOMAIN, BASE, 0).body())
                 .contains("처리자: 홍길동 (신청자)");
@@ -281,12 +281,12 @@ class LeaveMailTemplatesTest {
     // --- 묶음 신청(떨어진 날짜를 한 번에 신청, 2026-10-23 사용자 답변) ---
 
     // 묶음 신청 101·102번(10/10, 10/14): 묶음의 첫 신청은 101번. 제목에는 메일마다 그 건의 날짜만 쓴다
-    private final LeaveMailTemplates.Batch 묶음 = new LeaveMailTemplates.Batch(101L, 1_700_000_000_000L, "10/10");
-    private final LeaveMailTemplates.Batch 묶음_둘째 = new LeaveMailTemplates.Batch(101L, 1_700_000_000_000L, "10/14");
+    private final LeaveMailTemplates.Batch firstBatch = new LeaveMailTemplates.Batch(101L, 1_700_000_000_000L, "10/10");
+    private final LeaveMailTemplates.Batch secondBatch = new LeaveMailTemplates.Batch(101L, 1_700_000_000_000L, "10/14");
 
     // 묶음에 담긴 건들(두 건, 합계 2일)의 메일 정보
     private Info groupInfo(String period, String amount, int count) {
-        return new Info(101L, 1_700_000_000_000L, "홍길동", "개발팀", "연차", period, amount, "가족 여행", 묶음, count);
+        return new Info(101L, 1_700_000_000_000L, "홍길동", "개발팀", "연차", period, amount, "가족 여행", firstBatch, count);
     }
 
     // 2026-10-26 사용자 결정: 묶음 신청 메일은 날짜마다인데 첫 날짜 메일이 대화의 첫 메일, 나머지는 그 답장이다.
@@ -297,7 +297,7 @@ class LeaveMailTemplatesTest {
         // when: 10/10 건(첫 메일)과 10/14 건(답장)의 신청 접수 메일을 만든다
         Mail root = LeaveMailTemplates.batchSubmitted(groupInfo("2026-10-10", "1일", 1), DOMAIN, BASE, true);
         Mail reply = LeaveMailTemplates.batchSubmitted(new Info(102L, 1_700_000_000_500L, "홍길동", "개발팀", "연차",
-                "2026-10-14", "1일", "가족 여행", 묶음_둘째, 1), DOMAIN, BASE, false);
+                "2026-10-14", "1일", "가족 여행", secondBatch, 1), DOMAIN, BASE, false);
 
         // then: 첫 메일 ID 는 "leave-batch-첫 신청 번호-시각", 제목은 그 건의 날짜, 다른 날짜가 답장으로 온다는 안내
         assertThat(root.messageId()).isEqualTo("<leave-batch-101-1700000000000.applicant@company.com>");
@@ -319,9 +319,9 @@ class LeaveMailTemplatesTest {
         Mail root = LeaveMailTemplates.batchSubmitted(groupInfo("2026-10-10", "1일", 1), DOMAIN, BASE, true);
 
         // when: 그중 10/14 건(102번)의 팀장 승인 메일을 만든다
-        Info 둘째 = new Info(102L, 1_700_000_000_500L, "홍길동", "개발팀", "연차", "2026-10-14", "1일", "가족 여행",
-                묶음_둘째, 1);
-        Mail reply = LeaveMailTemplates.approved(둘째, DOMAIN, BASE, 팀장);
+        Info second = new Info(102L, 1_700_000_000_500L, "홍길동", "개발팀", "연차", "2026-10-14", "1일", "가족 여행",
+                secondBatch, 1);
+        Mail reply = LeaveMailTemplates.approved(second, DOMAIN, BASE, teamLead);
 
         // then: 묶음 메일에 답장, 제목은 "RE: " + 그 건의 날짜, References 는 묶음의 두 대화, 표는 그 건의 기간
         assertThat(reply.inReplyTo()).isEqualTo(root.messageId());
@@ -336,9 +336,9 @@ class LeaveMailTemplatesTest {
     @DisplayName("같은 묶음 대화의 두 번째 메일은 답장이다")
     void secondMailInSameGroupThreadIsReply() {
         // when: 대화에 처음이 아닌 자동 승인 안내(신청자·결재자)
-        Mail applicant = LeaveMailTemplates.batchAutoApproved(groupInfo("2026-10-14", "1일", 1), DOMAIN, BASE, 팀장,
+        Mail applicant = LeaveMailTemplates.batchAutoApproved(groupInfo("2026-10-14", "1일", 1), DOMAIN, BASE, teamLead,
                 "김팀장 팀장 설정", false);
-        Mail approver = LeaveMailTemplates.batchAutoApprovedInfo(groupInfo("2026-10-14", "1일", 1), DOMAIN, BASE, 팀장,
+        Mail approver = LeaveMailTemplates.batchAutoApprovedInfo(groupInfo("2026-10-14", "1일", 1), DOMAIN, BASE, teamLead,
                 "김팀장 팀장 설정", false);
 
         // then: 둘 다 자기 ID 없이 각 대화의 첫 메일에 답장
@@ -353,7 +353,7 @@ class LeaveMailTemplatesTest {
     @DisplayName("결재 대기였다가 자동 승인된 건의 승인 메일은 접수 메일에 답장한다")
     void autoApprovedAfterPendingMailRepliesToReceiptMail() {
         // when: 신청과 함께가 아닌(스위치를 켤 때) 자동 승인 메일
-        Mail mail = LeaveMailTemplates.autoApproved(info, DOMAIN, BASE, 팀장, "김팀장 팀장 설정", false);
+        Mail mail = LeaveMailTemplates.autoApproved(info, DOMAIN, BASE, teamLead, "김팀장 팀장 설정", false);
 
         // then: 접수 메일에 답장하고, 결재 대기 중이던 휴가라고 쓴다
         assertThat(mail.messageId()).isNull();
@@ -368,7 +368,7 @@ class LeaveMailTemplatesTest {
     @DisplayName("지난 날짜 등록 메일은 승인이 아니라 등록 안내이고 등록한 사람을 쓴다")
     void pastDateRegistrationMailIsRegisteredNoticeWithRegistrar() {
         // when: 인사관리자 지난 날짜 등록 메일을 만든다
-        Mail mail = LeaveMailTemplates.registeredPast(info, DOMAIN, BASE, 인사);
+        Mail mail = LeaveMailTemplates.registeredPast(info, DOMAIN, BASE, hrHandler);
 
         // then: 신청자 대화의 첫 메일, 등록한 사람·종류·기간(일수)·등록 완료, "승인"이라는 말은 없다
         assertThat(mail.messageId()).isEqualTo(LeaveMailTemplates.threadId(info, Thread.APPLICANT, DOMAIN));
@@ -386,7 +386,7 @@ class LeaveMailTemplatesTest {
     void pastDateRegistrationCcNoticeIsEventAddedWithRegisteredStatus() {
         // when: 등록 사건의 참조 안내
         Mail mail = LeaveMailTemplates.ccNotice(info, LeaveMailTemplates.CcEvent.REGISTERED, "2026-10-14", BASE,
-                인사, null);
+                hrHandler, null);
 
         // then: 제목은 "홍길동님의 일정", 문장은 "일정이 추가", 처리 상태는 "등록 완료"
         assertThat(mail.subject()).isEqualTo("[연차관리] 홍길동님의 일정 (2026-10-14 ~ 2026-10-16)");

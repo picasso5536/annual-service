@@ -59,8 +59,8 @@ class AnnouncementMessengerComposedMailTest {
     @Mock private ApplicationEventPublisher publisher;
 
     private AnnouncementMessenger messenger;
-    private final Department 개발팀 = department(3L, "개발팀");
-    private final Department 백엔드파트 = department(4L, "백엔드파트");
+    private final Department devTeam = department(3L, "개발팀");
+    private final Department backendPart = department(4L, "백엔드파트");
     private final List<Employee> members = new ArrayList<>();
 
     // 공통 준비: 개발팀(3) 아래 백엔드파트(4), 소속 조회는 members 목록으로 답한다
@@ -86,13 +86,13 @@ class AnnouncementMessengerComposedMailTest {
     @DisplayName("팀은 하위 팀까지 사용자는 따로 받고 퇴사자와 주소 없는 사람은 뺀다")
     void teamsIncludeSubteamsAndUsersExcludingResignedOrNoEmail() {
         // given: 개발팀 1명, 하위 백엔드파트 1명(메일 없음 1명 포함), 퇴사자 1명, 다른 팀 사용자 1명
-        Employee 개발 = employee(11L, 개발팀, "dev@company.com");
-        Employee 백엔드 = employee(12L, 백엔드파트, "be@company.com");
-        Employee 메일없음 = employee(13L, 백엔드파트, null);
-        Employee 퇴사자 = employee(14L, 개발팀, "gone@company.com");
-        ReflectionTestUtils.setField(퇴사자, "status", EmployeeStatus.RESIGNED);
-        Employee 다른팀 = employee(21L, null, "other@company.com");
-        members.addAll(List.of(개발, 백엔드, 메일없음, 퇴사자, 다른팀));
+        Employee dev = employee(11L, devTeam, "dev@company.com");
+        Employee backend = employee(12L, backendPart, "be@company.com");
+        Employee noMail = employee(13L, backendPart, null);
+        Employee resigned = employee(14L, devTeam, "gone@company.com");
+        ReflectionTestUtils.setField(resigned, "status", EmployeeStatus.RESIGNED);
+        Employee otherTeam = employee(21L, null, "other@company.com");
+        members.addAll(List.of(dev, backend, noMail, resigned, otherTeam));
 
         // when: 개발팀 + 다른팀 사용자 + 개발팀 사람을 또 고른 메일
         int count = messenger.composedMail("[안내] 회의", "내용", List.of(3L), List.of(21L, 11L));
@@ -107,7 +107,7 @@ class AnnouncementMessengerComposedMailTest {
     @DisplayName("메일 내용은 이스케이프하고 줄바꿈만 살린다")
     void escapesMailContentKeepingLineBreaks() {
         // given: 받는 사람 한 명
-        members.add(employee(11L, 개발팀, "dev@company.com"));
+        members.add(employee(11L, devTeam, "dev@company.com"));
 
         // when: 태그가 섞인 두 줄 내용으로 보낸다
         messenger.composedMail("회의 <안내>", "안녕하세요.\n<script>alert(1)</script>", List.of(), List.of(11L));
@@ -125,7 +125,7 @@ class AnnouncementMessengerComposedMailTest {
     @DisplayName("메일 본문 맨 위에 메일 제목이 큰 제목으로 들어간다")
     void mailBodyStartsWithSubjectAsHeading() {
         // given: 받는 사람 한 명
-        members.add(employee(11L, 개발팀, "dev@company.com"));
+        members.add(employee(11L, devTeam, "dev@company.com"));
 
         // when: 제목 "[변경] 분기 회의 <2차>"로 보낸다
         messenger.composedMail("[변경] 분기 회의 <2차>", "안녕하세요.", List.of(), List.of(11L));
@@ -159,7 +159,7 @@ class AnnouncementMessengerComposedMailTest {
     @DisplayName("메일 주소가 있는 사람이 없으면 거부한다")
     void rejectsWhenNoRecipientHasEmail() {
         // given: 메일 주소 없는 한 명
-        members.add(employee(13L, 개발팀, null));
+        members.add(employee(13L, devTeam, null));
 
         // when & then: "메일을 받을 사람이 없습니다…"
         assertThatThrownBy(() -> messenger.composedMail("제목", "내용", List.of(), List.of(13L)))
@@ -172,12 +172,12 @@ class AnnouncementMessengerComposedMailTest {
     @DisplayName("참석 대상이 있으면 알림은 참석 대상에게만 가고 메일은 없다")
     void withAttendeesNotifiesOnlyAttendeesWithoutMail() {
         // given: 참석 대상 두 명(그중 한 명이 처리한 본인)
-        Employee 본인 = employee(10L, 개발팀, "me@company.com");
-        Employee 참석자 = employee(11L, 개발팀, "dev@company.com");
+        Employee self = employee(10L, devTeam, "me@company.com");
+        Employee attendee = employee(11L, devTeam, "dev@company.com");
 
         // when: 전체 일정 추가 알림
         messenger.eventNotifications(Change.CREATED, new EventView("회의", DAY, DAY, CalendarEventScope.COMPANY, null),
-                null, List.of(본인, 참석자), 10L);
+                null, List.of(self, attendee), 10L);
 
         // then: 참석자에게만 "전체 일정 추가", 재직자 전체 조회·메일 없음
         verify(notifications).notify(eq(11L), eq("CALENDAR_EVENT_CREATED"), eq("전체 일정 추가"), anyString(), eq("/calendar"));
@@ -191,8 +191,8 @@ class AnnouncementMessengerComposedMailTest {
     @DisplayName("참석 대상이 없으면 범위 소속에게 알린다")
     void withoutAttendeesNotifiesScopeMembers() {
         // given: 개발팀 소속 한 명
-        members.add(employee(11L, 개발팀, "dev@company.com"));
-        when(departments.findById(3L)).thenReturn(java.util.Optional.of(개발팀));
+        members.add(employee(11L, devTeam, "dev@company.com"));
+        when(departments.findById(3L)).thenReturn(java.util.Optional.of(devTeam));
 
         // when: 개발팀 일정 추가 알림(참석 대상 없음)
         messenger.eventNotifications(Change.CREATED, new EventView("회의", DAY, DAY, CalendarEventScope.DEPARTMENT, 3L),

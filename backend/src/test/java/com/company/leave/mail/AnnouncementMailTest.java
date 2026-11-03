@@ -37,7 +37,7 @@ class AnnouncementMailTest {
 
     private static final String ALL = "재직 중인 전 직원";
 
-    private final Handler 인사 = new Handler("인사관리자", "이인사");
+    private final Handler hr = new Handler("인사관리자", "이인사");
 
     // 금지 기간 메일은 연차 신청이 막힌다는 사실과 기간·처리자를 알려야 한다. 금지 기간은 전사라 "범위" 줄은 넣지 않는다
     @Test
@@ -45,7 +45,7 @@ class AnnouncementMailTest {
     void blackoutAddedMailHasScopeActorNameAndPeriod() {
         // when: 인사관리자가 "결산 주간"(12/28~12/31) 금지 기간을 추가한 공지를 만든다
         Mail mail = AnnouncementMailTemplates.blackout(Change.CREATED, new Schedule("결산 주간", D1, D2, null), null,
-                인사, ALL, BASE);
+                hr, ALL, BASE);
 
         // then: 제목에 이름·기간, 본문에 안내·수신자·처리자·이름·기간·신청 불가·캘린더 링크, 범위 줄은 없다
         assertThat(mail.subject()).isEqualTo("[연차관리] 연차 사용 금지 기간 추가 - 결산 주간 (2026-12-28 ~ 2026-12-31)");
@@ -65,7 +65,7 @@ class AnnouncementMailTest {
     void blackoutChangedMailIncludesPreviousContent() {
         // when: "결산"(12/28 하루)을 "결산 주간"(12/28~12/31)으로 바꾼 공지를 만든다
         Mail mail = AnnouncementMailTemplates.blackout(Change.UPDATED, new Schedule("결산 주간", D1, D2, null),
-                new Schedule("결산", D1, D1, null), 인사, ALL, BASE);
+                new Schedule("결산", D1, D1, null), hr, ALL, BASE);
 
         // then: "변경되었습니다"와 변경 전 이름·기간(하루짜리 날짜 하나)
         assertThat(mail.body()).contains("변경되었습니다").contains("변경 전 이름: 결산\n변경 전 기간: 2026-12-28\n");
@@ -77,7 +77,7 @@ class AnnouncementMailTest {
     void blackoutDeletedMailSaysLeaveCanBeRequestedAgain() {
         // when: "결산 주간" 금지 기간 삭제 공지를 만든다
         Mail mail = AnnouncementMailTemplates.blackout(Change.DELETED, new Schedule("결산 주간", D1, D2, null), null,
-                인사, ALL, BASE);
+                hr, ALL, BASE);
 
         // then: 제목은 "삭제", 본문에 신청 가능 안내, 변경 전 줄은 없다
         assertThat(mail.subject()).startsWith("[연차관리] 연차 사용 금지 기간 삭제 - 결산 주간");
@@ -91,9 +91,9 @@ class AnnouncementMailTest {
     void eventMailShowsScopeAndPreviousScopeWhenChanged() {
         // when: QA팀 일정 "워크숍" 추가 공지와, 그 일정을 전체 일정으로 옮긴 변경 공지를 만든다
         Mail created = AnnouncementMailTemplates.event(Change.CREATED, new Schedule("워크숍", D1, D1, "QA팀 일정"), null,
-                인사, "QA팀 소속 직원", BASE);
+                hr, "QA팀 소속 직원", BASE);
         Mail moved = AnnouncementMailTemplates.event(Change.UPDATED, new Schedule("워크숍", D1, D1, "전체 일정"),
-                new Schedule("워크숍", D1, D1, "QA팀 일정"), 인사, ALL, BASE);
+                new Schedule("워크숍", D1, D1, "QA팀 일정"), hr, ALL, BASE);
 
         // then: 추가 공지에는 제목·범위·수신자·처리 상태, 변경 공지에는 새 범위와 변경 전 일정·기간·범위
         assertThat(created.subject()).isEqualTo("[연차관리] 일정 추가 - 워크숍 (2026-12-28)");
@@ -109,7 +109,7 @@ class AnnouncementMailTest {
     void htmlBodyHasSameContent() {
         // when: 이름에 < > 가 든 금지 기간 추가 공지의 HTML 본문을 만든다
         String html = AnnouncementMailTemplates.blackout(Change.CREATED, new Schedule("결산 <주간>", D1, D2, null), null,
-                인사, ALL, BASE).content().html();
+                hr, ALL, BASE).content().html();
 
         // then: 제목 줄·이스케이프된 이름·캘린더 버튼 링크가 있다
         assertThat(html).contains(">연차 사용 금지 기간 추가</h1>").contains("결산 &lt;주간&gt;")

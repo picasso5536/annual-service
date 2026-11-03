@@ -52,7 +52,7 @@ class LeaveRequestServiceMyRequestsTest {
     @Mock private ApplicationEventPublisher eventPublisher;
 
     private LeaveRequestService service;
-    private final PageRequest 첫_페이지 = PageRequest.of(0, 20);
+    private final PageRequest firstPage = PageRequest.of(0, 20);
 
     // 저장소만 mock 인 실제 LeaveRequestService(계산기는 실제 객체)
     @BeforeEach
@@ -72,10 +72,10 @@ class LeaveRequestServiceMyRequestsTest {
     @DisplayName("지난 휴가도 보면 전체 목록을 그대로 준다")
     void includingPastReturnsFullList() {
         // given: 10번 직원의 전체 신청 내역 조회
-        when(requestRepository.findByEmployeeIdOrderByCreatedAtDescIdDesc(10L, 첫_페이지)).thenReturn(Page.empty());
+        when(requestRepository.findByEmployeeIdOrderByCreatedAtDescIdDesc(10L, firstPage)).thenReturn(Page.empty());
 
         // when: 지난 휴가 보기를 켜고 첫 페이지 조회
-        service.myRequests(10L, true, 첫_페이지);
+        service.myRequests(10L, true, firstPage);
 
         // then: 끝나는 날로 거르는 조회는 쓰지 않음
         verify(requestRepository, never())
@@ -88,14 +88,14 @@ class LeaveRequestServiceMyRequestsTest {
     void excludingPastFindsOnlyThoseEndingFromToday() {
         // given: 끝나는 날로 거른 조회 결과가 비어 있음
         when(requestRepository.findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
-                eq(10L), any(), eq(첫_페이지))).thenReturn(Page.empty());
+                eq(10L), any(), eq(firstPage))).thenReturn(Page.empty());
 
         // when & then: 지난 휴가 보기를 끄고 조회하면 빈 페이지
-        assertThat(service.myRequests(10L, false, 첫_페이지)).isEmpty();
+        assertThat(service.myRequests(10L, false, firstPage)).isEmpty();
 
         // then: 기준일은 오늘이고, 전체 내역 조회는 쓰지 않음
         verify(requestRepository).findByEmployeeIdAndEndDateGreaterThanEqualOrderByCreatedAtDescIdDesc(
-                10L, LocalDate.now(TestClock.CLOCK), 첫_페이지);
+                10L, LocalDate.now(TestClock.CLOCK), firstPage);
         verify(requestRepository, never()).findByEmployeeIdOrderByCreatedAtDescIdDesc(anyLong(), any());
     }
 }

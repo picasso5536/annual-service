@@ -78,7 +78,7 @@ class LeavePromotionServiceTest {
     // 잔액 서비스가 돌려줄 "재직자별 지금 연차 기간과 잔액" 목록(테스트마다 채운다)
     private final List<LeaveBalanceService.PeriodBalance> balances = new ArrayList<>();
     private final Map<Long, Employee> employees = new HashMap<>();
-    private Employee 인사관리자;
+    private Employee hrAdmin;
 
     // 공통 준비: 보낸 사람 김인사(id 99, 인사관리자), 결재 대기 0일, 발송 이력 없음, 정책은 기본값(자동 발송 시기 기본)
     @BeforeEach
@@ -86,8 +86,8 @@ class LeavePromotionServiceTest {
         service = new LeavePromotionService(balanceService, requestRepository, noticeRepository, employeeRepository,
                 notificationService, policyService, eventPublisher,
                 new AccountMailProperties("noreply@company.com", "http://localhost:5173"), departmentRepository);
-        인사관리자 = employee(99L, "김인사", "hr@company.com");
-        인사관리자.changeCompanyRoles(java.util.List.of(Role.HR_ADMIN), null);
+        hrAdmin = employee(99L, "김인사", "hr@company.com");
+        hrAdmin.changeCompanyRoles(java.util.List.of(Role.HR_ADMIN), null);
         lenient().when(balanceService.balancesAsOf(any(), eq(true), eq(true))).thenReturn(balances);
         lenient().when(requestRepository.sumPendingDeductedDays(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
         lenient().when(noticeRepository.summarize(any())).thenReturn(List.of());
@@ -128,11 +128,11 @@ class LeavePromotionServiceTest {
 
         // then: 먼저가 앞, 남은 연차 12일(대기는 빼지 않음), 결재 대기 2.125일, 남은 기간 10일
         assertThat(targets).extracting(LeavePromotionService.Target::name).containsExactly("먼저", "나중");
-        LeavePromotionService.Target 먼저 = targets.get(0);
-        assertThat(먼저.remaining()).isEqualByComparingTo("12");
-        assertThat(먼저.pending()).isEqualByComparingTo("2.125");
-        assertThat(먼저.daysLeft()).isEqualTo(10);
-        assertThat(먼저.timeLeft()).isEqualTo("10일");
+        LeavePromotionService.Target earlierTarget = targets.get(0);
+        assertThat(earlierTarget.remaining()).isEqualByComparingTo("12");
+        assertThat(earlierTarget.pending()).isEqualByComparingTo("2.125");
+        assertThat(earlierTarget.daysLeft()).isEqualTo(10);
+        assertThat(earlierTarget.timeLeft()).isEqualTo("10일");
     }
 
     // 발송 이력 요약은 "이번 연차 기간" 것만 보여 준다: 지난 기간에 보낸 횟수는 섞이면 안 된다.
@@ -159,13 +159,13 @@ class LeavePromotionServiceTest {
     @DisplayName("이름이나 부서로 찾고 상위 부서로 찾으면 하위 부서도 나온다")
     void searchesByNameOrDepartmentIncludingChildDepartments() {
         // given: 연구소 › 개발팀, 영업팀. 김개발(개발팀), 박영업(영업팀), 이소장(연구소)
-        Department 연구소 = department(1L, "연구소", null);
-        Department 개발팀 = department(2L, "개발팀", 연구소);
-        Department 영업팀 = department(3L, "영업팀", null);
-        when(departmentRepository.findAll()).thenReturn(List.of(연구소, 개발팀, 영업팀));
-        period(inDepartment(employee(1L, "김개발", "a@company.com"), 개발팀), TODAY.plusMonths(2), "15", "5");
-        period(inDepartment(employee(2L, "박영업", "b@company.com"), 영업팀), TODAY.plusMonths(3), "15", "5");
-        period(inDepartment(employee(3L, "이소장", "c@company.com"), 연구소), TODAY.plusMonths(4), "15", "5");
+        Department lab = department(1L, "연구소", null);
+        Department devTeam = department(2L, "개발팀", lab);
+        Department salesTeam = department(3L, "영업팀", null);
+        when(departmentRepository.findAll()).thenReturn(List.of(lab, devTeam, salesTeam));
+        period(inDepartment(employee(1L, "김개발", "a@company.com"), devTeam), TODAY.plusMonths(2), "15", "5");
+        period(inDepartment(employee(2L, "박영업", "b@company.com"), salesTeam), TODAY.plusMonths(3), "15", "5");
+        period(inDepartment(employee(3L, "이소장", "c@company.com"), lab), TODAY.plusMonths(4), "15", "5");
 
         // when & then: 이름 일부·부서 이름으로 찾기, "연구소"는 하위 개발팀 포함, "연구소 김"은 두 단어 모두 맞는 김개발만,
         // 빈칸 검색어는 전원, 2개월로 좁히면 연구소 쪽은 김개발만
@@ -183,12 +183,12 @@ class LeavePromotionServiceTest {
     @DisplayName("부서 트리에서 고른 부서 소속만 나오고 하위 부서는 따로 펼치지 않는다")
     void departmentTreeFilterShowsOnlyChosenDepartmentMembers() {
         // given: 연구소 › 개발팀, 영업팀 소속 직원과 부서 없는 무소속 직원
-        Department 연구소 = department(1L, "연구소", null);
-        Department 개발팀 = department(2L, "개발팀", 연구소);
-        Department 영업팀 = department(3L, "영업팀", null);
-        period(inDepartment(employee(1L, "김개발", "a@company.com"), 개발팀), TODAY.plusMonths(2), "15", "5");
-        period(inDepartment(employee(2L, "박영업", "b@company.com"), 영업팀), TODAY.plusMonths(3), "15", "5");
-        period(inDepartment(employee(3L, "이소장", "c@company.com"), 연구소), TODAY.plusMonths(4), "15", "5");
+        Department lab = department(1L, "연구소", null);
+        Department devTeam = department(2L, "개발팀", lab);
+        Department salesTeam = department(3L, "영업팀", null);
+        period(inDepartment(employee(1L, "김개발", "a@company.com"), devTeam), TODAY.plusMonths(2), "15", "5");
+        period(inDepartment(employee(2L, "박영업", "b@company.com"), salesTeam), TODAY.plusMonths(3), "15", "5");
+        period(inDepartment(employee(3L, "이소장", "c@company.com"), lab), TODAY.plusMonths(4), "15", "5");
         period(employee(4L, "무소속", "d@company.com"), TODAY.plusMonths(5), "15", "5");
 
         // when & then: 연구소만 고르면 이소장만(개발팀 제외), 연구소·개발팀이면 둘 다, 아무것도 안 고르면 전원 4명
@@ -205,10 +205,10 @@ class LeavePromotionServiceTest {
     @DisplayName("고른 부서에 빈 값이 섞여도 오류 없이 나머지 부서로 거른다")
     void ignoresNullDepartmentIdsAndFiltersByTheRest() {
         // given: 개발팀·영업팀 소속 직원
-        Department 개발팀 = department(2L, "개발팀", null);
-        Department 영업팀 = department(3L, "영업팀", null);
-        period(inDepartment(employee(1L, "김개발", "a@company.com"), 개발팀), TODAY.plusMonths(2), "15", "5");
-        period(inDepartment(employee(2L, "박영업", "b@company.com"), 영업팀), TODAY.plusMonths(3), "15", "5");
+        Department devTeam = department(2L, "개발팀", null);
+        Department salesTeam = department(3L, "영업팀", null);
+        period(inDepartment(employee(1L, "김개발", "a@company.com"), devTeam), TODAY.plusMonths(2), "15", "5");
+        period(inDepartment(employee(2L, "박영업", "b@company.com"), salesTeam), TODAY.plusMonths(3), "15", "5");
 
         // when & then: 개발팀 + 빈 값이면 김개발만, 빈 값만이면 둘 다
         assertThat(service.targets(6, null, java.util.Arrays.asList(2L, null)))

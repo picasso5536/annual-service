@@ -335,11 +335,11 @@ class PasswordResetServiceTest {
     @DisplayName("만료됐거나 사용됐거나 없는 링크는 확인에서 거부한다")
     void checkRejectsExpiredUsedOrUnknownLink() {
         // given: 1초 전에 만료된 토큰, 이미 사용한 토큰, 없는 토큰(새 요청으로 지워진 예전 링크)
-        PasswordResetToken 만료 = token(NOW.minusSeconds(1));
-        PasswordResetToken 사용됨 = token(NOW.plusSeconds(60));
-        ReflectionTestUtils.setField(사용됨, "usedAt", NOW.minusSeconds(10));
-        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("expired"))).thenReturn(Optional.of(만료));
-        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("used"))).thenReturn(Optional.of(사용됨));
+        PasswordResetToken expiredToken = token(NOW.minusSeconds(1));
+        PasswordResetToken usedToken = token(NOW.plusSeconds(60));
+        ReflectionTestUtils.setField(usedToken, "usedAt", NOW.minusSeconds(10));
+        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("expired"))).thenReturn(Optional.of(expiredToken));
+        when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("used"))).thenReturn(Optional.of(usedToken));
         when(tokenRepository.findByTokenHash(PasswordResetService.sha256Hex("old"))).thenReturn(Optional.empty());
 
         // when & then: 셋 다 PASSWORD_RESET_TOKEN_INVALID

@@ -63,10 +63,10 @@ class NotificationServiceTest {
     @DisplayName("목록은 첫 페이지에서 요청한 개수만큼 최신순으로 가져온다")
     void listReturnsRequestedCountNewestFirstFromFirstPage() {
         // given: 저장소는 최신순으로 둘째 알림(안 읽음), 첫 알림(읽음)을 준다
-        Notification 읽음 = notification(1L, "첫 알림");
-        읽음.markRead();
+        Notification readNotification = notification(1L, "첫 알림");
+        readNotification.markRead();
         when(repository.findByEmployeeIdOrderByCreatedAtDesc(10L, PageRequest.of(0, 20)))
-                .thenReturn(List.of(notification(2L, "둘째 알림"), 읽음));
+                .thenReturn(List.of(notification(2L, "둘째 알림"), readNotification));
 
         // when: 20건을 요청한다
         List<NotificationResponse> list = service.list(10L, 20);

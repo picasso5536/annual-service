@@ -44,7 +44,7 @@ class DashboardControllerAccessTest {
 
     private AnnotationConfigApplicationContext context;
     /** 7번 팀장의 범위: 개발팀(2), 직원 7·8 */
-    private static final ReportScope 팀장_범위 = new ReportScope(Set.of(2L), Set.of(7L, 8L));
+    private static final ReportScope teamLeadScope = new ReportScope(Set.of(2L), Set.of(7L, 8L));
 
     private DashboardService service;
     private MockMvc mvc;
@@ -55,7 +55,7 @@ class DashboardControllerAccessTest {
         context = new AnnotationConfigApplicationContext();
         service = mock(DashboardService.class);
         ReportScopeService scopes = mock(ReportScopeService.class);
-        when(scopes.of(7L)).thenReturn(팀장_범위);
+        when(scopes.of(7L)).thenReturn(teamLeadScope);
         when(scopes.of(1L)).thenReturn(ReportScope.ALL);
         context.register(MethodSecurity.class);
         context.registerBean(DashboardService.class, () -> service);
@@ -109,8 +109,8 @@ class DashboardControllerAccessTest {
         mvc.perform(get("/api/dashboard/admin")).andExpect(status().isOk());
         mvc.perform(get("/api/dashboard/admin/employees")).andExpect(status().isOk());
         // then: 7번의 범위로 서비스에 넘어갔다
-        verify(service).admin(팀장_범위, null, null);
-        verify(service).employeeUsage(팀장_범위);
+        verify(service).admin(teamLeadScope, null, null);
+        verify(service).employeeUsage(teamLeadScope);
     }
 
     // 시스템 관리자는 인사관리자를 포함하는 역할이라 함께 통과하고, 둘 다 범위 제한이 없다
@@ -140,7 +140,7 @@ class DashboardControllerAccessTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/dashboard/admin").param("from", "2025-07-01")).andExpect(status().isBadRequest());
         // then: 고른 달이 팀장 범위와 함께 넘어갔고, 틀린 형식은 불리지 않았다
-        verify(service).admin(팀장_범위, YearMonth.of(2025, 7), YearMonth.of(2026, 6));
+        verify(service).admin(teamLeadScope, YearMonth.of(2025, 7), YearMonth.of(2026, 6));
         verify(service, times(1)).admin(any(), any(), any());
     }
 

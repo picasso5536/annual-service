@@ -47,7 +47,7 @@ class HolidayImpactCalendarDayRuleTest {
 
     private static final LocalDate MON = LocalDate.of(2027, 5, 3);
     private static final LocalDate FRI = LocalDate.of(2027, 5, 7);
-    private static final Map<LocalDate, String> 새_공휴일 = Map.of(MON, "대체공휴일(노동절)");
+    private static final Map<LocalDate, String> newHolidays = Map.of(MON, "대체공휴일(노동절)");
 
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private HolidayRepository holidayRepository;
@@ -58,7 +58,7 @@ class HolidayImpactCalendarDayRuleTest {
     @Mock private PolicyService policyService;
 
     private HolidayImpactService service;
-    private final LeaveType 경조사 = new LeaveType("CONDOLENCE", "경조사 휴가", new BigDecimal("0.0"), true, false, false,
+    private final LeaveType condolence = new LeaveType("CONDOLENCE", "경조사 휴가", new BigDecimal("0.0"), true, false, false,
             "#000", 5);
 
     // 공통 준비: 실제 일수 계산기, 공휴일 표에는 새 공휴일(월)이 이미 저장돼 있다
@@ -80,7 +80,7 @@ class HolidayImpactCalendarDayRuleTest {
         LeaveRequest request = approvedCondolence(MON, FRI, "5", SpecialRuleDayBasis.CALENDAR_DAYS);
 
         // when: 월요일이 공휴일로 추가됨
-        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
+        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(newHolidays);
 
         // then: 5일 그대로, 조정 0건, 알림 없음
         assertThat(request.getDays()).isEqualByComparingTo("5");
@@ -97,7 +97,7 @@ class HolidayImpactCalendarDayRuleTest {
         LeaveRequest request = approvedCondolence(MON, MON, "1", SpecialRuleDayBasis.CALENDAR_DAYS);
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 승인 상태 그대로, 캘린더 일정도 그대로
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -112,7 +112,7 @@ class HolidayImpactCalendarDayRuleTest {
         LeaveRequest request = approvedCondolence(MON, FRI, "5", SpecialRuleDayBasis.WORKDAYS);
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 4일
         assertThat(request.getDays()).isEqualByComparingTo("4");
@@ -123,7 +123,7 @@ class HolidayImpactCalendarDayRuleTest {
     private LeaveRequest approvedCondolence(LocalDate start, LocalDate end, String days, SpecialRuleDayBasis basis) {
         Employee employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(employee, "id", 1L);
-        LeaveRequest request = new LeaveRequest(employee, 경조사, start, end, new BigDecimal(days), BigDecimal.ZERO,
+        LeaveRequest request = new LeaveRequest(employee, condolence, start, end, new BigDecimal(days), BigDecimal.ZERO,
                 2027, "사유");
         ReflectionTestUtils.setField(request, "id", 100L);
         request.attachSpecialRule(1L, "부모상", new BigDecimal("5"), basis);

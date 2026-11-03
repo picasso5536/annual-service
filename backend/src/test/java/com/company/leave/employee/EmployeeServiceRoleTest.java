@@ -190,16 +190,16 @@ class EmployeeServiceRoleTest {
     void promotingToHrAdminCreatesHrRowOnTopDepartment() {
         // given: 사원 한 명, 최상위 부서 MLsoft
         Employee target = employee(20L, false, Role.EMPLOYEE);
-        Department 회사 = department(1L, "MLsoft");
+        Department rootDept = department(1L, "MLsoft");
         when(employees.findById(20L)).thenReturn(Optional.of(target));
-        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(회사));
+        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(rootDept));
         // when: 인사관리자로 수정
         service.update(hr.getId(), 20L, update(Role.HR_ADMIN));
         // then: 권한이 인사관리자 하나이고, 그 줄의 부서와 소속 모두 MLsoft
         assertThat(target.getRoles()).containsExactly(Role.HR_ADMIN);
         assertThat(target.getRoleAssignments()).singleElement()
-                .satisfies(r -> assertThat(r.getDepartment()).isSameAs(회사));
-        assertThat(target.getDepartment()).isSameAs(회사);
+                .satisfies(r -> assertThat(r.getDepartment()).isSameAs(rootDept));
+        assertThat(target.getDepartment()).isSameAs(rootDept);
     }
 
     // 2026-10-26 사용자 테스트: 하위 부서 사람을 인사관리자로 지정하면 소속이 하위 부서에 그대로 남았다.
@@ -209,17 +209,17 @@ class EmployeeServiceRoleTest {
     void hrAdminWithoutLeadBelongsToTopDepartmentRegardlessOfChoice() {
         // given: 하위 부서 사원, 최상위 부서 MLsoft
         Employee target = employee(20L, false, Role.EMPLOYEE);
-        Department 회사 = department(1L, "MLsoft");
+        Department rootDept = department(1L, "MLsoft");
         when(employees.findById(20L)).thenReturn(Optional.of(target));
-        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(회사));
+        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(rootDept));
 
         // when: 하위 부서(5번)를 고른 채 인사관리자로 수정
         service.update(hr.getId(), 20L, new EmployeeRequests.Update("user20@company.com", "수정", List.of(5L),
                 null, null, LocalDate.of(2024, 1, 1), List.of(Role.HR_ADMIN)));
 
         // then: 소속은 MLsoft(고른 하위 부서는 쓰지 않음)
-        assertThat(target.getDepartment()).isSameAs(회사);
-        assertThat(target.getMemberDepartments()).containsExactly(회사);
+        assertThat(target.getDepartment()).isSameAs(rootDept);
+        assertThat(target.getMemberDepartments()).containsExactly(rootDept);
     }
 
     // 팀장을 겸하면 맡은 팀이 소속이다(2026-10-23 사용자 결정: 표시는 경영지원팀).
@@ -228,9 +228,9 @@ class EmployeeServiceRoleTest {
     void hrAdminWhoLeadsBelongsToLedTeams() {
         // given: 사원, 팀장 없는 경영지원팀(2번)
         Employee target = employee(20L, false, Role.EMPLOYEE);
-        Department 경영지원팀 = department(2L, "경영지원팀");
+        Department supportTeam = department(2L, "경영지원팀");
         when(employees.findById(20L)).thenReturn(Optional.of(target));
-        when(departments.findById(2L)).thenReturn(Optional.of(경영지원팀));
+        when(departments.findById(2L)).thenReturn(Optional.of(supportTeam));
         when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(department(1L, "MLsoft")));
 
         // when: 인사관리자 + 경영지원팀 팀장으로 수정
@@ -238,8 +238,8 @@ class EmployeeServiceRoleTest {
                 null, null, LocalDate.of(2024, 1, 1), List.of(Role.HR_ADMIN, Role.TEAM_LEAD)));
 
         // then: 소속·맡은 부서 모두 경영지원팀
-        assertThat(target.getDepartment()).isSameAs(경영지원팀);
-        assertThat(target.getLedDepartments()).containsExactly(경영지원팀);
+        assertThat(target.getDepartment()).isSameAs(supportTeam);
+        assertThat(target.getLedDepartments()).containsExactly(supportTeam);
     }
 
     // 실수로 자기 관리 권한을 잃지 않게 한다(정책 14장). 같은 권한을 그대로 보내는 일반 수정은 막으면 안 된다.
@@ -269,12 +269,12 @@ class EmployeeServiceRoleTest {
     @DisplayName("팀장을 겸한 인사관리자는 본인의 맡을 부서를 바꿀 수 있다")
     void hrAdminWhoLeadsCanChangeOwnLedDepartments() {
         // given: 인사관리자 본인이 1팀 팀장을 겸한다. 2팀은 팀장 없음
-        Department 일팀 = department(2L, "1팀");
-        Department 이팀 = department(3L, "2팀");
-        일팀.assignLead(hr);
+        Department team1 = department(2L, "1팀");
+        Department team2 = department(3L, "2팀");
+        team1.assignLead(hr);
         when(employees.findById(hr.getId())).thenReturn(Optional.of(hr));
-        lenient().when(departments.findById(2L)).thenReturn(Optional.of(일팀));
-        when(departments.findById(3L)).thenReturn(Optional.of(이팀));
+        lenient().when(departments.findById(2L)).thenReturn(Optional.of(team1));
+        when(departments.findById(3L)).thenReturn(Optional.of(team2));
         lenient().when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(department(1L, "MLsoft")));
 
         // when: 같은 권한(인사관리자 + 팀장)으로 맡을 부서만 2팀으로
@@ -323,18 +323,18 @@ class EmployeeServiceRoleTest {
     @DisplayName("권한을 비우면 사원이다")
     void emptyRolesMeansEmployee() {
         // given: 개발팀 팀장 한 명
-        Department 개발팀 = department(3L, "개발팀");
+        Department devTeam = department(3L, "개발팀");
         Employee target = Employee.builder().email("user20@company.com").name("직원").passwordHash("hash")
-                .hireDate(LocalDate.of(2024, 1, 1)).department(개발팀).role(Role.TEAM_LEAD).build();
+                .hireDate(LocalDate.of(2024, 1, 1)).department(devTeam).role(Role.TEAM_LEAD).build();
         ReflectionTestUtils.setField(target, "id", 20L);
         when(employees.findById(20L)).thenReturn(Optional.of(target));
-        when(departments.findById(3L)).thenReturn(Optional.of(개발팀));
+        when(departments.findById(3L)).thenReturn(Optional.of(devTeam));
         // when: 개발팀 소속 그대로 권한을 비워 수정
         service.update(hr.getId(), 20L, new EmployeeRequests.Update("changed@company.com", "수정", List.of(3L), null,
                 null, LocalDate.of(2024, 1, 1), null));
         // then: 사원이고 개발팀 팀장 자리는 비었다
         assertThat(target.getRole()).isEqualTo(Role.EMPLOYEE);
-        assertThat(개발팀.getLead()).isNull();
+        assertThat(devTeam.getLead()).isNull();
     }
 
     // 결재할 팀장이 위로 끝까지 없으면 결재 요청은 인사관리자 전원에게 간다(정책 6장). 시스템 관리자도 HR 과 같은 결재자다.

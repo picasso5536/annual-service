@@ -91,22 +91,22 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
 
     private LeaveRequestService service;
 
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
     private final Map<Long, Employee> employees = new HashMap<>();
     private final Map<Long, LeaveRequest> requests = new HashMap<>();
     private final LeaveBalance balance = new LeaveBalance(0L, 2027);
 
-    private Department 회사;
-    private Department 연구소;
-    private Department 플랫폼실;
-    private Department 경영지원팀;
+    private Department company;
+    private Department lab;
+    private Department platformOffice;
+    private Department supportTeam;
 
-    private Employee 대표;
-    private Employee 연구소장;
-    private Employee 실장;
-    private Employee 플랫폼실원;
-    private Employee 경영지원팀원;
-    private Employee 인사관리자;
+    private Employee ceo;
+    private Employee labHead;
+    private Employee officeHead;
+    private Employee officeMember;
+    private Employee supportMember;
+    private Employee hrAdmin;
 
     // 공통 준비: 위 조직도(회사 팀장 공석)와 직원, 부서장·하위 부서·최상위 부서 조회, 활성 관리자(인사관리자),
     // 잔액(당겨쓰기 넉넉히), 저장 때 id 부여
@@ -121,26 +121,26 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
                         new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
                 auditService, TestClock.CLOCK);
 
-        회사 = department(1L, "회사", null);
-        연구소 = department(2L, "연구소", 회사);
-        플랫폼실 = department(3L, "플랫폼실", 연구소);
-        경영지원팀 = department(6L, "경영지원팀", 회사);
+        company = department(1L, "회사", null);
+        lab = department(2L, "연구소", company);
+        platformOffice = department(3L, "플랫폼실", lab);
+        supportTeam = department(6L, "경영지원팀", company);
 
         // 대표는 회사 소속 사원으로 두고, 최상위 팀장이 있는 경우를 볼 때만 회사 팀장으로 지정한다(기본은 회사 팀장 공석)
-        대표 = employee(101L, 회사, Role.EMPLOYEE);
-        연구소장 = employee(102L, 연구소, Role.TEAM_LEAD);
-        실장 = employee(103L, 플랫폼실, Role.TEAM_LEAD);
-        플랫폼실원 = employee(105L, 플랫폼실, Role.EMPLOYEE);
-        경영지원팀원 = employee(108L, 경영지원팀, Role.EMPLOYEE);
-        인사관리자 = employee(110L, 경영지원팀, Role.HR_ADMIN);
+        ceo = employee(101L, company, Role.EMPLOYEE);
+        labHead = employee(102L, lab, Role.TEAM_LEAD);
+        officeHead = employee(103L, platformOffice, Role.TEAM_LEAD);
+        officeMember = employee(105L, platformOffice, Role.EMPLOYEE);
+        supportMember = employee(108L, supportTeam, Role.EMPLOYEE);
+        hrAdmin = employee(110L, supportTeam, Role.HR_ADMIN);
 
-        연구소.assignLead(연구소장);
-        플랫폼실.assignLead(실장);
+        lab.assignLead(labHead);
+        platformOffice.assignLead(officeHead);
         lenient().when(departmentRepository.findByLeadId(anyLong())).thenReturn(List.of());
-        lenient().when(departmentRepository.findByLeadId(102L)).thenReturn(List.of(연구소));
-        lenient().when(departmentRepository.findByLeadId(103L)).thenReturn(List.of(플랫폼실));
+        lenient().when(departmentRepository.findByLeadId(102L)).thenReturn(List.of(lab));
+        lenient().when(departmentRepository.findByLeadId(103L)).thenReturn(List.of(platformOffice));
         lenient().when(departmentRepository.findSubtreeIds(1L)).thenReturn(List.of(1L, 2L, 3L, 6L));
-        lenient().when(departmentRepository.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(회사));
+        lenient().when(departmentRepository.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(company));
 
         lenient().when(employeeService.getEntity(anyLong())).thenAnswer(inv -> employees.get(inv.<Long>getArgument(0)));
         lenient().when(employeeService.activeAdminIds()).thenReturn(List.of(110L));
@@ -161,7 +161,7 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
         lenient().when(balanceService.remainingWithoutCreating(anyLong(), anyInt()))
                 .thenAnswer(inv -> balance.remaining());
         lenient().when(requestRepository.sumPendingDeductedDays(anyLong(), anyInt())).thenReturn(BigDecimal.ZERO);
-        lenient().when(leaveTypeService.getEntity(1L)).thenReturn(연차);
+        lenient().when(leaveTypeService.getEntity(1L)).thenReturn(annual);
         lenient().when(requestRepository.save(any(LeaveRequest.class))).thenAnswer(inv -> {
             LeaveRequest r = inv.getArgument(0);
             long id = 1000L + requests.size();
@@ -176,14 +176,14 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("꺼져 있으면 하위 팀장 본인 신청과 팀장 없는 부서 사원 신청은 인사관리자 결재 대기다")
     void whenOffSubLeadAndLeaderlessMemberRequestsWaitForHr() {
         // when: 연구소장(하위 팀장)과 경영지원팀원(팀장 없는 부서)이 신청
-        LeaveRequestDtos.Response 팀장_신청 = service.create(연구소장.getId(), createForm());
-        LeaveRequestDtos.Response 사원_신청 = service.create(경영지원팀원.getId(), createForm());
+        LeaveRequestDtos.Response leadApplication = service.create(labHead.getId(), createForm());
+        LeaveRequestDtos.Response staffApplication = service.create(supportMember.getId(), createForm());
 
         // then: 둘 다 결재 대기(자동 아님), 인사관리자에게 결재 요청 알림 두 번
-        assertThat(팀장_신청.status()).isEqualTo(LeaveRequestStatus.PENDING);
-        assertThat(사원_신청.status()).isEqualTo(LeaveRequestStatus.PENDING);
-        assertThat(팀장_신청.autoApproved()).isFalse();
-        verify(notificationService, org.mockito.Mockito.times(2)).notify(eq(인사관리자.getId()), eq("LEAVE_REQUESTED"),
+        assertThat(leadApplication.status()).isEqualTo(LeaveRequestStatus.PENDING);
+        assertThat(staffApplication.status()).isEqualTo(LeaveRequestStatus.PENDING);
+        assertThat(leadApplication.autoApproved()).isFalse();
+        verify(notificationService, org.mockito.Mockito.times(2)).notify(eq(hrAdmin.getId()), eq("LEAVE_REQUESTED"),
                 anyString(), anyString(), anyString());
         verify(auditService, never()).record(eq("auto_approve"), anyString(), anyString(), anyString(),
                 org.mockito.Mockito.anyBoolean());
@@ -195,10 +195,10 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("켜져 있으면 하위 팀장 본인 신청이 결재자 없이 자동 승인된다")
     void whenOnSubLeadOwnRequestIsAutoApproved() {
         // given: 회사(팀장 공석) 신청 자동 승인 켬
-        회사.changeAutoApproval(true, false);
+        company.changeAutoApproval(true, false);
 
         // when: 연구소장이 본인 신청
-        LeaveRequestDtos.Response res = service.create(연구소장.getId(), createForm());
+        LeaveRequestDtos.Response res = service.create(labHead.getId(), createForm());
 
         // then: 승인·자동 표시, 결재자 칸은 비어 있음, 연차 1일 차감
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -206,9 +206,9 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
         assertThat(res.approverName()).isNull();
         assertThat(balance.getUsed()).isEqualByComparingTo("1");
         // then: 신청자에게 승인 알림, 결재했을 인사관리자에게 자동 승인 안내, 이벤트 로그 "자동 승인(회사, 팀장 공석)"
-        verify(notificationService).notify(eq(연구소장.getId()), eq("LEAVE_APPROVED"), anyString(),
+        verify(notificationService).notify(eq(labHead.getId()), eq("LEAVE_APPROVED"), anyString(),
                 contains("자동 승인(회사, 팀장 공석)"), anyString());
-        verify(notificationService).notify(eq(인사관리자.getId()), eq("LEAVE_APPROVED_INFO"), anyString(), anyString(),
+        verify(notificationService).notify(eq(hrAdmin.getId()), eq("LEAVE_APPROVED_INFO"), anyString(), anyString(),
                 anyString());
         verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
                 contains("자동 승인(회사, 팀장 공석)"), eq(true));
@@ -219,10 +219,10 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("켜져 있으면 팀장 없는 부서 사원 신청도 자동 승인된다")
     void whenOnLeaderlessDepartmentMemberRequestIsAutoApproved() {
         // given: 회사 신청 자동 승인 켬
-        회사.changeAutoApproval(true, false);
+        company.changeAutoApproval(true, false);
 
         // when: 경영지원팀원이 신청
-        LeaveRequestDtos.Response res = service.create(경영지원팀원.getId(), createForm());
+        LeaveRequestDtos.Response res = service.create(supportMember.getId(), createForm());
 
         // then: 자동 승인, 결재 요청 알림은 가지 않음
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -236,14 +236,14 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("위에 결재 팀장이 있는 신청은 회사 스위치를 따르지 않는다")
     void requestWithApproverLeadAboveIgnoresCompanySwitch() {
         // given: 회사 신청 자동 승인 켬, 플랫폼실은 꺼짐
-        회사.changeAutoApproval(true, false);
+        company.changeAutoApproval(true, false);
 
         // when: 플랫폼실원 신청
-        LeaveRequestDtos.Response res = service.create(플랫폼실원.getId(), createForm());
+        LeaveRequestDtos.Response res = service.create(officeMember.getId(), createForm());
 
         // then: 실장 결재 대기
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
-        verify(notificationService).notify(eq(실장.getId()), eq("LEAVE_REQUESTED"), anyString(), anyString(),
+        verify(notificationService).notify(eq(officeHead.getId()), eq("LEAVE_REQUESTED"), anyString(), anyString(),
                 anyString());
     }
 
@@ -252,18 +252,18 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("최상위 팀장이 있으면 하위 팀장 신청은 그 팀장 설정과 결재자를 따른다")
     void subLeadRequestFollowsTopLeadSettingAndApprover() {
         // given: 회사 팀장 대표, 회사 신청 자동 승인 켬(대표 설정)
-        회사.assignLead(대표);
-        lenient().when(departmentRepository.findByLeadId(101L)).thenReturn(List.of(회사));
-        회사.changeAutoApproval(true, false);
+        company.assignLead(ceo);
+        lenient().when(departmentRepository.findByLeadId(101L)).thenReturn(List.of(company));
+        company.changeAutoApproval(true, false);
 
         // when: 연구소장이 본인 신청
-        LeaveRequestDtos.Response res = service.create(연구소장.getId(), createForm());
+        LeaveRequestDtos.Response res = service.create(labHead.getId(), createForm());
 
         // then: 자동 승인, 결재자는 대표, 이벤트 로그에 "팀장 공석"이 없다
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
-        assertThat(res.approverName()).isEqualTo(대표.getName());
+        assertThat(res.approverName()).isEqualTo(ceo.getName());
         verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
-                contains("담당자 | " + 대표.getName()), eq(true));
+                contains("담당자 | " + ceo.getName()), eq(true));
         // then: 팀장이 있으면 공석 줄 대상도 아니다
         assertThat(service.vacantTopDepartments()).isEmpty();
     }
@@ -273,17 +273,17 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("최상위 팀장이 휴직이면 공석처럼 회사 설정을 따른다")
     void topLeadOnLeaveIsTreatedAsVacantAndFollowsCompanySetting() {
         // given: 회사 팀장 대표가 휴직, 회사 신청 자동 승인 켬
-        회사.assignLead(대표);
-        ReflectionTestUtils.setField(대표, "status", EmployeeStatus.ON_LEAVE);
-        회사.changeAutoApproval(true, false);
+        company.assignLead(ceo);
+        ReflectionTestUtils.setField(ceo, "status", EmployeeStatus.ON_LEAVE);
+        company.changeAutoApproval(true, false);
 
         // when: 연구소장이 본인 신청
-        LeaveRequestDtos.Response res = service.create(연구소장.getId(), createForm());
+        LeaveRequestDtos.Response res = service.create(labHead.getId(), createForm());
 
         // then: 자동 승인, 결재자 없음, 회사는 팀장 공석 부서로 나온다
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
         assertThat(res.approverName()).isNull();
-        assertThat(service.vacantTopDepartments()).containsExactly(회사);
+        assertThat(service.vacantTopDepartments()).containsExactly(company);
     }
 
     // 취소 스위치도 같은 대상에 적용된다: 시작 전 본인 취소가 취소 요청 없이 바로 확정되고 연차가 돌아온다.
@@ -291,16 +291,16 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("취소 자동 승인이 켜져 있으면 하위 팀장의 본인 취소가 바로 확정된다")
     void subLeadOwnCancelIsConfirmedWhenCancelAutoApprovalIsOn() {
         // given: 회사 취소 자동 승인 켬, 연구소장의 30일 뒤 승인 휴가(1일 차감됨)
-        회사.changeAutoApproval(false, true);
-        LeaveRequest 승인 = approvedLeave(연구소장, LocalDate.now(TestClock.CLOCK).plusDays(30));
+        company.changeAutoApproval(false, true);
+        LeaveRequest approvedRequest = approvedLeave(labHead, LocalDate.now(TestClock.CLOCK).plusDays(30));
         balance.addUsed(BigDecimal.ONE);
 
         // when: 연구소장이 본인 취소
-        service.cancel(승인.getId(), 연구소장.getId(), "일정 변경");
+        service.cancel(approvedRequest.getId(), labHead.getId(), "일정 변경");
 
         // then: 바로 취소, 자동 표시, 연차 환원, 인사관리자에게 취소 요청은 가지 않음
-        assertThat(승인.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
-        assertThat(승인.isAutoApproved()).isTrue();
+        assertThat(approvedRequest.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+        assertThat(approvedRequest.isAutoApproved()).isTrue();
         assertThat(balance.getUsed()).isEqualByComparingTo("0");
         verify(notificationService, never()).notify(anyLong(), eq("LEAVE_CANCEL_REQUESTED"), anyString(), anyString(),
                 anyString());
@@ -314,32 +314,32 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("회사 신청 스위치를 켤 때 위로 팀장이 없는 결재 대기만 처리한다")
     void turningOnRequestSwitchProcessesOnlyPendingWithoutLeadAbove() {
         // given: 연구소장·경영지원팀원·플랫폼실원의 결재 대기, 회사 신청 스위치(꺼짐 상태에서 미리 보기)
-        LeaveRequest 팀장_대기 = pendingRequest(연구소장);
-        LeaveRequest 사원_대기 = pendingRequest(경영지원팀원);
-        LeaveRequest 실원_대기 = pendingRequest(플랫폼실원);
-        when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(팀장_대기, 사원_대기, 실원_대기));
-        AutoApprovalScope 회사_신청 = new AutoApprovalScope(회사.getId(), AutoApprovalKind.REQUESTS);
+        LeaveRequest leadPending = pendingRequest(labHead);
+        LeaveRequest staffPending = pendingRequest(supportMember);
+        LeaveRequest officePending = pendingRequest(officeMember);
+        when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(leadPending, staffPending, officePending));
+        AutoApprovalScope companyScope = new AutoApprovalScope(company.getId(), AutoApprovalKind.REQUESTS);
 
         // when: 켜기 전 미리 보기
-        List<LeaveRequest> 미리보기 = service.waitingFor(회사_신청);
+        List<LeaveRequest> preview = service.waitingFor(companyScope);
 
         // then: 연구소장·경영지원팀원 두 건만
-        assertThat(미리보기).containsExactlyInAnyOrder(팀장_대기, 사원_대기);
+        assertThat(preview).containsExactlyInAnyOrder(leadPending, staffPending);
 
         // when: 회사 신청 스위치를 켠 뒤 세 건을 처리
-        회사.changeAutoApproval(true, false);
-        PendingOutcome 팀장_결과 = service.autoApprovePending(팀장_대기.getId(), 회사_신청).outcome();
-        PendingOutcome 사원_결과 = service.autoApprovePending(사원_대기.getId(), 회사_신청).outcome();
-        PendingOutcome 실원_결과 = service.autoApprovePending(실원_대기.getId(), 회사_신청).outcome();
+        company.changeAutoApproval(true, false);
+        PendingOutcome leadOutcome = service.autoApprovePending(leadPending.getId(), companyScope).outcome();
+        PendingOutcome staffOutcome = service.autoApprovePending(staffPending.getId(), companyScope).outcome();
+        PendingOutcome officeOutcome = service.autoApprovePending(officePending.getId(), companyScope).outcome();
 
         // then: 두 건 승인(결재자 없음, 자동 표시), 플랫폼실원 건은 건너뛰어 결재 대기 그대로
-        assertThat(팀장_결과).isEqualTo(PendingOutcome.APPROVED);
-        assertThat(사원_결과).isEqualTo(PendingOutcome.APPROVED);
-        assertThat(실원_결과).isEqualTo(PendingOutcome.SKIPPED);
-        assertThat(팀장_대기.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-        assertThat(팀장_대기.getApprover()).isNull();
-        assertThat(팀장_대기.isAutoApproved()).isTrue();
-        assertThat(실원_대기.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+        assertThat(leadOutcome).isEqualTo(PendingOutcome.APPROVED);
+        assertThat(staffOutcome).isEqualTo(PendingOutcome.APPROVED);
+        assertThat(officeOutcome).isEqualTo(PendingOutcome.SKIPPED);
+        assertThat(leadPending.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        assertThat(leadPending.getApprover()).isNull();
+        assertThat(leadPending.isAutoApproved()).isTrue();
+        assertThat(officePending.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
     }
 
     // 취소 스위치를 켤 때도 같다: 위로 팀장이 없는 사람의 시작 전 취소 요청만 확정한다.
@@ -347,16 +347,16 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("회사 취소 스위치를 켤 때 하위 팀장의 취소 요청을 확정한다")
     void turningOnCancelSwitchConfirmsSubLeadCancelRequests() {
         // given: 연구소장의 50일 뒤 휴가 취소 요청 중, 회사 취소 스위치 켬
-        LeaveRequest 취소 = cancelRequest(연구소장);
-        회사.changeAutoApproval(false, true);
+        LeaveRequest cancelRequested = cancelRequest(labHead);
+        company.changeAutoApproval(false, true);
 
         // when: 켤 때 처리
-        PendingOutcome 결과 = service.autoApprovePending(취소.getId(),
-                new AutoApprovalScope(회사.getId(), AutoApprovalKind.CANCELLATIONS)).outcome();
+        PendingOutcome result = service.autoApprovePending(cancelRequested.getId(),
+                new AutoApprovalScope(company.getId(), AutoApprovalKind.CANCELLATIONS)).outcome();
 
         // then: 취소 확정
-        assertThat(결과).isEqualTo(PendingOutcome.APPROVED);
-        assertThat(취소.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+        assertThat(result).isEqualTo(PendingOutcome.APPROVED);
+        assertThat(cancelRequested.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
     }
 
     // 자가 승인(인사관리자 본인 신청)은 회사 설정과 상관없이 지금처럼 늘 자동이다(2026-10-21, 바꾸지 않음).
@@ -364,11 +364,11 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     @DisplayName("인사관리자 본인 신청은 회사 설정이 꺼져 있어도 본인 결재로 자동 승인된다")
     void hrOwnRequestIsSelfApprovedEvenWhenCompanySettingIsOff() {
         // when: 회사 스위치가 꺼진 채 인사관리자가 본인 신청
-        LeaveRequestDtos.Response res = service.create(인사관리자.getId(), createForm());
+        LeaveRequestDtos.Response res = service.create(hrAdmin.getId(), createForm());
 
         // then: 자동 승인, 결재자는 본인
         assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
-        assertThat(res.approverName()).isEqualTo(인사관리자.getName());
+        assertThat(res.approverName()).isEqualTo(hrAdmin.getName());
     }
 
     // --- helpers ---
@@ -392,7 +392,7 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
 
     /** TUE 하루짜리 연차 결재 대기 */
     private LeaveRequest pendingRequest(Employee employee) {
-        LeaveRequest request = new LeaveRequest(employee, 연차, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "사유");
+        LeaveRequest request = new LeaveRequest(employee, annual, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "사유");
         long id = 1000L + requests.size();
         ReflectionTestUtils.setField(request, "id", id);
         requests.put(id, request);
@@ -404,7 +404,7 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
         LeaveRequest request = pendingRequest(employee);
         ReflectionTestUtils.setField(request, "startDate", start);
         ReflectionTestUtils.setField(request, "endDate", start);
-        request.approve(인사관리자, TestClock.CLOCK.instant());
+        request.approve(hrAdmin, TestClock.CLOCK.instant());
         return request;
     }
 

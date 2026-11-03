@@ -74,12 +74,12 @@ class LeaveRequestServiceManyTest {
             new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
                     com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK);
     /** 3주 뒤 월요일부터 한 주(월~금). */
-    private static final LocalDate 월 = LocalDate.now(TestClock.CLOCK).plusWeeks(3).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
-    private static final LocalDate 화 = 월.plusDays(1);
-    private static final LocalDate 수 = 월.plusDays(2);
-    private static final LocalDate 목 = 월.plusDays(3);
-    private static final LocalDate 금 = 월.plusDays(4);
-    private static final LocalDate 입사 = 월.plusMonths(6).minusYears(5);
+    private static final LocalDate monday = LocalDate.now(TestClock.CLOCK).plusWeeks(3).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+    private static final LocalDate tuesday = monday.plusDays(1);
+    private static final LocalDate wednesday = monday.plusDays(2);
+    private static final LocalDate thursday = monday.plusDays(3);
+    private static final LocalDate friday = monday.plusDays(4);
+    private static final LocalDate hiredOn = monday.plusMonths(6).minusYears(5);
 
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private LeaveTypeService leaveTypeService;
@@ -97,11 +97,11 @@ class LeaveRequestServiceManyTest {
     private final LeavePolicy policy = LeavePolicy.createDefault();
     private final Map<Integer, LeaveBalance> balances = new HashMap<>();
     private final Map<Long, LeaveRequest> requests = new LinkedHashMap<>();
-    private Employee 직원;
-    private int 기간;
+    private Employee employee;
+    private int period;
 
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
-    private final LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType morningHalf = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
 
     // 입사 약 4년 6개월 된 10번 직원, 기본 정책(입사일 기준·마이너스 불가), 공휴일 없음, 이번 기간 15일 부여.
     // 저장된 신청은 Map 에 쌓여 다음 묶음의 결재 대기 합계에 잡힌다.
@@ -114,14 +114,14 @@ class LeaveRequestServiceManyTest {
                         "noreply@company.com", "http://localhost:5173")),
                 org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
-        직원 = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
-                .hireDate(입사).role(Role.EMPLOYEE).build();
-        ReflectionTestUtils.setField(직원, "id", 10L);
-        ReflectionTestUtils.setField(연차, "id", ANNUAL_ID);
-        ReflectionTestUtils.setField(오전반차, "id", HALF_ID);
-        lenient().when(employeeService.getEntity(10L)).thenReturn(직원);
-        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(연차);
-        lenient().when(leaveTypeService.getEntity(HALF_ID)).thenReturn(오전반차);
+        employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동")
+                .hireDate(hiredOn).role(Role.EMPLOYEE).build();
+        ReflectionTestUtils.setField(employee, "id", 10L);
+        ReflectionTestUtils.setField(annual, "id", ANNUAL_ID);
+        ReflectionTestUtils.setField(morningHalf, "id", HALF_ID);
+        lenient().when(employeeService.getEntity(10L)).thenReturn(employee);
+        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(annual);
+        lenient().when(leaveTypeService.getEntity(HALF_ID)).thenReturn(morningHalf);
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
         lenient().when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any())).thenReturn(List.of());
         lenient().when(departmentRepository.findByLeadId(anyLong())).thenReturn(List.of());
@@ -147,13 +147,13 @@ class LeaveRequestServiceManyTest {
             return r;
         });
 
-        기간 = PERIODS.yearOf(입사, 월, policy);
-        balances.computeIfAbsent(기간, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
+        period = PERIODS.yearOf(hiredOn, monday, policy);
+        balances.computeIfAbsent(period, y -> new LeaveBalance(10L, y)).setGranted(new BigDecimal("15"));
     }
 
     // 이번 기간 부여 일수를 바꾼다(사용·소멸 0이라 곧 잔여)
     private void givenGranted(String days) {
-        balances.get(기간).setGranted(new BigDecimal(days));
+        balances.get(period).setGranted(new BigDecimal(days));
     }
 
     private static DateSpan span(LocalDate start, LocalDate end) {
@@ -175,11 +175,11 @@ class LeaveRequestServiceManyTest {
     @DisplayName("떨어진 묶음 둘은 신청 두 건이 되고 각각 결재 대기다")
     void twoSeparateSpansBecomeTwoPendingRequests() {
         // when: 월~화, 목 두 묶음으로 연차 신청
-        List<LeaveRequestDtos.Response> created = service.createMany(10L, manyRequest(ANNUAL_ID, span(월, 화), span(목, 목)));
+        List<LeaveRequestDtos.Response> created = service.createMany(10L, manyRequest(ANNUAL_ID, span(monday, tuesday), span(thursday, thursday)));
 
         // then: 신청 두 건(월 시작 2일, 목 시작 1일), 둘 다 결재 대기
         assertThat(created).hasSize(2);
-        assertThat(requests.values()).extracting(LeaveRequest::getStartDate).containsExactly(월, 목);
+        assertThat(requests.values()).extracting(LeaveRequest::getStartDate).containsExactly(monday, thursday);
         assertThat(requests.values()).extracting(LeaveRequest::getDeductedDays)
                 .usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("2"), new BigDecimal("1"));
@@ -192,7 +192,7 @@ class LeaveRequestServiceManyTest {
     @DisplayName("떨어진 묶음 신청은 첫 날짜 메일에 나머지를 답장으로 보내고 건마다 묶음을 남긴다")
     void separateSpansMailRepliesToFirstDateAndRecordsGroup() {
         // when: 월, 목 두 묶음으로 연차 신청
-        service.createMany(10L, manyRequest(ANNUAL_ID, span(월, 월), span(목, 목)));
+        service.createMany(10L, manyRequest(ANNUAL_ID, span(monday, monday), span(thursday, thursday)));
 
         // then: 두 건 모두 첫 신청(1000번)의 묶음, 신청자 메일은 월요일 건(첫 메일)과 목요일 건(답장), 접수 알림은 건마다.
         // 제목은 메일마다 그 건의 날짜만(2026-10-26 M-02 피드백)
@@ -200,11 +200,11 @@ class LeaveRequestServiceManyTest {
         List<LeaveMail> mails = leaveMails();
         assertThat(mails).hasSize(2);
         assertThat(mails).allSatisfy(m -> assertThat(m.to()).containsExactly("user@company.com"));
-        assertThat(mails.get(0).subject()).endsWith(" " + dateLabel(월));
-        assertThat(mails.get(1).subject()).startsWith("RE: ").endsWith(" " + dateLabel(목));
-        assertThat(mails.get(0).text()).contains("휴가 기간: " + 월).doesNotContain("건수:");
+        assertThat(mails.get(0).subject()).endsWith(" " + dateLabel(monday));
+        assertThat(mails.get(1).subject()).startsWith("RE: ").endsWith(" " + dateLabel(thursday));
+        assertThat(mails.get(0).text()).contains("휴가 기간: " + monday).doesNotContain("건수:");
         assertThat(mails.get(1).inReplyTo()).isEqualTo(mails.get(0).messageId());
-        assertThat(mails.get(1).text()).contains("휴가 기간: " + 목);
+        assertThat(mails.get(1).text()).contains("휴가 기간: " + thursday);
         verify(notificationService, times(2)).notify(eq(10L), eq("LEAVE_SUBMITTED"), any(), any(), any());
     }
 
@@ -214,13 +214,13 @@ class LeaveRequestServiceManyTest {
     @DisplayName("인사관리자의 떨어진 날짜 묶음 등록도 첫 날짜 메일에 나머지를 답장으로 보내고 묶음을 남긴다")
     void hrSeparateSpansRegistrationAlsoRepliesToFirstDateMail() {
         // given: 인사관리자 11번
-        Employee 인사 = Employee.builder().email("hr@company.com").passwordHash("h").name("김인사")
+        Employee hr = Employee.builder().email("hr@company.com").passwordHash("h").name("김인사")
                 .role(Role.HR_ADMIN).build();
-        ReflectionTestUtils.setField(인사, "id", 11L);
-        lenient().when(employeeService.getEntity(11L)).thenReturn(인사);
+        ReflectionTestUtils.setField(hr, "id", 11L);
+        lenient().when(employeeService.getEntity(11L)).thenReturn(hr);
 
         // when: 월, 목 두 묶음을 직원 10번에게 등록
-        service.registerMany(11L, new LeaveRequestDtos.RegisterMany(10L, ANNUAL_ID, List.of(span(월, 월), span(목, 목)),
+        service.registerMany(11L, new LeaveRequestDtos.RegisterMany(10L, ANNUAL_ID, List.of(span(monday, monday), span(thursday, thursday)),
                 null, null, null, null, null));
 
         // then: 두 건 모두 승인 상태로 첫 등록(1000번)의 묶음
@@ -229,9 +229,9 @@ class LeaveRequestServiceManyTest {
         // then: 직원 메일은 월요일 건(첫 메일, 제목은 그 날짜)과 목요일 건(답장)
         List<LeaveMail> mails = leaveMails();
         assertThat(mails).hasSize(2);
-        assertThat(mails.get(0).subject()).endsWith(" " + dateLabel(월));
+        assertThat(mails.get(0).subject()).endsWith(" " + dateLabel(monday));
         assertThat(mails.get(0).text()).contains("함께 등록한 다른 날짜는 이 메일에 답장으로");
-        assertThat(mails.get(1).subject()).startsWith("RE: ").endsWith(" " + dateLabel(목));
+        assertThat(mails.get(1).subject()).startsWith("RE: ").endsWith(" " + dateLabel(thursday));
         assertThat(mails.get(1).inReplyTo()).isEqualTo(mails.get(0).messageId());
     }
 
@@ -240,12 +240,12 @@ class LeaveRequestServiceManyTest {
     @DisplayName("묶음이 하나면 묶음을 남기지 않고 평소 신청 메일을 보낸다")
     void singleSpanSendsNormalMailWithoutGroup() {
         // when: 월~화 한 묶음으로 연차 신청
-        service.createMany(10L, manyRequest(ANNUAL_ID, span(월, 화)));
+        service.createMany(10L, manyRequest(ANNUAL_ID, span(monday, tuesday)));
 
         // then: 묶음 없음, 신청자 메일은 평소 기간 표기
         assertThat(requests.values()).extracting(LeaveRequest::getBatchRootId).containsOnlyNulls();
         assertThat(leaveMails()).singleElement().satisfies(m -> assertThat(m.text())
-                .contains("휴가 기간: " + 월 + " ~ " + 화).doesNotContain("건수:"));
+                .contains("휴가 기간: " + monday + " ~ " + tuesday).doesNotContain("건수:"));
     }
 
     // 발행된 이벤트 중 휴가 결재 메일만 순서대로
@@ -260,10 +260,10 @@ class LeaveRequestServiceManyTest {
     @DisplayName("보낸 순서와 상관없이 날짜순으로 신청한다")
     void appliesInDateOrderRegardlessOfInputOrder() {
         // when: 목~금을 먼저, 월을 나중에 보냄
-        service.createMany(10L, manyRequest(ANNUAL_ID, span(목, 금), span(월, 월)));
+        service.createMany(10L, manyRequest(ANNUAL_ID, span(thursday, friday), span(monday, monday)));
 
         // then: 월 신청이 먼저 저장되고 목 신청이 뒤에 저장됨
-        assertThat(requests.values()).extracting(LeaveRequest::getStartDate).containsExactly(월, 목);
+        assertThat(requests.values()).extracting(LeaveRequest::getStartDate).containsExactly(monday, thursday);
     }
 
     // 묶음마다 따로 보면 각각 통과하지만 합치면 잔여를 넘는다. 앞 묶음을 결재 대기로 쳐서 막아야 한다.
@@ -274,10 +274,10 @@ class LeaveRequestServiceManyTest {
         givenGranted("3");
 
         // when & then: 월~화(2일) + 목~금(2일) = 4일 → 잔여 부족, 문구 앞에 걸린 묶음 "목 ~ 금: "
-        assertThatThrownBy(() -> service.createMany(10L, manyRequest(ANNUAL_ID, span(월, 화), span(목, 금))))
+        assertThatThrownBy(() -> service.createMany(10L, manyRequest(ANNUAL_ID, span(monday, tuesday), span(thursday, friday))))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
-                    assertThat(ex.getMessage()).startsWith(dateLabel(목) + " ~ " + dateLabel(금) + ": ");
+                    assertThat(ex.getMessage()).startsWith(dateLabel(thursday) + " ~ " + dateLabel(friday) + ": ");
                 });
     }
 
@@ -289,7 +289,7 @@ class LeaveRequestServiceManyTest {
         givenGranted("1");
 
         // when & then: 월~화 2일 신청은 날짜 없이 "잔여 연차가 부족합니다…"
-        assertThatThrownBy(() -> service.createMany(10L, manyRequest(ANNUAL_ID, span(월, 화))))
+        assertThatThrownBy(() -> service.createMany(10L, manyRequest(ANNUAL_ID, span(monday, tuesday))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).startsWith("잔여 연차가 부족합니다"));
     }
@@ -303,7 +303,7 @@ class LeaveRequestServiceManyTest {
 
         // when: 월~화, 목~금 두 묶음 미리보기
         LeaveRequestDtos.ManyEligibility e = service.eligibilityMany(10L, ANNUAL_ID,
-                List.of(span(월, 화), span(목, 금)), null, null, null);
+                List.of(span(monday, tuesday), span(thursday, friday)), null, null, null);
 
         // then: 첫 묶음은 대기 0·신청 후 3일, 둘째 묶음은 대기 2(앞 묶음)·신청 후 1일, 아무것도 저장 안 함
         assertThat(e.allowed()).isTrue();
@@ -324,11 +324,11 @@ class LeaveRequestServiceManyTest {
 
         // when: 월~화(2일), 목~금(2일), 다음 주 월(1일) 세 묶음 미리보기
         LeaveRequestDtos.ManyEligibility e = service.eligibilityMany(10L, ANNUAL_ID,
-                List.of(span(월, 화), span(목, 금), span(금.plusDays(3), 금.plusDays(3))), null, null, null);
+                List.of(span(monday, tuesday), span(thursday, friday), span(friday.plusDays(3), friday.plusDays(3))), null, null, null);
 
         // then: 불가, 사유는 "목 ~ 금: 잔여 연차가 부족합니다…", 결과 항목은 걸린 묶음까지 2개
         assertThat(e.allowed()).isFalse();
-        assertThat(e.reason()).startsWith(dateLabel(목) + " ~ " + dateLabel(금) + ": 잔여 연차가 부족합니다");
+        assertThat(e.reason()).startsWith(dateLabel(thursday) + " ~ " + dateLabel(friday) + ": 잔여 연차가 부족합니다");
         assertThat(e.items()).hasSize(2);
     }
 
@@ -337,7 +337,7 @@ class LeaveRequestServiceManyTest {
     @DisplayName("반차는 날짜 하나만 신청할 수 있다")
     void halfDayAllowsOnlyOneDate() {
         // when & then: 월·수 두 날짜 오전 반차는 거부
-        assertThatThrownBy(() -> service.createMany(10L, manyRequest(HALF_ID, span(월, 월), span(수, 수))))
+        assertThatThrownBy(() -> service.createMany(10L, manyRequest(HALF_ID, span(monday, monday), span(wednesday, wednesday))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).contains("반차·시간차는 날짜 하나만"));
         // then: 하나도 저장되지 않음
@@ -349,7 +349,7 @@ class LeaveRequestServiceManyTest {
     @DisplayName("겹치는 묶음은 받지 않는다")
     void rejectsOverlappingSpans() {
         // when & then: 월~수와 수~금(수요일이 겹침) → "고른 날짜가 겹칩니다…"
-        assertThatThrownBy(() -> service.createMany(10L, manyRequest(ANNUAL_ID, span(월, 수), span(수, 금))))
+        assertThatThrownBy(() -> service.createMany(10L, manyRequest(ANNUAL_ID, span(monday, wednesday), span(wednesday, friday))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).startsWith("고른 날짜가 겹칩니다"));
         // then: 하나도 저장되지 않음
@@ -361,16 +361,16 @@ class LeaveRequestServiceManyTest {
     @DisplayName("금지 기간 여러 묶음에 걸친 휴가는 한 번만 처리하고 유지 목록에 남기지 않는다")
     void leaveAcrossSeveralBlackoutSpansIsHandledOnceAndNotKept() {
         // given: 월~금 결재 대기 휴가 하나가 금지 묶음 월·목 둘 다에 걸친다
-        LeaveRequest 걸친_휴가 = new LeaveRequest(직원, 연차, 월, 금, new BigDecimal("5"), new BigDecimal("5"), 기간, null);
-        ReflectionTestUtils.setField(걸친_휴가, "id", 77L);
-        when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(걸친_휴가));
+        LeaveRequest overlappingLeave = new LeaveRequest(employee, annual, monday, friday, new BigDecimal("5"), new BigDecimal("5"), period, null);
+        ReflectionTestUtils.setField(overlappingLeave, "id", 77L);
+        when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(overlappingLeave));
 
         // when: "승인된 휴가만 유지" 방식으로 월·목 금지 기간 처리 계획
         LeaveRequestService.BlackoutPlan plan = service.planBlackouts(
-                List.of(span(월, 월), span(목, 목)), BlackoutConflictMode.KEEP_APPROVED);
+                List.of(span(monday, monday), span(thursday, thursday)), BlackoutConflictMode.KEEP_APPROVED);
 
         // then: 반려 목록에 한 번만, 유지(경고) 목록에는 없음
-        assertThat(plan.reject()).containsExactly(걸친_휴가);
+        assertThat(plan.reject()).containsExactly(overlappingLeave);
         assertThat(plan.kept()).isEmpty();
     }
 
@@ -380,24 +380,24 @@ class LeaveRequestServiceManyTest {
     @DisplayName("금지 기간 31묶음과 100자 이름이어도 반려 사유와 알림은 500자를 넘지 않는다")
     void blackoutRejectReasonStaysWithin500CharsFor31Spans() {
         // given: 이름 100자인 인사관리자(20번), 월~금 결재 대기 휴가, 이틀 간격 하루짜리 금지 묶음 31개(최대)
-        Employee 인사 = Employee.builder().email("hr@company.com").passwordHash("h").name("김".repeat(100))
-                .hireDate(입사).role(Role.HR_ADMIN).build();
-        ReflectionTestUtils.setField(인사, "id", 20L);
-        when(employeeService.getEntity(20L)).thenReturn(인사);
-        LeaveRequest 휴가 = new LeaveRequest(직원, 연차, 월, 금, new BigDecimal("5"), new BigDecimal("5"), 기간, null);
-        ReflectionTestUtils.setField(휴가, "id", 77L);
-        when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(휴가));
+        Employee hr = Employee.builder().email("hr@company.com").passwordHash("h").name("김".repeat(100))
+                .hireDate(hiredOn).role(Role.HR_ADMIN).build();
+        ReflectionTestUtils.setField(hr, "id", 20L);
+        when(employeeService.getEntity(20L)).thenReturn(hr);
+        LeaveRequest leaveRequest = new LeaveRequest(employee, annual, monday, friday, new BigDecimal("5"), new BigDecimal("5"), period, null);
+        ReflectionTestUtils.setField(leaveRequest, "id", 77L);
+        when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(leaveRequest));
         List<DateSpan> spans = java.util.stream.IntStream.range(0, DateSpan.MAX_SPANS)
-                .mapToObj(i -> span(월.plusDays(2L * i), 월.plusDays(2L * i))).toList();
+                .mapToObj(i -> span(monday.plusDays(2L * i), monday.plusDays(2L * i))).toList();
         org.mockito.ArgumentCaptor<String> message = org.mockito.ArgumentCaptor.forClass(String.class);
 
         // when: 이름 100자 금지 기간을 31묶음으로 저장(승인된 휴가만 유지)
         service.applyBlackouts("가".repeat(100), spans, BlackoutConflictMode.KEEP_APPROVED, 20L);
 
         // then: 결재 대기 휴가는 자동 반려, 사유는 500자 이하로 "첫 기간 외 30묶음"과 이름을 담음
-        assertThat(휴가.getStatus()).isEqualTo(LeaveRequestStatus.REJECTED);
-        assertThat(휴가.getRejectReason()).hasSizeLessThanOrEqualTo(500)
-                .contains(월 + " ~ " + 월 + " 외 30묶음").contains("가".repeat(100));
+        assertThat(leaveRequest.getStatus()).isEqualTo(LeaveRequestStatus.REJECTED);
+        assertThat(leaveRequest.getRejectReason()).hasSizeLessThanOrEqualTo(500)
+                .contains(monday + " ~ " + monday + " 외 30묶음").contains("가".repeat(100));
         // then: 신청자에게 간 알림 문구도 500자 이하
         org.mockito.Mockito.verify(notificationService)
                 .notify(org.mockito.ArgumentMatchers.eq(10L), any(), any(), message.capture(), any());
@@ -409,8 +409,8 @@ class LeaveRequestServiceManyTest {
     @DisplayName("금지 기간 이름표는 묶음 하나면 그 기간만 여럿이면 첫 기간과 나머지 수다")
     void blackoutLabelIsSinglePeriodOrFirstPlusRestCount() {
         // when & then: 월~금 한 묶음 → "월 ~ 금", 세 묶음 → "월 ~ 화 외 2묶음"
-        assertThat(LeaveRequestService.spansLabel(List.of(span(월, 금)))).isEqualTo(월 + " ~ " + 금);
-        assertThat(LeaveRequestService.spansLabel(List.of(span(월, 화), span(목, 목), span(금, 금))))
-                .isEqualTo(월 + " ~ " + 화 + " 외 2묶음");
+        assertThat(LeaveRequestService.spansLabel(List.of(span(monday, friday)))).isEqualTo(monday + " ~ " + friday);
+        assertThat(LeaveRequestService.spansLabel(List.of(span(monday, tuesday), span(thursday, thursday), span(friday, friday))))
+                .isEqualTo(monday + " ~ " + tuesday + " 외 2묶음");
     }
 }

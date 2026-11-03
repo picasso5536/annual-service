@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class TemporaryPasswordGeneratorTest {
 
     // 무작위 생성의 드문 경우까지 걸러 내기 위한 반복 횟수
-    private static final int 반복_횟수 = 2_000;
+    private static final int ITERATIONS = 2_000;
 
     private final TemporaryPasswordGenerator generator = new TemporaryPasswordGenerator();
 
@@ -26,7 +26,7 @@ class TemporaryPasswordGeneratorTest {
     @DisplayName("항상 12자다")
     void alwaysTwelveChars() {
         // when & then: 여러 번 만들어도 모두 12자다
-        for (int i = 0; i < 반복_횟수; i++) {
+        for (int i = 0; i < ITERATIONS; i++) {
             assertThat(generator.generate()).hasSize(12);
         }
     }
@@ -36,7 +36,7 @@ class TemporaryPasswordGeneratorTest {
     @DisplayName("대문자 소문자 숫자 특수문자를 각각 하나 이상 포함한다")
     void containsUpperLowerDigitAndSpecialChar() {
         // when & then: 만들 때마다 네 종류가 모두 들어 있다
-        for (int i = 0; i < 반복_횟수; i++) {
+        for (int i = 0; i < ITERATIONS; i++) {
             String password = generator.generate();
             assertThat(password).as(password)
                     .containsPattern("[A-Z]")
@@ -51,7 +51,7 @@ class TemporaryPasswordGeneratorTest {
     @DisplayName("헷갈리기 쉬운 문자는 쓰지 않는다")
     void avoidsAmbiguousChars() {
         // when & then: 만든 값 어디에도 0, O, 1, l, I 가 없다
-        for (int i = 0; i < 반복_횟수; i++) {
+        for (int i = 0; i < ITERATIONS; i++) {
             assertThat(generator.generate()).doesNotContainPattern("[0O1lI]");
         }
     }
@@ -63,10 +63,10 @@ class TemporaryPasswordGeneratorTest {
         // given: 만든 값을 모아 둘 집합
         Set<String> seen = new HashSet<>();
         // when: 여러 번 만든다
-        for (int i = 0; i < 반복_횟수; i++) {
+        for (int i = 0; i < ITERATIONS; i++) {
             seen.add(generator.generate());
         }
         // then: 겹친 값이 하나도 없다
-        assertThat(seen).hasSize(반복_횟수);
+        assertThat(seen).hasSize(ITERATIONS);
     }
 }

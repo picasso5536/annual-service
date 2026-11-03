@@ -70,12 +70,12 @@ class EmployeeExcelServiceTest {
     @BeforeEach
     void setUp() {
         excelService = new EmployeeExcelService(employeeService, departmentRepository, positionRepository);
-        Department 개발팀 = new Department("개발팀", null, 0);
-        ReflectionTestUtils.setField(개발팀, "id", 2L);
-        lenient().when(departmentRepository.findByName("개발팀")).thenReturn(List.of(개발팀));
-        Position 대리 = new Position("대리", 0);
-        ReflectionTestUtils.setField(대리, "id", 5L);
-        lenient().when(positionRepository.findByName("대리")).thenReturn(Optional.of(대리));
+        Department devTeam = new Department("개발팀", null, 0);
+        ReflectionTestUtils.setField(devTeam, "id", 2L);
+        lenient().when(departmentRepository.findByName("개발팀")).thenReturn(List.of(devTeam));
+        Position assistantManager = new Position("대리", 0);
+        ReflectionTestUtils.setField(assistantManager, "id", 5L);
+        lenient().when(positionRepository.findByName("대리")).thenReturn(Optional.of(assistantManager));
     }
 
     // 직급은 시스템 설정 › 직급 목록에 있는 이름만 받는다(2026-10-27 사용자 결정: 모르는 이름을 목록에 자동으로 넣지 않는다).
@@ -162,9 +162,9 @@ class EmployeeExcelServiceTest {
     @DisplayName("내보내기는 동시 소속과 겸직 권한을 쉼표로 쓴다")
     void exportWritesMembershipsAndRolesCommaSeparated() throws IOException {
         // given: 1팀·2팀을 맡은 인사관리자 겸 팀장
-        Department 일팀 = department(7L, "1팀", null);
-        Department 이팀 = department(8L, "2팀", null);
-        when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(일팀, 이팀));
+        Department team1 = department(7L, "1팀", null);
+        Department team2 = department(8L, "2팀", null);
+        when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(team1, team2));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
                 new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀, 2팀", List.of(7L, 8L), null, "팀장", null,
                         LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.HR_ADMIN,
@@ -315,13 +315,13 @@ class EmployeeExcelServiceTest {
     @DisplayName("이름이 같은 부서가 여럿이면 아무 데나 넣지 않고 경로로 적어 달라고 한다")
     void asksForPathWhenSeveralDepartmentsShareName() throws IOException {
         // given: 연구소·사업부 아래 같은 이름 "개발팀" 둘, 이름만 적은 행과 "›"·">" 경로로 적은 행
-        Department 연구소 = department(1L, "연구소", null);
-        Department 사업부 = department(5L, "사업부", null);
-        Department 연구소_개발팀 = department(2L, "개발팀", 연구소);
-        Department 사업부_개발팀 = department(6L, "개발팀", 사업부);
-        when(departmentRepository.findByName("개발팀")).thenReturn(List.of(연구소_개발팀, 사업부_개발팀));
+        Department lab = department(1L, "연구소", null);
+        Department division = department(5L, "사업부", null);
+        Department labDevTeam = department(2L, "개발팀", lab);
+        Department divisionDevTeam = department(6L, "개발팀", division);
+        when(departmentRepository.findByName("개발팀")).thenReturn(List.of(labDevTeam, divisionDevTeam));
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc())
-                .thenReturn(List.of(연구소, 사업부, 연구소_개발팀, 사업부_개발팀));
+                .thenReturn(List.of(lab, division, labDevTeam, divisionDevTeam));
         byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"a@company.com", "가", "개발팀", "", "", "2024-01-02", ""},
                 new String[] {"b@company.com", "나", "사업부 › 개발팀", "", "", "2024-01-02", ""},
@@ -343,9 +343,9 @@ class EmployeeExcelServiceTest {
     @DisplayName("내보내기의 부서는 경로로 쓴다")
     void exportWritesDepartmentAsPath() throws IOException {
         // given: 연구소 › 개발팀 소속 직원
-        Department 연구소 = department(1L, "연구소", null);
-        Department 개발팀 = department(2L, "개발팀", 연구소);
-        when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(연구소, 개발팀));
+        Department lab = department(1L, "연구소", null);
+        Department devTeam = department(2L, "개발팀", lab);
+        when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(lab, devTeam));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
                 new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", null,
                         LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));

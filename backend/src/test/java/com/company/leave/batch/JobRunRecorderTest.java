@@ -331,23 +331,23 @@ class JobRunRecorderTest {
     @DisplayName("서버가 뜨면 그 전에 시작해 끝나지 않은 기록을 정리한다")
     void startupCleansUpUnfinishedEarlierRuns() throws InterruptedException {
         // given: 기록기를 만든 때(서버가 뜬 때)를 앞뒤 시각으로 잡고, 기동 완료 이벤트는 조금 뒤에 온다
-        Instant 생성_전 = Instant.now();
-        JobRunRecorder 새_서버 = new JobRunRecorder(jdbc);
-        Instant 생성_후 = Instant.now();
+        Instant beforeCreate = Instant.now();
+        JobRunRecorder newServer = new JobRunRecorder(jdbc);
+        Instant afterCreate = Instant.now();
         Thread.sleep(20);
 
         // when: 서버 기동 완료
-        새_서버.onStartup();
+        newServer.onStartup();
 
         // then: 끝나지 않았고(finished_at is null) 서버가 뜬 때보다 먼저 시작한(started_at < ?) 기록만 "중단됨"(실패)으로 바꾼다
-        ArgumentCaptor<Object> 인자 = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Object> argCaptor = ArgumentCaptor.forClass(Object.class);
         verify(jdbc).update(org.mockito.ArgumentMatchers.argThat((String sql) ->
                         sql.contains("finished_at is null") && sql.contains("started_at < ?")),
-                인자.capture(), 인자.capture(), 인자.capture());
-        assertThat(인자.getAllValues().get(1)).isEqualTo(JobRunRecorder.INTERRUPTED);
+                argCaptor.capture(), argCaptor.capture(), argCaptor.capture());
+        assertThat(argCaptor.getAllValues().get(1)).isEqualTo(JobRunRecorder.INTERRUPTED);
         // then: 기준 시각은 기록기를 만든 때(기동 완료 이벤트를 받은 때가 아님)
-        Instant 기준 = ((Timestamp) 인자.getAllValues().get(2)).toInstant();
-        assertThat(기준).isBetween(생성_전, 생성_후);
+        Instant baseline = ((Timestamp) argCaptor.getAllValues().get(2)).toInstant();
+        assertThat(baseline).isBetween(beforeCreate, afterCreate);
     }
 
     // 정리는 기동·복원 뒤에 덧붙는 일이라 DB 오류가 나도 기동이나 복원을 실패시키면 안 된다.

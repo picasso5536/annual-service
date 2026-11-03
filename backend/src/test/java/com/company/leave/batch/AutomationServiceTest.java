@@ -251,11 +251,11 @@ class AutomationServiceTest {
         assertThat(AutomationService.monthsLabel(List.of(1))).isEqualTo("기한 1개월 전");
 
         // given: 정책에 시기가 작은 값부터("2,6") 저장돼 있어도
-        LeavePolicy 정책 = LeavePolicy.createDefault();
-        org.springframework.test.util.ReflectionTestUtils.setField(정책, "promotionMonths", "2,6");
+        LeavePolicy leavePolicy = LeavePolicy.createDefault();
+        org.springframework.test.util.ReflectionTestUtils.setField(leavePolicy, "promotionMonths", "2,6");
         // when & then: 정책이 큰 값부터 돌려주므로 설명은 "기한 6개월 전·2개월 전"
-        assertThat(정책.getPromotionMonths()).containsExactly(6, 2);
-        assertThat(AutomationService.monthsLabel(정책.getPromotionMonths())).isEqualTo("기한 6개월 전·2개월 전");
+        assertThat(leavePolicy.getPromotionMonths()).containsExactly(6, 2);
+        assertThat(AutomationService.monthsLabel(leavePolicy.getPromotionMonths())).isEqualTo("기한 6개월 전·2개월 전");
     }
 
     // 실행 기록 표는 암호화하지 않아 이름 대신 번호만 남긴다. 관리자는 누가 실패했는지 알아야 하므로 탭에서는 이름으로 보여야 한다.

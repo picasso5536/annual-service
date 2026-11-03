@@ -60,22 +60,22 @@ class CalendarServiceVisibilityTest {
     private CalendarService service;
 
     // 전사·내 부서·다른 부서·내 개인·동료 개인·상위 부서·하위 부서 일정(응답 ID 는 "E" + 번호)
-    private final CalendarEvent 전사 = event(1L, CalendarEventScope.COMPANY, null, null, ME);
-    private final CalendarEvent 내부서 = event(2L, CalendarEventScope.DEPARTMENT, MY_DEPT, null, COLLEAGUE);
-    private final CalendarEvent 다른부서 = event(3L, CalendarEventScope.DEPARTMENT, OTHER_DEPT, null, COLLEAGUE);
-    private final CalendarEvent 내개인 = event(4L, CalendarEventScope.PERSONAL, null, ME, ME);
-    private final CalendarEvent 동료개인 = event(5L, CalendarEventScope.PERSONAL, null, COLLEAGUE, COLLEAGUE);
-    private final CalendarEvent 상위부서 = event(6L, CalendarEventScope.DEPARTMENT, PARENT_DEPT, null, COLLEAGUE);
-    private final CalendarEvent 하위부서 = event(7L, CalendarEventScope.DEPARTMENT, CHILD_DEPT, null, COLLEAGUE);
+    private final CalendarEvent companyEvent = event(1L, CalendarEventScope.COMPANY, null, null, ME);
+    private final CalendarEvent myDeptEvent = event(2L, CalendarEventScope.DEPARTMENT, MY_DEPT, null, COLLEAGUE);
+    private final CalendarEvent otherDeptEvent = event(3L, CalendarEventScope.DEPARTMENT, OTHER_DEPT, null, COLLEAGUE);
+    private final CalendarEvent myPersonalEvent = event(4L, CalendarEventScope.PERSONAL, null, ME, ME);
+    private final CalendarEvent colleaguePersonalEvent = event(5L, CalendarEventScope.PERSONAL, null, COLLEAGUE, COLLEAGUE);
+    private final CalendarEvent parentDeptEvent = event(6L, CalendarEventScope.DEPARTMENT, PARENT_DEPT, null, COLLEAGUE);
+    private final CalendarEvent childDeptEvent = event(7L, CalendarEventScope.DEPARTMENT, CHILD_DEPT, null, COLLEAGUE);
 
     // 직원 저장소 없는 서비스와, 내 부서(3)의 상위가 회사(1)인 부서 구조를 준비한다
     @BeforeEach
     void setUp() {
         service = new CalendarService(events, holidays, departments, leaveRequests, announcements);
         // 회사(1) 아래 내 부서(3)·다른 부서(5), 내 부서 아래 하위 부서(7)
-        Department 회사 = dept(PARENT_DEPT, null);
-        Department 내 = dept(MY_DEPT, 회사);
-        lenient().when(departments.findById(MY_DEPT)).thenReturn(java.util.Optional.of(내));
+        Department company = dept(PARENT_DEPT, null);
+        Department myDept = dept(MY_DEPT, company);
+        lenient().when(departments.findById(MY_DEPT)).thenReturn(java.util.Optional.of(myDept));
     }
 
     /** 기간 조회(캘린더 화면): 어떤 일정이 보이고, 어떤 일정에 수정 가능 표시가 붙는지. */
@@ -86,7 +86,7 @@ class CalendarServiceVisibilityTest {
         // 그날 전사·내 부서·다른 부서·내 개인·동료 개인 일정이 있고 공휴일은 없다
         @BeforeEach
         void setUpEvents() {
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(전사, 내부서, 다른부서, 내개인, 동료개인));
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(companyEvent, myDeptEvent, otherDeptEvent, myPersonalEvent, colleaguePersonalEvent));
             when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of());
         }
 
@@ -106,7 +106,7 @@ class CalendarServiceVisibilityTest {
         @DisplayName("상위 부서 일정은 보이고 형제 부서와 하위 부서 일정은 보이지 않는다")
         void seesParentDepartmentEventsButNotSiblingOrChild() {
             // given: 내 부서·형제 부서·상위 부서·하위 부서 일정
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(내부서, 다른부서, 상위부서, 하위부서));
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(myDeptEvent, otherDeptEvent, parentDeptEvent, childDeptEvent));
 
             // when: 내 부서 일반 직원이 조회한다
             List<CalendarDtos.EventResponse> visible = service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.EMPLOYEE));
@@ -120,7 +120,7 @@ class CalendarServiceVisibilityTest {
         @DisplayName("팀장은 맡은 부서의 하위 부서 일정도 본다")
         void leadSeesSubDepartmentEventsOfLedDepartment() {
             // given: 위와 같은 일정, 나는 내 부서(3)를 맡은 팀장이고 하위에 부서 7이 있다
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(내부서, 다른부서, 상위부서, 하위부서));
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(myDeptEvent, otherDeptEvent, parentDeptEvent, childDeptEvent));
             when(departments.findByLeadId(ME)).thenReturn(List.of(dept(MY_DEPT, dept(PARENT_DEPT, null))));
             when(departments.findSubtreeIds(MY_DEPT)).thenReturn(List.of(MY_DEPT, CHILD_DEPT));
 
@@ -170,11 +170,11 @@ class CalendarServiceVisibilityTest {
         @DisplayName("볼 수 없는 동료의 병가 일정은 이름 휴가 제목과 중립 색으로 바꿔 보낸다")
         void hiddenSickLeaveEventShownAsNameLeaveWithNeutralColor() {
             // given: 전사 일정과 동료의 병가 일정(빨간색), 휴가 서비스는 이 병가를 "동료 - 휴가"로 숨기라고 알려 준다
-            CalendarEvent 병가 = CalendarEvent.builder().title("동료 - 병가").startDate(DAY).endDate(DAY).allDay(true)
+            CalendarEvent sickEvent = CalendarEvent.builder().title("동료 - 병가").startDate(DAY).endDate(DAY).allDay(true)
                     .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.LEAVE_REQUEST).colorHex("#ef4444")
                     .employeeId(COLLEAGUE).leaveRequestId(900L).build();
-            ReflectionTestUtils.setField(병가, "id", 8L);
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(전사, 병가));
+            ReflectionTestUtils.setField(sickEvent, "id", 8L);
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(companyEvent, sickEvent));
             when(leaveRequests.hiddenLeaveTitles(ME, List.of(900L))).thenReturn(java.util.Map.of(900L, "동료 - 휴가"));
 
             // when: 일반 직원이 조회한다
@@ -183,7 +183,7 @@ class CalendarServiceVisibilityTest {
             // then: 병가는 "동료 - 휴가"와 숨김 색으로, 전사 일정은 그대로
             assertThat(visible).extracting(CalendarDtos.EventResponse::id, CalendarDtos.EventResponse::title,
                             CalendarDtos.EventResponse::colorHex)
-                    .containsExactly(tuple("E1", "일정1", 전사.getColorHex()), // 다른 일정은 그대로
+                    .containsExactly(tuple("E1", "일정1", companyEvent.getColorHex()), // 다른 일정은 그대로
                             tuple("E8", "동료 - 휴가", com.company.leave.leave.dto.LeaveRequestDtos.HIDDEN_TYPE_COLOR));
         }
     }
@@ -193,11 +193,11 @@ class CalendarServiceVisibilityTest {
     @DisplayName("휴가 일정에는 휴가를 낸 직원과 부서가 들어가고 공휴일에는 없다")
     void leaveEventsCarryEmployeeAndDepartmentButHolidaysDoNot() {
         // given: 내 연차 일정(부서 3)과 같은 날 임시공휴일
-        CalendarEvent 휴가 = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
+        CalendarEvent leaveEvent = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
                 .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.LEAVE_REQUEST)
                 .employeeId(ME).departmentId(MY_DEPT).build();
-        ReflectionTestUtils.setField(휴가, "id", 9L);
-        when(events.findBetween(DAY, DAY)).thenReturn(List.of(휴가));
+        ReflectionTestUtils.setField(leaveEvent, "id", 9L);
+        when(events.findBetween(DAY, DAY)).thenReturn(List.of(leaveEvent));
         when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of(holiday(1L, DAY, "임시공휴일")));
 
         // when: 조회한다
@@ -214,10 +214,10 @@ class CalendarServiceVisibilityTest {
     @DisplayName("휴가에서 만든 일정은 관리자에게도 수정 불가로 표시된다")
     void leaveEventsAreReadOnlyEvenForAdmin() {
         // given: 인사관리자(10)가 만든 것으로 기록된 휴가 일정
-        CalendarEvent 휴가 = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
+        CalendarEvent leaveEvent = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
                 .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.LEAVE_REQUEST).createdBy(10L).build();
-        ReflectionTestUtils.setField(휴가, "id", 9L);
-        when(events.findBetween(DAY, DAY)).thenReturn(List.of(휴가));
+        ReflectionTestUtils.setField(leaveEvent, "id", 9L);
+        when(events.findBetween(DAY, DAY)).thenReturn(List.of(leaveEvent));
         when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of());
 
         // when: 그 인사관리자가 조회한다
@@ -232,9 +232,9 @@ class CalendarServiceVisibilityTest {
     @DisplayName("공휴일을 수정 불가 일정으로 함께 내려준다")
     void includesHolidaysAsReadOnlyEvents() {
         // given: 등록 일정은 없고 한글날 공휴일 하나
-        Holiday 한글날 = holiday(7L, DAY, "한글날");
+        Holiday hangulDay = holiday(7L, DAY, "한글날");
         when(events.findBetween(DAY, DAY)).thenReturn(List.of());
-        when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of(한글날));
+        when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of(hangulDay));
 
         // when: 조회한다
         List<CalendarDtos.EventResponse> visible = service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.EMPLOYEE));
@@ -259,10 +259,10 @@ class CalendarServiceVisibilityTest {
         @DisplayName("휴가에서 만든 일정은 빼고 볼 수 있는 등록 일정만 담는다")
         void excludesLeaveEventsAndIncludesOnlyVisibleRegisteredEvents() {
             // given: 전사 일정, 다른 부서 일정, 휴가 일정이 있다
-            CalendarEvent 휴가 = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
+            CalendarEvent leaveEvent = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
                     .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.LEAVE_REQUEST).build();
-            ReflectionTestUtils.setField(휴가, "id", 9L);
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(전사, 다른부서, 휴가));
+            ReflectionTestUtils.setField(leaveEvent, "id", 9L);
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(companyEvent, otherDeptEvent, leaveEvent));
             when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of());
 
             // when: 내 부서 직원이 날짜 상세를 연다
@@ -321,10 +321,10 @@ class CalendarServiceVisibilityTest {
         @BeforeEach
         void setUpEmployees() {
             service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees);
-            Employee 등록한_동료 = Employee.builder().email("c@company.com").name("김동료").build();
-            ReflectionTestUtils.setField(등록한_동료, "id", COLLEAGUE);
+            Employee registrant = Employee.builder().email("c@company.com").name("김동료").build();
+            ReflectionTestUtils.setField(registrant, "id", COLLEAGUE);
             lenient().when(employees.findAllById(org.mockito.ArgumentMatchers.anyIterable()))
-                    .thenReturn(List.of(등록한_동료));
+                    .thenReturn(List.of(registrant));
             lenient().when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of());
         }
 
@@ -333,10 +333,10 @@ class CalendarServiceVisibilityTest {
         @DisplayName("등록 일정에는 등록한 사람 이름이 들어가고 휴가 일정과 공휴일에는 없다")
         void registeredEventsCarryCreatorNameButLeaveAndHolidaysDoNot() {
             // given: 동료가 만든 내 부서 일정, 동료가 createdBy 인 휴가 일정, 추석 공휴일
-            CalendarEvent 휴가 = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
+            CalendarEvent leaveEvent = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
                     .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.LEAVE_REQUEST).createdBy(COLLEAGUE).build();
-            ReflectionTestUtils.setField(휴가, "id", 9L);
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(내부서, 휴가));
+            ReflectionTestUtils.setField(leaveEvent, "id", 9L);
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(myDeptEvent, leaveEvent));
             when(holidays.findByDateBetweenOrderByDateAsc(DAY, DAY)).thenReturn(List.of(holiday(1L, DAY, "추석")));
 
             // when: 기간 조회
@@ -352,7 +352,7 @@ class CalendarServiceVisibilityTest {
         @DisplayName("날짜 상세의 등록 일정에도 등록한 사람 이름이 들어간다")
         void dayDetailRegisteredEventsCarryCreatorName() {
             // given: 동료가 만든 내 부서 일정
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(내부서));
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(myDeptEvent));
 
             // when: 날짜 상세를 연다
             CalendarDtos.DayDetail detail = service.getDay(DAY, employee(ME, MY_DEPT, Role.EMPLOYEE));
@@ -366,7 +366,7 @@ class CalendarServiceVisibilityTest {
         @DisplayName("등록한 사람을 찾지 못하면 이름은 비워 둔다")
         void leavesCreatorNameBlankWhenNotFound() {
             // given: 등록자가 직원 목록에 없는 전사 일정
-            when(events.findBetween(DAY, DAY)).thenReturn(List.of(전사)); // 등록자 ME 는 직원 목록에 없다
+            when(events.findBetween(DAY, DAY)).thenReturn(List.of(companyEvent)); // 등록자 ME 는 직원 목록에 없다
 
             // when & then: 이름은 null
             assertThat(service.getEvents(DAY, DAY, employee(ME, MY_DEPT, Role.EMPLOYEE)))

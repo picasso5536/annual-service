@@ -59,7 +59,7 @@ class HolidayImpactServiceTest {
 
     // 새로 추가되는 공휴일: 2027-05-03(월). 테스트 휴가는 대부분 이 주 월~수(3일)
     private static final LocalDate MON = LocalDate.of(2027, 5, 3);
-    private static final Map<LocalDate, String> 새_공휴일 = Map.of(MON, "대체공휴일(노동절)");
+    private static final Map<LocalDate, String> newHolidays = Map.of(MON, "대체공휴일(노동절)");
 
     @Mock
     private LeaveRequestRepository requestRepository;
@@ -83,9 +83,9 @@ class HolidayImpactServiceTest {
     private HolidayImpactService service;
 
     // 연차·오전 반차·병가 종류(병가는 연차에서 빼지 않는다)
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
-    private final LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
-    private final LeaveType 병가 = new LeaveType("SICK", "병가", new BigDecimal("0.0"), false, false, false, "#000", 5);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType morningHalf = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
+    private final LeaveType sick = new LeaveType("SICK", "병가", new BigDecimal("0.0"), false, false, false, "#000", 5);
 
     // 공통 준비: 일수 계산은 실제 계산기, 공휴일 표에는 새 공휴일(월)이 이미 저장돼 있고, 신청 조회는 대기·승인·취소 요청만 돌려준다
     @BeforeEach
@@ -108,11 +108,11 @@ class HolidayImpactServiceTest {
     @DisplayName("승인된 3일 휴가 중 하루가 공휴일이 되면 2일로 줄고 1일을 돌려주고 알린다")
     void shrinksApproved3DayLeaveTo2AndRefundsOneDayWithNotice() {
         // given: 월~수 3일 승인된 연차(3일 차감)
-        LeaveRequest request = approvedLeave(연차, MON, MON.plusDays(2), "3", "3");
+        LeaveRequest request = approvedLeave(annual, MON, MON.plusDays(2), "3", "3");
         balance.addUsed(new BigDecimal("3"));
 
         // when: 월요일이 공휴일로 추가됨
-        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
+        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(newHolidays);
 
         // then: 일수·차감 2일, 승인 상태 그대로, 사용 2일(1일 환원), 내 휴가 화면으로 가는 알림 한 번
         assertThat(request.getDays()).isEqualByComparingTo("2");
@@ -130,11 +130,11 @@ class HolidayImpactServiceTest {
     @DisplayName("승인된 1일 휴가가 공휴일이 되면 자동 취소하고 전액 돌려주고 캘린더 일정을 지운다")
     void autoCancelsApprovedOneDayLeaveWithFullRefundAndEventDeletion() {
         // given: 월요일 하루 승인된 연차
-        LeaveRequest request = approvedLeave(연차, MON, MON, "1", "1");
+        LeaveRequest request = approvedLeave(annual, MON, MON, "1", "1");
         balance.addUsed(new BigDecimal("1"));
 
         // when: 월요일이 공휴일로 추가됨
-        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
+        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(newHolidays);
 
         // then: "공휴일 지정으로 자동 취소", 사용 0일(1일 환원), 캘린더 일정 삭제
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
@@ -149,11 +149,11 @@ class HolidayImpactServiceTest {
     @DisplayName("반차 날짜가 공휴일이 되면 자동 취소하고 반차만큼 돌려준다")
     void autoCancelsHalfDayOnNewHolidayAndRefundsHalf() {
         // given: 월요일 오전 반차 승인(0.5일 차감)
-        LeaveRequest request = approvedLeave(오전반차, MON, MON, "0.5", "0.5");
+        LeaveRequest request = approvedLeave(morningHalf, MON, MON, "0.5", "0.5");
         balance.addUsed(new BigDecimal("0.5"));
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 자동 취소, 사용 0일
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
@@ -165,11 +165,11 @@ class HolidayImpactServiceTest {
     @DisplayName("대기 중인 휴가는 신청 값만 바꾸고 잔액은 건드리지 않는다")
     void pendingLeaveUpdatesRequestOnlyNotBalance() {
         // given: 월~수 3일 결재 대기, 잔액에는 다른 승인 건으로 쓴 5일
-        LeaveRequest request = leaveRequest(연차, MON, MON.plusDays(2), "3", "3");
+        LeaveRequest request = leaveRequest(annual, MON, MON.plusDays(2), "3", "3");
         balance.addUsed(new BigDecimal("5")); // 다른 승인 건으로 쓴 잔액
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 대기 그대로, 일수·차감 2일로 고침, 사용 5일 그대로, 잔액 조회조차 하지 않음
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
@@ -184,11 +184,11 @@ class HolidayImpactServiceTest {
     @DisplayName("연차를 차감하지 않는 유형은 일수만 바꾸고 잔액은 그대로다")
     void nonDeductTypeUpdatesDaysOnlyNotBalance() {
         // given: 월~수 3일 승인된 병가(차감 0), 다른 건으로 쓴 연차 4일
-        LeaveRequest request = approvedLeave(병가, MON, MON.plusDays(2), "3", "0");
+        LeaveRequest request = approvedLeave(sick, MON, MON.plusDays(2), "3", "0");
         balance.addUsed(new BigDecimal("4"));
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 일수 2일, 차감 0, 연차 사용 4일 그대로
         assertThat(request.getDays()).isEqualByComparingTo("2");
@@ -201,12 +201,12 @@ class HolidayImpactServiceTest {
     @DisplayName("같은 동기화를 다시 실행해도 두 번 돌려주지 않는다")
     void rerunningSameSyncDoesNotRefundTwice() {
         // given: 월~수 3일 승인된 연차
-        LeaveRequest request = approvedLeave(연차, MON, MON.plusDays(2), "3", "3");
+        LeaveRequest request = approvedLeave(annual, MON, MON.plusDays(2), "3", "3");
         balance.addUsed(new BigDecimal("3"));
 
         // when: 같은 새 공휴일로 두 번 실행
-        service.applyNewHolidays(새_공휴일);
-        HolidayImpactService.ImpactSummary second = service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
+        HolidayImpactService.ImpactSummary second = service.applyNewHolidays(newHolidays);
 
         // then: 두 번째 실행은 조정 0건·환원 0일, 일수 2일·사용 2일 그대로, 알림도 한 번뿐
         assertThat(second.adjustedRequests()).isZero();
@@ -221,12 +221,12 @@ class HolidayImpactServiceTest {
     @DisplayName("자동 취소된 휴가는 다시 실행해도 또 돌려주지 않는다")
     void autoCancelledLeaveIsNotRefundedAgainOnRerun() {
         // given: 월요일 하루 승인된 연차
-        approvedLeave(연차, MON, MON, "1", "1");
+        approvedLeave(annual, MON, MON, "1", "1");
         balance.addUsed(new BigDecimal("1"));
 
         // when: 같은 새 공휴일로 두 번 실행(첫 번째에 자동 취소)
-        service.applyNewHolidays(새_공휴일);
-        HolidayImpactService.ImpactSummary second = service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
+        HolidayImpactService.ImpactSummary second = service.applyNewHolidays(newHolidays);
 
         // then: 두 번째는 조정 0건, 사용 0일 그대로(음수가 되지 않음)
         assertThat(second.adjustedRequests()).isZero();
@@ -238,11 +238,11 @@ class HolidayImpactServiceTest {
     @DisplayName("새 공휴일이 기간에 없는 휴가는 건드리지 않는다")
     void ignoresLeaveWithoutNewHolidayInPeriod() {
         // given: 화~수 2일 승인된 연차
-        LeaveRequest request = approvedLeave(연차, MON.plusDays(1), MON.plusDays(2), "2", "2");
+        LeaveRequest request = approvedLeave(annual, MON.plusDays(1), MON.plusDays(2), "2", "2");
         balance.addUsed(new BigDecimal("2"));
 
         // when: 월요일이 공휴일로 추가됨
-        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
+        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(newHolidays);
 
         // then: 조정 0건, 2일·사용 2일 그대로
         assertThat(summary.adjustedRequests()).isZero();
@@ -255,11 +255,11 @@ class HolidayImpactServiceTest {
     @DisplayName("조정된 건마다 시스템 이름으로 감사 로그를 남긴다")
     void auditsEachAdjustmentAsSystem() {
         // given: 월~수 3일 승인된 연차
-        approvedLeave(연차, MON, MON.plusDays(2), "3", "3");
+        approvedLeave(annual, MON, MON.plusDays(2), "3", "3");
         balance.addUsed(new BigDecimal("3"));
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 행위자 없음, 이름 SYSTEM, HOLIDAY_ADJUST 감사 기록 한 건
         verify(auditService).record(eq(null), eq("SYSTEM"), eq("HOLIDAY_ADJUST"), eq("leave_request"),
@@ -271,12 +271,12 @@ class HolidayImpactServiceTest {
     @DisplayName("병가가 공휴일로 자동 취소되면 승인 때 소멸시킨 연차도 되돌린다")
     void autoCancelledSickLeaveRestoresForfeitedAnnualLeave() {
         // given: 월요일 하루 승인된 병가, 승인 때 연차 0.5일을 소멸시킨 기록
-        LeaveRequest request = approvedLeave(병가, MON, MON, "1", "0");
+        LeaveRequest request = approvedLeave(sick, MON, MON, "1", "0");
         balance.forfeit(new BigDecimal("0.5"));
         request.recordForfeit(new BigDecimal("0.5"));
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 자동 취소, 잔액의 소멸 0일로 되돌림, 휴가의 소멸 기록도 0
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
@@ -291,9 +291,9 @@ class HolidayImpactServiceTest {
     @DisplayName("시간차는 다시 계산해도 시간 수를 유지한다")
     void hourlyLeaveKeepsHoursOnRecalculation() {
         // given: 화요일 3시간 승인된 시간차(0.375일 차감)
-        LeaveType 시간차 = new LeaveType("HOURLY", "시간차", new BigDecimal("0.125"), true,
+        LeaveType hourly = new LeaveType("HOURLY", "시간차", new BigDecimal("0.125"), true,
                 com.company.leave.leave.domain.DayPortion.HOURLY, true, false, "#000", 3);
-        LeaveRequest request = approvedLeave(시간차, MON.plusDays(1), MON.plusDays(1), "0.375", "0.375");
+        LeaveRequest request = approvedLeave(hourly, MON.plusDays(1), MON.plusDays(1), "0.375", "0.375");
         balance.addUsed(new BigDecimal("0.375"));
 
         // when: 화요일이 새 공휴일로 들어왔지만 공휴일 표에는 없어 근무일로 남은 채 다시 계산 — 3시간(0.375일) 그대로여야 한다
@@ -313,8 +313,8 @@ class HolidayImpactServiceTest {
     @DisplayName("종일 종류를 반차로 신청한 휴가는 다시 계산해도 반일을 유지한다")
     void fullDayTypeAppliedAsHalfKeepsHalfOnRecalculation() {
         // given: 화요일 오전 반차로 신청해 승인된 경조사 휴가(0.5일, 연차 차감 없음)
-        LeaveType 경조사 = new LeaveType("CONDOLENCE", "경조사 휴가", new BigDecimal("0.0"), true, false, false, "#000", 4);
-        LeaveRequest request = approvedLeave(경조사, MON.plusDays(1), MON.plusDays(1), "0.5", "0");
+        LeaveType condolence = new LeaveType("CONDOLENCE", "경조사 휴가", new BigDecimal("0.0"), true, false, false, "#000", 4);
+        LeaveRequest request = approvedLeave(condolence, MON.plusDays(1), MON.plusDays(1), "0.5", "0");
         request.markHalfDay(com.company.leave.leave.domain.HalfDayPart.AM);
 
         // when: 화요일이 새 공휴일로 들어왔지만 공휴일 표에는 없어 근무일로 남은 채 다시 계산 — 0.5일 그대로, 1일로 바뀌지 않아야 한다
@@ -330,12 +330,12 @@ class HolidayImpactServiceTest {
     @DisplayName("취소 요청 중인 휴가도 승인 건처럼 잔액을 돌려준다")
     void cancelRequestedLeaveIsRefundedLikeApproved() {
         // given: 월~수 3일 승인 뒤 취소 요청 중
-        LeaveRequest request = approvedLeave(연차, MON, MON.plusDays(2), "3", "3");
+        LeaveRequest request = approvedLeave(annual, MON, MON.plusDays(2), "3", "3");
         request.requestCancel("개인 사정");
         balance.addUsed(new BigDecimal("3"));
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 취소 요청 상태 그대로, 차감 2일, 사용 2일(1일 환원)
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
@@ -351,7 +351,7 @@ class HolidayImpactServiceTest {
         LocalDate wed = MON.plusDays(2);
         lenient().when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any()))
                 .thenReturn(List.of(new Holiday(MON, "대체공휴일(노동절)"), new Holiday(wed, "어린이날")));
-        LeaveRequest request = approvedLeave(연차, MON, MON.plusDays(4), "5", "5");
+        LeaveRequest request = approvedLeave(annual, MON, MON.plusDays(4), "5", "5");
         balance.addUsed(new BigDecimal("5"));
 
         // when: 월·수 두 날이 새 공휴일로 들어옴
@@ -399,12 +399,12 @@ class HolidayImpactServiceTest {
     @DisplayName("트랜잭션 안에서는 감사 로그를 커밋 뒤에만 남긴다")
     void auditsOnlyAfterCommitInsideTransaction() {
         // given: 월~수 3일 승인된 연차, 공휴일 동기화 트랜잭션이 열려 있음
-        approvedLeave(연차, MON, MON.plusDays(2), "3", "3");
+        approvedLeave(annual, MON, MON.plusDays(2), "3", "3");
         balance.addUsed(new BigDecimal("3"));
         TransactionSynchronizationManager.initSynchronization();
         try {
             // when: 트랜잭션 안에서 공휴일 반영 — 아직 감사 기록 없음
-            service.applyNewHolidays(새_공휴일);
+            service.applyNewHolidays(newHolidays);
             verifyNoInteractions(auditService);
 
             // when: 커밋됨
@@ -425,12 +425,12 @@ class HolidayImpactServiceTest {
     @DisplayName("승인 뒤 종류의 하루당 차감이 바뀌어도 재계산은 신청 때 차감으로 해서 취소 환원이 뺀 양을 넘지 않는다")
     void recalculatesWithRequestTimeDeductionSoRefundNeverExceedsCharge() {
         // given: 월~금 5일 승인(5일 차감) → 관리자가 일당 차감 1 → 2로 바꿈 → 그 뒤 월요일이 공휴일이 됨
-        LeaveRequest request = approvedLeave(연차, MON, MON.plusDays(4), "5", "5");
+        LeaveRequest request = approvedLeave(annual, MON, MON.plusDays(4), "5", "5");
         balance.addUsed(new BigDecimal("5"));
-        ReflectionTestUtils.setField(연차, "deductDays", new BigDecimal("2.0"));
+        ReflectionTestUtils.setField(annual, "deductDays", new BigDecimal("2.0"));
 
         // when: 월요일이 공휴일로 추가됨
-        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(새_공휴일);
+        HolidayImpactService.ImpactSummary summary = service.applyNewHolidays(newHolidays);
 
         // then: 4일·차감 4일(신청 때 하루 1일 기준), 1일 환원, 사용 4일
         assertThat(request.getDays()).isEqualByComparingTo("4");
@@ -450,13 +450,13 @@ class HolidayImpactServiceTest {
     @DisplayName("승인 뒤 종류가 연차와 무관으로 바뀌어도 공휴일 재계산은 하루치만 돌려준다")
     void typeChangedToNonDeductAfterApprovalStillRefundsOnlyOneDay() {
         // given: 월~수 3일 승인된 연차(3일 차감), 그 뒤 종류를 연차 차감 안 함으로 바꿈
-        LeaveRequest request = approvedLeave(연차, MON, MON.plusDays(2), "3", "3");
+        LeaveRequest request = approvedLeave(annual, MON, MON.plusDays(2), "3", "3");
         balance.addUsed(new BigDecimal("3"));
-        ReflectionTestUtils.setField(연차, "annualDeductionMode",
+        ReflectionTestUtils.setField(annual, "annualDeductionMode",
                 com.company.leave.leave.domain.AnnualDeductionMode.NONE);
 
         // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(새_공휴일);
+        service.applyNewHolidays(newHolidays);
 
         // then: 차감 2일, 사용 2일(1일만 환원)
         assertThat(request.getDeductedDays()).isEqualByComparingTo("2"); // 지금 설정(차감 안 함)이면 0이 돼 3일 모두 돌려줬다

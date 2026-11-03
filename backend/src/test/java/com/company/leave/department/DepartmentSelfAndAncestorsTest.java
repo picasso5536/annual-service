@@ -20,13 +20,13 @@ class DepartmentSelfAndAncestorsTest {
     @DisplayName("자신부터 최상위까지 차례로 돌려준다")
     void returnsSelfThenAncestorsUpToTop() {
         // given: 본사 › 연구소 › 개발팀
-        Department 본사 = department(1L, "본사", null);
-        Department 연구소 = department(2L, "연구소", 본사);
-        Department 개발팀 = department(3L, "개발팀", 연구소);
+        Department headOffice = department(1L, "본사", null);
+        Department lab = department(2L, "연구소", headOffice);
+        Department devTeam = department(3L, "개발팀", lab);
 
         // when & then: 개발팀 → 개발팀·연구소·본사 순서, 최상위는 자기 하나
-        assertThat(개발팀.selfAndAncestors()).containsExactly(개발팀, 연구소, 본사);
-        assertThat(본사.selfAndAncestors()).containsExactly(본사);
+        assertThat(devTeam.selfAndAncestors()).containsExactly(devTeam, lab, headOffice);
+        assertThat(headOffice.selfAndAncestors()).containsExactly(headOffice);
     }
 
     // SEC-M3: 동시 이동으로 생기던 A ↔ B 고리. getParent() 를 그대로 따라가면 끝나지 않는다.
@@ -62,15 +62,15 @@ class DepartmentSelfAndAncestorsTest {
     @DisplayName("저장 전이라 id가 없는 부서는 객체로 구분한다")
     void distinguishesUnsavedDepartmentsWithoutIdByIdentity() {
         // given: id 없는 본사 › 개발팀
-        Department 본사 = new Department("본사", null, 0);
-        Department 개발팀 = new Department("개발팀", 본사, 0);
+        Department headOffice = new Department("본사", null, 0);
+        Department devTeam = new Department("개발팀", headOffice, 0);
 
         // when & then: 둘 다 돌려준다(같은 null id 라고 본사를 빼지 않음)
-        assertThat(개발팀.selfAndAncestors()).containsExactly(개발팀, 본사);
+        assertThat(devTeam.selfAndAncestors()).containsExactly(devTeam, headOffice);
 
         // when: 본사를 개발팀 아래로 옮겨 고리를 만든다 / then: 두 부서에서 멈춘다
-        본사.moveTo(개발팀);
-        assertThat(개발팀.selfAndAncestors()).containsExactly(개발팀, 본사);
+        headOffice.moveTo(devTeam);
+        assertThat(devTeam.selfAndAncestors()).containsExactly(devTeam, headOffice);
     }
 
     /** 상위 부서를 가진 부서를 id 를 붙여 만든다. */

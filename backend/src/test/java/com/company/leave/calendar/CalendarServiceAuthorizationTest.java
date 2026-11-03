@@ -170,15 +170,15 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("관리자가 아니면 맡지 않은 부서의 일정은 수정할 수 없다")
         void nonAdminCannotUpdateEventOfUnledDepartment() {
             // given: 다른 팀장이 만든 부서 3의 일정, 이 팀장은 맡은 부서가 없다
-            CalendarEvent 남의일정 = adminEvent(1L, OTHER_LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(남의일정));
+            CalendarEvent othersEvent = adminEvent(1L, OTHER_LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(othersEvent));
 
             // when & then: 수정하면 FORBIDDEN
             assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.DEPARTMENT, 3L), user(LEAD, Role.TEAM_LEAD)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
             // then: 제목이 바뀌지 않았다
-            assertThat(남의일정.getTitle()).isEqualTo("기존 일정");
+            assertThat(othersEvent.getTitle()).isEqualTo("기존 일정");
         }
 
         // 삭제도 수정과 같은 기준이어야 한다
@@ -186,8 +186,8 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("관리자가 아니면 맡지 않은 부서의 일정은 삭제할 수 없다")
         void nonAdminCannotDeleteEventOfUnledDepartment() {
             // given: 다른 팀장이 만든 부서 3의 일정, 이 팀장은 맡은 부서가 없다
-            CalendarEvent 남의일정 = adminEvent(1L, OTHER_LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(남의일정));
+            CalendarEvent othersEvent = adminEvent(1L, OTHER_LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(othersEvent));
 
             // when & then: 삭제하면 FORBIDDEN
             assertThatThrownBy(() -> service.delete(1L, user(LEAD, Role.TEAM_LEAD)))
@@ -202,15 +202,15 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("부서를 맡은 팀장은 자기 일정을 삭제할 수 있다")
         void departmentLeadCanDeleteOwnEvent() {
             // given: 팀장이 만든 부서 3의 일정, 팀장은 지금도 부서 3을 맡는다
-            CalendarEvent 내일정 = adminEvent(1L, LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(내일정));
+            CalendarEvent ownEvent = adminEvent(1L, LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(ownEvent));
             leads(LEAD, 3L, List.of(3L));
 
             // when: 삭제한다
             service.delete(1L, user(LEAD, Role.TEAM_LEAD));
 
             // then: 지워졌다
-            verify(events).delete(내일정);
+            verify(events).delete(ownEvent);
         }
 
         /** 예전에는 만든 사람이면 부서를 떠나도 고칠 수 있었다(BUG-L12). 팀장 교체·부서 이동 뒤에는 권한이 없어야 한다. */
@@ -218,8 +218,8 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("만든 팀장이라도 그 부서를 더 맡지 않으면 수정도 삭제도 할 수 없다")
         void creatorLeadNoLongerLeadingDepartmentCannotUpdateOrDelete() {
             // given: 이 팀장이 예전에 만든 부서 3의 일정, 지금은 맡은 부서가 없다
-            CalendarEvent 예전일정 = adminEvent(1L, LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(예전일정));
+            CalendarEvent formerEvent = adminEvent(1L, LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(formerEvent));
             when(departments.findByLeadId(LEAD)).thenReturn(List.of());
 
             // when & then: 수정도 삭제도 FORBIDDEN
@@ -230,7 +230,7 @@ class CalendarServiceAuthorizationTest {
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
             // then: 일정은 그대로 남아 있다
-            assertThat(예전일정.getTitle()).isEqualTo("기존 일정");
+            assertThat(formerEvent.getTitle()).isEqualTo("기존 일정");
             verify(events, never()).delete(any());
         }
 
@@ -239,15 +239,15 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("지금 그 부서를 맡은 팀장은 남이 만든 일정도 고칠 수 있다")
         void currentLeadCanUpdateEventCreatedByOthers() {
             // given: 전임 팀장이 만든 부서 3의 일정, 지금은 이 팀장이 부서 3을 맡는다
-            CalendarEvent 전임자일정 = adminEvent(1L, OTHER_LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(전임자일정));
+            CalendarEvent predecessorEvent = adminEvent(1L, OTHER_LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(predecessorEvent));
             leads(LEAD, 3L, List.of(3L));
 
             // when: 제목을 "워크숍"으로 고친다
             service.update(1L, request(CalendarEventScope.DEPARTMENT, 3L), user(LEAD, Role.TEAM_LEAD));
 
             // then: 바뀌었다
-            assertThat(전임자일정.getTitle()).isEqualTo("워크숍");
+            assertThat(predecessorEvent.getTitle()).isEqualTo("워크숍");
         }
 
         // 상위 부서 팀장은 하위 부서 일정도 보고 고칠 수 있다(등록 기준과 같음, 정책 11장)
@@ -255,15 +255,15 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("상위 부서 팀장은 하위 부서 일정을 지울 수 있다")
         void parentLeadCanDeleteChildDepartmentEvent() {
             // given: 다른 사람이 만든 부서 3의 일정, 이 팀장은 상위 부서 2(하위 3·4)를 맡는다
-            CalendarEvent 하위일정 = adminEvent(1L, OTHER_LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(하위일정));
+            CalendarEvent childDeptEvent = adminEvent(1L, OTHER_LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(childDeptEvent));
             leads(LEAD, 2L, List.of(2L, 3L, 4L));
 
             // when: 삭제한다
             service.delete(1L, user(LEAD, Role.TEAM_LEAD));
 
             // then: 지워졌다
-            verify(events).delete(하위일정);
+            verify(events).delete(childDeptEvent);
         }
 
         // 인사관리자는 맡은 부서와 관계없이 모든 등록 일정을 관리한다
@@ -271,14 +271,14 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("관리자는 남이 만든 일정도 삭제할 수 있다")
         void adminCanDeleteEventCreatedByOthers() {
             // given: 팀장이 만든 부서 3의 일정
-            CalendarEvent 팀장일정 = adminEvent(1L, LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(팀장일정));
+            CalendarEvent leadEvent = adminEvent(1L, LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(leadEvent));
 
             // when: 인사관리자가 삭제한다
             service.delete(1L, user(HR, Role.HR_ADMIN));
 
             // then: 지워졌다
-            verify(events).delete(팀장일정);
+            verify(events).delete(leadEvent);
         }
 
         // 지금 일정을 고칠 권한과 별개로, 옮겨 갈 부서도 맡은 범위인지 다시 검사해야 한다
@@ -286,8 +286,8 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("팀장은 자기 일정이라도 맡지 않은 부서로 옮길 수 없다")
         void leadCannotMoveOwnEventToUnledDepartment() {
             // given: 팀장이 만든 부서 3의 일정, 팀장은 부서 2(하위 3·4)를 맡는다
-            CalendarEvent 내일정 = adminEvent(1L, LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(내일정));
+            CalendarEvent ownEvent = adminEvent(1L, LEAD, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(ownEvent));
             leads(LEAD, 2L, List.of(2L, 3L, 4L));
 
             // when & then: 맡지 않은 부서 5로 옮기면 FORBIDDEN
@@ -295,7 +295,7 @@ class CalendarServiceAuthorizationTest {
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
             // then: 부서는 3 그대로다
-            assertThat(내일정.getDepartmentId()).isEqualTo(3L);
+            assertThat(ownEvent.getDepartmentId()).isEqualTo(3L);
         }
 
         // 개인 일정 등록만 막고 수정을 열어 두면 기존 일정을 개인 일정으로 바꿔 같은 문제가 생긴다(BUG-L11)
@@ -303,15 +303,15 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("등록된 일정을 개인 일정으로 바꿀 수 없다")
         void cannotChangeEventToPersonal() {
             // given: 인사관리자가 만든 부서 3의 일정
-            CalendarEvent 부서일정 = adminEvent(1L, HR, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(부서일정));
+            CalendarEvent deptEvent = adminEvent(1L, HR, 3L);
+            when(events.findById(1L)).thenReturn(Optional.of(deptEvent));
 
             // when & then: 개인 일정으로 수정하면 INVALID_INPUT
             assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.PERSONAL, null), user(HR, Role.HR_ADMIN)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
             // then: 일정은 부서 일정 그대로다
-            assertThat(부서일정.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
+            assertThat(deptEvent.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
         }
 
         // 휴가 일정은 휴가 신청·취소로만 바뀌어야 한다. 직접 고치면 휴가 기록과 캘린더가 어긋난다
@@ -319,16 +319,16 @@ class CalendarServiceAuthorizationTest {
         @DisplayName("휴가에서 만든 일정은 관리자라도 직접 수정할 수 없다")
         void leaveGeneratedEventCannotBeEditedEvenByAdmin() {
             // given: 휴가 신청에서 만들어진 일정
-            CalendarEvent 휴가일정 = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
+            CalendarEvent leaveEvent = CalendarEvent.builder().title("홍길동 - 연차").startDate(DAY).endDate(DAY)
                     .scope(CalendarEventScope.COMPANY).source(CalendarEventSource.LEAVE_REQUEST).build();
-            when(events.findById(1L)).thenReturn(Optional.of(휴가일정));
+            when(events.findById(1L)).thenReturn(Optional.of(leaveEvent));
 
             // when & then: 인사관리자가 수정해도 CONFLICT
             assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.COMPANY, null), user(HR, Role.HR_ADMIN)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
             // then: 제목이 그대로다
-            assertThat(휴가일정.getTitle()).isEqualTo("홍길동 - 연차");
+            assertThat(leaveEvent.getTitle()).isEqualTo("홍길동 - 연차");
         }
 
         // 다른 탭에서 지운 일정을 고치려 하면 500 이 아니라 "없는 일정"으로 안내해야 한다

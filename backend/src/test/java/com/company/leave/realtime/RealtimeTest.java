@@ -47,8 +47,8 @@ import org.springframework.web.context.request.async.WebAsyncUtils;
 @DisplayName("실시간 갱신")
 class RealtimeTest {
 
-    private static final long 사원 = 7L;
-    private static final long 팀장 = 8L;
+    private static final long STAFF_ID = 7L;
+    private static final long LEAD_ID = 8L;
 
     /** 실제 API 대신 쓰는 컨트롤러: 경로만 같다 */
     @RestController
@@ -99,7 +99,7 @@ class RealtimeTest {
     @DisplayName("연결하면 바로 connected를 보내고 다시 연결 간격을 알려준다")
     void connectSendsConnectedAndRetryInterval() throws Exception {
         // when: 사원이 실시간 연결
-        MvcResult stream = connect(사원);
+        MvcResult stream = connect(STAFF_ID);
 
         // then: connected 와 retry:3000, SSE 형식, 연결 수 1
         waitUntil(() -> content(stream).contains("event:connected"));
@@ -114,11 +114,11 @@ class RealtimeTest {
     @DisplayName("휴가를 승인하면 모두에게 신호를 보내되 탭 ID는 바꾼 사람에게만 싣는다")
     void approvalSignalsEveryoneWithTabIdOnlyForActor() throws Exception {
         // given: 사원과 팀장이 연결
-        MvcResult mine = connect(사원);
-        MvcResult lead = connect(팀장);
+        MvcResult mine = connect(STAFF_ID);
+        MvcResult lead = connect(LEAD_ID);
 
         // when: 팀장이 tab-1 에서 승인
-        login(팀장);
+        login(LEAD_ID);
         mvc.perform(post("/api/leave-requests/1/approve").header("X-Client-Id", "tab-1"));
 
         // then: 팀장 연결엔 origin tab-1, 사원 연결엔 빈 origin 이 든 change 신호
@@ -132,7 +132,7 @@ class RealtimeTest {
     @DisplayName("바꾼 사람을 모르는 신호는 누구에게도 탭 ID를 싣지 않는다")
     void signalWithoutActorCarriesNoTabId() throws Exception {
         // given: 사원이 연결
-        MvcResult mine = connect(사원);
+        MvcResult mine = connect(STAFF_ID);
 
         // when: 바꾼 사람 없이 tab-1 을 담아 모두에게 신호
         hub.broadcast("tab-1");
@@ -147,11 +147,11 @@ class RealtimeTest {
     @DisplayName("알림 읽음처럼 나만 보는 데이터는 내 연결에만 보낸다")
     void personalChangesGoOnlyToOwnConnections() throws Exception {
         // given: 사원과 팀장이 연결
-        MvcResult mine = connect(사원);
-        MvcResult lead = connect(팀장);
+        MvcResult mine = connect(STAFF_ID);
+        MvcResult lead = connect(LEAD_ID);
 
         // when: 사원이 알림을 모두 읽음
-        login(사원);
+        login(STAFF_ID);
         mvc.perform(post("/api/notifications/read-all"));
         // 그다음 모두에게 가는 신호로 순서를 맞춘다: 팀장은 이 신호 하나만 받아야 한다
         mvc.perform(post("/api/leave-requests/1/approve"));
@@ -167,10 +167,10 @@ class RealtimeTest {
     @DisplayName("실패한 요청과 조회는 신호를 보내지 않는다")
     void failedRequestsAndReadsSendNoSignal() throws Exception {
         // given: 사원이 연결
-        MvcResult mine = connect(사원);
+        MvcResult mine = connect(STAFF_ID);
 
         // when: 실패하는 승인, 대시보드 조회, 마지막에 성공하는 승인(순서 맞춤용)
-        login(사원);
+        login(STAFF_ID);
         mvc.perform(post("/api/leave-requests/2/approve"));
         mvc.perform(get("/api/dashboard"));
         mvc.perform(post("/api/leave-requests/1/approve"));
@@ -185,12 +185,12 @@ class RealtimeTest {
     @DisplayName("로그인이 끊기면 그 사람의 연결에만 signed-out을 보내고 닫는다")
     void signOutSendsSignedOutOnlyToThatUserAndCloses() throws Exception {
         // given: 사원과 팀장이 연결
-        MvcResult mine = connect(사원);
-        MvcResult lead = connect(팀장);
+        MvcResult mine = connect(STAFF_ID);
+        MvcResult lead = connect(LEAD_ID);
         waitUntil(() -> content(mine).contains("event:connected") && content(lead).contains("event:connected"));
 
         // when: 사원의 세션 종료
-        hub.signOut(사원);
+        hub.signOut(STAFF_ID);
 
         // then: 사원 연결만 signed-out 을 받고 닫혀 연결이 1개 남는다
         waitUntil(() -> content(mine).contains("event:signed-out"));
@@ -204,18 +204,18 @@ class RealtimeTest {
     @DisplayName("세션 하나가 끝나면 그 세션으로 연 연결에만 signed-out을 보내고 닫는다")
     void endingOneSessionSignsOutOnlyItsConnections() throws Exception {
         // given: 사원이 PC(세션 pc)와 휴대폰(세션 phone)에서 연결
-        MvcResult pc = connect(사원, new MockHttpSession(null, "pc"));
-        MvcResult phone = connect(사원, new MockHttpSession(null, "phone"));
+        MvcResult pc = connect(STAFF_ID, new MockHttpSession(null, "pc"));
+        MvcResult phone = connect(STAFF_ID, new MockHttpSession(null, "phone"));
         waitUntil(() -> content(pc).contains("event:connected") && content(phone).contains("event:connected"));
 
         // when: PC 세션이 자동 로그아웃으로 끝남
-        hub.signOutSession(사원, "pc");
+        hub.signOutSession(STAFF_ID, "pc");
 
         // then: PC 연결만 signed-out 을 받고 닫히며, 휴대폰 연결은 남아 신호를 계속 받는다
         waitUntil(() -> content(pc).contains("event:signed-out") && isClosed(pc));
         assertThat(content(phone)).doesNotContain("signed-out");
-        assertThat(hub.connectionCount(사원)).isEqualTo(1);
-        hub.sendTo(사원, null);
+        assertThat(hub.connectionCount(STAFF_ID)).isEqualTo(1);
+        hub.sendTo(STAFF_ID, null);
         waitUntil(() -> signalCount(phone) == 1);
         assertThat(signalCount(pc)).isZero();
     }
@@ -225,16 +225,16 @@ class RealtimeTest {
     @DisplayName("세션 ID가 바뀐 뒤에도 새 ID로 자동 로그아웃하면 그 연결을 닫는다")
     void idleLogoutWithChangedSessionIdClosesConnection() throws Exception {
         // given: 사원이 세션 old 로 연결한 뒤 세션 ID 가 new 로 바뀜
-        MvcResult pc = connect(사원, new MockHttpSession(null, "old"));
+        MvcResult pc = connect(STAFF_ID, new MockHttpSession(null, "old"));
         waitUntil(() -> content(pc).contains("event:connected"));
         hub.renameSession("old", "new");
 
         // when: 새 세션 ID 로 자동 로그아웃
-        hub.signOutSession(사원, "new");
+        hub.signOutSession(STAFF_ID, "new");
 
         // then: 그 연결이 signed-out 을 받고 닫힌다
         waitUntil(() -> content(pc).contains("event:signed-out") && isClosed(pc));
-        assertThat(hub.connectionCount(사원)).isZero();
+        assertThat(hub.connectionCount(STAFF_ID)).isZero();
     }
 
     // SSE 연결은 끝나지 않는 요청이라, 먼저 닫지 않으면 서버 종료가 열린 탭을 기다리다 늦어져 컨테이너가 강제 종료된다.
@@ -242,7 +242,7 @@ class RealtimeTest {
     @DisplayName("서버를 끌 때는 열린 연결을 먼저 모두 닫는다")
     void shutdownClosesAllOpenConnectionsFirst() throws Exception {
         // given: 연결 하나가 열려 있고 허브가 동작 중
-        MvcResult mine = connect(사원);
+        MvcResult mine = connect(STAFF_ID);
         waitUntil(() -> content(mine).contains("event:connected"));
         hub.start();
 
@@ -264,13 +264,13 @@ class RealtimeTest {
         // when: 같은 사원이 11번 연결
         List<MvcResult> streams = new ArrayList<>();
         for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE + 1; i++) {
-            streams.add(connect(사원));
+            streams.add(connect(STAFF_ID));
         }
 
         // then: 첫 연결만 replaced 를 받고 닫혔고, 나머지 10개는 그대로 열려 있다
         MvcResult oldest = streams.get(0);
         waitUntil(() -> content(oldest).contains("event:replaced") && isClosed(oldest));
-        assertThat(hub.connectionCount(사원)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
+        assertThat(hub.connectionCount(STAFF_ID)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
         assertThat(streams.subList(1, streams.size())).allSatisfy(s -> {
             assertThat(content(s)).doesNotContain("replaced");
             assertThat(isClosed(s)).isFalse();
@@ -284,12 +284,12 @@ class RealtimeTest {
         // given: 11번 연결해 첫 연결이 밀려남
         List<MvcResult> streams = new ArrayList<>();
         for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE + 1; i++) {
-            streams.add(connect(사원));
+            streams.add(connect(STAFF_ID));
         }
         waitUntil(() -> content(streams.get(0)).contains("event:replaced"));
 
         // when: 사원에게 신호
-        hub.sendTo(사원, null);
+        hub.sendTo(STAFF_ID, null);
 
         // then: 남은 10개는 하나씩 받고, 밀려난 연결은 받지 않는다
         waitUntil(() -> streams.subList(1, streams.size()).stream().allMatch(s -> signalCount(s) == 1));
@@ -301,15 +301,15 @@ class RealtimeTest {
     @DisplayName("다른 직원의 연결은 밀려나지 않는다")
     void otherEmployeesConnectionsAreNotReplaced() throws Exception {
         // given: 팀장이 먼저 연결(가장 오래된 연결)
-        MvcResult lead = connect(팀장);
+        MvcResult lead = connect(LEAD_ID);
         // when: 사원이 13번 연결
         for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE + 3; i++) {
-            connect(사원);
+            connect(STAFF_ID);
         }
-        waitUntil(() -> hub.connectionCount(사원) == RealtimeHub.MAX_PER_EMPLOYEE);
+        waitUntil(() -> hub.connectionCount(STAFF_ID) == RealtimeHub.MAX_PER_EMPLOYEE);
 
         // then: 팀장 연결은 그대로, 전체는 사원 10 + 팀장 1
-        assertThat(hub.connectionCount(팀장)).isEqualTo(1);
+        assertThat(hub.connectionCount(LEAD_ID)).isEqualTo(1);
         assertThat(content(lead)).doesNotContain("replaced");
         assertThat(isClosed(lead)).isFalse();
         assertThat(hub.connectionCount()).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE + 1);
@@ -322,12 +322,12 @@ class RealtimeTest {
         // when: 같은 사원이 정확히 10번 연결
         List<MvcResult> streams = new ArrayList<>();
         for (int i = 0; i < RealtimeHub.MAX_PER_EMPLOYEE; i++) {
-            streams.add(connect(사원));
+            streams.add(connect(STAFF_ID));
         }
         waitUntil(() -> streams.stream().allMatch(s -> content(s).contains("event:connected")));
 
         // then: 10개 모두 열려 있고 replaced 는 없다
-        assertThat(hub.connectionCount(사원)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
+        assertThat(hub.connectionCount(STAFF_ID)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
         assertThat(streams).allSatisfy(s -> assertThat(content(s)).doesNotContain("replaced"));
     }
 
@@ -343,7 +343,7 @@ class RealtimeTest {
         for (int i = 0; i < attempts; i++) {
             done.add(pool.submit(() -> {
                 start.await();
-                return hub.connect(사원);
+                return hub.connect(STAFF_ID);
             }));
         }
         // when: 한꺼번에 출발시키고 모두 끝날 때까지 기다림
@@ -354,7 +354,7 @@ class RealtimeTest {
         pool.shutdown();
 
         // then: 사원 연결도 전체 연결도 정확히 10개
-        assertThat(hub.connectionCount(사원)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
+        assertThat(hub.connectionCount(STAFF_ID)).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
         assertThat(hub.connectionCount()).isEqualTo(RealtimeHub.MAX_PER_EMPLOYEE);
     }
 

@@ -97,8 +97,8 @@ class LeaveRequestServiceStartDateTest {
     private LeaveRequestService service;
 
     // LeaveType(code, name, deductDays, paid, halfDay, deductFromAnnual, color, sortOrder)
-    private final LeaveType 연차 = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
-    private final LeaveType 오전반차 = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
+    private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+    private final LeaveType morningHalf = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
 
     // 입사일 없는 10번 직원, 연차·오전 반차 종류, 05-03·05-05 공휴일. 잔액·사용 통제는 모두 통과하게 둔다.
     @BeforeEach
@@ -115,8 +115,8 @@ class LeaveRequestServiceStartDateTest {
         Employee employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(employee, "id", 10L);
         lenient().when(employeeService.getEntity(10L)).thenReturn(employee);
-        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(연차);
-        lenient().when(leaveTypeService.getEntity(HALF_ID)).thenReturn(오전반차);
+        lenient().when(leaveTypeService.getEntity(ANNUAL_ID)).thenReturn(annual);
+        lenient().when(leaveTypeService.getEntity(HALF_ID)).thenReturn(morningHalf);
         lenient().when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any())).thenAnswer(inv -> {
             LocalDate from = inv.getArgument(0);
             LocalDate to = inv.getArgument(1);

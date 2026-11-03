@@ -95,9 +95,9 @@ class LeaveRequestServicePreviewTest {
     private final Map<Long, LeaveRequest> saved = new HashMap<>();
     private Employee employee;
 
-    private final LeaveType 연차 = leaveType(1L, "ANNUAL", "연차", "1.0", DayPortion.FULL, true, false);
-    private final LeaveType 반차 = leaveType(2L, "HALF_AM", "오전 반차", "0.5", DayPortion.HALF, true, false);
-    private final LeaveType 병가 = leaveType(6L, "SICK", "병가", "0.0", DayPortion.FULL, false, true);
+    private final LeaveType annual = leaveType(1L, "ANNUAL", "연차", "1.0", DayPortion.FULL, true, false);
+    private final LeaveType halfDay = leaveType(2L, "HALF_AM", "오전 반차", "0.5", DayPortion.HALF, true, false);
+    private final LeaveType sick = leaveType(6L, "SICK", "병가", "0.0", DayPortion.FULL, false, true);
 
     // 10번 직원(입사일 없음)과 1번 인사관리자, 연차·오전 반차·병가 종류. 2027 기간 잔여는 기본 15일, 결재 대기 0일
     @BeforeEach
@@ -118,7 +118,7 @@ class LeaveRequestServicePreviewTest {
         ReflectionTestUtils.setField(admin, "id", ADMIN);
         lenient().when(employeeService.getEntity(EMP)).thenReturn(employee);
         lenient().when(employeeService.getEntity(ADMIN)).thenReturn(admin);
-        for (LeaveType t : List.of(연차, 반차, 병가)) {
+        for (LeaveType t : List.of(annual, halfDay, sick)) {
             lenient().when(leaveTypeService.getEntity(t.getId())).thenReturn(t);
         }
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
@@ -147,7 +147,7 @@ class LeaveRequestServicePreviewTest {
         when(requestRepository.sumPendingDeductedDays(EMP, 2027)).thenReturn(BigDecimal.ONE);
 
         // when: 목(06-10) ~ 토(06-12) 연차 미리보기
-        LeaveRequestDtos.Eligibility preview = preview(연차, THU, SAT, null);
+        LeaveRequestDtos.Eligibility preview = preview(annual, THU, SAT, null);
 
         // then: 신청 가능, 근무일 2일(목·금), 차감 2일, 대기 1일, 신청 후 잔여 15 − 1 − 2 = 12일, 저장은 안 함
         assertThat(preview.allowed()).isTrue();
@@ -158,7 +158,7 @@ class LeaveRequestServicePreviewTest {
         verify(requestRepository, never()).save(any());
 
         // when: 같은 기간 실제 신청
-        LeaveRequest created = request(연차, THU, SAT);
+        LeaveRequest created = request(annual, THU, SAT);
         // then: 저장된 일수·차감이 미리보기와 같음
         assertThat(created.getDays()).isEqualByComparingTo(BigDecimal.valueOf(preview.workdays()));
         assertThat(created.getDeductedDays()).isEqualByComparingTo(preview.deduction());
@@ -169,7 +169,7 @@ class LeaveRequestServicePreviewTest {
     @DisplayName("시작일이 토요일이면 신청할 수 없다고 알려준다")
     void reportsIneligibleWhenStartIsSaturday() {
         // when: 토(06-12) ~ 월(06-14) 연차 미리보기
-        LeaveRequestDtos.Eligibility preview = preview(연차, SAT, MON, null);
+        LeaveRequestDtos.Eligibility preview = preview(annual, SAT, MON, null);
 
         // then: 불가, 사유에 "시작일", 근무일 수는 계산 전이라 없음, 저장 안 함
         assertThat(preview.allowed()).isFalse();
@@ -183,7 +183,7 @@ class LeaveRequestServicePreviewTest {
     @DisplayName("반차에 종료일을 시작일과 다르게 주면 하루만 신청할 수 있다고 알려준다")
     void reportsSingleDayOnlyWhenHalfDayEndDiffers() {
         // when: 목 ~ 금 이틀짜리 오전 반차 미리보기
-        LeaveRequestDtos.Eligibility preview = preview(반차, THU, FRI, null);
+        LeaveRequestDtos.Eligibility preview = preview(halfDay, THU, FRI, null);
 
         // then: 불가, 사유에 "하루만"
         assertThat(preview.allowed()).isFalse();
@@ -195,11 +195,11 @@ class LeaveRequestServicePreviewTest {
     @DisplayName("대기 중인 신청과 기간이 겹치면 신청할 수 없다고 알려준다")
     void reportsIneligibleWhenOverlappingPendingRequest() {
         // given: 금(06-11) 하루 연차가 이미 결재 대기 중
-        LeaveRequest existing = new LeaveRequest(employee, 연차, FRI, FRI, BigDecimal.ONE, BigDecimal.ONE, 2027, "기존");
+        LeaveRequest existing = new LeaveRequest(employee, annual, FRI, FRI, BigDecimal.ONE, BigDecimal.ONE, 2027, "기존");
         when(requestRepository.findActiveOverlapping(EMP, THU, FRI)).thenReturn(List.of(existing));
 
         // when: 목 ~ 금 연차 미리보기
-        LeaveRequestDtos.Eligibility preview = preview(연차, THU, FRI, null);
+        LeaveRequestDtos.Eligibility preview = preview(annual, THU, FRI, null);
 
         // then: 불가, 사유에 "겹칩니다"
         assertThat(preview.allowed()).isFalse();
@@ -214,7 +214,7 @@ class LeaveRequestServicePreviewTest {
         setRemaining(1);
 
         // when: 목 ~ 금 2일 연차 미리보기
-        LeaveRequestDtos.Eligibility preview = preview(연차, THU, FRI, null);
+        LeaveRequestDtos.Eligibility preview = preview(annual, THU, FRI, null);
 
         // then: 불가, 사유에 "잔여 연차가 부족"
         assertThat(preview.allowed()).isFalse();
@@ -230,7 +230,7 @@ class LeaveRequestServicePreviewTest {
         setRemaining(0.5);
 
         // when: 목 ~ 금 병가 미리보기
-        LeaveRequestDtos.Eligibility preview = preview(병가, THU, FRI, null);
+        LeaveRequestDtos.Eligibility preview = preview(sick, THU, FRI, null);
 
         // then: 가능, 연차 차감 0일, 신청 후 잔여 0.5일 그대로
         assertThat(preview.allowed()).isTrue();
@@ -238,7 +238,7 @@ class LeaveRequestServicePreviewTest {
         assertThat(preview.remainingAfter()).isEqualByComparingTo("0.5");
 
         // when: 실제 신청, 인사관리자가 승인
-        LeaveRequest created = request(병가, THU, FRI);
+        LeaveRequest created = request(sick, THU, FRI);
         service.approve(created.getId(), ADMIN);
         // then: 소멸 없음, 잔여가 미리보기와 같은 0.5일
         assertThat(created.getForfeitedDays()).isEqualByComparingTo("0");
@@ -250,7 +250,7 @@ class LeaveRequestServicePreviewTest {
     @DisplayName("종료일이 없으면 기존처럼 종류 조건만 보고 시작일은 검사하지 않는다")
     void withoutEndDateChecksTypeOnlyNotStartDate() {
         // when: 시작일만 토요일로 준 조회
-        LeaveRequestDtos.Eligibility result = service.eligibility(EMP, 연차.getId(), SAT);
+        LeaveRequestDtos.Eligibility result = service.eligibility(EMP, annual.getId(), SAT);
 
         // then: 가능, 근무일 계산 없음
         assertThat(result.allowed()).isTrue();

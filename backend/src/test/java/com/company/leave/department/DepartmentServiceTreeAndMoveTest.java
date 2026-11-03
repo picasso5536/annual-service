@@ -54,11 +54,11 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("상위 부서 아래에 하위 부서를 넣고 인원수와 팀장 이름을 붙인다")
         void nestsChildrenUnderParentWithHeadcountAndLeadName() {
             // given: 본사 › 개발팀(김팀장, 4명), 최상위 경영지원팀(0명)
-            Department 본사 = department(1L, "본사", null);
-            Department 개발팀 = department(2L, "개발팀", 본사);
-            개발팀.assignLead(employee(20L, "김팀장"));
-            Department 경영지원팀 = department(3L, "경영지원팀", null);
-            when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(본사, 개발팀, 경영지원팀));
+            Department headOffice = department(1L, "본사", null);
+            Department devTeam = department(2L, "개발팀", headOffice);
+            devTeam.assignLead(employee(20L, "김팀장"));
+            Department supportTeam = department(3L, "경영지원팀", null);
+            when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(headOffice, devTeam, supportTeam));
             List<Object[]> counts = List.<Object[]>of(new Object[] {2L, 4L});
             when(employees.countGroupByDepartment()).thenReturn(counts);
 
@@ -67,10 +67,10 @@ class DepartmentServiceTreeAndMoveTest {
 
             // then: 최상위는 본사·경영지원팀, 개발팀은 본사 아래에 팀장 이름·인원 4 와 함께, 경영지원팀은 0
             assertThat(tree).extracting(DepartmentResponse::name).containsExactly("본사", "경영지원팀");
-            DepartmentResponse 개발 = tree.get(0).children().get(0);
-            assertThat(개발.name()).isEqualTo("개발팀");
-            assertThat(개발.leadName()).isEqualTo("김팀장");
-            assertThat(개발.memberCount()).isEqualTo(4L);
+            DepartmentResponse devResponse = tree.get(0).children().get(0);
+            assertThat(devResponse.name()).isEqualTo("개발팀");
+            assertThat(devResponse.leadName()).isEqualTo("김팀장");
+            assertThat(devResponse.memberCount()).isEqualTo(4L);
             assertThat(tree.get(1).memberCount()).isZero();
         }
 
@@ -80,12 +80,12 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("부서 인원은 하위 부서까지 합치고 직속 인원은 따로 준다")
         void headcountIncludesSubtreeAndDirectCountIsSeparate() {
             // given: 경영지원팀(2) › 1팀(3) › 1팀 파트(1), 경영지원팀 › 2팀(4), 따로 연구소(6)
-            Department 경영지원팀 = department(1L, "경영지원팀", null);
-            Department 일팀 = department(2L, "1팀", 경영지원팀);
-            Department 이팀 = department(3L, "2팀", 경영지원팀);
-            Department 파트 = department(4L, "1팀 파트", 일팀);
-            Department 연구소 = department(5L, "연구소", null);
-            when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(경영지원팀, 일팀, 이팀, 파트, 연구소));
+            Department supportTeam = department(1L, "경영지원팀", null);
+            Department team1 = department(2L, "1팀", supportTeam);
+            Department team2 = department(3L, "2팀", supportTeam);
+            Department team1Part = department(4L, "1팀 파트", team1);
+            Department lab = department(5L, "연구소", null);
+            when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(supportTeam, team1, team2, team1Part, lab));
             when(employees.countGroupByDepartment()).thenReturn(List.<Object[]>of(
                     new Object[] {1L, 2L}, new Object[] {2L, 3L}, new Object[] {3L, 4L}, new Object[] {4L, 1L},
                     new Object[] {5L, 6L}));
@@ -94,11 +94,11 @@ class DepartmentServiceTreeAndMoveTest {
             List<DepartmentResponse> tree = service.getTree();
 
             // then: 경영지원팀 합계 10·직속 2, 1팀 합계 4·직속 3, 2팀 4, 연구소 6, 평면 목록도 같은 합계
-            DepartmentResponse 경영 = tree.get(0);
-            assertThat(경영.memberCount()).isEqualTo(10L); // 2 + 1팀(3 + 파트 1) + 2팀 4
-            assertThat(경영.directMemberCount()).isEqualTo(2L);
-            assertThat(경영.children()).extracting(DepartmentResponse::memberCount).containsExactly(4L, 4L);
-            assertThat(경영.children().get(0).directMemberCount()).isEqualTo(3L);
+            DepartmentResponse supportResponse = tree.get(0);
+            assertThat(supportResponse.memberCount()).isEqualTo(10L); // 2 + 1팀(3 + 파트 1) + 2팀 4
+            assertThat(supportResponse.directMemberCount()).isEqualTo(2L);
+            assertThat(supportResponse.children()).extracting(DepartmentResponse::memberCount).containsExactly(4L, 4L);
+            assertThat(supportResponse.children().get(0).directMemberCount()).isEqualTo(3L);
             assertThat(tree.get(1).memberCount()).isEqualTo(6L); // 다른 트리에는 더하지 않는다
             assertThat(service.getFlat()).extracting(DepartmentResponse::memberCount).containsExactly(10L, 4L, 4L, 1L, 6L);
         }
@@ -108,9 +108,9 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("상위 부서를 찾을 수 없는 부서는 최상위에 보인다")
         void departmentWithMissingParentShowsAtTop() {
             // given: 목록에 없는 상위를 가리키는 부서 하나
-            Department 없는상위 = department(9L, "사라진 상위", null);
-            Department 고아 = department(2L, "고아 부서", 없는상위);
-            when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(고아));
+            Department missingParent = department(9L, "사라진 상위", null);
+            Department orphan = department(2L, "고아 부서", missingParent);
+            when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(orphan));
             when(employees.countGroupByDepartment()).thenReturn(List.of());
 
             // when & then: 최상위 목록에 "고아 부서"
@@ -128,8 +128,8 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("상위 부서를 지정해 만들고 부서장은 비워 두며 정렬순서가 없으면 0으로 둔다")
         void createsUnderParentWithNoLeadAndDefaultSortOrderZero() {
             // given: 본사가 있다
-            Department 본사 = department(1L, "본사", null);
-            when(departments.findById(1L)).thenReturn(Optional.of(본사));
+            Department headOffice = department(1L, "본사", null);
+            when(departments.findById(1L)).thenReturn(Optional.of(headOffice));
             when(departments.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when: 본사 아래에 개발팀 생성(정렬 순서 없음)
@@ -191,10 +191,10 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("이름만 고치면 부서장과 정렬순서는 그대로 둔다")
         void renameKeepsLeadAndSortOrder() {
             // given: 정렬 순서 3, 부서장 김팀장인 개발팀
-            Department 개발팀 = new Department("개발팀", null, 3);
-            ReflectionTestUtils.setField(개발팀, "id", 2L);
-            개발팀.assignLead(employee(20L, "김팀장"));
-            when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
+            Department devTeam = new Department("개발팀", null, 3);
+            ReflectionTestUtils.setField(devTeam, "id", 2L);
+            devTeam.assignLead(employee(20L, "김팀장"));
+            when(departments.findById(2L)).thenReturn(Optional.of(devTeam));
 
             // when: 이름만 플랫폼팀으로(정렬 순서 없음)
             DepartmentResponse updated = service.update(2L, new DepartmentRequests.Update("플랫폼팀", null));
@@ -216,10 +216,10 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("다른 부서 아래로 옮긴다")
         void movesUnderAnotherDepartment() {
             // given: 최상위 개발팀(하위 5), 최상위 본사
-            Department 개발팀 = department(2L, "개발팀", null);
-            Department 본사 = department(1L, "본사", null);
-            when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
-            when(departments.findById(1L)).thenReturn(Optional.of(본사));
+            Department devTeam = department(2L, "개발팀", null);
+            Department headOffice = department(1L, "본사", null);
+            when(departments.findById(2L)).thenReturn(Optional.of(devTeam));
+            when(departments.findById(1L)).thenReturn(Optional.of(headOffice));
             when(departments.findSubtreeIds(2L)).thenReturn(List.of(2L, 5L));
 
             // when: 개발팀을 본사 아래로
@@ -234,15 +234,15 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("하위 부서를 최상위로 뺄 수는 없다")
         void cannotMoveChildToTop() {
             // given: 본사 › 개발팀
-            Department 본사 = department(1L, "본사", null);
-            Department 개발팀 = department(2L, "개발팀", 본사);
-            when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
+            Department headOffice = department(1L, "본사", null);
+            Department devTeam = department(2L, "개발팀", headOffice);
+            when(departments.findById(2L)).thenReturn(Optional.of(devTeam));
 
             // when & then: 상위 없이 이동 → DEPARTMENT_PARENT_REQUIRED, 상위는 본사 그대로
             assertThatThrownBy(() -> service.move(2L, new DepartmentRequests.Move(null)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_PARENT_REQUIRED));
-            assertThat(개발팀.getParentId()).isEqualTo(1L);
+            assertThat(devTeam.getParentId()).isEqualTo(1L);
         }
 
         // 이미 최상위인 부서를 최상위로 두는 요청은 바뀌는 것이 없어 오류로 보지 않는다.
@@ -250,8 +250,8 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("최상위 부서를 최상위로 두는 요청은 그대로 둔다")
         void movingTopToTopIsNoOp() {
             // given: 최상위 본사
-            Department 본사 = department(1L, "본사", null);
-            when(departments.findById(1L)).thenReturn(Optional.of(본사));
+            Department headOffice = department(1L, "본사", null);
+            when(departments.findById(1L)).thenReturn(Optional.of(headOffice));
 
             // when: 상위 없이 이동
             DepartmentResponse moved = service.move(1L, new DepartmentRequests.Move(null));
@@ -266,14 +266,14 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("자기 자신 아래로는 옮길 수 없다")
         void cannotMoveUnderItself() {
             // given: 최상위 개발팀
-            Department 개발팀 = department(2L, "개발팀", null);
-            when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
+            Department devTeam = department(2L, "개발팀", null);
+            when(departments.findById(2L)).thenReturn(Optional.of(devTeam));
 
             // when & then: 개발팀 → 개발팀 아래 이동은 DEPARTMENT_CYCLE, 상위는 그대로
             assertThatThrownBy(() -> service.move(2L, new DepartmentRequests.Move(2L)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_CYCLE));
-            assertThat(개발팀.getParentId()).isNull();
+            assertThat(devTeam.getParentId()).isNull();
         }
 
         // 손자 부서(6) 아래로 옮겨도 고리다. 바로 아래 하위만 보면 놓친다. 새 상위는 조회하기 전에 거부한다.
@@ -281,15 +281,15 @@ class DepartmentServiceTreeAndMoveTest {
         @DisplayName("자기 하위 부서 아래로는 옮길 수 없다")
         void cannotMoveUnderOwnDescendant() {
             // given: 개발팀의 하위 부서 id 가 2·5·6
-            Department 개발팀 = department(2L, "개발팀", null);
-            when(departments.findById(2L)).thenReturn(Optional.of(개발팀));
+            Department devTeam = department(2L, "개발팀", null);
+            when(departments.findById(2L)).thenReturn(Optional.of(devTeam));
             when(departments.findSubtreeIds(2L)).thenReturn(List.of(2L, 5L, 6L));
 
             // when & then: 6 아래로 이동 → DEPARTMENT_CYCLE, 상위 그대로, 6번 부서는 조회하지 않는다
             assertThatThrownBy(() -> service.move(2L, new DepartmentRequests.Move(6L)))
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_CYCLE));
-            assertThat(개발팀.getParentId()).isNull();
+            assertThat(devTeam.getParentId()).isNull();
             verify(departments, never()).findById(6L);
         }
     }
