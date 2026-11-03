@@ -1,5 +1,6 @@
 package com.company.leave.calendar.dto;
 
+import com.company.leave.common.validation.SingleLine;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.Valid;
@@ -156,7 +157,7 @@ public final class CalendarDtos {
      * 하나라도 걸리면 아무것도 저장하지 않는다. 다른 칸은 {@link CreateEvent}.
      */
     public record CreateEvents(
-            @NotBlank @Size(max = 200) String title,
+            @NotBlank @Size(max = 200) @SingleLine(label = "일정 제목") String title,
             @NotEmpty @Size(max = DateSpan.MAX_SPANS) List<@Valid @NotNull DateSpan> spans,
             boolean allDay,
             CalendarEventScope scope,
@@ -196,7 +197,7 @@ public final class CalendarDtos {
      * @param notice    저장하면서 보낼 안내(일정 안내 메일 작성 화면). 비우면 예전처럼 범위 전체에 알림·자동 메일
      */
     public record CreateEvent(
-            @NotBlank @Size(max = 200) String title,
+            @NotBlank @Size(max = 200) @SingleLine(label = "일정 제목") String title,
             @NotNull LocalDate startDate,
             @NotNull LocalDate endDate,
             boolean allDay,
@@ -243,7 +244,7 @@ public final class CalendarDtos {
     public record EventNotice(
             boolean sendMail,
             @Valid Audience recipients,
-            @Size(max = MAIL_SUBJECT_MAX) String subject,
+            @Size(max = MAIL_SUBJECT_MAX) @SingleLine(label = "메일 제목") String subject,
             @Size(max = MAIL_BODY_MAX) String body) {
 
         public static EventNotice withoutMail() {

@@ -1,5 +1,6 @@
 package com.company.leave.policy.dto;
 
+import com.company.leave.common.validation.SingleLine;
 import com.company.leave.common.dto.DateSpan;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
@@ -60,7 +61,7 @@ public final class PolicyRuleDtos {
      * @param dayBasis    일수 기준. null 이면 추가는 근무일 기준, 수정은 지금 기준 그대로
      */
     public record SpecialRuleRequest(
-            @NotBlank @Size(max = 60) String name,
+            @NotBlank @Size(max = 60) @SingleLine(label = "규정 이름") String name,
             @NotNull @DecimalMin("0.5") @DecimalMax("99.5") BigDecimal days,
             @Size(max = 40) String leaveTypeCode,
             Integer sortOrder,

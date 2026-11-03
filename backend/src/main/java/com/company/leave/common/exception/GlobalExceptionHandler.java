@@ -1,6 +1,7 @@
 package com.company.leave.common.exception;
 
 import com.company.leave.common.dto.ApiResponse;
+import com.company.leave.common.validation.SingleLine;
 import com.company.leave.common.web.RequestBodyLimitFilter;
 import com.company.leave.leave.domain.LeaveRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -46,16 +47,28 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(code.name(), ex.getMessage()));
     }
 
+    /**
+     * 요청 본문 검사 실패. 화면은 message 만 보이므로 기본은 "입력값이 올바르지 않습니다."이고, 칸별 문구는 details 에 둔다.
+     * 단 한 줄 칸의 줄바꿈·탭({@link SingleLine})은 화면 입력으로는 잘 생기지 않아(붙여넣기·직접 호출) 무엇이 틀렸는지 알기
+     * 어렵다. 그 문구는 칸 이름이 든 문장이라 message 로 그대로 보인다(2026-11-03 ZAP Z1).
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
+        String message = ErrorCode.INVALID_INPUT.defaultMessage();
+        boolean singleLineFound = false;
         for (FieldError fe : ex.getBindingResult().getFieldErrors()) {
             fieldErrors.putIfAbsent(fe.getField(), fe.getDefaultMessage());
+            if (!singleLineFound && SingleLine.class.getSimpleName().equals(fe.getCode())
+                    && fe.getDefaultMessage() != null) {
+                message = fe.getDefaultMessage();
+                singleLineFound = true;
+            }
         }
         return ResponseEntity.status(ErrorCode.INVALID_INPUT.status())
                 .body(ApiResponse.error(
                         ErrorCode.INVALID_INPUT.name(),
-                        ErrorCode.INVALID_INPUT.defaultMessage(),
+                        message,
                         fieldErrors));
     }
 

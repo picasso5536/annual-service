@@ -593,6 +593,43 @@ class LeaveReportServiceTest {
         assertThat(c).isEqualTo("A_B_부서 없음");
     }
 
+    // 2026-11-03 ZAP Z1: 이름에 "\r\n" 이 저장된 직원이 한 명이라도 있으면 시트 인쇄 영역을 만들다 파일 전체가 500 이었다.
+    // 입력 검사(@SingleLine)가 생기기 전에 들어간 옛 값도 있으므로 리포트 쪽에서도 지워야 한다. DB 값은 바꾸지 않는다.
+    @Test
+    void 이름이나_부서명에_줄바꿈_탭이_든_직원이_있어도_리포트_엑셀이_만들어진다() throws IOException {
+        // given: 이름에 CR·LF·NULL, 부서명에 탭이 이미 저장된 직원
+        Department 개발팀 = department(1L, "개발\t팀", null, 0);
+        Employee 김하늘 = employee(1L, "김\r\n\u0000하늘", 개발팀);
+        기간(김하늘, balance(1L, "15", "0"));
+        공휴일();
+        승인();
+
+        // when: 2024년 보고서
+        XSSFWorkbook wb = 엑셀(service.exportUsage(2024));
+
+        // then: 직원 시트가 제어 문자를 뺀 이름으로 만들어진다
+        assertThat(wb.getNumberOfSheets()).isEqualTo(2);
+        assertThat(wb.getSheetAt(1).getSheetName()).isEqualTo("김하늘_개발팀");
+        // then: 저장된 이름 자체는 그대로다(리포트는 읽기만 한다)
+        assertThat(김하늘.getName()).isEqualTo("김\r\n\u0000하늘");
+    }
+
+    // 제어 문자는 CR·LF·탭만이 아니다. NULL(0x00)·DEL(0x7F)·C1 제어 문자(0x85 등)도 시트 이름에 남으면 안 된다.
+    // 반대로 보이는 역슬래시는 엑셀이 못 쓰는 글자라 "_" 로 바뀌는 것이지 지워지는 것이 아니다.
+    @Test
+    void 직원_시트_이름에서_보이지_않는_제어_문자는_모두_지운다() {
+        // given: NULL·DEL·C1(NEL) 이 든 이름, 보이는 "\t" 두 글자가 든 이름
+        Set<String> used = new HashSet<>();
+
+        // when: 두 사람의 시트 이름
+        String a = LeaveReportService.uniqueSheetName(employee(1L, "가\u0000나\u007F다\u0085라", null), used);
+        String b = LeaveReportService.uniqueSheetName(employee(2L, "마\\t바", null), used);
+
+        // then: 제어 문자는 사라지고, 보이는 역슬래시는 "_" 로 바뀐다
+        assertThat(a).isEqualTo("가나다라_부서 없음");
+        assertThat(b).isEqualTo("마_t바_부서 없음");
+    }
+
     // 양식은 25칸이지만 장기 사용자가 있으면 26번째 날부터 잘리면 안 된다. 번호·필터·수식 범위도 함께 늘어야 한다.
     @Test
     void 사용일이_25일보다_많으면_칸을_그만큼_늘린다() throws IOException {

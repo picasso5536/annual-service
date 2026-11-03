@@ -4,6 +4,7 @@ import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.repository.HolidayRepository;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.common.validation.SingleLineValidator;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.leave.LeaveBalanceService;
@@ -806,9 +807,14 @@ public class LeaveReportService {
         wb.setPrintArea(wb.getSheetIndex(sheet), 0, lastCol, 0, lastRow);
     }
 
-    /** 시트 이름 "이름_팀"(엑셀이 못 쓰는 글자는 바꾸고 31자까지). 겹치면 뒤에 (2), (3)… */
+    /**
+     * 시트 이름 "이름_팀"(엑셀이 못 쓰는 글자는 바꾸고 31자까지). 겹치면 뒤에 (2), (3)…
+     * <p>줄바꿈·탭 같은 제어 문자는 먼저 지운다. POI 의 createSafeSheetName 은 / \ ? * [ ] : 만 바꿔서, 검사가 생기기 전에
+     * 저장된 "\r" 든 이름이 남아 있으면 인쇄 영역을 만들다 파일 전체가 500 이었다(2026-11-03 ZAP Z1). DB 값은 그대로 둔다.
+     */
     static String uniqueSheetName(Employee e, Set<String> used) {
-        String base = WorkbookUtil.createSafeSheetName(e.getName() + "_" + teamNames(e), '_');
+        String base = WorkbookUtil.createSafeSheetName(
+                SingleLineValidator.withoutControlChars(e.getName() + "_" + teamNames(e)), '_');
         String name = base;
         for (int i = 2; containsIgnoreCase(used, name); i++) {
             String suffix = "(" + i + ")";
