@@ -3,7 +3,7 @@
 - 날짜: 2026-11-03
 - 대상: testenv(http://localhost:8088, prod 프로필 jar)
 - 번호(Z1, Z2 …)는 이 문서 안의 번호다
-- 확인: Docker 없는 단위 테스트로만 확인했다. testenv 에서 ZAP 을 다시 돌려 보지는 않았다
+- 확인: 단위 테스트와 testenv 재검사(아래 "검사 기록" 3차)로 확인했다
 
 ## 결정·진행
 
@@ -126,7 +126,21 @@
 | Private IP Disclosure | 의도·testenv | 이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다 |
 | Spring Actuator `/actuator/health` 공개 | 그대로 | `{"status":"UP"}` 만 준다(세부 정보 끔). 컨테이너 상태 확인(healthcheck)용. `info` 는 빈 값 |
 | HTTP Only Site(HTTPS 없음) | 운영 항목 | testenv 는 DEPLOY.md 방식 B(평문 HTTP)다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 2026-10-13 부터 보류 중 |
+| SQL 인젝션(부울), `GET /api/audit-logs` 의 `order` | 오탐 | `order` 는 SQL 에 들어가지 않는다: `"asc".equalsIgnoreCase(order)` 로 참/거짓만 만들고 정렬은 JPA `Sort.by(방향, "createdAt")` 가 한다(asc 가 아니면 모두 최신순). 검사 중에는 ZAP 요청마다 이벤트 로그가 새로 쌓여 두 번 조회한 결과가 달랐을 뿐이다. 검사 뒤 `desc`·`desc AND 1=1 -- `·`desc OR 1=1 -- ` 세 응답이 같음을 확인했다(3차) |
 | 참고(Informational) 항목 | 그대로 | 현대 웹앱(SPA) 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음 |
+
+## 검사 기록
+
+| 차수 | 시각 | 결과 |
+|---|---|---|
+| 1차 | 2026-11-03 10:15 | Default Policy, 요청 7,392건. 알림 높음 1·중간 4·낮음 7·참고 6 종류, 서버 500 33건(제어 문자 7, 이름 없는 주소 조건 25, 빈 상태 값 1). Z1~Z6 의 출발점 |
+| 2차 | 2026-11-03 11:20 | 무효: 로그인 세션이 붙지 않은 채 돌았다(익명 세션 106개, 변경 요청 0건). 고치지 않은 항목까지 사라져 비교에 쓰지 않는다 |
+| 3차 | 2026-11-03 11:34 | Z1~Z6 반영 jar(main 78eb3ec), testenv 는 ZAP 전 덤프로 되돌린 뒤 재빌드. 로그인 상태 유지 확인(admin 세션 11:28~11:32, PUT 162·POST 141·엑셀 내보내기 301건 처리). 서버 ERROR 0건. "CSP: Failure to Define Directive" 사라짐, SameSite 는 응답 머리글로 직접 확인(`XSRF-TOKEN=…; Path=/; SameSite=Lax`). 남은 알림은 위 "하지 않음" 표뿐이고 새로 나온 SQL 인젝션은 오탐 |
+
+- ZAP 이 다시 볼 기회가 없어 3차에 나오지 않은 알림(CSP style-src, 쿠키 HttpOnly, Private IP)은 고쳐진 것이 아니다. 브라우저가 첫
+  화면과 쿠키를 이미 갖고 있어 해당 응답이 다시 오지 않았다. 설정은 위 표 그대로다.
+- 다시 돌릴 때: ZAP HTTP Sessions 에서 예전 세션을 지우고 새로 로그인한 세션 하나만 Set Active 한다. 로그인 화면 창은 닫는다
+  (10분 무입력 자동 로그아웃이 검사 세션까지 끝낸다).
 
 ## ZAP 이 보지 못하는 것 (따로 점검)
 
@@ -141,5 +155,5 @@
   붙였다. Z1 조치 참고.
 - 해결: 다른 목록 조건의 빈 값(`GET /api/leave-requests?statuses=`·`departmentIds=`, `GET /api/employees?departmentIds=`).
   Z2 (c) 참고.
-- ❓ 이미 DB 에 제어 문자가 든 값(ZAP 이 넣은 testenv 직원 이름 등)은 그대로다. 화면에서 그 직원을 수정하려면 이름을 고쳐야
-  저장된다. testenv 는 -Reset 으로 지울지, 그대로 둘지.
+- 해결: ZAP 이 testenv 에 넣은 제어 문자 이름은 3차 전에 ZAP 전 덤프(2026-11-02 10:51)로 되돌려 지웠다(-Reset 없이). 운영에는
+  이런 값이 없다.
