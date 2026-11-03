@@ -67,7 +67,7 @@ public final class LeaveTypeDtos {
      * 금지 기간 신청 가능 여부는 차감 방식으로 정해진다(연차와 무관이면 가능).
      */
     public record Create(
-            @NotBlank @Size(max = 40) String code,
+            @NotBlank @Size(max = 40) @SingleLine(label = "휴가 종류 코드") String code,
             @NotBlank @Size(max = 60) @SingleLine(label = "휴가 종류 이름") String name,
             @NotNull BigDecimal deductDays,
             boolean paid,

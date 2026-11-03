@@ -14,6 +14,7 @@ import com.company.leave.auth.SessionTerminator;
 import com.company.leave.award.dto.AwardDtos;
 import com.company.leave.calendar.domain.CalendarEventScope;
 import com.company.leave.calendar.dto.CalendarDtos;
+import com.company.leave.common.dto.DateSpan;
 import com.company.leave.common.exception.GlobalExceptionHandler;
 import com.company.leave.department.dto.DepartmentRequests;
 import com.company.leave.employee.EmployeeController;
@@ -45,8 +46,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 한 줄 칸의 제어 문자 막기({@link SingleLine}): 이름·전화번호·부서명·직급명·휴가 종류 이름·포상 항목 이름·규정 이름·
- * 일정 제목·일정 안내 메일 제목에는 줄바꿈·탭·NULL 같은 제어 문자({@link Character#isISOControl})를 받지 않는다.
+ * 한 줄 칸의 제어 문자 막기({@link SingleLine}): 이름·전화번호·부서명·직급명·휴가 종류 이름·코드·포상 항목 이름·설명·규정 이름·
+ * 금지 기간 명칭·장기근속 포상 명칭·일정 제목·일정 안내 메일 제목에는 줄바꿈·탭·NULL 같은 제어 문자({@link Character#isISOControl})를 받지 않는다.
  * 보이는 글자(역슬래시 "\t" 두 글자, 한글, 띄어쓰기)는 그대로 받고, 비어 있는지는 @NotBlank 가 맡는다.
  * 요청이 막히면 400 이고, 화면에 보이는 message 가 칸 이름이 든 문장이다.
  * <p>근거: 2026-11-03 ZAP Active Scan Z1(이름에 "\r\n" 저장 → 리포트 엑셀 시트 이름이 깨져 계속 500),
@@ -144,6 +145,29 @@ class SingleLineTest {
                 .containsExactly(message("규정 이름"));
         assertThat(violations(new CalendarDtos.CreateEvent(bad, DAY, DAY, true, CalendarEventScope.COMPANY, null, null)))
                 .containsExactly(message("일정 제목"));
+    }
+
+    // 2026-11-03 사용자 결정(Z1 열린 항목): 금지 기간 명칭·장기근속 포상 명칭·휴가 종류 코드·포상 항목 설명도 화면에서 한 줄 입력이라
+    // 같이 막는다. 설명은 글이지만 화면이 한 줄 입력이고, 목록·신청 화면에 한 줄로 보인다.
+    @Test
+    void 금지_기간_명칭_장기근속_포상_명칭_휴가_종류_코드_포상_항목_설명도_한_줄만_받는다() {
+        // given: 탭이 든 값
+        String bad = "연말\t결산";
+        BigDecimal one = BigDecimal.ONE;
+        List<DateSpan> spans = List.of(new DateSpan(DAY, DAY));
+
+        // when & then: 칸마다 그 칸 이름이 든 문구
+        assertThat(violations(new PolicyRuleDtos.BlackoutRequest(DAY, DAY, bad))).containsExactly(message("금지 기간 명칭"));
+        assertThat(violations(new PolicyRuleDtos.BlackoutsRequest(spans, bad))).containsExactly(message("금지 기간 명칭"));
+        assertThat(violations(new PolicyRuleDtos.AwardRuleRequest(5, one, bad)))
+                .containsExactly(message("장기근속 포상 명칭"));
+        assertThat(violations(new LeaveTypeDtos.Create("CO\nDE", "경조사", one, true, DayPortion.FULL,
+                AnnualDeductionMode.NONE, null, "#000000", null))).containsExactly(message("휴가 종류 코드"));
+        assertThat(violations(new AwardDtos.ItemRequest("프로젝트 완성", "첫 줄\n둘째 줄", one, null)))
+                .containsExactly(message("포상 항목 설명"));
+        // then: 선택 칸(장기근속 포상 명칭·포상 항목 설명)은 비워도 된다
+        assertThat(violations(new PolicyRuleDtos.AwardRuleRequest(5, one, null))).isEmpty();
+        assertThat(violations(new AwardDtos.ItemRequest("프로젝트 완성", null, one, null))).isEmpty();
     }
 
     // 일정 안내 메일 제목은 사용자가 쓴 그대로 메일 머리글(Subject)에 들어간다. 메일 본문·일정 내용은 여러 줄이 정상이다.

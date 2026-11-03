@@ -35,7 +35,7 @@ public final class AwardDtos {
     /** @param sortOrder null 이면 추가는 맨 뒤, 수정은 지금 순서 그대로 */
     public record ItemRequest(
             @NotBlank @Size(max = 60) @SingleLine(label = "포상 항목 이름") String name,
-            @Size(max = 500) String description,
+            @Size(max = 500) @SingleLine(label = "포상 항목 설명") String description,
             @NotNull @DecimalMin("0.5") @DecimalMax("30") BigDecimal days,
             Integer sortOrder) {
     }
