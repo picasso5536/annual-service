@@ -3,7 +3,7 @@ import { CalendarDays, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/useMediaQuery";
-import { monthGridDates, shiftMonth, todayString, weekdayLabel } from "./useDateSelection";
+import { monthGridDates, shiftMonth, todayString, weekdayIndex, weekdayLabel } from "./useDateSelection";
 
 /** 칸 아래 점·읽어 주기용 일정 표시. 점 색: 공휴일·연차 제한 빨강, 휴가 primary, 회사 일정 주황 */
 export interface DayMark {
@@ -233,8 +233,8 @@ export default function MobileMonthView({
         const inMonth = date.slice(0, 7) === gridMonth;
         const dayMarks = marks.get(date) ?? [];
         const holiday = holidayNames.get(date);
-        const sunday = weekdayLabel(date) === "일";
-        const saturday = weekdayLabel(date) === "토";
+        const sunday = weekdayIndex(date) === 0;
+        const saturday = weekdayIndex(date) === 6;
         const isToday = date === today;
         const isFocused = active && !picking && date === focused;
         const inPick = active && picking && pickSpans.some((s) => date >= s.startDate && date <= s.endDate);

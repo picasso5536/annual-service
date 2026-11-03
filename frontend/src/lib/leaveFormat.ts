@@ -48,12 +48,23 @@ export function formatPeriodSplit(r: { currentPeriodDays?: number; nextPeriodDay
 }
 
 /**
+ * 자동 처리 종류: 승인·취소대기는 APPROVED, 취소는 CANCELLED(취소가 설정에 따라 바로 승인됨). 아니면 null.
+ * 화면 동작은 이 값으로 가르고, 글자는 {@link autoApprovalLabel} 로만 만든다.
+ */
+export function autoApprovalKind(r: { autoApproved?: boolean; status: string }): "APPROVED" | "CANCELLED" | null {
+  if (!r.autoApproved) return null;
+  if (r.status === "APPROVED" || r.status === "CANCEL_REQUESTED") return "APPROVED";
+  if (r.status === "CANCELLED") return "CANCELLED";
+  return null;
+}
+
+/**
  * 자동 승인 표시: 승인·취소대기는 "자동 승인", 취소는 "자동 취소"(취소가 설정에 따라 바로 승인됨). 아니면 null.
  */
 export function autoApprovalLabel(r: { autoApproved?: boolean; status: string }): string | null {
-  if (!r.autoApproved) return null;
-  if (r.status === "APPROVED" || r.status === "CANCEL_REQUESTED") return "자동 승인";
-  if (r.status === "CANCELLED") return "자동 취소";
+  const kind = autoApprovalKind(r);
+  if (kind === "APPROVED") return "자동 승인";
+  if (kind === "CANCELLED") return "자동 취소";
   return null;
 }
 
