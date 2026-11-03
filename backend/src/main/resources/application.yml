@@ -19,6 +19,10 @@ spring:
       # 엑셀 업로드 등 파일 크기 제한 (DoS·압축폭탄 완화)
       max-file-size: 5MB
       max-request-size: 8MB
+      # 이 크기까지는 메모리에서만 다루고 디스크 임시 파일을 만들지 않는다(기본 0 = 모든 업로드를 임시 폴더에 씀).
+      # 올리는 파일(직원 엑셀)에는 이름·이메일·전화번호가 들어 있어, 서버가 갑자기 꺼지면 임시 폴더에 남을 수 있었다
+      # (2026-11-03 ZAP Z6). 파일 한도(max-file-size)와 같게 두어, 받을 수 있는 파일은 디스크에 닿지 않는다.
+      file-size-threshold: 5MB
   jpa:
     open-in-view: false
     hibernate:

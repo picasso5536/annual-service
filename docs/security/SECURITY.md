@@ -91,7 +91,7 @@ sudo systemctl enable --now fail2ban
 - 비밀번호 **BCrypt** 해시 저장, API 응답에 비밀번호/해시 **미노출**
 - **서버 세션 인증**(Spring Session JDBC, 세션은 PostgreSQL 저장) + 역할기반 접근제어(RBAC), 메서드 단위 인가
   - 세션 쿠키 `SESSION`: **HttpOnly · Secure · SameSite=Lax** (JS에서 읽을 수 없음)
-  - **CSRF 보호**: `GET /api/auth/csrf` 로 `XSRF-TOKEN` 쿠키 발급 → POST/PUT/PATCH/DELETE 는 `X-XSRF-TOKEN` 헤더 필수(없으면 403)
+  - **CSRF 보호**: `GET /api/auth/csrf` 로 `XSRF-TOKEN` 쿠키 발급 → POST/PUT/PATCH/DELETE 는 `X-XSRF-TOKEN` 헤더 필수(없으면 403). `XSRF-TOKEN` 쿠키는 **SameSite=Lax**(2026-11-03 ZAP Z5), Secure 는 HTTPS 요청일 때. 화면이 값을 읽어 헤더로 보내야 하므로 HttpOnly 는 일부러 끈다(다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다)
   - **로그인 시 세션 ID 재발급**(세션 고정 방어), 로그아웃(`POST /api/auth/logout`) 시 **그 사용자의 모든 세션 폐기**(모든 기기). 세션을 지우면(로그아웃·비밀번호 변경·재설정·퇴사) 그 사용자의 열린 실시간 연결에 `signed-out` 을 보내 화면이 로그인 상태를 다시 확인한다
   - **자동 로그아웃 10분**(`SESSION_TIMEOUT`, 기본 10m): 화면이 클릭(터치)·키보드·스크롤 입력을 세어(마우스 이동은 제외) 그 시간 동안 없으면 `POST /api/auth/idle-logout` 으로 그 브라우저의 세션만 끝내고 로그인 화면으로 보낸다(1분 전 안내, 같은 브라우저의 탭끼리 공유). 화면이 스스로 하는 요청(알림 새로 고침·실시간 갱신)은 사용으로 치지 않는다. 시간은 `/api/auth/me` 의 `idleTimeoutSeconds` 로 화면에 알린다
   - 서버 세션도 같은 시간 동안 요청이 없으면 만료된다(브라우저를 닫은 경우). 쓰고 있는 동안에는 화면이 2분마다 알려 서버 세션이 먼저 끝나지 않는다. 서버 재시작 후에도 세션 유지(DB 저장). 세션 쿠키는 브라우저를 닫으면 지워진다
@@ -111,12 +111,14 @@ sudo systemctl enable --now fail2ban
   - 퇴사 등 비활성 계정도 같은 비용의 비밀번호 비교를 한 번 해 응답 시간으로 "있었던 계정"을 구분하지 못하게 한다
   - 접속 IP 판단: `forward-headers-strategy: native`(Tomcat RemoteIpValve)라 사설망 프록시(Caddy)가 보낸 X-Forwarded-For 만 믿는다. 클라이언트가 넣은 `Forwarded` 헤더는 쓰지 않고, Caddy 도 지운다(`header_up -Forwarded`) — IP 를 바꿔 가며 차단을 피하거나 남의 IP 를 잠그는 것을 막는다
 - **보안 응답 헤더**: Content-Security-Policy, Referrer-Policy, Permissions-Policy, X-Frame-Options: DENY, X-Content-Type-Options: nosniff
+  - CSP(`SecurityConfig.CONTENT_SECURITY_POLICY`): 스크립트·연결·글꼴·그림은 같은 출처만(그림·글꼴은 data: 도), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `form-action 'self'`(default-src 로 대신 정해지지 않아 따로 적음, 2026-11-03 ZAP Z4). `style-src` 는 UI 라이브러리의 인라인 style 때문에 `'unsafe-inline'` 을 둔다
 - **비밀정보 Docker secrets 분리**
 - 운영 프로파일에서 **Swagger/OpenAPI 문서 비활성**(API 명세 비노출)
 - **Docker 컨테이너 비-root 실행**(uid 10001)
 - **요청 크기 제한**(메모리 소진/DoS 완화)
   - 파일 업로드가 아닌 요청 본문은 1MB 까지(길이를 미리 알리지 않는 chunked 요청 포함). 넘으면 413 `REQUEST_TOO_LARGE`(`RequestBodyLimitFilter`)
   - 직원 엑셀 등록(multipart)은 파일 5MB·요청 8MB(`spring.servlet.multipart`). 압축 폭탄은 항목 20MB·압축 비율로 막고, 한 번에 2000명까지, 엑셀이 아닌 파일은 400
+  - 올린 파일은 5MB(파일 한도와 같음)까지 메모리에서만 다룬다(`file-size-threshold`, 2026-11-03 ZAP Z6). 직원 명단이 디스크 임시 폴더에 남지 않는다. 엑셀을 읽는 POI 도 메모리에서 푼다(임시 파일 없음)
   - 운영 Caddy 는 모든 요청 본문을 10MB 까지만 앱으로 넘긴다(`Caddyfile` 의 `request_body`)
   - 올리는 요청에만 적용하며, 내려받기(리포트 엑셀·백업)는 제한하지 않는다
 - 목록 API 의 page·size 범위 제한(page ≥ 0, size 1~100, 사용자 목록은 리포트 화면 때문에 1~1000)

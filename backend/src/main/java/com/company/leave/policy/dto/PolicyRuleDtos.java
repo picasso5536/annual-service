@@ -39,7 +39,7 @@ public final class PolicyRuleDtos {
     public record AwardRuleRequest(
             @Min(1) int years,
             @NotNull @DecimalMin("0.5") @DecimalMax("99.5") BigDecimal bonusDays,
-            @Size(max = 60) String name) {
+            @Size(max = 60) @SingleLine(label = "장기근속 포상 명칭") String name) {
     }
 
     // --- 경조사·공가 규정 ---
@@ -88,13 +88,13 @@ public final class PolicyRuleDtos {
     public record BlackoutRequest(
             @NotNull LocalDate startDate,
             @NotNull LocalDate endDate,
-            @NotBlank @Size(max = 100) String name) {
+            @NotBlank @Size(max = 100) @SingleLine(label = "금지 기간 명칭") String name) {
     }
 
     /** 달력에서 여러 날짜를 골라 금지 기간 등록: 이어진 묶음(spans)마다 금지 기간 하나(같은 명칭). */
     public record BlackoutsRequest(
             @NotEmpty @Size(max = DateSpan.MAX_SPANS) List<@Valid @NotNull DateSpan> spans,
-            @NotBlank @Size(max = 100) String name) {
+            @NotBlank @Size(max = 100) @SingleLine(label = "금지 기간 명칭") String name) {
     }
 
     /** 금지 기간 처리 결과: 자동 반려 / 자동 취소 / 유지 */

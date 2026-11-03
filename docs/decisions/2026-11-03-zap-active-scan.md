@@ -3,15 +3,19 @@
 - 날짜: 2026-11-03
 - 대상: testenv(http://localhost:8088, prod 프로필 jar)
 - 번호(Z1, Z2 …)는 이 문서 안의 번호다
-- 확인: Docker 없는 단위 테스트로만 확인했다. testenv 에서 ZAP 을 다시 돌려 보지는 않았다
+- 확인: 단위 테스트와 testenv 재검사(아래 "검사 기록" 3차)로 확인했다
 
 ## 결정·진행
 
 | # | 결정 | 상태 |
 |---|---|---|
-| Z1 | 한 줄 칸에 줄바꿈·탭 같은 제어 문자를 받지 않는다(400, 칸 이름이 든 안내). 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서 빼고 만든다(DB 값은 그대로) | 고침 `0f8036a` |
-| Z2 | 400이어야 할 요청 형식 오류 두 가지(이름 없는 주소 조건, 빈 상태 값)를 500 대신 400·정상 목록으로 | 고침 `a406897` |
-| Z3 | 메일 STARTTLS 를 켠 곳(운영 compose)에서는 "꼭" 쓴다: 암호화가 안 되면 평문으로 보내지 않고 발송 실패. 로컬·testenv 는 그대로 끔 | 고침(이 문서와 같은 커밋) |
+| Z1 | 한 줄 칸에 줄바꿈·탭 같은 제어 문자를 받지 않는다(400, 칸 이름이 든 안내). 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서 빼고 만든다(DB 값은 그대로). 2026-11-03 사용자: 미뤘던 칸도 같이 막는다 | 고침 `0f8036a`, 남은 칸 `fabcbcc` |
+| Z2 | 400이어야 할 요청 형식 오류 두 가지(이름 없는 주소 조건, 빈 상태 값)를 500 대신 400·정상 목록으로. 다른 목록 조건의 빈 값도 "조건 없음"으로 | 고침 `a406897`, 남은 목록 조건(c) `e4f46bf` |
+| Z3 | 메일 STARTTLS 를 켠 곳(운영 compose)에서는 "꼭" 쓴다: 암호화가 안 되면 평문으로 보내지 않고 발송 실패. 로컬·testenv 는 그대로 끔 | 고침 `9e6fe95` |
+| Z4 | CSP 에 `form-action 'self'` 를 더한다(ZAP 중간 "CSP: Failure to Define Directive with No Fallback") | 고침 `0271e8c` |
+| Z5 | XSRF-TOKEN 쿠키에 SameSite=Lax(ZAP 낮음 "Cookie without SameSite Attribute"). HttpOnly 는 의도대로 없음 | 고침 `761c556` |
+| Z6 | 엑셀 업로드를 5MB 까지 메모리에서만 다뤄 디스크 임시 파일을 만들지 않는다 | 고침 `cc10e25` |
+| - | 오탐·의도·운영 항목은 고치지 않는다(아래 "하지 않음") | 안 함 |
 
 ## Z1. 한 줄 칸의 제어 문자 → 리포트 엑셀 500
 
@@ -27,7 +31,10 @@
     문구 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."
   - 붙인 칸(모두 화면에서 한 줄 입력): 직원 등록·수정·본인 프로필의 이름·전화번호, 부서명(추가·수정), 직급명, 휴가 종류 이름
     (추가·수정), 일반 포상 항목 이름, 경조사·공가 규정 이름, 일정 제목(단건·여러 날짜), 일정 안내 메일 제목.
-  - 붙이지 않은 칸: 여러 줄이 정상인 칸(휴가·포상 사유, 일정 내용, 안내 메일 본문). 아래 ❓ 의 칸은 판단을 미뤘다.
+  - 붙이지 않은 칸: 여러 줄이 정상인 칸(휴가·포상 사유, 일정 내용, 안내 메일 본문).
+  - 2026-11-03 사용자 결정으로 더 붙인 칸(처음에 판단을 미뤘던 것): 금지 기간 명칭(`BlackoutRequest`·`BlackoutsRequest`),
+    장기근속 포상 명칭(`AwardRuleRequest`), 휴가 종류 코드(`LeaveTypeDtos.Create.code`), 포상 항목 설명
+    (`AwardDtos.ItemRequest.description`). 모두 화면에서 한 줄 입력이다. 선택 칸(장기근속 포상 명칭·포상 항목 설명)은 비워도 된다.
   - `GlobalExceptionHandler`: 이 검사에 걸리면 칸 이름이 든 문장을 `error.message` 로 보인다(화면은 message 만 띄운다).
     다른 검사 오류는 예전처럼 "입력값이 올바르지 않습니다."이고 칸별 문구는 `details` 에 있다.
   - 사용자 엑셀 일괄 등록: 셀 안 줄바꿈(Alt+Enter)·탭은 "2행: 이름에는 줄바꿈이나 탭 같은 … 쓸 수 없습니다."로 알린다
@@ -57,6 +64,16 @@
   - 조치: null 을 걸러 내고, 남는 것이 없으면 전부(`EnumSet.allOf`).
   - 같은 꼴: `GET /api/leave/promotion/targets?departmentIds=` 도 `LeavePromotionService.targets` 의 `Set.copyOf` 에서 NPE 라
     null 을 걸러 냈다(남는 부서가 없으면 부서 조건 없음).
+  - 덧붙임: MockMvc 로 같은 요청을 보내 보니 하나뿐인 `?status=` 는 Spring 이 빈 집합으로 바꿔 원래부터 "전부"였다. NPE 는
+    `?status=PENDING&status=`(→ [PENDING, null])나 `?status=,`(→ [null])처럼 빈 값이 섞일 때 났다.
+- **(c) 다른 목록 조건의 빈 값(열린 항목이던 것)**
+  - 확인한 동작(고치기 전, MockMvc 로 서비스에 넘어간 값을 잡아 봄): `GET /api/leave-requests` 는
+    `?statuses=PENDING&statuses=&departmentIds=3&departmentIds=` → 상태 [PENDING, null]·부서 [3, null],
+    `?statuses=,&departmentIds=,` → [null]·[null, null]. `GET /api/employees?departmentIds=,` 도 [null]. 이 값이 그대로 `IN` 조건이
+    되어 [null] 은 아무것도 맞지 않는 빈 목록(조건이 없을 때의 "전부"와 다름)이었다. 500 이 날 자리는 없었다.
+  - 조치: `common/web/RequestParams` 로 두 컨트롤러가 null 을 빼고 넘긴다. 남는 것이 없으면 빈 목록 = 조건 없음(전부)으로,
+    주소에 조건이 없을 때와 같다(`LeaveRequestSearch`·`EmployeeRepositoryImpl` 은 원래 빈 목록을 조건 없음으로 읽는다).
+    `RequestParamsTest` 가 실제 컨트롤러로 확인한다.
 
 ## Z3. 메일 STARTTLS 가 "켬"이지만 "꼭"은 아님
 
@@ -70,13 +87,73 @@
   배포 전 확인" 안내를 넣었다. 설정 해석은 `MailStartTlsSettingTest`, compose 해석은 `docker compose config` 로 확인했다.
 - ❓ 회사 SMTP 가 STARTTLS 를 지원하는지는 배포 전에 메일 담당자에게 확인한다(지원하지 않으면 메일이 나가지 않는다).
 
+## Z4. CSP 에 form-action 이 없음
+
+- **상황**: ZAP 중간 "CSP: Failure to Define Directive with No Fallback". CSP 는 있었지만 `form-action` 이 없었다.
+- **문제**: `form-action` 은 `default-src 'self'` 가 대신 정해 주지 않는 지시어다. 화면에 form 이 끼워 넣어지면 입력(비밀번호 등)을
+  다른 사이트로 보낼 수 있다.
+- **조치**: `SecurityConfig.CONTENT_SECURITY_POLICY` 끝에 `form-action 'self'`. 화면의 `<form>`(로그인·비밀번호·검색·직급
+  추가(PositionTab)·팀원 검색(TeamMembersTab) 등)은 모두 `action` 없이 `onSubmit` 에서 `preventDefault`(react-hook-form 은
+  `handleSubmit`)로 막고 API 를 부르는 것을 확인했다. 같은 출처라 막혀도 깨지지 않는다. `SecurityConfigHeadersTest` 가
+  지시어를 확인한다. SECURITY.md 6장에 CSP 지시어를 적었다.
+
+## Z5. XSRF-TOKEN 쿠키에 SameSite 없음
+
+- **상황**: ZAP 낮음 "Cookie without SameSite Attribute"(XSRF-TOKEN). 세션 쿠키 `SESSION` 은 이미 SameSite=Lax 였다.
+- **조치**: `SecurityConfig.xsrfCookieRepository()` 가 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 에
+  `setCookieCustomizer(c -> c.sameSite("Lax"))` 를 더한다. Secure 는 예전처럼 HTTPS 요청일 때만(운영은 Caddy 뒤 HTTPS 로 보임).
+  `SecurityConfigHeadersTest` 는 Tomcat 쿠키 처리기(`Rfc6265CookieProcessor`)가 실제로 쓰는 Set-Cookie 글자로
+  SameSite=Lax·HttpOnly 없음·Secure 를 확인한다(MockHttpServletResponse 의 머리글은 SameSite 를 빼고 적는다).
+- 함께 나온 ZAP "Cookie No HttpOnly Flag"(XSRF-TOKEN)는 고치지 않는다(아래 "하지 않음").
+
+## Z6. 엑셀 업로드 임시 파일
+
+- **상황**: `spring.servlet.multipart.file-size-threshold` 가 기본 0 이라 올린 파일은 모두 디스크 임시 폴더(Tomcat 작업 폴더)에
+  쓰였다가 요청이 끝나면 지워진다. 직원 엑셀 업로드에는 이름·이메일·전화번호가 들어 있어, 처리 중 서버가 갑자기 꺼지면 남을 수 있다.
+- **조치**: `file-size-threshold: 5MB`(파일 한도 `max-file-size` 와 같음). 받을 수 있는 파일은 메모리에서만 다룬다. 엑셀을 읽는
+  POI(`new XSSFWorkbook(InputStream)`)도 메모리에서 풀고 임시 파일을 만들지 않는다. 5MB 를 넘는 파일은 원래대로 거절된다
+  (거절되기 전 넘는 부분은 잠깐 디스크에 쓰일 수 있다). `MultipartTempFileSettingTest` 가 두 값이 같은지 확인한다.
+  SECURITY.md 6장(요청 크기 제한)에 적었다. DEPLOY.md 에는 업로드 설정 설명이 없어 고치지 않았다.
+
+## 하지 않음 (오탐·의도·운영 항목)
+
+| ZAP 알림 | 판단 | 이유 |
+|---|---|---|
+| 경로 추적(Path Traversal), `PUT /api/employees/{id}` | 오탐 | `{id}` 는 숫자(Long)로만 받아 파일 경로에 쓰이지 않는다. 응답이 달라진 것은 다른 id·형식 오류 때문 |
+| JSON 응답의 XSS(Reflected/Persistent) | 오탐 | 응답은 `application/json` 이고, 화면(React)은 글자를 이스케이프해 그린다. 프론트에 `innerHTML`·`dangerouslySetInnerHTML` 이 없다. 메일 HTML 은 `MailLayout` 이 이스케이프한다 |
+| XSRF-TOKEN 쿠키에 HttpOnly 없음 | 의도 | SPA 방식 CSRF: 화면(axios)이 쿠키 값을 읽어 `X-XSRF-TOKEN` 헤더로 보내야 한다. 다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다. 세션 쿠키 `SESSION` 은 HttpOnly |
+| CSP `style-src 'unsafe-inline'` | 그대로 | UI 라이브러리(Radix·shadcn)가 위치·크기를 인라인 style 로 쓴다. 스크립트는 `script-src 'self'` 로 막혀 있어 인라인 style 만으로는 스크립트를 실행할 수 없다 |
+| Private IP Disclosure | 의도·testenv | 이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다 |
+| Spring Actuator `/actuator/health` 공개 | 그대로 | `{"status":"UP"}` 만 준다(세부 정보 끔). 컨테이너 상태 확인(healthcheck)용. `info` 는 빈 값 |
+| HTTP Only Site(HTTPS 없음) | 운영 항목 | testenv 는 DEPLOY.md 방식 B(평문 HTTP)다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 2026-10-13 부터 보류 중 |
+| SQL 인젝션(부울), `GET /api/audit-logs` 의 `order` | 오탐 | `order` 는 SQL 에 들어가지 않는다: `"asc".equalsIgnoreCase(order)` 로 참/거짓만 만들고 정렬은 JPA `Sort.by(방향, "createdAt")` 가 한다(asc 가 아니면 모두 최신순). 검사 중에는 ZAP 요청마다 이벤트 로그가 새로 쌓여 두 번 조회한 결과가 달랐을 뿐이다. 검사 뒤 `desc`·`desc AND 1=1 -- `·`desc OR 1=1 -- ` 세 응답이 같음을 확인했다(3차) |
+| 참고(Informational) 항목 | 그대로 | 현대 웹앱(SPA) 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음 |
+
+## 검사 기록
+
+| 차수 | 시각 | 결과 |
+|---|---|---|
+| 1차 | 2026-11-03 10:15 | Default Policy, 요청 7,392건. 알림 높음 1·중간 4·낮음 7·참고 6 종류, 서버 500 33건(제어 문자 7, 이름 없는 주소 조건 25, 빈 상태 값 1). Z1~Z6 의 출발점 |
+| 2차 | 2026-11-03 11:20 | 무효: 로그인 세션이 붙지 않은 채 돌았다(익명 세션 106개, 변경 요청 0건). 고치지 않은 항목까지 사라져 비교에 쓰지 않는다 |
+| 3차 | 2026-11-03 11:34 | Z1~Z6 반영 jar(main 78eb3ec), testenv 는 ZAP 전 덤프로 되돌린 뒤 재빌드. 로그인 상태 유지 확인(admin 세션 11:28~11:32, PUT 162·POST 141·엑셀 내보내기 301건 처리). 서버 ERROR 0건. "CSP: Failure to Define Directive" 사라짐, SameSite 는 응답 머리글로 직접 확인(`XSRF-TOKEN=…; Path=/; SameSite=Lax`). 남은 알림은 위 "하지 않음" 표뿐이고 새로 나온 SQL 인젝션은 오탐 |
+
+- ZAP 이 다시 볼 기회가 없어 3차에 나오지 않은 알림(CSP style-src, 쿠키 HttpOnly, Private IP)은 고쳐진 것이 아니다. 브라우저가 첫
+  화면과 쿠키를 이미 갖고 있어 해당 응답이 다시 오지 않았다. 설정은 위 표 그대로다.
+- 다시 돌릴 때: ZAP HTTP Sessions 에서 예전 세션을 지우고 새로 로그인한 세션 하나만 Set Active 한다. 로그인 화면 창은 닫는다
+  (10분 무입력 자동 로그아웃이 검사 세션까지 끝낸다).
+
+## ZAP 이 보지 못하는 것 (따로 점검)
+
+- ❓ 로그인 주소(`/api/auth/login`·비밀번호 찾기)는 로그인 차단(5번 실패 시 15분) 때문에 검사에서 뺐다. 로그인 쪽 점검은 따로
+  남아 있다.
+- ❓ 접속기록: 누가 언제 무엇을 봤는지(조회 기록)와 보관 기간은 ZAP 이 판단하지 못한다. 지금 이벤트 로그는 변경·로그인·엑셀
+  내려받기·메일 발송을 남기고 단순 조회는 남기지 않는다. 회사(개인정보 담당)가 정할 일이라 확인이 필요하다.
+
 ## ❓ 열린 항목
 
-- ❓ 한 줄 입력인데 이번에 검사를 붙이지 않은 칸: 금지 기간 이름(`BlackoutRequest`·`BlackoutsRequest`), 장기근속 포상 이름
-  (`AwardRuleRequest`), 휴가 종류 코드(`LeaveTypeDtos.Create.code`), 포상 항목 설명(`AwardDtos.ItemRequest.description`, 화면은
-  한 줄 입력이지만 설명 글이라 여러 줄을 허용할지 정하지 않았다). 엑셀 시트 이름·메일 머리글에는 들어가지 않는다. 같이 막을지?
-- ❓ 다른 목록 조건의 빈 값: `GET /api/leave-requests?statuses=`·`departmentIds=`, `GET /api/employees?departmentIds=` 는
-  null 이 든 채로 `IN` 조건이 된다. 500 이 날 자리(copyOf 등)는 없지만, 빈 값이 "전부"가 아니라 "해당 없음"으로 읽힐 수 있다.
-  DB 를 띄워 확인하지 않았다.
-- ❓ 이미 DB 에 제어 문자가 든 값(ZAP 이 넣은 testenv 직원 이름 등)은 그대로다. 화면에서 그 직원을 수정하려면 이름을 고쳐야
-  저장된다. testenv 는 -Reset 으로 지울지, 그대로 둘지.
+- 해결(2026-11-03 사용자: 같이 막는다): 검사를 미뤘던 칸(금지 기간 명칭, 장기근속 포상 명칭, 휴가 종류 코드, 포상 항목 설명)에도
+  붙였다. Z1 조치 참고.
+- 해결: 다른 목록 조건의 빈 값(`GET /api/leave-requests?statuses=`·`departmentIds=`, `GET /api/employees?departmentIds=`).
+  Z2 (c) 참고.
+- 해결: ZAP 이 testenv 에 넣은 제어 문자 이름은 3차 전에 ZAP 전 덤프(2026-11-02 10:51)로 되돌려 지웠다(-Reset 없이). 운영에는
+  이런 값이 없다.
