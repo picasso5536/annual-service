@@ -370,6 +370,7 @@
       <li><a href="#s6-10">6.10 이벤트(감사) 로그</a></li>
       <li><a href="#s6-11">6.11 이벤트 로그에 남는 사건 목록</a></li>
       <li><a href="#s6-12">6.12 개인정보 칸 암호화</a></li>
+      <li><a href="#s6-13">6.13 엑셀 내려받기 보호</a></li>
     </ol>
   </li>
   <li><a href="#s7"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3.3-5.5 6.5-5.5s5.8 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/></svg><span class="lbl">7. 권한 모델과 역할별 범위</span></a>
@@ -458,7 +459,7 @@
 <div class="card-head" data-deco><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></svg><span>문서 개요</span></div>
 <table class="meta">
   <tr><td>문서 목적</td><td>본 시스템을 처음 접하는 개발자가 코드만으로 운영·유지보수·기능 추가를 수행할 수 있도록 구조, 규칙, 절차를 기록한다.</td></tr>
-  <tr><td>작성 근거</td><td>2026년 10월 30일 기준 소스 코드, 설정 파일(application*.yml), 데이터베이스 마이그레이션(V1~V36), 빌드 스크립트, 컨테이너 구성 파일, 설치 스크립트. 기존 문서는 참조하지 않았다.</td></tr>
+  <tr><td>작성 근거</td><td>2026년 11월 3일 기준 소스 코드, 설정 파일(application*.yml), 데이터베이스 마이그레이션(V1~V36), 빌드 스크립트, 컨테이너 구성 파일, 설치 스크립트. 기존 문서는 참조하지 않았다.</td></tr>
   <tr><td>대상 독자</td><td>본 시스템을 인수하여 유지보수, 수정, 기능 추가, 배포를 담당하는 개발자</td></tr>
   <tr><td>시스템 명칭</td><td>연차관리 시스템 (Spring Boot 애플리케이션 이름 <code>annual-leave</code>, 버전 0.1.0)</td></tr>
   <tr><td>표기 규칙</td><td>자바 패키지 경로는 <code>backend/src/main/java/com/company/leave/</code> 이하를 기준으로 표기한다. 프런트엔드 경로는 <code>frontend/src/</code> 이하를 기준으로 표기한다. 역할 표기는 HR = <code>HR_ADMIN</code> 또는 <code>SYSTEM_ADMIN</code>, LEAD+ = <code>TEAM_LEAD</code> 이상, SYS = <code>SYSTEM_ADMIN</code> 전용, 인증 = 로그인한 모든 사용자, 공개 = 로그인 불필요를 뜻한다.</td></tr>
@@ -782,6 +783,7 @@ AL_KEY_FILE=/경로/master.key bash secrets-encrypt.sh   # 키 위치 변경</co
   <tr><td><code>MAIL_USERNAME</code></td><td>backend</td><td>SMTP 계정. 비밀번호는 시크릿 파일</td><td>빈 값</td></tr>
   <tr><td><code>MAIL_AUTH</code></td><td>backend</td><td>SMTP 인증 사용 여부</td><td><code>true</code></td></tr>
   <tr><td><code>MAIL_STARTTLS</code></td><td>backend</td><td>STARTTLS 사용 여부</td><td><code>true</code></td></tr>
+  <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>backend</td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다. 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다(ZAP Z3)</td><td><code>MAIL_STARTTLS</code> 와 같음</td></tr>
   <tr><td><code>MAIL_FROM</code></td><td>backend</td><td>보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code></td></tr>
   <tr><td><code>BACKUP_DIR</code></td><td>backend 볼륨</td><td>호스트의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code></td></tr>
   <tr><td><code>DATA_KEY</code></td><td>backend</td><td>개인정보 암호화 키. 시크릿 <code>data_key</code> 가 없을 때의 대체 경로이며, compose 는 시크릿 파일을 쓰므로 보통 두지 않는다(<code>.env</code> 에 적어도 backend <code>environment</code> 에 추가해야 전달됨)</td><td>없음</td></tr>
@@ -845,6 +847,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td><code>spring.jpa.properties.hibernate.default_batch_fetch_size</code></td><td>-</td><td>100</td><td>N+1 완화</td></tr>
   <tr><td><code>spring.mail.host / port / username / password</code></td><td><code>MAIL_HOST</code> / <code>MAIL_PORT</code> / <code>MAIL_USERNAME</code> / <code>MAIL_PASSWORD</code></td><td><code>localhost</code> / 1025 / 빈 값 / 빈 값</td><td>운영 비밀번호는 시크릿 <code>mail_password</code></td></tr>
   <tr><td><code>spring.mail.properties.mail.smtp.auth / starttls.enable</code></td><td><code>MAIL_AUTH</code> / <code>MAIL_STARTTLS</code></td><td>false / false</td><td>운영 compose 기본은 true / true</td></tr>
+  <tr><td><code>spring.mail.properties.mail.smtp.starttls.required</code></td><td><code>MAIL_STARTTLS_REQUIRED</code>(비우면 <code>MAIL_STARTTLS</code>)</td><td>false</td><td>켜면 암호화가 안 될 때 평문으로 보내지 않는다. 운영 compose 는 <code>MAIL_STARTTLS</code> 를 따라 true, 로컬·testenv(mailpit 은 STARTTLS 미지원)는 false(2026-11-03 ZAP Z3, <code>MailStartTlsSettingTest</code>)</td></tr>
   <tr><td>SMTP 시간 제한</td><td>-</td><td>connection 5000ms, timeout 10000ms, write 10000ms, <code>sendpartial=true</code></td><td>일부 수신자 거부 시 나머지에게는 발송</td></tr>
   <tr><td><code>app.cors.allowed-origins</code></td><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:5173,http://localhost:3000</code></td><td>운영은 <code>APP_ORIGIN</code> 값</td></tr>
   <tr><td><code>app.mail.from</code></td><td><code>MAIL_FROM</code></td><td><code>no-reply@annual-leave.local</code></td><td>발신자</td></tr>
@@ -1230,6 +1233,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>이메일 찾기용 지문</td><td>HMAC-SHA256(trim·소문자 이메일), 16진수 64자</td><td><code>BlindIndex</code>, <code>employees.email_hash</code></td></tr>
   <tr><td>용도별 키 유도</td><td>마스터 키(16진수 64자리)에서 HMAC-SHA256(마스터 키, 용도 라벨)로 암호화 키와 지문 키를 따로 뽑는다</td><td><code>DataKeys</code></td></tr>
   <tr><td>로그인 세션 내용</td><td>같은 AES-256-GCM(바이트, Base64 없이 <code>v1:</code> 3바이트 접두)</td><td><code>SessionEncryptionConfig</code>, <code>spring_session_attributes.attribute_bytes</code></td></tr>
+  <tr><td>엑셀 파일 비밀번호</td><td>POI Agile 암호화(AES-256, SHA-512; 엑셀 2010 이후 "암호 설정"과 같음). 비밀번호는 SecureRandom 12자(0·O·1·l·I 제외 57글자), 메일로만 전달</td><td><code>excel/ExcelEncryption</code>, <code>excel/ProtectedExportService</code>(6.13 절)</td></tr>
   <tr><td>미사용</td><td>JWT 는 쓰지 않는다. DB 자체 암호화(TDE, pgcrypto)도 쓰지 않는다</td><td>-</td></tr>
 </table>
 
@@ -1237,7 +1241,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <section class="card">
 <h3 id="s6-10"><span class="badge">6.10</span> <span class="ttl">이벤트(감사) 로그(<code>audit/</code>)</span></h3>
 <ul>
-  <li><code>AuditAspect</code>(<code>@Order(HIGHEST_PRECEDENCE)</code>, 권한 검사보다 바깥에서 동작하므로 거부된 시도도 실패로 기록)가 모든 컨트롤러의 POST/PUT/PATCH/DELETE 와, 패턴이 <code>/export</code>·<code>/download</code> 로 끝나는 GET 을 기록한다. <code>/api/auth/**</code> 와 복원은 각 서비스가 직접 기록한다.</li>
+  <li><code>AuditAspect</code>(<code>@Order(HIGHEST_PRECEDENCE)</code>, 권한 검사보다 바깥에서 동작하므로 거부된 시도도 실패로 기록)가 모든 컨트롤러의 POST/PUT/PATCH/DELETE 와, 패턴이 <code>/export</code>·<code>/download</code> 로 끝나는 GET 을 기록한다(엑셀 내보내기는 2026-10-30부터 POST 라 변경 요청으로 남고, <code>/export</code> GET 은 지금 없다). <code>/api/auth/**</code> 와 복원은 각 서비스가 직접 기록한다.</li>
   <li>기록 항목: 행위자(없으면 "SYSTEM"), action(경로 마지막 동사 approve/reject/cancel/... 또는 HTTP 메서드), entity_type(<code>api</code> 다음 경로 조각), entity_id(숫자 경로 변수), detail(<code>AuditDescriptions</code> 의 한국어 설명, 실패 시 사유 추가), success.</li>
   <li><code>AuditService.record</code> 는 <code>REQUIRES_NEW</code> 트랜잭션으로 저장하여 본 처리가 롤백되어도 남는다. 컬럼 길이에 맞춰 잘라내며 NUL 문자를 제거한다.</li>
   <li>메일 발송도 action <code>mail_send</code> 로 기록된다(본문은 저장하지 않음).</li>
@@ -1259,7 +1263,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>행위자</td><td>로그인한 사용자(ID·이름). 없으면 "SYSTEM"</td></tr>
   <tr><td>동작(action)</td><td>경로 마지막 조각이 approve, reject, cancel, move, reactivate, password, grant, run, send, import, export, read-all, register, sync, withdraw, revoke 이면 그 동사(<code>cancel/approve</code> 는 <code>cancel_approve</code>), 아니면 HTTP 메서드(POST=생성, PUT=수정, PATCH=변경, DELETE=삭제)</td></tr>
   <tr><td>대상(entity_type, entity_id)</td><td><code>/api/</code> 다음 조각(employees, leave-requests 등)과 경로의 숫자 변수(화면에는 <code>#14</code> 처럼 표시)</td></tr>
-  <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명. 내보내기·내려받기는 조회 조건("연도 2026 · 직원 ID 8, 2")이나 파일명을 덧붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
+  <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명. 컨트롤러가 처리 중에 <code>AuditNotes.add(request, 문구)</code> 로 넘긴 문구를 " · " 로 이어 붙인다(엑셀 내보내기의 사유·비밀번호 받는 사람·조회 조건 "연도 2026 · 직원 ID 8, 2"; 비밀번호는 절대 넣지 않는다). 백업 내려받기는 파일명을 덧붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
 </table>
 
 <h4>자동 기록되는 상세 문구와 요청</h4>
@@ -1272,7 +1276,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>비밀번호 재설정 메일 발송</td><td>PATCH /api/employees/{id}/password</td></tr>
   <tr><td>내 정보 수정 · 내 비밀번호 변경 · 휴가 메일 참조 저장</td><td>PUT /api/employees/me/profile · PATCH /api/employees/me/password · PUT /api/employees/me/mail-cc</td></tr>
   <tr><td>사용자 엑셀 일괄 등록</td><td>POST /api/employees/import</td></tr>
-  <tr><td>사용자 엑셀 내보내기(조회 조건 포함)</td><td>GET /api/employees/export</td></tr>
+  <tr><td>사용자 엑셀 내보내기(사유 · 비밀번호 받는 사람 · 조회 조건)</td><td>POST /api/employees/export</td></tr>
   <tr><td rowspan="5">부서·팀</td><td>부서 추가</td><td>POST /api/departments</td></tr>
   <tr><td>부서 수정</td><td>PUT /api/departments/{id}</td></tr>
   <tr><td>부서 이동</td><td>PATCH /api/departments/{id}/move</td></tr>
@@ -1301,7 +1305,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td rowspan="2">캘린더·공휴일</td><td>일정 추가 · 일정 추가(여러 날짜) · 일정 수정 · 일정 삭제</td><td>POST /api/calendar/events · /batch · PUT /{id} · DELETE /{id}</td></tr>
   <tr><td>공휴일 동기화</td><td>POST /api/holidays/sync</td></tr>
   <tr><td>알림</td><td>알림 모두 읽음</td><td>POST /api/notifications/read-all</td></tr>
-  <tr><td>리포트</td><td>연차현황표 엑셀 내보내기(연도·부서 ID·직원 ID 조건 포함)</td><td>GET /api/reports/leave-usage/export</td></tr>
+  <tr><td>리포트</td><td>연차현황표 엑셀 내보내기(사유 · 비밀번호 받는 사람 · 연도·부서 ID·직원 ID 조건)</td><td>POST /api/reports/leave-usage/export</td></tr>
   <tr><td rowspan="4">백업</td><td>지금 백업</td><td>POST /api/backups</td></tr>
   <tr><td>자동 백업 설정 변경</td><td>PUT /api/backups/settings</td></tr>
   <tr><td>백업 파일 삭제</td><td>DELETE /api/backups/{fileName}</td></tr>
@@ -1391,7 +1395,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td><code>promotion_notices</code></td><td><code>email</code></td><td></td></tr>
   <tr><td><code>spring_session_attributes</code></td><td><code>attribute_bytes</code></td><td>세션에 이메일·이름이 들어간다. JPA 가 아니므로 Spring Session 변환기로 처리</td></tr>
 </table>
-<p>칸을 나눌 때는 다음 순서로 판단한다(결정 문서 "분류 기준"). ① 이미 일방향 해시인가(비밀번호, 재설정 토큰) → 제외. ② Spring·DB 내부 칸인가(Flyway 기록, <code>version</code>) → 제외. ③ 사람을 알아볼 수 있는 값이거나 사람이 쓴 내용인가 → 아니면 제외(부서명, 직급명, 휴가 종류, 공휴일, 정책). ④ DB 가 비교·계산·연결에 쓰는가(ID·FK, 범위로 찾는 날짜, 상태·종류, 더하는 숫자, 참·거짓) → 제외. ⑤ 남으면 암호화하고, 그 칸으로 찾기·중복 검사를 해야 하면 HMAC 지문 칸을 함께 둔다. 경조사·공가 규정 이름과 포상 항목 이름의 사본(<code>special_rule_name</code>, <code>item_name</code>, <code>item_description</code>)은 그대로 둔다(추가 결정 9).</p>
+<p>칸을 나눌 때는 다음 순서로 판단한다(결정 문서 "분류 기준"). ① 이미 일방향 해시인가(비밀번호, 재설정 토큰) → 제외. ② Spring·DB 내부 칸인가(Flyway 기록, <code>version</code>) → 제외. ③ 사람을 알아볼 수 있는 값이거나 사람이 쓴 내용인가 → 아니면 제외(부서명, 직급명, 휴가 종류, 공휴일, 정책). ④ DB 가 비교·계산·연결에 쓰는가(ID·FK, 범위로 찾는 날짜, 상태·종류, 더하는 숫자, 참·거짓) → 제외. ⑤ 남으면 암호화하고, 그 칸으로 찾기·중복 검사를 해야 하면 HMAC 지문 칸을 함께 둔다. 어느 단계에서든 <strong>다른 칸으로 같은 정보가 짐작되는지도 함께 본다</strong>(아래 "남는 한계": 암호화한 칸의 정보가 평문 칸의 조합으로 드러나면 그 칸만 암호화해도 효과가 작다). 경조사·공가 규정 이름과 포상 항목 이름의 사본(<code>special_rule_name</code>, <code>item_name</code>, <code>item_description</code>)은 그대로 둔다(추가 결정 9).</p>
 
 <h4>키 관리</h4>
 <table>
@@ -1413,7 +1417,8 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <li>이벤트 로그 사용자 검색: 이름·이메일이 맞는 직원 ID 로 <code>actor_id</code> 를 찾고, 그 직원 계정의 로그인 실패·차단 기록(대상 ID = 직원 ID)도 함께 찾는다. 상세(<code>detail</code>) 본문 검색은 없어졌다(화면 안내문에서도 "상세" 제거).</li>
   <li>휴가 목록 검색: 신청자·결재자 이름은 직원 ID 로 바꿔 찾고, 사유 검색은 없어졌다(2026-10-30 결정).</li>
   <li>로그인 실패 기록의 도메인 판단(<code>AuthService.domainForLog</code>): 끝부분 일치 질의 대신 직원 이메일을 복호화해 도메인 목록과 비교한다.</li>
-  <li>서버 로그에는 이메일·이름을 쓰지 않고 직원 ID 만 남긴다(메일 발송 로그의 받는 주소·제목, 연차 부여 실패 로그의 이름 제거).</li>
+  <li>서버 로그에는 이메일·이름을 쓰지 않고 직원 ID 만 남긴다(2026-10-29 추가 결정 1, main 7c283fb): 메일 발송 실패 로그는 받는 주소가 섞일 수 있는 오류 문구 대신 예외 종류만, 공지 메일 제목도 빼고; 비밀번호 재설정 제한 초과 로그는 이메일·IP 를 빼고; 휴가 자동 승인 안 함 로그는 이름이 든 문구 대신 오류 코드만. 원문은 이벤트 로그(암호문)에 남는다.</li>
+  <li>예약 작업 실행 기록(<code>scheduled_job_runs.message</code>)은 암호화하지 않는 표이고 같은 문구가 서버 로그에도 찍히므로, 직원은 <code>JobRunRecorder.employeeRef(id)</code>("직원 #12")로만 적는다. 자동화 탭은 <code>AutomationService.withNames</code> 가 보여 줄 때 지금 이름으로 바꾼다(찾지 못한 번호는 그대로). 수동 실행 응답의 이름 목록은 그대로다.</li>
 </ul>
 
 <h4>기존 데이터 암호화 절차(V33 → V34 → V35)</h4>
@@ -1425,12 +1430,44 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 </ol>
 <p class="small">자바 마이그레이션은 <code>FieldCipher</code>·<code>BlindIndex</code> 빈을 주입받으므로 키가 있어야만 실행된다. 체크섬을 두지 않아(<code>getChecksum</code> = null) 클래스를 고쳐도 Flyway 검증은 통과하지만, 이미 적용된 마이그레이션은 수정하지 않는다는 규칙은 같다.</p>
 
+<h4>남는 한계(평문 칸으로 짐작되는 정보)</h4>
+<p>아래 칸들은 암호화하지 않고 그대로 둔다(2026-10-30 사용자 결정, 문서에만 적는다). DB 가 비교·계산·연결에 쓰는 칸이라 암호화하면 기능이 서지 않거나, 암호화해도 같은 정보가 다른 칸으로 드러나기 때문이다. 이 칸들만으로는 "직원 번호"까지지만, 부서·직급·권한을 합치면 사내 사람은 특정될 수 있다. V35 의 입사일 암호화는 DB 에 직접 접근하는 사람에 대한 부분 보호이며, 실제 대책은 DB 접속자를 줄이는 운영 조치다(보류 중인 운영 항목).</p>
+<table>
+  <tr><th>짐작되는 정보</th><th>평문 칸</th><th>왜 그대로 두나</th></tr>
+  <tr><td>입사일</td><td><code>promotion_notices.period_end</code>(연차 사용 기한 = 입사 기념일 전날 → +1일이면 월·일), <code>sent_at + days_left</code>(같은 날짜), <code>auto_months</code>(대략)</td><td><code>sent_at</code> 은 최근 발송 집계(<code>PromotionNoticeRepository.summarize</code>)에 쓴다. 촉진 기록은 기한을 보여 주는 것이 목적이다</td></tr>
+  <tr><td>입사 연도</td><td><code>leave_balances.year</code>(첫 기간의 연도 ≈ 입사 연도), <code>leave_requests.applied_year</code>, 첫해 <code>granted</code>(비례 일수), <code>created_at</code></td><td><code>year</code> 는 고유 키(<code>uq_leave_balances_emp_year</code>), 차감 기간 찾기(<code>findByEmployeeIdAndYear</code>, <code>findByYearIn</code>, <code>…OrderByYearDesc</code>), 이월·소멸·전 직원 조회에 쓴다. <code>granted</code> 는 더하는 숫자, <code>created_at</code> 은 <code>BaseTimeEntity</code> 공통 칸이라 예외를 두어야 한다</td></tr>
+  <tr><td>퇴사 처리일</td><td><code>employees.status = RESIGNED</code> 이고 그 뒤 수정이 없으면 <code>updated_at</code> ≈ 퇴사 처리일</td><td><code>status</code> 는 <code>findByStatus</code>·<code>countByStatus</code>(재직자 목록·인원 집계) 조건이다</td></tr>
+  <tr><td>누구인지</td><td><code>employees.department_id</code>, <code>position_id</code>, <code>role_assignments</code>(한 팀에 그 직급·팀장이 한 명이면 특정됨). <code>departments.name</code> 에 사람 이름을 쓰면 이름이 된다</td><td>조인 번호·EXCLUDE 제약·권한 확인에 쓴다. 부서 이름은 엑셀 가져오기가 이름으로 찾는다(<code>DepartmentRepository.findByName</code>) → "부서 이름에 사람 이름 금지"를 운영 규칙으로 둔다</td></tr>
+  <tr><td>무슨 휴가인지</td><td><code>leave_requests.leave_type_id</code> + 시작·끝 날짜("이 날 병가" 사실, 사유만 암호문). <code>special_rule_name</code>, <code>leave_awards.item_name</code>·<code>item_description</code>(사본)</td><td>날짜는 범위 질의(겹침·달력·금지 기간·연속 한도·엑셀)에 쓰고, 개인정보 보호법 제23조·안전성 확보조치 기준 제7조도 요구하지 않는다. 사본 칸은 같은 줄의 <code>special_rule_id</code>·<code>item_id</code> 로 같은 이름을 알 수 있어 암호화해도 효과가 없다(추가 결정 9)</td></tr>
+</table>
+
 <h4>주의</h4>
 <ul>
   <li>native query 와 JPQL 비교 조건은 변환기를 거치지 않는다. 암호화 칸을 WHERE·ORDER BY 에 쓰면 암호문과 비교되므로 지문 칸이나 자바 비교로 바꾼다.</li>
   <li>암호화 칸은 매번 다른 암호문이 되므로 같은 값인지 DB 에서 비교할 수 없다. 같은 값 찾기가 필요하면 지문 칸을 둔다.</li>
   <li>새 개인정보 칸을 추가하는 절차는 13.3 절.</li>
 </ul>
+
+</section>
+<section class="card">
+<h3 id="s6-13"><span class="badge">6.13</span> <span class="ttl">엑셀 내려받기 보호(<code>excel/ProtectedExportService</code>)</span></h3>
+<p>엑셀 내려받기 보호는 개인정보가 든 두 엑셀(연차현황표, 사용자 엑셀)을 내려받을 때마다 사유를 받고, 새 무작위 비밀번호로 파일을 잠근 뒤 그 비밀번호를 메일로만 보내는 방식이다. 파일이 밖으로 새도 비밀번호 없이는 열 수 없다. 결정 내역은 <code>docs/decisions/2026-10-30-encrypted-excel-export.md</code>(2026-10-30 사용자 결정, main 반영 a2aa7e9).</p>
+<table>
+  <tr><th>항목</th><th>내용</th></tr>
+  <tr><td>대상</td><td><code>POST /api/reports/leave-usage/export</code>(HR·SYSTEM_ADMIN·팀장, 팀장은 맡은 팀 범위), <code>POST /api/employees/export</code>(HR·SYSTEM_ADMIN). 둘 다 GET 에서 POST 로 바꿨다: 사유가 주소(접근 로그·브라우저 기록)에 남지 않게. 옛 GET 은 지웠다</td></tr>
+  <tr><td>사유</td><td>필수, 200자(<code>MAX_REASON</code>). 공백만이면 거절. 줄바꿈은 빈칸으로 바꿔 한 줄로 만든다(<code>clean</code>). 이벤트 로그 상세에만 남는다(<code>AuditNotes</code>, 상세 칸은 암호문)</td></tr>
+  <tr><td>비밀번호</td><td>내려받을 때마다 새로 SecureRandom 12자, 헷갈리는 0·O·1·l·I 를 뺀 57글자(<code>PASSWORD_CHARS</code>). DB·서버 로그·이벤트 로그·응답 어디에도 남기지 않는다</td></tr>
+  <tr><td>파일 잠금</td><td><code>ExcelEncryption.encrypt</code>: POI 5.4 Agile 암호화(AES-256, SHA-512). 엑셀 2010 이후의 "암호 설정"과 같은 방식이라 새 의존성이 없다. <code>isEncrypted</code> 는 가져오기 때 잠긴 파일을 알아보는 데 쓴다</td></tr>
+  <tr><td>받는 사람</td><td>기본은 내려받는 사람 본인의 이메일. 본인 주소가 있는데 다른 사람(<code>passwordRecipientId</code>)을 보내면 400. 주소가 없는 관리 계정(<code>admin</code>, <code>MeResponse.hasMailAddress = false</code>)은 재직 중이고 주소가 있는 직원 한 명을 골라야 하며, 화면은 보내기 전에 이름·부서·메일을 확인 창으로 보여 준다(<code>components/ProtectedExportDialog.tsx</code>)</td></tr>
+  <tr><td>메일</td><td><code>mail/ExportPasswordMailService.send</code> 가 <strong>요청 안에서 동기로</strong> 보낸다(다른 메일처럼 커밋 뒤 비동기 이벤트가 아니다). 제목 "[연차관리] 엑셀 파일 비밀번호 안내 (연차현황표 엑셀, 2026-10-30 14:05)"에는 비밀번호를 넣지 않는다(제목은 이벤트 로그 메일 기록에 남으므로). 본문(<code>ExportPasswordMailTemplates.password</code>)에 파일 이름·내려받은 사람·사유·비밀번호·화면 바로가기</td></tr>
+  <tr><td>메일 실패</td><td>502 <code>EXPORT_MAIL_FAILED</code> 이고 파일도 주지 않는다. SMTP 가 없는 로컬 개발에서는 내려받기가 안 된다(testenv 는 mailpit 이 받는다)</td></tr>
+  <tr><td>응답</td><td>잠긴 xlsx 바이트 + 헤더 <code>X-Password-Mail-To</code>(앞 두 글자만 남긴 가린 주소 "ho***@company.com"). 화면이 "비밀번호를 … 로 보냈습니다"로 알린다</td></tr>
+  <tr><td>이벤트 로그</td><td>"연차현황표 엑셀 내보내기 · 사유: … · 비밀번호 받는 사람 홍길동 · 연도 2026 · 직원 ID 8"(<code>AuditNotes</code>, 6.10 절). 실패해도 사유까지는 남는다</td></tr>
+  <tr><td>가져오기</td><td>사용자 엑셀 일괄 등록에 잠긴 파일을 올리면 "암호를 지워 저장한 뒤 다시 올려 주세요"(<code>EmployeeExcelService.open</code>). 서버가 암호를 받아 푸는 기능은 없다</td></tr>
+  <tr><td>실시간</td><td>데이터를 바꾸지 않으므로 두 POST 는 SSE 신호를 보내지 않는다(<code>RealtimeConfig</code> 제외 목록)</td></tr>
+  <tr><td>테스트</td><td><code>ProtectedExportServiceTest</code>(사유·받는 사람·메일 실패), <code>ExcelEncryptionTest</code>(잠근 파일은 비밀번호로만 열림), <code>ExcelExportControllerTest</code>(두 엔드포인트의 응답·헤더·권한)</td></tr>
+</table>
+<p class="small">❓ 결정 문서에 열린 항목: 비밀번호 12자·사유 200자·메일 제목 등 개발자가 정한 값을 그대로 둘지, 비밀번호 메일을 잃었을 때 다시 보내기가 필요한지(지금은 다시 내려받으면 새 비밀번호).</p>
 
 </section>
 <!-- ===================================================== -->
@@ -1757,7 +1794,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>기본 경로</td><td><code>/api</code>. 프런트엔드 axios 의 baseURL 도 <code>/api</code></td></tr>
   <tr><td>응답 형식</td><td><code>{"success": true, "data": …}</code> 또는 <code>{"success": false, "error": {"code": "…", "message": "…", "details": …}}</code>. null 필드는 생략</td></tr>
-  <tr><td>오류 처리</td><td><code>BusinessException(ErrorCode, 메시지)</code> → <code>ErrorCode</code> 의 HTTP 상태. 검증 실패(400 <code>INVALID_INPUT</code>)는 <code>details</code> 에 필드별 메시지. 낙관적 잠금 충돌·무결성 위반은 409 <code>CONFLICT</code>. 알 수 없는 경로는 404 <code>INVALID_INPUT</code>. 그 외 500 <code>INTERNAL_ERROR</code>. 전체 코드는 부록 A</td></tr>
+  <tr><td>오류 처리</td><td><code>BusinessException(ErrorCode, 메시지)</code> → <code>ErrorCode</code> 의 HTTP 상태. 검증 실패(400 <code>INVALID_INPUT</code>)는 <code>details</code> 에 필드별 메시지(메시지는 "입력값이 올바르지 않습니다."). 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 그대로 나간다. 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>)도 400 <code>INVALID_INPUT</code>(2026-11-03 ZAP Z1·Z2, <code>docs/decisions/2026-11-03-zap-active-scan.md</code>). 낙관적 잠금 충돌·무결성 위반은 409 <code>CONFLICT</code>. 알 수 없는 경로는 404 <code>INVALID_INPUT</code>. 그 외 500 <code>INTERNAL_ERROR</code>. 전체 코드는 부록 A</td></tr>
   <tr><td>인증 실패</td><td>401 <code>UNAUTHORIZED</code>("인증이 필요합니다."), 403 <code>FORBIDDEN</code>("접근 권한이 없습니다.")</td></tr>
   <tr><td>페이지</td><td><code>page</code>(0부터, 최대 100000), <code>size</code>(기본 20, 감사 로그 30; 최대 100, 직원 목록은 1000). 응답 <code>PageResponse{content, totalElements, totalPages, number, size}</code></td></tr>
   <tr><td>검색어</td><td><code>keyword</code> 는 공백으로 나누어 토큰마다 AND, 각 토큰은 여러 컬럼에 LIKE OR. 한국어 라벨(역할·상태)은 코드로 변환, 부서명 토큰은 하위 부서 포함. <code>departmentIds</code> 필터는 지정 부서만(하위 미포함)</td></tr>
@@ -1776,7 +1813,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>POST&nbsp;/api/auth/logout</td><td>인증</td><td>모든 기기 세션 종료</td><td>- / -</td></tr>
   <tr><td>POST&nbsp;/api/auth/idle-logout</td><td>인증</td><td>현재 브라우저 세션만 종료</td><td>- / -</td></tr>
   <tr><td>GET&nbsp;/api/auth/csrf</td><td>공개</td><td>XSRF-TOKEN 쿠키 발급</td><td>- / -</td></tr>
-  <tr><td>GET&nbsp;/api/auth/me</td><td>인증</td><td>내 정보</td><td>- / <code>MeResponse{id, email, name, position, phone, departmentId, departmentName, departmentIds, hireDate, role, roles, passwordChangeRequired, systemAccount, idleTimeoutSeconds}</code></td></tr>
+  <tr><td>GET&nbsp;/api/auth/me</td><td>인증</td><td>내 정보</td><td>- / <code>MeResponse{id, email, name, position, phone, departmentId, departmentName, departmentIds, hireDate, role, roles, passwordChangeRequired, systemAccount, idleTimeoutSeconds, hasMailAddress}</code>. <code>hasMailAddress</code> 가 거짓(관리 계정)이면 엑셀 내려받기 화면이 비밀번호 받는 사람을 고르게 한다</td></tr>
   <tr><td>POST&nbsp;/api/auth/password-reset/request</td><td>공개</td><td>재설정 메일 요청(항상 같은 응답)</td><td><code>{email}</code> / -</td></tr>
   <tr><td>POST&nbsp;/api/auth/password-reset/check</td><td>공개</td><td>토큰 유효 확인</td><td><code>{token}</code> / -</td></tr>
   <tr><td>POST&nbsp;/api/auth/password-reset/confirm</td><td>공개</td><td>새 비밀번호 설정, 전체 세션 종료</td><td><code>{token, newPassword}</code> / -</td></tr>
@@ -1796,7 +1833,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>PATCH&nbsp;/api/employees/{id}/password</td><td>HR</td><td>비밀번호 재설정 메일 발송</td><td>- / -</td></tr>
   <tr><td>PUT&nbsp;/api/employees/me/profile</td><td>인증</td><td>내 이름·전화 수정</td><td><code>{name, phone}</code> / <code>EmployeeResponse</code></td></tr>
   <tr><td>PATCH&nbsp;/api/employees/me/password</td><td>인증</td><td>내 비밀번호 변경</td><td><code>{currentPassword, newPassword}</code> / -</td></tr>
-  <tr><td>GET&nbsp;/api/employees/export</td><td>HR</td><td>사용자 엑셀(<code>employees.xlsx</code>, 시스템 계정 제외)</td><td>- / xlsx</td></tr>
+  <tr><td>POST&nbsp;/api/employees/export</td><td>HR</td><td>사용자 엑셀(<code>employees.xlsx</code>, 시스템 계정 제외). 비밀번호를 건 파일이고 비밀번호는 메일로만 간다(6.13 절). 옛 GET 은 없다</td><td><code>{reason, passwordRecipientId?}</code> / xlsx + 헤더 <code>X-Password-Mail-To</code>(가린 주소)</td></tr>
   <tr><td>POST /api/employees/import (multipart <code>file</code>)</td><td>HR</td><td>엑셀 일괄 등록</td><td>파일 / <code>{created, errors[]}</code></td></tr>
   <tr><td>GET&nbsp;/api/employees/me/mail-cc</td><td>인증</td><td>내 휴가 메일 참조 대상(빈 목록 = 재직자 전원)</td><td>- / <code>Person[]</code></td></tr>
   <tr><td>PUT&nbsp;/api/employees/me/mail-cc</td><td>인증</td><td>참조 대상 저장(최대 200)</td><td><code>{ccEmployeeIds}</code> / <code>Person[]</code></td></tr>
@@ -1924,7 +1961,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>GET&nbsp;/api/dashboard/me</td><td>인증</td><td>개인 대시보드</td></tr>
   <tr><td>GET&nbsp;/api/dashboard/admin<wbr>?from<wbr>&amp;to(yyyy-MM, 최대 24개월), /admin/employees</td><td>LEAD+</td><td>회사·팀 현황(범위 적용)</td></tr>
   <tr><td>GET&nbsp;/api/reports/scope</td><td>LEAD+</td><td>내 리포트 범위 <code>{all, departmentIds}</code></td></tr>
-  <tr><td>GET&nbsp;/api/reports/leave-usage/export<wbr>?year<wbr>&amp;departmentIds<wbr>&amp;employeeIds</td><td>LEAD+</td><td>연차 사용현황 엑셀(<code>연차_사용현황_{year}.xlsx</code>). 연도 요약 시트 + 직원별 시트. 범위 밖 ID 는 403</td></tr>
+  <tr><td>POST&nbsp;/api/reports/leave-usage/export</td><td>LEAD+</td><td>연차 사용현황 엑셀(<code>연차_사용현황_{year}.xlsx</code>). 연도 요약 시트 + 직원별 시트. 범위 밖 ID 는 403. 본문 <code>{year, departmentIds, employeeIds, reason, passwordRecipientId?}</code>. 비밀번호를 건 파일이고 비밀번호는 메일로만 간다(6.13 절). 옛 GET 은 없다</td></tr>
   <tr><td>GET&nbsp;/api/notifications<wbr>?limit(1~100)</td><td>인증</td><td>내 알림</td></tr>
   <tr><td>GET&nbsp;/api/notifications/unread-count</td><td>인증</td><td><code>{count}</code></td></tr>
   <tr><td>POST&nbsp;/api/notifications/read-all</td><td>인증</td><td>모두 읽음</td></tr>
@@ -1964,7 +2001,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </table>
 <ul>
   <li>모든 cron 은 Asia/Seoul 기준. 스케줄러 스레드는 2개.</li>
-  <li><code>JobRunRecorder</code> 가 <code>scheduled_job_runs</code> 에 작업별 마지막 실행(시작·종료·성공 여부·메시지 ≤500자)을 기록하고 끝나면 SSE 로 전체 갱신 신호를 보낸다. 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다. 건너뜀은 <code>success = NULL</code>.</li>
+  <li><code>JobRunRecorder</code> 가 <code>scheduled_job_runs</code> 에 작업별 마지막 실행(시작·종료·성공 여부·메시지 ≤500자)을 기록하고 끝나면 SSE 로 전체 갱신 신호를 보낸다. 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다. 건너뜀은 <code>success = NULL</code>. 메시지에 직원을 적을 때는 <code>JobRunRecorder.employeeRef(id)</code>("직원 #12")만 쓴다(이 표와 서버 로그는 암호화되지 않음, 6.12 절). 자동화 탭이 <code>AutomationService.withNames</code> 로 이름을 붙여 보여 준다.</li>
   <li>데이터 변경 작업(공휴일 동기화, 연차 부여)은 <code>MaintenanceMode.runDataJob</code> 을 거쳐 복원과 서로 기다린다. 복원 중 건너뛴 작업은 복원이 끝난 뒤 기록된다.</li>
   <li>자동화 탭(<code>GET /api/policy/automation</code>)이 네 작업의 일정·상태·마지막 결과를 보여 준다. 새 작업을 추가하면 <code>AutomationService</code> 에도 등록해야 화면에 나타난다.</li>
   <li>부여 시각 변경 시 <code>grant-time/warnings</code> 가 00:10, 09:00, 백업 cron 시각과의 중복을 경고한다.</li>
@@ -2008,7 +2045,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
     <li><code>replaced</code> 연결 수 초과로 밀려남</li>
     <li><code>signed-out</code> 세션 종료</li></ul></td></tr>
   <tr><td>신호 발생</td><td><code>RealtimeChangeInterceptor</code> 가 보낸다.<ul>
-    <li>대상: <code>/api/**</code> 의 성공한(상태 &lt;400) POST/PUT/PATCH/DELETE. <code>/api/auth/**</code>, <code>/api/realtime</code> 은 제외</li>
+    <li>대상: <code>/api/**</code> 의 성공한(상태 &lt;400) POST/PUT/PATCH/DELETE. <code>/api/auth/**</code>, <code>/api/realtime</code>, 엑셀 내보내기 두 POST(<code>/api/reports/leave-usage/export</code>, <code>/api/employees/export</code>: 데이터를 바꾸지 않음)는 제외</li>
     <li>본인에게만: <code>/api/notifications</code>, <code>/api/employees/me/password</code>, <code>/api/employees/me/mail-cc</code></li>
     <li>그 외는 전원에게. 예약 작업은 <code>JobRunRecorder</code> 가 전원 신호</li></ul></td></tr>
   <tr><td>세션 종료 알림</td><td><code>SessionTerminator</code> → <code>RealtimeHub.signOut</code>. 열린 탭은 <code>/auth/me</code> 를 다시 확인하고 세션이 없으면 로그인으로 이동</td></tr>
@@ -2028,12 +2065,14 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>텍스트 본문과 HTML 본문을 같은 <code>MailLayout.Content</code> 에서 만든다. HTML 은 테이블 기반 레이아웃과 글리프 아이콘만 쓴다(Gmail 의 SVG 제거, Outlook 의 flex 미지원 대응). 색상은 "처리 상태" 행에서 정해진다.</li>
   <li>이메일에 <code>@</code> 가 없는 계정(시스템 계정)은 알림만 받고 메일은 받지 않는다. 메일을 전역으로 끄는 스위치는 없다.</li>
   <li>제목 접두어 "[연차관리] ". 같은 신청의 메일은 Message-ID/In-Reply-To/References 로 스레드를 이룬다.</li>
+  <li>SMTP 구간: <code>starttls.enable</code> 은 "서버가 주면 쓴다"는 뜻이라 다운그레이드되면 평문으로 나간다. 그래서 <code>starttls.required</code>(<code>MAIL_STARTTLS_REQUIRED</code>, 비우면 <code>MAIL_STARTTLS</code> 와 같음)를 두어 운영에서는 암호화가 안 되면 발송 실패로 둔다(메일에 엑셀 비밀번호·재설정 링크·이름이 든다). 받는 사람은 주소만 넣고 표시 이름은 넣지 않으며, 제목은 한글 머리말 때문에 통째로 인코딩되어 줄바꿈이 머리글을 끼워 넣지 못한다(ZAP Z1 검토).</li>
 </ul>
 <table>
   <tr><th>서비스</th><th>이벤트</th><th>용도</th><th>수신 방식</th></tr>
   <tr><td><code>AccountMailService</code></td><td><code>AccountCreated</code>, <code>PasswordReset</code></td><td>계정 생성(임시 비밀번호, 로그인 링크), 비밀번호 재설정 링크(30분)</td><td>단일 수신자</td></tr>
   <tr><td><code>LeaveMailService</code></td><td><code>LeaveMail</code>, <code>LeaveCcMail</code></td><td>휴가·포상·촉진 메일, 참조 알림</td><td>To(+CC 팀장) / BCC 참조자</td></tr>
   <tr><td><code>AnnouncementMailService</code></td><td><code>AnnouncementMail</code></td><td>금지 기간, 일정, 백업·복원 공지</td><td>BCC(수신자 노출 방지)</td></tr>
+  <tr><td><code>ExportPasswordMailService</code></td><td>이벤트 없음(요청 안에서 동기 호출)</td><td>엑셀 파일 비밀번호 안내(6.13 절). 실패하면 요청도 실패(502)</td><td>단일 수신자</td></tr>
 </table>
 
 </section>
@@ -2102,6 +2141,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td><code>layouts/AppLayout.tsx</code></td><td>사이드바(업무·관리·계정 그룹, 접힘 상태 localStorage), 헤더, 알림 벨, 미읽음 표시. 메뉴 항목은 <code>hasAnyRole</code> 로 필터</td></tr>
   <tr><td><code>lib/leaveFormat.ts</code>, <code>lib/dateSpans.ts</code></td><td>일수·반차 표기 등 공용 한국어 포맷, 다중 날짜 선택 → <code>DateSpan</code> 변환</td></tr>
   <tr><td><code>features/auth/passwordSchema.ts</code></td><td>비밀번호 정책 미러(zod)</td></tr>
+  <tr><td><code>features/leave/LeaveRequestForm.tsx</code></td><td>휴가 신청 폼. 마지막으로 고른 휴가 종류를 <code>localStorage</code> 에 직원 번호를 붙인 키로 기억한다(<code>lastTypeKey(employeeId)</code>). 공용 PC 에서 앞사람이 고른 종류(예: 병가)가 다음 사람에게 미리 골라져 보이던 문제 때문이며, 직원 구분 없이 남은 옛 값은 지운다(main 5d83d35)</td></tr>
 </table>
 
 </section>
@@ -2122,6 +2162,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ol>
   <li>컨트롤러에 <code>@PreAuthorize</code> 를 명시한다(클래스 또는 메서드). 메서드 수준이 클래스 수준을 덮어쓴다. 현재 사용자 ID 는 <code>SecurityUtils.currentEmployeeId()</code> 로 얻는다.</li>
   <li>응답은 <code>ApiResponse</code>, 실패는 <code>BusinessException(ErrorCode, 한국어 메시지)</code>. 필요한 코드가 없으면 <code>ErrorCode</code> 에 HTTP 상태와 함께 추가한다.</li>
+  <li>요청 DTO 의 한 줄 글자 칸(이름·제목·코드처럼 화면에서 한 줄로 입력하는 칸)에는 <code>@SingleLine(label = "칸 이름")</code> 을 붙여 줄바꿈·탭을 막는다. 그 값이 엑셀 시트 이름·메일 머리글로 가면 500 이나 머리글 끼워 넣기가 된다(ZAP Z1). 여러 줄이 정상인 칸(사유·내용·본문)에는 붙이지 않는다. 목록 조건(<code>?status=</code> 같은 빈 값)은 null 을 걸러 "전부"로 읽는다(ZAP Z2).</li>
   <li>팀장이 접근하는 데이터는 <code>LeadScope</code> 로 범위를 좁히고, 본인 데이터는 ID 파라미터 없이 현재 사용자 기준으로 처리한다.</li>
   <li><code>audit/AuditLabels</code>(action·resource 라벨)와 <code>audit/AuditDescriptions</code>(엔드포인트별 한국어 상세)에 항목을 추가한다. 빠뜨리면 이벤트 로그에 원시 경로가 표시된다.</li>
   <li>프런트엔드 <code>api/*.ts</code> 와 <code>types/index.ts</code> 를 함께 갱신한다. 변경 뒤 무효화할 쿼리 키를 정한다.</li>
@@ -2146,7 +2187,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ul>
   <li>새 <code>V{n}__*.sql</code> 파일을 추가하고 엔티티를 맞춘다. 기동 시 <code>validate</code> 가 불일치를 잡는다.</li>
   <li>적용된 마이그레이션은 수정하지 않는다. 되돌리려면 새 마이그레이션으로 되돌린다.</li>
-  <li>개인정보가 담기는 칸을 추가하면 6.12 절의 분류 기준으로 판단한 뒤 TEXT 타입으로 만들고 엔티티 필드에 <code>@Convert(converter = EncryptedStringConverter.class)</code> 를 붙인다. 기존 값은 V34 방식(<code>PersonalDataEncryptionMigration.encrypt</code>)의 자바 마이그레이션으로 암호화하고, 그 칸을 조건으로 쓰는 질의·검색은 자바 비교로 바꾼다. 결정 문서의 분류 결과 표에도 한 줄 넣는다. 백업 파일에도 담긴다(백업 폴더 권한 700).</li>
+  <li>개인정보가 담기는 칸을 추가하면 6.12 절의 분류 기준으로 판단한다. 이때 다른 칸으로 같은 정보가 짐작되는지도 함께 본다(예: 기한 날짜에서 입사일이 나오는지). 암호화하기로 하면 TEXT 타입으로 만들고 엔티티 필드에 <code>@Convert(converter = EncryptedStringConverter.class)</code> 를 붙인다. 기존 값은 V34 방식(<code>PersonalDataEncryptionMigration.encrypt</code>)의 자바 마이그레이션으로 암호화하고, 그 칸을 조건으로 쓰는 질의·검색은 자바 비교로 바꾼다. 결정 문서의 분류 결과 표에도 한 줄 넣는다. 백업 파일에도 담긴다(백업 폴더 권한 700).</li>
   <li>새 테이블에 세션처럼 백업에서 제외할 데이터가 있으면 <code>BackupService</code> 의 <code>--exclude-table-data</code> 목록을 검토한다.</li>
 </ul>
 
@@ -2242,7 +2283,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li><code>/actuator/info</code> 는 비 API 경로이므로 로그인 없이 접근된다.</li>
   <li><code>scripts/smoke-test.ps1</code> 은 옛 요청 필드를 사용하여 현재 API 와 맞지 않는다.</li>
   <li>직원 검색, 이벤트 로그의 사용자 검색, 휴가 목록의 이름 검색, 로그인 실패 시 도메인 판단은 검색어가 있을 때마다 전체 직원의 이름·이메일을 복호화한다(<code>findAllTexts</code>). 직원 수가 수천 명 규모가 되면 비용을 검토한다.</li>
-  <li>연차 부여 작업의 부분 실패 메시지(<code>LeaveGrantService.PartialFailure</code>)에는 실패한 직원 이름이 들어가며, 이 메시지는 암호화되지 않는 <code>scheduled_job_runs.message</code> 에 남는다.</li>
+  <li>예약 작업 실행 기록(<code>scheduled_job_runs.message</code>)과 서버 로그는 암호화되지 않는다. 그래서 직원은 "직원 #12"로만 적고(<code>JobRunRecorder.employeeRef</code>) 자동화 탭이 이름으로 바꿔 보여 준다. 새 작업 문구에 이름·이메일을 넣으면 평문으로 남는다.</li>
   <li><code>common/crypto</code> 의 키 버전 접두는 <code>v1:</code> 하나뿐이다. 다른 접두의 값은 복호화하지 않고 예외를 내므로 키 교체(재암호화) 기능은 아직 없다.</li>
 </ol>
 
@@ -2314,6 +2355,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>MAINTENANCE</td><td>503</td><td>복원 진행 중</td></tr>
   <tr><td>LICENSE_INVALID</td><td>403</td><td>라이선스 무효</td></tr>
   <tr><td>LICENSE_USER_LIMIT</td><td>409</td><td>라이선스 인원 초과</td></tr>
+  <tr><td>EXPORT_MAIL_FAILED</td><td>502</td><td>엑셀 비밀번호 메일을 보내지 못해 파일을 내려보내지 않음</td></tr>
 </table>
 
 
