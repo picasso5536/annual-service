@@ -91,7 +91,7 @@ sudo systemctl enable --now fail2ban
 - 비밀번호 **BCrypt** 해시 저장, API 응답에 비밀번호/해시 **미노출**
 - **서버 세션 인증**(Spring Session JDBC, 세션은 PostgreSQL 저장) + 역할기반 접근제어(RBAC), 메서드 단위 인가
   - 세션 쿠키 `SESSION`: **HttpOnly · Secure · SameSite=Lax** (JS에서 읽을 수 없음)
-  - **CSRF 보호**: `GET /api/auth/csrf` 로 `XSRF-TOKEN` 쿠키 발급 → POST/PUT/PATCH/DELETE 는 `X-XSRF-TOKEN` 헤더 필수(없으면 403)
+  - **CSRF 보호**: `GET /api/auth/csrf` 로 `XSRF-TOKEN` 쿠키 발급 → POST/PUT/PATCH/DELETE 는 `X-XSRF-TOKEN` 헤더 필수(없으면 403). `XSRF-TOKEN` 쿠키는 **SameSite=Lax**(2026-11-03 ZAP Z5), Secure 는 HTTPS 요청일 때. 화면이 값을 읽어 헤더로 보내야 하므로 HttpOnly 는 일부러 끈다(다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다)
   - **로그인 시 세션 ID 재발급**(세션 고정 방어), 로그아웃(`POST /api/auth/logout`) 시 **그 사용자의 모든 세션 폐기**(모든 기기). 세션을 지우면(로그아웃·비밀번호 변경·재설정·퇴사) 그 사용자의 열린 실시간 연결에 `signed-out` 을 보내 화면이 로그인 상태를 다시 확인한다
   - **자동 로그아웃 10분**(`SESSION_TIMEOUT`, 기본 10m): 화면이 클릭(터치)·키보드·스크롤 입력을 세어(마우스 이동은 제외) 그 시간 동안 없으면 `POST /api/auth/idle-logout` 으로 그 브라우저의 세션만 끝내고 로그인 화면으로 보낸다(1분 전 안내, 같은 브라우저의 탭끼리 공유). 화면이 스스로 하는 요청(알림 새로 고침·실시간 갱신)은 사용으로 치지 않는다. 시간은 `/api/auth/me` 의 `idleTimeoutSeconds` 로 화면에 알린다
   - 서버 세션도 같은 시간 동안 요청이 없으면 만료된다(브라우저를 닫은 경우). 쓰고 있는 동안에는 화면이 2분마다 알려 서버 세션이 먼저 끝나지 않는다. 서버 재시작 후에도 세션 유지(DB 저장). 세션 쿠키는 브라우저를 닫으면 지워진다

@@ -131,7 +131,22 @@ public class SecurityConfig {
     /** csrf.spa() 가 쓰는 것과 같은 쿠키 저장소(XSRF-TOKEN, JS 읽기 허용). */
     @Bean
     public CsrfTokenRepository csrfTokenRepository() {
-        return CookieCsrfTokenRepository.withHttpOnlyFalse();
+        return xsrfCookieRepository();
+    }
+
+    /**
+     * XSRF-TOKEN 쿠키 저장소.
+     * <ul>
+     *   <li>HttpOnly 를 끈다: 화면(axios)이 쿠키 값을 읽어 X-XSRF-TOKEN 헤더로 보내야 하는 방식이다(ZAP "No HttpOnly" 는 의도).</li>
+     *   <li>SameSite=Lax: 다른 사이트에서 시작한 요청(이미지·form POST 등)에는 이 쿠키를 싣지 않는다. 세션 쿠키와 같은 값
+     *       (2026-11-03 ZAP Z5 "Cookie without SameSite Attribute"). 같은 사이트의 화면·링크로 여는 것은 그대로다.</li>
+     *   <li>Secure 는 기본 그대로(HTTPS 요청이면 붙음).</li>
+     * </ul>
+     */
+    static CookieCsrfTokenRepository xsrfCookieRepository() {
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
+        return repository;
     }
 
     @Bean
