@@ -59,6 +59,9 @@ spring:
           auth: ${MAIL_AUTH:false}
           starttls:
             enable: ${MAIL_STARTTLS:false}
+            # 켰으면 암호화가 안 될 때 평문으로 보내지 않고 발송 실패로 둔다(서버가 STARTTLS 를 안 주거나 중간에서 지워도).
+            # 따로 정하지 않으면 MAIL_STARTTLS 를 따른다: 운영 compose(true)는 "꼭", 로컬·testenv(false)는 그대로(2026-11-03 ZAP Z3)
+            required: ${MAIL_STARTTLS_REQUIRED:${MAIL_STARTTLS:false}}
           # 받는 사람 중 한 주소가 거부돼도 나머지에게는 보낸다(숨은 참조 공지·참조 메일이 통째로 안 가지 않게)
           sendpartial: true
           # SMTP 응답 지연 시 발송 스레드가 묶이지 않도록 제한(ms)

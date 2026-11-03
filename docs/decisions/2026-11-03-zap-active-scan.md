@@ -11,6 +11,7 @@
 |---|---|---|
 | Z1 | 한 줄 칸에 줄바꿈·탭 같은 제어 문자를 받지 않는다(400, 칸 이름이 든 안내). 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서 빼고 만든다(DB 값은 그대로) | 고침 `0f8036a` |
 | Z2 | 400이어야 할 요청 형식 오류 두 가지(이름 없는 주소 조건, 빈 상태 값)를 500 대신 400·정상 목록으로 | 고침 `a406897` |
+| Z3 | 메일 STARTTLS 를 켠 곳(운영 compose)에서는 "꼭" 쓴다: 암호화가 안 되면 평문으로 보내지 않고 발송 실패. 로컬·testenv 는 그대로 끔 | 고침(이 문서와 같은 커밋) |
 
 ## Z1. 한 줄 칸의 제어 문자 → 리포트 엑셀 500
 
@@ -56,6 +57,18 @@
   - 조치: null 을 걸러 내고, 남는 것이 없으면 전부(`EnumSet.allOf`).
   - 같은 꼴: `GET /api/leave/promotion/targets?departmentIds=` 도 `LeavePromotionService.targets` 의 `Set.copyOf` 에서 NPE 라
     null 을 걸러 냈다(남는 부서가 없으면 부서 조건 없음).
+
+## Z3. 메일 STARTTLS 가 "켬"이지만 "꼭"은 아님
+
+- **상황**: ZAP 은 웹만 검사해 메일 구간은 보지 못한다. 법·규정 점검(2026-10-30)에서 따로 남긴 항목이다. `application.yml` 기본은
+  `MAIL_STARTTLS:false`(로컬 개발용), 운영 `docker-compose.prod.yml` 은 `MAIL_STARTTLS:-true` 라 운영은 이미 켜져 있었다.
+- **문제**: `mail.smtp.starttls.enable=true` 는 "서버가 주면 쓴다"는 뜻이다. 서버가 STARTTLS 를 안 주거나 중간에서 그 응답을
+  지우면(다운그레이드) 경고 없이 평문으로 보낸다. 메일에는 엑셀 비밀번호·비밀번호 재설정 링크·직원 이름이 들어 있다.
+- **조치**: `mail.smtp.starttls.required: ${MAIL_STARTTLS_REQUIRED:${MAIL_STARTTLS:false}}`. 따로 정하지 않으면 켬을 따라가
+  운영은 "꼭", 로컬·testenv(mailpit 은 STARTTLS 미지원)는 지금과 같다. 운영 compose 는 `.env` 로 바꿀 수 있게
+  `MAIL_STARTTLS_REQUIRED` 를 넘긴다(비우면 `MAIL_STARTTLS`). DEPLOY.md 6-1-1 에 변수와 "회사 SMTP 가 STARTTLS 를 지원하는지
+  배포 전 확인" 안내를 넣었다. 설정 해석은 `MailStartTlsSettingTest`, compose 해석은 `docker compose config` 로 확인했다.
+- ❓ 회사 SMTP 가 STARTTLS 를 지원하는지는 배포 전에 메일 담당자에게 확인한다(지원하지 않으면 메일이 나가지 않는다).
 
 ## ❓ 열린 항목
 

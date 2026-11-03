@@ -159,11 +159,13 @@ SESSION_COOKIE_SECURE=false
 | `MAIL_USERNAME` | SMTP 계정 | (빈 값) |
 | `MAIL_AUTH` | SMTP 인증 사용 여부 | `true` |
 | `MAIL_STARTTLS` | STARTTLS 사용 여부 | `true` |
+| `MAIL_STARTTLS_REQUIRED` | STARTTLS 를 꼭 써야 하는지. `true` 면 암호화가 안 될 때 평문으로 보내지 않고 발송 실패로 둔다 | `MAIL_STARTTLS` 와 같음 |
 | `MAIL_FROM` | 발신 주소 | `no-reply@annual-leave.local` |
 
 - SMTP 비밀번호는 `.env` 가 아니라 Docker secret `secrets/mail_password` 로 관리합니다(6-2 참고).
 - SMTP 설정이 틀리면 발송이 실패하고 백엔드 로그에 "메일 발송 실패"가 남습니다(API 는 정상 동작). 계정 생성·비밀번호 재설정에 메일이 필요하므로 운영 시 SMTP 설정은 필수입니다.
 - `MAIL_FROM` 은 회사 SMTP 가 허용하는 발신 주소로 지정하세요.
+- 회사 SMTP 가 STARTTLS 를 지원하는지 배포 전에 메일 담당자에게 확인하세요. 지원하지 않으면 STARTTLS 를 "꼭" 쓰게 되어 있어 메일이 나가지 않고 로그에 "메일 발송 실패"가 남습니다. 그때만 `MAIL_STARTTLS_REQUIRED=false` 로 두고(평문 전송) 담당자와 상의하세요.
 - 메일 속 링크는 `.env` 의 `APP_ORIGIN` 주소 기준으로 만들어집니다.
 
 ### 6-1-2. 공휴일 API 설정
