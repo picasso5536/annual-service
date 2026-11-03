@@ -371,6 +371,7 @@
       <li><a href="#s6-11">6.11 이벤트 로그에 남는 사건 목록</a></li>
       <li><a href="#s6-12">6.12 개인정보 칸 암호화</a></li>
       <li><a href="#s6-13">6.13 엑셀 내려받기 보호</a></li>
+      <li><a href="#s6-14">6.14 취약점 점검(ZAP) 결과와 그대로 둔 것</a></li>
     </ol>
   </li>
   <li><a href="#s7"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3.3-5.5 6.5-5.5s5.8 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/></svg><span class="lbl">7. 권한 모델과 역할별 범위</span></a>
@@ -841,7 +842,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td><code>server.servlet.session.cookie.secure</code></td><td><code>SESSION_COOKIE_SECURE</code></td><td><code>true</code></td><td>HTTP 운영 시만 false. <code>http-only: true</code>, <code>same-site: lax</code> 는 고정</td></tr>
   <tr><td><code>server.forward-headers-strategy</code></td><td>-</td><td><code>native</code></td><td>Tomcat RemoteIpValve. 사설망 프록시가 보낸 X-Forwarded-* 만 신뢰</td></tr>
   <tr><td><code>server.port</code></td><td>-</td><td>8080</td><td></td></tr>
-  <tr><td><code>spring.servlet.multipart.max-file-size / max-request-size</code></td><td>-</td><td>5MB / 8MB</td><td>엑셀 업로드 한도</td></tr>
+  <tr><td><code>spring.servlet.multipart.max-file-size / max-request-size / file-size-threshold</code></td><td>-</td><td>5MB / 8MB / 5MB</td><td>엑셀 업로드 한도. <code>file-size-threshold</code> 를 파일 한도와 같게 두어 받을 수 있는 파일은 메모리에서만 다루고 디스크 임시 파일을 만들지 않는다(직원 명단이 임시 폴더에 남지 않게, 2026-11-03 ZAP Z6, <code>MultipartTempFileSettingTest</code>)</td></tr>
   <tr><td><code>spring.task.scheduling.pool.size</code></td><td>-</td><td>2</td><td>예약 작업 스레드</td></tr>
   <tr><td><code>spring.jpa.hibernate.ddl-auto</code></td><td>-</td><td><code>validate</code></td><td>스키마는 Flyway 가 관리. 엔티티와 불일치 시 기동 실패</td></tr>
   <tr><td><code>spring.jpa.properties.hibernate.default_batch_fetch_size</code></td><td>-</td><td>100</td><td>N+1 완화</td></tr>
@@ -1180,9 +1181,9 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 <h3 id="s6-6"><span class="badge">6.6</span> <span class="ttl">CSRF, CORS, 보안 헤더</span></h3>
 <table>
   <tr><th>항목</th><th>내용</th></tr>
-  <tr><td>CSRF</td><td>SPA 모드(<code>csrf.spa()</code>). 쿠키 <code>XSRF-TOKEN</code>(JS 읽기 가능) 값을 헤더 <code>X-XSRF-TOKEN</code> 으로 보낸다. <code>GET /api/auth/csrf</code> 로 발급, 로그인 시 회전, 로그아웃 시 삭제. 프런트는 앱 시작·로그인·로그아웃 뒤에 다시 받는다.</td></tr>
+  <tr><td>CSRF</td><td>SPA 모드(<code>csrf.spa()</code>). 쿠키 <code>XSRF-TOKEN</code>(JS 읽기 가능, HttpOnly 없음은 의도: 화면이 값을 읽어 헤더로 보내야 한다) 값을 헤더 <code>X-XSRF-TOKEN</code> 으로 보낸다. 쿠키는 SameSite=Lax(<code>SecurityConfig.xsrfCookieRepository</code>, 2026-11-03 ZAP Z5), Secure 는 HTTPS 요청일 때. <code>GET /api/auth/csrf</code> 로 발급, 로그인 시 회전, 로그아웃 시 삭제. 프런트는 앱 시작·로그인·로그아웃 뒤에 다시 받는다.</td></tr>
   <tr><td>CORS</td><td>허용 출처 <code>app.cors.allowed-origins</code>, 메서드 GET/POST/PUT/PATCH/DELETE/OPTIONS, <code>allowCredentials=false</code>(동일 출처 전제), 노출 헤더 <code>Content-Disposition</code>, maxAge 3600</td></tr>
-  <tr><td>CSP</td><td><code>default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'</code></td></tr>
+  <tr><td>CSP</td><td><code>SecurityConfig.CONTENT_SECURITY_POLICY</code> = <code>default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'</code>. <code>form-action</code>·<code>frame-ancestors</code>·<code>base-uri</code> 는 <code>default-src</code> 가 대신 정해 주지 않아 따로 적는다(2026-11-03 ZAP Z4). <code>style-src 'unsafe-inline'</code> 은 UI 라이브러리의 인라인 style 때문이며 스크립트는 <code>'self'</code> 로 막힌다(6.14 절). <code>SecurityConfigHeadersTest</code> 가 지시어와 쿠키 속성을 확인한다</td></tr>
   <tr><td>기타 헤더</td><td>Spring 기본(X-Frame-Options DENY, X-Content-Type-Options nosniff, HTTPS 시 HSTS) + <code>Referrer-Policy: strict-origin-when-cross-origin</code>, <code>Permissions-Policy: geolocation=(), microphone=(), camera=()</code></td></tr>
   <tr><td>공개 경로</td><td><ul>
     <li><code>/api/auth/login</code>, <code>/api/auth/csrf</code>, <code>/api/auth/password-reset/**</code></li>
@@ -1468,6 +1469,56 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
   <tr><td>테스트</td><td><code>ProtectedExportServiceTest</code>(사유·받는 사람·메일 실패), <code>ExcelEncryptionTest</code>(잠근 파일은 비밀번호로만 열림), <code>ExcelExportControllerTest</code>(두 엔드포인트의 응답·헤더·권한)</td></tr>
 </table>
 <p class="small">❓ 결정 문서에 열린 항목: 비밀번호 12자·사유 200자·메일 제목 등 개발자가 정한 값을 그대로 둘지, 비밀번호 메일을 잃었을 때 다시 보내기가 필요한지(지금은 다시 내려받으면 새 비밀번호).</p>
+
+</section>
+<section class="card">
+<h3 id="s6-14"><span class="badge">6.14</span> <span class="ttl">취약점 점검(ZAP) 결과와 그대로 둔 것</span></h3>
+<p>취약점 점검은 OWASP ZAP Active Scan(Default Policy)을 testenv(<code>http://localhost:8088</code>, prod 프로필 jar)에 로그인 세션을 붙여 돌리는 방식이다. 2026-11-03 에 1차(요청 7,392건, 서버 500 33건)로 Z1~Z6 을 찾아 고치고, 3차(고친 jar, 서버 ERROR 0건)로 확인했다. 번호 Z1~Z6 과 판단 근거는 <code>docs/decisions/2026-11-03-zap-active-scan.md</code> 에 있다. 아래 "그대로 둔 것"은 ZAP 이 다시 알려도 고칠 것이 아니다.</p>
+
+<h4>고친 것(Z1~Z6)</h4>
+<table>
+  <tr><th>#</th><th>ZAP 이 찾은 것</th><th>조치</th><th>코드·테스트</th></tr>
+  <tr><td>Z1</td><td>직원 이름에 "\r\n" 이 저장되어 리포트 엑셀 시트 이름이 깨져 500</td><td>한 줄 칸은 제어 문자(<code>Character.isISOControl</code>)를 400 으로 거절한다. 문구 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다." 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서만 빼고 만든다(DB 값은 그대로)</td><td><code>common/validation/@SingleLine(label)</code>, <code>SingleLineValidator.withoutControlChars</code>, <code>LeaveReportService.uniqueSheetName</code>; <code>SingleLineTest</code></td></tr>
+  <tr><td>Z2</td><td>400 이어야 할 요청이 500: 이름 없는 주소 조건 <code>?=abc</code>(Tomcat <code>InvalidParameterException</code>), 빈 목록 조건 값(<code>?status=PENDING&amp;status=</code> → [PENDING, null] → <code>EnumSet.copyOf</code> NPE)</td><td>앞의 것은 <code>GlobalExceptionHandler.handleBadRequest</code> 가 400 <code>INVALID_INPUT</code> 으로(원인 사슬도 따라감). 목록 조건은 null 을 빼고, 남는 것이 없으면 조건 없음(전부). <code>?statuses=,</code> 가 "해당 없음"(빈 목록)으로 읽히던 것도 같이 고쳤다</td><td><code>common/web/RequestParams</code>, <code>AwardService.list</code>, <code>LeavePromotionService.targets</code>; <code>GlobalExceptionHandlerBadRequestTest</code>, <code>RequestParamsTest</code></td></tr>
+  <tr><td>Z3</td><td>(ZAP 밖, 법·규정 점검에서 남긴 것) 메일 STARTTLS 가 "켬"이지 "꼭"이 아니라 다운그레이드되면 평문 발송</td><td><code>mail.smtp.starttls.required</code> = <code>MAIL_STARTTLS_REQUIRED</code>(비우면 <code>MAIL_STARTTLS</code>). 운영은 꼭, 로컬·testenv 는 끔(11.1 절)</td><td><code>application.yml</code>, <code>docker-compose.prod.yml</code>; <code>MailStartTlsSettingTest</code></td></tr>
+  <tr><td>Z4</td><td>중간 "CSP: Failure to Define Directive with No Fallback"(<code>form-action</code> 없음)</td><td>CSP 에 <code>form-action 'self'</code>. 화면의 form 은 모두 <code>action</code> 없이 <code>onSubmit</code> 에서 막고 API 를 부르므로 깨지지 않는다(6.6 절)</td><td><code>SecurityConfig.CONTENT_SECURITY_POLICY</code>; <code>SecurityConfigHeadersTest</code></td></tr>
+  <tr><td>Z5</td><td>낮음 "Cookie without SameSite Attribute"(<code>XSRF-TOKEN</code>)</td><td>쿠키에 SameSite=Lax(세션 쿠키 <code>SESSION</code> 과 같음). Secure 는 HTTPS 요청일 때 그대로</td><td><code>SecurityConfig.xsrfCookieRepository</code>; <code>SecurityConfigHeadersTest</code>(Tomcat <code>Rfc6265CookieProcessor</code> 가 실제로 쓰는 Set-Cookie 글자로 확인)</td></tr>
+  <tr><td>Z6</td><td>(점검 중 함께 본 것) 올린 엑셀이 디스크 임시 폴더에 쓰였다가 지워져, 서버가 갑자기 꺼지면 직원 명단이 남을 수 있음</td><td><code>file-size-threshold: 5MB</code>(파일 한도와 같음)로 받을 수 있는 파일은 메모리에서만 다룬다. POI 도 메모리에서 푼다(4.1 절)</td><td><code>application.yml</code>; <code>MultipartTempFileSettingTest</code></td></tr>
+</table>
+
+<h4>오탐이라 그대로 둔 것</h4>
+<table>
+  <tr><th>ZAP 알림</th><th>왜 오탐인가</th></tr>
+  <tr><td>경로 추적(Path Traversal), <code>PUT /api/employees/{id}</code></td><td><code>{id}</code> 는 숫자(Long)로만 받아 DB 를 찾을 뿐 파일 경로에 쓰이지 않는다. 응답이 달라진 것은 다른 id·형식 오류 때문이다</td></tr>
+  <tr><td>SQL 인젝션(부울), <code>GET /api/audit-logs</code> 의 <code>order</code></td><td><code>order</code> 는 SQL 에 들어가지 않는다. <code>"asc".equalsIgnoreCase(order)</code> 로 참·거짓만 만들고 정렬은 JPA <code>Sort.by(방향, "createdAt")</code> 가 한다(asc 가 아니면 최신순). 검사 중에는 ZAP 요청마다 이벤트 로그가 새로 쌓여 두 번 조회한 결과가 달라 보였을 뿐이다. 검사 뒤 <code>desc</code>·<code>desc AND 1=1 --</code>·<code>desc OR 1=1 --</code> 세 응답이 같음을 확인했다</td></tr>
+  <tr><td>JSON 응답의 XSS(Reflected/Persistent)</td><td>응답은 <code>application/json</code> 이고 화면(React)은 글자를 이스케이프해 그린다. 프런트에 <code>innerHTML</code>·<code>dangerouslySetInnerHTML</code> 이 없다. 메일 HTML 은 <code>MailLayout</code> 이 이스케이프한다</td></tr>
+</table>
+
+<h4>의도·운영상 그대로 둔 것</h4>
+<table>
+  <tr><th>ZAP 알림</th><th>판단</th><th>이유</th></tr>
+  <tr><td><code>XSRF-TOKEN</code> 쿠키에 HttpOnly 없음</td><td>의도</td><td>SPA 방식 CSRF: 화면(axios)이 쿠키 값을 읽어 <code>X-XSRF-TOKEN</code> 헤더로 보내야 한다. 다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다. 세션 쿠키 <code>SESSION</code> 은 HttpOnly 다</td></tr>
+  <tr><td>CSP <code>style-src 'unsafe-inline'</code></td><td>그대로</td><td>UI 라이브러리(Radix·shadcn)가 위치·크기를 인라인 style 로 쓴다. 스크립트는 <code>script-src 'self'</code> 로 막혀 있어 인라인 style 만으로는 스크립트를 실행할 수 없다</td></tr>
+  <tr><td>Private IP Disclosure</td><td>의도</td><td>이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다</td></tr>
+  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 healthcheck 용. <code>info</code> 는 빈 값</td></tr>
+  <tr><td>HTTP Only Site(HTTPS 없음)</td><td>운영 항목</td><td>testenv 는 DEPLOY.md 방식 B(평문 HTTP)다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 2026-10-13 부터 보류 중</td></tr>
+  <tr><td>참고(Informational) 항목</td><td>그대로</td><td>SPA 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음</td></tr>
+</table>
+
+<h4>ZAP 이 보지 못하는 것(따로 점검)</h4>
+<ul>
+  <li>❓ 로그인 주소(<code>/api/auth/login</code>, 비밀번호 찾기): 로그인 차단(5번 실패 시 15분, 6.5 절) 때문에 검사에서 뺐다. 로그인 쪽 점검은 따로 남아 있다.</li>
+  <li>❓ 접속기록: 누가 언제 무엇을 봤는지(조회 기록)와 보관 기간. 지금 이벤트 로그는 변경·로그인·엑셀 내려받기·메일 발송을 남기고 단순 조회는 남기지 않는다(6.11 절). 회사(개인정보 담당)가 정할 일이라 확인이 필요하다.</li>
+  <li>❓ 회사 SMTP 가 STARTTLS 를 지원하는지: 배포 전에 메일 담당자에게 확인한다. 지원하지 않으면 "꼭"(Z3) 때문에 메일이 나가지 않는다.</li>
+</ul>
+
+<h4>다시 돌릴 때</h4>
+<ul>
+  <li>ZAP 의 HTTP Sessions 에서 예전 세션을 지우고 새로 로그인한 세션 하나만 Set Active 한다. 2차 검사는 로그인 세션이 붙지 않은 채 돌아 무효였다(익명 세션 106개, 변경 요청 0건).</li>
+  <li>로그인 화면 창은 닫는다. 10분 무입력 자동 로그아웃(6.1 절)이 검사 세션까지 끝낸다.</li>
+  <li>검사가 testenv 에 넣는 값(제어 문자 이름 등)은 검사 전 DB 덤프로 되돌린다(<code>-Reset</code> 없이). 검사 중 쌓인 이벤트 로그 때문에 같은 조회가 달라 보일 수 있다(SQL 인젝션 오탐).</li>
+  <li>브라우저가 첫 화면과 쿠키를 이미 갖고 있으면 ZAP 이 그 응답을 다시 보지 못해 알림이 "사라진" 것처럼 보인다(3차에서 CSP style-src·쿠키 HttpOnly·Private IP). 설정은 위 표 그대로다.</li>
+</ul>
 
 </section>
 <!-- ===================================================== -->
@@ -1794,7 +1845,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>기본 경로</td><td><code>/api</code>. 프런트엔드 axios 의 baseURL 도 <code>/api</code></td></tr>
   <tr><td>응답 형식</td><td><code>{"success": true, "data": …}</code> 또는 <code>{"success": false, "error": {"code": "…", "message": "…", "details": …}}</code>. null 필드는 생략</td></tr>
-  <tr><td>오류 처리</td><td><code>BusinessException(ErrorCode, 메시지)</code> → <code>ErrorCode</code> 의 HTTP 상태. 검증 실패(400 <code>INVALID_INPUT</code>)는 <code>details</code> 에 필드별 메시지(메시지는 "입력값이 올바르지 않습니다."). 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 그대로 나간다. 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>)도 400 <code>INVALID_INPUT</code>(2026-11-03 ZAP Z1·Z2, <code>docs/decisions/2026-11-03-zap-active-scan.md</code>). 낙관적 잠금 충돌·무결성 위반은 409 <code>CONFLICT</code>. 알 수 없는 경로는 404 <code>INVALID_INPUT</code>. 그 외 500 <code>INTERNAL_ERROR</code>. 전체 코드는 부록 A</td></tr>
+  <tr><td>오류 처리</td><td><code>BusinessException(ErrorCode, 메시지)</code> → <code>ErrorCode</code> 의 HTTP 상태. 검증 실패(400 <code>INVALID_INPUT</code>)는 <code>details</code> 에 필드별 메시지(메시지는 "입력값이 올바르지 않습니다."). 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 그대로 나간다. 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>)도 400 <code>INVALID_INPUT</code>. 목록 조건에 빈 값이 섞이면(<code>?statuses=PENDING&amp;statuses=</code>, <code>?departmentIds=,</code>) Spring 이 그 자리를 null 로 넣으므로 <code>common/web/RequestParams.withoutNulls</code> 로 빼고, 남는 것이 없으면 조건 없음(전부)으로 읽는다(2026-11-03 ZAP Z1·Z2, <code>docs/decisions/2026-11-03-zap-active-scan.md</code>, 6.14 절). 낙관적 잠금 충돌·무결성 위반은 409 <code>CONFLICT</code>. 알 수 없는 경로는 404 <code>INVALID_INPUT</code>. 그 외 500 <code>INTERNAL_ERROR</code>. 전체 코드는 부록 A</td></tr>
   <tr><td>인증 실패</td><td>401 <code>UNAUTHORIZED</code>("인증이 필요합니다."), 403 <code>FORBIDDEN</code>("접근 권한이 없습니다.")</td></tr>
   <tr><td>페이지</td><td><code>page</code>(0부터, 최대 100000), <code>size</code>(기본 20, 감사 로그 30; 최대 100, 직원 목록은 1000). 응답 <code>PageResponse{content, totalElements, totalPages, number, size}</code></td></tr>
   <tr><td>검색어</td><td><code>keyword</code> 는 공백으로 나누어 토큰마다 AND, 각 토큰은 여러 컬럼에 LIKE OR. 한국어 라벨(역할·상태)은 코드로 변환, 부서명 토큰은 하위 부서 포함. <code>departmentIds</code> 필터는 지정 부서만(하위 미포함)</td></tr>
@@ -2162,7 +2213,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ol>
   <li>컨트롤러에 <code>@PreAuthorize</code> 를 명시한다(클래스 또는 메서드). 메서드 수준이 클래스 수준을 덮어쓴다. 현재 사용자 ID 는 <code>SecurityUtils.currentEmployeeId()</code> 로 얻는다.</li>
   <li>응답은 <code>ApiResponse</code>, 실패는 <code>BusinessException(ErrorCode, 한국어 메시지)</code>. 필요한 코드가 없으면 <code>ErrorCode</code> 에 HTTP 상태와 함께 추가한다.</li>
-  <li>요청 DTO 의 한 줄 글자 칸(이름·제목·코드처럼 화면에서 한 줄로 입력하는 칸)에는 <code>@SingleLine(label = "칸 이름")</code> 을 붙여 줄바꿈·탭을 막는다. 그 값이 엑셀 시트 이름·메일 머리글로 가면 500 이나 머리글 끼워 넣기가 된다(ZAP Z1). 여러 줄이 정상인 칸(사유·내용·본문)에는 붙이지 않는다. 목록 조건(<code>?status=</code> 같은 빈 값)은 null 을 걸러 "전부"로 읽는다(ZAP Z2).</li>
+  <li>요청 DTO 의 한 줄 글자 칸(이름·제목·코드처럼 화면에서 한 줄로 입력하는 칸)에는 <code>@SingleLine(label = "칸 이름")</code> 을 붙여 줄바꿈·탭을 막는다. 그 값이 엑셀 시트 이름·메일 머리글로 가면 500 이나 머리글 끼워 넣기가 된다(ZAP Z1). 여러 줄이 정상인 칸(사유·내용·본문)에는 붙이지 않는다. 목록 조건은 <code>RequestParams.withoutNulls</code>/<code>withoutNullsSet</code> 으로 빈 값(null)을 걸러 "전부"로 읽는다(ZAP Z2). 지금 한 줄 검사가 붙은 칸: 이름·전화번호·부서명·직급명·휴가 종류 이름·코드·포상 항목 이름·설명·경조사·공가 규정 이름·금지 기간 명칭·장기근속 포상 명칭·일정 제목·일정 안내 메일 제목.</li>
   <li>팀장이 접근하는 데이터는 <code>LeadScope</code> 로 범위를 좁히고, 본인 데이터는 ID 파라미터 없이 현재 사용자 기준으로 처리한다.</li>
   <li><code>audit/AuditLabels</code>(action·resource 라벨)와 <code>audit/AuditDescriptions</code>(엔드포인트별 한국어 상세)에 항목을 추가한다. 빠뜨리면 이벤트 로그에 원시 경로가 표시된다.</li>
   <li>프런트엔드 <code>api/*.ts</code> 와 <code>types/index.ts</code> 를 함께 갱신한다. 변경 뒤 무효화할 쿼리 키를 정한다.</li>
