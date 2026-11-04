@@ -920,34 +920,49 @@ docker compose -f docker-compose.prod.yml up -d --build</code></pre></td></tr>
 </section>
 <section class="card">
 <h3 id="s3-9"><span class="badge">3-9</span> <span class="ttl">폐쇄망에 설치할 때</span></h3>
-<p>3-3 절의 설치는 서버가 인터넷에 연결되어 있다고 가정한다. 인터넷이 막힌 서버에서는 아래처럼 인터넷이 되는 PC 에서 미리 준비해 옮긴다. 이 절은 현재 설정 파일로 가능한 방법이며, 저장소에 폐쇄망 전용 스크립트나 설정은 없다.</p>
-<h4>Node.js 는 서버에 필요 없다</h4>
-<p>Node.js 는 화면 코드를 빌드하는 작업 PC 에만 필요하다. <code>bootJar</code> 가 <code>frontendBuild</code>(<code>npm run build</code>)와 <code>copyFrontend</code> 를 거쳐 <code>frontend/dist</code> 를 jar 안에 넣는다(3-1 절). 서버의 <code>backend/Dockerfile</code> 은 <code>app.jar</code> 를 Java 로 실행만 하고, <code>frontend/Dockerfile</code> 은 Caddyfile 만 복사한다. 작업 PC 까지 폐쇄망이면 Node.js 설치 파일, <code>frontend/node_modules</code>, Gradle 캐시(<code>~/.gradle</code>)를 인터넷 PC 에서 채워 옮기거나 사내 저장소(미러)를 둔다.</p>
-<h4>인터넷이 필요한 곳</h4>
-<table>
-  <tr><th>단계</th><th>인터넷에서 받는 것</th><th>폐쇄망에서 일어나는 일</th><th>대신 할 일</th></tr>
-  <tr><td><code>install.sh</code> Docker 설치</td><td><code>download.docker.com</code> 저장소와 패키지</td><td>Docker 가 없으면 이 단계에서 스크립트가 멈춘다(<code>set -e</code>)</td><td>Docker 패키지(<code>docker-ce</code>, <code>docker-ce-cli</code>, <code>containerd.io</code>, <code>docker-buildx-plugin</code>, <code>docker-compose-plugin</code>)를 서버 OS 버전에 맞는 .deb/.rpm 으로 받아 먼저 설치한다. Docker 가 있으면 <code>install.sh</code> 는 설치를 건너뛰고, 시크릿·백업 폴더·<code>.env</code> 준비는 인터넷 없이 된다</td></tr>
-  <tr><td>이미지 준비(<code>up -d --build</code>)</td><td>Docker Hub 의 <code>postgres:16-alpine</code>, <code>eclipse-temurin:21-jre-jammy</code>, <code>caddy:2.8-alpine</code></td><td>이미지를 받지 못해 실패한다</td><td>아래 "이미지 옮기기"</td></tr>
-  <tr><td>앱 이미지 빌드</td><td><code>backend/Dockerfile</code> 의 <code>apt-get</code>(curl), PostgreSQL 공식 저장소의 <code>postgresql-client-16</code>(백업용 <code>pg_dump</code>)</td><td>빌드가 실패한다</td><td>인터넷 PC 에서 빌드한 이미지를 옮긴다</td></tr>
-  <tr><td>HTTPS 인증서</td><td>Caddy 자동 인증서 발급(도메인 <code>SITE_ADDRESS</code>)</td><td>발급에 실패해 HTTPS 로 접속되지 않는다</td><td>HTTP 모드 B(<code>SITE_ADDRESS=:80</code>, <code>SESSION_COOKIE_SECURE=false</code>)로 운영하거나, 회사 내부 인증서를 Caddyfile 의 <code>tls</code> 로 지정한다. 후자는 Caddyfile 과 인증서 파일 연결(compose volumes)을 고쳐야 하며 지금 패키지에는 없다</td></tr>
-  <tr><td>공휴일 동기화</td><td>공공데이터포털 API(<code>apis.data.go.kr</code>)</td><td>동기화가 실패하고 자동화 탭에 실패로 남는다</td><td><code>secrets/holiday_api_key</code> 를 비워 두면 동기화를 건너뛰고, 공휴일 테이블이 비어 있을 때 2026년 공휴일 19일만 기본값으로 들어간다(2-6 절). 화면에서 공휴일을 추가하는 기능은 없으므로 다음 해 공휴일은 <code>psql</code> 로 <code>holidays</code>(<code>holiday_date</code>, <code>name</code>) 에 직접 넣는다. 이 표는 암호화 칸이 없어 SQL 로 넣어도 된다</td></tr>
-  <tr><td>메일</td><td>회사 SMTP 서버</td><td>SMTP 서버가 폐쇄망 밖이면 계정 안내·비밀번호 재설정·휴가 알림 메일이 가지 않고, 엑셀 내려받기는 비밀번호 메일이 실패해 파일도 받을 수 없다(6-11 절)</td><td>폐쇄망 안에서 닿는 SMTP 주소를 <code>.env</code> 의 <code>MAIL_*</code> 에 넣는다</td></tr>
-</table>
-<h4>이미지 옮기기</h4>
-<p>compose 파일의 <code>backend</code>·<code>web</code> 은 <code>image:</code> 없이 <code>build:</code> 만 있어서, 만든 이미지 이름이 "프로젝트 이름-서비스 이름"이 된다. 프로젝트 이름은 기본으로 compose 파일이 있는 폴더 이름(패키지를 풀면 <code>annual-leave</code>)이다. 서버에 같은 이름의 이미지가 있으면 <code>up -d</code>(<code>--build</code> 없이)는 빌드하지 않고 그 이미지를 쓴다.</p>
-<pre><code># 인터넷 PC: 배포 패키지를 푼 annual-leave 폴더에서(프로젝트 이름을 서버와 같게 -p 로 고정)
+<p>폐쇄망 서버는 인터넷에서 아무것도 받지 못한다. 그래서 서버가 받아야 할 것을 인터넷이 되는 PC 에서 미리 준비해 파일로 옮긴다.</p>
+<pre><code>[인터넷 PC] ① Docker 설치 파일 받기 → ② 이미지 만들어 파일로 저장
+[서버]      ③ Docker 설치 → ④ 이미지 넣기 → ⑤ install.sh → ⑥ .env 고치기 → ⑦ 켜기</code></pre>
+
+<p><strong>① Docker 설치 파일 받기</strong> (인터넷 PC)<br>
+<em>막히는 것:</em> <code>install.sh</code> 는 Docker 를 인터넷(<code>download.docker.com</code>)에서 받아 설치한다. 폐쇄망에서는 여기서 멈춘다.<br>
+서버 OS 버전에 맞는 패키지 5개(<code>docker-ce</code>, <code>docker-ce-cli</code>, <code>containerd.io</code>, <code>docker-buildx-plugin</code>, <code>docker-compose-plugin</code>)를 <code>download.docker.com</code> 에서 .deb(Ubuntu) 또는 .rpm(CentOS 계열) 파일로 받는다.</p>
+
+<p><strong>② 이미지 만들어 파일로 저장</strong> (인터넷 PC, Docker 필요)<br>
+<em>막히는 것:</em> 서버에서 컨테이너를 켜려면 Docker Hub 의 기본 이미지(<code>postgres</code>, <code>eclipse-temurin</code>, <code>caddy</code>)와 앱 이미지 빌드에 쓰는 패키지(<code>curl</code>, 백업용 <code>postgresql-client-16</code>)를 인터넷에서 받아야 한다.<br>
+3-2 절 ④의 <code>annual-leave-deploy.tar.gz</code> 를 풀고, 이미지를 만들어 한 파일로 저장한다. <code>-p annual-leave</code> 는 이미지 이름을 서버와 같게(<code>annual-leave-backend</code>, <code>annual-leave-web</code>) 맞추는 옵션이다. 서버와 같은 CPU 종류(보통 x86_64)의 PC 에서 만든다.</p>
+<pre><code>tar xzf annual-leave-deploy.tar.gz
+cd annual-leave
 docker compose -p annual-leave -f docker-compose.prod.yml build
 docker pull postgres:16-alpine
-docker save -o annual-leave-images.tar annual-leave-backend annual-leave-web postgres:16-alpine
+docker save -o annual-leave-images.tar annual-leave-backend annual-leave-web postgres:16-alpine</code></pre>
+<p>서버로 옮길 파일: ①의 패키지 파일, <code>annual-leave-deploy.tar.gz</code>, <code>annual-leave-images.tar</code>.</p>
 
-# 서버: 파일을 옮긴 뒤
-docker load -i annual-leave-images.tar
-docker compose -p annual-leave -f docker-compose.prod.yml up -d     # --build 를 붙이지 않는다</code></pre>
-<ul>
-  <li><code>install.sh</code> 마지막의 "지금 컨테이너를 기동할까요?" 는 <code>--build</code> 로 실행하므로 N 으로 답하고 위 명령으로 띄운다.</li>
-  <li>버전 업데이트(3-7 절)도 같은 방식이다. 새 <code>app.jar</code> 로 인터넷 PC 에서 이미지를 다시 만들어 옮기고 <code>up -d</code> 한다. 서버에서 <code>--build</code> 하면 앱 이미지 빌드 단계가 인터넷을 찾다가 실패할 수 있다.</li>
-  <li>이미지는 서버와 같은 CPU 종류(보통 x86_64)로 만든다.</li>
-</ul>
+<p><strong>③ Docker 설치</strong> (서버)<br>
+Docker 가 먼저 깔려 있으면 ⑤의 <code>install.sh</code> 는 Docker 설치를 건너뛴다.</p>
+<pre><code>sudo dpkg -i *.deb          # Ubuntu / Debian
+sudo dnf install -y ./*.rpm # CentOS / RHEL / Rocky
+sudo systemctl enable --now docker</code></pre>
+
+<p><strong>④ 이미지 넣기</strong> (서버)</p>
+<pre><code>docker load -i annual-leave-images.tar</code></pre>
+
+<p><strong>⑤ install.sh 실행</strong> (서버, 3-3 절과 같다)<br>
+압축 풀기, 키 파일, 백업 폴더, <code>.env</code> 만들기는 인터넷 없이 된다. 마지막 "지금 컨테이너를 기동할까요?" 에는 <strong>N</strong> 으로 답한다. Y 를 고르면 <code>--build</code> 로 켜서 이미지를 다시 만들려다 인터넷을 찾아 실패한다.</p>
+<pre><code>sudo bash install.sh -f ~/annual-leave-deploy.tar.gz</code></pre>
+
+<p><strong>⑥ .env 고치기</strong> (서버, 3-5 절)</p>
+<table>
+  <tr><th>항목</th><th>막히는 것</th><th>할 일</th></tr>
+  <tr><td>접속 주소</td><td>Caddy 가 HTTPS 인증서를 인터넷에서 발급받지 못한다</td><td><code>SITE_ADDRESS=:80</code>, <code>SESSION_COOKIE_SECURE=false</code> 로 HTTP 로 쓴다. 회사 인증서를 쓰려면 Caddyfile 과 compose 를 고쳐야 한다(지금 패키지에는 없음)</td></tr>
+  <tr><td>메일</td><td>회사 밖 메일 서버에는 닿지 않는다</td><td><code>MAIL_*</code> 에 폐쇄망 안에서 닿는 메일 서버를 넣는다. 메일이 안 되면 엑셀 내려받기도 안 된다(6-11 절)</td></tr>
+  <tr><td>공휴일</td><td>공휴일 API(<code>apis.data.go.kr</code>)에 닿지 않는다</td><td><code>secrets/holiday_api_key</code> 를 비워 둔다. 2026년 공휴일만 기본으로 들어가므로(2-6 절) 다음 해 공휴일은 <code>psql</code> 로 <code>holidays</code>(<code>holiday_date</code>, <code>name</code>) 표에 직접 넣는다</td></tr>
+</table>
+
+<p><strong>⑦ 켜기</strong> (서버, <code>annual-leave/</code> 안에서)<br>
+<code>--build</code> 를 붙이지 않는다. 그러면 새로 만들지 않고 ④에서 넣은 이미지를 그대로 쓴다.</p>
+<pre><code>docker compose -p annual-leave -f docker-compose.prod.yml up -d</code></pre>
+<p>새 버전으로 바꿀 때(3-7 절)도 ②(새 jar 로) → ④ → ⑦ 순서로 한다. 서버에서 <code>up -d --build</code> 는 쓰지 않는다.</p>
 </section>
 <!-- ===================================================== -->
 <h2 id="s4"><span class="num">4<span class="vh">.</span></span> <span class="ttl">설정 항목(환경 변수)</span></h2>
