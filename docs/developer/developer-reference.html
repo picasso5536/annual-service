@@ -1006,7 +1006,7 @@ sudo systemctl enable --now docker</code></pre>
     locations: classpath:db/migration
   mail:
     host: ${MAIL_HOST:localhost}
-    port: ${MAIL_PORT:1025}                   <span class="cm"># 1025 = 로컬·testenv 의 mailpit</span>
+    port: ${MAIL_PORT:1025}                   <span class="cm"># 1025 = testenv 의 mailpit. 로컬에는 메일 서버가 없다</span>
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}               <span class="cm"># 운영은 secrets/mail_password</span>
     properties:
@@ -1104,8 +1104,8 @@ app:                                          <span class="cm"># 우리 앱 설�
 <pre class="yml"><code>spring:
   config:
     import:                                   <span class="cm"># 로컬 비밀값 파일(git 제외, 2-5 절). 없어도 켜진다</span>
-      - optional:file:./application-secret.yml  <span class="cm"># 루트에서 실행할 때</span>
-      - optional:file:./backend/application-secret.yml  <span class="cm"># backend/ 에서 실행할 때</span>
+      - optional:file:./application-secret.yml  <span class="cm"># backend/ 에서 실행할 때(bootRun)</span>
+      - optional:file:./backend/application-secret.yml  <span class="cm"># 루트에서 실행할 때</span>
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/annual_leave}  <span class="cm"># docker compose up -d postgres 의 DB</span>
     username: ${DB_USERNAME:leave}
