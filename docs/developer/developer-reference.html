@@ -2642,7 +2642,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <ul>
   <li>신청 검증은 <code>LeaveRequestService.plan()</code> 한 곳에서 바꾼다. 미리보기와 실제 신청이 같은 경로를 쓴다.</li>
   <li>승인 시점 재검사는 <code>checkApprovable</code> 이다. 신청 시에만 막을지, 승인 시에도 막을지 결정한다.</li>
-  <li>부여·소멸 계산을 바꾸면 기념일 경계, 회계연도 경계, 음수 상환, 취소에 의한 복구, 동시 상태 전이에 대한 회귀 테스트를 추가한다(<code>leave/accrual</code> 테스트, <code>LeaveGrantService</code> 테스트).</li>
+  <li>부여·소멸 계산을 바꾸면 기념일 경계, 회계연도 경계, 음수 상환, 취소에 의한 복구, 동시 상태 변화에 대한 회귀 테스트를 추가한다(<code>leave/accrual</code> 테스트, <code>LeaveGrantService</code> 테스트).</li>
   <li>차감·복구는 신청에 저장된 몫(<code>deducted_days</code>, <code>next_period_deducted_days</code>)을 사용하므로 종류 설정을 바꿔도 과거 신청의 복구 금액은 변하지 않는다. 이 성질을 유지한다.</li>
   <li>정책 필드를 추가하면 <code>LeavePolicy</code>, 마이그레이션, <code>PolicyDtos</code>, <code>PolicyService.update</code>, 프런트 정책 탭, <code>types/index.ts</code> 를 함께 바꾼다.</li>
 </ul>
