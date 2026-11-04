@@ -528,7 +528,7 @@
   <tr><td><code>install.sh</code>, <code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td><td>리눅스 서버 설치 및 시크릿 암·복호화 스크립트</td></tr>
   <tr><td><code>scripts/</code></td><td><code>package-deploy.ps1</code>(배포 패키지 생성), 스모크 테스트 스크립트</td></tr>
   <tr><td><code>testenv/</code></td><td>운영과 같은 구성의 기능 테스트 환경(HTTP 8088, mailpit 8025, DB 15432)</td></tr>
-  <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서(본 문서 작성 시 참조하지 않음)</td></tr>
+  <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서. 본 문서는 규칙의 근거로 결정 문서(<code>docs/decisions/</code>)를 인용한다</td></tr>
   <tr><td><code>_notUse/</code></td><td>사용하지 않는 과거 자료</td></tr>
 </table>
 
@@ -641,7 +641,7 @@
 <pre><code>.\gradlew.bat :backend:bootRun        # Windows
 ./gradlew :backend:bootRun            # Linux, macOS</code></pre>
 <ul>
-  <li><code>bootRun</code> 태스크는 <code>--spring.profiles.active=local</code> 을 강제로 붙인다. 기동 시 Flyway 가 마이그레이션을 적용하고 초기 데이터(1-4 절, 2-6 절)를 넣는다.</li>
+  <li><code>bootRun</code> 태스크는 <code>--spring.profiles.active=local</code> 을 강제로 붙인다. 기동 시 Flyway 가 마이그레이션을 적용하고 초기 데이터(2-6 절)를 넣는다.</li>
   <li>API 는 8080 포트, Swagger UI 는 <code>http://localhost:8080/swagger-ui</code> 에서 확인한다(local 프로필에서만 활성).</li>
   <li>local 프로필도 개인정보 암호화 키가 필요하다. <code>backend/application-secret.yml</code> 에 <code>app.crypto.key</code> 가 없으면 기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 로 실패한다(2-5 절, 6-10 절).</li>
 </ul>
@@ -672,8 +672,8 @@ npm run dev</code></pre>
   <tr><td>관리자 계정</td><td>직원이 0명일 때만 생성. 로그인 ID <code>admin</code>(employees.email 에 저장), 이름 "시스템관리자", 역할 SYSTEM_ADMIN, <code>system_account = true</code>, 소속은 최상위 부서 "본사"</td><td><code>config/init/CoreDataInitializer</code></td></tr>
   <tr><td>관리자 초기 비밀번호</td><td><code>app.admin.initial-password</code> 가 있으면 그 값(local 프로필은 <code>admin1234!</code>), 없으면(운영) <code>admin1234!</code> 로 생성하되 첫 로그인 시 비밀번호 변경을 강제한다.</td><td>같은 클래스</td></tr>
   <tr><td>연차 정책</td><td>활성 정책 행이 없으면 기본값(8-2 절)으로 생성</td><td><code>config/init/LeaveDataInitializer</code>, <code>PolicyService.getActivePolicy</code></td></tr>
-  <tr><td>휴가 종류</td><td>테이블이 비어 있을 때만 연차·오전 반차·오후 반차·시간차·경조사 휴가·병가·공가 7종 생성(8-4 절)</td><td>같은 클래스</td></tr>
-  <tr><td>경조사·공가 규정</td><td>테이블이 비어 있을 때 6건 생성(8-12 절)</td><td>같은 클래스</td></tr>
+  <tr><td>휴가 종류</td><td>테이블이 비어 있을 때만 연차·오전 반차·오후 반차·시간차·경조사 휴가·병가·공가 7종 생성(8-5 절)</td><td>같은 클래스</td></tr>
+  <tr><td>경조사·공가 규정</td><td>테이블이 비어 있을 때 6건 생성(8-13 절)</td><td>같은 클래스</td></tr>
   <tr><td>공휴일</td><td>테이블이 비어 있고 API 키가 없을 때 2026년 공휴일 19일을 하드코딩 값으로 생성. 키가 있으면 기동 시 API 로 올해·내년을 동기화</td><td>같은 클래스, <code>calendar/holiday/HolidayStartupSync</code></td></tr>
 </table>
 <div class="warn">운영 서버 첫 기동 후에는 반드시 <code>admin</code> 으로 로그인하여 비밀번호를 변경해야 한다. 변경 전까지 로그인·내 정보·비밀번호 변경·로그아웃 외의 모든 API 는 403 <code>PASSWORD_CHANGE_REQUIRED</code> 로 거부된다.</div>
