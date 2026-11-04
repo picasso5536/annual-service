@@ -772,7 +772,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </section>
 <section class="card">
 <h3 id="s3-4"><span class="badge">3-4</span> <span class="ttl">비밀번호·키 파일(secrets)</span></h3>
-<p>비밀값 4개는 <code>.env</code> 에 적지 않고, <code>annual-leave/secrets/</code> 폴더에 <strong>값 하나당 파일 하나</strong>로 둔다. 파일 안의 값은 암호화하지 않은 그대로(평문)이고, 대신 폴더를 root 만 들어갈 수 있게 잠근다(폴더 700, 파일은 컨테이너 안의 앱 계정이 읽도록 644). 컨테이너가 뜰 때 Docker 가 이 파일들을 컨테이너 안 <code>/run/secrets/&lt;파일 이름&gt;</code> 으로 넣어 주고, 앱은 파일 이름을 설정 이름으로 읽는다(1-4 절). <code>.env</code> 에 적으면 컨테이너 환경 변수가 되어 <code>docker inspect</code> 등으로 누구나 볼 수 있기 때문에 따로 뺐다.</p>
+<p>비밀값 4개는 <code>.env</code> 에 적지 않고, <code>annual-leave/secrets/</code> 폴더에 <strong>값 하나당 파일 하나</strong>로 둔다. 파일 안의 값은 암호화하지 않은 그대로(평문)이고, 대신 폴더를 root 만 들어갈 수 있게 잠근다(폴더 700, 파일은 컨테이너 안의 앱 계정이 읽도록 644). 컨테이너가 뜰 때 Docker 가 이 파일들을 컨테이너 안 <code>/run/secrets/&lt;파일 이름&gt;</code> 으로 넣어 주고, 앱은 파일 이름을 설정 이름으로 읽는다(4-1 절). <code>.env</code> 에 적으면 컨테이너 환경 변수가 되어 <code>docker inspect</code> 등으로 누구나 볼 수 있기 때문에 따로 뺐다.</p>
 <pre><code>annual-leave/                     ← 압축을 푼 폴더(3-3 절)
 ├── docker-compose.prod.yml
 ├── .env                          ← 비밀이 아닌 설정(3-5 절)
@@ -877,7 +877,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <pre><code>cp annual-leave/backend/app.jar ~/app.jar.old</code></pre>
 
 <p><strong>④ 새 압축본 풀기</strong> (<code>annual-leave/</code> 가 있는 폴더에서)<br>
-압축본 안의 파일(<code>app.jar</code>, Dockerfile, Caddyfile, compose 파일, 스크립트)만 새것으로 덮어쓴다. <code>.env</code> 와 <code>secrets/</code> 는 압축본에 없으므로 그대로 남는다. <code>docker-compose.prod.yml</code> 을 직접 고쳐 썼다면(예: 3-5 절의 변수 추가) 덮어써지므로 다시 고친다.</p>
+압축본 안의 파일(<code>app.jar</code>, Dockerfile, Caddyfile, compose 파일, 스크립트, <code>.env.prod.example</code>, <code>DEPLOY.md</code>)만 새것으로 덮어쓴다. <code>.env</code> 와 <code>secrets/</code> 는 압축본에 없으므로 그대로 남는다. <code>docker-compose.prod.yml</code> 을 직접 고쳐 썼다면(예: 3-5 절의 변수 추가) 덮어써지므로 다시 고친다.</p>
 <pre><code>tar xzf annual-leave-deploy.tar.gz</code></pre>
 
 <p><strong>⑤ 다시 켜기</strong> (<code>annual-leave/</code> 안에서)<br>
@@ -886,7 +886,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <div class="note"><strong>Flyway 가 하는 일:</strong> DB 구조를 바꾸는 SQL 파일(<code>V1__…sql</code>, <code>V2__…sql</code> …, 5-1 절)을 번호 순서대로 갖고 있고, DB 안의 기록표(<code>flyway_schema_history</code>)에 어디까지 적용했는지 적어 둔다. 앱이 켜질 때 기록표를 보고 <strong>아직 안 한 번호만</strong> 차례로 실행하고, 이미 한 것은 건너뛴다. 그래서 사람이 SQL 을 직접 칠 필요가 없다. 새 버전에 새 번호가 없으면 아무것도 하지 않는다.</div>
 
 <p><strong>⑥ 잘 켜졌는지 확인</strong></p>
-<pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 켜지고 45초쯤 걸린다
+<pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 30초마다 검사하므로 켜고 30~60초 걸린다(그 전에는 health: starting)
 docker compose -f docker-compose.prod.yml logs backend | grep -i migrat        # Flyway 가 DB 를 바꿨는지</code></pre>
 <pre><code>curl https://&lt;주소&gt;/actuator/health      # {"status":"UP"} 이면 된다</code></pre>
 <p>브라우저로 볼 때는 시크릿 창에서 연다(이유는 3-8 절). 로그에 <code>Successfully applied … migration</code> 이 있으면 이번 업데이트로 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. 이것으로 아래 되돌리기 방법이 갈린다.</p>
@@ -907,7 +907,7 @@ docker compose -f docker-compose.prod.yml up -d --build</code></pre></td></tr>
   <tr><td><code>GET&nbsp;/actuator/health</code></td><td>공개</td><td>DB 연결을 포함한 상태. 메일 상태는 제외(<code>management.health.mail.enabled: false</code>)</td></tr>
   <tr><td><code>GET&nbsp;/actuator/info</code></td><td>공개(비 API 경로라 permitAll)</td><td>Boot info 엔드포인트</td></tr>
   <tr><td><code>GET&nbsp;/api/license</code></td><td>공개</td><td>라이선스 유효 여부, 사유, 피허가자</td></tr>
-  <tr><td><code>GET&nbsp;/api/backups/status</code></td><td>공개(필터가 직접 응답)</td><td><code>{"maintenance": true|false}</code>, 복원 진행 여부</td></tr>
+  <tr><td><code>GET&nbsp;/api/backups/status</code></td><td>공개(필터가 직접 응답)</td><td><code>{"success":true,"data":{"maintenance":true|false}}</code>, 복원 진행 여부</td></tr>
   <tr><td><code>GET&nbsp;/api/auth/csrf</code></td><td>공개</td><td>200 이면 애플리케이션 기동 완료. testenv 의 setup 스크립트가 기동 대기에 사용</td></tr>
 </table>
 <div class="note"><strong>앱을 열어 둔 브라우저에서는 첫 화면으로 바뀔 수 있다.</strong> 앱을 한 번 연 브라우저에는 서비스 워커(PWA, 앱처럼 설치되게 하는 기능)가 남는다. 이 서비스 워커는 주소창에 친 주소를 서버에 보내지 않고 앱 화면(<code>index.html</code>)으로 대신 답한다. 앱은 모르는 주소라 첫 화면(<code>/</code>)으로 보내므로 위 주소의 JSON 이 보이지 않는다. 서버나 Caddy 문제가 아니다. <code>curl</code> 이나 시크릿 창으로 확인한다.<br><span class="todo">서비스 워커가 <code>/actuator</code>·<code>/api</code> 주소를 건드리지 않게 하는 수정(<code>frontend/vite.config.ts</code>)이 반영되면 이 메모를 고친다.</span></div>
@@ -943,13 +943,13 @@ sudo systemctl enable --now docker</code></pre>
 <pre><code>docker load -i annual-leave-images.tar</code></pre>
 
 <p><strong>⑤ install.sh 실행</strong> (서버, 3-3 절과 같다)<br>
-압축 풀기, 키 파일, 백업 폴더, <code>.env</code> 만들기는 인터넷 없이 된다. 마지막 "지금 컨테이너를 기동할까요?" 에는 <strong>N</strong> 으로 답한다. Y 를 고르면 <code>--build</code> 로 켜서 이미지를 다시 만들려다 인터넷을 찾아 실패한다.</p>
+압축 풀기, 키 파일, 백업 폴더, <code>.env</code> 만들기는 인터넷 없이 된다. 처음 실행하면 <code>.env</code> 를 만들고 바로 끝난다. 이때 마지막에 안내하는 <code>up -d --build</code> 는 따르지 않고 ⑦ 로 켠다. <code>.env</code> 가 이미 있어 "지금 컨테이너를 기동할까요?" 가 나오면 <strong>N</strong> 으로 답한다. Y 를 고르면 <code>--build</code> 로 켜서 이미지를 다시 만들려다 인터넷을 찾아 실패한다.</p>
 <pre><code>sudo bash install.sh -f ~/annual-leave-deploy.tar.gz</code></pre>
 
 <p><strong>⑥ .env 고치기</strong> (서버, 3-5 절)</p>
 <table>
   <tr><th>항목</th><th>막히는 것</th><th>할 일</th></tr>
-  <tr><td>접속 주소</td><td>Caddy 가 HTTPS 인증서를 인터넷에서 발급받지 못한다</td><td><code>SITE_ADDRESS=:80</code>, <code>SESSION_COOKIE_SECURE=false</code> 로 HTTP 로 쓴다. 회사 인증서를 쓰려면 Caddyfile 과 compose 를 고쳐야 한다(지금 패키지에는 없음)</td></tr>
+  <tr><td>접속 주소</td><td>Caddy 가 HTTPS 인증서를 인터넷에서 발급받지 못한다</td><td><code>SITE_ADDRESS=:80</code>, <code>SESSION_COOKIE_SECURE=false</code>, <code>APP_ORIGIN=http://&lt;서버 주소&gt;</code> 로 HTTP 로 쓴다(<code>APP_ORIGIN</code> 은 메일 속 링크 주소와 CORS 에 쓰인다). 회사 인증서를 쓰려면 Caddyfile 과 compose 를 고쳐야 한다(지금 패키지에는 없음)</td></tr>
   <tr><td>메일</td><td>회사 밖 메일 서버에는 닿지 않는다</td><td><code>MAIL_*</code> 에 폐쇄망 안에서 닿는 메일 서버를 넣는다. 메일이 안 되면 엑셀 내려받기도 안 된다(6-11 절)</td></tr>
   <tr><td>공휴일</td><td>공휴일 API(<code>apis.data.go.kr</code>)에 닿지 않는다</td><td><code>secrets/holiday_api_key</code> 를 비워 둔다. 2026년 공휴일만 기본으로 들어가므로(2-6 절) 다음 해 공휴일은 <code>psql</code> 로 <code>holidays</code>(<code>holiday_date</code>, <code>name</code>) 표에 직접 넣는다</td></tr>
 </table>
