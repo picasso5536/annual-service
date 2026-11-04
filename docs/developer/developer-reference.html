@@ -2078,10 +2078,11 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>신규 → APPROVED</td><td>인사 직접 등록(<code>/register</code>, <code>/batch/register</code>)</td></tr>
   <tr><td>PENDING → APPROVED</td><td>승인, 자동 승인</td></tr>
   <tr><td>PENDING → REJECTED</td><td>반려, 금지 기간 지정에 따른 자동 반려</td></tr>
-  <tr><td>PENDING → CANCELLED</td><td>본인 철회, HR 취소, 기동 시 지난 날짜 자동 취소, 공휴일 지정으로 근무일 소멸</td></tr>
+  <tr><td>PENDING → CANCELLED</td><td>본인 철회, HR 취소, 기동 시 자가 승인 대상의 지난 날짜 대기 건 자동 취소, 공휴일 지정으로 근무일 소멸</td></tr>
   <tr><td>APPROVED → CANCEL_REQUESTED</td><td>본인이 시작일 전에 취소 요청</td></tr>
   <tr><td>APPROVED → CANCELLED</td><td>HR 강제 취소, 금지 기간 CANCEL_ALL, 취소 자동 승인, 공휴일 지정</td></tr>
-  <tr><td>CANCEL_REQUESTED → CANCELLED / APPROVED</td><td>취소 승인 / 취소 반려(사유 삭제)</td></tr>
+  <tr><td>CANCEL_REQUESTED → CANCELLED</td><td>취소 승인, 취소 자동 확정(스위치를 켤 때·기동 시), HR 즉시 확정, 금지 기간 CANCEL_ALL, 공휴일 지정으로 근무일 소멸</td></tr>
+  <tr><td>CANCEL_REQUESTED → APPROVED</td><td>취소 반려(사유 삭제)</td></tr>
 </table>
 <h4>결재 경로(<code>leadApproverOf</code>)</h4>
 <p>신청자의 부서에서 상위로 올라가며 팀장이 공석이 아니고(없음·시스템 계정·비재직은 공석) 신청자 본인이 아닌 첫 부서의 팀장이 결재자가 된다. 없으면 HR 이 결재한다. HR·SYSTEM_ADMIN 은 모든 신청을(본인 포함) 결재할 수 있고, 팀장은 범위 내 신청만 결재한다. 본인 신청의 자가 승인은 HR·SYSTEM_ADMIN 과 최상위 부서(상위 부서 없음) 팀장만 가능하며 그 외는 <code>LEAVE_NO_APPROVAL_PERMISSION</code>. 결재는 단일 단계이다.</p>
@@ -2098,7 +2099,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>그 외에는 결재 팀장이 속한 부서의 스위치(<code>auto_approve_requests</code>, <code>auto_approve_cancellations</code>, 팀 › 설정 탭)를 따른다.</li>
   <li>결재 팀장이 없으면 팀장 공석인 최상위 부서의 스위치를 따른다(HR 이 설정).</li>
 </ol>
-<p>자동 승인도 <code>checkApprovable</code> 을 통과해야 하며 실패하면 대기 상태로 남아 일반 결재 알림이 나간다. 스위치를 켜는 순간 이미 대기 중인 신청(날짜가 지난 것 포함)은 자동 승인되고, 취소 요청은 시작 전인 것만 확정된다. 기동 시 <code>leave/OwnApprovalStartup</code> 은 자가 승인 대상의 잔여 대기 건을 처리하고 날짜가 지난 대기 건을 "신청한 날짜가 지나 자동 취소되었습니다."로 취소한다.</p>
+<p>자동 승인도 <code>checkApprovable</code> 을 통과해야 하며 실패하면 대기 상태로 남는다. 일반 결재 알림은 신청과 함께 시도한 자동 승인이 실패했을 때만 나가고, 스위치를 켤 때·기동 때 실패한 건은 대기로만 남는다. 스위치를 켜는 순간 이미 대기 중인 신청(날짜가 지난 것 포함)은 자동 승인되고, 취소 요청은 시작 전인 것만 확정된다. 기동 시 <code>leave/OwnApprovalStartup</code> 은 자가 승인 대상의 남은 대기 건을 처리하고, 그중 날짜가 지난 대기 건은 "신청한 날짜가 지나 자동 취소되었습니다."로 취소한다.</p>
 
 </section>
 <section class="card">
@@ -2204,6 +2205,8 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>업무 규칙 위반</td><td><code>ErrorCode</code> 마다 다름</td><td>던진 <code>ErrorCode</code> 이름</td><td>예: 잔여 부족 409, 대상 없음 404</td></tr>
   <tr><td>입력 검사 실패(<code>@Valid</code>)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>문구는 "입력값이 올바르지 않습니다.", 칸별 문구는 <code>details</code>. 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 그대로 나간다</td></tr>
   <tr><td>이름 없는 주소 조건(<code>?=abc</code>)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>Tomcat <code>InvalidParameterException</code></td></tr>
+  <tr><td>본문을 읽을 수 없음, 주소 조건의 형식이 틀림(숫자 칸에 글자 등)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>"요청 값이 올바르지 않습니다. 입력을 확인해 주세요." <code>details</code> 없음</td></tr>
+  <tr><td>요청 본문·업로드 파일이 너무 큼</td><td>413</td><td><code>REQUEST_TOO_LARGE</code> / <code>INVALID_INPUT</code></td><td>본문 1MB 초과는 <code>REQUEST_TOO_LARGE</code>(6-7 절), 업로드 파일 5MB 초과는 <code>INVALID_INPUT</code> 과 "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요."</td></tr>
   <tr><td>로그인 안 함·세션 만료</td><td>401</td><td><code>UNAUTHORIZED</code></td><td>"인증이 필요합니다." 화면은 로그인 페이지로 보낸다</td></tr>
   <tr><td>권한 없음</td><td>403</td><td><code>FORBIDDEN</code></td><td>"접근 권한이 없습니다."</td></tr>
   <tr><td>없는 주소</td><td>404</td><td><code>INVALID_INPUT</code></td><td>"요청한 주소를 찾을 수 없습니다."</td></tr>
@@ -2216,7 +2219,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>기본 경로</td><td><code>/api</code>. 프런트엔드 axios 의 baseURL 도 <code>/api</code></td></tr>
-  <tr><td>목록 조건의 빈 값</td><td>목록 조건에 빈 값이 섞이면(<code>?statuses=PENDING&amp;statuses=</code>, <code>?departmentIds=,</code>) Spring 이 그 자리를 null 로 넣으므로 <code>common/web/RequestParams.withoutNulls</code> 로 빼고, 남는 것이 없으면 조건 없음(전부)으로 읽는다(2026-11-03 ZAP Z1·Z2, <code>docs/decisions/2026-11-03-zap-active-scan.md</code>, 6-12 절).</td></tr>
+  <tr><td>목록 조건의 빈 값</td><td>목록 조건에 빈 값이 섞이면(<code>?statuses=PENDING&amp;statuses=</code>, <code>?departmentIds=,</code>) Spring 이 그 자리를 null 로 넣으므로 <code>common/web/RequestParams.withoutNulls</code> 로 빼고, 남는 것이 없으면 조건 없음(전부)으로 읽는다(2026-11-03 ZAP Z2, <code>docs/decisions/2026-11-03-zap-active-scan.md</code>, 6-12 절).</td></tr>
   <tr><td>페이지</td><td><code>page</code>(0부터, 최대 100000), <code>size</code>(기본 20, 감사 로그 30; 최대 100, 직원 목록은 1000). 응답 <code>PageResponse{content, totalElements, totalPages, number, size}</code></td></tr>
   <tr><td>검색어</td><td><code>keyword</code> 는 공백으로 나누어 토큰마다 AND, 각 토큰은 여러 컬럼에 LIKE OR. 한국어 라벨(역할·상태)은 코드로 변환, 부서명 토큰은 하위 부서 포함. <code>departmentIds</code> 필터는 지정 부서만(하위 미포함)</td></tr>
   <tr><td>날짜 구간 <code>DateSpan</code></td><td><code>{startDate, endDate}</code> 양끝 포함, 최대 31개, 겹침 금지. 쿼리스트링 형식은 <code>2026-10-11~2026-10-13</code> 또는 <code>2026-10-15</code></td></tr>
@@ -2351,7 +2354,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
     <li>대상: <code>/api/**</code> 의 성공한(상태 &lt;400) POST/PUT/PATCH/DELETE. <code>/api/auth/**</code>, <code>/api/realtime</code>, 엑셀 내보내기 두 POST(<code>/api/reports/leave-usage/export</code>, <code>/api/employees/export</code>: 데이터를 바꾸지 않음)는 제외</li>
     <li>본인에게만: <code>/api/notifications</code>, <code>/api/employees/me/password</code>, <code>/api/employees/me/mail-cc</code></li>
     <li>그 외는 전원에게. 예약 작업은 <code>JobRunRecorder</code> 가 전원 신호</li></ul></td></tr>
-  <tr><td>세션 종료 알림</td><td><code>SessionTerminator</code> → <code>RealtimeHub.signOut</code>. 열린 탭은 <code>/auth/me</code> 를 다시 확인하고 세션이 없으면 로그인으로 이동</td></tr>
+  <tr><td>세션 종료 알림</td><td><code>SessionTerminator</code> → 로그아웃·비밀번호 변경·퇴사는 <code>RealtimeHub.signOut</code>(그 직원의 모든 연결), 자동 로그아웃은 <code>signOutSession</code>(그 세션의 연결만). 열린 탭은 <code>/auth/me</code> 를 다시 확인하고 세션이 없으면 로그인으로 이동</td></tr>
   <tr><td>프런트(<code>lib/useRealtime.ts</code>)</td><td>탭이 보일 때만 연결, 숨기면 해제. <code>change</code> 수신 시 origin 이 자기 탭이 아니면 400ms 뒤 모든 쿼리 무효화(최소 2초 간격). 오류 시 즉시 1회, 이후 10초마다 재시도</td></tr>
   <tr><td>Caddy</td><td><code>/api/realtime</code> 은 압축 대상에서 제외(버퍼링 방지)</td></tr>
 </table>
@@ -2393,21 +2396,23 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>강제 취소 / 금지 기간 자동 취소</td><td><code>LEAVE_FORCE_CANCELLED</code> → 신청자, <code>LEAVE_CANCELLED_INFO</code> → 팀장</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>직접 등록</td><td><code>LEAVE_REGISTERED</code> → 대상자, <code>LEAVE_APPROVED_INFO</code> → 팀장</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>자동 승인</td><td><code>LEAVE_APPROVED</code> → 신청자, <code>LEAVE_APPROVED_INFO</code> → 결재자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>취소 자동 승인</td><td><code>LEAVE_CANCEL_APPROVED</code> → 신청자, <code>LEAVE_CANCELLED_INFO</code> → 결재자</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>기동 시 지난 대기 건 취소</td><td><code>LEAVE_EXPIRED</code> → 신청자</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>공휴일 지정 조정</td><td><code>LEAVE_HOLIDAY_ADJUSTED</code> → 신청자</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>촉진</td><td><code>LEAVE_PROMOTION</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>포상 신청</td><td><code>AWARD_REQUESTED</code> → HR</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>포상 철회</td><td><code>AWARD_WITHDRAWN</code> → HR</td><td class="ox">O</td><td class="ox">X</td></tr>
+  <tr><td>포상 신청</td><td><code>AWARD_REQUESTED</code> → 인사관리자·시스템관리자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>포상 철회</td><td><code>AWARD_WITHDRAWN</code> → 인사관리자·시스템관리자</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>포상 승인·반려·지급·회수</td><td><code>AWARD_APPROVED</code>, <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>포상 자동 승인</td><td><code>AWARD_APPROVED</code> → 대상자, <code>AWARD_APPROVED_INFO</code> → HR</td><td class="ox">O</td><td class="ox">대상자만</td></tr>
-  <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 일정 범위의 직원</td><td class="ox">O</td><td class="ox">일정 안내 창에서 메일 보내기를 고를 때만</td></tr>
+  <tr><td>포상 자동 승인</td><td><code>AWARD_APPROVED</code> → 대상자, <code>AWARD_APPROVED_INFO</code> → 인사관리자·시스템관리자</td><td class="ox">O</td><td class="ox">대상자만</td></tr>
+  <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원(처리한 사람 제외)</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 참석 대상(없으면 일정 범위의 직원), 처리한 사람 제외</td><td class="ox">O</td><td class="ox">일정 안내 창에서 메일 보내기를 고를 때만</td></tr>
+  <tr><td>팀장 교체</td><td><code>LEAD_CHANGED</code> → 그 부서 재직자와 새·기존 팀장</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>백업 실패·복원</td><td><code>BACKUP_FAILED</code> → 인사관리자·시스템관리자, <code>BACKUP_RESTORED</code> → 인사관리자, <code>DATA_RESTORED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
 </table>
 <ul>
   <li>승인 메일은 팀장을 참조(CC)로 넣고, 금지 기간·일정·백업 메일은 받는 사람을 숨은 참조(BCC)로 넣어 한 통으로 보낸다.</li>
   <li>"결재자"는 결재 경로의 팀장이며, 없으면 자가 승인 가능자는 없음, 그 외는 신청자를 제외한 재직 HR·SYSTEM_ADMIN 전원이다.</li>
-  <li>참조 메일(<code>LeaveCcMail</code>)은 캘린더가 바뀌는 사건(승인, 직접 등록, 취소 확정, 강제 취소, 금지 기간 자동 취소)에만 나간다. 수신자는 신청자가 개인 설정에서 고른 사람, 아무도 고르지 않았으면 재직자 전원(시스템 계정·이메일 없는 사람 제외). 신청자·팀장·행위자는 제외하며, 비공개 종류는 "휴가"로 표기한다.</li>
+  <li>참조 메일(<code>LeaveCcMail</code>)은 캘린더가 바뀌는 사건(승인, 직접 등록, 취소 확정, 강제 취소, 금지 기간 자동 취소)에만 나간다. 수신자는 신청자가 개인 설정에서 고른 사람, 아무도 고르지 않았으면 재직자 전원(시스템 계정·이메일 없는 사람 제외). 신청자·팀장·행위자는 제외한다. 비공개 종류는 재직자 전원에게 보낼 때만 "휴가"로 표기하고, 신청자가 직접 고른 사람에게는 종류를 그대로 보낸다.</li>
   <li>알림의 <code>type</code> 과 <code>link</code> 가 프런트엔드 알림 벨의 동작 버튼과 제목 색을 결정한다. 알림 메시지는 500자에서 잘린다.</li>
 </ul>
 
@@ -2417,7 +2422,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 <section class="card">
 <h3 id="s12-1"><span class="badge">12-1</span> <span class="ttl">화면 주소와 접근 권한</span></h3>
-<p>화면 주소마다 볼 수 있는 역할이 정해져 있다. 역할이 모자라면 "접근 권한이 없습니다" 안내가 나오고, 없는 주소는 대시보드(<code>/</code>)로 보낸다. 라이선스가 무효이면 어느 주소든 라이선스 안내 화면만 보인다.</p>
+<p>화면 주소마다 볼 수 있는 역할이 정해져 있다. 역할이 모자라면 "접근 권한이 없습니다" 안내가 나오고, 없는 주소는 대시보드(<code>/</code>)로 보낸다. 라이선스 검사를 켠 상태에서 라이선스가 무효이면 어느 주소든 라이선스 안내 화면만 보인다.</p>
 <table>
   <tr><th>주소</th><th>화면</th><th>볼 수 있는 사람</th></tr>
   <tr><td>/login, /forgot-password, /reset-password</td><td>로그인, 비밀번호 찾기, 비밀번호 재설정</td><td>누구나(로그인 전)</td></tr>
@@ -2448,12 +2453,12 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <p>여러 화면이 함께 쓰는 동작이다. 새 화면을 만들 때 이 동작을 직접 다시 만들지 않고 아래 공용 코드를 쓴다.</p>
 <table>
   <tr><th>동작</th><th>내용</th></tr>
-  <tr><td>서버 호출</td><td>모든 서버 호출은 한 곳을 거친다. 변경 요청에는 CSRF 토큰과 탭 번호를 자동으로 붙이고, 응답에서는 <code>data</code> 만 꺼낸다. 오류 응답은 이렇게 처리한다: 복원 중(503)이면 점검 안내 화면을 띄우고, 권한 없음(403)이면 내 정보를 다시 불러와 바뀐 역할을 반영하고, 로그인이 풀렸으면(401) 저장 안 한 입력을 버리고 로그인 화면으로 보낸다.</td></tr>
+  <tr><td>서버 호출</td><td>모든 서버 호출은 한 곳을 거친다. 모든 요청에 탭 번호를, 변경 요청에 CSRF 토큰을 자동으로 붙이고, 응답에서는 <code>data</code> 만 꺼낸다. 오류 응답은 이렇게 처리한다: 복원 중(503)이면 점검 안내 화면을 띄우고, 권한 없음(403)이면 내 정보를 다시 불러와 바뀐 역할을 반영하고, 로그인이 풀렸으면(401) 저장 안 한 입력을 버리고 로그인 화면으로 보낸다.</td></tr>
   <tr><td>데이터 모양 맞추기</td><td>서버와 주고받는 데이터의 모양을 프런트엔드에도 똑같이 적어 둔다. 한쪽을 바꾸면 다른 쪽도 함께 바꾼다.</td></tr>
   <tr><td>로그인한 사용자</td><td>로그인한 사람과 역할을 기억한다. 다른 사람으로 로그인하면 앞사람이 불러 둔 데이터를 지운다. 역할 비교는 위 역할이 아래 역할을 포함하는 규칙(7장)을 따른다.</td></tr>
   <tr><td>불러온 데이터 보관</td><td>불러온 데이터는 30초 동안 새것으로 보고 다시 부르지 않는다. 실패하면 한 번만 다시 시도하고, 브라우저 창으로 돌아와도 새로 부르지 않는다. 저장·삭제 뒤에는 관련 데이터를 낡은 것으로 표시해 다시 불러오게 한다.</td></tr>
   <tr><td>실시간 갱신</td><td>다른 탭이나 다른 사람이 데이터를 바꾸면 신호를 받아 모든 데이터를 다시 불러온다(10-3 절). 비밀번호를 바꿔야 하는 사용자는 연결하지 않는다.</td></tr>
-  <tr><td>자동 로그아웃</td><td>마우스·키보드·휠·터치·스크롤처럼 사람이 한 입력만 활동으로 센다. 탭 여러 개가 마지막 활동 시각을 localStorage 로 함께 쓴다. 활동 중에는 2분마다 세션을 늘리고, 끝나기 60초 전에 경고하고, 시간이 다 되면 그 브라우저만 로그아웃한다.</td></tr>
+  <tr><td>자동 로그아웃</td><td>클릭(탭)·키보드·휠·터치·스크롤처럼 사람이 한 입력만 활동으로 센다. 마우스를 움직이기만 한 것은 세지 않는다. 탭 여러 개가 마지막 활동 시각을 localStorage 로 함께 쓴다. 활동 중에는 2분마다 세션을 늘리고, 끝나기 60초 전에 경고하고, 시간이 다 되면 그 브라우저만 로그아웃한다.</td></tr>
   <tr><td>편집 폼과 실시간 갱신</td><td>서버 데이터를 고치는 화면은, 입력하는 동안 다른 곳에서 데이터가 바뀌어도 입력을 지우지 않고 "다른 곳에서 바뀌었다"는 안내만 띄운다.</td></tr>
   <tr><td>저장하지 않고 나가기</td><td>저장하지 않은 입력이 있는데 메뉴·뒤로 가기·로그아웃으로 나가려 하면 "저장 / 저장 안 함 / 취소"를 묻는다. 세션이 끊기거나 복원이 시작돼 강제로 이동할 때는 묻지 않고 입력을 버린다.</td></tr>
   <tr><td>복원 중 화면</td><td>복원하는 동안 화면 전체를 안내로 덮고, 3초마다 복원이 끝났는지 확인한다.</td></tr>
@@ -2478,7 +2483,8 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   types/index.ts   roleIncludes(역할 계층)
 불러온 데이터 보관
   lib/queryClient.ts   retry 1, refetchOnWindowFocus false, staleTime 30초
-    저장 뒤 무효화하는 키 예: ["dashboard"], ["notifications"], ["leavePreview"]
+  lib/invalidate.ts    저장 뒤 다시 불러올 키: invalidateLeaveData, invalidateOrgData
+    키 예: ["dashboard"], ["notifications"], ["leavePreview"]
 실시간 갱신
   lib/useRealtime.ts   layouts/AppLayout.tsx 에서 연결
 자동 로그아웃
@@ -2491,7 +2497,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 저장하지 않고 나가기
   lib/useUnsavedChanges.ts, components/UnsavedChangesGuard.tsx
     useBlocker 를 쓰려고 main.tsx 가 createBrowserRouter 사용
-    강제 이동 전 discardAll()
+    강제 이동 전 discardAll()(store/unsavedChanges.ts)
 복원 중 화면
   components/MaintenanceOverlay.tsx   GET /api/backups/status, 3초 간격
 화면 틀
