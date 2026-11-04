@@ -218,6 +218,7 @@
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   pre .cm { color: var(--muted); }
   td.date { white-space: nowrap; }
+  td.ox { text-align: center; white-space: nowrap; }
   tr.unused td { text-decoration: line-through; color: var(--muted); }
   td.area { background: var(--head-bg); font-weight: 600; vertical-align: middle; text-align: center; white-space: nowrap; }
 
@@ -426,7 +427,7 @@
   <li><a href="#s11"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="lbl">11. 메일과 알림</span></a>
     <ol>
       <li><a href="#s11-1">11-1 발송 구조</a></li>
-      <li><a href="#s11-2">11-2 휴가 알림·메일 대응표</a></li>
+      <li><a href="#s11-2">11-2 알림·메일 발송 여부</a></li>
     </ol>
   </li>
   <li><a href="#s12"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="lbl">12. 프런트엔드 구조</span></a>
@@ -2376,33 +2377,32 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <section class="card">
-<h3 id="s11-2"><span class="badge">11-2</span> <span class="ttl">휴가 알림·메일 대응표(<code>leave/LeaveMessenger</code>)</span></h3>
+<h3 id="s11-2"><span class="badge">11-2</span> <span class="ttl">알림·메일 발송 여부</span></h3>
 <table>
-  <tr><th>사건</th><th>알림 유형 → 수신자</th><th>메일</th></tr>
-  <tr><td>신청</td><td><code>LEAVE_SUBMITTED</code> → 신청자, <code>LEAVE_REQUESTED</code> → 결재자</td><td>신청 확인, 결재 요청</td></tr>
-  <tr><td>결재자 없음</td><td><code>LEAVE_NO_HR_APPROVER</code> → 신청자</td><td>없음</td></tr>
-  <tr><td>승인</td><td><code>LEAVE_APPROVED</code> → 신청자, <code>LEAVE_APPROVED_INFO</code> → 팀장(행위자 아닐 때)</td><td>승인(팀장 CC)</td></tr>
-  <tr><td>반려 / 금지 기간 자동 반려</td><td><code>LEAVE_REJECTED</code></td><td>반려 / 금지 기간 반려</td></tr>
-  <tr><td>본인 철회</td><td><code>LEAVE_WITHDRAWN</code> → 결재자</td><td>철회</td></tr>
-  <tr><td>HR 취소(대기 건)</td><td><code>LEAVE_CANCELLED_BY_HR</code></td><td>취소</td></tr>
-  <tr><td>취소 요청 / 승인 / 반려</td><td><code>LEAVE_CANCEL_REQUESTED</code> → 결재자 / <code>LEAVE_CANCEL_APPROVED</code> + <code>LEAVE_CANCELLED_INFO</code> / <code>LEAVE_CANCEL_REJECTED</code></td><td>각각 발송</td></tr>
-  <tr><td>강제 취소 / 금지 기간 자동 취소</td><td><code>LEAVE_FORCE_CANCELLED</code> → 신청자, <code>LEAVE_CANCELLED_INFO</code> → 팀장</td><td>강제 취소 / 금지 기간 취소</td></tr>
-  <tr><td>직접 등록</td><td><code>LEAVE_REGISTERED</code> → 대상자, <code>LEAVE_APPROVED_INFO</code> → 팀장</td><td>등록(과거 날짜면 과거 등록 안내)</td></tr>
-  <tr><td>자동 승인</td><td><code>LEAVE_APPROVED</code>, <code>LEAVE_APPROVED_INFO</code> → 결재자</td><td>자동 승인 안내</td></tr>
-  <tr><td>기동 시 지난 대기 건 취소</td><td><code>LEAVE_EXPIRED</code></td><td>자동 취소 안내</td></tr>
-  <tr><td>공휴일 지정 조정</td><td><code>LEAVE_HOLIDAY_ADJUSTED</code></td><td>없음</td></tr>
-  <tr><td>촉진</td><td><code>LEAVE_PROMOTION</code></td><td>촉진 안내</td></tr>
-  <tr><td>포상</td><td><ul>
-    <li><code>AWARD_REQUESTED</code> → HR</li>
-    <li><code>AWARD_WITHDRAWN</code> → HR, 알림만</li>
-    <li><code>AWARD_APPROVED_INFO</code> → 자동 승인 시 HR, 알림만</li>
-    <li><code>AWARD_APPROVED</code>, <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code></li></ul></td><td>철회·INFO 외 발송</td></tr>
-  <tr><td>금지 기간 / 일정 / 백업</td><td><ul>
-    <li><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code></li>
-    <li><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code></li>
-    <li><code>BACKUP_FAILED</code>, <code>BACKUP_RESTORED</code>, <code>DATA_RESTORED</code></li></ul></td><td>공지 메일(BCC)</td></tr>
+  <tr><th>사건</th><th>알림 유형 → 받는 사람</th><th>알림</th><th>메일</th></tr>
+  <tr><td>신청</td><td><code>LEAVE_SUBMITTED</code> → 신청자, <code>LEAVE_REQUESTED</code> → 결재자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>결재자 없음</td><td><code>LEAVE_NO_HR_APPROVER</code> → 신청자</td><td class="ox">O</td><td class="ox">X</td></tr>
+  <tr><td>승인</td><td><code>LEAVE_APPROVED</code> → 신청자, <code>LEAVE_APPROVED_INFO</code> → 팀장(처리한 사람이 아닐 때)</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>반려 / 금지 기간 자동 반려</td><td><code>LEAVE_REJECTED</code> → 신청자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>본인 철회</td><td><code>LEAVE_WITHDRAWN</code> → 결재자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>HR 취소(대기 건)</td><td><code>LEAVE_CANCELLED_BY_HR</code> → 신청자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>취소 요청 / 승인 / 반려</td><td><code>LEAVE_CANCEL_REQUESTED</code> → 결재자 / <code>LEAVE_CANCEL_APPROVED</code> + <code>LEAVE_CANCELLED_INFO</code> / <code>LEAVE_CANCEL_REJECTED</code></td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>강제 취소 / 금지 기간 자동 취소</td><td><code>LEAVE_FORCE_CANCELLED</code> → 신청자, <code>LEAVE_CANCELLED_INFO</code> → 팀장</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>직접 등록</td><td><code>LEAVE_REGISTERED</code> → 대상자, <code>LEAVE_APPROVED_INFO</code> → 팀장</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>자동 승인</td><td><code>LEAVE_APPROVED</code> → 신청자, <code>LEAVE_APPROVED_INFO</code> → 결재자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>기동 시 지난 대기 건 취소</td><td><code>LEAVE_EXPIRED</code> → 신청자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>공휴일 지정 조정</td><td><code>LEAVE_HOLIDAY_ADJUSTED</code> → 신청자</td><td class="ox">O</td><td class="ox">X</td></tr>
+  <tr><td>촉진</td><td><code>LEAVE_PROMOTION</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>포상 신청</td><td><code>AWARD_REQUESTED</code> → HR</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>포상 철회</td><td><code>AWARD_WITHDRAWN</code> → HR</td><td class="ox">O</td><td class="ox">X</td></tr>
+  <tr><td>포상 승인·반려·지급·회수</td><td><code>AWARD_APPROVED</code>, <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>포상 자동 승인</td><td><code>AWARD_APPROVED</code> → 대상자, <code>AWARD_APPROVED_INFO</code> → HR</td><td class="ox">O</td><td class="ox">대상자만 O</td></tr>
+  <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 일정 범위의 직원</td><td class="ox">O</td><td class="ox">일정 안내 창에서 메일 보내기를 고를 때만 O</td></tr>
+  <tr><td>백업 실패·복원</td><td><code>BACKUP_FAILED</code> → 인사관리자·시스템관리자, <code>BACKUP_RESTORED</code> → 인사관리자, <code>DATA_RESTORED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
 </table>
 <ul>
+  <li>승인 메일은 팀장을 참조(CC)로 넣고, 금지 기간·일정·백업 메일은 받는 사람을 숨은 참조(BCC)로 넣어 한 통으로 보낸다.</li>
   <li>"결재자"는 결재 경로의 팀장이며, 없으면 자가 승인 가능자는 없음, 그 외는 신청자를 제외한 재직 HR·SYSTEM_ADMIN 전원이다.</li>
   <li>참조 메일(<code>LeaveCcMail</code>)은 캘린더가 바뀌는 사건(승인, 직접 등록, 취소 확정, 강제 취소, 금지 기간 자동 취소)에만 나간다. 수신자는 신청자가 개인 설정에서 고른 사람, 아무도 고르지 않았으면 재직자 전원(시스템 계정·이메일 없는 사람 제외). 신청자·팀장·행위자는 제외하며, 비공개 종류는 "휴가"로 표기한다.</li>
   <li>알림의 <code>type</code> 과 <code>link</code> 가 프런트엔드 알림 벨의 동작 버튼과 제목 색을 결정한다. 알림 메시지는 500자에서 잘린다.</li>
