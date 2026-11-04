@@ -362,8 +362,7 @@
     <ol>
       <li><a href="#s5-1">5-1 마이그레이션 규칙</a></li>
       <li><a href="#s5-2">5-2 전체 테이블</a></li>
-      <li><a href="#s5-3">5-3 테이블별 컬럼 목록</a></li>
-      <li><a href="#s5-4">5-4 마이그레이션 버전별 변경</a></li>
+      <li><a href="#s5-3">5-3 마이그레이션 버전별 변경</a></li>
     </ol>
   </li>
   <li><a href="#s6"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span class="lbl">6. 보안과 암호화</span></a>
@@ -1196,7 +1195,7 @@ logging:
 <h3 id="s5-1"><span class="badge">5-1</span> <span class="ttl">마이그레이션 규칙</span></h3>
 <ul>
   <li>Flyway 설정: <code>enabled: true</code>, <code>baseline-on-migrate: true</code>, 위치 <code>classpath:db/migration</code>.</li>
-  <li>이력은 <code>V1__baseline.sql</code> 로 통합되어 있고 그 뒤 V2~V36 이 이어진다(버전마다 바뀐 것은 5-4 절). 새 변경은 다음 번호의 <code>V{n}__설명.sql</code> 파일로 추가한다.</li>
+  <li>이력은 <code>V1__baseline.sql</code> 로 통합되어 있고 그 뒤 V2~V36 이 이어진다(버전마다 바뀐 것은 5-3 절). 새 변경은 다음 번호의 <code>V{n}__설명.sql</code> 파일로 추가한다.</li>
   <li>V34(<code>common/crypto/PersonalDataEncryptionMigration</code>)와 V35(<code>EmployeeDateEncryptionMigration</code>)는 암호화 키가 필요해 SQL 이 아닌 자바 마이그레이션이다(<code>JavaMigration</code> 을 구현한 <code>@Component</code>, Spring Boot 가 Flyway 에 자동 등록). 번호는 SQL 파일과 하나의 순서를 이룬다(V33 SQL → V34·V35 자바 → V36 SQL). 절차는 6-10 절.</li>
   <li>이미 적용된 마이그레이션 파일은 수정하지 않는다(체크섬 불일치로 기동 실패).</li>
   <li><code>ddl-auto: validate</code> 이므로 엔티티 변경과 마이그레이션은 항상 함께 반영한다.</li>
@@ -1270,7 +1269,7 @@ logging:
 <g class="ent" id="erd-spring_session_attributes"><rect x="1691" y="1786" width="320" height="84" rx="6"/><path class="head" d="M1691,1812 v-20 a6,6 0 0 1 6,-6 h308 a6,6 0 0 1 6,6 v20 z"/><text class="name" x="1701" y="1804">spring_session_attributes</text><text class="k pk" x="1699" y="1825">PK FK</text><text class="cn pk" x="1731" y="1825">session_primary_id</text><text class="ct" x="1871.4" y="1825">char(36)</text><rect class="zebra" x="1692" y="1830" width="318" height="18"/><text class="k pk" x="1699" y="1843">PK</text><text class="cn pk" x="1731" y="1843">attribute_name</text><text class="ct" x="1871.4" y="1843">varchar(200)</text><text class="cn" x="1731" y="1861">attribute_bytes</text><text class="ct" x="1871.4" y="1861">bytea 🔒</text></g>
 </svg>
 </div>
-<figcaption>전체 테이블 ERD(V36 기준, 25개 테이블·247개 칸 전부, Flyway 기록 표 <code>flyway_schema_history</code> 제외). 칸마다 이름과 DB 형식을 적었다. <strong>PK</strong> 기본키, <strong>FK</strong> 외래키, <strong>UQ</strong> 한 칸짜리 고유 제약, 🔒 암호문으로 저장되는 칸(6-10 절), 기울어진 이름은 비워 둘 수 있는 칸(NULL 허용)이다. 선은 외래키 칸에서 나와 참조하는 테이블로 들어간다. 갈래(까마귀발) 쪽이 "여럿", 막대 쪽이 "하나"이며, 참조 대상은 모두 그 테이블의 <code>id</code> 다(<code>spring_session_attributes</code> 는 <code>primary_id</code>). 점선은 외래키 제약 없이 코드에서만 잇는 관계(<code>audit_logs.actor_id</code>, <code>special_leave_rules.leave_type_code</code> → <code>leave_types.code</code>). 여러 칸 고유 제약: <code>leave_balances</code>(employee_id, year), <code>role_assignments</code>(employee_id, department_id, role), <code>calendar_event_attendees</code>(event_id, department_id)·(event_id, employee_id). <code>leave_policy</code> 는 <code>active = true</code> 행이 하나뿐이다(부분 고유 인덱스). 상자를 누르면 그 테이블의 관계선만 강조된다. 칸의 뜻은 5-3 절.</figcaption>
+<figcaption>전체 테이블 ERD(V36 기준, 25개 테이블·247개 칸 전부, Flyway 기록 표 <code>flyway_schema_history</code> 제외). 칸마다 이름과 DB 형식을 적었다. <strong>PK</strong> 기본키, <strong>FK</strong> 외래키, <strong>UQ</strong> 한 칸짜리 고유 제약, 🔒 암호문으로 저장되는 칸(6-10 절), 기울어진 이름은 비워 둘 수 있는 칸(NULL 허용)이다. 선은 외래키 칸에서 나와 참조하는 테이블로 들어간다. 갈래(까마귀발) 쪽이 "여럿", 막대 쪽이 "하나"이며, 참조 대상은 모두 그 테이블의 <code>id</code> 다(<code>spring_session_attributes</code> 는 <code>primary_id</code>). 점선은 외래키 제약 없이 코드에서만 잇는 관계(<code>audit_logs.actor_id</code>, <code>special_leave_rules.leave_type_code</code> → <code>leave_types.code</code>). 여러 칸 고유 제약: <code>leave_balances</code>(employee_id, year), <code>role_assignments</code>(employee_id, department_id, role), <code>calendar_event_attendees</code>(event_id, department_id)·(event_id, employee_id). <code>leave_policy</code> 는 <code>active = true</code> 행이 하나뿐이다(부분 고유 인덱스). 상자를 누르면 그 테이블의 관계선만 강조된다.</figcaption>
 </figure>
 <script>
 (function () {
@@ -1295,7 +1294,7 @@ logging:
   });
 })();
 </script>
-<p>테이블 26개를 영역별로 묶었다. 칸 목록은 5-3 절, 언제 생기고 바뀌었는지는 5-4 절에 있다.</p>
+<p>테이블 26개를 영역별로 묶었다. 칸은 위 ERD 에서 보고, 언제 생기고 바뀌었는지는 5-3 절에 있다.</p>
 <table>
   <tr><th>영역</th><th>테이블</th><th>무엇을 저장하나</th><th>꼭 알아둬야 할 내용</th></tr>
   <tr><td rowspan="8" class="area">사람·권한</td><td><code>departments</code></td><td>부서 트리(상위 부서 <code>parent_id</code>)</td><td>최상위 부서(회사)는 하나. 부서별 자동 승인 스위치가 있다</td></tr>
@@ -1306,13 +1305,13 @@ logging:
   <tr><td><code>password_reset_tokens</code></td><td>비밀번호 재설정 링크</td><td>토큰 원문이 아니라 SHA-256 해시만 저장</td></tr>
   <tr><td><code>spring_session</code></td><td>로그인 세션</td><td>백업에 데이터는 넣지 않는다</td></tr>
   <tr><td><code>spring_session_attributes</code></td><td>세션에 담긴 값</td><td>암호문(6-10 절). 백업에 데이터는 넣지 않는다</td></tr>
-  <tr><td rowspan="8" class="area">휴가</td><td><code>leave_policy</code></td><td>연차 정책(필드는 8-2 절)</td><td>행이 하나뿐. 쓰지 않는 옛 칸 3개가 남아 있다</td></tr>
+  <tr><td rowspan="8" class="area">휴가</td><td><code>leave_policy</code></td><td>연차 정책(필드는 8-2 절)</td><td>행이 하나뿐. 쓰지 않는 옛 칸 3개(<code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code>)가 DB 에만 남아 있다</td></tr>
   <tr><td><code>leave_types</code></td><td>휴가 종류</td><td><code>annual_deduction_mode</code>(DEDUCT/EXHAUST_FIRST/NONE)가 규칙을 정한다. <code>paid</code> 는 저장만 하고 계산에 안 쓴다</td></tr>
   <tr><td><code>special_leave_rules</code></td><td>경조사 등 특별 휴가 규칙</td><td></td></tr>
   <tr><td><code>service_award_rules</code></td><td>근속 포상(몇 년에 며칠)</td><td></td></tr>
   <tr><td><code>blackout_periods</code></td><td>연차 사용 금지 기간</td><td></td></tr>
   <tr><td><code>leave_balances</code></td><td>직원·기간별 잔여 연차</td><td>직원 + 연도마다 한 행. <code>version</code> 으로 동시 수정을 막는다</td></tr>
-  <tr><td><code>leave_requests</code></td><td>휴가 신청</td><td>사유 칸은 암호문. 어느 기간에서 며칠 뺐는지(차감 내역)를 같이 저장해 취소 때 되돌린다</td></tr>
+  <tr><td><code>leave_requests</code></td><td>휴가 신청</td><td>사유 칸은 암호문. 어느 기간에서 며칠 뺐는지(차감 내역)를 같이 저장해 취소 때 되돌린다. 쓰지 않는 옛 칸 2개(<code>lead_approver_id</code>, <code>lead_approved_at</code>)가 DB 에만 남아 있다</td></tr>
   <tr><td><code>holidays</code></td><td>공휴일</td><td>암호문 칸이 없어 SQL 로 직접 넣어도 된다(3-9 절)</td></tr>
   <tr><td rowspan="2" class="area">포상</td><td><code>award_items</code></td><td>일반 포상 항목</td><td>일수 0.5~30</td></tr>
   <tr><td><code>leave_awards</code></td><td>포상 신청·부여 기록</td><td>항목 이름·일수를 복사해 두어 항목이 바뀌어도 기록은 그대로. 사유는 암호문</td></tr>
@@ -1328,42 +1327,7 @@ logging:
 
 </section>
 <section class="card">
-<h3 id="s5-3"><span class="badge">5-3</span> <span class="ttl">테이블별 컬럼 목록</span></h3>
-<p>마이그레이션 V1~V36 을 모두 적용한 뒤의 컬럼을 테이블마다 만들어진 순서대로 적는다(<code>created_at</code>·<code>updated_at</code> 같은 공통 칸 포함). 괄호 안은 그 칸에 무엇이 들어가는지 한마디로 적은 뜻이다(예: <code>created_at</code>(데이터 생성 시간), <code>role</code>(권한), <code>used</code>(사용된 연차 수)). "번호"로 끝나는 칸은 다른 표의 <code>id</code> 를 가리키는 외래키다. 🔒 는 암호문으로 저장되는 칸(6-10 절)이다. 기본키·고유 제약과 관계는 5-2 절의 ERD, 변경 이력은 마이그레이션 파일을 본다.</p>
-<table>
-  <tr><th>테이블</th><th>수</th><th>컬럼</th></tr>
-  <tr><td><code>departments</code></td><td>8</td><td><code>id</code>(행 번호), <code>name</code>(부서 이름), <code>parent_id</code>(상위 부서 번호), <code>sort_order</code>(표시 순서), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), <code>auto_approve_requests</code>(부서원 휴가 신청 자동 승인 여부), <code>auto_approve_cancellations</code>(부서원 취소 요청 자동 승인 여부)</td></tr>
-  <tr><td><code>employees</code></td><td>17</td><td><code>id</code>(직원 번호), 🔒 <code>email</code>(이메일(로그인 ID)), <code>password_hash</code>(비밀번호 해시(BCrypt)), 🔒 <code>name</code>(이름), <code>department_id</code>(소속 부서 번호), 🔒 <code>phone</code>(전화번호), 🔒 <code>hire_date</code>(입사일), <code>status</code>(재직 상태(재직·휴직·퇴직)), 🔒 <code>resigned_date</code>(퇴사일), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), <code>system_account</code>(시스템 관리 계정 여부), <code>password_change_required</code>(비밀번호 변경 필요 여부), <code>self_auto_approve_requests</code>(본인 휴가 신청 자동 승인 여부), <code>self_auto_approve_cancellations</code>(본인 취소 요청 자동 승인 여부), <code>position_id</code>(직급 번호), <code>email_hash</code>(이메일 찾기용 지문)</td></tr>
-  <tr><td><code>role_assignments</code></td><td>5</td><td><code>id</code>(행 번호), <code>employee_id</code>(직원 번호), <code>department_id</code>(권한이 걸린 부서 번호), <code>role</code>(권한), <code>created_at</code>(데이터 생성 시간)</td></tr>
-  <tr><td><code>positions</code></td><td>5</td><td><code>id</code>(행 번호), <code>name</code>(직급 이름), <code>sort_order</code>(표시 순서), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간)</td></tr>
-  <tr><td><code>employee_mail_cc</code></td><td>3</td><td><code>employee_id</code>(직원 번호), <code>cc_employee_id</code>(메일 참조로 받을 직원 번호), <code>created_at</code>(데이터 생성 시간)</td></tr>
-  <tr><td><code>password_reset_tokens</code></td><td>6</td><td><code>id</code>(행 번호), <code>employee_id</code>(직원 번호), <code>token_hash</code>(재설정 토큰 해시(SHA-256)), <code>expires_at</code>(만료 시간), <code>used_at</code>(사용 시간), <code>created_at</code>(데이터 생성 시간)</td></tr>
-  <tr><td><code>spring_session</code></td><td>7</td><td><code>primary_id</code>(세션 행 번호), <code>session_id</code>(세션 ID(쿠키 값)), <code>creation_time</code>(생성 시각), <code>last_access_time</code>(마지막 접근 시각), <code>max_inactive_interval</code>(만료까지 허용되는 무활동 시간(초)), <code>expiry_time</code>(만료 시각), <code>principal_name</code>(로그인한 직원 번호)</td></tr>
-  <tr><td><code>spring_session_attributes</code></td><td>3</td><td><code>session_primary_id</code>(세션 행 번호), <code>attribute_name</code>(속성 이름), 🔒 <code>attribute_bytes</code>(속성 값)</td></tr>
-  <tr><td><code>leave_policy</code></td><td>29</td><td><code>id</code>(행 번호), <code>grant_basis</code>(부여 기준(입사일·회계연도)), <code>fiscal_start_month</code>(회계연도 시작 월), <code>fiscal_start_day</code>(회계연도 시작 일), <code>allow_negative</code>(당겨쓰기 허용 여부), <code>half_day_enabled</code>(반차 허용 여부), <code>promotion_enabled</code>(연차 촉진 자동 발송 여부), <code>carry_over_enabled</code>(이월 허용 여부(지금은 읽지 않음)), <code>max_carry_over_days</code>(최대 이월 일수(지금은 읽지 않음)), <code>active</code>(사용 중 여부), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), <code>base_annual_days</code>(기본 연차 일수), <code>seniority_step_years</code>(근속 가산 주기(년)), <code>seniority_increment_days</code>(근속 가산 일수), <code>max_annual_days</code>(연차 상한), <code>monthly_accrual_enabled</code>(입사 첫해 월차 여부), <code>monthly_accrual_max</code>(월차 상한), <code>min_team_staff</code>(부서 최소 근무 인원), <code>min_advance_days</code>(최소 사전 신청 일수), <code>max_consecutive_days</code>(최대 연속 사용 일수), <code>hourly_enabled</code>(시간차 허용 여부), <code>lead_approval_required</code>(옛 2단계 결재 스위치(지금은 읽지 않음)), <code>next_period_reservation_enabled</code>(다음 기간 연차 예약 허용 여부), <code>promotion_months</code>(촉진 발송 시기(기한 N개월 전)), <code>blackout_conflict_mode</code>(금지 기간과 겹친 승인 건 처리 방식), <code>grant_run_time</code>(일일 부여 작업 시각), <code>negative_limit_days</code>(당겨쓰기 한도), <code>award_auto_approve</code>(포상 신청 자동 승인 여부)</td></tr>
-  <tr><td><code>leave_types</code></td><td>15</td><td><code>id</code>(행 번호), <code>code</code>(휴가 종류 코드), <code>name</code>(휴가 종류 이름), <code>deduct_days</code>(1단위당 차감 일수(0=비차감)), <code>paid</code>(유급 여부(계산에는 안 씀)), <code>deduct_from_annual</code>(옛 연차 차감 스위치(지금은 읽지 않음)), <code>color_hex</code>(표시 색), <code>sort_order</code>(표시 순서), <code>active</code>(사용 중 여부), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), <code>portion</code>(단위(종일·반차·시간차)), <code>requires_annual_exhausted</code>(옛 연차 소진 뒤 신청 스위치(지금은 읽지 않음)), <code>annual_deduction_mode</code>(연차 차감 방식(차감·연차 먼저 소진·무관)), <code>hidden_from_coworkers</code>(동료에게 종류 숨김 여부)</td></tr>
-  <tr><td><code>special_leave_rules</code></td><td>8</td><td><code>id</code>(행 번호), <code>name</code>(경조사 이름), <code>days</code>(부여 일수), <code>leave_type_code</code>(휴가 종류 코드), <code>sort_order</code>(표시 순서), <code>created_at</code>(데이터 생성 시간), <code>annual_limit</code>(연간 사용 횟수 상한), <code>day_basis</code>(일수 셈 기준(영업일·역일))</td></tr>
-  <tr><td><code>service_award_rules</code></td><td>5</td><td><code>id</code>(행 번호), <code>years</code>(근속 연수), <code>bonus_days</code>(가산 일수), <code>name</code>(규칙 이름), <code>created_at</code>(데이터 생성 시간)</td></tr>
-  <tr><td><code>blackout_periods</code></td><td>5</td><td><code>id</code>(행 번호), <code>start_date</code>(시작일), <code>end_date</code>(종료일), <code>name</code>(금지 기간 이름), <code>created_at</code>(데이터 생성 시간)</td></tr>
-  <tr><td><code>leave_balances</code></td><td>12</td><td><code>id</code>(행 번호), <code>employee_id</code>(직원 번호), <code>year</code>(연차 기간이 시작한 해), <code>granted</code>(부여된 연차 수), <code>used</code>(사용된 연차 수), <code>carried_over</code>(이월된 연차 수(마이너스면 당겨쓴 몫)), <code>expired</code>(소멸된 연차 수), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), <code>version</code>(동시 수정 감지 번호), <code>awarded</code>(부여된 포상 연차 수), <code>award_used</code>(사용된 포상 연차 수)</td></tr>
-  <tr><td><code>leave_requests</code></td><td>30</td><td><code>id</code>(행 번호), <code>employee_id</code>(신청한 직원 번호), <code>leave_type_id</code>(휴가 종류 번호), <code>start_date</code>(시작일), <code>end_date</code>(종료일), <code>days</code>(휴가 일수), <code>applied_year</code>(차감되는 연차 기간), <code>status</code>(처리 상태), 🔒 <code>reason</code>(신청 사유), <code>approver_id</code>(결재한 직원 번호), <code>approved_at</code>(결재 시간), 🔒 <code>reject_reason</code>(반려 사유), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), 🔒 <code>cancel_reason</code>(취소 사유), <code>deducted_days</code>(연차에서 차감된 일수), <code>forfeited_days</code>(소멸된 연차 수(옛 병가 규칙)), <code>special_rule_id</code>(경조사 규칙 번호), <code>special_rule_name</code>(신청 당시 경조사 규칙 이름), <code>special_rule_days</code>(신청 당시 경조사 일수), <code>lead_approver_id</code>(옛 1차 결재자 번호(지금은 읽지 않음)), <code>lead_approved_at</code>(옛 1차 결재 시간(지금은 읽지 않음)), <code>version</code>(동시 수정 감지 번호), <code>next_period_deducted_days</code>(다음 기간에서 차감되는 일수), <code>half_day_part</code>(반차 구분(오전·오후)), <code>auto_approved</code>(자동 승인 여부), <code>start_time</code>(시간차 시작 시각), <code>end_time</code>(시간차 종료 시각), <code>special_rule_day_basis</code>(경조사 일수 셈 기준(영업일·역일)), <code>batch_root_id</code>(여러 날 묶음의 첫 신청 번호)</td></tr>
-  <tr><td><code>award_items</code></td><td>7</td><td><code>id</code>(행 번호), <code>name</code>(포상 항목 이름), <code>description</code>(항목 설명), <code>days</code>(부여 일수), <code>sort_order</code>(표시 순서), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간)</td></tr>
-  <tr><td><code>leave_awards</code></td><td>20</td><td><code>id</code>(행 번호), <code>employee_id</code>(직원 번호), <code>item_id</code>(포상 항목 번호), <code>item_name</code>(신청 당시 항목 이름), <code>item_description</code>(신청 당시 항목 설명), <code>days</code>(포상 일수), <code>kind</code>(종류(신청·부여)), <code>status</code>(처리 상태), 🔒 <code>reason</code>(신청 사유), <code>applied_year</code>(반영되는 연차 기간), <code>auto_approved</code>(자동 승인 여부), <code>decided_by</code>(결재한 직원 번호), <code>decided_at</code>(결재 시간), 🔒 <code>reject_reason</code>(반려 사유), <code>revoked_by</code>(회수한 직원 번호), <code>revoked_at</code>(회수 시간), 🔒 <code>revoke_reason</code>(회수 사유), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), <code>version</code>(동시 수정 감지 번호)</td></tr>
-  <tr><td><code>holidays</code></td><td>4</td><td><code>id</code>(행 번호), <code>holiday_date</code>(공휴일 날짜), <code>name</code>(공휴일 이름), <code>created_at</code>(데이터 생성 시간)</td></tr>
-  <tr><td><code>calendar_events</code></td><td>17</td><td><code>id</code>(행 번호), 🔒 <code>title</code>(일정 제목), <code>start_date</code>(시작일), <code>end_date</code>(종료일), <code>all_day</code>(종일 여부), <code>scope</code>(공개 범위(전사·부서·개인)), <code>source</code>(출처(휴가 신청·관리자 등록)), <code>color_hex</code>(표시 색), <code>department_id</code>(대상 부서 번호), <code>employee_id</code>(대상 직원 번호), <code>leave_request_id</code>(연동된 휴가 신청 번호), <code>created_by</code>(등록한 직원 번호), <code>created_at</code>(데이터 생성 시간), <code>updated_at</code>(마지막 수정 시간), 🔒 <code>content</code>(일정 내용), <code>start_time</code>(시작 시각), <code>end_time</code>(종료 시각)</td></tr>
-  <tr><td><code>calendar_event_attendees</code></td><td>4</td><td><code>id</code>(행 번호), <code>event_id</code>(일정 번호), <code>department_id</code>(대상 부서 번호), <code>employee_id</code>(대상 직원 번호)</td></tr>
-  <tr><td><code>notifications</code></td><td>8</td><td><code>id</code>(행 번호), <code>employee_id</code>(받는 직원 번호), <code>type</code>(알림 종류), 🔒 <code>title</code>(알림 제목), 🔒 <code>message</code>(알림 내용), <code>link</code>(이동할 화면 주소), <code>is_read</code>(읽음 여부), <code>created_at</code>(데이터 생성 시간)</td></tr>
-  <tr><td><code>audit_logs</code></td><td>9</td><td><code>id</code>(행 번호), <code>actor_id</code>(행위자 직원 번호), 🔒 <code>actor_name</code>(행위자 이름), <code>action</code>(행위 종류), <code>entity_type</code>(대상 종류), <code>entity_id</code>(대상 번호), 🔒 <code>detail</code>(상세 내용), <code>created_at</code>(기록 시간), <code>success</code>(성공 여부)</td></tr>
-  <tr><td><code>promotion_notices</code></td><td>10</td><td><code>id</code>(행 번호), <code>employee_id</code>(직원 번호), <code>balance_year</code>(연차 기간이 시작한 해), <code>period_end</code>(연차 사용 기한), <code>remaining_days</code>(발송 당시 남은 연차 수), <code>days_left</code>(발송 당시 기한까지 남은 날), 🔒 <code>email</code>(메일을 보낸 주소), <code>sent_by</code>(보낸 관리자 번호(자동 발송이면 비움)), <code>sent_at</code>(발송 시간), <code>auto_months</code>(자동 발송 시기(수동 발송이면 비움))</td></tr>
-  <tr><td><code>scheduled_job_runs</code></td><td>5</td><td><code>job</code>(작업 이름), <code>started_at</code>(시작 시간), <code>finished_at</code>(끝난 시간), <code>success</code>(성공 여부), <code>message</code>(결과 메시지)</td></tr>
-  <tr><td><code>backup_settings</code></td><td>5</td><td><code>id</code>(행 번호), <code>enabled</code>(자동 백업 켜짐 여부), <code>updated_at</code>(마지막 수정 시간), <code>keep_months</code>(백업 보관 개월 수), <code>cron</code>(백업 실행 주기)</td></tr>
-  <tr><td><code>flyway_schema_history</code></td><td>10</td><td><code>installed_rank</code>(적용 순번), <code>version</code>(마이그레이션 버전), <code>description</code>(설명), <code>type</code>(종류(SQL·JDBC)), <code>script</code>(파일 이름), <code>checksum</code>(파일 검사값), <code>installed_by</code>(적용한 DB 사용자), <code>installed_on</code>(적용 시간), <code>execution_time</code>(실행 시간(ms)), <code>success</code>(성공 여부)</td></tr>
-</table>
-<p class="small"><code>leave_policy</code> 의 <code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code> 와 <code>leave_requests</code> 의 <code>lead_approver_id</code>, <code>lead_approved_at</code> 은 엔티티에 매핑되지 않은 과거 칸이다(엔티티 주석과 15장 참조).</p>
-
-</section>
-<section class="card">
-<h3 id="s5-4"><span class="badge">5-4</span> <span class="ttl">마이그레이션 버전별 변경</span></h3>
+<h3 id="s5-3"><span class="badge">5-3</span> <span class="ttl">마이그레이션 버전별 변경</span></h3>
 <p>각 버전이 DB 에 무엇을 바꿨는지 한 줄로 적는다. 날짜는 파일을 처음 커밋한 날(2026년)이다. 자세한 이유는 파일 머리 주석과 관련 결정 문서에 있다. V34·V35 는 SQL 파일이 없는 자바 마이그레이션이다(5-1 절).</p>
 <table>
   <tr><th>버전</th><th>날짜</th><th>바뀐 것</th></tr>
