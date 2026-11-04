@@ -15,8 +15,10 @@
     --note-bg: #fff8e1; --note-line: #d99c00; --warn-bg: #fdeeee; --warn-line: #d1434b; --tip-bg: #e9eef7; --tip-line: #25569e;
     --ok-bg: #e3f4e8; --ok-fg: #1e6b38; --wait-bg: #fff1d6; --wait-fg: #8a5a00; --no-bg: #fde4e4; --no-fg: #a3262e;
     --off-bg: #eceef1; --off-fg: #5f6873;
+    --paper: #ffffff; --paper-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.10); --desk: #e3e6ea;
   }
   :root[data-theme="dark"] {
+    --paper: #232323; --paper-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45); --desk: #141414;
     color-scheme: dark;
     --bg: #1a1a1a; --appbar: #202020; --toc-bg: #202020; --surface: #262626; --surface-2: #222222;
     --fg: #e6e6e6; --fg-2: #cfcfcf; --muted: #9a9a9a; --line: #363636; --line-soft: #2e2e2e;
@@ -29,6 +31,7 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
+      --paper: #232323; --paper-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45); --desk: #141414;
       --bg: #1a1a1a; --appbar: #202020; --toc-bg: #202020; --surface: #262626; --surface-2: #222222;
       --fg: #e6e6e6; --fg-2: #cfcfcf; --muted: #9a9a9a; --line: #363636; --line-soft: #2e2e2e;
       --accent: #3a6cb8; --on-accent: #ffffff; --accent-text: #8fb1e3; --accent-soft: #2a3240; --accent-line: #3e5a86;
@@ -41,9 +44,9 @@
 
   /* ---------- 기본 ---------- */
   * { box-sizing: border-box; }
-  html { background: var(--bg); scroll-behavior: smooth; }
+  html { background: var(--desk); scroll-behavior: smooth; }
   body {
-    margin: 0; color: var(--fg); background: var(--bg); overflow-x: clip;
+    margin: 0; color: var(--fg); background: var(--desk); overflow-x: clip;
     font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
     font-size: 16px; line-height: 1.8; word-break: keep-all; overflow-wrap: break-word;
   }
@@ -85,7 +88,11 @@
   .toc a:hover { background: var(--accent-soft); color: var(--fg); text-decoration: none; }
   .toc a.active { background: var(--accent); color: var(--on-accent); font-weight: 700; }
   .toc a.active .n { color: var(--on-accent); }
-  main { min-width: 0; max-width: 980px; padding: 32px 40px 96px; }
+  /* 본문은 A4 종이(폭 210mm)처럼 가운데에 놓는다(2026-11-04 사용자 요청) */
+  main {
+    min-width: 0; width: calc(100% - 48px); max-width: 210mm; margin: 32px auto 64px; padding: 20mm 18mm 24mm;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 4px; box-shadow: var(--paper-shadow);
+  }
 
   /* ---------- 제목 ---------- */
   h1 { font-size: 2rem; font-weight: 800; line-height: 1.3; margin: 0 0 10px; letter-spacing: -0.03em; }
@@ -167,6 +174,12 @@
   figure.shot.narrow img { max-width: min(100%, 560px); }
   figure.shot.phone img { max-width: min(100%, 320px); }
   figure.shot figcaption { margin-top: 6px; color: var(--muted); font-size: 0.88rem; }
+  figure.shot a { display: block; width: fit-content; max-width: 100%; }
+  .shots-row { display: flex; flex-wrap: wrap; gap: 16px; margin: 6px 0 18px; }
+  .shots-row figure.shot { margin: 0; flex: 0 1 260px; min-width: 0; }
+  .shots-row figure.shot.narrow { flex-basis: 420px; }
+  .mail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; margin: 6px 0 18px; }
+  .mail-grid figure.shot { margin: 0; }
   .meta-line { color: var(--muted); font-size: 0.88rem; margin: 0 0 24px; }
   footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
 
@@ -179,8 +192,8 @@
       border-right: 0; border-bottom: 1px solid var(--line);
     }
     body.toc-open .toc { display: block; }
-    main { padding: 24px 16px 72px; }
-    .grid2 { grid-template-columns: 1fr; }
+    main { width: calc(100% - 24px); margin: 12px auto 40px; padding: 28px 20px 56px; }
+    .grid2, .mail-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 600px) {
     .appbar { padding: 0 16px; }
@@ -190,10 +203,18 @@
     h2 .num { min-width: 36px; height: 36px; font-size: 1.05rem; }
     .card { padding: 18px 16px 8px; }
   }
+  @media (max-width: 600px) {
+    main { width: 100%; margin: 0; padding: 24px 16px 56px; border: 0; border-radius: 0; box-shadow: none; }
+  }
+  @page { size: A4; margin: 18mm 16mm; }
   @media print {
+    html, body { background: #fff; }
     .appbar, .toc { display: none !important; }
     .layout { display: block; }
-    main { max-width: none; padding: 0; }
+    main { width: auto; max-width: none; margin: 0; padding: 0; border: 0; box-shadow: none; }
+    h2 { break-before: page; break-after: avoid; }
+    h2#s1 { break-before: auto; }
+    figure.shot, .shots-row, .mail-grid figure { break-inside: avoid; }
     .card, details.faq { break-inside: avoid; }
     details.faq .a { display: block; }
   }
@@ -267,6 +288,10 @@
       <li><span class="ui">변경하고 계속하기</span>를 누르고, 확인 창에서 <span class="ui">변경</span>을 누릅니다.</li>
     </ol>
     <p>회사의 비밀번호 규칙이 바뀌었을 때도 같은 창이 뜰 수 있습니다.</p>
+    <div class="shots-row">
+      <figure class="shot narrow"><a href="images/employee/mail-account.png"><img src="images/employee/mail-account.png" width="720" height="293" loading="lazy" alt="계정 생성 메일. 사진에서는 임시 비밀번호를 가렸습니다."></a><figcaption>계정 생성 메일. 사진에서는 임시 비밀번호를 가렸습니다.</figcaption></figure>
+      <figure class="shot" style="flex-basis:320px"><img src="images/employee/force-password.png" width="416" height="616" loading="lazy" alt="임시 비밀번호로 로그인하면 뜨는 비밀번호 변경 창"><figcaption>임시 비밀번호로 로그인하면 뜨는 비밀번호 변경 창</figcaption></figure>
+    </div>
   </div>
 
   <div class="card">
@@ -293,6 +318,11 @@
       <li><span class="msg">[연차관리] 비밀번호 재설정 안내</span> 메일의 링크를 엽니다. 메일이 안 보이면 스팸함도 확인하세요.</li>
       <li>새 비밀번호를 두 번 넣고 <span class="ui">비밀번호 변경</span>을 누릅니다.</li>
     </ol>
+    <div class="shots-row">
+      <figure class="shot" style="flex-basis:320px"><img src="images/employee/forgot-password.png" width="432" height="398" loading="lazy" alt="① 비밀번호 찾기 화면"><figcaption>① 비밀번호 찾기 화면</figcaption></figure>
+      <figure class="shot narrow"><a href="images/employee/mail-reset.png"><img src="images/employee/mail-reset.png" width="720" height="293" loading="lazy" alt="② 재설정 메일. 사진에서는 링크 끝부분을 가렸습니다."></a><figcaption>② 재설정 메일. 사진에서는 링크 끝부분을 가렸습니다.</figcaption></figure>
+      <figure class="shot" style="flex-basis:320px"><img src="images/employee/reset-password.png" width="432" height="530" loading="lazy" alt="③ 메일 링크로 열리는 새 비밀번호 화면"><figcaption>③ 메일 링크로 열리는 새 비밀번호 화면</figcaption></figure>
+    </div>
     <ul>
       <li>링크는 <strong>30분 동안, 한 번만</strong> 쓸 수 있습니다. 지나면 다시 요청하세요.</li>
       <li>비밀번호를 바꾸면 다른 PC·휴대폰에서 로그인된 것도 모두 로그아웃됩니다.</li>
@@ -342,6 +372,7 @@
       <li><span class="ui">업무</span>, <span class="ui">계정</span> 같은 묶음 이름을 누르면 접고 펼 수 있습니다.</li>
     </ul>
     <div class="note"><p>결재함·리포트·사용자 관리 같은 메뉴는 사원에게 보이지 않습니다. 주소를 직접 입력하면 <span class="msg">접근 권한이 없습니다</span>가 나옵니다.</p></div>
+    <figure class="shot narrow"><img src="images/employee/no-permission.png" width="440" height="268" loading="lazy" alt="권한이 없는 화면을 열었을 때"><figcaption>권한이 없는 화면을 열었을 때</figcaption></figure>
   </div>
 
   <div class="card">
@@ -448,7 +479,7 @@
     <div class="tip">
       <p><strong>자동 승인</strong>: 팀장이 자동 승인을 켜 두었으면 신청하자마자 승인됩니다. <span class="msg">자동 승인 설정으로 인해 자동승인 되었습니다.</span>가 뜨고 목록에 <span class="ui">자동 승인</span> 표시가 붙습니다. 다만 잔여 부족 같은 검사에 걸리면 평소처럼 결재 대기로 남습니다.</p>
     </div>
-    <p>결재 결과는 알림(종 모양)과 메일로 옵니다. 결재 대기 중인 휴가는 다른 사람의 캘린더에 보이지 않고, 승인된 뒤에 보입니다.</p>
+    <p>결재 결과는 알림(종 모양)과 메일로 옵니다(메일 모양은 <a href="#mails">12장</a>). 결재 대기 중인 휴가는 다른 사람의 캘린더에 보이지 않고, 승인된 뒤에 보입니다.</p>
   </div>
 
   <!-- ===================== 5 ===================== -->
@@ -468,6 +499,7 @@
       </tbody>
     </table></div>
     <p>회사가 종류를 더하거나 이름을 바꿨을 수 있습니다. 지금 쓸 수 없는 종류는 목록 아래에 흐리게 <span class="ui">· 선택 불가</span>로 보입니다.</p>
+    <figure class="shot narrow"><img src="images/employee/apply-types.png" width="544" height="470" loading="lazy" alt="휴가 종류 목록. 남은 연차가 1일 이상이라 병가가 흐리게 선택 불가로 보입니다."><figcaption>휴가 종류 목록. 남은 연차가 1일 이상이라 병가가 흐리게 <span class="ui">· 선택 불가</span>로 보입니다.</figcaption></figure>
   </div>
 
   <div class="card">
@@ -478,6 +510,7 @@
       <li><span class="ui">시작 시각</span>을 시·분으로 고릅니다. <span class="msg">10:00~12:00</span>처럼 쓰는 시간이 바로 보입니다.</li>
     </ol>
     <p>회사 근무 시간이 따로 정해져 있지 않아, 고른 시작 시각부터 시간 수만큼으로 계산합니다. 점심시간은 따로 빼지 않습니다.</p>
+    <figure class="shot narrow"><img src="images/employee/apply-hourly.png" width="544" height="748" loading="lazy" alt="시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다."><figcaption>시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다.</figcaption></figure>
   </div>
 
   <div class="card">
@@ -502,6 +535,7 @@
       <li>규정을 고릅니다. 예: <span class="ui">본인 결혼 (최대 5일)</span>, <span class="ui">배우자 출산 (최대 10일)</span>, <span class="ui">조부모/형제자매 사망 (최대 3일)</span>.</li>
       <li>시작일을 누르면 <strong>규정 일수만큼 날짜가 자동으로 골라집니다.</strong> 그 뒤에 날짜를 직접 고쳐도 됩니다.</li>
     </ol>
+    <figure class="shot narrow"><img src="images/employee/apply-special.png" width="544" height="578" loading="lazy" alt="경조사 휴가의 규정 목록. 규정마다 최대 일수가 함께 보입니다."><figcaption>경조사 휴가의 규정 목록. 규정마다 최대 일수가 함께 보입니다.</figcaption></figure>
     <ul>
       <li>규정 일수보다 길게 신청할 수 없습니다. 연차에서 빠지지 않습니다.</li>
       <li><strong>근무일 기준</strong> 규정은 주말·공휴일을 빼고 셉니다. <strong>달력일 기준</strong> 규정은 주말·공휴일도 셉니다. 규정 이름에 마우스를 올리면 기준이 보입니다.</li>
@@ -557,8 +591,11 @@
       <li><span class="ui">지난 휴가 보기</span>를 끄면 이미 지난 휴가를 숨깁니다.</li>
       <li>줄을 누르면 <span class="ui">휴가 상세</span> 창에서 신청 일시, 사유, 처리자, 반려·취소 사유를 볼 수 있습니다.</li>
     </ul>
-    <figure class="shot"><img src="images/employee/my-leaves.png" width="1440" height="900" loading="lazy" alt="내 휴가 › 신청 내역"><figcaption>내 휴가 › 신청 내역</figcaption></figure>
-    <figure class="shot narrow"><img src="images/employee/leave-detail.png" width="480" height="560" loading="lazy" alt="휴가 상세 창. 자동 승인된 휴가는 결재 방식 줄이 함께 나옵니다."><figcaption>휴가 상세 창. 자동 승인된 휴가는 결재 방식 줄이 함께 나옵니다.</figcaption></figure>
+    <figure class="shot"><img src="images/employee/my-leaves.png" width="1440" height="900" loading="lazy" alt="내 휴가 › 신청 내역. 승인·반려·취소대기·취소 상태가 섞인 예입니다."><figcaption>내 휴가 › 신청 내역. 승인·반려·취소대기·취소 상태가 섞인 예입니다.</figcaption></figure>
+    <div class="shots-row">
+      <figure class="shot narrow" style="flex-basis:360px"><img src="images/employee/leave-detail.png" width="480" height="560" loading="lazy" alt="휴가 상세 창. 자동 승인된 휴가는 결재 방식 줄이 함께 나옵니다."><figcaption>휴가 상세 창. 자동 승인된 휴가는 결재 방식 줄이 함께 나옵니다.</figcaption></figure>
+      <figure class="shot narrow" style="flex-basis:360px"><img src="images/employee/leave-detail-rejected.png" width="480" height="560" loading="lazy" alt="반려된 휴가의 상세 창. 반려 일시와 반려 사유가 나옵니다."><figcaption>반려된 휴가의 상세 창. 반려 일시와 반려 사유가 나옵니다.</figcaption></figure>
+    </div>
     <h4>상태</h4>
     <div class="table-wrap"><table>
       <thead><tr><th>상태</th><th>뜻</th></tr></thead>
@@ -584,6 +621,7 @@
         <tr><td><span class="pill p-ok">승인</span>, 시작일이 오늘이거나 지남</td><td>없음</td><td>직접 취소할 수 없습니다. 꼭 취소해야 하면 인사관리자에게 요청하세요.</td></tr>
       </tbody>
     </table></div>
+    <figure class="shot narrow"><img src="images/employee/confirm-cancel-request.png" width="480" height="228" loading="lazy" alt="승인된 휴가에서 취소 요청을 누르면 뜨는 확인 창. 닫기를 누르면 아무 일도 일어나지 않습니다."><figcaption><span class="ui">× 취소 요청</span>을 누르면 뜨는 확인 창. <span class="ui">닫기</span>를 누르면 아무 일도 일어나지 않습니다. 대기 중인 신청의 <span class="ui">× 취소</span>도 같은 모양의 창이 뜹니다.</figcaption></figure>
     <div class="note"><p>취소 요청 중인 날에는 새 휴가를 신청할 수 없습니다. 반차를 종일로 바꾸려면 먼저 취소가 끝난 뒤 다시 신청하세요.</p></div>
   </div>
 
@@ -597,7 +635,7 @@
       <li><span class="ui">포상 항목</span>을 고릅니다. 예: <span class="ui">프로젝트 완성 (2일)</span>. 항목 아래에 설명이 나옵니다.</li>
       <li>필요하면 사유를 쓰고 <span class="ui">신청</span>을 누릅니다.</li>
     </ol>
-    <figure class="shot narrow"><img src="images/employee/award.png" width="544" height="398" loading="lazy" alt="포상휴가 신청 창"><figcaption>포상휴가 신청 창</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/award.png" width="544" height="422" loading="lazy" alt="포상휴가 신청 창. 항목을 고르면 아래에 항목 설명이 나옵니다."><figcaption>포상휴가 신청 창. 항목을 고르면 아래에 항목 설명이 나옵니다.</figcaption></figure>
     <ul>
       <li>결재는 <strong>인사관리자</strong>가 합니다. 자동 승인이 켜져 있으면 바로 승인되지만, 같은 항목은 한 연차 기간에 한 번만 바로 승인되고 그다음은 인사관리자가 결재합니다.</li>
       <li>승인되면 일수가 <strong>지금 연차 기간의 잔여</strong>에 더해집니다. 기간이 끝나면 남은 연차와 함께 소멸합니다.</li>
@@ -605,6 +643,7 @@
       <li><span class="ui">내 휴가</span> › <span class="ui">포상</span> 탭에서 기록을 봅니다. 결재 대기 중이면 <span class="ui">× 철회</span>로 거둘 수 있습니다.</li>
       <li>인사관리자가 신청 없이 직접 지급하거나, 사유를 적고 회수할 수도 있습니다. 회수되면 알림·메일이 옵니다.</li>
     </ul>
+    <figure class="shot"><img src="images/employee/my-awards.png" width="1440" height="900" loading="lazy" alt="내 휴가 › 포상 탭. 승인되면 위쪽 부여 카드에 + 포상 1일이 붙습니다."><figcaption>내 휴가 › 포상 탭. 승인되면 위쪽 <span class="ui">부여</span> 카드에 <span class="ui">+ 포상 1일</span>이 붙습니다.</figcaption></figure>
   </div>
 
   <!-- ===================== 9 ===================== -->
@@ -623,6 +662,7 @@
     </table></div>
     <p>공휴일(빨간 날짜)과 연차 사용 금지 기간(빨간 <span class="ui">연차 제한</span> 막대)은 어느 보기에서나 보입니다. <span class="ui">이름으로 찾기</span>로 사람을 찾을 수 있습니다.</p>
     <figure class="shot"><img src="images/employee/calendar.png" width="1440" height="900" loading="lazy" alt="캘린더 › 전체. 회색 "휴가" 막대는 종류를 동료에게 숨긴 휴가입니다."><figcaption>캘린더 › 전체. 회색 "휴가" 막대는 종류를 동료에게 숨긴 휴가입니다.</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/calendar-department.png" width="500" height="253" loading="lazy" alt="부서 보기의 볼 부서 목록. 내 부서와 상위 부서 중에서 체크합니다."><figcaption><span class="ui">부서</span> 보기의 볼 부서 목록. 내 부서와 상위 부서 중에서 체크합니다.</figcaption></figure>
   </div>
 
   <div class="card">
@@ -633,6 +673,7 @@
       <li>일정 막대를 누르면 시각·참석 대상·등록한 사람·상세 내용을 볼 수 있습니다. 사원은 일정을 추가하거나 고칠 수 없습니다.</li>
       <li>청록색 표시는 <span class="ui">내 연차 기간 시작</span>과 <span class="ui">내 연차 사용 기한</span>입니다.</li>
     </ul>
+    <figure class="shot narrow"><img src="images/employee/calendar-event.png" width="544" height="388" loading="lazy" alt="일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다."><figcaption>일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다.</figcaption></figure>
   </div>
 
   <div class="card">
@@ -643,6 +684,11 @@
       <li><span class="ui">+N개 더보기</span>를 누르면 그날의 휴가·일정을 모두 봅니다. 내 결재 대기 휴가는 여기에서 <span class="ui">결재 대기</span>로 보입니다.</li>
       <li><kbd>←</kbd> <kbd>→</kbd>로 이전·다음 달, <kbd>Esc</kbd>로 신청 창을 닫습니다. 화면의 <span class="ui">?</span>에 마우스를 올리면 사용법이 나옵니다.</li>
     </ul>
+    <figure class="shot"><img src="images/employee/calendar-date-click.png" width="1440" height="900" loading="lazy" alt="날짜(11/19)를 누르면 오른쪽에 휴가 신청 창이 열립니다. 창 위쪽을 끌어 옮길 수 있습니다."><figcaption>날짜(11/19)를 누르면 오른쪽에 휴가 신청 창이 열립니다.</figcaption></figure>
+    <div class="shots-row">
+      <figure class="shot narrow"><img src="images/employee/calendar-menu.png" width="612" height="351" loading="lazy" alt="날짜에서 오른쪽 버튼을 누르면 나오는 메뉴"><figcaption>날짜에서 오른쪽 버튼을 누르면 나오는 메뉴</figcaption></figure>
+      <figure class="shot narrow"><img src="images/employee/calendar-day-detail.png" width="544" height="378" loading="lazy" alt="일정 상세보기: 그날의 휴가와 일정"><figcaption><span class="ui">일정 상세보기</span>: 그날의 휴가와 일정</figcaption></figure>
+    </div>
   </div>
 
   <!-- ===================== 10 ===================== -->
@@ -669,11 +715,13 @@
       <li>고친 내용을 저장하지 않고 다른 메뉴로 가면 <span class="ui">저장</span> / <span class="ui">저장 안 함</span> / <span class="ui">취소</span>를 묻습니다.</li>
     </ul>
     <figure class="shot"><img src="images/employee/settings.png" width="1440" height="900" loading="lazy" alt="개인 설정 › 기본 정보"><figcaption>개인 설정 › 기본 정보</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/unsaved.png" width="480" height="188" loading="lazy" alt="저장하지 않고 다른 메뉴를 누르면 뜨는 창"><figcaption>저장하지 않고 다른 메뉴를 누르면 뜨는 창</figcaption></figure>
   </div>
 
   <div class="card">
     <h3>비밀번호</h3>
     <p><span class="ui">비밀번호</span> 탭에서 현재 비밀번호와 새 비밀번호를 넣고 <span class="ui">비밀번호 변경</span>을 누릅니다. 규칙은 <a href="#pw-rule">1장</a>과 같습니다. 바꾸면 다른 PC·휴대폰의 로그인은 모두 끝납니다.</p>
+    <figure class="shot narrow"><img src="images/employee/settings-password.png" width="706" height="650" loading="lazy" alt="새 비밀번호를 입력하는 동안 규칙 목록이 하나씩 초록색으로 바뀝니다. 이 예는 2종류 8자라 둘째 줄이 아직 회색입니다."><figcaption>새 비밀번호를 입력하는 동안 규칙 목록이 하나씩 초록색으로 바뀝니다. 이 예는 2종류 8자라 둘째 줄이 아직 회색입니다.</figcaption></figure>
   </div>
 
   <div class="card">
@@ -700,7 +748,7 @@
       <li><strong>알림 목록을 닫으면 모두 읽은 것으로 바뀝니다.</strong></li>
       <li>제목 색: 승인은 초록, 반려·취소는 빨강, 대기는 주황입니다.</li>
     </ul>
-    <figure class="shot narrow"><img src="images/employee/bell.png" width="400" height="500" loading="lazy" alt="알림 목록"><figcaption>알림 목록</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/bell.png" width="400" height="560" loading="lazy" alt="알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다."><figcaption>알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다.</figcaption></figure>
   </div>
 
   <div class="card">
@@ -720,6 +768,44 @@
       </tbody>
     </table></div>
     <p>메일 제목은 <span class="msg">[연차관리] 휴가 - 홍길동 연차 11/10</span> 형식입니다. 같은 휴가에 관한 메일은 한 대화로 이어집니다(<span class="msg">RE:</span>). 메일의 <span class="ui">내 휴가 확인하기</span> 버튼으로 바로 들어올 수 있습니다.</p>
+  </div>
+
+  <div class="card">
+    <h3 id="mails">메일 모양</h3>
+    <p>실제로 받는 메일입니다. 메일 위쪽의 동그라미 색과 <strong>처리 상태</strong> 줄로 결과를 바로 알 수 있습니다: 초록 = 승인, 빨강 = 반려·취소, 파랑 = 안내. 사진을 누르면 크게 볼 수 있습니다. 계정 생성·비밀번호 재설정 메일은 <a href="#s1">1장</a>에 있습니다.</p>
+
+    <h4>신청과 결재</h4>
+    <div class="mail-grid">
+      <figure class="shot"><a href="images/employee/mail-submitted.png"><img src="images/employee/mail-submitted.png" width="720" height="869" loading="lazy" alt="휴가 신청 접수 안내: 신청하자마자 나에게 옵니다."></a><figcaption>휴가 신청 접수 안내: 신청하자마자 나에게 옵니다.</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-approved.png"><img src="images/employee/mail-approved.png" width="720" height="915" loading="lazy" alt="휴가 승인 안내"></a><figcaption>휴가 승인 안내</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-rejected.png"><img src="images/employee/mail-rejected.png" width="720" height="936" loading="lazy" alt="휴가 반려 안내: 반려 사유가 들어 있습니다."></a><figcaption>휴가 반려 안내: 반려 사유가 들어 있습니다.</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-auto-approved.png"><img src="images/employee/mail-auto-approved.png" width="720" height="961" loading="lazy" alt="자동 승인 안내: 팀장이 자동 승인을 켜 두었을 때 접수 안내 대신 옵니다."></a><figcaption>자동 승인 안내: 팀장이 자동 승인을 켜 두었을 때 접수 안내 대신 옵니다.</figcaption></figure>
+    </div>
+
+    <h4>취소 요청의 결과</h4>
+    <div class="mail-grid">
+      <figure class="shot"><a href="images/employee/mail-cancel-approved.png"><img src="images/employee/mail-cancel-approved.png" width="720" height="915" loading="lazy" alt="휴가 취소 승인 안내: 휴가가 취소되고 연차를 돌려받습니다."></a><figcaption>휴가 취소 승인 안내: 휴가가 취소되고 연차를 돌려받습니다.</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-cancel-rejected.png"><img src="images/employee/mail-cancel-rejected.png" width="720" height="961" loading="lazy" alt="휴가 취소 반려 안내: 휴가는 승인된 그대로 남습니다(처리 상태 승인 유지)."></a><figcaption>휴가 취소 반려 안내: 휴가는 승인된 그대로 남습니다(처리 상태 <span class="ui">승인 유지</span>).</figcaption></figure>
+    </div>
+
+    <h4>인사관리자가 대신 처리했을 때</h4>
+    <div class="mail-grid">
+      <figure class="shot"><a href="images/employee/mail-registered.png"><img src="images/employee/mail-registered.png" width="720" height="972" loading="lazy" alt="휴가 등록 안내: 인사관리자가 내 휴가를 대신 등록했습니다."></a><figcaption>휴가 등록 안내: 인사관리자가 내 휴가를 대신 등록했습니다.</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-force-cancel.png"><img src="images/employee/mail-force-cancel.png" width="720" height="1044" loading="lazy" alt="휴가 강제 취소 안내: 인사관리자가 승인된 휴가를 취소했습니다. 취소 사유가 들어 있습니다."></a><figcaption>휴가 강제 취소 안내: 인사관리자가 승인된 휴가를 취소했습니다. 취소 사유가 들어 있습니다.</figcaption></figure>
+    </div>
+
+    <h4>포상과 연차 사용 촉진</h4>
+    <div class="mail-grid">
+      <figure class="shot"><a href="images/employee/mail-award-approved.png"><img src="images/employee/mail-award-approved.png" width="720" height="1059" loading="lazy" alt="포상 승인 안내: 더해진 일수와 사용 기한이 나옵니다."></a><figcaption>포상 승인 안내: 더해진 일수와 사용 기한이 나옵니다.</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-promotion.png"><img src="images/employee/mail-promotion.png" width="720" height="1028" loading="lazy" alt="연차 사용 촉진 안내: 남은 연차와 사용 기한을 알려 줍니다."></a><figcaption>연차 사용 촉진 안내: 남은 연차와 사용 기한을 알려 줍니다.</figcaption></figure>
+    </div>
+
+    <h4>회사 안내와 동료 소식</h4>
+    <div class="mail-grid">
+      <figure class="shot"><a href="images/employee/mail-blackout.png"><img src="images/employee/mail-blackout.png" width="720" height="772" loading="lazy" alt="연차 사용 금지 기간 추가 안내: 전 직원에게 갑니다."></a><figcaption>연차 사용 금지 기간 추가 안내: 전 직원에게 갑니다.</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-event.png"><img src="images/employee/mail-event.png" width="720" height="709" loading="lazy" alt="일정 안내 메일: 일정을 등록한 사람이 메일 보내기를 골랐을 때 옵니다. 제목과 내용은 등록한 사람이 씁니다."></a><figcaption>일정 안내 메일: 일정을 등록한 사람이 메일 보내기를 골랐을 때 옵니다. 제목과 내용은 등록한 사람이 씁니다.</figcaption></figure>
+      <figure class="shot"><a href="images/employee/mail-cc.png"><img src="images/employee/mail-cc.png" width="720" height="823" loading="lazy" alt="동료의 일정(휴가) 메일: 동료가 휴가 메일 참조로 나를 골랐거나 아무도 고르지 않았을 때, 동료 휴가가 확정·취소되면 옵니다."></a><figcaption>동료의 일정(휴가) 메일: 동료가 <a href="#s11">휴가 메일 참조</a>로 나를 골랐거나 아무도 고르지 않았을 때, 동료 휴가가 확정·취소되면 옵니다.</figcaption></figure>
+    </div>
   </div>
 
   <!-- ===================== 13 ===================== -->
@@ -761,7 +847,12 @@
   <h2 id="s14"><span class="num">14</span><span>휴대폰에서 쓰기</span></h2>
 
   <div class="card">
-    <figure class="shot phone"><img src="images/employee/mobile-calendar.png" width="390" height="844" loading="lazy" alt="휴대폰 캘린더. 날짜를 누르면 아래에 그날 요약이 나옵니다."><figcaption>휴대폰 캘린더. 날짜를 누르면 아래에 그날 요약이 나옵니다.</figcaption></figure>
+    <div class="shots-row">
+      <figure class="shot"><img src="images/employee/mobile-dashboard.png" width="390" height="844" loading="lazy" alt="휴대폰 대시보드. 카드가 한 줄씩 쌓입니다."><figcaption>휴대폰 대시보드. 카드가 한 줄씩 쌓입니다.</figcaption></figure>
+      <figure class="shot"><img src="images/employee/mobile-menu.png" width="390" height="844" loading="lazy" alt="☰ 를 누르면 열리는 메뉴"><figcaption>☰ 를 누르면 열리는 메뉴</figcaption></figure>
+      <figure class="shot"><img src="images/employee/mobile-calendar.png" width="390" height="844" loading="lazy" alt="휴대폰 캘린더. 날짜를 누르면 아래에 그날 요약이 나옵니다."><figcaption>휴대폰 캘린더. 날짜를 누르면 아래에 그날 요약이 나옵니다.</figcaption></figure>
+      <figure class="shot"><img src="images/employee/mobile-apply.png" width="390" height="844" loading="lazy" alt="휴대폰의 휴가 신청 창. 아래에서 올라옵니다."><figcaption>휴대폰의 휴가 신청 창. 아래에서 올라옵니다.</figcaption></figure>
+    </div>
     <ul>
       <li>위쪽 줄의 메뉴 버튼(☰)을 누르면 메뉴와 잔여 연차 카드가 열립니다.</li>
       <li>캘린더는 휴대폰용 달력으로 바뀝니다. 좌우로 밀면 달이 바뀌고, 날짜를 누르면 아래에 그날 요약이 나옵니다.</li>
