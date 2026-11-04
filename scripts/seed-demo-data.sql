@@ -102,7 +102,7 @@ WHERE e.email = d.email;
 -- Keep the existing review account in the new organization.
 UPDATE employees
 SET department_id = (SELECT id FROM departments WHERE name = '제품개발팀' ORDER BY id LIMIT 1)
-WHERE email = 'leey217423@gmail.com';
+WHERE email = 'reviewer@example.com';
 
 -- One role per person (higher roles include lower ones). Everyone else keeps the default EMPLOYEE.
 UPDATE employees e
@@ -118,7 +118,7 @@ FROM (VALUES
 ) AS v(email, role)
 WHERE v.email = e.email;
 
-UPDATE departments SET lead_id = (SELECT id FROM employees WHERE email = 'leey217423@gmail.com') WHERE name = '제품개발팀';
+UPDATE departments SET lead_id = (SELECT id FROM employees WHERE email = 'reviewer@example.com') WHERE name = '제품개발팀';
 UPDATE departments SET lead_id = (SELECT id FROM employees WHERE email = 'seoyeon.park@example.com') WHERE name = '플랫폼파트';
 UPDATE departments SET lead_id = (SELECT id FROM employees WHERE email = 'jihoon.choi@example.com') WHERE name = '서비스파트';
 UPDATE departments SET lead_id = (SELECT id FROM employees WHERE email = 'minjun.kim@example.com') WHERE name = '경영지원팀';
@@ -132,7 +132,7 @@ UPDATE departments SET lead_id = (SELECT id FROM employees WHERE email = 'hyunwo
 -- ---------------------------------------------------------------------
 WITH demo_balances (employee_email, balance_year, granted, used, carried_over, expired) AS (
     VALUES
-    ('leey217423@gmail.com', 2025, 15.0, 12.0, 0.0, 3.0),
+    ('reviewer@example.com', 2025, 15.0, 12.0, 0.0, 3.0),
     ('minjun.kim@example.com', 2025, 15.0, 10.0, 0.0, 5.0),
     ('seoyeon.park@example.com', 2025, 15.0, 10.0, 0.0, 5.0),
     ('jihoon.choi@example.com', 2025, 15.0, 10.0, 0.0, 5.0),
@@ -148,7 +148,7 @@ WITH demo_balances (employee_email, balance_year, granted, used, carried_over, e
     ('yerin.moon@example.com', 2025, 15.0, 10.0, 0.0, 5.0),
     ('doyoon.lee@example.com', 2025, 15.0, 10.0, 0.0, 5.0),
     ('daeun.choi@example.com', 2025, 15.0, 10.0, 0.0, 5.0),
-    ('leey217423@gmail.com', 2026, 15.0, 2.0, 0.0, 0.0),
+    ('reviewer@example.com', 2026, 15.0, 2.0, 0.0, 0.0),
     ('minjun.kim@example.com', 2026, 18.0, 4.0, 0.0, 0.0),
     ('seoyeon.park@example.com', 2026, 16.0, 2.0, 0.0, 0.0),
     ('jihoon.choi@example.com', 2026, 15.0, 1.5, 0.0, 0.0),
@@ -184,11 +184,11 @@ WITH demo_requests (
     status, reason, approver_email, approved_at, reject_reason, cancel_reason, created_at
 ) AS (
     VALUES
-    ('leey217423@gmail.com', 'ANNUAL', DATE '2026-10-12', DATE '2026-10-12', 1.0, 1.0, 'APPROVED', '가을 휴식', 'admin', TIMESTAMPTZ '2026-09-22 09:40:00+09', NULL::text, NULL::text, TIMESTAMPTZ '2026-09-16 09:00:00+09'),
-    ('leey217423@gmail.com', 'ANNUAL', DATE '2026-11-05', DATE '2026-11-05', 1.0, 1.0, 'PENDING', '개인 일정', NULL::text, NULL::timestamptz, NULL::text, NULL::text, TIMESTAMPTZ '2026-09-22 10:15:00+09'),
-    ('leey217423@gmail.com', 'ANNUAL', DATE '2026-08-18', DATE '2026-08-18', 1.0, 1.0, 'REJECTED', '휴가 신청', 'admin', TIMESTAMPTZ '2026-08-15 11:00:00+09', '팀 릴리스 일정과 중복', NULL::text, TIMESTAMPTZ '2026-08-14 10:00:00+09'),
-    ('leey217423@gmail.com', 'ANNUAL', DATE '2026-07-01', DATE '2026-07-01', 1.0, 1.0, 'CANCELLED', '여름휴가', 'admin', TIMESTAMPTZ '2026-06-25 10:00:00+09', NULL::text, '개인 일정 변경', TIMESTAMPTZ '2026-06-20 10:00:00+09'),
-    ('leey217423@gmail.com', 'OFFICIAL', DATE '2026-08-10', DATE '2026-08-10', 1.0, 0.0, 'APPROVED', '사내 교육 참석', 'admin', TIMESTAMPTZ '2026-08-05 10:00:00+09', NULL::text, NULL::text, TIMESTAMPTZ '2026-08-04 09:00:00+09'),
+    ('reviewer@example.com', 'ANNUAL', DATE '2026-10-12', DATE '2026-10-12', 1.0, 1.0, 'APPROVED', '가을 휴식', 'admin', TIMESTAMPTZ '2026-09-22 09:40:00+09', NULL::text, NULL::text, TIMESTAMPTZ '2026-09-16 09:00:00+09'),
+    ('reviewer@example.com', 'ANNUAL', DATE '2026-11-05', DATE '2026-11-05', 1.0, 1.0, 'PENDING', '개인 일정', NULL::text, NULL::timestamptz, NULL::text, NULL::text, TIMESTAMPTZ '2026-09-22 10:15:00+09'),
+    ('reviewer@example.com', 'ANNUAL', DATE '2026-08-18', DATE '2026-08-18', 1.0, 1.0, 'REJECTED', '휴가 신청', 'admin', TIMESTAMPTZ '2026-08-15 11:00:00+09', '팀 릴리스 일정과 중복', NULL::text, TIMESTAMPTZ '2026-08-14 10:00:00+09'),
+    ('reviewer@example.com', 'ANNUAL', DATE '2026-07-01', DATE '2026-07-01', 1.0, 1.0, 'CANCELLED', '여름휴가', 'admin', TIMESTAMPTZ '2026-06-25 10:00:00+09', NULL::text, '개인 일정 변경', TIMESTAMPTZ '2026-06-20 10:00:00+09'),
+    ('reviewer@example.com', 'OFFICIAL', DATE '2026-08-10', DATE '2026-08-10', 1.0, 0.0, 'APPROVED', '사내 교육 참석', 'admin', TIMESTAMPTZ '2026-08-05 10:00:00+09', NULL::text, NULL::text, TIMESTAMPTZ '2026-08-04 09:00:00+09'),
     ('minjun.kim@example.com', 'ANNUAL', DATE '2026-07-06', DATE '2026-07-08', 3.0, 3.0, 'APPROVED', '가족 여행', 'admin', TIMESTAMPTZ '2026-06-25 10:00:00+09', NULL::text, NULL::text, TIMESTAMPTZ '2026-06-22 09:00:00+09'),
     ('minjun.kim@example.com', 'ANNUAL', DATE '2026-10-19', DATE '2026-10-19', 1.0, 1.0, 'CANCEL_REQUESTED', '휴가 계획 변경', 'admin', TIMESTAMPTZ '2026-09-18 10:00:00+09', NULL::text, '프로젝트 일정 변경', TIMESTAMPTZ '2026-09-15 09:00:00+09'),
     ('minjun.kim@example.com', 'ANNUAL', DATE '2026-11-09', DATE '2026-11-09', 1.0, 1.0, 'PENDING', '가족 행사', NULL::text, NULL::timestamptz, NULL::text, NULL::text, TIMESTAMPTZ '2026-09-22 11:00:00+09'),
@@ -338,8 +338,8 @@ WITH demo_notifications (employee_email, notification_type, title, message, link
     VALUES
     ('admin', 'LEAVE_REQUESTED', '새 휴가 결재 요청', '구성원의 휴가 신청이 결재를 기다리고 있습니다.', '/approvals', FALSE, TIMESTAMPTZ '2026-09-22 13:30:00+09'),
     ('admin', 'SYSTEM_NOTICE', '연차 정책을 확인해주세요', '하반기 휴가 운영 정책과 블랙아웃 기간이 등록되었습니다.', '/admin/policy', FALSE, TIMESTAMPTZ '2026-09-22 12:00:00+09'),
-    ('leey217423@gmail.com', 'LEAVE_APPROVED', '휴가가 승인되었습니다.', '연차 2026-10-12 ~ 2026-10-12', '/my-leaves', FALSE, TIMESTAMPTZ '2026-09-22 09:40:00+09'),
-    ('leey217423@gmail.com', 'LEAVE_REQUESTED', '새 휴가 결재 요청', '최다은 - 연차 2026-11-02 ~ 2026-11-02', '/approvals', FALSE, TIMESTAMPTZ '2026-09-22 13:10:00+09'),
+    ('reviewer@example.com', 'LEAVE_APPROVED', '휴가가 승인되었습니다.', '연차 2026-10-12 ~ 2026-10-12', '/my-leaves', FALSE, TIMESTAMPTZ '2026-09-22 09:40:00+09'),
+    ('reviewer@example.com', 'LEAVE_REQUESTED', '새 휴가 결재 요청', '최다은 - 연차 2026-11-02 ~ 2026-11-02', '/approvals', FALSE, TIMESTAMPTZ '2026-09-22 13:10:00+09'),
     ('seoyeon.park@example.com', 'LEAVE_REQUESTED', '새 휴가 결재 요청', '윤서아 - 연차 2026-10-26 ~ 2026-10-26', '/approvals', FALSE, TIMESTAMPTZ '2026-09-22 12:10:00+09'),
     ('jimin.oh@example.com', 'LEAVE_APPROVED', '휴가가 승인되었습니다.', '연차 2026-12-07 ~ 2026-12-08', '/my-leaves', TRUE, TIMESTAMPTZ '2026-09-10 10:00:00+09')
 )
@@ -390,7 +390,7 @@ WITH demo_audit (actor_email, action, entity_type, entity_id, detail, success, c
     ('admin', 'approve', 'leave-requests', '1', '이예준의 연차 신청을 승인했습니다.', TRUE, TIMESTAMPTZ '2026-09-22 09:40:00+09'),
     ('admin', 'approve', 'leave-requests', '12', '박서연의 연차 신청을 승인했습니다.', TRUE, TIMESTAMPTZ '2026-07-30 10:00:00+09'),
     ('admin', 'reject', 'leave-requests', '21', '정하은의 연차 신청을 반려했습니다. 사유: 디자인 시안 마감 기간', TRUE, TIMESTAMPTZ '2026-08-20 10:00:00+09'),
-    ('leey217423@gmail.com', 'PUT', 'employees', '2', '내 프로필 정보를 수정했습니다.', TRUE, TIMESTAMPTZ '2026-09-22 08:50:00+09'),
+    ('reviewer@example.com', 'PUT', 'employees', '2', '내 프로필 정보를 수정했습니다.', TRUE, TIMESTAMPTZ '2026-09-22 08:50:00+09'),
     ('minjun.kim@example.com', 'POST', 'leave-requests', '10', '휴가 취소 승인을 요청했습니다.', TRUE, TIMESTAMPTZ '2026-09-15 09:00:00+09'),
     ('admin', 'grant', 'leave', '2026', '2026년 연차를 전체 직원에게 부여했습니다.', TRUE, TIMESTAMPTZ '2026-09-22 08:00:00+09'),
     ('admin', 'CALL', 'reports', NULL, '2026년 연차 사용 리포트를 조회했습니다.', TRUE, TIMESTAMPTZ '2026-09-22 13:20:00+09'),
