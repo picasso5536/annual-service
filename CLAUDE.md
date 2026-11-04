@@ -25,7 +25,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
     excludeTestsMatching "*IntegrationTest"; excludeTestsMatching "*MigrationTest"; failOnNoMatchingTests = false } } }
   ```
   Use it with `--tests` patterns too: `*AutoApproval*` also matches `AutoApprovalConcurrencyIntegrationTest`.
-- There is no frontend test runner, and no ESLint config even though `npm run lint` exists.
+- There is no frontend test runner and no linter (the unused ESLint and `npm run lint` were removed on 2026-11-04).
 - If the repo path contains non-ASCII (e.g. Korean) characters, Gradle test workers fail with `ClassNotFoundException`. Run tests through an ASCII junction (see README).
 - `scripts/smoke-test.ps1` / `smoke-cleanup.ps1` run an end-to-end smoke test against a running app. Use them only on local or test DBs. They still use old request fields and are out of date with the current API (2026-10-27).
 - **Default profile is `prod`** (`application.yml`). Running the jar directly without `SPRING_PROFILES_ACTIVE=local` uses the prod config.
