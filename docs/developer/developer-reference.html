@@ -501,7 +501,7 @@
   <tr><td>마이그레이션</td><td>Flyway (<code>resources/db/migration</code>, V1~V36. V34·V35 는 자바 마이그레이션)</td></tr>
   <tr><td>세션 저장</td><td>Spring Session JDBC (<code>spring_session</code> 테이블)</td></tr>
   <tr><td>쿼리</td><td>Spring Data JPA, QueryDSL 7.7 (OpenFeign 포크, <code>io.github.openfeign.querydsl</code>), JdbcTemplate 일부</td></tr>
-  <tr><td>기타 라이브러리</td><td>MapStruct 1.6.3, Lombok, Apache POI 5.4.0(엑셀), springdoc-openapi 3.1.1(Swagger, 운영에서는 비활성)</td></tr>
+  <tr><td>기타 라이브러리</td><td>Lombok(엔티티 <code>@Getter</code>), Apache POI 5.4.0(엑셀), springdoc-openapi 3.1.1(Swagger, 운영에서는 비활성). DTO 변환은 라이브러리 없이 record 의 <code>from(...)</code> 로 직접 한다(쓰지 않던 MapStruct 는 2026-11-04 에 뺐다)</td></tr>
   <tr><td>버전 고정</td><td>보안 패치 목적으로 Tomcat 11.0.26, Jackson 3.1.7 / 2.21.7 을 <code>backend/build.gradle.kts</code> 에서 덮어쓴다. Boot 를 4.1.2 이상으로 올릴 때 관리 버전이 이보다 같거나 높으면 세 줄을 삭제한다.</td></tr>
   <tr><td>테스트</td><td>JUnit 5, AssertJ, Mockito, Spring Security Test, Testcontainers(PostgreSQL), JaCoCo 0.8.13</td></tr>
   <tr><td rowspan="6">프런트엔드</td><td>React / TypeScript</td><td>React 18.3, TypeScript 5.7, Vite 6.0 (<code>vite-plugin-pwa</code> 포함)</td></tr>
