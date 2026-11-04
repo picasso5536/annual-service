@@ -432,8 +432,8 @@
   </li>
   <li><a href="#s12"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="lbl">12. 프런트엔드 구조</span></a>
     <ol>
-      <li><a href="#s12-1">12-1 라우트</a></li>
-      <li><a href="#s12-2">12-2 핵심 모듈</a></li>
+      <li><a href="#s12-1">12-1 화면 주소와 접근 권한</a></li>
+      <li><a href="#s12-2">12-2 화면 공통 동작</a></li>
       <li><a href="#s12-3">12-3 개발 시 유의 사항</a></li>
     </ol>
   </li>
@@ -2413,36 +2413,94 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <h2 id="s12"><span class="num">12<span class="vh">.</span></span> <span class="ttl">프런트엔드 구조</span></h2>
 
 <section class="card">
-<h3 id="s12-1"><span class="badge">12-1</span> <span class="ttl">라우트(<code>App.tsx</code>, <code>routes/ProtectedRoute.tsx</code>)</span></h3>
+<h3 id="s12-1"><span class="badge">12-1</span> <span class="ttl">화면 주소와 접근 권한</span></h3>
+<p>화면 주소마다 볼 수 있는 역할이 정해져 있다. 역할이 모자라면 "접근 권한이 없습니다" 안내가 나오고, 없는 주소는 대시보드(<code>/</code>)로 보낸다. 라이선스가 무효이면 어느 주소든 라이선스 안내 화면만 보인다.</p>
 <table>
-  <tr><th>경로</th><th>화면</th><th>접근</th></tr>
-  <tr><td>/login, /forgot-password, /reset-password</td><td>로그인, 비밀번호 찾기, 재설정</td><td>공개</td></tr>
-  <tr><td>/ , /calendar, /my-leaves, /team, /settings (/me → /settings)</td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>로그인</td></tr>
-  <tr><td>/approvals, /admin/reports</td><td>결재함, 리포트</td><td>TEAM_LEAD 이상</td></tr>
-  <tr><td>/admin/employees, /admin/departments, /admin/policy, /admin/audit, /admin/awards</td><td>사용자 관리, 부서 관리, 시스템 설정, 이벤트 로그, 포상 관리</td><td>HR_ADMIN 이상</td></tr>
+  <tr><th>주소</th><th>화면</th><th>볼 수 있는 사람</th></tr>
+  <tr><td>/login, /forgot-password, /reset-password</td><td>로그인, 비밀번호 찾기, 비밀번호 재설정</td><td>누구나(로그인 전)</td></tr>
+  <tr><td>/, /calendar, /my-leaves, /team, /settings</td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>로그인한 모든 사용자</td></tr>
+  <tr><td>/approvals, /admin/reports</td><td>결재함, 리포트</td><td>팀장 이상</td></tr>
+  <tr><td>/admin/employees, /admin/departments, /admin/policy, /admin/audit, /admin/awards</td><td>사용자 관리, 부서 관리, 시스템 설정, 이벤트 로그, 포상 관리</td><td>인사관리자 이상</td></tr>
 </table>
-<p>위 경로는 서버에 있는 파일이 아니라 브라우저의 라우터가 그리는 화면이다. 그래서 이런 주소에서 새로고침하면, <code>config/SpaConfig</code> 가 jar 안에 없는 경로에 <code>index.html</code> 을 대신 돌려주고(<code>/api/</code>, Swagger, actuator 경로는 제외) 라우터가 맞는 화면을 다시 그린다.</p>
-<p>라이선스가 무효이면 전체가 <code>LicenseBlocked</code> 화면으로 바뀐다. 권한이 부족하면 "접근 권한이 없습니다" 카드를 보여 준다. 탭은 <code>?tab=</code> 쿼리로 선택하며 목록은 <code>lib/pageSections.ts</code> 에 있다(시스템 설정: policy, types, positions, rules, blackout, holidays, promotion, automation, backup 등).</p>
+<p>이 주소들은 서버에 있는 파일이 아니라 브라우저가 그리는 화면이다. 이런 주소에서 새로고침하면 서버는 화면의 시작 파일(<code>index.html</code>)을 돌려주고, 브라우저가 주소에 맞는 화면을 다시 그린다. <code>/api</code>, Swagger, actuator 주소는 이 처리에서 빠진다.</p>
+<p>한 화면 안의 탭은 주소 끝의 <code>?tab=</code> 값으로 고른다. 예: 시스템 설정의 백업 탭은 <code>/admin/policy?tab=backup</code>.</p>
+<h4>코드 흐름</h4>
+<pre><code>주소 → 화면 연결
+  App.tsx
+    path="*" → / 로 이동
+    /me → /settings 로 이동(옛 주소)
+로그인·역할 검사
+  routes/ProtectedRoute.tsx   역할 부족 → "접근 권한이 없습니다"
+라이선스 무효
+  features/license/LicenseBlocked.tsx   전체 화면을 이것으로 바꿈
+새로고침 처리(백엔드)
+  config/SpaConfig   jar 에 없는 경로 → index.html   (/api/, swagger, actuator 제외)
+탭 목록(?tab=)
+  lib/pageSections.ts
+    시스템 설정: policy, types, positions, rules, blackout, holidays, promotion, automation, backup …</code></pre>
 
 </section>
 <section class="card">
-<h3 id="s12-2"><span class="badge">12-2</span> <span class="ttl">핵심 모듈</span></h3>
+<h3 id="s12-2"><span class="badge">12-2</span> <span class="ttl">화면 공통 동작</span></h3>
+<p>여러 화면이 함께 쓰는 동작이다. 새 화면을 만들 때 이 동작을 직접 다시 만들지 않고 아래 공용 코드를 쓴다.</p>
 <table>
-  <tr><th>파일</th><th>역할</th></tr>
-  <tr><td><code>api/client.ts</code></td><td>axios 인스턴스. CSRF 쿠키→헤더, <code>X-Client-Id</code> 기본 헤더. 응답 인터셉터: 503 MAINTENANCE → 점검 오버레이, 403 FORBIDDEN → 내 정보 재조회(역할 변경 반영), 401 → 미저장 입력 폐기 후 <code>/login?from=…</code> 이동. <code>unwrap()</code> 으로 <code>data</code> 추출</td></tr>
-  <tr><td><code>api/*.ts</code></td><td>도메인별 호출 함수. 백엔드 DTO 는 <code>types/index.ts</code> 에 미러링한다(양쪽을 함께 수정).</td></tr>
-  <tr><td><code>store/auth.ts</code></td><td>로그인 사용자, <code>hasAnyRole</code>, <code>isManager</code>. 사용자 ID 가 바뀌면 쿼리 캐시를 비운다. <code>roleIncludes</code>(<code>types/index.ts</code>)가 역할 계층을 구현</td></tr>
-  <tr><td><code>lib/queryClient.ts</code></td><td>TanStack Query: 재시도 1회, 창 포커스 재조회 끔, staleTime 30초. 변경 뒤에는 관련 키(<code>["dashboard"]</code>, <code>["notifications"]</code>, <code>["leavePreview"]</code> 등)를 무효화한다.</td></tr>
-  <tr><td><code>lib/useRealtime.ts</code></td><td>SSE 수신 시 전체 쿼리 무효화(10-3 절). <code>AppLayout</code> 에서 비밀번호 변경이 필요하지 않은 사용자에게만 연결</td></tr>
-  <tr><td><code>lib/useIdleLogout.ts</code>, <code>components/IdleLogoutWarning.tsx</code></td><td>사람 입력(pointerdown, keydown, wheel, touchstart, scroll)만 활동으로 집계. <code>localStorage</code> 로 탭 간 공유. 활동 중 2분마다 <code>/auth/me</code> 로 세션 연장, 만료 60초 전 경고, 만료 시 <code>idle-logout</code> 호출</td></tr>
-  <tr><td><code>lib/useServerForm.ts</code></td><td>서버 데이터를 편집 폼에 복사하는 표준 방법. 편집 중 실시간 갱신이 오면 입력을 지우지 않고 <code>changedElsewhere</code> 표시(<code>ChangedElsewhereNotice</code>). 평범한 <code>useEffect</code> 복사는 쓰지 않는다.</td></tr>
-  <tr><td><code>lib/useUnsavedChanges.ts</code>, <code>components/UnsavedChangesGuard.tsx</code></td><td>미저장 입력이 있을 때 이동(메뉴·뒤로·로그아웃) 시 "저장 / 저장 안 함 / 취소" 확인. <code>useBlocker</code> 를 쓰기 위해 <code>main.tsx</code> 가 <code>createBrowserRouter</code> 를 사용. 강제 이동(세션 상실, 복원) 전에는 <code>discardAll()</code></td></tr>
-  <tr><td><code>components/MaintenanceOverlay.tsx</code></td><td>복원 중 전체 화면 안내, 3초 간격으로 <code>/api/backups/status</code> 확인</td></tr>
-  <tr><td><code>layouts/AppLayout.tsx</code></td><td>사이드바(업무·관리·계정 그룹, 접힘 상태 localStorage), 헤더, 알림 벨, 미읽음 표시. 메뉴 항목은 <code>hasAnyRole</code> 로 필터</td></tr>
-  <tr><td><code>lib/leaveFormat.ts</code>, <code>lib/dateSpans.ts</code></td><td>일수·반차 표기 등 공용 한국어 포맷(자동 처리 종류 <code>autoApprovalKind</code> 와 그 글자 <code>autoApprovalLabel</code>), 다중 날짜 선택 → <code>DateSpan</code> 변환</td></tr>
-  <tr><td><code>features/auth/passwordSchema.ts</code></td><td>비밀번호 정책 미러(zod)</td></tr>
-  <tr><td><code>features/leave/LeaveRequestForm.tsx</code></td><td>휴가 신청 폼. 마지막으로 고른 휴가 종류를 <code>localStorage</code> 에 직원 번호를 붙인 키로 기억한다(<code>lastTypeKey(employeeId)</code>). 공용 PC 에서 앞사람이 고른 종류(예: 병가)가 다음 사람에게 미리 골라져 보이던 문제 때문이며, 직원 구분 없이 남은 옛 값은 지운다(main 5d83d35)</td></tr>
+  <tr><th>동작</th><th>내용</th></tr>
+  <tr><td>서버 호출</td><td>모든 서버 호출은 한 곳을 거친다. 변경 요청에는 CSRF 토큰과 탭 번호를 자동으로 붙이고, 응답에서는 <code>data</code> 만 꺼낸다. 오류 응답은 이렇게 처리한다: 복원 중(503)이면 점검 안내 화면을 띄우고, 권한 없음(403)이면 내 정보를 다시 불러와 바뀐 역할을 반영하고, 로그인이 풀렸으면(401) 저장 안 한 입력을 버리고 로그인 화면으로 보낸다.</td></tr>
+  <tr><td>데이터 모양 맞추기</td><td>서버와 주고받는 데이터의 모양을 프런트엔드에도 똑같이 적어 둔다. 한쪽을 바꾸면 다른 쪽도 함께 바꾼다.</td></tr>
+  <tr><td>로그인한 사용자</td><td>로그인한 사람과 역할을 기억한다. 다른 사람으로 로그인하면 앞사람이 불러 둔 데이터를 지운다. 역할 비교는 위 역할이 아래 역할을 포함하는 규칙(7장)을 따른다.</td></tr>
+  <tr><td>불러온 데이터 보관</td><td>불러온 데이터는 30초 동안 새것으로 보고 다시 부르지 않는다. 실패하면 한 번만 다시 시도하고, 브라우저 창으로 돌아와도 새로 부르지 않는다. 저장·삭제 뒤에는 관련 데이터를 낡은 것으로 표시해 다시 불러오게 한다.</td></tr>
+  <tr><td>실시간 갱신</td><td>다른 탭이나 다른 사람이 데이터를 바꾸면 신호를 받아 모든 데이터를 다시 불러온다(10-3 절). 비밀번호를 바꿔야 하는 사용자는 연결하지 않는다.</td></tr>
+  <tr><td>자동 로그아웃</td><td>마우스·키보드·휠·터치·스크롤처럼 사람이 한 입력만 활동으로 센다. 탭 여러 개가 마지막 활동 시각을 localStorage 로 함께 쓴다. 활동 중에는 2분마다 세션을 늘리고, 끝나기 60초 전에 경고하고, 시간이 다 되면 그 브라우저만 로그아웃한다.</td></tr>
+  <tr><td>편집 폼과 실시간 갱신</td><td>서버 데이터를 고치는 화면은, 입력하는 동안 다른 곳에서 데이터가 바뀌어도 입력을 지우지 않고 "다른 곳에서 바뀌었다"는 안내만 띄운다.</td></tr>
+  <tr><td>저장하지 않고 나가기</td><td>저장하지 않은 입력이 있는데 메뉴·뒤로 가기·로그아웃으로 나가려 하면 "저장 / 저장 안 함 / 취소"를 묻는다. 세션이 끊기거나 복원이 시작돼 강제로 이동할 때는 묻지 않고 입력을 버린다.</td></tr>
+  <tr><td>복원 중 화면</td><td>복원하는 동안 화면 전체를 안내로 덮고, 3초마다 복원이 끝났는지 확인한다.</td></tr>
+  <tr><td>화면 틀</td><td>왼쪽 메뉴(업무·관리·계정 묶음, 접힘 상태는 localStorage 에 기억), 위쪽 머리글, 알림 벨, 안 읽은 알림 표시. 메뉴는 역할에 맞는 것만 보인다.</td></tr>
+  <tr><td>한국어 표기</td><td>일수·반차·자동 처리 같은 표기를 한곳에서 만든다. 달력에서 여러 날짜를 고르면 서버가 받는 날짜 구간 목록으로 바꾼다.</td></tr>
+  <tr><td>비밀번호 규칙</td><td>새 비밀번호 규칙을 서버와 똑같이 화면에서도 검사한다. 한쪽을 바꾸면 다른 쪽도 바꾼다.</td></tr>
+  <tr><td>휴가 신청 폼의 마지막 종류</td><td>마지막에 고른 휴가 종류를 직원마다 따로 localStorage 에 기억한다. 공용 PC 에서 앞사람이 고른 종류(예: 병가)가 다음 사람에게 미리 골라져 보이던 문제 때문이다.</td></tr>
 </table>
+<h4>코드 흐름</h4>
+<pre><code>서버 호출
+  api/client.ts
+    요청: XSRF-TOKEN 쿠키 → X-XSRF-TOKEN 헤더, X-Client-Id 기본 헤더
+    응답: 503 MAINTENANCE → store/maintenance.ts → MaintenanceOverlay
+          403 FORBIDDEN   → /auth/me 다시 조회
+          401             → discardAll() 뒤 /login?from=…
+    unwrap()   응답에서 data 만 꺼냄
+  api/*.ts   도메인별 호출 함수
+데이터 모양 맞추기
+  types/index.ts   백엔드 DTO 를 그대로 옮긴 타입
+로그인한 사용자
+  store/auth.ts    hasAnyRole, isManager. 사용자 ID 가 바뀌면 쿼리 캐시 비움
+  types/index.ts   roleIncludes(역할 계층)
+불러온 데이터 보관
+  lib/queryClient.ts   retry 1, refetchOnWindowFocus false, staleTime 30초
+    저장 뒤 무효화하는 키 예: ["dashboard"], ["notifications"], ["leavePreview"]
+실시간 갱신
+  lib/useRealtime.ts   layouts/AppLayout.tsx 에서 연결
+자동 로그아웃
+  lib/useIdleLogout.ts, components/IdleLogoutWarning.tsx
+    활동: pointerdown, keydown, wheel, touchstart, scroll
+    세션 연장 GET /auth/me(2분), 만료 시 POST /auth/idle-logout
+편집 폼과 실시간 갱신
+  lib/useServerForm.ts   changedElsewhere → components/ChangedElsewhereNotice
+    쿼리 데이터를 useEffect 로 폼 상태에 복사하지 않는다
+저장하지 않고 나가기
+  lib/useUnsavedChanges.ts, components/UnsavedChangesGuard.tsx
+    useBlocker 를 쓰려고 main.tsx 가 createBrowserRouter 사용
+    강제 이동 전 discardAll()
+복원 중 화면
+  components/MaintenanceOverlay.tsx   GET /api/backups/status, 3초 간격
+화면 틀
+  layouts/AppLayout.tsx   메뉴는 hasAnyRole 로 거름
+한국어 표기
+  lib/leaveFormat.ts   autoApprovalKind, autoApprovalLabel
+  lib/dateSpans.ts     여러 날짜 → DateSpan[]
+비밀번호 규칙
+  features/auth/passwordSchema.ts(zod) ↔ 백엔드 auth/password/PasswordPolicy
+휴가 신청 폼의 마지막 종류
+  features/leave/LeaveRequestForm.tsx   localStorage 키 lastTypeKey(employeeId)
+    직원 구분 없이 남은 옛 값은 지운다(main 5d83d35)</code></pre>
 
 </section>
 <section class="card">
@@ -2451,8 +2509,15 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li>Vite 개발 서버는 셸 도구로 파일을 바꾸면(예 <code>sed -i</code>, 이동, 빠른 연속 수정) 오래된 코드를 그대로 제공할 수 있다. 수정 후 파일을 다시 저장하고 <code>curl http://localhost:5173/src/...</code> 로 실제 제공 내용을 확인한다.</li>
   <li>두 번째 백엔드를 사용자의 8080 옆에 띄울 때는 <code>SERVER_PORT=18080</code> 과 추가 Vite 출처를 <code>CORS_ORIGINS</code> 에 넣는다. 검증용 <code>vite.config.ts</code> 복사본은 <code>host: false</code> 로 둔다.</li>
   <li>PWA 매니페스트 이름은 "연차관리 시스템", 탭 아이콘은 회사 로고 <code>favicon.ico</code>.</li>
-  <li>화면 동작은 보이는 한글 글자가 아니라 값으로 판단한다. 예: 휴가 상세 창의 자동 승인·자동 취소 구분은 "자동 승인" 글자 비교 대신 <code>lib/leaveFormat.ts</code> 의 <code>autoApprovalKind</code>(APPROVED·CANCELLED), 휴대폰 달력의 주말 색은 요일 글자("일"·"토") 대신 <code>useDateSelection.ts</code> 의 <code>weekdayIndex</code>(0·6). 글자는 표시용 함수(<code>autoApprovalLabel</code>, <code>weekdayLabel</code>)로만 만든다. 문구를 바꿔도 동작이 깨지지 않게 하기 위해서다.</li>
+  <li>화면 동작은 화면에 보이는 한글 글자가 아니라 값으로 판단한다. 예를 들어 자동 승인과 자동 취소를 구분할 때 "자동 승인"이라는 글자를 비교하지 않고 처리 상태 값을 쓴다. 휴대폰 달력의 주말 색도 "일"·"토" 글자가 아니라 요일 번호로 정한다. 글자는 표시용 함수로만 만든다. 문구를 바꿔도 동작이 깨지지 않게 하기 위해서다.</li>
 </ul>
+<h4>코드 흐름</h4>
+<pre><code>자동 승인·자동 취소 구분
+  lib/leaveFormat.ts   autoApprovalKind → APPROVED | CANCELLED
+                       표시 글자: autoApprovalLabel
+휴대폰 달력의 주말 색
+  features/calendar/useDateSelection.ts   weekdayIndex → 0(일), 6(토)
+                                          표시 글자: weekdayLabel</code></pre>
 
 </section>
 <!-- ===================================================== -->
