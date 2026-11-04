@@ -1299,7 +1299,7 @@ logging:
   <tr><td><code>password_reset_tokens</code></td><td>비밀번호 재설정 링크</td><td>토큰 원문이 아니라 SHA-256 해시만 저장</td></tr>
   <tr><td><code>spring_session</code></td><td>로그인 세션</td><td>백업에 데이터는 넣지 않는다</td></tr>
   <tr><td><code>spring_session_attributes</code></td><td>세션에 담긴 값</td><td>암호문(6-10 절). 백업에 데이터는 넣지 않는다</td></tr>
-  <tr><td rowspan="8" class="area">휴가</td><td><code>leave_policy</code></td><td>연차 정책(필드는 8-2 절)</td><td>행이 하나뿐. 쓰지 않는 옛 칸 3개(<code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code>)가 DB 에만 남아 있다</td></tr>
+  <tr><td rowspan="8" class="area">휴가</td><td><code>leave_policy</code></td><td>연차 정책(필드는 8-2 절)</td><td>사용 중(<code>active = true</code>)인 행이 하나뿐. 쓰지 않는 옛 칸 3개(<code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code>)가 DB 에만 남아 있다</td></tr>
   <tr><td><code>leave_types</code></td><td>휴가 종류</td><td><code>annual_deduction_mode</code>(DEDUCT/EXHAUST_FIRST/NONE)가 규칙을 정한다. <code>paid</code> 는 저장만 하고 계산에 안 쓴다</td></tr>
   <tr><td><code>special_leave_rules</code></td><td>경조사 등 특별 휴가 규칙</td><td></td></tr>
   <tr><td><code>service_award_rules</code></td><td>근속 포상(몇 년에 며칠)</td><td></td></tr>
@@ -1329,7 +1329,7 @@ logging:
   <tr><td>V2</td><td class="date">26-10-06</td><td>휴가 종류의 연차 차감 방식을 칸 하나로: <code>leave_types.annual_deduction_mode</code>(DEDUCT·EXHAUST_FIRST·NONE) 추가, 옛 두 칸 <code>deduct_from_annual</code>·<code>requires_annual_exhausted</code> 에서 값을 옮김(옛 칸은 남김).</td></tr>
   <tr><td>V3</td><td class="date">26-10-06</td><td><code>leave_types.allowed_during_blackout</code>(금지 기간에도 신청 가능) 추가, 경조사·공가를 켬. V29 에서 지움.</td></tr>
   <tr><td>V4</td><td class="date">26-10-06</td><td><code>leave_requests.half_day_part</code>(AM·PM) 추가: 종일 단위 종류를 반차로 낸 경우(생일 반차 등).</td></tr>
-  <tr><td>V5</td><td class="date">26-10-06</td><td>반반차(QUARTER) 단위 없앰: 반반차 신청을 시간차 종류로 옮기고 반반차 종류를 지움(데이터만 바뀜).</td></tr>
+  <tr><td>V5</td><td class="date">26-10-06</td><td>반반차(QUARTER) 단위 없앰: 반반차 신청을 시간차 종류로 옮기고 반반차 종류를 지움. 옮길 시간차 종류가 없어 신청이 남은 반반차 종류는 시간차로 바꾸고 1회 차감 일수를 반으로 줄임(데이터만 바뀜).</td></tr>
   <tr><td>V6</td><td class="date">26-10-07</td><td><code>one_time_tasks</code> 테이블 삭제(한 번만 돌던 보정 작업 기록).</td></tr>
   <tr><td>V7</td><td class="date">26-10-07</td><td><code>special_leave_rules.annual_limit</code>(경조사 규정별 연간 사용 횟수) 추가, 생일 반차를 연 1회로.</td></tr>
   <tr><td>V8</td><td class="date">26-10-07</td><td><code>leave_policy.blackout_conflict_mode</code>(금지 기간과 겹친 휴가 처리: KEEP_APPROVED·CANCEL_ALL) 추가.</td></tr>
@@ -1358,7 +1358,7 @@ logging:
   <tr><td>V31</td><td class="date">26-10-27</td><td><code>leave_balances.award_used</code>(사용 일수 중 포상에서 나간 몫) 추가.</td></tr>
   <tr><td>V32</td><td class="date">26-10-27</td><td><code>positions</code>(직급 목록) 테이블 생성, <code>employees.position</code>(글자)을 <code>position_id</code>(외래키)로 옮긴 뒤 삭제.</td></tr>
   <tr><td>V33</td><td class="date">26-10-30</td><td>개인정보 암호화 1단계: 개인정보 16칸을 TEXT 로 넓히고 <code>employees.email_hash</code> 추가, 이메일 고유 제약 삭제, 쓰지 않던 <code>leave_requests.hr_direct_reason</code> 삭제.</td></tr>
-  <tr><td>V34</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>PersonalDataEncryptionMigration</code>): 16칸 값을 암호화하고 <code>email_hash</code> 를 채운 뒤 NOT NULL·UNIQUE, 로그인 세션 전부 삭제.</td></tr>
+  <tr><td>V34</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>PersonalDataEncryptionMigration</code>): 평문 이메일로 <code>email_hash</code> 를 먼저 채우고(중복이 있으면 멈춤), 16칸 값을 암호화한 뒤 <code>email_hash</code> 에 NOT NULL·UNIQUE 를 걸고, 로그인 세션을 전부 삭제.</td></tr>
   <tr><td>V35</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>EmployeeDateEncryptionMigration</code>): <code>employees.hire_date</code>·<code>resigned_date</code> 를 DATE 에서 TEXT 로 바꾸고 암호화.</td></tr>
   <tr><td>V36</td><td class="date">26-10-30</td><td><code>employee_department_roles</code> 를 <code>role_assignments</code> 로 이름 변경(시퀀스·인덱스·제약 이름 포함, 칸은 그대로).</td></tr>
 </table>
@@ -1404,13 +1404,13 @@ logging:
 <h4>코드 흐름</h4>
 <pre><code>POST /api/auth/login
 └ AuthController.login
-  └ AuthService.login                          ※ @Transactional 아님(아래 설명)
-     ① LoginAttemptService.tryAcquire(IP)      막힌 IP → 429 TOO_MANY_LOGIN_ATTEMPTS
+  └ AuthService.login                          ※ @Transactional 아님(위 설명)
+     ① LoginAttemptService.tryAcquire(IP, 아이디)   막힌 IP → 429 TOO_MANY_LOGIN_ATTEMPTS
      ② AuthenticationManager.authenticate
         └ CustomUserDetailsService
            └ EmployeeRepositoryImpl.findByEmail   email_hash(소문자 이메일의 HMAC)로 찾기
         └ BCrypt 로 password_hash 대조            (6-2 절 "로그인 대조 과정")
-        실패 → equalizeTiming → 401 INVALID_CREDENTIALS "(n / 5)"
+        실패 → equalizeTiming → 401 INVALID_CREDENTIALS "(n / 5)", 5번째는 막힘 안내 "…(15분)"
      ③ TransactionTemplate(읽기 전용) → MeResponse
      ④ loginSucceeded → 감사 LOGIN → establishSession
         └ 옛 세션 invalidate → 세션 ID 교체 → CSRF 토큰 교체
@@ -1439,7 +1439,7 @@ POST /api/auth/idle-logout
 <ul>
   <li>비밀번호가 정해질 때마다(임시 비밀번호 발급, 본인 변경, 재설정, 처음 설치한 관리자) 새 솔트로 해시를 계산하고, "솔트 + 해시"를 한 칸에 저장한다.</li>
   <li>해시 계산은 일부러 <strong>느리게</strong>(한 번에 0.1초쯤) 설정되어 있다. DB 가 유출되어도 비밀번호를 하나씩 대입해 보는 데 오랜 시간이 걸리게 하기 위해서다.</li>
-  <li>비밀번호는 앞 72바이트까지만 반영되므로, 비밀번호 규칙의 최대 길이를 72 로 둔다.</li>
+  <li>BCrypt 는 72바이트까지만 받으므로, 비밀번호 규칙의 최대 길이를 72자로 둔다. 비밀번호에 쓸 수 있는 글자는 모두 1바이트라 72자가 72바이트다.</li>
   <li>원래 비밀번호는 비교하는 순간에만 메모리에 있고, DB·로그·세션 어디에도 남지 않는다.</li>
 </ul>
 
@@ -1448,7 +1448,7 @@ POST /api/auth/idle-logout
   <li><strong>이메일 지문으로 직원 찾기</strong>: 이메일은 DB 에 암호문으로 있다. 암호문은 같은 이메일이라도 저장할 때마다 모양이 달라서 그대로는 찾을 수 없다. 그래서 이메일을 저장할 때 "지문"을 하나 더 만들어 둔다. 같은 이메일이면 늘 같은 지문이 나오고, 비밀 키가 있어야만 만들 수 있으며, 지문에서 이메일을 되돌릴 수는 없다. 로그인 때 입력한 아이디로 지문을 만들어(앞뒤 공백 제거, 소문자로) 같은 지문을 가진 직원을 찾는다.</li>
   <li><strong>재직 확인</strong>: 휴직·퇴직 계정이면 여기서 실패한다. 이때도 걸리는 시간을 맞춘다(6-1 절).</li>
   <li><strong>비밀번호 대조</strong>: 저장된 값에서 솔트를 읽어, 입력한 비밀번호를 같은 솔트로 해시한 뒤 저장된 값과 같은지 확인한다.</li>
-  <li><strong>결과</strong>: 어느 단계에서 실패하든(없는 아이디, 퇴사자, 틀린 비밀번호) 똑같이 "이메일 또는 비밀번호가 올바르지 않습니다. (n / 5)"로 답한다. 그래서 응답만 보고 "이 아이디가 있는지" 알 수 없다. 모두 통과하면 세션을 만든다(6-1 절).</li>
+  <li><strong>결과</strong>: 어느 단계에서 실패하든(없는 아이디, 퇴사자, 틀린 비밀번호) 똑같이 "이메일 또는 비밀번호가 올바르지 않습니다. (n / 5)"로 답한다. 5번째 실패에서는 이 문구 대신 막힘 안내 "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (15분)"가 나간다. 그래서 응답만 보고 "이 아이디가 있는지" 알 수 없다. 모두 통과하면 세션을 만든다(6-1 절).</li>
 </ol>
 <p class="small">정리: 이메일은 "지문이 같은가", 비밀번호는 "같은 솔트로 다시 해시하면 같은가"로 대조한다. 지문을 만드는 키는 개인정보 암호화 키(<code>data_key</code>)에서 나온다. 이 키가 바뀌면 모든 직원의 지문을 다시 만들어야 로그인이 된다(6-10 절).</p>
 
@@ -1472,7 +1472,7 @@ POST /api/auth/idle-logout
 ② UserPrincipal.isEnabled()                     status = ACTIVE 일 때만 참
    └ 아님: AccountStatusException → AuthService.equalizeTiming(timingHash 와 matches 한 번)
 ③ PasswordEncoder.matches(입력 비밀번호, password_hash)
-④ 실패: 401 INVALID_CREDENTIALS "(n / 5)", 감사 "로그인 실패"(없는 ID 는 앞 두 글자만 남김)
+④ 실패: 401 INVALID_CREDENTIALS "(n / 5)"(5번째는 막힘 안내 "…(15분)"), 감사 "로그인 실패"(없는 ID 는 앞 두 글자만 남김)
    성공: UserPrincipal.eraseCredentials(세션에서 password_hash 지움) → 세션 만들기(6-1 절)</code></pre>
 
 </section>
@@ -1539,12 +1539,13 @@ POST /api/auth/idle-logout
                    count ≥ MAX_ATTEMPTS(5) → lockedUntil = 지금 + LOCK_DURATION(15분)
 ② 비밀번호 확인(6-1·6-2 절)
    실패 → failureMessage: "이메일 또는 비밀번호가 올바르지 않습니다. (n / 5)"
+          5번째 실패면 blockedMessage: "너무 많은 로그인 요청이 … (15분)"
           감사 "로그인 실패"(없는 아이디는 AuthService.loginIdForLog 가 앞 두 글자만 남김)
    성공 → LoginAttemptService.loginSucceeded(IP, 아이디)   그 아이디 몫만 count 에서 뺀다
 
 IP: HttpServletRequest.getRemoteAddr()
     = Caddy 가 넘긴 X-Forwarded-For(server.forward-headers-strategy: native, 4-1 절 ④)
-기록: 메모리(ConcurrentHashMap). 1만 개가 넘으면 잊어도 되는 기록을 한 번 정리한다</code></pre>
+기록: 메모리(ConcurrentHashMap). 1만 개 이상이면 시도가 들어올 때 잊어도 되는 기록을 정리한다</code></pre>
 
 </section>
 <section class="card">
@@ -1563,7 +1564,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <h4>CSP(이 페이지가 불러와도 되는 것 정하기)</h4>
 <p>응답 헤더로 브라우저에게 "이 페이지는 우리 서버의 파일만 실행·표시한다"고 알린다. 누군가 화면에 스크립트를 끼워 넣어도 브라우저가 실행하지 않는다.</p>
 <ul>
-  <li>스크립트, 이미지, 글꼴, API 호출은 우리 서버에서 온 것만 허용한다.</li>
+  <li>스크립트, 이미지, 글꼴, API 호출은 우리 서버에서 온 것만 허용한다. 이미지와 글꼴은 페이지 안에 직접 넣은 값(<code>data:</code> 주소)도 허용한다.</li>
   <li>다른 사이트가 우리 화면을 틀(iframe) 안에 넣지 못하게 하고, 화면의 입력 양식이 다른 사이트로 전송되지 못하게 한다. 이 두 가지는 기본값이 대신 정해 주지 않아 따로 적었다(ZAP Z4).</li>
   <li>스타일만 예외로 화면 안에 직접 쓴 것(인라인 style)을 허용한다. 화면 UI 라이브러리가 그렇게 쓰기 때문이다. 스크립트는 여전히 막혀 있다(6-12 절).</li>
 </ul>
@@ -1617,7 +1618,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <section class="card">
 <h3 id="s6-7"><span class="badge">6-7</span> <span class="ttl">서블릿 필터</span></h3>
 <p>서블릿 필터는 요청이 기능 코드(컨트롤러)에 닿기 전에 반드시 거치는 공통 검사다. 필터마다 한 가지만 검사하고, 걸리면 그 자리에서 오류로 답한다. 이때 뒤의 필터와 컨트롤러는 실행되지 않는다. 모든 API 에 똑같이 걸어야 하는 규칙을 여기에 둔다.</p>
-<pre><code>요청 → 주소 검사 · 라이선스 검사 · 복원 중 검사 → 크기 검사 → 로그인 확인 → 계정 상태 확인 → 컨트롤러</code></pre>
+<pre><code>요청 → 주소 검사 · 라이선스 검사 · 복원 중 검사 → 크기 검사 → CSRF 확인 → 계정 상태 확인 → 로그인 확인 → 컨트롤러</code></pre>
 
 <table>
   <tr><th>검사</th><th>무엇을 보나</th><th>걸리면</th></tr>
@@ -1625,8 +1626,9 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>라이선스 검사</td><td>라이선스가 유효한가(6-8 절)</td><td>403. 라이선스 상태 확인 말고는 모든 API 를 막는다</td></tr>
   <tr><td>복원 중 검사</td><td>지금 백업 복원이 진행 중인가(10장)</td><td>503 "점검 중". 화면 파일은 그대로 보내서 화면이 점검 안내를 띄운다</td></tr>
   <tr><td>크기 검사</td><td>보낸 내용이 1MB 를 넘는가. 직원 엑셀 올리기만 파일 5MB·요청 8MB 까지 받는다</td><td>413 거절</td></tr>
-  <tr><td>로그인 확인</td><td>로그인한 사람인가, CSRF 토큰이 맞는가(6-6 절)</td><td>401·403</td></tr>
-  <tr><td>계정 상태 확인</td><td>아직 재직 중인가, 비밀번호를 바꿔야 하는 계정인가(6-1 절)</td><td>401·403</td></tr>
+  <tr><td>CSRF 확인</td><td>저장·수정·삭제 요청에 CSRF 토큰이 맞게 실렸는가(6-6 절)</td><td>403</td></tr>
+  <tr><td>계정 상태 확인</td><td>로그인한 사람이 아직 재직 중인가, 비밀번호를 바꿔야 하는 계정인가(6-1 절)</td><td>401·403</td></tr>
+  <tr><td>로그인 확인</td><td>로그인한 사람인가(공개 주소 제외)</td><td>401</td></tr>
 </table>
 <ul>
   <li>주소·라이선스·복원 중 검사는 셋 다 "가장 먼저"로 설정되어 있어 셋끼리 순서는 정해져 있지 않다. 셋 다 통과해야 하므로 결과는 같다.</li>
@@ -1638,7 +1640,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <p>필터들은 주소가 <code>/api/</code> 로 시작하는지를 보고 검사할지 정한다. 그런데 <code>/%61pi/…</code> 처럼 글자를 코드로 바꿔 쓰면 필터는 <code>/api</code> 가 아니라고 보고 통과시키고, 그 뒤 Spring 은 같은 주소를 <code>/api</code> 로 풀어 기능을 실행한다. 이 방법으로 계정 상태 확인을 건너뛸 수 있었다(보안 점검 H1). 그래서 두 가지를 한다.</p>
 <ul>
   <li>주소 검사가 이런 주소를 처음부터 거절한다.</li>
-  <li>모든 필터는 요청 주소를 직접 읽지 않고, 코드를 풀고 <code>;</code> 뒤를 지운 정리된 주소로 판단한다. 새 필터를 만들 때도 같은 방법을 쓴다.</li>
+  <li>주소 검사를 뺀 나머지 필터는 요청 주소를 직접 읽지 않고, 코드를 풀고 <code>;</code> 뒤를 지운 정리된 주소로 판단한다. 새 필터를 만들 때도 같은 방법을 쓴다. 주소 검사는 코드를 풀기 전의 주소를 봐야 하므로 원래 주소를 그대로 본다.</li>
 </ul>
 
 <h4>코드 흐름</h4>
@@ -1648,21 +1650,21 @@ IP: HttpServletRequest.getRemoteAddr()
 ├ LicenseEnforcementFilter    license/       @Order(HIGHEST_PRECEDENCE)
 │   라이선스 무효 + /api/ + /api/license* 아님 → 403 LICENSE_INVALID
 ├ MaintenanceFilter           backup/        @Order(HIGHEST_PRECEDENCE)
-│   GET /api/backups/status → 여기서 바로 {"maintenance": true|false}
+│   GET /api/backups/status → 여기서 바로 {"success":true,"data":{"maintenance":true|false}}
 │   복원 중 + /api/ → 503 MAINTENANCE  (/api 밖 화면 파일은 통과)
 │   ※ 위 세 필터는 순서 값이 같아 셋끼리 순서는 정해져 있지 않다
 ├ RequestBodyLimitFilter      common/web/    @Order(HIGHEST_PRECEDENCE + 1)
-│   multipart 아닌 본문 &gt; MAX_BODY_BYTES(1MiB), chunked 포함 → 413 REQUEST_TOO_LARGE
-│   POST /api/employees/import(multipart) → spring.servlet.multipart 5MB/8MB 를 따른다
-│   그 밖의 multipart 가 길이를 안 알리면(chunked) → 413
+│   POST /api/employees/import(multipart) 만 예외 → spring.servlet.multipart 5MB/8MB 를 따른다
+│   그 밖의 본문 &gt; MAX_BODY_BYTES(1MiB) → 413 REQUEST_TOO_LARGE(chunked 는 읽으면서 센다)
+│   업로드 경로가 아닌 multipart 가 길이를 안 알리면(chunked) → 413
 ├ Spring Security 필터 체인(SecurityConfig.filterChain, 6-6 절)
-│   CSRF 검사 → 세션에서 로그인 복원
+│   세션에서 로그인 복원 → CORS·CSRF 검사
 │   └ AccountStateFilter      security/      AnonymousAuthenticationFilter 앞(6-1 절)
-│   └ 인가: /api/** authenticated
+│   └ 인가: /api/** authenticated → 로그인 안 했으면 401
 └ DispatcherServlet → 컨트롤러
 
-모든 필터의 경로 판단: common/web/RequestPaths.of(request)   디코딩 + ";" 뒤 제거
-                       (getRequestURI() 를 직접 쓰지 않는다, 보안 점검 H1)</code></pre>
+경로 판단: common/web/RequestPaths.of(request)   디코딩 + ";" 뒤 제거(보안 점검 H1)
+           EncodedPathRejectFilter 만 디코딩 전 getRequestURI() 를 본다</code></pre>
 
 </section>
 <section class="card">
@@ -1694,7 +1696,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>로그인 세션 내용</td><td>같은 AES-256-GCM(바이트, Base64 없이 <code>v1:</code> 3바이트 접두)</td><td><code>SessionEncryptionConfig</code>, <code>spring_session_attributes.attribute_bytes</code></td></tr>
   <tr><td>엑셀 파일 비밀번호</td><td>POI Agile 암호화(AES-256, SHA-512; 엑셀 2010 이후 "암호 설정"과 같음). 비밀번호는 SecureRandom 12자(0·O·1·l·I 제외 57글자), 메일로만 전달</td><td><code>excel/ExcelEncryption</code>, <code>excel/ProtectedExportService</code>(6-11 절)</td></tr>
   <tr><td>미사용</td><td>JWT 는 쓰지 않는다. DB 자체 암호화(TDE, pgcrypto)도 쓰지 않는다</td><td>-</td></tr>
-  <tr class="unused"><td>운영 시크릿 보관(스크립트만 있고 쓰지 않음, 3-4 절)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다.</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
+  <tr class="unused"><td>운영 시크릿 보관(선택 기능. 기본 운영에서는 쓰지 않기로 함, 3-4 절)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다. 쓰지 않기로 했지만 연결은 남아 있다: <code>secrets.enc/</code> 폴더가 있으면 <code>install.sh</code> 가 <code>secrets-decrypt.sh</code> 를 자동으로 실행하고, 두 스크립트는 배포 패키지에 들어간다.</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
 </table>
 
 </section>
