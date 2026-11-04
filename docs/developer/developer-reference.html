@@ -217,7 +217,7 @@
   .small { font-size: 0.88rem; color: var(--muted); }
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   pre .cm { color: var(--muted); }
-  tr.grp td { background: var(--head-bg); font-weight: 600; }
+  td.area { background: var(--head-bg); font-weight: 600; vertical-align: middle; text-align: center; white-space: nowrap; }
 
   /* ---------- 검색 강조 ---------- */
   .search-hit { outline: 2px solid var(--hit); outline-offset: 3px; border-radius: 6px; scroll-margin: 96px 0; }
@@ -1297,9 +1297,8 @@ logging:
 </script>
 <p>테이블 26개를 영역별로 묶었다. 칸 목록은 5-3 절, 언제 생기고 바뀌었는지는 5-4 절에 있다.</p>
 <table>
-  <tr><th>테이블</th><th>무엇을 저장하나</th><th>꼭 알 것</th></tr>
-  <tr class="grp"><td colspan="3">사람·권한</td></tr>
-  <tr><td><code>departments</code></td><td>부서 트리(상위 부서 <code>parent_id</code>)</td><td>최상위 부서(회사)는 하나. 부서별 자동 승인 스위치가 있다</td></tr>
+  <tr><th>영역</th><th>테이블</th><th>무엇을 저장하나</th><th>꼭 알 것</th></tr>
+  <tr><td rowspan="8" class="area">사람·권한</td><td><code>departments</code></td><td>부서 트리(상위 부서 <code>parent_id</code>)</td><td>최상위 부서(회사)는 하나. 부서별 자동 승인 스위치가 있다</td></tr>
   <tr><td><code>employees</code></td><td>직원</td><td>이메일·이름·전화번호·입사일·퇴사일은 암호문. 이메일로 찾기·중복 검사는 지문 칸 <code>email_hash</code> 로 한다. 로그인 ID 는 <code>email</code> 칸(<code>admin</code> 포함)</td></tr>
   <tr><td><code>role_assignments</code></td><td>누가 어느 부서에서 어떤 역할인지</td><td>행이 없으면 일반 사원(EMPLOYEE). 부서당 팀장 1명을 DB 제약으로 막는다. V36 전 이름은 <code>employee_department_roles</code></td></tr>
   <tr><td><code>positions</code></td><td>직급 목록</td><td>순서는 표시용</td></tr>
@@ -1307,8 +1306,7 @@ logging:
   <tr><td><code>password_reset_tokens</code></td><td>비밀번호 재설정 링크</td><td>토큰 원문이 아니라 SHA-256 해시만 저장</td></tr>
   <tr><td><code>spring_session</code></td><td>로그인 세션</td><td>백업에 데이터는 넣지 않는다</td></tr>
   <tr><td><code>spring_session_attributes</code></td><td>세션에 담긴 값</td><td>암호문(6-10 절). 백업에 데이터는 넣지 않는다</td></tr>
-  <tr class="grp"><td colspan="3">휴가</td></tr>
-  <tr><td><code>leave_policy</code></td><td>연차 정책(필드는 8-2 절)</td><td>행이 하나뿐. 쓰지 않는 옛 칸 3개가 남아 있다</td></tr>
+  <tr><td rowspan="8" class="area">휴가</td><td><code>leave_policy</code></td><td>연차 정책(필드는 8-2 절)</td><td>행이 하나뿐. 쓰지 않는 옛 칸 3개가 남아 있다</td></tr>
   <tr><td><code>leave_types</code></td><td>휴가 종류</td><td><code>annual_deduction_mode</code>(DEDUCT/EXHAUST_FIRST/NONE)가 규칙을 정한다. <code>paid</code> 는 저장만 하고 계산에 안 쓴다</td></tr>
   <tr><td><code>special_leave_rules</code></td><td>경조사 등 특별 휴가 규칙</td><td></td></tr>
   <tr><td><code>service_award_rules</code></td><td>근속 포상(몇 년에 며칠)</td><td></td></tr>
@@ -1316,16 +1314,13 @@ logging:
   <tr><td><code>leave_balances</code></td><td>직원·기간별 잔여 연차</td><td>직원 + 연도마다 한 행. <code>version</code> 으로 동시 수정을 막는다</td></tr>
   <tr><td><code>leave_requests</code></td><td>휴가 신청</td><td>사유 칸은 암호문. 어느 기간에서 며칠 뺐는지(차감 내역)를 같이 저장해 취소 때 되돌린다</td></tr>
   <tr><td><code>holidays</code></td><td>공휴일</td><td>암호문 칸이 없어 SQL 로 직접 넣어도 된다(3-9 절)</td></tr>
-  <tr class="grp"><td colspan="3">포상</td></tr>
-  <tr><td><code>award_items</code></td><td>일반 포상 항목</td><td>일수 0.5~30</td></tr>
+  <tr><td rowspan="2" class="area">포상</td><td><code>award_items</code></td><td>일반 포상 항목</td><td>일수 0.5~30</td></tr>
   <tr><td><code>leave_awards</code></td><td>포상 신청·부여 기록</td><td>항목 이름·일수를 복사해 두어 항목이 바뀌어도 기록은 그대로. 사유는 암호문</td></tr>
-  <tr class="grp"><td colspan="3">일정·알림</td></tr>
-  <tr><td><code>calendar_events</code></td><td>일정</td><td>제목·내용은 암호문. 휴가에서 생긴 일정은 <code>leave_request_id</code> 로 연결</td></tr>
+  <tr><td rowspan="4" class="area">일정·알림</td><td><code>calendar_events</code></td><td>일정</td><td>제목·내용은 암호문. 휴가에서 생긴 일정은 <code>leave_request_id</code> 로 연결</td></tr>
   <tr><td><code>calendar_event_attendees</code></td><td>일정 참석 대상</td><td>부서 또는 직원 중 하나</td></tr>
   <tr><td><code>notifications</code></td><td>앱 안 알림(종 모양)</td><td>제목·내용은 암호문</td></tr>
   <tr><td><code>promotion_notices</code></td><td>연차 사용 촉진 발송 기록</td><td>이메일은 암호문</td></tr>
-  <tr class="grp"><td colspan="3">시스템</td></tr>
-  <tr><td><code>audit_logs</code></td><td>이벤트 로그</td><td>행위자 이름·상세는 암호문. 오래된 기록을 지우는 기능은 없다</td></tr>
+  <tr><td rowspan="4" class="area">시스템</td><td><code>audit_logs</code></td><td>이벤트 로그</td><td>행위자 이름·상세는 암호문. 오래된 기록을 지우는 기능은 없다</td></tr>
   <tr><td><code>scheduled_job_runs</code></td><td>자동 작업의 마지막 실행 결과</td><td>암호화하지 않으므로 메시지에 이름을 넣지 않는다("직원 #12")</td></tr>
   <tr><td><code>backup_settings</code></td><td>자동 백업 설정</td><td>행이 하나뿐(id=1)</td></tr>
   <tr><td><code>flyway_schema_history</code></td><td>Flyway 적용 기록(3-7 절)</td><td>Flyway 가 만든다. 백업 검증 때 DB 버전 확인에 쓴다(10-2 절)</td></tr>
