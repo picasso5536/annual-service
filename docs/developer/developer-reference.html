@@ -144,8 +144,6 @@
   }
   .card-head { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; font-weight: 800; margin: 0 0 14px; line-height: 1.3; }
   .card-head svg { width: 20px; height: 20px; flex: none; color: var(--accent-text); }
-  .card.overview { padding-bottom: 6px; }
-  .card.overview .table-wrap { margin-top: 0; }
   .chapter-intro { margin: 0 0 18px; }
   .card > ul, .card > ol { margin: 6px 0 18px; padding: 14px 20px; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 10px; }
   .card > ul { list-style: none; column-gap: 40px; }
@@ -194,9 +192,6 @@
   td ul, td ol { margin: 0.2em 0 0; padding-left: 1.1em; columns: 1; }
   td li { margin: 0.15em 0; }
   td li::marker { color: var(--muted); }
-  .meta { font-size: 0.93rem; }
-  .meta td:first-child { width: 150px; font-weight: 700; background: var(--head-bg); white-space: nowrap; }
-  .meta tr:nth-child(even) td:not(:first-child) { background: var(--table-bg); }
 
   /* ---------- 코드 ---------- */
   code, pre, kbd { font-family: Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", "Courier New", "Malgun Gothic", monospace; }
@@ -258,7 +253,6 @@
     #theme-toggle { padding: 0 10px; }
     #theme-toggle .tt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .toc nav > ol { columns: 1; }
-    .meta td:first-child { width: auto; }
   }
   @media print {
     .appbar, #to-top, .toc { display: none; }
@@ -477,16 +471,6 @@
 <main>
 
 <h1>연차관리 시스템 개발자 문서</h1>
-<section class="card overview" aria-label="문서 개요">
-<div class="card-head" data-deco><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></svg><span>문서 개요</span></div>
-<table class="meta">
-  <tr><td>문서 목적</td><td>본 시스템을 처음 접하는 개발자가 코드만으로 운영·유지보수·기능 추가를 수행할 수 있도록 구조, 규칙, 절차를 기록한다.</td></tr>
-  <tr><td>작성 근거</td><td>2026년 11월 3일 기준 소스 코드, 설정 파일(application*.yml), 데이터베이스 마이그레이션(V1~V36), 빌드 스크립트, 컨테이너 구성 파일, 설치 스크립트. 기존 문서는 참조하지 않았다.</td></tr>
-  <tr><td>대상 독자</td><td>본 시스템을 인수하여 유지보수, 수정, 기능 추가, 배포를 담당하는 개발자</td></tr>
-  <tr><td>시스템 명칭</td><td>연차관리 시스템 (Spring Boot 애플리케이션 이름 <code>annual-leave</code>, 버전 0.1.0)</td></tr>
-  <tr><td>표기 규칙</td><td>자바 패키지 경로는 <code>backend/src/main/java/com/company/leave/</code> 이하를 기준으로 표기한다. 프런트엔드 경로는 <code>frontend/src/</code> 이하를 기준으로 표기한다. 역할 표기는 HR = <code>HR_ADMIN</code> 또는 <code>SYSTEM_ADMIN</code>, LEAD+ = <code>TEAM_LEAD</code> 이상, SYS = <code>SYSTEM_ADMIN</code> 전용, 인증 = 로그인한 모든 사용자, 공개 = 로그인 불필요를 뜻한다.</td></tr>
-</table>
-</section>
 
 <!-- ===================================================== -->
 <h2 id="s1"><span class="num">1<span class="vh">.</span></span> <span class="ttl">시스템 개요</span></h2>
@@ -534,6 +518,7 @@
 </section>
 <section class="card">
 <h3 id="s1-3"><span class="badge">1.3</span> <span class="ttl">저장소 구조</span></h3>
+<p>이 문서에서 자바 클래스 경로는 <code>backend/src/main/java/com/company/leave/</code> 아래, 프런트엔드 경로는 <code>frontend/src/</code> 아래를 기준으로 줄여 적는다(예: <code>auth/AuthService</code>, <code>lib/leaveFormat.ts</code>).</p>
 <table>
   <tr><th>경로</th><th>내용</th></tr>
   <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용), <code>Dockerfile.source</code>(서버에서 소스 빌드 대안), <code>proguard-rules.pro</code></td></tr>
@@ -1850,6 +1835,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h2 id="s9"><span class="num">9<span class="vh">.</span></span> <span class="ttl">기능별 주요 API</span></h2>
 <div class="chapter-intro">
 <p>각 절 제목에 담당 컨트롤러 클래스를 적었다. 패키지별 역할과 주요 메서드는 <a href="#s1-3">1.3 저장소 구조</a>의 "백엔드 패키지" 표를 참조한다.</p>
+<p>권한 칸의 표기: HR = <code>HR_ADMIN</code> 또는 <code>SYSTEM_ADMIN</code>, LEAD+ = <code>TEAM_LEAD</code> 이상, SYS = <code>SYSTEM_ADMIN</code> 전용, 인증 = 로그인한 모든 사용자, 공개 = 로그인 없이 접근 가능.</p>
 
 </div>
 <section class="card">
