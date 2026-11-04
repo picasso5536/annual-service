@@ -861,9 +861,9 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><th>변수</th><th>설명</th><th>기본 값</th><th>변경 가능 여부</th></tr>
   <tr><td><code>POSTGRES_DB</code></td><td>DB 이름. 앱과 DB(postgres)가 함께 쓴다. DB 는 처음 켜질 때만 이 이름으로 DB 를 만들고 그 뒤로는 읽지 않는다</td><td><code>annual_leave</code> (<code>.env</code> 에 적혀 있음)</td><td>설치 전에만 바꿀 수 있다. 설치 뒤에 바꾸면 앱은 새 이름을 찾고 DB 는 옛 이름 그대로라 앱이 DB 에 붙지 못한다</td></tr>
   <tr><td><code>POSTGRES_USER</code></td><td>DB 사용자. 앱과 DB 가 함께 쓰고, DB 는 처음 켜질 때만 읽는다. 비밀번호는 <code>secrets/db_password</code>(3-4 절)</td><td><code>leave</code> (<code>.env</code> 에 적혀 있음)</td><td>설치 전에만 바꿀 수 있다(이유는 위와 같다)</td></tr>
-  <tr><td><code>SITE_ADDRESS</code></td><td>접속 주소. 앱이 아니라 앞단 Caddy(web)가 쓴다. 도메인(예 <code>leave.example.com</code>)이면 자동 HTTPS, <code>:80</code> 이면 HTTP</td><td><code>leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 바꾼다</strong>(실제 접속 주소)</td></tr>
-  <tr><td><code>APP_ORIGIN</code></td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td><code>https://leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 바꾼다</strong></td></tr>
-  <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>서명된 라이선스 키와 설치처 호스트. 맞지 않으면 라이선스 상태 API 외 모든 API 가 403</td><td>예시 값 (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 바꾼다</strong>(발급받은 값)</td></tr>
+  <tr><td><code>SITE_ADDRESS</code></td><td>접속 주소. 앱이 아니라 앞단 Caddy(web)가 쓴다. 도메인(예 <code>leave.example.com</code>)이면 자동 HTTPS, <code>:80</code> 이면 HTTP</td><td><code>leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td>실제 접속 주소이므로 <strong>꼭 변경해야 한다.</strong></td></tr>
+  <tr><td><code>APP_ORIGIN</code></td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td><code>https://leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 변경해야 한다.</strong></td></tr>
+  <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>서명된 라이선스 키와 설치처 호스트. 맞지 않으면 라이선스 상태 API 외 모든 API 가 403</td><td>예시 값 (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 변경해야 한다.</strong></td></tr>
   <tr><td><code>SESSION_COOKIE_SECURE</code></td><td>세션 쿠키 Secure 속성</td><td><code>true</code> (안 적으면 자동)</td><td>HTTP 로 운영하면 <code>false</code> 줄을 추가한다</td></tr>
   <tr><td><code>MAIL_HOST</code></td><td>SMTP 서버 주소</td><td><code>localhost</code> (안 적으면 자동)</td><td>회사 메일 서버로 넣는다</td></tr>
   <tr><td><code>MAIL_PORT</code></td><td>SMTP 포트</td><td><code>587</code> (안 적으면 자동)</td><td>회사 메일 서버에 맞춘다</td></tr>
