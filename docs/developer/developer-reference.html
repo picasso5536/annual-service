@@ -1297,7 +1297,7 @@ logging:
 </script>
 <p>테이블 26개를 영역별로 묶었다. 칸 목록은 5-3 절, 언제 생기고 바뀌었는지는 5-4 절에 있다.</p>
 <table>
-  <tr><th>영역</th><th>테이블</th><th>무엇을 저장하나</th><th>꼭 알 것</th></tr>
+  <tr><th>영역</th><th>테이블</th><th>무엇을 저장하나</th><th>꼭 알아둬야 할 내용</th></tr>
   <tr><td rowspan="8" class="area">사람·권한</td><td><code>departments</code></td><td>부서 트리(상위 부서 <code>parent_id</code>)</td><td>최상위 부서(회사)는 하나. 부서별 자동 승인 스위치가 있다</td></tr>
   <tr><td><code>employees</code></td><td>직원</td><td>이메일·이름·전화번호·입사일·퇴사일은 암호문. 이메일로 찾기·중복 검사는 지문 칸 <code>email_hash</code> 로 한다. 로그인 ID 는 <code>email</code> 칸(<code>admin</code> 포함)</td></tr>
   <tr><td><code>role_assignments</code></td><td>누가 어느 부서에서 어떤 역할인지</td><td>행이 없으면 일반 사원(EMPLOYEE). 부서당 팀장 1명을 DB 제약으로 막는다. V36 전 이름은 <code>employee_department_roles</code></td></tr>
