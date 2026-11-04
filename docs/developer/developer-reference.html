@@ -400,7 +400,7 @@
       <li><a href="#s8-6">8-6 반차·시간차</a></li>
       <li><a href="#s8-7">8-7 신청 검증 순서</a></li>
       <li><a href="#s8-8">8-8 같은 날 겹침 규칙</a></li>
-      <li><a href="#s8-9">8-9 상태 전이와 결재</a></li>
+      <li><a href="#s8-9">8-9 상태 변화와 결재</a></li>
       <li><a href="#s8-10">8-10 취소</a></li>
       <li><a href="#s8-11">8-11 인사 직접 등록(register, HR)</a></li>
       <li><a href="#s8-12">8-12 금지 기간</a></li>
@@ -2068,7 +2068,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 
 </section>
 <section class="card">
-<h3 id="s8-9"><span class="badge">8-9</span> <span class="ttl">상태 전이와 결재</span></h3>
+<h3 id="s8-9"><span class="badge">8-9</span> <span class="ttl">상태 변화와 결재</span></h3>
 <table>
   <tr><th>상태(<code>LeaveRequestStatus</code>)</th><th>의미</th></tr>
   <tr><td><code>PENDING</code></td><td>결재 대기</td></tr>
@@ -2078,7 +2078,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td><code>CANCELLED</code></td><td>취소(잔여 복구, 일정 삭제)</td></tr>
 </table>
 <table>
-  <tr><th>전이</th><th>경로</th></tr>
+  <tr><th>상태 변화</th><th>이벤트(무슨 일이 있을 때)</th></tr>
   <tr><td>신규 → PENDING</td><td>신청(<code>POST /api/leave-requests</code>, <code>/batch</code>)</td></tr>
   <tr><td>신규 → APPROVED</td><td>인사 직접 등록(<code>/register</code>, <code>/batch/register</code>)</td></tr>
   <tr><td>PENDING → APPROVED</td><td>승인, 자동 승인</td></tr>
