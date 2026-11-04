@@ -345,7 +345,7 @@
       <li><a href="#s3-4">3-4 비밀번호·키 파일(secrets)</a></li>
       <li><a href="#s3-5">3-5 환경 변수(.env)</a></li>
       <li><a href="#s3-6">3-6 운영 시 컨테이너 명령어</a></li>
-      <li><a href="#s3-7">3-7 새 버전으로 바꾸기(업그레이드)</a></li>
+      <li><a href="#s3-7">3-7 새 버전으로 바꾸기(업데이트)</a></li>
       <li><a href="#s3-8">3-8 상태 확인 지점</a></li>
       <li><a href="#s3-9">3-9 폐쇄망에 설치할 때</a></li>
     </ol>
@@ -896,7 +896,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <div class="warn"><code>docker compose -f docker-compose.prod.yml down -v</code> 는 끄면서 저장 공간(볼륨)까지 지운다. DB 데이터(<code>pgdata</code>)와 발급받은 인증서(<code>caddy_data</code>)가 모두 사라져 되돌릴 수 없다. 처음부터 다시 설치할 때가 아니면 쓰지 않는다. 서버 폴더에 있는 백업 파일(<code>BACKUP_DIR</code>)은 지워지지 않는다.</div>
 </section>
 <section class="card">
-<h3 id="s3-7"><span class="badge">3-7</span> <span class="ttl">새 버전으로 바꾸기(업그레이드)</span></h3>
+<h3 id="s3-7"><span class="badge">3-7</span> <span class="ttl">새 버전으로 바꾸기(업데이트)</span></h3>
 <p>코드를 고쳐 새 버전을 만들었을 때, 서버에서 돌고 있는 옛 버전을 새 버전으로 갈아 끼우는 순서다. 처음 설치(3-3 절)와 달리 DB 데이터, <code>.env</code>, <code>secrets/</code> 는 그대로 두고 프로그램만 바꾼다.</p>
 <pre><code>① 새 압축본 만들기 → ② 백업 → ③ 옛 jar 챙겨 두기 → ④ 새 압축본 풀기 → ⑤ 다시 켜기(DB 자동 변경) → ⑥ 확인</code></pre>
 
@@ -922,7 +922,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <p><strong>⑥ 잘 켜졌는지 확인</strong></p>
 <pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 켜지고 45초쯤 걸린다
 docker compose -f docker-compose.prod.yml logs backend | grep -i migrat        # Flyway 가 DB 를 바꿨는지</code></pre>
-<p>브라우저에서 <code>https://&lt;주소&gt;/actuator/health</code> 가 <code>{"status":"UP"}</code> 이면 된다. 로그에 <code>Successfully applied … migration</code> 이 있으면 이번 업그레이드로 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. 이것으로 아래 되돌리기 방법이 갈린다.</p>
+<p>브라우저에서 <code>https://&lt;주소&gt;/actuator/health</code> 가 <code>{"status":"UP"}</code> 이면 된다. 로그에 <code>Successfully applied … migration</code> 이 있으면 이번 업데이트로 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. 이것으로 아래 되돌리기 방법이 갈린다.</p>
 
 <h4>되돌리기(새 버전에 문제가 있을 때)</h4>
 <table>
@@ -972,7 +972,7 @@ docker load -i annual-leave-images.tar
 docker compose -p annual-leave -f docker-compose.prod.yml up -d     # --build 를 붙이지 않는다</code></pre>
 <ul>
   <li><code>install.sh</code> 마지막의 "지금 컨테이너를 기동할까요?" 는 <code>--build</code> 로 실행하므로 N 으로 답하고 위 명령으로 띄운다.</li>
-  <li>버전 업그레이드(3-7 절)도 같은 방식이다. 새 <code>app.jar</code> 로 인터넷 PC 에서 이미지를 다시 만들어 옮기고 <code>up -d</code> 한다. 서버에서 <code>--build</code> 하면 앱 이미지 빌드 단계가 인터넷을 찾다가 실패할 수 있다.</li>
+  <li>버전 업데이트(3-7 절)도 같은 방식이다. 새 <code>app.jar</code> 로 인터넷 PC 에서 이미지를 다시 만들어 옮기고 <code>up -d</code> 한다. 서버에서 <code>--build</code> 하면 앱 이미지 빌드 단계가 인터넷을 찾다가 실패할 수 있다.</li>
   <li>이미지는 서버와 같은 CPU 종류(보통 x86_64)로 만든다.</li>
 </ul>
 </section>
@@ -2218,7 +2218,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </ol>
 <p>복원 중 <code>/api/**</code> 는 503 <code>MAINTENANCE</code> 가 되고 프런트엔드는 전체 화면 안내를 띄우며 3초마다 <code>/api/backups/status</code> 를 확인한 뒤 로그인으로 보낸다. 사전 백업 뒤 실패하면 오류 메시지에 되돌릴 사전 백업 파일명이 담긴다.</p>
 <h4>앱이 켜지지 않을 때 서버에서 직접 복원</h4>
-<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업그레이드를 되돌릴 때 이전 버전이 새 스키마를 보고 기동 실패, 3-7 절) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. <code>leave</code> / <code>annual_leave</code> 는 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값이고, <code>annual-leave</code> 폴더에서 root 로 실행한다.</p>
+<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 새 스키마를 보고 기동 실패, 3-7 절) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. <code>leave</code> / <code>annual_leave</code> 는 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값이고, <code>annual-leave</code> 폴더에서 root 로 실행한다.</p>
 <pre><code># 0) 복원할 파일 고르기. 같은 이름 .json 의 dbVersion 이 켜려는 앱보다 높으면 쓰지 않는다
 ls -lh /var/backups/annual-leave/
 FILE=/var/backups/annual-leave/annual_leave_20261008_020000_manual.dump
@@ -2246,7 +2246,7 @@ docker exec leave-postgres rm -f /tmp/restore.dump /tmp/restore.sql /tmp/reset.s
 # 5) 로그인 세션 정리
 docker exec leave-postgres psql -U leave -d annual_leave -c "DELETE FROM spring_session"
 
-# 6) 앱 시작. 업그레이드를 되돌리는 중이면 먼저 backend/app.jar 를 이전 jar 로 바꾸고 up -d --build
+# 6) 앱 시작. 업데이트를 되돌리는 중이면 먼저 backend/app.jar 를 이전 jar 로 바꾸고 up -d --build
 docker compose -f docker-compose.prod.yml start backend web
 docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started LeaveManagementApplication" 이면 정상</code></pre>
 <ul>
