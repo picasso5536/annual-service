@@ -1,12 +1,13 @@
 ﻿# =====================================================================
 # 소스 없는 "런타임 전용" 배포 패키지 생성
-#   서버에는 난독화된 app.jar + 도커 설정만 올라갑니다 (소스 미포함).
+#   서버에는 app.jar(프론트 화면 포함) + 도커 설정만 올라갑니다 (소스 미포함).
+#   사내 전용 배포라 난독화는 하지 않습니다(2026-10-20 결정, bootJarObf 는 쓰지 않음).
 #
-# 사용:
-#   1) (사전) 프론트+백엔드 난독화 빌드 & app.jar 교체
+# 사용 (자세한 절차: docs/operations/DEPLOY.md 12장):
+#   1) (사전) 프론트+백엔드 빌드 & app.jar 교체
 #        cd <프로젝트 실제 경로>
-#        .\gradlew.bat :backend:bootJarObf
-#        copy backend\build\libs\backend-obf.jar backend\app.jar
+#        .\gradlew.bat :backend:bootJar
+#        copy backend\build\libs\backend-0.1.0.jar backend\app.jar
 #   2) .\scripts\package-deploy.ps1
 #        → 바탕화면(기본)에 annual-leave-deploy.tar.gz 생성
 # =====================================================================
@@ -18,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 $appJar = Join-Path $root "backend\app.jar"
 if (-not (Test-Path $appJar)) {
-  throw "backend\app.jar 가 없습니다. 먼저 난독화 빌드로 app.jar 를 생성하세요 (OBFUSCATION.md 참고)."
+  throw "backend\app.jar 가 없습니다. 먼저 .\gradlew.bat :backend:bootJar 로 빌드한 뒤 backend\build\libs\backend-0.1.0.jar 를 backend\app.jar 로 복사하세요 (docs/operations/DEPLOY.md 12장)."
 }
 
 $stageParent = Join-Path $env:TEMP ("aldeploy_" + [System.IO.Path]::GetRandomFileName())
