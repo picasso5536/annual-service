@@ -1106,32 +1106,86 @@ app:                                          <span class="cm"># 우리 앱 설�
 </section>
 <section class="card">
 <h3 id="s4-2"><span class="badge">4-2</span> <span class="ttl">local 프로필</span></h3>
-<table>
-  <tr><th>속성</th><th>값</th></tr>
-  <tr><td><code>spring.config.import</code></td><td><code>optional:file:./application-secret.yml</code>, <code>optional:file:./backend/application-secret.yml</code></td></tr>
-  <tr><td><code>spring.datasource.*</code></td><td><code>${DB_URL:jdbc:postgresql://localhost:5432/annual_leave}</code>, <code>${DB_USERNAME:leave}</code>, <code>${DB_PASSWORD:leave1234}</code>, Hikari 풀 10</td></tr>
-  <tr><td>세션 쿠키 secure</td><td>false</td></tr>
-  <tr><td><code>app.admin.initial-password</code></td><td><code>admin1234!</code>(관리자 비밀번호 변경 강제 해제)</td></tr>
-  <tr><td><code>app.backup.dir / pg-bin</code></td><td><code>C:/annual-leave-backup</code> / <code>C:/tool/pgsql/bin</code></td></tr>
-  <tr><td><code>app.license.*</code></td><td>개발용 고정 키(host=localhost)</td></tr>
-  <tr><td><code>app.crypto.key</code></td><td>local 파일에는 없다. <code>backend/application-secret.yml</code> 에 넣는다(2-5 절)</td></tr>
-  <tr><td>로깅</td><td><code>com.company.leave</code> DEBUG, <code>org.hibernate.SQL</code> DEBUG, <code>show_sql: true</code></td></tr>
-</table>
+<p><code>application-local.yml</code>. 로컬에서 <code>bootRun</code> 하면 켜진다. 4-1 공통 설정 위에 이 파일에 있는 값만 덮어쓴다.</p>
+<pre class="yml"><code>spring:
+  config:
+    import:                                   <span class="cm"># 로컬 비밀값 파일(git 제외, 2-5 절). 없어도 켜진다</span>
+      - optional:file:./application-secret.yml  <span class="cm"># 루트에서 실행할 때</span>
+      - optional:file:./backend/application-secret.yml  <span class="cm"># backend/ 에서 실행할 때</span>
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/annual_leave}  <span class="cm"># docker compose up -d postgres 의 DB</span>
+    username: ${DB_USERNAME:leave}
+    password: ${DB_PASSWORD:leave1234}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    properties:
+      hibernate:
+        show_sql: true
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false                         <span class="cm"># http://localhost 라서 끈다</span>
+
+app:
+  admin:
+    initial-password: admin1234!              <span class="cm"># 관리자 비밀번호 변경 강제를 끈다(아래)</span>
+  backup:
+    dir: ${BACKUP_DIR:C:/annual-leave-backup}
+    pg-bin: ${BACKUP_PG_BIN:C:/tool/pgsql/bin}  <span class="cm"># PC 마다 다르면 BACKUP_PG_BIN 으로</span>
+  license:
+    host: localhost                           <span class="cm"># 개발용 라이선스(localhost 전용)</span>
+    key: …
+
+logging:
+  level:
+    com.company.leave: DEBUG
+    org.hibernate.SQL: DEBUG</code></pre>
+<ul>
+  <li><strong>관리자 비밀번호</strong>: 관리자 계정은 처음 설치할 때 늘 <code>admin1234!</code> 로 만들어진다. 운영은 이 값을 모두 알기 때문에 첫 로그인 때 비밀번호를 바꾸게 한다. 로컬은 <code>initial-password</code> 를 정해 두어 바꾸라고 하지 않는다(<code>CoreDataInitializer</code>).</li>
+  <li><strong>암호화 키(<code>app.crypto.key</code>)</strong>는 이 파일에 없다. 없으면 앱이 켜지지 않으므로 <code>backend/application-secret.yml</code> 에 넣는다(2-5 절).</li>
+</ul>
 
 </section>
 <section class="card">
 <h3 id="s4-3"><span class="badge">4-3</span> <span class="ttl">prod 프로필</span></h3>
-<table>
-  <tr><th>속성</th><th>값</th></tr>
-  <tr><td><code>spring.datasource.url / username</code></td><td><code>${DB_URL}</code>, <code>${DB_USERNAME}</code> (기본값 없음, 필수)</td></tr>
-  <tr><td><code>spring.datasource.password</code></td><td><code>${db_password}</code>(Docker secret), Hikari 풀 20</td></tr>
-  <tr><td><code>spring.mail.password</code></td><td><code>${mail_password:}</code></td></tr>
-  <tr><td><code>app.holiday-api.service-key</code></td><td><code>${holiday_api_key:${HOLIDAY_API_KEY:}}</code></td></tr>
-  <tr><td><code>app.crypto.key</code></td><td><code>${data_key:${DATA_KEY:}}</code>(Docker secret 우선, 없으면 환경변수)</td></tr>
-  <tr><td><code>springdoc.api-docs.enabled / swagger-ui.enabled</code></td><td>false (API 문서 노출 차단)</td></tr>
-  <tr><td>로깅</td><td>root INFO, <code>com.company.leave</code> INFO. 파일 로깅 설정은 없으며 컨테이너 표준 출력으로 남는다.</td></tr>
-</table>
-<p class="small">prod 파일의 <code>app.jpa.properties.hibernate.show_sql: false</code> 는 <code>spring:</code> 이 아닌 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다. 운영에서 SQL 로그는 공통 설정상 기본적으로 꺼져 있으므로 실질적 영향은 없다.</p>
+<p><code>application-prod.yml</code>. 아무것도 정하지 않으면 켜지는 기본 프로필이다(4-1 ①). 4-1 공통 설정 위에 이 파일에 있는 값만 덮어쓴다.</p>
+<pre class="yml"><code>spring:
+  datasource:
+    url: ${DB_URL}                            <span class="cm"># 기본값 없음. compose 가 채운다</span>
+    username: ${DB_USERNAME}
+    password: ${db_password}                  <span class="cm"># 키 파일 secrets/db_password(3-4 절)</span>
+    hikari:
+      maximum-pool-size: 20
+  mail:
+    password: ${mail_password:}               <span class="cm"># 키 파일 secrets/mail_password</span>
+
+app:
+  crypto:
+    key: ${data_key:${DATA_KEY:}}             <span class="cm"># 키 파일 data_key, 없으면 환경 변수</span>
+  holiday-api:
+    service-key: ${holiday_api_key:${HOLIDAY_API_KEY:}}  <span class="cm"># 키 파일 holiday_api_key, 없으면 환경 변수</span>
+  jpa:                                        <span class="cm"># 자리가 틀렸다(아래)</span>
+    properties:
+      hibernate:
+        show_sql: false
+
+springdoc:
+  api-docs:
+    enabled: false                            <span class="cm"># 운영에서는 API 문서를 닫는다</span>
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: INFO                                <span class="cm"># 파일 로그 없음. 컨테이너 표준 출력으로만 남는다</span>
+    com.company.leave: INFO</code></pre>
+<ul>
+  <li><strong>키 파일이 먼저</strong>: <code>${data_key:${DATA_KEY:}}</code> 는 "키 파일 <code>data_key</code> 가 있으면 그 값, 없으면 환경 변수 <code>DATA_KEY</code>". 키 파일은 4-1 의 <code>configtree</code> 줄이 읽어 온다(3-4 절).</li>
+  <li><strong><code>app.jpa…show_sql</code> 은 자리가 틀렸다</strong>: <code>spring:</code> 이 아니라 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다. 공통 설정에서 SQL 로그가 원래 꺼져 있어 실제 영향은 없다.</li>
+</ul>
 
 </section>
 <!-- ===================================================== -->
