@@ -851,23 +851,28 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </section>
 <section class="card">
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
-<p><code>docker-compose.prod.yml</code> 이 읽는 변수다. "처음 값"은 <code>install.sh</code> 가 복사한 예시 파일(<code>.env.prod.example</code>)에 적힌 값이거나, <code>.env</code> 에 그 줄이 없을 때 compose 가 대신 쓰는 값이다. 예시 파일이 없으면 이 표로 <code>.env</code> 를 만든다.</p>
+<p><code>docker-compose.prod.yml</code> 이 읽는 변수다. 기본 값은 두 종류다.</p>
+<ul>
+  <li><strong>(<code>.env</code> 에 적혀 있음)</strong>: 설치하면 <code>.env</code> 에 이 값이 처음부터 들어 있다(<code>install.sh</code> 가 견본 <code>.env.prod.example</code> 을 복사해 만든다). 예시 값이라 주소·라이선스는 실제 값으로 고친다.</li>
+  <li><strong>(안 적으면 자동)</strong>: <code>.env</code> 에 이 줄이 없으면 이 값이 쓰인다. 바꾸고 싶을 때만 <code>.env</code> 에 줄을 추가한다.</li>
+</ul>
+<p>견본 파일은 커밋되지 않으므로, 없으면 이 표로 <code>.env</code> 를 만든다.</p>
 <table>
-  <tr><th>변수</th><th>사용처</th><th>설명</th><th>처음 값</th><th>변경 가능 여부</th></tr>
-  <tr><td><code>POSTGRES_DB</code></td><td>postgres, backend</td><td>DB 이름. postgres 가 처음 켜질 때 이 이름으로 DB 를 만든다</td><td><code>annual_leave</code> (예시 파일)</td><td>그대로 둬도 된다</td></tr>
-  <tr><td><code>POSTGRES_USER</code></td><td>postgres, backend</td><td>DB 사용자. 비밀번호는 <code>secrets/db_password</code>(3-4 절)</td><td><code>leave</code> (예시 파일)</td><td>그대로 둬도 된다</td></tr>
-  <tr><td><code>SITE_ADDRESS</code></td><td>web(Caddy)</td><td>접속 주소. 도메인(예 <code>leave.example.com</code>)이면 자동 HTTPS, <code>:80</code> 이면 HTTP</td><td><code>leave.yourcompany.com</code> (예시 파일)</td><td><strong>꼭 바꾼다</strong>(실제 접속 주소)</td></tr>
-  <tr><td><code>APP_ORIGIN</code></td><td>backend</td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td><code>https://leave.yourcompany.com</code> (예시 파일)</td><td><strong>꼭 바꾼다</strong></td></tr>
-  <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>backend</td><td>서명된 라이선스 키와 설치처 호스트. 맞지 않으면 라이선스 상태 API 외 모든 API 가 403</td><td>예시 값 (예시 파일)</td><td><strong>꼭 바꾼다</strong>(발급받은 값)</td></tr>
-  <tr><td><code>SESSION_COOKIE_SECURE</code></td><td>backend</td><td>세션 쿠키 Secure 속성</td><td><code>true</code> (compose)</td><td>HTTP 로 운영하면 <code>false</code> 줄을 추가한다</td></tr>
-  <tr><td><code>MAIL_HOST</code></td><td>backend</td><td>SMTP 서버 주소</td><td><code>localhost</code> (compose)</td><td>회사 메일 서버로 넣는다</td></tr>
-  <tr><td><code>MAIL_PORT</code></td><td>backend</td><td>SMTP 포트</td><td><code>587</code> (compose)</td><td>회사 메일 서버에 맞춘다</td></tr>
-  <tr><td><code>MAIL_USERNAME</code></td><td>backend</td><td>SMTP 계정. 비밀번호는 <code>secrets/mail_password</code>(3-4 절)</td><td>빈 값 (compose)</td><td>회사 메일 계정으로 넣는다</td></tr>
-  <tr><td><code>MAIL_AUTH</code></td><td>backend</td><td>SMTP 인증 사용 여부</td><td><code>true</code> (compose)</td><td>보통 그대로</td></tr>
-  <tr><td><code>MAIL_STARTTLS</code></td><td>backend</td><td>STARTTLS 사용 여부</td><td><code>true</code> (compose)</td><td>보통 그대로</td></tr>
-  <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>backend</td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다(ZAP Z3)</td><td><code>MAIL_STARTTLS</code> 와 같음 (compose)</td><td>보통 그대로. 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다</td></tr>
-  <tr><td><code>MAIL_FROM</code></td><td>backend</td><td>보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code> (compose)</td><td>회사 주소로 넣는다</td></tr>
-  <tr><td><code>BACKUP_DIR</code></td><td>backend 볼륨</td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code> (compose)</td><td>보통 그대로</td></tr>
+  <tr><th>변수</th><th>사용처</th><th>설명</th><th>기본 값</th><th>변경 가능 여부</th></tr>
+  <tr><td><code>POSTGRES_DB</code></td><td>postgres, backend</td><td>DB 이름. postgres 가 처음 켜질 때 이 이름으로 DB 를 만든다</td><td><code>annual_leave</code> (<code>.env</code> 에 적혀 있음)</td><td>그대로 둬도 된다</td></tr>
+  <tr><td><code>POSTGRES_USER</code></td><td>postgres, backend</td><td>DB 사용자. 비밀번호는 <code>secrets/db_password</code>(3-4 절)</td><td><code>leave</code> (<code>.env</code> 에 적혀 있음)</td><td>그대로 둬도 된다</td></tr>
+  <tr><td><code>SITE_ADDRESS</code></td><td>web(Caddy)</td><td>접속 주소. 도메인(예 <code>leave.example.com</code>)이면 자동 HTTPS, <code>:80</code> 이면 HTTP</td><td><code>leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 바꾼다</strong>(실제 접속 주소)</td></tr>
+  <tr><td><code>APP_ORIGIN</code></td><td>backend</td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td><code>https://leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 바꾼다</strong></td></tr>
+  <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>backend</td><td>서명된 라이선스 키와 설치처 호스트. 맞지 않으면 라이선스 상태 API 외 모든 API 가 403</td><td>예시 값 (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 바꾼다</strong>(발급받은 값)</td></tr>
+  <tr><td><code>SESSION_COOKIE_SECURE</code></td><td>backend</td><td>세션 쿠키 Secure 속성</td><td><code>true</code> (안 적으면 자동)</td><td>HTTP 로 운영하면 <code>false</code> 줄을 추가한다</td></tr>
+  <tr><td><code>MAIL_HOST</code></td><td>backend</td><td>SMTP 서버 주소</td><td><code>localhost</code> (안 적으면 자동)</td><td>회사 메일 서버로 넣는다</td></tr>
+  <tr><td><code>MAIL_PORT</code></td><td>backend</td><td>SMTP 포트</td><td><code>587</code> (안 적으면 자동)</td><td>회사 메일 서버에 맞춘다</td></tr>
+  <tr><td><code>MAIL_USERNAME</code></td><td>backend</td><td>SMTP 계정. 비밀번호는 <code>secrets/mail_password</code>(3-4 절)</td><td>빈 값 (안 적으면 자동)</td><td>회사 메일 계정으로 넣는다</td></tr>
+  <tr><td><code>MAIL_AUTH</code></td><td>backend</td><td>SMTP 인증 사용 여부</td><td><code>true</code> (안 적으면 자동)</td><td>보통 그대로</td></tr>
+  <tr><td><code>MAIL_STARTTLS</code></td><td>backend</td><td>STARTTLS 사용 여부</td><td><code>true</code> (안 적으면 자동)</td><td>보통 그대로</td></tr>
+  <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>backend</td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다(ZAP Z3)</td><td><code>MAIL_STARTTLS</code> 와 같음 (안 적으면 자동)</td><td>보통 그대로. 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다</td></tr>
+  <tr><td><code>MAIL_FROM</code></td><td>backend</td><td>보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code> (안 적으면 자동)</td><td>회사 주소로 넣는다</td></tr>
+  <tr><td><code>BACKUP_DIR</code></td><td>backend 볼륨</td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code> (안 적으면 자동)</td><td>보통 그대로</td></tr>
   <tr><td><code>DATA_KEY</code></td><td>backend</td><td>개인정보 암호화 키의 대체 경로. compose 가 backend 에 넘기지 않으므로 <code>.env</code> 에 적어도 쓰이지 않는다</td><td>없음</td><td>쓰지 않는다(<code>secrets/data_key</code> 를 쓴다)</td></tr>
 </table>
 <p class="small">compose 가 읽지 않는 <code>SESSION_TIMEOUT</code> 등 백엔드 변수를 바꾸려면 <code>docker-compose.prod.yml</code> 의 backend <code>environment</code> 에 항목을 추가해야 한다. 전체 변수 목록은 4장을 참조한다.</p>
