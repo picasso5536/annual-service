@@ -1388,8 +1388,8 @@ logging:
 
 <h4>로그인할 때</h4>
 <ol>
-  <li><strong>시도 횟수 먼저 세기</strong>: 같은 PC(IP)에서 5번 틀리면 15분 동안 막는다. 비밀번호를 보기 전에 먼저 한 번으로 세어서, 한꺼번에 여러 번 보내도 5번을 넘지 못한다.</li>
-  <li><strong>아이디·비밀번호 확인</strong>: 아이디(이메일, 관리자는 <code>admin</code>)로 직원을 찾고 비밀번호가 맞는지 본다. 이메일은 DB 에 암호문으로 있어 그대로는 찾을 수 없으므로, 이메일로 만든 "지문"으로 찾는다(대문자·소문자 구별 안 함). 재직 중이 아닌 계정도 여기서 실패한다. 틀리면 "(2 / 5)" 처럼 몇 번째인지 알려 준다. 실패 이유가 무엇이든(없는 아이디, 틀린 비밀번호, 퇴사자) 걸리는 시간을 비슷하게 맞춘다. 그래야 응답이 유난히 빠른 것을 보고 "퇴사한 직원의 계정"이라고 알아챌 수 없다.</li>
+  <li><strong>시도 제한 확인</strong>: 같은 IP 에서 여러 번 틀려 막혀 있으면 여기서 거절한다(<a href="#s6-5">6-5 절</a>).</li>
+  <li><strong>아이디·비밀번호 확인</strong>: 아이디(이메일, 관리자는 <code>admin</code>)로 직원을 찾고 비밀번호가 맞는지 본다. 이메일은 DB 에 암호문으로 있어 그대로는 찾을 수 없으므로, 이메일로 만든 "지문"으로 찾는다(대문자·소문자 구별 안 함). 재직 중이 아닌 계정도 여기서 실패한다. 틀리면 몇 번째 실패인지 함께 알려 준다(6-5 절). 실패 이유가 무엇이든(없는 아이디, 틀린 비밀번호, 퇴사자) 걸리는 시간을 비슷하게 맞춘다. 그래야 응답이 유난히 빠른 것을 보고 "퇴사한 직원의 계정"이라고 알아챌 수 없다.</li>
   <li><strong>내 정보 읽기</strong>: 화면에 보낼 직원 정보(이름, 부서, 역할, 자동 로그아웃 시간)를 읽는다.</li>
   <li><strong>세션 만들기</strong>: 같은 브라우저에 남아 있던 이전 세션은 버리고 새 세션 ID 를 발급한다. 공격자가 미리 알고 있는 세션 ID 를 그대로 쓰게 하는 공격(세션 고정)을 막기 위해서다. CSRF 토큰도 새로 바꾼다. 세션에는 이메일이 아니라 직원 번호를 적어 두어, 이메일이 바뀌어도 "이 사람의 세션 모두 끊기"가 된다.</li>
 </ol>
@@ -1519,19 +1519,39 @@ POST /api/auth/idle-logout
 
 </section>
 <section class="card">
-<h3 id="s6-5"><span class="badge">6-5</span> <span class="ttl">로그인 시도 제한(<code>auth/LoginAttemptService</code>)</span></h3>
-<p>비밀번호를 계속 바꿔 넣어 맞히는 공격(무차별 대입)을 막기 위해, 같은 곳(IP)에서 로그인을 여러 번 틀리면 잠시 로그인을 막는다.</p>
-<table>
-  <tr><th>항목</th><th>내용</th></tr>
-  <tr><td>차단 단위</td><td>접속 IP 기준(<code>getRemoteAddr()</code>). 아이디가 달라도 같은 IP 면 합쳐 센다. 계정은 잠그지 않는다.</td></tr>
-  <tr><td>차단 기준</td><td>5번째로 틀리는 순간 그 IP 를 15분 막는다(<code>MAX_ATTEMPTS = 5</code>, <code>LOCK_DURATION = 15분</code>).</td></tr>
-  <tr><td>차단 해제</td><td>막힌 뒤: 5번째 실패부터 15분 뒤에 풀리고, 그동안 다시 시도해도 늘어나지 않는다. 막히기 전: 15분 동안 시도가 없으면 횟수가 0 이 된다. 로그인에 성공하면 그 아이디의 실패 횟수만 지운다.</td></tr>
-  <tr><td>동시 요청</td><td>비밀번호 확인 전에 먼저 세므로(<code>ConcurrentHashMap.compute</code>) 한꺼번에 보내도 5번까지만 확인한다.</td></tr>
-  <tr><td>화면 문구</td><td>실패: "이메일 또는 비밀번호가 올바르지 않습니다. (2 / 5)"(그 IP 의 실패 수). 차단: "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (15분)"(남은 분, 429).</td></tr>
-  <tr><td>이벤트 로그</td><td>실패마다 계정과 IP 를 남기고, 막힌 동안에는 첫 요청만 남긴다. 없는 아이디는 앞 2글자만 남기고 가린다(<code>AuthService.loginIdForLog</code>).</td></tr>
-  <tr><td>IP 구별법</td><td>Caddy 가 넘긴 <code>X-Forwarded-For</code> 만 믿고(<code>forward-headers-strategy: native</code>), 사용자가 넣은 <code>Forwarded</code> 는 Caddy 가 지운다(<code>header_up -Forwarded</code>).</td></tr>
-  <tr><td>알려진 한계</td><td>메모리에만 있어 재시작하면 지워진다. 같은 IP 를 쓰는 사람끼리 차단을 함께 받는다(testenv 는 PC·휴대폰 모두 <code>172.21.0.1</code>). IP 를 여러 개 쓰면 IP 마다 5번씩 시도할 수 있다.</td></tr>
-</table>
+<h3 id="s6-5"><span class="badge">6-5</span> <span class="ttl">로그인 시도 제한</span></h3>
+<p>비밀번호를 계속 바꿔 넣어 맞히는 공격(무차별 대입)을 막기 위해, 같은 IP 에서 로그인을 여러 번 틀리면 잠시 로그인을 막는다. 계정 자체는 잠그지 않는다.</p>
+<ul>
+  <li><strong>세는 기준</strong>: 접속 IP 하나에 대해 센다. 아이디가 달라도 같은 IP 에서 틀린 것은 합친다.</li>
+  <li><strong>막히는 때</strong>: 5번째로 틀리는 순간부터 15분 동안 그 IP 의 로그인을 모두 거절한다. 막힌 동안 다시 시도해도 시간이 늘어나지 않는다.</li>
+  <li><strong>횟수가 0 이 되는 때</strong>: 막히기 전이라면 15분 동안 시도가 없을 때. 로그인에 성공하면 그 아이디로 틀린 횟수만 빠지고, 다른 아이디로 틀린 횟수는 남는다.</li>
+  <li><strong>동시 요청</strong>: 비밀번호를 확인하기 전에 먼저 한 번으로 센다. 그래서 한꺼번에 여러 요청을 보내도 5번까지만 비밀번호를 확인한다.</li>
+  <li><strong>화면 문구</strong>: 틀리면 "이메일 또는 비밀번호가 올바르지 않습니다. (2 / 5)" 처럼 그 IP 의 실패 수를 붙인다. 막히면 "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (15분)" 처럼 남은 시간을 알려 준다. 횟수는 IP 합계라서 없는 아이디로 틀려도 똑같이 늘고, 계정이 있는지 드러나지 않는다.</li>
+  <li><strong>이벤트 로그</strong>: 실패할 때마다 아이디와 IP 를 남긴다. 없는 아이디는 앞 두 글자만 남기고 가린다. 막힌 동안에는 첫 요청 한 번만 남기고 DB 에 쓰지 않는다.</li>
+  <li><strong>진짜 IP 알기</strong>: 앞단 Caddy 가 알려 준 접속 IP 를 쓴다. 사용자가 헤더로 IP 를 꾸며도 믿지 않는다. 이것이 지켜지려면 백엔드 8080 포트가 외부에 열려 있지 않아야 한다(4-1 절 "일부러 이렇게 둔 설정" ④).</li>
+</ul>
+<h4>알려진 한계</h4>
+<ul>
+  <li>기록이 메모리에만 있어서 앱을 다시 켜면 지워진다.</li>
+  <li>같은 IP 를 쓰는 사람끼리 차단을 함께 받는다. testenv 에서는 PC 와 휴대폰이 모두 <code>172.21.0.1</code> 로 보인다.</li>
+  <li>IP 를 여러 개 쓰면 IP 마다 5번씩 시도할 수 있다.</li>
+</ul>
+
+<h4>코드 흐름</h4>
+<pre><code>POST /api/auth/login → AuthService.login
+① LoginAttemptService.tryAcquire(IP, 아이디)         비밀번호 확인 전에 먼저 센다
+   └ ConcurrentHashMap.compute(IP)                    한 IP 의 기록은 한 번에 하나씩 고친다
+      막혀 있음  → 429 TOO_MANY_LOGIN_ATTEMPTS "(n분)"   감사 기록은 이번 차단 기간의 첫 요청만
+      아니면     → count + 1, 아이디별 횟수 + 1
+                   count ≥ MAX_ATTEMPTS(5) → lockedUntil = 지금 + LOCK_DURATION(15분)
+② 비밀번호 확인(6-1·6-2 절)
+   실패 → failureMessage: "이메일 또는 비밀번호가 올바르지 않습니다. (n / 5)"
+          감사 "로그인 실패"(없는 아이디는 AuthService.loginIdForLog 가 앞 두 글자만 남김)
+   성공 → LoginAttemptService.loginSucceeded(IP, 아이디)   그 아이디 몫만 count 에서 뺀다
+
+IP: HttpServletRequest.getRemoteAddr()
+    = Caddy 가 넘긴 X-Forwarded-For(server.forward-headers-strategy: native, 4-1 절 ④)
+기록: 메모리(ConcurrentHashMap). 1만 개가 넘으면 잊어도 되는 기록을 한 번 정리한다</code></pre>
 
 </section>
 <section class="card">
