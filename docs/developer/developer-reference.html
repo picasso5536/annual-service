@@ -1623,15 +1623,53 @@ IP: HttpServletRequest.getRemoteAddr()
 </section>
 <section class="card">
 <h3 id="s6-7"><span class="badge">6-7</span> <span class="ttl">서블릿 필터</span></h3>
+<p>서블릿 필터는 요청이 기능 코드(컨트롤러)에 닿기 전에 반드시 거치는 공통 검사다. 필터마다 한 가지만 검사하고, 걸리면 그 자리에서 오류로 답한다. 이때 뒤의 필터와 컨트롤러는 실행되지 않는다. 모든 API 에 똑같이 걸어야 하는 규칙을 여기에 둔다.</p>
+<pre><code>요청 → 주소 검사 · 라이선스 검사 · 복원 중 검사 → 크기 검사 → 로그인 확인 → 계정 상태 확인 → 컨트롤러</code></pre>
+
 <table>
-  <tr><th>필터</th><th>위치</th><th>동작</th></tr>
-  <tr><td><code>EncodedPathRejectFilter</code></td><td><code>security/</code>, <code>HIGHEST_PRECEDENCE</code>(라이선스·점검 필터와 같아 셋끼리 순서는 정해져 있지 않다)</td><td>경로에 비예약 문자(영문·숫자·<code>-._~</code>)를 퍼센트 인코딩한 부분(예 <code>/%61pi/</code>)이 있으면 400 <code>INVALID_INPUT</code>. 경로 기반 필터 우회 방지</td></tr>
-  <tr><td><code>RequestBodyLimitFilter</code></td><td><code>common/web/</code>, <code>HIGHEST_PRECEDENCE + 1</code>(위 셋 다음)</td><td>멀티파트가 아닌 요청 본문 1MiB 초과 시 413 <code>REQUEST_TOO_LARGE</code>(chunked 포함). 예외는 <code>POST /api/employees/import</code>(멀티파트 5MB/8MB). Caddy 는 추가로 10MB 제한</td></tr>
-  <tr><td><code>LicenseEnforcementFilter</code></td><td><code>license/</code></td><td>라이선스가 무효이면 <code>/api/license*</code> 외 모든 <code>/api/**</code> 에 403 <code>LICENSE_INVALID</code></td></tr>
-  <tr><td><code>MaintenanceFilter</code></td><td><code>backup/</code></td><td>복원 진행 중 <code>/api/**</code> 에 503 <code>MAINTENANCE</code>. <code>GET /api/backups/status</code> 는 직접 응답. 비 API 경로는 통과(화면은 계속 로딩됨)</td></tr>
-  <tr><td><code>AccountStateFilter</code></td><td>Security 체인 내부</td><td>6-1 절</td></tr>
+  <tr><th>검사</th><th>무엇을 보나</th><th>걸리면</th></tr>
+  <tr><td>주소 검사</td><td>주소의 글자를 <code>%</code> 코드로 바꿔 쓴 요청인가(예: <code>/api</code> 를 <code>/%61pi</code> 로). 이런 주소는 다른 검사를 건너뛰는 데 쓰일 수 있다</td><td>400 거절</td></tr>
+  <tr><td>라이선스 검사</td><td>라이선스가 유효한가(6-8 절)</td><td>403. 라이선스 상태 확인 말고는 모든 API 를 막는다</td></tr>
+  <tr><td>복원 중 검사</td><td>지금 백업 복원이 진행 중인가(10장)</td><td>503 "점검 중". 화면 파일은 그대로 보내서 화면이 점검 안내를 띄운다</td></tr>
+  <tr><td>크기 검사</td><td>보낸 내용이 1MB 를 넘는가. 직원 엑셀 올리기만 파일 5MB·요청 8MB 까지 받는다</td><td>413 거절</td></tr>
+  <tr><td>로그인 확인</td><td>로그인한 사람인가, CSRF 토큰이 맞는가(6-6 절)</td><td>401·403</td></tr>
+  <tr><td>계정 상태 확인</td><td>아직 재직 중인가, 비밀번호를 바꿔야 하는 계정인가(6-1 절)</td><td>401·403</td></tr>
 </table>
-<p>경로 판단은 모두 <code>common/web/RequestPaths.of(request)</code>(디코딩, <code>;</code> 제거)를 사용한다. 새 필터·인터셉터에서도 <code>getRequestURI()</code> 를 직접 쓰지 않는다.</p>
+<ul>
+  <li>주소·라이선스·복원 중 검사는 셋 다 "가장 먼저"로 설정되어 있어 셋끼리 순서는 정해져 있지 않다. 셋 다 통과해야 하므로 결과는 같다.</li>
+  <li>앞단 Caddy 도 요청 크기를 10MB 로 제한한다. 앱의 1MB 제한은 그 안에서 한 번 더 거는 것이다.</li>
+  <li>권한(누가 무엇을 할 수 있나)은 필터가 아니라 기능마다 따로 확인한다.</li>
+</ul>
+
+<h4>주소는 정리한 값으로 판단한다</h4>
+<p>필터들은 주소가 <code>/api/</code> 로 시작하는지를 보고 검사할지 정한다. 그런데 <code>/%61pi/…</code> 처럼 글자를 코드로 바꿔 쓰면 필터는 <code>/api</code> 가 아니라고 보고 통과시키고, 그 뒤 Spring 은 같은 주소를 <code>/api</code> 로 풀어 기능을 실행한다. 이 방법으로 계정 상태 확인을 건너뛸 수 있었다(보안 점검 H1). 그래서 두 가지를 한다.</p>
+<ul>
+  <li>주소 검사가 이런 주소를 처음부터 거절한다.</li>
+  <li>모든 필터는 요청 주소를 직접 읽지 않고, 코드를 풀고 <code>;</code> 뒤를 지운 정리된 주소로 판단한다. 새 필터를 만들 때도 같은 방법을 쓴다.</li>
+</ul>
+
+<h4>코드 흐름</h4>
+<pre><code>요청
+├ EncodedPathRejectFilter     security/      @Order(HIGHEST_PRECEDENCE)
+│   경로에 %61 처럼 영문·숫자·-._~ 를 인코딩한 부분 → 400 INVALID_INPUT
+├ LicenseEnforcementFilter    license/       @Order(HIGHEST_PRECEDENCE)
+│   라이선스 무효 + /api/ + /api/license* 아님 → 403 LICENSE_INVALID
+├ MaintenanceFilter           backup/        @Order(HIGHEST_PRECEDENCE)
+│   GET /api/backups/status → 여기서 바로 {"maintenance": true|false}
+│   복원 중 + /api/ → 503 MAINTENANCE  (/api 밖 화면 파일은 통과)
+│   ※ 위 세 필터는 순서 값이 같아 셋끼리 순서는 정해져 있지 않다
+├ RequestBodyLimitFilter      common/web/    @Order(HIGHEST_PRECEDENCE + 1)
+│   multipart 아닌 본문 &gt; MAX_BODY_BYTES(1MiB), chunked 포함 → 413 REQUEST_TOO_LARGE
+│   POST /api/employees/import(multipart) → spring.servlet.multipart 5MB/8MB 를 따른다
+│   그 밖의 multipart 가 길이를 안 알리면(chunked) → 413
+├ Spring Security 필터 체인(SecurityConfig.filterChain, 6-6 절)
+│   CSRF 검사 → 세션에서 로그인 복원
+│   └ AccountStateFilter      security/      AnonymousAuthenticationFilter 앞(6-1 절)
+│   └ 인가: /api/** authenticated
+└ DispatcherServlet → 컨트롤러
+
+모든 필터의 경로 판단: common/web/RequestPaths.of(request)   디코딩 + ";" 뒤 제거
+                       (getRequestURI() 를 직접 쓰지 않는다, 보안 점검 H1)</code></pre>
 
 </section>
 <section class="card">
