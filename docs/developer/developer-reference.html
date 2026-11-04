@@ -509,7 +509,7 @@
   <tr><td>HTTP</td><td>axios 1.20 (CSRF 쿠키 자동 처리)</td></tr>
   <tr><td>UI</td><td>Tailwind CSS 3.4, Radix UI 프리미티브(shadcn 방식), lucide-react 아이콘, FullCalendar 6.1, recharts 2.15</td></tr>
   <tr><td>폼</td><td>react-hook-form 7.54 + zod 3.24</td></tr>
-  <tr><td>빌드</td><td><code>npm run build</code> = <code>tsc &amp;&amp; vite build</code>. 별도 테스트 러너와 ESLint 설정 파일은 없다.</td></tr>
+  <tr><td>빌드</td><td><code>npm run build</code> = <code>tsc &amp;&amp; vite build</code>. 프런트엔드 테스트 러너와 린터(ESLint)는 없다(쓰지 않던 ESLint 와 <code>npm run lint</code> 는 2026-11-04 에 뺐다).</td></tr>
   <tr><td rowspan="3">운영</td><td>컨테이너</td><td>Docker Engine + docker compose 플러그인. 백엔드 이미지는 <code>eclipse-temurin:21-jre-jammy</code> 에 <code>postgresql-client-16</code>(pg_dump 등) 설치</td></tr>
   <tr><td>리버스 프록시</td><td>Caddy 2.8 (<code>frontend/Caddyfile</code>). 도메인을 주면 자동 HTTPS, <code>:80</code> 을 주면 HTTP</td></tr>
   <tr><td>시간대</td><td>모든 컨테이너 <code>TZ=Asia/Seoul</code>. 애플리케이션 <code>main()</code> 에서 JVM 기본 시간대를 Asia/Seoul 로 고정</td></tr>
@@ -645,7 +645,7 @@ npm run dev</code></pre>
 <ul>
   <li>Vite 개발 서버는 5173 포트, <code>server.host: true</code>(모든 인터페이스) 로 열린다.</li>
   <li><code>/api</code> 요청은 <code>http://localhost:8080</code> 으로 프록시되며 <code>Origin</code> 헤더를 <code>http://localhost:5173</code> 으로 바꾼다.</li>
-  <li>타입 검사는 <code>npm run build</code> 로 한다. <code>npm run lint</code> 는 정의되어 있으나 ESLint 설정 파일이 없다.</li>
+  <li>타입 검사는 <code>npm run build</code> 로 한다. 린트 명령(<code>npm run lint</code>)은 없다(설정 없이 돌지 않던 ESLint 를 2026-11-04 에 뺐다).</li>
 </ul>
 
 </section>
