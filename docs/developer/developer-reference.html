@@ -1384,29 +1384,57 @@ logging:
 
 <section class="card">
 <h3 id="s6-1"><span class="badge">6-1</span> <span class="ttl">인증 방식</span></h3>
-<p>인증은 서버 세션 방식이다. JWT 는 사용하지 않는다. 로그인에 성공하면 세션이 PostgreSQL 의 <code>spring_session</code> 테이블에 저장되고, 브라우저에는 세션 ID 쿠키(<code>SESSION</code>, HttpOnly, SameSite=Lax, 운영 시 Secure)가 발급된다.</p>
-<h4>로그인 처리 순서(<code>auth/AuthService.login</code>)</h4>
-<ol>
-  <li>접속 IP 를 구하고 <code>LoginAttemptService.tryAcquire</code> 로 시도 횟수를 선점한다. 차단 중이면 429 <code>TOO_MANY_LOGIN_ATTEMPTS</code>.</li>
-  <li><code>AuthenticationManager</code> 로 ID(<code>employees.email</code>, 관리자는 <code>admin</code>)와 비밀번호를 검증한다. 이메일 칸이 암호문이므로 계정은 소문자 이메일의 HMAC 지문 <code>email_hash</code> 로 찾는다(<code>EmployeeRepositoryImpl.findByEmail</code>, 대소문자 무시). 지문과 BCrypt 해시로 어떻게 대조하는지는 6-2 절 "로그인 대조 과정"에 있다. 실패 시 응답 시간을 균등화한 뒤 401 <code>INVALID_CREDENTIALS</code> 와 함께 "(n / 5)" 횟수를 알린다. 재직(ACTIVE) 상태가 아닌 계정은 여기서 실패한다.</li>
-  <li>짧은 읽기 전용 트랜잭션으로 직원 정보를 다시 읽어 <code>MeResponse</code> 를 만든다.</li>
-  <li>성공 횟수 처리와 감사 기록(<code>LOGIN</code>) 후 세션을 수립한다: 기존 세션 무효화 → 세션 ID 교체(세션 고정 공격 방지) → CSRF 토큰 회전 → 세션 속성에 직원 ID 를 <code>principal_name</code> 으로 저장(ID 기준이라 이메일 변경에 영향받지 않음).</li>
-</ol>
-<p><code>AuthService.login</code> 과 <code>PasswordResetService.requestReset</code> 은 의도적으로 <code>@Transactional</code> 이 아니다. BCrypt 검증 동안 DB 연결을 잡은 채 감사 기록(<code>REQUIRES_NEW</code>)이 두 번째 연결을 기다리면 커넥션 풀이 고갈되기 때문이다. 이 메서드 안의 DB 작업은 <code>TransactionTemplate</code> 블록으로 짧게 유지한다.</p>
+<p>로그인 상태는 <strong>서버가 기억한다</strong>(서버 세션). 로그인하면 서버가 DB 에 "이 사람 로그인함" 기록을 만들고, 브라우저에는 그 기록을 가리키는 번호표(쿠키 <code>SESSION</code>)만 준다. 브라우저는 요청마다 번호표를 보내고, 서버는 기록을 보고 누구인지 안다. 번호표는 자바스크립트가 읽을 수 없고, 다른 사이트에서 보낸 요청에는 실리지 않으며, 운영에서는 https 로만 오간다. JWT 는 쓰지 않는다.</p>
 
-<h4>매 요청 계정 상태 재확인(<code>security/AccountStateFilter</code>)</h4>
-<ul>
-  <li><code>/api/</code> 요청마다 주체를 DB 에서 다시 읽는다. 계정이 없거나 ACTIVE 가 아니면 세션을 무효화하고 401 을 반환한다. 역할 변경·퇴사 처리는 다음 요청부터 즉시 반영된다.</li>
-  <li><code>password_change_required</code> 가 참이면 허용 목록(<code>POST /api/auth/login</code>, <code>GET /api/auth/csrf</code>, <code>GET /api/auth/me</code>, <code>POST /api/auth/logout</code>, <code>POST /api/auth/idle-logout</code>, <code>PATCH /api/employees/me/password</code>, <code>GET /api/license</code>) 외의 요청은 403 <code>PASSWORD_CHANGE_REQUIRED</code>.</li>
-</ul>
+<h4>로그인할 때</h4>
+<ol>
+  <li><strong>시도 횟수 먼저 세기</strong>: 같은 PC(IP)에서 5번 틀리면 15분 동안 막는다. 비밀번호를 보기 전에 먼저 한 번으로 세어서, 한꺼번에 여러 번 보내도 5번을 넘지 못한다.</li>
+  <li><strong>아이디·비밀번호 확인</strong>: 아이디(이메일, 관리자는 <code>admin</code>)로 직원을 찾고 비밀번호가 맞는지 본다. 이메일은 DB 에 암호문으로 있어 그대로는 찾을 수 없으므로, 이메일로 만든 "지문"으로 찾는다(대문자·소문자 구별 안 함). 재직 중이 아닌 계정도 여기서 실패한다. 틀리면 "(2 / 5)" 처럼 몇 번째인지 알려 준다. 퇴사자처럼 빨리 실패하는 경우도 응답 시간을 맞춰서, 걸린 시간으로 "있었던 계정인지" 알아내지 못하게 한다.</li>
+  <li><strong>내 정보 읽기</strong>: 화면에 보낼 직원 정보(이름, 부서, 역할, 자동 로그아웃 시간)를 읽는다.</li>
+  <li><strong>새 번호표 주기</strong>: 같은 브라우저에 남아 있던 옛 세션은 버리고 새 번호로 바꾼다. 남이 미리 심어 둔 번호를 그대로 쓰게 하는 공격(세션 고정)을 막기 위해서다. CSRF 토큰도 새로 바꾼다. 세션에는 이메일이 아니라 직원 번호를 적어 두어, 이메일이 바뀌어도 "이 사람의 세션 모두 끊기"가 된다.</li>
+</ol>
+<p>로그인 처리 전체를 DB 트랜잭션 하나로 묶지 않았다. 비밀번호 확인(BCrypt)은 일부러 느린 계산인데, 그동안 DB 연결을 붙잡고 있으면 감사 기록이 연결 하나를 더 기다리다 연결이 바닥난다(보안 점검 M1). 그래서 DB 작업은 필요한 곳만 짧게 묶는다. 비밀번호 재설정 요청도 같다.</p>
+
+<h4>요청할 때마다</h4>
+<p>로그인한 사람의 요청이 올 때마다 직원 정보를 DB 에서 다시 읽는다. 그래서 퇴사 처리나 역할 변경이 다음 요청부터 바로 반영된다. 재직 중이 아니면 그 자리에서 세션을 지우고 로그인 화면으로 보낸다. 비밀번호를 바꿔야 하는 계정(예: 처음 설치한 관리자)은 비밀번호 변경과 로그인·로그아웃 같은 몇 가지 말고는 아무것도 못 한다.</p>
 
 <h4>로그아웃</h4>
 <table>
-  <tr><th>엔드포인트</th><th>동작</th></tr>
-  <tr><td><code>POST&nbsp;/api/auth/logout</code></td><td>해당 사용자의 모든 기기 세션을 삭제(<code>SessionTerminator.terminateAll</code>)하고 SSE 로 다른 탭에 <code>signed-out</code> 을 보낸다. 감사 "로그아웃(모든 기기)".</td></tr>
-  <tr><td><code>POST&nbsp;/api/auth/idle-logout</code></td><td>현재 브라우저 세션만 종료. 화면이 <code>idleTimeoutSeconds</code>(기본 600초) 동안 사람의 입력(클릭·키보드·휠·터치·스크롤)이 없을 때 호출한다. 감사 "자동 로그아웃(N분 동안 사용 없음)".</td></tr>
+  <tr><th>언제</th><th>무엇이 끊기나</th></tr>
+  <tr><td>로그아웃 버튼</td><td>그 사람의 <strong>모든 기기</strong> 세션. 열려 있는 다른 창도 바로 로그인 화면으로 간다</td></tr>
+  <tr><td>10분 동안 손을 안 댐(자동 로그아웃)</td><td><strong>이 브라우저만</strong>. 클릭·키보드·스크롤 같은 사람의 입력만 센다(자동 새로 고침은 안 셈). 시간은 <code>SESSION_TIMEOUT</code>(4-1 절)</td></tr>
+  <tr><td>비밀번호 변경</td><td>다른 기기 전부. 지금 쓰는 세션은 번호만 바꿔 계속 쓴다</td></tr>
+  <tr><td>비밀번호 재설정 완료, 퇴사 처리, 복원 완료</td><td>전부</td></tr>
 </table>
-<p>세션은 비밀번호 변경(다른 세션 종료 + 현재 세션 ID 교체), 비밀번호 재설정 완료(전체 종료), 퇴사 처리(전체 종료), 복원 완료(전체 삭제) 시에도 종료된다. 동시 로그인 수 제한은 없다. "로그인 상태 유지" 기능은 없으며 로그인 화면은 ID 만 <code>localStorage</code> 에 기억한다.</p>
+<p>동시에 여러 기기에서 로그인할 수 있다. "로그인 상태 유지" 기능은 없고, 로그인 화면은 아이디만 브라우저에 기억한다.</p>
+
+<h4>코드 흐름</h4>
+<pre><code>POST /api/auth/login
+└ AuthController.login
+  └ AuthService.login                          ※ @Transactional 아님(아래 설명)
+     ① LoginAttemptService.tryAcquire(IP)      막힌 IP → 429 TOO_MANY_LOGIN_ATTEMPTS
+     ② AuthenticationManager.authenticate
+        └ CustomUserDetailsService
+           └ EmployeeRepositoryImpl.findByEmail   email_hash(소문자 이메일의 HMAC)로 찾기
+        └ BCrypt 로 password_hash 대조            (6-2 절 "로그인 대조 과정")
+        실패 → equalizeTiming → 401 INVALID_CREDENTIALS "(n / 5)"
+     ③ TransactionTemplate(읽기 전용) → MeResponse
+     ④ loginSucceeded → 감사 LOGIN → establishSession
+        └ 옛 세션 invalidate → 세션 ID 교체 → CSRF 토큰 교체
+        └ PRINCIPAL_NAME_INDEX_NAME = 직원 ID     (spring_session.principal_name)
+
+모든 /api/ 요청
+└ AccountStateFilter
+   └ 직원 다시 읽기(CustomUserDetailsService)
+      ACTIVE 아님            → 세션 invalidate → 401
+      password_change_required → 허용 목록 밖이면 403 PASSWORD_CHANGE_REQUIRED
+                               (login, csrf, me, logout, idle-logout,
+                                PATCH /api/employees/me/password, GET /api/license)
+
+POST /api/auth/logout
+└ AuthService.logout → SessionTerminator.terminateAll → RealtimeHub.signOut(SSE "signed-out")
+POST /api/auth/idle-logout
+└ AuthService.idleLogout → 이 세션만 invalidate → SessionTerminator.sessionEnded</code></pre>
 
 </section>
 <section class="card">
