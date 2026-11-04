@@ -30,7 +30,6 @@ repositories {
 }
 
 val queryDslVersion = "7.7"    // OpenFeign 유지보수 포크(io.github.openfeign.querydsl), CVE-2024-49203 수정, Hibernate 7 대응
-val mapstructVersion = "1.6.3"
 val poiVersion = "5.4.0"
 
 // 보안 패치 고정값(jackson 2.21.5 / commons-lang3 3.18.0)은 Boot 4.1.1 관리 버전
@@ -70,18 +69,12 @@ dependencies {
     annotationProcessor("jakarta.annotation:jakarta.annotation-api")
     annotationProcessor("jakarta.persistence:jakarta.persistence-api")
 
-    // MapStruct
-    implementation("org.mapstruct:mapstruct:$mapstructVersion")
-    annotationProcessor("org.mapstruct:mapstruct-processor:$mapstructVersion")
-
     // Excel (Apache POI)
     implementation("org.apache.poi:poi-ooxml:$poiVersion")
 
     // Lombok
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")
-    // Lombok + MapStruct binding
-    annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
 
     // Development
     developmentOnly("org.springframework.boot:spring-boot-devtools")
