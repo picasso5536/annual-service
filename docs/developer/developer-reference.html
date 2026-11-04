@@ -1556,18 +1556,69 @@ IP: HttpServletRequest.getRemoteAddr()
 </section>
 <section class="card">
 <h3 id="s6-6"><span class="badge">6-6</span> <span class="ttl">CSRF, CORS, 보안 헤더</span></h3>
-<table>
-  <tr><th>항목</th><th>내용</th></tr>
-  <tr><td>CSRF</td><td>SPA 모드(<code>csrf.spa()</code>). 쿠키 <code>XSRF-TOKEN</code>(JS 읽기 가능, HttpOnly 없음은 의도: 화면이 값을 읽어 헤더로 보내야 한다) 값을 헤더 <code>X-XSRF-TOKEN</code> 으로 보낸다. 쿠키는 SameSite=Lax(<code>SecurityConfig.xsrfCookieRepository</code>, 2026-11-03 ZAP Z5), Secure 는 HTTPS 요청일 때. <code>GET /api/auth/csrf</code> 로 발급, 로그인 시 회전, 로그아웃 시 삭제. 프런트는 앱 시작·로그인·로그아웃 뒤에 다시 받는다.</td></tr>
-  <tr><td>CORS</td><td>허용 출처 <code>app.cors.allowed-origins</code>, 메서드 GET/POST/PUT/PATCH/DELETE/OPTIONS, <code>allowCredentials=false</code>(동일 출처 전제), 노출 헤더 <code>Content-Disposition</code>, maxAge 3600</td></tr>
-  <tr><td>CSP</td><td><code>SecurityConfig.CONTENT_SECURITY_POLICY</code> = <code>default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'</code>. <code>form-action</code>·<code>frame-ancestors</code>·<code>base-uri</code> 는 <code>default-src</code> 가 대신 정해 주지 않아 따로 적는다(2026-11-03 ZAP Z4). <code>style-src 'unsafe-inline'</code> 은 UI 라이브러리의 인라인 style 때문이며 스크립트는 <code>'self'</code> 로 막힌다(6-12 절). <code>SecurityConfigHeadersTest</code> 가 지시어와 쿠키 속성을 확인한다</td></tr>
-  <tr><td>기타 헤더</td><td>Spring 기본(X-Frame-Options DENY, X-Content-Type-Options nosniff, HTTPS 시 HSTS) + <code>Referrer-Policy: strict-origin-when-cross-origin</code>, <code>Permissions-Policy: geolocation=(), microphone=(), camera=()</code></td></tr>
-  <tr><td>공개 경로</td><td><ul>
-    <li><code>/api/auth/login</code>, <code>/api/auth/csrf</code>, <code>/api/auth/password-reset/**</code></li>
-    <li><code>/api/license</code></li>
-    <li>Swagger 경로, <code>/actuator/health</code></li>
-    <li>그 외 <code>/api/**</code> 는 인증 필요. 비 API 경로(SPA 정적 파일)는 허용</li></ul></td></tr>
-</table>
+<h4>CSRF(다른 사이트가 몰래 보내는 요청 막기)</h4>
+<p>사용자가 로그인한 채로 다른 사이트를 열면, 그 사이트가 우리 서버로 요청을 몰래 보낼 수 있다. 브라우저는 그 요청에도 로그인 쿠키를 실어 보내므로, 서버는 쿠키만 보고는 진짜 요청인지 구별할 수 없다. 그래서 저장·수정·삭제 요청에는 <strong>CSRF 토큰</strong>을 하나 더 요구한다.</p>
+<ul>
+  <li>서버가 토큰을 쿠키(<code>XSRF-TOKEN</code>)로 준다. 우리 화면은 이 쿠키를 읽어 요청 헤더에 다시 넣어 보낸다. 다른 사이트는 우리 쿠키를 읽을 수 없으므로 헤더를 만들 수 없다.</li>
+  <li>화면이 읽어야 하므로 이 쿠키는 일부러 자바스크립트가 읽을 수 있게 둔다(로그인 쿠키 <code>SESSION</code> 은 읽을 수 없다).</li>
+  <li>토큰은 앱이 처음 열릴 때 받고, 로그인할 때 새것으로 바꾸고, 로그아웃할 때 지운다. 화면은 로그인·로그아웃 뒤에 다시 받는다.</li>
+</ul>
+
+<h4>CORS(다른 주소의 화면이 API 를 부르는 것)</h4>
+<p>우리 화면과 API 는 같은 주소에서 나온다(운영은 Caddy 뒤 같은 도메인, 개발은 Vite 가 대신 전달). 그래서 다른 주소에서 API 를 부를 일이 없다. 허용 목록은 설정에 두지만, 다른 주소에서 로그인 쿠키를 실어 보내는 것은 허용하지 않는다.</p>
+
+<h4>CSP(이 페이지가 불러와도 되는 것 정하기)</h4>
+<p>응답 헤더로 브라우저에게 "이 페이지는 우리 서버의 파일만 실행·표시한다"고 알린다. 누군가 화면에 스크립트를 끼워 넣어도 브라우저가 실행하지 않는다.</p>
+<ul>
+  <li>스크립트, 이미지, 글꼴, API 호출은 우리 서버에서 온 것만 허용한다.</li>
+  <li>다른 사이트가 우리 화면을 틀(iframe) 안에 넣지 못하게 하고, 화면의 입력 양식이 다른 사이트로 전송되지 못하게 한다. 이 두 가지는 기본값이 대신 정해 주지 않아 따로 적었다(ZAP Z4).</li>
+  <li>스타일만 예외로 화면 안에 직접 쓴 것(인라인 style)을 허용한다. 화면 UI 라이브러리가 그렇게 쓰기 때문이다. 스크립트는 여전히 막혀 있다(6-12 절).</li>
+</ul>
+
+<h4>그 밖의 보안 헤더</h4>
+<ul>
+  <li>다른 사이트의 틀(iframe) 안에서 열리지 않게 한다.</li>
+  <li>브라우저가 파일 종류를 멋대로 짐작하지 않게 한다.</li>
+  <li>HTTPS 로 접속하면 다음부터도 HTTPS 로만 접속하게 한다.</li>
+  <li>다른 사이트로 이동할 때 주소 전체가 아니라 도메인만 알려 준다.</li>
+  <li>위치·마이크·카메라를 쓰지 않는다고 브라우저에 알린다.</li>
+</ul>
+
+<h4>로그인 없이 열리는 주소</h4>
+<ul>
+  <li>로그인, CSRF 토큰 받기, 비밀번호 재설정</li>
+  <li>라이선스 상태</li>
+  <li>상태 확인(<code>/actuator/health</code>, 3-8 절), API 문서(Swagger, 운영에서는 꺼짐)</li>
+  <li>화면 파일(HTML·JS·CSS)</li>
+</ul>
+<p>그 밖의 <code>/api/</code> 주소는 모두 로그인이 필요하다. 누가 무엇을 할 수 있는지는 기능마다 따로 정한다(역할 권한).</p>
+
+<h4>코드 흐름</h4>
+<pre><code>SecurityConfig.filterChain
+├ csrf(spa + xsrfCookieRepository)
+│   쿠키 XSRF-TOKEN: HttpOnly 끔(화면이 읽어야 함), SameSite=Lax(ZAP Z5), HTTPS 면 Secure
+│   화면(axios) → 헤더 X-XSRF-TOKEN 으로 되돌려 보냄
+│   GET /api/auth/csrf 발급 · 로그인 때 교체(AuthService) · 로그아웃 때 삭제(CsrfLogoutHandler)
+├ cors(corsConfigurationSource)
+│   허용 출처 = app.cors.allowed-origins(운영은 APP_ORIGIN, 4-1 절)
+│   메서드 GET·POST·PUT·PATCH·DELETE·OPTIONS · allowCredentials=false
+│   노출 헤더 Content-Disposition(엑셀 파일 이름) · maxAge 3600초
+├ headers
+│   Content-Security-Policy = CONTENT_SECURITY_POLICY
+│     default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+│     img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none';
+│     base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+│   Referrer-Policy: strict-origin-when-cross-origin
+│   Permissions-Policy: geolocation=(), microphone=(), camera=()
+│   (Spring 기본) X-Frame-Options: DENY · X-Content-Type-Options: nosniff · HTTPS 면 HSTS
+└ authorizeHttpRequests
+    PUBLIC_PATHS → permitAll
+      /api/auth/login, /api/auth/csrf, /api/auth/password-reset/**, /api/license,
+      /swagger-ui/**, /swagger-ui.html, /v3/api-docs/**, /actuator/health
+    /api/** → authenticated
+    그 밖(화면 파일) → permitAll
+
+검사: SecurityConfigHeadersTest(CSP 지시어·쿠키 속성)</code></pre>
 
 </section>
 <section class="card">
