@@ -332,7 +332,8 @@
       <li><a href="#s2-5">2.5 로컬 비밀값</a></li>
       <li><a href="#s2-6">2.6 초기 계정과 초기 데이터</a></li>
       <li><a href="#s2-7">2.7 테스트 실행</a></li>
-      <li><a href="#s2-8">2.8 테스트 환경(testenv)</a></li>
+      <li><a href="#s2-8">2.8 테스트용 기본 계정</a></li>
+      <li><a href="#s2-9">2.9 테스트 환경(testenv)</a></li>
     </ol>
   </li>
   <li><a href="#s3"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4l13 8-13 8z"/></svg><span class="lbl">3. 빌드와 배포</span></a>
@@ -620,7 +621,7 @@
 <!-- ===================================================== -->
 <h2 id="s2"><span class="num">2<span class="vh">.</span></span> <span class="ttl">로컬 개발 환경 구성과 실행</span></h2>
 <div class="chapter-intro">
-<p>개발자 PC 에서 코드를 고치고 바로 확인하기 위한 환경이다. DB(PostgreSQL)만 Docker 로 띄우고, 백엔드는 <code>bootRun</code>, 프런트엔드는 <code>npm run dev</code> 로 PC 에서 직접 실행한다. 서버에 올리는 jar 빌드와 Docker 설치는 <a href="#s3">3장</a>, 운영과 같은 모양(jar·<code>prod</code> 프로필·Docker·Caddy)을 PC 에서 미리 띄워 보는 곳은 <a href="#s2-8">2.8 절 testenv</a> 다.</p>
+<p>개발자 PC 에서 코드를 고치고 바로 확인하기 위한 환경이다. DB(PostgreSQL)만 Docker 로 띄우고, 백엔드는 <code>bootRun</code>, 프런트엔드는 <code>npm run dev</code> 로 PC 에서 직접 실행한다. 서버에 올리는 jar 빌드와 Docker 설치는 <a href="#s3">3장</a>, 운영과 같은 모양(jar·<code>prod</code> 프로필·Docker·Caddy)을 PC 에서 미리 띄워 보는 곳은 <a href="#s2-9">2.9 절 testenv</a> 다.</p>
 </div>
 
 <section class="card">
@@ -698,7 +699,35 @@ npm run dev</code></pre>
 
 </section>
 <section class="card">
-<h3 id="s2-8"><span class="badge">2.8</span> <span class="ttl">테스트 환경(testenv)</span></h3>
+<h3 id="s2-8"><span class="badge">2.8</span> <span class="ttl">테스트용 기본 계정</span></h3>
+<ul>
+  <li><strong>로컬 개발 DB:</strong> 처음에는 <code>admin</code> / <code>admin1234!</code> 하나뿐이다(2.6 절). 직원은 화면에서 직접 만든다.</li>
+  <li><strong>testenv:</strong> <code>testenv/seed.ps1</code> 이 아래 13개 계정과 부서·직급·휴가 신청 몇 건을 넣는다(2.9 절). 비밀번호는 <code>admin</code> 을 포함해 모두 <code>qwer1234</code> 다.</li>
+</ul>
+<table>
+  <tr><th>아이디</th><th>이름</th><th>권한</th><th>부서</th><th>입사일</th></tr>
+  <tr><td><code>admin</code></td><td>시스템관리자</td><td>시스템 관리자</td><td></td><td></td></tr>
+  <tr><td><code>hr@example.com</code></td><td>김인사</td><td>인사 관리자 + 팀장(경영지원팀)</td><td>경영지원팀</td><td>2019-03-04</td></tr>
+  <tr><td><code>finance.staff@example.com</code></td><td>박재무</td><td>사원</td><td>경영지원팀</td><td>2023-06-12</td></tr>
+  <tr><td><code>dev.lead@example.com</code></td><td>이개발</td><td>팀장</td><td>개발팀</td><td>2016-01-04(장기 근속)</td></tr>
+  <tr><td><code>platform.lead@example.com</code></td><td>최플랫폼</td><td>팀장</td><td>개발팀 › 플랫폼파트</td><td>2021-07-05</td></tr>
+  <tr><td><code>platform.staff@example.com</code></td><td>정백엔드</td><td>사원</td><td>플랫폼파트</td><td>2024-05-13</td></tr>
+  <tr><td><code>platform.new@example.com</code></td><td>한신입</td><td>사원</td><td>플랫폼파트</td><td>데이터를 넣은 날의 3개월 전(1년 미만)</td></tr>
+  <tr><td><code>service.lead@example.com</code></td><td>강서비스</td><td>팀장</td><td>개발팀 › 서비스파트</td><td>2022-02-14</td></tr>
+  <tr><td><code>service.staff@example.com</code></td><td>윤프론트</td><td>사원</td><td>서비스파트</td><td>2025-01-06</td></tr>
+  <tr><td><code>design.lead@example.com</code></td><td>오디자인</td><td>팀장</td><td>디자인팀</td><td>2020-09-01</td></tr>
+  <tr><td><code>design.staff@example.com</code></td><td>문디자인</td><td>사원</td><td>디자인팀</td><td>2024-10-07</td></tr>
+  <tr><td><code>sales.lead@example.com</code></td><td>송영업</td><td>팀장</td><td>영업팀</td><td>2022-11-21</td></tr>
+  <tr><td><code>sales.staff@example.com</code></td><td>배영업</td><td>사원</td><td>영업팀</td><td>2025-08-04</td></tr>
+</table>
+<ul>
+  <li><code>qwer1234</code> 는 새 비밀번호 규칙(6.3 절)에 맞지 않는다. 시드가 DB 에 직접 넣고 비밀번호 변경 요구도 꺼 두어서 로그인은 되고 첫 로그인 때 변경을 요구하지 않지만, 화면에서 이 값으로 바꾸려 하면 거부된다.</li>
+  <li>모든 계정 비밀번호가 같으므로 <code>-Lan</code> 으로 사내망에 열었을 때는 테스트가 끝나면 바로 닫는다.</li>
+</ul>
+
+</section>
+<section class="card">
+<h3 id="s2-9"><span class="badge">2.9</span> <span class="ttl">테스트 환경(testenv)</span></h3>
 <p><code>testenv/</code> 는 운영과 같은 구성(Caddy → 배포용 jar(prod 프로필) → PostgreSQL)에 가짜 메일 서버 mailpit 을 더한 별도 compose 프로젝트(<code>annual-leave-test</code>)이다. 개발용 포트(5432, 8080, 5173)와 겹치지 않는다.</p>
 <pre><code>.\testenv\setup.ps1              # jar 빌드 → 컨테이너 기동 → (처음이면) 테스트 데이터 투입
 .\testenv\setup.ps1 -SkipBuild   # 기존 jar 그대로 기동
