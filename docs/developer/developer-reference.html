@@ -882,7 +882,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </section>
 <section class="card">
 <h3 id="s3-6"><span class="badge">3-6</span> <span class="ttl">운영 시 컨테이너 명령어</span></h3>
-<p>서버의 <code>annual-leave/</code> 폴더에서 실행한다.</p>
+<p><code>annual-leave/</code> 경로로 접속해서(<code>cd annual-leave</code>) 실행해야 한다.</p>
 <table>
   <tr><th>하고 싶은 일</th><th>명령</th><th>설명</th></tr>
   <tr><td>켜기·새 버전으로 바꾸기</td><td><code>docker compose -f docker-compose.prod.yml up -d --build</code></td><td>처음 켤 때, 새 <code>app.jar</code> 로 바꿀 때(3-7 절), <code>.env</code> 를 고쳤을 때(3-5 절) 쓴다. 바뀐 컨테이너만 새로 만든다.</td></tr>
