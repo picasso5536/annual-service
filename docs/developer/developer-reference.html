@@ -2750,11 +2750,11 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 </table>
 
 <h4>서비스가 직접 기록하는 사건</h4>
-<p>요청 단위 기록과 별개로, 결과가 확정된 뒤(대부분 트랜잭션 커밋 후)에만 남긴다. 롤백되면 남지 않는다. 아래 표는 사람이 실행해서 그 사람이 행위자로 남는 기록과, 사람 없이 시스템이 남기는 기록(행위자 SYSTEM)을 나누어 보인다. 시스템 쪽 마지막 줄의 예약 작업 실행 결과는 이벤트 로그가 아니라 자동화 탭에 남지만, 구분을 위해 함께 적었다.</p>
+<p>요청 단위 기록과 별개로, 결과가 확정된 뒤(대부분 트랜잭션 커밋 후)에만 남긴다. 롤백되면 남지 않는다. 아래 표는 사람이 실행해서 그 사람이 행위자로 남는 기록과, 사람 없이 시스템이 남기는 기록(행위자 SYSTEM, 예약 작업 실행 결과는 행위자 없음)을 나누어 보인다. 시스템 쪽 마지막 줄의 예약 작업 실행 결과는 이벤트 로그가 아니라 자동화 탭에 남지만, 구분을 위해 함께 적었다.</p>
 <table>
   <tr><th>구분</th><th>동작 코드(화면 표시)</th><th>대상</th><th>언제</th><th>상세 문구</th><th>행위자</th><th>위치</th></tr>
   <tr><td rowspan="22" class="area">사용자가 실행</td><td>LOGIN(로그인)</td><td>auth</td><td>로그인 성공</td><td>"로그인 성공"</td><td>본인</td><td rowspan="5"><code>auth/AuthService</code></td></tr>
-  <tr><td>LOGIN, 실패</td><td>auth</td><td>ID·비밀번호 오류, 비활성 계정</td><td>"로그인 실패: {이름 계정 | 마스킹 ID} · IP {ip}"</td><td>없음(actor_name 에 마스킹 ID). 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
+  <tr><td>LOGIN, 실패</td><td>auth</td><td>ID·비밀번호 오류, 비활성 계정</td><td>"로그인 실패: {이름 계정 | 마스킹 ID} · IP {ip}"</td><td>없음. actor_name 은 있는 계정이면 "이름 (아이디)", 없는 아이디면 앞 두 글자만 남긴 값. 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
   <tr><td>LOGIN, 실패</td><td>auth</td><td>IP 차단 중 첫 요청(차단 기간당 1회)</td><td>"로그인 차단(시도 과다): … · IP {ip}"</td><td>없음. 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
   <tr><td>LOGOUT(로그아웃)</td><td>auth</td><td>수동 로그아웃</td><td>"로그아웃(모든 기기)"</td><td>본인</td></tr>
   <tr><td>LOGOUT</td><td>auth</td><td>미사용 자동 로그아웃</td><td>"자동 로그아웃(N분 동안 사용 없음)"</td><td>본인</td></tr>
@@ -2765,8 +2765,8 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>force_cancel(강제 취소)</td><td>leave-requests #id</td><td>관리자 강제 취소</td><td>"강제 취소: {요약} / 사유: {사유}"</td><td>관리자</td></tr>
   <tr><td>blackout_reject(금지 기간 자동 반려)</td><td>leave-requests #id</td><td>금지 기간 지정으로 대기 건 반려</td><td>"금지 기간 자동 반려: {요약} / {금지 기간 이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
   <tr><td>blackout_cancel(금지 기간 자동 취소)</td><td>leave-requests #id</td><td>CANCEL_ALL 모드로 승인 건 취소</td><td>"금지 기간 자동 취소: {요약} / {이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
-  <tr><td>auto_approve(자동 승인)</td><td>leave-requests #id</td><td>신청 즉시 또는 스위치를 켤 때 자동 승인</td><td>"자동 승인({경로 라벨}): {요약}"</td><td>신청자 또는 스위치를 켠 사람</td></tr>
-  <tr><td>auto_approve_cancel(취소 자동 승인)</td><td>leave-requests #id</td><td>취소 요청 자동 확정</td><td>"취소 자동 승인({경로 라벨}): {요약}"</td><td>같음</td></tr>
+  <tr><td>auto_approve(자동 승인)</td><td>leave-requests #id</td><td>신청 즉시 또는 스위치를 켤 때 자동 승인</td><td>"자동 승인({경로 라벨}): {요약}"</td><td>신청자 또는 스위치를 켠 사람. 기동 시(<code>leave/OwnApprovalStartup</code>) 처리한 건은 SYSTEM</td></tr>
+  <tr><td>auto_approve_cancel(취소 자동 승인)</td><td>leave-requests #id</td><td>취소 요청 자동 확정</td><td>"취소 자동 승인({경로 라벨}): {요약}"</td><td>취소를 요청한 신청자 또는 스위치를 켠 사람. 기동 시 처리한 건은 SYSTEM</td></tr>
   <tr><td>auto_approve(자동 승인)</td><td>awards #id</td><td>포상 신청 자동 승인</td><td>"포상 자동 승인: {항목·직원}"</td><td>신청자</td><td rowspan="3"><code>award/AwardService</code></td></tr>
   <tr><td>self_approve(자가 승인)</td><td>awards #id</td><td>본인 포상을 본인이 승인</td><td>"포상 본인 승인: …"</td><td>본인</td></tr>
   <tr><td>self_grant(본인 지급)</td><td>awards #id</td><td>지급 대상에 본인 포함</td><td>"포상 본인 지급: …"</td><td>본인</td></tr>
@@ -2776,9 +2776,9 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>auto_approve_reset(자동 승인 해제)</td><td>departments #id</td><td>팀장이 바뀌어 그 부서의 자동 승인 스위치를 끔</td><td>"{부서} 팀장 변경({전} → {후}) …"</td><td>관리자</td></tr>
   <tr><td>restore(데이터 복원)</td><td>backups</td><td>복원 성공·실패(검증 실패 포함). 복원이 이벤트 로그 테이블도 되돌리므로 복원 뒤에 기록</td><td>파일명, 버전, 결과</td><td>복원한 SYSTEM_ADMIN</td><td><code>backup/RestoreService</code></td></tr>
   <tr><td rowspan="4" class="area">시스템이 기록</td><td>auto_expire(기한 경과 자동 취소)</td><td>leave-requests #id</td><td>기동 시(<code>leave/OwnApprovalStartup</code>) 본인 결재 대상 중 날짜가 지난 대기 건 취소</td><td>"기한 경과 자동 취소({경로 라벨}): {요약}"</td><td>SYSTEM</td><td><code>leave/LeaveRequestService</code></td></tr>
-  <tr><td>HOLIDAY_ADJUST</td><td>leave_request</td><td>새 공휴일로 휴가 일수 재계산·자동 취소(동기화 커밋 후)</td><td>조정 내용(직원·기간·변경 일수)</td><td>SYSTEM</td><td><code>leave/HolidayImpactService</code></td></tr>
-  <tr><td>mail_send(메일 발송)</td><td>mail</td><td>모든 메일 발송 시도(계정 생성, 재설정, 휴가, 참조, 공지). 실패는 success=false</td><td>"{종류} · 받는 사람 {최대 10명, 외 N명} (참조 …) · 제목: … [· 실패: 첫 줄]". 본문은 저장하지 않음</td><td>SYSTEM</td><td><code>mail/AuditMailRecorder</code></td></tr>
-  <tr><td>(이벤트 로그 아님) 예약 작업 실행 결과</td><td>scheduled_job_runs</td><td>공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업이 실행될 때마다(마지막 한 건만)</td><td>성공·실패·건너뜀과 메시지</td><td>SYSTEM</td><td><code>batch/JobRunRecorder</code>(자동화 탭, 16-4 절)</td></tr>
+  <tr><td>HOLIDAY_ADJUST</td><td>leave_request(대상 ID 없음)</td><td>새 공휴일로 휴가 일수 재계산·자동 취소(동기화 커밋 후)</td><td>"leaveRequest={번호} | {종류} {시작} ~ {끝}: …" 신청 번호·종류·기간·변경 일수. 직원 이름은 넣지 않는다</td><td>SYSTEM</td><td><code>leave/HolidayImpactService</code></td></tr>
+  <tr><td>mail_send(메일 발송)</td><td>mail</td><td>모든 메일 발송 시도(계정 생성, 재설정, 휴가, 참조, 공지, 엑셀 비밀번호 안내). 실패는 success=false</td><td>"{종류} · 받는 사람 {최대 10명, 외 N명} (참조 …) · 제목: … [· 실패: 첫 줄]". 본문은 저장하지 않음</td><td>SYSTEM</td><td><code>mail/AuditMailRecorder</code></td></tr>
+  <tr><td>(이벤트 로그 아님) 예약 작업 실행 결과</td><td>scheduled_job_runs</td><td>공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업이 예약 시각에 실행될 때마다(마지막 한 건만). 기동 시 공휴일 동기화와 관리자가 연도 없이 실행한 수동 연차 부여도 같은 칸에 남는다</td><td>성공·실패·건너뜀과 메시지</td><td>없음(기록에 행위자 칸이 없다)</td><td><code>batch/JobRunRecorder</code>(자동화 탭, 16-4 절)</td></tr>
 </table>
 
 <h4>기록되지 않는 것</h4>
@@ -2930,7 +2930,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 
 </section>
 
-<p class="small">본 문서는 2026년 10월 30일 기준 코드로 작성되었다. 코드가 바뀌면 해당 절을 함께 갱신한다.</p>
+<p class="small">본 문서는 2026년 11월 4일 기준 코드와 대조했다. 코드가 바뀌면 해당 절을 함께 갱신한다.</p>
 
 <button id="to-top" type="button" aria-label="맨 위로">↑ 맨 위로</button>
 <script>
