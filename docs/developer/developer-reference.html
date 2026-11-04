@@ -588,7 +588,7 @@
                                  └──► postgres:5432 (PostgreSQL 16, 내부 네트워크 전용)</code></pre>
 <ul>
   <li>백엔드 포트 8080 은 <code>expose</code> 로만 선언되어 호스트에 열리지 않는다. 외부 진입점은 Caddy 의 80/443 뿐이다.</li>
-  <li>시크릿(DB 비밀번호, SMTP 비밀번호, 공휴일 API 키)은 Docker secrets 파일로 주입되며 애플리케이션은 <code>spring.config.import: optional:configtree:/run/secrets/</code> 로 읽는다.</li>
+  <li>시크릿 4개(DB 비밀번호, SMTP 비밀번호, 공휴일 API 키, 개인정보 암호화 키)는 서버의 <code>secrets/</code> 폴더에 파일로 둔다. Docker 가 이 파일들을 backend 컨테이너 안의 <code>/run/secrets/&lt;이름&gt;</code> 으로 넣어 주고, 앱은 <code>spring.config.import: optional:configtree:/run/secrets/</code> 로 파일 이름을 설정 이름, 내용을 값으로 읽는다(예: <code>/run/secrets/db_password</code> → <code>${db_password}</code>). 자세한 표는 <a href="#s3-4">3.4 절</a>.</li>
   <li>백업 파일은 호스트 폴더(기본 <code>/var/backups/annual-leave</code>)를 컨테이너 <code>/backups</code> 에 연결하여 저장한다.</li>
   <li>헬스체크는 <code>/actuator/health</code> 를 30초 간격으로 호출한다(시작 유예 45초).</li>
 </ul>
