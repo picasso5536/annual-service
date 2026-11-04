@@ -420,7 +420,7 @@
     <ol>
       <li><a href="#s10-1">10-1 예약 작업</a></li>
       <li><a href="#s10-2">10-2 백업과 복원</a></li>
-      <li><a href="#s10-3">10-3 실시간 갱신</a></li>
+      <li><a href="#s10-3">10-3 실시간 갱신(SSE)</a></li>
     </ol>
   </li>
   <li><a href="#s11"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="lbl">11. 메일과 알림</span></a>
@@ -2334,7 +2334,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <section class="card">
-<h3 id="s10-3"><span class="badge">10-3</span> <span class="ttl">실시간 갱신(<code>realtime/</code>)</span></h3>
+<h3 id="s10-3"><span class="badge">10-3</span> <span class="ttl">실시간 갱신(SSE)</span></h3>
 <table>
   <tr><th>항목</th><th>값</th></tr>
   <tr><td>연결</td><td><code>GET /api/realtime</code>, 직원당 최대 10연결(초과 시 가장 오래된 연결에 <code>replaced</code> 후 종료), 30분 후 타임아웃(브라우저 재연결, 힌트 3초), 25초마다 <code>ping</code> 주석</td></tr>
