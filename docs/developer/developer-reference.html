@@ -749,9 +749,9 @@ npm run dev</code></pre>
 <section class="card">
 <h3 id="s3-1"><span class="badge">3.1</span> <span class="ttl">서버에 올릴 jar 만들기</span></h3>
 <p>작업 PC(Windows)의 저장소 맨 위 폴더에서 PowerShell 로 ①~④를 차례로 실행한다(③·④는 3.2 절).</p>
-<pre><code>① 재료 받기 → ② jar 하나 완성(화면+백엔드) → ③ 이름 맞추기 → ④ jar + 설정 파일을 tar.gz 로 묶기</code></pre>
-<p><strong>① 화면 라이브러리 받기</strong> (처음 한 번, <code>package-lock.json</code> 이 바뀌었을 때)<br>
-화면을 빌드할 때 쓸 라이브러리를 받는다. 결과물이 아니라 재료 준비다.</p>
+<pre><code>① 프론트 패키지 내려받기 → ② jar 하나 완성(화면+백엔드) → ③ 이름 맞추기 → ④ jar + 설정 파일을 tar.gz 로 묶기</code></pre>
+<p><strong>① 프론트 패키지 내려받기</strong> (처음 한 번, <code>package-lock.json</code> 이 바뀌었을 때)<br>
+화면 빌드에 필요한 패키지(React, Vite, TypeScript 등)를 <code>package-lock.json</code> 에 적힌 버전 그대로 npm 저장소에서 내려받는다. 결과물이 아니라 ②를 위한 준비다.</p>
 <pre><code>cd frontend; npm ci; cd ..</code></pre>
 <p>→ <code>frontend/node_modules</code> 생성</p>
 <p><strong>② jar 만들기</strong><br>
