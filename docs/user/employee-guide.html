@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>사원 사용 안내서</title>
+<style>
+  /* ---------- 색상 토큰 (developer-reference.html 과 같은 값) ---------- */
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f7; --appbar: #ffffff; --toc-bg: #f8f9fb; --surface: #ffffff; --surface-2: #f5f6f8;
+    --fg: #1f2328; --fg-2: #30363d; --muted: #5f6873; --line: #d8dce2; --line-soft: #e8ebef;
+    --accent: #25569e; --on-accent: #ffffff; --accent-text: #1f4a8a; --accent-soft: #e9eef7; --accent-line: #b7c7e3;
+    --head-bg: #eef1f5; --zebra: #f8f9fb; --table-bg: #ffffff; --link: #1f4a8a; --input-bg: #f4f5f7;
+    --note-bg: #fff8e1; --note-line: #d99c00; --warn-bg: #fdeeee; --warn-line: #d1434b; --tip-bg: #e9eef7; --tip-line: #25569e;
+    --ok-bg: #e3f4e8; --ok-fg: #1e6b38; --wait-bg: #fff1d6; --wait-fg: #8a5a00; --no-bg: #fde4e4; --no-fg: #a3262e;
+    --off-bg: #eceef1; --off-fg: #5f6873;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1a1a1a; --appbar: #202020; --toc-bg: #202020; --surface: #262626; --surface-2: #222222;
+    --fg: #e6e6e6; --fg-2: #cfcfcf; --muted: #9a9a9a; --line: #363636; --line-soft: #2e2e2e;
+    --accent: #3a6cb8; --on-accent: #ffffff; --accent-text: #8fb1e3; --accent-soft: #2a3240; --accent-line: #3e5a86;
+    --head-bg: #2b2b2b; --zebra: #232323; --table-bg: #202020; --link: #8fb1e3; --input-bg: #2a2a2a;
+    --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c; --tip-bg: #2a3240; --tip-line: #8fb1e3;
+    --ok-bg: #1f3526; --ok-fg: #8fd6a4; --wait-bg: #3a3018; --wait-fg: #f0c46a; --no-bg: #3c2224; --no-fg: #f19b9b;
+    --off-bg: #2e2e2e; --off-fg: #a8a8a8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #1a1a1a; --appbar: #202020; --toc-bg: #202020; --surface: #262626; --surface-2: #222222;
+      --fg: #e6e6e6; --fg-2: #cfcfcf; --muted: #9a9a9a; --line: #363636; --line-soft: #2e2e2e;
+      --accent: #3a6cb8; --on-accent: #ffffff; --accent-text: #8fb1e3; --accent-soft: #2a3240; --accent-line: #3e5a86;
+      --head-bg: #2b2b2b; --zebra: #232323; --table-bg: #202020; --link: #8fb1e3; --input-bg: #2a2a2a;
+      --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c; --tip-bg: #2a3240; --tip-line: #8fb1e3;
+      --ok-bg: #1f3526; --ok-fg: #8fd6a4; --wait-bg: #3a3018; --wait-fg: #f0c46a; --no-bg: #3c2224; --no-fg: #f19b9b;
+      --off-bg: #2e2e2e; --off-fg: #a8a8a8;
+    }
+  }
+
+  /* ---------- 기본 ---------- */
+  * { box-sizing: border-box; }
+  html { background: var(--bg); scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--fg); background: var(--bg); overflow-x: clip;
+    font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+    font-size: 16px; line-height: 1.8; word-break: keep-all; overflow-wrap: break-word;
+  }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  p { margin: 0 0 1em; }
+  ul, ol { padding-left: 1.4em; margin: 0.4em 0 1.1em; }
+  li { margin: 0.3em 0; }
+
+  /* ---------- 상단 바 ---------- */
+  .appbar {
+    position: sticky; top: 0; z-index: 20; height: 56px; display: flex; align-items: center; gap: 12px;
+    padding: 0 24px; background: var(--appbar); border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; white-space: nowrap; line-height: 1; }
+  .brand-name { font-weight: 800; font-size: 1.1rem; letter-spacing: -0.02em; }
+  .brand-sep { width: 1px; height: 18px; background: var(--line); flex: none; }
+  .brand-sub { color: var(--muted); font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; }
+  .appbar-tools { margin-left: auto; display: flex; gap: 8px; flex: none; }
+  .tool-btn {
+    height: 36px; padding: 0 12px; font: inherit; font-size: 0.84rem; font-weight: 600; line-height: 1; color: var(--fg);
+    background: var(--input-bg); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; white-space: nowrap;
+  }
+  .tool-btn:hover { background: var(--accent-soft); }
+  #toc-toggle { display: none; }
+
+  /* ---------- 2단 배치 ---------- */
+  .layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: start; }
+  .toc {
+    position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto;
+    padding: 24px 14px 40px 18px; background: var(--toc-bg); border-right: 1px solid var(--line); font-size: 0.92rem;
+  }
+  .toc-title { font-size: 0.95rem; font-weight: 700; margin: 0 0 10px 8px; }
+  .toc ol { list-style: none; margin: 0; padding: 0; }
+  .toc a {
+    display: flex; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--fg-2); line-height: 1.45;
+  }
+  .toc a .n { flex: none; width: 22px; color: var(--muted); font-weight: 700; text-align: right; }
+  .toc a:hover { background: var(--accent-soft); color: var(--fg); text-decoration: none; }
+  .toc a.active { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  .toc a.active .n { color: var(--on-accent); }
+  main { min-width: 0; max-width: 980px; padding: 32px 40px 96px; }
+
+  /* ---------- 제목 ---------- */
+  h1 { font-size: 2rem; font-weight: 800; line-height: 1.3; margin: 0 0 10px; letter-spacing: -0.03em; }
+  .lead { color: var(--fg-2); font-size: 1.05rem; margin-bottom: 22px; }
+  h2 { display: flex; align-items: center; gap: 14px; font-size: 1.55rem; font-weight: 800; margin: 56px 0 18px; scroll-margin-top: 72px; line-height: 1.35; }
+  h2 .num {
+    flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 8px;
+    border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 1.25rem;
+  }
+  h2::after { content: ""; flex: 1 1 40px; min-width: 24px; height: 2px; border-radius: 2px; background: var(--accent-line); }
+  h3 { font-size: 1.18rem; font-weight: 800; margin: 0 0 12px; line-height: 1.4; scroll-margin-top: 72px; }
+  h4 { font-size: 1.02rem; margin: 22px 0 8px; line-height: 1.4; }
+  h4::before { content: ""; display: inline-block; width: 4px; height: 0.95em; margin-right: 9px; border-radius: 2px; background: var(--accent); vertical-align: -0.1em; }
+
+  /* ---------- 카드·단계 ---------- */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 10px; margin: 0 0 18px; }
+  .card > :last-child { margin-bottom: 12px; }
+  .steps { counter-reset: step; list-style: none; padding: 0; margin: 8px 0 18px; }
+  .steps > li { counter-increment: step; position: relative; padding: 2px 0 10px 44px; margin: 0; }
+  .steps > li::before {
+    content: counter(step); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-text);
+    border: 1px solid var(--accent-line); font-weight: 800; font-size: 0.9rem;
+  }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 8px 0 18px; }
+  .tile { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 16px; }
+  .tile b { display: block; margin-bottom: 2px; }
+  .tile p { margin: 0; color: var(--fg-2); font-size: 0.95rem; }
+
+  /* ---------- 표 ---------- */
+  .table-wrap { overflow-x: auto; margin: 10px 0 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--table-bg); }
+  table { border-collapse: collapse; width: 100%; font-size: 0.97rem; line-height: 1.65; }
+  th, td { padding: 9px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+  th + th, td + td { border-left: 1px solid var(--line-soft); }
+  th { background: var(--head-bg); font-weight: 700; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  tr:nth-child(even) td { background: var(--zebra); }
+  td.nowrap { white-space: nowrap; }
+
+  /* ---------- 화면 글자 표시 ---------- */
+  .ui {
+    display: inline-block; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2);
+    font-weight: 600; font-size: 0.92em; line-height: 1.6; white-space: nowrap;
+  }
+  .msg { color: var(--fg-2); }
+  .msg::before { content: "“"; } .msg::after { content: "”"; }
+  kbd {
+    display: inline-block; padding: 0 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px;
+    background: var(--surface); font: 600 0.85em Consolas, "Malgun Gothic", monospace; line-height: 1.6;
+  }
+  .pill { display: inline-block; padding: 0 10px; border-radius: 999px; font-size: 0.86em; font-weight: 700; line-height: 1.7; white-space: nowrap; }
+  .p-wait { background: var(--wait-bg); color: var(--wait-fg); }
+  .p-ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .p-no { background: var(--no-bg); color: var(--no-fg); }
+  .p-off { background: var(--off-bg); color: var(--off-fg); }
+
+  /* ---------- 안내 상자 ---------- */
+  .note, .warn, .tip { padding: 12px 16px 12px 44px; margin: 14px 0 20px; border-radius: 10px; position: relative; border: 1px solid transparent; }
+  .note { background: var(--note-bg); border-color: var(--note-line); }
+  .warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .tip { background: var(--tip-bg); border-color: var(--tip-line); }
+  .note::before, .warn::before, .tip::before { position: absolute; left: 15px; top: 11px; font-weight: 700; }
+  .note::before { content: "ⓘ"; color: var(--note-line); }
+  .warn::before { content: "⚠"; color: var(--warn-line); }
+  .tip::before { content: "✓"; color: var(--tip-line); }
+  .note > :last-child, .warn > :last-child, .tip > :last-child { margin-bottom: 0; }
+
+  /* ---------- 자주 묻는 질문 ---------- */
+  details.faq { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 10px; }
+  details.faq summary { cursor: pointer; padding: 12px 16px; font-weight: 700; list-style: none; display: flex; gap: 10px; }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::before { content: "Q"; color: var(--accent-text); font-weight: 800; }
+  details.faq[open] summary { border-bottom: 1px solid var(--line-soft); }
+  details.faq .a { padding: 12px 16px 4px 40px; }
+
+  .meta-line { color: var(--muted); font-size: 0.88rem; margin: 0 0 24px; }
+  footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
+
+  /* ---------- 좁은 화면 ---------- */
+  @media (max-width: 960px) {
+    .layout { display: block; }
+    #toc-toggle { display: inline-block; }
+    .toc {
+      display: none; position: fixed; top: 56px; left: 0; right: 0; bottom: 0; height: auto; z-index: 15;
+      border-right: 0; border-bottom: 1px solid var(--line);
+    }
+    body.toc-open .toc { display: block; }
+    main { padding: 24px 16px 72px; }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .appbar { padding: 0 16px; }
+    .brand-sep, .brand-sub { display: none; }
+    h1 { font-size: 1.6rem; }
+    h2 { font-size: 1.3rem; gap: 10px; }
+    h2 .num { min-width: 36px; height: 36px; font-size: 1.05rem; }
+    .card { padding: 18px 16px 8px; }
+  }
+  @media print {
+    .appbar, .toc { display: none !important; }
+    .layout { display: block; }
+    main { max-width: none; padding: 0; }
+    .card, details.faq { break-inside: avoid; }
+    details.faq .a { display: block; }
+  }
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="brand">
+    <span class="brand-name">연차관리 시스템</span>
+    <span class="brand-sep" aria-hidden="true"></span>
+    <span class="brand-sub">사원 사용 안내서</span>
+  </div>
+  <div class="appbar-tools">
+    <button type="button" class="tool-btn" id="toc-toggle" aria-expanded="false" aria-controls="toc">목차</button>
+    <button type="button" class="tool-btn" id="theme-toggle">어둡게</button>
+  </div>
+</header>
+
+<div class="layout">
+<aside class="toc" id="toc" aria-label="목차">
+  <p class="toc-title">목차</p>
+  <nav>
+    <ol>
+      <li><a href="#s1"><span class="n">1</span><span>처음 로그인하기</span></a></li>
+      <li><a href="#s2"><span class="n">2</span><span>화면 둘러보기</span></a></li>
+      <li><a href="#s3"><span class="n">3</span><span>대시보드</span></a></li>
+      <li><a href="#s4"><span class="n">4</span><span>휴가 신청하기</span></a></li>
+      <li><a href="#s5"><span class="n">5</span><span>휴가 종류별 규칙</span></a></li>
+      <li><a href="#s6"><span class="n">6</span><span>신청이 안 될 때</span></a></li>
+      <li><a href="#s7"><span class="n">7</span><span>내 휴가 확인·취소</span></a></li>
+      <li><a href="#s8"><span class="n">8</span><span>포상휴가 신청</span></a></li>
+      <li><a href="#s9"><span class="n">9</span><span>캘린더</span></a></li>
+      <li><a href="#s10"><span class="n">10</span><span>팀</span></a></li>
+      <li><a href="#s11"><span class="n">11</span><span>개인 설정</span></a></li>
+      <li><a href="#s12"><span class="n">12</span><span>알림과 메일</span></a></li>
+      <li><a href="#s13"><span class="n">13</span><span>내 연차는 어떻게 계산되나</span></a></li>
+      <li><a href="#s14"><span class="n">14</span><span>휴대폰에서 쓰기</span></a></li>
+      <li><a href="#s15"><span class="n">15</span><span>자주 묻는 질문</span></a></li>
+    </ol>
+  </nav>
+</aside>
+
+<main>
+  <h1>사원 사용 안내서</h1>
+  <p class="lead">연차관리 시스템에서 휴가를 신청하고, 남은 연차와 결재 결과를 확인하는 방법을 안내합니다. 이 문서는 <strong>사원</strong> 권한 기준이며, 팀장·인사관리자 메뉴는 다루지 않습니다.</p>
+  <p class="meta-line">작성 2026-11-04 · 시험판 · 화면 글자는 <span class="ui">이렇게</span>, 화면에 나오는 안내 문장은 <span class="msg">이렇게</span> 표시했습니다. 일부 규칙(시간차 사용, 최소 사전 신청일, 연속 사용 한도, 당겨쓰기 등)은 회사 설정에 따라 다를 수 있습니다.</p>
+
+  <!-- ===================== 1 ===================== -->
+  <h2 id="s1"><span class="num">1</span><span>처음 로그인하기</span></h2>
+
+  <div class="card">
+    <h3>로그인</h3>
+    <ol class="steps">
+      <li>로그인 화면에서 <span class="ui">이메일 또는 아이디</span> 칸에 <strong>회사 이메일</strong>을 입력합니다.</li>
+      <li><span class="ui">비밀번호</span>를 입력하고 <span class="ui">로그인</span>을 누릅니다.</li>
+      <li>처음 로그인이면 비밀번호 변경 창이 뜹니다. 아래 "처음 로그인하면"을 따라 바꿉니다.</li>
+    </ol>
+    <ul>
+      <li><span class="ui">아이디 저장</span>에 체크하면 다음부터 이메일이 미리 채워집니다. 비밀번호는 저장되지 않습니다.</li>
+      <li>여러 사람이 함께 쓰는 PC에서는 <span class="ui">아이디 저장</span>을 체크하지 마세요.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>처음 로그인하면: 임시 비밀번호 바꾸기</h3>
+    <p>계정이 만들어지면 <span class="msg">[연차관리] 계정이 생성되었습니다</span> 메일로 임시 비밀번호가 옵니다. 임시 비밀번호로 로그인하면 <span class="ui">비밀번호를 변경하세요</span> 창이 뜨고, 바꾸기 전에는 다른 화면을 쓸 수 없습니다.</p>
+    <ol class="steps">
+      <li><span class="ui">현재(임시) 비밀번호</span>에 메일로 받은 비밀번호를 넣습니다.</li>
+      <li><span class="ui">새 비밀번호</span>와 <span class="ui">새 비밀번호 확인</span>에 같은 비밀번호를 넣습니다. 칸 아래 규칙 목록이 모두 초록색이 되면 됩니다.</li>
+      <li><span class="ui">변경하고 계속하기</span>를 누르고, 확인 창에서 <span class="ui">변경</span>을 누릅니다.</li>
+    </ol>
+    <p>회사의 비밀번호 규칙이 바뀌었을 때도 같은 창이 뜰 수 있습니다.</p>
+  </div>
+
+  <div class="card">
+    <h3 id="pw-rule">비밀번호 규칙</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>규칙</th><th>예</th></tr></thead>
+      <tbody>
+        <tr><td>영문 대문자·소문자·숫자·특수문자 중 <strong>3종류 이상이면 8자 이상</strong></td><td><code>Spring26</code> 가능</td></tr>
+        <tr><td><strong>2종류만 섞으면 10자 이상</strong></td><td><code>spring2026</code> 가능, <code>abcd1234</code>(8자)는 안 됨</td></tr>
+        <tr><td>한 종류만 쓰면 길어도 안 됨</td><td><code>1111111111</code> 안 됨</td></tr>
+        <tr><td>72자 이하</td><td></td></tr>
+        <tr><td>한글·공백은 쓸 수 없음</td><td></td></tr>
+        <tr><td>아이디(이메일 @ 앞부분)를 넣을 수 없음</td><td>아이디가 hong 이면 <code>Hong2026!</code> 안 됨</td></tr>
+        <tr><td>지금 비밀번호와 같은 비밀번호로는 바꿀 수 없음</td><td></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h3>비밀번호를 잊었을 때</h3>
+    <ol class="steps">
+      <li>로그인 화면의 <span class="ui">비밀번호를 잊으셨나요?</span>를 누릅니다.</li>
+      <li>회사 이메일을 넣고 <span class="ui">재설정 링크 받기</span>를 누릅니다.</li>
+      <li><span class="msg">[연차관리] 비밀번호 재설정 안내</span> 메일의 링크를 엽니다. 메일이 안 보이면 스팸함도 확인하세요.</li>
+      <li>새 비밀번호를 두 번 넣고 <span class="ui">비밀번호 변경</span>을 누릅니다.</li>
+    </ol>
+    <ul>
+      <li>링크는 <strong>30분 동안, 한 번만</strong> 쓸 수 있습니다. 지나면 다시 요청하세요.</li>
+      <li>비밀번호를 바꾸면 다른 PC·휴대폰에서 로그인된 것도 모두 로그아웃됩니다.</li>
+      <li>등록되지 않은 이메일을 넣어도 화면에는 같은 안내가 나옵니다(다른 사람이 가입 여부를 알 수 없게 하기 위해서입니다).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>로그인이 안 될 때</h3>
+    <ul>
+      <li>이메일이나 비밀번호가 틀리면 <span class="msg">이메일 또는 비밀번호가 올바르지 않습니다. (2 / 5)</span>처럼 몇 번째인지 보입니다.</li>
+      <li><strong>같은 곳(PC)에서 5번 틀리면 15분 동안 로그인할 수 없습니다.</strong> <span class="msg">너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요.</span>가 나오면 기다렸다가 다시 하거나 비밀번호 찾기를 쓰세요.</li>
+      <li>계정 자체가 잠기지는 않습니다. 다른 사람이 내 계정으로 틀려도 나는 다른 PC에서 로그인할 수 있습니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>자동 로그아웃</h3>
+    <ul>
+      <li><strong>10분 동안 클릭·키보드·스크롤이 없으면</strong> 자동으로 로그아웃됩니다. 마우스를 움직이기만 하는 것은 사용으로 세지 않습니다.</li>
+      <li>오른쪽 위의 시계(예: <span class="ui">09:42</span>)가 남은 시간입니다. 1분 남으면 주황색이 됩니다.</li>
+      <li>1분 전에 <span class="ui">곧 자동으로 로그아웃됩니다</span> 창이 뜹니다. <span class="ui">계속 사용</span>을 누르면 다시 10분이 됩니다.</li>
+      <li>같은 브라우저의 다른 탭도 함께 로그아웃됩니다.</li>
+    </ul>
+    <div class="warn"><p>자동 로그아웃되면 <strong>저장하지 않은 입력은 사라집니다.</strong> 긴 사유를 쓰다가 자리를 비우지 마세요.</p></div>
+  </div>
+
+  <!-- ===================== 2 ===================== -->
+  <h2 id="s2"><span class="num">2</span><span>화면 둘러보기</span></h2>
+
+  <div class="card">
+    <h3>왼쪽 메뉴</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>메뉴</th><th>하는 일</th></tr></thead>
+      <tbody>
+        <tr><td class="nowrap"><span class="ui">대시보드</span></td><td>남은 연차, 결재 대기, 최근 신청, 이번 주 팀 휴가를 한눈에 봅니다(<a href="#s3">3장</a>).</td></tr>
+        <tr><td class="nowrap"><span class="ui">캘린더</span></td><td>회사 전체 휴가·일정·공휴일을 달력으로 보고, 날짜를 눌러 바로 신청합니다(<a href="#s9">9장</a>).</td></tr>
+        <tr><td class="nowrap"><span class="ui">내 휴가</span></td><td>내 신청 내역과 상태를 보고, 신청을 취소합니다. 포상휴가도 여기서 신청합니다(<a href="#s7">7장</a>, <a href="#s8">8장</a>).</td></tr>
+        <tr><td class="nowrap"><span class="ui">팀</span></td><td>같은 부서 동료의 오늘·이번 주 휴가를 봅니다(<a href="#s10">10장</a>).</td></tr>
+        <tr><td class="nowrap"><span class="ui">개인 설정</span></td><td>내 정보, 비밀번호 변경, 휴가 메일 참조를 정합니다(<a href="#s11">11장</a>).</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li>메뉴 아래의 <span class="ui">잔여 연차 N일</span> 카드는 지금 남은 연차입니다. 누르면 내 휴가로 갑니다.</li>
+      <li>맨 아래 내 이름을 누르면 <span class="ui">개인 설정</span>, <span class="ui">로그아웃</span>이 있습니다.</li>
+      <li><span class="ui">업무</span>, <span class="ui">계정</span> 같은 묶음 이름을 누르면 접고 펼 수 있습니다.</li>
+    </ul>
+    <div class="note"><p>결재함·리포트·사용자 관리 같은 메뉴는 사원에게 보이지 않습니다. 주소를 직접 입력하면 <span class="msg">접근 권한이 없습니다</span>가 나옵니다.</p></div>
+  </div>
+
+  <div class="card">
+    <h3>위쪽 줄</h3>
+    <ul>
+      <li><strong>빨간 안내</strong>: <span class="msg">확인하지 않은 알림 N개가 있어요</span>. 누르면 알림 목록이 열립니다.</li>
+      <li><strong>종 모양</strong>: 알림 목록입니다(<a href="#s12">12장</a>).</li>
+      <li><strong>시계</strong>: 자동 로그아웃까지 남은 시간입니다.</li>
+      <li><span class="ui">로그아웃</span>: 누르면 <strong>내 계정이 로그인된 모든 PC·휴대폰</strong>에서 로그아웃됩니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 3 ===================== -->
+  <h2 id="s3"><span class="num">3</span><span>대시보드</span></h2>
+
+  <div class="card">
+    <h3>위쪽 숫자 카드</h3>
+    <div class="grid2">
+      <div class="tile"><b>잔여 연차</b><p>지금 연차 기간에 남은 일수입니다. 아래 줄에 이번 기간 부여·포상·당겨쓴 연차 차감이 나옵니다.</p></div>
+      <div class="tile"><b>결재 대기</b><p>아직 승인되지 않은 내 새 신청 건수입니다. 취소 요청은 세지 않습니다.</p></div>
+      <div class="tile"><b>기산일 D-DAY</b><p>다음 연차 기간이 시작되는 날까지 남은 날입니다. 이날 남은 연차가 소멸하고 새 연차가 생깁니다(<a href="#s13">13장</a>).</p></div>
+      <div class="tile"><b>오늘 팀 부재</b><p>오늘 휴가인 같은 부서 사람 수(나 포함)입니다.</p></div>
+    </div>
+    <p>카드를 누르면 관련 화면으로 갑니다. 오른쪽 위 <span class="ui">+ 휴가 신청</span>으로 바로 신청할 수 있습니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>아래쪽</h3>
+    <ul>
+      <li><strong>최근 휴가 신청</strong>: 최근 5건과 상태입니다. <span class="ui">전체</span>·<span class="ui">결재 대기</span>·<span class="ui">승인</span>으로 걸러 봅니다.</li>
+      <li><strong>내 연차 사용 현황</strong>: 총 부여 중 사용·잔여·소멸을 원 그래프로 보여 줍니다. 남은 연차보다 더 써서 <strong>당겨쓴 연차</strong>가 있으면 빨간색으로 따로 보입니다. 아래에 사용 기한이 나옵니다.</li>
+      <li><strong>다가오는 휴일</strong>: 가까운 공휴일 3개입니다.</li>
+      <li><strong>이번 주 팀 일정</strong>: 이번 주 같은 부서 사람들의 승인된 휴가입니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 4 ===================== -->
+  <h2 id="s4"><span class="num">4</span><span>휴가 신청하기</span></h2>
+
+  <div class="card">
+    <h3>신청하는 순서</h3>
+    <ol class="steps">
+      <li><span class="ui">+ 휴가 신청</span>을 누릅니다(대시보드나 내 휴가). 캘린더에서 날짜를 눌러도 신청 창이 열립니다.</li>
+      <li><span class="ui">휴가 종류</span>를 고릅니다. 목록에 <span class="ui">연차 (1일 차감)</span>처럼 차감 일수가 함께 보입니다.</li>
+      <li><span class="ui">달력에서 고르기</span>를 눌러 날짜를 고르고 <span class="ui">이 날짜로 선택</span>을 누릅니다.</li>
+      <li>필요하면 <span class="ui">사유 (선택)</span>를 씁니다(200자까지, 안 써도 됩니다).</li>
+      <li>아래 미리보기에서 차감 일수와 신청 후 잔여를 확인하고 <span class="ui">신청</span>을 누릅니다.</li>
+    </ol>
+    <p>신청 창 아래에 <span class="msg">결재 담당: 팀장 ○○○님</span>처럼 누가 결재하는지 나옵니다.</p>
+  </div>
+
+  <div class="card">
+    <h3 id="pick">날짜 고르기</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>동작</th><th>결과</th></tr></thead>
+      <tbody>
+        <tr><td class="nowrap">클릭</td><td>그 날짜를 넣고, 다시 누르면 뺍니다. 여러 날을 하나씩 눌러 고를 수 있습니다.</td></tr>
+        <tr><td class="nowrap"><kbd>Shift</kbd> + 클릭</td><td>마지막으로 누른 날부터 이 날까지 한 번에 넣습니다. 주말·공휴일은 건너뜁니다.</td></tr>
+        <tr><td class="nowrap"><kbd>Ctrl</kbd> + 클릭</td><td>그냥 클릭과 같습니다.</td></tr>
+        <tr><td class="nowrap"><span class="ui">선택 초기화</span></td><td>고른 날짜를 모두 뺍니다.</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li>주말·공휴일은 고를 수 없습니다.</li>
+      <li>달력에 공휴일·연차 제한 기간(빨강), 회사·팀 일정, <strong>내가 이미 신청한 휴가</strong>가 함께 보여 겹치는 날을 피할 수 있습니다.</li>
+      <li>반차·시간차는 <strong>하루만</strong> 고를 수 있습니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>떨어진 날짜를 한 번에 신청하면</h3>
+    <ul>
+      <li><strong>이어진 날짜는 한 건, 떨어진 날짜는 따로 한 건씩</strong> 저장됩니다. 예: 3일·4일·5일 → 1건, 3일·5일 → 2건.</li>
+      <li>사이에 주말·공휴일만 있으면 이어진 것으로 봅니다. 금요일 + 다음 월요일 → 1건(주말은 차감하지 않음).</li>
+      <li>버튼이 <span class="ui">3건 신청</span>처럼 바뀌고, 결재는 건마다 따로 받습니다. 한 번에 31건까지 됩니다.</li>
+      <li><strong>한 건이라도 규칙에 걸리면 아무것도 신청되지 않습니다.</strong> <span class="msg">11/17: 연차 사용이 제한된 기간입니다.</span>처럼 어느 날짜가 문제인지 알려 줍니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>미리보기 읽는 법</h3>
+    <p>날짜와 종류를 고르면 신청 버튼 위에 결과가 미리 나옵니다.</p>
+    <ul>
+      <li><span class="msg">근무일 3일 · 연차 3일 차감</span>: 실제로 빠지는 일수입니다(주말·공휴일 제외).</li>
+      <li><span class="msg">○○ 기간 잔여 10일 (대기 1일) → 신청 후 6일</span>: 결재 대기 중인 일수까지 빼고 계산한 값입니다.</li>
+      <li><span class="msg">그중 2일은 다음 연차 기간(…부터)에서 차감됩니다.</span>: 휴가가 기산일을 걸치면 나뉘어 빠집니다.</li>
+      <li>신청할 수 없으면 이유가 빨간 글씨로 나오고 신청 버튼이 눌리지 않습니다(<a href="#s6">6장</a>).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>신청한 뒤: 결재</h3>
+    <ol class="steps">
+      <li>신청하면 상태가 <span class="pill p-wait">대기</span>가 되고, 결재자에게 알림과 메일이 갑니다.</li>
+      <li>결재자는 <strong>내 부서 팀장</strong>입니다. 내 부서에 팀장이 없으면 위 부서 팀장, 위로도 없으면 인사관리자가 결재합니다. 인사관리자는 언제든 결재할 수 있습니다.</li>
+      <li>승인되면 <span class="pill p-ok">승인</span>이 되고 연차가 빠지며 캘린더에 올라갑니다. 반려되면 <span class="pill p-no">반려</span>가 되고 연차는 빠지지 않습니다.</li>
+    </ol>
+    <div class="tip">
+      <p><strong>자동 승인</strong>: 팀장이 자동 승인을 켜 두었으면 신청하자마자 승인됩니다. <span class="msg">자동 승인 설정으로 인해 자동승인 되었습니다.</span>가 뜨고 목록에 <span class="ui">자동 승인</span> 표시가 붙습니다. 다만 잔여 부족 같은 검사에 걸리면 평소처럼 결재 대기로 남습니다.</p>
+    </div>
+    <p>결재 결과는 알림(종 모양)과 메일로 옵니다. 결재 대기 중인 휴가는 다른 사람의 캘린더에 보이지 않고, 승인된 뒤에 보입니다.</p>
+  </div>
+
+  <!-- ===================== 5 ===================== -->
+  <h2 id="s5"><span class="num">5</span><span>휴가 종류별 규칙</span></h2>
+
+  <div class="card">
+    <h3>기본 종류</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>종류</th><th>차감</th><th>규칙</th></tr></thead>
+      <tbody>
+        <tr><td class="nowrap">연차</td><td class="nowrap">근무일마다 1일</td><td>여러 날 신청 가능</td></tr>
+        <tr><td class="nowrap">오전 반차 / 오후 반차</td><td class="nowrap">0.5일</td><td>하루만. 오전 = 12시 전, 오후 = 12시부터</td></tr>
+        <tr><td class="nowrap">시간차</td><td class="nowrap">1시간 = 0.125일</td><td>하루만, 한 건에 <strong>1~3시간</strong>. 4시간부터는 반차를 씁니다. 회사가 켰을 때만 보입니다.</td></tr>
+        <tr><td class="nowrap">경조사 휴가</td><td class="nowrap">차감 없음</td><td>규정을 골라야 합니다(아래).</td></tr>
+        <tr><td class="nowrap">공가</td><td class="nowrap">차감 없음</td><td>규정을 골라야 합니다(예: 예비군 1일).</td></tr>
+        <tr><td class="nowrap">병가</td><td class="nowrap">차감 없음</td><td>종일만. 남은 연차가 1일 미만일 때만(아래).</td></tr>
+      </tbody>
+    </table></div>
+    <p>회사가 종류를 더하거나 이름을 바꿨을 수 있습니다. 지금 쓸 수 없는 종류는 목록 아래에 흐리게 <span class="ui">· 선택 불가</span>로 보입니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>시간차 신청</h3>
+    <ol class="steps">
+      <li>종류에서 시간차를 고르고 날짜 하나를 고릅니다.</li>
+      <li><span class="ui">시간</span>에서 1~3시간을 고릅니다.</li>
+      <li><span class="ui">시작 시각</span>을 시·분으로 고릅니다. <span class="msg">10:00~12:00</span>처럼 쓰는 시간이 바로 보입니다.</li>
+    </ol>
+    <p>회사 근무 시간이 따로 정해져 있지 않아, 고른 시작 시각부터 시간 수만큼으로 계산합니다. 점심시간은 따로 빼지 않습니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>같은 날 두 가지를 쓸 때</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>조합</th><th>가능?</th></tr></thead>
+      <tbody>
+        <tr><td>오전 반차 + 오후 반차</td><td><span class="pill p-ok">가능</span></td></tr>
+        <tr><td>오전 반차 + 오전 반차, 오후 + 오후</td><td><span class="pill p-no">불가</span></td></tr>
+        <tr><td>반차 + 시간차</td><td>시각이 겹치지 않으면 <span class="pill p-ok">가능</span>. 예: 오전 반차 + 13:00부터 2시간</td></tr>
+        <tr><td>시간차 + 시간차</td><td>시각이 겹치지 않으면 <span class="pill p-ok">가능</span></td></tr>
+        <tr><td>종일 휴가 + 다른 휴가</td><td><span class="pill p-no">불가</span></td></tr>
+      </tbody>
+    </table></div>
+    <p>하루에 모두 합쳐 <strong>1일까지</strong>만 쓸 수 있습니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>경조사 휴가·공가</h3>
+    <ol class="steps">
+      <li>종류에서 경조사 휴가(또는 공가)를 고르면 <span class="ui">사유(규정)</span> 칸이 생깁니다.</li>
+      <li>규정을 고릅니다. 예: <span class="ui">본인 결혼 (최대 5일)</span>, <span class="ui">배우자 출산 (최대 10일)</span>, <span class="ui">조부모/형제자매 사망 (최대 3일)</span>.</li>
+      <li>시작일을 누르면 <strong>규정 일수만큼 날짜가 자동으로 골라집니다.</strong> 그 뒤에 날짜를 직접 고쳐도 됩니다.</li>
+    </ol>
+    <ul>
+      <li>규정 일수보다 길게 신청할 수 없습니다. 연차에서 빠지지 않습니다.</li>
+      <li><strong>근무일 기준</strong> 규정은 주말·공휴일을 빼고 셉니다. <strong>달력일 기준</strong> 규정은 주말·공휴일도 셉니다. 규정 이름에 마우스를 올리면 기준이 보입니다.</li>
+      <li>0.5일 규정(예: 생일 반차)은 <span class="ui">오전·오후</span>를 골라 반차로 신청합니다.</li>
+      <li>규정에 따라 <strong>1년(1~12월)에 쓸 수 있는 횟수</strong>가 정해져 있을 수 있습니다.</li>
+      <li>연차 사용 금지 기간에도 신청할 수 있습니다.</li>
+      <li>다른 사람의 캘린더에는 경조사 종류가 보이지 않고 <span class="ui">휴가</span>로만 보입니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>병가</h3>
+    <ul>
+      <li><strong>남은 연차가 1일 미만</strong>이고 <strong>결재 대기 중인 연차 신청이 없을 때</strong>만 신청할 수 있습니다. 연차를 먼저 쓰고 병가를 쓰는 방식입니다.</li>
+      <li>종일로만 씁니다(반차·시간 단위 병가는 없습니다).</li>
+      <li>병가를 써도 남은 1일 미만 연차는 그대로 남습니다.</li>
+      <li>연차 사용 금지 기간에는 신청할 수 없습니다.</li>
+      <li>다른 사람의 캘린더에는 <span class="ui">휴가</span>로만 보입니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 6 ===================== -->
+  <h2 id="s6"><span class="num">6</span><span>신청이 안 될 때</span></h2>
+
+  <div class="card">
+    <h3>자주 보는 안내와 해결 방법</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>안내</th><th>뜻 / 해결</th></tr></thead>
+      <tbody>
+        <tr><td class="msg">오늘 이전 날짜는 신청할 수 없습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.</td><td>신청은 오늘부터 됩니다. 지난 날짜(예: 어제 아파서 쉰 날)는 인사관리자에게 등록을 부탁하세요.</td></tr>
+        <tr><td class="msg">잔여 연차가 부족합니다. (차감 …일 / 사용 가능 …일)</td><td>남은 연차보다 많이 신청했습니다. 결재 대기 중인 일수도 미리 빠진 값입니다.</td></tr>
+        <tr><td class="msg">연차 사용이 제한된 기간입니다.</td><td>회사가 정한 연차 사용 금지 기간입니다. 캘린더에 빨간 <span class="ui">연차 제한</span> 막대로 보입니다. 경조사·공가는 이 기간에도 됩니다.</td></tr>
+        <tr><td class="msg">최소 N일 전에 신청해야 합니다.</td><td>회사가 정한 사전 신청 기간보다 늦었습니다.</td></tr>
+        <tr><td class="msg">앞뒤로 이어진 휴가와 합치면 … 최대 연속 N일을 넘습니다.</td><td>나눠 신청해도 이어진 휴가는 합쳐서 셉니다(주말·공휴일은 빼고 셈).</td></tr>
+        <tr><td class="msg">이미 신청된 기간과 겹칩니다.</td><td>그날에 이미 대기·승인된 휴가가 있습니다. 내 휴가에서 확인하세요.</td></tr>
+        <tr><td class="msg">취소 요청 중인 휴가와 날짜가 겹칩니다. 취소가 승인된 뒤 신청해 주세요.</td><td>취소 요청이 끝날 때까지 그날에는 새로 신청할 수 없습니다.</td></tr>
+        <tr><td class="msg">연차는 다음 연차 기간이 끝나는 ….까지 신청할 수 있습니다.</td><td>다음 연차 기간이 끝나는 날보다 먼 날짜는 아직 신청할 수 없습니다.</td></tr>
+        <tr><td class="msg">휴가는 근무일만 고를 수 있습니다(주말·공휴일 제외).</td><td>주말·공휴일은 고를 수 없습니다.</td></tr>
+        <tr><td class="msg">반차·시간차는 하루만 신청할 수 있습니다.</td><td>날짜를 하나만 고르세요.</td></tr>
+        <tr><td class="msg">결재할 팀장이나 인사관리자가 없습니다. 관리자에게 문의하세요.</td><td>부서 설정 문제입니다. 인사관리자에게 알려 주세요.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <!-- ===================== 7 ===================== -->
+  <h2 id="s7"><span class="num">7</span><span>내 휴가 확인·취소</span></h2>
+
+  <div class="card">
+    <h3>신청 내역</h3>
+    <p><span class="ui">내 휴가</span> › <span class="ui">신청 내역</span>에서 내 모든 신청을 봅니다. 위쪽 카드에 <span class="ui">잔여 연차</span>, <span class="ui">부여</span>, <span class="ui">사용</span>, <span class="ui">대기중</span> 일수가 나옵니다.</p>
+    <ul>
+      <li>열 이름을 누르면 정렬됩니다. 한 쪽에 20건씩 보입니다.</li>
+      <li><span class="ui">지난 휴가 보기</span>를 끄면 이미 지난 휴가를 숨깁니다.</li>
+      <li>줄을 누르면 <span class="ui">휴가 상세</span> 창에서 신청 일시, 사유, 처리자, 반려·취소 사유를 볼 수 있습니다.</li>
+    </ul>
+    <h4>상태</h4>
+    <div class="table-wrap"><table>
+      <thead><tr><th>상태</th><th>뜻</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill p-wait">대기</span></td><td>결재를 기다리는 중입니다.</td></tr>
+        <tr><td><span class="pill p-ok">승인</span></td><td>확정되었습니다. 연차가 빠지고 캘린더에 보입니다.</td></tr>
+        <tr><td><span class="pill p-no">반려</span></td><td>결재자가 돌려보냈습니다. 상세 창에서 반려 사유를 볼 수 있습니다.</td></tr>
+        <tr><td><span class="pill p-wait">취소대기</span></td><td>승인된 휴가의 취소를 요청했고, 결재자의 판단을 기다리는 중입니다.</td></tr>
+        <tr><td><span class="pill p-off">취소</span></td><td>취소되었습니다. 빠졌던 연차는 돌려받습니다.</td></tr>
+      </tbody>
+    </table></div>
+    <p>결재자 칸의 <span class="ui">자동 승인</span>·<span class="ui">자동 취소</span>는 팀장의 자동 승인 설정으로 처리된 건입니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>취소하기</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>지금 상태</th><th>누르는 버튼</th><th>결과</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill p-wait">대기</span></td><td class="nowrap"><span class="ui">× 취소</span></td><td>바로 취소됩니다.</td></tr>
+        <tr><td><span class="pill p-ok">승인</span>, 시작 전</td><td class="nowrap"><span class="ui">× 취소 요청</span></td><td><span class="pill p-wait">취소대기</span>가 되고, 결재자가 승인하면 취소됩니다. 팀장이 취소 자동 승인을 켜 두었으면 바로 취소됩니다.</td></tr>
+        <tr><td><span class="pill p-wait">취소대기</span></td><td>없음</td><td>결재자의 판단을 기다립니다. 결재자가 취소를 반려하면 원래대로 <span class="pill p-ok">승인</span>입니다.</td></tr>
+        <tr><td><span class="pill p-ok">승인</span>, 시작일이 오늘이거나 지남</td><td>없음</td><td>직접 취소할 수 없습니다. 꼭 취소해야 하면 인사관리자에게 요청하세요.</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note"><p>취소 요청 중인 날에는 새 휴가를 신청할 수 없습니다. 반차를 종일로 바꾸려면 먼저 취소가 끝난 뒤 다시 신청하세요.</p></div>
+  </div>
+
+  <!-- ===================== 8 ===================== -->
+  <h2 id="s8"><span class="num">8</span><span>포상휴가 신청</span></h2>
+
+  <div class="card">
+    <p>포상휴가는 휴가를 <strong>쓰는</strong> 신청이 아니라, 회사가 정한 포상 항목의 일수를 내 연차에 <strong>더해 받는</strong> 신청입니다.</p>
+    <ol class="steps">
+      <li><span class="ui">내 휴가</span> 위쪽의 <span class="ui">포상휴가 신청</span>을 누릅니다.</li>
+      <li><span class="ui">포상 항목</span>을 고릅니다. 예: <span class="ui">프로젝트 완성 (2일)</span>. 항목 아래에 설명이 나옵니다.</li>
+      <li>필요하면 사유를 쓰고 <span class="ui">신청</span>을 누릅니다.</li>
+    </ol>
+    <ul>
+      <li>결재는 <strong>인사관리자</strong>가 합니다. 자동 승인이 켜져 있으면 바로 승인되지만, 같은 항목은 한 연차 기간에 한 번만 바로 승인되고 그다음은 인사관리자가 결재합니다.</li>
+      <li>승인되면 일수가 <strong>지금 연차 기간의 잔여</strong>에 더해집니다. 기간이 끝나면 남은 연차와 함께 소멸합니다.</li>
+      <li>연차를 쓰면 <strong>포상휴가에서 먼저</strong> 빠집니다.</li>
+      <li><span class="ui">내 휴가</span> › <span class="ui">포상</span> 탭에서 기록을 봅니다. 결재 대기 중이면 <span class="ui">× 철회</span>로 거둘 수 있습니다.</li>
+      <li>인사관리자가 신청 없이 직접 지급하거나, 사유를 적고 회수할 수도 있습니다. 회수되면 알림·메일이 옵니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 9 ===================== -->
+  <h2 id="s9"><span class="num">9</span><span>캘린더</span></h2>
+
+  <div class="card">
+    <h3>보기 바꾸기</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>보기</th><th>보이는 것</th></tr></thead>
+      <tbody>
+        <tr><td class="nowrap"><span class="ui">전체</span></td><td>모든 휴가와 내가 볼 수 있는 일정</td></tr>
+        <tr><td class="nowrap"><span class="ui">일정</span></td><td>회사·팀 일정만</td></tr>
+        <tr><td class="nowrap"><span class="ui">부서</span></td><td><span class="ui">볼 부서</span>에서 고른 부서(내 부서와 상위 부서) 사람의 휴가와 그 부서 일정</td></tr>
+        <tr><td class="nowrap"><span class="ui">개인</span></td><td>내 휴가와 내가 참석 대상인 일정</td></tr>
+      </tbody>
+    </table></div>
+    <p>공휴일(빨간 날짜)과 연차 사용 금지 기간(빨간 <span class="ui">연차 제한</span> 막대)은 어느 보기에서나 보입니다. <span class="ui">이름으로 찾기</span>로 사람을 찾을 수 있습니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>무엇이 보이나</h3>
+    <ul>
+      <li><strong>다른 사람의 승인된 휴가</strong>가 <span class="ui">김민준(2팀) · 연차</span>처럼 보입니다. 결재 대기 중인 휴가는 보이지 않습니다.</li>
+      <li>병가·경조사처럼 민감한 종류는 본인과 관리자 말고는 <span class="ui">휴가</span>로만 보입니다. 내 병가도 동료에게는 <span class="ui">휴가</span>로 보입니다.</li>
+      <li>일정 막대를 누르면 시각·참석 대상·등록한 사람·상세 내용을 볼 수 있습니다. 사원은 일정을 추가하거나 고칠 수 없습니다.</li>
+      <li>청록색 표시는 <span class="ui">내 연차 기간 시작</span>과 <span class="ui">내 연차 사용 기한</span>입니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>캘린더에서 바로 신청하기</h3>
+    <ul>
+      <li>날짜를 누르면 신청 창이 열립니다. 날짜 고르는 방법은 <a href="#pick">4장</a>과 같습니다.</li>
+      <li>날짜에서 오른쪽 버튼을 누르면 <span class="ui">이 날짜로 신청하기</span>, <span class="ui">일정 상세보기</span>가 나옵니다.</li>
+      <li><span class="ui">+N개 더보기</span>를 누르면 그날의 휴가·일정을 모두 봅니다. 내 결재 대기 휴가는 여기에서 <span class="ui">결재 대기</span>로 보입니다.</li>
+      <li><kbd>←</kbd> <kbd>→</kbd>로 이전·다음 달, <kbd>Esc</kbd>로 신청 창을 닫습니다. 화면의 <span class="ui">?</span>에 마우스를 올리면 사용법이 나옵니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 10 ===================== -->
+  <h2 id="s10"><span class="num">10</span><span>팀</span></h2>
+
+  <div class="card">
+    <p><span class="ui">팀</span> 화면에는 <strong>같은 부서 동료</strong>(나 제외)의 이름·부서·직위와 <span class="ui">오늘</span>, <span class="ui">이번 주</span> 휴가가 나옵니다.</p>
+    <ul>
+      <li>승인된 휴가만 보입니다. 동료의 남은 연차나 결재 대기는 보이지 않습니다.</li>
+      <li>하위 부서 사람은 나오지 않습니다. 부서가 정해지지 않았으면 아무도 보이지 않습니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 11 ===================== -->
+  <h2 id="s11"><span class="num">11</span><span>개인 설정</span></h2>
+
+  <div class="card">
+    <h3>기본 정보</h3>
+    <ul>
+      <li>이름·이메일·부서·직급·권한·입사일(근속 기간)·전화번호를 봅니다.</li>
+      <li><strong>이름과 전화번호는 직접 바꿀 수 있습니다.</strong> <span class="ui">프로필 수정</span>에서 고치고 <span class="ui">저장</span>을 누릅니다.</li>
+      <li>이메일·부서·직급·권한·입사일은 인사관리자만 바꿀 수 있습니다. 틀린 곳이 있으면 인사관리자에게 알려 주세요. 입사일은 연차 계산에 쓰이므로 꼭 확인하세요.</li>
+      <li>고친 내용을 저장하지 않고 다른 메뉴로 가면 <span class="ui">저장</span> / <span class="ui">저장 안 함</span> / <span class="ui">취소</span>를 묻습니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>비밀번호</h3>
+    <p><span class="ui">비밀번호</span> 탭에서 현재 비밀번호와 새 비밀번호를 넣고 <span class="ui">비밀번호 변경</span>을 누릅니다. 규칙은 <a href="#pw-rule">1장</a>과 같습니다. 바꾸면 다른 PC·휴대폰의 로그인은 모두 끝납니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>휴가 메일 참조</h3>
+    <p>내 휴가가 <strong>캘린더에 생기거나 없어질 때</strong>(승인, 인사관리자 등록, 취소 확정) 알림 메일을 받을 동료를 정합니다.</p>
+    <ul>
+      <li>왼쪽에서 부서를, 오른쪽에서 사람을 체크하고 <span class="ui">저장</span>을 누릅니다.</li>
+      <li><strong>아무도 고르지 않으면 재직자 전원</strong>에게 갑니다. <span class="ui">모두 빼기(전체에게 보내기)</span>로 되돌릴 수 있습니다.</li>
+      <li>부서를 체크해도 저장되는 것은 그때의 사람 목록입니다. 나중에 그 부서에 들어온 사람은 자동으로 들어가지 않습니다.</li>
+      <li>신청·반려·취소 요청 때는 보내지 않습니다. 메일에 신청 사유는 들어가지 않습니다.</li>
+      <li>병가·경조사처럼 민감한 종류는 전원에게 갈 때 <span class="ui">휴가</span>로만 표시됩니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 12 ===================== -->
+  <h2 id="s12"><span class="num">12</span><span>알림과 메일</span></h2>
+
+  <div class="card">
+    <h3>알림(종 모양)</h3>
+    <ul>
+      <li>종 위의 숫자가 읽지 않은 알림 수입니다. 누르면 최근 20개가 나옵니다.</li>
+      <li>알림을 누르면 관련 화면(<span class="ui">내 휴가 확인하기</span>, <span class="ui">캘린더에서 보기</span> 등)으로 갑니다.</li>
+      <li><strong>알림 목록을 닫으면 모두 읽은 것으로 바뀝니다.</strong></li>
+      <li>제목 색: 승인은 초록, 반려·취소는 빨강, 대기는 주황입니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>받게 되는 알림·메일</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>언제</th><th>알림·메일</th></tr></thead>
+      <tbody>
+        <tr><td>휴가를 신청했을 때</td><td>휴가 신청 접수 안내</td></tr>
+        <tr><td>승인·반려되었을 때</td><td>휴가 승인 안내 / 휴가 반려 안내</td></tr>
+        <tr><td>취소 요청이 처리되었을 때</td><td>휴가 취소 승인 안내 / 휴가 취소 반려 안내</td></tr>
+        <tr><td>인사관리자가 대신 등록·취소했을 때</td><td>휴가 등록 안내 / 휴가 강제 취소 안내</td></tr>
+        <tr><td>새 공휴일이 생겼을 때</td><td>그날 휴가의 일수가 줄거나, 근무일이 없어지면 자동 취소됩니다.</td></tr>
+        <tr><td>연차 사용 금지 기간이 생겼을 때</td><td>전 직원에게 알림. 겹친 결재 대기 신청은 자동 반려될 수 있습니다.</td></tr>
+        <tr><td>포상이 승인·반려·지급·회수되었을 때</td><td>포상 안내</td></tr>
+        <tr><td>사용 기한이 가까운데 연차가 남았을 때</td><td>연차 사용 촉진 안내(보통 기한 6개월 전·2개월 전)</td></tr>
+        <tr><td>내가 참석 대상인 일정이 생기거나 바뀌었을 때</td><td>일정 알림(메일은 등록한 사람이 보낼 때만)</td></tr>
+      </tbody>
+    </table></div>
+    <p>메일 제목은 <span class="msg">[연차관리] 휴가 - 홍길동 연차 11/10</span> 형식입니다. 같은 휴가에 관한 메일은 한 대화로 이어집니다(<span class="msg">RE:</span>). 메일의 <span class="ui">내 휴가 확인하기</span> 버튼으로 바로 들어올 수 있습니다.</p>
+  </div>
+
+  <!-- ===================== 13 ===================== -->
+  <h2 id="s13"><span class="num">13</span><span>내 연차는 어떻게 계산되나</span></h2>
+
+  <div class="card">
+    <h3>연차 기간</h3>
+    <p>연차는 <strong>1년 단위 기간</strong>으로 관리합니다. 기간이 시작되는 날이 <strong>기산일</strong>, 끝나는 날이 <strong>사용 기한</strong>입니다. 기준은 회사가 정합니다(입사일 기준 또는 회계연도 기준).</p>
+    <p>예: 입사일 기준, 2023-03-14 입사 → 2026-03-14 ~ 2027-03-13이 지금 기간입니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>얼마나 생기나</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>근속</th><th>연차</th></tr></thead>
+      <tbody>
+        <tr><td>1년 미만</td><td>한 달이 지날 때마다 1일, 최대 11일</td></tr>
+        <tr><td>1년 이상</td><td>15일</td></tr>
+        <tr><td>3년 이상</td><td>2년마다 1일 추가(3년 16일, 5년 17일 …), 최대 25일</td></tr>
+      </tbody>
+    </table></div>
+    <p>위 값은 기본값이며 회사 설정에 따라 다를 수 있습니다. 연차는 매일 새벽에 자동으로 다시 계산됩니다. 포상휴가는 이와 별도로 더해집니다.</p>
+  </div>
+
+  <div class="card">
+    <h3>남은 연차는 어떻게 되나</h3>
+    <ul>
+      <li><strong>이월은 없습니다.</strong> 기간이 끝나면(기산일) 남은 연차는 포상휴가를 포함해 모두 소멸합니다.</li>
+      <li>남은 연차 = 부여 + 포상 − 사용 − 소멸(당겨쓴 연차가 있으면 그만큼 뺌)</li>
+      <li>휴가 날짜가 기산일을 걸치면 기산일 전 날짜는 지금 기간에서, 기산일부터는 다음 기간에서 빠집니다.</li>
+      <li>신청은 <strong>오늘부터 다음 연차 기간이 끝나는 날까지</strong> 할 수 있습니다.</li>
+    </ul>
+    <div class="note">
+      <p><strong>당겨쓰기</strong>: 회사가 허용하면 남은 연차보다 더(한도까지) 신청할 수 있습니다. 이때 0일 아래로 내려간 일수를 <strong>당겨쓴 연차</strong>라고 하며, 다음 기간이 시작될 때 새 연차에서 빠집니다. 예: −2일 → 다음 기간 15일이 13일로 시작.</p>
+    </div>
+  </div>
+
+  <!-- ===================== 14 ===================== -->
+  <h2 id="s14"><span class="num">14</span><span>휴대폰에서 쓰기</span></h2>
+
+  <div class="card">
+    <ul>
+      <li>위쪽 줄의 메뉴 버튼(☰)을 누르면 메뉴와 잔여 연차 카드가 열립니다.</li>
+      <li>캘린더는 휴대폰용 달력으로 바뀝니다. 좌우로 밀면 달이 바뀌고, 날짜를 누르면 아래에 그날 요약이 나옵니다.</li>
+      <li>날짜를 길게 누르면 메뉴가 나옵니다.</li>
+      <li>아래쪽 <span class="ui">M월 D일 휴가 신청 +</span>를 누르면 신청 창이 아래에서 올라옵니다. 날짜를 더 고르려면 <span class="ui">날짜 바꾸기</span>를 누르고, 날짜를 탭해 넣고 뺀 뒤 <span class="ui">완료</span>를 누릅니다.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 15 ===================== -->
+  <h2 id="s15"><span class="num">15</span><span>자주 묻는 질문</span></h2>
+
+  <details class="faq">
+    <summary>어제 아파서 쉬었는데 지금 병가를 신청할 수 있나요?</summary>
+    <div class="a"><p>아니요. 사원은 오늘 이후 날짜만 신청할 수 있습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.</p></div>
+  </details>
+  <details class="faq">
+    <summary>승인된 휴가 날짜를 바꾸고 싶어요.</summary>
+    <div class="a"><p>날짜를 직접 고치는 기능은 없습니다. 시작 전이면 <span class="ui">× 취소 요청</span>을 하고, 취소가 끝난 뒤 새 날짜로 다시 신청하세요.</p></div>
+  </details>
+  <details class="faq">
+    <summary>휴가를 신청했는데 캘린더에 안 보여요.</summary>
+    <div class="a"><p>결재 대기 중인 휴가는 캘린더 막대에 나오지 않습니다. 승인되면 보입니다. 내 결재 대기 휴가는 그날의 날짜 상세나 내 휴가에서 확인할 수 있습니다.</p></div>
+  </details>
+  <details class="faq">
+    <summary>남은 연차가 생각보다 적어요.</summary>
+    <div class="a"><p>결재 대기 중인 신청, 지난 기간에 당겨쓴 연차가 빠졌을 수 있습니다. 대시보드의 <strong>내 연차 사용 현황</strong>과 내 휴가의 <span class="ui">부여</span>·<span class="ui">사용</span>·<span class="ui">대기중</span>을 확인하세요. 입사일이 틀렸으면 연차 계산도 달라지니 개인 설정 › 기본 정보의 입사일도 확인하세요.</p></div>
+  </details>
+  <details class="faq">
+    <summary>병가가 <span class="ui">선택 불가</span>로 나와요.</summary>
+    <div class="a"><p>병가는 남은 연차가 1일 미만이고, 결재 대기 중인 연차 신청이 없을 때만 쓸 수 있습니다. 목록 아래 안내에 지금 잔여가 나옵니다.</p></div>
+  </details>
+  <details class="faq">
+    <summary>시간차가 목록에 없어요.</summary>
+    <div class="a"><p>회사가 시간차 사용을 켜지 않은 상태입니다. 인사관리자에게 문의하세요.</p></div>
+  </details>
+  <details class="faq">
+    <summary>동료들이 내 병가 사실을 알 수 있나요?</summary>
+    <div class="a"><p>캘린더·팀 화면·참조 메일(전원에게 갈 때)에는 <span class="ui">휴가</span>로만 표시됩니다. 종류는 본인, 담당 팀장, 인사관리자만 볼 수 있습니다. 휴가 메일 참조에서 직접 고른 사람에게는 종류가 보입니다.</p></div>
+  </details>
+  <details class="faq">
+    <summary>로그인이 15분 동안 막혔어요.</summary>
+    <div class="a"><p>같은 곳에서 비밀번호를 5번 틀리면 15분 동안 막힙니다. 기다렸다가 다시 하거나, 비밀번호가 기억나지 않으면 <span class="ui">비밀번호를 잊으셨나요?</span>로 재설정하세요.</p></div>
+  </details>
+
+  <footer>
+    <p>연차관리 시스템 사원 사용 안내서 · 시험판(2026-11-04). 규칙의 자세한 내용은 회사 인사관리자에게 문의하세요.</p>
+  </footer>
+</main>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var themeBtn = document.getElementById("theme-toggle");
+    function systemDark() { return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches; }
+    function isDark() {
+      var t = root.getAttribute("data-theme");
+      return t ? t === "dark" : systemDark();
+    }
+    function paint() { themeBtn.textContent = isDark() ? "밝게" : "어둡게"; }
+    try {
+      var saved = localStorage.getItem("employee-guide-theme");
+      if (saved === "dark" || saved === "light") root.setAttribute("data-theme", saved);
+    } catch (e) { /* 저장소를 못 쓰면 시스템 설정을 따른다 */ }
+    paint();
+    themeBtn.addEventListener("click", function () {
+      var next = isDark() ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("employee-guide-theme", next); } catch (e) { /* 무시 */ }
+      paint();
+    });
+
+    // 좁은 화면: 목차 열기·닫기
+    var tocBtn = document.getElementById("toc-toggle");
+    function setToc(open) {
+      document.body.classList.toggle("toc-open", open);
+      tocBtn.setAttribute("aria-expanded", String(open));
+    }
+    tocBtn.addEventListener("click", function () { setToc(!document.body.classList.contains("toc-open")); });
+    document.querySelectorAll(".toc a").forEach(function (a) {
+      a.addEventListener("click", function () { setToc(false); });
+    });
+
+    // 보고 있는 장을 목차에 표시
+    var links = {};
+    document.querySelectorAll(".toc a").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
+    var heads = Array.prototype.slice.call(document.querySelectorAll("main h2[id]"));
+    function mark() {
+      var current = heads[0];
+      heads.forEach(function (h) { if (h.getBoundingClientRect().top < 120) current = h; });
+      Object.keys(links).forEach(function (id) { links[id].classList.toggle("active", current && current.id === id); });
+    }
+    window.addEventListener("scroll", mark, { passive: true });
+    mark();
+  })();
+</script>
+</body>
+</html>
