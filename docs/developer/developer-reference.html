@@ -1439,27 +1439,48 @@ POST /api/auth/idle-logout
 </section>
 <section class="card">
 <h3 id="s6-2"><span class="badge">6-2</span> <span class="ttl">비밀번호 저장(단방향 해시)</span></h3>
-<table>
-  <tr><th>항목</th><th>내용</th></tr>
-  <tr><td>알고리즘</td><td><strong>BCrypt</strong>. <code>config/SecurityConfig.passwordEncoder()</code> 가 <code>new BCryptPasswordEncoder()</code> 를 반환한다.</td></tr>
-  <tr><td>강도(cost)</td><td>인자를 주지 않으므로 Spring Security 기본값 강도 10(2<sup>10</sup> 회 반복), 접두어 <code>$2a$</code>. 강도를 바꾸려면 생성자 인자를 지정한다. 기존 해시는 그대로 검증된다.</td></tr>
-  <tr><td>저장 위치</td><td><code>employees.password_hash VARCHAR(255)</code>. 평문은 어디에도 저장·로그되지 않는다.</td></tr>
-  <tr><td>길이 한도</td><td>BCrypt 가 72바이트까지만 반영하므로 정책 최대 길이를 72 로 둔다.</td></tr>
-  <tr><td>시간 균등화</td><td><code>AuthService</code> 는 기동 시 무작위 문자열의 해시(<code>timingHash</code>)를 만들어 두고, 비활성 계정 등으로 실패할 때도 한 번 <code>matches</code> 를 수행하여 잘못된 비밀번호 실패와 응답 시간을 맞춘다.</td></tr>
-  <tr><td>세션 내 보관</td><td><code>UserPrincipal</code> 이 <code>CredentialsContainer</code> 를 구현하여 인증 후 해시를 지운다(<code>eraseCredentials</code>).</td></tr>
-  <tr><td>검증 경로</td><td><code>security/CustomUserDetailsService.loadUserByUsername</code> + <code>PasswordEncoder.matches</code></td></tr>
-</table>
+<p>비밀번호는 원래 글자 그대로 저장하지 않는다. <strong>되돌릴 수 없게 갈아 놓은 값</strong>(해시)만 저장한다. 과일을 믹서에 갈면 주스에서 과일을 되돌릴 수 없지만, 같은 과일을 같은 방법으로 갈면 늘 같은 주스가 나오는 것과 같다. 그래서 로그인할 때는 저장된 값을 풀지 않고, 입력한 비밀번호를 같은 방법으로 다시 갈아 같은지만 본다.</p>
+<p>갈 때는 사람마다 다른 <strong>무작위 양념</strong>(솔트)을 넣는다. 그래서 두 사람이 같은 비밀번호를 써도 저장된 값이 다르고, "흔한 비밀번호를 미리 갈아 둔 표"로 맞춰 볼 수 없다. 양념은 따로 숨기지 않고 저장된 값 앞에 그대로 붙여 둔다. 비밀은 양념이 아니라 "되돌릴 수 없다"는 데 있다.</p>
 
-<h4>로그인 대조 과정(이메일 지문 → 비밀번호 해시)</h4>
-<p>이메일과 비밀번호는 둘 다 DB 에 원문이 없다. 이메일은 복호화할 수 있는 암호문(AES-256-GCM, 6-10 절)이고, 비밀번호는 되돌릴 수 없는 해시(BCrypt)다. 그래서 로그인은 "저장된 값을 풀어서 비교"하지 않고, <strong>입력값을 저장할 때와 같은 방법으로 다시 계산해 저장된 값과 같은지</strong>만 본다. <code>POST /api/auth/login</code> 한 번은 다음 순서로 진행된다.</p>
+<h4>저장할 때</h4>
+<ul>
+  <li>비밀번호가 정해질 때마다(임시 비밀번호 발급, 본인 변경, 재설정, 처음 설치한 관리자) 새 양념을 만들어 갈고, "양념 + 결과"를 한 칸에 저장한다.</li>
+  <li>일부러 <strong>느리게</strong>(한 번에 0.1초쯤) 간다. DB 를 훔쳐 간 사람이 비밀번호를 하나씩 넣어 보는 데 오래 걸리게 하려는 것이다.</li>
+  <li>비밀번호는 앞 72바이트까지만 반영되므로, 비밀번호 규칙의 최대 길이를 72 로 둔다.</li>
+  <li>원래 비밀번호는 비교하는 순간에만 메모리에 있고, DB·로그·세션 어디에도 남지 않는다.</li>
+</ul>
+
+<h4>로그인할 때 대조하는 순서</h4>
 <ol>
-  <li><strong>이메일 지문 만들기.</strong> 입력한 ID(이메일, 관리자는 <code>admin</code>)를 앞뒤 공백 제거·소문자로 정리한 뒤 HMAC-SHA256 으로 지문을 만든다(<code>common/crypto/BlindIndex.email</code>, 16진수 64자). 키는 마스터 키 <code>app.crypto.key</code> 에서 "지문" 라벨로 유도한 전용 키다(<code>DataKeys</code>). 같은 키·같은 이메일이면 늘 같은 지문이 나오고, 키 없이는 이메일에서 지문을 만들 수도, 지문에서 이메일을 되돌릴 수도 없다.</li>
-  <li><strong><code>email_hash</code> 로 계정 한 행 찾기.</strong> <code>employees.email</code> 은 AES 암호문이라 같은 이메일도 저장할 때마다 다른 값이어서 <code>WHERE email = ?</code> 로는 찾을 수 없다. 대신 저장·변경 때 <code>EmployeeEmailHashListener</code>(<code>@PrePersist</code>/<code>@PreUpdate</code>)가 같은 식으로 채워 둔 <code>email_hash</code> 칸을 <code>WHERE email_hash = ?</code> 로 조회한다(<code>EmployeeRepositoryImpl.findByEmail</code>, UNIQUE 칸). <code>CustomUserDetailsService.loadUserByUsername</code> 이 그 행을 <code>UserPrincipal</code>(직원 ID, 이메일, <code>password_hash</code>, 권한, 재직 여부)로 바꾼다. 없는 ID 면 <code>UsernameNotFoundException</code> 이 나지만 Spring 의 <code>DaoAuthenticationProvider</code> 가 비밀번호 오류와 같은 <code>BadCredentialsException</code> 으로 바꾸어, 응답만으로는 "ID 가 있는지"를 알 수 없다.</li>
-  <li><strong>계정 상태 확인.</strong> <code>UserPrincipal.isEnabled()</code> 가 <code>employees.status = ACTIVE</code> 일 때만 참이다. 휴직·퇴직 계정은 비밀번호를 비교하기 전에 <code>AccountStatusException</code> 으로 실패하므로, <code>AuthService.equalizeTiming</code> 이 미리 만들어 둔 <code>timingHash</code> 와 한 번 비교해 비밀번호 오류와 응답 시간을 맞춘다(위 표 "시간 균등화").</li>
-  <li><strong>비밀번호 대조(BCrypt, 솔트 내장).</strong> <code>employees.password_hash</code> 는 60자 문자열 <code>$2a$10$</code> + 솔트 22자 + 해시 31자다. 비밀번호를 저장할 때(<code>PasswordEncoder.encode</code>: 임시 비밀번호 발급·본인 변경·재설정·초기 관리자) BCrypt 가 무작위 16바이트 솔트를 새로 만들어 비밀번호와 함께 해시하고, 그 솔트를 결과 문자열 앞에 그대로 붙여 둔다. 따로 솔트 칸은 없다. 로그인 때 <code>PasswordEncoder.matches(입력 비밀번호, 저장 해시)</code> 는 저장 해시에서 강도(10)와 솔트를 읽어 <strong>입력 비밀번호를 같은 솔트로 다시 해시</strong>한 뒤 두 문자열이 같은지만 본다. 같은 비밀번호도 사람마다 솔트가 달라 해시가 다르고(미리 계산한 표 공격 무력), 해시에서 비밀번호를 되돌릴 수는 없다. 평문 비밀번호는 이 비교 순간에만 메모리에 있고 어디에도 저장·기록되지 않는다.</li>
-  <li><strong>결과.</strong> 세 단계 중 어느 하나라도 실패하면 모두 같은 401 <code>INVALID_CREDENTIALS</code> "(n / 5)" 로 답하고 감사 기록에 "로그인 실패"를 남긴다(없는 ID 는 앞 두 글자만 남기고 가림). 모두 통과하면 <code>findByEmail</code> 로 직원 정보를 다시 읽어 <code>MeResponse</code> 를 만들고 세션을 수립하며(6-1 절), <code>UserPrincipal.eraseCredentials</code> 가 세션에 올라갈 주체에서 <code>password_hash</code> 를 지운다.</li>
+  <li><strong>이메일 지문으로 직원 찾기</strong>: 이메일은 DB 에 암호문으로 있다. 암호문은 같은 이메일이라도 저장할 때마다 모양이 달라서 그대로는 찾을 수 없다. 그래서 이메일을 저장할 때 "지문"을 하나 더 만들어 둔다. 같은 이메일이면 늘 같은 지문이 나오고, 비밀 키가 있어야만 만들 수 있으며, 지문에서 이메일을 되돌릴 수는 없다. 로그인 때 입력한 아이디로 지문을 만들어(앞뒤 공백 제거, 소문자로) 같은 지문을 가진 직원을 찾는다.</li>
+  <li><strong>재직 확인</strong>: 휴직·퇴직 계정이면 여기서 실패한다. 이때도 걸리는 시간을 맞춘다(6-1 절).</li>
+  <li><strong>비밀번호 대조</strong>: 저장된 값에서 양념을 꺼내, 입력한 비밀번호를 같은 양념으로 갈아 저장된 값과 같은지 본다.</li>
+  <li><strong>결과</strong>: 어느 단계에서 실패하든(없는 아이디, 퇴사자, 틀린 비밀번호) 똑같이 "이메일 또는 비밀번호가 올바르지 않습니다. (n / 5)"로 답한다. 그래서 응답만 보고 "이 아이디가 있는지" 알 수 없다. 모두 통과하면 세션을 만든다(6-1 절).</li>
 </ol>
-<p class="small">정리: 이메일은 "지문이 같은가"(HMAC, 키 있는 쪽만 계산 가능), 비밀번호는 "같은 솔트로 다시 해시한 값이 같은가"(BCrypt, 누구도 되돌릴 수 없음)로 대조한다. 두 값 모두 DB 가 유출되어도 그대로는 쓸 수 없고, 지문 키가 바뀌면 모든 직원의 <code>email_hash</code> 를 다시 채워야 로그인이 된다(6-10 절 "키 관리").</p>
+<p class="small">정리: 이메일은 "지문이 같은가", 비밀번호는 "같은 양념으로 다시 갈면 같은가"로 대조한다. 지문을 만드는 키는 개인정보 암호화 키(<code>data_key</code>)에서 나온다. 이 키가 바뀌면 모든 직원의 지문을 다시 만들어야 로그인이 된다(6-10 절).</p>
+
+<h4>코드 흐름</h4>
+<pre><code>비밀번호 저장(임시 발급·본인 변경·재설정·처음 관리자)
+└ PasswordEncoder.encode(비밀번호)
+   └ SecurityConfig.passwordEncoder() = new BCryptPasswordEncoder()   강도 10, 접두어 $2a$
+└ employees.password_hash = "$2a$10$" + 솔트 22자 + 해시 31자 (60자)
+   ※ 강도를 올리려면 new BCryptPasswordEncoder(12) 처럼. 옛 해시도 그대로 검증된다
+
+이메일 저장·변경
+└ EmployeeEmailHashListener (@PrePersist / @PreUpdate)
+   └ BlindIndex.email(공백 제거·소문자) → HMAC-SHA256 → employees.email_hash (UNIQUE, 16진수 64자)
+      키: app.crypto.key 에서 "지문" 라벨로 따로 만든 키(DataKeys)
+
+로그인 대조: AuthenticationManager → DaoAuthenticationProvider
+① CustomUserDetailsService.loadUserByUsername(입력 ID)
+   └ EmployeeRepositoryImpl.findByEmail → BlindIndex.email → WHERE email_hash = ?
+   └ 없음: UsernameNotFoundException → Spring 이 BadCredentialsException 으로 바꿈
+   └ 있음: UserPrincipal(직원 ID, 이메일, password_hash, 권한, 재직 여부)
+② UserPrincipal.isEnabled()                     status = ACTIVE 일 때만 참
+   └ 아님: AccountStatusException → AuthService.equalizeTiming(timingHash 와 matches 한 번)
+③ PasswordEncoder.matches(입력 비밀번호, password_hash)
+④ 실패: 401 INVALID_CREDENTIALS "(n / 5)", 감사 "로그인 실패"(없는 ID 는 앞 두 글자만 남김)
+   성공: UserPrincipal.eraseCredentials(세션에서 password_hash 지움) → 세션 만들기(6-1 절)</code></pre>
 
 </section>
 <section class="card">
