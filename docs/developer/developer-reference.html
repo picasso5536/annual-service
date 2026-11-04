@@ -338,8 +338,8 @@
   </li>
   <li><a href="#s3"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4l13 8-13 8z"/></svg><span class="lbl">3. 빌드와 배포</span></a>
     <ol>
-      <li><a href="#s3-1">3.1 배포 산출물 빌드</a></li>
-      <li><a href="#s3-2">3.2 배포 패키지 생성(Windows)</a></li>
+      <li><a href="#s3-1">3.1 서버에 올릴 jar 만들기</a></li>
+      <li><a href="#s3-2">3.2 배포 패키지 만들기</a></li>
       <li><a href="#s3-3">3.3 서버 설치 절차(리눅스)</a></li>
       <li><a href="#s3-4">3.4 시크릿 파일과 암호화 보관</a></li>
       <li><a href="#s3-5">3.5 환경 변수(.env)</a></li>
@@ -747,24 +747,30 @@ npm run dev</code></pre>
 <h2 id="s3"><span class="num">3<span class="vh">.</span></span> <span class="ttl">빌드와 배포</span></h2>
 
 <section class="card">
-<h3 id="s3-1"><span class="badge">3.1</span> <span class="ttl">배포 산출물 빌드</span></h3>
-<pre><code>cd frontend &amp;&amp; npm ci &amp;&amp; cd ..          # 최초 1회 또는 package-lock 변경 시
-.\gradlew.bat :backend:bootJar</code></pre>
-<p><code>bootJar</code> 는 다음 순서로 동작한다.</p>
-<ol>
-  <li><code>frontendBuild</code>: <code>frontend/</code> 에서 <code>npm run build</code> 실행(Windows 는 <code>cmd /c</code>).</li>
-  <li><code>copyFrontend</code>: <code>frontend/dist</code> 를 <code>backend/build/frontend-static/static</code> 으로 복사.</li>
-  <li>그 폴더를 클래스패스에 넣어 <code>BOOT-INF/classes/static</code> 에 포함한 실행 jar 를 <code>backend/build/libs/backend-0.1.0.jar</code> 로 생성. 일반(plain) jar 는 비활성화되어 있다.</li>
-</ol>
+<h3 id="s3-1"><span class="badge">3.1</span> <span class="ttl">서버에 올릴 jar 만들기</span></h3>
+<p>작업 PC(Windows)의 저장소 맨 위 폴더에서 PowerShell 로 차례대로 실행한다. 3.2 절까지 이어지는 순서다.</p>
+<p><strong>① 화면 라이브러리 받기</strong> (처음 한 번, <code>package-lock.json</code> 이 바뀌었을 때)</p>
+<pre><code>cd frontend; npm ci; cd ..</code></pre>
+<p>→ <code>frontend/node_modules</code> 생성</p>
+<p><strong>② jar 만들기</strong></p>
+<pre><code>.\gradlew.bat :backend:bootJar</code></pre>
+<p>→ 화면 빌드(<code>frontendBuild</code>: <code>npm run build</code>)로 <code>frontend/dist</code> 생성<br>
+→ 그 결과를 <code>backend/build/frontend-static/static</code> 으로 복사(<code>copyFrontend</code>)<br>
+→ <strong>최종: <code>backend/build/libs/backend-0.1.0.jar</code></strong> (화면이 <code>BOOT-INF/classes/static</code> 에 들어간 실행 파일 하나. 일반(plain) jar 는 만들지 않는다)</p>
 <p>알 수 없는 비 API 경로는 <code>config/SpaConfig</code> 가 <code>classpath:/static/index.html</code> 로 폴백하므로 브라우저 새로고침이 동작한다.</p>
 <p class="small">ProGuard 난독화 태스크 <code>:backend:bootJarObf</code>(산출물 <code>backend-obf.jar</code>)가 남아 있으나 현재 코드와 검증되지 않았다. 배포는 일반 <code>bootJar</code> 산출물을 사용한다.</p>
 
 </section>
 <section class="card">
-<h3 id="s3-2"><span class="badge">3.2</span> <span class="ttl">배포 패키지 생성(Windows)</span></h3>
-<pre><code>copy backend\build\libs\backend-0.1.0.jar backend\app.jar
-.\scripts\package-deploy.ps1                # 기본 출력: 바탕화면\annual-leave-deploy.tar.gz
-.\scripts\package-deploy.ps1 -Out D:\out\annual-leave-deploy.tar.gz</code></pre>
+<h3 id="s3-2"><span class="badge">3.2</span> <span class="ttl">배포 패키지 만들기</span></h3>
+<p>서버에 필요한 파일만 골라 한 파일로 묶는다. 서버는 저장소를 받아 올 수 없고(원격 저장소 없음) 빌드 도구도 없으므로, 작업 PC 에서 만들어 옮긴다.</p>
+<p><strong>③ jar 이름 맞추기</strong></p>
+<pre><code>copy backend\build\libs\backend-0.1.0.jar backend\app.jar</code></pre>
+<p>→ <code>backend/app.jar</code> 생성 (패키지 스크립트가 이 이름으로 찾는다)</p>
+<p><strong>④ 패키지 묶기</strong> (<code>.env.prod.example</code> 이 있는 메인 폴더에서 실행한다. 이 파일은 커밋되지 않아 워크트리에는 없고, 없으면 스크립트가 멈춘다)</p>
+<pre><code>.\scripts\package-deploy.ps1</code></pre>
+<p>→ <strong>최종: <code>바탕화면\annual-leave-deploy.tar.gz</code></strong> (<code>-Out D:\out\annual-leave-deploy.tar.gz</code> 로 위치를 바꿀 수 있다)<br>
+→ 이 파일을 리눅스 서버로 옮겨 <a href="#s3-3">3.3 절</a>부터 진행한다</p>
 <p>패키지에는 소스가 포함되지 않으며 다음 파일만 들어간다.</p>
 <table>
   <tr><th>파일</th><th>용도</th></tr>
