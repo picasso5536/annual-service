@@ -344,7 +344,7 @@
       <li><a href="#s3-3">3-3 서버 설치 절차(리눅스)</a></li>
       <li><a href="#s3-4">3-4 비밀번호·키 파일(secrets)</a></li>
       <li><a href="#s3-5">3-5 환경 변수(.env)</a></li>
-      <li><a href="#s3-6">3-6 컨테이너 운용 명령</a></li>
+      <li><a href="#s3-6">3-6 운영 시 컨테이너 명령어</a></li>
       <li><a href="#s3-7">3-7 버전 업그레이드 절차</a></li>
       <li><a href="#s3-8">3-8 상태 확인 지점</a></li>
       <li><a href="#s3-9">3-9 폐쇄망에 설치할 때</a></li>
@@ -881,17 +881,19 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 
 </section>
 <section class="card">
-<h3 id="s3-6"><span class="badge">3-6</span> <span class="ttl">컨테이너 운용 명령</span></h3>
-<pre><code>cd annual-leave
-docker compose -f docker-compose.prod.yml up -d --build     # 빌드 후 기동(갱신 시에도 동일)
-docker compose -f docker-compose.prod.yml ps                 # 상태
-docker compose -f docker-compose.prod.yml logs -f backend    # 백엔드 로그 추적
-docker compose -f docker-compose.prod.yml logs --tail 200 web
-docker compose -f docker-compose.prod.yml restart backend    # 백엔드만 재시작
-docker compose -f docker-compose.prod.yml down               # 중지(볼륨 유지)
-docker compose -f docker-compose.prod.yml down -v            # 중지 + 볼륨 삭제(DB·인증서 소멸, 주의)
-docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"   # DB 콘솔</code></pre>
-
+<h3 id="s3-6"><span class="badge">3-6</span> <span class="ttl">운영 시 컨테이너 명령어</span></h3>
+<p>서버의 <code>annual-leave/</code> 폴더에서 실행한다.</p>
+<table>
+  <tr><th>하고 싶은 일</th><th>명령</th><th>설명</th></tr>
+  <tr><td>켜기·새 버전으로 바꾸기</td><td><code>docker compose -f docker-compose.prod.yml up -d --build</code></td><td>처음 켤 때, 새 <code>app.jar</code> 로 바꿀 때(3-7 절), <code>.env</code> 를 고쳤을 때(3-5 절) 쓴다. 바뀐 컨테이너만 새로 만든다.</td></tr>
+  <tr><td>상태 보기</td><td><code>docker compose -f docker-compose.prod.yml ps</code></td><td>앱(backend)·DB(postgres)·Caddy(web)가 켜져 있는지, 헬스체크가 healthy 인지 본다.</td></tr>
+  <tr><td>앱 로그 실시간으로 보기</td><td><code>docker compose -f docker-compose.prod.yml logs -f backend</code></td><td>새 줄이 생길 때마다 계속 보여 준다. 그만 보려면 Ctrl+C. 오류 확인용(16-5 절).</td></tr>
+  <tr><td>Caddy 로그 마지막 200줄 보기</td><td><code>docker compose -f docker-compose.prod.yml logs --tail 200 web</code></td><td>한 번 보여 주고 끝난다. 사이트가 안 열리는데 앱은 멀쩡할 때 인증서·연결 오류를 확인한다. 접속 기록은 남기지 않는다(16-6 절).</td></tr>
+  <tr><td>앱만 다시 켜기</td><td><code>docker compose -f docker-compose.prod.yml restart backend</code></td><td>키 파일(<code>secrets/</code>)을 바꿨을 때 쓴다(3-4 절). <code>.env</code> 변경은 반영되지 않으므로 그때는 "켜기" 명령을 쓴다.</td></tr>
+  <tr><td>전부 끄기</td><td><code>docker compose -f docker-compose.prod.yml down</code></td><td>컨테이너만 지운다. DB 데이터·인증서·백업 파일은 그대로 남는다.</td></tr>
+  <tr><td>DB 에 직접 들어가기</td><td><code>docker compose -f docker-compose.prod.yml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'</code></td><td>SQL 을 직접 칠 수 있다(나가기 <code>\q</code>). DB 이름·사용자는 컨테이너 안의 값을 쓴다. 개인정보 칸은 암호문으로 보인다(6-10 절).</td></tr>
+</table>
+<div class="warn"><code>docker compose -f docker-compose.prod.yml down -v</code> 는 끄면서 저장 공간(볼륨)까지 지운다. DB 데이터(<code>pgdata</code>)와 발급받은 인증서(<code>caddy_data</code>)가 모두 사라져 되돌릴 수 없다. 처음부터 다시 설치할 때가 아니면 쓰지 않는다. 서버 폴더에 있는 백업 파일(<code>BACKUP_DIR</code>)은 지워지지 않는다.</div>
 </section>
 <section class="card">
 <h3 id="s3-7"><span class="badge">3-7</span> <span class="ttl">버전 업그레이드 절차</span></h3>
