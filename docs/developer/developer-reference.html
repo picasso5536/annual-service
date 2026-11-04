@@ -833,7 +833,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 앱은 켜질 때만 파일을 읽으므로, 껐다 켜야 새 값을 쓴다.</p>
 <pre><code>docker compose -f docker-compose.prod.yml restart backend</code></pre>
 <table>
-  <tr><th>파일</th><th>바꿔도 되나</th></tr>
+  <tr><th>파일</th><th>변경 가능 여부</th></tr>
   <tr><td><code>holiday_api_key</code>, <code>mail_password</code></td><td>언제든 된다(키 재발급, 메일 비밀번호 변경 때).</td></tr>
   <tr><td><code>db_password</code></td><td>파일만 바꾸면 안 된다. postgres 는 DB 를 처음 만들 때만 이 파일로 비밀번호를 정하므로, 파일만 바꾸면 앱이 DB 에 접속하지 못한다. 바꿔야 하면 DB 안의 비밀번호(<code>ALTER USER</code>)도 같이 바꾼다.</td></tr>
   <tr><td><code>data_key</code></td><td>절대 바꾸지 않는다. 바꾸면 저장된 개인정보와 백업을 풀 수 없다.</td></tr>
@@ -853,7 +853,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
 <p><code>docker-compose.prod.yml</code> 이 읽는 변수다. "처음 값"은 <code>install.sh</code> 가 복사한 예시 파일(<code>.env.prod.example</code>)에 적힌 값이거나, <code>.env</code> 에 그 줄이 없을 때 compose 가 대신 쓰는 값이다. 예시 파일이 없으면 이 표로 <code>.env</code> 를 만든다.</p>
 <table>
-  <tr><th>변수</th><th>사용처</th><th>설명</th><th>처음 값</th><th>바꿔야 하나</th></tr>
+  <tr><th>변수</th><th>사용처</th><th>설명</th><th>처음 값</th><th>변경 가능 여부</th></tr>
   <tr><td><code>POSTGRES_DB</code></td><td>postgres, backend</td><td>DB 이름. postgres 가 처음 켜질 때 이 이름으로 DB 를 만든다</td><td><code>annual_leave</code> (예시 파일)</td><td>그대로 둬도 된다</td></tr>
   <tr><td><code>POSTGRES_USER</code></td><td>postgres, backend</td><td>DB 사용자. 비밀번호는 <code>secrets/db_password</code>(3-4 절)</td><td><code>leave</code> (예시 파일)</td><td>그대로 둬도 된다</td></tr>
   <tr><td><code>SITE_ADDRESS</code></td><td>web(Caddy)</td><td>접속 주소. 도메인(예 <code>leave.example.com</code>)이면 자동 HTTPS, <code>:80</code> 이면 HTTP</td><td><code>leave.yourcompany.com</code> (예시 파일)</td><td><strong>꼭 바꾼다</strong>(실제 접속 주소)</td></tr>
