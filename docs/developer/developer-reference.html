@@ -347,7 +347,7 @@
       <li><a href="#s3-6">3-6 컨테이너 운용 명령</a></li>
       <li><a href="#s3-7">3-7 버전 업그레이드 절차</a></li>
       <li><a href="#s3-8">3-8 상태 확인 지점</a></li>
-      <li><a href="#s3-9">3-9 폐쇄망(인터넷이 안 되는 서버)에 설치할 때</a></li>
+      <li><a href="#s3-9">3-9 폐쇄망에 설치할 때</a></li>
     </ol>
   </li>
   <li><a href="#s4"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="lbl">4. 설정 항목(환경 변수)</span></a>
@@ -797,7 +797,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <li>root 권한 확보. root 가 아니면 <code>sudo</code> 로 자기 자신을 다시 실행하며, 받은 옵션(<code>--os</code>, <code>-f</code>)을 그대로 넘긴다(옵션을 읽기 전에 <code>ORIG_ARGS</code> 에 저장해 둔다. 2026-11-03 전에는 옵션이 빠진 채 다시 실행되어 OS 선택 메뉴가 다시 뜨고 <code>-f</code> 가 무시됐다).</li>
   <li>Docker Engine, CLI, containerd, buildx, compose 플러그인을 공식 저장소에서 설치하고 서비스를 활성화한다. 이미 설치되어 있으면 건너뛴다. sudo 를 실행한 사용자를 <code>docker</code> 그룹에 추가한다.</li>
   <li>압축본(<a href="#s3-2">3-2 절</a> ④에서 작업 PC 의 <code>package-deploy.ps1</code> 로 만든 <code>annual-leave-deploy.tar.gz</code>)을 풀어 <code>annual-leave/</code> 로 이동한다. <code>-f</code> 가 없으면 지금 폴더, 홈 폴더(<code>~</code>), <code>install.sh</code> 가 있는 폴더 순서로 찾는다. <code>install.sh</code> 는 압축본 안에도 들어 있어서, 압축을 먼저 풀고 <code>annual-leave/</code> 안에서 실행하면 그 폴더에 <code>docker-compose.prod.yml</code> 이 있으므로 이 단계를 건너뛴다.</li>
-  <li>시크릿 준비: <code>secrets.enc/</code> 와 <code>secrets-decrypt.sh</code> 가 있으면 복호화하고, 없으면 <code>secrets/db_password</code>(무작위 28자), <code>secrets/mail_password</code>(빈 파일), <code>secrets/holiday_api_key</code>(빈 파일)를 생성한다. <code>secrets/data_key</code>(개인정보 암호화 키, 16진수 64자)는 파일이 없을 때만 한 번 무작위로 만들고, 사본을 서버 밖에 보관하라는 경고를 출력한다(3-4 절). 폴더 권한 700, 파일 권한 644(컨테이너의 비루트 사용자가 읽어야 하므로).</li>
+  <li>시크릿 준비: <code>secrets/</code> 폴더에 비밀번호·키 파일 4개를 만든다. <code>secrets.enc/</code> 와 <code>secrets-decrypt.sh</code> 가 있으면 새로 만들지 않고 암호문을 풀어 꺼낸다. 파일별 값과 권한은 <a href="#s3-4">3-4 절</a>.</li>
   <li>백업 폴더 준비: <code>.env</code> 의 <code>BACKUP_DIR</code>(없으면 <code>/var/backups/annual-leave</code>) 과 그 아래 <code>import/</code> 를 만들고 소유자를 uid 10001, 권한을 700 으로 설정한다. 앱이 비루트로 실행되므로 이 단계를 생략하면 백업 파일 쓰기에 실패한다.</li>
   <li><code>.env</code> 가 없으면 <code>.env.prod.example</code> 을 복사하고 종료한다. 운영자는 값을 편집한 뒤 다시 실행하거나 직접 기동한다.</li>
   <li><code>.env</code> 가 있으면 기동 여부를 묻고 <code>docker compose -f docker-compose.prod.yml up -d --build</code> 를 실행한다.</li>
@@ -833,6 +833,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <p><strong>② 백엔드 다시 켜기</strong><br>
 앱은 켜질 때만 파일을 읽으므로, 껐다 켜야 새 값을 쓴다.</p>
 <pre><code>docker compose -f docker-compose.prod.yml restart backend</code></pre>
+<p>암호화 보관(아래)을 쓰는 경우에는 ① 앞에 <code>bash secrets-decrypt.sh</code> 로 꺼내고, ① 뒤에 <code>bash secrets-encrypt.sh</code> 로 다시 잠근 다음 ②를 한다.</p>
 <table>
   <tr><th>파일</th><th>바꿔도 되나</th></tr>
   <tr><td><code>holiday_api_key</code>, <code>mail_password</code></td><td>언제든 된다(키 재발급, 메일 비밀번호 변경 때).</td></tr>
@@ -854,14 +855,8 @@ secrets.enc/    ──secrets-decrypt.sh──► secrets/ (평문)         띄�
 <pre><code>bash secrets-encrypt.sh                               # 마스터키가 없으면 만든다
 bash secrets-decrypt.sh
 AL_KEY_FILE=/경로/master.key bash secrets-encrypt.sh  # 마스터키 위치를 바꿀 때</code></pre>
-<p>이 방식에서 값을 바꾸려면 <code>secrets-decrypt.sh</code> → 파일 수정 → <code>secrets-encrypt.sh</code> → 백엔드 재시작 순서로 한다.</p>
-<table>
-  <tr><th>항목</th><th>값</th></tr>
-  <tr><td>암호 방식</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code></td></tr>
-  <tr><td>마스터키</td><td><code>openssl rand -base64 48</code>, 기본 위치 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600). 앱 폴더 밖에 두어 앱 폴더만으로는 풀 수 없게 한다. 잃으면 풀 수 없으므로 따로 보관한다.</td></tr>
-  <tr><td>암호화할 때 파일이 없으면</td><td><code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 그래서 데이터가 이미 있는 서버에서는 반드시 기존 <code>secrets/data_key</code> 를 둔 채 실행한다.</td></tr>
-  <tr><td>풀 때 필수</td><td><code>db_password</code>·<code>data_key</code> 암호문은 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다.</td></tr>
-</table>
+<p>마스터키(상자를 여는 키)는 처음 잠글 때 <code>~/.config/annual-leave/master.key</code> 에 만들어진다. 잃으면 아무도 풀 수 없으므로 서버 밖에도 따로 보관한다. 암호 방식과 스크립트가 빈 파일을 채우는 규칙은 <a href="#s6-9">6-9 절</a>.</p>
+<div class="warn"><code>secrets-encrypt.sh</code> 는 <code>secrets/data_key</code> 가 없으면 새 키를 만들어 잠근다. 직원 데이터가 이미 있는 서버에서 이렇게 되면 개인정보와 백업을 풀 수 없으므로, 반드시 기존 <code>secrets/data_key</code> 를 둔 채 실행한다.</div>
 </section>
 <section class="card">
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
@@ -925,7 +920,7 @@ docker compose -f docker-compose.prod.yml exec postgres psql -U "$POSTGRES_USER"
 
 </section>
 <section class="card">
-<h3 id="s3-9"><span class="badge">3-9</span> <span class="ttl">폐쇄망(인터넷이 안 되는 서버)에 설치할 때</span></h3>
+<h3 id="s3-9"><span class="badge">3-9</span> <span class="ttl">폐쇄망에 설치할 때</span></h3>
 <p>3-3 절의 설치는 서버가 인터넷에 연결되어 있다고 가정한다. 인터넷이 막힌 서버에서는 아래처럼 인터넷이 되는 PC 에서 미리 준비해 옮긴다. 이 절은 현재 설정 파일로 가능한 방법이며, 저장소에 폐쇄망 전용 스크립트나 설정은 없다.</p>
 <h4>Node.js 는 서버에 필요 없다</h4>
 <p>Node.js 는 화면 코드를 빌드하는 작업 PC 에만 필요하다. <code>bootJar</code> 가 <code>frontendBuild</code>(<code>npm run build</code>)와 <code>copyFrontend</code> 를 거쳐 <code>frontend/dist</code> 를 jar 안에 넣는다(3-1 절). 서버의 <code>backend/Dockerfile</code> 은 <code>app.jar</code> 를 Java 로 실행만 하고, <code>frontend/Dockerfile</code> 은 Caddyfile 만 복사한다. 작업 PC 까지 폐쇄망이면 Node.js 설치 파일, <code>frontend/node_modules</code>, Gradle 캐시(<code>~/.gradle</code>)를 인터넷 PC 에서 채워 옮기거나 사내 저장소(미러)를 둔다.</p>
@@ -1434,7 +1429,7 @@ docker compose -p annual-leave -f docker-compose.prod.yml up -d     # --build �
   <tr><td>임시 비밀번호</td><td>SecureRandom 12자</td><td><code>TemporaryPasswordGenerator</code></td></tr>
   <tr><td>라이선스</td><td>Ed25519 서명 검증</td><td><code>LicenseCrypto</code>, <code>LicenseService</code></td></tr>
   <tr><td>백업 파일 무결성</td><td>SHA-256 체크섬(<code>.json</code> 사이드카)</td><td><code>BackupService</code>, <code>RestoreService</code></td></tr>
-  <tr><td>운영 시크릿 보관</td><td>OpenSSL AES-256-CBC + PBKDF2(10만 회)</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
+  <tr><td>운영 시크릿 보관(선택)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다. 쓰는 법은 3-4 절</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
   <tr><td>전송 구간</td><td>Caddy 자동 TLS(도메인 모드)</td><td><code>frontend/Caddyfile</code></td></tr>
   <tr><td>개인정보 칸 암호화</td><td>AES-256-GCM(nonce 12바이트, 태그 128비트), 저장 모양 <code>v1:</code> + Base64. JPA <code>AttributeConverter</code> 로 저장 직전 암호화·조회 직후 복호화</td><td><code>common/crypto/FieldCipher</code>, <code>EncryptedStringConverter</code>, <code>EncryptedLocalDateConverter</code>(6-10 절)</td></tr>
   <tr><td>이메일 찾기용 지문</td><td>HMAC-SHA256(trim·소문자 이메일), 16진수 64자</td><td><code>BlindIndex</code>, <code>employees.email_hash</code></td></tr>
