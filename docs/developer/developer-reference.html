@@ -795,7 +795,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <ol>
   <li>root 권한 확보. root 가 아니면 <code>sudo</code> 로 자기 자신을 다시 실행하며, 받은 옵션(<code>--os</code>, <code>-f</code>)을 그대로 넘긴다(옵션을 읽기 전에 <code>ORIG_ARGS</code> 에 저장해 둔다. 2026-11-03 전에는 옵션이 빠진 채 다시 실행되어 OS 선택 메뉴가 다시 뜨고 <code>-f</code> 가 무시됐다).</li>
   <li>Docker Engine, CLI, containerd, buildx, compose 플러그인을 공식 저장소에서 설치하고 서비스를 활성화한다. 이미 설치되어 있으면 건너뛴다. sudo 를 실행한 사용자를 <code>docker</code> 그룹에 추가한다.</li>
-  <li>압축본을 풀어 <code>annual-leave/</code> 로 이동한다. 현재 폴더에 이미 <code>docker-compose.prod.yml</code> 이 있으면 압축 해제를 생략한다.</li>
+  <li>압축본(<a href="#s3-2">3.2 절</a> ④에서 작업 PC 의 <code>package-deploy.ps1</code> 로 만든 <code>annual-leave-deploy.tar.gz</code>)을 풀어 <code>annual-leave/</code> 로 이동한다. <code>-f</code> 가 없으면 지금 폴더, 홈 폴더(<code>~</code>), <code>install.sh</code> 가 있는 폴더 순서로 찾는다. <code>install.sh</code> 는 압축본 안에도 들어 있어서, 압축을 먼저 풀고 <code>annual-leave/</code> 안에서 실행하면 그 폴더에 <code>docker-compose.prod.yml</code> 이 있으므로 이 단계를 건너뛴다.</li>
   <li>시크릿 준비: <code>secrets.enc/</code> 와 <code>secrets-decrypt.sh</code> 가 있으면 복호화하고, 없으면 <code>secrets/db_password</code>(무작위 28자), <code>secrets/mail_password</code>(빈 파일), <code>secrets/holiday_api_key</code>(빈 파일)를 생성한다. <code>secrets/data_key</code>(개인정보 암호화 키, 16진수 64자)는 파일이 없을 때만 한 번 무작위로 만들고, 사본을 서버 밖에 보관하라는 경고를 출력한다(3.4 절). 폴더 권한 700, 파일 권한 644(컨테이너의 비루트 사용자가 읽어야 하므로).</li>
   <li>백업 폴더 준비: <code>.env</code> 의 <code>BACKUP_DIR</code>(없으면 <code>/var/backups/annual-leave</code>) 과 그 아래 <code>import/</code> 를 만들고 소유자를 uid 10001, 권한을 700 으로 설정한다. 앱이 비루트로 실행되므로 이 단계를 생략하면 백업 파일 쓰기에 실패한다.</li>
   <li><code>.env</code> 가 없으면 <code>.env.prod.example</code> 을 복사하고 종료한다. 운영자는 값을 편집한 뒤 다시 실행하거나 직접 기동한다.</li>
