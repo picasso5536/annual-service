@@ -748,26 +748,27 @@ npm run dev</code></pre>
 
 <section class="card">
 <h3 id="s3-1"><span class="badge">3.1</span> <span class="ttl">서버에 올릴 jar 만들기</span></h3>
-<p>작업 PC(Windows)의 저장소 맨 위 폴더에서 PowerShell 로 차례대로 실행한다. 3.2 절까지 이어지는 순서다.</p>
-<p><strong>① 화면 라이브러리 받기</strong> (처음 한 번, <code>package-lock.json</code> 이 바뀌었을 때)</p>
+<p>작업 PC(Windows)의 저장소 맨 위 폴더에서 PowerShell 로 ①~④를 차례로 실행한다(③·④는 3.2 절).</p>
+<pre><code>① 재료 받기 → ② jar 하나 완성(화면+백엔드) → ③ 이름 맞추기 → ④ jar + 설정 파일을 tar.gz 로 묶기</code></pre>
+<p><strong>① 화면 라이브러리 받기</strong> (처음 한 번, <code>package-lock.json</code> 이 바뀌었을 때)<br>
+화면을 빌드할 때 쓸 라이브러리를 받는다. 결과물이 아니라 재료 준비다.</p>
 <pre><code>cd frontend; npm ci; cd ..</code></pre>
 <p>→ <code>frontend/node_modules</code> 생성</p>
-<p><strong>② jar 만들기</strong></p>
+<p><strong>② jar 만들기</strong><br>
+이 명령 하나가 화면 빌드(<code>npm run build</code>), 백엔드 컴파일, 둘을 jar 하나로 합치기까지 다 한다.</p>
 <pre><code>.\gradlew.bat :backend:bootJar</code></pre>
-<p>→ 화면 빌드(<code>frontendBuild</code>: <code>npm run build</code>)로 <code>frontend/dist</code> 생성<br>
-→ 그 결과를 <code>backend/build/frontend-static/static</code> 으로 복사(<code>copyFrontend</code>)<br>
-→ <strong>최종: <code>backend/build/libs/backend-0.1.0.jar</code></strong> (화면이 <code>BOOT-INF/classes/static</code> 에 들어간 실행 파일 하나. 일반(plain) jar 는 만들지 않는다)</p>
-<p>알 수 없는 비 API 경로는 <code>config/SpaConfig</code> 가 <code>classpath:/static/index.html</code> 로 폴백하므로 브라우저 새로고침이 동작한다.</p>
-<p class="small">ProGuard 난독화 태스크 <code>:backend:bootJarObf</code>(산출물 <code>backend-obf.jar</code>)가 남아 있으나 현재 코드와 검증되지 않았다. 배포는 일반 <code>bootJar</code> 산출물을 사용한다.</p>
+<p>→ <strong>최종: <code>backend/build/libs/backend-0.1.0.jar</code></strong> (백엔드와 화면이 함께 든 실행 파일 하나)</p>
 
 </section>
 <section class="card">
 <h3 id="s3-2"><span class="badge">3.2</span> <span class="ttl">배포 패키지 만들기</span></h3>
 <p>서버에 필요한 파일만 골라 한 파일로 묶는다. 서버는 저장소를 받아 올 수 없고(원격 저장소 없음) 빌드 도구도 없으므로, 작업 PC 에서 만들어 옮긴다.</p>
-<p><strong>③ jar 이름 맞추기</strong></p>
+<p><strong>③ jar 이름 맞추기</strong><br>
+②에서 나온 jar 를 패키지 스크립트가 찾는 이름(<code>app.jar</code>)으로 복사할 뿐이다.</p>
 <pre><code>copy backend\build\libs\backend-0.1.0.jar backend\app.jar</code></pre>
-<p>→ <code>backend/app.jar</code> 생성 (패키지 스크립트가 이 이름으로 찾는다)</p>
-<p><strong>④ 패키지 묶기</strong> (<code>.env.prod.example</code> 이 있는 메인 폴더에서 실행한다. 이 파일은 커밋되지 않아 워크트리에는 없고, 없으면 스크립트가 멈춘다)</p>
+<p>→ <code>backend/app.jar</code> 생성</p>
+<p><strong>④ 패키지 묶기</strong> (<code>.env.prod.example</code> 이 있는 메인 폴더에서 실행한다. 이 파일은 커밋되지 않아 워크트리에는 없고, 없으면 스크립트가 멈춘다)<br>
+<code>app.jar</code> 와 서버 설정 파일(compose, Dockerfile, <code>install.sh</code> 등)을 서버로 옮기기 좋게 <code>tar.gz</code> 한 파일로 묶는다.</p>
 <pre><code>.\scripts\package-deploy.ps1</code></pre>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-deploy.tar.gz</code></strong> (<code>-Out D:\out\annual-leave-deploy.tar.gz</code> 로 위치를 바꿀 수 있다)<br>
 → 이 파일을 리눅스 서버로 옮겨 <a href="#s3-3">3.3 절</a>부터 진행한다</p>
@@ -2286,6 +2287,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>/approvals, /admin/reports</td><td>결재함, 리포트</td><td>TEAM_LEAD 이상</td></tr>
   <tr><td>/admin/employees, /admin/departments, /admin/policy, /admin/audit, /admin/awards</td><td>사용자 관리, 부서 관리, 시스템 설정, 이벤트 로그, 포상 관리</td><td>HR_ADMIN 이상</td></tr>
 </table>
+<p>위 경로는 서버에 있는 파일이 아니라 브라우저의 라우터가 그리는 화면이다. 그래서 이런 주소에서 새로고침하면, <code>config/SpaConfig</code> 가 jar 안에 없는 경로에 <code>index.html</code> 을 대신 돌려주고(<code>/api/</code>, Swagger, actuator 경로는 제외) 라우터가 맞는 화면을 다시 그린다.</p>
 <p>라이선스가 무효이면 전체가 <code>LicenseBlocked</code> 화면으로 바뀐다. 권한이 부족하면 "접근 권한이 없습니다" 카드를 보여 준다. 탭은 <code>?tab=</code> 쿼리로 선택하며 목록은 <code>lib/pageSections.ts</code> 에 있다(시스템 설정: policy, types, positions, rules, blackout, holidays, promotion, automation, backup 등).</p>
 
 </section>
