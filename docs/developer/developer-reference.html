@@ -2396,9 +2396,9 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>포상 신청</td><td><code>AWARD_REQUESTED</code> → HR</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>포상 철회</td><td><code>AWARD_WITHDRAWN</code> → HR</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>포상 승인·반려·지급·회수</td><td><code>AWARD_APPROVED</code>, <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>포상 자동 승인</td><td><code>AWARD_APPROVED</code> → 대상자, <code>AWARD_APPROVED_INFO</code> → HR</td><td class="ox">O</td><td class="ox">대상자만 O</td></tr>
+  <tr><td>포상 자동 승인</td><td><code>AWARD_APPROVED</code> → 대상자, <code>AWARD_APPROVED_INFO</code> → HR</td><td class="ox">O</td><td class="ox">대상자만</td></tr>
   <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 일정 범위의 직원</td><td class="ox">O</td><td class="ox">일정 안내 창에서 메일 보내기를 고를 때만 O</td></tr>
+  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 일정 범위의 직원</td><td class="ox">O</td><td class="ox">일정 안내 창에서 메일 보내기를 고를 때만</td></tr>
   <tr><td>백업 실패·복원</td><td><code>BACKUP_FAILED</code> → 인사관리자·시스템관리자, <code>BACKUP_RESTORED</code> → 인사관리자, <code>DATA_RESTORED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
 </table>
 <ul>
