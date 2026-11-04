@@ -764,7 +764,7 @@ npm run dev</code></pre>
 <h3 id="s3-2"><span class="badge">3.2</span> <span class="ttl">배포 패키지 만들기</span></h3>
 <p>서버에 필요한 파일만 골라 한 파일로 묶는다. 서버는 저장소를 받아 올 수 없고(원격 저장소 없음) 빌드 도구도 없으므로, 작업 PC 에서 만들어 옮긴다.</p>
 <p><strong>③ jar 이름 맞추기</strong><br>
-②에서 나온 jar 를 패키지 스크립트가 찾는 이름(<code>app.jar</code>)으로 복사할 뿐이다.</p>
+패키지 스크립트(<code>package-deploy.ps1</code>)와 서버의 <code>backend/Dockerfile</code> 은 jar 를 <code>app.jar</code> 라는 정해진 이름으로만 찾는다. 그래서 ②에서 나온 버전이 붙은 이름(<code>backend-0.1.0.jar</code>)을 그 이름으로 복사해 맞춘다. 버전이 올라가도 스크립트와 Dockerfile 은 고치지 않아도 된다.</p>
 <pre><code>copy backend\build\libs\backend-0.1.0.jar backend\app.jar</code></pre>
 <p>→ <code>backend/app.jar</code> 생성</p>
 <p><strong>④ 패키지 묶기</strong> (<code>.env.prod.example</code> 이 있는 메인 폴더에서 실행한다. 이 파일은 커밋되지 않아 워크트리에는 없고, 없으면 스크립트가 멈춘다)<br>
