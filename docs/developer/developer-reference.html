@@ -823,7 +823,6 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><td><code>holiday_api_key</code></td><td>공공데이터포털 "한국천문연구원 특일 정보"(<code>SpcdeInfoService</code>)의 Decoding 키</td><td>사람이 넣는다(빈 파일만 만든다)</td><td><code>app.holiday-api.service-key</code>(없으면 <code>HOLIDAY_API_KEY</code>)</td><td>파일은 있어야 한다. 비어 있으면 공휴일을 자동으로 받지 않는다(8-14 절)</td></tr>
   <tr><td><code>data_key</code></td><td>개인정보 암호화 키(16진수 64자리)</td><td><code>install.sh</code> 가 파일이 없을 때만 한 번 무작위로 만든다</td><td><code>app.crypto.key</code> = <code>${data_key:${DATA_KEY:}}</code></td><td>기동 실패(필수, 형식이 틀려도 실패, 6-10 절)</td></tr>
 </table>
-<p class="todo">※ <code>data_key</code> 는 지금은 <code>install.sh</code> 가 무작위로 만들지만, 키를 만드는 방식은 나중에 바꿀 예정이다.</p>
 
 <h4>키 값 대입하기</h4>
 <p><code>annual-leave/</code> 폴더에서 아래 두 단계로 한다. 처음 넣을 때와 바꿀 때 모두 같다. 예시는 공휴일 키이고, 메일 비밀번호는 파일 이름만 <code>secrets/mail_password</code> 로 바꾼다.</p>
@@ -833,7 +832,6 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <p><strong>② 백엔드 다시 켜기</strong><br>
 앱은 켜질 때만 파일을 읽으므로, 껐다 켜야 새 값을 쓴다.</p>
 <pre><code>docker compose -f docker-compose.prod.yml restart backend</code></pre>
-<p>암호화 보관(아래)을 쓰는 경우에는 ① 앞에 <code>bash secrets-decrypt.sh</code> 로 꺼내고, ① 뒤에 <code>bash secrets-encrypt.sh</code> 로 다시 잠근 다음 ②를 한다.</p>
 <table>
   <tr><th>파일</th><th>바꿔도 되나</th></tr>
   <tr><td><code>holiday_api_key</code>, <code>mail_password</code></td><td>언제든 된다(키 재발급, 메일 비밀번호 변경 때).</td></tr>
@@ -848,16 +846,8 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <li><code>data_key</code> 사본을 서버 밖 안전한 곳에 둔다. 이 키와 DB(또는 백업)가 함께 있으면 개인정보를 풀 수 있고, 키를 잃으면 아무도 풀 수 없다.</li>
 </ul>
 
-<h4>(선택) 암호화 보관</h4>
-<p>앱 폴더만 밖으로 나가는 경우(폴더를 복사해 가거나, 문의하려고 압축해 보내거나, 앱 폴더만 백업한 파일이 새는 경우)를 막는 덤이다. 서버 자체를 털리면 막지 못한다(마스터키도 같은 서버에 있다). 쓰지 않아도 운영에는 문제가 없다.</p>
-<div class="warn">평문 <code>secrets/</code> 가 남아 있으면 폴더와 함께 새어 나가므로 암호화한 의미가 없다. 앱을 띄운 뒤 <code>secrets/</code> 를 지우고, 앱을 다시 켜기(<code>restart</code>·<code>up</code>) 전에는 <code>secrets-decrypt.sh</code> 로 다시 꺼낸다.</div>
-<pre><code>secrets/ (평문) ──secrets-encrypt.sh──► secrets.enc/ (암호문)   보관할 때. 그 뒤 secrets/ 는 지운다
-secrets.enc/    ──secrets-decrypt.sh──► secrets/ (평문)         띄우기 직전(install.sh 는 secrets.enc/ 가 있으면 자동으로 실행)</code></pre>
-<pre><code>bash secrets-encrypt.sh                               # 마스터키가 없으면 만든다
-bash secrets-decrypt.sh
-AL_KEY_FILE=/경로/master.key bash secrets-encrypt.sh  # 마스터키 위치를 바꿀 때</code></pre>
-<p>마스터키(상자를 여는 키)는 처음 잠글 때 <code>~/.config/annual-leave/master.key</code> 에 만들어진다. 잃으면 아무도 풀 수 없으므로 서버 밖에도 따로 보관한다. 암호 방식과 스크립트가 빈 파일을 채우는 규칙은 <a href="#s6-9">6-9 절</a>.</p>
-<div class="warn"><code>secrets-encrypt.sh</code> 는 <code>secrets/data_key</code> 가 없으면 새 키를 만들어 잠근다. 직원 데이터가 이미 있는 서버에서 이렇게 되면 개인정보와 백업을 풀 수 없으므로, 반드시 기존 <code>secrets/data_key</code> 를 둔 채 실행한다.</div>
+<h4>운영 시 키 관리 방식</h4>
+<p class="todo">※ 운영 시 비밀번호·키를 어떻게 보관할지는 아직 고민 중이다(개발자 조언을 받아 정할 예정). 회사 내부 키 관리 방식으로 옮기는 것을 검토하고 있으며, 그러면 <code>data_key</code> 를 <code>install.sh</code> 가 무작위로 만드는 지금 방식도 바뀐다. 원래 프로젝트에 있던 암호화 보관 스크립트(<code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code>, 6-9 절)는 남아 있지만 쓰지 않는다. 앱을 다시 켤 때마다 사람이 꺼내야 하고, 서버를 털리면 막지 못하기 때문이다.</p>
 </section>
 <section class="card">
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
@@ -1430,7 +1420,7 @@ docker compose -p annual-leave -f docker-compose.prod.yml up -d     # --build �
   <tr><td>임시 비밀번호</td><td>SecureRandom 12자</td><td><code>TemporaryPasswordGenerator</code></td></tr>
   <tr><td>라이선스</td><td>Ed25519 서명 검증</td><td><code>LicenseCrypto</code>, <code>LicenseService</code></td></tr>
   <tr><td>백업 파일 무결성</td><td>SHA-256 체크섬(<code>.json</code> 사이드카)</td><td><code>BackupService</code>, <code>RestoreService</code></td></tr>
-  <tr><td>운영 시크릿 보관(선택)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다. 쓰는 법은 3-4 절</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
+  <tr><td>운영 시크릿 보관(스크립트만 있고 쓰지 않음, 3-4 절)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다.</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
   <tr><td>전송 구간</td><td>Caddy 자동 TLS(도메인 모드)</td><td><code>frontend/Caddyfile</code></td></tr>
   <tr><td>개인정보 칸 암호화</td><td>AES-256-GCM(nonce 12바이트, 태그 128비트), 저장 모양 <code>v1:</code> + Base64. JPA <code>AttributeConverter</code> 로 저장 직전 암호화·조회 직후 복호화</td><td><code>common/crypto/FieldCipher</code>, <code>EncryptedStringConverter</code>, <code>EncryptedLocalDateConverter</code>(6-10 절)</td></tr>
   <tr><td>이메일 찾기용 지문</td><td>HMAC-SHA256(trim·소문자 이메일), 16진수 64자</td><td><code>BlindIndex</code>, <code>employees.email_hash</code></td></tr>
