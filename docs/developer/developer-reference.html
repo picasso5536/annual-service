@@ -850,7 +850,8 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 
 <h4>(선택) 암호화 보관</h4>
 <p>앱 폴더만 밖으로 나가는 경우(폴더를 복사해 가거나, 문의하려고 압축해 보내거나, 앱 폴더만 백업한 파일이 새는 경우)를 막는 덤이다. 서버 자체를 털리면 막지 못한다(마스터키도 같은 서버에 있다). 쓰지 않아도 운영에는 문제가 없다.</p>
-<pre><code>secrets/ (평문) ──secrets-encrypt.sh──► secrets.enc/ (암호문)   보관할 때. 그 뒤 secrets/ 는 지워도 된다
+<div class="warn">평문 <code>secrets/</code> 가 남아 있으면 폴더와 함께 새어 나가므로 암호화한 의미가 없다. 앱을 띄운 뒤 <code>secrets/</code> 를 지우고, 앱을 다시 켜기(<code>restart</code>·<code>up</code>) 전에는 <code>secrets-decrypt.sh</code> 로 다시 꺼낸다.</div>
+<pre><code>secrets/ (평문) ──secrets-encrypt.sh──► secrets.enc/ (암호문)   보관할 때. 그 뒤 secrets/ 는 지운다
 secrets.enc/    ──secrets-decrypt.sh──► secrets/ (평문)         띄우기 직전(install.sh 는 secrets.enc/ 가 있으면 자동으로 실행)</code></pre>
 <pre><code>bash secrets-encrypt.sh                               # 마스터키가 없으면 만든다
 bash secrets-decrypt.sh
