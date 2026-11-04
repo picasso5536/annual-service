@@ -218,7 +218,7 @@
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   pre .cm { color: var(--muted); }
   td.date { white-space: nowrap; }
-  td.ox { text-align: center; white-space: nowrap; }
+  th.ox, td.ox { width: 8em; min-width: 8em; max-width: 8em; text-align: center; }
   tr.unused td { text-decoration: line-through; color: var(--muted); }
   td.area { background: var(--head-bg); font-weight: 600; vertical-align: middle; text-align: center; white-space: nowrap; }
 
@@ -2379,7 +2379,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <section class="card">
 <h3 id="s11-2"><span class="badge">11-2</span> <span class="ttl">알림·메일 발송 여부</span></h3>
 <table>
-  <tr><th>사건</th><th>알림 유형 → 받는 사람</th><th>알림</th><th>메일</th></tr>
+  <tr><th>사건</th><th>알림 유형 → 받는 사람</th><th class="ox">알림</th><th class="ox">메일</th></tr>
   <tr><td>신청</td><td><code>LEAVE_SUBMITTED</code> → 신청자, <code>LEAVE_REQUESTED</code> → 결재자</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>결재자 없음</td><td><code>LEAVE_NO_HR_APPROVER</code> → 신청자</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>승인</td><td><code>LEAVE_APPROVED</code> → 신청자, <code>LEAVE_APPROVED_INFO</code> → 팀장(처리한 사람이 아닐 때)</td><td class="ox">O</td><td class="ox">O</td></tr>
