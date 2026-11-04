@@ -218,6 +218,7 @@
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   pre .cm { color: var(--muted); }
   td.date { white-space: nowrap; }
+  tr.unused td { text-decoration: line-through; color: var(--muted); }
   td.area { background: var(--head-bg); font-weight: 600; vertical-align: middle; text-align: center; white-space: nowrap; }
 
   /* ---------- 검색 강조 ---------- */
@@ -1694,7 +1695,6 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>임시 비밀번호</td><td>SecureRandom 12자</td><td><code>TemporaryPasswordGenerator</code></td></tr>
   <tr><td>라이선스</td><td>Ed25519 서명 검증</td><td><code>LicenseCrypto</code>, <code>LicenseService</code></td></tr>
   <tr><td>백업 파일 무결성</td><td>SHA-256 체크섬(<code>.json</code> 사이드카)</td><td><code>BackupService</code>, <code>RestoreService</code></td></tr>
-  <tr><td>운영 시크릿 보관(스크립트만 있고 쓰지 않음, 3-4 절)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다.</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
   <tr><td>전송 구간</td><td>Caddy 자동 TLS(도메인 모드)</td><td><code>frontend/Caddyfile</code></td></tr>
   <tr><td>개인정보 칸 암호화</td><td>AES-256-GCM(nonce 12바이트, 태그 128비트), 저장 모양 <code>v1:</code> + Base64. JPA <code>AttributeConverter</code> 로 저장 직전 암호화·조회 직후 복호화</td><td><code>common/crypto/FieldCipher</code>, <code>EncryptedStringConverter</code>, <code>EncryptedLocalDateConverter</code>(6-10 절)</td></tr>
   <tr><td>이메일 찾기용 지문</td><td>HMAC-SHA256(trim·소문자 이메일), 16진수 64자</td><td><code>BlindIndex</code>, <code>employees.email_hash</code></td></tr>
@@ -1702,6 +1702,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>로그인 세션 내용</td><td>같은 AES-256-GCM(바이트, Base64 없이 <code>v1:</code> 3바이트 접두)</td><td><code>SessionEncryptionConfig</code>, <code>spring_session_attributes.attribute_bytes</code></td></tr>
   <tr><td>엑셀 파일 비밀번호</td><td>POI Agile 암호화(AES-256, SHA-512; 엑셀 2010 이후 "암호 설정"과 같음). 비밀번호는 SecureRandom 12자(0·O·1·l·I 제외 57글자), 메일로만 전달</td><td><code>excel/ExcelEncryption</code>, <code>excel/ProtectedExportService</code>(6-11 절)</td></tr>
   <tr><td>미사용</td><td>JWT 는 쓰지 않는다. DB 자체 암호화(TDE, pgcrypto)도 쓰지 않는다</td><td>-</td></tr>
+  <tr class="unused"><td>운영 시크릿 보관(스크립트만 있고 쓰지 않음, 3-4 절)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다.</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
 </table>
 
 </section>
