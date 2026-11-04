@@ -161,6 +161,12 @@
   details.faq[open] summary { border-bottom: 1px solid var(--line-soft); }
   details.faq .a { padding: 12px 16px 4px 40px; }
 
+  /* ---------- 화면 사진 ---------- */
+  figure.shot { margin: 6px 0 18px; }
+  figure.shot img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  figure.shot.narrow img { max-width: min(100%, 560px); }
+  figure.shot.phone img { max-width: min(100%, 320px); }
+  figure.shot figcaption { margin-top: 6px; color: var(--muted); font-size: 0.88rem; }
   .meta-line { color: var(--muted); font-size: 0.88rem; margin: 0 0 24px; }
   footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
 
@@ -233,13 +239,14 @@
 <main>
   <h1>사원 사용 안내서</h1>
   <p class="lead">연차관리 시스템에서 휴가를 신청하고, 남은 연차와 결재 결과를 확인하는 방법을 안내합니다. 이 문서는 <strong>사원</strong> 권한 기준이며, 팀장·인사관리자 메뉴는 다루지 않습니다.</p>
-  <p class="meta-line">작성 2026-11-04 · 시험판 · 화면 글자는 <span class="ui">이렇게</span>, 화면에 나오는 안내 문장은 <span class="msg">이렇게</span> 표시했습니다. 일부 규칙(시간차 사용, 최소 사전 신청일, 연속 사용 한도, 당겨쓰기 등)은 회사 설정에 따라 다를 수 있습니다.</p>
+  <p class="meta-line">작성 2026-11-04 · 시험판 · 사진은 테스트 환경의 예시 계정·데이터로 찍었습니다 · 화면 글자는 <span class="ui">이렇게</span>, 화면에 나오는 안내 문장은 <span class="msg">이렇게</span> 표시했습니다. 일부 규칙(시간차 사용, 최소 사전 신청일, 연속 사용 한도, 당겨쓰기 등)은 회사 설정에 따라 다를 수 있습니다.</p>
 
   <!-- ===================== 1 ===================== -->
   <h2 id="s1"><span class="num">1</span><span>처음 로그인하기</span></h2>
 
   <div class="card">
     <h3>로그인</h3>
+    <figure class="shot narrow"><img src="images/employee/login.png" width="432" height="538" loading="lazy" alt="로그인 화면"><figcaption>로그인 화면</figcaption></figure>
     <ol class="steps">
       <li>로그인 화면에서 <span class="ui">이메일 또는 아이디</span> 칸에 <strong>회사 이메일</strong>을 입력합니다.</li>
       <li><span class="ui">비밀번호</span>를 입력하고 <span class="ui">로그인</span>을 누릅니다.</li>
@@ -318,6 +325,7 @@
 
   <div class="card">
     <h3>왼쪽 메뉴</h3>
+    <p>화면 모양은 <a href="#s3">3장</a>의 대시보드 사진을 보세요.</p>
     <div class="table-wrap"><table>
       <thead><tr><th>메뉴</th><th>하는 일</th></tr></thead>
       <tbody>
@@ -348,6 +356,10 @@
 
   <!-- ===================== 3 ===================== -->
   <h2 id="s3"><span class="num">3</span><span>대시보드</span></h2>
+
+  <div class="card">
+    <figure class="shot"><img src="images/employee/dashboard.png" width="1440" height="900" loading="lazy" alt="대시보드. 왼쪽이 메뉴, 위쪽 줄에 알림·남은 시간·로그아웃이 있습니다."><figcaption>대시보드. 왼쪽이 메뉴, 위쪽 줄에 알림·남은 시간·로그아웃이 있습니다.</figcaption></figure>
+  </div>
 
   <div class="card">
     <h3>위쪽 숫자 카드</h3>
@@ -383,10 +395,12 @@
       <li>아래 미리보기에서 차감 일수와 신청 후 잔여를 확인하고 <span class="ui">신청</span>을 누릅니다.</li>
     </ol>
     <p>신청 창 아래에 <span class="msg">결재 담당: 팀장 ○○○님</span>처럼 누가 결재하는지 나옵니다.</p>
+    <figure class="shot narrow"><img src="images/employee/apply.png" width="544" height="596" loading="lazy" alt="휴가 신청 창. 떨어진 날짜(11/19, 11/26~11/27)를 골라 2건으로 신청하는 예입니다."><figcaption>휴가 신청 창. 떨어진 날짜(11/19, 11/26~11/27)를 골라 2건으로 신청하는 예입니다.</figcaption></figure>
   </div>
 
   <div class="card">
     <h3 id="pick">날짜 고르기</h3>
+    <figure class="shot"><img src="images/employee/pick-dates.png" width="1184" height="832" loading="lazy" alt="날짜 선택 창. 빨간 막대는 연차 사용 금지 기간, 파란 칸은 내가 고른 날짜입니다."><figcaption>날짜 선택 창. 빨간 막대는 연차 사용 금지 기간, 파란 칸은 내가 고른 날짜입니다.</figcaption></figure>
     <div class="table-wrap"><table>
       <thead><tr><th>동작</th><th>결과</th></tr></thead>
       <tbody>
@@ -543,6 +557,8 @@
       <li><span class="ui">지난 휴가 보기</span>를 끄면 이미 지난 휴가를 숨깁니다.</li>
       <li>줄을 누르면 <span class="ui">휴가 상세</span> 창에서 신청 일시, 사유, 처리자, 반려·취소 사유를 볼 수 있습니다.</li>
     </ul>
+    <figure class="shot"><img src="images/employee/my-leaves.png" width="1440" height="900" loading="lazy" alt="내 휴가 › 신청 내역"><figcaption>내 휴가 › 신청 내역</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/leave-detail.png" width="480" height="560" loading="lazy" alt="휴가 상세 창. 자동 승인된 휴가는 결재 방식 줄이 함께 나옵니다."><figcaption>휴가 상세 창. 자동 승인된 휴가는 결재 방식 줄이 함께 나옵니다.</figcaption></figure>
     <h4>상태</h4>
     <div class="table-wrap"><table>
       <thead><tr><th>상태</th><th>뜻</th></tr></thead>
@@ -581,6 +597,7 @@
       <li><span class="ui">포상 항목</span>을 고릅니다. 예: <span class="ui">프로젝트 완성 (2일)</span>. 항목 아래에 설명이 나옵니다.</li>
       <li>필요하면 사유를 쓰고 <span class="ui">신청</span>을 누릅니다.</li>
     </ol>
+    <figure class="shot narrow"><img src="images/employee/award.png" width="544" height="398" loading="lazy" alt="포상휴가 신청 창"><figcaption>포상휴가 신청 창</figcaption></figure>
     <ul>
       <li>결재는 <strong>인사관리자</strong>가 합니다. 자동 승인이 켜져 있으면 바로 승인되지만, 같은 항목은 한 연차 기간에 한 번만 바로 승인되고 그다음은 인사관리자가 결재합니다.</li>
       <li>승인되면 일수가 <strong>지금 연차 기간의 잔여</strong>에 더해집니다. 기간이 끝나면 남은 연차와 함께 소멸합니다.</li>
@@ -605,6 +622,7 @@
       </tbody>
     </table></div>
     <p>공휴일(빨간 날짜)과 연차 사용 금지 기간(빨간 <span class="ui">연차 제한</span> 막대)은 어느 보기에서나 보입니다. <span class="ui">이름으로 찾기</span>로 사람을 찾을 수 있습니다.</p>
+    <figure class="shot"><img src="images/employee/calendar.png" width="1440" height="900" loading="lazy" alt="캘린더 › 전체. 회색 "휴가" 막대는 종류를 동료에게 숨긴 휴가입니다."><figcaption>캘린더 › 전체. 회색 "휴가" 막대는 종류를 동료에게 숨긴 휴가입니다.</figcaption></figure>
   </div>
 
   <div class="card">
@@ -636,6 +654,7 @@
       <li>승인된 휴가만 보입니다. 동료의 남은 연차나 결재 대기는 보이지 않습니다.</li>
       <li>하위 부서 사람은 나오지 않습니다. 부서가 정해지지 않았으면 아무도 보이지 않습니다.</li>
     </ul>
+    <figure class="shot"><img src="images/employee/team.png" width="1440" height="900" loading="lazy" alt="팀 화면"><figcaption>팀 화면</figcaption></figure>
   </div>
 
   <!-- ===================== 11 ===================== -->
@@ -649,6 +668,7 @@
       <li>이메일·부서·직급·권한·입사일은 인사관리자만 바꿀 수 있습니다. 틀린 곳이 있으면 인사관리자에게 알려 주세요. 입사일은 연차 계산에 쓰이므로 꼭 확인하세요.</li>
       <li>고친 내용을 저장하지 않고 다른 메뉴로 가면 <span class="ui">저장</span> / <span class="ui">저장 안 함</span> / <span class="ui">취소</span>를 묻습니다.</li>
     </ul>
+    <figure class="shot"><img src="images/employee/settings.png" width="1440" height="900" loading="lazy" alt="개인 설정 › 기본 정보"><figcaption>개인 설정 › 기본 정보</figcaption></figure>
   </div>
 
   <div class="card">
@@ -666,6 +686,7 @@
       <li>신청·반려·취소 요청 때는 보내지 않습니다. 메일에 신청 사유는 들어가지 않습니다.</li>
       <li>병가·경조사처럼 민감한 종류는 전원에게 갈 때 <span class="ui">휴가</span>로만 표시됩니다.</li>
     </ul>
+    <figure class="shot"><img src="images/employee/settings-cc.png" width="1440" height="900" loading="lazy" alt="개인 설정 › 휴가 메일 참조. 왼쪽에서 부서, 오른쪽에서 사람을 고릅니다."><figcaption>개인 설정 › 휴가 메일 참조. 왼쪽에서 부서, 오른쪽에서 사람을 고릅니다.</figcaption></figure>
   </div>
 
   <!-- ===================== 12 ===================== -->
@@ -679,6 +700,7 @@
       <li><strong>알림 목록을 닫으면 모두 읽은 것으로 바뀝니다.</strong></li>
       <li>제목 색: 승인은 초록, 반려·취소는 빨강, 대기는 주황입니다.</li>
     </ul>
+    <figure class="shot narrow"><img src="images/employee/bell.png" width="400" height="500" loading="lazy" alt="알림 목록"><figcaption>알림 목록</figcaption></figure>
   </div>
 
   <div class="card">
@@ -739,6 +761,7 @@
   <h2 id="s14"><span class="num">14</span><span>휴대폰에서 쓰기</span></h2>
 
   <div class="card">
+    <figure class="shot phone"><img src="images/employee/mobile-calendar.png" width="390" height="844" loading="lazy" alt="휴대폰 캘린더. 날짜를 누르면 아래에 그날 요약이 나옵니다."><figcaption>휴대폰 캘린더. 날짜를 누르면 아래에 그날 요약이 나옵니다.</figcaption></figure>
     <ul>
       <li>위쪽 줄의 메뉴 버튼(☰)을 누르면 메뉴와 잔여 연차 카드가 열립니다.</li>
       <li>캘린더는 휴대폰용 달력으로 바뀝니다. 좌우로 밀면 달이 바뀌고, 날짜를 누르면 아래에 그날 요약이 나옵니다.</li>
