@@ -295,6 +295,29 @@ class AwardServiceTest {
         verify(messenger, times(2)).granted(any(), eq(hr), eq(useDeadline));
     }
 
+    // 연차 상한(기본 25일)은 해마다 새로 받는 연차에만 걸린다. 포상은 그 위에 따로 더하므로 합계가 25일을 넘어도 깎지 않는다
+    // (policy-overview 2장 "포상은 상한과 별개", 장기근속 포상은 SeniorityAndServiceAwardTest 가 본다).
+    @Test
+    @DisplayName("연차 19일인 사람에게 포상 7일을 주면 상한 25일을 넘어 26일이 된다")
+    void awardIsAddedBeyondMaxAnnualDays() {
+        // given: 연차 상한 25일(기본 정책), 이번 기간 받은 연차 19일, 7일짜리 포상 항목
+        assertThat(policy.getMaxAnnualDays()).isEqualByComparingTo("25");
+        balances.get(currentPeriod).setGranted(new BigDecimal("19"));
+        AwardItem bigItem = new AwardItem("우수 사원", "연간 우수 사원 선정", new BigDecimal("7"), 1);
+        ReflectionTestUtils.setField(bigItem, "id", 2L);
+        when(itemRepository.findById(2L)).thenReturn(Optional.of(bigItem));
+        when(employeeRepository.findAllById(List.of(10L))).thenReturn(List.of(targetEmployee));
+
+        // when: 인사관리자가 포상 7일 지급
+        service.grant(11L, new AwardDtos.GrantRequest(2L, List.of(10L), null));
+
+        // then: 받은 연차 19일은 그대로, 포상 7일이 따로 붙어 잔여 26일(25일로 깎지 않음)
+        LeaveBalance b = balances.get(currentPeriod);
+        assertThat(b.getGranted()).isEqualByComparingTo("19");
+        assertThat(b.getAwarded()).isEqualByComparingTo("7");
+        assertThat(b.remaining()).isEqualByComparingTo("26");
+    }
+
     // 한 사람이라도 대상이 아니면 아무에게도 주지 않는다(일부만 지급되면 누가 받았는지 헷갈린다).
     @Test
     @DisplayName("관리 전용 계정이나 퇴사자가 끼면 아무에게도 지급하지 않는다")
