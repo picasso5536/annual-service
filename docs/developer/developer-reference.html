@@ -217,6 +217,7 @@
   .small { font-size: 0.88rem; color: var(--muted); }
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   pre .cm { color: var(--muted); }
+  td.date { white-space: nowrap; }
   td.area { background: var(--head-bg); font-weight: 600; vertical-align: middle; text-align: center; white-space: nowrap; }
 
   /* ---------- 검색 강조 ---------- */
@@ -1328,45 +1329,45 @@ logging:
 </section>
 <section class="card">
 <h3 id="s5-3"><span class="badge">5-3</span> <span class="ttl">마이그레이션 버전별 변경</span></h3>
-<p>각 버전이 DB 에 무엇을 바꿨는지 한 줄로 적는다. 날짜는 파일을 처음 커밋한 날(2026년)이다. 자세한 이유는 파일 머리 주석과 관련 결정 문서에 있다. V34·V35 는 SQL 파일이 없는 자바 마이그레이션이다(5-1 절).</p>
+<p>각 버전이 DB 에 무엇을 바꿨는지 한 줄로 적는다. 날짜는 파일을 처음 커밋한 날이다(연-월-일, 26 = 2026년). 자세한 이유는 파일 머리 주석과 관련 결정 문서에 있다. V34·V35 는 SQL 파일이 없는 자바 마이그레이션이다(5-1 절).</p>
 <table>
   <tr><th>버전</th><th>날짜</th><th>바뀐 것</th></tr>
-  <tr><td>V1</td><td>10-06</td><td>기준 스키마. 개발 중에 쌓인 옛 V1~V27 을 그 결과 그대로 한 파일로 합쳤다(운영 DB 가 생기기 전, 커밋 f76fe20). 테이블 20개: <code>departments</code>, <code>employees</code>, <code>employee_roles</code>, <code>password_reset_tokens</code>, <code>spring_session</code>, <code>spring_session_attributes</code>, <code>leave_policy</code>, <code>leave_types</code>, <code>special_leave_rules</code>, <code>service_award_rules</code>, <code>blackout_periods</code>, <code>leave_balances</code>, <code>leave_requests</code>, <code>holidays</code>, <code>calendar_events</code>, <code>notifications</code>, <code>audit_logs</code>, <code>promotion_notices</code>, <code>scheduled_job_runs</code>, <code>one_time_tasks</code>. 기본 데이터(관리자 계정·정책·휴가 종류·공휴일)는 넣지 않고 앱이 처음 뜰 때 <code>CoreDataInitializer</code> 가 넣는다.</td></tr>
-  <tr><td>V2</td><td>10-06</td><td>휴가 종류의 연차 차감 방식을 칸 하나로: <code>leave_types.annual_deduction_mode</code>(DEDUCT·EXHAUST_FIRST·NONE) 추가, 옛 두 칸 <code>deduct_from_annual</code>·<code>requires_annual_exhausted</code> 에서 값을 옮김(옛 칸은 남김).</td></tr>
-  <tr><td>V3</td><td>10-06</td><td><code>leave_types.allowed_during_blackout</code>(금지 기간에도 신청 가능) 추가, 경조사·공가를 켬. V29 에서 지움.</td></tr>
-  <tr><td>V4</td><td>10-06</td><td><code>leave_requests.half_day_part</code>(AM·PM) 추가: 종일 단위 종류를 반차로 낸 경우(생일 반차 등).</td></tr>
-  <tr><td>V5</td><td>10-06</td><td>반반차(QUARTER) 단위 없앰: 반반차 신청을 시간차 종류로 옮기고 반반차 종류를 지움(데이터만 바뀜).</td></tr>
-  <tr><td>V6</td><td>10-07</td><td><code>one_time_tasks</code> 테이블 삭제(한 번만 돌던 보정 작업 기록).</td></tr>
-  <tr><td>V7</td><td>10-07</td><td><code>special_leave_rules.annual_limit</code>(경조사 규정별 연간 사용 횟수) 추가, 생일 반차를 연 1회로.</td></tr>
-  <tr><td>V8</td><td>10-07</td><td><code>leave_policy.blackout_conflict_mode</code>(금지 기간과 겹친 휴가 처리: KEEP_APPROVED·CANCEL_ALL) 추가.</td></tr>
-  <tr><td>V9</td><td>10-08</td><td><code>backup_settings</code> 테이블 생성(자동 백업 주기·시각·일/주/월 보관 개수, 한 행).</td></tr>
-  <tr><td>V10</td><td>10-08</td><td>백업 보관을 <code>keep_months</code>(최근 N개월) 하나로 바꾸고 <code>keep_daily</code>·<code>keep_weekly</code>·<code>keep_monthly</code> 삭제.</td></tr>
-  <tr><td>V11</td><td>10-12</td><td>권한을 한 사람에 하나로: <code>employees.role</code> 추가, <code>employee_roles</code> 테이블 삭제. V20 에서 다시 바뀜.</td></tr>
-  <tr><td>V12</td><td>10-12</td><td>공가를 연차와 무관(NONE)으로 바꾸고 "예비군 1일" 규정 추가(이미 설치된 DB 의 데이터만).</td></tr>
-  <tr><td>V13</td><td>10-12</td><td>백업 실행 시각을 <code>cron</code> 칸 하나로 바꾸고 <code>frequency</code>·<code>day_of_week</code>·<code>run_time</code>·<code>interval_hours</code> 삭제.</td></tr>
-  <tr><td>V14</td><td>10-13</td><td><code>leave_policy.max_concurrent_absence</code>(동시 부재 최대 인원)를 <code>min_team_staff</code>(부서 최소 근무 인원)로 이름 변경. 뜻이 반대라 값은 0 으로 시작.</td></tr>
-  <tr><td>V15</td><td>10-20</td><td><code>leave_types.hidden_from_coworkers</code>(동료에게 종류 숨기기) 추가, 병가·경조사를 켬(보안 점검 L15).</td></tr>
-  <tr><td>V16</td><td>10-20</td><td><code>employee_mail_cc</code> 테이블 생성(내 휴가 메일을 참조로 받을 사람).</td></tr>
-  <tr><td>V17</td><td>10-20</td><td>자동 승인 칸 추가: <code>departments.auto_approve_requests</code>·<code>auto_approve_cancellations</code>, <code>employees.self_auto_approve_requests</code>·<code>self_auto_approve_cancellations</code>, <code>leave_requests.auto_approved</code>.</td></tr>
-  <tr><td>V18</td><td>10-21</td><td><code>leave_policy.grant_run_time</code>(연차 부여 작업 시각, 기본 01:00) 추가.</td></tr>
-  <tr><td>V19</td><td>10-21</td><td><code>leave_policy.negative_limit_days</code>(당겨쓰기 한도, 기본 5일) 추가.</td></tr>
-  <tr><td>V20</td><td>10-23</td><td>권한 매핑 테이블 <code>employee_department_roles</code> 생성(한 사람이 여러 권한·여러 부서 팀장, 부서마다 팀장 하나는 배타 제약). <code>departments.lead_id</code> 와 <code>employees.role</code> 값을 옮긴 뒤 두 칸 삭제.</td></tr>
-  <tr><td>V21</td><td>10-23</td><td><code>leave_requests.start_time</code>·<code>end_time</code>(시간차 시각) 추가, <code>leave_policy</code> 에 근무 시간 칸 5개 추가. 근무 시간 칸은 V26 에서 지움.</td></tr>
-  <tr><td>V22</td><td>10-23</td><td><code>special_leave_rules.day_basis</code>(근무일·달력일 기준)와 신청 당시 값 <code>leave_requests.special_rule_day_basis</code> 추가.</td></tr>
-  <tr><td>V23</td><td>10-23</td><td><code>leave_requests.batch_root_id</code>(묶음 신청의 첫 건, 자기 참조 외래키) 추가.</td></tr>
-  <tr><td>V24</td><td>10-23</td><td><code>calendar_events</code> 에 시각·장소·설명·비고 칸 추가, <code>calendar_event_attendees</code>(참석 대상) 테이블 생성. 추가한 칸은 V27 에서 지움.</td></tr>
-  <tr><td>V25</td><td>10-23</td><td>일반 포상휴가: <code>leave_balances.awarded</code>, <code>award_items</code>·<code>leave_awards</code> 테이블, <code>leave_policy.award_auto_approve</code> 추가.</td></tr>
-  <tr><td>V26</td><td>10-26</td><td>V21 의 근무 시간 칸 5개 삭제(유연근무라 회사 하나의 근무 시간이 맞지 않음).</td></tr>
-  <tr><td>V27</td><td>10-26</td><td>V24 의 일정 칸(시각·장소·설명·비고) 삭제(일정에는 제목만).</td></tr>
-  <tr><td>V28</td><td>10-26</td><td><code>calendar_events.content</code>(일정 상세 내용 = 안내 메일 내용) 추가.</td></tr>
-  <tr><td>V29</td><td>10-26</td><td>V3 의 <code>allowed_during_blackout</code> 삭제(차감 방식 NONE 이면 금지 기간에도 신청 가능으로 합침).</td></tr>
-  <tr><td>V30</td><td>10-26</td><td><code>calendar_events.start_time</code>·<code>end_time</code> 다시 추가(V27 에서 지운 칸).</td></tr>
-  <tr><td>V31</td><td>10-27</td><td><code>leave_balances.award_used</code>(사용 일수 중 포상에서 나간 몫) 추가.</td></tr>
-  <tr><td>V32</td><td>10-27</td><td><code>positions</code>(직급 목록) 테이블 생성, <code>employees.position</code>(글자)을 <code>position_id</code>(외래키)로 옮긴 뒤 삭제.</td></tr>
-  <tr><td>V33</td><td>10-30</td><td>개인정보 암호화 1단계: 개인정보 16칸을 TEXT 로 넓히고 <code>employees.email_hash</code> 추가, 이메일 고유 제약 삭제, 쓰지 않던 <code>leave_requests.hr_direct_reason</code> 삭제.</td></tr>
-  <tr><td>V34</td><td>10-30</td><td>자바 마이그레이션(<code>PersonalDataEncryptionMigration</code>): 16칸 값을 암호화하고 <code>email_hash</code> 를 채운 뒤 NOT NULL·UNIQUE, 로그인 세션 전부 삭제.</td></tr>
-  <tr><td>V35</td><td>10-30</td><td>자바 마이그레이션(<code>EmployeeDateEncryptionMigration</code>): <code>employees.hire_date</code>·<code>resigned_date</code> 를 DATE 에서 TEXT 로 바꾸고 암호화.</td></tr>
-  <tr><td>V36</td><td>10-30</td><td><code>employee_department_roles</code> 를 <code>role_assignments</code> 로 이름 변경(시퀀스·인덱스·제약 이름 포함, 칸은 그대로).</td></tr>
+  <tr><td>V1</td><td class="date">26-10-06</td><td>기준 스키마. 개발 중에 쌓인 옛 V1~V27 을 그 결과 그대로 한 파일로 합쳤다(운영 DB 가 생기기 전, 커밋 f76fe20). 테이블 20개: <code>departments</code>, <code>employees</code>, <code>employee_roles</code>, <code>password_reset_tokens</code>, <code>spring_session</code>, <code>spring_session_attributes</code>, <code>leave_policy</code>, <code>leave_types</code>, <code>special_leave_rules</code>, <code>service_award_rules</code>, <code>blackout_periods</code>, <code>leave_balances</code>, <code>leave_requests</code>, <code>holidays</code>, <code>calendar_events</code>, <code>notifications</code>, <code>audit_logs</code>, <code>promotion_notices</code>, <code>scheduled_job_runs</code>, <code>one_time_tasks</code>. 기본 데이터(관리자 계정·정책·휴가 종류·공휴일)는 넣지 않고 앱이 처음 뜰 때 <code>CoreDataInitializer</code> 가 넣는다.</td></tr>
+  <tr><td>V2</td><td class="date">26-10-06</td><td>휴가 종류의 연차 차감 방식을 칸 하나로: <code>leave_types.annual_deduction_mode</code>(DEDUCT·EXHAUST_FIRST·NONE) 추가, 옛 두 칸 <code>deduct_from_annual</code>·<code>requires_annual_exhausted</code> 에서 값을 옮김(옛 칸은 남김).</td></tr>
+  <tr><td>V3</td><td class="date">26-10-06</td><td><code>leave_types.allowed_during_blackout</code>(금지 기간에도 신청 가능) 추가, 경조사·공가를 켬. V29 에서 지움.</td></tr>
+  <tr><td>V4</td><td class="date">26-10-06</td><td><code>leave_requests.half_day_part</code>(AM·PM) 추가: 종일 단위 종류를 반차로 낸 경우(생일 반차 등).</td></tr>
+  <tr><td>V5</td><td class="date">26-10-06</td><td>반반차(QUARTER) 단위 없앰: 반반차 신청을 시간차 종류로 옮기고 반반차 종류를 지움(데이터만 바뀜).</td></tr>
+  <tr><td>V6</td><td class="date">26-10-07</td><td><code>one_time_tasks</code> 테이블 삭제(한 번만 돌던 보정 작업 기록).</td></tr>
+  <tr><td>V7</td><td class="date">26-10-07</td><td><code>special_leave_rules.annual_limit</code>(경조사 규정별 연간 사용 횟수) 추가, 생일 반차를 연 1회로.</td></tr>
+  <tr><td>V8</td><td class="date">26-10-07</td><td><code>leave_policy.blackout_conflict_mode</code>(금지 기간과 겹친 휴가 처리: KEEP_APPROVED·CANCEL_ALL) 추가.</td></tr>
+  <tr><td>V9</td><td class="date">26-10-08</td><td><code>backup_settings</code> 테이블 생성(자동 백업 주기·시각·일/주/월 보관 개수, 한 행).</td></tr>
+  <tr><td>V10</td><td class="date">26-10-08</td><td>백업 보관을 <code>keep_months</code>(최근 N개월) 하나로 바꾸고 <code>keep_daily</code>·<code>keep_weekly</code>·<code>keep_monthly</code> 삭제.</td></tr>
+  <tr><td>V11</td><td class="date">26-10-12</td><td>권한을 한 사람에 하나로: <code>employees.role</code> 추가, <code>employee_roles</code> 테이블 삭제. V20 에서 다시 바뀜.</td></tr>
+  <tr><td>V12</td><td class="date">26-10-12</td><td>공가를 연차와 무관(NONE)으로 바꾸고 "예비군 1일" 규정 추가(이미 설치된 DB 의 데이터만).</td></tr>
+  <tr><td>V13</td><td class="date">26-10-12</td><td>백업 실행 시각을 <code>cron</code> 칸 하나로 바꾸고 <code>frequency</code>·<code>day_of_week</code>·<code>run_time</code>·<code>interval_hours</code> 삭제.</td></tr>
+  <tr><td>V14</td><td class="date">26-10-13</td><td><code>leave_policy.max_concurrent_absence</code>(동시 부재 최대 인원)를 <code>min_team_staff</code>(부서 최소 근무 인원)로 이름 변경. 뜻이 반대라 값은 0 으로 시작.</td></tr>
+  <tr><td>V15</td><td class="date">26-10-20</td><td><code>leave_types.hidden_from_coworkers</code>(동료에게 종류 숨기기) 추가, 병가·경조사를 켬(보안 점검 L15).</td></tr>
+  <tr><td>V16</td><td class="date">26-10-20</td><td><code>employee_mail_cc</code> 테이블 생성(내 휴가 메일을 참조로 받을 사람).</td></tr>
+  <tr><td>V17</td><td class="date">26-10-20</td><td>자동 승인 칸 추가: <code>departments.auto_approve_requests</code>·<code>auto_approve_cancellations</code>, <code>employees.self_auto_approve_requests</code>·<code>self_auto_approve_cancellations</code>, <code>leave_requests.auto_approved</code>.</td></tr>
+  <tr><td>V18</td><td class="date">26-10-21</td><td><code>leave_policy.grant_run_time</code>(연차 부여 작업 시각, 기본 01:00) 추가.</td></tr>
+  <tr><td>V19</td><td class="date">26-10-21</td><td><code>leave_policy.negative_limit_days</code>(당겨쓰기 한도, 기본 5일) 추가.</td></tr>
+  <tr><td>V20</td><td class="date">26-10-23</td><td>권한 매핑 테이블 <code>employee_department_roles</code> 생성(한 사람이 여러 권한·여러 부서 팀장, 부서마다 팀장 하나는 배타 제약). <code>departments.lead_id</code> 와 <code>employees.role</code> 값을 옮긴 뒤 두 칸 삭제.</td></tr>
+  <tr><td>V21</td><td class="date">26-10-23</td><td><code>leave_requests.start_time</code>·<code>end_time</code>(시간차 시각) 추가, <code>leave_policy</code> 에 근무 시간 칸 5개 추가. 근무 시간 칸은 V26 에서 지움.</td></tr>
+  <tr><td>V22</td><td class="date">26-10-23</td><td><code>special_leave_rules.day_basis</code>(근무일·달력일 기준)와 신청 당시 값 <code>leave_requests.special_rule_day_basis</code> 추가.</td></tr>
+  <tr><td>V23</td><td class="date">26-10-23</td><td><code>leave_requests.batch_root_id</code>(묶음 신청의 첫 건, 자기 참조 외래키) 추가.</td></tr>
+  <tr><td>V24</td><td class="date">26-10-23</td><td><code>calendar_events</code> 에 시각·장소·설명·비고 칸 추가, <code>calendar_event_attendees</code>(참석 대상) 테이블 생성. 추가한 칸은 V27 에서 지움.</td></tr>
+  <tr><td>V25</td><td class="date">26-10-23</td><td>일반 포상휴가: <code>leave_balances.awarded</code>, <code>award_items</code>·<code>leave_awards</code> 테이블, <code>leave_policy.award_auto_approve</code> 추가.</td></tr>
+  <tr><td>V26</td><td class="date">26-10-26</td><td>V21 의 근무 시간 칸 5개 삭제(유연근무라 회사 하나의 근무 시간이 맞지 않음).</td></tr>
+  <tr><td>V27</td><td class="date">26-10-26</td><td>V24 의 일정 칸(시각·장소·설명·비고) 삭제(일정에는 제목만).</td></tr>
+  <tr><td>V28</td><td class="date">26-10-26</td><td><code>calendar_events.content</code>(일정 상세 내용 = 안내 메일 내용) 추가.</td></tr>
+  <tr><td>V29</td><td class="date">26-10-26</td><td>V3 의 <code>allowed_during_blackout</code> 삭제(차감 방식 NONE 이면 금지 기간에도 신청 가능으로 합침).</td></tr>
+  <tr><td>V30</td><td class="date">26-10-26</td><td><code>calendar_events.start_time</code>·<code>end_time</code> 다시 추가(V27 에서 지운 칸).</td></tr>
+  <tr><td>V31</td><td class="date">26-10-27</td><td><code>leave_balances.award_used</code>(사용 일수 중 포상에서 나간 몫) 추가.</td></tr>
+  <tr><td>V32</td><td class="date">26-10-27</td><td><code>positions</code>(직급 목록) 테이블 생성, <code>employees.position</code>(글자)을 <code>position_id</code>(외래키)로 옮긴 뒤 삭제.</td></tr>
+  <tr><td>V33</td><td class="date">26-10-30</td><td>개인정보 암호화 1단계: 개인정보 16칸을 TEXT 로 넓히고 <code>employees.email_hash</code> 추가, 이메일 고유 제약 삭제, 쓰지 않던 <code>leave_requests.hr_direct_reason</code> 삭제.</td></tr>
+  <tr><td>V34</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>PersonalDataEncryptionMigration</code>): 16칸 값을 암호화하고 <code>email_hash</code> 를 채운 뒤 NOT NULL·UNIQUE, 로그인 세션 전부 삭제.</td></tr>
+  <tr><td>V35</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>EmployeeDateEncryptionMigration</code>): <code>employees.hire_date</code>·<code>resigned_date</code> 를 DATE 에서 TEXT 로 바꾸고 암호화.</td></tr>
+  <tr><td>V36</td><td class="date">26-10-30</td><td><code>employee_department_roles</code> 를 <code>role_assignments</code> 로 이름 변경(시퀀스·인덱스·제약 이름 포함, 칸은 그대로).</td></tr>
 </table>
 <h4>만들었다가 다시 바꾼 것</h4>
 <ul>
