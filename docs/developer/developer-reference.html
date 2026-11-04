@@ -378,7 +378,7 @@
       <li><a href="#s6-7">6-7 서블릿 필터</a></li>
       <li><a href="#s6-8">6-8 라이선스 검증</a></li>
       <li><a href="#s6-9">6-9 암호 기법 사용 요약</a></li>
-      <li><a href="#s6-10">6-10 개인정보 칸 암호화</a></li>
+      <li><a href="#s6-10">6-10 데이터베이스 암호화</a></li>
       <li><a href="#s6-11">6-11 엑셀 내려받기 보호</a></li>
       <li><a href="#s6-12">6-12 취약점 점검(ZAP) 결과와 그대로 둔 것</a></li>
     </ol>
@@ -1707,7 +1707,8 @@ IP: HttpServletRequest.getRemoteAddr()
 
 </section>
 <section class="card">
-<h3 id="s6-10"><span class="badge">6-10</span> <span class="ttl">개인정보 칸 암호화(<code>common/crypto</code>)</span></h3>
+<h3 id="s6-10"><span class="badge">6-10</span> <span class="ttl">데이터베이스 암호화</span></h3>
+<p>DB 전체를 암호화하지 않고, <strong>특정 개인을 알아볼 수 있는 개인정보가 들어가는 칸만</strong> 골라 암호화한다. 직원의 이름·이메일·전화번호·입사일·퇴사일, 휴가·포상 사유, 일정 제목·내용, 알림 제목·내용, 이벤트 로그의 행위자 이름·상세, 연차 촉진 메일 주소가 여기에 해당한다(ERD 의 🔒 칸, 5-2 절). 날짜·일수·상태·번호처럼 그것만으로는 누구인지 알 수 없는 값은 암호화하지 않는다.</p>
 <p>개인정보 칸 암호화는 백엔드가 저장 직전에 AES-256-GCM 으로 암호화하고 조회 직후 복호화하는 JPA 변환기 방식이다. DB 자체 암호화(TDE, pgcrypto)는 쓰지 않으며, 엔티티에는 복호화된 값이 들어 있으므로 화면·메일·엑셀 코드는 영향을 받지 않는다. 분류 기준과 결정 내역은 <code>docs/decisions/2026-10-29-personal-data-encryption.md</code> 에 있다(V33~V35, 2026-10-29·30 결정).</p>
 
 <h4>구성 요소</h4>
