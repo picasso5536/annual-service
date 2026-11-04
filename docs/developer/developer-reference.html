@@ -323,7 +323,7 @@
       <li><a href="#s1-5">1.5 요청 처리 흐름</a></li>
     </ol>
   </li>
-  <li><a href="#s2"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span class="lbl">2. 개발 환경 구성과 실행</span></a>
+  <li><a href="#s2"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span class="lbl">2. 로컬 개발 환경 구성과 실행</span></a>
     <ol>
       <li><a href="#s2-1">2.1 필수 도구</a></li>
       <li><a href="#s2-2">2.2 로컬 데이터베이스</a></li>
@@ -618,7 +618,10 @@
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s2"><span class="num">2<span class="vh">.</span></span> <span class="ttl">개발 환경 구성과 실행</span></h2>
+<h2 id="s2"><span class="num">2<span class="vh">.</span></span> <span class="ttl">로컬 개발 환경 구성과 실행</span></h2>
+<div class="chapter-intro">
+<p>개발자 PC 에서 코드를 고치고 바로 확인하기 위한 환경이다. DB(PostgreSQL)만 Docker 로 띄우고, 백엔드는 <code>bootRun</code>, 프런트엔드는 <code>npm run dev</code> 로 PC 에서 직접 실행한다. 서버에 올리는 jar 빌드와 Docker 설치는 <a href="#s3">3장</a>, 운영과 같은 모양(jar·<code>prod</code> 프로필·Docker·Caddy)을 PC 에서 미리 띄워 보는 곳은 <a href="#s2-8">2.8 절 testenv</a> 다.</p>
+</div>
 
 <section class="card">
 <h3 id="s2-1"><span class="badge">2.1</span> <span class="ttl">필수 도구</span></h3>
