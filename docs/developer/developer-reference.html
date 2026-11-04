@@ -893,7 +893,8 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <p><strong>⑥ 잘 켜졌는지 확인</strong></p>
 <pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 켜지고 45초쯤 걸린다
 docker compose -f docker-compose.prod.yml logs backend | grep -i migrat        # Flyway 가 DB 를 바꿨는지</code></pre>
-<p>브라우저에서 <code>https://&lt;주소&gt;/actuator/health</code> 가 <code>{"status":"UP"}</code> 이면 된다. 로그에 <code>Successfully applied … migration</code> 이 있으면 이번 업데이트로 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. 이것으로 아래 되돌리기 방법이 갈린다.</p>
+<pre><code>curl https://&lt;주소&gt;/actuator/health      # {"status":"UP"} 이면 된다</code></pre>
+<p>브라우저로 볼 때는 시크릿 창에서 연다(이유는 3-8 절). 로그에 <code>Successfully applied … migration</code> 이 있으면 이번 업데이트로 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. 이것으로 아래 되돌리기 방법이 갈린다.</p>
 
 <h4>되돌리기(새 버전에 문제가 있을 때)</h4>
 <table>
@@ -914,6 +915,7 @@ docker compose -f docker-compose.prod.yml up -d --build</code></pre></td></tr>
   <tr><td><code>GET&nbsp;/api/backups/status</code></td><td>공개(필터가 직접 응답)</td><td><code>{"maintenance": true|false}</code>, 복원 진행 여부</td></tr>
   <tr><td><code>GET&nbsp;/api/auth/csrf</code></td><td>공개</td><td>200 이면 애플리케이션 기동 완료. testenv 의 setup 스크립트가 기동 대기에 사용</td></tr>
 </table>
+<div class="note"><strong>앱을 열어 둔 브라우저에서는 첫 화면으로 바뀔 수 있다.</strong> 앱을 한 번 연 브라우저에는 서비스 워커(PWA, 앱처럼 설치되게 하는 기능)가 남는다. 이 서비스 워커는 주소창에 친 주소를 서버에 보내지 않고 앱 화면(<code>index.html</code>)으로 대신 답한다. 앱은 모르는 주소라 첫 화면(<code>/</code>)으로 보내므로 위 주소의 JSON 이 보이지 않는다. 서버나 Caddy 문제가 아니다. <code>curl</code> 이나 시크릿 창으로 확인한다.<br><span class="todo">서비스 워커가 <code>/actuator</code>·<code>/api</code> 주소를 건드리지 않게 하는 수정(<code>frontend/vite.config.ts</code>)이 반영되면 이 메모를 고친다.</span></div>
 
 </section>
 <section class="card">
