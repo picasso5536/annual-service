@@ -970,108 +970,138 @@ sudo systemctl enable --now docker</code></pre>
 
 <section class="card">
 <h3 id="s4-1"><span class="badge">4-1</span> <span class="ttl">공통(application.yml)</span></h3>
-<p><code>backend/src/main/resources/application.yml</code> 을 생긴 그대로 옮기고, 줄마다 옆에 무슨 뜻인지 적었다(원래 주석은 뺐다). <code>${이름:값}</code> 은 "환경 변수 <code>이름</code> 이 있으면 그 값, 없으면 <code>값</code>" 이라는 뜻이다. 운영에서는 <code>.env</code>(3-5 절)와 키 파일(3-4 절)이 이 환경 변수를 채운다.</p>
+<p><code>backend/src/main/resources/application.yml</code> 이다. <code>${이름:값}</code> 은 "환경 변수 <code>이름</code> 이 있으면 그 값, 없으면 <code>값</code>". 운영에서 사람이 채우는 값은 3-4 절(키 파일)과 3-5 절(<code>.env</code>)에 있다. 표준 Spring 속성의 뜻은 Spring 공식 문서를 본다. 아래에서는 <strong>일부러 이렇게 둔 설정</strong>과 <strong>우리 앱 설정(<code>app.*</code>)</strong>만 설명한다.</p>
 <pre class="yml"><code>spring:
   application:
-    name: annual-leave                        <span class="cm"># 앱 이름표</span>
+    name: annual-leave
   config:
-    import: optional:configtree:/run/secrets/ <span class="cm"># 운영 서버의 키 파일(secrets/, 3-4 절)을 설정값으로 읽기. 없으면(로컬) 건너뜀</span>
+    import: optional:configtree:/run/secrets/ <span class="cm"># 운영 키 파일(secrets/)을 설정값으로 읽는다(3-4 절)</span>
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:prod}    <span class="cm"># 어떤 설정 묶음을 쓸지. 안 정하면 운영(prod). 로컬 bootRun 은 local</span>
-  jackson:                                    <span class="cm"># 서버 → 화면으로 보내는 JSON 모양</span>
-    time-zone: Asia/Seoul                     <span class="cm"># 시간은 한국 시간으로</span>
+    active: ${SPRING_PROFILES_ACTIVE:prod}    <span class="cm"># 안 정하면 운영 ①</span>
+  jackson:
+    time-zone: Asia/Seoul
     datatype:
       datetime:
-        write-dates-as-timestamps: false      <span class="cm"># 날짜를 숫자(1730…)가 아니라 "2026-11-04" 글자로</span>
+        write-dates-as-timestamps: false
   servlet:
-    multipart:                                <span class="cm"># 파일 올리기(직원 엑셀 가져오기) 한도</span>
-      max-file-size: 5MB                      <span class="cm"># 파일 하나 최대 5MB</span>
-      max-request-size: 8MB                   <span class="cm"># 한 번에 보내는 전체 최대 8MB</span>
-      file-size-threshold: 5MB                <span class="cm"># 5MB 까지는 메모리에서만 처리. 직원 명단이 임시 폴더에 남지 않게(ZAP Z6)</span>
-  jpa:                                        <span class="cm"># 자바 객체 ↔ DB 표 연결(Hibernate)</span>
-    open-in-view: false                       <span class="cm"># 화면 그리는 동안 DB 연결을 붙잡지 않기</span>
+    multipart:
+      max-file-size: 5MB                      <span class="cm"># 직원 엑셀 업로드 한도</span>
+      max-request-size: 8MB
+      file-size-threshold: 5MB                <span class="cm"># 업로드를 디스크에 쓰지 않는다 ②</span>
+  jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: validate                      <span class="cm"># 표를 마음대로 만들지 않고 "코드와 DB 가 맞나"만 검사. 틀리면 앱이 안 켜짐</span>
+      ddl-auto: validate                      <span class="cm"># DB 구조는 Flyway 로만 바꾼다 ⑤</span>
     properties:
       hibernate:
-        format_sql: true                      <span class="cm"># 로그에 찍히는 SQL 을 줄바꿈해서 보기 좋게</span>
-        default_batch_fetch_size: 100         <span class="cm"># 직원 100명을 1명씩 100번이 아니라 한 번에 묶어 불러오기(N+1 완화)</span>
+        format_sql: true
+        default_batch_fetch_size: 100         <span class="cm"># 연관 엔티티를 묶어서 불러온다(N+1 완화)</span>
         jdbc:
-          time_zone: Asia/Seoul               <span class="cm"># DB 에 시간 저장할 때도 한국 시간</span>
+          time_zone: Asia/Seoul
   task:
     scheduling:
       pool:
-        size: 2                               <span class="cm"># 자동 작업(공휴일·연차 부여·촉진·백업)을 동시에 2개까지. 백업이 길어도 다른 일이 안 밀림</span>
-  session:                                    <span class="cm"># 로그인 상태(세션)</span>
-    timeout: ${SESSION_TIMEOUT:10m}           <span class="cm"># 10분 동안 손 안 대면 자동 로그아웃. 화면도 같은 값(idleTimeoutSeconds)을 씀</span>
+        size: 2                               <span class="cm"># 백업이 다른 자동 작업을 막지 않게 ⑥</span>
+  session:
+    timeout: ${SESSION_TIMEOUT:10m}           <span class="cm"># 자동 로그아웃 시간. 화면도 같은 값을 쓴다</span>
     jdbc:
-      initialize-schema: never                <span class="cm"># 세션 표는 Flyway 가 만드니 자동 생성 끔</span>
-  flyway:                                     <span class="cm"># DB 구조 변경 도우미(3-7 절)</span>
-    enabled: true                             <span class="cm"># 켜기</span>
-    baseline-on-migrate: true                 <span class="cm"># 이미 표가 있는 DB 에서도 시작할 수 있게</span>
-    locations: classpath:db/migration         <span class="cm"># V1__…sql 파일들이 있는 곳</span>
-  mail:                                       <span class="cm"># 메일 보내는 서버(SMTP)</span>
-    host: ${MAIL_HOST:localhost}              <span class="cm"># 메일 서버 주소</span>
-    port: ${MAIL_PORT:1025}                   <span class="cm"># 메일 서버 포트. 1025 는 로컬·testenv 의 가짜 메일함(mailpit)</span>
-    username: ${MAIL_USERNAME:}               <span class="cm"># 메일 계정</span>
-    password: ${MAIL_PASSWORD:}               <span class="cm"># 메일 비밀번호. 운영은 secrets/mail_password</span>
+      initialize-schema: never                <span class="cm"># 세션 표는 Flyway 가 만든다</span>
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}                   <span class="cm"># 1025 = 로컬·testenv 의 mailpit</span>
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}               <span class="cm"># 운영은 secrets/mail_password</span>
     properties:
       mail:
         smtp:
-          auth: ${MAIL_AUTH:false}            <span class="cm"># 계정으로 로그인해서 보낼지. 운영 compose 는 true</span>
+          auth: ${MAIL_AUTH:false}            <span class="cm"># 운영 compose 는 true</span>
           starttls:
-            enable: ${MAIL_STARTTLS:false}    <span class="cm"># 메일을 암호화해서 보낼지. 운영 compose 는 true</span>
-            required: ${MAIL_STARTTLS_REQUIRED:${MAIL_STARTTLS:false}}  <span class="cm"># 암호화가 안 되면 아예 안 보내기(평문 금지). 따로 안 정하면 위 값을 따라감(ZAP Z3)</span>
-          sendpartial: true                   <span class="cm"># 받는 사람 중 1명이 틀린 주소여도 나머지에게는 보내기</span>
-          connectiontimeout: 5000             <span class="cm"># 메일 서버 연결은 5초까지만 기다림</span>
-          timeout: 10000                      <span class="cm"># 응답은 10초까지만</span>
-          writetimeout: 10000                 <span class="cm"># 보내는 중에도 10초까지만</span>
+            enable: ${MAIL_STARTTLS:false}    <span class="cm"># 운영 compose 는 true</span>
+            required: ${MAIL_STARTTLS_REQUIRED:${MAIL_STARTTLS:false}}  <span class="cm"># 평문으로 보내지 않는다 ③</span>
+          sendpartial: true                   <span class="cm"># 주소 하나가 거부돼도 나머지에게는 보낸다</span>
+          connectiontimeout: 5000             <span class="cm"># 메일 서버가 느려도 오래 묶이지 않게 ⑧</span>
+          timeout: 10000
+          writetimeout: 10000
 
 server:
-  port: 8080                                  <span class="cm"># 앱이 듣는 문 번호. 운영은 Caddy 가 앞에서 받아 여기로 넘김</span>
-  forward-headers-strategy: native            <span class="cm"># Caddy 가 알려 주는 진짜 접속 IP·https 여부를 믿기. 사용자가 꾸민 헤더는 안 믿음(로그인 차단 우회 방지)</span>
+  port: 8080
+  forward-headers-strategy: native            <span class="cm"># 진짜 접속 IP 를 Caddy 에게서 받는다 ④</span>
   servlet:
     session:
-      cookie:                                 <span class="cm"># 로그인 쿠키(SESSION) 규칙</span>
-        http-only: true                       <span class="cm"># 화면 자바스크립트가 못 읽음(훔쳐 가기 어렵게)</span>
-        secure: ${SESSION_COOKIE_SECURE:true} <span class="cm"># https 에서만 보냄. HTTP 로 운영할 때만 false</span>
-        same-site: lax                        <span class="cm"># 다른 사이트에서 몰래 보낸 요청에는 안 실림</span>
+      cookie:
+        http-only: true
+        secure: ${SESSION_COOKIE_SECURE:true} <span class="cm"># HTTP 로 운영할 때만 false(3-5 절)</span>
+        same-site: lax
 
-springdoc:                                    <span class="cm"># API 설명서 화면(Swagger). 운영 프로필에서는 꺼짐</span>
+springdoc:                                    <span class="cm"># 운영 프로필에서는 꺼진다</span>
   swagger-ui:
-    path: /swagger-ui                         <span class="cm"># 주소</span>
-    tags-sorter: alpha                        <span class="cm"># 묶음 이름 가나다순</span>
-    operations-sorter: alpha                  <span class="cm"># API 가나다순</span>
+    path: /swagger-ui
+    tags-sorter: alpha
+    operations-sorter: alpha
     csrf:
-      enabled: true                           <span class="cm"># Swagger 에서 저장(POST) 요청도 보낼 수 있게 CSRF 토큰 자동으로 싣기</span>
-  default-produces-media-type: application/json  <span class="cm"># 기본 응답 형식은 JSON</span>
+      enabled: true                           <span class="cm"># Swagger 에서도 POST 를 보낼 수 있게</span>
+  default-produces-media-type: application/json
 
-management:                                   <span class="cm"># 상태 확인 주소(/actuator, 3-8 절)</span>
+management:
   endpoints:
     web:
       exposure:
-        include: health,info                  <span class="cm"># health(살아 있나), info(이름표) 두 개만 열기</span>
+        include: health,info                  <span class="cm"># 이 둘만 연다(3-8 절)</span>
   health:
     mail:
-      enabled: false                          <span class="cm"># 메일 서버가 고장 나도 앱은 UP 으로(메일은 부가 기능)</span>
+      enabled: false                          <span class="cm"># 메일 장애로 health 가 DOWN 이 되지 않게 ⑦</span>
 
-app:                                          <span class="cm"># ↓ 여기부터는 우리 앱이 직접 만든 설정</span>
+app:                                          <span class="cm"># 우리 앱 설정, 아래 표</span>
   cors:
-    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}  <span class="cm"># 다른 주소의 화면이 API 를 불러도 되는 목록. 운영은 실제 주소(APP_ORIGIN)</span>
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
   mail:
-    from: ${MAIL_FROM:no-reply@annual-leave.local}  <span class="cm"># 보내는 사람 주소</span>
-    link-base-url: ${APP_ORIGIN:http://localhost:5173}  <span class="cm"># 메일 속 "로그인하기" 같은 링크의 앞주소</span>
-  holiday-api:                                <span class="cm"># 공휴일 자동 받기</span>
-    base-url: https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService  <span class="cm"># 한국천문연구원 특일정보 주소(폐쇄망에선 안 닿음, 3-9 절)</span>
-    service-key: ${HOLIDAY_API_KEY:}          <span class="cm"># API 키. 비면 공휴일 받기를 건너뜀. 운영은 secrets/holiday_api_key</span>
+    from: ${MAIL_FROM:no-reply@annual-leave.local}
+    link-base-url: ${APP_ORIGIN:http://localhost:5173}
+  holiday-api:
+    base-url: https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService
+    service-key: ${HOLIDAY_API_KEY:}
   backup:
-    dir: ${BACKUP_DIR:/backups}               <span class="cm"># 백업 파일 저장 폴더. 비어 있으면 앱이 안 켜짐</span>
-    pg-bin: ${BACKUP_PG_BIN:}                 <span class="cm"># pg_dump 프로그램 위치. 비면 알아서 찾음(PATH)</span>
+    dir: ${BACKUP_DIR:/backups}
+    pg-bin: ${BACKUP_PG_BIN:}
   crypto:
-    key: ${DATA_KEY:}                         <span class="cm"># 개인정보 암호화 열쇠(16진수 64자). 없거나 틀리면 앱이 안 켜짐. 운영은 secrets/data_key(6-10 절)</span>
-  license:                                    <span class="cm"># 6-8 절</span>
-    key: ${LICENSE_KEY:}                      <span class="cm"># 라이선스 문자열. 없으면 모든 기능 막힘</span>
-    host: ${LICENSE_HOST:}                    <span class="cm"># 라이선스가 묶인 설치 주소</span></code></pre>
+    key: ${DATA_KEY:}
+  license:
+    key: ${LICENSE_KEY:}
+    host: ${LICENSE_HOST:}</code></pre>
+
+<h4>일부러 이렇게 둔 설정</h4>
+<p>기본값과 다르거나 보안·장애 때문에 정한 값이다. "왜 이래?" 하고 되돌리면 아래 문제가 다시 생긴다.</p>
+<table>
+  <tr><th></th><th>설정</th><th>왜</th><th>되돌리면</th></tr>
+  <tr><td>①</td><td><code>spring.profiles.active</code> 기본 <code>prod</code></td><td>jar 를 아무 옵션 없이 켜도 운영 설정으로 켜진다</td><td>기본을 <code>local</code> 로 두면 운영 서버가 개발용 설정(개발 라이선스 키, 로컬 DB 주소)으로 켜질 수 있다</td></tr>
+  <tr><td>②</td><td><code>spring.servlet.multipart.file-size-threshold: 5MB</code></td><td>파일 한도(5MB)와 같게 두어, 받을 수 있는 업로드는 메모리에서만 처리한다</td><td>기본 0 이면 모든 업로드를 임시 폴더에 쓴다. 직원 엑셀(이름·이메일·전화번호)이 서버가 갑자기 꺼질 때 남을 수 있다(ZAP Z6, <code>MultipartTempFileSettingTest</code>)</td></tr>
+  <tr><td>③</td><td><code>spring.mail…starttls.required</code></td><td>암호화가 안 되면 보내지 않고 실패로 둔다. 따로 안 정하면 <code>MAIL_STARTTLS</code> 를 따른다(운영 true, 로컬·testenv false)</td><td>메일 서버가 STARTTLS 를 안 주거나 중간에서 지우면 비밀번호 메일이 평문으로 간다(ZAP Z3, <code>MailStartTlsSettingTest</code>)</td></tr>
+  <tr><td>④</td><td><code>server.forward-headers-strategy: native</code></td><td>Caddy 가 붙여 주는 <code>X-Forwarded-For</code> 로 진짜 접속 IP 를 안다. IP 별 로그인 차단(5회)이 이 IP 를 쓴다</td><td><code>framework</code> 로 바꾸면 사용자가 직접 넣은 <code>Forwarded</code> 헤더를 먼저 믿어, IP 를 꾸며 로그인 차단을 피할 수 있다</td></tr>
+  <tr><td>⑤</td><td><code>spring.jpa.hibernate.ddl-auto: validate</code></td><td>DB 구조는 Flyway 파일(5-1 절)로만 바꾸고, 앱은 "코드와 DB 가 맞나"만 검사한다. 안 맞으면 켜지지 않는다</td><td><code>update</code> 로 바꾸면 앱이 DB 를 몰래 고쳐, Flyway 기록과 실제 DB 가 어긋난다</td></tr>
+  <tr><td>⑥</td><td><code>spring.task.scheduling.pool.size: 2</code></td><td>자동 작업(공휴일·연차 부여·촉진·자동 백업)을 동시에 2개까지 돌린다</td><td>기본 1 이면 백업이 길어질 때 연차 부여 같은 작업이 그만큼 밀린다</td></tr>
+  <tr><td>⑦</td><td><code>management.health.mail.enabled: false</code></td><td>메일은 부가 기능이라 상태 확인에서 뺀다</td><td>메일 서버만 고장 나도 <code>/actuator/health</code> 가 DOWN 이 되어 컨테이너가 unhealthy 로 보인다</td></tr>
+  <tr><td>⑧</td><td>SMTP <code>connectiontimeout</code>·<code>timeout</code>·<code>writetimeout</code></td><td>메일 서버가 답하지 않아도 5~10초 뒤 포기한다</td><td>기본은 끝없이 기다려서, 메일 서버가 멈추면 메일 보내는 작업이 묶인다</td></tr>
+</table>
+<div class="warn"><strong>④의 전제: 8080 은 Caddy 만 닿아야 한다.</strong> <code>native</code> 는 사설 IP(10.x, 172.16~31.x, 192.168.x 등)에서 온 요청의 <code>X-Forwarded-For</code> 를 믿는다. 운영 compose 는 backend 의 8080 을 <code>expose</code> 로만 두어 Docker 안에서만 닿는다. <code>ports</code> 로 서버 밖에 열면 사내망 PC 가 8080 에 바로 붙어 헤더로 IP 를 꾸밀 수 있다. Caddy 는 <code>trusted_proxies</code> 를 정하지 않으면 사용자가 보낸 <code>X-Forwarded-For</code> 를 믿지 않고 실제 접속 IP 로 다시 쓴다(Caddy 버전이 바뀌면 공식 문서로 다시 확인).</div>
+
+<h4>우리 앱 설정(<code>app.*</code>)</h4>
+<p>Spring 공식 문서에 없는 설정이다.</p>
+<table>
+  <tr><th>설정</th><th>환경 변수</th><th>하는 일</th><th>비었거나 틀리면</th></tr>
+  <tr><td><code>app.cors.allowed-origins</code></td><td><code>CORS_ORIGINS</code></td><td>다른 주소의 화면이 API 를 불러도 되는 목록</td><td>운영 compose 가 <code>APP_ORIGIN</code> 값으로 채우므로 따로 넣지 않는다. 운영은 화면과 API 가 같은 주소라 거의 영향이 없다</td></tr>
+  <tr><td><code>app.mail.from</code></td><td><code>MAIL_FROM</code></td><td>메일의 보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code>. 회사 메일 서버가 거부할 수 있다</td></tr>
+  <tr><td><code>app.mail.link-base-url</code></td><td><code>APP_ORIGIN</code></td><td>메일 속 로그인·비밀번호 재설정 링크의 앞주소</td><td>메일 링크가 <code>http://localhost:5173</code> 같은 엉뚱한 곳으로 간다</td></tr>
+  <tr><td><code>app.holiday-api.base-url</code></td><td>-</td><td>공휴일 API(한국천문연구원 특일정보) 주소</td><td>고정 값. 폐쇄망에서는 닿지 않는다(3-9 절)</td></tr>
+  <tr><td><code>app.holiday-api.service-key</code></td><td><code>HOLIDAY_API_KEY</code>(운영은 <code>secrets/holiday_api_key</code>)</td><td>공휴일 API 키</td><td>공휴일 받기를 건너뛴다</td></tr>
+  <tr><td><code>app.backup.dir</code></td><td><code>BACKUP_DIR</code></td><td>백업 파일 폴더</td><td>비면 앱이 켜지지 않는다. 운영 <code>.env</code> 의 <code>BACKUP_DIR</code> 은 이 값이 아니라 서버 쪽 폴더이고, compose 가 그 폴더를 컨테이너의 <code>/backups</code> 에 연결한다(앱은 기본 <code>/backups</code> 를 쓴다)</td></tr>
+  <tr><td><code>app.backup.pg-bin</code></td><td><code>BACKUP_PG_BIN</code></td><td><code>pg_dump</code>·<code>pg_restore</code>·<code>psql</code> 이 있는 폴더</td><td>비면 PATH 에서 찾는다(운영 이미지에 들어 있음)</td></tr>
+  <tr><td><code>app.crypto.key</code></td><td><code>DATA_KEY</code>(운영은 <code>secrets/data_key</code>)</td><td>개인정보 암호화 키, 16진수 64자</td><td>비거나 형식이 틀리면 앱이 켜지지 않는다. 바꾸면 기존 데이터를 못 읽는다(6-10 절)</td></tr>
+  <tr><td><code>app.license.key</code> / <code>host</code></td><td><code>LICENSE_KEY</code> / <code>LICENSE_HOST</code></td><td>라이선스 문자열과 묶인 설치 주소</td><td>유효하지 않으면 라이선스 확인 외 모든 API 가 막힌다(6-8 절)</td></tr>
+</table>
 
 </section>
 <section class="card">
