@@ -17,6 +17,7 @@
     --hit: #f59e0b; --hit-soft: #fff3c4; --shadow: none;
     --accent-shadow: none;
     --desk: #dcdfe4; --paper-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 10px 30px rgba(15, 23, 42, 0.10);
+    --group-line: #a9b1bc;
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -29,6 +30,7 @@
     --hit: #fbbf24; --hit-soft: #3a3113; --shadow: none;
     --accent-shadow: none;
     --desk: #121212; --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px rgba(0, 0, 0, 0.45);
+    --group-line: #5a5a5a;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -42,6 +44,7 @@
     --hit: #fbbf24; --hit-soft: #3a3113; --shadow: none;
     --accent-shadow: none;
     --desk: #121212; --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px rgba(0, 0, 0, 0.45);
+    --group-line: #5a5a5a;
     }
   }
 
@@ -265,6 +268,8 @@
   tr:nth-child(even) td { background: var(--zebra); }
   /* 여러 줄을 묶은 칸(과 같은 줄의 한 줄짜리 영역 칸)은 줄무늬 대신 표 머리줄 색으로 통일 */
   tr > td[rowspan], tr > td.grp { background: var(--head-bg); }
+  /* 묶음이 바뀌는 줄 위에 진한 가로 선(머리줄 바로 아래 첫 묶음은 제외) */
+  tr:not(:nth-child(2)):has(> td[rowspan], > td.grp) > td { border-top: 2px solid var(--group-line); }
   td:first-child { font-weight: 500; }
   td ul, td ol { margin: 0.2em 0 0; padding-left: 1.1em; columns: 1; }
   td li { margin: 0.15em 0; }
