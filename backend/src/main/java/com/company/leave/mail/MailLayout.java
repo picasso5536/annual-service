@@ -23,7 +23,7 @@ public final class MailLayout {
     static final String BRAND = "MLsoft";
     static final String STATUS_LABEL = "처리 상태";
     private static final String LINE = "#e5e7eb";
-    private static final String BUTTON = "#1a5ce6";
+    private static final String BUTTON = "#20529c";
 
     /** 상태 색: 글자색, 옅은 바탕, 상자 테두리, 둥근 표시 바탕 */
     enum Tone {

@@ -69,6 +69,8 @@ class MailLayoutTest {
         // then: 처리 상태는 초록 알약, 내용 첫 줄(신청자)은 위 칸(수신자·처리자)과 굵은 선으로 나뉜다
         assertThat(html).containsPattern("background:#ecf8f1;color:#15803d;font-weight:700;.*>승인 완료</span></span>");
         assertThat(html).containsPattern("border-top:2px solid #d8dee8;[^>]*>신청자</th>");
+        // then: 버튼 색은 처리 상태와 상관없이 모든 메일이 #20529c 하나다(2026-11-05 사용자 요청)
+        assertThat(html).containsPattern("background:#20529c;\"><a href=\"http://localhost:5173/my-leaves\"");
         // then: 지메일·아웃룩에서 지워지는 SVG·flex 는 쓰지 않는다
         assertThat(html).doesNotContain("<svg").doesNotContain("display:flex");
     }
