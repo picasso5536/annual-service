@@ -19,6 +19,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
+import com.company.leave.position.PositionRepository;
 import com.company.leave.security.UserPrincipal;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +57,7 @@ class EmployeeServiceLeadScopeTest {
     @Mock private SessionTerminator sessions;
     @Mock private PasswordResetService resets;
     @Mock private com.company.leave.audit.AuditService auditService;
+    @Mock private PositionRepository positions;
 
     private EmployeeService service;
     private Department platformOffice;
@@ -67,7 +69,7 @@ class EmployeeServiceLeadScopeTest {
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
-                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), null);
+                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), positions);
         Department lab = department(2L, null);
         platformOffice = department(3L, lab);
         Department dev1Part = department(4L, platformOffice);

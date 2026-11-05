@@ -21,6 +21,7 @@ import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
+import com.company.leave.position.PositionRepository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +52,7 @@ class EmployeeServiceDepartmentRoleTest {
     @Mock private SessionTerminator sessions;
     @Mock private PasswordResetService resets;
     @Mock private AuditService auditService;
+    @Mock private PositionRepository positions;
 
     private EmployeeService service;
     // 공통 준비: MLsoft › 경영지원팀, MLsoft › 연구소 › 개발팀·QA
@@ -64,7 +66,7 @@ class EmployeeServiceDepartmentRoleTest {
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
-                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), null);
+                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), positions);
         mlsoft = department(1L, "MLsoft", null);
         supportTeam = department(2L, "경영지원팀", mlsoft);
         lab = department(3L, "연구소", mlsoft);

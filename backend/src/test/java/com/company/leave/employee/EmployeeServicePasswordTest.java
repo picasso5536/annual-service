@@ -19,6 +19,7 @@ import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
 import com.company.leave.mail.AccountMailEvents;
+import com.company.leave.position.PositionRepository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -59,6 +60,8 @@ class EmployeeServicePasswordTest {
     private SessionTerminator sessionTerminator;
     @Mock
     private PasswordResetService passwordResetService;
+    @Mock
+    private PositionRepository positions;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4); // 테스트 속도용 낮은 강도
     private final TemporaryPasswordGenerator generator = new TemporaryPasswordGenerator();
@@ -70,7 +73,7 @@ class EmployeeServicePasswordTest {
         service = new EmployeeService(employeeRepository, departmentRepository, passwordEncoder, eventPublisher,
                 licenseService, sessionTerminator, generator, passwordResetService,
                 new DepartmentLeadSync(org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class),
-                        org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employeeRepository, null), null);
+                        org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employeeRepository, null), positions);
     }
 
     // 관리자가 초기 비밀번호를 알 수 없게 서버가 만들어 메일로만 보낸다. 메일 값과 저장된 해시가 같아야 실제로 로그인된다.

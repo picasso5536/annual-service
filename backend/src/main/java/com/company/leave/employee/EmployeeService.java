@@ -55,7 +55,7 @@ public class EmployeeService {
     private final TemporaryPasswordGenerator temporaryPasswordGenerator;
     private final PasswordResetService passwordResetService;
     private final DepartmentLeadSync leadSync;
-    /** 직급 목록(V32). 없으면(예전 단위 테스트) 직급을 고를 수 없다 */
+    /** 직급 목록(V32) */
     private final PositionRepository positionRepository;
 
     @Transactional(readOnly = true)
@@ -319,7 +319,7 @@ public class EmployeeService {
         if (positionId == null) {
             return null;
         }
-        return (positionRepository == null ? java.util.Optional.<Position>empty() : positionRepository.findById(positionId))
+        return positionRepository.findById(positionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
                         "직급을 찾을 수 없습니다. 시스템 설정 › 직급에서 확인해 주세요."));
     }

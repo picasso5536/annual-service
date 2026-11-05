@@ -28,7 +28,6 @@ public class LeaveTypeService {
     private final LeaveTypeRepository leaveTypeRepository;
     private final PolicyService policyService;
     private final SpecialLeaveRuleRepository specialRuleRepository;
-    /** 없으면(단위 테스트) 진행 중인 휴가 검사를 하지 않는다 */
     private final LeaveRequestRepository requestRepository;
 
     @Transactional(readOnly = true)
@@ -90,7 +89,7 @@ public class LeaveTypeService {
     private void requireNoOpenRequestsIfRulesChange(LeaveType type, LeaveTypeDtos.Update req) {
         boolean modeChanged = req.annualDeductionMode() != null && req.annualDeductionMode() != type.getAnnualDeductionMode();
         boolean portionChanged = req.portion() != null && req.portion() != type.getPortion();
-        if (requestRepository == null || (!modeChanged && !portionChanged)) {
+        if (!modeChanged && !portionChanged) {
             return;
         }
         long open = requestRepository.countByLeaveTypeIdAndStatusInAndEndDateGreaterThanEqual(type.getId(),

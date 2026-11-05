@@ -76,7 +76,7 @@ public class EmployeeExcelService {
 
     private final EmployeeService employeeService;
     private final DepartmentRepository departmentRepository;
-    /** 직급 이름 → 직급(V32). 없으면(예전 단위 테스트) 직급 칸이 채워진 줄은 오류 */
+    /** 직급 이름 → 직급(V32) */
     private final PositionRepository positionRepository;
     /** 화면 등록과 같은 입력 검사(@Email·@Size 등). 행마다 서비스에 넘기기 전에 확인한다 */
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
@@ -238,7 +238,7 @@ public class EmployeeExcelService {
             return null;
         }
         String name = value.trim();
-        return (positionRepository == null ? java.util.Optional.<Position>empty() : positionRepository.findByName(name))
+        return positionRepository.findByName(name)
                 .map(Position::getId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
                         "등록되지 않은 직급입니다: " + name + " (시스템 설정 › 직급에서 먼저 추가해 주세요)"));

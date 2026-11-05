@@ -23,6 +23,7 @@ import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
+import com.company.leave.position.PositionRepository;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.Set;
@@ -57,6 +58,7 @@ class EmployeeServiceResignTest {
     @Mock private TemporaryPasswordGenerator passwordGenerator;
     @Mock private PasswordResetService passwordResetService;
     @Mock private DepartmentLeadSync leadSync;
+    @Mock private PositionRepository positions;
 
     /** 퇴사 처리하는 인사관리자 */
     private static final Long HR_ID = 11L;
@@ -68,7 +70,7 @@ class EmployeeServiceResignTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, passwordEncoder, eventPublisher, licenseService,
-                sessionTerminator, passwordGenerator, passwordResetService, leadSync, null);
+                sessionTerminator, passwordGenerator, passwordResetService, leadSync, positions);
     }
 
     /** 인사관리자의 퇴사 처리: 상태·퇴사일, 세션 종료, 부서장 넘김, 금지 대상(admin·본인·없는 직원). */

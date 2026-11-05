@@ -21,6 +21,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
+import com.company.leave.position.PositionRepository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +52,7 @@ class EmployeeServiceSingleLeadTest {
     @Mock private SessionTerminator sessions;
     @Mock private PasswordResetService resets;
     @Mock private AuditService auditService;
+    @Mock private PositionRepository positions;
 
     private EmployeeService service;
     // 공통 준비: 부서장(팀장 1번)이 있는 개발팀(3번)과 부서장이 빈 디자인팀(4번)
@@ -62,7 +64,7 @@ class EmployeeServiceSingleLeadTest {
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
-                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), null);
+                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), positions);
         devTeam = department(3L, "개발팀");
         designTeam = department(4L, "디자인팀");
         devLead = employee(1L, "이개발", devTeam, Role.TEAM_LEAD);

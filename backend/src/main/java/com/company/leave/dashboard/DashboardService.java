@@ -49,7 +49,6 @@ public class DashboardService {
     private final EmployeeRepository employeeRepository;
     private final LeaveRequestRepository requestRepository;
     private final LeaveBalanceService balanceService;
-    /** 없으면(단위 테스트) 공휴일 없이 주말만 빼고 나눈다 */
     private final HolidayRepository holidayRepository;
     /** 팀 일정에서 동료에게 숨긴 종류(병가·경조사 등)를 가릴지 판단({@link LeaveRequestService#leaveTypeVisibility}) */
     private final LeaveRequestService leaveRequestService;
@@ -282,9 +281,8 @@ public class DashboardService {
         }
         LocalDate min = approved.stream().map(LeaveRequest::getStartDate).min(Comparator.naturalOrder()).orElse(from);
         LocalDate max = approved.stream().map(LeaveRequest::getEndDate).max(Comparator.naturalOrder()).orElse(to);
-        Set<LocalDate> holidays = holidayRepository == null ? Set.of()
-                : holidayRepository.findByDateBetweenOrderByDateAsc(min, max).stream()
-                        .map(Holiday::getDate).collect(Collectors.toSet());
+        Set<LocalDate> holidays = holidayRepository.findByDateBetweenOrderByDateAsc(min, max).stream()
+                .map(Holiday::getDate).collect(Collectors.toSet());
         List<DayShare> shares = new ArrayList<>();
         for (LeaveRequest r : approved) {
             BigDecimal total = amount.apply(r) != null ? amount.apply(r) : BigDecimal.ZERO;

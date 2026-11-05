@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 public class SessionTerminator {
 
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
-    /** 없으면(테스트) 알리지 않는다 */
     private final RealtimeHub realtimeHub;
 
     /** 세션 인덱스(PRINCIPAL_NAME)에 기록하는 값. 로그인 시 세션 속성으로 명시 저장한다. */
@@ -42,9 +41,7 @@ public class SessionTerminator {
         String newId = request.changeSessionId();
         // 이 브라우저의 실시간 연결은 옛 세션 ID 로 기억돼 있다. 새 ID 로 바꿔 두지 않으면 뒤이은 자동 로그아웃이
         // 그 연결을 찾지 못한다(L10). 다른 세션을 지워 signOut 을 보냈으면 연결이 이미 닫혀 바꿀 것이 없다
-        if (realtimeHub != null) {
-            realtimeHub.renameSession(oldId, newId);
-        }
+        realtimeHub.renameSession(oldId, newId);
     }
 
     /** 해당 사용자의 세션 중 keepSessionId 를 제외하고 모두 삭제. */
@@ -53,7 +50,7 @@ public class SessionTerminator {
                 .filter(id -> !id.equals(keepSessionId))
                 .toList();
         ids.forEach(sessionRepository::deleteById);
-        if (!ids.isEmpty() && realtimeHub != null) {
+        if (!ids.isEmpty()) {
             realtimeHub.signOut(employeeId);
         }
     }
@@ -63,8 +60,6 @@ public class SessionTerminator {
      * 같은 사람의 다른 기기 연결은 남긴다.
      */
     public void sessionEnded(Long employeeId, String sessionId) {
-        if (realtimeHub != null) {
-            realtimeHub.signOutSession(employeeId, sessionId);
-        }
+        realtimeHub.signOutSession(employeeId, sessionId);
     }
 }

@@ -59,6 +59,7 @@ class DashboardServiceTest {
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private LeaveBalanceService balanceService;
     @Mock private com.company.leave.leave.LeaveRequestService leaveRequestService;
+    @Mock private com.company.leave.calendar.repository.HolidayRepository noHolidays;
 
     private DashboardService service;
 
@@ -67,10 +68,10 @@ class DashboardServiceTest {
     private final Department devTeam = department(1L, "개발팀");
     private final Department qaTeam = department(2L, "QA팀");
 
-    // 공휴일 저장소 없는 서비스(주말만 뺀다). 기본으로 종류는 모두 보이고, 오늘·이번 주·올해 승인 휴가와 잔액은 비어 있다
+    // 공휴일이 없는 서비스(가짜 공휴일 저장소는 빈 목록, 주말만 뺀다). 기본으로 종류는 모두 보이고, 오늘·이번 주·올해 승인 휴가와 잔액은 비어 있다
     @BeforeEach
     void setUp() {
-        service = new DashboardService(employeeRepository, requestRepository, balanceService, null, leaveRequestService);
+        service = new DashboardService(employeeRepository, requestRepository, balanceService, noHolidays, leaveRequestService);
         lenient().when(leaveRequestService.leaveTypeVisibility(any())).thenReturn(r -> true);
         // 지난달 같은 날·지난달 말일 이후 등 정하지 않은 기간은 승인 휴가 없음
         lenient().when(requestRepository.findApprovedBetween(any(), any())).thenReturn(List.of());

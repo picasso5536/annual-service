@@ -18,6 +18,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
 import com.company.leave.notification.NotificationService;
+import com.company.leave.position.PositionRepository;
 import java.time.LocalDate;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,7 @@ class EmployeeServiceDepartmentLeadTest {
     @Mock private PasswordResetService resets;
     @Mock private AuditService auditService;
     @Mock private NotificationService notifications;
+    @Mock private PositionRepository positions;
 
     private EmployeeService service;
     // 공통 준비: 연구소(10번) 아래 1팀(11번, 팀장 이일팀)·2팀(12번, 팀장 없음)
@@ -59,7 +61,7 @@ class EmployeeServiceDepartmentLeadTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
-                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService, notifications, employees, null), null);
+                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService, notifications, employees, null), positions);
         lab = department(10L, "연구소", null);
         team1 = department(11L, "1팀", lab);
         team2 = department(12L, "2팀", lab);

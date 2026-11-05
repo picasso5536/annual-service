@@ -20,6 +20,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.license.LicenseService;
+import com.company.leave.position.PositionRepository;
 import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
 import java.util.List;
@@ -56,6 +57,7 @@ class EmployeeServiceRoleTest {
     @Mock private SessionTerminator sessions;
     @Mock private PasswordResetService resets;
     @Mock private com.company.leave.audit.AuditService auditService;
+    @Mock private PositionRepository positions;
 
     private EmployeeService service;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
@@ -66,7 +68,7 @@ class EmployeeServiceRoleTest {
     void setUp() {
         service = new EmployeeService(employees, departments, encoder, events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
-                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), null);
+                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), positions);
         hr = employee(11L, false, Role.HR_ADMIN);
         UserPrincipal principal = UserPrincipal.from(hr);
         SecurityContextHolder.getContext().setAuthentication(

@@ -160,12 +160,13 @@ class LeaveTypeDeductionModeTest {
         @Mock private PolicyService policyService;
         @Mock private SpecialLeaveRuleRepository specialRules;
         @Mock private LeavePolicy policy;
+        @Mock private LeaveRequestRepository noOpenRequests;
 
-        // 준비: 휴가 신청 저장소 없이 만든 서비스(진행 중 휴가 검사는 건너뜀), 경조사 규정은 없음
+        // 준비: 진행 중인 휴가가 없는 서비스(가짜 휴가 신청 저장소는 0건), 경조사 규정은 없음
         private LeaveTypeService service() {
             lenient().when(policyService.getActivePolicy()).thenReturn(policy);
             lenient().when(specialRules.findByLeaveTypeCodeOrderBySortOrderAscIdAsc(any())).thenReturn(List.of());
-            return new LeaveTypeService(repository, policyService, specialRules, null);
+            return new LeaveTypeService(repository, policyService, specialRules, noOpenRequests);
         }
 
         // 관리자가 병가 규정을 "연차 먼저 소진"에서 "연차처럼 차감"으로 바꾸는 경우: 응답과 엔티티 모두 새 방식이어야 한다.
