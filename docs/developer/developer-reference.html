@@ -2588,10 +2588,10 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <p>화면 주소마다 볼 수 있는 역할이 정해져 있다. 역할이 모자라면 "접근 권한이 없습니다" 안내가 나오고, 없는 주소는 대시보드(<code>/</code>)로 보낸다. 라이선스 검사를 켠 상태에서 라이선스가 무효이면 어느 주소든 라이선스 안내 화면만 보인다.</p>
 <table>
   <tr><th>주소</th><th>화면</th><th>볼 수 있는 사람</th></tr>
-  <tr><td>/login, /forgot-password, /reset-password</td><td>로그인, 비밀번호 찾기, 비밀번호 재설정</td><td>누구나(로그인 전)</td></tr>
-  <tr><td>/, /calendar, /my-leaves, /team, /settings</td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>로그인한 모든 사용자</td></tr>
-  <tr><td>/approvals, /admin/reports</td><td>결재함, 리포트</td><td>팀장 이상</td></tr>
-  <tr><td>/admin/employees, /admin/departments, /admin/policy, /admin/audit, /admin/awards</td><td>사용자 관리, 부서 관리, 시스템 설정, 이벤트 로그, 포상 관리</td><td>인사관리자 이상</td></tr>
+  <tr><td><code>/login</code>, <code>/forgot-password</code>, <code>/reset-password</code></td><td>로그인, 비밀번호 찾기, 비밀번호 재설정</td><td>누구나(로그인 전)</td></tr>
+  <tr><td><code>/</code>, <code>/calendar</code>, <code>/my-leaves</code>, <code>/team</code>, <code>/settings</code></td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>로그인한 모든 사용자</td></tr>
+  <tr><td><code>/approvals</code>, <code>/admin/reports</code></td><td>결재함, 리포트</td><td>팀장 이상</td></tr>
+  <tr><td><code>/admin/employees</code>, <code>/admin/departments</code>, <code>/admin/policy</code>, <code>/admin/audit</code>, <code>/admin/awards</code></td><td>사용자 관리, 부서 관리, 시스템 설정, 이벤트 로그, 포상 관리</td><td>인사관리자 이상</td></tr>
 </table>
 <p>이 주소들은 서버에 있는 파일이 아니라 브라우저가 그리는 화면이다. 이런 주소에서 새로고침하면 서버는 화면의 시작 파일(<code>index.html</code>)을 돌려주고, 브라우저가 주소에 맞는 화면을 다시 그린다. <code>/api</code>, Swagger, actuator 주소는 이 처리에서 빠진다.</p>
 <p>한 화면 안의 탭은 주소 끝의 <code>?tab=</code> 값으로 고른다. 예: 시스템 설정의 백업 탭은 <code>/admin/policy?tab=backup</code>.</p>
