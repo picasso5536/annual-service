@@ -118,7 +118,7 @@ class DepartmentServiceTreeAndMoveTest {
         }
     }
 
-    /** 부서 만들기·이름 고치기. 부서장은 사용자 관리(DepartmentLeadSync)에서만 정해진다. */
+    /** 부서 만들기·이름 고치기. 부서장은 사용자 관리(TeamLeadAssigner)에서만 정해진다. */
     @Nested
     @DisplayName("생성·수정")
     class CreateUpdate {

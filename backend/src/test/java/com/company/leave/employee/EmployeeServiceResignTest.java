@@ -57,7 +57,7 @@ class EmployeeServiceResignTest {
     @Mock private SessionTerminator sessionTerminator;
     @Mock private TemporaryPasswordGenerator passwordGenerator;
     @Mock private PasswordResetService passwordResetService;
-    @Mock private DepartmentLeadSync leadSync;
+    @Mock private TeamLeadAssigner leadAssigner;
     @Mock private PositionRepository positions;
 
     /** 퇴사 처리하는 인사관리자 */
@@ -66,11 +66,11 @@ class EmployeeServiceResignTest {
     private EmployeeService service;
     private final Department devTeam = department(3L, "개발팀");
 
-    /** 모든 협력 객체를 가짜로 둔 서비스. 부서장 지정(leadSync)은 무엇을 넘겼는지만 본다. */
+    /** 모든 협력 객체를 가짜로 둔 서비스. 부서장 지정(leadAssigner)은 무엇을 넘겼는지만 본다. */
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, passwordEncoder, eventPublisher, licenseService,
-                sessionTerminator, passwordGenerator, passwordResetService, leadSync, positions);
+                sessionTerminator, passwordGenerator, passwordResetService, leadAssigner, positions);
     }
 
     /** 인사관리자의 퇴사 처리: 상태·퇴사일, 세션 종료, 부서장 넘김, 금지 대상(admin·본인·없는 직원). */
@@ -93,7 +93,7 @@ class EmployeeServiceResignTest {
             assertThat(targetEmployee.getStatus()).isEqualTo(EmployeeStatus.RESIGNED);
             assertThat(targetEmployee.getResignedDate()).isEqualTo(LocalDate.of(2026, 10, 31));
             verify(sessionTerminator).terminateAll(30L);
-            verify(leadSync).vacateAll(targetEmployee);
+            verify(leadAssigner).vacateAll(targetEmployee);
         }
 
         // 화면에서 퇴사일을 비워 보내도 퇴사일 없는 퇴사자가 생기지 않게 한다. 오늘 날짜에 기대므로 자정 직전에 돌리면 어긋날 수 있다.
@@ -123,7 +123,7 @@ class EmployeeServiceResignTest {
             service.resign(HR_ID, 20L, LocalDate.of(2026, 10, 31));
 
             // then: 맡던 팀장 자리를 비운다
-            verify(leadSync).vacateAll(teamLead);
+            verify(leadAssigner).vacateAll(teamLead);
         }
 
         // admin 은 시스템 관리자 권한을 가진 유일한 계정이라 퇴사시키면 시스템 관리 기능을 쓸 사람이 없어진다.
@@ -192,7 +192,7 @@ class EmployeeServiceResignTest {
             // then: 재직, 퇴사일 없음, 팀장 지정은 건드리지 않는다
             assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             assertThat(resigned.getResignedDate()).isNull();
-            verify(leadSync, never()).assign(any(), any(), anyBoolean());
+            verify(leadAssigner, never()).assign(any(), any(), anyBoolean());
         }
 
         // admin 에 복원을 불러도 오류 없이 아무 일도 없어야 한다(퇴사 막기와 짝).

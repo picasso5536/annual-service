@@ -29,7 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 팀장 교체·자리 비우기({@link DepartmentLeadSync})가 팀 자동 승인 저장과 겹칠 때 자동 승인을 확실히 끈다.
+ * 팀장 교체·자리 비우기({@link TeamLeadAssigner})가 팀 자동 승인 저장과 겹칠 때 자동 승인을 확실히 끈다.
  * <ul>
  *   <li>바뀔 수 있는 부서(지금 맡은 부서 + 맡을 부서) 행을 맨 앞에서 id 순으로 잠근다. 팀 자동 승인 저장
  *       ({@code TeamService.apply})도 같은 잠금을 id 순으로 잡아 서로 기다리다 멈추지 않는다.</li>
@@ -44,14 +44,14 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("팀장 교체의 부서 행 잠금")
-class DepartmentLeadSyncLockTest {
+class TeamLeadAssignerLockTest {
 
     @Mock private AuditService auditService;
     @Mock private NotificationService notificationService;
     @Mock private EmployeeRepository employeeRepository;
     @Mock private DepartmentRepository departmentRepository;
 
-    private DepartmentLeadSync sync;
+    private TeamLeadAssigner sync;
     private Department lab;
     private Department devTeam;
     private Department qa;
@@ -59,7 +59,7 @@ class DepartmentLeadSyncLockTest {
     // 공통 준비: 부서 셋, DB 의 자동 승인은 기본 꺼짐(테스트마다 켬)
     @BeforeEach
     void setUp() {
-        sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository, departmentRepository);
+        sync = new TeamLeadAssigner(auditService, notificationService, employeeRepository, departmentRepository);
         lab = department(10L, "연구소", null);
         devTeam = department(11L, "개발팀", lab);
         qa = department(12L, "QA", lab);

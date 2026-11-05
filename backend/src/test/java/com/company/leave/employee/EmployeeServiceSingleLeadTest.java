@@ -36,7 +36,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 한 부서에 팀장은 한 명({@link DepartmentLeadSync#checkSingleLead}, 사용자 등록·수정·재입사).
+ * 한 부서에 팀장은 한 명({@link TeamLeadAssigner#checkSingleLead}, 사용자 등록·수정·재입사).
  * <p>지키는 규칙: 이미 부서장이 있는 부서를 맡게 하는 등록·수정은 409 DEPARTMENT_LEAD_EXISTS. 그 부서 팀장 본인의 다른 정보
  * 수정과 인사관리자 지정은 막지 않는다. 퇴사한 팀장은 팀장 자리를 비우고 나가므로 재입사해도 팀장이 둘이 되지 않는다.
  * <p>근거: 2026-10-22 1차 기능 테스트 B2(같은 부서에 팀장을 여러 명 둘 수 있었고, 먼저 등록된 사람만 부서장이 되었다),
@@ -63,7 +63,7 @@ class EmployeeServiceSingleLeadTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
-                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
+                new TemporaryPasswordGenerator(), resets, new TeamLeadAssigner(auditService,
                 org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, departments), positions);
         devTeam = department(3L, "개발팀");
         designTeam = department(4L, "디자인팀");

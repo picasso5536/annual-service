@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Component
 @RequiredArgsConstructor
-public class DepartmentLeadSync {
+public class TeamLeadAssigner {
 
     /** 팀장 교체 알림(앱 알림만, 2026-10-26 사용자 결정) */
     static final String LEAD_CHANGED = "LEAD_CHANGED";

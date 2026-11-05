@@ -54,7 +54,7 @@ public class EmployeeService {
     private final SessionTerminator sessionTerminator;
     private final TemporaryPasswordGenerator temporaryPasswordGenerator;
     private final PasswordResetService passwordResetService;
-    private final DepartmentLeadSync leadSync;
+    private final TeamLeadAssigner leadAssigner;
     /** 직급 목록(V32) */
     private final PositionRepository positionRepository;
 
@@ -157,7 +157,7 @@ public class EmployeeService {
                 : memberDepartments(req.departmentIds(), roles);
         if (!system) {
             // 바꾸기 전에 막는다: 다른 팀장이 있는 부서를 고르면 아무것도 저장하지 않는다
-            DepartmentLeadSync.checkSingleLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(),
+            TeamLeadAssigner.checkSingleLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(),
                     req.replacesLeads());
         }
 
@@ -179,7 +179,7 @@ public class EmployeeService {
 
     /**
      * 부서 수정 창의 팀장 지정(2026-10-26 사용자 결정). 사용자 관리에서 그 사람의 맡을 부서에 이 부서를 더하거나 빼는 것과
-     * 같아서 결재·소속 규칙이 같다({@link DepartmentLeadSync#assign}).
+     * 같아서 결재·소속 규칙이 같다({@link TeamLeadAssigner#assign}).
      * <ul>
      *   <li>employeeId 가 null 이면 공석: 지금 팀장의 맡을 부서에서 이 부서를 뺀다. 맡은 부서가 없어지면 사원이 되고 소속은
      *       이 부서에 그대로, 다른 부서도 맡고 있으면 대표 소속이 남은 맡은 부서로 옮긴다</li>
@@ -208,7 +208,7 @@ public class EmployeeService {
                     && current.getDepartment().getId().equals(department.getId())) {
                 current.assignDepartment(primaryDepartment(remaining));
             }
-            leadSync.assign(current, remaining, false);
+            leadAssigner.assign(current, remaining, false);
             return;
         }
         Employee next = getEntity(employeeId);
@@ -224,12 +224,12 @@ public class EmployeeService {
         if (!next.isTeamLead() && next.getId().equals(actorId)) {
             throw new BusinessException(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
         }
-        DepartmentLeadSync.checkSingleLead(next, List.of(department), replace);
+        TeamLeadAssigner.checkSingleLead(next, List.of(department), replace);
         // 팀장 권한이 없던 사람은 맡을 부서가 이 부서 하나(소속도 이 부서), 팀장이면 맡던 부서에 더한다
         List<Department> wanted = new ArrayList<>(next.getLedDepartments());
         wanted.add(department);
         next.assignDepartment(primaryDepartment(wanted));
-        leadSync.assign(next, wanted, replace);
+        leadAssigner.assign(next, wanted, replace);
     }
 
     /** 퇴사 처리. actorId 는 처리하는 관리자: 본인은 퇴사 처리할 수 없다. */
@@ -244,7 +244,7 @@ public class EmployeeService {
         }
         employee.resign(resignedDate != null ? resignedDate : LocalDate.now());
         // 맡던 부서의 팀장 자리는 비운다(새 팀장은 사용자 관리에서 지정). 퇴사자에게는 대표 소속 부서만 남는다
-        leadSync.vacateAll(employee);
+        leadAssigner.vacateAll(employee);
         // 퇴사자의 로그인 세션 즉시 폐기 (이후 요청은 AccountStateFilter 에서도 차단됨)
         sessionTerminator.terminateAll(employee.getId());
     }
@@ -412,13 +412,13 @@ public class EmployeeService {
 
     /**
      * 권한 줄을 맞춘다: 팀장이면 고른 부서마다 팀장 줄, 인사관리자는 최상위 부서의 줄(2026-10-23 사용자 결정).
-     * replaceLeads 면 다른 팀장이 있는 부서는 그 팀장과 교체한다({@link DepartmentLeadSync#assign}).
+     * replaceLeads 면 다른 팀장이 있는 부서는 그 팀장과 교체한다({@link TeamLeadAssigner#assign}).
      */
     private void applyRoles(Employee employee, Set<Role> roles, List<Department> departments, boolean replaceLeads) {
         // 최상위 부서는 회사 전체 권한 줄을 새로 만들 때만 찾는다(그대로 두는 수정은 부서 구조와 상관없이 된다)
         boolean adding = roles.stream().anyMatch(r -> r.isCompanyWide() && !employee.holds(r));
         employee.changeCompanyRoles(roles, adding ? rootDepartment() : null);
-        leadSync.assign(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(), replaceLeads);
+        leadAssigner.assign(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(), replaceLeads);
     }
 
     /** 최상위 부서(상위가 없는 부서, 여럿이면 화면 순서로 첫 번째). 인사관리자·시스템 관리자 줄의 부서. */

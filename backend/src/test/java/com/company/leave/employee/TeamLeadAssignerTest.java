@@ -28,7 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 부서장(결재 팀장) 지정({@link DepartmentLeadSync}) 테스트.
+ * 부서장(결재 팀장) 지정({@link TeamLeadAssigner}) 테스트.
  * <p>부서장은 사용자 관리에서 고른 "팀장을 맡은 부서"대로 팀장 줄을 맞춰 정한다. 한 사람이 여러 부서의 팀장일 수 있고,
  * 한 부서에 팀장은 한 명이다. 퇴사하면 맡던 부서의 팀장 자리를 비운다(다른 팀장으로 자동으로 채우지 않는다).
  * 부서장이 바뀌면 그 부서의 자동 승인 스위치가 꺼진다.
@@ -37,7 +37,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("부서장 지정")
-class DepartmentLeadSyncTest {
+class TeamLeadAssignerTest {
 
     @Mock private AuditService auditService;
     @Mock private NotificationService notificationService;
@@ -45,7 +45,7 @@ class DepartmentLeadSyncTest {
     /** 부서 잠금·자동 승인 칸은 DB 가 없으니 가짜(잠금은 하는 일 없음, 자동 승인은 꺼짐으로 답함) */
     @Mock private DepartmentRepository departmentRepository;
 
-    private DepartmentLeadSync sync;
+    private TeamLeadAssigner sync;
     private Department lab;
     private Department devTeam;
     private Department qa;
@@ -53,7 +53,7 @@ class DepartmentLeadSyncTest {
     /** 연구소 아래 개발팀·QA 를 둔다. */
     @BeforeEach
     void setUp() {
-        sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository, departmentRepository);
+        sync = new TeamLeadAssigner(auditService, notificationService, employeeRepository, departmentRepository);
         lab = department(10L, "연구소", null);
         devTeam = department(11L, "개발팀", lab);
         qa = department(12L, "QA", lab);

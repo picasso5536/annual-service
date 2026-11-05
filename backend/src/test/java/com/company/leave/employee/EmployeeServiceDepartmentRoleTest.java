@@ -65,7 +65,7 @@ class EmployeeServiceDepartmentRoleTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
-                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
+                new TemporaryPasswordGenerator(), resets, new TeamLeadAssigner(auditService,
                 org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, departments), positions);
         mlsoft = department(1L, "MLsoft", null);
         supportTeam = department(2L, "경영지원팀", mlsoft);

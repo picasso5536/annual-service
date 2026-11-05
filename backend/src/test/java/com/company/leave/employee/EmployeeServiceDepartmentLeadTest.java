@@ -61,7 +61,7 @@ class EmployeeServiceDepartmentLeadTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
-                new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService, notifications, employees, departments), positions);
+                new TemporaryPasswordGenerator(), resets, new TeamLeadAssigner(auditService, notifications, employees, departments), positions);
         lab = department(10L, "연구소", null);
         team1 = department(11L, "1팀", lab);
         team2 = department(12L, "2팀", lab);
