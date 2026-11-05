@@ -2374,21 +2374,6 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 { "success": false, "error": { "code": "INVALID_INPUT", "message": "입력값이 올바르지 않습니다.",
   "details": { "칸 이름": "그 칸의 검사 문구" } } }</code></pre>
 <p>서비스는 <code>BusinessException(ErrorCode, 메시지?)</code> 를 던지기만 하고, <code>common/exception/GlobalExceptionHandler</code> 가 <code>ErrorCode</code> 에 정해진 HTTP 상태와 위 모양으로 바꾼다. 메시지를 넘기지 않으면 <code>ErrorCode</code> 의 기본 문구가 나간다. 전체 코드는 <a href="#s17">17장 부록 A</a>.</p>
-<table>
-  <tr><th>경우</th><th>HTTP</th><th><code>error.code</code></th><th>비고</th></tr>
-  <tr><td>업무 규칙 위반</td><td><code>ErrorCode</code> 마다 다름</td><td>던진 <code>ErrorCode</code> 이름</td><td>예: 잔여 부족 409, 대상 없음 404</td></tr>
-  <tr><td>입력 검사 실패(<code>@Valid</code>)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>문구는 "입력값이 올바르지 않습니다.", 칸별 문구는 <code>details</code>. 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 그대로 나간다</td></tr>
-  <tr><td>이름 없는 주소 조건(<code>?=abc</code>)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>Tomcat <code>InvalidParameterException</code></td></tr>
-  <tr><td>본문을 읽을 수 없음, 주소 조건의 형식이 틀림(숫자 칸에 글자 등)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>"요청 값이 올바르지 않습니다. 입력을 확인해 주세요." <code>details</code> 없음</td></tr>
-  <tr><td>요청 본문·업로드 파일이 너무 큼</td><td>413</td><td><code>REQUEST_TOO_LARGE</code> / <code>INVALID_INPUT</code></td><td>본문 1MB 초과는 <code>REQUEST_TOO_LARGE</code>(6-7 절), 업로드 파일 5MB 초과는 <code>INVALID_INPUT</code> 과 "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요."</td></tr>
-  <tr><td>로그인 안 함·세션 만료</td><td>401</td><td><code>UNAUTHORIZED</code></td><td>"인증이 필요합니다." 화면은 로그인 페이지로 보낸다</td></tr>
-  <tr><td>권한 없음</td><td>403</td><td><code>FORBIDDEN</code></td><td>"접근 권한이 없습니다."</td></tr>
-  <tr><td>없는 주소</td><td>404</td><td><code>INVALID_INPUT</code></td><td>"요청한 주소를 찾을 수 없습니다."</td></tr>
-  <tr><td>지원하지 않는 요청 방식</td><td>405</td><td><code>INVALID_INPUT</code></td><td>"지원하지 않는 요청 방식입니다."</td></tr>
-  <tr><td>응답·요청 형식을 맞출 수 없음</td><td>406·415</td><td>없음</td><td>본문 없이 상태만 보낸다</td></tr>
-  <tr><td>동시 처리 충돌·DB 제약 위반</td><td>409</td><td><code>CONFLICT</code></td><td>낙관적 잠금 충돌(같은 신청을 두 결재자가 동시에 처리 등), 무결성 위반</td></tr>
-  <tr><td>그 밖의 예외</td><td>500</td><td><code>INTERNAL_ERROR</code></td><td>서버 로그에 "Unhandled exception" 과 스택이 남는다(16-5 절)</td></tr>
-</table>
 <h4>그 밖의 공통 규약</h4>
 <table>
   <tr><th>항목</th><th>내용</th></tr>
