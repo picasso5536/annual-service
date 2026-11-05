@@ -695,7 +695,7 @@ export default function CalendarPage() {
     void qc.invalidateQueries({ queryKey: ["calendarDay"] });
   };
 
-  // 보기 탭(전체·일정·부서·개인)과 부서 탭의 볼 부서: 데스크톱·모바일 같이 쓴다(대시보드 "팀 캘린더 보기"는 ?view=department 로 연다)
+  // 보기 탭(전체·일정·부서·개인)과 부서 탭의 표시할 부서: 데스크톱·모바일 같이 쓴다(대시보드 "팀 캘린더 보기"는 ?view=department 로 연다)
   const viewTabs = (
     <div className="flex w-fit gap-1 rounded-lg bg-muted p-1" role="group" aria-label="보기">
       {VIEW_TABS.map((t) => (
@@ -716,8 +716,8 @@ export default function CalendarPage() {
   );
   const deptPicker =
     view === "DEPARTMENT" && deptChain.length > 0 && (
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" role="group" aria-label="볼 부서">
-        <span className="text-muted-foreground">볼 부서</span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" role="group" aria-label="표시할 부서">
+        <span className="text-muted-foreground">표시할 부서</span>
         {deptChain.map((d, i) => (
           <label key={d.id} className="flex cursor-pointer items-center gap-1.5">
             <input
@@ -808,7 +808,7 @@ export default function CalendarPage() {
                   <X className="h-4 w-4" /> 전체 취소
                 </Button>
               )}
-              {/* 달력 툴바: 왼쪽 달·이동, 오른쪽 볼 부서·이름 찾기 */}
+              {/* 달력 툴바: 왼쪽 달·이동, 오른쪽 표시할 부서·이름 찾기 */}
               <div className="flex flex-wrap items-center gap-3 px-1 pb-3">
                 <h2 className="min-w-[8.5rem] text-lg font-bold tabular-nums">
                   {viewYear}년 {viewMonthNumber}월

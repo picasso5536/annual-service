@@ -16,7 +16,7 @@ export interface DeptOption {
 }
 
 /**
- * 부서 탭의 "볼 부서" 고르기(데스크톱 달력 툴바). 여러 개를 체크할 수 있고 고른 뒤에도 메뉴가 닫히지 않는다.
+ * 부서 탭의 "표시할 부서" 고르기(데스크톱 달력 툴바). 여러 개를 체크할 수 있고 고른 뒤에도 메뉴가 닫히지 않는다.
  * 버튼에는 첫 번째로 고른 부서 이름과 "내 부서"/"외 N개"를 보인다.
  *
  * @param chain 내 부서 → 상위 부서 → (팀장이면) 맡은 부서의 하위 부서 순서. 첫 번째가 내 부서
@@ -36,7 +36,7 @@ export function DeptDropdown({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="볼 부서"
+        aria-label="표시할 부서"
         className="flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Users className="h-4 w-4 text-muted-foreground" />
@@ -45,7 +45,7 @@ export function DeptDropdown({
         <ChevronDown className="h-4 w-4 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[200px]">
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">볼 부서</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">표시할 부서</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {chain.map((d, i) => (
           <DropdownMenuItem
