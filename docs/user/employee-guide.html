@@ -111,6 +111,7 @@
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 10px; margin: 0 0 18px; }
   .card > :last-child { margin-bottom: 12px; }
   .steps { counter-reset: step; list-style: none; padding: 0; margin: 8px 0 18px; }
+  .steps > li > figure.shot { margin: 10px 0 6px; }
   .steps > li { counter-increment: step; position: relative; padding: 2px 0 10px 44px; margin: 0; }
   .steps > li::before {
     content: counter(step); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%;
@@ -312,15 +313,16 @@
     <h3>비밀번호를 잊었을 때</h3>
     <ol class="steps">
       <li>로그인 화면의 <span class="ui">비밀번호를 잊으셨나요?</span>를 누릅니다.</li>
-      <li>회사 이메일을 넣고 <span class="ui">재설정 링크 받기</span>를 누릅니다.</li>
-      <li><span class="msg">[연차관리] 비밀번호 재설정 안내</span> 메일의 <span class="ui">새 비밀번호 설정하기</span> 버튼을 누릅니다. 버튼은 30분 동안, 한 번만 쓸 수 있습니다. 메일이 안 보이면 스팸함도 확인하세요.</li>
-      <li>새 비밀번호를 두 번 넣고 <span class="ui">비밀번호 변경</span>을 누릅니다.</li>
+      <li>회사 이메일을 넣고 <span class="ui">재설정 링크 받기</span>를 누릅니다.
+        <figure class="shot"><img src="images/employee/forgot-password.png" width="432" height="398" loading="lazy" alt="비밀번호 찾기 화면"><figcaption>비밀번호 찾기 화면</figcaption></figure>
+      </li>
+      <li><span class="msg">[연차관리] 비밀번호 재설정 안내</span> 메일의 <span class="ui">새 비밀번호 설정하기</span> 버튼을 누릅니다. 버튼은 30분 동안, 한 번만 쓸 수 있습니다. 메일이 안 보이면 스팸함도 확인하세요.
+        <figure class="shot narrow"><a href="images/employee/mail-reset.png"><img src="images/employee/mail-reset.png" width="720" height="757" loading="lazy" alt="재설정 메일. 사진에서는 링크 끝부분을 가렸습니다."></a><figcaption>재설정 메일. 사진에서는 링크 끝부분을 가렸습니다.</figcaption></figure>
+      </li>
+      <li>새 비밀번호를 두 번 넣고 <span class="ui">비밀번호 변경</span>을 누릅니다.
+        <figure class="shot"><img src="images/employee/reset-password.png" width="432" height="530" loading="lazy" alt="메일 버튼으로 열리는 새 비밀번호 화면"><figcaption>메일 버튼으로 열리는 새 비밀번호 화면</figcaption></figure>
+      </li>
     </ol>
-    <div class="shots-row">
-      <figure class="shot" style="flex-basis:320px"><img src="images/employee/forgot-password.png" width="432" height="398" loading="lazy" alt="① 비밀번호 찾기 화면"><figcaption>① 비밀번호 찾기 화면</figcaption></figure>
-      <figure class="shot narrow"><a href="images/employee/mail-reset.png"><img src="images/employee/mail-reset.png" width="720" height="757" loading="lazy" alt="② 재설정 메일. 사진에서는 링크 끝부분을 가렸습니다."></a><figcaption>② 재설정 메일. 사진에서는 링크 끝부분을 가렸습니다.</figcaption></figure>
-      <figure class="shot" style="flex-basis:320px"><img src="images/employee/reset-password.png" width="432" height="530" loading="lazy" alt="③ 메일 링크로 열리는 새 비밀번호 화면"><figcaption>③ 메일 링크로 열리는 새 비밀번호 화면</figcaption></figure>
-    </div>
     <ul>
       <li>링크는 <strong>30분 동안, 한 번만</strong> 쓸 수 있습니다. 지나면 다시 요청하세요.</li>
       <li>비밀번호를 바꾸면 다른 PC·휴대폰에서 로그인된 것도 모두 로그아웃됩니다.</li>
