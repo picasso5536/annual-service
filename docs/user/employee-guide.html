@@ -108,7 +108,9 @@
   h4::before { content: ""; display: inline-block; width: 4px; height: 0.95em; margin-right: 9px; border-radius: 2px; background: var(--accent); vertical-align: -0.1em; }
 
   /* ---------- 카드·단계 ---------- */
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 10px; margin: 0 0 18px; }
+  /* 묶음(card)은 테두리 없이 두고, 이어지는 묶음 사이는 가는 줄(hr.sep)로 나눈다(2026-11-05 사용자 요청) */
+  .card { margin: 0; padding: 0; }
+  hr.sep { border: 0; border-top: 1px solid var(--line); margin: 28px 0 30px; }
   .card > :last-child { margin-bottom: 12px; }
   .steps { counter-reset: step; list-style: none; padding: 0; margin: 8px 0 18px; }
   .steps > li > figure.shot { margin: 10px 0 6px; }
@@ -202,7 +204,6 @@
     h1 { font-size: 1.6rem; }
     h2 { font-size: 1.3rem; gap: 10px; }
     h2 .num { min-width: 36px; height: 36px; font-size: 1.05rem; }
-    .card { padding: 18px 16px 8px; }
   }
   @media (max-width: 600px) {
     main { width: 100%; margin: 0; padding: 24px 16px 56px; border: 0; border-radius: 0; box-shadow: none; }
@@ -278,6 +279,8 @@
     </ul>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>처음 로그인하면: 임시 비밀번호 바꾸기</h3>
     <p><strong>계정은 사원이 직접 생성할 수 없습니다.</strong> 시스템관리자나 인사관리자가 본인의 이메일을 사용해 계정을 생성하면 이메일에 해당 계정의 임시 비밀번호가 전송됩니다(메일 제목 <span class="msg">[연차관리] 계정이 생성되었습니다</span>). 임시 비밀번호로 로그인하면 <span class="ui">비밀번호를 변경하세요</span> 창이 뜨고, 바꾸기 전에는 다른 화면을 쓸 수 없습니다.</p>
@@ -291,6 +294,8 @@
     </ol>
     <p>회사의 비밀번호 규칙이 바뀌었을 때도 같은 창이 뜰 수 있습니다.</p>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3 id="pw-rule">비밀번호 규칙</h3>
@@ -307,6 +312,8 @@
       </tbody>
     </table></div>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>비밀번호를 잊었을 때</h3>
@@ -329,6 +336,8 @@
     </ul>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>로그인이 안 될 때</h3>
     <ul>
@@ -337,6 +346,8 @@
       <li>계정 자체가 잠기지는 않습니다. 다른 사람이 내 계정으로 틀려도 나는 다른 PC에서 로그인할 수 있습니다.</li>
     </ul>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>자동 로그아웃</h3>
@@ -374,6 +385,8 @@
     <figure class="shot narrow"><img src="images/employee/no-permission.png" width="440" height="268" loading="lazy" alt="권한이 없는 화면을 열었을 때"><figcaption>권한이 없는 화면을 열었을 때</figcaption></figure>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>위쪽 줄</h3>
     <ul>
@@ -391,6 +404,8 @@
     <figure class="shot"><img src="images/employee/dashboard.png" width="1440" height="900" loading="lazy" alt="대시보드. 왼쪽이 메뉴, 위쪽 줄에 알림·남은 시간·로그아웃이 있습니다."><figcaption>대시보드. 왼쪽이 메뉴, 위쪽 줄에 알림·남은 시간·로그아웃이 있습니다.</figcaption></figure>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>위쪽 숫자 카드</h3>
     <div class="grid2">
@@ -401,6 +416,8 @@
     </div>
     <p>카드를 누르면 관련 화면으로 갑니다. 오른쪽 위 <span class="ui">+ 휴가 신청</span>으로 바로 신청할 수 있습니다.</p>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>아래쪽</h3>
@@ -428,6 +445,8 @@
     <figure class="shot narrow"><img src="images/employee/apply.png" width="544" height="596" loading="lazy" alt="휴가 신청 창. 떨어진 날짜(11/19, 11/26~11/27)를 골라 2건으로 신청하는 예입니다."><figcaption>휴가 신청 창. 떨어진 날짜(11/19, 11/26~11/27)를 골라 2건으로 신청하는 예입니다.</figcaption></figure>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3 id="pick">날짜 고르기</h3>
     <figure class="shot"><img src="images/employee/pick-dates.png" width="1184" height="832" loading="lazy" alt="날짜 선택 창. 빨간 막대는 연차 사용 금지 기간, 파란 칸은 내가 고른 날짜입니다."><figcaption>날짜 선택 창. 빨간 막대는 연차 사용 금지 기간, 파란 칸은 내가 고른 날짜입니다.</figcaption></figure>
@@ -447,6 +466,8 @@
     </ul>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>떨어진 날짜를 한 번에 신청하면</h3>
     <ul>
@@ -456,6 +477,8 @@
       <li><strong>한 건이라도 규칙에 걸리면 아무것도 신청되지 않습니다.</strong> <span class="msg">11/17: 연차 사용이 제한된 기간입니다.</span>처럼 어느 날짜가 문제인지 알려 줍니다.</li>
     </ul>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>미리보기 읽는 법</h3>
@@ -467,6 +490,8 @@
       <li>신청할 수 없으면 이유가 빨간 글씨로 나오고 신청 버튼이 눌리지 않습니다(<a href="#s6">6장</a>).</li>
     </ul>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>신청한 뒤: 결재</h3>
@@ -501,6 +526,8 @@
     <figure class="shot narrow"><img src="images/employee/apply-types.png" width="544" height="470" loading="lazy" alt="휴가 종류 목록. 남은 연차가 1일 이상이라 병가가 흐리게 선택 불가로 보입니다."><figcaption>휴가 종류 목록. 남은 연차가 1일 이상이라 병가가 흐리게 <span class="ui">· 선택 불가</span>로 보입니다.</figcaption></figure>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>시간차 신청</h3>
     <ol class="steps">
@@ -511,6 +538,8 @@
     <p>회사 근무 시간이 따로 정해져 있지 않아, 고른 시작 시각부터 시간 수만큼으로 계산합니다. 점심시간은 따로 빼지 않습니다.</p>
     <figure class="shot narrow"><img src="images/employee/apply-hourly.png" width="544" height="748" loading="lazy" alt="시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다."><figcaption>시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다.</figcaption></figure>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>같은 날 두 가지를 쓸 때</h3>
@@ -526,6 +555,8 @@
     </table></div>
     <p>하루에 모두 합쳐 <strong>1일까지</strong>만 쓸 수 있습니다.</p>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>경조사 휴가·공가</h3>
@@ -544,6 +575,8 @@
       <li>다른 사람의 캘린더에는 경조사 종류가 보이지 않고 <span class="ui">휴가</span>로만 보입니다.</li>
     </ul>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>병가</h3>
@@ -609,6 +642,8 @@
     <p>결재자 칸의 <span class="ui">자동 승인</span>·<span class="ui">자동 취소</span>는 팀장의 자동 승인 설정으로 처리된 건입니다.</p>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>취소하기</h3>
     <div class="table-wrap"><table>
@@ -664,6 +699,8 @@
     <figure class="shot narrow"><img src="images/employee/calendar-department.png" width="500" height="253" loading="lazy" alt="부서 보기의 볼 부서 목록. 내 부서와 상위 부서 중에서 체크합니다."><figcaption><span class="ui">부서</span> 보기의 볼 부서 목록. 내 부서와 상위 부서 중에서 체크합니다.</figcaption></figure>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>무엇이 보이나</h3>
     <ul>
@@ -674,6 +711,8 @@
     </ul>
     <figure class="shot narrow"><img src="images/employee/calendar-event.png" width="544" height="388" loading="lazy" alt="일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다."><figcaption>일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다.</figcaption></figure>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>캘린더에서 바로 신청하기</h3>
@@ -717,11 +756,15 @@
     <figure class="shot narrow"><img src="images/employee/unsaved.png" width="480" height="188" loading="lazy" alt="저장하지 않고 다른 메뉴를 누르면 뜨는 창"><figcaption>저장하지 않고 다른 메뉴를 누르면 뜨는 창</figcaption></figure>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>비밀번호</h3>
     <p><span class="ui">비밀번호</span> 탭에서 현재 비밀번호와 새 비밀번호를 넣고 <span class="ui">비밀번호 변경</span>을 누릅니다. 규칙은 <a href="#pw-rule">1장</a>과 같습니다. 바꾸면 다른 PC·휴대폰의 로그인은 모두 끝납니다.</p>
     <figure class="shot narrow"><img src="images/employee/settings-password.png" width="706" height="650" loading="lazy" alt="새 비밀번호를 입력하는 동안 규칙 목록이 하나씩 초록색으로 바뀝니다. 이 예는 2종류 8자라 둘째 줄이 아직 회색입니다."><figcaption>새 비밀번호를 입력하는 동안 규칙 목록이 하나씩 초록색으로 바뀝니다. 이 예는 2종류 8자라 둘째 줄이 아직 회색입니다.</figcaption></figure>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>휴가 메일 참조</h3>
@@ -750,6 +793,8 @@
     <figure class="shot narrow"><img src="images/employee/bell.png" width="400" height="560" loading="lazy" alt="알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다."><figcaption>알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다.</figcaption></figure>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>받게 되는 알림·메일</h3>
     <div class="table-wrap"><table>
@@ -768,6 +813,8 @@
     </table></div>
     <p>메일 제목은 <span class="msg">[연차관리] 휴가 - 홍길동 연차 11/10</span> 형식입니다. 같은 휴가에 관한 메일은 한 대화로 이어집니다(<span class="msg">RE:</span>). 메일의 <span class="ui">내 휴가 확인하기</span> 버튼으로 바로 들어올 수 있습니다.</p>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3 id="mails">메일 모양</h3>
@@ -816,6 +863,8 @@
     <p>예: 입사일 기준, 2023-03-14 입사 → 2026-03-14 ~ 2027-03-13이 지금 기간입니다.</p>
   </div>
 
+  <hr class="sep">
+
   <div class="card">
     <h3>얼마나 생기나</h3>
     <div class="table-wrap"><table>
@@ -828,6 +877,8 @@
     </table></div>
     <p>위 값은 기본값이며 회사 설정에 따라 다를 수 있습니다. 연차는 매일 새벽에 자동으로 다시 계산됩니다. 포상휴가는 이와 별도로 더해집니다.</p>
   </div>
+
+  <hr class="sep">
 
   <div class="card">
     <h3>남은 연차는 어떻게 되나</h3>
