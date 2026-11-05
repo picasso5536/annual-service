@@ -162,12 +162,12 @@
 
   /* ---------- 화면 사진 ---------- */
   figure.shot { margin: 6px 0 18px; }
-  figure.shot img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  figure.shot img { display: block; margin: 0 auto; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   figure.shot.narrow img { max-width: min(100%, 560px); }
   figure.shot.phone img { max-width: min(100%, 320px); }
-  figure.shot figcaption { margin-top: 6px; color: var(--muted); font-size: 0.88rem; }
-  figure.shot a { display: block; width: fit-content; max-width: 100%; }
-  .shots-row { display: flex; flex-wrap: wrap; gap: 16px; margin: 6px 0 18px; }
+  figure.shot figcaption { margin-top: 6px; color: var(--muted); font-size: 0.88rem; text-align: center; }
+  figure.shot a { display: block; width: fit-content; max-width: 100%; margin: 0 auto; }
+  .shots-row { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; margin: 6px 0 18px; }
   .shots-row figure.shot { margin: 0; flex: 0 1 260px; min-width: 0; }
   .shots-row figure.shot.narrow { flex-basis: 420px; }
   .mail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 6px 0 18px; }
