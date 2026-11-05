@@ -495,7 +495,8 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
         )}
       </div>
       <div className="h-80 overflow-auto rounded-md border">
-        <table className="w-full min-w-[520px] text-sm">
+        {/* 좁은 화면에서도 이름·직급·상태가 두 줄로 꺾이지 않게 줄바꿈을 막고, 넘치면 가로로 스크롤한다 */}
+        <table className="w-full min-w-[520px] whitespace-nowrap text-sm">
           <thead className="sticky top-0 z-10 bg-muted/60 text-xs text-muted-foreground backdrop-blur">
             <tr>
               <th className="w-10 px-3 py-2 text-left">
