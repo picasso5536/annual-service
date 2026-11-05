@@ -170,8 +170,16 @@
   .shots-row { display: flex; flex-wrap: wrap; gap: 16px; margin: 6px 0 18px; }
   .shots-row figure.shot { margin: 0; flex: 0 1 260px; min-width: 0; }
   .shots-row figure.shot.narrow { flex-basis: 420px; }
-  .mail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; margin: 6px 0 18px; }
+  .mail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 6px 0 18px; }
   .mail-grid figure.shot { margin: 0; }
+  /* 메일 묶음: 한 줄의 두 메일 칸 높이를 맞춘다(짧은 메일은 위에 붙고 아래는 흰 여백).
+     subgrid 로 사진 줄과 설명 줄을 나눠, 설명 길이가 달라도 사진 칸과 설명 시작 높이가 같다. */
+  .mail-grid { align-items: stretch; row-gap: 22px; }
+  .mail-grid figure.shot { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+  .mail-grid figure.shot figcaption { align-self: start; }
+  .mail-grid figure.shot > a { display: flex; flex-direction: column; width: 100%; }
+  .mail-grid figure.shot img { flex: 1 1 auto; object-fit: contain; object-position: top center; }
+  .shots-row { align-items: flex-start; }
   .meta-line { color: var(--muted); font-size: 0.88rem; margin: 0 0 24px; }
   footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; }
 
