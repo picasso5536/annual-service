@@ -68,7 +68,7 @@ class EmployeeServiceRoleTest {
     void setUp() {
         service = new EmployeeService(employees, departments, encoder, events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
-                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), positions);
+                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, departments), positions);
         hr = employee(11L, false, Role.HR_ADMIN);
         UserPrincipal principal = UserPrincipal.from(hr);
         SecurityContextHolder.getContext().setAuthentication(

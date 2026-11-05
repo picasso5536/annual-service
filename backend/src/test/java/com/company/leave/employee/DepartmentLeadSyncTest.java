@@ -12,6 +12,7 @@ import com.company.leave.audit.AuditService;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
+import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
@@ -41,6 +42,8 @@ class DepartmentLeadSyncTest {
     @Mock private AuditService auditService;
     @Mock private NotificationService notificationService;
     @Mock private EmployeeRepository employeeRepository;
+    /** 부서 잠금·자동 승인 칸은 DB 가 없으니 가짜(잠금은 하는 일 없음, 자동 승인은 꺼짐으로 답함) */
+    @Mock private DepartmentRepository departmentRepository;
 
     private DepartmentLeadSync sync;
     private Department lab;
@@ -50,7 +53,7 @@ class DepartmentLeadSyncTest {
     /** 연구소 아래 개발팀·QA 를 둔다. */
     @BeforeEach
     void setUp() {
-        sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository, null);
+        sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository, departmentRepository);
         lab = department(10L, "연구소", null);
         devTeam = department(11L, "개발팀", lab);
         qa = department(12L, "QA", lab);

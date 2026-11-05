@@ -69,7 +69,7 @@ class EmployeeServiceLeadScopeTest {
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
-                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), positions);
+                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, departments), positions);
         Department lab = department(2L, null);
         platformOffice = department(3L, lab);
         Department dev1Part = department(4L, platformOffice);

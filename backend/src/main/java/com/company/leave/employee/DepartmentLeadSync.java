@@ -47,7 +47,7 @@ public class DepartmentLeadSync {
     private final AuditService auditService;
     private final NotificationService notificationService;
     private final EmployeeRepository employeeRepository;
-    /** 부서 행 잠금·자동 승인 칸 읽기/끄기({@link #lockDepartments}). null 이면(DB 없는 단위 테스트) 잠그지 않는다 */
+    /** 부서 행 잠금·자동 승인 칸 읽기/끄기({@link #lockDepartments}) */
     private final DepartmentRepository departmentRepository;
 
     /**
@@ -153,9 +153,6 @@ public class DepartmentLeadSync {
      * ({@link #changeLead}).
      */
     private void lockDepartments(Collection<Department> departments) {
-        if (departmentRepository == null) {
-            return;
-        }
         List<Long> ids = departments.stream().map(Department::getId).filter(Objects::nonNull)
                 .distinct().sorted().toList();
         if (!ids.isEmpty()) {
@@ -193,7 +190,7 @@ public class DepartmentLeadSync {
         boolean wasOn = autoApprovalOnNow(department);
         String before = department.getLead() != null ? department.getLead().getName() : "없음";
         department.assignLead(lead);
-        if (wasOn && departmentRepository != null && department.getId() != null) {
+        if (wasOn && department.getId() != null) {
             // 메모리의 부서는 잠그기 전에 읽은 값(꺼짐)일 수 있다. 그러면 Hibernate 는 바뀐 칸이 없다고 보고 UPDATE 를 하지 않아
             // 그사이 커밋된 "켜짐"이 남는다. DB 에 직접 끈다(2026-10-28 보안 점검 L4)
             departmentRepository.turnOffAutoApproval(department.getId());
@@ -212,7 +209,7 @@ public class DepartmentLeadSync {
         if (department.hasAutoApproval()) {
             return true;
         }
-        return departmentRepository != null && department.getId() != null
+        return department.getId() != null
                 && departmentRepository.isAutoApprovalOn(department.getId());
     }
 

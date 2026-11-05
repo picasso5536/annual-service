@@ -73,7 +73,7 @@ class EmployeeServicePasswordTest {
         service = new EmployeeService(employeeRepository, departmentRepository, passwordEncoder, eventPublisher,
                 licenseService, sessionTerminator, generator, passwordResetService,
                 new DepartmentLeadSync(org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class),
-                        org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employeeRepository, null), positions);
+                        org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employeeRepository, departmentRepository), positions);
     }
 
     // 관리자가 초기 비밀번호를 알 수 없게 서버가 만들어 메일로만 보낸다. 메일 값과 저장된 해시가 같아야 실제로 로그인된다.
