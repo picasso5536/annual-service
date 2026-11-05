@@ -16,6 +16,7 @@
     --input-bg: #f4f5f7; --note-bg: #fff8e1; --note-line: #d99c00; --warn-bg: #fdeeee; --warn-line: #d1434b;
     --hit: #f59e0b; --hit-soft: #fff3c4; --shadow: none;
     --accent-shadow: none;
+    --desk: #dcdfe4; --paper-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 10px 30px rgba(15, 23, 42, 0.10);
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -27,6 +28,7 @@
     --input-bg: #2a2a2a; --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c;
     --hit: #fbbf24; --hit-soft: #3a3113; --shadow: none;
     --accent-shadow: none;
+    --desk: #121212; --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px rgba(0, 0, 0, 0.45);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -39,14 +41,15 @@
     --input-bg: #2a2a2a; --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c;
     --hit: #fbbf24; --hit-soft: #3a3113; --shadow: none;
     --accent-shadow: none;
+    --desk: #121212; --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px rgba(0, 0, 0, 0.45);
     }
   }
 
   /* ---------- 기본 ---------- */
   * { box-sizing: border-box; }
-  html { background: var(--bg); scroll-behavior: smooth; }
+  html { background: var(--desk); scroll-behavior: smooth; }
   body {
-    margin: 0; padding: 0; color: var(--fg); background: var(--bg); overflow-x: clip;
+    margin: 0; padding: 0; color: var(--fg); background: var(--desk); overflow-x: clip;
     font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
     font-size: 16px; line-height: 1.8; letter-spacing: -0.005em; word-break: keep-all; overflow-wrap: break-word;
   }
@@ -119,7 +122,10 @@
   .toc ol ol a.active { color: var(--accent-text); font-weight: 700; }
   .toc .search-hide { display: none !important; }
   .toc-empty { margin: 8px; color: var(--muted); font-size: 0.86rem; }
-  main { min-width: 0; max-width: none; padding: 32px 40px 96px; container-type: inline-size; }
+  main {
+    min-width: 0; width: calc(100% - 80px); max-width: 1280px; margin: 40px auto 80px; padding: 64px 72px 96px; container-type: inline-size;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--paper-shadow);
+  }
 
   /* ---------- 제목 ---------- */
   h2, h3, h4 { scroll-margin-top: 76px; line-height: 1.35; letter-spacing: -0.015em; }
@@ -136,7 +142,8 @@
   h4::before { content: ""; display: inline-block; width: 4px; height: 0.95em; margin-right: 9px; border-radius: 2px; background: var(--accent); vertical-align: -0.1em; }
 
   /* ---------- 카드 ---------- */
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 8px; margin: 0 0 20px; box-shadow: var(--shadow); }
+  .card { background: none; border: 0; border-radius: 0; padding: 8px 0 12px; margin: 0 0 20px; box-shadow: none; }
+  .card + .card { border-top: 1px solid var(--line-soft); padding-top: 30px; }
   .card > h3 { display: flex; align-items: center; gap: 12px; }
   .card > h3 .badge {
     flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 46px; height: 34px; padding: 0 9px;
@@ -268,6 +275,9 @@
   #to-top:hover { filter: brightness(1.1); }
 
   /* ---------- 반응형 ---------- */
+  @media (max-width: 1280px) {
+    main { width: calc(100% - 48px); margin: 24px auto 64px; padding: 44px 44px 88px; }
+  }
   @media (max-width: 960px) {
     .appbar { padding: 0 16px; gap: 10px; }
     .search { width: 180px; }
@@ -276,12 +286,13 @@
     .toc nav > ol { columns: 2; column-gap: 12px; }
     .toc nav > ol > li { break-inside: avoid; }
     .toc ol ol { display: none !important; }
-    main { padding: 22px 16px 72px; }
+    main { width: auto; margin: 0; padding: 22px 16px 72px; border: 0; box-shadow: none; }
     main h1 { font-size: 1.6rem; }
     main h2 { font-size: 1.35rem; margin-top: 44px; gap: 12px; }
     main h2 .num { min-width: 42px; height: 42px; font-size: 1.2rem; }
     h3 { font-size: 1.1rem; }
-    .card { padding: 16px 14px 4px; border-radius: 12px; }
+    .card { padding: 8px 0 4px; }
+    .card + .card { padding-top: 22px; }
     .card > ul, .card > ol { padding: 12px 14px; }
     .card > ol { padding-left: 2.4em; }
   }
@@ -296,7 +307,8 @@
   @media print {
     .appbar, #to-top, .toc { display: none; }
     .layout { display: block; }
-    main { padding: 0; max-width: none; }
+    main { width: auto; margin: 0; padding: 0; max-width: none; border: 0; box-shadow: none; }
+    html, body { background: #ffffff; }
     body { font-size: 11pt; overflow: visible; }
     .card { box-shadow: none; }
     .table-wrap { overflow: visible; }
