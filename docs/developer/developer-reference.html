@@ -2056,7 +2056,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <p>"맡은 부서"는 팀장이 맡은 부서와 그 하위 부서 전체다(7-2 절). 범위 밖 직원을 지정하면 404·403 으로 거절한다. 인사관리자와 시스템관리자는 백업 일부 기능과 팀 화면(시스템관리자는 자신의 소속 부서도 맡은 부서로 본다) 말고는 할 수 있는 일이 같다.</p>
 <table>
   <tr><th>기능</th><th>사원</th><th>팀장</th><th>관리자(인사관리자·시스템관리자)</th></tr>
-  <tr><td>화면 메뉴</td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>사원 메뉴 + 결재함, 리포트</td><td>전체</td></tr>
+  <tr><td><a href="#s12-1">권한별 접근 가능 화면</a></td><td colspan="3">화면마다 역할별 O·X 로 정리한 표는 <a href="#s12-1">12-1 절</a>에 있다</td></tr>
   <tr><td>휴가 신청·취소</td><td>자신만</td><td>자신만</td><td>전체</td></tr>
   <tr><td>휴가 신청 목록·잔여 연차 조회</td><td>자신만</td><td>맡은 부서 내</td><td>전체</td></tr>
   <tr><td>다른 사람 휴가 표시(캘린더·팀 화면)</td><td>승인·취소 요청 건만 보인다. 병가·경조사처럼 비공개인 종류는 "휴가"(회색)로 보인다</td><td>맡은 부서 내는 대기 건과 실제 종류까지 보인다</td><td>전체</td></tr>
@@ -2587,12 +2587,26 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <h3 id="s12-1"><span class="badge">12-1</span> <span class="ttl">화면 주소와 접근 권한</span></h3>
 <p>화면 주소마다 볼 수 있는 역할이 정해져 있다. 역할이 모자라면 "접근 권한이 없습니다" 안내가 나오고, 없는 주소는 대시보드(<code>/</code>)로 보낸다. 라이선스 검사를 켠 상태에서 라이선스가 무효이면 어느 주소든 라이선스 안내 화면만 보인다.</p>
 <table>
-  <tr><th>주소</th><th>화면</th><th>볼 수 있는 사람</th></tr>
-  <tr><td><code>/login</code>, <code>/forgot-password</code>, <code>/reset-password</code></td><td>로그인, 비밀번호 찾기, 비밀번호 재설정</td><td>누구나(로그인 전)</td></tr>
-  <tr><td><code>/</code>, <code>/calendar</code>, <code>/my-leaves</code>, <code>/team</code>, <code>/settings</code></td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>로그인한 모든 사용자</td></tr>
-  <tr><td><code>/approvals</code>, <code>/admin/reports</code></td><td>결재함, 리포트</td><td>팀장 이상</td></tr>
-  <tr><td><code>/admin/employees</code>, <code>/admin/departments</code>, <code>/admin/policy</code>, <code>/admin/audit</code>, <code>/admin/awards</code></td><td>사용자 관리, 부서 관리, 시스템 설정, 이벤트 로그, 포상 관리</td><td>인사관리자 이상</td></tr>
+  <tr><th>화면</th><th>주소</th><th class="ox">사원</th><th class="ox">팀장</th><th class="ox">관리자</th></tr>
+  <tr><td>대시보드</td><td><code>/</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>캘린더</td><td><code>/calendar</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>내 휴가</td><td><code>/my-leaves</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>팀</td><td><code>/team</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>개인 설정</td><td><code>/settings</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>결재함</td><td><code>/approvals</code></td><td class="ox">X</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>리포트</td><td><code>/admin/reports</code></td><td class="ox">X</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>사용자 관리</td><td><code>/admin/employees</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>부서 관리</td><td><code>/admin/departments</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>포상 관리</td><td><code>/admin/awards</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>이벤트 로그</td><td><code>/admin/audit</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>시스템 설정</td><td><code>/admin/policy</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
 </table>
+<ul>
+  <li>관리자는 인사관리자와 시스템관리자다. 두 역할이 열 수 있는 화면은 같다.</li>
+  <li>로그인 전 화면(<code>/login</code>, <code>/forgot-password</code>, <code>/reset-password</code>)은 누구나 연다. 예전 주소 <code>/me</code> 는 <code>/settings</code> 로 보낸다.</li>
+  <li>O 인 화면이라도 역할에 따라 보이는 내용이 다르다. 팀 화면은 사원에게 같은 부서 동료 현황만, 팀장 이상에게 맡은 부서 현황과 설정을 보여 준다. 결재함의 "포상 결재" 탭은 관리자에게만 있다. 팀장의 결재함·리포트는 맡은 부서 범위다. 데이터 범위는 서버가 다시 확인한다(<a href="#s7-3">7-3 절</a>).</li>
+  <li>화면별 역할은 <code>frontend/src/App.tsx</code> 의 <code>ProtectedRoute roles</code> 로, 메뉴 표시는 <code>layouts/AppLayout.tsx</code> 메뉴 목록의 <code>roles</code> 로 정한다. 화면을 추가하면 두 곳과 이 표를 함께 고친다.</li>
+</ul>
 <p>이 주소들은 서버에 있는 파일이 아니라 브라우저가 그리는 화면이다. 이런 주소에서 새로고침하면 서버는 화면의 시작 파일(<code>index.html</code>)을 돌려주고, 브라우저가 주소에 맞는 화면을 다시 그린다. <code>/api</code>, Swagger, actuator 주소는 이 처리에서 빠진다.</p>
 <p>한 화면 안의 탭은 주소 끝의 <code>?tab=</code> 값으로 고른다. 예: 시스템 설정의 백업 탭은 <code>/admin/policy?tab=backup</code>.</p>
 <h4>코드 흐름</h4>
