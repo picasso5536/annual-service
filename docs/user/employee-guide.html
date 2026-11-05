@@ -160,14 +160,6 @@
   .tip::before { content: "✓"; color: var(--tip-line); }
   .note > :last-child, .warn > :last-child, .tip > :last-child { margin-bottom: 0; }
 
-  /* ---------- 자주 묻는 질문 ---------- */
-  details.faq { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 10px; }
-  details.faq summary { cursor: pointer; padding: 12px 16px; font-weight: 700; list-style: none; display: flex; gap: 10px; }
-  details.faq summary::-webkit-details-marker { display: none; }
-  details.faq summary::before { content: "Q"; color: var(--accent-text); font-weight: 800; }
-  details.faq[open] summary { border-bottom: 1px solid var(--line-soft); }
-  details.faq .a { padding: 12px 16px 4px 40px; }
-
   /* ---------- 화면 사진 ---------- */
   figure.shot { margin: 6px 0 18px; }
   figure.shot img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
@@ -215,8 +207,7 @@
     h2 { break-before: page; break-after: avoid; }
     h2#s1 { break-before: auto; }
     figure.shot, .shots-row, .mail-grid figure { break-inside: avoid; }
-    .card, details.faq { break-inside: avoid; }
-    details.faq .a { display: block; }
+    .card { break-inside: avoid; }
   }
 </style>
 </head>
@@ -252,7 +243,6 @@
       <li><a href="#s12"><span class="n">12</span><span>알림과 메일</span></a></li>
       <li><a href="#s13"><span class="n">13</span><span>내 연차는 어떻게 계산되나</span></a></li>
       <li><a href="#s14"><span class="n">14</span><span>휴대폰에서 쓰기</span></a></li>
-      <li><a href="#s15"><span class="n">15</span><span>자주 묻는 질문</span></a></li>
     </ol>
   </nav>
 </aside>
@@ -860,42 +850,6 @@
       <li>아래쪽 <span class="ui">M월 D일 휴가 신청 +</span>를 누르면 신청 창이 아래에서 올라옵니다. 날짜를 더 고르려면 <span class="ui">날짜 바꾸기</span>를 누르고, 날짜를 탭해 넣고 뺀 뒤 <span class="ui">완료</span>를 누릅니다.</li>
     </ul>
   </div>
-
-  <!-- ===================== 15 ===================== -->
-  <h2 id="s15"><span class="num">15</span><span>자주 묻는 질문</span></h2>
-
-  <details class="faq">
-    <summary>어제 아파서 쉬었는데 지금 병가를 신청할 수 있나요?</summary>
-    <div class="a"><p>아니요. 사원은 오늘 이후 날짜만 신청할 수 있습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.</p></div>
-  </details>
-  <details class="faq">
-    <summary>승인된 휴가 날짜를 바꾸고 싶어요.</summary>
-    <div class="a"><p>날짜를 직접 고치는 기능은 없습니다. 시작 전이면 <span class="ui">× 취소 요청</span>을 하고, 취소가 끝난 뒤 새 날짜로 다시 신청하세요.</p></div>
-  </details>
-  <details class="faq">
-    <summary>휴가를 신청했는데 캘린더에 안 보여요.</summary>
-    <div class="a"><p>결재 대기 중인 휴가는 캘린더 막대에 나오지 않습니다. 승인되면 보입니다. 내 결재 대기 휴가는 그날의 날짜 상세나 내 휴가에서 확인할 수 있습니다.</p></div>
-  </details>
-  <details class="faq">
-    <summary>남은 연차가 생각보다 적어요.</summary>
-    <div class="a"><p>결재 대기 중인 신청, 지난 기간에 당겨쓴 연차가 빠졌을 수 있습니다. 대시보드의 <strong>내 연차 사용 현황</strong>과 내 휴가의 <span class="ui">부여</span>·<span class="ui">사용</span>·<span class="ui">대기중</span>을 확인하세요. 입사일이 틀렸으면 연차 계산도 달라지니 개인 설정 › 기본 정보의 입사일도 확인하세요.</p></div>
-  </details>
-  <details class="faq">
-    <summary>병가가 <span class="ui">선택 불가</span>로 나와요.</summary>
-    <div class="a"><p>병가는 남은 연차가 1일 미만이고, 결재 대기 중인 연차 신청이 없을 때만 쓸 수 있습니다. 목록 아래 안내에 지금 잔여가 나옵니다.</p></div>
-  </details>
-  <details class="faq">
-    <summary>시간차가 목록에 없어요.</summary>
-    <div class="a"><p>회사가 시간차 사용을 켜지 않은 상태입니다. 인사관리자에게 문의하세요.</p></div>
-  </details>
-  <details class="faq">
-    <summary>동료들이 내 병가 사실을 알 수 있나요?</summary>
-    <div class="a"><p>캘린더·팀 화면·참조 메일(전원에게 갈 때)에는 <span class="ui">휴가</span>로만 표시됩니다. 종류는 본인, 담당 팀장, 인사관리자만 볼 수 있습니다. 휴가 메일 참조에서 직접 고른 사람에게는 종류가 보입니다.</p></div>
-  </details>
-  <details class="faq">
-    <summary>로그인이 15분 동안 막혔어요.</summary>
-    <div class="a"><p>같은 곳에서 비밀번호를 5번 틀리면 15분 동안 막힙니다. 기다렸다가 다시 하거나, 비밀번호가 기억나지 않으면 <span class="ui">비밀번호를 잊으셨나요?</span>로 재설정하세요.</p></div>
-  </details>
 
   <footer>
     <p>연차관리 시스템 사원 사용 안내서(EMPLOYEE) · 시험판(2026-11-04). 규칙의 자세한 내용은 회사 인사관리자에게 문의하세요.</p>
