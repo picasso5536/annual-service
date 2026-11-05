@@ -81,7 +81,7 @@ class CalendarServiceAttendeeScopeTest {
     @BeforeEach
     void setUp() {
         service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees,
-                attendees);
+                attendees, null);
         lenient().when(events.save(any(CalendarEvent.class))).thenAnswer(inv -> {
             CalendarEvent e = inv.getArgument(0);
             ReflectionTestUtils.setField(e, "id", 1L);

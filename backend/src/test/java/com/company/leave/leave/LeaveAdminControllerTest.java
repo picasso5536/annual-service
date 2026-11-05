@@ -42,7 +42,7 @@ class LeaveAdminControllerTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(
-                        new LeaveAdminController(grants, new JobRunRecorder(jdbc), new MaintenanceMode()))
+                        new LeaveAdminController(grants, new JobRunRecorder(jdbc, null, null), new MaintenanceMode()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

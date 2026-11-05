@@ -49,7 +49,7 @@ class JobRunRecorderTest {
     // 공통 준비: 실시간 신호·점검 모드 없이 기록만 하는 기본 기록기
     @BeforeEach
     void setUp() {
-        recorder = new JobRunRecorder(jdbc);
+        recorder = new JobRunRecorder(jdbc, null, null);
     }
 
     // 자동화 탭은 실행 중에도 "실행 중"을 보여 주고, 끝나면 같은 시작 시각의 행을 성공·요약으로 덮어쓴다.
@@ -77,7 +77,7 @@ class JobRunRecorderTest {
     void broadcastsRealtimeSignalAfterSuccessOrFailure() {
         // given: 실시간 신호를 보내는 기록기
         RealtimeHub realtime = mock(RealtimeHub.class);
-        JobRunRecorder withRealtime = new JobRunRecorder(jdbc, realtime);
+        JobRunRecorder withRealtime = new JobRunRecorder(jdbc, realtime, null);
 
         // when: 성공 한 번, 실패 한 번, 건너뜀 한 번
         withRealtime.run("leave-grant", () -> "재직자 20명 부여·재계산");
@@ -332,7 +332,7 @@ class JobRunRecorderTest {
     void startupCleansUpUnfinishedEarlierRuns() throws InterruptedException {
         // given: 기록기를 만든 때(서버가 뜬 때)를 앞뒤 시각으로 잡고, 기동 완료 이벤트는 조금 뒤에 온다
         Instant beforeCreate = Instant.now();
-        JobRunRecorder newServer = new JobRunRecorder(jdbc);
+        JobRunRecorder newServer = new JobRunRecorder(jdbc, null, null);
         Instant afterCreate = Instant.now();
         Thread.sleep(20);
 

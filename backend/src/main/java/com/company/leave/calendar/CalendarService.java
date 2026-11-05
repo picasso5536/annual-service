@@ -39,11 +39,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class CalendarService {
 
     private final CalendarEventRepository eventRepository;
@@ -60,55 +61,6 @@ public class CalendarService {
 
     /** 일정 자동 색에서 피할 휴가 종류 색. 없으면(단위 테스트) 피하지 않는다 */
     private final LeaveTypeRepository leaveTypeRepository;
-
-    public CalendarService(CalendarEventRepository eventRepository,
-                           HolidayRepository holidayRepository,
-                           DepartmentRepository departmentRepository,
-                           LeaveRequestService leaveRequestService,
-                           AnnouncementMessenger announcementMessenger) {
-        this(eventRepository, holidayRepository, departmentRepository, leaveRequestService, announcementMessenger,
-                null);
-    }
-
-    public CalendarService(CalendarEventRepository eventRepository,
-                           HolidayRepository holidayRepository,
-                           DepartmentRepository departmentRepository,
-                           LeaveRequestService leaveRequestService,
-                           AnnouncementMessenger announcementMessenger,
-                           EmployeeRepository employeeRepository) {
-        this(eventRepository, holidayRepository, departmentRepository, leaveRequestService, announcementMessenger,
-                employeeRepository, null);
-    }
-
-    public CalendarService(CalendarEventRepository eventRepository,
-                           HolidayRepository holidayRepository,
-                           DepartmentRepository departmentRepository,
-                           LeaveRequestService leaveRequestService,
-                           AnnouncementMessenger announcementMessenger,
-                           EmployeeRepository employeeRepository,
-                           CalendarEventAttendeeRepository attendeeRepository) {
-        this(eventRepository, holidayRepository, departmentRepository, leaveRequestService, announcementMessenger,
-                employeeRepository, attendeeRepository, null);
-    }
-
-    @Autowired
-    public CalendarService(CalendarEventRepository eventRepository,
-                           HolidayRepository holidayRepository,
-                           DepartmentRepository departmentRepository,
-                           LeaveRequestService leaveRequestService,
-                           AnnouncementMessenger announcementMessenger,
-                           EmployeeRepository employeeRepository,
-                           CalendarEventAttendeeRepository attendeeRepository,
-                           LeaveTypeRepository leaveTypeRepository) {
-        this.leaveTypeRepository = leaveTypeRepository;
-        this.eventRepository = eventRepository;
-        this.holidayRepository = holidayRepository;
-        this.departmentRepository = departmentRepository;
-        this.leaveRequestService = leaveRequestService;
-        this.announcementMessenger = announcementMessenger;
-        this.employeeRepository = employeeRepository;
-        this.attendeeRepository = attendeeRepository;
-    }
 
     /**
      * 등록 일정(관리자·팀장이 만든 일정)의 등록자 이름: 직원 ID → 이름. 캘린더에서 마우스를 올리면 보인다

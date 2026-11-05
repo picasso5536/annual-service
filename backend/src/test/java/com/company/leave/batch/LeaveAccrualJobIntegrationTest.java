@@ -489,7 +489,7 @@ class LeaveAccrualJobIntegrationTest {
                     new LeaveBalanceService(balances, requests, employees, policies, PERIODS),
                     PERIODS, policies, requests, tx, CLOCK);
             return new LeaveAccrualScheduler(grants, mock(LeavePromotionService.class), policies,
-                    new JobRunRecorder(new JdbcTemplate(dataSource)));
+                    new JobRunRecorder(new JdbcTemplate(dataSource), null, null), null, null);
         }
     }
 }

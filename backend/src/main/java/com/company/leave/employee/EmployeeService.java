@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -43,6 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
@@ -56,42 +57,6 @@ public class EmployeeService {
     private final DepartmentLeadSync leadSync;
     /** 직급 목록(V32). 없으면(예전 단위 테스트) 직급을 고를 수 없다 */
     private final PositionRepository positionRepository;
-
-    public EmployeeService(EmployeeRepository employeeRepository,
-                           DepartmentRepository departmentRepository,
-                           PasswordEncoder passwordEncoder,
-                           ApplicationEventPublisher eventPublisher,
-                           LicenseService licenseService,
-                           SessionTerminator sessionTerminator,
-                           TemporaryPasswordGenerator temporaryPasswordGenerator,
-                           PasswordResetService passwordResetService,
-                           DepartmentLeadSync leadSync) {
-        this(employeeRepository, departmentRepository, passwordEncoder, eventPublisher, licenseService,
-                sessionTerminator, temporaryPasswordGenerator, passwordResetService, leadSync, null);
-    }
-
-    @Autowired
-    public EmployeeService(EmployeeRepository employeeRepository,
-                           DepartmentRepository departmentRepository,
-                           PasswordEncoder passwordEncoder,
-                           ApplicationEventPublisher eventPublisher,
-                           LicenseService licenseService,
-                           SessionTerminator sessionTerminator,
-                           TemporaryPasswordGenerator temporaryPasswordGenerator,
-                           PasswordResetService passwordResetService,
-                           DepartmentLeadSync leadSync,
-                           PositionRepository positionRepository) {
-        this.positionRepository = positionRepository;
-        this.employeeRepository = employeeRepository;
-        this.departmentRepository = departmentRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.eventPublisher = eventPublisher;
-        this.licenseService = licenseService;
-        this.sessionTerminator = sessionTerminator;
-        this.temporaryPasswordGenerator = temporaryPasswordGenerator;
-        this.passwordResetService = passwordResetService;
-        this.leadSync = leadSync;
-    }
 
     @Transactional(readOnly = true)
     public Page<EmployeeResponse> search(EmployeeSearchCondition condition, Pageable pageable) {

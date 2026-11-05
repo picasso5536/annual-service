@@ -10,9 +10,9 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.concurrent.ScheduledFuture;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.TaskScheduler;
@@ -33,6 +33,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * {@link TaskScheduler} 에 등록하고, 앱이 시작될 때·정책 시각을 저장할 때·복원이 끝났을 때 다시 등록한다(재시작 불필요).
  */
 @Component
+@RequiredArgsConstructor
 public class LeaveAccrualScheduler {
 
     static final String PROMOTION_CRON = "0 0 9 * * *";
@@ -51,28 +52,6 @@ public class LeaveAccrualScheduler {
 
     private ScheduledFuture<?> future;
     private CronTrigger trigger;
-
-    public LeaveAccrualScheduler(LeaveGrantService leaveGrantService,
-                                 LeavePromotionService promotionService,
-                                 PolicyService policyService,
-                                 JobRunRecorder recorder) {
-        this(leaveGrantService, promotionService, policyService, recorder, null, null);
-    }
-
-    @Autowired
-    public LeaveAccrualScheduler(LeaveGrantService leaveGrantService,
-                                 LeavePromotionService promotionService,
-                                 PolicyService policyService,
-                                 JobRunRecorder recorder,
-                                 TaskScheduler taskScheduler,
-                                 MaintenanceMode maintenance) {
-        this.leaveGrantService = leaveGrantService;
-        this.promotionService = promotionService;
-        this.policyService = policyService;
-        this.recorder = recorder;
-        this.taskScheduler = taskScheduler;
-        this.maintenance = maintenance;
-    }
 
     /** "매일 HH:mm" 을 cron 6칸으로(초 분 시 일 월 요일). */
     static String grantCron(LocalTime time) {

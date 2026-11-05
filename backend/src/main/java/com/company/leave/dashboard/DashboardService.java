@@ -35,11 +35,12 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class DashboardService {
 
     /** 그래프 기간으로 고를 수 있는 가장 긴 달 수 */
@@ -52,26 +53,6 @@ public class DashboardService {
     private final HolidayRepository holidayRepository;
     /** 팀 일정에서 동료에게 숨긴 종류(병가·경조사 등)를 가릴지 판단({@link LeaveRequestService#leaveTypeVisibility}) */
     private final LeaveRequestService leaveRequestService;
-
-    public DashboardService(EmployeeRepository employeeRepository,
-                            LeaveRequestRepository requestRepository,
-                            LeaveBalanceService balanceService,
-                            LeaveRequestService leaveRequestService) {
-        this(employeeRepository, requestRepository, balanceService, null, leaveRequestService);
-    }
-
-    @Autowired
-    public DashboardService(EmployeeRepository employeeRepository,
-                            LeaveRequestRepository requestRepository,
-                            LeaveBalanceService balanceService,
-                            HolidayRepository holidayRepository,
-                            LeaveRequestService leaveRequestService) {
-        this.employeeRepository = employeeRepository;
-        this.requestRepository = requestRepository;
-        this.balanceService = balanceService;
-        this.holidayRepository = holidayRepository;
-        this.leaveRequestService = leaveRequestService;
-    }
 
     @Transactional(readOnly = true)
     public DashboardDtos.AdminDashboard admin() {

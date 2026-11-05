@@ -64,7 +64,7 @@ class CalendarServiceEventScopesTest {
     // 위 트리의 부서 네 개를 만들고, 저장소가 트리 순서가 아닌 정렬순서·이름순 목록을 돌려주게 한다
     @BeforeEach
     void setUp() {
-        service = new CalendarService(events, holidays, departments, leaveRequests, announcements);
+        service = new CalendarService(events, holidays, departments, leaveRequests, announcements, null, null, null);
         product = department(2L, "제품개발팀", null, 0);
         platform = department(3L, "플랫폼파트", product, 0);
         service2 = department(4L, "서비스파트", product, 0);

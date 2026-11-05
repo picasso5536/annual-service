@@ -60,7 +60,7 @@ class LeaveMessengerMailCcTest {
     @BeforeEach
     void setUp() {
         messenger = new LeaveMessenger(mock(NotificationService.class), events,
-                new AccountMailProperties("noreply@company.com", "http://localhost:5173"), mailCc);
+                new AccountMailProperties("noreply@company.com", "http://localhost:5173"), mailCc, null);
         givenRecipients(true, colleague);
     }
 

@@ -70,7 +70,7 @@ class DashboardServiceTest {
     // 공휴일 저장소 없는 서비스(주말만 뺀다). 기본으로 종류는 모두 보이고, 오늘·이번 주·올해 승인 휴가와 잔액은 비어 있다
     @BeforeEach
     void setUp() {
-        service = new DashboardService(employeeRepository, requestRepository, balanceService, leaveRequestService);
+        service = new DashboardService(employeeRepository, requestRepository, balanceService, null, leaveRequestService);
         lenient().when(leaveRequestService.leaveTypeVisibility(any())).thenReturn(r -> true);
         // 지난달 같은 날·지난달 말일 이후 등 정하지 않은 기간은 승인 휴가 없음
         lenient().when(requestRepository.findApprovedBetween(any(), any())).thenReturn(List.of());

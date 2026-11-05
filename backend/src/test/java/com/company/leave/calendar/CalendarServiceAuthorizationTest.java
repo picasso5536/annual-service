@@ -62,7 +62,7 @@ class CalendarServiceAuthorizationTest {
     // 저장소·알림을 모두 가짜로 둔 CalendarService(직원 저장소 없음: 등록자 이름은 비운다)
     @BeforeEach
     void setUp() {
-        service = new CalendarService(events, holidays, departments, leaveRequests, announcements);
+        service = new CalendarService(events, holidays, departments, leaveRequests, announcements, null, null, null);
     }
 
     /** 새 일정 등록 때의 범위 권한과 입력 검사. */

@@ -165,7 +165,7 @@ class LeaveTypeDeductionModeTest {
         private LeaveTypeService service() {
             lenient().when(policyService.getActivePolicy()).thenReturn(policy);
             lenient().when(specialRules.findByLeaveTypeCodeOrderBySortOrderAscIdAsc(any())).thenReturn(List.of());
-            return new LeaveTypeService(repository, policyService, specialRules);
+            return new LeaveTypeService(repository, policyService, specialRules, null);
         }
 
         // 관리자가 병가 규정을 "연차 먼저 소진"에서 "연차처럼 차감"으로 바꾸는 경우: 응답과 엔티티 모두 새 방식이어야 한다.

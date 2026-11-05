@@ -17,11 +17,12 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class LeaveTypeService {
 
     private final LeaveTypeRepository leaveTypeRepository;
@@ -29,21 +30,6 @@ public class LeaveTypeService {
     private final SpecialLeaveRuleRepository specialRuleRepository;
     /** 없으면(단위 테스트) 진행 중인 휴가 검사를 하지 않는다 */
     private final LeaveRequestRepository requestRepository;
-
-    public LeaveTypeService(LeaveTypeRepository leaveTypeRepository, PolicyService policyService,
-                            SpecialLeaveRuleRepository specialRuleRepository) {
-        this(leaveTypeRepository, policyService, specialRuleRepository, null);
-    }
-
-    @Autowired
-    public LeaveTypeService(LeaveTypeRepository leaveTypeRepository, PolicyService policyService,
-                            SpecialLeaveRuleRepository specialRuleRepository,
-                            LeaveRequestRepository requestRepository) {
-        this.leaveTypeRepository = leaveTypeRepository;
-        this.policyService = policyService;
-        this.specialRuleRepository = specialRuleRepository;
-        this.requestRepository = requestRepository;
-    }
 
     @Transactional(readOnly = true)
     public List<LeaveTypeDtos.Response> list(boolean includeInactive) {

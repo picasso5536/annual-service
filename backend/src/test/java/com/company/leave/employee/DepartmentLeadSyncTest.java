@@ -50,7 +50,7 @@ class DepartmentLeadSyncTest {
     /** 연구소 아래 개발팀·QA 를 둔다. */
     @BeforeEach
     void setUp() {
-        sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository);
+        sync = new DepartmentLeadSync(auditService, notificationService, employeeRepository, null);
         lab = department(10L, "연구소", null);
         devTeam = department(11L, "개발팀", lab);
         qa = department(12L, "QA", lab);

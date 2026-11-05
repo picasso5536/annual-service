@@ -10,9 +10,9 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
  * 작업이 끝나면(성공·실패) 열려 있는 화면에 실시간 신호를 보내 바뀐 데이터를 다시 불러오게 한다.
  */
 @Component
+@RequiredArgsConstructor
 public class JobRunRecorder {
 
     public static final String HOLIDAY_SYNC = "holiday-sync";
@@ -57,21 +58,6 @@ public class JobRunRecorder {
     private final MaintenanceMode maintenance;
     /** 이 서버가 뜬 시각. 이보다 먼저 시작해 끝나지 않은 기록은 서버가 꺼지며 중단된 것이다 */
     private final Instant bootTime = Instant.now();
-
-    public JobRunRecorder(JdbcTemplate jdbc) {
-        this(jdbc, null);
-    }
-
-    public JobRunRecorder(JdbcTemplate jdbc, RealtimeHub realtime) {
-        this(jdbc, realtime, null);
-    }
-
-    @Autowired
-    public JobRunRecorder(JdbcTemplate jdbc, RealtimeHub realtime, MaintenanceMode maintenance) {
-        this.jdbc = jdbc;
-        this.realtime = realtime;
-        this.maintenance = maintenance;
-    }
 
     /** 실행 기록 문구에 넣을 직원 표시. {@link #EMPLOYEE_REF} 와 짝이다. */
     public static String employeeRef(Long employeeId) {

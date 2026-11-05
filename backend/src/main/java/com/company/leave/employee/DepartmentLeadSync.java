@@ -15,7 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -38,6 +38,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 결정: 예전에는 "사용자 정보 수정"·"사용자 퇴사 처리"로만 남아 누가 어느 부서 팀장이었는지 알 수 없었다).
  */
 @Component
+@RequiredArgsConstructor
 public class DepartmentLeadSync {
 
     /** 팀장 교체 알림(앱 알림만, 2026-10-26 사용자 결정) */
@@ -48,21 +49,6 @@ public class DepartmentLeadSync {
     private final EmployeeRepository employeeRepository;
     /** 부서 행 잠금·자동 승인 칸 읽기/끄기({@link #lockDepartments}). null 이면(DB 없는 단위 테스트) 잠그지 않는다 */
     private final DepartmentRepository departmentRepository;
-
-    @Autowired
-    public DepartmentLeadSync(AuditService auditService, NotificationService notificationService,
-                              EmployeeRepository employeeRepository, DepartmentRepository departmentRepository) {
-        this.auditService = auditService;
-        this.notificationService = notificationService;
-        this.employeeRepository = employeeRepository;
-        this.departmentRepository = departmentRepository;
-    }
-
-    /** 부서 행을 잠그지 않는 생성자(DB 없는 단위 테스트용) */
-    public DepartmentLeadSync(AuditService auditService, NotificationService notificationService,
-                              EmployeeRepository employeeRepository) {
-        this(auditService, notificationService, employeeRepository, null);
-    }
 
     /**
      * 이 직원이 팀장을 맡은 부서를 {@code wanted} 로 맞춘다(빈 목록이면 팀장 아님). 다른 팀장이 있는 부서가 있으면

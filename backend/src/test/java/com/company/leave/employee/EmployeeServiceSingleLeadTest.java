@@ -62,7 +62,7 @@ class EmployeeServiceSingleLeadTest {
     void setUp() {
         service = new EmployeeService(employees, departments, new BCryptPasswordEncoder(4), events, license, sessions,
                 new TemporaryPasswordGenerator(), resets, new DepartmentLeadSync(auditService,
-                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees));
+                org.mockito.Mockito.mock(com.company.leave.notification.NotificationService.class), employees, null), null);
         devTeam = department(3L, "개발팀");
         designTeam = department(4L, "디자인팀");
         devLead = employee(1L, "이개발", devTeam, Role.TEAM_LEAD);

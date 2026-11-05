@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -45,6 +45,7 @@ import org.springframework.stereotype.Component;
  * 묶음의 첫 건을 읽어 Message-ID 를 맞춘다). 제목에는 그 건의 날짜만 쓴다(2026-10-26, M-02 피드백).
  */
 @Component
+@RequiredArgsConstructor
 public class LeaveMessenger {
 
     private final NotificationService notificationService;
@@ -54,27 +55,6 @@ public class LeaveMessenger {
     private final MailCcService mailCc;
     /** 묶음 신청의 다른 건 조회(묶음 대화 제목·Message-ID). 없으면(단위 테스트) 묶음이어도 건마다 대화로 보낸다 */
     private final LeaveRequestRepository requestRepository;
-
-    public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
-                          AccountMailProperties mailProperties) {
-        this(notificationService, eventPublisher, mailProperties, null, null);
-    }
-
-    public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
-                          AccountMailProperties mailProperties, MailCcService mailCc) {
-        this(notificationService, eventPublisher, mailProperties, mailCc, null);
-    }
-
-    @Autowired
-    public LeaveMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
-                          AccountMailProperties mailProperties, MailCcService mailCc,
-                          LeaveRequestRepository requestRepository) {
-        this.notificationService = notificationService;
-        this.eventPublisher = eventPublisher;
-        this.mailProperties = mailProperties;
-        this.mailCc = mailCc;
-        this.requestRepository = requestRepository;
-    }
 
     /**
      * 묶음 신청(떨어진 날짜를 한 번에 신청) 한 번의 메일 모음. 앱 알림은 건마다 바로 보내고, 메일은 여기 모았다가

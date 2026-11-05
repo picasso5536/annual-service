@@ -97,7 +97,7 @@ class LeaveRequestServicePreviewNoWriteTest {
                 holidayRepository, new WorkdayCalculator(), policyService, periods,
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
-                        "noreply@company.com", "http://localhost:5173")),
+                        "noreply@company.com", "http://localhost:5173"), null, null),
                 org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
 
         // 입사 3년차(입사일 기준이면 지금 기간이 진행 중). 이 직원의 잔액 행은 아직 하나도 없다

@@ -109,7 +109,7 @@ class SystemAdminManagementAccessTest {
         context.registerBean(AuditService.class, () -> audit);
         context.registerBean(LeaveGrantService.class, () -> grants);
         jobRunJdbc = mock(JdbcTemplate.class);
-        context.registerBean(JobRunRecorder.class, () -> new JobRunRecorder(jobRunJdbc));
+        context.registerBean(JobRunRecorder.class, () -> new JobRunRecorder(jobRunJdbc, null, null));
         context.registerBean(AutomationService.class, () -> automation);
         context.registerBean(EmployeeController.class);
         context.registerBean(PolicyController.class);

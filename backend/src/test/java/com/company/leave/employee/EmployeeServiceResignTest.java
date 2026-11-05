@@ -68,7 +68,7 @@ class EmployeeServiceResignTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, passwordEncoder, eventPublisher, licenseService,
-                sessionTerminator, passwordGenerator, passwordResetService, leadSync);
+                sessionTerminator, passwordGenerator, passwordResetService, leadSync, null);
     }
 
     /** 인사관리자의 퇴사 처리: 상태·퇴사일, 세션 종료, 부서장 넘김, 금지 대상(admin·본인·없는 직원). */

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.ss.usermodel.Cell;
@@ -41,7 +42,6 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -52,6 +52,7 @@ import org.springframework.util.StringUtils;
  * 사용자 엑셀 내보내기/가져오기.
  */
 @Service
+@RequiredArgsConstructor
 public class EmployeeExcelService {
 
     private static final Logger log = LoggerFactory.getLogger(EmployeeExcelService.class);
@@ -80,20 +81,6 @@ public class EmployeeExcelService {
     /** 화면 등록과 같은 입력 검사(@Email·@Size 등). 행마다 서비스에 넘기기 전에 확인한다 */
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
     private final DataFormatter formatter = new DataFormatter();
-
-    public EmployeeExcelService(EmployeeService employeeService,
-                                DepartmentRepository departmentRepository) {
-        this(employeeService, departmentRepository, null);
-    }
-
-    @Autowired
-    public EmployeeExcelService(EmployeeService employeeService,
-                                DepartmentRepository departmentRepository,
-                                PositionRepository positionRepository) {
-        this.employeeService = employeeService;
-        this.departmentRepository = departmentRepository;
-        this.positionRepository = positionRepository;
-    }
 
     /** 현재 사용자 목록을 엑셀로 내보낸다. */
     @Transactional(readOnly = true)

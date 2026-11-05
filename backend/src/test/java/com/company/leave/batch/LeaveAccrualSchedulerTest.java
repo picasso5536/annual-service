@@ -72,7 +72,7 @@ class LeaveAccrualSchedulerTest {
     // 공통 준비: 예약 없이 작업만 부르는 스케줄러, 실행 기록기는 받은 작업을 그대로 실행만 한다
     @BeforeEach
     void setUp() {
-        scheduler = new LeaveAccrualScheduler(leaveGrantService, promotionService, policyService, recorder);
+        scheduler = new LeaveAccrualScheduler(leaveGrantService, promotionService, policyService, recorder, null, null);
         recorderJustRunsJob();
     }
 

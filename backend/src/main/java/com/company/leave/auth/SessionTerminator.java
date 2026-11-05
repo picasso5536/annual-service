@@ -3,7 +3,7 @@ package com.company.leave.auth;
 import com.company.leave.realtime.RealtimeHub;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
@@ -14,22 +14,12 @@ import org.springframework.stereotype.Service;
  * 세션의 principal 인덱스는 이메일(변경 가능) 대신 직원 ID 로 둔다 → {@link #principalName(Long)}.
  */
 @Service
+@RequiredArgsConstructor
 public class SessionTerminator {
 
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
     /** 없으면(테스트) 알리지 않는다 */
     private final RealtimeHub realtimeHub;
-
-    public SessionTerminator(FindByIndexNameSessionRepository<? extends Session> sessionRepository) {
-        this(sessionRepository, null);
-    }
-
-    @Autowired
-    public SessionTerminator(FindByIndexNameSessionRepository<? extends Session> sessionRepository,
-                             RealtimeHub realtimeHub) {
-        this.sessionRepository = sessionRepository;
-        this.realtimeHub = realtimeHub;
-    }
 
     /** 세션 인덱스(PRINCIPAL_NAME)에 기록하는 값. 로그인 시 세션 속성으로 명시 저장한다. */
     public static String principalName(Long employeeId) {

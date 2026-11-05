@@ -144,7 +144,7 @@ class LeaveRequestServiceApprovalTest {
                         com.company.leave.leave.accrual.ServiceAwardLookup.NONE, TestClock.CLOCK),
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 new LeaveMessenger(notificationService, eventPublisher,
-                        new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
+                        new AccountMailProperties("noreply@company.com", "http://localhost:5173"), null, null),
                 auditService, TestClock.CLOCK);
 
         headOffice = department(1L, "본사", null);

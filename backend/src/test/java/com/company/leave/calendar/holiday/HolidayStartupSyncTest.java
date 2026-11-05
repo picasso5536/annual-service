@@ -50,7 +50,7 @@ class HolidayStartupSyncTest {
     // 가짜 동기화 서비스·저장소와, 가짜 JdbcTemplate 에 쓰는 진짜 실행 기록기로 기동 작업을 만든다
     @BeforeEach
     void setUp() {
-        startupSync = new HolidayStartupSync(syncService, holidayRepository, new JobRunRecorder(jdbc));
+        startupSync = new HolidayStartupSync(syncService, holidayRepository, new JobRunRecorder(jdbc, null, null));
     }
 
     // 키 없는 개발·테스트 환경에서 매 기동마다 실패 기록이 쌓이거나 DB 를 건드리면 안 된다

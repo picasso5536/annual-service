@@ -85,7 +85,7 @@ class SessionTerminatorTest {
         when(sessionRepository.findByPrincipalName("9")).thenReturn(sessions("a", "b"));
 
         // when: 세션을 모두 끊는다
-        new SessionTerminator(sessionRepository).terminateAll(EMPLOYEE_ID);
+        new SessionTerminator(sessionRepository, null).terminateAll(EMPLOYEE_ID);
 
         // then: 두 세션을 모두 지운다
         verify(sessionRepository).deleteById("a");
@@ -104,7 +104,7 @@ class SessionTerminatorTest {
         when(sessionRepository.findByPrincipalName("9")).thenReturn(sessions("current", "other-device"));
 
         // when: 비밀번호 변경 처리로 현재 세션 갱신 + 나머지 종료를 한다
-        new SessionTerminator(sessionRepository).renewCurrentAndTerminateOthers(EMPLOYEE_ID, request);
+        new SessionTerminator(sessionRepository, null).renewCurrentAndTerminateOthers(EMPLOYEE_ID, request);
 
         // then: 다른 기기 세션만 지우고, 현재 세션은 지우지 않고 ID 만 새로 바뀐다
         verify(sessionRepository).deleteById("other-device");
@@ -138,7 +138,7 @@ class SessionTerminatorTest {
         when(sessionRepository.findByPrincipalName("9")).thenReturn(sessions("current"));
 
         // when: 현재 세션 갱신 + 나머지 종료를 한다
-        new SessionTerminator(sessionRepository).renewCurrentAndTerminateOthers(EMPLOYEE_ID, request);
+        new SessionTerminator(sessionRepository, null).renewCurrentAndTerminateOthers(EMPLOYEE_ID, request);
 
         // then: 아무 세션도 지우지 않는다
         verify(sessionRepository, never()).deleteById(anyString());

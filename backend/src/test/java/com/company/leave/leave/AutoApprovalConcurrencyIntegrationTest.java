@@ -330,7 +330,7 @@ class AutoApprovalConcurrencyIntegrationTest {
                     mock(CalendarEventRepository.class), notifications, mock(DepartmentRepository.class),
                     mock(BlackoutPeriodRepository.class),
                     new LeaveMessenger(notifications, events,
-                            new AccountMailProperties("noreply@company.com", "http://localhost:5173")),
+                            new AccountMailProperties("noreply@company.com", "http://localhost:5173"), null, null),
                     mock(AuditService.class));
         }
     }
