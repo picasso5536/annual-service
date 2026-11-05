@@ -251,9 +251,8 @@
   .erd .rel.dashed .ln { stroke-dasharray: 5 4; stroke: var(--muted); }
   .erd .rel.dashed .ft { stroke: var(--muted); }
   .erd .rel:hover path, .erd .rel.on path { stroke: var(--accent); stroke-width: 2.4; }
-  th, td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
+  th, td { padding: 10px 14px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line-soft); }
   td[rowspan] { text-align: center; vertical-align: middle; }
-  table.mid td { vertical-align: middle; }
   th + th, td + td { border-left: 1px solid var(--line-soft); }
   th { background: var(--head-bg); font-weight: 700; white-space: nowrap; }
   tr:last-child td { border-bottom: 0; }
@@ -2090,7 +2089,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <p>"맡은 부서"는 팀장이 맡은 부서와 그 하위 부서 전체다(7-2 절). 범위 밖 직원을 지정하면 404·403 으로 거절한다. 인사관리자와 시스템관리자는 백업 일부 기능과 팀 화면(시스템관리자는 자신의 소속 부서도 맡은 부서로 본다) 말고는 할 수 있는 일이 같다.</p>
 <p>역할별로 열 수 있는 화면은 <a href="#s12-1">권한별 접근 가능 화면</a>(12-1 절)에 정리했다.</p>
 <p>아래 표는 서버가 역할마다 허용하는 범위다. 역할이 모자라면 컨트롤러의 <code>@PreAuthorize</code> 가 403 <code>FORBIDDEN</code> 으로 막고, 팀장의 "맡은 부서" 범위는 서비스가 <code>employee/LeadScope</code> 로 확인한다. 표에 없는 <code>/api/**</code> 는 로그인한 사용자 누구나 부를 수 있고, 로그인·비밀번호 찾기·CSRF·라이선스 상태 API 는 로그인 전에도 열린다(<code>config/SecurityConfig</code> 의 <code>PUBLIC_PATHS</code>).</p>
-<table class="mid">
+<table>
   <tr><th>기능·API</th><th>사원</th><th>팀장</th><th>인사관리자</th><th>시스템관리자</th></tr>
   <tr><td>휴가 신청·취소<br><span class="small"><code>POST /api/leave-requests</code>, <code>/batch</code>, <code>/{id}/cancel</code></span></td><td>자신만</td><td>자신만</td><td>자신 + 다른 사람 승인 휴가 강제 취소</td><td>인사관리자와 같음</td></tr>
   <tr><td>휴가 대리 등록<br><span class="small"><code>/api/leave-requests/register</code>, <code>/batch/register</code></span></td><td>X</td><td>X</td><td>전체</td><td>전체</td></tr>
