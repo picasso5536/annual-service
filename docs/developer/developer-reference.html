@@ -263,6 +263,8 @@
   th { background: var(--head-bg); font-weight: 700; white-space: nowrap; }
   tr:last-child td { border-bottom: 0; }
   tr:nth-child(even) td { background: var(--zebra); }
+  /* 여러 줄을 묶은 칸(과 같은 줄의 한 줄짜리 영역 칸)은 줄무늬 대신 표 머리줄 색으로 통일 */
+  tr > td[rowspan], tr > td.grp { background: var(--head-bg); }
   td:first-child { font-weight: 500; }
   td ul, td ol { margin: 0.2em 0 0; padding-left: 1.1em; columns: 1; }
   td li { margin: 0.15em 0; }
