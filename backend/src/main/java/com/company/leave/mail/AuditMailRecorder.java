@@ -3,6 +3,7 @@ package com.company.leave.mail;
 import com.company.leave.audit.AuditService;
 import java.util.Collection;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
  * 메일은 커밋 뒤 비동기로 보내 로그인 사용자가 없으므로 SYSTEM 으로 기록한다.
  */
 @Component
+@RequiredArgsConstructor
 public class AuditMailRecorder implements MailRecorder {
 
     static final String ACTION = "mail_send";
@@ -24,10 +26,6 @@ public class AuditMailRecorder implements MailRecorder {
     private static final Logger log = LoggerFactory.getLogger(AuditMailRecorder.class);
 
     private final AuditService auditService;
-
-    public AuditMailRecorder(AuditService auditService) {
-        this.auditService = auditService;
-    }
 
     @Override
     public void record(String kind, Collection<String> to, Collection<String> cc, String subject, String error) {

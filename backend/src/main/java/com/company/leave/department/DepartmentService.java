@@ -14,23 +14,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
     private final CalendarEventRepository calendarEventRepository;
-
-    public DepartmentService(DepartmentRepository departmentRepository,
-                             EmployeeRepository employeeRepository,
-                             CalendarEventRepository calendarEventRepository) {
-        this.departmentRepository = departmentRepository;
-        this.employeeRepository = employeeRepository;
-        this.calendarEventRepository = calendarEventRepository;
-    }
 
     /** 전체 부서를 트리 형태로 조회. */
     @Transactional(readOnly = true)

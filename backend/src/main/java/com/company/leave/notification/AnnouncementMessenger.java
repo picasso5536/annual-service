@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -41,6 +42,7 @@ import org.springframework.stereotype.Component;
  * {@link #composedMail}(사용자가 쓴 메일을 고른 팀·사용자에게)로 따로 보낸다. 위의 {@link #event} 는 안내 없이 온 예전 요청용이다.
  */
 @Component
+@RequiredArgsConstructor
 public class AnnouncementMessenger {
 
     /**
@@ -60,16 +62,6 @@ public class AnnouncementMessenger {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final AccountMailProperties mailProperties;
-
-    public AnnouncementMessenger(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
-                                 NotificationService notificationService, ApplicationEventPublisher eventPublisher,
-                                 AccountMailProperties mailProperties) {
-        this.employeeRepository = employeeRepository;
-        this.departmentRepository = departmentRepository;
-        this.notificationService = notificationService;
-        this.eventPublisher = eventPublisher;
-        this.mailProperties = mailProperties;
-    }
 
     /** @param before 변경 전(변경일 때만, 아니면 null). 블랙아웃은 범위가 없어 scopeLabel 은 null */
     public void blackout(Change change, Schedule now, Schedule before, Long actorId) {

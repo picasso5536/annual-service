@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -29,17 +30,13 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Component
+@RequiredArgsConstructor
 public class MaintenanceFilter extends OncePerRequestFilter {
 
     static final String STATUS_PATH = "/api/backups/status";
 
     private final MaintenanceMode maintenance;
     private final ObjectMapper objectMapper;
-
-    public MaintenanceFilter(MaintenanceMode maintenance, ObjectMapper objectMapper) {
-        this.maintenance = maintenance;
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,

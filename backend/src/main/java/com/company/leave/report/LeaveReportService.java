@@ -41,6 +41,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -79,6 +80,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  */
 @Service
+@RequiredArgsConstructor
 public class LeaveReportService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LeaveReportService.class);
@@ -162,16 +164,6 @@ public class LeaveReportService {
     private final HolidayRepository holidayRepository;
     private final WorkdayCalculator workdayCalculator;
     private final PolicyService policyService;
-
-    public LeaveReportService(LeaveBalanceService balanceService, LeaveRequestRepository requestRepository,
-                              HolidayRepository holidayRepository, WorkdayCalculator workdayCalculator,
-                              PolicyService policyService) {
-        this.balanceService = balanceService;
-        this.requestRepository = requestRepository;
-        this.holidayRepository = holidayRepository;
-        this.workdayCalculator = workdayCalculator;
-        this.policyService = policyService;
-    }
 
     /** 사용일 한 칸: 날짜, 단위(종일·반차·시간차), 시간차 시간, 차감 일수(종일 1, 반차 0.5, 시간차 시간 ÷ 8), 원래 신청. */
     record UsedDay(LocalDate date, DayPortion portion, int hours, BigDecimal days, LeaveRequest request) {

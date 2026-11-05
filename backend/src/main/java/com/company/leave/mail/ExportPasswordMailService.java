@@ -5,6 +5,7 @@ import com.company.leave.common.exception.ErrorCode;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
  * 실패 안내에도 SMTP 원문 대신 정해 둔 문장만 쓴다. SMTP 가 늦으면 application.yml 의 시간 제한(연결 5초, 응답 10초)에서 끊긴다.
  */
 @Service
+@RequiredArgsConstructor
 public class ExportPasswordMailService {
 
     /** 이벤트 로그(메일 발송)에 남는 종류 이름 */
@@ -29,13 +31,6 @@ public class ExportPasswordMailService {
     private final JavaMailSender mailSender;
     private final AccountMailProperties properties;
     private final MailRecorder recorder;
-
-    public ExportPasswordMailService(JavaMailSender mailSender, AccountMailProperties properties,
-                                     MailRecorder recorder) {
-        this.mailSender = mailSender;
-        this.properties = properties;
-        this.recorder = recorder;
-    }
 
     /** 화면 바로가기 링크의 기준 주소(APP_ORIGIN) */
     public String linkBaseUrl() {

@@ -1,6 +1,7 @@
 package com.company.leave.mail;
 
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
@@ -17,6 +18,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * SMTP 지연·실패가 API 응답에 영향을 주지 않도록, 실패는 로그로만 남기고 예외를 던지지 않는다.
  */
 @Service
+@RequiredArgsConstructor
 public class AccountMailService {
 
     private static final Logger log = LoggerFactory.getLogger(AccountMailService.class);
@@ -24,12 +26,6 @@ public class AccountMailService {
     private final JavaMailSender mailSender;
     private final AccountMailProperties properties;
     private final MailRecorder recorder;
-
-    public AccountMailService(JavaMailSender mailSender, AccountMailProperties properties, MailRecorder recorder) {
-        this.mailSender = mailSender;
-        this.properties = properties;
-        this.recorder = recorder;
-    }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

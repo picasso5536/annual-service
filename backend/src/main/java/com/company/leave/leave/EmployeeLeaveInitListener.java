@@ -1,6 +1,7 @@
 package com.company.leave.leave;
 
 import com.company.leave.employee.EmployeeService;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -15,15 +16,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 사용자 생성 자체는 롤백되지 않으며(부여는 부차적 작업), 실패는 로그로 남긴다.
  */
 @Component
+@RequiredArgsConstructor
 public class EmployeeLeaveInitListener {
 
     private static final Logger log = LoggerFactory.getLogger(EmployeeLeaveInitListener.class);
 
     private final LeaveGrantService leaveGrantService;
-
-    public EmployeeLeaveInitListener(LeaveGrantService leaveGrantService) {
-        this.leaveGrantService = leaveGrantService;
-    }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)

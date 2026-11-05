@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.migration.Context;
 import org.flywaydb.core.api.migration.JavaMigration;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Component;
  * 결정: docs/decisions/2026-10-29-personal-data-encryption.md
  */
 @Component
+@RequiredArgsConstructor
 public class PersonalDataEncryptionMigration implements JavaMigration {
 
     /** 암호화할 표와 칸(결정 문서 "암호화하는 칸"과 같다. 세션 표는 4번에서 지운다) */
@@ -46,11 +48,6 @@ public class PersonalDataEncryptionMigration implements JavaMigration {
 
     private final FieldCipher cipher;
     private final BlindIndex blindIndex;
-
-    public PersonalDataEncryptionMigration(FieldCipher cipher, BlindIndex blindIndex) {
-        this.cipher = cipher;
-        this.blindIndex = blindIndex;
-    }
 
     @Override
     public MigrationVersion getVersion() {

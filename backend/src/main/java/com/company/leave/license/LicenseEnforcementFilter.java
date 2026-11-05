@@ -3,6 +3,7 @@ package com.company.leave.license;
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.common.web.RequestPaths;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -23,15 +24,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Component
+@RequiredArgsConstructor
 public class LicenseEnforcementFilter extends OncePerRequestFilter {
 
     private final LicenseService licenseService;
     private final ObjectMapper objectMapper;
-
-    public LicenseEnforcementFilter(LicenseService licenseService, ObjectMapper objectMapper) {
-        this.licenseService = licenseService;
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,

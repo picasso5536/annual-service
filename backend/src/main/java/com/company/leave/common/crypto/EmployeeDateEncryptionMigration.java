@@ -1,6 +1,7 @@
 package com.company.leave.common.crypto;
 
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.migration.Context;
 import org.flywaydb.core.api.migration.JavaMigration;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
  * 결정: docs/decisions/2026-10-29-personal-data-encryption.md "추가 결정 (2026-10-30)"
  */
 @Component
+@RequiredArgsConstructor
 public class EmployeeDateEncryptionMigration implements JavaMigration {
 
     static final PersonalDataEncryptionMigration.Target TARGET =
@@ -31,10 +33,6 @@ public class EmployeeDateEncryptionMigration implements JavaMigration {
             + " ALTER COLUMN resigned_date TYPE TEXT USING to_char(resigned_date, 'YYYY-MM-DD')";
 
     private final FieldCipher cipher;
-
-    public EmployeeDateEncryptionMigration(FieldCipher cipher) {
-        this.cipher = cipher;
-    }
 
     @Override
     public MigrationVersion getVersion() {

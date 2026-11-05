@@ -13,6 +13,7 @@ import com.company.leave.policy.repository.SpecialLeaveRuleRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Order(2)
 @Component
+@RequiredArgsConstructor
 public class LeaveDataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(LeaveDataInitializer.class);
@@ -35,18 +37,6 @@ public class LeaveDataInitializer implements ApplicationRunner {
     private final PolicyService policyService;
     private final SpecialLeaveRuleRepository specialRuleRepository;
     private final HolidayApiProperties holidayApiProperties;
-
-    public LeaveDataInitializer(LeaveTypeRepository leaveTypeRepository,
-                                HolidayRepository holidayRepository,
-                                PolicyService policyService,
-                                SpecialLeaveRuleRepository specialRuleRepository,
-                                HolidayApiProperties holidayApiProperties) {
-        this.leaveTypeRepository = leaveTypeRepository;
-        this.holidayRepository = holidayRepository;
-        this.policyService = policyService;
-        this.specialRuleRepository = specialRuleRepository;
-        this.holidayApiProperties = holidayApiProperties;
-    }
 
     @Override
     @Transactional

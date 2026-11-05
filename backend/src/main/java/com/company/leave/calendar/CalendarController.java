@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,13 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Calendar", description = "캘린더")
 @RestController
 @RequestMapping("/api/calendar")
+@RequiredArgsConstructor
 public class CalendarController {
 
     private final CalendarService calendarService;
-
-    public CalendarController(CalendarService calendarService) {
-        this.calendarService = calendarService;
-    }
 
     @Operation(summary = "기간 내 일정 조회")
     @GetMapping("/events")

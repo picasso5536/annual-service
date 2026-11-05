@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,19 +18,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/leave/admin")
 @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
+@RequiredArgsConstructor
 public class LeaveAdminController {
 
     private final LeaveGrantService leaveGrantService;
     private final JobRunRecorder recorder;
     /** 연도·직원을 지정한 부여도 복원과 동시에 돌지 않게(오류 분석 H4). 지금 기간 전체 부여는 recorder 가 막는다 */
     private final MaintenanceMode maintenance;
-
-    public LeaveAdminController(LeaveGrantService leaveGrantService, JobRunRecorder recorder,
-                                MaintenanceMode maintenance) {
-        this.leaveGrantService = leaveGrantService;
-        this.recorder = recorder;
-        this.maintenance = maintenance;
-    }
 
     @Operation(summary = "전 직원 연차 부여/재계산 (수동 실행)")
     @PostMapping("/grant")

@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,13 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/leave/promotion")
 @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
+@RequiredArgsConstructor
 public class LeavePromotionController {
 
     private final LeavePromotionService promotionService;
-
-    public LeavePromotionController(LeavePromotionService promotionService) {
-        this.promotionService = promotionService;
-    }
 
     public record SendRequest(@NotEmpty @Size(max = 1000) List<Long> employeeIds) {
     }

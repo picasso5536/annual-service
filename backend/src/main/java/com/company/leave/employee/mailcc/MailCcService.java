@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  */
 @Service
+@RequiredArgsConstructor
 public class MailCcService {
 
     /** 한 사람이 고를 수 있는 최대 인원 */
@@ -33,11 +35,6 @@ public class MailCcService {
 
     private final MailCcRepository repository;
     private final EmployeeRepository employeeRepository;
-
-    public MailCcService(MailCcRepository repository, EmployeeRepository employeeRepository) {
-        this.repository = repository;
-        this.employeeRepository = employeeRepository;
-    }
 
     /** 화면에 보이는 직원 한 명. */
     /**

@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,13 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
  * 이름은 앞뒤 공백을 빼고 겹치지 않아야 한다. 쓰는 사용자(퇴사자 포함)가 있는 직급은 지우지 못한다.
  */
 @Service
+@RequiredArgsConstructor
 public class PositionService {
 
     private final PositionRepository positionRepository;
-
-    public PositionService(PositionRepository positionRepository) {
-        this.positionRepository = positionRepository;
-    }
 
     /** 목록 순서대로, 직급마다 쓰는 사용자 수와 함께 */
     @Transactional(readOnly = true)

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,15 +28,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Award", description = "일반 포상휴가")
 @RestController
 @RequestMapping("/api/awards")
+@RequiredArgsConstructor
 public class AwardController {
 
     private static final String HR = "hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')";
 
     private final AwardService service;
-
-    public AwardController(AwardService service) {
-        this.service = service;
-    }
 
     // --- 항목 ---
 

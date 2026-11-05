@@ -8,6 +8,7 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,15 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
  * (사용자 관리의 팀장 조회 범위 {@code EmployeeService} 와 같은 규칙). 그 팀장보다 위에 있는 사람은 뺀다({@link LeadScope}).
  */
 @Service
+@RequiredArgsConstructor
 public class ReportScopeService {
 
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
-
-    public ReportScopeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository) {
-        this.employeeRepository = employeeRepository;
-        this.departmentRepository = departmentRepository;
-    }
 
     @Transactional(readOnly = true)
     public ReportScope of(Long callerId) {

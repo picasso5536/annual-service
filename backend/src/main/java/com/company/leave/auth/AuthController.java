@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,15 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Auth", description = "인증")
 @RestController
 @RequestMapping("/api/auth")
+@RequiredArgsConstructor
 public class AuthController {
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
-
-    public AuthController(AuthService authService, PasswordResetService passwordResetService) {
-        this.authService = authService;
-        this.passwordResetService = passwordResetService;
-    }
 
     @Operation(summary = "로그인", description = "성공 시 세션 쿠키 발급. 이후 CSRF 토큰을 다시 받아야 한다(GET /api/auth/csrf).")
     @PostMapping("/login")

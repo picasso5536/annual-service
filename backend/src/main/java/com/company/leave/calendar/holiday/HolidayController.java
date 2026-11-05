@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping("/api/holidays")
+@RequiredArgsConstructor
 public class HolidayController {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(HolidayController.class);
@@ -32,13 +34,6 @@ public class HolidayController {
     private final HolidayRepository holidayRepository;
     private final HolidaySyncService syncService;
     private final MaintenanceMode maintenance;
-
-    public HolidayController(HolidayRepository holidayRepository, HolidaySyncService syncService,
-                             MaintenanceMode maintenance) {
-        this.holidayRepository = holidayRepository;
-        this.syncService = syncService;
-        this.maintenance = maintenance;
-    }
 
     public record HolidayResponse(LocalDate date, String name) {
     }

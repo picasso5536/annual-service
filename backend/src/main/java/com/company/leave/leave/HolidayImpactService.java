@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 공휴일 저장과 같은 트랜잭션에서 실행된다(HolidaySyncService).
  */
 @Service
+@RequiredArgsConstructor
 public class HolidayImpactService {
 
     private static final Logger log = LoggerFactory.getLogger(HolidayImpactService.class);
@@ -57,26 +59,6 @@ public class HolidayImpactService {
     private final AuditService auditService;
     private final PolicyService policyService;
     private final LeavePeriodCalculator periods;
-
-    public HolidayImpactService(LeaveRequestRepository requestRepository,
-                                HolidayRepository holidayRepository,
-                                WorkdayCalculator workdayCalculator,
-                                LeaveBalanceService balanceService,
-                                CalendarEventRepository calendarEventRepository,
-                                NotificationService notificationService,
-                                AuditService auditService,
-                                PolicyService policyService,
-                                LeavePeriodCalculator periods) {
-        this.requestRepository = requestRepository;
-        this.holidayRepository = holidayRepository;
-        this.workdayCalculator = workdayCalculator;
-        this.balanceService = balanceService;
-        this.calendarEventRepository = calendarEventRepository;
-        this.notificationService = notificationService;
-        this.auditService = auditService;
-        this.policyService = policyService;
-        this.periods = periods;
-    }
 
     /** 조정 결과 요약. */
     public record ImpactSummary(int adjustedRequests, BigDecimal restoredDays) {

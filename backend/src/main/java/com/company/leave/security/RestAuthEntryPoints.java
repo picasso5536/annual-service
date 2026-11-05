@@ -2,6 +2,7 @@ package com.company.leave.security;
 
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.common.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -14,13 +15,10 @@ import org.springframework.stereotype.Component;
  * 인증/인가 실패 시 표준 JSON 에러 응답을 반환한다.
  */
 @Component
+@RequiredArgsConstructor
 public class RestAuthEntryPoints {
 
     private final ObjectMapper objectMapper;
-
-    public RestAuthEntryPoints(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-    }
 
     public AuthenticationEntryPoint authenticationEntryPoint() {
         return (request, response, authException) ->

@@ -8,6 +8,7 @@ import com.company.leave.common.exception.ErrorCode;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.ScheduledFuture;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -23,6 +24,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 실패하면 시스템 관리자·인사관리자에게 알림·메일을 보낸다.
  */
 @Component
+@RequiredArgsConstructor
 public class AutoBackupScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(AutoBackupScheduler.class);
@@ -37,17 +39,6 @@ public class AutoBackupScheduler {
 
     private ScheduledFuture<?> future;
     private CronTrigger trigger;
-
-    public AutoBackupScheduler(TaskScheduler taskScheduler, BackupSettingsService settingsService,
-                               BackupService backupService, JobRunRecorder recorder, BackupMessenger messenger,
-                               MaintenanceMode maintenance) {
-        this.maintenance = maintenance;
-        this.taskScheduler = taskScheduler;
-        this.settingsService = settingsService;
-        this.backupService = backupService;
-        this.recorder = recorder;
-        this.messenger = messenger;
-    }
 
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {

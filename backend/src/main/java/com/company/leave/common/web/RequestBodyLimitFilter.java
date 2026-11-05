@@ -15,6 +15,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
@@ -37,6 +38,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 @Component
+@RequiredArgsConstructor
 public class RequestBodyLimitFilter extends OncePerRequestFilter {
 
     /** multipart 가 아닌 요청 본문 최대 크기 */
@@ -46,10 +48,6 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
     public static final String UPLOAD_PATH = "/api/employees/import";
 
     private final ObjectMapper objectMapper;
-
-    public RequestBodyLimitFilter(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,

@@ -6,6 +6,7 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import java.time.LocalDate;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -23,6 +24,7 @@ import org.springframework.util.StringUtils;
  */
 @Order(1)
 @Component
+@RequiredArgsConstructor
 public class CoreDataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(CoreDataInitializer.class);
@@ -36,16 +38,6 @@ public class CoreDataInitializer implements ApplicationRunner {
     private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final Environment environment;
-
-    public CoreDataInitializer(EmployeeRepository employeeRepository,
-                               DepartmentRepository departmentRepository,
-                               PasswordEncoder passwordEncoder,
-                               Environment environment) {
-        this.employeeRepository = employeeRepository;
-        this.departmentRepository = departmentRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.environment = environment;
-    }
 
     @Override
     @Transactional

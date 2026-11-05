@@ -5,6 +5,7 @@ import com.company.leave.common.web.RequestPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigInteger;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -32,15 +33,12 @@ import org.springframework.web.servlet.HandlerMapping;
 @Aspect
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
+@RequiredArgsConstructor
 public class AuditAspect {
 
     private static final Logger log = LoggerFactory.getLogger(AuditAspect.class);
 
     private final AuditService auditService;
-
-    public AuditAspect(AuditService auditService) {
-        this.auditService = auditService;
-    }
 
     @Pointcut("@annotation(org.springframework.web.bind.annotation.PostMapping)")
     void postMapping() {

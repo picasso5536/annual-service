@@ -8,6 +8,7 @@ import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.security.SecurityUtils;
 import com.company.leave.security.UserPrincipal;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -17,15 +18,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class AuditService {
 
     private final AuditLogRepository auditLogRepository;
     private final EmployeeRepository employeeRepository;
-
-    public AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository) {
-        this.auditLogRepository = auditLogRepository;
-        this.employeeRepository = employeeRepository;
-    }
 
     /**
      * 현재 인증 사용자를 actor로 감사 로그를 기록.

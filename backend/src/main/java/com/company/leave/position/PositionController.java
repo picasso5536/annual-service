@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,13 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/positions")
 @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
+@RequiredArgsConstructor
 public class PositionController {
 
     private final PositionService service;
-
-    public PositionController(PositionService service) {
-        this.service = service;
-    }
 
     @Operation(summary = "직급 목록", description = "목록 순서대로, 직급마다 쓰는 사용자 수(퇴사자 포함)와 함께")
     @GetMapping

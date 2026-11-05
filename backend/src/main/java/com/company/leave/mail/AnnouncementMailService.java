@@ -3,6 +3,7 @@ package com.company.leave.mail;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
@@ -19,6 +20,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 요청 트랜잭션이 커밋된 뒤 별도 스레드에서 보내며, 실패는 로그로만 남긴다.
  */
 @Service
+@RequiredArgsConstructor
 public class AnnouncementMailService {
 
     private static final Logger log = LoggerFactory.getLogger(AnnouncementMailService.class);
@@ -26,12 +28,6 @@ public class AnnouncementMailService {
     private final JavaMailSender mailSender;
     private final AccountMailProperties properties;
     private final MailRecorder recorder;
-
-    public AnnouncementMailService(JavaMailSender mailSender, AccountMailProperties properties, MailRecorder recorder) {
-        this.mailSender = mailSender;
-        this.properties = properties;
-        this.recorder = recorder;
-    }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

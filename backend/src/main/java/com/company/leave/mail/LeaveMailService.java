@@ -2,6 +2,7 @@ package com.company.leave.mail;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
@@ -21,6 +22,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 미리 정한 Message-ID 는 JavaMailSenderImpl 이 발송 시 그대로 유지한다.
  */
 @Service
+@RequiredArgsConstructor
 public class LeaveMailService {
 
     private static final Logger log = LoggerFactory.getLogger(LeaveMailService.class);
@@ -28,12 +30,6 @@ public class LeaveMailService {
     private final JavaMailSender mailSender;
     private final AccountMailProperties properties;
     private final MailRecorder recorder;
-
-    public LeaveMailService(JavaMailSender mailSender, AccountMailProperties properties, MailRecorder recorder) {
-        this.mailSender = mailSender;
-        this.properties = properties;
-        this.recorder = recorder;
-    }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

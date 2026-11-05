@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 관리자가 대상을 골라 보내면 앱 알림과 메일을 보내고 발송 이력(promotion_notices)을 남긴다.
  */
 @Service
+@RequiredArgsConstructor
 public class LeavePromotionService {
 
     /** 조회·발송할 수 있는 가장 긴 기간: 사용 기한 6개월 전부터. */
@@ -65,26 +67,6 @@ public class LeavePromotionService {
     private final ApplicationEventPublisher eventPublisher;
     private final AccountMailProperties mailProperties;
     private final DepartmentRepository departmentRepository;
-
-    public LeavePromotionService(LeaveBalanceService balanceService,
-                                 LeaveRequestRepository requestRepository,
-                                 PromotionNoticeRepository noticeRepository,
-                                 EmployeeRepository employeeRepository,
-                                 NotificationService notificationService,
-                                 PolicyService policyService,
-                                 ApplicationEventPublisher eventPublisher,
-                                 AccountMailProperties mailProperties,
-                                 DepartmentRepository departmentRepository) {
-        this.balanceService = balanceService;
-        this.requestRepository = requestRepository;
-        this.noticeRepository = noticeRepository;
-        this.employeeRepository = employeeRepository;
-        this.notificationService = notificationService;
-        this.policyService = policyService;
-        this.eventPublisher = eventPublisher;
-        this.mailProperties = mailProperties;
-        this.departmentRepository = departmentRepository;
-    }
 
     /**
      * 촉진 대상 한 명.

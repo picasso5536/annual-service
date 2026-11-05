@@ -5,6 +5,7 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import java.util.List;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
  * (1회 24건 호출, 개발 계정 일 10,000건 제한과 무관).
  */
 @Component
+@RequiredArgsConstructor
 public class HolidaySyncScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(HolidaySyncScheduler.class);
@@ -23,11 +25,6 @@ public class HolidaySyncScheduler {
 
     private final HolidaySyncService syncService;
     private final JobRunRecorder recorder;
-
-    public HolidaySyncScheduler(HolidaySyncService syncService, JobRunRecorder recorder) {
-        this.syncService = syncService;
-        this.recorder = recorder;
-    }
 
     /** 매일 00:10 - 올해·내년 공휴일 동기화 */
     @Scheduled(cron = SYNC_CRON, zone = "Asia/Seoul")

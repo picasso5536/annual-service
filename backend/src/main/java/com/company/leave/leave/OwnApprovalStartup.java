@@ -5,6 +5,7 @@ import com.company.leave.leave.LeaveRequestService.PendingResult;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -21,15 +22,12 @@ import org.springframework.stereotype.Component;
  */
 @Order(4)
 @Component
+@RequiredArgsConstructor
 public class OwnApprovalStartup implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(OwnApprovalStartup.class);
 
     private final LeaveRequestService leaveRequestService;
-
-    public OwnApprovalStartup(LeaveRequestService leaveRequestService) {
-        this.leaveRequestService = leaveRequestService;
-    }
 
     @Override
     public void run(ApplicationArguments args) {

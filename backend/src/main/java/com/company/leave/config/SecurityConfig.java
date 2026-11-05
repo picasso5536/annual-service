@@ -7,6 +7,7 @@ import com.company.leave.security.RestAuthEntryPoints;
 import com.company.leave.security.SessionTolerantSecurityContextRepository;
 import java.util.Arrays;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -34,6 +35,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 @EnableMethodSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
 
     private static final String[] PUBLIC_PATHS = {
@@ -68,14 +70,6 @@ public class SecurityConfig {
     private final RestAuthEntryPoints authEntryPoints;
     private final CustomUserDetailsService userDetailsService;
     private final Environment environment;
-
-    public SecurityConfig(RestAuthEntryPoints authEntryPoints,
-                          CustomUserDetailsService userDetailsService,
-                          Environment environment) {
-        this.authEntryPoints = authEntryPoints;
-        this.userDetailsService = userDetailsService;
-        this.environment = environment;
-    }
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,

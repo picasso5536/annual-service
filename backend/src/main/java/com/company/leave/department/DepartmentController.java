@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,15 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Department", description = "부서 관리")
 @RestController
 @RequestMapping("/api/departments")
+@RequiredArgsConstructor
 public class DepartmentController {
 
     private final DepartmentService departmentService;
     private final EmployeeService employeeService;
-
-    public DepartmentController(DepartmentService departmentService, EmployeeService employeeService) {
-        this.departmentService = departmentService;
-        this.employeeService = employeeService;
-    }
 
     @Operation(summary = "부서 조회 (tree 또는 flat)")
     @GetMapping

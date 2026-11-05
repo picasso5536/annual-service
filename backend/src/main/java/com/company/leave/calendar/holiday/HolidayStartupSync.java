@@ -4,6 +4,7 @@ import com.company.leave.batch.HolidaySyncScheduler;
 import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.calendar.repository.HolidayRepository;
 import java.time.LocalDate;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
  */
 @Order(3)
 @Component
+@RequiredArgsConstructor
 public class HolidayStartupSync implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(HolidayStartupSync.class);
@@ -26,13 +28,6 @@ public class HolidayStartupSync implements ApplicationRunner {
     private final HolidaySyncService syncService;
     private final HolidayRepository holidayRepository;
     private final JobRunRecorder recorder;
-
-    public HolidayStartupSync(HolidaySyncService syncService, HolidayRepository holidayRepository,
-                              JobRunRecorder recorder) {
-        this.syncService = syncService;
-        this.holidayRepository = holidayRepository;
-        this.recorder = recorder;
-    }
 
     @Override
     public void run(ApplicationArguments args) {

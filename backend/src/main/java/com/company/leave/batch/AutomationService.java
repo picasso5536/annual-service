@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 정책 → 자동화 탭: 자동 작업(스케줄러) 목록과 마지막 실행 결과, 연차 촉진 자동 발송 설정.
  */
 @Service
+@RequiredArgsConstructor
 public class AutomationService {
 
     private final PolicyService policyService;
@@ -32,17 +34,6 @@ public class AutomationService {
     private final JobRunRecorder recorder;
     private final BackupSettingsService backupSettingsService;
     private final EmployeeRepository employeeRepository;
-
-    public AutomationService(PolicyService policyService, LeavePromotionService promotionService,
-                             HolidaySyncService holidaySyncService, JobRunRecorder recorder,
-                             BackupSettingsService backupSettingsService, EmployeeRepository employeeRepository) {
-        this.employeeRepository = employeeRepository;
-        this.backupSettingsService = backupSettingsService;
-        this.policyService = policyService;
-        this.promotionService = promotionService;
-        this.holidaySyncService = holidaySyncService;
-        this.recorder = recorder;
-    }
 
     /** 작업 상태: 항상 실행, 켜짐, 꺼짐, 설정 없음(실행해도 건너뜀). */
     public enum State { ALWAYS, ON, OFF, NOT_CONFIGURED }

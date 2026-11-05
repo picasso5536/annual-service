@@ -2,6 +2,7 @@ package com.company.leave.employee.mailcc;
 
 import java.util.Collection;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -9,13 +10,10 @@ import org.springframework.stereotype.Repository;
  * employee_mail_cc(직원 → 참조로 받을 직원). 키 둘뿐인 표라 엔티티 없이 JdbcTemplate 으로 다룬다(V16).
  */
 @Repository
+@RequiredArgsConstructor
 public class MailCcRepository {
 
     private final JdbcTemplate jdbc;
-
-    public MailCcRepository(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** 이 직원이 고른 사람 ID(퇴사자 포함, 고른 순서). */
     public List<Long> findCcIds(Long employeeId) {

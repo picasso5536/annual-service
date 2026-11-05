@@ -8,11 +8,13 @@ import com.company.leave.policy.repository.LeavePolicyRepository;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class PolicyService {
 
     /** 연차 부여·소멸 실행 시각 형식: 두 자리 시·분(00:00~23:59) */
@@ -24,11 +26,6 @@ public class PolicyService {
 
     private final LeavePolicyRepository policyRepository;
     private final ApplicationEventPublisher events;
-
-    public PolicyService(LeavePolicyRepository policyRepository, ApplicationEventPublisher events) {
-        this.policyRepository = policyRepository;
-        this.events = events;
-    }
 
     /** 활성 정책을 반환하며, 없으면 기본 정책을 생성한다. */
     @Transactional

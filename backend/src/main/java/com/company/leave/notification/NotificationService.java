@@ -4,18 +4,16 @@ import com.company.leave.notification.domain.Notification;
 import com.company.leave.notification.dto.NotificationResponse;
 import com.company.leave.notification.repository.NotificationRepository;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
-
-    public NotificationService(NotificationRepository notificationRepository) {
-        this.notificationRepository = notificationRepository;
-    }
 
     @Transactional
     public void notify(Long employeeId, String type, String title, String message, String link) {

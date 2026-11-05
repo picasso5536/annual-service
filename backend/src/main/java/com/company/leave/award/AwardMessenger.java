@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
  * (2026-10-27 사용자 요청: 기한이 하루 남아도 늘 같은 문구).
  */
 @Component
+@RequiredArgsConstructor
 public class AwardMessenger {
 
     /** 알림 종류: 화면 종 아이콘이 제목 색과 버튼을 정한다 */
@@ -36,13 +38,6 @@ public class AwardMessenger {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final AccountMailProperties mailProperties;
-
-    public AwardMessenger(NotificationService notificationService, ApplicationEventPublisher eventPublisher,
-                          AccountMailProperties mailProperties) {
-        this.notificationService = notificationService;
-        this.eventPublisher = eventPublisher;
-        this.mailProperties = mailProperties;
-    }
 
     /** 신청: 인사관리자들에게 결재 요청 */
     public void requested(LeaveAward a, Collection<Employee> hrs) {

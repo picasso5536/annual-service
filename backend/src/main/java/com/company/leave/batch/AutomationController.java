@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -20,13 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/policy/automation")
 @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
+@RequiredArgsConstructor
 public class AutomationController {
 
     private final AutomationService automationService;
-
-    public AutomationController(AutomationService automationService) {
-        this.automationService = automationService;
-    }
 
     /** @param promotionMonths 발송 시기: 사용 기한 몇 개월 전(1~6, 하나 이상) */
     public record PromotionRequest(@NotNull Boolean promotionEnabled,

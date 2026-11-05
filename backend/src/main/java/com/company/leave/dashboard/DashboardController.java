@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import java.time.YearMonth;
 import java.util.List;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,15 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Dashboard", description = "대시보드")
 @RestController
 @RequestMapping("/api/dashboard")
+@RequiredArgsConstructor
 public class DashboardController {
 
     private final DashboardService dashboardService;
     private final ReportScopeService scopeService;
-
-    public DashboardController(DashboardService dashboardService, ReportScopeService scopeService) {
-        this.dashboardService = dashboardService;
-        this.scopeService = scopeService;
-    }
 
     @Operation(summary = "개인 대시보드")
     @GetMapping("/me")

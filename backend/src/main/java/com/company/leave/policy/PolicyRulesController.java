@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,13 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "PolicyRules", description = "정책 규칙 (포상/경조사·공가/블랙아웃)")
 @RestController
 @RequestMapping("/api/policy")
+@RequiredArgsConstructor
 public class PolicyRulesController {
 
     private final PolicyRulesService service;
-
-    public PolicyRulesController(PolicyRulesService service) {
-        this.service = service;
-    }
 
     private static final String MANAGER = "hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')";
 

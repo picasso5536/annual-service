@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -20,13 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/employees/me/mail-cc")
 @PreAuthorize("isAuthenticated()")
+@RequiredArgsConstructor
 public class MailCcController {
 
     private final MailCcService service;
-
-    public MailCcController(MailCcService service) {
-        this.service = service;
-    }
 
     /** @param ccEmployeeIds 참조로 받을 직원. 비우면 재직자 전원에게 보낸다 */
     public record SaveRequest(@NotNull @Size(max = MailCcService.MAX_SELECTED) List<Long> ccEmployeeIds) {

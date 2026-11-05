@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -33,18 +34,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/reports")
 // 팀장도 맡은 팀(하위 포함) 범위로 본다(2026-10-23 사용자 요청). 범위는 서버가 정한다(ReportScopeService)
 @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN','TEAM_LEAD')")
+@RequiredArgsConstructor
 public class ReportController {
 
     private final LeaveReportService reportService;
     private final ReportScopeService scopeService;
     private final ProtectedExportService protectedExport;
-
-    public ReportController(LeaveReportService reportService, ReportScopeService scopeService,
-                            ProtectedExportService protectedExport) {
-        this.reportService = reportService;
-        this.scopeService = scopeService;
-        this.protectedExport = protectedExport;
-    }
 
     /** 화면이 부서 트리를 범위 안으로 줄이고 안내를 띄우는 데 쓴다. all 이면 전체, 아니면 맡은 부서(하위 포함). */
     public record ScopeResponse(boolean all, List<Long> departmentIds) {

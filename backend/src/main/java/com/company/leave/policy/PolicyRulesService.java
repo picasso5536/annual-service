@@ -20,34 +20,22 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class PolicyRulesService {
 
     private static final BigDecimal HALF_DAY = new BigDecimal("0.5");
 
     private final ServiceAwardRuleRepository awardRepository;
-    private final LeaveRequestService leaveRequestService;
-    private final PolicyService policyService;
     private final SpecialLeaveRuleRepository specialRepository;
     private final BlackoutPeriodRepository blackoutRepository;
     private final AnnouncementMessenger announcementMessenger;
-
-    public PolicyRulesService(ServiceAwardRuleRepository awardRepository,
-                              SpecialLeaveRuleRepository specialRepository,
-                              BlackoutPeriodRepository blackoutRepository,
-                              AnnouncementMessenger announcementMessenger,
-                              LeaveRequestService leaveRequestService,
-                              PolicyService policyService) {
-        this.awardRepository = awardRepository;
-        this.specialRepository = specialRepository;
-        this.blackoutRepository = blackoutRepository;
-        this.announcementMessenger = announcementMessenger;
-        this.leaveRequestService = leaveRequestService;
-        this.policyService = policyService;
-    }
+    private final LeaveRequestService leaveRequestService;
+    private final PolicyService policyService;
 
     // --- 장기근속 포상 ---
     @Transactional(readOnly = true)

@@ -20,11 +20,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 연차 기간별 잔액. year 는 "그 해에 시작한 연차 기간"({@link LeavePeriodCalculator}). */
 @Service
+@RequiredArgsConstructor
 public class LeaveBalanceService {
 
     private final LeaveBalanceRepository balanceRepository;
@@ -32,18 +34,6 @@ public class LeaveBalanceService {
     private final EmployeeRepository employeeRepository;
     private final PolicyService policyService;
     private final LeavePeriodCalculator periods;
-
-    public LeaveBalanceService(LeaveBalanceRepository balanceRepository,
-                               LeaveRequestRepository requestRepository,
-                               EmployeeRepository employeeRepository,
-                               PolicyService policyService,
-                               LeavePeriodCalculator periods) {
-        this.balanceRepository = balanceRepository;
-        this.requestRepository = requestRepository;
-        this.employeeRepository = employeeRepository;
-        this.policyService = policyService;
-        this.periods = periods;
-    }
 
     /**
      * 특정 기간 잔액(대기중 신청 포함) 응답. 잔액 행이 없으면 만들지 않고 0 기반으로 보여 준다(조회만으로 행이 생기지 않게).

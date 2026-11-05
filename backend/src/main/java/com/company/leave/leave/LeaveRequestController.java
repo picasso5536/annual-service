@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Set;
 import com.company.leave.common.web.PageRequests;
 import com.company.leave.common.web.RequestParams;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,16 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "LeaveRequest", description = "휴가 신청/결재")
 @RestController
 @RequestMapping("/api/leave-requests")
+@RequiredArgsConstructor
 public class LeaveRequestController {
 
     private final LeaveRequestService leaveRequestService;
     private final LeaveBalanceService leaveBalanceService;
-
-    public LeaveRequestController(LeaveRequestService leaveRequestService,
-                                 LeaveBalanceService leaveBalanceService) {
-        this.leaveRequestService = leaveRequestService;
-        this.leaveBalanceService = leaveBalanceService;
-    }
 
     @Operation(summary = "휴가 신청")
     @PostMapping

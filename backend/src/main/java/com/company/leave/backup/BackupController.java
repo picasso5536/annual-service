@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.nio.file.Path;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -44,18 +45,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/backups")
 @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
+@RequiredArgsConstructor
 public class BackupController {
 
     private final BackupService backupService;
     private final BackupSettingsService settingsService;
     private final RestoreService restoreService;
-
-    public BackupController(BackupService backupService, BackupSettingsService settingsService,
-                            RestoreService restoreService) {
-        this.backupService = backupService;
-        this.settingsService = settingsService;
-        this.restoreService = restoreService;
-    }
 
     /** @param confirm 확인 문구. "복원" 이어야 한다 */
     public record RestoreRequest(String confirm) {

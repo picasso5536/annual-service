@@ -21,6 +21,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
 import com.company.leave.common.web.PageRequests;
 import com.company.leave.common.web.RequestParams;
@@ -43,6 +44,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Tag(name = "Employee", description = "사용자 관리")
 @RestController
 @RequestMapping("/api/employees")
+@RequiredArgsConstructor
 public class EmployeeController {
 
     /** 목록 한 번에 최대 인원. 리포트 화면이 직원 고르기에 전체(1000명)를 한 번에 받는다 */
@@ -52,14 +54,6 @@ public class EmployeeController {
     private final EmployeeExcelService excelService;
     private final SessionTerminator sessionTerminator;
     private final ProtectedExportService protectedExport;
-
-    public EmployeeController(EmployeeService employeeService, EmployeeExcelService excelService,
-                              SessionTerminator sessionTerminator, ProtectedExportService protectedExport) {
-        this.employeeService = employeeService;
-        this.excelService = excelService;
-        this.sessionTerminator = sessionTerminator;
-        this.protectedExport = protectedExport;
-    }
 
     @Operation(summary = "사용자 목록/검색 (페이지)",
             description = "departmentIds 는 부서 트리에서 체크한 부서(그 부서 소속만, 하위 부서를 펼치지 않음).")
