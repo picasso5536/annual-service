@@ -74,7 +74,10 @@ public final class MailLayout {
             Map.entry("취소 완료", new Look(Tone.SLATE, Mark.UNDO)),
             Map.entry("신청 취소", new Look(Tone.SLATE, Mark.UNDO)),
             Map.entry("자동 취소", new Look(Tone.SLATE, Mark.UNDO)),
-            Map.entry("삭제됨", new Look(Tone.SLATE, Mark.UNDO)));
+            Map.entry("삭제됨", new Look(Tone.SLATE, Mark.UNDO)),
+            // 계정 메일(2026-11-05): 생성은 파란 안내, 재설정 요청은 30분 안에 해야 하는 일이라 노란 대기
+            Map.entry("계정 생성", new Look(Tone.BLUE, Mark.INFO)),
+            Map.entry("재설정 요청", new Look(Tone.AMBER, Mark.CLOCK)));
 
     /** 처리 상태 → 색과 표시. 처리 상태가 없으면 제목으로(실패 빨강, 복원 완료 초록), 그 밖은 파란 안내 */
     static Look lookOf(String status, String title) {
