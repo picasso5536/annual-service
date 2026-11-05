@@ -813,7 +813,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </ul>
 
 <h4>운영 시 키 관리 방식</h4>
-<p class="todo">※ 운영 시 비밀번호·키를 어떻게 보관할지는 아직 고민 중이다(개발자 조언을 받아 정할 예정). 회사 내부 키 관리 방식으로 옮기는 것을 검토하고 있으며, 그러면 <code>data_key</code> 를 <code>install.sh</code> 가 무작위로 만드는 지금 방식도 바뀐다. 원래 프로젝트에 있던 암호화 보관 스크립트(<code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code>, 6-9 절)는 남아 있지만 쓰지 않는다. 앱을 다시 켤 때마다 사람이 꺼내야 하고, 서버를 털리면 막지 못하기 때문이다.</p>
+<p class="todo">※ 운영 시 비밀번호·키를 <code>secrets/</code> 폴더의 파일로 보관하고 <code>data_key</code> 를 <code>install.sh</code> 가 무작위로 만드는 지금 방식은 임시 방식이다. 원래 프로젝트에 있던 암호화 보관 스크립트(<code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code>, 6-9 절)는 남아 있지만 쓰지 않는다. 앱을 다시 켤 때마다 사람이 꺼내야 하고, 서버를 털리면 막지 못하기 때문이다.</p>
 </section>
 <section class="card">
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
@@ -1724,7 +1724,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>글자 칸</td><td><code>"v1:" + Base64(nonce 12바이트 + 암호문 + 태그 16바이트)</code>. 원문보다 길어 칸은 모두 TEXT(한글 500자 사유 → 약 2,000자). 길이 검사는 DTO 가 원문 기준으로 계속 한다</td></tr>
   <tr><td>세션 바이트</td><td><code>"v1:"</code> 3바이트 + nonce + 암호문 + 태그. Base64 는 하지 않는다</td></tr>
   <tr><td>지문</td><td>HMAC-SHA256 16진수 64자(<code>employees.email_hash</code>). 중복 금지(<code>uq_employees_email_hash</code>)는 이 칸에 건다. 암호문은 매번 달라 UNIQUE 를 걸 수 없다</td></tr>
-  <tr><td>키 버전</td><td>접두 <code>v1:</code>. 다른 접두의 값은 "암호화되지 않았거나 알 수 없는 형식" 예외를 낸다. 회사 키 라이브러리로 바꿀 때 접두를 올려 구분할 수 있게 둔 것이며 재암호화 기능은 아직 없다</td></tr>
+  <tr><td>키 버전</td><td>접두 <code>v1:</code>. 다른 접두의 값은 "암호화되지 않았거나 알 수 없는 형식" 예외를 낸다. 키 관리 방식을 바꿀 때 접두를 올려 구분할 수 있게 둔 것이며 재암호화 기능은 아직 없다</td></tr>
 </table>
 
 <h4>DB 암호화 대상 컬럼</h4>
@@ -1744,7 +1744,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <h4>키 관리</h4>
 <table>
   <tr><th>항목</th><th>내용</th></tr>
-  <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 회사 키 라이브러리를 받기 전까지 쓰는 임시 키다</td></tr>
+  <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 지금 키를 만들고 보관하는 방식은 임시 방식이다(<a href="#s3-4">3-4 절</a>)</td></tr>
   <tr><td>위치</td><td>로컬: <code>backend/application-secret.yml</code> 의 <code>app.crypto.key</code>. 운영·testenv: Docker secret <code>secrets/data_key</code>(<code>/run/secrets/data_key</code> → <code>app.crypto.key = ${data_key:${DATA_KEY:}}</code>). 환경변수 <code>DATA_KEY</code> 는 시크릿이 없을 때의 대체 경로. 코드·git 에는 두지 않는다</td></tr>
   <tr><td>생성</td><td><code>install.sh</code> 와 <code>testenv/setup.ps1</code> 이 파일이 없을 때만 한 번 무작위로 만든다(<code>-Reset</code> 도 지우지 않음). <code>secrets-encrypt.sh</code> 는 없으면 만들어 암호화하므로 기존 서버에서는 기존 파일을 둔 채 실행한다</td></tr>
   <tr><td>없을 때</td><td>기동 실패("개인정보 암호화 키(app.crypto.key)가 없습니다"). 형식이 다르면 "16진수(0~9, a~f) 64자리여야 합니다"</td></tr>
