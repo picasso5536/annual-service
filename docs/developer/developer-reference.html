@@ -2300,8 +2300,12 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </ol>
 <p>복원 중 <code>/api/**</code> 는 503 <code>MAINTENANCE</code> 가 되고 프런트엔드는 전체 화면 안내를 띄우며 3초마다 <code>/api/backups/status</code> 를 확인한 뒤 로그인으로 보낸다. 사전 백업 뒤 실패하면 오류 메시지에 되돌릴 사전 백업 파일명이 담긴다.</p>
 <h4>앱이 켜지지 않을 때 서버에서 직접 복원</h4>
-<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 새 스키마를 보고 기동 실패, 3-7 절) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. <code>leave</code> / <code>annual_leave</code> 는 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값이고, <code>annual-leave</code> 폴더에서 root 로 실행한다.</p>
-<pre><code># 0) 복원할 파일 고르기. 같은 이름 .json 의 dbVersion 이 켜려는 앱보다 높으면 쓰지 않는다
+<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 새 스키마를 보고 기동 실패, 3-7 절) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. 명령 속 <code>$DB_USER</code> / <code>$DB_NAME</code> 은 맨 앞에서 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값으로 정해 두는 변수이고, <code>annual-leave</code> 폴더에서 root 로 실행한다.</p>
+<pre><code># DB 사용자·이름: .env 의 POSTGRES_USER / POSTGRES_DB 값을 넣는다(기본값 leave / annual_leave)
+DB_USER=leave
+DB_NAME=annual_leave
+
+# 0) 복원할 파일 고르기. 같은 이름 .json 의 dbVersion 이 켜려는 앱보다 높으면 쓰지 않는다
 ls -lh /var/backups/annual-leave/
 FILE=/var/backups/annual-leave/annual_leave_20261008_020000_manual.dump
 
@@ -2310,8 +2314,8 @@ docker compose -f docker-compose.prod.yml stop web backend
 
 # 2) 지금 상태를 먼저 백업(되돌릴 때 씀)
 NOW=/var/backups/annual-leave/annual_leave_$(date +%Y%m%d_%H%M%S)_pre-restore.dump
-docker exec leave-postgres pg_dump -U leave -Fc \
-  --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes annual_leave &gt; "$NOW"
+docker exec leave-postgres pg_dump -U "$DB_USER" -Fc \
+  --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes "$DB_NAME" &gt; "$NOW"
 chown 10001:10001 "$NOW"
 
 # 3) 백업 파일을 DB 컨테이너로 복사하고 정상 파일인지 확인(표 목록이 나오면 정상)
@@ -2321,12 +2325,12 @@ docker exec leave-postgres pg_restore --list /tmp/restore.dump | head
 # 4) 한 트랜잭션으로 복원: 스키마 지우기 → 백업 넣기. 중간 오류면 전부 되돌아가 DB 는 그대로
 docker exec leave-postgres pg_restore --no-owner -f /tmp/restore.sql /tmp/restore.dump
 docker exec leave-postgres sh -c "printf 'DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n' &gt; /tmp/reset.sql"
-docker exec leave-postgres psql -X -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -U leave -d annual_leave \
+docker exec leave-postgres psql -X -q -o /dev/null -v ON_ERROR_STOP=1 --single-transaction -U "$DB_USER" -d "$DB_NAME" \
   -f /tmp/reset.sql -f /tmp/restore.sql &amp;&amp; echo "복원 성공"
 docker exec leave-postgres rm -f /tmp/restore.dump /tmp/restore.sql /tmp/reset.sql
 
 # 5) 로그인 세션 정리
-docker exec leave-postgres psql -U leave -d annual_leave -c "DELETE FROM spring_session"
+docker exec leave-postgres psql -U "$DB_USER" -d "$DB_NAME" -c "DELETE FROM spring_session"
 
 # 6) 앱 시작. 업데이트를 되돌리는 중이면 먼저 backend/app.jar 를 이전 jar 로 바꾸고 up -d --build
 docker compose -f docker-compose.prod.yml start backend web
