@@ -65,6 +65,7 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { cn } from "@/lib/utils";
+import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
 
@@ -546,6 +547,11 @@ function EmployeeDialog({
   const departmentPath = (id: number) => departments.find((d) => d.id === id)?.path ?? String(id);
 
   const onSave = async () => {
+    // 서버도 같은 규칙으로 막는다(PhoneNumberValidator). 확인 창을 띄우기 전에 먼저 알린다
+    if (!isValidPhone(form.phone)) {
+      toast({ title: PHONE_MESSAGE, variant: "destructive" });
+      return;
+    }
     const lines: string[] = [`${form.name.trim()} (${form.email.trim()})`];
     const after = isSystem ? rolesLabel(employee?.roles) : rolesLabel(form.roles);
     if (isEdit && employee) {
@@ -642,7 +648,14 @@ function EmployeeDialog({
             </Field>
           )}
           <Field id="employee-phone" label="전화번호">
-            <Input id="employee-phone" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+            <Input
+              id="employee-phone"
+              value={form.phone}
+              placeholder="010-1234-5678"
+              aria-invalid={!isValidPhone(form.phone)}
+              onChange={(e) => set("phone", e.target.value)}
+            />
+            {!isValidPhone(form.phone) && <p className="text-sm text-destructive">{PHONE_MESSAGE}</p>}
           </Field>
           <Field id="employee-hire-date" label="입사일">
             <Input id="employee-hire-date" type="date" value={form.hireDate} onChange={(e) => set("hireDate", e.target.value)} />

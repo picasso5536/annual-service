@@ -116,14 +116,15 @@ class SingleLineTest {
         String name = "홍\r\n길동";
         String phone = "010\t1234";
 
-        // when & then: 세 요청 모두 이름·전화번호 두 칸이 걸린다
+        // when & then: 세 요청 모두 이름·전화번호 두 칸이 걸린다(탭이 든 전화번호는 형식 검사(PhoneNumber)에도 걸린다)
         String phoneMessage = "전화번호에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.";
+        String phoneFormat = "전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.";
         assertThat(violations(new EmployeeRequests.Create("a@company.com", name, null, null, phone, DAY, null)))
-                .containsExactlyInAnyOrder(NAME_MESSAGE, phoneMessage);
+                .containsExactlyInAnyOrder(NAME_MESSAGE, phoneMessage, phoneFormat);
         assertThat(violations(new EmployeeRequests.Update("a@company.com", name, null, null, phone, DAY, null)))
-                .containsExactlyInAnyOrder(NAME_MESSAGE, phoneMessage);
+                .containsExactlyInAnyOrder(NAME_MESSAGE, phoneMessage, phoneFormat);
         assertThat(violations(new EmployeeRequests.UpdateMyProfile(name, phone)))
-                .containsExactlyInAnyOrder(NAME_MESSAGE, phoneMessage);
+                .containsExactlyInAnyOrder(NAME_MESSAGE, phoneMessage, phoneFormat);
     }
 
     // 부서명·직급명·휴가 종류 이름·포상 항목·규정 이름·일정 제목은 모두 화면에서 한 줄 입력이고, 엑셀·메일 제목·목록에 그대로 쓰인다.

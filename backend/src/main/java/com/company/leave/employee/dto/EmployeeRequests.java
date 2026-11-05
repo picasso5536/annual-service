@@ -1,5 +1,6 @@
 package com.company.leave.employee.dto;
 
+import com.company.leave.common.validation.PhoneNumber;
 import com.company.leave.common.validation.SingleLine;
 import com.company.leave.employee.domain.Role;
 import jakarta.validation.constraints.Email;
@@ -21,7 +22,7 @@ public final class EmployeeRequests {
             @Size(max = 50) List<Long> departmentIds,
             /** 직급(시스템 설정 › 직급 목록의 id). 비우면 없음 */
             Long positionId,
-            @Size(max = 30) @SingleLine(label = "전화번호") String phone,
+            @Size(max = 30) @SingleLine(label = "전화번호") @PhoneNumber String phone,
             @NotNull LocalDate hireDate,
             /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
             @Size(max = 4) List<Role> roles,
@@ -50,7 +51,7 @@ public final class EmployeeRequests {
             @Size(max = 50) List<Long> departmentIds,
             /** 직급(시스템 설정 › 직급 목록의 id). 비우면 없음 */
             Long positionId,
-            @Size(max = 30) @SingleLine(label = "전화번호") String phone,
+            @Size(max = 30) @SingleLine(label = "전화번호") @PhoneNumber String phone,
             @NotNull LocalDate hireDate,
             /** 권한(팀장·인사관리자, 둘 다 가능). 비우면 사원. 인사관리자는 최상위 부서에 둔다 */
             @Size(max = 4) List<Role> roles,
@@ -79,6 +80,6 @@ public final class EmployeeRequests {
     /** 본인이 바꾸는 칸: 이름·전화번호. 직급은 인사관리자만 부여한다(2026-10-27 사용자 결정) */
     public record UpdateMyProfile(
             @NotBlank @Size(max = 100) @SingleLine(label = "이름") String name,
-            @Size(max = 30) @SingleLine(label = "전화번호") String phone) {
+            @Size(max = 30) @SingleLine(label = "전화번호") @PhoneNumber String phone) {
     }
 }
