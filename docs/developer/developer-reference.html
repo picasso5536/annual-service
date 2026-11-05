@@ -256,7 +256,7 @@
   .erd .rel.dashed .ft { stroke: var(--muted); }
   .erd .rel:hover path, .erd .rel.on path { stroke: var(--accent); stroke-width: 2.4; }
   th, td { padding: 10px 14px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line-soft); }
-  td[rowspan] { text-align: center; vertical-align: middle; }
+  td[rowspan], td.grp { text-align: center; vertical-align: middle; }
   th + th, td + td { border-left: 1px solid var(--line-soft); }
   th { background: var(--head-bg); font-weight: 700; white-space: nowrap; }
   tr:last-child td { border-bottom: 0; }
@@ -2919,15 +2919,15 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>경조사·공가 규정 추가 · 수정 · 삭제</td><td>POST/PUT/DELETE /api/policy/special-rules[/{id}]</td></tr>
   <tr><td>금지 기간 등록 · 등록(여러 날짜) · 수정 · 삭제</td><td>POST /api/policy/blackouts · /batch · PUT · DELETE /{id}</td></tr>
   <tr><td>촉진 자동 발송 설정 변경</td><td>PUT /api/policy/automation/promotion</td></tr>
-  <tr><td>직급</td><td>직급 추가 · 직급 이름 바꾸기 · 직급 순서 바꾸기 · 직급 삭제</td><td>POST /api/positions · PUT /{id} · PUT /order · DELETE /{id}</td></tr>
+  <tr><td class="grp">직급</td><td>직급 추가 · 직급 이름 바꾸기 · 직급 순서 바꾸기 · 직급 삭제</td><td>POST /api/positions · PUT /{id} · PUT /order · DELETE /{id}</td></tr>
   <tr><td rowspan="4">포상</td><td>포상 항목 추가 · 수정 · 삭제</td><td>POST/PUT/DELETE /api/awards/items[/{id}]</td></tr>
   <tr><td>포상 자동 승인 설정 저장</td><td>PUT /api/awards/settings</td></tr>
   <tr><td>포상 신청 · 포상 신청 철회</td><td>POST /api/awards · /{id}/withdraw</td></tr>
   <tr><td>포상 승인 · 포상 반려 · 포상 지급 · 포상 회수</td><td>POST /api/awards/{id}/approve · /reject · /grants · /{id}/revoke</td></tr>
   <tr><td rowspan="2">캘린더·공휴일</td><td>일정 추가 · 일정 추가(여러 날짜) · 일정 수정 · 일정 삭제</td><td>POST /api/calendar/events · /batch · PUT /{id} · DELETE /{id}</td></tr>
   <tr><td>공휴일 동기화</td><td>POST /api/holidays/sync</td></tr>
-  <tr><td>알림</td><td>알림 모두 읽음</td><td>POST /api/notifications/read-all</td></tr>
-  <tr><td>리포트</td><td>연차현황표 엑셀 내보내기(사유 · 비밀번호 받는 사람 · 연도·부서 ID·직원 ID 조건)</td><td>POST /api/reports/leave-usage/export</td></tr>
+  <tr><td class="grp">알림</td><td>알림 모두 읽음</td><td>POST /api/notifications/read-all</td></tr>
+  <tr><td class="grp">리포트</td><td>연차현황표 엑셀 내보내기(사유 · 비밀번호 받는 사람 · 연도·부서 ID·직원 ID 조건)</td><td>POST /api/reports/leave-usage/export</td></tr>
   <tr><td rowspan="4">백업</td><td>지금 백업</td><td>POST /api/backups</td></tr>
   <tr><td>자동 백업 설정 변경</td><td>PUT /api/backups/settings</td></tr>
   <tr><td>백업 파일 삭제</td><td>DELETE /api/backups/{fileName}</td></tr>
