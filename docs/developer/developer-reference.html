@@ -3341,6 +3341,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <h3 id="s16-3"><span class="badge">16-3</span> <span class="ttl">이벤트 로그에 남는 사건 목록</span></h3>
 <div class="note"><strong>데이터를 바꾸는 요청(POST·PUT·PATCH·DELETE)만 기록한다.</strong> 조회(GET)는 기록하지 않으며, 파일이 나가는 내려받기만 예외로 남긴다. 로그인·로그아웃·비밀번호 재설정과 백업 복원은 자동 기록에서 빠지고 서비스가 직접 기록한다. 기록하지 않는 것은 이 절 맨 아래에 정리했다.</div>
 <h4>남는 이벤트</h4>
+<p class="small">총 88가지 동작, 영역 14개(한 줄에 " · " 로 묶은 동작은 하나씩 셌다)</p>
 <p>화면 이벤트 로그에 남는 동작을 영역별로 모은 것이다. "(시스템)"은 사람이 아니라 서버가 행위자(SYSTEM)로 남는 것이다. 각 동작의 요청 주소·행위자·코드 위치는 아래 자세한 표에 있다.</p>
 <table>
   <tr><th>영역</th><th>동작</th></tr>
@@ -3566,6 +3567,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 <!-- ===================================================== -->
 <h2 id="s17"><span class="num">17<span class="vh">.</span></span> <span class="ttl">전체 오류 코드 표(<code>common/exception/ErrorCode</code>)</span></h2>
 <section class="card card-plain">
+<p class="small">총 63개 코드</p>
 <p>모든 오류 응답의 <code>error.code</code> 는 이 enum 의 이름이다. 서비스가 던진 <code>BusinessException</code> 은 HTTP 칸의 상태 그대로 나간다. 서비스 밖에서 생긴 예외(입력 형식, 없는 주소, 권한, 동시 처리 충돌 등)는 <code>GlobalExceptionHandler</code> 가 알맞은 코드를 골라 응답하며, 같은 코드라도 HTTP 상태나 문구를 바꿔 보내는 경우가 있다. 그 경우는 HTTP·의미 칸에 함께 적었다. 응답 모양은 <a href="#s9-1">9-1 절</a>을 참조한다.</p>
 <table>
   <tr><th>코드</th><th>HTTP</th><th>의미</th></tr>
