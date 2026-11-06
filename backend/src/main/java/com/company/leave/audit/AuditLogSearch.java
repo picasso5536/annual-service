@@ -4,15 +4,19 @@ import com.company.leave.audit.domain.AuditLog;
 import com.company.leave.common.search.SearchKeywords;
 import com.company.leave.employee.repository.EmployeeText;
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -25,7 +29,9 @@ import org.springframework.data.jpa.domain.Specification;
  *   <li>대상 ID: 부분 일치. 상세는 암호문이라 찾지 않는다(2026-10-29 추가 결정 2)</li>
  *   <li>동작·대상: 코드 또는 한글 표시 이름(예: "로그인" → LOGIN, "휴가" → leave-requests·leave-types)</li>
  *   <li>결과: "성공" / "실패"</li>
- *   <li>날짜: 2026-10-01, 2026.10.01, 2026-10 (한국 시간 기준 그날·그달)</li>
+ *   <li>날짜: 2026-10-01, 2026.10.01, 2026-10, 2026 (한국 시간 기준 그날·그달·그해)</li>
+ *   <li>시각: 13:01:13(그 초), 13:01(그 분), 13시·13:(그 시). 날짜와 상관없이 하루 중 그 시각(한국 시간).
+ *       날짜와 함께 쓰면("2026-11-05 13:01") 그날 그 시각이다(2026-11-06 사용자 요청)</li>
  * </ul>
  */
 final class AuditLogSearch {
@@ -85,7 +91,54 @@ final class AuditLogSearch {
         if (date != null) {
             or.add(date);
         }
+        String clock = clockPrefix(token);
+        if (clock != null) {
+            or.add(cb.like(koreanClock(root, cb), clock + "%"));
+        }
         return or;
+    }
+
+    /** 13:01:13 · 13:01 · 13시 · 13: (시는 한 자리도 된다: 9:05) */
+    private static final Pattern CLOCK = Pattern.compile("^(\\d{1,2})(?::(\\d{2})(?::(\\d{2}))?|:|시)$");
+
+    /**
+     * 시각 단어를 화면 시각 모양(HH:MM:SS)의 앞부분으로: "13:01:13" → "13:01:13", "13:01" → "13:01:", "13시" → "13:".
+     * 끝에 ":" 를 붙여 "1:"(1시)가 "10:"~"19:" 를 찾지 않게 한다. 시각이 아니거나 범위(0~23시, 0~59분·초) 밖이면 null.
+     */
+    static String clockPrefix(String token) {
+        Matcher m = CLOCK.matcher(token);
+        if (!m.matches()) {
+            return null;
+        }
+        int hour = Integer.parseInt(m.group(1));
+        if (hour > 23) {
+            return null;
+        }
+        StringBuilder prefix = new StringBuilder(String.format("%02d:", hour));
+        if (m.group(2) != null) {
+            int minute = Integer.parseInt(m.group(2));
+            if (minute > 59) {
+                return null;
+            }
+            prefix.append(String.format("%02d", minute));
+            if (m.group(3) != null) {
+                int second = Integer.parseInt(m.group(3));
+                if (second > 59) {
+                    return null;
+                }
+                prefix.append(String.format(":%02d", second));
+            } else {
+                prefix.append(':');
+            }
+        }
+        return prefix.toString();
+    }
+
+    /** 기록 시각의 한국 시간 "HH:MM:SS" (PostgreSQL to_char(timezone('Asia/Seoul', created_at), 'HH24:MI:SS')) */
+    private static Expression<String> koreanClock(Root<AuditLog> root, CriteriaBuilder cb) {
+        Expression<LocalDateTime> local = cb.function("timezone", LocalDateTime.class,
+                cb.literal(ZONE.getId()), root.get("createdAt"));
+        return cb.function("to_char", String.class, local, cb.literal("HH24:MI:SS"));
     }
 
     /** 날짜로 볼 연도 범위. 밖이면 날짜가 아닌 글자로만 찾는다 */
@@ -93,7 +146,7 @@ final class AuditLogSearch {
     static final int MAX_YEAR = 9999;
 
     /**
-     * 2026-10-01 · 2026.10.01 · 2026/10/01 → 그날, 2026-10 → 그달. 날짜가 아니면 null.
+     * 2026-10-01 · 2026.10.01 · 2026/10/01 → 그날, 2026-10 → 그달, 2026 → 그해. 날짜가 아니면 null.
      * 연도가 {@link #MIN_YEAR}~{@link #MAX_YEAR} 밖이면(+999999999-12-31 등) 날짜로 보지 않는다: 다음 날 계산이 넘치거나
      * DB 가 다룰 수 없는 시각이 되어 500 이 나던 것(2026-10-21 오류 분석 M4).
      */
@@ -101,6 +154,11 @@ final class AuditLogSearch {
         String normalized = token.replace('.', '-').replace('/', '-');
         if (normalized.endsWith("-")) {
             normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        if (normalized.matches("\\d{4}")) {
+            int year = Integer.parseInt(normalized);
+            return inRange(year)
+                    ? between(root, cb, LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1)) : null;
         }
         try {
             LocalDate day = LocalDate.parse(normalized);
