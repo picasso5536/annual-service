@@ -268,8 +268,10 @@
   tr:nth-child(even) td { background: var(--zebra); }
   /* 여러 줄을 묶은 칸(과 같은 줄의 한 줄짜리 영역 칸)은 줄무늬 대신 표 머리줄 색으로 통일 */
   tr > td[rowspan], tr > td.grp { background: var(--head-bg); }
-  /* 묶음이 바뀌는 줄 위에 진한 가로 선(머리줄 바로 아래 첫 묶음은 제외) */
-  tr:not(:nth-child(2)):has(> td[rowspan], > td.grp) > td { border-top: 2px solid var(--group-line); }
+  /* 묶음이 바뀌는 줄 위에 진한 색 가로 선(머리줄 바로 아래 첫 묶음은 제외).
+     겹치는 선 중 옅은 선(윗줄 아래 선, 위 묶음 칸 아래 선)은 지워서, 축소해도 옅은 선이 진한 선을 이기지 않게 한다 */
+  tr:not(:nth-child(2)):has(> td[rowspan], > td.grp) > td { border-top: 1px solid var(--group-line); }
+  tr:has(+ tr > td[rowspan], + tr > td.grp) > td, td[rowspan] { border-bottom: 0; }
   td:first-child { font-weight: 500; }
   td ul, td ol { margin: 0.2em 0 0; padding-left: 1.1em; columns: 1; }
   td li { margin: 0.15em 0; }
