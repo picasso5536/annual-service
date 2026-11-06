@@ -2163,6 +2163,18 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </section>
 <section class="card">
 <h3 id="s8-5"><span class="badge">8-5</span> <span class="ttl">휴가 종류와 차감 방식(<code>leave/domain/LeaveType</code>, <code>AnnualDeductionMode</code>)</span></h3>
+<p>휴가 종류는 enum 이 아니라 <code>leave_types</code> 표의 행이다. 처음 설치할 때 표가 비어 있으면 아래 7종을 넣는다(<code>config/init/LeaveDataInitializer</code>, 2-6 절). HR 은 정책 화면에서 종류를 추가·수정할 수 있다(<code>POST</code>·<code>PUT /api/leave-types</code>).</p>
+<table>
+  <tr><th>코드</th><th>이름</th><th>단위(<code>portion</code>)</th><th>차감 일수(<code>deductDays</code>)</th><th>차감 방식</th><th>동료에게 숨김</th><th>유급(<code>paid</code>)</th></tr>
+  <tr><td><code>ANNUAL</code></td><td>연차</td><td>FULL(종일)</td><td>1.0 / 하루</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>HALF_AM</code></td><td>오전 반차</td><td>HALF(반차)</td><td>0.5 / 1회</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>HALF_PM</code></td><td>오후 반차</td><td>HALF(반차)</td><td>0.5 / 1회</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>HOURLY</code></td><td>시간차</td><td>HOURLY(시간)</td><td>0.125 / 1시간</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>CONDOLENCE</code></td><td>경조사 휴가</td><td>FULL(종일)</td><td>0</td><td><code>NONE</code></td><td>O</td><td>O</td></tr>
+  <tr><td><code>SICK</code></td><td>병가</td><td>FULL(종일)</td><td>0</td><td><code>EXHAUST_FIRST</code></td><td>O</td><td>X</td></tr>
+  <tr><td><code>OFFICIAL</code></td><td>공가</td><td>FULL(종일)</td><td>0</td><td><code>NONE</code></td><td>-</td><td>O</td></tr>
+</table>
+<p>코드 <code>SICK</code> 은 FULL 이어야 한다. 진행 중(종료일이 오늘 이후) 신청이 있는 종류의 차감 방식·단위는 바꿀 수 없다(409). 각 칸의 뜻과 차감 방식별 규칙은 아래 두 표와 같다.</p>
 <table>
   <tr><th>필드</th><th>의미</th></tr>
   <tr><td><code>portion</code></td><td>단위: FULL(종일), HALF(반차 0.5일), HOURLY(시간차, 1시간 = 0.125일). 종류별 반차·시간차 허용 플래그는 없고 정책의 <code>halfDayEnabled</code>/<code>hourlyEnabled</code> 가 단위를 허용한다.</td></tr>
@@ -2177,7 +2189,6 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td><code>EXHAUST_FIRST</code>(병가)</td><td>없음</td><td>적용</td><td>미적용</td><td>해당 기간 잔여 연차가 1일 미만이고(<code>LEAVE_ANNUAL_NOT_EXHAUSTED</code>) 대기 중인 차감 신청이 없어야 함(<code>LEAVE_PENDING_ANNUAL_EXISTS</code>). 신청 시와 승인 시 모두 검사. 남은 1일 미만은 소멸시키지 않는다.</td></tr>
   <tr><td><code>NONE</code>(경조사·공가)</td><td>없음</td><td>미적용(금지 기간에도 신청 가능)</td><td>미적용</td><td>없음</td></tr>
 </table>
-<p>초기 종류: 연차(ANNUAL, 1.0, DEDUCT), 오전 반차(HALF_AM, 0.5), 오후 반차(HALF_PM, 0.5), 시간차(HOURLY, 0.125/시간), 경조사 휴가(CONDOLENCE, NONE, 비공개), 병가(SICK, EXHAUST_FIRST, 비공개, 무급), 공가(OFFICIAL, NONE). 코드 <code>SICK</code> 은 FULL 이어야 하며, 진행 중(종료일이 오늘 이후) 신청이 있는 종류의 모드·단위는 바꿀 수 없다(409).</p>
 
 </section>
 <section class="card">
