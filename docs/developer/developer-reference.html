@@ -545,7 +545,7 @@
       <li><a href="#s13-7">13-7 저장소 규칙</a></li>
     </ol>
   </li>
-  <li><a href="#s14"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3L2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="lbl">14. 배포·운영 장애 대응</span></a></li>
+  <li><a href="#s14"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3L2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="lbl">14. 배포·운영 시 주의사항</span></a></li>
   <li><a href="#s15"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span class="lbl">15. 코드에서 확인된 주의 사항</span></a></li>
   <li><a href="#s16"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span class="lbl">16. 로그와 기록</span></a>
     <ol>
@@ -3244,32 +3244,52 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s14"><span class="num">14<span class="vh">.</span></span> <span class="ttl">배포·운영 장애 대응</span></h2>
+<h2 id="s14"><span class="num">14<span class="vh">.</span></span> <span class="ttl">배포·운영 시 주의사항</span></h2>
 <section class="card card-plain">
-<table>
-  <tr><th>증상</th><th>원인</th><th>조치</th></tr>
-  <tr><td>jar 직접 실행 시 DataSource URL 오류로 기동 실패</td><td>기본 프로필이 prod 여서 <code>DB_URL</code> 이 비어 있음</td><td><code>SPRING_PROFILES_ACTIVE=local</code> 또는 <code>--spring.profiles.active=local</code> 지정, 운영이면 <code>DB_URL</code>, <code>DB_USERNAME</code>, 시크릿 <code>db_password</code> 확인</td></tr>
-  <tr><td>기동 중 <code>Schema-validation</code> 오류</td><td>엔티티와 DB 스키마 불일치(마이그레이션 누락, 이전 버전 jar 로 되돌림)</td><td>새 마이그레이션이 포함된 jar 로 기동하거나 백업으로 복원</td></tr>
-  <tr><td>Flyway 체크섬 불일치(<code>Validate failed</code>)</td><td>적용된 마이그레이션 파일이 수정됨</td><td>파일을 원래대로 되돌리고 변경은 새 V 파일로 작성</td></tr>
-  <tr><td>모든 API 가 403 <code>LICENSE_INVALID</code></td><td><code>LICENSE_KEY</code> 누락·만료·host 불일치, 또는 운영 중 만료</td><td><code>GET /api/license</code> 의 <code>reason</code> 확인. 새 키 발급 후 <code>.env</code> 수정, <code>up -d</code> 로 재기동(기동 시에만 평가)</td></tr>
-  <tr><td>로그인 후 즉시 다시 로그인 화면(쿠키 미전송)</td><td>HTTP 로 운영하는데 <code>SESSION_COOKIE_SECURE=true</code></td><td>HTTP 모드(<code>SITE_ADDRESS=:80</code>)면 <code>.env</code> 에 <code>SESSION_COOKIE_SECURE=false</code></td></tr>
-  <tr><td>변경 요청이 403 (CSRF)</td><td><code>X-XSRF-TOKEN</code> 헤더 누락, 토큰 만료</td><td><code>GET /api/auth/csrf</code> 후 재시도. 외부 도구는 쿠키 값을 헤더로 복사</td></tr>
-  <tr><td>로그인 429 가 전 직원에게 발생</td><td>공인 IP 공유 환경에서 IP 단위 차단</td><td>15분 대기 또는 백엔드 재기동(메모리 초기화). Caddy 뒤에 다른 프록시가 있으면 <code>X-Forwarded-For</code> 전달 여부 확인</td></tr>
-  <tr><td>백업 실패 "pg_dump not found" 또는 버전 거부</td><td><code>BACKUP_PG_BIN</code> 경로 오류, 클라이언트 버전이 서버(16)보다 낮음</td><td>운영 이미지에는 PGDG 저장소의 16 버전이 설치됨. 로컬은 <code>BACKUP_PG_BIN</code> 을 16 버전 폴더로</td></tr>
-  <tr><td>백업 파일 쓰기 권한 오류</td><td>호스트 백업 폴더 소유자가 uid 10001 이 아님</td><td><code>chown -R 10001:10001 &lt;BACKUP_DIR&gt;; chmod 700 &lt;BACKUP_DIR&gt;</code></td></tr>
-  <tr><td>복원 후 아무도 로그인되어 있지 않음</td><td>정상 동작(세션 테이블 비움)</td><td>다시 로그인. 복원 중 503 은 <code>/api/backups/status</code> 가 false 가 될 때까지 대기</td></tr>
-  <tr><td>복원 실패 <code>BACKUP_RESTORE_FAILED</code></td><td>덤프 적용 중 오류</td><td>오류 메시지의 사전 백업(pre-restore) 파일로 다시 복원</td></tr>
-  <tr><td>공휴일이 동기화되지 않음</td><td>시크릿 <code>holiday_api_key</code> 비어 있음, API 장애</td><td>자동화 탭 메시지 확인. 키 입력 후 <code>POST /api/holidays/sync?year</code>. 하루 치라도 실패하면 아무것도 쓰지 않는다.</td></tr>
-  <tr><td>메일이 오지 않음</td><td>SMTP 설정·비밀번호 오류, 수신자 이메일 없음</td><td>이벤트 로그에서 <code>mail_send</code> 실패 사유 확인. testenv 에서는 mailpit(8025) 으로 확인. 서버 상태 체크는 메일을 보지 않는다.</td></tr>
-  <tr><td>실시간 갱신이 늦거나 안 됨</td><td>프록시가 SSE 를 버퍼링(압축)함, 탭이 숨김 상태</td><td>Caddy 설정의 <code>/api/realtime</code> 압축 제외 유지. 다른 프록시가 있으면 버퍼링 해제</td></tr>
-  <tr><td>엑셀 업로드 413</td><td>파일 5MB 또는 요청 8MB 초과, Caddy 10MB 초과</td><td>파일 분할</td></tr>
-  <tr><td>Gradle 테스트 <code>ClassNotFoundException</code></td><td>저장소 경로에 비ASCII 문자</td><td>ASCII 경로 정션에서 실행</td></tr>
-  <tr><td><code>bootJar</code> 중 npm 오류</td><td><code>node_modules</code> 없음</td><td><code>frontend/</code> 에서 <code>npm ci</code> 후 재시도</td></tr>
-  <tr><td>기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 또는 "16진수(0~9, a~f) 64자리여야 합니다"</td><td>시크릿 <code>data_key</code> 누락·형식 오류, 로컬은 <code>application-secret.yml</code> 에 <code>app.crypto.key</code> 없음</td><td><code>secrets/data_key</code> 가 16진수 64자리인지 확인. 새 서버면 <code>install.sh</code> 가 만든 파일을, 기존 서버면 보관한 사본을 둔다</td></tr>
-  <tr><td>기동 중 V34 마이그레이션 중단 "대소문자만 다른 같은 이메일을 쓰는 사용자가 N쌍"</td><td>이메일 지문이 소문자 기준이라 대소문자만 다른 두 계정이 충돌</td><td>한쪽 계정의 이메일을 바꾼 뒤 재기동. 마이그레이션은 트랜잭션이라 중단 전 상태로 남는다</td></tr>
-  <tr><td>복원 뒤 로그인 불가, 이름·사유가 "암호화되지 않았거나 알 수 없는 형식" 오류</td><td>덤프를 만든 서버와 <code>data_key</code> 가 다름</td><td>덤프를 만든 서버의 <code>data_key</code> 로 바꾸고 재기동. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다</td></tr>
-  <tr><td>관리자(<code>admin</code>) 비밀번호 분실</td><td>관리자 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 인사관리자가 재설정 메일을 보내도 "관리 전용 계정은 이메일이 없어…" 오류로 거부된다</td><td>DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다</td></tr>
-</table>
+<p>배포와 운영에서 실수하기 쉬운 점과 앱이 일부러 멈추거나 거부하는 조건을 단계별로 모은 것이다. 모든 장애를 다루는 목록은 아니다. 여기에 없는 문제가 생기면 먼저 <code>docker compose -f docker-compose.prod.yml ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 확인한다(<a href="#s3-6">3-6 절</a>, <a href="#s16-5">16-5 절</a>).</p>
+
+<h4>설치와 설정</h4>
+<ul>
+  <li><strong>기본 프로필은 prod 다.</strong> jar 를 직접 실행하면 운영 설정으로 켜지고, <code>DB_URL</code> 이 비어 있어 기동에 실패한다. 로컬에서는 <code>SPRING_PROFILES_ACTIVE=local</code> 을 주고, 운영은 compose 로만 켠다(<a href="#s4-1">4장</a>).</li>
+  <li><strong><code>secrets/data_key</code> 는 한 번 만든 뒤 바꾸거나 지우지 않는다.</strong> 이 키로 개인정보 칸을 암호화하므로, 키가 바뀌거나 없어지면 기존 데이터와 백업의 개인정보를 읽을 수 없다. 파일이 없거나 16진수 64자리가 아니면 앱이 켜지지 않는다. 서버를 옮길 때는 덤프와 함께 이 파일도 옮긴다(<a href="#s3-4">3-4 절</a>, <a href="#s6-10">6-10 절</a>).</li>
+  <li><strong>시크릿 파일은 앱이 켜질 때만 읽는다.</strong> <code>secrets/</code> 의 파일을 고친 뒤에는 <code>restart backend</code> 로 다시 켜야 반영된다(<a href="#s3-4">3-4 절</a>).</li>
+  <li><strong>HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 둔다.</strong> <code>true</code> 이면 브라우저가 HTTP 에서 세션 쿠키를 보내지 않아, 로그인한 뒤 곧바로 로그인 화면으로 돌아간다(<a href="#s3-5">3-5 절</a>).</li>
+  <li><strong>라이선스 키는 앱이 켜질 때만 검사한다.</strong> 키가 없거나 만료·host 불일치면 라이선스 상태 조회를 뺀 모든 API 가 403 <code>LICENSE_INVALID</code> 이다. 키를 바꾸면 <code>.env</code> 수정 뒤 <code>up -d</code> 로 다시 켠다. 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다(<a href="#s6-8">6-8 절</a>).</li>
+</ul>
+
+<h4>새 버전 배포</h4>
+<ul>
+  <li><strong>배포 전에 백업을 받고 옛 jar 를 챙겨 둔다.</strong> 새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 스키마 검증(<code>Schema-validation</code>)에서 기동에 실패한다. 이때는 배포 전 백업으로 복원한다(<a href="#s3-7">3-7 절</a>).</li>
+  <li><strong>이미 적용된 마이그레이션 파일은 고치지 않는다.</strong> 고치면 Flyway 체크섬이 달라져(<code>Validate failed</code>) 앱이 켜지지 않는다. 바꿀 내용은 다음 번호의 새 파일로 쓴다(<a href="#s5-1">5-1 절</a>).</li>
+  <li><strong>데이터를 검사하는 마이그레이션은 기동을 멈출 수 있다.</strong> 예를 들어 V34 는 대소문자만 다른 같은 이메일을 쓰는 사용자가 있으면 "…N쌍" 오류로 멈춘다. 한쪽 이메일을 바꾸고 다시 켠다. 마이그레이션은 트랜잭션이라 멈추기 전 상태로 남는다.</li>
+</ul>
+
+<h4>접속과 로그인</h4>
+<ul>
+  <li><strong>로그인 차단은 IP 단위다.</strong> 회사가 공인 IP 하나로 나가면 몇 사람의 실패가 모여 전 직원의 로그인이 함께 막힐 수 있다(429). 차단 기록은 메모리에만 있어 15분이 지나거나 백엔드를 다시 켜면 풀린다. Caddy 앞에 다른 프록시를 두면 <code>X-Forwarded-For</code> 를 넘겨야 직원별 IP 로 센다(<a href="#s6-5">6-5 절</a>).</li>
+  <li><strong>변경 요청에는 CSRF 토큰이 필요하다.</strong> 화면이 아닌 외부 도구로 API 를 부르면 <code>XSRF-TOKEN</code> 쿠키 값을 <code>X-XSRF-TOKEN</code> 헤더로 함께 보내야 하고, 없으면 403 이다(<a href="#s6-6">6-6 절</a>).</li>
+  <li><strong>앞에 다른 프록시를 두면 실시간 갱신 경로의 버퍼링·압축을 끈다.</strong> <code>/api/realtime</code>(SSE)을 모아서 보내면 다른 사람이 바꾼 내용이 화면에 늦게 보이거나 보이지 않는다. 지금 Caddy 설정은 이 경로를 압축에서 뺀다(<a href="#s10-3">10-3 절</a>).</li>
+  <li><strong>업로드 크기 한도가 있다.</strong> 사용자 엑셀 일괄 등록은 파일 5MB·요청 8MB, Caddy 는 모든 요청 10MB 까지 받는다. 넘으면 413 이므로 파일을 나눠 올린다(<a href="#s6-7">6-7 절</a>).</li>
+</ul>
+
+<h4>백업과 복원</h4>
+<ul>
+  <li><strong>백업 폴더 소유자는 uid 10001 이어야 한다.</strong> 앱 컨테이너가 이 사용자로 돌기 때문에, 호스트 폴더 소유자가 다르면 백업 파일을 쓰지 못한다(<code>chown -R 10001:10001 &lt;BACKUP_DIR&gt;; chmod 700 &lt;BACKUP_DIR&gt;</code>).</li>
+  <li><strong>백업 도구 버전은 DB(16) 이상이어야 한다.</strong> 운영 이미지에는 16 버전이 들어 있다. 로컬에서 백업을 쓰면 <code>BACKUP_PG_BIN</code> 을 16 버전 폴더로 둔다(<a href="#s10-2">10-2 절</a>).</li>
+  <li><strong>복원하면 모든 사용자가 로그아웃된다.</strong> 세션 테이블을 비우기 때문이다. 복원하는 동안 API 는 503 이고, <code>/api/backups/status</code> 가 끝났다고 알릴 때까지 기다린다. 복원이 실패하면 오류 문구에 나온 사전 백업(pre-restore) 파일로 다시 복원한다(<a href="#s10-2">10-2 절</a>).</li>
+  <li><strong>다른 서버의 덤프는 그 서버의 <code>data_key</code> 와 함께 복원한다.</strong> 키가 다르면 복원은 되지만 이름·사유 같은 개인정보 칸을 읽지 못해 로그인할 수 없다. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다(<a href="#s6-10">6-10 절</a>).</li>
+</ul>
+
+<h4>메일과 공휴일</h4>
+<ul>
+  <li><strong>메일 실패는 화면에 보이지 않는다.</strong> 메일은 처리가 끝난 뒤 따로 보내므로 실패해도 본 처리는 성공으로 끝나고, 실패 사유는 이벤트 로그의 메일 발송(<code>mail_send</code>)에만 남는다. 서버 상태 확인(<code>/actuator/health</code>)도 메일을 보지 않는다(<a href="#s11-1">11-1 절</a>).</li>
+  <li><strong>공휴일 API 키가 비어 있으면 동기화를 건너뛴다.</strong> 자동화 탭에 건너뜀으로 남는다. 키를 넣고 다시 켠 뒤 수동으로 동기화한다. 받는 도중 하나라도 실패하면 그 동기화에서는 아무것도 쓰지 않는다(<a href="#s10-1">10-1 절</a>).</li>
+</ul>
+
+<h4>계정</h4>
+<ul>
+  <li><strong>관리자(<code>admin</code>) 비밀번호는 메일로 재설정할 수 없다.</strong> 관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 잊었으면 DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다. 관리자 비밀번호는 따로 안전하게 보관해 둔다.</li>
+</ul>
 
 </section>
 <!-- ===================================================== -->
