@@ -3569,13 +3569,13 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 <p>모든 오류 응답의 <code>error.code</code> 는 이 enum 의 이름이다. 서비스가 던진 <code>BusinessException</code> 은 HTTP 칸의 상태 그대로 나간다. 서비스 밖에서 생긴 예외(입력 형식, 없는 주소, 권한, 동시 처리 충돌 등)는 <code>GlobalExceptionHandler</code> 가 알맞은 코드를 골라 응답하며, 같은 코드라도 HTTP 상태나 문구를 바꿔 보내는 경우가 있다. 그 경우는 HTTP·의미 칸에 함께 적었다. 응답 모양은 <a href="#s9-1">9-1 절</a>을 참조한다.</p>
 <table>
   <tr><th>코드</th><th>HTTP</th><th>의미</th></tr>
-  <tr><td>INVALID_INPUT</td><td>400<br>404·405·413</td><td>입력값 오류. 상황마다 상태와 문구가 다르다.<ul>
-    <li>입력 검사 실패(<code>@Valid</code>): 400, "입력값이 올바르지 않습니다." 칸별 문구는 <code>details</code> 에만 있다. 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 나간다</li>
-    <li>본문을 읽을 수 없음, 주소 조건의 형식이 틀림(숫자 칸에 글자 등), 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>): 400, "요청 값이 올바르지 않습니다. 입력을 확인해 주세요." <code>details</code> 없음</li>
-    <li>없는 주소: 404, "요청한 주소를 찾을 수 없습니다."</li>
-    <li>지원하지 않는 요청 방식: 405, "지원하지 않는 요청 방식입니다."</li>
-    <li>업로드 파일 5MB 초과: 413, "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요."</li>
-  </ul></td></tr>
+  <tr><td rowspan="7">INVALID_INPUT<br><span class="small">입력값 오류</span></td><td>400</td><td>서비스가 입력 규칙 위반으로 직접 던진 경우(<code>BusinessException(INVALID_INPUT, 문구)</code>). 문구는 서비스가 상황마다 쓴 문장이다. 예: "포상 일수는 0.5일 단위로 정해 주세요."</td></tr>
+  <tr><td>400</td><td>요청 본문 입력 검사 실패(<code>@Valid</code>). 문구는 늘 "입력값이 올바르지 않습니다."이고, 칸별 문구는 화면에 보이지 않는 <code>details</code> 에만 있다</td></tr>
+  <tr><td>400</td><td>한 줄 칸의 제어 문자(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>). 입력 검사 실패 중 이 경우만 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 나간다</td></tr>
+  <tr><td>400</td><td>요청 형식 오류: 본문을 읽을 수 없음, 주소 조건의 형식이 틀림(숫자 칸에 글자 등), 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>). "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.", <code>details</code> 없음</td></tr>
+  <tr><td>404</td><td>없는 주소. "요청한 주소를 찾을 수 없습니다."</td></tr>
+  <tr><td>405</td><td>지원하지 않는 요청 방식. "지원하지 않는 요청 방식입니다."</td></tr>
+  <tr><td>413</td><td>업로드 파일 5MB 초과. "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요." 일반 요청 본문 1MB 초과는 <code>REQUEST_TOO_LARGE</code> 다</td></tr>
   <tr><td>NOT_FOUND</td><td>404</td><td>자원 없음</td></tr>
   <tr><td>CONFLICT</td><td>409</td><td>현재 상태와 충돌. 낙관적 잠금 충돌(같은 신청을 두 결재자가 동시에 처리 등), DB 무결성 위반도 이 코드로 나간다</td></tr>
   <tr><td>INTERNAL_ERROR</td><td>500</td><td>내부 오류. 처리기가 따로 없는 예외는 모두 이 코드로 나가고, 서버 로그에 "Unhandled exception" 과 스택이 남는다(<a href="#s16-5">16-5 절</a>)</td></tr>
