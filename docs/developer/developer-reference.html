@@ -416,11 +416,10 @@
   <li><a href="#s1"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg><span class="lbl">1. 시스템 개요</span></a>
     <ol>
       <li><a href="#s1-1">1-1 프로젝트 개요</a></li>
-      <li><a href="#s1-2">1-2 관련 문서 신뢰도</a></li>
-      <li><a href="#s1-3">1-3 시스템 아키텍처</a></li>
-      <li><a href="#s1-4">1-4 요청 처리 흐름</a></li>
-      <li><a href="#s1-5">1-5 기술 스택</a></li>
-      <li><a href="#s1-6">1-6 저장소 구조</a></li>
+      <li><a href="#s1-2">1-2 시스템 아키텍처</a></li>
+      <li><a href="#s1-3">1-3 요청 처리 흐름</a></li>
+      <li><a href="#s1-4">1-4 기술 스택</a></li>
+      <li><a href="#s1-5">1-5 저장소 구조</a></li>
     </ol>
   </li>
   <li><a href="#s2"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span class="lbl">2. 로컬 개발 환경 구성과 실행</span></a>
@@ -582,33 +581,8 @@
 
 </section>
 <section class="card">
-<h3 id="s1-2"><span class="badge">1-2</span> <span class="ttl">관련 문서 신뢰도</span></h3>
-<p>본 문서 밖에 있는 문서와, 각 문서를 지금 코드 기준으로 얼마나 믿어도 되는지를 정리한다. 최종 수정은 git 의 마지막 커밋 날짜이며 2026년 11월 5일에 확인했다. 문서와 코드가 다르면 코드가 맞다.</p>
-<table>
-  <tr><th>문서</th><th>위치</th><th>최종 수정</th><th>상태</th></tr>
-  <tr><td>API 명세</td><td>Swagger UI <code>/swagger-ui</code>(local 프로필에서만 열림). 경로별 요약은 <a href="#s9-2">9-2 절</a></td><td>코드에서 자동 생성</td><td>최신</td></tr>
-  <tr><td>테이블 구조(ERD)</td><td>본 문서 <a href="#s5">5장</a></td><td>2026-11-04 코드 대조</td><td>최신. 다르면 Flyway 스크립트(<code>backend/src/main/resources/db/migration</code>)가 기준</td></tr>
-  <tr><td>연차 규칙 요약</td><td><code>docs/policy/policy-overview.md</code></td><td>2026-11-03</td><td>최신. 규칙을 바꿀 때 함께 고친다</td></tr>
-  <tr><td>결정 기록(24개)</td><td><code>docs/decisions/</code></td><td>2026-10-07 ~ 2026-11-03</td><td>결정한 날의 기록. 나중에 바뀐 부분은 문서 안에 "바뀜(날짜 결정)"으로 덧붙여 있다. ❓ 는 아직 정하지 않은 항목</td></tr>
-  <tr><td>ZAP 점검 기록</td><td><code>docs/decisions/2026-11-03-zap-active-scan.md</code></td><td>2026-11-03</td><td>1차 검사 결과까지. 2차 검사 결과는 아직 반영하지 않았다</td></tr>
-  <tr><td>배포·백업·복원</td><td><code>docs/operations/DEPLOY.md</code></td><td>2026-11-03</td><td>대체로 최신. 수동 복원 명령의 DB 사용자·이름이 <code>leave</code> / <code>annual_leave</code> 로 고정되어 있다(본 문서 <a href="#s10-2">10-2 절</a>은 변수로 쓴다). 6-3 시크릿 암호화 보관을 "선택·권장"으로 적었으나 지금은 쓰지 않는다(<a href="#s3-4">3-4 절</a>)</td></tr>
-  <tr><td>보안 개요</td><td><code>docs/security/SECURITY.md</code></td><td>2026-11-03</td><td>대체로 최신. 시크릿 암호화 보관을 "선택·권장"으로 적었으나 지금은 쓰지 않는다(<a href="#s3-4">3-4 절</a>)</td></tr>
-  <tr><td>저장소 소개</td><td><code>README.md</code></td><td>2026-10-28</td><td>일부 낡음. "한 사람은 권한을 하나만 가진다"고 적혀 있으나 지금은 여러 개를 가질 수 있다(<a href="#s7-1">7-1 절</a>). 프로젝트 구조에 <code>award</code>, <code>position</code> 패키지가 없다</td></tr>
-  <tr><td>로컬 실행·종료</td><td><code>docs/operations/RUN.md</code></td><td>2026-10-30</td><td>알려진 차이 없음</td></tr>
-  <tr><td>테스트 환경</td><td><code>testenv/README.md</code></td><td>2026-10-30</td><td>알려진 차이 없음. 테스트 계정 목록이 있다</td></tr>
-  <tr><td>라이선스 발급</td><td><code>docs/operations/LICENSING.md</code></td><td>2026-10-20</td><td>알려진 차이 없음. 공급사가 키를 발급할 때 쓴다</td></tr>
-  <tr><td>기능 테스트 체크리스트</td><td><code>docs/testing/functional-test-checklist.md</code>, 2차 <code>functional-test-checklist-2026-10-23.md</code></td><td>2026-11-04</td><td>최신. testenv 에서 화면을 확인하며 체크한다</td></tr>
-  <tr><td>사원 사용 안내서</td><td><code>docs/user/employee-guide.html</code></td><td>2026-11-05</td><td>작성 중. 사원 권한 화면만 있다</td></tr>
-  <tr><td>옛 개발자 문서</td><td><code>docs/developer/developer-guide.md</code>, <code>docs/developer/topics/*.md</code>, <code>docs/developer/developer-handbook.html</code></td><td>2026-10-30</td><td>더 이상 고치지 않는다. 본 문서가 대신한다</td></tr>
-  <tr><td>초기 화면 점검</td><td><code>docs/design-audit-2026-09-22.md</code></td><td>2026-09-29</td><td>참고용. 초기 화면 기준이라 지금 화면과 다르다</td></tr>
-  <tr><td>지난 자료</td><td><code>_notUse/</code></td><td>-</td><td>사용하지 않는다</td></tr>
-</table>
-<p class="small">파일의 최종 수정일은 <code>git log -1 --format=%ad --date=short -- &lt;파일&gt;</code> 로 확인한다.</p>
-
-</section>
-<section class="card">
-<h3 id="s1-3"><span class="badge">1-3</span> <span class="ttl">시스템 아키텍처</span></h3>
-<p>화면(React)과 서버(Spring Boot)는 jar 파일 하나로 묶여 함께 배포되고, 데이터는 PostgreSQL 한 곳에 저장된다. 운영 환경은 세 개의 컨테이너로 구성된다. 프런트엔드 정적 파일은 백엔드 jar 안에 번들되므로 Caddy 는 정적 파일을 직접 서비스하지 않고 모든 요청을 백엔드로 전달한다. 요청 하나가 서버 안에서 거치는 단계는 <a href="#s1-4">1-4 절</a>, 백엔드 패키지와 프런트엔드 폴더는 <a href="#s1-6">1-6 절</a>을 참조한다.</p>
+<h3 id="s1-2"><span class="badge">1-2</span> <span class="ttl">시스템 아키텍처</span></h3>
+<p>화면(React)과 서버(Spring Boot)는 jar 파일 하나로 묶여 함께 배포되고, 데이터는 PostgreSQL 한 곳에 저장된다. 운영 환경은 세 개의 컨테이너로 구성된다. 프런트엔드 정적 파일은 백엔드 jar 안에 번들되므로 Caddy 는 정적 파일을 직접 서비스하지 않고 모든 요청을 백엔드로 전달한다. 요청 하나가 서버 안에서 거치는 단계는 <a href="#s1-3">1-3 절</a>, 백엔드 패키지와 프런트엔드 폴더는 <a href="#s1-5">1-5 절</a>을 참조한다.</p>
 <figure class="arch">
 <div class="arch-view">
 <svg viewBox="0 0 1000 710" role="img" aria-labelledby="arch-title arch-desc">
@@ -703,7 +677,7 @@
 
 </section>
 <section class="card">
-<h3 id="s1-4"><span class="badge">1-4</span> <span class="ttl">요청 처리 흐름</span></h3>
+<h3 id="s1-3"><span class="badge">1-3</span> <span class="ttl">요청 처리 흐름</span></h3>
 <p>API 요청 하나가 들어와서 응답이 나갈 때까지 거치는 단계다.</p>
 <pre><code>요청 → [주소 검사 · 라이선스 검사 · 복원 중 검사] → 크기 검사 → 로그인 확인 → 이벤트 로그 → 권한 확인 → 컨트롤러 → 응답
         (셋끼리 순서는 정해져 있지 않음)</code></pre>
@@ -726,7 +700,7 @@
 
 </section>
 <section class="card">
-<h3 id="s1-5"><span class="badge">1-5</span> <span class="ttl">기술 스택</span></h3>
+<h3 id="s1-4"><span class="badge">1-4</span> <span class="ttl">기술 스택</span></h3>
 <table>
   <tr><th>구분</th><th>항목</th><th>버전·비고</th></tr>
   <tr><td rowspan="9">백엔드</td><td>Java</td><td>21 (Gradle 툴체인, foojay-resolver 로 자동 내려받기)</td></tr>
@@ -751,7 +725,7 @@
 
 </section>
 <section class="card">
-<h3 id="s1-6"><span class="badge">1-6</span> <span class="ttl">저장소 구조</span></h3>
+<h3 id="s1-5"><span class="badge">1-5</span> <span class="ttl">저장소 구조</span></h3>
 <p>이 문서에서 자바 클래스 경로는 <code>backend/src/main/java/com/company/leave/</code> 아래, 프런트엔드 경로는 <code>frontend/src/</code> 아래를 기준으로 줄여 적는다(예: <code>auth/AuthService</code>, <code>lib/leaveFormat.ts</code>).</p>
 <table>
   <tr><th>경로</th><th>내용</th></tr>
@@ -2369,7 +2343,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <!-- ===================================================== -->
 <h2 id="s9"><span class="num">9<span class="vh">.</span></span> <span class="ttl">기능별 주요 API</span></h2>
 <div class="chapter-intro">
-<p>경로마다 무엇이 있는지와 주요 API 만 적었다. 전체 목록과 요청·응답 형식은 local 프로필의 Swagger UI(<code>/swagger-ui</code>)에서 본다. 역할별로 열 수 있는 화면은 <a href="#s12-1">12-1 절</a>, 패키지별 역할은 <a href="#s1-6">1-6 저장소 구조</a>를 참조한다.</p>
+<p>경로마다 무엇이 있는지와 주요 API 만 적었다. 전체 목록과 요청·응답 형식은 local 프로필의 Swagger UI(<code>/swagger-ui</code>)에서 본다. 역할별로 열 수 있는 화면은 <a href="#s12-1">12-1 절</a>, 패키지별 역할은 <a href="#s1-5">1-5 저장소 구조</a>를 참조한다.</p>
 
 </div>
 <section class="card">
