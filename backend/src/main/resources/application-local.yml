@@ -7,8 +7,9 @@ spring:
       - optional:file:./backend/application-secret.yml
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/annual_leave}
-    username: ${DB_USERNAME:leave}
-    password: ${DB_PASSWORD:leave1234}
+    # 내 PC 개발 DB(docker-compose.yml 의 postgres) 전용 값. 공개돼도 되는 값이라 그대로 적는다(운영·testenv 는 Docker secret)
+    username: leave
+    password: leave1234
     hikari:
       maximum-pool-size: 10
   jpa:
