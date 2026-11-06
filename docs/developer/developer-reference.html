@@ -2874,6 +2874,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 </section>
 <section class="card">
 <h3 id="s16-3"><span class="badge">16-3</span> <span class="ttl">이벤트 로그에 남는 사건 목록</span></h3>
+<div class="note"><strong>데이터를 바꾸는 요청(POST·PUT·PATCH·DELETE)만 기록한다.</strong> 조회(GET)는 기록하지 않으며, 파일이 나가는 내려받기만 예외로 남긴다. 로그인·로그아웃·비밀번호 재설정과 백업 복원은 자동 기록에서 빠지고 서비스가 직접 기록한다. 기록하지 않는 것은 이 절 맨 아래에 정리했다.</div>
 <h4>자동 기록되는 상세 문구와 요청</h4>
 <table>
   <tr><th>영역</th><th>상세 문구</th><th>요청</th></tr>
