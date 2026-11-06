@@ -3445,7 +3445,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 </section>
 <section class="card">
 <h3 id="s16-3"><span class="badge">16-3</span> <span class="ttl">이벤트 로그에 남는 사건 목록</span></h3>
-<div class="note"><strong>데이터를 바꾸는 요청(POST·PUT·PATCH·DELETE)만 기록한다.</strong> 조회(GET)는 기록하지 않으며, 파일이 나가는 내려받기만 예외로 남긴다. 로그인·로그아웃·비밀번호 재설정과 백업 복원은 자동 기록에서 빠지고 서비스가 직접 기록한다. 기록하지 않는 것은 이 절 맨 아래에 정리했다.</div>
+<div class="note"><strong>데이터를 바꾸는 요청(POST·PUT·PATCH·DELETE)만 기록한다.</strong> 조회(GET)는 기록하지 않으며, 파일이 나가는 내려받기만 예외로 남긴다. 로그인·로그아웃·비밀번호 재설정과 백업 복원은 자동 기록에서 빠지고 서비스가 직접 기록한다. 기록하지 않는 것은 이 장 맨 아래에 정리했다.</div>
 <h4>남는 이벤트</h4>
 <p>화면 이벤트 로그에 남는 동작을 영역별로 모은 것이다. "(시스템)"은 사람이 아니라 서버가 행위자(SYSTEM)로 남는 것이다. 각 동작의 요청 주소·행위자·코드 위치는 아래 자세한 표에 있다.</p>
 <p class="small count">총 88가지 동작, 영역 14개(한 줄에 " · " 로 묶은 동작은 하나씩 셌다)</p>
@@ -3752,7 +3752,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 
 </section>
 
-<p class="small">본 문서는 2026년 11월 5일 기준 코드와 대조했다. 코드가 바뀌면 해당 절을 함께 갱신한다.</p>
+<p class="small">본 문서는 2026년 11월 5일 기준 코드와 대조했다. 코드가 바뀌면 해당 장을 함께 갱신한다.</p>
 
 <button id="to-top" type="button" aria-label="맨 위로">↑ 맨 위로</button>
 <script>
