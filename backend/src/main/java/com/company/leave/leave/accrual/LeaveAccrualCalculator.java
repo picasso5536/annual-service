@@ -60,9 +60,11 @@ public class LeaveAccrualCalculator {
             if (totalDays <= 0) {
                 return BigDecimal.ZERO;
             }
+            // 상한도 적용한다: 예전에 저장된 정책이 기본 연차 > 상한이면 회계연도 첫날 입사자가 상한을 넘겨 받았다(2026-11-06)
             return policy.getBaseAnnualDays()
                     .multiply(BigDecimal.valueOf(workedDays))
-                    .divide(BigDecimal.valueOf(totalDays), 1, RoundingMode.HALF_UP);
+                    .divide(BigDecimal.valueOf(totalDays), 1, RoundingMode.HALF_UP)
+                    .min(policy.getMaxAnnualDays());
         }
 
         int yearsAtFiscalStart = completedYears(hireDate, fiscalStart);

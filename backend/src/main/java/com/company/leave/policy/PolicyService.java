@@ -47,6 +47,12 @@ public class PolicyService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "회계연도 시작일: " + req.fiscalStartMonth() + "월은 "
                     + lastDay + "일까지 있습니다.");
         }
+        // 기본 연차가 상한보다 크면 1년차부터 상한에 잘려 기본 연차 칸이 뜻을 잃는다(2026-11-06 사용자 요청: 저장을 막는다)
+        if (req.baseAnnualDays().compareTo(req.maxAnnualDays()) > 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "기본 연차("
+                    + req.baseAnnualDays().stripTrailingZeros().toPlainString() + "일)는 상한(최대 연차, "
+                    + req.maxAnnualDays().stripTrailingZeros().toPlainString() + "일)보다 클 수 없습니다.");
+        }
         LocalTime runTime = parseRunTime(req.grantRunTime());
         LeavePolicy policy = getActivePolicy();
         policy.apply(req.toSettings());
