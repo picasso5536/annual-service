@@ -160,6 +160,17 @@
   .card-head { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; font-weight: 800; margin: 0 0 14px; line-height: 1.3; }
   .card-head svg { width: 20px; height: 20px; flex: none; color: var(--accent-text); }
   .chapter-intro { margin: 0 0 18px; }
+  /* 주의사항 카드(14장): 묶음 제목 옆 영어 꼬리표, 넓은 화면에서 두 칸 */
+  h4.tip-group { display: flex; align-items: center; gap: 10px; margin-top: 30px; }
+  h4.tip-group::before { margin-right: 0; }
+  h4.tip-group .tag { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+  .tips { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin: 0 0 12px; }
+  .tip { display: flex; flex-direction: column; padding: 18px 22px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; break-inside: avoid; }
+  .tip-head { display: flex; align-items: flex-start; gap: 12px; font-weight: 800; font-size: 1.04rem; line-height: 1.45; margin: 0 0 8px; }
+  .tip-ico { width: 24px; height: 24px; flex: none; color: var(--accent-text); margin-top: -1px; }
+  .tip p { margin: 0 0 12px; color: var(--fg-2); }
+  .tip-ref { margin-top: auto; display: flex; align-items: center; gap: 7px; font-size: 0.9rem; color: var(--muted); }
+  .tip-doc { width: 16px; height: 16px; flex: none; color: var(--accent-text); }
   .card > ul, .card > ol { margin: 6px 0 18px; padding: 14px 20px; background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 10px; }
   .card > ul { list-style: none; column-gap: 40px; }
   .card > ul > li { position: relative; padding-left: 20px; break-inside: avoid; }
@@ -330,6 +341,7 @@
     main { width: calc(100% - 48px); margin: 24px auto 64px; padding: 44px 44px 88px; }
   }
   @media (max-width: 960px) {
+    .tips { grid-template-columns: 1fr; }
     .appbar { padding: 0 16px; gap: 10px; }
     .search { width: 180px; }
     .layout { grid-template-columns: 1fr; }
@@ -3248,48 +3260,121 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <section class="card card-plain">
 <p>배포와 운영에서 실수하기 쉬운 점과 앱이 일부러 멈추거나 거부하는 조건을 단계별로 모은 것이다. 모든 장애를 다루는 목록은 아니다. 여기에 없는 문제가 생기면 먼저 <code>docker compose -f docker-compose.prod.yml ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 확인한다(<a href="#s3-6">3-6 절</a>, <a href="#s16-5">16-5 절</a>).</p>
 
-<h4>설치와 설정</h4>
-<ul>
-  <li><strong>기본 프로필은 prod 다.</strong> jar 를 직접 실행하면 운영 설정으로 켜지고, <code>DB_URL</code> 이 비어 있어 기동에 실패한다. 로컬에서는 <code>SPRING_PROFILES_ACTIVE=local</code> 을 주고, 운영은 compose 로만 켠다(<a href="#s4-1">4장</a>).</li>
-  <li><strong><code>secrets/data_key</code> 는 한 번 만든 뒤 바꾸거나 지우지 않는다.</strong> 이 키로 개인정보 칸을 암호화하므로, 키가 바뀌거나 없어지면 기존 데이터와 백업의 개인정보를 읽을 수 없다. 파일이 없거나 16진수 64자리가 아니면 앱이 켜지지 않는다. 서버를 옮길 때는 덤프와 함께 이 파일도 옮긴다(<a href="#s3-4">3-4 절</a>, <a href="#s6-10">6-10 절</a>).</li>
-  <li><strong>시크릿 파일은 앱이 켜질 때만 읽는다.</strong> <code>secrets/</code> 의 파일을 고친 뒤에는 <code>restart backend</code> 로 다시 켜야 반영된다(<a href="#s3-4">3-4 절</a>).</li>
-  <li><strong>HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 둔다.</strong> <code>true</code> 이면 브라우저가 HTTP 에서 세션 쿠키를 보내지 않아, 로그인한 뒤 곧바로 로그인 화면으로 돌아간다(<a href="#s3-5">3-5 절</a>).</li>
-  <li><strong>라이선스 키는 앱이 켜질 때만 검사한다.</strong> 키가 없거나 만료·host 불일치면 라이선스 상태 조회를 뺀 모든 API 가 403 <code>LICENSE_INVALID</code> 이다. 키를 바꾸면 <code>.env</code> 수정 뒤 <code>up -d</code> 로 다시 켠다. 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다(<a href="#s6-8">6-8 절</a>).</li>
-</ul>
+<h4 class="tip-group">설치와 설정 <span class="tag">CONFIGURATION</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>기본 프로필은 prod 다.</span></div>
+    <p>jar 를 직접 실행하면 운영 설정으로 켜지고, <code>DB_URL</code> 이 비어 있어 기동에 실패한다. 로컬에서는 <code>SPRING_PROFILES_ACTIVE=local</code> 을 주고, 운영은 compose 로만 켠다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s4-1">4장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><code>secrets/data_key</code> 는 한 번 만든 뒤 바꾸거나 지우지 않는다.</span></div>
+    <p>이 키로 개인정보 칸을 암호화하므로, 키가 바뀌거나 없어지면 기존 데이터와 백업의 개인정보를 읽을 수 없다. 파일이 없거나 16진수 64자리가 아니면 앱이 켜지지 않는다. 서버를 옮길 때는 덤프와 함께 이 파일도 옮긴다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 절</a>, <a href="#s6-10">6-10 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span>시크릿 파일은 앱이 켜질 때만 읽는다.</span></div>
+    <p><code>secrets/</code> 의 파일을 고친 뒤에는 <code>restart backend</code> 로 다시 켜야 반영된다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 둔다.</span></div>
+    <p><code>true</code> 이면 브라우저가 HTTP 에서 세션 쿠키를 보내지 않아, 로그인한 뒤 곧바로 로그인 화면으로 돌아간다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-5">3-5 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span>라이선스 키는 앱이 켜질 때만 검사한다.</span></div>
+    <p>키가 없거나 만료·host 불일치면 라이선스 상태 조회를 뺀 모든 API 가 403 <code>LICENSE_INVALID</code> 이다. 키를 바꾸면 <code>.env</code> 수정 뒤 <code>up -d</code> 로 다시 켠다. 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-8">6-8 절</a></span></div>
+  </div>
+</div>
 
-<h4>새 버전 배포</h4>
-<ul>
-  <li><strong>배포 전에 백업을 받고 옛 jar 를 챙겨 둔다.</strong> 새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 스키마 검증(<code>Schema-validation</code>)에서 기동에 실패한다. 이때는 배포 전 백업으로 복원한다(<a href="#s3-7">3-7 절</a>).</li>
-  <li><strong>이미 적용된 마이그레이션 파일은 고치지 않는다.</strong> 고치면 Flyway 체크섬이 달라져(<code>Validate failed</code>) 앱이 켜지지 않는다. 바꿀 내용은 다음 번호의 새 파일로 쓴다(<a href="#s5-1">5-1 절</a>).</li>
-  <li><strong>데이터를 검사하는 마이그레이션은 기동을 멈출 수 있다.</strong> 예를 들어 V34 는 대소문자만 다른 같은 이메일을 쓰는 사용자가 있으면 "…N쌍" 오류로 멈춘다. 한쪽 이메일을 바꾸고 다시 켠다. 마이그레이션은 트랜잭션이라 멈추기 전 상태로 남는다.</li>
-</ul>
+<h4 class="tip-group">새 버전 배포 <span class="tag">DEPLOYMENT</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15.5c-1.5 1.5-2 5-2 5s3.5-.5 5-2"/><path d="M9 15l-3-3c1-4.2 4.6-8.3 12-9-.7 7.4-4.8 11-9 12z"/><circle cx="15" cy="9" r="1.6"/></svg><span>배포 전에 백업을 받고 옛 jar 를 챙겨 둔다.</span></div>
+    <p>새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 스키마 검증(<code>Schema-validation</code>)에서 기동에 실패한다. 이때는 배포 전 백업으로 복원한다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7">3-7 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 15.5l5-5M14.5 15.5l-5-5"/></svg><span>이미 적용된 마이그레이션 파일은 고치지 않는다.</span></div>
+    <p>고치면 Flyway 체크섬이 달라져(<code>Validate failed</code>) 앱이 켜지지 않는다. 바꿀 내용은 다음 번호의 새 파일로 쓴다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s5-1">5-1 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span>데이터를 검사하는 마이그레이션은 기동을 멈출 수 있다.</span></div>
+    <p>예를 들어 V34 는 대소문자만 다른 같은 이메일을 쓰는 사용자가 있으면 "…N쌍" 오류로 멈춘다. 한쪽 이메일을 바꾸고 다시 켠다. 마이그레이션은 트랜잭션이라 멈추기 전 상태로 남는다.</p>
+  </div>
+</div>
 
-<h4>접속과 로그인</h4>
-<ul>
-  <li><strong>로그인 차단은 IP 단위다.</strong> 회사가 공인 IP 하나로 나가면 몇 사람의 실패가 모여 전 직원의 로그인이 함께 막힐 수 있다(429). 차단 기록은 메모리에만 있어 15분이 지나거나 백엔드를 다시 켜면 풀린다. Caddy 앞에 다른 프록시를 두면 <code>X-Forwarded-For</code> 를 넘겨야 직원별 IP 로 센다(<a href="#s6-5">6-5 절</a>).</li>
-  <li><strong>변경 요청에는 CSRF 토큰이 필요하다.</strong> 화면이 아닌 외부 도구로 API 를 부르면 <code>XSRF-TOKEN</code> 쿠키 값을 <code>X-XSRF-TOKEN</code> 헤더로 함께 보내야 하고, 없으면 403 이다(<a href="#s6-6">6-6 절</a>).</li>
-  <li><strong>앞에 다른 프록시를 두면 실시간 갱신 경로의 버퍼링·압축을 끈다.</strong> <code>/api/realtime</code>(SSE)을 모아서 보내면 다른 사람이 바꾼 내용이 화면에 늦게 보이거나 보이지 않는다. 지금 Caddy 설정은 이 경로를 압축에서 뺀다(<a href="#s10-3">10-3 절</a>).</li>
-  <li><strong>업로드 크기 한도가 있다.</strong> 사용자 엑셀 일괄 등록은 파일 5MB·요청 8MB, Caddy 는 모든 요청 10MB 까지 받는다. 넘으면 413 이므로 파일을 나눠 올린다(<a href="#s6-7">6-7 절</a>).</li>
-</ul>
+<h4 class="tip-group">접속과 로그인 <span class="tag">ACCESS</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>로그인 차단은 IP 단위다.</span></div>
+    <p>회사가 공인 IP 하나로 나가면 몇 사람의 실패가 모여 전 직원의 로그인이 함께 막힐 수 있다(429). 차단 기록은 메모리에만 있어 15분이 지나거나 백엔드를 다시 켜면 풀린다. Caddy 앞에 다른 프록시를 두면 <code>X-Forwarded-For</code> 를 넘겨야 직원별 IP 로 센다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-5">6-5 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M12 9v3.5M12 15.5h.01"/></svg><span>변경 요청에는 CSRF 토큰이 필요하다.</span></div>
+    <p>화면이 아닌 외부 도구로 API 를 부르면 <code>XSRF-TOKEN</code> 쿠키 값을 <code>X-XSRF-TOKEN</code> 헤더로 함께 보내야 하고, 없으면 403 이다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-6">6-6 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 10a11 11 0 0 1 15 0M7.5 13.5a6.5 6.5 0 0 1 9 0"/><path d="M12 17.5h.01"/></svg><span>앞에 다른 프록시를 두면 실시간 갱신 경로의 버퍼링·압축을 끈다.</span></div>
+    <p><code>/api/realtime</code>(SSE)을 모아서 보내면 다른 사람이 바꾼 내용이 화면에 늦게 보이거나 보이지 않는다. 지금 Caddy 설정은 이 경로를 압축에서 뺀다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-3">10-3 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>업로드 크기 한도가 있다.</span></div>
+    <p>사용자 엑셀 일괄 등록은 파일 5MB·요청 8MB, Caddy 는 모든 요청 10MB 까지 받는다. 넘으면 413 이므로 파일을 나눠 올린다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-7">6-7 절</a></span></div>
+  </div>
+</div>
 
-<h4>백업과 복원</h4>
-<ul>
-  <li><strong>백업 폴더 소유자는 uid 10001 이어야 한다.</strong> 앱 컨테이너가 이 사용자로 돌기 때문에, 호스트 폴더 소유자가 다르면 백업 파일을 쓰지 못한다(<code>chown -R 10001:10001 &lt;BACKUP_DIR&gt;; chmod 700 &lt;BACKUP_DIR&gt;</code>).</li>
-  <li><strong>백업 도구 버전은 DB(16) 이상이어야 한다.</strong> 운영 이미지에는 16 버전이 들어 있다. 로컬에서 백업을 쓰면 <code>BACKUP_PG_BIN</code> 을 16 버전 폴더로 둔다(<a href="#s10-2">10-2 절</a>).</li>
-  <li><strong>복원하면 모든 사용자가 로그아웃된다.</strong> 세션 테이블을 비우기 때문이다. 복원하는 동안 API 는 503 이고, <code>/api/backups/status</code> 가 끝났다고 알릴 때까지 기다린다. 복원이 실패하면 오류 문구에 나온 사전 백업(pre-restore) 파일로 다시 복원한다(<a href="#s10-2">10-2 절</a>).</li>
-  <li><strong>다른 서버의 덤프는 그 서버의 <code>data_key</code> 와 함께 복원한다.</strong> 키가 다르면 복원은 되지만 이름·사유 같은 개인정보 칸을 읽지 못해 로그인할 수 없다. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다(<a href="#s6-10">6-10 절</a>).</li>
-</ul>
+<h4 class="tip-group">백업과 복원 <span class="tag">BACKUP</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg><span>백업 폴더 소유자는 uid 10001 이어야 한다.</span></div>
+    <p>앱 컨테이너가 이 사용자로 돌기 때문에, 호스트 폴더 소유자가 다르면 백업 파일을 쓰지 못한다(<code>chown -R 10001:10001 &lt;BACKUP_DIR&gt;; chmod 700 &lt;BACKUP_DIR&gt;</code>).</p>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>백업 도구 버전은 DB(16) 이상이어야 한다.</span></div>
+    <p>운영 이미지에는 16 버전이 들어 있다. 로컬에서 백업을 쓰면 <code>BACKUP_PG_BIN</code> 을 16 버전 폴더로 둔다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-2">10-2 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>복원하면 모든 사용자가 로그아웃된다.</span></div>
+    <p>세션 테이블을 비우기 때문이다. 복원하는 동안 API 는 503 이고, <code>/api/backups/status</code> 가 끝났다고 알릴 때까지 기다린다. 복원이 실패하면 오류 문구에 나온 사전 백업(pre-restore) 파일로 다시 복원한다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-2">10-2 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span>다른 서버의 덤프는 그 서버의 <code>data_key</code> 와 함께 복원한다.</span></div>
+    <p>키가 다르면 복원은 되지만 이름·사유 같은 개인정보 칸을 읽지 못해 로그인할 수 없다. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-10">6-10 절</a></span></div>
+  </div>
+</div>
 
-<h4>메일과 공휴일</h4>
-<ul>
-  <li><strong>메일 실패는 화면에 보이지 않는다.</strong> 메일은 처리가 끝난 뒤 따로 보내므로 실패해도 본 처리는 성공으로 끝나고, 실패 사유는 이벤트 로그의 메일 발송(<code>mail_send</code>)에만 남는다. 서버 상태 확인(<code>/actuator/health</code>)도 메일을 보지 않는다(<a href="#s11-1">11-1 절</a>).</li>
-  <li><strong>공휴일 API 키가 비어 있으면 동기화를 건너뛴다.</strong> 자동화 탭에 건너뜀으로 남는다. 키를 넣고 다시 켠 뒤 수동으로 동기화한다. 받는 도중 하나라도 실패하면 그 동기화에서는 아무것도 쓰지 않는다(<a href="#s10-1">10-1 절</a>).</li>
-</ul>
+<h4 class="tip-group">메일과 공휴일 <span class="tag">MAIL &amp; HOLIDAY</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span>메일 실패는 화면에 보이지 않는다.</span></div>
+    <p>메일은 처리가 끝난 뒤 따로 보내므로 실패해도 본 처리는 성공으로 끝나고, 실패 사유는 이벤트 로그의 메일 발송(<code>mail_send</code>)에만 남는다. 서버 상태 확인(<code>/actuator/health</code>)도 메일을 보지 않는다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s11-1">11-1 절</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>공휴일 API 키가 비어 있으면 동기화를 건너뛴다.</span></div>
+    <p>자동화 탭에 건너뜀으로 남는다. 키를 넣고 다시 켠 뒤 수동으로 동기화한다. 받는 도중 하나라도 실패하면 그 동기화에서는 아무것도 쓰지 않는다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-1">10-1 절</a></span></div>
+  </div>
+</div>
 
-<h4>계정</h4>
-<ul>
-  <li><strong>관리자(<code>admin</code>) 비밀번호는 메일로 재설정할 수 없다.</strong> 관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 잊었으면 DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다. 관리자 비밀번호는 따로 안전하게 보관해 둔다.</li>
-</ul>
+<h4 class="tip-group">계정 <span class="tag">ACCOUNT</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span>관리자(<code>admin</code>) 비밀번호는 메일로 재설정할 수 없다.</span></div>
+    <p>관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 잊었으면 DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다. 관리자 비밀번호는 따로 안전하게 보관해 둔다.</p>
+  </div>
+</div>
 
 </section>
 <!-- ===================================================== -->
