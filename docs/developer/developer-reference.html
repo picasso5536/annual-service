@@ -672,7 +672,7 @@
   <li>백엔드 컨테이너는 root 가 아닌 사용자(uid 10001)로 실행된다. 화면 파일(<code>/</code>, <code>/assets</code>, jar 에 없는 경로는 <code>index.html</code>)과 <code>/api/**</code> 를 모두 백엔드가 응답한다.</li>
   <li>비밀번호·키 4개는 서버 <code>secrets/</code> 폴더의 파일로 두고 Docker 가 컨테이너에 넣어 준다(<a href="#s3-4">3-4 절</a>).</li>
   <li>백업 파일은 호스트 폴더(기본 <code>/var/backups/annual-leave</code>)를 컨테이너 <code>/backups</code> 에 연결하여 저장한다.</li>
-  <li>헬스체크: Docker 가 <code>/actuator/health</code> 를 켤 때(최대 2분)는 5초마다, 운영 중에는 5분마다 자동 호출해 <code>docker ps</code> 의 STATUS 에 healthy·unhealthy(3번 연속 실패)로 표시한다. 자동 재시작·알림은 없으며, 급할 때는 <code>/actuator/health</code> 를 직접 호출한다. Docker Engine 25 이상이 필요하다(<code>--start-interval</code>).</li>
+  <li>서버 상태 체크(헬스체크): Docker 가 <code>/actuator/health</code> 를 켤 때(최대 2분)는 5초마다, 운영 중에는 5분마다 자동 호출해 <code>docker ps</code> 의 STATUS 에 healthy·unhealthy(3번 연속 실패)로 표시한다. 자동 재시작·알림은 없으며, 급할 때는 <code>/actuator/health</code> 를 직접 호출한다. Docker Engine 25 이상이 필요하다(<code>--start-interval</code>).</li>
   <li>postgres 는 10초마다 <code>pg_isready</code> 로 검사하고, backend 는 postgres 가 healthy 가 된 뒤에 시작한다(<code>depends_on: condition: service_healthy</code>).</li>
 </ul>
 
@@ -1034,7 +1034,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <table>
   <tr><th>하고 싶은 일</th><th>명령</th><th>설명</th></tr>
   <tr><td>켜기·새 버전으로 바꾸기</td><td><code>docker compose -f docker-compose.prod.yml up -d --build</code></td><td>처음 켤 때, 새 <code>app.jar</code> 로 바꿀 때(3-7 절), <code>.env</code> 를 고쳤을 때(3-5 절) 쓴다. 바뀐 컨테이너만 새로 만든다.</td></tr>
-  <tr><td>상태 보기</td><td><code>docker compose -f docker-compose.prod.yml ps</code></td><td>앱(backend)·DB(postgres)·Caddy(web)가 켜져 있는지, 헬스체크가 healthy 인지 본다.</td></tr>
+  <tr><td>상태 보기</td><td><code>docker compose -f docker-compose.prod.yml ps</code></td><td>앱(backend)·DB(postgres)·Caddy(web)가 켜져 있는지, 서버 상태 체크가 healthy 인지 본다.</td></tr>
   <tr><td>앱 로그 실시간으로 보기</td><td><code>docker compose -f docker-compose.prod.yml logs -f backend</code></td><td>새 줄이 생길 때마다 계속 보여 준다. 그만 보려면 Ctrl+C. 오류 확인용(16-5 절).</td></tr>
   <tr><td>Caddy 로그 마지막 200줄 보기</td><td><code>docker compose -f docker-compose.prod.yml logs --tail 200 web</code></td><td>한 번 보여 주고 끝난다. 사이트가 안 열리는데 앱은 멀쩡할 때 인증서·연결 오류를 확인한다. 접속 기록은 남기지 않는다(16-6 절).</td></tr>
   <tr><td>앱만 다시 켜기</td><td><code>docker compose -f docker-compose.prod.yml restart backend</code></td><td>키 파일(<code>secrets/</code>)을 바꿨을 때 쓴다(3-4 절). <code>.env</code> 변경은 반영되지 않으므로 그때는 "켜기" 명령을 쓴다.</td></tr>
@@ -1259,7 +1259,7 @@ app:                                          <span class="cm"># 우리 앱 설�
   <tr><td>④</td><td><code>server.forward-headers-strategy: native</code></td><td>Caddy 가 붙여 주는 <code>X-Forwarded-For</code> 로 진짜 접속 IP 를 안다. IP 별 로그인 차단(5회)이 이 IP 를 쓴다</td><td><code>framework</code> 로 바꾸면 사용자가 직접 넣은 <code>Forwarded</code> 헤더를 먼저 믿어, IP 를 꾸며 로그인 차단을 피할 수 있다</td></tr>
   <tr><td>⑤</td><td><code>spring.jpa.hibernate.ddl-auto: validate</code></td><td>DB 구조는 Flyway 파일(5-1 절)로만 바꾸고, 앱은 "코드와 DB 가 맞나"만 검사한다. 안 맞으면 켜지지 않는다</td><td><code>update</code> 로 바꾸면 앱이 DB 를 몰래 고쳐, Flyway 기록과 실제 DB 가 어긋난다</td></tr>
   <tr><td>⑥</td><td><code>spring.task.scheduling.pool.size: 2</code></td><td>자동 작업(공휴일·연차 부여·촉진·자동 백업)을 동시에 2개까지 돌린다</td><td>기본 1 이면 백업이 길어질 때 연차 부여 같은 작업이 그만큼 밀린다</td></tr>
-  <tr><td>⑦</td><td><code>management.health.mail.enabled: false</code></td><td>메일은 부가 기능이라 상태 확인에서 뺀다</td><td>메일 서버만 고장 나도 <code>/actuator/health</code> 가 DOWN 이 되어 컨테이너가 unhealthy 로 보인다</td></tr>
+  <tr><td>⑦</td><td><code>management.health.mail.enabled: false</code></td><td>메일은 부가 기능이라 서버 상태 체크에서 뺀다</td><td>메일 서버만 고장 나도 <code>/actuator/health</code> 가 DOWN 이 되어 컨테이너가 unhealthy 로 보인다</td></tr>
   <tr><td>⑧</td><td>SMTP <code>connectiontimeout</code>·<code>timeout</code>·<code>writetimeout</code></td><td>메일 서버가 답하지 않아도 5~10초 뒤 포기한다</td><td>기본은 끝없이 기다려서, 메일 서버가 멈추면 메일 보내는 작업이 묶인다</td></tr>
 </table>
 <div class="warn"><strong>④의 전제: 8080 은 Caddy 만 닿아야 한다.</strong> <code>native</code> 는 사설 IP(10.x, 172.16~31.x, 192.168.x 등)에서 온 요청의 <code>X-Forwarded-For</code> 를 믿는다. 운영 compose 는 backend 의 8080 을 <code>expose</code> 로만 두어 Docker 안에서만 닿는다. <code>ports</code> 로 서버 밖에 열면 사내망 PC 가 8080 에 바로 붙어 헤더로 IP 를 꾸밀 수 있다. Caddy 는 <code>trusted_proxies</code> 를 정하지 않으면 사용자가 보낸 <code>X-Forwarded-For</code> 를 믿지 않고 실제 접속 IP 로 다시 쓴다(Caddy 버전이 바뀌면 공식 문서로 다시 확인).</div>
@@ -1764,7 +1764,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <ul>
   <li>로그인, CSRF 토큰 받기, 비밀번호 재설정</li>
   <li>라이선스 상태</li>
-  <li>상태 확인(<code>/actuator/health</code>, 3-8 절), API 문서(Swagger, 운영에서는 꺼짐)</li>
+  <li>서버 상태 체크(<code>/actuator/health</code>, 3-8 절), API 문서(Swagger, 운영에서는 꺼짐)</li>
   <li>화면 파일(HTML·JS·CSS)</li>
 </ul>
 <p>그 밖의 <code>/api/</code> 주소는 모두 로그인이 필요하다. 누가 무엇을 할 수 있는지는 기능마다 따로 정한다(역할 권한).</p>
@@ -2025,7 +2025,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>XSRF-TOKEN</code> 쿠키에 HttpOnly 없음</td><td>의도</td><td>SPA 방식 CSRF: 화면(axios)이 쿠키 값을 읽어 <code>X-XSRF-TOKEN</code> 헤더로 보내야 한다. 다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다. 세션 쿠키 <code>SESSION</code> 은 HttpOnly 다</td></tr>
   <tr><td>CSP <code>style-src 'unsafe-inline'</code></td><td>그대로</td><td>UI 라이브러리(Radix·shadcn)가 위치·크기를 인라인 style 로 쓴다. 스크립트는 <code>script-src 'self'</code> 로 막혀 있어 인라인 style 만으로는 스크립트를 실행할 수 없다</td></tr>
   <tr><td>Private IP Disclosure</td><td>의도</td><td>이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다</td></tr>
-  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 healthcheck 용. <code>info</code> 는 빈 값</td></tr>
+  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 서버 상태 체크용. <code>info</code> 는 빈 값</td></tr>
   <tr><td>HTTP Only Site(HTTPS 없음)</td><td>운영 항목</td><td>testenv 는 DEPLOY.md 방식 B(평문 HTTP)다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 2026-10-13 부터 보류 중</td></tr>
   <tr><td>참고(Informational) 항목</td><td>그대로</td><td>SPA 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음</td></tr>
 </table>
@@ -2796,7 +2796,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>복원 후 아무도 로그인되어 있지 않음</td><td>정상 동작(세션 테이블 비움)</td><td>다시 로그인. 복원 중 503 은 <code>/api/backups/status</code> 가 false 가 될 때까지 대기</td></tr>
   <tr><td>복원 실패 <code>BACKUP_RESTORE_FAILED</code></td><td>덤프 적용 중 오류</td><td>오류 메시지의 사전 백업(pre-restore) 파일로 다시 복원</td></tr>
   <tr><td>공휴일이 동기화되지 않음</td><td>시크릿 <code>holiday_api_key</code> 비어 있음, API 장애</td><td>자동화 탭 메시지 확인. 키 입력 후 <code>POST /api/holidays/sync?year</code>. 하루 치라도 실패하면 아무것도 쓰지 않는다.</td></tr>
-  <tr><td>메일이 오지 않음</td><td>SMTP 설정·비밀번호 오류, 수신자 이메일 없음</td><td>이벤트 로그에서 <code>mail_send</code> 실패 사유 확인. testenv 에서는 mailpit(8025) 으로 확인. 헬스체크는 메일을 보지 않는다.</td></tr>
+  <tr><td>메일이 오지 않음</td><td>SMTP 설정·비밀번호 오류, 수신자 이메일 없음</td><td>이벤트 로그에서 <code>mail_send</code> 실패 사유 확인. testenv 에서는 mailpit(8025) 으로 확인. 서버 상태 체크는 메일을 보지 않는다.</td></tr>
   <tr><td>실시간 갱신이 늦거나 안 됨</td><td>프록시가 SSE 를 버퍼링(압축)함, 탭이 숨김 상태</td><td>Caddy 설정의 <code>/api/realtime</code> 압축 제외 유지. 다른 프록시가 있으면 버퍼링 해제</td></tr>
   <tr><td>엑셀 업로드 413</td><td>파일 5MB 또는 요청 8MB 초과, Caddy 10MB 초과</td><td>파일 분할</td></tr>
   <tr><td>Gradle 테스트 <code>ClassNotFoundException</code></td><td>저장소 경로에 비ASCII 문자</td><td>ASCII 경로 정션에서 실행</td></tr>
