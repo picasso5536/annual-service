@@ -1008,11 +1008,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </section>
 <section class="card">
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
-<p><code>docker-compose.prod.yml</code> 이 읽는 변수다. 표의 기본 값은 두 가지로 정해진다.</p>
-<ul>
-  <li><code>POSTGRES_DB</code> 부터 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 까지: 설치하면 <code>.env</code> 에 처음부터 들어 있는 값이다(<code>install.sh</code> 가 견본 <code>.env.prod.example</code> 을 복사해 만든다). 예시 값이라 주소·라이선스는 실제 값으로 고친다.</li>
-  <li>그 아래 변수: <code>.env</code> 에 줄이 없으면 <code>docker-compose.prod.yml</code> 에 정해 둔 값(<code>${MAIL_HOST:-smtp.gmail.com}</code> 의 <code>smtp.gmail.com</code>)이 쓰인다. 바꾸고 싶을 때만 <code>.env</code> 에 줄을 추가한다.</li>
-</ul>
+<p><code>docker-compose.prod.yml</code> 이 읽는 변수다.</p>
 <p>견본 파일은 커밋되지 않으므로, 없으면 이 표로 <code>.env</code> 를 만든다.</p>
 <table>
   <tr><th>변수</th><th>설명</th><th>기본 값</th><th>변경 가능 여부</th></tr>
