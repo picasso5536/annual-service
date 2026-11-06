@@ -475,7 +475,7 @@
       <li><a href="#s6-9">6-9 암호 기법 사용 요약</a></li>
       <li><a href="#s6-10">6-10 데이터베이스 암호화</a></li>
       <li><a href="#s6-11">6-11 엑셀 내려받기 보호</a></li>
-      <li><a href="#s6-12">6-12 취약점 점검(ZAP) 결과와 그대로 둔 것</a></li>
+      <li><a href="#s6-12">6-12 취약점 점검 이력(ZAP)</a></li>
     </ol>
   </li>
   <li><a href="#s7"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3.3-5.5 6.5-5.5s5.8 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/></svg><span class="lbl">7. 권한 모델과 역할별 범위</span></a>
@@ -1997,7 +1997,7 @@ IP: HttpServletRequest.getRemoteAddr()
 
 </section>
 <section class="card">
-<h3 id="s6-12"><span class="badge">6-12</span> <span class="ttl">취약점 점검(ZAP) 결과와 그대로 둔 것</span></h3>
+<h3 id="s6-12"><span class="badge">6-12</span> <span class="ttl">취약점 점검 이력(ZAP)</span></h3>
 <p>취약점 점검은 OWASP ZAP Active Scan(Default Policy)을 testenv(<code>http://localhost:8088</code>, prod 프로필 jar)에 로그인 세션을 붙여 돌리는 방식이다. 2026-11-03 에 1차(요청 7,392건, 서버 500 33건)로 Z1~Z6 을 찾아 고치고, 3차(고친 jar, 서버 ERROR 0건)로 확인했다. 번호 Z1~Z6 과 판단 근거는 <code>docs/decisions/2026-11-03-zap-active-scan.md</code> 에 있다. 아래 "그대로 둔 것"은 ZAP 이 다시 알려도 고칠 것이 아니다.</p>
 
 <h4>고친 것(Z1~Z6)</h4>
