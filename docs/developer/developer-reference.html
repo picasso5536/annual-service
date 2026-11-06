@@ -2203,7 +2203,32 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </section>
 <section class="card">
 <h3 id="s8-7"><span class="badge">8-7</span> <span class="ttl">신청 검증 순서(<code>LeaveRequestService.plan</code>)</span></h3>
-<p>미리보기(<code>GET /api/leave-requests/eligibility</code>)와 실제 신청이 같은 <code>plan()</code> 을 거치므로 규칙 변경은 이 메서드에서 한다. 순서는 다음과 같다.</p>
+<p>미리보기(<code>GET /api/leave-requests/eligibility</code>)와 실제 신청이 같은 <code>plan()</code> 을 거치므로 규칙 변경은 이 메서드에서 한다. 위에서부터 차례로 검사하고, 하나라도 걸리면 그 오류 코드로 멈춘다.</p>
+<pre><code>신청 또는 미리보기
+  ↓
+① 종류·단위 확인                      실패 → LEAVE_TYPE_NOT_FOUND, LEAVE_TYPE_DISABLED
+  ↓
+② 기간 형식                           실패 → LEAVE_INVALID_PERIOD
+  ↓
+③ 날짜 범위(지난 날, 너무 먼 날)       실패 → LEAVE_INVALID_PERIOD, LEAVE_DATE_TOO_FAR
+  ↓
+④ 시간차 시간(1~3시간, 자정 넘김 금지)
+  ↓
+⑤ 근무일 확인(주말·공휴일 시작 불가)   실패 → LEAVE_INVALID_PERIOD
+  ↓
+⑥ 경조사·공가 규정                    실패 → LEAVE_SPECIAL_RULE_EXCEEDED, LEAVE_SPECIAL_RULE_LIMIT
+  ↓
+⑦ 겹침 검사(8-8 절)                   실패 → LEAVE_DATE_OVERLAP
+  ↓
+⑧ 사용 정책(직접 등록은 건너뜀)        실패 → LEAVE_BLACKOUT, LEAVE_MIN_ADVANCE, LEAVE_MAX_CONSECUTIVE
+  ↓
+⑨ 병가 조건(8-5 절)                   실패 → LEAVE_ANNUAL_NOT_EXHAUSTED, LEAVE_PENDING_ANNUAL_EXISTS
+  ↓
+⑩ 잔여 확인(차감 종류만)               실패 → INSUFFICIENT_LEAVE_BALANCE
+  ↓
+통과: 미리보기는 결과를 보여 주고, 신청은 저장한다</code></pre>
+<details class="more">
+<summary>단계별 자세한 설명</summary>
 <ol>
   <li>종류가 비활성이면 <code>LEAVE_TYPE_NOT_FOUND</code>, 정책이 단위를 허용하지 않으면 <code>LEAVE_TYPE_DISABLED</code>.</li>
   <li>기간 형식: 종료일 &lt; 시작일, 반차·시간차가 하루를 넘음 → <code>LEAVE_INVALID_PERIOD</code>.</li>
@@ -2216,6 +2241,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>EXHAUST_FIRST 조건(8-5 절).</li>
   <li>차감 종류: 차감 일수와 다음 기간 몫을 계산하고, (해당 기간 가용 잔여 − 대기 중 차감) 에 당겨쓰기 한도(<code>allowNegative</code> 면 <code>negativeLimitDays</code>, 아니면 0)를 더한 값보다 크면 <code>INSUFFICIENT_LEAVE_BALANCE</code>. 이미 한도를 넘은 잔여는 그대로 두고 추가 차감만 막는다.</li>
 </ol>
+</details>
 <h4>최대 연속 사용(<code>leave/ConsecutiveUse</code>)</h4>
 <p>신청과 인접한 대기·승인·취소요청 휴가를 하나의 묶음으로 합친다. 주말·공휴일은 묶음을 이어 주되 일수에 세지 않고, 차감 종류만 센다(종일 1, 반차 0.5, 시간차 시간 ÷ 8). 경조사·병가·공가는 묶음을 잇지만 일수에 더하지 않는다. 휴가 없는 근무일이 있으면 묶음이 끊긴다. 탐색 창은 ±62일에서 최대 4회 배가(496일)한다. 승인 단계에서는 재검사하지 않는다.</p>
 <h4>부서 최소 인원 경고</h4>
