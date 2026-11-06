@@ -3482,7 +3482,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>auto_approve_reset(자동 승인 해제)</td><td>departments #id</td><td>팀장이 바뀌어 그 부서의 자동 승인 스위치를 끔</td><td>"{부서} 팀장 변경({전} → {후}) …"</td><td>관리자</td></tr>
   <tr><td>restore(데이터 복원)</td><td>backups</td><td>복원 성공·실패(검증 실패 포함). 복원이 이벤트 로그 테이블도 되돌리므로 복원 뒤에 기록</td><td>파일명, 버전, 결과</td><td>복원한 SYSTEM_ADMIN</td><td><code>backup/RestoreService</code></td></tr>
   <tr><td rowspan="4" class="area">시스템이 기록</td><td>auto_expire(기한 경과 자동 취소)</td><td>leave-requests #id</td><td>기동 시(<code>leave/OwnApprovalStartup</code>) 본인 결재 대상 중 날짜가 지난 대기 건 취소</td><td>"기한 경과 자동 취소({경로 라벨}): {요약}"</td><td>SYSTEM</td><td><code>leave/LeaveRequestService</code></td></tr>
-  <tr><td>HOLIDAY_ADJUST</td><td>leave_request(대상 ID 없음)</td><td>새 공휴일로 휴가 일수 재계산·자동 취소(동기화 커밋 후)</td><td>"leaveRequest={번호} | {종류} {시작} ~ {끝}: …" 신청 번호·종류·기간·변경 일수. 직원 이름은 넣지 않는다</td><td>SYSTEM</td><td><code>leave/HolidayImpactService</code></td></tr>
+  <tr><td>HOLIDAY_ADJUST(공휴일 반영)</td><td>leave_request(휴가 신청, 대상 ID 없음)</td><td>새 공휴일로 휴가 일수 재계산·자동 취소(동기화 커밋 후)</td><td>"leaveRequest={번호} | {종류} {시작} ~ {끝}: …" 신청 번호·종류·기간·변경 일수. 직원 이름은 넣지 않는다</td><td>SYSTEM</td><td><code>leave/HolidayImpactService</code></td></tr>
   <tr><td>mail_send(메일 발송)</td><td>mail</td><td>모든 메일 발송 시도(계정 생성, 재설정, 휴가, 참조, 공지, 엑셀 비밀번호 안내). 실패는 success=false</td><td>"{종류} · 받는 사람 {최대 10명, 외 N명} (참조 …) · 제목: … [· 실패: 첫 줄]". 본문은 저장하지 않음</td><td>SYSTEM</td><td><code>mail/AuditMailRecorder</code></td></tr>
   <tr><td>job_run(예약 작업 실행)</td><td>jobs(대상 ID = 작업 키, 예: leave-grant)</td><td>공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업이 예약 시각에 끝났을 때, 서버 시작 때 공휴일 동기화, 꺼짐·API 키 없음·복원 중으로 건너뛰었을 때(복원 중 건너뜀은 복원이 끝난 뒤). 실패만 success=false. 관리자 버튼으로 돌린 실행은 그 요청이 남으므로 남기지 않는다(<code>runManual</code>)</td><td>"{작업 이름} · 성공: {요약}" / "· 실패: {사유}" / "· 건너뜀: {사유}". 자동화 탭과 같은 문구라 직원은 "직원 #12"로 나온다</td><td>SYSTEM</td><td><code>batch/JobRunRecorder</code></td></tr>
 </table>
@@ -3508,7 +3508,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>promotion-auto</code>, <code>backup-auto</code>)가 기본키라 작업마다 한 행이다. 이 표에는 지난 실행 이력이 남지 않는다. 자동 실행의 이력은 이벤트 로그의 "예약 작업 실행"으로 본다(16-3 절).</li>
   <li><code>success</code>: TRUE 성공, FALSE 실패, NULL 건너뜀(API 키 없음, 기능 꺼짐, 복원 중). 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다.</li>
   <li>메시지는 500자까지이고 암호화하지 않으며 같은 문구가 서버 로그에도 찍힐 수 있다. 그래서 직원은 "직원 #12"(<code>JobRunRecorder.employeeRef</code>)로만 적고, 자동화 탭이 이름으로 바꿔 보여 준다(<code>AutomationService.withNames</code>).</li>
-  <li>실행 결과 외에 작업 중에 보낸 메일(mail_send)과 공휴일 조정(HOLIDAY_ADJUST)도 이벤트 로그에 따로 남는다(16-3 절).</li>
+  <li>실행 결과 외에 작업 중에 보낸 메일(mail_send)과 공휴일 반영(HOLIDAY_ADJUST)도 이벤트 로그에 따로 남는다(16-3 절).</li>
 </ul>
 
 </section>
