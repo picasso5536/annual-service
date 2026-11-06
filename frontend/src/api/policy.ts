@@ -24,7 +24,7 @@ export interface Policy {
   minTeamStaff: number;
   minAdvanceDays: number;
   maxConsecutiveDays: number;
-  /** 연차 촉진 자동 발송 ON/OFF (자동화 탭에서 따로 저장, 연차 정책 저장에는 반영되지 않음) */
+  /** 연차 촉진 자동 발송 ON/OFF (촉진 · 미사용 › 자동 설정에서 따로 저장, 연차 정책 저장에는 반영되지 않음) */
   promotionEnabled: boolean;
   /** 자동 발송 시기: 사용 기한 몇 개월 전(큰 값부터) */
   promotionMonths: number[];
@@ -65,7 +65,7 @@ export interface BlackoutImpact {
   kept: BlackoutImpactItem[];
 }
 
-/** 연차 정책 저장 값. 촉진 자동 발송 설정은 자동화 탭에서 따로 저장하므로 뺀다 */
+/** 연차 정책 저장 값. 촉진 자동 발송 설정은 촉진 · 미사용 › 자동 설정에서 따로 저장하므로 뺀다 */
 export type PolicyInput = Omit<Policy, "id" | "promotionEnabled" | "promotionMonths">;
 
 export const policyApi = {
