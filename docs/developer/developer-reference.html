@@ -1026,7 +1026,6 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다(ZAP Z3)</td><td><code>true</code></td><td>보통 그대로. <code>MAIL_STARTTLS</code> 를 <code>false</code> 로 바꿀 때는 이것도 <code>false</code> 로 적는다(그대로 두면 메일이 나가지 않는다). 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다</td></tr>
   <tr><td><code>MAIL_FROM</code></td><td>보내는 사람 주소</td><td><code>no-reply@mlsoft.com</code></td><td>회사 주소로 넣는다</td></tr>
   <tr><td><code>BACKUP_DIR</code></td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code></td><td>보통 그대로</td></tr>
-  <tr><td><code>DATA_KEY</code></td><td>개인정보 암호화 키의 대체 경로. compose 가 backend 에 넘기지 않으므로 <code>.env</code> 에 적어도 쓰이지 않는다</td><td>없음</td><td>쓰지 않는다(<code>secrets/data_key</code> 를 쓴다)</td></tr>
 </table>
 <p><code>.env</code> 를 고친 뒤에는 아래 명령으로 다시 띄운다. 바뀐 값을 쓰는 컨테이너만 새로 만들어진다. <code>restart</code> 는 컨테이너를 새로 만들지 않아 예전 값을 그대로 쓰므로 <code>.env</code> 변경에는 쓰지 않는다(파일만 다시 읽으면 되는 3-4 절의 키 파일과 다른 점).</p>
 <pre><code>docker compose -f docker-compose.prod.yml up -d</code></pre>
