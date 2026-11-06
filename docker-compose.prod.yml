@@ -58,8 +58,8 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_AUTH: ${MAIL_AUTH:-true}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
-      # STARTTLS 를 꼭 쓰는지(안 되면 평문으로 보내지 않음). 비우면 MAIL_STARTTLS 와 같음
-      MAIL_STARTTLS_REQUIRED: ${MAIL_STARTTLS_REQUIRED:-${MAIL_STARTTLS:-true}}
+      # STARTTLS 를 꼭 쓰는지(안 되면 평문으로 보내지 않음). STARTTLS 를 끄는(false) 메일 서버면 이것도 false
+      MAIL_STARTTLS_REQUIRED: ${MAIL_STARTTLS_REQUIRED:-true}
       MAIL_FROM: ${MAIL_FROM:-no-reply@annual-leave.local}
       TZ: Asia/Seoul
     secrets:
