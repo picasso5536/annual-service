@@ -38,7 +38,7 @@ public class LeaveAdminController {
             if (year == null) {
                 int granted = leaveGrantService.exclusive(() -> {
                     int[] count = new int[1];
-                    recorder.run(JobRunRecorder.LEAVE_GRANT, () -> {
+                    recorder.runManual(JobRunRecorder.LEAVE_GRANT, () -> {
                         count[0] = leaveGrantService.grantCurrentPeriods();
                         return "관리자 수동 실행: 재직자 " + count[0] + "명 부여·재계산";
                     });

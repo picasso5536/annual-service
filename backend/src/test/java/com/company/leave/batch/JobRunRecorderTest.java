@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.audit.AuditService;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.realtime.RealtimeHub;
@@ -36,7 +38,8 @@ import org.springframework.jdbc.core.RowMapper;
  *
  * <p>이 기록이 정책 › 자동화 탭의 "마지막 실행 결과"다(docs/policy/policy-overview.md 10장, docs/developer/developer-guide.md 자동 작업 항목).
  * 출처: 실패 문구는 우리가 쓴 안내만 그대로, 나머지는 일반 문구(보안 점검 L23, 76e08ae), 작업이 끝나면 실시간 신호(e46ef3b),
- * 연차 부여·공휴일 동기화는 복원과 동시에 돌지 않음(2026-10-21 오류 분석 H4), 끝나지 않은 "실행 중" 기록을 "중단됨"으로 정리(오류 분석 L5).
+ * 연차 부여·공휴일 동기화는 복원과 동시에 돌지 않음(2026-10-21 오류 분석 H4), 끝나지 않은 "실행 중" 기록을 "중단됨"으로 정리(오류 분석 L5),
+ * 자동 실행 결과는 이벤트 로그에도 남김(2026-11-06 사용자 요청, 수동 실행은 요청 기록과 겹치지 않게 빼기).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("자동 작업 실행 기록")
@@ -374,6 +377,48 @@ class JobRunRecorderTest {
     }
 
     /** jdbc.update 에 넘긴 값들(sql 제외)을 호출 순서대로. */
+    // --- 이벤트 로그: 자동 실행은 남기고, 관리자 버튼 실행은 요청 기록과 겹치지 않게 뺀다(2026-11-06) ---
+
+    // 밤사이 예약 작업이 돌았는지 이벤트 로그에서 볼 수 없었다. 성공·실패·건너뜀 모두 SYSTEM 이 남긴 한 줄이 된다.
+    @Test
+    @DisplayName("자동 실행의 성공·실패·건너뜀은 이벤트 로그에 SYSTEM 이 남긴 예약 작업 실행으로 남는다")
+    void automaticRunsAreRecordedInEventLog() {
+        // given: 이벤트 로그에 쓰는 기록기
+        AuditService audit = mock(AuditService.class);
+        JobRunRecorder audited = new JobRunRecorder(jdbc, null, null, audit);
+
+        // when: 연차 부여 성공, 공휴일 동기화 실패, 촉진 자동 발송 건너뜀
+        audited.run(JobRunRecorder.LEAVE_GRANT, () -> "재직자 20명 부여·재계산");
+        assertThatThrownBy(() -> audited.run(JobRunRecorder.HOLIDAY_SYNC, () -> {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "공휴일 API 응답이 없습니다.");
+        }));
+        audited.skipped(JobRunRecorder.PROMOTION_AUTO, "자동 발송이 꺼져 있어 보내지 않음");
+
+        // then: 작업 이름과 결과 문구가 상세에 들어가고, 실패만 실패로 남음(건너뜀은 실패가 아님)
+        verify(audit).record(null, "SYSTEM", "job_run", "jobs", "leave-grant",
+                "연차 부여·소멸 · 성공: 재직자 20명 부여·재계산", true);
+        verify(audit).record(null, "SYSTEM", "job_run", "jobs", "holiday-sync",
+                "공휴일 동기화 · 실패: 공휴일 API 응답이 없습니다.", false);
+        verify(audit).record(null, "SYSTEM", "job_run", "jobs", "promotion-auto",
+                "연차 촉진 자동 발송 · 건너뜀: 자동 발송이 꺼져 있어 보내지 않음", true);
+    }
+
+    // 관리자가 "지금 실행"을 누르면 그 요청이 이미 이벤트 로그에 남는다. 같은 일이 두 줄로 보이지 않게 한다.
+    @Test
+    @DisplayName("관리자 버튼으로 돌린 실행은 자동화 탭에만 남고 이벤트 로그에는 따로 남기지 않는다")
+    void manualRunIsNotRecordedTwiceInEventLog() {
+        // given: 이벤트 로그에 쓰는 기록기
+        AuditService audit = mock(AuditService.class);
+        JobRunRecorder audited = new JobRunRecorder(jdbc, null, null, audit);
+
+        // when: 연차 부여를 수동으로 실행
+        audited.runManual(JobRunRecorder.LEAVE_GRANT, () -> "관리자 수동 실행: 재직자 20명 부여·재계산");
+
+        // then: 자동화 탭 기록(시작·끝 두 번)은 그대로, 이벤트 로그에는 쓰지 않음
+        assertThat(savedArgs(2).get(1)[4]).isEqualTo("관리자 수동 실행: 재직자 20명 부여·재계산");
+        verifyNoInteractions(audit);
+    }
+
     private List<Object[]> savedArgs(int times) {
         ArgumentCaptor<Object> job = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> started = ArgumentCaptor.forClass(Object.class);
