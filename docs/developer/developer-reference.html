@@ -16,6 +16,8 @@
     --input-bg: #f4f5f7; --note-bg: #fff8e1; --note-line: #d99c00; --warn-bg: #fdeeee; --warn-line: #d1434b;
     --hit: #f59e0b; --hit-soft: #fff3c4; --shadow: none;
     --accent-shadow: none;
+    --desk: #dcdfe4; --paper-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 10px 30px rgba(15, 23, 42, 0.10);
+    --group-line: #a9b1bc;
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -27,6 +29,8 @@
     --input-bg: #2a2a2a; --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c;
     --hit: #fbbf24; --hit-soft: #3a3113; --shadow: none;
     --accent-shadow: none;
+    --desk: #121212; --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px rgba(0, 0, 0, 0.45);
+    --group-line: #5a5a5a;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -39,19 +43,25 @@
     --input-bg: #2a2a2a; --note-bg: #2e2a18; --note-line: #c99a12; --warn-bg: #332224; --warn-line: #e06c6c;
     --hit: #fbbf24; --hit-soft: #3a3113; --shadow: none;
     --accent-shadow: none;
+    --desk: #121212; --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 10px 30px rgba(0, 0, 0, 0.45);
+    --group-line: #5a5a5a;
     }
   }
 
   /* ---------- 기본 ---------- */
   * { box-sizing: border-box; }
-  html { background: var(--bg); scroll-behavior: smooth; }
+  html { background: var(--desk); scroll-behavior: smooth; }
   body {
-    margin: 0; padding: 0; color: var(--fg); background: var(--bg); overflow-x: clip;
+    margin: 0; padding: 0; color: var(--fg); background: var(--desk); overflow-x: clip;
     font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
     font-size: 16px; line-height: 1.8; letter-spacing: -0.005em; word-break: keep-all; overflow-wrap: break-word;
   }
   a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
+  /* 본문 링크: 밑줄과 오른쪽 위 화살표로 링크임을 보인다 */
+  main a[href] { text-decoration: underline; text-decoration-color: var(--accent-line); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  main a[href]:hover { text-decoration-color: currentColor; }
+  main a[href]::after { content: "↗"; display: inline-block; margin-left: 2px; font-size: 0.78em; line-height: 1; vertical-align: 0.35em; text-decoration: none; }
   p { margin: 0 0 1em; }
   ul, ol { padding-left: 1.4em; margin: 0.4em 0 1.1em; }
   li { margin: 0.3em 0; }
@@ -119,7 +129,10 @@
   .toc ol ol a.active { color: var(--accent-text); font-weight: 700; }
   .toc .search-hide { display: none !important; }
   .toc-empty { margin: 8px; color: var(--muted); font-size: 0.86rem; }
-  main { min-width: 0; max-width: none; padding: 32px 40px 96px; container-type: inline-size; }
+  main {
+    min-width: 0; width: calc(100% - 80px); max-width: 1280px; margin: 40px auto 80px; padding: 64px 72px 96px; container-type: inline-size;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--paper-shadow);
+  }
 
   /* ---------- 제목 ---------- */
   h2, h3, h4 { scroll-margin-top: 76px; line-height: 1.35; letter-spacing: -0.015em; }
@@ -136,7 +149,8 @@
   h4::before { content: ""; display: inline-block; width: 4px; height: 0.95em; margin-right: 9px; border-radius: 2px; background: var(--accent); vertical-align: -0.1em; }
 
   /* ---------- 카드 ---------- */
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px 8px; margin: 0 0 20px; box-shadow: var(--shadow); }
+  .card { background: none; border: 0; border-radius: 0; padding: 8px 0 12px; margin: 0 0 20px; box-shadow: none; }
+  .card + .card { border-top: 1px solid var(--line-soft); padding-top: 30px; }
   .card > h3 { display: flex; align-items: center; gap: 12px; }
   .card > h3 .badge {
     flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 46px; height: 34px; padding: 0 9px;
@@ -152,8 +166,41 @@
   .card > ul > li > ul { list-style: disc; }
   .card > ol { padding-left: 2.6em; }
   .card > ol > li::marker { color: var(--accent-text); font-weight: 700; }
-  @media (min-width: 961px) { .card > ul { columns: 2; } }
-  @container (max-width: 760px) { .card > ul { columns: 1; } }
+  /* 두 칸: 항목 수의 절반(올림)씩 왼쪽 칸부터 채운다. 같은 줄의 왼쪽·오른쪽 항목은 높이를 맞춘다 */
+  @media (min-width: 961px) {
+    .card > ul { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: column; align-items: start; }
+    .card > ul > li:only-child { grid-column: 1 / -1; }
+    .card > ul:has(> li:nth-child(2):last-child) { grid-template-rows: repeat(1, auto); }
+    .card > ul:has(> li:nth-child(3):last-child) { grid-template-rows: repeat(2, auto); }
+    .card > ul:has(> li:nth-child(4):last-child) { grid-template-rows: repeat(2, auto); }
+    .card > ul:has(> li:nth-child(5):last-child) { grid-template-rows: repeat(3, auto); }
+    .card > ul:has(> li:nth-child(6):last-child) { grid-template-rows: repeat(3, auto); }
+    .card > ul:has(> li:nth-child(7):last-child) { grid-template-rows: repeat(4, auto); }
+    .card > ul:has(> li:nth-child(8):last-child) { grid-template-rows: repeat(4, auto); }
+    .card > ul:has(> li:nth-child(9):last-child) { grid-template-rows: repeat(5, auto); }
+    .card > ul:has(> li:nth-child(10):last-child) { grid-template-rows: repeat(5, auto); }
+    .card > ul:has(> li:nth-child(11):last-child) { grid-template-rows: repeat(6, auto); }
+    .card > ul:has(> li:nth-child(12):last-child) { grid-template-rows: repeat(6, auto); }
+    .card > ul:has(> li:nth-child(13):last-child) { grid-template-rows: repeat(7, auto); }
+    .card > ul:has(> li:nth-child(14):last-child) { grid-template-rows: repeat(7, auto); }
+    .card > ul:has(> li:nth-child(15):last-child) { grid-template-rows: repeat(8, auto); }
+    .card > ul:has(> li:nth-child(16):last-child) { grid-template-rows: repeat(8, auto); }
+    .card > ul:has(> li:nth-child(17):last-child) { grid-template-rows: repeat(9, auto); }
+    .card > ul:has(> li:nth-child(18):last-child) { grid-template-rows: repeat(9, auto); }
+    .card > ul:has(> li:nth-child(19):last-child) { grid-template-rows: repeat(10, auto); }
+    .card > ul:has(> li:nth-child(20):last-child) { grid-template-rows: repeat(10, auto); }
+    .card > ul:has(> li:nth-child(21):last-child) { grid-template-rows: repeat(11, auto); }
+    .card > ul:has(> li:nth-child(22):last-child) { grid-template-rows: repeat(11, auto); }
+    .card > ul:has(> li:nth-child(23):last-child) { grid-template-rows: repeat(12, auto); }
+    .card > ul:has(> li:nth-child(24):last-child) { grid-template-rows: repeat(12, auto); }
+    .card > ul:has(> li:nth-child(25):last-child) { grid-template-rows: repeat(13, auto); }
+    .card > ul:has(> li:nth-child(26):last-child) { grid-template-rows: repeat(13, auto); }
+    .card > ul:has(> li:nth-child(27):last-child) { grid-template-rows: repeat(14, auto); }
+    .card > ul:has(> li:nth-child(28):last-child) { grid-template-rows: repeat(14, auto); }
+    .card > ul:has(> li:nth-child(29):last-child) { grid-template-rows: repeat(15, auto); }
+    .card > ul:has(> li:nth-child(30):last-child) { grid-template-rows: repeat(15, auto); }
+  }
+  @container (max-width: 760px) { .card > ul { display: block; } }
 
   /* ---------- 표 ---------- */
   .table-wrap { overflow-x: auto; margin: 12px 0 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--table-bg); }
@@ -168,6 +215,35 @@
   figure.erd.fit .erd-view { max-height: none; overflow: hidden; }
   figure.erd.fit .erd-view svg { width: 100%; height: auto; }
   figure.erd figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 8px; }
+  /* 시스템 구성도(1-3) */
+  figure.arch { margin: 12px 0 16px; }
+  figure.arch .arch-view { overflow-x: auto; }
+  figure.arch svg { display: block; width: 100%; min-width: 720px; height: auto; }
+  figure.arch figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 8px; }
+  .arch text { dominant-baseline: central; }
+  .arch .a-zone { fill: var(--surface-2); stroke: var(--accent-line); stroke-width: 1.2; }
+  .arch .a-zone-t { fill: var(--fg); font-size: 17px; font-weight: 700; }
+  .arch .a-blue { fill: #25569e; stroke: #4a73b3; stroke-width: 1; }
+  .arch .a-blue.a-noline { stroke: none; }
+  .arch .a-blue-edge { stroke: #4a73b3; stroke-width: 1; fill: none; }
+  .arch .a-blue-top { fill: #2f62ad; stroke: #4a73b3; stroke-width: 1; }
+  .arch .a-purple { fill: #3b4f78; stroke: #5d7099; stroke-width: 1; }
+  .arch .a-person { fill: #1f2a40; stroke: #44526e; stroke-width: 1; }
+  .arch .a-green { fill: #2f5d63; stroke: #4f7e84; stroke-width: 1; }
+  .arch .a-folder { fill: #3a414c; stroke: #5d6573; stroke-width: 1; }
+  .arch .a-t { fill: #ffffff; font-size: 15px; font-weight: 700; }
+  .arch .a-t.a-big { font-size: 17px; }
+  .arch .a-s { fill: #dde4ef; font-size: 12.5px; }
+  .arch .a-lbl { fill: var(--fg-2); font-size: 13px; }
+  .arch .a-pill { fill: #1f2a40; stroke: #44526e; stroke-width: 1; }
+  .arch .a-pill-t { fill: #ffffff; font-size: 12px; font-weight: 600; }
+  .arch .a-ico { fill: none; stroke: #ffffff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .arch .a-ico-z { fill: none; stroke: var(--accent-text); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .arch .a-ln { fill: none; stroke: var(--fg-2); stroke-width: 1.6; }
+  .arch .a-ln-w { fill: none; stroke: #ffffff; stroke-width: 1.6; }
+  .arch .a-dash { stroke-dasharray: 5 4; }
+  .arch .a-mk { fill: var(--fg-2); }
+  .arch .a-mk-w { fill: #ffffff; }
   .erd .ent > rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
   .erd .ent .zebra { fill: var(--surface-2); stroke: none; }
   .erd .ent .head { fill: var(--accent-soft); }
@@ -182,12 +258,20 @@
   .erd .rel.dashed .ln { stroke-dasharray: 5 4; stroke: var(--muted); }
   .erd .rel.dashed .ft { stroke: var(--muted); }
   .erd .rel:hover path, .erd .rel.on path { stroke: var(--accent); stroke-width: 2.4; }
-  th, td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line-soft); }
-  td[rowspan] { text-align: center; vertical-align: middle; }
+  th, td { padding: 10px 14px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line-soft); }
+  td[rowspan], td.grp { text-align: center; vertical-align: middle; }
+  /* 묶음 칸 오른쪽 세로 선: 묶인 줄들의 첫 칸에는 왼쪽 선이 없어 끊겨 보이던 것을 잇는다 */
+  td[rowspan], td.grp { border-right: 1px solid var(--line-soft); }
   th + th, td + td { border-left: 1px solid var(--line-soft); }
   th { background: var(--head-bg); font-weight: 700; white-space: nowrap; }
   tr:last-child td { border-bottom: 0; }
   tr:nth-child(even) td { background: var(--zebra); }
+  /* 여러 줄을 묶은 칸(과 같은 줄의 한 줄짜리 영역 칸)은 줄무늬 대신 표 머리줄 색으로 통일 */
+  tr > td[rowspan], tr > td.grp { background: var(--head-bg); }
+  /* 묶음이 바뀌는 줄 위에 진한 색 가로 선(머리줄 바로 아래 첫 묶음은 제외).
+     겹치는 선 중 옅은 선(윗줄 아래 선, 위 묶음 칸 아래 선)은 지워서, 축소해도 옅은 선이 진한 선을 이기지 않게 한다 */
+  tr:not(:nth-child(2)):has(> td[rowspan], > td.grp) > td { border-top: 1px solid var(--group-line); }
+  tr:has(+ tr > td[rowspan], + tr > td.grp) > td, td[rowspan] { border-bottom: 0; }
   td:first-child { font-weight: 500; }
   td ul, td ol { margin: 0.2em 0 0; padding-left: 1.1em; columns: 1; }
   td li { margin: 0.15em 0; }
@@ -217,6 +301,7 @@
   .small { font-size: 0.88rem; color: var(--muted); }
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   .temp { color: var(--warn-line); font-weight: 700; }
+  strong.must { color: var(--warn-line); }   /* 꼭 바꿔야 하는 값(3-5 표) */
   details.more { margin: 0.6rem 0; }
   details.more > summary { cursor: pointer; color: var(--accent-text); font-weight: 600; }
   details.more[open] > summary { margin-bottom: 0.4rem; }
@@ -239,6 +324,9 @@
   #to-top:hover { filter: brightness(1.1); }
 
   /* ---------- 반응형 ---------- */
+  @media (max-width: 1280px) {
+    main { width: calc(100% - 48px); margin: 24px auto 64px; padding: 44px 44px 88px; }
+  }
   @media (max-width: 960px) {
     .appbar { padding: 0 16px; gap: 10px; }
     .search { width: 180px; }
@@ -247,12 +335,13 @@
     .toc nav > ol { columns: 2; column-gap: 12px; }
     .toc nav > ol > li { break-inside: avoid; }
     .toc ol ol { display: none !important; }
-    main { padding: 22px 16px 72px; }
+    main { width: auto; margin: 0; padding: 22px 16px 72px; border: 0; box-shadow: none; }
     main h1 { font-size: 1.6rem; }
     main h2 { font-size: 1.35rem; margin-top: 44px; gap: 12px; }
     main h2 .num { min-width: 42px; height: 42px; font-size: 1.2rem; }
     h3 { font-size: 1.1rem; }
-    .card { padding: 16px 14px 4px; border-radius: 12px; }
+    .card { padding: 8px 0 4px; }
+    .card + .card { padding-top: 22px; }
     .card > ul, .card > ol { padding: 12px 14px; }
     .card > ol { padding-left: 2.4em; }
   }
@@ -267,7 +356,8 @@
   @media print {
     .appbar, #to-top, .toc { display: none; }
     .layout { display: block; }
-    main { padding: 0; max-width: none; }
+    main { width: auto; margin: 0; padding: 0; max-width: none; border: 0; box-shadow: none; }
+    html, body { background: #ffffff; }
     body { font-size: 11pt; overflow: visible; }
     .card { box-shadow: none; }
     .table-wrap { overflow: visible; }
@@ -326,11 +416,11 @@
 <ol>
   <li><a href="#s1"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg><span class="lbl">1. 시스템 개요</span></a>
     <ol>
-      <li><a href="#s1-1">1-1 기능 요약</a></li>
-      <li><a href="#s1-2">1-2 기술 스택</a></li>
-      <li><a href="#s1-3">1-3 저장소 구조</a></li>
-      <li><a href="#s1-4">1-4 운영 구성</a></li>
-      <li><a href="#s1-5">1-5 요청 처리 흐름</a></li>
+      <li><a href="#s1-1">1-1 프로젝트 개요</a></li>
+      <li><a href="#s1-2">1-2 시스템 아키텍처</a></li>
+      <li><a href="#s1-3">1-3 요청 처리 흐름</a></li>
+      <li><a href="#s1-4">1-4 기술 스택</a></li>
+      <li><a href="#s1-5">1-5 저장소 구조</a></li>
     </ol>
   </li>
   <li><a href="#s2"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span class="lbl">2. 로컬 개발 환경 구성과 실행</span></a>
@@ -385,7 +475,7 @@
       <li><a href="#s6-9">6-9 암호 기법 사용 요약</a></li>
       <li><a href="#s6-10">6-10 데이터베이스 암호화</a></li>
       <li><a href="#s6-11">6-11 엑셀 내려받기 보호</a></li>
-      <li><a href="#s6-12">6-12 취약점 점검(ZAP) 결과와 그대로 둔 것</a></li>
+      <li><a href="#s6-12">6-12 취약점 점검 이력(ZAP)</a></li>
     </ol>
   </li>
   <li><a href="#s7"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.7-3.5 3.3-5.5 6.5-5.5s5.8 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/></svg><span class="lbl">7. 권한 모델과 역할별 범위</span></a>
@@ -398,7 +488,7 @@
   <li><a href="#s8"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2h6v4H9z"/><path d="M9 11h6M9 15h4"/></svg><span class="lbl">8. 연차 처리 규칙</span></a>
     <ol>
       <li><a href="#s8-1">8-1 연차 기간(연도)의 정의</a></li>
-      <li><a href="#s8-2">8-2 연차 정책 필드(policy/domain/LeavePolicy, 단일 행)</a></li>
+      <li><a href="#s8-2">8-2 연차 정책 필드</a></li>
       <li><a href="#s8-3">8-3 부여 계산</a></li>
       <li><a href="#s8-4">8-4 잔여 계산과 기간 전환</a></li>
       <li><a href="#s8-5">8-5 휴가 종류와 차감 방식</a></li>
@@ -407,7 +497,7 @@
       <li><a href="#s8-8">8-8 같은 날 겹침 규칙</a></li>
       <li><a href="#s8-9">8-9 상태 변화와 결재</a></li>
       <li><a href="#s8-10">8-10 취소</a></li>
-      <li><a href="#s8-11">8-11 인사 직접 등록(register, HR)</a></li>
+      <li><a href="#s8-11">8-11 인사 직접 등록</a></li>
       <li><a href="#s8-12">8-12 금지 기간</a></li>
       <li><a href="#s8-13">8-13 경조사·공가 규정</a></li>
       <li><a href="#s8-14">8-14 공휴일</a></li>
@@ -434,7 +524,7 @@
       <li><a href="#s11-2">11-2 알림·메일 발송 여부</a></li>
     </ol>
   </li>
-  <li><a href="#s12"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="lbl">12. 프런트엔드 구조</span></a>
+  <li><a href="#s12"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="lbl">12. 화면 구조</span></a>
     <ol>
       <li><a href="#s12-1">12-1 화면 주소와 접근 권한</a></li>
       <li><a href="#s12-2">12-2 화면 공통 동작</a></li>
@@ -457,14 +547,14 @@
   <li><a href="#s16"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span class="lbl">16. 로그와 기록</span></a>
     <ol>
       <li><a href="#s16-1">16-1 기록의 종류</a></li>
-      <li><a href="#s16-2">16-2 이벤트(감사) 로그</a></li>
+      <li><a href="#s16-2">16-2 이벤트 로그</a></li>
       <li><a href="#s16-3">16-3 이벤트 로그에 남는 사건 목록</a></li>
       <li><a href="#s16-4">16-4 예약 작업 실행 기록</a></li>
       <li><a href="#s16-5">16-5 서버 로그</a></li>
       <li><a href="#s16-6">16-6 남기지 않는 기록과 정해지지 않은 것</a></li>
     </ol>
   </li>
-  <li><a href="#s17"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg><span class="lbl">17. 부록 A. 오류 코드 전체 표</span></a></li>
+  <li><a href="#s17"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg><span class="lbl">17. 전체 오류 코드 표</span></a></li>
 </ol>
 <p id="toc-empty" class="toc-empty" data-deco hidden>일치하는 항목이 없습니다.</p>
 </nav></aside>
@@ -476,7 +566,7 @@
 <h2 id="s1"><span class="num">1<span class="vh">.</span></span> <span class="ttl">시스템 개요</span></h2>
 
 <section class="card">
-<h3 id="s1-1"><span class="badge">1-1</span> <span class="ttl">기능 요약</span></h3>
+<h3 id="s1-1"><span class="badge">1-1</span> <span class="ttl">프로젝트 개요</span></h3>
 <p>본 시스템은 사내 직원의 연차·반차·시간차·경조사·병가·공가 등 휴가를 신청, 결재, 집계하는 내부용 웹 애플리케이션이다. 주요 기능은 다음과 같다.</p>
 <ul>
   <li>휴가 신청, 결재(승인·반려), 취소 요청, 인사 담당자의 직접 등록 및 강제 취소</li>
@@ -487,12 +577,132 @@
   <li>공휴일 자동 동기화(공공데이터포털 특일 정보 API), 캘린더 일정</li>
   <li>연차 사용 촉진 안내(수동·자동), 메일 발송, 앱 내 알림, SSE 기반 실시간 화면 갱신</li>
   <li>연차 사용현황 엑셀 리포트, 사용자 엑셀 가져오기·내보내기</li>
-  <li>이벤트(감사) 로그, 데이터베이스 암호화(개인정보 칸, AES-256-GCM), 데이터베이스 백업·복원, 라이선스 검증</li>
+  <li>이벤트 로그, 데이터베이스 암호화(개인정보 칸, AES-256-GCM), 데이터베이스 백업·복원, 라이선스 검증</li>
 </ul>
 
 </section>
 <section class="card">
-<h3 id="s1-2"><span class="badge">1-2</span> <span class="ttl">기술 스택</span></h3>
+<h3 id="s1-2"><span class="badge">1-2</span> <span class="ttl">시스템 아키텍처</span></h3>
+<p>화면(React)과 서버(Spring Boot)는 jar 파일 하나로 묶여 함께 배포되고, 데이터는 PostgreSQL 한 곳에 저장된다. 운영 환경은 세 개의 컨테이너로 구성된다. 프런트엔드 정적 파일은 백엔드 jar 안에 번들되므로 Caddy 는 정적 파일을 직접 서비스하지 않고 모든 요청을 백엔드로 전달한다. 요청 하나가 서버 안에서 거치는 단계는 <a href="#s1-3">1-3 절</a>, 백엔드 패키지와 프런트엔드 폴더는 <a href="#s1-5">1-5 절</a>을 참조한다.</p>
+<figure class="arch">
+<div class="arch-view">
+<svg viewBox="0 0 1000 710" role="img" aria-labelledby="arch-title arch-desc">
+<title id="arch-title">운영 시스템 구성도</title>
+<desc id="arch-desc">사용자는 브라우저로 web(Caddy, 80/443)에 접속하고, web 은 요청을 backend(Spring Boot, 8080)로 넘긴다. backend 안에서 요청은 필터, 로그인 확인, 권한 확인과 기록, 서비스 순서로 처리된다. backend 는 화면 파일, 실시간 신호, 메일 발송, 예약 작업도 맡고 PostgreSQL 16(5432)에 저장한다. 예약 작업은 공휴일 API 를, 메일 발송은 회사 메일 서버를 부른다. secrets 폴더는 backend 와 DB 가 읽고, 백업 폴더에는 backend 가 쓴다.</desc>
+<defs>
+<marker id="a-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="a-mk" d="M1 1L9 5L1 9z"/></marker>
+<marker id="a-arr-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="a-mk-w" d="M1 1L9 5L1 9z"/></marker>
+<clipPath id="a-in-backend"><rect x="252" y="162" width="526" height="232" rx="8"/></clipPath>
+</defs>
+<rect class="a-zone" x="232" y="14" width="566" height="618" rx="12"/>
+<g class="a-ico-z" transform="translate(246 27) scale(0.9)"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></g>
+<text class="a-zone-t" x="276" y="39" text-anchor="start">운영 서버 (Docker compose · 컨테이너 3개)</text>
+<rect class="a-person" x="20" y="70" width="175" height="52" rx="8"/>
+<g class="a-ico" transform="translate(34 85) scale(0.9)"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.8 0 4.5 2 4.5 5"/></g>
+<text class="a-t" x="68" y="96" text-anchor="start">사원 · 팀장</text>
+<rect class="a-person" x="20" y="140" width="175" height="52" rx="8"/>
+<g class="a-ico" transform="translate(34 155) scale(0.9)"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g>
+<text class="a-t" x="68" y="166" text-anchor="start">인사관리자</text>
+<rect class="a-person" x="20" y="210" width="175" height="52" rx="8"/>
+<g class="a-ico" transform="translate(34 225) scale(0.9)"><path d="M5 20v-8M12 20V5M19 20v-11"/></g>
+<text class="a-t" x="68" y="236" text-anchor="start">시스템관리자</text>
+<path class="a-ln" d="M195 96H212M195 166H212M195 236H212M212 96V236"/>
+<path class="a-ln" d="M212 96H250" marker-end="url(#a-arr)"/>
+<text class="a-lbl" x="107" y="284" text-anchor="middle">브라우저</text>
+<text class="a-lbl" x="107" y="304" text-anchor="middle">(PC · 휴대폰)</text>
+<rect class="a-blue" x="252" y="58" width="526" height="80" rx="8"/><text class="a-t" x="515" y="80" text-anchor="middle">web · Caddy 2.8 · 80/443</text><text class="a-s" x="515" y="100" text-anchor="middle">HTTPS(또는 HTTP) · 압축(SSE 제외) · 본문 10MB 제한</text><text class="a-s" x="515" y="117" text-anchor="middle">보낸 쪽 Forwarded 헤더 지움 · X-Forwarded-For 추가</text>
+<path class="a-ln" d="M515 138V158" marker-end="url(#a-arr)"/>
+<rect class="a-pill" x="527" y="139" width="46" height="20" rx="10"/><text class="a-pill-t" x="550" y="149" text-anchor="middle">8080</text>
+<rect class="a-blue" x="252" y="162" width="526" height="232" rx="8"/>
+<text class="a-t a-big" x="515" y="186" text-anchor="middle">backend · Spring Boot</text>
+<text class="a-s" x="515" y="207" text-anchor="middle">jar 하나 · 비루트 실행 · 8080 은 밖에 안 열림</text>
+<rect class="a-purple" x="262" y="222" width="116" height="66" rx="6"/><text class="a-t" x="320" y="237" text-anchor="middle">필터</text><text class="a-s" x="320" y="257" text-anchor="middle">16진수 우회 차단</text><text class="a-s" x="320" y="274" text-anchor="middle">본문 1MB 제한</text>
+<rect class="a-purple" x="392" y="222" width="116" height="66" rx="6"/><text class="a-t" x="450" y="246" text-anchor="middle">로그인</text><text class="a-s" x="450" y="266" text-anchor="middle">세션 · CSRF</text>
+<rect class="a-purple" x="522" y="222" width="116" height="66" rx="6"/><text class="a-t" x="580" y="246" text-anchor="middle">권한 확인</text><text class="a-s" x="580" y="266" text-anchor="middle">기록 남김</text>
+<rect class="a-purple" x="652" y="222" width="116" height="66" rx="6"/><text class="a-t" x="710" y="246" text-anchor="middle">서비스</text><text class="a-s" x="710" y="266" text-anchor="middle">업무 처리</text>
+<path class="a-ln-w" d="M378 255H388M508 255H518M638 255H648" />
+<path class="a-ln-w" d="M387 255H388" marker-end="url(#a-arr-w)"/>
+<path class="a-ln-w" d="M517 255H518" marker-end="url(#a-arr-w)"/>
+<path class="a-ln-w" d="M647 255H648" marker-end="url(#a-arr-w)"/>
+<rect class="a-purple" x="262" y="302" width="116" height="54" rx="6"/><text class="a-t" x="320" y="320" text-anchor="middle">화면 파일</text><text class="a-s" x="320" y="340" text-anchor="middle">React 빌드</text>
+<rect class="a-purple" x="392" y="302" width="116" height="54" rx="6"/><text class="a-t" x="450" y="320" text-anchor="middle">실시간</text><text class="a-s" x="450" y="340" text-anchor="middle">SSE 신호</text>
+<rect class="a-purple" x="522" y="302" width="116" height="54" rx="6"/><text class="a-t" x="580" y="320" text-anchor="middle">메일 발송</text><text class="a-s" x="580" y="340" text-anchor="middle">커밋 뒤</text>
+<rect class="a-purple" x="652" y="302" width="116" height="54" rx="6"/><text class="a-t" x="710" y="320" text-anchor="middle">예약 작업</text><text class="a-s" x="710" y="340" text-anchor="middle">아래 4개</text>
+<text class="a-s" x="515" y="381" text-anchor="middle">예약: 공휴일 00:10 · 연차 부여 01:00 · 촉진 09:00 · 자동 백업</text>
+<path class="a-ln" d="M768 322H812V250H824" marker-end="url(#a-arr)"/>
+<path class="a-ln" d="M580 356V366H812V338H824" marker-end="url(#a-arr)"/>
+<g clip-path="url(#a-in-backend)"><path class="a-ln-w" d="M768 322H812V250H824"/><path class="a-ln-w" d="M580 356V366H812V338H824"/></g>
+<rect class="a-green" x="828" y="216" width="158" height="68" rx="8"/><g class="a-ico" transform="translate(841 223) scale(0.9)"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></g><text class="a-t" x="872" y="234" text-anchor="start">공휴일 API</text><text class="a-s" x="872" y="253" text-anchor="start">공공데이터포털</text><text class="a-s" x="872" y="269" text-anchor="start">매일 00:10</text>
+<rect class="a-green" x="828" y="304" width="158" height="68" rx="8"/><g class="a-ico" transform="translate(841 311) scale(0.9)"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></g><text class="a-t" x="872" y="322" text-anchor="start">메일 서버</text><text class="a-s" x="872" y="341" text-anchor="start">회사 SMTP</text><text class="a-s" x="872" y="357" text-anchor="start">STARTTLS</text>
+<path class="a-ln" d="M515 394V416" marker-end="url(#a-arr)"/>
+<rect class="a-pill" x="527" y="396" width="46" height="20" rx="10"/><text class="a-pill-t" x="550" y="406" text-anchor="middle">5432</text>
+<ellipse class="a-blue" cx="515" cy="498" rx="130" ry="14"/>
+<rect class="a-blue a-noline" x="385" y="432" width="260" height="66"/>
+<path class="a-blue-edge" d="M385 432V498M645 432V498"/>
+<ellipse class="a-blue-top" cx="515" cy="432" rx="130" ry="14"/>
+<text class="a-t" x="515" y="458" text-anchor="middle">PostgreSQL 16</text>
+<text class="a-s" x="515" y="478" text-anchor="middle">업무 표 · 세션 · 기록</text>
+<text class="a-s" x="515" y="496" text-anchor="middle">개인정보 칸 AES-256-GCM</text>
+<rect class="a-folder" x="252" y="540" width="250" height="70" rx="8"/><g class="a-ico" transform="translate(265 548) scale(0.9)"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></g><text class="a-t" x="296" y="559" text-anchor="start">secrets/ (폴더 700)</text><text class="a-s" x="296" y="578" text-anchor="start">DB·메일 비밀번호</text><text class="a-s" x="296" y="594" text-anchor="start">공휴일 키 · data_key</text>
+<rect class="a-folder" x="528" y="540" width="250" height="70" rx="8"/><g class="a-ico" transform="translate(541 548) scale(0.9)"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></g><text class="a-t" x="572" y="559" text-anchor="start">백업 폴더 (기본값)</text><text class="a-s" x="572" y="578" text-anchor="start">/var/backups/annual-leave</text><text class="a-s" x="572" y="594" text-anchor="start">덤프 파일 + 설명 json</text>
+<path class="a-ln a-dash" d="M272 540V398" marker-end="url(#a-arr)"/>
+<path class="a-ln a-dash" d="M440 540V516" marker-end="url(#a-arr)"/>
+<path class="a-ln a-dash" d="M758 394V536" marker-end="url(#a-arr)"/>
+<rect class="a-blue" x="20" y="653" width="14" height="14" rx="3"/>
+<text class="a-lbl" x="42" y="660" text-anchor="start">컨테이너 · DB</text>
+<rect class="a-person" x="150" y="653" width="14" height="14" rx="3"/>
+<text class="a-lbl" x="172" y="660" text-anchor="start">사람</text>
+<rect class="a-purple" x="230" y="653" width="14" height="14" rx="3"/>
+<text class="a-lbl" x="252" y="660" text-anchor="start">앱 안의 부분</text>
+<rect class="a-green" x="360" y="653" width="14" height="14" rx="3"/>
+<text class="a-lbl" x="382" y="660" text-anchor="start">외부 서비스</text>
+<rect class="a-folder" x="480" y="653" width="14" height="14" rx="3"/>
+<text class="a-lbl" x="502" y="660" text-anchor="start">서버 폴더</text>
+<rect class="a-zone" x="590" y="653" width="14" height="14" rx="3"/>
+<text class="a-lbl" x="612" y="660" text-anchor="start">운영 서버 영역</text>
+<path class="a-ln" d="M20 690H52" marker-end="url(#a-arr)"/>
+<text class="a-lbl" x="62" y="690" text-anchor="start">요청 흐름</text>
+<path class="a-ln a-dash" d="M150 690H182" marker-end="url(#a-arr)"/>
+<text class="a-lbl" x="192" y="690" text-anchor="start">파일 읽기·쓰기: secrets 는 backend 와 DB 가 읽고, 백업 폴더에는 backend 가 쓴다</text>
+</svg>
+</div>
+<figcaption>그림 1. 운영 시스템 구성. 굵은 화살표는 요청이 흐르는 방향, 점선은 파일을 읽고 쓰는 방향이다.</figcaption>
+</figure>
+<ul>
+  <li>백엔드 포트 8080 은 <code>expose</code> 로만 선언되어 호스트에 열리지 않는다. 외부 진입점은 Caddy 의 80/443 뿐이다.</li>
+  <li>백엔드 컨테이너는 root 가 아닌 사용자(uid 10001)로 실행된다. 화면 파일(<code>/</code>, <code>/assets</code>, jar 에 없는 경로는 <code>index.html</code>)과 <code>/api/**</code> 를 모두 백엔드가 응답한다.</li>
+  <li>비밀번호·키 4개는 서버 <code>secrets/</code> 폴더의 파일로 두고 Docker 가 컨테이너에 넣어 준다(<a href="#s3-4">3-4 절</a>).</li>
+  <li>백업 파일은 호스트 폴더(기본 <code>/var/backups/annual-leave</code>)를 컨테이너 <code>/backups</code> 에 연결하여 저장한다.</li>
+  <li>서버 상태 체크(헬스체크): Docker 가 <code>/actuator/health</code> 를 켤 때(최대 2분)는 5초마다, 운영 중에는 5분마다 자동 호출해 <code>docker ps</code> 의 STATUS 에 healthy·unhealthy(3번 연속 실패)로 표시한다. 자동 재시작·알림은 없으며, 급할 때는 <code>/actuator/health</code> 를 직접 호출한다. Docker Engine 25 이상이 필요하다(<code>--start-interval</code>).</li>
+  <li>postgres 는 10초마다 <code>pg_isready</code> 로 검사하고, backend 는 postgres 가 healthy 가 된 뒤에 시작한다(<code>depends_on: condition: service_healthy</code>).</li>
+</ul>
+
+</section>
+<section class="card">
+<h3 id="s1-3"><span class="badge">1-3</span> <span class="ttl">요청 처리 흐름</span></h3>
+<p>API 요청 하나가 들어와서 응답이 나갈 때까지 거치는 단계다.</p>
+<pre><code>요청 → [주소 검사 · 라이선스 검사 · 점검 여부 검사] → 크기 검사 → 로그인 확인 → 이벤트 로그 → 권한 확인 → 컨트롤러 → 응답
+        (셋끼리 순서는 정해져 있지 않음)</code></pre>
+<ol>
+  <li><strong>필터:</strong> 요청이 기능 코드(컨트롤러)에 닿기 전에 먼저 거치는 검사 코드다. 모든 요청이 지나가고, 걸리면 기능 코드까지 가지 않고 바로 오류로 돌아간다(6-7 절).
+    <table>
+      <tr><th>필터</th><th>막는 요청</th><th>응답</th></tr>
+      <tr><td><code>EncodedPathRejectFilter</code></td><td>16진수 우회로 검사를 피하려는 요청(주소 글자를 <code>%</code>+16진수로 바꿔 씀. 예: <code>/api</code> 를 <code>/%61pi</code> 로, <code>%61</code> 은 <code>a</code>)</td><td>400</td></tr>
+      <tr><td><code>LicenseEnforcementFilter</code></td><td>유효한 라이선스가 없을 때의 요청</td><td>403</td></tr>
+      <tr><td><code>MaintenanceFilter</code></td><td>복원 중에 들어온 요청</td><td>503(점검 중)</td></tr>
+      <tr><td><code>RequestBodyLimitFilter</code></td><td>보낸 내용이 1MB 를 넘는 요청</td><td>413</td></tr>
+    </table>
+    앞의 셋은 우선순위 값이 같아(<code>HIGHEST_PRECEDENCE</code>) 셋끼리 순서가 정해져 있지 않다. 어느 것이 먼저 돌든 하나라도 걸리면 거기서 돌아가므로 결과는 같다. <code>RequestBodyLimitFilter</code> 는 셋 다음에 돈다(<code>HIGHEST_PRECEDENCE + 1</code>).</li>
+  <li><strong>로그인 확인:</strong> Spring Session 이 로그인 세션을 찾고, Spring Security 가 CSRF 토큰, 로그인 여부, 계정 상태(<code>AccountStateFilter</code>: 퇴사·비활성)를 확인한다.</li>
+  <li><strong>이벤트 로그:</strong> <code>AuditAspect</code> 가 다음 단계(권한 확인과 처리)를 바깥에서 감싸서 결과를 성공·실패로 남긴다. 그래서 권한이 없어 거부된 요청도 실패로 남는다. 대상은 저장·수정·삭제와 내보내기·내려받기 요청이다(16-2 절).</li>
+  <li><strong>권한 확인과 처리:</strong> <code>@PreAuthorize</code> 로 역할을 확인하고, 컨트롤러가 서비스를 불러 일을 한다.</li>
+  <li><strong>화면 갱신 신호:</strong> 변경 요청이 성공하면 <code>RealtimeChangeInterceptor</code> 가 다른 탭과 다른 사용자 화면에 새로고침 신호(SSE)를 보낸다(10-3 절).</li>
+  <li><strong>응답:</strong> 항상 같은 모양의 JSON(<code>ApiResponse</code>)으로 답한다. 실패하면 서비스가 <code>BusinessException(ErrorCode)</code> 를 던지고, <code>GlobalExceptionHandler</code> 가 HTTP 상태와 한국어 문구로 바꾼다(9-1 절).</li>
+</ol>
+
+</section>
+<section class="card">
+<h3 id="s1-4"><span class="badge">1-4</span> <span class="ttl">기술 스택</span></h3>
 <table>
   <tr><th>구분</th><th>항목</th><th>버전·비고</th></tr>
   <tr><td rowspan="9">백엔드</td><td>Java</td><td>21 (Gradle 툴체인, foojay-resolver 로 자동 내려받기)</td></tr>
@@ -517,14 +727,14 @@
 
 </section>
 <section class="card">
-<h3 id="s1-3"><span class="badge">1-3</span> <span class="ttl">저장소 구조</span></h3>
+<h3 id="s1-5"><span class="badge">1-5</span> <span class="ttl">저장소 구조</span></h3>
 <p>이 문서에서 자바 클래스 경로는 <code>backend/src/main/java/com/company/leave/</code> 아래, 프런트엔드 경로는 <code>frontend/src/</code> 아래를 기준으로 줄여 적는다(예: <code>auth/AuthService</code>, <code>lib/leaveFormat.ts</code>).</p>
 <table>
   <tr><th>경로</th><th>내용</th></tr>
   <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용), <code>Dockerfile.source</code>(서버에서 소스 빌드 대안), <code>proguard-rules.pro</code></td></tr>
   <tr><td><code>backend/src/main/java/com/company/leave/</code></td><td>도메인별 패키지. 아래 "백엔드 패키지" 표 참조</td></tr>
   <tr><td><code>backend/src/main/resources/</code></td><td><code>application.yml</code>(공통, 기본 프로필 prod), <code>application-local.yml</code>, <code>application-prod.yml</code>, <code>db/migration/V*.sql</code></td></tr>
-  <tr><td><code>backend/src/test/java/</code></td><td>단위·권한·통합 테스트 171개 파일</td></tr>
+  <tr><td><code>backend/src/test/java/</code></td><td>단위·권한·통합 테스트</td></tr>
   <tr><td><code>frontend/</code></td><td>Vite 프로젝트. <code>Dockerfile</code>(Caddy 전용 이미지), <code>Caddyfile</code>, <code>vite.config.ts</code></td></tr>
   <tr><td><code>frontend/src/</code></td><td>프런트엔드 소스. 아래 "프런트엔드 폴더" 표 참조</td></tr>
   <tr><td><code>docker-compose.yml</code></td><td>로컬 개발용 DB(및 선택 백엔드) 구성</td></tr>
@@ -532,35 +742,36 @@
   <tr><td><code>install.sh</code>, <code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td><td>리눅스 서버 설치 및 시크릿 암·복호화 스크립트</td></tr>
   <tr><td><code>scripts/</code></td><td><code>package-deploy.ps1</code>(배포 패키지 생성), 스모크 테스트 스크립트</td></tr>
   <tr><td><code>testenv/</code></td><td>운영과 같은 구성의 기능 테스트 환경(HTTP 8088, mailpit 8025, DB 15432)</td></tr>
-  <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서. 본 문서는 규칙의 근거로 결정 문서(<code>docs/decisions/</code>)를 인용한다</td></tr>
+  <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서, 사용자 안내서(<code>docs/user/</code>). 본 문서는 규칙의 근거로 결정 문서(<code>docs/decisions/</code>)를 인용한다</td></tr>
   <tr><td><code>_notUse/</code></td><td>사용하지 않는 과거 자료</td></tr>
 </table>
 
 <h4>백엔드 패키지(<code>backend/src/main/java/com/company/leave/</code>)</h4>
+<p>경로별 주요 API 는 <a href="#s9-2">9-2 절</a>을 참조한다.</p>
 <table>
-  <tr><th>패키지</th><th>역할</th><th>주요 메서드</th></tr>
-  <tr><td><code>auth</code></td><td>로그인·세션·비밀번호 재설정</td><td><code>AuthService</code> <code>login</code> · <code>logout</code> · <code>idleLogout</code><br><code>LoginAttemptService</code> <code>tryAcquire</code><br><code>PasswordResetService</code> <code>requestReset</code> · <code>confirm</code></td></tr>
-  <tr><td><code>security</code></td><td>서블릿 필터·인증 주체(<code>UserPrincipal</code>)</td><td><code>SecurityUtils</code> <code>currentEmployeeId</code><br><code>UserPrincipal</code> <code>from</code></td></tr>
-  <tr><td><code>config</code></td><td>보안 설정·초기 데이터</td><td><code>SecurityConfig</code> <code>filterChain</code> · <code>passwordEncoder</code></td></tr>
-  <tr><td><code>employee</code></td><td>직원·역할 매핑·팀장 동기화</td><td><code>EmployeeService</code> <code>create</code> · <code>update</code> · <code>resign</code> · <code>reactivate</code> · <code>assignDepartmentLead</code><br><code>Employee</code> <code>getRole</code> · <code>isTeamLead</code> · <code>belongsToAny</code></td></tr>
-  <tr><td><code>department</code></td><td>부서 트리</td><td><code>DepartmentService</code> <code>create</code> · <code>update</code> · <code>move</code> · <code>delete</code></td></tr>
-  <tr><td><code>department.team</code></td><td>팀 자동 승인 설정·구성원 조회(부서 패키지 하위)</td><td><code>TeamService</code> <code>save</code></td></tr>
-  <tr><td><code>leave</code></td><td>휴가 신청·결재·잔여(핵심). 하위 <code>accrual</code> 은 부여 계산</td><td><code>LeaveRequestService</code> <code>create</code> · <code>register</code> · <code>eligibility</code> · <code>plan</code> · <code>approve</code> · <code>reject</code> · <code>cancel</code><br><code>LeaveGrantService</code> <code>grantAll</code> · <code>grantForEmployee</code><br><code>LeaveCharges</code> <code>charge</code> · <code>restore</code><br><code>LeaveBalance</code> <code>remaining</code> · <code>expireRemaining</code><br><code>accrual.LeaveAccrualCalculator</code> <code>annualEntitlement</code><br><code>accrual.LeavePeriodCalculator</code> <code>period</code> · <code>nextPeriodDeduction</code><br><code>accrual.WorkdayCalculator</code> <code>countWorkdays</code> · <code>deductionFor</code></td></tr>
-  <tr><td><code>award</code></td><td>일반 포상휴가</td><td><code>AwardService</code> <code>apply</code> · <code>approve</code> · <code>grant</code> · <code>revoke</code></td></tr>
-  <tr><td><code>policy</code></td><td>연차 정책·경조사·공가 규정·금지 기간</td><td><code>PolicyService</code> <code>update</code><br><code>PolicyRulesService</code> <code>createBlackout</code> · <code>blackoutImpact</code></td></tr>
-  <tr><td><code>position</code></td><td>직급</td><td><code>PositionService</code> <code>create</code> · <code>rename</code> · <code>reorder</code></td></tr>
-  <tr><td><code>calendar</code></td><td>일정·공휴일</td><td><code>CalendarService</code> <code>getEvents</code> · <code>create</code><br><code>holiday.HolidaySyncService</code> <code>sync</code></td></tr>
-  <tr><td><code>dashboard</code></td><td>대시보드 집계</td><td><code>DashboardService</code> <code>personal</code> · <code>admin</code></td></tr>
-  <tr><td><code>report</code></td><td>연차현황표 엑셀</td><td><code>LeaveReportService</code> <code>exportUsage</code></td></tr>
-  <tr><td><code>notification</code></td><td>앱 내 알림</td><td><code>NotificationService</code> <code>notify</code></td></tr>
-  <tr><td><code>mail</code></td><td>메일 발송</td><td><code>LeaveMailService</code> <code>onLeaveMail</code><br><code>AccountMailService</code> <code>onPasswordReset</code></td></tr>
-  <tr><td><code>realtime</code></td><td>SSE 실시간 신호</td><td><code>RealtimeHub</code> <code>connect</code> · <code>broadcast</code> · <code>signOut</code></td></tr>
-  <tr><td><code>audit</code></td><td>이벤트 로그</td><td><code>AuditService</code> <code>record</code></td></tr>
-  <tr><td><code>batch</code></td><td>예약 작업</td><td><code>LeaveAccrualScheduler</code> <code>dailyRecompute</code> · <code>reschedule</code><br><code>HolidaySyncScheduler</code> <code>dailySync</code><br><code>JobRunRecorder</code> <code>run</code></td></tr>
-  <tr><td><code>backup</code></td><td>백업·복원·점검 모드</td><td><code>BackupService</code> <code>backup</code><br><code>RestoreService</code> <code>restore</code><br><code>MaintenanceMode</code> <code>runDataJob</code></td></tr>
-  <tr><td><code>license</code></td><td>라이선스 검증</td><td><code>LicenseService</code> <code>valid</code></td></tr>
-  <tr><td><code>common</code></td><td>응답 형식·예외·검색·요청 유틸</td><td><code>RequestPaths</code> <code>of</code><br><code>ApiResponse</code> <code>ok</code> · <code>error</code><br><code>GlobalExceptionHandler</code> <code>handleBusiness</code> · <code>handleUnexpected</code></td></tr>
-  <tr><td><code>common.crypto</code></td><td>데이터베이스 암호화(6-10 절)</td><td><code>FieldCipher</code> <code>encrypt</code> · <code>decrypt</code><br><code>BlindIndex</code> <code>email</code><br><code>DataKeys</code> <code>encryption</code> · <code>blindIndex</code></td></tr>
+  <tr><th>패키지</th><th>내용</th></tr>
+  <tr><td><code>auth</code></td><td>로그인·세션·비밀번호 재설정</td></tr>
+  <tr><td><code>security</code></td><td>서블릿 필터·인증 주체(<code>UserPrincipal</code>)</td></tr>
+  <tr><td><code>config</code></td><td>보안 설정·초기 데이터</td></tr>
+  <tr><td><code>employee</code></td><td>직원·역할 매핑·팀장 지정</td></tr>
+  <tr><td><code>department</code></td><td>부서 트리</td></tr>
+  <tr><td><code>department.team</code></td><td>팀 자동 승인 설정·구성원 조회(부서 패키지 하위)</td></tr>
+  <tr><td><code>leave</code></td><td>휴가 신청·결재·잔여(핵심). 하위 <code>accrual</code> 은 부여 계산</td></tr>
+  <tr><td><code>award</code></td><td>일반 포상휴가</td></tr>
+  <tr><td><code>policy</code></td><td>연차 정책·경조사·공가 규정·금지 기간</td></tr>
+  <tr><td><code>position</code></td><td>직급</td></tr>
+  <tr><td><code>calendar</code></td><td>일정·공휴일</td></tr>
+  <tr><td><code>dashboard</code></td><td>대시보드 집계</td></tr>
+  <tr><td><code>report</code></td><td>연차현황표 엑셀</td></tr>
+  <tr><td><code>notification</code></td><td>앱 내 알림</td></tr>
+  <tr><td><code>mail</code></td><td>메일 발송</td></tr>
+  <tr><td><code>realtime</code></td><td>SSE 실시간 신호</td></tr>
+  <tr><td><code>audit</code></td><td>이벤트 로그</td></tr>
+  <tr><td><code>batch</code></td><td>예약 작업</td></tr>
+  <tr><td><code>backup</code></td><td>백업·복원·점검 모드</td></tr>
+  <tr><td><code>license</code></td><td>라이선스 검증</td></tr>
+  <tr><td><code>common</code></td><td>응답 형식·예외·검색·요청 유틸</td></tr>
+  <tr><td><code>common.crypto</code></td><td>데이터베이스 암호화(6-10 절)</td></tr>
 </table>
 
 <h4>프런트엔드 폴더(<code>frontend/src/</code>)</h4>
@@ -575,46 +786,6 @@
   <tr><td><code>routes/</code></td><td>라우트 보호</td></tr>
   <tr><td><code>types/</code></td><td>DTO 타입</td></tr>
 </table>
-
-</section>
-<section class="card">
-<h3 id="s1-4"><span class="badge">1-4</span> <span class="ttl">운영 구성</span></h3>
-<p>운영 환경은 세 개의 컨테이너로 구성된다. 프런트엔드 정적 파일은 백엔드 jar 안에 번들되므로 Caddy 는 정적 파일을 직접 서비스하지 않고 모든 요청을 백엔드로 전달한다.</p>
-<pre><code>브라우저 ──(80/443)──► web (Caddy 2.8)
-                         │  TLS 종단, 압축(/api/realtime 제외), 요청 본문 10MB 제한,
-                         │  클라이언트 Forwarded 헤더 제거, X-Forwarded-For 추가
-                         └──► backend:8080 (Spring Boot, 비루트 uid 10001)
-                                 │  정적 파일(/, /assets, index.html 폴백) + /api/**
-                                 └──► postgres:5432 (PostgreSQL 16, 내부 네트워크 전용)</code></pre>
-<ul>
-  <li>백엔드 포트 8080 은 <code>expose</code> 로만 선언되어 호스트에 열리지 않는다. 외부 진입점은 Caddy 의 80/443 뿐이다.</li>
-  <li>비밀번호·키 4개는 서버 <code>secrets/</code> 폴더의 파일로 두고 Docker 가 컨테이너에 넣어 준다(<a href="#s3-4">3-4 절</a>).</li>
-  <li>백업 파일은 호스트 폴더(기본 <code>/var/backups/annual-leave</code>)를 컨테이너 <code>/backups</code> 에 연결하여 저장한다.</li>
-  <li>헬스체크는 <code>/actuator/health</code> 를 30초 간격으로 호출한다(시작 유예 45초).</li>
-</ul>
-
-</section>
-<section class="card">
-<h3 id="s1-5"><span class="badge">1-5</span> <span class="ttl">요청 처리 흐름</span></h3>
-<p>API 요청 하나가 들어와서 응답이 나갈 때까지 거치는 단계다.</p>
-<pre><code>요청 → [주소 검사 · 라이선스 검사 · 복원 중 검사] → 크기 검사 → 로그인 확인 → 이벤트 로그 → 권한 확인 → 컨트롤러 → 응답
-        (셋끼리 순서는 정해져 있지 않음)</code></pre>
-<ol>
-  <li><strong>필터:</strong> 요청이 기능 코드(컨트롤러)에 닿기 전에 먼저 거치는 검사 코드다. 모든 요청이 지나가고, 걸리면 기능 코드까지 가지 않고 바로 오류로 돌아간다(6-7 절).
-    <table>
-      <tr><th>필터</th><th>막는 요청</th><th>응답</th></tr>
-      <tr><td><code>EncodedPathRejectFilter</code></td><td>주소를 <code>/%61pi/</code> 처럼 바꿔 써서 검사를 피하려는 요청</td><td>400</td></tr>
-      <tr><td><code>LicenseEnforcementFilter</code></td><td>유효한 라이선스가 없을 때의 요청</td><td>403</td></tr>
-      <tr><td><code>MaintenanceFilter</code></td><td>복원 중에 들어온 요청</td><td>503(점검 중)</td></tr>
-      <tr><td><code>RequestBodyLimitFilter</code></td><td>보낸 내용이 1MB 를 넘는 요청</td><td>413</td></tr>
-    </table>
-    앞의 셋은 우선순위 값이 같아(<code>HIGHEST_PRECEDENCE</code>) 셋끼리 순서가 정해져 있지 않다. 어느 것이 먼저 돌든 하나라도 걸리면 거기서 돌아가므로 결과는 같다. <code>RequestBodyLimitFilter</code> 는 셋 다음에 돈다(<code>HIGHEST_PRECEDENCE + 1</code>).</li>
-  <li><strong>로그인 확인:</strong> Spring Session 이 로그인 세션을 찾고, Spring Security 가 CSRF 토큰, 로그인 여부, 계정 상태(<code>AccountStateFilter</code>: 퇴사·비활성)를 확인한다.</li>
-  <li><strong>이벤트 로그:</strong> <code>AuditAspect</code> 가 다음 단계(권한 확인과 처리)를 바깥에서 감싸서 결과를 성공·실패로 남긴다. 그래서 권한이 없어 거부된 요청도 실패로 남는다. 대상은 저장·수정·삭제와 내보내기·내려받기 요청이다(16-2 절).</li>
-  <li><strong>권한 확인과 처리:</strong> <code>@PreAuthorize</code> 로 역할을 확인하고, 컨트롤러가 서비스를 불러 일을 한다.</li>
-  <li><strong>화면 갱신 신호:</strong> 변경 요청이 성공하면 <code>RealtimeChangeInterceptor</code> 가 다른 탭과 다른 사용자 화면에 새로고침 신호(SSE)를 보낸다(10-3 절).</li>
-  <li><strong>응답:</strong> 항상 같은 모양의 JSON(<code>ApiResponse</code>)으로 답한다. 실패하면 서비스가 <code>BusinessException(ErrorCode)</code> 를 던지고, <code>GlobalExceptionHandler</code> 가 HTTP 상태와 한국어 문구로 바꾼다(9-1 절).</li>
-</ol>
 
 </section>
 <!-- ===================================================== -->
@@ -753,7 +924,7 @@ npm run dev</code></pre>
   <tr><td><code>frontend/Dockerfile</code>, <code>frontend/Caddyfile</code></td><td>Caddy 이미지 빌드 재료</td></tr>
   <tr><td><code>docs/operations/DEPLOY.md</code></td><td>있으면 함께 포함</td></tr>
 </table>
-<p>스크립트는 생성 뒤 tar 목록에 <code>.java</code>, <code>.ts</code>, <code>build.gradle</code> 등 소스 파일이 섞였는지 검사하여 경고한다. 스크립트 상단 주석은 난독화 빌드(<code>bootJarObf</code>)를 전제로 쓰여 있으나 <code>backend/app.jar</code> 가 존재하면 어떤 jar 든 그대로 포장한다.</p>
+<p>스크립트는 생성 뒤 tar 목록에 <code>.java</code>, <code>.ts</code>, <code>build.gradle</code> 등 소스 파일이 섞였는지 검사하여 경고한다.</p>
 
 </section>
 <section class="card">
@@ -774,7 +945,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <li>OS 확인: <code>--os ubuntu|centos</code> 로 받는다. 없으면 메뉴(1 Ubuntu/Debian, 2 CentOS/RHEL/Rocky/AlmaLinux)를 띄우고, 엔터만 누르면 <code>/etc/os-release</code> 로 알아낸 값을 쓴다.</li>
   <li>Docker Engine, CLI, containerd, buildx, compose 플러그인을 공식 저장소에서 설치하고 서비스를 활성화한다. 이미 설치되어 있으면 건너뛴다. sudo 를 실행한 사용자를 <code>docker</code> 그룹에 추가한다.</li>
   <li>압축본(<a href="#s3-2">3-2 절</a> ④에서 작업 PC 의 <code>package-deploy.ps1</code> 로 만든 <code>annual-leave-deploy.tar.gz</code>)을 풀어 <code>annual-leave/</code> 로 이동한다. <code>-f</code> 가 없으면 지금 폴더, 홈 폴더(<code>~</code>), <code>install.sh</code> 가 있는 폴더 순서로 찾는다. <code>install.sh</code> 는 압축본 안에도 들어 있어서, 압축을 먼저 풀고 <code>annual-leave/</code> 안에서 실행하면 그 폴더에 <code>docker-compose.prod.yml</code> 이 있으므로 이 단계를 건너뛴다.</li>
-  <li>시크릿 준비: <code>secrets/</code> 폴더에 비밀번호·키 파일 4개를 만든다. <code>secrets.enc/</code> 와 <code>secrets-decrypt.sh</code> 가 있으면 새로 만들지 않고 암호문을 풀어 꺼낸다. 파일별 값과 권한은 <a href="#s3-4">3-4 절</a>.</li>
+  <li>시크릿 준비: <code>secrets/</code> 폴더에 비밀번호·키 파일 4개를 만든다. <code>secrets.enc/</code> 와 <code>secrets-decrypt.sh</code> 가 있으면 새로 만들지 않고 암호문을 풀어 꺼낸다. 파일별 값과 권한은 <a href="#s3-4">3-4 절</a>. 메일 비밀번호나 공휴일 키 파일이 비어 있으면 값을 넣는 명령(<code>sudo nano …</code>, <code>restart backend</code>)을 화면에 보여 준다.</li>
   <li>백업 폴더 준비: <code>.env</code> 의 <code>BACKUP_DIR</code>(없으면 <code>/var/backups/annual-leave</code>) 과 그 아래 <code>import/</code> 를 만들고 소유자를 uid 10001, 권한을 700 으로 설정한다. 앱이 비루트로 실행되므로 이 단계를 생략하면 백업 파일 쓰기에 실패한다.</li>
   <li><code>.env</code> 가 없으면 <code>.env.prod.example</code> 을 복사하고 종료한다. 운영자는 값을 편집한 뒤 다시 실행하거나 직접 기동한다.</li>
   <li><code>.env</code> 가 있으면 기동 여부를 묻고 <code>docker compose -f docker-compose.prod.yml up -d --build</code> 를 실행한다.</li>
@@ -801,12 +972,20 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><td><code>holiday_api_key</code></td><td>공공데이터포털 "한국천문연구원 특일 정보"(<code>SpcdeInfoService</code>)의 Decoding 키</td><td>사람이 넣는다(빈 파일만 만든다)</td><td><code>app.holiday-api.service-key</code>(없으면 <code>HOLIDAY_API_KEY</code>)</td><td>파일은 있어야 한다. 비어 있으면 공휴일을 자동으로 받지 않는다(8-14 절)</td></tr>
   <tr><td><code>data_key</code></td><td>개인정보 암호화 키(16진수 64자리)</td><td><code>install.sh</code> 가 파일이 없을 때만 한 번 무작위로 만든다</td><td><code>app.crypto.key</code> = <code>${data_key:${DATA_KEY:}}</code></td><td>기동 실패(필수, 형식이 틀려도 실패, 6-10 절)</td></tr>
 </table>
+<div class="warn"><strong>운영 때 바꿔야 하는 값.</strong> 로컬 개발과 testenv 에서는 공휴일 API 키와 메일 계정에 개발자 개인 계정으로 받은 값을 쓰고 있다(<code>backend/application-secret.yml</code>). 운영 서버에는 아래 앞의 세 값을 회사 명의로 새로 받아 서버를 켜기 전에 넣는다. 개인 값을 그대로 쓰면 그 개인 계정이 없어지거나 비밀번호가 바뀌는 순간 공휴일 동기화와 메일 발송이 멈춘다.
+<ul>
+  <li>공휴일 API 키(<code>secrets/holiday_api_key</code>): 회사 공공데이터포털 계정으로 "한국천문연구원 특일 정보" 활용 신청을 하고 받은 Decoding 키.</li>
+  <li>SMTP 메일 계정(<code>.env</code> 의 <code>MAIL_USERNAME</code>)과 비밀번호(<code>secrets/mail_password</code>): 개발 때는 개인 Gmail 계정과 그 계정의 앱 비밀번호(16자리)를 썼다. 회사 메일 서버 계정과 그 비밀번호로 바꾸고, <code>MAIL_HOST</code>·<code>MAIL_PORT</code> 도 회사 메일 서버에 맞춘다(3-5 절).</li>
+  <li>보내는 사람 주소(<code>MAIL_FROM</code>): 회사 주소로 바꾼다. Gmail 처럼 SMTP 계정과 같은 주소만 허용하는 메일 서버도 있다.</li>
+  <li><code>admin</code> 초기 비밀번호(시크릿 파일이 아니라 앱 안의 계정): 운영 서버를 처음 켠 뒤 <code>admin</code> 으로 로그인해 바꾼다. 바꾸기 전에는 비밀번호 변경 외의 기능이 막힌다(<a href="#s2-6">2-6 절</a>).</li>
+</ul></div>
 
 <h4>키 값 대입하기</h4>
 <p><code>annual-leave/</code> 폴더에서 아래 두 단계로 한다. 처음 넣을 때와 바꿀 때 모두 같다. 예시는 공휴일 키이고, 메일 비밀번호는 파일 이름만 <code>secrets/mail_password</code> 로 바꾼다.</p>
 <p><strong>① 파일에 값 쓰기</strong><br>
-파일에 있던 내용을 지우고 새 값을 적는다(끝에 줄바꿈 없이).</p>
-<pre><code>printf '%s' 'qwe123rsd...' &gt; secrets/holiday_api_key</code></pre>
+편집기로 파일을 열어 있던 내용을 지우고 새 값만 적은 뒤 저장한다. <code>secrets/</code> 폴더는 root 만 들어갈 수 있으므로 <code>sudo</code> 로 연다.</p>
+<pre><code>sudo nano secrets/holiday_api_key</code></pre>
+<p><code>nano</code> 가 없는 서버(CentOS 계열 최소 설치 등)에서는 <code>vi</code> 로 연다. 값 끝의 줄바꿈은 앱이 파일을 읽을 때 지운다(Spring Boot <code>configtree</code> 의 <code>AUTO_TRIM_TRAILING_NEW_LINE</code>). 앞뒤 공백은 지우지 않으므로 넣지 않는다. <code>printf '%s' '값' &gt; secrets/holiday_api_key</code> 로도 넣을 수 있으나, 이 방법은 값이 셸 명령 기록(<code>~/.bash_history</code>)에 남는다.</p>
 <p><strong>② 백엔드 다시 켜기</strong><br>
 앱은 켜질 때만 파일을 읽으므로, 껐다 켜야 새 값을 쓴다.</p>
 <pre><code>docker compose -f docker-compose.prod.yml restart backend</code></pre>
@@ -829,29 +1008,24 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </section>
 <section class="card">
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
-<p><code>docker-compose.prod.yml</code> 이 읽는 변수다. 기본 값은 두 종류다.</p>
-<ul>
-  <li><strong>(<code>.env</code> 에 적혀 있음)</strong>: 설치하면 <code>.env</code> 에 이 값이 처음부터 들어 있다(<code>install.sh</code> 가 견본 <code>.env.prod.example</code> 을 복사해 만든다). 예시 값이라 주소·라이선스는 실제 값으로 고친다.</li>
-  <li><strong>(안 적으면 자동)</strong>: <code>.env</code> 에 이 줄이 없으면 이 값이 쓰인다. 바꾸고 싶을 때만 <code>.env</code> 에 줄을 추가한다.</li>
-</ul>
+<p><code>docker-compose.prod.yml</code> 이 읽는 변수다.</p>
 <p>견본 파일은 커밋되지 않으므로, 없으면 이 표로 <code>.env</code> 를 만든다.</p>
 <table>
   <tr><th>변수</th><th>설명</th><th>기본 값</th><th>변경 가능 여부</th></tr>
-  <tr><td><code>POSTGRES_DB</code></td><td>DB 이름. 앱과 DB(postgres)가 함께 쓴다. DB 는 처음 켜질 때만 이 이름으로 DB 를 만들고 그 뒤로는 읽지 않는다</td><td><code>annual_leave</code> (<code>.env</code> 에 적혀 있음)</td><td>설치 전에만 바꿀 수 있다. 설치 뒤에 바꾸면 앱은 새 이름을 찾고 DB 는 옛 이름 그대로라 앱이 DB 에 붙지 못한다</td></tr>
-  <tr><td><code>POSTGRES_USER</code></td><td>DB 사용자. 앱과 DB 가 함께 쓰고, DB 는 처음 켜질 때만 읽는다. 비밀번호는 <code>secrets/db_password</code>(3-4 절)</td><td><code>leave</code> (<code>.env</code> 에 적혀 있음)</td><td>설치 전에만 바꿀 수 있다(이유는 위와 같다)</td></tr>
-  <tr><td><code>SITE_ADDRESS</code></td><td>접속 주소. 앱이 아니라 앞단 Caddy(web)가 쓴다. 도메인(예 <code>leave.example.com</code>)이면 자동 HTTPS, <code>:80</code> 이면 HTTP</td><td><code>leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td>실제 접속 주소이므로 <strong>꼭 변경해야 한다.</strong></td></tr>
-  <tr><td><code>APP_ORIGIN</code></td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td><code>https://leave.yourcompany.com</code> (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 변경해야 한다.</strong></td></tr>
-  <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>서명된 라이선스 키와 설치처 호스트. 맞지 않으면 라이선스 상태 API 외 모든 API 가 403</td><td>예시 값 (<code>.env</code> 에 적혀 있음)</td><td><strong>꼭 변경해야 한다.</strong></td></tr>
-  <tr><td><code>SESSION_COOKIE_SECURE</code></td><td>세션 쿠키 Secure 속성</td><td><code>true</code> (안 적으면 자동)</td><td>HTTP 로 운영하면 <code>false</code> 줄을 추가한다</td></tr>
-  <tr><td><code>MAIL_HOST</code></td><td>SMTP 서버 주소</td><td><code>localhost</code> (안 적으면 자동)</td><td>회사 메일 서버로 넣는다</td></tr>
-  <tr><td><code>MAIL_PORT</code></td><td>SMTP 포트</td><td><code>587</code> (안 적으면 자동)</td><td>회사 메일 서버에 맞춘다</td></tr>
-  <tr><td><code>MAIL_USERNAME</code></td><td>SMTP 계정. 비밀번호는 <code>secrets/mail_password</code>(3-4 절)</td><td>빈 값 (안 적으면 자동)</td><td>회사 메일 계정으로 넣는다</td></tr>
-  <tr><td><code>MAIL_AUTH</code></td><td>SMTP 인증 사용 여부</td><td><code>true</code> (안 적으면 자동)</td><td>보통 그대로</td></tr>
-  <tr><td><code>MAIL_STARTTLS</code></td><td>STARTTLS 사용 여부</td><td><code>true</code> (안 적으면 자동)</td><td>보통 그대로</td></tr>
-  <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다(ZAP Z3)</td><td><code>MAIL_STARTTLS</code> 와 같음 (안 적으면 자동)</td><td>보통 그대로. 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다</td></tr>
-  <tr><td><code>MAIL_FROM</code></td><td>보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code> (안 적으면 자동)</td><td>회사 주소로 넣는다</td></tr>
-  <tr><td><code>BACKUP_DIR</code></td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code> (안 적으면 자동)</td><td>보통 그대로</td></tr>
-  <tr><td><code>DATA_KEY</code></td><td>개인정보 암호화 키의 대체 경로. compose 가 backend 에 넘기지 않으므로 <code>.env</code> 에 적어도 쓰이지 않는다</td><td>없음</td><td>쓰지 않는다(<code>secrets/data_key</code> 를 쓴다)</td></tr>
+  <tr><td><code>POSTGRES_DB</code></td><td>DB 이름. 앱과 DB(postgres)가 함께 쓴다. DB 는 처음 켜질 때만 이 이름으로 DB 를 만들고 그 뒤로는 읽지 않는다</td><td><code>annual_leave</code></td><td>설치 전에만 바꿀 수 있다. 설치 뒤에 바꾸면 앱은 새 이름을 찾고 DB 는 옛 이름 그대로라 앱이 DB 에 붙지 못한다</td></tr>
+  <tr><td><code>POSTGRES_USER</code></td><td>DB 사용자. 앱과 DB 가 함께 쓰고, DB 는 처음 켜질 때만 읽는다. 비밀번호는 <code>secrets/db_password</code>(3-4 절)</td><td><code>leave</code></td><td>설치 전에만 바꿀 수 있다(이유는 위와 같다)</td></tr>
+  <tr><td><code>SITE_ADDRESS</code></td><td>접속 주소. 앱이 아니라 앞단 Caddy(web)가 쓴다. 도메인(예 <code>leave.example.com</code>)이면 자동 HTTPS, <code>:80</code> 이면 HTTP</td><td><code>leave.yourcompany.com</code></td><td>실제 접속 주소이므로 <strong class="must">꼭 변경해야 한다.</strong></td></tr>
+  <tr><td><code>APP_ORIGIN</code></td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td><code>https://leave.yourcompany.com</code></td><td><strong class="must">꼭 변경해야 한다.</strong></td></tr>
+  <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>서명된 라이선스 키와 설치처 호스트. 맞지 않으면 라이선스 상태 API 외 모든 API 가 403</td><td>예시 값</td><td><strong class="must">꼭 변경해야 한다.</strong></td></tr>
+  <tr><td><code>SESSION_COOKIE_SECURE</code></td><td>세션 쿠키 Secure 속성</td><td><code>true</code></td><td>HTTP 로 운영하면 <code>false</code> 줄을 추가한다</td></tr>
+  <tr><td><code>MAIL_HOST</code></td><td>SMTP 서버 주소</td><td><code>smtp.gmail.com</code></td><td>회사가 Google(Gmail·Google Workspace) 메일을 쓰면 그대로 둔다. 다른 메일 서비스(Microsoft 365 는 <code>smtp.office365.com</code> 등)면 그 주소로 바꾼다</td></tr>
+  <tr><td><code>MAIL_PORT</code></td><td>SMTP 포트</td><td><code>587</code></td><td>회사 메일 서버에 맞춘다</td></tr>
+  <tr><td><code>MAIL_USERNAME</code></td><td>SMTP 계정. 비밀번호는 <code>secrets/mail_password</code>(3-4 절)</td><td>빈 값</td><td>회사 메일 계정으로 넣는다</td></tr>
+  <tr><td><code>MAIL_AUTH</code></td><td>SMTP 인증 사용 여부</td><td><code>true</code></td><td>보통 그대로</td></tr>
+  <tr><td><code>MAIL_STARTTLS</code></td><td>STARTTLS 사용 여부</td><td><code>true</code></td><td>보통 그대로</td></tr>
+  <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다(ZAP Z3)</td><td><code>true</code></td><td>보통 그대로. <code>MAIL_STARTTLS</code> 를 <code>false</code> 로 바꿀 때는 이것도 <code>false</code> 로 적는다(그대로 두면 메일이 나가지 않는다). 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다</td></tr>
+  <tr><td><code>MAIL_FROM</code></td><td>보내는 사람 주소</td><td><code>no-reply@mlsoft.com</code></td><td>회사 주소로 넣는다</td></tr>
+  <tr><td><code>BACKUP_DIR</code></td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code></td><td>보통 그대로</td></tr>
 </table>
 <p><code>.env</code> 를 고친 뒤에는 아래 명령으로 다시 띄운다. 바뀐 값을 쓰는 컨테이너만 새로 만들어진다. <code>restart</code> 는 컨테이너를 새로 만들지 않아 예전 값을 그대로 쓰므로 <code>.env</code> 변경에는 쓰지 않는다(파일만 다시 읽으면 되는 3-4 절의 키 파일과 다른 점).</p>
 <pre><code>docker compose -f docker-compose.prod.yml up -d</code></pre>
@@ -864,7 +1038,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <table>
   <tr><th>하고 싶은 일</th><th>명령</th><th>설명</th></tr>
   <tr><td>켜기·새 버전으로 바꾸기</td><td><code>docker compose -f docker-compose.prod.yml up -d --build</code></td><td>처음 켤 때, 새 <code>app.jar</code> 로 바꿀 때(3-7 절), <code>.env</code> 를 고쳤을 때(3-5 절) 쓴다. 바뀐 컨테이너만 새로 만든다.</td></tr>
-  <tr><td>상태 보기</td><td><code>docker compose -f docker-compose.prod.yml ps</code></td><td>앱(backend)·DB(postgres)·Caddy(web)가 켜져 있는지, 헬스체크가 healthy 인지 본다.</td></tr>
+  <tr><td>상태 보기</td><td><code>docker compose -f docker-compose.prod.yml ps</code></td><td>앱(backend)·DB(postgres)·Caddy(web)가 켜져 있는지, 서버 상태 체크가 healthy 인지 본다.</td></tr>
   <tr><td>앱 로그 실시간으로 보기</td><td><code>docker compose -f docker-compose.prod.yml logs -f backend</code></td><td>새 줄이 생길 때마다 계속 보여 준다. 그만 보려면 Ctrl+C. 오류 확인용(16-5 절).</td></tr>
   <tr><td>Caddy 로그 마지막 200줄 보기</td><td><code>docker compose -f docker-compose.prod.yml logs --tail 200 web</code></td><td>한 번 보여 주고 끝난다. 사이트가 안 열리는데 앱은 멀쩡할 때 인증서·연결 오류를 확인한다. 접속 기록은 남기지 않는다(16-6 절).</td></tr>
   <tr><td>앱만 다시 켜기</td><td><code>docker compose -f docker-compose.prod.yml restart backend</code></td><td>키 파일(<code>secrets/</code>)을 바꿨을 때 쓴다(3-4 절). <code>.env</code> 변경은 반영되지 않으므로 그때는 "켜기" 명령을 쓴다.</td></tr>
@@ -898,7 +1072,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <div class="note"><strong>Flyway 가 하는 일:</strong> DB 구조를 바꾸는 SQL 파일(<code>V1__…sql</code>, <code>V2__…sql</code> …, 5-1 절)을 번호 순서대로 갖고 있고, DB 안의 기록표(<code>flyway_schema_history</code>)에 어디까지 적용했는지 적어 둔다. 앱이 켜질 때 기록표를 보고 <strong>아직 안 한 번호만</strong> 차례로 실행하고, 이미 한 것은 건너뛴다. 그래서 사람이 SQL 을 직접 칠 필요가 없다. 새 버전에 새 번호가 없으면 아무것도 하지 않는다.</div>
 
 <p><strong>⑥ 잘 켜졌는지 확인</strong></p>
-<pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 30초마다 검사하므로 켜고 30~60초 걸린다(그 전에는 health: starting)
+<pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 켤 때는 5초마다 검사하므로 앱이 뜨면 곧 바뀐다(그 전에는 health: starting)
 docker compose -f docker-compose.prod.yml logs backend | grep -i migrat        # Flyway 가 DB 를 바꿨는지</code></pre>
 <pre><code>curl https://&lt;주소&gt;/actuator/health      # {"status":"UP"} 이면 된다</code></pre>
 <p>브라우저로 볼 때는 시크릿 창에서 연다(이유는 3-8 절). 로그에 <code>Successfully applied … migration</code> 이 있으면 이번 업데이트로 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. 이것으로 아래 되돌리기 방법이 갈린다.</p>
@@ -922,7 +1096,7 @@ docker compose -f docker-compose.prod.yml up -d --build</code></pre></td></tr>
   <tr><td><code>GET&nbsp;/api/backups/status</code></td><td>공개(필터가 직접 응답)</td><td><code>{"success":true,"data":{"maintenance":true|false}}</code>, 복원 진행 여부</td></tr>
   <tr><td><code>GET&nbsp;/api/auth/csrf</code></td><td>공개</td><td>200 이면 애플리케이션 기동 완료. testenv 의 setup 스크립트가 기동 대기에 사용</td></tr>
 </table>
-<div class="note"><strong>앱을 열어 둔 브라우저에서는 첫 화면으로 바뀔 수 있다.</strong> 앱을 한 번 연 브라우저에는 서비스 워커(PWA, 앱처럼 설치되게 하는 기능)가 남는다. 이 서비스 워커는 주소창에 친 주소를 서버에 보내지 않고 앱 화면(<code>index.html</code>)으로 대신 답한다. 앱은 모르는 주소라 첫 화면(<code>/</code>)으로 보내므로 위 주소의 JSON 이 보이지 않는다. 서버나 Caddy 문제가 아니다. <code>curl</code> 이나 시크릿 창으로 확인한다.<br><span class="todo">서비스 워커가 <code>/actuator</code>·<code>/api</code> 주소를 건드리지 않게 하는 수정(<code>frontend/vite.config.ts</code>)이 반영되면 이 메모를 고친다.</span></div>
+<div class="note"><strong>예전 빌드를 연 브라우저에서는 첫 화면으로 바뀔 수 있다.</strong> 앱을 한 번 연 브라우저에는 서비스 워커(PWA, 앱처럼 설치되게 하는 기능)가 남는다. 지금 빌드의 서비스 워커는 <code>/actuator</code>, <code>/api</code>, <code>/v3/api-docs</code>, <code>/swagger-ui</code> 주소를 건드리지 않고 서버로 보낸다(<code>frontend/vite.config.ts</code> 의 <code>navigateFallbackDenylist</code>, 백엔드 <code>SpaConfig</code> 가 앱 화면으로 바꾸지 않는 경로와 같은 목록). 2026-11-04 이전 빌드의 서비스 워커는 이 주소도 앱 화면(<code>index.html</code>)으로 대신 답해서, 앱이 첫 화면(<code>/</code>)으로 보낸다. 그 브라우저는 앱을 한 번 다시 열면 서비스 워커가 새것으로 바뀐다. 그 전에는 <code>curl</code> 이나 시크릿 창으로 확인한다.</div>
 
 </section>
 <section class="card">
@@ -1065,7 +1239,7 @@ app:                                          <span class="cm"># 우리 앱 설�
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
   mail:
-    from: ${MAIL_FROM:no-reply@annual-leave.local}
+    from: ${MAIL_FROM:no-reply@mlsoft.com}
     link-base-url: ${APP_ORIGIN:http://localhost:5173}
   holiday-api:
     base-url: https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService
@@ -1089,7 +1263,7 @@ app:                                          <span class="cm"># 우리 앱 설�
   <tr><td>④</td><td><code>server.forward-headers-strategy: native</code></td><td>Caddy 가 붙여 주는 <code>X-Forwarded-For</code> 로 진짜 접속 IP 를 안다. IP 별 로그인 차단(5회)이 이 IP 를 쓴다</td><td><code>framework</code> 로 바꾸면 사용자가 직접 넣은 <code>Forwarded</code> 헤더를 먼저 믿어, IP 를 꾸며 로그인 차단을 피할 수 있다</td></tr>
   <tr><td>⑤</td><td><code>spring.jpa.hibernate.ddl-auto: validate</code></td><td>DB 구조는 Flyway 파일(5-1 절)로만 바꾸고, 앱은 "코드와 DB 가 맞나"만 검사한다. 안 맞으면 켜지지 않는다</td><td><code>update</code> 로 바꾸면 앱이 DB 를 몰래 고쳐, Flyway 기록과 실제 DB 가 어긋난다</td></tr>
   <tr><td>⑥</td><td><code>spring.task.scheduling.pool.size: 2</code></td><td>자동 작업(공휴일·연차 부여·촉진·자동 백업)을 동시에 2개까지 돌린다</td><td>기본 1 이면 백업이 길어질 때 연차 부여 같은 작업이 그만큼 밀린다</td></tr>
-  <tr><td>⑦</td><td><code>management.health.mail.enabled: false</code></td><td>메일은 부가 기능이라 상태 확인에서 뺀다</td><td>메일 서버만 고장 나도 <code>/actuator/health</code> 가 DOWN 이 되어 컨테이너가 unhealthy 로 보인다</td></tr>
+  <tr><td>⑦</td><td><code>management.health.mail.enabled: false</code></td><td>메일은 부가 기능이라 서버 상태 체크에서 뺀다</td><td>메일 서버만 고장 나도 <code>/actuator/health</code> 가 DOWN 이 되어 컨테이너가 unhealthy 로 보인다</td></tr>
   <tr><td>⑧</td><td>SMTP <code>connectiontimeout</code>·<code>timeout</code>·<code>writetimeout</code></td><td>메일 서버가 답하지 않아도 5~10초 뒤 포기한다</td><td>기본은 끝없이 기다려서, 메일 서버가 멈추면 메일 보내는 작업이 묶인다</td></tr>
 </table>
 <div class="warn"><strong>④의 전제: 8080 은 Caddy 만 닿아야 한다.</strong> <code>native</code> 는 사설 IP(10.x, 172.16~31.x, 192.168.x 등)에서 온 요청의 <code>X-Forwarded-For</code> 를 믿는다. 운영 compose 는 backend 의 8080 을 <code>expose</code> 로만 두어 Docker 안에서만 닿는다. <code>ports</code> 로 서버 밖에 열면 사내망 PC 가 8080 에 바로 붙어 헤더로 IP 를 꾸밀 수 있다. Caddy 는 <code>trusted_proxies</code> 를 정하지 않으면 사용자가 보낸 <code>X-Forwarded-For</code> 를 믿지 않고 실제 접속 IP 로 다시 쓴다(Caddy 버전이 바뀌면 공식 문서로 다시 확인).</div>
@@ -1099,7 +1273,7 @@ app:                                          <span class="cm"># 우리 앱 설�
 <table>
   <tr><th>설정</th><th>환경 변수</th><th>하는 일</th><th>비었거나 틀리면</th></tr>
   <tr><td><code>app.cors.allowed-origins</code></td><td><code>CORS_ORIGINS</code></td><td>다른 주소의 화면이 API 를 불러도 되는 목록</td><td>운영 compose 가 <code>APP_ORIGIN</code> 값으로 채우므로 따로 넣지 않는다. 운영은 화면과 API 가 같은 주소라 거의 영향이 없다</td></tr>
-  <tr><td><code>app.mail.from</code></td><td><code>MAIL_FROM</code></td><td>메일의 보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code>. 회사 메일 서버가 거부할 수 있다</td></tr>
+  <tr><td><code>app.mail.from</code></td><td><code>MAIL_FROM</code></td><td>메일의 보내는 사람 주소</td><td><code>no-reply@mlsoft.com</code>. SMTP 계정과 다르면 Gmail 은 계정 주소로 바꿔 보내고, 다른 메일 서버는 거부할 수 있다</td></tr>
   <tr><td><code>app.mail.link-base-url</code></td><td><code>APP_ORIGIN</code></td><td>메일 속 로그인·비밀번호 재설정 링크의 앞주소</td><td>메일 링크가 <code>http://localhost:5173</code> 같은 엉뚱한 곳으로 간다</td></tr>
   <tr><td><code>app.holiday-api.base-url</code></td><td>-</td><td>공휴일 API(한국천문연구원 특일정보) 주소</td><td>고정 값. 폐쇄망에서는 닿지 않는다(3-9 절)</td></tr>
   <tr><td><code>app.holiday-api.service-key</code></td><td><code>HOLIDAY_API_KEY</code>(운영은 <code>secrets/holiday_api_key</code>)</td><td>공휴일 API 키</td><td>공휴일 받기를 건너뛴다</td></tr>
@@ -1374,7 +1548,7 @@ logging:
   <tr><td>V35</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>EmployeeDateEncryptionMigration</code>): <code>employees.hire_date</code>·<code>resigned_date</code> 를 DATE 에서 TEXT 로 바꾸고 암호화.</td></tr>
   <tr><td>V36</td><td class="date">26-10-30</td><td><code>employee_department_roles</code> 를 <code>role_assignments</code> 로 이름 변경(시퀀스·인덱스·제약 이름 포함, 칸은 그대로).</td></tr>
 </table>
-<h4>만들었다가 다시 바꾼 것</h4>
+<h4>만들었다가 되돌린 것</h4>
 <ul>
   <li>금지 기간 신청 허용 칸: V3 에서 만들고 V29 에서 지웠다.</li>
   <li>권한: V1 의 <code>employee_roles</code>(여러 개) → V11 <code>employees.role</code>(하나) → V20 <code>employee_department_roles</code>(부서별 여러 개) → V36 <code>role_assignments</code>(이름만).</li>
@@ -1594,7 +1768,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <ul>
   <li>로그인, CSRF 토큰 받기, 비밀번호 재설정</li>
   <li>라이선스 상태</li>
-  <li>상태 확인(<code>/actuator/health</code>, 3-8 절), API 문서(Swagger, 운영에서는 꺼짐)</li>
+  <li>서버 상태 체크(<code>/actuator/health</code>, 3-8 절), API 문서(Swagger, 운영에서는 꺼짐)</li>
   <li>화면 파일(HTML·JS·CSS)</li>
 </ul>
 <p>그 밖의 <code>/api/</code> 주소는 모두 로그인이 필요하다. 누가 무엇을 할 수 있는지는 기능마다 따로 정한다(역할 권한).</p>
@@ -1630,30 +1804,26 @@ IP: HttpServletRequest.getRemoteAddr()
 <section class="card">
 <h3 id="s6-7"><span class="badge">6-7</span> <span class="ttl">서블릿 필터</span></h3>
 <p>서블릿 필터는 요청이 기능 코드(컨트롤러)에 닿기 전에 반드시 거치는 공통 검사다. 필터마다 한 가지만 검사하고, 걸리면 그 자리에서 오류로 답한다. 이때 뒤의 필터와 컨트롤러는 실행되지 않는다. 모든 API 에 똑같이 걸어야 하는 규칙을 여기에 둔다.</p>
-<pre><code>요청 → 주소 검사 · 라이선스 검사 · 복원 중 검사 → 크기 검사 → CSRF 확인 → 계정 상태 확인 → 로그인 확인 → 컨트롤러</code></pre>
+<pre><code>요청 → 주소 검사 · 라이선스 검사 · 점검 여부 검사 → 크기 검사 → CSRF 확인 → 계정 상태 확인 → 로그인 확인 → 컨트롤러</code></pre>
 
 <table>
   <tr><th>검사</th><th>무엇을 보나</th><th>걸리면</th></tr>
-  <tr><td>주소 검사</td><td>주소의 글자를 <code>%</code> 코드로 바꿔 쓴 요청인가(예: <code>/api</code> 를 <code>/%61pi</code> 로). 이런 주소는 다른 검사를 건너뛰는 데 쓰일 수 있다</td><td>400 거절</td></tr>
+  <tr><td>주소 검사</td><td>16진수 우회 요청인가. 주소 글자를 <code>%</code>+16진수로 바꿔 쓴 것이다(예: <code>/api</code> 를 <code>/%61pi</code> 로, <code>%61</code> 은 <code>a</code>). 이런 주소는 다른 검사를 건너뛰는 데 쓰일 수 있다</td><td>400 거절</td></tr>
   <tr><td>라이선스 검사</td><td>라이선스가 유효한가(6-8 절)</td><td>403. 라이선스 상태 확인 말고는 모든 API 를 막는다</td></tr>
-  <tr><td>복원 중 검사</td><td>지금 백업 복원이 진행 중인가(10장)</td><td>503 "점검 중". 화면 파일은 그대로 보내서 화면이 점검 안내를 띄운다</td></tr>
+  <tr><td>점검 여부 검사</td><td>지금 점검 중인가. 점검 중이 되는 것은 백업 복원이 진행되는 동안뿐이다(10장)</td><td>503 "점검 중". 화면 파일은 그대로 보내서 화면이 점검 안내를 띄운다</td></tr>
   <tr><td>크기 검사</td><td>보낸 내용이 1MB 를 넘는가. 직원 엑셀 올리기만 파일 5MB·요청 8MB 까지 받는다</td><td>413 거절</td></tr>
   <tr><td>CSRF 확인</td><td>저장·수정·삭제 요청에 CSRF 토큰이 맞게 실렸는가(6-6 절)</td><td>403</td></tr>
   <tr><td>계정 상태 확인</td><td>로그인한 사람이 아직 재직 중인가, 비밀번호를 바꿔야 하는 계정인가(6-1 절)</td><td>401·403</td></tr>
   <tr><td>로그인 확인</td><td>로그인한 사람인가(공개 주소 제외)</td><td>401</td></tr>
 </table>
 <ul>
-  <li>주소·라이선스·복원 중 검사는 셋 다 "가장 먼저"로 설정되어 있어 셋끼리 순서는 정해져 있지 않다. 셋 다 통과해야 하므로 결과는 같다.</li>
-  <li>앞단 Caddy 도 요청 크기를 10MB 로 제한한다. 앱의 1MB 제한은 그 안에서 한 번 더 거는 것이다.</li>
+  <li>주소·라이선스·점검 여부 검사는 셋 다 "가장 먼저"로 설정되어 있어 셋끼리 순서는 정해져 있지 않다. 셋 다 통과해야 하므로 결과는 같다.</li>
+  <li>앞단 Caddy 도 요청 크기를 10MB 로 제한한다. 앱의 1MB 제한은 서버에서 한 번 더 거는 것이다.</li>
   <li>권한(누가 무엇을 할 수 있나)은 필터가 아니라 기능마다 따로 확인한다.</li>
 </ul>
 
 <h4>주소는 정리한 값으로 판단한다</h4>
-<p>필터들은 주소가 <code>/api/</code> 로 시작하는지를 보고 검사할지 정한다. 그런데 <code>/%61pi/…</code> 처럼 글자를 코드로 바꿔 쓰면 필터는 <code>/api</code> 가 아니라고 보고 통과시키고, 그 뒤 Spring 은 같은 주소를 <code>/api</code> 로 풀어 기능을 실행한다. 이 방법으로 계정 상태 확인을 건너뛸 수 있었다(보안 점검 H1). 그래서 두 가지를 한다.</p>
-<ul>
-  <li>주소 검사가 이런 주소를 처음부터 거절한다.</li>
-  <li>주소 검사를 뺀 나머지 필터는 요청 주소를 직접 읽지 않고, 코드를 풀고 <code>;</code> 뒤를 지운 정리된 주소로 판단한다. 새 필터를 만들 때도 같은 방법을 쓴다. 주소 검사는 코드를 풀기 전의 주소를 봐야 하므로 원래 주소를 그대로 본다.</li>
-</ul>
+<p>필터들은 주소가 <code>/api/</code> 로 시작하는지를 보고 검사할지 정한다. 그런데 <code>/%61pi/…</code> 처럼 글자를 코드로 바꿔 쓰면 필터는 <code>/api</code> 가 아니라고 보고 통과시키고, 그 뒤 Spring 은 같은 주소를 <code>/api</code> 로 풀어 기능을 실행한다. 이 방법으로 계정 상태 확인을 건너뛸 수 있었다(보안 점검 H1). 그래서 주소 검사가 이런 주소를 처음부터 거절하고, 나머지 필터는 요청 주소를 직접 읽지 않고 코드를 풀고 <code>;</code> 뒤를 지운 정리된 주소로 판단한다. 주소 검사만은 코드를 풀기 전의 주소를 봐야 하므로 원래 주소를 그대로 본다. 새 필터를 만들 때도 정리된 주소를 쓴다.</p>
 
 <h4>코드 흐름</h4>
 <pre><code>요청
@@ -1827,7 +1997,7 @@ IP: HttpServletRequest.getRemoteAddr()
 
 </section>
 <section class="card">
-<h3 id="s6-12"><span class="badge">6-12</span> <span class="ttl">취약점 점검(ZAP) 결과와 그대로 둔 것</span></h3>
+<h3 id="s6-12"><span class="badge">6-12</span> <span class="ttl">취약점 점검 이력(ZAP)</span></h3>
 <p>취약점 점검은 OWASP ZAP Active Scan(Default Policy)을 testenv(<code>http://localhost:8088</code>, prod 프로필 jar)에 로그인 세션을 붙여 돌리는 방식이다. 2026-11-03 에 1차(요청 7,392건, 서버 500 33건)로 Z1~Z6 을 찾아 고치고, 3차(고친 jar, 서버 ERROR 0건)로 확인했다. 번호 Z1~Z6 과 판단 근거는 <code>docs/decisions/2026-11-03-zap-active-scan.md</code> 에 있다. 아래 "그대로 둔 것"은 ZAP 이 다시 알려도 고칠 것이 아니다.</p>
 
 <h4>고친 것(Z1~Z6)</h4>
@@ -1835,7 +2005,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><th>#</th><th>ZAP 이 찾은 것</th><th>조치</th><th>코드·테스트</th></tr>
   <tr><td>Z1</td><td>직원 이름에 "\r\n" 이 저장되어 리포트 엑셀 시트 이름이 깨져 500</td><td>한 줄 칸은 제어 문자(<code>Character.isISOControl</code>)를 400 으로 거절한다. 문구 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다." 리포트 엑셀은 이미 저장된 옛 값의 제어 문자를 시트 이름에서만 빼고 만든다(DB 값은 그대로)</td><td><code>common/validation/@SingleLine(label)</code>, <code>SingleLineValidator.withoutControlChars</code>, <code>LeaveReportService.uniqueSheetName</code>; <code>SingleLineTest</code></td></tr>
   <tr><td>Z2</td><td>400 이어야 할 요청이 500: 이름 없는 주소 조건 <code>?=abc</code>(Tomcat <code>InvalidParameterException</code>), 빈 목록 조건 값(<code>?status=PENDING&amp;status=</code> → [PENDING, null] → <code>EnumSet.copyOf</code> NPE)</td><td>앞의 것은 <code>GlobalExceptionHandler.handleBadRequest</code> 가 400 <code>INVALID_INPUT</code> 으로(원인 사슬도 따라감). 목록 조건은 null 을 빼고, 남는 것이 없으면 조건 없음(전부). <code>?statuses=,</code> 가 "해당 없음"(빈 목록)으로 읽히던 것도 같이 고쳤다</td><td><code>common/web/RequestParams</code>, <code>AwardService.list</code>, <code>LeavePromotionService.targets</code>; <code>GlobalExceptionHandlerBadRequestTest</code>, <code>RequestParamsTest</code></td></tr>
-  <tr><td>Z3</td><td>(ZAP 밖, 법·규정 점검에서 남긴 것) 메일 STARTTLS 가 "켬"이지 "꼭"이 아니라 다운그레이드되면 평문 발송</td><td><code>mail.smtp.starttls.required</code> = <code>MAIL_STARTTLS_REQUIRED</code>(비우면 <code>MAIL_STARTTLS</code>). 운영은 꼭, 로컬·testenv 는 끔(11-1 절)</td><td><code>application.yml</code>, <code>docker-compose.prod.yml</code>; <code>MailStartTlsSettingTest</code></td></tr>
+  <tr><td>Z3</td><td>(ZAP 밖, 법·규정 점검에서 남긴 것) 메일 STARTTLS 가 "켬"이지 "꼭"이 아니라 다운그레이드되면 평문 발송</td><td><code>mail.smtp.starttls.required</code> = <code>MAIL_STARTTLS_REQUIRED</code>(운영 compose 기본 <code>true</code>. compose 밖에서 비우면 <code>MAIL_STARTTLS</code> 를 따른다). 운영은 꼭, 로컬·testenv 는 끔(11-1 절)</td><td><code>application.yml</code>, <code>docker-compose.prod.yml</code>; <code>MailStartTlsSettingTest</code></td></tr>
   <tr><td>Z4</td><td>중간 "CSP: Failure to Define Directive with No Fallback"(<code>form-action</code> 없음)</td><td>CSP 에 <code>form-action 'self'</code>. 화면의 form 은 모두 <code>action</code> 없이 <code>onSubmit</code> 에서 막고 API 를 부르므로 깨지지 않는다(6-6 절)</td><td><code>SecurityConfig.CONTENT_SECURITY_POLICY</code>; <code>SecurityConfigHeadersTest</code></td></tr>
   <tr><td>Z5</td><td>낮음 "Cookie without SameSite Attribute"(<code>XSRF-TOKEN</code>)</td><td>쿠키에 SameSite=Lax(세션 쿠키 <code>SESSION</code> 과 같음). Secure 는 HTTPS 요청일 때 그대로</td><td><code>SecurityConfig.xsrfCookieRepository</code>; <code>SecurityConfigHeadersTest</code>(Tomcat <code>Rfc6265CookieProcessor</code> 가 실제로 쓰는 Set-Cookie 글자로 확인)</td></tr>
   <tr><td>Z6</td><td>(점검 중 함께 본 것) 올린 엑셀이 디스크 임시 폴더에 쓰였다가 지워져, 서버가 갑자기 꺼지면 직원 명단이 남을 수 있음</td><td><code>file-size-threshold: 5MB</code>(파일 한도와 같음)로 받을 수 있는 파일은 메모리에서만 다룬다. POI 도 메모리에서 푼다(4-1 절)</td><td><code>application.yml</code>; <code>MultipartTempFileSettingTest</code></td></tr>
@@ -1855,7 +2025,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>XSRF-TOKEN</code> 쿠키에 HttpOnly 없음</td><td>의도</td><td>SPA 방식 CSRF: 화면(axios)이 쿠키 값을 읽어 <code>X-XSRF-TOKEN</code> 헤더로 보내야 한다. 다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다. 세션 쿠키 <code>SESSION</code> 은 HttpOnly 다</td></tr>
   <tr><td>CSP <code>style-src 'unsafe-inline'</code></td><td>그대로</td><td>UI 라이브러리(Radix·shadcn)가 위치·크기를 인라인 style 로 쓴다. 스크립트는 <code>script-src 'self'</code> 로 막혀 있어 인라인 style 만으로는 스크립트를 실행할 수 없다</td></tr>
   <tr><td>Private IP Disclosure</td><td>의도</td><td>이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다</td></tr>
-  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 healthcheck 용. <code>info</code> 는 빈 값</td></tr>
+  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 서버 상태 체크용. <code>info</code> 는 빈 값</td></tr>
   <tr><td>HTTP Only Site(HTTPS 없음)</td><td>운영 항목</td><td>testenv 는 DEPLOY.md 방식 B(평문 HTTP)다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 2026-10-13 부터 보류 중</td></tr>
   <tr><td>참고(Informational) 항목</td><td>그대로</td><td>SPA 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음</td></tr>
 </table>
@@ -1893,7 +2063,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <li>저장: <code>role_assignments</code>(직원·부서·역할, 엔티티 <code>employee/domain/RoleAssignment</code>, <code>Employee.roleAssignments</code>. V36 전 이름 <code>employee_department_roles</code>). <code>Employee.getRole()</code> 은 보유 역할 중 최상위를 돌려주며 권한 검사는 이 값으로 한다.</li>
   <li>"이 사람이 부서장인가"는 <code>Employee.isTeamLead()</code>/<code>holds(TEAM_LEAD)</code> 로 판단한다. <code>hasRole(TEAM_LEAD)</code> 는 HR 도 참이므로 부서장 판별에 쓰지 않는다.</li>
   <li>팀장은 맡은 모든 부서에 소속된다(<code>getMemberDepartments()</code>). <code>employees.department_id</code> 는 주 소속(최상위에 가까운 부서) 하나이다. 소속 필터는 <code>belongsToAny</code>/<code>EmployeeRepository.findIdsByDepartmentIdIn</code> 을 사용한다.</li>
-  <li>팀장 지정은 사용자 관리("맡을 부서")와 부서 수정 창(<code>PUT /api/departments/{id}/lead</code>) 두 경로가 모두 <code>DepartmentLeadSync.assign</code> 으로 모인다. 기존 팀장이 있는 부서를 다른 사람에게 주려면 <code>replaceLeads</code>(또는 <code>replaceLead</code>) 가 참이어야 하며, 아니면 409 <code>DEPARTMENT_LEAD_EXISTS</code>. 퇴사 처리 시 그 사람의 팀장 행은 비워지고 자동으로 채워지지 않는다.</li>
+  <li>팀장 지정은 사용자 관리("맡을 부서")와 부서 수정 창(<code>PUT /api/departments/{id}/lead</code>) 두 경로가 모두 <code>TeamLeadAssigner.assign</code> 으로 모인다. 기존 팀장이 있는 부서를 다른 사람에게 주려면 <code>replaceLeads</code>(또는 <code>replaceLead</code>) 가 참이어야 하며, 아니면 409 <code>DEPARTMENT_LEAD_EXISTS</code>. 퇴사 처리 시 그 사람의 팀장 행은 비워지고 자동으로 채워지지 않는다.</li>
   <li>금지: 본인 역할 변경(<code>SELF_ROLE_CHANGE_NOT_ALLOWED</code>), 본인 퇴사 처리(<code>SELF_RESIGN_NOT_ALLOWED</code>), 시스템 계정 역할 변경·퇴사(<code>SYSTEM_ACCOUNT_ROLE_IMMUTABLE</code>, <code>SYSTEM_ACCOUNT_CANNOT_RESIGN</code>).</li>
   <li>시스템 계정은 휴가 신청 등 직원 기능을 모두 쓸 수 있으나 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 집계에서 제외된다. 휴가 결재에서는 HR 과 같이 취급된다.</li>
 </ul>
@@ -1907,25 +2077,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <section class="card">
 <h3 id="s7-3"><span class="badge">7-3</span> <span class="ttl">역할별 접근 범위</span></h3>
 <p>"맡은 부서"는 팀장이 맡은 부서와 그 하위 부서 전체다(7-2 절). 범위 밖 직원을 지정하면 404·403 으로 거절한다. 인사관리자와 시스템관리자는 백업 일부 기능과 팀 화면(시스템관리자는 자신의 소속 부서도 맡은 부서로 본다) 말고는 할 수 있는 일이 같다.</p>
-<table>
-  <tr><th>기능</th><th>사원</th><th>팀장</th><th>관리자(인사관리자·시스템관리자)</th></tr>
-  <tr><td>화면 메뉴</td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>사원 메뉴 + 결재함, 리포트</td><td>전체</td></tr>
-  <tr><td>휴가 신청·취소</td><td>자신만</td><td>자신만</td><td>전체</td></tr>
-  <tr><td>휴가 신청 목록·잔여 연차 조회</td><td>자신만</td><td>맡은 부서 내</td><td>전체</td></tr>
-  <tr><td>다른 사람 휴가 표시(캘린더·팀 화면)</td><td>승인·취소 요청 건만 보인다. 병가·경조사처럼 비공개인 종류는 "휴가"(회색)로 보인다</td><td>맡은 부서 내는 대기 건과 실제 종류까지 보인다</td><td>전체</td></tr>
-  <tr><td>팀 화면</td><td>같은 부서 동료의 오늘·이번 주 휴가</td><td>맡은 부서 내 구성원, 자동 승인 설정</td><td>팀장과 같음(전체가 아니다). 자동 승인 설정에는 팀장 없는 최상위 부서가 더해진다. 시스템관리자는 소속 부서도 맡은 부서로 본다</td></tr>
-  <tr><td>캘린더 일정</td><td>전사 일정, 자신의 부서·상위 부서 일정, 자신이 참석 대상인 일정 조회</td><td>맡은 부서 내 직원을 참석 대상으로 한 일정 등록·수정·삭제</td><td>전체</td></tr>
-  <tr><td>부서</td><td>조회</td><td>조회</td><td>전체</td></tr>
-  <tr><td>정책·휴가 종류·규칙·금지 기간·공휴일</td><td>조회</td><td>조회</td><td>전체</td></tr>
-  <tr><td>포상</td><td>항목 조회, 신청, 철회, 자신의 기록</td><td>사원과 같음</td><td>전체</td></tr>
-  <tr><td>알림, 내 정보, 비밀번호, 메일 참조 설정</td><td colspan="3">모든 사용자가 자신만. 관리자는 사용자 관리에서 다른 직원의 정보를 고치고 비밀번호 재설정 메일을 보낼 수 있다(직원 조회·관리 줄)</td></tr>
-  <tr><td>휴가 결재</td><td>불가</td><td>맡은 부서 내 직원의 신청·취소 요청. 자신의 신청은 최상위 부서 팀장일 때만 자동 승인</td><td>전체</td></tr>
-  <tr><td>직원 조회·관리</td><td>불가</td><td>맡은 부서 내 조회만</td><td>전체</td></tr>
-  <tr><td>리포트</td><td>불가(개인 대시보드만)</td><td>맡은 부서 내</td><td>전체</td></tr>
-  <tr><td>직급 목록·관리</td><td>불가(자신의 직급은 내 정보에 보인다)</td><td>불가</td><td>전체</td></tr>
-  <tr><td>이벤트 로그</td><td>불가</td><td>불가</td><td>전체</td></tr>
-  <tr><td>백업</td><td>불가</td><td>불가</td><td>전체. 단, 백업 삭제·사전 점검·복원·내려받기는 <strong>시스템관리자만</strong></td></tr>
-</table>
+<p>역할별로 열 수 있는 화면은 <a href="#s12-1">권한별 접근 가능 화면</a>(12-1 절)에 정리했다.</p>
 
 </section>
 <!-- ===================================================== -->
@@ -2011,6 +2163,18 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </section>
 <section class="card">
 <h3 id="s8-5"><span class="badge">8-5</span> <span class="ttl">휴가 종류와 차감 방식(<code>leave/domain/LeaveType</code>, <code>AnnualDeductionMode</code>)</span></h3>
+<p>휴가 종류는 enum 이 아니라 <code>leave_types</code> 표의 행이다. 처음 설치할 때 표가 비어 있으면 아래 7종을 넣는다(<code>config/init/LeaveDataInitializer</code>, 2-6 절). HR 은 정책 화면에서 종류를 추가·수정할 수 있다(<code>POST</code>·<code>PUT /api/leave-types</code>).</p>
+<table>
+  <tr><th>코드</th><th>이름</th><th>단위(<code>portion</code>)</th><th>차감 일수(<code>deductDays</code>)</th><th>차감 방식</th><th>동료에게 숨김</th><th>유급(<code>paid</code>)</th></tr>
+  <tr><td><code>ANNUAL</code></td><td>연차</td><td>FULL(종일)</td><td>1.0 / 하루</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>HALF_AM</code></td><td>오전 반차</td><td>HALF(반차)</td><td>0.5 / 1회</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>HALF_PM</code></td><td>오후 반차</td><td>HALF(반차)</td><td>0.5 / 1회</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>HOURLY</code></td><td>시간차</td><td>HOURLY(시간)</td><td>0.125 / 1시간</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
+  <tr><td><code>CONDOLENCE</code></td><td>경조사 휴가</td><td>FULL(종일)</td><td>0</td><td><code>NONE</code></td><td>O</td><td>O</td></tr>
+  <tr><td><code>SICK</code></td><td>병가</td><td>FULL(종일)</td><td>0</td><td><code>EXHAUST_FIRST</code></td><td>O</td><td>X</td></tr>
+  <tr><td><code>OFFICIAL</code></td><td>공가</td><td>FULL(종일)</td><td>0</td><td><code>NONE</code></td><td>-</td><td>O</td></tr>
+</table>
+<p>코드 <code>SICK</code> 은 FULL 이어야 한다. 진행 중(종료일이 오늘 이후) 신청이 있는 종류의 차감 방식·단위는 바꿀 수 없다(409). 각 칸의 뜻과 차감 방식별 규칙은 아래 두 표와 같다.</p>
 <table>
   <tr><th>필드</th><th>의미</th></tr>
   <tr><td><code>portion</code></td><td>단위: FULL(종일), HALF(반차 0.5일), HOURLY(시간차, 1시간 = 0.125일). 종류별 반차·시간차 허용 플래그는 없고 정책의 <code>halfDayEnabled</code>/<code>hourlyEnabled</code> 가 단위를 허용한다.</td></tr>
@@ -2025,7 +2189,6 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td><code>EXHAUST_FIRST</code>(병가)</td><td>없음</td><td>적용</td><td>미적용</td><td>해당 기간 잔여 연차가 1일 미만이고(<code>LEAVE_ANNUAL_NOT_EXHAUSTED</code>) 대기 중인 차감 신청이 없어야 함(<code>LEAVE_PENDING_ANNUAL_EXISTS</code>). 신청 시와 승인 시 모두 검사. 남은 1일 미만은 소멸시키지 않는다.</td></tr>
   <tr><td><code>NONE</code>(경조사·공가)</td><td>없음</td><td>미적용(금지 기간에도 신청 가능)</td><td>미적용</td><td>없음</td></tr>
 </table>
-<p>초기 종류: 연차(ANNUAL, 1.0, DEDUCT), 오전 반차(HALF_AM, 0.5), 오후 반차(HALF_PM, 0.5), 시간차(HOURLY, 0.125/시간), 경조사 휴가(CONDOLENCE, NONE, 비공개), 병가(SICK, EXHAUST_FIRST, 비공개, 무급), 공가(OFFICIAL, NONE). 코드 <code>SICK</code> 은 FULL 이어야 하며, 진행 중(종료일이 오늘 이후) 신청이 있는 종류의 모드·단위는 바꿀 수 없다(409).</p>
 
 </section>
 <section class="card">
@@ -2040,7 +2203,32 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </section>
 <section class="card">
 <h3 id="s8-7"><span class="badge">8-7</span> <span class="ttl">신청 검증 순서(<code>LeaveRequestService.plan</code>)</span></h3>
-<p>미리보기(<code>GET /api/leave-requests/eligibility</code>)와 실제 신청이 같은 <code>plan()</code> 을 거치므로 규칙 변경은 이 메서드에서 한다. 순서는 다음과 같다.</p>
+<p>미리보기(<code>GET /api/leave-requests/eligibility</code>)와 실제 신청이 같은 <code>plan()</code> 을 거치므로 규칙 변경은 이 메서드에서 한다. 위에서부터 차례로 검사하고, 하나라도 걸리면 그 오류 코드로 멈춘다.</p>
+<pre><code>신청 또는 미리보기
+  ↓
+① 종류·단위 확인                      실패 → LEAVE_TYPE_NOT_FOUND, LEAVE_TYPE_DISABLED
+  ↓
+② 기간 형식                           실패 → LEAVE_INVALID_PERIOD
+  ↓
+③ 날짜 범위(지난 날, 너무 먼 날)       실패 → LEAVE_INVALID_PERIOD, LEAVE_DATE_TOO_FAR
+  ↓
+④ 시간차 시간(1~3시간, 자정 넘김 금지)
+  ↓
+⑤ 근무일 확인(주말·공휴일 시작 불가)   실패 → LEAVE_INVALID_PERIOD
+  ↓
+⑥ 경조사·공가 규정                    실패 → LEAVE_SPECIAL_RULE_EXCEEDED, LEAVE_SPECIAL_RULE_LIMIT
+  ↓
+⑦ 겹침 검사(8-8 절)                   실패 → LEAVE_DATE_OVERLAP
+  ↓
+⑧ 사용 정책(강제 등록은 건너뜀)        실패 → LEAVE_BLACKOUT, LEAVE_MIN_ADVANCE, LEAVE_MAX_CONSECUTIVE
+  ↓
+⑨ 병가 조건(8-5 절)                   실패 → LEAVE_ANNUAL_NOT_EXHAUSTED, LEAVE_PENDING_ANNUAL_EXISTS
+  ↓
+⑩ 남은 연차 확인(연차를 깎는 종류만)   실패 → INSUFFICIENT_LEAVE_BALANCE
+  ↓
+통과: 미리보기는 결과를 보여 주고, 신청은 저장한다</code></pre>
+<details class="more">
+<summary>단계별 자세한 설명</summary>
 <ol>
   <li>종류가 비활성이면 <code>LEAVE_TYPE_NOT_FOUND</code>, 정책이 단위를 허용하지 않으면 <code>LEAVE_TYPE_DISABLED</code>.</li>
   <li>기간 형식: 종료일 &lt; 시작일, 반차·시간차가 하루를 넘음 → <code>LEAVE_INVALID_PERIOD</code>.</li>
@@ -2053,6 +2241,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>EXHAUST_FIRST 조건(8-5 절).</li>
   <li>차감 종류: 차감 일수와 다음 기간 몫을 계산하고, (해당 기간 가용 잔여 − 대기 중 차감) 에 당겨쓰기 한도(<code>allowNegative</code> 면 <code>negativeLimitDays</code>, 아니면 0)를 더한 값보다 크면 <code>INSUFFICIENT_LEAVE_BALANCE</code>. 이미 한도를 넘은 잔여는 그대로 두고 추가 차감만 막는다.</li>
 </ol>
+</details>
 <h4>최대 연속 사용(<code>leave/ConsecutiveUse</code>)</h4>
 <p>신청과 인접한 대기·승인·취소요청 휴가를 하나의 묶음으로 합친다. 주말·공휴일은 묶음을 이어 주되 일수에 세지 않고, 차감 종류만 센다(종일 1, 반차 0.5, 시간차 시간 ÷ 8). 경조사·병가·공가는 묶음을 잇지만 일수에 더하지 않는다. 휴가 없는 근무일이 있으면 묶음이 끊긴다. 탐색 창은 ±62일에서 최대 4회 배가(496일)한다. 승인 단계에서는 재검사하지 않는다.</p>
 <h4>부서 최소 인원 경고</h4>
@@ -2192,7 +2381,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <!-- ===================================================== -->
 <h2 id="s9"><span class="num">9<span class="vh">.</span></span> <span class="ttl">기능별 주요 API</span></h2>
 <div class="chapter-intro">
-<p>경로마다 무엇이 있는지와 주요 API 만 적었다. 전체 목록과 요청·응답 형식은 local 프로필의 Swagger UI(<code>/swagger-ui</code>)에서 본다. 역할별로 쓸 수 있는 기능은 <a href="#s7-3">7-3 절</a>, 패키지별 역할은 <a href="#s1-3">1-3 저장소 구조</a>를 참조한다.</p>
+<p>경로마다 무엇이 있는지와 주요 API 만 적었다. 전체 목록과 요청·응답 형식은 local 프로필의 Swagger UI(<code>/swagger-ui</code>)에서 본다. 역할별로 열 수 있는 화면은 <a href="#s12-1">12-1 절</a>, 패키지별 역할은 <a href="#s1-5">1-5 저장소 구조</a>를 참조한다.</p>
 
 </div>
 <section class="card">
@@ -2211,22 +2400,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 // 입력 검사 실패(@Valid) — HTTP 400. 칸별 문구는 details 에만 있고 화면에는 보이지 않는다
 { "success": false, "error": { "code": "INVALID_INPUT", "message": "입력값이 올바르지 않습니다.",
   "details": { "칸 이름": "그 칸의 검사 문구" } } }</code></pre>
-<p>서비스는 <code>BusinessException(ErrorCode, 메시지?)</code> 를 던지기만 하고, <code>common/exception/GlobalExceptionHandler</code> 가 <code>ErrorCode</code> 에 정해진 HTTP 상태와 위 모양으로 바꾼다. 메시지를 넘기지 않으면 <code>ErrorCode</code> 의 기본 문구가 나간다. 전체 코드는 <a href="#s17">17장 부록 A</a>.</p>
-<table>
-  <tr><th>경우</th><th>HTTP</th><th><code>error.code</code></th><th>비고</th></tr>
-  <tr><td>업무 규칙 위반</td><td><code>ErrorCode</code> 마다 다름</td><td>던진 <code>ErrorCode</code> 이름</td><td>예: 잔여 부족 409, 대상 없음 404</td></tr>
-  <tr><td>입력 검사 실패(<code>@Valid</code>)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>문구는 "입력값이 올바르지 않습니다.", 칸별 문구는 <code>details</code>. 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 그대로 나간다</td></tr>
-  <tr><td>이름 없는 주소 조건(<code>?=abc</code>)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>Tomcat <code>InvalidParameterException</code></td></tr>
-  <tr><td>본문을 읽을 수 없음, 주소 조건의 형식이 틀림(숫자 칸에 글자 등)</td><td>400</td><td><code>INVALID_INPUT</code></td><td>"요청 값이 올바르지 않습니다. 입력을 확인해 주세요." <code>details</code> 없음</td></tr>
-  <tr><td>요청 본문·업로드 파일이 너무 큼</td><td>413</td><td><code>REQUEST_TOO_LARGE</code> / <code>INVALID_INPUT</code></td><td>본문 1MB 초과는 <code>REQUEST_TOO_LARGE</code>(6-7 절), 업로드 파일 5MB 초과는 <code>INVALID_INPUT</code> 과 "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요."</td></tr>
-  <tr><td>로그인 안 함·세션 만료</td><td>401</td><td><code>UNAUTHORIZED</code></td><td>"인증이 필요합니다." 화면은 로그인 페이지로 보낸다</td></tr>
-  <tr><td>권한 없음</td><td>403</td><td><code>FORBIDDEN</code></td><td>"접근 권한이 없습니다."</td></tr>
-  <tr><td>없는 주소</td><td>404</td><td><code>INVALID_INPUT</code></td><td>"요청한 주소를 찾을 수 없습니다."</td></tr>
-  <tr><td>지원하지 않는 요청 방식</td><td>405</td><td><code>INVALID_INPUT</code></td><td>"지원하지 않는 요청 방식입니다."</td></tr>
-  <tr><td>응답·요청 형식을 맞출 수 없음</td><td>406·415</td><td>없음</td><td>본문 없이 상태만 보낸다</td></tr>
-  <tr><td>동시 처리 충돌·DB 제약 위반</td><td>409</td><td><code>CONFLICT</code></td><td>낙관적 잠금 충돌(같은 신청을 두 결재자가 동시에 처리 등), 무결성 위반</td></tr>
-  <tr><td>그 밖의 예외</td><td>500</td><td><code>INTERNAL_ERROR</code></td><td>서버 로그에 "Unhandled exception" 과 스택이 남는다(16-5 절)</td></tr>
-</table>
+<p>서비스는 <code>BusinessException(ErrorCode, 메시지?)</code> 를 던지기만 하고, <code>common/exception/GlobalExceptionHandler</code> 가 <code>ErrorCode</code> 에 정해진 HTTP 상태와 위 모양으로 바꾼다. 메시지를 넘기지 않으면 <code>ErrorCode</code> 의 기본 문구가 나간다. 전체 코드와 상황별로 실제 나가는 HTTP 상태는 <a href="#s17">17장 부록 A</a>를 참조한다.</p>
 <h4>그 밖의 공통 규약</h4>
 <table>
   <tr><th>항목</th><th>내용</th></tr>
@@ -2283,6 +2457,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ul>
   <li>모든 cron 은 Asia/Seoul 기준. 스케줄러 스레드는 2개.</li>
   <li><code>JobRunRecorder</code> 가 <code>scheduled_job_runs</code> 에 작업별 마지막 실행(시작·종료·성공 여부·메시지 ≤500자)을 기록하고 끝나면 SSE 로 전체 갱신 신호를 보낸다. 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다. 건너뜀은 <code>success = NULL</code>. 메시지에 직원을 적을 때는 <code>JobRunRecorder.employeeRef(id)</code>("직원 #12")만 쓴다(이 표와 서버 로그는 암호화되지 않음, 6-10 절). 자동화 탭이 <code>AutomationService.withNames</code> 로 이름을 붙여 보여 준다.</li>
+  <li>자동 실행(예약 시각, 서버 시작 때 공휴일 동기화)의 결과는 이벤트 로그에도 "예약 작업 실행"(<code>job_run</code>)으로 한 줄씩 남는다. 관리자 버튼으로 돌린 연차 부여는 <code>JobRunRecorder.runManual</code> 을 써서 그 요청 기록만 남긴다(16-3 절).</li>
   <li>데이터 변경 작업(공휴일 동기화, 연차 부여)은 <code>MaintenanceMode.runDataJob</code> 을 거쳐 복원과 서로 기다린다. 복원 중 건너뛴 작업은 복원이 끝난 뒤 기록된다.</li>
   <li>자동화 탭(<code>GET /api/policy/automation</code>)이 네 작업의 일정·상태·마지막 결과를 보여 준다. 새 작업을 추가하면 <code>AutomationService</code> 에도 등록해야 화면에 나타난다.</li>
   <li>부여 시각 변경 시 <code>grant-time/warnings</code> 가 00:10, 09:00, 백업 cron 시각과의 중복을 경고한다.</li>
@@ -2387,7 +2562,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li>텍스트 본문과 HTML 본문을 같은 <code>MailLayout.Content</code> 에서 만든다. HTML 은 테이블 기반 레이아웃과 글리프 아이콘만 쓴다(Gmail 의 SVG 제거, Outlook 의 flex 미지원 대응). 색상은 "처리 상태" 행에서 정해진다.</li>
   <li>이메일에 <code>@</code> 가 없는 계정(시스템 계정)은 알림만 받고 메일은 받지 않는다. 메일을 전역으로 끄는 스위치는 없다.</li>
   <li>제목 접두어 "[연차관리] ". 같은 신청의 메일은 Message-ID/In-Reply-To/References 로 스레드를 이룬다.</li>
-  <li>SMTP 구간: <code>starttls.enable</code> 은 "서버가 주면 쓴다"는 뜻이라 다운그레이드되면 평문으로 나간다. 그래서 <code>starttls.required</code>(<code>MAIL_STARTTLS_REQUIRED</code>, 비우면 <code>MAIL_STARTTLS</code> 와 같음)를 두어 운영에서는 암호화가 안 되면 발송 실패로 둔다(메일에 엑셀 비밀번호·재설정 링크·이름이 든다). 받는 사람은 주소만 넣고 표시 이름은 넣지 않으며, 제목은 한글 머리말 때문에 통째로 인코딩되어 줄바꿈이 머리글을 끼워 넣지 못한다(ZAP Z1 검토).</li>
+  <li>SMTP 구간: <code>starttls.enable</code> 은 "서버가 주면 쓴다"는 뜻이라 다운그레이드되면 평문으로 나간다. 그래서 <code>starttls.required</code>(<code>MAIL_STARTTLS_REQUIRED</code>, 운영 compose 기본 <code>true</code>)를 두어 운영에서는 암호화가 안 되면 발송 실패로 둔다(메일에 엑셀 비밀번호·재설정 링크·이름이 든다). 받는 사람은 주소만 넣고 표시 이름은 넣지 않으며, 제목은 한글 머리말 때문에 통째로 인코딩되어 줄바꿈이 머리글을 끼워 넣지 못한다(ZAP Z1 검토).</li>
 </ul>
 <table>
   <tr><th>서비스</th><th>이벤트</th><th>용도</th><th>수신 방식</th></tr>
@@ -2434,18 +2609,32 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s12"><span class="num">12<span class="vh">.</span></span> <span class="ttl">프런트엔드 구조</span></h2>
+<h2 id="s12"><span class="num">12<span class="vh">.</span></span> <span class="ttl">화면 구조</span></h2>
 
 <section class="card">
 <h3 id="s12-1"><span class="badge">12-1</span> <span class="ttl">화면 주소와 접근 권한</span></h3>
-<p>화면 주소마다 볼 수 있는 역할이 정해져 있다. 역할이 모자라면 "접근 권한이 없습니다" 안내가 나오고, 없는 주소는 대시보드(<code>/</code>)로 보낸다. 라이선스 검사를 켠 상태에서 라이선스가 무효이면 어느 주소든 라이선스 안내 화면만 보인다.</p>
+<p>화면 주소마다 볼 수 있는 역할이 정해져 있다. 역할이 모자라면 "접근 권한이 없습니다" 안내가 나오고, 없는 주소는 대시보드(<code>/</code>)로 보낸다. 라이선스 검사를 켠 상태에서 라이선스가 무효이면 어느 주소든 라이선스 안내 화면만 보인다. 화면을 막는 것은 화면 쪽 검사일 뿐이며, 각 화면이 호출하는 API 도 서버가 따로 검증한다. 역할이 모자라면 컨트롤러의 <code>@PreAuthorize</code> 가 403 <code>FORBIDDEN</code> 으로 거절하고, 팀장은 서비스가 <code>employee/LeadScope</code> 로 맡은 부서(<a href="#s7-2">7-2 절</a>) 안의 직원인지 확인해 범위 밖이면 404·403 으로 거절한다. 따라서 주소를 직접 입력하거나 API 를 직접 불러도 허용 범위 밖의 데이터는 받을 수 없다.</p>
 <table>
-  <tr><th>주소</th><th>화면</th><th>볼 수 있는 사람</th></tr>
-  <tr><td>/login, /forgot-password, /reset-password</td><td>로그인, 비밀번호 찾기, 비밀번호 재설정</td><td>누구나(로그인 전)</td></tr>
-  <tr><td>/, /calendar, /my-leaves, /team, /settings</td><td>대시보드, 캘린더, 내 휴가, 팀, 개인 설정</td><td>로그인한 모든 사용자</td></tr>
-  <tr><td>/approvals, /admin/reports</td><td>결재함, 리포트</td><td>팀장 이상</td></tr>
-  <tr><td>/admin/employees, /admin/departments, /admin/policy, /admin/audit, /admin/awards</td><td>사용자 관리, 부서 관리, 시스템 설정, 이벤트 로그, 포상 관리</td><td>인사관리자 이상</td></tr>
+  <tr><th>화면</th><th>주소</th><th class="ox">사원</th><th class="ox">팀장</th><th class="ox">관리자</th></tr>
+  <tr><td>대시보드</td><td><code>/</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>캘린더</td><td><code>/calendar</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>내 휴가</td><td><code>/my-leaves</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>팀</td><td><code>/team</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>개인 설정</td><td><code>/settings</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>결재함</td><td><code>/approvals</code></td><td class="ox">X</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>리포트</td><td><code>/admin/reports</code></td><td class="ox">X</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>사용자 관리</td><td><code>/admin/employees</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>부서 관리</td><td><code>/admin/departments</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>포상 관리</td><td><code>/admin/awards</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>이벤트 로그</td><td><code>/admin/audit</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>시스템 설정</td><td><code>/admin/policy</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
 </table>
+<ul>
+  <li>관리자는 인사관리자와 시스템관리자다. 두 역할이 열 수 있는 화면은 같다.</li>
+  <li>로그인 전 화면(<code>/login</code>, <code>/forgot-password</code>, <code>/reset-password</code>)은 누구나 연다. 예전 주소 <code>/me</code> 는 <code>/settings</code> 로 보낸다.</li>
+  <li>O 인 화면이라도 역할에 따라 보이는 내용이 다르다. 팀 화면은 사원에게 같은 부서 동료 현황만, 팀장 이상에게 맡은 부서 현황과 설정을 보여 준다. 결재함의 "포상 결재" 탭은 관리자에게만 있다. 팀장의 결재함·리포트는 맡은 부서 범위다.</li>
+  <li>화면별 역할은 <code>frontend/src/App.tsx</code> 의 <code>ProtectedRoute roles</code> 로, 메뉴 표시는 <code>layouts/AppLayout.tsx</code> 메뉴 목록의 <code>roles</code> 로 정한다. 화면을 추가하면 두 곳과 이 표를 함께 고친다.</li>
+</ul>
 <p>이 주소들은 서버에 있는 파일이 아니라 브라우저가 그리는 화면이다. 이런 주소에서 새로고침하면 서버는 화면의 시작 파일(<code>index.html</code>)을 돌려주고, 브라우저가 주소에 맞는 화면을 다시 그린다. <code>/api</code>, Swagger, actuator 주소는 이 처리에서 빠진다.</p>
 <p>한 화면 안의 탭은 주소 끝의 <code>?tab=</code> 값으로 고른다. 예: 시스템 설정의 백업 탭은 <code>/admin/policy?tab=backup</code>.</p>
 <h4>코드 흐름</h4>
@@ -2458,7 +2647,8 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 라이선스 무효
   features/license/LicenseBlocked.tsx   전체 화면을 이것으로 바꿈
 새로고침 처리(백엔드)
-  config/SpaConfig   jar 에 없는 경로 → index.html   (/api/, swagger, actuator 제외)
+  config/SpaConfig   jar 에 없는 경로 → index.html   (/api/, /v3/api-docs, /swagger-ui, /actuator/ 제외)
+    제외 목록은 frontend/vite.config.ts 의 navigateFallbackDenylist(서비스 워커)와 같게 유지한다
 탭 목록(?tab=)
   lib/pageSections.ts
     시스템 설정: policy, types, positions, rules, blackout, holidays, promotion, automation, backup …</code></pre>
@@ -2586,7 +2776,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <section class="card">
 <h3 id="s13-4"><span class="badge">13-4</span> <span class="ttl">예약 작업·백그라운드 처리를 추가할 때</span></h3>
 <ul>
-  <li><code>JobRunRecorder.run</code> 으로 감싸 결과를 기록하고 <code>AutomationService</code> 에 작업을 등록한다.</li>
+  <li><code>JobRunRecorder.run</code> 으로 감싸 결과를 기록하고 <code>AutomationService</code> 에 작업을 등록한다. <code>run</code> 은 자동화 탭과 이벤트 로그에 함께 남긴다. 같은 작업을 관리자 요청에서 돌리면 <code>runManual</code> 을 쓴다(요청이 이미 이벤트 로그에 남으므로). 이벤트 로그 상세에 쓸 작업 이름은 <code>JobRunRecorder.JOB_NAMES</code> 에 추가한다.</li>
   <li>휴가 데이터를 바꾸는 작업은 <code>MaintenanceMode.runDataJob</code> 을 거친다. <code>@Scheduled</code> 메서드는 <code>MaintenanceSchedulingAspect</code> 의 작업 맵에 이름을 추가한다.</li>
   <li>요청 밖에서 데이터를 바꾸면 <code>RealtimeHub.broadcast(null)</code> 을 호출한다.</li>
   <li>메일은 커밋 후 비동기로 보낸다(기존 <code>*MailService</code> 패턴).</li>
@@ -2612,6 +2802,9 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li>도우미 메서드는 영어 이름이고 <code>@DisplayName</code> 을 붙이지 않는다. 필드·지역 변수·매개변수·상수도 영어(<code>devTeam</code>, <code>hrAdmin</code>, <code>MONDAY</code>)이며, 한국어는 주석·문자열·<code>@DisplayName</code> 에만 쓴다. <code>@DisplayNameGeneration(ReplaceUnderscores)</code> 는 더 이상 쓰지 않는다.</li>
   <li>각 테스트 본문은 <code>// given:</code>, <code>// when:</code>, <code>// then:</code> 주석과 짧은 설명을 둔다. 호출과 검증이 한 문장이면 <code>// when &amp; then:</code>.</li>
   <li>DB 가 필요한 테스트는 Testcontainers 를 사용하고 이름을 <code>*IntegrationTest</code> 로 끝낸다.</li>
+  <li>생성자: 받은 값을 필드에 넣기만 하는 Service·Controller·Component 는 생성자를 직접 쓰지 않고 Lombok <code>@RequiredArgsConstructor</code> 를 쓴다. 생성자 인자 순서는 <code>final</code> 필드를 적은 순서이므로, 테스트의 <code>new X(...)</code> 인자도 필드 순서대로 넘긴다. 필드 순서를 바꾸면 테스트도 함께 고친다.</li>
+  <li>테스트에서만 쓰는 생성자(빠진 재료에 <code>null</code> 을 넣어 진짜 생성자를 부르는 것)와 "없으면(테스트) 건너뜀" 식의 <code>null</code> 검사는 새로 두지 않는다. 테스트는 <code>null</code> 대신 <code>@Mock</code> 가짜를 넘긴다. 이 검사가 아직 남은 곳은 <code>JobRunRecorder</code>, <code>LeaveAccrualScheduler</code>, <code>CalendarService</code>, <code>LeaveMessenger</code> 이다. 가짜로 바꾸면 테스트가 확인하던 동작이 사라지는 곳이라 따로 정리한다.</li>
+  <li>예외: 시각을 <code>Clock</code> 으로 받는 클래스(<code>LoginAttemptService</code>, <code>LeaveRequestService</code>, <code>AwardService</code> 등)는 실제용 생성자와 테스트가 <code>Clock</code> 을 넘기는 생성자를 직접 둔다. 생성자 안에서 값을 만들어 넣는 클래스(예: <code>PasswordResetService</code> 가 <code>TransactionTemplate</code> 을 만든다)도 직접 쓴다.</li>
 </ul>
 
 </section>
@@ -2641,15 +2834,15 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>복원 후 아무도 로그인되어 있지 않음</td><td>정상 동작(세션 테이블 비움)</td><td>다시 로그인. 복원 중 503 은 <code>/api/backups/status</code> 가 false 가 될 때까지 대기</td></tr>
   <tr><td>복원 실패 <code>BACKUP_RESTORE_FAILED</code></td><td>덤프 적용 중 오류</td><td>오류 메시지의 사전 백업(pre-restore) 파일로 다시 복원</td></tr>
   <tr><td>공휴일이 동기화되지 않음</td><td>시크릿 <code>holiday_api_key</code> 비어 있음, API 장애</td><td>자동화 탭 메시지 확인. 키 입력 후 <code>POST /api/holidays/sync?year</code>. 하루 치라도 실패하면 아무것도 쓰지 않는다.</td></tr>
-  <tr><td>메일이 오지 않음</td><td>SMTP 설정·비밀번호 오류, 수신자 이메일 없음</td><td>이벤트 로그에서 <code>mail_send</code> 실패 사유 확인. testenv 에서는 mailpit(8025) 으로 확인. 헬스체크는 메일을 보지 않는다.</td></tr>
+  <tr><td>메일이 오지 않음</td><td>SMTP 설정·비밀번호 오류, 수신자 이메일 없음</td><td>이벤트 로그에서 <code>mail_send</code> 실패 사유 확인. testenv 에서는 mailpit(8025) 으로 확인. 서버 상태 체크는 메일을 보지 않는다.</td></tr>
   <tr><td>실시간 갱신이 늦거나 안 됨</td><td>프록시가 SSE 를 버퍼링(압축)함, 탭이 숨김 상태</td><td>Caddy 설정의 <code>/api/realtime</code> 압축 제외 유지. 다른 프록시가 있으면 버퍼링 해제</td></tr>
   <tr><td>엑셀 업로드 413</td><td>파일 5MB 또는 요청 8MB 초과, Caddy 10MB 초과</td><td>파일 분할</td></tr>
   <tr><td>Gradle 테스트 <code>ClassNotFoundException</code></td><td>저장소 경로에 비ASCII 문자</td><td>ASCII 경로 정션에서 실행</td></tr>
   <tr><td><code>bootJar</code> 중 npm 오류</td><td><code>node_modules</code> 없음</td><td><code>frontend/</code> 에서 <code>npm ci</code> 후 재시도</td></tr>
-  <tr><td>기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 또는 "16진수(0~9, a~f) 64자리여야 합니다"</td><td>시크릿 <code>data_key</code> 누락·형식 오류(<code>secrets-decrypt.sh</code> 미실행 포함), 로컬은 <code>application-secret.yml</code> 에 <code>app.crypto.key</code> 없음</td><td><code>secrets/data_key</code> 가 16진수 64자리인지 확인. 새 서버면 <code>install.sh</code> 가 만든 파일을, 기존 서버면 보관한 사본을 둔다</td></tr>
+  <tr><td>기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 또는 "16진수(0~9, a~f) 64자리여야 합니다"</td><td>시크릿 <code>data_key</code> 누락·형식 오류, 로컬은 <code>application-secret.yml</code> 에 <code>app.crypto.key</code> 없음</td><td><code>secrets/data_key</code> 가 16진수 64자리인지 확인. 새 서버면 <code>install.sh</code> 가 만든 파일을, 기존 서버면 보관한 사본을 둔다</td></tr>
   <tr><td>기동 중 V34 마이그레이션 중단 "대소문자만 다른 같은 이메일을 쓰는 사용자가 N쌍"</td><td>이메일 지문이 소문자 기준이라 대소문자만 다른 두 계정이 충돌</td><td>한쪽 계정의 이메일을 바꾼 뒤 재기동. 마이그레이션은 트랜잭션이라 중단 전 상태로 남는다</td></tr>
   <tr><td>복원 뒤 로그인 불가, 이름·사유가 "암호화되지 않았거나 알 수 없는 형식" 오류</td><td>덤프를 만든 서버와 <code>data_key</code> 가 다름</td><td>덤프를 만든 서버의 <code>data_key</code> 로 바꾸고 재기동. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다</td></tr>
-  <tr><td>관리자 비밀번호 분실</td><td>-</td><td>다른 HR 계정으로 재설정 메일 발송(시스템 계정은 거부됨)이 불가하므로 DB 에서 <code>employees.password_hash</code> 를 알려진 BCrypt 해시로 갱신하고 <code>password_change_required = true</code> 로 설정</td></tr>
+  <tr><td>관리자(<code>admin</code>) 비밀번호 분실</td><td>관리자 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 인사관리자가 재설정 메일을 보내도 "관리 전용 계정은 이메일이 없어…" 오류로 거부된다</td><td>DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다</td></tr>
 </table>
 
 </section>
@@ -2660,8 +2853,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <ol>
   <li><code>leave_types.paid</code> 는 저장만 되고 어떤 계산에도 쓰이지 않는다.</li>
   <li><code>application-prod.yml</code> 의 <code>show_sql: false</code> 는 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다.</li>
-  <li><code>scripts/package-deploy.ps1</code> 은 저장소에 없는 <code>.env.prod.example</code> 을 복사하므로 작업 PC 에 그 파일이 없으면 중단된다. 스크립트 주석은 난독화 빌드를 전제로 하지만 실제로는 <code>backend/app.jar</code> 를 그대로 포장한다.</li>
-  <li><code>install.sh</code> 의 안내문은 <code>.env</code> 의 <code>POSTGRES_PASSWORD</code> 수정을 언급하지만 compose 는 시크릿 파일 <code>secrets/db_password</code> 를 사용한다.</li>
+  <li><code>scripts/package-deploy.ps1</code> 은 저장소에 없는 <code>.env.prod.example</code> 을 복사하므로 작업 PC 에 그 파일이 없으면 중단된다.</li>
   <li><code>EncodedPathRejectFilter</code>, <code>LicenseEnforcementFilter</code>, <code>MaintenanceFilter</code> 는 모두 <code>HIGHEST_PRECEDENCE</code> 로 상대 순서가 코드에 정해져 있지 않다.</li>
   <li>라이선스는 기동 시 한 번만 평가되어 운영 중 만료가 즉시 반영되지 않는다.</li>
   <li>이벤트 로그와 사용된 비밀번호 재설정 토큰에 보존 기간 정리가 없다.</li>
@@ -2690,7 +2882,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <p>이 앱이 남기는 기록은 세 가지다. 화면에서 보는 것은 앞의 두 가지(DB 에 저장)이고, 서버 로그는 서버에 들어가야 볼 수 있다.</p>
 <table>
   <tr><th>기록</th><th>저장 위치</th><th>남기는 것</th><th>보는 곳</th><th>보관</th></tr>
-  <tr><td>이벤트(감사) 로그</td><td>DB <code>audit_logs</code>(행위자·상세는 암호문)</td><td>변경 요청, 로그인·로그아웃, 내보내기·내려받기, 메일 발송, 복원</td><td>화면 이벤트 로그(HR 이상)</td><td>지우지 않는다. DB 백업에 들어가고, 복원하면 백업 시점으로 돌아간다</td></tr>
+  <tr><td>이벤트 로그</td><td>DB <code>audit_logs</code>(행위자·상세는 암호문)</td><td>변경 요청, 로그인·로그아웃, 내보내기·내려받기, 메일 발송, 복원, 예약 작업 자동 실행 결과</td><td>화면 이벤트 로그(HR 이상)</td><td>지우지 않는다. DB 백업에 들어가고, 복원하면 백업 시점으로 돌아간다</td></tr>
   <tr><td>예약 작업 실행 기록</td><td>DB <code>scheduled_job_runs</code>(암호화 안 함)</td><td>작업마다 마지막 실행 한 건(시작·끝·성공 여부·메시지)</td><td>자동화 탭</td><td>다음 실행이 덮어쓴다</td></tr>
   <tr><td>서버 로그</td><td>컨테이너 표준 출력(로그 파일 없음)</td><td>기동, 처리하지 못한 오류, 작업·백업·메일 실패 같은 경고</td><td>서버에서 <code>docker compose logs</code></td><td>Docker 가 보관. 크기 제한 설정 없음(16-5 절)</td></tr>
   <tr><td>HTTP 접속 기록</td><td>없음</td><td>Caddy 에 <code>log</code> 설정이 없어 요청마다 남기지 않는다(16-6 절)</td><td>-</td><td>-</td></tr>
@@ -2698,15 +2890,17 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <section class="card">
-<h3 id="s16-2"><span class="badge">16-2</span> <span class="ttl">이벤트(감사) 로그(<code>audit/</code>)</span></h3>
+<h3 id="s16-2"><span class="badge">16-2</span> <span class="ttl">이벤트 로그(<code>audit/</code>)</span></h3>
 <p>이벤트 로그 = "누가 언제 무엇을 했고 성공했는지"를 DB 에 남기는 방식이다. 권한이 없어 거부된 시도도 실패로 남아 보안 점검의 근거가 된다. 기록은 두 경로로 쌓인다. 하나는 <code>AuditAspect</code> 가 HTTP 요청 단위로 자동 기록하는 것이고, 다른 하나는 서비스가 특정 사건에 대해 직접 기록하는 것이다(16-3 절). 한 요청이 두 가지 모두에 해당하면 두 건이 남는다(예: 인사관리자가 본인 휴가를 승인하면 "휴가 승인"과 "자가 승인"이 각각 남는다).</p>
+<details class="more">
+<summary>기록 규칙 자세히(대상 요청, 성공·실패, 저장, 암호화, 조회)</summary>
 <table>
   <tr><th>항목</th><th>규칙</th></tr>
   <tr><td>대상 요청</td><td>모든 컨트롤러의 POST, PUT, PATCH, DELETE. GET 은 경로가 <code>/export</code> 또는 <code>/download</code> 로 끝나는 것만(엑셀 내보내기는 2026-10-30부터 POST 라 변경 요청으로 남고, <code>/export</code> GET 은 지금 없다)</td></tr>
   <tr><td>제외</td><td><code>/api/auth/**</code>(인증 서비스가 직접 기록), <code>POST /api/backups/{fileName}/restore</code>(복원 서비스가 복원 뒤에 기록)</td></tr>
   <tr><td>성공·실패</td><td>응답이 예외 없이 끝나면 성공, 예외가 나면 실패로 기록하고 상세 뒤에 " · 사유"를 붙인다. <code>@Order(HIGHEST_PRECEDENCE)</code> 로 권한 검사보다 바깥에서 동작하므로 권한 없는 시도(403)도 실패로 남는다.</td></tr>
   <tr><td>행위자</td><td>로그인한 사용자(ID·이름). 없으면 "SYSTEM"</td></tr>
-  <tr><td>동작(action)</td><td>경로 마지막 조각이 approve, reject, cancel, move, reactivate, password, grant, run, send, import, export, read-all, register, sync, withdraw, revoke 이면 그 동사(<code>cancel/approve</code> 는 <code>cancel_approve</code>), 아니면 HTTP 메서드(POST=생성, PUT=수정, PATCH=변경, DELETE=삭제). 화면 이름은 <code>AuditLabels</code></td></tr>
+  <tr><td>동작(action)</td><td>경로 마지막 조각이 approve, reject, cancel, move, reactivate, password, grant, run, send, import, export, read-all, register, sync, withdraw, revoke 이면 그 동사(<code>cancel/approve</code>·<code>cancel/reject</code> 는 <code>cancel_approve</code>·<code>cancel_reject</code>), 아니면 HTTP 메서드(POST=생성, PUT=수정, PATCH=변경, DELETE=삭제). 화면 이름은 <code>AuditLabels</code></td></tr>
   <tr><td>대상(entity_type, entity_id)</td><td><code>/api/</code> 다음 조각(employees, leave-requests 등)과 경로의 숫자 변수(화면에는 <code>#14</code> 처럼 표시)</td></tr>
   <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명. 컨트롤러가 처리 중에 <code>AuditNotes.add(request, 문구)</code> 로 넘긴 문구를 " · " 로 이어 붙인다(엑셀 내보내기의 사유·비밀번호 받는 사람·조회 조건 "연도 2026 · 직원 ID 8, 2"; 비밀번호는 절대 넣지 않는다). 백업 내려받기는 파일명을 덧붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
   <tr><td>저장</td><td><code>AuditService.record</code> 는 <code>REQUIRES_NEW</code> 트랜잭션으로 저장하여 본 처리가 롤백되어도 남는다. 컬럼 길이에 맞춰 잘라내며 NUL 문자를 제거한다. 저장이 실패해도 본 요청은 그대로 끝나고, 서버 로그에 "감사 로그 기록 실패"가 찍힌다(그 건은 이벤트 로그에 빠진다).</td></tr>
@@ -2714,11 +2908,82 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>조회</td><td><code>GET /api/audit-logs</code>(HR). 키워드는 공백으로 나누어 AND 결합, 한국어 라벨(<code>AuditLabels</code>)은 코드로 역변환, <code>#id</code> 는 정확한 대상 ID, "성공"/"실패", 날짜(<code>YYYY-MM-DD</code> 등) 필터를 지원한다. 사용자 검색은 <code>actor_name</code> 이 암호문이라 전체 직원의 이름·이메일을 복호화해(<code>EmployeeRepositoryImpl.findAllTexts</code>) 맞는 직원 ID 로 <code>actor_id</code> 를 찾고, 그 직원 계정에 대한 로그인 실패·차단 기록(action LOGIN, entity_type auth, entity_id = 직원 ID)도 함께 찾는다(<code>AuditLogSearch</code>). 상세(<code>detail</code>) 본문 검색은 없다(암호문).</td></tr>
   <tr><td>보존</td><td>보존 기간 정리(삭제) 기능은 없다.</td></tr>
 </table>
+</details>
 <p class="small">로그인 실패·차단이 어떻게 남는지는 6-5 절, 새 엔드포인트를 추가할 때 라벨·설명을 넣는 일은 13-1 절에 있다.</p>
 
 </section>
 <section class="card">
 <h3 id="s16-3"><span class="badge">16-3</span> <span class="ttl">이벤트 로그에 남는 사건 목록</span></h3>
+<div class="note"><strong>데이터를 바꾸는 요청(POST·PUT·PATCH·DELETE)만 기록한다.</strong> 조회(GET)는 기록하지 않으며, 파일이 나가는 내려받기만 예외로 남긴다. 로그인·로그아웃·비밀번호 재설정과 백업 복원은 자동 기록에서 빠지고 서비스가 직접 기록한다. 기록하지 않는 것은 이 절 맨 아래에 정리했다.</div>
+<h4>남는 이벤트</h4>
+<p>화면 이벤트 로그에 남는 동작을 영역별로 모은 것이다. "(시스템)"은 사람이 아니라 서버가 행위자(SYSTEM)로 남는 것이다. 각 동작의 요청 주소·행위자·코드 위치는 아래 자세한 표에 있다.</p>
+<table>
+  <tr><th>영역</th><th>동작</th></tr>
+  <tr><td rowspan="7">로그인·계정</td><td>로그인 성공</td></tr>
+  <tr><td>로그인 실패</td></tr>
+  <tr><td>로그인 차단(시도 과다)</td></tr>
+  <tr><td>로그아웃(모든 기기)</td></tr>
+  <tr><td>자동 로그아웃(사용 없음)</td></tr>
+  <tr><td>비밀번호 찾기 요청</td></tr>
+  <tr><td>비밀번호 재설정(링크로 변경)</td></tr>
+  <tr><td rowspan="10">사용자</td><td>사용자 추가</td></tr>
+  <tr><td>사용자 정보 수정</td></tr>
+  <tr><td>사용자 퇴사 처리</td></tr>
+  <tr><td>사용자 재입사(복원)</td></tr>
+  <tr><td>비밀번호 재설정 메일 발송</td></tr>
+  <tr><td>내 정보 수정</td></tr>
+  <tr><td>내 비밀번호 변경</td></tr>
+  <tr><td>휴가 메일 참조 저장</td></tr>
+  <tr><td>사용자 엑셀 일괄 등록</td></tr>
+  <tr><td>사용자 엑셀 내보내기</td></tr>
+  <tr><td rowspan="5">부서·팀</td><td>부서 추가 · 수정 · 이동 · 삭제</td></tr>
+  <tr><td>부서 팀장 지정</td></tr>
+  <tr><td>팀장 지정 · 팀장 교체 · 팀장 자리 비움</td></tr>
+  <tr><td>자동 승인 해제(팀장 변경)</td></tr>
+  <tr><td>팀 자동 승인 설정 저장</td></tr>
+  <tr><td rowspan="13">휴가</td><td>휴가 신청(여러 날짜 포함)</td></tr>
+  <tr><td>휴가 직접 등록(여러 날짜 포함)</td></tr>
+  <tr><td>본인 휴가 강제 등록</td></tr>
+  <tr><td>휴가 승인 · 휴가 반려</td></tr>
+  <tr><td>자가 승인</td></tr>
+  <tr><td>자동 승인</td></tr>
+  <tr><td>휴가 취소</td></tr>
+  <tr><td>휴가 취소 요청 승인 · 반려</td></tr>
+  <tr><td>취소 자동 승인</td></tr>
+  <tr><td>강제 취소</td></tr>
+  <tr><td>금지 기간 자동 반려 · 금지 기간 자동 취소</td></tr>
+  <tr><td>기한 경과 자동 취소(시스템)</td></tr>
+  <tr><td>공휴일 반영에 따른 일수 재계산·자동 취소(시스템)</td></tr>
+  <tr><td rowspan="3">연차 운영</td><td>연차 부여/재계산(전 직원 · 직원 한 명)</td></tr>
+  <tr><td>연차 촉진 안내 발송</td></tr>
+  <tr><td>휴가 종류 추가 · 수정</td></tr>
+  <tr><td rowspan="5">정책</td><td>연차 정책 저장</td></tr>
+  <tr><td>장기근속 포상 추가 · 수정 · 삭제</td></tr>
+  <tr><td>경조사·공가 규정 추가 · 수정 · 삭제</td></tr>
+  <tr><td>금지 기간 등록 · 수정 · 삭제</td></tr>
+  <tr><td>촉진 자동 발송 설정 변경</td></tr>
+  <tr><td class="grp">직급</td><td>직급 추가 · 이름 바꾸기 · 순서 바꾸기 · 삭제</td></tr>
+  <tr><td rowspan="6">포상</td><td>포상 항목 추가 · 수정 · 삭제</td></tr>
+  <tr><td>포상 자동 승인 설정 저장</td></tr>
+  <tr><td>포상 신청 · 포상 신청 철회</td></tr>
+  <tr><td>포상 승인 · 포상 반려</td></tr>
+  <tr><td>포상 자동 승인 · 포상 본인 승인</td></tr>
+  <tr><td>포상 지급 · 포상 본인 지급 · 포상 회수</td></tr>
+  <tr><td rowspan="2">캘린더·공휴일</td><td>일정 추가 · 수정 · 삭제</td></tr>
+  <tr><td>공휴일 동기화</td></tr>
+  <tr><td class="grp">알림</td><td>알림 모두 읽음</td></tr>
+  <tr><td class="grp">리포트</td><td>연차현황표 엑셀 내보내기</td></tr>
+  <tr><td rowspan="5">백업</td><td>지금 백업</td></tr>
+  <tr><td>자동 백업 설정 변경</td></tr>
+  <tr><td>백업 파일 삭제</td></tr>
+  <tr><td>백업 파일 내려받기</td></tr>
+  <tr><td>데이터 복원</td></tr>
+  <tr><td class="grp">예약 작업</td><td>예약 작업 실행(성공 · 실패 · 건너뜀, 시스템)</td></tr>
+  <tr><td class="grp">메일</td><td>메일 발송(성공 · 실패, 시스템)</td></tr>
+</table>
+<p>예약 작업(공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업)이 자동으로 돌면 결과가 이벤트 로그에 "예약 작업 실행"으로 남는다. 자동화 탭에 보이는 마지막 결과는 이와 별도로 <code>scheduled_job_runs</code> 에 따로 저장한다(16-4 절).</p>
+<details class="more">
+<summary>자세한 표(요청 주소, 행위자, 코드 위치)</summary>
 <h4>자동 기록되는 상세 문구와 요청</h4>
 <table>
   <tr><th>영역</th><th>상세 문구</th><th>요청</th></tr>
@@ -2750,15 +3015,15 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>경조사·공가 규정 추가 · 수정 · 삭제</td><td>POST/PUT/DELETE /api/policy/special-rules[/{id}]</td></tr>
   <tr><td>금지 기간 등록 · 등록(여러 날짜) · 수정 · 삭제</td><td>POST /api/policy/blackouts · /batch · PUT · DELETE /{id}</td></tr>
   <tr><td>촉진 자동 발송 설정 변경</td><td>PUT /api/policy/automation/promotion</td></tr>
-  <tr><td>직급</td><td>직급 추가 · 직급 이름 바꾸기 · 직급 순서 바꾸기 · 직급 삭제</td><td>POST /api/positions · PUT /{id} · PUT /order · DELETE /{id}</td></tr>
+  <tr><td class="grp">직급</td><td>직급 추가 · 직급 이름 바꾸기 · 직급 순서 바꾸기 · 직급 삭제</td><td>POST /api/positions · PUT /{id} · PUT /order · DELETE /{id}</td></tr>
   <tr><td rowspan="4">포상</td><td>포상 항목 추가 · 수정 · 삭제</td><td>POST/PUT/DELETE /api/awards/items[/{id}]</td></tr>
   <tr><td>포상 자동 승인 설정 저장</td><td>PUT /api/awards/settings</td></tr>
   <tr><td>포상 신청 · 포상 신청 철회</td><td>POST /api/awards · /{id}/withdraw</td></tr>
   <tr><td>포상 승인 · 포상 반려 · 포상 지급 · 포상 회수</td><td>POST /api/awards/{id}/approve · /reject · /grants · /{id}/revoke</td></tr>
   <tr><td rowspan="2">캘린더·공휴일</td><td>일정 추가 · 일정 추가(여러 날짜) · 일정 수정 · 일정 삭제</td><td>POST /api/calendar/events · /batch · PUT /{id} · DELETE /{id}</td></tr>
   <tr><td>공휴일 동기화</td><td>POST /api/holidays/sync</td></tr>
-  <tr><td>알림</td><td>알림 모두 읽음</td><td>POST /api/notifications/read-all</td></tr>
-  <tr><td>리포트</td><td>연차현황표 엑셀 내보내기(사유 · 비밀번호 받는 사람 · 연도·부서 ID·직원 ID 조건)</td><td>POST /api/reports/leave-usage/export</td></tr>
+  <tr><td class="grp">알림</td><td>알림 모두 읽음</td><td>POST /api/notifications/read-all</td></tr>
+  <tr><td class="grp">리포트</td><td>연차현황표 엑셀 내보내기(사유 · 비밀번호 받는 사람 · 연도·부서 ID·직원 ID 조건)</td><td>POST /api/reports/leave-usage/export</td></tr>
   <tr><td rowspan="4">백업</td><td>지금 백업</td><td>POST /api/backups</td></tr>
   <tr><td>자동 백업 설정 변경</td><td>PUT /api/backups/settings</td></tr>
   <tr><td>백업 파일 삭제</td><td>DELETE /api/backups/{fileName}</td></tr>
@@ -2766,7 +3031,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 </table>
 
 <h4>서비스가 직접 기록하는 사건</h4>
-<p>요청 단위 기록과 별개로, 결과가 확정된 뒤(대부분 트랜잭션 커밋 후)에만 남긴다. 롤백되면 남지 않는다. 아래 표는 사람이 실행해서 그 사람이 행위자로 남는 기록과, 사람 없이 시스템이 남기는 기록(행위자 SYSTEM, 예약 작업 실행 결과는 행위자 없음)을 나누어 보인다. 시스템 쪽 마지막 줄의 예약 작업 실행 결과는 이벤트 로그가 아니라 자동화 탭에 남지만, 구분을 위해 함께 적었다.</p>
+<p>요청 단위 기록과 별개로, 결과가 확정된 뒤(대부분 트랜잭션 커밋 후)에만 남긴다. 롤백되면 남지 않는다. 아래 표는 사람이 실행해서 그 사람이 행위자로 남는 기록과, 사람 없이 시스템이 남기는 기록(행위자 SYSTEM)을 나누어 보인다.</p>
 <table>
   <tr><th>구분</th><th>동작 코드(화면 표시)</th><th>대상</th><th>언제</th><th>상세 문구</th><th>행위자</th><th>위치</th></tr>
   <tr><td rowspan="22" class="area">사용자가 실행</td><td>LOGIN(로그인)</td><td>auth</td><td>로그인 성공</td><td>"로그인 성공"</td><td>본인</td><td rowspan="5"><code>auth/AuthService</code></td></tr>
@@ -2786,7 +3051,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>auto_approve(자동 승인)</td><td>awards #id</td><td>포상 신청 자동 승인</td><td>"포상 자동 승인: {항목·직원}"</td><td>신청자</td><td rowspan="3"><code>award/AwardService</code></td></tr>
   <tr><td>self_approve(자가 승인)</td><td>awards #id</td><td>본인 포상을 본인이 승인</td><td>"포상 본인 승인: …"</td><td>본인</td></tr>
   <tr><td>self_grant(본인 지급)</td><td>awards #id</td><td>지급 대상에 본인 포함</td><td>"포상 본인 지급: …"</td><td>본인</td></tr>
-  <tr><td>lead_assign(팀장 지정)</td><td>departments #id</td><td>사용자 관리·부서 창에서 팀장 지정</td><td>"{부서} 팀장 지정: {이름}"</td><td>관리자</td><td rowspan="4"><code>employee/DepartmentLeadSync</code></td></tr>
+  <tr><td>lead_assign(팀장 지정)</td><td>departments #id</td><td>사용자 관리·부서 창에서 팀장 지정</td><td>"{부서} 팀장 지정: {이름}"</td><td>관리자</td><td rowspan="4"><code>employee/TeamLeadAssigner</code></td></tr>
   <tr><td>lead_replace(팀장 교체)</td><td>departments #id</td><td>기존 팀장을 다른 사람으로 교체</td><td>"{부서} 팀장 교체: {전} → {후}"(맡은 부서가 없어지면 권한 상실 문구 추가)</td><td>관리자</td></tr>
   <tr><td>lead_vacate(팀장 자리 비움)</td><td>departments #id</td><td>팀장 해제, 퇴사 처리로 공석</td><td>"{부서} 팀장 자리 비움: {이름}({사유})"</td><td>관리자</td></tr>
   <tr><td>auto_approve_reset(자동 승인 해제)</td><td>departments #id</td><td>팀장이 바뀌어 그 부서의 자동 승인 스위치를 끔</td><td>"{부서} 팀장 변경({전} → {후}) …"</td><td>관리자</td></tr>
@@ -2794,16 +3059,16 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td rowspan="4" class="area">시스템이 기록</td><td>auto_expire(기한 경과 자동 취소)</td><td>leave-requests #id</td><td>기동 시(<code>leave/OwnApprovalStartup</code>) 본인 결재 대상 중 날짜가 지난 대기 건 취소</td><td>"기한 경과 자동 취소({경로 라벨}): {요약}"</td><td>SYSTEM</td><td><code>leave/LeaveRequestService</code></td></tr>
   <tr><td>HOLIDAY_ADJUST</td><td>leave_request(대상 ID 없음)</td><td>새 공휴일로 휴가 일수 재계산·자동 취소(동기화 커밋 후)</td><td>"leaveRequest={번호} | {종류} {시작} ~ {끝}: …" 신청 번호·종류·기간·변경 일수. 직원 이름은 넣지 않는다</td><td>SYSTEM</td><td><code>leave/HolidayImpactService</code></td></tr>
   <tr><td>mail_send(메일 발송)</td><td>mail</td><td>모든 메일 발송 시도(계정 생성, 재설정, 휴가, 참조, 공지, 엑셀 비밀번호 안내). 실패는 success=false</td><td>"{종류} · 받는 사람 {최대 10명, 외 N명} (참조 …) · 제목: … [· 실패: 첫 줄]". 본문은 저장하지 않음</td><td>SYSTEM</td><td><code>mail/AuditMailRecorder</code></td></tr>
-  <tr><td>(이벤트 로그 아님) 예약 작업 실행 결과</td><td>scheduled_job_runs</td><td>공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업이 예약 시각에 실행될 때마다(마지막 한 건만). 기동 시 공휴일 동기화와 관리자가 연도 없이 실행한 수동 연차 부여도 같은 칸에 남는다</td><td>성공·실패·건너뜀과 메시지</td><td>없음(기록에 행위자 칸이 없다)</td><td><code>batch/JobRunRecorder</code>(자동화 탭, 16-4 절)</td></tr>
+  <tr><td>job_run(예약 작업 실행)</td><td>jobs(대상 ID = 작업 키, 예: leave-grant)</td><td>공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업이 예약 시각에 끝났을 때, 서버 시작 때 공휴일 동기화, 꺼짐·API 키 없음·복원 중으로 건너뛰었을 때(복원 중 건너뜀은 복원이 끝난 뒤). 실패만 success=false. 관리자 버튼으로 돌린 실행은 그 요청이 남으므로 남기지 않는다(<code>runManual</code>)</td><td>"{작업 이름} · 성공: {요약}" / "· 실패: {사유}" / "· 건너뜀: {사유}". 자동화 탭과 같은 문구라 직원은 "직원 #12"로 나온다</td><td>SYSTEM</td><td><code>batch/JobRunRecorder</code></td></tr>
 </table>
 
+</details>
 <h4>기록되지 않는 것</h4>
 <ul>
   <li>조회(GET) 요청 전반. 내보내기·내려받기만 예외</li>
   <li>비밀번호 재설정 토큰 확인(<code>/check</code>)과 확정 실패, 존재하지 않는 이메일로의 재설정 요청</li>
   <li>IP 차단 중의 두 번째 이후 로그인 시도(DB 를 전혀 쓰지 않음)</li>
   <li>세션 만료에 의한 자동 로그아웃 중 화면이 <code>idle-logout</code> 을 호출하지 못한 경우(브라우저 종료 등). 서버 세션 만료 자체는 기록되지 않는다.</li>
-  <li>예약 작업(공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업)의 실행 자체. 이는 <code>scheduled_job_runs</code>(자동화 탭)에 마지막 결과만 남고, 그 과정에서 보낸 메일(mail_send)과 공휴일 조정(HOLIDAY_ADJUST)만 이벤트 로그에 남는다.</li>
   <li>알림 생성, SSE 연결, 실시간 신호</li>
   <li>라이선스 검증 결과, 점검 모드 진입·해제(복원 기록에 포함)</li>
   <li>이벤트 로그 자체의 삭제·정리(기능 없음)</li>
@@ -2815,10 +3080,10 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <h3 id="s16-4"><span class="badge">16-4</span> <span class="ttl">예약 작업 실행 기록(<code>batch/JobRunRecorder</code>)</span></h3>
 <p>예약 작업 실행 기록 = 작업마다 마지막 실행 결과 한 건만 DB 에 덮어쓰는 방식이다. 작업 목록과 일정은 10-1 절에 있다.</p>
 <ul>
-  <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>promotion-auto</code>, <code>backup-auto</code>)가 기본키라 작업마다 한 행이다. 지난 실행 이력은 남지 않는다.</li>
+  <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>promotion-auto</code>, <code>backup-auto</code>)가 기본키라 작업마다 한 행이다. 이 표에는 지난 실행 이력이 남지 않는다. 자동 실행의 이력은 이벤트 로그의 "예약 작업 실행"으로 본다(16-3 절).</li>
   <li><code>success</code>: TRUE 성공, FALSE 실패, NULL 건너뜀(API 키 없음, 기능 꺼짐, 복원 중). 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다.</li>
   <li>메시지는 500자까지이고 암호화하지 않으며 같은 문구가 서버 로그에도 찍힐 수 있다. 그래서 직원은 "직원 #12"(<code>JobRunRecorder.employeeRef</code>)로만 적고, 자동화 탭이 이름으로 바꿔 보여 준다(<code>AutomationService.withNames</code>).</li>
-  <li>작업 중에 보낸 메일(mail_send)과 공휴일 조정(HOLIDAY_ADJUST)은 이벤트 로그에 따로 남는다(16-3 절).</li>
+  <li>실행 결과 외에 작업 중에 보낸 메일(mail_send)과 공휴일 조정(HOLIDAY_ADJUST)도 이벤트 로그에 따로 남는다(16-3 절).</li>
 </ul>
 
 </section>
@@ -2874,19 +3139,26 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s17"><span class="num">17<span class="vh">.</span></span> <span class="ttl">부록 A. 오류 코드 전체 표(<code>common/exception/ErrorCode</code>)</span></h2>
+<h2 id="s17"><span class="num">17<span class="vh">.</span></span> <span class="ttl">전체 오류 코드 표(<code>common/exception/ErrorCode</code>)</span></h2>
 <section class="card card-plain">
+<p>모든 오류 응답의 <code>error.code</code> 는 이 enum 의 이름이다. 서비스가 던진 <code>BusinessException</code> 은 HTTP 칸의 상태 그대로 나간다. 서비스 밖에서 생긴 예외(입력 형식, 없는 주소, 권한, 동시 처리 충돌 등)는 <code>GlobalExceptionHandler</code> 가 알맞은 코드를 골라 응답하며, 같은 코드라도 HTTP 상태나 문구를 바꿔 보내는 경우가 있다. 그 경우는 HTTP·의미 칸에 함께 적었다. 응답 모양은 <a href="#s9-1">9-1 절</a>을 참조한다.</p>
 <table>
   <tr><th>코드</th><th>HTTP</th><th>의미</th></tr>
-  <tr><td>INVALID_INPUT</td><td>400</td><td>입력값 오류(검증 실패, 잘못된 경로·메서드 포함)</td></tr>
+  <tr><td>INVALID_INPUT</td><td>400<br>404·405·413</td><td>입력값 오류. 상황마다 상태와 문구가 다르다.<ul>
+    <li>입력 검사 실패(<code>@Valid</code>): 400, "입력값이 올바르지 않습니다." 칸별 문구는 <code>details</code> 에만 있다. 한 줄 칸의 제어 문자 검사(<code>common/validation/@SingleLine(label)</code>: 줄바꿈·탭 등 <code>Character.isISOControl</code>)에 걸리면 "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."가 <code>message</code> 로 나간다</li>
+    <li>본문을 읽을 수 없음, 주소 조건의 형식이 틀림(숫자 칸에 글자 등), 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>): 400, "요청 값이 올바르지 않습니다. 입력을 확인해 주세요." <code>details</code> 없음</li>
+    <li>없는 주소: 404, "요청한 주소를 찾을 수 없습니다."</li>
+    <li>지원하지 않는 요청 방식: 405, "지원하지 않는 요청 방식입니다."</li>
+    <li>업로드 파일 5MB 초과: 413, "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요."</li>
+  </ul></td></tr>
   <tr><td>NOT_FOUND</td><td>404</td><td>자원 없음</td></tr>
-  <tr><td>CONFLICT</td><td>409</td><td>현재 상태와 충돌(낙관적 잠금, 무결성 위반 포함)</td></tr>
-  <tr><td>INTERNAL_ERROR</td><td>500</td><td>내부 오류</td></tr>
-  <tr><td>REQUEST_TOO_LARGE</td><td>413</td><td>요청 본문 1MB 초과</td></tr>
-  <tr><td>UNAUTHORIZED</td><td>401</td><td>인증 필요</td></tr>
+  <tr><td>CONFLICT</td><td>409</td><td>현재 상태와 충돌. 낙관적 잠금 충돌(같은 신청을 두 결재자가 동시에 처리 등), DB 무결성 위반도 이 코드로 나간다</td></tr>
+  <tr><td>INTERNAL_ERROR</td><td>500</td><td>내부 오류. 처리기가 따로 없는 예외는 모두 이 코드로 나가고, 서버 로그에 "Unhandled exception" 과 스택이 남는다(<a href="#s16-5">16-5 절</a>)</td></tr>
+  <tr><td>REQUEST_TOO_LARGE</td><td>413</td><td>요청 본문 1MB 초과(<a href="#s6-7">6-7 절</a>). 업로드 파일 초과는 <code>INVALID_INPUT</code> 413 이다</td></tr>
+  <tr><td>UNAUTHORIZED</td><td>401</td><td>인증 필요(로그인 안 함·세션 만료). 화면은 로그인 페이지로 보낸다</td></tr>
   <tr><td>INVALID_CREDENTIALS</td><td>401</td><td>이메일 또는 비밀번호 오류</td></tr>
   <tr><td>INVALID_TOKEN</td><td>401</td><td>유효하지 않은 토큰</td></tr>
-  <tr><td>FORBIDDEN</td><td>403</td><td>권한 없음</td></tr>
+  <tr><td>FORBIDDEN</td><td>403</td><td>권한 없음. 컨트롤러의 <code>@PreAuthorize</code> 가 거절할 때 나간다</td></tr>
   <tr><td>ACCOUNT_INACTIVE</td><td>403</td><td>비활성 계정</td></tr>
   <tr><td>TOO_MANY_LOGIN_ATTEMPTS</td><td>429</td><td>로그인(또는 비밀번호 확인) 시도 과다</td></tr>
   <tr><td>PASSWORD_CHANGE_REQUIRED</td><td>403</td><td>비밀번호 변경 후 이용 가능</td></tr>
@@ -2942,11 +3214,12 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>LICENSE_USER_LIMIT</td><td>409</td><td>라이선스 인원 초과</td></tr>
   <tr><td>EXPORT_MAIL_FAILED</td><td>502</td><td>엑셀 비밀번호 메일을 보내지 못해 파일을 내려보내지 않음</td></tr>
 </table>
+<p class="small">코드 없이 나가는 응답: 응답·요청 형식을 맞출 수 없을 때(406·415)는 본문 없이 상태만 보낸다.</p>
 
 
 </section>
 
-<p class="small">본 문서는 2026년 11월 4일 기준 코드와 대조했다. 코드가 바뀌면 해당 절을 함께 갱신한다.</p>
+<p class="small">본 문서는 2026년 11월 5일 기준 코드와 대조했다. 코드가 바뀌면 해당 절을 함께 갱신한다.</p>
 
 <button id="to-top" type="button" aria-label="맨 위로">↑ 맨 위로</button>
 <script>

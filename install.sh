@@ -208,6 +208,16 @@ else
   c_info "암호화 저장을 원하면: bash secrets-encrypt.sh 실행(마스터키 생성·secrets.enc 생성)"
 fi
 
+# 메일 비밀번호·공휴일 키는 사람이 넣는다. 비어 있으면 넣는 명령을 보여 준다.
+# 편집기로 넣으면 값이 명령 기록에 남지 않고, 끝 줄바꿈은 앱(configtree)이 읽을 때 지운다.
+if [ ! -s secrets/mail_password ] || [ ! -s secrets/holiday_api_key ]; then
+  c_warn "메일 비밀번호·공휴일 API 키 중 비어 있는 것이 있습니다(쓰지 않으면 그대로 둬도 됩니다). 넣으려면:"
+  [ -s secrets/mail_password ]   || echo "    sudo nano $(pwd)/secrets/mail_password      # 회사 메일 계정 비밀번호"
+  [ -s secrets/holiday_api_key ] || echo "    sudo nano $(pwd)/secrets/holiday_api_key    # 공공데이터포털 Decoding 키"
+  echo "    # 이미 켜져 있으면 저장 뒤 다시 켜기(앱은 켜질 때만 읽는다):"
+  echo "    cd $(pwd) && docker compose -f $COMPOSE_FILE restart backend"
+fi
+
 # ---- 백업 폴더 준비 (정책 › 백업) ----------------------------------
 # 앱은 컨테이너 안에서 일반 계정(appuser, uid 10001)으로 돈다. 서버 폴더가 없으면 Docker 가 root 소유로
 # 만들어 앱이 백업 파일을 쓰지 못하므로, 미리 만들고 주인을 앱 계정으로 바꿔 둔다.
@@ -229,10 +239,8 @@ if [ ! -f ".env" ]; then
   cp .env.prod.example .env
   c_warn ".env 를 생성했습니다. 반드시 값을 수정하세요:"
   echo "    - SITE_ADDRESS / APP_ORIGIN (접속 주소·포트)"
-  echo "    - POSTGRES_PASSWORD (강력한 값)"
   echo "    - LICENSE_KEY / LICENSE_HOST (발급받은 라이선스)"
-  echo "    - (SMTP 사용 시) secrets/mail_password 에 비밀번호 입력, .env 에 MAIL_* 설정"
-  echo "    - (공휴일 API 사용 시) secrets/holiday_api_key 에 공공데이터포털 Decoding 키 입력"
+  echo "    - (메일 사용 시) MAIL_HOST·MAIL_PORT·MAIL_USERNAME·MAIL_FROM. 비밀번호는 위 안내대로 secrets/mail_password"
   echo
   echo "    nano .env    # 편집 후 저장"
   echo

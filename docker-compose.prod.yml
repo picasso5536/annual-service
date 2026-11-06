@@ -52,14 +52,15 @@ services:
       # 메일 속 링크(로그인·비밀번호 재설정)의 기준 주소
       APP_ORIGIN: ${APP_ORIGIN}
       # 회사 SMTP (비밀번호는 Docker secret mail_password). 계정 메일 발송에 필수
-      MAIL_HOST: ${MAIL_HOST:-localhost}
+      # 기본은 Google(Gmail·Google Workspace). 다른 메일 서비스면 .env 에 MAIL_HOST 를 적는다
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
       MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_AUTH: ${MAIL_AUTH:-true}
       MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
-      # STARTTLS 를 꼭 쓰는지(안 되면 평문으로 보내지 않음). 비우면 MAIL_STARTTLS 와 같음
-      MAIL_STARTTLS_REQUIRED: ${MAIL_STARTTLS_REQUIRED:-${MAIL_STARTTLS:-true}}
-      MAIL_FROM: ${MAIL_FROM:-no-reply@annual-leave.local}
+      # STARTTLS 를 꼭 쓰는지(안 되면 평문으로 보내지 않음). STARTTLS 를 끄는(false) 메일 서버면 이것도 false
+      MAIL_STARTTLS_REQUIRED: ${MAIL_STARTTLS_REQUIRED:-true}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@mlsoft.com}
       TZ: Asia/Seoul
     secrets:
       - db_password

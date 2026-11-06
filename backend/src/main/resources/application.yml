@@ -111,7 +111,7 @@ app:
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
   mail:
-    from: ${MAIL_FROM:no-reply@annual-leave.local}
+    from: ${MAIL_FROM:no-reply@mlsoft.com}
     # 메일 속 링크(로그인·비밀번호 재설정)의 기준 주소
     link-base-url: ${APP_ORIGIN:http://localhost:5173}
   holiday-api:
