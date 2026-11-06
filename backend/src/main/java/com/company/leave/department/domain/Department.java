@@ -19,7 +19,9 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
 
 /**
@@ -32,6 +34,7 @@ import org.hibernate.annotations.DynamicUpdate;
 @Table(name = "departments")
 @DynamicUpdate
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Department extends BaseTimeEntity {
 
     @Id
@@ -65,9 +68,6 @@ public class Department extends BaseTimeEntity {
     /** 취소 자동 승인: 승인된 휴가를 본인이 시작 전에 취소하면 취소 요청 없이 바로 확정한다. */
     @Column(name = "auto_approve_cancellations", nullable = false)
     private boolean autoApproveCancellations = false;
-
-    protected Department() {
-    }
 
     public Department(String name, Department parent, int sortOrder) {
         this.name = name;

@@ -9,7 +9,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 경조사·공가처럼 "연차와 무관" 휴가 종류에 붙는 사유별 규정(사유별 부여 일수). 어느 종류의 규정인지는 {@link #leaveTypeCode}.
@@ -18,6 +20,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "special_leave_rules")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SpecialLeaveRule {
 
     @Id
@@ -45,9 +48,6 @@ public class SpecialLeaveRule {
     @Enumerated(EnumType.STRING)
     @Column(name = "day_basis", nullable = false, length = 20)
     private SpecialRuleDayBasis dayBasis = SpecialRuleDayBasis.WORKDAYS;
-
-    protected SpecialLeaveRule() {
-    }
 
     public SpecialLeaveRule(String name, BigDecimal days, String leaveTypeCode, int sortOrder) {
         this(name, days, leaveTypeCode, sortOrder, null);

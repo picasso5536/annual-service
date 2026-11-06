@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 휴가 신청/결재 건.
@@ -30,6 +31,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "leave_requests")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LeaveRequest extends BaseTimeEntity {
 
     @Id
@@ -144,9 +146,6 @@ public class LeaveRequest extends BaseTimeEntity {
      */
     @Column(name = "batch_root_id")
     private Long batchRootId;
-
-    protected LeaveRequest() {
-    }
 
     public LeaveRequest(Employee employee, LeaveType leaveType, LocalDate startDate,
                         LocalDate endDate, BigDecimal days, BigDecimal deductedDays,

@@ -12,7 +12,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 권한 한 줄: 직원 | 부서 | 권한(V20, 표 이름 role_assignments 는 V36, docs/decisions/2026-10-23-department-role-mapping.md).
@@ -26,6 +28,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "role_assignments")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RoleAssignment {
 
     @Id
@@ -43,9 +46,6 @@ public class RoleAssignment {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private Role role;
-
-    protected RoleAssignment() {
-    }
 
     RoleAssignment(Employee employee, Department department, Role role) {
         this.employee = employee;

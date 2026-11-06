@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 일반 포상 기록 하나: 직원 신청({@link AwardKind#REQUEST}) 또는 인사관리자 지급({@link AwardKind#GRANT}).
@@ -32,6 +33,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "leave_awards")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LeaveAward extends BaseTimeEntity {
 
     @Id
@@ -105,9 +107,6 @@ public class LeaveAward extends BaseTimeEntity {
     @Version
     @Column(nullable = false)
     private long version;
-
-    protected LeaveAward() {
-    }
 
     private LeaveAward(Employee employee, AwardItem item, AwardKind kind, AwardStatus status, String reason) {
         this.employee = employee;

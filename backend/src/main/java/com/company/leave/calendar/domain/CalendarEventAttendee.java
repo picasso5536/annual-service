@@ -6,7 +6,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 일정의 참석 대상 하나: 팀(부서) 또는 사용자(V24). 팀이면 그 팀과 하위 팀 소속 재직자가 대상이다.
@@ -15,6 +17,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "calendar_event_attendees")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CalendarEventAttendee {
 
     @Id
@@ -29,9 +32,6 @@ public class CalendarEventAttendee {
 
     @Column(name = "employee_id")
     private Long employeeId;
-
-    protected CalendarEventAttendee() {
-    }
 
     private CalendarEventAttendee(Long eventId, Long departmentId, Long employeeId) {
         this.eventId = eventId;

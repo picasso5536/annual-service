@@ -5,12 +5,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /** 자동 백업 설정(한 줄, id = 1). 주기·시각과 보관 기간(개월). */
 @Entity
 @Table(name = "backup_settings")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BackupSettings {
 
     public static final int SINGLETON_ID = 1;
@@ -31,9 +34,6 @@ public class BackupSettings {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
-
-    protected BackupSettings() {
-    }
 
     /** 기본값(마이그레이션과 같음): 켜짐, 매일 02:00, 6개월 보관. */
     public static BackupSettings defaults() {
