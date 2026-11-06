@@ -2853,7 +2853,6 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li><code>leave_types.paid</code> 는 저장만 되고 어떤 계산에도 쓰이지 않는다.</li>
   <li><code>application-prod.yml</code> 의 <code>show_sql: false</code> 는 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다.</li>
   <li><code>scripts/package-deploy.ps1</code> 은 저장소에 없는 <code>.env.prod.example</code> 을 복사하므로 작업 PC 에 그 파일이 없으면 중단된다.</li>
-  <li><code>install.sh</code> 의 안내문은 <code>.env</code> 의 <code>POSTGRES_PASSWORD</code> 수정을 언급하지만 compose 는 시크릿 파일 <code>secrets/db_password</code> 를 사용한다.</li>
   <li><code>EncodedPathRejectFilter</code>, <code>LicenseEnforcementFilter</code>, <code>MaintenanceFilter</code> 는 모두 <code>HIGHEST_PRECEDENCE</code> 로 상대 순서가 코드에 정해져 있지 않다.</li>
   <li>라이선스는 기동 시 한 번만 평가되어 운영 중 만료가 즉시 반영되지 않는다.</li>
   <li>이벤트 로그와 사용된 비밀번호 재설정 토큰에 보존 기간 정리가 없다.</li>
