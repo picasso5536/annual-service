@@ -672,7 +672,8 @@
   <li>백엔드 컨테이너는 root 가 아닌 사용자(uid 10001)로 실행된다. 화면 파일(<code>/</code>, <code>/assets</code>, jar 에 없는 경로는 <code>index.html</code>)과 <code>/api/**</code> 를 모두 백엔드가 응답한다.</li>
   <li>비밀번호·키 4개는 서버 <code>secrets/</code> 폴더의 파일로 두고 Docker 가 컨테이너에 넣어 준다(<a href="#s3-4">3-4 절</a>).</li>
   <li>백업 파일은 호스트 폴더(기본 <code>/var/backups/annual-leave</code>)를 컨테이너 <code>/backups</code> 에 연결하여 저장한다.</li>
-  <li>헬스체크는 <code>/actuator/health</code> 를 30초 간격으로 호출한다(시작 유예 45초).</li>
+  <li>헬스체크(<code>backend/Dockerfile</code> 의 <code>HEALTHCHECK</code>)는 Docker 가 컨테이너 안에서 <code>/actuator/health</code> 를 자동으로 호출하는 것이다. 켤 때(최대 2분)는 5초마다 호출해 앱이 뜨면 곧 healthy 를 표시하고, 그 뒤 운영 중에는 5분마다 호출한다. 3번 연속 실패하면 unhealthy 가 된다. 결과는 <code>docker ps</code> 의 STATUS 표시에만 쓰이며 자동 재시작이나 알림은 없다. 5분 사이의 상태가 급히 필요하면 <code>/actuator/health</code> 를 직접 호출한다(호출할 때마다 그 자리에서 다시 점검한다). <code>--start-interval</code> 설정 때문에 Docker Engine 25 이상이 필요하다.</li>
+  <li>postgres 는 10초마다 <code>pg_isready</code> 로 검사하고, backend 는 postgres 가 healthy 가 된 뒤에 시작한다(<code>depends_on: condition: service_healthy</code>).</li>
 </ul>
 
 </section>
@@ -1067,7 +1068,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <div class="note"><strong>Flyway 가 하는 일:</strong> DB 구조를 바꾸는 SQL 파일(<code>V1__…sql</code>, <code>V2__…sql</code> …, 5-1 절)을 번호 순서대로 갖고 있고, DB 안의 기록표(<code>flyway_schema_history</code>)에 어디까지 적용했는지 적어 둔다. 앱이 켜질 때 기록표를 보고 <strong>아직 안 한 번호만</strong> 차례로 실행하고, 이미 한 것은 건너뛴다. 그래서 사람이 SQL 을 직접 칠 필요가 없다. 새 버전에 새 번호가 없으면 아무것도 하지 않는다.</div>
 
 <p><strong>⑥ 잘 켜졌는지 확인</strong></p>
-<pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 30초마다 검사하므로 켜고 30~60초 걸린다(그 전에는 health: starting)
+<pre><code>docker compose -f docker-compose.prod.yml ps                                   # backend 가 (healthy) 인지. 켤 때는 5초마다 검사하므로 앱이 뜨면 곧 바뀐다(그 전에는 health: starting)
 docker compose -f docker-compose.prod.yml logs backend | grep -i migrat        # Flyway 가 DB 를 바꿨는지</code></pre>
 <pre><code>curl https://&lt;주소&gt;/actuator/health      # {"status":"UP"} 이면 된다</code></pre>
 <p>브라우저로 볼 때는 시크릿 창에서 연다(이유는 3-8 절). 로그에 <code>Successfully applied … migration</code> 이 있으면 이번 업데이트로 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. 이것으로 아래 되돌리기 방법이 갈린다.</p>
