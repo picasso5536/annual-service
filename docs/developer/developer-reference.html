@@ -2220,11 +2220,11 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   ↓
 ⑦ 겹침 검사(8-8 절)                   실패 → LEAVE_DATE_OVERLAP
   ↓
-⑧ 사용 정책(직접 등록은 건너뜀)        실패 → LEAVE_BLACKOUT, LEAVE_MIN_ADVANCE, LEAVE_MAX_CONSECUTIVE
+⑧ 사용 정책(강제 등록은 건너뜀)        실패 → LEAVE_BLACKOUT, LEAVE_MIN_ADVANCE, LEAVE_MAX_CONSECUTIVE
   ↓
 ⑨ 병가 조건(8-5 절)                   실패 → LEAVE_ANNUAL_NOT_EXHAUSTED, LEAVE_PENDING_ANNUAL_EXISTS
   ↓
-⑩ 잔여 확인(차감 종류만)               실패 → INSUFFICIENT_LEAVE_BALANCE
+⑩ 남은 연차 확인(연차를 깎는 종류만)   실패 → INSUFFICIENT_LEAVE_BALANCE
   ↓
 통과: 미리보기는 결과를 보여 주고, 신청은 저장한다</code></pre>
 <details class="more">
