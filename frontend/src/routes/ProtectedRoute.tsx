@@ -53,7 +53,7 @@ export function ProtectedRoute({ roles }: { roles?: Role[] }) {
           <ShieldX className="mx-auto h-8 w-8 text-destructive" />
           <p className="font-medium">접근 권한이 없습니다</p>
           <p className="text-sm text-muted-foreground">
-            이 화면을 볼 수 있는 권한이 없습니다. 권한이 바뀌었다면 관리자에게 문의하세요.
+            이 화면을 볼 수 있는 권한이 없습니다. 권한이 변경되었다면 관리자에게 문의하세요.
           </p>
           <Button asChild>
             <Link to="/" replace>
