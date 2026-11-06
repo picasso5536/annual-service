@@ -615,7 +615,7 @@
 <rect class="a-blue" x="252" y="162" width="526" height="232" rx="8"/>
 <text class="a-t a-big" x="515" y="186" text-anchor="middle">backend · Spring Boot</text>
 <text class="a-s" x="515" y="207" text-anchor="middle">jar 하나 · 비루트 실행 · 8080 은 밖에 안 열림</text>
-<rect class="a-purple" x="262" y="222" width="116" height="66" rx="6"/><text class="a-t" x="320" y="237" text-anchor="middle">필터</text><text class="a-s" x="320" y="257" text-anchor="middle">주소 위장 차단</text><text class="a-s" x="320" y="274" text-anchor="middle">본문 1MB 제한</text>
+<rect class="a-purple" x="262" y="222" width="116" height="66" rx="6"/><text class="a-t" x="320" y="237" text-anchor="middle">필터</text><text class="a-s" x="320" y="257" text-anchor="middle">16진수 우회 차단</text><text class="a-s" x="320" y="274" text-anchor="middle">본문 1MB 제한</text>
 <rect class="a-purple" x="392" y="222" width="116" height="66" rx="6"/><text class="a-t" x="450" y="246" text-anchor="middle">로그인</text><text class="a-s" x="450" y="266" text-anchor="middle">세션 · CSRF</text>
 <rect class="a-purple" x="522" y="222" width="116" height="66" rx="6"/><text class="a-t" x="580" y="246" text-anchor="middle">권한 확인</text><text class="a-s" x="580" y="266" text-anchor="middle">기록 남김</text>
 <rect class="a-purple" x="652" y="222" width="116" height="66" rx="6"/><text class="a-t" x="710" y="246" text-anchor="middle">서비스</text><text class="a-s" x="710" y="266" text-anchor="middle">업무 처리</text>
@@ -686,7 +686,7 @@
   <li><strong>필터:</strong> 요청이 기능 코드(컨트롤러)에 닿기 전에 먼저 거치는 검사 코드다. 모든 요청이 지나가고, 걸리면 기능 코드까지 가지 않고 바로 오류로 돌아간다(6-7 절).
     <table>
       <tr><th>필터</th><th>막는 요청</th><th>응답</th></tr>
-      <tr><td><code>EncodedPathRejectFilter</code></td><td>주소를 <code>/%61pi/</code> 처럼 바꿔 써서 검사를 피하려는 요청</td><td>400</td></tr>
+      <tr><td><code>EncodedPathRejectFilter</code></td><td>16진수 우회로 검사를 피하려는 요청(주소 글자를 <code>%</code>+16진수로 바꿔 씀. 예: <code>/api</code> 를 <code>/%61pi</code> 로, <code>%61</code> 은 <code>a</code>)</td><td>400</td></tr>
       <tr><td><code>LicenseEnforcementFilter</code></td><td>유효한 라이선스가 없을 때의 요청</td><td>403</td></tr>
       <tr><td><code>MaintenanceFilter</code></td><td>복원 중에 들어온 요청</td><td>503(점검 중)</td></tr>
       <tr><td><code>RequestBodyLimitFilter</code></td><td>보낸 내용이 1MB 를 넘는 요청</td><td>413</td></tr>
@@ -1804,7 +1804,7 @@ IP: HttpServletRequest.getRemoteAddr()
 
 <table>
   <tr><th>검사</th><th>무엇을 보나</th><th>걸리면</th></tr>
-  <tr><td>주소 검사</td><td>주소의 글자를 <code>%</code> 코드로 바꿔 쓴 요청인가(예: <code>/api</code> 를 <code>/%61pi</code> 로). 이런 주소는 다른 검사를 건너뛰는 데 쓰일 수 있다</td><td>400 거절</td></tr>
+  <tr><td>주소 검사</td><td>16진수 우회 요청인가. 주소 글자를 <code>%</code>+16진수로 바꿔 쓴 것이다(예: <code>/api</code> 를 <code>/%61pi</code> 로, <code>%61</code> 은 <code>a</code>). 이런 주소는 다른 검사를 건너뛰는 데 쓰일 수 있다</td><td>400 거절</td></tr>
   <tr><td>라이선스 검사</td><td>라이선스가 유효한가(6-8 절)</td><td>403. 라이선스 상태 확인 말고는 모든 API 를 막는다</td></tr>
   <tr><td>점검 여부 검사</td><td>지금 점검 중인가. 점검 중이 되는 것은 백업 복원이 진행되는 동안뿐이다(10장)</td><td>503 "점검 중". 화면 파일은 그대로 보내서 화면이 점검 안내를 띄운다</td></tr>
   <tr><td>크기 검사</td><td>보낸 내용이 1MB 를 넘는가. 직원 엑셀 올리기만 파일 5MB·요청 8MB 까지 받는다</td><td>413 거절</td></tr>
