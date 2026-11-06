@@ -1028,7 +1028,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><td><code>MAIL_AUTH</code></td><td>SMTP 인증 사용 여부</td><td><code>true</code> (미기재 시)</td><td>보통 그대로</td></tr>
   <tr><td><code>MAIL_STARTTLS</code></td><td>STARTTLS 사용 여부</td><td><code>true</code> (미기재 시)</td><td>보통 그대로</td></tr>
   <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다(ZAP Z3)</td><td><code>true</code> (미기재 시)</td><td>보통 그대로. <code>MAIL_STARTTLS</code> 를 <code>false</code> 로 바꿀 때는 이것도 <code>false</code> 로 적는다(그대로 두면 메일이 나가지 않는다). 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다</td></tr>
-  <tr><td><code>MAIL_FROM</code></td><td>보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code> (미기재 시)</td><td>회사 주소로 넣는다</td></tr>
+  <tr><td><code>MAIL_FROM</code></td><td>보내는 사람 주소</td><td><code>no-reply@mlsoft.com</code> (미기재 시)</td><td>회사 주소로 넣는다</td></tr>
   <tr><td><code>BACKUP_DIR</code></td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code> (미기재 시)</td><td>보통 그대로</td></tr>
   <tr><td><code>DATA_KEY</code></td><td>개인정보 암호화 키의 대체 경로. compose 가 backend 에 넘기지 않으므로 <code>.env</code> 에 적어도 쓰이지 않는다</td><td>없음</td><td>쓰지 않는다(<code>secrets/data_key</code> 를 쓴다)</td></tr>
 </table>
@@ -1244,7 +1244,7 @@ app:                                          <span class="cm"># 우리 앱 설�
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
   mail:
-    from: ${MAIL_FROM:no-reply@annual-leave.local}
+    from: ${MAIL_FROM:no-reply@mlsoft.com}
     link-base-url: ${APP_ORIGIN:http://localhost:5173}
   holiday-api:
     base-url: https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService
@@ -1278,7 +1278,7 @@ app:                                          <span class="cm"># 우리 앱 설�
 <table>
   <tr><th>설정</th><th>환경 변수</th><th>하는 일</th><th>비었거나 틀리면</th></tr>
   <tr><td><code>app.cors.allowed-origins</code></td><td><code>CORS_ORIGINS</code></td><td>다른 주소의 화면이 API 를 불러도 되는 목록</td><td>운영 compose 가 <code>APP_ORIGIN</code> 값으로 채우므로 따로 넣지 않는다. 운영은 화면과 API 가 같은 주소라 거의 영향이 없다</td></tr>
-  <tr><td><code>app.mail.from</code></td><td><code>MAIL_FROM</code></td><td>메일의 보내는 사람 주소</td><td><code>no-reply@annual-leave.local</code>. 회사 메일 서버가 거부할 수 있다</td></tr>
+  <tr><td><code>app.mail.from</code></td><td><code>MAIL_FROM</code></td><td>메일의 보내는 사람 주소</td><td><code>no-reply@mlsoft.com</code>. SMTP 계정과 다르면 Gmail 은 계정 주소로 바꿔 보내고, 다른 메일 서버는 거부할 수 있다</td></tr>
   <tr><td><code>app.mail.link-base-url</code></td><td><code>APP_ORIGIN</code></td><td>메일 속 로그인·비밀번호 재설정 링크의 앞주소</td><td>메일 링크가 <code>http://localhost:5173</code> 같은 엉뚱한 곳으로 간다</td></tr>
   <tr><td><code>app.holiday-api.base-url</code></td><td>-</td><td>공휴일 API(한국천문연구원 특일정보) 주소</td><td>고정 값. 폐쇄망에서는 닿지 않는다(3-9 절)</td></tr>
   <tr><td><code>app.holiday-api.service-key</code></td><td><code>HOLIDAY_API_KEY</code>(운영은 <code>secrets/holiday_api_key</code>)</td><td>공휴일 API 키</td><td>공휴일 받기를 건너뛴다</td></tr>
