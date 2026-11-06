@@ -46,13 +46,14 @@ import org.springframework.jdbc.core.RowMapper;
 class JobRunRecorderTest {
 
     @Mock private JdbcTemplate jdbc;
+    @Mock private AuditService audit;
 
     private JobRunRecorder recorder;
 
     // 공통 준비: 실시간 신호·점검 모드 없이 기록만 하는 기본 기록기
     @BeforeEach
     void setUp() {
-        recorder = new JobRunRecorder(jdbc, null, null);
+        recorder = new JobRunRecorder(jdbc, null, null, audit);
     }
 
     // 자동화 탭은 실행 중에도 "실행 중"을 보여 주고, 끝나면 같은 시작 시각의 행을 성공·요약으로 덮어쓴다.
@@ -80,7 +81,7 @@ class JobRunRecorderTest {
     void broadcastsRealtimeSignalAfterSuccessOrFailure() {
         // given: 실시간 신호를 보내는 기록기
         RealtimeHub realtime = mock(RealtimeHub.class);
-        JobRunRecorder withRealtime = new JobRunRecorder(jdbc, realtime, null);
+        JobRunRecorder withRealtime = new JobRunRecorder(jdbc, realtime, null, audit);
 
         // when: 성공 한 번, 실패 한 번, 건너뜀 한 번
         withRealtime.run("leave-grant", () -> "재직자 20명 부여·재계산");
@@ -242,7 +243,7 @@ class JobRunRecorderTest {
     void duringRestoreSkipsGrantAndHolidaySyncWithoutRecord() {
         // given: 복원이 시작된 점검 모드
         com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
-        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
+        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance, audit);
         maintenance.begin();
         AtomicBoolean ran = new AtomicBoolean();
 
@@ -266,7 +267,7 @@ class JobRunRecorderTest {
     void jobsNotChangingLeaveDataRunDuringRestore() {
         // given: 복원이 시작된 점검 모드
         com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
-        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
+        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance, audit);
         maintenance.begin();
 
         // when: 촉진 자동 발송 실행
@@ -282,7 +283,7 @@ class JobRunRecorderTest {
     void restoreWaitsForRunningGrantThenProceeds() throws Exception {
         // given: 연차 부여가 시작돼 끝나지 않은 채 멈춰 있음
         com.company.leave.backup.MaintenanceMode maintenance = new com.company.leave.backup.MaintenanceMode();
-        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance);
+        JobRunRecorder guarded = new JobRunRecorder(jdbc, null, maintenance, audit);
         java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
         Thread job = Thread.ofVirtual().start(() -> guarded.run(JobRunRecorder.LEAVE_GRANT, () -> {
@@ -335,7 +336,7 @@ class JobRunRecorderTest {
     void startupCleansUpUnfinishedEarlierRuns() throws InterruptedException {
         // given: 기록기를 만든 때(서버가 뜬 때)를 앞뒤 시각으로 잡고, 기동 완료 이벤트는 조금 뒤에 온다
         Instant beforeCreate = Instant.now();
-        JobRunRecorder newServer = new JobRunRecorder(jdbc, null, null);
+        JobRunRecorder newServer = new JobRunRecorder(jdbc, null, null, audit);
         Instant afterCreate = Instant.now();
         Thread.sleep(20);
 
@@ -383,9 +384,8 @@ class JobRunRecorderTest {
     @Test
     @DisplayName("자동 실행의 성공·실패·건너뜀은 이벤트 로그에 SYSTEM 이 남긴 예약 작업 실행으로 남는다")
     void automaticRunsAreRecordedInEventLog() {
-        // given: 이벤트 로그에 쓰는 기록기
-        AuditService audit = mock(AuditService.class);
-        JobRunRecorder audited = new JobRunRecorder(jdbc, null, null, audit);
+        // given: 기본 기록기(이벤트 로그는 가짜로 받아 봄)
+        JobRunRecorder audited = recorder;
 
         // when: 연차 부여 성공, 공휴일 동기화 실패, 촉진 자동 발송 건너뜀
         audited.run(JobRunRecorder.LEAVE_GRANT, () -> "재직자 20명 부여·재계산");
@@ -407,9 +407,8 @@ class JobRunRecorderTest {
     @Test
     @DisplayName("관리자 버튼으로 돌린 실행은 자동화 탭에만 남고 이벤트 로그에는 따로 남기지 않는다")
     void manualRunIsNotRecordedTwiceInEventLog() {
-        // given: 이벤트 로그에 쓰는 기록기
-        AuditService audit = mock(AuditService.class);
-        JobRunRecorder audited = new JobRunRecorder(jdbc, null, null, audit);
+        // given: 기본 기록기(이벤트 로그는 가짜로 받아 봄)
+        JobRunRecorder audited = recorder;
 
         // when: 연차 부여를 수동으로 실행
         audited.runManual(JobRunRecorder.LEAVE_GRANT, () -> "관리자 수동 실행: 재직자 20명 부여·재계산");

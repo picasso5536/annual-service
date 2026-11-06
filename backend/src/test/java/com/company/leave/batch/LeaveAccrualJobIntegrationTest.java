@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.audit.AuditService;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveBalanceService;
@@ -489,7 +490,7 @@ class LeaveAccrualJobIntegrationTest {
                     new LeaveBalanceService(balances, requests, employees, policies, PERIODS),
                     PERIODS, policies, requests, tx, CLOCK);
             return new LeaveAccrualScheduler(grants, mock(LeavePromotionService.class), policies,
-                    new JobRunRecorder(new JdbcTemplate(dataSource), null, null), null, null);
+                    new JobRunRecorder(new JdbcTemplate(dataSource), null, null, mock(AuditService.class)), null, null);
         }
     }
 }
