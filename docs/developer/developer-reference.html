@@ -1011,7 +1011,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <p><code>docker-compose.prod.yml</code> 이 읽는 변수다. 기본 값은 두 종류다.</p>
 <ul>
   <li><strong>표시 없음</strong>: 설치하면 <code>.env</code> 에 이 값이 처음부터 들어 있다(<code>install.sh</code> 가 견본 <code>.env.prod.example</code> 을 복사해 만든다). 예시 값이라 주소·라이선스는 실제 값으로 고친다.</li>
-  <li><strong>(미기재 시)</strong>: <code>.env</code> 에 이 줄이 없을 때 쓰이는 값이다(<code>docker-compose.prod.yml</code> 에 <code>${MAIL_HOST:-localhost}</code> 처럼 정해 둔 기본값). 바꾸고 싶을 때만 <code>.env</code> 에 줄을 추가한다.</li>
+  <li><strong>(미기재 시)</strong>: <code>.env</code> 에 이 줄이 없을 때 쓰이는 값이다(<code>docker-compose.prod.yml</code> 에 <code>${MAIL_HOST:-smtp.gmail.com}</code> 처럼 정해 둔 기본값). 바꾸고 싶을 때만 <code>.env</code> 에 줄을 추가한다.</li>
 </ul>
 <p>견본 파일은 커밋되지 않으므로, 없으면 이 표로 <code>.env</code> 를 만든다.</p>
 <table>
@@ -1022,7 +1022,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><td><code>APP_ORIGIN</code></td><td>메일 속 링크 기준 주소이자 CORS 허용 출처(예 <code>https://leave.example.com</code>)</td><td><code>https://leave.yourcompany.com</code></td><td><strong class="must">꼭 변경해야 한다.</strong></td></tr>
   <tr><td><code>LICENSE_KEY</code>, <code>LICENSE_HOST</code></td><td>서명된 라이선스 키와 설치처 호스트. 맞지 않으면 라이선스 상태 API 외 모든 API 가 403</td><td>예시 값</td><td><strong class="must">꼭 변경해야 한다.</strong></td></tr>
   <tr><td><code>SESSION_COOKIE_SECURE</code></td><td>세션 쿠키 Secure 속성</td><td><code>true</code> (미기재 시)</td><td>HTTP 로 운영하면 <code>false</code> 줄을 추가한다</td></tr>
-  <tr><td><code>MAIL_HOST</code></td><td>SMTP 서버 주소</td><td><code>localhost</code> (미기재 시)</td><td>회사 메일 서버로 넣는다</td></tr>
+  <tr><td><code>MAIL_HOST</code></td><td>SMTP 서버 주소</td><td><code>smtp.gmail.com</code> (미기재 시)</td><td>회사가 Google(Gmail·Google Workspace) 메일을 쓰면 그대로 둔다. 다른 메일 서비스(Microsoft 365 는 <code>smtp.office365.com</code> 등)면 그 주소로 바꾼다</td></tr>
   <tr><td><code>MAIL_PORT</code></td><td>SMTP 포트</td><td><code>587</code> (미기재 시)</td><td>회사 메일 서버에 맞춘다</td></tr>
   <tr><td><code>MAIL_USERNAME</code></td><td>SMTP 계정. 비밀번호는 <code>secrets/mail_password</code>(3-4 절)</td><td>빈 값 (미기재 시)</td><td>회사 메일 계정으로 넣는다</td></tr>
   <tr><td><code>MAIL_AUTH</code></td><td>SMTP 인증 사용 여부</td><td><code>true</code> (미기재 시)</td><td>보통 그대로</td></tr>
