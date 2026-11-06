@@ -160,7 +160,7 @@
   .card-head { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; font-weight: 800; margin: 0 0 14px; line-height: 1.3; }
   .card-head svg { width: 20px; height: 20px; flex: none; color: var(--accent-text); }
   .chapter-intro { margin: 0 0 18px; }
-  /* 주의사항 카드(14장): 묶음 제목 옆 영어 꼬리표, 넓은 화면에서 두 칸 */
+  /* 주의사항 카드(3-10 장): 묶음 제목 옆 영어 꼬리표, 넓은 화면에서 두 칸 */
   h4.tip-group { display: flex; align-items: center; gap: 10px; margin-top: 30px; }
   h4.tip-group::before { margin-right: 0; }
   h4.tip-group .tag { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
@@ -462,6 +462,7 @@
       <li><a href="#s3-7">3-7 새 버전으로 바꾸기(업데이트)</a></li>
       <li><a href="#s3-8">3-8 상태 확인 지점</a></li>
       <li><a href="#s3-9">3-9 폐쇄망에 설치할 때</a></li>
+      <li><a href="#s3-10">3-10 배포·운영 시 주의사항</a></li>
     </ol>
   </li>
   <li><a href="#s4"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="lbl">4. 설정 항목(환경 변수)</span></a>
@@ -528,7 +529,7 @@
       <li><a href="#s9-2">9-2 경로별 주요 API</a></li>
     </ol>
   </li>
-  <li><a href="#s10"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="lbl">10. 예약 작업, 백업과 복원, 실시간 갱신</span></a>
+  <li><a href="#s10"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="lbl">10. 스케줄러, 백업 &amp; 복원, SSE</span></a>
     <ol>
       <li><a href="#s10-1">10-1 예약 작업</a></li>
       <li><a href="#s10-2">10-2 백업과 복원</a></li>
@@ -559,19 +560,18 @@
       <li><a href="#s13-7">13-7 저장소 규칙</a></li>
     </ol>
   </li>
-  <li><a href="#s14"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3L2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="lbl">14. 배포·운영 시 주의사항</span></a></li>
-  <li><a href="#s15"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span class="lbl">15. 코드에서 확인된 주의 사항</span></a></li>
-  <li><a href="#s16"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span class="lbl">16. 로그와 기록</span></a>
+  <li><a href="#s14"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span class="lbl">14. 확인된 주의 사항</span></a></li>
+  <li><a href="#s15"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span class="lbl">15. 로그와 기록</span></a>
     <ol>
-      <li><a href="#s16-1">16-1 기록의 종류</a></li>
-      <li><a href="#s16-2">16-2 이벤트 로그</a></li>
-      <li><a href="#s16-3">16-3 이벤트 로그에 남는 사건 목록</a></li>
-      <li><a href="#s16-4">16-4 예약 작업 실행 기록</a></li>
-      <li><a href="#s16-5">16-5 서버 로그</a></li>
-      <li><a href="#s16-6">16-6 남기지 않는 기록과 정해지지 않은 것</a></li>
+      <li><a href="#s15-1">15-1 기록의 종류</a></li>
+      <li><a href="#s15-2">15-2 이벤트 로그</a></li>
+      <li><a href="#s15-3">15-3 이벤트 로그에 남는 사건 목록</a></li>
+      <li><a href="#s15-4">15-4 예약 작업 실행 기록</a></li>
+      <li><a href="#s15-5">15-5 서버 로그</a></li>
+      <li><a href="#s15-6">15-6 남기지 않는 기록과 정해지지 않은 것</a></li>
     </ol>
   </li>
-  <li><a href="#s17"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg><span class="lbl">17. 전체 오류 코드 표</span></a></li>
+  <li><a href="#s16"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></svg><span class="lbl">16. 전체 오류 코드 표</span></a></li>
 </ol>
 <p id="toc-empty" class="toc-empty" data-deco hidden>일치하는 항목이 없습니다.</p>
 </nav></aside>
@@ -711,7 +711,7 @@
     </table>
     앞의 셋은 우선순위 값이 같아(<code>HIGHEST_PRECEDENCE</code>) 셋끼리 순서가 정해져 있지 않다. 어느 것이 먼저 돌든 하나라도 걸리면 거기서 돌아가므로 결과는 같다. <code>RequestBodyLimitFilter</code> 는 셋 다음에 돈다(<code>HIGHEST_PRECEDENCE + 1</code>).</li>
   <li><strong>로그인 확인:</strong> Spring Session 이 로그인 세션을 찾고, Spring Security 가 CSRF 토큰, 로그인 여부, 계정 상태(<code>AccountStateFilter</code>: 퇴사·비활성)를 확인한다.</li>
-  <li><strong>이벤트 로그:</strong> <code>AuditAspect</code> 가 다음 단계(권한 확인과 처리)를 바깥에서 감싸서 결과를 성공·실패로 남긴다. 그래서 권한이 없어 거부된 요청도 실패로 남는다. 대상은 저장·수정·삭제와 내보내기·내려받기 요청이다(16-2 장).</li>
+  <li><strong>이벤트 로그:</strong> <code>AuditAspect</code> 가 다음 단계(권한 확인과 처리)를 바깥에서 감싸서 결과를 성공·실패로 남긴다. 그래서 권한이 없어 거부된 요청도 실패로 남는다. 대상은 저장·수정·삭제와 내보내기·내려받기 요청이다(15-2 장).</li>
   <li><strong>권한 확인과 처리:</strong> <code>@PreAuthorize</code> 로 역할을 확인하고, 컨트롤러가 서비스를 불러 일을 한다.</li>
   <li><strong>화면 갱신 신호:</strong> 변경 요청이 성공하면 <code>RealtimeChangeInterceptor</code> 가 다른 탭과 다른 사용자 화면에 새로고침 신호(SSE)를 보낸다(10-3 장).</li>
   <li><strong>응답:</strong> 항상 같은 모양의 JSON(<code>ApiResponse</code>)으로 답한다. 실패하면 서비스가 <code>BusinessException(ErrorCode)</code> 를 던지고, <code>GlobalExceptionHandler</code> 가 HTTP 상태와 한국어 문구로 바꾼다(9-1 장).</li>
@@ -1056,8 +1056,8 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><th>하고 싶은 일</th><th>명령</th><th>설명</th></tr>
   <tr><td>켜기·새 버전으로 바꾸기</td><td><code>docker compose -f docker-compose.prod.yml up -d --build</code></td><td>처음 켤 때, 새 <code>app.jar</code> 로 바꿀 때(3-7 장), <code>.env</code> 를 고쳤을 때(3-5 장) 쓴다. 바뀐 컨테이너만 새로 만든다.</td></tr>
   <tr><td>상태 보기</td><td><code>docker compose -f docker-compose.prod.yml ps</code></td><td>앱(backend)·DB(postgres)·Caddy(web)가 켜져 있는지, 서버 상태 체크가 healthy 인지 본다.</td></tr>
-  <tr><td>앱 로그 실시간으로 보기</td><td><code>docker compose -f docker-compose.prod.yml logs -f backend</code></td><td>새 줄이 생길 때마다 계속 보여 준다. 그만 보려면 Ctrl+C. 오류 확인용(16-5 장).</td></tr>
-  <tr><td>Caddy 로그 마지막 200줄 보기</td><td><code>docker compose -f docker-compose.prod.yml logs --tail 200 web</code></td><td>한 번 보여 주고 끝난다. 사이트가 안 열리는데 앱은 멀쩡할 때 인증서·연결 오류를 확인한다. 접속 기록은 남기지 않는다(16-6 장).</td></tr>
+  <tr><td>앱 로그 실시간으로 보기</td><td><code>docker compose -f docker-compose.prod.yml logs -f backend</code></td><td>새 줄이 생길 때마다 계속 보여 준다. 그만 보려면 Ctrl+C. 오류 확인용(15-5 장).</td></tr>
+  <tr><td>Caddy 로그 마지막 200줄 보기</td><td><code>docker compose -f docker-compose.prod.yml logs --tail 200 web</code></td><td>한 번 보여 주고 끝난다. 사이트가 안 열리는데 앱은 멀쩡할 때 인증서·연결 오류를 확인한다. 접속 기록은 남기지 않는다(15-6 장).</td></tr>
   <tr><td>앱만 다시 켜기</td><td><code>docker compose -f docker-compose.prod.yml restart backend</code></td><td>키 파일(<code>secrets/</code>)을 바꿨을 때 쓴다(3-4 장). <code>.env</code> 변경은 반영되지 않으므로 그때는 "켜기" 명령을 쓴다.</td></tr>
   <tr><td>전부 끄기</td><td><code>docker compose -f docker-compose.prod.yml down</code></td><td>컨테이너만 지운다. DB 데이터·인증서·백업 파일은 그대로 남는다.</td></tr>
   <tr><td>DB 에 직접 들어가기</td><td><code>docker compose -f docker-compose.prod.yml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'</code></td><td>SQL 을 직접 칠 수 있다(나가기 <code>\q</code>). DB 이름·사용자는 컨테이너 안의 값을 쓴다. 개인정보 칸은 암호문으로 보인다(6-10 장).</td></tr>
@@ -1161,6 +1161,127 @@ sudo systemctl enable --now docker</code></pre>
 <code>--build</code> 를 붙이지 않는다. 그러면 새로 만들지 않고 ④에서 넣은 이미지를 그대로 쓴다.</p>
 <pre><code>docker compose -p annual-leave -f docker-compose.prod.yml up -d</code></pre>
 <p>새 버전으로 바꿀 때(3-7 장)도 ②(새 jar 로) → ④ → ⑦ 순서로 한다. 서버에서 <code>up -d --build</code> 는 쓰지 않는다.</p>
+</section>
+<section class="card">
+<h3 id="s3-10"><span class="badge">3-10</span> <span class="ttl">배포·운영 시 주의사항</span></h3>
+<p>배포와 운영에서 실수하기 쉬운 점과 앱이 일부러 멈추거나 거부하는 조건을 단계별로 모은 것이다. 모든 장애를 다루는 목록은 아니다. 여기에 없는 문제가 생기면 먼저 <code>docker compose -f docker-compose.prod.yml ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 확인한다(<a href="#s3-6">3-6 장</a>, <a href="#s15-5">15-5 장</a>).</p>
+
+<h4 class="tip-group">설치와 설정 <span class="tag">CONFIGURATION</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>기본 프로필은 prod 다.</span></div>
+    <p>jar 를 직접 실행하면 운영 설정으로 켜지고, <code>DB_URL</code> 이 비어 있어 기동에 실패한다. 로컬에서는 <code>SPRING_PROFILES_ACTIVE=local</code> 을 주고, 운영은 compose 로만 켠다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s4-1">4장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><code>secrets/data_key</code> 는 한 번 만든 뒤 바꾸거나 지우지 않는다.</span></div>
+    <p>이 키로 개인정보 칸을 암호화하므로, 키가 바뀌거나 없어지면 기존 데이터와 백업의 개인정보를 읽을 수 없다. 파일이 없거나 16진수 64자리가 아니면 앱이 켜지지 않는다. 서버를 옮길 때는 덤프와 함께 이 파일도 옮긴다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a>, <a href="#s6-10">6-10 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span>시크릿 파일은 앱이 켜질 때만 읽는다.</span></div>
+    <p><code>secrets/</code> 의 파일을 고친 뒤에는 <code>restart backend</code> 로 다시 켜야 반영된다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 둔다.</span></div>
+    <p><code>true</code> 이면 브라우저가 HTTP 에서 세션 쿠키를 보내지 않아, 로그인한 뒤 곧바로 로그인 화면으로 돌아간다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-5">3-5 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span>라이선스 키는 앱이 켜질 때만 검사한다.</span></div>
+    <p>키가 없거나 만료·host 불일치면 라이선스 상태 조회를 뺀 모든 API 가 403 <code>LICENSE_INVALID</code> 이다. 키를 바꾸면 <code>.env</code> 수정 뒤 <code>up -d</code> 로 다시 켠다. 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-8">6-8 장</a></span></div>
+  </div>
+</div>
+
+<h4 class="tip-group">새 버전 배포 <span class="tag">DEPLOYMENT</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15.5c-1.5 1.5-2 5-2 5s3.5-.5 5-2"/><path d="M9 15l-3-3c1-4.2 4.6-8.3 12-9-.7 7.4-4.8 11-9 12z"/><circle cx="15" cy="9" r="1.6"/></svg><span>배포 전에 백업을 받고 옛 jar 를 챙겨 둔다.</span></div>
+    <p>새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 스키마 검증(<code>Schema-validation</code>)에서 기동에 실패한다. 이때는 배포 전 백업으로 복원한다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7">3-7 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 15.5l5-5M14.5 15.5l-5-5"/></svg><span>이미 적용된 마이그레이션 파일은 고치지 않는다.</span></div>
+    <p>고치면 Flyway 체크섬이 달라져(<code>Validate failed</code>) 앱이 켜지지 않는다. 바꿀 내용은 다음 번호의 새 파일로 쓴다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s5-1">5-1 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span>데이터를 검사하는 마이그레이션은 기동을 멈출 수 있다.</span></div>
+    <p>예를 들어 V34 는 대소문자만 다른 같은 이메일을 쓰는 사용자가 있으면 "…N쌍" 오류로 멈춘다. 한쪽 이메일을 바꾸고 다시 켠다. 마이그레이션은 트랜잭션이라 멈추기 전 상태로 남는다.</p>
+  </div>
+</div>
+
+<h4 class="tip-group">접속과 로그인 <span class="tag">ACCESS</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>로그인 차단은 IP 단위다.</span></div>
+    <p>회사가 공인 IP 하나로 나가면 몇 사람의 실패가 모여 전 직원의 로그인이 함께 막힐 수 있다(429). 차단 기록은 메모리에만 있어 15분이 지나거나 백엔드를 다시 켜면 풀린다. Caddy 앞에 다른 프록시를 두면 <code>X-Forwarded-For</code> 를 넘겨야 직원별 IP 로 센다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-5">6-5 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M12 9v3.5M12 15.5h.01"/></svg><span>변경 요청에는 CSRF 토큰이 필요하다.</span></div>
+    <p>화면이 아닌 외부 도구로 API 를 부르면 <code>XSRF-TOKEN</code> 쿠키 값을 <code>X-XSRF-TOKEN</code> 헤더로 함께 보내야 하고, 없으면 403 이다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-6">6-6 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 10a11 11 0 0 1 15 0M7.5 13.5a6.5 6.5 0 0 1 9 0"/><path d="M12 17.5h.01"/></svg><span>앞에 다른 프록시를 두면 실시간 갱신 경로의 버퍼링·압축을 끈다.</span></div>
+    <p><code>/api/realtime</code>(SSE)을 모아서 보내면 다른 사람이 바꾼 내용이 화면에 늦게 보이거나 보이지 않는다. 지금 Caddy 설정은 이 경로를 압축에서 뺀다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-3">10-3 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>업로드 크기 한도가 있다.</span></div>
+    <p>사용자 엑셀 일괄 등록은 파일 5MB·요청 8MB, Caddy 는 모든 요청 10MB 까지 받는다. 넘으면 413 이므로 파일을 나눠 올린다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-7">6-7 장</a></span></div>
+  </div>
+</div>
+
+<h4 class="tip-group">백업과 복원 <span class="tag">BACKUP</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg><span>백업 폴더 소유자는 uid 10001 이어야 한다.</span></div>
+    <p>앱 컨테이너가 이 사용자로 돌기 때문에, 호스트 폴더 소유자가 다르면 백업 파일을 쓰지 못한다(<code>chown -R 10001:10001 &lt;BACKUP_DIR&gt;; chmod 700 &lt;BACKUP_DIR&gt;</code>).</p>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>백업 도구 버전은 DB(16) 이상이어야 한다.</span></div>
+    <p>운영 이미지에는 16 버전이 들어 있다. 로컬에서 백업을 쓰면 <code>BACKUP_PG_BIN</code> 을 16 버전 폴더로 둔다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-2">10-2 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>복원하면 모든 사용자가 로그아웃된다.</span></div>
+    <p>세션 테이블을 비우기 때문이다. 복원하는 동안 API 는 503 이고, <code>/api/backups/status</code> 가 끝났다고 알릴 때까지 기다린다. 복원이 실패하면 오류 문구에 나온 사전 백업(pre-restore) 파일로 다시 복원한다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-2">10-2 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span>다른 서버의 덤프는 그 서버의 <code>data_key</code> 와 함께 복원한다.</span></div>
+    <p>키가 다르면 복원은 되지만 이름·사유 같은 개인정보 칸을 읽지 못해 로그인할 수 없다. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-10">6-10 장</a></span></div>
+  </div>
+</div>
+
+<h4 class="tip-group">메일과 공휴일 <span class="tag">MAIL &amp; HOLIDAY</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span>메일 실패는 화면에 보이지 않는다.</span></div>
+    <p>메일은 처리가 끝난 뒤 따로 보내므로 실패해도 본 처리는 성공으로 끝나고, 실패 사유는 이벤트 로그의 메일 발송(<code>mail_send</code>)에만 남는다. 서버 상태 확인(<code>/actuator/health</code>)도 메일을 보지 않는다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s11-1">11-1 장</a></span></div>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>공휴일 API 키가 비어 있으면 동기화를 건너뛴다.</span></div>
+    <p>자동화 탭에 건너뜀으로 남는다. 키를 넣고 다시 켠 뒤 수동으로 동기화한다. 받는 도중 하나라도 실패하면 그 동기화에서는 아무것도 쓰지 않는다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-1">10-1 장</a></span></div>
+  </div>
+</div>
+
+<h4 class="tip-group">계정 <span class="tag">ACCOUNT</span></h4>
+<div class="tips">
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span>관리자(<code>admin</code>) 비밀번호는 메일로 재설정할 수 없다.</span></div>
+    <p>관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 잊었으면 DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다. 관리자 비밀번호는 따로 안전하게 보관해 둔다.</p>
+  </div>
+</div>
+
 </section>
 <!-- ===================================================== -->
 <h2 id="s4"><span class="num">4<span class="vh">.</span></span> <span class="ttl">설정 항목(환경 변수)</span></h2>
@@ -2372,7 +2493,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>없을 때</td><td>기동 실패("개인정보 암호화 키(app.crypto.key)가 없습니다"). 형식이 다르면 "16진수(0~9, a~f) 64자리여야 합니다"</td></tr>
   <tr><td>분실</td><td>DB 와 모든 백업의 개인정보 칸(이메일·이름·사유 등)을 풀 수 없다. 복구 수단이 없으므로 사본을 서버 밖에 따로 보관한다</td></tr>
   <tr><td>변경</td><td>하지 않는다. 바꾸면 기존 값을 풀 수 없고 재암호화 기능이 없다</td></tr>
-  <tr><td>환경 간</td><td>환경마다 키가 다르므로 다른 환경의 덤프를 복원하면 복호화에 실패한다. 복원하는 서버의 키를 덤프를 만든 서버의 키와 같게 맞춘다(10-2 장, 14장)</td></tr>
+  <tr><td>환경 간</td><td>환경마다 키가 다르므로 다른 환경의 덤프를 복원하면 복호화에 실패한다. 복원하는 서버의 키를 덤프를 만든 서버의 키와 같게 맞춘다(10-2 장, 3-10 장)</td></tr>
   <tr><td>덤프</td><td>따로 암호화하지 않는다. 개인정보 칸은 이미 암호문이고 나머지는 ID·날짜·숫자다</td></tr>
 </table>
 
@@ -2428,7 +2549,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>메일</td><td><code>mail/ExportPasswordMailService.send</code> 가 <strong>요청 안에서 동기로</strong> 보낸다(다른 메일처럼 커밋 뒤 비동기 이벤트가 아니다). 제목 "[연차관리] 엑셀 파일 비밀번호 안내 (연차현황표 엑셀, 2026-10-30 14:05)"에는 비밀번호를 넣지 않는다(제목은 이벤트 로그 메일 기록에 남으므로). 본문(<code>ExportPasswordMailTemplates.password</code>)에 파일 이름·내려받은 사람·사유·비밀번호·화면 바로가기</td></tr>
   <tr><td>메일 실패</td><td>502 <code>EXPORT_MAIL_FAILED</code> 이고 파일도 주지 않는다. SMTP 가 없는 로컬 개발에서는 내려받기가 안 된다(testenv 는 mailpit 이 받는다)</td></tr>
   <tr><td>응답</td><td>잠긴 xlsx 바이트 + 헤더 <code>X-Password-Mail-To</code>(앞 두 글자만 남긴 가린 주소 "ho***@company.com"). 화면이 "비밀번호를 … 로 보냈습니다"로 알린다</td></tr>
-  <tr><td>이벤트 로그</td><td>"연차현황표 엑셀 내보내기 · 사유: … · 비밀번호 받는 사람 홍길동 · 연도 2026 · 직원 ID 8"(<code>AuditNotes</code>, 16-2 장). 실패해도 사유까지는 남는다</td></tr>
+  <tr><td>이벤트 로그</td><td>"연차현황표 엑셀 내보내기 · 사유: … · 비밀번호 받는 사람 홍길동 · 연도 2026 · 직원 ID 8"(<code>AuditNotes</code>, 15-2 장). 실패해도 사유까지는 남는다</td></tr>
   <tr><td>가져오기</td><td>사용자 엑셀 일괄 등록에 잠긴 파일을 올리면 "암호를 지워 저장한 뒤 다시 올려 주세요"(<code>EmployeeExcelService.open</code>). 서버가 암호를 받아 푸는 기능은 없다</td></tr>
   <tr><td>실시간</td><td>데이터를 바꾸지 않으므로 두 POST 는 SSE 신호를 보내지 않는다(<code>RealtimeConfig</code> 제외 목록)</td></tr>
   <tr><td>테스트</td><td><code>ProtectedExportServiceTest</code>(사유·받는 사람·메일 실패), <code>ExcelEncryptionTest</code>(잠근 파일은 비밀번호로만 열림), <code>ExcelExportControllerTest</code>(두 엔드포인트의 응답·헤더·권한)</td></tr>
@@ -2473,7 +2594,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <h4>ZAP 이 보지 못하는 것(따로 점검)</h4>
 <ul>
   <li>❓ 로그인 주소(<code>/api/auth/login</code>, 비밀번호 찾기): 로그인 차단(5번 실패 시 15분, 6-5 장) 때문에 검사에서 뺐다. 로그인 쪽 점검은 따로 남아 있다.</li>
-  <li>❓ 접속기록: 누가 언제 무엇을 봤는지(조회 기록)와 보관 기간. 지금 이벤트 로그는 변경·로그인·엑셀 내려받기·메일 발송을 남기고 단순 조회는 남기지 않는다(16-3 장). 회사(개인정보 담당)가 정할 일이라 확인이 필요하다.</li>
+  <li>❓ 접속기록: 누가 언제 무엇을 봤는지(조회 기록)와 보관 기간. 지금 이벤트 로그는 변경·로그인·엑셀 내려받기·메일 발송을 남기고 단순 조회는 남기지 않는다(15-3 장). 회사(개인정보 담당)가 정할 일이라 확인이 필요하다.</li>
   <li>❓ 회사 SMTP 가 STARTTLS 를 지원하는지: 배포 전에 메일 담당자에게 확인한다. 지원하지 않으면 "꼭"(Z3) 때문에 메일이 나가지 않는다.</li>
 </ul>
 
@@ -2840,7 +2961,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 // 입력 검사 실패(@Valid) — HTTP 400. 칸별 문구는 details 에만 있고 화면에는 보이지 않는다
 { "success": false, "error": { "code": "INVALID_INPUT", "message": "입력값이 올바르지 않습니다.",
   "details": { "칸 이름": "그 칸의 검사 문구" } } }</code></pre>
-<p>서비스는 <code>BusinessException(ErrorCode, 메시지?)</code> 를 던지기만 하고, <code>common/exception/GlobalExceptionHandler</code> 가 <code>ErrorCode</code> 에 정해진 HTTP 상태와 위 모양으로 바꾼다. 메시지를 넘기지 않으면 <code>ErrorCode</code> 의 기본 문구가 나간다. 전체 코드와 상황별로 실제 나가는 HTTP 상태는 <a href="#s17">17장 부록 A</a>를 참조한다.</p>
+<p>서비스는 <code>BusinessException(ErrorCode, 메시지?)</code> 를 던지기만 하고, <code>common/exception/GlobalExceptionHandler</code> 가 <code>ErrorCode</code> 에 정해진 HTTP 상태와 위 모양으로 바꾼다. 메시지를 넘기지 않으면 <code>ErrorCode</code> 의 기본 문구가 나간다. 전체 코드와 상황별로 실제 나가는 HTTP 상태는 <a href="#s16">16장 전체 오류 코드 표</a>를 참조한다.</p>
 <h4>그 밖의 공통 규약</h4>
 <table>
   <tr><th>항목</th><th>내용</th></tr>
@@ -2883,7 +3004,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s10"><span class="num">10<span class="vh">.</span></span> <span class="ttl">예약 작업, 백업과 복원, 실시간 갱신</span></h2>
+<h2 id="s10"><span class="num">10<span class="vh">.</span></span> <span class="ttl">스케줄러, 백업 &amp; 복원, SSE</span></h2>
 
 <section class="card">
 <h3 id="s10-1"><span class="badge">10-1</span> <span class="ttl">예약 작업(<code>batch/</code>)</span></h3>
@@ -2897,7 +3018,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ul>
   <li>모든 cron 은 Asia/Seoul 기준. 스케줄러 스레드는 2개.</li>
   <li><code>JobRunRecorder</code> 가 <code>scheduled_job_runs</code> 에 작업별 마지막 실행(시작·종료·성공 여부·메시지 ≤500자)을 기록하고 끝나면 SSE 로 전체 갱신 신호를 보낸다. 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다. 건너뜀은 <code>success = NULL</code>. 메시지에 직원을 적을 때는 <code>JobRunRecorder.employeeRef(id)</code>("직원 #12")만 쓴다(이 표와 서버 로그는 암호화되지 않음, 6-10 장). 자동화 탭이 <code>AutomationService.withNames</code> 로 이름을 붙여 보여 준다.</li>
-  <li>자동 실행(예약 시각, 서버 시작 때 공휴일 동기화)의 결과는 이벤트 로그에도 "예약 작업 실행"(<code>job_run</code>)으로 한 줄씩 남는다. 관리자 버튼으로 돌린 연차 부여는 <code>JobRunRecorder.runManual</code> 을 써서 그 요청 기록만 남긴다(16-3 장).</li>
+  <li>자동 실행(예약 시각, 서버 시작 때 공휴일 동기화)의 결과는 이벤트 로그에도 "예약 작업 실행"(<code>job_run</code>)으로 한 줄씩 남는다. 관리자 버튼으로 돌린 연차 부여는 <code>JobRunRecorder.runManual</code> 을 써서 그 요청 기록만 남긴다(15-3 장).</li>
   <li>데이터 변경 작업(공휴일 동기화, 연차 부여)은 <code>MaintenanceMode.runDataJob</code> 을 거쳐 복원과 서로 기다린다. 복원 중 건너뛴 작업은 복원이 끝난 뒤 기록된다.</li>
   <li>자동화 탭(<code>GET /api/policy/automation</code>)이 네 작업의 일정·상태·마지막 결과를 보여 준다. 새 작업을 추가하면 <code>AutomationService</code> 에도 등록해야 화면에 나타난다.</li>
   <li>부여 시각 변경 시 <code>grant-time/warnings</code> 가 00:10, 09:00, 백업 cron 시각과의 중복을 경고한다.</li>
@@ -3369,129 +3490,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s14"><span class="num">14<span class="vh">.</span></span> <span class="ttl">배포·운영 시 주의사항</span></h2>
-<section class="card card-plain">
-<p>배포와 운영에서 실수하기 쉬운 점과 앱이 일부러 멈추거나 거부하는 조건을 단계별로 모은 것이다. 모든 장애를 다루는 목록은 아니다. 여기에 없는 문제가 생기면 먼저 <code>docker compose -f docker-compose.prod.yml ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 확인한다(<a href="#s3-6">3-6 장</a>, <a href="#s16-5">16-5 장</a>).</p>
-
-<h4 class="tip-group">설치와 설정 <span class="tag">CONFIGURATION</span></h4>
-<div class="tips">
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>기본 프로필은 prod 다.</span></div>
-    <p>jar 를 직접 실행하면 운영 설정으로 켜지고, <code>DB_URL</code> 이 비어 있어 기동에 실패한다. 로컬에서는 <code>SPRING_PROFILES_ACTIVE=local</code> 을 주고, 운영은 compose 로만 켠다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s4-1">4장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><code>secrets/data_key</code> 는 한 번 만든 뒤 바꾸거나 지우지 않는다.</span></div>
-    <p>이 키로 개인정보 칸을 암호화하므로, 키가 바뀌거나 없어지면 기존 데이터와 백업의 개인정보를 읽을 수 없다. 파일이 없거나 16진수 64자리가 아니면 앱이 켜지지 않는다. 서버를 옮길 때는 덤프와 함께 이 파일도 옮긴다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a>, <a href="#s6-10">6-10 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span>시크릿 파일은 앱이 켜질 때만 읽는다.</span></div>
-    <p><code>secrets/</code> 의 파일을 고친 뒤에는 <code>restart backend</code> 로 다시 켜야 반영된다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 둔다.</span></div>
-    <p><code>true</code> 이면 브라우저가 HTTP 에서 세션 쿠키를 보내지 않아, 로그인한 뒤 곧바로 로그인 화면으로 돌아간다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-5">3-5 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span>라이선스 키는 앱이 켜질 때만 검사한다.</span></div>
-    <p>키가 없거나 만료·host 불일치면 라이선스 상태 조회를 뺀 모든 API 가 403 <code>LICENSE_INVALID</code> 이다. 키를 바꾸면 <code>.env</code> 수정 뒤 <code>up -d</code> 로 다시 켠다. 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-8">6-8 장</a></span></div>
-  </div>
-</div>
-
-<h4 class="tip-group">새 버전 배포 <span class="tag">DEPLOYMENT</span></h4>
-<div class="tips">
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15.5c-1.5 1.5-2 5-2 5s3.5-.5 5-2"/><path d="M9 15l-3-3c1-4.2 4.6-8.3 12-9-.7 7.4-4.8 11-9 12z"/><circle cx="15" cy="9" r="1.6"/></svg><span>배포 전에 백업을 받고 옛 jar 를 챙겨 둔다.</span></div>
-    <p>새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 스키마 검증(<code>Schema-validation</code>)에서 기동에 실패한다. 이때는 배포 전 백업으로 복원한다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7">3-7 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 15.5l5-5M14.5 15.5l-5-5"/></svg><span>이미 적용된 마이그레이션 파일은 고치지 않는다.</span></div>
-    <p>고치면 Flyway 체크섬이 달라져(<code>Validate failed</code>) 앱이 켜지지 않는다. 바꿀 내용은 다음 번호의 새 파일로 쓴다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s5-1">5-1 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span>데이터를 검사하는 마이그레이션은 기동을 멈출 수 있다.</span></div>
-    <p>예를 들어 V34 는 대소문자만 다른 같은 이메일을 쓰는 사용자가 있으면 "…N쌍" 오류로 멈춘다. 한쪽 이메일을 바꾸고 다시 켠다. 마이그레이션은 트랜잭션이라 멈추기 전 상태로 남는다.</p>
-  </div>
-</div>
-
-<h4 class="tip-group">접속과 로그인 <span class="tag">ACCESS</span></h4>
-<div class="tips">
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>로그인 차단은 IP 단위다.</span></div>
-    <p>회사가 공인 IP 하나로 나가면 몇 사람의 실패가 모여 전 직원의 로그인이 함께 막힐 수 있다(429). 차단 기록은 메모리에만 있어 15분이 지나거나 백엔드를 다시 켜면 풀린다. Caddy 앞에 다른 프록시를 두면 <code>X-Forwarded-For</code> 를 넘겨야 직원별 IP 로 센다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-5">6-5 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M12 9v3.5M12 15.5h.01"/></svg><span>변경 요청에는 CSRF 토큰이 필요하다.</span></div>
-    <p>화면이 아닌 외부 도구로 API 를 부르면 <code>XSRF-TOKEN</code> 쿠키 값을 <code>X-XSRF-TOKEN</code> 헤더로 함께 보내야 하고, 없으면 403 이다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-6">6-6 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 10a11 11 0 0 1 15 0M7.5 13.5a6.5 6.5 0 0 1 9 0"/><path d="M12 17.5h.01"/></svg><span>앞에 다른 프록시를 두면 실시간 갱신 경로의 버퍼링·압축을 끈다.</span></div>
-    <p><code>/api/realtime</code>(SSE)을 모아서 보내면 다른 사람이 바꾼 내용이 화면에 늦게 보이거나 보이지 않는다. 지금 Caddy 설정은 이 경로를 압축에서 뺀다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-3">10-3 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>업로드 크기 한도가 있다.</span></div>
-    <p>사용자 엑셀 일괄 등록은 파일 5MB·요청 8MB, Caddy 는 모든 요청 10MB 까지 받는다. 넘으면 413 이므로 파일을 나눠 올린다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-7">6-7 장</a></span></div>
-  </div>
-</div>
-
-<h4 class="tip-group">백업과 복원 <span class="tag">BACKUP</span></h4>
-<div class="tips">
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg><span>백업 폴더 소유자는 uid 10001 이어야 한다.</span></div>
-    <p>앱 컨테이너가 이 사용자로 돌기 때문에, 호스트 폴더 소유자가 다르면 백업 파일을 쓰지 못한다(<code>chown -R 10001:10001 &lt;BACKUP_DIR&gt;; chmod 700 &lt;BACKUP_DIR&gt;</code>).</p>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>백업 도구 버전은 DB(16) 이상이어야 한다.</span></div>
-    <p>운영 이미지에는 16 버전이 들어 있다. 로컬에서 백업을 쓰면 <code>BACKUP_PG_BIN</code> 을 16 버전 폴더로 둔다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-2">10-2 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>복원하면 모든 사용자가 로그아웃된다.</span></div>
-    <p>세션 테이블을 비우기 때문이다. 복원하는 동안 API 는 503 이고, <code>/api/backups/status</code> 가 끝났다고 알릴 때까지 기다린다. 복원이 실패하면 오류 문구에 나온 사전 백업(pre-restore) 파일로 다시 복원한다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-2">10-2 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span>다른 서버의 덤프는 그 서버의 <code>data_key</code> 와 함께 복원한다.</span></div>
-    <p>키가 다르면 복원은 되지만 이름·사유 같은 개인정보 칸을 읽지 못해 로그인할 수 없다. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s6-10">6-10 장</a></span></div>
-  </div>
-</div>
-
-<h4 class="tip-group">메일과 공휴일 <span class="tag">MAIL &amp; HOLIDAY</span></h4>
-<div class="tips">
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span>메일 실패는 화면에 보이지 않는다.</span></div>
-    <p>메일은 처리가 끝난 뒤 따로 보내므로 실패해도 본 처리는 성공으로 끝나고, 실패 사유는 이벤트 로그의 메일 발송(<code>mail_send</code>)에만 남는다. 서버 상태 확인(<code>/actuator/health</code>)도 메일을 보지 않는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s11-1">11-1 장</a></span></div>
-  </div>
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>공휴일 API 키가 비어 있으면 동기화를 건너뛴다.</span></div>
-    <p>자동화 탭에 건너뜀으로 남는다. 키를 넣고 다시 켠 뒤 수동으로 동기화한다. 받는 도중 하나라도 실패하면 그 동기화에서는 아무것도 쓰지 않는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-1">10-1 장</a></span></div>
-  </div>
-</div>
-
-<h4 class="tip-group">계정 <span class="tag">ACCOUNT</span></h4>
-<div class="tips">
-  <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span>관리자(<code>admin</code>) 비밀번호는 메일로 재설정할 수 없다.</span></div>
-    <p>관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 잊었으면 DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다. 관리자 비밀번호는 따로 안전하게 보관해 둔다.</p>
-  </div>
-</div>
-
-</section>
-<!-- ===================================================== -->
-<h2 id="s15"><span class="num">15<span class="vh">.</span></span> <span class="ttl">코드에서 확인된 주의 사항</span></h2>
+<h2 id="s14"><span class="num">14<span class="vh">.</span></span> <span class="ttl">확인된 주의 사항</span></h2>
 <section class="card card-plain">
 <p>다음은 소스를 확인하는 과정에서 발견한, 설계 의도와 다르거나 유지보수 시 혼동을 줄 수 있는 사항이다. 수정 여부는 담당자가 판단한다.</p>
 <ol>
@@ -3502,7 +3501,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li>라이선스는 기동 시 한 번만 평가되어 운영 중 만료가 즉시 반영되지 않는다.</li>
   <li>이벤트 로그와 사용된 비밀번호 재설정 토큰에 보존 기간 정리가 없다.</li>
   <li>로그인 제한·재설정 요청 제한·비밀번호 변경 시도 제한은 메모리 저장이라 다중 인스턴스에서는 공유되지 않는다.</li>
-  <li>운영 compose 에 컨테이너 로그 크기 제한(<code>logging</code>)이 없다. Docker 기본 설정이면 서버 로그 파일이 계속 커진다(16-5 장).</li>
+  <li>운영 compose 에 컨테이너 로그 크기 제한(<code>logging</code>)이 없다. Docker 기본 설정이면 서버 로그 파일이 계속 커진다(15-5 장).</li>
   <li><code>TeamService.save</code> 의 Javadoc 은 자동 승인 스위치를 켤 때 지난 날짜의 대기 건을 취소한다고 하지만 코드는 승인한다.</li>
   <li><code>AuditDescriptions</code> 에 <code>DELETE /api/leave-types/{id}</code> 항목이 있으나 해당 엔드포인트는 없다.</li>
   <li><code>AutomationController</code> 의 <code>@Operation</code> 요약 "ON/OFF·발송 시기 저장"이 미리보기 메서드에 붙어 있다.</li>
@@ -3519,23 +3518,23 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s16"><span class="num">16<span class="vh">.</span></span> <span class="ttl">로그와 기록</span></h2>
+<h2 id="s15"><span class="num">15<span class="vh">.</span></span> <span class="ttl">로그와 기록</span></h2>
 
 <section class="card">
-<h3 id="s16-1"><span class="badge">16-1</span> <span class="ttl">기록의 종류</span></h3>
+<h3 id="s15-1"><span class="badge">15-1</span> <span class="ttl">기록의 종류</span></h3>
 <p>이 앱이 남기는 기록은 세 가지다. 화면에서 보는 것은 앞의 두 가지(DB 에 저장)이고, 서버 로그는 서버에 들어가야 볼 수 있다.</p>
 <table>
   <tr><th>기록</th><th>저장 위치</th><th>남기는 것</th><th>보는 곳</th><th>보관</th></tr>
   <tr><td>이벤트 로그</td><td>DB <code>audit_logs</code>(행위자·상세는 암호문)</td><td>변경 요청, 로그인·로그아웃, 내보내기·내려받기, 메일 발송, 복원, 예약 작업 자동 실행 결과</td><td>화면 이벤트 로그(HR 이상)</td><td>지우지 않는다. DB 백업에 들어가고, 복원하면 백업 시점으로 돌아간다</td></tr>
   <tr><td>예약 작업 실행 기록</td><td>DB <code>scheduled_job_runs</code>(암호화 안 함)</td><td>작업마다 마지막 실행 한 건(시작·끝·성공 여부·메시지)</td><td>자동화 탭</td><td>다음 실행이 덮어쓴다</td></tr>
-  <tr><td>서버 로그</td><td>컨테이너 표준 출력(로그 파일 없음)</td><td>기동, 처리하지 못한 오류, 작업·백업·메일 실패 같은 경고</td><td>서버에서 <code>docker compose logs</code></td><td>Docker 가 보관. 크기 제한 설정 없음(16-5 장)</td></tr>
-  <tr><td>HTTP 접속 기록</td><td>없음</td><td>Caddy 에 <code>log</code> 설정이 없어 요청마다 남기지 않는다(16-6 장)</td><td>-</td><td>-</td></tr>
+  <tr><td>서버 로그</td><td>컨테이너 표준 출력(로그 파일 없음)</td><td>기동, 처리하지 못한 오류, 작업·백업·메일 실패 같은 경고</td><td>서버에서 <code>docker compose logs</code></td><td>Docker 가 보관. 크기 제한 설정 없음(15-5 장)</td></tr>
+  <tr><td>HTTP 접속 기록</td><td>없음</td><td>Caddy 에 <code>log</code> 설정이 없어 요청마다 남기지 않는다(15-6 장)</td><td>-</td><td>-</td></tr>
 </table>
 
 </section>
 <section class="card">
-<h3 id="s16-2"><span class="badge">16-2</span> <span class="ttl">이벤트 로그(<code>audit/</code>)</span></h3>
-<p>이벤트 로그 = "누가 언제 무엇을 했고 성공했는지"를 DB 에 남기는 방식이다. 권한이 없어 거부된 시도도 실패로 남아 보안 점검의 근거가 된다. 기록은 두 경로로 쌓인다. 하나는 <code>AuditAspect</code> 가 HTTP 요청 단위로 자동 기록하는 것이고, 다른 하나는 서비스가 특정 사건에 대해 직접 기록하는 것이다(16-3 장). 한 요청이 두 가지 모두에 해당하면 두 건이 남는다(예: 인사관리자가 본인 휴가를 승인하면 "휴가 승인"과 "자가 승인"이 각각 남는다).</p>
+<h3 id="s15-2"><span class="badge">15-2</span> <span class="ttl">이벤트 로그(<code>audit/</code>)</span></h3>
+<p>이벤트 로그 = "누가 언제 무엇을 했고 성공했는지"를 DB 에 남기는 방식이다. 권한이 없어 거부된 시도도 실패로 남아 보안 점검의 근거가 된다. 기록은 두 경로로 쌓인다. 하나는 <code>AuditAspect</code> 가 HTTP 요청 단위로 자동 기록하는 것이고, 다른 하나는 서비스가 특정 사건에 대해 직접 기록하는 것이다(15-3 장). 한 요청이 두 가지 모두에 해당하면 두 건이 남는다(예: 인사관리자가 본인 휴가를 승인하면 "휴가 승인"과 "자가 승인"이 각각 남는다).</p>
 <details class="more">
 <summary>기록 규칙 자세히(대상 요청, 성공·실패, 저장, 암호화, 조회)</summary>
 <table>
@@ -3557,7 +3556,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <section class="card">
-<h3 id="s16-3"><span class="badge">16-3</span> <span class="ttl">이벤트 로그에 남는 사건 목록</span></h3>
+<h3 id="s15-3"><span class="badge">15-3</span> <span class="ttl">이벤트 로그에 남는 사건 목록</span></h3>
 <div class="note"><strong>데이터를 바꾸는 요청(POST·PUT·PATCH·DELETE)만 기록한다.</strong> 조회(GET)는 기록하지 않으며, 파일이 나가는 내려받기만 예외로 남긴다. 로그인·로그아웃·비밀번호 재설정과 백업 복원은 자동 기록에서 빠지고 서비스가 직접 기록한다. 기록하지 않는 것은 이 장 맨 아래에 정리했다.</div>
 <h4>남는 이벤트</h4>
 <p>화면 이벤트 로그에 남는 동작을 영역별로 모은 것이다. "(시스템)"은 사람이 아니라 서버가 행위자(SYSTEM)로 남는 것이다. 각 동작의 요청 주소·행위자·코드 위치는 아래 자세한 표에 있다.</p>
@@ -3626,7 +3625,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td class="grp">예약 작업</td><td>예약 작업 실행(성공 · 실패 · 건너뜀, 시스템)</td></tr>
   <tr><td class="grp">메일</td><td>메일 발송(성공 · 실패, 시스템)</td></tr>
 </table>
-<p>예약 작업(공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업)이 자동으로 돌면 결과가 이벤트 로그에 "예약 작업 실행"으로 남는다. 자동화 탭에 보이는 마지막 결과는 이와 별도로 <code>scheduled_job_runs</code> 에 따로 저장한다(16-4 장).</p>
+<p>예약 작업(공휴일 동기화, 연차 부여, 촉진 자동 발송, 자동 백업)이 자동으로 돌면 결과가 이벤트 로그에 "예약 작업 실행"으로 남는다. 자동화 탭에 보이는 마지막 결과는 이와 별도로 <code>scheduled_job_runs</code> 에 따로 저장한다(15-4 장).</p>
 <details class="more">
 <summary>자세한 표(요청 주소, 행위자, 코드 위치)</summary>
 <h4>자동 기록되는 상세 문구와 요청</h4>
@@ -3722,18 +3721,18 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 
 </section>
 <section class="card">
-<h3 id="s16-4"><span class="badge">16-4</span> <span class="ttl">예약 작업 실행 기록(<code>batch/JobRunRecorder</code>)</span></h3>
+<h3 id="s15-4"><span class="badge">15-4</span> <span class="ttl">예약 작업 실행 기록(<code>batch/JobRunRecorder</code>)</span></h3>
 <p>예약 작업 실행 기록 = 작업마다 마지막 실행 결과 한 건만 DB 에 덮어쓰는 방식이다. 작업 목록과 일정은 10-1 장에 있다.</p>
 <ul>
-  <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>promotion-auto</code>, <code>backup-auto</code>)가 기본키라 작업마다 한 행이다. 이 표에는 지난 실행 이력이 남지 않는다. 자동 실행의 이력은 이벤트 로그의 "예약 작업 실행"으로 본다(16-3 장).</li>
+  <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>promotion-auto</code>, <code>backup-auto</code>)가 기본키라 작업마다 한 행이다. 이 표에는 지난 실행 이력이 남지 않는다. 자동 실행의 이력은 이벤트 로그의 "예약 작업 실행"으로 본다(15-3 장).</li>
   <li><code>success</code>: TRUE 성공, FALSE 실패, NULL 건너뜀(API 키 없음, 기능 꺼짐, 복원 중). 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다.</li>
   <li>메시지는 500자까지이고 암호화하지 않으며 같은 문구가 서버 로그에도 찍힐 수 있다. 그래서 직원은 "직원 #12"(<code>JobRunRecorder.employeeRef</code>)로만 적고, 자동화 탭이 이름으로 바꿔 보여 준다(<code>AutomationService.withNames</code>).</li>
-  <li>실행 결과 외에 작업 중에 보낸 메일(mail_send)과 공휴일 반영(HOLIDAY_ADJUST)도 이벤트 로그에 따로 남는다(16-3 장).</li>
+  <li>실행 결과 외에 작업 중에 보낸 메일(mail_send)과 공휴일 반영(HOLIDAY_ADJUST)도 이벤트 로그에 따로 남는다(15-3 장).</li>
 </ul>
 
 </section>
 <section class="card">
-<h3 id="s16-5"><span class="badge">16-5</span> <span class="ttl">서버 로그</span></h3>
+<h3 id="s15-5"><span class="badge">15-5</span> <span class="ttl">서버 로그</span></h3>
 <p>서버 로그 = Spring Boot 기본 로거(logback)가 콘솔(표준 출력)에 찍는 방식이다. 로그 파일과 별도 설정 파일(<code>logback.xml</code>)은 없고, 운영에서는 Docker 가 컨테이너 출력을 모아 둔다.</p>
 <h4>로그 수준</h4>
 <table>
@@ -3773,10 +3772,10 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 
 </section>
 <section class="card">
-<h3 id="s16-6"><span class="badge">16-6</span> <span class="ttl">남기지 않는 기록과 정해지지 않은 것</span></h3>
+<h3 id="s15-6"><span class="badge">15-6</span> <span class="ttl">남기지 않는 기록과 정해지지 않은 것</span></h3>
 <ul>
   <li><strong>HTTP 접속 기록:</strong> Caddy(<code>frontend/Caddyfile</code>)에 <code>log</code> 지시어가 없어 요청마다 기록을 남기지 않는다. 누가 어느 화면이나 API 를 열었는지는 어디에도 남지 않는다.</li>
-  <li><strong>조회 기록:</strong> 이벤트 로그는 변경·로그인·내려받기·메일만 남기고 단순 조회(GET)는 남기지 않는다(16-3 장 "기록되지 않는 것").</li>
+  <li><strong>조회 기록:</strong> 이벤트 로그는 변경·로그인·내려받기·메일만 남기고 단순 조회(GET)는 남기지 않는다(15-3 장 "기록되지 않는 것").</li>
   <li>❓ <strong>개인정보 접속기록:</strong> 누가 언제 누구의 정보를 봤는지와 그 보관 기간을 남겨야 하는지는 정해지지 않았다(6-12 장).</li>
   <li><strong>보존 기간:</strong> 이벤트 로그와 서버 로그 모두 오래된 기록을 지우는 기능이 없다.</li>
   <li><strong>로그인 시도 횟수:</strong> 기록이 아니라 서버 메모리에만 있어 재시작하면 사라진다(6-5 장).</li>
@@ -3784,7 +3783,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 
 </section>
 <!-- ===================================================== -->
-<h2 id="s17"><span class="num">17<span class="vh">.</span></span> <span class="ttl">전체 오류 코드 표(<code>common/exception/ErrorCode</code>)</span></h2>
+<h2 id="s16"><span class="num">16<span class="vh">.</span></span> <span class="ttl">전체 오류 코드 표(<code>common/exception/ErrorCode</code>)</span></h2>
 <section class="card card-plain">
 <p>모든 오류 응답의 <code>error.code</code> 는 이 enum 의 이름이다. 서비스가 던진 <code>BusinessException</code> 은 HTTP 칸의 상태 그대로 나간다. 서비스 밖에서 생긴 예외(입력 형식, 없는 주소, 권한, 동시 처리 충돌 등)는 <code>GlobalExceptionHandler</code> 가 알맞은 코드를 골라 응답하며, 같은 코드라도 HTTP 상태나 문구를 바꿔 보내는 경우가 있다. 그 경우는 HTTP·의미 칸에 함께 적었다. 응답 모양은 <a href="#s9-1">9-1 장</a>을 참조한다.</p>
 <p class="small count">총 63개 코드</p>
@@ -3799,7 +3798,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>413</td><td>업로드 파일 5MB 초과. "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요." 일반 요청 본문 1MB 초과는 <code>REQUEST_TOO_LARGE</code> 다</td></tr>
   <tr><td>NOT_FOUND</td><td>404</td><td>자원 없음</td></tr>
   <tr><td>CONFLICT</td><td>409</td><td>현재 상태와 충돌. 낙관적 잠금 충돌(같은 신청을 두 결재자가 동시에 처리 등), DB 무결성 위반도 이 코드로 나간다</td></tr>
-  <tr><td>INTERNAL_ERROR</td><td>500</td><td>내부 오류. 처리기가 따로 없는 예외는 모두 이 코드로 나가고, 서버 로그에 "Unhandled exception" 과 스택이 남는다(<a href="#s16-5">16-5 장</a>)</td></tr>
+  <tr><td>INTERNAL_ERROR</td><td>500</td><td>내부 오류. 처리기가 따로 없는 예외는 모두 이 코드로 나가고, 서버 로그에 "Unhandled exception" 과 스택이 남는다(<a href="#s15-5">15-5 장</a>)</td></tr>
   <tr><td>REQUEST_TOO_LARGE</td><td>413</td><td>요청 본문 1MB 초과(<a href="#s6-7">6-7 장</a>). 업로드 파일 초과는 <code>INVALID_INPUT</code> 413 이다</td></tr>
   <tr><td>UNAUTHORIZED</td><td>401</td><td>인증 필요(로그인 안 함·세션 만료). 화면은 로그인 페이지로 보낸다</td></tr>
   <tr><td>INVALID_CREDENTIALS</td><td>401</td><td>이메일 또는 비밀번호 오류</td></tr>
