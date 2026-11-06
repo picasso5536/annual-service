@@ -115,4 +115,19 @@ class AuditLogSearchTest {
             assertThat(AuditLogSearch.clockPrefix(notClock)).as(notClock).isNull();
         }
     }
+
+    // 2026-11-06 사용자 요청: 연도 없이 "11-03" 으로 해마다 그날을 찾는다. 연월(2026-11)과 없는 날은 월·일로 읽으면 안 된다
+    @Test
+    @DisplayName("연도 없는 월 일은 해마다 그날로 읽고 연월이나 없는 날은 아니다")
+    void monthDayWithoutYearReadsAsThatDayEveryYear() {
+        // when & then: 구분자(- . /)와 한 자리 월·일, 윤년 2월 29일은 "MM-DD" 로 바뀐다
+        assertThat(AuditLogSearch.monthDay("11-03")).isEqualTo("11-03");
+        assertThat(AuditLogSearch.monthDay("11.3")).isEqualTo("11-03");
+        assertThat(AuditLogSearch.monthDay("1/5")).isEqualTo("01-05");
+        assertThat(AuditLogSearch.monthDay("02-29")).isEqualTo("02-29");
+        // when & then: 연월·전체 날짜·없는 날·시각은 월·일이 아니다
+        for (String notMonthDay : new String[] {"2026-11", "2026-11-03", "13-01", "02-30", "11:03"}) {
+            assertThat(AuditLogSearch.monthDay(notMonthDay)).as(notMonthDay).isNull();
+        }
+    }
 }
