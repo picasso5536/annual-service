@@ -300,6 +300,7 @@
   .note::before { content: "ⓘ"; color: var(--note-line); }
   .warn::before { content: "⚠"; color: var(--warn-line); }
   .small { font-size: 0.88rem; color: var(--muted); }
+  p.count { text-align: right; margin: 0.2rem 0 0.4rem; }
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   .temp { color: var(--warn-line); font-weight: 700; }
   strong.must { color: var(--warn-line); }   /* 꼭 바꿔야 하는 값(3-5 표) */
@@ -3567,8 +3568,8 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 <!-- ===================================================== -->
 <h2 id="s17"><span class="num">17<span class="vh">.</span></span> <span class="ttl">전체 오류 코드 표(<code>common/exception/ErrorCode</code>)</span></h2>
 <section class="card card-plain">
-<p class="small">총 63개 코드</p>
 <p>모든 오류 응답의 <code>error.code</code> 는 이 enum 의 이름이다. 서비스가 던진 <code>BusinessException</code> 은 HTTP 칸의 상태 그대로 나간다. 서비스 밖에서 생긴 예외(입력 형식, 없는 주소, 권한, 동시 처리 충돌 등)는 <code>GlobalExceptionHandler</code> 가 알맞은 코드를 골라 응답하며, 같은 코드라도 HTTP 상태나 문구를 바꿔 보내는 경우가 있다. 그 경우는 HTTP·의미 칸에 함께 적었다. 응답 모양은 <a href="#s9-1">9-1 절</a>을 참조한다.</p>
+<p class="small count">총 63개 코드</p>
 <table>
   <tr><th>코드</th><th>HTTP</th><th>의미</th></tr>
   <tr><td rowspan="7">INVALID_INPUT<br><span class="small">입력값 오류</span></td><td>400</td><td>서비스가 입력 규칙 위반으로 직접 던진 경우(<code>BusinessException(INVALID_INPUT, 문구)</code>). 문구는 서비스가 상황마다 쓴 문장이다. 예: "포상 일수는 0.5일 단위로 정해 주세요."</td></tr>
