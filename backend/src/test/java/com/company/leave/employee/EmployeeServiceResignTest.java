@@ -22,6 +22,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.leave.TestClock;
 import com.company.leave.license.LicenseService;
 import com.company.leave.position.PositionRepository;
 import java.time.LocalDate;
@@ -70,7 +71,7 @@ class EmployeeServiceResignTest {
     @BeforeEach
     void setUp() {
         service = new EmployeeService(employees, departments, passwordEncoder, eventPublisher, licenseService,
-                sessionTerminator, passwordGenerator, passwordResetService, leadAssigner, positions);
+                sessionTerminator, passwordGenerator, passwordResetService, leadAssigner, positions, TestClock.CLOCK);
     }
 
     /** 인사관리자의 퇴사 처리: 상태·퇴사일, 세션 종료, 부서장 넘김, 금지 대상(admin·본인·없는 직원). */
@@ -96,7 +97,7 @@ class EmployeeServiceResignTest {
             verify(leadAssigner).vacateAll(targetEmployee);
         }
 
-        // 화면에서 퇴사일을 비워 보내도 퇴사일 없는 퇴사자가 생기지 않게 한다. 오늘 날짜에 기대므로 자정 직전에 돌리면 어긋날 수 있다.
+        // 화면에서 퇴사일을 비워 보내도 퇴사일 없는 퇴사자가 생기지 않게 한다. 서비스에 고정 시계를 넣어 자정에 돌려도 어긋나지 않는다.
         @Test
         @DisplayName("퇴사일을 주지 않으면 오늘로 처리한다")
         void resignWithoutDateUsesToday() {
@@ -107,8 +108,8 @@ class EmployeeServiceResignTest {
             // when: 퇴사일 없이 퇴사 처리
             service.resign(HR_ID, 30L, null);
 
-            // then: 퇴사일은 오늘
-            assertThat(targetEmployee.getResignedDate()).isEqualTo(LocalDate.now());
+            // then: 퇴사일은 고정 시계의 오늘(2026-10-21)
+            assertThat(targetEmployee.getResignedDate()).isEqualTo(LocalDate.of(2026, 10, 21));
         }
 
         // 퇴사한 팀장이 계속 부서장으로 남으면 팀원 신청이 퇴사자에게 결재 대기로 쌓인다. 새 팀장은 자동으로 채우지 않는다.

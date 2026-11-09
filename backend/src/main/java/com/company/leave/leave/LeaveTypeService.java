@@ -12,12 +12,15 @@ import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import com.company.leave.policy.domain.SpecialLeaveRule;
 import com.company.leave.policy.repository.SpecialLeaveRuleRepository;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +32,16 @@ public class LeaveTypeService {
     private final PolicyService policyService;
     private final SpecialLeaveRuleRepository specialRuleRepository;
     private final LeaveRequestRepository requestRepository;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
+
+    @Autowired
+    public LeaveTypeService(LeaveTypeRepository leaveTypeRepository, PolicyService policyService,
+                            SpecialLeaveRuleRepository specialRuleRepository,
+                            LeaveRequestRepository requestRepository) {
+        this(leaveTypeRepository, policyService, specialRuleRepository, requestRepository,
+                Clock.system(ZoneId.of("Asia/Seoul")));
+    }
 
     @Transactional(readOnly = true)
     public List<LeaveTypeDtos.Response> list(boolean includeInactive) {
@@ -94,7 +107,7 @@ public class LeaveTypeService {
         }
         long open = requestRepository.countByLeaveTypeIdAndStatusInAndEndDateGreaterThanEqual(type.getId(),
                 EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED),
-                LocalDate.now());
+                LocalDate.now(clock));
         if (open > 0) {
             throw new BusinessException(ErrorCode.CONFLICT, "'" + type.getName() + "'으로 진행 중이거나 앞으로 쓸 휴가가 "
                     + open + "건 있어 " + (modeChanged ? "차감 방식" : "단위") + "을 바꿀 수 없습니다. "

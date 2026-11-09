@@ -19,6 +19,7 @@ import com.company.leave.notification.NotificationService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
@@ -39,6 +40,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +69,18 @@ public class LeavePromotionService {
     private final ApplicationEventPublisher eventPublisher;
     private final AccountMailProperties mailProperties;
     private final DepartmentRepository departmentRepository;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
+
+    @Autowired
+    public LeavePromotionService(LeaveBalanceService balanceService, LeaveRequestRepository requestRepository,
+                                 PromotionNoticeRepository noticeRepository, EmployeeRepository employeeRepository,
+                                 NotificationService notificationService, PolicyService policyService,
+                                 ApplicationEventPublisher eventPublisher, AccountMailProperties mailProperties,
+                                 DepartmentRepository departmentRepository) {
+        this(balanceService, requestRepository, noticeRepository, employeeRepository, notificationService,
+                policyService, eventPublisher, mailProperties, departmentRepository, Clock.system(SEOUL));
+    }
 
     /**
      * 촉진 대상 한 명.
@@ -132,7 +146,7 @@ public class LeavePromotionService {
     public List<Target> targets(int months, String keyword, Collection<Long> departmentIds) {
         // 화면에서 고른 개월 수를 1~6 으로 맞춘다(0 → 1, 7 → 6)
         int m = Math.max(1, Math.min(MAX_MONTHS, months));
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         // 기준일 = 오늘 + m개월. 말일은 그 달 말일로 맞춰진다(8/31 + 6개월 = 2/28)
         LocalDate limit = today.plusMonths(m);
         // "?departmentIds=" 처럼 빈 값은 null 로 들어온다. Set.copyOf 는 null 에서 NPE(500)라 걸러 낸다(2026-11-03 ZAP Z2)
@@ -230,7 +244,7 @@ public class LeavePromotionService {
     @Transactional
     public AutoResult autoSend() {
         LeavePolicy policy = policyService.getActivePolicy();
-        AutoPlan plan = autoPlan(policy.getPromotionMonths(), LocalDate.now());
+        AutoPlan plan = autoPlan(policy.getPromotionMonths(), LocalDate.now(clock));
         int mailed = 0;
         int sent = 0;
         for (AutoTarget a : plan.targets()) {
@@ -250,7 +264,7 @@ public class LeavePromotionService {
     /** 지금 자동 발송을 돌리면 보낼 직원(보내지 않음). 자동화 탭 미리보기용. */
     @Transactional(readOnly = true)
     public List<AutoTarget> autoPreview() {
-        return autoPlan(policyService.getActivePolicy().getPromotionMonths(), LocalDate.now()).targets();
+        return autoPlan(policyService.getActivePolicy().getPromotionMonths(), LocalDate.now(clock)).targets();
     }
 
     /**
@@ -262,7 +276,7 @@ public class LeavePromotionService {
         List<Integer> sorted = (months == null ? List.<Integer>of() : months).stream()
                 .filter(m -> m != null && m >= 1 && m <= 6)
                 .distinct().sorted(Comparator.reverseOrder()).toList();
-        return autoPlan(sorted, LocalDate.now()).targets();
+        return autoPlan(sorted, LocalDate.now(clock)).targets();
     }
 
     /** @param months 발송 시기(사용 기한 N개월 전), 큰 값부터 */

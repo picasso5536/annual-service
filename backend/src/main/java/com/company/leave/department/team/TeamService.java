@@ -21,8 +21,10 @@ import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -81,6 +83,8 @@ public class TeamService {
     private final LeavePeriodCalculator periods;
     /** 설정 저장과 화면 응답 읽기. 켠 스위치의 기존 결재 처리는 저장이 커밋된 뒤 건마다 따로 한다({@link #save}) */
     private final TransactionOperations tx;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
 
     @Autowired
     public TeamService(EmployeeService employeeService, EmployeeRepository employeeRepository,
@@ -96,6 +100,15 @@ public class TeamService {
                 DepartmentRepository departmentRepository, PolicyService policyService,
                 LeaveRequestService leaveRequestService, LeaveRequestRepository requestRepository,
                 LeaveBalanceService balanceService, LeavePeriodCalculator periods, TransactionOperations tx) {
+        this(employeeService, employeeRepository, departmentRepository, policyService, leaveRequestService,
+                requestRepository, balanceService, periods, tx, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    TeamService(EmployeeService employeeService, EmployeeRepository employeeRepository,
+                DepartmentRepository departmentRepository, PolicyService policyService,
+                LeaveRequestService leaveRequestService, LeaveRequestRepository requestRepository,
+                LeaveBalanceService balanceService, LeavePeriodCalculator periods, TransactionOperations tx,
+                Clock clock) {
         this.employeeService = employeeService;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
@@ -105,6 +118,7 @@ public class TeamService {
         this.balanceService = balanceService;
         this.periods = periods;
         this.tx = tx;
+        this.clock = clock;
     }
 
     // --- 자동 승인 설정 ---
@@ -257,7 +271,7 @@ public class TeamService {
         }
         Set<Long> memberIds = members.stream().map(Employee::getId).collect(Collectors.toSet());
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         Map<Long, List<LeaveRequestDtos.DayLeave>> weekLeaves = weekLeaves(callerId, memberIds, SHOWN_STATUSES, today);
         Map<Long, Long> waiting = new HashMap<>();
         requestRepository.findForApproval(memberIds, WAITING_STATUSES)
@@ -298,7 +312,7 @@ public class TeamService {
             return List.of();
         }
         Set<Long> ids = colleagues.stream().map(Employee::getId).collect(Collectors.toSet());
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         Map<Long, List<LeaveRequestDtos.DayLeave>> weekLeaves = weekLeaves(callerId, ids, COLLEAGUE_STATUSES, today);
         return colleagues.stream().map(e -> {
             List<LeaveRequestDtos.DayLeave> week = weekLeaves.getOrDefault(e.getId(), List.of());

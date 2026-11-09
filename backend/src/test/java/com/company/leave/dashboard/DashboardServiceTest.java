@@ -13,6 +13,7 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveBalanceService;
+import com.company.leave.leave.TestClock;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.domain.LeaveBalance;
 import com.company.leave.leave.domain.LeaveRequest;
@@ -43,13 +44,13 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 고른 기간(비우면 올해, 24개월까지) 날짜만, 여러 날 휴가는 근무일마다 나눠 센다. 월별은 사용 인원·유형별 비중도 함께,
  * 숫자 카드는 지난달 대비 값(지난달 말일 재직 인원·지난달 같은 날 휴가·지난달 말 사용률)을 함께 준다(2026-10-26 리포트 시안). 팀 일정은 본인 포함 같은 부서의 이번 주 휴가이고, 동료에게 숨긴 종류는 "휴가"로 보인다.
  * 근거: DashboardService 주석, docs/policy/policy-overview.md 3장(당겨쓴 연차 표시)·11장(종류 숨기기, 대시보드 팀 일정 포함).
- * 주의: 오늘 날짜(LocalDate.now())를 그대로 쓰므로 실행 날짜에 따라 계산되는 기간이 달라진다.
+ * 오늘은 고정 시계(TestClock, 2026-10-21 수)로 센다. 서비스에도 같은 시계를 넣어 실행 날짜·자정과 상관없이 결과가 같다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("대시보드")
 class DashboardServiceTest {
 
-    private static final LocalDate TODAY = LocalDate.now();
+    private static final LocalDate TODAY = LocalDate.now(TestClock.CLOCK);
     private static final int YEAR = TODAY.getYear();
     private static final LocalDate WEEK_START = TODAY.with(java.time.temporal.TemporalAdjusters.previousOrSame(
             java.time.DayOfWeek.MONDAY));
@@ -71,7 +72,8 @@ class DashboardServiceTest {
     // 공휴일이 없는 서비스(가짜 공휴일 저장소는 빈 목록, 주말만 뺀다). 기본으로 종류는 모두 보이고, 오늘·이번 주·올해 승인 휴가와 잔액은 비어 있다
     @BeforeEach
     void setUp() {
-        service = new DashboardService(employeeRepository, requestRepository, balanceService, noHolidays, leaveRequestService);
+        service = new DashboardService(employeeRepository, requestRepository, balanceService, noHolidays, leaveRequestService,
+                TestClock.CLOCK);
         lenient().when(leaveRequestService.leaveTypeVisibility(any())).thenReturn(r -> true);
         // 지난달 같은 날·지난달 말일 이후 등 정하지 않은 기간은 승인 휴가 없음
         lenient().when(requestRepository.findApprovedBetween(any(), any())).thenReturn(List.of());
@@ -324,7 +326,7 @@ class DashboardServiceTest {
         when(holidays.findByDateBetweenOrderByDateAsc(any(), any()))
                 .thenReturn(List.of(new com.company.leave.calendar.domain.Holiday(wedHoliday, "임시공휴일")));
         DashboardService withHolidays = new DashboardService(employeeRepository, requestRepository, balanceService, holidays,
-                leaveRequestService);
+                leaveRequestService, TestClock.CLOCK);
         when(requestRepository.findApprovedBetween(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31))).thenReturn(List.of(
                 approvedLeave(employee(1L, devTeam), mon, mon.plusDays(4), "4")));
 

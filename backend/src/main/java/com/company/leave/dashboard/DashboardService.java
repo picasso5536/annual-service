@@ -18,9 +18,11 @@ import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.report.ReportScope;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
@@ -36,6 +38,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +55,16 @@ public class DashboardService {
     private final HolidayRepository holidayRepository;
     /** 팀 일정에서 동료에게 숨긴 종류(병가·경조사 등)를 가릴지 판단({@link LeaveRequestService#leaveTypeVisibility}) */
     private final LeaveRequestService leaveRequestService;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
+
+    @Autowired
+    public DashboardService(EmployeeRepository employeeRepository, LeaveRequestRepository requestRepository,
+                            LeaveBalanceService balanceService, HolidayRepository holidayRepository,
+                            LeaveRequestService leaveRequestService) {
+        this(employeeRepository, requestRepository, balanceService, holidayRepository, leaveRequestService,
+                Clock.system(ZoneId.of("Asia/Seoul")));
+    }
 
     @Transactional(readOnly = true)
     public DashboardDtos.AdminDashboard admin() {
@@ -72,7 +85,7 @@ public class DashboardService {
      */
     @Transactional(readOnly = true)
     public DashboardDtos.AdminDashboard admin(ReportScope scope, YearMonth from, YearMonth to) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         YearMonth rangeFrom = from != null ? from : YearMonth.of(today.getYear(), 1);
         YearMonth rangeTo = to != null ? to : YearMonth.of(today.getYear(), 12);
         if (rangeTo.isBefore(rangeFrom)) {
@@ -190,7 +203,7 @@ public class DashboardService {
     /** 팀장은 맡은 팀(하위 포함) 사람만(scope). */
     @Transactional(readOnly = true)
     public List<DashboardDtos.EmployeeUsage> employeeUsage(ReportScope scope) {
-        return balanceService.balancesAsOf(LocalDate.now(), true, true).stream()
+        return balanceService.balancesAsOf(LocalDate.now(clock), true, true).stream()
                 .filter(pb -> scope.includes(pb.employee()))
                 .map(pb -> {
                     Employee e = pb.employee();
@@ -216,7 +229,7 @@ public class DashboardService {
                 .findByEmployeeIdAndStatusOrderByStartDateDesc(employeeId, LeaveRequestStatus.PENDING)
                 .size();
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         List<LeaveRequestDtos.Response> upcoming = requestRepository
                 .findByEmployeeIdAndStatusOrderByStartDateDesc(employeeId, LeaveRequestStatus.APPROVED)
                 .stream()

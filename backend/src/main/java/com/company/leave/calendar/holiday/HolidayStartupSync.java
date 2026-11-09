@@ -3,10 +3,13 @@ package com.company.leave.calendar.holiday;
 import com.company.leave.batch.HolidaySyncScheduler;
 import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.calendar.repository.HolidayRepository;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -28,6 +31,14 @@ public class HolidayStartupSync implements ApplicationRunner {
     private final HolidaySyncService syncService;
     private final HolidayRepository holidayRepository;
     private final JobRunRecorder recorder;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
+
+    @Autowired
+    public HolidayStartupSync(HolidaySyncService syncService, HolidayRepository holidayRepository,
+                              JobRunRecorder recorder) {
+        this(syncService, holidayRepository, recorder, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
 
     @Override
     public void run(ApplicationArguments args) {
@@ -35,7 +46,7 @@ public class HolidayStartupSync implements ApplicationRunner {
             log.info("공휴일 API 키 없음 → 기동 시 공휴일 동기화 생략");
             return;
         }
-        int year = LocalDate.now().getYear();
+        int year = LocalDate.now(clock).getYear();
         if (!holidayRepository.findByDateBetweenOrderByDateAsc(
                 LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).isEmpty()) {
             return;

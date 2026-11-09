@@ -22,9 +22,11 @@ import com.company.leave.position.Position;
 import com.company.leave.position.PositionRepository;
 import com.company.leave.security.SecurityUtils;
 import com.company.leave.security.UserPrincipal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -35,6 +37,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -57,6 +60,20 @@ public class EmployeeService {
     private final TeamLeadAssigner leadAssigner;
     /** 직급 목록(V32) */
     private final PositionRepository positionRepository;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
+
+    @Autowired
+    public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
+                           PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher,
+                           LicenseService licenseService, SessionTerminator sessionTerminator,
+                           TemporaryPasswordGenerator temporaryPasswordGenerator,
+                           PasswordResetService passwordResetService, TeamLeadAssigner leadAssigner,
+                           PositionRepository positionRepository) {
+        this(employeeRepository, departmentRepository, passwordEncoder, eventPublisher, licenseService,
+                sessionTerminator, temporaryPasswordGenerator, passwordResetService, leadAssigner, positionRepository,
+                Clock.system(ZoneId.of("Asia/Seoul")));
+    }
 
     @Transactional(readOnly = true)
     public Page<EmployeeResponse> search(EmployeeSearchCondition condition, Pageable pageable) {
@@ -242,7 +259,7 @@ public class EmployeeService {
         if (id.equals(actorId)) {
             throw new BusinessException(ErrorCode.SELF_RESIGN_NOT_ALLOWED);
         }
-        employee.resign(resignedDate != null ? resignedDate : LocalDate.now());
+        employee.resign(resignedDate != null ? resignedDate : LocalDate.now(clock));
         // 맡던 부서의 팀장 자리는 비운다(새 팀장은 사용자 관리에서 지정). 퇴사자에게는 대표 소속 부서만 남는다
         leadAssigner.vacateAll(employee);
         // 퇴사자의 로그인 세션 즉시 폐기 (이후 요청은 AccountStateFilter 에서도 차단됨)
@@ -271,7 +288,7 @@ public class EmployeeService {
     @Transactional
     public void changeMyPassword(Long employeeId, String currentPassword, String newPassword) {
         Employee employee = getEntity(employeeId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         PasswordAttempt attempt = passwordAttempts.get(employeeId);
         if (attempt != null && attempt.lockedUntil() != null && now.isBefore(attempt.lockedUntil())) {
             long minutes = Math.max(1, (Duration.between(now, attempt.lockedUntil()).toSeconds() + 59) / 60);

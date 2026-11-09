@@ -14,11 +14,14 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -40,6 +43,14 @@ public class ReportController {
     private final LeaveReportService reportService;
     private final ReportScopeService scopeService;
     private final ProtectedExportService protectedExport;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
+
+    @Autowired
+    public ReportController(LeaveReportService reportService, ReportScopeService scopeService,
+                            ProtectedExportService protectedExport) {
+        this(reportService, scopeService, protectedExport, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
 
     /** 화면이 부서 트리를 범위 안으로 줄이고 안내를 띄우는 데 쓴다. all 이면 전체, 아니면 맡은 부서(하위 포함). */
     public record ScopeResponse(boolean all, List<Long> departmentIds) {
@@ -75,7 +86,7 @@ public class ReportController {
     @PostMapping("/leave-usage/export")
     public ResponseEntity<ByteArrayResource> exportUsage(@Valid @RequestBody UsageExportRequest req,
                                                          HttpServletRequest request) {
-        int y = req.year() != null ? req.year() : LocalDate.now().getYear();
+        int y = req.year() != null ? req.year() : LocalDate.now(clock).getYear();
         List<Long> departmentIds = req.departmentIds() != null ? req.departmentIds() : List.of();
         List<Long> employeeIds = req.employeeIds() != null ? req.employeeIds() : List.of();
         Long me = SecurityUtils.currentEmployeeId();

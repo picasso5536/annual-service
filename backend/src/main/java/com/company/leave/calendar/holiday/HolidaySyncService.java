@@ -6,7 +6,9 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.HolidayImpactService;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,17 +47,29 @@ public class HolidaySyncService {
     private final HolidayRepository holidayRepository;
     private final HolidayImpactService impactService;
     private final TransactionTemplate transactionTemplate;
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
     /** 동기화가 한 번에 하나만 돌게(자동·기동 시는 기다리고, 수동은 {@link #syncManually} 로 409) */
     private final ReentrantLock syncLock = new ReentrantLock();
 
+    @Autowired
     public HolidaySyncService(HolidayApiClient apiClient,
                               HolidayRepository holidayRepository,
                               HolidayImpactService impactService,
                               PlatformTransactionManager transactionManager) {
+        this(apiClient, holidayRepository, impactService, transactionManager, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    public HolidaySyncService(HolidayApiClient apiClient,
+                              HolidayRepository holidayRepository,
+                              HolidayImpactService impactService,
+                              PlatformTransactionManager transactionManager,
+                              Clock clock) {
         this.apiClient = apiClient;
         this.holidayRepository = holidayRepository;
         this.impactService = impactService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     public record NamedDate(LocalDate date, String name) {
@@ -116,7 +131,7 @@ public class HolidaySyncService {
     public List<SyncResult> syncCurrentAndNextYear() {
         syncLock.lock();
         try {
-            int thisYear = LocalDate.now().getYear();
+            int thisYear = LocalDate.now(clock).getYear();
             List<SyncResult> results = new ArrayList<>();
             for (int year : new int[] {thisYear, thisYear + 1}) {
                 try {
