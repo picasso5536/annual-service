@@ -1,35 +1,23 @@
 package com.company.leave.mail;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import com.company.leave.mail.AnnouncementMailTemplates.Change;
 import com.company.leave.mail.AnnouncementMailTemplates.Mail;
 import com.company.leave.mail.AnnouncementMailTemplates.Schedule;
 import com.company.leave.mail.LeaveMailTemplates.Handler;
-import jakarta.mail.Message;
-import jakarta.mail.Session;
-import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeMessage;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Properties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.mail.javamail.JavaMailSender;
 
 /**
- * 금지 기간(블랙아웃)·캘린더 일정 추가·변경·삭제 공지 메일의 문구와 발송 방식을 검증한다.
+ * 금지 기간(블랙아웃)·캘린더 일정 추가·변경·삭제 공지 메일의 문구(제목·본문·HTML)를 검증한다.
  * 받는 사람이 무엇이 어떻게 바뀌었는지(변경 전 내용 포함), 누가 처리했는지, 지금 연차를 낼 수 있는지 알 수 있어야 한다.
+ * 실제로 보내는 방식(숨은 참조·받는 사람 없음·실패 처리)은 AnnouncementMailServiceTest 가 본다.
  * 근거: docs/policy/policy-overview.md 5장(금지 기간 추가·변경·삭제 안내)·11장(부서 일정 알림·메일).
  */
-@DisplayName("블랙아웃·일정 공지 메일")
-class AnnouncementMailTest {
+@DisplayName("블랙아웃·일정 공지 메일 문구")
+class AnnouncementMailTemplatesTest {
 
     private static final String BASE = "https://leave.company.com";
     private static final LocalDate D1 = LocalDate.of(2026, 12, 28);
@@ -114,41 +102,5 @@ class AnnouncementMailTest {
         // then: 제목 줄·이스케이프된 이름·캘린더 버튼 링크가 있다
         assertThat(html).contains(">연차 사용 금지 기간 추가</h1>").contains("결산 &lt;주간&gt;")
                 .contains(">캘린더 보기 &nbsp;›</a>");
-    }
-
-    // AnnouncementMailServiceTest 와 같은 규칙을, 보내는 주소에 표시 이름("연차관리 <…>")이 붙은 설정으로 확인한다. 받는 사람 칸에는 주소만 들어가야 한다
-    @Test
-    @DisplayName("받는 사람끼리 주소가 보이지 않게 숨은 참조로 한 통만 보낸다")
-    void sendsOneMailWithBccSoRecipientsAreHidden() throws Exception {
-        // given: 표시 이름이 붙은 보내는 주소 설정의 공지 메일 서비스
-        JavaMailSender sender = mock(JavaMailSender.class);
-        when(sender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
-        AnnouncementMailService service = new AnnouncementMailService(sender,
-                new AccountMailProperties("연차관리 <no-reply@company.com>", BASE), MailRecorder.NONE);
-
-        // when: 두 사람에게 공지를 보낸다
-        service.onAnnouncement(new AnnouncementMail(List.of("a@company.com", "b@company.com"), "제목", "본문", "<p>본문</p>"));
-
-        // then: 한 통, 받는 사람 칸은 보내는 주소, 숨은 참조에 두 사람
-        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
-        verify(sender).send(captor.capture());
-        MimeMessage sent = captor.getValue();
-        assertThat(sent.getRecipients(Message.RecipientType.TO))
-                .extracting(a -> ((InternetAddress) a).getAddress()).containsExactly("no-reply@company.com");
-        assertThat(sent.getRecipients(Message.RecipientType.BCC))
-                .extracting(a -> ((InternetAddress) a).getAddress()).containsExactly("a@company.com", "b@company.com");
-    }
-
-    // 받는 사람 없이 보내면 SMTP 가 거절하거나 보내는 주소에만 메일이 쌓인다(AnnouncementMailServiceTest 와 같은 검사)
-    @Test
-    @DisplayName("받는 사람이 없으면 보내지 않는다")
-    void doesNotSendWithoutRecipients() {
-        // when: 받는 사람 없는 공지를 처리한다
-        JavaMailSender sender = mock(JavaMailSender.class);
-        new AnnouncementMailService(sender, new AccountMailProperties("no-reply@company.com", BASE), MailRecorder.NONE)
-                .onAnnouncement(new AnnouncementMail(List.of(), "제목", "본문", "<p>본문</p>"));
-
-        // then: 발송하지 않았다
-        verify(sender, never()).send(any(MimeMessage.class));
     }
 }

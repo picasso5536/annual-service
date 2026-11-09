@@ -70,16 +70,4 @@ class SearchKeywordsTest {
         assertThat(SearchKeywords.likePattern("50%")).isEqualTo("%50\\%%");
         assertThat(SearchKeywords.likePattern("a_b")).isEqualTo("%a\\_b%");
     }
-
-    // 검색에 쓰는 한글 이름과 응답에 붙는 한글 이름이 같은 표(AuditLabels)에서 나와야 보이는 대로 찾을 수 있다.
-    // (AuditLabelsTest 와 거의 같은 검사다)
-    @Test
-    @DisplayName("이벤트 로그 응답에는 한글 표시 이름이 함께 간다")
-    void auditLogResponseIncludesKoreanLabels() {
-        // when & then: LOGOUT → 로그아웃, 모르는 코드는 그대로, leave-requests → 휴가 신청, 대상 없음은 null
-        assertThat(AuditLabels.action("LOGOUT")).isEqualTo("로그아웃");
-        assertThat(AuditLabels.action("unknown_action")).isEqualTo("unknown_action");
-        assertThat(AuditLabels.resource("leave-requests")).isEqualTo("휴가 신청");
-        assertThat(AuditLabels.resource(null)).isNull();
-    }
 }

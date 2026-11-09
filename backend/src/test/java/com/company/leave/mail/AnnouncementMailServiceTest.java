@@ -63,6 +63,25 @@ class AnnouncementMailServiceTest {
         assertThat(sent.getSubject()).isEqualTo("[연차관리] 연차 사용 금지 기간 추가");
     }
 
+    // 운영 설정은 보내는 주소에 표시 이름을 붙인다("연차관리 <…>"). 그 글자 그대로 받는 사람 칸에 넣으면 주소로 읽히지 않는다.
+    @Test
+    @DisplayName("보내는 주소에 표시 이름이 붙어 있어도 받는 사람 칸에는 그 주소가 들어간다")
+    void displayNameSenderStillPutsAddressInToField() throws Exception {
+        // given: 보내는 주소에 표시 이름이 붙은 설정의 공지 메일 서비스
+        AnnouncementMailService named = new AnnouncementMailService(sender,
+                new AccountMailProperties("연차관리 <no-reply@company.com>", "http://localhost"), MailRecorder.NONE);
+
+        // when: 두 사람에게 공지를 보낸다
+        named.onAnnouncement(new AnnouncementMail(List.of("a@company.com", "b@company.com"), "제목", "본문", "<p>본문</p>"));
+
+        // then: 한 통, 받는 사람 칸은 보내는 주소, 숨은 참조에 두 사람
+        MimeMessage sent = sent();
+        assertThat(sent.getRecipients(Message.RecipientType.TO))
+                .extracting(a -> ((InternetAddress) a).getAddress()).containsExactly("no-reply@company.com");
+        assertThat(sent.getRecipients(Message.RecipientType.BCC))
+                .extracting(a -> ((InternetAddress) a).getAddress()).containsExactly("a@company.com", "b@company.com");
+    }
+
     // HTML 을 못 그리는 메일 프로그램도 읽을 수 있게 두 형식을 함께(multipart/alternative) 넣어야 한다
     @Test
     @DisplayName("HTML 본문과 일반 텍스트 본문을 함께 담는다")

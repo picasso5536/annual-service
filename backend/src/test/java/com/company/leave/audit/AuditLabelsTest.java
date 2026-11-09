@@ -11,18 +11,19 @@ import org.junit.jupiter.api.Test;
  * <p>DB 에는 코드(POST, leave-requests)로 저장하고 화면에 보일 때만 한글로 바꾼다. 새 엔드포인트를 만들고 이름을 빠뜨려도
  * 기록이 사라지거나 빈칸이 되지 않게 코드 그대로 보여 준다. 근거: CLAUDE.md "Audit log"(엔드포인트를 더하면 AuditLabels 도).
  */
-@DisplayName("이벤트 로그 한글 표시 이름")
+@DisplayName("이벤트 로그에서 동작·대상 코드를 한글로 변환")
 class AuditLabelsTest {
 
     // HTTP 메서드, 경로 끝 동사, 서비스가 직접 남기는 코드(LOGIN 등) 모두 한 표에서 바뀌어야 한다.
     @Test
     @DisplayName("동작 코드를 한글로 바꾼다")
     void translatesActionCodesToKorean() {
-        // when & then: POST → 생성, cancel_reject → 취소 반려, self_approve → 자가 승인, LOGIN → 로그인
+        // when & then: POST → 생성, cancel_reject → 취소 반려, self_approve → 자가 승인, LOGIN → 로그인, LOGOUT → 로그아웃
         assertThat(AuditLabels.action("POST")).isEqualTo("생성");
         assertThat(AuditLabels.action("cancel_reject")).isEqualTo("취소 반려");
         assertThat(AuditLabels.action("self_approve")).isEqualTo("자가 승인");
         assertThat(AuditLabels.action("LOGIN")).isEqualTo("로그인");
+        assertThat(AuditLabels.action("LOGOUT")).isEqualTo("로그아웃");
     }
 
     // 보안 점검 2026-10-28 L7: 인사관리자의 본인 휴가 강제 등록은 따로 남기므로 이벤트 로그에서 한글로 찾을 수 있어야 한다.

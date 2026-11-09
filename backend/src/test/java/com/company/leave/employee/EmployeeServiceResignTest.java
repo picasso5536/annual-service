@@ -19,8 +19,6 @@ import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
-import com.company.leave.employee.dto.EmployeeRequests;
-import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.TestClock;
 import com.company.leave.license.LicenseService;
@@ -40,14 +38,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 퇴사 처리·복원과 본인 정보 수정.
+ * 퇴사 처리와 복원(퇴사 되돌리기). 본인 정보 수정은 EmployeeServiceMyProfileTest 가 본다.
  * <p>지키는 규칙: 퇴사하면 모든 로그인이 바로 끊기고 맡던 부서장 자리를 비운다, 관리 전용 계정(admin)과 본인은 퇴사 처리할 수
- * 없다, 본인 정보 수정은 이름·직급·연락처만 바꾼다.
+ * 없다, 복원은 재직 상태만 되돌리고 팀장 자리는 다시 채우지 않는다.
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 13장(부서와 팀장),
  * docs/decisions/2026-10-23-department-role-mapping.md(팀장 줄, 퇴사하면 팀장 자리를 비움).
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("직원 퇴사·복원·내 정보 수정")
+@DisplayName("직원 퇴사·복원")
 class EmployeeServiceResignTest {
 
     @Mock private EmployeeRepository employees;
@@ -209,49 +207,6 @@ class EmployeeServiceResignTest {
 
             // then: 재직 그대로
             assertThat(adminAccount.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
-        }
-    }
-
-    /** 개인 설정에서 본인 정보 고치기. */
-    @Nested
-    @DisplayName("내 정보 수정")
-    class UpdateMyInfo {
-
-        // 부서·권한은 결재 경로와 접근 권한을 정하므로 본인이 바꿀 수 있으면 안 된다(사용자 관리에서만).
-        // 직급도 인사관리자만 부여한다(2026-10-27 사용자 결정, 개인 설정에서는 읽기 전용).
-        @Test
-        @DisplayName("이름 연락처만 바꾸고 직급 부서 권한은 그대로 둔다")
-        void changesOnlyNameAndPhoneKeepingPositionDepartmentRole() {
-            // given: 개발팀 팀장 본인
-            Employee me = employee(30L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
-            when(employees.findById(30L)).thenReturn(Optional.of(me));
-
-            // when: 이름·연락처 수정
-            EmployeeResponse updated = service.updateMyProfile(30L,
-                    new EmployeeRequests.UpdateMyProfile("홍길순", "010-1234-5678"));
-
-            // then: 두 칸만 바뀌고 직급(사원)·부서·권한은 그대로
-            assertThat(updated.name()).isEqualTo("홍길순");
-            assertThat(updated.position()).isEqualTo("사원");
-            assertThat(updated.phone()).isEqualTo("010-1234-5678");
-            assertThat(updated.departmentId()).isEqualTo(3L);
-            assertThat(updated.role()).isEqualTo(Role.TEAM_LEAD);
-        }
-
-        // admin 은 권한·퇴사는 막혀 있지만 직원처럼 쓰는 계정이라 이름 등은 고칠 수 있어야 한다.
-        @Test
-        @DisplayName("관리 전용 계정도 본인 정보는 고칠 수 있다")
-        void systemAccountCanEditOwnInfo() {
-            // given: 관리 전용 계정
-            Employee adminAccount = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
-            when(employees.findById(1L)).thenReturn(Optional.of(adminAccount));
-
-            // when: 이름만 수정
-            EmployeeResponse updated = service.updateMyProfile(1L,
-                    new EmployeeRequests.UpdateMyProfile("관리자", null));
-
-            // then: 이름이 바뀐다
-            assertThat(updated.name()).isEqualTo("관리자");
         }
     }
 
