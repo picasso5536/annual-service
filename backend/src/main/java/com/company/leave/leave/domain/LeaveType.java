@@ -10,7 +10,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 휴가 종류 (연차, 오전/오후 반차, 경조사, 병가 등).
@@ -18,6 +20,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "leave_types")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LeaveType extends BaseTimeEntity {
 
     /** 병가 코드(시드 LeaveDataInitializer). 병가는 회사 규칙상 종일로만 쓴다(2026-10-28 사용자 결정). */
@@ -72,9 +75,6 @@ public class LeaveType extends BaseTimeEntity {
 
     @Column(nullable = false)
     private boolean active = true;
-
-    protected LeaveType() {
-    }
 
     public LeaveType(String code, String name, BigDecimal deductDays, boolean paid, DayPortion portion,
                      AnnualDeductionMode annualDeductionMode, String colorHex, int sortOrder) {

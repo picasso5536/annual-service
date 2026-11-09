@@ -7,7 +7,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 공휴일. 연차 일수 계산 시 제외되며 캘린더에도 표시된다.
@@ -15,6 +17,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "holidays")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Holiday {
 
     @Id
@@ -26,9 +29,6 @@ public class Holiday {
 
     @Column(nullable = false, length = 60)
     private String name;
-
-    protected Holiday() {
-    }
 
     public Holiday(LocalDate date, String name) {
         this.date = date;

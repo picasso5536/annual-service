@@ -227,8 +227,8 @@ class TeamLeadAssignerTest {
         // then: 지정 두 줄, QA 는 맡을 부서 변경으로, 개발팀은 퇴사로 비움
         verify(auditService).record("lead_assign", "departments", "11", "개발팀 팀장 지정: 직원7", true);
         verify(auditService).record("lead_assign", "departments", "12", "QA 팀장 지정: 직원7", true);
-        verify(auditService).record("lead_vacate", "departments", "12", "QA 팀장 자리 비움: 직원7(팀장 권한·맡을 부서 변경)", true);
-        verify(auditService).record("lead_vacate", "departments", "11", "개발팀 팀장 자리 비움: 직원7(퇴사)", true);
+        verify(auditService).record("lead_vacate", "departments", "12", "QA 팀장 해제: 직원7(팀장 권한·맡을 부서 변경)", true);
+        verify(auditService).record("lead_vacate", "departments", "11", "개발팀 팀장 해제: 직원7(퇴사)", true);
     }
 
     @Test

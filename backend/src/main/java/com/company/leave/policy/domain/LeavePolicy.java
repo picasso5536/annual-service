@@ -17,7 +17,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 전사 연차 운영 정책 (단일 활성 레코드).
@@ -25,6 +27,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "leave_policy")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LeavePolicy extends BaseTimeEntity {
 
     /** 연차 부여·소멸 기본 실행 시각(예전 고정값과 같다) */
@@ -131,9 +134,6 @@ public class LeavePolicy extends BaseTimeEntity {
 
     @Column(nullable = false)
     private boolean active = true;
-
-    protected LeavePolicy() {
-    }
 
     public static LeavePolicy createDefault() {
         return new LeavePolicy();

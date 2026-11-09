@@ -143,6 +143,25 @@ class LeaveAccrualCalculatorTest {
             assertThat(result).isEqualByComparingTo("7.6");
         }
 
+        // 2026-11-06: 지금은 저장에서 막지만, 그 전에 기본 연차 > 상한으로 저장된 정책이 있으면 비례 부여가 상한을 보지 않아
+        // 회계연도 첫날 입사자가 기본 연차를 다 받았다(상한 25일인데 30일).
+        @Test
+        @DisplayName("기본 연차가 상한보다 크게 저장돼 있어도 연도 중 입사자는 상한까지만 받는다")
+        void proportionalFirstYearIsCappedAtMax() {
+            // given: 1/1 시작 회계연도, 기본 30일·상한 25일로 저장된 정책
+            LeavePolicy p = LeavePolicy.createDefault();
+            p.apply(new LeavePolicy.Settings(
+                    GrantBasis.FISCAL_YEAR, 1, 1,
+                    BigDecimal.valueOf(30), 2, BigDecimal.ONE, BigDecimal.valueOf(25),
+                    true, 11,
+                    false, true, false, 0, 0, 0,
+                    true));
+            // when: 회계연도 첫날(2026-01-01) 입사자의 같은 날 기준 연차
+            BigDecimal result = calc.annualEntitlement(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 1), p);
+            // then: 30 * 365/365 = 30 이 아니라 상한 25일
+            assertThat(result).isEqualByComparingTo("25");
+        }
+
         // 이전 회계연도에 입사했으면 비례가 아니라 회계연도 시작일의 근속(최소 1년)으로 준다.
         @Test
         @DisplayName("회계연도 시작 이전 입사자는 근속 기준 부여")

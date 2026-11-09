@@ -2,14 +2,13 @@ package com.company.leave.leave;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * V15: 휴가 종류에 "동료에게 종류 숨기기"(hidden_from_coworkers). 예전에 코드로 숨기던 병가·경조사는 켜지고,
@@ -22,8 +21,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("휴가 종류 숨기기 열 추가(V15)")
 class LeaveTypeHiddenMigrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("leave_type_hidden");
 
     // 코드(SICK·CONDOLENCE)로 숨기던 예전 동작이 V15 이후에도 그대로 이어져야 한다. 병가·경조사가 갑자기 동료에게 보이면 안 된다.
     @Test

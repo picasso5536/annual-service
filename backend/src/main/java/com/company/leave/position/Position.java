@@ -7,7 +7,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 직급(V32): 인사관리자가 시스템 설정에서 만들고, 사용자 관리에서 사용자에게 하나를 부여한다(2026-10-27 사용자 결정).
@@ -16,6 +18,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "positions")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Position extends BaseTimeEntity {
 
     @Id
@@ -28,9 +31,6 @@ public class Position extends BaseTimeEntity {
     /** 목록 순서(작을수록 위) */
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
-
-    protected Position() {
-    }
 
     public Position(String name, int sortOrder) {
         this.name = name;

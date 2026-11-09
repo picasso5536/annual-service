@@ -5,8 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import jakarta.mail.Address;
+import jakarta.mail.Multipart;
+import jakarta.mail.Part;
+import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
 import java.lang.reflect.Method;
+import java.util.Properties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,7 +22,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.transaction.event.TransactionPhase;
@@ -40,16 +47,20 @@ class AccountMailServiceTest {
     // 새 직원은 이 메일 하나로 첫 로그인을 한다. 보내는 주소·받는 사람·로그인 주소·임시 비밀번호가 모두 있어야 한다
     @Test
     @DisplayName("계정 생성 메일은 로그인 주소와 임시 비밀번호를 담아 보낸다")
-    void accountCreatedMailHasLoginUrlAndTempPassword() {
+    void accountCreatedMailHasLoginUrlAndTempPassword() throws Exception {
+        // given: 실제 MimeMessage 를 만들어 주는 가짜 발송기
+        stubMimeMessage();
+
         // when: 홍길동 계정 생성 이벤트를 처리한다
         service().onAccountCreated(new AccountMailEvents.AccountCreated(TO, "홍길동", "Tmp#Pass1234"));
 
-        // then: 보내는 주소·받는 사람·제목과, 본문의 이름·로그인 주소·임시 비밀번호·변경 안내
-        SimpleMailMessage message = sentMail();
-        assertThat(message.getFrom()).isEqualTo(FROM);
-        assertThat(message.getTo()).containsExactly(TO);
+        // then: 보내는 주소·받는 사람·제목과, 글자 본문의 이름·로그인 주소·임시 비밀번호·변경 안내, HTML 본문도 함께
+        MimeMessage message = sentMail();
+        assertThat(addresses(message.getFrom())).containsExactly(FROM);
+        assertThat(addresses(message.getAllRecipients())).containsExactly(TO);
         assertThat(message.getSubject()).contains("계정이 생성");
-        assertThat(message.getText())
+        assertThat(part(message, "text/html")).contains("Tmp#Pass1234");
+        assertThat(part(message, "text/plain"))
                 .contains("홍길동님")
                 .contains(BASE_URL + "/login")
                 .contains("Tmp#Pass1234")
@@ -59,15 +70,18 @@ class AccountMailServiceTest {
     // 재설정 링크는 30분·한 번만 쓸 수 있다(개발 문서 5장). 받은 사람이 그 제한과, 요청하지 않았을 때 무시하라는 안내를 알아야 한다
     @Test
     @DisplayName("재설정 메일은 토큰을 담은 1회용 링크와 유효시간을 안내한다")
-    void resetMailHasOneTimeTokenLinkAndValidity() {
+    void resetMailHasOneTimeTokenLinkAndValidity() throws Exception {
+        // given: 실제 MimeMessage 를 만들어 주는 가짜 발송기
+        stubMimeMessage();
+
         // when: 토큰 abc-DEF_123 재설정 이벤트를 처리한다
         service().onPasswordReset(new AccountMailEvents.PasswordReset(TO, "홍길동", "abc-DEF_123"));
 
         // then: 받는 사람·제목과, 토큰 링크·30분·한 번만·무시 안내
-        SimpleMailMessage message = sentMail();
-        assertThat(message.getTo()).containsExactly(TO);
+        MimeMessage message = sentMail();
+        assertThat(addresses(message.getAllRecipients())).containsExactly(TO);
         assertThat(message.getSubject()).contains("비밀번호 재설정");
-        assertThat(message.getText())
+        assertThat(part(message, "text/plain"))
                 .contains(BASE_URL + "/reset-password?token=abc-DEF_123")
                 .contains("30분")
                 .contains("한 번만")
@@ -77,13 +91,16 @@ class AccountMailServiceTest {
     // 운영 설정에 기준 주소를 "…/"로 적어도 "//reset-password" 같은 링크가 나오면 안 된다
     @Test
     @DisplayName("링크 기준 주소 끝에 슬래시가 있어도 주소가 중복되지 않는다")
-    void trailingSlashInBaseUrlDoesNotDuplicate() {
+    void trailingSlashInBaseUrlDoesNotDuplicate() throws Exception {
+        // given: 실제 MimeMessage 를 만들어 주는 가짜 발송기
+        stubMimeMessage();
+
         // when: 기준 주소 끝에 / 가 붙은 설정으로 재설정 메일을 보낸다
         new AccountMailService(mailSender, new AccountMailProperties(FROM, BASE_URL + "/"), MailRecorder.NONE)
                 .onPasswordReset(new AccountMailEvents.PasswordReset(TO, "홍길동", "token"));
 
         // then: 링크에 슬래시가 한 번만 들어간다
-        assertThat(sentMail().getText())
+        assertThat(part(sentMail(), "text/plain"))
                 .contains(BASE_URL + "/reset-password?token=token")
                 .doesNotContain(BASE_URL + "//");
     }
@@ -93,7 +110,8 @@ class AccountMailServiceTest {
     @DisplayName("SMTP 발송에 실패해도 예외를 던지지 않는다")
     void smtpFailureDoesNotThrow() {
         // given: SMTP 발송이 실패한다
-        doThrow(new MailSendException("SMTP 연결 실패")).when(mailSender).send(any(SimpleMailMessage.class));
+        stubMimeMessage();
+        doThrow(new MailSendException("SMTP 연결 실패")).when(mailSender).send(any(MimeMessage.class));
 
         // when & then: 재설정 메일 처리가 예외 없이 끝난다
         assertThatCode(() -> service().onPasswordReset(
@@ -133,11 +151,41 @@ class AccountMailServiceTest {
         return new AccountMailService(mailSender, new AccountMailProperties(FROM, BASE_URL), MailRecorder.NONE);
     }
 
+    // 가짜 발송기가 실제 MimeMessage 를 만들어 주게 한다(글자·HTML 두 본문을 담는 메일)
+    private void stubMimeMessage() {
+        when(mailSender.createMimeMessage()).thenAnswer(inv -> new MimeMessage(Session.getInstance(new Properties())));
+    }
+
     // 가짜 발송기에 한 번 넘긴 메일을 꺼낸다
-    private SimpleMailMessage sentMail() {
-        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+    private MimeMessage sentMail() throws Exception {
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender).send(captor.capture());
-        return captor.getValue();
+        // 실제 발송 때처럼 머리글(Content-Type)을 확정해야 여러 부분으로 된 본문을 종류별로 읽을 수 있다
+        MimeMessage message = captor.getValue();
+        message.saveChanges();
+        return message;
+    }
+
+    // 주소 목록을 글자 주소로
+    private static String[] addresses(Address[] list) {
+        return java.util.Arrays.stream(list).map(a -> ((InternetAddress) a).getAddress()).toArray(String[]::new);
+    }
+
+    // 여러 부분으로 된 메일에서 주어진 종류(text/plain, text/html)의 본문을 찾는다
+    private static String part(Part p, String type) throws Exception {
+        if (p.isMimeType(type)) {
+            return (String) p.getContent();
+        }
+        if (p.isMimeType("multipart/*")) {
+            Multipart mp = (Multipart) p.getContent();
+            for (int i = 0; i < mp.getCount(); i++) {
+                String found = part(mp.getBodyPart(i), type);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     // 이름으로 서비스의 공개 메서드를 찾는다(애너테이션 확인용)

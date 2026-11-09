@@ -120,12 +120,12 @@ class TeamLeadAssignerLockTest {
         // when: 자리를 비움
         sync.assign(kimLead, List.of(), false);
 
-        // then: 끄는 쿼리 없음, 해제 로그 없음, 자리 비움 로그는 있음
+        // then: 끄는 쿼리 없음, 해제 로그 없음, 팀장 해제 로그는 있음
         verify(departmentRepository, never()).turnOffAutoApproval(anyLong());
         verify(auditService, never()).record(eq("auto_approve_reset"), eq("departments"), eq("11"),
                 org.mockito.ArgumentMatchers.anyString(), eq(true));
         verify(auditService).record(eq("lead_vacate"), eq("departments"), eq("11"),
-                contains("개발팀 팀장 자리 비움"), eq(true));
+                contains("개발팀 팀장 해제"), eq(true));
     }
 
     // 퇴사로 맡던 자리를 모두 비울 때도 같은 틈이 있다. 맡던 부서를 id 순으로 잠그고 DB 에서 켜진 것을 끈다.

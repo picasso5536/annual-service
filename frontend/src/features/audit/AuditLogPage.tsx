@@ -78,12 +78,12 @@ export default function AuditLogPage() {
       </div>
 
       <form onSubmit={onSearch} className="flex gap-2">
-        <div className="relative max-w-sm flex-1">
+        <div className="relative max-w-lg flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="pl-9"
-            aria-label="사용자·동작·대상·결과·날짜 검색"
-            placeholder="사용자·동작·대상·결과·날짜(2026-10-01) 검색"
+            aria-label="사용자·동작·대상·결과·날짜·시각 검색"
+            placeholder="사용자·동작·대상·결과·날짜(2026-10-01)·시각(13:01) 검색"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
@@ -95,14 +95,16 @@ export default function AuditLogPage() {
 
       <Card>
         <CardContent className="p-0">
-          <Table>
+          {/* 칸 너비를 글자 길이가 아니라 고정 값으로 정한다(table-fixed). 자동 너비면 쪽마다 들어 있는 글이 달라
+              쪽을 넘길 때마다 칸 사이가 달라졌다(2026-11-05 사용자 확인). 넘치는 글은 말줄임(…)하고 마우스를 올리면 전체가 보인다 */}
+          <Table className="min-w-[880px] table-fixed">
             <TableHeader>
               <TableRow>
                 <SortableTableHead sortKey="time" sort={sort} onSort={toggle} className="w-[170px]">시간</SortableTableHead>
-                <SortableTableHead sortKey="actor" sort={sort} onSort={toggle}>사용자</SortableTableHead>
-                <SortableTableHead sortKey="action" sort={sort} onSort={toggle}>동작</SortableTableHead>
-                <SortableTableHead sortKey="entity" sort={sort} onSort={toggle}>대상</SortableTableHead>
-                <SortableTableHead sortKey="result" sort={sort} onSort={toggle}>결과</SortableTableHead>
+                <SortableTableHead sortKey="actor" sort={sort} onSort={toggle} className="w-[130px]">사용자</SortableTableHead>
+                <SortableTableHead sortKey="action" sort={sort} onSort={toggle} className="w-[170px]">동작</SortableTableHead>
+                <SortableTableHead sortKey="entity" sort={sort} onSort={toggle} className="w-[150px]">대상</SortableTableHead>
+                <SortableTableHead sortKey="result" sort={sort} onSort={toggle} className="w-[80px]">결과</SortableTableHead>
                 <SortableTableHead sortKey="detail" sort={sort} onSort={toggle}>상세</SortableTableHead>
               </TableRow>
             </TableHeader>
@@ -119,13 +121,13 @@ export default function AuditLogPage() {
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {formatDateTime(a.createdAt)}
                     </TableCell>
-                    <TableCell className="font-medium">{a.actorName}</TableCell>
-                    <TableCell>
+                    <TableCell className="truncate font-medium" title={a.actorName}>{a.actorName}</TableCell>
+                    <TableCell className="truncate" title={a.actionLabel}>
                       <Badge variant={NEGATIVE_ACTIONS.has(a.action) ? "destructive" : "secondary"}>
                         {a.actionLabel}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="truncate">
                       {a.entityLabel ?? a.entityType}
                       {a.entityId && <span className="text-muted-foreground"> #{a.entityId}</span>}
                     </TableCell>
@@ -134,7 +136,7 @@ export default function AuditLogPage() {
                         {a.success ? "성공" : "실패"}
                       </Badge>
                     </TableCell>
-                    <TableCell className="max-w-[320px] truncate text-xs text-muted-foreground" title={a.detail}>
+                    <TableCell className="truncate text-xs text-muted-foreground" title={a.detail}>
                       {a.detail}
                     </TableCell>
                   </TableRow>

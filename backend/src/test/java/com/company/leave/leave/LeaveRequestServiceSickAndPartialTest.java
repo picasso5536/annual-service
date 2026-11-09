@@ -57,7 +57,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 병가 사용 조건(잔여 연차 1일 미만 + 대기 중 연차 신청 없음, 남은 연차는 소멸하지 않음), 공가(연차와 무관, 규정 선택)와
+ * 병가 사용 조건(잔여 연차 1일 미만 + 대기 중 연차 신청 없음, 남은 연차는 소멸하지 않음)과 승인,
+ * 경조사·공가 신청(연차와 무관, 규정 선택: 공가는 병가가 아니라 경조사와 같은 취급)과
  * 부분 휴가(반차·시간차, 같은 날 합계 1일, 정책 켜기/끄기).
  * 기준일 2027-05-04(화). 공휴일 없음. 일수 계산은 실제 WorkdayCalculator.
  *
@@ -75,7 +76,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * </ul>
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("병가·공가 조건과 부분 휴가")
+@DisplayName("병가·경조사·공가 신청과 부분 휴가")
 class LeaveRequestServiceSickAndPartialTest {
 
     private static final LocalDate TUE = LocalDate.of(2027, 5, 4);
@@ -167,9 +168,9 @@ class LeaveRequestServiceSickAndPartialTest {
                 .thenAnswer(inv -> Optional.ofNullable(saved.get(inv.<Long>getArgument(0))));
     }
 
-    // 병가·공가를 신청할 수 있는 조건(병가: 잔여 1일 미만 + 결재 대기 연차 없음)
+    // 병가를 신청할 수 있는 조건(잔여 1일 미만 + 결재 대기 연차 없음)
     @Nested
-    @DisplayName("병가·공가 신청 조건")
+    @DisplayName("병가 신청 조건")
     class ApplyConditions {
 
         // 병가는 연차를 다 쓴 뒤(잔여 1일 미만)에만 쓴다. 남은 일수를 문구로 알려 준다.
@@ -187,49 +188,6 @@ class LeaveRequestServiceSickAndPartialTest {
                     });
             // then: 저장하지 않는다
             verify(requestRepository, never()).save(any());
-        }
-
-        // 공가는 연차와 무관(23c6e1f): 병가와 달리 잔여가 있어도 신청되고 차감하지 않는다.
-        @Test
-        @DisplayName("공가는 연차와 무관해 잔여 연차가 있어도 신청되고 차감하지 않는다")
-        void officialLeaveIsAppliedWithoutDeductionEvenWithAnnualRemaining() {
-            // given: 잔여 10일
-            setRemaining(10);
-
-            // when: 공가 신청(규정 없음)
-            LeaveRequest request = request(publicDuty, null);
-
-            // then: 결재 대기, 차감 0, 잔여 10일 그대로
-            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(request.getDeductedDays()).isEqualByComparingTo("0");
-            assertThat(balance.remaining()).isEqualByComparingTo("10");
-        }
-
-        // 공가에 규정(예비군 등)이 있으면 경조사처럼 규정을 골라야 하고, 골라도 연차는 차감하지 않는다.
-        @Test
-        @DisplayName("공가에 규정이 있으면 예비군처럼 규정을 골라야 하고 연차는 그대로다")
-        void officialLeaveWithRulesRequiresRuleAndKeepsAnnualBalance() {
-            // given: 잔여 10일, 공가 규정 "예비군 1일"
-            setRemaining(10);
-            SpecialLeaveRule reserveForces = new SpecialLeaveRule("예비군", BigDecimal.ONE, "OFFICIAL", 1, null);
-            ReflectionTestUtils.setField(reserveForces, "id", 31L);
-            when(leaveTypeService.specialRulesOf(publicDuty)).thenReturn(List.of(reserveForces));
-
-            // when & then: 규정 없이 신청하면 규정 선택 오류
-            assertThatThrownBy(() -> request(publicDuty, null))
-                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_INVALID);
-                        assertThat(ex.getMessage()).contains("공가는 사유(규정)를 선택해야");
-                    });
-            // when: 예비군 규정을 골라 신청
-            LeaveRequestDtos.Response response = service.create(EMP,
-                    new LeaveRequestDtos.Create(publicDuty.getId(), TUE, TUE, "예비군 훈련", null, 31L));
-            LeaveRequest request = saved.get(response.id());
-
-            // then: 규정 이름 기록, 차감 0, 잔여 10일 그대로
-            assertThat(request.getSpecialRuleName()).isEqualTo("예비군");
-            assertThat(request.getDeductedDays()).isEqualByComparingTo("0");
-            assertThat(balance.remaining()).isEqualByComparingTo("10");
         }
 
         // 병가의 두 번째 조건: 결재 대기 중인 연차 신청이 있으면 잔여가 1일 미만이어도 병가를 신청할 수 없다.
@@ -285,10 +243,60 @@ class LeaveRequestServiceSickAndPartialTest {
             // when & then: 병가가 결재 대기로 저장된다
             assertThat(request(sick, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
+    }
+
+    // 경조사·공가는 연차와 무관(차감 방식 "연차와 무관"): 남은 연차와 상관없이 신청되고 차감하지 않는다.
+    // 공가는 병가가 아니라 경조사와 같은 취급이다(예비군·민방위 등 규정을 골라 신청, 23c6e1f).
+    @Nested
+    @DisplayName("경조사·공가 신청")
+    class CondolenceAndOfficialApply {
+
+        // 공가는 연차와 무관(23c6e1f): 병가와 달리 잔여가 있어도 신청되고 차감하지 않는다.
+        @Test
+        @DisplayName("공가는 연차와 무관해 잔여 연차가 있어도 신청되고 차감하지 않는다")
+        void officialLeaveIsAppliedWithoutDeductionEvenWithAnnualRemaining() {
+            // given: 잔여 10일
+            setRemaining(10);
+
+            // when: 공가 신청(규정 없음)
+            LeaveRequest request = request(publicDuty, null);
+
+            // then: 결재 대기, 차감 0, 잔여 10일 그대로
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request.getDeductedDays()).isEqualByComparingTo("0");
+            assertThat(balance.remaining()).isEqualByComparingTo("10");
+        }
+
+        // 공가에 규정(예비군 등)이 있으면 경조사처럼 규정을 골라야 하고, 골라도 연차는 차감하지 않는다.
+        @Test
+        @DisplayName("공가에 규정이 있으면 예비군처럼 규정을 골라야 하고 연차는 그대로다")
+        void officialLeaveWithRulesRequiresRuleAndKeepsAnnualBalance() {
+            // given: 잔여 10일, 공가 규정 "예비군 1일"
+            setRemaining(10);
+            SpecialLeaveRule reserveForces = new SpecialLeaveRule("예비군", BigDecimal.ONE, "OFFICIAL", 1, null);
+            ReflectionTestUtils.setField(reserveForces, "id", 31L);
+            when(leaveTypeService.specialRulesOf(publicDuty)).thenReturn(List.of(reserveForces));
+
+            // when & then: 규정 없이 신청하면 규정 선택 오류
+            assertThatThrownBy(() -> request(publicDuty, null))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_INVALID);
+                        assertThat(ex.getMessage()).contains("공가는 사유(규정)를 선택해야");
+                    });
+            // when: 예비군 규정을 골라 신청
+            LeaveRequestDtos.Response response = service.create(EMP,
+                    new LeaveRequestDtos.Create(publicDuty.getId(), TUE, TUE, "예비군 훈련", null, 31L));
+            LeaveRequest request = saved.get(response.id());
+
+            // then: 규정 이름 기록, 차감 0, 잔여 10일 그대로
+            assertThat(request.getSpecialRuleName()).isEqualTo("예비군");
+            assertThat(request.getDeductedDays()).isEqualByComparingTo("0");
+            assertThat(balance.remaining()).isEqualByComparingTo("10");
+        }
 
         // 연차 소진 조건은 병가만의 것이다. 연차와 무관한 다른 종류(경조사)는 잔여와 상관없다.
         @Test
-        @DisplayName("병가 공가가 아닌 비차감 휴가는 잔여와 관계없이 신청할 수 있다")
+        @DisplayName("경조사는 잔여 연차가 있어도 병가 조건 없이 신청된다")
         void allowsOtherNonDeductLeaveRegardlessOfRemaining() {
             // given: 잔여 10일
             setRemaining(10);
@@ -300,7 +308,7 @@ class LeaveRequestServiceSickAndPartialTest {
 
     // 병가 승인 때 남은 연차를 그대로 두는지, 승인 때 조건 다시 보기, 예전 소멸분 되돌리기
     @Nested
-    @DisplayName("병가·공가 승인")
+    @DisplayName("병가 승인")
     class ApprovalAndForfeit {
 
         // 2026-10-27 사용자 결정: 병가가 승인되어도 남은 1일 미만 연차(0.5일)는 소멸하지 않고 그대로 남는다.
@@ -795,9 +803,10 @@ class LeaveRequestServiceSickAndPartialTest {
         }
     }
 
-    // 경조사 규정: 규정 선택 필수, 근무일 기준 규정 일수, 반일(0.5일) 규정은 오전·오후 반차, 연간 사용 횟수
+    // 경조사·공가 규정: 규정 선택 필수, 근무일 기준 규정 일수, 반일(0.5일) 규정은 오전·오후 반차, 연간 사용 횟수.
+    // 공가도 같은 규정 방식을 쓴다(예비군·민방위). 여기서는 경조사 규정을 예로 든다
     @Nested
-    @DisplayName("경조사 규정")
+    @DisplayName("경조사·공가 규정")
     class CondolenceRules {
 
         // 2027-05-04(화) ~ 05-10(월): 달력 7일, 근무일 5일(주말 제외)

@@ -1,6 +1,7 @@
 package com.company.leave.common.exception;
 
 import com.company.leave.common.dto.ApiResponse;
+import com.company.leave.common.validation.PhoneNumber;
 import com.company.leave.common.validation.SingleLine;
 import com.company.leave.common.web.RequestBodyLimitFilter;
 import com.company.leave.leave.domain.LeaveRequest;
@@ -41,6 +42,10 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    /** 오류 문구가 사용자에게 보여 줄 문장인 검사: 이 검사에 걸리면 기본 문구 대신 그 문장을 message 로 보낸다 */
+    private static final java.util.Set<String> USER_SENTENCE_CONSTRAINTS =
+            java.util.Set.of(SingleLine.class.getSimpleName(), PhoneNumber.class.getSimpleName());
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException ex) {
         ErrorCode code = ex.getErrorCode();
@@ -52,18 +57,19 @@ public class GlobalExceptionHandler {
      * 요청 본문 검사 실패. 화면은 message 만 보이므로 기본은 "입력값이 올바르지 않습니다."이고, 칸별 문구는 details 에 둔다.
      * 단 한 줄 칸의 줄바꿈·탭({@link SingleLine})은 화면 입력으로는 잘 생기지 않아(붙여넣기·직접 호출) 무엇이 틀렸는지 알기
      * 어렵다. 그 문구는 칸 이름이 든 문장이라 message 로 그대로 보인다(2026-11-03 ZAP Z1).
+     * 전화번호 형식({@link PhoneNumber})도 어떻게 고치면 되는지 알려 주는 문장이라 그대로 보인다(2026-11-05).
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
         String message = ErrorCode.INVALID_INPUT.defaultMessage();
-        boolean singleLineFound = false;
+        boolean sentenceFound = false;
         for (FieldError fe : ex.getBindingResult().getFieldErrors()) {
             fieldErrors.putIfAbsent(fe.getField(), fe.getDefaultMessage());
-            if (!singleLineFound && SingleLine.class.getSimpleName().equals(fe.getCode())
+            if (!sentenceFound && USER_SENTENCE_CONSTRAINTS.contains(fe.getCode())
                     && fe.getDefaultMessage() != null) {
                 message = fe.getDefaultMessage();
-                singleLineFound = true;
+                sentenceFound = true;
             }
         }
         return ResponseEntity.status(ErrorCode.INVALID_INPUT.status())

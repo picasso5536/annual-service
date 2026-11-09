@@ -18,13 +18,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SETTINGS_TABS, sectionOf } from "@/lib/pageSections";
 import { useServerForm } from "@/lib/useServerForm";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
+import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
 import MailCcCard from "./MailCcCard";
 
-// 서버 검증과 동일: 이름 필수(100자), 전화번호 30자. 직급은 인사관리자가 정한다(2026-10-27 사용자 결정)
+// 서버 검증과 동일: 이름 필수(100자), 전화번호 30자·형식(lib/phone.ts). 직급은 인사관리자가 정한다(2026-10-27 사용자 결정)
 const profileSchema = z.object({
   name: z.string().trim().min(1, "이름을 입력하세요.").max(100, "이름은 100자 이하여야 합니다."),
-  phone: z.string().max(30, "전화번호는 30자 이하여야 합니다."),
+  phone: z.string().max(30, "전화번호는 30자 이하여야 합니다.").refine(isValidPhone, PHONE_MESSAGE),
 });
 type ProfileValues = z.infer<typeof profileSchema>;
 

@@ -3,6 +3,7 @@ package com.company.leave.common.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.company.leave.common.SharedPostgres;
 import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.api.FlywayException;
@@ -11,9 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 개인정보 칸 암호화 마이그레이션 V33(칸 넓히기·email_hash 칸), V34(제자리 암호화), V35(입사일·퇴사일)를 실제 PostgreSQL 로 본다.
@@ -28,8 +27,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("개인정보 암호화 마이그레이션 V33·V34·V35(실제 PostgreSQL)")
 class PersonalDataEncryptionMigrationIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("crypto_migration");
 
     private static final FieldCipher CIPHER = TestCrypto.cipher();
 

@@ -9,11 +9,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "audit_logs")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AuditLog {
 
     /**
@@ -55,9 +58,6 @@ public class AuditLog {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
-
-    protected AuditLog() {
-    }
 
     public AuditLog(Long actorId, String actorName, String action,
                     String entityType, String entityId, String detail, boolean success) {

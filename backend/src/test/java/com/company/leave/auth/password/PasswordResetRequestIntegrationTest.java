@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.SessionTerminator;
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.repository.EmployeeRepository;
@@ -35,9 +36,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 비밀번호 찾기 요청이 실제 트랜잭션 프록시·DB 에서 동작하는지. 모의 저장소 테스트로는 트랜잭션 없이
@@ -51,8 +50,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("비밀번호 찾기 요청(실제 PostgreSQL)")
 class PasswordResetRequestIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("password_reset");
 
     private static final String EMAIL = "user@company.com";
     private static final EmployeeRepository EMPLOYEES = mock(EmployeeRepository.class);

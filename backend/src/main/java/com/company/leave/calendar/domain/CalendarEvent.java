@@ -13,7 +13,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 캘린더 일정. 승인된 휴가(LEAVE_REQUEST), 관리자 등록(ADMIN_EVENT), 공휴일(HOLIDAY)을 표현.
@@ -22,6 +24,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "calendar_events")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CalendarEvent extends BaseTimeEntity {
 
     @Id
@@ -76,9 +79,6 @@ public class CalendarEvent extends BaseTimeEntity {
     /** 끝 시각(V30). 종료일의 시각, 시작 시각이 있을 때만 */
     @Column(name = "end_time")
     private LocalTime endTime;
-
-    protected CalendarEvent() {
-    }
 
     private CalendarEvent(Builder b) {
         this.title = b.title;

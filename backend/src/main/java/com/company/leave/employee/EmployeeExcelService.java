@@ -2,6 +2,7 @@ package com.company.leave.employee;
 
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.common.validation.PhoneNumber;
 import com.company.leave.common.validation.SingleLine;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
@@ -314,7 +315,12 @@ public class EmployeeExcelService {
         if (violations.isEmpty()) {
             return;
         }
+        // 전화번호 형식이 틀리면 그 안내 하나만(30자 넘음·탭은 모두 형식 위반이기도 해서 같은 칸 안내가 겹친다)
+        boolean phoneFormat = violations.stream()
+                .anyMatch(v -> v.getConstraintDescriptor().getAnnotation() instanceof PhoneNumber);
         String message = violations.stream()
+                .filter(v -> !phoneFormat || !"phone".equals(v.getPropertyPath().toString())
+                        || v.getConstraintDescriptor().getAnnotation() instanceof PhoneNumber)
                 .map(EmployeeExcelService::rowMessage)
                 .sorted()
                 .distinct()
@@ -325,7 +331,9 @@ public class EmployeeExcelService {
     /** 검사 위반 하나의 행 안내(끝 마침표 없이, 모아서 한 번만 붙인다). */
     private static String rowMessage(ConstraintViolation<?> v) {
         // 셀 안 줄바꿈(Alt+Enter)·탭: "이름에는 줄바꿈이나 탭 같은 … 쓸 수 없습니다" 처럼 칸 이름이 든 검사 문구를 그대로
-        if (v.getConstraintDescriptor().getAnnotation() instanceof SingleLine) {
+        // 전화번호 형식도 "010-1234-5678 처럼" 고칠 방법이 든 문구를 그대로
+        if (v.getConstraintDescriptor().getAnnotation() instanceof SingleLine
+                || v.getConstraintDescriptor().getAnnotation() instanceof PhoneNumber) {
             return v.getMessage().replaceFirst("\\.$", "");
         }
         return switch (v.getPropertyPath().toString()) {

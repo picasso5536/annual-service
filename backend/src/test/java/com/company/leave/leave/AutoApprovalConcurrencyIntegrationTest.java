@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.company.leave.audit.AuditService;
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.calendar.repository.HolidayRepository;
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
@@ -67,9 +68,7 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 자동 승인(2026-10-20)과 직원 잠금(점검 L5): 자동 승인이 켜진 신청이 동시에 들어오거나, 스위치를 켜며 기존 결재 대기를
@@ -86,8 +85,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class AutoApprovalConcurrencyIntegrationTest {
 
     // 클래스 전체가 함께 쓰는 PostgreSQL 16 컨테이너
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("auto_approval");
 
     /** 내년 3월 첫 화요일과 그다음 화요일: 같은 달력 연도, 오늘 이후, 근무일 */
     private static final LocalDate DAY1 = LocalDate.now().plusYears(1).withMonth(3).withDayOfMonth(1)

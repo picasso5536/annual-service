@@ -54,7 +54,7 @@ public final class AuditLabels {
         ACTIONS.put("auto_approve_reset", "자동 승인 해제");
         ACTIONS.put("lead_replace", "팀장 교체");
         ACTIONS.put("lead_assign", "팀장 지정");
-        ACTIONS.put("lead_vacate", "팀장 자리 비움");
+        ACTIONS.put("lead_vacate", "팀장 해제"); // 2026-11-05 "팀장 자리 비움"(상태)에서 동작 이름으로
         ACTIONS.put("auto_expire", "기한 경과 자동 취소");
         ACTIONS.put("withdraw", "철회");
         ACTIONS.put("revoke", "회수");

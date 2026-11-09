@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { MailWarning, Search, Send } from "lucide-react";
 import { promotionApi, type PromotionTarget } from "@/api/policy";
 import { extractErrorMessage } from "@/api/client";
@@ -24,6 +25,8 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import PromotionAutoSettings from "./PromotionAutoSettings";
 
 const MONTHS = [6, 5, 4, 3, 2, 1];
 
@@ -35,10 +38,40 @@ function urgency(daysLeft: number): "destructive" | "warning" | "secondary" {
 }
 
 /**
- * 연차 사용 촉진: 사용 기한(직원별 연차 기간의 마지막 날)이 N개월 안이고 남은 연차가 있는 직원을 찾아
- * 골라서 안내(앱 알림 + 메일)를 보낸다. 남은 기간은 서버가 계산한다.
+ * 정책 → 촉진 · 미사용: "수동 발송"(대상을 골라 직접 보냄)과 "자동 설정"(연차 촉진 자동 발송) 두 칸으로 나눈다.
+ * 2026-11-06 자동 설정 카드를 자동화 탭에서 옮겼다(같은 일이라 한곳에, 사용자 요청). 지금 칸은 ?sub=auto 로 주소에 남아
+ * 자동화 탭의 작업 줄에서 바로 자동 설정으로 올 수 있다. 두 칸 모두 띄워 두고 숨기기만 해서, 칸을 오가도 고치던 입력이 남는다.
  */
 export default function PromotionTab() {
+  const [params, setParams] = useSearchParams();
+  const sub = params.get("sub") === "auto" ? "auto" : "manual";
+  const changeSub = (v: string) => {
+    const next = new URLSearchParams(params);
+    if (v === "auto") next.set("sub", "auto");
+    else next.delete("sub");
+    setParams(next, { replace: true });
+  };
+  return (
+    <Tabs value={sub} onValueChange={changeSub}>
+      <TabsList>
+        <TabsTrigger value="manual">수동 발송</TabsTrigger>
+        <TabsTrigger value="auto">자동 설정</TabsTrigger>
+      </TabsList>
+      <TabsContent value="manual" forceMount className="data-[state=inactive]:hidden">
+        <PromotionManual />
+      </TabsContent>
+      <TabsContent value="auto" forceMount className="data-[state=inactive]:hidden">
+        <PromotionAutoSettings />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/**
+ * 수동 발송: 사용 기한(직원별 연차 기간의 마지막 날)이 N개월 안이고 남은 연차가 있는 직원을 찾아
+ * 골라서 안내(앱 알림 + 메일)를 보낸다. 남은 기간은 서버가 계산한다.
+ */
+function PromotionManual() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -107,7 +140,7 @@ export default function PromotionTab() {
         variant: "success",
       });
       setSelected(new Set());
-      // 자동화 탭의 "지금 실행하면 보낼 대상"과 알림도 바뀐다
+      // 자동 설정의 "지금 실행하면 보낼 대상"과 알림도 바뀐다
       for (const key of ["promotionTargets", "automation", "notifications"]) void qc.invalidateQueries({ queryKey: [key] });
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),

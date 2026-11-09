@@ -29,7 +29,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * 연차 정책 조회·저장: 활성 정책이 없으면 기본 정책을 만들고, 연차 정책 저장은 자동화 설정(촉진 자동 발송)을 건드리지 않으며,
- * 자동화 설정의 잘못된 값은 입력 오류로 돌려준다.
+ * 앞뒤가 안 맞는 값(없는 날짜, 기본 연차 > 상한 등)과 자동화 설정의 잘못된 값은 입력 오류로 돌려준다.
  *
  * <p>규칙 출처: docs/policy/policy-overview.md 1~3장(부여·당겨쓰기 상한), 5장(다음 기간 예약·금지 기간 처리 방식),
  * 10장(연차 부여 실행 시각). 관련 변경: 회계연도 시작일에 없는 날 차단(34f5659), 금지 기간 처리 방식(2bbe221),
@@ -111,6 +111,43 @@ class PolicyServiceTest {
                 new BigDecimal("15"), 2, BigDecimal.ONE, new BigDecimal("25"), true, 11, false, true, false,
                 0, 0, 0, null)))
                 .hasMessage("회계연도 시작일: 4월은 30일까지 있습니다.");
+    }
+
+    // 2026-11-06 사용자 요청: 상한 25일에 기본 연차 30일처럼 앞뒤가 안 맞는 값은 저장이 실패해야 한다.
+    // 저장되면 1년차부터 상한에 잘려 기본 연차 칸이 뜻을 잃고, 회계연도 첫날 입사자는 상한을 넘겨 받았다.
+    @Test
+    @DisplayName("기본 연차가 상한보다 크면 저장하지 않는다")
+    void rejectsBaseAnnualDaysAboveMax() {
+        // given: 기본 정책(기본 연차 15일, 상한 25일)
+        LeavePolicy policy = LeavePolicy.createDefault();
+        lenient().when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+
+        // when & then: 기본 30일·상한 25일은 400 입력 오류와 두 값을 적은 안내
+        assertThatThrownBy(() -> service.update(withBaseAndMax(new BigDecimal("30"), new BigDecimal("25"))))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(ex.getErrorCode().status().value()).isEqualTo(400);
+                    assertThat(ex.getMessage()).isEqualTo("기본 연차(30일)는 상한(최대 연차, 25일)보다 클 수 없습니다.");
+                });
+        // then: 정책은 그대로 기본 15일·상한 25일
+        assertThat(policy.getBaseAnnualDays()).isEqualByComparingTo("15");
+        assertThat(policy.getMaxAnnualDays()).isEqualByComparingTo("25");
+    }
+
+    // 막는 경계가 한 칸 어긋나 "기본 = 상한"(예: 둘 다 25일, 가산 없는 회사)까지 막지 않는지 본다.
+    @Test
+    @DisplayName("기본 연차가 상한과 같으면 저장한다")
+    void savesBaseAnnualDaysEqualToMax() {
+        // given: 기본 정책
+        LeavePolicy policy = LeavePolicy.createDefault();
+        when(policyRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(policy));
+
+        // when: 기본 25일·상한 25일로 저장
+        service.update(withBaseAndMax(new BigDecimal("25"), new BigDecimal("25")));
+
+        // then: 그대로 저장된다
+        assertThat(policy.getBaseAnnualDays()).isEqualByComparingTo("25");
+        assertThat(policy.getMaxAnnualDays()).isEqualByComparingTo("25");
     }
 
     // 예약 스위치가 없던 예전 화면이 저장해도 다음 기간 신청이 갑자기 막히지 않게, 빠진 값은 켜짐으로 본다.
@@ -258,6 +295,12 @@ class PolicyServiceTest {
         }
         // then: 상한은 5일 그대로
         assertThat(policy.getNegativeLimitDays()).isEqualByComparingTo("5");
+    }
+
+    /** 입사일 기준 연차 정책 저장 요청에 기본 연차와 상한(최대 연차)만 바꿔 넣는다. */
+    private static PolicyDtos.UpdateRequest withBaseAndMax(BigDecimal baseAnnualDays, BigDecimal maxAnnualDays) {
+        return new PolicyDtos.UpdateRequest(GrantBasis.HIRE_DATE, 1, 1, baseAnnualDays, 2, BigDecimal.ONE,
+                maxAnnualDays, true, 11, false, true, false, 0, 0, 0, null);
     }
 
     /** 입사일 기준·기본 15일·마이너스 허용인 연차 정책 저장 요청에 당겨쓰기 상한만 바꿔 넣는다. */

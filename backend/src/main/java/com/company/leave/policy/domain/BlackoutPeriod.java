@@ -7,7 +7,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 연차 사용 금지(블랙아웃) 기간. 이 기간과 겹치는 신청은 차단된다.
@@ -15,6 +17,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "blackout_periods")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BlackoutPeriod {
 
     @Id
@@ -29,9 +32,6 @@ public class BlackoutPeriod {
 
     @Column(nullable = false, length = 100)
     private String name;
-
-    protected BlackoutPeriod() {
-    }
 
     public BlackoutPeriod(LocalDate startDate, LocalDate endDate, String name) {
         this.startDate = startDate;

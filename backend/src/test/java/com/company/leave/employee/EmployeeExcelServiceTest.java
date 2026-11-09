@@ -360,7 +360,7 @@ class EmployeeExcelServiceTest {
     @Test
     @DisplayName("화면 등록과 같은 입력 검사를 하고 칸 이름으로 알린다")
     void validatesLikeScreenRegistrationAndNamesColumn() throws IOException {
-        // given: 이메일 형식 오류, 전화번호 31자(한도 30자), 날짜 형식 오류 세 행
+        // given: 이메일 형식 오류, 전화번호 31자(한도 30자이고 번호 모양도 아님), 날짜 형식 오류 세 행
         byte[] file = workbookBytes(NEW_HEADERS,
                 new String[] {"홍길동", "이메일아님", "", "", "", "2024-01-02", ""},
                 new String[] {"long@company.com", "전화초과", "", "", "0".repeat(31), "2024-01-02", ""},
@@ -369,11 +369,11 @@ class EmployeeExcelServiceTest {
         // when: 일괄 등록
         EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
 
-        // then: 아무도 등록하지 않고 행마다 칸 이름으로 알린다. 서비스 등록은 한 번도 부르지 않는다
+        // then: 아무도 등록하지 않고 행마다 칸 이름으로 알린다(전화번호는 고칠 방법이 든 형식 안내 하나만). 서비스 등록은 부르지 않는다
         assertThat(result.created()).isZero();
         assertThat(result.errors()).containsExactly(
                 "2행: 이메일 형식이 아닙니다.",
-                "3행: 전화번호는 30자까지입니다.",
+                "3행: 전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.",
                 "4행: 입사일 형식이 올바르지 않습니다(예: 2024-03-01): 2024/01/02");
         verify(employeeService, never()).create(any());
     }
@@ -392,11 +392,11 @@ class EmployeeExcelServiceTest {
         // when: 일괄 등록
         EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
 
-        // then: 정상 행만 등록하고, 앞의 두 행은 칸 이름이 든 문장으로 알린다
+        // then: 정상 행만 등록하고, 앞의 두 행은 칸 이름이 든 문장으로 알린다(탭이 든 전화번호는 번호 모양 안내로, 2026-11-05~)
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.errors()).containsExactly(
                 "2행: 이름에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.",
-                "3행: 전화번호에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.");
+                "3행: 전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.");
         assertThat(createRequests()).singleElement().extracting(EmployeeRequests.Create::name).isEqualTo("김철수");
     }
 

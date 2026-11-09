@@ -8,7 +8,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 일반 포상 항목(관리자 정의): 이름 | 설명 | 일수. 예: "프로젝트 완성" | "OO 프로젝트 마감으로 야근이 많아 지급" | 2일.
@@ -17,6 +19,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "award_items")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AwardItem extends BaseTimeEntity {
 
     @Id
@@ -35,9 +38,6 @@ public class AwardItem extends BaseTimeEntity {
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
-
-    protected AwardItem() {
-    }
 
     public AwardItem(String name, String description, BigDecimal days, int sortOrder) {
         update(name, description, days, sortOrder);

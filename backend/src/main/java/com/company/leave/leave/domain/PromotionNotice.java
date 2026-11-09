@@ -11,7 +11,9 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 연차 사용 촉진 안내 발송 이력 한 건. 사용 기한 전에 남은 연차를 알린 통보 증빙.
@@ -19,6 +21,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "promotion_notices")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PromotionNotice {
 
     @Id
@@ -59,9 +62,6 @@ public class PromotionNotice {
 
     @Column(name = "sent_at", nullable = false, updatable = false)
     private Instant sentAt = Instant.now();
-
-    protected PromotionNotice() {
-    }
 
     public PromotionNotice(Long employeeId, int balanceYear, LocalDate periodEnd, BigDecimal remainingDays,
                            int daysLeft, String email, Long sentBy, Integer autoMonths) {

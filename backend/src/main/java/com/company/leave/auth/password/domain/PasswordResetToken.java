@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -16,6 +17,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "password_reset_tokens")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PasswordResetToken {
 
     @Id
@@ -38,9 +40,6 @@ public class PasswordResetToken {
     @Getter(AccessLevel.NONE)
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
-
-    protected PasswordResetToken() {
-    }
 
     public PasswordResetToken(Long employeeId, String tokenHash, Instant createdAt, Instant expiresAt) {
         this.employeeId = employeeId;

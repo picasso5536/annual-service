@@ -2,14 +2,13 @@ package com.company.leave.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * V11: 여러 권한(employee_roles) → 권한 하나(employees.role). 가진 권한 중 가장 높은 것 하나만 남는다.
@@ -20,8 +19,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("권한 하나로 옮기기(V11)")
 class SingleRoleMigrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("single_role");
 
     // 여러 권한을 하나로 합칠 때 가장 높은 것을 고르지 않으면 인사관리자가 팀장·사원으로 내려가 관리 화면을 잃는다.
     // 권한이 하나도 없던 사람도 빈 값이 아니라 사원이 되어야 로그인할 수 있다.

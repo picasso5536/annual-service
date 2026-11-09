@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 결재·결재함·일정 범위는 모두 부서장(팀장 줄)을 기준으로 판단한다.
  * <p>부서장이 바뀌면 그 부서의 자동 승인 설정이 꺼진다({@link Department#assignLead}). 켜져 있던 것이 꺼지면 이벤트 로그에
  * "자동 승인 해제"를 남긴다(팀원 신청이 왜 다시 결재 대기로 가는지 찾을 수 있게).
- * <p>팀장 자리가 생기거나 비면 이벤트 로그에 "팀장 지정"·"팀장 자리 비움"을, 교체면 "팀장 교체"를 남긴다(2026-10-26 사용자
+ * <p>팀장 자리가 생기거나 비면 이벤트 로그에 "팀장 지정"·"팀장 해제"를, 교체면 "팀장 교체"를 남긴다(2026-10-26 사용자
  * 결정: 예전에는 "사용자 정보 수정"·"사용자 퇴사 처리"로만 남아 누가 어느 부서 팀장이었는지 알 수 없었다).
  */
 @Component
@@ -160,11 +160,11 @@ public class TeamLeadAssigner {
         }
     }
 
-    /** 팀장 자리를 비우고 이벤트 로그 "팀장 자리 비움: 개발팀 이개발(퇴사)"를 남긴다 */
+    /** 팀장 자리를 비우고 이벤트 로그 "개발팀 팀장 해제: 이개발(퇴사)"를 남긴다 */
     private void vacate(Department department, Employee lead, String why) {
         changeLead(department, null);
         recordAfterCommit("lead_vacate", department.getId(),
-                department.getName() + " 팀장 자리 비움: " + lead.getName() + "(" + why + ")");
+                department.getName() + " 팀장 해제: " + lead.getName() + "(" + why + ")");
     }
 
     /**
