@@ -273,7 +273,7 @@
 
   <div class="card">
     <h3><span class="sub-num">1-1</span> 늘어나는 메뉴와 기능</h3>
-    <p>인사관리자는 회사 전체를 다룹니다. 사원·팀장 메뉴에 아래가 더해지고, 왼쪽 메뉴의 <span class="ui">관리</span> 묶음에 관리 메뉴가 늘어납니다.</p>
+    <p>인사관리자는 회사 전체를 다룹니다. 사원·팀장 메뉴에 아래가 더해지고, 왼쪽 메뉴에 <span class="ui">관리</span> 묶음이 생깁니다.</p>
     <div class="table-wrap"><table>
       <thead><tr><th>어디</th><th>무엇이 더해지나</th><th>안내</th></tr></thead>
       <tbody>
@@ -295,7 +295,7 @@
     <h3><span class="sub-num">1-2</span> 결재 범위와 내 휴가</h3>
     <ul>
       <li>인사관리자는 <strong>모든 직원의 신청</strong>을 결재할 수 있습니다. 팀장이 결재할 건이라도 먼저 처리한 사람의 결재로 확정됩니다.</li>
-      <li>팀장 자리가 끝까지 비어 있는 부서의 신청은 인사관리자가 결재합니다. 팀 › 설정에서 최상위 부서(팀장 공석)의 자동 승인을 켜 두면 바로 자동 승인됩니다(처음에는 꺼짐).</li>
+      <li>팀장 자리가 끝까지 비어 있는 부서의 신청은 인사관리자가 결재합니다.</li>
       <li>인사관리자 본인의 휴가는 신청하면 바로 승인됩니다(자가 승인). 신청 창에 <span class="msg">결재 담당: 본인 승인 가능(자가 승인)</span>으로 나옵니다.</li>
       <li>인사관리자는 회사 최상위 부서에 소속됩니다. 팀장을 겸하면 맡은 팀에 소속됩니다.</li>
     </ul>
@@ -352,7 +352,7 @@
         </td><td>
           <ul>
             <li>같은 날 다른 휴가와 겹치는지</li>
-            <li>잔여 연차(모자라면 막지 않고 아래 확인 창으로 묻습니다), 경조사 규정, 병가 조건</li>
+            <li>잔여 연차, 경조사 규정, 병가 조건</li>
           </ul>
         </td></tr>
       </tbody>
@@ -380,7 +380,7 @@
     </ol>
     <p>취소하면 차감된 연차가 돌아가고, 캘린더에서 지워지고, 본인과 담당 팀장에게 알림과 메일이 갑니다. 캘린더의 날짜 상세 창에서도 같은 <span class="ui">강제 취소</span>를 할 수 있습니다(<a href="#s14">14장</a>).</p>
     <div class="note">
-      <p>인사관리자는 본인 휴가를 스스로 결재하는 대상이라, <strong>내 휴가</strong> 메뉴에서 자기 휴가를 취소하면(버튼 이름은 <span class="ui">취소 요청</span>) 결재를 거치지 않고 바로 취소가 확정됩니다. 사원과 같은 점은 시작한 휴가는 거기서 취소할 수 없다는 것뿐입니다. 이 강제 취소 창에서 취소하면 자기 휴가도 바로 취소됩니다.</p>
+      <p>인사관리자가 <strong>내 휴가</strong> 메뉴에서 자기 휴가를 취소하면 사원과 같이 취소 요청이 됩니다. 이 강제 취소 창에서 취소하면 자기 휴가도 바로 취소됩니다.</p>
     </div>
   </div>
 
@@ -418,7 +418,7 @@
       </li>
       <li>이름, 이메일, 직급, 부서, 입사일을 넣습니다. 직급은 <a href="#s10">10-2</a>에서 만든 목록에서 고릅니다. 입사일은 연차 계산의 기준이니 정확히 넣으세요.</li>
       <li><span class="ui">권한</span>에서 <span class="ui">팀장</span>·<span class="ui">인사관리자</span>를 고릅니다. 아무것도 고르지 않으면 사원입니다. 팀장을 고르면 <span class="ui">맡을 부서</span>를 고릅니다.</li>
-      <li><span class="ui">저장</span>을 누르고 <span class="msg">사용자를 추가할까요?</span> 확인 창에서 <span class="ui">추가</span>를 누르면 계정이 만들어지고, 그 사람에게 <strong>임시 비밀번호 메일</strong>이 갑니다. 처음 로그인할 때 비밀번호를 바꿔야 합니다.</li>
+      <li><span class="ui">저장</span>을 누르면 계정이 만들어지고, 그 사람에게 <strong>임시 비밀번호 메일</strong>이 갑니다. 처음 로그인할 때 비밀번호를 바꿔야 합니다.</li>
     </ol>
   </div>
 
@@ -514,7 +514,7 @@
     <p>왼쪽 메뉴의 <span class="ui">부서 관리</span>를 누르면 회사 부서가 나무 모양으로 나옵니다. 맨 위는 회사(최상위 부서)이고, 부서마다 팀장과 인원 수가 보입니다.</p>
     <figure class="shot"><a href="images/hr-admin/departments.png"><img src="images/hr-admin/departments.png" width="1440" height="900" loading="lazy" alt="부서 관리 화면. MLsoft 아래 개발팀, 경영지원팀, 디자인팀, 영업팀이 있고 개발팀 아래 서비스파트와 플랫폼파트가 있습니다."></a><figcaption>부서 관리 화면</figcaption></figure>
     <ul>
-      <li>부서 이름을 누르고 <span class="msg">'부서 이름' 부서 명단을 확인하시겠습니까?</span> 창에서 <span class="ui">확인</span>을 누르면 그 부서(하위 부서 포함)의 명단을 사용자 관리에서 보여 줍니다.</li>
+      <li>부서 이름을 누르면 그 부서의 명단을 사용자 관리에서 보여 줍니다.</li>
       <li>줄에 마우스를 올리면 <span class="ui">하위 부서 추가</span>, <span class="ui">수정</span>, <span class="ui">이동</span>, <span class="ui">삭제</span> 버튼이 나옵니다.</li>
     </ul>
   </div>
@@ -528,18 +528,14 @@
       <li><strong>수정</strong>: 줄의 <span class="ui">수정</span>을 누르면 부서명과 <span class="ui">팀장</span>을 바꿀 수 있습니다. 팀장은 재직자 중에서 고르고, <span class="ui">공석</span>으로 비울 수도 있습니다.</li>
     </ul>
     <figure class="shot"><img src="images/hr-admin/dept-edit.png" width="544" height="558" loading="lazy" alt="부서 수정 창. 부서명과 팀장 칸이 있고 팀장 목록 맨 위에 공석이 있습니다."><figcaption>부서 수정 창</figcaption></figure>
-    <p>팀장을 바꾸면 <span class="msg">팀장을 바꿀까요?</span> 확인이 뜹니다(원래 팀장이 있던 부서를 다른 사람으로 바꾸면 <span class="msg">팀장을 교체할까요?</span>). 바뀐 부서는 신청·취소 자동 승인이 꺼집니다. 사용자 관리의 <span class="ui">맡을 부서</span>로 정해도 결과는 같습니다.</p>
+    <p>팀장을 바꾸면 <span class="msg">팀장을 바꿀까요?</span> 확인이 뜹니다. 바뀐 부서는 신청·취소 자동 승인이 꺼집니다. 사용자 관리의 <span class="ui">맡을 부서</span>로 정해도 결과는 같습니다.</p>
   </div>
 
   <hr class="sep">
 
   <div class="card">
     <h3><span class="sub-num">5-3</span> 부서 옮기기</h3>
-    <p>두 가지 방법이 있습니다. 하위 부서도 함께 옮겨집니다.</p>
-    <ul>
-      <li>줄의 <span class="ui">이동</span>을 누르고 <span class="ui">이동할 상위 부서</span>를 고른 뒤 <span class="ui">저장</span>을 누릅니다. <span class="msg">'부서 이름' 부서를 이동할까요?</span> 확인에서 <span class="ui">이동</span>을 누릅니다.</li>
-      <li>줄 왼쪽 손잡이를 끌어 다른 부서 위에 놓습니다. <span class="msg">부서를 옮길까요?</span> 확인에서 <span class="ui">옮기기</span>를 누릅니다.</li>
-    </ul>
+    <p>줄의 <span class="ui">이동</span>을 누르고 <span class="ui">이동할 상위 부서</span>를 고르거나, 줄 왼쪽 손잡이를 끌어 다른 부서 위에 놓습니다. <span class="msg">부서를 옮길까요?</span> 확인에서 <span class="ui">옮기기</span>를 누르면 하위 부서도 함께 옮겨집니다.</p>
     <figure class="shot"><img src="images/hr-admin/dept-move.png" width="544" height="246" loading="lazy" alt="부서 이동 창. 이동할 상위 부서를 고릅니다."><figcaption>부서 이동 창</figcaption></figure>
     <p>자기 자신이나 자기 하위 부서 아래로는 옮길 수 없고, 최상위로 빼낼 수도 없습니다. 부서를 옮기면 결재자(위로 올라가며 처음 만나는 팀장)도 새 구조를 따라 바뀝니다.</p>
   </div>
@@ -604,7 +600,7 @@
 
   <div class="card">
     <h3><span class="sub-num">7-2</span> 기록 보기와 회수</h3>
-    <p><span class="ui">기록 · 회수</span> 탭에서 처리된 포상을 봅니다. 처음에는 <span class="ui">승인 · 지급</span>만 보이고, 오른쪽 위 거르기에서 <span class="ui">회수</span>, <span class="ui">반려</span>, <span class="ui">철회</span>, <span class="ui">전체</span>를 고를 수 있습니다.</p>
+    <p><span class="ui">기록 · 회수</span> 탭에서 승인·지급·회수·반려된 포상을 모두 봅니다.</p>
     <figure class="shot"><a href="images/hr-admin/awards-history.png"><img src="images/hr-admin/awards-history.png" width="1440" height="900" loading="lazy" alt="포상 관리의 기록 · 회수 탭"></a><figcaption>기록 · 회수 탭</figcaption></figure>
     <ul>
       <li>잘못 준 포상은 줄의 <span class="ui">회수</span>를 누르고 <span class="ui">회수 사유</span>를 적어 거둬들입니다.</li>
@@ -646,7 +642,7 @@
 
   <div class="card">
     <h3><span class="sub-num">9-1</span> 부여 기준</h3>
-    <p>왼쪽 메뉴의 <span class="ui">시스템 설정</span>을 누르면 <span class="ui">연차 정책</span> 탭이 열립니다. 바꾼 뒤에는 <span class="ui">정책 저장</span>을 눌러야 적용됩니다. 넓은 화면에서는 오른쪽 <span class="ui">정책 요약</span> 아래에, 좁은 화면에서는 맨 아래에 있습니다.</p>
+    <p>왼쪽 메뉴의 <span class="ui">시스템 설정</span>을 누르면 <span class="ui">연차 정책</span> 탭이 열립니다. 바꾼 뒤에는 맨 아래 <span class="ui">정책 저장</span>을 눌러야 적용됩니다.</p>
     <figure class="shot"><img src="images/hr-admin/pol-grant.png" width="920" height="274" loading="lazy" alt="부여 기준 카드. 연차 부여 기준과 연차 부여·소멸 실행 시각이 있습니다."><figcaption>부여 기준</figcaption></figure>
     <ul>
       <li><span class="ui">연차 부여 기준</span>: <span class="ui">입사일 기준 (근로기준법 원칙)</span>은 사람마다 입사 기념일에, <span class="ui">회계연도 기준 (일괄 부여)</span>는 정한 날(<span class="ui">회계 시작 월</span>·<span class="ui">회계 시작 일</span>)에 모두 함께 연차를 줍니다.</li>
@@ -670,8 +666,7 @@
   <div class="card">
     <h3><span class="sub-num">9-3</span> 근속 가산 연차</h3>
     <figure class="shot"><img src="images/hr-admin/pol-tenure.png" width="920" height="306" loading="lazy" alt="근속 가산 연차 카드. 기본 연차, 상한, 가산 주기, 가산량 칸이 있습니다."><figcaption>근속 가산 연차</figcaption></figure>
-    <p>1년 이상 근무하면 <span class="ui">기본 연차(1년 이상)</span>를 주고, <span class="ui">가산 주기</span>마다 <span class="ui">가산량</span>을 더해 <span class="ui">상한(최대 연차)</span>까지 늘립니다. 기본값(15일, 2년마다 1일, 최대 25일)이 근로기준법 기준입니다. <span class="ui">기본 연차(1년 이상)</span>가 <span class="ui">상한(최대 연차)</span>보다 크면 <span class="msg">기본 연차(N일)는 상한(최대 연차, M일)보다 클 수 없습니다.</span>가 나오고 저장되지 않습니다.</p>
-    <p>1년 미만은 입사일 기준이면 한 달 근무할 때마다 1일씩, 최대 11일입니다. 회계연도 기준이면 회계연도 중간에 들어온 사람은 그해 남은 기간에 비례해 기본 연차를 받고, 이 값에도 상한이 적용됩니다.</p>
+    <p>1년 이상 근무하면 <span class="ui">기본 연차(1년 이상)</span>를 주고, <span class="ui">가산 주기</span>마다 <span class="ui">가산량</span>을 더해 <span class="ui">상한(최대 연차)</span>까지 늘립니다. 기본값(15일, 2년마다 1일, 최대 25일)이 근로기준법 기준입니다. 1년 미만은 한 달 근무할 때마다 1일씩, 최대 11일입니다.</p>
   </div>
 
   <hr class="sep">
@@ -692,7 +687,7 @@
   <div class="card">
     <h3><span class="sub-num">9-5</span> 금지 기간과 겹치는 휴가 처리</h3>
     <figure class="shot"><img src="images/hr-admin/pol-blackout-mode.png" width="920" height="264" loading="lazy" alt="사용 금지 기간을 등록할 때 겹치는 기존 휴가 카드. 승인된 휴가만 유지와 모두 취소 중 하나를 고릅니다."><figcaption>금지 기간과 겹치는 휴가 처리</figcaption></figure>
-    <p>블랙아웃(<a href="#s11">11-1</a>)을 새로 등록하거나 기간을 늘려 고칠 때 그 기간에 이미 있는 휴가를 어떻게 할지 고릅니다.</p>
+    <p>블랙아웃(<a href="#s11">11-1</a>)을 새로 등록할 때 그 기간에 이미 있는 휴가를 어떻게 할지 고릅니다.</p>
     <ul>
       <li><span class="ui">승인된 휴가만 유지 (기본)</span>: 결재 대기 휴가만 자동 반려합니다.</li>
       <li><span class="ui">모두 취소</span>: 승인된 휴가도 자동 취소하고 연차를 돌려줍니다.</li>
@@ -704,7 +699,7 @@
 
   <div class="card">
     <h3><span class="sub-num">9-6</span> 저장과 전 직원 재계산</h3>
-    <figure class="shot"><img src="images/hr-admin/pol-buttons.png" width="800" height="144" loading="lazy" alt="정책 저장 버튼과 전 직원 연차 부여/재계산 버튼"><figcaption>정책 요약 아래 버튼</figcaption></figure>
+    <figure class="shot"><img src="images/hr-admin/pol-buttons.png" width="800" height="144" loading="lazy" alt="정책 저장 버튼과 전 직원 연차 부여/재계산 버튼"><figcaption>맨 아래 버튼</figcaption></figure>
     <ul>
       <li><span class="ui">정책 저장</span>: 바꾼 정책을 저장합니다. 이후의 신청과 매일 실행되는 부여 작업부터 적용됩니다.</li>
       <li><span class="ui">전 직원 연차 부여/재계산</span>: 저장된 정책으로 모든 직원의 이번 기간 연차를 지금 바로 다시 계산합니다. 확인 창에 <code>연차 부여/재계산</code>을 그대로 입력해야 실행됩니다. 기간이 끝난 직원은 이때 남은 연차가 소멸됩니다.</li>
@@ -725,7 +720,7 @@
       <thead><tr><th>연차 차감 방식</th><th>뜻</th><th>예</th></tr></thead>
       <tbody>
         <tr><td><span class="ui">일반 연차 차감</span></td><td>쓴 만큼 연차에서 뺍니다.</td><td>연차, 반차, 시간차</td></tr>
-        <tr><td><span class="ui">연차 소진 완료 후 사용</span></td><td>남은 연차가 1일 미만이고 결재 대기 중인 연차 신청이 없을 때만 신청할 수 있습니다. 연차에서 빼지 않습니다.</td><td>병가</td></tr>
+        <tr><td><span class="ui">연차 소진 완료 후 사용</span></td><td>남은 연차가 1일 미만일 때만 신청할 수 있습니다. 연차에서 빼지 않습니다.</td><td>병가</td></tr>
         <tr><td><span class="ui">연차와 무관</span></td><td>연차에서 빼지 않고, 금지 기간에도 신청할 수 있습니다. 10-3의 규정으로 일수를 정합니다.</td><td>경조사, 공가</td></tr>
       </tbody>
     </table></div>
@@ -799,28 +794,23 @@
 
   <div class="card">
     <h3><span class="sub-num">12-1</span> 연차 사용 촉진 안내 보내기</h3>
-    <p>연차를 많이 남긴 직원에게 사용 기한 전에 "연차를 쓰라"는 안내를 보냅니다. <span class="ui">촉진 · 미사용</span> 탭 안에 <span class="ui">수동 발송</span>과 <span class="ui">자동 설정</span> 두 칸이 있습니다.</p>
-    <h4>수동 발송</h4>
+    <p>연차를 많이 남긴 직원에게 사용 기한 전에 "연차를 쓰라"는 안내를 보냅니다.</p>
     <figure class="shot"><img src="images/hr-admin/set-promotion.png" width="944" height="945" loading="lazy" alt="촉진 · 미사용 탭. 사용 기한까지 남은 개월 수로 직원을 거르고, 선택한 사람에게 촉진 안내를 발송합니다."><figcaption>촉진 · 미사용 탭</figcaption></figure>
     <ol class="steps">
       <li><span class="ui">사용 기한까지</span>에서 몇 개월 이하 남은 직원을 볼지 고릅니다(최대 6개월).</li>
       <li>표에서 보낼 사람을 고릅니다. 사용 기한, 남은 연차, 최근 발송일을 함께 볼 수 있습니다.</li>
       <li><span class="ui">선택한 N명에게 촉진 안내 발송</span>을 누르고 확인 창에서 <span class="ui">발송</span>을 누릅니다. 앱 알림과 메일이 가고, 되돌릴 수 없습니다.</li>
     </ol>
-    <h4>자동 설정</h4>
-    <ul>
-      <li><span class="ui">연차 촉진 자동 발송</span> 카드에서 <span class="ui">자동 발송 켜기</span>를 켜고 <span class="ui">발송 시기 (사용 기한 기준)</span>(기본 6개월 전·2개월 전)를 고른 뒤 <span class="ui">저장</span>을 누릅니다. 새로 켜면 <span class="msg">연차 촉진 자동 발송을 켤까요?</span> 확인 창이 뜹니다.</li>
-      <li>매일 09:00에 발송 시기에 들어온 직원에게 자동으로 보냅니다. 같은 시기에 이미 보낸 직원(수동 발송 포함)은 건너뜁니다.</li>
-    </ul>
   </div>
 
   <hr class="sep">
 
   <div class="card">
     <h3><span class="sub-num">12-2</span> 자동화</h3>
-    <figure class="shot"><a href="images/hr-admin/set-automation.png"><img src="images/hr-admin/set-automation.png" width="944" height="1067" loading="lazy" alt="자동화 탭. 자동 작업 목록과 상황별 메일·알림 자동 발송 표가 있습니다."></a><figcaption>자동화 탭</figcaption></figure>
+    <figure class="shot"><a href="images/hr-admin/set-automation.png"><img src="images/hr-admin/set-automation.png" width="944" height="1067" loading="lazy" alt="자동화 탭. 연차 촉진 자동 발송 카드, 자동 작업 목록, 상황별 메일·알림 자동 발송 표가 있습니다."></a><figcaption>자동화 탭</figcaption></figure>
     <ul>
-      <li><strong>자동 작업 목록</strong>: 공휴일 동기화(매일 00:10), 연차 부여·소멸(9-1의 시각), 연차 촉진 자동 발송(09:00), 자동 백업(13장)의 상태와 마지막 실행 결과를 봅니다. 줄을 누르면 그 설정 탭으로 갑니다(연차 촉진 자동 발송은 <span class="ui">촉진 · 미사용 › 자동 설정</span>, 12-1).</li>
+      <li><strong>연차 촉진 자동 발송</strong>: <span class="ui">자동 발송 켜기</span>를 켜고 <span class="ui">발송 시기 (사용 기한 기준)</span>(기본 6개월 전·2개월 전)를 고르면 매일 09:00에 해당 직원에게 자동으로 보냅니다. 같은 시기에 이미 수동으로 보낸 직원은 건너뜁니다.</li>
+      <li><strong>자동 작업 목록</strong>: 공휴일 동기화(매일 00:10), 연차 부여·소멸(9-1의 시각), 연차 촉진 자동 발송(09:00), 자동 백업(13장)의 상태와 마지막 실행 결과를 봅니다. 줄을 누르면 그 설정 탭으로 갑니다.</li>
       <li><strong>상황별 메일·알림 자동 발송</strong>: 언제 누구에게 메일·알림이 가는지 보여 주는 표입니다. 바꿀 수는 없습니다.</li>
     </ul>
     <p>마지막 실행 결과가 <span class="ui">실패</span>이면 회사 전산 담당자에게 알리세요.</p>
@@ -834,7 +824,7 @@
     <figure class="shot"><a href="images/hr-admin/set-backup.png"><img src="images/hr-admin/set-backup.png" width="944" height="1635" loading="lazy" alt="백업 탭. 자동 백업 설정 카드, DB 백업 목록과 지금 백업 버튼, 가져온 파일 카드가 있습니다."></a><figcaption>백업 탭(인사관리자 화면)</figcaption></figure>
     <ul>
       <li><strong>지금 백업</strong>: <span class="ui">DB 백업</span> 카드의 <span class="ui">지금 백업</span>을 누르면 바로 백업 파일이 만들어집니다. 큰 변경(정책 바꾸기, 엑셀 등록) 전에 해 두면 좋습니다.</li>
-      <li><strong>자동 백업</strong>: <span class="ui">자동 백업</span> 카드에서 스위치를 켜고 <span class="ui">실행 시각</span>(서버 시간, 한국)에서 주기(<span class="ui">매시간</span>, <span class="ui">매일</span>, <span class="ui">매주</span>, <span class="ui">매월</span>, <span class="ui">매년</span>, <span class="ui">직접 입력</span>)와 시각을 고르고, <span class="ui">보관 기간 (자동 백업)</span>(1~24개월)을 정한 뒤 <span class="ui">저장</span>을 누릅니다. 1시간보다 자주 실행할 수는 없습니다.</li>
+      <li><strong>자동 백업</strong>: <span class="ui">자동 백업</span> 카드에서 스위치를 켜고 <span class="ui">실행 시각</span>(서버 시간, 한국)과 <span class="ui">보관 기간 (자동 백업)</span>(1~24개월)을 정한 뒤 <span class="ui">저장</span>을 누릅니다.</li>
       <li>보관 기간이 지난 자동 백업은 지워지지만, 가장 최근 자동 백업은 항상 남습니다. 수동 백업과 복원 전 백업은 자동으로 지우지 않습니다.</li>
       <li>자동 백업이 실패하면 시스템관리자와 인사관리자에게 알림이 갑니다.</li>
     </ul>
@@ -844,7 +834,7 @@
 
   <div class="card">
     <h3><span class="sub-num">13-2</span> 시스템관리자만 할 수 있는 것</h3>
-    <p>인사관리자 화면에는 <span class="msg">내려받기·삭제·복원은 시스템 관리자만 할 수 있습니다.</span> 안내가 보이고 버튼이 없습니다. <code>admin</code> 계정으로 로그인하면 백업 줄마다 <span class="ui">받기</span>, <span class="ui">복원</span>, 휴지통(삭제) 버튼이 나옵니다. 아래 <span class="ui">가져온 파일</span> 카드(서버 관리자가 서버의 백업 폴더 안 <code>import</code> 폴더에 직접 넣은 백업, 예: 다른 서버의 백업)에도 줄마다 <span class="ui">복원</span>이 나옵니다. 가져온 파일은 화면에서 올리거나 지울 수 없습니다.</p>
+    <p>인사관리자 화면에는 <span class="msg">내려받기·삭제·복원은 시스템 관리자만 할 수 있습니다.</span> 안내가 보이고 버튼이 없습니다. <code>admin</code> 계정으로 로그인하면 백업 줄마다 <span class="ui">받기</span>, <span class="ui">삭제</span>, <span class="ui">복원</span>이 나옵니다.</p>
     <div class="warn">
       <p><strong>복원하면 그 백업 이후의 모든 변경이 사라집니다.</strong> 확인 창에 <code>복원</code>을 직접 입력해야 실행되고, 복원 전에 지금 상태를 자동으로 백업합니다. 복원이 끝나면 모든 사람이 다시 로그인해야 합니다. 자세한 방법은 개발자 문서를 보세요.</p>
     </div>
@@ -872,7 +862,7 @@
 
   <div class="card">
     <h3><span class="sub-num">14-3</span> 블랙아웃 등록</h3>
-    <figure class="shot"><img src="images/hr-admin/cal-blackout.png" width="424" height="410" loading="lazy" alt="블랙아웃 등록 패널. 날짜와 명칭 칸, 다음 버튼이 있습니다."><figcaption>블랙아웃 등록 패널</figcaption></figure>
+    <figure class="shot"><img src="images/hr-admin/cal-blackout.png" width="424" height="408" loading="lazy" alt="블랙아웃 등록 패널. 날짜와 명칭 칸, 다음 버튼이 있습니다."><figcaption>블랙아웃 등록 패널</figcaption></figure>
     <p>날짜를 고르고 <span class="ui">명칭</span>을 적은 뒤 <span class="ui">다음</span>을 누릅니다. 그다음은 시스템 설정의 블랙아웃(<a href="#s11">11-1</a>)과 같이 처리될 휴가 명단을 보고 저장합니다.</p>
   </div>
 
@@ -893,7 +883,7 @@
 
   <div class="card">
     <div class="note">
-      <p>시스템관리자(<code>admin</code> 계정)는 인사관리자와 권한 자체는 똑같지만, <strong>백업된 DB를 가져와 그 시점으로 되돌릴 수 있습니다</strong>(백업 복원). 복원은 백업 목록의 백업과 <span class="ui">가져온 파일</span> 카드의 백업 모두로 할 수 있습니다. 백업 파일 내려받기와 삭제도 시스템관리자만 할 수 있습니다(<a href="#s13">13-2</a>).</p>
+      <p>시스템관리자(<code>admin</code> 계정)는 인사관리자와 권한 자체는 똑같지만, <strong>백업된 DB를 가져와 그 시점으로 되돌릴 수 있습니다</strong>(백업 복원). 백업 파일 내려받기와 삭제도 시스템관리자만 할 수 있습니다(<a href="#s13">13-2</a>).</p>
     </div>
   </div>
   <footer>
