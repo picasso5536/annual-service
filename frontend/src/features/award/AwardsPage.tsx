@@ -101,7 +101,8 @@ export function AwardApprovalTab() {
       {isError && <QueryError error={error} onRetry={() => void refetch()} />}
       <Card>
         <CardContent className="p-0">
-          <Table>
+          {/* 한 줄로 두고 좁으면 좌우로 민다(결재함의 다른 표와 같게) */}
+          <Table className="whitespace-nowrap">
             <TableHeader>
               <TableRow>
                 <TableHead>신청일</TableHead>

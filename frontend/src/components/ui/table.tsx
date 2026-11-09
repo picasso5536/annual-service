@@ -3,9 +3,15 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SortState } from "@/lib/useTableSort";
 
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-x-auto">
+const Table = React.forwardRef<
+  HTMLTableElement,
+  React.HTMLAttributes<HTMLTableElement> & {
+    /** 표를 감싼 스크롤 상자에 더할 클래스(예: TABLE_SCROLL_BOX 로 높이 제한) */
+    containerClassName?: string;
+  }
+>(
+  ({ className, containerClassName, ...props }, ref) => (
+    <div className={cn("relative w-full overflow-x-auto", containerClassName)}>
       <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>
   ),
@@ -123,4 +129,24 @@ const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<
 const TABLE_WRAP_TEXT = "min-w-[220px] whitespace-normal max-sm:whitespace-normal";
 TableCell.displayName = "TableCell";
 
-export { Table, TableHeader, TableBody, TableRow, TableHead, SortableTableHead, TableCell, TABLE_WRAP_TEXT, TABLE_HEADER_ROW };
+/**
+ * 줄이 늘어나는 설정 표(포상·경조사·공가 규정 등)의 상자: 이 높이를 넘으면 화면 전체가 아니라 상자 안에서 스크롤한다.
+ * Table 의 containerClassName 에 넣고, 제목 줄은 TABLE_STICKY_HEADER 로 위에 붙여 둔다(2026-11-09 사용자 요청).
+ */
+const TABLE_SCROLL_BOX = "max-h-96 overflow-y-auto";
+/** TABLE_SCROLL_BOX 안에서 스크롤해도 제목 줄이 위에 남게. 제목 칸 바탕이 반투명이라 뒤에 카드 색을 깐다 */
+const TABLE_STICKY_HEADER = "sticky top-0 z-10 bg-card";
+
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  SortableTableHead,
+  TableCell,
+  TABLE_WRAP_TEXT,
+  TABLE_HEADER_ROW,
+  TABLE_SCROLL_BOX,
+  TABLE_STICKY_HEADER,
+};

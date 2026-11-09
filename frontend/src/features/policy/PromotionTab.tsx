@@ -206,7 +206,8 @@ function PromotionManual() {
             <Send className="h-4 w-4" /> 선택한 {selected.size}명에게 촉진 안내 발송
           </Button>
         </div>
-        <Table>
+        {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서·숫자가 아래로 꺾여 줄이 높아지던 것) */}
+        <Table className="whitespace-nowrap">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10">

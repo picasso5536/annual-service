@@ -17,7 +17,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TABLE_SCROLL_BOX,
+  TABLE_STICKY_HEADER,
+} from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { formatDays } from "@/lib/leaveFormat";
 
@@ -80,9 +89,10 @@ export default function AwardItemsCard() {
           />
         </label>
 
-        <div className="overflow-x-auto rounded-md border">
-          <Table>
-            <TableHeader>
+        <div className="overflow-hidden rounded-md border">
+          {/* 한 줄로 두고 좁으면 좌우로 민다. 항목이 많아지면 카드가 길어지지 않고 이 상자 안에서 스크롤 */}
+          <Table className="whitespace-nowrap" containerClassName={TABLE_SCROLL_BOX}>
+            <TableHeader className={TABLE_STICKY_HEADER}>
               <TableRow>
                 <TableHead>이름</TableHead>
                 <TableHead>설명</TableHead>

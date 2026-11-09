@@ -193,7 +193,8 @@ export default function LeaveListTab() {
       {isError && <QueryError error={error} onRetry={() => void refetch()} />}
       <Card>
         <CardContent className="p-0">
-          <Table>
+          {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서가 아래로 꺾여 줄이 높아지던 것) */}
+          <Table className="whitespace-nowrap">
             <TableHeader>
               <TableRow>
                 <SortableTableHead sortKey="employee" sort={sort} onSort={toggle}>신청자</SortableTableHead>

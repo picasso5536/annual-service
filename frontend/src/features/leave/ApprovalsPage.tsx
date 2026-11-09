@@ -195,7 +195,8 @@ export default function ApprovalsPage() {
           </div>
           <Card>
             <CardContent className="p-0">
-              <Table>
+              {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서·날짜가 아래로 꺾여 줄이 높아지던 것) */}
+              <Table className="whitespace-nowrap">
                 <TableHeader>
                   <TableRow>
                     <SortableTableHead sortKey="kind" sort={sort} onSort={toggle}>구분</SortableTableHead>

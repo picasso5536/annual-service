@@ -334,7 +334,8 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
       </CardHeader>
       {/* 옆 카드가 더 길어도 차트는 남는 높이의 가운데, 안내 문구는 카드 맨 아래 */}
       <CardContent className="flex flex-1 flex-col gap-4">
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 sm:flex-row">
+        {/* 차트 옆에 범례가 들어갈 폭이 없으면(창을 줄였을 때) 범례를 차트 아래로 내린다: 글자가 세로로 꺾이지 않게 */}
+        <div className="flex flex-1 flex-wrap items-center justify-center gap-6">
           <div className="relative h-48 w-48 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -349,7 +350,7 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
               <span className="text-sm text-muted-foreground">총 부여</span>
             </div>
           </div>
-          <div className="w-full max-w-[12rem] space-y-3">
+          <div className="min-w-[10rem] max-w-[12rem] flex-1 space-y-3">
             <Legend color="bg-primary" label="사용" value={used} />
             {overdrawn > 0 && <Legend color="bg-destructive" label="당겨쓴 연차" value={overdrawn} />}
             <Legend color="bg-primary/15" label="잔여" value={Math.max(remaining, 0)} />
@@ -358,7 +359,7 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
               <p className="text-xs text-muted-foreground">총 부여에서 지난 기간에 당겨쓴 연차 {formatDays(borrowed)}일을 차감했습니다</p>
             )}
             <div className="border-t pt-3">
-              <p className="text-sm text-muted-foreground">연차 사용률</p>
+              <p className="whitespace-nowrap text-sm text-muted-foreground">연차 사용률</p>
               <p className="text-3xl font-bold text-primary">{rate}%</p>
             </div>
           </div>
@@ -376,9 +377,9 @@ function UsageDonut({ className, used, remaining, expired, granted, borrowed, pe
 function Legend({ color, label, value }: { color: string; label: string; value: number }) {
   return (
     <div className="flex items-center gap-3">
-      <span className={cn("h-3 w-3 rounded-full", color)} />
-      <span className="flex-1 text-sm text-muted-foreground">{label}</span>
-      <span className="text-xl font-bold">{formatDays(value)}일</span>
+      <span className={cn("h-3 w-3 shrink-0 rounded-full", color)} />
+      <span className="flex-1 whitespace-nowrap text-sm text-muted-foreground">{label}</span>
+      <span className="whitespace-nowrap text-xl font-bold">{formatDays(value)}일</span>
     </div>
   );
 }

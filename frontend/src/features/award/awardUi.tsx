@@ -36,7 +36,11 @@ export function AwardItemCell({ award }: { award: Award }) {
       <p className="font-medium">
         {award.itemName} <span className="font-normal text-muted-foreground">{formatDays(award.days)}일</span>
       </p>
-      {award.itemDescription && <p className="truncate text-xs text-muted-foreground">{award.itemDescription}</p>}
+      {award.itemDescription && (
+        <p className="max-w-[280px] truncate text-xs text-muted-foreground" title={award.itemDescription}>
+          {award.itemDescription}
+        </p>
+      )}
     </div>
   );
 }
