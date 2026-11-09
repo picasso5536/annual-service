@@ -12,7 +12,7 @@ Run from the repo root on Windows (use `./gradlew` on Unix).
 docker compose up -d postgres                 # local DB: localhost:5432, annual_leave / leave / leave1234
 .\gradlew.bat :backend:bootRun                 # API on 8080; bootRun forces --spring.profiles.active=local
 .\gradlew.bat :backend:test                    # all backend tests (Testcontainers ones need Docker)
-.\gradlew.bat :backend:test --tests "*LeaveRequestServiceSickAndPartialTest*"   # one class
+.\gradlew.bat :backend:test --tests "*LeaveRequestServiceSickLeaveTest*"   # one class
 .\gradlew.bat :backend:bootJar                 # runs `npm run build` and bundles frontend/dist into the jar
 cd frontend; npm ci; npm run dev               # Vite on 5173, proxies /api → 8080
 cd frontend; npm run build                     # `tsc && vite build`; this is the frontend type check
