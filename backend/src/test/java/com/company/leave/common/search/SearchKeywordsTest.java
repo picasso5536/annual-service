@@ -42,8 +42,9 @@ class SearchKeywordsTest {
         assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그인")).containsExactly("LOGIN");
         assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그")).containsExactlyInAnyOrder("LOGIN", "LOGOUT");
         assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "강제취소")).containsExactly("force_cancel");
+        // "휴가" 는 휴가 신청(요청 기록 leave-requests, 공휴일 반영 기록 leave_request)과 휴가 종류를 모두 찾는다
         assertThat(SearchKeywords.codesMatching(AuditLabels.RESOURCES, "휴가"))
-                .containsExactlyInAnyOrder("leave-requests", "leave-types");
+                .containsExactlyInAnyOrder("leave-requests", "leave_request", "leave-types");
         assertThat(SearchKeywords.codesMatching(ROLES, "관리자")).containsExactlyInAnyOrder(Role.SYSTEM_ADMIN, Role.HR_ADMIN);
         assertThat(SearchKeywords.codesMatching(ROLES, "팀장")).containsExactly(Role.TEAM_LEAD);
         assertThat(SearchKeywords.codesMatching(ROLES, "없는말")).isEmpty();

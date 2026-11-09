@@ -108,7 +108,7 @@ public class LeavePolicy extends BaseTimeEntity {
     private int maxConsecutiveDays = 0;
 
     // --- 촉진 ---
-    /** 연차 촉진 자동 발송 ON/OFF. 자동화 탭에서 따로 저장한다({@link #applyAutomation}). */
+    /** 연차 촉진 자동 발송 ON/OFF. 정책 › 촉진 · 미사용 › 자동 설정에서 따로 저장한다({@link #applyAutomation}). */
     @Column(name = "promotion_enabled", nullable = false)
     private boolean promotionEnabled = true;
 

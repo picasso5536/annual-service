@@ -34,6 +34,15 @@ class AuditLabelsTest {
         assertThat(AuditLabels.action("self_register")).isEqualTo("본인 휴가 강제 등록");
     }
 
+    // 공휴일 반영 기록은 서비스가 직접 남기는 코드라 이름이 없어 화면에 HOLIDAY_ADJUST·leave_request 가 그대로 보였다(2026-11-06).
+    @Test
+    @DisplayName("공휴일 반영 기록은 동작·대상이 한글 이름으로 보인다")
+    void holidayAdjustShowsKoreanLabels() {
+        // when & then: HOLIDAY_ADJUST → 공휴일 반영, leave_request → 휴가 신청
+        assertThat(AuditLabels.action("HOLIDAY_ADJUST")).isEqualTo("공휴일 반영");
+        assertThat(AuditLabels.resource("leave_request")).isEqualTo("휴가 신청");
+    }
+
     // 대상은 URL 의 /api 다음 칸이라 영어 경로 이름이다. 화면에는 한글로 보여야 한다.
     @Test
     @DisplayName("대상 코드를 한글로 바꾼다")

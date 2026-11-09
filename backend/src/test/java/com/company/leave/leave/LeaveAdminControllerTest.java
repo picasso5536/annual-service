@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.company.leave.audit.AuditService;
 import com.company.leave.backup.MaintenanceMode;
 import com.company.leave.batch.JobRunRecorder;
 import com.company.leave.common.exception.BusinessException;
@@ -42,7 +43,7 @@ class LeaveAdminControllerTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(
-                        new LeaveAdminController(grants, new JobRunRecorder(jdbc, null, null), new MaintenanceMode()))
+                        new LeaveAdminController(grants, new JobRunRecorder(jdbc, null, null, mock(AuditService.class)), new MaintenanceMode()))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

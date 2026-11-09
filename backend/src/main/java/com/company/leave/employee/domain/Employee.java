@@ -91,7 +91,7 @@ public class Employee extends BaseTimeEntity {
     @Column(name = "resigned_date", columnDefinition = "text")
     private LocalDate resignedDate;
 
-    /** 기본 제공 시스템 관리자 여부. true 면 사용자(계정) 목록에서 숨겨진다. */
+    /** 기본 제공 시스템 관리자 여부. true 면 사용자 엑셀 내보내기·리포트 엑셀·라이선스 인원 수에서 빠진다(사용자 관리 목록에는 보인다). */
     @Column(name = "system_account", nullable = false)
     private boolean systemAccount = false;
 

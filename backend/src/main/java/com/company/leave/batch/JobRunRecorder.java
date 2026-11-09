@@ -11,11 +11,11 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -28,6 +28,7 @@ import org.springframework.stereotype.Component;
  * 관리자 버튼으로 돌린 실행({@link #runManual})은 그 요청이 이벤트 로그에 남으므로 여기서 또 남기지 않는다.
  */
 @Component
+@RequiredArgsConstructor
 public class JobRunRecorder {
 
     public static final String HOLIDAY_SYNC = "holiday-sync";
@@ -69,23 +70,10 @@ public class JobRunRecorder {
     private final RealtimeHub realtime;
     /** 없으면(단위 테스트) 복원과의 동시 실행을 막지 않는다 */
     private final MaintenanceMode maintenance;
-    /** 없으면(단위 테스트) 이벤트 로그에 남기지 않는다 */
+    /** 자동 실행 결과를 이벤트 로그에 남긴다 */
     private final AuditService audit;
     /** 이 서버가 뜬 시각. 이보다 먼저 시작해 끝나지 않은 기록은 서버가 꺼지며 중단된 것이다 */
     private final Instant bootTime = Instant.now();
-
-    @Autowired
-    public JobRunRecorder(JdbcTemplate jdbc, RealtimeHub realtime, MaintenanceMode maintenance, AuditService audit) {
-        this.jdbc = jdbc;
-        this.realtime = realtime;
-        this.maintenance = maintenance;
-        this.audit = audit;
-    }
-
-    /** 이벤트 로그 없이 쓰는 기록기(단위 테스트) */
-    public JobRunRecorder(JdbcTemplate jdbc, RealtimeHub realtime, MaintenanceMode maintenance) {
-        this(jdbc, realtime, maintenance, null);
-    }
 
     /** 실행 기록 문구에 넣을 직원 표시. {@link #EMPLOYEE_REF} 와 짝이다. */
     public static String employeeRef(Long employeeId) {
@@ -211,9 +199,6 @@ public class JobRunRecorder {
      * 기록에 실패해도 작업은 막지 않는다.
      */
     private void audit(String job, String result, boolean success) {
-        if (audit == null) {
-            return;
-        }
         try {
             audit.record(null, "SYSTEM", AUDIT_ACTION, AUDIT_ENTITY, job,
                     JOB_NAMES.getOrDefault(job, job) + " · " + result, success);

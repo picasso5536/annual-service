@@ -46,6 +46,7 @@ public final class AuditLabels {
         ACTIONS.put("sync", "동기화");
         ACTIONS.put("mail_send", "메일 발송");
         ACTIONS.put("job_run", "예약 작업 실행");
+        ACTIONS.put("HOLIDAY_ADJUST", "공휴일 반영"); // HolidayImpactService: 새 공휴일로 휴가 일수 재계산·자동 취소
         ACTIONS.put("blackout_reject", "금지 기간 자동 반려");
         ACTIONS.put("blackout_cancel", "금지 기간 자동 취소");
         ACTIONS.put("auto_approve", "자동 승인");
@@ -65,6 +66,7 @@ public final class AuditLabels {
         RESOURCES.put("employees", "사용자");
         RESOURCES.put("departments", "부서");
         RESOURCES.put("leave-requests", "휴가 신청");
+        RESOURCES.put("leave_request", "휴가 신청"); // 공휴일 반영(HOLIDAY_ADJUST) 기록의 대상 코드
         RESOURCES.put("leave-types", "휴가 종류");
         RESOURCES.put("policy", "정책");
         RESOURCES.put("calendar", "캘린더");

@@ -60,7 +60,7 @@ public class Department extends BaseTimeEntity {
 
     /**
      * 신청 자동 승인: 이 부서 팀장이 결재할 신청(직속 팀원, 팀장 없는 하위 부서 팀원, 하위 부서 팀장)을 저장하면서
-     * 팀장 이름으로 바로 승인한다. 그 부서 팀장이 "팀 › 설정"에서 정한다. 팀장이 바뀌어도 그대로 남는다.
+     * 팀장 이름으로 바로 승인한다. 그 부서 팀장이 "팀 › 설정"에서 정한다. 팀장이 다른 사람으로 바뀌거나 비면 꺼진다({@link #assignLead}).
      */
     @Column(name = "auto_approve_requests", nullable = false)
     private boolean autoApproveRequests = false;
