@@ -12,17 +12,14 @@ import com.company.leave.department.domain.Department;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.repository.DepartmentRepository;
-import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
-import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.position.Position;
 import com.company.leave.position.PositionRepository;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.apache.poi.ss.usermodel.Row;
@@ -36,21 +33,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 사용자 엑셀 내보내기·일괄 등록({@link EmployeeExcelService}). 사번 열은 없어졌고, 예전 양식(사번 열 포함)도 그 열만 건너뛰고 읽는다.
- * <p>지키는 규칙: 권한은 한 칸에 하나(여러 개면 가장 높은 것), 부서는 경로로 내보내고 이름이 겹치면 경로를 요구,
- * 화면 등록과 같은 입력 검사, 관리 전용 계정(admin)은 내보내지 않고 시스템 관리자 권한은 올릴 수 없음,
- * 한 번에 2000명, 깨진 파일·DB 오류 원문은 화면에 내보내지 않음, 비밀번호가 걸린 파일(내보낸 파일 그대로)은 암호를 풀고
- * 올리라고 안내(2026-10-30, docs/decisions/2026-10-30-encrypted-excel-export.md).
+ * 사용자 엑셀 일괄 등록({@link EmployeeExcelService}). 사번 열은 없어졌고, 예전 양식(사번 열 포함)도 그 열만 건너뛰고 읽는다.
+ * <p>지키는 규칙: 권한·부서 칸은 쉼표로 여러 개, 이름이 같은 부서가 여럿이면 경로를 요구, 화면 등록과 같은 입력 검사,
+ * 시스템 관리자 권한은 올릴 수 없음, 한 번에 2000명, 깨진 파일·DB 오류 원문은 화면에 내보내지 않음,
+ * 비밀번호가 걸린 파일(내보낸 파일 그대로)은 암호를 풀고 올리라고 안내(2026-10-30, docs/decisions/2026-10-30-encrypted-excel-export.md).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 오류 분석 BUG-M8(시트 없는 파일),
  * SEC-L23 후속(라이브러리 오류 원문 숨김, 커밋 11e4d40).
+ * <p>내보내기는 EmployeeExcelServiceExportTest.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("사용자 엑셀")
-class EmployeeExcelServiceTest {
+@DisplayName("사용자 엑셀 일괄 등록")
+class EmployeeExcelServiceImportTest {
 
     private static final String[] NEW_HEADERS =
             {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한"};
@@ -157,27 +153,6 @@ class EmployeeExcelServiceTest {
         assertThat(req.roles()).containsExactly(Role.TEAM_LEAD);
     }
 
-    // 내보낸 파일을 다시 올리면 같은 겸직·동시 소속이 되어야 한다.
-    @Test
-    @DisplayName("내보내기는 동시 소속과 겸직 권한을 쉼표로 쓴다")
-    void exportWritesMembershipsAndRolesCommaSeparated() throws IOException {
-        // given: 1팀·2팀을 맡은 인사관리자 겸 팀장
-        Department team1 = department(7L, "1팀", null);
-        Department team2 = department(8L, "2팀", null);
-        when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(team1, team2));
-        when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀, 2팀", List.of(7L, 8L), null, "팀장", null,
-                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.HR_ADMIN,
-                        List.of(Role.HR_ADMIN, Role.TEAM_LEAD), false))));
-
-        // when & then: 부서 칸 "1팀, 2팀", 권한 칸 "인사관리자, 팀장"
-        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {
-            Row row = wb.getSheetAt(0).getRow(1);
-            assertThat(row.getCell(2).getStringCellValue()).isEqualTo("1팀, 2팀");
-            assertThat(row.getCell(6).getStringCellValue()).isEqualTo("인사관리자, 팀장");
-        }
-    }
-
     // 예전에 내려받아 둔 양식으로 올리면 열이 한 칸 밀려 부서 칸에 사번이 들어가는 일을 막는다.
     @Test
     @DisplayName("사번 열이 있는 예전 양식은 사번만 건너뛰고 나머지를 같게 읽는다")
@@ -269,47 +244,6 @@ class EmployeeExcelServiceTest {
                 "3행: 이메일 형식이 아닙니다.");
     }
 
-    // 내보낸 파일을 그대로 다시 올릴 수 있어야 하므로, 내보내기 제목 행은 새 가져오기 양식과 같아야 한다.
-    @Test
-    @DisplayName("내보내기 양식에는 사번 열이 없다")
-    void exportTemplateHasNoEmployeeNumberColumn() throws IOException {
-        // given: 직원 한 명
-        when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", "010-1111-2222",
-                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
-
-        // when: 내보내기
-        byte[] exported = excelService.export();
-
-        // then: 제목 행이 새 양식과 같고, 3번째 칸이 부서
-        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(exported))) {
-            Row header = wb.getSheetAt(0).getRow(0);
-            List<String> headers = new ArrayList<>();
-            header.forEach(c -> headers.add(c.getStringCellValue()));
-            assertThat(headers).containsExactly(NEW_HEADERS);
-            assertThat(wb.getSheetAt(0).getRow(1).getCell(2).getStringCellValue()).isEqualTo("개발팀");
-        }
-    }
-
-    // admin 은 사용자 엑셀에서 빠진다(정책 14장). 넣으면 그 파일을 다시 올릴 때 시스템 관리자 권한 제한에 걸린다.
-    @Test
-    @DisplayName("내보내기에는 관리 전용 계정을 넣지 않는다")
-    void exportExcludesSystemAccount() throws IOException {
-        // given: 관리 전용 계정과 일반 직원
-        when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "admin", "시스템관리자", 2L, "연구소", List.of(2L), null, null, null,
-                        LocalDate.of(2023, 10, 6), EmployeeStatus.ACTIVE, Role.SYSTEM_ADMIN,
-                        List.of(Role.SYSTEM_ADMIN), true),
-                new EmployeeResponse(2L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", null,
-                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
-
-        // when & then: 제목 행 아래에 일반 직원 한 줄만 있다
-        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {
-            assertThat(wb.getSheetAt(0).getLastRowNum()).isEqualTo(1);
-            assertThat(wb.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo("kim@company.com");
-        }
-    }
-
     // 예전에는 이름만 보고 아무 "개발팀"에나 넣어 엉뚱한 부서·결재 팀장으로 등록될 수 있었다(정책 14장).
     @Test
     @DisplayName("이름이 같은 부서가 여럿이면 아무 데나 넣지 않고 경로로 적어 달라고 한다")
@@ -336,24 +270,6 @@ class EmployeeExcelServiceTest {
                 .contains("연구소 › 개발팀").contains("사업부 › 개발팀");
         assertThat(createRequests()).extracting(EmployeeRequests.Create::departmentIds)
                 .containsExactly(List.of(6L), List.of(2L));
-    }
-
-    // 경로로 내보내야 이름이 같은 부서가 있어도 그 파일을 다시 올렸을 때 같은 부서로 들어간다.
-    @Test
-    @DisplayName("내보내기의 부서는 경로로 쓴다")
-    void exportWritesDepartmentAsPath() throws IOException {
-        // given: 연구소 › 개발팀 소속 직원
-        Department lab = department(1L, "연구소", null);
-        Department devTeam = department(2L, "개발팀", lab);
-        when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(lab, devTeam));
-        when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 2L, "개발팀", List.of(2L), null, "대리", null,
-                        LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.EMPLOYEE, List.of(), false))));
-
-        // when & then: 부서 칸이 "연구소 › 개발팀"
-        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {
-            assertThat(wb.getSheetAt(0).getRow(1).getCell(2).getStringCellValue()).isEqualTo("연구소 › 개발팀");
-        }
     }
 
     // 엑셀 경로로 화면 검사(@Email·@Size)를 건너뛰면 DB 오류나 잘못된 데이터가 들어간다. 서비스에 넘기기 전에 막아야 한다.
@@ -456,6 +372,7 @@ class EmployeeExcelServiceTest {
     }
 
     // --- 시스템 관리자 권한·인원 한도·엑셀 아닌 파일: 파일 전체를 거부하는 경우 ---
+
     // 시스템 관리자 권한은 admin 계정에만 줄 수 있다. 앞선 정상 행이 이미 저장된 뒤 거부되면 반쪽 등록이 되므로,
     // 파일 전체를 먼저 검사해 한 명도 등록하지 않아야 한다. 공백·여러 권한 사이에 섞여 있어도 찾아야 한다.
     @Test
@@ -536,6 +453,7 @@ class EmployeeExcelServiceTest {
     }
 
     // --- 도우미 ---
+
     /** 시스템 관리자 권한 제한(400)으로 거부되고 아무도 등록되지 않았는지 확인한다. */
     private void assertForbiddenRoles(byte[] file) {
         assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(file)))

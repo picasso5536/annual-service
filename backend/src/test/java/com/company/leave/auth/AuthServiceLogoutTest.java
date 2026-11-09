@@ -1,7 +1,6 @@
 package com.company.leave.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,9 +12,6 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.audit.AuditService;
-import com.company.leave.auth.dto.MeResponse;
-import com.company.leave.common.exception.BusinessException;
-import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
@@ -23,8 +19,6 @@ import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.security.UserPrincipal;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
-import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,12 +39,12 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * AuthService#logout, #me 단위 테스트. (로그인은 AuthServiceLoginTest)
+ * 로그아웃과 자동 로그아웃(AuthService.logout·idleLogout). (로그인은 AuthServiceLoginTest, 내 정보는 AuthServiceMeTest)
  * 지키는 규칙: 로그아웃 버튼은 그 사람의 모든 기기 세션을 끊고(developer-guide 3장), 자동 로그아웃(10분 입력 없음)은
- * 이 브라우저 세션만 끝낸다(developer-guide 2장). 내 정보(/api/auth/me)는 화면의 자동 로그아웃 시간도 함께 알려 준다.
+ * 이 브라우저 세션만 끝낸다(developer-guide 2장).
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("AuthService 로그아웃·내 정보")
+@DisplayName("로그아웃")
 class AuthServiceLogoutTest {
 
     // 공통 준비: 로그인한 직원의 ID
@@ -217,38 +211,6 @@ class AuthServiceLogoutTest {
 
         // then: 감사 기록·세션 종료가 없다
         verifyNoInteractions(auditService, sessionTerminator);
-    }
-
-    // 화면은 이 응답으로 첫 로그인 비밀번호 변경 화면 이동과 자동 로그아웃 타이머를 정한다.
-    @Test
-    @DisplayName("내 정보는 직원 ID로 조회하고 입사일과 비밀번호 변경 필요 여부를 포함한다")
-    void meLoadsByEmployeeIdWithHireDateAndPasswordChangeFlag() {
-        // given: 비밀번호 변경이 필요한 팀장 직원
-        when(employeeRepository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(employee(true)));
-
-        // when: 내 정보를 조회한다
-        MeResponse me = authService.me(EMPLOYEE_ID);
-
-        // then: ID·연락처·입사일·역할·비밀번호 변경 필요·자동 로그아웃 시간(600초)이 담긴다
-        assertThat(me.id()).isEqualTo(EMPLOYEE_ID);
-        assertThat(me.phone()).isEqualTo("010-1234-5678");
-        assertThat(me.hireDate()).isEqualTo(LocalDate.of(2021, 7, 5));
-        assertThat(me.role()).isEqualTo(Role.TEAM_LEAD);
-        assertThat(me.passwordChangeRequired()).isTrue();
-        assertThat(me.idleTimeoutSeconds()).isEqualTo(10 * 60);
-    }
-
-    // 세션은 남았는데 직원 행이 없는 경우(복원 등) NullPointerException(500)이 아니라 정해진 오류로 끝나야 한다.
-    @Test
-    @DisplayName("내 정보 조회 시 직원이 없으면 직원 없음 오류를 낸다")
-    void meThrowsEmployeeNotFoundWhenMissing() {
-        // given: 그 ID 의 직원이 없다
-        when(employeeRepository.findById(any())).thenReturn(Optional.empty());
-
-        // when & then: EMPLOYEE_NOT_FOUND 로 거부된다
-        assertThatThrownBy(() -> authService.me(EMPLOYEE_ID))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.EMPLOYEE_NOT_FOUND));
     }
 
     // --- 테스트 데이터 ---

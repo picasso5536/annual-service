@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,20 +26,13 @@ import com.company.leave.leave.LeaveRequestService.PendingResult;
 import com.company.leave.leave.accrual.LeaveAccrualCalculator;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
-import com.company.leave.leave.domain.LeaveRequest;
-import com.company.leave.leave.domain.LeaveRequestStatus;
-import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
-import java.math.BigDecimal;
-import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,15 +44,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * 팀 메뉴: 자동 승인 설정(사람마다 다룰 수 있는 것만)과 켤 때 이미 들어온 결재 처리, 팀원 현황.
+ * 팀 메뉴 › 자동 승인 설정(TeamService.settings·save): 사람마다 다룰 수 있는 부서만 보이고, 켤 때 이미 들어온 결재를 처리한다.
+ * 팀장이 공석인 최상위 부서는 인사관리자가 다룬다.
  * 조직: 제품개발팀(개발팀장, 최상위) ⊃ 플랫폼파트(파트장). 경영지원팀(인사관리자).
  * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-guide.md 11-3장(자동 승인),
- * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md. 팀원 현황의 종류 가리기는 SEC-L15(동료에게 종류 숨기기)와 같은 판단.
- * 팀원 현황에서 그 팀장보다 위에 있는 사람을 빼는 것은 docs/decisions/2026-10-28-security-review.md M2.
+ * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md.
+ * <p>팀원 현황은 TeamServiceMembersTest.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("팀 메뉴")
-class TeamServiceTest {
+@DisplayName("팀 메뉴 자동 승인 설정")
+class TeamServiceAutoApprovalTest {
 
     @Mock private EmployeeService employeeService;
     @Mock private EmployeeRepository employeeRepository;
@@ -314,87 +307,6 @@ class TeamServiceTest {
         verify(leaveRequestService, never()).pendingIdsFor(any());
     }
 
-    // --- 팀원 현황 ---
-
-    // 팀원 현황 한 화면에 여러 규칙이 겹친다: 하위 부서 포함, 본인·퇴사자 제외, 같은 부서는 이름순, 숨김 종류는 "휴가"로,
-    // 오늘·이번 주(월~일) 구분, 결재 대기 수. 날짜는 오늘 기준이라 요일과 상관없이 같은 주 안의 다른 날을 골라 쓴다.
-    @Test
-    @DisplayName("팀원 현황은 맡은 부서 하위까지 본인을 빼고 잔여 오늘 이번 주 휴가와 결재 대기 수를 보여 준다")
-    void memberStatusShowsSubtreeExceptSelfWithBalanceLeaveAndPending() {
-        // given: 제품개발팀(+플랫폼파트) 소속 개발팀장·파트장·파트원·어제 퇴사자, 파트원은 오늘 병가(숨김 종류),
-        // 파트장은 이번 주 다른 날 연차, 파트원 결재 대기 2건, 잔여는 모두 7.5일
-        Employee resigned = employee(20L, platformPart, Role.EMPLOYEE);
-        resigned.resign(LocalDate.now().minusDays(1));
-        when(departmentRepository.findSubtreeIds(2L)).thenReturn(List.of(2L, 3L));
-        when(employeeService.employeeIdsInDepartments(Set.of(2L, 3L))).thenReturn(Set.of(2L, 7L, 13L, 20L));
-        when(employeeRepository.findAllById(any())).thenReturn(List.of(devLead, partLead, partMember, resigned));
-        LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, false, true, "#f00", 2);
-        LocalDate today = LocalDate.now();
-        LeaveRequest todaySick = leaveRequest(1L, partMember, sick, today);
-        LocalDate otherDayThisWeek = today.getDayOfWeek() == DayOfWeek.MONDAY ? today.plusDays(1) : today.with(DayOfWeek.MONDAY);
-        LeaveRequest weekAnnual = leaveRequest(2L, partLead, new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, false, true,
-                "#000", 1), otherDayThisWeek);
-        when(requestRepository.findByStatusInOverlapping(any(), eq(today.with(DayOfWeek.MONDAY)),
-                eq(today.with(DayOfWeek.MONDAY).plusDays(6)))).thenReturn(List.of(todaySick, weekAnnual));
-        LeaveRequest pending = new LeaveRequest(partMember, sick, today.plusDays(30), today.plusDays(30), BigDecimal.ONE,
-                BigDecimal.ZERO, today.getYear(), "");
-        when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(pending, pending));
-        // 병가는 종류를 가린다고 판단된 경우
-        when(leaveRequestService.leaveTypeVisibility(2L)).thenReturn(r -> !r.getLeaveType().getCode().equals("SICK"));
-        when(balanceService.remainingWithoutCreating(anyLong(), org.mockito.ArgumentMatchers.anyInt()))
-                .thenReturn(new BigDecimal("7.5"));
-
-        // when: 개발팀장이 팀원 현황 조회
-        List<TeamDtos.Member> members = service.members(devLead.getId());
-
-        // then: 파트원·파트장 두 명(본인·퇴사자 제외), 파트원은 잔여 7.5·대기 2·오늘 "휴가"(병가 숨김),
-        // 파트장은 오늘 없음·이번 주 "연차"
-        assertThat(members).extracting(TeamDtos.Member::name).containsExactly("직원13", "직원7"); // 같은 부서는 이름순
-        TeamDtos.Member partMemberStatus = members.get(0);
-        // 화면의 부서 필터가 하위 팀을 나눠 보도록 부서 ID 도 준다
-        assertThat(partMemberStatus.departmentId()).isEqualTo(partMember.getDepartmentId()).isNotNull();
-        assertThat(partMemberStatus.remainingDays()).isEqualByComparingTo("7.5");
-        assertThat(partMemberStatus.pendingCount()).isEqualTo(2);
-        assertThat(partMemberStatus.today()).singleElement()
-                .satisfies(l -> assertThat(l.leaveTypeName()).isEqualTo("휴가"));
-        TeamDtos.Member partLeadStatus = members.get(1);
-        assertThat(partLeadStatus.today()).isEmpty();
-        assertThat(partLeadStatus.thisWeek()).singleElement()
-                .satisfies(l -> assertThat(l.leaveTypeName()).isEqualTo("연차"));
-    }
-
-    // 보안 점검 2026-10-28 M2: 상위 팀장이 손자 팀까지 함께 맡으면 손자 팀 소속으로 중간 팀장의 팀원 현황에 나와 잔여·휴가가
-    // 보였다. 중간 팀장의 범위에서 그 팀장보다 위에 있는 사람은 뺀다(진짜 팀원은 그대로).
-    @Test
-    @DisplayName("팀원 현황에는 손자 팀을 함께 맡은 상위 팀장이 나오지 않는다")
-    void memberStatusOmitsUpperLeadAlsoLeadingGrandchildTeam() {
-        // given: 플랫폼파트(3) 아래 개발1파트(4)를 개발팀장(제품개발팀장)이 함께 맡음, 파트장의 범위 소속은 파트장·파트원·개발팀장
-        Department dev1Part = department(4L, "개발1파트", platformPart);
-        dev1Part.assignLead(devLead);
-        when(departmentRepository.findSubtreeIds(3L)).thenReturn(List.of(3L, 4L));
-        when(employeeService.employeeIdsInDepartments(Set.of(3L, 4L))).thenReturn(Set.of(2L, 7L, 13L));
-        when(employeeRepository.findAllById(any())).thenAnswer(inv -> {
-            Iterable<Long> ids = inv.getArgument(0);
-            List<Employee> found = new java.util.ArrayList<>();
-            ids.forEach(id -> found.add(employees.get(id)));
-            return found;
-        });
-
-        // when: 파트장이 팀원 현황 조회
-        List<TeamDtos.Member> members = service.members(partLead.getId());
-
-        // then: 파트원만 보이고 개발팀장은 없다(본인도 뺀다)
-        assertThat(members).extracting(TeamDtos.Member::name).containsExactly("직원13");
-    }
-
-    // 인사관리자라도 맡은 부서만 보인다(서비스 Javadoc). 부서장이 아닌 사람에게 전사 목록이 나오면 안 된다.
-    @Test
-    @DisplayName("맡은 부서가 없으면 팀원 현황은 비어 있다")
-    void memberStatusEmptyWithoutLedDepartments() {
-        // when & then: 부서장이 아닌 파트원(13)의 현황은 빈 목록
-        assertThat(service.members(13L)).isEmpty();
-    }
-
     // --- helpers ---
 
     /** FORBIDDEN 으로 거부되는지 확인한다. */
@@ -417,13 +329,5 @@ class TeamServiceTest {
         ReflectionTestUtils.setField(e, "id", id);
         employees.put(id, e);
         return e;
-    }
-
-    /** 하루짜리 휴가를 만들어 승인 상태로 둔다. */
-    private static LeaveRequest leaveRequest(Long id, Employee employee, LeaveType type, LocalDate day) {
-        LeaveRequest r = new LeaveRequest(employee, type, day, day, BigDecimal.ONE, BigDecimal.ZERO, day.getYear(), "");
-        ReflectionTestUtils.setField(r, "id", id);
-        r.approve(employee, Instant.now());
-        return r;
     }
 }
