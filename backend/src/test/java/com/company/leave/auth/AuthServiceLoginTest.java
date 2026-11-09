@@ -282,7 +282,7 @@ class AuthServiceLoginTest {
 
         // when & then: 차단 중 안내와 같은 문장에 15분
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong!"), request, response))
-                .hasMessage("너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (15분)");
+                .hasMessage("로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (15분)");
     }
 
     // 퇴사 계정은 Spring 이 비밀번호 비교 없이 바로 끝내 응답이 눈에 띄게 빠르다. 그 시간 차이로 "있었던 계정"을 가려내지 못하게 한다.
@@ -485,11 +485,11 @@ class AuthServiceLoginTest {
         when(loginAttemptService.tryAcquire(IP, EMAIL)).thenReturn(Optional.of(
                 new LoginAttemptService.Block(java.time.Duration.ofSeconds(14 * 60 + 5), true)));
 
-        // when & then: TOO_MANY_LOGIN_ATTEMPTS 와 "너무 많은 로그인 요청 … (15분)" 안내로 거부된다
+        // when & then: TOO_MANY_LOGIN_ATTEMPTS 와 "로그인 시도 횟수가 너무 많습니다 … (15분)" 안내로 거부된다
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, PASSWORD), request, response))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
-                    assertThat(ex.getMessage()).isEqualTo("너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (15분)");
+                    assertThat(ex.getMessage()).isEqualTo("로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (15분)");
                 });
 
         // then: 인증을 시도하지 않고 세션도 만들지 않는다

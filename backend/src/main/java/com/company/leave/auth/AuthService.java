@@ -187,9 +187,9 @@ public class AuthService {
         return ErrorCode.INVALID_CREDENTIALS.defaultMessage() + " (" + failures + " / " + max + ")";
     }
 
-    /** 로그인이 막혔다는 안내: "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (15분)" */
+    /** 로그인이 막혔다는 안내: "로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (15분)" */
     static String blockedMessage(long minutes) {
-        return "너무 많은 로그인 요청이 들어왔습니다. 잠시 후 다시 시도해주세요. (" + minutes + "분)";
+        return "로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (" + minutes + "분)";
     }
 
     /**
