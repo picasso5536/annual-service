@@ -273,7 +273,7 @@
 
   <div class="card">
     <h3><span class="sub-num">1-1</span> 늘어나는 메뉴와 기능</h3>
-    <p>인사관리자는 회사 전체를 다룹니다. 사원·팀장 메뉴에 아래가 더해지고, 왼쪽 메뉴에 <span class="ui">관리</span> 묶음이 생깁니다.</p>
+    <p>인사관리자는 회사 전체를 다룹니다. 사원·팀장 메뉴에 아래가 더해지고, 왼쪽 메뉴의 <span class="ui">관리</span> 묶음에 관리 메뉴가 늘어납니다.</p>
     <div class="table-wrap"><table>
       <thead><tr><th>어디</th><th>무엇이 더해지나</th><th>안내</th></tr></thead>
       <tbody>
@@ -295,7 +295,7 @@
     <h3><span class="sub-num">1-2</span> 결재 범위와 내 휴가</h3>
     <ul>
       <li>인사관리자는 <strong>모든 직원의 신청</strong>을 결재할 수 있습니다. 팀장이 결재할 건이라도 먼저 처리한 사람의 결재로 확정됩니다.</li>
-      <li>팀장 자리가 끝까지 비어 있는 부서의 신청은 인사관리자가 결재합니다.</li>
+      <li>팀장 자리가 끝까지 비어 있는 부서의 신청은 인사관리자가 결재합니다. 팀 › 설정에서 최상위 부서(팀장 공석)의 자동 승인을 켜 두면 바로 자동 승인됩니다(처음에는 꺼짐).</li>
       <li>인사관리자 본인의 휴가는 신청하면 바로 승인됩니다(자가 승인). 신청 창에 <span class="msg">결재 담당: 본인 승인 가능(자가 승인)</span>으로 나옵니다.</li>
       <li>인사관리자는 회사 최상위 부서에 소속됩니다. 팀장을 겸하면 맡은 팀에 소속됩니다.</li>
     </ul>
@@ -352,7 +352,7 @@
         </td><td>
           <ul>
             <li>같은 날 다른 휴가와 겹치는지</li>
-            <li>잔여 연차, 경조사 규정, 병가 조건</li>
+            <li>잔여 연차(모자라면 막지 않고 아래 확인 창으로 묻습니다), 경조사 규정, 병가 조건</li>
           </ul>
         </td></tr>
       </tbody>
@@ -514,7 +514,7 @@
     <p>왼쪽 메뉴의 <span class="ui">부서 관리</span>를 누르면 회사 부서가 나무 모양으로 나옵니다. 맨 위는 회사(최상위 부서)이고, 부서마다 팀장과 인원 수가 보입니다.</p>
     <figure class="shot"><a href="images/hr-admin/departments.png"><img src="images/hr-admin/departments.png" width="1440" height="900" loading="lazy" alt="부서 관리 화면. MLsoft 아래 개발팀, 경영지원팀, 디자인팀, 영업팀이 있고 개발팀 아래 서비스파트와 플랫폼파트가 있습니다."></a><figcaption>부서 관리 화면</figcaption></figure>
     <ul>
-      <li>부서 이름을 누르고 <span class="msg">'부서 이름' 부서 명단을 확인하시겠습니까?</span> 창에서 <span class="ui">확인</span>을 누르면 그 부서의 명단을 사용자 관리에서 보여 줍니다.</li>
+      <li>부서 이름을 누르고 <span class="msg">'부서 이름' 부서 명단을 확인하시겠습니까?</span> 창에서 <span class="ui">확인</span>을 누르면 그 부서(하위 부서 포함)의 명단을 사용자 관리에서 보여 줍니다.</li>
       <li>줄에 마우스를 올리면 <span class="ui">하위 부서 추가</span>, <span class="ui">수정</span>, <span class="ui">이동</span>, <span class="ui">삭제</span> 버튼이 나옵니다.</li>
     </ul>
   </div>
@@ -692,7 +692,7 @@
   <div class="card">
     <h3><span class="sub-num">9-5</span> 금지 기간과 겹치는 휴가 처리</h3>
     <figure class="shot"><img src="images/hr-admin/pol-blackout-mode.png" width="920" height="264" loading="lazy" alt="사용 금지 기간을 등록할 때 겹치는 기존 휴가 카드. 승인된 휴가만 유지와 모두 취소 중 하나를 고릅니다."><figcaption>금지 기간과 겹치는 휴가 처리</figcaption></figure>
-    <p>블랙아웃(<a href="#s11">11-1</a>)을 새로 등록할 때 그 기간에 이미 있는 휴가를 어떻게 할지 고릅니다.</p>
+    <p>블랙아웃(<a href="#s11">11-1</a>)을 새로 등록하거나 기간을 늘려 고칠 때 그 기간에 이미 있는 휴가를 어떻게 할지 고릅니다.</p>
     <ul>
       <li><span class="ui">승인된 휴가만 유지 (기본)</span>: 결재 대기 휴가만 자동 반려합니다.</li>
       <li><span class="ui">모두 취소</span>: 승인된 휴가도 자동 취소하고 연차를 돌려줍니다.</li>
@@ -844,7 +844,7 @@
 
   <div class="card">
     <h3><span class="sub-num">13-2</span> 시스템관리자만 할 수 있는 것</h3>
-    <p>인사관리자 화면에는 <span class="msg">내려받기·삭제·복원은 시스템 관리자만 할 수 있습니다.</span> 안내가 보이고 버튼이 없습니다. <code>admin</code> 계정으로 로그인하면 백업 줄마다 <span class="ui">받기</span>, <span class="ui">복원</span>, 휴지통(삭제) 버튼이 나옵니다. 아래 <span class="ui">가져온 파일</span> 카드(서버 관리자가 서버의 <code>import</code> 폴더에 직접 넣은 백업, 예: 다른 서버의 백업)에도 줄마다 <span class="ui">복원</span>이 나옵니다. 가져온 파일은 화면에서 올리거나 지울 수 없습니다.</p>
+    <p>인사관리자 화면에는 <span class="msg">내려받기·삭제·복원은 시스템 관리자만 할 수 있습니다.</span> 안내가 보이고 버튼이 없습니다. <code>admin</code> 계정으로 로그인하면 백업 줄마다 <span class="ui">받기</span>, <span class="ui">복원</span>, 휴지통(삭제) 버튼이 나옵니다. 아래 <span class="ui">가져온 파일</span> 카드(서버 관리자가 서버의 백업 폴더 안 <code>import</code> 폴더에 직접 넣은 백업, 예: 다른 서버의 백업)에도 줄마다 <span class="ui">복원</span>이 나옵니다. 가져온 파일은 화면에서 올리거나 지울 수 없습니다.</p>
     <div class="warn">
       <p><strong>복원하면 그 백업 이후의 모든 변경이 사라집니다.</strong> 확인 창에 <code>복원</code>을 직접 입력해야 실행되고, 복원 전에 지금 상태를 자동으로 백업합니다. 복원이 끝나면 모든 사람이 다시 로그인해야 합니다. 자세한 방법은 개발자 문서를 보세요.</p>
     </div>
