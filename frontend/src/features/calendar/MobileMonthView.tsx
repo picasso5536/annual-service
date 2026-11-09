@@ -51,6 +51,7 @@ interface TouchGesture {
  * 안드로이드 기본 캘린더처럼 이전·지금·다음 달을 옆으로 나란히 두고, 미는 동안 옆 달이 따라 들어온다.
  * 화면 폭의 18% 이상 밀거나 빠르게 튕기면 넘어가고, 덜 밀면 제자리로 돌아온다.
  * 오늘 버튼처럼 밀지 않고 달이 바뀌면 그 방향에서 미끄러져 들어온다. 움직임 줄이기 설정이면 애니메이션 없이 바꾼다.
+ * 날짜 고르기 창(DateRangePickerDialog)도 휴대폰에서 이 격자를 선택 모드로 쓴다: 그때는 이름 찾기·길게 누르기 메뉴가 없다.
  */
 export default function MobileMonthView({
   month,
@@ -77,12 +78,14 @@ export default function MobileMonthView({
   marks: Map<string, DayMark[]>;
   /** 공휴일 이름(날짜 숫자 빨강·읽어 주기용) */
   holidayNames: Map<string, string>;
-  query: string;
-  onQueryChange: (q: string) => void;
+  /** 이름 찾기. onQueryChange 가 없으면 돋보기 버튼을 그리지 않는다(날짜 고르기 창) */
+  query?: string;
+  onQueryChange?: (q: string) => void;
   onMonthChange: (month: string) => void;
   onToday: () => void;
   onSelectDate: (date: string) => void;
-  onLongPress: (date: string, x: number, y: number) => void;
+  /** 길게 누르기 날짜 메뉴. 없으면 길게 눌러도 메뉴 없이 아무 일도 없다 */
+  onLongPress?: (date: string, x: number, y: number) => void;
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const touch = useRef<TouchGesture | null>(null);
@@ -128,12 +131,14 @@ export default function MobileMonthView({
       lastT: e.timeStamp,
       velocity: 0,
     };
-    gesture.timer = window.setTimeout(() => {
-      const date = dateOf(target);
-      if (!date) return;
-      gesture.longPressed = true;
-      onLongPress(date, gesture.x, gesture.y);
-    }, LONG_PRESS_MS);
+    if (onLongPress) {
+      gesture.timer = window.setTimeout(() => {
+        const date = dateOf(target);
+        if (!date) return;
+        gesture.longPressed = true;
+        onLongPress(date, gesture.x, gesture.y);
+      }, LONG_PRESS_MS);
+    }
     touch.current = gesture;
   };
 
@@ -208,6 +213,7 @@ export default function MobileMonthView({
   const onCellContextMenu = (e: React.MouseEvent, date: string) => {
     // 안드로이드는 길게 누르면 contextmenu 도 온다: 이미 연 메뉴를 두고 기본 메뉴만 막는다
     e.preventDefault();
+    if (!onLongPress) return;
     const t = touch.current;
     if (t?.longPressed) return;
     if (t) {
@@ -218,7 +224,7 @@ export default function MobileMonthView({
   };
 
   const toggleSearch = () => {
-    if (searchOpen) onQueryChange("");
+    if (searchOpen) onQueryChange?.("");
     setSearchOpen(!searchOpen);
   };
 
@@ -297,18 +303,20 @@ export default function MobileMonthView({
           <span className="mr-1.5 text-lg font-semibold text-muted-foreground">{year}년</span>
           {mon}월
         </h1>
-        <button
-          type="button"
-          onClick={toggleSearch}
-          aria-label="이름으로 찾기"
-          aria-expanded={searchOpen}
-          className={cn(
-            "flex h-10 w-10 items-center justify-center rounded-xl border bg-card",
-            searchOpen && "border-primary",
-          )}
-        >
-          <Search className="h-4 w-4 text-muted-foreground" />
-        </button>
+        {onQueryChange && (
+          <button
+            type="button"
+            onClick={toggleSearch}
+            aria-label="이름으로 찾기"
+            aria-expanded={searchOpen}
+            className={cn(
+              "flex h-10 w-10 items-center justify-center rounded-xl border bg-card",
+              searchOpen && "border-primary",
+            )}
+          >
+            <Search className="h-4 w-4 text-muted-foreground" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onToday}
@@ -319,10 +327,10 @@ export default function MobileMonthView({
         </button>
       </div>
 
-      {searchOpen && (
+      {searchOpen && onQueryChange && (
         <Input
           autoFocus
-          value={query}
+          value={query ?? ""}
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder="이름으로 찾기 (이 달 일정에서)"
           aria-label="이름으로 찾기"

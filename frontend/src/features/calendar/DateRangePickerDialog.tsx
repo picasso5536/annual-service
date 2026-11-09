@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -21,6 +21,9 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { formatSpans, groupDates, useHolidaySet, type DateSpan } from "@/lib/dateSpans";
+import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import MobileMonthView, { type DayMark } from "./MobileMonthView";
 import {
   addDays,
   clickDate,
@@ -28,6 +31,8 @@ import {
   isWeekend,
   localDateString,
   modifiedDateClick,
+  monthGridDates,
+  shiftMonth,
   todayString,
 } from "./useDateSelection";
 
@@ -65,6 +70,8 @@ function pickerHeight() {
  * (내 휴가는 2026-10-27 사용자 요청: 이미 신청한 날을 모르고 골라 "겹칩니다"를 만났다).
  * 고르는 규칙은 캘린더와 같다: 누를 때마다 그 날짜를 넣고 빼고, Shift+클릭은 앞서 누른 날부터 그 날까지 넣는다.
  * 고른 날짜는 이어진 묶음으로 넘긴다.
+ * 휴대폰(폭 640px 미만)은 캘린더 휴대폰 화면의 "날짜 바꾸기" 선택 모드와 같다(2026-11-09 사용자 요청): 칸에 글자 대신 점,
+ * 탭으로 넣고 빼기, 좌우로 밀어 달 이동, 고른 묶음은 연한 색으로 칠한다.
  *
  * @param single      하루만 고른다(반차·시간차 등)
  * @param workdayOnly 근무일만 고른다(휴가). 블랙아웃은 아무 날이나
@@ -100,6 +107,18 @@ export default function DateRangePickerDialog({
   const [height] = useState(pickerHeight);
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [selected, setSelected] = useState<string[]>(() => [...new Set(initialDates)].sort());
+  const isMobile = useMediaQuery("(max-width: 639px)");
+  // 휴대폰 격자가 보여 줄 달("YYYY-MM"): 처음엔 고른 첫 날짜의 달, 없으면 이번 달
+  const [viewMonth, setViewMonth] = useState(() => ([...initialDates].sort()[0] ?? todayString()).slice(0, 7));
+
+  // 휴대폰은 FullCalendar 가 없어 보고 있는 달의 앞뒤 달 격자까지 일정을 불러온다(밀 때 옆 달의 점도 보이게, 캘린더와 같음)
+  useEffect(() => {
+    if (!isMobile) return;
+    const prevGrid = monthGridDates(shiftMonth(viewMonth, -1));
+    const nextGrid = monthGridDates(shiftMonth(viewMonth, 1));
+    const next = { start: prevGrid[0], end: nextGrid[nextGrid.length - 1] };
+    setRange((prev) => (prev?.start === next.start && prev.end === next.end ? prev : next));
+  }, [isMobile, viewMonth]);
 
   const { data: events = [] } = useQuery({
     queryKey: ["calendarEvents", range],
@@ -174,6 +193,12 @@ export default function DateRangePickerDialog({
     onPick(selected, spans);
   };
 
+  /** 휴대폰 칸 탭: 다른 달 날짜면 그 달로 옮기고, 그냥 클릭처럼 넣고 뺀다(Shift 가 없으니 기간은 하나씩 눌러 고른다) */
+  const onMobileSelect = (date: string) => {
+    if (date.slice(0, 7) !== viewMonth) setViewMonth(date.slice(0, 7));
+    pickDate(date, false);
+  };
+
   const onDatesSet = (arg: DatesSetArg) => {
     const start = localDateString(arg.start);
     const end = localDateString(new Date(arg.end.getTime() - 1));
@@ -243,67 +268,138 @@ export default function DateRangePickerDialog({
     });
   });
 
-  const hint = single
-    ? "날짜 하나를 선택하세요."
-    : "여러 날짜를 선택할 수 있습니다. 클릭으로 추가/해제하고, Shift+클릭으로 구간 선택할 수 있습니다." +
-      (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
+  // 휴대폰 격자의 칸 아래 점: 위 달력에 그리는 것과 같은 것들(공휴일·연차 제한 빨강, 일정 주황, 휴가 파랑)
+  const holidayNames = new Map<string, string>();
+  for (const e of events) {
+    if (e.source !== "HOLIDAY") continue;
+    holidayNames.set(e.start, holidayNames.has(e.start) ? `${holidayNames.get(e.start)}, ${e.title}` : e.title);
+  }
+  const marks = new Map<string, DayMark[]>();
+  if (isMobile && range) {
+    const add = (start: string, endInclusive: string, mark: DayMark) => {
+      for (let d = start < range.start ? range.start : start; d <= endInclusive && d <= range.end; d = addDays(d, 1)) {
+        marks.set(d, [...(marks.get(d) ?? []), mark]);
+      }
+    };
+    for (const e of events) {
+      const kind: DayMark["kind"] | null =
+        e.source === "HOLIDAY"
+          ? "HOLIDAY"
+          : e.source === "ADMIN_EVENT" && e.scope !== "PERSONAL"
+            ? "EVENT"
+            : e.source === "LEAVE_REQUEST" && !!employee && e.employeeId === employee.id
+              ? "LEAVE"
+              : null;
+      if (!kind) continue;
+      // 종일 일정의 end 는 다음 날(배타적)로 온다. 시각이 있는 일정은 날짜 부분만 본다
+      add(e.start.slice(0, 10), e.allDay ? addDays(e.end.slice(0, 10), -1) : e.end.slice(0, 10), { kind, title: e.title });
+    }
+    if (employee) {
+      for (const r of pending) {
+        if (r.employeeId === employee.id) add(r.startDate, r.endDate, { kind: "LEAVE", title: `${r.leaveTypeName} (결재 대기)` });
+      }
+    }
+    for (const b of blackouts) {
+      if (b.id !== excludeBlackoutId) add(b.startDate, b.endDate, { kind: "BLACKOUT", title: `연차 제한 · ${b.name}` });
+    }
+    const order: DayMark["kind"][] = ["HOLIDAY", "BLACKOUT", "PERIOD", "LEAVE", "EVENT"];
+    for (const list of marks.values()) list.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  }
+
+  const hint = isMobile
+    ? // 휴대폰은 캘린더의 선택 모드 안내와 같게(Shift 가 없어 하나씩 눌러 고른다)
+      single
+      ? "날짜 하나를 누르세요."
+      : "누를 때마다 날짜를 넣고 뺍니다." +
+        (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.")
+    : single
+      ? "날짜 하나를 선택하세요."
+      : "여러 날짜를 선택할 수 있습니다. 클릭으로 추가/해제하고, Shift+클릭으로 구간 선택할 수 있습니다." +
+        (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
   const selectedSet = new Set(selected);
-  // 달력에 무엇이 보이는지는 범례로(다른 사람 휴가는 보이지 않는다). 일정·휴가는 저마다 색이 달라 여러 색 점
-  const legend: { label: string; dot: string }[] = [
-    { label: "공휴일 · 연차 제한", dot: HOLIDAY_COLOR },
-    { label: "회사·팀 일정", dot: EVENT_PALETTE },
-    { label: "내 선택", dot: "hsl(var(--primary))" },
-    ...(employee ? [{ label: self ? "이미 신청한 휴가" : `${employee.name}님 휴가`, dot: LEAVE_PALETTE }] : []),
-  ];
+  // 달력에 무엇이 보이는지는 범례로(다른 사람 휴가는 보이지 않는다). 일정·휴가는 저마다 색이 달라 여러 색 점.
+  // 휴대폰 격자는 종류마다 한 색 점(MobileMonthView 의 점 색)이고, 고른 날은 칸이 연하게 칠해진다
+  const leaveLabel = employee ? (self ? "이미 신청한 휴가" : `${employee.name}님 휴가`) : null;
+  const legend: { label: string; dot?: string; dotClass?: string }[] = isMobile
+    ? [
+        { label: "공휴일 · 연차 제한", dotClass: "rounded-full bg-red-500" },
+        { label: "회사·팀 일정", dotClass: "rounded-full bg-orange-500" },
+        ...(leaveLabel ? [{ label: leaveLabel, dotClass: "rounded-full bg-primary" }] : []),
+        { label: "내 선택", dotClass: "rounded border border-primary/40 bg-primary/10" },
+      ]
+    : [
+        { label: "공휴일 · 연차 제한", dot: HOLIDAY_COLOR },
+        { label: "회사·팀 일정", dot: EVENT_PALETTE },
+        { label: "내 선택", dot: "hsl(var(--primary))" },
+        ...(leaveLabel ? [{ label: leaveLabel, dot: LEAVE_PALETTE }] : []),
+      ];
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-6xl gap-5 p-6 sm:p-8">
+      <DialogContent className="max-w-6xl gap-4 p-4 sm:gap-5 sm:p-8">
         <DialogHeader className="space-y-2">
-          <DialogTitle className="text-2xl font-bold">{title}</DialogTitle>
-          <DialogDescription className="text-base">{hint}</DialogDescription>
+          <DialogTitle className="text-xl font-bold sm:text-2xl">{title}</DialogTitle>
+          <DialogDescription className="text-sm sm:text-base">{hint}</DialogDescription>
         </DialogHeader>
-        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="범례">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs sm:gap-x-6 sm:gap-y-2 sm:text-sm" aria-label="범례">
           {legend.map((l) => (
             <li key={l.label} className="flex items-center gap-2">
-              <span className="h-3.5 w-3.5 rounded-full" style={{ background: l.dot }} aria-hidden />
+              <span
+                className={cn("shrink-0", l.dotClass ? cn("h-3 w-3", l.dotClass) : "h-3.5 w-3.5 rounded-full")}
+                style={l.dotClass ? undefined : { background: l.dot }}
+                aria-hidden
+              />
               {l.label}
             </li>
           ))}
         </ul>
-        {/* Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택하지 않게.
-            달력 안의 클릭을 모아 받는 감싸개일 뿐 그 자체는 누르는 요소가 아니다(role="presentation") */}
-        <div
-          role="presentation"
-          className="date-picker-board rounded-xl border p-2 sm:p-3"
-          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-          onClickCapture={onClickCapture}
-        >
-          <FullCalendar
-            plugins={[dayGridPlugin, interactionPlugin]}
-            initialView="dayGridMonth"
-            initialDate={selected[0] ?? todayString()}
-            locale="ko"
-            height={height}
-            fixedWeekCount
-            // 이전·다음·오늘을 떨어진 단추로(쉼표로 묶으면 붙은 단추 하나가 된다)
-            headerToolbar={{ left: "prev next today", center: "title", right: "" }}
-            buttonText={{ today: "오늘" }}
-            events={calendarEvents}
-            // 시각이 있는 일정도 점 대신 둥근 막대로(시안: 모든 일정이 같은 모양)
-            eventDisplay="block"
-            datesSet={onDatesSet}
-            dateClick={onDateClick}
-            dayCellClassNames={(arg) => {
-              const date = localDateString(arg.date);
-              return [...(holidays.has(date) ? ["fc-holiday"] : []), ...(selectedSet.has(date) ? ["picker-selected"] : [])];
-            }}
-            // 작은 달력이라 칸 높이에 맞춰 접는다(줄 수로 자르면 일정 많은 주만 높아진다)
-            dayMaxEvents
-            eventOrder="order,start,-duration,title"
-            moreLinkContent={(arg) => `+${arg.num}개 더보기`}
+        {isMobile ? (
+          <MobileMonthView
+            month={viewMonth}
+            focused=""
+            picking
+            pickSpans={spans}
+            marks={marks}
+            holidayNames={holidayNames}
+            onMonthChange={setViewMonth}
+            onToday={() => setViewMonth(todayString().slice(0, 7))}
+            onSelectDate={onMobileSelect}
           />
-        </div>
+        ) : (
+          // Shift+클릭으로 기간을 고를 때 브라우저가 달력 글자를 드래그 선택하지 않게.
+          // 달력 안의 클릭을 모아 받는 감싸개일 뿐 그 자체는 누르는 요소가 아니다(role="presentation")
+          <div
+            role="presentation"
+            className="date-picker-board rounded-xl border p-2 sm:p-3"
+            onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+            onClickCapture={onClickCapture}
+          >
+            <FullCalendar
+              plugins={[dayGridPlugin, interactionPlugin]}
+              initialView="dayGridMonth"
+              initialDate={selected[0] ?? todayString()}
+              locale="ko"
+              height={height}
+              fixedWeekCount
+              // 이전·다음·오늘을 떨어진 단추로(쉼표로 묶으면 붙은 단추 하나가 된다)
+              headerToolbar={{ left: "prev next today", center: "title", right: "" }}
+              buttonText={{ today: "오늘" }}
+              events={calendarEvents}
+              // 시각이 있는 일정도 점 대신 둥근 막대로(시안: 모든 일정이 같은 모양)
+              eventDisplay="block"
+              datesSet={onDatesSet}
+              dateClick={onDateClick}
+              dayCellClassNames={(arg) => {
+                const date = localDateString(arg.date);
+                return [...(holidays.has(date) ? ["fc-holiday"] : []), ...(selectedSet.has(date) ? ["picker-selected"] : [])];
+              }}
+              // 작은 달력이라 칸 높이에 맞춰 접는다(줄 수로 자르면 일정 많은 주만 높아진다)
+              dayMaxEvents
+              eventOrder="order,start,-duration,title"
+              moreLinkContent={(arg) => `+${arg.num}개 더보기`}
+            />
+          </div>
+        )}
         <DialogFooter className="items-center sm:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
             <Button variant="ghost" className="h-11 gap-2 px-3 text-base" disabled={selected.length === 0} onClick={reset}>
