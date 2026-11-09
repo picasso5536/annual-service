@@ -3,6 +3,7 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.FieldCipher;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
@@ -40,9 +41,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 이메일·이름·전화번호가 암호문인 직원 표에서 로그인 찾기와 사용자 검색이 실제 PostgreSQL 로도 맞는지 본다.
@@ -55,8 +54,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("암호화된 직원 표의 로그인 찾기와 검색(실제 PostgreSQL)")
 class EmployeeEncryptedLookupIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("encrypted_lookup");
 
     private static AnnotationConfigApplicationContext context;
     private static EmployeeRepository employees;

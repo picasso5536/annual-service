@@ -3,6 +3,7 @@ package com.company.leave.employee.mailcc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import java.util.List;
 import java.util.Map;
@@ -12,9 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * V16 employee_mail_cc 와 저장소: 통째로 바꾸기, 같은 사람 두 번·본인 고르기는 DB 가 막음, 직원을 지우면 함께 지워짐.
@@ -25,8 +24,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("휴가 메일 참조 표(V16, 실제 PostgreSQL)")
 class MailCcRepositoryIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("mail_cc");
 
     private static JdbcTemplate jdbc;
     private static MailCcRepository repository;

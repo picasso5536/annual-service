@@ -2,6 +2,7 @@ package com.company.leave.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.department.domain.Department;
@@ -24,9 +25,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * "내 연차 자동 승인"(본인 설정)을 없애며(2026-10-20) 엔티티에서 self_auto_approve_requests·self_auto_approve_cancellations 를
@@ -39,8 +38,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("직원 테이블에 남겨 둔 내 연차 자동 승인 열(실제 PostgreSQL)")
 class EmployeeSchemaIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("employee_schema");
 
     private static LocalContainerEntityManagerFactoryBean factory;
     private static EntityManagerFactory emf;

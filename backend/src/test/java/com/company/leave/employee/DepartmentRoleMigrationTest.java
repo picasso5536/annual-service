@@ -2,14 +2,13 @@ package com.company.leave.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,8 +22,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("권한 매핑 테이블 마이그레이션(V20)")
 class DepartmentRoleMigrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("department_role");
 
     // 로컬 DB 처럼 인사관리자가 경영지원팀 부서장을 겸하던 데이터가 "MLsoft 인사관리자 + 경영지원팀 팀장" 두 줄이 되어야 한다.
     // 팀장 권한만 있고 맡은 부서가 없던 사람(퇴사한 팀장 등)은 줄이 없어 사원이 된다.

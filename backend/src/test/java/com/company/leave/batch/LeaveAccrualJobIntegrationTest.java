@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.leave.LeaveBalanceService;
@@ -47,9 +48,7 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 매일 연차 부여 작업(정책의 실행 시각, 기본 01:00; {@link LeaveAccrualScheduler#dailyRecompute})을 실제 PostgreSQL 에서 돌려,
@@ -71,8 +70,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class LeaveAccrualJobIntegrationTest {
 
     // 클래스 전체가 함께 쓰는 PostgreSQL 16 컨테이너
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("accrual_job");
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final LeavePolicy POLICY = LeavePolicy.createDefault();

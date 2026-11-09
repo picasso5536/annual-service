@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.company.leave.calendar.repository.CalendarEventRepository;
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
@@ -42,9 +43,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 보안 점검 M3: "A 를 B 아래로", "B 를 A 아래로" 를 동시에 보내면 둘 다 성공해 A·B 가 서로를 상위로 가리키는 고리가 생겼다.
@@ -56,8 +55,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("부서 동시 이동과 부서 고리(실제 PostgreSQL)")
 class DepartmentMoveConcurrencyIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("department_move");
 
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;

@@ -2,6 +2,7 @@ package com.company.leave.policy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.policy.domain.LeavePolicy;
 import jakarta.persistence.EntityManager;
@@ -23,9 +24,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * 남은 연차 이월을 없애며(2026-10-20, 보안 점검 L4) 엔티티에서 carry_over_enabled·max_carry_over_days 를 뺐지만
@@ -38,8 +37,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @DisplayName("연차 정책 테이블에 남겨 둔 이월 열(실제 PostgreSQL)")
 class LeavePolicySchemaIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
+    /** 공유 PostgreSQL 컨테이너 안의 이 클래스 전용 DB(컨테이너는 통합 테스트 전체가 하나를 같이 쓴다) */
+    static final SharedPostgres.Database PG = SharedPostgres.newDatabase("leave_policy_schema");
 
     private static LocalContainerEntityManagerFactoryBean factory;
     private static EntityManagerFactory emf;
