@@ -25,6 +25,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
     excludeTestsMatching "*IntegrationTest"; excludeTestsMatching "*MigrationTest"; failOnNoMatchingTests = false } } }
   ```
   Use it with `--tests` patterns too: `*AutoApproval*` also matches `AutoApprovalConcurrencyIntegrationTest`.
+  - Exception (2026-11-09): before a merge into main, run the integration tests once too (plain `.\gradlew.bat :backend:test`, or `--tests "*IntegrationTest" --tests "*MigrationTest"`). They share one container (`common/SharedPostgres`). Docker needs the user's OK, so ask in one line first.
 - There is no frontend test runner and no linter (the unused ESLint and `npm run lint` were removed on 2026-11-04).
 - If the repo path contains non-ASCII (e.g. Korean) characters, Gradle test workers fail with `ClassNotFoundException`. Run tests through an ASCII junction (see README).
 - `scripts/smoke-test.ps1` / `smoke-cleanup.ps1` run an end-to-end smoke test against a running app. Use them only on local or test DBs. They still use old request fields and are out of date with the current API (2026-10-27).
@@ -87,6 +88,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 **Audit log**
 - `audit/AuditAspect` records every POST/PUT/PATCH/DELETE under `/api/**`, plus GET `.../export`.
+  - It skips `/api/auth/**` (`AuthService` writes login rows itself, with its own masking and block rules) and backup restore (`RestoreService` writes the row after the restore, since the restore rewinds the audit table too).
+  - Scheduled jobs are not requests: `JobRunRecorder.run` writes one `job_run` / `jobs` row as `SYSTEM` per automatic run. `runManual` (the admin "run now" buttons) writes none, because that request is already audited.
 - `AuditLabels` maps actions and entities to the Korean labels shown in the event-log screen. Add labels when you add endpoints.
 - `AuditDescriptions` turns each endpoint (method + path pattern) into the Korean "상세" text, e.g. "사용자 정보 수정", instead of the raw URL. Add a line there too for new endpoints.
 
@@ -127,7 +130,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - One `leave_policy` row.
 - Leave types: `annualDeductionMode` (DEDUCT / EXHAUST_FIRST / NONE) drives the rules. `paid` came with the original project and is stored but used nowhere; keep it (2026-10-27 user decision).
 - Positions (`position/`, V32): a list HR/SYSTEM_ADMIN manage (add, rename, delete, drag to reorder; order is display only) and assign in user management. Employees only see their own.
-- Special leave rules (경조사, e.g. the birthday half day with an annual limit).
+- Special leave rules (경조사·공가, e.g. the birthday half day with an annual limit; 공가 seeds 예비군, and HR adds others such as 민방위).
+  - 공가 (`OFFICIAL`) is `NONE` like 경조사: no annual-leave condition, no deduction, allowed in blackout periods. Only 병가 (`SICK`, `EXHAUST_FIRST`) has the "remaining < 1 day" rule. Don't group 공가 with 병가 (2026-11-09 user correction).
 - Blackout periods. Saving one auto-rejects or cancels overlapping leave depending on `BlackoutConflictMode`.
 
 **Departments (`department/`)**
@@ -153,6 +157,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Accrual and auto backup are registered dynamically on `TaskScheduler` (from `leave_policy` and `backup_settings`); they are not fixed `@Scheduled` jobs and are rescheduled on startup, on save and after a restore.
 - Jobs that change leave data (accrual, holiday sync, including manual runs) never run during a restore: `MaintenanceMode.runDataJob`/`tryStartJob` and `RestoreService` wait for each other. Jobs skipped during a restore are recorded after it ends (`MaintenanceMode.runAfterEnd`).
 - Every job records runs through `JobRunRecorder` and must appear in `AutomationService`, which is the 자동화 tab.
+  - The promotion auto-send settings are not on that tab. They sit in 촉진 · 미사용 › 자동 설정 (`?tab=promotion&sub=auto`, `PromotionAutoSettings.tsx`), next to 수동 발송; the job row on the 자동화 tab links there (2026-11-06).
   - `scheduled_job_runs` is not encrypted and its message also reaches server logs, so job messages name employees only as `JobRunRecorder.employeeRef(id)` ("직원 #12"); `AutomationService.withNames` shows names on the tab (2026-10-30). Never put names or emails in a job message or a log line.
 
 **Backup and restore (`backup/`)**
@@ -204,7 +209,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 ## Docs to keep in sync
 
 - `docs/policy/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
-- The developer document is `docs/developer/developer-reference.html` (since 2026-10-30). A separate "개발자 문서 작성" session maintains it, and the user asks that session to update it. Don't edit it from other work; when a mechanism or its values change, tell the user what that session should add. `developer-guide.md`, `topics/*.md` and `developer-handbook.html` are the older versions and are no longer updated (the user plans new md docs based on the HTML).
+- The developer document is `docs/developer/developer-reference.html` (since 2026-10-30). A separate "개발자 문서 작성" session maintains it, and the user asks that session to update it. Don't edit it from other work; when a mechanism or its values change, tell the user what that session should add. `developer-guide.md` and `topics/*.md` are the older versions and are no longer updated (the user plans new md docs based on the HTML). The user deleted `developer-handbook.html` (2026-11-09).
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
 - `docs/decisions/2026-10-14-security-review.md`: security review items (H/M/L numbers are IDs local to that review).
   - When an item is fixed or decided, add a row to its 결정·진행 table with the commit.
