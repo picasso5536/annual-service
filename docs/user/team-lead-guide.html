@@ -273,7 +273,7 @@
         <tr><td><span class="ui">결재함</span></td><td>맡은 팀원의 휴가 신청과 취소 요청을 승인·반려합니다. 메뉴 옆 <span class="ui">대기 N</span>은 내가 결재할 건수입니다.</td><td><a href="#s2">2장</a>, <a href="#s3">3장</a></td></tr>
         <tr><td><span class="ui">팀</span></td><td>사원은 같은 부서 동료만 보지만, 팀장은 맡은 부서(하위 부서 포함)의 잔여 연차·결재 대기를 보고, <span class="ui">설정</span> 탭에서 자동 승인을 켭니다.</td><td><a href="#s4">4장</a></td></tr>
         <tr><td><span class="ui">리포트</span></td><td>맡은 팀의 사용 현황을 그래프로 보고, 연차현황표를 엑셀로 내려받습니다.</td><td><a href="#s5">5장</a></td></tr>
-        <tr><td><span class="ui">캘린더</span></td><td>날짜를 고른 뒤 <span class="ui">일정 추가</span>로 맡은 팀의 일정을 등록합니다. 맡은 팀원의 결재 대기 휴가도 보입니다.</td><td><a href="#s6">6장</a></td></tr>
+        <tr><td><span class="ui">캘린더</span></td><td>날짜를 고른 뒤 <span class="ui">일정 추가</span>로 맡은 팀의 일정을 등록합니다. 그날 상세에서는 맡은 팀원의 결재 대기 휴가도 보입니다.</td><td><a href="#s6">6장</a></td></tr>
         <tr><td><span class="ui">알림·메일</span></td><td>결재 요청과 취소 요청이 알림과 메일로 옵니다.</td><td><a href="#s8">8장</a></td></tr>
       </tbody>
     </table></div>
@@ -375,7 +375,7 @@
     <div class="table-wrap"><table>
       <thead><tr><th>안내</th><th>뜻과 할 일</th></tr></thead>
       <tbody>
-        <tr><td><span class="msg">이미 처리된 신청입니다. 목록을 새로고침해 주세요.</span></td><td>다른 결재자(상위 팀장이나 인사관리자)가 먼저 처리했거나 신청자가 철회했습니다. 창이 닫히고 목록이 새로 바뀝니다.</td></tr>
+        <tr><td><span class="msg">이미 처리된 신청입니다. 목록을 새로고침해 주세요.</span><br><span class="msg">이미 처리된 신청입니다.</span><br><span class="msg">취소 요청 상태가 아닙니다.</span></td><td>다른 결재자(상위 팀장이나 인사관리자)가 먼저 처리했거나 신청자가 철회했습니다. 승인할 때는 첫째, 반려할 때는 둘째, 취소 요청을 승인·반려할 때는 셋째 문구가 나옵니다. 어느 경우든 창이 닫히고 목록이 새로 바뀝니다.</td></tr>
         <tr><td><span class="msg">연차 사용 금지 기간과 겹쳐 승인할 수 없습니다. 반려해 주세요.</span></td><td>신청 뒤에 그 날짜가 금지 기간으로 정해졌습니다. 이 안내가 나오면 결재 창이 닫히고 목록이 새로 바뀝니다. 그 신청을 다시 열어 <span class="ui">반려</span>하세요.</td></tr>
         <tr><td><span class="msg">해당 신청을 결재할 권한이 없습니다.</span></td><td>맡은 부서가 바뀌어 더는 내 결재 대상이 아닙니다.</td></tr>
       </tbody>
@@ -425,7 +425,7 @@
     </table></div>
     <ol class="steps">
       <li>부서 카드에서 켤 스위치를 누릅니다.</li>
-      <li><span class="ui">저장</span>을 누릅니다. 스위치를 새로 켰으면 <span class="msg">자동 승인을 켤까요?</span> 확인 창이 뜹니다. 이미 결재 대기 중인 건이 있으면 지금 처리될 목록이 나오고, 없으면 <span class="msg">지금 결재 대기 중인 신청은 없습니다.</span>가 나옵니다.
+      <li><span class="ui">저장</span>을 누릅니다. 스위치를 새로 켰으면 <span class="msg">자동 승인을 켤까요?</span> 확인 창이 뜹니다. 켠 스위치마다 지금 처리될 목록이 나오고, 없으면 <span class="msg">○○팀 신청 자동 승인: 지금 결재 대기 중인 신청은 없습니다.</span> 또는 <span class="msg">○○팀 취소 자동 승인: 지금 확정할 취소 요청은 없습니다.</span>가 나옵니다. 취소 스위치를 켤 때는 <span class="msg">이미 시작한 휴가의 취소 요청은 결재함에 그대로 남습니다.</span>도 함께 나옵니다.
         <figure class="shot"><img src="images/team-lead/auto-approve-confirm.png" width="480" height="248" loading="lazy" alt="자동 승인을 켤까요? 확인 창. 지금 승인될 결재 대기 1건이 보입니다."><figcaption>자동 승인을 켤 때 뜨는 확인 창</figcaption></figure>
       </li>
       <li><span class="ui">켜고 저장</span>을 누르면 <span class="msg">자동 승인 설정을 저장했습니다.</span>가 나옵니다.</li>
@@ -541,7 +541,7 @@
 
   <div class="card">
     <h3><span class="sub-num">8-2</span> 결재자에게 오는 메일</h3>
-    <p>알림과 같은 때에 메일도 옵니다. 메일의 <span class="ui">결재함 바로가기</span>를 누르면 결재함이 열립니다. 신청·승인·취소처럼 같은 휴가에 대한 메일은 메일 프로그램에서 한 대화로 묶입니다(제목 앞에 <span class="ui">RE:</span>).</p>
+    <p>알림과 같은 때에 메일도 옵니다. 메일의 <span class="ui">결재함 바로가기</span>를 누르면 결재함이 열립니다(자동 승인·취소 안내 메일에는 <span class="ui">캘린더 보기</span>가 붙습니다). 신청·승인·취소처럼 같은 휴가에 대한 메일은 메일 프로그램에서 한 대화로 묶입니다(제목 앞에 <span class="ui">RE:</span>).</p>
     <div class="mail-grid">
       <figure class="shot"><a href="images/team-lead/mail-lead-request.png"><img src="images/team-lead/mail-lead-request.png" width="720" height="915" loading="lazy" alt="휴가 결재 요청 메일"></a><figcaption>휴가 결재 요청: 팀원이 신청하면 옵니다.</figcaption></figure>
       <figure class="shot"><a href="images/team-lead/mail-lead-cancel-request.png"><img src="images/team-lead/mail-lead-cancel-request.png" width="720" height="915" loading="lazy" alt="휴가 취소 결재 요청 메일. 취소 사유가 들어 있습니다."></a><figcaption>휴가 취소 결재 요청: 취소 사유가 들어 있습니다.</figcaption></figure>
