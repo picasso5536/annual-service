@@ -129,6 +129,7 @@ export function calendarDaysFrom(start: string, count: number): string[] {
  * 달력일 기준 규정은 주말·공휴일도 일수로 세어 시작일부터 달력 N일을 주말·공휴일까지 모두 고른다(2026-10-23, 10-26).
  * 처음 한 번만이다: 그 뒤 사용자가 날짜를 고쳤으면 규정을 바꿔도 건드리지 않는다(자동으로 고른 그대로일 때만 다시 고른다).
  * 1일 미만 규정(반일)은 하루 신청이라 손대지 않는다.
+ * 규정을 먼저 고르고 날짜를 나중에 하루 고른 경우에도 그날부터 채운다(2026-11-09).
  *
  * @param ruleKey 고른 규정(바뀔 때만 동작)
  * @param apply   고른 날짜와 묶음을 호출하는 쪽 상태에 넣는다
@@ -146,12 +147,13 @@ export function useSpecialRuleAutoDates(
   latest.current = { start, ruleDays, spans, apply, holidays, calendarDays };
   /** 지난번 자동으로 고른 묶음(없으면 아직 자동으로 고른 적 없음) */
   const autoKey = useRef<string | null>(null);
-  useEffect(() => {
+  /** force: 사용자가 고친 날짜인지 보지 않고 채운다(날짜를 새로 고른 경우) */
+  const fill = (force: boolean) => {
     const { start: from, ruleDays: days, spans: current, apply: set, holidays: off, calendarDays: calendar } =
       latest.current;
     if (!ruleKey || !from || !set || days === undefined || days < 1) return;
     const currentKey = JSON.stringify(current);
-    if (autoKey.current !== null && autoKey.current !== currentKey) return; // 사용자가 고친 날짜는 그대로
+    if (!force && autoKey.current !== null && autoKey.current !== currentKey) return; // 사용자가 고친 날짜는 그대로
     const dates = calendar
       ? calendarDaysFrom(from, Math.floor(days))
       : workdaysFrom(from, Math.floor(days), off);
@@ -159,5 +161,18 @@ export function useSpecialRuleAutoDates(
     const next = groupDates(dates, (d) => isWeekendDate(d) || off.has(d));
     autoKey.current = JSON.stringify(next);
     if (autoKey.current !== currentKey) set(dates, next);
-  }, [ruleKey]);
+  };
+  useEffect(() => fill(false), [ruleKey]);
+
+  // 규정을 먼저 고르고 날짜를 나중에 고른 경우(2026-11-09 사용자 요청): 날짜가 없다가 하루를 고르면 그날부터 규정 일수만큼 채운다.
+  // 여러 날을 직접 고른 것은 그대로 둔다(규정보다 적게 쓰려는 것일 수 있다)
+  const prevStart = useRef(start);
+  useEffect(() => {
+    const was = prevStart.current;
+    prevStart.current = start;
+    if (was || !start) return;
+    const current = latest.current.spans;
+    if (current.length !== 1 || current[0].startDate !== current[0].endDate) return;
+    fill(true);
+  }, [start]);
 }
