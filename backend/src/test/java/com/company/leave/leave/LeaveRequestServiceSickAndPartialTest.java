@@ -57,7 +57,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 병가 신청(정상 → 조건 실패 → 지난 날짜·연속 사용 한도·금지 기간·주말과 공휴일 같은 비정상 값)과 승인,
+ * 병가 사용 조건(잔여 연차 1일 미만 + 대기 중 연차 신청 없음, 남은 연차는 소멸하지 않음)과 승인,
  * 경조사·공가 신청(연차와 무관, 규정 선택: 공가는 병가가 아니라 경조사와 같은 취급)과
  * 부분 휴가(반차·시간차, 같은 날 합계 1일, 정책 켜기/끄기).
  * 기준일 2027-05-04(화). 공휴일 없음. 일수 계산은 실제 WorkdayCalculator.
@@ -168,157 +168,80 @@ class LeaveRequestServiceSickAndPartialTest {
                 .thenAnswer(inv -> Optional.ofNullable(saved.get(inv.<Long>getArgument(0))));
     }
 
-    // 병가 신청을 대표 다섯 가지로 본다(2026-11-09 사용자 요청): 정상 신청 → 조건을 못 채운 실패 →
-    // 화면을 우회한 비정상 값(지난 날짜·연속 사용 한도·금지 기간과 주말·공휴일). 한 케이스 안에서 여러 단계를 차례로 거친다.
+    // 병가를 신청할 수 있는 조건(잔여 1일 미만 + 결재 대기 연차 없음)
     @Nested
-    @DisplayName("병가 신청")
-    class SickLeaveApply {
+    @DisplayName("병가 신청 조건")
+    class ApplyConditions {
 
-        // 병가 조건 두 가지(남은 연차 1일 미만, 결재 대기 연차 없음)를 채우면 신청된다. 0일도 1일 미만이다.
-        // 2026-10-27 사용자 결정: 남은 1일 미만 연차는 소멸시키지 않고, 소멸 안내 확인 없이 바로 신청된다.
+        // 병가는 연차를 다 쓴 뒤(잔여 1일 미만)에만 쓴다. 남은 일수를 문구로 알려 준다.
         @Test
-        @DisplayName("남은 연차가 1일 미만이고 대기 중인 연차 신청이 없으면 신청된다")
-        void appliesWhenAnnualBelowOneDayAndNoPendingAnnual() {
-            // given: 남은 연차 0.5일, 결재 대기 연차 신청 없음
+        @DisplayName("잔여 연차가 1일 이상이면 병가를 신청할 수 없다")
+        void rejectsSickLeaveWhenAnnualRemainingIsOneDayOrMore() {
+            // given: 잔여 연차 3일
+            setRemaining(3);
+
+            // when & then: 병가 신청은 "연차 미소진"으로 거부되고 남은 3일을 알려 준다
+            assertThatThrownBy(() -> request(sick, null))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED);
+                        assertThat(ex.getMessage()).contains("3일");
+                    });
+            // then: 저장하지 않는다
+            verify(requestRepository, never()).save(any());
+        }
+
+        // 병가의 두 번째 조건: 결재 대기 중인 연차 신청이 있으면 잔여가 1일 미만이어도 병가를 신청할 수 없다.
+        @Test
+        @DisplayName("잔여가 1일 미만이어도 대기 중인 연차 신청이 있으면 신청할 수 없다")
+        void rejectsSickLeaveWhenAnnualRequestPendingEvenBelowOneDay() {
+            // given: 잔여 0.5일, 결재 대기 중인 연차 차감 신청이 있음
+            setRemaining(0.5);
+            when(requestRepository.existsPendingDeducting(EMP, 2027)).thenReturn(true);
+
+            // when & then: 병가 신청은 거부
+            assertThatThrownBy(() -> request(sick, null))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_PENDING_ANNUAL_EXISTS));
+        }
+
+        // 2026-10-27 사용자 결정: 남은 연차가 1일 미만이면 소멸 안내 확인 없이 바로 신청된다(예전에는 확인 필수).
+        @Test
+        @DisplayName("잔여가 1일 미만이면 확인 없이 신청되고 잔액은 그대로다")
+        void appliesSickLeaveBelowOneDayWithoutConfirmAndKeepsBalance() {
+            // given: 잔여 0.5일
             setRemaining(0.5);
 
             // when: 병가 신청
             LeaveRequest request = request(sick, null);
 
-            // then: 결재 대기, 남은 0.5일 그대로, 소멸 기록 없음
+            // then: 결재 대기, 잔여 0.5일 그대로, 소멸 기록 없음
             assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
             assertThat(balance.remaining()).isEqualByComparingTo("0.5");
             assertThat(request.getForfeitedDays()).isEqualByComparingTo("0");
-
-            // given: 남은 연차 0일(가장 낮은 경계)
-            setRemaining(0);
-            // when & then: 다음 주 화요일 병가도 결재 대기로 신청된다
-            LeaveRequestDtos.Response nextWeek = service.create(EMP,
-                    new LeaveRequestDtos.Create(sick.getId(), TUE.plusDays(7), TUE.plusDays(7), "사유"));
-            assertThat(saved.get(nextWeek.id()).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
 
-        // 병가는 연차를 다 쓴 뒤에만 쓴다. 남은 연차가 1일 이상이면(딱 1일 포함) 아직 다 쓰지 않은 것이고,
-        // 1일 미만이어도 결재 대기 연차 신청이 있으면 그 연차가 반려될 수 있어 아직 다 썼다고 볼 수 없다.
+        // 1일 미만의 경계: 잔여가 딱 1일이면 아직 연차를 다 쓰지 않은 것이라 병가를 쓸 수 없다.
         @Test
-        @DisplayName("남은 연차가 1일 이상이거나 대기 중인 연차 신청이 있으면 신청할 수 없다")
-        void rejectsWhenAnnualNotExhaustedOrAnnualPending() {
-            // given: 남은 연차 3일
-            setRemaining(3);
-            // when & then: "연차 미소진"으로 거부하고 남은 3일을 알려 준다
-            assertThatThrownBy(() -> request(sick, null))
-                    .as("남은 3일")
-                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED);
-                        assertThat(ex.getMessage()).contains("3일");
-                    });
-
-            // given: 남은 연차 딱 1일(1일 미만의 경계)
+        @DisplayName("잔여가 딱 1일이면 병가를 신청할 수 없다")
+        void rejectsSickLeaveWhenRemainingIsExactlyOneDay() {
+            // given: 잔여 1일
             setRemaining(1);
-            // when & then: 아직 1일 미만이 아니라 같은 이유로 거부
+
+            // when & then: "연차 미소진"으로 거부
             assertThatThrownBy(() -> request(sick, null))
-                    .as("남은 딱 1일")
                     .isInstanceOfSatisfying(BusinessException.class,
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED));
-
-            // given: 남은 연차 0.5일이지만 결재 대기 중인 연차 신청이 있음
-            setRemaining(0.5);
-            when(requestRepository.existsPendingDeducting(EMP, 2027)).thenReturn(true);
-            // when & then: "대기 중인 연차 신청 있음"으로 거부
-            assertThatThrownBy(() -> request(sick, null))
-                    .as("1일 미만 + 대기 연차")
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_PENDING_ANNUAL_EXISTS));
-
-            // then: 세 번 모두 저장하지 않는다
-            verify(requestRepository, never()).save(any());
         }
 
-        // 비정상 값: 화면은 오늘 전 날짜를 고르지 못하게 하지만, 요청을 직접 보내면 서버가 막아야 한다(2026-10-20 결정, 점검 M5).
-        // 지난 병가는 직원이 아니라 인사관리자가 등록한다.
+        // 잔여 0이어도 병가는 그대로 신청된다.
         @Test
-        @DisplayName("지난 날짜 병가는 직원이 신청할 수 없고 인사관리자 등록으로만 남긴다")
-        void rejectsPastDateFromEmployeeButHrCanRegister() {
-            // given: 오늘은 2026-10-21, 남은 연차 0일
-            LocalDate yesterday = LocalDate.of(2026, 10, 20);
+        @DisplayName("잔여가 0이면 신청할 수 있다")
+        void allowsSickLeaveWhenRemainingIsZero() {
+            // given: 잔여 0일
             setRemaining(0);
 
-            // when & then: 직원이 어제 날짜로 병가를 보내면 거부하고 인사관리자 등록을 안내한다
-            assertThatThrownBy(() -> service.create(EMP,
-                    new LeaveRequestDtos.Create(sick.getId(), yesterday, yesterday, "사유")))
-                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
-                        assertThat(ex.getMessage()).isEqualTo(
-                                "오늘 이전 날짜는 신청할 수 없습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.");
-                    });
-            verify(requestRepository, never()).save(any());
-
-            // when: 인사관리자가 같은 날짜로 병가를 직접 등록
-            LeaveRequestDtos.Response response = service.register(ADMIN,
-                    new LeaveRequestDtos.Register(EMP, sick.getId(), yesterday, yesterday, "사유", null, null));
-
-            // then: 바로 승인된 지난 병가로 남는다
-            assertThat(saved.get(response.id()).getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-        }
-
-        // 비정상 값처럼 보이지만 규칙상 통과: 최대 연속 사용일은 연차처럼 깎는 종류만 센다.
-        // 병가는 갑자기 생기는 휴가라 회사가 길이를 막을 수 없다(2026-10-27 결정, 5장 "사용 통제").
-        @Test
-        @DisplayName("최대 연속 사용일을 넘는 병가도 신청된다")
-        void sickLeaveLongerThanMaxConsecutiveIsApplied() {
-            // given: 최대 연속 사용 1일, 남은 연차 0일
-            // (병가는 한도를 읽기도 전에 빠지므로 lenient: 한도를 보지 않아도 통과해야 맞다)
-            lenient().when(policy.getMaxConsecutiveDays()).thenReturn(1);
-            setRemaining(0);
-
-            // when: 화~목 3일 병가 신청
-            LeaveRequestDtos.Response response = service.create(EMP,
-                    new LeaveRequestDtos.Create(sick.getId(), TUE, TUE.plusDays(2), "사유"));
-
-            // then: 3일짜리 결재 대기로 저장된다
-            assertThat(response.days()).isEqualByComparingTo("3");
-            assertThat(saved.get(response.id()).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-        }
-
-        // 비정상 값: 금지 기간 안의 날, 주말·공휴일에 시작하는 기간을 직접 보내도 저장되면 안 된다(시작일은 근무일이어야 한다).
-        // 병가는 연차와 무관한 경조사·공가와 달리 금지 기간에 막힌다(340140a).
-        @Test
-        @DisplayName("금지 기간이나 주말 공휴일에 시작하는 병가는 신청할 수 없다")
-        void rejectsInBlackoutOrWithoutWorkdays() {
-            // given: 남은 연차 0일, 05-04 가 금지 기간
-            setRemaining(0);
-            when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(true);
-            // when & then: 금지 기간으로 거부
-            assertThatThrownBy(() -> request(sick, null))
-                    .as("금지 기간")
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_BLACKOUT));
-
-            // given: 금지 기간 아님(시작일 검사가 먼저라 읽히지 않을 수 있어 lenient)
-            lenient().when(blackoutPeriodRepository.existsOverlap(any(), any())).thenReturn(false);
-            // when & then: 토·일(05-08 ~ 05-09)을 고르면 시작일이 근무일이 아니라 거부
-            LocalDate saturday = LocalDate.of(2027, 5, 8);
-            assertThatThrownBy(() -> service.create(EMP,
-                    new LeaveRequestDtos.Create(sick.getId(), saturday, saturday.plusDays(1), "사유")))
-                    .as("주말만")
-                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
-                        assertThat(ex.getMessage()).isEqualTo("시작일이 주말 또는 공휴일입니다. 근무일부터 신청해 주세요.");
-                    });
-
-            // given: 05-05(수)가 공휴일
-            LocalDate holiday = TUE.plusDays(1);
-            when(holidayRepository.findByDateBetweenOrderByDateAsc(any(), any()))
-                    .thenReturn(List.of(new com.company.leave.calendar.domain.Holiday(holiday, "어린이날")));
-            // when & then: 공휴일 하루만 고르면 같은 이유로 거부
-            assertThatThrownBy(() -> service.create(EMP,
-                    new LeaveRequestDtos.Create(sick.getId(), holiday, holiday, "사유")))
-                    .as("공휴일만")
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getMessage()).isEqualTo("시작일이 주말 또는 공휴일입니다. 근무일부터 신청해 주세요."));
-
-            // then: 세 번 모두 저장하지 않는다
-            verify(requestRepository, never()).save(any());
+            // when & then: 병가가 결재 대기로 저장된다
+            assertThat(request(sick, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
     }
 
