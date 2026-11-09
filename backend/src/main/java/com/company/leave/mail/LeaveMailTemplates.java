@@ -334,7 +334,7 @@ public final class LeaveMailTemplates {
         return threadMail(info, Thread.APPROVER, domain, content, atSubmit);
     }
 
-    /** 자동 승인을 켤 때 날짜가 지난 결재 대기 신청을 자동 취소: 신청자. */
+    /** 본인 결재 대상(인사관리자·최상위 팀장)의 날짜가 지난 결재 대기 신청을 서버 시작 때 자동 취소(OwnApprovalStartup): 신청자. */
     public static Mail expiredPending(Info info, String domain, String baseUrl, Handler by, String reason) {
         return applicantReply(info, domain, baseUrl, "휴가 신청 자동 취소 안내",
                 List.of(info.applicantName() + "님의 휴가 신청이 결재 전에 신청한 날짜가 지나 자동으로 취소되었습니다.",
