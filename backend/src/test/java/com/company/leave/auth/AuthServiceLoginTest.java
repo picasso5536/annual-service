@@ -272,17 +272,18 @@ class AuthServiceLoginTest {
                 .hasMessage("이메일 또는 비밀번호가 올바르지 않습니다. (2 / 5)");
     }
 
-    // 다섯 번째로 틀린 순간 막히므로, 차단 중 안내와 같은 문장에 막히는 시간(15분)을 알려야 다음 시도에 놀라지 않는다(2026-10-22 사용자 요청).
+    // 다섯 번째로 틀린 순간 막히므로, 그때부터 차단 중과 같은 안내를 보여야 다음 시도에 놀라지 않는다(2026-10-22 사용자 요청).
+    // 차단 시간은 안내에 넣지 않는다(2026-11-09 사용자 결정, 안내서에 적는다).
     @Test
-    @DisplayName("다섯 번째로 틀리면 15분 동안 막힌다고 함께 알린다")
-    void fifthFailureAlsoAnnounces15MinuteBlock() {
+    @DisplayName("다섯 번째로 틀리면 차단 중과 같은 안내를 보인다")
+    void fifthFailureShowsSameMessageAsWhileBlocked() {
         // given: 이번이 5번째 실패다
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
         when(loginAttemptService.failures(IP)).thenReturn(5);
 
-        // when & then: 차단 중 안내와 같은 문장에 15분
+        // when & then: 차단 중 안내와 같은 문장(시간 없음)
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, "wrong!"), request, response))
-                .hasMessage("로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (15분)");
+                .hasMessage("로그인 시도가 너무 많습니다. 나중에 다시 시도해주세요.");
     }
 
     // 퇴사 계정은 Spring 이 비밀번호 비교 없이 바로 끝내 응답이 눈에 띄게 빠르다. 그 시간 차이로 "있었던 계정"을 가려내지 못하게 한다.
@@ -477,19 +478,19 @@ class AuthServiceLoginTest {
         order.verify(loginAttemptService).loginSucceeded(IP, EMAIL);
     }
 
-    // 막힌 동안 맞는 비밀번호를 넣어도 로그인되면 차단이 의미가 없다. 남은 시간은 분 단위로 올림해 안내한다(14분 5초 → 15분).
+    // 막힌 동안 맞는 비밀번호를 넣어도 로그인되면 차단이 의미가 없다. 안내에는 남은 시간을 붙이지 않는다(2026-11-09 사용자 결정).
     @Test
-    @DisplayName("접속 IP가 막혀 있으면 인증을 시도하지 않고 남은 시간을 알려준다")
-    void blockedIpSkipsAuthenticationAndShowsRemainingTime() {
-        // given: 이 IP 는 14분 5초 남은 차단 상태다
+    @DisplayName("접속 IP가 막혀 있으면 인증을 시도하지 않고 시간 없이 막혔다고 알린다")
+    void blockedIpSkipsAuthenticationWithoutShowingTime() {
+        // given: 이 IP 는 9분 5초 남은 차단 상태다
         when(loginAttemptService.tryAcquire(IP, EMAIL)).thenReturn(Optional.of(
-                new LoginAttemptService.Block(java.time.Duration.ofSeconds(14 * 60 + 5), true)));
+                new LoginAttemptService.Block(java.time.Duration.ofSeconds(9 * 60 + 5), true)));
 
-        // when & then: TOO_MANY_LOGIN_ATTEMPTS 와 "로그인 시도 횟수가 너무 많습니다 … (15분)" 안내로 거부된다
+        // when & then: TOO_MANY_LOGIN_ATTEMPTS 와 남은 시간이 없는 차단 안내로 거부된다
         assertThatThrownBy(() -> authService.login(new LoginRequest(EMAIL, PASSWORD), request, response))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
-                    assertThat(ex.getMessage()).isEqualTo("로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (15분)");
+                    assertThat(ex.getMessage()).isEqualTo("로그인 시도가 너무 많습니다. 나중에 다시 시도해주세요.");
                 });
 
         // then: 인증을 시도하지 않고 세션도 만들지 않는다

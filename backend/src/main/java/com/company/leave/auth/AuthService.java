@@ -143,9 +143,8 @@ public class AuthService {
                 auditService.record(null, who.actor(), "LOGIN", "auth", who.accountId(),
                         "로그인 차단(시도 과다): " + who.label() + " · IP " + clientIp, false);
             }
-            // 차단 중 안내(2026-10-22 사용자가 정한 문장, W1) 뒤에 풀릴 때까지 남은 시간(분, 올림)
-            long minutes = Math.max(1, (blocked.get().remaining().toSeconds() + 59) / 60);
-            throw new BusinessException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, blockedMessage(minutes));
+            // 차단 중 안내. 남은 시간은 보이지 않는다(2026-11-09 사용자 결정: 차단 시간은 안내서에 적는다)
+            throw new BusinessException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, blockedMessage());
         }
         Authentication authentication;
         try {
@@ -175,21 +174,21 @@ public class AuthService {
 
     /**
      * 틀린 로그인 안내에 이 PC 의 실패 횟수를 붙인다: "… (2 / 5)". 이번이 마지막(5번째)이라 막혔으면 차단 중 안내와
-     * 같은 문장에 막히는 시간을 붙인다(2026-10-22 사용자 요청).
+     * 같은 문장을 보인다(2026-10-22 사용자 요청, 2026-11-09 시간 표시 뺌).
      * 횟수는 IP 합계라 없는 아이디·퇴사자로 틀려도 똑같이 늘어, 계정이 있는지 알려 주지 않는다.
      */
     private String failureMessage(String clientIp) {
         int max = LoginAttemptService.MAX_ATTEMPTS;
         int failures = Math.min(loginAttemptService.failures(clientIp), max);
         if (failures >= max) {
-            return blockedMessage(LoginAttemptService.LOCK_DURATION.toMinutes());
+            return blockedMessage();
         }
         return ErrorCode.INVALID_CREDENTIALS.defaultMessage() + " (" + failures + " / " + max + ")";
     }
 
-    /** 로그인이 막혔다는 안내: "로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (15분)" */
-    static String blockedMessage(long minutes) {
-        return "로그인 시도 횟수가 너무 많습니다. 잠시 후 다시 시도해주세요. (" + minutes + "분)";
+    /** 로그인이 막혔다는 안내(2026-11-09 사용자가 정한 문장). 차단 시간은 보이지 않는다. */
+    static String blockedMessage() {
+        return "로그인 시도가 너무 많습니다. 나중에 다시 시도해주세요.";
     }
 
     /**

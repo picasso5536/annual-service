@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 로그인 연속 실패 차단: 접속한 PC(IP) 기준으로 5번 실패하면(2026-10-22 사용자 요청으로 10번에서 줄임) 15분 동안 그 IP의 로그인 시도를 막는다.
+ * 로그인 연속 실패 차단: 접속한 PC(IP) 기준으로 5번 실패하면(2026-10-22 사용자 요청으로 10번에서 줄임) 10분(2026-11-09 사용자 요청으로 15분에서 줄임) 동안 그 IP의 로그인 시도를 막는다.
  * 시도는 비밀번호 비교 전에 실패로 먼저 세고(tryAcquire), 성공하면 그 아이디로 센 횟수만 지운다.
  * 시간이 지나면 풀린다. 계정은 잠그지 않는다.
  * 근거: docs/developer/developer-guide.md 4장(로그인 시도 제한). SEC-M1·SEC-L6(동시 요청으로 한도를 넘기던 문제,
@@ -75,10 +75,10 @@ class LoginAttemptServiceTest {
         assertThat(service.lockRemaining(IP)).isEmpty();
     }
 
-    // 한도 경계(4번은 통과, 5번째에 차단)와 차단 시간 15분을 함께 확인한다.
+    // 한도 경계(4번은 통과, 5번째에 차단)와 차단 시간 10분을 함께 확인한다.
     @Test
-    @DisplayName("네 번 실패까지는 괜찮고 다섯 번째에 15분 막힌다")
-    void fourFailuresAreFineAndFifthBlocksFor15Minutes() {
+    @DisplayName("네 번 실패까지는 괜찮고 다섯 번째에 10분 막힌다")
+    void fourFailuresAreFineAndFifthBlocksFor10Minutes() {
         // given: 같은 IP 에서 4번 틀린다
         failTimes(4, IP);
 
@@ -88,10 +88,10 @@ class LoginAttemptServiceTest {
         // when: 5번째 시도
         service.tryAcquire(IP, ID);
 
-        // then: 막히고, 남은 시간이 14분 초과 15분 이하다
+        // then: 막히고, 남은 시간이 9분 초과 10분 이하다
         assertThat(service.isBlocked(IP)).isTrue();
         assertThat(service.lockRemaining(IP)).hasValueSatisfying(d ->
-                assertThat(d).isGreaterThan(Duration.ofMinutes(14)).isLessThanOrEqualTo(Duration.ofMinutes(15)));
+                assertThat(d).isGreaterThan(Duration.ofMinutes(9)).isLessThanOrEqualTo(Duration.ofMinutes(10)));
     }
 
     // 계정이 아니라 PC 기준이라, 옆자리 PC 가 막혀도 내 PC 는 로그인할 수 있어야 한다.
@@ -211,7 +211,7 @@ class LoginAttemptServiceTest {
         // then: 첫 번째만 "처음 막힘"(기록 대상)이고 남은 시간이 함께 오며, 두 번째는 기록 대상이 아니다
         assertThat(first).hasValueSatisfying(b -> {
             assertThat(b.firstInLock()).isTrue();
-            assertThat(b.remaining()).isGreaterThan(Duration.ofMinutes(14));
+            assertThat(b.remaining()).isGreaterThan(Duration.ofMinutes(9));
         });
         assertThat(second).hasValueSatisfying(b -> assertThat(b.firstInLock()).isFalse());
     }
@@ -220,10 +220,10 @@ class LoginAttemptServiceTest {
     @Test
     @DisplayName("차단이 풀린 뒤 다시 막히면 다시 처음 한 번 알린다")
     void reblockAfterUnblockAuditsFirstAttemptAgain() {
-        // given: 막힌 뒤 한 번 알림을 받고, 15분이 지나 풀린다
+        // given: 막힌 뒤 한 번 알림을 받고, 10분이 지나 풀린다
         failTimes(5, IP);
         service.tryAcquire(IP, ID);
-        clock.advance(Duration.ofMinutes(15).plusSeconds(1));
+        clock.advance(Duration.ofMinutes(10).plusSeconds(1));
 
         // when: 다시 5번 틀려 새로 막힌다
         failTimes(5, IP);
@@ -287,13 +287,13 @@ class LoginAttemptServiceTest {
         assertThat(service.isBlocked(IP)).isTrue();
     }
 
-    // 차단 15분이 지나면 풀려야 하고, 예전 5번이 남아 있으면 풀리자마자 첫 시도에 다시 막힌다.
+    // 차단 10분이 지나면 풀려야 하고, 예전 5번이 남아 있으면 풀리자마자 첫 시도에 다시 막힌다.
     @Test
     @DisplayName("시간이 지나면 풀리고 실패 기록도 지워진다")
     void unblocksAndClearsFailuresAfterTimeout() {
-        // given: 5번 틀려 막힌 뒤 15분 1초가 지난다
+        // given: 5번 틀려 막힌 뒤 10분 1초가 지난다
         failTimes(5, IP);
-        clock.advance(Duration.ofMinutes(15).plusSeconds(1)); // 차단 시간이 막 지남
+        clock.advance(Duration.ofMinutes(10).plusSeconds(1)); // 차단 시간이 막 지남
 
         // then: 풀린다
         assertThat(service.isBlocked(IP)).isFalse();
@@ -303,13 +303,13 @@ class LoginAttemptServiceTest {
         assertThat(service.isBlocked(IP)).isFalse();
     }
 
-    // 몇 주에 걸친 가끔의 실수가 쌓여 갑자기 막히지 않게, 15분 동안 조용하면 실패 횟수를 잊는다.
+    // 몇 주에 걸친 가끔의 실수가 쌓여 갑자기 막히지 않게, 10분(차단 시간과 같음) 동안 조용하면 실패 횟수를 잊는다.
     @Test
-    @DisplayName("마지막 실패 뒤 15분 동안 더 틀리지 않으면 실패 횟수를 잊는다")
-    void forgetsFailuresAfter15MinutesWithoutNewFailure() {
-        // given: 4번 틀리고 16분이 지난다
+    @DisplayName("마지막 실패 뒤 10분 동안 더 틀리지 않으면 실패 횟수를 잊는다")
+    void forgetsFailuresAfter10MinutesWithoutNewFailure() {
+        // given: 4번 틀리고 11분이 지난다
         failTimes(4, IP);
-        clock.advance(Duration.ofMinutes(16));
+        clock.advance(Duration.ofMinutes(11));
 
         // when: 다시 시도한다
         service.tryAcquire(IP, ID); // 예전 4번은 잊고 1번째
@@ -322,17 +322,17 @@ class LoginAttemptServiceTest {
         assertThat(service.isBlocked(IP)).isTrue();
     }
 
-    // "잊는 기준"이 첫 실패가 아니라 마지막 실패부터 15분인지 확인한다. 15분보다 짧은 간격으로 천천히 맞혀 보는 것을 막는다.
+    // "잊는 기준"이 첫 실패가 아니라 마지막 실패부터 10분인지 확인한다. 10분보다 짧은 간격으로 천천히 맞혀 보는 것을 막는다.
     @Test
     @DisplayName("짧은 간격으로 계속 틀리면 잊지 않고 센다")
     void keepsCountingFailuresAtShortIntervals() {
-        // given & when: 10분 간격으로 5번 틀린다
+        // given & when: 9분 간격으로 5번 틀린다
         for (int i = 0; i < 5; i++) {
             service.tryAcquire(IP, ID);
-            clock.advance(Duration.ofMinutes(10));
+            clock.advance(Duration.ofMinutes(9));
         }
 
-        // then: 10분 간격이면 매번 이어서 세므로 5번째에 막히고, 그 뒤 10분이 지나도 아직 막혀 있다
+        // then: 9분 간격이면 매번 이어서 세므로 5번째에 막히고, 그 뒤 9분이 지나도 아직 막혀 있다
         assertThat(service.isBlocked(IP)).isTrue();
     }
 
@@ -340,11 +340,11 @@ class LoginAttemptServiceTest {
     @Test
     @DisplayName("기록이 많이 쌓이면 잊어도 되는 기록을 정리한다")
     void prunesForgettableEntriesWhenManyAccumulate() {
-        // given: 서로 다른 IP 로 정리 임계치만큼 기록을 쌓고 16분이 지난다(모두 잊어도 되는 기록)
+        // given: 서로 다른 IP 로 정리 임계치만큼 기록을 쌓고 11분이 지난다(모두 잊어도 되는 기록)
         for (int i = 0; i < LoginAttemptService.CLEANUP_THRESHOLD; i++) {
             service.tryAcquire("10.1." + (i / 250) + "." + (i % 250), ID);
         }
-        clock.advance(Duration.ofMinutes(16));
+        clock.advance(Duration.ofMinutes(11));
 
         // when: 새 시도가 들어온다
         service.tryAcquire(IP, ID);
