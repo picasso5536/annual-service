@@ -17,6 +17,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.excel.ProtectedExportStub;
 import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,8 +36,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * 보안 점검 L2: 연차현황표 연도에 범위가 없어 999999999 는 409, 20억은 500, 0·음수는 빈 엑셀이었다.
  * 공휴일 API 처럼 2000~2100 만 받는다. 2026-10-30부터 연도는 POST 본문으로 받지만 범위 규칙은 같다.
  * <p>근거: SEC-L2(docs/decisions/2026-10-14-security-review.md), docs/decisions/2026-10-30-encrypted-excel-export.md.
+ * <p>부서·사용자 목록에 섞인 null 은 빼고 쓴다(2026-11-10 점검 L7: 전에는 500).
  */
-@DisplayName("연차현황표 엑셀 연도 범위")
+@DisplayName("연차현황표 엑셀 요청 값(연도 범위·빈 칸)")
 class ReportControllerYearTest {
 
     private LeaveReportService service;
@@ -98,6 +100,17 @@ class ReportControllerYearTest {
         // when & then: 연도 없이 요청 → 200, 올해로 만든다
         mvc.perform(download("{\"reason\":\"점검\"}")).andExpect(status().isOk());
         verify(service).exportUsage(eq(LocalDate.now().getYear()), any(), any(), any());
+    }
+
+    // 2026-11-10 점검 L7: 화면은 보내지 않지만 본문을 꾸며 "departmentIds":[null] 을 넣으면 NPE 로 500 이 났다.
+    // 빈 칸만 빼고 나머지 고른 값은 그대로 써야 한다.
+    @Test
+    @DisplayName("부서·사용자 목록에 섞인 빈 칸은 빼고 나머지로 만든다")
+    void dropsNullsFromDepartmentAndEmployeeLists() throws Exception {
+        // when & then: 부서 [null, 3]·사용자 [null] → 200, 서비스에는 부서 [3]·사용자 [] 만 넘어간다
+        mvc.perform(download("{\"year\":2026,\"departmentIds\":[null,3],\"employeeIds\":[null],\"reason\":\"점검\"}"))
+                .andExpect(status().isOk());
+        verify(service).exportUsage(eq(2026), eq(List.of(3L)), eq(List.of()), any());
     }
 
     /** 본문(JSON)을 실은 내려받기 요청 */

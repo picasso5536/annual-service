@@ -2,6 +2,7 @@ package com.company.leave.report;
 
 import com.company.leave.audit.AuditNotes;
 import com.company.leave.common.dto.ApiResponse;
+import com.company.leave.common.web.RequestParams;
 import com.company.leave.excel.ProtectedExportService;
 import com.company.leave.excel.ProtectedExportService.ExportFile;
 import com.company.leave.excel.ProtectedExportService.ProtectedFile;
@@ -87,8 +88,9 @@ public class ReportController {
     public ResponseEntity<ByteArrayResource> exportUsage(@Valid @RequestBody UsageExportRequest req,
                                                          HttpServletRequest request) {
         int y = req.year() != null ? req.year() : LocalDate.now(clock).getYear();
-        List<Long> departmentIds = req.departmentIds() != null ? req.departmentIds() : List.of();
-        List<Long> employeeIds = req.employeeIds() != null ? req.employeeIds() : List.of();
+        // 본문 목록에 null 이 섞이면("departmentIds":[null]) 범위 검사·Set.copyOf 에서 NPE(500)가 났다(2026-11-10 점검 L7). 빼고 쓴다
+        List<Long> departmentIds = RequestParams.withoutNulls(req.departmentIds());
+        List<Long> employeeIds = RequestParams.withoutNulls(req.employeeIds());
         Long me = SecurityUtils.currentEmployeeId();
         // 파일 이름: 연차_사용현황_연도.xlsx(2026-10-27 사용자가 준 양식 이름)
         String koreanName = "연차_사용현황_" + y + ".xlsx";
