@@ -194,7 +194,7 @@ public final class CalendarDtos {
      *                  참석 대상이 있으면 그 사람들(+ 만든 사람·인사관리자), 없으면 전체 일정
      * @param colorHex  비우면 추가할 때 같은 기간 다른 일정과 겹치지 않는 색을 고르고, 수정할 때는 그대로 둔다
      * @param attendees 참석 대상(팀·사용자). 예전 요청에서 비우면 범위 전체가 참석 대상이다
-     * @param notice    저장하면서 보낼 안내(일정 안내 메일 작성 화면). 비우면 예전처럼 범위 전체에 알림·자동 메일
+     * @param notice    저장하면서 보낼 안내(일정 안내 메일 작성 화면). 비우면 참석 대상이 있으면 참석 대상에게 알림만, 없으면 예전처럼 범위 전체에 알림·자동 메일
      */
     public record CreateEvent(
             @NotBlank @Size(max = 200) @SingleLine(label = "일정 제목") String title,

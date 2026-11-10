@@ -167,7 +167,7 @@ public class CalendarService {
     }
 
     /**
-     * 일정 추가. notice 가 없으면 예전처럼 범위 전체에 알림·자동 메일, 있으면 참석 대상(없으면 범위)에 알림 +
+     * 일정 추가. notice 와 참석 대상이 모두 없으면 예전처럼 범위 전체에 알림·자동 메일, 참석 대상만 있으면 참석 대상에게 알림만, notice 가 있으면 참석 대상(없으면 범위)에 알림 +
      * 고르면 사용자가 쓴 안내 메일({@link #sendMail}).
      */
     @Transactional
@@ -408,20 +408,29 @@ public class CalendarService {
     }
 
     /**
-     * 알림 보내기. notice 가 없으면 예전 요청이라 {@link AnnouncementMessenger#event}(범위 전체에 알림·자동 메일, 내용이
-     * 같으면 안 보냄). 있으면 참석 대상(없으면 범위)에 앱 알림만(changed 일 때). 메일은 {@link #sendMail}.
+     * 알림 보내기. 참석 대상이 없고 notice 도 없으면 예전 범위 요청이라 {@link AnnouncementMessenger#event}(범위 전체에
+     * 알림·자동 메일, 내용이 같으면 안 보냄). 그 밖에는 참석 대상(없으면 범위)에 앱 알림만(changed 일 때). 메일은 {@link #sendMail}.
+     * <p>참석 대상이 있으면 notice 가 없어도 참석 대상에게만 알린다. 범위 없는 일정은 "전체"로 저장되므로, 예전처럼 범위로
+     * 보내면 팀장이 API 로 notice 를 빼고 팀원 한 명 참석 일정을 만들어 재직자 전원에게 알림·메일을 보낼 수 있었다
+     * (2026-11-10 점검 M1). 참석 대상이 정해졌는데 받을 사람이 없으면(퇴사자뿐 등) 범위로 넓히지 않고 보내지 않는다.
      */
     private void announce(Change change, EventView now, EventView before, CalendarDtos.Audience attendees,
                           CalendarDtos.EventNotice notice, boolean changed, Long actorId) {
-        if (notice == null) {
+        boolean hasAttendees = attendees != null && !attendees.isEmpty();
+        if (notice == null && !hasAttendees) {
             announcementMessenger.event(change, now, before, actorId);
             return;
         }
-        if (changed) {
-            List<Employee> people = attendees == null || attendees.isEmpty() ? List.of()
-                    : announcementMessenger.resolve(attendees.departments(), attendees.employees());
-            announcementMessenger.eventNotifications(change, now, before, people, actorId);
+        if (!changed) {
+            return;
         }
+        List<Employee> people = hasAttendees
+                ? announcementMessenger.resolve(attendees.departments(), attendees.employees())
+                : List.of();
+        if (hasAttendees && people.isEmpty()) {
+            return;
+        }
+        announcementMessenger.eventNotifications(change, now, before, people, actorId);
     }
 
     /** 사용자가 쓴 안내 메일(notice.sendMail). 저장과 같은 트랜잭션이 커밋된 뒤 숨은 참조 한 통으로 나간다 */

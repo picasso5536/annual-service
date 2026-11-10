@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,6 +29,7 @@ import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.mail.AnnouncementMailTemplates.Change;
 import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.notification.AnnouncementMessenger;
 import com.company.leave.security.UserPrincipal;
@@ -49,10 +51,11 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 전체 일정(비우기)은 인사관리자 이상만, 팀장은 맡은 팀(하위 포함)의 팀·사람만 고른다. 색은 같은 기간 다른 일정이 덜 쓴 색.
  * 범위를 보내는 예전 요청은 예전 규칙 그대로다(CalendarServiceEventScopesTest·CalendarServiceVisibilityTest).
  * 다만 예전 요청이어도 참석 대상을 함께 보내면 그 참석 대상은 같은 "맡은 팀만" 규칙으로 검사한다(등록·수정 모두).
+ * 안내(notice) 없이 보내도 참석 대상이 있으면 알림은 참석 대상에게만 간다(전체 알림·자동 메일 없음).
  *
  * <p>규칙 출처: 2026-10-26 사용자 결정(범위 없애기, 색 자동, 개인 탭에 참석 일정, 팀장은 맡은 팀 사람만),
  * docs/decisions/2026-10-26-event-attendee-visibility.md "저장 방식", 2026-10-28 보안 점검 M1(예전 형식 요청이 참석 대상
- * 검사를 건너뜀).
+ * 검사를 건너뜀), 2026-11-10 점검 M1(안내 없는 참석 대상 일정이 전체 알림으로 나감).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("범위 없는 일정: 참석 대상이 보이는 사람을 정한다")
@@ -400,6 +403,56 @@ class CalendarServiceAttendeeScopeTest {
         assertThat(saved.getDepartmentId()).isEqualTo(3L);
     }
 
+    // --- 안내(notice) 없이 보낸 참석 대상 일정(2026-11-10 점검 M1) ---
+
+    // 범위 없는 일정은 "전체"로 저장된다. 예전에는 notice 를 빼면 범위(전체)로 알림·자동 메일이 나가, 팀장이 API 로
+    // 팀원 한 명 참석 일정을 만들어 재직자 전원에게 알릴 수 있었다. 참석 대상이 있으면 참석 대상에게만 알린다.
+    @Test
+    @DisplayName("팀장이 안내 없이 참석 대상 일정을 등록하면 참석 대상에게만 알리고 전체 알림·자동 메일은 없다")
+    void teamLeadCreateWithoutNoticeNotifiesOnlyAttendees() {
+        // given: 김개발(개발팀) 한 명이 참석 대상
+        when(announcements.resolve(List.of(), List.of(21L))).thenReturn(List.of(kimDev));
+
+        // when: 개발팀장이 범위·안내 없이 김개발 참석 일정을 등록
+        service.create(eventWithoutNotice(person(21L)), devLead);
+
+        // then: 김개발에게만 추가 알림, 범위 전체 알림·자동 메일(event)은 없다
+        verify(announcements).eventNotifications(eq(Change.CREATED), any(), eq(null), eq(List.of(kimDev)), eq(30L));
+        verify(announcements, never()).event(any(), any(), any(), any());
+    }
+
+    // 삭제도 같은 길이다. 안내 없이 지워도 지우기 전 참석 대상에게만 알린다.
+    @Test
+    @DisplayName("안내 없이 참석 대상 일정을 지우면 참석 대상에게만 알린다")
+    void deleteWithoutNoticeNotifiesOnlyAttendees() {
+        // given: 개발팀장이 만든 김개발 참석 일정
+        when(events.findById(1L)).thenReturn(Optional.of(registeredEvent(1L, 30L)));
+        when(attendees.findByEventIdOrderByIdAsc(1L)).thenReturn(List.of(CalendarEventAttendee.employee(1L, 21L)));
+        when(announcements.resolve(List.of(), List.of(21L))).thenReturn(List.of(kimDev));
+
+        // when: 안내 없이 삭제
+        service.delete(1L, devLead);
+
+        // then: 김개발에게만 삭제 알림, 범위 전체 알림은 없다
+        verify(announcements).eventNotifications(eq(Change.DELETED), any(), eq(null), eq(List.of(kimDev)), eq(30L));
+        verify(announcements, never()).event(any(), any(), any(), any());
+    }
+
+    // 참석 대상이 정해졌는데 받을 사람이 없을 때(퇴사자뿐 등) 범위(전체)로 넓혀 보내면 같은 빈틈이 다시 생긴다.
+    @Test
+    @DisplayName("참석 대상 중 받을 사람이 없으면 범위로 넓히지 않고 알리지 않는다")
+    void attendeesWithNoRecipientsAreNotWidenedToScope() {
+        // given: 참석 대상 김개발이 알림 받을 사람으로 풀리지 않는다(퇴사 등)
+        when(announcements.resolve(List.of(), List.of(21L))).thenReturn(List.of());
+
+        // when: 개발팀장이 안내 없이 김개발 참석 일정을 등록
+        service.create(eventWithoutNotice(person(21L)), devLead);
+
+        // then: 알림도 자동 메일도 없다
+        verify(announcements, never()).eventNotifications(any(), any(), any(), any(), any());
+        verify(announcements, never()).event(any(), any(), any(), any());
+    }
+
     // --- helpers ---
 
     // 2026-11-05 범위(부서)를 보내는 예전 형식 "팀 회의"(안내 없음)
@@ -425,6 +478,12 @@ class CalendarServiceAttendeeScopeTest {
     private static CalendarDtos.CreateEvent event(CalendarDtos.Audience who) {
         return new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true, null, null, null,
                 null, null, null, who, CalendarDtos.EventNotice.withoutMail());
+    }
+
+    // 2026-11-10 범위·안내 없이 API 로 보낸 "분기 회의"(화면은 늘 안내를 보낸다)
+    private static CalendarDtos.CreateEvent eventWithoutNotice(CalendarDtos.Audience who) {
+        return new CalendarDtos.CreateEvent("분기 회의", DAY, DAY, true, null, null, null,
+                null, null, null, who, null);
     }
 
     private static CalendarDtos.Audience person(Long id) {

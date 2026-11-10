@@ -82,7 +82,7 @@ public class CalendarController {
 
     @Operation(summary = "일정 삭제",
             description = "본문(notice)을 주면 \"일정 안내 메일 작성\" 창의 선택대로 알림·삭제 안내 메일을 보낸다. "
-                    + "본문이 없으면 예전처럼 범위 전체에 알림·자동 메일.")
+                    + "본문이 없으면 참석 대상이 있는 일정은 참석 대상에게 알림만, 참석 대상이 없는 예전 일정은 범위 전체에 알림·자동 메일.")
     @PreAuthorize("hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')")
     @DeleteMapping("/events/{id}")
     public ApiResponse<Void> delete(@PathVariable Long id,
