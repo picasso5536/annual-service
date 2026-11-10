@@ -249,11 +249,11 @@ class EmployeeServicePasswordTest {
                             ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CURRENT_PASSWORD_MISMATCH));
         }
 
-        // when & then: 여섯 번째는 맞는 비밀번호여도 "15분 후" 안내로 막히고 비밀번호는 그대로
+        // when & then: 여섯 번째는 맞는 비밀번호여도 "10분 후" 안내로 막히고(로그인 차단과 같은 10분) 비밀번호는 그대로
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "myNewPassword!"))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
-                    assertThat(ex.getMessage()).contains("15분 후");
+                    assertThat(ex.getMessage()).contains("10분 후");
                 });
         assertThat(passwordEncoder.matches("Temp#Pass123", employee.getPasswordHash())).isTrue();
     }

@@ -312,11 +312,11 @@ public class EmployeeService {
     }
 
     /**
-     * 내 비밀번호 변경의 현재 비밀번호 확인 시도 제한(인메모리): 5번 틀리면 15분 동안 막는다.
+     * 내 비밀번호 변경의 현재 비밀번호 확인 시도 제한(인메모리): 5번 틀리면 10분 동안 막는다(2026-11-10 사용자 요청으로 로그인 차단과 같게 15분에서 줄임).
      * 로그인된 세션을 가로챈 사람이 현재 비밀번호를 끝없이 맞혀 보지 못하게. 맞히면 초기화.
      */
     static final int PASSWORD_MAX_ATTEMPTS = 5;
-    static final Duration PASSWORD_LOCK = Duration.ofMinutes(15);
+    static final Duration PASSWORD_LOCK = Duration.ofMinutes(10);
 
     private record PasswordAttempt(int count, Instant lockedUntil) {
     }
