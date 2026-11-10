@@ -174,39 +174,32 @@ else
 fi
 
 # ---- 시크릿 준비 (DB 비밀번호) ------------------------
-if [ -d secrets.enc ] && [ -f secrets-decrypt.sh ]; then
-  # 암호화 모드: 암호문(secrets.enc) 을 마스터키로 복호화
-  c_info "암호화된 시크릿(secrets.enc) 발견 → 복호화"
-  bash secrets-decrypt.sh
-else
-  # 평문 모드: 시크릿이 없으면 무작위 생성
-  gen_secret() {  # $1=길이
-    if command -v openssl >/dev/null 2>&1; then
-      openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
-    else
-      head -c 128 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
-    fi
-  }
-  mkdir -p secrets
-  [ -f secrets/db_password ] || { printf '%s' "$(gen_secret 28)" > secrets/db_password; c_ok "secrets/db_password 생성(무작위)"; }
-  [ -f secrets/mail_password ] || { : > secrets/mail_password; c_ok "secrets/mail_password 생성(빈 파일 - SMTP 비밀번호는 직접 입력)"; }
-  [ -f secrets/holiday_api_key ] || { : > secrets/holiday_api_key; c_ok "secrets/holiday_api_key 생성(빈 파일 - 공휴일 API Decoding 키는 직접 입력)"; }
-  # 개인정보 암호화 키: 16진수 64자리. 처음 한 번만 만든다(바꾸면 저장된 개인정보를 풀 수 없다)
-  if [ ! -f secrets/data_key ]; then
-    if command -v openssl >/dev/null 2>&1; then
-      openssl rand -hex 32 | tr -d '\n' > secrets/data_key
-    else
-      head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/data_key
-    fi
-    c_ok "secrets/data_key 생성(무작위 개인정보 암호화 키)"
-    c_warn "secrets/data_key 사본을 서버 밖에 따로 보관하세요. 잃으면 개인정보(이메일·이름·사유)와 백업을 풀 수 없습니다"
+# 시크릿은 secrets/ 평문 파일(폴더 700). 없으면 만든다(회사 키 관리를 들이기 전 임시 방식, 2026-11-05)
+gen_secret() {  # $1=길이
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
+  else
+    head -c 128 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
   fi
-  chmod 700 secrets 2>/dev/null || true
-  # 파일은 644: 컨테이너 비-root(appuser) 사용자가 /run/secrets 를 읽어야 함.
-  # 상위 디렉터리가 700 이라 호스트의 다른 사용자는 진입 불가 → 실질 보호 유지.
-  chmod 644 secrets/* 2>/dev/null || true
-  c_info "암호화 저장을 원하면: bash secrets-encrypt.sh 실행(마스터키 생성·secrets.enc 생성)"
+}
+mkdir -p secrets
+[ -f secrets/db_password ] || { printf '%s' "$(gen_secret 28)" > secrets/db_password; c_ok "secrets/db_password 생성(무작위)"; }
+[ -f secrets/mail_password ] || { : > secrets/mail_password; c_ok "secrets/mail_password 생성(빈 파일 - SMTP 비밀번호는 직접 입력)"; }
+[ -f secrets/holiday_api_key ] || { : > secrets/holiday_api_key; c_ok "secrets/holiday_api_key 생성(빈 파일 - 공휴일 API Decoding 키는 직접 입력)"; }
+# 개인정보 암호화 키: 16진수 64자리. 처음 한 번만 만든다(바꾸면 저장된 개인정보를 풀 수 없다)
+if [ ! -f secrets/data_key ]; then
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 32 | tr -d '\n' > secrets/data_key
+  else
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/data_key
+  fi
+  c_ok "secrets/data_key 생성(무작위 개인정보 암호화 키)"
+  c_warn "secrets/data_key 사본을 서버 밖에 따로 보관하세요. 잃으면 개인정보(이메일·이름·사유)와 백업을 풀 수 없습니다"
 fi
+chmod 700 secrets 2>/dev/null || true
+# 파일은 644: 컨테이너 비-root(appuser) 사용자가 /run/secrets 를 읽어야 함.
+# 상위 디렉터리가 700 이라 호스트의 다른 사용자는 진입 불가 → 실질 보호 유지.
+chmod 644 secrets/* 2>/dev/null || true
 
 # 메일 비밀번호·공휴일 키는 사람이 넣는다. 비어 있으면 넣는 명령을 보여 준다.
 # 편집기로 넣으면 값이 명령 기록에 남지 않고, 끝 줄바꿈은 앱(configtree)이 읽을 때 지운다.

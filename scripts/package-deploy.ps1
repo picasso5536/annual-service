@@ -31,8 +31,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stage "frontend") | Out-Nu
 Copy-Item (Join-Path $root "docker-compose.prod.yml") $stage
 Copy-Item (Join-Path $root ".env.prod.example")       $stage
 if (Test-Path (Join-Path $root "docs/operations/DEPLOY.md")) { Copy-Item (Join-Path $root "docs/operations/DEPLOY.md") $stage }
-# 리눅스 실행 스크립트(LF 보장) — install/시크릿 암호화·복호화
-foreach ($shName in @("install.sh","secrets-encrypt.sh","secrets-decrypt.sh")) {
+# 리눅스 설치 스크립트(LF 보장). 시크릿 암호화·복호화 스크립트는 쓰지 않아 지웠다(2026-11-10)
+foreach ($shName in @("install.sh")) {
   $src = Join-Path $root $shName
   if (Test-Path $src) {
     $sh = [System.IO.File]::ReadAllText($src) -replace "`r`n", "`n"
