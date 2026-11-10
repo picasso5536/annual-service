@@ -4,6 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Internal annual-leave (연차) management system: Spring Boot 4.1 / Java 21 backend + React 18 / TypeScript / Vite frontend, PostgreSQL 16. The UI, docs, commit messages and test `@DisplayName`s are Korean (test method names are English). `C:\projects\AGENTS.md` (parent folder) also applies.
 
+**Always reply to the user in Korean**: every answer, plan, report, question and summary, every time, even when the question, code or tool output is in English (user rule, 2026-11-10). Code, identifiers and this file stay in English.
+
 ## Commands
 
 Run from the repo root on Windows (use `./gradlew` on Unix).
@@ -131,7 +133,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - One `leave_policy` row.
 - Leave types: `annualDeductionMode` (DEDUCT / EXHAUST_FIRST / NONE) drives the rules. `paid` came with the original project and is stored but used nowhere; keep it (2026-10-27 user decision).
 - Positions (`position/`, V32): a list HR/SYSTEM_ADMIN manage (add, rename, delete, drag to reorder; order is display only) and assign in user management. Employees only see their own.
-- Special leave rules (경조사·공가, e.g. the birthday half day with an annual limit; 공가 seeds 예비군, and HR adds others such as 민방위).
+- Special leave rules (경조사·공가; a rule can be 0.5 day and have an annual limit). Seeds: five 경조사 rules and 공가 예비군. Company-specific rules such as a birthday half day are not seeded; HR adds them, like 민방위 (2026-11-10).
   - 공가 (`OFFICIAL`) is `NONE` like 경조사: no annual-leave condition, no deduction, allowed in blackout periods. Only 병가 (`SICK`, `EXHAUST_FIRST`) has the "remaining < 1 day" rule. Don't group 공가 with 병가 (2026-11-09 user correction).
 - Blackout periods. Saving one auto-rejects or cancels overlapping leave depending on `BlackoutConflictMode`.
 
