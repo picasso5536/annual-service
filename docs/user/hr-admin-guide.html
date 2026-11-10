@@ -707,6 +707,11 @@
     <div class="warn">
       <p>정책을 바꾼 뒤 재계산하려면 <strong>먼저 저장</strong>하세요. 재계산은 저장된 정책을 씁니다.</p>
     </div>
+    <p>연차 정책, 연차 촉진 자동 설정(<a href="#s12">12-1</a>), 자동 백업 설정(<a href="#s13">13-1</a>)은 아래처럼 동작합니다.</p>
+    <ul>
+      <li>저장하지 않고 다른 메뉴로 가면 <span class="ui">저장 / 저장 안 함 / 취소</span>를 묻습니다.</li>
+      <li>고치는 중에 다른 사람(또는 내 다른 탭)이 같은 설정을 저장하면 위에 <span class="msg">변경사항이 있습니다. 다른 세션에 의한 변경사항이 있습니다. 확인하시겠습니까?</span>가 나옵니다. 내 입력은 그대로 남습니다. <span class="ui">새로고침</span>을 누르고 확인 창에서 다시 <span class="ui">새로고침</span>을 누르면 내 입력은 사라지고 저장된 값으로 바뀝니다.</li>
+    </ul>
   </div>
 
   <!-- ===================== 10 ===================== -->
@@ -801,15 +806,15 @@
       <li>표에서 보낼 사람을 고릅니다. 사용 기한, 남은 연차, 최근 발송일을 함께 볼 수 있습니다.</li>
       <li><span class="ui">선택한 N명에게 촉진 안내 발송</span>을 누르고 확인 창에서 <span class="ui">발송</span>을 누릅니다. 앱 알림과 메일이 가고, 되돌릴 수 없습니다.</li>
     </ol>
+    <p>위 순서는 <span class="ui">수동 발송</span> 칸입니다. <span class="ui">자동 설정</span> 칸에서는 <strong>연차 촉진 자동 발송</strong>을 정합니다. <span class="ui">자동 발송 켜기</span>를 켜고 <span class="ui">발송 시기 (사용 기한 기준)</span>(기본 6개월 전·2개월 전)를 고르면 매일 09:00에 해당 직원에게 자동으로 보냅니다. 같은 시기에 이미 수동으로 보낸 직원은 건너뜁니다.</p>
   </div>
 
   <hr class="sep">
 
   <div class="card">
     <h3><span class="sub-num">12-2</span> 자동화</h3>
-    <figure class="shot"><a href="images/hr-admin/set-automation.png"><img src="images/hr-admin/set-automation.png" width="944" height="1067" loading="lazy" alt="자동화 탭. 연차 촉진 자동 발송 카드, 자동 작업 목록, 상황별 메일·알림 자동 발송 표가 있습니다."></a><figcaption>자동화 탭</figcaption></figure>
+    <figure class="shot"><a href="images/hr-admin/set-automation.png"><img src="images/hr-admin/set-automation.png" width="944" height="1067" loading="lazy" alt="자동화 탭. 자동 작업 목록과 상황별 메일·알림 자동 발송 표가 있습니다."></a><figcaption>자동화 탭</figcaption></figure>
     <ul>
-      <li><strong>연차 촉진 자동 발송</strong>: <span class="ui">자동 발송 켜기</span>를 켜고 <span class="ui">발송 시기 (사용 기한 기준)</span>(기본 6개월 전·2개월 전)를 고르면 매일 09:00에 해당 직원에게 자동으로 보냅니다. 같은 시기에 이미 수동으로 보낸 직원은 건너뜁니다.</li>
       <li><strong>자동 작업 목록</strong>: 공휴일 동기화(매일 00:10), 연차 부여·소멸(9-1의 시각), 연차 촉진 자동 발송(09:00), 자동 백업(13장)의 상태와 마지막 실행 결과를 봅니다. 줄을 누르면 그 설정 탭으로 갑니다.</li>
       <li><strong>상황별 메일·알림 자동 발송</strong>: 언제 누구에게 메일·알림이 가는지 보여 주는 표입니다. 바꿀 수는 없습니다.</li>
     </ul>
@@ -873,6 +878,7 @@
     <ul>
       <li><span class="ui">일정 추가</span>에서 참석 대상을 비우면 회사 전체 일정(<span class="ui">전사</span>)이 됩니다. 이것은 인사관리자만 할 수 있고, 팀장은 맡은 팀 사람을 한 명 이상 골라야 합니다. 일정 추가 방법은 <a href="team-lead-guide.html#s6">팀장 안내서 6장</a>과 같습니다.</li>
       <li>참석 대상이 정해진 일정도 인사관리자에게는 모두 보입니다.</li>
+      <li>앱 알림은 메일과 상관없이 참석 대상에게, 참석 대상이 없는 전사 일정이면 전 직원에게 갑니다. 메일은 <span class="ui">메일 발송</span>을 눌렀을 때만 가고, 받는 사람은 참석 대상(없으면 전 직원)으로 미리 채워집니다.</li>
       <li>날짜를 오른쪽 버튼으로 누르고 <span class="ui">일정 상세보기</span>를 열면, 승인된 휴가 옆에 <span class="ui">강제 취소</span>가 있습니다. 결재함의 강제 취소(<a href="#s3">3-1</a>)와 같습니다.</li>
     </ul>
   </div>
