@@ -311,7 +311,20 @@ class LeaveRequestServiceDateRangeTest {
             assertThat(e.reason()).isNull();
         }
 
-        // 인사관리자 등록은 지난 날짜에 하한이 없다.
+        // 입사일 상한(오늘)이 생기기 전에 만든 미래 입사 계정은 오늘 신청이 입사 전이 된다. 직원 신청도 입사일 하한을 따른다(2026-11-10).
+        @Test
+        @DisplayName("입사일이 앞날로 남아 있는 직원은 입사일 전 날짜를 신청할 수 없다")
+        void rejectsStartBeforeFutureHireDate() {
+            // given: 입사일이 일주일 뒤 무렵 평일인 직원
+            LocalDate hireDate = weekdayOnOrAfter(today.plusDays(7));
+            employeeService.getEntity(10L).changeHireDate(hireDate);
+
+            // when & then: 오늘 연차는 미리보기와 실제 신청 모두 입사일 안내로 거부
+            assertThat(rejectionMessage(annualId, today, today))
+                    .isEqualTo(LeaveRequestService.beforeHireDateMessage(hireDate));
+        }
+
+        // 인사관리자 등록은 지난 날짜에 하한이 없다(입사일 하한만 있다).
         @Test
         @DisplayName("인사관리자는 지난 날짜도 등록할 수 있다")
         void hrRegisterAllowsPastDate() {

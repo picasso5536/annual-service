@@ -2121,11 +2121,17 @@ public class LeaveRequestService {
     static final String PAST_DATE_MESSAGE =
             "오늘 이전 날짜는 신청할 수 없습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.";
 
+    /** 시작일이 입사일보다 앞일 때 안내(직원 신청·인사관리자 등록 공통) */
+    static String beforeHireDateMessage(LocalDate hireDate) {
+        return "입사일(" + hireDate + ") 전 날짜에는 휴가를 넣을 수 없습니다.";
+    }
+
     /**
      * 신청할 수 있는 날짜 범위(2026-10-20 사용자 결정, 점검 M5). {@link #plan} 맨 앞, 하루씩 세기 전에 본다:
      * 범위가 없으면 병가 "~ 9999-12-31" 같은 신청이 저장되고, 아주 먼 날짜는 거부되기 전에 수억 일을 셌다.
      * <ul>
-     *   <li>아래: 직원 신청은 오늘부터(모든 종류, 병가 포함). 지난 날짜는 인사관리자 등록(forced)으로, 하한 없음.
+     *   <li>아래: 직원 신청은 오늘부터(모든 종류, 병가 포함). 지난 날짜는 인사관리자 등록(forced)으로, 하한은 입사일.
+     *       시작일이 입사일보다 앞이면 직원 신청·인사관리자 등록 모두 막는다(2026-11-10).
      *       최소 사전 신청일(validateUsagePolicy)은 그대로 따로 본다</li>
      *   <li>위: 모든 종류가 다음 연차 기간 끝까지. 정책의 다음 기간 예약을 끄면 연차를 깎는 종류(연차·반차·시간차)만
      *       지금 기간 끝까지(잔액을 지금·다음 두 기간으로만 나눠 관리하므로). 인사관리자 등록은 늘 다음 기간 끝까지</li>
@@ -2137,8 +2143,13 @@ public class LeaveRequestService {
         if (!forced && start.isBefore(LocalDate.now(clock))) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, PAST_DATE_MESSAGE);
         }
-        boolean deducting = type.isDeductFromAnnual();
         LocalDate hireDate = employee.getHireDate();
+        // 입사 전에는 회사에 없었으므로 인사관리자 강제 등록도 넘지 못한다(강제 등록이 건너뛰는 것은 회사 사용 통제뿐).
+        // 넣으면 받은 적 없는 날이 첫 연차 기간에서 깎이고 연차현황표에 입사일보다 앞선 사용일이 찍힌다(2026-11-10 사용자 결정)
+        if (hireDate != null && start.isBefore(hireDate)) {
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, beforeHireDateMessage(hireDate));
+        }
+        boolean deducting = type.isDeductFromAnnual();
         if (hireDate == null && !deducting) {
             return;
         }

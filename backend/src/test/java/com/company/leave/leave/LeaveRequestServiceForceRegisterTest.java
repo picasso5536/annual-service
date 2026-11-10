@@ -21,7 +21,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 인사관리자 강제 등록: 지난 날짜도 바로 승인 상태로 넣는다. 금지 기간·사전 신청 기한은 보지 않지만 주말·공휴일은 막는다.
+ * 인사관리자 강제 등록: 지난 날짜도 바로 승인 상태로 넣는다. 금지 기간·사전 신청 기한은 보지 않지만 주말·공휴일과
+ * 입사일보다 앞선 시작일은 막는다(입사일 하한은 2026-11-10 사용자 결정).
  * 팀장은 못 하고 시스템 관리자는 한다. 본인 휴가 강제 등록은 이벤트 로그에 따로 남긴다.
  * 조직(공통 준비 {@link LeaveDecisionFixture}): 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장).
  * 본사 ⊃ 경영지원팀(인사관리자), 영업팀(영업팀장), 총무팀(부서장 없음).
@@ -84,6 +85,43 @@ class LeaveRequestServiceForceRegisterTest extends LeaveDecisionFixture {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD));
         // then: 저장하지 않는다
         verify(requestRepository, never()).save(any());
+    }
+
+    // 2026-11-10 사용자 결정: 강제 등록이 건너뛰는 것은 회사 사용 통제뿐이고, 입사 전은 회사에 없던 날이라 막는다.
+    // 넣으면 받은 적 없는 날이 첫 연차 기간에서 깎인다. 하루짜리뿐 아니라 시작일만 입사일 앞에 걸친 기간도 막아야 한다.
+    @Test
+    @DisplayName("강제 등록도 시작일이 입사일보다 앞이면 할 수 없다")
+    void forceRegisterRejectsStartBeforeHireDate() {
+        // given: 파트원 입사일 2026-09-02(수)
+        partMember.changeHireDate(LocalDate.of(2026, 9, 2));
+        String expected = "입사일(2026-09-02) 전 날짜에는 휴가를 넣을 수 없습니다.";
+
+        // when & then: 입사 전날(09-01) 하루 등록은 기간 오류
+        assertThatThrownBy(() -> service.register(hrAdmin.getId(), registerForm(partMember, PAST_TUE)))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
+                    assertThat(ex.getMessage()).isEqualTo(expected);
+                });
+        // when & then: 입사 전날~입사일(09-01~09-02)처럼 시작일만 앞에 걸친 기간도 같은 안내로 막힌다
+        assertThatThrownBy(() -> service.register(hrAdmin.getId(), new LeaveRequestDtos.Register(
+                partMember.getId(), 1L, PAST_TUE, PAST_TUE.plusDays(1), "병원", null, null)))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getMessage()).isEqualTo(expected));
+        // then: 아무것도 저장하지 않는다
+        verify(requestRepository, never()).save(any());
+    }
+
+    // 경계: 입사일 당일은 회사에 있던 날이라 등록된다. 하루 차이로 막으면 입사 첫날 휴가를 넣을 수 없다.
+    @Test
+    @DisplayName("입사일 당일은 강제 등록할 수 있다")
+    void forceRegisterAllowsHireDateItself() {
+        // given: 파트원 입사일 2026-09-01(화)
+        partMember.changeHireDate(PAST_TUE);
+
+        // when: 인사관리자가 입사일 당일 연차를 강제 등록
+        LeaveRequestDtos.Response response = service.register(hrAdmin.getId(), registerForm(partMember, PAST_TUE));
+
+        // then: 승인 상태로 등록된다
+        assertThat(response.status()).isEqualTo(LeaveRequestStatus.APPROVED);
     }
 
     // 강제 등록은 인사관리자·시스템 관리자만 할 수 있다.
