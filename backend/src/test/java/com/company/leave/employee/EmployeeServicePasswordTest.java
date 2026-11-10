@@ -3,6 +3,8 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,7 +41,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * EmployeeService 의 비밀번호 관련 동작: 등록 시 임시 비밀번호, 관리자 재설정 메일, 본인 변경.
  * <p>지키는 규칙: 임시 비밀번호(12자)는 메일로만 가고 첫 로그인 때 바꿔야 한다, 관리자는 비밀번호를 알거나 정하지 못하고
- * 재설정 링크만 보낸다, 본인 변경은 새 비밀번호 규칙(KISA)과 현재 비밀번호 5회 제한을 따른다.
+ * 재설정 링크만 보낸다, 본인 변경은 새 비밀번호 규칙(KISA)과 현재 비밀번호 5회 제한(10분)을 따른다.
+ * 본인 변경의 비밀번호 비교는 트랜잭션 밖에서 하고 저장만 짧게 한다(2026-11-10 점검 M2, 로그인과 같은 이유).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), docs/developer/developer-guide.md 5장(비밀번호 암호화·규칙·재설정).
  */
 @ExtendWith(MockitoExtension.class)
@@ -155,6 +158,8 @@ class EmployeeServicePasswordTest {
         Employee employee = employeeWithPassword(passwordEncoder.encode("Temp#Pass123"));
         employee.requirePasswordChange();
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
+        String oldHash = employee.getPasswordHash();
+        when(employeeRepository.changeOwnPassword(eq(5L), eq(oldHash), anyString())).thenReturn(1);
 
         // when: 규칙에 맞는 새 비밀번호(대·소문자·특수문자, 14자)로 변경
         service.changeMyPassword(5L, "Temp#Pass123", "myNewPassword!");
@@ -194,7 +199,6 @@ class EmployeeServicePasswordTest {
         Employee employee = employeeWithPassword(passwordEncoder.encode("Temp#Pass123"));
         employee.requirePasswordChange();
         String before = employee.getPasswordHash();
-        when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
 
         // when & then: 같은 값으로 변경 시도 → 입력 오류, 변경 요구는 남는다
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "Temp#Pass123"))
@@ -233,6 +237,37 @@ class EmployeeServicePasswordTest {
         // then: 세 번 모두 비밀번호·변경 요구는 그대로
         assertThat(employee.getPasswordHash()).isEqualTo(before);
         assertThat(employee.isPasswordChangeRequired()).isTrue();
+    }
+
+    // 비밀번호 비교는 트랜잭션 밖이라(2026-11-10 점검 M2), 비교와 저장 사이에 다른 기기에서 비밀번호가 바뀔 수 있다.
+    // 그때 옛 비밀번호를 맞혔다는 이유로 새 비밀번호를 덮어쓰면 안 된다.
+    @Test
+    @DisplayName("비교한 뒤 다른 곳에서 비밀번호가 바뀌었으면 저장하지 않고 현재 비밀번호가 틀렸다고 알린다")
+    void doesNotSaveWhenPasswordChangedElsewhereAfterCheck() {
+        // given: 현재 비밀번호는 맞지만, 저장할 때는 이미 다른 해시로 바뀌어 0줄이 바뀐다
+        Employee employee = employeeWithPassword(passwordEncoder.encode("Temp#Pass123"));
+        when(employeeRepository.findById(5L)).thenReturn(Optional.of(employee));
+        when(employeeRepository.changeOwnPassword(eq(5L), anyString(), anyString())).thenReturn(0);
+
+        // when & then: 현재 비밀번호 불일치(400)로 알리고 읽어 온 직원의 비밀번호도 그대로
+        String before = employee.getPasswordHash();
+        assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "myNewPassword!"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CURRENT_PASSWORD_MISMATCH));
+        assertThat(employee.getPasswordHash()).isEqualTo(before);
+    }
+
+    // 같은 값 검사는 무거운 비밀번호 비교보다 먼저 한다(2026-11-10 점검 M2). 직원 조회도 하지 않아야 DB 를 건드리지 않는다.
+    @Test
+    @DisplayName("새 비밀번호가 현재 입력과 같으면 직원을 읽기 전에 돌려보낸다")
+    void samePasswordIsRejectedBeforeReadingEmployee() {
+        // when & then: 같은 값 → 입력 오류
+        assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "Temp#Pass123"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+        // then: 직원 조회·저장 없음
+        verify(employeeRepository, never()).findById(any());
+        verify(employeeRepository, never()).changeOwnPassword(any(), any(), any());
     }
 
     // 로그인 상태의 화면(자리를 비운 PC 등)에서 현재 비밀번호를 무한히 대입해 알아내지 못하게 한다.

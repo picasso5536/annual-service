@@ -3,6 +3,8 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -178,6 +180,7 @@ class EmployeeServiceRoleTest {
         Employee admin = employee(1L, true, Role.SYSTEM_ADMIN);
         admin.setTemporaryPassword(encoder.encode("old-password"));
         when(employees.findById(1L)).thenReturn(Optional.of(admin));
+        when(employees.changeOwnPassword(eq(1L), eq(admin.getPasswordHash()), anyString())).thenReturn(1);
         // when: 본인 비밀번호 변경
         service.changeMyPassword(1L, "old-password", "new-password");
         // then: 새 비밀번호로 바뀌고 변경 요구가 풀리며 권한은 그대로

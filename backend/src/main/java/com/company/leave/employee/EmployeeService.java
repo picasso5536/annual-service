@@ -284,9 +284,18 @@ public class EmployeeService {
         passwordResetService.issue(employee);
     }
 
-    /** 본인 비밀번호 변경. 성공하면 변경 요구 해제(세션 처리는 호출부에서). */
-    @Transactional
+    /**
+     * 본인 비밀번호 변경. 성공하면 변경 요구 해제(세션 처리는 호출부에서).
+     * <p>일부러 {@code @Transactional} 이 아니다(2026-11-10 점검 M2). 비밀번호 비교·해시 계산(BCrypt)은 일부러 느린 계산이라,
+     * 트랜잭션 안에서 하면 그동안 DB 연결을 쥔다. 로그인한 사원 한 명이 맞는 비밀번호로 같은 요청을 한꺼번에 많이 보내면
+     * 연결 풀(운영 20개)이 바닥나 다른 사람의 요청이 밀렸다. 로그인(AuthService.login)과 같은 이유다. 조회와 저장은 각자 짧은
+     * 트랜잭션이고, 저장은 그 사이 비밀번호가 바뀌지 않았을 때만 한다({@link EmployeeRepository#changeOwnPassword}).
+     */
     public void changeMyPassword(Long employeeId, String currentPassword, String newPassword) {
+        // 같은 값은 무거운 계산 없이 먼저 돌려보낸다(현재 비밀번호가 맞는지는 알려 주지 않는다)
+        if (newPassword.equals(currentPassword)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "현재 비밀번호와 다른 비밀번호를 입력하세요.");
+        }
         Employee employee = getEntity(employeeId);
         Instant now = clock.instant();
         PasswordAttempt attempt = passwordAttempts.get(employeeId);
@@ -303,12 +312,13 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH);
         }
         passwordAttempts.remove(employeeId);
-        // 화면에서도 막지만 API 를 직접 불러 같은 값으로 "변경"해 첫 로그인 변경 요구를 풀지 못하게
-        if (newPassword.equals(currentPassword)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "현재 비밀번호와 다른 비밀번호를 입력하세요.");
-        }
         PasswordPolicy.check(newPassword, employee.getEmail());
-        employee.setOwnPassword(passwordEncoder.encode(newPassword));
+        String newHash = passwordEncoder.encode(newPassword);
+        // 비교한 뒤 다른 곳(다른 기기의 변경·관리자 초기화)에서 비밀번호가 바뀌었으면 저장하지 않는다
+        if (employeeRepository.changeOwnPassword(employeeId, employee.getPasswordHash(), newHash) == 0) {
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH);
+        }
+        employee.setOwnPassword(newHash);
     }
 
     /**

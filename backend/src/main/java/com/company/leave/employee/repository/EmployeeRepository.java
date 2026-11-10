@@ -5,8 +5,10 @@ import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface EmployeeRepository extends JpaRepository<Employee, Long>, EmployeeRepositoryCustom {
 
@@ -62,4 +64,15 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, Emplo
      */
     @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(90001)) t", nativeQuery = true)
     Integer lockForUserCreation();
+
+    /**
+     * 본인 비밀번호 변경 저장: 비밀번호 해시가 아직 oldHash 일 때만 newHash 로 바꾸고 변경 요구를 푼다. 바꾼 줄 수(0 또는 1).
+     * 비밀번호 비교·해시 계산(BCrypt)을 트랜잭션 밖에서 하고 저장만 짧게 하려고 쓴다(2026-11-10 점검 M2). 그 사이 다른 곳에서
+     * 비밀번호가 바뀌었으면 0 이다. 해시 칸은 암호화 칸이 아니라 조건에 써도 된다.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE Employee e SET e.passwordHash = :newHash, e.passwordChangeRequired = false"
+            + " WHERE e.id = :id AND e.passwordHash = :oldHash")
+    int changeOwnPassword(@Param("id") Long id, @Param("oldHash") String oldHash, @Param("newHash") String newHash);
 }
