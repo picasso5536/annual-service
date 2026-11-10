@@ -27,7 +27,7 @@ import { useToast } from "@/components/ui/toast";
 import TimeSelect from "@/components/TimeSelect";
 import { useConfirm } from "@/components/ui/confirm";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
-import { formatSpans, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
+import { formatSpans, ruleAutoFill, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
 import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type Employee, type HalfDayPart } from "@/types";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { HalfDayPartSelect } from "./LeaveRequestForm";
@@ -180,6 +180,7 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
     specialRules,
     specialRuleId,
     setSpecialRuleId,
+    selectedRule,
     halfDayRule,
     halfDayPart,
     setHalfDayPart,
@@ -444,6 +445,7 @@ export default function LeaveRegisterDialog({ onClose }: { onClose: () => void }
           workdayOnly
           bridge="workday"
           employee={form.employee}
+          autoFill={ruleAutoFill(form.selectedRule)}
           onPick={(picked, pickedSpans) => {
             setDates(picked);
             setSpans(pickedSpans);

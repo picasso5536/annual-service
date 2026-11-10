@@ -124,6 +124,26 @@ export function calendarDaysFrom(start: string, count: number): string[] {
   return days;
 }
 
+/** 달력에서 고르기 창의 규정 자동 선택: 규정 이름, 고를 일수, 달력일 기준인지 */
+export interface RuleAutoFill {
+  name: string;
+  days: number;
+  calendarDays: boolean;
+}
+
+/** 고른 경조사·공가 규정 → 달력 창 자동 선택. 1일 미만(반일) 규정은 하루만 고르므로 없음 */
+export function ruleAutoFill(
+  rule: { name: string; days: number; dayBasis?: string } | undefined,
+): RuleAutoFill | undefined {
+  if (!rule || rule.days < 1) return undefined;
+  return { name: rule.name, days: Math.floor(rule.days), calendarDays: rule.dayBasis === "CALENDAR_DAYS" };
+}
+
+/** 규정 자동 선택으로 고를 날짜: 근무일 기준은 근무일 N일, 달력일 기준은 달력 N일 */
+export function ruleDatesFrom(start: string, fill: RuleAutoFill, holidays: Set<string>): string[] {
+  return fill.calendarDays ? calendarDaysFrom(start, fill.days) : workdaysFrom(start, fill.days, holidays);
+}
+
 /**
  * 경조사·공가 규정을 고르면 시작일부터 규정 일수만큼 근무일을 자동으로 고른다(2026-10-21 사용자 요청).
  * 달력일 기준 규정은 주말·공휴일도 일수로 세어 시작일부터 달력 N일을 주말·공휴일까지 모두 고른다(2026-10-23, 10-26).

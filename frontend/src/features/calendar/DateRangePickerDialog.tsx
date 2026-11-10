@@ -20,7 +20,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
-import { formatSpans, groupDates, useHolidaySet, type DateSpan } from "@/lib/dateSpans";
+import {
+  formatSpans,
+  groupDates,
+  ruleDatesFrom,
+  useHolidaySet,
+  type DateSpan,
+  type RuleAutoFill,
+} from "@/lib/dateSpans";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import MobileMonthView, { type DayMark } from "./MobileMonthView";
@@ -79,6 +86,9 @@ function pickerHeight() {
  * @param oneSpan     이어진 묶음 하나만(금지 기간 수정)
  * @param excludeBlackoutId 수정 중인 금지 기간은 달력에 그리지 않는다
  * @param employee    휴가 직접 등록에서 고른 직원, 또는 내 휴가 신청의 나: 그 사람의 휴가를 함께 그린다
+ * @param autoFill    경조사·공가 규정을 먼저 고른 경우: 아무것도 고르지 않은 상태에서 날짜 하나를 누르면 그날부터 규정 일수만큼
+ *                    바로 골라 달력에 보여 준다(2026-11-10 사용자 요청. 전에는 창을 닫은 뒤에야 신청 창에서 채워졌다).
+ *                    줄이려면 고른 날을 눌러 뺀다
  */
 export default function DateRangePickerDialog({
   title,
@@ -89,6 +99,7 @@ export default function DateRangePickerDialog({
   oneSpan = false,
   excludeBlackoutId,
   employee,
+  autoFill,
   onPick,
   onClose,
 }: {
@@ -100,6 +111,7 @@ export default function DateRangePickerDialog({
   oneSpan?: boolean;
   excludeBlackoutId?: number;
   employee?: { id: number; name: string } | null;
+  autoFill?: RuleAutoFill;
   onPick: (dates: string[], spans: DateSpan[]) => void;
   onClose: () => void;
 }) {
@@ -151,9 +163,16 @@ export default function DateRangePickerDialog({
   );
   // 묶음 사이의 공휴일은 보이는 달 밖일 수도 있어 고른 날짜의 연도 공휴일을 따로 받는다
   const yearHolidays = useHolidaySet(selected);
+  // 규정 자동 선택은 아직 고른 날이 없을 때 시작하고 다음 달·다음 해로 넘어갈 수 있어, 보이는 달과 그다음 해 공휴일도 받아 둔다
+  const autoFillYears = useMemo(
+    () => (autoFill && range ? [range.start, range.end, `${Number(range.end.slice(0, 4)) + 1}-01-01`] : []),
+    [autoFill, range],
+  );
+  const autoFillHolidays = useHolidaySet(autoFillYears);
   const isWorkday = useCallback(
-    (date: string) => !isWeekend(date) && !holidays.has(date) && !yearHolidays.has(date),
-    [holidays, yearHolidays],
+    (date: string) =>
+      !isWeekend(date) && !holidays.has(date) && !yearHolidays.has(date) && !autoFillHolidays.has(date),
+    [holidays, yearHolidays, autoFillHolidays],
   );
   const spans = useMemo(
     () => groupDates(selected, bridge === "workday" ? (d) => !isWorkday(d) : undefined),
@@ -163,6 +182,13 @@ export default function DateRangePickerDialog({
   // Shift+클릭의 기준점: 마지막으로 누른 날짜
   const anchor = useRef<string | null>(null);
   const pickDate = (date: string, range: boolean) => {
+    // 규정을 고른 상태에서 처음 누른 날(Shift 없이)은 그날부터 규정 일수만큼 한 번에 고른다. 쉬는 날을 누르면 아래 안내 그대로
+    if (autoFill && !single && !range && selected.length === 0 && (!workdayOnly || isWorkday(date))) {
+      const off = new Set([...holidays, ...yearHolidays, ...autoFillHolidays]);
+      anchor.current = date;
+      setSelected(ruleDatesFrom(date, autoFill, off));
+      return;
+    }
     const result = clickDate(selected, anchor.current, date, { single, range }, workdayOnly ? isWorkday : () => true);
     if (result.ok) {
       anchor.current = date;
@@ -306,7 +332,14 @@ export default function DateRangePickerDialog({
     for (const list of marks.values()) list.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   }
 
-  const hint = isMobile
+  // 규정 자동 선택 안내(규정을 고르고 연 경우만): 무엇이 함께 골라지는지와 줄이는 법
+  const autoFillHint =
+    autoFill && !single
+      ? `"${autoFill.name}" 규정: 시작일을 누르면 ${autoFill.days}일(${
+          autoFill.calendarDays ? "주말·공휴일 포함" : "근무일"
+        })이 함께 선택됩니다. 줄이려면 고른 날을 눌러 빼세요. `
+      : "";
+  const hint = autoFillHint + (isMobile
     ? // 휴대폰은 캘린더의 선택 모드 안내와 같게(Shift 가 없어 하나씩 눌러 고른다)
       single
       ? "날짜 하나를 누르세요."
@@ -315,7 +348,7 @@ export default function DateRangePickerDialog({
     : single
       ? "날짜 하나를 선택하세요."
       : "여러 날짜를 선택할 수 있습니다. 클릭으로 추가/해제하고, Shift+클릭으로 구간 선택할 수 있습니다." +
-        (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.");
+        (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다."));
   const selectedSet = new Set(selected);
   // 달력에 무엇이 보이는지는 범례로(다른 사람 휴가는 보이지 않는다). 일정·휴가는 저마다 색이 달라 여러 색 점.
   // 휴대폰 격자는 종류마다 한 색 점(MobileMonthView 의 점 색)이고, 고른 날은 칸이 연하게 칠해진다
