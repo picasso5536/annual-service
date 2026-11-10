@@ -69,6 +69,9 @@ import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
 
+/** 서버 EmployeeService.HIRE_DATE_IN_FUTURE 와 같은 문구 */
+const HIRE_DATE_MESSAGE = "입사일은 오늘 날짜까지만 입력할 수 있습니다.";
+
 /** 사용자 관리에서 줄 수 있는 권한(둘 다 고를 수 있다). 아무것도 고르지 않으면 사원 */
 const GRANTABLE_ROLES: Role[] = ["TEAM_LEAD", "HR_ADMIN"];
 const STATUS_LABEL: Record<EmployeeStatus, string> = {
@@ -545,12 +548,21 @@ function EmployeeDialog({
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
 
+  // 입사일은 오늘까지만(미래 입사일 계정은 입사 전에 로그인해 기능을 쓸 수 있었다, 2026-11-10)
+  const today = todayString();
+  const hireDateInFuture = form.hireDate > today;
+
   const departmentPath = (id: number) => departments.find((d) => d.id === id)?.path ?? String(id);
 
   const onSave = async () => {
     // 서버도 같은 규칙으로 막는다(PhoneNumberValidator). 확인 창을 띄우기 전에 먼저 알린다
     if (!isValidPhone(form.phone)) {
       toast({ title: PHONE_MESSAGE, variant: "destructive" });
+      return;
+    }
+    // 서버도 막는다(EmployeeService.requireHireDateNotFuture). 날짜 칸에 직접 쳐 넣으면 max 를 넘을 수 있다
+    if (hireDateInFuture) {
+      toast({ title: HIRE_DATE_MESSAGE, variant: "destructive" });
       return;
     }
     const lines: string[] = [`${form.name.trim()} (${form.email.trim()})`];
@@ -659,7 +671,15 @@ function EmployeeDialog({
             {!isValidPhone(form.phone) && <p className="text-sm text-destructive">{PHONE_MESSAGE}</p>}
           </Field>
           <Field id="employee-hire-date" label="입사일">
-            <Input id="employee-hire-date" type="date" value={form.hireDate} onChange={(e) => set("hireDate", e.target.value)} />
+            <Input
+              id="employee-hire-date"
+              type="date"
+              max={today}
+              value={form.hireDate}
+              onChange={(e) => set("hireDate", e.target.value)}
+              aria-invalid={hireDateInFuture}
+            />
+            {hireDateInFuture && <p className="text-sm text-destructive">{HIRE_DATE_MESSAGE}</p>}
           </Field>
         </div>
         {!isEdit && (

@@ -93,7 +93,7 @@ class EmployeeServicePasswordTest {
 
         // when: 직원 등록
         service.create(new EmployeeRequests.Create(EMAIL, "신입", null, null, null,
-                LocalDate.of(2027, 1, 4), List.of()));
+                LocalDate.of(2026, 1, 5), List.of()));
 
         // then: 이벤트 두 개(신규 입사 연차 부여, 계정 생성 메일) 중 메일에 12자 임시 비밀번호가 있고,
         // 저장된 해시와 맞으며 첫 로그인 변경이 요구된다
@@ -122,7 +122,7 @@ class EmployeeServicePasswordTest {
 
         // when: 직원 등록
         var response = service.create(new EmployeeRequests.Create(EMAIL, "신입", null, null, null,
-                LocalDate.of(2027, 1, 4), List.of()));
+                LocalDate.of(2026, 1, 5), List.of()));
 
         // then: 메일로 보낸 임시 비밀번호가 응답 어디에도 없다
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);

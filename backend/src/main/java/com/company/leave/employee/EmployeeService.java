@@ -112,6 +112,7 @@ public class EmployeeService {
 
     @Transactional
     public EmployeeResponse create(EmployeeRequests.Create req) {
+        requireHireDateNotFuture(req.hireDate());
         Set<Role> roles = resolveRoles(req.roles());
         // 동시 생성 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지
         employeeRepository.lockForUserCreation();
@@ -151,6 +152,7 @@ public class EmployeeService {
     @Transactional
     public EmployeeResponse update(Long actorId, Long id, EmployeeRequests.Update req) {
         Employee employee = getEntity(id);
+        requireHireDateNotFuture(req.hireDate());
         // 관리 전용 계정은 이름·부서·직위·연락처·입사일만 고친다. 아이디(admin)와 권한은 그대로
         boolean system = employee.isSystemAccount();
         Set<Role> current = EnumSet.noneOf(Role.class);
@@ -471,6 +473,18 @@ public class EmployeeService {
         }
         return set;
     }
+
+    /**
+     * 입사일은 오늘까지만 받는다(등록·수정·엑셀 등록 모두 이 검사를 거친다). 미래 입사일로 만든 계정도 바로 재직이라
+     * 입사 전에 로그인해 휴가 신청(당겨쓰기 포함) 같은 기능을 쓸 수 있었다(2026-11-10 사용자 발견·결정: 상한은 오늘).
+     */
+    private void requireHireDateNotFuture(LocalDate hireDate) {
+        if (hireDate != null && hireDate.isAfter(LocalDate.now(clock))) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, HIRE_DATE_IN_FUTURE);
+        }
+    }
+
+    static final String HIRE_DATE_IN_FUTURE = "입사일은 오늘 날짜까지만 입력할 수 있습니다.";
 
     /** 이메일은 대소문자만 다른 것도 같은 주소로 본다(Hong@… 와 hong@… 를 따로 등록하지 않게). */
     private void validateEmailUnique(String email, Long selfId) {
