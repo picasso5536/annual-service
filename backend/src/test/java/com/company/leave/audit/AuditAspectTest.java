@@ -44,7 +44,7 @@ import org.springframework.web.servlet.HandlerMapping;
  * docs/developer/developer-guide.md 13장.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("이벤트 로그 자동 기록")
+@DisplayName("일어난 동작에 대한 이벤트 로그 자동 등록")
 class AuditAspectTest {
 
     @Mock private AuditService auditService;

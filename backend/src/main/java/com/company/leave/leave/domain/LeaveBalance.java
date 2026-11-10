@@ -1,16 +1,11 @@
 package com.company.leave.leave.domain;
 
 import com.company.leave.common.entity.BaseTimeEntity;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import jakarta.persistence.*;
 import java.math.BigDecimal;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 사용자의 연도별 연차 잔액.
@@ -19,6 +14,7 @@ import lombok.Getter;
 @Entity
 @Table(name = "leave_balances")
 @Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LeaveBalance extends BaseTimeEntity {
 
     /** 일수 칸(NUMERIC(6,3))에 담을 수 있는 가장 큰 값. 넘으면 DB 가 저장을 거부한다(2026-10-28 보안 점검 M3). */
@@ -66,8 +62,6 @@ public class LeaveBalance extends BaseTimeEntity {
     @Column(nullable = false)
     private long version;
 
-    protected LeaveBalance() {
-    }
 
     public LeaveBalance(Long employeeId, int year) {
         this.employeeId = employeeId;
