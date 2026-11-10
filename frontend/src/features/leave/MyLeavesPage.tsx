@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
+  PagedTableBox,
   Table,
   TableBody,
   TableCell,
@@ -38,7 +39,8 @@ import { useAuthStore } from "@/store/auth";
 import { approverText, formatDays, formatLeaveAmount, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
 import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import { LeaveRequestFields, useLeaveRequestForm } from "./LeaveRequestForm";
-import { formatSpans, type DateSpan } from "@/lib/dateSpans";
+import { formatSpans, ruleAutoFill, type DateSpan } from "@/lib/dateSpans";
+import { LIST_PAGE_SIZE } from "@/lib/useClientPaging";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import MyAwardsTab, { AwardApplyDialog } from "@/features/award/MyAwardsTab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -54,7 +56,8 @@ const STATUS_VARIANT: Record<LeaveRequestStatus, "default" | "success" | "warnin
 
 const STATUS_RANK: LeaveRequestStatus[] = ["PENDING", "APPROVED", "CANCEL_REQUESTED", "REJECTED", "CANCELLED"];
 
-const PAGE_SIZE = 20;
+/** 서버에서 15건씩(팀·결재함과 같은 규칙, 2026-11-10 전에는 20건) */
+const PAGE_SIZE = LIST_PAGE_SIZE;
 
 const SHOW_PAST_KEY = "annualLeave.myLeavesShowPast";
 
@@ -206,6 +209,7 @@ export default function MyLeavesPage() {
       <TabsContent value="requests" className="space-y-6">
       <Card>
         <CardContent className="p-0">
+          <PagedTableBox paged={totalPages > 1}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -329,6 +333,7 @@ export default function MyLeavesPage() {
               )}
             </TableBody>
           </Table>
+          </PagedTableBox>
         </CardContent>
       </Card>
 
@@ -449,6 +454,7 @@ export function LeaveRequestDialog({ onClose, onSaved }: {
           workdayOnly
           bridge="workday"
           employee={me ? { id: me.id, name: me.name } : null}
+          autoFill={ruleAutoFill(form.selectedRule)}
           onPick={(picked, pickedSpans) => {
             setDates(picked);
             setSpans(pickedSpans);

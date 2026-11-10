@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  PagedTableBox,
   Table,
   TableBody,
   TableCell,
@@ -28,6 +29,8 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { useTableSort } from "@/lib/useTableSort";
+import { useClientPaging } from "@/lib/useClientPaging";
+import PageButtons from "@/components/PageButtons";
 import {
   Dialog,
   DialogContent,
@@ -127,8 +130,17 @@ export default function ApprovalsPage() {
     days: (r) => r.days,
     reason: (r) => (r.status === "CANCEL_REQUESTED" ? r.cancelReason : r.reason),
   });
+  // 15건씩 페이지(팀과 같은 규칙, 2026-11-10). 검색·구분·정렬을 바꾸면 첫 페이지로. ←/→ 는 이 탭을 볼 때만
+  const {
+    pageRows,
+    page: currentPage,
+    totalPages,
+    setPage,
+  } = useClientPaging(sorted, [keyword, kindFilter, sort], tab === "pending");
 
   const invalidate = () => invalidateLeaveData(qc);
+  // 휴가 목록 탭의 "취소 승인": 결재 대기에 있는(= 내가 결재할 수 있는) 취소 요청만
+  const cancelApprovable = new Map(pending.filter(isCancelRequest).map((r) => [r.id, r]));
 
   return (
     <div className="space-y-6">
@@ -195,6 +207,7 @@ export default function ApprovalsPage() {
           </div>
           <Card>
             <CardContent className="p-0">
+              <PagedTableBox paged={totalPages > 1}>
               {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서·날짜가 아래로 꺾여 줄이 높아지던 것) */}
               <Table className="whitespace-nowrap">
                 <TableHeader>
@@ -216,7 +229,7 @@ export default function ApprovalsPage() {
                       </TableCell>
                     </TableRow>
                   ) : shown.length > 0 ? (
-                    sorted.map((r) => (
+                    pageRows.map((r) => (
                       // 줄을 누르면(Enter·Space도) 승인 버튼과 같은 결재 창: 신청 내용을 보고 승인하거나 반려로 넘어간다
                       <TableRow
                         key={r.id}
@@ -318,11 +331,13 @@ export default function ApprovalsPage() {
                   )}
                 </TableBody>
               </Table>
+              </PagedTableBox>
             </CardContent>
           </Card>
+          <PageButtons page={currentPage} totalPages={totalPages} onChange={setPage} />
         </TabsContent>
         <TabsContent value="list">
-          <LeaveListTab />
+          <LeaveListTab cancelApprovable={cancelApprovable} onApproveCancel={(req) => setDeciding({ req, step: "review" })} />
         </TabsContent>
       </Tabs>
 

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
+  PagedTableBox,
   SortableTableHead,
   Table,
   TableBody,
@@ -17,7 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { approverText, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
+import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
 import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import DepartmentFilter from "@/components/DepartmentFilter";
 import QueryError from "@/components/QueryError";
@@ -28,8 +29,10 @@ import { LEAVE_STATUS_LABEL, type LeaveRequest, type LeaveRequestStatus } from "
 import ForceCancelDialog from "./ForceCancelDialog";
 import LeaveDetailDialog from "./LeaveDetailDialog";
 import StatusReason from "./StatusReason";
+import { LIST_PAGE_SIZE } from "@/lib/useClientPaging";
 
-const PAGE_SIZE = 20;
+/** 서버에서 15건씩(팀·결재 대기와 같은 규칙, 2026-11-10 전에는 20건) */
+const PAGE_SIZE = LIST_PAGE_SIZE;
 
 /** 상태 보기: 기본은 캘린더에 보이는 휴가(승인 + 취소 요청 중) */
 const STATUS_FILTERS: { value: string; label: string; statuses: LeaveRequestStatus[] }[] = [
@@ -57,8 +60,18 @@ function period(r: LeaveRequest): string {
 /**
  * 결재함 "휴가 목록" 탭: 캘린더에서 날짜를 눌러야 보이던 휴가를 목록으로 찾는다.
  * 팀장은 맡은 부서(하위 포함), 인사관리자·시스템 관리자는 전 직원. 승인된 휴가는 관리자가 여기서 강제 취소할 수 있다(본인 휴가 포함, 2026-10-27).
+ * 취소 대기 건은 내가 결재할 수 있는 것(결재 대기 목록에 있는 것)만 "취소 승인"으로 결재 대기와 같은 결재 창을 연다(2026-11-10 사용자 요청).
+ *
+ * @param cancelApprovable 내가 결재할 수 있는 취소 요청(휴가 id → 결재 대기 목록의 그 건)
+ * @param onApproveCancel  "취소 승인"을 누르면 결재 창을 연다
  */
-export default function LeaveListTab() {
+export default function LeaveListTab({
+  cancelApprovable,
+  onApproveCancel,
+}: {
+  cancelApprovable: Map<number, LeaveRequest>;
+  onApproveCancel: (request: LeaveRequest) => void;
+}) {
   const canForceCancel = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
   const year = new Date().getFullYear();
   const [statusFilter, setStatusFilter] = useState("registered");
@@ -85,6 +98,8 @@ export default function LeaveListTab() {
         page,
         size: PAGE_SIZE,
       }),
+    // 다음 페이지를 불러오는 동안 앞 페이지를 그대로 둔다(표 상자 높이·페이지 단추가 깜박이지 않게)
+    placeholderData: (prev) => prev,
   });
   useArrowKeyNavigation({
     onPrev: page > 0 ? () => setPage((p) => p - 1) : null,
@@ -114,7 +129,7 @@ export default function LeaveListTab() {
     setSearch(keyword.trim());
   };
 
-  const columns = canForceCancel ? 9 : 8;
+  const columns = 9;
 
   return (
     <div className="space-y-4">
@@ -194,19 +209,22 @@ export default function LeaveListTab() {
       {isError && <QueryError error={error} onRetry={() => void refetch()} />}
       <Card>
         <CardContent className="p-0">
-          {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서가 아래로 꺾여 줄이 높아지던 것) */}
-          <Table className="whitespace-nowrap">
+          <PagedTableBox paged={!!data && data.totalPages > 1}>
+          {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서가 아래로 꺾여 줄이 높아지던 것).
+              칸 너비는 글 길이가 아니라 고정 값(table-fixed, 이벤트 로그와 같은 방식): 자동 너비면 쪽마다 들어 있는 글이 달라
+              쪽을 넘길 때마다 칸 사이가 달라졌다(2026-11-10 사용자 요청). 넘치는 글은 말줄임(…)하고 마우스를 올리면 전체가 보인다 */}
+          <Table className="min-w-[1280px] table-fixed whitespace-nowrap">
             <TableHeader>
               <TableRow>
-                <SortableTableHead sortKey="employee" sort={sort} onSort={toggle}>신청자</SortableTableHead>
-                <SortableTableHead sortKey="department" sort={sort} onSort={toggle}>부서</SortableTableHead>
-                <SortableTableHead sortKey="type" sort={sort} onSort={toggle}>종류</SortableTableHead>
-                <SortableTableHead sortKey="period" sort={sort} onSort={toggle}>기간</SortableTableHead>
-                <SortableTableHead sortKey="days" sort={sort} onSort={toggle}>일수</SortableTableHead>
+                <SortableTableHead sortKey="employee" sort={sort} onSort={toggle} className="w-[100px]">신청자</SortableTableHead>
+                <SortableTableHead sortKey="department" sort={sort} onSort={toggle} className="w-[120px]">부서</SortableTableHead>
+                <SortableTableHead sortKey="type" sort={sort} onSort={toggle} className="w-[180px]">종류</SortableTableHead>
+                <SortableTableHead sortKey="period" sort={sort} onSort={toggle} className="w-[180px]">기간</SortableTableHead>
+                <SortableTableHead sortKey="days" sort={sort} onSort={toggle} className="w-[160px]">일수</SortableTableHead>
                 <SortableTableHead sortKey="reason" sort={sort} onSort={toggle}>사유</SortableTableHead>
-                <SortableTableHead sortKey="status" sort={sort} onSort={toggle}>상태</SortableTableHead>
-                <SortableTableHead sortKey="approver" sort={sort} onSort={toggle}>결재자</SortableTableHead>
-                {canForceCancel && <TableHead className="text-right">관리</TableHead>}
+                <SortableTableHead sortKey="status" sort={sort} onSort={toggle} className="w-[200px]">상태</SortableTableHead>
+                <SortableTableHead sortKey="approver" sort={sort} onSort={toggle} className="w-[140px]">결재자</SortableTableHead>
+                <TableHead className="w-[80px] text-right">관리</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -232,58 +250,72 @@ export default function LeaveListTab() {
                       }
                     }}
                   >
-                    <TableCell className="font-medium">{r.employeeName}</TableCell>
-                    <TableCell>{r.departmentName ?? "-"}</TableCell>
+                    <TableCell className="truncate font-medium" title={r.employeeName}>{r.employeeName}</TableCell>
+                    <TableCell className="truncate" title={r.departmentName ?? ""}>{r.departmentName ?? "-"}</TableCell>
                     <TableCell>
-                      <span className="inline-flex items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-2">
                         <span
-                          className="inline-block h-3 w-3 rounded-full"
+                          className="inline-block h-3 w-3 shrink-0 rounded-full"
                           style={{ backgroundColor: r.leaveTypeColor }}
                         />
-                        {r.leaveTypeName}
+                        <span className="truncate" title={r.leaveTypeName}>{r.leaveTypeName}</span>
                         {r.specialRuleName && (
-                          <span className="text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
+                          <span className="min-w-0 truncate text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
                         )}
                       </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{period(r)}</TableCell>
+                    <TableCell className="truncate" title={period(r)}>{period(r)}</TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{formatLeaveAmount(r)}</Badge>
-                      {formatPeriodSplit(r) && (
-                        <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{formatPeriodSplit(r)}</p>
-                      )}
+                      {/* 기산일을 걸친 휴가도 한 줄로: 아랫줄에 두면 그 줄만 높아져 쪽마다 표 높이가 달라졌다(2026-11-10 사용자 확인).
+                          짧게 "다음 기간 N일"만 보이고 마우스를 올리면 "이번 기간 … · 다음 기간 …" 전체 */}
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Badge variant="secondary" className="shrink-0">{formatLeaveAmount(r)}</Badge>
+                        {formatPeriodSplit(r) && (
+                          <span className="min-w-0 truncate text-xs text-muted-foreground" title={formatPeriodSplit(r) ?? undefined}>
+                            다음 기간 {formatDays(r.nextPeriodDays ?? 0)}일
+                          </span>
+                        )}
+                      </div>
                     </TableCell>
-                    <TableCell className="max-w-[180px] truncate text-muted-foreground" title={r.reason ?? ""}>
+                    <TableCell className="truncate text-muted-foreground" title={r.reason ?? ""}>
                       {r.reason || "-"}
                     </TableCell>
                     <TableCell>
                       {/* 상태 배지와 사유를 한 줄로(휴대폰에서도 줄바꿈하지 않고 표를 좌우로 민다) */}
-                      <div className="flex items-center gap-2 whitespace-nowrap">
-                        <Badge variant={STATUS_VARIANT[r.status]}>{LEAVE_STATUS_LABEL[r.status]}</Badge>
+                      <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+                        <Badge variant={STATUS_VARIANT[r.status]} className="shrink-0">{LEAVE_STATUS_LABEL[r.status]}</Badge>
                         <StatusReason leave={r} />
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-2 whitespace-nowrap">
-                        {approverText(r)}
+                      <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+                        <span className="truncate" title={approverText(r)}>{approverText(r)}</span>
                         <AutoApprovedBadge leave={r} />
                       </div>
                     </TableCell>
-                    {canForceCancel && (
-                      // 강제 취소 버튼을 눌러도 상세 창이 열리지 않게
-                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        {r.status === "APPROVED" && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-destructive hover:text-destructive"
-                            onClick={() => setForceCancelling(r)}
-                          >
-                            강제 취소
-                          </Button>
-                        )}
-                      </TableCell>
-                    )}
+                    {/* 버튼을 눌러도 상세 창이 열리지 않게(버튼은 -my-1 로 줄 높이를 늘리지 않는다: 버튼 있는 줄만 높아져 쪽마다 표 높이가 달랐다) */}
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                      {canForceCancel && r.status === "APPROVED" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="-my-1 h-7 px-2 text-destructive hover:text-destructive"
+                          onClick={() => setForceCancelling(r)}
+                        >
+                          강제 취소
+                        </Button>
+                      )}
+                      {r.status === "CANCEL_REQUESTED" && cancelApprovable.has(r.id) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="-my-1 h-7 px-2 text-primary hover:text-primary"
+                          onClick={() => onApproveCancel(cancelApprovable.get(r.id)!)}
+                        >
+                          취소 승인
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))
               ) : (
@@ -295,6 +327,7 @@ export default function LeaveListTab() {
               )}
             </TableBody>
           </Table>
+          </PagedTableBox>
         </CardContent>
       </Card>
 

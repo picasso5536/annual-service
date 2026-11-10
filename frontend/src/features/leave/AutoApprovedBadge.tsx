@@ -7,7 +7,7 @@ export default function AutoApprovedBadge({ leave }: { leave: Pick<LeaveRequest,
   const label = autoApprovalLabel(leave);
   if (!label) return null;
   return (
-    <Badge variant="outline" className="whitespace-nowrap" title="자동 승인 설정으로 인해 자동승인 되었습니다">
+    <Badge variant="outline" className="shrink-0 whitespace-nowrap" title="자동 승인 설정으로 인해 자동승인 되었습니다">
       {label}
     </Badge>
   );

@@ -33,6 +33,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
+  PagedTableBox,
   Table,
   TableBody,
   TableCell,
@@ -128,6 +129,8 @@ export default function EmployeePage() {
     queryKey: ["employees", { search, page, departments: [...departmentIds] }],
     queryFn: () =>
       employeeApi.search({ keyword: search || undefined, departmentIds: [...departmentIds], page, size: 15 }),
+    // 다음 페이지를 불러오는 동안 앞 페이지를 그대로 둔다(표 상자 높이·페이지 단추가 깜박이지 않게)
+    placeholderData: (prev) => prev,
   });
   useArrowKeyNavigation({
     onPrev: page > 0 ? () => setPage((p) => p - 1) : null,
@@ -278,6 +281,7 @@ export default function EmployeePage() {
 
       <Card>
         <CardContent className="p-0">
+          <PagedTableBox paged={!!data && data.totalPages > 1}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -387,6 +391,7 @@ export default function EmployeePage() {
               )}
             </TableBody>
           </Table>
+          </PagedTableBox>
         </CardContent>
       </Card>
 

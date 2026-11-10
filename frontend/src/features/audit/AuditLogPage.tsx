@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
+  PagedTableBox,
   Table,
   TableBody,
   TableCell,
@@ -31,6 +32,8 @@ export default function AuditLogPage() {
   const { data, isLoading } = useQuery({
     queryKey: ["auditLogs", { search, page, timeOrder }],
     queryFn: () => auditApi.list(search, page, 30, timeOrder),
+    // 다음 페이지를 불러오는 동안 앞 페이지를 그대로 둔다(표 상자 높이·페이지 단추가 깜박이지 않게)
+    placeholderData: (prev) => prev,
   });
   useArrowKeyNavigation({
     onPrev: page > 0 ? () => setPage((p) => p - 1) : null,
@@ -96,6 +99,7 @@ export default function AuditLogPage() {
 
       <Card>
         <CardContent className="p-0">
+          <PagedTableBox paged={!!data && data.totalPages > 1}>
           {/* 칸 너비를 글자 길이가 아니라 고정 값으로 정한다(table-fixed). 자동 너비면 쪽마다 들어 있는 글이 달라
               쪽을 넘길 때마다 칸 사이가 달라졌다(2026-11-05 사용자 확인). 넘치는 글은 말줄임(…)하고 마우스를 올리면 전체가 보인다 */}
           <Table className="min-w-[880px] table-fixed">
@@ -151,6 +155,7 @@ export default function AuditLogPage() {
               )}
             </TableBody>
           </Table>
+          </PagedTableBox>
         </CardContent>
       </Card>
 

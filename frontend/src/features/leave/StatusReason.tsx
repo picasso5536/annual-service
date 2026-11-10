@@ -16,7 +16,7 @@ export default function StatusReason({ leave }: { leave: LeaveRequest }) {
   const text = reasonText(leave);
   if (!text) return null;
   return (
-    <span className="max-w-[240px] truncate text-xs text-muted-foreground" title={text}>
+    <span className="min-w-0 max-w-[240px] truncate text-xs text-muted-foreground" title={text}>
       {text}
     </span>
   );

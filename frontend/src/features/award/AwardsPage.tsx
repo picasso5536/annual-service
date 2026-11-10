@@ -19,7 +19,16 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  PagedTableBox,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import PageButtons from "@/components/PageButtons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { DepartmentPanel, PeoplePanel, usePickerPeople } from "@/features/report/UsageExportTab";
@@ -27,6 +36,7 @@ import { invalidateLeaveData } from "@/lib/invalidate";
 import { formatDays } from "@/lib/leaveFormat";
 import { AWARD_TABS, sectionOf } from "@/lib/pageSections";
 import { cn } from "@/lib/utils";
+import { useClientPaging } from "@/lib/useClientPaging";
 import AwardItemsCard from "./AwardItemsCard";
 import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKindLabel, dateOf } from "./awardUi";
 
@@ -87,6 +97,8 @@ export function AwardApprovalTab() {
     queryKey: ["awards", "list", "PENDING"],
     queryFn: () => awardApi.list(["PENDING"]),
   });
+  // 15건씩 페이지(팀·결재 대기와 같은 규칙, 2026-11-10)
+  const { pageRows, page, totalPages, setPage } = useClientPaging(awards, []);
   const approve = useMutation({
     mutationFn: (id: number) => awardApi.approve(id),
     onSuccess: (a) => {
@@ -101,6 +113,7 @@ export function AwardApprovalTab() {
       {isError && <QueryError error={error} onRetry={() => void refetch()} />}
       <Card>
         <CardContent className="p-0">
+          <PagedTableBox paged={totalPages > 1}>
           {/* 한 줄로 두고 좁으면 좌우로 민다(결재함의 다른 표와 같게) */}
           <Table className="whitespace-nowrap">
             <TableHeader>
@@ -114,7 +127,7 @@ export function AwardApprovalTab() {
             </TableHeader>
             <TableBody>
               {awards.length > 0 ? (
-                awards.map((a) => (
+                pageRows.map((a) => (
                   <TableRow key={a.id}>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{dateOf(a.createdAt)}</TableCell>
                     <TableCell>
@@ -159,8 +172,10 @@ export function AwardApprovalTab() {
               )}
             </TableBody>
           </Table>
+          </PagedTableBox>
         </CardContent>
       </Card>
+      <PageButtons page={page} totalPages={totalPages} onChange={setPage} />
       {rejecting && <ReasonDialog award={rejecting} mode="reject" onClose={() => setRejecting(null)} />}
     </div>
   );

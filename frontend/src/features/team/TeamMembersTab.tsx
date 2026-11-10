@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  PagedTableBox,
   SortableTableHead,
   Table,
   TableBody,
@@ -22,6 +23,8 @@ import {
 import { formatDays } from "@/lib/leaveFormat";
 import { HALF_DAY_LABEL } from "@/types";
 import { useTableSort } from "@/lib/useTableSort";
+import { useClientPaging } from "@/lib/useClientPaging";
+import PageButtons from "@/components/PageButtons";
 
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -121,6 +124,13 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
     remaining: (m) => m.remainingDays,
     pending: (m) => m.pendingCount,
   });
+  // 15명씩 페이지(이벤트 로그와 같은 모양, 2026-11-10). 검색·필터·정렬을 바꾸면 첫 페이지로
+  const { pageRows, page: currentPage, totalPages, setPage } = useClientPaging(sorted, [
+    search,
+    departmentIds,
+    shownTeamId,
+    sort,
+  ]);
 
   if (error && data.length === 0) return <QueryError error={error} onRetry={() => void refetch()} />;
 
@@ -184,6 +194,7 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
       )}
       <Card>
         <CardContent className="p-0">
+          <PagedTableBox paged={totalPages > 1}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -222,7 +233,7 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
                   </TableCell>
                 </TableRow>
               ) : (
-                sorted.map((m) => (
+                pageRows.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell className="whitespace-nowrap font-medium">{m.name}</TableCell>
                     <TableCell className="whitespace-nowrap">{m.departmentName ?? "-"}</TableCell>
@@ -253,8 +264,11 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
               )}
             </TableBody>
           </Table>
+          </PagedTableBox>
         </CardContent>
       </Card>
+
+      <PageButtons page={currentPage} totalPages={totalPages} onChange={setPage} />
     </div>
   );
 }

@@ -137,7 +137,37 @@ const TABLE_SCROLL_BOX = "max-h-96 overflow-y-auto";
 /** TABLE_SCROLL_BOX 안에서 스크롤해도 제목 줄이 위에 남게. 제목 칸 바탕이 반투명이라 뒤에 카드 색을 깐다 */
 const TABLE_STICKY_HEADER = "sticky top-0 z-10 bg-card";
 
+/**
+ * 페이지가 있는 표의 상자(이벤트 로그·사용자 관리·휴가 목록·내 휴가·팀원). 페이지를 넘겨 줄이 줄어도(마지막 페이지, 불러오는 중)
+ * 지금까지 가장 컸던 높이를 그대로 두고, 표 아래 남는 공간은 회색으로 칠한다. 그래야 아래 이전·다음 단추가 페이지마다
+ * 오르내리지 않는다(2026-11-10 사용자 요청). 줄 높이가 표마다·줄마다 달라 빈 줄을 채우지 않고 실제 높이를 잰다.
+ * paged: 페이지가 둘 이상일 때만 켠다(꺼지면 높이 기억도 지운다).
+ */
+function PagedTableBox({ paged, children }: { paged: boolean; children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [minHeight, setMinHeight] = React.useState(0);
+  React.useEffect(() => {
+    setMinHeight(0);
+    const table = ref.current?.firstElementChild;
+    if (!paged || !(table instanceof HTMLElement)) return;
+    const observer = new ResizeObserver(() => setMinHeight((h) => Math.max(h, table.offsetHeight)));
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [paged]);
+  return (
+    <div
+      ref={ref}
+      style={paged && minHeight > 0 ? { minHeight } : undefined}
+      // 표 자리는 카드 색 그대로, 그 아래 빈 곳만 회색
+      className={cn(paged && "rounded-b-xl bg-muted/60 [&>div:first-child]:bg-card")}
+    >
+      {children}
+    </div>
+  );
+}
+
 export {
+  PagedTableBox,
   Table,
   TableHeader,
   TableBody,
