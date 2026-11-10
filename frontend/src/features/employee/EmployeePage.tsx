@@ -258,6 +258,7 @@ export default function EmployeePage() {
             placeholder="이름·이메일·부서·직급·권한·상태 검색"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
+            maxLength={100}
           />
         </div>
         <Button type="submit" variant="secondary">

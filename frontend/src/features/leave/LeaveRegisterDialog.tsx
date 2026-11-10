@@ -263,6 +263,7 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
                 className="pl-9"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
+                maxLength={100}
                 placeholder="이름 또는 이메일로 검색"
                 autoFocus
               />

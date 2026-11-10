@@ -86,6 +86,7 @@ export default function AuditLogPage() {
             placeholder="사용자·동작·대상·결과·날짜(2026-10-01)·시각(13:01) 검색"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
+            maxLength={100}
           />
         </div>
         <Button type="submit" variant="secondary">

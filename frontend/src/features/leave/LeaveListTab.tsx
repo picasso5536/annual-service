@@ -175,6 +175,7 @@ export default function LeaveListTab() {
               placeholder="이름·부서·종류·결재자·상태 검색"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
+              maxLength={100}
             />
           </div>
           <Button type="submit" variant="secondary">

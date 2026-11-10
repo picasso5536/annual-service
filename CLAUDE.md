@@ -50,6 +50,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Bean Validation failures answer the generic "입력값이 올바르지 않습니다." (per-field texts go only in `details`, which the frontend doesn't show), except `@SingleLine`, whose sentence becomes the message.
 - Single-line text fields in request DTOs (names, phone, titles, codes) carry `common/validation/SingleLine(label = "…")`, which rejects control characters (`Character.isISOControl`). A `\r` in an employee name once broke every report Excel (ZAP Z1). Multi-line fields (reasons, content, mail body) don't get it.
 - Collection query params can contain `null` (`?statuses=,`). Pass them through `common/web/RequestParams.withoutNulls`/`withoutNullsSet` before `IN` conditions or `EnumSet.copyOf`. An empty result means "no filter".
+- List search keywords all go through `common/search/SearchKeywords.tokens`, which rejects more than 100 chars or 10 distinct words (400). Each word adds conditions; 300 words took 30 s and 1000 overflowed the stack (2026-11-10, L6). Server search boxes have `maxLength={100}`.
 - Malformed query strings (Tomcat `InvalidParameterException`, e.g. `?=abc`) are mapped to 400 `INVALID_INPUT` in `GlobalExceptionHandler.handleBadRequest`. New request-format exceptions belong in that list, not the 500 fallback.
 
 **Security**
