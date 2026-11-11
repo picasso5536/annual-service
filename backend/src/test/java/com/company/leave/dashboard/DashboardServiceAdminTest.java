@@ -114,7 +114,7 @@ class DashboardServiceAdminTest {
                 java.util.EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED));
     }
 
-    /** 입사일 기준이면 직원마다 연차 기간이 다르므로 달력 연도가 아니라 각자의 지금 기간 잔액을 더한다. 소진율은 소수 첫째 자리에서 반올림한다. */
+    /** 입사일 기준이면 직원마다 연차 기간이 다르므로 달력 연도가 아니라 각자의 지금 기간 잔액을 더한다. 소진율은 소수 둘째 자리에서 반올림해 첫째 자리까지 쓴다. */
     @Test
     @DisplayName("부여와 사용은 직원마다 지금 연차 기간의 합계이고 소진율은 소수 첫째 자리까지다")
     void grantedAndUsedSumCurrentPeriodsWithRateToOneDecimal() {
@@ -336,7 +336,7 @@ class DashboardServiceAdminTest {
     }
 
     /**
-     * 분모는 쓸 수 있던 연차(부여 + carriedOver)다. 지금 규칙(이월 없음, 2026-10-20)에서 carriedOver 는 지난 기간에 당겨쓴
+     * 분모는 쓸 수 있던 연차(부여 + 일반 포상 + carriedOver)다(포상은 usageRateDenominatorIncludesAwardLeave 가 본다). 지금 규칙(이월 없음, 2026-10-20)에서 carriedOver 는 지난 기간에 당겨쓴
      * 연차를 갚은 몫(0 이하)이라, 갚은 만큼은 이번 기간에 쓸 수 없다. 부여만 분모로 쓰면 사용률이 실제보다 낮게 보인다.
      * 근거: docs/policy/policy-overview.md 3장(당겨쓴 연차), 개발 문서 10장.
      */

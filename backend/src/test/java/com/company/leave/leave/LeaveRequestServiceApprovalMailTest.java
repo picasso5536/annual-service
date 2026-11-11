@@ -86,6 +86,7 @@ class LeaveRequestServiceApprovalMailTest extends LeaveDecisionFixture {
     }
 
     // 담당 팀장이 아닌 사람이 처리하면 신청자에게 한 통 보내며 담당 팀장을 참조(CC)로 건다(fdb36e8).
+    // 상위 부서 팀장이 처리해도 담당 팀장이 아니므로 같은 분기다.
     @Test
     @DisplayName("인사관리자가 승인하면 신청자에게 한 통을 보내며 담당 팀장을 참조로 건다")
     void hrApprovalMailsApplicantOnceWithLeadCc() {
@@ -111,24 +112,6 @@ class LeaveRequestServiceApprovalMailTest extends LeaveDecisionFixture {
         // 앱 알림은 지금처럼 신청자·팀장에게 따로
         verify(notificationService).notify(eq(partMember.getId()), eq("LEAVE_APPROVED"), anyString(), anyString(), anyString());
         verify(notificationService).notify(eq(partLead.getId()), eq("LEAVE_APPROVED_INFO"), anyString(), anyString(), anyString());
-    }
-
-    // 상위 부서 팀장도 담당 팀장이 아니므로 담당 팀장(파트장)을 참조로 건다.
-    @Test
-    @DisplayName("상위 부서 팀장이 승인해도 담당 팀장을 참조로 건다")
-    void parentLeadApprovalAlsoCcsOwnLead() {
-        // given: 파트원의 결재 대기
-        LeaveRequest request = pendingRequest(partMember);
-
-        // when: 상위 부서 팀장(개발팀장)이 승인
-        service.approve(request.getId(), devLead.getId());
-
-        // then: 신청자에게 보내며 파트장 참조, 처리자 "직원2 (팀장)"
-        assertThat(sentMails()).singleElement().satisfies(m -> {
-            assertThat(m.to()).containsExactly(PART_MEMBER_EMAIL);
-            assertThat(m.cc()).containsExactly(PART_LEAD_EMAIL);
-            assertThat(m.text()).contains("처리자: 직원2 (팀장)");
-        });
     }
 
     // 담당 팀장 이메일이 없으면 참조를 빼고 신청자에게만 보내되, 앱 알림은 그대로 보낸다.
@@ -223,10 +206,10 @@ class LeaveRequestServiceApprovalMailTest extends LeaveDecisionFixture {
         });
     }
 
-    // 시스템 관리자가 처리하면 처리자 자격을 "시스템 관리자"로 쓰고, 관리 전용 계정 자신에게는 메일을 보내지 않는다.
+    // 시스템 관리자가 처리하면 처리자 자격을 "시스템 관리자"로 쓴다.
     @Test
-    @DisplayName("시스템 관리자가 승인하면 시스템 관리자로 안내하고 관리 전용 계정에는 메일을 보내지 않는다")
-    void systemAdminApprovalSaysSystemAdminAndSkipsAdminAccountMail() {
+    @DisplayName("시스템 관리자가 승인하면 처리자를 시스템 관리자로 안내한다")
+    void systemAdminApprovalMailNamesSystemAdminAsProcessor() {
         // given: 총무팀원의 결재 대기(담당 팀장이 없어 참조도 없음)
         LeaveRequest request = pendingRequest(generalAffairsMember);
 
@@ -338,7 +321,7 @@ class LeaveRequestServiceApprovalMailTest extends LeaveDecisionFixture {
     void withdrawalMailShowsApproverRemainingInboxCount() {
         // given: 파트장 결재함에 파트원의 다른 결재 대기 한 건이 남아 있음
         LeaveRequest remainingRequest = pendingRequest(partMember);
-        when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(7L, 13L, 20L));
+        when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(7L, 13L));
         when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(remainingRequest));
 
         // when: 파트원이 또 다른 결재 대기를 철회

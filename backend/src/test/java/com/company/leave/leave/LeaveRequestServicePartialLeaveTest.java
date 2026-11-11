@@ -11,7 +11,6 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveRequest;
-import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import java.math.BigDecimal;
 import java.time.LocalTime;
@@ -32,58 +31,27 @@ import org.junit.jupiter.api.Test;
 class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
 
     // 388d8fc: 취소 요청 중인 휴가와 같은 날 새 신청이 되던 버그. 취소가 반려되면 원래 휴가가 되살아나므로 막는다.
-    @Test
-    @DisplayName("취소 요청 중인 휴가와 같은 날에는 다시 신청할 수 없다")
-    void rejectsApplyOnSameDayAsCancelRequestedLeave() {
-        // given: 05-04 승인된 연차를 취소 요청하는 중
-        LeaveRequest cancelRequested = new LeaveRequest(employee, annual, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "기존");
-        cancelRequested.approve(employee, TestClock.CLOCK.instant());
-        cancelRequested.requestCancel("일정 변경");
-        when(requestRepository.findActiveOverlapping(EMP, TUE, TUE)).thenReturn(List.of(cancelRequested));
-
-        // when & then: 같은 날 연차 신청은 "취소 요청 중인 휴가와 날짜가 겹칩니다"로 거부
-        assertThatThrownBy(() -> request(annual, null))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP);
-                    assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다");
-                });
-        // then: 저장하지 않는다
-        verify(requestRepository, never()).save(any());
-    }
-
-    // 866e7b3: 취소 요청 중인 날은 종류와 상관없이 막는다. 시간차도 막고 미리보기도 같은 사유를 보인다.
+    // 866e7b3: 취소 요청 중인 날은 종류와 상관없이 막는다(연차·시간차·병가·공가 모두 같은 첫 검사).
+    // 시간차로 확인하고, 미리보기도 같은 사유를 보이는지 본다.
     @Test
     @DisplayName("취소 요청 중인 연차와 같은 날 시간차도 신청할 수 없다")
     void rejectsHourlyOnSameDayAsCancelRequestedAnnual() {
         // given: 05-04 연차가 취소 요청 중
         existingCancelRequested(annual, BigDecimal.ONE);
 
-        // when & then: 시간차 2시간 신청은 거부
+        // when & then: 시간차 2시간 신청은 "취소 요청 중인 휴가와 날짜가 겹칩니다"로 거부
         assertThatThrownBy(() -> request(hourly, 2))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다"));
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP);
+                    assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다");
+                });
+        // then: 저장하지 않는다
+        verify(requestRepository, never()).save(any());
         // when: 같은 날 시간차 미리보기
         LeaveRequestDtos.Eligibility preview = service.eligibility(EMP, hourly.getId(), TUE, TUE, 2, null);
         // then: 불가, 같은 사유
         assertThat(preview.allowed()).isFalse();
         assertThat(preview.reason()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다");
-    }
-
-    // 취소 요청 중인 날에는 병가·공가(연차와 무관한 종류)도 신청할 수 없다.
-    @Test
-    @DisplayName("취소 요청 중인 연차와 같은 날 병가 공가도 신청할 수 없다")
-    void rejectsSickOrOfficialOnSameDayAsCancelRequestedAnnual() {
-        // given: 잔여 0일, 05-04 연차가 취소 요청 중
-        setRemaining(0);
-        existingCancelRequested(annual, BigDecimal.ONE);
-
-        // when & then: 병가·공가 모두 같은 사유로 거부
-        for (LeaveType type : List.of(sick, publicDuty)) {
-            assertThatThrownBy(() -> request(type, null))
-                    .as(type.getName())
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getMessage()).contains("취소 요청 중인 휴가와 날짜가 겹칩니다"));
-        }
     }
 
     // 취소 요청 중인 것이 반차여도 오전·오후 조합을 따지지 않고 그날 반차·시간차를 모두 막는다.
@@ -235,19 +203,7 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
     }
 
-    // 시간차는 1시간 = 0.125일: 2시간이면 0.25일(옛 반반차를 대신한다, 0a3a6e2).
-    @Test
-    @DisplayName("시간차 2시간은 0.25일을 차감한다")
-    void twoHourHourlyDeductsQuarterDay() {
-        // when: 시간차 2시간 신청
-        LeaveRequest request = request(hourly, 2);
-
-        // then: 0.25일 신청, 0.25일 차감
-        assertThat(request.getDays()).isEqualByComparingTo("0.25");
-        assertThat(request.getDeductedDays()).isEqualByComparingTo("0.25");
-    }
-
-    // 시간 수만큼 0.125일씩 뺀다: 3시간이면 0.375일.
+    // 시간 수만큼 0.125일씩 뺀다(1시간 = 0.125일, 2시간이면 옛 반반차를 대신하는 0.25일, 0a3a6e2): 3시간이면 0.375일.
     @Test
     @DisplayName("시간차는 시간 수만큼 0.125일씩 차감한다")
     void hourlyDeductsEighthDayPerHour() {
@@ -324,7 +280,8 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
                 });
     }
 
-    // 종일 휴가가 있는 날에는 어떤 부분 휴가도 더할 수 없다.
+    // 종일 휴가가 있는 날에는 어떤 부분 휴가도 더할 수 없다(경조사 반일 규정 반차도 같은 검사다).
+    // 반대로 부분 휴가가 있는 날의 종일 휴가는 allowsOnlyPmHalfOrPmHourlyOnDayWithApprovedAmHalf 의 마지막 확인이 본다.
     @Test
     @DisplayName("종일 휴가가 있는 날에는 부분 휴가를 신청할 수 없다")
     void rejectsPartialLeaveOnDayWithFullDayLeave() {
@@ -333,19 +290,6 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
 
         // when & then: 시간차 1시간도 거부
         assertThatThrownBy(() -> request(hourly, 1))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
-    }
-
-    // 반대로 부분 휴가가 있는 날에는 종일 휴가를 신청할 수 없다.
-    @Test
-    @DisplayName("부분 휴가가 있는 날에는 종일 휴가를 신청할 수 없다")
-    void rejectsFullDayLeaveOnDayWithPartialLeave() {
-        // given: 05-04 시간차 2시간 결재 대기
-        existingRequest(hourly, "0.25");
-
-        // when & then: 종일 연차는 거부
-        assertThatThrownBy(() -> request(annual, null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
     }

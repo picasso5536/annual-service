@@ -118,7 +118,8 @@ class HolidayApiClientTest {
                 .hasMessageContaining("JSON 아님");
     }
 
-    // JSON 이어도 호출 한도 초과 같은 오류는 resultCode 로만 알 수 있다
+    // JSON 이어도 호출 한도 초과 같은 오류는 resultCode 로만 알 수 있다. 이 API 는 키 오류도 HTTP 200 으로 줄 수 있어
+    // 상태 코드만 보면 성공으로 착각한다(HTTP 200 본문은 fetchMonth 가 그대로 이 해석으로 넘긴다)
     @Test
     @DisplayName("resultCode가 00이 아니면 예외를 던진다")
     void throwsWhenResultCodeIsNot00() {
@@ -221,24 +222,6 @@ class HolidayApiClientTest {
                 .isInstanceOf(HolidayApiException.class)
                 .hasMessage("공휴일 API 호출 실패(2027-2): 연결하지 못함")
                 .satisfies(ex -> assertThat(ex.getCause()).isNotNull()); // 원문은 원인으로 남아 서버 로그에서 본다
-    }
-
-    // 이 API 는 키 오류도 HTTP 200 으로 줄 수 있다. 상태 코드만 보면 성공으로 착각한다
-    @Test
-    @DisplayName("HTTP 200이어도 resultCode가 오류면 예외를 던진다")
-    void throwsOnErrorResultCodeEvenWithHttp200() {
-        // given: 가짜 서버가 200 과 resultCode 30(키 미등록)을 준다
-        RestClient.Builder builder = RestClient.builder();
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        HolidayApiClient client = new HolidayApiClient(new HolidayApiProperties(BASE, "key"), builder.build());
-        server.expect(requestTo(client.buildUri(2027, 3))).andRespond(withSuccess(
-                "{\"response\":{\"header\":{\"resultCode\":\"30\",\"resultMsg\":\"SERVICE_KEY_IS_NOT_REGISTERED_ERROR\"}}}",
-                MediaType.APPLICATION_JSON));
-
-        // when & then: resultCode=30 이 담긴 공휴일 API 예외
-        assertThatThrownBy(() -> client.fetchMonth(2027, 3))
-                .isInstanceOf(HolidayApiException.class)
-                .hasMessageContaining("resultCode=30");
     }
 
     // 키가 없으면 동기화를 "건너뜀"으로 남겨야 한다(개발 문서 9장). 공백만 있는 키도 없는 것으로 봐야 매일 실패가 쌓이지 않는다

@@ -99,18 +99,19 @@ class AutomationServiceTest {
     @Test
     @DisplayName("촉진 자동 발송을 켜면 켜짐이고 발송 시기를 설명에 넣는다")
     void promotionAutoSendOnShowsEnabledWithSchedule() {
-        // given: 촉진 자동 발송 켜짐, 사용 기한 6개월 전·2개월 전
-        policy.applyAutomation(true, List.of(6, 2));
+        // given: 꺼 두었던 촉진 자동 발송을 기본값(6·2개월 전)과 다른 사용 기한 3개월 전·1개월 전으로 켬
+        policy.applyAutomation(false, List.of(6, 2));
+        policy.applyAutomation(true, List.of(3, 1));
 
         // when: 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
-        // then: 설정값 그대로, 세 번째 줄(촉진) 켜짐, 설명에 "기한 6개월 전·2개월 전"
+        // then: 설정값 그대로, 세 번째 줄(촉진) 켜짐, 설명에 "기한 3개월 전·1개월 전"
         assertThat(o.promotionEnabled()).isTrue();
-        assertThat(o.promotionMonths()).containsExactly(6, 2);
+        assertThat(o.promotionMonths()).containsExactly(3, 1);
         AutomationService.Job promotion = o.jobs().get(2);
         assertThat(promotion.state()).isEqualTo(AutomationService.State.ON);
-        assertThat(promotion.description()).contains("기한 6개월 전·2개월 전");
+        assertThat(promotion.description()).contains("기한 3개월 전·1개월 전");
     }
 
     // 끄는 설정이 탭 상태에 반영되는지(꺼진 작업을 켜짐으로 보이면 관리자가 오해한다).

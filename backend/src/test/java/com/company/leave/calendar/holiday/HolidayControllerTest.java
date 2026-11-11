@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
  * 공휴일 컨트롤러의 응답 모양과 오류 변환을 컨트롤러 객체를 직접 불러 검증한다(인가는 HolidayControllerAccessTest).
@@ -89,19 +88,5 @@ class HolidayControllerTest {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.HOLIDAY_SYNC_FAILED);
                     assertThat(ex.getMessage()).contains("resultCode=22");
                 });
-    }
-
-    // 누군가 클래스 전체에 권한을 걸거나 동기화 권한을 바꾸면 바로 알 수 있게 애너테이션 자체를 확인한다
-    @Test
-    @DisplayName("목록은 권한 제한이 없고 수동 동기화만 인사 관리자와 시스템 관리자가 호출할 수 있다")
-    void listIsOpenButManualSyncIsHrOrSystemAdminOnly() throws Exception {
-        // when & then: 클래스·목록에는 @PreAuthorize 가 없다
-        assertThat(HolidayController.class.getAnnotation(PreAuthorize.class)).isNull();
-        assertThat(HolidayController.class.getMethod("list", int.class).getAnnotation(PreAuthorize.class)).isNull();
-
-        // when & then: 동기화에는 인사관리자·시스템 관리자만 허용하는 규칙이 붙어 있다
-        PreAuthorize rule = HolidayController.class.getMethod("sync", int.class).getAnnotation(PreAuthorize.class);
-        assertThat(rule).isNotNull();
-        assertThat(rule.value()).isEqualTo("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')");
     }
 }

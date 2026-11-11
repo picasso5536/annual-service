@@ -2,7 +2,6 @@ package com.company.leave.leave;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -170,6 +169,8 @@ class LeaveTypeDeductionModeTest {
         }
 
         // 관리자가 병가 규정을 "연차 먼저 소진"에서 "연차처럼 차감"으로 바꾸는 경우: 응답과 엔티티 모두 새 방식이어야 한다.
+        // 진행 중 휴가가 있으면 차감 방식을 못 바꾸는 제한(아래 테스트)은 그런 휴가가 있을 때만이다.
+        // 여기서는 noOpenRequests 가 0건을 돌려주므로 바꿀 수 있어야 한다.
         @Test
         @DisplayName("병가를 연차처럼 차감으로 바꾸면 차감 대상이 된다")
         void sickLeaveChangedToDeductBecomesDeductible() {
@@ -222,28 +223,6 @@ class LeaveTypeDeductionModeTest {
             service.update(1L, new LeaveTypeDtos.Update("연차휴가", BigDecimal.ONE, true, DayPortion.FULL,
                     AnnualDeductionMode.DEDUCT, null, "#000000", 1, true));
             assertThat(annual.getName()).isEqualTo("연차휴가");
-        }
-
-        // 위 제한은 진행 중 휴가가 있을 때만이다. 없으면 차감 방식을 바꿀 수 있어야 한다.
-        @Test
-        @DisplayName("진행 중인 휴가가 없으면 차감 방식을 바꿀 수 있다")
-        void canChangeModeWithoutOngoingLeave() {
-            // given: 진행 중 휴가 0건인 병가(6번, 연차 먼저 소진)
-            LeaveRequestRepository requests = org.mockito.Mockito.mock(LeaveRequestRepository.class);
-            LeaveType sick = new LeaveType("SICK", "병가", BigDecimal.ZERO, false, DayPortion.FULL,
-                    AnnualDeductionMode.EXHAUST_FIRST, "#ef4444", 5);
-            ReflectionTestUtils.setField(sick, "id", 6L);
-            when(repository.findById(6L)).thenReturn(Optional.of(sick));
-            when(requests.countByLeaveTypeIdAndStatusInAndEndDateGreaterThanEqual(anyLong(), any(), any())).thenReturn(0L);
-            lenient().when(policyService.getActivePolicy()).thenReturn(policy);
-            lenient().when(specialRules.findByLeaveTypeCodeOrderBySortOrderAscIdAsc(any())).thenReturn(List.of());
-
-            // when: 연차처럼 차감으로 수정
-            new LeaveTypeService(repository, policyService, specialRules, requests).update(6L,
-                    new LeaveTypeDtos.Update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#ef4444", 5, true));
-
-            // then: 병가가 차감 대상이 됨
-            assertThat(sick.isDeductFromAnnual()).isTrue();
         }
 
         // 새 종류를 만들 때 고른 차감 방식이 응답에 그대로 나오고, 연차와 무관이면 금지 기간에도 신청할 수 있다(V29).

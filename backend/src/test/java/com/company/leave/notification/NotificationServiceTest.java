@@ -58,10 +58,11 @@ class NotificationServiceTest {
         assertThat(n.getCreatedAt()).isNotNull();
     }
 
-    // 알림은 계속 쌓이므로 전부 읽지 않고 최신 몇 건만 가져온다. 응답에 읽음 여부가 바르게 실려야 화면이 구분해 그린다
+    // 알림은 계속 쌓이므로 전부 읽지 않고 최신 몇 건만 가져온다. 최신순 정렬은 저장소 메서드(OrderByCreatedAtDesc)가 하고,
+    // 서비스는 본인 ID·0쪽·요청 개수로 물어 받은 순서 그대로 응답으로 바꾼다. 읽음 여부가 바르게 실려야 화면이 구분해 그린다
     @Test
-    @DisplayName("목록은 첫 페이지에서 요청한 개수만큼 최신순으로 가져온다")
-    void listReturnsRequestedCountNewestFirstFromFirstPage() {
+    @DisplayName("목록은 본인 ID 로 0쪽 요청 개수만큼 최신순 저장소 조회를 하고 받은 순서 그대로 돌려준다")
+    void listQueriesNewestFirstRepositoryWithOwnIdFirstPageAndKeepsOrder() {
         // given: 저장소는 최신순으로 둘째 알림(안 읽음), 첫 알림(읽음)을 준다
         Notification readNotification = notification(1L, "첫 알림");
         readNotification.markRead();
@@ -81,11 +82,12 @@ class NotificationServiceTest {
         assertThat(page.getValue().getPageSize()).isEqualTo(20);
     }
 
-    // 종 아이콘 숫자: 본인 것 중 읽지 않은 것만 센 값을 그대로 돌려줘야 한다
+    // 종 아이콘 숫자: 세는 일은 저장소 메서드(countByEmployeeIdAndReadFalse)가 하고, 서비스는 본인 ID 로 물은 값을
+    // 그대로 돌려준다. 다른 ID 로 물으면 엄격한 stub 이 맞지 않아 실패한다
     @Test
-    @DisplayName("읽지 않은 개수는 본인 알림 중 읽지 않은 것을 센다")
-    void unreadCountCountsOwnUnreadNotifications() {
-        // given: 직원 10의 읽지 않은 알림 4건
+    @DisplayName("읽지 않은 알림 수는 본인 ID 로 조회한 값을 그대로 돌려준다")
+    void unreadCountReturnsRepositoryCountForOwnId() {
+        // given: 직원 10의 읽지 않은 알림 수를 저장소가 4로 돌려준다
         when(repository.countByEmployeeIdAndReadFalse(10L)).thenReturn(4L);
 
         // when & then: 4

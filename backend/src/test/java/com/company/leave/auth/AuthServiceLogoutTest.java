@@ -1,11 +1,9 @@
 package com.company.leave.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -162,6 +160,8 @@ class AuthServiceLogoutTest {
     }
 
     // 자리를 비운 PC 때문에 휴대폰 등 다른 기기에서 쓰던 로그인까지 끊으면 안 된다(developer-guide 2장).
+    // 보안 점검 L10: 세션을 지워도 이 브라우저가 열어 둔 실시간 연결이 최대 30분 남아 신호를 계속 받았다.
+    // 그래서 이 세션으로 연 실시간 연결만 닫도록 알리는지(sessionEnded)도 함께 본다.
     @Test
     @DisplayName("자동 로그아웃은 이 브라우저의 세션만 끝내고 다른 기기 로그인은 남긴다")
     void idleLogoutEndsOnlyThisBrowserSession() {
@@ -174,7 +174,7 @@ class AuthServiceLogoutTest {
         // when: 자동 로그아웃한다
         authService.idleLogout(request, response);
 
-        // then: 이 브라우저 세션·인증·CSRF 쿠키만 지우고, 다른 기기 세션은 건드리지 않는다
+        // then: 이 브라우저 세션·인증·CSRF 쿠키만 지우고, 이 세션의 실시간 연결만 닫게 하며, 다른 기기 세션은 건드리지 않는다
         assertThat(session.isInvalid()).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(response.getCookie("XSRF-TOKEN").getMaxAge()).isZero();
@@ -183,23 +183,6 @@ class AuthServiceLogoutTest {
         // then: 자동 로그아웃 사유(10분)가 담긴 기록을 남긴다
         verify(auditService).record(eq(EMPLOYEE_ID), eq("테스트사원"), eq("LOGOUT"), eq("auth"), isNull(),
                 eq("자동 로그아웃(10분 동안 사용 없음)"), eq(true));
-    }
-
-    // 보안 점검 L10: 세션을 지워도 이 브라우저가 열어 둔 실시간 연결이 최대 30분 남아 신호를 계속 받았다.
-    @Test
-    @DisplayName("자동 로그아웃하면 이 세션으로 연 실시간 연결을 닫게 한다")
-    void idleLogoutClosesRealtimeConnectionsOfSession() {
-        // given: 세션 ID 가 "idle-1" 인 로그인 상태
-        MockHttpSession session = new MockHttpSession(null, "idle-1");
-        request.setSession(session);
-        signedInAs(employee(false));
-
-        // when: 자동 로그아웃한다
-        authService.idleLogout(request, response);
-
-        // then: 그 직원의 "idle-1" 세션 연결만 닫도록 알린다(모든 기기 종료는 하지 않는다)
-        verify(sessionTerminator).sessionEnded(EMPLOYEE_ID, "idle-1");
-        verify(sessionTerminator, never()).terminateAll(any());
     }
 
     // 서버 세션이 먼저 만료된 뒤 화면 타이머가 자동 로그아웃을 보내는 경우가 흔하다. 이때 오류 없이 끝나야 한다.

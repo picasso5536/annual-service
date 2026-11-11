@@ -227,21 +227,7 @@ class LeaveRequestServicePeriodTest {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE));
     }
 
-    // 다음 기간 예약은 그 기간의 예상 부여 일수(3년차 16일)까지만 된다.
-    @Test
-    @DisplayName("다음 기간 예약은 예상 부여 일수를 넘을 수 없다")
-    void nextPeriodReservationCannotExceedExpectedGrant() {
-        // given: 다음 기간 16일을 이미 예약
-        balance(CURRENT_PERIOD + 1).addUsed(new BigDecimal("16")); // 입사 3년차 예상 부여 16일을 이미 예약
-
-        // when & then: 하루 더 신청하면 잔여 부족, 안내에 "다음 연차 기간(기산일부터)"과 "예약 가능 0일"
-        assertThatThrownBy(() -> apply(TUESDAY, TUESDAY))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_LEAVE_BALANCE);
-                    assertThat(ex.getMessage()).contains("다음 연차 기간(" + ANCHOR_DATE + "부터)", "예약 가능 0일");
-                });
-    }
-
+    // 다음 기간 예약은 그 기간의 예상 부여 일수(3년차 16일)까지만 된다(기본 경우는 NegativeLimitTest 가 본다).
     // 당겨쓴 연차는 다음 기간이 시작되면 갚으므로, 다음 기간 예약 가능 일수도 그만큼 줄어야 한다(3a2a892, 정책 3장).
     @Test
     @DisplayName("지금 기간에 당겨쓴 연차가 있으면 다음 기간 예약 가능 일수도 그만큼 줄어든다")
@@ -259,36 +245,16 @@ class LeaveRequestServicePeriodTest {
                 });
     }
 
-    // 신청 범위 상한: 잔액은 지금·다음 두 기간만 관리하므로 다음 기간이 끝난 뒤 날짜는 받지 않는다(신청 범위 결정, 정책 5장).
-    @Test
-    @DisplayName("다음 기간이 끝난 뒤의 날짜는 신청할 수 없다")
-    void cannotApplyForDatesAfterNextPeriodEnds() {
-        // given: 다다음 기간 첫 주의 평일
-        LocalDate dateAfterNextPeriod = ANCHOR_DATE.plusYears(1).plusDays(1); // 화요일 근처, 시작일 검사보다 범위 검사가 먼저
-
-        // when & then: 날짜가 너무 멀다는 오류, 안내에 다음 기간 마지막 날
-        assertThatThrownBy(() -> apply(weekday(dateAfterNextPeriod), weekday(dateAfterNextPeriod)))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_TOO_FAR);
-                    assertThat(ex.getMessage()).contains(ANCHOR_DATE.plusYears(1).minusDays(1).toString());
-                });
-    }
-
     // 정책에서 다음 기간 예약을 끄면 직원은 지금 기간 끝까지만 신청한다. 인사관리자 강제 등록은 이 스위치와 상관없다(정책 8장).
+    // 신청 범위 상한(다음 기간 끝, 신청 범위 결정·정책 5장)과 직원 신청이 막히는 쪽은 DateRangeTest 가 본다. 여기서는 그때도
+    // 강제 등록이 기산일을 걸쳐 다음 기간 몫을 다음 기간에서 빼는지 본다.
     @Test
-    @DisplayName("다음 기간 예약을 끄면 기산일 이후 날짜는 신청할 수 없지만 인사관리자 등록은 된다")
-    void reservationOffBlocksLaterDatesButAllowsHrRegister() {
+    @DisplayName("다음 기간 예약을 꺼도 인사관리자 등록은 기산일을 걸쳐 다음 기간 몫을 뺀다")
+    void hrRegisterSplitsAcrossAnchorEvenWhenReservationOff() {
         // given: 다음 기간 예약 끔
         ReflectionTestUtils.setField(policy, "nextPeriodReservationEnabled", false);
 
-        // when & then: 직원의 금~화 신청은 "지금 연차 기간" 끝(기산일 전날)까지라는 오류
-        assertThatThrownBy(() -> apply(FRIDAY, TUESDAY))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_TOO_FAR);
-                    assertThat(ex.getMessage()).contains("지금 연차 기간", ANCHOR_DATE.minusDays(1).toString());
-                });
-
-        // when: 인사관리자가 같은 금~화를 등록
+        // when: 인사관리자가 금~화를 등록
         service.register(hrAdmin.getId(), new LeaveRequestDtos.Register(10L, ANNUAL_ID, FRIDAY, TUESDAY, "등록", null, null));
 
         // then: 등록되고 다음 기간 몫 2일이 빠짐

@@ -100,11 +100,14 @@ class LeavePeriodCalculatorTest {
         }
 
         // 근속 연수는 오늘이 아니라 기간 시작일(입사 기념일)에 센다(policy-overview 2장).
+        // 지난 기간(2023)을 함께 봐야 "오늘 기준 근속"으로 세는 잘못이 드러난다(지금 기간만 보면 둘 다 17일).
         @Test
         @DisplayName("근속 가산은 기간 시작일의 근속 연수로 정한다")
         void seniorityBonusUsesYearsAtPeriodStart() {
             // when & then: 2026-07-05 시작 기간: 근속 5년 → 15 + (5-1)/2 = 17
             assertThat(periods.entitlement(joinDate, 2026, hireDate)).isEqualByComparingTo("17");
+            // when & then: 2023-07-05 시작 기간: 근속 2년 → 15 + (2-1)/2 = 15(오늘 기준으로 세면 17일이 된다)
+            assertThat(periods.entitlement(joinDate, 2023, hireDate)).isEqualByComparingTo("15");
         }
     }
 
@@ -115,7 +118,7 @@ class LeavePeriodCalculatorTest {
 
         private final LocalDate joinDate = LocalDate.of(2020, 2, 29);
 
-        // 평년에는 2월 29일이 없으므로 2월 28일부터 새 기간, 윤년에는 2월 29일부터다.
+        // 평년에는 2월 29일이 없으므로 2월 28일부터 새 기간, 윤년에는 2월 29일부터다. 전날·당일을 모두 확인한다.
         @Test
         @DisplayName("평년에는 2월 28일부터 새 기간이다")
         void newPeriodStartsFeb28InCommonYear() {
@@ -124,6 +127,9 @@ class LeavePeriodCalculatorTest {
             assertThat(periods.startOf(joinDate, 2028, hireDate)).isEqualTo(LocalDate.of(2028, 2, 29));
             assertThat(periods.yearOf(joinDate, LocalDate.of(2026, 2, 27), hireDate)).isEqualTo(2025);
             assertThat(periods.yearOf(joinDate, LocalDate.of(2026, 2, 28), hireDate)).isEqualTo(2026);
+            // when & then: 윤년에는 2월 29일이 기념일이라 2/28 은 아직 앞 기간, 2/29 부터 새 기간
+            assertThat(periods.yearOf(joinDate, LocalDate.of(2028, 2, 28), hireDate)).isEqualTo(2027);
+            assertThat(periods.yearOf(joinDate, LocalDate.of(2028, 2, 29), hireDate)).isEqualTo(2028);
         }
 
         // 과거 버그(bb28537에서 수정): Period.between 은 평년 2/28 에 근속을 1년 적게 세어 가산이 하루 모자랐다.
@@ -162,34 +168,6 @@ class LeavePeriodCalculatorTest {
             assertThat(p.currentYear(LocalDate.of(2020, 9, 1), fiscalPolicy(4, 1))).isEqualTo(2027);
         }
 
-        // 2월 29일 입사자의 지금 기간은 평년 2/28, 윤년 2/29 에 바뀐다. 전날·당일 모두 확인한다.
-        @Test
-        @DisplayName("입사일이 2월 29일이면 평년 2월 28일 당일부터 지금 기간이 바뀐다")
-        void feb29HireSwitchesCurrentPeriodOnFeb28InCommonYear() {
-            // given: 2024-02-29 입사
-            LocalDate joinDate = LocalDate.of(2024, 2, 29);
-
-            // when & then: 2027(평년) 2/27 은 2026년 기간, 2/28 부터 2027년 기간
-            assertThat(at(LocalDate.of(2027, 2, 27)).currentYear(joinDate, hireDate)).isEqualTo(2026);
-            assertThat(at(LocalDate.of(2027, 2, 28)).currentYear(joinDate, hireDate)).isEqualTo(2027);
-            // 윤년에는 2월 29일이 기념일이라 2월 28일은 아직 앞 기간
-            assertThat(at(LocalDate.of(2028, 2, 28)).currentYear(joinDate, hireDate)).isEqualTo(2027);
-            assertThat(at(LocalDate.of(2028, 2, 29)).currentYear(joinDate, hireDate)).isEqualTo(2028);
-        }
-
-        // 회계연도 기준은 입사일과 상관없이 회계연도 시작일(4/1)에 지금 기간이 바뀐다.
-        @Test
-        @DisplayName("회계연도 시작일 전날은 앞 기간이고 당일부터 새 기간이다")
-        void dayBeforeFiscalStartIsPreviousAndStartDayIsNew() {
-            // given: 4월 1일 시작 회계연도, 2020-09-01 입사
-            LeavePolicy fiscal = fiscalPolicy(4, 1);
-            LocalDate joinDate = LocalDate.of(2020, 9, 1);
-
-            // when & then: 3/31 은 2026년 기간, 4/1 부터 2027년 기간
-            assertThat(at(LocalDate.of(2027, 3, 31)).currentYear(joinDate, fiscal)).isEqualTo(2026);
-            assertThat(at(LocalDate.of(2027, 4, 1)).currentYear(joinDate, fiscal)).isEqualTo(2027);
-        }
-
         // 1년 미만 월차는 "1개월 개근"이므로 매달 입사일과 같은 날에 하루씩 는다. 기간이 끝나면 기간 끝까지로 고정.
         @Test
         @DisplayName("첫 기간 월차는 매달 입사일과 같은 날에 하나씩 는다")
@@ -210,7 +188,7 @@ class LeavePeriodCalculatorTest {
     @DisplayName("회계연도 기준")
     class FiscalYearBasis {
 
-        // 회계연도 기준이면 입사일과 무관하게 기간 = 회계연도다.
+        // 회계연도 기준이면 입사일과 무관하게 기간 = 회계연도다. 시작일(4/1) 전날은 앞 기간, 당일부터 새 기간이다.
         @Test
         @DisplayName("기간은 회계연도와 같다")
         void periodMatchesFiscalYear() {
@@ -308,10 +286,9 @@ class LeavePeriodCalculatorTest {
         void nonDeductTypesAndHalfDaysAreNotSplit() {
             // when & then: 기산일을 걸친 경조사 목~화는 다음 기간 몫 0
             assertThat(periods.nextPeriodDeduction(joinDate, 2026, condolence, thursday, tuesday, Set.of(), null, hireDate)).isZero();
-            // when & then: 기산일 직전 근무일 3/12(금) 오전 반차(2026 기간)와 기산일 뒤 3/16(화) 오전 반차(2027 기간)도 0
-            LocalDate friday = LocalDate.of(2027, 3, 12);
-            assertThat(periods.nextPeriodDeduction(joinDate, 2026, morningHalf, friday, friday, Set.of(), null, hireDate)).isZero();
-            assertThat(periods.nextPeriodDeduction(joinDate, 2027, morningHalf, tuesday, tuesday, Set.of(), null, hireDate)).isZero();
+            // when & then: 2026 기간으로 잡힌 기산일 뒤 3/16(화) 오전 반차도 0 — 반차 판단이 없으면 0.5 가 다음 기간 몫이 된다
+            // (기산일 전에 끝나는 반차는 반차 판단이 없어도 0이라 이 경계를 보지 못한다)
+            assertThat(periods.nextPeriodDeduction(joinDate, 2026, morningHalf, tuesday, tuesday, Set.of(), null, hireDate)).isZero();
         }
     }
 

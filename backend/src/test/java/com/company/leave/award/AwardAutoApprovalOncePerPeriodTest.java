@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -244,6 +243,7 @@ class AwardAutoApprovalOncePerPeriodTest {
     }
 
     // 반려·철회는 받은 적이 없는 것이다. 이것까지 세면 자동 승인을 켜기 전에 철회한 사람이 자동 승인을 못 받는다.
+    // 반려·철회 기록에는 기간(appliedYear)이 붙지 않아 기간 조회만으로는 걸러지므로, 세는 상태 목록도 따로 확인한다.
     @Test
     @DisplayName("반려되거나 철회된 신청은 세지 않는다")
     void rejectedOrWithdrawnRequestsDoNotCount() {
@@ -258,8 +258,9 @@ class AwardAutoApprovalOncePerPeriodTest {
         // when: 같은 항목 신청
         AwardDtos.Award a = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
 
-        // then: 자동 승인
+        // then: 자동 승인, 받은 것으로 세는 상태는 승인·회수뿐
         assertThat(a.status()).isEqualTo(AwardStatus.APPROVED);
+        assertThat(AwardService.ONCE_PER_PERIOD).containsExactlyInAnyOrder(AwardStatus.APPROVED, AwardStatus.REVOKED);
     }
 
     // 동시 신청: 세기 전에 직원 잠금을 잡아야, 두 요청이 동시에 "아직 없음"을 보고 둘 다 자동 승인되는 일이 없다.
@@ -275,21 +276,6 @@ class AwardAutoApprovalOncePerPeriodTest {
         order.verify(requestRepository).lockEmployee(LeaveRequestRepository.EMPLOYEE_LOCK_CLASS, Long.hashCode(10L));
         order.verify(awardRepository).existsInPeriod(eq(10L), eq(1L), eq(currentPeriod), eq(AwardService.ONCE_PER_PERIOD));
         order.verify(awardRepository).save(any(LeaveAward.class));
-    }
-
-    // 자동 승인이 꺼져 있으면 셀 필요가 없다(모두 사람이 결재). 꺼진 상태의 동작은 그대로여야 한다.
-    @Test
-    @DisplayName("자동 승인이 꺼져 있으면 세지 않고 결재 대기로 둔다")
-    void autoApprovalOffLeavesPendingWithoutCounting() {
-        // given: 자동 승인 꺼짐
-        policy.changeAwardAutoApprove(false);
-
-        // when: 신청
-        AwardDtos.Award a = service.apply(10L, new AwardDtos.ApplyRequest(1L, null));
-
-        // then: 결재 대기, 조회하지 않음
-        assertThat(a.status()).isEqualTo(AwardStatus.PENDING);
-        verify(awardRepository, never()).existsInPeriod(anyLong(), anyLong(), anyInt(), anyCollection());
     }
 
     // --- 포상 칸 한도(999.999일) ---

@@ -10,7 +10,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * {@link Department#selfAndAncestors}: 자기 부서부터 최상위까지 위로 올라가는 목록. 결재 팀장 찾기·리포트 부서 경로가 쓴다.
  * <p>부서 고리(A ↔ B)가 있어도 지나온 부서에서 멈춰야 한다. 근거: SEC-M3(docs/decisions/2026-10-14-security-review.md),
- * docs/developer/developer-guide.md 17장(부서 이동). 실제 DB 로 같은 상황을 보는 테스트는 DepartmentMoveConcurrencyIntegrationTest.
+ * docs/developer/developer-guide.md 17장(부서 이동). 실제 DB 의 고리에서 하위 부서 조회·이동을 보는 테스트는
+ * DepartmentMoveConcurrencyIntegrationTest.
  */
 @DisplayName("자신부터 최상위까지의 부서")
 class DepartmentSelfAndAncestorsTest {
@@ -29,7 +30,8 @@ class DepartmentSelfAndAncestorsTest {
         assertThat(headOffice.selfAndAncestors()).containsExactly(headOffice);
     }
 
-    // SEC-M3: 동시 이동으로 생기던 A ↔ B 고리. getParent() 를 그대로 따라가면 끝나지 않는다.
+    // SEC-M3: 동시 이동으로 생기던 A ↔ B 고리. 고치기 전에 생긴 고리가 DB 에 남아 있을 수 있고, 리포트 부서 경로·결재 팀장
+    // 찾기가 상위로 올라가므로 getParent() 를 그대로 따라가면 끝나지 않는다.
     @Test
     @DisplayName("서로를 상위로 가리키는 고리가 있으면 지나온 부서에서 멈춘다")
     void stopsAtVisitedDepartmentOnMutualParentCycle() {

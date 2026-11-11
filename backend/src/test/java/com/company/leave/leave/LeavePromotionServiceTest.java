@@ -189,7 +189,8 @@ class LeavePromotionServiceTest {
         period(inDepartment(employee(1L, "김개발", "a@company.com"), devTeam), TODAY.plusMonths(2), "15", "5");
         period(inDepartment(employee(2L, "박영업", "b@company.com"), salesTeam), TODAY.plusMonths(3), "15", "5");
         period(inDepartment(employee(3L, "이소장", "c@company.com"), lab), TODAY.plusMonths(4), "15", "5");
-        period(employee(4L, "무소속", "d@company.com"), TODAY.plusMonths(5), "15", "5");
+        // employee() 는 기본으로 저장 전 부서(id 없음)를 붙이므로 무소속은 부서를 비운다
+        period(inDepartment(employee(4L, "무소속", "d@company.com"), null), TODAY.plusMonths(5), "15", "5");
 
         // when & then: 연구소만 고르면 이소장만(개발팀 제외), 연구소·개발팀이면 둘 다, 아무것도 안 고르면 전원 4명
         assertThat(service.targets(6, null, List.of(1L))).extracting(LeavePromotionService.Target::name)

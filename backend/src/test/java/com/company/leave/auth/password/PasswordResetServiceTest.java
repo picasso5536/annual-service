@@ -49,9 +49,11 @@ import org.springframework.transaction.support.TransactionOperations;
 @DisplayName("비밀번호 재설정")
 class PasswordResetServiceTest {
 
-    // 공통 준비: 고정 시각(만료 계산 기준), 재설정 대상 직원의 이메일·ID
+    // 공통 준비: 고정 시각(만료 계산 기준), 재설정 대상 직원의 이메일·ID, 비밀번호 찾기 요청을 보낸 접속 IP
+    // (화면 요청은 늘 IP 와 함께 오므로 이메일·IP 한도를 함께 보는 경로로 시험한다)
     private static final Instant NOW = Instant.parse("2027-01-04T01:00:00Z");
     private static final String EMAIL = "user@company.com";
+    private static final String IP = "10.0.0.1";
     private static final long EMPLOYEE_ID = 7L;
 
     @Mock
@@ -138,11 +140,11 @@ class PasswordResetServiceTest {
     @DisplayName("재직 중인 등록 계정이면 재설정 메일을 보낸다")
     void sendsResetMailForActiveRegisteredAccount() {
         // given: 한도 안이고, 그 이메일의 재직 직원이 있다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.ACTIVE)));
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 토큰을 저장하고 재설정 메일 이벤트를 낸다
         verify(tokenRepository).save(any(PasswordResetToken.class));
@@ -154,13 +156,13 @@ class PasswordResetServiceTest {
     @DisplayName("요청만으로는 기존 비밀번호를 바꾸지 않는다")
     void requestAloneDoesNotChangePassword() {
         // given: 한도 안의 재직 직원과 지금 비밀번호 해시
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         Employee employee = employee(EmployeeStatus.ACTIVE);
         String before = employee.getPasswordHash();
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee));
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 비밀번호는 그대로이고 암호화·세션 종료도 일어나지 않는다
         assertThat(employee.getPasswordHash()).isEqualTo(before);
@@ -172,11 +174,11 @@ class PasswordResetServiceTest {
     @DisplayName("등록되지 않은 이메일이면 예외 없이 아무것도 하지 않는다")
     void unknownEmailDoesNothingWithoutError() {
         // given: 한도 안이지만 그 이메일의 직원이 없다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 토큰도 메일도 없다(예외 없음)
         verify(tokenRepository, never()).save(any());
@@ -188,11 +190,11 @@ class PasswordResetServiceTest {
     @DisplayName("퇴사자면 메일을 보내지 않는다")
     void doesNotMailResignedEmployee() {
         // given: 한도 안이지만 그 이메일의 직원이 퇴사 상태다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.RESIGNED)));
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 토큰도 메일도 없다
         verify(tokenRepository, never()).save(any());
@@ -204,10 +206,10 @@ class PasswordResetServiceTest {
     @DisplayName("횟수 제한을 넘으면 계정을 조회하지도 않는다")
     void doesNotLookUpAccountWhenRateLimited() {
         // given: 요청 횟수 한도를 넘었다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(false);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(false);
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 직원 조회·토큰 저장·메일 모두 없다
         verifyNoInteractions(employeeRepository, tokenRepository, eventPublisher);

@@ -13,6 +13,8 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.repository.EmployeeRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
@@ -55,6 +57,9 @@ class PasswordResetRequestIntegrationTest {
 
     private static final String EMAIL = "user@company.com";
     private static final EmployeeRepository EMPLOYEES = mock(EmployeeRepository.class);
+    /** 요청 횟수 제한(이메일 30분 1번)의 시계. 두 번째 요청이 제한에 걸리지 않게 30분 앞으로 돌린다 */
+    private static final ResetRequestLimiterTest.AdjustableClock LIMITER_CLOCK =
+            new ResetRequestLimiterTest.AdjustableClock(Instant.parse("2027-01-04T00:00:00Z"));
 
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
@@ -83,16 +88,24 @@ class PasswordResetRequestIntegrationTest {
         }
     }
 
-    // 두 번째 요청이 "이전 미사용 토큰 삭제"(@Modifying) 쿼리를 실제로 실행하게 해, 트랜잭션이 빠지면 예외로 드러나게 한다.
+    // 발급마다 "이전 미사용 토큰 삭제"(@Modifying) 쿼리를 실제로 실행하게 해, 트랜잭션이 빠지면 예외로 드러나게 한다.
+    // 같은 이메일은 30분에 1번만 받으므로(ResetRequestLimiter) 제한 시계를 30분 돌린 뒤 다시 요청해야 두 번째 발급이 실제로 일어난다.
     @Test
-    @DisplayName("재직 중인 계정이면 IP와 함께 요청해도 오류 없이 재설정 토큰이 저장된다")
+    @DisplayName("재직 중인 계정이면 IP와 함께 요청해도 오류 없이 재설정 토큰이 저장되고 다시 요청하면 새 토큰으로 바뀐다")
     void activeAccountRequestWithIpStoresResetTokenWithoutError() {
-        // when: 같은 재직 직원 이메일로 IP 와 함께 두 번 요청한다
-        context.getBean(PasswordResetService.class).requestReset(EMAIL, "10.0.0.1");
-        context.getBean(PasswordResetService.class).requestReset(EMAIL, "10.0.0.1");
+        // given: 같은 재직 직원 이메일로 IP 와 함께 한 번 요청해 토큰 하나가 저장된다
+        PasswordResetService service = context.getBean(PasswordResetService.class);
+        service.requestReset(EMAIL, "10.0.0.1");
+        String first = jdbc.queryForObject("SELECT token_hash FROM password_reset_tokens", String.class);
 
-        // then: 다시 요청하면 이전 미사용 토큰은 지워지고 새 토큰 하나만 남는다
+        // when: 이메일 제한(30분)이 지난 뒤 다시 요청한다
+        LIMITER_CLOCK.advance(Duration.ofMinutes(30));
+        service.requestReset(EMAIL, "10.0.0.1");
+
+        // then: 이전 미사용 토큰은 지워지고 새 토큰 하나만 남는다
         assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_tokens", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT token_hash FROM password_reset_tokens", String.class))
+                .isNotEqualTo(first);
     }
 
     private static DataSource dataSource() {
@@ -127,7 +140,7 @@ class PasswordResetRequestIntegrationTest {
         PasswordResetService passwordResetService(PasswordResetTokenRepository tokens,
                                                   PlatformTransactionManager transactionManager) {
             return new PasswordResetService(tokens, EMPLOYEES, mock(PasswordEncoder.class),
-                    mock(ApplicationEventPublisher.class), mock(SessionTerminator.class), new ResetRequestLimiter(),
+                    mock(ApplicationEventPublisher.class), mock(SessionTerminator.class), new ResetRequestLimiter(LIMITER_CLOCK),
                     mock(AuditService.class), Clock.systemUTC(), new TransactionTemplate(transactionManager));
         }
     }

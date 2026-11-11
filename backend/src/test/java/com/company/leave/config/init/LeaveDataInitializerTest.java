@@ -74,16 +74,16 @@ class LeaveDataInitializerTest {
     }
 
     // 새 설치에서 바로 경조사·예비군 신청을 받을 수 있게 기본 규정을 넣는다. 예비군은 공가 1일이다.
+    // 근속 포상 규칙은 관리자가 직접 등록한다: 초기화는 포상 규칙 저장소를 아예 받지 않으므로(생성자) 여기서 따로 보지 않는다.
     @Test
-    @DisplayName("처음 설치하면 경조사 규정과 공가 예비군 규정을 만들고 근속 포상 규칙은 만들지 않는다")
-    void freshInstallCreatesCondolenceAndReserveRulesButNoServiceAwards() {
+    @DisplayName("처음 설치하면 경조사 규정과 공가 예비군 규정을 만든다")
+    void freshInstallCreatesCondolenceAndReserveRules() {
         // given: 새 설치
         givenEmptyRepositories();
 
         // when: 기동 초기화를 실행한다
         runInitializer(null);
 
-        // then: 포상 규칙은 관리자가 직접 등록한다(초기화는 포상 규칙 저장소를 쓰지 않는다)
         // then: 경조사 5개는 경조사 휴가, 예비군은 공가 1일 규정으로 만들어진다
         List<SpecialLeaveRule> rules = savedList(specialRuleRepository);
         assertThat(rules).extracting(SpecialLeaveRule::getName)
@@ -110,10 +110,12 @@ class LeaveDataInitializerTest {
     }
 
     // 재기동할 때마다 기본 데이터를 다시 넣으면 관리자가 고친 휴가 종류·규정·공휴일이 덮이거나 중복된다.
+    // 예전에는 "규정이 비어 있으면 넣기"라 관리자가 일부러 모두 지운 경조사·공가 규정이 재시작 때 되살아났다(커밋 b74142a).
+    // 이제 처음 설치일 때만 넣으므로, 이미 설치된 상태에서는 규정이 비었는지 묻지도 않는다.
     @Test
-    @DisplayName("이미 데이터가 있으면 아무것도 만들지 않는다")
+    @DisplayName("이미 데이터가 있으면 아무것도 만들지 않고 지운 규정도 되살리지 않는다")
     void createsNothingWhenDataExists() {
-        // given: 휴가 종류 7개와 공휴일 19개가 이미 있다
+        // given: 휴가 종류 7개와 공휴일 19개가 이미 있다(이미 설치된 상태)
         when(leaveTypeRepository.count()).thenReturn(7L);
         when(holidayRepository.count()).thenReturn(19L);
 
@@ -125,22 +127,8 @@ class LeaveDataInitializerTest {
         verify(specialRuleRepository, never()).saveAll(anyList());
         verify(holidayRepository, never()).save(any());
         verify(policyService).getActivePolicy();
-    }
-
-    // 예전에는 "규정이 비어 있으면 넣기"라 관리자가 일부러 모두 지운 규정이 재시작 때 되살아났다(커밋 b74142a). 이제 처음 설치일 때만 넣는다.
-    @Test
-    @DisplayName("관리자가 경조사 공가 규정을 모두 지워도 재시작 때 되살리지 않는다")
-    void doesNotRestoreDeletedSpecialRulesOnRestart() {
-        // given: 이미 설치된 상태(휴가 종류 있음), 규정은 비어 있을 수 있다
-        when(leaveTypeRepository.count()).thenReturn(7L); // 이미 설치된 상태
-        when(holidayRepository.count()).thenReturn(19L);
-
-        // when: 기동 초기화를 실행한다
-        runInitializer(null);
-
-        // then: 규정이 비었는지 묻지도 않고, 저장도 하지 않는다
+        // then: 규정이 비었는지 묻지도 않는다(관리자가 모두 지웠어도 되살리지 않음)
         verify(specialRuleRepository, never()).count();
-        verify(specialRuleRepository, never()).saveAll(anyList());
     }
 
     // 공휴일 API 키가 없는 로컬 개발에서도 휴가 일수 계산이 공휴일을 빼도록 2026년 공휴일 19일을 대신 넣는다.

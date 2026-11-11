@@ -14,10 +14,7 @@ import com.company.leave.department.domain.Department;
 import com.company.leave.department.dto.DepartmentRequests;
 import com.company.leave.department.dto.DepartmentResponse;
 import com.company.leave.department.repository.DepartmentRepository;
-import com.company.leave.employee.domain.Employee;
-import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -44,10 +41,11 @@ class DepartmentServiceCreateUpdateTest {
 
     @InjectMocks private DepartmentService service;
 
-    // 부서장을 부서 API 로 정하면 "부서장은 늘 그 부서 소속 팀장" 규칙이 깨진다(정책 13장).
+    // 새 부서는 고른 상위 아래에 붙어야 하고, 정렬 순서를 비워 보내도 저장이 실패하지 않게 0으로 둔다.
+    // (부서장은 생성 요청에 칸이 없어 이 API 로는 정할 수 없다: 정하면 "부서장은 늘 그 부서 소속 팀장" 규칙이 깨진다, 정책 13장.)
     @Test
-    @DisplayName("상위 부서를 지정해 만들고 부서장은 비워 두며 정렬순서가 없으면 0으로 둔다")
-    void createsUnderParentWithNoLeadAndDefaultSortOrderZero() {
+    @DisplayName("상위 부서를 지정해 만들고 정렬순서가 없으면 0으로 둔다")
+    void createsUnderParentWithDefaultSortOrderZero() {
         // given: 본사가 있다
         Department headOffice = department(1L, "본사", null);
         when(departments.findById(1L)).thenReturn(Optional.of(headOffice));
@@ -56,10 +54,9 @@ class DepartmentServiceCreateUpdateTest {
         // when: 본사 아래에 개발팀 생성(정렬 순서 없음)
         DepartmentResponse created = service.create(new DepartmentRequests.Create("개발팀", 1L, null));
 
-        // then: 상위 본사, 부서장 없음, 정렬 순서 0
+        // then: 상위 본사, 정렬 순서 0
         assertThat(created.name()).isEqualTo("개발팀");
         assertThat(created.parentId()).isEqualTo(1L);
-        assertThat(created.leadId()).isNull(); // 부서장은 사용자 관리에서만 정해진다
         assertThat(created.sortOrder()).isZero();
     }
 
@@ -107,22 +104,21 @@ class DepartmentServiceCreateUpdateTest {
         assertThat(created.parentId()).isNull();
     }
 
-    // 부서장이 바뀌면 자동 승인도 꺼지므로, 이름만 고쳤는데 부서장이 비면 결재·자동 승인이 함께 깨진다.
+    // 이름만 고치려고 정렬 순서를 비워 보냈는데 0으로 바뀌면 부서 목록 순서가 몰래 흐트러진다.
+    // (부서장은 수정 요청에 칸이 없어 이 API 로 바뀌지 않는다.)
     @Test
-    @DisplayName("이름만 고치면 부서장과 정렬순서는 그대로 둔다")
-    void renameKeepsLeadAndSortOrder() {
-        // given: 정렬 순서 3, 부서장 김팀장인 개발팀
+    @DisplayName("이름만 고치면 정렬순서는 그대로 둔다")
+    void renameKeepsSortOrder() {
+        // given: 정렬 순서 3인 개발팀
         Department devTeam = new Department("개발팀", null, 3);
         ReflectionTestUtils.setField(devTeam, "id", 2L);
-        devTeam.assignLead(employee(20L, "김팀장"));
         when(departments.findById(2L)).thenReturn(Optional.of(devTeam));
 
         // when: 이름만 플랫폼팀으로(정렬 순서 없음)
         DepartmentResponse updated = service.update(2L, new DepartmentRequests.Update("플랫폼팀", null));
 
-        // then: 이름만 바뀌고 부서장·정렬 순서는 그대로
+        // then: 이름만 바뀌고 정렬 순서는 그대로
         assertThat(updated.name()).isEqualTo("플랫폼팀");
-        assertThat(updated.leadId()).isEqualTo(20L); // 부서 수정으로는 부서장이 바뀌지 않는다
         assertThat(updated.sortOrder()).isEqualTo(3);
     }
 
@@ -131,13 +127,5 @@ class DepartmentServiceCreateUpdateTest {
         Department d = new Department(name, parent, 0);
         ReflectionTestUtils.setField(d, "id", id);
         return d;
-    }
-
-    /** 부서장으로 지정할 팀장 한 명. */
-    private static Employee employee(Long id, String name) {
-        Employee e = Employee.builder().email("e" + id + "@company.com").name(name)
-                .passwordHash("hash").hireDate(LocalDate.of(2024, 1, 1)).role(Role.TEAM_LEAD).build();
-        ReflectionTestUtils.setField(e, "id", id);
-        return e;
     }
 }

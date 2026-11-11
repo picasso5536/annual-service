@@ -69,7 +69,8 @@ class HolidayControllerAccessTest {
         context.close();
     }
 
-    // 대시보드 "다가오는 휴일"은 모든 직원 화면에 있으므로 목록이 막히면 대시보드가 깨진다
+    // 대시보드 "다가오는 휴일"은 모든 직원 화면에 있으므로 목록이 막히면 대시보드가 깨진다.
+    // 누군가 클래스 전체에 권한을 걸면 이 테스트가 바로 알려 준다
     @Test
     @DisplayName("사원과 팀장도 공휴일 목록을 볼 수 있다")
     void employeeAndLeadCanViewHolidays() throws Exception {
@@ -84,7 +85,7 @@ class HolidayControllerAccessTest {
                 LocalDate.of(2026, 12, 31));
     }
 
-    // 동기화는 휴가 차감 일수를 다시 계산해 잔액을 바꾼다. 일반 직원이 부르면 안 된다
+    // 동기화는 휴가 차감 일수를 다시 계산해 잔액을 바꾼다. 일반 직원이 부르면 안 된다(동기화 권한이 바뀌면 바로 알 수 있게)
     @Test
     @DisplayName("사원과 팀장은 공휴일을 동기화할 수 없다")
     void employeeAndLeadCannotSyncHolidays() throws Exception {

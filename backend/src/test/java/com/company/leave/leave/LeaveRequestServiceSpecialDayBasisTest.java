@@ -218,7 +218,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
 
     // 반일 규정 반차는 하루짜리라 기준과 상관없이 0.5일이다.
     @Test
-    @DisplayName("반일 규정은 달력일 기준이어도 반차 0 5일이다")
+    @DisplayName("반일 규정은 달력일 기준이어도 반차 0.5일이다")
     void halfDayRuleIsHalfDayEvenOnCalendarBasis() {
         // when: 생일(0.5일, 달력일 기준)을 목요일 오전으로 신청
         LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(condolence.getId(), THU, THU,

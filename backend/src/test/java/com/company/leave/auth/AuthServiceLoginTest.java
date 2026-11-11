@@ -23,6 +23,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.security.UserPrincipal;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -50,6 +51,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * AuthService#login 단위 테스트.
@@ -166,23 +168,6 @@ class AuthServiceLoginTest {
                 .isEqualTo(String.valueOf(EMPLOYEE_ID));
     }
 
-    // 공격자가 미리 심어 둔 세션 ID 로 피해자가 로그인하면 공격자가 그 로그인을 이어 쓸 수 있다(세션 고정 공격).
-    @Test
-    @DisplayName("세션 고정 방지를 위해 로그인 전 세션이 있으면 세션 ID를 재발급한다")
-    void changesSessionIdWhenPreLoginSessionExists() {
-        // given: 로그인 전부터 있던 세션
-        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
-        MockHttpSession preLoginSession = new MockHttpSession();
-        request.setSession(preLoginSession);
-        String before = preLoginSession.getId();
-
-        // when: 로그인한다
-        authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
-
-        // then: 로그인 뒤 세션 ID 가 바뀐다
-        assertThat(request.getSession(false).getId()).isNotEqualTo(before);
-    }
-
     // 로그인 전에 받은 CSRF 토큰을 계속 쓰게 두면 로그인 전에 알려진 토큰으로 요청을 위조할 수 있다.
     @Test
     @DisplayName("로그인하면 기존 CSRF 토큰을 폐기한다")
@@ -201,37 +186,45 @@ class AuthServiceLoginTest {
     }
 
     // 화면의 자동 로그아웃 타이머는 서버 세션 만료(SESSION_TIMEOUT, 기본 10분)와 같은 값을 써야 한다(developer-guide 2장).
+    // 기본값(10분)으로만 보면 설정을 무시하고 10분을 박아 넣어도 통과하므로, 기본이 아닌 15분을 설정해 그 값이 나오는지 본다.
     @Test
-    @DisplayName("로그인 응답에 화면이 쓸 자동 로그아웃 시간을 담는다")
+    @DisplayName("로그인 응답에 설정한 세션 만료 시간을 자동 로그아웃 시간으로 담는다")
     void loginResponseIncludesIdleTimeout() {
-        // given: 인증에 성공하는 재직 직원(자동 로그아웃 시간은 기본 10분)
+        // given: 세션 만료(SESSION_TIMEOUT)를 15분으로 설정한 서비스, 인증에 성공하는 재직 직원
+        authService = new AuthService(authenticationManager, employeeRepository, auditService,
+                loginAttemptService, securityContextRepository, csrfTokenRepository,
+                sessionTerminator, passwordEncoder, Duration.ofMinutes(15), TransactionOperations.withoutTransaction());
         givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
 
         // when: 로그인한다
         MeResponse me = authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
 
-        // then: 응답에 600초가 담기고, "로그인 성공" 감사 기록이 남는다
-        assertThat(me.idleTimeoutSeconds()).isEqualTo(10 * 60);
+        // then: 응답에 900초(15분)가 담기고, "로그인 성공" 감사 기록이 남는다
+        assertThat(me.idleTimeoutSeconds()).isEqualTo(15 * 60);
         verify(auditService).record(eq(EMPLOYEE_ID), anyString(), eq("LOGIN"), eq("auth"), isNull(),
                 eq("로그인 성공"), eq(true));
     }
 
-    // 세션 ID 만 바꾸면 앞사람 세션의 속성이 새 로그인에 그대로 넘어온다. 공용 PC 에서 다른 사람 정보가 섞이지 않게 통째로 버린다.
+    // 공격자가 미리 심어 둔 세션 ID 로 피해자가 로그인하면 공격자가 그 로그인을 이어 쓸 수 있다(세션 고정 공격).
+    // 또 세션 ID 만 바꾸면 앞사람 세션의 속성이 새 로그인에 그대로 넘어온다. 공용 PC 에서 다른 사람 정보가 섞이지 않게
+    // 로그인 전 세션은 통째로 버리고 새 세션(새 ID)을 만든다.
     @Test
-    @DisplayName("같은 브라우저에 앞사람 세션이 남아 있으면 버리고 새로 만든다")
+    @DisplayName("같은 브라우저에 앞사람 세션이 남아 있으면 버리고 새 ID 의 세션을 만든다")
     void replacesPreviousUsersSessionInSameBrowser() {
         // given: 공용 PC: 앞사람이 쓰던 세션이 남아 있다
         givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
         MockHttpSession previousSession = new MockHttpSession();
         previousSession.setAttribute("앞사람_속성", "x");
         request.setSession(previousSession);
+        String before = previousSession.getId();
 
         // when: 다른 사람이 로그인한다
         authService.login(new LoginRequest(EMAIL, PASSWORD), request, response);
 
-        // then: 앞사람 세션은 무효가 되고, 새 세션에는 앞사람 속성이 없다
+        // then: 앞사람 세션은 무효가 되고, 새 세션은 ID 가 다르며 앞사람 속성이 없다
         assertThat(previousSession.isInvalid()).isTrue();
         assertThat(request.getSession(false)).isNotSameAs(previousSession);
+        assertThat(request.getSession(false).getId()).isNotEqualTo(before);
         assertThat(request.getSession(false).getAttribute("앞사람_속성")).isNull();
     }
 

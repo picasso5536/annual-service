@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -107,11 +108,13 @@ class LeaveRequestServiceSickLeaveTest extends LeaveApplyFixture {
         }
 
         // 당겨쓰기로 잔여가 마이너스여도 "1일 미만"이라 병가를 쓸 수 있다(2026-11-11 사용자 확인). 병가는 연차를 깎지 않으니
-        // 마이너스가 더 깊어지거나 당겨쓰기 한도에 걸리면 안 된다.
+        // 마이너스가 더 깊어지거나 당겨쓰기 한도에 걸리면 안 된다. 그래서 한도(1일)를 이미 넘은 −2일에서도 잔액 검사 없이 신청된다.
         @Test
         @DisplayName("당겨쓰기로 잔여가 −2일이어도 병가를 신청할 수 있고 잔여는 −2일 그대로다")
         void allowsSickLeaveWhenRemainingIsNegative() {
-            // given: 당겨쓰기 켜짐, 부여 15일에 17일을 써서 잔여 −2일
+            // given: 당겨쓰기 켜짐·한도 1일, 부여 15일에 17일을 써서 잔여 −2일(이미 한도를 넘음).
+            //        병가는 잔액 검사를 하지 않아 한도를 읽지 않을 수 있으므로 lenient 로 둔다
+            lenient().when(policy.getNegativeLimitDays()).thenReturn(BigDecimal.ONE);
             balance.setGranted(new BigDecimal("15"));
             balance.addUsed(new BigDecimal("17"));
 

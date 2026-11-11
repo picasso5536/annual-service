@@ -61,7 +61,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class LeaveRequestServicePreviewNoWriteTest {
 
     private static final long ANNUAL_ID = 1L;
-    /** 지금 기간 안의 평일(오늘부터 2주 뒤 수요일) */
+    /** 지금 기간 안의 평일(오늘 2026-10-21 + 14일 = 11-04 수요일 다음의 수요일, 2026-11-11) */
     private static final LocalDate APPLIED_ON = LocalDate.now(TestClock.CLOCK).plusDays(14).with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY));
 
     @Mock private LeaveRequestRepository requestRepository;

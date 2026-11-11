@@ -45,8 +45,10 @@ class DepartmentServiceDeleteTest {
     }
 
     // 휴가 일정까지 지우면 지난 휴가 기록이 캘린더에서 사라진다(커밋 bccb0f2 에서 고친 문제).
+    // 휴가 일정을 남기는 것은 deleteDepartmentEvents 쿼리(관리자 일정 중 부서 범위만 지움)가 정하므로 DB 없이는 볼 수 없다.
+    // 이 테스트는 삭제할 때 그 부서 전용 일정 삭제를 부르고 부서를 지우는지만 본다.
     @Test
-    @DisplayName("부서를 지우면 그 부서 전용 일정만 지우고 휴가 일정은 건드리지 않는다")
+    @DisplayName("부서를 지우면 그 부서 전용 일정을 함께 지운다")
     void deletingDepartmentRemovesOnlyItsEventsNotLeaveEvents() {
         // given: 하위 부서·소속 직원이 없는 부서
         when(departments.existsByParentId(5L)).thenReturn(false);
@@ -55,9 +57,8 @@ class DepartmentServiceDeleteTest {
         // when: 삭제
         service.delete(5L);
 
-        // then: 부서 일정만 지우고 휴가 일정 삭제는 부르지 않으며 부서를 지운다
+        // then: 그 부서 일정을 지우고 부서를 지운다
         verify(events).deleteDepartmentEvents(5L);
-        verify(events, never()).deleteByLeaveRequestId(anyLong());
         verify(departments).delete(oldDept);
     }
 

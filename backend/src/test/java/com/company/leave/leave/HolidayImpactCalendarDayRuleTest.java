@@ -39,7 +39,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 기준: 2027-05-03(월)~05-07(금) 경조사, 월요일이 대체공휴일로 추가된다.
  *
  * <p>규칙 출처: docs/policy/policy-overview.md 4장 "경조사·공가 규정"(달력일 기준은 주말·공휴일 포함, 2026-10-23)과
- * 10장 "새 공휴일이 들어오면 … 자동으로 다시 계산". 근무일 기준 휴가의 재계산은 HolidayImpactServiceTest.
+ * 10장 "새 공휴일이 들어오면 … 자동으로 다시 계산". 근무일 기준 휴가(근무일 기준 경조사 같은 비차감 휴가 포함)의
+ * 재계산은 HolidayImpactServiceTest 가 본다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 추가: 달력일 기준 경조사 휴가는 그대로")
@@ -102,20 +103,6 @@ class HolidayImpactCalendarDayRuleTest {
         // then: 승인 상태 그대로, 캘린더 일정도 그대로
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
         verifyNoInteractions(calendarEventRepository);
-    }
-
-    // 대조군: 같은 휴가가 근무일 기준이면 예전처럼 공휴일만큼 줄어든다.
-    @Test
-    @DisplayName("근무일 기준 경조사 휴가는 예전처럼 공휴일만큼 줄어든다")
-    void workdayCondolenceShrinksByHolidaysAsBefore() {
-        // given: 본인 결혼(근무일 기준)으로 월~금 5일 승인된 경조사
-        LeaveRequest request = approvedCondolence(MON, FRI, "5", SpecialRuleDayBasis.WORKDAYS);
-
-        // when: 월요일이 공휴일로 추가됨
-        service.applyNewHolidays(newHolidays);
-
-        // then: 4일
-        assertThat(request.getDays()).isEqualByComparingTo("4");
     }
 
     // --- 테스트 데이터 ---

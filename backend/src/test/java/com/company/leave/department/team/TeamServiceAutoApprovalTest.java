@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -111,13 +113,15 @@ class TeamServiceAutoApprovalTest {
     // --- 설정 ---
 
     // 설정은 부서장으로 지정된 부서마다 있다. 파트장 본인 휴가는 상위(제품개발팀) 설정을 따르므로 "늘 자동"이 아니다.
+    // "늘 자동" 판단 자체는 LeaveRequestService.ownLeaveAutoApproved 가 하고 LeaveRequestServiceLeadScopeTest 가 본다.
+    // 여기서는 그 값을 가짜로 두고, 설정 응답이 부를 사람의 판단을 그대로 옮겨 싣는지만 본다.
     @Test
-    @DisplayName("하위 팀장은 맡은 부서 설정만 다루고 본인 연차는 늘 자동이 아니다")
+    @DisplayName("하위 팀장은 맡은 부서 설정만 다루고 응답에는 본인 휴가 자동 여부를 결재 판단 그대로 싣는다")
     void subLeadManagesOnlyLedDepartmentsAndOwnLeaveIsNotAlwaysAuto() {
-        // when: 파트장의 설정 조회
+        // when: 파트장의 설정 조회(결재 판단은 파트장 본인 휴가가 늘 자동이 아니라고 답한다)
         TeamDtos.Settings settings = service.settings(partLead.getId());
 
-        // then: 플랫폼파트 하나만, 응답의 본인 휴가 늘 자동(ownLeaveAutoApproved)은 false
+        // then: 플랫폼파트 하나만, 응답의 본인 휴가 늘 자동(ownLeaveAutoApproved)은 결재 판단대로 false
         assertThat(settings.departments()).singleElement()
                 .satisfies(d -> assertThat(d.departmentName()).isEqualTo("플랫폼파트"));
         assertThat(settings.ownLeaveAutoApproved()).as("파트장 본인 휴가는 상위 부서 설정").isFalse();
@@ -125,8 +129,9 @@ class TeamServiceAutoApprovalTest {
 
     // 위에 결재할 팀장이 없는 사람은 본인 휴가를 스스로 결재해야 해서 늘 자동이다(2026-10-21). 응답의 ownLeaveAutoApproved 로
     // 알려 준다(화면 안내 문구는 같은 날 없앴고 응답 값만 남았다, 개발 문서 11-3장).
+    // 판단은 LeaveRequestService 몫이라(가짜 값), 여기서는 그 값이 각 사람의 설정 응답에 그대로 실리는지 본다.
     @Test
-    @DisplayName("최상위 팀장과 인사관리자의 설정 응답은 본인 연차가 늘 자동이다")
+    @DisplayName("최상위 팀장과 인사관리자의 설정 응답에는 본인 휴가 늘 자동이라는 결재 판단이 그대로 실린다")
     void topLeadAndHrSettingsShowOwnLeaveAlwaysAuto() {
         // when & then: 개발팀장·인사관리자 모두 true, 인사관리자의 설정 대상은 경영지원팀
         assertThat(service.settings(devLead.getId()).ownLeaveAutoApproved()).isTrue();
@@ -304,6 +309,10 @@ class TeamServiceAutoApprovalTest {
         // when & then: 인사관리자가 회사(1) 스위치를 켜는 저장은 FORBIDDEN
         assertRejected(() -> service.save(hrAdmin.getId(), new TeamDtos.SaveRequest(
                 List.of(new TeamDtos.DepartmentSwitches(1L, true, false)))));
+        // then: 회사 행을 잠근 뒤에 공석 여부를 다시 읽었고(순서가 바뀌면 잠금 전 값으로 판단한다), 결재 처리는 하지 않는다
+        InOrder order = inOrder(departmentRepository, leaveRequestService);
+        order.verify(departmentRepository).lockAllById(List.of(1L));
+        order.verify(leaveRequestService).vacantTopDepartments();
         verify(leaveRequestService, never()).pendingIdsFor(any());
     }
 

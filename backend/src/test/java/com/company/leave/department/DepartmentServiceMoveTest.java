@@ -41,22 +41,23 @@ class DepartmentServiceMoveTest {
 
     @InjectMocks private DepartmentService service;
 
-    // 고리 검사가 정상 이동까지 막지 않는지 본다(새 상위 1 은 개발팀의 하위 2·5 에 없다).
+    // 고리 검사가 정상 이동까지 막지 않는지 본다(새 상위 3 은 개발팀의 하위 2·5 에 없다).
     @Test
     @DisplayName("다른 부서 아래로 옮긴다")
     void movesUnderAnotherDepartment() {
-        // given: 최상위 개발팀(하위 5), 최상위 본사
-        Department devTeam = department(2L, "개발팀", null);
+        // given: 최상위 본사 아래 개발팀(하위 5)과 플랫폼실
         Department headOffice = department(1L, "본사", null);
+        Department devTeam = department(2L, "개발팀", headOffice);
+        Department platformOffice = department(3L, "플랫폼실", headOffice);
         when(departments.findById(2L)).thenReturn(Optional.of(devTeam));
-        when(departments.findById(1L)).thenReturn(Optional.of(headOffice));
+        when(departments.findById(3L)).thenReturn(Optional.of(platformOffice));
         when(departments.findSubtreeIds(2L)).thenReturn(List.of(2L, 5L));
 
-        // when: 개발팀을 본사 아래로
-        DepartmentResponse moved = service.move(2L, new DepartmentRequests.Move(1L));
+        // when: 개발팀을 플랫폼실 아래로
+        DepartmentResponse moved = service.move(2L, new DepartmentRequests.Move(3L));
 
-        // then: 상위가 본사
-        assertThat(moved.parentId()).isEqualTo(1L);
+        // then: 상위가 플랫폼실
+        assertThat(moved.parentId()).isEqualTo(3L);
     }
 
     // 최상위 부서는 하나만 둔다(2026-10-26 사용자 결정). 최상위로 빼면 인사관리자 줄이 붙을 최상위가 둘이 된다.
@@ -106,7 +107,8 @@ class DepartmentServiceMoveTest {
         assertThat(devTeam.getParentId()).isNull();
     }
 
-    // 손자 부서(6) 아래로 옮겨도 고리다. 바로 아래 하위만 보면 놓친다. 새 상위는 조회하기 전에 거부한다.
+    // 손자 부서(6) 아래로 옮겨도 고리다. 서비스는 저장소가 준 하위 부서 전체(손자 포함, findSubtreeIds)에 새 상위가 있으면
+    // DEPARTMENT_CYCLE 로 거부하고, 새 상위는 조회하기 전에 거부한다(하위 전체를 모으는 쿼리 자체는 통합 테스트가 본다).
     @Test
     @DisplayName("자기 하위 부서 아래로는 옮길 수 없다")
     void cannotMoveUnderOwnDescendant() {

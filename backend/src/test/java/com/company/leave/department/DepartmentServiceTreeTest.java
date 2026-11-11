@@ -39,11 +39,11 @@ class DepartmentServiceTreeTest {
     @Test
     @DisplayName("상위 부서 아래에 하위 부서를 넣고 인원수와 팀장 이름을 붙인다")
     void nestsChildrenUnderParentWithHeadcountAndLeadName() {
-        // given: 본사 › 개발팀(김팀장, 4명), 최상위 경영지원팀(0명)
+        // given: 본사 › 개발팀(김팀장, 4명), 본사 › 경영지원팀(0명)
         Department headOffice = department(1L, "본사", null);
         Department devTeam = department(2L, "개발팀", headOffice);
         devTeam.assignLead(employee(20L, "김팀장"));
-        Department supportTeam = department(3L, "경영지원팀", null);
+        Department supportTeam = department(3L, "경영지원팀", headOffice);
         when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(headOffice, devTeam, supportTeam));
         List<Object[]> counts = List.<Object[]>of(new Object[] {2L, 4L});
         when(employees.countGroupByDepartment()).thenReturn(counts);
@@ -51,27 +51,30 @@ class DepartmentServiceTreeTest {
         // when: 트리 조회
         List<DepartmentResponse> tree = service.getTree();
 
-        // then: 최상위는 본사·경영지원팀, 개발팀은 본사 아래에 팀장 이름·인원 4 와 함께, 경영지원팀은 0
-        assertThat(tree).extracting(DepartmentResponse::name).containsExactly("본사", "경영지원팀");
-        DepartmentResponse devResponse = tree.get(0).children().get(0);
-        assertThat(devResponse.name()).isEqualTo("개발팀");
+        // then: 최상위는 본사 하나, 그 아래 개발팀(팀장 이름·인원 4)과 경영지원팀(0)
+        assertThat(tree).extracting(DepartmentResponse::name).containsExactly("본사");
+        List<DepartmentResponse> children = tree.get(0).children();
+        assertThat(children).extracting(DepartmentResponse::name).containsExactly("개발팀", "경영지원팀");
+        DepartmentResponse devResponse = children.get(0);
         assertThat(devResponse.leadName()).isEqualTo("김팀장");
         assertThat(devResponse.memberCount()).isEqualTo(4L);
-        assertThat(tree.get(1).memberCount()).isZero();
+        assertThat(children.get(1).memberCount()).isZero();
     }
 
     // 정책 13장: 부서 인원은 하위 부서까지 합친 수, 마우스를 올리면 직속 인원. 손자 부서(1팀 파트)까지 더해야 하고
-    // 다른 트리(연구소)에는 더하면 안 된다. 평면 목록도 같은 합계를 써야 한다.
+    // 다른 갈래(연구소)에는 더하면 안 된다. 평면 목록도 같은 합계를 써야 한다.
     @Test
     @DisplayName("부서 인원은 하위 부서까지 합치고 직속 인원은 따로 준다")
     void headcountIncludesSubtreeAndDirectCountIsSeparate() {
-        // given: 경영지원팀(2) › 1팀(3) › 1팀 파트(1), 경영지원팀 › 2팀(4), 따로 연구소(6)
-        Department supportTeam = department(1L, "경영지원팀", null);
+        // given: 회사(0) › 경영지원팀(2) › 1팀(3) › 1팀 파트(1), 경영지원팀 › 2팀(4), 회사 › 연구소(6)
+        Department company = department(10L, "회사", null);
+        Department supportTeam = department(1L, "경영지원팀", company);
         Department team1 = department(2L, "1팀", supportTeam);
         Department team2 = department(3L, "2팀", supportTeam);
         Department team1Part = department(4L, "1팀 파트", team1);
-        Department lab = department(5L, "연구소", null);
-        when(departments.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(supportTeam, team1, team2, team1Part, lab));
+        Department lab = department(5L, "연구소", company);
+        when(departments.findAllByOrderBySortOrderAscNameAsc())
+                .thenReturn(List.of(company, supportTeam, team1, team2, team1Part, lab));
         when(employees.countGroupByDepartment()).thenReturn(List.<Object[]>of(
                 new Object[] {1L, 2L}, new Object[] {2L, 3L}, new Object[] {3L, 4L}, new Object[] {4L, 1L},
                 new Object[] {5L, 6L}));
@@ -79,14 +82,17 @@ class DepartmentServiceTreeTest {
         // when: 트리 조회
         List<DepartmentResponse> tree = service.getTree();
 
-        // then: 경영지원팀 합계 10·직속 2, 1팀 합계 4·직속 3, 2팀 4, 연구소 6, 평면 목록도 같은 합계
-        DepartmentResponse supportResponse = tree.get(0);
+        // then: 회사 16, 경영지원팀 합계 10·직속 2, 1팀 합계 4·직속 3, 2팀 4, 연구소 6, 평면 목록도 같은 합계
+        DepartmentResponse companyResponse = tree.get(0);
+        assertThat(companyResponse.memberCount()).isEqualTo(16L);
+        DepartmentResponse supportResponse = companyResponse.children().get(0);
         assertThat(supportResponse.memberCount()).isEqualTo(10L); // 2 + 1팀(3 + 파트 1) + 2팀 4
         assertThat(supportResponse.directMemberCount()).isEqualTo(2L);
         assertThat(supportResponse.children()).extracting(DepartmentResponse::memberCount).containsExactly(4L, 4L);
         assertThat(supportResponse.children().get(0).directMemberCount()).isEqualTo(3L);
-        assertThat(tree.get(1).memberCount()).isEqualTo(6L); // 다른 트리에는 더하지 않는다
-        assertThat(service.getFlat()).extracting(DepartmentResponse::memberCount).containsExactly(10L, 4L, 4L, 1L, 6L);
+        assertThat(companyResponse.children().get(1).memberCount()).isEqualTo(6L); // 다른 갈래에는 더하지 않는다
+        assertThat(service.getFlat()).extracting(DepartmentResponse::memberCount)
+                .containsExactly(16L, 10L, 4L, 4L, 1L, 6L);
     }
 
     // 상위가 목록에 없으면 트리 어디에도 붙지 못해 화면에서 부서가 사라진다. 잃어버리지 않게 최상위에 보여 준다.

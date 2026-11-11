@@ -41,11 +41,12 @@ class AccountMailTemplatesTest {
                 "Tmp-1234").content().html();
 
         // then: 큰 제목 "계정 생성", 임시 비밀번호 값, 로그인 주소로 가는 버튼
-        assertThat(html).contains("계정 생성").contains("Tmp-1234")
+        assertThat(html).contains(">계정 생성</h1>").contains("Tmp-1234")
                 .contains("href=\"http://localhost:5173/login\"").contains("로그인하기");
     }
 
-    // 설정의 기준 주소 끝에 / 가 있어도 "//login" 링크가 되면 안 된다
+    // 설정의 기준 주소 끝에 / 가 있어도 "//login" 링크가 되면 안 된다. 운영 설정에 기준 주소를 "…/"로 적는 경우가 있고,
+    // 재설정 링크("//reset-password")도 같은 주소 붙이기(MailLayout.url)를 쓴다
     @Test
     @DisplayName("기본 주소 끝의 슬래시는 한 번만 쓴다")
     void baseUrlTrailingSlashIsWrittenOnce() {
@@ -56,19 +57,20 @@ class AccountMailTemplatesTest {
                 .doesNotContain("5173//login");
     }
 
-    // 링크의 제한(30분·한 번)과, 링크를 쓰기 전에는 기존 비밀번호가 그대로라는 점을 알려 놀라지 않게 한다
+    // 링크의 제한(30분·한 번)과, 링크를 쓰기 전에는 기존 비밀번호가 그대로라는 점을 알려 놀라지 않게 한다.
+    // 요청하지 않은 사람이 받았을 때 무시하면 된다는 안내도 있어야 한다
     @Test
     @DisplayName("비밀번호 재설정 메일에는 토큰 링크와 유효 시간을 넣는다")
     void resetMailHasTokenLinkAndValidity() {
         // when: 토큰 abc123 재설정 메일을 만든다
         AccountMailTemplates.Mail mail = AccountMailTemplates.passwordReset("http://localhost:5173", "홍길동", "abc123");
 
-        // then: 정해진 제목과, 토큰 링크·30분·한 번·기존 비밀번호 유지 안내·처리 상태
+        // then: 정해진 제목과, 토큰 링크·30분·한 번·무시 안내·기존 비밀번호 유지 안내·처리 상태
         assertThat(mail.subject()).isEqualTo("[연차관리] 비밀번호 재설정 안내");
         assertThat(mail.content().text())
                 .contains("새 비밀번호 설정하기: http://localhost:5173/reset-password?token=abc123")
                 .contains("유효 시간: 30분 (한 번만 사용 가능)")
-                .contains("기존 비밀번호는 바뀌지 않습니다.")
+                .contains("요청하지 않았다면 이 메일을 무시하세요. 기존 비밀번호는 바뀌지 않습니다.")
                 .contains("처리 상태: 재설정 요청");
         assertThat(mail.content().html()).contains("href=\"http://localhost:5173/reset-password?token=abc123\"");
     }

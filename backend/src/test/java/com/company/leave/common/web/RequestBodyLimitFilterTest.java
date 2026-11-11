@@ -106,11 +106,12 @@ class RequestBodyLimitFilterTest {
     }
 
     // 본문을 다 읽은 뒤에 거르면 이미 메모리를 쓴 뒤다. Content-Length 만 보고 바로 거절해야 한다.
+    // 본문을 읽지 않는 경로로 보내야 미리 거절하는 쪽을 본다(/api/echo 는 읽다가 끊어도 같은 413 이 나온다).
     @Test
     @DisplayName("길이를 알린 1MB 넘는 JSON은 읽기 전에 413")
     void declaredJsonOver1MbGets413BeforeReading() throws Exception {
-        // when & then: 1MB+100바이트 JSON 은 413, 코드 REQUEST_TOO_LARGE, 사용자용 안내 문구
-        mvc().perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT + 100)))
+        // when & then: 본문을 읽지 않는 로그인 경로에 1MB+100바이트 JSON → 413, 코드 REQUEST_TOO_LARGE, 사용자용 안내 문구
+        mvc().perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT + 100)))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error.code").value("REQUEST_TOO_LARGE"))
                 .andExpect(jsonPath("$.error.message").value("요청이 너무 큽니다. 입력한 내용을 줄여 다시 시도해 주세요."));
@@ -125,16 +126,6 @@ class RequestBodyLimitFilterTest {
                 .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(LIMIT + 100)))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.error.code").value("REQUEST_TOO_LARGE"));
-    }
-
-    // 공격은 보통 아주 크게 보낸다. 한도를 한참 넘는 길이 감춘 본문도 같은 413 으로 끝나야 한다.
-    @Test
-    @DisplayName("길이를 알리지 않은 30MB JSON도 413")
-    void undeclared30MbJsonGets413() throws Exception {
-        // when & then: 길이를 감춘 30MB JSON 도 413
-        mvc(HIDE_CONTENT_LENGTH)
-                .perform(post("/api/echo").contentType(MediaType.APPLICATION_JSON).content(json(30 * LIMIT)))
-                .andExpect(status().isContentTooLarge());
     }
 
     // 경계: 한도 바로 아래 크기는 막지 않고, 본문 내용도 잘리지 않고 컨트롤러까지 그대로 간다.
@@ -170,29 +161,18 @@ class RequestBodyLimitFilterTest {
                 .andExpect(jsonPath("$.data").value(2 * LIMIT));
     }
 
-    // L3 의 바로 그 경우: 로그인 전 경로에 multipart 형식으로 1MB 넘게 보내면 예전에는 검사를 건너뛰었다.
-    @Test
-    @DisplayName("엑셀 가져오기가 아닌 경로의 1MB 넘는 multipart는 413")
-    void multipartOver1MbOnOtherPathGets413() throws Exception {
-        // given: multipart 형식이라고만 밝힌 2MB 본문
-        byte[] body = new byte[2 * LIMIT];
-
-        // when & then: POST /api/auth/login 은 413, REQUEST_TOO_LARGE
-        mvc().perform(post("/api/auth/login").contentType("multipart/form-data; boundary=x").content(body))
-                .andExpect(status().isContentTooLarge())
-                .andExpect(jsonPath("$.error.code").value("REQUEST_TOO_LARGE"));
-    }
-
+    // L3: 로그인 전 경로에 multipart 형식이라고만 밝혀 1MB 넘게 보내면 예전에는 검사를 건너뛰었다.
     // 경계: 다른 요청과 같은 1MB 라 딱 1MB 는 지나가고 1MB+1 바이트는 막힌다.
     @Test
     @DisplayName("다른 경로의 multipart도 딱 1MB까지는 지나간다")
     void multipartOnOtherPathPassesUpToExactly1Mb() throws Exception {
-        // when & then: 1MB 는 200, 1MB+1 은 413
+        // when & then: 1MB 는 200, 1MB+1 은 413, REQUEST_TOO_LARGE
         mvc().perform(post("/api/auth/login").contentType("multipart/form-data; boundary=x").content(new byte[LIMIT]))
                 .andExpect(status().isOk());
         mvc().perform(post("/api/auth/login").contentType("multipart/form-data; boundary=x")
                         .content(new byte[LIMIT + 1]))
-                .andExpect(status().isContentTooLarge());
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.error.code").value("REQUEST_TOO_LARGE"));
     }
 
     // multipart 본문은 서블릿 컨테이너가 원래 요청에서 직접 읽어 필터가 셀 수 없다. 길이를 감춘 multipart 는 바로 막아야

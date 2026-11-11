@@ -135,25 +135,16 @@ class CalendarServiceNoticeRecipientScopeTest {
     }
 
     // 고친 뒤에도 정상 사용(맡은 팀과 그 사람에게 메일)은 그대로 되어야 한다.
-    @Test
-    @DisplayName("팀장은 맡은 팀과 소속 사람에게 메일을 보낸다")
-    void leadMailsLedTeamAndItsMembers() {
-        // when: 개발팀장이 받는 사람 개발팀 + 김개발로 메일 발송
-        service.create(eventRequest(mailNotice(new CalendarDtos.Audience(List.of(3L), List.of(21L)))), devLead);
-
-        // then: 고른 그대로 한 통
-        verify(announcements).composedMail(eq("[안내] 분기 회의"), any(), eq(List.of(3L)), eq(List.of(21L)));
-    }
-
     // 맡은 팀은 하위 포함(참석 대상과 같은 기준): 하위 파트·그 소속 사람도 받는 사람이 될 수 있다.
+    // 맡은 팀 자체도 하위 목록에 들어 있어, 바로 맡은 팀에 보내는 경우도 같은 검사로 지켜진다.
     @Test
     @DisplayName("팀장은 맡은 팀의 하위 팀과 그 소속 사람에게도 보낸다")
     void leadAlsoMailsSubTeamsAndTheirMembers() {
         // when: 받는 사람 개발1파트(개발팀 하위) + 이파트
         service.create(eventRequest(mailNotice(new CalendarDtos.Audience(List.of(5L), List.of(23L)))), devLead);
 
-        // then: 메일 발송
-        verify(announcements).composedMail(any(), any(), eq(List.of(5L)), eq(List.of(23L)));
+        // then: 고른 그대로 한 통
+        verify(announcements).composedMail(eq("[안내] 분기 회의"), any(), eq(List.of(5L)), eq(List.of(23L)));
     }
 
     // 인사관리자 이상은 지금처럼 제한이 없다(사용자 결정). 전 직원 안내가 막히면 안 된다.

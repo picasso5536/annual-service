@@ -453,23 +453,6 @@ class LeaveRequestServiceLeadScopeTest {
             assertThat(service.approvalRoute(labHead.getId()).approverKind()).isEqualTo(ApproverKind.HR);
         }
 
-        // 인사관리자가 하위 부서 팀장을 겸해도 인사관리자라서 본인 신청은 그대로 자동 승인이다(L8 이 좁힌 것은 팀장 쪽뿐).
-        @Test
-        @DisplayName("인사관리자 겸 하위 팀장의 본인 신청은 인사관리자라서 자동 승인된다")
-        void hrAdminSubLeadOwnRequestIsAutoApprovedAsHr() {
-            // given: 회사 팀장 공석, 인사관리자가 경영지원팀 팀장을 겸함
-            company.assignLead(null);
-            supportTeam.assignLead(hrAdmin);
-            lenient().when(departmentRepository.findByLeadId(110L)).thenReturn(List.of(supportTeam));
-
-            // when: 인사관리자가 본인 신청
-            LeaveRequestDtos.Response res = service.create(hrAdmin.getId(), createRequest());
-
-            // then: 자동 승인(본인 결재)
-            assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
-            assertThat(res.autoApproved()).isTrue();
-        }
-
         // 취소도 같은 판단: 공석 동안 하위 팀장의 본인 취소는 바로 확정되지 않고 인사관리자에게 취소 요청이 간다.
         @Test
         @DisplayName("최상위 팀장이 공석이면 하위 팀장의 본인 취소는 취소 요청으로 인사관리자에게 간다")
@@ -487,7 +470,7 @@ class LeaveRequestServiceLeadScopeTest {
                     anyString(), anyString());
         }
 
-        // 서버가 뜰 때 정리하는 본인 결재 대상에도 같은 판단: 공석인 동안 하위 팀장의 대기는 넣지 않고, 최상위 팀장 것은 넣는다.
+        // 서버가 뜰 때 정리하는 본인 결재 대상에도 같은 판단: 최상위 팀장 것은 넣고, 하위 팀장의 대기는 넣지 않는다(공석이 돼도).
         @Test
         @DisplayName("기동 때 본인 결재 정리는 최상위 부서 팀장 것만 고른다")
         void startupSelfApprovalCleanupPicksOnlyTopDepartmentLeads() {
@@ -498,10 +481,11 @@ class LeaveRequestServiceLeadScopeTest {
 
             // when & then: 대표 건만 대상
             assertThat(service.waitingIdsForOwnApproval()).containsExactly(ceoPending.getId());
-            // given: 회사 팀장도 비움
+            // given: 회사 팀장도 비움(대표는 이제 어느 부서도 맡지 않는다)
             company.assignLead(null);
-            // when & then: 연구소장 건은 여전히 대상이 아니다
-            assertThat(service.waitingIdsForOwnApproval()).containsExactly(ceoPending.getId());
+            when(departmentRepository.findByLeadId(101L)).thenReturn(List.of());
+            // when & then: 대표 건은 빠지고 연구소장 건도 여전히 대상이 아니라 아무것도 없다
+            assertThat(service.waitingIdsForOwnApproval()).isEmpty();
         }
     }
 

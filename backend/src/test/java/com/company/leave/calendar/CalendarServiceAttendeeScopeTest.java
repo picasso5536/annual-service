@@ -137,9 +137,10 @@ class CalendarServiceAttendeeScopeTest {
     @Test
     @DisplayName("자동 색은 사용 중인 휴가 종류 색과 비슷한 색을 건너뛴다")
     void autoColorSkipsColorsSimilarToLeaveTypeColors() {
-        // given: 사용 중인 휴가 종류가 첫째 후보 색과 거의 같은 색(#0f766f)
+        // given: 사용 중인 휴가 종류가 첫째 후보와 같은 색(후보 목록이 바뀌어도 따라가게 목록에서 가져온다)
         LeaveTypeRepository types = org.mockito.Mockito.mock(LeaveTypeRepository.class);
-        LeaveType similarType = new LeaveType("TEAL", "청록 휴가", BigDecimal.ONE, true, false, true, "#0f766f", 9);
+        LeaveType similarType = new LeaveType("TEAL", "청록 휴가", BigDecimal.ONE, true, false, true,
+                CalendarService.EVENT_COLORS.get(0), 9);
         when(types.findByActiveTrueOrderBySortOrderAscIdAsc()).thenReturn(List.of(similarType));
         service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees,
                 attendees, types);
@@ -178,7 +179,7 @@ class CalendarServiceAttendeeScopeTest {
         ReflectionTestUtils.setField(existing, "colorHex", "#059669");
         when(events.findById(1L)).thenReturn(Optional.of(existing));
 
-        // when: 색 없이 제목만 바꿔 저장
+        // when: 색을 비운 채 다시 저장
         service.update(1L, event(person(21L)), hr);
 
         // then: 초록 그대로

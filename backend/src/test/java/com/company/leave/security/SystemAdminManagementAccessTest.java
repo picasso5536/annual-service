@@ -203,7 +203,7 @@ class SystemAdminManagementAccessTest {
     void reportPassesChosenDepartmentsAndUsers() throws Exception {
         // given: 부서 3·4, 사용자 9 를 고른 보고서 파일
         when(reports.exportUsage(2027, List.of(3L, 4L), List.of(9L), ReportScope.ALL)).thenReturn(new byte[] {1});
-        // when & then: 여러 값 파라미터로 내려받기가 200 이다
+        // when & then: JSON 본문 배열로 고른 값을 보낸 내려받기가 200 이다
         mvc.perform(post("/api/reports/leave-usage/export").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"year\":2027,\"departmentIds\":[3,4],\"employeeIds\":[9],\"reason\":\"연말 점검\"}"))
                 .andExpect(status().isOk());

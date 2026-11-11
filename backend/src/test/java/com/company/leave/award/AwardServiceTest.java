@@ -3,6 +3,7 @@ package com.company.leave.award;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -126,6 +127,7 @@ class AwardServiceTest {
     // --- 신청과 결재 ---
 
     // 포상은 휴가를 쓰는 신청이 아니라 잔여를 늘리는 신청이다. 결재 전에는 잔여가 그대로여야 한다.
+    // 자동 승인이 꺼져 있으면 모두 사람이 결재하므로, 이 기간에 이미 받았는지(한 번만 규칙)도 셀 필요가 없다.
     @Test
     @DisplayName("자동 승인이 꺼져 있으면 신청은 결재 대기로 남고 인사관리자에게 결재를 요청한다")
     void requestStaysPendingAndAsksHrWhenAutoApprovalOff() {
@@ -134,12 +136,13 @@ class AwardServiceTest {
         // when: 직원이 "프로젝트 완성"을 사유와 함께 신청
         AwardDtos.Award a = service.apply(10L, new AwardDtos.ApplyRequest(1L, "야근 많았음"));
 
-        // then: 결재 대기, 아직 잔여에 더하지 않음, 인사관리자에게 결재 요청
+        // then: 결재 대기, 아직 잔여에 더하지 않음, 인사관리자에게 결재 요청, 이 기간에 받았는지는 조회하지 않음
         assertThat(a.status()).isEqualTo(AwardStatus.PENDING);
         assertThat(a.kind()).isEqualTo(AwardKind.REQUEST);
         assertThat(a.reason()).isEqualTo("야근 많았음");
         assertThat(balances.get(currentPeriod).getAwarded()).isZero();
         verify(messenger).requested(any(), eq(List.of(hr)));
+        verify(awardRepository, never()).existsInPeriod(anyLong(), anyLong(), anyInt(), anyCollection());
     }
 
     // 사용자 결정 3: 자동 승인 스위치를 켜면 신청과 함께 승인된다(결재자 없음). 이벤트 로그에 자동 승인을 남긴다.

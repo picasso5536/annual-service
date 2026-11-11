@@ -106,17 +106,19 @@ class CoreDataInitializerTest {
     }
 
     // 재기동할 때마다 관리 계정을 다시 만들면 중복되거나 바꾼 비밀번호가 덮인다.
+    // 또 운영에서 기동할 때마다 변경 요구를 풀면 기본 비밀번호를 그대로 쓰게 된다. 운영은 관리 계정을 건드리지도 않아야 한다.
     @Test
-    @DisplayName("이미 계정이 있으면 새로 만들지 않는다")
-    void doesNotCreateWhenAccountExists() {
-        // given: 이미 사용자가 있다
+    @DisplayName("운영에서 이미 계정이 있으면 새로 만들지 않고 관리 계정도 건드리지 않는다")
+    void doesNotCreateOrTouchAdminWhenAccountExistsInProd() {
+        // given: 운영(초기 비밀번호 설정 없음)이고 이미 사용자가 있다
         when(employeeRepository.countAll()).thenReturn(5L);
 
         // when: 기동 초기화를 실행한다
         initializer.run(new DefaultApplicationArguments());
 
-        // then: 아무 계정도 저장하지 않는다
+        // then: 아무 계정도 저장하지 않고, 관리 계정을 조회하지도 않는다(변경 요구는 그대로 남는다)
         verify(employeeRepository, never()).save(any());
+        verify(employeeRepository, never()).findByEmail(any());
     }
 
     // 예전 마이그레이션이 기존 계정 전부에 변경 요구를 걸어 둬서, 로컬 관리자도 갇혀 있었다. 로컬이면 풀어 준다.
@@ -136,20 +138,6 @@ class CoreDataInitializerTest {
 
         // then: 변경 요구가 풀린다
         assertThat(existing.isPasswordChangeRequired()).isFalse();
-    }
-
-    // 운영에서 기동할 때마다 변경 요구를 풀면 기본 비밀번호를 그대로 쓰게 된다. 운영은 관리 계정을 건드리지도 않아야 한다.
-    @Test
-    @DisplayName("운영에서는 기존 관리 계정의 비밀번호 변경 요구를 그대로 둔다")
-    void prodKeepsPasswordChangeRequirementOnExistingAdmin() {
-        // given: 운영(초기 비밀번호 설정 없음)이고 이미 사용자가 있다
-        when(employeeRepository.countAll()).thenReturn(5L);
-
-        // when: 기동 초기화를 실행한다
-        initializer.run(new DefaultApplicationArguments());
-
-        // then: 관리 계정을 조회하지도 않는다
-        verify(employeeRepository, never()).findByEmail(any());
     }
 
     // 초기화가 저장한 관리 계정 한 건을 꺼낸다(정확히 한 번 저장됐는지도 확인)

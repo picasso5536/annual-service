@@ -104,6 +104,7 @@ class BackupScheduleTest {
     }
 
     // 시간 간격은 시작 시각(0시) 기준이고, 분 칸이 따로 있어 "매번 몇 분"까지 알려야 한다.
+    // "0/5" 는 지금부터 5시간 뒤가 아니라 0시 기준 5시간 간격(0·5·10·15·20시)이라 틀리기 쉽다.
     @Test
     @DisplayName("N시간마다는 시작 시각부터 N시간 간격으로 실행한다")
     void everyNHoursRunsFromStartTimeAtNHourIntervals() {

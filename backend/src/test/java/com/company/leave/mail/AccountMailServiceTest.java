@@ -44,7 +44,8 @@ class AccountMailServiceTest {
     @Mock
     private JavaMailSender mailSender;
 
-    // 새 직원은 이 메일 하나로 첫 로그인을 한다. 보내는 주소·받는 사람·로그인 주소·임시 비밀번호가 모두 있어야 한다
+    // 새 직원은 이 메일 하나로 첫 로그인을 한다. 보내는 주소·받는 사람이 맞고, 이벤트의 임시 비밀번호와 설정의 기준 주소가
+    // 글자·HTML 두 본문에 실려야 한다(안내 문구 자체는 AccountMailTemplatesTest 가 본다)
     @Test
     @DisplayName("계정 생성 메일은 로그인 주소와 임시 비밀번호를 담아 보낸다")
     void accountCreatedMailHasLoginUrlAndTempPassword() throws Exception {
@@ -54,55 +55,34 @@ class AccountMailServiceTest {
         // when: 홍길동 계정 생성 이벤트를 처리한다
         service().onAccountCreated(new AccountMailEvents.AccountCreated(TO, "홍길동", "Tmp#Pass1234"));
 
-        // then: 보내는 주소·받는 사람·제목과, 글자 본문의 이름·로그인 주소·임시 비밀번호·변경 안내, HTML 본문도 함께
+        // then: 보내는 주소·받는 사람·제목, 두 본문 모두 임시 비밀번호, 글자 본문에 설정 기준 주소의 로그인 링크
         MimeMessage message = sentMail();
         assertThat(addresses(message.getFrom())).containsExactly(FROM);
         assertThat(addresses(message.getAllRecipients())).containsExactly(TO);
         assertThat(message.getSubject()).contains("계정이 생성");
         assertThat(part(message, "text/html")).contains("Tmp#Pass1234");
         assertThat(part(message, "text/plain"))
-                .contains("홍길동님")
                 .contains(BASE_URL + "/login")
-                .contains("Tmp#Pass1234")
-                .contains("첫 로그인 시 비밀번호를 변경해야 합니다");
+                .contains("Tmp#Pass1234");
     }
 
-    // 재설정 링크는 30분·한 번만 쓸 수 있다(개발 문서 5장). 받은 사람이 그 제한과, 요청하지 않았을 때 무시하라는 안내를 알아야 한다
+    // 재설정 링크는 30분·한 번만 쓸 수 있다(개발 문서 5장). 이벤트의 토큰이 설정 기준 주소의 링크로 두 본문에 실려야 한다
+    // (유효 시간·무시 안내 문구는 AccountMailTemplatesTest 가 본다)
     @Test
-    @DisplayName("재설정 메일은 토큰을 담은 1회용 링크와 유효시간을 안내한다")
-    void resetMailHasOneTimeTokenLinkAndValidity() throws Exception {
+    @DisplayName("재설정 메일은 토큰을 담은 1회용 링크를 보낸다")
+    void resetMailHasOneTimeTokenLink() throws Exception {
         // given: 실제 MimeMessage 를 만들어 주는 가짜 발송기
         stubMimeMessage();
 
         // when: 토큰 abc-DEF_123 재설정 이벤트를 처리한다
         service().onPasswordReset(new AccountMailEvents.PasswordReset(TO, "홍길동", "abc-DEF_123"));
 
-        // then: 받는 사람·제목과, 토큰 링크·30분·한 번만·무시 안내
+        // then: 받는 사람·제목과, 글자·HTML 두 본문의 토큰 링크
         MimeMessage message = sentMail();
         assertThat(addresses(message.getAllRecipients())).containsExactly(TO);
         assertThat(message.getSubject()).contains("비밀번호 재설정");
-        assertThat(part(message, "text/plain"))
-                .contains(BASE_URL + "/reset-password?token=abc-DEF_123")
-                .contains("30분")
-                .contains("한 번만")
-                .contains("요청하지 않았다면 이 메일을 무시하세요");
-    }
-
-    // 운영 설정에 기준 주소를 "…/"로 적어도 "//reset-password" 같은 링크가 나오면 안 된다
-    @Test
-    @DisplayName("링크 기준 주소 끝에 슬래시가 있어도 주소가 중복되지 않는다")
-    void trailingSlashInBaseUrlDoesNotDuplicate() throws Exception {
-        // given: 실제 MimeMessage 를 만들어 주는 가짜 발송기
-        stubMimeMessage();
-
-        // when: 기준 주소 끝에 / 가 붙은 설정으로 재설정 메일을 보낸다
-        new AccountMailService(mailSender, new AccountMailProperties(FROM, BASE_URL + "/"), MailRecorder.NONE)
-                .onPasswordReset(new AccountMailEvents.PasswordReset(TO, "홍길동", "token"));
-
-        // then: 링크에 슬래시가 한 번만 들어간다
-        assertThat(part(sentMail(), "text/plain"))
-                .contains(BASE_URL + "/reset-password?token=token")
-                .doesNotContain(BASE_URL + "//");
+        assertThat(part(message, "text/plain")).contains(BASE_URL + "/reset-password?token=abc-DEF_123");
+        assertThat(part(message, "text/html")).contains(BASE_URL + "/reset-password?token=abc-DEF_123");
     }
 
     // 메일은 커밋 뒤에 보내므로 여기서 예외가 나도 되돌릴 것이 없다. 메일 서버 장애가 오류로 번지면 안 된다(개발 문서 12장)

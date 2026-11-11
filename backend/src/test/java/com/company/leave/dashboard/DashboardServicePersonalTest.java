@@ -103,8 +103,7 @@ class DashboardServicePersonalTest {
         Employee me = employee(10L, devTeam);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(me));
         when(requestRepository.findByEmployeeIdAndStatusOrderByStartDateDesc(10L, LeaveRequestStatus.PENDING))
-                .thenReturn(List.of(approvedLeave(me, TODAY.plusDays(3), TODAY.plusDays(3), "1"),
-                        approvedLeave(me, TODAY.plusDays(9), TODAY.plusDays(9), "1")));
+                .thenReturn(List.of(pendingLeave(me, TODAY.plusDays(9)), pendingLeave(me, TODAY.plusDays(3))));
 
         // when & then: 2건
         assertThat(service.personal(10L).pendingCount()).isEqualTo(2);
@@ -114,15 +113,15 @@ class DashboardServicePersonalTest {
     @Test
     @DisplayName("다가오는 휴가는 끝나지 않은 승인 휴가를 가까운 순으로 5건까지 보여준다")
     void upcomingLeaveShowsUpToFiveUnfinishedApprovedByDate() {
-        // given: 끝난 휴가 1건, 진행 중 1건, 2~6주 뒤 휴가 5건(먼 것부터)
+        // given: 시작일 내림차순으로 2~6주 뒤 휴가 5건(먼 것부터), 진행 중 1건, 끝난 휴가 1건
         Employee me = employee(10L, devTeam);
         when(employeeRepository.findById(10L)).thenReturn(Optional.of(me));
         List<LeaveRequest> approved = new ArrayList<>();
-        approved.add(approvedLeave(me, TODAY.minusDays(5), TODAY.minusDays(4), "2")); // 이미 끝남
-        approved.add(approvedLeave(me, TODAY.minusDays(1), TODAY.plusDays(1), "3")); // 진행 중
         for (int i = 6; i >= 2; i--) {
             approved.add(approvedLeave(me, TODAY.plusDays(i * 7L), TODAY.plusDays(i * 7L), "1"));
         }
+        approved.add(approvedLeave(me, TODAY.minusDays(1), TODAY.plusDays(1), "3")); // 진행 중
+        approved.add(approvedLeave(me, TODAY.minusDays(5), TODAY.minusDays(4), "2")); // 이미 끝남
         // 같은 메서드를 결재 대기(PENDING)로도 부르므로 lenient
         lenient().when(requestRepository.findByEmployeeIdAndStatusOrderByStartDateDesc(10L, LeaveRequestStatus.APPROVED))
                 .thenReturn(approved);
@@ -230,6 +229,11 @@ class DashboardServicePersonalTest {
                 start.getYear(), "사유");
         r.approve(null, null);
         return r;
+    }
+
+    // 결재 대기 중인 하루짜리 연차 신청
+    private LeaveRequest pendingLeave(Employee e, LocalDate day) {
+        return new LeaveRequest(e, annual, day, day, BigDecimal.ONE, BigDecimal.ONE, day.getYear(), "사유");
     }
 
     // 이름을 정한 직원(부서 지정)

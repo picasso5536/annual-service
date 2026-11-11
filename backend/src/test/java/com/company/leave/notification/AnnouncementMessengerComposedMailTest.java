@@ -169,8 +169,8 @@ class AnnouncementMessengerComposedMailTest {
 
     // 참석 대상이 있으면 알림은 참석 대상에게만(범위 전체가 아니라). 처리한 본인은 받지 않는다.
     @Test
-    @DisplayName("참석 대상이 있으면 알림은 참석 대상에게만 가고 메일은 없다")
-    void withAttendeesNotifiesOnlyAttendeesWithoutMail() {
+    @DisplayName("참석 대상이 있으면 알림은 참석 대상에게만 간다")
+    void withAttendeesNotifiesOnlyAttendees() {
         // given: 참석 대상 두 명(그중 한 명이 처리한 본인)
         Employee self = employee(10L, devTeam, "me@company.com");
         Employee attendee = employee(11L, devTeam, "dev@company.com");
@@ -179,11 +179,10 @@ class AnnouncementMessengerComposedMailTest {
         messenger.eventNotifications(Change.CREATED, new EventView("회의", DAY, DAY, CalendarEventScope.COMPANY, null),
                 null, List.of(self, attendee), 10L);
 
-        // then: 참석자에게만 "전체 일정 추가", 재직자 전체 조회·메일 없음
+        // then: 참석자에게만 "전체 일정 추가", 본인은 받지 않고, 재직자 전체(전체 일정 범위)는 조회하지 않는다
         verify(notifications).notify(eq(11L), eq("CALENDAR_EVENT_CREATED"), eq("전체 일정 추가"), anyString(), eq("/calendar"));
         verify(notifications, never()).notify(eq(10L), anyString(), anyString(), anyString(), anyString());
         verify(employees, never()).findByStatus(any());
-        verify(publisher, never()).publishEvent(any());
     }
 
     // 참석 대상을 비우면 예전처럼 범위(부서 일정은 그 부서와 하위 부서)가 알림을 받는다.

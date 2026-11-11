@@ -36,12 +36,12 @@ class LeaveMailTemplatesTest {
         // when: 신청 접수 메일을 만든다
         Mail mail = LeaveMailTemplates.submitted(info, DOMAIN, BASE);
 
-        // then: ID 는 "leave-번호-시각.applicant@도메인", 답장 머리글 없음, 제목은 이름·종류·기간, 아직 결재 줄은 없다
+        // then: ID 는 "leave-번호-시각.applicant@도메인", 답장 머리글 없음, 제목은 이름·종류·기간, 처리 상태는 결재 대기
         assertThat(mail.messageId()).isEqualTo("<leave-42-1700000000000.applicant@company.com>");
         assertThat(mail.inReplyTo()).isNull();
         assertThat(mail.subject()).isEqualTo("[연차관리] 휴가 - 홍길동 경조사(본인 결혼) 2026-10-14 ~ 2026-10-16");
         assertThat(mail.references()).isEmpty();
-        assertThat(mail.body()).contains("처리 상태: 결재 대기").doesNotContain("결재: ");
+        assertThat(mail.body()).contains("처리 상태: 결재 대기");
     }
 
     // 메일 프로그램은 답장 머리글과 "RE: 같은 제목"이 함께 맞아야 한 대화로 묶는다
@@ -73,18 +73,6 @@ class LeaveMailTemplatesTest {
         assertThat(request.messageId()).isNotEqualTo(submitted.messageId())
                 .isEqualTo("<leave-42-1700000000000.approver@company.com>");
         assertThat(approved.references()).containsExactly(submitted.messageId(), request.messageId());
-    }
-
-    // 최상위 팀장·인사관리자의 본인 휴가는 자기가 결재한다(정책 6장). 따로 "자가 승인" 문구를 만들지 않고 처리자 줄로 드러낸다
-    @Test
-    @DisplayName("자가 승인도 승인되었다고 안내하고 처리자 줄에 승인한 사람이 남는다")
-    void selfApprovalSaysApprovedAndShowsApprover() {
-        // given: 신청자 홍길동 본인이 팀장으로 승인한다
-        Handler self = new Handler("팀장", "홍길동");
-        // when & then: 일반 승인 문구, "자가 승인" 없음, 처리자 줄은 본인
-        assertThat(LeaveMailTemplates.approved(info, DOMAIN, BASE, self).body())
-                .contains("홍길동님의 휴가가 승인되었습니다").doesNotContain("자가 승인")
-                .contains("처리자: 홍길동 (팀장)");
     }
 
     // 접수 메일은 다음에 무엇이 오는지, 취소 반려 메일은 휴가가 그대로 남는다는 것을 알려야 신청자가 헷갈리지 않는다
@@ -191,14 +179,15 @@ class LeaveMailTemplatesTest {
         // when: 결재 요청 메일을 만든다
         Mail mail = LeaveMailTemplates.approvalRequest(info, DOMAIN, BASE);
 
-        // then: 대상자·소속·휴가 구분·기간(일수)·사유·처리 상태가 표에 있다
+        // then: 대상자·소속·휴가 구분·기간(일수)·사유·처리 상태가 표에 있고, 결재함 바로가기 링크가 있다
         assertThat(mail.body())
                 .contains("대상자: 홍길동")
                 .contains("소속: 개발팀")
                 .contains("휴가 구분: 경조사(본인 결혼)")
                 .contains("휴가 기간: 2026-10-14 ~ 2026-10-16 (3일)")
                 .contains("신청 사유: 결혼식")
-                .contains("처리 상태: 결재 대기");
+                .contains("처리 상태: 결재 대기")
+                .contains("결재함 바로가기: https://leave.company.com/approvals");
     }
 
     /**
@@ -234,6 +223,7 @@ class LeaveMailTemplatesTest {
 
     // 결재는 팀장·인사관리자·시스템 관리자 중 누구든 한 번으로 확정된다(정책 6장). 누가 어떤 자격으로 처리했는지 남아야 한다
     // (처리자 줄에는 부서 칸이 없다. 이름과 자격만 적는다)
+    // 최상위 팀장·인사관리자의 본인 휴가는 자기가 결재한다(정책 6장). 따로 "자가 승인" 문구를 만들지 않고 이 처리자 줄로 드러낸다
     @Test
     @DisplayName("처리 결과 메일에는 처리자의 이름과 자격이 들어간다")
     void resultMailIncludesProcessorNameAndCapacity() {

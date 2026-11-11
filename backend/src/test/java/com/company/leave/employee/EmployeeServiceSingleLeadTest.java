@@ -38,7 +38,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 한 부서에 팀장은 한 명({@link TeamLeadAssigner#checkSingleLead}, 사용자 등록·수정·재입사).
  * <p>지키는 규칙: 이미 부서장이 있는 부서를 맡게 하는 등록·수정은 409 DEPARTMENT_LEAD_EXISTS. 그 부서 팀장 본인의 다른 정보
- * 수정과 인사관리자 지정은 막지 않는다. 퇴사한 팀장은 팀장 자리를 비우고 나가므로 재입사해도 팀장이 둘이 되지 않는다.
+ * 수정과 인사관리자 지정은 막지 않는다(인사관리자 지정은 EmployeeServiceRoleTest 에서 본다). 퇴사한 팀장은 팀장 자리를 비우고 나가므로 재입사해도 팀장이 둘이 되지 않는다.
  * <p>근거: 2026-10-22 1차 기능 테스트 B2(같은 부서에 팀장을 여러 명 둘 수 있었고, 먼저 등록된 사람만 부서장이 되었다),
  * docs/decisions/2026-10-23-department-role-mapping.md(매핑 테이블에서도 한 부서에 팀장 한 명), docs/policy/policy-overview.md 14장.
  */
@@ -151,26 +151,6 @@ class EmployeeServiceSingleLeadTest {
         // then: 권한이 바뀌고 디자인팀 부서장이 된다
         assertThat(staff.getRole()).isEqualTo(Role.TEAM_LEAD);
         assertThat(designTeam.getLead()).isSameAs(staff);
-    }
-
-    // 인사관리자는 계층상 팀장 권한을 포함하지만 회사 전체 권한이라 최상위 부서에 줄을 둔다. 팀장이 있는 부서의 직원도 될 수 있고,
-    // 팀장을 겸하지 않으면 소속이 최상위 부서로 옮긴다(2026-10-26).
-    @Test
-    @DisplayName("부서장이 있는 부서의 직원도 인사관리자로는 바꿀 수 있다")
-    void memberOfLedDepartmentCanBecomeHrAdmin() {
-        // given: 개발팀 사원, 최상위 부서 MLsoft
-        Employee staff = employee(8L, "김인사", devTeam, Role.EMPLOYEE);
-        Department company = department(1L, "MLsoft");
-        when(employees.findById(8L)).thenReturn(Optional.of(staff));
-        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(company));
-
-        // when: 인사관리자로 수정
-        service.update(99L, 8L, update("김인사", 3L, Role.HR_ADMIN));
-
-        // then: 바뀌고, 소속은 MLsoft, 개발팀 부서장은 그대로 이개발
-        assertThat(staff.getRole()).isEqualTo(Role.HR_ADMIN);
-        assertThat(staff.getDepartment()).isSameAs(company);
-        assertThat(devTeam.getLead()).isSameAs(devLead);
     }
 
     // 2026-10-26 사용자 결정: 화면이 "개발팀 팀장이 이개발 → 박사원님으로 교체됩니다"를 확인받고 replaceLeads 로 보내면

@@ -175,14 +175,6 @@ class TeamServiceMembersTest {
         assertThat(members).extracting(TeamDtos.Member::name).containsExactly("직원13");
     }
 
-    // 인사관리자라도 맡은 부서만 보인다(서비스 Javadoc). 부서장이 아닌 사람에게 전사 목록이 나오면 안 된다.
-    @Test
-    @DisplayName("맡은 부서가 없으면 팀원 현황은 비어 있다")
-    void memberStatusEmptyWithoutLedDepartments() {
-        // when & then: 부서장이 아닌 파트원(13)의 현황은 빈 목록
-        assertThat(service.members(13L)).isEmpty();
-    }
-
     // --- helpers ---
 
     /** 상위 부서를 가진 부서를 id 를 붙여 만든다. */

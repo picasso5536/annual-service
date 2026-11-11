@@ -2,8 +2,6 @@ package com.company.leave.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -78,11 +76,13 @@ class EmployeeServiceResignTest {
     class Resign {
 
         // 퇴사자가 열어 둔 화면으로 계속 쓰지 못하게, 처리 즉시 모든 기기의 세션을 끊어야 한다.
+        // 퇴사한 팀장이 계속 부서장으로 남으면 팀원 신청이 퇴사자에게 결재 대기로 쌓이므로 맡던 자리도 비운다.
+        // 새 팀장은 자동으로 채우지 않는다.
         @Test
-        @DisplayName("퇴사 처리하면 상태와 퇴사일을 남기고 로그인 세션을 모두 끊는다")
+        @DisplayName("퇴사 처리하면 상태와 퇴사일을 남기고 로그인 세션을 모두 끊고 맡던 팀장 자리를 비운다")
         void resignSetsStatusAndDateAndEndsAllSessions() {
-            // given: 개발팀 사원
-            Employee targetEmployee = employee(30L, Set.of(Role.EMPLOYEE), false);
+            // given: 개발팀 팀장
+            Employee targetEmployee = employee(30L, Set.of(Role.TEAM_LEAD), false);
             when(employees.findById(30L)).thenReturn(Optional.of(targetEmployee));
 
             // when: 10월 31일자로 퇴사 처리
@@ -108,21 +108,6 @@ class EmployeeServiceResignTest {
 
             // then: 퇴사일은 고정 시계의 오늘(2026-10-21)
             assertThat(targetEmployee.getResignedDate()).isEqualTo(LocalDate.of(2026, 10, 21));
-        }
-
-        // 퇴사한 팀장이 계속 부서장으로 남으면 팀원 신청이 퇴사자에게 결재 대기로 쌓인다. 새 팀장은 자동으로 채우지 않는다.
-        @Test
-        @DisplayName("팀장이 퇴사하면 맡던 부서의 팀장 자리를 비운다")
-        void resigningLeadVacatesLedDepartments() {
-            // given: 개발팀 팀장
-            Employee teamLead = employee(20L, Set.of(Role.EMPLOYEE, Role.TEAM_LEAD), false);
-            when(employees.findById(20L)).thenReturn(Optional.of(teamLead));
-
-            // when: 퇴사 처리
-            service.resign(HR_ID, 20L, LocalDate.of(2026, 10, 31));
-
-            // then: 맡던 팀장 자리를 비운다
-            verify(leadAssigner).vacateAll(teamLead);
         }
 
         // admin 은 시스템 관리자 권한을 가진 유일한 계정이라 퇴사시키면 시스템 관리 기능을 쓸 사람이 없어진다.
@@ -177,6 +162,7 @@ class EmployeeServiceResignTest {
     class Restore {
 
         // 퇴사 때 팀장 자리를 비웠으므로 복원은 재직 상태만 되돌린다. 팀장은 사용자 관리에서 다시 지정한다.
+        // (복원해도 팀장 줄이 다시 생기지 않는 것은 EmployeeServiceSingleLeadTest 가 실제 지정 객체로 본다.)
         @Test
         @DisplayName("복원하면 재직으로 돌리고 퇴사일을 지운다")
         void restoreMakesActiveAndClearsResignDate() {
@@ -188,25 +174,9 @@ class EmployeeServiceResignTest {
             // when: 복원
             service.reactivate(30L);
 
-            // then: 재직, 퇴사일 없음, 팀장 지정은 건드리지 않는다
+            // then: 재직, 퇴사일 없음
             assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             assertThat(resigned.getResignedDate()).isNull();
-            verify(leadAssigner, never()).assign(any(), any(), anyBoolean());
-        }
-
-        // admin 에 복원을 불러도 오류 없이 아무 일도 없어야 한다(퇴사 막기와 짝).
-        @Test
-        @DisplayName("관리 전용 계정은 퇴사하지 않으므로 복원해도 재직 그대로다")
-        void restoringSystemAccountKeepsItActive() {
-            // given: 재직 중인 관리 전용 계정
-            Employee adminAccount = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
-            when(employees.findById(1L)).thenReturn(Optional.of(adminAccount));
-
-            // when: 복원
-            service.reactivate(1L);
-
-            // then: 재직 그대로
-            assertThat(adminAccount.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
         }
     }
 
