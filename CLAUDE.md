@@ -30,6 +30,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Exception (2026-11-09): before a merge into main, run the integration tests once too (plain `.\gradlew.bat :backend:test`, or `--tests "*IntegrationTest" --tests "*MigrationTest"`). They share one container (`common/SharedPostgres`). Docker needs the user's OK, so ask in one line first.
 - There is no frontend test runner and no linter (the unused ESLint and `npm run lint` were removed on 2026-11-04).
 - If the repo path contains non-ASCII (e.g. Korean) characters, Gradle test workers fail with `ClassNotFoundException`. Run tests through an ASCII junction (see README).
+- Release package: `.\gradlew.bat :backend:bootJar`, copy the jar to `backend\app.jar`, then `.\scripts\package-deploy.ps1` writes a source-free `annual-leave-deploy.tar.gz` (default: Desktop). On the server, `install.sh` (in the package) installs Docker, unpacks, creates secrets and starts. Steps: `docs/operations/DEPLOY.md` §12.
 - `scripts/smoke-test.ps1` / `smoke-cleanup.ps1` run an end-to-end smoke test against a running app. Use them only on local or test DBs. They still use old request fields and are out of date with the current API (2026-10-27).
 - **Default profile is `prod`** (`application.yml`). Running the jar directly without `SPRING_PROFILES_ACTIVE=local` uses the prod config.
   - Local secrets (holiday API key, SMTP, personal-data key `app.crypto.key`) live in the gitignored `backend/application-secret.yml`. Without the data key the app does not start.
@@ -99,6 +100,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 **Leave domain (`leave/`)**
 - `LeaveRequestService` is the core: apply, approve, reject, cancel, HR force-register, blackout handling.
 - `plan(...)` is the single validation path. Both the preview (`GET /leave-requests/eligibility`) and the real submit go through it. Change rules there so the preview and submit stay identical.
+  - Date range (`validateDateRange`, first in `plan`): employees start from today (sick leave too; past dates are HR force-register). The start must not be before the hire date, for force-register too (2026-11-10). The upper bound is the end of the next leave period (only the current period for deducting types when the policy's next-period reservation is off; force-register always gets the next period). Hire dates themselves are accepted only up to today (`EmployeeService.requireHireDateNotFuture`, create, update and Excel import).
   - Same-day overlap rules (2026-10-23): cancel-requested leave blocks everything; half days AM+PM allowed, AM+AM / PM+PM blocked; half + hourly allowed when the hourly time window does not overlap the half-day window; hourly windows must not overlap; total ≤ 1 day.
   - Max consecutive days (policy `maxConsecutiveDays`, 0 = off): `validateConsecutive` merges the request with the employee's adjacent pending/approved/cancel-requested leave via `leave/ConsecutiveUse`. Adjacency is by workday (weekends and holidays bridge but don't count); only DEDUCT types count (half 0.5, hourly hours ÷ 8); 경조사·병가·공가 bridge without counting. HR force-register is exempt, and approval does not re-check (2026-10-27).
   - Sick leave (EXHAUST_FIRST) needs remaining annual leave < 1 day and no pending annual request (`requireAnnualExhausted`), but no longer forfeits the remainder (2026-10-27). `forfeited_days` and `restoreForfeit` remain only to undo old records on cancel.
@@ -189,6 +191,10 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Such forms also call `lib/useUnsavedChanges.ts`: leaving the page (menu, back, logout) with unsaved input asks "저장 / 저장 안 함 / 취소" (`components/UnsavedChangesGuard.tsx`, `useBlocker`, which is why `main.tsx` uses `createBrowserRouter`). Forced redirects (session lost, restore) call `discardAll()` first.
   - zustand `store/auth.ts` holds the user and `hasAnyRole`.
 - Shared Korean formatting lives in `lib/leaveFormat.ts` (days, half-day labels, period split).
+- Paged lists (2026-11-10): 15 rows per page (`LIST_PAGE_SIZE`; the event log keeps 30) with 이전 · n/N · 다음 and ←/→ (`useArrowKeyNavigation`).
+  - Lists loaded in one request page on the client with `lib/useClientPaging.ts` + `components/PageButtons.tsx` (team, 결재 대기, 포상 결재). Server-paged lists (휴가 목록, 신청 내역, 이벤트 로그, 사용자 관리) keep their own page state.
+  - Wrap a paged table in `PagedTableBox` (`components/ui/table.tsx`): it keeps the tallest height seen and fills the rest gray. Server-paged queries need `placeholderData: (prev) => prev`, or the remembered height resets while the next page loads.
+  - So the table doesn't jump between pages, use `table-fixed` with fixed column widths (truncate + `title` for long text), and keep every row one line high (buttons in cells use `-my-1`).
 - `types/index.ts` mirrors backend DTOs. Update both sides together.
 
 ## Testing conventions
