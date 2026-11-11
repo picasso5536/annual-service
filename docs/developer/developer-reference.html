@@ -3158,7 +3158,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>포상 승인·반려·지급·회수</td><td><code>AWARD_APPROVED</code>, <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>포상 자동 승인</td><td><code>AWARD_APPROVED</code> → 대상자, <code>AWARD_APPROVED_INFO</code> → 인사관리자·시스템관리자</td><td class="ox">O</td><td class="ox">대상자만</td></tr>
   <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원(처리한 사람 제외)</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 참석 대상(없으면 일정 범위의 직원), 처리한 사람 제외</td><td class="ox">O</td><td class="ox">일정 안내 창에서 "메일 발송"을 누를 때만. "메일 없이 저장(삭제)"을 누르면 캘린더에만 저장하고 앱 알림만 간다</td></tr>
+  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 참석 대상(없으면 일정 범위의 직원), 처리한 사람 제외</td><td class="ox">O</td><td class="ox">사용자 선택에 따라 다름</td></tr>
   <tr><td>팀장 교체</td><td><code>LEAD_CHANGED</code> → 그 부서 재직자와 새·기존 팀장</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>백업 실패·복원</td><td><code>BACKUP_FAILED</code> → 인사관리자·시스템관리자, <code>BACKUP_RESTORED</code> → 인사관리자, <code>DATA_RESTORED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
 </table>
