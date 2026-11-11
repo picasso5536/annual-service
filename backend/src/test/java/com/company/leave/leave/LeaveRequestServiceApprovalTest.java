@@ -472,6 +472,27 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
                 });
     }
 
+    // 결재함을 늦게 연 다른 결재자가 이미 승인된 신청을 반려해 확정된 휴가를 뒤집거나 차감을 되돌리지 않게 막는다.
+    // 승인된 휴가를 없애는 길은 취소(취소 요청·강제 취소)뿐이다.
+    @Test
+    @DisplayName("이미 승인된 신청은 반려할 수 없고 차감도 그대로다")
+    void cannotRejectAlreadyApprovedRequest() {
+        // given: 파트장이 이미 승인해 1일 차감된 신청
+        LeaveRequest request = pendingRequest(partMember);
+        service.approve(request.getId(), partLead.getId());
+
+        // when & then: 인사관리자가 반려하면 "이미 처리된 신청"
+        assertThatThrownBy(() -> service.reject(request.getId(), hrAdmin.getId(), "인원 부족"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_NOT_PENDING);
+                    assertThat(ex.getMessage()).contains("이미 처리된 신청");
+                });
+        // then: 승인 그대로, 결재자도 파트장 그대로, 차감 1일 유지
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        assertThat(request.getApprover()).isSameAs(partLead);
+        assertThat(balance.getUsed()).isEqualByComparingTo("1");
+    }
+
     // 결재할 사람이 아무도 없어도 신청은 잃지 않게 저장하고, 신청자에게 경고와 알림으로 알려 준다.
     @Test
     @DisplayName("결재할 사람이 아무도 없으면 신청은 저장되고 경고한다")
