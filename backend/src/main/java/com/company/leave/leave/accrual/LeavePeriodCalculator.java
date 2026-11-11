@@ -208,7 +208,7 @@ public class LeavePeriodCalculator {
         if (earned == months) {
             return base;
         }
-        return BigDecimal.valueOf(Math.min(policy.getMonthlyAccrualMax(), earned));
+        return LeaveAccrualCalculator.cappedMonthly(earned, policy);
     }
 
     /** 입사일 기준 첫 기간(입사일 ~ 첫 기념일 전날)의 휴직 근로일 */
@@ -355,10 +355,9 @@ public class LeavePeriodCalculator {
 
     /** month 번째 달에 생기는 월차(그 달까지 합 − 앞 달까지 합, 부여와 같은 {@link #monthlyTotal}). 상한에 닿았으면 0 */
     private static BigDecimal monthShare(LocalDate hireDate, int month, LeavePolicy policy, Set<LocalDate> absent) {
-        BigDecimal upTo = monthlyTotal(hireDate, month, policy, absent,
-                BigDecimal.valueOf(Math.min(policy.getMonthlyAccrualMax(), month)));
+        BigDecimal upTo = monthlyTotal(hireDate, month, policy, absent, LeaveAccrualCalculator.cappedMonthly(month, policy));
         BigDecimal upToPrevious = monthlyTotal(hireDate, month - 1, policy, absent,
-                BigDecimal.valueOf(Math.min(policy.getMonthlyAccrualMax(), month - 1)));
+                LeaveAccrualCalculator.cappedMonthly(month - 1, policy));
         return upTo.subtract(upToPrevious);
     }
 

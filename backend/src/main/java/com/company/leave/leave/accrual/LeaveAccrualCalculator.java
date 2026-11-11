@@ -42,8 +42,7 @@ public class LeaveAccrualCalculator {
             if (!policy.isMonthlyAccrualEnabled()) {
                 return BigDecimal.ZERO;
             }
-            int months = monthsCompleted(hireDate, asOf);
-            return BigDecimal.valueOf(Math.min(policy.getMonthlyAccrualMax(), months));
+            return cappedMonthly(monthsCompleted(hireDate, asOf), policy);
         }
         return serviceEntitlement(completedYears, policy);
     }
@@ -93,6 +92,16 @@ public class LeaveAccrualCalculator {
     public static LocalDate anniversary(LocalDate hireDate, int year) {
         LocalDate firstOfMonth = LocalDate.of(year, hireDate.getMonth(), 1);
         return firstOfMonth.withDayOfMonth(Math.min(hireDate.getDayOfMonth(), firstOfMonth.lengthOfMonth()));
+    }
+
+    /**
+     * 채운 달 수만큼의 1년 미만 월차: 월차 상한(보통 11일)과 연차 상한(maxAnnualDays) 중 작은 값까지.
+     * 연차 상한은 상한이 11일 아래로 저장돼 있어도 월차만 상한을 넘겨 쌓이지 않게 하는 안전장치다(2026-11-11 사용자 결정,
+     * 2026-11-20 main 반영). 상한은 2026-11-17부터 15일 아래로 저장할 수 없어 보통은 걸리지 않는다.
+     * 휴직이 낀 달을 뺀 월차({@code LeavePeriodCalculator})도 이 계산을 쓴다.
+     */
+    static BigDecimal cappedMonthly(int months, LeavePolicy policy) {
+        return BigDecimal.valueOf(Math.min(policy.getMonthlyAccrualMax(), months)).min(policy.getMaxAnnualDays());
     }
 
     /** from 부터 to 까지 채운 개월 수(입사 1년 미만 월차 수). */
