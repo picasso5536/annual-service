@@ -3158,7 +3158,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>포상 승인·반려·지급·회수</td><td><code>AWARD_APPROVED</code>, <code>AWARD_REJECTED</code>, <code>AWARD_GRANTED</code>, <code>AWARD_REVOKED</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>포상 자동 승인</td><td><code>AWARD_APPROVED</code> → 대상자, <code>AWARD_APPROVED_INFO</code> → 인사관리자·시스템관리자</td><td class="ox">O</td><td class="ox">대상자만</td></tr>
   <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원(처리한 사람 제외)</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 참석 대상(없으면 일정 범위의 직원), 처리한 사람 제외</td><td class="ox">O</td><td class="ox">일정 안내 창에서 메일 보내기를 고를 때만</td></tr>
+  <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 참석 대상(없으면 일정 범위의 직원), 처리한 사람 제외</td><td class="ox">O</td><td class="ox">일정 안내 창에서 "메일 발송"을 누를 때만. "메일 없이 저장(삭제)"을 누르면 캘린더에만 저장하고 앱 알림만 간다</td></tr>
   <tr><td>팀장 교체</td><td><code>LEAD_CHANGED</code> → 그 부서 재직자와 새·기존 팀장</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>백업 실패·복원</td><td><code>BACKUP_FAILED</code> → 인사관리자·시스템관리자, <code>BACKUP_RESTORED</code> → 인사관리자, <code>DATA_RESTORED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
 </table>
@@ -3507,7 +3507,6 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li><code>AuditDescriptions</code> 에 <code>DELETE /api/leave-types/{id}</code> 항목이 있으나 해당 엔드포인트는 없다.</li>
   <li><code>AutomationController</code> 의 <code>@Operation</code> 요약 "ON/OFF·발송 시기 저장"이 미리보기 메서드에 붙어 있다.</li>
   <li><code>leave_policy</code> 에 매핑되지 않은 컬럼(<code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code>)이 남아 있다.</li>
-  <li><code>HolidaySyncService.syncCurrentAndNextYear</code> 와 <code>LeavePromotionService</code> 는 Asia/Seoul <code>Clock</code> 대신 JVM 기본 시간대의 <code>LocalDate.now()</code> 를 쓴다. <code>main()</code> 이 기본 시간대를 고정하므로 현재는 문제가 없다.</li>
   <li>공휴일을 수동으로 추가·삭제하는 기능이 없으며 API 에서 사라진 공휴일은 삭제되지 않는다.</li>
   <li>ProGuard 태스크 <code>bootJarObf</code> 와 <code>proguard-rules.pro</code> 는 현재 코드와 검증되지 않았다.</li>
   <li><code>/actuator/info</code> 는 비 API 경로이므로 로그인 없이 접근된다.</li>
