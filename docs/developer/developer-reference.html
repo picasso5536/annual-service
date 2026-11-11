@@ -1672,7 +1672,7 @@ logging:
   <tr><td><code>name</code></td><td><code>text</code></td><td>O</td><td></td><td>직원 이름의 AES-256-GCM 암호문이다.</td></tr>
   <tr><td><code>department_id</code><br><span class="small">FK → <code>departments</code></span></td><td><code>bigint</code></td><td>-</td><td></td><td>대표 소속 부서(departments.id)다. 소속 부서 중 최상위에 가장 가까운 부서이며, 부서를 지우면 NULL 이 된다.</td></tr>
   <tr><td><code>phone</code></td><td><code>text</code></td><td>-</td><td></td><td>전화번호의 AES-256-GCM 암호문이다. 없으면 NULL 이다.</td></tr>
-  <tr><td><code>hire_date</code></td><td><code>text</code></td><td>O</td><td></td><td>입사일(yyyy-MM-dd)의 AES-256-GCM 암호문이다. 연차 부여 계산의 기준이며 SQL 로 비교·정렬하지 않는다.</td></tr>
+  <tr><td><code>hire_date</code></td><td><code>text</code></td><td>O</td><td></td><td>입사일(yyyy-MM-dd)의 AES-256-GCM 암호문이다. 연차 부여 계산의 기준이며 SQL 로 비교·정렬하지 않는다. 오늘 이후 날짜는 받지 않는다(사용자 추가·수정·엑셀 일괄 등록 모두 400 <code>INVALID_INPUT</code> "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>, 2026-11-10).</td></tr>
   <tr><td><code>status</code></td><td><code>varchar(20)</code></td><td>O</td><td><code>'ACTIVE'</code></td><td>재직 상태다. ACTIVE(재직), ON_LEAVE(휴직), RESIGNED(퇴사) 중 하나이며 기본값은 ACTIVE 다.</td></tr>
   <tr><td><code>resigned_date</code></td><td><code>text</code></td><td>-</td><td></td><td>퇴사일(yyyy-MM-dd)의 AES-256-GCM 암호문이다. 재직 중이면 NULL 이고, 복직하면 다시 NULL 이 된다.</td></tr>
   <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td>O</td><td><code>now()</code></td><td>행을 만든 시각이다.</td></tr>
@@ -2133,7 +2133,7 @@ logging:
   <li><strong>내 정보 읽기</strong>: 화면에 보낼 직원 정보(이름, 부서, 역할, 자동 로그아웃 시간)를 읽는다.</li>
   <li><strong>세션 만들기</strong>: 같은 브라우저에 남아 있던 이전 세션은 버리고 새 세션 ID 를 발급한다. 공격자가 미리 알고 있는 세션 ID 를 그대로 쓰게 하는 공격(세션 고정)을 막기 위해서다. CSRF 토큰도 새로 바꾼다. 세션에는 이메일이 아니라 직원 번호를 적어 두어, 이메일이 바뀌어도 "이 사람의 세션 모두 끊기"가 된다.</li>
 </ol>
-<p>로그인 처리 전체를 DB 트랜잭션 하나로 묶지 않았다. 비밀번호 확인(BCrypt)은 일부러 느린 계산인데, 그동안 DB 연결을 붙잡고 있으면 감사 기록이 연결 하나를 더 기다리다 연결이 바닥난다(보안 점검 M1). 그래서 DB 작업은 필요한 곳만 짧게 묶는다. 비밀번호 재설정 요청도 같다.</p>
+<p>로그인 처리 전체를 DB 트랜잭션 하나로 묶지 않았다. 비밀번호 확인(BCrypt)은 일부러 느린 계산인데, 그동안 DB 연결을 붙잡고 있으면 감사 기록이 연결 하나를 더 기다리다 연결이 바닥난다(보안 점검 M1). 그래서 DB 작업은 필요한 곳만 짧게 묶는다. 비밀번호 재설정 요청과 본인 비밀번호 변경(<code>EmployeeService.changeMyPassword</code>, 2026-11-10 점검 M2)도 같다.</p>
 
 <h4>요청할 때마다</h4>
 <p>로그인한 사람의 요청이 올 때마다 직원 정보를 DB 에서 다시 읽는다. 그래서 퇴사 처리나 역할 변경이 다음 요청부터 바로 반영된다. 재직 중이 아니면 그 자리에서 세션을 지우고 로그인 화면으로 보낸다. 비밀번호를 바꿔야 하는 계정(예: 처음 설치한 관리자)은 비밀번호 변경과 로그인·로그아웃 같은 몇 가지 말고는 아무것도 못 한다.</p>
@@ -2238,6 +2238,8 @@ POST /api/auth/idle-logout
 <h4>본인 비밀번호 변경(<code>PATCH /api/employees/me/password</code>)</h4>
 <ul>
   <li>현재 비밀번호 오류는 직원별 메모리 카운터로 5회까지 허용하고 이후 10분 잠근다(429 <code>TOO_MANY_LOGIN_ATTEMPTS</code>). 오류 자체는 400 <code>CURRENT_PASSWORD_MISMATCH</code>.</li>
+  <li>새 비밀번호가 현재 비밀번호와 같으면 비밀번호 비교 전에 400 <code>INVALID_INPUT</code> "현재 비밀번호와 다른 비밀번호를 입력하세요."로 먼저 돌려보낸다(현재 비밀번호가 맞는지는 알려 주지 않는다).</li>
+  <li><code>@Transactional</code> 이 아니다(2026-11-10 점검 M2). BCrypt 비교·해시 계산 동안 DB 연결을 쥐지 않도록 조회와 저장만 각각 짧게 묶는다. 저장은 그 사이 비밀번호가 바뀌지 않았을 때만 한다(<code>EmployeeRepository.changeOwnPassword</code>, 옛 해시가 같을 때만 UPDATE). 로그인(6-1 장)과 같은 이유다.</li>
   <li>성공 시 다른 세션을 모두 종료하고 현재 세션 ID 를 교체한다.</li>
 </ul>
 <h4>임시 비밀번호(<code>auth/password/TemporaryPasswordGenerator</code>)</h4>
@@ -2771,7 +2773,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   ↓
 ② 기간 형식                           실패 → LEAVE_INVALID_PERIOD
   ↓
-③ 날짜 범위(지난 날, 너무 먼 날)       실패 → LEAVE_INVALID_PERIOD, LEAVE_DATE_TOO_FAR
+③ 날짜 범위(지난 날, 입사일 전, 너무 먼 날)   실패 → LEAVE_INVALID_PERIOD, LEAVE_DATE_TOO_FAR
   ↓
 ④ 시간차 시간(1~3시간, 자정 넘김 금지)
   ↓
@@ -2793,7 +2795,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ol>
   <li>종류가 비활성이면 <code>LEAVE_TYPE_NOT_FOUND</code>, 정책이 단위를 허용하지 않으면 <code>LEAVE_TYPE_DISABLED</code>.</li>
   <li>기간 형식: 종료일 &lt; 시작일, 반차·시간차가 하루를 넘음 → <code>LEAVE_INVALID_PERIOD</code>.</li>
-  <li>날짜 범위: 시작일이 오늘 이전이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝. 초과 시 <code>LEAVE_DATE_TOO_FAR</code>.</li>
+  <li>날짜 범위: 시작일이 오늘 이전이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다."(2026-11-10, <code>validateDateRange</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝. 초과 시 <code>LEAVE_DATE_TOO_FAR</code>.</li>
   <li>시간차: 시간 수 1~3, 시작 시각 필수, 자정 넘김 금지.</li>
   <li>시작일은 근무일이어야 한다(주말·공휴일 시작 불가). 중간·끝의 주말·공휴일은 허용되며 일수에 세지 않는다. 근무일이 0 이면 <code>LEAVE_INVALID_PERIOD</code>.</li>
   <li>경조사·공가 규정: 종류에 규칙이 있으면 반드시 하나를 선택, 0.5일 규칙은 반차 지정 필수, 1일 이상 규칙은 반차 지정 불가, 규칙이 없는 종류에 규칙을 보내거나 종류에 맞지 않는 규칙 → <code>LEAVE_SPECIAL_RULE_INVALID</code>. 규칙 일수 초과 → <code>LEAVE_SPECIAL_RULE_EXCEEDED</code>. 연간 한도(<code>annualLimit</code>, 시작일 기준 1~12월, 대기·승인·취소요청 건 포함) 초과 → <code>LEAVE_SPECIAL_RULE_LIMIT</code>.</li>
@@ -2873,13 +2875,13 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>CANCEL_REQUESTED</td><td>409 "이미 취소 요청 상태입니다."</td><td>취소 확정</td></tr>
   <tr><td>그 외</td><td colspan="2">409 <code>LEAVE_NOT_PENDING</code></td></tr>
 </table>
-<p>본인도 관리자도 아닌 사용자(팀장 포함)는 403. 관리자가 <code>force=true</code> 로 본인 휴가를 취소하면 강제 취소 규칙을 따른다. 비관리자의 <code>force</code> 는 무시된다. 취소 승인·반려(<code>/cancel/approve</code>, <code>/cancel/reject</code>)는 CANCEL_REQUESTED 상태에서만 가능하다.</p>
+<p>본인도 관리자도 아닌 사용자(팀장 포함)는 403. 관리자가 <code>force=true</code> 로 본인 휴가를 취소하면 강제 취소 규칙을 따른다. 비관리자의 <code>force</code> 는 무시된다. 취소 승인·반려(<code>/cancel/approve</code>, <code>/cancel/reject</code>)는 CANCEL_REQUESTED 상태에서만 가능하다. 화면에서는 결재함 › 결재 대기 외에 결재함 › 휴가 목록의 취소 대기 줄에도 "취소 승인" 버튼이 있다. 내가 결재할 수 있는 건(결재 대기 목록에 있는 건)에만 보이고, 누르면 결재 대기와 같은 결재 창이 열린다(<code>LeaveListTab</code>, 2026-11-10).</p>
 
 </section>
 <section class="card">
 <h3 id="s8-11"><span class="badge">8-11</span> <span class="ttl">인사 직접 등록(<code>register</code>, HR)</span></h3>
 <ul>
-  <li>과거 날짜 허용. 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일 조건, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건은 그대로 적용된다.</li>
+  <li>과거 날짜 허용. 단, 시작일이 입사일보다 앞이면 막는다(8-7 장 ③). 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일 조건, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건은 그대로 적용된다.</li>
   <li>경조사 연간 한도 초과와 잔여 부족(당겨쓰기 한도 포함)은 오류 대신 경고가 되며, 호출 시 <code>limitAcknowledged = true</code> 를 보내야 한다. 아니면 400 <code>LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED</code>.</li>
   <li>즉시 승인 상태로 저장하고 등록자를 결재자로 기록한다. 시작일이 과거이면 "과거 등록" 메일을 보낸다. 본인 등록은 감사 <code>self_register</code>.</li>
 </ul>
@@ -2969,7 +2971,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>기본 경로</td><td><code>/api</code>. 프런트엔드 axios 의 baseURL 도 <code>/api</code></td></tr>
   <tr><td>목록 조건의 빈 값</td><td>목록 조건에 빈 값이 섞이면(<code>?statuses=PENDING&amp;statuses=</code>, <code>?departmentIds=,</code>) Spring 이 그 자리를 null 로 넣으므로 <code>common/web/RequestParams.withoutNulls</code> 로 빼고, 남는 것이 없으면 조건 없음(전부)으로 읽는다(2026-11-03 ZAP Z2, <code>docs/decisions/2026-11-03-zap-active-scan.md</code>, 6-12 장).</td></tr>
   <tr><td>페이지</td><td><code>page</code>(0부터, 최대 100000), <code>size</code>(기본 20, 감사 로그 30; 최대 100, 직원 목록은 1000). 응답 <code>PageResponse{content, totalElements, totalPages, number, size}</code></td></tr>
-  <tr><td>검색어</td><td><code>keyword</code> 는 공백으로 나누어 토큰마다 AND, 각 토큰은 여러 컬럼 중 하나에 맞으면 된다(OR). 이름·이메일·전화는 암호문이라 전체를 복호화해(<code>findAllTexts</code>) 자바에서 포함 여부로 맞추고, SQL LIKE 는 직급 이름 같은 평문 칸에만 쓴다(6-10 장). 한국어 라벨(역할·상태)은 코드로 변환, 부서명 토큰은 하위 부서 포함. <code>departmentIds</code> 필터는 지정 부서만(하위 미포함)</td></tr>
+  <tr><td>검색어</td><td><code>keyword</code> 는 공백으로 나누어 토큰마다 AND, 각 토큰은 여러 컬럼 중 하나에 맞으면 된다(OR). 이름·이메일·전화는 암호문이라 전체를 복호화해(<code>findAllTexts</code>) 자바에서 포함 여부로 맞추고, SQL LIKE 는 직급 이름 같은 평문 칸에만 쓴다(6-10 장). 한국어 라벨(역할·상태)은 코드로 변환, 부서명 토큰은 하위 부서 포함. <code>departmentIds</code> 필터는 지정 부서만(하위 미포함). 검색어는 100자, 서로 다른 단어 10개까지이고 넘으면 400 <code>INVALID_INPUT</code> "검색어는 100자, 단어 10개까지 입력할 수 있습니다."(<code>common/search/SearchKeywords</code>, 2026-11-10 점검 L6: 단어마다 조건이 붙어 단어 수천 개로 응답이 수십 초 걸리거나 500 이 났다). 화면 검색칸도 <code>maxLength</code> 100</td></tr>
   <tr><td>날짜 구간 <code>DateSpan</code></td><td><code>{startDate, endDate}</code> 양끝 포함, 최대 31개, 겹침 금지. 쿼리스트링 형식은 <code>2026-10-11~2026-10-13</code> 또는 <code>2026-10-15</code></td></tr>
   <tr><td>CSRF</td><td>변경 요청은 <code>X-XSRF-TOKEN</code> 헤더 필수(6-6 장)</td></tr>
   <tr><td>실시간</td><td>변경 요청에 <code>X-Client-Id</code>(탭 ID) 를 보내면 SSE 신호에 origin 으로 돌아와 자기 탭을 건너뛸 수 있다.</td></tr>
@@ -3234,6 +3236,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>한국어 표기</td><td>일수·반차·자동 처리 같은 표기를 한곳에서 만든다. 달력에서 여러 날짜를 고르면 서버가 받는 날짜 구간 목록으로 바꾼다.</td></tr>
   <tr><td>비밀번호 규칙</td><td>새 비밀번호 규칙을 서버와 똑같이 화면에서도 검사한다. 한쪽을 바꾸면 다른 쪽도 바꾼다.</td></tr>
   <tr><td>휴가 신청 폼의 마지막 종류</td><td>마지막에 고른 휴가 종류를 직원마다 따로 localStorage 에 기억한다. 공용 PC 에서 앞사람이 고른 종류(예: 병가)가 다음 사람에게 미리 골라져 보이던 문제 때문이다.</td></tr>
+  <tr><td>목록 쪽 넘기기</td><td>목록은 한 쪽에 15건(<code>LIST_PAGE_SIZE</code>, 이벤트 로그만 30건)이고 아래에 "이전 · n/N · 다음" 버튼(<code>PageButtons</code>)을 두며 ←/→ 키로도 넘긴다(<code>useArrowKeyNavigation</code>). 한 번에 모두 받는 목록(팀원, 결재 대기, 포상 결재)은 화면에서 나누고(<code>lib/useClientPaging.ts</code>), 서버가 나눠 주는 목록(휴가 목록, 신청 내역, 이벤트 로그, 사용자 관리)은 쪽 번호를 직접 들고 있다. 표는 <code>PagedTableBox</code>(<code>components/ui/table.tsx</code>)로 감싸 지금까지 가장 높았던 높이를 유지하고 남는 곳은 회색으로 채운다. 서버 목록은 다음 쪽을 받는 동안 높이가 줄지 않게 <code>placeholderData: (prev) =&gt; prev</code> 를 준다. 쪽마다 표가 흔들리지 않도록 칸 너비를 고정하고(<code>table-fixed</code>, 긴 글은 잘라 <code>title</code> 로 전체 표시) 모든 줄을 한 줄 높이로 둔다(2026-11-10).</td></tr>
 </table>
 <h4>코드 흐름</h4>
 <pre><code>서버 호출
@@ -3421,7 +3424,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>BCrypt 와 DB 트랜잭션 나누기</span></div>
-    <p>로그인 관련 로직에서 BCrypt 와 DB 트랜잭션을 한 트랜잭션에 묶지 않는다.</p>
+    <p>로그인 관련 로직(로그인, 비밀번호 재설정 요청, 본인 비밀번호 변경)에서 BCrypt 와 DB 트랜잭션을 한 트랜잭션에 묶지 않는다.</p>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>공개 경로는 두 목록 검토</span></div>
@@ -3829,7 +3832,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>LEAVE_BALANCE_NOT_FOUND</td><td>404</td><td>잔여 정보 없음. 지금 이 코드를 던지는 곳은 없다</td></tr>
   <tr><td>INSUFFICIENT_LEAVE_BALANCE</td><td>409</td><td>잔여 부족(당겨쓰기 한도 초과)</td></tr>
   <tr><td>LEAVE_DATE_OVERLAP</td><td>409</td><td>날짜·시간 겹침</td></tr>
-  <tr><td>LEAVE_INVALID_PERIOD</td><td>400</td><td>기간 형식·과거 날짜·근무일 없음·시간 오류</td></tr>
+  <tr><td>LEAVE_INVALID_PERIOD</td><td>400</td><td>기간 형식·과거 날짜·입사일 전 날짜·근무일 없음·시간 오류</td></tr>
   <tr><td>LEAVE_DATE_TOO_FAR</td><td>400</td><td>신청 가능 범위 초과</td></tr>
   <tr><td>LEAVE_NOT_PENDING</td><td>409</td><td>처리할 수 없는 상태</td></tr>
   <tr><td>LEAVE_ALREADY_STARTED</td><td>409</td><td>이미 시작한 휴가</td></tr>
@@ -3864,7 +3867,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 
 </section>
 
-<p class="small">본 문서는 2026년 11월 9일 기준 코드와 대조했다. 코드가 바뀌면 해당 장을 함께 갱신한다.</p>
+<p class="small">본 문서는 2026년 11월 11일 기준 코드와 대조했다. 코드가 바뀌면 해당 장을 함께 갱신한다.</p>
 
 <button id="to-top" type="button" aria-label="맨 위로">↑ 맨 위로</button>
 <script>
