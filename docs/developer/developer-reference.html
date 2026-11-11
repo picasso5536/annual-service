@@ -1199,7 +1199,7 @@ sudo systemctl enable --now docker</code></pre>
 <div class="tips">
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15.5c-1.5 1.5-2 5-2 5s3.5-.5 5-2"/><path d="M9 15l-3-3c1-4.2 4.6-8.3 12-9-.7 7.4-4.8 11-9 12z"/><circle cx="15" cy="9" r="1.6"/></svg><span>배포 전에 백업을 받고 옛 jar 를 챙겨 둔다.</span></div>
-    <p>새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 스키마 검증(<code>Schema-validation</code>)에서 기동에 실패한다. 이때는 배포 전 백업으로 복원한다.</p>
+    <p>새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 켜지지 않거나, 켜져도 저장할 때 오류가 날 수 있다(<a href="#s3-7">3-7 장</a>). 이때는 배포 전 백업으로 복원한다.</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7">3-7 장</a></span></div>
   </div>
   <div class="tip">
@@ -1397,7 +1397,7 @@ app:                                          <span class="cm"># 우리 앱 설�
   <tr><th></th><th>설정</th><th>왜</th><th>되돌리면</th></tr>
   <tr><td>①</td><td><code>spring.profiles.active</code> 기본 <code>prod</code></td><td>jar 를 아무 옵션 없이 켜도 운영 설정으로 켜진다</td><td>기본을 <code>local</code> 로 두면 운영 서버가 개발용 설정(개발 라이선스 키, 로컬 DB 주소)으로 켜질 수 있다</td></tr>
   <tr><td>②</td><td><code>spring.servlet.multipart.file-size-threshold: 5MB</code></td><td>파일 한도(5MB)와 같게 두어, 받을 수 있는 업로드는 메모리에서만 처리한다</td><td>기본 0 이면 모든 업로드를 임시 폴더에 쓴다. 직원 엑셀(이름·이메일·전화번호)이 서버가 갑자기 꺼질 때 남을 수 있다(ZAP Z6, <code>MultipartTempFileSettingTest</code>)</td></tr>
-  <tr><td>③</td><td><code>spring.mail…starttls.required</code></td><td>암호화가 안 되면 보내지 않고 실패로 둔다. 따로 안 정하면 <code>MAIL_STARTTLS</code> 를 따른다(운영 true, 로컬·testenv false)</td><td>메일 서버가 STARTTLS 를 안 주거나 중간에서 지우면 비밀번호 메일이 평문으로 간다(ZAP Z3, <code>MailStartTlsSettingTest</code>)</td></tr>
+  <tr><td>③</td><td><code>spring.mail…starttls.required</code></td><td>암호화가 안 되면 보내지 않고 실패로 둔다. 앱 설정에서는 따로 안 정하면 <code>MAIL_STARTTLS</code> 를 따른다(로컬·testenv false). 운영 compose 는 이 값을 늘 true 로 넘기므로, 운영에서 <code>MAIL_STARTTLS</code> 를 끄면 이것도 false 로 적어야 한다(3-5 장)</td><td>메일 서버가 STARTTLS 를 안 주거나 중간에서 지우면 비밀번호 메일이 평문으로 간다(ZAP Z3, <code>MailStartTlsSettingTest</code>)</td></tr>
   <tr><td>④</td><td><code>server.forward-headers-strategy: native</code></td><td>Caddy 가 붙여 주는 <code>X-Forwarded-For</code> 로 진짜 접속 IP 를 안다. IP 별 로그인 차단(5회)이 이 IP 를 쓴다</td><td><code>framework</code> 로 바꾸면 사용자가 직접 넣은 <code>Forwarded</code> 헤더를 먼저 믿어, IP 를 꾸며 로그인 차단을 피할 수 있다</td></tr>
   <tr><td>⑤</td><td><code>spring.jpa.hibernate.ddl-auto: validate</code></td><td>DB 구조는 Flyway 파일(5-1 장)로만 바꾸고, 앱은 "코드와 DB 가 맞나"만 검사한다. 안 맞으면 켜지지 않는다</td><td><code>update</code> 로 바꾸면 앱이 DB 를 몰래 고쳐, Flyway 기록과 실제 DB 가 어긋난다</td></tr>
   <tr><td>⑥</td><td><code>spring.task.scheduling.pool.size: 2</code></td><td>자동 작업(공휴일·연차 부여·촉진·자동 백업)을 동시에 2개까지 돌린다</td><td>기본 1 이면 백업이 길어질 때 연차 부여 같은 작업이 그만큼 밀린다</td></tr>
@@ -1612,7 +1612,7 @@ logging:
   });
 })();
 </script>
-<p>테이블 26개를 영역별로 묶었다. 칸별 설명은 5-3 장, 언제 생기고 바뀌었는지는 5-4 장에 있다.</p>
+<p>테이블 26개(위 그림의 25개 + Flyway 기록 표 <code>flyway_schema_history</code>)를 영역별로 묶었다. 칸별 설명은 5-3 장, 언제 생기고 바뀌었는지는 5-4 장에 있다.</p>
 <table>
   <tr><th>영역</th><th>테이블</th><th>무엇을 저장하나</th><th>꼭 알아둬야 할 내용</th></tr>
   <tr><td rowspan="8" class="area">사람·권한</td><td><code>departments</code></td><td>부서 트리(상위 부서 <code>parent_id</code>)</td><td>최상위 부서(회사)는 하나. 부서별 자동 승인 스위치가 있다</td></tr>
@@ -1733,7 +1733,7 @@ logging:
 <table>
   <tr><th>칸</th><th>타입</th><th>필수</th><th>기본값</th><th>설명</th></tr>
   <tr><td><code>primary_id</code><br><span class="small">PK</span></td><td><code>char(36)</code></td><td>O</td><td></td><td>세션 행의 내부 기본 키(UUID)다. 세션 ID 가 바뀌어도 그대로다.</td></tr>
-  <tr><td><code>session_id</code></td><td><code>char(36)</code></td><td>O</td><td></td><td>SESSION 쿠키로 주고받는 세션 ID(UUID)다. 로그인하면 새 세션을 만들고, 본인 비밀번호를 바꾸면 이 값만 새로 바뀐다.</td></tr>
+  <tr><td><code>session_id</code><br><span class="small">UQ</span></td><td><code>char(36)</code></td><td>O</td><td></td><td>SESSION 쿠키로 주고받는 세션 ID(UUID)다. 로그인하면 새 세션을 만들고, 본인 비밀번호를 바꾸면 이 값만 새로 바뀐다.</td></tr>
   <tr><td><code>creation_time</code></td><td><code>bigint</code></td><td>O</td><td></td><td>세션을 만든 시각(에포크 밀리초)이다.</td></tr>
   <tr><td><code>last_access_time</code></td><td><code>bigint</code></td><td>O</td><td></td><td>세션에 마지막으로 접근한 시각(에포크 밀리초)이다.</td></tr>
   <tr><td><code>max_inactive_interval</code></td><td><code>integer</code></td><td>O</td><td></td><td>요청 없이 세션을 유지하는 시간(초)이다. SESSION_TIMEOUT 값이며 기본 600초(10분)다.</td></tr>
@@ -2072,7 +2072,7 @@ logging:
 <p>각 버전이 DB 에 무엇을 바꿨는지 한 줄로 적는다. 날짜는 파일을 처음 커밋한 날이다(연-월-일, 26 = 2026년). 자세한 이유는 파일 머리 주석과 관련 결정 문서에 있다. V34·V35 는 SQL 파일이 없는 자바 마이그레이션이다(5-1 장).</p>
 <table>
   <tr><th>버전</th><th>날짜</th><th>바뀐 것</th></tr>
-  <tr><td>V1</td><td class="date">26-10-06</td><td>기준 스키마. 개발 중에 쌓인 옛 V1~V27 을 그 결과 그대로 한 파일로 합쳤다(운영 DB 가 생기기 전, 커밋 f76fe20). 테이블 20개: <code>departments</code>, <code>employees</code>, <code>employee_roles</code>, <code>password_reset_tokens</code>, <code>spring_session</code>, <code>spring_session_attributes</code>, <code>leave_policy</code>, <code>leave_types</code>, <code>special_leave_rules</code>, <code>service_award_rules</code>, <code>blackout_periods</code>, <code>leave_balances</code>, <code>leave_requests</code>, <code>holidays</code>, <code>calendar_events</code>, <code>notifications</code>, <code>audit_logs</code>, <code>promotion_notices</code>, <code>scheduled_job_runs</code>, <code>one_time_tasks</code>. 기본 데이터(관리자 계정·정책·휴가 종류·공휴일)는 넣지 않고 앱이 처음 뜰 때 <code>CoreDataInitializer</code> 가 넣는다.</td></tr>
+  <tr><td>V1</td><td class="date">26-10-06</td><td>기준 스키마. 개발 중에 쌓인 옛 V1~V27 을 그 결과 그대로 한 파일로 합쳤다(운영 DB 가 생기기 전, 커밋 f76fe20). 테이블 20개: <code>departments</code>, <code>employees</code>, <code>employee_roles</code>, <code>password_reset_tokens</code>, <code>spring_session</code>, <code>spring_session_attributes</code>, <code>leave_policy</code>, <code>leave_types</code>, <code>special_leave_rules</code>, <code>service_award_rules</code>, <code>blackout_periods</code>, <code>leave_balances</code>, <code>leave_requests</code>, <code>holidays</code>, <code>calendar_events</code>, <code>notifications</code>, <code>audit_logs</code>, <code>promotion_notices</code>, <code>scheduled_job_runs</code>, <code>one_time_tasks</code>. 기본 데이터는 넣지 않고 앱이 처음 뜰 때 넣는다. 최상위 부서·관리자 계정은 <code>CoreDataInitializer</code>, 정책·휴가 종류·경조사·공가 규정·2026년 공휴일(공휴일 API 키가 없을 때만)은 <code>LeaveDataInitializer</code> 가 넣는다(2-6 장).</td></tr>
   <tr><td>V2</td><td class="date">26-10-06</td><td>휴가 종류의 연차 차감 방식을 칸 하나로: <code>leave_types.annual_deduction_mode</code>(DEDUCT·EXHAUST_FIRST·NONE) 추가, 옛 두 칸 <code>deduct_from_annual</code>·<code>requires_annual_exhausted</code> 에서 값을 옮김(옛 칸은 남김).</td></tr>
   <tr><td>V3</td><td class="date">26-10-06</td><td><code>leave_types.allowed_during_blackout</code>(금지 기간에도 신청 가능) 추가, 경조사·공가를 켬. V29 에서 지움.</td></tr>
   <tr><td>V4</td><td class="date">26-10-06</td><td><code>leave_requests.half_day_part</code>(AM·PM) 추가: 종일 단위 종류를 반차로 낸 경우(생일 반차 등).</td></tr>
@@ -3049,7 +3049,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </ol>
 <p>복원 중 <code>/api/**</code> 는 503 <code>MAINTENANCE</code> 가 되고(복원 여부를 묻는 <code>GET /api/backups/status</code> 만 200 으로 답한다) 프런트엔드는 전체 화면 안내를 띄우며 3초마다 <code>/api/backups/status</code> 를 확인한 뒤 로그인으로 보낸다. 사전 백업 뒤 실패하면 오류 메시지에 되돌릴 사전 백업 파일명이 담긴다.</p>
 <h4>앱이 켜지지 않을 때 서버에서 직접 복원</h4>
-<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 새 스키마를 보고 기동 실패, 3-7 장) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. 명령 속 <code>$DB_USER</code> / <code>$DB_NAME</code> 은 맨 앞에서 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값으로 정해 두는 변수이고, <code>annual-leave</code> 폴더에서 root 로 실행한다.</p>
+<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 바뀐 DB 구조를 몰라 켜지지 않는 경우, 3-7 장) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. 명령 속 <code>$DB_USER</code> / <code>$DB_NAME</code> 은 맨 앞에서 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값으로 정해 두는 변수이고, <code>annual-leave</code> 폴더에서 root 로 실행한다.</p>
 <pre><code># DB 사용자·이름: .env 의 POSTGRES_USER / POSTGRES_DB 값을 넣는다(기본값 leave / annual_leave)
 DB_USER=leave
 DB_NAME=annual_leave
