@@ -51,6 +51,25 @@ class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
         assertNoApprovalPermission(() -> service.approveCancellation(pendingCancelRequest(partMember).getId(), salesLead.getId()));
     }
 
+    // 취소 요청이 없는 승인 휴가에 "취소 승인"이 오면(오래된 화면, 이미 반려된 취소 요청 등) 휴가를 취소하고 연차를 돌려주면 안 된다.
+    @Test
+    @DisplayName("취소 요청이 없는 승인 휴가는 취소 승인할 수 없고 연차도 돌려주지 않는다")
+    void cannotApproveCancellationOfLeaveWithoutCancelRequest() {
+        // given: 파트장이 승인해 1일 차감된 휴가(취소 요청 없음)
+        LeaveRequest request = pendingRequest(partMember);
+        service.approve(request.getId(), partLead.getId());
+
+        // when & then: 파트장이 취소 승인하면 "취소 요청 상태가 아닙니다."
+        assertThatThrownBy(() -> service.approveCancellation(request.getId(), partLead.getId()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(ex.getMessage()).isEqualTo("취소 요청 상태가 아닙니다.");
+                });
+        // then: 승인 그대로, 차감 1일 유지
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        assertThat(balance.getUsed()).isEqualByComparingTo("1");
+    }
+
     // 시작 전 승인 휴가를 본인이 취소하면 결재 팀장에게 취소 요청이 가고, 다른 사람이 확정하면 그 팀장에게 결과 안내가 간다.
     @Test
     @DisplayName("승인된 휴가의 취소 요청은 결재 팀장에게 가고 확정되면 팀장에게 안내가 간다")

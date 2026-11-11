@@ -105,6 +105,23 @@ class LeaveRequestServiceSickLeaveTest extends LeaveApplyFixture {
             // when & then: 병가가 결재 대기로 저장된다
             assertThat(request(sick, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
+
+        // 당겨쓰기로 잔여가 마이너스여도 "1일 미만"이라 병가를 쓸 수 있다(2026-11-11 사용자 확인). 병가는 연차를 깎지 않으니
+        // 마이너스가 더 깊어지거나 당겨쓰기 한도에 걸리면 안 된다.
+        @Test
+        @DisplayName("당겨쓰기로 잔여가 −2일이어도 병가를 신청할 수 있고 잔여는 −2일 그대로다")
+        void allowsSickLeaveWhenRemainingIsNegative() {
+            // given: 당겨쓰기 켜짐, 부여 15일에 17일을 써서 잔여 −2일
+            balance.setGranted(new BigDecimal("15"));
+            balance.addUsed(new BigDecimal("17"));
+
+            // when: 병가 신청
+            LeaveRequest request = request(sick, null);
+
+            // then: 결재 대기, 잔여 −2일 그대로
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(balance.remaining()).isEqualByComparingTo("-2");
+        }
     }
 
     // 병가 승인 때 남은 연차를 그대로 두는지, 승인 때 조건 다시 보기, 예전 소멸분 되돌리기

@@ -416,6 +416,20 @@ class LeaveRequestServiceDateRangeTest {
                 .contains("다음 연차 기간이 끝나는 " + LocalDate.of(today.getYear() + 1, 12, 31));
     }
 
+    // 화면 달력은 날짜를 정렬해 보내 종료일이 앞설 수 없지만, API 를 직접 부르면 거꾸로 된 기간이 올 수 있다.
+    // 날짜 범위·일수 계산보다 먼저 막아야 하고, 미리보기와 실제 신청이 같은 문구여야 한다.
+    @Test
+    @DisplayName("종료일이 시작일보다 하루 빠른 신청은 미리보기와 실제 신청 모두 막고 저장하지 않는다")
+    void rejectsEndDateBeforeStartDate() {
+        // given: 일주일 뒤 평일 시작, 종료일은 그 전날
+        LocalDate startDate = weekdayOnOrAfter(today.plusDays(7));
+
+        // when & then: 미리보기·실제 신청 모두 "종료일이 시작일보다 빠릅니다."
+        assertThat(rejectionMessage(annualId, startDate, startDate.minusDays(1))).isEqualTo("종료일이 시작일보다 빠릅니다.");
+        // then: 아무것도 저장하지 않았다
+        verify(requestRepository, never()).save(any(LeaveRequest.class));
+    }
+
     // --- 도구 ---
 
     /** 미리보기 사유와 실제 신청 예외 문구가 같은지 확인하고 그 문구를 돌려준다 */

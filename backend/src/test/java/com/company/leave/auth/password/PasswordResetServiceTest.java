@@ -299,6 +299,31 @@ class PasswordResetServiceTest {
         assertThat(employee.getPasswordHash()).isEqualTo("old-hash");
     }
 
+    // BCrypt 는 72바이트까지만 받는다(넘기면 encode 가 예외). 첫 로그인 변경·내 비밀번호 변경은 EmployeeServicePasswordTest 가
+    // 73자를 보지만 재설정 링크 경로에는 없었다(2026-11-11 사용자 질문). 500 이 아니라 길이 안내로 끝나고 링크는 남아야 한다.
+    @Test
+    @DisplayName("재설정 링크로 73자 비밀번호를 넣으면 길이 안내로 거부하고 링크는 쓰지 않은 채로 둔다")
+    void rejectsTooLongNewPasswordAndLeavesLinkUnused() {
+        // given: 재직 직원과 유효한 토큰, 4종류를 섞은 73자 새 비밀번호
+        Employee employee = employee(EmployeeStatus.ACTIVE);
+        PasswordResetToken token = token(NOW.plusSeconds(60));
+        when(tokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+        when(employeeRepository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(employee));
+        String tooLong = "Aa1!" + "x".repeat(69);
+        assertThat(tooLong).hasSize(73);
+
+        // when & then: "비밀번호가 너무 깁니다. 72자까지 쓸 수 있습니다."
+        assertThatThrownBy(() -> service.confirm("raw", tooLong))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(ex.getMessage()).isEqualTo("비밀번호가 너무 깁니다. 72자까지 쓸 수 있습니다.");
+                });
+        // then: 토큰은 쓰지 않은 채로 남고, 비밀번호·세션도 그대로다
+        verify(tokenRepository, never()).markUsed(anyLong(), any());
+        verifyNoInteractions(passwordEncoder, sessionTerminator);
+        assertThat(employee.getPasswordHash()).isEqualTo("old-hash");
+    }
+
     // 지어낸 토큰이나 이전 발급으로 지워진 토큰은 NullPointerException 이 아니라 "링크가 유효하지 않음"으로 끝나야 한다.
     @Test
     @DisplayName("없는 토큰은 거부한다")

@@ -318,6 +318,29 @@ class AwardServiceTest {
         assertThat(b.remaining()).isEqualByComparingTo("26");
     }
 
+    // 2026-11-11 사용자 질문: 상한 바로 아래(23일)인 사람이 신청·승인으로 포상을 받아도 상한이 걸리지 않는지.
+    // 위 테스트는 인사관리자 지급 경로, 여기는 직원 신청 → 인사관리자 승인 경로다.
+    @Test
+    @DisplayName("연차 23일인 사람이 포상 7일을 신청해 승인받으면 상한 25일로 깎지 않고 30일이 된다")
+    void approvedAwardRequestIsAddedBeyondMaxAnnualDays() {
+        // given: 연차 상한 25일(기본 정책), 이번 기간 받은 연차 23일, 7일짜리 포상 항목으로 낸 신청
+        assertThat(policy.getMaxAnnualDays()).isEqualByComparingTo("25");
+        balances.get(currentPeriod).setGranted(new BigDecimal("23"));
+        AwardItem bigItem = new AwardItem("우수 사원", "연간 우수 사원 선정", new BigDecimal("7"), 1);
+        ReflectionTestUtils.setField(bigItem, "id", 2L);
+        when(itemRepository.findById(2L)).thenReturn(Optional.of(bigItem));
+        AwardDtos.Award applied = service.apply(10L, new AwardDtos.ApplyRequest(2L, null));
+
+        // when: 인사관리자가 승인
+        service.approve(applied.id(), 11L);
+
+        // then: 받은 연차 23일은 그대로, 포상 7일이 따로 붙어 잔여 30일(25일로 깎지 않음)
+        LeaveBalance b = balances.get(currentPeriod);
+        assertThat(b.getGranted()).isEqualByComparingTo("23");
+        assertThat(b.getAwarded()).isEqualByComparingTo("7");
+        assertThat(b.remaining()).isEqualByComparingTo("30");
+    }
+
     // 한 사람이라도 대상이 아니면 아무에게도 주지 않는다(일부만 지급되면 누가 받았는지 헷갈린다).
     @Test
     @DisplayName("관리 전용 계정이나 퇴사자가 끼면 아무에게도 지급하지 않는다")
