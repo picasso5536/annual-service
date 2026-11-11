@@ -56,7 +56,7 @@ sudo systemctl enable --now fail2ban
 서버/디스크가 물리적으로 탈취돼도 내용을 못 읽게:
 - **클라우드**: 볼륨 암호화 옵션 켜기(AWS EBS Encryption, GCP CMEK 등) — 체크박스 하나.
 - **온프렘**: 설치 시 **LUKS 디스크 암호화** 사용.
-- DB 백업 파일도 암호화 보관(`gpg` 등).
+- 앱이 만드는 DB 백업 파일(`pg_dump`)은 따로 암호화하지 않습니다(2026-10-29 결정). 그 안의 개인정보 칸은 이미 암호문이고(6장 "개인정보 칸 암호화"), 나머지(ID·날짜·숫자·회사 설정)는 평문입니다. 백업 폴더는 `install.sh` 가 앱 계정(uid 10001) 소유·700 으로 만듭니다.
 
 > 주의: 서버가 켜져 있고 root가 뚫리면 디스크 암호화는 무력화됩니다(이미 복호화 상태). 디스크 암호화는 **"꺼진 서버/디스크 도난"**에 대한 방어입니다.
 
@@ -64,14 +64,15 @@ sudo systemctl enable --now fail2ban
 
 ## 4. 비밀정보 관리 (Docker secrets)
 
-- **DB 비밀번호·SMTP 비밀번호·공휴일 API 키는 `.env` 평문이 아니라 Docker secret 파일로 관리**합니다.
-  - `secrets/db_password`, `secrets/mail_password`(SMTP 비밀번호), `secrets/holiday_api_key`(공휴일 API 키) → 컨테이너 내부 `/run/secrets/` 로만 주입, Spring `configtree` 로 로딩.
+- **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·개인정보 암호화 키는 `.env` 평문이 아니라 Docker secret 파일로 관리**합니다.
+  - `secrets/db_password`, `secrets/mail_password`(SMTP 비밀번호), `secrets/holiday_api_key`(공휴일 API 키), `secrets/data_key`(개인정보 암호화 키, 16진수 64자리) → 컨테이너 내부 `/run/secrets/` 로만 주입, Spring `configtree` 로 로딩.
   - postgres 는 `POSTGRES_PASSWORD_FILE`, backend 는 `configtree` 로 동일 시크릿을 읽습니다.
-  - `install.sh` 가 없으면 **자동 생성**(`db_password` 는 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 직접 입력). 수동 생성은 `.env.prod.example` 주석 참고.
+  - `install.sh` 가 없으면 **자동 생성**(`db_password`·`data_key` 는 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 직접 입력). 수동 생성은 [DEPLOY.md](../operations/DEPLOY.md) 6-2 참고.
+  - `data_key` 는 사본을 서버 밖에 따로 보관합니다. 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않고, 잃으면 DB 와 백업의 개인정보 칸을 풀 수 없습니다.
   - 메일 본문(임시 비밀번호·재설정 토큰)은 로그에 남기지 않습니다.
 - `.env`(LICENSE_KEY·접속주소 등)와 `secrets/` 는 **git 커밋 금지**(`.gitignore`). 권한: `chmod 600 .env`, `chmod 700 secrets && chmod 644 secrets/*`(파일 644 는 컨테이너의 비-root 사용자가 읽기 위함, 디렉터리 700 이 다른 사용자의 접근을 막음).
-- 시크릿 교체: `secrets/*` 파일 갱신 후, DB 비번은 컨테이너에서 `ALTER USER` 또는 볼륨 초기화로 맞춤.
-- **(선택·권장) 시크릿 암호화**: `secrets-encrypt.sh` 로 `secrets/` 를 AES-256 암호문 `secrets.enc/*.enc` 로 저장하고, **마스터키는 앱 폴더 밖(root 전용)** 에 분리 보관. 배포 시 `secrets-decrypt.sh`(또는 `install.sh`)가 복호화합니다. 암호문은 백업/보관이 안전하며, **마스터키는 반드시 별도 백업**(분실 시 복호화 불가).
+- 시크릿 교체: `secrets/*` 파일 갱신 후, DB 비번은 컨테이너에서 `ALTER USER` 또는 볼륨 초기화로 맞춤. **`data_key` 는 바꾸지 않습니다**(바꾸면 저장된 개인정보와 옛 백업을 읽지 못함).
+- 시크릿은 지금 `secrets/` 평문 파일(폴더 700)로 둡니다. 회사 키 관리 방식을 들이기 전의 임시 방식입니다(2026-11-05). 예전의 시크릿 암호화 보관 스크립트(`secrets-encrypt.sh`·`secrets-decrypt.sh`)는 쓰지 않기로 해 2026-11-10 삭제했습니다(점검 M3: 평문 없이 다시 돌리면 `data_key` 를 묻지 않고 새 값으로 덮어쓸 수 있었음).
 - **디스크 암호화(LUKS/클라우드 볼륨)** 를 함께 쓰면 "꺼진 서버/디스크 도난"까지 방어됩니다(3장).
 - 라이선스 **발급용 비공개 키**는 서버가 아니라 **별도 안전한 곳**(암호관리자/오프라인)에 보관.
 
@@ -93,7 +94,7 @@ sudo systemctl enable --now fail2ban
   - 세션 쿠키 `SESSION`: **HttpOnly · Secure · SameSite=Lax** (JS에서 읽을 수 없음)
   - **CSRF 보호**: `GET /api/auth/csrf` 로 `XSRF-TOKEN` 쿠키 발급 → POST/PUT/PATCH/DELETE 는 `X-XSRF-TOKEN` 헤더 필수(없으면 403). `XSRF-TOKEN` 쿠키는 **SameSite=Lax**(2026-11-03 ZAP Z5), Secure 는 HTTPS 요청일 때. 화면이 값을 읽어 헤더로 보내야 하므로 HttpOnly 는 일부러 끈다(다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다)
   - **로그인 시 세션 ID 재발급**(세션 고정 방어), 로그아웃(`POST /api/auth/logout`) 시 **그 사용자의 모든 세션 폐기**(모든 기기). 세션을 지우면(로그아웃·비밀번호 변경·재설정·퇴사) 그 사용자의 열린 실시간 연결에 `signed-out` 을 보내 화면이 로그인 상태를 다시 확인한다
-  - **자동 로그아웃 10분**(`SESSION_TIMEOUT`, 기본 10m): 화면이 클릭(터치)·키보드·스크롤 입력을 세어(마우스 이동은 제외) 그 시간 동안 없으면 `POST /api/auth/idle-logout` 으로 그 브라우저의 세션만 끝내고 로그인 화면으로 보낸다(1분 전 안내, 같은 브라우저의 탭끼리 공유). 화면이 스스로 하는 요청(알림 새로 고침·실시간 갱신)은 사용으로 치지 않는다. 시간은 `/api/auth/me` 의 `idleTimeoutSeconds` 로 화면에 알린다
+  - **자동 로그아웃 10분**(`SESSION_TIMEOUT`, 기본 10m): 화면이 클릭(터치)·키보드·스크롤 입력을 세어(마우스 이동은 제외) 그 시간 동안 없으면 `POST /api/auth/idle-logout` 으로 그 브라우저의 세션만 끝내고 로그인 화면으로 보낸다(1분 전 안내, 같은 브라우저의 탭끼리 공유). 화면이 스스로 하는 요청(알림 새로 고침·실시간 갱신)은 사용으로 치지 않는다. 시간은 `/api/auth/me` 의 `idleTimeoutSeconds` 로 화면에 알린다. 운영 compose(`docker-compose.prod.yml`)는 `SESSION_TIMEOUT` 을 컨테이너에 넘기지 않아, `.env` 에 적어도 10분 그대로다
   - 서버 세션도 같은 시간 동안 요청이 없으면 만료된다(브라우저를 닫은 경우). 쓰고 있는 동안에는 화면이 2분마다 알려 서버 세션이 먼저 끝나지 않는다. 서버 재시작 후에도 세션 유지(DB 저장). 세션 쿠키는 브라우저를 닫으면 지워진다
   - 로그인 유지(브라우저를 닫아도 로그인된 채로)는 없다. 로그인 화면의 "아이디 저장"은 아이디만 브라우저(localStorage)에 기억한다
   - 실시간 갱신 연결(`GET /api/realtime`, SSE)은 로그인한 사람만 열 수 있고, "바뀜" 신호만 보낸다(데이터 없음). 화면은 기존 API(권한 검사 그대로)로 다시 불러온다. 숨은 탭은 연결을 끊는다. 로그인·로그아웃은 신호를 보내지 않는다
@@ -104,6 +105,8 @@ sudo systemctl enable --now fail2ban
   - **재설정 링크**: 토큰은 SHA-256 해시만 저장, 30분 유효·1회용, 새 토큰 발급 시 이전 토큰 무효화, 비밀번호 찾기 응답은 계정 존재 여부와 무관하게 동일(계정 존재 비노출), 이메일당 30분 1회·접속 IP당 1시간 20회 제한
   - **새 비밀번호 규칙**(내 비밀번호 변경·재설정 링크, `PasswordPolicy`, 화면 `passwordSchema.ts` 도 같은 규칙): KISA 기준. 영문 대문자·소문자·숫자·특수문자(ASCII 기호)만 쓸 수 있고(한글·공백 불가), 그중 3종류 이상이면 8자·2종류면 10자 이상, 72자 이하(BCrypt 한도 72바이트. 넘으면 500 대신 안내), 아이디(이메일 @ 앞부분) 포함 금지. 내 비밀번호 변경에서 지금과 같은 비밀번호는 서버에서도 거부한다. 이미 쓰고 있는 비밀번호는 다시 검사하지 않는다. 규칙에 안 맞으면 재설정 링크를 쓰지 않은 채로 둔다
   - 비밀번호 변경·재설정 시 **다른 세션 종료**(변경 시 현재 세션 ID 재발급, 재설정 시 해당 사용자의 모든 세션 종료)
+  - 내 비밀번호 변경에서 현재 비밀번호를 5번 틀리면 10분 동안 변경을 막는다(직원별, 메모리 기록, 맞히면 초기화). 로그인된 세션을 가로챈 사람이 현재 비밀번호를 계속 맞혀 보지 못하게 한다
+  - 내 비밀번호 변경(`EmployeeService.changeMyPassword`)도 로그인처럼 트랜잭션으로 감싸지 않는다. 비밀번호 비교·해시 계산 동안 DB 연결을 붙잡지 않고, 조회·저장만 각각 짧게 한다(2026-11-10 점검 M2). 새 비밀번호가 지금과 같으면 비교 전에 먼저 거절한다
 - **경로 인코딩 우회 방지**: 계정 상태·라이선스·점검 필터와 감사 기록·실시간 신호는 디코딩한 경로(`RequestPaths`)로 판단한다. 경로에 영문·숫자·`-._~` 를 퍼센트 인코딩한 요청(`/%61pi/...`, `/%65xport`)은 400(`EncodedPathRejectFilter`)
 - **로그인 브루트포스 방어**: 접속 IP당 5회 연속 실패 시(틀릴 때마다 "(n / 5)" 안내) 그 IP의 로그인 시도를 10분 차단(HTTP 429, "로그인 시도가 너무 많습니다. 나중에 다시 시도해주세요." 안내, 남은 시간은 보이지 않음). 계정은 잠그지 않아 다른 사람이 남의 아이디로 일부러 틀려도 본인 로그인은 막히지 않는다. IP 는 Caddy 의 X-Forwarded-For 기준이며 서버 재시작 시 기록이 지워진다. 마지막 실패 뒤 10분 동안 더 틀리지 않으면 실패 횟수를 잊는다. 로그인에 성공하면 그 아이디로 틀린 횟수만 지운다(다른 아이디로 틀린 횟수는 남아, 남의 비밀번호를 틀리다가 자기 계정으로 로그인해 횟수를 지우는 우회를 막는다)
   - 시도는 비밀번호를 비교하기 **전에** 먼저 센다(`LoginAttemptService.tryAcquire`, 맞으면 되돌림) — 한꺼번에 보낸 요청도 5번까지만 들어간다. 막힌 동안의 요청은 처음 한 번만 감사 기록에 남기고 나머지는 DB 를 쓰지 않는다
@@ -113,24 +116,35 @@ sudo systemctl enable --now fail2ban
 - **보안 응답 헤더**: Content-Security-Policy, Referrer-Policy, Permissions-Policy, X-Frame-Options: DENY, X-Content-Type-Options: nosniff
   - CSP(`SecurityConfig.CONTENT_SECURITY_POLICY`): 스크립트·연결·글꼴·그림은 같은 출처만(그림·글꼴은 data: 도), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `form-action 'self'`(default-src 로 대신 정해지지 않아 따로 적음, 2026-11-03 ZAP Z4). `style-src` 는 UI 라이브러리의 인라인 style 때문에 `'unsafe-inline'` 을 둔다
 - **비밀정보 Docker secrets 분리**
+- **개인정보 칸 암호화**(AES-256-GCM, 2026-10-30, V33~V35): 직원 이메일·이름·전화번호, 휴가의 신청·반려·취소 사유, 포상의 신청·반려·회수 사유, 일정 제목·내용, 알림 제목·문구, 이벤트 로그의 처리자 이름·상세, 촉진 안내 메일 주소(16칸)를 백엔드가 암호화해 저장한다(엔티티 칸의 `@Convert(converter = EncryptedStringConverter.class)`, `common/crypto`). 직원 입사일·퇴사일도 같은 방식(`EncryptedLocalDateConverter`)이고, 로그인 세션 내용(`spring_session_attributes`)도 저장할 때 암호화한다(`SessionEncryptionConfig`)
+  - 암호화할 때마다 새 nonce(12바이트)를 써서 같은 값도 매번 다른 암호문이 된다. 그래서 이 칸들로는 DB 에서 찾거나 정렬하지 않는다. 로그인·이메일 중복 검사는 HMAC-SHA256 지문 칸 `email_hash` 로 하고, 이름 등 글자 검색은 읽어 온 뒤 자바에서 한다
+  - 키는 `app.crypto.key`(16진수 64자리, 운영·testenv 는 Docker secret `data_key`). 없거나 형식이 틀리면 앱이 켜지지 않는다. 키를 바꾸면 저장된 값과 옛 백업을 풀 수 없으므로 바꾸지 않는다. 기준·분류: [개인정보 칸 암호화 결정](../decisions/2026-10-29-personal-data-encryption.md)
+  - 비밀번호(BCrypt)·재설정 토큰(SHA-256)은 이미 일방향 해시라 암호화 대상이 아니다. 네이티브 SQL·JdbcTemplate 은 변환기를 거치지 않는다
+- **엑셀 내려받기 보호**(`excel/ProtectedExportService`, 2026-10-30): 연차현황표 엑셀(`POST /api/reports/leave-usage/export`)과 사용자 엑셀(`POST /api/employees/export`)은 사유(필수, 200자까지)를 받고, 내려받을 때마다 새 무작위 비밀번호(12자, `SecureRandom`)로 파일을 암호화한다(오피스 Agile 암호화, AES-256)
+  - 비밀번호는 내려받은 사람 본인에게 요청 안에서 바로 메일로 보낸다. 메일 주소가 없는 `admin` 은 화면에서 고른 재직자에게 보낸다. 메일이 실패하면 파일을 주지 않는다(502 `EXPORT_MAIL_FAILED`)
+  - 비밀번호는 메일 본문에만 쓰고 DB·서버 로그·이벤트 로그·응답에 남기지 않는다. 이벤트 로그 상세에는 사유·받는 사람·조회 조건만 붙인다
+- **한 줄 입력 칸의 제어 문자 거부**(`common/validation/SingleLine`, 2026-11-03 ZAP Z1): 이름·전화번호·부서명·직급명·휴가 종류 이름과 코드·일정 제목 등 한 줄 칸에 줄바꿈·탭 같은 제어 문자(`Character.isISOControl`)가 있으면 400("{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."). 이름의 `\r` 하나로 리포트 엑셀이 모두 500 이 되던 문제를 막는다. 사유·일정 내용·메일 본문처럼 여러 줄인 칸은 해당 없다. 직원 엑셀 가져오기도 같은 검사를 한다
+- **메일 전송 암호화(STARTTLS)**: 운영 compose 는 `MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED` 를 기본 `true` 로 넘겨, 메일 서버와 암호화 연결이 안 되면 평문으로 보내지 않고 발송 실패로 둔다(2026-11-03 ZAP Z3). 앱 기본값(로컬·testenv 의 mailpit)은 끔이고, `MAIL_STARTTLS_REQUIRED` 를 따로 정하지 않으면 `MAIL_STARTTLS` 를 따른다
 - 운영 프로파일에서 **Swagger/OpenAPI 문서 비활성**(API 명세 비노출)
 - **Docker 컨테이너 비-root 실행**(uid 10001)
 - **요청 크기 제한**(메모리 소진/DoS 완화)
   - 파일 업로드가 아닌 요청 본문은 1MB 까지(길이를 미리 알리지 않는 chunked 요청 포함). 넘으면 413 `REQUEST_TOO_LARGE`(`RequestBodyLimitFilter`)
-  - 직원 엑셀 등록(multipart)은 파일 5MB·요청 8MB(`spring.servlet.multipart`). 압축 폭탄은 항목 20MB·압축 비율로 막고, 한 번에 2000명까지, 엑셀이 아닌 파일은 400
+  - 직원 엑셀 등록(multipart)은 파일 5MB·요청 8MB(`spring.servlet.multipart`). 압축 폭탄은 항목 20MB·압축 비율로 막고, 한 번에 2000명까지, 엑셀이 아닌 파일은 400. 비밀번호가 걸린 파일(내보낸 엑셀을 그대로 올린 경우)도 풀고 올리라는 안내와 함께 400 이다(서버가 비밀번호를 받아 풀지 않음)
   - 올린 파일은 5MB(파일 한도와 같음)까지 메모리에서만 다룬다(`file-size-threshold`, 2026-11-03 ZAP Z6). 직원 명단이 디스크 임시 폴더에 남지 않는다. 엑셀을 읽는 POI 도 메모리에서 푼다(임시 파일 없음)
   - 운영 Caddy 는 모든 요청 본문을 10MB 까지만 앱으로 넘긴다(`Caddyfile` 의 `request_body`)
   - 올리는 요청에만 적용하며, 내려받기(리포트 엑셀·백업)는 제한하지 않는다
-- 목록 API 의 page·size 범위 제한(page ≥ 0, size 1~100, 사용자 목록은 리포트 화면 때문에 1~1000)
+- 목록 API 의 page·size 범위 제한(page 0~100000, size 1~100, 사용자 목록은 리포트 화면 때문에 1~1000). 범위를 넘는 값은 400 이 아니라 범위 끝 값으로 맞춘다(`PageRequests`)
+- 목록 검색어는 100자·서로 다른 단어 10개까지(넘으면 400, `common/search/SearchKeywords`, 2026-11-10 점검 L6). 단어마다 검색 조건이 붙어 단어 수천 개로 응답을 수십 초 묶거나 500 을 내던 것을 막는다. 화면 검색칸도 `maxLength` 100
 - **사용자 관리 비밀번호 입력 마스킹**
 - 관리 전용 계정(`admin`)은 퇴사 처리·역할 변경을 막는다. 휴가는 직원처럼 쓸 수 있지만 리포트 엑셀·사용자 엑셀 내보내기·라이선스 인원 수에서는 뺀다
-- **동료의 병가·경조사 종류 숨김**: 본인·인사관리자·시스템 관리자·그 직원을 맡은 팀장이 아니면 캘린더·대시보드에서 "이름 - 휴가"로만 보인다(건강·가족사 노출 방지)
+- **동료의 병가·경조사 종류 숨김**: 휴가 종류마다 "동료에게 휴가 종류 비공개" 스위치가 있고(기본 데이터는 병가·경조사가 켜짐), 켠 종류는 본인·인사관리자·시스템 관리자·그 직원을 맡은 팀장이 아니면 캘린더·대시보드에서 "이름 - 휴가"로만 보인다(건강·가족사 노출 방지)
 - 로그인 후 돌아갈 주소·알림 링크는 같은 사이트 주소일 때만 이동한다(제어 문자·`\` 거부)
-- 부서 API 는 부서장을 직접 받지 않는다(부서장은 사용자 관리에서만 정해짐 — 결재자를 엉뚱하게 지정할 수 없게)
-- 전역 예외 처리로 **스택트레이스 미노출**, DB 제약 위반은 재시도 가능한 409로 매핑
+- 부서 추가·수정 API 는 부서장을 받지 않는다. 부서장은 사용자 관리("맡을 부서")나 부서 수정 창의 팀장 지정(`PUT /api/departments/{id}/lead`, 인사관리자·시스템 관리자)으로만 정하고, 두 길 모두 같은 규칙(`TeamLeadAssigner.assign`)을 거친다(결재자를 엉뚱하게 지정할 수 없게)
+- 팀장이 등록하는 일정은 참석 대상과 안내 메일 받는 사람을 맡은 팀(하위 포함)으로만 고를 수 있다(2026-10-28 점검 M1·M4). 안내(notice) 없이 API 로 보낸 참석 대상 일정도 앱 알림은 참석 대상에게만 가고 자동 메일은 없다(2026-11-10 점검 M1, 전에는 재직자 전원에게 갔음)
+- 전역 예외 처리로 **스택트레이스 미노출**, DB 제약 위반은 재시도 가능한 409로 매핑. 잘못된 주소 조건(`?=abc`)은 500 이 아니라 400, 목록 조건의 빈 값(`?statuses=,`)은 "조건 없음"으로 본다(2026-11-03 ZAP Z2)
 - 관리 전용 계정(`admin`)의 기본 비밀번호는 `admin1234!` 이며 운영(prod)은 **첫 로그인 때 비밀번호 변경 강제**(`app.admin.initial-password` 로 값을 지정하면 변경 강제 없음), 기본 실행 프로파일 **prod**(개발용 시크릿 폴백 차단)
   - ❓ 초기 비밀번호가 고정값인 문제는 운영 항목으로 보류 중 → 7장. 설치 직후 바로 바꾸세요
-- 모든 변경·로그인 **감사 로그** 기록(이벤트 로그 화면)
+- 모든 변경·로그인 **감사 로그** 기록(이벤트 로그 화면). 엑셀 내보내기·백업 파일 내려받기와 예약 작업의 자동 실행 결과도 남긴다. 단순 조회는 남기지 않는다
 - **감사 로그 누락 방지**: 저장 직전 모든 칸을 칸 길이에 맞춰 자르고(상세는 "…(잘림)" 표시) NUL 문자를 지운다(`AuditService.save`). 대상 번호는 경로 변수를 숫자로 풀어 쓴다(`0000…02` → 2). 넘치는 값으로 INSERT 를 실패시켜 기록 없이 변경·내려받기를 하던 길(M4)을 막는다. 기록 실패는 요청을 막지 않고 ERROR 로그를 남긴다
 - **라이선스 키** 집행(만료·사용자수·설치처) — [DEPLOY.md](../operations/DEPLOY.md) 라이선스 장 참고
 
@@ -140,7 +154,7 @@ sudo systemctl enable --now fail2ban
 - backend(8080)·postgres(5432) **외부 미노출**(내부 네트워크 전용), web(80/443)만 공개
 - 의존성 최신 유지: Spring Boot **4.1.1**(Spring Security 7.1.1)·POI 5.4.0·springdoc 3.1.1
   - Boot 4.1.1 이 관리하는 Tomcat 11.0.24 · Jackson 3.1.5/2.21.5 에 알려진 CVE 가 있어 `backend/build.gradle.kts` 에서 **Tomcat 11.0.26 · Jackson 3.1.7 / 2.21.7** 로 덮어쓴다(2026-10-20, OSV 재조회 결과 남은 항목 없음). Boot 를 4.1.2 이상으로 올릴 때 그 관리 버전이 이보다 같거나 높으면 덮어쓰기 세 줄을 지운다.
-- `.gitignore` 에 `secrets/`·`secrets.enc/`·`*.key`·`master.key`·`*.pem`·배포 산출물 제외
+- `.gitignore` 에 `secrets/`·`secrets.enc/`·`*.key`·`master.key`·`*.pem`·`application-secret.yml`·`.env*`·DB 덤프(`*.dump`)·배포 산출물 제외
 
 ### 6-2. 신뢰성/정합성 통제
 - 연차 잔액 **낙관적 락(@Version)** + 승인 시점 잔액 재검증 → 동시 승인 over-spend/lost-update 방지
@@ -148,7 +162,7 @@ sudo systemctl enable --now fail2ban
 - **활성 정책 단일 보장**(부분 유니크 인덱스), 사용자 생성 **직렬화**(advisory lock)로 라이선스 인원 초과 방지
 - 부서 구조 변경(상위 부서 이동 등) **직렬화**(advisory lock, `DepartmentRepository.lockTree`) → 두 관리자가 동시에 부서를 서로의 하위로 옮겨 생기던 순환 방지. 하위 부서 재귀 쿼리(`UNION`)·상위 부서를 따라가는 탐색(`Department.selfAndAncestors`)은 혹시 순환이 있어도 끝난다
 
-> 정적(SonarQube)·동적(OWASP ZAP) 기준 취약점 점검을 여러 차례 수행하고 발견 항목을 조치했습니다(2026-07-07 기준). SQL 인젝션(파라미터 바인딩)·RCE·로그 인젝션 소지 없음 확인. 정확한 의존성 CVE 전수 확정은 Trivy/OWASP-Dependency-Check 스캔을 권장합니다.
+> 정적(SonarQube)·동적(OWASP ZAP) 기준 취약점 점검과 코드 점검을 여러 차례 수행하고 발견 항목을 조치했습니다(SonarQube 2026-10-29, ZAP Active Scan 2026-11-03, 코드 점검 2026-11-10 기준). SQL 인젝션(파라미터 바인딩)·RCE·로그 인젝션 소지 없음 확인. 정확한 의존성 CVE 전수 확정은 Trivy/OWASP-Dependency-Check 스캔을 권장합니다.
 
 ---
 
@@ -156,7 +170,10 @@ sudo systemctl enable --now fail2ban
 
 - [2026-10-13 보안 점검](../decisions/2026-10-13-security-review.md), [2026-10-14 취약점 분석](../decisions/2026-10-14-security-review.md)에서 고친 항목(경로 인코딩 우회 H1, 로그인 DB 연결 고갈 M1·L6, 요청 크기 M2, 부서 순환 M3 등)은 6장에 반영했습니다.
 - 항목마다 고쳤는지·하지 않기로 했는지는 [2026-10-14 취약점 분석](../decisions/2026-10-14-security-review.md)의 결정·진행 표에 적습니다.
-- ❓ 운영(설치·배포) 항목은 2026-10-13 에 보류했습니다: admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, HTTP 평문(모드 B), Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전.
+- [2026-10-28 취약점 점검](../decisions/2026-10-28-security-review.md)(그 뒤 변경분)은 중간 4건·낮음 7건을 고쳤고 그 문서의 결정·진행 표에 적었습니다(팀장 담당 범위 M2, 일정 참석 대상·안내 메일 받는 사람 M1·M4, 업로드 경로 외 multipart L3 등).
+- [2026-11-03 ZAP Active Scan](../decisions/2026-11-03-zap-active-scan.md)의 Z1~Z6(한 줄 칸 제어 문자, 400 이어야 할 요청, 메일 STARTTLS 필수, CSP `form-action`, XSRF-TOKEN SameSite, 업로드 임시 파일)은 모두 고쳐 6장에 반영했습니다. 오탐·의도한 설정·운영 항목은 그 문서의 "하지 않음" 표에 있습니다.
+- [2026-11-10 문서 대조·취약점 점검](../decisions/2026-11-10-fable-review.md)에서 고친 것: M1 일정 알림 범위(`4b87c6f2`), M2 내 비밀번호 변경 트랜잭션(`f39abf3b`), M3 시크릿 암호화 스크립트 삭제(`d76dd229`), L6 검색어 상한(`f44314a5`), L7 리포트 엑셀 요청의 빈 값(`f1cda1a1`).
+- ❓ 운영(설치·배포) 항목은 2026-10-13 에 보류했습니다: admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, HTTP 평문(모드 B), Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전. 시크릿·개인정보 키 보관도 지금은 `secrets/` 평문 파일이며, 회사 키 관리 방식을 들일 예정입니다(4장).
 
 ---
 
@@ -167,4 +184,5 @@ sudo systemctl enable --now fail2ban
 - [ ] `.env` 권한 600, git 미포함 / `secrets/` 권한 디렉터리 700·파일 644, git 미포함
 - [ ] DB 비번은 **Docker secrets(`secrets/*`)** 로 관리(무작위·강력)
 - [ ] 라이선스 비공개 키 서버 밖 보관
-- [ ] 정기 백업(암호화) + 자동 보안 업데이트
+- [ ] `secrets/data_key`(개인정보 암호화 키) 사본 서버 밖 보관
+- [ ] 정기 백업(백업 폴더 앱 계정 소유·700) + 자동 보안 업데이트

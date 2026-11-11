@@ -34,7 +34,7 @@
 
 > **키 쌍을 새로 만들어야 할 때만** (예: 비공개 키 유출) 아래를 수행하세요. 새 공개키를 앱에 넣고 **재빌드·재배포**해야 하며, 기존 라이선스는 모두 무효가 됩니다.
 > ```powershell
-> cd C:\alwork
+> cd <프로젝트 폴더>
 > .\gradlew.bat :backend:compileJava
 > java -cp backend\build\classes\java\main com.company.leave.license.tool.LicenseTool keygen
 > # 출력된 PUBLIC KEY → LicenseService.PUBLIC_KEY_B64 교체 후 재빌드
@@ -47,10 +47,11 @@
 
 ### 준비 (최초 1회 / 코드 변경 후)
 ```powershell
-$env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
-cd C:\alwork
+$env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'   # JDK 21 경로 예시(설치 위치에 맞춤)
+cd <프로젝트 폴더>
 .\gradlew.bat :backend:compileJava
 ```
+> 발급 도구(`LicenseTool`)는 JDK 클래스만 써서, 컴파일된 클래스 폴더만으로 실행됩니다.
 
 ### 발급 명령
 ```powershell
@@ -117,7 +118,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 | 고객 증상 | 원인 | 조치 |
 |-----------|------|------|
-| 로그인 등 모든 기능 차단 | 키 미설정/만료/위조 | `LICENSE_KEY` 확인, 만료면 재발급 |
+| 로그인 등 모든 기능 차단 | 키 미설정/만료/위조 | `GET /api/license` 의 `reason`(또는 백엔드 로그의 `[LICENSE] 유효하지 않음`)으로 사유 확인, `LICENSE_KEY` 확인, 만료면 재발급 |
 | "설치처(host) 불일치" | `LICENSE_HOST` ≠ 발급 host | 값 일치시키거나 올바른 host로 재발급 |
 | 직원 등록(엑셀 일괄 등록 포함) 시 "최대 사용자 수 도달" | 재직 직원 수(관리 전용 계정 제외)가 maxUsers 에 도달 | 인원 상향해 재발급 |
 

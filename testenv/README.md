@@ -13,6 +13,7 @@
 | 받은 메일 | http://localhost:8025 |
 
 - 두 주소 모두 이 PC에서만 열립니다.
+- DB 프로그램(HeidiSQL 등)으로 볼 때는 `127.0.0.1:15432`(DB `annual_leave`, 사용자 `leave`, 비밀번호는 `testenv/secrets/db_password`)로 접속합니다. 이 PC에서만 열리고, 개발 DB(5432)와 겹치지 않습니다. 개인정보 칸은 암호문으로 보입니다.
 - HTTP라서 세션 쿠키의 `Secure`(HTTPS에서만 전송) 설정을 껐습니다.
 - 취약점 점검을 하면 "암호화되지 않은 접속"과 "Secure 없는 쿠키"가 나옵니다. 둘 다 HTTP 모드라서 생기는 것으로, 이미 알고 있는 항목입니다.
 
@@ -30,12 +31,18 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 ```
 
 - 코드를 고친 뒤 `setup.ps1`을 다시 실행하면 새 jar로 바뀝니다.
+- main 코드가 바뀌면 다시 빌드합니다. 그 전에 DB를 덤프해 둡니다.
+  ```powershell
+  docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc > <저장 폴더>\testenv-<날짜>.dump
+  ```
+  되돌릴 때는 backend 컨테이너를 멈춘 상태에서 `pg_restore --clean --if-exists --no-owner --single-transaction` 으로 복원합니다. 덤프 파일은 저장소 안에 두지 않습니다.
 - 처음 실행할 때는 이미지를 받고 빌드하느라 몇 분 걸립니다.
 
 ### 휴대폰·다른 PC에서 접속 (사내망에 열기)
 
 ```powershell
 .\testenv\setup.ps1 -SkipBuild -Lan   # 사내망에 연다 → http://<이 PC IP>:8088 (끝에 주소를 알려 줌)
+.\testenv\setup.ps1 -SkipBuild -LanIp 192.168.0.10   # IP 를 못 찾거나 직접 정할 때
 .\testenv\setup.ps1 -SkipBuild        # 다시 이 PC 전용으로 닫는다
 ```
 
@@ -72,6 +79,8 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
   - 승인 1건
   - 승인 뒤 취소 요청 1건
 - 직원은 앱의 API로 만들었습니다. 그래서 연차는 앱이 실제로 계산한 값입니다.
+- 직급 목록(인사팀장·재무 담당·개발팀장·파트장·엔지니어 등)도 API로 만들어 계정마다 하나씩 부여했습니다.
+- 팀장 계정은 표의 부서를 맡고 있습니다. `hr@example.com`은 인사 관리자 권한과 경영지원팀 팀장 권한을 함께 가집니다.
 - 비밀번호만 DB에 직접 넣었습니다. 그래서 테스트 계정은 첫 로그인 때 비밀번호를 바꾸라고 하지 않습니다.
 - 계정 생성 안내 메일(임시 비밀번호)은 받은 메일 화면에 그대로 남아 있습니다.
 
