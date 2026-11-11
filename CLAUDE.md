@@ -6,6 +6,15 @@ Internal annual-leave (연차) management system: Spring Boot 4.1 / Java 21 back
 
 **Always reply to the user in Korean**: every answer, plan, report, question and summary, every time, even when the question, code or tool output is in English (user rule, 2026-11-10). Code, identifiers and this file stay in English.
 
+## Sub-agents: split work by role (user rule, 2026-11-11)
+
+When a request has several independent parts, split it into roles and run sub-agents (the Agent tool) in parallel instead of doing everything in the main session.
+- Typical splits: one agent per file group when updating several docs; implementation, security review and test runs as separate agents for a feature; one agent per area for a code-vs-doc check.
+- Project agents (`~/.claude/agents/`): `feature-dev` (implements on its own worktree branch, never merges), `security-reviewer` (finds H/M/L issues, edits nothing), `test-runner` (runs the non-Docker backend tests and the frontend build, reports only). `doc-writer` targets the old `developer-guide.md` / `topics/*.md`, which are no longer updated (see "Docs to keep in sync"), so use `general-purpose` agents for other docs.
+- Give each agent a narrow brief: its goal, its files, the sources of truth (code first), and the rules that apply to it (no commits or merges unless asked, no Docker, no edits outside its files). Agents running at the same time must not edit the same file.
+- The main session stays the lead: it splits the work, checks each agent's result against the code before accepting it, commits, and reports to the user. After assigning work, show the user a list of what is running, what is left and what is done.
+- Do small tasks (a few tool calls, one known file) directly; an agent is not worth it there.
+
 ## Commands
 
 Run from the repo root on Windows (use `./gradlew` on Unix).
