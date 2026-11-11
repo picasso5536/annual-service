@@ -43,7 +43,9 @@ public class LeaveAccrualCalculator {
                 return BigDecimal.ZERO;
             }
             int months = monthsCompleted(hireDate, asOf);
-            return BigDecimal.valueOf(Math.min(policy.getMonthlyAccrualMax(), months));
+            // 연차 상한도 적용한다: 상한을 0일(또는 11일 아래)로 둬도 월차만 상한을 넘겨 쌓이던 것을 막는다(2026-11-11 사용자 결정)
+            return BigDecimal.valueOf(Math.min(policy.getMonthlyAccrualMax(), months))
+                    .min(policy.getMaxAnnualDays());
         }
         return serviceEntitlement(completedYears, policy);
     }

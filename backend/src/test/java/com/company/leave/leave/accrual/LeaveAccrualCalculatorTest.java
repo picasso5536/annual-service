@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  * 연차 부여 일수 계산기({@code LeaveAccrualCalculator}): 근로기준법 제60조 기반 순수 계산.
  *
  * <p>지키는 규칙(docs/policy/policy-overview.md 2장): 1년 미만은 1개월 개근마다 1일(최대 11일),
- * 1년 이상 15일, 3년부터 2년마다 1일 가산, 상한 25일, 회계연도 기준 도중 입사는 남은 기간 비례.
+ * 1년 이상 15일, 3년부터 2년마다 1일 가산, 상한 25일(1년 미만 월차에도 적용, 2026-11-11), 회계연도 기준 도중 입사는 남은 기간 비례.
  * 회계연도 시작일이 그 달에 없는 날이면 말일로 보는 보정은 커밋 34f5659.
  * 기준일(asOf)에 어느 날짜를 넣을지는 {@code LeavePeriodCalculator} 가 정하고, 여기서는 기준일이 주어졌을 때의 일수만 본다.
  */
@@ -123,6 +123,48 @@ class LeaveAccrualCalculatorTest {
             assertThat(calc.annualEntitlement(
                     LocalDate.of(2000, 1, 1), LocalDate.of(2026, 1, 1), hireDatePolicy()))
                     .isEqualByComparingTo("25");
+        }
+
+        // 2026-11-11 선임 예시: 가산량을 크게 잡으면 3년차에 15 + 11 = 26일이 계산된다. 상한 25일에서 잘려야 한다.
+        @Test
+        @DisplayName("가산 일수가 커서 3년차 계산값이 26일이어도 상한 25일로 자른다")
+        void largeIncrementIsCappedAtMax() {
+            // given: 기본 15일, 2년마다 11일 가산, 상한 25일
+            LeavePolicy bigIncrement = policyWith(BigDecimal.valueOf(15), BigDecimal.valueOf(11), BigDecimal.valueOf(25));
+
+            // when & then: 2023-01-01 입사, 2026-01-01 기준 근속 3년 → 계산 26일, 25일로 자름
+            assertThat(calc.annualEntitlement(LocalDate.of(2023, 1, 1), LocalDate.of(2026, 1, 1), bigIncrement))
+                    .isEqualByComparingTo("25");
+        }
+
+        // 2026-11-11 사용자 결정: 1년 미만 월차도 연차 상한을 넘지 않는다. 전에는 상한 0일이어도 월차가 11일까지 쌓였다.
+        @Test
+        @DisplayName("연차 상한이 0일이면 1년 미만 월차도 0일, 상한 5일이면 월차도 5일까지만 쌓인다")
+        void monthlyAccrualIsCappedAtMax() {
+            // given: 기본 0일·상한 0일 정책, 상한만 5일인 정책(월차 상한은 둘 다 11일)
+            LeavePolicy zeroCap = policyWith(BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO);
+            LeavePolicy cap5 = policyWith(BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.valueOf(5));
+            LocalDate hire = LocalDate.of(2025, 1, 1);
+
+            // when & then: 상한 0일 → 8개월을 채워도 0일, 근속 5년도 0일
+            assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 9, 1), zeroCap)).isEqualByComparingTo("0");
+            assertThat(calc.annualEntitlement(LocalDate.of(2021, 1, 1), LocalDate.of(2026, 1, 1), zeroCap))
+                    .isEqualByComparingTo("0");
+            // when & then: 상한 5일 → 8개월을 채워도 5일, 3개월이면 그대로 3일
+            assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 9, 1), cap5)).isEqualByComparingTo("5");
+            assertThat(calc.annualEntitlement(hire, LocalDate.of(2025, 4, 1), cap5)).isEqualByComparingTo("3");
+        }
+
+        // 준비: 입사일 기준, 2년마다 가산, 월차 켜짐·월차 상한 11일에 기본·가산·상한만 바꾼 정책
+        private LeavePolicy policyWith(BigDecimal base, BigDecimal increment, BigDecimal max) {
+            LeavePolicy p = LeavePolicy.createDefault();
+            p.apply(new LeavePolicy.Settings(
+                    GrantBasis.HIRE_DATE, 1, 1,
+                    base, 2, increment, max,
+                    true, 11,
+                    false, true, false, 0, 0, 0,
+                    true));
+            return p;
         }
     }
 
