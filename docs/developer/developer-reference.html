@@ -756,7 +756,7 @@
   <tr><td><code>frontend/src/</code></td><td>프런트엔드 소스. 아래 "프런트엔드 폴더" 표 참조</td></tr>
   <tr><td><code>docker-compose.yml</code></td><td>로컬 개발용 DB(및 선택 백엔드) 구성</td></tr>
   <tr><td><code>docker-compose.prod.yml</code></td><td>운영 배포 구성(web, backend, postgres, Docker secrets)</td></tr>
-  <tr><td><code>install.sh</code>, <code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td><td>리눅스 서버 설치 및 시크릿 암·복호화 스크립트</td></tr>
+  <tr><td><code>install.sh</code></td><td>리눅스 서버 설치 스크립트</td></tr>
   <tr><td><code>scripts/</code></td><td><code>package-deploy.ps1</code>(배포 패키지 생성), 스모크 테스트 스크립트</td></tr>
   <tr><td><code>testenv/</code></td><td>운영과 같은 구성의 기능 테스트 환경(HTTP 8088, mailpit 8025, DB 15432)</td></tr>
   <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서, 사용자 안내서(<code>docs/user/</code>). 본 문서는 규칙의 근거로 결정 문서(<code>docs/decisions/</code>)를 인용한다</td></tr>
@@ -937,7 +937,7 @@ npm run dev</code></pre>
   <tr><th>파일</th><th>용도</th></tr>
   <tr><td><code>docker-compose.prod.yml</code></td><td>운영 compose 구성</td></tr>
   <tr><td><code>.env.prod.example</code></td><td>환경 변수 예시(저장소에는 포함되지 않으며 작업 PC 에 있어야 한다. 없으면 스크립트가 중단된다. 3-5 장의 변수 표로 다시 만들 수 있다)</td></tr>
-  <tr><td><code>install.sh</code>, <code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td><td>설치·시크릿 스크립트(줄바꿈을 LF 로 변환하여 복사)</td></tr>
+  <tr><td><code>install.sh</code></td><td>설치 스크립트(줄바꿈을 LF 로 변환하여 복사)</td></tr>
   <tr><td><code>backend/Dockerfile</code>, <code>backend/app.jar</code></td><td>백엔드 이미지 빌드 재료</td></tr>
   <tr><td><code>frontend/Dockerfile</code>, <code>frontend/Caddyfile</code></td><td>Caddy 이미지 빌드 재료</td></tr>
   <tr><td><code>docs/operations/DEPLOY.md</code></td><td>있으면 함께 포함</td></tr>
@@ -963,7 +963,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <li>OS 확인: <code>--os ubuntu|centos</code> 로 받는다. 없으면 메뉴(1 Ubuntu/Debian, 2 CentOS/RHEL/Rocky/AlmaLinux)를 띄우고, 엔터만 누르면 <code>/etc/os-release</code> 로 알아낸 값을 쓴다.</li>
   <li>Docker Engine, CLI, containerd, buildx, compose 플러그인을 공식 저장소에서 설치하고 서비스를 활성화한다. 이미 설치되어 있으면 건너뛴다. sudo 를 실행한 사용자를 <code>docker</code> 그룹에 추가한다.</li>
   <li>압축본(<a href="#s3-2">3-2 장</a> ④에서 작업 PC 의 <code>package-deploy.ps1</code> 로 만든 <code>annual-leave-deploy.tar.gz</code>)을 풀어 <code>annual-leave/</code> 로 이동한다. <code>-f</code> 가 없으면 지금 폴더, 홈 폴더(<code>~</code>), <code>install.sh</code> 가 있는 폴더 순서로 찾는다. <code>install.sh</code> 는 압축본 안에도 들어 있어서, 압축을 먼저 풀고 <code>annual-leave/</code> 안에서 실행하면 그 폴더에 <code>docker-compose.prod.yml</code> 이 있으므로 이 단계를 건너뛴다.</li>
-  <li>시크릿 준비: <code>secrets/</code> 폴더에 비밀번호·키 파일 4개를 만든다. <code>secrets.enc/</code> 와 <code>secrets-decrypt.sh</code> 가 있으면 새로 만들지 않고 암호문을 풀어 꺼낸다. 파일별 값과 권한은 <a href="#s3-4">3-4 장</a>. 메일 비밀번호나 공휴일 키 파일이 비어 있으면 값을 넣는 명령(<code>sudo nano …</code>, <code>restart backend</code>)을 화면에 보여 준다.</li>
+  <li>시크릿 준비: <code>secrets/</code> 폴더에 비밀번호·키 파일 4개를 만든다. 이미 있는 파일은 건드리지 않는다. 파일별 값과 권한은 <a href="#s3-4">3-4 장</a>. 메일 비밀번호나 공휴일 키 파일이 비어 있으면 값을 넣는 명령(<code>sudo nano …</code>, <code>restart backend</code>)을 화면에 보여 준다.</li>
   <li>백업 폴더 준비: <code>.env</code> 의 <code>BACKUP_DIR</code>(없으면 <code>/var/backups/annual-leave</code>) 과 그 아래 <code>import/</code> 를 만들고 소유자를 uid 10001, 권한을 700 으로 설정한다. 앱이 비루트로 실행되므로 이 단계를 생략하면 백업 파일 쓰기에 실패한다.</li>
   <li><code>.env</code> 가 없으면 <code>.env.prod.example</code> 을 복사하고 종료한다. 운영자는 값을 편집한 뒤 다시 실행하거나 직접 기동한다.</li>
   <li><code>.env</code> 가 있으면 기동 여부를 묻고 <code>docker compose -f docker-compose.prod.yml up -d --build</code> 를 실행한다.</li>
@@ -981,8 +981,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 │   ├── db_password
 │   ├── mail_password
 │   ├── holiday_api_key
-│   └── data_key
-└── secrets.enc/                  ← (선택) secrets-encrypt.sh 를 실행했을 때만 생긴다</code></pre>
+│   └── data_key</code></pre>
 <table>
   <tr><th>파일</th><th>내용</th><th>누가 넣나</th><th>앱 설정</th><th>없거나 비어 있으면</th></tr>
   <tr><td><code>db_password</code></td><td>DB 비밀번호</td><td><code>install.sh</code> 가 무작위 28자로 만든다</td><td><code>spring.datasource.password</code> = <code>${db_password}</code>. postgres 컨테이너도 <code>POSTGRES_PASSWORD_FILE</code> 로 같은 파일을 쓴다</td><td>기동 실패(필수)</td></tr>
@@ -1022,7 +1021,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </ul>
 
 <h4>운영 시 키 관리 방식</h4>
-<p class="todo">※ 운영 시 비밀번호·키를 <code>secrets/</code> 폴더의 파일로 보관하고 <code>data_key</code> 를 <code>install.sh</code> 가 무작위로 만드는 지금 방식은 <span class="temp">임시 방식</span>이다. 원래 프로젝트에 있던 암호화 보관 스크립트(<code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code>, 6-9 장)는 남아 있지만 쓰지 않는다. 앱을 다시 켤 때마다 사람이 꺼내야 하고, 서버를 털리면 막지 못하기 때문이다.</p>
+<p class="todo">※ 운영 시 비밀번호·키를 <code>secrets/</code> 폴더의 파일로 보관하고 <code>data_key</code> 를 <code>install.sh</code> 가 무작위로 만드는 지금 방식은 <span class="temp">임시 방식</span>이다.</p>
 </section>
 <section class="card">
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
@@ -2441,7 +2440,6 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>로그인 세션 내용</td><td>같은 AES-256-GCM(바이트, Base64 없이 <code>v1:</code> 3바이트 접두)</td><td><code>SessionEncryptionConfig</code>, <code>spring_session_attributes.attribute_bytes</code></td></tr>
   <tr><td>엑셀 파일 비밀번호</td><td>POI Agile 암호화(AES-256, SHA-512; 엑셀 2010 이후 "암호 설정"과 같음). 비밀번호는 SecureRandom 12자(0·O·1·l·I 제외 57글자), 메일로만 전달</td><td><code>excel/ExcelEncryption</code>, <code>excel/ProtectedExportService</code>(6-11 장)</td></tr>
   <tr><td>미사용</td><td>JWT 는 쓰지 않는다. DB 자체 암호화(TDE, pgcrypto)도 쓰지 않는다</td><td>-</td></tr>
-  <tr class="unused"><td>운영 시크릿 보관(선택 기능. 기본 운영에서는 쓰지 않기로 함, 3-4 장)</td><td>OpenSSL <code>enc -aes-256-cbc -pbkdf2 -iter 100000 -salt</code>. 마스터키는 <code>openssl rand -base64 48</code> 로 만들어 앱 폴더 밖 <code>~/.config/annual-leave/master.key</code>(폴더 700, 파일 600)에 둔다(<code>AL_KEY_FILE</code> 로 위치 변경). 암호화할 때 평문 파일이 없으면 <code>db_password</code> 는 무작위 28자, <code>mail_password</code>·<code>holiday_api_key</code> 는 빈 값, <code>data_key</code> 는 새 16진수 64자리로 채운다. 풀 때는 <code>db_password</code>·<code>data_key</code> 암호문이 꼭 있어야 하고, 메일·공휴일 암호문이 없으면 빈 파일을 만든다. 쓰지 않기로 했지만 연결은 남아 있다: <code>secrets.enc/</code> 폴더가 있으면 <code>install.sh</code> 가 <code>secrets-decrypt.sh</code> 를 자동으로 실행하고, 두 스크립트는 배포 패키지에 들어간다.</td><td><code>secrets-encrypt.sh</code>, <code>secrets-decrypt.sh</code></td></tr>
 </table>
 
 </section>
@@ -2491,7 +2489,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 지금 키를 만들고 보관하는 방식은 <span class="temp">임시 방식</span>이다(<a href="#s3-4">3-4 장</a>)</td></tr>
   <tr><td>위치</td><td>로컬: <code>backend/application-secret.yml</code> 의 <code>app.crypto.key</code>. 운영·testenv: Docker secret <code>secrets/data_key</code>(<code>/run/secrets/data_key</code> → <code>app.crypto.key = ${data_key:${DATA_KEY:}}</code>). 환경변수 <code>DATA_KEY</code> 는 시크릿이 없을 때의 대체 경로. 코드·git 에는 두지 않는다</td></tr>
-  <tr><td>생성</td><td><code>install.sh</code> 와 <code>testenv/setup.ps1</code> 이 파일이 없을 때만 한 번 무작위로 만든다(<code>-Reset</code> 도 지우지 않음). <code>secrets-encrypt.sh</code> 는 없으면 만들어 암호화하므로 기존 서버에서는 기존 파일을 둔 채 실행한다</td></tr>
+  <tr><td>생성</td><td><code>install.sh</code> 와 <code>testenv/setup.ps1</code> 이 파일이 없을 때만 한 번 무작위로 만든다(<code>-Reset</code> 도 지우지 않음)</td></tr>
   <tr><td>없을 때</td><td>기동 실패("개인정보 암호화 키(app.crypto.key)가 없습니다"). 형식이 다르면 "16진수(0~9, a~f) 64자리여야 합니다"</td></tr>
   <tr><td>분실</td><td>DB 와 모든 백업의 개인정보 칸(이메일·이름·사유 등)을 풀 수 없다. 복구 수단이 없으므로 사본을 서버 밖에 따로 보관한다</td></tr>
   <tr><td>변경</td><td>하지 않는다. 바꾸면 기존 값을 풀 수 없고 재암호화 기능이 없다</td></tr>
