@@ -122,7 +122,7 @@ sudo systemctl enable --now fail2ban
   - 비밀번호(BCrypt)·재설정 토큰(SHA-256)은 이미 일방향 해시라 암호화 대상이 아니다. 네이티브 SQL·JdbcTemplate 은 변환기를 거치지 않는다
 - **엑셀 내려받기 보호**(`excel/ProtectedExportService`, 2026-10-30): 연차현황표 엑셀(`POST /api/reports/leave-usage/export`)과 사용자 엑셀(`POST /api/employees/export`)은 사유(필수, 200자까지)를 받고, 내려받을 때마다 새 무작위 비밀번호(12자, `SecureRandom`)로 파일을 암호화한다(오피스 Agile 암호화, AES-256)
   - 비밀번호는 내려받은 사람 본인에게 요청 안에서 바로 메일로 보낸다. 메일 주소가 없는 `admin` 은 화면에서 고른 재직자에게 보낸다. 메일이 실패하면 파일을 주지 않는다(502 `EXPORT_MAIL_FAILED`)
-  - 비밀번호는 메일 본문에만 쓰고 DB·서버 로그·이벤트 로그·응답에 남기지 않는다. 이벤트 로그 상세에는 사유·받는 사람·조회 조건만 붙인다
+  - 비밀번호는 메일 본문에만 쓰고 DB·서버 로그·이벤트 로그·응답에 남기지 않는다. 이벤트 로그 상세에는 사유·받는 사람·조회 범위(리포트 엑셀만)만 붙인다
 - **한 줄 입력 칸의 제어 문자 거부**(`common/validation/SingleLine`, 2026-11-03 ZAP Z1): 이름·전화번호·부서명·직급명·휴가 종류 이름과 코드·일정 제목 등 한 줄 칸에 줄바꿈·탭 같은 제어 문자(`Character.isISOControl`)가 있으면 400("{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."). 이름의 `\r` 하나로 리포트 엑셀이 모두 500 이 되던 문제를 막는다. 사유·일정 내용·메일 본문처럼 여러 줄인 칸은 해당 없다. 직원 엑셀 가져오기도 같은 검사를 한다
 - **메일 전송 암호화(STARTTLS)**: 운영 compose 는 `MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED` 를 기본 `true` 로 넘겨, 메일 서버와 암호화 연결이 안 되면 평문으로 보내지 않고 발송 실패로 둔다(2026-11-03 ZAP Z3). 앱 기본값(로컬·testenv 의 mailpit)은 끔이고, `MAIL_STARTTLS_REQUIRED` 를 따로 정하지 않으면 `MAIL_STARTTLS` 를 따른다
 - 운영 프로파일에서 **Swagger/OpenAPI 문서 비활성**(API 명세 비노출)
