@@ -15,7 +15,8 @@ import java.util.Map;
  *     org.springframework.boot.loader.launch.PropertiesLauncher encrypt --key-file secrets/master_key
  * </pre>
  * <ul>
- *   <li>{@code encrypt}: 표준 입력의 평문 → {@code ENC(v1:…)} 한 줄. 끝 줄바꿈 하나는 지운다(echo·편집기로 넣어도 같게).</li>
+ *   <li>{@code encrypt}: 표준 입력의 평문 → {@code ENC(v1:…)} 한 줄. 맨 앞 BOM 과 끝 줄바꿈 하나는 지운다
+ *       (echo·편집기·PowerShell 로 넣어도 같게).</li>
  *   <li>{@code decrypt}: 표준 입력의 {@code ENC(…)} → 평문 한 줄. 운영자가 값을 확인할 때만 쓴다(화면에 평문이 나온다).</li>
  *   <li>키: {@code --key-file 경로}, 없으면 환경변수 {@code MASTER_KEY}. 평문·키를 명령 인자로 받지 않는다(프로세스 목록·셸 기록에 남지 않게).</li>
  *   <li>끝 코드: 0 성공, 1 실패(키·값 문제), 2 사용법 오류. 오류 문장에 값은 넣지 않는다.</li>
@@ -55,7 +56,7 @@ public final class ConfigCipherTool {
         }
         try {
             ConfigCipher cipher = ConfigCipher.fromMasterKey(key(args, env));
-            String input = withoutTrailingNewline(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            String input = cleanInput(new String(in.readAllBytes(), StandardCharsets.UTF_8));
             if ("encrypt".equals(mode)) {
                 if (input.isEmpty()) {
                     err.println("암호화할 값이 비어 있습니다(표준 입력으로 넣어 주세요)");
@@ -88,8 +89,14 @@ public final class ConfigCipherTool {
         return key;
     }
 
-    /** 끝 줄바꿈 하나(\n 또는 \r\n)만 지운다. 값 안의 공백은 그대로 둔다 */
-    private static String withoutTrailingNewline(String text) {
+    /**
+     * 맨 앞 BOM 과 끝 줄바꿈 하나(\n 또는 \r\n)만 지운다. 값 안의 공백은 그대로 둔다.
+     * Windows PowerShell 5.1 은 외부 명령의 표준 입력 앞에 BOM 을 붙인다(testenv/setup.ps1, 2026-11-12 확인).
+     */
+    private static String cleanInput(String text) {
+        if (text.startsWith("﻿")) {
+            text = text.substring(1);
+        }
         if (text.endsWith("\r\n")) {
             return text.substring(0, text.length() - 2);
         }

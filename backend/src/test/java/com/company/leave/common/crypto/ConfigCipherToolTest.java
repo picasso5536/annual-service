@@ -58,6 +58,24 @@ class ConfigCipherToolTest {
         assertThat(ConfigCipher.fromMasterKey(DataKeysTest.KEY).decrypt(enc.out())).isEqualTo("leave");
     }
 
+    // Windows PowerShell 5.1 은 파이프로 넘긴 글자 앞에 BOM 을 붙이고 끝에 \r\n 을 단다(testenv/setup.ps1).
+    // 그대로 암호화하면 DB 이름 앞에 보이지 않는 글자가 붙어 접속이 안 된다
+    @Test
+    @DisplayName("PowerShell 이 붙인 BOM 과 \\r\\n 은 값에 넣지 않는다")
+    void stripsBomAndCrLfFromPowerShellInput() {
+        // given: BOM + 값 + \r\n
+        String piped = "﻿annual_leave\r\n";
+
+        // when: 암호화한 뒤 다시 BOM 을 붙여 푼다
+        Result enc = run(piped, Map.of("MASTER_KEY", DataKeysTest.KEY), "encrypt");
+        Result dec = run("﻿" + enc.out(), Map.of("MASTER_KEY", DataKeysTest.KEY), "decrypt");
+
+        // then: 보이지 않는 글자 없이 원래 값
+        assertThat(ConfigCipher.fromMasterKey(DataKeysTest.KEY).decrypt(enc.out())).isEqualTo("annual_leave");
+        assertThat(dec.code()).isZero();
+        assertThat(dec.out().strip()).isEqualTo("annual_leave");
+    }
+
     // 키가 없으면 엉뚱한 키로 만든 값을 .env 에 넣게 된다. 멈추고, 값은 화면 오류에도 남기지 않는다
     @Test
     @DisplayName("키가 없으면 값 없이 실패하고 끝 코드 1을 돌려준다")
