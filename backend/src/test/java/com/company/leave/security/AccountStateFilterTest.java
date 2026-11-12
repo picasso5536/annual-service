@@ -27,7 +27,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * AccountStateFilter 단위 테스트: 세션 사용자의 최신 상태(DB)로 요청을 통과/차단하는지 확인.
  * 세션에 저장된 역할·재직 상태는 로그인 시점 값이라 믿지 않고 요청마다 DB 에서 다시 읽는다. 퇴사면 세션을 지우고 401,
- * 비밀번호 변경이 필요하면 허용 목록 밖 요청은 403. 경로는 디코딩한 값으로 판단한다.
+ * 비밀번호 변경이 필요하면 허용 목록 밖 요청은 403. 처음 관리 계정(아이디가 아직 admin)은 첫 로그인 변경 전까지 따로 막는다
+ * (docs/decisions/2026-11-12-initial-admin-account.md). 경로는 디코딩한 값으로 판단한다.
  * 근거: docs/developer/developer-guide.md 1장(역할 재확인, 경로 판단), SEC-H1(/%61pi/... 로 이 필터를 건너뛰던 문제).
  */
 @ExtendWith(MockitoExtension.class)
@@ -159,6 +160,49 @@ class AccountStateFilterTest {
                 .doesNotContain("ROLE_HR_ADMIN");
     }
 
+    // 처음 설치한 관리 계정(admin / admin1234!)은 누구나 아는 값이라, 아이디와 비밀번호를 바꾸기 전에는 관리 기능을 쓰면 안 된다.
+    // 비밀번호만 바꾸는 요청도 막아야 한다: 그것만 하면 아이디 admin 이 그대로 남는다(2026-11-12 선임 지시).
+    @ParameterizedTest(name = "{0} {1}")
+    @DisplayName("처음 관리 계정은 첫 로그인 변경 전에 다른 API와 비밀번호만 바꾸기를 403 INITIAL ACCOUNT CHANGE REQUIRED 로 막는다")
+    @CsvSource({
+        "GET, /api/employees",
+        "PATCH, /api/employees/me/password",
+    })
+    void initialAccountBlocksOtherApisIncludingPasswordOnlyChange(String method, String uri) throws Exception {
+        // given: DB 에서 아직 아이디가 admin 인 관리 전용 계정으로 로그인한 상태
+        sessionLogin(initialAdmin());
+
+        // when: 사용자 목록 또는 비밀번호만 바꾸는 요청을 보낸다
+        MockFilterChain chain = new MockFilterChain();
+        MockHttpServletResponse response = run(method, uri, chain);
+
+        // then: 403 INITIAL_ACCOUNT_CHANGE_REQUIRED 이고 요청은 더 진행되지 않는다
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("INITIAL_ACCOUNT_CHANGE_REQUIRED");
+        assertThat(chain.getRequest()).isNull();
+    }
+
+    // 첫 로그인 변경 요청까지 막으면 처음 관리 계정은 영영 갇힌다. 내 정보·로그아웃도 열려 있어야 화면이 변경 창을 띄우고 나갈 수 있다.
+    @ParameterizedTest(name = "{0} {1}")
+    @DisplayName("처음 관리 계정도 첫 로그인 변경·내 정보·로그아웃은 통과한다")
+    @CsvSource({
+        "POST, /api/auth/initial-account",
+        "GET, /api/auth/me",
+        "POST, /api/auth/logout",
+    })
+    void initialAccountStillAllowsInitialAccountChange(String method, String uri) throws Exception {
+        // given: 아직 아이디가 admin 인 관리 전용 계정으로 로그인한 상태
+        sessionLogin(initialAdmin());
+
+        // when: 허용 목록의 요청을 보낸다
+        MockFilterChain chain = new MockFilterChain();
+        MockHttpServletResponse response = run(method, uri, chain);
+
+        // then: 다음 단계로 넘어가고 200 이다
+        assertThat(chain.getRequest()).isNotNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     // 퇴사 처리 뒤 남은 세션으로 계속 쓰지 못하게, 다음 요청에서 바로 세션을 지우고 로그인 화면으로 보낸다.
     @Test
     @DisplayName("퇴사자는 세션을 지우고 401")
@@ -211,5 +255,19 @@ class AccountStateFilterTest {
         }
         ReflectionTestUtils.setField(employee, "id", EMPLOYEE_ID);
         return employee;
+    }
+
+    // 마이그레이션 V1 이 만든 것과 같은 처음 관리 계정(아이디 admin, 시스템 계정, 비밀번호 변경 요구, ID 3)
+    private Employee initialAdmin() {
+        Employee admin = Employee.builder()
+                .email("admin")
+                .passwordHash("hash")
+                .name("시스템관리자")
+                .role(Role.SYSTEM_ADMIN)
+                .systemAccount(true)
+                .build();
+        admin.requirePasswordChange();
+        ReflectionTestUtils.setField(admin, "id", EMPLOYEE_ID);
+        return admin;
     }
 }

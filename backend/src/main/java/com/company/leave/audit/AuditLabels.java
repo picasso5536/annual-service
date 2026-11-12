@@ -61,6 +61,7 @@ public final class AuditLabels {
         ACTIONS.put("self_grant", "본인 지급");
         ACTIONS.put("PASSWORD_RESET", "비밀번호 재설정");
         ACTIONS.put("PASSWORD_RESET_REQUEST", "비밀번호 찾기 요청");
+        ACTIONS.put("initial_account", "처음 관리 계정 변경"); // InitialAccountService 가 직접 기록(2026-11-12)
 
         RESOURCES.put("auth", "인증");
         RESOURCES.put("employees", "사용자");

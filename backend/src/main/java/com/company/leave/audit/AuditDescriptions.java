@@ -56,6 +56,8 @@ final class AuditDescriptions {
         put("PATCH", "/api/employees/{id}/password", "비밀번호 재설정 메일 발송");
         put("PUT", "/api/employees/me/profile", "내 정보 수정");
         put("PATCH", "/api/employees/me/password", "내 비밀번호 변경");
+        // /api/auth/** 는 이 aspect 가 남기지 않고 InitialAccountService 가 같은 문구로 직접 남긴다(2026-11-12). 목록을 다 갖추려고 둔다
+        put("POST", "/api/auth/initial-account", "처음 관리 계정 아이디·비밀번호 변경");
         put("POST", "/api/employees/import", "사용자 엑셀 일괄 등록");
         // 엑셀 내보내기는 2026-10-30 POST(본문에 사유, 비밀번호를 건 파일)로 바꿨다. GET 줄은 예전 이벤트 로그를 읽으려고 남긴다
         put("POST", "/api/employees/export", "사용자 엑셀 내보내기");

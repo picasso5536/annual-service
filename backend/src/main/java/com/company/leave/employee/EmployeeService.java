@@ -299,6 +299,23 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "현재 비밀번호와 다른 비밀번호를 입력하세요.");
         }
         Employee employee = getEntity(employeeId);
+        verifyCurrentPassword(employee, currentPassword);
+        PasswordPolicy.check(newPassword, employee.getEmail());
+        String newHash = passwordEncoder.encode(newPassword);
+        // 비교한 뒤 다른 곳(다른 기기의 변경·관리자 초기화)에서 비밀번호가 바뀌었으면 저장하지 않는다
+        if (employeeRepository.changeOwnPassword(employeeId, employee.getPasswordHash(), newHash) == 0) {
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH);
+        }
+        employee.setOwnPassword(newHash);
+    }
+
+    /**
+     * 로그인한 본인의 현재 비밀번호 확인. 틀리면 CURRENT_PASSWORD_MISMATCH, 여러 번 틀려 막혔으면 TOO_MANY_LOGIN_ATTEMPTS.
+     * 시도 제한({@link #PASSWORD_MAX_ATTEMPTS}번 틀리면 {@link #PASSWORD_LOCK})을 함께 센다. 내 비밀번호 변경과
+     * 처음 관리 계정 변경(InitialAccountService, 2026-11-12)이 같은 횟수를 쓴다. 트랜잭션 없이 부른다(BCrypt 동안 DB 연결을 쥐지 않게).
+     */
+    public void verifyCurrentPassword(Employee employee, String currentPassword) {
+        Long employeeId = employee.getId();
         Instant now = clock.instant();
         PasswordAttempt attempt = passwordAttempts.get(employeeId);
         if (attempt != null && attempt.lockedUntil() != null && now.isBefore(attempt.lockedUntil())) {
@@ -314,13 +331,6 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH);
         }
         passwordAttempts.remove(employeeId);
-        PasswordPolicy.check(newPassword, employee.getEmail());
-        String newHash = passwordEncoder.encode(newPassword);
-        // 비교한 뒤 다른 곳(다른 기기의 변경·관리자 초기화)에서 비밀번호가 바뀌었으면 저장하지 않는다
-        if (employeeRepository.changeOwnPassword(employeeId, employee.getPasswordHash(), newHash) == 0) {
-            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH);
-        }
-        employee.setOwnPassword(newHash);
     }
 
     /**
