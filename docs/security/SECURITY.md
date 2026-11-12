@@ -64,15 +64,16 @@ sudo systemctl enable --now fail2ban
 
 ## 4. 비밀정보 관리 (Docker secrets)
 
-- **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·개인정보 암호화 키는 `.env` 평문이 아니라 Docker secret 파일로 관리**합니다.
-  - `secrets/db_password`, `secrets/mail_password`(SMTP 비밀번호), `secrets/holiday_api_key`(공휴일 API 키), `secrets/data_key`(개인정보 암호화 키, 16진수 64자리) → 컨테이너 내부 `/run/secrets/` 로만 주입, Spring `configtree` 로 로딩.
-  - postgres 는 `POSTGRES_PASSWORD_FILE`, backend 는 `configtree` 로 동일 시크릿을 읽습니다.
-  - `install.sh` 가 없으면 **자동 생성**(`db_password`·`data_key` 는 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 직접 입력). 수동 생성은 [DEPLOY.md](../operations/DEPLOY.md) 6-2 참고.
-  - `data_key` 는 사본을 서버 밖에 따로 보관합니다. 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않고, 잃으면 DB 와 백업의 개인정보 칸을 풀 수 없습니다.
+- **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secret 파일로 관리**합니다.
+  - `secrets/master_key`(마스터 키, 16진수 64자리, **유일한 평문 파일**), `secrets/db_password`, `secrets/mail_password`(SMTP 비밀번호), `secrets/holiday_api_key`(공휴일 API 키) → 컨테이너 내부 `/run/secrets/` 로만 주입, Spring `configtree` 로 로딩.
+  - **설정값 암호화(2026-11-12):** 마스터 키 외의 secret 파일 3개와 `.env` 의 `POSTGRES_DB`·`POSTGRES_USER`·`MAIL_USERNAME`·`MAIL_FROM` 은 `ENC(v1:…)` 암호문으로 둡니다. 마스터 키에서 설정 전용 키(HMAC 라벨 `annual-leave/config-encryption/v1`)를 따로 뽑아 AES-256-GCM 으로 암호화하고, 앱이 켜질 때 `ConfigDecryptingEnvironmentPostProcessor` 가 풉니다. 풀지 못하면 앱이 켜지지 않고 설정 이름만 로그에 남깁니다(값은 남기지 않음). 넣기는 `sudo bash install.sh encrypt-config`(평문은 표준 입력으로만). 규칙: [설정값 암호화 결정](../decisions/2026-11-12-config-encryption.md), 절차: [DEPLOY.md](../operations/DEPLOY.md) 6-2~6-4.
+  - postgres 에는 DB 이름·사용자·비밀번호를 넘기지 않습니다(암호문을 못 풂). 처음 한 번만 `install.sh` 가 root 만 읽는 임시 평문 파일(600)로 DB 를 만들고 지웁니다.
+  - `install.sh` 가 없으면 **자동 생성**(`master_key`·`db_password` 는 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 `encrypt-config` 로 입력).
+  - `master_key` 는 사본을 서버 밖에 따로 보관합니다. 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않고, 잃으면 DB 와 백업의 개인정보 칸과 `ENC` 설정값을 풀 수 없습니다. 예전 이름은 `data_key` 로, `install.sh` 가 같은 값으로 `master_key` 를 만들고 `data_key` 는 그대로 둡니다(앱도 `master_key` 가 없으면 `data_key` 를 읽음).
   - 메일 본문(임시 비밀번호·재설정 토큰)은 로그에 남기지 않습니다.
 - `.env`(LICENSE_KEY·접속주소 등)와 `secrets/` 는 **git 커밋 금지**(`.gitignore`). 권한: `chmod 600 .env`, `chmod 700 secrets && chmod 644 secrets/*`(파일 644 는 컨테이너의 비-root 사용자가 읽기 위함, 디렉터리 700 이 다른 사용자의 접근을 막음).
-- 시크릿 교체: `secrets/*` 파일 갱신 후, DB 비번은 컨테이너에서 `ALTER USER` 또는 볼륨 초기화로 맞춤. **`data_key` 는 바꾸지 않습니다**(바꾸면 저장된 개인정보와 옛 백업을 읽지 못함).
-- 시크릿은 지금 `secrets/` 평문 파일(폴더 700)로 둡니다. 회사 키 관리 방식을 들이기 전의 임시 방식입니다(2026-11-05). 예전의 시크릿 암호화 보관 스크립트(`secrets-encrypt.sh`·`secrets-decrypt.sh`)는 쓰지 않기로 해 2026-11-10 삭제했습니다(점검 M3: 평문 없이 다시 돌리면 `data_key` 를 묻지 않고 새 값으로 덮어쓸 수 있었음).
+- 시크릿 교체: 메일 비밀번호·공휴일 키는 `encrypt-config` 후 `up -d --force-recreate backend`. DB 비번은 컨테이너에서 `ALTER USER` 로 바꾸고 새 값을 암호문으로 넣거나 볼륨을 다시 만듦(DEPLOY.md 6-4). **`master_key` 는 바꾸지 않습니다**(바꾸면 저장된 개인정보·옛 백업·`ENC` 설정값을 읽지 못함. 키 교체 기능은 아직 없음).
+- 마스터 키는 지금 `secrets/` 평문 파일(폴더 700)로 둡니다. 회사 키 관리 방식(sdpKeyStore)을 들이기 전의 임시 방식입니다(2026-11-05). 서버 root 는 마스터 키를 읽을 수 있으므로 `ENC` 값도 풀 수 있습니다. `ENC` 는 `.env`·`secrets/` 가 따로 새거나 사람이 볼 때를 막습니다. 예전의 시크릿 암호화 보관 스크립트(`secrets-encrypt.sh`·`secrets-decrypt.sh`)는 쓰지 않기로 해 2026-11-10 삭제했습니다(점검 M3: 평문 없이 다시 돌리면 `data_key` 를 묻지 않고 새 값으로 덮어쓸 수 있었음).
 - **디스크 암호화(LUKS/클라우드 볼륨)** 를 함께 쓰면 "꺼진 서버/디스크 도난"까지 방어됩니다(3장).
 - 라이선스 **발급용 비공개 키**는 서버가 아니라 **별도 안전한 곳**(암호관리자/오프라인)에 보관.
 
@@ -118,7 +119,7 @@ sudo systemctl enable --now fail2ban
 - **비밀정보 Docker secrets 분리**
 - **개인정보 칸 암호화**(AES-256-GCM, 2026-10-30, V33~V35): 직원 이메일·이름·전화번호, 휴가의 신청·반려·취소 사유, 포상의 신청·반려·회수 사유, 일정 제목·내용, 알림 제목·문구, 이벤트 로그의 처리자 이름·상세, 촉진 안내 메일 주소(16칸)를 백엔드가 암호화해 저장한다(엔티티 칸의 `@Convert(converter = EncryptedStringConverter.class)`, `common/crypto`). 직원 입사일·퇴사일도 같은 방식(`EncryptedLocalDateConverter`)이고, 로그인 세션 내용(`spring_session_attributes`)도 저장할 때 암호화한다(`SessionEncryptionConfig`)
   - 암호화할 때마다 새 nonce(12바이트)를 써서 같은 값도 매번 다른 암호문이 된다. 그래서 이 칸들로는 DB 에서 찾거나 정렬하지 않는다. 로그인·이메일 중복 검사는 HMAC-SHA256 지문 칸 `email_hash` 로 하고, 이름 등 글자 검색은 읽어 온 뒤 자바에서 한다
-  - 키는 `app.crypto.key`(16진수 64자리, 운영·testenv 는 Docker secret `data_key`). 없거나 형식이 틀리면 앱이 켜지지 않는다. 키를 바꾸면 저장된 값과 옛 백업을 풀 수 없으므로 바꾸지 않는다. 기준·분류: [개인정보 칸 암호화 결정](../decisions/2026-10-29-personal-data-encryption.md)
+  - 키는 `app.crypto.key`(16진수 64자리, 운영·testenv 는 Docker secret `master_key`, 2026-11-12 전 이름 `data_key`). 같은 마스터 키가 운영 설정값 `ENC(…)` 도 연다(용도별로 다른 키를 뽑음, 4장). 없거나 형식이 틀리면 앱이 켜지지 않는다. 키를 바꾸면 저장된 값과 옛 백업을 풀 수 없으므로 바꾸지 않는다. 기준·분류: [개인정보 칸 암호화 결정](../decisions/2026-10-29-personal-data-encryption.md)
   - 비밀번호(BCrypt)·재설정 토큰(SHA-256)은 이미 일방향 해시라 암호화 대상이 아니다. 네이티브 SQL·JdbcTemplate 은 변환기를 거치지 않는다
 - **엑셀 내려받기 보호**(`excel/ProtectedExportService`, 2026-10-30): 연차현황표 엑셀(`POST /api/reports/leave-usage/export`)과 사용자 엑셀(`POST /api/employees/export`)은 사유(필수, 200자까지)를 받고, 내려받을 때마다 새 무작위 비밀번호(12자, `SecureRandom`)로 파일을 암호화한다(오피스 Agile 암호화, AES-256)
   - 비밀번호는 내려받은 사람 본인에게 요청 안에서 바로 메일로 보낸다. 메일 주소가 없는 `admin` 은 화면에서 고른 재직자에게 보낸다. 메일이 실패하면 파일을 주지 않는다(502 `EXPORT_MAIL_FAILED`)
@@ -184,5 +185,6 @@ sudo systemctl enable --now fail2ban
 - [ ] `.env` 권한 600, git 미포함 / `secrets/` 권한 디렉터리 700·파일 644, git 미포함
 - [ ] DB 비번은 **Docker secrets(`secrets/*`)** 로 관리(무작위·강력)
 - [ ] 라이선스 비공개 키 서버 밖 보관
-- [ ] `secrets/data_key`(개인정보 암호화 키) 사본 서버 밖 보관
+- [ ] `secrets/master_key`(마스터 키, 예전 `data_key`) 사본 서버 밖 보관
+- [ ] `.env`·`secrets/` 의 DB 이름·사용자·비밀번호, 메일 계정·발신 주소·비밀번호, 공휴일 키가 `ENC(…)` 인지(`install.sh` 를 다시 실행하면 평문을 찾아 물음)
 - [ ] 정기 백업(백업 폴더 앱 계정 소유·700) + 자동 보안 업데이트

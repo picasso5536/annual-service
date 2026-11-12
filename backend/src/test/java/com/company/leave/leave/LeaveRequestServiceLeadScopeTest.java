@@ -22,7 +22,6 @@ import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
-import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.leave.accrual.LeaveAccrualCalculator;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
@@ -66,7 +65,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *       사람(맡은 부서의 상위 부서 가운데 범위 밖 부서의 팀장)을 뺀다. 승인·반려·취소 결재, 잔액·상세 조회, 결재함, 종류 가림이
  *       모두 같은 판단({@code LeadScope})을 쓴다(docs/decisions/2026-10-28-security-review.md M2)</li>
  *   <li>본인 결재(자동 승인)는 최상위 부서(부모 없는 부서)의 팀장 본인과 인사관리자·시스템 관리자만. 최상위가 아닌 부서의 팀장은
- *       위로 끝까지 결재할 팀장이 없어도(최상위 팀장 공석·휴직·관리 전용 계정) 결재 대기로 두고 인사관리자가 결재한다.
+ *       위로 끝까지 결재할 팀장이 없어도(최상위 팀장 공석·퇴사·관리 전용 계정) 결재 대기로 두고 인사관리자가 결재한다.
  *       중간 부서만 비면 지금처럼 위로 올라가 처음 만나는 재직 팀장이 결재한다(같은 문서 L8, 사용자 결정 2026-10-28,
  *       docs/policy/policy-overview.md 6장 "결재")</li>
  * </ul>
@@ -423,12 +422,13 @@ class LeaveRequestServiceLeadScopeTest {
             assertThat(request.getApprover()).isSameAs(hrAdmin);
         }
 
-        // 휴직 중인 최상위 팀장은 결재자가 아니다(공석과 같음): 하위 팀장의 본인 신청은 인사관리자 결재 대기.
+        // 재직 중이 아닌 최상위 팀장은 결재자가 아니다(공석과 같음): 하위 팀장의 본인 신청은 인사관리자 결재 대기.
+        // 퇴사 처리는 팀장 자리를 비우므로 정상 흐름에선 생기지 않지만, 팀장 행이 남은 퇴사자에게 결재가 가면 멈춘다.
         @Test
-        @DisplayName("최상위 팀장이 휴직이면 하위 팀장의 신청은 인사관리자 결재 대기가 된다")
-        void topLeadOnLeaveOfAbsenceSendsSubLeadRequestToHr() {
-            // given: 대표가 휴직
-            ReflectionTestUtils.setField(ceo, "status", EmployeeStatus.ON_LEAVE);
+        @DisplayName("최상위 팀장 자리에 퇴사자가 남아 있으면 하위 팀장의 신청은 인사관리자 결재 대기가 된다")
+        void resignedTopLeadSendsSubLeadRequestToHr() {
+            // given: 대표가 회사 팀장 행이 남은 채 퇴사 상태
+            ceo.resign(LocalDate.now(TestClock.CLOCK).minusDays(1));
 
             // when: 연구소장이 본인 신청
             LeaveRequestDtos.Response res = service.create(labHead.getId(), createRequest());

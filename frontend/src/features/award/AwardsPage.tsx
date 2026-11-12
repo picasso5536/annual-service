@@ -190,7 +190,7 @@ function GrantTab() {
   const confirm = useConfirm();
   const { data: items = [] } = useQuery({ queryKey: ["awards", "items"], queryFn: awardApi.items });
   const { fullTree, people: allPeople, loadingPeople } = usePickerPeople();
-  // 퇴사자에게는 지급할 수 없다(사용자 결정 4). 휴직자는 받을 수 있다
+  // 퇴사자에게는 지급할 수 없다(사용자 결정 4)
   const people = useMemo(() => allPeople.filter((p) => p.status !== "RESIGNED"), [allPeople]);
   const [itemId, setItemId] = useState("");
   const [reason, setReason] = useState("");

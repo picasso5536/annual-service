@@ -467,6 +467,27 @@ class BackupServiceTest {
         assertThat(BackupService.flywayVersionIn("-- empty")).isNull();
     }
 
+    // 2026-11-12 점검 M7: 복원 전에 백업 안의 마이그레이션 체크섬을 지금 앱과 맞춰 본다. 실패한 줄, 체크섬이 빈 Baseline 줄,
+    // 음수 체크섬(Flyway CRC32 는 int 라 음수가 흔하다)을 잘못 읽으면 정상 백업을 거절하거나 옛 백업을 통과시킨다
+    @Test
+    @DisplayName("백업 안의 flyway 기록에서 성공한 마이그레이션의 체크섬을 읽는다")
+    void readsMigrationChecksumsFromBackupHistory() {
+        // given: 성공 V1(체크섬 -1234567)·V2(42), 실패 V10, 버전·체크섬이 빈 Baseline 줄, 체크섬이 빈 자바 마이그레이션 V34
+        String copy = """
+                COPY public.flyway_schema_history (installed_rank, version, description, type, script, checksum, installed_by, installed_on, execution_time, success) FROM stdin;
+                1\t1\tbaseline\tSQL\tV1__baseline.sql\t-1234567\tleave\t2026-10-06 10:00:00\t50\tt
+                2\t2\tleave type\tSQL\tV2__a.sql\t42\tleave\t2026-10-06 10:00:00\t5\tt
+                3\t10\tbroken\tSQL\tV10__b.sql\t3\tleave\t2026-10-06 10:00:00\t5\tf
+                4\t\\N\t<< Flyway Baseline >>\tBASELINE\t\\N\t\\N\tleave\t2026-10-06 10:00:00\t0\tt
+                5\t34\tencrypt\tJDBC\tdb.migration.V34__encrypt\t\\N\tleave\t2026-10-06 10:00:00\t9\tt
+                \\.
+                """;
+
+        // when & then: 성공했고 체크섬이 적힌 V1·V2 만, 기록이 없으면 빈 맵
+        assertThat(BackupService.flywayChecksumsIn(copy)).containsExactlyInAnyOrderEntriesOf(Map.of("1", -1234567, "2", 42));
+        assertThat(BackupService.flywayChecksumsIn("-- empty")).isEmpty();
+    }
+
     // 깨진 파일이나 덤프가 아닌 파일로 복원을 시작하기 전에 "올바른 백업 파일이 아님"으로 걸러야 한다.
     @Test
     @DisplayName("백업 안의 버전을 읽다가 pg restore가 실패하면 올바른 백업 파일이 아니다")

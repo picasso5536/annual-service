@@ -31,10 +31,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * 공휴일 API 를 쓸 수 없을 때의 대체 흐름(HolidaySyncService#syncWithFallback)을 검증한다. 매일 00:10 작업과 기동 시 동기화가 쓴다.
- * 규칙: 키가 있으면 API 를 먼저 시도하고, 올해를 받지 못했거나 키가 없는데 올해 공휴일이 하나도 없으면 날짜가 고정된 양력 공휴일
- * 8일(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스)을 넣는다. 음력·대체공휴일·임시공휴일은 넣지 않는다.
- * 연도는 실행 시점의 서울 날짜로 정하고, 이미 있는 날짜는 다시 넣지 않는다. 대체값을 넣은 해도 나중에 API 가 되면 빠진 공휴일이 더해진다.
- * 근거: docs/decisions/2026-11-12-holiday-airgap-fallback.md, docs/operations/DEPLOY.md 4-1(폐쇄망).
+ * 규칙: 키가 있으면 API 를 먼저 시도하고, 올해를 받지 못했거나 키가 없으면 날짜가 고정된 양력 공휴일
+ * 8일(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스) 중 빠진 날짜를 채운다. 올해 다른 공휴일(설날 등)이
+ * 있어도 채운다(2026-11-12 점검 M3). 음력·대체공휴일·임시공휴일은 넣지 않는다.
+ * 연도는 실행 시점의 서울 날짜로 정하고, 이미 있는 날짜는 다시 넣거나 이름을 바꾸지 않는다. 넣은 날짜가 없으면 "넣지 않음"(null)으로 돌려준다.
+ * 대체값을 넣은 해도 나중에 API 가 되면 빠진 공휴일이 더해진다.
+ * 근거: docs/decisions/2026-11-12-holiday-airgap-fallback.md, docs/operations/DEPLOY.md 4-1(폐쇄망),
+ * docs/decisions/2026-11-12-fable-review.md M3(review 브랜치).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 API 대체(고정 양력 공휴일)")
@@ -119,11 +122,12 @@ class HolidaySyncFallbackTest {
         assertThat(table).hasSize(8);
     }
 
-    // 올해 공휴일이 이미 있는데 고정값을 또 넣으면, API 에서 받은 이름·날짜 위에 대체값이 섞인다
+    // 2026-11-12 점검 M3: 배포 문서대로 설날만 psql 로 미리 넣어 두면, 예전에는 "올해 공휴일 있음"으로 고정값을 건너뛰어
+    // 신정·광복절 등에 낸 연차가 1일씩 차감됐다. 설날은 그대로 두고 고정 8일을 채워야 한다
     @Test
-    @DisplayName("올해 공휴일이 이미 있으면 API 가 실패해도 고정 공휴일을 넣지 않는다")
-    void doesNotInsertFixedHolidaysWhenThisYearAlreadyHasHolidays() {
-        // given: 2026-11-12, 키 있음, API 실패, 지난번에 받은 2026년 설날이 이미 있음
+    @DisplayName("설날만 있는 해에 API 가 실패하면 고정 공휴일 8건을 채우고 설날은 그대로 둔다")
+    void fillsFixedHolidaysWhenOnlyLunarNewYearExistsAndApiFails() {
+        // given: 2026-11-12, 키 있음, API 실패, 운영자가 미리 넣은 2026년 설날만 있음
         HolidaySyncService service = serviceAt(2026, 11, 12, 9, 0);
         table.add(new Holiday(LocalDate.of(2026, 2, 17), "설날"));
         when(apiClient.isConfigured()).thenReturn(true);
@@ -132,9 +136,56 @@ class HolidaySyncFallbackTest {
         // when: 자동 동기화
         HolidaySyncService.AutoSyncResult result = service.syncWithFallback();
 
-        // then: 대체값을 넣지 않아 표는 그대로다
+        // then: 고정 공휴일 8건이 새로 들어갔고, 설날은 이름 그대로 남아 모두 9건이다
+        assertThat(result.fixed().added()).hasSize(8);
+        assertThat(table).hasSize(9);
+        assertThat(table).filteredOn(h -> h.getDate().equals(LocalDate.of(2026, 2, 17)))
+                .extracting(Holiday::getName).containsExactly("설날");
+    }
+
+    // 고정 8일이 다 있으면 넣을 것이 없다. 이때 "0건 넣음"으로 보이면 매일 대체값을 넣은 것처럼 읽힌다
+    @Test
+    @DisplayName("고정 공휴일 8일이 모두 있으면 API 가 실패해도 아무것도 넣지 않고 넣지 않은 것으로 돌려준다")
+    void insertsNothingWhenAllFixedHolidaysExist() {
+        // given: 2026-11-12, 키 있음, API 실패, 2026년 고정 공휴일 8일이 이미 있음
+        HolidaySyncService service = serviceAt(2026, 11, 12, 9, 0);
+        FixedHolidays.of(2026).forEach((date, name) -> table.add(new Holiday(date, name)));
+        when(apiClient.isConfigured()).thenReturn(true);
+        when(apiClient.fetchMonth(anyInt(), anyInt())).thenThrow(new HolidayApiException("연결하지 못함"));
+
+        // when: 자동 동기화
+        HolidaySyncService.AutoSyncResult result = service.syncWithFallback();
+
+        // then: 고정 공휴일 결과는 없음(null), 표는 8건 그대로, 휴가 재계산도 부르지 않았다
         assertThat(result.fixed()).isNull();
-        assertThat(table).extracting(Holiday::getName).containsExactly("설날");
+        assertThat(table).hasSize(8);
+        verify(impactService, never()).applyNewHolidays(anyMap());
+        assertThat(service.isMissingFixedHolidays(2026)).isFalse();
+    }
+
+    // 키 없는 폐쇄망에서 일부 날짜만 있는 경우(예: 신정·크리스마스만 손으로 넣음). 빠진 6일만 넣고 있는 날짜는 건드리지 않는다
+    @Test
+    @DisplayName("키가 없고 고정 공휴일이 일부만 있으면 빠진 날짜만 넣는다")
+    void fillsOnlyMissingFixedHolidaysWithoutKey() {
+        // given: 2027-03-01, 키 없음, 2027년 신정("1월1일")·크리스마스("기독탄신일")와 설날만 있음
+        HolidaySyncService service = serviceAt(2027, 3, 1, 9, 0);
+        table.add(new Holiday(LocalDate.of(2027, 1, 1), "1월1일"));
+        table.add(new Holiday(LocalDate.of(2027, 2, 7), "설날"));
+        table.add(new Holiday(LocalDate.of(2027, 12, 25), "기독탄신일"));
+        when(apiClient.isConfigured()).thenReturn(false);
+        assertThat(service.isMissingFixedHolidays(2027)).isTrue();
+
+        // when: 자동 동기화
+        HolidaySyncService.AutoSyncResult result = service.syncWithFallback();
+
+        // then: 빠진 6일만 들어갔고, 원래 있던 세 행은 이름 그대로다. 이제 빠진 고정 공휴일은 없다
+        assertThat(result.fixed().added()).extracting(HolidaySyncService.NamedDate::date)
+                .hasSize(6)
+                .doesNotContain(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 25));
+        assertThat(table).hasSize(9);
+        assertThat(table).filteredOn(h -> h.getDate().getMonthValue() == 1 || h.getDate().getMonthValue() == 12)
+                .extracting(Holiday::getName).containsExactlyInAnyOrder("1월1일", "기독탄신일");
+        assertThat(service.isMissingFixedHolidays(2027)).isFalse();
     }
 
     // 연도 경계: 1월 1일 00:10(서울)은 UTC 로 아직 12월 31일이다. 서버 시간대로 계산하면 지난해를 채우고 새해는 비어 있다

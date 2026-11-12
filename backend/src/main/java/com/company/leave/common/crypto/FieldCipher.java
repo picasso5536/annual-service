@@ -9,6 +9,7 @@ import java.util.Base64;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,8 +40,14 @@ public class FieldCipher {
     private final SecretKeySpec key;
     private final SecureRandom random = new SecureRandom();
 
+    @Autowired
     public FieldCipher(DataKeys keys) {
-        this.key = new SecretKeySpec(keys.encryption(), "AES");
+        this(keys.encryption());
+    }
+
+    /** 다른 용도 키로 같은 형식을 쓸 때(운영 설정값 {@link ConfigCipher}). Spring 없이 만든다 */
+    FieldCipher(byte[] aesKey) {
+        this.key = new SecretKeySpec(aesKey, "AES");
     }
 
     public String encrypt(String plain) {

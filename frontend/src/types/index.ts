@@ -87,7 +87,7 @@ export interface ProtectedDownloadResult {
   mailTo: string | null;
 }
 
-export type EmployeeStatus = "ACTIVE" | "ON_LEAVE" | "RESIGNED";
+export type EmployeeStatus = "ACTIVE" | "RESIGNED";
 
 export interface Department {
   id: number;

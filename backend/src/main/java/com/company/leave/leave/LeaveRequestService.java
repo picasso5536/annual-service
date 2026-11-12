@@ -17,6 +17,7 @@ import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
@@ -24,6 +25,7 @@ import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.AnnualDeductionMode;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.HalfDayPart;
+import com.company.leave.leave.domain.LeaveBalance;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.domain.LeaveTimes;
@@ -219,6 +221,11 @@ public class LeaveRequestService {
         }
         lockEmployee(req.employeeId());
         Employee employee = employeeService.getEntity(req.employeeId());
+        // 강제 등록은 바로 승인 상태라 연차를 빼고 캘린더·메일까지 나간다. 퇴사자에게는 하지 않는다(포상 지급과 같은 규칙,
+        // Fable 점검 2026-11-12 L6)
+        if (employee.getStatus() == EmployeeStatus.RESIGNED) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "퇴사한 직원의 휴가는 등록할 수 없습니다.");
+        }
         LeaveType type = leaveTypeService.getEntity(req.leaveTypeId());
         LeavePolicy policy = policyService.getActivePolicy();
         if (!type.isActive() || !policy.allows(type.getPortion())) {
@@ -348,6 +355,7 @@ public class LeaveRequestService {
         // 미리보기는 잔액 행을 만들지 않고 같은 값으로 계산한다(persist=false). 실제 신청은 지금처럼 만든다
         boolean persist = !preview;
         if (type.isRequiresAnnualExhausted()) {
+            requireWithinOnePeriod(employee, type, appliedYear, end, policy, false);
             requireAnnualExhausted(employeeId, appliedYear, type, false, persist);
         }
 
@@ -845,13 +853,19 @@ public class LeaveRequestService {
     }
 
     /**
-     * 승인 검사: 연차 사용 금지 기간, 경조사·공가 규정 연간 횟수, 이미 승인된 휴가와의 겹침, 승인 시점 잔여 연차, 병가 조건.
+     * 승인 검사: 신청자 퇴사 여부, 연차 사용 금지 기간, 경조사·공가 규정 연간 횟수, 이미 승인된 휴가와의 겹침,
+     * 승인 시점 잔여 연차, 병가 조건.
      * 인사관리자 강제 등록은 이 검사를 거치지 않는다(금지 기간에도 등록할 수 있다).
      * 잔액·상태는 바꾸지 않는다(잔액 행이 없으면 빈 행을 만드는 것만 한다). 걸리면 BusinessException.
      * 사람의 승인과 자동 승인이 같이 쓴다: 검사가 모두 끝난 뒤에만 {@link #confirmApproval} 로 바꾸므로, 자동 승인이
      * 검사에 걸려도 반쯤 처리된 채로 남지 않는다.
      */
     private void checkApprovable(LeaveRequest request) {
+        // 결재 대기 중에 퇴사 처리된 직원의 휴가는 승인하지 않는다: 승인하면 연차를 빼고 캘린더에 올리고 참조 메일까지
+        // 나간다. 반려·취소는 그대로 된다(포상 승인과 같은 규칙, Fable 점검 2026-11-12 L6)
+        if (request.getEmployee().getStatus() == EmployeeStatus.RESIGNED) {
+            throw new BusinessException(ErrorCode.CONFLICT, "퇴사한 직원의 휴가는 승인할 수 없습니다. 반려해 주세요.");
+        }
         // 신청한 뒤 금지 기간이 생겼는데 결재 대기로 남은 신청(금지 기간 저장과 같은 때 낸 신청 등)은 승인하지 않는다.
         // 금지 기간 저장은 그때 보이는 결재 대기를 자동 반려하지만, 아직 커밋되지 않은 신청은 못 본다(오류 분석 L4)
         if (!request.getLeaveType().isAllowedDuringBlackout()
@@ -892,6 +906,9 @@ public class LeaveRequestService {
         if (request.getLeaveType().isRequiresAnnualExhausted()) {
             // 신청 후 상황이 바뀌었을 수 있으므로 승인 시점에 조건을 다시 확인한다. 남은 연차(1일 미만)는 그대로 둔다
             // (2026-10-27 사용자 결정, 예전에는 승인할 때 소멸)
+            // 기산일을 걸친 병가는 이 검사가 생기기 전에 결재 대기로 들어온 것도 승인하지 않는다(Fable 점검 2026-11-12 M4)
+            requireWithinOnePeriod(request.getEmployee(), request.getLeaveType(), request.getAppliedYear(),
+                    request.getEndDate(), policyService.getActivePolicy(), true);
             requireAnnualExhausted(request.getEmployee().getId(), request.getAppliedYear(),
                     request.getLeaveType(), true, true);
         }
@@ -1284,7 +1301,7 @@ public class LeaveRequestService {
 
     /**
      * 자가 승인 가능: 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, 회사)의 팀장 본인.
-     * 최상위가 아닌 부서의 팀장은 위로 끝까지 결재할 팀장이 없어도(최상위 팀장 자리가 비었거나 휴직·관리 전용 계정) 자가 승인하지
+     * 최상위가 아닌 부서의 팀장은 위로 끝까지 결재할 팀장이 없어도(최상위 팀장 자리가 비었거나 관리 전용 계정) 자가 승인하지
      * 않는다: 같은 처지의 사원처럼 결재 대기로 두고 인사관리자가 결재함에서 결재한다. 예전에는 위에 팀장이 없다는 이유만으로
      * 하위 팀장 전원이 본인 휴가를 늘 자동 승인했다(보안 점검 2026-10-28 L8, 사용자 결정). 인사관리자가 최상위 부서(팀장 공석)
      * 자동 승인을 켜면 그 설정으로 자동 승인된다({@link #autoApprovalOf}).
@@ -1316,7 +1333,8 @@ public class LeaveRequestService {
     }
 
     /**
-     * 이 부서에 결재할 팀장이 없는지: 팀장 자리가 비었거나, 팀장이 재직 중이 아니거나(휴직 등), 관리 전용 계정(admin)이다.
+     * 이 부서에 결재할 팀장이 없는지: 팀장 자리가 비었거나, 팀장이 재직 중이 아니거나(퇴사. 퇴사 처리 때 팀장 자리가
+     * 비워지므로 보통은 생기지 않지만 막아 둔다), 관리 전용 계정(admin)이다.
      * 결재 팀장 찾기({@link #leadDepartmentOf})와 팀 설정 화면의 최상위 부서 공석 줄({@link #vacantTopDepartments})이
      * 같은 판단을 쓴다.
      */
@@ -1433,7 +1451,7 @@ public class LeaveRequestService {
      *   <li>그 밖은 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는
      *       부서), 하위 부서 팀장은 상위 부서</li>
      *   <li>결재 팀장도 없으면 최상위 부서(팀장 공석) 설정({@link AutoApproval#vacantTop}): 위로 끝까지 팀장이 없는 부서의
-     *       사원, 그리고 최상위 팀장 자리가 비었거나 휴직인 하위 부서 팀장(L8). 기본은 꺼짐이라 인사관리자가 결재함에서
+     *       사원, 그리고 최상위 팀장 자리가 비었거나 관리 전용 계정인 하위 부서 팀장(L8). 기본은 꺼짐이라 인사관리자가 결재함에서
      *       결재하고, 인사관리자·시스템 관리자가 팀 › 설정에서 켜면 자동 승인된다(2026-10-28 사용자 결정: 최상위 부서에는
      *       팀장 없이 인사관리자만 둔다)</li>
      *   <li>소속 부서가 없으면(부서 고리로 최상위에 닿지 못해도) 자동 승인 없음({@link AutoApproval#NONE})</li>
@@ -2017,11 +2035,12 @@ public class LeaveRequestService {
     private void requireAnnualExhausted(Long employeeId, int year, LeaveType type, boolean approving,
                                               boolean persist) {
         // 아직 시작 전인 다음 기간 날짜면 그 기간에 부여될 연차(예상)로 따진다. 미래 잔액 행(부여 0)만 보면
-        // 잔여 0 으로 보여 "1일 미만" 조건을 피해 갔다 — 다음 기간 날짜의 병가도 지금 기간과 똑같이 막는다
+        // 잔여 0 으로 보여 "1일 미만" 조건을 피해 갔다 — 다음 기간 날짜의 병가도 지금 기간과 똑같이 막는다.
+        // 지금 기간이라도 아직 부여 전(기산일 0시 ~ 정책의 부여 시각)이면 같은 예상치로 본다(Fable 점검 2026-11-12 L11)
         Employee employee = employeeService.getEntity(employeeId);
         LeavePolicy policy = policyService.getActivePolicy();
-        BigDecimal remaining = isFuturePeriod(employee, year, policy)
-                ? available(employee, year, policy, persist)
+        BigDecimal remaining = isFuturePeriod(employee, year, policy) || awaitingGrant(employee, year, policy, persist)
+                ? expectedAvailable(employee, year, policy)
                 : remainingOf(employeeId, year, persist);
         if (remaining.compareTo(BigDecimal.ONE) >= 0) {
             throw new BusinessException(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED,
@@ -2034,6 +2053,27 @@ public class LeaveRequestService {
                     ? "신청자에게 결재 대기 중인 연차 신청이 있어 승인할 수 없습니다. 연차 신청을 먼저 처리해 주세요."
                     : "결재 대기 중인 연차 신청이 있습니다. 먼저 처리(승인·반려·취소)된 뒤 신청해 주세요.");
         }
+    }
+
+    /**
+     * 잔여 연차를 먼저 소진해야 하는 종류(병가, EXHAUST_FIRST)는 한 연차 기간 안에서만 쓴다: 종료일이 시작일 기간의 다음
+     * 기산일(입사일 기준이면 입사 기념일, 회계연도 기준이면 회계연도 시작일) 이후면 막는다.
+     * "잔여 1일 미만" 조건은 시작일 기간만 보므로, 기산일을 걸친 병가는 새 기간에 연차가 새로 생겨도 그대로 통과했다
+     * (Fable 점검 2026-11-12 M4). 기산일부터의 날짜는 직원이 연차로 따로 신청한다(자동으로 바꾸지 않음, 2026-11-12 사용자 결정).
+     *
+     * @param approving 승인 시점 확인이면 true(결재자에게 보이는 문구)
+     */
+    private void requireWithinOnePeriod(Employee employee, LeaveType type, int appliedYear, LocalDate end,
+                                        LeavePolicy policy, boolean approving) {
+        LocalDate nextStart = periods.startOf(employee.getHireDate(), appliedYear + 1, policy);
+        if (end.isBefore(nextStart)) {
+            return;
+        }
+        String rule = type.getName() + "는 연차 기산일(" + nextStart + ") 전날까지만 신청할 수 있습니다. ";
+        throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, approving
+                ? "신청자의 " + type.getName() + "가 연차 기산일(" + nextStart + ")을 걸쳐 승인할 수 없습니다. "
+                        + "반려한 뒤 기산일 전날까지는 " + type.getName() + "로, 기산일부터는 연차로 다시 신청하도록 안내해 주세요."
+                : rule + "기산일부터는 새 연차가 생기므로 연차로 신청해 주세요.");
     }
 
     private static String plain(BigDecimal value) {
@@ -2064,6 +2104,16 @@ public class LeaveRequestService {
             }
             return remaining;
         }
+        return expectedAvailable(employee, year, policy);
+    }
+
+    /**
+     * 아직 부여하지 않은 year 기간에서 쓸 수 있을 연차(예상): 예상 부여 일수(이월 제외)에서 그 앞 기간에 당겨쓴 연차를 빼고,
+     * 그 기간 잔액 행에 이미 있는 포상·사용(예약)·소멸을 반영한다. 매일 부여 작업이 그 기간을 부여한 뒤의 잔여와 같은 값이다
+     * ({@code LeaveGrantService.grant}: 부여 = 예상 부여, 당겨쓴 연차 = 이번 기간에서 갚음). 입사일이 있어야 한다.
+     */
+    private BigDecimal expectedAvailable(Employee employee, int year, LeavePolicy policy) {
+        LocalDate hireDate = employee.getHireDate();
         // 지금 기간에 당겨쓴 연차(마이너스 잔여)가 있으면 그 기간이 시작될 때 갚으므로 예상치에서 미리 뺀다
         BigDecimal borrowed = balanceService.find(employee.getId(), year - 1)
                 .map(b -> b.remaining().min(BigDecimal.ZERO))
@@ -2087,6 +2137,24 @@ public class LeaveRequestService {
     /** 아직 시작 전인 기간인지(다음 기간 예약). */
     private boolean isFuturePeriod(Employee employee, int year, LeavePolicy policy) {
         return employee.getHireDate() != null && year > periods.currentYear(employee.getHireDate(), policy);
+    }
+
+    /**
+     * 지금 기간이 시작됐는데 아직 부여 전인지: 기산일 0시부터 매일 부여 작업(정책의 부여 시각, 기본 01:00)이 돌기 전까지는
+     * 새 기간 잔액 행이 없거나 부여가 0이다. 부여 작업은 부여 = 예상 부여 일수로 덮어쓰므로, 예상 부여가 0보다 큰데
+     * 부여가 0이면 아직 부여하지 않은 것이다(입사 첫 달처럼 예상 부여도 0이면 해당 없음).
+     *
+     * @param persist 신청·승인이면 잔액 행을 만들어 본다(행을 만드는 {@link #remainingOf} 와 같게). 미리보기는 만들지 않는다
+     */
+    private boolean awaitingGrant(Employee employee, int year, LeavePolicy policy, boolean persist) {
+        LocalDate hireDate = employee.getHireDate();
+        if (hireDate == null || year != periods.currentYear(hireDate, policy)) {
+            return false;
+        }
+        BigDecimal granted = persist
+                ? balanceService.getOrCreate(employee.getId(), year).getGranted()
+                : balanceService.find(employee.getId(), year).map(LeaveBalance::getGranted).orElse(BigDecimal.ZERO);
+        return granted.signum() == 0 && periods.entitlement(hireDate, year, policy).signum() > 0;
     }
 
     /**

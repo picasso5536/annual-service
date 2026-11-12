@@ -157,7 +157,10 @@ public class PasswordResetService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID));
     }
 
-    /** 링크로 새 비밀번호 설정. 성공 시 토큰 사용 처리, 변경 요구 해제, 그 사용자의 모든 세션 종료. */
+    /**
+     * 링크로 새 비밀번호 설정. 성공 시 토큰 사용 처리, 변경 요구 해제, 그 사용자의 모든 세션 종료.
+     * 변경이 요구된 계정은 지금(임시) 비밀번호와 같은 값을 거부한다({@link #requireDifferentFromTemporary}).
+     */
     @Transactional
     public void confirm(String rawToken, String newPassword) {
         Instant now = clock.instant();
@@ -169,6 +172,7 @@ public class PasswordResetService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID));
         // 규칙에 안 맞으면 링크를 쓰지 않은 채로 둬서 같은 링크로 다시 시도할 수 있게
         PasswordPolicy.check(newPassword, employee.getEmail());
+        requireDifferentFromTemporary(employee, newPassword);
         if (tokenRepository.markUsed(token.getId(), now) != 1) {
             throw new BusinessException(ErrorCode.PASSWORD_RESET_TOKEN_INVALID); // 동시에 먼저 사용됨
         }
@@ -176,6 +180,17 @@ public class PasswordResetService {
         sessionTerminator.terminateAll(employee.getId());
         auditService.record(employee.getId(), employee.getName(), "PASSWORD_RESET", "auth", null,
                 "재설정 링크로 비밀번호 변경", true);
+    }
+
+    /**
+     * "비밀번호 변경 필요" 계정(새 직원·관리자 초기화로 임시 비밀번호를 받은 사람)은 지금 비밀번호와 같은 값으로 바꿀 수 없다.
+     * 막지 않으면 메일로 받은 임시 비밀번호를 그대로 다시 넣어 변경 요구만 풀 수 있었다(Fable 점검 2026-11-12 L2).
+     * 내 비밀번호 변경·처음 관리 계정 변경과 같은 문구를 쓴다. 변경 요구가 없는 계정은 본인이 정한 비밀번호라 따로 막지 않는다.
+     */
+    private void requireDifferentFromTemporary(Employee employee, String newPassword) {
+        if (employee.isPasswordChangeRequired() && passwordEncoder.matches(newPassword, employee.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "현재 비밀번호와 다른 비밀번호를 입력하세요.");
+        }
     }
 
     private String newRawToken() {

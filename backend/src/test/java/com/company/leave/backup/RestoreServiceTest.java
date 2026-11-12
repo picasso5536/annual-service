@@ -45,6 +45,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *
  * <p>순서: 파일 확인 → 점검 모드 → 실행 중인 연차 부여·공휴일 동기화 기다림(최대 1분, BUG-H4) → 복원 전 백업 → 한 트랜잭션 복원
  * → Flyway → 세션 삭제 → 감사 기록·복원 이벤트·안내. 실패 안내에는 도구 출력·서버 경로를 싣지 않는다(SEC-L13).
+ * 파일 확인에는 백업 안의 마이그레이션 체크섬 대조가 들어 있다: 다르면(2026-11-12 전 백업) DB 를 건드리기 전에 거절한다
+ * (2026-11-12 점검 M7, docs/decisions/2026-11-12-initial-admin-account.md).
  * 근거: docs/developer/developer-guide.md 7장(복원과 데이터 작업이 동시에 돌지 않음)·8장 "복원".
  */
 @DisplayName("복원 순서와 실패 처리")
@@ -292,6 +294,101 @@ class RestoreServiceTest {
 
         // when & then: 버전 9 백업이 확인을 통과한다
         assertThat(rollback.check(NAME, Source.BACKUP).dbVersion()).isEqualTo("9");
+    }
+
+    /** 마이그레이션 파일 체크섬을 아는 이 앱 버전 "9"(V1 은 111, V2 는 222). */
+    private RestoreService serviceWithChecksums() {
+        DbVersionSource withChecksums = new DbVersionSource() {
+            @Override
+            public String current() {
+                return "9";
+            }
+
+            @Override
+            public Map<String, Integer> migrationChecksums() {
+                return Map.of("1", 111, "2", 222);
+            }
+        };
+        return new RestoreService(backups, maintenance, withChecksums, migrator, jdbc, mock(DataSource.class), audit,
+                messenger, events);
+    }
+
+    // 2026-11-12 점검 M7: 그날 V1__baseline.sql 을 고쳐 그 전 백업은 복원 뒤 Flyway 검증에서 멈춘다. 예전에는 덤프를 다 넣은 뒤에
+    // 실패해 DB 는 옛 데이터로 바뀌고 "복원에 실패했습니다"만 나갔다. DB 를 건드리기 전, 복원 전 백업도 뜨기 전에 거절해야 한다
+    @Test
+    @DisplayName("백업 안의 V1 체크섬이 이 앱과 다르면 복원 전 백업도 복원도 하지 않고 거절한다")
+    void rejectsBackupWithDifferentBaselineChecksumBeforeTouchingDb() {
+        // given: 이 앱의 V1 체크섬은 111인데 백업 안의 기록은 999(11-12 전 백업), V2 는 같음
+        RestoreService checked = serviceWithChecksums();
+        when(backups.migrationChecksumsInDump(file)).thenReturn(Map.of("1", 999, "2", 222));
+
+        // when & then: 복원하면 BACKUP_INVALID_FILE, "2026-11-12 이전에 만든 백업이라 복원할 수 없습니다…DB 는 그대로입니다."
+        assertThatThrownBy(() -> checked.restore(NAME, Source.BACKUP, 1L, "관리자"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE);
+                    assertThat(e.getMessage()).isEqualTo(
+                            "2026-11-12 이전에 만든 백업이라 복원할 수 없습니다(DB 기준 구조가 바뀜). DB 는 그대로입니다.");
+                });
+
+        // then: 파일 확인(pg_restore --list)까지만 했고 복원 전 백업·복원·마이그레이션은 없다. 점검 모드도 켜지지 않았다
+        assertThat(calls).containsExactly("pg_restore --list, maintenance=false");
+        verify(backups, never()).backup(Kind.PRE_RESTORE);
+        verify(migrator, never()).migrate();
+        assertThat(maintenance.isActive()).isFalse();
+        // then: 실패는 감사 기록에 같은 이유로 남는다
+        verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
+                argThat(d -> d.contains("2026-11-12 이전에 만든 백업")), eq(false));
+    }
+
+    // 복원 확인 창은 확인 API(check)만 부른다. 거절 이유가 창에 보여야 관리자가 "복원" 을 입력하기 전에 안다
+    @Test
+    @DisplayName("복원 전 확인에서도 V1 체크섬이 다르면 같은 이유로 거절한다")
+    void checkShowsSameReasonForDifferentBaselineChecksum() {
+        // given: 백업 안의 V1 체크섬이 다름
+        RestoreService checked = serviceWithChecksums();
+        when(backups.migrationChecksumsInDump(file)).thenReturn(Map.of("1", 999));
+
+        // when & then: 확인만 해도 같은 안내로 거절
+        assertThatThrownBy(() -> checked.check(NAME, Source.BACKUP))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE);
+                    assertThat(e.getMessage()).startsWith("2026-11-12 이전에 만든 백업이라 복원할 수 없습니다");
+                });
+    }
+
+    // 지금 앱이 만든 백업(복원 전 백업 포함)은 체크섬이 같다. 확인을 넣었다고 정상 복원이 막히면 안 된다.
+    // 이 앱에 없는 버전(V8 등 체크섬을 모르는 것)과 체크섬이 없는 줄은 맞춰 보지 않는다
+    @Test
+    @DisplayName("백업 안의 체크섬이 이 앱과 같으면 그대로 복원한다")
+    void restoresWhenMigrationChecksumsMatch() {
+        // given: V1·V2 체크섬이 같고, 백업에는 이 앱이 체크섬을 모르는 V8 기록도 있음
+        RestoreService checked = serviceWithChecksums();
+        when(backups.migrationChecksumsInDump(file)).thenReturn(Map.of("1", 111, "2", 222, "8", 888));
+
+        // when: 복원
+        RestoreService.Result result = checked.restore(NAME, Source.BACKUP, 1L, "관리자");
+
+        // then: 복원 전 백업을 만들고 끝까지 복원했다
+        assertThat(result.preRestoreFile()).isEqualTo(PRE);
+        verify(backups).backup(Kind.PRE_RESTORE);
+        verify(migrator).migrate();
+    }
+
+    // V1 이 아닌 마이그레이션이 바뀐 경우(앞으로 같은 실수를 하면)도 DB 를 건드리기 전에 막고, 어느 버전인지 알린다
+    @Test
+    @DisplayName("V1 이 아닌 마이그레이션 체크섬이 다르면 그 버전을 알려 거절한다")
+    void rejectsBackupWithOtherChangedMigrationNamingVersion() {
+        // given: V1 은 같고 V2 체크섬만 다름
+        RestoreService checked = serviceWithChecksums();
+        when(backups.migrationChecksumsInDump(file)).thenReturn(Map.of("1", 111, "2", 5));
+
+        // when & then: 버전 V2 를 적은 안내로 거절
+        assertThatThrownBy(() -> checked.check(NAME, Source.BACKUP))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE);
+                    assertThat(e.getMessage()).isEqualTo(
+                            "이 앱과 DB 구조 기록(마이그레이션 V2)이 달라 복원할 수 없습니다. DB 는 그대로입니다.");
+                });
     }
 
     // 체크섬을 확인하지 못했는데 확인한 것처럼 보이면 관리자가 깨진 파일을 믿고 복원할 수 있다.

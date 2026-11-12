@@ -2,6 +2,8 @@ package com.company.leave.department;
 
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.calendar.domain.CalendarEventAttendee;
+import com.company.leave.calendar.repository.CalendarEventAttendeeRepository;
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.dto.DepartmentRequests;
@@ -14,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +28,7 @@ public class DepartmentService {
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
     private final CalendarEventRepository calendarEventRepository;
+    private final CalendarEventAttendeeRepository attendeeRepository;
 
     /** 전체 부서를 트리 형태로 조회. */
     @Transactional(readOnly = true)
@@ -142,7 +146,33 @@ public class DepartmentService {
         }
         // 그 부서 전용 일정만 지운다. 휴가 일정은 남기고 부서 칸만 비워진다(FK ON DELETE SET NULL).
         calendarEventRepository.deleteDepartmentEvents(id);
+        deleteEventsAttendedOnlyBy(id);
         departmentRepository.delete(dept);
+    }
+
+    /**
+     * 참석 대상이 이 부서 하나뿐인 등록 일정을 지운다(부서 전용 일정과 같이 알림 없이).
+     * 부서를 지우면 DB 가 그 부서의 참석 대상 줄을 함께 지우는데(V24 ON DELETE CASCADE), 참석 대상이 하나도 안 남은 일정은
+     * "참석 대상 없음 = 전체 일정"이 되어 모두에게 보이고 그 뒤 알림도 전원에게 갔다(Fable 점검 2026-11-12 L8).
+     * 다른 팀·사람이 참석 대상으로 남는 일정은 그대로 두고 이 부서만 빠진다.
+     */
+    private void deleteEventsAttendedOnlyBy(Long departmentId) {
+        List<Long> eventIds = attendeeRepository.findByDepartmentId(departmentId).stream()
+                .map(CalendarEventAttendee::getEventId)
+                .distinct()
+                .toList();
+        if (eventIds.isEmpty()) {
+            return;
+        }
+        Map<Long, List<CalendarEventAttendee>> byEvent = attendeeRepository.findByEventIdIn(eventIds).stream()
+                .collect(Collectors.groupingBy(CalendarEventAttendee::getEventId));
+        List<Long> orphaned = eventIds.stream()
+                .filter(eventId -> byEvent.getOrDefault(eventId, List.of()).stream()
+                        .allMatch(a -> departmentId.equals(a.getDepartmentId())))
+                .toList();
+        if (!orphaned.isEmpty()) {
+            calendarEventRepository.deleteAllByIdInBatch(orphaned);
+        }
     }
 
     @Transactional(readOnly = true)

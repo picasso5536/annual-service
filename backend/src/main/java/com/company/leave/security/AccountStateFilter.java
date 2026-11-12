@@ -20,7 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * 세션 인증 사용자의 재직 상태·역할·비밀번호 변경 필요 여부를 매 요청 DB 에서 다시 확인한다.
- * 세션에 저장된 principal 은 로그인 시점 값이므로, 퇴사·휴직·역할 변경을 즉시 반영하려면
+ * 세션에 저장된 principal 은 로그인 시점 값이므로, 퇴사·역할 변경을 즉시 반영하려면
  * 요청마다 최신 principal 로 교체해야 한다(교체 결과는 세션에 저장하지 않음).
  * <ul>
  *   <li>재직 중이 아니면 세션을 삭제하고 401</li>

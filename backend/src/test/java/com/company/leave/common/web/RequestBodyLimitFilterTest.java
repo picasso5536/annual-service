@@ -34,13 +34,16 @@ import tools.jackson.databind.json.JsonMapper;
  * 길이를 알린 요청은 읽기 전에, 길이를 감춘(chunked) 요청은 읽다가 1MB 를 넘는 순간 끊는다. 엑셀 업로드는 따로 5MB·8MB 제한.
  * L3(2026-10-28): multipart 이기만 하면 경로와 상관없이 건너뛰어, 로그인 전 요청에도 8MB 까지 보낼 수 있었다. 이제 건너뛰기는
  * 엑셀 가져오기 경로에만, 다른 경로의 multipart 는 같은 1MB(길이를 감추면 셀 수 없어 바로 413).
+ * 2026-11-12 점검 M2: 엑셀 가져오기도 CSRF 헤더(X-XSRF-TOKEN)가 있을 때만 건너뛴다. 헤더가 없으면 CSRF 검사가 본문을 다
+ * 읽어 로그인 없이 8MB 씩 메모리에 올릴 수 있었다.
  * 근거: docs/developer/topics/auth-security.md 4-1장, docs/decisions/2026-10-14-security-review.md M2,
- * docs/decisions/2026-10-28-security-review.md L3.
+ * docs/decisions/2026-10-28-security-review.md L3, docs/decisions/2026-11-12-fable-review.md M2(review 브랜치).
  */
 @DisplayName("요청 본문 크기 제한(엑셀 가져오기가 아닌 요청 1MB)")
 class RequestBodyLimitFilterTest {
 
     private static final int LIMIT = (int) RequestBodyLimitFilter.MAX_BODY_BYTES;
+    private static final String CSRF_HEADER = RequestBodyLimitFilter.CSRF_HEADER;
 
     /** JSON 본문 받기·파일 업로드·본문 없는 조회를 흉내 내는 가짜 컨트롤러 */
     @RestController
@@ -100,6 +103,12 @@ class RequestBodyLimitFilterTest {
                 .build();
     }
 
+    /** 직원 엑셀 가져오기의 file 파트 */
+    private static MockMultipartFile excelFile(byte[] content) {
+        return new MockMultipartFile("file", "users.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", content);
+    }
+
     /** {"text":"aaa…"} 전체 크기가 약 size 바이트인 JSON */
     private static String json(int size) {
         return "{\"text\":\"" + "a".repeat(size - 12) + "\"}";
@@ -157,17 +166,42 @@ class RequestBodyLimitFilterTest {
                 .andExpect(status().isOk());
     }
 
-    // 사용자 엑셀 가져오기 파일은 1MB 를 넘을 수 있다. multipart 는 이 필터가 아니라 기존 5MB·8MB 제한을 따른다.
+    // 사용자 엑셀 가져오기 파일은 1MB 를 넘을 수 있다. 화면처럼 CSRF 헤더를 실은 multipart 는 이 필터가 아니라
+    // 기존 5MB·8MB 제한을 따른다.
     @Test
-    @DisplayName("엑셀 업로드 multipart는 1MB가 넘어도 막지 않는다")
-    void excelUploadMultipartOver1MbIsAllowed() throws Exception {
+    @DisplayName("CSRF 헤더가 있는 엑셀 업로드 multipart는 1MB가 넘어도 막지 않는다")
+    void excelUploadMultipartWithCsrfHeaderOver1MbIsAllowed() throws Exception {
         // given: 2MB 엑셀 파일
         byte[] excel = new byte[2 * LIMIT];
-        // when & then: 200, 파일 크기 그대로 받음
-        mvc().perform(multipart("/api/employees/import").file(new MockMultipartFile("file", "users.xlsx",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", excel)))
+        // when & then: 화면처럼 X-XSRF-TOKEN 을 실으면 200, 파일 크기 그대로 받음
+        mvc().perform(multipart("/api/employees/import").file(excelFile(excel)).header(CSRF_HEADER, "token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(2 * LIMIT));
+    }
+
+    // 2026-11-12 점검 M2: 헤더가 없으면 CSRF 검사가 _csrf 파라미터를 찾느라 Tomcat 이 multipart 본문(최대 8MB)을 다 읽은
+    // 뒤에 403 을 줬다. 로그인하지 않은 사람도 이런 요청을 여러 개 보내 서버 메모리를 채울 수 있었다.
+    @Test
+    @DisplayName("CSRF 헤더가 없는 1MB 넘는 엑셀 업로드는 413")
+    void excelUploadWithoutCsrfHeaderOver1MbGets413() throws Exception {
+        // given: 쿠키·헤더 없이 보낸 2MB 엑셀 파일(로그인하지 않은 사람의 요청)
+        byte[] excel = new byte[2 * LIMIT];
+
+        // when & then: 다른 경로와 같은 1MB 제한이라 413, REQUEST_TOO_LARGE
+        mvc().perform(multipart("/api/employees/import").file(excelFile(excel)))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.error.code").value("REQUEST_TOO_LARGE"));
+    }
+
+    // 2026-11-12 점검 M2: 길이를 감추면 multipart 는 셀 수 없다. 헤더 없는 업로드는 크기와 상관없이 바로 막아야 우회가 없다.
+    @Test
+    @DisplayName("CSRF 헤더 없이 길이를 감춘 엑셀 업로드는 바로 413")
+    void undeclaredExcelUploadWithoutCsrfHeaderGets413Immediately() throws Exception {
+        // when & then: 길이를 감춘 작은 multipart 도 413
+        mvc(HIDE_CONTENT_LENGTH)
+                .perform(post("/api/employees/import").contentType("multipart/form-data; boundary=x")
+                        .content(new byte[10]))
+                .andExpect(status().isContentTooLarge());
     }
 
     // L3 의 바로 그 경우: 로그인 전 경로에 multipart 형식으로 1MB 넘게 보내면 예전에는 검사를 건너뛰었다.
@@ -223,9 +257,8 @@ class RequestBodyLimitFilterTest {
         // given: 2MB 엑셀 파일
         byte[] excel = new byte[2 * LIMIT];
 
-        // when & then: /api/employees/import;x=1 도 200
-        mvc().perform(multipart("/api/employees/import;x=1").file(new MockMultipartFile("file", "users.xlsx",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", excel)))
+        // when & then: CSRF 헤더를 실은 /api/employees/import;x=1 도 200
+        mvc().perform(multipart("/api/employees/import;x=1").file(excelFile(excel)).header(CSRF_HEADER, "token"))
                 .andExpect(status().isOk());
     }
 
