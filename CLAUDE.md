@@ -188,7 +188,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 **Database migrations**
 - Flyway lives in `resources/db/migration`. History was squashed into `V1__baseline.sql`; there is no production DB yet. Add new `V{n}__*.sql` files.
 - Never edit an applied migration.
-  - One exception (2026-11-12, senior directive): the initial admin INSERTs were added to `V1__baseline.sql` itself, because there is no production DB yet. Its checksum changed, so existing dev/testenv DBs and backups made before that fail Flyway validate and must be recreated. Don't repeat this; new changes go in new files. V34/V35 are Java migrations; see `resources/db/migration/README.md`.
+  - One exception (2026-11-12, senior directive): the initial admin INSERTs were added to `V1__baseline.sql` itself, because there is no production DB yet. Its checksum changed, so existing dev/testenv DBs and backups made before that fail Flyway validate and must be recreated. The restore pre-check (`RestoreService.verify`) compares the backup's `flyway_schema_history` checksums with the jar's and rejects such backups before touching the DB (review M7). Don't repeat this; new changes go in new files. V34/V35 are Java migrations; see `resources/db/migration/README.md`.
 - `ddl-auto: validate` stays on.
 - QueryDSL Q-classes are generated; don't edit them.
 

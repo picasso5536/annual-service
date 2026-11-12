@@ -1,5 +1,7 @@
 package com.company.leave.backup;
 
+import java.util.HashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
@@ -28,6 +30,21 @@ public class FlywayDbVersion implements DbVersionSource, SchemaMigrator {
             }
         }
         return latest != null ? latest.getVersion().getVersion() : null;
+    }
+
+    /**
+     * 코드에 들어 있는 마이그레이션 파일의 체크섬(getResolvedChecksum: DB 에 적힌 값이 아니라 지금 jar 의 파일로 계산한 값).
+     * 지금 DB 에 이미 적용된 것도 파일 값으로 돌려준다.
+     */
+    @Override
+    public Map<String, Integer> migrationChecksums() {
+        Map<String, Integer> checksums = new HashMap<>();
+        for (MigrationInfo info : flyway.info().all()) {
+            if (info.getVersion() != null && info.getResolvedChecksum() != null) {
+                checksums.put(info.getVersion().getVersion(), info.getResolvedChecksum());
+            }
+        }
+        return checksums;
     }
 
     @Override

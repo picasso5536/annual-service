@@ -219,6 +219,35 @@ class RestoreIntegrationTest {
         assertThat(count(Kind.PRE_RESTORE)).isZero();
     }
 
+    // 2026-11-12 점검 M7: 그날 V1__baseline.sql 을 고쳐 그 전 백업은 복원 뒤 Flyway 검증에서 멈춘다. 예전에는 덤프를 넣은 뒤에야
+    // 실패해 DB 가 옛 데이터로 바뀌었다. 실제 pg_restore 로 백업 안의 체크섬을 읽어 DB 를 건드리기 전에 거절하는지 본다
+    @Test
+    @DisplayName("V1 체크섬이 다른 옛 백업은 복원 전 확인에서 거절하고 DB는 그대로다")
+    void rejectsBackupWithChangedBaselineChecksumAndKeepsDb() throws Exception {
+        // given: 최신 버전에서, 기록의 V1 체크섬만 바꿔 11-12 전 백업처럼 만든 뒤 백업하고 기록은 되돌림
+        flyway.migrate();
+        jdbc.update("UPDATE flyway_schema_history SET checksum = checksum + 1 WHERE version = '1'");
+        BackupFile oldBackup = backups.backup(Kind.MANUAL);
+        jdbc.update("UPDATE flyway_schema_history SET checksum = checksum - 1 WHERE version = '1'");
+        jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2027-01-01', '2027-01-02', '나중 데이터')");
+
+        // when & then: 확인과 복원 모두 "2026-11-12 이전에 만든 백업이라 복원할 수 없습니다…"로 거절
+        assertThatThrownBy(() -> restore.check(oldBackup.fileName(), Source.BACKUP))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE);
+                    assertThat(e.getMessage()).startsWith("2026-11-12 이전에 만든 백업이라 복원할 수 없습니다");
+                });
+        assertThatThrownBy(() -> restore.restore(oldBackup.fileName(), Source.BACKUP, 1L, "관리자"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE));
+
+        // then: DB 는 그대로이고 복원 전 백업도 만들지 않았다. 체크섬이 같은 지금 백업은 확인을 통과한다
+        assertThat(blackoutNames()).containsExactly("원래 데이터", "나중 데이터");
+        assertThat(count(Kind.PRE_RESTORE)).isZero();
+        BackupFile current = backups.backup(Kind.MANUAL);
+        assertThat(restore.check(current.fileName(), Source.BACKUP).dbVersion()).isEqualTo(latestVersion());
+    }
+
     // 다른 서버에서 가져온 파일은 정보 파일(.json)이 없다. 그래도 "더 새 버전" 검사를 할 수 있어야 한다.
     @Test
     @DisplayName("정보 파일이 없는 백업은 백업 안의 기록으로 버전을 확인한다")
