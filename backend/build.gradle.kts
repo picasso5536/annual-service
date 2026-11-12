@@ -148,6 +148,10 @@ tasks.register<Copy>("copyFrontend") {
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     dependsOn("copyFrontend")
     classpath(frontendStaticDir)
+    // 내 PC 개발용 설정(개발 DB 계정·localhost 라이선스 키, 평문)은 서버에 나가는 jar 에 넣지 않는다(2026-11-12 사용자 결정).
+    // 운영·testenv 는 prod 프로필만 읽는다. bootRun·IntelliJ 는 jar 가 아닌 src/main/resources 를 읽어 영향이 없고,
+    // 개발 compose 의 full 백엔드는 이 파일을 바인드 마운트로 받는다(docker-compose.yml)
+    exclude("application-local.yml")
 }
 
 // 1) 우리 클래스만 난독화 → jar 로 출력 (deps 는 라이브러리 참조)
