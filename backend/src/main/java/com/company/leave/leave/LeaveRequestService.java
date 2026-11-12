@@ -25,6 +25,7 @@ import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.AnnualDeductionMode;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.HalfDayPart;
+import com.company.leave.leave.domain.LeaveBalance;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.domain.LeaveTimes;
@@ -2033,11 +2034,12 @@ public class LeaveRequestService {
     private void requireAnnualExhausted(Long employeeId, int year, LeaveType type, boolean approving,
                                               boolean persist) {
         // 아직 시작 전인 다음 기간 날짜면 그 기간에 부여될 연차(예상)로 따진다. 미래 잔액 행(부여 0)만 보면
-        // 잔여 0 으로 보여 "1일 미만" 조건을 피해 갔다 — 다음 기간 날짜의 병가도 지금 기간과 똑같이 막는다
+        // 잔여 0 으로 보여 "1일 미만" 조건을 피해 갔다 — 다음 기간 날짜의 병가도 지금 기간과 똑같이 막는다.
+        // 지금 기간이라도 아직 부여 전(기산일 0시 ~ 정책의 부여 시각)이면 같은 예상치로 본다(Fable 점검 2026-11-12 L11)
         Employee employee = employeeService.getEntity(employeeId);
         LeavePolicy policy = policyService.getActivePolicy();
-        BigDecimal remaining = isFuturePeriod(employee, year, policy)
-                ? available(employee, year, policy, persist)
+        BigDecimal remaining = isFuturePeriod(employee, year, policy) || awaitingGrant(employee, year, policy, persist)
+                ? expectedAvailable(employee, year, policy)
                 : remainingOf(employeeId, year, persist);
         if (remaining.compareTo(BigDecimal.ONE) >= 0) {
             throw new BusinessException(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED,
@@ -2101,6 +2103,16 @@ public class LeaveRequestService {
             }
             return remaining;
         }
+        return expectedAvailable(employee, year, policy);
+    }
+
+    /**
+     * 아직 부여하지 않은 year 기간에서 쓸 수 있을 연차(예상): 예상 부여 일수(이월 제외)에서 그 앞 기간에 당겨쓴 연차를 빼고,
+     * 그 기간 잔액 행에 이미 있는 포상·사용(예약)·소멸을 반영한다. 매일 부여 작업이 그 기간을 부여한 뒤의 잔여와 같은 값이다
+     * ({@code LeaveGrantService.grant}: 부여 = 예상 부여, 당겨쓴 연차 = 이번 기간에서 갚음). 입사일이 있어야 한다.
+     */
+    private BigDecimal expectedAvailable(Employee employee, int year, LeavePolicy policy) {
+        LocalDate hireDate = employee.getHireDate();
         // 지금 기간에 당겨쓴 연차(마이너스 잔여)가 있으면 그 기간이 시작될 때 갚으므로 예상치에서 미리 뺀다
         BigDecimal borrowed = balanceService.find(employee.getId(), year - 1)
                 .map(b -> b.remaining().min(BigDecimal.ZERO))
@@ -2124,6 +2136,24 @@ public class LeaveRequestService {
     /** 아직 시작 전인 기간인지(다음 기간 예약). */
     private boolean isFuturePeriod(Employee employee, int year, LeavePolicy policy) {
         return employee.getHireDate() != null && year > periods.currentYear(employee.getHireDate(), policy);
+    }
+
+    /**
+     * 지금 기간이 시작됐는데 아직 부여 전인지: 기산일 0시부터 매일 부여 작업(정책의 부여 시각, 기본 01:00)이 돌기 전까지는
+     * 새 기간 잔액 행이 없거나 부여가 0이다. 부여 작업은 부여 = 예상 부여 일수로 덮어쓰므로, 예상 부여가 0보다 큰데
+     * 부여가 0이면 아직 부여하지 않은 것이다(입사 첫 달처럼 예상 부여도 0이면 해당 없음).
+     *
+     * @param persist 신청·승인이면 잔액 행을 만들어 본다(행을 만드는 {@link #remainingOf} 와 같게). 미리보기는 만들지 않는다
+     */
+    private boolean awaitingGrant(Employee employee, int year, LeavePolicy policy, boolean persist) {
+        LocalDate hireDate = employee.getHireDate();
+        if (hireDate == null || year != periods.currentYear(hireDate, policy)) {
+            return false;
+        }
+        BigDecimal granted = persist
+                ? balanceService.getOrCreate(employee.getId(), year).getGranted()
+                : balanceService.find(employee.getId(), year).map(LeaveBalance::getGranted).orElse(BigDecimal.ZERO);
+        return granted.signum() == 0 && periods.entitlement(hireDate, year, policy).signum() > 0;
     }
 
     /**
