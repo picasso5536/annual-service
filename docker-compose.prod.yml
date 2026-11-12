@@ -1,9 +1,9 @@
 # =====================================================================
 # 운영 배포용 Docker Compose
 #   web(Caddy, 자동 HTTPS) → backend(Spring Boot) → postgres
-#   사용법: sudo bash install.sh  (.env 준비, 마스터 키, DB 처음 만들기, 설정값 ENC 암호화, 기동)
+#   사용법: sudo bash install.sh (1단계: Docker·마스터 키·.env 만들기) → .env 고치기 → sudo bash setup.sh (2단계: DB 처음 만들기, 설정값 ENC 암호화, 기동)
 #           그 뒤 켜기: docker compose -f docker-compose.prod.yml up -d --build
-#   처음 DB 만들기는 install.sh 로만 한다(postgres 에 DB 이름·비밀번호를 넘기지 않음, DEPLOY.md 6-4)
+#   처음 DB 만들기는 setup.sh 로만 한다(postgres 에 DB 이름·비밀번호를 넘기지 않음, DEPLOY.md 6-4)
 # =====================================================================
 services:
   postgres:
@@ -12,7 +12,7 @@ services:
     restart: unless-stopped
     # DB 이름·사용자·비밀번호(POSTGRES_*)는 넘기지 않는다(2026-11-12 설정값 암호화).
     # postgres 이미지는 이 값들을 데이터 폴더가 비어 있을 때 처음 한 번만 쓰고, .env·secrets 의 값은 ENC(…) 암호문이라
-    # postgres 가 풀 수 없다. 처음 만들기는 install.sh(init-db)가 평문 임시 파일로 한 번 한다(DEPLOY.md 6-4).
+    # postgres 가 풀 수 없다. 처음 만들기는 setup.sh(init-db)가 평문 임시 파일로 한 번 한다(DEPLOY.md 6-4).
     # 볼륨이 비어 있는데 이대로 켜면 postgres 가 "superuser password is not specified" 로 멈춘다(암호문으로 DB 를 만들지 않게)
     environment:
       TZ: Asia/Seoul
@@ -42,7 +42,7 @@ services:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      # DB 이름·사용자는 .env 의 값(install.sh 가 ENC(…) 로 넣음)을 그대로 넘기고, 앱이 켜질 때 푼다.
+      # DB 이름·사용자는 .env 의 값(setup.sh 가 ENC(…) 로 넣음)을 그대로 넘기고, 앱이 켜질 때 푼다.
       # 주소는 application-prod.yml 이 jdbc:postgresql://postgres:5432/${DB_NAME} 으로 만든다(DB_URL 로 조합하면 이름이 암호문이 됨)
       DB_NAME: ${POSTGRES_DB}
       DB_USERNAME: ${POSTGRES_USER}
@@ -55,7 +55,7 @@ services:
       # 메일 속 링크(로그인·비밀번호 재설정)의 기준 주소
       APP_ORIGIN: ${APP_ORIGIN}
       # 회사 SMTP (비밀번호는 Docker secret mail_password). 계정 메일 발송에 필수.
-      # MAIL_USERNAME·MAIL_FROM 은 .env 에 ENC(…) 로 넣는다(sudo bash install.sh encrypt-config). 평문이어도 동작한다
+      # MAIL_USERNAME·MAIL_FROM 은 .env 에 ENC(…) 로 넣는다(sudo bash setup.sh encrypt-config). 평문이어도 동작한다
       # 기본은 Google(Gmail·Google Workspace). 다른 메일 서비스면 .env 에 MAIL_HOST 를 적는다
       MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
       MAIL_PORT: ${MAIL_PORT:-587}
@@ -78,9 +78,10 @@ services:
         limits:
           memory: 1g
     volumes:
-      # DB 백업 파일(정책 › 백업). 서버 폴더 주인은 앱 계정(uid 10001)이어야 쓸 수 있다 → install.sh 가 준비.
+      # DB 백업 파일(정책 › 백업). 서버 폴더 주인은 앱 계정(uid 10001)이어야 쓸 수 있다 → install.sh·setup.sh 가 준비.
+      # 기본은 설치 폴더 안 backups/(./backups 는 이 파일이 있는 폴더 기준, 2026-11-12). 다른 디스크 등은 .env 의 BACKUP_DIR(절대 경로)
       # :z 는 SELinux 사용 서버(CentOS/RHEL)에서 컨테이너가 이 폴더에 쓸 수 있게 한다(그 밖의 서버에서는 무시)
-      - ${BACKUP_DIR:-/var/backups/annual-leave}:/backups:z
+      - ${BACKUP_DIR:-./backups}:/backups:z
     expose:
       - "8080"   # 내부 네트워크에서만 접근 (외부로 직접 노출하지 않음)
 
@@ -108,7 +109,7 @@ services:
       - caddy_config:/config
 
 secrets:
-  # DB 비밀번호(ENC). install.sh 가 처음 DB 를 만들 때 무작위로 정하고 암호문으로 남긴다
+  # DB 비밀번호(ENC). setup.sh 가 처음 DB 를 만들 때 무작위로 정하고 암호문으로 남긴다
   db_password:
     file: ./secrets/db_password
   # SMTP 비밀번호(ENC). SMTP 미사용이어도 파일은 있어야 함(빈 파일 가능)
@@ -119,7 +120,7 @@ secrets:
     file: ./secrets/holiday_api_key
   # 마스터 키(16진수 64자리, 평문으로 두는 유일한 파일): 개인정보 칸과 위 ENC 설정값을 모두 연다. 없으면 앱이 켜지지 않는다.
   # 잃으면 DB 와 백업의 이메일·이름·사유 등과 ENC 설정을 풀 수 없다 → 사본을 서버 밖에 따로 보관. 바꾸지 않는다.
-  # 2026-11-12 전 설치의 secrets/data_key 는 install.sh 가 같은 값으로 master_key 를 만들어 옮긴다(data_key 는 지우지 않음)
+  # 2026-11-12 전 설치의 secrets/data_key 는 install.sh·setup.sh 가 같은 값으로 master_key 를 만들어 옮긴다(data_key 는 지우지 않음)
   master_key:
     file: ./secrets/master_key
 
