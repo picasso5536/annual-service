@@ -39,6 +39,14 @@ foreach ($shName in @("install.sh", "setup.sh", "install-common.sh")) {
   $sh = [System.IO.File]::ReadAllText($src) -replace "`r`n", "`n"
   [System.IO.File]::WriteAllText((Join-Path $stage $shName), $sh)
 }
+# 패키지에 들어가는 .sh 가 모두 LF 인지 확인(CR 이 남으면 리눅스 bash 가 멈추거나 .env 값에 CR 이 붙는다, 재점검 E1)
+Get-ChildItem -Path $stage -Recurse -Filter *.sh | ForEach-Object {
+  if ([System.IO.File]::ReadAllText($_.FullName).Contains("`r")) {
+    Remove-Item $stageParent -Recurse -Force
+    throw "$($_.Name) 에 CR(Windows 줄 끝)이 남아 있습니다. 패키지를 만들지 않았습니다."
+  }
+}
+Write-Host "설치 스크립트 줄 끝 LF 확인 (OK)"
 Copy-Item (Join-Path $root "backend\Dockerfile")  (Join-Path $stage "backend")
 Copy-Item $appJar                                  (Join-Path $stage "backend")
 Copy-Item (Join-Path $root "frontend\Dockerfile") (Join-Path $stage "frontend")

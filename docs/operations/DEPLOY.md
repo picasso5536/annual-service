@@ -222,6 +222,8 @@ LICENSE_HOST=<라이선스 발급 host>
 >
 > `POSTGRES_DB`·`POSTGRES_USER` 는 **첫 설치 전**에만 평문으로 고칩니다(그대로 두면 `annual_leave`·`leave`). `setup.sh` 가 이 이름으로 DB 를 만든 뒤 두 줄을 `ENC(…)` 로 바꿔 둡니다(6-4). 그 뒤에는 손으로 고치지 않습니다. DB 안의 이름·사용자는 처음 만들 때 정해져 `.env` 만 바꾸면 접속하지 못합니다.
 >
+> `.env` 를 Windows 에서 고쳐 올려도(줄 끝 CRLF) `install.sh`·`setup.sh` 는 값 끝의 CR 을 지우고 읽습니다(재점검 E1). `install.sh` 가 만드는 `.env` 는 LF 입니다.
+>
 > 값 줄 끝에 설명(`# …`)을 붙이지 마세요. 설명은 줄 위에 씁니다(`setup.sh` 가 값을 읽는 방식과 docker compose 가 읽는 방식이 달라 어긋날 수 있음).
 >
 > 세션 유지 시간(`SESSION_TIMEOUT`, 기본 10분)은 지금 `docker-compose.prod.yml` 이 앱에 넘기지 않아 `.env` 에 적어도 쓰이지 않습니다.

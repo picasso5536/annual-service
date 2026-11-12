@@ -209,8 +209,8 @@ prepare_backup_dir
 # 값 줄 끝에 설명(#)을 붙이지 않는다: docker compose 와 setup.sh(env_get)가 읽는 방식이 달라 값이 어긋날 수 있다
 write_env_template() {
   # 권한은 644(root 소유): docker 그룹 사용자가 sudo 없이 docker compose 를 돌릴 때도 읽어야 한다.
-  # 비밀번호·키는 이 파일에 두지 않는다(secrets/ 에 ENC)
-  ( umask 022; cat > .env <<'EOF'
+  # 비밀번호·키는 이 파일에 두지 않는다(secrets/ 에 ENC). 줄 끝은 LF 로만 쓴다(CR 이 섞이지 않게 걸러 씀, 재점검 E1)
+  ( umask 022; tr -d '\r' > .env <<'EOF'
 # =====================================================================
 #  연차관리 운영 설정(.env) — install.sh 가 처음 한 번 만든 파일
 #  - 고친 뒤 annual-leave 폴더에서: sudo bash setup.sh   (폐쇄망: sudo bash setup.sh --offline)

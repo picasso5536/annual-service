@@ -20,7 +20,8 @@
    - 변수: `SITE_ADDRESS`·`APP_ORIGIN`·`SESSION_COOKIE_SECURE`(모드 A/B), `POSTGRES_DB`·`POSTGRES_USER`(첫 DB 전에만 바꿈, 그 뒤 ENC), `LICENSE_KEY`·`LICENSE_HOST`(빈 값), `MAIL_HOST`·`MAIL_PORT`·`MAIL_AUTH`·`MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED`, `MAIL_USERNAME`·`MAIL_FROM`(비워 둠, `setup.sh` 가 ENC 로 넣음), `BACKUP_DIR`(비우면 설치 폴더 안 `backups/`, [백업 폴더 결정](2026-11-12-backup-dir-in-install-folder.md)).
    - 줄마다 한국어 설명(무엇인지·기본값·모드 A/B·바꿀 수 있는 때). 실제 값·비밀번호·키·처음 관리자 비밀번호는 넣지 않는다(도메인은 `leave.example.com` 자리표시).
    - 값 줄 끝에 설명을 붙이지 않는다: `setup.sh` 의 `env_get` 은 `=` 뒤 전체를 값으로 읽고 docker compose 는 `#` 뒤를 떼어 읽어, 둘이 어긋날 수 있다.
-4. **패키지(`scripts/package-deploy.ps1`)** 는 `install.sh`·`setup.sh`·`install-common.sh` 를 LF 로 넣고(하나라도 없으면 멈춤), `.env.prod.example` 은 넣지 않는다. `.env.prod.example` 파일 자체는 커밋 금지 파일이라 고치지도 지우지도 않았다.
+   - **줄 끝 CR (재점검 E1, 사용자 결정):** `.env` 를 Windows 에서 고쳐 올리면 줄 끝이 CRLF 라 DB 이름이 `annual_leave\r` 로 만들어지거나 검사에서 멈출 수 있었다. `env_get` 이 모든 값의 줄 끝 CR 을 지우고(따옴표 벗기기도 그 뒤에 해서 `"leave"\r` 도 `leave`), `install.sh` 는 `.env` 를 `tr -d '\r'` 로 걸러 LF 로만 쓴다. 옛 이름 `data_key` 호환과 E2(두 키가 다르면 멈추기)는 그대로·하지 않음(사용자 결정).
+4. **패키지(`scripts/package-deploy.ps1`)** 는 `install.sh`·`setup.sh`·`install-common.sh` 를 LF 로 넣고(하나라도 없으면 멈춤), 넣은 `.sh` 에 CR 이 남아 있으면 패키지를 만들지 않고 멈춘다. `.env.prod.example` 은 넣지 않는다. `.env.prod.example` 파일 자체는 커밋 금지 파일이라 고치지도 지우지도 않았다.
 
 ## 확인한 것 (리눅스 VM·Docker 없이)
 - 세 파일 `bash -n` 통과(Git Bash). shellcheck 는 이 PC 에 없어 손으로 검토.

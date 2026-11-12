@@ -58,11 +58,13 @@ is_enc() { case "$1" in ENC\(*) return 0 ;; *) return 1 ;; esac; }
 # ENC 면 풀고, 아니면 그대로
 plain_of() { if is_enc "$1"; then decrypt_value "$1"; else printf '%s' "$1"; fi; }
 
-# .env 값 읽기(따옴표 한 겹은 벗긴다)
+# .env 값 읽기(줄 끝 CR 을 지우고, 따옴표 한 겹은 벗긴다).
+# Windows 에서 고쳐 올린 .env 는 줄 끝이 CRLF 라, CR 을 남기면 DB 가 "annual_leave\r" 로 만들어지거나 검사에서 멈춘다(재점검 E1)
 env_get() {
   [ -f .env ] || return 0
   local line
   line="$(grep -E "^$1=" .env | tail -n 1 || true)"
+  line="${line%$'\r'}"
   line="${line#*=}"; line="${line%\"}"; line="${line#\"}"
   printf '%s' "$line"
 }
@@ -133,7 +135,7 @@ prepare_backup_dir() {
   local raw dir real inst owner shown
   # 설치 폴더(링크를 푼 실제 경로)
   inst="$(pwd -P)"
-  raw="$(env_get BACKUP_DIR | tr -d '\r')"
+  raw="$(env_get BACKUP_DIR)"
   # 비어 있으면 compose(${BACKUP_DIR:-./backups})와 같은 기본 위치: 설치 폴더 안 backups/
   dir="${raw:-$inst/backups}"
   # 아래에서 chown -R 하므로 위험한 위치는 아무것도 바꾸지 않고 멈춘다(2026-11-10 점검 L11, 2026-11-12 재점검 N1).
