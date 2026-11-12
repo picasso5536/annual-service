@@ -26,7 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 공휴일 API → holidays 테이블 동기화.
+ * 공휴일 API → holidays 테이블 동기화. API 를 쓸 수 없으면 자동 동기화가 고정 양력 공휴일로 대신한다({@link #syncWithFallback}).
  * <ol>
  *   <li>1~12월을 모두 먼저 받는다. 한 달이라도 실패하면 DB 를 전혀 건드리지 않는다(부분 저장 금지)</li>
  *   <li>같은 날짜의 여러 공휴일은 이름을 합쳐 한 행으로(holiday_date UNIQUE)</li>
@@ -131,17 +131,94 @@ public class HolidaySyncService {
     public List<SyncResult> syncCurrentAndNextYear() {
         syncLock.lock();
         try {
-            int thisYear = LocalDate.now(clock).getYear();
-            List<SyncResult> results = new ArrayList<>();
-            for (int year : new int[] {thisYear, thisYear + 1}) {
-                try {
-                    results.add(sync(year));
-                } catch (RuntimeException ex) {
-                    // 원인(API 연결 오류 원문 등)까지 서버 로그에만. 자동화 탭에는 받지 못한 해만 보인다
-                    log.warn("공휴일 동기화 실패 {}년: {}", year, ex.getMessage(), ex);
-                }
+            return syncYears(currentYear());
+        } finally {
+            syncLock.unlock();
+        }
+    }
+
+    private List<SyncResult> syncYears(int thisYear) {
+        List<SyncResult> results = new ArrayList<>();
+        for (int year : new int[] {thisYear, thisYear + 1}) {
+            try {
+                results.add(sync(year));
+            } catch (RuntimeException ex) {
+                // 원인(API 연결 오류 원문 등)까지 서버 로그에만. 자동화 탭에는 받지 못한 해만 보인다
+                log.warn("공휴일 동기화 실패 {}년: {}", year, ex.getMessage(), ex);
             }
-            return results;
+        }
+        return results;
+    }
+
+    /** 오늘(서울 시각) 기준 올해. */
+    public int currentYear() {
+        return LocalDate.now(clock).getYear();
+    }
+
+    /** 그해 공휴일이 한 건이라도 저장돼 있는지. */
+    public boolean hasHolidays(int year) {
+        return !holidayRepository.findByDateBetweenOrderByDateAsc(
+                LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).isEmpty();
+    }
+
+    /**
+     * 자동 동기화(매일 00:10, 기동 시) 결과.
+     *
+     * @param year          동기화 시점의 올해
+     * @param apiConfigured 공휴일 API 키가 있었는지
+     * @param apiResults    API 로 받은 해의 결과(받지 못한 해는 빠진다. 키가 없으면 빈 목록)
+     * @param fixed         올해를 API 로 받지 못했고 올해 공휴일도 없어 고정 양력 공휴일을 넣은 결과. 넣지 않았으면 null
+     */
+    public record AutoSyncResult(int year, boolean apiConfigured, List<SyncResult> apiResults, SyncResult fixed) {
+    }
+
+    /**
+     * 자동 동기화: 키가 있으면 올해·내년을 API 로 받고({@link #syncCurrentAndNextYear} 와 같다), 올해를 받지 못했거나
+     * 키가 없는데 올해 공휴일이 한 건도 없으면 날짜가 고정된 양력 공휴일({@link FixedHolidays})을 넣는다(폐쇄망 대비,
+     * docs/decisions/2026-11-12-holiday-airgap-fallback.md). 고정 공휴일을 넣은 해도 나중에 API 가 되면 다음 동기화가
+     * 빠진 날(설·추석·대체공휴일 등)을 더하고 이름을 API 값으로 바꾼다({@link #apply}).
+     */
+    public AutoSyncResult syncWithFallback() {
+        syncLock.lock();
+        try {
+            int thisYear = currentYear();
+            boolean configured = apiClient.isConfigured();
+            List<SyncResult> apiResults = configured ? syncYears(thisYear) : List.of();
+            boolean thisYearFromApi = apiResults.stream().anyMatch(r -> r.year() == thisYear);
+            SyncResult fixed = !thisYearFromApi && !hasHolidays(thisYear) ? insertFixedHolidays(thisYear) : null;
+            return new AutoSyncResult(thisYear, configured, apiResults, fixed);
+        } finally {
+            syncLock.unlock();
+        }
+    }
+
+    /**
+     * 그해의 고정 양력 공휴일 중 아직 없는 날짜만 넣고, 새 날짜가 걸친 휴가를 다시 계산한다(API 동기화와 같은 방식).
+     * 이미 있는 날짜는 이름도 바꾸지 않는다.
+     */
+    SyncResult insertFixedHolidays(int year) {
+        syncLock.lock();
+        try {
+            SyncResult result = transactionTemplate.execute(status -> {
+                Set<LocalDate> existing = holidayRepository
+                        .findByDateBetweenOrderByDateAsc(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).stream()
+                        .map(Holiday::getDate)
+                        .collect(Collectors.toSet());
+                Map<LocalDate, String> added = new TreeMap<>();
+                FixedHolidays.of(year).forEach((date, name) -> {
+                    if (!existing.contains(date)) {
+                        holidayRepository.save(new Holiday(date, name));
+                        added.put(date, name);
+                    }
+                });
+                HolidayImpactService.ImpactSummary impact = impactService.applyNewHolidays(added);
+                return new SyncResult(year,
+                        added.entrySet().stream().map(e -> new NamedDate(e.getKey(), e.getValue())).toList(),
+                        List.of(), List.of(), impact.adjustedRequests(), impact.restoredDays());
+            });
+            log.warn("공휴일 API 를 쓸 수 없어 {}년 고정 양력 공휴일 {}건을 넣었습니다(음력·대체공휴일 없음). 휴가 조정 {}건",
+                    year, result.added().size(), result.adjustedRequests());
+            return result;
         } finally {
             syncLock.unlock();
         }
