@@ -114,17 +114,31 @@ class InitialAccountServiceTest {
         verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
     }
 
+    // 새 아이디에 @ 가 있으면 메일 주소로 보여 공지·엑셀 비밀번호·비밀번호 찾기 메일이 그 주소로 간다.
+    // 관리 전용 계정은 메일 주소가 없는 계정으로 두기로 했다(2026-11-12 사용자 결정).
+    @Test
+    @DisplayName("새 아이디에 @ 가 있으면 거절한다")
+    void rejectsLoginIdContainingAtSign() {
+        // when & then: @ 가 들어간 메일 주소 모양 아이디는 아이디 오류이고 비밀번호는 바뀌지 않는다
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "it@company.com", NEW_PASSWORD)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("아이디에는 @ 를 쓸 수 없습니다.")
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+        verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
+    }
+
     // 로그인은 아이디의 email_hash 로 찾는다. 다른 사용자와 겹치면 두 사람 중 누구로 로그인되는지 알 수 없다.
+    // 직원 아이디는 보통 메일 주소라 @ 금지로 거의 겹치지 않지만, 검사와 저장 사이의 경합까지 막으려고 남긴 검사다.
     @Test
     @DisplayName("다른 사용자가 쓰는 아이디는 거절한다")
     void rejectsLoginIdUsedByAnotherEmployee() {
-        // given: 직원 7번이 hr@company.com 을 쓴다(대소문자 무시로 찾힌다)
-        Employee other = Employee.builder().email("hr@company.com").name("김인사").build();
+        // given: 직원 7번이 hr-admin 을 쓴다(대소문자 무시로 찾힌다)
+        Employee other = Employee.builder().email("hr-admin").name("김인사").build();
         ReflectionTestUtils.setField(other, "id", 7L);
-        when(employeeRepository.findByEmail("HR@company.com")).thenReturn(Optional.of(other));
+        when(employeeRepository.findByEmail("HR-Admin")).thenReturn(Optional.of(other));
 
         // when & then: 중복 아이디 오류
-        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "HR@company.com", NEW_PASSWORD)))
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "HR-Admin", NEW_PASSWORD)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이미 사용 중인 아이디")
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.EMAIL_DUPLICATED);

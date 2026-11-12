@@ -208,7 +208,7 @@ public class Employee extends BaseTimeEntity {
     /**
      * 메일을 받을 주소가 있는지. 관리 전용 계정은 이메일 칸에 로그인 아이디(처음에는 "admin")가 들어 있어 보통 주소가 없다.
      * 다른 메일 발송 코드(LeaveMessenger 등)의 "@ 가 있으면 주소" 기준과 같다.
-     * 첫 로그인 때 바꾼 아이디가 메일 주소 모양이면 주소로 본다(2026-11-12, 막을지는 결정 문서의 ❓).
+     * 첫 로그인 때 바꾸는 새 아이디도 @ 를 쓸 수 없어(2026-11-12 사용자 결정) 관리 전용 계정은 주소가 없다.
      */
     public boolean hasMailAddress() {
         return email != null && email.contains("@");

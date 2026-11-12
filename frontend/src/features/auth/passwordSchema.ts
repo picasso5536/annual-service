@@ -92,7 +92,7 @@ export const MAX_LOGIN_ID_LENGTH = 255;
 
 /**
  * 처음 관리 계정의 새 아이디 규칙(서버 InitialAccountService.checkedLoginId 와 같은 문장): 비어 있지 않음, 255자 이하,
- * admin 금지(대소문자·앞뒤 공백 무시), 줄바꿈·탭 같은 보이지 않는 글자 금지. 다른 사용자와 겹치는지는 서버가 본다.
+ * admin 금지(대소문자·앞뒤 공백 무시), @ 금지, 줄바꿈·탭 같은 보이지 않는 글자 금지. 다른 사용자와 겹치는지는 서버가 본다.
  * 맞지 않으면 이유, 맞으면 null.
  */
 export function loginIdProblem(loginId: string): string | null {
@@ -102,6 +102,8 @@ export function loginIdProblem(loginId: string): string | null {
   if (id.toLowerCase() === INITIAL_SYSTEM_LOGIN_ID) {
     return `처음 아이디(${INITIAL_SYSTEM_LOGIN_ID})는 쓸 수 없습니다. 다른 아이디를 입력하세요.`;
   }
+  // @ 가 있으면 메일 주소로 쓰여 메일이 그리로 가므로 막는다(2026-11-12 사용자 결정)
+  if (id.includes("@")) return "아이디에는 @ 를 쓸 수 없습니다.";
   // 제어 문자: 서버 @SingleLine(Character.isISOControl)과 같은 범위 0x00–0x1F, 0x7F–0x9F
   if (/[\u0000-\u001f\u007f-\u009f]/.test(id)) {
     return "새 아이디에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.";

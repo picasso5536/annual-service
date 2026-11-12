@@ -13,7 +13,7 @@
 2. **"아이디를 바꿔야 함"은 DB 칸이 아니다.** 관리 전용 계정(`system_account`)이면서 아이디가 아직 `admin`(대소문자·앞뒤 공백 무시)인 상태를 말한다(`Employee.isLoginIdChangeRequired`).
 3. **그 상태에서는 다른 API 를 쓸 수 없다.** `AccountStateFilter` 가 로그인·CSRF·내 정보·로그아웃(일반·자동)·라이선스 상태·`POST /api/auth/initial-account` 말고는 403 `INITIAL_ACCOUNT_CHANGE_REQUIRED`("처음 관리 계정의 아이디와 비밀번호를 바꾼 뒤 이용할 수 있습니다.")로 막는다. 일반 비밀번호 변경(`PATCH /api/employees/me/password`)도 막힌다.
 4. **바꾸는 API**: `POST /api/auth/initial-account` (`SYSTEM_ADMIN` 만, 본문 `currentPassword`, `newLoginId`, `newPassword`).
-   - 새 아이디: 앞뒤 공백을 지워 저장, 비어 있으면 안 됨, 255자까지, 줄바꿈 등 제어 문자 금지(`@SingleLine`), `admin` 금지(대소문자·공백 무시), 다른 사용자가 쓰는 아이디와 겹치면 안 됨(`findByEmail`, email_hash).
+   - 새 아이디: 앞뒤 공백을 지워 저장, 비어 있으면 안 됨, 255자까지, 줄바꿈 등 제어 문자 금지(`@SingleLine`), `admin` 금지(대소문자·공백 무시), `@` 금지("아이디에는 @ 를 쓸 수 없습니다.", 3장 결정), 다른 사용자가 쓰는 아이디와 겹치면 안 됨(`findByEmail`, email_hash).
    - 새 비밀번호: 일반 규칙(`PasswordPolicy`, 바꾸지 않음) + 지금 비밀번호와 달라야 함. 아이디 포함 검사는 새 아이디로 한다.
    - 지금 비밀번호 확인과 시도 제한(5번 틀리면 10분)은 내 비밀번호 변경과 같은 코드(`EmployeeService.verifyCurrentPassword`).
    - 저장: 아이디(`email`·`email_hash`)·비밀번호를 바꾸고 `password_change_required` 를 끈다. 쓰지 않은 비밀번호 재설정 링크는 지운다.
@@ -37,12 +37,15 @@
 
 ## 3. 열린 항목
 
-- ❓ **새 아이디가 메일 주소 모양이면 메일이 그 주소로 간다.** `@` 가 있으면 다른 직원처럼 메일 주소로 본다(`Employee.hasMailAddress`): 엑셀 비밀번호 메일, 공지·휴가 메일, 비밀번호 찾기 링크가 그 주소로 간다. 처음에는 "관리 전용 계정은 메일을 받지 않는다"로 막아 보았으나 기존 테스트(`AnnouncementMessengerTest`: 관리 전용 계정도 공지 메일을 받는다)와 부딪혀 원래 동작으로 돌렸다. 선택지: ① 그대로(메일 주소 모양이면 받는다) ② 새 아이디에 `@` 를 못 쓰게 막는다 ③ 관리 전용 계정은 메일을 늘 받지 않게 한다(기존 동작이 바뀜).
+- **결정(2026-11-12, 사용자): 새 아이디에 `@` 를 쓸 수 없다(②).**
+  - 문제: 메일 발송 코드는 `@` 가 있으면 메일 주소로 본다(`Employee.hasMailAddress`). 새 아이디가 메일 주소 모양이면 엑셀 비밀번호 메일, 공지·휴가 메일, 비밀번호 찾기 링크가 그 주소로 간다.
+  - 검토한 선택지: ① 그대로 받게 둔다 ② 새 아이디에 `@` 를 막는다 ③ 관리 전용 계정은 메일을 늘 받지 않게 한다. ③ 은 기존 동작(`AnnouncementMessengerTest`: 관리 전용 계정도 주소가 있으면 공지 메일을 받는다)을 바꾼다.
+  - 결과: 서버(`InitialAccountService.checkedLoginId`, 400 `INVALID_INPUT` "아이디에는 @ 를 쓸 수 없습니다.")와 화면(`passwordSchema.ts` `loginIdProblem`)이 같이 막는다. 관리 전용 계정은 늘 주소가 없고, 메일 발송 코드는 바꾸지 않았다.
 - ❓ **이 변경 전에 만든 백업은 복원할 수 없다.** 복원은 스키마를 다시 만든 뒤 Flyway migrate 를 돌리는데, 백업 안의 V1 체크섬이 지금 V1 과 달라 확인(`validate-on-migrate`, 기본 켜짐)에서 멈춘다. 설정 파일을 읽어 판단했고 실제로 복원해 보지는 않았다. 운영 DB 가 없어 그대로 두는 안과, 복원 때만 V1 체크섬을 고쳐(`repair`) 주는 안이 있다.
 - ❓ **V20 의 "본사" 문장.** V20 은 최상위 부서가 없을 때 "본사"를 만드는 줄과 "CoreDataInitializer 와 같은 이름" 주석을 갖고 있다. V1 이 "전체"를 먼저 만들므로 새 설치에서는 실행되지 않는다. 고치면 V20 체크섬도 바뀌어 그대로 두었다.
 - ❓ **기능 체크리스트.** `docs/testing/functional-test-checklist.md` 는 사용자 파일이라 고치지 않았다. 넣을 만한 항목:
   - 새 DB 에서 `admin` / `admin1234!` 로 로그인하면 "새 아이디" 칸이 있는 변경 창이 뜨고, 다른 메뉴·API 는 막힌다
-  - 새 아이디에 `Admin`, ` admin `, 이미 있는 직원 아이디를 넣으면 거부된다
+  - 새 아이디에 `Admin`, ` admin `, 이미 있는 직원 아이디, `@` 가 들어간 아이디를 넣으면 거부된다
   - 지금 비밀번호와 같은 새 비밀번호, 새 아이디가 들어간 비밀번호는 거부된다
   - 바꾸면 로그인 화면으로 가고, 다른 브라우저의 로그인도 끝나 있다. 새 아이디로만 로그인된다
   - 로그인 화면에 기억된 아이디가 새 아이디로 바뀌어 있다

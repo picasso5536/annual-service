@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>처음 설치하면 마이그레이션 V1 이 관리 전용 계정(아이디 admin, 비밀번호 admin1234!)을 만든다. 누구나 아는 값이라
  * 아이디가 아직 admin 인 동안({@link Employee#isLoginIdChangeRequired()})은 AccountStateFilter 가 이 변경 말고 다른 API 를 막는다.
  * <ul>
- *   <li>새 아이디: 비어 있지 않음, {@value #MAX_LOGIN_ID_LENGTH}자 이하, admin 금지(대소문자·앞뒤 공백 무시), 다른 사용자와 겹치지 않음
+ *   <li>새 아이디: 비어 있지 않음, {@value #MAX_LOGIN_ID_LENGTH}자 이하, admin 금지(대소문자·앞뒤 공백 무시), {@code @} 금지(메일 주소로 쓰이지 않게), 다른 사용자와 겹치지 않음
  *       (email_hash 로 찾는 {@link EmployeeRepository#findByEmail}). 앞뒤 공백은 지워 저장한다</li>
  *   <li>새 비밀번호: 일반 사용자와 같은 규칙({@link PasswordPolicy}, 아이디 포함 검사는 새 아이디로), 지금 비밀번호와 달라야 한다</li>
  *   <li>지금 비밀번호 확인과 시도 제한은 내 비밀번호 변경과 같다({@link EmployeeService#verifyCurrentPassword})</li>
@@ -157,6 +157,10 @@ public class InitialAccountService {
         if (Employee.INITIAL_SYSTEM_LOGIN_ID.equalsIgnoreCase(id)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
                     "처음 아이디(" + Employee.INITIAL_SYSTEM_LOGIN_ID + ")는 쓸 수 없습니다. 다른 아이디를 입력하세요.");
+        }
+        // @ 가 있으면 메일 주소로 보여 알림·비밀번호 메일이 그 주소로 가므로 막는다(2026-11-12 사용자 결정)
+        if (id.indexOf('@') >= 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "아이디에는 @ 를 쓸 수 없습니다.");
         }
         return id;
     }
