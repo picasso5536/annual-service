@@ -32,6 +32,14 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: local
       DB_URL: jdbc:postgresql://postgres:5432/annual_leave
+    # 마스터 키(app.crypto.key)·공휴일 키·SMTP 는 bootRun 과 같은 backend/application-secret.yml 에서 읽는다
+    # (local 프로필이 작업 폴더 /app 의 application-secret.yml 을 읽음). 개발 DB 의 개인정보가 이 키로 암호화돼 있어
+    # 다른 키를 쓰면 안 된다. 파일이 없으면 이 서비스는 만들어지지 않고 멈춘다(빈 폴더를 대신 만들지 않게 긴 문법)
+    volumes:
+      - type: bind
+        source: ./backend/application-secret.yml
+        target: /app/application-secret.yml
+        read_only: true
     ports:
       - "127.0.0.1:8080:8080"
     profiles:

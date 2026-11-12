@@ -169,6 +169,37 @@ prepare_secrets() {
   find secrets -maxdepth 1 -type f -exec chmod 644 {} +
 }
 
+# 백업 폴더(정책 › 백업). 앱은 컨테이너 안에서 일반 계정(appuser, uid 10001)으로 돈다. 서버 폴더가 없으면 Docker 가
+# root 소유로 만들어 앱이 백업 파일을 쓰지 못하므로, 미리 만들고 주인을 앱 계정으로 바꿔 둔다.
+# 위치는 .env 의 BACKUP_DIR(있으면), 없으면 docker-compose.prod.yml 기본값과 같은 /var/backups/annual-leave.
+# install.sh 를 실행할 때마다(하위 명령 포함) .env 를 다시 읽어 준비한다. 이미 있으면 주인·권한만 다시 맞춘다
+prepare_backup_dir() {
+  local dir
+  dir="$(env_get BACKUP_DIR | tr -d '\r')"
+  # 비어 있으면 compose(${BACKUP_DIR:-…})와 같은 기본 위치
+  dir="${dir:-/var/backups/annual-leave}"
+  # 아래에서 chown -R 하므로 위험한 위치는 아무것도 바꾸지 않고 멈춘다(2026-11-10 점검 L11).
+  # 끝의 / 는 떼고 비교한다(/var/ = /var). 하위 폴더(/var/backups/annual-leave 등)는 괜찮다
+  while [ "${#dir}" -gt 1 ] && [ "${dir%/}" != "$dir" ]; do dir="${dir%/}"; done
+  case "$dir" in
+    /*) ;;
+    *) die "BACKUP_DIR($dir)은 / 로 시작하는 절대 경로여야 합니다. .env 를 고친 뒤 다시 실행하세요(예: /var/backups/annual-leave)" ;;
+  esac
+  case "$dir" in
+    /|/bin|/boot|/dev|/etc|/home|/lib|/lib32|/lib64|/libx32|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var)
+      die "BACKUP_DIR($dir)은 시스템 폴더라 쓸 수 없습니다(폴더 전체의 주인을 바꾸게 됩니다). .env 에 /var/backups/annual-leave 같은 하위 폴더를 적은 뒤 다시 실행하세요" ;;
+  esac
+  # //var 나 /var/../etc 처럼 적어 위 검사를 비껴가지 못하게
+  case "$dir/" in
+    *//*|*/../*|*/./*) die "BACKUP_DIR($dir)에 // 나 . · .. 을 쓸 수 없습니다. .env 에 실제 폴더 경로를 적은 뒤 다시 실행하세요" ;;
+  esac
+  mkdir -p "$dir/import"
+  chown -R 10001:10001 "$dir"
+  # 백업 파일에는 전 직원 정보가 들어 있으므로 앱 계정(과 root)만 접근
+  chmod 700 "$dir"
+  c_ok "백업 폴더 준비: $dir (주인 uid 10001)"
+}
+
 cleanup_init() {
   if [ -n "$INIT_TMP" ]; then rm -rf "$INIT_TMP"; INIT_TMP=""; fi
   docker rm -f "$INIT_CONTAINER" >/dev/null 2>&1 || true
@@ -310,6 +341,7 @@ if [ -n "$SUBCMD" ]; then
   command -v docker >/dev/null 2>&1 || die "Docker 가 없습니다. 먼저 sudo bash install.sh 로 설치하세요"
   [ -f .env ] || die ".env 가 없습니다. 먼저 sudo bash install.sh 를 실행하세요"
   prepare_secrets
+  prepare_backup_dir
   if ! docker image inspect "$(backend_image)" >/dev/null 2>&1; then ensure_backend_image; fi
   case "$SUBCMD" in
     encrypt-config) encrypt_config ;;
@@ -444,19 +476,9 @@ fi
 prepare_secrets
 
 # ---- 백업 폴더 준비 (정책 › 백업) ----------------------------------
-# 앱은 컨테이너 안에서 일반 계정(appuser, uid 10001)으로 돈다. 서버 폴더가 없으면 Docker 가 root 소유로
-# 만들어 앱이 백업 파일을 쓰지 못하므로, 미리 만들고 주인을 앱 계정으로 바꿔 둔다.
-# 위치는 .env 의 BACKUP_DIR(있으면), 없으면 docker-compose.prod.yml 기본값과 같은 /var/backups/annual-leave
-BACKUP_HOST_DIR="/var/backups/annual-leave"
-if [ -f .env ]; then
-  env_backup_dir="$(env_get BACKUP_DIR)"
-  [ -n "$env_backup_dir" ] && BACKUP_HOST_DIR="$env_backup_dir"
-fi
-mkdir -p "$BACKUP_HOST_DIR/import"
-chown -R 10001:10001 "$BACKUP_HOST_DIR"
-# 백업 파일에는 전 직원 정보가 들어 있으므로 앱 계정(과 root)만 접근
-chmod 700 "$BACKUP_HOST_DIR"
-c_ok "백업 폴더 준비: $BACKUP_HOST_DIR (주인 uid 10001)"
+# 처음 실행 때는 .env 가 아직 없어 기본 위치만 만든다. .env 에서 BACKUP_DIR 을 바꾸면 install.sh 를 다시 실행할 때
+# (encrypt-config 등 하위 명령 포함) 그 위치로 만든다
+prepare_backup_dir
 
 # ---- .env 준비 ----------------------------------------------------
 if [ ! -f ".env" ]; then
@@ -465,6 +487,7 @@ if [ ! -f ".env" ]; then
   echo "    - SITE_ADDRESS / APP_ORIGIN (접속 주소·포트)"
   echo "    - LICENSE_KEY / LICENSE_HOST (발급받은 라이선스)"
   echo "    - (메일 사용 시) MAIL_HOST·MAIL_PORT"
+  echo "    - (백업 폴더를 바꿀 때) BACKUP_DIR — install.sh 를 다시 실행해야 그 폴더가 앱 계정(uid 10001) 소유로 준비됩니다"
   echo "    - MAIL_USERNAME·MAIL_FROM·메일 비밀번호·공휴일 키는 다음 실행 때 install.sh 가 물어 암호문(ENC)으로 넣습니다"
   echo "      (나중에: sudo bash install.sh encrypt-config)"
   echo
