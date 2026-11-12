@@ -66,6 +66,10 @@ command -v docker >/dev/null 2>&1 || die "Docker 가 없습니다. 먼저 instal
 [ -f .env ] || die ".env 가 없습니다. 먼저 install.sh 를 실행하세요(.env 를 만들어 줍니다): sudo bash install.sh"
 [ -d secrets ] || die "secrets 폴더가 없습니다. 먼저 install.sh 를 실행하세요: sudo bash install.sh"
 
+# ---- 예전 설치 확인 ------------------------------------------------
+# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, DEPLOY.md 4-3)
+warn_foreign_containers
+
 # ---- 시크릿 · 백업 폴더 (실행할 때마다) ---------------------------
 # 시크릿: 이미 있으면 권한만 다시 맞춘다. 2026-11-12 전 설치는 여기서 data_key 와 같은 값으로 master_key 를 만든다
 prepare_secrets
@@ -89,12 +93,8 @@ cleanup_init() {
   docker rm -f "$INIT_CONTAINER" >/dev/null 2>&1 || true
 }
 
-# DB 볼륨 안을 들여다본다(읽기만, 평문 없음): ready = 초기화됨(PG_VERSION 있음), empty = 빈 볼륨, partial = 그 밖(도중에 끊김)
-pgdata_state() {
-  docker compose -f "$COMPOSE_FILE" run --rm --no-deps -T --entrypoint sh postgres -c \
-    'd=/var/lib/postgresql/data; if [ -s "$d/PG_VERSION" ]; then echo ready; elif [ -z "$(ls -A "$d" 2>/dev/null)" ]; then echo empty; else echo partial; fi' \
-    2>/dev/null | tail -n 1 || true
-}
+# DB 볼륨 안 보기(pgdata_state: ready·empty·partial·빈 출력)는 install-common.sh 에 있다
+# (install.sh 가 마스터 키를 새로 만들어도 되는지 볼 때도 같은 검사를 쓴다)
 
 # 값 하나를 ENC 로: 이미 ENC 면 그대로 둔다(같은 암호문 유지), 아니면 평문을 암호화. $1=지금 값(ENC 또는 평문), $2=평문
 enc_of() { if is_enc "$1"; then printf '%s' "$1"; else encrypt_value "$2"; fi; }
