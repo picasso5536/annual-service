@@ -272,6 +272,11 @@ public class CalendarService {
         return ordered;
     }
 
+    /**
+     * 일정 수정. 범위(scope)를 보내는 예전 요청은 인사관리자 이상만 쓸 수 있다(화면은 범위를 보내지 않는다).
+     * 팀장의 예전 요청을 받으면, 참석 대상이 있어 "전체"로 저장된 자기 일정을 맡은 부서 범위 + 빈 참석 대상으로 고쳐
+     * 알림이 바뀌기 전 범위(전체)로 나가, 재직자 전원에게 팀장이 쓴 제목의 알림·회사 양식 메일을 보낼 수 있었다(2026-11-12 점검 M1).
+     */
     @Transactional
     public CalendarDtos.EventResponse update(Long id, CalendarDtos.CreateEvent req, UserPrincipal user) {
         boolean legacy = req.scope() != null;
@@ -283,6 +288,10 @@ public class CalendarService {
         }
         validateNotice(req.notice(), user);
         CalendarEvent event = getEditableAdminEvent(id, user);
+        if (legacy && !isAdmin(user)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "범위를 정해 일정을 고치는 것은 인사관리자만 할 수 있습니다. 화면을 새로 고친 뒤 참석 대상을 골라 저장해 주세요.");
+        }
         if (legacy) {
             authorizeScope(user, req.scope(), req.departmentId());
             authorizeLegacyAttendees(user, req.attendees());

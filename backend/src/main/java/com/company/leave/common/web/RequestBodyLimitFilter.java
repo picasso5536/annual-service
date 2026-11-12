@@ -32,6 +32,9 @@ import tools.jackson.databind.ObjectMapper;
  *       읽는 쪽(JSON 변환 등)에서 난 오류는 GlobalExceptionHandler 가 같은 413 으로 바꾼다</li>
  *   <li>직원 엑셀 가져오기(multipart)만 spring.servlet.multipart 의 5MB/8MB 제한을 따른다. 다른 경로로 보낸 multipart 는
  *       같은 1MB 제한이고, 길이를 알리지 않으면 셀 수 없어 바로 413(2026-10-28 보안 점검 L3)</li>
+ *   <li>엑셀 가져오기라도 CSRF 헤더({@link #CSRF_HEADER})가 없으면 다른 경로와 같은 1MB 제한이다(2026-11-12 점검 M2).
+ *       헤더가 없으면 CSRF 검사가 {@code _csrf} 파라미터를 찾느라 Tomcat 이 multipart 본문 전체(최대 8MB, 5MB 까지 메모리)를
+ *       읽은 뒤에야 403 을 주므로, 로그인하지 않은 사람도 큰 업로드로 서버 메모리를 채울 수 있었다. 화면(axios)은 늘 이 헤더를 보낸다</li>
  * </ul>
  * 로그인 전 요청(로그인·비밀번호 찾기)에도 걸리도록 {@code EncodedPathRejectFilter} 바로 다음, 세션·보안 필터보다 앞에 둔다.
  * 화면이 보내는 JSON 은 길어야 수십 KB 라 1MB 는 넉넉하다.
@@ -47,6 +50,12 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
     /** 1MB 대신 spring.servlet.multipart 제한(5MB/8MB)을 따르는 파일 업로드 경로(직원 엑셀 가져오기) */
     public static final String UPLOAD_PATH = "/api/employees/import";
 
+    /**
+     * 화면이 데이터를 바꾸는 요청마다 싣는 CSRF 헤더(XSRF-TOKEN 쿠키 값, {@code api/client.ts}). 값이 맞는지는 Spring Security 가
+     * 본다. 여기서는 있는지만 본다: 헤더가 있으면 CSRF 검사는 헤더만 보고 본문을 읽지 않는다.
+     */
+    public static final String CSRF_HEADER = "X-XSRF-TOKEN";
+
     private final ObjectMapper objectMapper;
 
     @Override
@@ -55,7 +64,7 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
                                     @NonNull FilterChain filterChain)
             throws ServletException, IOException {
         boolean multipart = isMultipart(request);
-        if (multipart && isUploadPath(request)) {
+        if (multipart && isUploadPath(request) && hasCsrfHeader(request)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -81,6 +90,12 @@ public class RequestBodyLimitFilter extends OncePerRequestFilter {
      */
     private static boolean isUploadPath(HttpServletRequest request) {
         return "POST".equalsIgnoreCase(request.getMethod()) && UPLOAD_PATH.equals(RequestPaths.of(request));
+    }
+
+    /** CSRF 헤더가 비지 않은 값으로 있는지. 없으면 업로드 경로라도 1MB 제한(2026-11-12 점검 M2) */
+    private static boolean hasCsrfHeader(HttpServletRequest request) {
+        String token = request.getHeader(CSRF_HEADER);
+        return token != null && !token.isBlank();
     }
 
     private void writeTooLarge(HttpServletResponse response) throws IOException {
