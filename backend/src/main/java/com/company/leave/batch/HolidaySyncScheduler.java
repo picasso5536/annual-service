@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 공휴일 자동 동기화. 임시공휴일은 연중 수시로 지정되므로 매일 00:10 에 올해·내년을 다시 받는다
- * (1회 24건 호출, 개발 계정 일 10,000건 제한과 무관).
+ * (1회 24건 호출, 개발 계정 일 10,000건 제한과 무관). API 를 쓸 수 없으면 올해 고정 양력 공휴일로 대신한다(2026-11-12).
  */
 @Component
 @RequiredArgsConstructor
@@ -26,10 +26,13 @@ public class HolidaySyncScheduler {
     private final HolidaySyncService syncService;
     private final JobRunRecorder recorder;
 
-    /** 매일 00:10 - 올해·내년 공휴일 동기화 */
+    /**
+     * 매일 00:10 - 올해·내년 공휴일 동기화. 올해를 API 로 받지 못했거나(폐쇄망) 키가 없는데 올해 공휴일이 하나도 없으면
+     * 고정 양력 공휴일을 넣는다({@link HolidaySyncService#syncWithFallback}). 그래서 새해 1월 1일 00:10 에 그해 공휴일이 생긴다.
+     */
     @Scheduled(cron = SYNC_CRON, zone = "Asia/Seoul")
     public void dailySync() {
-        if (!syncService.isConfigured()) {
+        if (!syncService.isConfigured() && syncService.hasHolidays(syncService.currentYear())) {
             log.warn("[스케줄러] 공휴일 API 키가 없어 동기화를 건너뜁니다(app.holiday-api.service-key).");
             recorder.skipped(JobRunRecorder.HOLIDAY_SYNC, "공휴일 API 키가 없어 건너뜀");
             return;
@@ -37,10 +40,42 @@ public class HolidaySyncScheduler {
         log.info("[스케줄러] 공휴일 동기화 시작");
         long startedAt = System.currentTimeMillis();
         try {
-            recorder.run(JobRunRecorder.HOLIDAY_SYNC, () -> summary(syncService.syncCurrentAndNextYear()));
+            recorder.run(JobRunRecorder.HOLIDAY_SYNC, () -> summary(syncService.syncWithFallback()));
         } finally {
             log.info("[스케줄러] 공휴일 동기화 종료 ({}ms)", System.currentTimeMillis() - startedAt);
         }
+    }
+
+    /**
+     * 자동 동기화 결과 문구. 고정 공휴일을 넣지 않았으면 {@link #summary(List)} 와 같다(키가 없으면 "건너뜀" 안내).
+     * 넣었으면: 키가 없을 때는 성공 "공휴일 API 키 없음 → 2027년 고정 공휴일 8건 넣음(…)", API 가 실패했을 때는
+     * API 를 받지 못한 것이라 기존 기록 방식대로 실패로 남기되 넣은 건수를 문구에 적는다.
+     * 기동 시 동기화({@code HolidayStartupSync})도 같은 문구를 쓴다.
+     */
+    public static String summary(HolidaySyncService.AutoSyncResult result) {
+        HolidaySyncService.SyncResult fixed = result.fixed();
+        if (fixed == null) {
+            if (!result.apiConfigured()) {
+                return "공휴일 API 키가 없고 " + result.year() + "년 공휴일이 이미 있어 건너뜀";
+            }
+            return summary(result.apiResults());
+        }
+        String fixedText = result.year() + "년 고정 공휴일 " + fixed.added().size() + "건 넣음"
+                + "(설·추석 등 음력 공휴일과 대체공휴일은 빠짐"
+                + (fixed.adjustedRequests() > 0 ? ", 휴가 조정 " + fixed.adjustedRequests() + "건" : "") + ")";
+        if (!result.apiConfigured()) {
+            return "공휴일 API 키 없음 → " + fixedText;
+        }
+        int nextYear = result.year() + 1;
+        String next = result.apiResults().stream().filter(r -> r.year() == nextYear).findFirst()
+                .map(r -> " / " + yearText(r) + (r.adjustedRequests() > 0 ? ", 휴가 조정 " + r.adjustedRequests() + "건" : ""))
+                .orElse(" / " + nextYear + "년도 받지 못함");
+        throw new BusinessException(ErrorCode.HOLIDAY_SYNC_FAILED,
+                "공휴일 API 실패 → " + fixedText + next + ". 자세한 내용은 서버 로그를 확인하세요.");
+    }
+
+    private static String yearText(HolidaySyncService.SyncResult r) {
+        return r.year() + "년 추가 " + r.added().size() + "·변경 " + r.renamed().size();
     }
 
     /**
@@ -60,7 +95,7 @@ public class HolidaySyncScheduler {
                     + "자세한 내용은 서버 로그를 확인하세요.");
         }
         String years = results.stream()
-                .map(r -> r.year() + "년 추가 " + r.added().size() + "·변경 " + r.renamed().size())
+                .map(HolidaySyncScheduler::yearText)
                 .collect(Collectors.joining(" / "));
         int adjusted = results.stream().mapToInt(HolidaySyncService.SyncResult::adjustedRequests).sum();
         return years + (adjusted > 0 ? ", 휴가 조정 " + adjusted + "건" : "");

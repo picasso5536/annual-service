@@ -1,8 +1,5 @@
 package com.company.leave.config.init;
 
-import com.company.leave.calendar.domain.Holiday;
-import com.company.leave.calendar.holiday.HolidayApiProperties;
-import com.company.leave.calendar.repository.HolidayRepository;
 import com.company.leave.leave.domain.AnnualDeductionMode;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveType;
@@ -11,7 +8,6 @@ import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.SpecialLeaveRule;
 import com.company.leave.policy.repository.SpecialLeaveRuleRepository;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -23,7 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 기본 정책, 휴가 종류, 공휴일을 시드한다.
+ * 기본 정책, 휴가 종류, 경조사·공가 규정을 시드한다. 공휴일은 HolidayStartupSync 가 넣는다.
  */
 @Order(2)
 @Component
@@ -33,10 +29,8 @@ public class LeaveDataInitializer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(LeaveDataInitializer.class);
 
     private final LeaveTypeRepository leaveTypeRepository;
-    private final HolidayRepository holidayRepository;
     private final PolicyService policyService;
     private final SpecialLeaveRuleRepository specialRuleRepository;
-    private final HolidayApiProperties holidayApiProperties;
 
     @Override
     @Transactional
@@ -63,11 +57,8 @@ public class LeaveDataInitializer implements ApplicationRunner {
             log.info("기본 휴가 종류 7종 생성");
         }
 
-        // 공휴일 API 키가 있으면 HolidayStartupSync 가 API 로 채운다. 하드코딩 2026년 시드는 키가 없을 때(로컬 개발)만 쓰는 대체 수단
-        if (holidayRepository.count() == 0 && !holidayApiProperties.configured()) {
-            seedHolidays2026();
-            log.info("2026년 공휴일 시드 완료(공휴일 API 키 없음 → 하드코딩 대체 데이터)");
-        }
+        // 공휴일은 여기서 넣지 않는다. HolidayStartupSync(@Order(3))가 올해 공휴일이 없으면 API 를 먼저 시도하고, 받지 못했거나
+        // 키가 없으면 올해 고정 양력 공휴일을 넣는다(2026-11-12, 예전의 하드코딩 2026년 19일 시드를 대신함)
 
         // 장기근속 포상 규칙은 기본으로 넣지 않는다. 관리자가 정책 › 포상·경조사에서 직접 등록한다
 
@@ -87,33 +78,5 @@ public class LeaveDataInitializer implements ApplicationRunner {
     private LeaveType type(String code, String name, String deduct, boolean paid, DayPortion portion,
                            AnnualDeductionMode mode, String color, int sort) {
         return new LeaveType(code, name, new BigDecimal(deduct), paid, portion, mode, color, sort);
-    }
-
-    private void seedHolidays2026() {
-        save(LocalDate.of(2026, 1, 1), "신정");
-        save(LocalDate.of(2026, 2, 16), "설날 연휴");
-        save(LocalDate.of(2026, 2, 17), "설날");
-        save(LocalDate.of(2026, 2, 18), "설날 연휴");
-        save(LocalDate.of(2026, 3, 1), "삼일절");
-        save(LocalDate.of(2026, 3, 2), "삼일절 대체공휴일");
-        save(LocalDate.of(2026, 5, 5), "어린이날");
-        save(LocalDate.of(2026, 5, 24), "부처님오신날");
-        save(LocalDate.of(2026, 5, 25), "부처님오신날 대체공휴일");
-        save(LocalDate.of(2026, 6, 6), "현충일");
-        save(LocalDate.of(2026, 8, 15), "광복절");
-        save(LocalDate.of(2026, 8, 17), "광복절 대체공휴일");
-        save(LocalDate.of(2026, 9, 24), "추석 연휴");
-        save(LocalDate.of(2026, 9, 25), "추석");
-        save(LocalDate.of(2026, 9, 26), "추석 연휴");
-        save(LocalDate.of(2026, 10, 3), "개천절");
-        save(LocalDate.of(2026, 10, 5), "개천절 대체공휴일");
-        save(LocalDate.of(2026, 10, 9), "한글날");
-        save(LocalDate.of(2026, 12, 25), "크리스마스");
-    }
-
-    private void save(LocalDate date, String name) {
-        if (!holidayRepository.existsByDate(date)) {
-            holidayRepository.save(new Holiday(date, name));
-        }
     }
 }
