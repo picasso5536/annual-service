@@ -152,7 +152,7 @@ scp "$env:USERPROFILE\Desktop\annual-leave-deploy.tar.gz" 사용자명@서버IP:
 sudo dpkg -i *.deb                 # Ubuntu / Debian
 sudo dnf install -y ./*.rpm        # CentOS / RHEL / Rocky
 sudo systemctl enable --now docker
-docker load -i annual-leave-images.tar
+sudo docker load -i annual-leave-images.tar     # 설치 직후에는 docker 그룹이 아직 적용되지 않아 sudo 가 필요
 sudo bash install.sh --offline -f ~/annual-leave-deploy.tar.gz   # 1단계. Docker 가 이미 있으면 설치를 건너뜀, .env 를 만듦
 sudo nano ~/annual-leave/.env                                     # .env 를 고친다(아래)
 cd ~/annual-leave && sudo bash setup.sh --offline                 # 2단계
