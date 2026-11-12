@@ -169,7 +169,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 **Scheduled jobs (`batch/`, `backup/`)**
 - Jobs: holiday sync 00:10, accrual (daily at `leave_policy.grant_run_time`, set on the 연차 정책 tab, default 01:00), promotion 09:00, and auto backup.
-  - Holiday sync (00:10 and startup) goes through `HolidaySyncService.syncWithFallback`: with a key it syncs this and next year from the API; if this year failed or there is no key, and this year has no holidays, it inserts the eight fixed solar holidays (`calendar/holiday/FixedHolidays`) for the current Seoul year. No lunar, substitute or election holidays (air-gapped servers add them with psql). An API failure is still recorded as a failure, with the inserted count (2026-11-12, `docs/decisions/2026-11-12-holiday-airgap-fallback.md`).
+  - Holiday sync (00:10 and startup) goes through `HolidaySyncService.syncWithFallback`: with a key it syncs this and next year from the API; if this year failed or there is no key, it fills whichever of the eight fixed solar holidays (`calendar/holiday/FixedHolidays`) are missing for the current Seoul year, even when other holidays (e.g. a pre-inserted 설날) exist; existing dates are never re-inserted or renamed (review M3, 2026-11-12). With no key, 00:10 is "skipped" only when all eight exist. Startup runs when this year is empty, or with no key when a fixed date is missing; with a key and existing holidays it never calls the API at startup. No lunar, substitute or election holidays (air-gapped servers add them with psql). An API failure is still recorded as a failure, with the inserted count (2026-11-12, `docs/decisions/2026-11-12-holiday-airgap-fallback.md`).
 - Accrual and auto backup are registered dynamically on `TaskScheduler` (from `leave_policy` and `backup_settings`); they are not fixed `@Scheduled` jobs and are rescheduled on startup, on save and after a restore.
 - Jobs that change leave data (accrual, holiday sync, including manual runs) never run during a restore: `MaintenanceMode.runDataJob`/`tryStartJob` and `RestoreService` wait for each other. Jobs skipped during a restore are recorded after it ends (`MaintenanceMode.runAfterEnd`).
 - Every job records runs through `JobRunRecorder` and must appear in `AutomationService`, which is the 자동화 tab.
@@ -183,7 +183,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 **Startup**
 - The initial admin account (`admin`, role `SYSTEM_ADMIN`) and the top department "전체" come from plain INSERTs at the end of `V1__baseline.sql` (2026-11-12; `CoreDataInitializer` and `app.admin.initial-password` were removed). The other seeds (policy, leave types, special rules) are still inserted by `config/init/LeaveDataInitializer` (ApplicationRunner).
-- Holidays come from `HolidayStartupSync` (`@Order(3)`, only when this year has none: API first, else the fixed solar holidays); there is no hard-coded holiday year any more (2026-11-12).
+- Holidays come from `HolidayStartupSync` (`@Order(3)`, when this year has none (API first, else the fixed solar holidays) or, with no key, when a fixed solar holiday is missing); there is no hard-coded holiday year any more (2026-11-12).
 
 **Database migrations**
 - Flyway lives in `resources/db/migration`. History was squashed into `V1__baseline.sql`; there is no production DB yet. Add new `V{n}__*.sql` files.
