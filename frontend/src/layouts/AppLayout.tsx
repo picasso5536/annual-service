@@ -28,7 +28,7 @@ import { dashboardApi } from "@/api/dashboard";
 import { leaveApi } from "@/api/leave";
 import { awardApi } from "@/api/awards";
 import { formatDays, formatGrantSummary } from "@/lib/leaveFormat";
-import { ROLE_LABEL, type Role } from "@/types";
+import { ROLE_LABEL, mustChangeAccount, type Role } from "@/types";
 import { cn } from "@/lib/utils";
 import { LOGO_SRC } from "@/lib/brand";
 import {
@@ -95,7 +95,7 @@ export default function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   // 누가 데이터를 바꾸면 새로고침 없이 지금 화면을 다시 불러온다(비밀번호를 바꾸기 전에는 서버가 막으므로 연결하지 않음)
-  useRealtime(!!user && !user.passwordChangeRequired);
+  useRealtime(!!user && !mustChangeAccount(user));
 
   // 관리 전용 계정도 테스트용으로 휴가를 쓸 수 있어 "내 휴가" 메뉴를 보여 준다
   const visibleNav = NAV.filter((n) => !n.roles || hasAnyRole(...n.roles));
@@ -109,8 +109,8 @@ export default function AppLayout() {
     navigate("/login", { replace: true });
   };
 
-  // 비밀번호 변경 전에는 화면(과 그 화면의 API 호출)을 띄우지 않고 변경 창만 보여준다
-  if (user?.passwordChangeRequired) {
+  // 비밀번호 변경(처음 관리 계정은 아이디·비밀번호 변경) 전에는 화면(과 그 화면의 API 호출)을 띄우지 않고 변경 창만 보여준다
+  if (user && mustChangeAccount(user)) {
     return (
       <div className="min-h-dvh bg-muted/30">
         <ForcePasswordChangeDialog />
@@ -348,7 +348,7 @@ function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
   const { data } = useQuery({
     queryKey: ["dashboard", "me"],
     queryFn: dashboardApi.personal,
-    enabled: !!user && !user.passwordChangeRequired,
+    enabled: !!user && !mustChangeAccount(user),
   });
   if (!data) return null;
   const b = data.balance;
