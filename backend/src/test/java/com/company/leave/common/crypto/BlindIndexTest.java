@@ -56,4 +56,16 @@ class BlindIndexTest {
         // when & then: NULL
         assertThat(index.email(null)).isNull();
     }
+
+    // 기대값은 2026-11-12 설정값 암호화를 넣기 전 코드로 만든 값이다. 키 뽑는 코드를 옮기거나 설정용 라벨을 더해도
+    // 지문이 한 글자라도 바뀌면 DB 의 email_hash 와 맞지 않아 아무도 로그인할 수 없다
+    @Test
+    @DisplayName("같은 마스터 키의 이메일 지문은 예전 코드가 만든 값과 똑같다")
+    void hashMatchesValueFromBeforeConfigEncryption() {
+        // when: 테스트 키로 이메일 지문을 만든다
+        String hash = index.email("Kim@Example.com");
+
+        // then: 설정값 암호화 전 코드의 결과와 같다
+        assertThat(hash).isEqualTo("a081e7ea32811d803cabe054e224379b29dcfc46afb0a267fa983394fe6229be");
+    }
 }

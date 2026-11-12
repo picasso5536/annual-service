@@ -1,6 +1,8 @@
 spring:
   datasource:
-    url: ${DB_URL}
+    # DB 이름·사용자·비밀번호는 ENC(…) 로 암호화해 넘길 수 있다(앱이 켜질 때 푼다, 2026-11-12). 주소(호스트·포트)는 평문.
+    # DB_URL 을 통째로 주면 그것을 쓴다(예전 compose 호환). 아니면 DB_HOST·DB_PORT·DB_NAME 으로 만든다
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME}}
     username: ${DB_USERNAME}
     # Docker secret: /run/secrets/db_password (configtree → 'db_password')
     password: ${db_password}
@@ -11,9 +13,7 @@ spring:
     password: ${mail_password:}
 
 app:
-  crypto:
-    # Docker secret: /run/secrets/data_key (configtree → 'data_key'). 비어 있으면 환경변수 DATA_KEY
-    key: ${data_key:${DATA_KEY:}}
+  # 마스터 키(app.crypto.key)는 application.yml 에서 secret 파일 master_key(예전 data_key)로 읽는다
   holiday-api:
     # Docker secret: /run/secrets/holiday_api_key (configtree → 'holiday_api_key').
     # 비어 있으면 환경변수 HOLIDAY_API_KEY, 그것도 없으면 동기화하지 않음
