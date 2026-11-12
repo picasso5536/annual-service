@@ -11,7 +11,6 @@ import com.company.leave.employee.dto.EmployeeSearchCondition;
 import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.position.Position;
-import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
@@ -369,7 +368,7 @@ class EmployeeSearchIntegrationTest {
         return new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
     }
 
-    /** 직원 저장소(QueryDSL 조각 포함)와 테스트 키 부품만 올린다(EmployeeEncryptedLookupIntegrationTest 와 같은 구성) */
+    /** 직원 저장소와 테스트 키 부품만 올린다(EmployeeEncryptedLookupIntegrationTest 와 같은 구성) */
     @Configuration
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = EmployeeRepository.class)
@@ -394,12 +393,6 @@ class EmployeeSearchIntegrationTest {
         @Bean
         JpaTransactionManager transactionManager(EntityManagerFactory emf) {
             return new JpaTransactionManager(emf);
-        }
-
-        /** EmployeeRepository 의 QueryDSL 조각(EmployeeRepositoryImpl)이 쓴다 */
-        @Bean
-        JPAQueryFactory jpaQueryFactory(EntityManagerFactory emf) {
-            return new JPAQueryFactory(SharedEntityManagerCreator.createSharedEntityManager(emf));
         }
     }
 }

@@ -3,21 +3,27 @@ package com.company.leave.employee.repository;
 import com.company.leave.common.crypto.BlindIndex;
 import com.company.leave.common.search.SearchKeywords;
 import com.company.leave.common.search.SearchKeywords.DepartmentNode;
-import com.company.leave.department.domain.QDepartment;
+import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
-import com.company.leave.employee.domain.QEmployee;
-import com.company.leave.employee.domain.QRoleAssignment;
 import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.domain.RoleAssignment;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
-import com.company.leave.position.QPosition;
-import com.querydsl.core.BooleanBuilder;
-import com.querydsl.core.types.dsl.BooleanExpression;
-import com.querydsl.jpa.JPAExpressions;
-import com.querydsl.jpa.impl.JPAQueryFactory;
+import com.company.leave.position.Position;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.text.Collator;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,6 +35,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
+/**
+ * {@link EmployeeRepositoryCustom} 구현. 조회는 JPQL, 사용자 관리 검색은 Criteria API 로 만든다
+ * ({@code LeaveRequestSearch}·{@code AuditLogSearch} 와 같은 방식. 2026-11-12 사용자 결정으로 쿼리 생성 라이브러리를 빼고 바꿨다).
+ * 이름·이메일·전화번호는 암호문이라 DB 에서 비교·정렬하지 않고 자바에서 맞춰 본다.
+ */
 public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
 
     private static final Map<Role, String> ROLE_LABELS = Arrays.stream(Role.values())
@@ -36,11 +47,11 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
     private static final Map<EmployeeStatus, String> STATUS_LABELS = Arrays.stream(EmployeeStatus.values())
             .collect(Collectors.toMap(Function.identity(), EmployeeStatus::label));
 
-    private final JPAQueryFactory queryFactory;
+    private final EntityManager em;
     private final BlindIndex blindIndex;
 
-    public EmployeeRepositoryImpl(JPAQueryFactory queryFactory, BlindIndex blindIndex) {
-        this.queryFactory = queryFactory;
+    public EmployeeRepositoryImpl(EntityManager em, BlindIndex blindIndex) {
+        this.em = em;
         this.blindIndex = blindIndex;
     }
 
@@ -49,8 +60,11 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         if (email == null) {
             return Optional.empty();
         }
-        QEmployee e = QEmployee.employee;
-        return Optional.ofNullable(queryFactory.selectFrom(e).where(e.emailHash.eq(blindIndex.email(email))).fetchOne());
+        // 지문 칸에 유일 제약이 있어 많아야 한 명
+        return em.createQuery("select e from Employee e where e.emailHash = :hash", Employee.class)
+                .setParameter("hash", blindIndex.email(email))
+                .getResultStream()
+                .findFirst();
     }
 
     @Override
@@ -61,48 +75,55 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
     @Override
     public boolean existsByEmailEndingWithIgnoreCase(String suffix) {
         String end = suffix.toLowerCase(Locale.ROOT);
-        QEmployee e = QEmployee.employee;
-        return queryFactory.select(e.email).from(e).fetch().stream()
+        return em.createQuery("select e.email from Employee e", String.class).getResultList().stream()
                 .anyMatch(email -> email != null && email.toLowerCase(Locale.ROOT).endsWith(end));
     }
 
     @Override
     public List<EmployeeText> findAllTexts() {
-        QEmployee e = QEmployee.employee;
-        return queryFactory.select(e.id, e.name, e.email, e.phone).from(e).fetch().stream()
-                .map(t -> new EmployeeText(t.get(e.id), t.get(e.name), t.get(e.email), t.get(e.phone)))
+        return em.createQuery("select e.id, e.name, e.email, e.phone from Employee e", Object[].class)
+                .getResultList().stream()
+                .map(row -> new EmployeeText((Long) row[0], (String) row[1], (String) row[2], (String) row[3]))
                 .toList();
     }
 
     @Override
     public Page<Employee> search(EmployeeSearchCondition condition, Pageable pageable) {
-        QEmployee e = QEmployee.employee;
-        // 부서 이름 검색에도 부서가 없는 직원이 빠지지 않도록 left join
-        QDepartment d = new QDepartment("dept");
-        BooleanBuilder where = new BooleanBuilder();
-        List<EmployeeText> texts = SearchKeywords.tokens(condition.keyword()).isEmpty() ? List.of() : findAllTexts();
-        where.and(keyword(e, condition.keyword(), texts));
+        List<String> tokens = SearchKeywords.tokens(condition.keyword());
+        List<EmployeeText> texts = tokens.isEmpty() ? List.of() : findAllTexts();
+        List<DepartmentNode> departments = tokens.isEmpty() ? List.of() : loadDepartments();
+
+        CriteriaBuilder cb = em.getCriteriaBuilder();
+        CriteriaQuery<Employee> query = cb.createQuery(Employee.class);
+        Root<Employee> e = query.from(Employee.class);
+        // 부서·직급이 없는 직원이 빠지지 않도록 left join(다대일이라 줄이 늘지 않는다)
+        Join<Employee, Department> department = e.join("department", JoinType.LEFT);
+        List<Predicate> all = new ArrayList<>();
+        if (!tokens.isEmpty()) {
+            Join<Employee, Position> position = e.join("position", JoinType.LEFT);
+            for (String token : tokens) {
+                all.add(cb.or(anyColumn(query, cb, e, department, position, texts, departments, token)
+                        .toArray(Predicate[]::new)));
+            }
+        }
         if (condition.departmentIds() != null && !condition.departmentIds().isEmpty()) {
-            where.and(inDepartments(e, condition.departmentIds()));
+            all.add(memberOf(query, cb, e, department, condition.departmentIds()));
         }
         if (condition.allowedDepartmentIds() != null) {
             // 권한 스코프 제한(예: 팀장은 담당 부서만). 빈 집합이면 결과 없음.
-            where.and(inDepartments(e, condition.allowedDepartmentIds()));
+            all.add(memberOf(query, cb, e, department, condition.allowedDepartmentIds()));
         }
         if (condition.excludedEmployeeIds() != null && !condition.excludedEmployeeIds().isEmpty()) {
             // 그 팀장보다 위에 있는 사람(맡은 손자 팀 소속으로 범위에 들어온 상위 팀장)은 뺀다
-            where.and(e.id.notIn(condition.excludedEmployeeIds()));
+            all.add(cb.not(e.get("id").in(condition.excludedEmployeeIds())));
         }
         if (condition.status() != null) {
-            where.and(e.status.eq(condition.status()));
+            all.add(cb.equal(e.get("status"), condition.status()));
         }
+        query.select(e).where(all.toArray(Predicate[]::new));
 
         // 이름이 암호문이라 DB 에서 이름순으로 정렬할 수 없다: 조건에 맞는 직원을 모두 불러와 자바에서 정렬하고 페이지를 나눈다
-        List<Employee> matched = queryFactory
-                .selectFrom(e)
-                .leftJoin(e.department, d)
-                .where(where)
-                .fetch().stream()
+        List<Employee> matched = em.createQuery(query).getResultList().stream()
                 .sorted(BY_NAME)
                 .toList();
         int from = (int) Math.min(pageable.getOffset(), matched.size());
@@ -116,72 +137,81 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
             .thenComparing(Employee::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
     /**
-     * 목록 표의 모든 칸으로 검색: 이름·이메일·직급·연락처(부분 일치. 이름·이메일·연락처는 암호문이라 {@code texts} 를 자바에서 맞춰 본다), 부서(이름이 맞는 부서와 그 하위 부서 전부,
-     * 예: "연구소" → 연구소·QA·개발팀 소속), 권한·상태(코드 또는 한글 이름, 예: "팀장", "퇴사").
-     * 공백으로 나눈 단어는 모두 맞아야 한다(예: "연구소 팀장").
+     * 검색 단어 하나가 목록 표의 어느 칸이든 맞는 조건들(OR 로 묶는다): 이름·이메일·직급·연락처(부분 일치. 이름·이메일·연락처는
+     * 암호문이라 {@code texts} 를 자바에서 맞춰 본다), 부서(이름이 맞는 부서와 그 하위 부서 전부, 예: "연구소" → 연구소·QA·개발팀
+     * 소속), 권한·상태(코드 또는 한글 이름, 예: "팀장", "퇴사"). 공백으로 나눈 단어는 모두 맞아야 한다(예: "연구소 팀장").
      */
-    private BooleanBuilder keyword(QEmployee e, String keyword, List<EmployeeText> texts) {
-        BooleanBuilder all = new BooleanBuilder();
-        List<String> tokens = SearchKeywords.tokens(keyword);
-        List<DepartmentNode> departments = tokens.isEmpty() ? List.of() : loadDepartments();
-        QPosition p = new QPosition("searchPosition");
-        for (String token : tokens) {
-            String like = SearchKeywords.likePattern(token);
-            BooleanBuilder any = new BooleanBuilder()
-                    // 직급은 이름으로(직급 없는 사람이 빠지지 않게 조인 대신 하위 질의)
-                    .or(e.position.id.in(JPAExpressions.select(p.id).from(p).where(p.name.lower().like(like, '\\'))));
-            Set<Long> textIds = texts.stream().filter(t -> t.anyContains(token)).map(EmployeeText::id)
-                    .collect(Collectors.toSet());
-            if (!textIds.isEmpty()) {
-                any.or(e.id.in(textIds));
-            }
-            Set<Long> deptIds = SearchKeywords.departmentSubtrees(departments, token);
-            if (!deptIds.isEmpty()) {
-                any.or(inDepartments(e, deptIds));
-            }
-            Set<Role> roles = new java.util.HashSet<>(SearchKeywords.codesMatching(ROLE_LABELS, token));
-            Arrays.stream(Role.values()).filter(r -> r.name().toLowerCase().contains(token)).forEach(roles::add);
-            if (!roles.isEmpty()) {
-                any.or(hasAnyRole(e, roles));
-            }
-            Set<EmployeeStatus> statuses = SearchKeywords.codesMatching(STATUS_LABELS, token);
-            if (!statuses.isEmpty()) {
-                any.or(e.status.in(statuses));
-            }
-            all.and(any);
+    private static List<Predicate> anyColumn(CriteriaQuery<?> query, CriteriaBuilder cb, Root<Employee> e,
+                                             Join<Employee, Department> department, Join<Employee, Position> position,
+                                             List<EmployeeText> texts, List<DepartmentNode> departments, String token) {
+        List<Predicate> or = new ArrayList<>();
+        // 직급은 이름으로(left join 이라 직급 없는 사람도 다른 칸으로는 맞는다)
+        or.add(cb.like(cb.lower(position.get("name")), SearchKeywords.likePattern(token), '\\'));
+
+        Set<Long> textIds = texts.stream().filter(t -> t.anyContains(token)).map(EmployeeText::id)
+                .collect(Collectors.toSet());
+        if (!textIds.isEmpty()) {
+            or.add(e.get("id").in(textIds));
         }
-        return all;
+        Set<Long> deptIds = SearchKeywords.departmentSubtrees(departments, token);
+        if (!deptIds.isEmpty()) {
+            or.add(memberOf(query, cb, e, department, deptIds));
+        }
+        Set<Role> roles = new HashSet<>(SearchKeywords.codesMatching(ROLE_LABELS, token));
+        Arrays.stream(Role.values()).filter(r -> r.name().toLowerCase().contains(token)).forEach(roles::add);
+        if (!roles.isEmpty()) {
+            or.add(hasAnyRole(query, cb, e, roles));
+        }
+        Set<EmployeeStatus> statuses = SearchKeywords.codesMatching(STATUS_LABELS, token);
+        if (!statuses.isEmpty()) {
+            or.add(e.get("status").in(statuses));
+        }
+        return or;
     }
 
-    /** 이 부서들 소속: 소속 부서가 맞거나 그 부서의 팀장(동시 소속, V20). */
-    private static BooleanExpression inDepartments(QEmployee e, java.util.Collection<Long> deptIds) {
-        QRoleAssignment r = new QRoleAssignment("leadRole");
-        return e.department.id.in(deptIds).or(JPAExpressions.selectOne().from(r)
-                .where(r.employee.eq(e), r.role.eq(Role.TEAM_LEAD), r.department.id.in(deptIds)).exists());
+    /**
+     * 이 부서들 소속: 주 소속 부서가 맞거나 그 부서의 팀장 줄(동시 소속, V20)이 있다.
+     * {@code LeaveRequestSearch.memberOf}·{@link EmployeeRepository#findIdsByDepartmentIdIn} 과 같은 조건이다.
+     * 부서가 하나도 없으면 아무도 맞지 않는다(빈 권한 범위 = 결과 없음).
+     */
+    private static Predicate memberOf(CriteriaQuery<?> query, CriteriaBuilder cb, Root<Employee> e,
+                                      Join<Employee, Department> department, Collection<Long> deptIds) {
+        if (deptIds.isEmpty()) {
+            return cb.disjunction();
+        }
+        Subquery<Long> lead = query.subquery(Long.class);
+        Root<RoleAssignment> r = lead.from(RoleAssignment.class);
+        lead.select(r.get("id")).where(
+                cb.equal(r.get("employee").get("id"), e.get("id")),
+                cb.equal(r.get("role"), Role.TEAM_LEAD),
+                r.get("department").get("id").in(deptIds));
+        return cb.or(department.get("id").in(deptIds), cb.exists(lead));
     }
 
     /** 이 권한 중 하나의 줄이 있음. 사원은 줄이 하나도 없는 사람. */
-    private static BooleanExpression hasAnyRole(QEmployee e, Set<Role> roles) {
-        QRoleAssignment r = new QRoleAssignment("searchRole");
+    private static Predicate hasAnyRole(CriteriaQuery<?> query, CriteriaBuilder cb, Root<Employee> e, Set<Role> roles) {
         Set<Role> held = roles.stream().filter(x -> x != Role.EMPLOYEE).collect(Collectors.toSet());
-        BooleanExpression any = held.isEmpty() ? null
-                : JPAExpressions.selectOne().from(r).where(r.employee.eq(e), r.role.in(held)).exists();
-        if (!roles.contains(Role.EMPLOYEE)) {
-            return any;
+        List<Predicate> or = new ArrayList<>();
+        if (!held.isEmpty()) {
+            Subquery<Long> any = query.subquery(Long.class);
+            Root<RoleAssignment> r = any.from(RoleAssignment.class);
+            any.select(r.get("id")).where(cb.equal(r.get("employee").get("id"), e.get("id")), r.get("role").in(held));
+            or.add(cb.exists(any));
         }
-        BooleanExpression none = JPAExpressions.selectOne().from(r).where(r.employee.eq(e)).notExists();
-        return any == null ? none : any.or(none);
+        if (roles.contains(Role.EMPLOYEE)) {
+            Subquery<Long> none = query.subquery(Long.class);
+            Root<RoleAssignment> r = none.from(RoleAssignment.class);
+            none.select(r.get("id")).where(cb.equal(r.get("employee").get("id"), e.get("id")));
+            or.add(cb.not(cb.exists(none)));
+        }
+        return cb.or(or.toArray(Predicate[]::new));
     }
 
     /** 부서 수가 많지 않아 검색 때 한 번 읽어 메모리에서 하위 부서를 펼친다. */
     private List<DepartmentNode> loadDepartments() {
-        QDepartment dept = new QDepartment("searchDept");
-        QDepartment parent = new QDepartment("searchParent");
-        return queryFactory.select(dept.id, parent.id, dept.name)
-                .from(dept)
-                .leftJoin(dept.parent, parent)
-                .fetch().stream()
-                .map(t -> new DepartmentNode(t.get(dept.id), t.get(parent.id), t.get(dept.name)))
+        return em.createQuery("select d.id, p.id, d.name from Department d left join d.parent p", Object[].class)
+                .getResultList().stream()
+                .map(row -> new DepartmentNode((Long) row[0], (Long) row[1], (String) row[2]))
                 .toList();
     }
 }

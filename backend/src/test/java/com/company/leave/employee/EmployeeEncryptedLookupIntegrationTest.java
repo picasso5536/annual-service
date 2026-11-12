@@ -9,7 +9,6 @@ import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
 import com.company.leave.employee.repository.EmployeeRepository;
-import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManagerFactory;
 import java.text.Collator;
 import java.time.Instant;
@@ -35,7 +34,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -184,7 +182,7 @@ class EmployeeEncryptedLookupIntegrationTest {
         return new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
     }
 
-    /** 직원 저장소(QueryDSL 조각 포함)와 테스트 키 부품만 올린다 */
+    /** 직원 저장소와 테스트 키 부품만 올린다 */
     @Configuration
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = EmployeeRepository.class)
@@ -209,12 +207,6 @@ class EmployeeEncryptedLookupIntegrationTest {
         @Bean
         JpaTransactionManager transactionManager(EntityManagerFactory emf) {
             return new JpaTransactionManager(emf);
-        }
-
-        /** EmployeeRepository 의 QueryDSL 조각(EmployeeRepositoryImpl)이 쓴다 */
-        @Bean
-        JPAQueryFactory jpaQueryFactory(EntityManagerFactory emf) {
-            return new JPAQueryFactory(SharedEntityManagerCreator.createSharedEntityManager(emf));
         }
     }
 }
