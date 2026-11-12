@@ -126,7 +126,7 @@ final class LeaveRequestSearch {
 
     /**
      * 이 부서들 소속: 주 소속 부서가 맞거나 그 부서의 팀장 줄(동시 소속, V20)이 있다.
-     * 직원 검색의 {@code EmployeeRepositoryImpl.inDepartments}(QueryDSL)와 같은 조건이다.
+     * 직원 검색의 {@code EmployeeRepositoryImpl.memberOf} 와 같은 조건이다.
      */
     private static Predicate memberOf(CriteriaQuery<?> query, CriteriaBuilder cb, Join<LeaveRequest, Employee> employee,
                                       Collection<Long> deptIds) {

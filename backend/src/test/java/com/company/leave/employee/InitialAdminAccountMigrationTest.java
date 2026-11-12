@@ -8,7 +8,6 @@ import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
-import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -25,7 +24,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -136,7 +134,7 @@ class InitialAdminAccountMigrationTest {
         return new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
     }
 
-    /** 직원 저장소(QueryDSL 조각 포함)와 테스트 키 부품만 올린다(EmployeeEncryptedLookupIntegrationTest 와 같은 구성) */
+    /** 직원 저장소와 테스트 키 부품만 올린다(EmployeeEncryptedLookupIntegrationTest 와 같은 구성) */
     @Configuration
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = EmployeeRepository.class)
@@ -161,12 +159,6 @@ class InitialAdminAccountMigrationTest {
         @Bean
         JpaTransactionManager transactionManager(EntityManagerFactory emf) {
             return new JpaTransactionManager(emf);
-        }
-
-        /** EmployeeRepository 의 QueryDSL 조각(EmployeeRepositoryImpl)이 쓴다 */
-        @Bean
-        JPAQueryFactory jpaQueryFactory(EntityManagerFactory emf) {
-            return new JPAQueryFactory(SharedEntityManagerCreator.createSharedEntityManager(emf));
         }
     }
 }
