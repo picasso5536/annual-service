@@ -1,0 +1,3 @@
+# 운영 설정값의 ENC(…) 를 앱이 켜질 때 푼다(docs/decisions/2026-11-12-config-encryption.md)
+org.springframework.boot.EnvironmentPostProcessor=\
+com.company.leave.common.crypto.ConfigDecryptingEnvironmentPostProcessor

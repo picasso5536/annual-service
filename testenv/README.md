@@ -91,7 +91,8 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 ## 알아 둘 점
 - **공휴일 동기화:** 개발용 `backend/application-secret.yml`에 공휴일 API 키가 있으면 같은 키를 씁니다. 키가 없으면 동기화만 실패합니다.
 - **비밀 값:** DB 비밀번호 등 비밀 값은 `testenv/secrets/`에 자동으로 만들어집니다. 이 폴더는 git에서 빠집니다.
-- **개인정보 암호화 키:** `testenv/secrets/data_key`(16진수 64자리)도 처음 한 번 자동으로 만들어집니다. `-Reset`도 이 파일은 지우지 않습니다. 지우거나 바꾸면 이 DB의 이름·이메일 등을 풀 수 없어 앱이 오류를 냅니다. 그때는 `-Reset`으로 DB를 새로 만드세요. 다른 환경(개발 PC·운영)의 백업은 키가 달라 testenv에 복원해도 읽지 못합니다.
+- **마스터 키:** `testenv/secrets/master_key`(16진수 64자리)가 개인정보 칸과 설정값(ENC)을 모두 엽니다. 처음 한 번 자동으로 만들어지고, 예전 `testenv/secrets/data_key`가 있으면 같은 값을 복사해 만듭니다(2026-11-12 이름 변경). `data_key`는 그대로 남겨 두고 지우지 마세요. `-Reset`도 두 파일을 지우지 않습니다. 지우거나 바꾸면 이 DB의 이름·이메일 등을 풀 수 없어 앱이 오류를 냅니다. 그때는 `-Reset`으로 DB를 새로 만드세요. 다른 환경(개발 PC·운영)의 백업은 키가 달라 testenv에 복원해도 읽지 못합니다.
+- **설정값 암호화(ENC):** 운영처럼 백엔드는 DB 이름·사용자·비밀번호, 메일 발신 주소, 공휴일 키를 `ENC(…)` 암호문으로 받습니다. `setup.ps1`이 실행할 때마다 백엔드 이미지 안의 도구로 `testenv/secrets/enc/`(`config.env`, `db_password`, `holiday_api_key`)를 다시 만듭니다. postgres와 DB 프로그램은 평문 `testenv/secrets/db_password`를 그대로 씁니다.
 - **jar 복사본:** 빌드한 jar는 `testenv/build/app.jar`로 복사됩니다. 배포용 `backend/app.jar`는 건드리지 않습니다.
 - **취약점 점검 전 백업:** 시스템 설정 › 백업에서 백업을 받아 두세요. 점검으로 데이터가 어질러지면 그 백업으로 복원하거나 `-Reset`으로 처음부터 다시 만듭니다.
 - **실제 직원 데이터 금지:** 실제 직원 데이터는 넣지 마세요.

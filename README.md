@@ -79,16 +79,16 @@ annual-leave/
 ## 운영 배포 (Linux · Docker · HTTPS)
 운영 서버 배포는 **[DEPLOY.md](docs/operations/DEPLOY.md)** 를 참고하세요. 요약:
 ```bash
-# 간편: Docker 설치 + 압축해제 + 시크릿 자동생성 + 기동 (OS 선택 메뉴)
-sudo bash install.sh
+# Docker 설치 + 압축해제 + 마스터 키 + DB 처음 만들기 + 설정값 암호화(ENC) + 기동 (OS 선택 메뉴)
+sudo bash install.sh               # 처음엔 .env 를 만들고 끝남 → .env 를 고친 뒤 다시 실행
+sudo bash install.sh encrypt-config   # 메일 계정·비밀번호·공휴일 키 넣기(평문 입력 → ENC 저장)
 
-# 또는 수동
-cp .env.prod.example .env          # 접속주소·라이선스 (DB비번은 secrets/ 파일)
+# 그 뒤 켜기
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 - Caddy가 도메인으로 **HTTPS 인증서를 자동 발급**하고, 모든 요청을 backend로 넘깁니다(프론트 화면은 backend jar 안에 들어 있음). 도메인이 없으면 서버 IP + HTTP 로도 운영할 수 있습니다(DEPLOY.md 모드 B).
 - 외부 노출 포트는 80/443뿐이며 backend·postgres는 내부 네트워크 전용입니다.
-- **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·개인정보 암호화 키는 `.env` 평문이 아니라 Docker secrets(`secrets/*`)** 로 관리합니다. 암호화 키(`secrets/data_key`)는 `install.sh` 가 처음 한 번 만들며, 잃거나 바꾸면 DB와 백업의 개인정보를 풀 수 없습니다.
+- **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secrets(`secrets/*`)** 로 관리합니다. 평문은 마스터 키(`secrets/master_key`, 예전 이름 `data_key`) 하나이고, 나머지와 `.env` 의 DB 이름·사용자·메일 계정·발신 주소는 `ENC(…)` 암호문입니다(앱이 켜질 때 풂, DEPLOY.md 6-2~6-4). 마스터 키는 `install.sh` 가 처음 한 번 만들며, 잃거나 바꾸면 DB와 백업의 개인정보와 설정값을 풀 수 없습니다.
 - 배포 아티팩트는 **소스 미포함(빌드한 jar)**, 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](docs/security/SECURITY.md) 5장).
 - 배포 패키지 만들기(개발 PC): `.\gradlew.bat :backend:bootJar` → 만든 jar를 `backend\app.jar` 로 복사 → `.\scripts\package-deploy.ps1` (바탕화면에 `annual-leave-deploy.tar.gz`). 자세한 절차는 DEPLOY.md 12장.
 
