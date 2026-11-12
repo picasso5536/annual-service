@@ -907,6 +907,13 @@ npm run dev</code></pre>
 <h2 id="s3"><span class="num">3<span class="vh">.</span></span> <span class="ttl">빌드와 배포</span></h2>
 
 <section class="card">
+<p>이 장은 작업 PC 에서 만든 프로그램을 서버에 올려 켜고, 그 뒤 운영하는 순서대로 적었다. 처음 설치할 때는 위에서 아래로 따라가면 된다.</p>
+<pre><code>[작업 PC] 3-1 jar 만들기 → 3-2 패키지로 묶기
+[서버]    3-3 install.sh 실행 → 3-4 비밀번호·키 넣기 → 3-5 .env 고치기 → 켜기 → 3-8 확인 → 처음 로그인(3-3 장 끝)
+[운영]    3-6 자주 쓰는 명령 · 3-7 새 버전으로 바꾸기 · 3-10 주의사항</code></pre>
+<p>서버가 인터넷에 닿지 않으면 3-3 장 대신 <a href="#s3-9">3-9 장</a>의 순서로 설치한다. 3-4·3-5 장의 내용은 폐쇄망에서도 같다.</p>
+</section>
+<section class="card">
 <h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">서버에 올릴 jar 만들기</span></h3>
 <p>작업 PC(Windows)의 저장소 맨 위 폴더에서 PowerShell 로 ①~④를 차례로 실행한다(③·④는 3-2 장).</p>
 <pre><code>① 프론트 패키지 내려받기 → ② jar 하나 완성(화면+백엔드) → ③ 이름 맞추기 → ④ jar + 설정 파일을 tar.gz 로 묶기</code></pre>
@@ -940,9 +947,10 @@ npm run dev</code></pre>
   <tr><td><code>install.sh</code></td><td>설치 스크립트(줄바꿈을 LF 로 변환하여 복사)</td></tr>
   <tr><td><code>backend/Dockerfile</code>, <code>backend/app.jar</code></td><td>백엔드 이미지 빌드 재료</td></tr>
   <tr><td><code>frontend/Dockerfile</code>, <code>frontend/Caddyfile</code></td><td>Caddy 이미지 빌드 재료</td></tr>
-  <tr><td><code>docs/operations/DEPLOY.md</code></td><td>있으면 함께 포함</td></tr>
+  <tr><td><code>docs/operations/DEPLOY.md</code></td><td>있으면 함께 포함. 패키지 안에서는 맨 위(<code>annual-leave/DEPLOY.md</code>)에 놓인다</td></tr>
 </table>
 <p>스크립트는 생성 뒤 tar 목록에 <code>.java</code>, <code>.ts</code>, <code>build.gradle</code> 등 소스 파일이 섞였는지 검사하여 경고한다.</p>
+<p>압축본은 풀면 <code>annual-leave/</code> 폴더 하나가 나온다. 서버가 인터넷에 닿으면 이 파일 하나만 옮겨 3-3 장으로, 닿지 않으면 <a href="#s3-9">3-9 장</a>으로 간다(이미지 파일과 Docker 설치 파일을 더 준비해야 한다).</p>
 
 </section>
 <section class="card">
@@ -965,10 +973,29 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <li>압축본(<a href="#s3-2">3-2 장</a> ④에서 작업 PC 의 <code>package-deploy.ps1</code> 로 만든 <code>annual-leave-deploy.tar.gz</code>)을 풀어 <code>annual-leave/</code> 로 이동한다. <code>-f</code> 가 없으면 지금 폴더, 홈 폴더(<code>~</code>), <code>install.sh</code> 가 있는 폴더 순서로 찾는다. <code>install.sh</code> 는 압축본 안에도 들어 있어서, 압축을 먼저 풀고 <code>annual-leave/</code> 안에서 실행하면 그 폴더에 <code>docker-compose.prod.yml</code> 이 있으므로 이 단계를 건너뛴다.</li>
   <li>시크릿 준비: <code>secrets/</code> 폴더에 비밀번호·키 파일 4개를 만든다. 이미 있는 파일은 내용을 바꾸지 않고, 권한만 실행할 때마다 다시 맞춘다(폴더 700, 파일 644). 파일별 값과 권한은 <a href="#s3-4">3-4 장</a>. 메일 비밀번호나 공휴일 키 파일이 비어 있으면 값을 넣는 명령(<code>sudo nano …</code>, <code>restart backend</code>)을 화면에 보여 준다.</li>
   <li>백업 폴더 준비: <code>.env</code> 의 <code>BACKUP_DIR</code>(없으면 <code>/var/backups/annual-leave</code>) 과 그 아래 <code>import/</code> 를 만들고 소유자를 uid 10001, 권한을 700 으로 설정한다. 앱이 비루트로 실행되므로 이 단계를 생략하면 백업 파일 쓰기에 실패한다.</li>
-  <li><code>.env</code> 가 없으면 <code>.env.prod.example</code> 을 복사하고 종료한다. 운영자는 값을 편집한 뒤 다시 실행하거나 직접 기동한다.</li>
+  <li><code>.env</code> 가 없으면 <code>.env.prod.example</code> 을 복사하고 종료한다. 운영자는 값을 편집한 뒤 다시 실행하거나 직접 기동한다. <code>.env</code> 에서 <code>BACKUP_DIR</code> 을 바꿨다면 직접 기동하지 말고 <code>install.sh</code> 를 다시 실행한다: 6단계는 <code>.env</code> 가 생기기 전에 돌아 기본 폴더만 준비했으므로, 다시 실행해야 바꾼 폴더를 만들고 소유자를 맞춘다. 그대로 켜면 Docker 가 그 폴더를 root 소유로 만들어 앱이 백업을 쓰지 못한다.</li>
   <li><code>.env</code> 가 있으면 기동 여부를 묻고 <code>docker compose -f docker-compose.prod.yml up -d --build</code> 를 실행한다.</li>
 </ol>
 </details>
+
+<h4>처음 실행한 뒤 켜기까지</h4>
+<p><code>install.sh</code> 는 처음 실행하면 <code>.env</code> 를 만들고 멈춘다. 그 뒤 순서는 다음과 같다. 모두 <code>annual-leave/</code> 안에서 한다.</p>
+<ol>
+  <li><code>.env</code> 를 고친다(<a href="#s3-5">3-5 장</a>). 이 파일은 root 가 만들었으므로 <code>sudo nano .env</code> 로 연다.</li>
+  <li>메일 비밀번호와 공휴일 키를 넣는다(<a href="#s3-4">3-4 장</a>). DB 비밀번호와 개인정보 키는 이미 만들어져 있다. <code>secrets/data_key</code> 사본을 서버 밖에 보관한다.</li>
+  <li>켠다. <code>sudo bash install.sh</code> 를 다시 실행해 <strong>y</strong> 로 답하거나, 직접 <code>sudo docker compose -f docker-compose.prod.yml up -d --build</code> 를 실행한다.</li>
+  <li>켜졌는지 확인한다(<a href="#s3-8">3-8 장</a>): <code>docker compose -f docker-compose.prod.yml ps</code> 에서 backend 가 <code>(healthy)</code> 인지 본다.</li>
+</ol>
+<p class="small"><code>docker</code> 명령은 root 이거나 <code>docker</code> 그룹에 속한 계정만 쓸 수 있다. <code>install.sh</code> 가 sudo 를 실행한 계정을 그룹에 넣지만 다시 로그인해야 적용되므로, 그 전에는 명령 앞에 <code>sudo</code> 를 붙인다.</p>
+
+<h4>처음 로그인: 관리 계정 바꾸기</h4>
+<p>새 DB 에는 관리 전용 계정 하나가 들어 있다(아이디 <code>admin</code>, 비밀번호 <code>admin1234!</code>, <code>V1__baseline.sql</code> 이 넣는다). 이 값은 모든 설치가 같으므로, <strong class="must">서버를 켠 직후 바로 로그인해 바꾼다.</strong> 먼저 로그인한 사람이 관리 계정을 갖게 된다.</p>
+<ul>
+  <li>처음 로그인하면 새 아이디와 새 비밀번호를 함께 정하는 창만 보인다. 바꾸기 전에는 다른 기능이 모두 막힌다(403 <code>INITIAL_ACCOUNT_CHANGE_REQUIRED</code>, <code>POST /api/auth/initial-account</code>).</li>
+  <li>새 아이디에는 <code>admin</code> 과 <code>@</code> 를 쓸 수 없다. 비밀번호는 일반 규칙(6-3 장)을 따르고 지금 비밀번호와 달라야 한다.</li>
+  <li>바꾸면 모든 기기에서 로그아웃되므로 새 아이디로 다시 로그인한다. 그 뒤로 <code>admin</code> 으로는 로그인할 수 없다.</li>
+  <li>이 계정은 메일 주소가 없어 비밀번호를 메일로 재설정할 수 없다. 아이디와 비밀번호를 따로 안전하게 보관한다(잊었을 때: <a href="#s3-10">3-10 장</a> "계정").</li>
+</ul>
 
 </section>
 <section class="card">
@@ -985,8 +1012,8 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <table>
   <tr><th>파일</th><th>내용</th><th>누가 넣나</th><th>앱 설정</th><th>없거나 비어 있으면</th></tr>
   <tr><td><code>db_password</code></td><td>DB 비밀번호</td><td><code>install.sh</code> 가 무작위 28자로 만든다</td><td><code>spring.datasource.password</code> = <code>${db_password}</code>. postgres 컨테이너도 <code>POSTGRES_PASSWORD_FILE</code> 로 같은 파일을 쓴다</td><td>기동 실패(필수)</td></tr>
-  <tr><td><code>mail_password</code></td><td>회사 메일 계정 비밀번호</td><td>사람이 넣는다(<code>install.sh</code> 는 빈 파일만 만든다). 메일 서버 주소·계정은 <code>.env</code> 의 <code>MAIL_*</code></td><td><code>spring.mail.password</code></td><td>파일은 있어야 한다. 비어 있으면 메일이 나가지 않고, 비밀번호를 메일로 보내야 하는 엑셀 내려받기도 실패한다(6-11 장)</td></tr>
-  <tr><td><code>holiday_api_key</code></td><td>공공데이터포털 "한국천문연구원 특일 정보"(<code>SpcdeInfoService</code>)의 Decoding 키</td><td>사람이 넣는다(빈 파일만 만든다)</td><td><code>app.holiday-api.service-key</code>(없으면 <code>HOLIDAY_API_KEY</code>)</td><td>파일은 있어야 한다. 비어 있으면 공휴일을 자동으로 받지 않는다(8-14 장)</td></tr>
+  <tr><td><code>mail_password</code></td><td>회사 메일 계정 비밀번호</td><td>사람이 넣는다(<code>install.sh</code> 는 빈 파일만 만든다). 메일 서버 주소·계정은 <code>.env</code> 의 <code>MAIL_*</code></td><td><code>spring.mail.password</code></td><td>파일은 있어야 한다. 비어 있으면 메일이 나가지 않는다. 새 사용자의 임시 비밀번호와 비밀번호 재설정 링크는 메일로만 전달되므로 새 사용자가 로그인할 수 없고, 비밀번호를 메일로 보내야 하는 엑셀 내려받기도 실패한다(6-11 장)</td></tr>
+  <tr><td><code>holiday_api_key</code></td><td>공공데이터포털 "한국천문연구원 특일 정보"(<code>SpcdeInfoService</code>)의 Decoding 키</td><td>사람이 넣는다(빈 파일만 만든다)</td><td><code>app.holiday-api.service-key</code>(없으면 <code>HOLIDAY_API_KEY</code>)</td><td>파일은 있어야 한다. 비어 있으면 API 로 받지 않고, 올해 공휴일이 하나도 없을 때 날짜가 고정된 양력 공휴일 8일만 넣는다(8-14 장, 폐쇄망은 <a href="#s3-9">3-9 장</a>)</td></tr>
   <tr><td><code>data_key</code></td><td>개인정보 암호화 키(16진수 64자리)</td><td><code>install.sh</code> 가 파일이 없을 때만 한 번 무작위로 만든다</td><td><code>app.crypto.key</code> = <code>${data_key:${DATA_KEY:}}</code></td><td>기동 실패(필수, 형식이 틀려도 실패, 6-10 장)</td></tr>
 </table>
 <div class="warn"><strong>운영 때 바꿔야 하는 값.</strong> 로컬 개발과 testenv 에서는 공휴일 API 키와 메일 계정에 개발자 개인 계정으로 받은 값을 쓰고 있다(<code>backend/application-secret.yml</code>). 운영 서버에는 아래 앞의 세 값을 회사 명의로 새로 받아 서버를 켜기 전에 넣는다. 개인 값을 그대로 쓰면 그 개인 계정이 없어지거나 비밀번호가 바뀌는 순간 공휴일 동기화와 메일 발송이 멈춘다.
@@ -994,7 +1021,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <li>공휴일 API 키(<code>secrets/holiday_api_key</code>): 회사 공공데이터포털 계정으로 "한국천문연구원 특일 정보" 활용 신청을 하고 받은 Decoding 키.</li>
   <li>SMTP 메일 계정(<code>.env</code> 의 <code>MAIL_USERNAME</code>)과 비밀번호(<code>secrets/mail_password</code>): 개발 때는 개인 Gmail 계정과 그 계정의 앱 비밀번호(16자리)를 썼다. 회사 메일 서버 계정과 그 비밀번호로 바꾸고, <code>MAIL_HOST</code>·<code>MAIL_PORT</code> 도 회사 메일 서버에 맞춘다(3-5 장).</li>
   <li>보내는 사람 주소(<code>MAIL_FROM</code>): 회사 주소로 바꾼다. Gmail 처럼 SMTP 계정과 같은 주소만 허용하는 메일 서버도 있다.</li>
-  <li><code>admin</code> 초기 비밀번호(시크릿 파일이 아니라 앱 안의 계정): 운영 서버를 처음 켠 뒤 <code>admin</code> 으로 로그인해 바꾼다. 바꾸기 전에는 비밀번호 변경 외의 기능이 막힌다(<a href="#s2-6">2-6 장</a>).</li>
+  <li>처음 관리 계정(시크릿 파일이 아니라 앱 안의 계정): 운영 서버를 처음 켠 직후 <code>admin</code> / <code>admin1234!</code> 로 로그인해 아이디와 비밀번호를 함께 바꾼다. 바꾸기 전에는 다른 기능이 모두 막힌다(<a href="#s3-3">3-3 장</a> "처음 로그인").</li>
 </ul></div>
 
 <h4>키 값 대입하기</h4>
@@ -1027,6 +1054,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
 <p><code>docker-compose.prod.yml</code> 이 읽는 변수다.</p>
 <p>견본 파일은 커밋되지 않으므로, 없으면 이 표로 <code>.env</code> 를 만든다.</p>
+<p>표의 "기본 값"은 두 가지가 섞여 있다. <code>POSTGRES_DB</code>, <code>POSTGRES_USER</code>, <code>SITE_ADDRESS</code>, <code>APP_ORIGIN</code>, <code>LICENSE_KEY</code>, <code>LICENSE_HOST</code> 는 견본 파일에 적힌 값일 뿐 compose 에는 기본값이 없다. <code>.env</code> 에 그 줄이 없으면 빈 값이 되어 DB 이름이 비거나 라이선스가 맞지 않아 켜지지 않는다. 나머지(<code>SESSION_COOKIE_SECURE</code>, <code>MAIL_*</code>, <code>BACKUP_DIR</code>)는 compose 가 가진 기본값이라 줄이 없어도 그 값으로 동작한다.</p>
 <table>
   <tr><th>변수</th><th>설명</th><th>기본 값</th><th>변경 가능 여부</th></tr>
   <tr><td><code>POSTGRES_DB</code></td><td>DB 이름. 앱과 DB(postgres)가 함께 쓴다. DB 는 처음 켜질 때만 이 이름으로 DB 를 만들고 그 뒤로는 읽지 않는다</td><td><code>annual_leave</code></td><td>설치 전에만 바꿀 수 있다. 설치 뒤에 바꾸면 앱은 새 이름을 찾고 DB 는 옛 이름 그대로라 앱이 DB 에 붙지 못한다</td></tr>
@@ -1042,8 +1070,9 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
   <tr><td><code>MAIL_STARTTLS</code></td><td>STARTTLS 사용 여부</td><td><code>true</code></td><td>보통 그대로</td></tr>
   <tr><td><code>MAIL_STARTTLS_REQUIRED</code></td><td>STARTTLS 를 꼭 써야 하는지. <code>true</code> 면 서버가 STARTTLS 를 안 주거나 중간에서 지워도 평문으로 보내지 않고 발송 실패로 둔다(ZAP Z3)</td><td><code>true</code></td><td>보통 그대로. <code>MAIL_STARTTLS</code> 를 <code>false</code> 로 바꿀 때는 이것도 <code>false</code> 로 적는다(그대로 두면 메일이 나가지 않는다). 배포 전에 회사 SMTP 가 STARTTLS 를 지원하는지 확인한다</td></tr>
   <tr><td><code>MAIL_FROM</code></td><td>보내는 사람 주소</td><td><code>no-reply@mlsoft.com</code></td><td>회사 주소로 넣는다</td></tr>
-  <tr><td><code>BACKUP_DIR</code></td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code></td><td>보통 그대로</td></tr>
+  <tr><td><code>BACKUP_DIR</code></td><td>서버의 백업 폴더(컨테이너 <code>/backups</code> 에 연결)</td><td><code>/var/backups/annual-leave</code></td><td>보통 그대로. 바꾸면 <code>install.sh</code> 를 다시 실행해 폴더를 만들고 소유자(uid 10001)를 맞춘다(3-3 장 7단계)</td></tr>
 </table>
+<div class="note"><strong>메일 서버는 사실상 꼭 있어야 한다.</strong> 새 사용자의 임시 비밀번호와 비밀번호 재설정 링크는 메일로만 전달되고, 관리자도 그 값을 볼 수 없다. 메일이 나가지 않으면 새 사용자가 로그인할 방법이 없고 엑셀 내려받기도 실패한다. 인증이나 STARTTLS 를 쓰지 않는 사내 메일 서버라면 <code>MAIL_AUTH=false</code>, <code>MAIL_STARTTLS=false</code>, <code>MAIL_STARTTLS_REQUIRED=false</code> 로 맞춘다.</div>
 <p><code>.env</code> 를 고친 뒤에는 아래 명령으로 다시 띄운다. 바뀐 값을 쓰는 컨테이너만 새로 만들어진다. <code>restart</code> 는 컨테이너를 새로 만들지 않아 예전 값을 그대로 쓰므로 <code>.env</code> 변경에는 쓰지 않는다(파일만 다시 읽으면 되는 3-4 장의 키 파일과 다른 점).</p>
 <pre><code>docker compose -f docker-compose.prod.yml up -d</code></pre>
 <p class="small">compose 가 읽지 않는 <code>SESSION_TIMEOUT</code> 등 백엔드 변수를 바꾸려면 <code>docker-compose.prod.yml</code> 의 backend <code>environment</code> 에 항목을 추가해야 한다. 전체 변수 목록은 4장을 참조한다.</p>
@@ -1051,7 +1080,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 </section>
 <section class="card">
 <h3 id="s3-6"><span class="badge">3-6</span> <span class="ttl">운영 시 컨테이너 명령어</span></h3>
-<p><code>annual-leave/</code> 경로로 접속해서(<code>cd annual-leave</code>) 실행해야 한다.</p>
+<p><code>annual-leave/</code> 경로로 접속해서(<code>cd annual-leave</code>) 실행해야 한다. <code>docker</code> 그룹에 속하지 않은 계정은 명령 앞에 <code>sudo</code> 를 붙인다(3-3 장). 폐쇄망 서버에서는 <code>--build</code> 를 붙이지 않는다(<a href="#s3-9">3-9 장</a>).</p>
 <table>
   <tr><th>하고 싶은 일</th><th>명령</th><th>설명</th></tr>
   <tr><td>켜기·새 버전으로 바꾸기</td><td><code>docker compose -f docker-compose.prod.yml up -d --build</code></td><td>처음 켤 때, 새 <code>app.jar</code> 로 바꿀 때(3-7 장), <code>.env</code> 를 고쳤을 때(3-5 장) 쓴다. 바뀐 컨테이너만 새로 만든다.</td></tr>
@@ -1068,6 +1097,7 @@ sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정<
 <h3 id="s3-7"><span class="badge">3-7</span> <span class="ttl">새 버전으로 바꾸기(업데이트)</span></h3>
 <p>코드를 고쳐 새 버전을 만들었을 때, 서버에서 돌고 있는 옛 버전을 새 버전으로 갈아 끼우는 순서다. 처음 설치(3-3 장)와 달리 DB 데이터, <code>.env</code>, <code>secrets/</code> 는 그대로 두고 프로그램만 바꾼다.</p>
 <pre><code>① 새 압축본 만들기 → ② 백업 → ③ 옛 jar 챙겨 두기 → ④ 새 압축본 풀기 → ⑤ 다시 켜기(DB 자동 변경) → ⑥ 확인</code></pre>
+<p>폐쇄망 서버는 ⑤에서 이미지를 서버에서 만들 수 없으므로 순서가 조금 다르다. <a href="#s3-9">3-9 장</a> 끝의 "새 버전으로 바꾸기"를 따른다.</p>
 
 <p><strong>① 새 압축본 만들기</strong> (작업 PC)<br>
 3-1·3-2 장 ①~④를 그대로 한다. 만든 <code>annual-leave-deploy.tar.gz</code> 를 서버로 옮긴다.</p>
@@ -1120,11 +1150,18 @@ docker compose -f docker-compose.prod.yml up -d --build</code></pre></td></tr>
 <h3 id="s3-9"><span class="badge">3-9</span> <span class="ttl">폐쇄망에 설치할 때</span></h3>
 <p>폐쇄망 서버는 인터넷에서 아무것도 받지 못한다. 그래서 서버가 받아야 할 것을 인터넷이 되는 PC 에서 미리 준비해 파일로 옮긴다.</p>
 <pre><code>[인터넷 PC] ① Docker 설치 파일 받기 → ② 이미지 만들어 파일로 저장
-[서버]      ③ Docker 설치 → ④ 이미지 넣기 → ⑤ install.sh → ⑥ .env 고치기 → ⑦ 켜기</code></pre>
+[서버]      ③ Docker 설치 → ④ 이미지 넣기 → ⑤ install.sh → ⑥ .env 고치기 → ⑦ 켜기 → ⑧ 확인과 처음 로그인</code></pre>
+<p>시작하기 전에 두 가지를 확인한다.</p>
+<ul>
+  <li><strong>폐쇄망 안에서 닿는 메일 서버가 있는가.</strong> 새 사용자의 임시 비밀번호와 비밀번호 재설정 링크는 메일로만 전달된다. 메일 서버가 없으면 관리 계정 말고는 아무도 로그인할 수 없다(3-5 장).</li>
+  <li><strong>서버 시각이 맞는가.</strong> 인터넷 시간 서버에 닿지 않으므로 사내 시간 서버에 맞추거나 <code>date</code> 로 직접 확인한다. 연차 부여, 공휴일, 자동 백업은 서버 시각으로 돈다.</li>
+</ul>
+<p>서버의 <code>docker</code> 명령은 모두 <code>sudo</code> 를 붙여 적었다. ⑤의 <code>install.sh</code> 가 계정을 <code>docker</code> 그룹에 넣지만 다시 로그인해야 적용되고, ④는 그보다 앞이기 때문이다.</p>
 
 <p><strong>① Docker 설치 파일 받기</strong> (인터넷 PC)<br>
 <em>막히는 것:</em> <code>install.sh</code> 는 Docker 를 인터넷(<code>download.docker.com</code>)에서 받아 설치한다. 폐쇄망에서는 여기서 멈춘다.<br>
-서버 OS 버전에 맞는 패키지 5개(<code>docker-ce</code>, <code>docker-ce-cli</code>, <code>containerd.io</code>, <code>docker-buildx-plugin</code>, <code>docker-compose-plugin</code>)를 <code>download.docker.com</code> 에서 .deb(Ubuntu) 또는 .rpm(CentOS 계열) 파일로 받는다.</p>
+서버 OS 버전에 맞는 패키지 5개(<code>docker-ce</code>, <code>docker-ce-cli</code>, <code>containerd.io</code>, <code>docker-buildx-plugin</code>, <code>docker-compose-plugin</code>)를 <code>download.docker.com</code> 에서 .deb(Ubuntu) 또는 .rpm(CentOS 계열) 파일로 받는다.<br>
+이 5개는 OS 의 다른 패키지(<code>iptables</code>, CentOS 계열은 <code>container-selinux</code> 등)를 필요로 한다. 서버에 사내 OS 저장소가 있으면 ③에서 거기서 받아 온다. 없으면 ③에서 "의존 패키지가 없다"고 멈추므로, 멈춘 패키지를 같은 방법으로 받아 함께 옮긴다.</p>
 
 <p><strong>② 이미지 만들어 파일로 저장</strong> (인터넷 PC, Docker 필요)<br>
 <em>막히는 것:</em> 서버에서 컨테이너를 켜려면 Docker Hub 의 기본 이미지(<code>postgres</code>, <code>eclipse-temurin</code>, <code>caddy</code>)와 앱 이미지 빌드에 쓰는 패키지(<code>curl</code>, 백업용 <code>postgresql-client-16</code>)를 인터넷에서 받아야 한다.<br>
@@ -1143,24 +1180,55 @@ sudo dnf install -y ./*.rpm # CentOS / RHEL / Rocky
 sudo systemctl enable --now docker</code></pre>
 
 <p><strong>④ 이미지 넣기</strong> (서버)</p>
-<pre><code>docker load -i annual-leave-images.tar</code></pre>
+<pre><code>sudo docker load -i annual-leave-images.tar
+sudo docker images          # annual-leave-backend, annual-leave-web, postgres 16-alpine 세 줄이 보이면 된다</code></pre>
 
 <p><strong>⑤ install.sh 실행</strong> (서버, 3-3 장과 같다)<br>
 압축 풀기, 키 파일, 백업 폴더, <code>.env</code> 만들기는 인터넷 없이 된다. 처음 실행하면 <code>.env</code> 를 만들고 바로 끝난다. 이때 마지막에 안내하는 <code>up -d --build</code> 는 따르지 않고 ⑦ 로 켠다. <code>.env</code> 가 이미 있어 "지금 컨테이너를 기동할까요?" 가 나오면 <strong>N</strong> 으로 답한다. Y 를 고르면 <code>--build</code> 로 켜서 이미지를 다시 만들려다 인터넷을 찾아 실패한다.</p>
 <pre><code>sudo bash install.sh -f ~/annual-leave-deploy.tar.gz</code></pre>
 
-<p><strong>⑥ .env 고치기</strong> (서버, 3-5 장)</p>
+<p><strong>⑥ .env 고치기</strong> (서버, <code>annual-leave/</code> 안에서 <code>sudo nano .env</code>. 변수 뜻은 3-5 장)<br>
+폐쇄망이라 달라지는 것은 아래 세 가지다. <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 등 나머지는 3-5 장과 같다(라이선스는 서명만 확인하므로 인터넷이 필요 없다).</p>
 <table>
   <tr><th>항목</th><th>막히는 것</th><th>할 일</th></tr>
   <tr><td>접속 주소</td><td>Caddy 가 HTTPS 인증서를 인터넷에서 발급받지 못한다</td><td><code>SITE_ADDRESS=:80</code>, <code>SESSION_COOKIE_SECURE=false</code>, <code>APP_ORIGIN=http://&lt;서버 주소&gt;</code> 로 HTTP 로 쓴다(<code>APP_ORIGIN</code> 은 메일 속 링크 주소와 CORS 에 쓰인다). 회사 인증서를 쓰려면 Caddyfile 과 compose 를 고쳐야 한다(지금 패키지에는 없음)</td></tr>
-  <tr><td>메일</td><td>회사 밖 메일 서버에는 닿지 않는다</td><td><code>MAIL_*</code> 에 폐쇄망 안에서 닿는 메일 서버를 넣는다. 메일이 안 되면 엑셀 내려받기도 안 된다(6-11 장)</td></tr>
-  <tr><td>공휴일</td><td>공휴일 API(<code>apis.data.go.kr</code>)에 닿지 않는다</td><td><code>secrets/holiday_api_key</code> 를 비워 둔다. 2026년 공휴일만 기본으로 들어가므로(2-6 장) 다음 해 공휴일은 <code>psql</code> 로 <code>holidays</code>(<code>holiday_date</code>, <code>name</code>) 표에 직접 넣는다</td></tr>
+  <tr><td>메일</td><td>회사 밖 메일 서버에는 닿지 않는다</td><td><code>MAIL_*</code> 에 폐쇄망 안에서 닿는 메일 서버를 넣고, 비밀번호는 <code>secrets/mail_password</code> 에 넣는다(3-4 장). 기본값은 Gmail(<code>smtp.gmail.com</code>)이라 그대로 두면 모든 메일이 실패한다. 메일이 안 되면 새 사용자가 로그인할 수 없고 엑셀 내려받기도 안 된다(3-5 장, 6-11 장)</td></tr>
+  <tr><td>공휴일</td><td>공휴일 API(<code>apis.data.go.kr</code>)에 닿지 않는다</td><td><code>secrets/holiday_api_key</code> 를 비워 둔다. 아래 "공휴일 채우기"를 따른다</td></tr>
 </table>
+
+<h4>공휴일 채우기</h4>
+<p>키가 비어 있으면 앱이 켜질 때와 매일 00:10 에, <strong>올해 공휴일이 하나도 없을 때</strong> 날짜가 고정된 양력 공휴일 8일(신정, 삼일절, 어린이날, 현충일, 광복절, 개천절, 한글날, 크리스마스)을 그해 것으로 넣는다. 새해에는 1월 1일 00:10 에 그해 8일이 들어간다. 자동화 탭에 "공휴일 API 키 없음 → N년 고정 공휴일 8건 넣음"으로 남는다.</p>
+<p>설·추석·부처님오신날 같은 음력 공휴일, 대체공휴일, 선거일·임시공휴일은 들어가지 않으므로 사람이 넣는다.</p>
+<pre><code>sudo docker compose -f docker-compose.prod.yml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴'), ('YYYY-MM-DD', '설날'), ('YYYY-MM-DD', '설날 연휴');</code></pre>
+<p class="small"><code>YYYY-MM-DD</code> 자리에 그해 달력의 실제 날짜를 넣는다. 같은 날짜는 한 번만 들어간다(이미 있으면 그 <code>INSERT</code> 전체가 오류로 취소된다).</p>
+<div class="warn"><strong>순서를 지킨다: 양력 8일이 들어간 것을 확인한 뒤에 넣는다.</strong> 그해 공휴일이 한 건이라도 있으면 앱은 고정 공휴일을 넣지 않는다. 그래서 다음 해 공휴일을 12월에 미리 넣어 두면 1월 1일 작업이 건너뛰어 신정·삼일절 등 8일이 빠지고, 그날 낸 연차가 근무일로 차감된다. 다음 해 것은 1월 1일 00:10 작업이 끝난 뒤(시스템 설정 › 공휴일에서 8일이 보인 뒤)에 넣는다. 이미 빠졌다면 빠진 날짜도 같은 <code>INSERT</code> 로 넣는다.</div>
+<p class="small"><code>psql</code> 로 넣은 날짜는 이미 신청·승인된 휴가의 차감 일수를 다시 계산하지 않는다(API 동기화와 고정 공휴일 넣기는 다시 계산한다). 그 날짜가 낀 휴가가 이미 있으면 인사 관리자가 취소하고 다시 등록해야 차감 일수가 맞는다.</p>
 
 <p><strong>⑦ 켜기</strong> (서버, <code>annual-leave/</code> 안에서)<br>
 <code>--build</code> 를 붙이지 않는다. 그러면 새로 만들지 않고 ④에서 넣은 이미지를 그대로 쓴다.</p>
-<pre><code>docker compose -p annual-leave -f docker-compose.prod.yml up -d</code></pre>
-<p>새 버전으로 바꿀 때(3-7 장)도 ②(새 jar 로) → ④ → ⑦ 순서로 한다. 서버에서 <code>up -d --build</code> 는 쓰지 않는다.</p>
+<pre><code>sudo docker compose -p annual-leave -f docker-compose.prod.yml up -d</code></pre>
+
+<p><strong>⑧ 확인과 처음 로그인</strong> (서버와 브라우저)</p>
+<pre><code>sudo docker compose -f docker-compose.prod.yml ps     # backend 가 (healthy) 인지
+curl http://localhost/actuator/health                 # {"status":"UP"} 이면 된다</code></pre>
+<p>브라우저로 <code>http://&lt;서버 주소&gt;</code> 를 열어 <code>admin</code> / <code>admin1234!</code> 로 로그인하고, 바로 아이디와 비밀번호를 바꾼다(<a href="#s3-3">3-3 장</a> "처음 로그인"). 이어서 시스템 설정 › 공휴일에 올해 양력 8일이 들어왔는지 보고 음력 공휴일을 넣는다(위 "공휴일 채우기"). 사용자를 한 명 추가해 계정 안내 메일이 도착하는지도 확인한다.</p>
+
+<h4>새 버전으로 바꾸기(폐쇄망)</h4>
+<p>3-7 장과 같은 일을 하되, 이미지는 인터넷 PC 에서 만들어 옮긴다. 서버에서 <code>up -d --build</code> 는 쓰지 않는다.</p>
+<ol>
+  <li>(작업 PC) 새 <code>annual-leave-deploy.tar.gz</code> 를 만든다(3-1·3-2 장).</li>
+  <li>(인터넷 PC) 새 압축본으로 ②를 다시 해 <code>annual-leave-images.tar</code> 를 만든다. 두 파일을 서버로 옮긴다.</li>
+  <li>(서버, 화면) 백업을 받는다(3-7 장 ②).</li>
+  <li>(서버) 새 압축본을 푼다(3-7 장 ④). 이 단계를 빼면 <code>docker-compose.prod.yml</code> 과 Caddyfile 이 옛것으로 남는다. <code>.env</code> 와 <code>secrets/</code> 는 그대로 남는다.</li>
+  <li>(서버) 이미지를 넣고(④) 켠다(⑦).
+<pre><code>sudo docker load -i annual-leave-images.tar
+cd annual-leave
+sudo docker compose -p annual-leave -f docker-compose.prod.yml up -d
+sudo docker compose -f docker-compose.prod.yml ps     # backend 의 CREATED 가 방금으로 바뀌었는지</code></pre>
+  backend 가 새로 만들어지지 않고 예전 것 그대로면 <code>up -d --force-recreate backend web</code> 로 다시 만든다.</li>
+  <li>확인은 3-7 장 ⑥과 같다. 되돌릴 때는 옛 <code>app.jar</code> 대신 옛 <code>annual-leave-images.tar</code> 를 다시 넣으므로, 옛 이미지 파일을 지우지 말고 보관한다.</li>
+</ol>
 </section>
 <section class="card">
 <h3 id="s3-10"><span class="badge">3-10</span> <span class="ttl">배포·운영 시 주의사항</span></h3>
@@ -1204,7 +1272,7 @@ sudo systemctl enable --now docker</code></pre>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 15.5l5-5M14.5 15.5l-5-5"/></svg><span>이미 적용된 마이그레이션 파일은 고치지 않는다.</span></div>
-    <p>고치면 Flyway 체크섬이 달라져(<code>Validate failed</code>) 앱이 켜지지 않는다. 바꿀 내용은 다음 번호의 새 파일로 쓴다.</p>
+    <p>고치면 Flyway 체크섬이 달라져(<code>Validate failed</code>) 앱이 켜지지 않는다. 바꿀 내용은 다음 번호의 새 파일로 쓴다. 예외가 한 번 있었다: 2026-11-12 에 처음 관리 계정을 넣으려고 <code>V1__baseline.sql</code> 을 고쳤다(운영 DB 가 없던 때). 그래서 그 전에 만든 개발·testenv DB 와 백업은 지금 jar 로 켜거나 복원하면 이 검사에서 멈추므로 새로 만든다.</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s5-1">5-1 장</a></span></div>
   </div>
   <div class="tip">
@@ -1268,8 +1336,8 @@ sudo systemctl enable --now docker</code></pre>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s11-1">11-1 장</a></span></div>
   </div>
   <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>공휴일 API 키가 비어 있으면 동기화를 건너뛴다.</span></div>
-    <p>자동화 탭에 건너뜀으로 남는다. 키를 넣고 다시 켠 뒤 수동으로 동기화한다. 받는 도중 하나라도 실패하면 그 동기화에서는 아무것도 쓰지 않는다.</p>
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>공휴일 API 를 쓸 수 없으면 올해 고정 양력 공휴일 8일로 대신한다.</span></div>
+    <p>키가 비어 있거나 호출이 실패했는데 올해 공휴일이 하나도 없으면 양력 8일을 넣는다(음력·대체공휴일은 없다). 키가 없고 올해 공휴일이 이미 있으면 자동화 탭에 건너뜀으로 남고, 키는 있는데 호출이 실패하면 8일을 넣고도 실패로 남는다. 키를 넣었으면 다시 켠 뒤 수동으로 동기화한다. API 로 받는 도중 하나라도 실패하면 그 해는 아무것도 쓰지 않는다. 폐쇄망에서 손으로 넣는 순서는 <a href="#s3-9">3-9 장</a> "공휴일 채우기".</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-1">10-1 장</a></span></div>
   </div>
 </div>
@@ -1277,8 +1345,8 @@ sudo systemctl enable --now docker</code></pre>
 <h4 class="tip-group">계정 <span class="tag">ACCOUNT</span></h4>
 <div class="tips">
   <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span>관리자(<code>admin</code>) 비밀번호는 메일로 재설정할 수 없다.</span></div>
-    <p>관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 잊었으면 DB 에서 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다. 관리자 비밀번호는 따로 안전하게 보관해 둔다.</p>
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span>관리 전용 계정의 비밀번호는 메일로 재설정할 수 없다.</span></div>
+    <p>관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다. 아이디도 처음 로그인 때 바꾼 값이라 <code>admin</code> 이 아니다(3-3 장). 잊었으면 DB 에서 그 계정의 줄(<code>WHERE system_account = true</code>. 아이디 칸은 암호화되어 있어 아이디로는 찾을 수 없다)의 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다. 관리자 비밀번호는 따로 안전하게 보관해 둔다.</p>
   </div>
 </div>
 
