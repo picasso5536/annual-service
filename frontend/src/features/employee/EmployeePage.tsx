@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { employeeApi, type EmployeeCreate } from "@/api/employees";
 import { positionApi } from "@/api/positions";
+import { policyApi } from "@/api/policy";
+import { futureLeaveWarning } from "@/lib/futureLeaveWarning";
 import PositionCombobox from "@/components/PositionCombobox";
 import { leaveApi } from "@/api/leave";
 import { formatDays } from "@/lib/leaveFormat";
@@ -496,6 +498,8 @@ function EmployeeDialog({
     setForm((f) => ({ ...f, [k]: v }));
   /** 직급 목록(시스템 설정 › 직급) */
   const { data: positions = [] } = useQuery({ queryKey: ["positions"], queryFn: positionApi.list });
+  /** 연차 정책: 입사일 변경 경고를 입사일 기준일 때만 띄우려고 부여 기준을 본다 */
+  const { data: policy } = useQuery({ queryKey: ["policy"], queryFn: policyApi.get, enabled: isEdit });
 
   const toggleRole = (role: Role) =>
     setForm((f) => {
@@ -594,6 +598,16 @@ function EmployeeDialog({
       if (!keeps) warnings.push(`${leadName}님은 맡은 부서가 없어져 팀장 권한이 빠집니다(소속은 그대로).`);
     }
     if (replaceLeads) warnings.push("교체한 부서의 신청·취소 자동 승인은 꺼집니다.");
+    // 입사일 기준 정책에서 입사일을 바꾸면 이미 낸 휴가의 연차 기간은 다시 계산하지 않는다(Fable 점검 2026-11-12 L10).
+    // 회계연도 기준이면 연차 기간이 입사일과 무관해 알리지 않는다. 정책을 못 읽었으면 알린다(막지 않음)
+    const hireDateChanged = isEdit && employee && employee.hireDate !== form.hireDate;
+    const periodWarning =
+      hireDateChanged && policy?.grantBasis !== "FISCAL_YEAR" ? await futureLeaveWarning(employee.id) : undefined;
+    if (periodWarning) lines.push(`입사일 변경: ${employee?.hireDate ?? "-"} → ${form.hireDate}`);
+    const warningParts = [
+      ...(periodWarning ? [periodWarning] : []),
+      ...(replaceLeads ? [`${warnings.join("\n")}\n정말 저장하시겠습니까?`] : []),
+    ];
     const ok = await confirm({
       title: replaceLeads
         ? "팀장을 교체할까요?"
@@ -601,7 +615,7 @@ function EmployeeDialog({
           ? "사용자 정보를 저장할까요?"
           : "사용자를 추가할까요?",
       description: lines.join("\n"),
-      warning: replaceLeads ? `${warnings.join("\n")}\n정말 저장하시겠습니까?` : undefined,
+      warning: warningParts.length > 0 ? warningParts.join("\n\n") : undefined,
       confirmText: isEdit ? "저장" : "추가",
     });
     if (ok) save.mutate();
