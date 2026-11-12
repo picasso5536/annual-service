@@ -110,7 +110,7 @@ annual-leave/
 > ```
 > - `install.sh` 는 `-f` 가 없으면 지금 폴더, 홈 폴더(`~`), `install.sh` 가 있는 폴더 순서로 압축본을 찾습니다. 압축을 먼저 풀고 `annual-leave/` 안에서 실행하면 압축 해제를 건너뜁니다.
 > - `install.sh` 는 `.env` 를 **스크립트 안에 든 틀로 직접 만듭니다**(값마다 한국어 설명, 6-1). `.env` 가 이미 있으면 덮어쓰지 않고 "이미 있습니다"라고 알린 뒤 `setup.sh` 를 안내합니다. DB 는 만들지 않고 컨테이너도 켜지 않습니다.
-> - `setup.sh` 는 `.env`·`secrets/` 가 없으면 "먼저 install.sh 를 실행하세요"라고 멈춥니다. 백엔드 이미지를 만들고, DB 가 없으면 처음 만들고(6-4), `.env`·`secrets/` 에 평문으로 남은 설정값을 암호문(ENC)으로 바꿀지 묻고, 비어 있는 메일 계정·메일 비밀번호·공휴일 키를 지금 넣을지 묻고(6-2), 마지막으로 켤지 묻습니다. 여러 번 실행해도 됩니다(DB 가 있으면 만들기를 건너뜀).
+> - `setup.sh` 는 `.env`·`secrets/` 가 없으면 "먼저 install.sh 를 실행하세요"라고 멈춥니다. `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있으면 "라이선스 키가 없으면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다"라고 알리고 계속할지 묻습니다(`[y/N]`, 엔터만 누르면 멈춤. 하위 명령에서는 묻지 않음). 백엔드 이미지를 만들고, DB 가 없으면 처음 만들고(6-4), `.env`·`secrets/` 에 평문으로 남은 설정값을 암호문(ENC)으로 바꿀지 묻고, 비어 있는 메일 계정·메일 비밀번호·공휴일 키를 지금 넣을지 묻고(6-2), 마지막으로 켤지 묻습니다. 여러 번 실행해도 됩니다(DB 가 있으면 만들기를 건너뜀).
 > - `setup.sh` 는 지금 폴더와 상관없이 자기가 든 `annual-leave` 폴더에서 돕니다(이미지·볼륨 이름이 폴더 이름에서 나옴).
 >
 > 설치 뒤에 쓰는 하위 명령(`setup.sh`, `annual-leave` 폴더에서, 폐쇄망이면 끝에 `--offline`):
@@ -224,7 +224,8 @@ LICENSE_HOST=<라이선스 발급 host>
 >
 > `.env` 를 Windows 에서 고쳐 올려도(줄 끝 CRLF) `install.sh`·`setup.sh` 는 값 끝의 CR 을 지우고 읽습니다(재점검 E1). `install.sh` 가 만드는 `.env` 는 LF 입니다.
 >
-> 값 줄 끝에 설명(`# …`)을 붙이지 마세요. 설명은 줄 위에 씁니다(`setup.sh` 가 값을 읽는 방식과 docker compose 가 읽는 방식이 달라 어긋날 수 있음).
+> `install.sh`·`setup.sh` 는 `.env` 를 docker compose 와 같은 규칙으로 읽습니다(재점검 N7): 따옴표 없는 값은 앞뒤 공백을 지우고 ` #`(공백 다음 `#`)부터는 주석으로 버립니다(`값#글자` 의 `#` 은 값). `"…"`·`'…'` 값은 닫는 따옴표까지입니다. 그래도 값 줄 끝에는 설명을 붙이지 말고 줄 위에 쓰세요(`\` 이스케이프·`$변수` 풀기는 스크립트가 따라 하지 않음).
+> `BACKUP_DIR` 에 공백·`#`·`$`·따옴표·`\`·`:` 가 들어 있으면 두 스크립트가 아무것도 바꾸지 않고 멈춥니다(compose 가 다르게 읽거나 볼륨 설정이 깨짐).
 >
 > 세션 유지 시간(`SESSION_TIMEOUT`, 기본 10분)은 지금 `docker-compose.prod.yml` 이 앱에 넘기지 않아 `.env` 에 적어도 쓰이지 않습니다.
 
@@ -280,7 +281,8 @@ sudo bash setup.sh encrypt-config      # MAIL_USERNAME, MAIL_FROM(.env), 메일 
 # 2) 백엔드를 다시 만든다(앱은 켜질 때만 읽는다. .env 를 바꿨으면 restart 로는 새 값을 읽지 않는다)
 docker compose -f docker-compose.prod.yml up -d --force-recreate backend
 ```
-- 평문은 명령 인자가 아니라 표준 입력으로 도구에 넘어가므로 셸 기록(`~/.bash_history`)·프로세스 목록에 남지 않습니다.
+- 평문은 명령 인자가 아니라 표준 입력으로 도구에 넘어가므로 셸 기록(`~/.bash_history`)·프로세스 목록에 남지 않습니다. 도구 컨테이너는 `--log-driver none` 으로 돌아 `decrypt-config` 가 보여 주는 평문도 서버 로그(journald·syslog)에 남지 않습니다(재점검 E3).
+- 입력한 값은 **앞뒤 공백까지 그대로** 저장됩니다(재점검 E6). 복사해 붙일 때 공백이 딸려 들어가지 않게 주의하세요. 엔터만 누르면 지금 값을 그대로 둡니다.
 - 서버에 자바가 없으므로 도구는 백엔드 이미지 안의 `app.jar` 로 돕니다(`docker run --entrypoint java … annual-leave-backend`). 폐쇄망이면 `encrypt-config --offline`.
 - 아직 한 번도 켜지 않았다면 2) 대신 7장 명령으로 켭니다.
 - 평문을 파일·`.env` 에 직접 적어도 앱은 그대로 읽습니다(`ENC(` 로 시작하지 않으면 평문). `setup.sh` 를 다시 실행하면 평문으로 남은 값을 찾아 암호문으로 바꿀지 묻습니다.
@@ -312,7 +314,11 @@ printf '%s' '평문 값' | java -Dloader.main=com.company.leave.common.crypto.Co
 ### 6-4. DB 처음 만들기 · DB 볼륨 다시 만들기
 postgres 공식 이미지는 DB 이름·사용자·비밀번호(`POSTGRES_DB`·`POSTGRES_USER`·`POSTGRES_PASSWORD`)를 **데이터 폴더가 비어 있을 때 처음 한 번만** 쓰고, `ENC` 암호문은 풀 수 없습니다. 그래서 `docker-compose.prod.yml` 은 postgres 에 이 값들을 넘기지 않고, 처음 만들기는 `setup.sh` 가 합니다.
 
-- **첫 설치:** `setup.sh` 가 DB 볼륨(`annual-leave_pgdata`)이 없으면 `.env` 의 평문 이름·사용자(없으면 `annual_leave`·`leave`)와 무작위 비밀번호로 postgres 를 한 번 띄워 DB 를 만듭니다. 평문은 root 만 읽는 임시 파일(`secrets/.init.*`, 600)로만 넘기고, 끝나면 `.env`·`secrets/db_password` 에 암호문만 남기고 임시 파일을 지웁니다.
+- **첫 설치:** `setup.sh` 가 DB 볼륨(`annual-leave_pgdata`)이 없으면 `.env` 의 평문 이름·사용자(없으면 `annual_leave`·`leave`)와 무작위 비밀번호로 postgres 를 한 번 띄워 DB 를 만듭니다. 평문은 root 만 읽는 임시 파일(`secrets/.init.*`, 600)로만 넘기고, 끝나면 임시 파일을 지웁니다.
+  - 세 값의 암호문은 **DB 를 만들기 전에** `.env`·`secrets/db_password` 에 먼저 적습니다(재점검 E4). 도중에 끊겨도 다시 실행하면 적어 둔 같은 이름·사용자·비밀번호를 씁니다. 이미 `ENC(…)` 인 값은 그대로 풀어 씁니다.
+  - 임시 postgres 컨테이너의 로그는 서버 기본 로그 드라이버(journald·syslog 일 수 있음)가 아니라 컨테이너와 함께 지워지는 json-file 로 둡니다(재점검 E3).
+  - 볼륨이 이미 있으면 "있으니 건너뛰기"가 아니라 안을 봅니다(재점검 E4): 초기화가 끝났으면(`PG_VERSION` 있음) 건너뛰고, 비어 있으면(DB 를 만들기 전에 켜 본 경우) 그 볼륨에 만들고, **반쯤 만들어졌으면 아무것도 지우지 않고 멈춥니다.** 데이터가 없는 새 설치라면 안내대로 `sudo docker compose -f docker-compose.prod.yml rm -sf postgres && sudo docker volume rm annual-leave_pgdata` 뒤 `sudo bash setup.sh init-db`.
+  - 한계: `PG_VERSION` 은 postgres 초기화의 앞부분(initdb)에서 생기므로, 그 뒤 DB·사용자를 만드는 중에 끊긴 볼륨은 "초기화됨"으로 보입니다. 이때는 앱이 DB 에 접속하지 못하니 위처럼 볼륨을 지우고 `init-db` 를 다시 합니다.
 - 볼륨이 빈 채로 `docker compose … up -d` 를 하면 postgres 가 `Database is uninitialized and superuser password is not specified` 로 멈춥니다(암호문으로 DB 를 만들지 않게 일부러 그렇게 둠). 그때는 아래처럼 `init-db` 를 실행합니다.
 - **볼륨을 다시 만들 때(재설치·볼륨 손상·DB 를 통째로 새로 시작):**
   ```bash
@@ -623,6 +629,8 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 | `secret file … master_key not found` 로 켜지지 않음 | 2026-11-12 전 설치입니다. `annual-leave` 폴더에서 `sudo bash setup.sh` 를 실행하면 `data_key` 와 같은 값으로 `master_key` 를 만듭니다(6-2) |
 | `setup.sh` 가 "먼저 install.sh 를 실행하세요"로 멈춤 | `.env`·`secrets/` 가 없거나 Docker 가 없습니다. 새 서버면 `sudo bash install.sh`(1단계)부터 하고, `.env` 를 고친 뒤 `setup.sh` 를 다시 실행합니다(4장) |
 | `install.sh` 가 ".env 가 이미 있습니다"라고 끝남 | 정상입니다. `.env` 를 덮어쓰지 않습니다. 안내대로 `sudo bash setup.sh` 를 실행합니다. 처음부터 다시 만들려면 `.env` 를 다른 이름으로 옮긴 뒤 `install.sh` 를 실행합니다(DB 를 이미 만들었다면 `POSTGRES_DB`·`POSTGRES_USER` 의 `ENC(…)` 값을 새 `.env` 에 옮겨 적어야 접속됩니다) |
+| `setup.sh` 가 "DB 볼륨(…)이 반쯤 만들어진 채로 남아 있습니다"로 멈춤 | DB 만들기가 도중에 끊겼습니다. 볼륨은 자동으로 지우지 않습니다. 데이터가 없는 새 설치라면 안내대로 `sudo docker compose -f docker-compose.prod.yml rm -sf postgres && sudo docker volume rm annual-leave_pgdata` 뒤 `sudo bash setup.sh init-db`(6-4) |
+| `setup.sh` 가 라이선스를 묻고 멈춤 | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있습니다. 채운 뒤 다시 실행하거나, 라이선스 없이 먼저 설치만 하려면 `y` 로 계속합니다(앱은 켜지지만 모든 기능이 막힘, 13-2) |
 | `install.sh`·`setup.sh` 가 `BACKUP_DIR(…)` 로 멈춤 | 백업 폴더로 쓸 수 없는 경로입니다(시스템 폴더, 설치 폴더나 그 상위, 파일이 든 남의 폴더 등). 아무것도 바뀌지 않았습니다. 안내를 읽고 `.env` 의 `BACKUP_DIR` 을 비우거나(설치 폴더 안 `backups/`) 백업 전용 폴더로 고친 뒤 다시 실행합니다(13장) |
 
 ---

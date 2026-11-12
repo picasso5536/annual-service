@@ -19,16 +19,23 @@
 3. **`.env` 는 `install.sh` 가 직접 만든다.** 스크립트 안의 틀(heredoc)로 쓰고, `.env.prod.example` 은 쓰지 않는다. 이미 있으면 덮어쓰지 않는다. 권한은 644·root 소유(예전 `cp` 와 같음, docker 그룹 사용자가 sudo 없이 compose 를 돌릴 때 읽어야 함).
    - 변수: `SITE_ADDRESS`·`APP_ORIGIN`·`SESSION_COOKIE_SECURE`(모드 A/B), `POSTGRES_DB`·`POSTGRES_USER`(첫 DB 전에만 바꿈, 그 뒤 ENC), `LICENSE_KEY`·`LICENSE_HOST`(빈 값), `MAIL_HOST`·`MAIL_PORT`·`MAIL_AUTH`·`MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED`, `MAIL_USERNAME`·`MAIL_FROM`(비워 둠, `setup.sh` 가 ENC 로 넣음), `BACKUP_DIR`(비우면 설치 폴더 안 `backups/`, [백업 폴더 결정](2026-11-12-backup-dir-in-install-folder.md)).
    - 줄마다 한국어 설명(무엇인지·기본값·모드 A/B·바꿀 수 있는 때). 실제 값·비밀번호·키·처음 관리자 비밀번호는 넣지 않는다(도메인은 `leave.example.com` 자리표시).
-   - 값 줄 끝에 설명을 붙이지 않는다: `setup.sh` 의 `env_get` 은 `=` 뒤 전체를 값으로 읽고 docker compose 는 `#` 뒤를 떼어 읽어, 둘이 어긋날 수 있다.
+   - 틀의 값 줄 끝에는 설명을 붙이지 않는다(가장 단순한 `KEY=값` 모양).
+   - **`.env` 읽기를 compose 와 맞춤 (재점검 N7):** `env_get` 은 compose-go dotenv 규칙대로 읽는다. 키 앞 공백·`export `·`=` 앞뒤 공백 허용, 같은 키는 마지막 줄, 따옴표 없는 값은 앞뒤 공백(CR 포함)을 지우고 ` #` 부터 주석, `"…"`·`'…'` 는 닫는 따옴표까지. `\` 이스케이프·`$변수` 풀기는 따라 하지 않는다(스크립트가 읽는 값은 ENC·이름·경로라 쓰지 않음). `env_set` 은 같은 키의 모든 모양 줄을 한 줄 `KEY=값` 으로 바꿔 옛 평문 줄이 남지 않게 한다. `BACKUP_DIR` 은 공백·`#`·`$`·따옴표·`\`·`:` 가 있으면 멈춘다(`:` 는 볼륨 줄을 깸).
    - **줄 끝 CR (재점검 E1, 사용자 결정):** `.env` 를 Windows 에서 고쳐 올리면 줄 끝이 CRLF 라 DB 이름이 `annual_leave\r` 로 만들어지거나 검사에서 멈출 수 있었다. `env_get` 이 모든 값의 줄 끝 CR 을 지우고(따옴표 벗기기도 그 뒤에 해서 `"leave"\r` 도 `leave`), `install.sh` 는 `.env` 를 `tr -d '\r'` 로 걸러 LF 로만 쓴다. 옛 이름 `data_key` 호환과 E2(두 키가 다르면 멈추기)는 그대로·하지 않음(사용자 결정).
 4. **패키지(`scripts/package-deploy.ps1`)** 는 `install.sh`·`setup.sh`·`install-common.sh` 를 LF 로 넣고(하나라도 없으면 멈춤), 넣은 `.sh` 에 CR 이 남아 있으면 패키지를 만들지 않고 멈춘다. `.env.prod.example` 은 넣지 않는다. `.env.prod.example` 파일 자체는 커밋 금지 파일이라 고치지도 지우지도 않았다.
+5. **`setup.sh` 보강 (사용자 결정, 같은 날)**
+   - **라이선스 경고:** `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있으면 "라이선스 키가 없으면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다(LicenseEnforcementFilter)"를 보이고 `[y/N]` 로 묻는다. 엔터만 누르면 멈춘다. 켜기 전 흐름에서만 묻고 하위 명령에서는 묻지 않는다.
+   - **E3:** 암호화 도구 `docker run` 에 `--log-driver none`(평문 입력·출력이 journald·syslog 에 남지 않게, 출력은 attach 로 받음). 임시 postgres(`leave-postgres-init`)는 정상이면 평문을 찍지 않지만 오류 줄에 DB 이름·사용자가 나올 수 있어, 덧붙인 compose 파일로 로그 드라이버를 json-file 로 둔다(컨테이너와 함께 지워지고, 실패 때 `docker logs` 로 원인을 볼 수 있음. `none` 이면 그게 안 됨).
+   - **E4:** `init_db` 는 세 값의 암호문을 DB 를 만들기 **전에** `.env`·`secrets/db_password` 에 적는다(이미 ENC 면 그 값 그대로). 볼륨이 있으면 `docker compose run --entrypoint sh postgres` 로 안을 보고 `PG_VERSION` 있음 = 건너뜀, 빈 볼륨 = 그 볼륨에 만듦, 그 밖 = 반쯤 만들어짐 → 지우는 방법을 안내하고 멈춤(자동으로 지우지 않음). 한계: initdb 뒤 DB·사용자를 만드는 중에 끊긴 볼륨은 `PG_VERSION` 이 있어 "초기화됨"으로 보인다.
+   - **E6:** `encrypt-config`(빈 값 넣기 포함)의 입력은 `IFS= read -r` 로 앞뒤 공백까지 그대로 받고, 안내에 "입력한 앞뒤 공백도 그대로 저장됩니다"를 보인다. 엔터만 누르면 그대로 두는 동작은 같다.
 
 ## 확인한 것 (리눅스 VM·Docker 없이)
 - 세 파일 `bash -n` 통과(Git Bash). shellcheck 는 이 PC 에 없어 손으로 검토.
 - Git Bash 에서 `id`·`docker`·`chown` 등을 가짜 함수로 바꿔 흐름을 돌림: `.env` 없을 때 `setup.sh` 가 멈춤, `install.sh` 첫 실행이 시크릿·백업 폴더·`.env` 를 만들고 안내, 두 번째 실행은 `.env` 를 덮어쓰지 않음, 압축본만 있는 폴더에서 `install.sh` 가 풀고 이어감, `setup.sh` 를 다른 폴더에서 실행해도 패키지 폴더로 옮겨 돔, `data_key` 만 있으면 `setup.sh` 가 같은 값으로 `master_key` 를 만듦.
 - 만든 `.env` 를 `env_get` 으로 읽어 15개 변수 값이 맞는지 확인. 가짜 jar 로 `package-deploy.ps1` 을 돌려 패키지에 세 스크립트가 LF 로 들어가고 `.env.prod.example` 이 없음을 확인.
 - 실제 Docker 설치·이미지 만들기·DB 만들기·기동은 돌려 보지 않았다(다음 testenv·VM 설치 때 확인).
+- 가짜 함수로 확인한 것(추가): `.env` 읽기 10가지 모양(공백·` #` 주석·`값#글자`·따옴표·`export`·중복 키·CRLF), CR·주석이 붙은 `BACKUP_DIR` 이 compose 와 같은 값으로 읽힘, 공백·`#`·`$`·`:`·따옴표 든 `BACKUP_DIR` 은 멈춤, 라이선스 빈 값에 엔터만 = 멈춤·`y` = 계속·하위 명령은 안 물음, `init-db` 볼륨 상태 4가지(초기화됨·빈 볼륨·반쯤·확인 실패), 다시 실행해도 같은 `db_password`, 앞뒤 공백 그대로 암호화.
 
 ## 남은 것
 - ❓ `SESSION_TIMEOUT` 은 `docker-compose.prod.yml` 이 백엔드에 넘기지 않아 `.env` 에 적어도 쓰이지 않는다. 그래서 `.env` 틀에 넣지 않았다. 운영에서 바꿀 수 있게 compose 에 넘길지.
-- ❓ `.env` 틀에 `LICENSE_KEY` 등이 비어 있어도 `setup.sh` 는 그대로 진행한다(예전과 같음). 비어 있으면 경고할지.
+- ✅ (해결) `LICENSE_KEY` 등이 비어 있을 때 경고: 위 5. 라이선스 경고.
