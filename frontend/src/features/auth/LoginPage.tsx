@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { extractErrorMessage, safeReturnPath } from "@/api/client";
 import { readSavedLoginId, writeSavedLoginId } from "./savedLoginId";
+import { readReturnPathOwner } from "@/lib/signedInUser";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -34,9 +35,13 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
+      // 돌아갈 주소는 그 주소를 보던 사람이 다시 로그인할 때만 쓴다. 다른 사람이면 앞사람이 보던 화면·검색어가
+      // 보이지 않게 첫 화면으로(Fable 점검 L5). 로그인하면 기록이 바뀌므로 먼저 읽어 둔다
+      const owner = readReturnPathOwner();
       await login(email, password);
       writeSavedLoginId(saveId ? email.trim() : null);
-      navigate(from, { replace: true });
+      const me = useAuthStore.getState().user;
+      navigate(owner == null || owner === me?.id ? from : "/", { replace: true });
     } catch (err) {
       setError(extractErrorMessage(err, "로그인에 실패했습니다."));
     } finally {

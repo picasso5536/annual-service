@@ -4,6 +4,7 @@ import axios from "axios";
 import { authApi } from "@/api/auth";
 import { extractErrorMessage } from "@/api/client";
 import { queryClient } from "@/lib/queryClient";
+import { announceSignIn, rememberShownUser } from "@/lib/signedInUser";
 
 interface AuthState {
   user: Me | null;
@@ -36,6 +37,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const user = await authApi.login(email, password);
     await authApi.csrf();
     set({ user, initialized: true, loadError: null, signedOutNotice: null });
+    // 같은 브라우저의 다른 탭에 "이 사람이 로그인했다"고 알린다(다른 사람 화면이면 그 탭이 새로 열린다, lib/signedInUser)
+    announceSignIn(user.id);
   },
 
   loadMe: async () => {
@@ -87,6 +90,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 // 로그인한 사람이 바뀌면(로그아웃, 다른 계정 로그인, 세션이 끊겨 로그인 화면으로) 앞사람의 화면 데이터를 지운다.
 // 그대로 두면 공용 PC에서 다음 사람에게 30초 동안 앞사람의 잔여 연차·결재 대기·알림이 보인다.
+// 이 탭 화면의 사람도 lib/signedInUser 에 알려, 다른 탭의 로그인·/auth/me 응답이 다른 사람이면 화면을 새로 연다(Fable 점검 M6).
 useAuthStore.subscribe((state, prev) => {
-  if (state.user?.id !== prev.user?.id) queryClient.clear();
+  if (state.user?.id !== prev.user?.id) {
+    queryClient.clear();
+    rememberShownUser(state.user?.id ?? null);
+  }
 });
