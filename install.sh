@@ -176,10 +176,22 @@ prepare_secrets() {
 prepare_backup_dir() {
   local dir
   dir="$(env_get BACKUP_DIR | tr -d '\r')"
+  # 비어 있으면 compose(${BACKUP_DIR:-…})와 같은 기본 위치
   dir="${dir:-/var/backups/annual-leave}"
+  # 아래에서 chown -R 하므로 위험한 위치는 아무것도 바꾸지 않고 멈춘다(2026-11-10 점검 L11).
+  # 끝의 / 는 떼고 비교한다(/var/ = /var). 하위 폴더(/var/backups/annual-leave 등)는 괜찮다
+  while [ "${#dir}" -gt 1 ] && [ "${dir%/}" != "$dir" ]; do dir="${dir%/}"; done
   case "$dir" in
-    /*|./*|../*) ;;
-    *) c_warn "BACKUP_DIR($dir)은 / 로 시작하는 절대 경로로 적으세요. 아니면 compose 가 서버 폴더가 아닌 도커 볼륨으로 봅니다" ;;
+    /*) ;;
+    *) die "BACKUP_DIR($dir)은 / 로 시작하는 절대 경로여야 합니다. .env 를 고친 뒤 다시 실행하세요(예: /var/backups/annual-leave)" ;;
+  esac
+  case "$dir" in
+    /|/bin|/boot|/dev|/etc|/home|/lib|/lib32|/lib64|/libx32|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var)
+      die "BACKUP_DIR($dir)은 시스템 폴더라 쓸 수 없습니다(폴더 전체의 주인을 바꾸게 됩니다). .env 에 /var/backups/annual-leave 같은 하위 폴더를 적은 뒤 다시 실행하세요" ;;
+  esac
+  # //var 나 /var/../etc 처럼 적어 위 검사를 비껴가지 못하게
+  case "$dir/" in
+    *//*|*/../*|*/./*) die "BACKUP_DIR($dir)에 // 나 . · .. 을 쓸 수 없습니다. .env 에 실제 폴더 경로를 적은 뒤 다시 실행하세요" ;;
   esac
   mkdir -p "$dir/import"
   chown -R 10001:10001 "$dir"

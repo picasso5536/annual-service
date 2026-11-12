@@ -445,7 +445,7 @@ gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave 
 
 ### 화면에서 백업 (시스템 설정 › 백업)
 - 인사관리자·시스템 관리자가 "지금 백업"을 누르면 서버 폴더 `/var/backups/annual-leave` 에 `annual_leave_날짜_시각_manual.dump` 파일이 생깁니다. 내려받기·삭제·복원은 시스템 관리자만 할 수 있습니다.
-- 폴더 위치를 바꾸려면 `.env` 에 `BACKUP_DIR=/원하는/경로` 를 넣습니다.
+- 폴더 위치를 바꾸려면 `.env` 에 `BACKUP_DIR=/원하는/경로` 를 넣고 `install.sh` 를 다시 실행합니다. `/` 로 시작하는 절대 경로여야 하고, `/`·`/var`·`/home` 같은 시스템 폴더 자체나 `..`·`//` 가 든 경로는 `install.sh` 가 거부하고 멈춥니다(폴더 전체의 주인을 바꾸지 않게). `/var/backups/annual-leave` 처럼 하위 폴더를 적습니다.
 - **이 폴더의 주인은 앱 계정(uid 10001)이어야 합니다.** 앱이 컨테이너 안에서 일반 계정으로 돌기 때문에, 주인이 root 이면 "백업 폴더를 만들 수 없습니다(권한 확인)" 오류가 납니다. `install.sh` 가 자동으로 준비하고(실행할 때 `.env` 에 `BACKUP_DIR` 이 있으면 그 경로), 직접 하려면(`BACKUP_DIR` 을 바꿨다면 그 경로로):
   ```bash
   sudo mkdir -p /var/backups/annual-leave/import
