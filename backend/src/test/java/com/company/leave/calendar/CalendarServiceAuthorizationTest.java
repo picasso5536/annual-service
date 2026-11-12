@@ -242,9 +242,13 @@ class CalendarServiceAuthorizationTest {
             CalendarEvent predecessorEvent = adminEvent(1L, OTHER_LEAD, 3L);
             when(events.findById(1L)).thenReturn(Optional.of(predecessorEvent));
             leads(LEAD, 3L, List.of(3L));
+            Department team3 = new Department("제품개발팀", null, 0);
+            ReflectionTestUtils.setField(team3, "id", 3L);
+            when(departments.findAllById(List.of(3L))).thenReturn(List.of(team3));
 
-            // when: 제목을 "워크숍"으로 고친다
-            service.update(1L, request(CalendarEventScope.DEPARTMENT, 3L), user(LEAD, Role.TEAM_LEAD));
+            // when: 화면처럼 범위 없이 부서 3을 참석 대상으로 두고 제목을 "워크숍"으로 고친다
+            service.update(1L, new CalendarDtos.CreateEvent("워크숍", DAY, DAY, true, null, null, null, null, null,
+                    null, new CalendarDtos.Audience(List.of(3L), List.of()), null), user(LEAD, Role.TEAM_LEAD));
 
             // then: 바뀌었다
             assertThat(predecessorEvent.getTitle()).isEqualTo("워크숍");
@@ -281,7 +285,8 @@ class CalendarServiceAuthorizationTest {
             verify(events).delete(leadEvent);
         }
 
-        // 지금 일정을 고칠 권한과 별개로, 옮겨 갈 부서도 맡은 범위인지 다시 검사해야 한다
+        // 지금 일정을 고칠 권한과 별개로, 옮겨 갈 부서도 맡은 범위여야 한다. 2026-11-12 점검 M1 뒤로는 팀장이 범위를 보내는
+        // 수정 자체가 403 이라, 맡지 않은 부서로 옮기는 길도 함께 닫혀 있는지 본다
         @Test
         @DisplayName("팀장은 자기 일정이라도 맡지 않은 부서로 옮길 수 없다")
         void leadCannotMoveOwnEventToUnledDepartment() {

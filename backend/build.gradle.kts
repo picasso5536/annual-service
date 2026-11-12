@@ -29,7 +29,6 @@ repositories {
     mavenCentral()
 }
 
-val queryDslVersion = "7.7"    // OpenFeign 유지보수 포크(io.github.openfeign.querydsl), CVE-2024-49203 수정, Hibernate 7 대응
 val poiVersion = "5.4.0"
 
 // 보안 패치 고정값(jackson 2.21.5 / commons-lang3 3.18.0)은 Boot 4.1.1 관리 버전
@@ -63,12 +62,6 @@ dependencies {
     // 서버 세션: PostgreSQL 저장(Spring Session JDBC). 스키마는 Flyway(V1__baseline)가 관리
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
 
-    // QueryDSL — OpenFeign 유지보수 포크(패키지 com.querydsl.* 호환, jakarta 기본)
-    implementation("io.github.openfeign.querydsl:querydsl-jpa:$queryDslVersion")
-    annotationProcessor("io.github.openfeign.querydsl:querydsl-apt:$queryDslVersion:jakarta")
-    annotationProcessor("jakarta.annotation:jakarta.annotation-api")
-    annotationProcessor("jakarta.persistence:jakarta.persistence-api")
-
     // Excel (Apache POI)
     implementation("org.apache.poi:poi-ooxml:$poiVersion")
 
@@ -86,16 +79,6 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
-
-// Generated QueryDSL Q-classes location
-val generatedDir = "build/generated/sources/annotationProcessor/java/main"
-sourceSets {
-    main {
-        java {
-            srcDir(generatedDir)
-        }
-    }
 }
 
 tasks.withType<Test> {
@@ -116,10 +99,9 @@ tasks.named<JacocoReport>("jacocoTestReport") {
         xml.required = true      // SonarQube 등 도구가 읽는 형식
         csv.required = false
     }
-    // 숫자가 우리 코드만 가리키도록 자동 생성 QueryDSL Q클래스(QEmployee 등), 값만 담는 DTO, 시작 클래스는 뺀다
+    // 숫자가 우리 코드만 가리키도록 값만 담는 DTO, 시작 클래스는 뺀다
     classDirectories.setFrom(files(classDirectories.files.map { dir ->
         fileTree(dir) {
-            exclude { it.name.matches(Regex("Q[A-Z].*\\.class")) }
             exclude("**/dto/**", "**/LeaveManagementApplication*")
         }
     }))

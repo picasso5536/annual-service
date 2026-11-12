@@ -59,9 +59,10 @@ public class AutomationService {
         List<Job> jobs = List.of(
                 job(runs, JobRunRecorder.HOLIDAY_SYNC, "공휴일 동기화", "매일 00:10",
                         "올해·내년 공휴일을 공공데이터 API에서 받아 저장합니다. 새로 생긴 공휴일이 걸친 휴가는 일수를 다시 "
-                                + "계산하고, 근무일이 없어지면 자동 취소합니다. 서버를 시작할 때도 한 번 받습니다. API를 쓸 수 없고 "
-                                + "올해 공휴일이 하나도 없으면 날짜가 고정된 양력 공휴일 8일(신정·삼일절·어린이날·현충일·광복절·개천절·"
-                                + "한글날·크리스마스)을 대신 넣습니다. 설·추석 등 음력 공휴일과 대체공휴일은 들어가지 않습니다.",
+                                + "계산하고, 근무일이 없어지면 자동 취소합니다. 올해 공휴일이 비어 있으면 서버를 시작할 때도 한 번 "
+                                + "받습니다. API를 쓸 수 없으면 날짜가 고정된 양력 공휴일 8일(신정·삼일절·어린이날·현충일·광복절·개천절·"
+                                + "한글날·크리스마스) 중 빠진 날짜를 채웁니다(이미 있는 날짜는 그대로). 설·추석 등 음력 공휴일과 "
+                                + "대체공휴일은 들어가지 않습니다.",
                         holidaySyncService.isConfigured() ? State.ALWAYS : State.NOT_CONFIGURED),
                 job(runs, JobRunRecorder.LEAVE_GRANT, "연차 부여·소멸",
                         "매일 " + PolicyDtos.formatRunTime(policy.getGrantRunTime()),

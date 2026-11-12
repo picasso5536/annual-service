@@ -46,7 +46,7 @@ public final class DashboardDtos {
             List<MonthlyUsage> monthlyUsage,
             List<DepartmentUsage> departmentUsage,
             List<LeaveTypeUsage> leaveTypeUsage,
-            /** 지난달 대비: 지난달 말일에 재직하던 인원(입사일·퇴사일로 셈, 지금 휴직자는 뺌) */
+            /** 지난달 대비: 지난달 말일에 재직하던 인원(입사일·퇴사일로 셈) */
             long employeesLastMonth,
             /** 지난달 대비: 지난달 같은 날(없으면 그달 말일) 승인 휴가 건수 */
             int onLeaveSameDayLastMonth,

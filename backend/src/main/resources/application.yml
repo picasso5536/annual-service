@@ -126,10 +126,10 @@ app:
     # pg_dump 가 있는 폴더. 비우면 PATH 의 pg_dump (운영 이미지에 postgresql-client-16 설치됨)
     pg-bin: ${BACKUP_PG_BIN:}
   crypto:
-    # 개인정보 칸 암호화(AES-256-GCM) 마스터 키: 16진수 64자리(openssl rand -hex 32).
-    # 엔티티 칸에 변환기를 붙인 뒤에는 없으면 앱이 켜지지 않는다(그 전에는 쓰는 곳이 없어 없어도 켜진다).
-    # 저장소에 커밋 금지 → 환경변수 DATA_KEY, 로컬은 backend/application-secret.yml, 운영은 Docker secret data_key
-    key: ${DATA_KEY:}
+    # 마스터 키: 개인정보 칸(AES-256-GCM)과 운영 설정값 ENC(…) 를 모두 연다. 16진수 64자리(openssl rand -hex 32). 없으면 앱이 켜지지 않는다.
+    # 저장소에 커밋 금지. 읽는 순서: secret 파일 master_key(운영·testenv, configtree) → 환경변수 MASTER_KEY
+    # → 예전 이름 data_key → DATA_KEY(2026-11-12 이름 변경 전 설치 호환). 로컬은 backend/application-secret.yml 의 app.crypto.key
+    key: ${master_key:${MASTER_KEY:${data_key:${DATA_KEY:}}}}
   license:
     # 라이선스는 항상 집행됩니다. 유효한 키가 없으면 모든 기능이 차단됩니다.
     key: ${LICENSE_KEY:}                 # 발급받은 라이선스 문자열 (운영 필수)

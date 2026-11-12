@@ -53,7 +53,8 @@ cd C:\projects\annual-leave
 .\gradlew.bat :backend:bootRun
 ```
 - `bootRun` 은 자동으로 `local` 프로파일로 실행됩니다(로컬 비밀값은 git 제외 파일 `backend/application-secret.yml`).
-- 개인정보 암호화 키 `app.crypto.key`(16진수 64자리, `openssl rand -hex 32`)를 `backend/application-secret.yml` 에 넣어야 켜집니다. 한 번 정하면 바꾸지 않습니다(바꾸면 개발 DB 의 암호문을 풀 수 없음).
+- 마스터 키 `app.crypto.key`(16진수 64자리, `openssl rand -hex 32`)를 `backend/application-secret.yml` 에 넣어야 켜집니다. 한 번 정하면 바꾸지 않습니다(바꾸면 개발 DB 의 암호문을 풀 수 없음). 이 키가 개인정보 칸과 설정값 `ENC(…)` 를 모두 엽니다.
+- `application-secret.yml` 의 공휴일 키·메일 계정 등은 평문 그대로 둬도 됩니다(`ENC(` 로 시작하지 않으면 평문). 운영처럼 `ENC(…)` 로 적어도 같은 키로 풀립니다. 만드는 법: [DEPLOY.md](DEPLOY.md) 6-2 "자바가 있는 PC 에서 직접 암호화하기".
 - 백업·복원 화면은 PostgreSQL 16 클라이언트(`pg_dump`·`pg_restore`·`psql`)를 씁니다. 로컬 기본 폴더는 `C:/tool/pgsql/bin`(다르면 환경변수 `BACKUP_PG_BIN`), 백업 파일은 `C:/annual-leave-backup`(`BACKUP_DIR`)에 생깁니다.
 - 기동 완료 로그: `Started LeaveManagementApplication`
 - 확인: http://localhost:8080/swagger-ui

@@ -1,6 +1,10 @@
-# ---- (대안) 서버에서 소스로 직접 빌드하는 멀티스테이지 방식 ----
-# 사용하려면 docker-compose.prod.yml 의 backend.build 에
-#   dockerfile: Dockerfile.source  를 지정하면 된다.
+# ---- (옛 대안, 유지보수하지 않음) 서버에서 소스로 직접 빌드하던 멀티스테이지 방식 ----
+# 지금 코드로는 빌드되지 않는다. compose 에 지정해도 쓸 수 없다(배포는 bootJar 로 만든 jar + Dockerfile).
+#  - bootJar 가 프런트엔드 빌드(../frontend 에서 npm run build)에 의존하는데, 빌드 문맥(backend/)에는
+#    frontend 폴더가 없고 이 이미지에는 Node 도 없다
+#  - 프로젝트는 Gradle 9.8.0(래퍼)과 Spring Boot 4.1 플러그인을 쓰는데 이 이미지는 Gradle 8.11 이다
+#  - 루트의 settings.gradle.kts 와 gradle 래퍼를 복사하지 않는다
+# 다시 쓰려면 저장소 루트를 문맥으로 frontend 까지 복사하고 Node 와 ./gradlew 로 빌드하도록 고쳐야 한다.
 FROM gradle:8.11-jdk21 AS build
 WORKDIR /workspace
 COPY build.gradle.kts ./
