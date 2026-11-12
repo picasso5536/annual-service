@@ -43,7 +43,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `scripts/smoke-test.ps1` / `smoke-cleanup.ps1` run an end-to-end smoke test against a running app. Use them only on local or test DBs. They still use old request fields and are out of date with the current API (2026-10-27).
 - **Default profile is `prod`** (`application.yml`). Running the jar directly without `SPRING_PROFILES_ACTIVE=local` uses the prod config.
   - Local secrets (holiday API key, SMTP, personal-data key `app.crypto.key`) live in the gitignored `backend/application-secret.yml`. Without the data key the app does not start.
-  - The local admin login is `admin` / `admin1234!`.
+  - The first admin login on a fresh DB is `admin` / `admin1234!` (from `V1__baseline.sql`). The first login must change both the ID and the password before anything else works (2026-11-12), so an existing local DB keeps whatever ID was chosen then.
 - `testenv/` is the test environment for functional testing and vulnerability scans: the release jar with the `prod` profile behind Caddy at http://localhost:8088 (plain HTTP like DEPLOY.md mode B, so `SESSION_COOKIE_SECURE=false`), plus mailpit (http://localhost:8025) that catches all mail. It is a separate compose project (`annual-leave-test`) that never touches the dev DB, 8080 or 5173. `.\testenv\setup.ps1` builds, starts and seeds it (`-Reset` starts over); accounts are listed in `testenv/README.md`.
   - Rebuild it whenever main's app code changes, after dumping its DB first: `docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc > <scratchpad>\testenv-<when>.dump` (restore with `pg_restore --clean --if-exists --no-owner --single-transaction` while the backend container is stopped). Never delete `testenv/secrets/data_key`.
   - OWASP ZAP scans run against it. The ZAP context includes `http://localhost:8088.*` and excludes logout, idle-logout, login, `/api/realtime`, backup restore, password change and backup create (`.*/api/backups`). Before Active Scan, log in once through Manual Explore, close that browser window (the 10-minute idle logout would end the scan's session), and Set Active the single fresh session in HTTP Sessions. A scan writes data (edits employees, adds audit rows, mails to mailpit), so dump before and restore after. Findings and what was left as is: `docs/decisions/2026-11-03-zap-active-scan.md`.
@@ -73,7 +73,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Roles are rows in `role_assignments` (employee | department | role, V20, renamed from `employee_department_roles` in V36; entity `employee/domain/RoleAssignment`, owned by `Employee.roleAssignments`). No row = `EMPLOYEE`. One person can hold several (e.g. HR_ADMIN + TEAM_LEAD). `TEAM_LEAD` rows are per department (one per department, DB exclusion constraint; giving a led department to someone else replaces the old lead only when the request has `replaceLeads`, which the UI sends after a confirm); `HR_ADMIN`/`SYSTEM_ADMIN` rows always sit on the top department, and an HR admin who leads no department also *belongs* to the top department (`EmployeeService.memberDepartments`, `TeamLeadAssigner.moveHrToTop`; 2026-10-26). There is no `employees.role` or `departments.lead_id` any more (`Department.getLead()` reads the TEAM_LEAD row). Rules: `docs/decisions/2026-10-23-department-role-mapping.md`.
   - Permission checks use the highest held role (`Employee.getRole()`). Higher roles include lower ones: `SYSTEM_ADMIN > HR_ADMIN > TEAM_LEAD > EMPLOYEE` (`RoleHierarchy` bean, `Role.includes`, `Employee.hasRole`; `UserPrincipal` expands the reachable authorities). "Is this person a department lead" is `Employee.isTeamLead()`/`holds`, not `hasRole(TEAM_LEAD)`. Frontend checks go through `roleIncludes` in `types/index.ts`.
   - A team lead belongs to every department they lead (`Employee.getMemberDepartments()`, display `getTeamNames()` = "1팀, 2팀"); `employees.department_id` is the primary one (closest to the top). Filter by membership with `belongsToAny` / `EmployeeRepository.findIdsByDepartmentIdIn`, not `getDepartmentId()`.
-  - `SYSTEM_ADMIN` belongs only to the `admin` system account (`system_account`). For leave approval it acts like HR.
+  - `SYSTEM_ADMIN` belongs only to the system account (`system_account`; its ID is `admin` until the first login changes it, so check the flag, never the ID). For leave approval it acts like HR.
   - The admin can take leave like an employee, but is excluded from report Excel, the user Excel export and license counts.
   - The README's `SUPER_ADMIN` is outdated.
 - Use `SecurityUtils.currentEmployeeId()` in controllers.
@@ -95,6 +95,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Production Caddy caps every request body at 10MB.
   - These limits apply to uploads only, never to downloads such as report Excel or backups.
 - New-password rules live in `auth/password/PasswordPolicy` and are mirrored in `frontend/src/features/auth/passwordSchema.ts`. Change both together.
+- First login of the initial admin (2026-11-12): "must change the login ID" is not a column; it is `system_account` AND the ID still `admin` (case and spaces ignored, `Employee.isLoginIdChangeRequired`, `MeResponse.loginIdChangeRequired`). `AccountStateFilter` then answers 403 `INITIAL_ACCOUNT_CHANGE_REQUIRED` to everything except login, csrf, me, logout and `POST /api/auth/initial-account` (`auth/InitialAccountService`: current password, new ID (not `admin`, unused), new password by `PasswordPolicy` and different from the current one; ends all sessions; writes its own audit row with both IDs, never a password). The frontend shows a 새 아이디 field in the forced password dialog only in this case. Rules: `docs/decisions/2026-11-12-initial-admin-account.md`.
 - `license/LicenseEnforcementFilter` blocks every API except license status when there is no valid signed license key.
   - `application-local.yml` carries a localhost dev key.
   - Deployment is internal only, so release jars are plain `bootJar` builds (`docs/operations/LICENSING.md` covers license keys). The ProGuard task `:backend:bootJarObf` and `proguard-rules.pro` remain but are unmaintained and not verified against current code (see `docs/security/SECURITY.md` §5).
@@ -180,11 +181,12 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `MaintenanceFilter` returns 503 `MAINTENANCE` for `/api/**` while a restore runs. `MaintenanceSchedulingAspect` skips scheduled jobs during that time.
 
 **Startup**
-- Seed data (admin, policy, leave types, holidays) is inserted by `config/init/*Initializer` (ApplicationRunner), not by migrations.
+- The initial admin account (`admin`, role `SYSTEM_ADMIN`) and the top department "전체" come from plain INSERTs at the end of `V1__baseline.sql` (2026-11-12; `CoreDataInitializer` and `app.admin.initial-password` were removed). The other seeds (policy, leave types, special rules, holidays) are still inserted by `config/init/LeaveDataInitializer` (ApplicationRunner).
 
 **Database migrations**
 - Flyway lives in `resources/db/migration`. History was squashed into `V1__baseline.sql`; there is no production DB yet. Add new `V{n}__*.sql` files.
 - Never edit an applied migration.
+  - One exception (2026-11-12, senior directive): the initial admin INSERTs were added to `V1__baseline.sql` itself, because there is no production DB yet. Its checksum changed, so existing dev/testenv DBs and backups made before that fail Flyway validate and must be recreated. Don't repeat this; new changes go in new files. V34/V35 are Java migrations; see `resources/db/migration/README.md`.
 - `ddl-auto: validate` stays on.
 - QueryDSL Q-classes are generated; don't edit them.
 

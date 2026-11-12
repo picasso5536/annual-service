@@ -49,9 +49,9 @@ npm run dev
 - 개발 서버는 모든 네트워크 주소에서 받으므로(`server.host: true`) 같은 와이파이의 휴대폰에서 `http://<PC의 IP 주소>:5173` 으로 열 수 있습니다 — 방화벽 허용 방법은 [RUN.md](docs/operations/RUN.md)
 
 ### 기본 관리자 계정
-- **로컬 개발(local 프로파일)**: 아이디 `admin` / `admin1234!` (로컬은 비밀번호 변경 강제 없음)
-- **운영(prod)**: 아이디 `admin` / 기본 비밀번호 `admin1234!` (신규 설치 기준, 이미 설치된 서버의 비밀번호는 바뀌지 않음). **첫 로그인 때 비밀번호 변경 강제**. — 자세한 내용 [DEPLOY.md](docs/operations/DEPLOY.md) 9장
-> `admin` 은 **관리 전용 계정**(이메일 대신 아이디로 로그인)이지만 직원처럼 사용자 목록·연차 부여·휴가 신청·대시보드에 나타나 새 기능을 시험할 수 있습니다. 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 수에서만 빠지고, 퇴사 처리·권한 변경은 막혀 있습니다. 비밀번호는 본인 프로필 화면에서 변경합니다.
+- 처음 설치(빈 DB)하면 아이디 `admin` / 비밀번호 `admin1234!` 로 로그인합니다(로컬·운영 같음, DB 마이그레이션 V1 이 만듦).
+- **첫 로그인 때 아이디와 비밀번호를 함께 바꿔야** 다른 기능을 쓸 수 있습니다(2026-11-12). 새 아이디로 `admin` 은 쓸 수 없고, 바꾸면 다시 로그인합니다. 다음부터는 새 아이디로 로그인합니다. — 자세한 내용 [DEPLOY.md](docs/operations/DEPLOY.md) 9장
+> 이 계정(처음 아이디 `admin`)은 **관리 전용 계정**(이메일 대신 아이디로 로그인)이지만 직원처럼 사용자 목록·연차 부여·휴가 신청·대시보드에 나타나 새 기능을 시험할 수 있습니다. 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 수에서만 빠지고, 퇴사 처리·권한 변경은 막혀 있습니다. 비밀번호는 본인 프로필 화면에서 변경합니다.
 
 ## 프로젝트 구조
 ```
@@ -152,11 +152,12 @@ docker compose -f docker-compose.prod.yml up -d --build
 - **Gradle Wrapper**: 저장소 루트에 wrapper(`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, Gradle 9.8.0)가 들어 있어 Gradle을 따로 설치하지 않고 루트에서 `./gradlew :backend:...` 로 실행합니다. JDK 21 툴체인이 없으면 Gradle이 자동으로 내려받습니다(foojay).
 - **PWA 아이콘**: 기본은 `favicon.svg` 를 사용합니다. 브랜드 PNG 아이콘(192/512px)을 쓰려면 `frontend/public/` 에 추가하고 `vite.config.ts` 의 manifest.icons 를 교체하세요.
 - **이메일**: 계정 메일(임시 비밀번호·비밀번호 재설정 링크)과 휴가 결재(신청·승인·반려·취소)·포상(신청·승인·반려·지급·회수)·연차 촉진·공지(블랙아웃·일정)·백업 실패·엑셀 비밀번호 메일을 SMTP(`MAIL_*` 환경변수)로 발송하므로 SMTP 설정이 필수입니다. 메일은 처리가 커밋된 뒤 보내며, 발송에 실패해도 처리 자체는 성공합니다(인앱 알림은 그대로). 엑셀 비밀번호 메일만 바로 보내고, 실패하면 파일을 내려주지 않습니다. 로컬 SMTP 계정·공휴일 API 키·개인정보 암호화 키(`app.crypto.key`, 16진수 64자리, 없으면 앱이 켜지지 않음)는 git에서 제외된 `backend/application-secret.yml` 에 넣습니다.
-- **초기 데이터**: 최초 구동 시 관리자 계정, 기본 정책, 휴가 종류 7종(연차·오전 반차·오후 반차·시간차·경조사·병가·공가), 경조사·공가 규정이 자동 시드되며, 2026년 공휴일은 공휴일 API 키가 없을 때만 대체 데이터로 시드됩니다.
+- **초기 데이터**: 처음 관리 계정(`admin`)과 최상위 부서 "전체" 는 마이그레이션 `V1__baseline.sql` 이 넣습니다(2026-11-12). 최초 구동 시 기본 정책, 휴가 종류 7종(연차·오전 반차·오후 반차·시간차·경조사·병가·공가), 경조사·공가 규정이 자동 시드되며, 2026년 공휴일은 공휴일 API 키가 없을 때만 대체 데이터로 시드됩니다.
 - **Flyway 마이그레이션**: 개발 중에 쌓인 `V1~V27`을 2026-10-06에 그 결과 스키마 그대로의 `V1__baseline.sql` 하나로 합쳤습니다(운영 DB가 생기기 전). 예전 단계별 변경은 git 이력에 있습니다.
-  - 합친 `V1`로 만든 스키마와 기존 `V1~V27`을 차례로 적용한 스키마를 `pg_dump --schema-only`로 비교해 같음을 확인했습니다. 시드 데이터는 마이그레이션이 아니라 앱(`CoreDataInitializer`)이 넣습니다.
+  - 합친 `V1`로 만든 스키마와 기존 `V1~V27`을 차례로 적용한 스키마를 `pg_dump --schema-only`로 비교해 같음을 확인했습니다. 시드 데이터는 처음 관리 계정·최상위 부서만 `V1` 이 넣고(아래), 나머지는 앱(`LeaveDataInitializer`)이 넣습니다.
   - 합치기 전부터 있던 로컬 DB는 데이터를 유지하고 `flyway_schema_history`만 `V1__baseline` 한 줄로 바꿨습니다. 다른 로컬 DB도 같은 방법으로 맞추거나 지우고 새로 만듭니다.
   - 스키마 변경은 이제 `V1__baseline.sql`을 고치지 않고 `V2`부터 새 버전으로 추가합니다. 지금은 `V2~V36` 이 쌓여 있고(`V34`·`V35` 는 암호화 키가 필요해 자바 마이그레이션), 첫 배포 때도 다시 합치지 않고 그대로 둡니다(2026-11-03 결정). 다음 변경은 `V37` 부터입니다.
+  - 예외 한 번(2026-11-12, 선임 지시): 처음 관리 계정 INSERT 를 `V1__baseline.sql` 끝에 직접 넣었습니다. 체크섬이 바뀌어 그 전에 만든 로컬·testenv DB 와 백업은 Flyway 확인에서 멈추므로 DB 를 새로 만들어야 합니다. 자세한 것은 `backend/src/main/resources/db/migration/README.md`.
   - **운영 DB가 한 번이라도 생긴 뒤에는 이미 적용된 마이그레이션을 고치거나 합치지 않습니다.** 바꿀 것은 새 버전으로 추가합니다.
 - **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 개발자 문서(구조·빌드와 배포·설정·보안과 암호화·권한·자동 작업·SSE·백업/복원·오류 코드 등) [docs/developer/developer-reference.html](docs/developer/developer-reference.html), 결정 기록 `docs/decisions/`, 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 보안 [SECURITY.md](docs/security/SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md), 테스트 환경 [testenv/README.md](testenv/README.md), 권한별 사용 안내서 `docs/user/`(사원·팀장·인사관리자), 기능 테스트 체크리스트 `docs/testing/`
 
