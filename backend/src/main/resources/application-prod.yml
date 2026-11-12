@@ -7,7 +7,10 @@ spring:
     # Docker secret: /run/secrets/db_password (configtree → 'db_password')
     password: ${db_password}
     hikari:
-      maximum-pool-size: 20
+      # DB 연결 풀 = CPU 코어 수 × 2 + 디스크 스핀들 수(선임 공식, 2026-11-12).
+      # 운영 서버 VM: vCPU 8(하이퍼스레딩 없음), 가상 디스크 1개 → 8 × 2 + 1 = 17.
+      # 같은 서버·같은 DB 를 다른 앱과 나눠 쓰면, 모든 앱의 풀 합이 이 값 안에 들어오도록 줄인다.
+      maximum-pool-size: 17
   mail:
     # Docker secret: /run/secrets/mail_password (configtree → 'mail_password'). 없으면 빈 값
     password: ${mail_password:}
