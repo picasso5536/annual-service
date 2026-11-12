@@ -179,6 +179,7 @@
 - `docker-compose.yml` 의 `full` 프로필 백엔드는 데이터 키가 없어 켜지지 않을 것으로 보인다(`:32-34`, 에이전트만).
 - `backend/Dockerfile.source` 주석은 아직 "compose 에 지정하면 된다"고 한다. 개발자 문서는 "빌드되지 않는다"로 고쳐져 있다.
 - 자동화 탭의 일정 메일 설명(`AutomationTab.tsx:37`)이 자동 메일처럼 읽힌다. 실제로는 "메일 발송"을 눌렀을 때만 간다.
+- 안 쓰는 라이브러리는 없다(선언된 것마다 가져다 쓰는 파일 수를 세어 확인). 백엔드 `build.gradle.kts` 18개, 프런트 `package.json` 37개 모두 코드나 설정에서 쓰인다. 쓰임이 작은 것: QueryDSL 은 `EmployeeRepositoryImpl` 한 곳, springdoc(Swagger)은 운영에서 꺼져 있지만 jar 에는 들어간다, ProGuard 플러그인은 유지보수하지 않는 난독화 작업용이다.
 - `docs/security/todoList.md` 가 아직 git 에 있다. 마지막 커밋은 `07f42b60`(10-20)이고 지운 커밋은 없다. CLAUDE.md 는 "지웠다"고 적고 있다.
 
 ---
