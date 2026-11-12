@@ -96,8 +96,13 @@ export function useIdleLogout(timeoutSeconds: number | undefined) {
     };
 
     const tick = () => {
+      const now = Date.now();
+      // 마지막 입력 시각이 지금보다 뒤면(PC 시계를 되돌렸거나 저장된 값을 바꿔 넣은 경우) 지금으로 고쳐 적는다.
+      // 그대로 믿으면 그 차이만큼 자동 로그아웃이 늦어진다. 고친 값은 다른 탭도 함께 본다.
+      if (lastActivity.current > now) lastActivity.current = now;
+      if (readShared(ACTIVITY_KEY) > now) writeShared(ACTIVITY_KEY, now);
       const last = Math.max(lastActivity.current, readShared(ACTIVITY_KEY));
-      const left = timeoutMs - (Date.now() - last);
+      const left = timeoutMs - (now - last);
       if (left <= 0) {
         logout();
       } else {
