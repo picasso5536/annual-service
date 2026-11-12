@@ -149,11 +149,12 @@ esac
 
 # ---- Docker 서비스 기동 & 권한 ------------------------------------
 systemctl enable --now docker 2>/dev/null || service docker start || true
-if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-  c_ok "Docker + compose 설치 확인: $(docker --version) / $(docker compose version | head -n1)"
-else
-  die "Docker 설치 검증 실패. 로그를 확인하세요."
+command -v docker >/dev/null 2>&1 || die "Docker 설치 검증 실패. 로그를 확인하세요."
+if ! docker compose version >/dev/null 2>&1; then
+  # Docker 가 먼저 깔려 있던 서버에서 compose 플러그인만 빠진 경우(Docker 설치를 건너뛰었으므로 여기서 알린다)
+  die "Docker 는 있지만 compose 플러그인(docker compose)이 없습니다. 인터넷이 되면 docker-compose-plugin 패키지를 설치하고(apt-get install -y docker-compose-plugin 또는 dnf install -y docker-compose-plugin), 폐쇄망이면 서버 OS 에 맞는 docker-compose-plugin 패키지 파일(.deb/.rpm)을 옮겨 설치한 뒤 다시 실행하세요(DEPLOY.md 4-2)"
 fi
+c_ok "Docker + compose 설치 확인: $(docker --version) / $(docker compose version | head -n1)"
 # sudo 로 실행한 원래 사용자를 docker 그룹에 추가(선택)
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
   usermod -aG docker "$SUDO_USER" 2>/dev/null && \
@@ -196,6 +197,10 @@ fi
 # shellcheck source=install-common.sh
 . "./$COMMON_FILE"
 PKG_DIR="$(pwd)"
+
+# ---- 예전 설치 확인 ------------------------------------------------
+# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, DEPLOY.md 4-3)
+warn_foreign_containers
 
 # ---- 시크릿 준비 (마스터 키 · 빈 메일 비밀번호·공휴일 키 파일) -----
 prepare_secrets

@@ -44,6 +44,52 @@ project_name() {
 backend_image() { printf '%s-backend' "$(project_name)"; }
 pgdata_volume() { printf '%s_pgdata' "$(project_name)"; }
 db_exists() { docker volume inspect "$(pgdata_volume)" >/dev/null 2>&1; }
+# postgres 이미지 이름(docker-compose.prod.yml 의 postgres 서비스 image 줄). 못 읽으면 지금 compose 의 값
+pg_image() {
+  local img
+  img="$(grep -E '^[[:space:]]*image:[[:space:]]*postgres:' "$COMPOSE_FILE" 2>/dev/null | head -n 1 | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]+$//' || true)"
+  printf '%s' "${img:-postgres:16-alpine}"
+}
+
+# DB 볼륨 안을 들여다본다(읽기 전용으로 붙이고 네트워크 없이, 평문 없음).
+#   ready   = 초기화된 DB 가 있음(PG_VERSION 있음)
+#   empty   = 빈 볼륨
+#   partial = 그 밖(DB 만들기가 도중에 끊김. initdb 가 PG_VERSION 을 쓰기 전이라 데이터는 없음)
+#   (빈 출력) = 확인하지 못함(postgres 이미지가 없음·Docker 오류)
+# install.sh(마스터 키를 새로 만들어도 되는지)와 setup.sh(DB 를 만들어야 하는지)가 함께 쓴다.
+# compose 를 거치지 않는다: install.sh 첫 실행 때는 .env·secrets 파일이 아직 없어 compose 가 설정을 읽지 못할 수 있다
+pgdata_state() {
+  docker run --rm --network none --log-driver none --entrypoint sh \
+    -v "$(pgdata_volume):/var/lib/postgresql/data:ro" "$(pg_image)" -c \
+    'd=/var/lib/postgresql/data; if [ -s "$d/PG_VERSION" ]; then echo ready; elif [ -z "$(ls -A "$d" 2>/dev/null)" ]; then echo empty; else echo partial; fi' \
+    2>/dev/null | tail -n 1 || true
+}
+
+# 이 설치 폴더가 아닌 곳에서 만든 같은 이름의 컨테이너(leave-web·leave-backend·leave-postgres)가 있으면 알린다.
+# 예전에 다른 폴더에 설치한 연차관리가 서버에 남은 경우다. 새 설치와 컨테이너 이름·포트(80·443)가 같아 함께 켤 수 없다.
+# 아무것도 지우지 않는다(같은 서버의 다른 프로그램을 건드리지 않게. 정리는 사람이 DEPLOY.md 4-3 대로 한다)
+warn_foreign_containers() {
+  local here here_p name dir dir_p found=()
+  here="$(pwd)"; here_p="$(pwd -P)"
+  for name in leave-web leave-backend leave-postgres; do
+    docker container inspect "$name" >/dev/null 2>&1 || continue
+    # docker compose 가 붙이는 표시: 그 컨테이너를 만든 compose 파일의 폴더
+    dir="$(docker container inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$name" 2>/dev/null || true)"
+    [ "$dir" = "<no value>" ] && dir=""
+    if [ -n "$dir" ]; then
+      if [ "$dir" = "$here" ] || [ "$dir" = "$here_p" ]; then continue; fi
+      dir_p="$(cd "$dir" 2>/dev/null && pwd -P || true)"
+      if [ -n "$dir_p" ] && [ "$dir_p" = "$here_p" ]; then continue; fi
+    fi
+    found+=("$name(${dir:-만든 폴더 표시 없음})")
+  done
+  [ ${#found[@]} -eq 0 ] && return 0
+  c_warn "이 설치 폴더($here_p)가 아닌 곳에서 만든 컨테이너가 있습니다: ${found[*]}"
+  c_warn "예전에 설치한 연차관리가 남아 있는 것으로 보입니다. 새 설치와 컨테이너 이름·포트(80·443)가 같아 함께 켤 수 없습니다"
+  c_warn "스크립트는 아무것도 지우지 않습니다. 확인: sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'"
+  c_warn "정리 순서(DB 덤프 먼저, 이름을 적어 하나씩 지우기): DEPLOY.md 4-3 '예전에 설치한 연차관리가 남아 있는 경우'"
+  return 0
+}
 
 # 암호화 도구 실행. 값은 표준 입력으로만 넘긴다(명령 인자·프로세스 목록에 남지 않게). $1=encrypt|decrypt
 # --log-driver none: decrypt 는 평문을 출력하므로, 서버 기본 로그 드라이버가 journald·syslog 여도 시스템 로그에 남기지 않는다.
@@ -109,8 +155,30 @@ prepare_master_key() {
     c_ok "secrets/data_key 와 같은 값으로 secrets/master_key 를 만들었습니다(data_key 는 그대로 둡니다)"
     return 0
   fi
+  # DB 볼륨이 있으면 안을 본다. 초기화된 DB 가 있을 때만 멈춘다(새 키로는 그 DB 의 개인정보를 풀 수 없다).
+  # 빈 볼륨·반쯤 만들어진 볼륨에는 데이터가 없으므로 새 키를 만든다. 안을 확인하지 못하면 멈춘다
   if db_exists; then
-    die "DB($(pgdata_volume))는 있는데 마스터 키(secrets/master_key, 예전 data_key)가 없습니다. 새 키를 만들면 저장된 개인정보를 풀 수 없으니, 서버 밖에 보관한 키를 secrets/master_key 에 넣고 다시 실행하세요"
+    local vol state
+    vol="$(pgdata_volume)"
+    state="$(pgdata_state)"
+    case "$state" in
+      empty)
+        c_info "DB 볼륨($vol)은 있지만 비어 있습니다(데이터 없음) — 새 마스터 키를 만듭니다" ;;
+      partial)
+        c_warn "DB 볼륨($vol)이 반쯤 만들어진 채 남아 있습니다(데이터 없음) — 새 마스터 키를 만듭니다. setup.sh 가 이 볼륨을 다시 만드는 방법을 안내합니다" ;;
+      ready)
+        die "DB 볼륨($vol)에 이미 만들어진 DB 가 있는데 마스터 키(secrets/master_key, 예전 data_key)가 없습니다. 새 키를 만들면 그 DB 의 개인정보를 풀 수 없으므로 멈춥니다(아무것도 지우지 않았습니다).
+       - 이 설치의 키를 서버 밖에 보관했다면: 그 키를 $(pwd -P)/secrets/master_key 에 넣고 다시 실행하세요.
+       - 예전에 설치한 연차관리가 이 서버에 남아 있는 경우(다른 폴더에 설치, 컨테이너 leave-web·leave-backend·leave-postgres):
+         2026-11-12 전에 만든 DB 는 새 버전에서 쓸 수 없습니다(DB 기준 구조 V1 이 바뀜). 설치한 사람에게 확인한 뒤
+         DEPLOY.md 4-3 '예전에 설치한 연차관리가 남아 있는 경우' 순서대로 덤프를 받고, 예전 컨테이너와 볼륨을 이름을 적어 지운 뒤 다시 실행하세요.
+         확인: sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' · sudo docker volume ls" ;;
+      *)
+        die "DB 볼륨($vol)이 있는데 마스터 키(secrets/master_key, 예전 data_key)가 없고, 볼륨 안을 확인하지 못했습니다(postgres 이미지 $(pg_image) 가 없거나 Docker 오류). 새 키를 만들면 그 안의 DB 를 풀 수 없을 수 있어 멈춥니다(아무것도 지우지 않았습니다).
+       - 폐쇄망이면 $(pg_image) 이미지를 docker load 했는지 확인하고 다시 실행하세요(DEPLOY.md 4-1).
+       - 직접 확인: sudo docker run --rm -v $vol:/d:ro $(pg_image) ls -A /d
+         PG_VERSION 이 보이면 만들어진 DB 가 있는 것입니다(예전 설치가 남은 경우 DEPLOY.md 4-3). 아무것도 나오지 않으면 빈 볼륨입니다." ;;
+    esac
   fi
   if command -v openssl >/dev/null 2>&1; then
     openssl rand -hex 32 | tr -d '\n' > secrets/master_key

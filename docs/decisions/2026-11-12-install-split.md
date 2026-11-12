@@ -36,6 +36,15 @@
 - 실제 Docker 설치·이미지 만들기·DB 만들기·기동은 돌려 보지 않았다(다음 testenv·VM 설치 때 확인).
 - 가짜 함수로 확인한 것(추가): `.env` 읽기 10가지 모양(공백·` #` 주석·`값#글자`·따옴표·`export`·중복 키·CRLF), CR·주석이 붙은 `BACKUP_DIR` 이 compose 와 같은 값으로 읽힘, 공백·`#`·`$`·`:`·따옴표 든 `BACKUP_DIR` 은 멈춤, 라이선스 빈 값에 엔터만 = 멈춤·`y` = 계속·하위 명령은 안 물음, `init-db` 볼륨 상태 4가지(초기화됨·빈 볼륨·반쯤·확인 실패), 다시 실행해도 같은 `db_password`, 앞뒤 공백 그대로 암호화.
 
+## 추가: 테스트 서버 설치에서 나온 보강 (2026-11-12)
+사용자가 폐쇄망 순서로 테스트 서버에 설치하다 세 곳에서 헷갈렸다. PC 명령과 서버 명령이 섞여 있었고(PC 의 이미지 만들기가 서버 Docker 설치보다 앞에 있음), 서버에 Docker 가 이미 있었고, 예전에 다른 폴더에 설치한 연차관리(`leave-web`·`leave-backend`·`leave-postgres`, 볼륨 `annual-leave_pgdata`)가 남아 있어 `install.sh` 가 "DB 는 있는데 마스터 키가 없습니다"로 멈췄다.
+- **마스터 키 검사:** 예전에는 DB 볼륨이 **있기만 하면** 멈췄다. 이제 볼륨 안을 읽기 전용으로 보고(`pgdata_state`, `setup.sh` 의 `init_db` 와 같은 `PG_VERSION` 검사) 초기화된 DB 가 있을 때만 멈춘다. 빈 볼륨·반쯤 만들어진 볼륨은 새 키를 만들고, 확인하지 못하면(이미지 없음 등) 확인 방법을 보이고 멈춘다. 멈출 때 메시지에 "예전 설치가 남은 경우"와 `docker ps -a`, `DEPLOY.md` 4-3 을 함께 보인다.
+  - `pgdata_state` 는 `install-common.sh` 로 옮기고 `docker compose run` 대신 `docker run --rm --network none -v <볼륨>:…:ro <postgres 이미지>` 로 돈다. `install.sh` 첫 실행 때는 `.env`·비밀 파일이 없어 compose 가 설정을 읽지 못할 수 있기 때문이다. 이미지 이름은 compose 파일의 postgres `image` 줄에서 읽는다.
+- **예전 컨테이너 경고:** `install.sh`·`setup.sh` 는 `leave-web`·`leave-backend`·`leave-postgres` 가 있고 그 compose `working_dir` 표시가 지금 설치 폴더(`pwd`, `pwd -P`)와 다르면(표시가 없어도) 경고한다. 자동으로 지우지 않는다(같은 서버의 다른 컨테이너를 건드리지 않게).
+- **compose 플러그인:** Docker 가 먼저 깔린 서버에서 compose 플러그인만 없으면 `install.sh` 가 무엇을 설치할지 알리고 멈춘다(예전에는 "Docker 설치 검증 실패").
+- **문서:** `DEPLOY.md` 4-0(PC 에서 미리 만들 것)·4-1(폐쇄망, [인터넷 PC]/[서버] 표시, Docker 설치 파일 받는 폴더)·4-2(Docker 가 이미 있음)·4-3(예전 설치 정리, 공유 서버 금지 명령)·4-4(압축 풀 위치, root 의 `~` = `/root`)·4-5(서버 IP 접속)·12-1(폐쇄망 새 버전, `:old` 이름표로 되돌리기). 개발자 문서 3장도 같게 고쳤다.
+- 확인: 세 스크립트 `bash -n`, 가짜 `docker` 함수로 볼륨 없음·초기화됨·빈 볼륨·반쯤·확인 실패 다섯 경우와 예전 컨테이너 네 경우(없음·같은 폴더·다른 폴더·표시 없음)를 돌림. 실제 서버·Docker 로는 돌려 보지 않았다.
+
 ## 남은 것
 - ✅ (2026-11-12 사용자 결정: 운영은 10분 고정, compose 로 넘기지 않음) `SESSION_TIMEOUT` 은 `docker-compose.prod.yml` 이 백엔드에 넘기지 않아 `.env` 에 적어도 쓰이지 않는다. 그래서 `.env` 틀에 넣지 않았다. 운영에서 바꿀 수 있게 compose 에 넘길지.
 - ✅ (해결) `LICENSE_KEY` 등이 비어 있을 때 경고: 위 5. 라이선스 경고.
