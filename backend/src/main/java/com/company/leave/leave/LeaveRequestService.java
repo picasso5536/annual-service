@@ -348,6 +348,7 @@ public class LeaveRequestService {
         // 미리보기는 잔액 행을 만들지 않고 같은 값으로 계산한다(persist=false). 실제 신청은 지금처럼 만든다
         boolean persist = !preview;
         if (type.isRequiresAnnualExhausted()) {
+            requireWithinOnePeriod(employee, type, appliedYear, end, policy, false);
             requireAnnualExhausted(employeeId, appliedYear, type, false, persist);
         }
 
@@ -892,6 +893,9 @@ public class LeaveRequestService {
         if (request.getLeaveType().isRequiresAnnualExhausted()) {
             // 신청 후 상황이 바뀌었을 수 있으므로 승인 시점에 조건을 다시 확인한다. 남은 연차(1일 미만)는 그대로 둔다
             // (2026-10-27 사용자 결정, 예전에는 승인할 때 소멸)
+            // 기산일을 걸친 병가는 이 검사가 생기기 전에 결재 대기로 들어온 것도 승인하지 않는다(Fable 점검 2026-11-12 M4)
+            requireWithinOnePeriod(request.getEmployee(), request.getLeaveType(), request.getAppliedYear(),
+                    request.getEndDate(), policyService.getActivePolicy(), true);
             requireAnnualExhausted(request.getEmployee().getId(), request.getAppliedYear(),
                     request.getLeaveType(), true, true);
         }
@@ -2034,6 +2038,27 @@ public class LeaveRequestService {
                     ? "신청자에게 결재 대기 중인 연차 신청이 있어 승인할 수 없습니다. 연차 신청을 먼저 처리해 주세요."
                     : "결재 대기 중인 연차 신청이 있습니다. 먼저 처리(승인·반려·취소)된 뒤 신청해 주세요.");
         }
+    }
+
+    /**
+     * 잔여 연차를 먼저 소진해야 하는 종류(병가, EXHAUST_FIRST)는 한 연차 기간 안에서만 쓴다: 종료일이 시작일 기간의 다음
+     * 기산일(입사일 기준이면 입사 기념일, 회계연도 기준이면 회계연도 시작일) 이후면 막는다.
+     * "잔여 1일 미만" 조건은 시작일 기간만 보므로, 기산일을 걸친 병가는 새 기간에 연차가 새로 생겨도 그대로 통과했다
+     * (Fable 점검 2026-11-12 M4). 기산일부터의 날짜는 직원이 연차로 따로 신청한다(자동으로 바꾸지 않음, 2026-11-12 사용자 결정).
+     *
+     * @param approving 승인 시점 확인이면 true(결재자에게 보이는 문구)
+     */
+    private void requireWithinOnePeriod(Employee employee, LeaveType type, int appliedYear, LocalDate end,
+                                        LeavePolicy policy, boolean approving) {
+        LocalDate nextStart = periods.startOf(employee.getHireDate(), appliedYear + 1, policy);
+        if (end.isBefore(nextStart)) {
+            return;
+        }
+        String rule = type.getName() + "는 연차 기산일(" + nextStart + ") 전날까지만 신청할 수 있습니다. ";
+        throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, approving
+                ? "신청자의 " + type.getName() + "가 연차 기산일(" + nextStart + ")을 걸쳐 승인할 수 없습니다. "
+                        + "반려한 뒤 기산일 전날까지는 " + type.getName() + "로, 기산일부터는 연차로 다시 신청하도록 안내해 주세요."
+                : rule + "기산일부터는 새 연차가 생기므로 연차로 신청해 주세요.");
     }
 
     private static String plain(BigDecimal value) {
