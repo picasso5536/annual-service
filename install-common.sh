@@ -46,8 +46,10 @@ pgdata_volume() { printf '%s_pgdata' "$(project_name)"; }
 db_exists() { docker volume inspect "$(pgdata_volume)" >/dev/null 2>&1; }
 
 # 암호화 도구 실행. 값은 표준 입력으로만 넘긴다(명령 인자·프로세스 목록에 남지 않게). $1=encrypt|decrypt
+# --log-driver none: decrypt 는 평문을 출력하므로, 서버 기본 로그 드라이버가 journald·syslog 여도 시스템 로그에 남기지 않는다.
+# 출력은 attach 로 그대로 받는다(재점검 E3)
 cipher() {
-  docker run --rm -i --network none --entrypoint java \
+  docker run --rm -i --log-driver none --network none --entrypoint java \
     -v "$(pwd)/secrets/master_key:/run/keys/master_key:ro,z" "$(backend_image)" \
     -Dloader.main="$TOOL_MAIN" -cp /app/app.jar "$TOOL_LAUNCHER" "$1" --key-file /run/keys/master_key
 }
@@ -58,21 +60,39 @@ is_enc() { case "$1" in ENC\(*) return 0 ;; *) return 1 ;; esac; }
 # ENC 면 풀고, 아니면 그대로
 plain_of() { if is_enc "$1"; then decrypt_value "$1"; else printf '%s' "$1"; fi; }
 
-# .env 값 읽기(줄 끝 CR 을 지우고, 따옴표 한 겹은 벗긴다).
-# Windows 에서 고쳐 올린 .env 는 줄 끝이 CRLF 라, CR 을 남기면 DB 가 "annual_leave\r" 로 만들어지거나 검사에서 멈춘다(재점검 E1)
+# .env 값 읽기. docker compose(compose-go dotenv)가 읽는 방식에 맞춘다(재점검 E1·N7). 둘이 다르게 읽으면 스크립트가
+# 검사·준비한 값(예: BACKUP_DIR)과 compose 가 실제로 쓰는 값이 달라진다.
+#  - 키: 앞 공백·"export " 허용, = 앞뒤 공백 허용. 같은 키가 여러 번이면 마지막 줄
+#  - 따옴표 없는 값: 앞뒤 공백을 지우고, " #"(공백 다음 #) 부터는 주석으로 버린다("값#글자" 의 # 은 값). 줄 끝 CR(Windows CRLF)도 지운다
+#  - "…" · '…' 값: 닫는 따옴표까지(뒤의 " # 주석" 은 버림). compose 의 \ 이스케이프·$변수 풀기는 하지 않는다
+#    (스크립트가 읽는 값은 ENC 암호문·이름·경로라 쓰지 않음. BACKUP_DIR 에 $ 등이 있으면 prepare_backup_dir 가 멈춘다)
+# 키 줄 정규식(grep -E·awk 공용). printf 가 \t 를 진짜 탭으로 바꾼다(옛 mawk 는 [[:space:]] 를 모름)
+env_key_re() { printf '^[ \t]*(export[ \t]+)?%s[ \t]*=' "$1"; }
 env_get() {
   [ -f .env ] || return 0
   local line
-  line="$(grep -E "^$1=" .env | tail -n 1 || true)"
-  line="${line%$'\r'}"
-  line="${line#*=}"; line="${line%\"}"; line="${line#\"}"
+  line="$(grep -E "$(env_key_re "$1")" .env | tail -n 1 || true)"
+  [ -n "$line" ] || return 0
+  line="${line#*=}"
+  # 앞 공백
+  line="${line#"${line%%[![:space:]]*}"}"
+  case "$line" in
+    \"*) line="${line#\"}"; line="${line%%\"*}" ;;
+    \'*) line="${line#\'}"; line="${line%%\'*}" ;;
+    *)
+      line="${line%% #*}"
+      # 뒤 공백(CR 포함)
+      line="${line%"${line##*[![:space:]]}"}" ;;
+  esac
   printf '%s' "$line"
 }
-# .env 값 쓰기: 있으면 바꾸고 없으면 끝에 더한다. 파일 권한·주인은 그대로 둔다(cat > 로 덮어씀)
+# .env 값 쓰기: 같은 키 줄(위 env_get 이 읽는 모양 모두)의 첫 줄을 KEY=값 으로 바꾸고 나머지 같은 키 줄은 지운다
+# (예전 평문 줄이 남지 않게). 없으면 끝에 더한다. 파일 권한·주인은 그대로 둔다(cat > 로 덮어씀)
 env_set() {
   local tmp
   tmp="$(mktemp)"
-  awk -v k="$1" -v v="$2" 'BEGIN{done=0} index($0, k"=")==1 {print k"="v; done=1; next} {print} END{if(!done) print k"="v}' \
+  awk -v k="$1" -v v="$2" -v re="$(env_key_re "$1")" \
+    'BEGIN{done=0} $0 ~ re {if(!done) print k"="v; done=1; next} {print} END{if(!done) print k"="v}' \
     .env > "$tmp"
   cat "$tmp" > .env
   rm -f "$tmp"
@@ -136,6 +156,12 @@ prepare_backup_dir() {
   # 설치 폴더(링크를 푼 실제 경로)
   inst="$(pwd -P)"
   raw="$(env_get BACKUP_DIR)"
+  # docker compose 와 다르게 읽힐 수 있거나 볼륨 줄(${BACKUP_DIR}:/backups:z)을 깨는 글자는 받지 않는다(재점검 N7).
+  # 공백(경로 안), #, $(compose 가 변수로 풂), 따옴표, \, :(볼륨 구분자)
+  case "$raw" in
+    *[[:space:]]*|*'#'*|*'$'*|*\"*|*\'*|*\\*|*:*)
+      die "BACKUP_DIR($raw)에 공백·#·\$·따옴표·\\·: 를 쓸 수 없습니다(docker compose 가 다르게 읽거나 볼륨 설정이 깨집니다). .env 의 BACKUP_DIR 줄을 BACKUP_DIR=/백업/폴더 모양으로만 적고(줄 끝 설명 없이) 다시 실행하세요" ;;
+  esac
   # 비어 있으면 compose(${BACKUP_DIR:-./backups})와 같은 기본 위치: 설치 폴더 안 backups/
   dir="${raw:-$inst/backups}"
   # 아래에서 chown -R 하므로 위험한 위치는 아무것도 바꾸지 않고 멈춘다(2026-11-10 점검 L11, 2026-11-12 재점검 N1).

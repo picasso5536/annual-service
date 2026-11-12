@@ -206,7 +206,8 @@ prepare_secrets
 prepare_backup_dir
 
 # ---- .env 만들기 ---------------------------------------------------
-# 값 줄 끝에 설명(#)을 붙이지 않는다: docker compose 와 setup.sh(env_get)가 읽는 방식이 달라 값이 어긋날 수 있다
+# 값 줄 끝에 설명(#)을 붙이지 않는다: env_get 은 docker compose 의 읽는 방식(" #" 뒤 주석, 앞뒤 공백)에 맞췄지만
+# 따옴표·$ 처리까지 똑같지는 않으므로 틀은 가장 단순한 KEY=값 모양으로만 쓴다
 write_env_template() {
   # 권한은 644(root 소유): docker 그룹 사용자가 sudo 없이 docker compose 를 돌릴 때도 읽어야 한다.
   # 비밀번호·키는 이 파일에 두지 않는다(secrets/ 에 ENC). 줄 끝은 LF 로만 쓴다(CR 이 섞이지 않게 걸러 씀, 재점검 E1)

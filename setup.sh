@@ -89,40 +89,71 @@ cleanup_init() {
   docker rm -f "$INIT_CONTAINER" >/dev/null 2>&1 || true
 }
 
-# DB 처음 만들기(볼륨이 없을 때만). postgres 이미지는 DB 이름·사용자·비밀번호를 데이터 폴더가 비었을 때 한 번만 쓰고
-# 암호문은 풀 수 없다. 그래서 평문 임시 파일(root 만, 600)로 한 번 만들고, 끝나면 .env·secrets 에 ENC 만 남긴다.
+# DB 볼륨 안을 들여다본다(읽기만, 평문 없음): ready = 초기화됨(PG_VERSION 있음), empty = 빈 볼륨, partial = 그 밖(도중에 끊김)
+pgdata_state() {
+  docker compose -f "$COMPOSE_FILE" run --rm --no-deps -T --entrypoint sh postgres -c \
+    'd=/var/lib/postgresql/data; if [ -s "$d/PG_VERSION" ]; then echo ready; elif [ -z "$(ls -A "$d" 2>/dev/null)" ]; then echo empty; else echo partial; fi' \
+    2>/dev/null | tail -n 1 || true
+}
+
+# 값 하나를 ENC 로: 이미 ENC 면 그대로 둔다(같은 암호문 유지), 아니면 평문을 암호화. $1=지금 값(ENC 또는 평문), $2=평문
+enc_of() { if is_enc "$1"; then printf '%s' "$1"; else encrypt_value "$2"; fi; }
+
+# DB 처음 만들기(볼륨이 없거나 빈 볼륨일 때만). postgres 이미지는 DB 이름·사용자·비밀번호를 데이터 폴더가 비었을 때 한 번만 쓰고
+# 암호문은 풀 수 없다. 그래서 평문 임시 파일(root 만, 600)로 한 번 만들고, .env·secrets 에는 ENC 만 남긴다.
 # 볼륨을 다시 만들 때(복원·재설치)도 같은 함수: 지금 .env·secrets 의 값(ENC 면 풀어서)을 그대로 쓴다
 init_db() {
-  local vol cur db user pw enc_db enc_user enc_pw i ok
+  local vol state cur db user pw enc_db enc_user enc_pw i ok
   vol="$(pgdata_volume)"
+  # 볼륨이 있기만 하면 건너뛰지 않고, 초기화가 끝났는지 본다(재점검 E4). 반쯤 만들어진 볼륨은 지우지 않고 멈춘다
   if db_exists; then
-    c_ok "DB 볼륨($vol)이 이미 있습니다 — DB 만들기 건너뜀"
-    return 0
+    state="$(pgdata_state)"
+    case "$state" in
+      ready)
+        c_ok "DB 볼륨($vol)이 이미 만들어져 있습니다 — DB 만들기 건너뜀"
+        return 0 ;;
+      empty)
+        c_info "DB 볼륨($vol)은 있지만 비어 있습니다(DB 를 만들기 전에 켜 본 경우 등) — 이 볼륨에 DB 를 만듭니다" ;;
+      partial)
+        die "DB 볼륨($vol)이 반쯤 만들어진 채로 남아 있습니다(DB 만들기가 도중에 끊긴 것으로 보입니다). 볼륨은 자동으로 지우지 않습니다. 데이터가 없는 새 설치라면: sudo docker compose -f $COMPOSE_FILE rm -sf postgres && sudo docker volume rm $vol 뒤 sudo bash setup.sh init-db 를 실행하세요. 데이터가 있을 수 있으면 먼저 DEPLOY.md 6-4·13장을 보세요" ;;
+      *)
+        die "DB 볼륨($vol)의 상태를 확인하지 못했습니다(postgres 이미지·Docker 상태 확인). 폐쇄망이면 postgres:16-alpine 이미지를 docker load 했는지 확인하세요" ;;
+    esac
+  else
+    c_info "DB 를 처음 만듭니다(볼륨 $vol)"
   fi
-  c_info "DB 를 처음 만듭니다(볼륨 $vol)"
   cur="$(env_get POSTGRES_DB)";   db="$(plain_of "${cur:-annual_leave}")"   || die "POSTGRES_DB 를 풀지 못했습니다(master_key 확인)"
+  enc_db="$(enc_of "$cur" "$db")"     || die "설정값 암호화 도구를 실행하지 못했습니다"
   cur="$(env_get POSTGRES_USER)"; user="$(plain_of "${cur:-leave}")"       || die "POSTGRES_USER 를 풀지 못했습니다(master_key 확인)"
+  enc_user="$(enc_of "$cur" "$user")" || die "설정값 암호화 도구를 실행하지 못했습니다"
   cur="$(secret_get db_password)"
   if [ -n "$cur" ]; then
+    # 지난번에 도중에 끊겼어도 그때 적어 둔 같은 비밀번호를 쓴다
     pw="$(plain_of "$cur")" || die "secrets/db_password 를 풀지 못했습니다(master_key 확인)"
   else
     pw="$(gen_secret 28)"
   fi
+  enc_pw="$(enc_of "$cur" "$pw")"     || die "설정값 암호화 도구를 실행하지 못했습니다"
   [ -n "$db" ] && [ -n "$user" ] && [ -n "$pw" ] || die "DB 이름·사용자·비밀번호 중 빈 값이 있습니다"
-  # 먼저 암호문을 만들어 둔다(DB 를 만든 뒤 암호화가 실패해 비밀번호를 잃는 일이 없게)
-  enc_db="$(encrypt_value "$db")"     || die "설정값 암호화 도구를 실행하지 못했습니다"
-  enc_user="$(encrypt_value "$user")" || die "설정값 암호화 도구를 실행하지 못했습니다"
-  enc_pw="$(encrypt_value "$pw")"     || die "설정값 암호화 도구를 실행하지 못했습니다"
+  # DB 를 만들기 **전에** 암호문을 .env·secrets 에 먼저 적는다(재점검 E4). 도중에 끊겨도 다시 실행하면 같은 이름·사용자·비밀번호를 쓰고,
+  # DB 를 만든 뒤 적기가 실패해 비밀번호를 잃는 일도 없다
+  env_set POSTGRES_DB "$enc_db"
+  env_set POSTGRES_USER "$enc_user"
+  secret_set db_password "$enc_pw"
+  c_ok "DB 이름·사용자(.env)와 비밀번호(secrets/db_password)를 암호문(ENC)으로 먼저 적었습니다"
 
   trap cleanup_init EXIT
   INIT_TMP="$(mktemp -d "$(pwd)/secrets/.init.XXXXXX")"
   printf '%s' "$db"   > "$INIT_TMP/db"
   printf '%s' "$user" > "$INIT_TMP/user"
   printf '%s' "$pw"   > "$INIT_TMP/password"
+  # 임시 컨테이너 로그는 json-file 로: 서버 기본 로그 드라이버가 journald·syslog 면 DB 이름·사용자가 든 오류 줄이
+  # 시스템 로그에 남을 수 있다. json-file 은 컨테이너와 함께 지워지고(cleanup_init), 실패 때 docker logs 로 원인을 볼 수 있다(재점검 E3)
+  printf 'services:\n  postgres:\n    logging:\n      driver: json-file\n' > "$INIT_TMP/compose-init.yml"
   chmod 600 "$INIT_TMP"/*
   docker rm -f "$INIT_CONTAINER" >/dev/null 2>&1 || true
   # *_FILE: 평문을 명령 인자·컨테이너 환경에 남기지 않는다(진입 스크립트가 root 로 한 번 읽고 지움)
-  docker compose -f "$COMPOSE_FILE" run -d --no-deps --name "$INIT_CONTAINER" \
+  docker compose -f "$COMPOSE_FILE" -f "$INIT_TMP/compose-init.yml" run -d --no-deps --name "$INIT_CONTAINER" \
     -e POSTGRES_DB_FILE=/run/init/db -e POSTGRES_USER_FILE=/run/init/user -e POSTGRES_PASSWORD_FILE=/run/init/password \
     -v "$INIT_TMP:/run/init:ro,z" postgres >/dev/null
   # 처음 만들기(소켓 전용 임시 서버)가 끝나고 진짜 서버가 TCP 로 열릴 때까지 기다린다(최대 3분)
@@ -135,15 +166,11 @@ init_db() {
   if [ "$ok" != 1 ]; then
     docker logs --tail 30 "$INIT_CONTAINER" >&2 || true
     cleanup_init
-    die "DB 를 만들지 못했습니다. 위 로그를 확인하고, 볼륨을 지운 뒤(docker volume rm $vol) 다시 실행하세요"
+    die "DB 를 만들지 못했습니다. 위 로그를 확인하고, 볼륨을 지운 뒤(sudo docker volume rm $vol) sudo bash setup.sh init-db 로 다시 만드세요(이름·사용자·비밀번호는 적어 둔 같은 값을 씁니다)"
   fi
   docker stop "$INIT_CONTAINER" >/dev/null
   cleanup_init
   trap - EXIT
-
-  env_set POSTGRES_DB "$enc_db"
-  env_set POSTGRES_USER "$enc_user"
-  secret_set db_password "$enc_pw"
   c_ok "DB 를 만들었습니다. DB 이름·사용자(.env)와 비밀번호(secrets/db_password)는 암호문(ENC)으로만 남겼습니다"
 }
 
@@ -181,16 +208,18 @@ encrypt_config() {
   echo "======================================================"
   echo "  설정값 넣기 · 바꾸기 (입력한 평문은 ENC 암호문으로 저장됩니다)"
   echo "  엔터만 누르면 지금 값을 그대로 둡니다"
+  echo "  입력한 앞뒤 공백도 그대로 저장됩니다(공백이 들어가지 않게 주의하세요)"
   echo "======================================================"
   for item in "MAIL_USERNAME|env|메일 계정(SMTP 로그인 아이디)" "MAIL_FROM|env|메일 발신 주소" \
               "mail_password|secret|메일 계정 비밀번호" "holiday_api_key|secret|공공데이터포털 Decoding 키"; do
     IFS='|' read -r name kind label <<< "$item"
     if [ "$kind" = env ]; then current="$(env_get "$name")"; else current="$(secret_get "$name")"; fi
     if [ -z "$current" ]; then state="비어 있음"; elif is_enc "$current"; then state="암호화됨"; else state="평문"; fi
+    # IFS= : 앞뒤 공백을 지우지 않고 입력 그대로 받는다(-r 은 \ 도 그대로, 재점검 E6)
     if [ "$kind" = secret ]; then
-      read -rsp "$label ($name, 지금: $state): " val || val=""; echo
+      IFS= read -rsp "$label ($name, 지금: $state): " val || val=""; echo
     else
-      read -rp "$label ($name, 지금: $state): " val || val=""
+      IFS= read -rp "$label ($name, 지금: $state): " val || val=""
     fi
     [ -z "$val" ] && continue
     enc="$(encrypt_value "$val")" || die "$name 을 암호화하지 못했습니다"
@@ -229,6 +258,22 @@ if [ -n "$SUBCMD" ]; then
   esac
   exit 0
 fi
+
+# ---- 라이선스 확인 (켜기 전 흐름에서만, 하위 명령에서는 묻지 않음) --
+check_license() {
+  local missing=() ans
+  [ -n "$(env_get LICENSE_KEY)" ]  || missing+=("LICENSE_KEY")
+  [ -n "$(env_get LICENSE_HOST)" ] || missing+=("LICENSE_HOST")
+  [ ${#missing[@]} -eq 0 ] && return 0
+  c_warn ".env 의 라이선스 값이 비어 있습니다: ${missing[*]}"
+  c_warn "라이선스 키가 없으면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다(LicenseEnforcementFilter)."
+  read -rp "그래도 계속할까요? [y/N]: " ans || ans=""
+  case "$ans" in
+    y|Y) c_info "계속합니다. 라이선스를 받으면 .env 에 넣고 sudo bash setup.sh 로 다시 켜세요" ;;
+    *) c_info "멈췄습니다. .env 의 ${missing[*]} 를 채운 뒤 다시 실행하세요: sudo nano $(pwd)/.env"; exit 1 ;;
+  esac
+}
+check_license
 
 # ---- 이미지 · DB 처음 만들기 · 설정값 암호화 ------------------------
 ensure_backend_image
