@@ -213,7 +213,7 @@ function PolicyTab() {
   });
   /**
    * 부여 기준, 또는 회계연도 기준에서 시작일을 바꾸면 이미 낸 휴가의 연차 기간은 다시 계산하지 않는다(Fable 점검 2026-11-12 L10).
-   * 그런 변경이고 아직 시작하지 않은 휴가가 있으면 저장 확인 창에 경고를 붙인다(막지 않음)
+   * 그런 변경이고 끝나지 않은 휴가(진행 중 포함)가 있으면 저장 확인 창에 경고를 붙인다(막지 않음)
    */
   const periodWarning = (f: PolicyInput): Promise<string | undefined> => {
     if (!data) return Promise.resolve(undefined);
