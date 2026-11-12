@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  연차관리 시스템 설치 스크립트
+#  연차관리 시스템 설치 1단계: 새 서버 준비 (서버마다 처음 한 번)
 #  - Docker Engine + docker compose 플러그인 설치
 #  - 배포 패키지(annual-leave-deploy.tar.gz) 압축 해제
-#  - 마스터 키 준비, DB 처음 만들기, 설정값 암호화(ENC), (선택) 컨테이너 기동
+#  - 마스터 키·시크릿 파일 준비, 백업 폴더 준비, 설정 파일 .env 만들기
+#  끝나면 .env 를 고친 뒤 2단계 setup.sh 를 실행한다
+#  (DB 처음 만들기, 설정값 암호화(ENC), 컨테이너 켜기. 새 버전으로 올릴 때도 setup.sh)
 #
 #  지원 OS : Ubuntu/Debian(apt) · CentOS/RHEL/Rocky/AlmaLinux(dnf/yum)
 #
@@ -11,15 +13,11 @@
 #    sudo bash install.sh                 # 대화형(OS 선택 메뉴)
 #    sudo bash install.sh --os ubuntu     # 비대화형: ubuntu | centos
 #    sudo bash install.sh -f ~/annual-leave-deploy.tar.gz   # 압축본 지정
-#    sudo bash install.sh --offline       # 폐쇄망: 이미지를 만들지 않고 docker load 한 이미지를 씀(DEPLOY.md 4-1)
+#    sudo bash install.sh --offline       # 폐쇄망: 다음 단계 안내에 setup.sh --offline 을 적음(DEPLOY.md 4-1)
 #
-#  설치 뒤 (annual-leave 폴더에서):
-#    sudo bash install.sh encrypt-config        # 메일 계정·발신 주소·메일 비밀번호·공휴일 키를 평문으로 입력 → ENC 로 저장
-#    sudo bash install.sh decrypt-config 이름   # 저장된 값을 평문으로 보기(화면에 평문이 나옴)
-#                                               #   이름: POSTGRES_DB POSTGRES_USER MAIL_USERNAME MAIL_FROM
-#                                               #         db_password mail_password holiday_api_key
-#    sudo bash install.sh init-db               # DB 볼륨이 비었을 때 같은 이름·사용자·비밀번호로 다시 만들기
-#    (세 명령 모두 --offline 을 붙이면 이미지를 만들지 않음)
+#  다음 단계 (annual-leave 폴더에서, .env 를 고친 뒤):
+#    sudo bash setup.sh                   # 폐쇄망이면 sudo bash setup.sh --offline
+#  .env 가 이미 있으면 덮어쓰지 않는다
 # =====================================================================
 set -euo pipefail
 
@@ -27,19 +25,15 @@ set -euo pipefail
 COMPOSE_FILE="docker-compose.prod.yml"
 DEFAULT_TARBALL="annual-leave-deploy.tar.gz"
 APP_DIR="annual-leave"
-# 설정값 암호화 도구(앱 jar 안). 서버에는 자바가 없으므로 백엔드 이미지로 돌린다
-TOOL_MAIN="com.company.leave.common.crypto.ConfigCipherTool"
-TOOL_LAUNCHER="org.springframework.boot.loader.launch.PropertiesLauncher"
-INIT_CONTAINER="leave-postgres-init"
+# 마스터 키·백업 폴더 함수(setup.sh 와 함께 씀). 패키지 폴더 안에 있어 압축을 푼 뒤에 불러온다
+COMMON_FILE="install-common.sh"
 
 OS_CHOICE=""
 TARBALL=""
 OFFLINE=0
-SUBCMD=""
-SUBARG=""
-INIT_TMP=""
 
 # ---- 유틸 ----------------------------------------------------------
+# install.sh 는 압축을 풀기 전(공용 파일이 아직 없을 때)에도 돌아야 해서 출력 함수와 root 확보는 따로 둔다
 c_info()  { printf '\033[36m[INFO]\033[0m %s\n' "$*"; }
 c_ok()    { printf '\033[32m[ OK ]\033[0m %s\n' "$*"; }
 c_warn()  { printf '\033[33m[WARN]\033[0m %s\n' "$*"; }
@@ -62,10 +56,11 @@ while [ $# -gt 0 ]; do
     --os)  OS_CHOICE="${2:-}"; shift 2 ;;
     -f|--file) TARBALL="${2:-}"; shift 2 ;;
     --offline) OFFLINE=1; shift ;;
-    encrypt-config|init-db) SUBCMD="$1"; shift ;;
-    decrypt-config) SUBCMD="$1"; SUBARG="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
+    encrypt-config|decrypt-config|init-db)
+      die "$1 은 setup.sh 로 옮겼습니다. annual-leave 폴더에서 실행하세요: sudo bash setup.sh $1" ;;
     -h|--help)
-      grep '^#' "$0" | sed 's/^#//'; exit 0 ;;
+      # 맨 위 설명 묶음만 보여 준다(아래 .env 틀의 # 줄은 빼고)
+      awk 'NR==1{next} /^#/{print substr($0,2); next} {exit}' "$0"; exit 0 ;;
     *) die "알 수 없는 옵션: $1 (--help 참고)";;
   esac
 done
@@ -73,283 +68,9 @@ done
 # 옵션이 없을 때도 set -u 에서 멈추지 않게(bash 4.3 이하는 빈 배열을 "정의 안 됨"으로 본다)
 ensure_root ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 
-# ---- 시크릿·설정값 도우미 -----------------------------------------
-gen_secret() {  # $1=길이
-  if command -v openssl >/dev/null 2>&1; then
-    openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
-  else
-    head -c 128 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
-  fi
-}
-
-# compose 프로젝트 이름(폴더 이름 annual-leave). 이미지·볼륨 이름이 여기서 나온다(DEPLOY.md 4-1 의 -p annual-leave 와 같게)
-project_name() {
-  local n="${COMPOSE_PROJECT_NAME:-$(basename "$(pwd)")}"
-  printf '%s' "$n" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-'
-}
-backend_image() { printf '%s-backend' "$(project_name)"; }
-pgdata_volume() { printf '%s_pgdata' "$(project_name)"; }
-db_exists() { docker volume inspect "$(pgdata_volume)" >/dev/null 2>&1; }
-
-# 암호화 도구 실행. 값은 표준 입력으로만 넘긴다(명령 인자·프로세스 목록에 남지 않게). $1=encrypt|decrypt
-cipher() {
-  docker run --rm -i --network none --entrypoint java \
-    -v "$(pwd)/secrets/master_key:/run/keys/master_key:ro,z" "$(backend_image)" \
-    -Dloader.main="$TOOL_MAIN" -cp /app/app.jar "$TOOL_LAUNCHER" "$1" --key-file /run/keys/master_key
-}
-# $1 은 셸 변수로만 넘어간다(printf 는 셸 내장이라 새 프로세스를 만들지 않음)
-encrypt_value() { printf '%s' "$1" | cipher encrypt; }
-decrypt_value() { printf '%s' "$1" | cipher decrypt; }
-is_enc() { case "$1" in ENC\(*) return 0 ;; *) return 1 ;; esac; }
-# ENC 면 풀고, 아니면 그대로
-plain_of() { if is_enc "$1"; then decrypt_value "$1"; else printf '%s' "$1"; fi; }
-
-# .env 값 읽기(따옴표 한 겹은 벗긴다)
-env_get() {
-  [ -f .env ] || return 0
-  local line
-  line="$(grep -E "^$1=" .env | tail -n 1 || true)"
-  line="${line#*=}"; line="${line%\"}"; line="${line#\"}"
-  printf '%s' "$line"
-}
-# .env 값 쓰기: 있으면 바꾸고 없으면 끝에 더한다. 파일 권한·주인은 그대로 둔다(cat > 로 덮어씀)
-env_set() {
-  local tmp
-  tmp="$(mktemp)"
-  awk -v k="$1" -v v="$2" 'BEGIN{done=0} index($0, k"=")==1 {print k"="v; done=1; next} {print} END{if(!done) print k"="v}' \
-    .env > "$tmp"
-  cat "$tmp" > .env
-  rm -f "$tmp"
-}
-secret_get() { [ -f "secrets/$1" ] && cat "secrets/$1" || true; }
-secret_set() { printf '%s' "$2" > "secrets/$1"; chmod 644 "secrets/$1"; }
-
-# 백엔드 이미지(암호화 도구가 든 jar). 폐쇄망은 docker load 한 것을 쓰고, 아니면 지금 패키지의 app.jar 로 만든다
-ensure_backend_image() {
-  if [ "$OFFLINE" = 1 ]; then
-    docker image inspect "$(backend_image)" >/dev/null 2>&1 \
-      || die "백엔드 이미지 $(backend_image) 가 없습니다. 인터넷 PC 에서 만든 이미지를 docker load 하세요(DEPLOY.md 4-1)"
-    return 0
-  fi
-  c_info "백엔드 이미지 만들기(설정값 암호화 도구가 이 이미지의 app.jar 안에 있습니다)"
-  docker compose -f "$COMPOSE_FILE" build backend \
-    || die "백엔드 이미지를 만들지 못했습니다. 인터넷이 안 되면 --offline 으로 실행하세요(DEPLOY.md 4-1)"
-}
-
-# 마스터 키: 개인정보 칸과 ENC 설정값을 모두 여는 유일한 평문 파일
-prepare_master_key() {
-  [ -f secrets/master_key ] && return 0
-  if [ -s secrets/data_key ]; then
-    # 예전 이름. 같은 값으로 새 이름을 만들고, data_key 는 바꾸지도 지우지도 않는다(키가 바뀌면 저장된 개인정보를 못 푼다)
-    cp -p secrets/data_key secrets/master_key
-    c_ok "secrets/data_key 와 같은 값으로 secrets/master_key 를 만들었습니다(data_key 는 그대로 둡니다)"
-    return 0
-  fi
-  if db_exists; then
-    die "DB($(pgdata_volume))는 있는데 마스터 키(secrets/master_key, 예전 data_key)가 없습니다. 새 키를 만들면 저장된 개인정보를 풀 수 없으니, 서버 밖에 보관한 키를 secrets/master_key 에 넣고 다시 실행하세요"
-  fi
-  if command -v openssl >/dev/null 2>&1; then
-    openssl rand -hex 32 | tr -d '\n' > secrets/master_key
-  else
-    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/master_key
-  fi
-  c_ok "secrets/master_key 생성(무작위 마스터 키)"
-  c_warn "secrets/master_key 사본을 서버 밖에 따로 보관하세요. 잃으면 개인정보(이메일·이름·사유)·백업·ENC 설정값을 풀 수 없습니다"
-}
-
-# 시크릿 폴더: 마스터 키(평문)와 ENC 값 파일들. DB 비밀번호는 DB 를 처음 만들 때(init_db) 정한다
-prepare_secrets() {
-  mkdir -p secrets
-  chmod 700 secrets
-  prepare_master_key
-  [ -f secrets/mail_password ]   || { : > secrets/mail_password;   c_ok "secrets/mail_password 생성(빈 파일)"; }
-  [ -f secrets/holiday_api_key ] || { : > secrets/holiday_api_key; c_ok "secrets/holiday_api_key 생성(빈 파일)"; }
-  # 파일은 644: 컨테이너 비-root(appuser) 사용자가 /run/secrets 를 읽어야 함.
-  # 상위 디렉터리가 700 이라 호스트의 다른 사용자는 진입 불가 → 실질 보호 유지.
-  find secrets -maxdepth 1 -type f -exec chmod 644 {} +
-}
-
-# 백업 폴더(정책 › 백업). 앱은 컨테이너 안에서 일반 계정(appuser, uid 10001)으로 돈다. 서버 폴더가 없으면 Docker 가
-# root 소유로 만들어 앱이 백업 파일을 쓰지 못하므로, 미리 만들고 주인을 앱 계정으로 바꿔 둔다.
-# 위치는 .env 의 BACKUP_DIR(있으면), 없으면 docker-compose.prod.yml 기본값과 같은 /var/backups/annual-leave.
-# install.sh 를 실행할 때마다(하위 명령 포함) .env 를 다시 읽어 준비한다. 이미 있으면 주인·권한만 다시 맞춘다
-prepare_backup_dir() {
-  local dir
-  dir="$(env_get BACKUP_DIR | tr -d '\r')"
-  # 비어 있으면 compose(${BACKUP_DIR:-…})와 같은 기본 위치
-  dir="${dir:-/var/backups/annual-leave}"
-  # 아래에서 chown -R 하므로 위험한 위치는 아무것도 바꾸지 않고 멈춘다(2026-11-10 점검 L11).
-  # 끝의 / 는 떼고 비교한다(/var/ = /var). 하위 폴더(/var/backups/annual-leave 등)는 괜찮다
-  while [ "${#dir}" -gt 1 ] && [ "${dir%/}" != "$dir" ]; do dir="${dir%/}"; done
-  case "$dir" in
-    /*) ;;
-    *) die "BACKUP_DIR($dir)은 / 로 시작하는 절대 경로여야 합니다. .env 를 고친 뒤 다시 실행하세요(예: /var/backups/annual-leave)" ;;
-  esac
-  case "$dir" in
-    /|/bin|/boot|/dev|/etc|/home|/lib|/lib32|/lib64|/libx32|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var)
-      die "BACKUP_DIR($dir)은 시스템 폴더라 쓸 수 없습니다(폴더 전체의 주인을 바꾸게 됩니다). .env 에 /var/backups/annual-leave 같은 하위 폴더를 적은 뒤 다시 실행하세요" ;;
-  esac
-  # //var 나 /var/../etc 처럼 적어 위 검사를 비껴가지 못하게
-  case "$dir/" in
-    *//*|*/../*|*/./*) die "BACKUP_DIR($dir)에 // 나 . · .. 을 쓸 수 없습니다. .env 에 실제 폴더 경로를 적은 뒤 다시 실행하세요" ;;
-  esac
-  mkdir -p "$dir/import"
-  chown -R 10001:10001 "$dir"
-  # 백업 파일에는 전 직원 정보가 들어 있으므로 앱 계정(과 root)만 접근
-  chmod 700 "$dir"
-  c_ok "백업 폴더 준비: $dir (주인 uid 10001)"
-}
-
-cleanup_init() {
-  if [ -n "$INIT_TMP" ]; then rm -rf "$INIT_TMP"; INIT_TMP=""; fi
-  docker rm -f "$INIT_CONTAINER" >/dev/null 2>&1 || true
-}
-
-# DB 처음 만들기(볼륨이 없을 때만). postgres 이미지는 DB 이름·사용자·비밀번호를 데이터 폴더가 비었을 때 한 번만 쓰고
-# 암호문은 풀 수 없다. 그래서 평문 임시 파일(root 만, 600)로 한 번 만들고, 끝나면 .env·secrets 에 ENC 만 남긴다.
-# 볼륨을 다시 만들 때(복원·재설치)도 같은 함수: 지금 .env·secrets 의 값(ENC 면 풀어서)을 그대로 쓴다
-init_db() {
-  local vol cur db user pw enc_db enc_user enc_pw i ok
-  vol="$(pgdata_volume)"
-  if db_exists; then
-    c_ok "DB 볼륨($vol)이 이미 있습니다 — DB 만들기 건너뜀"
-    return 0
-  fi
-  c_info "DB 를 처음 만듭니다(볼륨 $vol)"
-  cur="$(env_get POSTGRES_DB)";   db="$(plain_of "${cur:-annual_leave}")"   || die "POSTGRES_DB 를 풀지 못했습니다(master_key 확인)"
-  cur="$(env_get POSTGRES_USER)"; user="$(plain_of "${cur:-leave}")"       || die "POSTGRES_USER 를 풀지 못했습니다(master_key 확인)"
-  cur="$(secret_get db_password)"
-  if [ -n "$cur" ]; then
-    pw="$(plain_of "$cur")" || die "secrets/db_password 를 풀지 못했습니다(master_key 확인)"
-  else
-    pw="$(gen_secret 28)"
-  fi
-  [ -n "$db" ] && [ -n "$user" ] && [ -n "$pw" ] || die "DB 이름·사용자·비밀번호 중 빈 값이 있습니다"
-  # 먼저 암호문을 만들어 둔다(DB 를 만든 뒤 암호화가 실패해 비밀번호를 잃는 일이 없게)
-  enc_db="$(encrypt_value "$db")"     || die "설정값 암호화 도구를 실행하지 못했습니다"
-  enc_user="$(encrypt_value "$user")" || die "설정값 암호화 도구를 실행하지 못했습니다"
-  enc_pw="$(encrypt_value "$pw")"     || die "설정값 암호화 도구를 실행하지 못했습니다"
-
-  trap cleanup_init EXIT
-  INIT_TMP="$(mktemp -d "$(pwd)/secrets/.init.XXXXXX")"
-  printf '%s' "$db"   > "$INIT_TMP/db"
-  printf '%s' "$user" > "$INIT_TMP/user"
-  printf '%s' "$pw"   > "$INIT_TMP/password"
-  chmod 600 "$INIT_TMP"/*
-  docker rm -f "$INIT_CONTAINER" >/dev/null 2>&1 || true
-  # *_FILE: 평문을 명령 인자·컨테이너 환경에 남기지 않는다(진입 스크립트가 root 로 한 번 읽고 지움)
-  docker compose -f "$COMPOSE_FILE" run -d --no-deps --name "$INIT_CONTAINER" \
-    -e POSTGRES_DB_FILE=/run/init/db -e POSTGRES_USER_FILE=/run/init/user -e POSTGRES_PASSWORD_FILE=/run/init/password \
-    -v "$INIT_TMP:/run/init:ro,z" postgres >/dev/null
-  # 처음 만들기(소켓 전용 임시 서버)가 끝나고 진짜 서버가 TCP 로 열릴 때까지 기다린다(최대 3분)
-  ok=0
-  for i in $(seq 1 90); do
-    [ "$(docker inspect -f '{{.State.Running}}' "$INIT_CONTAINER" 2>/dev/null || true)" = "true" ] || break
-    if docker exec "$INIT_CONTAINER" sh -c 'pg_isready -q -h "$(hostname)" -p 5432' >/dev/null 2>&1; then ok=1; break; fi
-    sleep 2
-  done
-  if [ "$ok" != 1 ]; then
-    docker logs --tail 30 "$INIT_CONTAINER" >&2 || true
-    cleanup_init
-    die "DB 를 만들지 못했습니다. 위 로그를 확인하고, 볼륨을 지운 뒤(docker volume rm $vol) 다시 실행하세요"
-  fi
-  docker stop "$INIT_CONTAINER" >/dev/null
-  cleanup_init
-  trap - EXIT
-
-  env_set POSTGRES_DB "$enc_db"
-  env_set POSTGRES_USER "$enc_user"
-  secret_set db_password "$enc_pw"
-  c_ok "DB 를 만들었습니다. DB 이름·사용자(.env)와 비밀번호(secrets/db_password)는 암호문(ENC)으로만 남겼습니다"
-}
-
-# 평문으로 남은 설정값을 ENC 로 바꾼다(예전 설치·사람이 평문으로 적은 값). 평문이어도 앱은 돌지만 바꾸기를 권한다
-convert_plaintext() {
-  local names=() name v ans enc
-  for name in MAIL_USERNAME MAIL_FROM POSTGRES_DB POSTGRES_USER; do
-    v="$(env_get "$name")"
-    [ -n "$v" ] && ! is_enc "$v" && names+=("$name")
-  done
-  for name in mail_password holiday_api_key db_password; do
-    v="$(secret_get "$name")"
-    [ -n "$v" ] && ! is_enc "$v" && names+=("$name")
-  done
-  [ ${#names[@]} -eq 0 ] && return 0
-  c_warn "평문으로 저장된 설정값이 있습니다: ${names[*]}"
-  read -rp "암호문(ENC)으로 바꿀까요? [Y/n]: " ans || ans=""
-  case "$ans" in n|N) c_info "그대로 둡니다(앱은 평문도 읽습니다)"; return 0 ;; esac
-  for name in "${names[@]}"; do
-    case "$name" in
-      MAIL_USERNAME|MAIL_FROM|POSTGRES_DB|POSTGRES_USER)
-        enc="$(encrypt_value "$(env_get "$name")")" || die "$name 을 암호화하지 못했습니다"
-        env_set "$name" "$enc" ;;
-      *)
-        enc="$(encrypt_value "$(secret_get "$name")")" || die "$name 을 암호화하지 못했습니다"
-        secret_set "$name" "$enc" ;;
-    esac
-    c_ok "$name → ENC"
-  done
-}
-
-# 하위 명령 encrypt-config: 평문을 입력받아 ENC 로 저장(비밀번호·키는 화면에 보이지 않게 입력)
-encrypt_config() {
-  local name label kind current state val enc changed=0
-  echo "======================================================"
-  echo "  설정값 넣기 · 바꾸기 (입력한 평문은 ENC 암호문으로 저장됩니다)"
-  echo "  엔터만 누르면 지금 값을 그대로 둡니다"
-  echo "======================================================"
-  for item in "MAIL_USERNAME|env|메일 계정(SMTP 로그인 아이디)" "MAIL_FROM|env|메일 발신 주소" \
-              "mail_password|secret|메일 계정 비밀번호" "holiday_api_key|secret|공공데이터포털 Decoding 키"; do
-    IFS='|' read -r name kind label <<< "$item"
-    if [ "$kind" = env ]; then current="$(env_get "$name")"; else current="$(secret_get "$name")"; fi
-    if [ -z "$current" ]; then state="비어 있음"; elif is_enc "$current"; then state="암호화됨"; else state="평문"; fi
-    if [ "$kind" = secret ]; then
-      read -rsp "$label ($name, 지금: $state): " val || val=""; echo
-    else
-      read -rp "$label ($name, 지금: $state): " val || val=""
-    fi
-    [ -z "$val" ] && continue
-    enc="$(encrypt_value "$val")" || die "$name 을 암호화하지 못했습니다"
-    if [ "$kind" = env ]; then env_set "$name" "$enc"; else secret_set "$name" "$enc"; fi
-    c_ok "$name 저장(ENC)"
-    changed=1
-  done
-  val=""
-  if [ "$changed" = 1 ]; then
-    c_info "앱은 켜질 때만 읽습니다. 이미 켜져 있으면 백엔드를 다시 만듭니다:"
-    echo "    docker compose -f $COMPOSE_FILE up -d --force-recreate backend"
-  fi
-}
-
-# 하위 명령 decrypt-config 이름: 운영자 확인용. 화면에 평문이 나온다
-decrypt_config() {
-  local v
-  case "$SUBARG" in
-    POSTGRES_DB|POSTGRES_USER|MAIL_USERNAME|MAIL_FROM) v="$(env_get "$SUBARG")" ;;
-    db_password|mail_password|holiday_api_key) v="$(secret_get "$SUBARG")" ;;
-    *) die "이름은 POSTGRES_DB POSTGRES_USER MAIL_USERNAME MAIL_FROM db_password mail_password holiday_api_key 중 하나입니다" ;;
-  esac
-  [ -n "$v" ] || die "$SUBARG 값이 비어 있습니다"
-  c_warn "화면에 평문이 나옵니다. 주변을 확인하고, 화면 기록·복사에 주의하세요" >&2
-  v="$(plain_of "$v")" || die "$SUBARG 를 풀지 못했습니다(master_key 확인)"
-  printf '%s\n' "$v"
-}
-
-# 하위 명령: 압축을 푼 annual-leave 폴더에서만. OS 선택·Docker 설치는 하지 않는다
-if [ -n "$SUBCMD" ]; then
-  [ -f "$COMPOSE_FILE" ] || die "$COMPOSE_FILE 이 있는 annual-leave 폴더에서 실행하세요"
-  command -v docker >/dev/null 2>&1 || die "Docker 가 없습니다. 먼저 sudo bash install.sh 로 설치하세요"
-  [ -f .env ] || die ".env 가 없습니다. 먼저 sudo bash install.sh 를 실행하세요"
-  prepare_secrets
-  prepare_backup_dir
-  if ! docker image inspect "$(backend_image)" >/dev/null 2>&1; then ensure_backend_image; fi
-  case "$SUBCMD" in
-    encrypt-config) encrypt_config ;;
-    decrypt-config) decrypt_config ;;
-    init-db)        init_db ;;
-  esac
-  exit 0
-fi
+# 다음 단계 명령(폐쇄망이면 --offline)
+SETUP_CMD="sudo bash setup.sh"
+if [ "$OFFLINE" = 1 ]; then SETUP_CMD="$SETUP_CMD --offline"; fi
 
 # ---- OS 선택 -------------------------------------------------------
 detect_os() {
@@ -465,67 +186,124 @@ else
     echo
     c_ok "Docker 설치는 완료되었습니다. 이후 수동으로:"
     echo "    tar xzf $DEFAULT_TARBALL && cd $APP_DIR"
-    echo "    sudo bash install.sh     # .env 준비, 마스터 키, DB 처음 만들기, 설정값 암호화"
+    echo "    sudo bash install.sh     # 마스터 키, 백업 폴더, .env 만들기"
     exit 0
   fi
 fi
 
+# ---- 공용 함수 불러오기 (패키지 폴더 안) ---------------------------
+[ -f "$COMMON_FILE" ] || die "$(pwd) 에 $COMMON_FILE 이 없습니다. 새 배포 패키지($DEFAULT_TARBALL)를 다시 풀고 실행하세요"
+# shellcheck source=install-common.sh
+. "./$COMMON_FILE"
+PKG_DIR="$(pwd)"
+
 # ---- 시크릿 준비 (마스터 키 · 빈 메일 비밀번호·공휴일 키 파일) -----
-# 마스터 키만 평문 파일이고, 나머지 값은 ENC 암호문으로 둔다(2026-11-12). 폴더 700
-# (회사 키 관리를 들이기 전 임시 방식, 2026-11-05)
 prepare_secrets
 
 # ---- 백업 폴더 준비 (정책 › 백업) ----------------------------------
-# 처음 실행 때는 .env 가 아직 없어 기본 위치만 만든다. .env 에서 BACKUP_DIR 을 바꾸면 install.sh 를 다시 실행할 때
+# 처음 실행 때는 .env 가 아직 없어 기본 위치(설치 폴더 안 backups/)만 만든다. .env 에서 BACKUP_DIR 을 바꾸면 setup.sh 를 실행할 때
 # (encrypt-config 등 하위 명령 포함) 그 위치로 만든다
 prepare_backup_dir
 
-# ---- .env 준비 ----------------------------------------------------
-if [ ! -f ".env" ]; then
-  cp .env.prod.example .env
-  c_warn ".env 를 생성했습니다. 반드시 값을 수정하세요:"
-  echo "    - SITE_ADDRESS / APP_ORIGIN (접속 주소·포트)"
-  echo "    - LICENSE_KEY / LICENSE_HOST (발급받은 라이선스)"
-  echo "    - (메일 사용 시) MAIL_HOST·MAIL_PORT"
-  echo "    - (백업 폴더를 바꿀 때) BACKUP_DIR — install.sh 를 다시 실행해야 그 폴더가 앱 계정(uid 10001) 소유로 준비됩니다"
-  echo "    - MAIL_USERNAME·MAIL_FROM·메일 비밀번호·공휴일 키는 다음 실행 때 install.sh 가 물어 암호문(ENC)으로 넣습니다"
-  echo "      (나중에: sudo bash install.sh encrypt-config)"
+# ---- .env 만들기 ---------------------------------------------------
+# 값 줄 끝에 설명(#)을 붙이지 않는다: docker compose 와 setup.sh(env_get)가 읽는 방식이 달라 값이 어긋날 수 있다
+write_env_template() {
+  # 권한은 644(root 소유): docker 그룹 사용자가 sudo 없이 docker compose 를 돌릴 때도 읽어야 한다.
+  # 비밀번호·키는 이 파일에 두지 않는다(secrets/ 에 ENC)
+  ( umask 022; cat > .env <<'EOF'
+# =====================================================================
+#  연차관리 운영 설정(.env) — install.sh 가 처음 한 번 만든 파일
+#  - 고친 뒤 annual-leave 폴더에서: sudo bash setup.sh   (폐쇄망: sudo bash setup.sh --offline)
+#  - 값 줄 끝에 설명(#)을 붙이지 마세요. 설명은 줄 위에만 씁니다
+#  - 비밀번호·키는 이 파일이 아니라 secrets/ 폴더에 암호문(ENC)으로 들어갑니다(DEPLOY.md 6-2)
+#  - 이 파일을 git·메신저·공유 폴더에 올리지 마세요
+#  - 이미 켜진 뒤 값을 바꾸면 sudo bash setup.sh 로 다시 켭니다(restart 는 새 값을 읽지 않음)
+# =====================================================================
+
+# ── 접속 주소 (아래 두 모드 중 하나로 세 줄을 맞춥니다, DEPLOY.md 1장) ──────
+#  [모드 A] 도메인 + HTTPS (권장, 운영용). 도메인의 DNS A 레코드가 이 서버 IP 를 가리켜야 인증서가 자동 발급됩니다
+#     SITE_ADDRESS=leave.example.com
+#     APP_ORIGIN=https://leave.example.com
+#     SESSION_COOKIE_SECURE=true
+#  [모드 B] 서버 IP + HTTP (임시·테스트용, 폐쇄망). 통신이 암호화되지 않습니다
+#     SITE_ADDRESS=:80
+#     APP_ORIGIN=http://<서버 IP>
+#     SESSION_COOKIE_SECURE=false
+#
+# 웹 서버(Caddy)가 받을 주소. 모드 A 는 도메인, 모드 B 는 :80
+SITE_ADDRESS=leave.example.com
+# 사용자가 브라우저에 입력하는 주소(https:// 또는 http:// 포함, 끝에 / 없이). 메일 속 링크와 허용 출처(CORS)의 기준
+APP_ORIGIN=https://leave.example.com
+# 로그인 쿠키를 HTTPS 에서만 보낼지. 모드 A 는 true(기본), 모드 B(HTTP)는 false (true 로 두면 로그인되지 않음)
+SESSION_COOKIE_SECURE=true
+
+# ── 데이터베이스 ─────────────────────────────────────────────────
+# DB 이름과 사용자(기본 annual_leave · leave). setup.sh 가 DB 를 처음 만들기 전에만 바꿀 수 있습니다.
+# DB 를 만든 뒤에는 setup.sh 가 두 줄을 암호문 ENC(…) 로 바꿔 둡니다. 그 뒤에는 고치지 마세요
+# (DB 안의 이름·사용자는 처음 만들 때 정해져, 이 파일만 바꾸면 접속하지 못합니다).
+# DB 비밀번호는 적지 않습니다. setup.sh 가 무작위로 정해 secrets/db_password 에 암호문으로 둡니다
+POSTGRES_DB=annual_leave
+POSTGRES_USER=leave
+
+# ── 라이선스 (필수) ──────────────────────────────────────────────
+# 발급받은 라이선스 문자열. 비어 있거나 틀리면 로그인을 포함한 모든 기능이 막힙니다
+LICENSE_KEY=
+# 라이선스 발급 때 정한 설치처(host, 보통 도메인). 발급 때 값과 똑같아야 합니다
+LICENSE_HOST=
+
+# ── 메일(SMTP) ───────────────────────────────────────────────────
+# 계정 생성·비밀번호 재설정·엑셀 내보내기 비밀번호 메일에 필요합니다(DEPLOY.md 6-1-1)
+# SMTP 서버 주소. 기본 smtp.gmail.com(Gmail·Google Workspace). 다른 메일 서비스면 그 서버 주소
+MAIL_HOST=smtp.gmail.com
+# SMTP 포트. 기본 587
+MAIL_PORT=587
+# SMTP 로그인(인증)을 쓰는지. 기본 true
+MAIL_AUTH=true
+# STARTTLS(전송 암호화)를 쓰는지. 기본 true
+MAIL_STARTTLS=true
+# STARTTLS 를 꼭 써야 하는지. true(기본)면 암호화가 안 될 때 평문으로 보내지 않습니다.
+# 메일 서버가 STARTTLS 를 지원하지 않아 MAIL_STARTTLS 를 false 로 바꿀 때만 이것도 false
+MAIL_STARTTLS_REQUIRED=true
+# SMTP 계정(로그인 아이디)과 발신 주소는 여기에 적지 말고 비워 둡니다.
+# setup.sh 가 메일 비밀번호·공휴일 API 키와 함께 물어 암호문(ENC)으로 넣습니다(나중에 넣기·바꾸기: sudo bash setup.sh encrypt-config).
+# 발신 주소가 비어 있으면 docker-compose.prod.yml 의 기본 발신 주소를 씁니다
+MAIL_USERNAME=
+MAIL_FROM=
+
+# ── 백업 폴더 ────────────────────────────────────────────────────
+# 시스템 설정 › 백업 파일을 두는 서버 폴더. 비워 두면(기본) 설치 폴더 안 backups/ 입니다
+# (예: /home/annual-leave 에 설치하면 /home/annual-leave/backups). 새 버전 패키지를 풀어도 지워지지 않지만,
+# 설치 폴더를 지우면 백업도 함께 사라지므로 백업 사본은 서버 밖에도 따로 보관하세요.
+# 다른 디스크·NAS 에 두려면 백업 전용 폴더를 / 로 시작하는 절대 경로로 적습니다. 다음은 쓸 수 없습니다:
+#   - 상대 경로, // · . · .. 가 든 경로, /var · /home 같은 시스템 폴더 자체(링크로 가리켜도 실제 위치로 검사)
+#   - 설치 폴더 자체나 그 상위 폴더, secrets/ 안(설치 폴더·마스터 키의 주인이 앱 계정으로 바뀜)
+#   - 이미 파일이 든 폴더인데 주인이 앱 계정(uid 10001)이 아닌 곳(예: /var/backups). 아무것도 바꾸지 않고 멈춥니다
+# 바꾸면 다음 setup.sh 실행 때 그 폴더를 앱 계정(uid 10001) 소유로 준비하고, 다시 켤 때부터 그 폴더를 씁니다
+BACKUP_DIR=
+EOF
+  )
+  chmod 644 .env
+}
+
+if [ -f ".env" ]; then
+  c_ok ".env 가 이미 있습니다 — 덮어쓰지 않고 그대로 둡니다"
   echo
-  echo "    nano .env    # 편집 후 저장"
-  echo
-  c_info "수정을 마쳤으면 install.sh 를 다시 실행하세요:"
-  echo "    sudo bash install.sh$([ "$OFFLINE" = 1 ] && echo ' --offline')"
+  c_info "설정을 마무리하거나 새 버전으로 올리려면 setup.sh 를 실행하세요:"
+  echo "    cd $PKG_DIR && $SETUP_CMD"
   exit 0
 fi
 
-# ---- 이미지 · DB 처음 만들기 · 설정값 암호화 ------------------------
-ensure_backend_image
-init_db
-convert_plaintext
-mail_user="$(env_get MAIL_USERNAME)"
-if [ -z "$mail_user" ] || [ ! -s secrets/mail_password ] || [ ! -s secrets/holiday_api_key ]; then
-  c_warn "메일 계정·메일 비밀번호·공휴일 API 키 중 비어 있는 것이 있습니다(쓰지 않으면 그대로 둬도 됩니다)."
-  read -rp "지금 넣을까요? (평문으로 입력하면 ENC 로 저장) [y/N]: " ans || ans=""
-  case "$ans" in
-    y|Y) encrypt_config ;;
-    *) c_info "나중에 넣으려면: sudo bash install.sh encrypt-config" ;;
-  esac
-fi
-
-# ---- 기동 여부 확인 ------------------------------------------------
-UP_CMD="docker compose -f $COMPOSE_FILE up -d"
-[ "$OFFLINE" = 1 ] || UP_CMD="$UP_CMD --build"
+write_env_template
+c_ok ".env 를 만들었습니다: $PKG_DIR/.env"
+c_warn "setup.sh 를 실행하기 전에 .env 의 아래 값을 고치세요(줄마다 설명이 있습니다):"
+echo "    - SITE_ADDRESS · APP_ORIGIN · SESSION_COOKIE_SECURE (접속 주소. 모드 A 도메인+HTTPS / 모드 B 서버 IP+HTTP 는 false)"
+echo "    - LICENSE_KEY · LICENSE_HOST (발급받은 라이선스)"
+echo "    - (메일 사용 시) MAIL_HOST · MAIL_PORT (회사 메일 서버)"
+echo "    - (바꿀 때만) POSTGRES_DB · POSTGRES_USER — DB 를 처음 만들기 전인 지금만 바꿀 수 있습니다"
+echo "    - (다른 디스크에 둘 때만) BACKUP_DIR — 비워 두면 $PKG_DIR/backups. 바꾸면 setup.sh 가 그 폴더를 앱 계정(uid 10001) 소유로 준비합니다"
+echo "    - MAIL_USERNAME · MAIL_FROM 은 비워 두세요. setup.sh 가 메일 비밀번호·공휴일 키와 함께 물어 암호문(ENC)으로 넣습니다"
 echo
-read -rp "지금 컨테이너를 기동할까요? (.env 설정이 끝났을 때만) [y/N]: " go
-case "$go" in
-  y|Y)
-    $UP_CMD
-    echo
-    docker compose -f "$COMPOSE_FILE" ps
-    c_ok "기동 완료. 브라우저에서 접속 주소로 확인하세요."
-    ;;
-  *)
-    c_info ".env 확인 후 아래로 기동하세요:"
-    echo "    $UP_CMD"
-    ;;
-esac
+echo "    sudo nano $PKG_DIR/.env    # 편집 후 저장"
+echo
+c_info "고친 뒤 2단계를 실행하세요(DB 처음 만들기, 설정값 암호화, 컨테이너 켜기):"
+echo "    cd $PKG_DIR && $SETUP_CMD"

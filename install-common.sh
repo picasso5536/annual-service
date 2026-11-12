@@ -1,0 +1,190 @@
+# shellcheck shell=bash
+# =====================================================================
+#  연차관리 설치 스크립트 공용 함수 (직접 실행하지 않음)
+#  install.sh(1단계: 새 서버 준비)와 setup.sh(2단계: 설정 마무리·업데이트)가 불러 쓴다.
+#  배포 패키지(annual-leave 폴더) 안에 두 스크립트와 함께 들어 있다.
+#  불러 쓰는 쪽은 annual-leave 폴더로 옮긴 뒤 불러야 한다(아래 함수는 지금 폴더의 .env·secrets/ 를 쓴다).
+# =====================================================================
+
+# ---- 설정 ----------------------------------------------------------
+COMPOSE_FILE="docker-compose.prod.yml"
+# 설정값 암호화 도구(앱 jar 안). 서버에는 자바가 없으므로 백엔드 이미지로 돌린다
+TOOL_MAIN="com.company.leave.common.crypto.ConfigCipherTool"
+TOOL_LAUNCHER="org.springframework.boot.loader.launch.PropertiesLauncher"
+
+# ---- 유틸 ----------------------------------------------------------
+c_info()  { printf '\033[36m[INFO]\033[0m %s\n' "$*"; }
+c_ok()    { printf '\033[32m[ OK ]\033[0m %s\n' "$*"; }
+c_warn()  { printf '\033[33m[WARN]\033[0m %s\n' "$*"; }
+c_err()   { printf '\033[31m[ERR ]\033[0m %s\n' "$*" >&2; }
+die()     { c_err "$*"; exit 1; }
+
+# root 권한 확보(필요 시 sudo 로 재실행). "$0" 은 불러 쓴 스크립트(setup.sh)다
+ensure_root() {
+  if [ "$(id -u)" -ne 0 ]; then
+    c_info "root 권한이 필요합니다. sudo 로 다시 실행합니다..."
+    exec sudo -E bash "$0" "$@"
+  fi
+}
+
+# ---- 시크릿·설정값 도우미 -----------------------------------------
+gen_secret() {  # $1=길이
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
+  else
+    head -c 128 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"
+  fi
+}
+
+# compose 프로젝트 이름(폴더 이름 annual-leave). 이미지·볼륨 이름이 여기서 나온다(DEPLOY.md 4-1 의 -p annual-leave 와 같게)
+project_name() {
+  local n="${COMPOSE_PROJECT_NAME:-$(basename "$(pwd)")}"
+  printf '%s' "$n" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-'
+}
+backend_image() { printf '%s-backend' "$(project_name)"; }
+pgdata_volume() { printf '%s_pgdata' "$(project_name)"; }
+db_exists() { docker volume inspect "$(pgdata_volume)" >/dev/null 2>&1; }
+
+# 암호화 도구 실행. 값은 표준 입력으로만 넘긴다(명령 인자·프로세스 목록에 남지 않게). $1=encrypt|decrypt
+cipher() {
+  docker run --rm -i --network none --entrypoint java \
+    -v "$(pwd)/secrets/master_key:/run/keys/master_key:ro,z" "$(backend_image)" \
+    -Dloader.main="$TOOL_MAIN" -cp /app/app.jar "$TOOL_LAUNCHER" "$1" --key-file /run/keys/master_key
+}
+# $1 은 셸 변수로만 넘어간다(printf 는 셸 내장이라 새 프로세스를 만들지 않음)
+encrypt_value() { printf '%s' "$1" | cipher encrypt; }
+decrypt_value() { printf '%s' "$1" | cipher decrypt; }
+is_enc() { case "$1" in ENC\(*) return 0 ;; *) return 1 ;; esac; }
+# ENC 면 풀고, 아니면 그대로
+plain_of() { if is_enc "$1"; then decrypt_value "$1"; else printf '%s' "$1"; fi; }
+
+# .env 값 읽기(따옴표 한 겹은 벗긴다)
+env_get() {
+  [ -f .env ] || return 0
+  local line
+  line="$(grep -E "^$1=" .env | tail -n 1 || true)"
+  line="${line#*=}"; line="${line%\"}"; line="${line#\"}"
+  printf '%s' "$line"
+}
+# .env 값 쓰기: 있으면 바꾸고 없으면 끝에 더한다. 파일 권한·주인은 그대로 둔다(cat > 로 덮어씀)
+env_set() {
+  local tmp
+  tmp="$(mktemp)"
+  awk -v k="$1" -v v="$2" 'BEGIN{done=0} index($0, k"=")==1 {print k"="v; done=1; next} {print} END{if(!done) print k"="v}' \
+    .env > "$tmp"
+  cat "$tmp" > .env
+  rm -f "$tmp"
+}
+secret_get() { [ -f "secrets/$1" ] && cat "secrets/$1" || true; }
+secret_set() { printf '%s' "$2" > "secrets/$1"; chmod 644 "secrets/$1"; }
+
+# 마스터 키: 개인정보 칸과 ENC 설정값을 모두 여는 유일한 평문 파일
+prepare_master_key() {
+  [ -f secrets/master_key ] && return 0
+  if [ -s secrets/data_key ]; then
+    # 예전 이름. 같은 값으로 새 이름을 만들고, data_key 는 바꾸지도 지우지도 않는다(키가 바뀌면 저장된 개인정보를 못 푼다)
+    cp -p secrets/data_key secrets/master_key
+    c_ok "secrets/data_key 와 같은 값으로 secrets/master_key 를 만들었습니다(data_key 는 그대로 둡니다)"
+    return 0
+  fi
+  if db_exists; then
+    die "DB($(pgdata_volume))는 있는데 마스터 키(secrets/master_key, 예전 data_key)가 없습니다. 새 키를 만들면 저장된 개인정보를 풀 수 없으니, 서버 밖에 보관한 키를 secrets/master_key 에 넣고 다시 실행하세요"
+  fi
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 32 | tr -d '\n' > secrets/master_key
+  else
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/master_key
+  fi
+  c_ok "secrets/master_key 생성(무작위 마스터 키)"
+  c_warn "secrets/master_key 사본을 서버 밖에 따로 보관하세요. 잃으면 개인정보(이메일·이름·사유)·백업·ENC 설정값을 풀 수 없습니다"
+}
+
+# 시크릿 폴더: 마스터 키(평문)와 ENC 값 파일들. DB 비밀번호는 DB 를 처음 만들 때(setup.sh 의 init_db) 정한다.
+# 마스터 키만 평문 파일이고, 나머지 값은 ENC 암호문으로 둔다(2026-11-12). 폴더 700
+# (회사 키 관리를 들이기 전 임시 방식, 2026-11-05).
+# install.sh 가 처음 만들고, setup.sh 도 실행할 때마다 다시 부른다(이미 있으면 권한만 맞춤. 예전 data_key 옮기기 포함)
+prepare_secrets() {
+  mkdir -p secrets
+  chmod 700 secrets
+  prepare_master_key
+  [ -f secrets/mail_password ]   || { : > secrets/mail_password;   c_ok "secrets/mail_password 생성(빈 파일)"; }
+  [ -f secrets/holiday_api_key ] || { : > secrets/holiday_api_key; c_ok "secrets/holiday_api_key 생성(빈 파일)"; }
+  # 파일은 644: 컨테이너 비-root(appuser) 사용자가 /run/secrets 를 읽어야 함.
+  # 상위 디렉터리가 700 이라 호스트의 다른 사용자는 진입 불가 → 실질 보호 유지.
+  find secrets -maxdepth 1 -type f -exec chmod 644 {} +
+}
+
+# 백업 폴더(정책 › 백업). 앱은 컨테이너 안에서 일반 계정(appuser, uid 10001)으로 돈다. 서버 폴더가 없으면 Docker 가
+# root 소유로 만들어 앱이 백업 파일을 쓰지 못하므로, 미리 만들고 주인을 앱 계정으로 바꿔 둔다.
+# 위치는 .env 의 BACKUP_DIR(있으면), 없으면 설치 폴더(annual-leave) 안의 backups/
+# (docker-compose.prod.yml 기본값 ./backups 와 같은 곳. compose 는 상대 경로를 compose 파일 폴더 기준으로 읽는다, 2026-11-12).
+# install.sh 와 setup.sh 를 실행할 때마다(setup.sh 하위 명령 포함) .env 를 다시 읽어 준비한다. 이미 있으면 주인·권한만 다시 맞춘다.
+# 부르기 전에 설치 폴더로 옮겨 있어야 한다(지금 폴더 = 설치 폴더)
+
+# 시스템 폴더 자체(폴더 전체의 주인을 바꾸게 되는 곳)면 멈춘다. $1=검사할 경로, $2=안내에 보일 이름
+reject_system_dir() {
+  case "$1" in
+    /|/bin|/boot|/dev|/etc|/home|/lib|/lib32|/lib64|/libx32|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var)
+      die "BACKUP_DIR($2)은 시스템 폴더라 쓸 수 없습니다(폴더 전체의 주인을 바꾸게 됩니다). .env 의 BACKUP_DIR 을 비워 설치 폴더 안 backups/ 를 쓰거나, 백업 전용 하위 폴더를 적은 뒤 다시 실행하세요" ;;
+  esac
+}
+
+prepare_backup_dir() {
+  local raw dir real inst owner shown
+  # 설치 폴더(링크를 푼 실제 경로)
+  inst="$(pwd -P)"
+  raw="$(env_get BACKUP_DIR | tr -d '\r')"
+  # 비어 있으면 compose(${BACKUP_DIR:-./backups})와 같은 기본 위치: 설치 폴더 안 backups/
+  dir="${raw:-$inst/backups}"
+  # 아래에서 chown -R 하므로 위험한 위치는 아무것도 바꾸지 않고 멈춘다(2026-11-10 점검 L11, 2026-11-12 재점검 N1).
+  # 끝의 / 는 떼고 비교한다(/var/ = /var). 백업 전용 하위 폴더는 괜찮다
+  while [ "${#dir}" -gt 1 ] && [ "${dir%/}" != "$dir" ]; do dir="${dir%/}"; done
+  case "$dir" in
+    /*) ;;
+    *) die "BACKUP_DIR($dir)은 / 로 시작하는 절대 경로여야 합니다. .env 를 고친 뒤 다시 실행하세요(비워 두면 설치 폴더 안 backups/)" ;;
+  esac
+  reject_system_dir "$dir" "$dir"
+  # //var 나 /var/../etc 처럼 적어 위 검사를 비껴가지 못하게
+  case "$dir/" in
+    *//*|*/../*|*/./*) die "BACKUP_DIR($dir)에 // 나 . · .. 을 쓸 수 없습니다. .env 에 실제 폴더 경로를 적은 뒤 다시 실행하세요" ;;
+  esac
+
+  # 링크(심볼릭 링크)로 다른 곳을 가리켜도 실제 위치로 다시 검사한다. 아직 없는 폴더도 풀 수 있게 -m
+  real="$(realpath -m -- "$dir" 2>/dev/null || readlink -m -- "$dir" 2>/dev/null || true)"
+  [ -n "$real" ] || die "BACKUP_DIR($dir)의 실제 경로를 확인하지 못했습니다(realpath 또는 readlink 가 필요합니다)"
+  shown="$dir"; [ "$real" = "$dir" ] || shown="$dir → 실제 $real"
+  case "$real" in
+    /*) ;;
+    *) die "BACKUP_DIR($shown)의 실제 경로가 절대 경로가 아닙니다. .env 를 확인하세요" ;;
+  esac
+  reject_system_dir "$real" "$shown"
+
+  # 설치 폴더 자체나 그 상위 폴더면 설치 폴더 전체(secrets/ 포함)의 주인이 앱 계정으로 바뀐다. secrets/ 안도 마찬가지
+  if [ "$real" = "$inst" ]; then
+    die "BACKUP_DIR($shown)이 설치 폴더와 같습니다. 설치 폴더 전체의 주인이 앱 계정으로 바뀌므로 쓸 수 없습니다. .env 의 BACKUP_DIR 을 비워 $inst/backups 를 쓰세요"
+  fi
+  case "$inst/" in
+    "$real"/*) die "BACKUP_DIR($shown)이 설치 폴더($inst)를 품은 상위 폴더입니다. 마스터 키가 든 secrets/ 까지 앱 계정 소유가 되므로 쓸 수 없습니다. .env 의 BACKUP_DIR 을 비워 $inst/backups 를 쓰세요" ;;
+  esac
+  case "$real/" in
+    "$inst/secrets"/*) die "BACKUP_DIR($shown)이 secrets/ 폴더 안입니다. 마스터 키 폴더의 주인이 바뀌므로 쓸 수 없습니다. .env 의 BACKUP_DIR 을 비워 $inst/backups 를 쓰세요" ;;
+  esac
+
+  # 이미 있는 폴더: 다른 용도로 쓰던 폴더(예: /var/backups 의 시스템 백업)를 통째로 가져가지 않게,
+  # 비어 있지 않은데 주인이 앱 계정(uid 10001)이 아니면 아무것도 바꾸지 않고 멈춘다
+  if [ -e "$real" ] && [ ! -d "$real" ]; then
+    die "BACKUP_DIR($shown)이 폴더가 아니라 파일입니다. .env 의 BACKUP_DIR 을 확인하세요"
+  fi
+  if [ -d "$real" ] && [ -n "$(ls -A -- "$real" 2>/dev/null)" ]; then
+    owner="$(stat -c %u -- "$real" 2>/dev/null || true)"
+    if [ "$owner" != 10001 ]; then
+      die "BACKUP_DIR($shown)은 이미 파일이 든 폴더이고 주인이 앱 계정(uid 10001)이 아닙니다(지금 주인 uid ${owner:-?}). 다른 프로그램이 쓰는 폴더일 수 있어 아무것도 바꾸지 않았습니다. ls -la $real 로 안의 파일을 확인하고, 백업 전용 새 폴더를 적거나 BACKUP_DIR 을 비워 설치 폴더 안 backups/ 를 쓰세요. 이 폴더가 예전 백업 폴더가 맞으면 직접 sudo chown -R 10001:10001 $real 한 뒤 다시 실행하세요"
+    fi
+  fi
+
+  mkdir -p "$real/import"
+  chown -R 10001:10001 "$real"
+  # 백업 파일에는 전 직원 정보가 들어 있으므로 앱 계정(과 root)만 접근
+  chmod 700 "$real"
+  c_ok "백업 폴더 준비: $shown (주인 uid 10001)"
+}
