@@ -60,10 +60,11 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         if (email == null) {
             return Optional.empty();
         }
-        // 지문 칸에 유일 제약이 있어 많아야 한 명
+        // 지문 칸에 유일 제약이 있어 많아야 한 명. getResultStream 은 쓰지 않는다: 트랜잭션 밖(로그인 등)에서 부르면
+        // 공유 EntityManager 가 호출 직후 닫혀 결과를 읽기 전에 ResultSet 이 닫힌다(통합 테스트에서 확인)
         return em.createQuery("select e from Employee e where e.emailHash = :hash", Employee.class)
                 .setParameter("hash", blindIndex.email(email))
-                .getResultStream()
+                .getResultList().stream()
                 .findFirst();
     }
 
