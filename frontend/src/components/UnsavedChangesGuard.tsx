@@ -47,6 +47,9 @@ export default function UnsavedChangesGuard() {
   useEffect(() => {
     if (!dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      // 방금 discardAll() 로 버리고 페이지를 새로 여는 경우(세션 끊김, 다른 사람 로그인)는 다시 그려지기 전이라
+      // 이 처리기가 아직 붙어 있다: 지금 목록을 다시 보고 비었으면 경고하지 않는다
+      if (Object.keys(useUnsavedChangesStore.getState().entries).length === 0) return;
       e.preventDefault();
       e.returnValue = "";
     };
