@@ -77,18 +77,28 @@ public class BackupService {
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
 
-    /** pg_dump 접속 대상. JDBC 주소(jdbc:postgresql://host:port/db)에서 꺼낸다. */
+    /**
+     * pg_dump 접속 대상. JDBC 주소(jdbc:postgresql://host:port/db)에서 꺼낸다.
+     * 읽지 못할 때 오류 문구에 주소를 싣지 않는다: 이 문구는 서버 로그에 남는데, 주소의 호스트·DB 이름은 암호화해 둔 설정값(ENC)을
+     * 푼 값이다(2026-11-12 재점검 E5).
+     */
     record DbTarget(String host, int port, String database, String username, String password) {
 
         static DbTarget fromJdbcUrl(String jdbcUrl, String username, String password) {
             String prefix = "jdbc:postgresql://";
             if (jdbcUrl == null || !jdbcUrl.startsWith(prefix)) {
-                throw new IllegalArgumentException("지원하지 않는 DB 주소: " + jdbcUrl);
+                throw new IllegalArgumentException("DB 주소가 jdbc:postgresql:// 로 시작하지 않습니다.");
             }
-            URI uri = URI.create(jdbcUrl.substring("jdbc:".length()));
+            URI uri;
+            try {
+                uri = URI.create(jdbcUrl.substring("jdbc:".length()));
+            } catch (IllegalArgumentException e) {
+                // URI 파서 문구에는 주소가 그대로 들어가므로 버린다
+                throw new IllegalArgumentException("DB 주소 형식이 올바르지 않습니다.");
+            }
             String path = uri.getPath();
             if (uri.getHost() == null || path == null || path.length() < 2) {
-                throw new IllegalArgumentException("DB 주소에서 호스트·DB 이름을 읽을 수 없음: " + jdbcUrl);
+                throw new IllegalArgumentException("DB 주소에서 호스트·DB 이름을 읽을 수 없습니다.");
             }
             return new DbTarget(uri.getHost(), uri.getPort() < 0 ? 5432 : uri.getPort(), path.substring(1),
                     username, password);
@@ -124,8 +134,8 @@ public class BackupService {
         try {
             return DbTarget.fromJdbcUrl(jdbcUrl, username, password);
         } catch (IllegalArgumentException e) {
-            // 앱 기동은 막지 않고, 백업할 때 실패로 알린다
-            log.warn("백업 비활성: {}", e.getMessage());
+            // 앱 기동은 막지 않고, 백업할 때 실패로 알린다. 로그에는 주소(호스트·DB 이름)를 남기지 않는다(재점검 E5)
+            log.warn("백업 비활성: DB 접속 주소(spring.datasource.url)를 읽을 수 없습니다. {}", e.getMessage());
             return null;
         }
     }

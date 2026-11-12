@@ -23,8 +23,9 @@ public class FutureLeaveCountController {
 
     private final FutureLeaveCountService service;
 
-    @Operation(summary = "아직 시작하지 않은 휴가 수",
-            description = "결재 대기·승인·취소 요청 중이면서 시작일이 오늘보다 뒤인 신청 수. employeeId 를 주면 그 직원만, "
+    @Operation(summary = "끝나지 않은 휴가 수",
+            description = "결재 대기·승인·취소 요청 중이면서 종료일이 오늘이나 그 뒤인 신청 수(아직 시작하지 않은 휴가와 진행 중인 "
+                    + "휴가). employeeId 를 주면 그 직원만, "
                     + "없으면 모든 직원. 이 휴가들은 부여 기준·회계연도 시작일·입사일을 바꿔도 연차 기간을 다시 계산하지 않는다.")
     @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
     @GetMapping("/future-count")

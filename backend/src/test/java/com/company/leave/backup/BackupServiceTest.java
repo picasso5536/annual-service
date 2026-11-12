@@ -533,4 +533,21 @@ class BackupServiceTest {
         assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:h2:mem:test", "u", "p"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    // 주소를 읽지 못한 이유는 기동 때 서버 로그("백업 비활성")에 남는다. 주소의 호스트·DB 이름은 암호화해 둔 설정값을 푼 값이라
+    // 문구에 싣지 않는다(2026-11-12 재점검 E5: 예전에는 주소 전체가 로그에 찍혔다)
+    @Test
+    @DisplayName("JDBC 주소를 읽지 못해도 오류 문구에 호스트와 DB 이름을 싣지 않는다")
+    void parseErrorsDoNotRevealHostOrDbName() {
+        // when & then: PostgreSQL 이 아닌 주소, DB 이름이 빠진 주소, 형식이 깨진 주소 모두 문구에 주소 조각이 없다
+        assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:mysql://secret-host:3306/secret_db", "u", "p"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .message().doesNotContain("secret");
+        assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:postgresql://secret-host:5432/", "u", "p"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .message().doesNotContain("secret");
+        assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:postgresql://secret host/secret_db", "u", "p"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .message().doesNotContain("secret");
+    }
 }
