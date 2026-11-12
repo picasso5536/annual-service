@@ -17,6 +17,7 @@ import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
@@ -219,6 +220,11 @@ public class LeaveRequestService {
         }
         lockEmployee(req.employeeId());
         Employee employee = employeeService.getEntity(req.employeeId());
+        // 강제 등록은 바로 승인 상태라 연차를 빼고 캘린더·메일까지 나간다. 퇴사자에게는 하지 않는다(포상 지급과 같은 규칙,
+        // Fable 점검 2026-11-12 L6)
+        if (employee.getStatus() == EmployeeStatus.RESIGNED) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "퇴사한 직원의 휴가는 등록할 수 없습니다.");
+        }
         LeaveType type = leaveTypeService.getEntity(req.leaveTypeId());
         LeavePolicy policy = policyService.getActivePolicy();
         if (!type.isActive() || !policy.allows(type.getPortion())) {
@@ -846,13 +852,19 @@ public class LeaveRequestService {
     }
 
     /**
-     * 승인 검사: 연차 사용 금지 기간, 경조사·공가 규정 연간 횟수, 이미 승인된 휴가와의 겹침, 승인 시점 잔여 연차, 병가 조건.
+     * 승인 검사: 신청자 퇴사 여부, 연차 사용 금지 기간, 경조사·공가 규정 연간 횟수, 이미 승인된 휴가와의 겹침,
+     * 승인 시점 잔여 연차, 병가 조건.
      * 인사관리자 강제 등록은 이 검사를 거치지 않는다(금지 기간에도 등록할 수 있다).
      * 잔액·상태는 바꾸지 않는다(잔액 행이 없으면 빈 행을 만드는 것만 한다). 걸리면 BusinessException.
      * 사람의 승인과 자동 승인이 같이 쓴다: 검사가 모두 끝난 뒤에만 {@link #confirmApproval} 로 바꾸므로, 자동 승인이
      * 검사에 걸려도 반쯤 처리된 채로 남지 않는다.
      */
     private void checkApprovable(LeaveRequest request) {
+        // 결재 대기 중에 퇴사 처리된 직원의 휴가는 승인하지 않는다: 승인하면 연차를 빼고 캘린더에 올리고 참조 메일까지
+        // 나간다. 반려·취소는 그대로 된다(포상 승인과 같은 규칙, Fable 점검 2026-11-12 L6)
+        if (request.getEmployee().getStatus() == EmployeeStatus.RESIGNED) {
+            throw new BusinessException(ErrorCode.CONFLICT, "퇴사한 직원의 휴가는 승인할 수 없습니다. 반려해 주세요.");
+        }
         // 신청한 뒤 금지 기간이 생겼는데 결재 대기로 남은 신청(금지 기간 저장과 같은 때 낸 신청 등)은 승인하지 않는다.
         // 금지 기간 저장은 그때 보이는 결재 대기를 자동 반려하지만, 아직 커밋되지 않은 신청은 못 본다(오류 분석 L4)
         if (!request.getLeaveType().isAllowedDuringBlackout()

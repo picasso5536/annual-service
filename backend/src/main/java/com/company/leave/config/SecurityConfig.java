@@ -96,6 +96,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/**").authenticated()
                         // 정적 프론트엔드(SPA)·자원은 공개
                         .anyRequest().permitAll())
+                // 로그인 뒤 "원래 가려던 요청"으로 돌려보내는 기능은 쓰지 않는다(SPA 가 직접 이동).
+                // 켜 두면 로그인 안 한 GET /api/... 마다 세션(spring_session 행)이 하나씩 생긴다(Fable 점검 2026-11-12 L1).
+                .requestCache(cache -> cache.disable())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authEntryPoints.authenticationEntryPoint())
                         .accessDeniedHandler(authEntryPoints.accessDeniedHandler()))
