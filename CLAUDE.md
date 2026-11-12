@@ -168,6 +168,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 
 **Scheduled jobs (`batch/`, `backup/`)**
 - Jobs: holiday sync 00:10, accrual (daily at `leave_policy.grant_run_time`, set on the 연차 정책 tab, default 01:00), promotion 09:00, and auto backup.
+  - Holiday sync (00:10 and startup) goes through `HolidaySyncService.syncWithFallback`: with a key it syncs this and next year from the API; if this year failed or there is no key, and this year has no holidays, it inserts the eight fixed solar holidays (`calendar/holiday/FixedHolidays`) for the current Seoul year. No lunar, substitute or election holidays (air-gapped servers add them with psql). An API failure is still recorded as a failure, with the inserted count (2026-11-12, `docs/decisions/2026-11-12-holiday-airgap-fallback.md`).
 - Accrual and auto backup are registered dynamically on `TaskScheduler` (from `leave_policy` and `backup_settings`); they are not fixed `@Scheduled` jobs and are rescheduled on startup, on save and after a restore.
 - Jobs that change leave data (accrual, holiday sync, including manual runs) never run during a restore: `MaintenanceMode.runDataJob`/`tryStartJob` and `RestoreService` wait for each other. Jobs skipped during a restore are recorded after it ends (`MaintenanceMode.runAfterEnd`).
 - Every job records runs through `JobRunRecorder` and must appear in `AutomationService`, which is the 자동화 tab.
@@ -180,7 +181,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `MaintenanceFilter` returns 503 `MAINTENANCE` for `/api/**` while a restore runs. `MaintenanceSchedulingAspect` skips scheduled jobs during that time.
 
 **Startup**
-- Seed data (admin, policy, leave types, holidays) is inserted by `config/init/*Initializer` (ApplicationRunner), not by migrations.
+- Seed data (admin, policy, leave types, special leave rules) is inserted by `config/init/*Initializer` (ApplicationRunner), not by migrations. Holidays come from `HolidayStartupSync` (`@Order(3)`, only when this year has none: API first, else the fixed solar holidays); there is no hard-coded holiday year any more (2026-11-12).
 
 **Database migrations**
 - Flyway lives in `resources/db/migration`. History was squashed into `V1__baseline.sql`; there is no production DB yet. Add new `V{n}__*.sql` files.
