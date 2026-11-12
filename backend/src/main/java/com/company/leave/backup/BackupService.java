@@ -77,18 +77,28 @@ public class BackupService {
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
 
-    /** pg_dump 접속 대상. JDBC 주소(jdbc:postgresql://host:port/db)에서 꺼낸다. */
+    /**
+     * pg_dump 접속 대상. JDBC 주소(jdbc:postgresql://host:port/db)에서 꺼낸다.
+     * 읽지 못할 때 오류 문구에 주소를 싣지 않는다: 이 문구는 서버 로그에 남는데, 주소의 호스트·DB 이름은 암호화해 둔 설정값(ENC)을
+     * 푼 값이다(2026-11-12 재점검 E5).
+     */
     record DbTarget(String host, int port, String database, String username, String password) {
 
         static DbTarget fromJdbcUrl(String jdbcUrl, String username, String password) {
             String prefix = "jdbc:postgresql://";
             if (jdbcUrl == null || !jdbcUrl.startsWith(prefix)) {
-                throw new IllegalArgumentException("지원하지 않는 DB 주소: " + jdbcUrl);
+                throw new IllegalArgumentException("DB 주소가 jdbc:postgresql:// 로 시작하지 않습니다.");
             }
-            URI uri = URI.create(jdbcUrl.substring("jdbc:".length()));
+            URI uri;
+            try {
+                uri = URI.create(jdbcUrl.substring("jdbc:".length()));
+            } catch (IllegalArgumentException e) {
+                // URI 파서 문구에는 주소가 그대로 들어가므로 버린다
+                throw new IllegalArgumentException("DB 주소 형식이 올바르지 않습니다.");
+            }
             String path = uri.getPath();
             if (uri.getHost() == null || path == null || path.length() < 2) {
-                throw new IllegalArgumentException("DB 주소에서 호스트·DB 이름을 읽을 수 없음: " + jdbcUrl);
+                throw new IllegalArgumentException("DB 주소에서 호스트·DB 이름을 읽을 수 없습니다.");
             }
             return new DbTarget(uri.getHost(), uri.getPort() < 0 ? 5432 : uri.getPort(), path.substring(1),
                     username, password);
@@ -124,8 +134,8 @@ public class BackupService {
         try {
             return DbTarget.fromJdbcUrl(jdbcUrl, username, password);
         } catch (IllegalArgumentException e) {
-            // 앱 기동은 막지 않고, 백업할 때 실패로 알린다
-            log.warn("백업 비활성: {}", e.getMessage());
+            // 앱 기동은 막지 않고, 백업할 때 실패로 알린다. 로그에는 주소(호스트·DB 이름)를 남기지 않는다(재점검 E5)
+            log.warn("백업 비활성: DB 접속 주소(spring.datasource.url)를 읽을 수 없습니다. {}", e.getMessage());
             return null;
         }
     }
@@ -163,7 +173,7 @@ public class BackupService {
             BackupProcessRunner.Result result = runPgDump(tmp);
             if (result.exitCode() != 0) {
                 // pg_dump 출력(DB 호스트·사용자 이름이 들어 있을 수 있다)은 서버 로그에만 남기고 화면·알림에는 종료 코드만
-                log.warn("pg_dump 실패(종료 코드 {}): {}", result.exitCode(), result.output());
+                log.warn("pg_dump 실패(종료 코드 {}): {}", result.exitCode(), forLog(result.output()));
                 throw failed("pg_dump 종료 코드 " + result.exitCode() + ". " + SEE_SERVER_LOG);
             }
             Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
@@ -370,7 +380,7 @@ public class BackupService {
         BackupProcessRunner.Result result = runTool(List.of(props.tool("pg_restore"), "--data-only",
                 "--table=flyway_schema_history", "-f", "-", dump.toString()), Map.of(), Duration.ofMinutes(2));
         if (result.exitCode() != 0) {
-            log.warn("백업 안의 DB 버전 기록 확인 실패(종료 코드 {}): {}", result.exitCode(), result.output());
+            log.warn("백업 안의 DB 버전 기록 확인 실패(종료 코드 {}): {}", result.exitCode(), forLog(result.output()));
             throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE);
         }
         return result.output();
@@ -469,6 +479,34 @@ public class BackupService {
             throw failed("DB 접속 주소(spring.datasource.url)를 읽을 수 없습니다.");
         }
         return List.of("-h", db.host(), "-p", String.valueOf(db.port()), "-U", db.username(), "-d", db.database());
+    }
+
+    /**
+     * 서버 로그에 남길 도구(pg_dump·pg_restore·psql) 출력. 접속 설정에서 아는 DB 이름·사용자·호스트를 {@code ***} 로 가린다
+     * (2026-11-12 재점검 E5 후속, 사용자 결정: 이 값들은 암호화해 둔 설정값을 푼 값이다). 오류 문장("connection refused" 등)은
+     * 원인을 찾을 수 있게 그대로 둔다. 화면·자동화 기록에는 원래도 종료 코드만 나간다.
+     */
+    String forLog(String output) {
+        return masked(output, db);
+    }
+
+    /**
+     * text 에서 db 의 DB 이름·사용자·호스트를 {@code ***} 로 바꾼다. 비었거나 2자 이하인 값은 엉뚱한 글자를 가릴 수 있어 건너뛴다.
+     * 긴 값부터 바꾼다: 사용자 {@code leave} 를 먼저 바꾸면 DB 이름 {@code annual_leave} 가 {@code annual_***} 로 일부만 가려진다.
+     */
+    static String masked(String text, DbTarget db) {
+        if (text == null || db == null) {
+            return text;
+        }
+        List<String> secrets = Stream.of(db.database(), db.username(), db.host())
+                .filter(v -> v != null && v.length() > 2)
+                .sorted(Comparator.comparingInt(String::length).reversed())
+                .toList();
+        String result = text;
+        for (String secret : secrets) {
+            result = result.replace(secret, "***");
+        }
+        return result;
     }
 
     /** DB 비밀번호 환경변수(PGPASSWORD). 명령 인자로 넘기지 않는다(프로세스 목록 노출 방지). */

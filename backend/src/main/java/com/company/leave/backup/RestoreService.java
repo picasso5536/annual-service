@@ -247,7 +247,7 @@ public class RestoreService {
         BackupProcessRunner.Result list = backups.runTool(List.of(backups.tool("pg_restore"), "--list",
                 readable.toString()), Map.of(), CHECK_TIMEOUT);
         if (list.exitCode() != 0) {
-            log.warn("[복원] 올바른 백업 파일이 아님: {} ({})", file.getFileName(), list.output());
+            log.warn("[복원] 올바른 백업 파일이 아님: {} ({})", file.getFileName(), backups.forLog(list.output()));
             throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE);
         }
         String version = info.map(BackupInfo::dbVersion).filter(StringUtils::hasText)
@@ -352,7 +352,7 @@ public class RestoreService {
                     "-f", sql.toString(), readable.toString()), Map.of(), RESTORE_TIMEOUT);
             if (toSql.exitCode() != 0) {
                 // 도구 출력은 서버 로그에만(이벤트 로그·화면에는 종료 코드만, 보안 점검 L13)
-                log.warn("[복원] pg_restore 실패(종료 코드 {}): {}", toSql.exitCode(), toSql.output());
+                log.warn("[복원] pg_restore 실패(종료 코드 {}): {}", toSql.exitCode(), backups.forLog(toSql.output()));
                 throw new IllegalStateException("pg_restore 종료 코드 " + toSql.exitCode());
             }
             List<String> psql = new ArrayList<>(List.of(backups.tool("psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1",
@@ -361,7 +361,7 @@ public class RestoreService {
             psql.addAll(List.of("-f", reset.toString(), "-f", sql.toString()));
             BackupProcessRunner.Result applied = backups.runTool(psql, backups.passwordEnv(), RESTORE_TIMEOUT);
             if (applied.exitCode() != 0) {
-                log.warn("[복원] psql 실패(종료 코드 {}): {}", applied.exitCode(), applied.output());
+                log.warn("[복원] psql 실패(종료 코드 {}): {}", applied.exitCode(), backups.forLog(applied.output()));
                 throw new IllegalStateException("psql 종료 코드 " + applied.exitCode());
             }
         } catch (IOException e) {

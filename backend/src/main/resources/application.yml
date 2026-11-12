@@ -78,6 +78,12 @@ server:
   # Caddy 뒤에서 실제 접속 IP·https 를 알기 위해. native = Tomcat RemoteIpValve: 사설망(도커 네트워크) 프록시가 보낸
   # X-Forwarded-For/Proto 만 믿는다. framework 는 클라이언트가 넣은 Forwarded 헤더를 먼저 믿어 로그인 차단(IP)을 우회할 수 있다
   forward-headers-strategy: native
+  tomcat:
+    # 폼 본문(application/x-www-form-urlencoded)을 Tomcat 이 파라미터로 읽는 최대 크기. 요청 본문 1MB 제한
+    # (RequestBodyLimitFilter, 2026-11-12 점검 M2)과 같게 둔다. 폼 본문은 CSRF 검사가 _csrf 파라미터를 찾을 때 Tomcat 이
+    # 원래 요청에서 직접 읽어 필터의 1MB 세기를 거치지 않으므로, 길이를 알리지 않은(chunked) 폼 본문은 기본값 2MB 까지
+    # 로그인 없이 메모리에 올라갔다(2026-11-12 재점검 N3). 화면은 JSON 과 엑셀 업로드(multipart, 파일 칸은 이 값과 무관)만 보낸다.
+    max-http-form-post-size: 1MB
   servlet:
     session:
       cookie:

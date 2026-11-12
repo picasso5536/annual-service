@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * 운영 설정값 암호화 도구(install.sh 가 백엔드 이미지로 돌린다): 평문은 표준 입력으로만 받고, 키는 파일이나 MASTER_KEY,
+ * 운영 설정값 암호화 도구(setup.sh 가 백엔드 이미지로 돌린다): 평문은 표준 입력으로만 받고, 키는 파일이나 MASTER_KEY,
  * encrypt → decrypt 가 원래 값으로 돌아오며, 오류 문장에 값을 넣지 않는다.
  * 근거: docs/decisions/2026-11-12-config-encryption.md, docs/operations/DEPLOY.md 6-3
  */
@@ -25,7 +25,7 @@ class ConfigCipherToolTest {
     @TempDir
     Path dir;
 
-    // install.sh 가 쓰는 길 그대로: 키 파일 + 표준 입력. 셸에서 echo 로 넣으면 끝 줄바꿈이 붙는데, 그것은 값이 아니다
+    // setup.sh 가 쓰는 길 그대로: 키 파일 + 표준 입력. 셸에서 echo 로 넣으면 끝 줄바꿈이 붙는데, 그것은 값이 아니다
     @Test
     @DisplayName("표준 입력의 평문을 ENC 로 바꾸고 다시 풀면 원래 값이다")
     void encryptThenDecryptRoundTripsThroughStdin() throws IOException {
