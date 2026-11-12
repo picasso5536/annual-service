@@ -89,17 +89,25 @@ annual-leave/
 └── frontend/ Dockerfile(Caddy) + Caddyfile
 ```
 
-> **간편 설치(권장):** 패키지에 포함된 `install.sh` 를 쓰면 **Docker 설치 → 압축 해제 → 시크릿 자동 생성 → 백업 폴더 준비 → 기동**(3~7장, 13장 백업 폴더)을 한 번에 처리합니다. OS(Ubuntu/CentOS) 선택 메뉴가 제공됩니다.
+> **간편 설치(권장):** 패키지에 포함된 `install.sh` 를 쓰면 **Docker 설치 → 압축 해제 → 마스터 키 생성 → 백업 폴더 준비 → DB 처음 만들기 → 설정값 암호화(ENC) → 기동**(3~7장, 13장 백업 폴더)을 한 번에 처리합니다. OS(Ubuntu/CentOS) 선택 메뉴가 제공됩니다.
 > ```bash
 > sudo bash install.sh                                  # 대화형(OS 선택 메뉴)
 > sudo bash install.sh --os ubuntu                      # OS 지정(메뉴 없이): ubuntu | centos
 > sudo bash install.sh -f ~/annual-leave-deploy.tar.gz  # 압축본 경로 지정
+> sudo bash install.sh --offline                        # 폐쇄망(4-1): 이미지를 만들지 않고 docker load 한 이미지를 씀
 > ```
 > - `-f` 가 없으면 지금 폴더, 홈 폴더(`~`), `install.sh` 가 있는 폴더 순서로 압축본을 찾습니다. 압축을 먼저 풀고 `annual-leave/` 안에서 실행하면 압축 해제를 건너뜁니다.
-> - `.env` 가 없으면 `.env.prod.example` 을 `.env` 로 복사하고 **기동하지 않고 끝납니다.** `.env` 를 고친 뒤(6-1) 7장 명령으로 켜거나 `install.sh` 를 다시 실행합니다. `.env` 가 있으면 지금 기동할지 묻습니다.
-> - 메일 비밀번호·공휴일 API 키 파일이 비어 있으면 값을 넣는 명령을 화면에 보여 줍니다(6-2).
+> - `.env` 가 없으면 `.env.prod.example` 을 `.env` 로 복사하고 **기동하지 않고 끝납니다.** `.env` 를 고친 뒤(6-1) `install.sh` 를 **다시 실행**합니다(DB 를 처음 만드는 일은 `install.sh` 만 합니다, 6-4).
+> - 다시 실행하면 백엔드 이미지를 만들고, DB 가 없으면 처음 만들고(6-4), `.env`·`secrets/` 에 평문으로 남은 설정값을 암호문(ENC)으로 바꿀지 묻고, 비어 있는 메일 계정·메일 비밀번호·공휴일 키를 지금 넣을지 묻고(6-2), 마지막으로 기동할지 묻습니다.
 >
-> 아래 3~7장은 수동 절차 설명입니다.
+> 설치 뒤에 쓰는 하위 명령(`annual-leave` 폴더에서, 폐쇄망이면 끝에 `--offline`):
+> ```bash
+> sudo bash install.sh encrypt-config        # 메일 계정·발신 주소·메일 비밀번호·공휴일 키 넣기·바꾸기(평문 입력 → ENC 저장, 6-2)
+> sudo bash install.sh decrypt-config 이름   # 저장된 값을 평문으로 보기(화면에 평문이 나옴, 6-3)
+> sudo bash install.sh init-db               # DB 볼륨을 지운 뒤 같은 DB 이름·사용자·비밀번호로 다시 만들기(6-4)
+> ```
+>
+> 아래 3~7장은 수동 절차 설명입니다. 설정값 암호화와 DB 처음 만들기(6-2~6-4)는 `install.sh` 로 합니다.
 
 내 PC(Windows PowerShell) — **패키지 생성 후 업로드**:
 ```powershell
@@ -131,17 +139,20 @@ sudo dpkg -i *.deb                 # Ubuntu / Debian
 sudo dnf install -y ./*.rpm        # CentOS / RHEL / Rocky
 sudo systemctl enable --now docker
 docker load -i annual-leave-images.tar
-sudo bash install.sh -f ~/annual-leave-deploy.tar.gz   # Docker 가 이미 있으면 설치를 건너뜀
+sudo bash install.sh --offline -f ~/annual-leave-deploy.tar.gz   # Docker 가 이미 있으면 설치를 건너뜀
+# .env 를 고친 뒤(아래) 다시:
+cd ~/annual-leave && sudo bash install.sh --offline
 ```
-- `install.sh` 가 "지금 컨테이너를 기동할까요?" 를 물으면 **N** 으로 답합니다. Y 는 `--build` 로 이미지를 다시 만들려다 인터넷을 찾아 실패합니다. `.env` 를 새로 만들고 끝났을 때 마지막에 보여 주는 `up -d --build` 도 따르지 않습니다.
-- `.env`(6-1): HTTPS 인증서를 인터넷에서 받을 수 없으므로 모드 B(`SITE_ADDRESS=:80`, `APP_ORIGIN=http://<서버 주소>`, `SESSION_COOKIE_SECURE=false`)로 씁니다. 메일은 `MAIL_*` 에 폐쇄망 안에서 닿는 메일 서버를 넣습니다. 공휴일 API 에는 닿지 않으므로 `secrets/holiday_api_key` 는 비워 둡니다. 그러면 앱이 켜질 때와 매일 00:10 에, 올해 공휴일이 하나도 없으면 **날짜가 고정된 양력 공휴일 8일**(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스)을 그해 것으로 넣습니다. 새해 1월 1일 00:10 에 그해 8일이 들어갑니다(키를 넣었는데 망이 막혀 API 가 실패해도 같습니다. 이때는 자동화 탭에 실패로, "공휴일 API 실패 → 고정 공휴일 n건 넣음"이 남습니다).
-  - 설날·추석·부처님오신날(음력), 대체공휴일, 선거일·임시공휴일은 **들어가지 않습니다**. 필요하면 해마다 psql 로 `holidays` 표(`holiday_date`, `name`)에 직접 넣습니다. 예(날짜는 그해 달력에서 확인해 바꿉니다, `-U`·`-d` 는 `.env` 의 `POSTGRES_USER`·`POSTGRES_DB`): `docker exec leave-postgres psql -U leave -d annual_leave -c "insert into holidays (holiday_date, name) values ('YYYY-MM-DD', '설날') on conflict (holiday_date) do nothing;"`
+- **`--offline` 을 꼭 붙입니다.** 붙이면 이미지를 만들지 않고 `docker load` 한 `annual-leave-backend` 이미지로 설정값 암호화 도구를 돌리고, DB 를 처음 만들고(6-4), 기동할 때 `--build` 없이 `up -d` 를 씁니다. 붙이지 않으면 이미지를 다시 만들려다 인터넷을 찾아 실패합니다.
+- 압축을 푼 폴더 이름은 `annual-leave` 그대로 둡니다. 이미지·볼륨 이름(`annual-leave-backend`, `annual-leave_pgdata`)이 폴더 이름에서 나옵니다.
+- `.env`(6-1): HTTPS 인증서를 인터넷에서 받을 수 없으므로 모드 B(`SITE_ADDRESS=:80`, `APP_ORIGIN=http://<서버 주소>`, `SESSION_COOKIE_SECURE=false`)로 씁니다. 메일은 `MAIL_HOST`·`MAIL_PORT` 에 폐쇄망 안에서 닿는 메일 서버를 넣고, 계정·발신 주소·비밀번호는 `install.sh` 가 물을 때 넣습니다(6-2). 공휴일 API 에는 닿지 않으므로 공휴일 키는 비워 둡니다. 그러면 앱이 켜질 때와 매일 00:10 에, 올해 공휴일이 하나도 없으면 **날짜가 고정된 양력 공휴일 8일**(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스)을 그해 것으로 넣습니다. 새해 1월 1일 00:10 에 그해 8일이 들어갑니다(키를 넣었는데 망이 막혀 API 가 실패해도 같습니다. 이때는 자동화 탭에 실패로, "공휴일 API 실패 → 고정 공휴일 n건 넣음"이 남습니다).
+  - 설날·추석·부처님오신날(음력), 대체공휴일, 선거일·임시공휴일은 **들어가지 않습니다**. 필요하면 해마다 psql 로 `holidays` 표(`holiday_date`, `name`)에 직접 넣습니다. 예(날짜는 그해 달력에서 확인해 바꿉니다, `-U`·`-d` 는 DB 사용자·이름의 평문으로, `.env` 에는 암호문이므로 `sudo bash install.sh decrypt-config POSTGRES_USER` / `POSTGRES_DB` 로 봅니다): `docker exec leave-postgres psql -U leave -d annual_leave -c "insert into holidays (holiday_date, name) values ('YYYY-MM-DD', '설날') on conflict (holiday_date) do nothing;"`
   - psql 로 넣은 날짜는 이미 신청된 휴가의 일수를 자동으로 다시 계산하지 않습니다. 새해가 시작되기 전(직원들이 그해 휴가를 신청하기 전)에 넣어 두는 것이 좋습니다.
-- 켜기는 `--build` 없이 합니다. 그러면 넣어 둔 이미지를 그대로 씁니다.
+- 직접 켤 때도 `--build` 없이 합니다. 그러면 넣어 둔 이미지를 그대로 씁니다.
   ```bash
   docker compose -p annual-leave -f docker-compose.prod.yml up -d
   ```
-- 새 버전으로 바꿀 때(12장)도 인터넷 PC 에서 이미지를 새로 만들어 `docker load` 한 뒤 `--build` 없이 켭니다.
+- 새 버전으로 바꿀 때(12장)도 인터넷 PC 에서 이미지를 새로 만들어 `docker load` 한 뒤 `--build` 없이 켭니다. 2026-11-12 전 버전에서 올릴 때는 켜기 전에 `sudo bash install.sh --offline` 을 한 번 실행합니다(6-2 이름 변경).
 
 ---
 
@@ -157,7 +168,7 @@ ls        # docker-compose.prod.yml, backend, frontend 등이 보이면 OK
 
 ## 6. 환경설정 (`.env` + 비밀정보 시크릿)
 
-> DB 비밀번호 같은 비밀값 4개(6-2)는 **`.env` 가 아니라 Docker secret 파일**로 관리합니다(보안 강화). `.env` 에는 접속주소·DB명·라이선스·메일 설정처럼 비밀이 아닌 값만 둡니다.
+> 비밀번호·키(DB 비밀번호, 메일 비밀번호, 공휴일 키, 마스터 키)는 **`.env` 가 아니라 Docker secret 파일**(`secrets/`)로 관리합니다. 그중 **마스터 키만 평문**이고, 나머지와 `.env` 의 DB 이름·사용자·메일 계정·발신 주소는 **암호문 `ENC(…)`** 로 둡니다(2026-11-12). `install.sh` 가 평문을 받아 암호문으로 바꿔 넣고, 앱이 켜질 때 마스터 키로 풉니다(6-2, 6-3).
 
 ### 6-1. `.env` 만들기
 ```bash
@@ -184,6 +195,8 @@ LICENSE_HOST=<라이선스 발급 host>
 SESSION_COOKIE_SECURE=false
 ```
 > 모드 B(HTTP)로 운영할 때는 `SESSION_COOKIE_SECURE=false` 를 반드시 추가해야 로그인됩니다(기본값 true).
+>
+> `POSTGRES_DB`·`POSTGRES_USER` 는 **첫 설치 전**에만 평문으로 적습니다(바꾸지 않으면 `annual_leave`·`leave`). `install.sh` 가 이 이름으로 DB 를 만든 뒤 두 줄을 `ENC(…)` 로 바꿔 둡니다(6-4). 그 뒤에는 손으로 고치지 않습니다. DB 안의 이름·사용자는 처음 만들 때 정해져 `.env` 만 바꾸면 접속하지 못합니다.
 
 저장: `Ctrl+O` → `Enter` → `Ctrl+X`
 
@@ -196,12 +209,13 @@ SESSION_COOKIE_SECURE=false
 |------|------|--------|
 | `MAIL_HOST` | SMTP 서버 주소. 회사가 Google(Gmail·Google Workspace) 메일을 쓰면 그대로 두고, 다른 메일 서비스면 그 주소로 바꾼다 | `smtp.gmail.com` |
 | `MAIL_PORT` | SMTP 포트 | `587` |
-| `MAIL_USERNAME` | SMTP 계정 | (빈 값) |
+| `MAIL_USERNAME` | SMTP 계정. `install.sh` 가 `ENC(…)` 로 넣는다(6-2) | (빈 값) |
 | `MAIL_AUTH` | SMTP 인증 사용 여부 | `true` |
 | `MAIL_STARTTLS` | STARTTLS 사용 여부 | `true` |
 | `MAIL_STARTTLS_REQUIRED` | STARTTLS 를 꼭 써야 하는지. `true` 면 암호화가 안 될 때 평문으로 보내지 않고 발송 실패로 둔다. `MAIL_STARTTLS` 를 `false` 로 바꿀 때는 이것도 `false` 로 적는다(그대로 두면 메일이 나가지 않는다) | `true` |
-| `MAIL_FROM` | 발신 주소 | `no-reply@mlsoft.com` |
+| `MAIL_FROM` | 발신 주소. `install.sh` 가 `ENC(…)` 로 넣는다(6-2) | `no-reply@mlsoft.com` |
 
+- `MAIL_USERNAME`·`MAIL_FROM`·SMTP 비밀번호는 `sudo bash install.sh encrypt-config` 로 평문을 입력해 암호문으로 넣습니다(6-2). `.env` 에 평문으로 적어도 앱은 그대로 읽고, `install.sh` 를 다시 실행하면 암호문으로 바꿀지 묻습니다.
 - SMTP 비밀번호는 `.env` 가 아니라 Docker secret `secrets/mail_password` 로 관리합니다(6-2 참고).
 - SMTP 설정이 틀리면 발송이 실패하고 백엔드 로그에 "발송 실패"가 남습니다(API 는 정상 동작). 계정 생성·비밀번호 재설정·엑셀 내보내기에 메일이 필요하므로 운영 시 SMTP 설정은 필수입니다.
 - `MAIL_FROM` 은 회사 SMTP 가 허용하는 발신 주소로 지정하세요(Gmail 처럼 SMTP 계정과 같은 주소만 허용하는 메일 서버도 있습니다).
@@ -211,7 +225,7 @@ SESSION_COOKIE_SECURE=false
 ### 6-1-2. 공휴일 API 설정
 공공데이터포털 한국천문연구원 특일 정보 API(`getRestDeInfo`)로 공휴일을 `holidays` 테이블에 동기화합니다.
 - 공공데이터포털에서 발급받은 **Decoding 키**를 사용하세요(Encoding 키를 넣으면 이중 인코딩 오류가 납니다).
-- 키는 `.env` 가 아니라 Docker secret `secrets/holiday_api_key` 로 관리합니다(6-2 참고).
+- 키는 `.env` 가 아니라 Docker secret `secrets/holiday_api_key` 에 암호문(`ENC(…)`)으로 둡니다. 넣기·바꾸기는 `sudo bash install.sh encrypt-config`(6-2 참고).
 - 매일 00:10(Asia/Seoul)에 올해·내년 공휴일을 자동 동기화하며, 관리자 화면 **시스템 설정 > 공휴일** 탭에서 연도별 조회와 수동 **동기화**도 할 수 있습니다.
 - 배치 순서(Asia/Seoul): 00:10 공휴일 동기화(매일) → 01:00 연차 부여·재계산(매일, 기본값. 시스템 설정 › 연차 정책 탭에서 시각을 바꿀 수 있음. 새 연차 기간이 시작된 직원은 이때 지난 기간 남은 연차는 소멸, 당겨쓴 연차는 새 기간에서 차감) → 09:00 연차 촉진 자동 발송(시스템 설정 › 촉진 · 미사용 › 자동 설정에서 켰을 때만). 공휴일이 먼저 들어간 뒤 부여가 돌도록 시각을 나눴습니다. 1월 1일 일괄 부여는 따로 없습니다.
 - 올해 공휴일이 하나도 없으면 앱이 시작할 때도 한 번 동기화합니다.
@@ -219,44 +233,70 @@ SESSION_COOKIE_SECURE=false
 - API 를 쓸 수 없을 때(키가 비어 있거나 API 호출이 실패할 때) 올해 공휴일이 하나도 없으면, 앱 시작 때와 00:10 에 날짜가 고정된 양력 공휴일 8일(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스)을 그해 것으로 넣습니다. 음력 공휴일·대체공휴일·임시공휴일은 들어가지 않습니다(4-1 폐쇄망 참고). 나중에 API 가 되면 다음 동기화가 빠진 공휴일을 더합니다.
 - 키가 비어 있고 올해 공휴일이 이미 있으면 동기화하지 않고(경고 로그, 자동화 탭 "건너뜀") 기존 `holidays` 데이터만 사용합니다.
 
-### 6-2. 비밀정보(시크릿) 생성 — DB 비밀번호 · SMTP 비밀번호 · 공휴일 API 키 · 개인정보 암호화 키
-`install.sh` 를 쓰면 `secrets/` 폴더와 파일 4개가 **자동 생성**됩니다. DB 비밀번호(`db_password`)와 개인정보 암호화 키(`data_key`)는 무작위 값으로 만들고, SMTP 비밀번호(`mail_password`)와 공휴일 API 키(`holiday_api_key`)는 빈 파일로 만듭니다. 두 빈 파일에는 아래처럼 직접 값을 넣습니다(쓰지 않으면 빈 파일로 둡니다).
+### 6-2. 비밀정보(시크릿) — 마스터 키 · DB 비밀번호 · SMTP 비밀번호 · 공휴일 API 키
+`install.sh` 를 쓰면 `secrets/` 폴더와 파일 4개가 **자동으로** 생깁니다.
+
+| 파일 | 내용 | 만드는 때 |
+|------|------|-----------|
+| `master_key` | **마스터 키**(16진수 64자리, 평문). 개인정보 칸과 모든 `ENC(…)` 설정값을 연다 | 처음 실행 때 무작위. 예전 `data_key` 가 있으면 같은 값을 복사 |
+| `db_password` | DB 비밀번호(`ENC`) | DB 를 처음 만들 때 무작위(6-4) |
+| `mail_password` | SMTP 비밀번호(`ENC`) | 빈 파일. `encrypt-config` 로 넣음 |
+| `holiday_api_key` | 공공데이터포털 Decoding 키(`ENC`) | 빈 파일. `encrypt-config` 로 넣음 |
 
 **값 넣기·바꾸기** (`annual-leave` 폴더에서. 처음 넣을 때와 바꿀 때 같음):
 ```bash
-# 1) 편집기로 파일을 열어 있던 내용을 지우고 새 값만 적은 뒤 저장 (secrets/ 는 root 만 들어갈 수 있어 sudo 로 연다)
-sudo nano secrets/mail_password       # 회사 메일 계정 비밀번호
-sudo nano secrets/holiday_api_key     # 공공데이터포털 Decoding 키
-# 2) 백엔드 다시 켜기 (앱은 켜질 때만 파일을 읽는다)
-docker compose -f docker-compose.prod.yml restart backend
+# 1) 평문을 입력하면 암호문(ENC)으로 저장된다. 비밀번호·키는 입력이 화면에 보이지 않는다. 엔터만 누르면 그대로 둔다
+sudo bash install.sh encrypt-config      # MAIL_USERNAME, MAIL_FROM(.env), 메일 비밀번호, 공휴일 키(secrets/)
+# 2) 백엔드를 다시 만든다(앱은 켜질 때만 읽는다. .env 를 바꿨으면 restart 로는 새 값을 읽지 않는다)
+docker compose -f docker-compose.prod.yml up -d --force-recreate backend
 ```
-- nano 가 없는 서버(CentOS 계열 최소 설치 등)는 `vi` 로 엽니다.
-- 값 끝의 줄바꿈은 앱이 파일을 읽을 때 지웁니다(Spring Boot configtree 의 `AUTO_TRIM_TRAILING_NEW_LINE`). 앞뒤 공백은 지우지 않으므로 넣지 마세요.
-- `printf '%s' '값' > secrets/mail_password` 로도 넣을 수 있지만, 이 방법은 값이 셸 명령 기록(`~/.bash_history`)에 남습니다.
+- 평문은 명령 인자가 아니라 표준 입력으로 도구에 넘어가므로 셸 기록(`~/.bash_history`)·프로세스 목록에 남지 않습니다.
+- 서버에 자바가 없으므로 도구는 백엔드 이미지 안의 `app.jar` 로 돕니다(`docker run --entrypoint java … annual-leave-backend`). 폐쇄망이면 `encrypt-config --offline`.
 - 아직 한 번도 켜지 않았다면 2) 대신 7장 명령으로 켭니다.
+- 평문을 파일·`.env` 에 직접 적어도 앱은 그대로 읽습니다(`ENC(` 로 시작하지 않으면 평문). `install.sh` 를 다시 실행하면 평문으로 남은 값을 찾아 암호문으로 바꿀지 묻습니다.
 
-**수동 생성** (`install.sh` 를 쓰지 않을 때):
+**자바가 있는 PC 에서 직접 암호화하기**(서버에 올릴 값을 미리 만들 때. 서버의 `master_key` 와 같은 키 파일이 필요):
 ```bash
-mkdir -p secrets
-printf '%s' "$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-28)" > secrets/db_password
-# 메일 비밀번호·공휴일 키: 빈 파일 생성(compose 가 파일을 요구하므로 쓰지 않아도 반드시 있어야 함). 값은 위 "값 넣기" 대로
-: > secrets/mail_password
-: > secrets/holiday_api_key
-# 개인정보 암호화 키(16진수 64자리, 필수): 처음 설치할 때 한 번만 만든다. 이미 있으면 절대 다시 만들지 않는다
-[ -f secrets/data_key ] || printf '%s' "$(openssl rand -hex 32)" > secrets/data_key
-chmod 700 secrets && chmod 644 secrets/*   # 파일 644: 컨테이너 비-root 사용자 읽기용(디렉터리 700 이 보호)
+printf '%s' '평문 값' | java -Dloader.main=com.company.leave.common.crypto.ConfigCipherTool -cp app.jar \
+  org.springframework.boot.loader.launch.PropertiesLauncher encrypt --key-file master_key
+# → ENC(v1:...) 한 줄. 이 방법은 평문이 셸 기록에 남으니 기록을 지우거나 encrypt-config 를 쓴다
 ```
-- 값은 `secrets/` 파일 안에만 존재하고 컨테이너 내부 `/run/secrets/` 로만 주입됩니다(`db_password` 는 postgres·backend 공용, 나머지는 backend).
-- `secrets/` 는 git·백업 공유에서 제외하세요.
-- `db_password` 는 파일만 바꾸면 안 됩니다. postgres 는 DB 를 처음 만들 때만 이 파일로 비밀번호를 정하므로, 파일만 바꾸면 앱이 DB 에 접속하지 못합니다. 바꿔야 하면 DB 안의 비밀번호(`ALTER USER`)도 같이 바꿉니다.
-- **`secrets/data_key` 는 사본을 서버 밖 안전한 곳에 따로 보관하세요.** DB 의 이메일·이름·전화번호·각종 사유·알림·일정 제목·이벤트 로그가 이 키로 암호화됩니다. 키를 잃으면 DB 와 백업의 그 칸을 영영 풀 수 없습니다. 백업 파일은 따로 암호화하지 않으므로 옛 백업도 그때의 키로만 풀립니다.
-- `data_key` 가 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않습니다(로그에 "개인정보 암호화 키(app.crypto.key)가 없습니다"). **키를 바꾸지 마세요.** 바꾸면 저장된 데이터를 읽지 못합니다.
+
+- 값은 `secrets/` 파일 안에만 있고 컨테이너 내부 `/run/secrets/` 로만 주입됩니다(모두 backend 만. postgres 에는 넘기지 않습니다, 6-4).
+- `secrets/` 는 git·백업 공유에서 제외하세요. 권한은 폴더 700·파일 644(컨테이너 비-root 사용자 읽기용, 폴더 700 이 보호).
+- `db_password` 는 파일만 바꾸면 안 됩니다. postgres 는 DB 를 처음 만들 때만 비밀번호를 정하므로, 파일만 바꾸면 앱이 DB 에 접속하지 못합니다. 바꿔야 하면 DB 안의 비밀번호(`ALTER USER`)도 같이 바꾸고, 새 값을 암호문으로 넣습니다(자바 PC 의 도구로 만든 `ENC` 를 파일에 저장).
+- **`secrets/master_key` 는 사본을 서버 밖 안전한 곳에 따로 보관하세요.** DB 의 이메일·이름·전화번호·각종 사유·알림·일정 제목·이벤트 로그와 `ENC` 설정값이 이 키로 암호화됩니다. 키를 잃으면 DB 와 백업의 그 칸, `.env`·`secrets/` 의 설정값을 영영 풀 수 없습니다. 백업 파일은 따로 암호화하지 않으므로 옛 백업도 그때의 키로만 풀립니다.
+- `master_key` 가 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않습니다(로그에 "개인정보 암호화 키(app.crypto.key)가 없습니다" 또는 "암호화된 설정(ENC)이 있는데 마스터 키 … 가 없습니다. 설정: …"). **키를 바꾸지 마세요.** 바꾸면 저장된 데이터와 설정값을 읽지 못합니다. 키 교체 기능은 아직 없습니다.
+- **이름 변경(2026-11-12):** 예전 이름은 `data_key` 입니다. `install.sh` 를 실행하면 `data_key` 와 **같은 값**으로 `master_key` 를 만들고 `data_key` 는 그대로 둡니다(지우지 마세요). 새 `docker-compose.prod.yml` 은 `master_key` 파일을 요구하므로, 예전 설치를 올릴 때는 켜기 전에 `install.sh` 를 한 번 실행합니다. 앱은 `master_key` 가 없으면 `data_key` 를 읽습니다.
 - 처음 켤 때 마이그레이션 V34 가 기존 데이터를 암호화하고 로그인 세션을 지웁니다. 모든 사용자가 다시 로그인합니다.
 
-### 6-3. 시크릿 보관 방식 (지금은 임시 방식)
-- 시크릿 4개는 `secrets/` 폴더에 암호화하지 않은 그대로(평문) 두고, 폴더를 root 만 들어갈 수 있게(700) 잠급니다. 회사 키 관리 방식을 들이기 전까지 쓰는 임시 방식입니다.
-- 예전 패키지에 있던 암호화 보관 스크립트(`secrets-encrypt.sh`·`secrets-decrypt.sh`)는 2026-11-10 에 지웠습니다. 지금 패키지와 `install.sh` 에는 없습니다.
-- 앱은 켜질 때 값의 원문이 필요하므로 서버 root 를 가진 사람에게는 값이 보입니다. 서버 보안(디스크 암호화 등)은 [SECURITY.md](../security/SECURITY.md) 를 참고하세요.
+### 6-3. 설정값 암호화(ENC) 방식과 보관
+- **모양:** `ENC(v1:Base64)`. 마스터 키에서 설정 전용 키를 따로 뽑아(개인정보 칸 키와 다름) AES-256-GCM 으로 암호화합니다. 같은 값도 매번 다른 암호문이 됩니다. `v1:` 은 키 버전입니다.
+- **대상:** `.env` 의 `POSTGRES_DB`·`POSTGRES_USER`·`MAIL_USERNAME`·`MAIL_FROM`, `secrets/` 의 `db_password`·`mail_password`·`holiday_api_key`. 접속 주소·포트·라이선스 등 나머지 `.env` 값은 평문입니다.
+- **앱이 켜질 때** 환경변수·secret 파일·설정 파일 어디서 왔든 `ENC(` 로 시작하는 값을 마스터 키로 풉니다. 풀지 못하면(키가 다름, 값이 잘림·바뀜) 켜지지 않고 로그에 **설정 이름만** 남깁니다. 예: `설정 'MAIL_FROM'(systemEnvironment)의 암호화 값(ENC)을 풀지 못했습니다: 암호문을 풀지 못했습니다(키가 다르거나 값이 바뀌었습니다)`. 값은 로그에 남지 않습니다.
+- **값 확인(운영자용):** `sudo bash install.sh decrypt-config 이름` — 이름은 `POSTGRES_DB` `POSTGRES_USER` `MAIL_USERNAME` `MAIL_FROM` `db_password` `mail_password` `holiday_api_key`. **화면에 평문이 나옵니다.** 주변과 화면 기록·공유에 주의하세요.
+- **보관:** 평문으로 남는 것은 `secrets/master_key` 하나이고, 폴더를 root 만 들어갈 수 있게(700) 잠급니다. 회사 키 관리 방식(sdpKeyStore)을 들이기 전까지 쓰는 임시 방식입니다. 예전 암호화 보관 스크립트(`secrets-encrypt.sh`·`secrets-decrypt.sh`)는 2026-11-10 에 지웠습니다.
+- 서버 root 는 `master_key` 를 읽을 수 있어 `ENC` 값도 풀 수 있습니다. `ENC` 는 `.env`·`secrets/` 만 따로 새거나(복사·백업·화면 공유) 사람이 볼 때를 막습니다. 서버 보안(디스크 암호화 등)은 [SECURITY.md](../security/SECURITY.md) 를 참고하세요.
+- 규칙: [설정값 암호화 결정](../decisions/2026-11-12-config-encryption.md).
+
+### 6-4. DB 처음 만들기 · DB 볼륨 다시 만들기
+postgres 공식 이미지는 DB 이름·사용자·비밀번호(`POSTGRES_DB`·`POSTGRES_USER`·`POSTGRES_PASSWORD`)를 **데이터 폴더가 비어 있을 때 처음 한 번만** 쓰고, `ENC` 암호문은 풀 수 없습니다. 그래서 `docker-compose.prod.yml` 은 postgres 에 이 값들을 넘기지 않고, 처음 만들기는 `install.sh` 가 합니다.
+
+- **첫 설치:** `install.sh` 가 DB 볼륨(`annual-leave_pgdata`)이 없으면 `.env` 의 평문 이름·사용자(없으면 `annual_leave`·`leave`)와 무작위 비밀번호로 postgres 를 한 번 띄워 DB 를 만듭니다. 평문은 root 만 읽는 임시 파일(`secrets/.init.*`, 600)로만 넘기고, 끝나면 `.env`·`secrets/db_password` 에 암호문만 남기고 임시 파일을 지웁니다.
+- 볼륨이 빈 채로 `docker compose … up -d` 를 하면 postgres 가 `Database is uninitialized and superuser password is not specified` 로 멈춥니다(암호문으로 DB 를 만들지 않게 일부러 그렇게 둠). 그때는 아래처럼 `init-db` 를 실행합니다.
+- **볼륨을 다시 만들 때(재설치·볼륨 손상·DB 를 통째로 새로 시작):**
+  ```bash
+  # 0) 데이터를 살릴 백업이 있는지 먼저 확인(13장). 볼륨을 지우면 DB 안의 모든 데이터가 사라집니다
+  docker compose -f docker-compose.prod.yml stop web backend postgres
+  docker compose -f docker-compose.prod.yml rm -f postgres
+  docker volume rm annual-leave_pgdata
+  # 1) 같은 DB 이름·사용자·비밀번호로 빈 DB 를 다시 만든다(.env·secrets 의 ENC 를 풀어 씀. 폐쇄망이면 --offline)
+  sudo bash install.sh init-db
+  # 2) 켜기 → 빈 DB 면 앱이 표를 만든다(Flyway). 데이터를 되돌리려면 13장 "서버에서 직접 복원"
+  docker compose -f docker-compose.prod.yml up -d
+  ```
+  - `secrets/master_key` 는 그대로 둡니다. 복원할 백업은 같은 마스터 키로 만든 것이어야 개인정보 칸을 읽을 수 있습니다.
+  - `.env` 의 `POSTGRES_DB`·`POSTGRES_USER` 를 바꾸고 싶으면 1) 전에 평문으로 고쳐 적습니다. `init-db` 가 그 이름으로 만들고 다시 암호문으로 바꿉니다.
 
 ---
 
@@ -265,6 +305,7 @@ chmod 700 secrets && chmod 644 secrets/*   # 파일 644: 컨테이너 비-root �
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build
 ```
+- **처음에는** `install.sh` 가 DB 를 만든 뒤에 켭니다(6-4). DB 볼륨이 없는 채로 이 명령만 쓰면 postgres 가 멈춥니다.
 - 백엔드는 미리 빌드된 jar를 실행하므로 빠릅니다(서버 컴파일 없음).
 - 상태 확인:
 ```bash
@@ -375,6 +416,7 @@ docker compose -f docker-compose.prod.yml ps                              # back
 docker compose -f docker-compose.prod.yml logs backend | grep -i migrat   # DB 구조가 바뀌었는지
 ```
 > 프론트 화면 수정도 이 한 번의 빌드에 포함됩니다(별도 프론트 배포 불필요).
+> **2026-11-12 전 버전에서 올릴 때:** 4) 전에 `sudo bash install.sh` 를 한 번 실행합니다. `secrets/data_key` 와 같은 값으로 `secrets/master_key` 를 만들고(새 compose 가 요구), 평문으로 남은 DB 이름·사용자·비밀번호·메일 값을 암호문으로 바꿀지 묻습니다(6-2, 6-3). `data_key` 는 지우지 않습니다.
 > 압축을 풀면 패키지 안의 파일(app.jar, Dockerfile, Caddyfile, compose 파일, install.sh, .env.prod.example, DEPLOY.md)만 덮어씁니다. `.env` 와 `secrets/` 는 패키지에 없어 그대로 남습니다. `docker-compose.prod.yml` 을 직접 고쳐 썼다면 덮어써지므로 다시 고칩니다.
 
 **되돌리기(새 버전에 문제가 있을 때)** — 5)의 로그로 나뉩니다.
@@ -397,8 +439,9 @@ docker exec leave-postgres pg_dump -U leave annual_leave | gzip > leave_$(date +
 # 복구 (빈 DB 에만 쓴다. 데이터가 있는 DB 는 아래 "앱이 고장 났을 때 서버에서 직접 복원")
 gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave -d annual_leave
 ```
-> DB 데이터는 도커 볼륨 `pgdata`, 인증서는 `caddy_data` 에 영구 저장됩니다.
-> 백업의 개인정보 칸(이메일·이름·사유 등)은 암호문입니다. 복원하는 서버의 `secrets/data_key` 가 백업을 만든 서버와 같아야 읽을 수 있습니다(6-2). 키가 다르면 복원은 되지만 개인정보 칸을 읽지 못해 로그인할 수 없습니다.
+> `leave`·`annual_leave` 는 DB 사용자·이름의 평문입니다. `.env` 에는 암호문이므로 `sudo bash install.sh decrypt-config POSTGRES_USER` / `POSTGRES_DB` 로 확인해 바꿔 넣습니다(6-3).
+> DB 데이터는 도커 볼륨 `pgdata`, 인증서는 `caddy_data` 에 영구 저장됩니다. 볼륨을 지웠으면 6-4 로 빈 DB 를 다시 만든 뒤 복구합니다.
+> 백업의 개인정보 칸(이메일·이름·사유 등)은 암호문입니다. 복원하는 서버의 `secrets/master_key`(예전 `data_key`) 가 백업을 만든 서버와 같아야 읽을 수 있습니다(6-2). 키가 다르면 복원은 되지만 개인정보 칸을 읽지 못해 로그인할 수 없습니다.
 
 ### 화면에서 백업 (시스템 설정 › 백업)
 - 인사관리자·시스템 관리자가 "지금 백업"을 누르면 서버 폴더 `/var/backups/annual-leave` 에 `annual_leave_날짜_시각_manual.dump` 파일이 생깁니다. 내려받기·삭제·복원은 시스템 관리자만 할 수 있습니다.
@@ -420,7 +463,7 @@ gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave 
   ```
 
 ### 앱이 고장 났을 때 서버에서 직접 복원
-화면에 들어갈 수 없을 때 서버에서 명령으로 복원합니다. 아래 `leave` / `annual_leave` 는 `.env` 의 `POSTGRES_USER` / `POSTGRES_DB` 값입니다(다르면 바꿔서 입력). 모든 명령은 `annual-leave` 폴더에서 root(또는 `sudo`)로 실행합니다.
+화면에 들어갈 수 없을 때 서버에서 명령으로 복원합니다. 아래 `leave` / `annual_leave` 는 `.env` 의 `POSTGRES_USER` / `POSTGRES_DB` 값의 평문입니다. `.env` 에는 암호문(ENC)이므로 `sudo bash install.sh decrypt-config POSTGRES_USER` / `decrypt-config POSTGRES_DB` 로 확인하고(화면에 평문이 나옴), 다르면 바꿔서 입력). 모든 명령은 `annual-leave` 폴더에서 root(또는 `sudo`)로 실행합니다.
 
 ```bash
 # 0) 복원할 파일 고르기 (.json 의 dbVersion 이 지금 앱보다 높으면 복원하면 안 됨)
@@ -459,10 +502,10 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 ```
 - 4)에서 "복원 성공"이 안 나오고 오류가 보이면 DB 는 복원 전 그대로입니다. 6)으로 서비스만 다시 켜고 오류 내용을 확인하세요.
 - 복원 뒤 브라우저에서 로그인해 데이터가 그 시점으로 돌아왔는지 확인합니다. 되돌리려면 2)에서 만든 파일로 같은 순서를 반복합니다.
-- 백업이 지금 앱보다 새 버전이면 앱이 켜지지 않습니다. `secrets/data_key` 는 백업을 만든 서버와 같아야 합니다.
+- 백업이 지금 앱보다 새 버전이면 앱이 켜지지 않습니다. `secrets/master_key`(예전 `data_key`) 는 백업을 만든 서버와 같아야 합니다.
 
 ### (선택) 지금 로컬 테스트 데이터 옮기기
-> 로컬 DB 의 개인정보 칸은 로컬 키(`backend/application-secret.yml` 의 `app.crypto.key`)로 암호화되어 있습니다. 서버의 `secrets/data_key` 가 그 키와 같지 않으면 옮긴 데이터의 개인정보 칸을 읽지 못합니다.
+> 로컬 DB 의 개인정보 칸은 로컬 키(`backend/application-secret.yml` 의 `app.crypto.key`)로 암호화되어 있습니다. 서버의 `secrets/master_key` 가 그 키와 같지 않으면 옮긴 데이터의 개인정보 칸을 읽지 못합니다.
 
 내 PC:
 ```powershell
@@ -506,7 +549,7 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 - [ ] 관리자 처음 아이디(`admin`)·비밀번호 변경(첫 로그인 때 강제, 9장). 바꾼 아이디·비밀번호는 따로 안전하게 보관
 - [ ] DB 비번은 **`secrets/` 파일**(무작위·강력), 디렉터리 `chmod 700`·파일 `chmod 644`(6-2)
 - [ ] `secrets/`·`.env` 는 git·백업 공유에서 제외
-- [ ] `secrets/data_key`(개인정보 암호화 키) 사본을 서버 밖에 따로 보관(6-2)
+- [ ] `secrets/master_key`(마스터 키: 개인정보 칸과 ENC 설정값을 여는 키) 사본을 서버 밖에 따로 보관(6-2)
 - [ ] 방화벽 80/443/22만 개방 (5432·8080은 외부 미노출 — 기본 구성상 안전)
 - [ ] 정기 DB 백업(시스템 설정 › 백업의 자동 백업, 기본 매일 02:00 · 또는 cron)
 - [ ] 가능하면 모드 A(HTTPS)로 운영
@@ -522,12 +565,15 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 |------|------------|
 | HTTPS 인증서 실패 | DNS가 서버를 안 가리키거나 80 차단 → 2장 확인 후 `... restart web` |
 | 502 Bad Gateway | 백엔드 기동 전 접속 → `logs backend`에서 `Started ...` 확인 |
-| DB 연결 실패 | `secrets/db_password`(줄바꿈 없이)와 `.env` 의 `POSTGRES_USER`·`POSTGRES_DB` 확인 후 `... up -d`. DB 비밀번호는 DB 볼륨을 처음 만들 때만 적용되므로, 나중에 파일을 바꿨다면 [SECURITY.md](../security/SECURITY.md) 4장의 시크릿 교체 참고 |
+| DB 연결 실패 | `sudo bash install.sh decrypt-config` 로 `db_password`·`POSTGRES_USER`·`POSTGRES_DB` 가 DB 를 만들 때 값과 같은지 확인 후 `... up -d`(6-3). DB 비밀번호는 DB 볼륨을 처음 만들 때만 적용되므로, 나중에 파일을 바꿨다면 [SECURITY.md](../security/SECURITY.md) 4장의 시크릿 교체 참고 |
 | 포트 충돌(80/443) | 서버의 기존 nginx/apache 중지: `sudo systemctl stop nginx` |
 | 업그레이드 후 로그인 풀림 | 재로그인(세션 테이블 호환성) |
-| 메일이 안 옴 | SMTP 설정(`MAIL_*`, `secrets/mail_password`) 확인, 백엔드 로그(`logs backend`)의 "발송 실패"와 이벤트 로그의 "메일 발송" 기록 확인. `secrets/mail_password` 를 고쳤다면 `restart backend`(6-2) |
-| 공휴일이 안 들어옴 / 고정 공휴일 8일만 있음 | 키(Decoding 키인지) 확인, 자동화 탭의 공휴일 동기화 결과("공휴일 API 실패 → 고정 공휴일 n건 넣음")와 백엔드 로그(`logs backend`)의 "공휴일 동기화 실패" 확인. 키 파일을 고쳤다면 `restart backend`(6-2) 뒤 시스템 설정 › 공휴일에서 동기화. 폐쇄망이면 음력 공휴일을 psql 로 넣음(4-1) |
+| 메일이 안 옴 | SMTP 설정(`MAIL_*`, `secrets/mail_password`) 확인, 백엔드 로그(`logs backend`)의 "발송 실패"와 이벤트 로그의 "메일 발송" 기록 확인. 값은 `decrypt-config MAIL_USERNAME` 등으로 확인하고, 고쳤다면 `up -d --force-recreate backend`(6-2) |
+| 공휴일이 안 들어옴 / 고정 공휴일 8일만 있음 | 키(Decoding 키인지) 확인, 자동화 탭의 공휴일 동기화 결과("공휴일 API 실패 → 고정 공휴일 n건 넣음")와 백엔드 로그(`logs backend`)의 "공휴일 동기화 실패" 확인. 키를 고쳤다면(`encrypt-config`) `up -d --force-recreate backend`(6-2) 뒤 시스템 설정 › 공휴일에서 동기화. 폐쇄망이면 음력 공휴일을 psql 로 넣음(4-1) |
 | (모드 B) 앱 설치 안 됨 | HTTP에선 PWA/서비스워커 비활성 — 정상. 앱 기능엔 지장 없음 |
+| 백엔드가 켜지지 않고 로그에 "암호화된 설정(ENC)…" | 로그에 나온 설정 이름의 값이 다른 마스터 키로 만들어졌거나 잘렸습니다. `secrets/master_key` 가 그 값을 만들 때의 키인지 확인하고, 아니면 `encrypt-config` 로 다시 넣습니다(6-2, 6-3) |
+| postgres 가 "superuser password is not specified" 로 멈춤 | DB 볼륨이 비어 있습니다. `sudo bash install.sh init-db` 로 만듭니다(6-4) |
+| `secret file … master_key not found` 로 켜지지 않음 | 2026-11-12 전 설치입니다. `sudo bash install.sh` 를 한 번 실행하면 `data_key` 와 같은 값으로 `master_key` 를 만듭니다(6-2) |
 
 ---
 
