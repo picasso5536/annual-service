@@ -41,10 +41,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # 운영처럼 DB 이름·사용자·발신 주소를 ENC(…) 로 받는다(setup.ps1 이 testenv/secrets/master_key 로 만든 파일, 2026-11-12).
+    # 여기 environment 에 같은 이름을 적으면 이 파일보다 앞서므로 적지 않는다
+    env_file:
+      - ./secrets/enc/config.env
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      DB_URL: jdbc:postgresql://postgres:5432/annual_leave
-      DB_USERNAME: leave
       # 메일 속 링크 주소. 사내망에 열면(setup.ps1 -Lan) 이 PC 의 IP 주소가 된다
       CORS_ORIGINS: ${TESTENV_ORIGIN:-http://localhost:8088}
       APP_ORIGIN: ${TESTENV_ORIGIN:-http://localhost:8088}
@@ -58,13 +60,15 @@ services:
       MAIL_PORT: "1025"
       MAIL_AUTH: "false"
       MAIL_STARTTLS: "false"
-      MAIL_FROM: no-reply@annual-leave.test
       TZ: Asia/Seoul
     secrets:
-      - db_password
+      # DB 비밀번호·공휴일 키는 ENC 사본(postgres 는 평문 db_password 로 처음 한 번 DB 를 만든다)
+      - source: db_password_enc
+        target: db_password
       - mail_password
-      - holiday_api_key
-      - data_key
+      - source: holiday_api_key_enc
+        target: holiday_api_key
+      - master_key
     security_opt:
       - no-new-privileges:true
     deploy:
@@ -109,11 +113,14 @@ secrets:
     file: ./secrets/db_password
   mail_password:
     file: ./secrets/mail_password
-  holiday_api_key:
-    file: ./secrets/holiday_api_key
-  # 개인정보 암호화 키(setup.ps1 이 처음 한 번 만든다)
-  data_key:
-    file: ./secrets/data_key
+  # setup.ps1 이 실행할 때마다 master_key 로 다시 만드는 ENC 사본
+  db_password_enc:
+    file: ./secrets/enc/db_password
+  holiday_api_key_enc:
+    file: ./secrets/enc/holiday_api_key
+  # 마스터 키(setup.ps1 이 처음 한 번 만든다. 예전 data_key 가 있으면 같은 값을 복사, data_key 는 그대로 둔다)
+  master_key:
+    file: ./secrets/master_key
 
 volumes:
   pgdata:
