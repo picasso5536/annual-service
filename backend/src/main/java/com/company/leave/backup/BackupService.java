@@ -173,7 +173,7 @@ public class BackupService {
             BackupProcessRunner.Result result = runPgDump(tmp);
             if (result.exitCode() != 0) {
                 // pg_dump 출력(DB 호스트·사용자 이름이 들어 있을 수 있다)은 서버 로그에만 남기고 화면·알림에는 종료 코드만
-                log.warn("pg_dump 실패(종료 코드 {}): {}", result.exitCode(), result.output());
+                log.warn("pg_dump 실패(종료 코드 {}): {}", result.exitCode(), forLog(result.output()));
                 throw failed("pg_dump 종료 코드 " + result.exitCode() + ". " + SEE_SERVER_LOG);
             }
             Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
@@ -380,7 +380,7 @@ public class BackupService {
         BackupProcessRunner.Result result = runTool(List.of(props.tool("pg_restore"), "--data-only",
                 "--table=flyway_schema_history", "-f", "-", dump.toString()), Map.of(), Duration.ofMinutes(2));
         if (result.exitCode() != 0) {
-            log.warn("백업 안의 DB 버전 기록 확인 실패(종료 코드 {}): {}", result.exitCode(), result.output());
+            log.warn("백업 안의 DB 버전 기록 확인 실패(종료 코드 {}): {}", result.exitCode(), forLog(result.output()));
             throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE);
         }
         return result.output();
@@ -479,6 +479,34 @@ public class BackupService {
             throw failed("DB 접속 주소(spring.datasource.url)를 읽을 수 없습니다.");
         }
         return List.of("-h", db.host(), "-p", String.valueOf(db.port()), "-U", db.username(), "-d", db.database());
+    }
+
+    /**
+     * 서버 로그에 남길 도구(pg_dump·pg_restore·psql) 출력. 접속 설정에서 아는 DB 이름·사용자·호스트를 {@code ***} 로 가린다
+     * (2026-11-12 재점검 E5 후속, 사용자 결정: 이 값들은 암호화해 둔 설정값을 푼 값이다). 오류 문장("connection refused" 등)은
+     * 원인을 찾을 수 있게 그대로 둔다. 화면·자동화 기록에는 원래도 종료 코드만 나간다.
+     */
+    String forLog(String output) {
+        return masked(output, db);
+    }
+
+    /**
+     * text 에서 db 의 DB 이름·사용자·호스트를 {@code ***} 로 바꾼다. 비었거나 2자 이하인 값은 엉뚱한 글자를 가릴 수 있어 건너뛴다.
+     * 긴 값부터 바꾼다: 사용자 {@code leave} 를 먼저 바꾸면 DB 이름 {@code annual_leave} 가 {@code annual_***} 로 일부만 가려진다.
+     */
+    static String masked(String text, DbTarget db) {
+        if (text == null || db == null) {
+            return text;
+        }
+        List<String> secrets = Stream.of(db.database(), db.username(), db.host())
+                .filter(v -> v != null && v.length() > 2)
+                .sorted(Comparator.comparingInt(String::length).reversed())
+                .toList();
+        String result = text;
+        for (String secret : secrets) {
+            result = result.replace(secret, "***");
+        }
+        return result;
     }
 
     /** DB 비밀번호 환경변수(PGPASSWORD). 명령 인자로 넘기지 않는다(프로세스 목록 노출 방지). */
