@@ -1,7 +1,9 @@
 -- 연차 관리 기준 스키마(2026-10-06)
 -- 개발 중에 쌓인 V1~V27 을 그 결과 스키마 그대로 하나로 합쳤다(운영 DB 가 생기기 전). 예전 단계별 변경은 git 이력에 있다.
 -- 이제부터 스키마 변경은 이 파일을 고치지 않고 V2 부터 새 버전으로 추가한다.
--- 기본 데이터(관리자 계정·정책·휴가 종류·공휴일)는 앱이 처음 뜰 때 CoreDataInitializer 가 넣는다.
+-- 예외 한 번(2026-11-12, 선임 지시): 맨 아래에 처음 관리 계정(admin)과 최상위 부서(전체)를 넣는 INSERT 를 더했다.
+--   운영 서버는 새로 설치해 Flyway 가 처음부터 돌므로 V1 을 고쳤다. 이유와 이어지는 마이그레이션: db/migration/README.md
+-- 그 밖의 기본 데이터(정책·휴가 종류·공휴일)는 앱이 처음 뜰 때 LeaveDataInitializer 가 넣는다.
 
 -- ───────────── 조직·계정 ─────────────
 
@@ -306,3 +308,20 @@ CREATE TABLE one_time_tasks (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     done_at     TIMESTAMPTZ
 );
+
+-- ───────────── 처음 관리 계정(2026-11-12 추가, 선임 지시) ─────────────
+-- 새로 설치한 DB 에 최상위 부서 "전체"와 관리 전용 계정 하나를 넣는다(예전에는 앱의 CoreDataInitializer 가 만들었다).
+--   아이디 admin, 비밀번호 admin1234! 의 BCrypt 해시(강도 10, SecurityConfig 의 new BCryptPasswordEncoder() 로 만든 값).
+--   첫 로그인 때 아이디와 비밀번호를 둘 다 바꿔야 쓸 수 있다(아이디가 admin 인 관리 전용 계정 = 바꾸기 전).
+-- 같은 Flyway 실행에서 뒤의 마이그레이션이 이 줄들을 이어서 바꾼다:
+--   V11 권한 칸(employees.role = SYSTEM_ADMIN), V20 최상위 부서의 권한 줄, V34(자바) 이름·아이디 암호화와 email_hash,
+--   V35(자바) 입사일 암호화, V36 권한 표 이름 role_assignments
+INSERT INTO departments (name, parent_id, sort_order) VALUES ('전체', NULL, 0);
+
+INSERT INTO employees (email, password_hash, name, department_id, hire_date, system_account, password_change_required)
+SELECT 'admin', '$2a$10$f8q2uL9kt4BphRRD/Z9GYe6JkgQy94ZBNvZUfMBECt9Qpm2gV17tC', '시스템관리자', d.id, CURRENT_DATE, TRUE, TRUE
+FROM departments d
+WHERE d.name = '전체' AND d.parent_id IS NULL;
+
+INSERT INTO employee_roles (employee_id, role)
+SELECT e.id, 'SYSTEM_ADMIN' FROM employees e WHERE e.email = 'admin';

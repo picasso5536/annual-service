@@ -2,6 +2,7 @@ package com.company.leave.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.InitialAccountSeed;
 import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +35,8 @@ class DepartmentRoleMigrationTest {
         DriverManagerDataSource ds = new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
         JdbcTemplate jdbc = new JdbcTemplate(ds);
         TestCrypto.flyway(ds).target("19").load().migrate();
+        // V1 이 넣은 처음 관리 계정·부서(전체)는 지우고 이 테스트의 조직만 둔다(번호 1번과 최상위 부서가 겹친다)
+        InitialAccountSeed.remove(jdbc);
         jdbc.update("INSERT INTO departments (id, name) VALUES (1, 'MLsoft')");
         jdbc.update("INSERT INTO departments (id, name, parent_id) VALUES (2, '경영지원팀', 1)");
         jdbc.update("INSERT INTO departments (id, name, parent_id) VALUES (3, '1팀', 2)");

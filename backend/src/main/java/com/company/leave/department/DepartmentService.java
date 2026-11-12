@@ -72,7 +72,7 @@ public class DepartmentService {
     /**
      * 부서 만들기. 최상위 부서는 하나만 둔다(2026-10-26 사용자 결정): 최상위가 이미 있으면 상위 부서를 꼭 골라야 한다.
      * 인사관리자·시스템관리자 줄이 최상위 부서에 붙고, 인사 화면은 최상위를 회사로 보기 때문이다.
-     * 최상위는 첫 실행 때 CoreDataInitializer 가 만들고, 그 부서에는 admin 의 시스템관리자 줄이 있어 지울 수 없다.
+     * 최상위("전체")는 처음 설치 때 마이그레이션 V1 이 만들고, 그 부서에는 관리 전용 계정의 시스템관리자 줄이 있어 지울 수 없다.
      */
     @Transactional
     public DepartmentResponse create(DepartmentRequests.Create req) {

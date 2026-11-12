@@ -25,9 +25,6 @@ server:
         secure: false
 
 app:
-  # 로컬/테스트 전용 고정 초기 관리자 비밀번호 (운영은 미설정 → 기본값 admin1234! 로 만들고 첫 로그인 때 변경을 강제)
-  admin:
-    initial-password: admin1234!
   backup:
     dir: ${BACKUP_DIR:C:/annual-leave-backup}
     # PostgreSQL 16 클라이언트(pg_dump) 설치 폴더. PC마다 다르면 환경변수 BACKUP_PG_BIN 으로 바꾼다
