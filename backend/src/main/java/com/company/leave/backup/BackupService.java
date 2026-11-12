@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -350,39 +351,90 @@ public class BackupService {
      * @throws BusinessException 백업 파일을 읽을 수 없을 때(BACKUP_INVALID_FILE)
      */
     String dbVersionInDump(Path dump) {
+        return flywayVersionIn(flywayHistoryInDump(dump));
+    }
+
+    /**
+     * 백업 안의 flyway_schema_history 에 적힌 마이그레이션 체크섬(버전 → 체크섬). 복원 전에 지금 앱의 마이그레이션 파일과
+     * 맞춰 보는 데 쓴다(2026-11-12 점검 M7: 11-12 에 V1 을 고쳐 그 전 백업은 복원 뒤 Flyway 검증에서 멈춘다).
+     *
+     * @return 성공한 마이그레이션 중 체크섬이 적힌 것만(Baseline·자바 마이그레이션처럼 비어 있는 줄은 빠진다). 기록이 없으면 빈 맵
+     * @throws BusinessException 백업 파일을 읽을 수 없을 때(BACKUP_INVALID_FILE)
+     */
+    Map<String, Integer> migrationChecksumsInDump(Path dump) {
+        return flywayChecksumsIn(flywayHistoryInDump(dump));
+    }
+
+    /** 백업 안의 flyway_schema_history 데이터를 SQL(COPY 블록)로 꺼낸다. */
+    private String flywayHistoryInDump(Path dump) {
         BackupProcessRunner.Result result = runTool(List.of(props.tool("pg_restore"), "--data-only",
                 "--table=flyway_schema_history", "-f", "-", dump.toString()), Map.of(), Duration.ofMinutes(2));
         if (result.exitCode() != 0) {
-            log.warn("백업 안의 DB 버전 확인 실패(종료 코드 {}): {}", result.exitCode(), result.output());
+            log.warn("백업 안의 DB 버전 기록 확인 실패(종료 코드 {}): {}", result.exitCode(), result.output());
             throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE);
         }
-        return flywayVersionIn(result.output());
+        return result.output();
     }
 
     /** pg_restore 가 꺼낸 COPY 블록에서 성공한(success = t) 마이그레이션의 가장 높은 버전. */
     static String flywayVersionIn(String sql) {
-        String[] lines = sql.split("\\R");
         String best = null;
+        for (Map<String, String> row : flywayHistoryRows(sql)) {
+            String version = row.get("version");
+            if (version != null && (best == null || DbVersionSource.compare(version, best) > 0)) {
+                best = version;
+            }
+        }
+        return best;
+    }
+
+    /** pg_restore 가 꺼낸 COPY 블록에서 성공한(success = t) 마이그레이션의 버전 → 체크섬. 버전·체크섬이 빈 줄은 빠진다. */
+    static Map<String, Integer> flywayChecksumsIn(String sql) {
+        Map<String, Integer> checksums = new HashMap<>();
+        for (Map<String, String> row : flywayHistoryRows(sql)) {
+            String version = row.get("version");
+            String checksum = row.get("checksum");
+            if (version == null || checksum == null) {
+                continue;
+            }
+            try {
+                checksums.put(version, Integer.valueOf(checksum));
+            } catch (NumberFormatException e) {
+                // 숫자가 아닌 체크섬은 Flyway 가 쓰지 않는다. 맞춰 볼 수 없으니 건너뛴다
+            }
+        }
+        return checksums;
+    }
+
+    /**
+     * COPY 블록의 성공한(success = t) 줄을 칸 이름 → 값으로. NULL(\N)인 칸은 맵에 넣지 않는다.
+     * 칸 순서는 COPY 머리줄에서 읽는다(백업을 만든 버전에 따라 다를 수 있다).
+     */
+    private static List<Map<String, String>> flywayHistoryRows(String sql) {
+        String[] lines = sql.split("\\R");
+        List<Map<String, String>> rows = new ArrayList<>();
         for (int i = 0; i < lines.length; i++) {
             if (!lines[i].startsWith("COPY ") || !lines[i].contains("flyway_schema_history")) {
                 continue;
             }
             List<String> columns = Arrays.stream(lines[i].substring(lines[i].indexOf('(') + 1, lines[i].indexOf(')'))
                     .split(",")).map(String::strip).toList();
-            int version = columns.indexOf("version");
             int success = columns.indexOf("success");
             for (int j = i + 1; j < lines.length && !lines[j].equals("\\."); j++) {
                 String[] row = lines[j].split("\t", -1);
-                if (row.length <= Math.max(version, success) || !"t".equals(row[success])
-                        || "\\N".equals(row[version])) {
+                if (success < 0 || row.length < columns.size() || !"t".equals(row[success])) {
                     continue;
                 }
-                if (best == null || DbVersionSource.compare(row[version], best) > 0) {
-                    best = row[version];
+                Map<String, String> values = new HashMap<>();
+                for (int k = 0; k < columns.size(); k++) {
+                    if (!"\\N".equals(row[k])) {
+                        values.put(columns.get(k), row[k]);
+                    }
                 }
+                rows.add(values);
             }
         }
-        return best;
+        return rows;
     }
 
     /** PostgreSQL 클라이언트 도구 실행(시작 실패·시간 초과는 BACKUP_FAILED). */

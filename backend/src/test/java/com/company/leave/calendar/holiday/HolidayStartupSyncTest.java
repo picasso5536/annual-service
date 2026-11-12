@@ -17,6 +17,7 @@ import com.company.leave.calendar.repository.HolidayRepository;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,8 +31,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 서버 기동 때 한 번 도는 공휴일 동기화(HolidayStartupSync)를 검증한다.
- * 규칙: 올해 공휴일이 하나도 없을 때만 돈다. 키가 있으면 올해·내년을 API 로 받고, 올해를 받지 못했거나 키가 없으면 올해 고정 양력
- * 공휴일을 넣는다(2026-11-12). 결과는 00:10 작업처럼 자동화 탭에 남기고(BUG-L6), 실패해도 기동은 계속한다(다음 00:10 에 다시 시도).
+ * 규칙: 올해 공휴일이 하나도 없거나, 키가 없는데 올해 고정 양력 공휴일 8일 중 빠진 날짜가 있을 때 돈다(점검 M3, 2026-11-12).
+ * 키가 있고 올해 공휴일이 이미 있으면 기동 때마다 API 를 부르지 않는다. 키가 있으면 올해·내년을 API 로 받고, 올해를 받지 못했거나
+ * 키가 없으면 올해 고정 양력 공휴일 중 빠진 날짜를 넣는다(2026-11-12). 결과는 00:10 작업처럼 자동화 탭에 남기고(BUG-L6),
+ * 실패해도 기동은 계속한다(다음 00:10 에 다시 시도).
  * 근거: docs/developer/developer-guide.md 9장(공휴일 동기화 › 앱 시작 때), docs/decisions/2026-11-12-holiday-airgap-fallback.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -54,15 +57,17 @@ class HolidayStartupSyncTest {
         startupSync = new HolidayStartupSync(syncService, holidayRepository, new JobRunRecorder(jdbc, null, null, mock(AuditService.class)));
     }
 
-    // 키 없는 개발·테스트 환경에서 매 기동마다 실행 기록이 쌓이면 안 된다. 올해 공휴일이 있으면 키와 상관없이 아무것도 하지 않는다
-    // (예전에는 키가 없으면 표도 보지 않았지만, 이제 키가 없어도 올해가 비어 있으면 고정 공휴일을 넣어야 해서 표를 본다)
+    // 키 없는 개발·테스트 환경에서 매 기동마다 실행 기록이 쌓이면 안 된다. 고정 공휴일 8일이 모두 있으면 할 일이 없다
     @Test
-    @DisplayName("키가 없어도 올해 공휴일이 있으면 아무것도 하지 않는다")
-    void skipsWithoutKeyWhenThisYearHolidaysExist() {
-        // given: 키 없음, 올해 신정이 이미 저장돼 있다
+    @DisplayName("키가 없어도 올해 고정 공휴일이 모두 있으면 아무것도 하지 않는다")
+    void skipsWithoutKeyWhenAllFixedHolidaysExist() {
+        // given: 키 없음, 올해 고정 공휴일 8일과 설날이 이미 저장돼 있다
+        when(syncService.isConfigured()).thenReturn(false);
+        List<Holiday> saved = new ArrayList<>(FixedHolidays.of(thisYear).entrySet().stream()
+                .map(e -> new Holiday(e.getKey(), e.getValue())).toList());
+        saved.add(new Holiday(LocalDate.of(thisYear, 2, 10), "설날"));
         when(holidayRepository.findByDateBetweenOrderByDateAsc(
-                LocalDate.of(thisYear, 1, 1), LocalDate.of(thisYear, 12, 31)))
-                .thenReturn(List.of(new Holiday(LocalDate.of(thisYear, 1, 1), "신정")));
+                LocalDate.of(thisYear, 1, 1), LocalDate.of(thisYear, 12, 31))).thenReturn(saved);
 
         // when: 기동 작업을 돌린다
         startupSync.run(new DefaultApplicationArguments());
@@ -72,11 +77,36 @@ class HolidayStartupSyncTest {
         verifyNoInteractions(jdbc);
     }
 
-    // 재기동할 때마다 API 를 부르면 호출 한도를 쓰고 기동이 느려진다. 올해 공휴일이 있으면 API 도 고정 공휴일도 00:10 작업에 맡긴다
+    // 2026-11-12 점검 M3: 폐쇄망 운영자가 설날만 psql 로 넣어 두면, 예전에는 "올해 공휴일 있음"으로 건너뛰어 신정·광복절 등이
+    // 근무일로 계산됐다. 키가 없으면 API 를 부르지 않으니 기동 때 바로 빠진 고정 공휴일을 채운다
     @Test
-    @DisplayName("올해 공휴일이 이미 있으면 API 동기화도 고정 공휴일도 하지 않는다")
+    @DisplayName("키가 없고 올해 설날만 있으면 기동 때 고정 공휴일을 채운다")
+    void fillsFixedHolidaysWithoutKeyWhenOnlyLunarNewYearExists() {
+        // given: 키 없음, 올해 설날만 있음, 대체 흐름이 빠진 고정 공휴일 8건을 넣는다
+        when(syncService.isConfigured()).thenReturn(false);
+        when(holidayRepository.findByDateBetweenOrderByDateAsc(
+                LocalDate.of(thisYear, 1, 1), LocalDate.of(thisYear, 12, 31)))
+                .thenReturn(List.of(new Holiday(LocalDate.of(thisYear, 2, 10), "설날")));
+        when(syncService.syncWithFallback()).thenReturn(
+                new HolidaySyncService.AutoSyncResult(thisYear, false, List.of(), fixedResult(thisYear)));
+
+        // when: 기동 작업을 돌린다
+        startupSync.run(new DefaultApplicationArguments());
+
+        // then: 대체 흐름을 한 번 돌렸고 자동화 탭에 "기동 시 동기화: 공휴일 API 키 없음 → … 8건 넣음" 성공으로 남는다
+        verify(syncService).syncWithFallback();
+        assertThat(lastRecord()).isEqualTo(new Object[] {true,
+                "기동 시 동기화: 공휴일 API 키 없음 → " + thisYear
+                        + "년 고정 공휴일 8건 넣음(설·추석 등 음력 공휴일과 대체공휴일은 빠짐)"});
+    }
+
+    // 재기동할 때마다 API 를 부르면 호출 한도를 쓰고 기동이 느려진다. 키가 있고 올해 공휴일이 있으면 고정 공휴일이 빠져 있어도
+    // API 도 고정 공휴일도 00:10 작업에 맡긴다(그때 API 가 실패하면 빠진 고정 공휴일을 채운다)
+    @Test
+    @DisplayName("키가 있고 올해 공휴일이 이미 있으면 API 동기화도 고정 공휴일도 하지 않는다")
     void skipsSyncWhenThisYearHolidaysExist() {
-        // given: 키 있음(묻지도 않는다), 올해 신정이 이미 저장돼 있다
+        // given: 키 있음, 올해 신정만 저장돼 있다(다른 고정 공휴일은 빠져 있음)
+        when(syncService.isConfigured()).thenReturn(true);
         when(holidayRepository.findByDateBetweenOrderByDateAsc(
                 LocalDate.of(thisYear, 1, 1), LocalDate.of(thisYear, 12, 31)))
                 .thenReturn(List.of(new Holiday(LocalDate.of(thisYear, 1, 1), "신정")));

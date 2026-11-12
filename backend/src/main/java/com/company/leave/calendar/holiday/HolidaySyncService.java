@@ -155,10 +155,24 @@ public class HolidaySyncService {
         return LocalDate.now(clock).getYear();
     }
 
-    /** 그해 공휴일이 한 건이라도 저장돼 있는지. */
-    public boolean hasHolidays(int year) {
-        return !holidayRepository.findByDateBetweenOrderByDateAsc(
-                LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).isEmpty();
+    /**
+     * 그해의 고정 양력 공휴일({@link FixedHolidays}) 중 아직 저장되지 않은 날짜가 있는지.
+     * 다른 공휴일(설날 등)이 있는지와는 상관없다(2026-11-12 점검 M3).
+     */
+    public boolean isMissingFixedHolidays(int year) {
+        return missingFixedDates(year, existingDates(year));
+    }
+
+    /** 이미 저장된 날짜 목록에 그해 고정 양력 공휴일이 하나라도 빠졌는지. 기동 시 동기화가 이미 읽은 목록으로 판단할 때 쓴다. */
+    public static boolean missingFixedDates(int year, Set<LocalDate> existing) {
+        return !existing.containsAll(FixedHolidays.of(year).keySet());
+    }
+
+    private Set<LocalDate> existingDates(int year) {
+        return holidayRepository
+                .findByDateBetweenOrderByDateAsc(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).stream()
+                .map(Holiday::getDate)
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -167,15 +181,18 @@ public class HolidaySyncService {
      * @param year          동기화 시점의 올해
      * @param apiConfigured 공휴일 API 키가 있었는지
      * @param apiResults    API 로 받은 해의 결과(받지 못한 해는 빠진다. 키가 없으면 빈 목록)
-     * @param fixed         올해를 API 로 받지 못했고 올해 공휴일도 없어 고정 양력 공휴일을 넣은 결과. 넣지 않았으면 null
+     * @param fixed         올해를 API 로 받지 못해 고정 양력 공휴일 중 빠진 날짜를 넣은 결과. 넣은 날짜가 없으면(모두 이미 있었거나
+     *                      API 로 받았으면) null
      */
     public record AutoSyncResult(int year, boolean apiConfigured, List<SyncResult> apiResults, SyncResult fixed) {
     }
 
     /**
      * 자동 동기화: 키가 있으면 올해·내년을 API 로 받고({@link #syncCurrentAndNextYear} 와 같다), 올해를 받지 못했거나
-     * 키가 없는데 올해 공휴일이 한 건도 없으면 날짜가 고정된 양력 공휴일({@link FixedHolidays})을 넣는다(폐쇄망 대비,
-     * docs/decisions/2026-11-12-holiday-airgap-fallback.md). 고정 공휴일을 넣은 해도 나중에 API 가 되면 다음 동기화가
+     * 키가 없으면 날짜가 고정된 양력 공휴일({@link FixedHolidays}) 8일 중 빠진 날짜만 채운다(폐쇄망 대비,
+     * docs/decisions/2026-11-12-holiday-airgap-fallback.md). 올해 다른 공휴일(미리 넣은 설날 등)이 있어도 채운다:
+     * 예전에는 "올해 공휴일 0건"일 때만 넣어, 설날만 넣어 둔 해는 신정·광복절 등이 근무일로 계산됐다(2026-11-12 점검 M3).
+     * 이미 있는 날짜는 다시 넣거나 이름을 바꾸지 않는다. 고정 공휴일을 넣은 해도 나중에 API 가 되면 다음 동기화가
      * 빠진 날(설·추석·대체공휴일 등)을 더하고 이름을 API 값으로 바꾼다({@link #apply}).
      */
     public AutoSyncResult syncWithFallback() {
@@ -185,8 +202,9 @@ public class HolidaySyncService {
             boolean configured = apiClient.isConfigured();
             List<SyncResult> apiResults = configured ? syncYears(thisYear) : List.of();
             boolean thisYearFromApi = apiResults.stream().anyMatch(r -> r.year() == thisYear);
-            SyncResult fixed = !thisYearFromApi && !hasHolidays(thisYear) ? insertFixedHolidays(thisYear) : null;
-            return new AutoSyncResult(thisYear, configured, apiResults, fixed);
+            SyncResult fixed = thisYearFromApi ? null : insertFixedHolidays(thisYear);
+            return new AutoSyncResult(thisYear, configured, apiResults,
+                    fixed == null || fixed.added().isEmpty() ? null : fixed);
         } finally {
             syncLock.unlock();
         }
@@ -200,10 +218,7 @@ public class HolidaySyncService {
         syncLock.lock();
         try {
             SyncResult result = transactionTemplate.execute(status -> {
-                Set<LocalDate> existing = holidayRepository
-                        .findByDateBetweenOrderByDateAsc(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)).stream()
-                        .map(Holiday::getDate)
-                        .collect(Collectors.toSet());
+                Set<LocalDate> existing = existingDates(year);
                 Map<LocalDate, String> added = new TreeMap<>();
                 FixedHolidays.of(year).forEach((date, name) -> {
                     if (!existing.contains(date)) {
@@ -211,13 +226,18 @@ public class HolidaySyncService {
                         added.put(date, name);
                     }
                 });
+                if (added.isEmpty()) {
+                    return new SyncResult(year, List.of(), List.of(), List.of(), 0, BigDecimal.ZERO);
+                }
                 HolidayImpactService.ImpactSummary impact = impactService.applyNewHolidays(added);
                 return new SyncResult(year,
                         added.entrySet().stream().map(e -> new NamedDate(e.getKey(), e.getValue())).toList(),
                         List.of(), List.of(), impact.adjustedRequests(), impact.restoredDays());
             });
-            log.warn("공휴일 API 를 쓸 수 없어 {}년 고정 양력 공휴일 {}건을 넣었습니다(음력·대체공휴일 없음). 휴가 조정 {}건",
-                    year, result.added().size(), result.adjustedRequests());
+            if (!result.added().isEmpty()) {
+                log.warn("공휴일 API 를 쓸 수 없어 {}년 고정 양력 공휴일 중 빠진 {}건을 넣었습니다(음력·대체공휴일 없음). 휴가 조정 {}건",
+                        year, result.added().size(), result.adjustedRequests());
+            }
             return result;
         } finally {
             syncLock.unlock();

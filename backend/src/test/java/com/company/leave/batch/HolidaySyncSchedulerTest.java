@@ -36,8 +36,9 @@ import org.springframework.scheduling.support.CronExpression;
  * 실행 결과는 자동화 탭에 남는다. 받지 못한 해가 있으면 사용자가 읽을 수 있는 문구로 실패를 남기고
  * (보안 점검 L23: 예상 못 한 오류 원문은 화면에 내지 않음), 두 해 모두 실패한 경우 문장이 깨지던 것은
  * 오류 분석 L6(41343fd)에서 고쳤다.
- * API 를 쓸 수 없고 올해 공휴일이 없으면 고정 양력 공휴일을 넣는다(docs/decisions/2026-11-12-holiday-airgap-fallback.md):
- * 키가 없어 넣으면 성공, 키가 있는데 API 가 실패해 넣으면 넣은 건수를 적어 실패로 남긴다.
+ * API 를 쓸 수 없으면 고정 양력 공휴일 8일 중 빠진 날짜를 채운다(docs/decisions/2026-11-12-holiday-airgap-fallback.md,
+ * 점검 M3 로 "올해 공휴일 0건일 때만"에서 바뀜): 키가 없어 넣으면 성공, 키가 있는데 API 가 실패해 넣으면 넣은 건수를 적어
+ * 실패로 남긴다. 키가 없고 고정 8일이 모두 있으면 "건너뜀"이다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 동기화 스케줄러")
@@ -96,31 +97,32 @@ class HolidaySyncSchedulerTest {
         assertThat(cron.next(seoul(2026, 12, 31, 0, 10))).isEqualTo(seoul(2027, 1, 1, 0, 10));
     }
 
-    // 공휴일 API 키가 없는 설치에서 올해 공휴일이 이미 있으면 매일 실패로 쌓이지 않게 "건너뜀"으로만 남긴다.
+    // 공휴일 API 키가 없는 설치에서 올해 고정 공휴일이 모두 있으면 할 일이 없다. 매일 실행으로 쌓이지 않게 "건너뜀"으로만 남긴다.
     @Test
-    @DisplayName("키가 없고 올해 공휴일이 이미 있으면 동기화를 호출하지 않는다")
+    @DisplayName("키가 없고 올해 고정 공휴일이 모두 있으면 동기화를 호출하지 않는다")
     void skipsSyncWithoutApiKey() {
-        // given: 공휴일 API 키 없음, 2026년 공휴일은 이미 있음
+        // given: 공휴일 API 키 없음, 2026년 고정 공휴일 8일이 모두 있음
         when(syncService.isConfigured()).thenReturn(false);
         when(syncService.currentYear()).thenReturn(2026);
-        when(syncService.hasHolidays(2026)).thenReturn(true);
+        when(syncService.isMissingFixedHolidays(2026)).thenReturn(false);
 
         // when: 00:10 자동 동기화
         scheduler.dailySync();
 
-        // then: 동기화(고정 공휴일 포함)하지 않고 자동화 탭에 "공휴일 API 키가 없어 건너뜀"
+        // then: 동기화(고정 공휴일 포함)하지 않고 자동화 탭에 "건너뜀(올해 고정 공휴일은 모두 있음)"
         verify(syncService, never()).syncWithFallback();
-        verify(recorder).skipped(JobRunRecorder.HOLIDAY_SYNC, "공휴일 API 키가 없어 건너뜀");
+        verify(recorder).skipped(JobRunRecorder.HOLIDAY_SYNC, "공휴일 API 키가 없어 건너뜀(올해 고정 공휴일은 모두 있음)");
     }
 
     // 키가 없어도 새해 1월 1일 00:10 에는 그해 공휴일이 비어 있다. 건너뛰면 1년 내내 공휴일이 근무일로 계산된다(2026-11-12).
+    // 설날만 미리 넣어 둔 해도 고정 공휴일이 빠져 있으니 같다(점검 M3: 예전에는 공휴일이 한 건이라도 있으면 건너뛰었다).
     @Test
-    @DisplayName("키가 없어도 올해 공휴일이 하나도 없으면 고정 공휴일을 넣는 동기화를 실행한다")
-    void runsFallbackWithoutApiKeyWhenThisYearIsEmpty() {
-        // given: 키 없음, 2027년 공휴일 없음, 대체 흐름이 고정 공휴일 8건을 넣음
+    @DisplayName("키가 없어도 올해 고정 공휴일이 빠져 있으면 고정 공휴일을 넣는 동기화를 실행한다")
+    void runsFallbackWithoutApiKeyWhenFixedHolidaysAreMissing() {
+        // given: 키 없음, 2027년 고정 공휴일이 빠져 있음(설날만 있거나 비어 있음), 대체 흐름이 고정 공휴일 8건을 넣음
         when(syncService.isConfigured()).thenReturn(false);
         when(syncService.currentYear()).thenReturn(2027);
-        when(syncService.hasHolidays(2027)).thenReturn(false);
+        when(syncService.isMissingFixedHolidays(2027)).thenReturn(true);
         when(syncService.syncWithFallback()).thenReturn(
                 new HolidaySyncService.AutoSyncResult(2027, false, List.of(), syncResult(2027, 8)));
 
@@ -158,6 +160,20 @@ class HolidaySyncSchedulerTest {
         assertThat(HolidaySyncScheduler.summary(
                 new HolidaySyncService.AutoSyncResult(2027, false, List.of(), syncResult(2027, 8))))
                 .isEqualTo("공휴일 API 키 없음 → 2027년 고정 공휴일 8건 넣음(설·추석 등 음력 공휴일과 대체공휴일은 빠짐)");
+    }
+
+    // 빠진 날짜만 넣으니 8건이 아닐 수 있다. 넣은 날이 없으면(동시에 다른 동기화가 채움 등) "0건 넣음" 대신 건너뜀으로 보여야 한다.
+    @Test
+    @DisplayName("키 없이 일부만 넣으면 넣은 건수를, 넣은 날이 없으면 건너뜀을 남긴다")
+    void recordsPartialFixedInsertCountAndSkipWhenNothingInserted() {
+        // when & then: 키 없음, 빠진 3건만 넣음 → 3건 넣음
+        assertThat(HolidaySyncScheduler.summary(
+                new HolidaySyncService.AutoSyncResult(2027, false, List.of(), syncResult(2027, 3))))
+                .isEqualTo("공휴일 API 키 없음 → 2027년 고정 공휴일 3건 넣음(설·추석 등 음력 공휴일과 대체공휴일은 빠짐)");
+        // when & then: 키 없음, 넣은 날 없음(결과 null) → 고정 공휴일이 모두 있어 건너뜀
+        assertThat(HolidaySyncScheduler.summary(
+                new HolidaySyncService.AutoSyncResult(2027, false, List.of(), null)))
+                .isEqualTo("공휴일 API 키가 없고 2027년 고정 공휴일이 이미 모두 있어 건너뜀");
     }
 
     // 키가 있는데 API 가 실패한 것은 고장이다. 고정 공휴일을 넣었더라도 실패로 남겨야 인사 담당자가 음력 공휴일이 빠진 것을 안다.
