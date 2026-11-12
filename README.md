@@ -6,7 +6,7 @@
 
 | 구분 | 스택 |
 |------|------|
-| Backend | Java 21, Spring Boot 4.1, Spring Security(서버 세션·Spring Session JDBC), Spring Data JPA, QueryDSL, Flyway |
+| Backend | Java 21, Spring Boot 4.1, Spring Security(서버 세션·Spring Session JDBC), Spring Data JPA, Flyway |
 | Database | PostgreSQL 16 |
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query, FullCalendar |
 | 인프라 | Docker Compose |

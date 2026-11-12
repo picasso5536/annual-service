@@ -194,7 +194,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Never edit an applied migration.
   - One exception (2026-11-12, senior directive): the initial admin INSERTs were added to `V1__baseline.sql` itself, because there is no production DB yet. Its checksum changed, so existing dev/testenv DBs and backups made before that fail Flyway validate and must be recreated. The restore pre-check (`RestoreService.verify`) compares the backup's `flyway_schema_history` checksums with the jar's and rejects such backups before touching the DB (review M7). Don't repeat this; new changes go in new files. V34/V35 are Java migrations; see `resources/db/migration/README.md`.
 - `ddl-auto: validate` stays on.
-- QueryDSL Q-classes are generated; don't edit them.
+- Queries are Spring Data JPA: derived methods, `@Query` JPQL, and Criteria API `Specification`s (`leave/LeaveRequestSearch`, `audit/AuditLogSearch`; user search in `employee/repository/EmployeeRepositoryImpl`). QueryDSL was removed (2026-11-12, user decision).
 
 ### Frontend (`frontend/src/`)
 
@@ -224,7 +224,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Build an `AnnotationConfigApplicationContext` with `@EnableMethodSecurity`, register the controller and its mocked services, and drive it with `MockMvcBuilders.standaloneSetup`.
   - Authenticate by putting a `UserPrincipal` in `SecurityContextHolder`.
 - **Real-DB tests** (e.g. `RestoreIntegrationTest`) use Testcontainers PostgreSQL.
-- **Coverage**: `.\gradlew.bat :backend:test :backend:jacocoTestReport` writes `backend/build/reports/jacoco/test/html/index.html` (Q-classes, `dto/` and the main class are excluded). Use it to find untested code, not as a percentage target.
+- **Coverage**: `.\gradlew.bat :backend:test :backend:jacocoTestReport` writes `backend/build/reports/jacoco/test/html/index.html` (`dto/` and the main class are excluded). Use it to find untested code, not as a percentage target.
 - **Test comments** (the user reads tests to learn intent; 2026-10-21):
   - A Korean Javadoc on each test class says which feature and rules it guards, with the rule source when there is one (`docs/policy/policy-overview.md` section, decision record, security/error review ID).
   - Each test gets a short Korean comment on *why* it exists (the rule, the past bug, the boundary that is easy to get wrong).

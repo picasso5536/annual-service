@@ -28,7 +28,6 @@
 -keep class com.fasterxml.** { *; }
 -keep class tools.jackson.** { *; }
 -keep class org.hibernate.** { *; }
--keep class com.querydsl.** { *; }
 -keep class org.flywaydb.** { *; }
 -keep class io.swagger.** { *; }
 

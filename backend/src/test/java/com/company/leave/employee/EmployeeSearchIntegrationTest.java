@@ -43,7 +43,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * 사용자 관리 검색({@code EmployeeRepository.search})의 조건이 실제 PostgreSQL 에서 맞는 사람만 고르는지 본다.
- * QueryDSL 제거 전 동작 고정(2026-11-12): 같은 데이터로 QueryDSL 구현과 그것을 바꾼 JPA 구현이 같은 결과를 내야 한다.
+ * 쿼리 생성 라이브러리 제거 전 동작 고정(2026-11-12): 그 라이브러리로 만든 예전 구현에서 먼저 통과시킨 테스트라,
+ * 이를 바꾼 JPA(JPQL·Criteria API) 구현도 같은 결과를 내야 한다.
  * <ul>
  *   <li>권한 범위(allowedDepartmentIds): 주 소속 부서가 범위에 있거나, 범위 안 부서의 팀장 줄이 있는 사람(동시 소속)만.
  *       빈 집합이면 아무도 없다. 범위 밖 사람은 검색어로도 나오지 않는다(팀장이 다른 부서 사람을 보면 안 된다)</li>
