@@ -33,12 +33,11 @@ const ALL_EMPLOYEES = 1000;
 /** 연도 고르기: 내년부터 2000년까지(서버가 받는 범위 2000~2100 안) */
 const FIRST_YEAR = 2000;
 
-const STATUS_LABEL: Record<EmployeeStatus, string> = { ACTIVE: "재직", ON_LEAVE: "휴직", RESIGNED: "퇴사" };
-/** 같은 팀 안에서는 재직 → 휴직 → 퇴사 순 */
-const STATUS_ORDER: EmployeeStatus[] = ["ACTIVE", "ON_LEAVE", "RESIGNED"];
-const STATUS_VARIANT: Record<EmployeeStatus, "success" | "warning" | "secondary"> = {
+const STATUS_LABEL: Record<EmployeeStatus, string> = { ACTIVE: "재직", RESIGNED: "퇴사" };
+/** 같은 팀 안에서는 재직 → 퇴사 순 */
+const STATUS_ORDER: EmployeeStatus[] = ["ACTIVE", "RESIGNED"];
+const STATUS_VARIANT: Record<EmployeeStatus, "success" | "secondary"> = {
   ACTIVE: "success",
-  ON_LEAVE: "warning",
   RESIGNED: "secondary",
 };
 

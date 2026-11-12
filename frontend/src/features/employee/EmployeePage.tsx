@@ -79,11 +79,10 @@ const HIRE_DATE_MESSAGE = "입사일은 오늘 날짜까지만 입력할 수 있
 const GRANTABLE_ROLES: Role[] = ["TEAM_LEAD", "HR_ADMIN"];
 const STATUS_LABEL: Record<EmployeeStatus, string> = {
   ACTIVE: "재직",
-  ON_LEAVE: "휴직",
   RESIGNED: "퇴사",
 };
 
-const STATUS_RANK: EmployeeStatus[] = ["ACTIVE", "ON_LEAVE", "RESIGNED"];
+const STATUS_RANK: EmployeeStatus[] = ["ACTIVE", "RESIGNED"];
 
 /** 주소의 "3,4,7" → 부서 id 집합 */
 function parseIds(text: string): Set<number> {

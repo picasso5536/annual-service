@@ -19,7 +19,6 @@ import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
-import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
@@ -268,13 +267,15 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
         assertThat(service.vacantTopDepartments()).isEmpty();
     }
 
-    // 휴직한 최상위 팀장은 결재자가 아니다(L8 과 같은 판단): 공석처럼 회사 설정을 따르고 결재자는 없다.
+    // 재직 중이 아닌 최상위 팀장은 결재자가 아니다(L8 과 같은 판단): 공석처럼 회사 설정을 따르고 결재자는 없다.
+    // 퇴사 처리(EmployeeService)는 팀장 자리를 비우므로 정상 흐름에선 생기지 않지만, 팀장 행이 남은 퇴사자를
+    // 결재자로 고르면 아무도 결재하지 못한다. leadVacant 의 "재직 중이 아님" 갈래를 지키는 테스트다.
     @Test
-    @DisplayName("최상위 팀장이 휴직이면 공석처럼 회사 설정을 따른다")
-    void topLeadOnLeaveIsTreatedAsVacantAndFollowsCompanySetting() {
-        // given: 회사 팀장 대표가 휴직, 회사 신청 자동 승인 켬
+    @DisplayName("최상위 팀장 자리에 퇴사자가 남아 있으면 공석처럼 회사 설정을 따른다")
+    void resignedTopLeadIsTreatedAsVacantAndFollowsCompanySetting() {
+        // given: 회사 팀장 대표가 팀장 행이 남은 채 퇴사 상태, 회사 신청 자동 승인 켬
         company.assignLead(ceo);
-        ReflectionTestUtils.setField(ceo, "status", EmployeeStatus.ON_LEAVE);
+        ceo.resign(LocalDate.now(TestClock.CLOCK).minusDays(1));
         company.changeAutoApproval(true, false);
 
         // when: 연구소장이 본인 신청
