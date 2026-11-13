@@ -953,7 +953,8 @@ docker compose version</code></pre>
 <p><strong>[인터넷 PC]</strong> 서버에 필요한 파일은 모두 작업 PC(Windows)에서 만든다. <strong>처음 설치할 때는 ①·②를, 새 버전으로 바꿀 때는 ②만</strong> 한다. <span class="dim">서버는 인터넷에 닿지 않고 저장소도 빌드 도구도 없기 때문이다.</span></p>
 
 <h4>① Docker 설치 파일 5개 받기 (서버에 Docker가 없을때)</h4>
-<p>3-1 에서 본 OS 와 <code>VERSION_CODENAME</code> 에 맞는 폴더를 브라우저로 열어 패키지 5개의 파일을 받는다.</p>
+<p><code>VERSION_CODENAME</code> 은 리눅스 버전마다 붙은 이름이다(예: Ubuntu 24.04 는 <code>noble</code>, 26.04 는 <code>resolute</code>). <a href="#s3-1"><strong>3-1 ②</strong></a>의 <code>cat /etc/os-release</code> 결과에 <code>VERSION_CODENAME=…</code> 줄로 나온다. <span class="dim">Docker 다운로드 사이트는 버전 번호가 아니라 이 이름으로 폴더를 나눈다.</span></p>
+<p><a href="#s3-1"><strong>3-1 ②</strong></a>에서 조회한 OS(<code>ID</code>)와 <code>VERSION_CODENAME</code> 에 맞는 폴더를 브라우저로 열어 패키지 5개의 파일을 받는다.</p>
 <table>
   <tr><th>서버 OS</th><th>받을 폴더(<code>&lt;…&gt;</code> 는 3-1 의 값)</th></tr>
   <tr><td>Ubuntu</td><td><code>https://download.docker.com/linux/ubuntu/dists/&lt;VERSION_CODENAME&gt;/pool/stable/amd64/</code></td></tr>
