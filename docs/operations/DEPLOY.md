@@ -115,7 +115,7 @@ annual-leave/
 > - **준비물:** 4-0 에서 만든 `annual-leave-deploy.tar.gz`. 서버가 인터넷에 닿지 않으면 4-1 의 순서를 따릅니다.
 > - `install.sh` 는 `-f` 가 없으면 지금 폴더, 홈 폴더(`~`), `install.sh` 가 있는 폴더 순서로 압축본을 찾습니다. 압축을 먼저 풀고 `annual-leave/` 안에서 실행하면 압축 해제를 건너뜁니다.
 > - `install.sh` 는 `.env` 를 **스크립트 안에 든 틀로 직접 만듭니다**(값마다 한국어 설명, 6-1). `.env` 가 이미 있으면 덮어쓰지 않고 "이미 있습니다"라고 알린 뒤 `setup.sh` 를 안내합니다. DB 는 만들지 않고 컨테이너도 켜지 않습니다.
-> - `setup.sh` 는 `.env`·`secrets/` 가 없으면 "먼저 install.sh 를 실행하세요"라고 멈춥니다. `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있으면 "라이선스 키가 없으면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다"라고 알리고 계속할지 묻습니다(`[y/N]`, 엔터만 누르면 멈춤. 하위 명령에서는 묻지 않음). 백엔드 이미지를 만들고, DB 가 없으면 처음 만들고(6-4), `.env`·`secrets/` 에 평문으로 남은 설정값을 암호문(ENC)으로 바꿀지 묻고, 비어 있는 메일 계정·메일 비밀번호·공휴일 키를 지금 넣을지 묻고(6-2), 마지막으로 켤지 묻습니다. 여러 번 실행해도 됩니다(DB 가 있으면 만들기를 건너뜀).
+> - `setup.sh` 는 `.env`·`secrets/` 가 없으면 "먼저 install.sh 를 실행하세요"라고 멈춥니다. `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있으면 "라이선스 키가 없으면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다"라고 알리고 계속할지 묻습니다(`[y/N]`, 엔터만 누르면 멈춤. 하위 명령에서는 묻지 않음). 키는 넣고 `LICENSE_HOST` 만 일부러 비웠을 때도 같은 경고가 나오는데, "비어 있습니다:" 뒤에 `LICENSE_HOST` 만 있으면 `y` 로 계속하면 되고 기능은 막히지 않습니다. 백엔드 이미지를 만들고, DB 가 없으면 처음 만들고(6-4), `.env`·`secrets/` 에 평문으로 남은 설정값을 암호문(ENC)으로 바꿀지 묻고, 비어 있는 메일 계정·메일 비밀번호·공휴일 키를 지금 넣을지 묻고(6-2), 마지막으로 켤지 묻습니다. 여러 번 실행해도 됩니다(DB 가 있으면 만들기를 건너뜀).
 > - `setup.sh` 는 지금 폴더와 상관없이 자기가 든 `annual-leave` 폴더에서 돕니다(이미지·볼륨 이름이 폴더 이름에서 나옴).
 > - 위 명령의 `~/annual-leave` 는 일반 계정 홈에 푼 경우입니다. root 로 로그인했거나 `/home/annual-leave` 같은 폴더에 풀었으면 그 설치 폴더로 바꿔 읽습니다(4-4).
 > - `install.sh`·`setup.sh` 는 다른 폴더에서 만든 같은 이름의 컨테이너(`leave-web`·`leave-backend`·`leave-postgres`, 예전 설치)가 있으면 경고만 하고 아무것도 지우지 않습니다(4-3).
@@ -210,6 +210,8 @@ whoami                                                    # root 면 sudo 는 �
 | RHEL | `https://download.docker.com/linux/rhel/<VERSION_ID 앞자리>/x86_64/stable/Packages/` |
 
 - 버전: `docker-ce` 와 `docker-ce-cli` 는 파일 이름의 버전이 같은 것으로 받습니다(같은 폴더의 가장 최신 것끼리). `containerd.io`·`docker-buildx-plugin`·`docker-compose-plugin` 은 버전 번호가 따로라 같은 폴더의 가장 최신 것을 받습니다.
+- 받는 것은 이름마다 하나씩 모두 5개입니다. 같은 이름의 옛 버전이나 다른 이름의 파일(`docker-ce-rootless-extras`, `docker-model-plugin` 등)은 받지 않습니다.
+- 서버에서는 이 5개만 든 전용 폴더(예: `/home/annual-leave/docker-debs`)에 둡니다. 3)의 `dpkg -i ./*.deb`, `dnf install ./*.rpm` 은 그 폴더의 패키지 파일을 모두 설치합니다.
 - OS 의존 패키지: 서버의 사내 OS 저장소가 되면(0)) 3)에서 거기서 받아 오므로 따로 받지 않습니다. 저장소가 없으면 자주 필요한 것을 함께 받습니다 — Ubuntu/Debian 은 `iptables` 와 그 라이브러리, CentOS 계열은 `container-selinux`, iptables·nftables 관련 패키지, `libcgroup`. 그래도 3)에서 의존 패키지가 없다고 멈추면, 메시지의 패키지 이름을 보고 같은 OS 버전의 것을 받아 다시 옮깁니다.
 
 **[PC → 서버]** 파일을 서버의 받을 폴더(4-4, 예: `/home/annual-leave`)로 옮깁니다(USB·사내 파일 전송 등).
@@ -371,7 +373,16 @@ SESSION_COOKIE_SECURE=false
 - 켠 뒤에 `.env` 를 고쳤으면 설치 폴더에서 `sudo bash setup.sh`(폐쇄망 `--offline`)로 다시 켭니다.
 - 방화벽에서 80 을 엽니다: `sudo ufw allow 80/tcp`(Ubuntu, `sudo ufw status` 가 active 일 때) / `sudo firewall-cmd --permanent --add-service=http && sudo firewall-cmd --reload`(CentOS 계열).
 - 80·443 을 예전 `leave-web` 등 다른 컨테이너가 잡고 있으면 새 `leave-web` 이 켜지지 않습니다(4-3 의 6)).
-- 브라우저에서 `http://<서버 IP>` 를 열고 처음 로그인합니다(9장).
+- 브라우저에서 `http://<서버 IP>` 를 열고 처음 로그인합니다(9장). 주소에 `http://` 까지 적습니다(80 이라 포트는 붙이지 않음). 브라우저가 `https://` 로 바꾸면 열리지 않습니다.
+- 안 열리면 어디서 막히는지 나눠 봅니다.
+  ```bash
+  # [서버] 서버 안에서 열리는지 (HTTP/1.1 200 이면 앱은 정상)
+  curl -I http://localhost
+  ```
+  ```powershell
+  # [PC] PowerShell: 서버 80 포트에 닿는지 (TcpTestSucceeded : False 면 방화벽·망 문제)
+  Test-NetConnection <서버 IP> -Port 80
+  ```
 
 ---
 
@@ -485,6 +496,7 @@ LICENSE_HOST=<라이선스 발급 host>
 ```bash
 # 1) 평문을 입력하면 암호문(ENC)으로 저장된다. 비밀번호·키는 입력이 화면에 보이지 않는다. 엔터만 누르면 그대로 둔다
 sudo bash setup.sh encrypt-config      # MAIL_USERNAME, MAIL_FROM(.env), 메일 비밀번호, 공휴일 키(secrets/)
+#    값은 따옴표 없이 그대로 입력(따옴표도 값이 됨). 특수문자도 그대로. 메일 서버가 없으면 엔터로 넘김
 # 2) 백엔드를 다시 만든다(앱은 켜질 때만 읽는다. .env 를 바꿨으면 restart 로는 새 값을 읽지 않는다)
 docker compose -f docker-compose.prod.yml up -d --force-recreate backend
 ```
