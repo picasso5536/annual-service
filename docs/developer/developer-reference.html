@@ -919,7 +919,7 @@ npm run dev</code></pre>
 <p><strong>① 현재 계정 조회</strong><br>
 지금 접속한 계정이 무엇인지 본다.</p>
 <pre><code>whoami</code></pre>
-<p><code>root</code> 가 나와야 한다. Docker 설치, Docker 명령, 설치 스크립트는 모두 관리자(root) 권한이 필요하므로 이 장은 <strong>root 계정으로 진행</strong>한다. 다른 계정이 나오면 <code>sudo -i</code> 로 root 로 바꾼 뒤(그 계정의 비밀번호를 묻는다) 다시 <code>whoami</code> 로 확인한다. 계정을 먼저 보는 이유는, root 가 아니면 ③의 <code>docker version</code> 이 Docker 가 있어도 권한 오류를 내어 없는 것처럼 보이기 때문이다.</p>
+<p>모든 권한이 있는 계정으로 진행되어야 하기 때문에 이 문서에서는 root 계정이라는 가정하에 진행한다.</p>
 
 <p><strong>② 리눅스 종류와 버전 조회</strong><br>
 서버에 설치된 리눅스가 무엇이고 몇 버전인지 본다.</p>
