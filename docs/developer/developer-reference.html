@@ -912,27 +912,6 @@ npm run dev</code></pre>
 <h2 id="s3"><span class="num">3<span class="vh">.</span></span> <span class="ttl">빌드와 배포</span></h2>
 
 <section class="card">
-<h4>서버로 옮기는 파일</h4>
-<table>
-  <tr><th>파일</th><th>내용</th><th>만드는 곳</th></tr>
-  <tr><td><code>annual-leave-release.tar</code></td><td>설치 묶음 하나. 프로그램 본체(이미지 세 개)와 설치하고 켜는 방법(compose 파일, 설치 스크립트)이 함께 들어 있다</td><td>3-2 ②</td></tr>
-  <tr><td>Docker 설치 파일 5개(<code>.deb</code>)</td><td>Docker 엔진과 compose. 서버에 Docker 가 없을 때만</td><td>3-2 ①</td></tr>
-</table>
-<p>서버에서는 모두 <code>/home/annual-leave</code> 에 둔다. 이 장의 명령은 이 폴더를 기준으로 적었다.</p>
-<pre><code>/home/annual-leave/
-├─ docker-debs/                  <span class="cm"># Docker 설치 파일 5개만 둔다</span>
-├─ annual-leave-release.tar      <span class="cm"># 설치 묶음</span>
-└─ annual-leave/                 <span class="cm"># 설치 폴더. 설치 묶음을 풀면 생긴다</span></code></pre>
-
-<h4>시작하기 전에</h4>
-<ul>
-  <li><strong>서버에서 닿는 메일 서버가 있는가.</strong> 새 사용자의 임시 비밀번호와 비밀번호 재설정 링크는 메일로만 전달된다. 메일 서버가 없으면 관리 계정 말고는 아무도 로그인할 수 없다.</li>
-  <li><strong>서버 시각이 맞는가.</strong> 연차 부여, 공휴일, 자동 백업은 서버 시각으로 돈다. 인터넷 시간 서버에 닿지 않으면 사내 시간 서버에 맞추거나 <code>date</code> 로 직접 확인한다.</li>
-</ul>
-<p class="small">이 장의 서버 명령은 <code>docker</code> 앞에 <code>sudo</code> 를 붙여 적었다. root 로 로그인했거나 <code>docker</code> 그룹이 적용된 계정이면 빼도 된다. <code>install.sh</code> 는 실행한 계정을 <code>docker</code> 그룹에 넣지만, 다시 로그인해야 적용된다.</p>
-</section>
-
-<section class="card">
 <h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">서버 확인</span></h3>
 <p><strong>[서버]</strong> PC 에서 무엇을 준비할지 정하려고 서버 상태를 먼저 본다. MobaXterm 등으로 서버에 SSH 접속해 실행한다.</p>
 <pre><code>cat /etc/os-release      <span class="cm"># ID(ubuntu 등), VERSION_ID(24.04 등), VERSION_CODENAME(noble 등)</span>
