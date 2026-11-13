@@ -991,7 +991,6 @@ docker compose version</code></pre>
   <tr><td>3</td><td>그 jar 를 담아 백엔드 이미지, Caddyfile 을 담아 웹 이미지를 만들고, DB 이미지를 받기</td><td><code>annual-leave-backend</code>, <code>annual-leave-web</code>, <code>postgres:16-alpine</code></td></tr>
   <tr><td>4</td><td>이미지 세 개를 한 파일로 저장</td><td><code>images.tar</code></td></tr>
   <tr><td>5</td><td>서버용 파일을 골라 <code>images.tar</code> 와 함께 묶고 검사(아래)</td><td><code>바탕화면\annual-leave-release.tar</code></td></tr>
-  <tr><td>6</td><td>묶음의 SHA-256 값 출력</td><td>3-3 에서 옮긴 파일이 온전한지 비교할 때 쓴다</td></tr>
 </table>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. <span class="dim">이미지는 이미 압축된 상태라 다시 압축하지 않고 <code>.tar</code> 로만 묶는다(크기는 수백 MB).</span></p>
 
@@ -1035,9 +1034,7 @@ jar 는 백엔드와 화면을 함께 담은 실행 파일이고, 이미지는 �
 <p class="small">MobaXterm 이 없으면 PC 의 PowerShell 에서 <code>scp</code> 로 옮겨도 된다(Windows 10 이상에 들어 있다): <code>scp $env:USERPROFILE\Desktop\annual-leave-release.tar root@&lt;서버 IP&gt;:/home/annual-leave/</code></p>
 <p><strong class="step">옮긴 뒤 확인</strong> ([서버])</p>
 <pre><code>cd /home/annual-leave
-ls -l . docker-debs                   <span class="cm"># 파일이 다 왔는지, 크기가 0 이 아닌지</span>
-sha256sum annual-leave-release.tar    <span class="cm"># 3-2 ② 순서 6 에서 출력된 값과 같아야 한다</span></code></pre>
-<p><strong>값이 다르면 옮기는 도중에 파일이 깨진 것이므로 다시 옮긴다.</strong></p>
+ls -l . docker-debs    <span class="cm"># 파일이 다 왔는지, 크기가 0 이 아닌지</span></code></pre>
 </section>
 
 <section class="card">
