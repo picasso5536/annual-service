@@ -913,7 +913,7 @@ npm run dev</code></pre>
 
 <section class="card">
 <h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">서버 확인</span></h3>
-<p><strong>[서버]</strong> PC 에서 무엇을 준비할지 정하려고 서버 상태를 먼저 본다. PC 의 PowerShell 에서 SSH 로 서버에 접속한 뒤 아래 명령을 실행한다(<code>ssh</code> 는 Windows 10 이상에 들어 있다).</p>
+<p>SSH로 서버에 접근해 서버의 상태를 미리 파악한다.</p>
 <pre><code>ssh root@&lt;서버 IP&gt;     <span class="cm"># root 가 아니면 그 계정 이름. 처음 접속하면 서버를 기억할지 묻는다 → yes 입력 후 비밀번호</span></code></pre>
 <p class="small">MobaXterm 등 SSH 프로그램으로 접속해도 같다.</p>
 <pre><code>cat /etc/os-release      <span class="cm"># ID(ubuntu 등), VERSION_ID(24.04 등), VERSION_CODENAME(noble 등)</span>
