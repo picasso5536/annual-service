@@ -958,6 +958,8 @@ docker compose version</code></pre>
   <tr><th>서버 OS</th><th>받을 폴더(<code>&lt;…&gt;</code> 는 3-1 의 값)</th></tr>
   <tr><td>Ubuntu</td><td><code>https://download.docker.com/linux/ubuntu/dists/&lt;VERSION_CODENAME&gt;/pool/stable/amd64/</code></td></tr>
   <tr><td>Debian</td><td><code>https://download.docker.com/linux/debian/dists/&lt;VERSION_CODENAME&gt;/pool/stable/amd64/</code></td></tr>
+  <tr><td>CentOS</td><td><code>https://download.docker.com/linux/centos/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code></td></tr>
+  <tr><td>RHEL</td><td><code>https://download.docker.com/linux/rhel/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code></td></tr>
 </table>
 <p><code>VERSION_CODENAME</code> 은 리눅스 버전마다 붙은 이름이다(예: Ubuntu 24.04 는 <code>noble</code>, 26.04 는 <code>resolute</code>). <a href="#s3-1"><strong>3-1 ②</strong></a>의 <code>cat /etc/os-release</code> 결과에 <code>VERSION_CODENAME=…</code> 줄로 나온다. <span class="dim">Docker 다운로드 사이트는 버전 번호가 아니라 이 이름으로 폴더를 나눈다.</span></p>
 <table>
@@ -968,10 +970,7 @@ docker compose version</code></pre>
   <tr><td><code>docker-buildx-plugin</code></td></tr>
   <tr><td><code>docker-compose-plugin</code></td></tr>
 </table>
-<ul>
-  <li><strong>이름마다 하나씩, 모두 5개만 받는다.</strong> 같은 이름의 옛 버전이나 다른 이름의 파일(<code>docker-ce-rootless-extras</code>, <code>docker-model-plugin</code> 등)은 받지 않는다.</li>
-  <li class="dim">CentOS·RHEL 계열 서버는 <code>.rpm</code> 을 쓴다. 폴더는 <code>https://download.docker.com/linux/centos/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code>(RHEL 은 <code>linux/rhel/…</code>)이고, 3-4 의 설치 명령이 다르다.</li>
-</ul>
+<p>총 5개를 다운로드 받으면 된다.</p>
 
 <h4>② 설치 묶음 만들기</h4>
 <p><strong>준비</strong></p>
