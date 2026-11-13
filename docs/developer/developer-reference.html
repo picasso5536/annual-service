@@ -184,6 +184,7 @@
   @media (min-width: 961px) {
     .card > ul { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: column; align-items: start; }
     .card > ul > li:only-child { grid-column: 1 / -1; }
+    .card > ul.one { display: block; }   /* 한 칸으로(항목을 위아래로 나눠 둔다) */
     .card > ul:has(> li:nth-child(2):last-child) { grid-template-rows: repeat(1, auto); }
     .card > ul:has(> li:nth-child(3):last-child) { grid-template-rows: repeat(2, auto); }
     .card > ul:has(> li:nth-child(4):last-child) { grid-template-rows: repeat(2, auto); }
@@ -975,7 +976,7 @@ docker compose version</code></pre>
 
 <h4>② 설치 묶음 만들기</h4>
 <p><strong class="step">준비</strong></p>
-<ul>
+<ul class="one">
   <li><strong>Docker Desktop 이 켜져 있어야 한다.</strong> 이미지를 만들고 파일로 저장할 때 쓴다.</li>
   <li><strong>프론트 패키지 내려받기</strong>: <strong>처음 한 번</strong>, 그리고 <code>frontend/package-lock.json</code> 이 바뀌었을 때만 한다. <span class="dim">화면 빌드에 필요한 패키지(React, Vite 등)를 lock 파일에 적힌 버전 그대로 받는다.</span>
 <pre><code>cd frontend; npm ci; cd ..</code></pre></li>
@@ -1010,7 +1011,7 @@ jar 는 백엔드와 화면을 함께 담은 실행 파일이고, 이미지는 �
   <tr><td><code>DEPLOY.md</code></td><td>운영 설치 안내서(<code>docs/operations/DEPLOY.md</code> 사본)</td></tr>
 </table>
 <p class="small">묶은 뒤 스크립트가 하는 검사는 다음과 같다.</p>
-<ul class="small">
+<ul class="small one">
   <li><strong>줄 끝</strong>: 작업 PC 의 <code>.sh</code> 는 Git 이 Windows 줄 끝(CRLF)으로 꺼내 둔다. 그대로 서버에 올리면 bash 가 멈추거나 <code>.env</code> 값 끝에 보이지 않는 문자가 붙으므로, LF 로 바꿔 넣고 CR 이 남아 있으면 멈춘다(재점검 E1). <code>.sh</code> 를 손으로 복사해 서버에 올리지 않는 이유다.</li>
   <li><strong>소스 섞임</strong>: <code>.java</code>, <code>.ts</code>, <code>build.gradle</code> 등이 섞였으면 경고한다.</li>
   <li><strong>서버 전용 항목</strong>: <code>backups/</code>, <code>secrets/</code>, <code>.env</code> 가 들어 있으면 묶음을 지우고 멈춘다. 업데이트 때 묶음을 풀면서 서버의 백업·키·설정을 덮어쓰지 않게 하기 위해서다. 이 셋은 서버에서 <code>install.sh</code> 가 만든다.</li>
@@ -1047,7 +1048,7 @@ sudo dpkg -i ./*.deb                 <span class="cm"># CentOS·RHEL 계열은 s
 sudo systemctl enable --now docker   <span class="cm"># 지금 켜고, 서버를 다시 켜도 자동으로 켜지게</span>
 sudo docker version                  <span class="cm"># Client 와 Server 가 둘 다 나와야 한다</span>
 sudo docker compose version          <span class="cm"># "Docker Compose version v2…"</span></code></pre>
-<ul>
+<ul class="one">
   <li>"의존 패키지가 없다"(<code>dependency problems</code>)며 멈추면, 사내 OS 저장소가 되는 서버는 <code>sudo apt-get -f install</code> 로 채운다. 저장소가 없으면 메시지에 나온 패키지(대개 <code>iptables</code> 와 그 라이브러리)를 같은 OS 버전용으로 PC 에서 받아 같은 폴더에 넣고 다시 설치한다.</li>
   <li class="dim">Docker 가 깔려 있으면 <code>install.sh</code> 는 Docker 설치를 건너뛴다.</li>
 </ul>
