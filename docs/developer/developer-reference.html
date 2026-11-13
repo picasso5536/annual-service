@@ -287,6 +287,7 @@
   tr:not(:nth-child(2)):has(> td[rowspan], > td.grp) > td { border-top: 1px solid var(--group-line); }
   tr:has(+ tr > td[rowspan], + tr > td.grp) > td, td[rowspan] { border-bottom: 0; }
   td:first-child { font-weight: 500; }
+  td:first-child code { white-space: nowrap; }  /* 표 첫 칸의 파일명·이름은 줄을 나누지 않는다(넘치면 표가 가로로 스크롤) */
   td ul, td ol { margin: 0.2em 0 0; padding-left: 1.1em; columns: 1; }
   td li { margin: 0.15em 0; }
   td li::marker { color: var(--muted); }
