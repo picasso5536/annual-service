@@ -990,7 +990,7 @@ docker compose version</code></pre>
   <tr><td>2</td><td>위에서 받아 둔 프론트 패키지로 화면을 만들고, 백엔드와 함께 jar 하나로 합친다.</td></tr>
   <tr><td>3</td><td>2번에서 만든 jar 는 백엔드 이미지에, Caddyfile 은 web 이미지(Caddy)에 담는다. DB 이미지(PostgreSQL)는 인터넷에서 받아 온다.</td></tr>
   <tr><td>4</td><td>이미지 세 개를 <code>images.tar</code> 한 파일로 저장한다.</td></tr>
-  <tr><td>5</td><td><code>images.tar</code> 와 설치 스크립트를 <code>annual-leave-release.tar</code> 하나로 묶고 검사한다(아래).</td></tr>
+  <tr><td>5</td><td><code>images.tar</code> 와 설치 스크립트를 <code>annual-leave-release.tar</code> 하나로 묶고, 설치 스크립트가 리눅스 방식으로 제대로 바뀌었는지 검사한다.</td></tr>
 </table>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. <span class="dim">이미지는 이미 압축된 상태라 다시 압축하지 않고 <code>.tar</code> 로만 묶는다(크기는 수백 MB).</span></p>
 
