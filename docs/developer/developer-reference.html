@@ -1005,12 +1005,6 @@ docker compose version</code></pre>
   <tr><td><code>install-common.sh</code></td><td>두 스크립트가 함께 쓰는 함수. 직접 실행하지 않는다</td></tr>
   <tr><td><code>DEPLOY.md</code></td><td>운영 설치 안내서(<code>docs/operations/DEPLOY.md</code> 사본)</td></tr>
 </table>
-<p class="small">묶은 뒤 스크립트가 하는 검사는 다음과 같다.</p>
-<ul class="small one">
-  <li><strong>줄 끝</strong>: 작업 PC 의 <code>.sh</code> 는 Git 이 Windows 줄 끝(CRLF)으로 꺼내 둔다. 그대로 서버에 올리면 bash 가 멈추거나 <code>.env</code> 값 끝에 보이지 않는 문자가 붙으므로, LF 로 바꿔 넣고 CR 이 남아 있으면 멈춘다(재점검 E1). <code>.sh</code> 를 손으로 복사해 서버에 올리지 않는 이유다.</li>
-  <li><strong>소스 섞임</strong>: <code>.java</code>, <code>.ts</code>, <code>build.gradle</code> 등이 섞였으면 경고한다.</li>
-  <li><strong>서버 전용 항목</strong>: <code>backups/</code>, <code>secrets/</code>, <code>.env</code> 가 들어 있으면 묶음을 지우고 멈춘다. 업데이트 때 묶음을 풀면서 서버의 백업·키·설정을 덮어쓰지 않게 하기 위해서다. 이 셋은 서버에서 <code>install.sh</code> 가 만든다.</li>
-</ul>
 </section>
 
 <section class="card">
