@@ -994,10 +994,6 @@ docker compose version</code></pre>
 </table>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. <span class="dim">이미지는 이미 압축된 상태라 다시 압축하지 않고 <code>.tar</code> 로만 묶는다(크기는 수백 MB).</span></p>
 
-<p class="small"><strong>jar 와 이미지의 관계</strong><br>
-jar 는 백엔드와 화면을 함께 담은 실행 파일이고, 이미지는 그 jar 와 실행 환경(Java, 백업용 PostgreSQL 도구)을 함께 담은 것이다. <code>backend/Dockerfile</code> 은 jar 를 새로 만들지 않고 이미 만들어진 <code>backend/app.jar</code> 를 복사해 넣기만 하므로, jar 를 먼저 만든다(순서 2). jar 는 이미지 안에 들어가 서버로 가며, 따로 옮기지 않는다.</p>
-<p class="small">설정값 암호화 도구(<code>ConfigCipherTool</code>)도 이 jar 안에 있다. 서버의 <code>setup.sh</code> 는 백엔드 이미지로 이 도구를 실행한다. 내 PC 개발용 설정 <code>application-local.yml</code>(개발 DB 계정, localhost 라이선스 키)은 jar 에 넣지 않는다.</p>
-
 <p><strong class="step">설치 묶음에 들어가는 파일</strong><br>
 풀면 <code>annual-leave/</code> 폴더 하나가 나온다. <span class="dim">소스와 jar 는 들어가지 않는다.</span></p>
 <table>
