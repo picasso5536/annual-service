@@ -453,16 +453,18 @@
   </li>
   <li><a href="#s3"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4l13 8-13 8z"/></svg><span class="lbl">3. 빌드와 배포</span></a>
     <ol>
-      <li><a href="#s3-1">3-1 Docker 설치</a></li>
-      <li><a href="#s3-2">3-2 배포 파일 만들기(인터넷 PC)</a></li>
-      <li><a href="#s3-3">3-3 서버 설치 절차(리눅스)</a></li>
-      <li><a href="#s3-4">3-4 비밀값 파일(secrets)과 설정값 암호화(ENC)</a></li>
-      <li><a href="#s3-5">3-5 환경 변수(.env)</a></li>
-      <li><a href="#s3-6">3-6 운영 시 컨테이너 명령어</a></li>
-      <li><a href="#s3-7">3-7 새 버전으로 바꾸기(업데이트)</a></li>
-      <li><a href="#s3-8">3-8 상태 확인 지점</a></li>
-      <li><a href="#s3-9">3-9 폐쇄망에 설치할 때</a></li>
-      <li><a href="#s3-10">3-10 배포·운영 시 주의사항</a></li>
+      <li><a href="#s3-1">3-1 서버 확인</a></li>
+      <li><a href="#s3-2">3-2 PC 에서 준비</a></li>
+      <li><a href="#s3-3">3-3 서버로 옮기기</a></li>
+      <li><a href="#s3-4">3-4 Docker 설치</a></li>
+      <li><a href="#s3o-3">이전 3-3 서버 설치 절차(리눅스)</a></li>
+      <li><a href="#s3o-4">이전 3-4 비밀값 파일(secrets)과 설정값 암호화(ENC)</a></li>
+      <li><a href="#s3o-5">이전 3-5 환경 변수(.env)</a></li>
+      <li><a href="#s3o-6">이전 3-6 운영 시 컨테이너 명령어</a></li>
+      <li><a href="#s3o-7">이전 3-7 새 버전으로 바꾸기(업데이트)</a></li>
+      <li><a href="#s3o-8">이전 3-8 상태 확인 지점</a></li>
+      <li><a href="#s3o-9">이전 3-9 폐쇄망에 설치할 때</a></li>
+      <li><a href="#s3o-10">이전 3-10 배포·운영 시 주의사항</a></li>
     </ol>
   </li>
   <li><a href="#s4"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="lbl">4. 설정 항목(환경 변수)</span></a>
@@ -688,7 +690,7 @@
 <ul>
   <li>백엔드 포트 8080 은 <code>expose</code> 로만 선언되어 호스트에 열리지 않는다. 외부 진입점은 Caddy 의 80/443 뿐이다.</li>
   <li>백엔드 컨테이너는 root 가 아닌 사용자(uid 10001)로 실행된다. 화면 파일(<code>/</code>, <code>/assets</code>, jar 에 없는 경로는 <code>index.html</code>)과 <code>/api/**</code> 를 모두 백엔드가 응답한다.</li>
-  <li>비밀번호·키 4개(<code>db_password</code>, <code>mail_password</code>, <code>holiday_api_key</code>, <code>master_key</code>)는 서버 <code>secrets/</code> 폴더의 파일로 두고 Docker 가 backend 컨테이너에만 넣어 준다. <code>master_key</code> 를 뺀 셋은 <code>ENC(…)</code> 암호문이고, 앱이 켜질 때 마스터 키로 푼다(4-1 장). postgres 컨테이너에는 DB 이름·사용자·비밀번호를 넘기지 않으며, 처음 DB 는 설치 2단계 <code>setup.sh</code> 가 만든다(<a href="#s3-3">3-3 장</a>, <a href="#s3-4">3-4 장</a>).</li>
+  <li>비밀번호·키 4개(<code>db_password</code>, <code>mail_password</code>, <code>holiday_api_key</code>, <code>master_key</code>)는 서버 <code>secrets/</code> 폴더의 파일로 두고 Docker 가 backend 컨테이너에만 넣어 준다. <code>master_key</code> 를 뺀 셋은 <code>ENC(…)</code> 암호문이고, 앱이 켜질 때 마스터 키로 푼다(4-1 장). postgres 컨테이너에는 DB 이름·사용자·비밀번호를 넘기지 않으며, 처음 DB 는 설치 2단계 <code>setup.sh</code> 가 만든다(<a href="#s3o-3">3-3 장</a>, <a href="#s3o-4">3-4 장</a>).</li>
   <li>백업 파일은 호스트 폴더(기본은 설치 폴더 안 <code>backups/</code>, <code>.env</code> 의 <code>BACKUP_DIR</code> 로 바꿀 수 있다)를 컨테이너 <code>/backups</code> 에 연결하여 저장한다.</li>
   <li>서버 상태 체크(헬스체크): Docker 가 <code>/actuator/health</code> 를 켤 때(최대 2분)는 5초마다, 운영 중에는 5분마다 자동 호출해 <code>docker ps</code> 의 STATUS 에 healthy·unhealthy(3번 연속 실패)로 표시한다. 자동 재시작·알림은 없으며, 급할 때는 <code>/actuator/health</code> 를 직접 호출한다. Docker Engine 25 이상이 필요하다(<code>--start-interval</code>).</li>
   <li>postgres 는 10초마다 <code>pg_isready</code> 로 검사하고, backend 는 postgres 가 healthy 가 된 뒤에 시작한다(<code>depends_on: condition: service_healthy</code>).</li>
@@ -868,7 +870,7 @@ npm run dev</code></pre>
   <tr><td>경조사·공가 규정</td><td>처음 설치일 때(휴가 종류 테이블이 비어 있음) 규정 테이블도 비어 있으면 6건 생성(8-13 장). 관리자가 지운 규정은 재시작해도 되살리지 않는다</td><td>같은 클래스</td></tr>
   <tr><td>공휴일</td><td>기동 시 올해 공휴일이 한 건도 없으면 동기화한다. 키가 있으면 API 로 올해·내년을 받고, 올해를 받지 못했거나 키가 없으면 올해 고정 양력 공휴일 8일(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스)을 넣는다. 키가 없고 올해 공휴일이 있어도 고정 날짜 중 빠진 것이 있으면 그 날짜만 넣는다. 음력·대체·임시 공휴일은 넣지 않는다(8-14 장)</td><td><code>calendar/holiday/HolidayStartupSync</code>, <code>HolidaySyncService.syncWithFallback</code>, <code>FixedHolidays</code></td></tr>
 </table>
-<div class="warn">새로 설치한 DB 에서는 첫 로그인 때 <code>admin</code> 계정의 아이디와 비밀번호를 함께 바꿔야 한다(<code>POST /api/auth/initial-account</code>, 화면은 강제 변경 창의 "새 아이디" 칸). 새 아이디는 <code>admin</code> 이 아니어야 하고(대소문자·앞뒤 공백 무시) <code>@</code> 를 쓸 수 없으며 다른 계정과 겹치면 안 된다. 바꾸기 전에는 로그인·CSRF 토큰·내 정보·로그아웃(자동 로그아웃 포함)·처음 관리 계정 변경·라이선스 상태 외의 모든 API 가 403 <code>INITIAL_ACCOUNT_CHANGE_REQUIRED</code> 로 거부된다. 일반 비밀번호 변경(<code>PATCH /api/employees/me/password</code>)도 거부된다. 바꾸면 그 계정의 모든 세션이 끝나고 새 아이디로 다시 로그인한다(6-1 장, 운영 절차는 <a href="#s3-3">3-3 장</a>).</div>
+<div class="warn">새로 설치한 DB 에서는 첫 로그인 때 <code>admin</code> 계정의 아이디와 비밀번호를 함께 바꿔야 한다(<code>POST /api/auth/initial-account</code>, 화면은 강제 변경 창의 "새 아이디" 칸). 새 아이디는 <code>admin</code> 이 아니어야 하고(대소문자·앞뒤 공백 무시) <code>@</code> 를 쓸 수 없으며 다른 계정과 겹치면 안 된다. 바꾸기 전에는 로그인·CSRF 토큰·내 정보·로그아웃(자동 로그아웃 포함)·처음 관리 계정 변경·라이선스 상태 외의 모든 API 가 403 <code>INITIAL_ACCOUNT_CHANGE_REQUIRED</code> 로 거부된다. 일반 비밀번호 변경(<code>PATCH /api/employees/me/password</code>)도 거부된다. 바꾸면 그 계정의 모든 세션이 끝나고 새 아이디로 다시 로그인한다(6-1 장, 운영 절차는 <a href="#s3o-3">3-3 장</a>).</div>
 
 </section>
 <section class="card">
@@ -914,49 +916,50 @@ npm run dev</code></pre>
 <h4>서버로 옮기는 파일</h4>
 <table>
   <tr><th>파일</th><th>내용</th><th>만드는 곳</th></tr>
-  <tr><td><code>annual-leave-images.tar</code></td><td>프로그램 본체. 이미지 세 개(<code>annual-leave-backend</code>: jar 가 든 백엔드, <code>annual-leave-web</code>: Caddy, <code>postgres:16-alpine</code>: DB)</td><td>3-2</td></tr>
-  <tr><td><code>annual-leave-deploy.tar.gz</code></td><td>설치하고 켜는 방법. <code>docker-compose.prod.yml</code> 과 설치 스크립트 세 개</td><td>3-2</td></tr>
-  <tr><td>Docker 설치 파일 5개(<code>.deb</code>)</td><td>Docker 엔진과 compose. 서버에 Docker 가 없을 때만</td><td>3-1</td></tr>
+  <tr><td><code>annual-leave-release.tar</code></td><td>설치 묶음 하나. 프로그램 본체(이미지 세 개)와 설치하고 켜는 방법(compose 파일, 설치 스크립트)이 함께 들어 있다</td><td>3-2 ②</td></tr>
+  <tr><td>Docker 설치 파일 5개(<code>.deb</code>)</td><td>Docker 엔진과 compose. 서버에 Docker 가 없을 때만</td><td>3-2 ①</td></tr>
 </table>
-<p>서버에서는 모두 설치 폴더가 들어갈 폴더 하나에 둔다. 이 장의 명령은 <code>/home/annual-leave</code> 를 기준으로 적었다.</p>
+<p>서버에서는 모두 <code>/home/annual-leave</code> 에 둔다. 이 장의 명령은 이 폴더를 기준으로 적었다.</p>
 <pre><code>/home/annual-leave/
-├─ docker-debs/                  <span class="cm"># Docker 설치 파일 5개만 둔다(3-1)</span>
-├─ annual-leave-images.tar
-├─ annual-leave-deploy.tar.gz
-└─ annual-leave/                 <span class="cm"># 설치 폴더. 패키지를 풀면 생긴다(3-3)</span></code></pre>
+├─ docker-debs/                  <span class="cm"># Docker 설치 파일 5개만 둔다</span>
+├─ annual-leave-release.tar      <span class="cm"># 설치 묶음</span>
+└─ annual-leave/                 <span class="cm"># 설치 폴더. 설치 묶음을 풀면 생긴다</span></code></pre>
 
 <h4>시작하기 전에</h4>
 <ul>
-  <li><strong>서버에서 닿는 메일 서버가 있는가.</strong> 새 사용자의 임시 비밀번호와 비밀번호 재설정 링크는 메일로만 전달된다. 메일 서버가 없으면 관리 계정 말고는 아무도 로그인할 수 없다(3-5 장).</li>
+  <li><strong>서버에서 닿는 메일 서버가 있는가.</strong> 새 사용자의 임시 비밀번호와 비밀번호 재설정 링크는 메일로만 전달된다. 메일 서버가 없으면 관리 계정 말고는 아무도 로그인할 수 없다.</li>
   <li><strong>서버 시각이 맞는가.</strong> 연차 부여, 공휴일, 자동 백업은 서버 시각으로 돈다. 인터넷 시간 서버에 닿지 않으면 사내 시간 서버에 맞추거나 <code>date</code> 로 직접 확인한다.</li>
 </ul>
 <p class="small">이 장의 서버 명령은 <code>docker</code> 앞에 <code>sudo</code> 를 붙여 적었다. root 로 로그인했거나 <code>docker</code> 그룹이 적용된 계정이면 빼도 된다. <code>install.sh</code> 는 실행한 계정을 <code>docker</code> 그룹에 넣지만, 다시 로그인해야 적용된다.</p>
 </section>
 
 <section class="card">
-<h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">Docker 설치</span></h3>
-<p>연차관리는 Docker 컨테이너 세 개(DB, 백엔드, 웹)로 돈다. 서버에는 Docker 만 깔고, Java·PostgreSQL·Caddy 는 깔지 않는다(모두 이미지 안에 들어 있다). 서버에 Docker 가 이미 있으면 ①에서 확인만 하고 3-2 로 간다.</p>
-<pre><code>① [서버] 서버 확인 → ② [인터넷 PC] Docker 설치 파일 5개 받기 → ③ [PC → 서버] 옮기기 → ④ [서버] 설치와 확인</code></pre>
-
-<p><strong>① 서버 확인</strong> ([서버])<br>
-PC 에서 받을 파일을 정하려고 서버의 OS 와 CPU 를 본다.</p>
+<h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">서버 확인</span></h3>
+<p><strong>[서버]</strong> PC 에서 무엇을 준비할지 정하려고 서버 상태를 먼저 본다. MobaXterm 등으로 서버에 SSH 접속해 실행한다.</p>
 <pre><code>cat /etc/os-release      <span class="cm"># ID(ubuntu 등), VERSION_ID(24.04 등), VERSION_CODENAME(noble 등)</span>
 uname -m                 <span class="cm"># x86_64 여야 한다</span>
 docker version           <span class="cm"># Client 와 Server 가 둘 다 나오면 Docker 가 이미 있다</span>
 docker compose version   <span class="cm"># "Docker Compose version v2…" 가 나와야 한다</span>
-whoami                   <span class="cm"># root 면 sudo 는 없어도 되고, cd ~ 는 /root 다</span></code></pre>
+whoami                   <span class="cm"># root 면 sudo 는 없어도 되고, cd ~ 는 /root 다</span>
+sudo mkdir -p /home/annual-leave/docker-debs   <span class="cm"># 옮길 파일을 둘 폴더</span></code></pre>
 <table>
   <tr><th>결과</th><th>다음</th></tr>
-  <tr><td><code>docker version</code> 과 <code>docker compose version</code> 이 모두 나온다</td><td>Docker 가 있다. ②~④를 건너뛰고 3-2 로 간다</td></tr>
-  <tr><td><code>docker version</code> 만 나오고 compose 는 "not a docker command"</td><td>②에서 <code>docker-compose-plugin</code> 하나만 받아 ④에서 설치한다</td></tr>
-  <tr><td>둘 다 "command not found"</td><td>②~④를 모두 한다</td></tr>
-  <tr><td><code>uname -m</code> 이 <code>x86_64</code> 가 아니다(<code>aarch64</code> 등)</td><td>이 장의 절차를 그대로 쓸 수 없다. 3-2 에서 PC 가 만드는 이미지가 x86_64(amd64)용이기 때문이다</td></tr>
+  <tr><td><code>docker version</code> 과 <code>docker compose version</code> 이 모두 나온다</td><td>Docker 가 있다. 3-2 ①과 3-4 를 건너뛴다</td></tr>
+  <tr><td><code>docker version</code> 만 나오고 compose 는 "not a docker command"</td><td>3-2 ①에서 <code>docker-compose-plugin</code> 하나만 받아 3-4 에서 설치한다</td></tr>
+  <tr><td>둘 다 "command not found"</td><td>3-2 ①에서 5개를 모두 받아 3-4 에서 설치한다</td></tr>
+  <tr><td><code>uname -m</code> 이 <code>x86_64</code> 가 아니다(<code>aarch64</code> 등)</td><td>이 장의 절차를 그대로 쓸 수 없다. 3-2 ②에서 PC 가 만드는 이미지가 x86_64(amd64)용이기 때문이다</td></tr>
 </table>
+<p><code>VERSION_CODENAME</code> 값은 3-2 ①에서 Docker 설치 파일을 받을 폴더를 고를 때 쓴다.</p>
+</section>
 
-<p><strong>② Docker 설치 파일 5개 받기</strong> ([인터넷 PC], 서버에 Docker 가 없을 때만)<br>
-①에서 본 OS 와 <code>VERSION_CODENAME</code> 에 맞는 폴더를 브라우저로 열어 패키지 5개의 파일을 받는다.</p>
+<section class="card">
+<h3 id="s3-2"><span class="badge">3-2</span> <span class="ttl">PC 에서 준비</span></h3>
+<p><strong>[인터넷 PC]</strong> 서버는 인터넷에 닿지 않고 저장소도 빌드 도구도 없으므로, 서버에 필요한 파일은 모두 작업 PC(Windows)에서 만든다. 처음 설치할 때는 ①·②를, 새 버전으로 바꿀 때는 ②만 한다.</p>
+
+<h4>① Docker 설치 파일 5개 받기 (서버에 Docker 가 없을 때만)</h4>
+<p>3-1 에서 본 OS 와 <code>VERSION_CODENAME</code> 에 맞는 폴더를 브라우저로 열어 패키지 5개의 파일을 받는다.</p>
 <table>
-  <tr><th>서버 OS</th><th>받을 폴더(<code>&lt;…&gt;</code> 는 ①의 값)</th></tr>
+  <tr><th>서버 OS</th><th>받을 폴더(<code>&lt;…&gt;</code> 는 3-1 의 값)</th></tr>
   <tr><td>Ubuntu</td><td><code>https://download.docker.com/linux/ubuntu/dists/&lt;VERSION_CODENAME&gt;/pool/stable/amd64/</code></td></tr>
   <tr><td>Debian</td><td><code>https://download.docker.com/linux/debian/dists/&lt;VERSION_CODENAME&gt;/pool/stable/amd64/</code></td></tr>
 </table>
@@ -967,37 +970,17 @@ whoami                   <span class="cm"># root 면 sudo 는 없어도 되고, 
 </table>
 <ul>
   <li>같은 이름의 옛 버전이나 다른 이름의 파일(<code>docker-ce-rootless-extras</code>, <code>docker-model-plugin</code> 등)은 받지 않는다.</li>
-  <li>CentOS·RHEL 계열 서버는 <code>.rpm</code> 을 쓴다. 폴더는 <code>https://download.docker.com/linux/centos/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code>(RHEL 은 <code>linux/rhel/…</code>)이고, ④의 설치 명령이 다르다.</li>
+  <li>CentOS·RHEL 계열 서버는 <code>.rpm</code> 을 쓴다. 폴더는 <code>https://download.docker.com/linux/centos/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code>(RHEL 은 <code>linux/rhel/…</code>)이고, 3-4 의 설치 명령이 다르다.</li>
 </ul>
 
-<p><strong>③ 옮기기</strong> ([PC → 서버])<br>
-받은 5개만 든 전용 폴더 <code>/home/annual-leave/docker-debs</code> 에 둔다. ④의 <code>dpkg -i ./*.deb</code> 는 그 폴더의 <code>.deb</code> 를 모두 설치하므로, 다른 파일을 섞지 않는다.</p>
-
-<p><strong>④ 설치와 확인</strong> ([서버])</p>
-<pre><code>cd /home/annual-leave/docker-debs
-sudo dpkg -i ./*.deb                 <span class="cm"># CentOS·RHEL 계열은 sudo dnf install -y ./*.rpm</span>
-sudo systemctl enable --now docker   <span class="cm"># 지금 켜고, 서버를 다시 켜도 자동으로 켜지게</span>
-sudo docker version                  <span class="cm"># Client 와 Server 가 둘 다 나와야 한다</span>
-sudo docker compose version          <span class="cm"># "Docker Compose version v2…"</span></code></pre>
-<ul>
-  <li>"의존 패키지가 없다"(<code>dependency problems</code>)며 멈추면, 사내 OS 저장소가 되는 서버는 <code>sudo apt-get -f install</code> 로 채운다. 저장소가 없으면 메시지에 나온 패키지(대개 <code>iptables</code> 와 그 라이브러리)를 같은 OS 버전용으로 PC 에서 받아 같은 폴더에 넣고 다시 설치한다.</li>
-  <li>Docker 가 깔려 있으면 3-4 의 <code>install.sh</code> 는 Docker 설치를 건너뛴다.</li>
-</ul>
-</section>
-
-<section class="card">
-<h3 id="s3-2"><span class="badge">3-2</span> <span class="ttl">배포 파일 만들기(인터넷 PC)</span></h3>
-<p><strong>[인터넷 PC]</strong> 서버로 옮길 파일 두 개(이미지 파일, 배포 패키지)를 만든다. 서버는 저장소도 빌드 도구도 없고 인터넷에도 닿지 않으므로, 작업 PC(Windows)에서 만든다. 처음 설치할 때와 새 버전으로 바꿀 때 모두 이 장을 한다.</p>
-
-<h4>준비</h4>
+<h4>② 설치 묶음 만들기</h4>
+<p><strong>준비</strong></p>
 <ul>
   <li><strong>Docker Desktop 이 켜져 있어야 한다.</strong> 이미지를 만들고 파일로 저장할 때 쓴다.</li>
   <li><strong>프론트 패키지 내려받기</strong>: 처음 한 번, 그리고 <code>frontend/package-lock.json</code> 이 바뀌었을 때만 한다. 화면 빌드에 필요한 패키지(React, Vite 등)를 lock 파일에 적힌 버전 그대로 받는다.
 <pre><code>cd frontend; npm ci; cd ..</code></pre></li>
 </ul>
-
-<h4>실행</h4>
-<p>저장소 맨 위 폴더에서 PowerShell 로 실행한다.</p>
+<p><strong>실행</strong>: 저장소 맨 위 폴더에서 PowerShell 로 실행한다.</p>
 <pre><code>.\scripts\package-deploy.ps1</code></pre>
 <p>스크립트는 다음을 차례로 한다. 어느 단계에서든 실패하면 그 자리에서 멈추고 파일을 남기지 않는다.</p>
 <table>
@@ -1005,22 +988,24 @@ sudo docker compose version          <span class="cm"># "Docker Compose version 
   <tr><td>1</td><td>PC 의 Docker 가 서버와 같은 CPU 종류(amd64)인지 확인</td><td>아니면 멈춤</td></tr>
   <tr><td>2</td><td>jar 만들기(<code>gradlew :backend:bootJar</code>). 화면 빌드, 백엔드 컴파일, 둘을 jar 하나로 합치기</td><td><code>backend/app.jar</code></td></tr>
   <tr><td>3</td><td>그 jar 를 담아 백엔드 이미지, Caddyfile 을 담아 웹 이미지를 만들고, DB 이미지를 받기</td><td><code>annual-leave-backend</code>, <code>annual-leave-web</code>, <code>postgres:16-alpine</code></td></tr>
-  <tr><td>4</td><td>이미지 세 개를 한 파일로 저장</td><td><code>바탕화면\annual-leave-images.tar</code></td></tr>
-  <tr><td>5</td><td>서버용 파일만 골라 묶고 검사(아래)</td><td><code>바탕화면\annual-leave-deploy.tar.gz</code></td></tr>
+  <tr><td>4</td><td>이미지 세 개를 한 파일로 저장</td><td><code>images.tar</code></td></tr>
+  <tr><td>5</td><td>서버용 파일을 골라 <code>images.tar</code> 와 함께 묶고 검사(아래)</td><td><code>바탕화면\annual-leave-release.tar</code></td></tr>
+  <tr><td>6</td><td>묶음의 SHA-256 값 출력</td><td>3-3 에서 옮긴 파일이 온전한지 비교할 때 쓴다</td></tr>
 </table>
-<p>→ <strong>최종: 바탕화면의 두 파일</strong>(<code>annual-leave-images.tar</code>, <code>annual-leave-deploy.tar.gz</code>). 이 두 파일을 서버의 <code>/home/annual-leave</code> 로 옮기고 3-3 으로 간다.</p>
+<p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. 이미지는 이미 압축된 상태라 다시 압축하지 않고 <code>.tar</code> 로만 묶는다(크기는 수백 MB).</p>
 
-<h4>jar 와 이미지의 관계</h4>
-<p>jar 는 백엔드와 화면을 함께 담은 실행 파일이고, 이미지는 그 jar 와 실행 환경(Java, 백업용 PostgreSQL 도구)을 함께 담은 것이다. <code>backend/Dockerfile</code> 은 jar 를 새로 만들지 않고 이미 만들어진 <code>backend/app.jar</code> 를 복사해 넣기만 하므로, jar 를 먼저 만든다(순서 2). jar 는 이미지 안에 들어가 서버로 가며, 따로 옮기지 않는다.</p>
-<p class="small">설정값 암호화 도구(<code>ConfigCipherTool</code>, 3-9 장)도 이 jar 안에 있다. 서버의 <code>setup.sh</code> 는 백엔드 이미지로 이 도구를 실행한다. 내 PC 개발용 설정 <code>application-local.yml</code>(개발 DB 계정, localhost 라이선스 키)은 jar 에 넣지 않는다.</p>
+<p><strong>jar 와 이미지의 관계</strong><br>
+jar 는 백엔드와 화면을 함께 담은 실행 파일이고, 이미지는 그 jar 와 실행 환경(Java, 백업용 PostgreSQL 도구)을 함께 담은 것이다. <code>backend/Dockerfile</code> 은 jar 를 새로 만들지 않고 이미 만들어진 <code>backend/app.jar</code> 를 복사해 넣기만 하므로, jar 를 먼저 만든다(순서 2). jar 는 이미지 안에 들어가 서버로 가며, 따로 옮기지 않는다.</p>
+<p class="small">설정값 암호화 도구(<code>ConfigCipherTool</code>)도 이 jar 안에 있다. 서버의 <code>setup.sh</code> 는 백엔드 이미지로 이 도구를 실행한다. 내 PC 개발용 설정 <code>application-local.yml</code>(개발 DB 계정, localhost 라이선스 키)은 jar 에 넣지 않는다.</p>
 
-<h4>배포 패키지에 들어가는 파일</h4>
-<p>패키지에는 소스와 jar 가 들어가지 않으며, 다음 파일만 들어간다. 풀면 <code>annual-leave/</code> 폴더 하나가 나온다.</p>
+<p><strong>설치 묶음에 들어가는 파일</strong><br>
+풀면 <code>annual-leave/</code> 폴더 하나가 나온다. 소스와 jar 는 들어가지 않는다.</p>
 <table>
   <tr><th>파일</th><th>용도</th></tr>
+  <tr><td><code>images.tar</code></td><td>이미지 세 개(<code>annual-leave-backend</code>: jar 가 든 백엔드, <code>annual-leave-web</code>: Caddy, <code>postgres:16-alpine</code>: DB). 서버에서 <code>install.sh</code>·<code>setup.sh</code> 가 Docker 에 넣은 뒤 지운다</td></tr>
   <tr><td><code>docker-compose.prod.yml</code></td><td>컨테이너 세 개를 어떻게 켜는지 적은 설계도(이미지 이름, 포트, 볼륨, 비밀값 파일, 메모리 한도)</td></tr>
-  <tr><td><code>install.sh</code></td><td>설치 1단계. 새 서버에서 처음 한 번(마스터 키, 백업 폴더, <code>.env</code> 만들기, 3-4 장)</td></tr>
-  <tr><td><code>setup.sh</code></td><td>설치 2단계. <code>.env</code> 를 고친 뒤와 새 버전으로 바꿀 때마다(DB 처음 만들기, 설정값 암호화, 켜기, 3-6 장)</td></tr>
+  <tr><td><code>install.sh</code></td><td>설치 1단계. 새 서버에서 처음 한 번(이미지 넣기, 마스터 키, 백업 폴더, <code>.env</code> 만들기)</td></tr>
+  <tr><td><code>setup.sh</code></td><td>설치 2단계. <code>.env</code> 를 고친 뒤와 새 버전으로 바꿀 때마다(이미지 넣기, DB 처음 만들기, 설정값 암호화, 켜기)</td></tr>
   <tr><td><code>install-common.sh</code></td><td>두 스크립트가 함께 쓰는 함수. 직접 실행하지 않는다</td></tr>
   <tr><td><code>DEPLOY.md</code></td><td>운영 설치 안내서(<code>docs/operations/DEPLOY.md</code> 사본)</td></tr>
 </table>
@@ -1028,12 +1013,48 @@ sudo docker compose version          <span class="cm"># "Docker Compose version 
 <ul>
   <li><strong>줄 끝</strong>: 작업 PC 의 <code>.sh</code> 는 Git 이 Windows 줄 끝(CRLF)으로 꺼내 둔다. 그대로 서버에 올리면 bash 가 멈추거나 <code>.env</code> 값 끝에 보이지 않는 문자가 붙으므로, LF 로 바꿔 넣고 CR 이 남아 있으면 멈춘다(재점검 E1). <code>.sh</code> 를 손으로 복사해 서버에 올리지 않는 이유다.</li>
   <li><strong>소스 섞임</strong>: <code>.java</code>, <code>.ts</code>, <code>build.gradle</code> 등이 섞였으면 경고한다.</li>
-  <li><strong>서버 전용 항목</strong>: <code>backups/</code>, <code>secrets/</code>, <code>.env</code> 가 들어 있으면 패키지를 지우고 멈춘다. 업데이트 때 압축을 풀면서 서버의 백업·키·설정을 덮어쓰지 않게 하기 위해서다. 이 셋은 서버에서 <code>install.sh</code> 가 만든다.</li>
+  <li><strong>서버 전용 항목</strong>: <code>backups/</code>, <code>secrets/</code>, <code>.env</code> 가 들어 있으면 묶음을 지우고 멈춘다. 업데이트 때 묶음을 풀면서 서버의 백업·키·설정을 덮어쓰지 않게 하기 위해서다. 이 셋은 서버에서 <code>install.sh</code> 가 만든다.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3 id="s3-3"><span class="badge">3-3</span> <span class="ttl">서버로 옮기기</span></h3>
+<p><strong>[PC → 서버]</strong> 3-2 에서 만든 파일을 한 번에 서버의 <code>/home/annual-leave</code> 로 옮긴다.</p>
+<table>
+  <tr><th>옮길 파일</th><th>서버에 둘 곳</th></tr>
+  <tr><td><code>annual-leave-release.tar</code></td><td><code>/home/annual-leave/</code></td></tr>
+  <tr><td>Docker 설치 파일 5개(3-2 ①을 했을 때만)</td><td><code>/home/annual-leave/docker-debs/</code>. 3-4 의 <code>dpkg -i ./*.deb</code> 가 이 폴더의 <code>.deb</code> 를 모두 설치하므로 다른 파일을 섞지 않는다</td></tr>
+</table>
+<p><strong>MobaXterm 으로 옮길 때</strong></p>
+<ol>
+  <li>서버에 SSH 로 접속한다(3-1 과 같은 세션).</li>
+  <li>왼쪽 SFTP 창의 경로 칸에 <code>/home/annual-leave</code> 를 넣어 연다.</li>
+  <li>Windows 탐색기에서 <code>annual-leave-release.tar</code> 를 SFTP 창으로 끌어다 놓는다. Docker 설치 파일 5개는 <code>docker-debs</code> 폴더를 열고 그 안에 끌어다 놓는다.</li>
+</ol>
+<p class="small">MobaXterm 이 없으면 PC 의 PowerShell 에서 <code>scp</code> 로 옮겨도 된다(Windows 10 이상에 들어 있다): <code>scp $env:USERPROFILE\Desktop\annual-leave-release.tar root@&lt;서버 IP&gt;:/home/annual-leave/</code></p>
+<p><strong>옮긴 뒤 확인</strong> ([서버])</p>
+<pre><code>cd /home/annual-leave
+ls -l . docker-debs                   <span class="cm"># 파일이 다 왔는지, 크기가 0 이 아닌지</span>
+sha256sum annual-leave-release.tar    <span class="cm"># 3-2 ② 순서 6 에서 출력된 값과 같아야 한다</span></code></pre>
+<p>값이 다르면 옮기는 도중에 파일이 깨진 것이므로 다시 옮긴다.</p>
+</section>
+
+<section class="card">
+<h3 id="s3-4"><span class="badge">3-4</span> <span class="ttl">Docker 설치</span></h3>
+<p><strong>[서버]</strong> 서버에 Docker 가 없을 때만 한다(3-1). 연차관리는 Docker 컨테이너 세 개(DB, 백엔드, 웹)로 돌며, 서버에는 Docker 만 깔고 Java·PostgreSQL·Caddy 는 깔지 않는다(모두 이미지 안에 들어 있다).</p>
+<pre><code>cd /home/annual-leave/docker-debs
+sudo dpkg -i ./*.deb                 <span class="cm"># CentOS·RHEL 계열은 sudo dnf install -y ./*.rpm</span>
+sudo systemctl enable --now docker   <span class="cm"># 지금 켜고, 서버를 다시 켜도 자동으로 켜지게</span>
+sudo docker version                  <span class="cm"># Client 와 Server 가 둘 다 나와야 한다</span>
+sudo docker compose version          <span class="cm"># "Docker Compose version v2…"</span></code></pre>
+<ul>
+  <li>"의존 패키지가 없다"(<code>dependency problems</code>)며 멈추면, 사내 OS 저장소가 되는 서버는 <code>sudo apt-get -f install</code> 로 채운다. 저장소가 없으면 메시지에 나온 패키지(대개 <code>iptables</code> 와 그 라이브러리)를 같은 OS 버전용으로 PC 에서 받아 같은 폴더에 넣고 다시 설치한다.</li>
+  <li>Docker 가 깔려 있으면 <code>install.sh</code> 는 Docker 설치를 건너뛴다.</li>
 </ul>
 </section>
 <section class="card">
-<h3 id="s3-3"><span class="badge">3-3</span> <span class="ttl">서버 설치 절차(리눅스)</span></h3>
-<p><strong>준비물:</strong> 3-1·3-2 장에서 만든 <code>annual-leave-deploy.tar.gz</code> (폐쇄망이면 <code>annual-leave-images.tar</code> 도, 순서는 <a href="#s3-9">3-9 장</a>). 이 장의 명령은 모두 <strong>[서버]</strong> 에서 실행한다.</p>
+<h3 id="s3o-3"><span class="badge">이전 3-3</span> <span class="ttl">서버 설치 절차(리눅스)</span></h3>
+<p><strong>준비물:</strong> 3-1·3-2 장에서 만든 <code>annual-leave-deploy.tar.gz</code> (폐쇄망이면 <code>annual-leave-images.tar</code> 도, 순서는 <a href="#s3o-9">3-9 장</a>). 이 장의 명령은 모두 <strong>[서버]</strong> 에서 실행한다.</p>
 <p>지원 OS 는 Ubuntu/Debian(apt) 과 CentOS/RHEL/Rocky/AlmaLinux(dnf/yum) 이다. 설치는 두 단계다(2026-11-12).</p>
 <table>
   <tr><th>단계</th><th>스크립트</th><th>언제</th><th>하는 일</th></tr>
@@ -1128,9 +1149,9 @@ sudo bash install.sh --os ubuntu     <span class="cm"># OS 를 지정해 메뉴 
       <li>빈 볼륨, 반쯤 만들어진 볼륨: 데이터가 없으므로 새 키를 만든다(반쯤 만들어진 볼륨은 경고하고, 다시 만드는 방법은 <code>setup.sh</code> 가 안내한다).</li>
       <li>확인하지 못함(postgres 이미지가 없음, Docker 오류): 멈추고, 폐쇄망이면 이미지를 <code>docker load</code> 했는지, 직접 확인하는 명령(<code>docker run --rm -v annual-leave_pgdata:/d:ro postgres:16-alpine ls -A /d</code>)을 안내한다.</li>
     </ul>
-    2026-11-12 처음에는 볼륨이 있기만 하면 멈췄다. 빈 볼륨만 남은 서버에서도 멈춰서, 실제 DB 가 있을 때만 멈추도록 바꿨다. <code>mail_password</code>, <code>holiday_api_key</code> 가 없으면 빈 파일로 만든다. 파일 권한은 실행할 때마다 644 로 다시 맞춘다. 파일별 내용은 <a href="#s3-4">3-4 장</a>.</li>
+    2026-11-12 처음에는 볼륨이 있기만 하면 멈췄다. 빈 볼륨만 남은 서버에서도 멈춰서, 실제 DB 가 있을 때만 멈추도록 바꿨다. <code>mail_password</code>, <code>holiday_api_key</code> 가 없으면 빈 파일로 만든다. 파일 권한은 실행할 때마다 644 로 다시 맞춘다. 파일별 내용은 <a href="#s3o-4">3-4 장</a>.</li>
   <li>백업 폴더 준비: 아래 "백업 폴더 준비 규칙". 처음 실행 때는 <code>.env</code> 가 아직 없으므로 기본 위치(설치 폴더 안 <code>backups/</code>)를 만든다.</li>
-  <li><code>.env</code> 가 없으면 스크립트 안의 틀(heredoc)로 <code>.env</code> 를 만든다(root 소유, 644. docker 그룹 사용자가 sudo 없이 compose 를 돌릴 때도 읽어야 하기 때문이다). 줄 끝은 <code>tr -d '\r'</code> 로 걸러 LF 로만 쓴다. 틀의 값은 <a href="#s3-5">3-5 장</a>. 이어서 고칠 항목(접속 주소 세 줄, 라이선스, 메일 서버, 바꿀 때만 DB 이름·사용자와 백업 폴더)과 다음 명령 <code>cd &lt;설치 폴더&gt; &amp;&amp; sudo bash setup.sh</code> 를 보여 주고 끝난다.</li>
+  <li><code>.env</code> 가 없으면 스크립트 안의 틀(heredoc)로 <code>.env</code> 를 만든다(root 소유, 644. docker 그룹 사용자가 sudo 없이 compose 를 돌릴 때도 읽어야 하기 때문이다). 줄 끝은 <code>tr -d '\r'</code> 로 걸러 LF 로만 쓴다. 틀의 값은 <a href="#s3o-5">3-5 장</a>. 이어서 고칠 항목(접속 주소 세 줄, 라이선스, 메일 서버, 바꿀 때만 DB 이름·사용자와 백업 폴더)과 다음 명령 <code>cd &lt;설치 폴더&gt; &amp;&amp; sudo bash setup.sh</code> 를 보여 주고 끝난다.</li>
   <li><code>.env</code> 가 이미 있으면 덮어쓰지 않고, <code>setup.sh</code> 를 실행하라는 안내만 보이고 끝난다.</li>
 </ol>
 </details>
@@ -1199,14 +1220,14 @@ sudo bash setup.sh --offline         <span class="cm"># 폐쇄망: 이미지를 
 </ol>
 <p>3분 안에 끝나지 않으면 컨테이너 로그 마지막 30줄을 보여 주고 멈춘다. 이때는 로그를 확인하고 DB 볼륨을 지운 뒤(<code>sudo docker volume rm annual-leave_pgdata</code>) <code>sudo bash setup.sh init-db</code> 로 다시 만든다(이름·사용자·비밀번호는 먼저 적어 둔 같은 값을 쓴다).</p>
 <p class="small">한계: DB 를 만든 직후(<code>PG_VERSION</code> 이 생긴 뒤) DB·사용자를 만드는 중에 끊긴 볼륨은 "초기화됨"으로 보인다(결정 기록 <code>2026-11-12-install-split.md</code>).</p>
-<p>DB 볼륨이 없는 채로 <code>docker compose … up -d</code> 를 먼저 실행하면 postgres 가 <code>Database is uninitialized and superuser password is not specified</code> 로 멈춘다. 암호문으로 DB 를 만들지 않도록 일부러 둔 동작이다. 처음 설치는 반드시 <code>setup.sh</code> 에서 DB 를 만든 뒤 켠다. 이렇게 먼저 켜서 빈 볼륨이 생겼다면 <code>setup.sh</code> 가 그 볼륨에 DB 를 만든다. 볼륨을 지우고 다시 만들 때는 <code>sudo bash setup.sh init-db</code> 를 쓴다(<a href="#s3-6">3-6 장</a>).</p>
+<p>DB 볼륨이 없는 채로 <code>docker compose … up -d</code> 를 먼저 실행하면 postgres 가 <code>Database is uninitialized and superuser password is not specified</code> 로 멈춘다. 암호문으로 DB 를 만들지 않도록 일부러 둔 동작이다. 처음 설치는 반드시 <code>setup.sh</code> 에서 DB 를 만든 뒤 켠다. 이렇게 먼저 켜서 빈 볼륨이 생겼다면 <code>setup.sh</code> 가 그 볼륨에 DB 를 만든다. 볼륨을 지우고 다시 만들 때는 <code>sudo bash setup.sh init-db</code> 를 쓴다(<a href="#s3o-6">3-6 장</a>).</p>
 
 <h4>처음 실행한 뒤 켜기까지</h4>
 <p>모두 <strong>[서버]</strong> 의 설치 폴더(예: <code>/home/annual-leave/annual-leave</code>, 위 "설치 위치") 안에서 한다.</p>
 <ol>
   <li><code>sudo bash install.sh</code> 를 실행한다(1단계). Docker 설치, 마스터 키, 빈 비밀 파일, 백업 폴더, <code>.env</code> 생성까지 하고 끝난다.</li>
-  <li><code>secrets/master_key</code> 사본을 서버 밖 안전한 곳에 보관한다(<a href="#s3-4">3-4 장</a>). 이 키를 잃으면 DB·백업의 개인정보와 암호화한 설정값을 풀 수 없다. 파일은 root 만 읽을 수 있으므로 <code>sudo cat secrets/master_key</code> 로 본다.</li>
-  <li><code>.env</code> 를 고친다(<a href="#s3-5">3-5 장</a>). root 가 만든 파일이므로 <code>sudo nano .env</code> 로 연다. 접속 주소(<code>SITE_ADDRESS</code>, <code>APP_ORIGIN</code>)와 라이선스(<code>LICENSE_KEY</code>, <code>LICENSE_HOST</code>)는 꼭 바꾸고, 메일 서버 주소(<code>MAIL_HOST</code>, <code>MAIL_PORT</code>)를 회사 메일 서버에 맞춘다. HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 바꾼다. <code>POSTGRES_DB</code>·<code>POSTGRES_USER</code> 는 다른 이름을 쓸 때만 평문으로 고친다(DB 를 만든 뒤에는 바꿀 수 없다). 메일 계정·발신 주소(<code>MAIL_USERNAME</code>, <code>MAIL_FROM</code>)는 비워 두고 다음 단계에서 입력한다. 값 줄 끝에는 설명(<code>#</code>)을 붙이지 않는다.</li>
+  <li><code>secrets/master_key</code> 사본을 서버 밖 안전한 곳에 보관한다(<a href="#s3o-4">3-4 장</a>). 이 키를 잃으면 DB·백업의 개인정보와 암호화한 설정값을 풀 수 없다. 파일은 root 만 읽을 수 있으므로 <code>sudo cat secrets/master_key</code> 로 본다.</li>
+  <li><code>.env</code> 를 고친다(<a href="#s3o-5">3-5 장</a>). root 가 만든 파일이므로 <code>sudo nano .env</code> 로 연다. 접속 주소(<code>SITE_ADDRESS</code>, <code>APP_ORIGIN</code>)와 라이선스(<code>LICENSE_KEY</code>, <code>LICENSE_HOST</code>)는 꼭 바꾸고, 메일 서버 주소(<code>MAIL_HOST</code>, <code>MAIL_PORT</code>)를 회사 메일 서버에 맞춘다. HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 바꾼다. <code>POSTGRES_DB</code>·<code>POSTGRES_USER</code> 는 다른 이름을 쓸 때만 평문으로 고친다(DB 를 만든 뒤에는 바꿀 수 없다). 메일 계정·발신 주소(<code>MAIL_USERNAME</code>, <code>MAIL_FROM</code>)는 비워 두고 다음 단계에서 입력한다. 값 줄 끝에는 설명(<code>#</code>)을 붙이지 않는다.</li>
   <li><code>sudo bash setup.sh</code> 를 실행한다(2단계). 물음에는 다음과 같이 답한다.
     <ul>
       <li>"그래도 계속할까요? [y/N]"(라이선스 값이 비어 있을 때만 나온다): 라이선스를 아직 받지 못했으면 <strong>y</strong>. 이때 앱은 켜지지만 로그인을 포함한 모든 기능이 막힌다. 엔터만 누르면 멈추므로 <code>.env</code> 를 채운 뒤 다시 실행한다. <code>LICENSE_KEY</code> 는 넣고 <code>LICENSE_HOST</code> 만 일부러 비웠을 때도 같은 경고가 나온다. 경고의 "비어 있습니다:" 뒤에 <code>LICENSE_HOST</code> 만 있으면 키는 들어 있으므로 <strong>y</strong> 로 계속하면 되고 기능은 막히지 않는다.</li>
@@ -1215,14 +1236,14 @@ sudo bash setup.sh --offline         <span class="cm"># 폐쇄망: 이미지를 
       <li>"지금 컨테이너를 기동할까요? [y/N]": <strong>y</strong>.</li>
     </ul>
   </li>
-  <li>켜졌는지 확인한다(<a href="#s3-8">3-8 장</a>).
+  <li>켜졌는지 확인한다(<a href="#s3o-8">3-8 장</a>).
 <pre><code>sudo docker compose -f docker-compose.prod.yml ps                     <span class="cm"># backend 가 (healthy) 인지. 켜지는 동안은 (health: starting)</span>
 sudo docker compose -f docker-compose.prod.yml logs backend | grep "암호화된 설정"   <span class="cm"># "암호화된 설정 N개를 풀었습니다: …" 이면 ENC 값을 풀었다</span></code></pre></li>
   <li>브라우저로 접속해 바로 처음 로그인을 한다(아래 "서버 IP 로 접속하기", "처음 로그인").</li>
 </ol>
 
 <h4>서버 IP 로 접속하기(HTTP)</h4>
-<p>도메인이 없거나 폐쇄망이면 서버 IP 와 HTTP 로 접속한다(모드 B). 변수의 뜻은 <a href="#s3-5">3-5 장</a>.</p>
+<p>도메인이 없거나 폐쇄망이면 서버 IP 와 HTTP 로 접속한다(모드 B). 변수의 뜻은 <a href="#s3o-5">3-5 장</a>.</p>
 <pre><code><span class="cm"># [서버] 서버 IP 확인(보통 첫 번째 값이 사내망 IP)</span>
 hostname -I
 <span class="cm"># [서버] 설치 폴더의 .env (sudo nano .env)</span>
@@ -1245,13 +1266,13 @@ SESSION_COOKIE_SECURE=false</code></pre>
   <li>새 아이디: <code>admin</code> 은 쓸 수 없다(대소문자·앞뒤 공백 무시). <code>@</code> 도 쓸 수 없다(메일 주소로 쓰이지 않게). 다른 사용자와 겹치면 안 되고 255자까지다.</li>
   <li>새 비밀번호: 일반 규칙(<a href="#s6-3">6-3 장</a>)을 따르고, 지금 비밀번호와 달라야 하며, 새 아이디를 담을 수 없다.</li>
   <li>바꾸면 이 계정의 모든 세션이 끝나므로 새 아이디로 다시 로그인한다. 그 뒤로 <code>admin</code> 으로는 로그인할 수 없고, 바꾼 아이디는 사용자 관리에서도 다시 바꿀 수 없다.</li>
-  <li>이 계정은 메일 주소가 없어 비밀번호를 메일로 재설정할 수 없다. 아이디와 비밀번호를 따로 안전하게 보관한다(잊었을 때: <a href="#s3-10">3-10 장</a> "계정").</li>
+  <li>이 계정은 메일 주소가 없어 비밀번호를 메일로 재설정할 수 없다. 아이디와 비밀번호를 따로 안전하게 보관한다(잊었을 때: <a href="#s3o-10">3-10 장</a> "계정").</li>
 </ul>
-<p>이어서 메일이 실제로 나가는지 확인한다. 사용자를 한 명 등록해 계정 안내 메일(임시 비밀번호)이 도착하는지 본다. 메일이 오지 않으면 그 사용자는 로그인할 수 없다(<a href="#s3-5">3-5 장</a> "메일 서버").</p>
+<p>이어서 메일이 실제로 나가는지 확인한다. 사용자를 한 명 등록해 계정 안내 메일(임시 비밀번호)이 도착하는지 본다. 메일이 오지 않으면 그 사용자는 로그인할 수 없다(<a href="#s3o-5">3-5 장</a> "메일 서버").</p>
 
 </section>
 <section class="card">
-<h3 id="s3-4"><span class="badge">3-4</span> <span class="ttl">비밀값 파일(secrets)과 설정값 암호화(ENC)</span></h3>
+<h3 id="s3o-4"><span class="badge">이전 3-4</span> <span class="ttl">비밀값 파일(secrets)과 설정값 암호화(ENC)</span></h3>
 <p>비밀번호와 키는 <code>.env</code> 에 적지 않고, 설치 폴더의 <code>secrets/</code> 폴더에 <strong>값 하나당 파일 하나</strong>로 둔다. 컨테이너가 뜰 때 Docker 가 이 파일들을 백엔드 컨테이너 안 <code>/run/secrets/&lt;파일 이름&gt;</code> 으로 넣어 주고, 앱은 파일 이름을 설정 이름으로 읽는다(<code>spring.config.import: optional:configtree:/run/secrets/</code>, 4-1 장). <code>.env</code> 에 적은 값은 컨테이너 환경 변수가 되어 <code>docker inspect</code> 등으로 볼 수 있기 때문에 따로 뺐다.</p>
 <p>2026-11-12 부터 이 가운데 <code>master_key</code> 하나만 평문이고, 나머지 비밀 파일과 <code>.env</code> 의 DB 이름·사용자·메일 계정·발신 주소는 암호문 <code>ENC(…)</code> 로 둔다. 앱은 켜질 때 마스터 키로 이 값들을 푼다(아래 "설정값 암호화(ENC) 방식"). postgres 컨테이너에는 비밀 파일을 넘기지 않는다. DB 를 처음 만들 때만 <code>setup.sh</code> 가 평문 임시 파일로 한 번 넘긴다(3-3 장 "DB 처음 만들기").</p>
 <pre><code>annual-leave/                     ← 설치 폴더(3-3 장)
@@ -1269,7 +1290,7 @@ SESSION_COOKIE_SECURE=false</code></pre>
   <tr><td><code>master_key</code></td><td>마스터 키(16진수 64자리, 평문). 개인정보 칸(6-10 장)과 ENC 설정값을 모두 연다</td><td><code>install.sh</code> 가 처음 한 번 무작위로 만든다. 예전 <code>data_key</code> 가 있으면 같은 값으로 복사한다(<code>setup.sh</code> 도 같다). DB 볼륨이 있는데 키가 없으면 새로 만들지 않고 멈춘다</td><td><code>app.crypto.key</code> = <code>${master_key:${MASTER_KEY:${data_key:${DATA_KEY:}}}}</code></td><td>기동 실패(필수. 16진수 64자리가 아니어도 실패, 6-10 장)</td></tr>
   <tr><td><code>db_password</code></td><td>DB 비밀번호(ENC)</td><td><code>setup.sh</code> 가 DB 를 처음 만들 때 무작위 28자로 정하고 암호문으로 저장한다</td><td><code>spring.datasource.password</code> = <code>${db_password}</code></td><td>기동 실패(필수)</td></tr>
   <tr><td><code>mail_password</code></td><td>회사 메일 계정 비밀번호(ENC)</td><td>설치 스크립트는 빈 파일만 만든다. 사람이 <code>setup.sh</code> 의 물음이나 <code>encrypt-config</code> 로 넣는다(아래). 메일 서버 주소는 <code>.env</code> 의 <code>MAIL_*</code></td><td><code>spring.mail.password</code> = <code>${mail_password:}</code></td><td>파일은 있어야 한다. 비어 있으면 메일이 나가지 않는다. 새 사용자의 임시 비밀번호와 비밀번호 재설정 링크는 메일로만 전달되므로 새 사용자가 로그인할 수 없고, 비밀번호를 메일로 보내야 하는 엑셀 내려받기도 실패한다(6-11 장)</td></tr>
-  <tr><td><code>holiday_api_key</code></td><td>공공데이터포털 "한국천문연구원 특일 정보"(<code>SpcdeInfoService</code>)의 Decoding 키(ENC)</td><td>빈 파일만 만든다. 사람이 <code>encrypt-config</code> 로 넣는다</td><td><code>app.holiday-api.service-key</code> = <code>${holiday_api_key:${HOLIDAY_API_KEY:}}</code></td><td>파일은 있어야 한다. 비어 있으면 API 를 부르지 않고, 날짜가 고정된 양력 공휴일 8일 가운데 올해에 빠진 날짜만 채운다(8-14 장, 폐쇄망은 <a href="#s3-9">3-9 장</a>)</td></tr>
+  <tr><td><code>holiday_api_key</code></td><td>공공데이터포털 "한국천문연구원 특일 정보"(<code>SpcdeInfoService</code>)의 Decoding 키(ENC)</td><td>빈 파일만 만든다. 사람이 <code>encrypt-config</code> 로 넣는다</td><td><code>app.holiday-api.service-key</code> = <code>${holiday_api_key:${HOLIDAY_API_KEY:}}</code></td><td>파일은 있어야 한다. 비어 있으면 API 를 부르지 않고, 날짜가 고정된 양력 공휴일 8일 가운데 올해에 빠진 날짜만 채운다(8-14 장, 폐쇄망은 <a href="#s3o-9">3-9 장</a>)</td></tr>
 </table>
 <p class="small">"파일은 있어야 한다"는 compose 가 네 파일을 모두 요구하기 때문이다. 파일이 없으면 컨테이너가 만들어지지 않는다.</p>
 <div class="warn"><strong>운영 때 바꿔야 하는 값.</strong> 로컬 개발과 testenv 에서는 공휴일 API 키와 메일 계정에 개발자 개인 계정으로 받은 값을 쓰고 있다(<code>backend/application-secret.yml</code>). 운영 서버에는 회사 명의로 새로 받은 값을 서버를 켜기 전에 넣는다. 개인 값을 그대로 쓰면 그 개인 계정이 없어지거나 비밀번호가 바뀌는 순간 공휴일 동기화와 메일 발송이 멈춘다.
@@ -1284,7 +1305,7 @@ SESSION_COOKIE_SECURE=false</code></pre>
       <li>메일 값을 바꾼 뒤에는 backend 를 다시 만든다(<code>up -d --force-recreate backend</code>). 다시 만든 직후 1~2분은 켜지는 중이라 화면과 메일 링크가 응답하지 않으므로 <code>ps</code> 에서 <code>(healthy)</code> 를 본 뒤 쓴다.</li>
     </ul>
   </li>
-  <li>처음 관리 계정(시크릿 파일이 아니라 앱 안의 계정): 운영 서버를 처음 켠 직후 <code>admin</code> 으로 로그인해 아이디와 비밀번호를 함께 바꾼다. 바꾸기 전에는 다른 기능이 모두 막힌다(<a href="#s3-3">3-3 장</a> "처음 로그인").</li>
+  <li>처음 관리 계정(시크릿 파일이 아니라 앱 안의 계정): 운영 서버를 처음 켠 직후 <code>admin</code> 으로 로그인해 아이디와 비밀번호를 함께 바꾼다. 바꾸기 전에는 다른 기능이 모두 막힌다(<a href="#s3o-3">3-3 장</a> "처음 로그인").</li>
 </ul></div>
 
 <h4>값 넣기·바꾸기</h4>
@@ -1340,7 +1361,7 @@ unset V</code></pre>
 <p class="todo">※ 운영 시 마스터 키를 <code>secrets/</code> 폴더의 평문 파일로 두고 <code>install.sh</code> 가 무작위로 만드는 지금 방식은 회사 키 관리 방식을 들이기 전까지 쓰는 <span class="temp">임시 방식</span>이다.</p>
 </section>
 <section class="card">
-<h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
+<h3 id="s3o-5"><span class="badge">이전 3-5</span> <span class="ttl">환경 변수(.env)</span></h3>
 <p><code>docker-compose.prod.yml</code> 이 읽는 변수다. <code>.env</code> 는 <code>install.sh</code> 가 처음 실행될 때 스크립트 안의 틀로 만든다(2026-11-12 부터. 그 전에는 <code>.env.prod.example</code> 을 복사했다). 이미 있으면 덮어쓰지 않는다. 틀에는 아래 표의 변수가 모두 있고, 줄마다 무엇인지·기본값·바꿀 수 있는 때를 적은 한국어 설명이 그 줄 위에 있다. 접속 주소는 모드 A(도메인 + HTTPS)와 모드 B(서버 IP + HTTP, <code>SITE_ADDRESS=:80</code>, <code>SESSION_COOKIE_SECURE=false</code>) 두 가지 예가 설명에 들어 있다.</p>
 <p>표의 "기본 값"은 세 가지가 섞여 있다. <code>SITE_ADDRESS</code>, <code>APP_ORIGIN</code> 은 틀에 적힌 자리표시 값(<code>leave.example.com</code>)일 뿐 compose 에는 기본값이 없다. <code>LICENSE_KEY</code>, <code>LICENSE_HOST</code> 는 틀에서 비어 있고, 비어 있으면 <code>setup.sh</code> 가 계속할지 묻는다(3-3 장). <code>POSTGRES_DB</code>, <code>POSTGRES_USER</code> 는 틀에 기본 이름이 적혀 있다. compose 에는 기본값이 없지만, 줄이 없거나 비어 있으면 <code>setup.sh</code> 가 DB 를 처음 만들 때 기본 이름으로 만들고 그 줄을 암호문으로 적어 넣는다. 나머지(<code>SESSION_COOKIE_SECURE</code>, <code>MAIL_*</code>, <code>BACKUP_DIR</code>)는 compose 에도 기본값이 있어 줄이 없어도 그 값으로 동작한다.</p>
 <table>
@@ -1377,8 +1398,8 @@ unset V</code></pre>
 
 </section>
 <section class="card">
-<h3 id="s3-6"><span class="badge">3-6</span> <span class="ttl">운영 시 컨테이너 명령어</span></h3>
-<p>[서버] 의 설치 폴더(예: <code>/home/annual-leave/annual-leave</code>, 3-3 장 "설치 위치")에서 실행해야 한다. <code>docker</code> 그룹이 적용된 계정은 <code>sudo</code> 를 빼도 된다. 폐쇄망 서버에서는 <code>--build</code> 를 붙이지 않고, <code>setup.sh</code> 와 그 하위 명령에는 <code>--offline</code> 을 붙인다(<a href="#s3-9">3-9 장</a>). 설치 스크립트의 하위 명령은 2026-11-12 부터 <code>install.sh</code> 가 아니라 <code>setup.sh</code> 에 있다.</p>
+<h3 id="s3o-6"><span class="badge">이전 3-6</span> <span class="ttl">운영 시 컨테이너 명령어</span></h3>
+<p>[서버] 의 설치 폴더(예: <code>/home/annual-leave/annual-leave</code>, 3-3 장 "설치 위치")에서 실행해야 한다. <code>docker</code> 그룹이 적용된 계정은 <code>sudo</code> 를 빼도 된다. 폐쇄망 서버에서는 <code>--build</code> 를 붙이지 않고, <code>setup.sh</code> 와 그 하위 명령에는 <code>--offline</code> 을 붙인다(<a href="#s3o-9">3-9 장</a>). 설치 스크립트의 하위 명령은 2026-11-12 부터 <code>install.sh</code> 가 아니라 <code>setup.sh</code> 에 있다.</p>
 <table>
   <tr><th>하고 싶은 일</th><th>명령</th><th>설명</th></tr>
   <tr><td>켜기·새 버전으로 바꾸기</td><td><code>sudo docker compose -f docker-compose.prod.yml up -d --build</code></td><td>새 <code>app.jar</code> 로 바꿀 때(3-7 장), <code>.env</code> 를 고쳤을 때(3-5 장) 쓴다. 바뀐 컨테이너만 새로 만든다. 처음 설치와 새 버전으로 올릴 때는 <code>sudo bash setup.sh</code> 의 마지막 물음에 y 로 답해 켠다(3-3·3-7 장). <code>setup.sh</code> 가 시크릿·백업 폴더를 다시 맞추고 DB 가 없으면 먼저 만든다.</td></tr>
@@ -1395,7 +1416,7 @@ unset V</code></pre>
 <div class="warn"><code>sudo docker compose -f docker-compose.prod.yml down -v</code> 는 끄면서 저장 공간(볼륨)까지 지운다. DB 데이터(<code>annual-leave_pgdata</code>)와 발급받은 인증서(<code>caddy_data</code>)가 모두 사라져 되돌릴 수 없다. 처음부터 다시 설치할 때가 아니면 쓰지 않는다. 서버 폴더에 있는 백업 파일(<code>BACKUP_DIR</code>, 기본은 설치 폴더 안 <code>backups/</code>)은 지워지지 않는다. 볼륨을 지운 뒤에는 바로 켜지 말고 <code>sudo bash setup.sh init-db</code> 로 빈 DB 를 먼저 만든 다음 <code>up -d</code> 로 켠다. 빈 DB 면 앱이 켜지면서 Flyway 가 표를 만들고, 데이터를 되돌리려면 <a href="#s10-2">10-2 장</a>의 "앱이 켜지지 않을 때 서버에서 직접 복원"을 따른다. <code>secrets/master_key</code> 는 그대로 두어야 같은 키로 만든 백업의 개인정보를 읽을 수 있다.</div>
 </section>
 <section class="card">
-<h3 id="s3-7"><span class="badge">3-7</span> <span class="ttl">새 버전으로 바꾸기(업데이트)</span></h3>
+<h3 id="s3o-7"><span class="badge">이전 3-7</span> <span class="ttl">새 버전으로 바꾸기(업데이트)</span></h3>
 <p>코드를 고쳐 새 버전을 만들었을 때, 서버에서 돌고 있는 옛 버전을 새 버전으로 갈아 끼우는 순서다. 처음 설치(3-3 장)와 달리 DB 데이터, <code>.env</code>, <code>secrets/</code>, <code>backups/</code> 는 그대로 두고 프로그램만 바꾼다. <code>install.sh</code>(1단계)는 다시 실행하지 않고 <code>setup.sh</code> 만 실행한다. DB 볼륨이 이미 초기화돼 있으므로 <code>setup.sh</code> 는 DB 만들기를 건너뛴다.</p>
 <p><strong>준비물:</strong> 3-1·3-2 장에서 새로 만든 <code>annual-leave-deploy.tar.gz</code> (폐쇄망이면 <code>annual-leave-images.tar</code> 도). PC 명령은 3-1·3-2 장에만 있다. 만든 파일을 서버에서 설치 폴더가 들어 있는 폴더(예: <code>/home/annual-leave</code>)로 옮긴다.</p>
 <pre><code>[인터넷 PC] ① 3-1·3-2 장으로 새 압축본 만들기
@@ -1480,7 +1501,7 @@ sudo docker compose -f docker-compose.prod.yml up -d</code></pre></td></tr>
 <p class="small">d) 에서 compose 파일·Caddyfile·설치 스크립트도 새것으로 바뀐다. 새 버전이 이 파일들을 바꿨다면 옛 압축본을 같은 방법으로 다시 풀어 함께 되돌린다.</p>
 </section>
 <section class="card">
-<h3 id="s3-8"><span class="badge">3-8</span> <span class="ttl">상태 확인 지점</span></h3>
+<h3 id="s3o-8"><span class="badge">이전 3-8</span> <span class="ttl">상태 확인 지점</span></h3>
 <table>
   <tr><th>경로</th><th>인증</th><th>내용</th></tr>
   <tr><td><code>GET&nbsp;/actuator/health</code></td><td>공개</td><td>DB 연결을 포함한 상태. 메일 상태는 제외(<code>management.health.mail.enabled: false</code>)</td></tr>
@@ -1502,7 +1523,7 @@ sudo docker compose -f docker-compose.prod.yml up -d</code></pre></td></tr>
 
 </section>
 <section class="card">
-<h3 id="s3-9"><span class="badge">3-9</span> <span class="ttl">폐쇄망에 설치할 때</span></h3>
+<h3 id="s3o-9"><span class="badge">이전 3-9</span> <span class="ttl">폐쇄망에 설치할 때</span></h3>
 <p>폐쇄망 서버는 인터넷에서 아무것도 받지 못한다. 그래서 서버가 받아야 할 것을 인터넷이 되는 PC 에서 미리 준비해 파일로 옮기고, 서버에서는 <code>setup.sh</code> 에 <code>--offline</code> 을 붙여 실행한다.</p>
 <p><strong>준비물:</strong> 3-1·3-2 장(⑤ 포함)에서 만든 <code>annual-leave-deploy.tar.gz</code> + <code>annual-leave-images.tar</code>. 서버에 Docker 가 없으면 아래 ①의 Docker 패키지 파일도.</p>
 <pre><code>[서버]       ⓪ 미리 확인: OS·버전, CPU 종류, 사내 OS 저장소, Docker 유무, 예전 설치, 로그인 계정
@@ -1585,7 +1606,7 @@ sudo bash install.sh --offline</code></pre>
 <p><strong>⑧ 접속과 처음 로그인</strong> ([서버]와 브라우저)</p>
 <pre><code>sudo docker compose -f docker-compose.prod.yml ps     <span class="cm"># backend 가 (healthy) 인지</span>
 curl http://localhost/actuator/health                 <span class="cm"># {"status":"UP"} 이면 된다</span></code></pre>
-<p>접속 주소·방화벽·<code>LICENSE_HOST</code> 는 3-3 장 "서버 IP 로 접속하기(HTTP)"를 따른다. 브라우저로 <code>http://&lt;서버 IP&gt;</code> 를 열어 <code>admin</code> 으로 로그인하고, 바로 아이디와 비밀번호를 바꾼다(<a href="#s3-3">3-3 장</a> "처음 로그인"). 이어서 시스템 설정 › 공휴일에 올해 고정 양력 공휴일 8일이 들어왔는지 보고, 음력 공휴일 등을 넣는다(아래 "공휴일 채우기"). 사용자를 한 명 추가해 계정 안내 메일이 도착하는지도 확인한다.</p>
+<p>접속 주소·방화벽·<code>LICENSE_HOST</code> 는 3-3 장 "서버 IP 로 접속하기(HTTP)"를 따른다. 브라우저로 <code>http://&lt;서버 IP&gt;</code> 를 열어 <code>admin</code> 으로 로그인하고, 바로 아이디와 비밀번호를 바꾼다(<a href="#s3o-3">3-3 장</a> "처음 로그인"). 이어서 시스템 설정 › 공휴일에 올해 고정 양력 공휴일 8일이 들어왔는지 보고, 음력 공휴일 등을 넣는다(아래 "공휴일 채우기"). 사용자를 한 명 추가해 계정 안내 메일이 도착하는지도 확인한다.</p>
 
 <h4>공휴일 채우기</h4>
 <p>공휴일 키가 비어 있으면 앱이 켜질 때와 매일 00:10 에, 날짜가 고정된 양력 공휴일 8일(신정, 삼일절, 어린이날, 현충일, 광복절, 개천절, 한글날, 크리스마스) 가운데 <strong>올해(서울 시각 기준)에 빠진 날짜만</strong> 채운다. 설날 등 다른 공휴일이 이미 있어도 채우고, 이미 있는 날짜는 다시 넣거나 이름을 바꾸지 않는다. 새해에는 1월 1일 00:10 에 그해 8일이 들어간다. 넣은 날짜가 걸린 휴가는 API 동기화와 같이 차감 일수를 다시 계산한다.</p>
@@ -1605,11 +1626,11 @@ INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴')
 </ul>
 
 <h4>새 버전으로 바꾸기(폐쇄망)</h4>
-<p><a href="#s3-7">3-7 장</a>의 "새 버전으로 바꾸기(폐쇄망)"를 따른다. 지금 이미지에 <code>:old</code> 이름표를 붙인 뒤 새 이미지를 <code>docker load</code> 하고, 설치 폴더가 들어 있는 폴더에서 새 압축본을 풀어 <code>setup.sh --offline</code> 으로 켠다. 되돌릴 때는 <code>:old</code> 를 다시 <code>:latest</code> 로 붙인다.</p>
+<p><a href="#s3o-7">3-7 장</a>의 "새 버전으로 바꾸기(폐쇄망)"를 따른다. 지금 이미지에 <code>:old</code> 이름표를 붙인 뒤 새 이미지를 <code>docker load</code> 하고, 설치 폴더가 들어 있는 폴더에서 새 압축본을 풀어 <code>setup.sh --offline</code> 으로 켠다. 되돌릴 때는 <code>:old</code> 를 다시 <code>:latest</code> 로 붙인다.</p>
 </section>
 <section class="card">
-<h3 id="s3-10"><span class="badge">3-10</span> <span class="ttl">배포·운영 시 주의사항</span></h3>
-<p>배포와 운영에서 실수하기 쉬운 점과 앱이 일부러 멈추거나 거부하는 조건을 단계별로 모은 것이다. 모든 장애를 다루는 목록은 아니다. 여기에 없는 문제가 생기면 먼저 <code>sudo docker compose -f docker-compose.prod.yml ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 확인한다(<a href="#s3-6">3-6 장</a>, <a href="#s15-5">15-5 장</a>).</p>
+<h3 id="s3o-10"><span class="badge">이전 3-10</span> <span class="ttl">배포·운영 시 주의사항</span></h3>
+<p>배포와 운영에서 실수하기 쉬운 점과 앱이 일부러 멈추거나 거부하는 조건을 단계별로 모은 것이다. 모든 장애를 다루는 목록은 아니다. 여기에 없는 문제가 생기면 먼저 <code>sudo docker compose -f docker-compose.prod.yml ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 확인한다(<a href="#s3o-6">3-6 장</a>, <a href="#s15-5">15-5 장</a>).</p>
 
 <h4 class="tip-group">설치와 설정 <span class="tag">CONFIGURATION</span></h4>
 <div class="tips">
@@ -1621,37 +1642,37 @@ INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴')
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><code>secrets/master_key</code> 는 한 번 만든 뒤 바꾸거나 지우지 않는다.</span></div>
     <p>이 키로 개인정보 칸과 ENC 설정값을 암호화하므로, 키가 바뀌거나 없어지면 기존 데이터와 백업의 개인정보, <code>.env</code>·<code>secrets/</code> 의 설정값을 읽을 수 없다. 파일이 없거나 16진수 64자리가 아니면 앱이 켜지지 않는다. 사본을 서버 밖에 보관하고, 서버를 옮길 때는 덤프·<code>.env</code>·<code>secrets/</code> 와 함께 이 파일도 옮긴다. 2026-11-12 전 설치의 <code>data_key</code> 도 지우지 않는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a>, <a href="#s6-10">6-10 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-4">3-4 장</a>, <a href="#s6-10">6-10 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>DB 를 처음 만드는 일은 <code>setup.sh</code> 만 한다.</span></div>
     <p>postgres 컨테이너에는 DB 이름·사용자·비밀번호를 넘기지 않으므로, DB 볼륨이 없는 채로 <code>up -d</code> 를 하면 postgres 가 <code>superuser password is not specified</code> 로 멈춘다. 처음 설치는 2단계 <code>setup.sh</code> 로, 볼륨을 지운 뒤에는 <code>setup.sh init-db</code> 로 DB 를 만든 다음 켠다. 볼륨이 반쯤 만들어진 채 남았으면 <code>setup.sh</code> 가 자동으로 지우지 않고 멈춘다. <code>.env</code> 의 <code>POSTGRES_DB</code>·<code>POSTGRES_USER</code> 는 DB 를 만든 뒤 손으로 고치지 않는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-3">3-3 장</a>, <a href="#s3-6">3-6 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-3">3-3 장</a>, <a href="#s3o-6">3-6 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>예전 설치가 남은 서버에서는 덤프를 받은 뒤 이름을 적어 지운다.</span></div>
     <p>다른 폴더에 설치한 예전 연차관리는 새 설치와 컨테이너 이름·포트 80·443·DB 볼륨 이름(<code>annual-leave_pgdata</code>)이 같다. 마스터 키가 없는데 그 볼륨에 초기화된 DB 가 있으면 <code>install.sh</code> 가 멈추고, 다른 폴더에서 만든 <code>leave-*</code> 컨테이너가 있으면 <code>install.sh</code>·<code>setup.sh</code> 가 경고한다. 스크립트는 아무것도 지우지 않는다. 설치한 사람에게 확인하고 덤프와 예전 키를 받은 뒤 <code>docker rm -f leave-web leave-backend leave-postgres</code>, <code>docker volume rm annual-leave_pgdata</code> 처럼 이름을 적어 지운다. 다른 프로그램이 함께 도는 서버에서는 <code>docker system prune</code>, <code>docker volume prune</code>, <code>docker container prune</code>, <code>docker rm -f $(docker ps -aq)</code> 를 쓰지 않는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-3">3-3 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-3">3-3 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>root 로 로그인하면 <code>~</code> 는 <code>/root</code> 다.</span></div>
     <p>압축본을 어디에 풀었는지가 설치 폴더를 정한다(<code>/home/annual-leave</code> 에 풀면 <code>/home/annual-leave/annual-leave</code>). 업데이트 때도 같은 폴더에서 풀어야 하며, <code>~/annual-leave</code> 가 설치 폴더라고 가정하지 않는다. 이미 있는 사용자 홈 위에 <code>sudo tar … -C /home</code> 로 풀지 않는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-3">3-3 장</a>, <a href="#s3-7">3-7 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-3">3-3 장</a>, <a href="#s3o-7">3-7 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>ENC 값을 풀지 못하면 앱이 켜지지 않는다.</span></div>
     <p>로그에 <code>설정 '이름'(출처)의 암호화 값(ENC)을 풀지 못했습니다</code> 가 남는다. 마스터 키가 그 값을 만들 때의 키와 같은지, 값이 잘리거나 바뀌지 않았는지 확인하고, 필요하면 <code>encrypt-config</code> 로 그 값을 다시 넣는다. 로그에는 설정 이름만 남고 값은 남지 않는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-4">3-4 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span>설정값은 앱이 켜질 때만 읽는다.</span></div>
     <p><code>encrypt-config</code> 로 값을 바꾼 뒤에는 <code>up -d --force-recreate backend</code> 로 백엔드를 다시 만들어야 반영된다. <code>.env</code> 도 바뀌었을 수 있어 <code>restart</code> 로는 부족하다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-4">3-4 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>HTTP 로 운영하면 <code>SESSION_COOKIE_SECURE=false</code> 로 둔다.</span></div>
     <p><code>true</code> 이면 브라우저가 HTTP 에서 세션 쿠키를 보내지 않아, 로그인한 뒤 곧바로 로그인 화면으로 돌아간다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-5">3-5 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-5">3-5 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span>라이선스 키는 앱이 켜질 때만 검사한다.</span></div>
@@ -1664,18 +1685,18 @@ INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴')
 <div class="tips">
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15.5c-1.5 1.5-2 5-2 5s3.5-.5 5-2"/><path d="M9 15l-3-3c1-4.2 4.6-8.3 12-9-.7 7.4-4.8 11-9 12z"/><circle cx="15" cy="9" r="1.6"/></svg><span>배포 전에 백업을 받고 옛 jar 를 챙겨 둔다.</span></div>
-    <p>새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 켜지지 않거나, 켜져도 저장할 때 오류가 날 수 있다(<a href="#s3-7">3-7 장</a>). 이때는 배포 전 백업으로 복원한다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7">3-7 장</a></span></div>
+    <p>새 버전이 DB 구조를 바꾼 뒤에는 옛 jar 만 되돌려 놓으면 켜지지 않거나, 켜져도 저장할 때 오류가 날 수 있다(<a href="#s3o-7">3-7 장</a>). 이때는 배포 전 백업으로 복원한다.</p>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-7">3-7 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span>새 버전으로 올릴 때는 <code>setup.sh</code> 로 켠다.</span></div>
     <p><code>install.sh</code> 는 다시 실행하지 않는다. 2026-11-12 전 설치는 새 compose 가 <code>secrets/master_key</code> 를 요구하는데, <code>setup.sh</code> 가 예전 <code>data_key</code> 와 같은 값으로 이 파일을 만든다. <code>docker compose up</code> 만 하면 secret 파일이 없다는 오류로 멈춘다. 백업 폴더 기본 위치도 설치 폴더 안 <code>backups/</code> 로 바뀌었으므로, 옛 위치를 계속 쓰려면 <code>.env</code> 에 <code>BACKUP_DIR</code> 을 적는다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4">3-4 장</a>, <a href="#s3-7">3-7 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-4">3-4 장</a>, <a href="#s3o-7">3-7 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span>폐쇄망 업데이트에서 새 이미지를 넣지 않으면 옛 버전이 그대로 켜진다.</span></div>
     <p><code>setup.sh --offline</code> 은 같은 이름(<code>annual-leave-backend</code>)의 이미지가 있는지만 보므로, <code>docker load</code> 를 빠뜨려도 옛 이미지로 경고 없이 켠다. 넣은 뒤 <code>docker image ls annual-leave-backend</code> 의 CREATED 를 확인한다. 넣기 전에 지금 이미지에 <code>:old</code> 이름표를 붙여 두면 다시 <code>:latest</code> 로 붙여 되돌릴 수 있다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7">3-7 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-7">3-7 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 15.5l5-5M14.5 15.5l-5-5"/></svg><span>이미 적용된 마이그레이션 파일은 고치지 않는다.</span></div>
@@ -1717,7 +1738,7 @@ INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴')
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg><span>백업 폴더 소유자는 uid 10001 이어야 한다.</span></div>
     <p>앱 컨테이너가 이 사용자로 돌기 때문에, 호스트 폴더 소유자가 다르면 백업 파일을 쓰지 못한다. <code>install.sh</code> 와 <code>setup.sh</code> 는 실행할 때마다(<code>setup.sh</code> 하위 명령 포함) <code>.env</code> 의 <code>BACKUP_DIR</code>(비어 있으면 설치 폴더 안 <code>backups/</code>)로 폴더를 만들고 소유자·권한을 맞추므로, 폴더를 바꾸거나 소유자가 틀어졌으면 <code>sudo bash setup.sh</code> 를 다시 실행한다. 상대 경로, 시스템 폴더 자체, 설치 폴더와 그 상위·<code>secrets/</code> 안, 주인이 다른데 파일이 든 폴더, 공백·<code>$</code>·<code>:</code> 등이 든 값은 소유자를 바꾸기 전에 거부한다.</p>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-3">3-3 장</a>, <a href="#s3-5">3-5 장</a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3o-3">3-3 장</a>, <a href="#s3o-5">3-5 장</a></span></div>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>백업 도구 버전은 DB(16) 이상이어야 한다.</span></div>
@@ -1746,7 +1767,7 @@ INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴')
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>공휴일 API 를 쓸 수 없으면 올해 고정 양력 공휴일 8일로 대신한다.</span></div>
-    <p>키가 비어 있거나 호출이 실패하면 고정 양력 공휴일 8일 가운데 올해에 빠진 날짜만 채운다. 설날 등 다른 공휴일이 이미 있어도 채우고, 이미 있는 날짜는 바꾸지 않는다(음력·대체공휴일은 들어가지 않는다). 키가 없고 8일이 모두 있으면 자동화 탭에 건너뜀으로 남고, 키는 있는데 호출이 실패하면 빠진 날짜를 넣고도 실패로 남는다. 키를 넣었으면 백엔드를 다시 만든 뒤 수동으로 동기화한다. API 로 받는 도중 하나라도 실패하면 그 해는 API 값을 아무것도 쓰지 않는다. 폐쇄망에서 손으로 넣는 순서는 <a href="#s3-9">3-9 장</a> "공휴일 채우기".</p>
+    <p>키가 비어 있거나 호출이 실패하면 고정 양력 공휴일 8일 가운데 올해에 빠진 날짜만 채운다. 설날 등 다른 공휴일이 이미 있어도 채우고, 이미 있는 날짜는 바꾸지 않는다(음력·대체공휴일은 들어가지 않는다). 키가 없고 8일이 모두 있으면 자동화 탭에 건너뜀으로 남고, 키는 있는데 호출이 실패하면 빠진 날짜를 넣고도 실패로 남는다. 키를 넣었으면 백엔드를 다시 만든 뒤 수동으로 동기화한다. API 로 받는 도중 하나라도 실패하면 그 해는 API 값을 아무것도 쓰지 않는다. 폐쇄망에서 손으로 넣는 순서는 <a href="#s3o-9">3-9 장</a> "공휴일 채우기".</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s10-1">10-1 장</a></span></div>
   </div>
 </div>
@@ -1908,7 +1929,7 @@ app:                                          <span class="cm"># 우리 앱 설�
   <li>키: 마스터 키에서 HMAC-SHA256(라벨 <code>annual-leave/config-encryption/v1</code>)으로 따로 뽑은 키로 AES-256-GCM 암호화한다(<code>common/crypto/ConfigCipher</code>). 개인정보 칸의 키와 달라 서로 풀 수 없다. <code>v1:</code> 은 키 버전이다.</li>
   <li>운영에서 ENC 로 두는 값: DB 이름·사용자·비밀번호, 메일 계정·발신 주소·비밀번호, 공휴일 API 키. DB 주소(호스트·포트)는 평문이다.</li>
   <li>풀지 못하면(키 없음, 다른 키, 잘리거나 바뀐 값) 앱이 켜지지 않고, 오류에는 설정 이름과 출처만 적는다.</li>
-  <li>암호문 만들기: 앱 jar 안의 명령줄 도구 <code>common/crypto/ConfigCipherTool</code>(Spring 을 띄우지 않는다). 운영 서버에서는 <code>sudo bash setup.sh encrypt-config</code> 가 이 도구를 백엔드 이미지로 돌린다(<a href="#s3-4">3-4 장</a>).
+  <li>암호문 만들기: 앱 jar 안의 명령줄 도구 <code>common/crypto/ConfigCipherTool</code>(Spring 을 띄우지 않는다). 운영 서버에서는 <code>sudo bash setup.sh encrypt-config</code> 가 이 도구를 백엔드 이미지로 돌린다(<a href="#s3o-4">3-4 장</a>).
 <pre><code>printf '%s' '값' | java -Dloader.main=com.company.leave.common.crypto.ConfigCipherTool -cp app.jar \
   org.springframework.boot.loader.launch.PropertiesLauncher encrypt --key-file master_key</code></pre>
   <code>encrypt</code> 는 표준 입력의 평문을 <code>ENC(v1:…)</code> 한 줄로, <code>decrypt</code> 는 그 반대로 바꾼다. 키는 <code>--key-file</code>, 없으면 환경 변수 <code>MASTER_KEY</code>. 입력 맨 앞 BOM 과 끝 줄바꿈 하나를 지운다. 끝 코드는 0 성공, 1 실패(키·값 문제), 2 사용법 오류다. 평문·키는 명령 인자로 받지 않는다.</li>
@@ -1991,7 +2012,7 @@ logging:
     root: INFO                                <span class="cm"># 파일 로그 없음. 컨테이너 표준 출력으로만 남는다</span>
     com.company.leave: INFO</code></pre>
 <ul>
-  <li><strong>키 파일이 먼저</strong>: <code>${holiday_api_key:${HOLIDAY_API_KEY:}}</code> 는 "키 파일 <code>holiday_api_key</code> 가 있으면 그 값, 없으면 환경 변수 <code>HOLIDAY_API_KEY</code>". 마스터 키도 같은 방식으로 <code>application.yml</code> 에서 <code>master_key</code> → <code>MASTER_KEY</code> → <code>data_key</code> → <code>DATA_KEY</code> 순서로 읽는다. 키 파일은 4-1 의 <code>configtree</code> 줄이 읽어 온다(<a href="#s3-4">3-4 장</a>).</li>
+  <li><strong>키 파일이 먼저</strong>: <code>${holiday_api_key:${HOLIDAY_API_KEY:}}</code> 는 "키 파일 <code>holiday_api_key</code> 가 있으면 그 값, 없으면 환경 변수 <code>HOLIDAY_API_KEY</code>". 마스터 키도 같은 방식으로 <code>application.yml</code> 에서 <code>master_key</code> → <code>MASTER_KEY</code> → <code>data_key</code> → <code>DATA_KEY</code> 순서로 읽는다. 키 파일은 4-1 의 <code>configtree</code> 줄이 읽어 온다(<a href="#s3o-4">3-4 장</a>).</li>
   <li><strong>DB 연결 풀 17</strong>: 선임 공식(CPU 코어 수 × 2 + 디스크 스핀들 수)에 운영 VM(vCPU 8, 하이퍼스레딩 없음, 가상 디스크 1개)을 넣은 값이다. 같은 서버·같은 DB 를 다른 앱과 나눠 쓰면 모든 앱의 풀 합이 이 값 안에 들도록 줄인다.</li>
   <li><strong><code>app.jpa…show_sql</code> 은 자리가 틀렸다</strong>: <code>spring:</code> 이 아니라 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다. 공통 설정에서 SQL 로그가 원래 꺼져 있어 실제 영향은 없다.</li>
 </ul>
@@ -2684,7 +2705,7 @@ POST /api/auth/idle-logout
   <li><strong>저장</strong>: 짧은 트랜잭션 안에서 옛 해시가 그대로일 때만 비밀번호를 바꾸고(<code>changeOwnPassword</code>, 아니면 400 <code>CURRENT_PASSWORD_MISMATCH</code>), 중복을 한 번 더 확인한 뒤 아이디를 바꾼다(<code>changeEmail</code>, 저장 직전 email_hash 도 다시 만든다). 예전 아이디로 발급된 미사용 재설정 링크는 무효로 한다. 저장 중 같은 아이디가 먼저 저장되어 고유 제약에 걸리면 같은 409 로 답한다.</li>
   <li><strong>기록과 세션 종료</strong>: 이벤트 로그에 동작 <code>initial_account</code> 로 옛 아이디와 새 아이디를 남긴다(비밀번호는 남기지 않고, 실패 기록에는 입력한 새 아이디도 남기지 않는다). 그 사람의 모든 세션(이 브라우저 포함)을 끝내고 CSRF 토큰도 지운다. 화면은 로그인 화면으로 가서 "아이디와 비밀번호를 변경했습니다. 새 아이디로 다시 로그인하세요."를 보여 주고, 브라우저가 기억하던 아이디 <code>admin</code> 은 새 아이디로 바꿔 둔다.</li>
 </ol>
-<p><code>InitialAccountService</code> 는 로그인과 같은 이유로 <code>@Transactional</code> 이 아니다(BCrypt 계산 동안 DB 연결을 쥐지 않는다). <code>/api/auth/**</code> 는 AuditAspect 가 건너뛰므로 이벤트 로그는 이 서비스가 직접 남긴다. 처음 비밀번호 값은 이 문서에 적지 않는다. 기준: <code>docs/decisions/2026-11-12-initial-admin-account.md</code>, 설치 쪽 안내는 <a href="#s3-3">3-3 장</a>.</p>
+<p><code>InitialAccountService</code> 는 로그인과 같은 이유로 <code>@Transactional</code> 이 아니다(BCrypt 계산 동안 DB 연결을 쥐지 않는다). <code>/api/auth/**</code> 는 AuditAspect 가 건너뛰므로 이벤트 로그는 이 서비스가 직접 남긴다. 처음 비밀번호 값은 이 문서에 적지 않는다. 기준: <code>docs/decisions/2026-11-12-initial-admin-account.md</code>, 설치 쪽 안내는 <a href="#s3o-3">3-3 장</a>.</p>
 <pre><code>POST /api/auth/initial-account
 └ InitialAccountController.changeInitialAccount     @PreAuthorize SYSTEM_ADMIN, @Valid(@SingleLine 새 아이디)
   └ InitialAccountService.change                     ※ @Transactional 아님
@@ -3005,7 +3026,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><th>대상</th><th>모양</th></tr>
   <tr><td>글자 칸</td><td><code>"v1:" + Base64(nonce 12바이트 + 암호문 + 태그 16바이트)</code>. 원문보다 길어 칸은 모두 TEXT(한글 500자 사유 → 약 2,000자). 길이 검사는 DTO 가 원문 기준으로 계속 한다</td></tr>
   <tr><td>세션 바이트</td><td><code>"v1:"</code> 3바이트 + nonce + 암호문 + 태그. Base64 는 하지 않는다</td></tr>
-  <tr><td>운영 설정값</td><td><code>ENC(v1:Base64(nonce + 암호문 + 태그))</code>. 칸 암호화와 같은 형식이지만 설정값 라벨로 뽑은 다른 키를 쓴다. DB 가 아니라 <code>.env</code> 와 secret 파일에 있다(4-1 장, <a href="#s3-4">3-4 장</a>)</td></tr>
+  <tr><td>운영 설정값</td><td><code>ENC(v1:Base64(nonce + 암호문 + 태그))</code>. 칸 암호화와 같은 형식이지만 설정값 라벨로 뽑은 다른 키를 쓴다. DB 가 아니라 <code>.env</code> 와 secret 파일에 있다(4-1 장, <a href="#s3o-4">3-4 장</a>)</td></tr>
   <tr><td>지문</td><td>HMAC-SHA256 16진수 64자(<code>employees.email_hash</code>). 중복 금지(<code>uq_employees_email_hash</code>)는 이 칸에 건다. 암호문은 매번 달라 UNIQUE 를 걸 수 없다</td></tr>
   <tr><td>키 버전</td><td>접두 <code>v1:</code>. 다른 접두의 값은 "암호화되지 않았거나 알 수 없는 형식" 예외를 낸다. 키 관리 방식을 바꿀 때 접두를 올려 구분할 수 있게 둔 것이며 재암호화 기능은 아직 없다</td></tr>
 </table>
@@ -3027,7 +3048,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <h4>키 관리</h4>
 <table>
   <tr><th>항목</th><th>내용</th></tr>
-  <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 지금 키를 만들고 보관하는 방식은 <span class="temp">임시 방식</span>이다(<a href="#s3-4">3-4 장</a>)</td></tr>
+  <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 지금 키를 만들고 보관하는 방식은 <span class="temp">임시 방식</span>이다(<a href="#s3o-4">3-4 장</a>)</td></tr>
   <tr><td>위치</td><td>로컬: <code>backend/application-secret.yml</code> 의 <code>app.crypto.key</code>. 운영·testenv: Docker secret <code>secrets/master_key</code>(<code>/run/secrets/master_key</code> → <code>app.crypto.key = ${master_key:${MASTER_KEY:${data_key:${DATA_KEY:}}}}</code>). 예전 이름 <code>data_key</code>·<code>DATA_KEY</code> 도 읽는다. 코드·git 에는 두지 않는다</td></tr>
   <tr><td>생성</td><td>운영은 설치 스크립트(<code>install.sh</code>, 그리고 실행할 때마다 <code>setup.sh</code>, 공용 함수 <code>install-common.sh</code> 의 <code>prepare_master_key</code>), testenv 는 <code>testenv/setup.ps1</code> 이 <code>master_key</code> 가 없을 때만 만든다. 예전 <code>data_key</code> 가 있으면 같은 값을 복사하고 <code>data_key</code> 는 지우지 않는다. 없으면 무작위로 만든다. 설치 스크립트는 DB 볼륨은 있는데 키가 없으면 새 키를 만들지 않고 멈춘다. testenv 의 <code>-Reset</code> 도 키를 지우지 않는다</td></tr>
   <tr><td>없을 때</td><td>기동 실패("개인정보 암호화 키(app.crypto.key)가 없습니다"). 형식이 다르면 "16진수(0~9, a~f) 64자리여야 합니다". 설정에 <code>ENC(…)</code> 값이 있는데 키가 없거나 풀리지 않아도 기동이 실패하며, 오류에는 설정 이름만 나온다</td></tr>
@@ -3450,7 +3471,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>출처: 공공데이터포털 한국천문연구원 특일 정보 API <code>getRestDeInfo</code>, 월 단위 호출(<code>serviceKey</code>, <code>solYear</code>, <code>solMonth</code>, <code>numOfRows=100</code>, <code>_type=json</code>), 연결 5초·읽기 10초. <code>isHoliday = Y</code> 항목만 저장.</li>
   <li>동기화(<code>HolidaySyncService.sync</code>): 12개월을 모두 받은 뒤 쓰기 시작한다(한 달이라도 실패하면 변경 없음). 새 날짜 추가, 이름 변경 반영. API 에서 사라진 날짜는 삭제하지 않는다(경고 로그만). 동시 실행은 잠금으로 1회만.</li>
   <li>일정: 매일 00:10(<code>HolidaySyncService.syncWithFallback</code>: 키가 있으면 API 로 올해·내년), 기동 시(<code>HolidayStartupSync</code>: 올해 공휴일이 0건일 때, 또는 키가 없고 올해 고정 양력 공휴일 중 빠진 날짜가 있을 때), 수동 <code>POST /api/holidays/sync?year</code>(HR, 2000~2100, API 만 쓰며 키가 없거나 실패하면 <code>HOLIDAY_SYNC_FAILED</code>).</li>
-  <li>고정 양력 공휴일 대체(<code>calendar/holiday/FixedHolidays</code>): 올해를 API 로 받지 못했거나(폐쇄망, API 실패) 키가 없으면, 올해 고정 양력 공휴일 8일(1/1 신정, 3/1 삼일절, 5/5 어린이날, 6/6 현충일, 8/15 광복절, 10/3 개천절, 10/9 한글날, 12/25 크리스마스) 중 DB 에 없는 날짜만 넣고 겹친 휴가를 다시 계산한다. 이미 있는 날짜는 이름도 바꾸지 않는다. 다른 공휴일(설날 등)이 이미 있어도 빠진 고정 날짜는 채운다(2026-11-12 점검 M3). 음력·대체·선거일·임시 공휴일은 넣지 않으므로 폐쇄망에서는 psql 로 넣는다(<a href="#s3-9">3-9 장</a>). 00:10 작업은 키가 없고 고정 날짜가 모두 있을 때만 건너뛴다. 키가 없어 고정 날짜를 넣으면 성공("공휴일 API 키 없음 → YYYY년 고정 공휴일 N건 넣음(…)"), 키가 있는데 API 가 실패해 넣으면 실패(<code>HOLIDAY_SYNC_FAILED</code>, "공휴일 API 실패 → YYYY년 고정 공휴일 N건 넣음(…)")로 기록한다.</li>
+  <li>고정 양력 공휴일 대체(<code>calendar/holiday/FixedHolidays</code>): 올해를 API 로 받지 못했거나(폐쇄망, API 실패) 키가 없으면, 올해 고정 양력 공휴일 8일(1/1 신정, 3/1 삼일절, 5/5 어린이날, 6/6 현충일, 8/15 광복절, 10/3 개천절, 10/9 한글날, 12/25 크리스마스) 중 DB 에 없는 날짜만 넣고 겹친 휴가를 다시 계산한다. 이미 있는 날짜는 이름도 바꾸지 않는다. 다른 공휴일(설날 등)이 이미 있어도 빠진 고정 날짜는 채운다(2026-11-12 점검 M3). 음력·대체·선거일·임시 공휴일은 넣지 않으므로 폐쇄망에서는 psql 로 넣는다(<a href="#s3o-9">3-9 장</a>). 00:10 작업은 키가 없고 고정 날짜가 모두 있을 때만 건너뛴다. 키가 없어 고정 날짜를 넣으면 성공("공휴일 API 키 없음 → YYYY년 고정 공휴일 N건 넣음(…)"), 키가 있는데 API 가 실패해 넣으면 실패(<code>HOLIDAY_SYNC_FAILED</code>, "공휴일 API 실패 → YYYY년 고정 공휴일 N건 넣음(…)")로 기록한다.</li>
   <li>새 공휴일이 기존 대기·승인·취소요청 휴가에 겹치면(<code>HolidayImpactService</code>) 근무일이 남지 않는 건은 "공휴일 지정으로 자동 취소"(잔여 복구), 남는 건은 저장된 하루 차감률로 일수를 재계산하여 차액을 복구한다. 알림 <code>LEAVE_HOLIDAY_ADJUSTED</code>, 메일은 없다. CALENDAR_DAYS 규칙 건은 제외.</li>
   <li>공휴일을 수동으로 추가·삭제하는 API 는 없다. 고정 양력 공휴일 대체만 자동으로 넣는다(위 항목). 캘린더 관리 일정(ADMIN_EVENT)은 휴가 일수 계산에 영향을 주지 않는다.</li>
 </ul>
@@ -3591,7 +3612,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </ol>
 <p>복원 중 <code>/api/**</code> 는 503 <code>MAINTENANCE</code> 가 되고(복원 여부를 묻는 <code>GET /api/backups/status</code> 만 200 으로 답한다) 프런트엔드는 전체 화면 안내를 띄우며 3초마다 <code>/api/backups/status</code> 를 확인한 뒤 로그인으로 보낸다. 사전 백업 뒤 실패하면 오류 메시지에 되돌릴 사전 백업 파일명이 담긴다.</p>
 <h4>앱이 켜지지 않을 때 서버에서 직접 복원</h4>
-<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 바뀐 DB 구조를 몰라 켜지지 않는 경우, 3-7 장) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. 명령 속 <code>$DB_USER</code> / <code>$DB_NAME</code> 은 맨 앞에서 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값의 평문으로 정해 두는 변수이고, <code>annual-leave</code> 폴더에서 root 로 실행한다. <code>.env</code> 에는 이 두 값이 <code>ENC(…)</code> 로 들어 있으므로 평문은 <code>setup.sh decrypt-config</code> 로 본다(<a href="#s3-4">3-4 장</a>). 백업 폴더는 변수 <code>B</code> 로 정한다(기본은 설치 폴더 안 <code>backups/</code>, <code>.env</code> 에 <code>BACKUP_DIR</code> 을 적었다면 그 경로).</p>
+<p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 바뀐 DB 구조를 몰라 켜지지 않는 경우, 3-7 장) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. 명령 속 <code>$DB_USER</code> / <code>$DB_NAME</code> 은 맨 앞에서 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값의 평문으로 정해 두는 변수이고, <code>annual-leave</code> 폴더에서 root 로 실행한다. <code>.env</code> 에는 이 두 값이 <code>ENC(…)</code> 로 들어 있으므로 평문은 <code>setup.sh decrypt-config</code> 로 본다(<a href="#s3o-4">3-4 장</a>). 백업 폴더는 변수 <code>B</code> 로 정한다(기본은 설치 폴더 안 <code>backups/</code>, <code>.env</code> 에 <code>BACKUP_DIR</code> 을 적었다면 그 경로).</p>
 <pre><code># DB 사용자·이름: .env 에는 ENC(…) 로 들어 있다. 평문은 sudo bash setup.sh decrypt-config POSTGRES_USER / POSTGRES_DB 로 본다(기본값 leave / annual_leave)
 DB_USER=leave
 DB_NAME=annual_leave
@@ -3629,7 +3650,7 @@ docker compose -f docker-compose.prod.yml start backend web
 docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started LeaveManagementApplication" 이면 정상</code></pre>
 <ul>
   <li>4단계에서 "복원 성공"이 나오지 않으면 DB 는 복원 전 그대로다. 6단계로 앱만 다시 켜고 오류를 확인한다.</li>
-  <li>백업이 켜는 앱보다 이전 버전이면 앱이 시작하면서 Flyway 가 나머지 마이그레이션을 적용한다(V34·V35 암호화 포함). 백업이 앱보다 새 버전이면 앱이 켜지지 않거나, 켜져도 저장할 때 오류가 날 수 있다(<a href="#s3-7">3-7 장</a>). 단, 2026-11-12 전에 만든 백업은 V1 체크섬이 달라 쓸 수 없다(화면 복원은 거부, 서버 명령 복원 뒤에는 앱이 Flyway 검사에서 켜지지 않는다).</li>
+  <li>백업이 켜는 앱보다 이전 버전이면 앱이 시작하면서 Flyway 가 나머지 마이그레이션을 적용한다(V34·V35 암호화 포함). 백업이 앱보다 새 버전이면 앱이 켜지지 않거나, 켜져도 저장할 때 오류가 날 수 있다(<a href="#s3o-7">3-7 장</a>). 단, 2026-11-12 전에 만든 백업은 V1 체크섬이 달라 쓸 수 없다(화면 복원은 거부, 서버 명령 복원 뒤에는 앱이 Flyway 검사에서 켜지지 않는다).</li>
   <li>마스터 키 <code>secrets/master_key</code>(예전 <code>data_key</code>)는 백업을 만든 서버와 같아야 한다(6-10 장).</li>
 </ul>
 <h4>자동 백업 설정</h4>
