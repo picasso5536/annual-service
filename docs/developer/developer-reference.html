@@ -939,12 +939,7 @@ npm run dev</code></pre>
 서버에 Docker 와 Docker Compose 가 이미 설치되어 있는지 본다.</p>
 <pre><code>docker version
 docker compose version</code></pre>
-<table>
-  <tr><th>나온 값</th><th>뜻</th><th>다음</th></tr>
-  <tr><td><code>docker version</code> 에 <code>Client:</code> 와 <code>Server:</code> 가 둘 다 나오고, <code>docker compose version</code> 에 <code>Docker Compose version v…</code> 가 나온다</td><td>둘 다 있다</td><td>3-2 ①과 3-4 를 건너뛴다</td></tr>
-  <tr><td><code>docker version</code> 은 나오고 <code>docker compose version</code> 은 <code>'compose' is not a docker command</code></td><td>Docker 는 있고 Compose 만 없다</td><td>3-2 ①에서 <code>docker-compose-plugin</code> 하나만 받아 3-4 에서 설치한다</td></tr>
-  <tr><td>둘 다 <code>command not found</code>(또는 <code>Command &#39;docker&#39; not found</code>)</td><td>둘 다 없다</td><td>3-2 ①에서 5개를 모두 받아 3-4 에서 설치한다</td></tr>
-</table>
+<p>버전이 조회되면 설치되어 있는 것이다. 둘 다 조회되면 3-2 ①과 3-4 를 건너뛰고, 조회되지 않는 것은 3-2 ①에서 받아 3-4 에서 설치한다.</p>
 
 <p><strong>⑤ 파일을 둘 경로 만들기</strong><br>
 3-3 에서 PC 의 파일들을 옮겨 둘 경로를 미리 만든다.</p>
