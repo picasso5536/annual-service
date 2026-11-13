@@ -315,6 +315,7 @@
   .warn::before { content: "⚠"; color: var(--warn-line); }
   .small { font-size: 0.88rem; color: var(--muted); }
   .dim { color: var(--muted); }   /* 덜 중요한 설명(이유·배경). 크기는 그대로, 색만 흐리게 */
+  strong.step { font-size: 1.08em; }   /* 단계 이름(① ② …, 준비, 실행 등). 본문보다 조금 크게 */
   p.count { text-align: right; margin: 0.2rem 0 0.4rem; }
   .todo { font-size: 0.85rem; color: var(--warn-line); }
   .temp { color: var(--warn-line); font-weight: 700; }
@@ -917,12 +918,12 @@ npm run dev</code></pre>
 <p><strong>SSH</strong>로 <strong>서버</strong>에 접근해 서버의 상태를 미리 파악한다.</p>
 <pre><code>ssh root@&lt;서버 IP&gt;     <span class="cm"># root 가 아니면 그 계정 이름. 처음 접속하면 서버를 기억할지 묻는다 → yes 입력 후 비밀번호</span></code></pre>
 <p class="small">MobaXterm 등 SSH 프로그램으로 접속해도 같다.</p>
-<p><strong>① 현재 계정 조회</strong><br>
+<p><strong class="step">① 현재 계정 조회</strong><br>
 지금 접속한 계정이 무엇인지 본다.</p>
 <pre><code>whoami</code></pre>
 <p>모든 권한이 있는 계정으로 진행되어야 하기 때문에 이 문서에서는 <strong>root 계정이라는 가정하에 진행</strong>한다.</p>
 
-<p><strong>② 리눅스 종류와 버전 조회</strong><br>
+<p><strong class="step">② 리눅스 종류와 버전 조회</strong><br>
 서버에 설치된 리눅스가 무엇이고 몇 버전인지 본다.</p>
 <pre><code>cat /etc/os-release</code></pre>
 <table>
@@ -931,18 +932,18 @@ npm run dev</code></pre>
   <tr><td>CentOS, RHEL, Rocky, AlmaLinux</td><td><code>.rpm</code></td><td class="dim">설치 스크립트는 지원하지만 실제 서버에서 확인하지 않았다</td></tr>
 </table>
 
-<p><strong>③ CPU 종류 조회</strong><br>
+<p><strong class="step">③ CPU 종류 조회</strong><br>
 서버 CPU 가 어떤 종류인지 본다.</p>
 <pre><code>uname -m</code></pre>
 <p><strong><code>x86_64</code> 가 나와야 한다.</strong> <code>aarch64</code> 등 다른 값이 나오면 이 장의 절차를 그대로 쓸 수 없다. <span class="dim">3-2 ②에서 PC 가 만드는 이미지가 x86_64(amd64)용이기 때문이다.</span></p>
 
-<p><strong>④ Docker 설치 여부 조회</strong><br>
+<p><strong class="step">④ Docker 설치 여부 조회</strong><br>
 서버에 Docker 와 Docker Compose 가 이미 설치되어 있는지 본다.</p>
 <pre><code>docker version
 docker compose version</code></pre>
 <p><strong>버전이 조회되면 설치되어 있는 것이다.</strong> 둘 다 조회되면 3-2 ①과 3-4 를 건너뛰고, 조회되지 않는 것은 3-2 ①에서 받아 3-4 에서 설치한다.</p>
 
-<p><strong>⑤ 파일을 둘 경로 만들기</strong><br>
+<p><strong class="step">⑤ 파일을 둘 경로 만들기</strong><br>
 3-3 에서 PC 의 파일들을 옮겨 둘 경로를 미리 만든다.</p>
 <pre><code>mkdir -p /home/annual-leave/docker-debs</code></pre>
 <p><code>/home/annual-leave</code> 에는 설치 묶음을, 그 안의 <code>docker-debs</code> 에는 Docker 설치 파일을 둔다<span class="dim">(④에서 둘 다 있었으면 <code>docker-debs</code> 는 비워 둔다)</span>.</p>
@@ -973,13 +974,13 @@ docker compose version</code></pre>
 <p>총 5개를 다운로드 받으면 된다.</p>
 
 <h4>② 설치 묶음 만들기</h4>
-<p><strong>준비</strong></p>
+<p><strong class="step">준비</strong></p>
 <ul>
   <li><strong>Docker Desktop 이 켜져 있어야 한다.</strong> 이미지를 만들고 파일로 저장할 때 쓴다.</li>
   <li><strong>프론트 패키지 내려받기</strong>: <strong>처음 한 번</strong>, 그리고 <code>frontend/package-lock.json</code> 이 바뀌었을 때만 한다. <span class="dim">화면 빌드에 필요한 패키지(React, Vite 등)를 lock 파일에 적힌 버전 그대로 받는다.</span>
 <pre><code>cd frontend; npm ci; cd ..</code></pre></li>
 </ul>
-<p><strong>실행</strong>: 저장소 맨 위 폴더에서 PowerShell 로 실행한다.</p>
+<p><strong class="step">실행</strong>: 저장소 맨 위 폴더에서 PowerShell 로 실행한다.</p>
 <pre><code>.\scripts\package-deploy.ps1</code></pre>
 <p>스크립트는 다음을 차례로 한다. <span class="dim">어느 단계에서든 실패하면 그 자리에서 멈추고 파일을 남기지 않는다.</span></p>
 <table>
@@ -997,7 +998,7 @@ docker compose version</code></pre>
 jar 는 백엔드와 화면을 함께 담은 실행 파일이고, 이미지는 그 jar 와 실행 환경(Java, 백업용 PostgreSQL 도구)을 함께 담은 것이다. <code>backend/Dockerfile</code> 은 jar 를 새로 만들지 않고 이미 만들어진 <code>backend/app.jar</code> 를 복사해 넣기만 하므로, jar 를 먼저 만든다(순서 2). jar 는 이미지 안에 들어가 서버로 가며, 따로 옮기지 않는다.</p>
 <p class="small">설정값 암호화 도구(<code>ConfigCipherTool</code>)도 이 jar 안에 있다. 서버의 <code>setup.sh</code> 는 백엔드 이미지로 이 도구를 실행한다. 내 PC 개발용 설정 <code>application-local.yml</code>(개발 DB 계정, localhost 라이선스 키)은 jar 에 넣지 않는다.</p>
 
-<p><strong>설치 묶음에 들어가는 파일</strong><br>
+<p><strong class="step">설치 묶음에 들어가는 파일</strong><br>
 풀면 <code>annual-leave/</code> 폴더 하나가 나온다. <span class="dim">소스와 jar 는 들어가지 않는다.</span></p>
 <table>
   <tr><th>파일</th><th>용도</th></tr>
@@ -1024,14 +1025,14 @@ jar 는 백엔드와 화면을 함께 담은 실행 파일이고, 이미지는 �
   <tr><td><code>annual-leave-release.tar</code></td><td><code>/home/annual-leave/</code></td></tr>
   <tr><td>Docker 설치 파일 5개(3-2 ①을 했을 때만)</td><td><code>/home/annual-leave/docker-debs/</code>. <strong>다른 파일을 섞지 않는다.</strong> <span class="dim">3-4 의 <code>dpkg -i ./*.deb</code> 가 이 폴더의 <code>.deb</code> 를 모두 설치하기 때문이다.</span></td></tr>
 </table>
-<p><strong>MobaXterm 으로 옮길 때</strong></p>
+<p><strong class="step">MobaXterm 으로 옮길 때</strong></p>
 <ol>
   <li>서버에 SSH 로 접속한다(3-1 과 같은 세션).</li>
   <li>왼쪽 SFTP 창의 경로 칸에 <code>/home/annual-leave</code> 를 넣어 연다.</li>
   <li>Windows 탐색기에서 <code>annual-leave-release.tar</code> 를 SFTP 창으로 끌어다 놓는다. Docker 설치 파일 5개는 <code>docker-debs</code> 폴더를 열고 그 안에 끌어다 놓는다.</li>
 </ol>
 <p class="small">MobaXterm 이 없으면 PC 의 PowerShell 에서 <code>scp</code> 로 옮겨도 된다(Windows 10 이상에 들어 있다): <code>scp $env:USERPROFILE\Desktop\annual-leave-release.tar root@&lt;서버 IP&gt;:/home/annual-leave/</code></p>
-<p><strong>옮긴 뒤 확인</strong> ([서버])</p>
+<p><strong class="step">옮긴 뒤 확인</strong> ([서버])</p>
 <pre><code>cd /home/annual-leave
 ls -l . docker-debs                   <span class="cm"># 파일이 다 왔는지, 크기가 0 이 아닌지</span>
 sha256sum annual-leave-release.tar    <span class="cm"># 3-2 ② 순서 6 에서 출력된 값과 같아야 한다</span></code></pre>
