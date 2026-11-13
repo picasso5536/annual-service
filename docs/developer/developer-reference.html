@@ -985,12 +985,12 @@ docker compose version</code></pre>
 <pre><code>.\scripts\package-deploy.ps1</code></pre>
 <p>스크립트는 다음을 차례로 한다. <span class="dim">어느 단계에서든 실패하면 그 자리에서 멈추고 파일을 남기지 않는다.</span></p>
 <table>
-  <tr><th>순서</th><th>하는 일</th><th>결과</th></tr>
-  <tr><td>1</td><td>PC 의 Docker 가 서버와 같은 CPU 종류(amd64)인지 확인</td><td>아니면 멈춤</td></tr>
-  <tr><td>2</td><td>jar 만들기(<code>gradlew :backend:bootJar</code>). 화면 빌드, 백엔드 컴파일, 둘을 jar 하나로 합치기</td><td><code>backend/app.jar</code></td></tr>
-  <tr><td>3</td><td>그 jar 를 담아 백엔드 이미지, Caddyfile 을 담아 웹 이미지를 만들고, DB 이미지를 받기</td><td><code>annual-leave-backend</code>, <code>annual-leave-web</code>, <code>postgres:16-alpine</code></td></tr>
-  <tr><td>4</td><td>이미지 세 개를 한 파일로 저장</td><td><code>images.tar</code></td></tr>
-  <tr><td>5</td><td>서버용 파일을 골라 <code>images.tar</code> 와 함께 묶고 검사(아래)</td><td><code>바탕화면\annual-leave-release.tar</code></td></tr>
+  <tr><th>순서</th><th>하는 일</th></tr>
+  <tr><td>1</td><td>PC 의 Docker 가 서버와 같은 amd64 종류인지 확인한다.</td></tr>
+  <tr><td>2</td><td>위에서 받아 둔 프론트 패키지로 화면을 만들고, 백엔드와 함께 jar 하나로 합친다.</td></tr>
+  <tr><td>3</td><td>2번에서 만든 jar 는 백엔드 이미지에, Caddyfile 은 web 이미지(Caddy)에 담는다. DB 이미지(PostgreSQL)는 인터넷에서 받아 온다.</td></tr>
+  <tr><td>4</td><td>이미지 세 개를 <code>images.tar</code> 한 파일로 저장한다.</td></tr>
+  <tr><td>5</td><td><code>images.tar</code> 와 설치 스크립트를 <code>annual-leave-release.tar</code> 하나로 묶고 검사한다(아래).</td></tr>
 </table>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. <span class="dim">이미지는 이미 압축된 상태라 다시 압축하지 않고 <code>.tar</code> 로만 묶는다(크기는 수백 MB).</span></p>
 
