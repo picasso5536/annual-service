@@ -1237,7 +1237,14 @@ SESSION_COOKIE_SECURE=false</code></pre>
 <ul>
   <li>공휴일 API 키(<code>secrets/holiday_api_key</code>): 회사 공공데이터포털 계정으로 "한국천문연구원 특일 정보" 활용 신청을 하고 받은 Decoding 키. <code>encrypt-config</code> 로 넣는다.</li>
   <li>SMTP 메일 계정(<code>.env</code> 의 <code>MAIL_USERNAME</code>)과 비밀번호(<code>secrets/mail_password</code>): 개발 때는 개인 Gmail 계정과 그 계정의 앱 비밀번호(16자리)를 썼다. 회사 메일 서버 계정과 그 비밀번호를 <code>encrypt-config</code> 로 넣고, <code>.env</code> 의 <code>MAIL_HOST</code>·<code>MAIL_PORT</code> 도 회사 메일 서버에 맞춘다(3-5 장).</li>
-  <li>보내는 사람 주소(<code>MAIL_FROM</code>): 회사 주소를 <code>encrypt-config</code> 로 넣는다. Gmail 처럼 SMTP 계정과 같은 주소만 허용하는 메일 서버도 있다.</li>
+  <li>보내는 사람 주소(<code>MAIL_FROM</code>): 회사 주소를 <code>encrypt-config</code> 로 넣는다. Gmail 처럼 SMTP 계정과 같은 주소만 허용하는 메일 서버도 있다.
+    <ul>
+      <li>비워 두면 <code>MAIL_USERNAME</code> 이 아니라 기본값 <code>no-reply@mlsoft.com</code> 이 발신 주소가 된다(<code>application.yml</code> <code>app.mail.from</code>, <code>docker-compose.prod.yml</code>). 계정으로 로그인해 보내는 보통의 경우에는 <code>MAIL_USERNAME</code> 과 같은 주소를 넣는다. 발송 전용 계정(예: 실제로 로그인되는 <code>no-reply@회사.com</code>)을 쓰면 계정과 발신 주소를 둘 다 그 주소로 넣는다.</li>
+      <li>Gmail(Google Workspace 포함)은 발신 주소가 로그인 계정과 다르면 로그인 계정 주소로 바꿔 보낸다(Gmail 설정 "다른 주소에서 메일 보내기"로 인증한 주소만 예외). 비밀번호는 2단계 인증을 켠 뒤 <code>https://myaccount.google.com/apppasswords</code> 에서 만든 앱 비밀번호 16자리를 띄어쓰기 없이 넣는다. 계정 비밀번호를 넣으면 로그에 <code>MailAuthenticationException</code> 으로 "메일 발송 실패"가 남는다.</li>
+      <li>회사 메일 서버는 로그인 계정과 다른 발신 주소를 거절하기도 한다(Office 365 등). 로그인 없이 받아 주는 사내 릴레이(보통 25번 포트)라면 <code>MAIL_USERNAME</code> 과 메일 비밀번호는 비우고 <code>MAIL_FROM</code> 만 회사가 허용한 주소로 넣는다.</li>
+      <li>메일 값을 바꾼 뒤에는 backend 를 다시 만든다(<code>up -d --force-recreate backend</code>). 다시 만든 직후 1~2분은 켜지는 중이라 화면과 메일 링크가 응답하지 않으므로 <code>ps</code> 에서 <code>(healthy)</code> 를 본 뒤 쓴다.</li>
+    </ul>
+  </li>
   <li>처음 관리 계정(시크릿 파일이 아니라 앱 안의 계정): 운영 서버를 처음 켠 직후 <code>admin</code> 으로 로그인해 아이디와 비밀번호를 함께 바꾼다. 바꾸기 전에는 다른 기능이 모두 막힌다(<a href="#s3-3">3-3 장</a> "처음 로그인").</li>
 </ul></div>
 

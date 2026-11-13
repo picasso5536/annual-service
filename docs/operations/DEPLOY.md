@@ -468,6 +468,11 @@ LICENSE_HOST=<라이선스 발급 host>
 - SMTP 비밀번호는 `.env` 가 아니라 Docker secret `secrets/mail_password` 로 관리합니다(6-2 참고).
 - SMTP 설정이 틀리면 발송이 실패하고 백엔드 로그에 "발송 실패"가 남습니다(API 는 정상 동작). 계정 생성·비밀번호 재설정·엑셀 내보내기에 메일이 필요하므로 운영 시 SMTP 설정은 필수입니다.
 - `MAIL_FROM` 은 회사 SMTP 가 허용하는 발신 주소로 지정하세요(Gmail 처럼 SMTP 계정과 같은 주소만 허용하는 메일 서버도 있습니다).
+- **`MAIL_FROM` 을 비우면 `MAIL_USERNAME` 이 아니라 기본값 `no-reply@mlsoft.com` 이 발신 주소가 됩니다.** 계정으로 로그인해 보내는 보통의 경우에는 **`MAIL_FROM` 에 `MAIL_USERNAME` 과 같은 주소**를 넣습니다. 발송 전용 계정(예: `no-reply@회사.com` 이 실제로 로그인되는 계정)을 쓰면 계정·발신 주소를 둘 다 그 주소로 넣으면 됩니다.
+  - Gmail(Google Workspace 포함): 발신 주소가 로그인 계정과 다르면 Gmail 이 로그인 계정 주소로 바꿔 보냅니다(Gmail 설정의 "다른 주소에서 메일 보내기"로 인증한 주소만 예외). 비밀번호는 계정 비밀번호가 아니라 2단계 인증을 켠 뒤 `https://myaccount.google.com/apppasswords` 에서 만든 **앱 비밀번호 16자리를 띄어쓰기 없이** 넣습니다. 계정 비밀번호를 넣으면 로그에 `MailAuthenticationException` 으로 "메일 발송 실패"가 남습니다.
+  - 회사 메일 서버: 로그인 계정과 다른 발신 주소를 거절하는 곳이 있습니다(Office 365 등). 그 주소로 보내도 되는지 메일 담당자에게 확인합니다.
+  - 로그인 없이 받아 주는 사내 릴레이(보통 25번 포트): `MAIL_USERNAME`·메일 비밀번호는 비우고 `MAIL_FROM` 만 회사가 허용한 주소로 넣습니다.
+- 메일 설정을 바꾼 뒤에는 backend 를 다시 만들어야 새 값을 읽습니다(`docker compose -f docker-compose.prod.yml up -d --force-recreate backend`). 다시 만든 직후 1~2분은 켜지는 중이라 화면·메일 링크가 응답하지 않을 수 있으니 `ps` 에서 `(healthy)` 를 본 뒤 씁니다.
 - 회사 SMTP 가 STARTTLS 를 지원하는지 배포 전에 메일 담당자에게 확인하세요. 지원하지 않으면 STARTTLS 를 "꼭" 쓰게 되어 있어 메일이 나가지 않고 로그에 "발송 실패"가 남습니다. 그때만 `MAIL_STARTTLS_REQUIRED=false` 로 두고(평문 전송) 담당자와 상의하세요.
 - 메일 속 링크는 `.env` 의 `APP_ORIGIN` 주소 기준으로 만들어집니다.
 
