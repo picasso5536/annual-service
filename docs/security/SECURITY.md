@@ -56,7 +56,7 @@ sudo systemctl enable --now fail2ban
 서버/디스크가 물리적으로 탈취돼도 내용을 못 읽게:
 - **클라우드**: 볼륨 암호화 옵션 켜기(AWS EBS Encryption, GCP CMEK 등) — 체크박스 하나.
 - **온프렘**: 설치 시 **LUKS 디스크 암호화** 사용.
-- 앱이 만드는 DB 백업 파일(`pg_dump`)은 따로 암호화하지 않습니다(2026-10-29 결정). 그 안의 개인정보 칸은 이미 암호문이고(6장 "개인정보 칸 암호화"), 나머지(ID·날짜·숫자·회사 설정)는 평문입니다. 백업 폴더는 `install.sh` 가 앱 계정(uid 10001) 소유·700 으로 만듭니다.
+- 앱이 만드는 DB 백업 파일(`pg_dump`)은 따로 암호화하지 않습니다(2026-10-29 결정). 그 안의 개인정보 칸은 이미 암호문이고(6장 "개인정보 칸 암호화"), 나머지(ID·날짜·숫자·회사 설정)는 평문입니다. 백업 폴더(기본: 설치 폴더 안 `backups/`, 2026-11-12)는 `install.sh`·`setup.sh` 가 앱 계정(uid 10001) 소유·700 으로 만듭니다. 시스템 폴더·설치 폴더나 그 상위·`secrets/`·파일이 든 남의 폴더(링크로 가리켜도)는 거절하고 아무것도 바꾸지 않습니다(재점검 N1). 서버 안 백업은 서버와 함께 잃으므로 사본은 서버 밖에 둡니다(DEPLOY.md 13장).
 
 > 주의: 서버가 켜져 있고 root가 뚫리면 디스크 암호화는 무력화됩니다(이미 복호화 상태). 디스크 암호화는 **"꺼진 서버/디스크 도난"**에 대한 방어입니다.
 
@@ -66,10 +66,10 @@ sudo systemctl enable --now fail2ban
 
 - **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secret 파일로 관리**합니다.
   - `secrets/master_key`(마스터 키, 16진수 64자리, **유일한 평문 파일**), `secrets/db_password`, `secrets/mail_password`(SMTP 비밀번호), `secrets/holiday_api_key`(공휴일 API 키) → 컨테이너 내부 `/run/secrets/` 로만 주입, Spring `configtree` 로 로딩.
-  - **설정값 암호화(2026-11-12):** 마스터 키 외의 secret 파일 3개와 `.env` 의 `POSTGRES_DB`·`POSTGRES_USER`·`MAIL_USERNAME`·`MAIL_FROM` 은 `ENC(v1:…)` 암호문으로 둡니다. 마스터 키에서 설정 전용 키(HMAC 라벨 `annual-leave/config-encryption/v1`)를 따로 뽑아 AES-256-GCM 으로 암호화하고, 앱이 켜질 때 `ConfigDecryptingEnvironmentPostProcessor` 가 풉니다. 풀지 못하면 앱이 켜지지 않고 설정 이름만 로그에 남깁니다(값은 남기지 않음). 넣기는 `sudo bash install.sh encrypt-config`(평문은 표준 입력으로만). 규칙: [설정값 암호화 결정](../decisions/2026-11-12-config-encryption.md), 절차: [DEPLOY.md](../operations/DEPLOY.md) 6-2~6-4.
-  - postgres 에는 DB 이름·사용자·비밀번호를 넘기지 않습니다(암호문을 못 풂). 처음 한 번만 `install.sh` 가 root 만 읽는 임시 평문 파일(600)로 DB 를 만들고 지웁니다.
-  - `install.sh` 가 없으면 **자동 생성**(`master_key`·`db_password` 는 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 `encrypt-config` 로 입력).
-  - `master_key` 는 사본을 서버 밖에 따로 보관합니다. 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않고, 잃으면 DB 와 백업의 개인정보 칸과 `ENC` 설정값을 풀 수 없습니다. 예전 이름은 `data_key` 로, `install.sh` 가 같은 값으로 `master_key` 를 만들고 `data_key` 는 그대로 둡니다(앱도 `master_key` 가 없으면 `data_key` 를 읽음).
+  - **설정값 암호화(2026-11-12):** 마스터 키 외의 secret 파일 3개와 `.env` 의 `POSTGRES_DB`·`POSTGRES_USER`·`MAIL_USERNAME`·`MAIL_FROM` 은 `ENC(v1:…)` 암호문으로 둡니다. 마스터 키에서 설정 전용 키(HMAC 라벨 `annual-leave/config-encryption/v1`)를 따로 뽑아 AES-256-GCM 으로 암호화하고, 앱이 켜질 때 `ConfigDecryptingEnvironmentPostProcessor` 가 풉니다. 풀지 못하면 앱이 켜지지 않고 설정 이름만 로그에 남깁니다(값은 남기지 않음). 넣기는 `sudo bash setup.sh encrypt-config`(평문은 표준 입력으로만). 규칙: [설정값 암호화 결정](../decisions/2026-11-12-config-encryption.md), 절차: [DEPLOY.md](../operations/DEPLOY.md) 6-2~6-4.
+  - postgres 에는 DB 이름·사용자·비밀번호를 넘기지 않습니다(암호문을 못 풂). 처음 한 번만 `setup.sh` 가 root 만 읽는 임시 평문 파일(600)로 DB 를 만들고 지웁니다.
+  - `install.sh`·`setup.sh` 가 없으면 **자동 생성**(`master_key` 는 `install.sh`, `db_password` 는 `setup.sh` 가 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 `encrypt-config` 로 입력).
+  - `master_key` 는 사본을 서버 밖에 따로 보관합니다. 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않고, 잃으면 DB 와 백업의 개인정보 칸과 `ENC` 설정값을 풀 수 없습니다. 예전 이름은 `data_key` 로, `install.sh`·`setup.sh` 가 같은 값으로 `master_key` 를 만들고 `data_key` 는 그대로 둡니다(앱도 `master_key` 가 없으면 `data_key` 를 읽음).
   - 메일 본문(임시 비밀번호·재설정 토큰)은 로그에 남기지 않습니다.
 - `.env`(LICENSE_KEY·접속주소 등)와 `secrets/` 는 **git 커밋 금지**(`.gitignore`). 권한: `chmod 600 .env`, `chmod 700 secrets && chmod 644 secrets/*`(파일 644 는 컨테이너의 비-root 사용자가 읽기 위함, 디렉터리 700 이 다른 사용자의 접근을 막음).
 - 시크릿 교체: 메일 비밀번호·공휴일 키는 `encrypt-config` 후 `up -d --force-recreate backend`. DB 비번은 컨테이너에서 `ALTER USER` 로 바꾸고 새 값을 암호문으로 넣거나 볼륨을 다시 만듦(DEPLOY.md 6-4). **`master_key` 는 바꾸지 않습니다**(바꾸면 저장된 개인정보·옛 백업·`ENC` 설정값을 읽지 못함. 키 교체 기능은 아직 없음).
@@ -130,6 +130,7 @@ sudo systemctl enable --now fail2ban
 - **Docker 컨테이너 비-root 실행**(uid 10001)
 - **요청 크기 제한**(메모리 소진/DoS 완화)
   - 파일 업로드가 아닌 요청 본문은 1MB 까지(길이를 미리 알리지 않는 chunked 요청 포함). 넘으면 413 `REQUEST_TOO_LARGE`(`RequestBodyLimitFilter`)
+  - 폼 본문(`application/x-www-form-urlencoded`)은 Tomcat 이 직접 읽어 위 필터가 셀 수 없으므로 Tomcat 설정으로 같은 1MB 를 건다(`server.tomcat.max-http-form-post-size`, 기본 2MB, 2026-11-12 재점검 N3). 화면은 폼 본문을 보내지 않는다
   - 직원 엑셀 등록(multipart)은 파일 5MB·요청 8MB(`spring.servlet.multipart`). 압축 폭탄은 항목 20MB·압축 비율로 막고, 한 번에 2000명까지, 엑셀이 아닌 파일은 400. 비밀번호가 걸린 파일(내보낸 엑셀을 그대로 올린 경우)도 풀고 올리라는 안내와 함께 400 이다(서버가 비밀번호를 받아 풀지 않음)
   - 올린 파일은 5MB(파일 한도와 같음)까지 메모리에서만 다룬다(`file-size-threshold`, 2026-11-03 ZAP Z6). 직원 명단이 디스크 임시 폴더에 남지 않는다. 엑셀을 읽는 POI 도 메모리에서 푼다(임시 파일 없음)
   - 운영 Caddy 는 모든 요청 본문을 10MB 까지만 앱으로 넘긴다(`Caddyfile` 의 `request_body`)
@@ -186,5 +187,5 @@ sudo systemctl enable --now fail2ban
 - [ ] DB 비번은 **Docker secrets(`secrets/*`)** 로 관리(무작위·강력)
 - [ ] 라이선스 비공개 키 서버 밖 보관
 - [ ] `secrets/master_key`(마스터 키, 예전 `data_key`) 사본 서버 밖 보관
-- [ ] `.env`·`secrets/` 의 DB 이름·사용자·비밀번호, 메일 계정·발신 주소·비밀번호, 공휴일 키가 `ENC(…)` 인지(`install.sh` 를 다시 실행하면 평문을 찾아 물음)
+- [ ] `.env`·`secrets/` 의 DB 이름·사용자·비밀번호, 메일 계정·발신 주소·비밀번호, 공휴일 키가 `ENC(…)` 인지(`setup.sh` 를 다시 실행하면 평문을 찾아 물음)
 - [ ] 정기 백업(백업 폴더 앱 계정 소유·700) + 자동 보안 업데이트
