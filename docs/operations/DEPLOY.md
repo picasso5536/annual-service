@@ -878,6 +878,12 @@ LICENSE_HOST=leave.고객도메인.com     # 발급 때 지정한 host 와 동�
 | 포트 충돌(80/443) | 서버의 기존 nginx/apache 중지: `sudo systemctl stop nginx` |
 | 업그레이드 후 로그인 풀림 | 재로그인(세션 테이블 호환성) |
 | 메일이 안 옴 | SMTP 설정(`MAIL_*`, `secrets/mail_password`) 확인, 백엔드 로그(`logs backend`)의 "발송 실패"와 이벤트 로그의 "메일 발송" 기록 확인. 값은 `decrypt-config MAIL_USERNAME` 등으로 확인하고, 고쳤다면 `up -d --force-recreate backend`(6-2) |
+| 로그에 "메일 발송 실패 (MailAuthenticationException)" | 메일 서버가 계정·비밀번호를 거절했습니다. Gmail 이면 계정 비밀번호가 아니라 앱 비밀번호 16자리(띄어쓰기 없이)를 `encrypt-config` 로 넣고 `up -d --force-recreate backend`(6-1-1) |
+| 받는 메일의 보낸 사람이 `MAIL_FROM` 이 아니라 메일 계정 주소 | Gmail 이 로그인 계정 주소로 바꿔 보낸 것입니다(정상). 발신 주소를 정하려면 그 주소로 로그인되는 계정을 쓰거나 회사 메일 서버를 씁니다(6-1-1) |
+| 새 사용자가 계정 메일(임시 비밀번호)을 못 받음 | 메일 설정을 고친 뒤 사용자 관리에서 그 사람의 "재설정 메일 발송"을 누릅니다. 임시 비밀번호는 그대로 두고 재설정 링크(30분, 한 번)만 새로 가며, 받은 사람이 링크에서 비밀번호를 정하면 됩니다. 두 메일은 서로 충돌하지 않습니다 |
+| 메일 링크·화면을 열었는데 계속 로딩만 됨 | backend 를 다시 만든 직후 켜지는 중(1~2분)입니다. `ps` 에서 backend 가 `(healthy)` 가 된 뒤 메일 링크를 다시 엽니다. 재설정 화면은 열자마자 주소에서 토큰을 지우므로 새로 고침하지 말고 메일의 링크를 다시 누릅니다 |
+| 로그에 "HikariPool … Thread starvation or clock leap detected" | 서버(VM)가 잠깐 멈췄거나 시계가 건너뛴 것입니다. 한 번이면 무시해도 되고, 자주 나오면 `free -h`·`docker stats --no-stream` 으로 메모리·CPU 를, `date` 로 서버 시각을 확인합니다 |
+| `ls` 에 `.env` 가 안 보임 | 이름이 `.` 으로 시작하는 숨김 파일이라 `ls -a` 로 보입니다. 설치 폴더에서 `sudo nano .env`(또는 `vi .env`, 저장 `Esc` → `:wq`) |
 | 공휴일이 안 들어옴 / 고정 공휴일 8일만 있음 | 키(Decoding 키인지) 확인, 자동화 탭의 공휴일 동기화 결과("공휴일 API 실패 → 고정 공휴일 n건 넣음")와 백엔드 로그(`logs backend`)의 "공휴일 동기화 실패" 확인. 키를 고쳤다면(`encrypt-config`) `up -d --force-recreate backend`(6-2) 뒤 시스템 설정 › 공휴일에서 동기화. 폐쇄망이면 음력 공휴일을 psql 로 넣음(4-1) |
 | (모드 B) 앱 설치 안 됨 | HTTP에선 PWA/서비스워커 비활성 — 정상. 앱 기능엔 지장 없음 |
 | 백엔드가 켜지지 않고 로그에 "암호화된 설정(ENC)…" | 로그에 나온 설정 이름의 값이 다른 마스터 키로 만들어졌거나 잘렸습니다. `secrets/master_key` 가 그 값을 만들 때의 키인지 확인하고, 아니면 `encrypt-config` 로 다시 넣습니다(6-2, 6-3) |
