@@ -961,9 +961,12 @@ docker compose version</code></pre>
 </table>
 <p><code>VERSION_CODENAME</code> 은 리눅스 버전마다 붙은 이름이다(예: Ubuntu 24.04 는 <code>noble</code>, 26.04 는 <code>resolute</code>). <a href="#s3-1"><strong>3-1 ②</strong></a>의 <code>cat /etc/os-release</code> 결과에 <code>VERSION_CODENAME=…</code> 줄로 나온다. <span class="dim">Docker 다운로드 사이트는 버전 번호가 아니라 이 이름으로 폴더를 나눈다.</span></p>
 <table>
-  <tr><th>받을 파일(이름마다 하나씩)</th><th>버전 고르기</th></tr>
-  <tr><td><code>docker-ce</code>, <code>docker-ce-cli</code></td><td>파일 이름의 버전이 같은 것. 폴더 안의 가장 최신 것끼리 맞추면 된다</td></tr>
-  <tr><td><code>containerd.io</code>, <code>docker-buildx-plugin</code>, <code>docker-compose-plugin</code></td><td>버전 번호가 따로다. 각각 가장 최신 것</td></tr>
+  <tr><th>받을 파일(모두 가장 최신 버전)</th></tr>
+  <tr><td><code>containerd.io</code></td></tr>
+  <tr><td><code>docker-ce</code></td></tr>
+  <tr><td><code>docker-ce-cli</code></td></tr>
+  <tr><td><code>docker-buildx-plugin</code></td></tr>
+  <tr><td><code>docker-compose-plugin</code></td></tr>
 </table>
 <ul>
   <li><strong>이름마다 하나씩, 모두 5개만 받는다.</strong> 같은 이름의 옛 버전이나 다른 이름의 파일(<code>docker-ce-rootless-extras</code>, <code>docker-model-plugin</code> 등)은 받지 않는다.</li>
