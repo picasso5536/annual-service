@@ -143,6 +143,7 @@
   /* ---------- 제목 ---------- */
   h2, h3, h4 { scroll-margin-top: 76px; line-height: 1.35; letter-spacing: -0.015em; }
   main h1 { font-size: 2.1rem; font-weight: 800; line-height: 1.3; margin: 0 0 22px; letter-spacing: -0.03em; }
+  main h1 + .doc-sub { margin: -14px 0 26px; font-size: 1.02rem; color: var(--muted); }
   main h2 { display: flex; align-items: center; gap: 16px; font-size: 1.7rem; font-weight: 800; margin: 56px 0 20px; padding: 0; border: 0; }
   main h2::after { content: ""; flex: 1 1 40px; min-width: 24px; height: 2px; border-radius: 2px; background: var(--accent-line); }
   main h2 .num {
@@ -614,13 +615,13 @@
 <main>
 
 <h1>연차관리 시스템 개발자 문서</h1>
+<p class="doc-sub">사내 직원의 휴가(연차·반차·시간차·경조사·병가·공가)를 신청·결재·집계하는 내부용 웹 앱이다.</p>
 
 <!-- ===================================================== -->
 <h2 id="s1"><span class="num">1<span class="vh">.</span></span> <span class="ttl">시스템 개요</span></h2>
 
 <section class="card">
 <h3 id="s1-1"><span class="badge">1-1</span> <span class="ttl">프로젝트 개요</span></h3>
-<p>사내 직원의 휴가(연차·반차·시간차·경조사·병가·공가)를 신청·결재·집계하는 내부용 웹 앱이다.</p>
 <ul>
   <li><strong>휴가</strong>: 신청·결재·취소, 인사 직접 등록·강제 취소</li>
   <li><strong>연차 계산</strong>: 부여(입사일·회계연도 기준)·소멸·당겨쓰기 상환</li>
