@@ -61,7 +61,7 @@ systemctl enable --now docker >/dev/null 2>&1 || service docker start >/dev/null
 docker info >/dev/null 2>&1 \
   || die "Docker 가 켜져 있지 않습니다. systemctl enable --now docker 로 켠 뒤 다시 실행하세요(개발자 문서 3-4)"
 if ! docker compose version >/dev/null 2>&1; then
-  die "Docker 는 있지만 compose 플러그인(docker compose)이 없습니다. docker-compose-plugin 설치 파일을 옮겨 설치한 뒤 다시 실행하세요(개발자 문서 3-4, 3-13)"
+  die "Docker 는 있지만 compose 플러그인(docker compose)이 없습니다. docker-compose-plugin 설치 파일을 옮겨 설치한 뒤 다시 실행하세요(개발자 문서 3-4, 3-13-5)"
 fi
 c_ok "Docker + compose 확인: $(docker --version) / $(docker compose version | head -n1)"
 # sudo 로 실행한 원래 사용자를 docker 그룹에 추가(선택)
@@ -77,7 +77,7 @@ require_images
 c_ok "이미지 확인: $BACKEND_IMAGE · $WEB_IMAGE · $(pg_image)"
 
 # ---- 예전 설치 확인 ------------------------------------------------
-# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13)
+# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13-6)
 warn_foreign_containers
 
 # ---- 시크릿 준비 (마스터 키 · 빈 메일 비밀번호·공휴일 키 파일) -----

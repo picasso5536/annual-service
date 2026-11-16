@@ -69,7 +69,7 @@ load_images
 require_images
 
 # ---- 예전 설치 확인 ------------------------------------------------
-# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13)
+# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13-6)
 warn_foreign_containers
 
 # ---- 시크릿 · 백업 폴더 (실행할 때마다) ---------------------------
@@ -105,9 +105,9 @@ init_db() {
       empty)
         c_info "DB 볼륨($vol)은 있지만 비어 있습니다(DB 를 만들기 전에 켜 본 경우 등) — 이 볼륨에 DB 를 만듭니다" ;;
       partial)
-        die "DB 볼륨($vol)이 반쯤 만들어진 채로 남아 있습니다(DB 만들기가 도중에 끊긴 것으로 보입니다). 볼륨은 자동으로 지우지 않습니다. 데이터가 없는 새 설치라면: sudo docker compose -f $COMPOSE_FILE rm -sf postgres && sudo docker volume rm $vol 뒤 sudo bash setup.sh init-db 를 실행하세요. 데이터가 있을 수 있으면 먼저 개발자 문서 3-13·10-2 장을 보세요" ;;
+        die "DB 볼륨($vol)이 반쯤 만들어진 채로 남아 있습니다(DB 만들기가 도중에 끊긴 것으로 보입니다). 볼륨은 자동으로 지우지 않습니다. 데이터가 없는 새 설치라면: sudo docker compose -f $COMPOSE_FILE rm -sf postgres && sudo docker volume rm $vol 뒤 sudo bash setup.sh init-db 를 실행하세요. 데이터가 있을 수 있으면 먼저 개발자 문서 3-13-14·10-2 장을 보세요" ;;
       *)
-        die "DB 볼륨($vol)의 상태를 확인하지 못했습니다(postgres 이미지·Docker 상태 확인). sudo docker images 에 $(pg_image) 가 있는지 확인하세요(개발자 문서 3-13)" ;;
+        die "DB 볼륨($vol)의 상태를 확인하지 못했습니다(postgres 이미지·Docker 상태 확인). sudo docker images 에 $(pg_image) 가 있는지 확인하세요(개발자 문서 3-13-9)" ;;
     esac
   else
     c_info "DB 를 처음 만듭니다(볼륨 $vol)"

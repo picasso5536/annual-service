@@ -63,7 +63,7 @@ load_images() {
   [ -f "$IMAGES_TAR" ] || return 0
   c_info "이미지 넣기: $IMAGES_TAR (몇 분 걸릴 수 있습니다)"
   if ! docker load -i "$IMAGES_TAR"; then
-    die "$IMAGES_TAR 를 Docker 에 넣지 못했습니다. 옮기는 도중 파일이 깨졌을 수 있습니다. PC 의 설치 묶음을 다시 옮겨 풀고 다시 실행하세요(개발자 문서 3-13)"
+    die "$IMAGES_TAR 를 Docker 에 넣지 못했습니다. 옮기는 도중 파일이 깨졌을 수 있습니다. PC 의 설치 묶음을 다시 옮겨 풀고 다시 실행하세요(개발자 문서 3-13-4)"
   fi
   rm -f "$IMAGES_TAR"
   c_ok "이미지를 넣고 $IMAGES_TAR 를 지웠습니다"
@@ -95,7 +95,7 @@ pgdata_state() {
 
 # 이 설치 폴더가 아닌 곳에서 만든 같은 이름의 컨테이너(leave-web·leave-backend·leave-postgres)가 있으면 알린다.
 # 예전에 다른 폴더에 설치한 연차관리가 서버에 남은 경우다. 새 설치와 컨테이너 이름·포트(80·443)가 같아 함께 켤 수 없다.
-# 아무것도 지우지 않는다(같은 서버의 다른 프로그램을 건드리지 않게. 정리는 사람이 개발자 문서 3-13 대로 한다)
+# 아무것도 지우지 않는다(같은 서버의 다른 프로그램을 건드리지 않게. 정리는 사람이 개발자 문서 3-13-6 대로 한다)
 warn_foreign_containers() {
   local here here_p name dir dir_p found=()
   here="$(pwd)"; here_p="$(pwd -P)"
@@ -115,7 +115,7 @@ warn_foreign_containers() {
   c_warn "이 설치 폴더($here_p)가 아닌 곳에서 만든 컨테이너가 있습니다: ${found[*]}"
   c_warn "예전에 설치한 연차관리가 남아 있는 것으로 보입니다. 새 설치와 컨테이너 이름·포트(80·443)가 같아 함께 켤 수 없습니다"
   c_warn "스크립트는 아무것도 지우지 않습니다. 확인: sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'"
-  c_warn "정리 순서(DB 덤프 먼저, 이름을 적어 하나씩 지우기): 개발자 문서 3-13 '예전 설치가 남아 있을 때'"
+  c_warn "정리 순서(DB 덤프 먼저, 이름을 적어 하나씩 지우기): 개발자 문서 3-13-6"
   return 0
 }
 
@@ -199,13 +199,13 @@ prepare_master_key() {
        - 이 설치의 키를 서버 밖에 보관했다면: 그 키를 $(pwd -P)/secrets/master_key 에 넣고 다시 실행하세요.
        - 예전에 설치한 연차관리가 이 서버에 남아 있는 경우(다른 폴더에 설치, 컨테이너 leave-web·leave-backend·leave-postgres):
          2026-11-12 전에 만든 DB 는 새 버전에서 쓸 수 없습니다(DB 기준 구조 V1 이 바뀜). 설치한 사람에게 확인한 뒤
-         개발자 문서 3-13 '예전 설치가 남아 있을 때' 순서대로 덤프를 받고, 예전 컨테이너와 볼륨을 이름을 적어 지운 뒤 다시 실행하세요.
+         개발자 문서 3-13-6 순서대로 덤프를 받고, 예전 컨테이너와 볼륨을 이름을 적어 지운 뒤 다시 실행하세요.
          확인: sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' · sudo docker volume ls" ;;
       *)
         die "DB 볼륨($vol)이 있는데 마스터 키(secrets/master_key, 예전 data_key)가 없고, 볼륨 안을 확인하지 못했습니다(postgres 이미지 $(pg_image) 가 없거나 Docker 오류). 새 키를 만들면 그 안의 DB 를 풀 수 없을 수 있어 멈춥니다(아무것도 지우지 않았습니다).
        - sudo docker images 에 $(pg_image) 가 없으면 설치 묶음을 다시 옮겨 풀고 다시 실행하세요(개발자 문서 3-5).
        - 직접 확인: sudo docker run --rm -v $vol:/d:ro $(pg_image) ls -A /d
-         PG_VERSION 이 보이면 만들어진 DB 가 있는 것입니다(예전 설치가 남은 경우 개발자 문서 3-13). 아무것도 나오지 않으면 빈 볼륨입니다." ;;
+         PG_VERSION 이 보이면 만들어진 DB 가 있는 것입니다(예전 설치가 남은 경우 개발자 문서 3-13-6). 아무것도 나오지 않으면 빈 볼륨입니다." ;;
     esac
   fi
   if command -v openssl >/dev/null 2>&1; then
