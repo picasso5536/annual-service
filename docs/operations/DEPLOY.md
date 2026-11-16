@@ -283,6 +283,7 @@ MAIL_PORT=<포트>
 | `SITE_ADDRESS` | 웹 서버(Caddy)가 받을 주소. 모드 A 는 도메인, 모드 B 는 `:80` | `leave.example.com`(고침) |
 | `APP_ORIGIN` | 브라우저에 입력하는 주소(`https://`·`http://` 포함) | `https://leave.example.com`(고침) |
 | `SESSION_COOKIE_SECURE` | 로그인 쿠키를 HTTPS 에서만 보낼지. 모드 B 는 `false` | `true` |
+| `SESSION_TIMEOUT` | 자동 로그아웃 시간(입력이 없을 때). 숫자 뒤에 `m`(분) 또는 `h`(시간): `10m`, `30m`, `1h` | `10m` |
 | `POSTGRES_DB`·`POSTGRES_USER` | DB 이름·사용자. **DB 를 처음 만들기 전에만** 바꿀 수 있고, 그 뒤엔 `setup.sh` 가 `ENC(…)` 로 바꿔 둠 | `annual_leave`·`leave` |
 | `LICENSE_KEY`·`LICENSE_HOST` | 발급받은 라이선스와 설치처(14장) | (빈 값, 꼭 넣음) |
 | `MAIL_HOST`·`MAIL_PORT`·`MAIL_AUTH`·`MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED` | 메일 서버(8-2) | `smtp.gmail.com`·`587`·`true`·`true`·`true` |
@@ -293,7 +294,11 @@ MAIL_PORT=<포트>
 - 값 줄 끝에는 설명(`#`)을 붙이지 말고 `KEY=값` 모양으로만 적습니다. 설명은 줄 위에 씁니다. 스크립트는 `.env` 를 docker compose 와 같은 규칙으로 읽지만(따옴표 없는 값은 앞뒤 공백을 지우고 ` #` 부터 주석으로 버림), `\` 이스케이프·`$변수` 풀기까지 따라 하지는 않습니다.
 - `.env` 를 Windows 에서 고쳐 올려도(줄 끝 CRLF) 스크립트는 값 끝의 CR 을 지우고 읽습니다.
 - `BACKUP_DIR` 에 공백·`#`·`$`·따옴표·`\`·`:` 가 들어 있으면 스크립트가 아무것도 바꾸지 않고 멈춥니다.
-- 세션 유지 시간(`SESSION_TIMEOUT`, 기본 10분)은 `docker-compose.prod.yml` 이 앱에 넘기지 않아 `.env` 에 적어도 쓰이지 않습니다.
+- 자동 로그아웃 시간(`SESSION_TIMEOUT`)은 클릭·키보드·스크롤 입력이 없을 때 로그아웃까지의 시간이며, 서버 세션과 화면의 남은 시간 표시가 같은 값을 씁니다.
+  - **단위를 꼭 붙입니다**: `10m`(10분), `1h`(1시간)처럼 1 이상의 숫자 뒤에 `m` 이나 `h` 만 씁니다. 단위 없는 숫자(`10`)는 앱이 초로 읽어 10초 만에 로그아웃되므로 받지 않습니다. `s`(초)·`d`(일)·공백·`0m` 도 받지 않습니다.
+  - 형식이 틀리면 `setup.sh` 가 켜기 전에 멈추고, `up -d` 로 바로 켰으면 앱이 켜지지 않고 로그에 `설정 SESSION_TIMEOUT 의 형식이 올바르지 않습니다` 가 남습니다(값은 로그에 나오지 않음). `.env` 를 고친 뒤 다시 켭니다.
+  - 줄이 없거나 비어 있으면 `10m` 입니다. 2026-11-16 전에 만든 `.env` 는 줄이 없어도 그대로 10분으로 켜집니다.
+  - 바꾸려면 이 줄을 고친 뒤 `docker compose -f docker-compose.prod.yml up -d` 로 backend 를 다시 만듭니다(`restart` 는 새 값을 읽지 않음).
 - **이미 켠 뒤에 `.env` 를 고쳤으면** `bash setup.sh` 또는 `docker compose -f docker-compose.prod.yml up -d` 로 다시 켭니다. 바뀐 값을 쓰는 컨테이너만 새로 만들어집니다. `restart` 는 컨테이너를 새로 만들지 않아 `.env` 의 새 값을 읽지 않습니다.
 
 ### 8-2. 메일(SMTP) 설정
@@ -560,6 +565,9 @@ postgres 공식 이미지는 DB 이름·사용자·비밀번호를 **데이터 �
 
 - `docker compose -f docker-compose.prod.yml down -v` 는 DB 데이터(`annual-leave_pgdata`)까지 지워 되돌릴 수 없습니다. 처음부터 다시 설치할 때가 아니면 쓰지 않습니다. 지운 뒤에는 바로 켜지 말고 `bash setup.sh init-db` 로 빈 DB 를 먼저 만든 다음 `up -d` 로 켭니다.
 - 상태 확인: `curl http://localhost/actuator/health`(모드 B)에 `{"status":"UP"}` 이 나와야 합니다(DB 연결 포함, 메일 상태는 보지 않음).
+- 앱 정보: 시스템 관리자로 로그인한 브라우저에서 `/actuator/info` 를 열면 앱 이름·설명·빌드 시각(`build.time`, UTC)이 나옵니다. 로그인하지 않으면 401, 다른 역할(인사관리자 포함)은 403 입니다. 어느 빌드가 켜져 있는지 확인할 때 씁니다.
+- **컨테이너 로그는 컨테이너마다 최대 30MB** 만 남습니다(10MB 파일 3개, `docker-compose.prod.yml` 의 `x-logging`). 넘치면 가장 오래된 파일부터 지워지므로 오래된 로그는 남지 않습니다. 조사에 필요한 로그는 바로 파일로 옮겨 둡니다(`docker compose -f docker-compose.prod.yml logs --no-color backend > backend-$(date +%F).log`). 컨테이너를 새로 만들면(`up -d` 로 바뀐 경우, `--force-recreate`, `down`) 그 컨테이너의 이전 로그도 함께 지워집니다.
+  - 이 한도는 서버 Docker 의 기본 로그 설정(`/etc/docker/daemon.json`)과 상관없이 세 컨테이너에 적용됩니다. 이 설정이 든 `docker-compose.prod.yml` 로 처음 `up -d` 할 때 세 컨테이너가 한 번씩 새로 만들어집니다.
 - 켤 때 로그에서 확인할 줄: `암호화된 설정 N개를 풀었습니다`(ENC 를 풂, 이름만 나옴), `Successfully applied … migration` / `No migration necessary`(DB 구조를 바꿨는지), `Started LeaveManagementApplication`(다 켜짐).
   ```bash
   docker compose -f docker-compose.prod.yml logs backend | grep -E "암호화된 설정|migration|Started LeaveManagementApplication"
@@ -614,7 +622,7 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 새 버전이 `docker-compose.prod.yml` 이나 설치 스크립트도 바꿨다면, ①에서 남긴 옛 묶음을 `/home/annual-leave` 에서 `tar xf annual-leave-release.old.tar` 로 풀고 `bash setup.sh` 를 실행해 옛 이미지와 함께 되돌립니다.
 
-> 사내 전용 배포라 코드 난독화는 하지 않습니다(2026-10-20 결정, [SECURITY.md](../security/SECURITY.md) 5장).
+> 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](../security/SECURITY.md) 5장).
 
 ---
 

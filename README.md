@@ -98,13 +98,14 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - 외부 노출 포트는 80/443뿐이며 backend·postgres는 내부 네트워크 전용입니다.
 - **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secrets(`secrets/*`)** 로 관리합니다. 평문은 마스터 키(`secrets/master_key`, 예전 이름 `data_key`) 하나이고, 나머지와 `.env` 의 DB 이름·사용자·메일 계정·발신 주소는 `ENC(…)` 암호문입니다(앱이 켜질 때 풂, DEPLOY.md 11장). 마스터 키는 `install.sh` 가 처음 한 번 만들며, 잃거나 바꾸면 DB와 백업의 개인정보와 설정값을 풀 수 없습니다.
 - 백업 파일은 기본으로 설치 폴더 안 `backups/` 에 쌓입니다(새 설치 묶음을 풀어도 남지만 설치 폴더를 지우면 함께 사라지므로 서버 밖에 사본 보관, DEPLOY.md 13장).
+- 컨테이너 로그는 컨테이너마다 10MB × 3개(최대 30MB)까지만 남고 오래된 것부터 지워집니다(DEPLOY.md 12장).
 - 설치 묶음(`annual-leave-release.tar`)은 `images.tar`(백엔드·웹·postgres 이미지)와 `docker-compose.prod.yml`, 설치 스크립트 세 개뿐이며 **소스는 들어가지 않습니다**(백엔드 이미지 안에 빌드한 jar). 서버는 이미지를 만들거나 내려받지 않습니다. 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](docs/security/SECURITY.md) 5장).
 - `package-deploy.ps1` 이 jar 만들기(`bootJar` → `backend\app.jar`), 이미지 세 개 만들기·받기, 묶기를 모두 합니다. 따로 `bootJar` 를 돌릴 필요는 없습니다.
 
 ## 구현된 기능
 
 - **인증/권한**: 세션 로그인·로그아웃(HttpOnly 세션 쿠키 + CSRF 보호, 세션은 DB 저장), 4단계 RBAC(시스템/인사/팀장/사원, 직원·부서·권한 매핑으로 겸직 가능·상위 권한이 하위 기능 포함), 메서드 단위 인가
-  - **자동 로그아웃**: 클릭·키보드·스크롤 입력이 10분(`SESSION_TIMEOUT`) 없으면 로그아웃, 상단에 남은 시간 표시. "로그인 유지"는 없고 로그인 화면은 **아이디만** 기억(아이디 저장)
+  - **자동 로그아웃**: 클릭·키보드·스크롤 입력이 10분(운영 `.env` 의 `SESSION_TIMEOUT`, `10m`·`1h` 처럼 단위 필수) 없으면 로그아웃, 상단에 남은 시간 표시. "로그인 유지"는 없고 로그인 화면은 **아이디만** 기억(아이디 저장)
   - **새 비밀번호 규칙**(KISA 기준): 영문 대문자·소문자·숫자·특수문자만 사용(한글·공백 불가), 3종류 이상이면 8자·2종류면 10자 이상, 최대 72자, 아이디(이메일 @ 앞부분) 포함 금지(`PasswordPolicy`, 화면 `passwordSchema.ts` 도 같은 규칙)
 - **부서 관리**: 트리 조회(최상위 부서는 회사 하나), 생성/수정/삭제, 상·하위 이동(재귀 CTE 순환 방지, 동시 이동은 DB 잠금으로 한 번에 하나씩), 부서 팀장 지정
 - **사용자 관리**: 검색·페이지네이션, 생성/수정, 퇴사/복원, **재설정 메일 발송**, **임시 비밀번호 메일 발송(첫 로그인 시 변경)**, 엑셀 가져오기/내보내기(행별 오류 보고), 관리 전용 계정 `admin` 은 목록에 보이고 엑셀 내보내기에서만 제외
@@ -137,13 +138,6 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - Docker를 쓰는 테스트는 `*IntegrationTest`·`*MigrationTest` 입니다(PostgreSQL 컨테이너 하나를 함께 씀). Docker 없이 돌리려면 이 둘을 빼는 Gradle init 스크립트를 `-I` 로 넘깁니다(`--tests` 로는 뺄 수 없음, CLAUDE.md 참고).
 - 커버리지: `./gradlew :backend:test :backend:jacocoTestReport` → `backend/build/reports/jacoco/test/html/index.html`
 - 프론트엔드에는 테스트 러너와 린터가 없습니다. `cd frontend && npm run build`(`tsc && vite build`)가 타입 검사입니다.
-
-전체 기능 스모크 테스트(앱 기동 상태에서, 로컬/테스트 DB 전용):
-```powershell
-.\scripts\smoke-test.ps1      # 결과 FAIL=0 이면 통과 (QA_* 테스트 데이터 생성)
-.\scripts\smoke-cleanup.ps1   # 실행 후 QA_* 데이터 정리(실사용자 보존)
-```
-> 스모크 테스트 스크립트는 예전 요청 형식(`departmentId`·`position`·`role` 한 개)을 써서 지금 API(`departmentIds`·`positionId`·`roles` 목록)와 맞지 않습니다. 고치기 전에는 결과를 믿을 수 없습니다.
 
 ## ⚠️ 한글 경로 주의 (중요)
 

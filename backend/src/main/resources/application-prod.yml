@@ -14,6 +14,11 @@ spring:
   mail:
     # Docker secret: /run/secrets/mail_password (configtree → 'mail_password'). 없으면 빈 값
     password: ${mail_password:}
+  jpa:
+    properties:
+      hibernate:
+        # SQL 문을 로그에 찍지 않는다(기본값과 같다. 예전에는 app: 아래에 잘못 있어 적용되지 않았다)
+        show_sql: false
 
 app:
   # 마스터 키(app.crypto.key)는 application.yml 에서 secret 파일 master_key(예전 data_key)로 읽는다
@@ -21,10 +26,6 @@ app:
     # Docker secret: /run/secrets/holiday_api_key (configtree → 'holiday_api_key').
     # 비어 있으면 환경변수 HOLIDAY_API_KEY, 그것도 없으면 동기화하지 않음
     service-key: ${holiday_api_key:${HOLIDAY_API_KEY:}}
-  jpa:
-    properties:
-      hibernate:
-        show_sql: false
 
 # 운영에서는 API 문서(Swagger/OpenAPI)를 비활성화 (외부 정보노출 방지)
 springdoc:
