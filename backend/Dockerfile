@@ -23,7 +23,7 @@ USER appuser
 EXPOSE 8080
 # 켤 때(최대 2분)는 5초마다 검사해 곧 healthy 를 표시하고, 그 뒤 운영 중에는 5분마다 검사한다.
 # 결과는 docker ps 의 STATUS 표시에만 쓰인다(자동 재시작·알림 없음). 급할 때는 /actuator/health 를 직접 부른다.
-# --start-interval 은 Docker Engine 25 이상.
+# --start-interval 은 서버 Docker Engine 25 이상에서만 동작한다. 낮은 버전은 무시하고 5분마다만 검사한다(healthy 표시가 최대 5분 늦음, 다른 컨테이너가 기다리지 않아 실행에는 영향 없음).
 HEALTHCHECK --interval=5m --timeout=3s --start-period=2m --start-interval=5s --retries=3 \
   CMD curl -fsS http://localhost:8080/actuator/health || exit 1
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

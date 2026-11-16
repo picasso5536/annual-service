@@ -728,7 +728,7 @@
   <li>비밀값 4개는 서버 <code>secrets/</code> 파일로 두고 backend 에만 넣는다. <code>master_key</code> 를 뺀 셋은 <code>ENC(…)</code> 암호문이다(<a href="#s4-1">4-1 장</a>).</li>
   <li>postgres 에는 DB 계정 값을 넘기지 않는다. 처음 DB 는 <code>setup.sh</code> 가 만든다(<a href="#s3-8">3-8 장</a>).</li>
   <li>백업은 호스트의 <code>backups/</code>(<code>.env</code> 의 <code>BACKUP_DIR</code>)에 저장된다.</li>
-  <li>상태는 <code>docker ps</code> 에 healthy·unhealthy 로 보인다. 자동 재시작과 알림은 없다. Docker Engine 25 이상이 필요하다.</li>
+  <li>backend 상태는 <code>docker ps</code> 에 healthy·unhealthy 로 보인다. 자동 재시작과 알림은 없다. 켜는 동안 5초마다 검사하는 설정(<code>--start-interval</code>)은 서버의 Docker Engine 이 25 이상일 때만 동작한다. 그보다 낮으면 이 설정은 무시되고 5분마다만 검사하므로, 켠 뒤 healthy 가 보이기까지 최대 5분 걸린다. backend 의 healthy 를 기다리는 컨테이너는 없어 설치·실행에는 영향이 없다.</li>
   <li>backend 는 postgres 가 healthy 가 된 뒤에 켜진다.</li>
 </ul>
 
@@ -1509,7 +1509,7 @@ unset V</code></pre>
   <tr><td><code>GET&nbsp;/api/backups/status</code></td><td>공개</td><td><code>{"success":true,"data":{"maintenance":true|false}}</code>, 복원 진행 여부</td></tr>
   <tr><td><code>GET&nbsp;/api/auth/csrf</code></td><td>공개</td><td>200 이면 앱이 다 켜졌다(라이선스가 유효하지 않으면 403)</td></tr>
 </table>
-<p class="small">backend 의 <code>(healthy)</code> 는 이미지의 <code>HEALTHCHECK</code> 가 컨테이너 안에서 <code>/actuator/health</code> 를 부른 결과다. 켤 때(최대 2분)는 5초마다, 그 뒤에는 5분마다 검사한다. 표시에만 쓰이고 자동 재시작이나 알림은 없다.</p>
+<p class="small">backend 의 <code>(healthy)</code> 는 이미지의 <code>HEALTHCHECK</code> 가 컨테이너 안에서 <code>/actuator/health</code> 를 부른 결과다. 켤 때(최대 2분)는 5초마다, 그 뒤에는 5분마다 검사한다. 서버의 Docker Engine 이 25 미만이면 켤 때도 5분마다만 검사해 healthy 가 최대 5분 늦게 보인다(<a href="#s1-2">1-2 장</a>). 표시에만 쓰이고 자동 재시작이나 알림은 없다.</p>
 <p>켤 때 로그에서 확인할 줄:</p>
 <pre><code>docker compose -f docker-compose.prod.yml logs backend | grep -E "암호화된 설정|migration|Started LeaveManagementApplication"</code></pre>
 <table>
