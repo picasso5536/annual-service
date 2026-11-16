@@ -139,13 +139,6 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - 커버리지: `./gradlew :backend:test :backend:jacocoTestReport` → `backend/build/reports/jacoco/test/html/index.html`
 - 프론트엔드에는 테스트 러너와 린터가 없습니다. `cd frontend && npm run build`(`tsc && vite build`)가 타입 검사입니다.
 
-전체 기능 스모크 테스트(앱 기동 상태에서, 로컬/테스트 DB 전용):
-```powershell
-.\scripts\smoke-test.ps1      # 결과 FAIL=0 이면 통과 (QA_* 테스트 데이터 생성)
-.\scripts\smoke-cleanup.ps1   # 실행 후 QA_* 데이터 정리(실사용자 보존)
-```
-> 스모크 테스트 스크립트는 예전 요청 형식(`departmentId`·`position`·`role` 한 개)을 써서 지금 API(`departmentIds`·`positionId`·`roles` 목록)와 맞지 않습니다. 고치기 전에는 결과를 믿을 수 없습니다.
-
 ## ⚠️ 한글 경로 주의 (중요)
 
 프로젝트 경로에 한글(예: 한글 이름 폴더)이 포함되면 **Gradle 테스트 워커가 클래스패스를 못 찾아**(`ClassNotFoundException`) 테스트가 실패합니다. 앱 실행/컴파일은 되지만 `test` 태스크가 깨집니다. 두 가지 해결책:
