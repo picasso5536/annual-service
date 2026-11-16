@@ -98,6 +98,7 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - 외부 노출 포트는 80/443뿐이며 backend·postgres는 내부 네트워크 전용입니다.
 - **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secrets(`secrets/*`)** 로 관리합니다. 평문은 마스터 키(`secrets/master_key`, 예전 이름 `data_key`) 하나이고, 나머지와 `.env` 의 DB 이름·사용자·메일 계정·발신 주소는 `ENC(…)` 암호문입니다(앱이 켜질 때 풂, DEPLOY.md 11장). 마스터 키는 `install.sh` 가 처음 한 번 만들며, 잃거나 바꾸면 DB와 백업의 개인정보와 설정값을 풀 수 없습니다.
 - 백업 파일은 기본으로 설치 폴더 안 `backups/` 에 쌓입니다(새 설치 묶음을 풀어도 남지만 설치 폴더를 지우면 함께 사라지므로 서버 밖에 사본 보관, DEPLOY.md 13장).
+- 컨테이너 로그는 컨테이너마다 10MB × 3개(최대 30MB)까지만 남고 오래된 것부터 지워집니다(DEPLOY.md 12장).
 - 설치 묶음(`annual-leave-release.tar`)은 `images.tar`(백엔드·웹·postgres 이미지)와 `docker-compose.prod.yml`, 설치 스크립트 세 개뿐이며 **소스는 들어가지 않습니다**(백엔드 이미지 안에 빌드한 jar). 서버는 이미지를 만들거나 내려받지 않습니다. 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](docs/security/SECURITY.md) 5장).
 - `package-deploy.ps1` 이 jar 만들기(`bootJar` → `backend\app.jar`), 이미지 세 개 만들기·받기, 묶기를 모두 합니다. 따로 `bootJar` 를 돌릴 필요는 없습니다.
 
