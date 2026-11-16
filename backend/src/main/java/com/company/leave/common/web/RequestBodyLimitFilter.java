@@ -16,7 +16,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
@@ -36,10 +35,11 @@ import tools.jackson.databind.ObjectMapper;
  *       헤더가 없으면 CSRF 검사가 {@code _csrf} 파라미터를 찾느라 Tomcat 이 multipart 본문 전체(최대 8MB, 5MB 까지 메모리)를
  *       읽은 뒤에야 403 을 주므로, 로그인하지 않은 사람도 큰 업로드로 서버 메모리를 채울 수 있었다. 화면(axios)은 늘 이 헤더를 보낸다</li>
  * </ul>
- * 로그인 전 요청(로그인·비밀번호 찾기)에도 걸리도록 {@code EncodedPathRejectFilter} 바로 다음, 세션·보안 필터보다 앞에 둔다.
+ * 로그인 전 요청(로그인·비밀번호 찾기)에도 걸리도록 인코딩 경로 거부·라이선스·점검 필터 다음, 세션·보안 필터보다 앞에 둔다
+ * ({@link FilterOrders}).
  * 화면이 보내는 JSON 은 길어야 수십 KB 라 1MB 는 넉넉하다.
  */
-@Order(Ordered.HIGHEST_PRECEDENCE + 1)
+@Order(FilterOrders.REQUEST_BODY_LIMIT)
 @Component
 @RequiredArgsConstructor
 public class RequestBodyLimitFilter extends OncePerRequestFilter {
