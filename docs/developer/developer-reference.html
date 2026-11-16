@@ -1037,7 +1037,7 @@ systemctl enable --now docker    <span class="cm"># 지금 켜고, 서버를 다
 docker version                   <span class="cm"># Client 와 Server 가 둘 다 나와야 한다</span>
 docker compose version           <span class="cm"># "Docker Compose version v2…"</span></code></pre>
 <p>설치 중 오류가 나면 <a href="#s3-13-docker"><strong>3-13 문제 해결</strong></a> 을 본다.</p>
-<p class="small">Docker 가 이미 있으면 <code>install.sh</code> 는 Docker 설치를 건너뛴다.</p>
+<p class="small"><code>install.sh</code> 는 Docker 를 설치하지 않는다. Docker 나 <code>docker compose</code> 가 없으면 이 절을 가리키며 멈춘다.</p>
 </section>
 
 <section class="card">
@@ -1059,7 +1059,7 @@ tar xf annual-leave-release.tar</code></pre>
 풀린 <code>annual-leave</code> 폴더에 파일이 다 있는지 본다.</p>
 <pre><code>ls -l annual-leave</code></pre>
 <p><strong><code>images.tar</code>, <code>docker-compose.prod.yml</code>, <code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code> 다섯 개가 나와야 한다.</strong> 이 폴더(<code>/home/annual-leave/annual-leave</code>)가 <strong>설치 폴더</strong>다. <span class="dim">이후 <code>.env</code>, <code>secrets/</code>, <code>backups/</code> 도 이 안에 생긴다.</span></p>
-<p class="small">설치 폴더 이름 <code>annual-leave</code> 는 바꾸지 않는다. Docker 가 이미지·DB 볼륨 이름(<code>annual-leave-backend</code>, <code>annual-leave_pgdata</code>)을 폴더 이름에서 만들기 때문에, 이름이 바뀌면 기존 DB 를 찾지 못한다.</p>
+<p class="small">설치 폴더 이름 <code>annual-leave</code> 는 바꾸지 않는다. Docker 가 DB 볼륨 이름(<code>annual-leave_pgdata</code>)을 폴더 이름에서 만들기 때문에, 이름이 바뀌면 기존 DB 를 찾지 못한다.</p>
 </section>
 
 <section class="card">
@@ -1070,7 +1070,7 @@ tar xf annual-leave-release.tar</code></pre>
 설치 폴더로 들어가 실행한다.</p>
 <pre><code>cd /home/annual-leave/annual-leave
 bash install.sh</code></pre>
-<p>처음에 서버 OS 를 묻는다(<code>선택 [1-2] (엔터=자동감지)</code>). <strong>엔터</strong>를 누른다. <span class="dim">자동 감지한 값을 쓴다. Docker 는 <a href="#s3-4"><strong>3-4</strong></a>에서 설치했으므로 건너뛴다.</span></p>
+<p>처음에 <code>images.tar</code> 를 Docker 에 넣는다(몇 분 걸릴 수 있다). <span class="dim">Docker 는 설치하지 않는다. Docker 가 없으면 <a href="#s3-4"><strong>3-4</strong></a>를 가리키며 멈춘다.</span></p>
 <p><strong>마지막에 <code>.env 를 만들었습니다</code> 와 고칠 값 목록이 나와야 한다.</strong> 중간에 멈추면 <a href="#s3-13-install"><strong>3-13</strong></a>을 본다.</p>
 
 <p><strong class="step">② 결과 확인</strong><br>
