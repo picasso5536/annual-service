@@ -777,7 +777,7 @@
 <p>이 문서에서 자바 클래스 경로는 <code>backend/src/main/java/com/company/leave/</code> 아래, 프런트엔드 경로는 <code>frontend/src/</code> 아래를 기준으로 줄여 적는다(예: <code>auth/AuthService</code>, <code>lib/leaveFormat.ts</code>).</p>
 <table>
   <tr><th>경로</th><th>내용</th></tr>
-  <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용, <code>app.jar</code> 를 담는다), <code>Dockerfile.source</code>(옛 소스 빌드용. 지금 코드로는 빌드되지 않으며 유지보수하지 않는다), <code>proguard-rules.pro</code></td></tr>
+  <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용, <code>app.jar</code> 를 담는다), <code>Dockerfile.source</code>(옛 소스 빌드용. 지금 코드로는 빌드되지 않으며 유지보수하지 않는다)</td></tr>
   <tr><td><code>backend/src/main/java/com/company/leave/</code></td><td>도메인별 패키지. 아래 "백엔드 패키지" 표 참조</td></tr>
   <tr><td><code>backend/src/main/resources/</code></td><td><code>application.yml</code>(공통, 기본 프로필 prod), <code>application-local.yml</code>(내 PC 개발용. 배포 jar 에는 넣지 않는다), <code>application-prod.yml</code>, <code>db/migration/V*.sql</code>, <code>db/migration/README.md</code></td></tr>
   <tr><td><code>backend/src/test/java/</code></td><td>단위·권한·통합 테스트</td></tr>
@@ -1268,11 +1268,12 @@ MAIL_PORT=&lt;포트&gt;</code></pre>
   <tr><th>변수</th><th>기본값</th><th>바꿀 때</th></tr>
   <tr><td><code>POSTGRES_DB</code>, <code>POSTGRES_USER</code></td><td><code>annual_leave</code>, <code>leave</code></td><td>DB 이름·사용자. <a href="#s3-8"><strong>3-8</strong></a>을 처음 실행하기 전에만 평문으로 바꿀 수 있다. DB 를 만들면 <code>setup.sh</code> 가 <code>ENC(…)</code> 로 바꾸며, 그 뒤에는 고치지 않는다(DB 에 접속하지 못한다)</td></tr>
   <tr><td><code>MAIL_AUTH</code>, <code>MAIL_STARTTLS</code>, <code>MAIL_STARTTLS_REQUIRED</code></td><td><code>true</code></td><td>메일 서버에 맞춘다. <code>MAIL_STARTTLS</code> 를 <code>false</code> 로 바꾸면 <code>MAIL_STARTTLS_REQUIRED</code> 도 <code>false</code> 로 바꾼다(그대로면 메일이 나가지 않는다, <a href="#s4-1">4-1 장</a>)</td></tr>
+  <tr><td><code>SESSION_TIMEOUT</code></td><td><code>10m</code></td><td>입력이 없을 때 자동 로그아웃까지의 시간. 숫자 뒤에 <code>m</code>(분)이나 <code>h</code>(시간)를 붙인다(예: <code>30m</code>, <code>1h</code>). 단위 없는 숫자는 초로 읽히므로 받지 않고, 틀리면 <code>setup.sh</code> 가 멈추며 앱도 켜지지 않는다. 줄이 없거나 비어 있으면 <code>10m</code></td></tr>
   <tr><td><code>BACKUP_DIR</code></td><td>빈 값(설치 폴더 안 <code>backups/</code>)</td><td>다른 디스크에 둘 때만 <code>/</code> 로 시작하는 백업 전용 폴더를 적고 <code>bash setup.sh</code> 를 실행한다. 거부되는 경로는 <a href="#s3-13-backup-owner"><strong>3-13-43</strong></a></td></tr>
 </table>
 <ul class="one">
   <li>값 줄 끝에는 설명(<code>#</code>)을 붙이지 않고 <code>KEY=값</code> 모양으로만 적는다.</li>
-  <li><code>SESSION_TIMEOUT</code> 처럼 <code>.env</code> 에 없는 백엔드 변수는 <code>docker-compose.prod.yml</code> 의 backend <code>environment</code> 에 더해야 쓰인다. <span class="dim">운영의 자동 로그아웃 시간은 10분으로 고정한다.</span></li>
+  <li><code>.env</code> 에 없는 백엔드 변수는 <code>docker-compose.prod.yml</code> 의 backend <code>environment</code> 에 더해야 쓰인다.</li>
 </ul>
 </details>
 <p class="small">이미 켠 뒤에 <code>.env</code> 를 고쳤으면 <code>bash setup.sh</code> 로 다시 켠다(<code>restart</code> 로는 반영되지 않는다, <a href="#s3-12"><strong>3-12</strong></a>).</p>
@@ -1504,7 +1505,7 @@ unset V</code></pre>
 <table>
   <tr><th>경로</th><th>인증</th><th>내용</th></tr>
   <tr><td><code>GET&nbsp;/actuator/health</code></td><td>공개</td><td>DB 연결을 포함한 상태. 메일 상태는 제외(<code>management.health.mail.enabled: false</code>)</td></tr>
-  <tr><td><code>GET&nbsp;/actuator/info</code></td><td>공개</td><td>Boot info 엔드포인트</td></tr>
+  <tr><td><code>GET&nbsp;/actuator/info</code></td><td>시스템 관리자 로그인(아니면 401, 인사관리자 이하 403)</td><td>앱 이름·설명(<code>info.app</code>)과 빌드 시각(<code>build.time</code>, UTC). 어느 빌드가 돌고 있는지 확인할 때 쓴다</td></tr>
   <tr><td><code>GET&nbsp;/api/license</code></td><td>공개</td><td>라이선스 유효 여부, 사유, 피허가자</td></tr>
   <tr><td><code>GET&nbsp;/api/backups/status</code></td><td>공개</td><td><code>{"success":true,"data":{"maintenance":true|false}}</code>, 복원 진행 여부</td></tr>
   <tr><td><code>GET&nbsp;/api/auth/csrf</code></td><td>공개</td><td>200 이면 앱이 다 켜졌다(라이선스가 유효하지 않으면 403)</td></tr>
@@ -1878,7 +1879,7 @@ bash setup.sh init-db</code></pre>
       pool:
         size: 2                               <span class="cm"># 백업이 다른 자동 작업을 막지 않게 ⑥</span>
   session:
-    timeout: ${SESSION_TIMEOUT:10m}           <span class="cm"># 자동 로그아웃 시간. 화면도 같은 값을 쓴다</span>
+    timeout: ${SESSION_TIMEOUT:10m}           <span class="cm"># 자동 로그아웃 시간. 화면도 같은 값을 쓴다. 10m·1h 모양만(SessionTimeoutSettingCheck)</span>
     jdbc:
       initialize-schema: never                <span class="cm"># 세션 표는 Flyway 가 만든다</span>
   flyway:
@@ -1927,10 +1928,18 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info                  <span class="cm"># 이 둘만 연다(<a href="#s3-12">3-12 장</a>)</span>
+        include: health,info                  <span class="cm"># 이 둘만 연다. info 는 시스템 관리자만(<a href="#s3-12">3-12 장</a>)</span>
+  info:
+    env:
+      enabled: true                           <span class="cm"># 아래 info.app 을 /actuator/info 에 싣는다(빌드 시각은 build-info)</span>
   health:
     mail:
       enabled: false                          <span class="cm"># 메일 장애로 health 가 DOWN 이 되지 않게 ⑦</span>
+
+info:
+  app:
+    name: 연차관리 시스템
+    description: 회사 연차/반차 관리 시스템
 
 app:                                          <span class="cm"># 우리 앱 설정, 아래 표</span>
   cors:
@@ -2049,15 +2058,15 @@ logging:
       maximum-pool-size: 17                   <span class="cm"># 아래 설명</span>
   mail:
     password: ${mail_password:}               <span class="cm"># 키 파일 secrets/mail_password(ENC)</span>
+  jpa:
+    properties:
+      hibernate:
+        show_sql: false                       <span class="cm"># SQL 문을 로그에 찍지 않는다</span>
 
 app:
   <span class="cm"># 마스터 키(app.crypto.key)는 application.yml 에서 secret 파일 master_key(예전 data_key)로 읽는다</span>
   holiday-api:
     service-key: ${holiday_api_key:${HOLIDAY_API_KEY:}}  <span class="cm"># 키 파일 holiday_api_key, 없으면 환경 변수</span>
-  jpa:                                        <span class="cm"># 자리가 틀렸다(아래)</span>
-    properties:
-      hibernate:
-        show_sql: false
 
 springdoc:
   api-docs:
@@ -2072,7 +2081,6 @@ logging:
 <ul>
   <li><strong>키 파일이 먼저</strong>: 소문자 이름(<code>holiday_api_key</code>, <code>db_password</code>)은 <a href="#s4-1">4-1 장</a>의 <code>configtree</code> 줄이 읽는 키 파일이고, 없으면 뒤의 환경 변수를 쓴다.</li>
   <li><strong>DB 연결 풀 17</strong>: CPU 코어 수 × 2 + 디스크 스핀들 수에 운영 VM(vCPU 8, 하이퍼스레딩 없음, 가상 디스크 1개)을 넣은 값(8 × 2 + 1)이다. 같은 DB 를 다른 앱과 나눠 쓰면 모든 앱의 풀 합이 이 값 안에 들도록 줄인다.</li>
-  <li><strong><code>app.jpa…show_sql</code> 은 자리가 틀렸다</strong>: <code>spring:</code> 이 아니라 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다. 공통 설정에서 SQL 로그가 원래 꺼져 있어 실제 영향은 없다.</li>
 </ul>
 
 </section>
@@ -2083,7 +2091,7 @@ logging:
 <h3 id="s5-1"><span class="badge">5-1</span> <span class="ttl">마이그레이션 규칙</span></h3>
 <ul>
   <li>Flyway 설정: <code>enabled: true</code>, <code>baseline-on-migrate: true</code>, 위치 <code>classpath:db/migration</code>.</li>
-  <li>이력은 <code>V1__baseline.sql</code> 로 합쳐져 있고 V2~V36 이 이어진다(<a href="#s5-4">5-4 장</a>). 새 변경은 다음 번호(V37~)의 <code>V{n}__설명.sql</code> 로 추가한다.</li>
+  <li>이력은 <code>V1__baseline.sql</code> 로 합쳐져 있고 V2 부터 이어진다(<a href="#s5-4">5-4 장</a>). 새 변경은 5-4 표의 마지막 번호 다음으로 <code>V{n}__설명.sql</code> 로 추가한다.</li>
   <li>V34(<code>common/crypto/PersonalDataEncryptionMigration</code>)와 V35(<code>EmployeeDateEncryptionMigration</code>)는 암호화 키가 필요해 자바 마이그레이션이다(<code>JavaMigration</code> 을 구현한 <code>@Component</code>, Spring Boot 가 Flyway 에 자동 등록). 번호는 SQL 파일과 한 순서를 이룬다. 절차는 <a href="#s6-10">6-10 장</a>.</li>
   <li><strong class="must">이미 적용된 마이그레이션 파일은 고치지 않는다.</strong> 체크섬이 달라져 기동이 실패한다.</li>
   <li><strong>V1 체크섬 예외</strong>: 운영 DB 가 없던 때 <code>V1__baseline.sql</code> 끝에 처음 관리 계정과 최상위 부서 INSERT 를 더해(2026-11-12) V1 체크섬이 <code>268516109</code> 에서 <code>501736798</code> 로 바뀌었다. V1 체크섬이 <code>268516109</code> 인 DB 와 그 백업은 기동(Flyway 검증)과 복원 사전 검사에서 멈추므로 DB 를 새로 만든다. 확인: <code>SELECT checksum FROM flyway_schema_history WHERE version = '1';</code>. 같은 일은 다시 하지 않는다. 자세한 내용은 <code>db/migration/README.md</code>.</li>
@@ -2158,7 +2166,7 @@ logging:
 <g class="ent" id="erd-spring_session_attributes"><rect x="1691" y="1786" width="320" height="84" rx="6"/><path class="head" d="M1691,1812 v-20 a6,6 0 0 1 6,-6 h308 a6,6 0 0 1 6,6 v20 z"/><text class="name" x="1701" y="1804">spring_session_attributes</text><text class="k pk" x="1699" y="1825">PK FK</text><text class="cn pk" x="1731" y="1825">session_primary_id</text><text class="ct" x="1871.4" y="1825">char(36)</text><rect class="zebra" x="1692" y="1830" width="318" height="18"/><text class="k pk" x="1699" y="1843">PK</text><text class="cn pk" x="1731" y="1843">attribute_name</text><text class="ct" x="1871.4" y="1843">varchar(200)</text><text class="cn" x="1731" y="1861">attribute_bytes</text><text class="ct" x="1871.4" y="1861">bytea 🔒</text></g>
 </svg>
 </div>
-<figcaption>전체 테이블 ERD(V36 기준, 모든 칸, <code>flyway_schema_history</code> 제외). <strong>PK</strong> 기본키, <strong>FK</strong> 외래키, <strong>UQ</strong> 한 칸 고유 제약, 🔒 암호문 칸(<a href="#s6-10">6-10 장</a>), 기울어진 이름은 NULL 허용 칸이다. 선은 외래키 칸에서 참조 테이블의 <code>id</code> 로 간다(<code>spring_session_attributes</code> 는 <code>primary_id</code>). 갈래(까마귀발) 쪽이 "여럿", 막대 쪽이 "하나"다. 점선은 외래키 제약 없이 코드에서만 잇는 관계다(<code>audit_logs.actor_id</code>, <code>special_leave_rules.leave_type_code</code> → <code>leave_types.code</code>). 여러 칸 고유 제약: <code>leave_balances</code>(employee_id, year), <code>role_assignments</code>(employee_id, department_id, role), <code>calendar_event_attendees</code>(event_id, department_id)·(event_id, employee_id). 상자를 누르면 그 테이블의 관계선만 강조된다.</figcaption>
+<figcaption>전체 테이블 ERD(V36 기준. V37 에서 지운 옛 칸 9개(<a href="#s5-4">5-4 장</a>)는 그림에 아직 있다, 모든 칸, <code>flyway_schema_history</code> 제외). <strong>PK</strong> 기본키, <strong>FK</strong> 외래키, <strong>UQ</strong> 한 칸 고유 제약, 🔒 암호문 칸(<a href="#s6-10">6-10 장</a>), 기울어진 이름은 NULL 허용 칸이다. 선은 외래키 칸에서 참조 테이블의 <code>id</code> 로 간다(<code>spring_session_attributes</code> 는 <code>primary_id</code>). 갈래(까마귀발) 쪽이 "여럿", 막대 쪽이 "하나"다. 점선은 외래키 제약 없이 코드에서만 잇는 관계다(<code>audit_logs.actor_id</code>, <code>special_leave_rules.leave_type_code</code> → <code>leave_types.code</code>). 여러 칸 고유 제약: <code>leave_balances</code>(employee_id, year), <code>role_assignments</code>(employee_id, department_id, role), <code>calendar_event_attendees</code>(event_id, department_id)·(event_id, employee_id). 상자를 누르면 그 테이블의 관계선만 강조된다.</figcaption>
 </figure>
 <script>
 (function () {
@@ -2226,16 +2234,8 @@ WHERE table_schema = 'public'
 ORDER BY table_name, ordinal_position;</code></pre>
 <p>암호문 칸은 모두 TEXT 다(암호문이 원문보다 길다). 어느 칸이 암호문인지는 위 그림의 🔒 와 <a href="#s6-10">6-10 장</a>의 표에 있다. 연차 정책 칸의 뜻은 <a href="#s8-2">8-2 장</a>에 있다. 스키마만 보고는 알 수 없는 것만 아래에 적는다.</p>
 
-<h4>쓰지 않는 옛 칸</h4>
-<p>DB 에만 남아 있다. 새 코드에서 읽지 않는다.</p>
-<table>
-  <tr><th>테이블</th><th>칸</th><th>내용</th></tr>
-  <tr><td><code>employees</code></td><td><code>self_auto_approve_requests</code>, <code>self_auto_approve_cancellations</code></td><td>없앤 본인 자동 승인 설정. 늘 false</td></tr>
-  <tr><td><code>leave_policy</code></td><td><code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code></td><td>없앤 2단계 결재와 이월 설정</td></tr>
-  <tr><td><code>leave_types</code></td><td><code>deduct_from_annual</code>, <code>requires_annual_exhausted</code></td><td><code>annual_deduction_mode</code> 에 맞춰 같이 저장만 한다</td></tr>
-  <tr><td rowspan="2"><code>leave_requests</code></td><td><code>lead_approver_id</code>, <code>lead_approved_at</code></td><td>없앤 2단계 결재 기록. 엔티티에 매핑하지 않는다</td></tr>
-  <tr><td><code>forfeited_days</code></td><td>예전 규칙의 병가 소멸분. 옛 기록을 취소할 때 되돌리는 데만 쓰고 새 신청은 0</td></tr>
-</table>
+<h4>예전 규칙에만 쓰는 칸</h4>
+<p><code>leave_requests.forfeited_days</code> 는 예전 규칙의 병가 소멸분이다. 옛 기록을 취소할 때 되돌리는 데만 쓰고 새 신청은 0 이다. 그 밖에 쓰지 않던 옛 칸 9개는 V37 에서 지웠다(<a href="#s5-4">5-4 장</a>).</p>
 
 <h4>이름만으로 알기 어려운 칸</h4>
 <table>
@@ -2277,7 +2277,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
 </section>
 <section class="card">
 <h3 id="s5-4"><span class="badge">5-4</span> <span class="ttl">마이그레이션 버전별 변경</span></h3>
-<p>각 버전이 DB 에 무엇을 바꿨는지 한 줄로 적는다. 날짜는 파일을 처음 커밋한 날(26 = 2026년)이고, 이유는 파일 머리 주석에 있다. 새로 설치하는 DB 도 V1 부터 V36 까지 차례로 모두 실행하므로, 만들었다가 지운 칸도 한 번씩 거친다. V34·V35 는 자바 마이그레이션이다(<a href="#s5-1">5-1 장</a>).</p>
+<p>각 버전이 DB 에 무엇을 바꿨는지 한 줄로 적는다. 날짜는 파일을 처음 커밋한 날(26 = 2026년)이고, 이유는 파일 머리 주석에 있다. 새로 설치하는 DB 도 V1 부터 마지막 버전까지 차례로 모두 실행하므로, 만들었다가 지운 칸도 한 번씩 거친다. V34·V35 는 자바 마이그레이션이다(<a href="#s5-1">5-1 장</a>).</p>
 <table>
   <tr><th>버전</th><th>날짜</th><th>바뀐 것</th></tr>
   <tr><td>V1</td><td class="date">26-10-06</td><td>기준 스키마. 개발 중에 쌓인 옛 V1~V27 을 그 결과 그대로 한 파일로 합쳤다(커밋 f76fe20). 테이블:<code>departments</code>, <code>employees</code>, <code>employee_roles</code>, <code>password_reset_tokens</code>, <code>spring_session</code>, <code>spring_session_attributes</code>, <code>leave_policy</code>, <code>leave_types</code>, <code>special_leave_rules</code>, <code>service_award_rules</code>, <code>blackout_periods</code>, <code>leave_balances</code>, <code>leave_requests</code>, <code>holidays</code>, <code>calendar_events</code>, <code>notifications</code>, <code>audit_logs</code>, <code>promotion_notices</code>, <code>scheduled_job_runs</code>, <code>one_time_tasks</code>. 파일 끝에서 최상위 부서 "전체", 처음 관리 계정 <code>admin</code>(고정 BCrypt 해시, <code>system_account</code>·<code>password_change_required</code> true), 그 계정의 SYSTEM_ADMIN 권한 줄을 넣는다(나중에 더해 체크섬이 바뀌었다, <a href="#s5-1">5-1 장</a>). 정책·휴가 종류·경조사·공가 규정과 공휴일은 앱이 처음 뜰 때 넣는다(<a href="#s2-8">2-8 장</a>).</td></tr>
@@ -2316,6 +2316,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
   <tr><td>V34</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>PersonalDataEncryptionMigration</code>): 평문 이메일로 <code>email_hash</code> 를 먼저 채우고(중복이 있으면 멈춤), 16칸 값을 암호화한 뒤 <code>email_hash</code> 에 NOT NULL·UNIQUE 를 걸고, 로그인 세션을 전부 삭제.</td></tr>
   <tr><td>V35</td><td class="date">26-10-30</td><td>자바 마이그레이션(<code>EmployeeDateEncryptionMigration</code>): <code>employees.hire_date</code>·<code>resigned_date</code> 를 DATE 에서 TEXT 로 바꾸고 암호화.</td></tr>
   <tr><td>V36</td><td class="date">26-10-30</td><td><code>employee_department_roles</code> 를 <code>role_assignments</code> 로 이름 변경(시퀀스·인덱스·제약 이름 포함, 칸은 그대로).</td></tr>
+  <tr><td>V37</td><td class="date">26-11-16</td><td>쓰지 않던 옛 칸 9개 삭제: <code>employees.self_auto_approve_requests</code>·<code>self_auto_approve_cancellations</code>, <code>leave_policy.lead_approval_required</code>·<code>carry_over_enabled</code>·<code>max_carry_over_days</code>, <code>leave_requests.lead_approver_id</code>(외래 키 포함)·<code>lead_approved_at</code>, <code>leave_types.deduct_from_annual</code>·<code>requires_annual_exhausted</code>. <code>leave_requests.forfeited_days</code> 는 남긴다. V36 까지의 백업은 복원 뒤 Flyway 가 V37 을 적용한다. 검사: <code>LegacyColumnsDropMigrationTest</code>(Docker 필요).</td></tr>
 </table>
 </section>
 
@@ -2544,6 +2545,7 @@ IP: HttpServletRequest.getRemoteAddr()
 │   PUBLIC_PATHS → permitAll
 │     /api/auth/login, /api/auth/csrf, /api/auth/password-reset/**, /api/license,
 │     /swagger-ui/**, /swagger-ui.html, /v3/api-docs/**(운영에서는 꺼짐), /actuator/health(3-12 장)
+│   /actuator/info, /actuator/info/** → SYSTEM_ADMIN 만(ACTUATOR_INFO_PATHS, 로그인 안 했으면 401, 그 밖 403)
 │   /api/** → authenticated
 │   그 밖(화면 파일) → permitAll
 │   ※ GET /api/backups/status 는 보안 필터보다 앞선 MaintenanceFilter 가 로그인 없이 답한다(6-7 장)
@@ -2558,22 +2560,21 @@ IP: HttpServletRequest.getRemoteAddr()
 <h3 id="s6-7"><span class="badge">6-7</span> <span class="ttl">서블릿 필터</span></h3>
 <p>서블릿 필터는 요청이 컨트롤러에 닿기 전에 반드시 거치는 공통 검사로, 모든 API 에 똑같이 걸어야 하는 규칙을 둔다. 필터마다 한 가지만 보고, 걸리면 그 자리에서 오류로 답하며 뒤의 필터와 컨트롤러는 실행되지 않는다. 권한(누가 무엇을 할 수 있나)은 필터가 아니라 기능마다 확인한다.</p>
 <ul>
-  <li><strong>앞의 세 필터는 순서가 없다</strong>: 주소·라이선스·점검 검사는 순서 값이 모두 <code>HIGHEST_PRECEDENCE</code> 라 셋끼리 순서가 정해져 있지 않다. 셋 다 통과해야 하므로 결과는 같다.</li>
+  <li><strong>순서는 <code>common/web/FilterOrders</code> 에서 정한다</strong>: 주소 → 라이선스 → 점검 → 본문 크기 순이고, 넷 다 세션 필터와 보안 체인보다 앞이다. 새 필터를 이 앞쪽에 두려면 이 클래스에 순서를 더한다. 검사: <code>FilterOrdersTest</code>.</li>
   <li><strong>인코딩한 주소</strong>: <code>/api</code> 를 <code>/%61pi</code> 로 쓰면(<code>%61</code> = <code>a</code>) 필터는 <code>/api</code> 가 아니라고 보고 통과시키지만, Spring 은 <code>/api</code> 로 풀어 기능을 실행한다. 이 방법으로 계정 상태 확인을 건너뛸 수 있었다. 그래서 <code>EncodedPathRejectFilter</code> 가 이런 주소를 처음부터 거절하고, 나머지 필터는 <code>RequestPaths.of</code> 로 정리한 주소로 판단한다. 새 필터도 이것을 쓴다.</li>
   <li><strong>폼 본문</strong>: CSRF 확인이 <code>_csrf</code> 파라미터를 찾을 때 Tomcat 이 본문을 직접 읽어 크기 검사를 거치지 않는다. 그래서 Tomcat 설정으로 1MB 를 따로 막는다(<a href="#s4-1">4-1 장</a> ⑨). 화면은 폼 본문을 보내지 않는다.</li>
 </ul>
 
 <h4>코드 흐름</h4>
 <pre><code>요청
-├ EncodedPathRejectFilter     security/      @Order(HIGHEST_PRECEDENCE)
+├ EncodedPathRejectFilter     security/      @Order(FilterOrders.ENCODED_PATH_REJECT) = MIN_VALUE
 │   경로에 %61 처럼 영문·숫자·-._~ 를 인코딩한 부분 → 400 INVALID_INPUT
-├ LicenseEnforcementFilter    license/       @Order(HIGHEST_PRECEDENCE)
+├ LicenseEnforcementFilter    license/       @Order(FilterOrders.LICENSE) = MIN_VALUE + 1
 │   라이선스 무효(6-8 장) + /api/ + /api/license* 아님 → 403 LICENSE_INVALID
-├ MaintenanceFilter           backup/        @Order(HIGHEST_PRECEDENCE)
+├ MaintenanceFilter           backup/        @Order(FilterOrders.MAINTENANCE) = MIN_VALUE + 2
 │   GET /api/backups/status → 여기서 바로 {"success":true,"data":{"maintenance":true|false}}
 │   복원 중(10 장) + /api/ → 503 MAINTENANCE  (/api 밖 화면 파일은 통과해 화면이 점검 안내를 띄운다)
-│   ※ 위 세 필터는 순서 값이 같아 셋끼리 순서는 정해져 있지 않다
-├ RequestBodyLimitFilter      common/web/    @Order(HIGHEST_PRECEDENCE + 1)
+├ RequestBodyLimitFilter      common/web/    @Order(FilterOrders.REQUEST_BODY_LIMIT) = MIN_VALUE + 3
 │   POST /api/employees/import(multipart) 이고 X-XSRF-TOKEN 헤더가 있을 때만 예외
 │     → spring.servlet.multipart 5MB/8MB 를 따른다. 헤더가 없으면 CSRF 검사가 본문 전체를
 │       읽은 뒤에야 403 을 주므로 1MB 로 막는다
@@ -2581,6 +2582,7 @@ IP: HttpServletRequest.getRemoteAddr()
 │   업로드 경로가 아닌 multipart 가 길이를 안 알리면(chunked) → 413
 │   ※ 폼 본문은 server.tomcat.max-http-form-post-size: 1MB 로 따로 막는다
 │   ※ 앞단 Caddy 도 모든 요청 본문을 10MB 로 제한한다
+├ (Spring Session 세션 필터, MIN_VALUE + 50)
 ├ Spring Security 필터 체인(SecurityConfig.filterChain, 6-6 장)
 │   세션에서 로그인 복원 → CORS·CSRF 검사(틀리면 403)
 │   └ AccountStateFilter      security/      AnonymousAuthenticationFilter 앞(6-1 장)  → 401·403
@@ -2598,7 +2600,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>서명 알고리즘</td><td><strong>Ed25519</strong>(JDK 표준 <code>Signature</code>). 공개키는 <code>LicenseService.PUBLIC_KEY_B64</code> 상수(X.509 인코딩, Base64). 개인키는 저장소에 없다.</td></tr>
   <tr><td>키 형식</td><td><code>base64url(payload JSON) + "." + base64url(signature)</code>. payload = id, licensee, issuedAt, expiresAt, maxUsers(0 = 무제한), host</td></tr>
   <tr><td>검증 순서</td><td>키 존재 → 두 부분 구성 → 서명 일치 → JSON 파싱 → 만료일 → host 일치(설정값과 payload 모두 비어 있지 않을 때만, 대소문자 무시)</td></tr>
-  <tr><td>평가 시점</td><td>기동 시 <code>@PostConstruct</code> 에서 한 번. 운영 중 만료는 재기동 후에 반영된다.</td></tr>
+  <tr><td>평가 시점</td><td>키 형식·서명·설치처는 기동 시 <code>@PostConstruct</code> 에서 한 번 본다. 만료와 남은 날은 상태를 물을 때마다(<code>status()</code>, <code>valid()</code>) 오늘 서울 날짜로 다시 계산하므로, 켜져 있는 동안 만료일이 지나면 다음 요청부터 막힌다. 만료일 당일까지 유효하다. 처음 만료를 알아챌 때 <code>[LICENSE] 만료됨</code> 로그가 한 번 남는다.</td></tr>
   <tr><td>인원 제한</td><td>사용자 생성 시 재직·비시스템 계정 수가 <code>maxUsers</code> 이상이면 409 <code>LICENSE_USER_LIMIT</code></td></tr>
   <tr><td>발급 도구</td><td><code>license/tool/LicenseTool</code>: <code>keygen</code>, <code>issue &lt;개인키B64&gt; &lt;licensee&gt; &lt;expiresAt&gt; &lt;maxUsers&gt; &lt;host&gt;</code></td></tr>
 </table>
@@ -3220,6 +3222,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td><code>leave-grant</code></td><td>매일 <code>grant_run_time</code>(기본 01:00)</td><td><code>TaskScheduler</code> 동적 등록(<code>LeaveAccrualScheduler</code>). 기동·정책 변경·복원 시 재등록</td><td>재직자 연차 부여·재계산·소멸(<a href="#s8-4">8-4 장</a>)</td><td><code>POST /api/leave/admin/grant</code>(연도 없이 호출하면 기록됨)</td></tr>
   <tr><td><code>promotion-auto</code></td><td>매일 09:00</td><td><code>@Scheduled</code></td><td>촉진 자동 발송. 꺼져 있으면 "건너뜀"</td><td><code>POST /api/leave/promotion/send</code>(기록 안 됨)</td></tr>
   <tr><td><code>backup-auto</code></td><td><code>backup_settings.cron</code>(기본 매일 02:00)</td><td><code>TaskScheduler</code> 동적 등록(<code>AutoBackupScheduler</code>). <code>enabled=false</code> 면 등록 안 함</td><td>자동 백업 + 보관 정리(AUTO 종류만, 최신 1개는 항상 보존)</td><td><code>POST /api/backups</code></td></tr>
+  <tr><td><code>reset-token-cleanup</code></td><td>매일 04:30</td><td><code>@Scheduled</code>(<code>ResetTokenCleanupScheduler</code>)</td><td>이미 썼거나(<code>used_at</code> 있음) 만료된(<code>expires_at</code> 이 지금보다 앞) 비밀번호 재설정 토큰을 DELETE 한 번으로 지운다. 조건을 지우는 순간 DB 가 보므로 아직 쓸 수 있는 토큰은 남는다. 기록 문구는 지운 개수뿐</td><td>없음</td></tr>
 </table>
 <ul>
   <li>모든 cron 은 Asia/Seoul 기준. 스케줄러 스레드는 2개.</li>
@@ -3231,8 +3234,8 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
       <li>복원은 돌고 있는 작업이 끝나기를 기다리고(<code>MaintenanceMode.awaitJobsIdle</code>), 제한 시간 안에 안 끝나면 복원하지 않는다(<code>BACKUP_IN_PROGRESS</code>).</li>
       <li>복원 중 들어온 수동 실행은 503 <code>MAINTENANCE</code>(<code>runDataJob</code>), 예약 실행은 건너뛰고 복원이 끝나면 "건너뜀"으로 기록된다(<code>runAfterEnd</code>).</li>
     </ul></li>
-  <li>자동화 탭(<code>GET /api/policy/automation</code>)이 네 작업의 일정·상태·마지막 결과를 보여 준다. 새 작업은 <code>AutomationService</code> 에도 등록해야 화면에 나타난다.</li>
-  <li>부여 시각을 바꿀 때 <code>grant-time/warnings</code> 가 00:10, 09:00, 백업 cron 시각과의 중복을 경고한다.</li>
+  <li>자동화 탭(<code>GET /api/policy/automation</code>)이 위 표 작업들의 일정·상태·마지막 결과를 보여 준다. 새 작업은 <code>AutomationService</code> 에도 등록해야 화면에 나타난다.</li>
+  <li>부여 시각을 바꿀 때 <code>grant-time/warnings</code> 가 고정 시각 작업(00:10, 04:30, 09:00, <code>BackupSchedule.FIXED_JOBS</code>)과 백업 cron 시각과의 중복을 경고한다. 재설정 토큰 정리는 데이터 작업이 아니어서 복원이 기다리지 않고, 복원 중이면 건너뛴다.</li>
 </ul>
 
 </section>
@@ -3604,7 +3607,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>적용된 마이그레이션은 고치지 않기</span></div>
-    <p>적용된 마이그레이션은 고치지 않고 새 마이그레이션으로 되돌린다. 한 번 있었던 V1 예외는 <a href="#s5-1">5-1 장</a>. 다음 번호는 V37 이다.</p>
+    <p>적용된 마이그레이션은 고치지 않고 새 마이그레이션으로 되돌린다. 한 번 있었던 V1 예외는 <a href="#s5-1">5-1 장</a>. 다음 번호는 <a href="#s5-4">5-4 장</a> 표의 마지막 번호 다음이다.</p>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>개인정보 칸은 암호화 기준 확인</span></div>
@@ -3731,41 +3734,38 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <!-- ===================================================== -->
 <h2 id="s14"><span class="num">14<span class="vh">.</span></span> <span class="ttl">확인된 주의 사항</span></h2>
 <section class="card card-plain">
-<p>소스를 확인하며 찾은, 설계 의도와 다르거나 유지보수 때 헷갈릴 수 있는 사항이다. 처리 방향에 따라 셋으로 나눈다.</p>
-
-<h4>고칠 것</h4>
-<table>
-  <tr><th>항목</th><th>지금 상태</th><th>고치는 방법</th></tr>
-  <tr><td>show_sql 위치</td><td><code>application-prod.yml</code> 의 <code>show_sql: false</code> 가 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다(기본값도 false 라 지금 영향은 없다)</td><td><code>spring.jpa.properties.hibernate</code> 아래로 옮긴다</td></tr>
-  <tr><td>TeamService 주석</td><td><code>TeamService.save</code> 의 Javadoc 은 자동 승인 스위치를 켤 때 지난 날짜의 대기 건을 취소한다고 하지만, 코드는 승인한다(<code>LeaveRequestService.autoApprovePending</code>)</td><td>주석을 코드에 맞춘다</td></tr>
-  <tr><td>Swagger 설명 위치</td><td><code>AutomationController</code> 의 "ON/OFF·발송 시기 저장" 설명이 미리보기 메서드에 붙어 있다</td><td>저장 메서드(<code>PUT /promotion</code>)로 옮긴다</td></tr>
-  <tr><td>로그 크기 제한</td><td>운영 compose 에 컨테이너 로그 크기 제한(<code>logging</code>)이 없어 서버 로그 파일이 계속 커진다(<a href="#s15-5">15-5 장</a>)</td><td>세 컨테이너에 크기 제한을 둔다</td></tr>
-  <tr><td>쓰이지 않는 감사 설명</td><td><code>AuditDescriptions</code> 에 없는 API(<code>DELETE /api/leave-types/{id}</code>)의 설명이 남아 있다. 설명은 기록할 때만 쓰여 예전 로그에도 영향이 없다(<a href="#s15-2">15-2 장</a>)</td><td>그 줄을 지운다</td></tr>
-  <tr><td>필터 순서</td><td><code>EncodedPathRejectFilter</code>, <code>LicenseEnforcementFilter</code>, <code>MaintenanceFilter</code> 가 모두 <code>HIGHEST_PRECEDENCE</code> 라 셋끼리 순서가 정해져 있지 않다(결과는 같다, <a href="#s6-7">6-7 장</a>)</td><td>순서 값을 따로 주어 고정한다</td></tr>
-  <tr><td><code>/actuator/info</code></td><td>로그인 없이 열린다(내용은 비어 있다)</td><td>공개 목록에서 빼고 <code>health</code> 만 남긴다</td></tr>
-  <tr><td>재설정 토큰 정리</td><td>사용했거나 만료된 비밀번호 재설정 토큰을 지우는 코드가 없다</td><td>매일 지우는 작업을 두고 자동화 탭에 등록한다</td></tr>
-  <tr><td>smoke-test</td><td><code>scripts/smoke-test.ps1</code> 이 옛 요청 필드를 써서 지금 API 와 맞지 않는다</td><td>지금 API 에 맞추거나 지운다</td></tr>
-</table>
-
-<h4>정해야 할 것</h4>
-<table>
-  <tr><th>항목</th><th>지금 상태</th><th>정할 것</th></tr>
-  <tr><td>ProGuard</td><td><code>:backend:bootJarObf</code> 와 <code>proguard-rules.pro</code> 가 지금 코드로 검증되지 않았다. 사내 전용이라 쓰지 않는다</td><td>지울지(빌드 의존성 <code>proguard-gradle</code> 도 빠진다)</td></tr>
-  <tr><td>쓰지 않는 옛 칸</td><td>네 테이블에 엔티티가 읽지 않는 칸이 남아 있다(<a href="#s5-3">5-3 장</a>의 표)</td><td>새 마이그레이션으로 지울지</td></tr>
-  <tr><td>이벤트 로그 보존 기간</td><td>이벤트 로그를 지우는 정리가 없어 계속 쌓인다</td><td>몇 년 보관할지(회사가 정한다)</td></tr>
-</table>
+<p>소스를 확인하며 찾은, 알고도 그대로 두는 사항과 따로 할 일이다. 바꾸기 전에 이유를 먼저 본다.</p>
 
 <h4>그대로 두는 것</h4>
 <table>
   <tr><th>항목</th><th>내용</th><th>이유</th></tr>
   <tr><td><code>paid</code></td><td><code>leave_types.paid</code> 는 저장만 되고 계산에 쓰이지 않는다(<a href="#s5-2">5-2 장</a>)</td><td>원래 있던 기능이라 유지하기로 했다</td></tr>
-  <tr><td>세션 시간</td><td>운영 compose 는 <code>SESSION_TIMEOUT</code> 을 백엔드에 넘기지 않아 <code>.env</code> 에 적어도 쓰이지 않는다(<a href="#s3-7">3-7 장</a>)</td><td>운영은 10분 고정으로 정했다. 바꾸려면 compose 를 고친다</td></tr>
   <tr><td>공휴일</td><td>수동 추가·삭제 기능이 없고, API 에서 사라진 공휴일은 지워지지 않는다. API 를 못 쓰면 음력·대체·임시 공휴일은 psql 로 넣는다(<a href="#s8-14">8-14 장</a>)</td><td>화면 기능은 만들지 않기로 했다</td></tr>
-  <tr><td>라이선스</td><td>켜질 때 한 번만 확인해 운영 중 만료가 바로 반영되지 않는다(<a href="#s6-8">6-8 장</a>)</td><td>회사가 라이선스 쪽 빈틈은 두어도 된다고 했다</td></tr>
   <tr><td>시도 제한 저장 위치</td><td>로그인·재설정 요청·비밀번호 변경 시도 제한이 메모리에 있어 서버가 여러 대면 공유되지 않는다(<a href="#s6-5">6-5 장</a>)</td><td>서버는 한 대다</td></tr>
   <tr><td>평문 기록</td><td>예약 작업 기록(<code>scheduled_job_runs.message</code>)과 서버 로그는 암호화되지 않는다</td><td>직원은 "직원 #12"로만 적는 규칙으로 막는다(<code>JobRunRecorder.employeeRef</code>). 새 작업 문구에 이름·이메일을 넣지 않는다</td></tr>
-  <tr><td>검색 비용</td><td>직원·이벤트 로그·휴가 목록의 이름 검색과, 없는 아이디로 로그인 실패할 때의 도메인 확인은 전체 직원의 이름·이메일을 복호화한다(<a href="#s6-10">6-10 장</a>)</td><td>직원 수가 수천 명이 되면 다시 본다</td></tr>
-  <tr><td>키 교체</td><td>암호문 접두가 <code>v1:</code> 하나뿐이라 키 교체(재암호화) 기능이 없다(<a href="#s6-10">6-10 장</a>)</td><td>별도 작업으로 한다</td></tr>
+  <tr><td>검색 비용</td><td>이름·이메일이 암호문이라 DB 가 정렬과 부분 검색을 못 한다. 사용자 목록(이름순)과 직원·이벤트 로그·휴가 목록의 이름 검색은 전체 직원을 불러와 복호화한 뒤 자바에서 정렬·검색한다(<code>EmployeeRepositoryImpl.search</code>, <code>findAllTexts</code>). 없는 아이디로 로그인에 실패할 때의 도메인 확인도 전체 이메일을 복호화한다(<code>existsByEmailEndingWithIgnoreCase</code>, <a href="#s6-10">6-10 장</a>). 시간은 직원 수에 비례한다(아래 표)</td><td>300명 규모에서는 0.1초 안이라 지장이 없다. 고치려면 풀어 둔 개인정보를 메모리에 오래 두어야 한다. 직원이 수천 명을 넘으면 아래 방법으로 다시 본다</td></tr>
+</table>
+
+<h4>검색 비용 측정</h4>
+<p>실제 앱(bootRun)과 PostgreSQL 16 에 직원을 넣고 HTTP 로 다섯 번씩 부른 응답 시간의 중앙값(초)이다. 개발 PC 기준이다.</p>
+<table>
+  <tr><th>직원 수</th><th>사용자 목록(검색 없음)</th><th>사용자 검색</th><th>이벤트 로그 검색</th><th>휴가 목록 검색</th><th>없는 아이디로 로그인 실패</th></tr>
+  <tr><td>300</td><td>0.028</td><td>0.025</td><td>0.021</td><td>0.023</td><td>약 0.09</td></tr>
+  <tr><td>3,000</td><td>0.144</td><td>0.074</td><td>0.075</td><td>0.077</td><td>약 0.10</td></tr>
+  <tr><td>10,000</td><td>0.470</td><td>0.230</td><td>0.214</td><td>0.218</td><td>약 0.16</td></tr>
+  <tr><td>30,000</td><td>1.511</td><td>0.615</td><td>0.599</td><td>0.619</td><td>약 0.35</td></tr>
+</table>
+<ul class="one">
+  <li>로그인 실패 시간에는 BCrypt 비밀번호 확인(약 0.08초)이 늘 들어 있다. 같은 IP 는 5번까지만 시도할 수 있다.</li>
+  <li>개선 방법: 복호화한 이름·이메일을 메모리에 두고, 직원 수와 마지막 수정 시각(<code>count(*)</code>, <code>max(updated_at)</code>, 수 밀리초)이 같으면 다시 쓴다. 사용자 목록은 그 순서로 한 쪽(15명)의 엔티티만 불러온다. 로그인 실패의 도메인 확인도 같은 메모리 값을 쓴다.</li>
+  <li>부분 검색용 지문(n-gram 블라인드 인덱스)은 지문 수가 많아지고 글자 빈도가 드러나므로 쓰지 않는다.</li>
+</ul>
+
+<h4>따로 할 것</h4>
+<table>
+  <tr><th>항목</th><th>지금 상태</th><th>할 것</th></tr>
+  <tr><td>키 교체</td><td>암호문 접두가 <code>v1:</code> 하나뿐이라 키 교체(재암호화) 기능이 없다(<a href="#s6-10">6-10 장</a>)</td><td>별도 작업으로 만든다</td></tr>
+  <tr><td>이벤트 로그 보존</td><td>이벤트 로그를 지우는 정리가 없어 계속 쌓인다. 지금은 영구 보관한다</td><td>이벤트 로그와 시스템 기록을 나눌지, 시스템 관리자용 서버 상태 화면(마지막 백업·자동 발송 시각 등)을 둘지 정한다</td></tr>
 </table>
 </section>
 <!-- ===================================================== -->
@@ -3778,7 +3778,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><th>기록</th><th>저장 위치</th><th>남기는 것</th><th>보는 곳</th><th>보관</th></tr>
   <tr><td>이벤트 로그</td><td>DB <code>audit_logs</code>(행위자·상세는 암호문)</td><td>변경 요청, 로그인·로그아웃, 내보내기·내려받기, 메일 발송, 복원, 예약 작업 자동 실행 결과</td><td>화면 이벤트 로그(HR 이상)</td><td>지우지 않는다. DB 백업에 들어가고, 복원하면 백업 시점으로 돌아간다</td></tr>
   <tr><td>예약 작업 실행 기록</td><td>DB <code>scheduled_job_runs</code>(암호화 안 함)</td><td>작업마다 마지막 실행 한 건(시작·끝·성공 여부·메시지)</td><td>자동화 탭</td><td>다음 실행이 덮어쓴다</td></tr>
-  <tr><td>서버 로그</td><td>컨테이너 표준 출력(로그 파일 없음)</td><td>기동, 처리하지 못한 오류, 작업·백업·메일 실패 같은 경고</td><td>서버에서 <code>docker compose logs</code></td><td>Docker 가 보관. 크기 제한 설정 없음(<a href="#s15-5">15-5 장</a>)</td></tr>
+  <tr><td>서버 로그</td><td>컨테이너 표준 출력(로그 파일 없음)</td><td>기동, 처리하지 못한 오류, 작업·백업·메일 실패 같은 경고</td><td>서버에서 <code>docker compose logs</code></td><td>Docker 가 보관. 컨테이너마다 최대 30MB(<a href="#s15-5">15-5 장</a>)</td></tr>
   <tr><td>HTTP 접속 기록</td><td>없음</td><td>Caddy 에 <code>log</code> 설정이 없다(<a href="#s15-6">15-6 장</a>)</td><td>-</td><td>-</td></tr>
 </table>
 
@@ -3958,12 +3958,17 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
 <p>서버 로그는 암호화되지 않는다. 이름·이메일·전화번호·비밀번호·토큰·엑셀 비밀번호를 찍지 않는다. 직원은 ID 로, 메일 실패는 받는 사람 수로만 적는다.</p>
 <p>설치 스크립트가 잠깐 띄우는 컨테이너도 같다. 설정값 암호화 도구는 <code>--log-driver none</code> 으로 돌려 평문이 journald·syslog 에 남지 않게 하고, DB 를 처음 만드는 임시 postgres 는 <code>json-file</code> 로 두어 컨테이너와 함께 지운다(<a href="#s3-8">3-8 장</a>, <a href="#s3-11">3-11 장</a>).</p>
 <h4>로그 크기</h4>
-<p><code>docker-compose.prod.yml</code> 에 <code>logging</code> 설정이 없다. Docker 기본값(json-file, 크기 제한 없음)이면 로그가 디스크를 계속 차지하므로 <code>/etc/docker/daemon.json</code> 이나 서비스마다 크기 제한을 검토한다. 아래는 예시이며 지금 compose 에는 없다.</p>
-<pre><code>    logging:
-      driver: json-file
-      options:
-        max-size: "20m"   # 파일 하나 최대 크기
-        max-file: "5"     # 보관할 파일 수</code></pre>
+<p><strong>컨테이너 로그는 컨테이너마다 최대 30MB 까지만 저장한다.</strong> <code>docker-compose.prod.yml</code> 맨 위의 <code>x-logging</code> 을 세 컨테이너가 같이 쓴다. 서버 Docker 의 기본 로그 설정(<code>/etc/docker/daemon.json</code>)과 상관없이 이 값이 쓰인다.</p>
+<pre><code>x-logging: &amp;default-logging
+  driver: json-file
+  options:
+    max-size: "10m"   # 파일 하나 최대 크기
+    max-file: "3"     # 보관할 파일 수 → 최대 30MB</code></pre>
+<ul class="one">
+  <li>30MB 를 넘으면 가장 오래된 파일부터 지워진다. 오래 보관할 로그는 지워지기 전에 파일로 옮긴다: <code>docker compose -f docker-compose.prod.yml logs --no-color backend &gt; backend-$(date +%Y%m%d).log</code></li>
+  <li>컨테이너를 새로 만들면(<code>up -d</code> 로 다시 만들기, 업데이트) 그 전 로그는 지워진다.</li>
+  <li>값을 바꾸면 <code>docker compose -f docker-compose.prod.yml up -d</code> 로 컨테이너를 다시 만들어야 적용된다.</li>
+</ul>
 
 </section>
 <section class="card">
