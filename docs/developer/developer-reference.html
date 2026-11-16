@@ -1004,15 +1004,50 @@ npm run dev</code></pre>
 </section>
 <section class="card">
 <h3 id="s2-9"><span class="badge">2-9</span> <span class="ttl">테스트 실행</span></h3>
-<pre><code>.\gradlew.bat :backend:test                                   # 전체
-.\gradlew.bat :backend:test --tests "*LeaveRequestService*"   # 패턴 지정
-.\gradlew.bat :backend:test :backend:jacocoTestReport         # 커버리지 → backend/build/reports/jacoco/test/html/index.html</code></pre>
+<p>백엔드 자동 테스트는 Gradle 로 돌린다. 명령은 저장소 맨 위 폴더에서 PowerShell 로 실행한다. 프런트엔드는 자동 테스트가 없고, 타입 검사는 <code>npm run build</code> 로 한다(2-7 장).</p>
+
+<p><strong class="step">① 테스트 종류</strong><br>
+<code>backend/src/test</code> 의 테스트는 세 종류이며, 이름으로 구분한다.</p>
+<table>
+  <tr><th>종류</th><th>클래스 이름</th><th>확인하는 것</th><th>DB·Docker</th></tr>
+  <tr><td>단위</td><td>아래 둘을 뺀 <code>*Test</code></td><td>휴가 계산·규칙 등 클래스 하나의 동작(Mockito 로 나머지를 대신한다)</td><td>필요 없다</td></tr>
+  <tr><td>권한</td><td><code>*ControllerAccessTest</code></td><td>역할별로 API 를 쓸 수 있는지(<code>MockMvc standaloneSetup</code> + <code>@EnableMethodSecurity</code>)</td><td>필요 없다</td></tr>
+  <tr><td>통합</td><td><code>*IntegrationTest</code>, <code>*MigrationTest</code></td><td>실제 PostgreSQL 에서 저장·복원·마이그레이션</td><td><strong>Docker 가 필요하다.</strong> Testcontainers 로 PostgreSQL 컨테이너를 띄우며, 통합 테스트 전체가 컨테이너 하나를 같이 쓴다(<code>common/SharedPostgres</code>). Docker 가 꺼져 있으면 실패하지 않고 건너뛴다(<code>@Testcontainers(disabledWithoutDocker = true)</code>)</td></tr>
+</table>
+
+<p><strong class="step">② 전체 실행</strong><br>
+세 종류를 모두 돌린다.</p>
+<pre><code>.\gradlew.bat :backend:test</code></pre>
+<p><strong><code>BUILD SUCCESSFUL</code> 이 나와야 한다.</strong> 결과 화면은 <code>backend\build\reports\tests\test\index.html</code> 을 브라우저로 연다. <span class="dim">테스트마다 한국어 <code>@DisplayName</code> 이 보인다.</span></p>
+
+<p><strong class="step">③ 통합 테스트를 빼고 실행</strong><br>
+통합 테스트는 컨테이너를 띄워 느리고 메모리를 많이 쓰므로, 평소에는 빼고 돌릴 수 있다. Gradle 의 <code>--tests</code> 로는 뺄 수 없으므로 저장소 밖(예: <code>C:\temp</code>)에 init 스크립트 <code>no-docker-tests.gradle</code> 를 한 번 만들어 둔다.</p>
+<pre><code>allprojects { tasks.withType(Test).configureEach { filter {
+  excludeTestsMatching "*IntegrationTest"; excludeTestsMatching "*MigrationTest"; failOnNoMatchingTests = false } } }</code></pre>
+<pre><code>.\gradlew.bat -I C:\temp\no-docker-tests.gradle :backend:test</code></pre>
+<ul class="one">
+  <li><code>--tests</code> 로 일부만 돌릴 때도 <code>-I</code> 를 붙인다. 예를 들어 <code>--tests "*AutoApproval*"</code> 는 통합 테스트 <code>AutoApprovalConcurrencyIntegrationTest</code> 도 고르기 때문이다.</li>
+  <li><strong>main 에 병합하기 전에는 통합 테스트까지 한 번 돌린다</strong>(②).</li>
+</ul>
+
+<p><strong class="step">④ 일부만 실행</strong><br>
+클래스 이름 패턴으로 고른다.</p>
+<pre><code>.\gradlew.bat :backend:test --tests "*LeaveRequestService*"</code></pre>
+
+<p><strong class="step">⑤ 커버리지(JaCoCo)</strong><br>
+테스트가 어느 코드를 지나갔는지 본다.</p>
+<pre><code>.\gradlew.bat :backend:test :backend:jacocoTestReport</code></pre>
+<p><strong><code>backend\build\reports\jacoco\test\html\index.html</code> 을 브라우저로 연다.</strong></p>
+<ul class="one">
+  <li><code>test</code> 만 돌려도 JaCoCo 가 지나간 코드를 기록 파일(<code>backend/build/jacoco/test.exec</code>)에 남긴다. 사람이 보는 보고서는 <code>jacocoTestReport</code> 가 그 기록으로 만든다. <code>jacocoTestReport</code> 만 실행해도 테스트를 먼저 돌린다.</li>
+  <li>③처럼 통합 테스트를 빼고 돌리면, 통합 테스트만 지나가는 코드는 지나가지 않은 것으로 나온다.</li>
+  <li><code>dto</code> 패키지와 시작 클래스(<code>LeaveManagementApplication</code>)는 보고서에서 뺀다. 숫자는 목표가 아니라 테스트가 닿지 않은 곳을 찾는 데 쓴다.</li>
+</ul>
+
+<p><strong class="step">그 밖의 규칙</strong></p>
 <ul>
-  <li><code>*IntegrationTest</code>, <code>*MigrationTest</code> 는 Testcontainers 로 PostgreSQL 컨테이너를 띄우므로 Docker 가 필요하다(<code>@Testcontainers(disabledWithoutDocker = true)</code> 로 Docker 가 없으면 건너뛴다).</li>
-  <li>권한 테스트(<code>*ControllerAccessTest</code>)는 DB 없이 <code>MockMvc standaloneSetup</code> 과 <code>@EnableMethodSecurity</code> 컨텍스트로 수행한다.</li>
-  <li>테스트 메서드 이름은 영어 lowerCamelCase 이고, 무엇을 확인하는지는 메서드마다 붙인 한국어 <code>@DisplayName</code> 에 적는다(2026-11-03 부터, 그 전에는 한국어 메서드 이름). 테스트 보고서와 IDE 에는 <code>@DisplayName</code> 글자가 보인다. 각 테스트에 given/when/then 주석을 둔다(13-6 장).</li>
+  <li>테스트 메서드 이름은 영어 lowerCamelCase 이고, 무엇을 확인하는지는 메서드마다 붙인 한국어 <code>@DisplayName</code> 에 적는다(2026-11-03 부터, 그 전에는 한국어 메서드 이름). 각 테스트에 given/when/then 주석을 둔다(13-6 장).</li>
   <li>저장소 경로에 비ASCII 문자가 있으면 Gradle 테스트 워커가 <code>ClassNotFoundException</code> 으로 실패할 수 있다. 이 경우 ASCII 경로의 정션(junction)을 만들어 그 경로에서 실행한다.</li>
-  <li>JaCoCo 리포트는 <code>dto</code> 패키지와 메인 클래스를 제외한다.</li>
 </ul>
 
 </section>
