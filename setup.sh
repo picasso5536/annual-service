@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  연차관리 시스템 설치 2단계: 설정 마무리 · 켜기 (새 버전으로 올릴 때도 이것)
-#  먼저 install.sh(1단계)로 Docker 설치, 마스터 키, .env 만들기를 끝내고 .env 를 고친 뒤 실행한다.
+#  연차관리 시스템 설치 2단계: 설정 마무리 · 켜기 (새 버전으로 바꿀 때도 이것)
+#  먼저 install.sh(1단계)로 이미지 넣기, 마스터 키, .env 만들기를 끝내고 .env 를 고친 뒤 실행한다.
+#  - 이미지 넣기(설치 폴더에 images.tar 가 있으면 Docker 에 넣고 지움. 이미지를 만들거나 내려받지 않음)
 #  - 백업 폴더 준비(.env 의 BACKUP_DIR, 실행할 때마다)
-#  - 백엔드 이미지 만들기(폐쇄망 --offline 이면 docker load 한 이미지 확인만)
 #  - DB 처음 만들기(DB 볼륨이 없을 때만), 평문 설정값을 암호문(ENC)으로 바꾸기
 #  - 비어 있는 메일 계정·메일 비밀번호·공휴일 키 넣기, (선택) 컨테이너 켜기
 #
-#  사용법 (annual-leave 폴더에서):
-#    sudo bash setup.sh                   # 처음 설치 마무리 · 새 버전 올리기
-#    sudo bash setup.sh --offline         # 폐쇄망: 이미지를 만들지 않고 docker load 한 이미지를 씀(DEPLOY.md 4-1)
+#  사용법 (설치 폴더 annual-leave 에서):
+#    bash setup.sh                        # 처음 설치 마무리 · 새 버전으로 바꾸기(개발자 문서 3-8, 3-10)
 #
-#  하위 명령:
-#    sudo bash setup.sh encrypt-config        # 메일 계정·발신 주소·메일 비밀번호·공휴일 키를 평문으로 입력 → ENC 로 저장
-#    sudo bash setup.sh decrypt-config 이름   # 저장된 값을 평문으로 보기(화면에 평문이 나옴)
-#                                             #   이름: POSTGRES_DB POSTGRES_USER MAIL_USERNAME MAIL_FROM
-#                                             #         db_password mail_password holiday_api_key
-#    sudo bash setup.sh init-db               # DB 볼륨이 비었을 때 같은 이름·사용자·비밀번호로 다시 만들기
-#    (세 명령 모두 --offline 을 붙이면 이미지를 만들지 않음)
+#  하위 명령 (images.tar 가 있으면 먼저 넣는다):
+#    bash setup.sh encrypt-config        # 메일 계정·발신 주소·메일 비밀번호·공휴일 키를 평문으로 입력 → ENC 로 저장
+#    bash setup.sh decrypt-config 이름   # 저장된 값을 평문으로 보기(화면에 평문이 나옴)
+#                                        #   이름: POSTGRES_DB POSTGRES_USER MAIL_USERNAME MAIL_FROM
+#                                        #         db_password mail_password holiday_api_key
+#    bash setup.sh init-db               # DB 볼륨이 비었을 때 같은 이름·사용자·비밀번호로 다시 만들기
 # =====================================================================
 set -euo pipefail
 
@@ -25,7 +23,7 @@ set -euo pipefail
 # 지금 폴더와 상관없이 이 스크립트 옆의 파일을 쓴다(sudo 로 다시 실행해도 같은 경로)
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [ ! -f "$SCRIPT_DIR/install-common.sh" ]; then
-  printf '[ERR ] %s\n' "$SCRIPT_DIR 에 install-common.sh 가 없습니다. 배포 패키지를 다시 풀고, 먼저 install.sh 를 실행하세요" >&2
+  printf '[ERR ] %s\n' "$SCRIPT_DIR 에 install-common.sh 가 없습니다. 설치 묶음(annual-leave-release.tar)을 다시 풀고, 먼저 install.sh 를 실행하세요(개발자 문서 3-5)" >&2
   exit 1
 fi
 # shellcheck source=install-common.sh
@@ -34,7 +32,6 @@ fi
 # ---- 설정 ----------------------------------------------------------
 INIT_CONTAINER="leave-postgres-init"
 
-OFFLINE=0
 SUBCMD=""
 SUBARG=""
 INIT_TMP=""
@@ -44,11 +41,10 @@ INIT_TMP=""
 ORIG_ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
-    --offline) OFFLINE=1; shift ;;
+    # 예전 폐쇄망 옵션. 이제 늘 폐쇄망 방식(이미지를 만들지 않음)이라 받기만 하고 무시한다
+    --offline) shift ;;
     encrypt-config|init-db) SUBCMD="$1"; shift ;;
     decrypt-config) SUBCMD="$1"; SUBARG="${2:-}"; shift; [ $# -gt 0 ] && shift ;;
-    --os|-f|--file)
-      die "$1 은 install.sh 의 옵션입니다(setup.sh 는 Docker 설치·압축 해제를 하지 않습니다)" ;;
     -h|--help)
       awk 'NR==1{next} /^#/{print substr($0,2); next} {exit}' "$0"; exit 0 ;;
     *) die "알 수 없는 옵션: $1 (--help 참고)";;
@@ -59,15 +55,21 @@ done
 ensure_root ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 
 # ---- 먼저 install.sh 를 했는지 확인 --------------------------------
-# 이미지·볼륨 이름이 폴더 이름(annual-leave)에서 나오므로 패키지 폴더로 옮겨서 돈다
+# 볼륨 이름이 폴더 이름(annual-leave)에서 나오므로 설치 폴더로 옮겨서 돈다
 cd "$SCRIPT_DIR"
-[ -f "$COMPOSE_FILE" ] || die "$COMPOSE_FILE 이 없습니다. 압축을 푼 annual-leave 폴더 안의 setup.sh 로 실행하세요"
-command -v docker >/dev/null 2>&1 || die "Docker 가 없습니다. 먼저 install.sh 를 실행하세요: sudo bash install.sh"
-[ -f .env ] || die ".env 가 없습니다. 먼저 install.sh 를 실행하세요(.env 를 만들어 줍니다): sudo bash install.sh"
-[ -d secrets ] || die "secrets 폴더가 없습니다. 먼저 install.sh 를 실행하세요: sudo bash install.sh"
+[ -f "$COMPOSE_FILE" ] || die "$COMPOSE_FILE 이 없습니다. 설치 묶음을 풀어 나온 annual-leave 폴더 안의 setup.sh 로 실행하세요"
+command -v docker >/dev/null 2>&1 || die "Docker 가 없습니다. 개발자 문서 3-4 대로 설치하고, 먼저 install.sh 를 실행하세요: bash install.sh"
+[ -f .env ] || die ".env 가 없습니다. 먼저 install.sh 를 실행하세요(.env 를 만들어 줍니다): bash install.sh"
+[ -d secrets ] || die "secrets 폴더가 없습니다. 먼저 install.sh 를 실행하세요: bash install.sh"
+
+# ---- 이미지 넣기 (실행할 때마다, 하위 명령 포함) -------------------
+# 새 버전 묶음을 풀었으면 images.tar 를 Docker 에 넣고 지운다. 이미지를 만들거나 내려받지 않는다(폐쇄망).
+# 아래 시크릿 준비·DB 만들기·암호화 도구가 이 이미지들을 쓴다
+load_images
+require_images
 
 # ---- 예전 설치 확인 ------------------------------------------------
-# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, DEPLOY.md 4-3)
+# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13)
 warn_foreign_containers
 
 # ---- 시크릿 · 백업 폴더 (실행할 때마다) ---------------------------
@@ -75,18 +77,6 @@ warn_foreign_containers
 prepare_secrets
 # 백업 폴더: .env 의 BACKUP_DIR 을 바꿨으면 그 위치로 준비한다(하위 명령 포함, 2026-11-10 점검 L18)
 prepare_backup_dir
-
-# 백엔드 이미지(암호화 도구가 든 jar). 폐쇄망은 docker load 한 것을 쓰고, 아니면 지금 패키지의 app.jar 로 만든다
-ensure_backend_image() {
-  if [ "$OFFLINE" = 1 ]; then
-    docker image inspect "$(backend_image)" >/dev/null 2>&1 \
-      || die "백엔드 이미지 $(backend_image) 가 없습니다. 인터넷 PC 에서 만든 이미지를 docker load 하세요(DEPLOY.md 4-1)"
-    return 0
-  fi
-  c_info "백엔드 이미지 만들기(설정값 암호화 도구가 이 이미지의 app.jar 안에 있습니다)"
-  docker compose -f "$COMPOSE_FILE" build backend \
-    || die "백엔드 이미지를 만들지 못했습니다. 인터넷이 안 되면 --offline 으로 실행하세요(DEPLOY.md 4-1)"
-}
 
 cleanup_init() {
   if [ -n "$INIT_TMP" ]; then rm -rf "$INIT_TMP"; INIT_TMP=""; fi
@@ -115,9 +105,9 @@ init_db() {
       empty)
         c_info "DB 볼륨($vol)은 있지만 비어 있습니다(DB 를 만들기 전에 켜 본 경우 등) — 이 볼륨에 DB 를 만듭니다" ;;
       partial)
-        die "DB 볼륨($vol)이 반쯤 만들어진 채로 남아 있습니다(DB 만들기가 도중에 끊긴 것으로 보입니다). 볼륨은 자동으로 지우지 않습니다. 데이터가 없는 새 설치라면: sudo docker compose -f $COMPOSE_FILE rm -sf postgres && sudo docker volume rm $vol 뒤 sudo bash setup.sh init-db 를 실행하세요. 데이터가 있을 수 있으면 먼저 DEPLOY.md 6-4·13장을 보세요" ;;
+        die "DB 볼륨($vol)이 반쯤 만들어진 채로 남아 있습니다(DB 만들기가 도중에 끊긴 것으로 보입니다). 볼륨은 자동으로 지우지 않습니다. 데이터가 없는 새 설치라면: sudo docker compose -f $COMPOSE_FILE rm -sf postgres && sudo docker volume rm $vol 뒤 sudo bash setup.sh init-db 를 실행하세요. 데이터가 있을 수 있으면 먼저 개발자 문서 3-13·10-2 장을 보세요" ;;
       *)
-        die "DB 볼륨($vol)의 상태를 확인하지 못했습니다(postgres 이미지·Docker 상태 확인). 폐쇄망이면 postgres:16-alpine 이미지를 docker load 했는지 확인하세요" ;;
+        die "DB 볼륨($vol)의 상태를 확인하지 못했습니다(postgres 이미지·Docker 상태 확인). sudo docker images 에 $(pg_image) 가 있는지 확인하세요(개발자 문서 3-13)" ;;
     esac
   else
     c_info "DB 를 처음 만듭니다(볼륨 $vol)"
@@ -248,9 +238,8 @@ decrypt_config() {
   printf '%s\n' "$v"
 }
 
-# ---- 하위 명령 (이미지가 없을 때만 만든다) ------------------------
+# ---- 하위 명령 (이미지는 위에서 넣고 확인함) -----------------------
 if [ -n "$SUBCMD" ]; then
-  if ! docker image inspect "$(backend_image)" >/dev/null 2>&1; then ensure_backend_image; fi
   case "$SUBCMD" in
     encrypt-config) encrypt_config ;;
     decrypt-config) decrypt_config ;;
@@ -270,13 +259,12 @@ check_license() {
   read -rp "그래도 계속할까요? [y/N]: " ans || ans=""
   case "$ans" in
     y|Y) c_info "계속합니다. 라이선스를 받으면 .env 에 넣고 sudo bash setup.sh 로 다시 켜세요" ;;
-    *) c_info "멈췄습니다. .env 의 ${missing[*]} 를 채운 뒤 다시 실행하세요: sudo nano $(pwd)/.env"; exit 1 ;;
+    *) c_info "멈췄습니다. .env 의 ${missing[*]} 를 채운 뒤 다시 실행하세요: vi $(pwd)/.env"; exit 1 ;;
   esac
 }
 check_license
 
-# ---- 이미지 · DB 처음 만들기 · 설정값 암호화 ------------------------
-ensure_backend_image
+# ---- DB 처음 만들기 · 설정값 암호화 --------------------------------
 init_db
 convert_plaintext
 mail_user="$(env_get MAIL_USERNAME)"
@@ -290,8 +278,8 @@ if [ -z "$mail_user" ] || [ ! -s secrets/mail_password ] || [ ! -s secrets/holid
 fi
 
 # ---- 기동 여부 확인 ------------------------------------------------
+# 이미지는 위에서 넣은 것을 쓴다(만들지 않음). 이미지가 바뀐 컨테이너만 새로 만든다
 UP_CMD="docker compose -f $COMPOSE_FILE up -d"
-[ "$OFFLINE" = 1 ] || UP_CMD="$UP_CMD --build"
 echo
 read -rp "지금 컨테이너를 기동할까요? (.env 설정이 끝났을 때만) [y/N]: " go
 case "$go" in

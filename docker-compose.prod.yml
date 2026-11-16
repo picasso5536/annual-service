@@ -1,9 +1,11 @@
 # =====================================================================
 # 운영 배포용 Docker Compose
 #   web(Caddy, 자동 HTTPS) → backend(Spring Boot) → postgres
-#   사용법: sudo bash install.sh (1단계: Docker·마스터 키·.env 만들기) → .env 고치기 → sudo bash setup.sh (2단계: DB 처음 만들기, 설정값 ENC 암호화, 기동)
-#           그 뒤 켜기: docker compose -f docker-compose.prod.yml up -d --build
-#   처음 DB 만들기는 setup.sh 로만 한다(postgres 에 DB 이름·비밀번호를 넘기지 않음, DEPLOY.md 6-4)
+#   이미지는 서버에서 만들지도 내려받지도 않는다(폐쇄망). PC 의 scripts/package-deploy.ps1 이 만든 설치 묶음의 images.tar 를
+#   install.sh·setup.sh 가 Docker 에 넣는다(개발자 문서 3-2, 3-5)
+#   사용법: bash install.sh (1단계: 이미지 넣기·마스터 키·.env 만들기) → .env 고치기 → bash setup.sh (2단계: DB 처음 만들기, 설정값 ENC 암호화, 기동)
+#           그 뒤 켜기: docker compose -f docker-compose.prod.yml up -d
+#   처음 DB 만들기는 setup.sh 로만 한다(postgres 에 DB 이름·비밀번호를 넘기지 않음, 개발자 문서 3-8)
 # =====================================================================
 services:
   postgres:
@@ -12,7 +14,7 @@ services:
     restart: unless-stopped
     # DB 이름·사용자·비밀번호(POSTGRES_*)는 넘기지 않는다(2026-11-12 설정값 암호화).
     # postgres 이미지는 이 값들을 데이터 폴더가 비어 있을 때 처음 한 번만 쓰고, .env·secrets 의 값은 ENC(…) 암호문이라
-    # postgres 가 풀 수 없다. 처음 만들기는 setup.sh(init-db)가 평문 임시 파일로 한 번 한다(DEPLOY.md 6-4).
+    # postgres 가 풀 수 없다. 처음 만들기는 setup.sh(init-db)가 평문 임시 파일로 한 번 한다(개발자 문서 3-8).
     # 볼륨이 비어 있는데 이대로 켜면 postgres 가 "superuser password is not specified" 로 멈춘다(암호문으로 DB 를 만들지 않게)
     environment:
       TZ: Asia/Seoul
@@ -33,8 +35,10 @@ services:
       retries: 10
 
   backend:
-    build:
-      context: ./backend
+    # PC 에서 만든 이미지(설치 묶음의 images.tar). 이름은 install-common.sh 의 BACKEND_IMAGE 와 같게.
+    # never: 없으면 내려받으려 하지 않고 바로 멈춘다(폐쇄망)
+    image: annual-leave-backend:latest
+    pull_policy: never
     container_name: leave-backend
     restart: unless-stopped
     depends_on:
@@ -86,8 +90,9 @@ services:
       - "8080"   # 내부 네트워크에서만 접근 (외부로 직접 노출하지 않음)
 
   web:
-    build:
-      context: ./frontend
+    # PC 에서 만든 이미지(Caddy + Caddyfile). 이름은 install-common.sh 의 WEB_IMAGE 와 같게
+    image: annual-leave-web:latest
+    pull_policy: never
     container_name: leave-web
     restart: unless-stopped
     depends_on:
