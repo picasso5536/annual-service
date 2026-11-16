@@ -59,7 +59,7 @@ services:
       # 메일 속 링크(로그인·비밀번호 재설정)의 기준 주소
       APP_ORIGIN: ${APP_ORIGIN}
       # 회사 SMTP (비밀번호는 Docker secret mail_password). 계정 메일 발송에 필수.
-      # MAIL_USERNAME·MAIL_FROM 은 .env 에 ENC(…) 로 넣는다(sudo bash setup.sh encrypt-config). 평문이어도 동작한다
+      # MAIL_USERNAME·MAIL_FROM 은 .env 에 ENC(…) 로 넣는다(bash setup.sh encrypt-config). 평문이어도 동작한다
       # 기본은 Google(Gmail·Google Workspace). 다른 메일 서비스면 .env 에 MAIL_HOST 를 적는다
       MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
       MAIL_PORT: ${MAIL_PORT:-587}

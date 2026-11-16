@@ -77,22 +77,29 @@ annual-leave/
 - `EMPLOYEE` 사원 — 휴가 신청/조회
 
 ## 운영 배포 (Linux · Docker · HTTPS)
-운영 서버 배포는 **[DEPLOY.md](docs/operations/DEPLOY.md)** 를 참고하세요. 요약:
+운영 서버 배포는 폐쇄망 설치만 지원합니다. 자세한 순서는 개발자 문서([developer-reference.html](docs/developer/developer-reference.html)) 3장과 **[DEPLOY.md](docs/operations/DEPLOY.md)** 를 참고하세요. 요약(서버 명령은 root 계정 기준):
 ```bash
-# 1단계(새 서버에서 한 번): Docker 설치 + 압축해제 + 마스터 키 + 백업 폴더 + .env 만들기 (OS 선택 메뉴)
-sudo bash install.sh
-sudo nano ~/annual-leave/.env         # 접속 주소·라이선스·메일 서버 등을 고친다(줄마다 설명)
+# [작업 PC, PowerShell] Docker Desktop 을 켜고 설치 묶음 하나를 만든다 → 바탕화면\annual-leave-release.tar
+cd frontend; npm ci; cd ..
+.\scripts\package-deploy.ps1
 
-# 2단계(.env 를 고친 뒤, 새 버전으로 올릴 때마다): DB 처음 만들기 + 설정값 암호화(ENC) + 기동
-cd ~/annual-leave && sudo bash setup.sh          # 폐쇄망: sudo bash setup.sh --offline
-sudo bash setup.sh encrypt-config     # 나중에 메일 계정·비밀번호·공휴일 키 넣기·바꾸기(평문 입력 → ENC 저장)
+# [서버] Docker 가 없으면 PC 에서 받은 Docker 설치 파일 5개로 먼저 설치한다(install.sh 는 Docker 를 설치하지 않음)
+cd /home/annual-leave && tar xf annual-leave-release.tar && cd annual-leave
+
+# 1단계(서버마다 한 번): images.tar 를 Docker 에 넣고 지우기 + 마스터 키 + 백업 폴더 + .env 만들기
+bash install.sh
+nano .env                             # 접속 주소·라이선스·메일 서버 등을 고친다(줄마다 설명)
+
+# 2단계(.env 를 고친 뒤, 새 버전으로 바꿀 때마다): images.tar 넣기 + DB 처음 만들기 + 설정값 암호화(ENC) + 기동
+bash setup.sh
+bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·공휴일 키 넣기·바꾸기(평문 입력 → ENC 저장)
 ```
 - Caddy가 도메인으로 **HTTPS 인증서를 자동 발급**하고, 모든 요청을 backend로 넘깁니다(프론트 화면은 backend jar 안에 들어 있음). 도메인이 없으면 서버 IP + HTTP 로도 운영할 수 있습니다(DEPLOY.md 모드 B).
 - 외부 노출 포트는 80/443뿐이며 backend·postgres는 내부 네트워크 전용입니다.
 - **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secrets(`secrets/*`)** 로 관리합니다. 평문은 마스터 키(`secrets/master_key`, 예전 이름 `data_key`) 하나이고, 나머지와 `.env` 의 DB 이름·사용자·메일 계정·발신 주소는 `ENC(…)` 암호문입니다(앱이 켜질 때 풂, DEPLOY.md 6-2~6-4). 마스터 키는 `install.sh` 가 처음 한 번 만들며, 잃거나 바꾸면 DB와 백업의 개인정보와 설정값을 풀 수 없습니다.
 - 백업 파일은 기본으로 설치 폴더 안 `backups/` 에 쌓입니다(새 버전 패키지를 풀어도 남지만 설치 폴더를 지우면 함께 사라지므로 서버 밖에 사본 보관, DEPLOY.md 13장).
-- 배포 아티팩트는 **소스 미포함(빌드한 jar)**, 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](docs/security/SECURITY.md) 5장).
-- 배포 패키지 만들기(개발 PC): `.\gradlew.bat :backend:bootJar` → 만든 jar를 `backend\app.jar` 로 복사 → `.\scripts\package-deploy.ps1` (바탕화면에 `annual-leave-deploy.tar.gz`). 자세한 절차는 DEPLOY.md 12장.
+- 설치 묶음(`annual-leave-release.tar`)은 `images.tar`(백엔드·웹·postgres 이미지)와 `docker-compose.prod.yml`, 설치 스크립트 세 개뿐이며 **소스는 들어가지 않습니다**(백엔드 이미지 안에 빌드한 jar). 서버는 이미지를 만들거나 내려받지 않습니다. 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](docs/security/SECURITY.md) 5장).
+- `package-deploy.ps1` 이 jar 만들기(`bootJar` → `backend\app.jar`), 이미지 세 개 만들기·받기, 묶기를 모두 합니다. 따로 `bootJar` 를 돌릴 필요는 없습니다.
 
 ## 구현된 기능
 

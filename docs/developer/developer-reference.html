@@ -775,7 +775,7 @@
 <p>이 문서에서 자바 클래스 경로는 <code>backend/src/main/java/com/company/leave/</code> 아래, 프런트엔드 경로는 <code>frontend/src/</code> 아래를 기준으로 줄여 적는다(예: <code>auth/AuthService</code>, <code>lib/leaveFormat.ts</code>).</p>
 <table>
   <tr><th>경로</th><th>내용</th></tr>
-  <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용), <code>Dockerfile.source</code>(서버에서 소스 빌드하던 옛 대안. Gradle 8.11 이미지에 <code>build.gradle.kts</code>·<code>src</code> 만 복사하고 프런트엔드 빌드가 없어 지금 코드로는 빌드되지 않는다. 유지보수하지 않음), <code>proguard-rules.pro</code></td></tr>
+  <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용. <code>package-deploy.ps1</code> 이 만든 <code>app.jar</code> 를 담는다), <code>Dockerfile.source</code>(서버에서 소스 빌드하던 옛 대안. Gradle 8.11 이미지에 <code>build.gradle.kts</code>·<code>src</code> 만 복사하고 프런트엔드 빌드가 없어 지금 코드로는 빌드되지 않는다. 유지보수하지 않음), <code>proguard-rules.pro</code></td></tr>
   <tr><td><code>backend/src/main/java/com/company/leave/</code></td><td>도메인별 패키지. 아래 "백엔드 패키지" 표 참조</td></tr>
   <tr><td><code>backend/src/main/resources/</code></td><td><code>application.yml</code>(공통, 기본 프로필 prod), <code>application-local.yml</code>(내 PC 개발용. 배포 jar 에는 넣지 않는다), <code>application-prod.yml</code>, <code>db/migration/V*.sql</code>, <code>db/migration/README.md</code>(자바 마이그레이션 V34·V35 와 V1 예외 설명)</td></tr>
   <tr><td><code>backend/src/test/java/</code></td><td>단위·권한·통합 테스트</td></tr>
@@ -783,8 +783,8 @@
   <tr><td><code>frontend/src/</code></td><td>프런트엔드 소스. 아래 "프런트엔드 폴더" 표 참조</td></tr>
   <tr><td><code>docker-compose.yml</code></td><td>로컬 개발용 DB(및 선택 백엔드) 구성</td></tr>
   <tr><td><code>docker-compose.prod.yml</code></td><td>운영 배포 구성(web, backend, postgres, Docker secrets)</td></tr>
-  <tr><td><code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code></td><td>리눅스 서버 설치 스크립트. <code>install.sh</code> 는 1단계(Docker·마스터 키·<code>.env</code> 만들기), <code>setup.sh</code> 는 2단계(DB 처음 만들기·설정값 암호화·켜기·업데이트), <code>install-common.sh</code> 는 둘이 함께 쓰는 함수다(3-6·3-8 장)</td></tr>
-  <tr><td><code>scripts/</code></td><td><code>package-deploy.ps1</code>(배포 패키지 생성), 스모크 테스트 스크립트</td></tr>
+  <tr><td><code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code></td><td>리눅스 서버 설치 스크립트. 설치 묶음에 들어가 서버에서 실행한다. <code>install.sh</code> 는 1단계(서버마다 한 번: <code>images.tar</code> 를 Docker 에 넣고 지우기·마스터 키·백업 폴더·<code>.env</code> 만들기. Docker 는 설치하지 않는다), <code>setup.sh</code> 는 2단계(<code>images.tar</code> 가 있으면 넣기·DB 처음 만들기·설정값 암호화·켜기, 새 버전으로 바꿀 때도 실행), <code>install-common.sh</code> 는 둘이 함께 쓰는 함수다(3-6·3-8 장)</td></tr>
+  <tr><td><code>scripts/</code></td><td><code>package-deploy.ps1</code>(작업 PC 에서 jar·이미지 세 개를 만들어 설치 묶음 <code>annual-leave-release.tar</code> 하나로 묶는다, 3-2 장), 스모크 테스트 스크립트</td></tr>
   <tr><td><code>testenv/</code></td><td>운영과 같은 구성의 기능 테스트 환경(HTTP 8088, mailpit 8025, DB 15432)</td></tr>
   <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서, 사용자 안내서(<code>docs/user/</code>). 본 문서는 규칙의 근거로 결정 문서(<code>docs/decisions/</code>)를 인용한다</td></tr>
   <tr><td><code>_notUse/</code></td><td>사용하지 않는 과거 자료</td></tr>
