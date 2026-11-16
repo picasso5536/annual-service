@@ -621,7 +621,7 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 새 버전이 `docker-compose.prod.yml` 이나 설치 스크립트도 바꿨다면, ①에서 남긴 옛 묶음을 `/home/annual-leave` 에서 `tar xf annual-leave-release.old.tar` 로 풀고 `bash setup.sh` 를 실행해 옛 이미지와 함께 되돌립니다.
 
-> 사내 전용 배포라 코드 난독화는 하지 않습니다(2026-10-20 결정, [SECURITY.md](../security/SECURITY.md) 5장).
+> 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](../security/SECURITY.md) 5장).
 
 ---
 
