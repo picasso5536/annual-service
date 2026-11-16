@@ -8,22 +8,31 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Base64;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * 라이선스 검증과 사용자 정원 검사.
  * 앱에는 벤더 공개 키만 내장되어 있어 테스트에서 "유효한" 라이선스를 발급할 수 없다. 그래서 검증 실패 경로(키 없음·형식 오류·
- * 서명 불일치·파싱 오류)는 실제 문자열로, 정원 검사는 유효 상태를 직접 넣어 확인한다.
+ * 서명 불일치·파싱 오류)는 실제 문자열로, 유효·만료·정원은 테스트가 만든 키 쌍과 고정 시계를 넣은 서비스로 확인한다.
  * 근거: docs/operations/LICENSING.md. 정원(maxUsers)은 재직자 수로 세며 관리 계정(admin)은 세지 않는다.
+ * 만료는 기동 때 한 번이 아니라 물을 때마다 오늘(서울 날짜)과 비교한다(2026-11-16 사용자 결정).
  */
 @DisplayName("라이선스 검증")
 class LicenseServiceTest {
 
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
     private final ObjectMapper objectMapper = new ObjectMapper();
+    /** 테스트가 서명하는 벤더 키 쌍(앱 내장 키 대신 서비스에 공개 키를 넣는다) */
+    private final KeyPair vendor = newKeyPair();
 
     // 키를 넣지 않은 설치는 유효하지 않다고 분명히 알려야 화면이 이유를 보여 줄 수 있다.
     @Test
@@ -151,6 +160,79 @@ class LicenseServiceTest {
         assertThat(LicenseService.LicenseStatus.expiredOf(p).valid()).isFalse();
     }
 
+    // 서버가 몇 달씩 켜져 있어도 만료일이 지나면 바로 막혀야 한다. 예전에는 기동 때 계산한 상태를 재시작까지 써서 만료가 무시됐다.
+    @Test
+    @DisplayName("켜져 있는 동안 만료일이 지나면 다음 확인부터 유효하지 않다")
+    void expiresWhileRunningWithoutRestart() {
+        // given: 2026-12-31 까지 유효한 라이선스, 서버는 만료 전날 서울 23:59 에 켜져 있다
+        MutableClock clock = new MutableClock(seoul(2026, 12, 31, 23, 59));
+        LicenseService service = signedService(LocalDate.of(2026, 12, 31), 0, clock);
+        assertThat(service.valid()).isTrue();
+
+        // when: 재시작 없이 서울 날짜가 2027-01-01 로 넘어간다
+        clock.set(seoul(2027, 1, 1, 0, 0));
+
+        // then: 같은 서비스가 이제 유효하지 않고, 사유는 만료다(필터는 valid() 로 막고 status() 로 사유를 보인다)
+        assertThat(service.valid()).isFalse();
+        assertThat(service.status().reason()).isEqualTo("라이선스가 만료되었습니다.");
+        assertThat(service.status().expiresAt()).isEqualTo(LocalDate.of(2026, 12, 31));
+    }
+
+    // 만료일은 "이 날짜까지 유효"다. 만료일 당일에 막으면 하루를 덜 쓰게 된다(경계).
+    @Test
+    @DisplayName("만료일 당일까지는 유효하고 남은 날은 0이다")
+    void validOnExpiryDayWithZeroDaysLeft() {
+        // given: 2026-12-31 만료, 지금은 서울 2026-12-31 오후
+        LicenseService service = signedService(LocalDate.of(2026, 12, 31), 0,
+                new MutableClock(seoul(2026, 12, 31, 15, 0)));
+
+        // when & then: 아직 유효하고 남은 날 0
+        assertThat(service.valid()).isTrue();
+        assertThat(service.status().daysLeft()).isZero();
+    }
+
+    // 만료 임박 배너가 남은 날을 보여 준다. 기동 때 값이 그대로 남으면 배너 숫자가 줄지 않는다.
+    @Test
+    @DisplayName("남은 날은 물을 때마다 오늘 기준으로 줄어든다")
+    void daysLeftCountsDownWhileRunning() {
+        // given: 2026-12-31 만료, 지금은 서울 2026-12-01
+        MutableClock clock = new MutableClock(seoul(2026, 12, 1, 9, 0));
+        LicenseService service = signedService(LocalDate.of(2026, 12, 31), 0, clock);
+        assertThat(service.status().daysLeft()).isEqualTo(30);
+
+        // when: 재시작 없이 열흘이 지난다
+        clock.set(seoul(2026, 12, 11, 9, 0));
+
+        // then: 남은 날 20일
+        assertThat(service.status().daysLeft()).isEqualTo(20);
+    }
+
+    // 날짜 판단은 서울 날짜다. 서버 시계가 UTC 라도 서울에서 새날이 되면(UTC 전날 15:00) 만료로 본다.
+    @Test
+    @DisplayName("만료는 서울 날짜로 판단한다")
+    void expiryUsesSeoulDate() {
+        // given: 2026-12-31 만료, 지금은 UTC 2026-12-31 15:30 = 서울 2027-01-01 00:30
+        LicenseService service = signedService(LocalDate.of(2026, 12, 31), 0,
+                new MutableClock(Instant.parse("2026-12-31T15:30:00Z")));
+
+        // when & then: 서울 기준 다음 날이라 만료
+        assertThat(service.valid()).isFalse();
+        assertThat(service.status().reason()).isEqualTo("라이선스가 만료되었습니다.");
+    }
+
+    // 만료된 라이선스로 정원 오류를 내면 화면에 엉뚱한 이유가 보인다. 만료 뒤에는 정원 검사를 하지 않는다(필터가 이미 막는다).
+    @Test
+    @DisplayName("켜져 있는 동안 만료되면 정원 검사도 하지 않는다")
+    void skipsSeatCheckAfterExpiryWhileRunning() {
+        // given: 정원 10명, 2026-12-31 만료 라이선스가 만료 뒤 날짜에 있다
+        MutableClock clock = new MutableClock(seoul(2026, 12, 31, 12, 0));
+        LicenseService service = signedService(LocalDate.of(2026, 12, 31), 10, clock);
+        clock.set(seoul(2027, 1, 2, 12, 0));
+
+        // when & then: 재직 10명이어도 정원 오류를 내지 않는다
+        assertThatCode(() -> service.checkUserQuota(10)).doesNotThrowAnyException();
+    }
+
     // 주어진 키로 서비스를 만들고 기동 때처럼 초기화(검증)한다
     private LicenseService service(String key) {
         LicenseService service = new LicenseService(objectMapper, key, "");
@@ -158,12 +240,60 @@ class LicenseServiceTest {
         return service;
     }
 
-    /** 벤더 비공개 키 없이는 유효 라이선스를 만들 수 없어 유효 상태를 직접 넣는다. */
+    /** 정원 maxUsers, 1년 뒤 만료인 유효한 라이선스(테스트 벤더 키로 서명). */
     private LicenseService validService(int maxUsers) {
-        LicenseService service = service("");
-        LicensePayload p = new LicensePayload("L-1", "테스트 회사", LocalDate.now(), LocalDate.now().plusYears(1),
-                maxUsers, null);
-        ReflectionTestUtils.setField(service, "status", LicenseService.LicenseStatus.valid(p, 365));
+        return signedService(LocalDate.now(SEOUL).plusYears(1), maxUsers, Clock.system(SEOUL));
+    }
+
+    /** 테스트 벤더 키로 서명한 라이선스 키를 넣고, 그 공개 키와 시계로 초기화한 서비스. */
+    private LicenseService signedService(LocalDate expiresAt, int maxUsers, Clock clock) {
+        byte[] payload = LicenseCrypto.utf8("{\"id\":\"L-1\",\"licensee\":\"테스트 회사\",\"issuedAt\":\"2026-01-01\","
+                + "\"expiresAt\":\"" + expiresAt + "\",\"maxUsers\":" + maxUsers + "}");
+        String token = LicenseCrypto.b64url(payload) + "."
+                + LicenseCrypto.b64url(LicenseCrypto.sign(vendor.getPrivate(), payload));
+        String publicKey = Base64.getEncoder().encodeToString(vendor.getPublic().getEncoded());
+        LicenseService service = new LicenseService(objectMapper, token, "", publicKey, clock);
+        service.init();
         return service;
+    }
+
+    private static Instant seoul(int year, int month, int day, int hour, int minute) {
+        return ZonedDateTime.of(year, month, day, hour, minute, 0, 0, SEOUL).toInstant();
+    }
+
+    private static KeyPair newKeyPair() {
+        try {
+            return KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 테스트 중에 시각을 옮길 수 있는 시계(서버가 켜진 채 날짜가 바뀌는 상황). */
+    private static final class MutableClock extends Clock {
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void set(Instant now) {
+            this.now = now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return SEOUL;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 }
