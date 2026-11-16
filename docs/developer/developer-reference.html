@@ -128,6 +128,11 @@
   .toc ol ol a { display: block; padding: 4px 10px; font-size: 0.85rem; color: var(--muted); border-radius: 6px; line-height: 1.45; }
   .toc ol ol a:hover { color: var(--fg); background: var(--accent-soft); text-decoration: none; }
   .toc ol ol a.active { color: var(--accent-text); font-weight: 700; }
+  /* 장 안의 묶음 이름(예: 3장 처음 설치·운영·문제 해결). 링크가 아니라 구분 표시다 */
+  .toc ol ol li.toc-part { padding: 10px 10px 2px; font-size: 0.75rem; font-weight: 700; color: var(--fg-2); letter-spacing: 0.02em; }
+  .toc ol ol li.toc-part:first-child { padding-top: 2px; }
+  .part-label { margin: 28px 0 10px; padding-left: 10px; border-left: 3px solid var(--accent); font-size: 0.95rem; font-weight: 700; color: var(--accent-text); }
+  .part-label .dim { font-weight: 400; }
   .toc .search-hide { display: none !important; }
   .toc-empty { margin: 8px; color: var(--muted); font-size: 0.86rem; }
   main {
@@ -469,6 +474,7 @@
   </li>
   <li><a href="#s3"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4l13 8-13 8z"/></svg><span class="lbl">3. 빌드와 배포</span></a>
     <ol>
+      <li class="toc-part">처음 설치</li>
       <li><a href="#s3-1">3-1 서버 확인</a></li>
       <li><a href="#s3-2">3-2 PC 에서 준비</a></li>
       <li><a href="#s3-3">3-3 서버로 옮기기</a></li>
@@ -478,9 +484,11 @@
       <li><a href="#s3-7">3-7 .env 고치기</a></li>
       <li><a href="#s3-8">3-8 2단계: setup.sh</a></li>
       <li><a href="#s3-9">3-9 접속과 처음 설정</a></li>
+      <li class="toc-part">운영</li>
       <li><a href="#s3-10">3-10 새 버전으로 바꾸기와 되돌리기</a></li>
       <li><a href="#s3-11">3-11 비밀값과 설정값 암호화(ENC)</a></li>
       <li><a href="#s3-12">3-12 운영 명령과 상태 확인</a></li>
+      <li class="toc-part">문제 해결</li>
       <li><a href="#s3-13">3-13 문제 해결</a></li>
     </ol>
   </li>
@@ -926,6 +934,7 @@ npm run dev</code></pre>
 </section>
 <!-- ===================================================== -->
 <h2 id="s3"><span class="num">3<span class="vh">.</span></span> <span class="ttl">빌드와 배포</span></h2>
+<p class="part-label">처음 설치 <span class="dim">(3-1 ~ 3-9, 차례대로 한 번)</span></p>
 
 <section class="card">
 <h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">서버 확인</span></h3>
@@ -957,10 +966,15 @@ npm run dev</code></pre>
 docker compose version</code></pre>
 <p><strong>버전이 조회되면 설치되어 있는 것이다.</strong> 둘 다 조회되면 3-2 ①과 3-4 를 건너뛰고, 조회되지 않는 것은 3-2 ①에서 받아 3-4 에서 설치한다.</p>
 
-<p><strong class="step">⑤ 파일을 둘 경로 만들기</strong><br>
+<p><strong class="step">⑤ 예전 설치 확인 (서버에 Docker가 있을때)</strong><br>
+서버에 예전에 설치한 연차관리가 남아 있는지 본다.</p>
+<pre><code>docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'</code></pre>
+<p><strong><code>leave-web</code>, <code>leave-backend</code>, <code>leave-postgres</code> 가 없어야 한다.</strong> 있으면 <a href="#s3-13-old-install"><strong>3-13 예전 설치가 남아 있을 때</strong></a>를 먼저 한다. <span class="dim">새 설치와 컨테이너 이름, 포트(80·443), DB 볼륨 이름이 같아 함께 켤 수 없다. Docker 가 없는 서버는 예전 설치도 없으므로 건너뛴다.</span></p>
+
+<p><strong class="step">⑥ 파일을 둘 경로 만들기</strong><br>
 3-3 에서 PC 의 파일들을 옮겨 둘 경로를 미리 만든다.</p>
-<pre><code>mkdir -p /home/annual-leave/docker-debs</code></pre>
-<p><code>/home/annual-leave</code> 에는 설치 묶음을, 그 안의 <code>docker-debs</code> 에는 Docker 설치 파일을 둔다<span class="dim">(④에서 둘 다 있었으면 <code>docker-debs</code> 는 비워 둔다)</span>.</p>
+<pre><code>mkdir -p /home/annual-leave/docker-packages</code></pre>
+<p><code>/home/annual-leave</code> 에는 설치 묶음을, 그 안의 <code>docker-packages</code> 에는 Docker 설치 파일을 둔다<span class="dim">(④에서 둘 다 있었으면 <code>docker-packages</code> 는 비워 둔다)</span>.</p>
 </section>
 
 <section class="card">
@@ -974,8 +988,9 @@ docker compose version</code></pre>
   <tr><td>Ubuntu</td><td><code>https://download.docker.com/linux/ubuntu/dists/&lt;VERSION_CODENAME&gt;/pool/stable/amd64/</code></td></tr>
   <tr><td>Debian</td><td><code>https://download.docker.com/linux/debian/dists/&lt;VERSION_CODENAME&gt;/pool/stable/amd64/</code></td></tr>
   <tr><td>CentOS</td><td><code>https://download.docker.com/linux/centos/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code></td></tr>
-  <tr><td>RHEL</td><td><code>https://download.docker.com/linux/rhel/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code></td></tr>
+  <tr><td>RHEL, Rocky, AlmaLinux</td><td><code>https://download.docker.com/linux/rhel/&lt;VERSION_ID 앞자리&gt;/x86_64/stable/Packages/</code></td></tr>
 </table>
+<p class="small">Rocky·AlmaLinux 는 Docker 공식 지원 목록에 없어 RHEL 용 폴더에서 받는다. 다운로드 사이트의 <code>linux/rocky/</code>, <code>linux/alma/</code> 폴더에는 <code>docker-ce</code>·<code>docker-ce-cli</code> 가 없어 5개를 다 받을 수 없다(2026-11-16 확인). 실제 서버에서는 설치해 보지 않았다.</p>
 <p><code>VERSION_CODENAME</code> 은 리눅스 버전마다 붙은 이름이다(예: Ubuntu 24.04 는 <code>noble</code>, 26.04 는 <code>resolute</code>). <a href="#s3-1"><strong>3-1 ②</strong></a>의 <code>cat /etc/os-release</code> 결과에 <code>VERSION_CODENAME=…</code> 줄로 나온다. <span class="dim">Docker 다운로드 사이트는 버전 번호가 아니라 이 이름으로 폴더를 나눈다.</span></p>
 <table>
   <tr><th>받을 파일(모두 가장 최신 버전)</th></tr>
@@ -1025,24 +1040,24 @@ docker compose version</code></pre>
 <table>
   <tr><th>옮길 파일</th><th>서버에 둘 곳</th></tr>
   <tr><td><code>annual-leave-release.tar</code></td><td><code>/home/annual-leave/</code></td></tr>
-  <tr><td class="nowrap">이전에 받은 Docker 설치 파일 5개(<a href="#s3-2"><strong>3-2</strong></a>)</td><td><code>/home/annual-leave/docker-debs/</code>. <strong>다른 파일을 섞지 않는다.</strong> <span class="dim">3-4 의 <code>dpkg -i ./*.deb</code> 가 이 폴더의 <code>.deb</code> 를 모두 설치하기 때문이다.</span></td></tr>
+  <tr><td class="nowrap">이전에 받은 Docker 설치 파일 5개(<a href="#s3-2"><strong>3-2</strong></a>)</td><td><code>/home/annual-leave/docker-packages/</code>. <strong>다른 파일을 섞지 않는다.</strong> <span class="dim">3-4 의 설치 명령이 이 폴더의 설치 파일(<code>.deb</code> 또는 <code>.rpm</code>)을 모두 설치하기 때문이다.</span></td></tr>
 </table>
 <p><strong class="step">MobaXterm 으로 옮길 때</strong></p>
 <ol>
   <li>서버에 SSH 로 접속한다(3-1 과 같은 세션).</li>
   <li>왼쪽 SFTP 창의 경로 칸에 <code>/home/annual-leave</code> 를 넣어 연다.</li>
-  <li>Windows 탐색기에서 <code>annual-leave-release.tar</code> 를 SFTP 창으로 끌어다 놓는다. Docker 설치 파일 5개는 <code>docker-debs</code> 폴더를 열고 그 안에 끌어다 놓는다.</li>
+  <li>Windows 탐색기에서 <code>annual-leave-release.tar</code> 를 SFTP 창으로 끌어다 놓는다. Docker 설치 파일 5개는 <code>docker-packages</code> 폴더를 열고 그 안에 끌어다 놓는다.</li>
 </ol>
 <p class="small">MobaXterm 이 없으면 PC 의 PowerShell 에서 <code>scp</code> 로 옮겨도 된다(Windows 10 이상에 들어 있다): <code>scp $env:USERPROFILE\Desktop\annual-leave-release.tar root@&lt;서버 IP&gt;:/home/annual-leave/</code></p>
 <p><strong class="step">옮긴 뒤 확인</strong></p>
 <pre><code>cd /home/annual-leave
-ls -l . docker-debs    <span class="cm"># 파일이 다 왔는지, 크기가 0 이 아닌지</span></code></pre>
+ls -l . docker-packages    <span class="cm"># 파일이 다 왔는지, 크기가 0 이 아닌지</span></code></pre>
 </section>
 
 <section class="card">
 <h3 id="s3-4"><span class="badge">3-4</span> <span class="ttl">Docker 설치</span></h3>
 <p><strong>서버에 Docker 가 없을 때만</strong> 한다(<a href="#s3-1"><strong>3-1 ④</strong></a>). <span class="dim">연차관리는 Docker 컨테이너 세 개(DB, 백엔드, 웹)로 돌며, 서버에는 Docker 만 깔고 Java·PostgreSQL·Caddy 는 깔지 않는다(모두 이미지 안에 들어 있다).</span></p>
-<pre><code>cd /home/annual-leave/docker-debs
+<pre><code>cd /home/annual-leave/docker-packages
 dpkg -i ./*.deb                  <span class="cm"># CentOS·RHEL 계열은 dnf install -y ./*.rpm</span>
 systemctl enable --now docker    <span class="cm"># 지금 켜고, 서버를 다시 켜도 자동으로 켜지게</span>
 docker version                   <span class="cm"># Client 와 Server 가 둘 다 나와야 한다</span>
@@ -1055,18 +1070,13 @@ docker compose version           <span class="cm"># "Docker Compose version v2�
 <h3 id="s3-5"><span class="badge">3-5</span> <span class="ttl">설치 묶음 풀기</span></h3>
 <p><a href="#s3-3"><strong>3-3</strong></a>에서 옮긴 <code>annual-leave-release.tar</code> 를 <code>/home/annual-leave</code> 에서 푼다.</p>
 
-<p><strong class="step">① 예전 설치 확인</strong><br>
-서버에 예전에 설치한 연차관리가 남아 있는지 본다.</p>
-<pre><code>docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'</code></pre>
-<p><strong><code>leave-web</code>, <code>leave-backend</code>, <code>leave-postgres</code> 가 없어야 한다.</strong> 있으면 <a href="#s3-13-old-install"><strong>3-13 예전 설치가 남아 있을 때</strong></a>를 먼저 한다. <span class="dim">새 설치와 컨테이너 이름, 포트(80·443), DB 볼륨 이름이 같아 함께 켤 수 없다.</span></p>
-
-<p><strong class="step">② 풀기</strong><br>
+<p><strong class="step">① 풀기</strong><br>
 설치 묶음을 같은 폴더에 푼다.</p>
 <pre><code>cd /home/annual-leave
 tar xf annual-leave-release.tar</code></pre>
 <p><strong>아무것도 출력되지 않고 끝나야 한다.</strong> <code>unexpected EOF</code> 가 나오면 <a href="#s3-13-docker-eof"><strong>3-13</strong></a>을 본다.</p>
 
-<p><strong class="step">③ 폴더 확인</strong><br>
+<p><strong class="step">② 폴더 확인</strong><br>
 풀린 <code>annual-leave</code> 폴더에 파일이 다 있는지 본다.</p>
 <pre><code>ls -l annual-leave</code></pre>
 <p><strong><code>images.tar</code>, <code>docker-compose.prod.yml</code>, <code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code> 다섯 개가 나와야 한다.</strong> 이 폴더(<code>/home/annual-leave/annual-leave</code>)가 <strong>설치 폴더</strong>다. <span class="dim">이후 <code>.env</code>, <code>secrets/</code>, <code>backups/</code> 도 이 안에 생긴다.</span></p>
@@ -1229,7 +1239,10 @@ INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴')
 <p><strong class="step">④ 메일 확인</strong><br>
 사용자 관리에서 사용자를 한 명 등록한다.</p>
 <p><strong>그 사람에게 계정 안내 메일(임시 비밀번호)이 도착해야 한다.</strong> 오지 않으면 <a href="#s3-13-mail"><strong>3-13</strong></a>을 본다. <span class="dim">메일이 오지 않으면 그 사용자는 로그인할 수 없다.</span></p>
+<div class="note"><strong>처음 설치는 여기까지다.</strong> 3-10 ~ 3-12 는 이어서 하는 단계가 아니라, 운영 중 새 버전으로 바꾸거나 설정값을 바꿀 때 필요한 부분만 본다.</div>
 </section>
+
+<p class="part-label">운영 <span class="dim">(3-10 ~ 3-12, 필요할 때)</span></p>
 
 <section class="card">
 <h3 id="s3-10"><span class="badge">3-10</span> <span class="ttl">새 버전으로 바꾸기와 되돌리기</span></h3>
@@ -1400,6 +1413,7 @@ unset V</code></pre>
 </table>
 </section>
 
+<p class="part-label">문제 해결 <span class="dim">(3-13)</span></p>
 <section class="card">
 <h3 id="s3-13"><span class="badge">3-13</span> <span class="ttl">문제 해결</span></h3>
 <p>설치와 운영에서 자주 막히는 곳과 앱이 일부러 멈추는 조건이다. 여기에 없는 문제는 먼저 <code>docker compose -f docker-compose.prod.yml ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 본다(<a href="#s3-12"><strong>3-12</strong></a>, <a href="#s15-5">15-5 장</a>).</p>
@@ -1410,7 +1424,7 @@ unset V</code></pre>
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><code>dpkg -i</code> 가 <code>dependency problems</code> 로 멈춘다.</span></div>
     <p>Docker 가 필요로 하는 OS 패키지가 서버에 없다. 대개 <code>iptables</code> 나 <code>nftables</code> 다. <code>dpkg</code> 는 빠진 패키지를 받아 오지 않는다. 먼저 무엇이 빠졌는지 본다(줄 맨 앞이 <code>ii</code> 면 설치되어 있다).</p>
     <pre><code>dpkg -l iptables nftables apparmor</code></pre>
-    <p>빠진 패키지의 <code>.deb</code> 를 서버와 같은 OS 버전(<code>VERSION_CODENAME</code>)용으로 PC 에서 받아 <code>docker-debs</code> 에 넣고 <code>dpkg -i ./*.deb</code> 를 다시 실행한다. Ubuntu 는 <code>https://packages.ubuntu.com/&lt;VERSION_CODENAME&gt;/&lt;패키지 이름&gt;</code> 의 amd64 링크에서 받는다. 받은 패키지가 다른 패키지를 또 요구하면 메시지에 나온 이름을 같은 방법으로 받는다. 사내 OS 저장소가 되는 서버는 <code>apt-get -f install</code> 로 채운다.</p>
+    <p>빠진 패키지의 <code>.deb</code> 를 서버와 같은 OS 버전(<code>VERSION_CODENAME</code>)용으로 PC 에서 받아 <code>docker-packages</code> 에 넣고 <code>dpkg -i ./*.deb</code> 를 다시 실행한다. Ubuntu 는 <code>https://packages.ubuntu.com/&lt;VERSION_CODENAME&gt;/&lt;패키지 이름&gt;</code> 의 amd64 링크에서 받는다. 받은 패키지가 다른 패키지를 또 요구하면 메시지에 나온 이름을 같은 방법으로 받는다. 사내 OS 저장소가 되는 서버는 <code>apt-get -f install</code> 로 채운다.</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4"><strong>3-4</strong></a></span></div>
   </div>
   <div class="tip" id="s3-13-docker-apparmor">
@@ -1432,7 +1446,7 @@ snap remove docker</code></pre>
   </div>
   <div class="tip" id="s3-13-docker-eof">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span><code>tar</code> 나 <code>docker load</code> 가 <code>unexpected EOF</code> 로 멈춘다.</span></div>
-    <p>옮기는 도중 파일이 잘렸다. 서버의 <code>ls -l</code> 크기와 PC 의 파일 크기(속성 › 크기, 바이트)를 비교하고, 다르면 <a href="#s3-3"><strong>3-3</strong></a>대로 다시 옮긴다. 설치 스크립트가 <code>images.tar</code> 를 넣다 멈췄으면 설치 묶음을 다시 옮겨 <a href="#s3-5"><strong>3-5 ②</strong></a>부터 다시 한다.</p>
+    <p>옮기는 도중 파일이 잘렸다. 서버의 <code>ls -l</code> 크기와 PC 의 파일 크기(속성 › 크기, 바이트)를 비교하고, 다르면 <a href="#s3-3"><strong>3-3</strong></a>대로 다시 옮긴다. 설치 스크립트가 <code>images.tar</code> 를 넣다 멈췄으면 설치 묶음을 다시 옮겨 <a href="#s3-5"><strong>3-5 ①</strong></a>부터 다시 한다.</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-3"><strong>3-3</strong></a>, <a href="#s3-5"><strong>3-5</strong></a></span></div>
   </div>
   <div class="tip" id="s3-13-docker-compose">
@@ -1465,9 +1479,9 @@ mkdir -p ~/old-annual-leave-secrets &amp;&amp; cp -a "$OLD/secrets/." ~/old-annu
 docker rm -f leave-web leave-backend leave-postgres
 docker volume rm annual-leave_pgdata
 docker image rm &lt;적어 둔 이미지 ID&gt;</code></pre>
-    <p><strong class="step">⑤ 포트 확인</strong><br><code>ss -ltnp | grep -E ':(80|443) '</code> 에 <strong>아무것도 나오지 않아야 한다.</strong> 그 뒤 <a href="#s3-5"><strong>3-5</strong></a>부터 다시 한다.</p>
+    <p><strong class="step">⑤ 포트 확인</strong><br><code>ss -ltnp | grep -E ':(80|443) '</code> 에 <strong>아무것도 나오지 않아야 한다.</strong> 그 뒤 <a href="#s3-1"><strong>3-1 ⑥</strong></a>부터 이어 한다.</p>
     <div class="warn"><strong>공유 서버에서 쓰지 않는 명령:</strong> <code>docker system prune</code>(<code>-a</code>, <code>--volumes</code> 포함), <code>docker volume prune</code>, <code>docker container prune</code>, <code>docker rm -f $(docker ps -aq)</code>, 다른 폴더에서의 <code>docker compose down -v</code>. 같은 서버의 다른 프로그램 컨테이너·이미지·볼륨까지 지운다.</div>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-5"><strong>3-5</strong></a></span></div>
+    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-1"><strong>3-1</strong></a></span></div>
   </div>
   <div class="tip" id="s3-13-foreign">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>"이 설치 폴더(…)가 아닌 곳에서 만든 컨테이너가 있습니다" 경고가 나온다.</span></div>
@@ -1481,7 +1495,7 @@ docker image rm &lt;적어 둔 이미지 ID&gt;</code></pre>
   </div>
   <div class="tip" id="s3-13-volume-check">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>"볼륨 안을 확인하지 못했습니다"로 멈춘다.</span></div>
-    <p>DB 볼륨 안을 보는 데 쓰는 postgres 이미지가 없거나 Docker 오류다. <code>docker images</code> 에 <code>postgres</code>(<code>16-alpine</code>)가 있는지 본다. 없으면 설치 묶음을 다시 옮겨 <a href="#s3-5"><strong>3-5 ②</strong></a>부터 다시 한다.</p>
+    <p>DB 볼륨 안을 보는 데 쓰는 postgres 이미지가 없거나 Docker 오류다. <code>docker images</code> 에 <code>postgres</code>(<code>16-alpine</code>)가 있는지 본다. 없으면 설치 묶음을 다시 옮겨 <a href="#s3-5"><strong>3-5 ①</strong></a>부터 다시 한다.</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-6"><strong>3-6</strong></a></span></div>
   </div>
   <div class="tip" id="s3-13-env-exists">
@@ -1861,7 +1875,7 @@ app:                                          <span class="cm"># 우리 앱 설�
   <li>키: 마스터 키에서 HMAC-SHA256(라벨 <code>annual-leave/config-encryption/v1</code>)으로 따로 뽑은 키로 AES-256-GCM 암호화한다(<code>common/crypto/ConfigCipher</code>). 개인정보 칸의 키와 달라 서로 풀 수 없다. <code>v1:</code> 은 키 버전이다.</li>
   <li>운영에서 ENC 로 두는 값: DB 이름·사용자·비밀번호, 메일 계정·발신 주소·비밀번호, 공휴일 API 키. DB 주소(호스트·포트)는 평문이다.</li>
   <li>풀지 못하면(키 없음, 다른 키, 잘리거나 바뀐 값) 앱이 켜지지 않고, 오류에는 설정 이름과 출처만 적는다.</li>
-  <li>암호문 만들기: 앱 jar 안의 명령줄 도구 <code>common/crypto/ConfigCipherTool</code>(Spring 을 띄우지 않는다). 운영 서버에서는 <code>sudo bash setup.sh encrypt-config</code> 가 이 도구를 백엔드 이미지로 돌린다(<a href="#s3-11">3-11 장</a>).
+  <li>암호문 만들기: 앱 jar 안의 명령줄 도구 <code>common/crypto/ConfigCipherTool</code>(Spring 을 띄우지 않는다). 운영 서버에서는 <code>bash setup.sh encrypt-config</code> 가 이 도구를 백엔드 이미지로 돌린다(<a href="#s3-11">3-11 장</a>).
 <pre><code>printf '%s' '값' | java -Dloader.main=com.company.leave.common.crypto.ConfigCipherTool -cp app.jar \
   org.springframework.boot.loader.launch.PropertiesLauncher encrypt --key-file master_key</code></pre>
   <code>encrypt</code> 는 표준 입력의 평문을 <code>ENC(v1:…)</code> 한 줄로, <code>decrypt</code> 는 그 반대로 바꾼다. 키는 <code>--key-file</code>, 없으면 환경 변수 <code>MASTER_KEY</code>. 입력 맨 앞 BOM 과 끝 줄바꿈 하나를 지운다. 끝 코드는 0 성공, 1 실패(키·값 문제), 2 사용법 오류다. 평문·키는 명령 인자로 받지 않는다.</li>
@@ -3545,7 +3559,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <p>복원 중 <code>/api/**</code> 는 503 <code>MAINTENANCE</code> 가 되고(복원 여부를 묻는 <code>GET /api/backups/status</code> 만 200 으로 답한다) 프런트엔드는 전체 화면 안내를 띄우며 3초마다 <code>/api/backups/status</code> 를 확인한 뒤 로그인으로 보낸다. 사전 백업 뒤 실패하면 오류 메시지에 되돌릴 사전 백업 파일명이 담긴다.</p>
 <h4>앱이 켜지지 않을 때 서버에서 직접 복원</h4>
 <p>화면 복원은 앱이 떠 있어야 한다. 앱이 켜지지 않거나(예: 업데이트를 되돌릴 때 이전 버전이 바뀐 DB 구조를 몰라 켜지지 않는 경우, 3-10 장) 화면에 들어갈 수 없으면 서버에서 명령으로 복원한다. 화면 복원과 같은 방식(스키마 삭제·재생성 + <code>pg_restore</code> 결과를 한 트랜잭션으로 실행)이고, 운영 설치 문서 <code>docs/operations/DEPLOY.md</code> 의 "앱이 고장 났을 때 서버에서 직접 복원" 절과 같은 절차다. 명령 속 <code>$DB_USER</code> / <code>$DB_NAME</code> 은 맨 앞에서 <code>.env</code> 의 <code>POSTGRES_USER</code> / <code>POSTGRES_DB</code> 값의 평문으로 정해 두는 변수이고, <code>annual-leave</code> 폴더에서 root 로 실행한다. <code>.env</code> 에는 이 두 값이 <code>ENC(…)</code> 로 들어 있으므로 평문은 <code>setup.sh decrypt-config</code> 로 본다(<a href="#s3-11">3-11 장</a>). 백업 폴더는 변수 <code>B</code> 로 정한다(기본은 설치 폴더 안 <code>backups/</code>, <code>.env</code> 에 <code>BACKUP_DIR</code> 을 적었다면 그 경로).</p>
-<pre><code># DB 사용자·이름: .env 에는 ENC(…) 로 들어 있다. 평문은 sudo bash setup.sh decrypt-config POSTGRES_USER / POSTGRES_DB 로 본다(기본값 leave / annual_leave)
+<pre><code># DB 사용자·이름: .env 에는 ENC(…) 로 들어 있다. 평문은 bash setup.sh decrypt-config POSTGRES_USER / POSTGRES_DB 로 본다(기본값 leave / annual_leave)
 DB_USER=leave
 DB_NAME=annual_leave
 
