@@ -40,7 +40,8 @@ spring:
         # 자동 작업(공휴일·연차 부여·촉진·자동 백업)이 한 줄로 서지 않게. 백업이 길어져도 다른 작업이 밀리지 않는다
         size: 2
   session:
-    # 미사용 자동 로그아웃 시간 (예: 10m, 30m). 환경변수 SESSION_TIMEOUT 으로 변경 가능.
+    # 미사용 자동 로그아웃 시간 (예: 10m, 1h). 환경변수 SESSION_TIMEOUT 으로 변경 가능(운영은 .env → docker-compose.prod.yml).
+    # SESSION_TIMEOUT 은 숫자 + m(분)·h(시간) 모양만 받는다. 단위 없는 숫자는 초로 읽히므로 앱이 켜지지 않는다(SessionTimeoutSettingCheck).
     # 화면도 같은 값(/api/auth/me 의 idleTimeoutSeconds)으로 클릭·키보드·스크롤 입력이 없으면 로그아웃한다
     timeout: ${SESSION_TIMEOUT:10m}
     jdbc:
@@ -108,10 +109,21 @@ management:
     web:
       exposure:
         include: health,info
+  info:
+    # /actuator/info 에 아래 info.app(이름·설명)을 싣는다. 빌드 시각(build.time)은 build.gradle.kts 의 buildInfo 가 만든다.
+    # health 는 공개, info 는 로그인한 시스템 관리자만(SecurityConfig)
+    env:
+      enabled: true
   health:
     # 메일은 부가 기능(실패해도 요청은 성공)이므로 헬스 체크에서 제외(SMTP 장애로 health DOWN 방지)
     mail:
       enabled: false
+
+# /actuator/info 의 앱 정보(시스템 관리자만 볼 수 있음)
+info:
+  app:
+    name: 연차관리 시스템
+    description: 회사 연차/반차 관리 시스템
 
 app:
   cors:

@@ -75,6 +75,7 @@
 
 - `departments`: `auto_approve_requests`, `auto_approve_cancellations` (BOOLEAN NOT NULL DEFAULT FALSE)
 - `employees`: `self_auto_approve_requests`, `self_auto_approve_cancellations` (같음)
+  - (2026-11-16) 본인 설정을 없앤 뒤 읽지 않던 두 칸은 V37 에서 지웠다.
 - `leave_requests`: `auto_approved` (승인·취소가 자동이었는지 표시)
 - 번호: 메일 참조 표는 **V16**, 자동 승인 칸은 **V17**(2026-10-20 사용자가 메일 참조를 먼저 확인하려고 순서를 바꿈. 처음에는 반대였다)
 - 새 표 `employee_mail_cc(employee_id, cc_employee_id)`: 비어 있으면 전체

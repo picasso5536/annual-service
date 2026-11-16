@@ -47,4 +47,5 @@
 
 ## 남은 것
 - ✅ (2026-11-12 사용자 결정: 운영은 10분 고정, compose 로 넘기지 않음) `SESSION_TIMEOUT` 은 `docker-compose.prod.yml` 이 백엔드에 넘기지 않아 `.env` 에 적어도 쓰이지 않는다. 그래서 `.env` 틀에 넣지 않았다. 운영에서 바꿀 수 있게 compose 에 넘길지.
+  - **2026-11-16 바뀜(사용자 결정):** compose 가 `SESSION_TIMEOUT` 을 넘긴다(없으면 `10m`). `.env` 틀에 `SESSION_TIMEOUT=10m` 을 넣고, 값은 `10m`·`1h` 처럼 숫자 + `m`·`h` 만 받는다(단위 없는 숫자는 초로 읽히므로 `setup.sh` 가 멈추고 앱도 켜지지 않음, `SessionTimeoutSettingCheck`·`check_session_timeout`). 브랜치 `fix/ch14-ops`.
 - ✅ (해결) `LICENSE_KEY` 등이 비어 있을 때 경고: 위 5. 라이선스 경고.

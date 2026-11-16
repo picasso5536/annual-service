@@ -14,7 +14,7 @@ import org.springframework.core.io.ClassPathResource;
 /**
  * 메일 STARTTLS 설정(application.yml): STARTTLS 를 켠 곳에서는 "꼭" 쓰게 해, 암호화가 안 될 때 평문으로 보내지 않는다.
  * 따로 정하지 않으면 MAIL_STARTTLS_REQUIRED 는 MAIL_STARTTLS 를 따른다(운영 compose 는 true, 로컬·testenv 는 false).
- * <p>근거: 2026-11-03 ZAP Active Scan Z3(docs/decisions/2026-11-03-zap-active-scan.md), docs/operations/DEPLOY.md 6-1-1.
+ * <p>근거: 2026-11-03 ZAP Active Scan Z3(docs/decisions/2026-11-03-zap-active-scan.md), docs/operations/DEPLOY.md 8-2.
  */
 @DisplayName("메일 STARTTLS 설정")
 class MailStartTlsSettingTest {

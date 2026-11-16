@@ -53,13 +53,6 @@ public class LeaveType extends BaseTimeEntity {
     @Column(name = "annual_deduction_mode", nullable = false, length = 20)
     private AnnualDeductionMode annualDeductionMode = AnnualDeductionMode.DEDUCT;
 
-    // 예전 두 스위치 열. 읽지 않고 annualDeductionMode 에 맞춰 같이 저장만 한다(되돌릴 때를 위해 DB 에 남김)
-    @Column(name = "deduct_from_annual", nullable = false)
-    private boolean deductFromAnnual = true;
-
-    @Column(name = "requires_annual_exhausted", nullable = false)
-    private boolean requiresAnnualExhausted = false;
-
     /**
      * 동료에게 종류 숨기기(병가·경조사처럼 건강·가족사가 드러나는 종류). 켜면 본인·결재자(맡은 팀장·인사관리자·
      * 시스템 관리자)가 아닌 사람에게는 캘린더·대시보드에서 "휴가"로만 보인다. LeaveRequestService#leaveTypeVisibility
@@ -122,8 +115,6 @@ public class LeaveType extends BaseTimeEntity {
 
     private void applyDeductionMode(AnnualDeductionMode mode) {
         this.annualDeductionMode = mode != null ? mode : AnnualDeductionMode.DEDUCT;
-        this.deductFromAnnual = annualDeductionMode == AnnualDeductionMode.DEDUCT;
-        this.requiresAnnualExhausted = annualDeductionMode == AnnualDeductionMode.EXHAUST_FIRST;
     }
 
     public boolean isHalfDay() {

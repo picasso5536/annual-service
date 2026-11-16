@@ -1,3 +1,5 @@
-# 운영 설정값의 ENC(…) 를 앱이 켜질 때 푼다(docs/decisions/2026-11-12-config-encryption.md)
+# 운영 설정값의 ENC(…) 를 앱이 켜질 때 푼다(docs/decisions/2026-11-12-config-encryption.md),
+# 그다음 SESSION_TIMEOUT 모양(10m·1h)을 검사한다(SessionTimeoutSettingCheck)
 org.springframework.boot.EnvironmentPostProcessor=\
-com.company.leave.common.crypto.ConfigDecryptingEnvironmentPostProcessor
+com.company.leave.common.crypto.ConfigDecryptingEnvironmentPostProcessor,\
+com.company.leave.config.SessionTimeoutSettingCheck

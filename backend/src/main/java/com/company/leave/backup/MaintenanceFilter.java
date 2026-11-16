@@ -2,6 +2,7 @@ package com.company.leave.backup;
 
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.common.web.FilterOrders;
 import com.company.leave.common.web.RequestPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -10,7 +11,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,8 +27,9 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>점검 중: 그 밖의 모든 API 는 503 MAINTENANCE. 화면 파일(/api 밖)은 그대로 보낸다(점검 안내 화면용)</li>
  *   <li>평소: 처리 중인 API 요청 수를 센다(복원 전에 끝나기를 기다리는 데 씀)</li>
  * </ul>
+ * 순서는 인코딩 경로 거부·라이선스 다음, 요청 본문 제한·세션 필터보다 앞이다({@link FilterOrders}).
  */
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(FilterOrders.MAINTENANCE)
 @Component
 @RequiredArgsConstructor
 public class MaintenanceFilter extends OncePerRequestFilter {

@@ -61,7 +61,7 @@ systemctl enable --now docker >/dev/null 2>&1 || service docker start >/dev/null
 docker info >/dev/null 2>&1 \
   || die "Docker 가 켜져 있지 않습니다. systemctl enable --now docker 로 켠 뒤 다시 실행하세요(개발자 문서 3-4)"
 if ! docker compose version >/dev/null 2>&1; then
-  die "Docker 는 있지만 compose 플러그인(docker compose)이 없습니다. docker-compose-plugin 설치 파일을 옮겨 설치한 뒤 다시 실행하세요(개발자 문서 3-4, 3-13)"
+  die "Docker 는 있지만 compose 플러그인(docker compose)이 없습니다. docker-compose-plugin 설치 파일을 옮겨 설치한 뒤 다시 실행하세요(개발자 문서 3-4, 3-13-5)"
 fi
 c_ok "Docker + compose 확인: $(docker --version) / $(docker compose version | head -n1)"
 # sudo 로 실행한 원래 사용자를 docker 그룹에 추가(선택)
@@ -77,7 +77,7 @@ require_images
 c_ok "이미지 확인: $BACKEND_IMAGE · $WEB_IMAGE · $(pg_image)"
 
 # ---- 예전 설치 확인 ------------------------------------------------
-# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13)
+# 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13-6)
 warn_foreign_containers
 
 # ---- 시크릿 준비 (마스터 키 · 빈 메일 비밀번호·공휴일 키 파일) -----
@@ -120,6 +120,12 @@ SITE_ADDRESS=leave.example.com
 APP_ORIGIN=https://leave.example.com
 # 로그인 쿠키를 HTTPS 에서만 보낼지. 모드 A 는 true(기본), 모드 B(HTTP)는 false (true 로 두면 로그인되지 않음)
 SESSION_COOKIE_SECURE=true
+
+# ── 자동 로그아웃 ────────────────────────────────────────────────
+# 클릭·키보드·스크롤 입력이 이 시간 동안 없으면 로그아웃합니다. 숫자 뒤에 m(분) 또는 h(시간)을 붙입니다(예: 10m, 30m, 1h).
+# 단위 없는 숫자(10)는 쓸 수 없습니다(setup.sh 와 앱이 멈춥니다). 줄을 지우거나 비우면 10m.
+# 바꾸려면 이 값을 고친 뒤 docker compose -f docker-compose.prod.yml up -d 로 다시 만듭니다
+SESSION_TIMEOUT=10m
 
 # ── 데이터베이스 ─────────────────────────────────────────────────
 # DB 이름과 사용자(기본 annual_leave · leave). setup.sh 가 DB 를 처음 만들기 전에만 바꿀 수 있습니다.
@@ -183,6 +189,7 @@ c_warn "setup.sh 를 실행하기 전에 .env 의 아래 값을 고치세요(줄
 echo "    - SITE_ADDRESS · APP_ORIGIN · SESSION_COOKIE_SECURE (접속 주소. 모드 A 도메인+HTTPS / 모드 B 서버 IP+HTTP 는 false)"
 echo "    - LICENSE_KEY · LICENSE_HOST (발급받은 라이선스)"
 echo "    - (메일 사용 시) MAIL_HOST · MAIL_PORT (회사 메일 서버)"
+echo "    - (바꿀 때만) SESSION_TIMEOUT — 자동 로그아웃 시간. 기본 10m, 10m·1h 처럼 단위(m·h)를 붙여 적습니다"
 echo "    - (바꿀 때만) POSTGRES_DB · POSTGRES_USER — DB 를 처음 만들기 전인 지금만 바꿀 수 있습니다"
 echo "    - (다른 디스크에 둘 때만) BACKUP_DIR — 비워 두면 $PKG_DIR/backups. 바꾸면 setup.sh 가 그 폴더를 앱 계정(uid 10001) 소유로 준비합니다"
 echo "    - MAIL_USERNAME · MAIL_FROM 은 비워 두세요. setup.sh 가 메일 비밀번호·공휴일 키와 함께 물어 암호문(ENC)으로 넣습니다"

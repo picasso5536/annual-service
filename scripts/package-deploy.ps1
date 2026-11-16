@@ -4,7 +4,7 @@
 #   묶음을 풀면 annual-leave/ 폴더 하나:
 #     images.tar(백엔드·웹·postgres 이미지), docker-compose.prod.yml, install.sh, setup.sh, install-common.sh
 #   소스·jar·Dockerfile·Caddyfile·DEPLOY.md 는 넣지 않는다(jar 는 백엔드 이미지 안, Caddyfile 은 웹 이미지 안).
-#   사내 전용 배포라 난독화는 하지 않는다(2026-10-20 결정, bootJarObf 는 쓰지 않음).
+#   사내 전용 배포라 난독화는 하지 않는다(2026-10-20 결정).
 #
 # 준비: Docker Desktop 켜기, 프론트 패키지 받기(cd frontend; npm ci; cd ..)
 # 사용 (저장소 맨 위 폴더에서):

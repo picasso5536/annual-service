@@ -7,11 +7,22 @@
 #           그 뒤 켜기: docker compose -f docker-compose.prod.yml up -d
 #   처음 DB 만들기는 setup.sh 로만 한다(postgres 에 DB 이름·비밀번호를 넘기지 않음, 개발자 문서 3-8)
 # =====================================================================
+
+# 컨테이너 로그 크기 한도(세 컨테이너 공통): 10MB 파일 3개까지, 컨테이너마다 최대 30MB.
+# 넘치면 가장 오래된 파일부터 지워져 오래된 로그는 남지 않는다. 서버 Docker 의 기본 로그 설정과 상관없이 이 값을 쓴다.
+# 바꾼 뒤에는 docker compose -f docker-compose.prod.yml up -d 로 컨테이너를 새로 만들어야 적용된다(이미 쌓인 로그는 그때 지워짐)
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: leave-postgres
     restart: unless-stopped
+    logging: *default-logging
     # DB 이름·사용자·비밀번호(POSTGRES_*)는 넘기지 않는다(2026-11-12 설정값 암호화).
     # postgres 이미지는 이 값들을 데이터 폴더가 비어 있을 때 처음 한 번만 쓰고, .env·secrets 의 값은 ENC(…) 암호문이라
     # postgres 가 풀 수 없다. 처음 만들기는 setup.sh(init-db)가 평문 임시 파일로 한 번 한다(개발자 문서 3-8).
@@ -41,6 +52,7 @@ services:
     pull_policy: never
     container_name: leave-backend
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,10 +68,13 @@ services:
       LICENSE_HOST: ${LICENSE_HOST}
       # 세션 쿠키 Secure 속성. HTTP 로 운영하는 모드 B 에서만 .env 에 false 지정
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      # 자동 로그아웃 시간(입력이 없을 때). 10m(분)·1h(시간)처럼 단위를 붙인다. 단위 없는 숫자면 앱이 켜지지 않는다.
+      # .env 에 줄이 없거나 비어 있으면 10m
+      SESSION_TIMEOUT: ${SESSION_TIMEOUT:-10m}
       # 메일 속 링크(로그인·비밀번호 재설정)의 기준 주소
       APP_ORIGIN: ${APP_ORIGIN}
       # 회사 SMTP (비밀번호는 Docker secret mail_password). 계정 메일 발송에 필수.
-      # MAIL_USERNAME·MAIL_FROM 은 .env 에 ENC(…) 로 넣는다(sudo bash setup.sh encrypt-config). 평문이어도 동작한다
+      # MAIL_USERNAME·MAIL_FROM 은 .env 에 ENC(…) 로 넣는다(bash setup.sh encrypt-config). 평문이어도 동작한다
       # 기본은 Google(Gmail·Google Workspace). 다른 메일 서비스면 .env 에 MAIL_HOST 를 적는다
       MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
       MAIL_PORT: ${MAIL_PORT:-587}
@@ -95,6 +110,7 @@ services:
     pull_policy: never
     container_name: leave-web
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       - backend
     environment:

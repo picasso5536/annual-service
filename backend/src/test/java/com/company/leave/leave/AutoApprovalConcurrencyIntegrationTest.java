@@ -116,8 +116,8 @@ class AutoApprovalConcurrencyIntegrationTest {
         jdbc = new JdbcTemplate(ds);
         employeeId = insertEmployee("emp@company.com", "홍길동", "2020-01-01");
         long leadId = insertEmployee("lead@company.com", "김팀장", "2015-01-01");
-        typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
-                + "annual_deduction_mode) VALUES ('CONDOLENCE', '경조사 휴가', 0, false, 'NONE') RETURNING id", Long.class);
+        typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, "
+                + "annual_deduction_mode) VALUES ('CONDOLENCE', '경조사 휴가', 0, 'NONE') RETURNING id", Long.class);
         long ruleId = jdbc.queryForObject("INSERT INTO special_leave_rules (name, days, leave_type_code, annual_limit) "
                 + "VALUES ('생일 반차', 0.5, 'CONDOLENCE', 1) RETURNING id", Long.class);
         birthday = new SpecialLeaveRule("생일 반차", new BigDecimal("0.5"), "CONDOLENCE", 0, 1);
