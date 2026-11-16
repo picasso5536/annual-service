@@ -171,6 +171,15 @@ env_set() {
   cat "$tmp" > .env
   rm -f "$tmp"
 }
+# .env 의 SESSION_TIMEOUT(자동 로그아웃 시간) 모양 검사. 비었거나 줄이 없으면 compose 가 10m 을 넘긴다.
+# 숫자 + m(분)·h(시간)만 받는다. 단위 없는 숫자(10)는 앱이 초로 읽으므로 막는다(앱도 켜질 때 같은 식으로 검사, SessionTimeoutSettingCheck)
+check_session_timeout() {
+  local v
+  v="$(env_get SESSION_TIMEOUT)"
+  [ -z "$v" ] && return 0
+  [[ "$v" =~ ^[1-9][0-9]*[mh]$ ]] && return 0
+  die ".env 의 SESSION_TIMEOUT 형식이 올바르지 않습니다. 숫자 뒤에 m(분) 또는 h(시간)을 붙여 SESSION_TIMEOUT=10m 이나 SESSION_TIMEOUT=1h 처럼 적은 뒤 다시 실행하세요(단위 없는 숫자는 초로 읽혀 쓸 수 없습니다. 비워 두면 10m)"
+}
 secret_get() { [ -f "secrets/$1" ] && cat "secrets/$1" || true; }
 secret_set() { printf '%s' "$2" > "secrets/$1"; chmod 644 "secrets/$1"; }
 

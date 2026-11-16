@@ -262,6 +262,8 @@ check_license() {
     *) c_info "멈췄습니다. .env 의 ${missing[*]} 를 채운 뒤 다시 실행하세요: vi $(pwd)/.env"; exit 1 ;;
   esac
 }
+# 자동 로그아웃 시간: 형식이 틀리면 앱이 켜지지 않으므로 DB 만들기·켜기 전에 멈춘다(묻기 전에)
+check_session_timeout
 check_license
 
 # ---- DB 처음 만들기 · 설정값 암호화 --------------------------------

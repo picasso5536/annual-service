@@ -283,6 +283,7 @@ MAIL_PORT=<포트>
 | `SITE_ADDRESS` | 웹 서버(Caddy)가 받을 주소. 모드 A 는 도메인, 모드 B 는 `:80` | `leave.example.com`(고침) |
 | `APP_ORIGIN` | 브라우저에 입력하는 주소(`https://`·`http://` 포함) | `https://leave.example.com`(고침) |
 | `SESSION_COOKIE_SECURE` | 로그인 쿠키를 HTTPS 에서만 보낼지. 모드 B 는 `false` | `true` |
+| `SESSION_TIMEOUT` | 자동 로그아웃 시간(입력이 없을 때). 숫자 뒤에 `m`(분) 또는 `h`(시간): `10m`, `30m`, `1h` | `10m` |
 | `POSTGRES_DB`·`POSTGRES_USER` | DB 이름·사용자. **DB 를 처음 만들기 전에만** 바꿀 수 있고, 그 뒤엔 `setup.sh` 가 `ENC(…)` 로 바꿔 둠 | `annual_leave`·`leave` |
 | `LICENSE_KEY`·`LICENSE_HOST` | 발급받은 라이선스와 설치처(14장) | (빈 값, 꼭 넣음) |
 | `MAIL_HOST`·`MAIL_PORT`·`MAIL_AUTH`·`MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED` | 메일 서버(8-2) | `smtp.gmail.com`·`587`·`true`·`true`·`true` |
@@ -293,7 +294,11 @@ MAIL_PORT=<포트>
 - 값 줄 끝에는 설명(`#`)을 붙이지 말고 `KEY=값` 모양으로만 적습니다. 설명은 줄 위에 씁니다. 스크립트는 `.env` 를 docker compose 와 같은 규칙으로 읽지만(따옴표 없는 값은 앞뒤 공백을 지우고 ` #` 부터 주석으로 버림), `\` 이스케이프·`$변수` 풀기까지 따라 하지는 않습니다.
 - `.env` 를 Windows 에서 고쳐 올려도(줄 끝 CRLF) 스크립트는 값 끝의 CR 을 지우고 읽습니다.
 - `BACKUP_DIR` 에 공백·`#`·`$`·따옴표·`\`·`:` 가 들어 있으면 스크립트가 아무것도 바꾸지 않고 멈춥니다.
-- 세션 유지 시간(`SESSION_TIMEOUT`, 기본 10분)은 `docker-compose.prod.yml` 이 앱에 넘기지 않아 `.env` 에 적어도 쓰이지 않습니다.
+- 자동 로그아웃 시간(`SESSION_TIMEOUT`)은 클릭·키보드·스크롤 입력이 없을 때 로그아웃까지의 시간이며, 서버 세션과 화면의 남은 시간 표시가 같은 값을 씁니다.
+  - **단위를 꼭 붙입니다**: `10m`(10분), `1h`(1시간)처럼 1 이상의 숫자 뒤에 `m` 이나 `h` 만 씁니다. 단위 없는 숫자(`10`)는 앱이 초로 읽어 10초 만에 로그아웃되므로 받지 않습니다. `s`(초)·`d`(일)·공백·`0m` 도 받지 않습니다.
+  - 형식이 틀리면 `setup.sh` 가 켜기 전에 멈추고, `up -d` 로 바로 켰으면 앱이 켜지지 않고 로그에 `설정 SESSION_TIMEOUT 의 형식이 올바르지 않습니다` 가 남습니다(값은 로그에 나오지 않음). `.env` 를 고친 뒤 다시 켭니다.
+  - 줄이 없거나 비어 있으면 `10m` 입니다. 2026-11-16 전에 만든 `.env` 는 줄이 없어도 그대로 10분으로 켜집니다.
+  - 바꾸려면 이 줄을 고친 뒤 `docker compose -f docker-compose.prod.yml up -d` 로 backend 를 다시 만듭니다(`restart` 는 새 값을 읽지 않음).
 - **이미 켠 뒤에 `.env` 를 고쳤으면** `bash setup.sh` 또는 `docker compose -f docker-compose.prod.yml up -d` 로 다시 켭니다. 바뀐 값을 쓰는 컨테이너만 새로 만들어집니다. `restart` 는 컨테이너를 새로 만들지 않아 `.env` 의 새 값을 읽지 않습니다.
 
 ### 8-2. 메일(SMTP) 설정

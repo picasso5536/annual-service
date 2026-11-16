@@ -56,6 +56,9 @@ services:
       LICENSE_HOST: ${LICENSE_HOST}
       # 세션 쿠키 Secure 속성. HTTP 로 운영하는 모드 B 에서만 .env 에 false 지정
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      # 자동 로그아웃 시간(입력이 없을 때). 10m(분)·1h(시간)처럼 단위를 붙인다. 단위 없는 숫자면 앱이 켜지지 않는다.
+      # .env 에 줄이 없거나 비어 있으면 10m
+      SESSION_TIMEOUT: ${SESSION_TIMEOUT:-10m}
       # 메일 속 링크(로그인·비밀번호 재설정)의 기준 주소
       APP_ORIGIN: ${APP_ORIGIN}
       # 회사 SMTP (비밀번호는 Docker secret mail_password). 계정 메일 발송에 필수.
