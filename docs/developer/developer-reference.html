@@ -966,7 +966,7 @@ npm run dev</code></pre>
 docker compose version</code></pre>
 <p><strong>버전이 조회되면 설치되어 있는 것이다.</strong> 둘 다 조회되면 3-2 ①과 3-4 를 건너뛰고, 조회되지 않는 것은 3-2 ①에서 받아 3-4 에서 설치한다.</p>
 
-<p><strong class="step">⑤ 예전 설치 확인 (서버에 Docker가 있을때)</strong><br>
+<p><strong class="step">⑤ 예전 설치 확인 (서버에 Docker 가 있을 때)</strong><br>
 서버에 예전에 설치한 연차관리가 남아 있는지 본다.</p>
 <pre><code>docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'</code></pre>
 <p><strong><code>leave-web</code>, <code>leave-backend</code>, <code>leave-postgres</code> 가 없어야 한다.</strong> 있으면 <a href="#s3-13-old-install"><strong>3-13 예전 설치가 남아 있을 때</strong></a>를 먼저 한다. <span class="dim">새 설치와 컨테이너 이름, 포트(80·443), DB 볼륨 이름이 같아 함께 켤 수 없다. Docker 가 없는 서버는 예전 설치도 없으므로 건너뛴다.</span></p>
@@ -981,7 +981,7 @@ docker compose version</code></pre>
 <h3 id="s3-2"><span class="badge">3-2</span> <span class="ttl">PC 에서 준비</span></h3>
 <p>서버에 필요한 파일은 모두 작업 PC(Windows)에서 만든다. <strong>처음 설치할 때는 ①·②를, 새 버전으로 바꿀 때는 ②만</strong> 한다. <span class="dim">서버는 인터넷에 닿지 않고 저장소도 빌드 도구도 없기 때문이다.</span></p>
 
-<h4>① Docker 설치 파일 5개 받기 (서버에 Docker가 없을때)</h4>
+<h4>① Docker 설치 파일 5개 받기 (서버에 Docker 가 없을 때)</h4>
 <p><a href="#s3-1"><strong>3-1 ②</strong></a>에서 조회한 OS(<code>ID</code>)와 <code>VERSION_CODENAME</code> 에 맞는 폴더를 브라우저로 열어 패키지 5개의 파일을 받는다.</p>
 <table>
   <tr><th>서버 OS</th><th>받을 폴더(<code>&lt;…&gt;</code> 는 3-1 의 값)</th></tr>
@@ -1451,7 +1451,7 @@ snap remove docker</code></pre>
   </div>
   <div class="tip" id="s3-13-docker-compose">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><code>install.sh</code> 가 "compose 플러그인(docker compose)이 없습니다"로 멈춘다.</span></div>
-    <p>서버에 Docker 만 있고 compose v2 플러그인이 없다. <code>docker-compose</code>(하이픈, 옛 v1)만 있어도 같다. <a href="#s3-2"><strong>3-2 ①</strong></a>과 같은 폴더에서 <code>docker-compose-plugin</code> 파일 하나를 받아 <code>dpkg -i</code> 로 설치한다. OS 저장소의 Docker(<code>docker.io</code>)를 쓰는 서버는 그 저장소의 compose v2 패키지(Ubuntu 는 <code>docker-compose-v2</code>)를 설치한다.</p>
+    <p>서버에 Docker 만 있고 compose v2 플러그인이 없다. <code>docker-compose</code>(하이픈, 옛 v1)만 있어도 같다. <a href="#s3-2"><strong>3-2 ①</strong></a>과 같은 폴더에서 <code>docker-compose-plugin</code> 파일 하나를 받아 <code>dpkg -i</code> 로 설치한다(CentOS·RHEL 계열은 <code>dnf install -y</code>). OS 저장소의 Docker(<code>docker.io</code>)를 쓰는 서버는 그 저장소의 compose v2 패키지(Ubuntu 는 <code>docker-compose-v2</code>)를 설치한다.</p>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-2"><strong>3-2</strong></a></span></div>
   </div>
 </div>
