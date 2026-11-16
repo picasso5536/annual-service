@@ -112,9 +112,6 @@ public class Employee extends BaseTimeEntity {
     @OneToMany(mappedBy = "employee", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private Set<RoleAssignment> roleAssignments = new LinkedHashSet<>();
 
-    // self_auto_approve_requests·self_auto_approve_cancellations 열(V17, 예전 "내 연차 자동 승인")은 본인 설정을 없애
-    // (2026-10-20, 최상위 팀장은 자기 부서 설정을 따름) 읽지 않는다. 열은 DB 에 남긴다(기본값 FALSE 라 새 행을 넣어도 문제없다).
-
     private Employee(Builder b) {
         this.email = b.email;
         this.passwordHash = b.passwordHash;
