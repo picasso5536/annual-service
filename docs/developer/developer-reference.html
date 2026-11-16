@@ -464,16 +464,17 @@
     <ol>
       <li class="toc-part">준비</li>
       <li><a href="#s2-1">2-1 필수 도구</a></li>
-      <li><a href="#s2-2">2-2 로컬 비밀값</a></li>
-      <li class="toc-part">기본: 서버와 같은 모양</li>
-      <li><a href="#s2-3">2-3 테스트 환경(testenv)</a></li>
-      <li class="toc-part">선택: 코드 고치며 보기</li>
-      <li><a href="#s2-4">2-4 로컬 데이터베이스</a></li>
-      <li><a href="#s2-5">2-5 백엔드 실행</a></li>
-      <li><a href="#s2-6">2-6 프런트엔드 실행</a></li>
+      <li class="toc-part">도커로 실행(기본)</li>
+      <li><a href="#s2-2">2-2 테스트 환경(testenv) 켜기</a></li>
+      <li><a href="#s2-3">2-3 코드가 바뀌었을 때</a></li>
+      <li class="toc-part">로컬 실행(선택)</li>
+      <li><a href="#s2-4">2-4 로컬 비밀값</a></li>
+      <li><a href="#s2-5">2-5 로컬 데이터베이스</a></li>
+      <li><a href="#s2-6">2-6 백엔드 실행</a></li>
+      <li><a href="#s2-7">2-7 프런트엔드 실행</a></li>
       <li class="toc-part">참고</li>
-      <li><a href="#s2-7">2-7 초기 계정과 초기 데이터</a></li>
-      <li><a href="#s2-8">2-8 테스트 실행</a></li>
+      <li><a href="#s2-8">2-8 초기 계정과 초기 데이터</a></li>
+      <li><a href="#s2-9">2-9 테스트 실행</a></li>
     </ol>
   </li>
   <li><a href="#s3"><svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4l13 8-13 8z"/></svg><span class="lbl">3. 빌드와 배포</span></a>
@@ -840,10 +841,10 @@
 <!-- ===================================================== -->
 <h2 id="s2"><span class="num">2<span class="vh">.</span></span> <span class="ttl">로컬 개발 환경 구성과 실행</span></h2>
 <div class="chapter-intro">
-<p>개발자 PC 에서 앱을 켜고 확인하는 방법이다. 어느 방법이든 DB 는 Docker 로 띄우므로 Docker Desktop 이 필요하다. 기능 확인은 서버와 같은 모양(jar·<code>prod</code> 프로필·Caddy)을 모두 Docker 로 띄우는 <a href="#s2-3">2-3 장 테스트 환경(testenv)</a> 으로 한다. 코드를 고치면서 바로 확인할 때만 DB 만 Docker 로 띄우고 백엔드·프런트엔드를 PC 에서 직접 실행한다(<a href="#s2-4">2-4</a>~<a href="#s2-6">2-6 장</a>). 서버 설치는 <a href="#s3">3장</a>이다.</p>
+<p>개발자 PC 에서 앱을 켜고 확인하는 방법이다. 기본은 서버와 같은 모양(jar·<code>prod</code> 프로필·Caddy)을 모두 Docker 로 띄우는 테스트 환경(testenv)이며, 기능 확인은 이것으로 한다(<a href="#s2-2">2-2</a>~<a href="#s2-3">2-3 장</a>). 코드를 고치면서 바로 확인할 때만 DB 만 Docker 로 띄우고 백엔드·프런트엔드를 PC 에서 직접 실행한다(로컬 실행, <a href="#s2-4">2-4</a>~<a href="#s2-7">2-7 장</a>). 서버 설치는 <a href="#s3">3장</a>이다.</p>
 </div>
 
-<p class="part-label">준비 <span class="dim">(2-1 ~ 2-2)</span></p>
+<p class="part-label">준비 <span class="dim">(2-1)</span></p>
 <section class="card">
 <h3 id="s2-1"><span class="badge">2-1</span> <span class="ttl">필수 도구</span></h3>
 <table>
@@ -855,16 +856,10 @@
 </table>
 
 </section>
-<section class="card">
-<h3 id="s2-2"><span class="badge">2-2</span> <span class="ttl">로컬 비밀값</span></h3>
-<p>local 프로필은 <code>./application-secret.yml</code> 또는 <code>./backend/application-secret.yml</code> 을 선택적으로 읽는다. 이 파일은 <code>.gitignore</code> 대상이며 개인정보 암호화 키(<code>app.crypto.key</code>, 16진수 64자리, <code>openssl rand -hex 32</code> 로 생성. 마스터 키이며 운영 설정값 <code>ENC(…)</code> 도 이 키로 푼다), 공휴일 API 키(<code>app.holiday-api.service-key</code>)와 SMTP 계정(<code>spring.mail.username</code>, <code>spring.mail.password</code>)을 넣는다. 암호화 키는 필수여서 없으면 기동되지 않는다. 나머지 두 값이 없어도 기동된다. 공휴일 API 키가 없으면 API 를 부르지 않고, 올해 고정 양력 공휴일(8일) 중 빠진 날짜만 넣는다(8-14 장). 메일은 로컬 1025 포트(인증 없음)로 보낸다. 로컬 DB 에 이미 암호화된 데이터가 있으면 그때 쓴 키를 그대로 둔다. 키를 바꾸면 기존 값을 풀 수 없다.</p>
-<p>testenv 는 마스터 키를 따로 쓰고(<code>testenv/secrets/master_key</code>, 2-3 장), 이 파일에서는 공휴일 API 키가 있으면 같은 값을 복사해 쓴다.</p>
 
-</section>
-
-<p class="part-label">기본: 서버와 같은 모양으로 켜기 <span class="dim">(2-3)</span></p>
+<p class="part-label">도커로 실행 <span class="dim">(기본, 2-2 ~ 2-3)</span></p>
 <section class="card">
-<h3 id="s2-3"><span class="badge">2-3</span> <span class="ttl">테스트 환경(testenv)</span></h3>
+<h3 id="s2-2"><span class="badge">2-2</span> <span class="ttl">테스트 환경(testenv) 켜기</span></h3>
 <p><code>testenv/</code> 는 운영과 같은 구성(Caddy → 배포용 jar(prod 프로필) → PostgreSQL)에 가짜 메일 서버 mailpit 을 더한 별도 compose 프로젝트(<code>annual-leave-test</code>)이다. 기능 확인과 취약점 점검은 이 환경으로 한다. 개발용 포트(5432, 8080, 5173)와 겹치지 않는다. 명령은 모두 저장소 맨 위 폴더에서 PowerShell 로 실행한다.</p>
 
 <p><strong class="step">① 준비</strong></p>
@@ -914,18 +909,6 @@ docker compose -f testenv\docker-compose.yml stop              <span class="cm">
 docker compose -f testenv\docker-compose.yml start             <span class="cm"># 멈춘 것을 다시 켬</span></code></pre>
 <p class="small">완전히 지울 때는 <code>docker compose -f testenv\docker-compose.yml down -v</code> 다. <strong>DB·백업·메일 데이터가 모두 지워진다.</strong> <code>testenv/secrets/</code> 의 파일은 남는다.</p>
 
-<p><strong class="step">⑤ 코드가 바뀌었을 때</strong><br>
-지금 DB 를 저장소 밖 폴더(예: <code>C:\temp</code>)에 먼저 덤프한 뒤 다시 켠다.</p>
-<pre><code>docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc -f /tmp/testenv.dump
-docker cp annual-leave-test-postgres-1:/tmp/testenv.dump C:\temp\testenv-20261116.dump   <span class="cm"># 파일 이름의 날짜는 그날로</span>
-.\testenv\setup.ps1</code></pre>
-<p class="small">덤프는 컨테이너 안에서 만든 뒤 <code>docker cp</code> 로 꺼낸다. PowerShell 5.1 의 <code>&gt;</code> 로 받으면 파일이 깨진다. 덤프 파일은 저장소 안에 두지 않는다.</p>
-<p>덤프로 되돌릴 때는 backend 를 멈춘 상태에서 복원한다.</p>
-<pre><code>docker compose -f testenv\docker-compose.yml stop backend
-docker cp C:\temp\testenv-20261116.dump annual-leave-test-postgres-1:/tmp/restore.dump
-docker exec annual-leave-test-postgres-1 pg_restore -U leave -d annual_leave --clean --if-exists --no-owner --single-transaction /tmp/restore.dump
-docker compose -f testenv\docker-compose.yml start backend</code></pre>
-
 <p><strong class="step">서버 설치(3장)와 다른 점</strong></p>
 <table>
   <tr><th>항목</th><th>testenv</th><th>서버(3장)</th></tr>
@@ -936,30 +919,60 @@ docker compose -f testenv\docker-compose.yml start backend</code></pre>
 <p class="small">앱 동작은 서버와 같지만, 설치 묶음·설치 스크립트·Docker 설치·리눅스 폴더 권한은 testenv 로 확인되지 않는다. 이것들은 서버에서 3장대로 설치하며 확인한다.</p>
 
 </section>
-
-<p class="part-label">선택: 코드를 고치면서 보기 <span class="dim">(2-4 ~ 2-6)</span></p>
 <section class="card">
-<h3 id="s2-4"><span class="badge">2-4</span> <span class="ttl">로컬 데이터베이스</span></h3>
-<p>코드를 고치면서 볼 때는 DB 만 Docker 로 띄운다.</p>
+<h3 id="s2-3"><span class="badge">2-3</span> <span class="ttl">코드가 바뀌었을 때(새 코드 적용)</span></h3>
+<p>코드가 바뀌면(main 병합 등) testenv 를 다시 켜서 새 코드로 바꾼다. DB 데이터는 그대로 남지만, 되돌릴 때를 대비해 지금 DB 를 먼저 덤프한다.</p>
+
+<p><strong class="step">① 덤프</strong><br>
+지금 DB 를 저장소 밖 폴더(예: <code>C:\temp</code>)에 저장한다.</p>
+<pre><code>docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc -f /tmp/testenv.dump
+docker cp annual-leave-test-postgres-1:/tmp/testenv.dump C:\temp\testenv-20261116.dump   <span class="cm"># 파일 이름의 날짜는 그날로</span></code></pre>
+<p class="small">덤프는 컨테이너 안에서 만든 뒤 <code>docker cp</code> 로 꺼낸다. PowerShell 5.1 의 <code>&gt;</code> 로 받으면 파일이 깨진다. 덤프 파일은 저장소 안에 두지 않는다.</p>
+
+<p><strong class="step">② 다시 켜기</strong><br>
+<a href="#s2-2"><strong>2-2 ②</strong></a>와 같은 명령이다.</p>
+<pre><code>.\testenv\setup.ps1</code></pre>
+<p><strong>마지막에 <code>준비 완료</code> 가 나와야 한다.</strong> <span class="dim">jar 와 이미지를 새로 만들고 컨테이너를 바꿔 켠다. DB 는 그대로이며, 새 코드에 DB 구조 변경이 있으면 앱이 켜질 때 적용한다(Flyway). 테스트 데이터는 다시 넣지 않는다.</span></p>
+
+<p><strong class="step">③ 되돌리기</strong> <span class="dim">(필요할 때만)</span><br>
+①의 덤프로 되돌릴 때는 backend 를 멈춘 상태에서 복원한다.</p>
+<pre><code>docker compose -f testenv\docker-compose.yml stop backend
+docker cp C:\temp\testenv-20261116.dump annual-leave-test-postgres-1:/tmp/restore.dump
+docker exec annual-leave-test-postgres-1 pg_restore -U leave -d annual_leave --clean --if-exists --no-owner --single-transaction /tmp/restore.dump
+docker compose -f testenv\docker-compose.yml start backend</code></pre>
+
+</section>
+
+<p class="part-label">로컬 실행 <span class="dim">(선택: IntelliJ 로 코드를 고치면서 보기, 2-4 ~ 2-7)</span></p>
+<section class="card">
+<h3 id="s2-4"><span class="badge">2-4</span> <span class="ttl">로컬 비밀값(application-secret.yml)</span></h3>
+<p>로컬 실행(IntelliJ·<code>bootRun</code>)은 <code>local</code> 프로필(<code>application.yml</code> + <code>application-local.yml</code>)로 켜지고, 비밀값은 이 파일에서 읽는다. testenv 는 <code>prod</code> 프로필로 켜지며 비밀값을 <code>testenv/secrets/</code> 에 따로 두므로 이 파일이 필요 없다(이 파일에 공휴일 API 키가 있으면 같은 값을 복사해 쓰기만 한다).</p>
+<p>local 프로필은 <code>./application-secret.yml</code> 또는 <code>./backend/application-secret.yml</code> 을 선택적으로 읽는다. 이 파일은 <code>.gitignore</code> 대상이며 개인정보 암호화 키(<code>app.crypto.key</code>, 16진수 64자리, <code>openssl rand -hex 32</code> 로 생성. 마스터 키이며 운영 설정값 <code>ENC(…)</code> 도 이 키로 푼다), 공휴일 API 키(<code>app.holiday-api.service-key</code>)와 SMTP 계정(<code>spring.mail.username</code>, <code>spring.mail.password</code>)을 넣는다. 암호화 키는 필수여서 없으면 기동되지 않는다. 나머지 두 값이 없어도 기동된다. 공휴일 API 키가 없으면 API 를 부르지 않고, 올해 고정 양력 공휴일(8일) 중 빠진 날짜만 넣는다(8-14 장). 메일은 로컬 1025 포트(인증 없음)로 보낸다. 로컬 DB 에 이미 암호화된 데이터가 있으면 그때 쓴 키를 그대로 둔다. 키를 바꾸면 기존 값을 풀 수 없다.</p>
+
+
+</section>
+<section class="card">
+<h3 id="s2-5"><span class="badge">2-5</span> <span class="ttl">로컬 데이터베이스</span></h3>
+<p>로컬 실행도 DB 는 Docker 로 띄운다.</p>
 <pre><code>docker compose up -d postgres</code></pre>
 <p><code>docker-compose.yml</code> 의 postgres 서비스는 127.0.0.1:5432 에만 노출되며 접속 정보는 DB <code>annual_leave</code>, 사용자 <code>leave</code>, 비밀번호 <code>leave1234</code> 이다. 데이터는 볼륨 <code>pgdata</code> 에 보존된다. testenv 의 DB(15432)와는 다른 DB 다.</p>
 
 </section>
 <section class="card">
-<h3 id="s2-5"><span class="badge">2-5</span> <span class="ttl">백엔드 실행</span></h3>
+<h3 id="s2-6"><span class="badge">2-6</span> <span class="ttl">백엔드 실행</span></h3>
 <pre><code>.\gradlew.bat :backend:bootRun        # Windows
 ./gradlew :backend:bootRun            # Linux, macOS</code></pre>
 <ul>
   <li>IntelliJ 에서는 저장소에 들어 있는 실행 설정 <code>backend (local)</code> 또는 <code>backend bootRun (local)</code>(<code>.run/</code>)을 쓴다. 둘 다 local 프로필로 켠다.</li>
-  <li><code>bootRun</code> 태스크는 <code>--spring.profiles.active=local</code> 을 강제로 붙인다. 기동 시 Flyway 가 마이그레이션을 적용하고 초기 데이터(2-7 장)를 넣는다.</li>
+  <li><code>bootRun</code> 태스크는 <code>--spring.profiles.active=local</code> 을 강제로 붙인다. 기동 시 Flyway 가 마이그레이션을 적용하고 초기 데이터(2-8 장)를 넣는다.</li>
   <li>API 는 8080 포트, Swagger UI 는 <code>http://localhost:8080/swagger-ui</code> 에서 확인한다(local 프로필에서만 활성).</li>
-  <li>local 프로필도 개인정보 암호화 키가 필요하다. <code>backend/application-secret.yml</code> 에 <code>app.crypto.key</code> 가 없으면 기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 로 실패한다(2-2 장, 6-10 장).</li>
+  <li>local 프로필도 개인정보 암호화 키가 필요하다. <code>backend/application-secret.yml</code> 에 <code>app.crypto.key</code> 가 없으면 기동 시 "개인정보 암호화 키(app.crypto.key)가 없습니다" 로 실패한다(2-4 장, 6-10 장).</li>
 </ul>
 <div class="warn"><strong>프로필 규칙.</strong> <code>application.yml</code> 의 기본 활성 프로필은 <code>prod</code> 이다. jar 를 직접 실행하면서 <code>SPRING_PROFILES_ACTIVE=local</code> 을 주지 않으면 운영 설정으로 기동하며, 이때 <code>DB_NAME</code>(<code>DB_URL</code> 을 주지 않을 때)·<code>DB_USERNAME</code>·DB 비밀번호와 마스터 키에 기본값이 없어 기동에 실패한다. 로컬 실행은 반드시 <code>bootRun</code> 또는 <code>--spring.profiles.active=local</code> 로 한다. <code>bootJar</code> 로 만든 jar 에는 <code>application-local.yml</code> 이 들어 있지 않으므로(2026-11-12), jar 를 local 프로필로 켜려면 실행 폴더에 그 파일을 둔다.</div>
 
 </section>
 <section class="card">
-<h3 id="s2-6"><span class="badge">2-6</span> <span class="ttl">프런트엔드 실행</span></h3>
+<h3 id="s2-7"><span class="badge">2-7</span> <span class="ttl">프런트엔드 실행</span></h3>
 <pre><code>cd frontend
 npm ci
 npm run dev</code></pre>
@@ -972,9 +985,9 @@ npm run dev</code></pre>
 
 </section>
 
-<p class="part-label">참고 <span class="dim">(2-7 ~ 2-8)</span></p>
+<p class="part-label">참고 <span class="dim">(2-8 ~ 2-9)</span></p>
 <section class="card">
-<h3 id="s2-7"><span class="badge">2-7</span> <span class="ttl">초기 계정과 초기 데이터</span></h3>
+<h3 id="s2-8"><span class="badge">2-8</span> <span class="ttl">초기 계정과 초기 데이터</span></h3>
 <table>
   <tr><th>항목</th><th>내용</th><th>근거</th></tr>
   <tr><td>관리자 계정</td><td>Flyway V1 이 DB 를 처음 만들 때 한 번 넣는다. 로그인 ID <code>admin</code>(employees.email), 이름 "시스템관리자", 역할 SYSTEM_ADMIN, <code>system_account = true</code>, <code>password_change_required = true</code>, 입사일은 설치한 날, 소속은 같은 V1 이 넣는 최상위 부서 "전체". 비밀번호는 V1 에 적힌 고정 BCrypt 해시이며 설정으로 바꿀 수 없다(값은 이 문서에 적지 않는다). 첫 로그인 때 아이디와 비밀번호를 함께 바꿔야 한다(아래 경고)</td><td><code>db/migration/V1__baseline.sql</code> 끝, <code>db/migration/README.md</code></td></tr>
@@ -983,12 +996,12 @@ npm run dev</code></pre>
   <tr><td>경조사·공가 규정</td><td>처음 설치일 때(휴가 종류 테이블이 비어 있음) 규정 테이블도 비어 있으면 6건 생성(8-13 장). 관리자가 지운 규정은 재시작해도 되살리지 않는다</td><td>같은 클래스</td></tr>
   <tr><td>공휴일</td><td>기동 시 올해 공휴일이 한 건도 없으면 동기화한다. 키가 있으면 API 로 올해·내년을 받고, 올해를 받지 못했거나 키가 없으면 올해 고정 양력 공휴일 8일(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스)을 넣는다. 키가 없고 올해 공휴일이 있어도 고정 날짜 중 빠진 것이 있으면 그 날짜만 넣는다. 음력·대체·임시 공휴일은 넣지 않는다(8-14 장)</td><td><code>calendar/holiday/HolidayStartupSync</code>, <code>HolidaySyncService.syncWithFallback</code>, <code>FixedHolidays</code></td></tr>
 </table>
-<p class="small">testenv 는 테스트 데이터를 넣을 때 관리 계정을 <code>sysadmin</code> 으로 바꿔 둔다(2-3 장).</p>
+<p class="small">testenv 는 테스트 데이터를 넣을 때 관리 계정을 <code>sysadmin</code> 으로 바꿔 둔다(2-2 장).</p>
 <div class="warn">새로 설치한 DB 에서는 첫 로그인 때 <code>admin</code> 계정의 아이디와 비밀번호를 함께 바꿔야 한다(<code>POST /api/auth/initial-account</code>, 화면은 강제 변경 창의 "새 아이디" 칸). 새 아이디는 <code>admin</code> 이 아니어야 하고(대소문자·앞뒤 공백 무시) <code>@</code> 를 쓸 수 없으며 다른 계정과 겹치면 안 된다. 바꾸기 전에는 로그인·CSRF 토큰·내 정보·로그아웃(자동 로그아웃 포함)·처음 관리 계정 변경·라이선스 상태 외의 모든 API 가 403 <code>INITIAL_ACCOUNT_CHANGE_REQUIRED</code> 로 거부된다. 일반 비밀번호 변경(<code>PATCH /api/employees/me/password</code>)도 거부된다. 바꾸면 그 계정의 모든 세션이 끝나고 새 아이디로 다시 로그인한다(6-1 장, 운영 절차는 <a href="#s3-9">3-9 장</a>).</div>
 
 </section>
 <section class="card">
-<h3 id="s2-8"><span class="badge">2-8</span> <span class="ttl">테스트 실행</span></h3>
+<h3 id="s2-9"><span class="badge">2-9</span> <span class="ttl">테스트 실행</span></h3>
 <pre><code>.\gradlew.bat :backend:test                                   # 전체
 .\gradlew.bat :backend:test --tests "*LeaveRequestService*"   # 패턴 지정
 .\gradlew.bat :backend:test :backend:jacocoTestReport         # 커버리지 → backend/build/reports/jacoco/test/html/index.html</code></pre>
@@ -1953,10 +1966,10 @@ app:                                          <span class="cm"># 우리 앱 설�
 </section>
 <section class="card">
 <h3 id="s4-2"><span class="badge">4-2</span> <span class="ttl">local 프로필</span></h3>
-<p><code>application-local.yml</code>. 로컬에서 <code>bootRun</code> 하면 켜진다. 4-1 공통 설정 위에 이 파일에 있는 값만 덮어쓴다. <code>bootJar</code> 는 이 파일을 jar 에서 뺀다(<code>build.gradle.kts</code> 의 <code>exclude("application-local.yml")</code>, 2026-11-12). 그래서 jar 를 local 프로필로 켜려면 이 파일을 실행 폴더에 따로 두어야 한다(2-5 장).</p>
+<p><code>application-local.yml</code>. 로컬에서 <code>bootRun</code> 하면 켜진다. 4-1 공통 설정 위에 이 파일에 있는 값만 덮어쓴다. <code>bootJar</code> 는 이 파일을 jar 에서 뺀다(<code>build.gradle.kts</code> 의 <code>exclude("application-local.yml")</code>, 2026-11-12). 그래서 jar 를 local 프로필로 켜려면 이 파일을 실행 폴더에 따로 두어야 한다(2-6 장).</p>
 <pre class="yml"><code>spring:
   config:
-    import:                                   <span class="cm"># 로컬 비밀값 파일(git 제외, 2-2 장). 없어도 켜진다</span>
+    import:                                   <span class="cm"># 로컬 비밀값 파일(git 제외, 2-4 장). 없어도 켜진다</span>
       - optional:file:./application-secret.yml  <span class="cm"># backend/ 에서 실행할 때(bootRun)</span>
       - optional:file:./backend/application-secret.yml  <span class="cm"># 루트에서 실행할 때</span>
   datasource:
@@ -1989,8 +2002,8 @@ logging:
     com.company.leave: DEBUG
     org.hibernate.SQL: DEBUG</code></pre>
 <ul>
-  <li><strong>관리 계정</strong>: 로컬도 새 DB 에서는 첫 로그인 때 <code>admin</code> 의 아이디와 비밀번호를 함께 바꿔야 한다(2-7 장). 이를 끄는 설정은 없다(예전의 <code>app.admin.initial-password</code> 는 2026-11-12 에 없어졌다).</li>
-  <li><strong>암호화 키(<code>app.crypto.key</code>)</strong>는 이 파일에 없다. 없으면 앱이 켜지지 않으므로 <code>backend/application-secret.yml</code> 에 넣는다(2-2 장).</li>
+  <li><strong>관리 계정</strong>: 로컬도 새 DB 에서는 첫 로그인 때 <code>admin</code> 의 아이디와 비밀번호를 함께 바꿔야 한다(2-8 장). 이를 끄는 설정은 없다(예전의 <code>app.admin.initial-password</code> 는 2026-11-12 에 없어졌다).</li>
+  <li><strong>암호화 키(<code>app.crypto.key</code>)</strong>는 이 파일에 없다. 없으면 앱이 켜지지 않으므로 <code>backend/application-secret.yml</code> 에 넣는다(2-4 장).</li>
 </ul>
 
 </section>
@@ -2599,7 +2612,7 @@ logging:
 <p>각 버전이 DB 에 무엇을 바꿨는지 한 줄로 적는다. 날짜는 파일을 처음 커밋한 날이다(연-월-일, 26 = 2026년). 자세한 이유는 파일 머리 주석과 관련 결정 문서에 있다. V34·V35 는 SQL 파일이 없는 자바 마이그레이션이다(5-1 장).</p>
 <table>
   <tr><th>버전</th><th>날짜</th><th>바뀐 것</th></tr>
-  <tr><td>V1</td><td class="date">26-10-06</td><td>기준 스키마. 개발 중에 쌓인 옛 V1~V27 을 그 결과 그대로 한 파일로 합쳤다(운영 DB 가 생기기 전, 커밋 f76fe20). 테이블 20개: <code>departments</code>, <code>employees</code>, <code>employee_roles</code>, <code>password_reset_tokens</code>, <code>spring_session</code>, <code>spring_session_attributes</code>, <code>leave_policy</code>, <code>leave_types</code>, <code>special_leave_rules</code>, <code>service_award_rules</code>, <code>blackout_periods</code>, <code>leave_balances</code>, <code>leave_requests</code>, <code>holidays</code>, <code>calendar_events</code>, <code>notifications</code>, <code>audit_logs</code>, <code>promotion_notices</code>, <code>scheduled_job_runs</code>, <code>one_time_tasks</code>. 파일 끝에서 최상위 부서 "전체", 처음 관리 계정 <code>admin</code>(고정 BCrypt 해시, <code>system_account</code>·<code>password_change_required</code> true), 그 계정의 SYSTEM_ADMIN 권한 줄을 넣는다(2026-11-12 에 더함, 5-1 장의 예외). 정책·휴가 종류·경조사·공가 규정은 <code>LeaveDataInitializer</code>, 공휴일은 <code>HolidayStartupSync</code> 가 앱이 처음 뜰 때 넣는다(2-7 장). (11-12 INSERT 추가로 체크섬이 바뀌었다)</td></tr>
+  <tr><td>V1</td><td class="date">26-10-06</td><td>기준 스키마. 개발 중에 쌓인 옛 V1~V27 을 그 결과 그대로 한 파일로 합쳤다(운영 DB 가 생기기 전, 커밋 f76fe20). 테이블 20개: <code>departments</code>, <code>employees</code>, <code>employee_roles</code>, <code>password_reset_tokens</code>, <code>spring_session</code>, <code>spring_session_attributes</code>, <code>leave_policy</code>, <code>leave_types</code>, <code>special_leave_rules</code>, <code>service_award_rules</code>, <code>blackout_periods</code>, <code>leave_balances</code>, <code>leave_requests</code>, <code>holidays</code>, <code>calendar_events</code>, <code>notifications</code>, <code>audit_logs</code>, <code>promotion_notices</code>, <code>scheduled_job_runs</code>, <code>one_time_tasks</code>. 파일 끝에서 최상위 부서 "전체", 처음 관리 계정 <code>admin</code>(고정 BCrypt 해시, <code>system_account</code>·<code>password_change_required</code> true), 그 계정의 SYSTEM_ADMIN 권한 줄을 넣는다(2026-11-12 에 더함, 5-1 장의 예외). 정책·휴가 종류·경조사·공가 규정은 <code>LeaveDataInitializer</code>, 공휴일은 <code>HolidayStartupSync</code> 가 앱이 처음 뜰 때 넣는다(2-8 장). (11-12 INSERT 추가로 체크섬이 바뀌었다)</td></tr>
   <tr><td>V2</td><td class="date">26-10-06</td><td>휴가 종류의 연차 차감 방식을 칸 하나로: <code>leave_types.annual_deduction_mode</code>(DEDUCT·EXHAUST_FIRST·NONE) 추가, 옛 두 칸 <code>deduct_from_annual</code>·<code>requires_annual_exhausted</code> 에서 값을 옮김(옛 칸은 남김).</td></tr>
   <tr><td>V3</td><td class="date">26-10-06</td><td><code>leave_types.allowed_during_blackout</code>(금지 기간에도 신청 가능) 추가, 경조사·공가를 켬. V29 에서 지움.</td></tr>
   <tr><td>V4</td><td class="date">26-10-06</td><td><code>leave_requests.half_day_part</code>(AM·PM) 추가: 종일 단위 종류를 반차로 낸 경우(생일 반차 등).</td></tr>
@@ -3301,7 +3314,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </section>
 <section class="card">
 <h3 id="s8-5"><span class="badge">8-5</span> <span class="ttl">휴가 종류와 차감 방식(<code>leave/domain/LeaveType</code>, <code>AnnualDeductionMode</code>)</span></h3>
-<p>휴가 종류는 enum 이 아니라 <code>leave_types</code> 표의 행이다. 처음 설치할 때 표가 비어 있으면 아래 7종을 넣는다(<code>config/init/LeaveDataInitializer</code>, 2-7 장). HR 은 정책 화면에서 종류를 추가·수정할 수 있다(<code>POST</code>·<code>PUT /api/leave-types</code>).</p>
+<p>휴가 종류는 enum 이 아니라 <code>leave_types</code> 표의 행이다. 처음 설치할 때 표가 비어 있으면 아래 7종을 넣는다(<code>config/init/LeaveDataInitializer</code>, 2-8 장). HR 은 정책 화면에서 종류를 추가·수정할 수 있다(<code>POST</code>·<code>PUT /api/leave-types</code>).</p>
 <table>
   <tr><th>코드</th><th>이름</th><th>단위(<code>portion</code>)</th><th>차감 일수(<code>deductDays</code>)</th><th>차감 방식</th><th>동료에게 숨김</th><th>유급(<code>paid</code>)</th></tr>
   <tr><td><code>ANNUAL</code></td><td>연차</td><td>FULL(종일)</td><td>1.0 / 하루</td><td><code>DEDUCT</code></td><td>-</td><td>O</td></tr>
