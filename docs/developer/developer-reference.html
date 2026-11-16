@@ -306,6 +306,16 @@
     padding: 14px 18px; margin: 12px 0 20px; overflow-x: auto; font-size: 0.9rem; line-height: 1.7;
   }
   pre code { background: none; border: 0; color: var(--pre-fg); padding: 0; font-size: inherit; }
+  /* 코드 상자 복사 버튼(스크립트가 pre 를 .codebox 로 감싸고 단추를 붙인다). 주석(.cm)은 빼고 복사한다 */
+  .codebox { position: relative; }
+  .codebox > pre { padding-right: 44px; }
+  .copy-btn {
+    position: absolute; top: 50%; right: 10px; transform: translateY(-50%); width: 28px; height: 28px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--fg-2); background: none; border: none; cursor: pointer;
+  }
+  .copy-btn svg { width: 16px; height: 16px; display: block; }
+  .copy-btn:hover, .copy-btn:focus-visible, .copy-btn.done { color: var(--accent-text); }
 
   /* ---------- 안내 상자 ---------- */
   .note, .warn { padding: 12px 16px 12px 46px; margin: 16px 0 22px; border-radius: 10px; position: relative; border: 1px solid transparent; }
@@ -382,6 +392,7 @@
     body { font-size: 11pt; overflow: visible; }
     .card { box-shadow: none; }
     .table-wrap { overflow: visible; }
+    .copy-btn { display: none; }
   }
 </style>
 <script>
@@ -4484,5 +4495,53 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   })();
 </script>
 </main></div>
+<script>
+  (function () {
+    // 코드 상자마다 "복사" 단추: 누르면 명령을 클립보드에 넣는다. 설명 주석(.cm)과 빈 줄은 빼고, 줄 끝 공백은 지운다
+    var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    var ICONS = {
+      copy: SVG + '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+      done: SVG + '<path d="M20 6 9 17l-5-5"/></svg>',
+      fail: SVG + '<path d="M18 6 6 18M6 6l12 12"/></svg>'
+    };
+    function textOf(pre) {
+      var c = pre.cloneNode(true);
+      Array.prototype.forEach.call(c.querySelectorAll(".cm"), function (el) { el.remove(); });
+      return c.textContent.split("\n").map(function (l) { return l.replace(/\s+$/, ""); })
+        .filter(function (l) { return l.length > 0; }).join("\n");
+    }
+    function copy(text) {
+      if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+      return new Promise(function (ok, fail) {
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy") ? ok() : fail(); } catch (e) { fail(e); }
+        document.body.removeChild(ta);
+      });
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("main pre"), function (pre) {
+      var box = document.createElement("div");
+      box.className = "codebox";
+      pre.parentNode.insertBefore(box, pre);
+      box.appendChild(pre);
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "copy-btn";
+      btn.setAttribute("aria-label", "이 코드 복사");
+      function show(icon, label) { btn.innerHTML = ICONS[icon]; btn.title = label; }
+      show("copy", "복사");
+      var timer;
+      btn.addEventListener("click", function () {
+        copy(textOf(pre)).then(function () { show("done", "복사됨"); btn.classList.add("done"); },
+                               function () { show("fail", "복사 실패"); })
+          .then(function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () { show("copy", "복사"); btn.classList.remove("done"); }, 1500);
+          });
+      });
+      box.appendChild(btn);
+    });
+  })();
+</script>
 </body>
 </html>
