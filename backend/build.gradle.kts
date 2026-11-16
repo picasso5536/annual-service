@@ -148,3 +148,12 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     // 개발 compose 의 full 백엔드는 이 파일을 바인드 마운트로 받는다(docker-compose.yml)
     exclude("application-local.yml")
 }
+
+// /actuator/info 의 빌드 시각(build.time). META-INF/build-info.properties 를 만들어 jar 에 넣는다(시스템 관리자만 봄, SecurityConfig).
+// 앱 이름·설명은 application.yml 의 info.app. 묶음 이름·버전 등은 화면에 필요 없어 빼고 시각만 남긴다.
+// 시각이 빌드마다 바뀌므로 이 파일과 그 뒤 테스트는 매번 다시 돈다(코드가 같아도 jar 바이트는 빌드마다 다르다)
+springBoot {
+    buildInfo {
+        excludes.set(setOf("group", "artifact", "name", "version"))
+    }
+}

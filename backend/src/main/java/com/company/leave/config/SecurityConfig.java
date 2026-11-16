@@ -49,6 +49,12 @@ public class SecurityConfig {
             "/actuator/health",
     };
 
+    /** 시스템 관리자만 여는 액추에이터 경로. 하위 경로(/actuator/info/…)도 같은 규칙으로 막는다 */
+    static final String[] ACTUATOR_INFO_PATHS = {
+            "/actuator/info",
+            "/actuator/info/**",
+    };
+
     /**
      * 응답 헤더 Content-Security-Policy.
      * <p>form-action 은 default-src 로 대신 정해지지 않는 지시어라 따로 적는다(2026-11-03 ZAP Z4 "Failure to Define Directive
@@ -93,6 +99,9 @@ public class SecurityConfig {
                                 "Permissions-Policy", "geolocation=(), microphone=(), camera=()")))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_PATHS).permitAll()
+                        // 앱 이름·설명·빌드 시각(/actuator/info)은 로그인한 시스템 관리자만. 권한 상속상 SYSTEM_ADMIN 이 맨 위라
+                        // 인사관리자 이하는 403, 로그인하지 않으면 401. /actuator/health 는 위 공개 목록(컨테이너 상태 검사)
+                        .requestMatchers(ACTUATOR_INFO_PATHS).hasRole(Role.SYSTEM_ADMIN.name())
                         .requestMatchers("/api/**").authenticated()
                         // 정적 프론트엔드(SPA)·자원은 공개
                         .anyRequest().permitAll())

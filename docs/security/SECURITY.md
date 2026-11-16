@@ -126,6 +126,7 @@ sudo systemctl enable --now fail2ban
 - **한 줄 입력 칸의 제어 문자 거부**(`common/validation/SingleLine`, 2026-11-03 ZAP Z1): 이름·전화번호·부서명·직급명·휴가 종류 이름과 코드·일정 제목 등 한 줄 칸에 줄바꿈·탭 같은 제어 문자(`Character.isISOControl`)가 있으면 400("{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."). 이름의 `\r` 하나로 리포트 엑셀이 모두 500 이 되던 문제를 막는다. 사유·일정 내용·메일 본문처럼 여러 줄인 칸은 해당 없다. 직원 엑셀 가져오기도 같은 검사를 한다
 - **메일 전송 암호화(STARTTLS)**: 운영 compose 는 `MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED` 를 기본 `true` 로 넘겨, 메일 서버와 암호화 연결이 안 되면 평문으로 보내지 않고 발송 실패로 둔다(2026-11-03 ZAP Z3). 앱 기본값(로컬·testenv 의 mailpit)은 끔이고, `MAIL_STARTTLS_REQUIRED` 를 따로 정하지 않으면 `MAIL_STARTTLS` 를 따른다
 - 운영 프로파일에서 **Swagger/OpenAPI 문서 비활성**(API 명세 비노출)
+- 액추에이터는 `health`·`info` 둘만 연다. `/actuator/health` 는 컨테이너 상태 검사용으로 공개(`{"status":"UP"}` 만), `/actuator/info`(앱 이름·설명·빌드 시각)는 **로그인한 시스템 관리자만**(로그인 없으면 401, 인사관리자 이하 403, `SecurityConfig`, 2026-11-16)
 - 운영 컨테이너 로그는 컨테이너마다 10MB × 3개(30MB)까지만 남긴다(`docker-compose.prod.yml` 의 `x-logging`). 로그가 디스크를 채우지 않지만 오래된 로그는 지워진다
 - **Docker 컨테이너 비-root 실행**(uid 10001)
 - **요청 크기 제한**(메모리 소진/DoS 완화)

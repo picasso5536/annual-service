@@ -565,6 +565,7 @@ postgres 공식 이미지는 DB 이름·사용자·비밀번호를 **데이터 �
 
 - `docker compose -f docker-compose.prod.yml down -v` 는 DB 데이터(`annual-leave_pgdata`)까지 지워 되돌릴 수 없습니다. 처음부터 다시 설치할 때가 아니면 쓰지 않습니다. 지운 뒤에는 바로 켜지 말고 `bash setup.sh init-db` 로 빈 DB 를 먼저 만든 다음 `up -d` 로 켭니다.
 - 상태 확인: `curl http://localhost/actuator/health`(모드 B)에 `{"status":"UP"}` 이 나와야 합니다(DB 연결 포함, 메일 상태는 보지 않음).
+- 앱 정보: 시스템 관리자로 로그인한 브라우저에서 `/actuator/info` 를 열면 앱 이름·설명·빌드 시각(`build.time`, UTC)이 나옵니다. 로그인하지 않으면 401, 다른 역할(인사관리자 포함)은 403 입니다. 어느 빌드가 켜져 있는지 확인할 때 씁니다.
 - **컨테이너 로그는 컨테이너마다 최대 30MB** 만 남습니다(10MB 파일 3개, `docker-compose.prod.yml` 의 `x-logging`). 넘치면 가장 오래된 파일부터 지워지므로 오래된 로그는 남지 않습니다. 조사에 필요한 로그는 바로 파일로 옮겨 둡니다(`docker compose -f docker-compose.prod.yml logs --no-color backend > backend-$(date +%F).log`). 컨테이너를 새로 만들면(`up -d` 로 바뀐 경우, `--force-recreate`, `down`) 그 컨테이너의 이전 로그도 함께 지워집니다.
   - 이 한도는 서버 Docker 의 기본 로그 설정(`/etc/docker/daemon.json`)과 상관없이 세 컨테이너에 적용됩니다. 이 설정이 든 `docker-compose.prod.yml` 로 처음 `up -d` 할 때 세 컨테이너가 한 번씩 새로 만들어집니다.
 - 켤 때 로그에서 확인할 줄: `암호화된 설정 N개를 풀었습니다`(ENC 를 풂, 이름만 나옴), `Successfully applied … migration` / `No migration necessary`(DB 구조를 바꿨는지), `Started LeaveManagementApplication`(다 켜짐).
