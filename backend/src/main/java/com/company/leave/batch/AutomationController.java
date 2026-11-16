@@ -37,8 +37,8 @@ public class AutomationController {
         return ApiResponse.ok(automationService.overview());
     }
 
-    @Operation(summary = "연차 촉진 자동 발송 ON/OFF·발송 시기 저장")
     /** 발송 시기를 바꾸는 중(저장 전)에 그 시기로 보낼 대상 미리보기. 예: ?months=6&months=2 */
+    @Operation(summary = "연차 촉진 자동 발송: 발송 시기를 바꾸기 전, 그 시기로 보낼 대상 미리보기(저장하지 않음). 예: ?months=6&months=2")
     @GetMapping("/promotion/preview")
     public ApiResponse<List<LeavePromotionService.AutoTarget>> previewPromotion(
             @RequestParam(required = false) List<Integer> months) {
@@ -51,6 +51,7 @@ public class AutomationController {
         return ApiResponse.ok(automationService.grantRunTimeWarnings(time));
     }
 
+    @Operation(summary = "연차 촉진 자동 발송 ON/OFF·발송 시기 저장")
     @PutMapping("/promotion")
     public ApiResponse<AutomationService.Overview> updatePromotion(@Valid @RequestBody PromotionRequest req) {
         return ApiResponse.ok(automationService.updatePromotion(req.promotionEnabled(), req.promotionMonths()));
