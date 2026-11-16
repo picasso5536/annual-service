@@ -3731,29 +3731,42 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <!-- ===================================================== -->
 <h2 id="s14"><span class="num">14<span class="vh">.</span></span> <span class="ttl">확인된 주의 사항</span></h2>
 <section class="card card-plain">
-<p>다음은 소스를 확인하는 과정에서 발견한, 설계 의도와 다르거나 유지보수 시 혼동을 줄 수 있는 사항이다. 수정 여부는 담당자가 판단한다.</p>
-<ol>
-  <li><code>leave_types.paid</code> 는 저장만 되고 어떤 계산에도 쓰이지 않는다.</li>
-  <li><code>application-prod.yml</code> 의 <code>show_sql: false</code> 는 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다.</li>
-  <li>운영 compose 는 <code>SESSION_TIMEOUT</code> 을 백엔드에 넘기지 않아 <code>.env</code> 에 적어도 쓰이지 않는다(운영에서 바꾸려면 compose 를 고쳐야 한다. 운영은 10분 고정으로 두기로 했다. 2026-11-12 사용자 결정, 3-7 장).</li>
-  <li><code>EncodedPathRejectFilter</code>, <code>LicenseEnforcementFilter</code>, <code>MaintenanceFilter</code> 는 모두 <code>HIGHEST_PRECEDENCE</code> 로 상대 순서가 코드에 정해져 있지 않다.</li>
-  <li>라이선스는 기동 시 한 번만 평가되어 운영 중 만료가 즉시 반영되지 않는다.</li>
-  <li>이벤트 로그와 사용된 비밀번호 재설정 토큰에 보존 기간 정리가 없다.</li>
-  <li>로그인 제한·재설정 요청 제한·비밀번호 변경 시도 제한은 메모리 저장이라 다중 인스턴스에서는 공유되지 않는다.</li>
-  <li>운영 compose 에 컨테이너 로그 크기 제한(<code>logging</code>)이 없다. Docker 기본 설정이면 서버 로그 파일이 계속 커진다(15-5 장).</li>
-  <li><code>TeamService.save</code> 의 Javadoc 은 자동 승인 스위치를 켤 때 지난 날짜의 대기 건을 취소한다고 하지만 코드는 승인한다.</li>
-  <li><code>AuditDescriptions</code> 에 <code>DELETE /api/leave-types/{id}</code> 항목이 있으나 해당 엔드포인트는 없다.</li>
-  <li><code>AutomationController</code> 의 <code>@Operation</code> 요약 "ON/OFF·발송 시기 저장"이 미리보기 메서드에 붙어 있다.</li>
-  <li><code>leave_policy</code> 에 매핑되지 않은 컬럼(<code>lead_approval_required</code>, <code>carry_over_enabled</code>, <code>max_carry_over_days</code>)이 남아 있다.</li>
-  <li>공휴일을 수동으로 추가·삭제하는 기능이 없으며 API 에서 사라진 공휴일은 삭제되지 않는다. API 를 쓰지 못하면 고정 양력 공휴일 8일만 자동으로 들어가고, 음력·대체·임시 공휴일은 psql 로 넣어야 한다(8-14 장).</li>
-  <li>ProGuard 태스크 <code>bootJarObf</code> 와 <code>proguard-rules.pro</code> 는 현재 코드와 검증되지 않았다.</li>
-  <li><code>/actuator/info</code> 는 비 API 경로이므로 로그인 없이 접근된다.</li>
-  <li><code>scripts/smoke-test.ps1</code> 은 옛 요청 필드를 사용하여 현재 API 와 맞지 않는다.</li>
-  <li>직원 검색, 이벤트 로그의 사용자 검색, 휴가 목록의 이름 검색은 검색어가 있을 때마다 전체 직원의 이름·이메일을 복호화한다(<code>findAllTexts</code>). 없는 아이디로 로그인에 실패하면 그 도메인을 로그에 남길지 정하려고 전체 직원의 이메일을 복호화한다(<code>existsByEmailEndingWithIgnoreCase</code>). 직원 수가 수천 명 규모가 되면 비용을 검토한다.</li>
-  <li>예약 작업 실행 기록(<code>scheduled_job_runs.message</code>)과 서버 로그는 암호화되지 않는다. 그래서 직원은 "직원 #12"로만 적고(<code>JobRunRecorder.employeeRef</code>) 자동화 탭이 이름으로 바꿔 보여 준다. 새 작업 문구에 이름·이메일을 넣으면 평문으로 남는다.</li>
-  <li><code>common/crypto</code> 의 키 버전 접두는 <code>v1:</code> 하나뿐이다. 다른 접두의 값은 복호화하지 않고 예외를 내므로 키 교체(재암호화) 기능은 아직 없다.</li>
-</ol>
+<p>소스를 확인하며 찾은, 설계 의도와 다르거나 유지보수 때 헷갈릴 수 있는 사항이다. 처리 방향에 따라 셋으로 나눈다.</p>
 
+<h4>고칠 것</h4>
+<table>
+  <tr><th>항목</th><th>지금 상태</th><th>고치는 방법</th></tr>
+  <tr><td>show_sql 위치</td><td><code>application-prod.yml</code> 의 <code>show_sql: false</code> 가 <code>app:</code> 아래에 있어 Hibernate 에 전달되지 않는다(기본값도 false 라 지금 영향은 없다)</td><td><code>spring.jpa.properties.hibernate</code> 아래로 옮긴다</td></tr>
+  <tr><td>TeamService 주석</td><td><code>TeamService.save</code> 의 Javadoc 은 자동 승인 스위치를 켤 때 지난 날짜의 대기 건을 취소한다고 하지만, 코드는 승인한다(<code>LeaveRequestService.autoApprovePending</code>)</td><td>주석을 코드에 맞춘다</td></tr>
+  <tr><td>Swagger 설명 위치</td><td><code>AutomationController</code> 의 "ON/OFF·발송 시기 저장" 설명이 미리보기 메서드에 붙어 있다</td><td>저장 메서드(<code>PUT /promotion</code>)로 옮긴다</td></tr>
+  <tr><td>로그 크기 제한</td><td>운영 compose 에 컨테이너 로그 크기 제한(<code>logging</code>)이 없어 서버 로그 파일이 계속 커진다(<a href="#s15-5">15-5 장</a>)</td><td>세 컨테이너에 크기 제한을 둔다</td></tr>
+  <tr><td>쓰이지 않는 감사 설명</td><td><code>AuditDescriptions</code> 에 없는 API(<code>DELETE /api/leave-types/{id}</code>)의 설명이 남아 있다. 설명은 기록할 때만 쓰여 예전 로그에도 영향이 없다(<a href="#s15-2">15-2 장</a>)</td><td>그 줄을 지운다</td></tr>
+  <tr><td>필터 순서</td><td><code>EncodedPathRejectFilter</code>, <code>LicenseEnforcementFilter</code>, <code>MaintenanceFilter</code> 가 모두 <code>HIGHEST_PRECEDENCE</code> 라 셋끼리 순서가 정해져 있지 않다(결과는 같다, <a href="#s6-7">6-7 장</a>)</td><td>순서 값을 따로 주어 고정한다</td></tr>
+  <tr><td><code>/actuator/info</code></td><td>로그인 없이 열린다(내용은 비어 있다)</td><td>공개 목록에서 빼고 <code>health</code> 만 남긴다</td></tr>
+  <tr><td>재설정 토큰 정리</td><td>사용했거나 만료된 비밀번호 재설정 토큰을 지우는 코드가 없다</td><td>매일 지우는 작업을 두고 자동화 탭에 등록한다</td></tr>
+  <tr><td>smoke-test</td><td><code>scripts/smoke-test.ps1</code> 이 옛 요청 필드를 써서 지금 API 와 맞지 않는다</td><td>지금 API 에 맞추거나 지운다</td></tr>
+</table>
+
+<h4>정해야 할 것</h4>
+<table>
+  <tr><th>항목</th><th>지금 상태</th><th>정할 것</th></tr>
+  <tr><td>ProGuard</td><td><code>:backend:bootJarObf</code> 와 <code>proguard-rules.pro</code> 가 지금 코드로 검증되지 않았다. 사내 전용이라 쓰지 않는다</td><td>지울지(빌드 의존성 <code>proguard-gradle</code> 도 빠진다)</td></tr>
+  <tr><td>쓰지 않는 옛 칸</td><td>네 테이블에 엔티티가 읽지 않는 칸이 남아 있다(<a href="#s5-3">5-3 장</a>의 표)</td><td>새 마이그레이션으로 지울지</td></tr>
+  <tr><td>이벤트 로그 보존 기간</td><td>이벤트 로그를 지우는 정리가 없어 계속 쌓인다</td><td>몇 년 보관할지(회사가 정한다)</td></tr>
+</table>
+
+<h4>그대로 두는 것</h4>
+<table>
+  <tr><th>항목</th><th>내용</th><th>이유</th></tr>
+  <tr><td><code>paid</code></td><td><code>leave_types.paid</code> 는 저장만 되고 계산에 쓰이지 않는다(<a href="#s5-2">5-2 장</a>)</td><td>원래 있던 기능이라 유지하기로 했다</td></tr>
+  <tr><td>세션 시간</td><td>운영 compose 는 <code>SESSION_TIMEOUT</code> 을 백엔드에 넘기지 않아 <code>.env</code> 에 적어도 쓰이지 않는다(<a href="#s3-7">3-7 장</a>)</td><td>운영은 10분 고정으로 정했다. 바꾸려면 compose 를 고친다</td></tr>
+  <tr><td>공휴일</td><td>수동 추가·삭제 기능이 없고, API 에서 사라진 공휴일은 지워지지 않는다. API 를 못 쓰면 음력·대체·임시 공휴일은 psql 로 넣는다(<a href="#s8-14">8-14 장</a>)</td><td>화면 기능은 만들지 않기로 했다</td></tr>
+  <tr><td>라이선스</td><td>켜질 때 한 번만 확인해 운영 중 만료가 바로 반영되지 않는다(<a href="#s6-8">6-8 장</a>)</td><td>회사가 라이선스 쪽 빈틈은 두어도 된다고 했다</td></tr>
+  <tr><td>시도 제한 저장 위치</td><td>로그인·재설정 요청·비밀번호 변경 시도 제한이 메모리에 있어 서버가 여러 대면 공유되지 않는다(<a href="#s6-5">6-5 장</a>)</td><td>서버는 한 대다</td></tr>
+  <tr><td>평문 기록</td><td>예약 작업 기록(<code>scheduled_job_runs.message</code>)과 서버 로그는 암호화되지 않는다</td><td>직원은 "직원 #12"로만 적는 규칙으로 막는다(<code>JobRunRecorder.employeeRef</code>). 새 작업 문구에 이름·이메일을 넣지 않는다</td></tr>
+  <tr><td>검색 비용</td><td>직원·이벤트 로그·휴가 목록의 이름 검색과, 없는 아이디로 로그인 실패할 때의 도메인 확인은 전체 직원의 이름·이메일을 복호화한다(<a href="#s6-10">6-10 장</a>)</td><td>직원 수가 수천 명이 되면 다시 본다</td></tr>
+  <tr><td>키 교체</td><td>암호문 접두가 <code>v1:</code> 하나뿐이라 키 교체(재암호화) 기능이 없다(<a href="#s6-10">6-10 장</a>)</td><td>별도 작업으로 한다</td></tr>
+</table>
 </section>
 <!-- ===================================================== -->
 <h2 id="s15"><span class="num">15<span class="vh">.</span></span> <span class="ttl">로그와 기록</span></h2>
