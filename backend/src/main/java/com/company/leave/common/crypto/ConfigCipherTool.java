@@ -21,7 +21,7 @@ import java.util.Map;
  *   <li>키: {@code --key-file 경로}, 없으면 환경변수 {@code MASTER_KEY}. 평문·키를 명령 인자로 받지 않는다(프로세스 목록·셸 기록에 남지 않게).</li>
  *   <li>끝 코드: 0 성공, 1 실패(키·값 문제), 2 사용법 오류. 오류 문장에 값은 넣지 않는다.</li>
  * </ul>
- * 서버에는 자바가 없으므로 setup.sh 는 백엔드 이미지로 돌린다(docs/operations/DEPLOY.md 6-3).
+ * 서버에는 자바가 없으므로 setup.sh 는 백엔드 이미지로 돌린다(docs/operations/DEPLOY.md 11-2).
  */
 public final class ConfigCipherTool {
 
