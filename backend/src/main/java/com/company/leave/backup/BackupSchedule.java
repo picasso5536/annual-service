@@ -28,7 +28,8 @@ public record BackupSchedule(String cron) {
     /** 시각이 코드에 고정된 다른 자동 작업. 같은 시각이면 화면에 경고만 한다(막지 않음). */
     public static final Map<LocalTime, String> FIXED_JOBS = Map.of(
             LocalTime.of(0, 10), "공휴일 동기화(매일 00:10)",
-            LocalTime.of(9, 0), "연차 촉진 자동 발송(매일 09:00)");
+            LocalTime.of(9, 0), "연차 촉진 자동 발송(매일 09:00)",
+            LocalTime.of(4, 30), "비밀번호 재설정 링크 정리(매일 04:30)");
 
     /**
      * 자동 백업과 겹치는지 볼 다른 자동 작업: 고정 작업 + 정책에서 정한 연차 부여·소멸 시각(2026-10-21, 예전에는 01:00 고정).
