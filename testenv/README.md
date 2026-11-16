@@ -33,8 +33,10 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 - 코드를 고친 뒤 `setup.ps1`을 다시 실행하면 새 jar로 바뀝니다.
 - main 코드가 바뀌면 다시 빌드합니다. 그 전에 DB를 덤프해 둡니다.
   ```powershell
-  docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc > <저장 폴더>\testenv-<날짜>.dump
+  docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc -f /tmp/testenv.dump
+  docker cp annual-leave-test-postgres-1:/tmp/testenv.dump <저장 폴더>\testenv-<날짜>.dump
   ```
+  PowerShell 5.1 에서 `>` 로 받으면 파일이 깨지므로 컨테이너 안에서 만든 뒤 `docker cp` 로 꺼냅니다.
   되돌릴 때는 backend 컨테이너를 멈춘 상태에서 `pg_restore --clean --if-exists --no-owner --single-transaction` 으로 복원합니다. 덤프 파일은 저장소 안에 두지 않습니다.
 - 처음 실행할 때는 이미지를 받고 빌드하느라 몇 분 걸립니다.
 
