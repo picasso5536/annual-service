@@ -636,7 +636,7 @@
 </section>
 <section class="card">
 <h3 id="s1-2"><span class="badge">1-2</span> <span class="ttl">시스템 아키텍처</span></h3>
-<p>화면(React)과 서버(Spring Boot)는 jar 파일 하나로 묶여 함께 배포되고, 데이터는 PostgreSQL 한 곳에 저장된다. 운영 환경은 세 개의 컨테이너로 구성된다. 프런트엔드 정적 파일은 백엔드 jar 안에 번들되므로 Caddy 는 정적 파일을 직접 서비스하지 않고 모든 요청을 백엔드로 전달한다. 요청 하나가 서버 안에서 거치는 단계는 <a href="#s1-3">1-3 장</a>, 백엔드 패키지와 프런트엔드 폴더는 <a href="#s1-5">1-5 장</a>을 참조한다.</p>
+<p>화면(React)과 서버(Spring Boot)는 jar 하나로 배포하며, 운영은 컨테이너 3개(web·backend·postgres)로 돈다.</p>
 <figure class="arch">
 <div class="arch-view">
 <svg viewBox="0 0 1000 710" role="img" aria-labelledby="arch-title arch-desc">
@@ -722,35 +722,28 @@
 <figcaption>그림 1. 운영 시스템 구성. 굵은 화살표는 요청이 흐르는 방향, 점선은 파일을 읽고 쓰는 방향이다.</figcaption>
 </figure>
 <ul>
-  <li>백엔드 포트 8080 은 <code>expose</code> 로만 선언되어 호스트에 열리지 않는다. 외부 진입점은 Caddy 의 80/443 뿐이다.</li>
-  <li>백엔드 컨테이너는 root 가 아닌 사용자(uid 10001)로 실행된다. 화면 파일(<code>/</code>, <code>/assets</code>, jar 에 없는 경로는 <code>index.html</code>)과 <code>/api/**</code> 를 모두 백엔드가 응답한다.</li>
-  <li>비밀번호·키 4개(<code>db_password</code>, <code>mail_password</code>, <code>holiday_api_key</code>, <code>master_key</code>)는 서버 <code>secrets/</code> 폴더의 파일로 두고 Docker 가 backend 컨테이너에만 넣어 준다. <code>master_key</code> 를 뺀 셋은 <code>ENC(…)</code> 암호문이고, 앱이 켜질 때 마스터 키로 푼다(4-1 장). postgres 컨테이너에는 DB 이름·사용자·비밀번호를 넘기지 않으며, 처음 DB 는 설치 2단계 <code>setup.sh</code> 가 만든다(<a href="#s3-8">3-8 장</a>, <a href="#s3-11">3-11 장</a>).</li>
-  <li>백업 파일은 호스트 폴더(기본은 설치 폴더 안 <code>backups/</code>, <code>.env</code> 의 <code>BACKUP_DIR</code> 로 바꿀 수 있다)를 컨테이너 <code>/backups</code> 에 연결하여 저장한다.</li>
-  <li>서버 상태 체크(헬스체크): Docker 가 <code>/actuator/health</code> 를 켤 때(최대 2분)는 5초마다, 운영 중에는 5분마다 자동 호출해 <code>docker ps</code> 의 STATUS 에 healthy·unhealthy(3번 연속 실패)로 표시한다. 자동 재시작·알림은 없으며, 급할 때는 <code>/actuator/health</code> 를 직접 호출한다. Docker Engine 25 이상이 필요하다(<code>--start-interval</code>).</li>
-  <li>postgres 는 10초마다 <code>pg_isready</code> 로 검사하고, backend 는 postgres 가 healthy 가 된 뒤에 시작한다(<code>depends_on: condition: service_healthy</code>).</li>
+  <li>밖에서 들어오는 길은 Caddy 80/443 뿐이다. backend 8080 은 호스트에 열리지 않는다.</li>
+  <li>화면 파일도 jar 안에 있어, Caddy 는 모든 요청을 backend 로 넘긴다.</li>
+  <li>backend 는 root 가 아닌 사용자(uid 10001)로 실행된다.</li>
+  <li>비밀값 4개는 서버 <code>secrets/</code> 파일로 두고 backend 에만 넣는다. <code>master_key</code> 를 뺀 셋은 <code>ENC(…)</code> 암호문이다(<a href="#s4-1">4-1 장</a>).</li>
+  <li>postgres 에는 DB 계정 값을 넘기지 않는다. 처음 DB 는 <code>setup.sh</code> 가 만든다(<a href="#s3-8">3-8 장</a>).</li>
+  <li>백업은 호스트의 <code>backups/</code>(<code>.env</code> 의 <code>BACKUP_DIR</code>)에 저장된다.</li>
+  <li>상태는 <code>docker ps</code> 에 healthy·unhealthy 로 보인다. 자동 재시작과 알림은 없다. Docker Engine 25 이상이 필요하다.</li>
+  <li>backend 는 postgres 가 healthy 가 된 뒤에 켜진다.</li>
 </ul>
 
 </section>
 <section class="card">
 <h3 id="s1-3"><span class="badge">1-3</span> <span class="ttl">요청 처리 흐름</span></h3>
 <p>API 요청 하나가 들어와서 응답이 나갈 때까지 거치는 단계다.</p>
-<pre><code>요청 → [주소 검사 · 라이선스 검사 · 점검 여부 검사] → 크기 검사 → 로그인 확인 → 이벤트 로그 → 권한 확인 → 컨트롤러 → 응답
-        (셋끼리 순서는 정해져 있지 않음)</code></pre>
+<pre><code>요청 → 필터(주소·라이선스·점검·크기 검사) → 로그인 확인 → 이벤트 로그 → 권한 확인 → 컨트롤러 → 응답</code></pre>
 <ol>
-  <li><strong>필터:</strong> 요청이 기능 코드(컨트롤러)에 닿기 전에 먼저 거치는 검사 코드다. 모든 요청이 지나가고, 걸리면 기능 코드까지 가지 않고 바로 오류로 돌아간다(6-7 장).
-    <table>
-      <tr><th>필터</th><th>막는 요청</th><th>응답</th></tr>
-      <tr><td><code>EncodedPathRejectFilter</code></td><td>16진수 우회로 검사를 피하려는 요청(주소 글자를 <code>%</code>+16진수로 바꿔 씀. 예: <code>/api</code> 를 <code>/%61pi</code> 로, <code>%61</code> 은 <code>a</code>)</td><td>400</td></tr>
-      <tr><td><code>LicenseEnforcementFilter</code></td><td>유효한 라이선스가 없을 때의 요청</td><td>403</td></tr>
-      <tr><td><code>MaintenanceFilter</code></td><td>복원 중에 들어온 요청</td><td>503(점검 중)</td></tr>
-      <tr><td><code>RequestBodyLimitFilter</code></td><td>보낸 내용이 1MB 를 넘는 요청</td><td>413</td></tr>
-    </table>
-    앞의 셋은 우선순위 값이 같아(<code>HIGHEST_PRECEDENCE</code>) 셋끼리 순서가 정해져 있지 않다. 어느 것이 먼저 돌든 하나라도 걸리면 거기서 돌아가므로 결과는 같다. <code>RequestBodyLimitFilter</code> 는 셋 다음에 돈다(<code>HIGHEST_PRECEDENCE + 1</code>).</li>
-  <li><strong>로그인 확인:</strong> Spring Session 이 로그인 세션을 찾고, Spring Security 가 CSRF 토큰, 로그인 여부, 계정 상태(<code>AccountStateFilter</code>: 퇴사·비활성, 처음 관리 계정의 아이디·비밀번호 변경 필요, 비밀번호 변경 필요)를 확인한다.</li>
-  <li><strong>이벤트 로그:</strong> <code>AuditAspect</code> 가 다음 단계(권한 확인과 처리)를 바깥에서 감싸서 결과를 성공·실패로 남긴다. 그래서 권한이 없어 거부된 요청도 실패로 남는다. 대상은 저장·수정·삭제와 내보내기·내려받기 요청이다(15-2 장).</li>
-  <li><strong>권한 확인과 처리:</strong> <code>@PreAuthorize</code> 로 역할을 확인하고, 컨트롤러가 서비스를 불러 일을 한다.</li>
-  <li><strong>화면 갱신 신호:</strong> 변경 요청이 성공하면 <code>RealtimeChangeInterceptor</code> 가 다른 탭과 다른 사용자 화면에 새로고침 신호(SSE)를 보낸다(10-3 장).</li>
-  <li><strong>응답:</strong> 항상 같은 모양의 JSON(<code>ApiResponse</code>)으로 답한다. 실패하면 서비스가 <code>BusinessException(ErrorCode)</code> 를 던지고, <code>GlobalExceptionHandler</code> 가 HTTP 상태와 한국어 문구로 바꾼다(9-1 장).</li>
+  <li><strong>필터:</strong> 모든 요청이 컨트롤러 전에 거치는 검사다. 걸리면 바로 오류로 돌아간다(<a href="#s6-7">6-7 장</a>).</li>
+  <li><strong>로그인 확인:</strong> 세션, CSRF 토큰, 계정 상태(퇴사, 비밀번호 변경 필요 등)를 확인한다(<a href="#s6-1">6-1 장</a>).</li>
+  <li><strong>이벤트 로그:</strong> <code>AuditAspect</code> 가 결과를 성공·실패로 남긴다. 권한이 없어 거부된 요청도 남는다(<a href="#s15-2">15-2 장</a>).</li>
+  <li><strong>권한 확인과 처리:</strong> <code>@PreAuthorize</code> 로 역할을 확인하고, 컨트롤러가 서비스를 부른다(<a href="#s7">7장</a>).</li>
+  <li><strong>화면 갱신 신호:</strong> 변경 요청이 성공하면 다른 화면에 새로고침 신호(SSE)를 보낸다(<a href="#s10-3">10-3 장</a>).</li>
+  <li><strong>응답:</strong> 항상 <code>ApiResponse</code> JSON 으로 답한다. 실패는 <code>BusinessException(ErrorCode)</code> 로 던진다(<a href="#s9-1">9-1 장</a>).</li>
 </ol>
 
 </section>
@@ -761,18 +754,18 @@
   <tr><td rowspan="9">백엔드</td><td>Java</td><td>21 (Gradle 툴체인, foojay-resolver 로 자동 내려받기). 빌드 도구는 Gradle 9.8.0(wrapper)</td></tr>
   <tr><td>Spring Boot</td><td>4.1.1 (webmvc, security, data-jpa, validation, mail, actuator, aspectj, flyway, session-jdbc 스타터)</td></tr>
   <tr><td>데이터베이스</td><td>PostgreSQL 16 (컨테이너 이미지 <code>postgres:16-alpine</code>)</td></tr>
-  <tr><td>마이그레이션</td><td>Flyway (<code>resources/db/migration</code>, V1~V36. V34·V35 는 자바 마이그레이션)</td></tr>
+  <tr><td>마이그레이션</td><td>Flyway (<code>resources/db/migration</code>, 일부는 자바 마이그레이션, <a href="#s5-4">5-4 장</a>)</td></tr>
   <tr><td>세션 저장</td><td>Spring Session JDBC (<code>spring_session</code> 테이블)</td></tr>
-  <tr><td>쿼리</td><td>Spring Data JPA(Specification·Criteria API. 직원 저장소의 직접 구현 <code>EmployeeRepositoryImpl</code> 은 <code>EntityManager</code> 의 JPQL·Criteria API), JdbcTemplate 일부. QueryDSL 은 2026-11-12 에 뺐다</td></tr>
-  <tr><td>기타 라이브러리</td><td>Lombok(엔티티 <code>@Getter</code>), Apache POI 5.4.0(엑셀), springdoc-openapi 3.1.1(Swagger, 운영에서는 비활성). DTO 변환은 라이브러리 없이 record 의 <code>from(...)</code> 로 직접 한다(쓰지 않던 MapStruct 는 2026-11-04 에 뺐다)</td></tr>
-  <tr><td>버전 고정</td><td>보안 패치 목적으로 Tomcat 11.0.26, Jackson 3.1.7 / 2.21.7 을 <code>backend/build.gradle.kts</code> 에서 덮어쓴다. Boot 를 4.1.2 이상으로 올릴 때 관리 버전이 이보다 같거나 높으면 세 줄을 삭제한다.</td></tr>
+  <tr><td>쿼리</td><td>Spring Data JPA(파생 메서드·JPQL·Specification), 일부 JdbcTemplate</td></tr>
+  <tr><td>기타 라이브러리</td><td>Lombok, Apache POI 5.4.0(엑셀), springdoc-openapi 3.1.1(Swagger, 운영에서는 꺼짐). DTO 변환은 record 의 <code>from(...)</code> 로 직접 한다</td></tr>
+  <tr><td>버전 고정</td><td>보안 패치로 Tomcat 11.0.26, Jackson 3.1.7 / 2.21.7 을 <code>backend/build.gradle.kts</code> 에서 덮어쓴다. Boot 를 올려 관리 버전이 같거나 높아지면 이 세 줄을 지운다.</td></tr>
   <tr><td>테스트</td><td>JUnit 5, AssertJ, Mockito, Spring Security Test, Testcontainers(PostgreSQL), JaCoCo 0.8.13</td></tr>
-  <tr><td rowspan="6">프런트엔드</td><td>React / TypeScript</td><td>React 18.3, TypeScript 5.7, Vite 6.0 (<code>vite-plugin-pwa</code> 포함). 이 표의 프런트엔드 버전은 <code>package.json</code> 의 범위(^) 기준이다. <code>package-lock.json</code> 에 고정된 설치 버전은 TypeScript 5.9.3, Vite 6.4.5, TanStack Query 5.101.2, react-hook-form 7.81.0, zod 3.25.76 이다</td></tr>
+  <tr><td rowspan="6">프런트엔드</td><td>React / TypeScript</td><td>React 18.3, TypeScript 5.7, Vite 6.0 (<code>vite-plugin-pwa</code> 포함). 이 표는 <code>package.json</code> 의 범위(^) 기준이며, 실제 설치 버전은 <code>package-lock.json</code> 을 본다</td></tr>
   <tr><td>라우팅·상태</td><td>react-router-dom 6.30 (<code>createBrowserRouter</code>), TanStack Query 5.62 (서버 상태), zustand 5.0 (인증·점검 상태)</td></tr>
   <tr><td>HTTP</td><td>axios 1.20 (CSRF 쿠키 자동 처리)</td></tr>
   <tr><td>UI</td><td>Tailwind CSS 3.4, Radix UI 프리미티브(shadcn 방식), lucide-react 아이콘, FullCalendar 6.1, recharts 2.15</td></tr>
   <tr><td>폼</td><td>react-hook-form 7.54 + zod 3.24</td></tr>
-  <tr><td>빌드</td><td><code>npm run build</code> = <code>tsc &amp;&amp; vite build</code>. 프런트엔드 테스트 러너와 린터(ESLint)는 없다(쓰지 않던 ESLint 와 <code>npm run lint</code> 는 2026-11-04 에 뺐다).</td></tr>
+  <tr><td>빌드</td><td><code>npm run build</code> = <code>tsc &amp;&amp; vite build</code>(타입 검사 겸함). 프런트엔드 테스트 러너와 린터는 없다</td></tr>
   <tr><td rowspan="3">운영</td><td>컨테이너</td><td>Docker Engine + docker compose 플러그인. 백엔드 이미지는 <code>eclipse-temurin:21-jre-jammy</code> 에 <code>postgresql-client-16</code>(pg_dump 등) 설치</td></tr>
   <tr><td>리버스 프록시</td><td>Caddy 2.8 (<code>frontend/Caddyfile</code>). 도메인을 주면 자동 HTTPS, <code>:80</code> 을 주면 HTTP</td></tr>
   <tr><td>시간대</td><td>postgres·backend 컨테이너 <code>TZ=Asia/Seoul</code>(web(Caddy) 에는 없음). 애플리케이션 <code>main()</code> 에서 JVM 기본 시간대를 Asia/Seoul 로 고정</td></tr>
@@ -784,18 +777,18 @@
 <p>이 문서에서 자바 클래스 경로는 <code>backend/src/main/java/com/company/leave/</code> 아래, 프런트엔드 경로는 <code>frontend/src/</code> 아래를 기준으로 줄여 적는다(예: <code>auth/AuthService</code>, <code>lib/leaveFormat.ts</code>).</p>
 <table>
   <tr><th>경로</th><th>내용</th></tr>
-  <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용. <code>package-deploy.ps1</code> 이 만든 <code>app.jar</code> 를 담는다), <code>Dockerfile.source</code>(서버에서 소스 빌드하던 옛 대안. Gradle 8.11 이미지에 <code>build.gradle.kts</code>·<code>src</code> 만 복사하고 프런트엔드 빌드가 없어 지금 코드로는 빌드되지 않는다. 유지보수하지 않음), <code>proguard-rules.pro</code></td></tr>
+  <tr><td><code>backend/</code></td><td>Spring Boot 프로젝트. <code>build.gradle.kts</code>, <code>Dockerfile</code>(실행 전용, <code>app.jar</code> 를 담는다), <code>Dockerfile.source</code>(옛 소스 빌드용. 지금 코드로는 빌드되지 않으며 유지보수하지 않는다), <code>proguard-rules.pro</code></td></tr>
   <tr><td><code>backend/src/main/java/com/company/leave/</code></td><td>도메인별 패키지. 아래 "백엔드 패키지" 표 참조</td></tr>
-  <tr><td><code>backend/src/main/resources/</code></td><td><code>application.yml</code>(공통, 기본 프로필 prod), <code>application-local.yml</code>(내 PC 개발용. 배포 jar 에는 넣지 않는다), <code>application-prod.yml</code>, <code>db/migration/V*.sql</code>, <code>db/migration/README.md</code>(자바 마이그레이션 V34·V35 와 V1 예외 설명)</td></tr>
+  <tr><td><code>backend/src/main/resources/</code></td><td><code>application.yml</code>(공통, 기본 프로필 prod), <code>application-local.yml</code>(내 PC 개발용. 배포 jar 에는 넣지 않는다), <code>application-prod.yml</code>, <code>db/migration/V*.sql</code>, <code>db/migration/README.md</code></td></tr>
   <tr><td><code>backend/src/test/java/</code></td><td>단위·권한·통합 테스트</td></tr>
   <tr><td><code>frontend/</code></td><td>Vite 프로젝트. <code>Dockerfile</code>(Caddy 전용 이미지), <code>Caddyfile</code>, <code>vite.config.ts</code></td></tr>
   <tr><td><code>frontend/src/</code></td><td>프런트엔드 소스. 아래 "프런트엔드 폴더" 표 참조</td></tr>
   <tr><td><code>docker-compose.yml</code></td><td>로컬 개발용 DB(및 선택 백엔드) 구성</td></tr>
   <tr><td><code>docker-compose.prod.yml</code></td><td>운영 배포 구성(web, backend, postgres, Docker secrets)</td></tr>
-  <tr><td><code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code></td><td>리눅스 서버 설치 스크립트. 설치 묶음에 들어가 서버에서 실행한다. <code>install.sh</code> 는 1단계(서버마다 한 번: <code>images.tar</code> 를 Docker 에 넣고 지우기·마스터 키·백업 폴더·<code>.env</code> 만들기. Docker 는 설치하지 않는다), <code>setup.sh</code> 는 2단계(<code>images.tar</code> 가 있으면 넣기·DB 처음 만들기·설정값 암호화·켜기, 새 버전으로 바꿀 때도 실행), <code>install-common.sh</code> 는 둘이 함께 쓰는 함수다(3-6·3-8 장)</td></tr>
-  <tr><td><code>scripts/</code></td><td><code>package-deploy.ps1</code>(작업 PC 에서 jar·이미지 세 개를 만들어 설치 묶음 <code>annual-leave-release.tar</code> 하나로 묶는다, 3-2 장), 스모크 테스트 스크립트</td></tr>
+  <tr><td><code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code></td><td>리눅스 서버 설치 스크립트(설치 묶음에 들어간다). <code>install.sh</code> 는 서버마다 한 번, <code>setup.sh</code> 는 처음 설치와 업데이트 때마다 실행하고, <code>install-common.sh</code> 는 둘이 함께 쓰는 함수다(<a href="#s3-6">3-6</a>·<a href="#s3-8">3-8 장</a>)</td></tr>
+  <tr><td><code>scripts/</code></td><td><code>package-deploy.ps1</code>(설치 묶음 <code>annual-leave-release.tar</code> 를 만든다, <a href="#s3-2">3-2 장</a>), 스모크 테스트 스크립트</td></tr>
   <tr><td><code>testenv/</code></td><td>운영과 같은 구성의 기능 테스트 환경(HTTP 8088, mailpit 8025, DB 15432)</td></tr>
-  <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서, 사용자 안내서(<code>docs/user/</code>). 본 문서는 규칙의 근거로 결정 문서(<code>docs/decisions/</code>)를 인용한다</td></tr>
+  <tr><td><code>docs/</code></td><td>정책·결정·운영·보안·테스트 문서, 사용자 안내서(<code>docs/user/</code>)</td></tr>
   <tr><td><code>_notUse/</code></td><td>사용하지 않는 과거 자료</td></tr>
 </table>
 
