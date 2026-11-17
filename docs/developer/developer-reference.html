@@ -2892,13 +2892,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>이미 정산된 과거 기간에 차감이 추가되면 소멸분을 먼저 되살려(<code>reclaimExpired</code>) 이중 차감을 피한다.</li>
   <li>일수 컬럼은 NUMERIC(6,3), 상한 999.999.</li>
 </ul>
-<div class="warn" id="s8-4-old-period"><strong>두 기간 이상 지난 기간의 변동은 지금 잔여에 반영되지 않는다(현재 동작, 처리 방식 미정 ❓).</strong> 일일 작업은 바로 앞 기간(<code>year - 1</code>)의 마이너스 잔여만 현재 기간 <code>carriedOver</code> 로 넘기고, 그 전 기간과 바로 앞 기간의 <code>carriedOver</code> 는 다시 계산하지 않는다. 그래서 인사 직접 등록(<a href="#s8-11">8-11 장</a>)이나 취소로 두 기간 이상 지난 기간의 사용 일수가 바뀌면 그 기간의 잔여만 바뀐다.
-<ul>
-  <li>예: 지금이 2026 기간이고 2024 기간에 되살릴 소멸분이 없을 때 2024 날짜로 3일을 직접 등록하면, 2024 잔여만 −3 이 되고 2026 잔여는 그대로다. 정책 화면의 당겨쓰기 설명("다음 기간에서 갚음")과 달리 갚지 않는다. 같은 기간의 휴가를 취소해도 2024 잔여만 늘어난다.</li>
-  <li>바로 앞 기간의 변동은 다음 일일 작업 때 현재 기간 <code>carriedOver</code> 로 반영된다.</li>
-  <li>운영을 시작하면서 예전 휴가 기록을 직접 등록으로 넣을 때 생기기 쉽다. 그때는 현재 기간과 바로 앞 기간 날짜만 넣는다.</li>
-  <li>정할 것: 직접 등록·취소를 현재 기간과 바로 앞 기간까지만 받을지, 지난 기간이 바뀌면 뒤 기간을 차례로 다시 정산할지.</li>
-</ul></div>
+<div class="warn" id="s8-4-old-period"><strong>인사관리자 등록·강제 취소·취소 확정은 바로 앞 연차 기간 시작일 이후 휴가만 받는다</strong>(<code>LeaveRequestService.firstCorrectableDay</code>, 2026-11-17 점검 M2). 일일 작업은 바로 앞 기간(<code>year - 1</code>)의 마이너스 잔여만 현재 기간 <code>carriedOver</code> 로 넘기고, 그 전 기간과 바로 앞 기간의 <code>carriedOver</code> 는 다시 계산하지 않는다. 그래서 두 기간 이상 지난 기간의 사용 일수가 바뀌면 그 기간 잔여만 바뀌고 지금 잔여에는 반영되지 않았다. 바로 앞 기간의 변동은 다음 일일 작업 때 현재 기간 <code>carriedOver</code> 로 반영된다. 넘으면 <code>LEAVE_INVALID_PERIOD</code> "바로 앞 연차 기간이 시작하는 YYYY-MM-DD 전 날짜의 휴가는 등록하거나 취소할 수 없습니다."</div>
 
 </section>
 <section class="card">
@@ -2975,7 +2969,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ol>
   <li>비활성 종류는 직원 신청이면 <code>LEAVE_TYPE_NOT_FOUND</code> "사용할 수 없는 휴가 종류입니다.", 직접 등록이면 <code>LEAVE_TYPE_DISABLED</code>. 정책이 단위를 허용하지 않으면 둘 다 <code>LEAVE_TYPE_DISABLED</code>. 이 검사는 <code>plan()</code> 이 아니라 부르는 쪽(<code>create</code>·<code>register</code>)에 있다.</li>
   <li>종료일 &lt; 시작일, 또는 반차·시간차가 하루를 넘으면 <code>LEAVE_INVALID_PERIOD</code>.</li>
-  <li><code>validateDateRange</code>: 시작일이 오늘보다 앞이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외, 오늘 시작은 가능). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다." 입사일 자체는 오늘까지만 받는다(직원 등록·수정·엑셀 등록, 400 "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝이며 넘으면 <code>LEAVE_DATE_TOO_FAR</code>.</li>
+  <li><code>validateDateRange</code>: 시작일이 오늘보다 앞이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외, 오늘 시작은 가능). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다." 직접 등록은 바로 앞 연차 기간 시작일보다 앞도 <code>LEAVE_INVALID_PERIOD</code>(<a href="#s8-4-old-period">8-4 장</a>). 입사일 자체는 오늘까지만 받는다(직원 등록·수정·엑셀 등록, 400 "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝이며 넘으면 <code>LEAVE_DATE_TOO_FAR</code>.</li>
   <li>시간차: 시간 수 1~3, 시작 시각 필수, 자정 넘김 금지.</li>
   <li>시작일은 근무일이어야 한다. 중간·끝의 주말·공휴일은 허용되며 일수에 세지 않는다. 근무일이 0 이면 <code>LEAVE_INVALID_PERIOD</code>.</li>
   <li>경조사·공가 규정: 종류에 규칙이 있으면 하나를 꼭 고르고, 0.5일 규칙은 반차 지정 필수, 1일 이상 규칙은 반차 지정 불가. 규칙 없는 종류에 규칙을 보내거나 종류에 맞지 않는 규칙이면 <code>LEAVE_SPECIAL_RULE_INVALID</code>. 규칙 일수 초과 <code>LEAVE_SPECIAL_RULE_EXCEEDED</code>. 연간 한도(<code>annualLimit</code>, 시작일 기준 1~12월, 대기·승인·취소요청 건 포함) 초과 <code>LEAVE_SPECIAL_RULE_LIMIT</code>. 규칙 없는 종일 종류(병가 등)에 오전·오후를 보내면 <code>LEAVE_INVALID_PERIOD</code> "○○는 오전·오후를 따로 고를 수 없습니다."</li>
@@ -3069,7 +3063,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>상태</th><th>본인</th><th>HR·SYSTEM_ADMIN(또는 <code>force=true</code>)</th></tr>
   <tr><td>PENDING</td><td>즉시 취소(철회), 결재자에게 알림</td><td>즉시 취소(사유 선택)</td></tr>
-  <tr><td>APPROVED</td><td>시작일이 오늘보다 뒤여야 함(오늘 시작하는 휴가도 409 <code>LEAVE_ALREADY_STARTED</code>). 취소 자동 승인 대상이면 즉시 확정, 아니면 CANCEL_REQUESTED 로 전환하고 결재자에게 알림</td><td><strong>강제 취소</strong>: 사유 필수(비면 400). 시작 전후 관계없이 가능. 잔여 복구, 일정 삭제, 감사 <code>force_cancel</code></td></tr>
+  <tr><td>APPROVED</td><td>시작일이 오늘보다 뒤여야 함(오늘 시작하는 휴가도 409 <code>LEAVE_ALREADY_STARTED</code>). 취소 자동 승인 대상이면 즉시 확정, 아니면 CANCEL_REQUESTED 로 전환하고 결재자에게 알림</td><td><strong>강제 취소</strong>: 사유 필수(비면 400). 시작 전후 관계없이 가능하지만 바로 앞 연차 기간 시작일보다 앞선 휴가는 <code>LEAVE_INVALID_PERIOD</code>(취소 확정도 같다, <a href="#s8-4-old-period">8-4 장</a>). 잔여 복구, 일정 삭제, 감사 <code>force_cancel</code></td></tr>
   <tr><td>CANCEL_REQUESTED</td><td>409 "이미 취소 요청 상태입니다."</td><td>취소 확정</td></tr>
   <tr><td>그 외</td><td colspan="2">409 <code>LEAVE_NOT_PENDING</code></td></tr>
 </table>
@@ -3085,7 +3079,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h3 id="s8-11"><span class="badge">8-11</span> <span class="ttl">인사 직접 등록(<code>register</code>, HR)</span></h3>
 <ul>
   <li>퇴사한 직원에게는 등록할 수 없다(400 <code>INVALID_INPUT</code> "퇴사한 직원의 휴가는 등록할 수 없습니다.").</li>
-  <li>과거 날짜는 허용하지만 입사일 전은 막는다(<a href="#s8-7">8-7 장</a> ③). 두 기간 이상 지난 날짜로 등록·취소하면 지금 잔여에 반영되지 않는다(<a href="#s8-4-old-period">8-4 장</a>). 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건(연차 기산일을 걸치면 막는 규칙 포함)은 그대로 적용된다.</li>
+  <li>과거 날짜는 허용하지만 입사일 전은 막는다(<a href="#s8-7">8-7 장</a> ③). 바로 앞 연차 기간 시작일보다 앞선 날짜도 막는다(<a href="#s8-4-old-period">8-4 장</a>). 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건(연차 기산일을 걸치면 막는 규칙 포함)은 그대로 적용된다.</li>
   <li>경조사 연간 한도 초과와 잔여 부족(당겨쓰기 한도 포함)은 오류 대신 경고가 되며, <code>limitAcknowledged = true</code> 를 보내야 한다. 아니면 400 <code>LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED</code>.</li>
   <li>즉시 승인 상태로 저장하고 등록자를 결재자로 기록한다. 시작일이 과거이면 "과거 등록" 메일을 보낸다. 본인 등록은 감사 <code>self_register</code>.</li>
 </ul>
