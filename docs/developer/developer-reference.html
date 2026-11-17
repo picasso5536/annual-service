@@ -2601,9 +2601,10 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>서명 알고리즘</td><td><strong>Ed25519</strong>(JDK 표준 <code>Signature</code>). 공개키는 <code>LicenseService.PUBLIC_KEY_B64</code> 상수(X.509 인코딩, Base64). 개인키는 저장소에 없다.</td></tr>
   <tr><td>키 형식</td><td><code>base64url(payload JSON) + "." + base64url(signature)</code>. payload = id, licensee, issuedAt, expiresAt, maxUsers(0 = 무제한), host</td></tr>
-  <tr><td>검증 순서</td><td>키 존재 → 두 부분 구성 → 서명 일치 → JSON 파싱 → 만료일 → host 일치(설정값과 payload 모두 비어 있지 않을 때만, 대소문자 무시)</td></tr>
+  <tr><td>검증 순서</td><td>키 존재 → 두 부분 구성 → 서명 일치 → JSON 파싱 → 만료일 → host 일치. Base64·JSON 을 읽지 못하면 공개 사유는 "라이선스 형식 오류"뿐이고 예외 문장은 서버 로그에만 남는다</td></tr>
+  <tr><td>설치처(host)</td><td>키에 host 가 있으면 <code>app.license.host</code>(<code>LICENSE_HOST</code>)가 같아야 한다(앞뒤 공백·대소문자 무시). 비어 있어도 불일치다. host 없는 키는 어느 서버에서나 유효하다. 공개 사유에는 발급 host 값을 넣지 않고 두 값은 서버 로그에만 남긴다(<code>LicenseService.hostMismatch</code>)</td></tr>
   <tr><td>평가 시점</td><td>키 형식·서명·설치처는 기동 시 <code>@PostConstruct</code> 에서 한 번 본다. 만료와 남은 날은 상태를 물을 때마다(<code>status()</code>, <code>valid()</code>) 오늘 서울 날짜로 다시 계산하므로, 켜져 있는 동안 만료일이 지나면 다음 요청부터 막힌다. 만료일 당일까지 유효하다. 처음 만료를 알아챌 때 <code>[LICENSE] 만료됨</code> 로그가 한 번 남는다.</td></tr>
-  <tr><td>인원 제한</td><td>사용자 생성 시 재직·비시스템 계정 수가 <code>maxUsers</code> 이상이면 409 <code>LICENSE_USER_LIMIT</code></td></tr>
+  <tr><td>인원 제한</td><td>사용자 등록(엑셀 일괄 등록 포함)과 퇴사자 복원 때 <code>pg_advisory_xact_lock(90001)</code> 을 잡고 관리 전용 계정을 뺀 재직자 수를 센다. <code>maxUsers</code> 이상이면 409 <code>LICENSE_USER_LIMIT</code> 이고 복원하려던 사람은 퇴사 상태로 남는다</td></tr>
   <tr><td>발급 도구</td><td><code>license/tool/LicenseTool</code>: <code>keygen</code>, <code>issue &lt;개인키B64&gt; &lt;licensee&gt; &lt;expiresAt&gt; &lt;maxUsers&gt; &lt;host&gt;</code></td></tr>
   <tr><td>지금 쓰는 키</td><td>발급용 비공개 키가 없어, 운영도 저장소의 개발용 키(<code>application-local.yml</code>·<code>testenv/docker-compose.yml</code>, 설치처 <code>localhost</code>)와 <code>LICENSE_HOST=localhost</code> 로 돌린다.</td></tr>
 </table>
