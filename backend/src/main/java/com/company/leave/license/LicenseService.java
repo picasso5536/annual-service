@@ -38,6 +38,13 @@ public class LicenseService {
     private static final String PUBLIC_KEY_B64 =
             "MCowBQYDK2VwAyEAVSZEuH/Y2tdZfiF+p5tB1syp1BPUFghn4cxdiL6LeT4=";
 
+    /**
+     * 설치처 불일치 사유. {@code GET /api/license} 는 로그인 없이 열려 있어 사유가 누구에게나 보이므로 발급 host 값은 넣지 않고
+     * 운영자가 할 일만 적는다(두 값은 서버 로그에만).
+     */
+    static final String HOST_MISMATCH_REASON =
+            "설치처(host) 불일치: 서버 .env 의 LICENSE_HOST 를 라이선스 발급 때 받은 설치처 값으로 적으세요";
+
     /** 키를 읽을 수 없을 때(Base64·내용 형식) 공개 사유. 예외 문장은 서버 로그에만 남긴다. */
     static final String FORMAT_ERROR_REASON = "라이선스 형식 오류";
 
@@ -103,7 +110,7 @@ public class LicenseService {
             return LicenseStatus.expiredOf(p);
         }
         if (v.hostMismatch()) {
-            return LicenseStatus.invalidOf(p, "설치처(host) 불일치");
+            return LicenseStatus.invalidOf(p, HOST_MISMATCH_REASON);
         }
         long daysLeft = p.expiresAt() != null
                 ? ChronoUnit.DAYS.between(today, p.expiresAt()) : Long.MAX_VALUE;
@@ -142,14 +149,30 @@ public class LicenseService {
             }
 
             LicensePayload p = objectMapper.readValue(payloadBytes, LicensePayload.class);
-            boolean hostMismatch = StringUtils.hasText(expectedHost) && StringUtils.hasText(p.host())
-                    && !expectedHost.trim().equalsIgnoreCase(p.host().trim());
+            boolean hostMismatch = hostMismatch(p.host(), expectedHost);
+            if (hostMismatch) {
+                // 서버 로그에만 두 값을 남긴다(공개 상태 조회의 사유에는 발급 host 를 넣지 않는다)
+                log.error("[LICENSE] 설치처 불일치: 라이선스 host={}, 서버 LICENSE_HOST={}",
+                        p.host().trim(), StringUtils.hasText(expectedHost) ? expectedHost.trim() : "(비어 있음)");
+            }
             return new Verified(null, p, hostMismatch);
         } catch (Exception e) {
             // 예외 문장에는 키 조각이나 내부 정보가 섞일 수 있어 공개 사유에는 넣지 않고 서버 로그에만 남긴다(키 전체는 찍지 않는다)
             log.error("[LICENSE] 라이선스 키를 읽지 못했습니다: {}: {}", e.getClass().getSimpleName(), abbreviate(e.getMessage()));
             return Verified.invalid(LicenseStatus.invalid(FORMAT_ERROR_REASON));
         }
+    }
+
+    /**
+     * 설치처 검사. 라이선스에 host 가 있으면 서버 설정(LICENSE_HOST)이 그 값과 같아야 한다(앞뒤 공백·대소문자 무시).
+     * 서버 값이 비어 있으면 불일치다(2026-11-17 사용자 결정, 전에는 어느 한쪽이 비면 검사하지 않아 LICENSE_HOST 를 비우면
+     * 어느 서버에서나 쓸 수 있었다). 라이선스에 host 가 없으면 발급처가 설치처를 묶지 않은 것이라 어느 서버에서나 유효하다.
+     */
+    static boolean hostMismatch(String licenseHost, String serverHost) {
+        if (!StringUtils.hasText(licenseHost)) {
+            return false;
+        }
+        return !StringUtils.hasText(serverHost) || !serverHost.trim().equalsIgnoreCase(licenseHost.trim());
     }
 
     /** 로그에 남길 예외 문장을 줄인다(긴 입력이 통째로 찍히지 않게). */

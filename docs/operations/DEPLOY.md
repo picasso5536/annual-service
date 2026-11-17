@@ -266,7 +266,7 @@ SESSION_COOKIE_SECURE=false
 LICENSE_KEY=<발급받은 라이선스 문자열>
 LICENSE_HOST=<발급 때 정한 host>
 ```
-- `LICENSE_HOST` 는 발급할 때 정한 값과 똑같이 적습니다. 비워 두면 host 는 비교하지 않고 서명·만료·인원만 검사합니다.
+- `LICENSE_HOST` 는 발급할 때 정한 값과 똑같이 적습니다(앞뒤 공백·대소문자는 무시). 라이선스에 host 가 들어 있으면 `LICENSE_HOST` 를 비워 두어도 불일치로 막힙니다. host 없이 발급한 라이선스만 `LICENSE_HOST` 와 상관없이 쓸 수 있습니다.
 - 키가 비어 있거나 틀리면 로그인을 포함한 모든 기능이 막힙니다.
 
 **메일 서버** (8-2)
@@ -359,7 +359,7 @@ bash setup.sh
 
 | 물음 | 나오는 때 | 답 |
 |---|---|---|
-| `그래도 계속할까요? [y/N]` | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있을 때 | 라이선스를 아직 받지 못했으면 `y`(앱은 켜지지만 모든 기능이 막힘). 엔터만 누르면 멈춤. "비어 있습니다:" 뒤에 `LICENSE_HOST` 만 있으면 키는 들어 있으므로 `y` 로 계속해도 기능은 막히지 않음 |
+| `그래도 계속할까요? [y/N]` | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있을 때 | 라이선스를 아직 받지 못했으면 `y`(앱은 켜지지만 모든 기능이 막힘). 엔터만 누르면 멈춤. "비어 있습니다:" 뒤에 `LICENSE_HOST` 만 있으면, host 없이 발급한 라이선스는 `y` 로 계속해도 기능이 막히지 않지만 host 가 든 라이선스는 설치처 불일치로 막힘(발급 때 정한 host 를 적고 다시 실행) |
 | `암호문(ENC)으로 바꿀까요? [Y/n]` | `.env`·`secrets/` 에 평문 값이 있을 때 | 엔터 |
 | `지금 넣을까요? (평문으로 입력하면 ENC 로 저장) [y/N]` | 메일 계정·메일 비밀번호·공휴일 키 중 빈 것이 있을 때 | `y` → 아래 네 값을 차례로 물음 |
 | `지금 컨테이너를 기동할까요? (.env 설정이 끝났을 때만) [y/N]` | 늘 | `y` |
@@ -743,7 +743,7 @@ java -cp backend\build\classes\java\main com.company.leave.license.tool.LicenseT
 LICENSE_KEY=<발급받은 라이선스 문자열>
 LICENSE_HOST=leave.고객도메인.com
 ```
-- `LICENSE_HOST` 는 발급 때 지정한 host 와 같아야 합니다. 비워 두면 host 는 검사하지 않습니다(8-1).
+- `LICENSE_HOST` 는 발급 때 지정한 host 와 같아야 합니다. 라이선스에 host 가 있으면 비워 두어도 설치처 불일치로 막힙니다(8-1). 불일치 사유는 발급 host 값을 보이지 않고, 두 값은 백엔드 로그 `[LICENSE] 설치처 불일치` 줄에 있습니다.
 - 라이선스는 **항상 집행**됩니다(on/off 옵션 없음). 유효한 키가 없거나 만료·위조·설치처 불일치면 라이선스 상태 조회(`GET /api/license`)를 뺀 모든 API 가 403 `LICENSE_INVALID` 이므로 로그인도 되지 않습니다. 만료 30일 전부터 화면 위에 경고가 보입니다. 상태와 차단 사유는 `GET /api/license` 로 확인합니다.
 - 라이선스는 **앱이 켜질 때 한 번만** 검사하므로, 키를 바꾸면 `.env` 수정 뒤 `docker compose -f docker-compose.prod.yml up -d` 로 다시 켭니다. 서명만 확인하므로 인터넷이 필요 없습니다. 자세한 발급 절차는 [LICENSING.md](LICENSING.md).
 

@@ -22,7 +22,9 @@ import tools.jackson.databind.ObjectMapper;
  * 라이선스 검증과 사용자 정원 검사.
  * 앱에는 벤더 공개 키만 내장되어 있어 테스트에서 "유효한" 라이선스를 발급할 수 없다. 그래서 검증 실패 경로(키 없음·형식 오류·
  * 서명 불일치)는 실제 문자열로, 유효·만료·정원·내용 형식 오류는 테스트가 만든 키 쌍과 고정 시계를 넣은 서비스로 확인한다.
- * 상태 조회({@code GET /api/license})는 로그인 없이 열려 있어 사유에 예외 문장을 넣지 않는다(2026-11-17 사용자 결정).
+ * 상태 조회({@code GET /api/license})는 로그인 없이 열려 있어 사유에 예외 문장이나 발급 host 를 넣지 않는다(2026-11-17 사용자 결정).
+ * 설치처: 라이선스에 host 가 있으면 서버 LICENSE_HOST 가 같아야 하고 비어 있어도 불일치, host 가 없는 라이선스는 어디서나 유효
+ * (2026-11-17 사용자 결정, 전에는 어느 한쪽이 비면 검사하지 않았다).
  * 근거: docs/operations/LICENSING.md. 정원(maxUsers)은 재직자 수로 세며 관리 계정(admin)은 세지 않는다.
  * 만료는 기동 때 한 번이 아니라 물을 때마다 오늘(서울 날짜)과 비교한다(2026-11-16 사용자 결정).
  */
@@ -246,6 +248,78 @@ class LicenseServiceTest {
 
         // when & then: 재직 10명이어도 정원 오류를 내지 않는다
         assertThatCode(() -> service.checkUserQuota(10)).doesNotThrowAnyException();
+    }
+
+    // 발급 때 정한 설치처와 서버 설정이 같으면 유효하다. .env 에 대문자나 앞뒤 공백이 섞여도 같은 곳으로 본다.
+    @Test
+    @DisplayName("라이선스 설치처와 서버 LICENSE_HOST 가 같으면 대소문자·앞뒤 공백과 상관없이 유효하다")
+    void validWhenServerHostMatchesLicenseHostIgnoringCaseAndSpaces() {
+        // given: 설치처 leave.example.com 으로 발급한 라이선스
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, "leave.example.com");
+
+        // when & then: 서버 값이 같거나 대소문자·공백만 다르면 유효
+        assertThat(signedService(payload, "leave.example.com", Clock.system(SEOUL)).valid()).isTrue();
+        assertThat(signedService(payload, "  LEAVE.Example.COM ", Clock.system(SEOUL)).valid()).isTrue();
+    }
+
+    // 예전에는 서버 LICENSE_HOST 를 비우면 설치처 검사를 건너뛰어, 다른 회사 서버에 키만 옮겨 넣어도 쓸 수 있었다(2026-11-17 사용자 결정으로 막음).
+    @Test
+    @DisplayName("라이선스에 설치처가 있는데 서버 LICENSE_HOST 가 비어 있으면 불일치다")
+    void emptyServerHostIsMismatchWhenLicenseHasHost() {
+        // given: 설치처 leave.example.com 으로 발급한 라이선스, 서버 LICENSE_HOST 는 비어 있음(공백만인 경우 포함)
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, "leave.example.com");
+
+        // when: 서버 값 없이 기동한다
+        LicenseService empty = signedService(payload, "", Clock.system(SEOUL));
+        LicenseService blank = signedService(payload, "   ", Clock.system(SEOUL));
+
+        // then: 둘 다 유효하지 않고 사유는 설치처 불일치
+        assertThat(empty.valid()).isFalse();
+        assertThat(empty.status().reason()).isEqualTo(LicenseService.HOST_MISMATCH_REASON);
+        assertThat(blank.valid()).isFalse();
+    }
+
+    // 상태 조회는 로그인 없이 열려 있다. 사유에 발급 host 를 넣으면 아무나 그 값을 알아내 LICENSE_HOST 에 적을 수 있다.
+    @Test
+    @DisplayName("설치처가 다르면 유효하지 않고 공개 사유에는 할 일만 있고 발급 host 값은 없다")
+    void hostMismatchReasonTellsWhatToDoWithoutLicenseHost() {
+        // given: 설치처 leave.example.com 으로 발급한 라이선스를 다른 서버(other.example.com)에 넣었다
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, "leave.example.com");
+        LicenseService service = signedService(payload, "other.example.com", Clock.system(SEOUL));
+
+        // when: 상태를 묻는다
+        LicenseService.LicenseStatus status = service.status();
+
+        // then: 유효하지 않고, 사유는 LICENSE_HOST 를 고치라는 안내뿐이며 발급 host 값은 들어 있지 않다
+        assertThat(status.valid()).isFalse();
+        assertThat(status.reason())
+                .isEqualTo("설치처(host) 불일치: 서버 .env 의 LICENSE_HOST 를 라이선스 발급 때 받은 설치처 값으로 적으세요")
+                .doesNotContain("leave.example.com");
+    }
+
+    // 발급처가 설치처를 정하지 않은 키는 어느 서버에서나 쓰라는 뜻이다. 서버 값이 있든 없든 유효해야 한다.
+    @Test
+    @DisplayName("라이선스에 설치처가 없으면 서버 LICENSE_HOST 와 상관없이 유효하다")
+    void licenseWithoutHostIsValidOnAnyServer() {
+        // given: 설치처 없이 발급한 라이선스
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, null);
+
+        // when & then: 서버 값이 비어 있어도, 아무 값이어도 유효
+        assertThat(signedService(payload, "", Clock.system(SEOUL)).valid()).isTrue();
+        assertThat(signedService(payload, "anything.example.com", Clock.system(SEOUL)).valid()).isTrue();
+    }
+
+    // 만료와 설치처 불일치가 겹치면 만료를 먼저 보인다(재발급이 먼저라서). 설치처 규칙을 바꾸면서 이 순서가 바뀌지 않게 한다.
+    @Test
+    @DisplayName("만료와 설치처 불일치가 겹치면 사유는 만료다")
+    void expiryReasonWinsOverHostMismatch() {
+        // given: 2026-12-31 만료, 설치처 leave.example.com, 서버 LICENSE_HOST 는 비어 있고 오늘은 2027-01-02
+        String payload = payloadJson(LocalDate.of(2026, 12, 31), 0, "leave.example.com");
+        LicenseService service = signedService(payload, "", new MutableClock(seoul(2027, 1, 2, 9, 0)));
+
+        // when & then: 유효하지 않고 사유는 만료
+        assertThat(service.valid()).isFalse();
+        assertThat(service.status().reason()).isEqualTo("라이선스가 만료되었습니다.");
     }
 
     // 주어진 키로 서비스를 만들고 기동 때처럼 초기화(검증)한다
