@@ -96,6 +96,10 @@ final class AuditDescriptions {
         put("PUT", "/api/positions/{id}", "직급 이름 바꾸기");
         put("PUT", "/api/positions/order", "직급 순서 바꾸기");
         put("DELETE", "/api/positions/{id}", "직급 삭제");
+        put("POST", "/api/absence-types", "휴직 종류 추가");
+        put("PUT", "/api/absence-types/{id}", "휴직 종류 수정");
+        put("PUT", "/api/absence-types/order", "휴직 종류 순서 바꾸기");
+        put("DELETE", "/api/absence-types/{id}", "휴직 종류 삭제");
         put("POST", "/api/awards/items", "포상 항목 추가");
         put("PUT", "/api/awards/items/{id}", "포상 항목 수정");
         put("DELETE", "/api/awards/items/{id}", "포상 항목 삭제");

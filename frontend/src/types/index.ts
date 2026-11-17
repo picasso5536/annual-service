@@ -214,6 +214,35 @@ export interface LeaveType {
   active: boolean;
 }
 
+/** 휴직 구분: 법에서 정한 휴직 / 회사와 약정한 휴직 */
+export type AbsenceCategory = "STATUTORY" | "CONTRACTUAL";
+
+export const ABSENCE_CATEGORY_LABEL: Record<AbsenceCategory, string> = { STATUTORY: "법정", CONTRACTUAL: "약정" };
+
+/** 휴직 종류의 최대 기간 단위 */
+export type AbsenceMaxUnit = "DAYS" | "MONTHS";
+
+export const ABSENCE_MAX_UNIT_LABEL: Record<AbsenceMaxUnit, string> = { DAYS: "일", MONTHS: "개월" };
+
+/** 단위마다 정할 수 있는 최대 숫자(서버와 같다) */
+export const ABSENCE_MAX_LIMIT: Record<AbsenceMaxUnit, number> = { DAYS: 3650, MONTHS: 120 };
+
+/** 휴직 종류(시스템 설정 › 휴직 종류, V38). 휴직 기록은 신청 시점의 이름·구분·연차 계산을 따로 남긴다 */
+export interface AbsenceType {
+  id: number;
+  name: string;
+  category: AbsenceCategory;
+  /** 연차 계산에서 출근으로 봄(true) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
+  countsAsAttendance: boolean;
+  /** 한 번 신청할 수 있는 최대 기간. maxUnit 과 함께 null 이면 제한 없음 */
+  maxAmount: number | null;
+  maxUnit: AbsenceMaxUnit | null;
+  reasonRequired: boolean;
+  sortOrder: number;
+}
+
+export type AbsenceTypeInput = Omit<AbsenceType, "id" | "sortOrder">;
+
 export interface LeaveBalance {
   /** 그 해에 시작한 연차 기간(입사일 기준이면 입사 기념일부터 1년) */
   year: number;

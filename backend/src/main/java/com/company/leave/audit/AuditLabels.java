@@ -82,6 +82,7 @@ public final class AuditLabels {
         RESOURCES.put("team", "팀 설정");
         RESOURCES.put("awards", "포상");
         RESOURCES.put("positions", "직급");
+        RESOURCES.put("absence-types", "휴직 종류");
     }
 
     public static String action(String code) {
