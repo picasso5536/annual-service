@@ -2892,6 +2892,13 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>이미 정산된 과거 기간에 차감이 추가되면 소멸분을 먼저 되살려(<code>reclaimExpired</code>) 이중 차감을 피한다.</li>
   <li>일수 컬럼은 NUMERIC(6,3), 상한 999.999.</li>
 </ul>
+<div class="warn" id="s8-4-old-period"><strong>두 기간 이상 지난 기간의 변동은 지금 잔여에 반영되지 않는다(현재 동작, 처리 방식 미정 ❓).</strong> 일일 작업은 바로 앞 기간(<code>year - 1</code>)의 마이너스 잔여만 현재 기간 <code>carriedOver</code> 로 넘기고, 그 전 기간과 바로 앞 기간의 <code>carriedOver</code> 는 다시 계산하지 않는다. 그래서 인사 직접 등록(<a href="#s8-11">8-11 장</a>)이나 취소로 두 기간 이상 지난 기간의 사용 일수가 바뀌면 그 기간의 잔여만 바뀐다.
+<ul>
+  <li>예: 지금이 2026 기간이고 2024 기간에 되살릴 소멸분이 없을 때 2024 날짜로 3일을 직접 등록하면, 2024 잔여만 −3 이 되고 2026 잔여는 그대로다. 정책 화면의 당겨쓰기 설명("다음 기간에서 갚음")과 달리 갚지 않는다. 같은 기간의 휴가를 취소해도 2024 잔여만 늘어난다.</li>
+  <li>바로 앞 기간의 변동은 다음 일일 작업 때 현재 기간 <code>carriedOver</code> 로 반영된다.</li>
+  <li>운영을 시작하면서 예전 휴가 기록을 직접 등록으로 넣을 때 생기기 쉽다. 그때는 현재 기간과 바로 앞 기간 날짜만 넣는다.</li>
+  <li>정할 것: 직접 등록·취소를 현재 기간과 바로 앞 기간까지만 받을지, 지난 기간이 바뀌면 뒤 기간을 차례로 다시 정산할지.</li>
+</ul></div>
 
 </section>
 <section class="card">
@@ -3078,7 +3085,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h3 id="s8-11"><span class="badge">8-11</span> <span class="ttl">인사 직접 등록(<code>register</code>, HR)</span></h3>
 <ul>
   <li>퇴사한 직원에게는 등록할 수 없다(400 <code>INVALID_INPUT</code> "퇴사한 직원의 휴가는 등록할 수 없습니다.").</li>
-  <li>과거 날짜는 허용하지만 입사일 전은 막는다(<a href="#s8-7">8-7 장</a> ③). 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건(연차 기산일을 걸치면 막는 규칙 포함)은 그대로 적용된다.</li>
+  <li>과거 날짜는 허용하지만 입사일 전은 막는다(<a href="#s8-7">8-7 장</a> ③). 두 기간 이상 지난 날짜로 등록·취소하면 지금 잔여에 반영되지 않는다(<a href="#s8-4-old-period">8-4 장</a>). 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건(연차 기산일을 걸치면 막는 규칙 포함)은 그대로 적용된다.</li>
   <li>경조사 연간 한도 초과와 잔여 부족(당겨쓰기 한도 포함)은 오류 대신 경고가 되며, <code>limitAcknowledged = true</code> 를 보내야 한다. 아니면 400 <code>LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED</code>.</li>
   <li>즉시 승인 상태로 저장하고 등록자를 결재자로 기록한다. 시작일이 과거이면 "과거 등록" 메일을 보낸다. 본인 등록은 감사 <code>self_register</code>.</li>
 </ul>
