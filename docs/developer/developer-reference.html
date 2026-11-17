@@ -2605,7 +2605,9 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>평가 시점</td><td>키 형식·서명·설치처는 기동 시 <code>@PostConstruct</code> 에서 한 번 본다. 만료와 남은 날은 상태를 물을 때마다(<code>status()</code>, <code>valid()</code>) 오늘 서울 날짜로 다시 계산하므로, 켜져 있는 동안 만료일이 지나면 다음 요청부터 막힌다. 만료일 당일까지 유효하다. 처음 만료를 알아챌 때 <code>[LICENSE] 만료됨</code> 로그가 한 번 남는다.</td></tr>
   <tr><td>인원 제한</td><td>사용자 생성 시 재직·비시스템 계정 수가 <code>maxUsers</code> 이상이면 409 <code>LICENSE_USER_LIMIT</code></td></tr>
   <tr><td>발급 도구</td><td><code>license/tool/LicenseTool</code>: <code>keygen</code>, <code>issue &lt;개인키B64&gt; &lt;licensee&gt; &lt;expiresAt&gt; &lt;maxUsers&gt; &lt;host&gt;</code></td></tr>
+  <tr><td>지금 쓰는 키</td><td>발급용 비공개 키가 없어, 운영도 저장소의 개발용 키(<code>application-local.yml</code>·<code>testenv/docker-compose.yml</code>, 설치처 <code>localhost</code>)와 <code>LICENSE_HOST=localhost</code> 로 돌린다.</td></tr>
 </table>
+<div class="warn"><strong>localhost 키는 어느 서버에서나 통과한다.</strong> 설치처 검사는 운영자가 <code>.env</code> 에 적은 <code>LICENSE_HOST</code> 글자와 키에 적힌 글자를 비교할 뿐이라, 저장소를 가진 사람은 이 키와 <code>LICENSE_HOST=localhost</code> 로 어느 서버에서나 앱을 켤 수 있다. 라이선스를 새로 발급받는 사람이 고친다: 운영용 키를 실제 설치처로 발급하고, 운영 설정에서 설치처가 <code>localhost</code> 인 키를 거부하도록 바꾸며, testenv 용 키도 <code>localhost</code> 가 아닌 이름으로 다시 발급한다(<a href="#s14">14 장</a>).</div>
 
 </section>
 <section class="card">
@@ -3766,6 +3768,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <h4>따로 할 것</h4>
 <table>
   <tr><th>항목</th><th>지금 상태</th><th>할 것</th></tr>
+  <tr><td>라이선스 설치처</td><td>운영도 개발용 키(설치처 <code>localhost</code>)로 돌려, 저장소를 가진 사람은 어느 서버에서나 쓸 수 있다(<a href="#s6-8">6-8 장</a>)</td><td>라이선스를 새로 발급받는 사람이 고친다</td></tr>
   <tr><td>키 교체</td><td>암호문 접두가 <code>v1:</code> 하나뿐이라 키 교체(재암호화) 기능이 없다(<a href="#s6-10">6-10 장</a>)</td><td>별도 작업으로 만든다</td></tr>
   <tr><td>이벤트 로그 보존</td><td>이벤트 로그를 지우는 정리가 없어 계속 쌓인다. 지금은 영구 보관한다</td><td>이벤트 로그와 시스템 기록을 나눌지, 시스템 관리자용 서버 상태 화면(마지막 백업·자동 발송 시각 등)을 둘지 정한다</td></tr>
 </table>
