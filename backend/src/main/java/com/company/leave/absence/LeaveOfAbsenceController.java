@@ -25,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 휴직(2026-11-17 결정 3~5). 신청·내 기록·철회는 모든 직원, 결재(대기 목록·승인·반려)는 팀장 이상이고 건마다 서비스가
- * 결재할 수 있는 사람인지 다시 본다(휴가 결재와 같은 판단), 목록·강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만.
+ * 결재할 수 있는 사람인지 다시 본다(휴가 결재와 같은 판단), 목록은 휴가 목록처럼 팀장 이상(팀장은 맡은 직원만),
+ * 강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만.
  */
 @Tag(name = "Absence", description = "휴직 신청·결재")
 @RestController
@@ -92,8 +93,9 @@ public class LeaveOfAbsenceController {
     // --- 인사관리자 ---
 
     @Operation(summary = "휴직 기록 목록",
-            description = "statuses·기간(from~to 와 겹침)·부서(그 부서 소속만)로 찾기. 시작일 최신순")
-    @PreAuthorize(HR)
+            description = "statuses·기간(from~to 와 겹침)·부서(그 부서 소속만)로 찾기. 시작일 최신순. "
+                    + "휴가 목록과 같이 인사관리자·시스템 관리자는 전 직원, 팀장은 맡은 직원만")
+    @PreAuthorize(APPROVER)
     @GetMapping
     public ApiResponse<PageResponse<AbsenceDtos.Absence>> list(
             @RequestParam(required = false) Set<AbsenceStatus> statuses,
@@ -102,7 +104,8 @@ public class LeaveOfAbsenceController {
             @RequestParam(required = false) List<Long> departmentIds,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.ok(PageResponse.from(service.list(RequestParams.withoutNullsSet(statuses), from, to,
+        return ApiResponse.ok(PageResponse.from(service.list(SecurityUtils.currentEmployeeId(),
+                RequestParams.withoutNullsSet(statuses), from, to,
                 RequestParams.withoutNulls(departmentIds), PageRequests.page(page), PageRequests.size(size, 100))));
     }
 

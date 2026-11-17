@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +46,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -56,6 +60,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것과 반려·철회·취소된 휴직은 된다(결정 6)</li>
  *   <li>결재는 연차와 똑같다: 결재 팀장·인사관리자가 결재하고, 부서 자동 승인을 따른다(결정 3, {@link ApprovalRouting})</li>
  *   <li>조기 복직은 종료일을 앞당기기만 한다(연장은 아직 없음), 취소는 사유 필수(결정 5)</li>
+ *   <li>휴직 목록은 휴가 목록과 같은 범위: 인사관리자는 전 직원, 팀장은 맡은 직원만, 맡은 부서가 없으면 빈 목록
+ *       (2026-11-17 사용자 요청, LeaveRequestService.search 와 같은 판단)</li>
  * </ul>
  * 근거: docs/decisions/2026-11-17-leave-of-absence.md.
  * <p>고정 오늘은 2026-10-21({@link TestClock}). 조직: 회사(최상위, 팀장 공석) ⊃ 개발팀(개발팀장) · 영업팀(영업팀장).
@@ -510,6 +516,59 @@ class LeaveOfAbsenceServiceTest {
             // then: 취소, 사유 남음
             assertThat(res.status()).isEqualTo(AbsenceStatus.CANCELLED);
             assertThat(res.cancelReason()).isEqualTo("복직 일정 변경");
+        }
+    }
+
+    @Nested
+    @DisplayName("휴직 목록 범위")
+    class ListScope {
+
+        // 휴직 목록은 휴가 목록과 같은 범위다: 팀장은 맡은 직원만 본다. 다른 팀·인사관리자의 휴직이 보이면 안 된다.
+        @Test
+        @DisplayName("팀장은 맡은 직원의 휴직만 본다")
+        void teamLeadSeesOnlyLedEmployees() {
+            // when: 개발팀장의 목록 범위(부서 조건 없음)
+            Collection<Long> scope = service.listScope(devLead, null);
+
+            // then: 개발팀장 본인과 개발팀원만, 영업팀장·인사관리자는 없음
+            assertThat(scope).containsExactlyInAnyOrder(devLead.getId(), devMember.getId());
+        }
+
+        // 팀장이 부서 필터로 맡지 않은 부서를 고르면 그 부서 사람이 보이면 안 된다(맡은 범위와 겹치는 사람만).
+        @Test
+        @DisplayName("팀장이 맡지 않은 부서를 골라도 그 부서 휴직은 보이지 않는다")
+        void teamLeadDepartmentFilterIsIntersectedWithScope() {
+            // when: 개발팀장이 영업팀(3)을 골라 찾음
+            Collection<Long> scope = service.listScope(devLead, List.of(3L));
+
+            // then: 아무도 없음
+            assertThat(scope).isEmpty();
+        }
+
+        // 맡은 부서가 없는 팀장 역할자는 휴가 목록처럼 빈 목록이다. 조회 조건이 비어 전체가 나오면 안 된다.
+        @Test
+        @DisplayName("맡은 부서가 없는 팀장은 빈 목록을 받는다")
+        @SuppressWarnings("unchecked")
+        void leadWithoutDepartmentsGetsEmptyPage() {
+            // given: 맡은 부서가 없는 팀장 역할자
+            Employee vacantLead = employee(40L, company, Role.TEAM_LEAD);
+
+            // when: 목록 조회
+            Page<AbsenceDtos.Absence> page = service.list(vacantLead.getId(), Set.of(), null, null, List.of(), 0, 15);
+
+            // then: 빈 페이지, 저장소는 조회하지 않음
+            assertThat(page.getContent()).isEmpty();
+            verify(repository, never()).findAll(any(Specification.class), any(Pageable.class));
+        }
+
+        // 인사관리자는 전 직원을 본다. 부서를 고르면 그 부서 소속만 남는다.
+        @Test
+        @DisplayName("인사관리자는 전 직원을 보고 부서를 고르면 그 부서만 본다")
+        void hrSeesEveryoneOrChosenDepartment() {
+            // when & then: 부서 조건 없음 → 조건 없음(전 직원)
+            assertThat(service.listScope(hrAdmin, null)).isNull();
+            // when & then: 영업팀(3) → 영업팀장만
+            assertThat(service.listScope(hrAdmin, List.of(3L))).containsExactly(salesLead.getId());
         }
     }
 

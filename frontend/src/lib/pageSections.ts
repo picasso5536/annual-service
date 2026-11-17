@@ -25,6 +25,7 @@ export const POLICY_TABS: PageSection[] = [
 export const MY_LEAVES_TABS: PageSection[] = [
   { value: "requests", label: "신청 내역" },
   { value: "awards", label: "포상" },
+  { value: "absence", label: "휴직" },
 ];
 
 /** 포상 관리(/admin/awards?tab=). 포상 신청 결재는 결재함 › 포상 결재 탭(2026-10-27 사용자 결정) */
@@ -35,11 +36,17 @@ export const AWARD_TABS: PageSection[] = [
   { value: "items", label: "포상 항목" },
 ];
 
-/** 결재함(/approvals?tab=). "포상 결재"는 인사관리자·시스템 관리자에게만(approvalTabs) */
+/**
+ * 결재함(/approvals?tab=). "포상 결재"는 인사관리자·시스템 관리자에게만(approvalTabs).
+ * "휴직 결재"는 결재함을 쓰는 모두(팀장 이상): 휴직은 휴가와 같은 결재자가 결재한다(2026-11-17 결정 3).
+ * "휴직 목록"도 "휴가 목록"과 같은 범위(인사관리자는 전 직원, 팀장은 맡은 직원, 2026-11-17 사용자 요청)
+ */
 export const APPROVAL_TABS: PageSection[] = [
   { value: "pending", label: "결재 대기" },
   { value: "award", label: "포상 결재" },
+  { value: "absence", label: "휴직 결재" },
   { value: "list", label: "휴가 목록" },
+  { value: "absence-list", label: "휴직 목록" },
 ];
 
 /** 결재함 탭: 포상을 결재하는 인사관리자·시스템 관리자(manager)만 "포상 결재"가 있다(팀장은 포상을 결재하지 않음, 2026-10-23) */

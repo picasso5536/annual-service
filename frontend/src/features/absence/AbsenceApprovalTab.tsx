@@ -1,0 +1,216 @@
+import { useState } from "react";
+import axios from "axios";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Inbox, X } from "lucide-react";
+import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
+import { extractErrorMessage } from "@/api/client";
+import QueryError from "@/components/QueryError";
+import PageButtons from "@/components/PageButtons";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { useConfirm } from "@/components/ui/confirm";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { PagedTableBox, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useToast } from "@/components/ui/toast";
+import { TEXTAREA_CLASS, dateOf } from "@/features/award/awardUi";
+import { invalidateAbsenceData } from "@/lib/invalidate";
+import { useClientPaging } from "@/lib/useClientPaging";
+import type { LeaveOfAbsence } from "@/types";
+import { ABSENCE_REASON_MAX, AbsenceTypeCell, absencePeriod, absenceSummary } from "./absenceUi";
+
+/** 다른 결재자가 먼저 처리한 신청(409): 목록을 새로 불러와야 한다 */
+function isAlreadyProcessed(e: unknown): boolean {
+  return axios.isAxiosError(e) && e.response?.status === 409;
+}
+
+/**
+ * 결재함 › 휴직 결재(?tab=absence): 내가 결재할 수 있는 휴직 신청의 승인·반려. 휴가와 같은 결재자(결재 팀장, 공석이면
+ * 윗 부서, 끝까지 없으면 인사)가 결재하고 인사관리자는 언제든 결재한다(2026-11-17 결정 3).
+ *
+ * @param active 이 탭을 보고 있는지(←/→ 페이지 넘기기를 이 탭에서만)
+ */
+export default function AbsenceApprovalTab({ active }: { active: boolean }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  const [rejecting, setRejecting] = useState<LeaveOfAbsence | null>(null);
+  const { data: absences = [], isLoading, isError, error, refetch } = useQuery({
+    queryKey: PENDING_ABSENCES_KEY,
+    queryFn: absenceApi.pending,
+  });
+  // 15건씩 페이지(결재 대기·포상 결재와 같은 규칙)
+  const { pageRows, page, totalPages, setPage } = useClientPaging(absences, [], active);
+
+  const approve = useMutation({
+    mutationFn: (id: number) => absenceApi.approve(id),
+    onSuccess: (a) => {
+      toast({ title: `${a.employeeName}님의 ${a.typeName}을(를) 승인했습니다.`, variant: "success" });
+      invalidateAbsenceData(qc);
+    },
+    onError: (e) => {
+      toast({ title: extractErrorMessage(e), variant: "destructive" });
+      if (isAlreadyProcessed(e)) invalidateAbsenceData(qc);
+    },
+  });
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        승인하면 휴직이 확정되어 신청자는 휴직 기간에 로그인할 수 없고 휴가도 쓸 수 없습니다.
+      </p>
+      {isError && <QueryError error={error} onRetry={() => void refetch()} />}
+      <Card>
+        <CardContent className="p-0">
+          <PagedTableBox paged={totalPages > 1}>
+            {/* 칸 너비를 고정하고 한 줄로(결재함의 다른 표와 같게 좁으면 좌우로 민다) */}
+            <Table className="min-w-[1080px] table-fixed whitespace-nowrap">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[110px]">신청일</TableHead>
+                  <TableHead className="w-[200px]">신청자</TableHead>
+                  <TableHead className="w-[200px]">종류</TableHead>
+                  <TableHead className="w-[200px]">기간</TableHead>
+                  <TableHead className="w-[70px]">일수</TableHead>
+                  <TableHead>사유</TableHead>
+                  <TableHead className="w-[190px] text-right">결재</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {absences.length > 0 ? (
+                  pageRows.map((a) => (
+                    <TableRow key={a.id}>
+                      <TableCell className="text-muted-foreground">{dateOf(a.createdAt)}</TableCell>
+                      <TableCell
+                        className="truncate"
+                        title={a.teamNames ? `${a.employeeName} (${a.teamNames})` : a.employeeName}
+                      >
+                        <span className="font-medium">{a.employeeName}</span>
+                        {a.teamNames && <span className="ml-1 text-xs text-muted-foreground">{a.teamNames}</span>}
+                      </TableCell>
+                      <TableCell>
+                        <AbsenceTypeCell absence={a} />
+                      </TableCell>
+                      <TableCell className="truncate" title={absencePeriod(a)}>
+                        {absencePeriod(a)}
+                      </TableCell>
+                      <TableCell>{a.days}일</TableCell>
+                      <TableCell className="truncate text-muted-foreground" title={a.reason ?? ""}>
+                        {a.reason || "-"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="-my-1 flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            disabled={approve.isPending}
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: "휴직을 승인할까요?",
+                                description: `${absenceSummary(a)}\n승인하면 휴직 기간에는 로그인할 수 없습니다.`,
+                                confirmText: "승인",
+                                cancelText: "닫기",
+                              });
+                              if (ok) approve.mutate(a.id);
+                            }}
+                          >
+                            <Check className="h-4 w-4" /> 승인
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setRejecting(a)}>
+                            <X className="h-4 w-4" /> 반려
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                      {isError ? (
+                        "휴직 결재 목록을 불러오지 못했습니다."
+                      ) : (
+                        <>
+                          <Inbox className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                          {isLoading ? "불러오는 중…" : "결재할 휴직 신청이 없습니다."}
+                        </>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </PagedTableBox>
+        </CardContent>
+      </Card>
+      <PageButtons page={page} totalPages={totalPages} onChange={setPage} />
+      {rejecting && <AbsenceRejectDialog absence={rejecting} onClose={() => setRejecting(null)} />}
+    </div>
+  );
+}
+
+/** 반려 사유 창(사유 필수). 사유는 신청자에게 알림과 메일로 전달된다 */
+function AbsenceRejectDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [reason, setReason] = useState("");
+  const reject = useMutation({
+    mutationFn: () => absenceApi.reject(absence.id, reason.trim()),
+    onSuccess: () => {
+      toast({ title: "휴직 신청을 반려했습니다.", variant: "success" });
+      invalidateAbsenceData(qc);
+      onClose();
+    },
+    onError: (e) => {
+      toast({ title: extractErrorMessage(e), variant: "destructive" });
+      if (isAlreadyProcessed(e)) {
+        invalidateAbsenceData(qc);
+        onClose();
+      }
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>휴직 반려</DialogTitle>
+          <DialogDescription>{absenceSummary(absence)}</DialogDescription>
+        </DialogHeader>
+        {absence.reason && (
+          <p className="whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-sm">
+            <span className="text-muted-foreground">신청 사유: </span>
+            {absence.reason}
+          </p>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="absence-reject-reason">반려 사유</Label>
+          <textarea
+            id="absence-reject-reason"
+            rows={3}
+            maxLength={ABSENCE_REASON_MAX}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="사유를 입력하세요"
+            className={TEXTAREA_CLASS}
+            autoFocus
+          />
+          <p className="text-xs text-muted-foreground">반려 사유는 신청자에게 알림과 메일로 전달됩니다.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            닫기
+          </Button>
+          <Button variant="destructive" onClick={() => reject.mutate()} disabled={!reason.trim() || reject.isPending}>
+            반려
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -3,6 +3,7 @@ package com.company.leave.absence;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -33,8 +34,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 휴직 API 인가: 신청·내 기록·철회는 누구나, 결재(대기 목록·대기 수·승인·반려)는 팀장 이상(건마다 결재할 수 있는지는 서비스가
- * 다시 본다), 목록·강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만. DB 는 기동하지 않는다.
+ * 휴직 API 인가: 신청·내 기록·철회는 누구나, 결재(대기 목록·대기 수·승인·반려)와 휴직 목록은 팀장 이상(건마다 결재할 수
+ * 있는지·목록 범위는 서비스가 다시 본다, 휴가 목록과 같음), 강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만.
+ * DB 는 기동하지 않는다.
  * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 3("결재는 연차와 똑같다")·4·5("조기 복직과 취소는 인사관리자만"),
  * LeaveOfAbsenceController 의 @PreAuthorize.
  */
@@ -53,7 +55,7 @@ class LeaveOfAbsenceControllerAccessTest {
     void setUp() {
         context = new AnnotationConfigApplicationContext();
         service = mock(LeaveOfAbsenceService.class);
-        when(service.list(any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Page.empty());
+        when(service.list(any(), any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Page.empty());
         context.register(MethodSecurity.class);
         context.registerBean(LeaveOfAbsenceService.class, () -> service);
         context.registerBean(LeaveOfAbsenceController.class);
@@ -72,16 +74,16 @@ class LeaveOfAbsenceControllerAccessTest {
     /** 인사관리자만 쓰는 요청들 */
     private static List<MockHttpServletRequestBuilder> hrRequests() {
         return List.of(
-                get("/api/absences"),
                 json(post("/api/absences/register"),
                         "{\"employeeId\":11,\"typeId\":1,\"startDate\":\"2027-01-04\",\"endDate\":\"2027-01-31\"}"),
                 json(post("/api/absences/5/shorten"), "{\"endDate\":\"2027-01-10\"}"),
                 json(post("/api/absences/5/cancel"), "{\"reason\":\"복직 일정 변경\"}"));
     }
 
-    /** 결재자(팀장 이상)가 쓰는 요청들 */
+    /** 결재자(팀장 이상)가 쓰는 요청들. 휴직 목록도 휴가 목록처럼 팀장 이상(범위는 서비스가 정한다) */
     private static List<MockHttpServletRequestBuilder> approverRequests() {
         return List.of(
+                get("/api/absences"),
                 get("/api/absences/pending"),
                 get("/api/absences/pending/count"),
                 post("/api/absences/5/approve"),
@@ -114,14 +116,16 @@ class LeaveOfAbsenceControllerAccessTest {
             // when & then: 인사관리자 요청은 403
             mvc.perform(request).andExpect(status().isForbidden());
         }
-        // then: 승인·강제 등록은 서비스에 가지 않았다
+        // then: 목록·승인·강제 등록은 서비스에 가지 않았다
+        verify(service, times(0)).list(any(), any(), any(), any(), any(), anyInt(), anyInt());
         verify(service, times(0)).approve(anyLong(), anyLong());
         verify(service, times(0)).register(anyLong(), any());
     }
 
-    // 결재는 연차와 같아 팀장도 결재함·승인·반려에 닿아야 한다(맡은 직원인지는 서비스가 본다). 인사관리자 요청은 403.
+    // 결재는 연차와 같아 팀장도 결재함·승인·반려와 휴직 목록에 닿아야 한다(맡은 직원인지는 서비스가 본다).
+    // 인사관리자 요청은 403.
     @Test
-    @DisplayName("팀장은 결재 대기 승인 반려에 닿고 인사관리자 요청은 할 수 없다")
+    @DisplayName("팀장은 휴직 목록과 결재 대기 승인 반려에 닿고 인사관리자 요청은 할 수 없다")
     void teamLeadReachesApprovalButNotHrEndpoints() throws Exception {
         // given: 팀장으로 로그인
         authenticate(Role.TEAM_LEAD, 10L);
@@ -133,7 +137,8 @@ class LeaveOfAbsenceControllerAccessTest {
             // when & then: 인사관리자 요청은 403
             mvc.perform(request).andExpect(status().isForbidden());
         }
-        // then: 승인은 팀장 본인 이름으로 서비스에 갔다
+        // then: 목록과 승인은 팀장 본인 이름으로 서비스에 갔다(범위는 서비스가 이 ID 로 정한다)
+        verify(service).list(eq(10L), any(), any(), any(), any(), anyInt(), anyInt());
         verify(service).approve(5L, 10L);
     }
 

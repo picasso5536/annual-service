@@ -18,6 +18,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
+  CirclePause,
   UserCog,
   UsersRound,
   X,
@@ -27,6 +28,7 @@ import { useRealtime } from "@/lib/useRealtime";
 import { dashboardApi } from "@/api/dashboard";
 import { leaveApi } from "@/api/leave";
 import { awardApi } from "@/api/awards";
+import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
 import { formatDays, formatGrantSummary } from "@/lib/leaveFormat";
 import { ROLE_LABEL, mustChangeAccount, type Role } from "@/types";
 import { cn } from "@/lib/utils";
@@ -83,6 +85,8 @@ const NAV: NavItem[] = [
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   // 일반 포상 결재·지급·회수는 인사관리자·시스템 관리자만(2026-10-23 사용자 결정)
   { to: "/admin/awards", label: "포상 관리", icon: Gift, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  // 휴직 기록 찾기·강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만(2026-11-17 결정 4·5). 결재는 결재함 › 휴직 결재
+  { to: "/admin/absences", label: "휴직 관리", icon: CirclePause, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   // 시스템 설정은 관리 묶음 맨 아래(2026-10-21 사용자 요청)
   { to: "/admin/policy", label: "시스템 설정", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
@@ -319,7 +323,7 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
 }
 
 /**
- * 결재함 옆 "대기 N": 내가 결재할 휴가 신청·취소 요청 수, 인사관리자·시스템 관리자는 포상 신청 수도 더한다
+ * 결재함 옆 "대기 N": 내가 결재할 휴가 신청·취소 요청 수와 휴직 신청 수, 인사관리자·시스템 관리자는 포상 신청 수도 더한다
  * (결재함 탭과 같은 데이터). 없으면 숨긴다
  */
 function PendingApprovalBadge() {
@@ -330,7 +334,8 @@ function PendingApprovalBadge() {
     queryFn: () => awardApi.list(["PENDING"]),
     enabled: manager,
   });
-  const count = (data?.length ?? 0) + (manager ? (awards?.length ?? 0) : 0);
+  const { data: absences } = useQuery({ queryKey: PENDING_ABSENCES_KEY, queryFn: absenceApi.pending });
+  const count = (data?.length ?? 0) + (absences?.length ?? 0) + (manager ? (awards?.length ?? 0) : 0);
   if (count === 0) return null;
   return (
     <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">

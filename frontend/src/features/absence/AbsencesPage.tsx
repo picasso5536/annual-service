@@ -1,0 +1,215 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CirclePause, Loader2, Search, X } from "lucide-react";
+import { absenceApi } from "@/api/absences";
+import { absenceTypeApi } from "@/api/absenceTypes";
+import { extractErrorMessage } from "@/api/client";
+import { employeeApi } from "@/api/employees";
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toast";
+import { invalidateAbsenceData } from "@/lib/invalidate";
+import type { Employee } from "@/types";
+import AbsenceListTab from "./AbsenceListTab";
+import { AbsenceFields, EMPTY_ABSENCE_FORM, absenceFormProblem, type AbsenceFormValues } from "./absenceUi";
+
+/**
+ * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆): 휴직 기록 찾기, 강제 등록(결재 없이 바로 확정), 확정된 휴직의 조기 복직·취소
+ * (2026-11-17 결정 4·5). 휴직 신청의 승인·반려는 결재함 › 휴직 결재에서 한다. 같은 목록이 결재함 › 휴직 목록에도 있어
+ * 팀장은 거기서 맡은 직원의 휴직을 본다(휴가 목록과 같은 범위, 조기 복직·취소 버튼 없음).
+ */
+export default function AbsencesPage() {
+  const [registering, setRegistering] = useState(false);
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">휴직 관리</h1>
+          <p className="text-sm text-muted-foreground">
+            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직을 조기 복직·취소합니다. 휴직 신청 결재는 결재함 › 휴직 결재에서
+            합니다.
+          </p>
+        </div>
+        <Button onClick={() => setRegistering(true)}>
+          <CirclePause className="h-4 w-4" /> 휴직 강제 등록
+        </Button>
+      </div>
+      <AbsenceListTab active />
+      {registering && <AbsenceRegisterDialog onClose={() => setRegistering(false)} />}
+    </div>
+  );
+}
+
+/**
+ * 휴직 강제 등록: 직원·종류·기간·사유. 등록하면 승인 없이 바로 확정된다. 지난 날짜도 되지만 입사일 전은 안 된다(결정 4).
+ * 직원 고르기는 휴가 직접 등록 창과 같은 모양(재직자 전체가 바로 보이고 이름·이메일로 거른다).
+ */
+function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  const [employee, setEmployee] = useState<Employee | null>(null);
+  const [keyword, setKeyword] = useState("");
+  const [search, setSearch] = useState("");
+  const [values, setValues] = useState<AbsenceFormValues>(EMPTY_ABSENCE_FORM);
+
+  // 입력이 잠깐 멈추면 검색한다
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(keyword.trim()), 250);
+    return () => clearTimeout(t);
+  }, [keyword]);
+  // 휴가 직접 등록 창과 같은 데이터(사내 인원이라 한 번에 받는다)
+  const { data: found, isFetching: searching } = useQuery({
+    queryKey: ["registerEmployeeSearch", search],
+    queryFn: () => employeeApi.search({ keyword: search || undefined, page: 0, size: 1000 }),
+    enabled: !employee,
+  });
+  const candidates = (found?.content ?? []).filter((e) => e.status !== "RESIGNED");
+  const { data: types = [] } = useQuery({ queryKey: ["absenceTypes"], queryFn: absenceTypeApi.list });
+  const type = types.find((t) => String(t.id) === values.typeId);
+  const problem = !employee
+    ? "직원을 고르세요."
+    : absenceFormProblem(
+        values,
+        type,
+        employee.hireDate
+          ? { date: employee.hireDate, message: `휴직 시작일은 입사일(${employee.hireDate})보다 앞설 수 없습니다.` }
+          : null,
+      );
+
+  const register = useMutation({
+    mutationFn: () =>
+      absenceApi.register({
+        employeeId: employee!.id,
+        typeId: Number(values.typeId),
+        startDate: values.startDate,
+        endDate: values.endDate,
+        reason: values.reason.trim() || undefined,
+      }),
+    onSuccess: (a) => {
+      toast({ title: `${a.employeeName}님의 휴직을 등록했습니다. 바로 확정 상태입니다.`, variant: "success" });
+      invalidateAbsenceData(qc);
+      onClose();
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  const submit = async () => {
+    if (!employee || !type || problem) return;
+    const ok = await confirm({
+      title: "휴직을 등록할까요?",
+      description:
+        `${employee.name} · ${type.name} ${values.startDate} ~ ${values.endDate}\n` +
+        "승인 없이 바로 확정되고, 본인에게 알림이 갑니다. 휴직 기간에는 로그인할 수 없습니다.",
+      confirmText: "등록",
+      cancelText: "닫기",
+    });
+    if (ok) register.mutate();
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>휴직 강제 등록</DialogTitle>
+          <DialogDescription>
+            등록하면 승인 없이 바로 확정됩니다. 지난 날짜도 등록할 수 있지만 입사일 전은 안 됩니다.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor={employee ? undefined : "absence-register-employee"}>직원</Label>
+            {employee ? (
+              <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+                <span>
+                  <span className="font-medium">{employee.name}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {employee.departmentName ?? "부서 없음"} · 입사 {employee.hireDate}
+                  </span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="직원 다시 고르기"
+                  onClick={() => {
+                    setEmployee(null);
+                    setKeyword("");
+                    setSearch("");
+                  }}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="absence-register-employee"
+                    className="pl-9"
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    maxLength={100}
+                    placeholder="이름 또는 이메일로 검색"
+                    autoFocus
+                  />
+                </div>
+                <ul className="max-h-48 divide-y overflow-y-auto rounded-md border">
+                  {searching && candidates.length === 0 ? (
+                    <li className="flex justify-center py-3">
+                      <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                    </li>
+                  ) : candidates.length === 0 ? (
+                    <li className="px-3 py-2 text-sm text-muted-foreground">
+                      {search ? "검색 결과가 없습니다." : "등록할 수 있는 직원이 없습니다."}
+                    </li>
+                  ) : (
+                    candidates.map((e) => (
+                      <li key={e.id}>
+                        <button
+                          type="button"
+                          className="w-full px-3 py-2 text-left text-sm hover:bg-accent"
+                          onClick={() => setEmployee(e)}
+                        >
+                          <span className="font-medium">{e.name}</span>
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {e.departmentName ?? "부서 없음"} · {e.email}
+                          </span>
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
+            )}
+          </div>
+          <AbsenceFields
+            idPrefix="absence-register"
+            types={types}
+            values={values}
+            onChange={setValues}
+            minStart={employee?.hireDate || undefined}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            취소
+          </Button>
+          <Button onClick={submit} disabled={!!problem || register.isPending} title={problem ?? undefined}>
+            등록
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -213,18 +214,20 @@ public class LeaveOfAbsenceService {
     // --- 인사관리자 ---
 
     /**
-     * 휴직 기록 목록(인사관리자·시스템 관리자). 시작일 최신순.
+     * 휴직 기록 목록. 시작일 최신순. 보는 범위는 결재함 "휴가 목록"과 같다: 인사관리자·시스템 관리자는 전 직원, 팀장은 맡은 직원
+     * ({@link ApprovalRouting#subordinateEmployeeIds}, 결재 범위와 같은 판단), 맡은 부서가 없으면 빈 목록.
+     * 팀장이 맡은 직원은 결재할 수 있는 사람이므로 사유도 보인다.
      *
+     * @param callerId      보는 사람
      * @param statuses      고른 상태(비면 전부)
      * @param from          이날 이후까지 이어지는 휴직(종료일 ≥ from). null 이면 조건 없음
      * @param to            이날 이전에 시작한 휴직(시작일 ≤ to). null 이면 조건 없음
      * @param departmentIds 부서 트리에서 체크한 부서(그 부서 소속만, 휴가 목록과 같다). 비면 전부
      */
     @Transactional(readOnly = true)
-    public Page<AbsenceDtos.Absence> list(Set<AbsenceStatus> statuses, LocalDate from, LocalDate to,
+    public Page<AbsenceDtos.Absence> list(Long callerId, Set<AbsenceStatus> statuses, LocalDate from, LocalDate to,
                                           Collection<Long> departmentIds, int page, int size) {
-        Collection<Long> employeeIds = departmentIds == null || departmentIds.isEmpty()
-                ? null : employeeService.employeeIdsInDepartments(departmentIds);
+        Collection<Long> employeeIds = listScope(employeeService.getEntity(callerId), departmentIds);
         if (employeeIds != null && employeeIds.isEmpty()) {
             return Page.empty(PageRequest.of(page, size));
         }
@@ -248,6 +251,23 @@ public class LeaveOfAbsenceService {
         PageRequest pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Direction.DESC, "startDate").and(Sort.by(Sort.Direction.DESC, "id")));
         return repository.findAll(spec, pageable).map(a -> AbsenceDtos.Absence.from(a, true));
+    }
+
+    /**
+     * 목록에서 볼 수 있는 직원 ID. null 이면 조건 없음(인사관리자·시스템 관리자가 부서를 고르지 않음), 빈 집합이면 아무도 없음.
+     * 팀장은 맡은 직원에서, 부서를 고르면 그 부서 소속과 겹치는 사람만 남긴다.
+     */
+    Collection<Long> listScope(Employee caller, Collection<Long> departmentIds) {
+        Collection<Long> inDepartments = departmentIds == null || departmentIds.isEmpty()
+                ? null : employeeService.employeeIdsInDepartments(departmentIds);
+        if (routing.isHrApprover(caller)) {
+            return inDepartments;
+        }
+        Set<Long> led = routing.subordinateEmployeeIds(caller);
+        if (inDepartments == null) {
+            return led;
+        }
+        return inDepartments.stream().filter(led::contains).collect(Collectors.toSet());
     }
 
     /**

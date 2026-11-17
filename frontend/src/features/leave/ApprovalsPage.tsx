@@ -9,6 +9,9 @@ import { AlertTriangle, CalendarPlus, Check, X, Inbox, Search } from "lucide-rea
 import { leaveApi } from "@/api/leave";
 import { awardApi } from "@/api/awards";
 import { AwardApprovalTab } from "@/features/award/AwardsPage";
+import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
+import AbsenceApprovalTab from "@/features/absence/AbsenceApprovalTab";
+import AbsenceListTab from "@/features/absence/AbsenceListTab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -107,6 +110,8 @@ export default function ApprovalsPage() {
     queryFn: () => awardApi.list(["PENDING"]),
     enabled: canRegister,
   });
+  // 휴직 결재 대기(팀장 이상 모두, 휴가와 같은 결재자). 탭 이름 옆 건수와 메뉴 "대기 N"이 같은 데이터
+  const { data: pendingAbsences = [] } = useQuery({ queryKey: PENDING_ABSENCES_KEY, queryFn: absenceApi.pending });
 
   const [deciding, setDeciding] = useState<DecisionTarget | null>(null);
 
@@ -148,7 +153,7 @@ export default function ApprovalsPage() {
         <div>
           <h1 className="text-2xl font-bold">결재함</h1>
           <p className="text-sm text-muted-foreground">
-            휴가 신청{canRegister && "과 포상 신청"}을 승인하거나 반려합니다. 결재자 한 명이 승인하면 확정됩니다.
+            휴가·휴직 신청{canRegister && "과 포상 신청"}을 승인하거나 반려합니다. 결재자 한 명이 승인하면 확정됩니다.
           </p>
         </div>
         {canRegister && (
@@ -166,6 +171,7 @@ export default function ApprovalsPage() {
               {t.label}
               {t.value === "pending" && pending.length > 0 && ` (${pending.length})`}
               {t.value === "award" && pendingAwards.length > 0 && ` (${pendingAwards.length})`}
+              {t.value === "absence" && pendingAbsences.length > 0 && ` (${pendingAbsences.length})`}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -174,6 +180,9 @@ export default function ApprovalsPage() {
             <AwardApprovalTab />
           </TabsContent>
         )}
+        <TabsContent value="absence">
+          <AbsenceApprovalTab active={tab === "absence"} />
+        </TabsContent>
         <TabsContent value="pending" className="space-y-3">
           {/* 실패를 "대기 중인 결재가 없습니다"로 보이면 결재할 건이 없다고 오해한다 */}
           {isError && <QueryError error={error} onRetry={() => void refetch()} />}
@@ -338,6 +347,10 @@ export default function ApprovalsPage() {
         </TabsContent>
         <TabsContent value="list">
           <LeaveListTab cancelApprovable={cancelApprovable} onApproveCancel={(req) => setDeciding({ req, step: "review" })} />
+        </TabsContent>
+        {/* 휴가 목록과 같은 범위. 조기 복직·취소 버튼은 인사관리자·시스템 관리자에게만 보인다 */}
+        <TabsContent value="absence-list">
+          <AbsenceListTab active={tab === "absence-list"} />
         </TabsContent>
       </Tabs>
 

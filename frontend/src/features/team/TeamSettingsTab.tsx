@@ -190,6 +190,7 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       <div className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
         <ul className="list-disc space-y-1 pl-5">
           <li>자동 승인되면 신청자에게는 승인 안내가, 결재자에게는 결재 요청 대신 자동 승인 안내가 갑니다.</li>
+          <li>휴직 신청도 "신청 자동 승인" 설정을 똑같이 따릅니다. 다만 스위치를 켤 때 이미 결재 대기 중인 휴직은 바로 승인하지 않고 결재함에 남겨 둡니다.</li>
           <li>
             꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다. 켜기 전에 처리될
             휴가를 보여 줍니다. 신청한 날짜가 지난 결재 대기도 승인하고, 이미 시작한 휴가의 취소 요청은 결재함에 남겨 둡니다.
