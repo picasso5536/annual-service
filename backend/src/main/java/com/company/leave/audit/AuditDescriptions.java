@@ -100,6 +100,13 @@ final class AuditDescriptions {
         put("PUT", "/api/absence-types/{id}", "휴직 종류 수정");
         put("PUT", "/api/absence-types/order", "휴직 종류 순서 바꾸기");
         put("DELETE", "/api/absence-types/{id}", "휴직 종류 삭제");
+        put("POST", "/api/absences", "휴직 신청");
+        put("POST", "/api/absences/{id}/withdraw", "휴직 신청 철회");
+        put("POST", "/api/absences/{id}/approve", "휴직 승인");
+        put("POST", "/api/absences/{id}/reject", "휴직 반려");
+        put("POST", "/api/absences/register", "휴직 강제 등록");
+        put("POST", "/api/absences/{id}/shorten", "휴직 조기 복직(종료일 앞당김)");
+        put("POST", "/api/absences/{id}/cancel", "확정된 휴직 취소");
         put("POST", "/api/awards/items", "포상 항목 추가");
         put("PUT", "/api/awards/items/{id}", "포상 항목 수정");
         put("DELETE", "/api/awards/items/{id}", "포상 항목 삭제");

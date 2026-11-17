@@ -243,6 +243,70 @@ export interface AbsenceType {
 
 export type AbsenceTypeInput = Omit<AbsenceType, "id" | "sortOrder">;
 
+/** 휴직 기록의 시작 방식: 사원 신청(결재 대기에서 시작) / 인사관리자 강제 등록(처음부터 승인) */
+export type AbsenceKind = "REQUEST" | "REGISTER";
+
+export const ABSENCE_KIND_LABEL: Record<AbsenceKind, string> = { REQUEST: "신청", REGISTER: "강제 등록" };
+
+/** 휴직 상태: 결재 대기 → 승인·반려·철회, 승인 → 취소(인사관리자) */
+export type AbsenceStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "CANCELLED";
+
+export const ABSENCE_STATUS_LABEL: Record<AbsenceStatus, string> = {
+  PENDING: "결재 대기",
+  APPROVED: "승인",
+  REJECTED: "반려",
+  WITHDRAWN: "철회",
+  CANCELLED: "취소",
+};
+
+/** 휴직 기록 하나(GET /api/absences/me·/pending·목록, AbsenceDtos.Absence). 종류 이름·구분·연차 계산은 신청 시점 값 */
+export interface LeaveOfAbsence {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  teamNames: string | null;
+  employeeStatus: EmployeeStatus;
+  /** 종류가 지워졌으면 null */
+  typeId: number | null;
+  typeName: string;
+  category: AbsenceCategory;
+  countsAsAttendance: boolean;
+  startDate: string;
+  /** 마지막 휴직일(다음 날 복직) */
+  endDate: string;
+  /** 달력일 수(시작일·종료일 포함) */
+  days: number;
+  /** 본인·결재할 수 있는 사람·인사관리자에게만, 그 밖은 null(반려·취소 사유도 같다) */
+  reason: string | null;
+  kind: AbsenceKind;
+  status: AbsenceStatus;
+  autoApproved: boolean;
+  /** 최상위 부서 팀장 공석 설정의 자동 승인이면 null */
+  decidedByName: string | null;
+  decidedAt: string | null;
+  rejectReason: string | null;
+  cancelledByName: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  /** 신청했는데 결재할 사람이 없을 때의 안내 */
+  warning: string | null;
+}
+
+/** 휴직 신청(POST /api/absences). 사유는 종류가 "사유 필수"일 때만 필수 */
+export interface AbsenceApplyInput {
+  typeId: number;
+  startDate: string;
+  endDate: string;
+  reason?: string;
+}
+
+/** 휴직 강제 등록(POST /api/absences/register, 인사관리자) */
+export interface AbsenceRegisterInput extends AbsenceApplyInput {
+  employeeId: number;
+}
+
 export interface LeaveBalance {
   /** 그 해에 시작한 연차 기간(입사일 기준이면 입사 기념일부터 1년) */
   year: number;

@@ -1,0 +1,187 @@
+package com.company.leave.absence;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.company.leave.common.exception.GlobalExceptionHandler;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
+import com.company.leave.security.UserPrincipal;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.domain.Page;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+/**
+ * 휴직 API 인가: 신청·내 기록·철회는 누구나, 결재(대기 목록·대기 수·승인·반려)는 팀장 이상(건마다 결재할 수 있는지는 서비스가
+ * 다시 본다), 목록·강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만. DB 는 기동하지 않는다.
+ * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 3("결재는 연차와 똑같다")·4·5("조기 복직과 취소는 인사관리자만"),
+ * LeaveOfAbsenceController 의 @PreAuthorize.
+ */
+@DisplayName("휴직 API 인가")
+class LeaveOfAbsenceControllerAccessTest {
+    @Configuration(proxyBeanMethods = false)
+    @EnableMethodSecurity
+    static class MethodSecurity {}
+
+    private AnnotationConfigApplicationContext context;
+    private LeaveOfAbsenceService service;
+    private MockMvc mvc;
+
+    // 메서드 보안을 켠 컨텍스트에 컨트롤러와 가짜 서비스를 올린다
+    @BeforeEach
+    void setUp() {
+        context = new AnnotationConfigApplicationContext();
+        service = mock(LeaveOfAbsenceService.class);
+        when(service.list(any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Page.empty());
+        context.register(MethodSecurity.class);
+        context.registerBean(LeaveOfAbsenceService.class, () -> service);
+        context.registerBean(LeaveOfAbsenceController.class);
+        context.refresh();
+        mvc = MockMvcBuilders.standaloneSetup(context.getBean(LeaveOfAbsenceController.class))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    // 다음 테스트에 로그인 정보가 남지 않게 지운다
+    @AfterEach
+    void close() {
+        SecurityContextHolder.clearContext();
+        context.close();
+    }
+
+    /** 인사관리자만 쓰는 요청들 */
+    private static List<MockHttpServletRequestBuilder> hrRequests() {
+        return List.of(
+                get("/api/absences"),
+                json(post("/api/absences/register"),
+                        "{\"employeeId\":11,\"typeId\":1,\"startDate\":\"2027-01-04\",\"endDate\":\"2027-01-31\"}"),
+                json(post("/api/absences/5/shorten"), "{\"endDate\":\"2027-01-10\"}"),
+                json(post("/api/absences/5/cancel"), "{\"reason\":\"복직 일정 변경\"}"));
+    }
+
+    /** 결재자(팀장 이상)가 쓰는 요청들 */
+    private static List<MockHttpServletRequestBuilder> approverRequests() {
+        return List.of(
+                get("/api/absences/pending"),
+                get("/api/absences/pending/count"),
+                post("/api/absences/5/approve"),
+                json(post("/api/absences/5/reject"), "{\"reason\":\"인원 부족\"}"));
+    }
+
+    /** 누구나 쓰는 요청들 */
+    private static List<MockHttpServletRequestBuilder> employeeRequests() {
+        return List.of(
+                get("/api/absences/me"),
+                json(post("/api/absences"), "{\"typeId\":1,\"startDate\":\"2027-01-04\",\"endDate\":\"2027-01-31\"}"),
+                post("/api/absences/5/withdraw"));
+    }
+
+    // 사원은 신청·철회만 한다. 결재와 인사관리자 요청은 403 이고 서비스까지 가지 않는다.
+    @Test
+    @DisplayName("사원은 신청과 철회만 하고 결재와 인사관리자 요청은 할 수 없다")
+    void employeeCannotReachApproverOrHrEndpoints() throws Exception {
+        // given: 사원으로 로그인
+        authenticate(Role.EMPLOYEE, 11L);
+        for (MockHttpServletRequestBuilder request : employeeRequests()) {
+            // when & then: 신청·내 기록·철회는 200
+            mvc.perform(request).andExpect(status().isOk());
+        }
+        for (MockHttpServletRequestBuilder request : approverRequests()) {
+            // when & then: 결재 요청은 403
+            mvc.perform(request).andExpect(status().isForbidden());
+        }
+        for (MockHttpServletRequestBuilder request : hrRequests()) {
+            // when & then: 인사관리자 요청은 403
+            mvc.perform(request).andExpect(status().isForbidden());
+        }
+        // then: 승인·강제 등록은 서비스에 가지 않았다
+        verify(service, times(0)).approve(anyLong(), anyLong());
+        verify(service, times(0)).register(anyLong(), any());
+    }
+
+    // 결재는 연차와 같아 팀장도 결재함·승인·반려에 닿아야 한다(맡은 직원인지는 서비스가 본다). 인사관리자 요청은 403.
+    @Test
+    @DisplayName("팀장은 결재 대기 승인 반려에 닿고 인사관리자 요청은 할 수 없다")
+    void teamLeadReachesApprovalButNotHrEndpoints() throws Exception {
+        // given: 팀장으로 로그인
+        authenticate(Role.TEAM_LEAD, 10L);
+        for (MockHttpServletRequestBuilder request : approverRequests()) {
+            // when & then: 결재 요청은 200
+            mvc.perform(request).andExpect(status().isOk());
+        }
+        for (MockHttpServletRequestBuilder request : hrRequests()) {
+            // when & then: 인사관리자 요청은 403
+            mvc.perform(request).andExpect(status().isForbidden());
+        }
+        // then: 승인은 팀장 본인 이름으로 서비스에 갔다
+        verify(service).approve(5L, 10L);
+    }
+
+    // 인사관리자와 시스템 관리자는 결재와 인사관리자 요청을 모두 쓴다(시스템 관리자는 인사관리자를 포함한다).
+    @Test
+    @DisplayName("인사관리자와 시스템 관리자는 결재와 인사관리자 요청을 모두 쓸 수 있다")
+    void hrAndSystemAdminReachEverything() throws Exception {
+        for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
+            // given: 인사관리자 또는 시스템 관리자로 로그인
+            authenticate(role, 1L);
+            for (MockHttpServletRequestBuilder request : approverRequests()) {
+                // when & then: 200
+                mvc.perform(request).andExpect(status().isOk());
+            }
+            for (MockHttpServletRequestBuilder request : hrRequests()) {
+                // when & then: 200
+                mvc.perform(request).andExpect(status().isOk());
+            }
+        }
+        // then: 취소가 두 번 불렸다
+        verify(service, times(2)).cancel(1L, 5L, "복직 일정 변경");
+    }
+
+    // 반려·취소 사유가 비면 서비스 전에 400 이다(@NotBlank). 사유 없는 반려·취소가 남지 않게.
+    @Test
+    @DisplayName("반려와 취소는 사유가 비면 서비스 전에 400")
+    void blankReasonRejectedBeforeService() throws Exception {
+        // given: 인사관리자
+        authenticate(Role.HR_ADMIN, 1L);
+        // when & then: 빈 반려 사유, 빈 취소 사유 → 400
+        mvc.perform(json(post("/api/absences/5/reject"), "{\"reason\":\" \"}")).andExpect(status().isBadRequest());
+        mvc.perform(json(post("/api/absences/5/cancel"), "{}")).andExpect(status().isBadRequest());
+        // then: 서비스는 불리지 않았다
+        verify(service, times(0)).reject(anyLong(), anyLong(), any());
+        verify(service, times(0)).cancel(anyLong(), anyLong(), any());
+    }
+
+    private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder builder, String body) {
+        return builder.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    // 주어진 권한·ID 의 직원으로 로그인 상태를 만든다(시스템 관리자면 시스템 계정)
+    private void authenticate(Role role, Long id) {
+        Employee employee = Employee.builder().email("user@company.com").name("사용자").role(role)
+                .systemAccount(role == Role.SYSTEM_ADMIN).build();
+        ReflectionTestUtils.setField(employee, "id", id);
+        UserPrincipal principal = UserPrincipal.from(employee);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
+    }
+}

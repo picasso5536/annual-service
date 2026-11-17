@@ -59,6 +59,8 @@ public final class AuditLabels {
         ACTIONS.put("withdraw", "철회");
         ACTIONS.put("revoke", "회수");
         ACTIONS.put("self_grant", "본인 지급");
+        ACTIONS.put("shorten", "조기 복직"); // POST /api/absences/{id}/shorten
+        ACTIONS.put("self_register_absence", "본인 휴직 강제 등록"); // LeaveOfAbsenceService 가 직접 기록
         ACTIONS.put("PASSWORD_RESET", "비밀번호 재설정");
         ACTIONS.put("PASSWORD_RESET_REQUEST", "비밀번호 찾기 요청");
         ACTIONS.put("initial_account", "처음 관리 계정 변경"); // InitialAccountService 가 직접 기록(2026-11-12)
@@ -83,6 +85,7 @@ public final class AuditLabels {
         RESOURCES.put("awards", "포상");
         RESOURCES.put("positions", "직급");
         RESOURCES.put("absence-types", "휴직 종류");
+        RESOURCES.put("absences", "휴직");
     }
 
     public static String action(String code) {

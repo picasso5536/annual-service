@@ -18,7 +18,6 @@ import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
-import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
@@ -89,6 +88,8 @@ public class LeaveRequestService {
     private final BlackoutPeriodRepository blackoutPeriodRepository;
     private final LeaveMessenger messenger;
     private final AuditService auditService;
+    /** 결재 경로(결재자·본인 결재·자동 승인·알림 받을 결재자). 휴직 신청과 같은 판단을 쓴다 */
+    private final ApprovalRouting routing;
     /**
      * "오늘"과 처리 시각을 정하는 시계. 기본은 한국 시각.
      * 테스트는 고정 시계를 넣어, 고정 날짜로 쓴 테스트가 그 날짜가 지난 뒤에도 같은 결과를 내게 한다.
@@ -145,6 +146,7 @@ public class LeaveRequestService {
         this.blackoutPeriodRepository = blackoutPeriodRepository;
         this.messenger = messenger;
         this.auditService = auditService;
+        this.routing = new ApprovalRouting(employeeService, departmentRepository);
         this.clock = clock;
     }
 
@@ -771,7 +773,7 @@ public class LeaveRequestService {
     /** 이 결재자가 처리할 신청(대기·취소 요청). 결재함 목록과 철회 안내 메일의 남은 건수가 같은 기준을 쓴다. */
     private List<LeaveRequest> approvalQueue(Employee approver) {
         boolean hr = isHrApprover(approver);
-        java.util.Collection<Long> targets = hr ? allEmployeeIds() : subordinateEmployeeIds(approver);
+        java.util.Collection<Long> targets = routing.inboxEmployeeIds(approver);
         if (!hr && targets.isEmpty()) {
             return List.of(); // 맡은 부서가 없는 팀장 역할자
         }
@@ -1276,23 +1278,9 @@ public class LeaveRequestService {
 
     // --- 결재 권한·결재자 ---
 
-    /**
-     * 결재 권한(승인·반려·취소 요청 승인·반려 공통). 한 번의 승인으로 확정된다.
-     * <ul>
-     *   <li>인사관리자·시스템 관리자: 모든 신청(본인 신청 포함)</li>
-     *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 안 됨</li>
-     *   <li>최상위 부서(부모 없는 부서) 팀장: 본인 신청도 자가 승인. 그 아래 팀장은 위에 결재할 팀장이 없어도 인사관리자 결재(L8)</li>
-     * </ul>
-     */
+    /** 결재 권한({@link ApprovalRouting#canDecide}): 인사관리자·시스템 관리자, 맡은 팀장, 본인 결재 대상의 본인 신청. */
     private boolean canApprove(Employee approver, LeaveRequest request) {
-        if (isHrApprover(approver)) {
-            return true;
-        }
-        Employee applicant = request.getEmployee();
-        if (approver.getId().equals(applicant.getId())) {
-            return canSelfApprove(applicant);
-        }
-        return leadScope(approver).covers(applicant);
+        return routing.canDecide(approver, request.getEmployee());
     }
 
     private void requireApprover(Employee approver, LeaveRequest request) {
@@ -1301,59 +1289,22 @@ public class LeaveRequestService {
         }
     }
 
-    /**
-     * 자가 승인 가능: 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, 회사)의 팀장 본인.
-     * 최상위가 아닌 부서의 팀장은 위로 끝까지 결재할 팀장이 없어도(최상위 팀장 자리가 비었거나 관리 전용 계정) 자가 승인하지
-     * 않는다: 같은 처지의 사원처럼 결재 대기로 두고 인사관리자가 결재함에서 결재한다. 예전에는 위에 팀장이 없다는 이유만으로
-     * 하위 팀장 전원이 본인 휴가를 늘 자동 승인했다(보안 점검 2026-10-28 L8, 사용자 결정). 인사관리자가 최상위 부서(팀장 공석)
-     * 자동 승인을 켜면 그 설정으로 자동 승인된다({@link #autoApprovalOf}).
-     */
+    /** 자가 승인 가능({@link ApprovalRouting#canSelfApprove}): 인사관리자·시스템 관리자, 최상위 부서 팀장 본인. */
     private boolean canSelfApprove(Employee e) {
-        return isHrApprover(e)
-                || departmentRepository.findByLeadId(e.getId()).stream().anyMatch(d -> d.getParent() == null);
+        return routing.canSelfApprove(e);
     }
 
-    /**
-     * 신청자를 결재할 팀장: 소속 부서부터 상위로 올라가며 처음 만나는 재직 중인 부서장(본인·관리 전용 계정 제외).
-     * 팀장 본인의 신청이면 자기 부서는 건너뛰어 상위 부서 팀장이 된다. 끝까지 없으면 null.
-     * 부서가 서로를 상위로 가리키는 고리가 있어도 이미 지나온 부서에서 멈춘다.
-     */
+    /** 신청자를 결재할 팀장({@link ApprovalRouting#leadApproverOf}). 없으면 null. */
     private Employee leadApproverOf(Employee applicant) {
-        Department dept = leadDepartmentOf(applicant);
-        return dept != null ? dept.getLead() : null;
-    }
-
-    /** 결재 팀장({@link #leadApproverOf})을 찾은 부서. 그 부서의 자동 승인 설정을 따른다. 없으면 null. */
-    private Department leadDepartmentOf(Employee applicant) {
-        Department dept = applicant.getDepartment();
-        for (Department d : dept != null ? dept.selfAndAncestors() : List.<Department>of()) {
-            if (!leadVacant(d) && !d.getLead().getId().equals(applicant.getId())) {
-                return d;
-            }
-        }
-        return null;
+        return routing.leadApproverOf(applicant);
     }
 
     /**
-     * 이 부서에 결재할 팀장이 없는지: 팀장 자리가 비었거나, 팀장이 재직 중이 아니거나(퇴사. 퇴사 처리 때 팀장 자리가
-     * 비워지므로 보통은 생기지 않지만 막아 둔다), 관리 전용 계정(admin)이다.
-     * 결재 팀장 찾기({@link #leadDepartmentOf})와 팀 설정 화면의 최상위 부서 공석 줄({@link #vacantTopDepartments})이
-     * 같은 판단을 쓴다.
+     * 이 부서에 결재할 팀장이 없는지({@link ApprovalRouting#leadVacant}). 팀 설정 화면의 최상위 부서 공석 줄
+     * ({@link #vacantTopDepartments})도 같은 판단을 쓴다.
      */
     public static boolean leadVacant(Department department) {
-        Employee lead = department.getLead();
-        return lead == null || lead.isSystemAccount() || !lead.isActive();
-    }
-
-    /** 신청자 소속 부서의 맨 위 부서(최상위, 부모 없는 부서). 소속이 없거나 부서 고리로 맨 위에 닿지 못하면 null. */
-    private static Department topDepartmentOf(Employee applicant) {
-        Department dept = applicant.getDepartment();
-        if (dept == null) {
-            return null;
-        }
-        List<Department> chain = dept.selfAndAncestors();
-        Department top = chain.get(chain.size() - 1);
-        return top.getParent() == null ? top : null;
+        return ApprovalRouting.leadVacant(department);
     }
 
     /**
@@ -1445,30 +1396,9 @@ public class LeaveRequestService {
         }
     }
 
-    /**
-     * 신청자에게 적용할 자동 승인. 판단은 여기 한 곳에서만 한다(결재자 찾기와 같은 규칙).
-     * <ol>
-     *   <li>자가 승인할 수 있는 사람({@link #canSelfApprove}: 인사관리자·시스템 관리자, 최상위 부서 팀장)의
-     *       본인 신청은 부서 설정과 상관없이 항상 자동({@link AutoApproval#self}, 2026-10-21 사용자 결정)</li>
-     *   <li>그 밖은 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는
-     *       부서), 하위 부서 팀장은 상위 부서</li>
-     *   <li>결재 팀장도 없으면 최상위 부서(팀장 공석) 설정({@link AutoApproval#vacantTop}): 위로 끝까지 팀장이 없는 부서의
-     *       사원, 그리고 최상위 팀장 자리가 비었거나 관리 전용 계정인 하위 부서 팀장(L8). 기본은 꺼짐이라 인사관리자가 결재함에서
-     *       결재하고, 인사관리자·시스템 관리자가 팀 › 설정에서 켜면 자동 승인된다(2026-10-28 사용자 결정: 최상위 부서에는
-     *       팀장 없이 인사관리자만 둔다)</li>
-     *   <li>소속 부서가 없으면(부서 고리로 최상위에 닿지 못해도) 자동 승인 없음({@link AutoApproval#NONE})</li>
-     * </ol>
-     */
+    /** 신청자에게 적용할 자동 승인({@link ApprovalRouting#autoApprovalOf}, 휴직 신청과 같은 판단). */
     private AutoApproval autoApprovalOf(Employee applicant) {
-        if (canSelfApprove(applicant)) {
-            return AutoApproval.self(applicant);
-        }
-        Department dept = leadDepartmentOf(applicant);
-        if (dept != null) {
-            return AutoApproval.of(dept);
-        }
-        Department top = topDepartmentOf(applicant);
-        return top != null ? AutoApproval.vacantTop(top) : AutoApproval.NONE;
+        return routing.autoApprovalOf(applicant);
     }
 
     /** 이 직원의 본인 신청이 설정과 상관없이 늘 자동 승인되는지(팀 설정 화면 안내용). */
@@ -1671,19 +1601,9 @@ public class LeaveRequestService {
                 : request.getStartDate() + " ~ " + request.getEndDate();
     }
 
-    /**
-     * 신청·철회·취소 요청 알림을 받을 결재자: 결재 팀장이 있으면 그 팀장, 없으면(팀장 없는 부서) 인사관리자 전원.
-     * 자가 승인할 수 있는 사람(최상위 부서 팀장·인사관리자)의 본인 신청은 아무에게도 보내지 않는다.
-     */
+    /** 신청·철회·취소 요청 알림을 받을 결재자({@link ApprovalRouting#approversToNotify}). */
     private List<Employee> approversToNotify(Employee applicant) {
-        Employee lead = leadApproverOf(applicant);
-        if (lead != null) {
-            return List.of(lead);
-        }
-        if (canSelfApprove(applicant)) {
-            return List.of();
-        }
-        return adminIdsExcept(applicant).stream().map(employeeService::getEntity).toList();
+        return routing.approversToNotify(applicant);
     }
 
     /** 승인·등록·강제 취소·취소 승인 결과 메일에 참조로 걸 담당 팀장(결재·처리한 사람 본인이면 생략). */
@@ -1712,12 +1632,6 @@ public class LeaveRequestService {
                 ? request.getStartDate().toString()
                 : request.getStartDate() + " ~ " + request.getEndDate();
         return request.getEmployee().getName() + " " + request.getLeaveType().getName() + " " + period;
-    }
-
-    private List<Long> adminIdsExcept(Employee employee) {
-        return employeeService.activeAdminIds().stream()
-                .filter(id -> !id.equals(employee.getId()))
-                .toList();
     }
 
     // --- helpers ---
@@ -2329,11 +2243,7 @@ public class LeaveRequestService {
 
     /** 신청자에게 보여 줄 결재 경로 문구({@link #approvalRoute}와 같은 판단). */
     private String routeText(Employee applicant) {
-        Employee lead = leadApproverOf(applicant);
-        if (lead != null) {
-            return "팀장 " + lead.getName() + "님 승인(인사관리자도 승인 가능)";
-        }
-        return canSelfApprove(applicant) ? "본인 승인(자가 승인 가능)" : "인사관리자 승인";
+        return routing.routeText(applicant);
     }
 
     /**
@@ -2370,30 +2280,14 @@ public class LeaveRequestService {
                         r -> r.getEmployee().getName() + " - " + LeaveRequestDtos.HIDDEN_TYPE_NAME + portionSuffix(r)));
     }
 
-    /** 전사 결재·강제 취소·강제 등록 권한: 인사관리자와 시스템 관리자(같은 권한, 회사 합의). */
+    /** 전사 결재·강제 취소·강제 등록 권한({@link ApprovalRouting#isHrApprover}). */
     private boolean isHrApprover(Employee e) {
-        return e.hasRole(Role.HR_ADMIN) || e.hasRole(Role.SYSTEM_ADMIN);
+        return routing.isHrApprover(e);
     }
 
-    /**
-     * 팀장이 맡은 사람의 범위: 맡은 부서(하위 포함)에 소속(동시 소속이면 그중 하나라도)되고, 이 팀장보다 위에 있지 않은 사람
-     * ({@link LeadScope}, 보안 점검 2026-10-28 M2). 결재 권한과 조회 권한이 같은 판단을 쓴다.
-     */
+    /** 팀장이 맡은 사람의 범위({@link ApprovalRouting#leadScope}). 결재 권한과 조회 권한이 같은 판단을 쓴다. */
     private LeadScope leadScope(Employee lead) {
-        return LeadScope.of(lead.getId(), departmentRepository.findByLeadId(lead.getId()),
-                departmentRepository::findSubtreeIds);
-    }
-
-    private Set<Long> subordinateEmployeeIds(Employee lead) {
-        LeadScope scope = leadScope(lead);
-        if (scope.isEmpty()) {
-            return Set.of();
-        }
-        return scope.filter(employeeService.employeeIdsInDepartments(scope.departmentIds()));
-    }
-
-    private java.util.Collection<Long> allEmployeeIds() {
-        return employeeService.allEmployeeIds();
+        return routing.leadScope(lead);
     }
 
     private LeaveRequest getRequest(Long id) {

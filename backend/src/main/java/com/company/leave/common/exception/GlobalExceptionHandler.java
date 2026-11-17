@@ -1,5 +1,6 @@
 package com.company.leave.common.exception;
 
+import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.common.validation.PhoneNumber;
 import com.company.leave.common.validation.SingleLine;
@@ -93,6 +94,12 @@ public class GlobalExceptionHandler {
                 && LeaveRequest.class.getName().equals(o.getPersistentClassName())) {
             return ResponseEntity.status(ErrorCode.CONFLICT.status())
                     .body(ApiResponse.error(ErrorCode.CONFLICT.name(), "이미 처리된 신청입니다. 목록을 새로고침해 주세요."));
+        }
+        // 같은 휴직을 두 사람이 동시에 처리(결재·조기 복직·취소)하면 늦게 온 쪽 → 이미 처리됨(409)
+        if (ex instanceof ObjectOptimisticLockingFailureException o
+                && LeaveOfAbsence.class.getName().equals(o.getPersistentClassName())) {
+            return ResponseEntity.status(ErrorCode.CONFLICT.status())
+                    .body(ApiResponse.error(ErrorCode.CONFLICT.name(), LeaveOfAbsence.ALREADY_HANDLED));
         }
         // 그 밖의 동시 차감 충돌(잔액 등) → 사용자에게 재시도 유도(409)
         return ResponseEntity.status(ErrorCode.CONFLICT.status())

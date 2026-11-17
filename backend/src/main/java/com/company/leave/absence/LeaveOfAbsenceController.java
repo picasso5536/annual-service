@@ -1,0 +1,131 @@
+package com.company.leave.absence;
+
+import com.company.leave.absence.domain.AbsenceStatus;
+import com.company.leave.absence.dto.AbsenceDtos;
+import com.company.leave.common.dto.ApiResponse;
+import com.company.leave.common.dto.PageResponse;
+import com.company.leave.common.web.PageRequests;
+import com.company.leave.common.web.RequestParams;
+import com.company.leave.security.SecurityUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 휴직(2026-11-17 결정 3~5). 신청·내 기록·철회는 모든 직원, 결재(대기 목록·승인·반려)는 팀장 이상이고 건마다 서비스가
+ * 결재할 수 있는 사람인지 다시 본다(휴가 결재와 같은 판단), 목록·강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만.
+ */
+@Tag(name = "Absence", description = "휴직 신청·결재")
+@RestController
+@RequestMapping("/api/absences")
+@RequiredArgsConstructor
+public class LeaveOfAbsenceController {
+
+    private static final String HR = "hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')";
+    private static final String APPROVER = "hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')";
+
+    private final LeaveOfAbsenceService service;
+
+    // --- 사원 ---
+
+    @Operation(summary = "내 휴직 기록")
+    @GetMapping("/me")
+    public ApiResponse<List<AbsenceDtos.Absence>> mine() {
+        return ApiResponse.ok(service.mine(SecurityUtils.currentEmployeeId()));
+    }
+
+    @Operation(summary = "휴직 신청", description = "오늘부터. 부서 자동 승인·본인 결재면 신청과 함께 승인된다")
+    @PostMapping
+    public ApiResponse<AbsenceDtos.Absence> apply(@Valid @RequestBody AbsenceDtos.Apply req) {
+        return ApiResponse.ok(service.apply(SecurityUtils.currentEmployeeId(), req));
+    }
+
+    @Operation(summary = "결재 대기 휴직 철회(본인)")
+    @PostMapping("/{id}/withdraw")
+    public ApiResponse<AbsenceDtos.Absence> withdraw(@PathVariable Long id) {
+        return ApiResponse.ok(service.withdraw(id, SecurityUtils.currentEmployeeId()));
+    }
+
+    // --- 결재 ---
+
+    @Operation(summary = "휴직 결재 대기 목록", description = "이 사람이 결재할 수 있는 신청만(휴가 결재함과 같은 기준)")
+    @PreAuthorize(APPROVER)
+    @GetMapping("/pending")
+    public ApiResponse<List<AbsenceDtos.Absence>> pending() {
+        return ApiResponse.ok(service.pending(SecurityUtils.currentEmployeeId()));
+    }
+
+    @Operation(summary = "휴직 결재 대기 수")
+    @PreAuthorize(APPROVER)
+    @GetMapping("/pending/count")
+    public ApiResponse<AbsenceDtos.PendingCount> pendingCount() {
+        return ApiResponse.ok(new AbsenceDtos.PendingCount(service.pendingCount(SecurityUtils.currentEmployeeId())));
+    }
+
+    @Operation(summary = "휴직 승인")
+    @PreAuthorize(APPROVER)
+    @PostMapping("/{id}/approve")
+    public ApiResponse<AbsenceDtos.Absence> approve(@PathVariable Long id) {
+        return ApiResponse.ok(service.approve(id, SecurityUtils.currentEmployeeId()));
+    }
+
+    @Operation(summary = "휴직 반려", description = "사유 필수")
+    @PreAuthorize(APPROVER)
+    @PostMapping("/{id}/reject")
+    public ApiResponse<AbsenceDtos.Absence> reject(@PathVariable Long id,
+                                                   @Valid @RequestBody AbsenceDtos.Reject req) {
+        return ApiResponse.ok(service.reject(id, SecurityUtils.currentEmployeeId(), req.reason()));
+    }
+
+    // --- 인사관리자 ---
+
+    @Operation(summary = "휴직 기록 목록",
+            description = "statuses·기간(from~to 와 겹침)·부서(그 부서 소속만)로 찾기. 시작일 최신순")
+    @PreAuthorize(HR)
+    @GetMapping
+    public ApiResponse<PageResponse<AbsenceDtos.Absence>> list(
+            @RequestParam(required = false) Set<AbsenceStatus> statuses,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) List<Long> departmentIds,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.ok(PageResponse.from(service.list(RequestParams.withoutNullsSet(statuses), from, to,
+                RequestParams.withoutNulls(departmentIds), PageRequests.page(page), PageRequests.size(size, 100))));
+    }
+
+    @Operation(summary = "휴직 강제 등록", description = "결재 없이 바로 확정. 지난 날짜도 되지만 입사일 전은 안 된다")
+    @PreAuthorize(HR)
+    @PostMapping("/register")
+    public ApiResponse<AbsenceDtos.Absence> register(@Valid @RequestBody AbsenceDtos.Register req) {
+        return ApiResponse.ok(service.register(SecurityUtils.currentEmployeeId(), req));
+    }
+
+    @Operation(summary = "조기 복직(종료일 앞당기기)", description = "확정된 휴직만. 새 종료일은 시작일 이상, 지금 종료일 미만")
+    @PreAuthorize(HR)
+    @PostMapping("/{id}/shorten")
+    public ApiResponse<AbsenceDtos.Absence> shorten(@PathVariable Long id,
+                                                    @Valid @RequestBody AbsenceDtos.Shorten req) {
+        return ApiResponse.ok(service.shortenEnd(SecurityUtils.currentEmployeeId(), id, req.endDate()));
+    }
+
+    @Operation(summary = "확정된 휴직 취소", description = "사유 필수")
+    @PreAuthorize(HR)
+    @PostMapping("/{id}/cancel")
+    public ApiResponse<AbsenceDtos.Absence> cancel(@PathVariable Long id,
+                                                   @Valid @RequestBody AbsenceDtos.Cancel req) {
+        return ApiResponse.ok(service.cancel(SecurityUtils.currentEmployeeId(), id, req.reason()));
+    }
+}
