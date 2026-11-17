@@ -21,7 +21,8 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 라이선스 검증과 사용자 정원 검사.
  * 앱에는 벤더 공개 키만 내장되어 있어 테스트에서 "유효한" 라이선스를 발급할 수 없다. 그래서 검증 실패 경로(키 없음·형식 오류·
- * 서명 불일치·파싱 오류)는 실제 문자열로, 유효·만료·정원은 테스트가 만든 키 쌍과 고정 시계를 넣은 서비스로 확인한다.
+ * 서명 불일치)는 실제 문자열로, 유효·만료·정원·내용 형식 오류는 테스트가 만든 키 쌍과 고정 시계를 넣은 서비스로 확인한다.
+ * 상태 조회({@code GET /api/license})는 로그인 없이 열려 있어 사유에 예외 문장을 넣지 않는다(2026-11-17 사용자 결정).
  * 근거: docs/operations/LICENSING.md. 정원(maxUsers)은 재직자 수로 세며 관리 계정(admin)은 세지 않는다.
  * 만료는 기동 때 한 번이 아니라 물을 때마다 오늘(서울 날짜)과 비교한다(2026-11-16 사용자 결정).
  */
@@ -75,16 +76,30 @@ class LicenseServiceTest {
         assertThat(service.status().reason()).isEqualTo("서명 검증 실패(위조 또는 손상)");
     }
 
-    // Base64 로 읽을 수 없는 키에서 예외가 기동을 멈추게 하면 안 된다. 이유를 담은 "유효하지 않음"으로 끝나야 한다.
+    // Base64 로 읽을 수 없는 키에서 예외가 기동을 멈추게 하면 안 된다. 또 상태 조회는 로그인 없이 열려 있으므로
+    // 예외 문장(키 조각·내부 정보)을 사유에 붙이지 않고 "라이선스 형식 오류"만 보여야 한다(2026-11-17 사용자 결정).
     @Test
-    @DisplayName("Base64가 깨진 키는 파싱 오류로 본다")
-    void brokenBase64KeyIsParseError() {
+    @DisplayName("Base64가 깨진 키는 예외 문장 없이 형식 오류로만 알린다")
+    void brokenBase64KeyIsFormatErrorWithoutExceptionText() {
         // given: Base64 가 아닌 글자로 된 키
         LicenseService service = service("@@@.###");
 
-        // when & then: 유효하지 않고 이유는 "라이선스 파싱 오류…"
+        // when & then: 유효하지 않고 사유는 정확히 "라이선스 형식 오류"(Base64 예외 문장이 붙지 않음)
         assertThat(service.valid()).isFalse();
-        assertThat(service.status().reason()).startsWith("라이선스 파싱 오류");
+        assertThat(service.status().reason()).isEqualTo("라이선스 형식 오류");
+    }
+
+    // 서명은 맞아도 내용이 JSON 이 아니면 JSON 읽기 예외가 난다. 그 문장에는 내용 일부가 들어갈 수 있어 공개 사유에 넣지 않는다.
+    @Test
+    @DisplayName("서명은 맞지만 내용을 읽을 수 없는 키도 형식 오류로만 알린다")
+    void unreadablePayloadIsFormatErrorWithoutExceptionText() {
+        // given: 테스트 벤더 키로 서명한, JSON 이 아닌 내용
+        LicenseService service = signedService("not-json secret-fragment", "", Clock.system(SEOUL));
+
+        // when & then: 유효하지 않고 사유는 "라이선스 형식 오류"뿐, 내용 조각은 보이지 않는다
+        assertThat(service.valid()).isFalse();
+        assertThat(service.status().reason()).isEqualTo("라이선스 형식 오류");
+        assertThat(service.status().reason()).doesNotContain("secret-fragment");
     }
 
     // 다른 빈이 기동 중 init 보다 먼저 상태를 물어도 NullPointerException 없이 답해야 한다.
@@ -245,14 +260,25 @@ class LicenseServiceTest {
         return signedService(LocalDate.now(SEOUL).plusYears(1), maxUsers, Clock.system(SEOUL));
     }
 
-    /** 테스트 벤더 키로 서명한 라이선스 키를 넣고, 그 공개 키와 시계로 초기화한 서비스. */
+    /** 테스트 벤더 키로 서명한 라이선스 키(설치처 없음)를 넣고, 그 공개 키와 시계로 초기화한 서비스. */
     private LicenseService signedService(LocalDate expiresAt, int maxUsers, Clock clock) {
-        byte[] payload = LicenseCrypto.utf8("{\"id\":\"L-1\",\"licensee\":\"테스트 회사\",\"issuedAt\":\"2026-01-01\","
-                + "\"expiresAt\":\"" + expiresAt + "\",\"maxUsers\":" + maxUsers + "}");
+        return signedService(payloadJson(expiresAt, maxUsers, null), "", clock);
+    }
+
+    /** 라이선스 내용 JSON. host 가 null 이면 설치처 칸을 넣지 않는다. */
+    private static String payloadJson(LocalDate expiresAt, int maxUsers, String host) {
+        return "{\"id\":\"L-1\",\"licensee\":\"테스트 회사\",\"issuedAt\":\"2026-01-01\","
+                + "\"expiresAt\":\"" + expiresAt + "\",\"maxUsers\":" + maxUsers
+                + (host != null ? ",\"host\":\"" + host + "\"" : "") + "}";
+    }
+
+    /** 주어진 내용을 테스트 벤더 키로 서명해 넣고, 서버 설치처 설정(serverHost)·공개 키·시계로 초기화한 서비스. */
+    private LicenseService signedService(String payloadJson, String serverHost, Clock clock) {
+        byte[] payload = LicenseCrypto.utf8(payloadJson);
         String token = LicenseCrypto.b64url(payload) + "."
                 + LicenseCrypto.b64url(LicenseCrypto.sign(vendor.getPrivate(), payload));
         String publicKey = Base64.getEncoder().encodeToString(vendor.getPublic().getEncoded());
-        LicenseService service = new LicenseService(objectMapper, token, "", publicKey, clock);
+        LicenseService service = new LicenseService(objectMapper, token, serverHost, publicKey, clock);
         service.init();
         return service;
     }

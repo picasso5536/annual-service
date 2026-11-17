@@ -38,6 +38,9 @@ public class LicenseService {
     private static final String PUBLIC_KEY_B64 =
             "MCowBQYDK2VwAyEAVSZEuH/Y2tdZfiF+p5tB1syp1BPUFghn4cxdiL6LeT4=";
 
+    /** 키를 읽을 수 없을 때(Base64·내용 형식) 공개 사유. 예외 문장은 서버 로그에만 남긴다. */
+    static final String FORMAT_ERROR_REASON = "라이선스 형식 오류";
+
     private final ObjectMapper objectMapper;
     private final String licenseKey;
     private final String expectedHost;
@@ -128,7 +131,7 @@ public class LicenseService {
         try {
             String[] parts = licenseKey.trim().split("\\.");
             if (parts.length != 2) {
-                return Verified.invalid(LicenseStatus.invalid("라이선스 형식 오류"));
+                return Verified.invalid(LicenseStatus.invalid(FORMAT_ERROR_REASON));
             }
             byte[] payloadBytes = LicenseCrypto.b64urlDecode(parts[0]);
             byte[] sig = LicenseCrypto.b64urlDecode(parts[1]);
@@ -143,14 +146,24 @@ public class LicenseService {
                     && !expectedHost.trim().equalsIgnoreCase(p.host().trim());
             return new Verified(null, p, hostMismatch);
         } catch (Exception e) {
-            return Verified.invalid(LicenseStatus.invalid("라이선스 파싱 오류: " + e.getMessage()));
+            // 예외 문장에는 키 조각이나 내부 정보가 섞일 수 있어 공개 사유에는 넣지 않고 서버 로그에만 남긴다(키 전체는 찍지 않는다)
+            log.error("[LICENSE] 라이선스 키를 읽지 못했습니다: {}: {}", e.getClass().getSimpleName(), abbreviate(e.getMessage()));
+            return Verified.invalid(LicenseStatus.invalid(FORMAT_ERROR_REASON));
         }
+    }
+
+    /** 로그에 남길 예외 문장을 줄인다(긴 입력이 통째로 찍히지 않게). */
+    private static String abbreviate(String message) {
+        if (message == null) {
+            return "";
+        }
+        return message.length() <= 200 ? message : message.substring(0, 200) + "…";
     }
 
     /**
      * 기동 때 검사한 결과.
      *
-     * @param invalid      날짜와 상관없이 유효하지 않으면 그 상태(키 없음·형식·서명·파싱 오류), 아니면 null
+     * @param invalid      날짜와 상관없이 유효하지 않으면 그 상태(키 없음·형식 오류·서명), 아니면 null
      * @param payload      서명을 확인한 라이선스 내용(invalid 가 null 일 때)
      * @param hostMismatch 설치처가 설정(app.license.host)과 다른지. 만료가 먼저 보이도록 상태를 물을 때 판단한다(예전 순서와 같음)
      */
