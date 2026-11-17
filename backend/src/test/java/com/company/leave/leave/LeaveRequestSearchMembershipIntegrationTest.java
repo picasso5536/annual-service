@@ -90,8 +90,8 @@ class LeaveRequestSearchMembershipIntegrationTest {
         insertLead(kim, team21);
         insertLead(kim, team5);
 
-        long typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
-                + "annual_deduction_mode) VALUES ('ANNUAL_IT', '연차', 1, true, 'DEDUCT') RETURNING id", Long.class);
+        long typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, "
+                + "annual_deduction_mode) VALUES ('ANNUAL_IT', '연차', 1, 'DEDUCT') RETURNING id", Long.class);
         lead2Leave = insertLeave(lead2, typeId);
         kimLeave = insertLeave(kim, typeId);
         member21Leave = insertLeave(member21, typeId);

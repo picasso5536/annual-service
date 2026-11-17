@@ -36,7 +36,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * 있어도 채운다(2026-11-12 점검 M3). 음력·대체공휴일·임시공휴일은 넣지 않는다.
  * 연도는 실행 시점의 서울 날짜로 정하고, 이미 있는 날짜는 다시 넣거나 이름을 바꾸지 않는다. 넣은 날짜가 없으면 "넣지 않음"(null)으로 돌려준다.
  * 대체값을 넣은 해도 나중에 API 가 되면 빠진 공휴일이 더해진다.
- * 근거: docs/decisions/2026-11-12-holiday-airgap-fallback.md, docs/operations/DEPLOY.md 4-1(폐쇄망),
+ * 근거: docs/decisions/2026-11-12-holiday-airgap-fallback.md, docs/operations/DEPLOY.md 10-3(폐쇄망 공휴일),
  * docs/decisions/2026-11-12-fable-review.md M3(review 브랜치).
  */
 @ExtendWith(MockitoExtension.class)

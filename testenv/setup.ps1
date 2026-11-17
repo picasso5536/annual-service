@@ -144,4 +144,4 @@ if ($Lan -or $LanIp) {
   Write-Host "  ※ 사내망에 열려 있습니다(테스트 계정 비밀번호가 모두 같음). 끝나면 -Lan 없이 다시 실행해 닫으세요." -ForegroundColor Yellow
 }
 Write-Host "  받은 메일 http://localhost:8025"
-Write-Host "  계정      testenv\README.md 참고"
+Write-Host "  계정      로그인 전에 testenv\README.md 를 먼저 읽으세요(테스트 계정·비밀번호, 관리 계정은 sysadmin)" -ForegroundColor Yellow

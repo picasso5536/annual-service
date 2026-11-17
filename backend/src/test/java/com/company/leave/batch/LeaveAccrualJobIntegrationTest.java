@@ -96,8 +96,8 @@ class LeaveAccrualJobIntegrationTest {
         DataSource ds = dataSource();
         TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
-        annualTypeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
-                + "annual_deduction_mode) VALUES ('ANNUAL_IT', '연차', 1, true, 'DEDUCT') RETURNING id", Long.class);
+        annualTypeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, "
+                + "annual_deduction_mode) VALUES ('ANNUAL_IT', '연차', 1, 'DEDUCT') RETURNING id", Long.class);
         context = new AnnotationConfigApplicationContext(Config.class);
         scheduler = context.getBean(LeaveAccrualScheduler.class);
     }

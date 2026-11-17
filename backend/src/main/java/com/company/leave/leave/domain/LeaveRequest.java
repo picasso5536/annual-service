@@ -123,9 +123,6 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "auto_approved", nullable = false)
     private boolean autoApproved = false;
 
-    // lead_approver_id·lead_approved_at 열은 예전 2단계 결재 기록으로 DB 에 남아 있지만
-    // 단일 결재에서는 쓰지 않아 매핑하지 않는다. hr_direct_reason 은 V33 에서 지웠다.
-
     @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "reject_reason", columnDefinition = "text")
     private String rejectReason;

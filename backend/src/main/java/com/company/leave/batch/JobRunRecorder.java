@@ -35,6 +35,7 @@ public class JobRunRecorder {
     public static final String LEAVE_GRANT = "leave-grant";
     public static final String PROMOTION_AUTO = "promotion-auto";
     public static final String BACKUP_AUTO = "backup-auto";
+    public static final String RESET_TOKEN_CLEANUP = "reset-token-cleanup";
 
     /** 예상 못 한 오류 대신 화면·DB 에 남기는 문구(원문은 서버 로그에만, 보안 점검 L23) */
     public static final String UNEXPECTED_FAILURE = "예상하지 못한 오류로 실패했습니다. 자세한 내용은 서버 로그를 확인하세요.";
@@ -63,7 +64,8 @@ public class JobRunRecorder {
             HOLIDAY_SYNC, "공휴일 동기화",
             LEAVE_GRANT, "연차 부여·소멸",
             PROMOTION_AUTO, "연차 촉진 자동 발송",
-            BACKUP_AUTO, "자동 백업");
+            BACKUP_AUTO, "자동 백업",
+            RESET_TOKEN_CLEANUP, "비밀번호 재설정 링크 정리");
 
     private final JdbcTemplate jdbc;
     /** 없으면(단위 테스트) 신호를 보내지 않는다 */

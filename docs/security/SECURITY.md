@@ -66,13 +66,13 @@ sudo systemctl enable --now fail2ban
 
 - **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secret 파일로 관리**합니다.
   - `secrets/master_key`(마스터 키, 16진수 64자리, **유일한 평문 파일**), `secrets/db_password`, `secrets/mail_password`(SMTP 비밀번호), `secrets/holiday_api_key`(공휴일 API 키) → 컨테이너 내부 `/run/secrets/` 로만 주입, Spring `configtree` 로 로딩.
-  - **설정값 암호화(2026-11-12):** 마스터 키 외의 secret 파일 3개와 `.env` 의 `POSTGRES_DB`·`POSTGRES_USER`·`MAIL_USERNAME`·`MAIL_FROM` 은 `ENC(v1:…)` 암호문으로 둡니다. 마스터 키에서 설정 전용 키(HMAC 라벨 `annual-leave/config-encryption/v1`)를 따로 뽑아 AES-256-GCM 으로 암호화하고, 앱이 켜질 때 `ConfigDecryptingEnvironmentPostProcessor` 가 풉니다. 풀지 못하면 앱이 켜지지 않고 설정 이름만 로그에 남깁니다(값은 남기지 않음). 넣기는 `sudo bash setup.sh encrypt-config`(평문은 표준 입력으로만). 규칙: [설정값 암호화 결정](../decisions/2026-11-12-config-encryption.md), 절차: [DEPLOY.md](../operations/DEPLOY.md) 6-2~6-4.
+  - **설정값 암호화(2026-11-12):** 마스터 키 외의 secret 파일 3개와 `.env` 의 `POSTGRES_DB`·`POSTGRES_USER`·`MAIL_USERNAME`·`MAIL_FROM` 은 `ENC(v1:…)` 암호문으로 둡니다. 마스터 키에서 설정 전용 키(HMAC 라벨 `annual-leave/config-encryption/v1`)를 따로 뽑아 AES-256-GCM 으로 암호화하고, 앱이 켜질 때 `ConfigDecryptingEnvironmentPostProcessor` 가 풉니다. 풀지 못하면 앱이 켜지지 않고 설정 이름만 로그에 남깁니다(값은 남기지 않음). 넣기는 `sudo bash setup.sh encrypt-config`(평문은 표준 입력으로만). 규칙: [설정값 암호화 결정](../decisions/2026-11-12-config-encryption.md), 절차: [DEPLOY.md](../operations/DEPLOY.md) 11장.
   - postgres 에는 DB 이름·사용자·비밀번호를 넘기지 않습니다(암호문을 못 풂). 처음 한 번만 `setup.sh` 가 root 만 읽는 임시 평문 파일(600)로 DB 를 만들고 지웁니다.
   - `install.sh`·`setup.sh` 가 없으면 **자동 생성**(`master_key` 는 `install.sh`, `db_password` 는 `setup.sh` 가 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 `encrypt-config` 로 입력).
   - `master_key` 는 사본을 서버 밖에 따로 보관합니다. 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않고, 잃으면 DB 와 백업의 개인정보 칸과 `ENC` 설정값을 풀 수 없습니다. 예전 이름은 `data_key` 로, `install.sh`·`setup.sh` 가 같은 값으로 `master_key` 를 만들고 `data_key` 는 그대로 둡니다(앱도 `master_key` 가 없으면 `data_key` 를 읽음).
   - 메일 본문(임시 비밀번호·재설정 토큰)은 로그에 남기지 않습니다.
 - `.env`(LICENSE_KEY·접속주소 등)와 `secrets/` 는 **git 커밋 금지**(`.gitignore`). 권한: `chmod 600 .env`, `chmod 700 secrets && chmod 644 secrets/*`(파일 644 는 컨테이너의 비-root 사용자가 읽기 위함, 디렉터리 700 이 다른 사용자의 접근을 막음).
-- 시크릿 교체: 메일 비밀번호·공휴일 키는 `encrypt-config` 후 `up -d --force-recreate backend`. DB 비번은 컨테이너에서 `ALTER USER` 로 바꾸고 새 값을 암호문으로 넣거나 볼륨을 다시 만듦(DEPLOY.md 6-4). **`master_key` 는 바꾸지 않습니다**(바꾸면 저장된 개인정보·옛 백업·`ENC` 설정값을 읽지 못함. 키 교체 기능은 아직 없음).
+- 시크릿 교체: 메일 비밀번호·공휴일 키는 `encrypt-config` 후 `up -d --force-recreate backend`. DB 비번은 컨테이너에서 `ALTER USER` 로 바꾸고 새 값을 암호문으로 넣거나 볼륨을 다시 만듦(DEPLOY.md 11-4). **`master_key` 는 바꾸지 않습니다**(바꾸면 저장된 개인정보·옛 백업·`ENC` 설정값을 읽지 못함. 키 교체 기능은 아직 없음).
 - 마스터 키는 지금 `secrets/` 평문 파일(폴더 700)로 둡니다. 회사 키 관리 방식(sdpKeyStore)을 들이기 전의 임시 방식입니다(2026-11-05). 서버 root 는 마스터 키를 읽을 수 있으므로 `ENC` 값도 풀 수 있습니다. `ENC` 는 `.env`·`secrets/` 가 따로 새거나 사람이 볼 때를 막습니다. 예전의 시크릿 암호화 보관 스크립트(`secrets-encrypt.sh`·`secrets-decrypt.sh`)는 쓰지 않기로 해 2026-11-10 삭제했습니다(점검 M3: 평문 없이 다시 돌리면 `data_key` 를 묻지 않고 새 값으로 덮어쓸 수 있었음).
 - **디스크 암호화(LUKS/클라우드 볼륨)** 를 함께 쓰면 "꺼진 서버/디스크 도난"까지 방어됩니다(3장).
 - 라이선스 **발급용 비공개 키**는 서버가 아니라 **별도 안전한 곳**(암호관리자/오프라인)에 보관.
@@ -83,8 +83,7 @@ sudo systemctl enable --now fail2ban
 
 - **사내 전용 배포**(고객사 납품 없음)라 난독화하지 않고 일반 `bootJar` 로 만든 jar 를 배포합니다(2026-10-20 결정). 서버에 접근할 수 있는 사람이 내부 관리자뿐이라 얻는 것이 적고, 이름이 바뀌어 깨질 위험과 배포마다 검증하는 부담만 남기 때문입니다.
 - 코드 보호는 서버 접근 통제(2장)와 데이터 보호(3·4장)로 합니다. 난독화는 원래도 디컴파일을 막지 못하고 읽기 어렵게만 하는 보조 수단입니다.
-- ProGuard 빌드 작업(`:backend:bootJarObf`)과 `backend/proguard-rules.pro` 는 지우지 않고 남겨 두었지만 **최신 코드로 검증하지 않았습니다.** 예: 백업 설정 엔티티 `backup/BackupSettings` 는 `domain` 패키지 밖이라 필드 보존 규칙에 들지 않아, 난독화 jar 가 기동 검사(`ddl-auto: validate`)에서 실패할 것으로 봅니다.
-- 고객사 배포가 생기면 다시 검토합니다: 보존 규칙 보완 → 난독화 jar 로 전체 기능 테스트 → 배포 순서. 이전 절차는 git 이력의 `OBFUSCATION.md` 에 있습니다.
+- 쓰지 않던 ProGuard 빌드 작업(`bootJarObf`)과 규칙 파일(`proguard-rules.pro`)은 2026-11-16 지웠습니다. 고객사 배포가 생기면 처음부터 다시 검토합니다(예전 설정·절차는 git 이력에 있음).
 
 ---
 
@@ -95,7 +94,7 @@ sudo systemctl enable --now fail2ban
   - 세션 쿠키 `SESSION`: **HttpOnly · Secure · SameSite=Lax** (JS에서 읽을 수 없음)
   - **CSRF 보호**: `GET /api/auth/csrf` 로 `XSRF-TOKEN` 쿠키 발급 → POST/PUT/PATCH/DELETE 는 `X-XSRF-TOKEN` 헤더 필수(없으면 403). `XSRF-TOKEN` 쿠키는 **SameSite=Lax**(2026-11-03 ZAP Z5), Secure 는 HTTPS 요청일 때. 화면이 값을 읽어 헤더로 보내야 하므로 HttpOnly 는 일부러 끈다(다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다)
   - **로그인 시 세션 ID 재발급**(세션 고정 방어), 로그아웃(`POST /api/auth/logout`) 시 **그 사용자의 모든 세션 폐기**(모든 기기). 세션을 지우면(로그아웃·비밀번호 변경·재설정·퇴사) 그 사용자의 열린 실시간 연결에 `signed-out` 을 보내 화면이 로그인 상태를 다시 확인한다
-  - **자동 로그아웃 10분**(`SESSION_TIMEOUT`, 기본 10m): 화면이 클릭(터치)·키보드·스크롤 입력을 세어(마우스 이동은 제외) 그 시간 동안 없으면 `POST /api/auth/idle-logout` 으로 그 브라우저의 세션만 끝내고 로그인 화면으로 보낸다(1분 전 안내, 같은 브라우저의 탭끼리 공유). 화면이 스스로 하는 요청(알림 새로 고침·실시간 갱신)은 사용으로 치지 않는다. 시간은 `/api/auth/me` 의 `idleTimeoutSeconds` 로 화면에 알린다. 운영 compose(`docker-compose.prod.yml`)는 `SESSION_TIMEOUT` 을 컨테이너에 넘기지 않아, `.env` 에 적어도 10분 그대로다
+  - **자동 로그아웃 10분**(`SESSION_TIMEOUT`, 기본 10m): 화면이 클릭(터치)·키보드·스크롤 입력을 세어(마우스 이동은 제외) 그 시간 동안 없으면 `POST /api/auth/idle-logout` 으로 그 브라우저의 세션만 끝내고 로그인 화면으로 보낸다(1분 전 안내, 같은 브라우저의 탭끼리 공유). 화면이 스스로 하는 요청(알림 새로 고침·실시간 갱신)은 사용으로 치지 않는다. 시간은 `/api/auth/me` 의 `idleTimeoutSeconds` 로 화면에 알린다. 운영은 `.env` 의 `SESSION_TIMEOUT` 으로 바꾼다(2026-11-16, `docker-compose.prod.yml` 이 넘기고 없으면 `10m`). 값은 `10m`·`1h` 처럼 단위를 붙여야 하며, 단위 없는 숫자(초로 읽힘) 등 틀린 모양이면 `setup.sh` 가 멈추고 앱도 켜지지 않는다(`SessionTimeoutSettingCheck`)
   - 서버 세션도 같은 시간 동안 요청이 없으면 만료된다(브라우저를 닫은 경우). 쓰고 있는 동안에는 화면이 2분마다 알려 서버 세션이 먼저 끝나지 않는다. 서버 재시작 후에도 세션 유지(DB 저장). 세션 쿠키는 브라우저를 닫으면 지워진다
   - 로그인 유지(브라우저를 닫아도 로그인된 채로)는 없다. 로그인 화면의 "아이디 저장"은 아이디만 브라우저(localStorage)에 기억한다
   - 실시간 갱신 연결(`GET /api/realtime`, SSE)은 로그인한 사람만 열 수 있고, "바뀜" 신호만 보낸다(데이터 없음). 화면은 기존 API(권한 검사 그대로)로 다시 불러온다. 숨은 탭은 연결을 끊는다. 로그인·로그아웃은 신호를 보내지 않는다
@@ -127,6 +126,8 @@ sudo systemctl enable --now fail2ban
 - **한 줄 입력 칸의 제어 문자 거부**(`common/validation/SingleLine`, 2026-11-03 ZAP Z1): 이름·전화번호·부서명·직급명·휴가 종류 이름과 코드·일정 제목 등 한 줄 칸에 줄바꿈·탭 같은 제어 문자(`Character.isISOControl`)가 있으면 400("{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다."). 이름의 `\r` 하나로 리포트 엑셀이 모두 500 이 되던 문제를 막는다. 사유·일정 내용·메일 본문처럼 여러 줄인 칸은 해당 없다. 직원 엑셀 가져오기도 같은 검사를 한다
 - **메일 전송 암호화(STARTTLS)**: 운영 compose 는 `MAIL_STARTTLS`·`MAIL_STARTTLS_REQUIRED` 를 기본 `true` 로 넘겨, 메일 서버와 암호화 연결이 안 되면 평문으로 보내지 않고 발송 실패로 둔다(2026-11-03 ZAP Z3). 앱 기본값(로컬·testenv 의 mailpit)은 끔이고, `MAIL_STARTTLS_REQUIRED` 를 따로 정하지 않으면 `MAIL_STARTTLS` 를 따른다
 - 운영 프로파일에서 **Swagger/OpenAPI 문서 비활성**(API 명세 비노출)
+- 액추에이터는 `health`·`info` 둘만 연다. `/actuator/health` 는 컨테이너 상태 검사용으로 공개(`{"status":"UP"}` 만), `/actuator/info`(앱 이름·설명·빌드 시각)는 **로그인한 시스템 관리자만**(로그인 없으면 401, 인사관리자 이하 403, `SecurityConfig`, 2026-11-16)
+- 운영 컨테이너 로그는 컨테이너마다 10MB × 3개(30MB)까지만 남긴다(`docker-compose.prod.yml` 의 `x-logging`). 로그가 디스크를 채우지 않지만 오래된 로그는 지워진다
 - **Docker 컨테이너 비-root 실행**(uid 10001)
 - **요청 크기 제한**(메모리 소진/DoS 완화)
   - 파일 업로드가 아닌 요청 본문은 1MB 까지(길이를 미리 알리지 않는 chunked 요청 포함). 넘으면 413 `REQUEST_TOO_LARGE`(`RequestBodyLimitFilter`)

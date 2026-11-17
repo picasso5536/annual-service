@@ -2,8 +2,8 @@
 # =====================================================================
 #  연차관리 설치 스크립트 공용 함수 (직접 실행하지 않음)
 #  install.sh(1단계: 새 서버 준비)와 setup.sh(2단계: 설정 마무리·업데이트)가 불러 쓴다.
-#  배포 패키지(annual-leave 폴더) 안에 두 스크립트와 함께 들어 있다.
-#  불러 쓰는 쪽은 annual-leave 폴더로 옮긴 뒤 불러야 한다(아래 함수는 지금 폴더의 .env·secrets/ 를 쓴다).
+#  설치 묶음(annual-leave-release.tar)을 풀면 나오는 annual-leave 폴더(설치 폴더)에 두 스크립트와 함께 들어 있다.
+#  불러 쓰는 쪽은 설치 폴더로 옮긴 뒤 불러야 한다(아래 함수는 지금 폴더의 .env·secrets/·images.tar 를 쓴다).
 # =====================================================================
 
 # ---- 설정 ----------------------------------------------------------
@@ -11,6 +11,11 @@ COMPOSE_FILE="docker-compose.prod.yml"
 # 설정값 암호화 도구(앱 jar 안). 서버에는 자바가 없으므로 백엔드 이미지로 돌린다
 TOOL_MAIN="com.company.leave.common.crypto.ConfigCipherTool"
 TOOL_LAUNCHER="org.springframework.boot.loader.launch.PropertiesLauncher"
+# 앱 이미지 이름. docker-compose.prod.yml 의 backend·web image 줄과 같아야 한다(PC 의 package-deploy.ps1 이 이 이름으로 만든다)
+BACKEND_IMAGE="annual-leave-backend:latest"
+WEB_IMAGE="annual-leave-web:latest"
+# 설치 묶음 안의 이미지 파일(이미지 세 개). Docker 에 넣은 뒤 지운다(2026-11-16)
+IMAGES_TAR="images.tar"
 
 # ---- 유틸 ----------------------------------------------------------
 c_info()  { printf '\033[36m[INFO]\033[0m %s\n' "$*"; }
@@ -19,7 +24,7 @@ c_warn()  { printf '\033[33m[WARN]\033[0m %s\n' "$*"; }
 c_err()   { printf '\033[31m[ERR ]\033[0m %s\n' "$*" >&2; }
 die()     { c_err "$*"; exit 1; }
 
-# root 권한 확보(필요 시 sudo 로 재실행). "$0" 은 불러 쓴 스크립트(setup.sh)다
+# root 권한 확보(필요 시 sudo 로 재실행). "$0" 은 불러 쓴 스크립트(install.sh·setup.sh)다
 ensure_root() {
   if [ "$(id -u)" -ne 0 ]; then
     c_info "root 권한이 필요합니다. sudo 로 다시 실행합니다..."
@@ -36,12 +41,13 @@ gen_secret() {  # $1=길이
   fi
 }
 
-# compose 프로젝트 이름(폴더 이름 annual-leave). 이미지·볼륨 이름이 여기서 나온다(DEPLOY.md 4-1 의 -p annual-leave 와 같게)
+# compose 프로젝트 이름(폴더 이름 annual-leave). DB 볼륨 이름(annual-leave_pgdata)이 여기서 나온다(개발자 문서 3-5).
+# 이미지 이름은 폴더와 상관없이 고정이다(위 BACKEND_IMAGE·WEB_IMAGE)
 project_name() {
   local n="${COMPOSE_PROJECT_NAME:-$(basename "$(pwd)")}"
   printf '%s' "$n" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-'
 }
-backend_image() { printf '%s-backend' "$(project_name)"; }
+backend_image() { printf '%s' "$BACKEND_IMAGE"; }
 pgdata_volume() { printf '%s_pgdata' "$(project_name)"; }
 db_exists() { docker volume inspect "$(pgdata_volume)" >/dev/null 2>&1; }
 # postgres 이미지 이름(docker-compose.prod.yml 의 postgres 서비스 image 줄). 못 읽으면 지금 compose 의 값
@@ -49,6 +55,28 @@ pg_image() {
   local img
   img="$(grep -E '^[[:space:]]*image:[[:space:]]*postgres:' "$COMPOSE_FILE" 2>/dev/null | head -n 1 | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/[[:space:]]+$//' || true)"
   printf '%s' "${img:-postgres:16-alpine}"
+}
+
+# 설치 묶음의 images.tar 가 설치 폴더에 있으면 Docker 에 넣고 지운다(서버는 인터넷이 없어 이미지를 받거나 만들지 않는다).
+# 없으면 아무것도 하지 않는다(이미 넣은 경우). 넣지 못하면 파일을 지우지 않고 멈춘다
+load_images() {
+  [ -f "$IMAGES_TAR" ] || return 0
+  c_info "이미지 넣기: $IMAGES_TAR (몇 분 걸릴 수 있습니다)"
+  if ! docker load -i "$IMAGES_TAR"; then
+    die "$IMAGES_TAR 를 Docker 에 넣지 못했습니다. 옮기는 도중 파일이 깨졌을 수 있습니다. PC 의 설치 묶음을 다시 옮겨 풀고 다시 실행하세요(개발자 문서 3-13-4)"
+  fi
+  rm -f "$IMAGES_TAR"
+  c_ok "이미지를 넣고 $IMAGES_TAR 를 지웠습니다"
+}
+
+# 이미지 세 개(백엔드·웹·postgres)가 Docker 에 있는지 본다. 하나라도 없으면 멈춘다
+require_images() {
+  local img missing=()
+  for img in "$BACKEND_IMAGE" "$WEB_IMAGE" "$(pg_image)"; do
+    docker image inspect "$img" >/dev/null 2>&1 || missing+=("$img")
+  done
+  [ ${#missing[@]} -eq 0 ] && return 0
+  die "이미지가 없습니다: ${missing[*]}. 설치 묶음(annual-leave-release.tar)의 $IMAGES_TAR 가 빠졌거나 Docker 에 넣지 못한 것으로 보입니다. PC 에서 만든 설치 묶음을 다시 옮겨 풀고 다시 실행하세요(개발자 문서 3-5)"
 }
 
 # DB 볼륨 안을 들여다본다(읽기 전용으로 붙이고 네트워크 없이, 평문 없음).
@@ -67,7 +95,7 @@ pgdata_state() {
 
 # 이 설치 폴더가 아닌 곳에서 만든 같은 이름의 컨테이너(leave-web·leave-backend·leave-postgres)가 있으면 알린다.
 # 예전에 다른 폴더에 설치한 연차관리가 서버에 남은 경우다. 새 설치와 컨테이너 이름·포트(80·443)가 같아 함께 켤 수 없다.
-# 아무것도 지우지 않는다(같은 서버의 다른 프로그램을 건드리지 않게. 정리는 사람이 DEPLOY.md 4-3 대로 한다)
+# 아무것도 지우지 않는다(같은 서버의 다른 프로그램을 건드리지 않게. 정리는 사람이 개발자 문서 3-13-6 대로 한다)
 warn_foreign_containers() {
   local here here_p name dir dir_p found=()
   here="$(pwd)"; here_p="$(pwd -P)"
@@ -87,7 +115,7 @@ warn_foreign_containers() {
   c_warn "이 설치 폴더($here_p)가 아닌 곳에서 만든 컨테이너가 있습니다: ${found[*]}"
   c_warn "예전에 설치한 연차관리가 남아 있는 것으로 보입니다. 새 설치와 컨테이너 이름·포트(80·443)가 같아 함께 켤 수 없습니다"
   c_warn "스크립트는 아무것도 지우지 않습니다. 확인: sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'"
-  c_warn "정리 순서(DB 덤프 먼저, 이름을 적어 하나씩 지우기): DEPLOY.md 4-3 '예전에 설치한 연차관리가 남아 있는 경우'"
+  c_warn "정리 순서(DB 덤프 먼저, 이름을 적어 하나씩 지우기): 개발자 문서 3-13-6"
   return 0
 }
 
@@ -143,6 +171,15 @@ env_set() {
   cat "$tmp" > .env
   rm -f "$tmp"
 }
+# .env 의 SESSION_TIMEOUT(자동 로그아웃 시간) 모양 검사. 비었거나 줄이 없으면 compose 가 10m 을 넘긴다.
+# 숫자 + m(분)·h(시간)만 받는다. 단위 없는 숫자(10)는 앱이 초로 읽으므로 막는다(앱도 켜질 때 같은 식으로 검사, SessionTimeoutSettingCheck)
+check_session_timeout() {
+  local v
+  v="$(env_get SESSION_TIMEOUT)"
+  [ -z "$v" ] && return 0
+  [[ "$v" =~ ^[1-9][0-9]*[mh]$ ]] && return 0
+  die ".env 의 SESSION_TIMEOUT 형식이 올바르지 않습니다. 숫자 뒤에 m(분) 또는 h(시간)을 붙여 SESSION_TIMEOUT=10m 이나 SESSION_TIMEOUT=1h 처럼 적은 뒤 다시 실행하세요(단위 없는 숫자는 초로 읽혀 쓸 수 없습니다. 비워 두면 10m)"
+}
 secret_get() { [ -f "secrets/$1" ] && cat "secrets/$1" || true; }
 secret_set() { printf '%s' "$2" > "secrets/$1"; chmod 644 "secrets/$1"; }
 
@@ -171,13 +208,13 @@ prepare_master_key() {
        - 이 설치의 키를 서버 밖에 보관했다면: 그 키를 $(pwd -P)/secrets/master_key 에 넣고 다시 실행하세요.
        - 예전에 설치한 연차관리가 이 서버에 남아 있는 경우(다른 폴더에 설치, 컨테이너 leave-web·leave-backend·leave-postgres):
          2026-11-12 전에 만든 DB 는 새 버전에서 쓸 수 없습니다(DB 기준 구조 V1 이 바뀜). 설치한 사람에게 확인한 뒤
-         DEPLOY.md 4-3 '예전에 설치한 연차관리가 남아 있는 경우' 순서대로 덤프를 받고, 예전 컨테이너와 볼륨을 이름을 적어 지운 뒤 다시 실행하세요.
+         개발자 문서 3-13-6 순서대로 덤프를 받고, 예전 컨테이너와 볼륨을 이름을 적어 지운 뒤 다시 실행하세요.
          확인: sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' · sudo docker volume ls" ;;
       *)
         die "DB 볼륨($vol)이 있는데 마스터 키(secrets/master_key, 예전 data_key)가 없고, 볼륨 안을 확인하지 못했습니다(postgres 이미지 $(pg_image) 가 없거나 Docker 오류). 새 키를 만들면 그 안의 DB 를 풀 수 없을 수 있어 멈춥니다(아무것도 지우지 않았습니다).
-       - 폐쇄망이면 $(pg_image) 이미지를 docker load 했는지 확인하고 다시 실행하세요(DEPLOY.md 4-1).
+       - sudo docker images 에 $(pg_image) 가 없으면 설치 묶음을 다시 옮겨 풀고 다시 실행하세요(개발자 문서 3-5).
        - 직접 확인: sudo docker run --rm -v $vol:/d:ro $(pg_image) ls -A /d
-         PG_VERSION 이 보이면 만들어진 DB 가 있는 것입니다(예전 설치가 남은 경우 DEPLOY.md 4-3). 아무것도 나오지 않으면 빈 볼륨입니다." ;;
+         PG_VERSION 이 보이면 만들어진 DB 가 있는 것입니다(예전 설치가 남은 경우 개발자 문서 3-13-6). 아무것도 나오지 않으면 빈 볼륨입니다." ;;
     esac
   fi
   if command -v openssl >/dev/null 2>&1; then

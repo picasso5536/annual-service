@@ -1,8 +1,3 @@
-buildscript {
-    repositories { mavenCentral() }
-    dependencies { classpath("com.guardsquare:proguard-gradle:7.10.0") }
-}
-
 plugins {
     java
     jacoco
@@ -144,7 +139,7 @@ tasks.register<Copy>("copyFrontend") {
     into(frontendStaticDir.map { it.dir("static") })
 }
 
-// 일반 jar 도 프론트 정적파일 포함 (난독화 태스크는 자체 정의에서 copyFrontend 의존)
+// 실행 jar 에 프론트 정적파일 포함
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     dependsOn("copyFrontend")
     classpath(frontendStaticDir)
@@ -154,50 +149,11 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     exclude("application-local.yml")
 }
 
-// 1) 우리 클래스만 난독화 → jar 로 출력 (deps 는 라이브러리 참조)
-val obfClassesJar = layout.buildDirectory.file("obf/obf-classes.jar")
-val obfClassesDir = layout.buildDirectory.dir("obf/classes")
-tasks.register<proguard.gradle.ProGuardTask>("proguardClasses") {
-    dependsOn("classes", "copyFrontend")
-    injars(tasks.named("compileJava").get().outputs.files)
-    outjars(obfClassesJar.get().asFile)
-
-    libraryjars(configurations.getByName("runtimeClasspath"))
-    val javaHome = System.getProperty("java.home")
-    listOf(
-        "java.base", "java.sql", "java.naming", "java.management", "java.instrument",
-        "java.desktop", "java.xml", "java.net.http", "java.rmi", "java.compiler",
-        "java.scripting", "java.prefs", "java.security.jgss", "java.security.sasl",
-        "java.logging", "java.datatransfer", "jdk.unsupported"
-    ).forEach { module ->
-        libraryjars(
-            mapOf("jarfilter" to "!**.jar", "filter" to "!module-info.class"),
-            "$javaHome/jmods/$module.jmod"
-        )
+// /actuator/info 의 빌드 시각(build.time). META-INF/build-info.properties 를 만들어 jar 에 넣는다(시스템 관리자만 봄, SecurityConfig).
+// 앱 이름·설명은 application.yml 의 info.app. 묶음 이름·버전 등은 화면에 필요 없어 빼고 시각만 남긴다.
+// 시각이 빌드마다 바뀌므로 이 파일과 그 뒤 테스트는 매번 다시 돈다(코드가 같아도 jar 바이트는 빌드마다 다르다)
+springBoot {
+    buildInfo {
+        excludes.set(setOf("group", "artifact", "name", "version"))
     }
-    configuration("proguard-rules.pro")
-}
-
-// 2) 난독화 jar 를 클래스 디렉터리로 풀기
-tasks.register<Copy>("explodeObfClasses") {
-    dependsOn("proguardClasses")
-    from(zipTree(obfClassesJar))
-    into(obfClassesDir)
-}
-
-// 3) 난독화된 클래스 + 리소스 + 의존성으로 실행형 boot jar 재패키징
-tasks.register<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJarObf") {
-    dependsOn("explodeObfClasses")
-    mainClass.set("com.company.leave.LeaveManagementApplication")
-    targetJavaVersion.set(JavaVersion.VERSION_21)
-    archiveFileName.set("backend-obf.jar")
-    // 운영 아티팩트에 spring-boot-devtools 가 섞이지 않도록 제외 (보안·정보노출 방지)
-    val runtimeNoDevtools = configurations.getByName("runtimeClasspath")
-        .filter { !it.name.startsWith("spring-boot-devtools") }
-    classpath(
-        obfClassesDir,
-        tasks.named("processResources").get().outputs.files,
-        frontendStaticDir,
-        runtimeNoDevtools
-    )
 }

@@ -78,9 +78,9 @@
 
 ## 10. 배포·운영 (리눅스 서버나 VM 에서만, testenv 로는 안 보임)
 
-- [ ] **배포 패키지** — Windows PowerShell 5.1 에서 `.\scripts\package-deploy.ps1` → 한글 안 깨짐, app.jar 가 없으면 bootJar 안내. tar.gz 안에 `secrets-encrypt.sh`·`secrets-decrypt.sh` 없음. (`b3d8c3ec`, `850e0766`, `d76dd229`)
-- [ ] **install.sh 옵션 유지** — 일반 사용자로 `./install.sh --os ubuntu -f` → sudo 로 다시 실행될 때 OS 메뉴가 다시 뜨지 않고 `-f` 유지. (`90c1db7d`)
-- [ ] **install.sh 안내** — 빈 `mail_password`·`holiday_api_key` 로 설치 → `sudo nano …/secrets/…` 와 `docker compose … restart backend` 안내. `.env` 안내에 `POSTGRES_PASSWORD` 줄 없음. (`574c9d99`)
+- [ ] **설치 묶음** — Windows PowerShell 5.1 에서 `.\scripts\package-deploy.ps1` → 한글 안 깨짐, 1/6~6/6 단계가 차례로 나오고 바탕화면에 `annual-leave-release.tar` 하나. 안에는 `annual-leave/` 폴더에 `images.tar`·`docker-compose.prod.yml`·`install.sh`·`setup.sh`·`install-common.sh` 다섯 개만(jar·Dockerfile·DEPLOY.md 없음). Docker Desktop 이 꺼져 있거나 `frontend\node_modules` 가 없으면 그 자리에서 멈추고 파일을 남기지 않음. (`05937542`)
+- [ ] **이미지 넣기** — 서버에서 `bash install.sh` → `images.tar` 를 Docker 에 넣은 뒤 지움, `docker images` 에 `annual-leave-backend`·`annual-leave-web`·`postgres` 있음. Docker 나 `docker compose` 가 없으면 설치하지 않고 개발자 문서 3-4 를 가리키며 멈춤. (`05937542`)
+- [ ] **설정값 묻기** — 빈 메일 계정·메일 비밀번호·공휴일 키로 `bash setup.sh` → 넣을지 묻고 `ENC(…)` 로 저장, 건너뛰면 `setup.sh encrypt-config` 로 나중에 넣으라고 안내. `.env` 에 `POSTGRES_PASSWORD` 줄 없음.
 - [ ] **운영 메일 기본값** — `.env` 에 `MAIL_HOST`·`MAIL_FROM`·`MAIL_STARTTLS_REQUIRED` 없이 실행 → smtp.gmail.com, 보낸 사람 no-reply@mlsoft.com, STARTTLS 가 안 되면 평문으로 보내지 않음. 회사 SMTP 가 STARTTLS 를 지원하는지 배포 전에 확인. (`c5721472`, `32a69742`, `bfd729ec`, `9e6fe95e`)
 - [ ] **백엔드 상태 체크** — `docker ps` → 켜고 몇십 초 안에 (healthy), 그 뒤 5분 간격. Docker Engine 25 이상 필요. (`d1337938`)
 
