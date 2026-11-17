@@ -1093,6 +1093,24 @@ docker compose version</code></pre>
 3-3 에서 PC 의 파일을 옮겨 둘 경로를 만든다.</p>
 <pre><code>mkdir -p /home/annual-leave/docker-packages</code></pre>
 <p><code>/home/annual-leave</code> 에는 설치 묶음을, <code>docker-packages</code> 에는 Docker 설치 파일을 둔다<span class="dim">(④에서 둘 다 있었으면 <code>docker-packages</code> 는 비워 둔다)</span>.</p>
+<p><strong>폴더 구조 예시</strong> ⑥ 직후에는 빈 <code>docker-packages</code> 만 있다. 3-3 ~ 3-6 을 마치면 아래처럼 된다. <span class="dim">Docker 설치 파일 이름의 <code>…</code> 는 버전이고, CentOS·RHEL 계열은 <code>.rpm</code> 이다.</span></p>
+<pre><code>/home/annual-leave/                     ← ⑥에서 만든다
+├── annual-leave-release.tar            ← 3-3 에서 옮긴다
+├── docker-packages/                    ← ⑥에서 만든다. Docker 설치 파일만 둔다
+│   ├── containerd.io_….deb             ← 3-3 에서 옮긴다(5개, Docker 가 이미 있으면 비어 있다)
+│   ├── docker-ce_….deb
+│   ├── docker-ce-cli_….deb
+│   ├── docker-buildx-plugin_….deb
+│   └── docker-compose-plugin_….deb
+└── annual-leave/                       ← 3-5 에서 풀린다. 설치 폴더(이름을 바꾸지 않는다)
+    ├── images.tar                      ← 3-6 install.sh 가 Docker 에 넣은 뒤 지운다
+    ├── docker-compose.prod.yml
+    ├── install.sh
+    ├── setup.sh
+    ├── install-common.sh
+    ├── .env                            ← 3-6 install.sh 가 만든다
+    ├── secrets/                        ← 3-6 install.sh 가 만든다
+    └── backups/                        ← 3-6 install.sh 가 만든다</code></pre>
 </section>
 
 <section class="card">

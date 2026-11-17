@@ -88,6 +88,27 @@ mkdir -p /home/annual-leave/docker-packages
 ```
 `/home/annual-leave` 에는 설치 묶음을, 그 안의 `docker-packages` 에는 Docker 설치 파일을 둡니다(서버에 Docker 가 이미 있으면 `docker-packages` 는 비워 둡니다).
 
+폴더 구조 예시 — 지금은 빈 `docker-packages` 만 있고, 4장 ~ 7장을 마치면 아래처럼 됩니다(Docker 설치 파일 이름의 `…` 는 버전, CentOS·RHEL 계열은 `.rpm`).
+```text
+/home/annual-leave/                     ← 여기서 만든다
+├── annual-leave-release.tar            ← 4장에서 옮긴다
+├── docker-packages/                    ← 여기서 만든다. Docker 설치 파일만 둔다
+│   ├── containerd.io_….deb             ← 4장에서 옮긴다(5개, Docker 가 이미 있으면 비어 있다)
+│   ├── docker-ce_….deb
+│   ├── docker-ce-cli_….deb
+│   ├── docker-buildx-plugin_….deb
+│   └── docker-compose-plugin_….deb
+└── annual-leave/                       ← 6장에서 풀린다. 설치 폴더(이름을 바꾸지 않는다)
+    ├── images.tar                      ← 7장 install.sh 가 Docker 에 넣은 뒤 지운다
+    ├── docker-compose.prod.yml
+    ├── install.sh
+    ├── setup.sh
+    ├── install-common.sh
+    ├── .env                            ← 7장 install.sh 가 만든다
+    ├── secrets/                        ← 7장 install.sh 가 만든다
+    └── backups/                        ← 7장 install.sh 가 만든다
+```
+
 ---
 
 ## 3. PC 에서 준비
