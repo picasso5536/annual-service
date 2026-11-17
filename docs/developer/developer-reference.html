@@ -1929,6 +1929,8 @@ management:
     web:
       exposure:
         include: health,info                  <span class="cm"># 이 둘만 연다. info 는 시스템 관리자만(<a href="#s3-12">3-12 장</a>)</span>
+      discovery:
+        enabled: false                        <span class="cm"># /actuator 주소 목록을 닫는다(쓰는 곳 없음)</span>
   info:
     env:
       enabled: true                           <span class="cm"># 아래 info.app 을 /actuator/info 에 싣는다(빌드 시각은 build-info)</span>

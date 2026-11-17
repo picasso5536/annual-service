@@ -46,7 +46,6 @@ export interface TeamSettings {
 export interface TeamSettingsSaveResult {
   settings: TeamSettings;
   approved: number;
-  expired: number;
   /** 사람이 처리하도록 남은 수(승인 검사에 걸린 신청, 이미 시작한 휴가의 취소 요청) */
   leftPending: number;
   cancelled: number;

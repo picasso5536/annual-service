@@ -58,7 +58,7 @@ public final class TeamDtos {
      * @param cancelled   켜면서 확정한 취소 요청 수
      * @param leftReasons 남은 건마다 "이름 날짜: 사유"
      */
-    public record SaveResult(Settings settings, int approved, int expired, int leftPending, int cancelled,
+    public record SaveResult(Settings settings, int approved, int leftPending, int cancelled,
                              List<String> leftReasons) {
     }
 

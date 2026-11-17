@@ -138,7 +138,6 @@ public class TeamService {
     public TeamDtos.SaveResult save(Long callerId, TeamDtos.SaveRequest req) {
         List<AutoApprovalScope> turnedOn = tx.execute(status -> apply(callerId, req));
         int approved = 0;
-        int expired = 0;
         int left = 0;
         int cancelled = 0;
         List<String> leftReasons = new ArrayList<>();
@@ -162,17 +161,17 @@ public class TeamService {
                             cancelled++;
                         }
                     }
-                    case EXPIRED -> expired++;
                     case LEFT_PENDING -> {
                         left++;
                         leftReasons.add(result.reason());
                     }
-                    case SKIPPED -> {
+                    // EXPIRED(날짜가 지나 자동 취소)는 서버 기동 때 본인 결재 처리에서만 나온다. 켤 때는 지난 날짜도 승인한다
+                    case SKIPPED, EXPIRED -> {
                     }
                 }
             }
         }
-        return new TeamDtos.SaveResult(settings(callerId), approved, expired, left, cancelled, leftReasons);
+        return new TeamDtos.SaveResult(settings(callerId), approved, left, cancelled, leftReasons);
     }
 
     /**
