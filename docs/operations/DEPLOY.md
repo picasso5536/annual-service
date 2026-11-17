@@ -88,6 +88,12 @@ mkdir -p /home/annual-leave/docker-packages
 ```
 `/home/annual-leave` 에는 설치 묶음을, 그 안의 `docker-packages` 에는 Docker 설치 파일을 둡니다(서버에 Docker 가 이미 있으면 `docker-packages` 는 비워 둡니다).
 
+명령을 친 뒤 폴더 구조 — 아직 아무 파일도 옮기지 않았으므로 빈 폴더 두 개만 있습니다.
+```text
+/home/annual-leave/            ← 4장에서 annual-leave-release.tar 를 여기에 옮김
+└── docker-packages/           ← 비어 있음. 4장에서 Docker 설치 파일 5개를 여기에 옮김
+```
+
 ---
 
 ## 3. PC 에서 준비
@@ -782,53 +788,75 @@ Caddy 가 인증서를 자동으로 받으려면 서버가 인증서 발급 기�
 - "DB 볼륨(annual-leave_pgdata)에 이미 만들어진 DB 가 있는데 마스터 키 … 가 없습니다" — 예전 DB 가 든 볼륨이 있어 새 마스터 키를 만들지 않고 멈춤
 - "이 설치 폴더(…)가 아닌 곳에서 만든 컨테이너가 있습니다: leave-postgres(/…/annual-leave) …" — 다른 폴더에서 만든 같은 이름의 컨테이너가 있음
 
-**1) 알아보기**
+**먼저 할 일** — 정리하기 전에 예전에 설치한 사람(또는 서버 관리자)에게 그 설치를 지금도 쓰는지, 그 데이터가 필요한지 물어 확인하기를 권장합니다. **지금도 쓰고 있으면 멈추거나 지우지 않습니다.** 같은 서버에서 두 설치를 함께 켤 수 없으므로 다른 서버에 설치하거나, 예전 설치를 그만 쓰기로 정할 때까지 새 설치를 멈춥니다.
+
+예전 설치를 더 쓰지 않으면, 그 안의 데이터를 새 버전에서 계속 쓸지에 따라 아래 둘 중 하나만 합니다.
+- **지워도 상관없다**(예: 테스트용으로 설치한 것) → 경우 1: 예전 설치를 지우고 빈 DB 로 새로 설치합니다.
+- **쓰지는 않지만 데이터는 이어 쓰고 싶다** → 경우 2: 새로 설치하지 않고 예전 설치 폴더에서 새 버전으로 바꿉니다(12-1).
+
+### 경우 1. 지워도 상관없다
+
+예전 컨테이너·DB 볼륨·이미지를 이름을 적어 지우고 빈 DB 로 새로 설치합니다. 예전 설치 폴더는 지우지 않습니다. 그 안의 `secrets/` 에 예전 키가 있습니다.
+
+**① (선택) 덤프 받기** — 혹시 몰라 데이터를 남기려면 지우기 전에 받습니다. `<사용자>`·`<DB이름>` 은 경우 2 ①처럼 봅니다.
 ```bash
 # [서버]
-docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'   # leave-web · leave-backend · leave-postgres
-docker volume ls                                             # annual-leave_pgdata 가 있는지
-# 예전 설치 폴더(그 컨테이너를 만든 compose 파일이 있던 폴더)
-docker inspect leave-postgres --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
-```
-새 이미지를 넣은 뒤에는 예전 `leave-backend` 의 IMAGE 칸이 이름 대신 해시(`sha256:…` 앞부분)로 보이고, 상태가 `Restarting` 으로 계속 다시 켜질 수 있습니다. 같은 이름(`annual-leave-backend`)이 새 이미지로 옮겨 가 예전 이미지가 이름 없는 이미지가 되었기 때문입니다.
-
-**2) 왜 다시 쓸 수 없는가**
-- 2026-11-12 에 DB 기준 구조(`V1__baseline.sql`)가 바뀌었습니다. 그 전에 만든 DB 로 새 버전을 켜면 Flyway 검사(`Validate failed`, 체크섬 다름)에서 멈추고, 그 전에 만든 백업도 복원할 수 없습니다(13장).
-- 예외: 예전 설치가 2026-11-12 이후 버전이고 그 설치의 `secrets/master_key`(또는 `data_key`)가 있으면, 그 키를 새 설치 폴더의 `secrets/master_key` 에 넣고 `install.sh` 를 다시 실행해 이어 쓸 수 있습니다. 그 설치의 `.env`(`POSTGRES_DB`·`POSTGRES_USER`)와 `secrets/db_password` 도 함께 옮겨야 접속됩니다.
-
-**3) 설치한 사람에게 먼저 확인합니다.** 그 데이터가 아직 필요한지, 다른 사람이 테스트에 쓰는지 묻고, 지워도 된다는 답을 받은 뒤 진행합니다.
-
-**4) 덤프를 먼저 받습니다** (지운 뒤에는 되돌릴 수 없습니다)
-```bash
-# [서버]
-OLD=/root/old/annual-leave          # 1)에서 본 예전 설치 폴더로 바꿈
-grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"   # 예전 버전은 평문(예: leave · annual_leave)
-# ENC(…) 이면 예전 폴더에서 푼다(그 폴더의 secrets/master_key 로 풀림, 새 설치 폴더에서는 안 풀림)
-(cd "$OLD" && bash setup.sh decrypt-config POSTGRES_USER && bash setup.sh decrypt-config POSTGRES_DB)
+docker stop leave-web leave-backend                   # 쓰기를 막고 재시작 반복을 멈춤
 docker start leave-postgres                           # 멈춰 있으면
-# V1 체크섬: 268516109 면 새 버전에서 못 씀, 501736798 이면 이어 쓸 수 있음(2) 예외)
-docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checksum FROM flyway_schema_history WHERE version = '1'"
-docker stop leave-web leave-backend                   # 이름을 적어 멈춤(쓰기를 막고 재시작 반복을 멈춤)
 docker exec leave-postgres pg_dump -U <사용자> -d <DB이름> -Fc > ~/old-annual-leave-$(date +%F).dump
-ls -lh ~/old-annual-leave-*.dump                      # 0 바이트가 아니어야 함
-# 예전 키를 덤프와 함께 보관(덤프의 개인정보 칸은 이 키로만 풀림)
-mkdir -p ~/old-annual-leave-secrets
-cp -a "$OLD/secrets/." ~/old-annual-leave-secrets/    # data_key(예전 이름) 또는 master_key 가 들어 있어야 함
-chmod 700 ~/old-annual-leave-secrets; chmod 600 ~/old-annual-leave-*.dump
+ls -lh ~/old-annual-leave-*.dump                      # 0 바이트면 지우지 말고 멈춤
+chmod 600 ~/old-annual-leave-*.dump
 ```
-덤프와 키에는 전 직원 정보가 들어 있습니다. 서버 밖 안전한 곳에 함께 보관하고, 필요 없다고 확인되면 지웁니다. 이 덤프는 새 버전에 복원할 수 없는 기록 보관용입니다.
+덤프의 개인정보는 예전 키로만 풀립니다. 나중에 예전 설치 폴더를 지울 때는 그 `secrets/` 를 덤프와 함께 서버 밖 안전한 곳에 옮겨 보관합니다. V1 체크섬이 `268516109` 인 덤프는 새 버전에 복원할 수 없는 기록 보관용입니다.
 
-**5) 이름을 적어 하나씩 지웁니다**
+**② 지우기** — 예전 이미지 ID 를 적어 두고 하나씩 지웁니다.
 ```bash
-# [서버] 지우기 전에 예전 이미지 ID 를 적어 둔다(선택 단계에서 씀)
-docker inspect leave-backend --format '{{.Image}}'; docker inspect leave-web --format '{{.Image}}'
+# [서버]
+docker inspect leave-backend leave-web --format '{{.Image}}'   # 예전 이미지 ID 두 개를 적어 둠
 docker rm -f leave-web leave-backend leave-postgres     # 예전 컨테이너 3개만
-docker volume rm annual-leave_pgdata                     # 예전 DB 볼륨(4)의 덤프를 받은 뒤에만)
-# (선택) 이름 없는 예전 이미지를 위에서 적은 ID 로 지움. 이름이 붙은 새 이미지는 지우지 않음
-docker image rm <적어 둔 이미지 ID>
+docker volume rm annual-leave_pgdata                     # 예전 DB 볼륨
+docker image rm <적어 둔 이미지 ID>                       # 이름이 붙은 새 이미지는 지우지 않음
 ```
-- 예전 설치 폴더(`$OLD`)는 바로 지우지 말고 이름을 바꿔 두거나 그대로 둡니다. 예전 `.env`·`secrets/` 가 들어 있습니다.
-- 인증서 볼륨(`annual-leave_caddy_data`, `annual-leave_caddy_config`)은 새 설치가 그대로 써도 되므로 남겨 둡니다.
+인증서 볼륨(`annual-leave_caddy_data`, `annual-leave_caddy_config`)은 새 설치가 그대로 쓰므로 남깁니다.
+
+**③ 포트 확인** — `ss -ltnp | grep -E ':(80|443) '` 에 아무것도 나오지 않아야 합니다. 그 뒤 2장으로 돌아가 설치를 이어 합니다. 이미 묶음을 풀고 `install.sh` 가 멈춘 경우면 7장 `bash install.sh` 부터 다시 합니다.
+
+### 경우 2. 데이터만 이어 쓰고 싶다
+
+새로 설치하지 않습니다. 예전 설치 폴더에서 새 버전으로 바꾸면 그 폴더의 키·`.env`·DB 가 그대로 이어집니다. 먼저 새 버전이 그 DB 를 읽을 수 있는지 V1 체크섬으로 봅니다.
+
+**① 예전 설치 폴더와 DB 사용자·이름**
+```bash
+# [서버]
+docker inspect leave-postgres --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
+OLD=/home/annual-leave_bak/annual-leave   # 예시. 예전 파일이 실제로 있는 폴더로 바꿈
+ls "$OLD/secrets"                          # master_key 또는 data_key 가 보여야 함
+grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"   # 평문(예: leave · annual_leave)이면 그대로 씀
+# ENC(…) 이면 예전 폴더에서 푼다(그 폴더의 secrets/master_key 로 풀림)
+cd "$OLD" && bash setup.sh decrypt-config POSTGRES_USER && bash setup.sh decrypt-config POSTGRES_DB
+```
+`docker inspect` 는 컨테이너를 만들 때의 폴더를 보여 줍니다. 그 뒤 폴더 이름을 바꿨으면 `OLD` 에는 바꾼 경로를 넣습니다. 보여 준 경로가 새 설치 폴더일 수 있습니다.
+
+**② V1 체크섬**
+```bash
+# [서버]
+docker start leave-postgres                           # 멈춰 있으면
+docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checksum FROM flyway_schema_history WHERE version = '1'"
+```
+- `268516109`: 2026-11-12 전에 만든 DB 입니다. DB 기준 구조(`V1__baseline.sql`)가 바뀌어 새 버전이 Flyway 검사(`Validate failed`)에서 멈춥니다(13장). 이어 쓸 수 없으므로 경우 1 로 갑니다. 데이터를 남기려면 ① 덤프를 받습니다.
+- `501736798`: 이어 쓸 수 있습니다. ③으로 갑니다.
+
+**③ 예전 설치 폴더에서 새 버전으로 바꾸기** — 12-1 순서대로 하되 아래만 다릅니다.
+- ①·④의 `/home/annual-leave` 대신 예전 설치 폴더의 한 단계 위(`$OLD/..`, 예: `/home/annual-leave_bak`)에 새 묶음을 두고 풉니다. 예전 설치 폴더 이름은 `annual-leave` 그대로 둡니다. DB 볼륨 이름이 폴더 이름에서 나옵니다.
+- ②의 화면 백업을 만들 수 없으면 경우 1 ① 덤프로 대신합니다.
+- ③의 이름표는 새 이미지를 이미 넣었으면(`install.sh` 를 실행했으면) `latest` 가 새 이미지입니다. 이때는 예전 컨테이너의 이미지 ID 에 붙입니다.
+  ```bash
+  docker image tag $(docker inspect leave-backend --format '{{.Image}}') annual-leave-backend:old
+  docker image tag $(docker inspect leave-web --format '{{.Image}}') annual-leave-web:old
+  ```
+- 새 설치 자리(`/home/annual-leave/annual-leave`)에 이미 묶음을 풀었으면 그 폴더에서는 `setup.sh` 를 실행하지 않습니다. 폴더 이름이 같아 같은 DB 볼륨을 씁니다. 다른 이름으로 바꿔 둡니다.
+
+⑤ `setup.sh` 가 "이 설치 폴더(…)가 아닌 곳에서 만든 컨테이너가 있습니다"를 띄울 수 있습니다(폴더 이름을 바꾼 경우). 경고만 하고 그대로 이어 갑니다. ⑥ 확인에서 backend 가 `(healthy)` 이고 화면에 예전 직원·휴가 기록이 보여야 합니다. 이후 업데이트도 이 폴더에서 합니다.
 
 **공유 서버에서 쓰지 않을 명령** — 같은 서버의 다른 프로그램 컨테이너·데이터까지 지웁니다.
 | 쓰지 않을 명령 | 이유 |
