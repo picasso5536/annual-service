@@ -36,5 +36,5 @@ V34·V35 는 개인정보 암호화 키(`app.crypto.key`)가 있어야 해서 SQ
   - V36: 표 이름만 `role_assignments` 로 바뀐다
   - 확인 테스트: `employee/InitialAdminAccountMigrationTest`(Docker 필요), `employee/InitialAdminBaselineSqlTest`(해시가 `admin1234!` 와 맞는지, Docker 없음)
 - 결과: V1 의 체크섬이 바뀌었다. 그 전에 V1 을 적용한 DB(개발 DB, testenv, 다른 작업 폴더의 DB)와 그 DB 의 백업은 앱이 켜지거나 복원할 때 Flyway 확인에서 멈춘다. DB 를 새로 만들어야 한다.
-- 다시 하지 않는다. 다음 변경은 `V37` 부터 새 파일로 넣는다.
+- 다시 하지 않는다. 다음 변경은 `V38` 부터 새 파일로 넣는다(V37 은 쓰지 않는 옛 칸 삭제).
 - 기준: `docs/decisions/2026-11-12-initial-admin-account.md`
