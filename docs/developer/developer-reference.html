@@ -1055,12 +1055,15 @@ npm run dev</code></pre>
 <section class="card">
 <h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">서버 확인</span></h3>
 <p><strong>SSH</strong>로 <strong>서버</strong>에 접속해 서버 상태를 미리 파악한다.</p>
-<pre><code>ssh root@&lt;서버 IP&gt;     <span class="cm"># root 가 아니면 그 계정 이름. 처음 접속하면 서버를 기억할지 묻는다 → yes 입력 후 비밀번호</span></code></pre>
+<pre><code>ssh root@&lt;서버 IP&gt;     <span class="cm"># root 접속이 막혀 있으면 그 계정 이름으로 접속한 뒤 ① 에서 root 가 된다. 처음 접속하면 서버를 기억할지 묻는다 → yes 입력 후 비밀번호</span></code></pre>
 <p class="small">MobaXterm 등 SSH 프로그램으로 접속해도 같다.</p>
 <p><strong class="step">① 현재 계정 조회</strong><br>
 지금 접속한 계정을 본다.</p>
-<pre><code>whoami</code></pre>
-<p>모든 권한이 필요하므로 이 장은 <strong>root 계정으로 진행</strong>한다고 가정한다.</p>
+<pre><code>whoami
+echo "$SUDO_USER"</code></pre>
+<p><strong><code>whoami</code> 에 <code>root</code> 가, <code>echo</code> 에 빈 줄이 나와야 한다. 설치는 root 계정으로 한다.</strong> 이 장의 서버 명령은 모두 root 로 실행한다.</p>
+<p>다른 계정으로 접속했으면 <code>su -</code>(root 비밀번호가 없는 Ubuntu 는 <code>sudo su -</code>)로 root 가 된 뒤 두 줄을 다시 확인한다. <span class="dim"><code>su -</code> 는 환경 변수를 비우므로 <code>SUDO_USER</code> 가 남지 않는다.</span></p>
+<div class="warn"><strong>일반 계정에서 <code>sudo bash install.sh</code>·<code>sudo -i</code>·<code>sudo su</code> 로 설치하지 않는다.</strong> 이렇게 root 가 되면 원래 계정 이름이 남아(<code>SUDO_USER</code>), <code>install.sh</code> 가 그 계정을 <code>docker</code> 그룹에 넣는다. <code>docker</code> 그룹 계정은 다시 로그인한 뒤 sudo 없이 컨테이너 안의 <code>/run/secrets/master_key</code> 를 읽을 수 있다.</div>
 
 <p><strong class="step">② 리눅스 종류와 버전 조회</strong><br>
 서버에 설치된 리눅스와 버전을 본다.</p>
@@ -1201,7 +1204,8 @@ tar xf annual-leave-release.tar</code></pre>
 <h3 id="s3-6"><span class="badge">3-6</span> <span class="ttl">1단계: install.sh</span></h3>
 <p>설치 폴더에서 <strong>처음 한 번만</strong> 실행한다. 이미지를 Docker 에 넣고, 마스터 키·비밀값 파일·백업 폴더·<code>.env</code> 를 만든 뒤 멈춘다.</p>
 
-<p><strong class="step">① 실행</strong></p>
+<p><strong class="step">① 실행</strong><br>
+<code>whoami</code> 가 <code>root</code> 인 셸에서 실행한다(<a href="#s3-1"><strong>3-1 ①</strong></a>).</p>
 <pre><code>cd /home/annual-leave/annual-leave
 bash install.sh</code></pre>
 <p>처음에 <code>images.tar</code> 를 Docker 에 넣는다(몇 분 걸릴 수 있다).</p>
@@ -1283,7 +1287,8 @@ MAIL_PORT=&lt;포트&gt;</code></pre>
 <h3 id="s3-8"><span class="badge">3-8</span> <span class="ttl">2단계: setup.sh</span></h3>
 <p><code>.env</code> 를 고친 뒤 설치 폴더에서 실행한다. DB 를 처음 만들고, 설정값을 암호문(ENC)으로 바꾸고, 메일 값을 받은 뒤 컨테이너를 켠다. <span class="dim">새 버전으로 바꿀 때도 쓴다(<a href="#s3-10"><strong>3-10</strong></a>).</span></p>
 
-<p><strong class="step">① 실행</strong></p>
+<p><strong class="step">① 실행</strong><br>
+<code>install.sh</code> 와 같이 <code>whoami</code> 가 <code>root</code> 인 셸에서 실행한다(<a href="#s3-1"><strong>3-1 ①</strong></a>).</p>
 <pre><code>cd /home/annual-leave/annual-leave
 bash setup.sh</code></pre>
 <p><strong>중간에 <code>DB 를 만들었습니다</code> 가 나와야 한다.</strong> 멈추면 <a href="#s3-13-install"><strong>3-13-6 ~ 3-13-16</strong></a>을 본다.</p>
