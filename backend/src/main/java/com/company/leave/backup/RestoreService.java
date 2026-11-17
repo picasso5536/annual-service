@@ -28,7 +28,8 @@ import org.springframework.util.StringUtils;
 /**
  * 백업 복원(데이터 불러오기). 시스템 관리자만, 서버에서 한 번에 처리한다.
  * <ol>
- *   <li>확인: 체크섬(정보 파일이 있으면), pg_restore --list, DB 버전(백업이 더 새 버전이면 거부)</li>
+ *   <li>확인: 체크섬(정보 파일이 있으면), pg_restore --list, DB 버전(백업이 더 새 버전이면 거부), 백업 안의 마이그레이션
+ *       체크섬(지금 앱 파일과 다르면 거부: 2026-11-12 전 백업)</li>
  *   <li>복원 전 백업(pre-restore). 실패하면 복원하지 않는다</li>
  *   <li>점검 모드: 다른 API 는 503, 자동 작업은 건너뜀. 처리 중인 요청이 끝나기를 잠깐 기다린다</li>
  *   <li>한 트랜잭션으로 "모든 표 지우기 → 백업 내용 넣기"(psql --single-transaction). 중간에 실패하면 전부 되돌아가
@@ -57,6 +58,12 @@ public class RestoreService {
             DROP SCHEMA public CASCADE;
             CREATE SCHEMA public;
             """;
+
+    /** 2026-11-12 에 고친 기준 마이그레이션(V1__baseline.sql) 버전. */
+    static final String BASELINE_VERSION = "1";
+    /** V1 체크섬이 다른 백업(2026-11-12 전에 만든 것)을 거절하는 안내. */
+    static final String BEFORE_BASELINE_CHANGE =
+            "2026-11-12 이전에 만든 백업이라 복원할 수 없습니다(DB 기준 구조가 바뀜). DB 는 그대로입니다.";
 
     /** 복원할 파일 위치: 백업 폴더 / import 폴더(서버 관리자가 넣은 외부 파일). */
     public enum Source {
@@ -240,7 +247,7 @@ public class RestoreService {
         BackupProcessRunner.Result list = backups.runTool(List.of(backups.tool("pg_restore"), "--list",
                 readable.toString()), Map.of(), CHECK_TIMEOUT);
         if (list.exitCode() != 0) {
-            log.warn("[복원] 올바른 백업 파일이 아님: {} ({})", file.getFileName(), list.output());
+            log.warn("[복원] 올바른 백업 파일이 아님: {} ({})", file.getFileName(), backups.forLog(list.output()));
             throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE);
         }
         String version = info.map(BackupInfo::dbVersion).filter(StringUtils::hasText)
@@ -259,8 +266,38 @@ public class RestoreService {
                     "이 백업은 더 새 버전의 앱에서 만들어졌습니다(백업 DB 버전 " + version + ", 이 앱 " + limit
                             + "). 앱을 먼저 업데이트하세요.");
         }
+        rejectChangedMigrations(file, readable);
         return new Check(file.getFileName().toString(), source, meta.kind(), meta.createdAt(), meta.size(), version,
                 current, checksumVerified);
+    }
+
+    /**
+     * 백업 안의 마이그레이션 체크섬이 지금 앱의 마이그레이션 파일과 다르면 DB 를 건드리기 전에 거절한다(2026-11-12 점검 M7).
+     * 복원은 "덤프 넣기 → Flyway migrate" 순서라, 그대로 진행하면 DB 는 이미 백업 데이터로 바뀐 뒤 migrate 의 검증에서
+     * 실패하고(세션 삭제·연결 새로 받기도 건너뜀) 다음 재시작도 같은 검증에 걸린다. 11-12 에 V1__baseline.sql 을 고쳐
+     * 그 전 백업은 모두 여기에 걸린다(사용자 결정: 옛 백업은 복원 불가, docs/decisions/2026-11-12-initial-admin-account.md).
+     * 체크섬이 없는 줄(Baseline·자바 마이그레이션)과 이 앱에 없는 버전은 맞춰 보지 않는다.
+     */
+    private void rejectChangedMigrations(Path file, Path readable) {
+        Map<String, Integer> app = dbVersion.migrationChecksums();
+        if (app.isEmpty()) {
+            return;
+        }
+        Map<String, Integer> inBackup = backups.migrationChecksumsInDump(readable);
+        List<String> changed = inBackup.entrySet().stream()
+                .filter(e -> app.containsKey(e.getKey()) && !app.get(e.getKey()).equals(e.getValue()))
+                .map(Map.Entry::getKey)
+                .sorted(DbVersionSource::compare)
+                .toList();
+        if (changed.isEmpty()) {
+            return;
+        }
+        log.warn("[복원] 백업의 마이그레이션 체크섬이 이 앱과 다름: {} (버전 {})", file.getFileName(), changed);
+        if (changed.contains(BASELINE_VERSION)) {
+            throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE, BEFORE_BASELINE_CHANGE);
+        }
+        throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE, "이 앱과 DB 구조 기록(마이그레이션 V"
+                + String.join(", V", changed) + ")이 달라 복원할 수 없습니다. DB 는 그대로입니다.");
     }
 
     private BackupFile preRestoreBackup() {
@@ -315,7 +352,7 @@ public class RestoreService {
                     "-f", sql.toString(), readable.toString()), Map.of(), RESTORE_TIMEOUT);
             if (toSql.exitCode() != 0) {
                 // 도구 출력은 서버 로그에만(이벤트 로그·화면에는 종료 코드만, 보안 점검 L13)
-                log.warn("[복원] pg_restore 실패(종료 코드 {}): {}", toSql.exitCode(), toSql.output());
+                log.warn("[복원] pg_restore 실패(종료 코드 {}): {}", toSql.exitCode(), backups.forLog(toSql.output()));
                 throw new IllegalStateException("pg_restore 종료 코드 " + toSql.exitCode());
             }
             List<String> psql = new ArrayList<>(List.of(backups.tool("psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1",
@@ -324,7 +361,7 @@ public class RestoreService {
             psql.addAll(List.of("-f", reset.toString(), "-f", sql.toString()));
             BackupProcessRunner.Result applied = backups.runTool(psql, backups.passwordEnv(), RESTORE_TIMEOUT);
             if (applied.exitCode() != 0) {
-                log.warn("[복원] psql 실패(종료 코드 {}): {}", applied.exitCode(), applied.output());
+                log.warn("[복원] psql 실패(종료 코드 {}): {}", applied.exitCode(), backups.forLog(applied.output()));
                 throw new IllegalStateException("psql 종료 코드 " + applied.exitCode());
             }
         } catch (IOException e) {

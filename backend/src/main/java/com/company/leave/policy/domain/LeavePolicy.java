@@ -89,8 +89,6 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "award_auto_approve", nullable = false)
     private boolean awardAutoApprove = false;
 
-    // lead_approval_required 열(예전 2단계 결재 스위치)은 단일 결재로 바뀌어 읽지 않는다. 열은 DB 에 남긴다(기본값 TRUE).
-
     /** 시간차(1시간 = 0.125일) 사용 여부. */
     @Column(name = "hourly_enabled", nullable = false)
     private boolean hourlyEnabled = false;
@@ -115,9 +113,6 @@ public class LeavePolicy extends BaseTimeEntity {
     /** 자동 발송 시기: 사용 기한 몇 개월 전(1~6, 쉼표 구분, 예 "6,2"). */
     @Column(name = "promotion_months", nullable = false, length = 20)
     private String promotionMonths = "6,2";
-
-    // carry_over_enabled·max_carry_over_days 열(예전 남은 연차 이월 스위치·한도)은 이월을 없애(2026-10-20) 읽지 않는다.
-    // 열은 DB 에 남긴다(기본값 FALSE·0이라 새 행을 넣어도 문제없다).
 
     /** 다음 연차 기간(다음 기산일 이후) 날짜의 연차 신청 허용. 끄면 지금 기간 안에서만 신청. */
     @Column(name = "next_period_reservation_enabled", nullable = false)

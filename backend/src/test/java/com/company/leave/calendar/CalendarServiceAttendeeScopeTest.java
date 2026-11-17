@@ -52,8 +52,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 범위를 보내는 예전 요청은 예전 규칙 그대로다(CalendarServiceEventScopesTest·CalendarServiceVisibilityTest).
  * 다만 예전 요청이어도 참석 대상을 함께 보내면 그 참석 대상은 같은 "맡은 팀만" 규칙으로 검사한다(등록·수정 모두).
  * 안내(notice) 없이 보내도 참석 대상이 있으면 알림은 참석 대상에게만 간다(전체 알림·자동 메일 없음).
+ * 범위를 보내는 예전 형식의 수정은 인사관리자 이상만 쓸 수 있다(팀장은 403).
  *
- * <p>규칙 출처: 2026-10-26 사용자 결정(범위 없애기, 색 자동, 개인 탭에 참석 일정, 팀장은 맡은 팀 사람만),
+ * <p>규칙 출처: 2026-11-12 점검 M1(팀장이 예전 형식 수정으로 전체 알림을 보냄),2026-10-26 사용자 결정(범위 없애기, 색 자동, 개인 탭에 참석 일정, 팀장은 맡은 팀 사람만),
  * docs/decisions/2026-10-26-event-attendee-visibility.md "저장 방식", 2026-10-28 보안 점검 M1(예전 형식 요청이 참석 대상
  * 검사를 건너뜀), 2026-11-10 점검 M1(안내 없는 참석 대상 일정이 전체 알림으로 나감).
  */
@@ -452,6 +453,47 @@ class CalendarServiceAttendeeScopeTest {
         // then: 알림도 자동 메일도 없다
         verify(announcements, never()).eventNotifications(any(), any(), any(), any(), any());
         verify(announcements, never()).event(any(), any(), any(), any());
+    }
+
+    // --- 범위(scope)를 보내는 수정은 인사관리자 이상만(2026-11-12 점검 M1) ---
+
+    // 참석 대상이 있는 일정은 "전체"로 저장된다. 팀장이 이 일정을 맡은 부서 범위 + 빈 참석 대상으로 고치면
+    // 범위·참석 대상 검사를 모두 지나고, 알림이 바뀌기 전 범위(전체)로 나가 재직자 전원이 알림·메일을 받았다.
+    @Test
+    @DisplayName("팀장이 범위를 보내 일정을 수정하면 막고 알림을 보내지 않는다")
+    void teamLeadLegacyUpdateIsRejectedWithoutNotification() {
+        // given: 개발팀장이 만든 김개발 참석 일정(전체 범위로 저장됨)
+        CalendarEvent existing = registeredEvent(1L, 30L);
+        when(events.findById(1L)).thenReturn(Optional.of(existing));
+
+        // when & then: 개발팀 범위 + 빈 참석 대상으로 고치면 403
+        assertThatThrownBy(() -> service.update(1L, legacyEvent(3L, CalendarDtos.Audience.EMPTY), devLead))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        // then: 범위·제목 그대로, 참석 대상도 지우지 않았고 알림·메일은 없다
+        assertThat(existing.getScope()).isEqualTo(CalendarEventScope.COMPANY);
+        assertThat(existing.getTitle()).isEqualTo("분기 회의");
+        verify(attendees, never()).deleteByEventId(any());
+        verifyNoInteractions(announcements);
+    }
+
+    // 막는 것은 팀장의 예전 요청뿐이다. 인사관리자는 범위를 정할 권한이 있으므로 예전 요청도 그대로 받는다.
+    @Test
+    @DisplayName("인사관리자는 범위를 보내 일정을 수정할 수 있다")
+    void hrAdminLegacyUpdateStillWorks() {
+        // given: 인사관리자가 만든 전체 일정
+        CalendarEvent existing = registeredEvent(1L, 10L);
+        when(events.findById(1L)).thenReturn(Optional.of(existing));
+
+        // when: 개발팀 범위, 참석 대상 없이 "팀 회의"로 고친다
+        service.update(1L, legacyEvent(3L, CalendarDtos.Audience.EMPTY), hr);
+
+        // then: 개발팀 부서 일정으로 바뀌고, 예전 방식대로 범위(전·후)에 변경 알림
+        assertThat(existing.getScope()).isEqualTo(CalendarEventScope.DEPARTMENT);
+        assertThat(existing.getDepartmentId()).isEqualTo(3L);
+        assertThat(existing.getTitle()).isEqualTo("팀 회의");
+        verify(announcements).event(eq(Change.UPDATED), any(), any(), eq(10L));
     }
 
     // --- helpers ---

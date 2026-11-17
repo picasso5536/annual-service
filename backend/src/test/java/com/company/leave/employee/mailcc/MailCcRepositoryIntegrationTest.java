@@ -3,6 +3,7 @@ package com.company.leave.employee.mailcc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.company.leave.common.InitialAccountSeed;
 import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import java.util.List;
@@ -37,6 +38,8 @@ class MailCcRepositoryIntegrationTest {
         TestCrypto.flyway(ds).load().migrate();
         jdbc = new JdbcTemplate(ds);
         repository = new MailCcRepository(jdbc);
+        // V1 이 넣은 처음 관리 계정(직원 1번)은 지운다: 이 테스트는 직원 1~4번을 직접 넣는다
+        InitialAccountSeed.remove(jdbc);
         for (long id = 1; id <= 4; id++) {
             insertEmployee(id, "e" + id + "@company.com", "직원");
         }

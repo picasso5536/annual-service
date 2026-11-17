@@ -23,6 +23,14 @@ export function roleIncludes(have: Role | undefined, need: Role): boolean {
   return !!have && ROLE_ORDER.indexOf(have) <= ROLE_ORDER.indexOf(need);
 }
 
+/**
+ * 계정 변경을 마쳐야 다른 기능을 쓸 수 있는지(비밀번호 변경 필요, 또는 처음 관리 계정의 아이디·비밀번호 변경 필요).
+ * 이 동안 서버는 변경·로그아웃 같은 몇 요청 말고 모두 403 으로 막으므로 화면도 다른 데이터를 부르지 않는다.
+ */
+export function mustChangeAccount(user: Pick<Me, "passwordChangeRequired" | "loginIdChangeRequired"> | null | undefined): boolean {
+  return !!user && (user.passwordChangeRequired || user.loginIdChangeRequired);
+}
+
 export interface Me {
   id: number;
   email: string;
@@ -43,6 +51,11 @@ export interface Me {
   roles: Role[];
   /** true 면 비밀번호를 바꾸기 전까지 다른 기능 사용 불가(서버가 403 으로 차단) */
   passwordChangeRequired: boolean;
+  /**
+   * true 면 처음 설치한 관리 전용 계정(아이디가 아직 admin): 첫 로그인 때 아이디와 비밀번호를 함께 바꿔야 한다.
+   * 바꾸기 전까지 다른 기능 사용 불가(서버가 403 INITIAL_ACCOUNT_CHANGE_REQUIRED 로 차단)
+   */
+  loginIdChangeRequired: boolean;
   /** true 면 직원이 아닌 관리 전용 계정(연차·휴가 신청 대상 아님) */
   systemAccount: boolean;
   /** 메일 주소가 있는지(관리 전용 계정은 없다). 없으면 엑셀 비밀번호를 받을 재직자를 골라야 한다 */
@@ -74,7 +87,7 @@ export interface ProtectedDownloadResult {
   mailTo: string | null;
 }
 
-export type EmployeeStatus = "ACTIVE" | "ON_LEAVE" | "RESIGNED";
+export type EmployeeStatus = "ACTIVE" | "RESIGNED";
 
 export interface Department {
   id: number;

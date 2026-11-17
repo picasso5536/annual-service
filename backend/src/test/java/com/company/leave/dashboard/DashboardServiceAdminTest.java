@@ -487,7 +487,7 @@ class DashboardServiceAdminTest {
     @Test
     @DisplayName("지난달 재직 인원은 지난달 말일에 입사했고 퇴사하지 않은 사람이다")
     void lastMonthHeadcountIsHiredAndNotResignedByMonthEnd() {
-        // given: 오래 다닌 사람, 이번 달 입사, 이번 달 퇴사, 지난달 말일 퇴사, 휴직자
+        // given: 오래 다닌 사람, 이번 달 입사, 이번 달 퇴사, 지난달 말일 퇴사
         LocalDate lastMonthEnd = YearMonth.from(TODAY).minusMonths(1).atEndOfMonth();
         Employee veteran = hiredOn(1L, lastMonthEnd.minusYears(1));
         Employee hiredThisMonth = hiredOn(2L, lastMonthEnd.plusDays(1));
@@ -495,9 +495,7 @@ class DashboardServiceAdminTest {
         resignedThisMonth.resign(lastMonthEnd.plusDays(1));
         Employee resignedLastMonth = hiredOn(4L, lastMonthEnd.minusYears(1));
         resignedLastMonth.resign(lastMonthEnd);
-        Employee onLeave = hiredOn(5L, lastMonthEnd.minusYears(1));
-        ReflectionTestUtils.setField(onLeave, "status", EmployeeStatus.ON_LEAVE);
-        when(employeeRepository.findAll()).thenReturn(List.of(veteran, hiredThisMonth, resignedThisMonth, resignedLastMonth, onLeave));
+        when(employeeRepository.findAll()).thenReturn(List.of(veteran, hiredThisMonth, resignedThisMonth, resignedLastMonth));
 
         // when: 회사 현황을 만든다
         DashboardDtos.AdminDashboard d = service.admin();

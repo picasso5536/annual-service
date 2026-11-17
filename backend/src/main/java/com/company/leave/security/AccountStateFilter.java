@@ -20,10 +20,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * 세션 인증 사용자의 재직 상태·역할·비밀번호 변경 필요 여부를 매 요청 DB 에서 다시 확인한다.
- * 세션에 저장된 principal 은 로그인 시점 값이므로, 퇴사·휴직·역할 변경을 즉시 반영하려면
+ * 세션에 저장된 principal 은 로그인 시점 값이므로, 퇴사·역할 변경을 즉시 반영하려면
  * 요청마다 최신 principal 로 교체해야 한다(교체 결과는 세션에 저장하지 않음).
  * <ul>
  *   <li>재직 중이 아니면 세션을 삭제하고 401</li>
+ *   <li>처음 관리 계정(아이디가 아직 admin)이면 허용 목록 외 요청은 403 INITIAL_ACCOUNT_CHANGE_REQUIRED(2026-11-12)</li>
  *   <li>비밀번호 변경이 필요하면 허용 목록 외 요청은 403 PASSWORD_CHANGE_REQUIRED</li>
  * </ul>
  *
@@ -40,6 +41,16 @@ public class AccountStateFilter extends OncePerRequestFilter {
             "POST /api/auth/logout",
             "POST /api/auth/idle-logout",
             "PATCH /api/employees/me/password",
+            "GET /api/license");
+
+    /** 처음 관리 계정 바꾸기 전(아이디가 아직 admin)에도 허용하는 요청. 비밀번호만 바꾸는 요청은 빼고 첫 로그인 변경을 넣는다. */
+    static final Set<String> ALLOWED_BEFORE_INITIAL_ACCOUNT_CHANGE = Set.of(
+            "POST /api/auth/login",
+            "GET /api/auth/csrf",
+            "GET /api/auth/me",
+            "POST /api/auth/logout",
+            "POST /api/auth/idle-logout",
+            "POST /api/auth/initial-account",
             "GET /api/license");
 
     private final CustomUserDetailsService userDetailsService;
@@ -82,8 +93,14 @@ public class AccountStateFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (fresh.isPasswordChangeRequired()
-                && !ALLOWED_BEFORE_PASSWORD_CHANGE.contains(request.getMethod() + " " + RequestPaths.of(request))) {
+        String endpoint = request.getMethod() + " " + RequestPaths.of(request);
+        // 처음 관리 계정은 비밀번호만 바꿔서는 풀리지 않는다(아이디도 바꿔야 한다). 그래서 이 검사를 먼저 한다
+        if (fresh.isLoginIdChangeRequired()) {
+            if (!ALLOWED_BEFORE_INITIAL_ACCOUNT_CHANGE.contains(endpoint)) {
+                authEntryPoints.write(response, ErrorCode.INITIAL_ACCOUNT_CHANGE_REQUIRED);
+                return;
+            }
+        } else if (fresh.isPasswordChangeRequired() && !ALLOWED_BEFORE_PASSWORD_CHANGE.contains(endpoint)) {
             authEntryPoints.write(response, ErrorCode.PASSWORD_CHANGE_REQUIRED);
             return;
         }

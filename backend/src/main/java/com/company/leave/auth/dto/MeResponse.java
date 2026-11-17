@@ -25,6 +25,11 @@ public record MeResponse(
         /** 가진 권한 전부(높은 순). 비면 사원 */
         List<Role> roles,
         boolean passwordChangeRequired,
+        /**
+         * 처음 관리 계정이라 첫 로그인 때 아이디도 바꿔야 한다(아이디가 아직 admin 인 관리 전용 계정, 2026-11-12).
+         * true 면 화면은 비밀번호 변경 창에 새 아이디 칸을 더해 보여 주고, 서버는 그 변경 말고 다른 API 를 막는다.
+         */
+        boolean loginIdChangeRequired,
         /** 관리 전용 계정(직원 아님): 휴가 신청·연차 부여 대상이 아니다. */
         boolean systemAccount,
         /** 메일 주소가 있는지(관리 전용 계정은 없다). 없으면 엑셀 비밀번호를 받을 재직자를 골라야 한다 */
@@ -46,6 +51,7 @@ public record MeResponse(
                 e.getRole(),
                 e.getRoles(),
                 e.isPasswordChangeRequired(),
+                e.isLoginIdChangeRequired(),
                 e.isSystemAccount(),
                 e.hasMailAddress(),
                 idleTimeout.toSeconds());

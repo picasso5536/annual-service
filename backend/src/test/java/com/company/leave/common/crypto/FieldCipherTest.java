@@ -160,6 +160,18 @@ class FieldCipherTest {
                 .hasMessageContaining("키 버전 v1:");
     }
 
+    // 암호문은 2026-11-12 설정값 암호화를 넣기 전 코드로 만든 값이다. 키 뽑는 코드를 옮긴 뒤에도 DB 에 이미 저장된
+    // 개인정보 칸을 그대로 풀어야 한다(풀리지 않으면 이름·이메일을 읽지 못해 로그인부터 막힌다)
+    @Test
+    @DisplayName("예전 코드가 저장한 암호문을 지금 코드가 그대로 푼다")
+    void decryptsCiphertextStoredBeforeConfigEncryption() {
+        // given: 같은 테스트 키로 예전에 암호화한 "홍길동"
+        String stored = "v1:E8BpNjCxfjK+1iqZ1IsKtH0AJqAz0aTDg4Z5TFMhBOr5+iig2g==";
+
+        // when & then: 원래 값이 나온다
+        assertThat(cipher.decrypt(stored)).isEqualTo("홍길동");
+    }
+
     static FieldCipher cipherWith(String hexKey) {
         return new FieldCipher(new DataKeys(new CryptoProperties(hexKey)));
     }

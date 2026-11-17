@@ -31,6 +31,7 @@ import {
 import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort, type SortValue } from "@/lib/useTableSort";
 import { useServerForm } from "@/lib/useServerForm";
+import { futureLeaveWarning } from "@/lib/futureLeaveWarning";
 import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
 import { policyTabMeta } from "./policyNav";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
@@ -210,13 +211,31 @@ function PolicyTab() {
     },
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
-  // 화면을 나갈 때 "저장"을 고르면 확인 창 없이 바로 저장한다(나가기 확인 창이 이미 물었다)
-  useUnsavedChanges("연차 정책", dirty, () => {
-    if (!form) return Promise.resolve(false);
+  /**
+   * 부여 기준, 또는 회계연도 기준에서 시작일을 바꾸면 이미 낸 휴가의 연차 기간은 다시 계산하지 않는다(Fable 점검 2026-11-12 L10).
+   * 그런 변경이고 끝나지 않은 휴가(진행 중 포함)가 있으면 저장 확인 창에 경고를 붙인다(막지 않음)
+   */
+  const periodWarning = (f: PolicyInput): Promise<string | undefined> => {
+    if (!data) return Promise.resolve(undefined);
+    const basisChanged = f.grantBasis !== data.grantBasis;
+    const fiscalStartChanged =
+      f.grantBasis === "FISCAL_YEAR"
+      && (f.fiscalStartMonth !== data.fiscalStartMonth || f.fiscalStartDay !== data.fiscalStartDay);
+    return basisChanged || fiscalStartChanged ? futureLeaveWarning() : Promise.resolve(undefined);
+  };
+
+  // 화면을 나갈 때 "저장"을 고르면 확인 창 없이 바로 저장한다(나가기 확인 창이 이미 물었다).
+  // 다만 연차 기간을 다시 계산하지 않는 휴가가 있으면 그 경고만은 보여 주고 확인받는다(취소하면 머문다)
+  useUnsavedChanges("연차 정책", dirty, async () => {
+    if (!form) return false;
     const rangeError = policyRangeError(form);
     if (rangeError) {
       toast({ title: rangeError, variant: "destructive" });
-      return Promise.resolve(false);
+      return false;
+    }
+    const warning = await periodWarning(form);
+    if (warning && !(await confirm({ title: "정책을 저장할까요?", warning, confirmText: "저장" }))) {
+      return false;
     }
     return save.mutateAsync(form).then(() => true, () => false);
   });
@@ -458,6 +477,7 @@ function PolicyTab() {
             const ok = await confirm({
               title: "정책을 저장할까요?",
               description: "저장하면 이후 연차 계산에 바로 적용됩니다.",
+              warning: await periodWarning(form),
               confirmText: "저장",
             });
             if (ok) save.mutate(form);

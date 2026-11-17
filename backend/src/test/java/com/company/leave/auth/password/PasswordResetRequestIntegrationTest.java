@@ -12,10 +12,12 @@ import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.repository.EmployeeRepository;
 import jakarta.persistence.EntityManagerFactory;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -63,6 +65,7 @@ class PasswordResetRequestIntegrationTest {
 
     private static AnnotationConfigApplicationContext context;
     private static JdbcTemplate jdbc;
+    private static Long employeeId;
 
     // 공통 준비: 실제 DB 에 마이그레이션을 적용하고 재직 직원 한 명을 넣은 뒤, 실제 트랜잭션 관리자를 쓰는 서비스를 띄운다
     @BeforeAll
@@ -77,6 +80,7 @@ class PasswordResetRequestIntegrationTest {
         Employee employee = Employee.builder().email(EMAIL).passwordHash("x").name("직원")
                 .hireDate(LocalDate.of(2024, 1, 2)).build();
         ReflectionTestUtils.setField(employee, "id", id);
+        employeeId = id;
         when(EMPLOYEES.findByEmail(any())).thenReturn(Optional.of(employee));
         context = new AnnotationConfigApplicationContext(Config.class);
     }
@@ -106,6 +110,37 @@ class PasswordResetRequestIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM password_reset_tokens", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT token_hash FROM password_reset_tokens", String.class))
                 .isNotEqualTo(first);
+    }
+
+    // 매일 정리 작업의 DELETE 문(2026-11-16)이 실제 DB 에서 조건을 지우는 순간에 보는지. 아직 쓸 수 있는 링크가 지워지면 메일 링크가 바로 죽는다.
+    @Test
+    @DisplayName("정리 작업은 썼거나 만료된 토큰만 지우고 아직 쓸 수 있는 토큰은 남긴다")
+    void cleanupDeletesOnlyUsedOrExpiredTokens() {
+        // given: 이미 쓴 토큰, 쓰지 않았지만 만료된 토큰, 아직 쓸 수 있는 토큰 하나씩
+        jdbc.update("DELETE FROM password_reset_tokens");
+        Instant now = Instant.now();
+        insertToken("u", now.minusSeconds(600), now.plusSeconds(1200), now.minusSeconds(300));
+        insertToken("e", now.minusSeconds(86_400), now.minusSeconds(84_600), null);
+        insertToken("v", now.minusSeconds(60), now.plusSeconds(1740), null);
+
+        // when: 정리 작업이 부르는 삭제 쿼리를 지금 시각으로 실행
+        int deleted = context.getBean(PasswordResetTokenRepository.class).deleteUsedOrExpired(now);
+
+        // then: 2건이 지워지고 쓸 수 있는 토큰만 남는다(다른 테스트에 영향이 없게 비운다)
+        try {
+            assertThat(deleted).isEqualTo(2);
+            assertThat(jdbc.queryForList("SELECT left(token_hash, 1) FROM password_reset_tokens", String.class))
+                    .isEqualTo(List.of("v"));
+        } finally {
+            jdbc.update("DELETE FROM password_reset_tokens");
+        }
+    }
+
+    // 준비: 첫 글자로 구분할 수 있는 토큰 한 줄(해시 64자)
+    private static void insertToken(String mark, Instant createdAt, Instant expiresAt, Instant usedAt) {
+        jdbc.update("INSERT INTO password_reset_tokens (employee_id, token_hash, expires_at, used_at, created_at) "
+                + "VALUES (?, ?, ?, ?, ?)", employeeId, mark.repeat(64), Timestamp.from(expiresAt),
+                usedAt != null ? Timestamp.from(usedAt) : null, Timestamp.from(createdAt));
     }
 
     private static DataSource dataSource() {

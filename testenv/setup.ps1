@@ -47,10 +47,20 @@ $bytes = New-Object byte[] 32
 $rng.GetBytes($bytes)
 WriteSecret "db_password" (-join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] }))
 WriteSecret "mail_password" ""
-# 개인정보 암호화 키(16진수 64자리). 처음 한 번만 만든다: 바꾸면 이 DB 의 이메일·이름 등을 풀 수 없다(-Reset 도 지우지 않는다)
-$keyBytes = New-Object byte[] 32
-$rng.GetBytes($keyBytes)
-WriteSecret "data_key" (-join ($keyBytes | ForEach-Object { $_.ToString("x2") }))
+# 마스터 키(16진수 64자리): 개인정보 칸과 ENC 설정값을 모두 연다. 처음 한 번만 만든다: 바꾸면 이 DB 의 이메일·이름 등을
+# 풀 수 없다(-Reset 도 지우지 않는다). 예전 이름 data_key 가 있으면 같은 값을 복사만 하고, data_key 는 바꾸거나 지우지 않는다
+$masterKey = Join-Path $secrets "master_key"
+$dataKey = Join-Path $secrets "data_key"
+if (-not (Test-Path $masterKey)) {
+  if (Test-Path $dataKey) {
+    Copy-Item $dataKey $masterKey
+    Write-Host "testenv/secrets/data_key 와 같은 값으로 master_key 를 만들었습니다(data_key 는 그대로)"
+  } else {
+    $keyBytes = New-Object byte[] 32
+    $rng.GetBytes($keyBytes)
+    WriteSecret "master_key" (-join ($keyBytes | ForEach-Object { $_.ToString("x2") }))
+  }
+}
 # 공휴일 API 키: 개발용 backend/application-secret.yml 에 있으면 같은 키를 쓴다(없으면 공휴일 동기화만 안 됨)
 $holidayKey = ""
 $devSecret = Join-Path $root "backend\application-secret.yml"
@@ -74,9 +84,40 @@ if (-not $SkipBuild -or -not (Test-Path $jar)) {
   Copy-Item $built.FullName $jar -Force
 }
 
+# ---- 이미지 빌드 ----
+Write-Host "== 이미지 빌드(처음에는 몇 분 걸림) =="
+docker compose -f $compose build
+if ($LASTEXITCODE -ne 0) { Fail "docker compose build 실패" }
+
+# ---- 운영처럼 설정값을 ENC(…) 로(2026-11-12) ----
+# 운영 install.sh 와 같은 도구(jar 안 ConfigCipherTool)를 백엔드 이미지로 돌린다. 평문은 표준 입력으로만 넘긴다.
+# 결과는 testenv/secrets/enc/ (git 제외). postgres 는 평문 db_password 로 처음 한 번 DB 를 만들고, 백엔드만 ENC 를 읽는다
+$encDir = Join-Path $secrets "enc"
+New-Item -ItemType Directory -Force $encDir | Out-Null
+$OutputEncoding = New-Object Text.UTF8Encoding $false
+function Encrypt($plain) {
+  $enc = $plain | docker run --rm -i --network none --entrypoint java `
+    -v "${masterKey}:/run/keys/master_key:ro" annual-leave-test-backend `
+    "-Dloader.main=com.company.leave.common.crypto.ConfigCipherTool" -cp /app/app.jar `
+    org.springframework.boot.loader.launch.PropertiesLauncher encrypt --key-file /run/keys/master_key
+  if ($LASTEXITCODE -ne 0 -or -not "$enc".StartsWith("ENC(")) { Fail "설정값 암호화 실패(testenv/secrets/master_key 확인)" }
+  return "$enc".Trim()
+}
+$configEnv = @(
+  "DB_NAME=$(Encrypt 'annual_leave')",
+  "DB_USERNAME=$(Encrypt 'leave')",
+  "MAIL_FROM=$(Encrypt 'no-reply@annual-leave.test')"
+)
+[IO.File]::WriteAllText((Join-Path $encDir "config.env"), ($configEnv -join "`n") + "`n")
+[IO.File]::WriteAllText((Join-Path $encDir "db_password"), (Encrypt ([IO.File]::ReadAllText((Join-Path $secrets "db_password")))))
+$holidayPlain = [IO.File]::ReadAllText((Join-Path $secrets "holiday_api_key"))
+$holidayEnc = ""
+if ($holidayPlain) { $holidayEnc = Encrypt $holidayPlain }
+[IO.File]::WriteAllText((Join-Path $encDir "holiday_api_key"), $holidayEnc)
+
 # ---- 기동 ----
-Write-Host "== 컨테이너 기동(처음에는 이미지 빌드로 몇 분 걸림) =="
-docker compose -f $compose up -d --build
+Write-Host "== 컨테이너 기동 =="
+docker compose -f $compose up -d
 if ($LASTEXITCODE -ne 0) { Fail "docker compose up 실패" }
 
 Write-Host "== 서버가 뜨기를 기다립니다 =="
@@ -103,4 +144,4 @@ if ($Lan -or $LanIp) {
   Write-Host "  ※ 사내망에 열려 있습니다(테스트 계정 비밀번호가 모두 같음). 끝나면 -Lan 없이 다시 실행해 닫으세요." -ForegroundColor Yellow
 }
 Write-Host "  받은 메일 http://localhost:8025"
-Write-Host "  계정      testenv\README.md 참고"
+Write-Host "  계정      로그인 전에 testenv\README.md 를 먼저 읽으세요(테스트 계정·비밀번호, 관리 계정은 sysadmin)" -ForegroundColor Yellow

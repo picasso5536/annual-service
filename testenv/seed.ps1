@@ -48,9 +48,9 @@ function Req($method, $path, $sess, $body = $null) {
     return @{ ok = $false; status = $code; data = $null; error = $msg }
   }
 }
-function Login($loginId) {
+function Login($loginId, $password = $TestPassword) {
   $s = NewSession
-  $r = Req POST "/auth/login" $s @{ email = $loginId; password = $TestPassword }
+  $r = Req POST "/auth/login" $s @{ email = $loginId; password = $password }
   if (-not $r.ok) { Write-Host "  [FAIL] 로그인 $loginId ($($r.status) $($r.error))" -ForegroundColor Red; return $null }
   try { Send @{ Uri = "$base/auth/csrf"; WebSession = $s; UseBasicParsing = $true } | Out-Null } catch {}
   return $s
@@ -61,12 +61,24 @@ function Login($loginId) {
 $TestPassword = "qwer1234"
 $TestHash = '$2a$10$QEKgCyX0DtaISNPCePtV8epv0lo68xTAxKV1NPB4R7l8.5mHVeX/u'
 
+# 처음 관리 계정(V1 이 만듦: admin / admin1234!)은 첫 로그인 때 아이디·비밀번호를 함께 바꿔야 다른 API 를 쓸 수 있다(2026-11-12).
+# 테스트 환경은 아래 아이디로 바꾼다(README 계정 표). 새 비밀번호는 규칙을 지켜야 해서 잠깐 $AdminTempPassword 로 바꾼 뒤
+# 다른 테스트 계정처럼 DB 에서 qwer1234 로 맞춘다
+$AdminLoginId = "sysadmin"
+$AdminInitialPassword = "admin1234!"
+$AdminTempPassword = "Testenv-1234!"
+
 Write-Host "===== 1. 관리자 ====="
-# 운영 설정이라 admin 은 첫 로그인 때 비밀번호 변경을 강제한다. 테스트 데이터를 넣으려고 테스트 비밀번호로 바꿔 둔다
+$first = Login "admin" $AdminInitialPassword
+if ($first -eq $null) { exit 1 }
+Step "admin 처음 로그인" $true
+$r = Req POST "/auth/initial-account" $first @{ currentPassword = $AdminInitialPassword; newLoginId = $AdminLoginId; newPassword = $AdminTempPassword }
+Step "처음 관리 계정 아이디 admin → $AdminLoginId" $r.ok $r.error
+if (-not $r.ok) { exit 1 }
 Sql "UPDATE employees SET password_hash='$TestHash', password_change_required=false WHERE system_account = true" | Out-Null
-$admin = Login "admin"
+$admin = Login $AdminLoginId
 if ($admin -eq $null) { exit 1 }
-Step "admin 로그인" $true
+Step "$AdminLoginId 로그인" $true
 
 Write-Host "===== 2. 부서 ====="
 $rootId = (Req GET "/departments" $admin).data[0].id

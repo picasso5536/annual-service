@@ -34,7 +34,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 휴가 종류의 연차 차감 방식(DEDUCT 연차처럼 차감 / EXHAUST_FIRST 연차 먼저 소진 / NONE 연차와 무관).
- * 예전 두 스위치(연차에서 차감, 잔여 연차 소진 후 사용)는 선택지 하나로 합쳤고, DB 의 두 열은 새 값에 맞춰 같이 저장한다.
+ * 예전 두 스위치(연차에서 차감, 잔여 연차 소진 후 사용)는 선택지 하나로 합쳤다. DB 의 두 열은 V37(2026-11-16)에서 지웠고,
+ * 두 스위치를 받는 생성자만 테스트·기존 호출부 호환용으로 남았다.
  *
  * <p>규칙 출처: docs/policy/policy-overview.md 4장 "연차와의 관계"·"경조사·공가 규정", 커밋 baedca7(차감 방식 하나로),
  * 340140a(금지 기간 허용을 차감 방식과 분리), f2c4249(진행 중 휴가가 있으면 차감 방식·단위 변경 금지),
@@ -74,9 +75,9 @@ class LeaveTypeDeductionModeTest {
         }
     }
 
-    /** 차감 방식에서 계산하는 판단값(isDeductFromAnnual·isRequiresAnnualExhausted)과, 되돌릴 때를 위해 DB 에 남긴 예전 두 열. */
+    /** 차감 방식에서 계산하는 판단값(isDeductFromAnnual·isRequiresAnnualExhausted). */
     @Nested
-    @DisplayName("차감 방식별 판단과 예전 열")
+    @DisplayName("차감 방식별 판단")
     class DerivedFlags {
 
         // 연차·반차·시간차의 기본 방식: 쓴 만큼 연차에서 빼고, 남은 연차 조건은 없다.
@@ -86,10 +87,9 @@ class LeaveTypeDeductionModeTest {
             // given: DEDUCT 종류
             LeaveType type = leaveType(AnnualDeductionMode.DEDUCT);
 
-            // then: 차감 대상, 소진 조건 없음, 예전 열도 (true, false)
+            // then: 차감 대상, 소진 조건 없음
             assertThat(type.isDeductFromAnnual()).isTrue();
             assertThat(type.isRequiresAnnualExhausted()).isFalse();
-            assertLegacyColumns(type, true, false);
         }
 
         // 병가의 기본 방식: 남은 연차가 1일 미만일 때만 신청하고, 연차에서 빼지는 않는다.
@@ -99,10 +99,9 @@ class LeaveTypeDeductionModeTest {
             // given: EXHAUST_FIRST 종류
             LeaveType type = leaveType(AnnualDeductionMode.EXHAUST_FIRST);
 
-            // then: 차감 안 함, 소진 조건 있음, 예전 열도 (false, true)
+            // then: 차감 안 함, 소진 조건 있음
             assertThat(type.isDeductFromAnnual()).isFalse();
             assertThat(type.isRequiresAnnualExhausted()).isTrue();
-            assertLegacyColumns(type, false, true);
         }
 
         // 경조사의 기본 방식: 연차와 상관없이 신청하고 차감하지 않는다.
@@ -112,26 +111,25 @@ class LeaveTypeDeductionModeTest {
             // given: NONE 종류
             LeaveType type = leaveType(AnnualDeductionMode.NONE);
 
-            // then: 차감 안 함, 소진 조건 없음, 예전 열도 (false, false)
+            // then: 차감 안 함, 소진 조건 없음
             assertThat(type.isDeductFromAnnual()).isFalse();
             assertThat(type.isRequiresAnnualExhausted()).isFalse();
-            assertLegacyColumns(type, false, false);
         }
 
-        // 수정 때 예전 열을 갱신하지 않으면 DB 의 두 열이 새 값과 어긋난다.
+        // 판단값은 저장된 방식에서 그때그때 계산한다. 수정 뒤 예전 값이 남으면 차감·소진 판단이 어긋난다.
         @Test
-        @DisplayName("차감 방식을 고치면 예전 열도 같이 바뀐다")
-        void changingModeAlsoUpdatesLegacyColumns() {
+        @DisplayName("차감 방식을 고치면 판단값도 같이 바뀐다")
+        void changingModeAlsoUpdatesDerivedFlags() {
             // given: 연차 먼저 소진인 종류
             LeaveType type = leaveType(AnnualDeductionMode.EXHAUST_FIRST);
 
             // when: 병가를 연차처럼 차감으로 수정
             type.update("병가", BigDecimal.ONE, false, DayPortion.FULL, AnnualDeductionMode.DEDUCT, "#ef4444", 5, true);
 
-            // then: 방식·판단값·예전 열이 모두 DEDUCT 기준으로 바뀜
+            // then: 방식·판단값이 모두 DEDUCT 기준으로 바뀜
             assertThat(type.getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
             assertThat(type.isDeductFromAnnual()).isTrue();
-            assertLegacyColumns(type, true, false);
+            assertThat(type.isRequiresAnnualExhausted()).isFalse();
         }
 
         // 값이 비어 있으면 기본값(연차처럼 차감)으로 본다. null 로 저장돼 판단이 깨지지 않게 한다.
@@ -140,12 +138,6 @@ class LeaveTypeDeductionModeTest {
         void nullModeIsTreatedAsDeduct() {
             // when & then: 차감 방식 null 로 만든 종류는 DEDUCT
             assertThat(leaveType(null).getAnnualDeductionMode()).isEqualTo(AnnualDeductionMode.DEDUCT);
-        }
-
-        // 확인 도우미: 엔티티의 예전 두 열(deductFromAnnual, requiresAnnualExhausted)에 저장될 값
-        private void assertLegacyColumns(LeaveType type, boolean deductFromAnnual, boolean requiresAnnualExhausted) {
-            assertThat(ReflectionTestUtils.getField(type, "deductFromAnnual")).isEqualTo(deductFromAnnual);
-            assertThat(ReflectionTestUtils.getField(type, "requiresAnnualExhausted")).isEqualTo(requiresAnnualExhausted);
         }
     }
 

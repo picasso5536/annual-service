@@ -1,27 +1,31 @@
 spring:
   datasource:
-    url: ${DB_URL}
+    # DB 이름·사용자·비밀번호는 ENC(…) 로 암호화해 넘길 수 있다(앱이 켜질 때 푼다, 2026-11-12). 주소(호스트·포트)는 평문.
+    # DB_URL 을 통째로 주면 그것을 쓴다(예전 compose 호환). 아니면 DB_HOST·DB_PORT·DB_NAME 으로 만든다
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME}}
     username: ${DB_USERNAME}
     # Docker secret: /run/secrets/db_password (configtree → 'db_password')
     password: ${db_password}
     hikari:
-      maximum-pool-size: 20
+      # DB 연결 풀 = CPU 코어 수 × 2 + 디스크 스핀들 수(선임 공식, 2026-11-12).
+      # 운영 서버 VM: vCPU 8(하이퍼스레딩 없음), 가상 디스크 1개 → 8 × 2 + 1 = 17.
+      # 같은 서버·같은 DB 를 다른 앱과 나눠 쓰면, 모든 앱의 풀 합이 이 값 안에 들어오도록 줄인다.
+      maximum-pool-size: 17
   mail:
     # Docker secret: /run/secrets/mail_password (configtree → 'mail_password'). 없으면 빈 값
     password: ${mail_password:}
+  jpa:
+    properties:
+      hibernate:
+        # SQL 문을 로그에 찍지 않는다(기본값과 같다. 예전에는 app: 아래에 잘못 있어 적용되지 않았다)
+        show_sql: false
 
 app:
-  crypto:
-    # Docker secret: /run/secrets/data_key (configtree → 'data_key'). 비어 있으면 환경변수 DATA_KEY
-    key: ${data_key:${DATA_KEY:}}
+  # 마스터 키(app.crypto.key)는 application.yml 에서 secret 파일 master_key(예전 data_key)로 읽는다
   holiday-api:
     # Docker secret: /run/secrets/holiday_api_key (configtree → 'holiday_api_key').
     # 비어 있으면 환경변수 HOLIDAY_API_KEY, 그것도 없으면 동기화하지 않음
     service-key: ${holiday_api_key:${HOLIDAY_API_KEY:}}
-  jpa:
-    properties:
-      hibernate:
-        show_sql: false
 
 # 운영에서는 API 문서(Swagger/OpenAPI)를 비활성화 (외부 정보노출 방지)
 springdoc:

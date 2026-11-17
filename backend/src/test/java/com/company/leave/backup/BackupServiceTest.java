@@ -467,6 +467,27 @@ class BackupServiceTest {
         assertThat(BackupService.flywayVersionIn("-- empty")).isNull();
     }
 
+    // 2026-11-12 점검 M7: 복원 전에 백업 안의 마이그레이션 체크섬을 지금 앱과 맞춰 본다. 실패한 줄, 체크섬이 빈 Baseline 줄,
+    // 음수 체크섬(Flyway CRC32 는 int 라 음수가 흔하다)을 잘못 읽으면 정상 백업을 거절하거나 옛 백업을 통과시킨다
+    @Test
+    @DisplayName("백업 안의 flyway 기록에서 성공한 마이그레이션의 체크섬을 읽는다")
+    void readsMigrationChecksumsFromBackupHistory() {
+        // given: 성공 V1(체크섬 -1234567)·V2(42), 실패 V10, 버전·체크섬이 빈 Baseline 줄, 체크섬이 빈 자바 마이그레이션 V34
+        String copy = """
+                COPY public.flyway_schema_history (installed_rank, version, description, type, script, checksum, installed_by, installed_on, execution_time, success) FROM stdin;
+                1\t1\tbaseline\tSQL\tV1__baseline.sql\t-1234567\tleave\t2026-10-06 10:00:00\t50\tt
+                2\t2\tleave type\tSQL\tV2__a.sql\t42\tleave\t2026-10-06 10:00:00\t5\tt
+                3\t10\tbroken\tSQL\tV10__b.sql\t3\tleave\t2026-10-06 10:00:00\t5\tf
+                4\t\\N\t<< Flyway Baseline >>\tBASELINE\t\\N\t\\N\tleave\t2026-10-06 10:00:00\t0\tt
+                5\t34\tencrypt\tJDBC\tdb.migration.V34__encrypt\t\\N\tleave\t2026-10-06 10:00:00\t9\tt
+                \\.
+                """;
+
+        // when & then: 성공했고 체크섬이 적힌 V1·V2 만, 기록이 없으면 빈 맵
+        assertThat(BackupService.flywayChecksumsIn(copy)).containsExactlyInAnyOrderEntriesOf(Map.of("1", -1234567, "2", 42));
+        assertThat(BackupService.flywayChecksumsIn("-- empty")).isEmpty();
+    }
+
     // 깨진 파일이나 덤프가 아닌 파일로 복원을 시작하기 전에 "올바른 백업 파일이 아님"으로 걸러야 한다.
     @Test
     @DisplayName("백업 안의 버전을 읽다가 pg restore가 실패하면 올바른 백업 파일이 아니다")
@@ -511,5 +532,56 @@ class BackupServiceTest {
                 .isEqualTo(new DbTarget("db.local", 5432, "leave", "u", "p"));
         assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:h2:mem:test", "u", "p"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // 도구가 실패하면 그 출력이 서버 로그에 남는다. 출력에 든 DB 이름·사용자·호스트는 암호화해 둔 설정값을 푼 값이라 가리고,
+    // 원인을 찾을 오류 문장은 남긴다(2026-11-12 재점검 E5 후속). 사용자 leave 가 DB 이름 annual_leave 안에 있어 순서가 중요하다
+    @Test
+    @DisplayName("도구 출력을 로그에 남길 때 DB 이름 사용자 호스트는 가리고 오류 문장은 남긴다")
+    void masksDbNameUserAndHostInToolOutputForLog() {
+        // given: 접속 대상 db.internal / annual_leave / leave, psql 이 낸 접속 실패 출력
+        DbTarget target = new DbTarget("db.internal", 5432, "annual_leave", "leave", "pw");
+        String output = "psql: error: connection to server at \"db.internal\" (10.0.0.5), port 5432 failed: "
+                + "FATAL:  password authentication failed for user \"leave\"\n"
+                + "pg_dump: error: database \"annual_leave\" does not exist";
+
+        // when: 로그용으로 가린다
+        String masked = BackupService.masked(output, target);
+
+        // then: 세 값은 모두 *** 로 바뀌고(DB 이름도 일부만 가려지지 않음) 오류 문장과 포트는 그대로다
+        assertThat(masked).doesNotContain("db.internal", "annual_leave", "\"leave\"", "annual_***")
+                .contains("connection to server at \"***\"", "password authentication failed for user \"***\"",
+                        "database \"***\" does not exist", "port 5432 failed");
+    }
+
+    // 2자 이하 값은 흔한 글자 조각이라 가리면 오류 문장까지 망가진다
+    @Test
+    @DisplayName("2자 이하 값은 가리지 않는다")
+    void skipsValuesOfTwoCharactersOrLess() {
+        // given: 사용자 이름이 "db" 로 짧다
+        DbTarget target = new DbTarget("localhost", 5432, "annual_leave", "db", "pw");
+
+        // when: 로그용으로 가린다
+        String masked = BackupService.masked("FATAL: database \"annual_leave\" does not exist", target);
+
+        // then: "database" 안의 db 는 그대로이고 DB 이름만 가려진다
+        assertThat(masked).isEqualTo("FATAL: database \"***\" does not exist");
+    }
+
+    // 주소를 읽지 못한 이유는 기동 때 서버 로그("백업 비활성")에 남는다. 주소의 호스트·DB 이름은 암호화해 둔 설정값을 푼 값이라
+    // 문구에 싣지 않는다(2026-11-12 재점검 E5: 예전에는 주소 전체가 로그에 찍혔다)
+    @Test
+    @DisplayName("JDBC 주소를 읽지 못해도 오류 문구에 호스트와 DB 이름을 싣지 않는다")
+    void parseErrorsDoNotRevealHostOrDbName() {
+        // when & then: PostgreSQL 이 아닌 주소, DB 이름이 빠진 주소, 형식이 깨진 주소 모두 문구에 주소 조각이 없다
+        assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:mysql://secret-host:3306/secret_db", "u", "p"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .message().doesNotContain("secret");
+        assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:postgresql://secret-host:5432/", "u", "p"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .message().doesNotContain("secret");
+        assertThatThrownBy(() -> DbTarget.fromJdbcUrl("jdbc:postgresql://secret host/secret_db", "u", "p"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .message().doesNotContain("secret");
     }
 }

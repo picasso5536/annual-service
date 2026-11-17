@@ -115,6 +115,13 @@ export const leaveApi = {
 
   approvalRoute: () => unwrap<ApprovalRoute>(api.get("/leave-requests/approval-route")),
 
+  /**
+   * 끝나지 않은 휴가 수(결재 대기·승인·취소 요청 중이면서 종료일이 오늘이나 그 뒤, 진행 중 포함). employeeId 를 주면 그 직원만,
+   * 없으면 모든 직원. 부여 기준·회계연도 시작일·입사일을 바꾸기 전 경고용(인사관리자 이상, Fable 점검 2026-11-12 L10)
+   */
+  futureCount: (employeeId?: number) =>
+    unwrap<number>(api.get("/leave-requests/future-count", { params: { employeeId } })),
+
   eligibility: (leaveTypeId: number, startDate?: string) =>
     unwrap<LeaveEligibility>(
       api.get("/leave-requests/eligibility", { params: { leaveTypeId, startDate } }),

@@ -51,4 +51,13 @@ public class PasswordResetToken {
     public boolean isUsable(Instant now) {
         return usedAt == null && now.isBefore(expiresAt);
     }
+
+    /**
+     * 매일 정리 작업이 지우는 토큰인지: 이미 썼거나 만료 시각이 지났다. 실제 삭제는 같은 조건의 DELETE 문
+     * ({@code PasswordResetTokenRepository#deleteUsedOrExpired})이 한다. 만료 시각과 같은 순간은 쓸 수 없지만
+     * (isUsable false) 아직 지우지 않고 다음 날 지운다.
+     */
+    public boolean isDisposable(Instant now) {
+        return usedAt != null || expiresAt.isBefore(now);
+    }
 }

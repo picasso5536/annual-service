@@ -138,6 +138,21 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
                                                                  Collection<LeaveRequestStatus> statuses,
                                                                  LocalDate date);
 
+    /**
+     * 주어진 상태이면서 date 당일이나 그 뒤에 끝나는 신청 수(모든 직원): 아직 시작하지 않은 휴가와 진행 중인 휴가.
+     * 연차 기간 기준(부여 기준·회계연도 시작일)을 바꾸기 전에 "다시 계산하지 않는 휴가" 건수를 알려 줄 때 쓴다
+     * (Fable 점검 2026-11-12 L10, 진행 중 포함은 2026-11-12 재점검 N5).
+     */
+    long countByStatusInAndEndDateGreaterThanEqual(Collection<LeaveRequestStatus> statuses, LocalDate date);
+
+    /**
+     * 한 직원의 신청 중 주어진 상태이면서 date 당일이나 그 뒤에 끝나는 수(입사일을 바꾸기 전 안내,
+     * Fable 점검 2026-11-12 L10, 2026-11-12 재점검 N5).
+     */
+    long countByEmployeeIdAndStatusInAndEndDateGreaterThanEqual(Long employeeId,
+                                                                Collection<LeaveRequestStatus> statuses,
+                                                                LocalDate date);
+
     /** 특정 기간 내 승인된 휴가 (캘린더용) */
     @Query("""
             select r from LeaveRequest r

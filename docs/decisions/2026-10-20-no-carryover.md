@@ -25,6 +25,7 @@
 - `LeavePolicy`·정책 API에서 `carryOverEnabled`·`maxCarryOverDays` 제거. 촉진 메일 문구는 항상 "남은 연차는 소멸됩니다".
 - 화면 문구: 대시보드 "…지나면 소멸됩니다", 회사 현황 "부여(+이월)" → "부여"(당겨쓴 연차 차감 표시는 그대로).
 - DB 열 `leave_policy.carry_over_enabled`·`max_carry_over_days`는 **남겨 둔다**(마이그레이션 없음). 읽지 않으며, 기본값이 FALSE·0이라 새 행도 문제없다. `LeavePolicySchemaIntegrationTest`가 남은 열이 있어도 `validate`가 통과하는지 확인한다.
+  - (2026-11-16 사용자 결정) 두 열은 V37 `V37__drop_unused_legacy_columns.sql` 에서 지웠다. 그 테스트는 `LegacyColumnsDropMigrationTest` 로 바뀌었다.
 
 ## 병합 후 확인 (2026-10-20, 사본 DB)
 

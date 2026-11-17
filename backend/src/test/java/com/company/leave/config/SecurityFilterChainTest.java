@@ -1,5 +1,6 @@
 package com.company.leave.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -41,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>/api/** 는 로그인해야 들어오고(401), 로그인·CSRF 발급 같은 PUBLIC_PATHS 는 로그인 없이 통과한다.</li>
  *   <li>저장·변경 요청(POST 등)은 CSRF 토큰(X-XSRF-TOKEN 헤더)이 없으면 403, 조회(GET)는 토큰 없이 통과한다.</li>
  *   <li>퇴사자 차단(AccountStateFilter)이 보안 설정에 실제로 붙어 있다. 필터 자체의 규칙은 AccountStateFilterTest 가 본다.</li>
+ *   <li>로그인하지 않은 API 조회는 세션을 만들지 않는다(요청 저장 끔, Fable 점검 2026-11-12 L1).</li>
  * </ul>
  * 권한 테스트(*ControllerAccessTest)는 보안 설정을 빼고 메서드의 @PreAuthorize 만 보므로, 사원이 쓰는 API(역할 검사 없음)를
  * 지키는 이 "정문" 규칙은 여기서만 확인된다. 실제 서비스 대신 응답만 돌려주는 시험용 컨트롤러를 두고, DB 는 쓰지 않는다.
@@ -166,6 +168,21 @@ class SecurityFilterChainTest {
         mvc.perform(get("/api/probe").with(user(principal)))
                 .andExpect(status().isOk())
                 .andExpect(content().string("ok"));
+    }
+
+    // 로그인 안 한 조회마다 "로그인 뒤 돌아갈 요청"을 세션에 저장하면 spring_session 행이 끝없이 늘어난다(Fable 점검 2026-11-12 L1).
+    @Test
+    @DisplayName("로그인하지 않은 API 조회는 세션을 만들지 않는다")
+    void doesNotCreateSessionForUnauthenticatedApiCall() throws Exception {
+        // given: 로그인하지 않았고 Accept 헤더도 없는 요청(브라우저 주소창·스크립트가 보내는 모양)
+
+        // when: 로그인이 필요한 API 를 조회한다
+        var result = mvc.perform(get("/api/probe"))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+
+        // then: 401 만 돌려주고 세션은 만들지 않는다
+        assertThat(result.getRequest().getSession(false)).isNull();
     }
 
     // 필터 규칙은 AccountStateFilterTest 가 보지만, 보안 설정에서 이 필터를 빼면 그 테스트는 그대로 통과한다. 연결 자체를 확인한다.

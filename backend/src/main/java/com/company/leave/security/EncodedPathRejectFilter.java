@@ -7,8 +7,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import com.company.leave.common.web.FilterOrders;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
@@ -21,8 +21,9 @@ import tools.jackson.databind.ObjectMapper;
  * 이 글자들은 인코딩할 이유가 없어 화면·브라우저는 그대로 보낸다. 인코딩해 보내는 것은 경로 검사를 피하려는 시도뿐이다.
  * 경로 검사는 디코딩한 값({@link com.company.leave.common.web.RequestPaths})으로 하므로 이 필터는 한 겹 더 막는 것이다.
  * 한글 등 다른 문자의 인코딩과 쿼리 문자열은 그대로 둔다.
+ * 우리 필터 가운데 가장 먼저 돈다({@link FilterOrders}).
  */
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(FilterOrders.ENCODED_PATH_REJECT)
 @Component
 @RequiredArgsConstructor
 public class EncodedPathRejectFilter extends OncePerRequestFilter {

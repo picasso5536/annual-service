@@ -3,6 +3,7 @@ package com.company.leave.common.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.company.leave.common.InitialAccountSeed;
 import com.company.leave.common.SharedPostgres;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,8 @@ class PersonalDataEncryptionMigrationIntegrationTest {
         // given: V32 까지 올린 DB 에 일곱 표의 개인정보 칸을 평문으로 채우고 로그인 세션 하나
         JdbcTemplate jdbc = newDatabase("upgrade");
         TestCrypto.flyway(jdbc.getDataSource()).target("32").load().migrate();
+        // V1 이 넣은 처음 관리 계정은 지우고 이 테스트의 두 명만 둔다(아래에서 "홍길동이 아닌 한 명"을 읽는다)
+        InitialAccountSeed.remove(jdbc);
         long hong = insertEmployee(jdbc, "Hong@Company.com", "홍길동", "010-1234-5678");
         insertEmployee(jdbc, "kim@company.com", "김철수", null);
         long typeId = jdbc.queryForObject("INSERT INTO leave_types (code, name, deduct_days, deduct_from_annual, "
@@ -152,6 +155,8 @@ class PersonalDataEncryptionMigrationIntegrationTest {
         // given: V32 DB 에 a@company.com 과 A@company.com 두 계정
         JdbcTemplate jdbc = newDatabase("duplicate");
         TestCrypto.flyway(jdbc.getDataSource()).target("32").load().migrate();
+        // V1 이 넣은 처음 관리 계정은 지우고 이 테스트의 두 계정만 둔다(아래에서 이메일 전체 목록을 비교한다)
+        InitialAccountSeed.remove(jdbc);
         insertEmployee(jdbc, "a@company.com", "가", null);
         insertEmployee(jdbc, "A@company.com", "나", null);
 

@@ -33,7 +33,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 정책 → 자동화 탭 정보: 자동 작업 4개(순서·상태·마지막 실행), 촉진 자동 발송 설정과 미리보기, 설정 저장.
+ * 정책 → 자동화 탭 정보: 자동 작업 5개(순서·상태·마지막 실행), 촉진 자동 발송 설정과 미리보기, 설정 저장.
+ * 비밀번호 재설정 링크 정리(매일 04:30)는 2026-11-16 에 더했다.
  *
  * <p>규칙 출처: docs/policy/policy-overview.md 9장 "연차 사용 촉진"·10장 "자동으로 도는 작업".
  * 모든 자동 작업은 이 탭에 보여야 한다(CLAUDE.md: JobRunRecorder 로 기록하고 AutomationService 에 등록).
@@ -68,20 +69,21 @@ class AutomationServiceTest {
 
     // 자동화 탭의 줄 순서·실행 시각·상태가 정책 문서 10장과 맞는지 본다. 공휴일·연차 부여는 끌 수 없는 작업(항상)이다.
     @Test
-    @DisplayName("자동 작업은 공휴일 연차 부여 촉진 자동 백업 순서로 실행 시각과 함께 보여준다")
+    @DisplayName("자동 작업은 공휴일 연차 부여 촉진 자동 백업 링크 정리 순서로 실행 시각과 함께 보여준다")
     void listsJobsInOrderWithRunTimes() {
         // when: 기본 설정으로 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
         // then: 공휴일(00:10, 항상) → 연차 부여(01:00, 항상) → 촉진(09:00, 켜짐) → 자동 백업(02:00, 켜짐)
+        // → 비밀번호 재설정 링크 정리(04:30, 항상)
         assertThat(o.jobs()).extracting(AutomationService.Job::key).containsExactly(
                 JobRunRecorder.HOLIDAY_SYNC, JobRunRecorder.LEAVE_GRANT, JobRunRecorder.PROMOTION_AUTO,
-                JobRunRecorder.BACKUP_AUTO);
+                JobRunRecorder.BACKUP_AUTO, JobRunRecorder.RESET_TOKEN_CLEANUP);
         assertThat(o.jobs()).extracting(AutomationService.Job::schedule)
-                .containsExactly("매일 00:10", "매일 01:00", "매일 09:00", "매일 02:00");
+                .containsExactly("매일 00:10", "매일 01:00", "매일 09:00", "매일 02:00", "매일 04:30");
         assertThat(o.jobs()).extracting(AutomationService.Job::state).containsExactly(
                 AutomationService.State.ALWAYS, AutomationService.State.ALWAYS, AutomationService.State.ON,
-                AutomationService.State.ON);
+                AutomationService.State.ON, AutomationService.State.ALWAYS);
     }
 
     // 키가 없으면 매일 건너뛰므로 "항상" 대신 "설정 없음"으로 보여 관리자가 키 설정을 알아채게 한다.
@@ -174,9 +176,9 @@ class AutomationServiceTest {
         // when: 켜짐·3개월 전으로 저장
         AutomationService.Overview o = service.updatePromotion(true, List.of(3));
 
-        // then: 정책에 그 값이 저장되고, 작업 4개가 담긴 탭 정보가 돌아옴
+        // then: 정책에 그 값이 저장되고, 작업 5개가 담긴 탭 정보가 돌아옴
         verify(policyService).updateAutomation(true, List.of(3));
-        assertThat(o.jobs()).hasSize(4);
+        assertThat(o.jobs()).hasSize(5);
     }
 
     // 부여 시각은 고정 01:00 이 아니라 연차 정책 탭 설정값이다(d616ab0). 탭 표시도 그 값을 따라야 한다.

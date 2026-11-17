@@ -1,6 +1,7 @@
 import axios, { AxiosError } from "axios";
 import { useMaintenanceStore } from "@/store/maintenance";
 import { useUnsavedChangesStore } from "@/store/unsavedChanges";
+import { checkMeResponse } from "@/lib/signedInUser";
 
 /**
  * 백엔드 표준 응답 형태.
@@ -82,7 +83,14 @@ function refreshRoleSoon() {
 }
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    // 내 정보 응답(세션 연장·실시간 재연결·새로 받기)이 이 탭 화면의 사람과 다르면 같은 브라우저에서 다른 사람이
+    // 로그인한 것이다: 이 탭의 화면을 버리고 새로 연다(Fable 점검 M6, lib/signedInUser)
+    if (res.config.url === "/auth/me") {
+      checkMeResponse((res.data as ApiEnvelope<{ id?: unknown } | null> | undefined)?.data?.id);
+    }
+    return res;
+  },
   (error: AxiosError) => {
     const url = error.config?.url ?? "";
     // 시스템 점검(데이터 복원 중) → 화면 전체에 점검 안내(MaintenanceOverlay)

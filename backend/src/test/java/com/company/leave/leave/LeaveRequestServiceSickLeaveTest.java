@@ -12,10 +12,14 @@ import static org.mockito.Mockito.when;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.domain.DayPortion;
+import com.company.leave.leave.domain.LeaveBalance;
 import com.company.leave.leave.domain.LeaveRequest;
 import com.company.leave.leave.domain.LeaveRequestStatus;
 import com.company.leave.leave.dto.LeaveRequestDtos;
+import com.company.leave.policy.domain.GrantBasis;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,9 @@ import org.junit.jupiter.api.Test;
  * 기준일 2027-05-04(화), 공휴일 없음, 일수 계산은 실제 WorkdayCalculator.
  * <p>근거: docs/policy/policy-overview.md 5장 "병가 (연차 소진 완료 후 사용)", 4장 "연차와의 관계"(2e020cd).
  * 2026-10-27 사용자 결정: 남은 1일 미만 연차는 승인 때 소멸시키지 않고 그대로 둔다(예전 소멸분은 취소 때 되돌림).
+ * 2026-11-12 사용자 결정(Fable 점검 2026-11-12 M4): 병가는 연차 기산일을 걸쳐 신청·승인할 수 없다. 기산일부터는 새 연차가
+ * 생기므로 그 날짜는 연차로 따로 신청한다.
+ * Fable 점검 2026-11-12 L11: 기산일에 매일 부여 작업이 돌기 전(새 기간 부여 0)이면 곧 부여될 연차(예상)로 조건을 본다.
  */
 @DisplayName("병가 신청과 승인")
 class LeaveRequestServiceSickLeaveTest extends LeaveApplyFixture {
@@ -248,6 +255,190 @@ class LeaveRequestServiceSickLeaveTest extends LeaveApplyFixture {
             // then: 두 번째 시도는 소멸분을 또 돌려주지 않아 잔여 0.5일 그대로(1일로 늘지 않는다)
             assertThat(balance.remaining()).isEqualByComparingTo("0.5");
             assertThat(balance.getExpired()).isEqualByComparingTo("0");
+        }
+    }
+
+    // 병가가 연차 기산일을 걸치지 못하는지(Fable 점검 2026-11-12 M4). "잔여 1일 미만"은 시작일 기간만 보므로,
+    // 걸치게 두면 기산일부터 새 연차가 생겨도 병가로 쓰게 된다
+    @Nested
+    @DisplayName("병가와 연차 기산일")
+    class PeriodBoundary {
+
+        // 2020-03-14 입사(입사일 기준): 지금 기간은 2026-03-14 ~ 2027-03-13, 2027-03-14 부터 새 기간
+        static final LocalDate HIRE = LocalDate.of(2020, 3, 14);
+        static final LocalDate MON_BEFORE_ANNIVERSARY = LocalDate.of(2027, 3, 8);
+
+        // 점검에서 찾은 예: 잔여 0.5일에서 3-08 ~ 3-31 병가가 통과해 3-14 부터 생기는 연차를 쓰지 않고 병가로 쉬었다
+        @Test
+        @DisplayName("입사일 기준에서 기산일을 걸친 병가는 신청할 수 없고 기산일을 알려 준다")
+        void rejectsSickLeaveCrossingHireAnniversary() {
+            // given: 2020-03-14 입사, 입사일 기준, 잔여 0.5일
+            employee.changeHireDate(HIRE);
+            setRemaining(0.5);
+
+            // when & then: 3-08 ~ 3-31 병가는 기간 오류로 거부되고 기산일 2027-03-14 와 연차로 신청하라는 안내가 나온다
+            assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(sick.getId(),
+                    MON_BEFORE_ANNIVERSARY, LocalDate.of(2027, 3, 31), "사유", null, null, null, null)))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
+                        assertThat(ex.getMessage()).contains("2027-03-14").contains("연차로 신청");
+                    });
+            // then: 저장하지 않는다
+            verify(requestRepository, never()).save(any());
+        }
+
+        // 경계: 기산일 전날(3-13)까지는 지금 기간 안이라 그대로 신청된다. 하루 차이로 막히지 않아야 한다
+        @Test
+        @DisplayName("기산일 전날에 끝나는 병가는 신청할 수 있다")
+        void allowsSickLeaveEndingDayBeforeAnniversary() {
+            // given: 2020-03-14 입사, 입사일 기준, 잔여 0.5일
+            employee.changeHireDate(HIRE);
+            setRemaining(0.5);
+
+            // when: 3-08 ~ 3-13 병가 신청
+            LeaveRequestDtos.Response response = service.create(EMP, new LeaveRequestDtos.Create(sick.getId(),
+                    MON_BEFORE_ANNIVERSARY, LocalDate.of(2027, 3, 13), "사유", null, null, null, null));
+
+            // then: 결재 대기로 저장되고 지금 기간(2026)에 속한다
+            LeaveRequest request = saved.get(response.id());
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request.getAppliedYear()).isEqualTo(2026);
+        }
+
+        // 회계연도 기준이면 기산일은 회계연도 시작일(1월 1일)이다. 연말에 시작해 새해로 넘어가는 병가도 같은 규칙으로 막는다
+        @Test
+        @DisplayName("회계연도 기준에서 1월 1일을 걸친 병가는 신청할 수 없다")
+        void rejectsSickLeaveCrossingFiscalYearStart() {
+            // given: 회계연도 기준(1월 1일 시작), 잔여 0.5일
+            when(policy.getGrantBasis()).thenReturn(GrantBasis.FISCAL_YEAR);
+            when(policy.getFiscalStartMonth()).thenReturn(1);
+            when(policy.getFiscalStartDay()).thenReturn(1);
+            setRemaining(0.5);
+
+            // when & then: 2026-12-28 ~ 2027-01-05 병가는 거부되고 기산일 2027-01-01 을 알려 준다
+            assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(sick.getId(),
+                    LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 5), "사유", null, null, null, null)))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
+                        assertThat(ex.getMessage()).contains("2027-01-01");
+                    });
+        }
+
+        // 이 검사가 생기기 전에 들어온 결재 대기 병가가 기산일을 걸치면, 승인 때 다시 보아 막는다
+        @Test
+        @DisplayName("예전에 들어온 기산일을 걸친 결재 대기 병가는 승인할 수 없다")
+        void rejectsApprovalOfOldPendingSickLeaveCrossingAnniversary() {
+            // given: 2020-03-14 입사, 잔여 0.5일, 예전에 저장된 3-08 ~ 3-31 병가 결재 대기(지금 기간 2026)
+            employee.changeHireDate(HIRE);
+            setRemaining(0.5);
+            LeaveRequest old = new LeaveRequest(employee, sick, MON_BEFORE_ANNIVERSARY, LocalDate.of(2027, 3, 31),
+                    new BigDecimal("18"), BigDecimal.ZERO, 2026, "사유");
+            requestRepository.save(old);
+
+            // when & then: 승인은 기간 오류로 거부되고 결재자가 읽도록 "신청자"를 주어로 쓴다
+            assertThatThrownBy(() -> service.approve(old.getId(), ADMIN))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
+                        assertThat(ex.getMessage()).contains("신청자").contains("2027-03-14");
+                    });
+            // then: 결재 대기 그대로
+            assertThat(old.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+        }
+    }
+
+    // 기산일 0시부터 매일 부여 작업(정책의 부여 시각, 기본 01:00)이 돌기 전까지는 새 기간이 아직 부여되지 않아 잔여가 0으로
+    // 보인다. 그 사이에 병가를 내면 곧 생길 연차를 두고 병가로 쉬게 되므로 예상 부여 일수로 본다(Fable 점검 2026-11-12 L11)
+    @Nested
+    @DisplayName("기산일 부여 전 병가")
+    class BeforeGrant {
+
+        // 2025-10-21 입사(입사일 기준): 오늘(2026-10-21)이 1년 되는 기산일, 새 기간 2026 에 15일이 부여될 예정
+        static final LocalDate HIRED_YEAR_AGO = LocalDate.of(2025, 10, 21);
+
+        /** 기본 정책 값(기본 15일, 2년마다 1일, 상한 25일)으로 예상 부여를 계산하게 한다 */
+        void standardAccrual() {
+            lenient().when(policy.getBaseAnnualDays()).thenReturn(BigDecimal.valueOf(15));
+            lenient().when(policy.getSeniorityStepYears()).thenReturn(2);
+            lenient().when(policy.getSeniorityIncrementDays()).thenReturn(BigDecimal.ONE);
+            lenient().when(policy.getMaxAnnualDays()).thenReturn(BigDecimal.valueOf(25));
+        }
+
+        // 점검에서 찾은 예: 기산일 00:30 에는 새 기간 잔액 행이 없거나 부여 0이라 "1일 미만"을 통과했다
+        @Test
+        @DisplayName("기산일에 부여 작업 전이면 곧 부여될 연차로 보아 병가를 신청할 수 없고 미리보기도 같다")
+        void rejectsSickLeaveOnAnniversaryBeforeGrant() {
+            // given: 오늘이 기산일, 새 기간 잔액은 아직 부여 0(부여 작업 전)
+            employee.changeHireDate(HIRED_YEAR_AGO);
+            standardAccrual();
+            setRemaining(0);
+
+            // when & then: 병가 신청은 "연차 미소진"으로 거부되고 곧 부여될 15일을 알려 준다
+            assertThatThrownBy(() -> request(sick, null))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED);
+                        assertThat(ex.getMessage()).contains("15일");
+                    });
+            verify(requestRepository, never()).save(any());
+            // when & then: 신청 창 미리보기도 같은 판단(불가, 같은 문구)
+            LeaveRequestDtos.Eligibility preview = service.eligibility(EMP, sick.getId(), TUE);
+            assertThat(preview.allowed()).isFalse();
+            assertThat(preview.reason()).contains("15일");
+        }
+
+        // 부여 작업이 돈 뒤에는 저장된 잔액 그대로 본다: 새 기간 연차를 거의 다 썼으면 병가를 쓸 수 있다
+        @Test
+        @DisplayName("기산일에 부여된 뒤 잔여가 1일 미만이면 병가를 신청할 수 있다")
+        void allowsSickLeaveAfterGrantWhenRemainingBelowOneDay() {
+            // given: 오늘이 기산일, 부여 15일 중 14.5일을 이미 씀(잔여 0.5일)
+            employee.changeHireDate(HIRED_YEAR_AGO);
+            standardAccrual();
+            balance.setGranted(BigDecimal.valueOf(15));
+            balance.addUsed(new BigDecimal("14.5"));
+
+            // when: 병가 신청
+            LeaveRequest request = request(sick, null);
+
+            // then: 결재 대기로 저장된다
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+        }
+
+        // 부여 작업은 앞 기간에 당겨쓴 연차를 새 기간에서 갚는다. 예상치도 같은 셈이어야 다 갚고 남는 것이 없는 사람이 막히지 않는다
+        @Test
+        @DisplayName("부여 전이라도 앞 기간에 당겨쓴 연차를 갚고 남는 것이 1일 미만이면 병가를 신청할 수 있다")
+        void allowsSickLeaveBeforeGrantWhenBorrowedLeaveUsesUpNewPeriod() {
+            // given: 오늘이 기산일(부여 전), 앞 기간(2025)에 15일을 당겨씀(잔여 −15일)
+            employee.changeHireDate(HIRED_YEAR_AGO);
+            standardAccrual();
+            setRemaining(0);
+            LeaveBalance previous = new LeaveBalance(EMP, 2025);
+            previous.addUsed(BigDecimal.valueOf(15));
+            lenient().when(balanceService.find(EMP, 2025)).thenReturn(Optional.of(previous));
+
+            // when: 병가 신청
+            LeaveRequest request = request(sick, null);
+
+            // then: 예상 15일 − 갚을 15일 = 0일이라 결재 대기로 저장된다
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+        }
+
+        // 부여가 끝난 기간 중간에는 예전처럼 저장된 잔액을 본다(예상 부여 17일로 다시 셈하지 않는다)
+        @Test
+        @DisplayName("기간 중간에는 저장된 잔액으로 보아 잔여 1일 미만이면 병가를 신청할 수 있다")
+        void midPeriodUsesStoredBalance() {
+            // given: 2020-03-14 입사(지금 기간 2026-03-14 ~ 2027-03-13, 예상 부여 17일), 저장된 잔여 0.5일
+            employee.changeHireDate(LocalDate.of(2020, 3, 14));
+            standardAccrual();
+            setRemaining(0.5);
+
+            // when: 지금 기간 안의 날짜(2026-11-03, 화)에 병가 신청
+            LocalDate day = LocalDate.of(2026, 11, 3);
+            LeaveRequestDtos.Response response = service.create(EMP,
+                    new LeaveRequestDtos.Create(sick.getId(), day, day, "사유", null, null, null, null));
+
+            // then: 결재 대기로 저장되고 지금 기간(2026)에 속한다
+            LeaveRequest request = saved.get(response.id());
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(request.getAppliedYear()).isEqualTo(2026);
         }
     }
 

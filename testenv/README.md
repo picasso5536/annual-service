@@ -13,6 +13,7 @@
 | 받은 메일 | http://localhost:8025 |
 
 - 두 주소 모두 이 PC에서만 열립니다.
+- DB 프로그램(HeidiSQL 등)으로 볼 때는 `127.0.0.1:15432`(DB `annual_leave`, 사용자 `leave`, 비밀번호는 `testenv/secrets/db_password`)로 접속합니다. 이 PC에서만 열리고, 개발 DB(5432)와 겹치지 않습니다. 개인정보 칸은 암호문으로 보입니다.
 - HTTP라서 세션 쿠키의 `Secure`(HTTPS에서만 전송) 설정을 껐습니다.
 - 취약점 점검을 하면 "암호화되지 않은 접속"과 "Secure 없는 쿠키"가 나옵니다. 둘 다 HTTP 모드라서 생기는 것으로, 이미 알고 있는 항목입니다.
 
@@ -30,12 +31,20 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 ```
 
 - 코드를 고친 뒤 `setup.ps1`을 다시 실행하면 새 jar로 바뀝니다.
+- main 코드가 바뀌면 다시 빌드합니다. 그 전에 DB를 덤프해 둡니다.
+  ```powershell
+  docker exec annual-leave-test-postgres-1 pg_dump -U leave -d annual_leave -Fc -f /tmp/testenv.dump
+  docker cp annual-leave-test-postgres-1:/tmp/testenv.dump <저장 폴더>\testenv-<날짜>.dump
+  ```
+  PowerShell 5.1 에서 `>` 로 받으면 파일이 깨지므로 컨테이너 안에서 만든 뒤 `docker cp` 로 꺼냅니다.
+  되돌릴 때는 backend 컨테이너를 멈춘 상태에서 `pg_restore --clean --if-exists --no-owner --single-transaction` 으로 복원합니다. 덤프 파일은 저장소 안에 두지 않습니다.
 - 처음 실행할 때는 이미지를 받고 빌드하느라 몇 분 걸립니다.
 
 ### 휴대폰·다른 PC에서 접속 (사내망에 열기)
 
 ```powershell
 .\testenv\setup.ps1 -SkipBuild -Lan   # 사내망에 연다 → http://<이 PC IP>:8088 (끝에 주소를 알려 줌)
+.\testenv\setup.ps1 -SkipBuild -LanIp 192.168.0.10   # IP 를 못 찾거나 직접 정할 때
 .\testenv\setup.ps1 -SkipBuild        # 다시 이 PC 전용으로 닫는다
 ```
 
@@ -46,13 +55,15 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 
 ## 계정
 
-모든 테스트 계정(`admin` 포함)의 비밀번호는 `qwer1234`입니다.
+모든 테스트 계정(관리 계정 `sysadmin` 포함)의 비밀번호는 `qwer1234`입니다.
 - 새 비밀번호 규칙(2종류만 섞으면 10자 이상)에는 맞지 않습니다. 테스트 데이터를 넣을 때 DB에 직접 넣어서 로그인은 됩니다.
 - 그래서 화면에서 비밀번호를 `qwer1234`로 바꾸려고 하면 거부됩니다.
+- **관리 계정 아이디는 `admin`이 아니라 `sysadmin`입니다(2026-11-12).** 처음 관리 계정(`admin` / `admin1234!`)은 첫 로그인 때 아이디와 비밀번호를 함께 바꿔야 합니다. 테스트 데이터를 넣을 때 `seed.ps1`이 이 변경을 API로 먼저 해서(`admin` → `sysadmin`, 잠깐 `Testenv-1234!`) 그 뒤 비밀번호만 DB에서 `qwer1234`로 맞춥니다.
+- 이 첫 로그인 화면을 직접 보려면 테스트 데이터가 없는 새 DB가 필요합니다. `-Reset`은 테스트 데이터를 다시 넣으므로 이미 `sysadmin`으로 바뀐 상태가 됩니다.
 
 | 아이디 | 이름 | 권한 | 부서 | 입사일 |
 |---|---|---|---|---|
-| `admin` | 시스템관리자 | 시스템 관리자 | | |
+| `sysadmin` | 시스템관리자 | 시스템 관리자 | 전체 | 데이터를 넣은 날 |
 | `hr@example.com` | 김인사 | 인사 관리자 + 팀장(경영지원팀) | 경영지원팀 | 2019-03-04 |
 | `finance.staff@example.com` | 박재무 | 사원 | 경영지원팀 | 2023-06-12 |
 | `dev.lead@example.com` | 이개발 | 팀장 | 개발팀 | 2016-01-04 (장기 근속) |
@@ -72,6 +83,8 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
   - 승인 1건
   - 승인 뒤 취소 요청 1건
 - 직원은 앱의 API로 만들었습니다. 그래서 연차는 앱이 실제로 계산한 값입니다.
+- 직급 목록(인사팀장·재무 담당·개발팀장·파트장·엔지니어 등)도 API로 만들어 계정마다 하나씩 부여했습니다.
+- 팀장 계정은 표의 부서를 맡고 있습니다. `hr@example.com`은 인사 관리자 권한과 경영지원팀 팀장 권한을 함께 가집니다.
 - 비밀번호만 DB에 직접 넣었습니다. 그래서 테스트 계정은 첫 로그인 때 비밀번호를 바꾸라고 하지 않습니다.
 - 계정 생성 안내 메일(임시 비밀번호)은 받은 메일 화면에 그대로 남아 있습니다.
 
@@ -80,7 +93,8 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 ## 알아 둘 점
 - **공휴일 동기화:** 개발용 `backend/application-secret.yml`에 공휴일 API 키가 있으면 같은 키를 씁니다. 키가 없으면 동기화만 실패합니다.
 - **비밀 값:** DB 비밀번호 등 비밀 값은 `testenv/secrets/`에 자동으로 만들어집니다. 이 폴더는 git에서 빠집니다.
-- **개인정보 암호화 키:** `testenv/secrets/data_key`(16진수 64자리)도 처음 한 번 자동으로 만들어집니다. `-Reset`도 이 파일은 지우지 않습니다. 지우거나 바꾸면 이 DB의 이름·이메일 등을 풀 수 없어 앱이 오류를 냅니다. 그때는 `-Reset`으로 DB를 새로 만드세요. 다른 환경(개발 PC·운영)의 백업은 키가 달라 testenv에 복원해도 읽지 못합니다.
+- **마스터 키:** `testenv/secrets/master_key`(16진수 64자리)가 개인정보 칸과 설정값(ENC)을 모두 엽니다. 처음 한 번 자동으로 만들어지고, 예전 `testenv/secrets/data_key`가 있으면 같은 값을 복사해 만듭니다(2026-11-12 이름 변경). `data_key`는 그대로 남겨 두고 지우지 마세요. `-Reset`도 두 파일을 지우지 않습니다. 지우거나 바꾸면 이 DB의 이름·이메일 등을 풀 수 없어 앱이 오류를 냅니다. 그때는 `-Reset`으로 DB를 새로 만드세요. 다른 환경(개발 PC·운영)의 백업은 키가 달라 testenv에 복원해도 읽지 못합니다.
+- **설정값 암호화(ENC):** 운영처럼 백엔드는 DB 이름·사용자·비밀번호, 메일 발신 주소, 공휴일 키를 `ENC(…)` 암호문으로 받습니다. `setup.ps1`이 실행할 때마다 백엔드 이미지 안의 도구로 `testenv/secrets/enc/`(`config.env`, `db_password`, `holiday_api_key`)를 다시 만듭니다. postgres와 DB 프로그램은 평문 `testenv/secrets/db_password`를 그대로 씁니다.
 - **jar 복사본:** 빌드한 jar는 `testenv/build/app.jar`로 복사됩니다. 배포용 `backend/app.jar`는 건드리지 않습니다.
 - **취약점 점검 전 백업:** 시스템 설정 › 백업에서 백업을 받아 두세요. 점검으로 데이터가 어질러지면 그 백업으로 복원하거나 `-Reset`으로 처음부터 다시 만듭니다.
 - **실제 직원 데이터 금지:** 실제 직원 데이터는 넣지 마세요.

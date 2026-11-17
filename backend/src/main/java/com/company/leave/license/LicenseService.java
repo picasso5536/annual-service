@@ -5,10 +5,14 @@ import com.company.leave.common.exception.ErrorCode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import java.security.PublicKey;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -18,6 +22,10 @@ import org.springframework.util.StringUtils;
  *
  * <p>앱에는 <b>공개 키만</b> 내장되어 있어 서명 검증만 가능하며, 발급(서명)은 벤더가 보관한
  * 비공개 키로만 할 수 있다({@link com.company.leave.license.tool.LicenseTool}).</p>
+ *
+ * <p>키 형식·서명·설치처는 설정값만으로 정해지므로 기동 때 한 번 검사해 둔다. 만료와 남은 날은 날짜에 따라 바뀌므로
+ * 상태를 물을 때마다({@link #status()}, {@link #valid()}) 오늘(서울 날짜)과 비교한다. 그래서 서버가 켜져 있는 동안
+ * 만료일이 지나면 다음 요청부터 바로 막힌다(2026-11-16 사용자 결정, 예전에는 기동 때 계산한 상태를 재시작까지 썼다).</p>
  */
 @Service
 public class LicenseService {
@@ -33,20 +41,34 @@ public class LicenseService {
     private final ObjectMapper objectMapper;
     private final String licenseKey;
     private final String expectedHost;
+    private final String publicKeyB64;
+    private final Clock clock;
 
-    private volatile LicenseStatus status;
+    /** 날짜와 상관없는 검사 결과(기동 때 한 번). 초기화 전에 물으면 그때 만든다 */
+    private volatile Verified verified;
+    /** 운영 중 만료를 처음 알아챘을 때 로그를 한 번만 남긴다 */
+    private final AtomicBoolean expiryLogged = new AtomicBoolean();
 
+    @Autowired
     public LicenseService(ObjectMapper objectMapper,
                           @Value("${app.license.key:}") String licenseKey,
                           @Value("${app.license.host:}") String expectedHost) {
+        this(objectMapper, licenseKey, expectedHost, PUBLIC_KEY_B64, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    /** 테스트용: 다른 공개 키(테스트가 만든 키 쌍)와 시계를 넣는다. */
+    LicenseService(ObjectMapper objectMapper, String licenseKey, String expectedHost, String publicKeyB64, Clock clock) {
         this.objectMapper = objectMapper;
         this.licenseKey = licenseKey;
         this.expectedHost = expectedHost;
+        this.publicKeyB64 = publicKeyB64;
+        this.clock = clock;
     }
 
     @PostConstruct
     void init() {
-        this.status = evaluate();
+        this.verified = verify();
+        LicenseStatus status = status();
         if (status.valid()) {
             log.info("[LICENSE] 유효 · 사용처={} · 만료={} · 최대사용자={}",
                     status.licensee(), status.expiresAt(), status.maxUsers());
@@ -56,16 +78,39 @@ public class LicenseService {
     }
 
     public boolean valid() {
-        return status != null && status.valid();
+        return status().valid();
     }
 
+    /** 지금(오늘 날짜 기준) 라이선스 상태. 만료일이 지났으면 기동 뒤라도 만료로 답한다. */
     public LicenseStatus status() {
-        return status != null ? status : evaluate();
+        Verified v = verified;
+        if (v == null) {
+            v = verify();
+            verified = v;
+        }
+        if (v.invalid() != null) {
+            return v.invalid();
+        }
+        LicensePayload p = v.payload();
+        LocalDate today = LocalDate.now(clock);
+        if (p.expiresAt() != null && today.isAfter(p.expiresAt())) {
+            if (expiryLogged.compareAndSet(false, true)) {
+                log.error("[LICENSE] 만료됨(만료일 {}), 라이선스 상태 조회 말고는 모든 기능을 막습니다", p.expiresAt());
+            }
+            return LicenseStatus.expiredOf(p);
+        }
+        if (v.hostMismatch()) {
+            return LicenseStatus.invalidOf(p, "설치처(host) 불일치");
+        }
+        long daysLeft = p.expiresAt() != null
+                ? ChronoUnit.DAYS.between(today, p.expiresAt()) : Long.MAX_VALUE;
+        return LicenseStatus.valid(p, daysLeft);
     }
 
     /** 사용자 정원 검사. 유효하며 상한이 있으면 초과 시 예외. */
     public void checkUserQuota(long currentActiveUsers) {
-        if (status == null || !status.valid()) {
+        LicenseStatus status = status();
+        if (!status.valid()) {
             return;
         }
         int max = status.maxUsers();
@@ -75,39 +120,43 @@ public class LicenseService {
         }
     }
 
-    private LicenseStatus evaluate() {
+    /** 키 형식·서명·내용·설치처 검사(날짜와 상관없는 부분). 만료는 {@link #status()} 가 본다. */
+    private Verified verify() {
         if (!StringUtils.hasText(licenseKey)) {
-            return LicenseStatus.invalid("라이선스 키가 설정되지 않았습니다.");
+            return Verified.invalid(LicenseStatus.invalid("라이선스 키가 설정되지 않았습니다."));
         }
         try {
             String[] parts = licenseKey.trim().split("\\.");
             if (parts.length != 2) {
-                return LicenseStatus.invalid("라이선스 형식 오류");
+                return Verified.invalid(LicenseStatus.invalid("라이선스 형식 오류"));
             }
             byte[] payloadBytes = LicenseCrypto.b64urlDecode(parts[0]);
             byte[] sig = LicenseCrypto.b64urlDecode(parts[1]);
 
-            PublicKey pub = LicenseCrypto.publicKeyFromBase64(PUBLIC_KEY_B64);
+            PublicKey pub = LicenseCrypto.publicKeyFromBase64(publicKeyB64);
             if (!LicenseCrypto.verify(pub, payloadBytes, sig)) {
-                return LicenseStatus.invalid("서명 검증 실패(위조 또는 손상)");
+                return Verified.invalid(LicenseStatus.invalid("서명 검증 실패(위조 또는 손상)"));
             }
 
             LicensePayload p = objectMapper.readValue(payloadBytes, LicensePayload.class);
-
-            LocalDate today = LocalDate.now();
-            if (p.expiresAt() != null && today.isAfter(p.expiresAt())) {
-                return LicenseStatus.expiredOf(p);
-            }
-            if (StringUtils.hasText(expectedHost) && StringUtils.hasText(p.host())
-                    && !expectedHost.trim().equalsIgnoreCase(p.host().trim())) {
-                return LicenseStatus.invalidOf(p, "설치처(host) 불일치");
-            }
-
-            long daysLeft = p.expiresAt() != null
-                    ? ChronoUnit.DAYS.between(today, p.expiresAt()) : Long.MAX_VALUE;
-            return LicenseStatus.valid(p, daysLeft);
+            boolean hostMismatch = StringUtils.hasText(expectedHost) && StringUtils.hasText(p.host())
+                    && !expectedHost.trim().equalsIgnoreCase(p.host().trim());
+            return new Verified(null, p, hostMismatch);
         } catch (Exception e) {
-            return LicenseStatus.invalid("라이선스 파싱 오류: " + e.getMessage());
+            return Verified.invalid(LicenseStatus.invalid("라이선스 파싱 오류: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * 기동 때 검사한 결과.
+     *
+     * @param invalid      날짜와 상관없이 유효하지 않으면 그 상태(키 없음·형식·서명·파싱 오류), 아니면 null
+     * @param payload      서명을 확인한 라이선스 내용(invalid 가 null 일 때)
+     * @param hostMismatch 설치처가 설정(app.license.host)과 다른지. 만료가 먼저 보이도록 상태를 물을 때 판단한다(예전 순서와 같음)
+     */
+    private record Verified(LicenseStatus invalid, LicensePayload payload, boolean hostMismatch) {
+        static Verified invalid(LicenseStatus status) {
+            return new Verified(status, null, false);
         }
     }
 

@@ -56,15 +56,16 @@ class SearchKeywordsTest {
 
     // 사용자 관리에서 "퇴사"로 퇴사자만 골라 보는 일이 많다. 같은 방식이 상태에도 통해야 한다.
     @Test
-    @DisplayName("상태는 재직 휴직 퇴사로 찾는다")
-    void findsStatusByActiveLeaveResignedLabels() {
-        // given: 상태 코드 → 한글 이름 표
+    @DisplayName("상태는 재직 퇴사로 찾고 이름 일부로도 찾는다")
+    void findsStatusByActiveResignedLabels() {
+        // given: 상태 코드 → 한글 이름 표(재직·퇴사 둘뿐)
         Map<EmployeeStatus, String> statuses = Arrays.stream(EmployeeStatus.values())
                 .collect(Collectors.toMap(Function.identity(), EmployeeStatus::label));
-        // when & then: "퇴사"는 퇴사만, "직"은 재직·휴직 둘 다
+        // when & then: "퇴사"는 퇴사만, "재직"은 재직만
         assertThat(SearchKeywords.codesMatching(statuses, "퇴사")).containsExactly(EmployeeStatus.RESIGNED);
-        assertThat(SearchKeywords.codesMatching(statuses, "직")).containsExactlyInAnyOrder(
-                EmployeeStatus.ACTIVE, EmployeeStatus.ON_LEAVE);
+        assertThat(SearchKeywords.codesMatching(statuses, "재직")).containsExactly(EmployeeStatus.ACTIVE);
+        // when & then: 이름 일부 "직"도 재직을 찾는다
+        assertThat(SearchKeywords.codesMatching(statuses, "직")).containsExactly(EmployeeStatus.ACTIVE);
     }
 
     // 2026-11-10 점검 L6: 단어마다 조건이 붙어 직원 목록은 단어 300개에 30초, 1000개면 StackOverflowError(500)였다.

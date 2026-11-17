@@ -34,10 +34,17 @@ public class UserPrincipal implements UserDetails, CredentialsContainer {
     /** 비밀번호 변경 필요(AccountStateFilter 가 매 요청 DB 값으로 다시 만든 principal 에서 확인). */
     @Getter
     private final boolean passwordChangeRequired;
+    /**
+     * 처음 관리 계정이 첫 로그인 변경(아이디·비밀번호)을 마치기 전({@link Employee#isLoginIdChangeRequired()}, 2026-11-12).
+     * 비밀번호 변경 필요와 마찬가지로 AccountStateFilter 가 매 요청 다시 만든 principal 에서 확인한다.
+     * 세션에 직렬화된 예전 principal 에는 이 칸이 없어 false 로 읽히지만, 필터는 세션 값이 아니라 DB 값을 본다.
+     */
+    @Getter
+    private final boolean loginIdChangeRequired;
 
     private UserPrincipal(Long id, String email, String password, String name,
                           Long departmentId, boolean active, List<GrantedAuthority> authorities,
-                          boolean passwordChangeRequired) {
+                          boolean passwordChangeRequired, boolean loginIdChangeRequired) {
         this.id = id;
         this.email = email;
         this.password = password;
@@ -46,6 +53,7 @@ public class UserPrincipal implements UserDetails, CredentialsContainer {
         this.active = active;
         this.authorities = authorities;
         this.passwordChangeRequired = passwordChangeRequired;
+        this.loginIdChangeRequired = loginIdChangeRequired;
     }
 
     public static UserPrincipal from(Employee e) {
@@ -58,7 +66,7 @@ public class UserPrincipal implements UserDetails, CredentialsContainer {
                 .map(a -> (GrantedAuthority) a)
                 .toList();
         return new UserPrincipal(e.getId(), e.getEmail(), e.getPasswordHash(), e.getName(),
-                e.getDepartmentId(), e.isActive(), auths, e.isPasswordChangeRequired());
+                e.getDepartmentId(), e.isActive(), auths, e.isPasswordChangeRequired(), e.isLoginIdChangeRequired());
     }
 
     @Override

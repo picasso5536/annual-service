@@ -116,9 +116,8 @@ public class DashboardService {
             totalEmployees = people.stream().filter(e -> e.getStatus() == EmployeeStatus.ACTIVE).count();
             pending = requestRepository.countByStatusInAndEmployeeIdIn(waiting, scope.employeeIds());
         }
-        // 지난달 말일 재직: 입사했고 아직 퇴사하지 않았다. 휴직 이력은 남지 않아 지금 휴직자는 그때도 휴직으로 본다
+        // 지난달 말일 재직: 그날까지 입사했고, 그날 퇴사한 상태가 아니었다(퇴사일이 그 뒤이거나 아직 퇴사 전)
         long employeesLastMonth = people.stream()
-                .filter(e -> e.getStatus() != EmployeeStatus.ON_LEAVE)
                 .filter(e -> e.getHireDate() == null || !e.getHireDate().isAfter(lastMonthEnd))
                 .filter(e -> e.getResignedDate() == null ? e.getStatus() != EmployeeStatus.RESIGNED
                         : e.getResignedDate().isAfter(lastMonthEnd))

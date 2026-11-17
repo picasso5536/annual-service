@@ -1,13 +1,12 @@
 package com.company.leave.employee.domain;
 
 /**
- * 재직 상태.
+ * 재직 상태. 퇴사 처리로 RESIGNED, 재입사 처리로 ACTIVE 가 되는 것뿐이다.
+ * 휴직 상태는 두지 않는다(2026-11-12 사용자 결정: 휴직 기능이 없고, 회사 답은 "휴직은 있으면 퇴직처럼").
  */
 public enum EmployeeStatus {
     /** 재직 */
     ACTIVE("재직"),
-    /** 휴직 */
-    ON_LEAVE("휴직"),
     /** 퇴사 */
     RESIGNED("퇴사");
 

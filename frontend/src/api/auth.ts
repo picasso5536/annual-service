@@ -16,6 +16,13 @@ export const authApi = {
 
   me: () => unwrap<Me>(api.get("/auth/me")),
 
+  /**
+   * 처음 관리 계정(아이디 admin)의 첫 로그인 변경: 아이디와 비밀번호를 함께 바꾼다.
+   * 성공하면 서버가 이 사람의 모든 로그인을 끝내므로 새 아이디로 다시 로그인한다.
+   */
+  changeInitialAccount: (currentPassword: string, newLoginId: string, newPassword: string) =>
+    unwrap<null>(api.post("/auth/initial-account", { currentPassword, newLoginId, newPassword })),
+
   /** 비밀번호 찾기: 등록 여부와 관계없이 항상 같은 응답 */
   requestPasswordReset: (email: string) =>
     unwrap<null>(api.post("/auth/password-reset/request", { email })),

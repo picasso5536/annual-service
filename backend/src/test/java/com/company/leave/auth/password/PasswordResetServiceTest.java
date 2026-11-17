@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * 비밀번호 재설정(1회용 링크, PasswordResetService) 규칙을 지키는 테스트.
  * 토큰은 SecureRandom 32바이트를 Base64URL 로 만들어 메일로 보내고 DB 에는 SHA-256 해시만 저장한다. 30분 유효, 한 번만 쓸 수 있고,
  * 새로 발급하면 이전 미사용 토큰은 지운다. 요청만으로는 비밀번호를 바꾸지 않으며, 링크로 바꾸면 그 사람의 모든 세션을 끊는다.
+ * 비밀번호 변경이 요구된 계정은 지금(임시) 비밀번호와 같은 값으로 재설정할 수 없다(Fable 점검 2026-11-12 L2).
  * 근거: docs/developer/developer-guide.md 5장(비밀번호 재설정), 3장(강제 로그아웃).
  */
 @ExtendWith(MockitoExtension.class)
@@ -324,6 +325,31 @@ class PasswordResetServiceTest {
         verify(tokenRepository, never()).markUsed(anyLong(), any());
         verifyNoInteractions(passwordEncoder, sessionTerminator);
         assertThat(employee.getPasswordHash()).isEqualTo("old-hash");
+    }
+
+    // 새 직원이 메일로 받은 임시 비밀번호를 재설정 링크에 그대로 다시 넣어 "변경 필요"만 풀던 빈틈(Fable 점검 2026-11-12 L2).
+    @Test
+    @DisplayName("변경이 요구된 계정은 지금 임시 비밀번호와 같은 값으로 재설정할 수 없고 링크는 남는다")
+    void rejectsSameAsTemporaryPasswordWhenChangeRequired() {
+        // given: 임시 비밀번호를 받아 변경이 요구된 재직 직원, 유효한 토큰, 새 값이 지금 비밀번호와 같다
+        Employee employee = employee(EmployeeStatus.ACTIVE);
+        employee.requirePasswordChange();
+        PasswordResetToken token = token(NOW.plusSeconds(60));
+        when(tokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+        when(employeeRepository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(employee));
+        when(passwordEncoder.matches("tempPassw0rd!", "old-hash")).thenReturn(true);
+
+        // when & then: 내 비밀번호 변경과 같은 문구로 거부된다
+        assertThatThrownBy(() -> service.confirm("raw", "tempPassw0rd!"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(ex.getMessage()).isEqualTo("현재 비밀번호와 다른 비밀번호를 입력하세요.");
+                });
+        // then: 링크는 쓰지 않은 채로 남고, 비밀번호와 변경 요구도 그대로다
+        verify(tokenRepository, never()).markUsed(anyLong(), any());
+        assertThat(employee.getPasswordHash()).isEqualTo("old-hash");
+        assertThat(employee.isPasswordChangeRequired()).isTrue();
+        verifyNoInteractions(sessionTerminator);
     }
 
     // 지어낸 토큰이나 이전 발급으로 지워진 토큰은 NullPointerException 이 아니라 "링크가 유효하지 않음"으로 끝나야 한다.

@@ -44,6 +44,12 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Employee extends BaseTimeEntity {
 
+    /**
+     * 처음 설치 때 마이그레이션 V1 이 만든 관리 전용 계정의 아이디(2026-11-12). 관리 전용 계정의 아이디가 아직 이 값이면
+     * 첫 로그인 변경(아이디·비밀번호)을 마치지 않은 것이다({@link #isLoginIdChangeRequired()}). 새 아이디로는 쓸 수 없다.
+     */
+    public static final String INITIAL_SYSTEM_LOGIN_ID = "admin";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -105,9 +111,6 @@ public class Employee extends BaseTimeEntity {
      */
     @OneToMany(mappedBy = "employee", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private Set<RoleAssignment> roleAssignments = new LinkedHashSet<>();
-
-    // self_auto_approve_requests·self_auto_approve_cancellations 열(V17, 예전 "내 연차 자동 승인")은 본인 설정을 없애
-    // (2026-10-20, 최상위 팀장은 자기 부서 설정을 따름) 읽지 않는다. 열은 DB 에 남긴다(기본값 FALSE 라 새 행을 넣어도 문제없다).
 
     private Employee(Builder b) {
         this.email = b.email;
@@ -200,11 +203,21 @@ public class Employee extends BaseTimeEntity {
     }
 
     /**
-     * 메일을 받을 주소가 있는지. 관리 전용 계정(admin)은 이메일 칸에 로그인 아이디("admin")가 들어 있어 주소가 없다.
+     * 메일을 받을 주소가 있는지. 관리 전용 계정은 이메일 칸에 로그인 아이디(처음에는 "admin")가 들어 있어 보통 주소가 없다.
      * 다른 메일 발송 코드(LeaveMessenger 등)의 "@ 가 있으면 주소" 기준과 같다.
+     * 첫 로그인 때 바꾸는 새 아이디도 @ 를 쓸 수 없어(2026-11-12 사용자 결정) 관리 전용 계정은 주소가 없다.
      */
     public boolean hasMailAddress() {
         return email != null && email.contains("@");
+    }
+
+    /**
+     * 첫 로그인 때 아이디도 바꿔야 하는지: 관리 전용 계정이고 아이디가 아직 처음 값({@value #INITIAL_SYSTEM_LOGIN_ID},
+     * 대소문자·앞뒤 공백 무시)이다. 따로 칸을 두지 않는다. 새 아이디로 {@value #INITIAL_SYSTEM_LOGIN_ID} 를 막으므로 바꾸면 저절로 풀린다.
+     * 이 상태에서는 AccountStateFilter 가 첫 로그인 변경 말고 다른 API 를 막는다.
+     */
+    public boolean isLoginIdChangeRequired() {
+        return systemAccount && email != null && INITIAL_SYSTEM_LOGIN_ID.equalsIgnoreCase(email.trim());
     }
 
     /** 가진 권한 중 가장 높은 것(줄이 없으면 사원). 화면 표시·권한 검사의 기준. */

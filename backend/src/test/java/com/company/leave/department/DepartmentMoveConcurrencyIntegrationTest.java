@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import com.company.leave.calendar.repository.CalendarEventAttendeeRepository;
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
@@ -261,7 +262,7 @@ class DepartmentMoveConcurrencyIntegrationTest {
         @Bean
         DepartmentService departmentService(DepartmentRepository departmentRepository) {
             return new DepartmentService(departmentRepository, mock(EmployeeRepository.class),
-                    mock(CalendarEventRepository.class));
+                    mock(CalendarEventRepository.class), mock(CalendarEventAttendeeRepository.class));
         }
     }
 }

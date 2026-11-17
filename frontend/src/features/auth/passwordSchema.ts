@@ -85,5 +85,57 @@ export const changePasswordSchema = (loginId?: string) =>
       path: ["newPassword"],
     });
 
+/** 처음 설치한 관리 전용 계정의 아이디. 첫 로그인 때 바꿔야 하고 새 아이디로는 쓸 수 없다(서버 Employee.INITIAL_SYSTEM_LOGIN_ID) */
+export const INITIAL_SYSTEM_LOGIN_ID = "admin";
+/** 새 아이디 최대 길이(서버 InitialAccountService.MAX_LOGIN_ID_LENGTH) */
+export const MAX_LOGIN_ID_LENGTH = 255;
+
+/**
+ * 처음 관리 계정의 새 아이디 규칙(서버 InitialAccountService.checkedLoginId 와 같은 문장): 비어 있지 않음, 255자 이하,
+ * admin 금지(대소문자·앞뒤 공백 무시), @ 금지, 줄바꿈·탭 같은 보이지 않는 글자 금지. 다른 사용자와 겹치는지는 서버가 본다.
+ * 맞지 않으면 이유, 맞으면 null.
+ */
+export function loginIdProblem(loginId: string): string | null {
+  const id = loginId.trim();
+  if (id.length === 0) return "새 아이디를 입력하세요.";
+  if (id.length > MAX_LOGIN_ID_LENGTH) return `아이디가 너무 깁니다. ${MAX_LOGIN_ID_LENGTH}자까지 쓸 수 있습니다.`;
+  if (id.toLowerCase() === INITIAL_SYSTEM_LOGIN_ID) {
+    return `처음 아이디(${INITIAL_SYSTEM_LOGIN_ID})는 쓸 수 없습니다. 다른 아이디를 입력하세요.`;
+  }
+  // @ 가 있으면 메일 주소로 쓰여 메일이 그리로 가므로 막는다(2026-11-12 사용자 결정)
+  if (id.includes("@")) return "아이디에는 @ 를 쓸 수 없습니다.";
+  // 제어 문자: 서버 @SingleLine(Character.isISOControl)과 같은 범위 0x00–0x1F, 0x7F–0x9F
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(id)) {
+    return "새 아이디에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.";
+  }
+  return null;
+}
+
+/**
+ * 처음 관리 계정 변경: 현재 비밀번호 + 새 아이디 + 새 비밀번호 + 확인. 새 비밀번호의 아이디 포함 검사는 새 아이디로 한다
+ * (바꾼 뒤에 쓸 아이디라서).
+ */
+export const initialAccountSchema = z
+  .object({
+    currentPassword: z.string().min(1, "현재 비밀번호를 입력하세요."),
+    newLoginId: z.string(),
+    newPassword: z.string(),
+    confirmPassword: z.string(),
+  })
+  .superRefine((v, ctx) => {
+    const idProblem = loginIdProblem(v.newLoginId);
+    if (idProblem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: idProblem, path: ["newLoginId"] });
+    const passwordIssue = passwordProblem(v.newPassword, v.newLoginId.trim());
+    if (passwordIssue) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: passwordIssue, path: ["newPassword"] });
+    } else if (v.newPassword === v.currentPassword) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "현재 비밀번호와 다른 비밀번호를 입력하세요.", path: ["newPassword"] });
+    }
+    if (v.newPassword !== v.confirmPassword) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "새 비밀번호가 일치하지 않습니다.", path: ["confirmPassword"] });
+    }
+  });
+
 export type ChangePasswordValues = z.infer<ReturnType<typeof changePasswordSchema>>;
+export type InitialAccountValues = z.infer<typeof initialAccountSchema>;
 export type NewPasswordValues = z.infer<typeof newPasswordSchema>;

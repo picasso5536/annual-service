@@ -59,7 +59,10 @@ public class AutomationService {
         List<Job> jobs = List.of(
                 job(runs, JobRunRecorder.HOLIDAY_SYNC, "공휴일 동기화", "매일 00:10",
                         "올해·내년 공휴일을 공공데이터 API에서 받아 저장합니다. 새로 생긴 공휴일이 걸친 휴가는 일수를 다시 "
-                                + "계산하고, 근무일이 없어지면 자동 취소합니다. 서버를 시작할 때도 한 번 받습니다.",
+                                + "계산하고, 근무일이 없어지면 자동 취소합니다. 올해 공휴일이 비어 있으면 서버를 시작할 때도 한 번 "
+                                + "받습니다. API를 쓸 수 없으면 날짜가 고정된 양력 공휴일 8일(신정·삼일절·어린이날·현충일·광복절·개천절·"
+                                + "한글날·크리스마스) 중 빠진 날짜를 채웁니다(이미 있는 날짜는 그대로). 설·추석 등 음력 공휴일과 "
+                                + "대체공휴일은 들어가지 않습니다.",
                         holidaySyncService.isConfigured() ? State.ALWAYS : State.NOT_CONFIGURED),
                 job(runs, JobRunRecorder.LEAVE_GRANT, "연차 부여·소멸",
                         "매일 " + PolicyDtos.formatRunTime(policy.getGrantRunTime()),
@@ -74,7 +77,11 @@ public class AutomationService {
                 job(runs, JobRunRecorder.BACKUP_AUTO, "자동 백업", backup.schedule().label(),
                         "DB 전체를 서버 백업 폴더에 파일로 저장하고, 보관 기간이 지난 자동 백업을 지웁니다. 실패하면 "
                                 + "시스템 관리자·인사관리자에게 알림과 메일을 보냅니다. 설정은 백업 탭에서 바꿉니다.",
-                        backup.isEnabled() ? State.ON : State.OFF));
+                        backup.isEnabled() ? State.ON : State.OFF),
+                job(runs, JobRunRecorder.RESET_TOKEN_CLEANUP, "비밀번호 재설정 링크 정리", "매일 04:30",
+                        "비밀번호 찾기 메일로 보낸 재설정 링크 가운데 이미 썼거나 유효 시간(30분)이 지난 것을 지웁니다. "
+                                + "아직 쓸 수 있는 링크는 지우지 않습니다.",
+                        State.ALWAYS));
         return new Overview(policy.isPromotionEnabled(), policy.getPromotionMonths(),
                 promotionService.autoPreview(), jobs);
     }
@@ -103,7 +110,7 @@ public class AutomationService {
         return jobs.stream().map(job -> job + "과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.").toList();
     }
 
-    /** 저장 전 발송 시기로 보낼 대상 미리보기. */
+    /** 발송 시기를 바꾸는 중(저장 전)에 그 시기로 보낼 대상 미리보기. */
     public List<LeavePromotionService.AutoTarget> previewPromotion(List<Integer> months) {
         return promotionService.autoPreview(months);
     }
