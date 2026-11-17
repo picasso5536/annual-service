@@ -1429,7 +1429,7 @@ docker compose -f docker-compose.prod.yml up -d</code></pre></td></tr>
   <tr><th>파일</th><th>내용</th><th>비어 있거나 없으면</th></tr>
   <tr><td><code>master_key</code></td><td>마스터 키. <code>install.sh</code> 가 처음 한 번 무작위로 만든다</td><td>앱이 켜지지 않는다</td></tr>
   <tr><td><code>db_password</code></td><td>DB 비밀번호. <code>setup.sh</code> 가 DB 를 처음 만들 때 무작위 28자로 정한다</td><td>앱이 켜지지 않는다</td></tr>
-  <tr><td><code>mail_password</code></td><td>메일 계정 비밀번호</td><td>메일이 나가지 않는다(새 사용자 로그인, 엑셀 내려받기 불가)</td></tr>
+  <tr><td><code>mail_password</code></td><td>메일 계정 비밀번호</td><td><code>MAIL_AUTH=true</code> 인데 비어 있으면 메일 서버 로그인이 실패해 메일이 나가지 않는다(새 사용자 로그인, 엑셀 내려받기 불가). 로그인 없는 사내 메일 서버(<code>MAIL_AUTH=false</code>)는 비워 둔다</td></tr>
   <tr><td><code>holiday_api_key</code></td><td>공공데이터포털 "한국천문연구원 특일 정보" Decoding 키</td><td>고정 양력 공휴일 8일만 채운다(<a href="#s3-9"><strong>3-9 ③</strong></a>)</td></tr>
 </table>
 <p class="small">네 파일은 비어 있어도 있어야 한다(없으면 컨테이너가 만들어지지 않는다). 파일 644 는 컨테이너 안의 앱 계정이 읽기 위해서이고, 폴더가 700 이라 서버의 다른 계정은 닿지 못한다.</p>
@@ -1574,27 +1574,35 @@ snap remove docker</code></pre>
   <div class="tip" id="s3-13-6" style="grid-column: 1 / -1">
     <div class="tip-head" id="s3-13-old-install"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-6</span> 예전 설치가 남아 있다(<a href="#s3-1"><strong>3-1 ⑤</strong></a>에 <code>leave-web</code>·<code>leave-backend</code>·<code>leave-postgres</code> 가 나온다).</span></div>
     <p><strong>원인</strong> 다른 폴더의 예전 설치가 새 설치와 컨테이너 이름, 포트(80·443), DB 볼륨(<code>annual-leave_pgdata</code>)이 같아 함께 켤 수 없다.</p>
-    <p><strong>해결</strong> 예전 DB 의 V1 체크섬이 <code>268516109</code> 이면 새 버전에서 켜지지 않으므로 이어 쓰지 않는다(<a href="#s5-1">5-1 장</a>). 이때는 아래 순서로 기록용 덤프만 받고 이름을 적어 지운다. 체크섬이 <code>501736798</code> 이면 그 DB 를 이어 쓸 수 있으니 설치한 사람과 정한다. 스크립트는 아무것도 지우지 않는다.</p>
-<pre><code>docker exec leave-postgres psql -U &lt;사용자&gt; -d &lt;DB이름&gt; -Atc "SELECT checksum FROM flyway_schema_history WHERE version = '1'"   <span class="cm"># 사용자·DB 이름은 ③처럼 예전 .env 에서 본다</span></code></pre>
+    <p><strong>해결</strong> 예전 DB 의 V1 체크섬이 <code>268516109</code> 이면 새 버전에서 켜지지 않으므로 이어 쓰지 않는다(<a href="#s5-1">5-1 장</a>). 이때는 아래 순서로 기록용 덤프만 받고 이름을 적어 지운다. 체크섬이 <code>501736798</code> 이면 그 DB 를 이어 쓸 수 있으니 설치한 사람과 정한다(체크섬은 ③에서 본다). 스크립트는 아무것도 지우지 않는다.</p>
     <p><strong class="step">① 찾기</strong><br>컨테이너·볼륨과 예전 설치 폴더를 확인한다.</p>
     <pre><code>docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
 docker volume ls
 docker inspect leave-postgres --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'</code></pre>
     <p><strong class="step">② 확인</strong><br>설치한 사람에게 그 데이터가 필요한지, 다른 사람이 쓰는지 묻는다.</p>
-    <p><strong class="step">③ 덤프 받기</strong><br>예전 <code>.env</code> 에서 DB 사용자·이름을 보고(<code>ENC(…)</code> 면 그 폴더의 <code>bash setup.sh decrypt-config</code>) 덤프와 예전 키를 받는다. <code>OLD</code> 는 ①에서 본 예전 설치 폴더다.</p>
+    <p><strong class="step">③ 이름과 V1 체크섬 확인</strong><br>예전 <code>.env</code> 에서 DB 사용자·이름을 본다. <code>OLD</code> 는 ①에서 본 예전 설치 폴더다.</p>
     <pre><code>OLD=/root/old/annual-leave
-grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"
-docker stop leave-web leave-backend
+grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"</code></pre>
+    <p>값이 평문(예: <code>leave</code>, <code>annual_leave</code>)이면 그대로 쓴다. <code>ENC(…)</code> 이면 <strong>예전 폴더에서</strong> 풀어 본다. 그 폴더의 <code>secrets/master_key</code> 로 풀리므로 새 설치 폴더에서 실행하면 풀리지 않는다.</p>
+    <pre><code>cd "$OLD"
+bash setup.sh decrypt-config POSTGRES_USER   <span class="cm"># 화면에 사용자 이름 평문이 나온다</span>
+bash setup.sh decrypt-config POSTGRES_DB     <span class="cm"># 화면에 DB 이름 평문이 나온다</span>
+cd -
+docker start leave-postgres                  <span class="cm"># 멈춰 있으면</span>
+docker exec leave-postgres psql -U &lt;사용자&gt; -d &lt;DB이름&gt; -Atc "SELECT checksum FROM flyway_schema_history WHERE version = '1'"</code></pre>
+    <p><strong><code>268516109</code> 또는 <code>501736798</code> 이 나와야 한다.</strong> 위 "해결"대로 정한다. <code>501736798</code> 이라 이어 쓰기로 했으면 아래 ④·⑤를 하지 않는다.</p>
+    <p><strong class="step">④ 덤프 받기</strong><br>③에서 본 사용자·이름으로 덤프와 예전 키를 받는다.</p>
+    <pre><code>docker stop leave-web leave-backend
 docker start leave-postgres
 docker exec leave-postgres pg_dump -U &lt;사용자&gt; -d &lt;DB이름&gt; -Fc &gt; ~/old-annual-leave.dump
 mkdir -p ~/old-annual-leave-secrets &amp;&amp; cp -a "$OLD/secrets/." ~/old-annual-leave-secrets/</code></pre>
     <p><strong>덤프 크기가 0 이 아니어야 한다</strong>(<code>ls -lh</code>). <span class="dim">덤프의 개인정보는 예전 키로만 풀리므로 키와 함께 접근을 막아 보관하고, 필요 없다고 확인되면 지운다. V1 체크섬이 <code>268516109</code> 인 덤프는 새 버전에 복원할 수 없다.</span></p>
-    <p><strong class="step">④ 이름을 적어 지우기</strong><br>예전 이미지 ID 를 적어 두고 하나씩 지운다. 인증서 볼륨(<code>annual-leave_caddy_data</code>, <code>annual-leave_caddy_config</code>)과 예전 설치 폴더는 남긴다.</p>
+    <p><strong class="step">⑤ 이름을 적어 지우기</strong><br>예전 이미지 ID 를 적어 두고 하나씩 지운다. 인증서 볼륨(<code>annual-leave_caddy_data</code>, <code>annual-leave_caddy_config</code>)과 예전 설치 폴더는 남긴다.</p>
     <pre><code>docker inspect leave-backend --format '{{.Image}}'
 docker rm -f leave-web leave-backend leave-postgres
 docker volume rm annual-leave_pgdata
 docker image rm &lt;적어 둔 이미지 ID&gt;</code></pre>
-    <p><strong class="step">⑤ 포트 확인</strong><br><code>ss -ltnp | grep -E ':(80|443) '</code> 에 <strong>아무것도 나오지 않아야 한다.</strong> 그 뒤 <a href="#s3-1"><strong>3-1 ⑥</strong></a>부터 이어 한다.</p>
+    <p><strong class="step">⑥ 포트 확인</strong><br><code>ss -ltnp | grep -E ':(80|443) '</code> 에 <strong>아무것도 나오지 않아야 한다.</strong> 그 뒤 <a href="#s3-1"><strong>3-1 ⑥</strong></a>부터 이어 한다.</p>
     <div class="warn"><strong>공유 서버에서 쓰지 않는 명령:</strong> <code>docker system prune</code>(<code>-a</code>, <code>--volumes</code> 포함), <code>docker volume prune</code>, <code>docker container prune</code>, <code>docker rm -f $(docker ps -aq)</code>, 다른 폴더에서의 <code>docker compose down -v</code>. 같은 서버의 다른 프로그램 컨테이너·이미지·볼륨까지 지운다.</div>
   </div>
   <div class="tip" id="s3-13-7">
@@ -1660,7 +1668,7 @@ bash setup.sh init-db</code></pre>
     <p><strong>해결</strong> 키를 확인하고, 필요하면 <a href="#s3-11"><strong>3-11</strong></a> <code>encrypt-config</code> 로 그 값을 다시 넣는다.</p>
   </div>
   <div class="tip" id="s3-13-18">
-    <div class="tip-head" id="s3-13-master-key"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><span class="dim">3-13-18</span> 앱이 켜지지 않고 로그에 "개인정보 암호화 키(app.crypto.key)가 없습니다" 나 "…16진수(0~9, a~f) 64자리여야 합니다" 가 나온다.</span></div>
+    <div class="tip-head" id="s3-13-master-key"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><span class="dim">3-13-18</span> 앱이 켜지지 않고 로그에 "암호화된 설정(ENC)이 있는데 마스터 키(…)가 없습니다" 나 "암호화된 설정(ENC)을 풀 마스터 키가 올바르지 않습니다: …16진수(0~9, a~f) 64자리여야 합니다" 가 나온다.</span></div>
     <p><strong>원인</strong> <code>secrets/master_key</code> 가 없거나 형식이 틀렸다.</p>
     <p><strong>해결</strong> <a href="#s3-6"><strong>3-6 ③</strong></a>에서 보관한 사본으로 되돌린다. 새 키를 만들면 기존 데이터·백업·설정값을 풀 수 없다(<a href="#s6-10">6-10 장</a>).</p>
   </div>
@@ -2683,7 +2691,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 지금 키를 만들고 보관하는 방식은 <span class="temp">임시 방식</span>이다(<a href="#s3-11">3-11 장</a>)</td></tr>
   <tr><td>위치</td><td>로컬: <code>backend/application-secret.yml</code> 의 <code>app.crypto.key</code>. 운영·testenv: Docker secret <code>secrets/master_key</code>(<code>/run/secrets/master_key</code> → <code>app.crypto.key = ${master_key:${MASTER_KEY:${data_key:${DATA_KEY:}}}}</code>). 예전 이름 <code>data_key</code>·<code>DATA_KEY</code> 도 읽는다. 코드·git 에는 두지 않는다</td></tr>
-  <tr><td>생성</td><td><code>master_key</code> 가 없을 때만 만든다: 운영은 <code>install.sh</code>·<code>setup.sh</code>(<code>install-common.sh</code> 의 <code>prepare_master_key</code>), testenv 는 <code>testenv/setup.ps1</code>. 예전 <code>data_key</code> 가 있으면 같은 값을 복사하고(<code>data_key</code> 는 지우지 않음), 없으면 무작위로 만든다. DB 볼륨에 이미 만들어진 DB 가 있는데 키가 없으면 새 키를 만들지 않고 멈춘다(볼륨 안을 확인하지 못할 때도 멈춘다). 볼륨이 비어 있거나 반쯤 만들어진 상태면 데이터가 없으므로 새 키를 만든다(<a href="#s3-13">3-13-8</a>). testenv 의 <code>-Reset</code> 도 키를 지우지 않는다</td></tr>
+  <tr><td>생성</td><td><code>master_key</code> 가 없을 때만 만든다: 운영은 <code>install.sh</code>·<code>setup.sh</code>(<code>install-common.sh</code> 의 <code>prepare_master_key</code>), testenv 는 <code>testenv/setup.ps1</code>. 예전 <code>data_key</code> 가 있으면 같은 값을 복사하고(<code>data_key</code> 는 지우지 않음), 없으면 무작위로 만든다. DB 볼륨에 이미 만들어진 DB 가 있는데 키가 없으면 새 키를 만들지 않고 멈춘다(볼륨 안을 확인하지 못할 때도 멈춘다). 볼륨이 비어 있거나 반쯤 만들어진 상태면 데이터가 없으므로 새 키를 만든다(<a href="#s3-13-8">3-13-8</a>). testenv 의 <code>-Reset</code> 도 키를 지우지 않는다</td></tr>
   <tr><td>없을 때</td><td>기동 실패("개인정보 암호화 키(app.crypto.key)가 없습니다"). 형식이 다르면 "16진수(0~9, a~f) 64자리여야 합니다". 설정에 <code>ENC(…)</code> 값이 있는데 키가 없거나 풀리지 않아도 기동이 실패하며, 오류에는 설정 이름만 나온다</td></tr>
   <tr><td>분실</td><td>DB 와 모든 백업의 개인정보 칸(이메일·이름·사유 등)을 풀 수 없다. 복구 수단이 없으므로 사본을 서버 밖에 따로 보관한다</td></tr>
   <tr><td>변경</td><td>하지 않는다. 바꾸면 기존 값과 <code>ENC</code> 설정값을 풀 수 없고, 이메일 지문도 달라져 로그인이 되지 않는다. 재암호화 기능은 없다</td></tr>
