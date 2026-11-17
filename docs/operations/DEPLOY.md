@@ -802,9 +802,13 @@ docker inspect leave-postgres --format '{{ index .Config.Labels "com.docker.comp
 ```bash
 # [서버]
 OLD=/root/old/annual-leave          # 1)에서 본 예전 설치 폴더로 바꿈
-grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"   # 예전 버전은 평문(예: leave · annual_leave). ENC(…) 이면 그 폴더에서 bash setup.sh decrypt-config POSTGRES_USER
-docker stop leave-web leave-backend                   # 이름을 적어 멈춤(쓰기를 막고 재시작 반복을 멈춤)
+grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"   # 예전 버전은 평문(예: leave · annual_leave)
+# ENC(…) 이면 예전 폴더에서 푼다(그 폴더의 secrets/master_key 로 풀림, 새 설치 폴더에서는 안 풀림)
+(cd "$OLD" && bash setup.sh decrypt-config POSTGRES_USER && bash setup.sh decrypt-config POSTGRES_DB)
 docker start leave-postgres                           # 멈춰 있으면
+# V1 체크섬: 268516109 면 새 버전에서 못 씀, 501736798 이면 이어 쓸 수 있음(2) 예외)
+docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checksum FROM flyway_schema_history WHERE version = '1'"
+docker stop leave-web leave-backend                   # 이름을 적어 멈춤(쓰기를 막고 재시작 반복을 멈춤)
 docker exec leave-postgres pg_dump -U <사용자> -d <DB이름> -Fc > ~/old-annual-leave-$(date +%F).dump
 ls -lh ~/old-annual-leave-*.dump                      # 0 바이트가 아니어야 함
 # 예전 키를 덤프와 함께 보관(덤프의 개인정보 칸은 이 키로만 풀림)
