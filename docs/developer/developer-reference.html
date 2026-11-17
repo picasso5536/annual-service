@@ -1059,11 +1059,10 @@ npm run dev</code></pre>
 <p class="small">MobaXterm 등 SSH 프로그램으로 접속해도 같다.</p>
 <p><strong class="step">① 현재 계정 조회</strong><br>
 지금 접속한 계정을 본다.</p>
-<pre><code>whoami
-echo "$SUDO_USER"</code></pre>
-<p><strong><code>whoami</code> 에 <code>root</code> 가, <code>echo</code> 에 빈 줄이 나와야 한다. 설치는 root 계정으로 한다.</strong> 이 장의 서버 명령은 모두 root 로 실행한다.</p>
-<p>다른 계정으로 접속했으면 <code>su -</code>(root 비밀번호가 없는 Ubuntu 는 <code>sudo su -</code>)로 root 가 된 뒤 두 줄을 다시 확인한다. <span class="dim"><code>su -</code> 는 환경 변수를 비우므로 <code>SUDO_USER</code> 가 남지 않는다.</span></p>
-<div class="warn"><strong>일반 계정에서 <code>sudo bash install.sh</code>·<code>sudo -i</code>·<code>sudo su</code> 로 설치하지 않는다.</strong> 이렇게 root 가 되면 원래 계정 이름이 남아(<code>SUDO_USER</code>), <code>install.sh</code> 가 그 계정을 <code>docker</code> 그룹에 넣는다. <code>docker</code> 그룹 계정은 다시 로그인한 뒤 sudo 없이 컨테이너 안의 <code>/run/secrets/master_key</code> 를 읽을 수 있다.</div>
+<pre><code>whoami</code></pre>
+<p><strong><code>root</code> 가 나와야 한다. 설치는 root 계정으로 한다.</strong> 이 장의 서버 명령은 모두 root 로 실행한다.</p>
+<p>다른 계정으로 접속했으면 <code>sudo -i</code>(또는 <code>su -</code>)로 root 가 된 뒤 <code>whoami</code> 로 다시 확인한다.</p>
+<div class="warn"><strong>운영 계정을 <code>docker</code> 그룹에 넣지 않는다.</strong> <code>docker</code> 그룹 계정은 sudo 없이 컨테이너 안의 <code>/run/secrets/master_key</code> 를 읽을 수 있어 root 와 같다. <code>install.sh</code> 는 아무도 <code>docker</code> 그룹에 넣지 않는다.</div>
 
 <p><strong class="step">② 리눅스 종류와 버전 조회</strong><br>
 서버에 설치된 리눅스와 버전을 본다.</p>
@@ -1721,7 +1720,7 @@ bash setup.sh init-db</code></pre>
   </div>
   <div class="tip" id="s3-13-28">
     <div class="tip-head" id="s3-13-sw"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-28</span> 예전 화면이 보이거나 <code>/actuator/health</code> 주소가 첫 화면으로 바뀐다.</span></div>
-    <p><strong>원인</strong> 브라우저에 남은 예전 빌드의 서비스 워커가 <code>/actuator/health</code> 같은 주소도 앱 화면으로 답한다. <span class="dim">뒤 경로 없는 <code>/actuator</code> 는 주소 목록을 닫아 두어(<code>discovery.enabled: false</code>) 서버도 첫 화면을 준다. 정상이다.</span></p>
+    <p><strong>원인</strong> 브라우저에 남은 예전 빌드의 서비스 워커가 <code>/actuator/health</code> 같은 주소도 앱 화면으로 답한다. <span class="dim">뒤 경로 없는 <code>/actuator</code> 는 주소 목록을 닫아 두어(<code>discovery.enabled: false</code>) 서버가 404 로 답한다.</span></p>
     <p><strong>해결</strong> 앱을 한 번 다시 열면 새것으로 바뀐다. 그 전에는 시크릿 창이나 <code>curl</code> 로 확인한다. <span class="dim">HTTP 에서는 앱 설치(PWA)가 되지 않는다. 정상이다.</span></p>
   </div>
   <div class="tip" id="s3-13-29">
@@ -2765,7 +2764,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>XSRF-TOKEN</code> 쿠키에 HttpOnly 없음</td><td>의도</td><td>화면(axios)이 읽어 <code>X-XSRF-TOKEN</code> 헤더로 보내야 한다(<a href="#s6-6">6-6 장</a>). 세션 쿠키 <code>SESSION</code> 은 HttpOnly 다</td></tr>
   <tr><td>CSP <code>style-src 'unsafe-inline'</code></td><td>그대로</td><td>UI 라이브러리(Radix·shadcn)가 인라인 style 을 쓴다. 스크립트는 <code>script-src 'self'</code> 로 막혀 있다</td></tr>
   <tr><td>Private IP Disclosure</td><td>의도</td><td>이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다</td></tr>
-  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 상태 체크용. <code>/actuator/info</code> 는 시스템 관리자만 열고, <code>/actuator</code> 주소 목록은 닫았다(<a href="#s3-12">3-12 장</a>)</td></tr>
+  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 상태 체크용. <code>/actuator/info</code> 는 시스템 관리자만 열고, <code>/actuator</code> 주소 목록은 닫아 404 다(<a href="#s3-12">3-12 장</a>)</td></tr>
   <tr><td>HTTP Only Site(HTTPS 없음)</td><td>운영 항목</td><td>testenv 는 평문 HTTP 방식이다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 보류 중</td></tr>
   <tr><td>참고(Informational) 항목</td><td>그대로</td><td>SPA 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음</td></tr>
 </table>
@@ -3444,7 +3443,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 라이선스 무효
   features/license/LicenseBlocked.tsx   전체 화면을 이것으로 바꿈
 새로고침 처리(백엔드)
-  config/SpaConfig   jar 에 없는 경로 → index.html   (/api/, /v3/api-docs, /swagger-ui, /actuator/ 제외)
+  config/SpaConfig   jar 에 없는 경로 → index.html   (/api/, /v3/api-docs, /swagger-ui, /actuator 제외: isServerPath)
     제외 목록은 frontend/vite.config.ts 의 navigateFallbackDenylist(서비스 워커)와 같게 유지한다
 탭 목록(?tab=)
   lib/pageSections.ts

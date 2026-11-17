@@ -54,14 +54,13 @@
 SSH 로 서버에 접속해 상태를 먼저 확인합니다. MobaXterm 등 SSH 프로그램으로 접속해도 같습니다.
 
 ```bash
-# [PC] 접속 (root 접속이 막혀 있으면 그 계정 이름으로 접속한 뒤 아래 표대로 root 가 됨)
+# [PC] 접속 (root 접속이 막혀 있으면 그 계정 이름으로 접속한 뒤 sudo -i 로 root 가 됨)
 ssh root@<서버 IP>
 ```
 
 ```bash
 # [서버]
 whoami                       # root 여야 함
-echo "$SUDO_USER"            # 빈 줄이어야 함
 cat /etc/os-release          # ID(ubuntu·rocky 등) · VERSION_ID(26.04·9.4 등) · VERSION_CODENAME(Ubuntu/Debian)
 uname -m                     # x86_64 여야 함
 docker version               # Docker 가 있는지 (Client 와 Server 가 둘 다 나오면 있음)
@@ -70,7 +69,7 @@ docker compose version       # compose 플러그인이 있는지 ("Docker Compos
 
 | 확인 | 기준 |
 |---|---|
-| 계정 | `whoami` 가 `root`, `echo "$SUDO_USER"` 가 빈 줄이어야 합니다. 다른 계정으로 접속했으면 `su -`(root 비밀번호가 없는 Ubuntu 는 `sudo su -`)로 root 가 된 뒤 다시 확인합니다. **`sudo bash install.sh`·`sudo -i`·`sudo su` 로 설치하지 않습니다.** 원래 계정 이름이 남아 `install.sh` 가 그 계정을 `docker` 그룹에 넣고, `docker` 그룹 계정은 sudo 없이 컨테이너 안의 `/run/secrets/master_key` 를 읽을 수 있습니다 |
+| 계정 | `whoami` 가 `root` 여야 합니다. 다른 계정으로 접속했으면 `sudo -i`(또는 `su -`)로 root 가 된 뒤 다시 확인합니다. **운영 계정을 `docker` 그룹에 넣지 않습니다.** `docker` 그룹 계정은 sudo 없이 컨테이너 안의 `/run/secrets/master_key` 를 읽을 수 있습니다 |
 | 리눅스 종류 | Ubuntu·Debian(`.deb`)은 Ubuntu 26.04 에서 설치를 확인했습니다. CentOS·RHEL·Rocky·AlmaLinux(`.rpm`)는 스크립트가 지원하지만 실제 서버에서 시험하지 않았습니다 |
 | CPU 종류 | `uname -m` 이 `x86_64` 여야 합니다. `aarch64` 등이면 이 문서의 절차를 쓸 수 없습니다(PC 가 만드는 이미지가 amd64 용) |
 | Docker | `docker version`·`docker compose version` 이 둘 다 나오면 3-1 과 5-1 을 건너뜁니다. 나오지 않는 것은 3-1 에서 받아 5-1 에서 설치합니다 |
@@ -186,7 +185,7 @@ docker compose version           # "Docker Compose version v2…"
 Docker 가 먼저 깔려 있는 서버(다른 프로그램이 Docker 로 돌고 있는 서버 등)에서는 다시 설치하지 않습니다.
 - `docker version` 에 Server 가 없으면 `systemctl start docker` 로 켭니다. `install.sh` 도 `systemctl enable --now docker` 를 실행하고, 그래도 켜지지 않으면 멈춥니다.
 - `docker compose version` 이 오류면 compose v2 플러그인이 없는 것입니다(`docker-compose`(하이픈, 옛 v1)만 있어도 안 됩니다). 3-1 과 같은 폴더에서 `docker-compose-plugin` 파일 하나를 받아 설치합니다. OS 저장소의 Docker(Ubuntu 의 `docker.io` 등)를 쓰는 서버는 그 저장소의 compose v2 패키지(Ubuntu 의 `docker-compose-v2`)를 설치합니다.
-- `install.sh` 는 root 계정으로 실행합니다(2장). 일반 계정에서 `sudo` 로 실행하면 그 계정을 `docker` 그룹에 넣어, 그 계정이 sudo 없이 마스터 키를 읽을 수 있게 됩니다.
+- `install.sh` 는 root 계정으로 실행합니다(2장). 아무도 `docker` 그룹에 넣지 않습니다(그룹 계정은 sudo 없이 마스터 키를 읽을 수 있음).
 - 같은 서버의 다른 컨테이너는 건드리지 않습니다. 정리할 것이 있으면 16장의 "공유 서버에서 쓰지 않을 명령"을 지킵니다.
 
 ---
