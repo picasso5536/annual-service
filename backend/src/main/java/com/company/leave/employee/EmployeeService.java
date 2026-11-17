@@ -114,7 +114,7 @@ public class EmployeeService {
     public EmployeeResponse create(EmployeeRequests.Create req) {
         requireHireDateNotFuture(req.hireDate());
         Set<Role> roles = resolveRoles(req.roles());
-        // 동시 생성 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지
+        // 동시 생성·복원 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지(복원도 같은 잠금, reactivate)
         employeeRepository.lockForUserCreation();
         licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
         validateEmailUnique(req.email(), null);
@@ -268,10 +268,23 @@ public class EmployeeService {
         sessionTerminator.terminateAll(employee.getId());
     }
 
-    /** 퇴사 복원. 퇴사 때 팀장 자리를 비웠으므로 팀장이던 사람도 대표 소속 부서의 팀원으로 돌아온다(팀장은 다시 지정). */
+    /**
+     * 퇴사 복원. 퇴사 때 팀장 자리를 비웠으므로 팀장이던 사람도 대표 소속 부서의 팀원으로 돌아온다(팀장은 다시 지정).
+     * <p>복원은 재직자를 한 명 늘리므로 사용자 등록({@link #create})과 같이 라이선스 최대 사용자 수를 검사한다
+     * (2026-11-17 사용자 결정, 전에는 퇴사·복원을 되풀이해 정원을 넘길 수 있었다). 이미 재직 중이면(관리 전용 계정은 늘 재직)
+     * 인원이 바뀌지 않으므로 검사하지 않는다.</p>
+     */
     @Transactional
     public void reactivate(Long id) {
         Employee employee = getEntity(id);
+        if (employee.isActive()) {
+            return;
+        }
+        if (!employee.isSystemAccount()) {
+            // 동시 등록·복원 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지. 관리 전용 계정은 인원에 세지 않는다
+            employeeRepository.lockForUserCreation();
+            licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
+        }
         employee.reactivate();
     }
 

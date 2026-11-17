@@ -54,12 +54,11 @@ public final class TeamDtos {
      * 저장 결과. 스위치를 켜는 순간 이미 들어온 결재도 처리한다(2026-10-20 사용자 결정).
      *
      * @param approved    켜면서 자동 승인한 결재 대기 신청 수
-     * @param expired     켜면서 날짜가 지나 자동 취소한 결재 대기 신청 수
      * @param leftPending 사람이 처리하도록 남은 수(승인 검사에 걸린 신청, 이미 시작한 휴가의 취소 요청)
      * @param cancelled   켜면서 확정한 취소 요청 수
      * @param leftReasons 남은 건마다 "이름 날짜: 사유"
      */
-    public record SaveResult(Settings settings, int approved, int expired, int leftPending, int cancelled,
+    public record SaveResult(Settings settings, int approved, int leftPending, int cancelled,
                              List<String> leftReasons) {
     }
 

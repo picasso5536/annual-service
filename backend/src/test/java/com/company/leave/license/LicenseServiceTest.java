@@ -21,7 +21,10 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 라이선스 검증과 사용자 정원 검사.
  * 앱에는 벤더 공개 키만 내장되어 있어 테스트에서 "유효한" 라이선스를 발급할 수 없다. 그래서 검증 실패 경로(키 없음·형식 오류·
- * 서명 불일치·파싱 오류)는 실제 문자열로, 유효·만료·정원은 테스트가 만든 키 쌍과 고정 시계를 넣은 서비스로 확인한다.
+ * 서명 불일치)는 실제 문자열로, 유효·만료·정원·내용 형식 오류는 테스트가 만든 키 쌍과 고정 시계를 넣은 서비스로 확인한다.
+ * 상태 조회({@code GET /api/license})는 로그인 없이 열려 있어 사유에 예외 문장이나 발급 host 를 넣지 않는다(2026-11-17 사용자 결정).
+ * 설치처: 라이선스에 host 가 있으면 서버 LICENSE_HOST 가 같아야 하고 비어 있어도 불일치, host 가 없는 라이선스는 어디서나 유효
+ * (2026-11-17 사용자 결정, 전에는 어느 한쪽이 비면 검사하지 않았다).
  * 근거: docs/operations/LICENSING.md. 정원(maxUsers)은 재직자 수로 세며 관리 계정(admin)은 세지 않는다.
  * 만료는 기동 때 한 번이 아니라 물을 때마다 오늘(서울 날짜)과 비교한다(2026-11-16 사용자 결정).
  */
@@ -75,16 +78,30 @@ class LicenseServiceTest {
         assertThat(service.status().reason()).isEqualTo("서명 검증 실패(위조 또는 손상)");
     }
 
-    // Base64 로 읽을 수 없는 키에서 예외가 기동을 멈추게 하면 안 된다. 이유를 담은 "유효하지 않음"으로 끝나야 한다.
+    // Base64 로 읽을 수 없는 키에서 예외가 기동을 멈추게 하면 안 된다. 또 상태 조회는 로그인 없이 열려 있으므로
+    // 예외 문장(키 조각·내부 정보)을 사유에 붙이지 않고 "라이선스 형식 오류"만 보여야 한다(2026-11-17 사용자 결정).
     @Test
-    @DisplayName("Base64가 깨진 키는 파싱 오류로 본다")
-    void brokenBase64KeyIsParseError() {
+    @DisplayName("Base64가 깨진 키는 예외 문장 없이 형식 오류로만 알린다")
+    void brokenBase64KeyIsFormatErrorWithoutExceptionText() {
         // given: Base64 가 아닌 글자로 된 키
         LicenseService service = service("@@@.###");
 
-        // when & then: 유효하지 않고 이유는 "라이선스 파싱 오류…"
+        // when & then: 유효하지 않고 사유는 정확히 "라이선스 형식 오류"(Base64 예외 문장이 붙지 않음)
         assertThat(service.valid()).isFalse();
-        assertThat(service.status().reason()).startsWith("라이선스 파싱 오류");
+        assertThat(service.status().reason()).isEqualTo("라이선스 형식 오류");
+    }
+
+    // 서명은 맞아도 내용이 JSON 이 아니면 JSON 읽기 예외가 난다. 그 문장에는 내용 일부가 들어갈 수 있어 공개 사유에 넣지 않는다.
+    @Test
+    @DisplayName("서명은 맞지만 내용을 읽을 수 없는 키도 형식 오류로만 알린다")
+    void unreadablePayloadIsFormatErrorWithoutExceptionText() {
+        // given: 테스트 벤더 키로 서명한, JSON 이 아닌 내용
+        LicenseService service = signedService("not-json secret-fragment", "", Clock.system(SEOUL));
+
+        // when & then: 유효하지 않고 사유는 "라이선스 형식 오류"뿐, 내용 조각은 보이지 않는다
+        assertThat(service.valid()).isFalse();
+        assertThat(service.status().reason()).isEqualTo("라이선스 형식 오류");
+        assertThat(service.status().reason()).doesNotContain("secret-fragment");
     }
 
     // 다른 빈이 기동 중 init 보다 먼저 상태를 물어도 NullPointerException 없이 답해야 한다.
@@ -233,6 +250,78 @@ class LicenseServiceTest {
         assertThatCode(() -> service.checkUserQuota(10)).doesNotThrowAnyException();
     }
 
+    // 발급 때 정한 설치처와 서버 설정이 같으면 유효하다. .env 에 대문자나 앞뒤 공백이 섞여도 같은 곳으로 본다.
+    @Test
+    @DisplayName("라이선스 설치처와 서버 LICENSE_HOST 가 같으면 대소문자·앞뒤 공백과 상관없이 유효하다")
+    void validWhenServerHostMatchesLicenseHostIgnoringCaseAndSpaces() {
+        // given: 설치처 leave.example.com 으로 발급한 라이선스
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, "leave.example.com");
+
+        // when & then: 서버 값이 같거나 대소문자·공백만 다르면 유효
+        assertThat(signedService(payload, "leave.example.com", Clock.system(SEOUL)).valid()).isTrue();
+        assertThat(signedService(payload, "  LEAVE.Example.COM ", Clock.system(SEOUL)).valid()).isTrue();
+    }
+
+    // 예전에는 서버 LICENSE_HOST 를 비우면 설치처 검사를 건너뛰어, 다른 회사 서버에 키만 옮겨 넣어도 쓸 수 있었다(2026-11-17 사용자 결정으로 막음).
+    @Test
+    @DisplayName("라이선스에 설치처가 있는데 서버 LICENSE_HOST 가 비어 있으면 불일치다")
+    void emptyServerHostIsMismatchWhenLicenseHasHost() {
+        // given: 설치처 leave.example.com 으로 발급한 라이선스, 서버 LICENSE_HOST 는 비어 있음(공백만인 경우 포함)
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, "leave.example.com");
+
+        // when: 서버 값 없이 기동한다
+        LicenseService empty = signedService(payload, "", Clock.system(SEOUL));
+        LicenseService blank = signedService(payload, "   ", Clock.system(SEOUL));
+
+        // then: 둘 다 유효하지 않고 사유는 설치처 불일치
+        assertThat(empty.valid()).isFalse();
+        assertThat(empty.status().reason()).isEqualTo(LicenseService.HOST_MISMATCH_REASON);
+        assertThat(blank.valid()).isFalse();
+    }
+
+    // 상태 조회는 로그인 없이 열려 있다. 사유에 발급 host 를 넣으면 아무나 그 값을 알아내 LICENSE_HOST 에 적을 수 있다.
+    @Test
+    @DisplayName("설치처가 다르면 유효하지 않고 공개 사유에는 할 일만 있고 발급 host 값은 없다")
+    void hostMismatchReasonTellsWhatToDoWithoutLicenseHost() {
+        // given: 설치처 leave.example.com 으로 발급한 라이선스를 다른 서버(other.example.com)에 넣었다
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, "leave.example.com");
+        LicenseService service = signedService(payload, "other.example.com", Clock.system(SEOUL));
+
+        // when: 상태를 묻는다
+        LicenseService.LicenseStatus status = service.status();
+
+        // then: 유효하지 않고, 사유는 LICENSE_HOST 를 고치라는 안내뿐이며 발급 host 값은 들어 있지 않다
+        assertThat(status.valid()).isFalse();
+        assertThat(status.reason())
+                .isEqualTo("설치처(host) 불일치: 서버 .env 의 LICENSE_HOST 를 라이선스 발급 때 받은 설치처 값으로 적으세요")
+                .doesNotContain("leave.example.com");
+    }
+
+    // 발급처가 설치처를 정하지 않은 키는 어느 서버에서나 쓰라는 뜻이다. 서버 값이 있든 없든 유효해야 한다.
+    @Test
+    @DisplayName("라이선스에 설치처가 없으면 서버 LICENSE_HOST 와 상관없이 유효하다")
+    void licenseWithoutHostIsValidOnAnyServer() {
+        // given: 설치처 없이 발급한 라이선스
+        String payload = payloadJson(LocalDate.now(SEOUL).plusYears(1), 0, null);
+
+        // when & then: 서버 값이 비어 있어도, 아무 값이어도 유효
+        assertThat(signedService(payload, "", Clock.system(SEOUL)).valid()).isTrue();
+        assertThat(signedService(payload, "anything.example.com", Clock.system(SEOUL)).valid()).isTrue();
+    }
+
+    // 만료와 설치처 불일치가 겹치면 만료를 먼저 보인다(재발급이 먼저라서). 설치처 규칙을 바꾸면서 이 순서가 바뀌지 않게 한다.
+    @Test
+    @DisplayName("만료와 설치처 불일치가 겹치면 사유는 만료다")
+    void expiryReasonWinsOverHostMismatch() {
+        // given: 2026-12-31 만료, 설치처 leave.example.com, 서버 LICENSE_HOST 는 비어 있고 오늘은 2027-01-02
+        String payload = payloadJson(LocalDate.of(2026, 12, 31), 0, "leave.example.com");
+        LicenseService service = signedService(payload, "", new MutableClock(seoul(2027, 1, 2, 9, 0)));
+
+        // when & then: 유효하지 않고 사유는 만료
+        assertThat(service.valid()).isFalse();
+        assertThat(service.status().reason()).isEqualTo("라이선스가 만료되었습니다.");
+    }
+
     // 주어진 키로 서비스를 만들고 기동 때처럼 초기화(검증)한다
     private LicenseService service(String key) {
         LicenseService service = new LicenseService(objectMapper, key, "");
@@ -245,14 +334,25 @@ class LicenseServiceTest {
         return signedService(LocalDate.now(SEOUL).plusYears(1), maxUsers, Clock.system(SEOUL));
     }
 
-    /** 테스트 벤더 키로 서명한 라이선스 키를 넣고, 그 공개 키와 시계로 초기화한 서비스. */
+    /** 테스트 벤더 키로 서명한 라이선스 키(설치처 없음)를 넣고, 그 공개 키와 시계로 초기화한 서비스. */
     private LicenseService signedService(LocalDate expiresAt, int maxUsers, Clock clock) {
-        byte[] payload = LicenseCrypto.utf8("{\"id\":\"L-1\",\"licensee\":\"테스트 회사\",\"issuedAt\":\"2026-01-01\","
-                + "\"expiresAt\":\"" + expiresAt + "\",\"maxUsers\":" + maxUsers + "}");
+        return signedService(payloadJson(expiresAt, maxUsers, null), "", clock);
+    }
+
+    /** 라이선스 내용 JSON. host 가 null 이면 설치처 칸을 넣지 않는다. */
+    private static String payloadJson(LocalDate expiresAt, int maxUsers, String host) {
+        return "{\"id\":\"L-1\",\"licensee\":\"테스트 회사\",\"issuedAt\":\"2026-01-01\","
+                + "\"expiresAt\":\"" + expiresAt + "\",\"maxUsers\":" + maxUsers
+                + (host != null ? ",\"host\":\"" + host + "\"" : "") + "}";
+    }
+
+    /** 주어진 내용을 테스트 벤더 키로 서명해 넣고, 서버 설치처 설정(serverHost)·공개 키·시계로 초기화한 서비스. */
+    private LicenseService signedService(String payloadJson, String serverHost, Clock clock) {
+        byte[] payload = LicenseCrypto.utf8(payloadJson);
         String token = LicenseCrypto.b64url(payload) + "."
                 + LicenseCrypto.b64url(LicenseCrypto.sign(vendor.getPrivate(), payload));
         String publicKey = Base64.getEncoder().encodeToString(vendor.getPublic().getEncoded());
-        LicenseService service = new LicenseService(objectMapper, token, "", publicKey, clock);
+        LicenseService service = new LicenseService(objectMapper, token, serverHost, publicKey, clock);
         service.init();
         return service;
     }

@@ -3,7 +3,7 @@
 이 문서는 인터넷에 닿지 않는 리눅스 서버(폐쇄망)에 연차관리 시스템을 설치하고 운영하는 순서를 적은 운영자용 안내입니다. 설치는 폐쇄망 방식 하나만 지원합니다. 서버에서는 아무것도 내려받거나 빌드하지 않고, 필요한 파일은 모두 작업 PC(Windows)에서 만들어 옮깁니다.
 
 - 같은 내용을 더 자세히(이유, 화면에 나와야 하는 결과, 오류별 조치) 적은 것은 개발자 문서 `docs/developer/developer-reference.html` 3장입니다. 이 문서와 순서가 같습니다.
-- 서버 명령은 **root 계정으로 실행한다고 가정**하고 `sudo` 없이 적었습니다. root 가 아닌 계정이면 `docker` 명령 등의 앞에 `sudo` 를 붙입니다(`install.sh`·`setup.sh` 는 root 가 아니면 스스로 `sudo` 로 다시 실행합니다).
+- **설치와 운영은 root 계정으로 합니다.** 서버 명령은 `sudo` 없이 적었습니다. 시작 전에 `whoami` 가 `root` 인지 확인합니다(2장).
 - 명령 묶음에는 실행할 곳을 **[PC]**(작업 PC, Windows PowerShell) 또는 **[서버]**(리눅스 서버)로 적었습니다.
 
 | 순서 | 장 | 언제 |
@@ -54,13 +54,13 @@
 SSH 로 서버에 접속해 상태를 먼저 확인합니다. MobaXterm 등 SSH 프로그램으로 접속해도 같습니다.
 
 ```bash
-# [PC] 접속 (root 가 아니면 그 계정 이름)
+# [PC] 접속 (root 접속이 막혀 있으면 그 계정 이름으로 접속한 뒤 sudo -i 로 root 가 됨)
 ssh root@<서버 IP>
 ```
 
 ```bash
 # [서버]
-whoami                       # 이 문서는 root 기준
+whoami                       # root 여야 함
 cat /etc/os-release          # ID(ubuntu·rocky 등) · VERSION_ID(26.04·9.4 등) · VERSION_CODENAME(Ubuntu/Debian)
 uname -m                     # x86_64 여야 함
 docker version               # Docker 가 있는지 (Client 와 Server 가 둘 다 나오면 있음)
@@ -69,6 +69,7 @@ docker compose version       # compose 플러그인이 있는지 ("Docker Compos
 
 | 확인 | 기준 |
 |---|---|
+| 계정 | `whoami` 가 `root` 여야 합니다. 다른 계정으로 접속했으면 `sudo -i`(또는 `su -`)로 root 가 된 뒤 다시 확인합니다. **운영 계정을 `docker` 그룹에 넣지 않습니다.** `docker` 그룹 계정은 sudo 없이 컨테이너 안의 `/run/secrets/master_key` 를 읽을 수 있습니다 |
 | 리눅스 종류 | Ubuntu·Debian(`.deb`)은 Ubuntu 26.04 에서 설치를 확인했습니다. CentOS·RHEL·Rocky·AlmaLinux(`.rpm`)는 스크립트가 지원하지만 실제 서버에서 시험하지 않았습니다 |
 | CPU 종류 | `uname -m` 이 `x86_64` 여야 합니다. `aarch64` 등이면 이 문서의 절차를 쓸 수 없습니다(PC 가 만드는 이미지가 amd64 용) |
 | Docker | `docker version`·`docker compose version` 이 둘 다 나오면 3-1 과 5-1 을 건너뜁니다. 나오지 않는 것은 3-1 에서 받아 5-1 에서 설치합니다 |
@@ -184,7 +185,7 @@ docker compose version           # "Docker Compose version v2…"
 Docker 가 먼저 깔려 있는 서버(다른 프로그램이 Docker 로 돌고 있는 서버 등)에서는 다시 설치하지 않습니다.
 - `docker version` 에 Server 가 없으면 `systemctl start docker` 로 켭니다. `install.sh` 도 `systemctl enable --now docker` 를 실행하고, 그래도 켜지지 않으면 멈춥니다.
 - `docker compose version` 이 오류면 compose v2 플러그인이 없는 것입니다(`docker-compose`(하이픈, 옛 v1)만 있어도 안 됩니다). 3-1 과 같은 폴더에서 `docker-compose-plugin` 파일 하나를 받아 설치합니다. OS 저장소의 Docker(Ubuntu 의 `docker.io` 등)를 쓰는 서버는 그 저장소의 compose v2 패키지(Ubuntu 의 `docker-compose-v2`)를 설치합니다.
-- `install.sh` 를 root 가 아닌 계정에서 `sudo` 로 실행하면 그 계정을 `docker` 그룹에 넣습니다(다시 로그인해야 적용).
+- `install.sh` 는 root 계정으로 실행합니다(2장). 아무도 `docker` 그룹에 넣지 않습니다(그룹 계정은 sudo 없이 마스터 키를 읽을 수 있음).
 - 같은 서버의 다른 컨테이너는 건드리지 않습니다. 정리할 것이 있으면 16장의 "공유 서버에서 쓰지 않을 명령"을 지킵니다.
 
 ---
@@ -205,6 +206,8 @@ ls -l annual-leave                   # images.tar · docker-compose.prod.yml · 
 ---
 
 ## 7. 1단계: install.sh (서버마다 처음 한 번)
+
+`whoami` 가 `root` 인 셸에서 실행합니다(2장).
 
 ```bash
 # [서버]
@@ -266,7 +269,7 @@ SESSION_COOKIE_SECURE=false
 LICENSE_KEY=<발급받은 라이선스 문자열>
 LICENSE_HOST=<발급 때 정한 host>
 ```
-- `LICENSE_HOST` 는 발급할 때 정한 값과 똑같이 적습니다. 비워 두면 host 는 비교하지 않고 서명·만료·인원만 검사합니다.
+- `LICENSE_HOST` 는 발급할 때 정한 값과 똑같이 적습니다(앞뒤 공백·대소문자는 무시). 라이선스에 host 가 들어 있으면 `LICENSE_HOST` 를 비워 두어도 불일치로 막힙니다. host 없이 발급한 라이선스만 `LICENSE_HOST` 와 상관없이 쓸 수 있습니다.
 - 키가 비어 있거나 틀리면 로그인을 포함한 모든 기능이 막힙니다.
 
 **메일 서버** (8-2)
@@ -336,7 +339,7 @@ MAIL_PORT=<포트>
 
 ## 9. 2단계: setup.sh (설정 마무리 · 켜기)
 
-`.env` 를 고친 뒤 설치 폴더에서 실행합니다. 새 버전으로 바꿀 때도 이 스크립트를 씁니다(12장).
+`.env` 를 고친 뒤 설치 폴더에서, `whoami` 가 `root` 인 셸로 실행합니다. 새 버전으로 바꿀 때도 이 스크립트를 씁니다(12장).
 
 ```bash
 # [서버]
@@ -359,7 +362,7 @@ bash setup.sh
 
 | 물음 | 나오는 때 | 답 |
 |---|---|---|
-| `그래도 계속할까요? [y/N]` | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있을 때 | 라이선스를 아직 받지 못했으면 `y`(앱은 켜지지만 모든 기능이 막힘). 엔터만 누르면 멈춤. "비어 있습니다:" 뒤에 `LICENSE_HOST` 만 있으면 키는 들어 있으므로 `y` 로 계속해도 기능은 막히지 않음 |
+| `그래도 계속할까요? [y/N]` | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있을 때 | 라이선스를 아직 받지 못했으면 `y`(앱은 켜지지만 모든 기능이 막힘). 엔터만 누르면 멈춤. "비어 있습니다:" 뒤에 `LICENSE_HOST` 만 있으면, host 없이 발급한 라이선스는 `y` 로 계속해도 기능이 막히지 않지만 host 가 든 라이선스는 설치처 불일치로 막힘(발급 때 정한 host 를 적고 다시 실행) |
 | `암호문(ENC)으로 바꿀까요? [Y/n]` | `.env`·`secrets/` 에 평문 값이 있을 때 | 엔터 |
 | `지금 넣을까요? (평문으로 입력하면 ENC 로 저장) [y/N]` | 메일 계정·메일 비밀번호·공휴일 키 중 빈 것이 있을 때 | `y` → 아래 네 값을 차례로 물음 |
 | `지금 컨테이너를 기동할까요? (.env 설정이 끝났을 때만) [y/N]` | 늘 | `y` |
@@ -743,7 +746,7 @@ java -cp backend\build\classes\java\main com.company.leave.license.tool.LicenseT
 LICENSE_KEY=<발급받은 라이선스 문자열>
 LICENSE_HOST=leave.고객도메인.com
 ```
-- `LICENSE_HOST` 는 발급 때 지정한 host 와 같아야 합니다. 비워 두면 host 는 검사하지 않습니다(8-1).
+- `LICENSE_HOST` 는 발급 때 지정한 host 와 같아야 합니다. 라이선스에 host 가 있으면 비워 두어도 설치처 불일치로 막힙니다(8-1). 불일치 사유는 발급 host 값을 보이지 않고, 두 값은 백엔드 로그 `[LICENSE] 설치처 불일치` 줄에 있습니다.
 - 라이선스는 **항상 집행**됩니다(on/off 옵션 없음). 유효한 키가 없거나 만료·위조·설치처 불일치면 라이선스 상태 조회(`GET /api/license`)를 뺀 모든 API 가 403 `LICENSE_INVALID` 이므로 로그인도 되지 않습니다. 만료 30일 전부터 화면 위에 경고가 보입니다. 상태와 차단 사유는 `GET /api/license` 로 확인합니다.
 - 라이선스는 **앱이 켜질 때 한 번만** 검사하므로, 키를 바꾸면 `.env` 수정 뒤 `docker compose -f docker-compose.prod.yml up -d` 로 다시 켭니다. 서명만 확인하므로 인터넷이 필요 없습니다. 자세한 발급 절차는 [LICENSING.md](LICENSING.md).
 

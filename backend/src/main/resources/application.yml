@@ -109,6 +109,10 @@ management:
     web:
       exposure:
         include: health,info
+      # /actuator 주소 목록(어떤 기능이 있는지 알려 주는 안내)을 끈다. 쓰는 곳이 없고, 로그인 없이 서버 종류를 알려 주는 단서라서다.
+      # 상태 검사는 /actuator/health 를 바로 부르므로 영향이 없다
+      discovery:
+        enabled: false
   info:
     # /actuator/info 에 아래 info.app(이름·설명)을 싣는다. 빌드 시각(build.time)은 build.gradle.kts 의 buildInfo 가 만든다.
     # health 는 공개, info 는 로그인한 시스템 관리자만(SecurityConfig)

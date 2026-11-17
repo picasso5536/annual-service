@@ -159,22 +159,21 @@ class TeamServiceAutoApprovalTest {
     }
 
     // 켜는 순간 이미 들어온 결재도 처리한다(2026-10-20 사용자 결정). 건마다 따로 처리해야 동시 결재(@Version 충돌) 한 건 때문에
-    // 전체가 멈추지 않는다. 결과 종류(승인·날짜 지나 취소·남김·건너뜀·취소 확정)마다 세는 칸이 맞는지도 본다.
+    // 전체가 멈추지 않는다. 결과 종류(승인·남김·건너뜀·취소 확정)마다 세는 칸이 맞는지도 본다.
     @Test
     @DisplayName("켜면 그 스위치의 기존 결재를 건마다 처리하고 한 건이 실패해도 나머지를 처리한다")
     void turningOnProcessesPendingOneByOneDespiteFailures() {
-        // given: 플랫폼파트 신청 대기 5건(승인·예외·잔여 부족으로 남김·건너뜀·날짜 지나 취소),
+        // given: 플랫폼파트 신청 대기 4건(승인·예외·잔여 부족으로 남김·건너뜀),
         // 취소 요청 2건(확정·이미 시작해 남김)
         AutoApprovalScope requestScope = new AutoApprovalScope(3L, AutoApprovalKind.REQUESTS);
         AutoApprovalScope cancelScope = new AutoApprovalScope(3L, AutoApprovalKind.CANCELLATIONS);
-        when(leaveRequestService.pendingIdsFor(requestScope)).thenReturn(List.of(1L, 2L, 3L, 4L, 6L));
+        when(leaveRequestService.pendingIdsFor(requestScope)).thenReturn(List.of(1L, 2L, 3L, 4L));
         when(leaveRequestService.pendingIdsFor(cancelScope)).thenReturn(List.of(5L, 7L));
         when(leaveRequestService.autoApprovePending(1L, requestScope)).thenReturn(new PendingResult(PendingOutcome.APPROVED, null));
         when(leaveRequestService.autoApprovePending(2L, requestScope)).thenThrow(new IllegalStateException("동시 처리"));
         when(leaveRequestService.autoApprovePending(3L, requestScope))
                 .thenReturn(new PendingResult(PendingOutcome.LEFT_PENDING, "직원13 2027-05-04: 잔여 연차가 부족합니다."));
         when(leaveRequestService.autoApprovePending(4L, requestScope)).thenReturn(new PendingResult(PendingOutcome.SKIPPED, null));
-        when(leaveRequestService.autoApprovePending(6L, requestScope)).thenReturn(new PendingResult(PendingOutcome.EXPIRED, null));
         when(leaveRequestService.autoApprovePending(5L, cancelScope)).thenReturn(new PendingResult(PendingOutcome.APPROVED, null));
         when(leaveRequestService.autoApprovePending(7L, cancelScope)).thenReturn(new PendingResult(PendingOutcome.LEFT_PENDING,
                 "직원13 2026-10-19: 이미 시작한 휴가의 취소 요청이라 결재자가 직접 처리해야 합니다."));
@@ -183,12 +182,11 @@ class TeamServiceAutoApprovalTest {
         TeamDtos.SaveResult result = service.save(partLead.getId(), new TeamDtos.SaveRequest(
                 List.of(new TeamDtos.DepartmentSwitches(3L, true, true))));
 
-        // then: 두 스위치가 켜지고 승인 1·날짜 지나 취소 1·남김 2·취소 확정 1, 남은 사유 두 개.
+        // then: 두 스위치가 켜지고 승인 1·남김 2·취소 확정 1, 남은 사유 두 개.
         // 예외 난 건과 건너뛴 건은 어느 칸에도 세지 않는다
         assertThat(platformPart.isAutoApproveRequests()).isTrue();
         assertThat(platformPart.isAutoApproveCancellations()).isTrue();
         assertThat(result.approved()).isEqualTo(1);
-        assertThat(result.expired()).isEqualTo(1);
         assertThat(result.leftPending()).isEqualTo(2);
         assertThat(result.cancelled()).isEqualTo(1);
         assertThat(result.leftReasons()).containsExactly("직원13 2027-05-04: 잔여 연차가 부족합니다.",
@@ -211,7 +209,7 @@ class TeamServiceAutoApprovalTest {
 
         // then: 취소 스위치만 꺼지고, 처리 건수 0, 대상 조회도 하지 않는다
         assertThat(platformPart.isAutoApproveCancellations()).isFalse();
-        assertThat(result.approved() + result.expired() + result.leftPending() + result.cancelled()).isZero();
+        assertThat(result.approved() + result.leftPending() + result.cancelled()).isZero();
         verify(leaveRequestService, never()).pendingIdsFor(any());
     }
 

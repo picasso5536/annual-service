@@ -13,7 +13,8 @@ export default defineConfig({
         // 서비스 워커는 기본으로 모든 페이지 이동에 index.html 을 돌려준다(navigateFallback).
         // 그러면 주소창에 /actuator/health 를 쳐도 React 라우터가 첫 화면으로 보낸다.
         // 서버가 직접 답하는 주소는 뺀다. 백엔드 SpaConfig 가 index.html 대체에서 빼는 경로와 같게 유지한다.
-        navigateFallbackDenylist: [/^\/actuator\//, /^\/api\//, /^\/v3\/api-docs/, /^\/swagger-ui/],
+        // 뒤 경로 없는 /actuator 도 뺀다(서버가 404 로 답한다).
+        navigateFallbackDenylist: [/^\/actuator(\/|$)/,/^\/api\//, /^\/v3\/api-docs/, /^\/swagger-ui/],
       },
       manifest: {
         name: "연차관리 시스템",

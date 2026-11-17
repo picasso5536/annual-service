@@ -46,7 +46,6 @@ function waitingLines(list: WaitingApproval[]) {
 function resultMessage(r: TeamSettingsSaveResult): { title: string; description?: string } {
   const parts: string[] = [];
   if (r.approved > 0) parts.push(`결재 대기 ${r.approved}건 자동 승인`);
-  if (r.expired > 0) parts.push(`기한 경과 취소 ${r.expired}건`);
   if (r.cancelled > 0) parts.push(`취소 ${r.cancelled}건 확정`);
   if (r.leftPending > 0) parts.push(`${r.leftPending}건은 결재자가 처리하도록 남음`);
   return {
@@ -112,7 +111,7 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       qc.setQueryData(["team", "settings"], r.settings);
       void qc.invalidateQueries({ queryKey: ["team", "members"] });
       // 켜면서 처리한 결재가 있으면 결재함·내 휴가·캘린더도 새로 받는다
-      if (r.approved + r.expired + r.cancelled > 0) invalidateLeaveData(qc);
+      if (r.approved + r.cancelled > 0) invalidateLeaveData(qc);
       const msg = resultMessage(r);
       toast({ ...msg, variant: r.leftPending > 0 ? "default" : "success" });
     },
