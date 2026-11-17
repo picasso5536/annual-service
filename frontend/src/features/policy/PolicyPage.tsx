@@ -166,7 +166,7 @@ const POLICY_RANGES = {
   fiscalStartMonth: { min: 1, max: 12, message: "회계 시작 월은 1~12월 사이로 정해 주세요." },
   fiscalStartDay: { min: 1, max: 31, message: "회계 시작 일은 1~31일 사이로 정해 주세요." },
   baseAnnualDays: { min: 0, max: 99.5, message: "기본 연차는 0~99.5일 사이로 정해 주세요." },
-  maxAnnualDays: { min: 0, max: 99.5, message: "상한(최대 연차)은 0~99.5일 사이로 정해 주세요." },
+  maxAnnualDays: { min: 15, max: 99.5, message: "상한(최대 연차)은 15~99.5일 사이로 정해 주세요." },
   seniorityStepYears: { min: 1, max: 50, message: "가산 주기는 1~50년 사이로 정해 주세요." },
   seniorityIncrementDays: { min: 0, max: 99.5, message: "가산량은 0~99.5일 사이로 정해 주세요." },
   monthlyAccrualMax: { min: 0, max: 11, message: "1년 미만 월차 상한은 0~11일 사이로 정해 주세요." },

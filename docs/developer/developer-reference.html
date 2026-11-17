@@ -2829,7 +2829,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>fiscalStartMonth / fiscalStartDay</code></td><td>1 / 1</td><td>회계연도 시작. 1~12, 1~31(평년 기준 존재하는 날짜)</td></tr>
   <tr><td><code>baseAnnualDays</code></td><td>15</td><td>1년 이상 근속 기본 연차. 0~99.5. <code>maxAnnualDays</code> 보다 크면 400 <code>INVALID_INPUT</code> "기본 연차(N일)는 상한(최대 연차, M일)보다 클 수 없습니다."</td></tr>
   <tr><td><code>seniorityStepYears / seniorityIncrementDays</code></td><td>2 / 1</td><td>근속 가산 주기(1~50)와 가산 일수(0~99.5)</td></tr>
-  <tr><td><code>maxAnnualDays</code></td><td>25</td><td>연차 상한. 0~99.5. 근속 가산과 회계연도 중 입사 비례 부여 모두에 적용</td></tr>
+  <tr><td><code>maxAnnualDays</code></td><td>25</td><td>연차 상한. 15~99.5(근로기준법 제60조의 15일보다 낮출 수 없다). 근속 가산과 회계연도 중 입사 비례 부여 모두에 적용</td></tr>
   <tr><td><code>monthlyAccrualEnabled / monthlyAccrualMax</code></td><td>true / 11</td><td>입사 첫해 월차(1개월 개근당 1일). 입사일 기준에만 적용. 상한 0~11</td></tr>
   <tr><td><code>allowNegative / negativeLimitDays</code></td><td>false / 5</td><td>당겨쓰기 허용 여부와 한도(0.5~25, 0.5 단위). 무제한 설정은 없다.</td></tr>
   <tr><td><code>halfDayEnabled / hourlyEnabled</code></td><td>true / false</td><td>반차·시간차 단위 허용</td></tr>
