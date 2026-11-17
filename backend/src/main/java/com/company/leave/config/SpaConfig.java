@@ -29,10 +29,7 @@ public class SpaConfig implements WebMvcConfigurer {
                             return requested;
                         }
                         // API·문서·액추에이터는 정적 리졸버가 가로채지 않음
-                        if (resourcePath.startsWith("api/")
-                                || resourcePath.startsWith("v3/api-docs")
-                                || resourcePath.startsWith("swagger-ui")
-                                || resourcePath.startsWith("actuator/")) {
+                        if (isServerPath(resourcePath)) {
                             return null;
                         }
                         // 그 외 경로는 SPA 진입점으로
@@ -40,5 +37,18 @@ public class SpaConfig implements WebMvcConfigurer {
                         return index.exists() ? index : null;
                     }
                 });
+    }
+
+    /**
+     * 서버가 직접 답하는 경로인지. 맞으면 index.html 로 바꾸지 않아 없는 주소는 404 가 된다.
+     * 뒤 경로 없는 {@code /actuator} 도 넣는다: 주소 목록을 닫은 뒤(discovery.enabled: false) 앱 첫 화면이 나왔다(2026-11-17).
+     * 프론트 서비스 워커의 navigateFallbackDenylist(vite.config.ts)와 같게 유지한다.
+     */
+    static boolean isServerPath(String resourcePath) {
+        return resourcePath.startsWith("api/")
+                || resourcePath.startsWith("v3/api-docs")
+                || resourcePath.startsWith("swagger-ui")
+                || resourcePath.equals("actuator")
+                || resourcePath.startsWith("actuator/");
     }
 }

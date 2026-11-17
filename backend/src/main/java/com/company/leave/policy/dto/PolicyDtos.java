@@ -97,8 +97,9 @@ public final class PolicyDtos {
             @DecimalMax(value = MAX_POLICY_DAYS, message = "가산량은 0~99.5일 사이로 정해 주세요.")
             BigDecimal seniorityIncrementDays,
             @NotNull(message = "상한(최대 연차)을 입력해 주세요.")
-            @DecimalMin(value = "0", message = "상한(최대 연차)은 0~99.5일 사이로 정해 주세요.")
-            @DecimalMax(value = MAX_POLICY_DAYS, message = "상한(최대 연차)은 0~99.5일 사이로 정해 주세요.")
+            // 근로기준법 제60조: 1년 이상 근속하면 15일은 줘야 하므로 상한을 그 아래로 두지 못하게 한다(2026-11-17 사용자 결정, 기본값 25)
+            @DecimalMin(value = "15", message = "상한(최대 연차)은 15~99.5일 사이로 정해 주세요.")
+            @DecimalMax(value = MAX_POLICY_DAYS, message = "상한(최대 연차)은 15~99.5일 사이로 정해 주세요.")
             BigDecimal maxAnnualDays,
             boolean monthlyAccrualEnabled,
             @Min(value = 0, message = "1년 미만 월차 상한은 0~11일 사이로 정해 주세요.")

@@ -17,7 +17,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 연차 정책 저장 요청(PUT /api/policy)의 숫자 칸 범위. 일수 칸(기본 연차·가산량·상한)은 0~99.5일, 사전 신청·연속 사용 한도는
+ * 연차 정책 저장 요청(PUT /api/policy)의 숫자 칸 범위. 기본 연차·가산량은 0~99.5일, 상한은 15~99.5일(근로기준법 제60조의 15일,
+ * 2026-11-17 사용자 결정), 사전 신청·연속 사용 한도는
  * 0~365일, 가산 주기는 1~50년, 팀 최소 보류 인원은 0~999명, 1년 미만 월차 상한(화면에서 숨긴 칸)은 0~11일이다.
  * 범위를 벗어나면 저장 전에 400 으로 막고 칸마다 한국어 안내를 준다. 화면(PolicyPage POLICY_RANGES)과 같은 범위다.
  *
@@ -54,13 +55,24 @@ class PolicyUpdateRequestRangeTest {
         assertThat(validator.validate(baseFields.build())).isEmpty();
     }
 
-    // 일수 칸 세 개는 같은 0~99.5 범위다. 딱 0 과 99.5 는 통과해야 한다(0 = 가산 없음 등 실제로 쓰는 값).
+    // 기본 연차·가산량은 0~99.5 범위다. 딱 0 과 99.5 는 통과해야 한다(0 = 가산 없음 등 실제로 쓰는 값).
     @Test
-    @DisplayName("일수 칸은 0과 99점5까지 받는다")
+    @DisplayName("기본 연차와 가산량은 0과 99점5까지 받는다")
     void dayFieldsAccept0To99Point5() {
-        // when & then: 세 칸 모두 0, 99.5 통과
-        assertThat(validator.validate(new Fields().base("0").increment("0").max("0").build())).isEmpty();
+        // when & then: 두 칸 모두 0, 99.5 통과(상한은 15·99.5)
+        assertThat(validator.validate(new Fields().base("0").increment("0").max("15").build())).isEmpty();
         assertThat(validator.validate(new Fields().base("99.5").increment("99.5").max("99.5").build())).isEmpty();
+    }
+
+    // 상한을 15일 아래로 두면 1년 이상 근속자에게 법정 15일(근로기준법 제60조)보다 적게 준다. 딱 15 는 통과, 14.5 부터 막는다.
+    @Test
+    @DisplayName("상한은 15일부터 받고 그 아래는 막는다")
+    void maxAnnualDaysStartsAt15() {
+        // when & then: 15 는 통과
+        assertThat(validator.validate(new Fields().max("15").build())).isEmpty();
+        // when & then: 14.5·0 은 안내
+        assertThat(messages(new Fields().max("14.5"))).containsExactly("상한(최대 연차)은 15~99.5일 사이로 정해 주세요.");
+        assertThat(messages(new Fields().max("0"))).containsExactly("상한(최대 연차)은 15~99.5일 사이로 정해 주세요.");
     }
 
     // L2: 음수·99.5 초과가 저장되던 칸. 한도 바로 위(100)와 음수(-0.5)를 칸마다 본다.
@@ -74,8 +86,8 @@ class PolicyUpdateRequestRangeTest {
         assertThat(messages(new Fields().increment("100"))).containsExactly("가산량은 0~99.5일 사이로 정해 주세요.");
         assertThat(messages(new Fields().increment("-1"))).containsExactly("가산량은 0~99.5일 사이로 정해 주세요.");
         // when & then: 상한
-        assertThat(messages(new Fields().max("1000"))).containsExactly("상한(최대 연차)은 0~99.5일 사이로 정해 주세요.");
-        assertThat(messages(new Fields().max("-0.5"))).containsExactly("상한(최대 연차)은 0~99.5일 사이로 정해 주세요.");
+        assertThat(messages(new Fields().max("1000"))).containsExactly("상한(최대 연차)은 15~99.5일 사이로 정해 주세요.");
+        assertThat(messages(new Fields().max("-0.5"))).containsExactly("상한(최대 연차)은 15~99.5일 사이로 정해 주세요.");
     }
 
     // 사전 신청·연속 사용 한도는 "며칠"이라 1년(365)이 상한이다. 0 은 "제한 없음"이라 꼭 통과해야 한다.

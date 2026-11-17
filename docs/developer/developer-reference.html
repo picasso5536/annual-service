@@ -1055,12 +1055,14 @@ npm run dev</code></pre>
 <section class="card">
 <h3 id="s3-1"><span class="badge">3-1</span> <span class="ttl">서버 확인</span></h3>
 <p><strong>SSH</strong>로 <strong>서버</strong>에 접속해 서버 상태를 미리 파악한다.</p>
-<pre><code>ssh root@&lt;서버 IP&gt;     <span class="cm"># root 가 아니면 그 계정 이름. 처음 접속하면 서버를 기억할지 묻는다 → yes 입력 후 비밀번호</span></code></pre>
+<pre><code>ssh root@&lt;서버 IP&gt;     <span class="cm"># root 접속이 막혀 있으면 그 계정 이름으로 접속한 뒤 ① 에서 root 가 된다. 처음 접속하면 서버를 기억할지 묻는다 → yes 입력 후 비밀번호</span></code></pre>
 <p class="small">MobaXterm 등 SSH 프로그램으로 접속해도 같다.</p>
 <p><strong class="step">① 현재 계정 조회</strong><br>
 지금 접속한 계정을 본다.</p>
 <pre><code>whoami</code></pre>
-<p>모든 권한이 필요하므로 이 장은 <strong>root 계정으로 진행</strong>한다고 가정한다.</p>
+<p><strong><code>root</code> 가 나와야 한다. 설치는 root 계정으로 한다.</strong> 이 장의 서버 명령은 모두 root 로 실행한다.</p>
+<p>다른 계정으로 접속했으면 <code>sudo -i</code>(또는 <code>su -</code>)로 root 가 된 뒤 <code>whoami</code> 로 다시 확인한다.</p>
+<div class="warn"><strong>운영 계정을 <code>docker</code> 그룹에 넣지 않는다.</strong> <code>docker</code> 그룹 계정은 sudo 없이 컨테이너 안의 <code>/run/secrets/master_key</code> 를 읽을 수 있어 root 와 같다. <code>install.sh</code> 는 아무도 <code>docker</code> 그룹에 넣지 않는다.</div>
 
 <p><strong class="step">② 리눅스 종류와 버전 조회</strong><br>
 서버에 설치된 리눅스와 버전을 본다.</p>
@@ -1201,7 +1203,8 @@ tar xf annual-leave-release.tar</code></pre>
 <h3 id="s3-6"><span class="badge">3-6</span> <span class="ttl">1단계: install.sh</span></h3>
 <p>설치 폴더에서 <strong>처음 한 번만</strong> 실행한다. 이미지를 Docker 에 넣고, 마스터 키·비밀값 파일·백업 폴더·<code>.env</code> 를 만든 뒤 멈춘다.</p>
 
-<p><strong class="step">① 실행</strong></p>
+<p><strong class="step">① 실행</strong><br>
+<code>whoami</code> 가 <code>root</code> 인 셸에서 실행한다(<a href="#s3-1"><strong>3-1 ①</strong></a>).</p>
 <pre><code>cd /home/annual-leave/annual-leave
 bash install.sh</code></pre>
 <p>처음에 <code>images.tar</code> 를 Docker 에 넣는다(몇 분 걸릴 수 있다).</p>
@@ -1246,7 +1249,7 @@ SESSION_COOKIE_SECURE=false</code></pre>
 발급받은 라이선스 값을 넣는다.</p>
 <pre><code>LICENSE_KEY=&lt;발급받은 라이선스 문자열&gt;
 LICENSE_HOST=&lt;발급 때 정한 host&gt;</code></pre>
-<p><strong><code>LICENSE_HOST</code> 는 발급할 때 정한 값과 똑같이 적는다.</strong> 다르면 로그인을 포함한 모든 기능이 막힌다. <span class="dim">비워 두면 host 는 비교하지 않는다. 서명만 확인하므로 인터넷이 필요 없다.</span></p>
+<p><strong><code>LICENSE_HOST</code> 는 발급할 때 정한 값과 똑같이 적는다.</strong> 다르거나 비어 있으면 로그인을 포함한 모든 기능이 막힌다(앞뒤 공백·대소문자는 무시한다). <span class="dim">키에 설치처가 없을 때만 비교하지 않는다. 서명만 확인하므로 인터넷이 필요 없다.</span></p>
 
 <p><strong class="step">④ 메일 서버</strong><br>
 폐쇄망 안에서 닿는 메일 서버를 넣는다.</p>
@@ -1283,7 +1286,8 @@ MAIL_PORT=&lt;포트&gt;</code></pre>
 <h3 id="s3-8"><span class="badge">3-8</span> <span class="ttl">2단계: setup.sh</span></h3>
 <p><code>.env</code> 를 고친 뒤 설치 폴더에서 실행한다. DB 를 처음 만들고, 설정값을 암호문(ENC)으로 바꾸고, 메일 값을 받은 뒤 컨테이너를 켠다. <span class="dim">새 버전으로 바꿀 때도 쓴다(<a href="#s3-10"><strong>3-10</strong></a>).</span></p>
 
-<p><strong class="step">① 실행</strong></p>
+<p><strong class="step">① 실행</strong><br>
+<code>install.sh</code> 와 같이 <code>whoami</code> 가 <code>root</code> 인 셸에서 실행한다(<a href="#s3-1"><strong>3-1 ①</strong></a>).</p>
 <pre><code>cd /home/annual-leave/annual-leave
 bash setup.sh</code></pre>
 <p><strong>중간에 <code>DB 를 만들었습니다</code> 가 나와야 한다.</strong> 멈추면 <a href="#s3-13-install"><strong>3-13-6 ~ 3-13-16</strong></a>을 본다.</p>
@@ -1291,7 +1295,7 @@ bash setup.sh</code></pre>
 <p><strong class="step">② 물음에 답하기</strong><br>
 아래 물음이 차례로 나온다. 조건이 맞지 않는 물음은 나오지 않는다.</p>
 <ul class="one">
-  <li><code>그래도 계속할까요? [y/N]</code>: <code>.env</code> 의 라이선스 값이 비어 있을 때만 나온다. 라이선스를 아직 받지 못했으면 <strong>y</strong>(앱은 켜지지만 모든 기능이 막힌다). 엔터만 누르면 멈춘다. <span class="dim">"비어 있습니다:" 뒤에 <code>LICENSE_HOST</code> 만 있으면 키는 들어 있으므로 y 로 계속해도 기능은 막히지 않는다.</span></li>
+  <li><code>그래도 계속할까요? [y/N]</code>: <code>.env</code> 의 라이선스 값이 비어 있을 때만 나온다. 라이선스를 아직 받지 못했으면 <strong>y</strong>(앱은 켜지지만 모든 기능이 막힌다). 엔터만 누르면 멈춘다. <span class="dim">"비어 있습니다:" 뒤에 <code>LICENSE_HOST</code> 만 있으면 키는 들어 있다. 이때 y 로 계속해도 키에 설치처가 있으면 기능이 막히므로, 설치처 없는 키일 때만 그대로 계속한다.</span></li>
   <li><code>암호문(ENC)으로 바꿀까요? [Y/n]</code>: <code>.env</code> 나 <code>secrets/</code> 에 평문 값이 있을 때만 나온다. <strong>엔터</strong>.</li>
   <li><code>지금 넣을까요? (평문으로 입력하면 ENC 로 저장) [y/N]</code>: <strong>y</strong>. 아래 네 값을 차례로 묻는다.</li>
   <li><code>지금 컨테이너를 기동할까요? (.env 설정이 끝났을 때만) [y/N]</code>: <strong>y</strong>.</li>
@@ -1625,7 +1629,7 @@ docker image rm &lt;적어 둔 이미지 ID&gt;</code></pre>
   </div>
   <div class="tip" id="s3-13-13">
     <div class="tip-head" id="s3-13-license-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span><span class="dim">3-13-13</span> <code>setup.sh</code> 가 라이선스를 묻고 멈춘다.</span></div>
-    <p><strong>원인</strong> <code>.env</code> 의 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 가 비어 있다.</p>
+    <p><strong>원인</strong> <code>.env</code> 의 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 중 비어 있는 것이 있다. 키에 설치처가 있으면 <code>LICENSE_HOST</code> 가 비어 있어도 모든 기능이 막힌다.</p>
     <p><strong>해결</strong> <a href="#s3-7"><strong>3-7 ③</strong></a>대로 채운 뒤 다시 실행하거나, 라이선스 없이 설치만 하려면 <code>y</code>(<a href="#s3-8"><strong>3-8 ②</strong></a>).</p>
   </div>
   <div class="tip" id="s3-13-14">
@@ -1672,7 +1676,7 @@ bash setup.sh init-db</code></pre>
   </div>
   <div class="tip" id="s3-13-21">
     <div class="tip-head" id="s3-13-license"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span><span class="dim">3-13-21</span> 모든 기능이 403 <code>LICENSE_INVALID</code> 로 막힌다.</span></div>
-    <p><strong>원인</strong> 라이선스 키가 없거나 만료·host 불일치다. 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다(<a href="#s6-8">6-8 장</a>).</p>
+    <p><strong>원인</strong> 라이선스 키가 없거나 형식 오류·만료·설치처(host) 불일치다(키에 설치처가 있는데 <code>LICENSE_HOST</code> 가 비어 있는 경우 포함). 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다(<a href="#s6-8">6-8 장</a>). 형식 오류와 설치처 불일치의 자세한 값은 서버 로그에만 남는다.</p>
     <p><strong>해결</strong> <a href="#s3-7"><strong>3-7 ③</strong></a>대로 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 를 발급 때 값과 똑같이 고치고 <code>up -d</code> 로 다시 켠다.</p>
   </div>
   <div class="tip" id="s3-13-22">
@@ -1715,8 +1719,8 @@ bash setup.sh init-db</code></pre>
     <p><strong>해결</strong> <code>ps</code> 에서 backend 가 <code>(healthy)</code> 가 된 뒤 다시 연다. 비밀번호 재설정 화면은 열자마자 주소의 토큰을 지우므로, 새로 고침하지 말고 메일의 링크를 다시 누른다.</p>
   </div>
   <div class="tip" id="s3-13-28">
-    <div class="tip-head" id="s3-13-sw"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-28</span> 예전 화면이 보이거나 <code>/actuator</code> 주소가 첫 화면으로 바뀐다.</span></div>
-    <p><strong>원인</strong> 브라우저에 남은 예전 빌드의 서비스 워커가 <code>/actuator</code> 같은 주소도 앱 화면으로 답한다.</p>
+    <div class="tip-head" id="s3-13-sw"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-28</span> 예전 화면이 보이거나 <code>/actuator/health</code> 주소가 첫 화면으로 바뀐다.</span></div>
+    <p><strong>원인</strong> 브라우저에 남은 예전 빌드의 서비스 워커가 <code>/actuator/health</code> 같은 주소도 앱 화면으로 답한다. <span class="dim">뒤 경로 없는 <code>/actuator</code> 는 주소 목록을 닫아 두어(<code>discovery.enabled: false</code>) 서버가 404 로 답한다.</span></p>
     <p><strong>해결</strong> 앱을 한 번 다시 열면 새것으로 바뀐다. 그 전에는 시크릿 창이나 <code>curl</code> 로 확인한다. <span class="dim">HTTP 에서는 앱 설치(PWA)가 되지 않는다. 정상이다.</span></p>
   </div>
   <div class="tip" id="s3-13-29">
@@ -1929,6 +1933,8 @@ management:
     web:
       exposure:
         include: health,info                  <span class="cm"># 이 둘만 연다. info 는 시스템 관리자만(<a href="#s3-12">3-12 장</a>)</span>
+      discovery:
+        enabled: false                        <span class="cm"># /actuator 주소 목록을 닫는다(쓰는 곳 없음)</span>
   info:
     env:
       enabled: true                           <span class="cm"># 아래 info.app 을 /actuator/info 에 싣는다(빌드 시각은 build-info)</span>
@@ -2599,11 +2605,14 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>서명 알고리즘</td><td><strong>Ed25519</strong>(JDK 표준 <code>Signature</code>). 공개키는 <code>LicenseService.PUBLIC_KEY_B64</code> 상수(X.509 인코딩, Base64). 개인키는 저장소에 없다.</td></tr>
   <tr><td>키 형식</td><td><code>base64url(payload JSON) + "." + base64url(signature)</code>. payload = id, licensee, issuedAt, expiresAt, maxUsers(0 = 무제한), host</td></tr>
-  <tr><td>검증 순서</td><td>키 존재 → 두 부분 구성 → 서명 일치 → JSON 파싱 → 만료일 → host 일치(설정값과 payload 모두 비어 있지 않을 때만, 대소문자 무시)</td></tr>
+  <tr><td>검증 순서</td><td>키 존재 → 두 부분 구성 → 서명 일치 → JSON 파싱 → 만료일 → host 일치. Base64·JSON 을 읽지 못하면 공개 사유는 "라이선스 형식 오류"뿐이고 예외 문장은 서버 로그에만 남는다</td></tr>
+  <tr><td>설치처(host)</td><td>키에 host 가 있으면 <code>app.license.host</code>(<code>LICENSE_HOST</code>)가 같아야 한다(앞뒤 공백·대소문자 무시). 비어 있어도 불일치다. host 없는 키는 어느 서버에서나 유효하다. 공개 사유에는 발급 host 값을 넣지 않고 두 값은 서버 로그에만 남긴다(<code>LicenseService.hostMismatch</code>)</td></tr>
   <tr><td>평가 시점</td><td>키 형식·서명·설치처는 기동 시 <code>@PostConstruct</code> 에서 한 번 본다. 만료와 남은 날은 상태를 물을 때마다(<code>status()</code>, <code>valid()</code>) 오늘 서울 날짜로 다시 계산하므로, 켜져 있는 동안 만료일이 지나면 다음 요청부터 막힌다. 만료일 당일까지 유효하다. 처음 만료를 알아챌 때 <code>[LICENSE] 만료됨</code> 로그가 한 번 남는다.</td></tr>
-  <tr><td>인원 제한</td><td>사용자 생성 시 재직·비시스템 계정 수가 <code>maxUsers</code> 이상이면 409 <code>LICENSE_USER_LIMIT</code></td></tr>
+  <tr><td>인원 제한</td><td>사용자 등록(엑셀 일괄 등록 포함)과 퇴사자 복원 때 <code>pg_advisory_xact_lock(90001)</code> 을 잡고 관리 전용 계정을 뺀 재직자 수를 센다. <code>maxUsers</code> 이상이면 409 <code>LICENSE_USER_LIMIT</code> 이고 복원하려던 사람은 퇴사 상태로 남는다</td></tr>
   <tr><td>발급 도구</td><td><code>license/tool/LicenseTool</code>: <code>keygen</code>, <code>issue &lt;개인키B64&gt; &lt;licensee&gt; &lt;expiresAt&gt; &lt;maxUsers&gt; &lt;host&gt;</code></td></tr>
+  <tr><td>지금 쓰는 키</td><td>발급용 비공개 키가 없어, 운영도 저장소의 개발용 키(<code>application-local.yml</code>·<code>testenv/docker-compose.yml</code>, 설치처 <code>localhost</code>)와 <code>LICENSE_HOST=localhost</code> 로 돌린다.</td></tr>
 </table>
+<div class="warn"><strong>localhost 키는 어느 서버에서나 통과한다.</strong> 설치처 검사는 운영자가 <code>.env</code> 에 적은 <code>LICENSE_HOST</code> 글자와 키에 적힌 글자를 비교할 뿐이라, 저장소를 가진 사람은 이 키와 <code>LICENSE_HOST=localhost</code> 로 어느 서버에서나 앱을 켤 수 있다. 라이선스를 새로 발급받는 사람이 고친다: 운영용 키를 실제 설치처로 발급하고, 운영 설정에서 설치처가 <code>localhost</code> 인 키를 거부하도록 바꾸며, testenv 용 키도 <code>localhost</code> 가 아닌 이름으로 다시 발급한다(<a href="#s14">14 장</a>).</div>
 
 </section>
 <section class="card">
@@ -2755,7 +2764,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>XSRF-TOKEN</code> 쿠키에 HttpOnly 없음</td><td>의도</td><td>화면(axios)이 읽어 <code>X-XSRF-TOKEN</code> 헤더로 보내야 한다(<a href="#s6-6">6-6 장</a>). 세션 쿠키 <code>SESSION</code> 은 HttpOnly 다</td></tr>
   <tr><td>CSP <code>style-src 'unsafe-inline'</code></td><td>그대로</td><td>UI 라이브러리(Radix·shadcn)가 인라인 style 을 쓴다. 스크립트는 <code>script-src 'self'</code> 로 막혀 있다</td></tr>
   <tr><td>Private IP Disclosure</td><td>의도</td><td>이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다</td></tr>
-  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔, <code>info</code> 는 빈 값). 컨테이너 상태 체크용</td></tr>
+  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 상태 체크용. <code>/actuator/info</code> 는 시스템 관리자만 열고, <code>/actuator</code> 주소 목록은 닫아 404 다(<a href="#s3-12">3-12 장</a>)</td></tr>
   <tr><td>HTTP Only Site(HTTPS 없음)</td><td>운영 항목</td><td>testenv 는 평문 HTTP 방식이다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 보류 중</td></tr>
   <tr><td>참고(Informational) 항목</td><td>그대로</td><td>SPA 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음</td></tr>
 </table>
@@ -2824,7 +2833,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>fiscalStartMonth / fiscalStartDay</code></td><td>1 / 1</td><td>회계연도 시작. 1~12, 1~31(평년 기준 존재하는 날짜)</td></tr>
   <tr><td><code>baseAnnualDays</code></td><td>15</td><td>1년 이상 근속 기본 연차. 0~99.5. <code>maxAnnualDays</code> 보다 크면 400 <code>INVALID_INPUT</code> "기본 연차(N일)는 상한(최대 연차, M일)보다 클 수 없습니다."</td></tr>
   <tr><td><code>seniorityStepYears / seniorityIncrementDays</code></td><td>2 / 1</td><td>근속 가산 주기(1~50)와 가산 일수(0~99.5)</td></tr>
-  <tr><td><code>maxAnnualDays</code></td><td>25</td><td>연차 상한. 0~99.5. 근속 가산과 회계연도 중 입사 비례 부여 모두에 적용</td></tr>
+  <tr><td><code>maxAnnualDays</code></td><td>25</td><td>연차 상한. 15~99.5(근로기준법 제60조의 15일보다 낮출 수 없다). 근속 가산과 회계연도 중 입사 비례 부여 모두에 적용</td></tr>
   <tr><td><code>monthlyAccrualEnabled / monthlyAccrualMax</code></td><td>true / 11</td><td>입사 첫해 월차(1개월 개근당 1일). 입사일 기준에만 적용. 상한 0~11</td></tr>
   <tr><td><code>allowNegative / negativeLimitDays</code></td><td>false / 5</td><td>당겨쓰기 허용 여부와 한도(0.5~25, 0.5 단위). 무제한 설정은 없다.</td></tr>
   <tr><td><code>halfDayEnabled / hourlyEnabled</code></td><td>true / false</td><td>반차·시간차 단위 허용</td></tr>
@@ -2883,6 +2892,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>이미 정산된 과거 기간에 차감이 추가되면 소멸분을 먼저 되살려(<code>reclaimExpired</code>) 이중 차감을 피한다.</li>
   <li>일수 컬럼은 NUMERIC(6,3), 상한 999.999.</li>
 </ul>
+<div class="warn" id="s8-4-old-period"><strong>인사관리자 등록·강제 취소·취소 확정은 바로 앞 연차 기간 시작일 이후 휴가만 받는다</strong>(<code>LeaveRequestService.firstCorrectableDay</code>, 2026-11-17 점검 M2). 일일 작업은 바로 앞 기간(<code>year - 1</code>)의 마이너스 잔여만 현재 기간 <code>carriedOver</code> 로 넘기고, 그 전 기간과 바로 앞 기간의 <code>carriedOver</code> 는 다시 계산하지 않는다. 그래서 두 기간 이상 지난 기간의 사용 일수가 바뀌면 그 기간 잔여만 바뀌고 지금 잔여에는 반영되지 않았다. 바로 앞 기간의 변동은 다음 일일 작업 때 현재 기간 <code>carriedOver</code> 로 반영된다. 넘으면 <code>LEAVE_INVALID_PERIOD</code> "바로 앞 연차 기간이 시작하는 YYYY-MM-DD 전 날짜의 휴가는 등록하거나 취소할 수 없습니다."</div>
 
 </section>
 <section class="card">
@@ -2959,7 +2969,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ol>
   <li>비활성 종류는 직원 신청이면 <code>LEAVE_TYPE_NOT_FOUND</code> "사용할 수 없는 휴가 종류입니다.", 직접 등록이면 <code>LEAVE_TYPE_DISABLED</code>. 정책이 단위를 허용하지 않으면 둘 다 <code>LEAVE_TYPE_DISABLED</code>. 이 검사는 <code>plan()</code> 이 아니라 부르는 쪽(<code>create</code>·<code>register</code>)에 있다.</li>
   <li>종료일 &lt; 시작일, 또는 반차·시간차가 하루를 넘으면 <code>LEAVE_INVALID_PERIOD</code>.</li>
-  <li><code>validateDateRange</code>: 시작일이 오늘보다 앞이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외, 오늘 시작은 가능). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다." 입사일 자체는 오늘까지만 받는다(직원 등록·수정·엑셀 등록, 400 "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝이며 넘으면 <code>LEAVE_DATE_TOO_FAR</code>.</li>
+  <li><code>validateDateRange</code>: 시작일이 오늘보다 앞이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외, 오늘 시작은 가능). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다." 직접 등록은 바로 앞 연차 기간 시작일보다 앞도 <code>LEAVE_INVALID_PERIOD</code>(<a href="#s8-4-old-period">8-4 장</a>). 입사일 자체는 오늘까지만 받는다(직원 등록·수정·엑셀 등록, 400 "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝이며 넘으면 <code>LEAVE_DATE_TOO_FAR</code>.</li>
   <li>시간차: 시간 수 1~3, 시작 시각 필수, 자정 넘김 금지.</li>
   <li>시작일은 근무일이어야 한다. 중간·끝의 주말·공휴일은 허용되며 일수에 세지 않는다. 근무일이 0 이면 <code>LEAVE_INVALID_PERIOD</code>.</li>
   <li>경조사·공가 규정: 종류에 규칙이 있으면 하나를 꼭 고르고, 0.5일 규칙은 반차 지정 필수, 1일 이상 규칙은 반차 지정 불가. 규칙 없는 종류에 규칙을 보내거나 종류에 맞지 않는 규칙이면 <code>LEAVE_SPECIAL_RULE_INVALID</code>. 규칙 일수 초과 <code>LEAVE_SPECIAL_RULE_EXCEEDED</code>. 연간 한도(<code>annualLimit</code>, 시작일 기준 1~12월, 대기·승인·취소요청 건 포함) 초과 <code>LEAVE_SPECIAL_RULE_LIMIT</code>. 규칙 없는 종일 종류(병가 등)에 오전·오후를 보내면 <code>LEAVE_INVALID_PERIOD</code> "○○는 오전·오후를 따로 고를 수 없습니다."</li>
@@ -3053,7 +3063,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>상태</th><th>본인</th><th>HR·SYSTEM_ADMIN(또는 <code>force=true</code>)</th></tr>
   <tr><td>PENDING</td><td>즉시 취소(철회), 결재자에게 알림</td><td>즉시 취소(사유 선택)</td></tr>
-  <tr><td>APPROVED</td><td>시작일이 오늘보다 뒤여야 함(오늘 시작하는 휴가도 409 <code>LEAVE_ALREADY_STARTED</code>). 취소 자동 승인 대상이면 즉시 확정, 아니면 CANCEL_REQUESTED 로 전환하고 결재자에게 알림</td><td><strong>강제 취소</strong>: 사유 필수(비면 400). 시작 전후 관계없이 가능. 잔여 복구, 일정 삭제, 감사 <code>force_cancel</code></td></tr>
+  <tr><td>APPROVED</td><td>시작일이 오늘보다 뒤여야 함(오늘 시작하는 휴가도 409 <code>LEAVE_ALREADY_STARTED</code>). 취소 자동 승인 대상이면 즉시 확정, 아니면 CANCEL_REQUESTED 로 전환하고 결재자에게 알림</td><td><strong>강제 취소</strong>: 사유 필수(비면 400). 시작 전후 관계없이 가능하지만 바로 앞 연차 기간 시작일보다 앞선 휴가는 <code>LEAVE_INVALID_PERIOD</code>(취소 확정도 같다, <a href="#s8-4-old-period">8-4 장</a>). 잔여 복구, 일정 삭제, 감사 <code>force_cancel</code></td></tr>
   <tr><td>CANCEL_REQUESTED</td><td>409 "이미 취소 요청 상태입니다."</td><td>취소 확정</td></tr>
   <tr><td>그 외</td><td colspan="2">409 <code>LEAVE_NOT_PENDING</code></td></tr>
 </table>
@@ -3069,7 +3079,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h3 id="s8-11"><span class="badge">8-11</span> <span class="ttl">인사 직접 등록(<code>register</code>, HR)</span></h3>
 <ul>
   <li>퇴사한 직원에게는 등록할 수 없다(400 <code>INVALID_INPUT</code> "퇴사한 직원의 휴가는 등록할 수 없습니다.").</li>
-  <li>과거 날짜는 허용하지만 입사일 전은 막는다(<a href="#s8-7">8-7 장</a> ③). 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건(연차 기산일을 걸치면 막는 규칙 포함)은 그대로 적용된다.</li>
+  <li>과거 날짜는 허용하지만 입사일 전은 막는다(<a href="#s8-7">8-7 장</a> ③). 바로 앞 연차 기간 시작일보다 앞선 날짜도 막는다(<a href="#s8-4-old-period">8-4 장</a>). 금지 기간·사전 신청 일수·최대 연속 검사는 생략한다. 시작일 근무일, 겹침, 경조사·공가 규정, EXHAUST_FIRST 조건(연차 기산일을 걸치면 막는 규칙 포함)은 그대로 적용된다.</li>
   <li>경조사 연간 한도 초과와 잔여 부족(당겨쓰기 한도 포함)은 오류 대신 경고가 되며, <code>limitAcknowledged = true</code> 를 보내야 한다. 아니면 400 <code>LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED</code>.</li>
   <li>즉시 승인 상태로 저장하고 등록자를 결재자로 기록한다. 시작일이 과거이면 "과거 등록" 메일을 보낸다. 본인 등록은 감사 <code>self_register</code>.</li>
 </ul>
@@ -3190,7 +3200,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>경로</th><th>무엇이 있나</th><th>주요 API</th></tr>
   <tr><td><code>/api/auth</code></td><td>로그인·로그아웃, 내 정보, 비밀번호 재설정</td><td><code>POST /login</code> 로그인<br><code>POST /logout</code> 로그아웃(모든 기기)<br><code>GET /me</code> 내 정보<br><code>POST /password-reset/request</code> 재설정 메일<br><code>POST /initial-account</code> 처음 관리 계정의 아이디·비밀번호 변경(<a href="#s6-1">6-1 장</a>)</td></tr>
-  <tr><td><code>/api/employees</code></td><td>직원 조회·등록·수정·퇴사·복직, 내 정보·비밀번호 변경, 사용자 엑셀, 메일 참조 대상</td><td><code>GET</code> 직원 검색<br><code>POST</code> 등록<br><code>PUT /{id}</code> 수정<br><code>DELETE /{id}</code> 퇴사 처리<br><code>POST /export</code> 사용자 엑셀<br><code>POST /import</code> 엑셀 일괄 등록<br><code>PUT /me/profile</code> 내 정보 수정<br><code>GET·PUT /me/mail-cc</code> 메일 참조 대상</td></tr>
+  <tr><td><code>/api/employees</code></td><td>직원 조회·등록·수정·퇴사·복직, 내 정보·비밀번호 변경, 사용자 엑셀, 메일 참조 대상</td><td><code>GET</code> 직원 검색<br><code>POST</code> 등록<br><code>PUT /{id}</code> 수정<br><code>DELETE /{id}</code> 퇴사 처리<br><code>PATCH /{id}/reactivate</code> 복직(라이선스 인원 확인)<br><code>POST /export</code> 사용자 엑셀<br><code>POST /import</code> 엑셀 일괄 등록<br><code>PUT /me/profile</code> 내 정보 수정<br><code>GET·PUT /me/mail-cc</code> 메일 참조 대상</td></tr>
   <tr><td><code>/api/departments</code></td><td>부서 트리, 부서 추가·수정·이동·삭제, 팀장 지정</td><td><code>GET ?view=tree</code> 부서 트리<br><code>POST</code> 추가<br><code>PATCH /{id}/move</code> 이동<br><code>PUT /{id}/lead</code> 팀장 지정</td></tr>
   <tr><td><code>/api/team</code></td><td>팀 구성원, 같은 부서 동료의 휴가, 자동 승인 설정</td><td><code>GET /members</code> 구성원<br><code>GET /colleagues</code> 동료 휴가<br><code>GET·PUT /settings</code> 자동 승인</td></tr>
   <tr><td><code>/api/leave-requests</code></td><td>휴가 신청·미리보기, 결재, 취소, 잔여 연차</td><td><code>POST</code> 신청<br><code>POST /batch</code> 여러 날짜 신청<br><code>GET /eligibility</code> 신청 가능 여부 미리보기<br><code>GET /pending</code> 결재할 건<br><code>POST /{id}/approve·/reject</code> 승인·반려<br><code>POST /{id}/cancel</code> 취소<br><code>GET /balances/me</code> 내 잔여 연차<br><code>GET /future-count[?employeeId]</code> 끝나지 않은 휴가 수(HR, <a href="#s8-1">8-1 장</a>)</td></tr>
@@ -3434,7 +3444,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 라이선스 무효
   features/license/LicenseBlocked.tsx   전체 화면을 이것으로 바꿈
 새로고침 처리(백엔드)
-  config/SpaConfig   jar 에 없는 경로 → index.html   (/api/, /v3/api-docs, /swagger-ui, /actuator/ 제외)
+  config/SpaConfig   jar 에 없는 경로 → index.html   (/api/, /v3/api-docs, /swagger-ui, /actuator 제외: isServerPath)
     제외 목록은 frontend/vite.config.ts 의 navigateFallbackDenylist(서비스 워커)와 같게 유지한다
 탭 목록(?tab=)
   lib/pageSections.ts
@@ -3764,6 +3774,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <h4>따로 할 것</h4>
 <table>
   <tr><th>항목</th><th>지금 상태</th><th>할 것</th></tr>
+  <tr><td>라이선스 설치처</td><td>운영도 개발용 키(설치처 <code>localhost</code>)로 돌려, 저장소를 가진 사람은 어느 서버에서나 쓸 수 있다(<a href="#s6-8">6-8 장</a>)</td><td>라이선스를 새로 발급받는 사람이 고친다</td></tr>
   <tr><td>키 교체</td><td>암호문 접두가 <code>v1:</code> 하나뿐이라 키 교체(재암호화) 기능이 없다(<a href="#s6-10">6-10 장</a>)</td><td>별도 작업으로 만든다</td></tr>
   <tr><td>이벤트 로그 보존</td><td>이벤트 로그를 지우는 정리가 없어 계속 쌓인다. 지금은 영구 보관한다</td><td>이벤트 로그와 시스템 기록을 나눌지, 시스템 관리자용 서버 상태 화면(마지막 백업·자동 발송 시각 등)을 둘지 정한다</td></tr>
 </table>
@@ -4058,7 +4069,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>MAINTENANCE</td><td>503</td><td>복원 진행 중</td></tr>
   <tr><td>EXPORT_MAIL_FAILED</td><td>502</td><td>엑셀 비밀번호 메일을 보내지 못해 파일을 내려보내지 않음</td></tr>
   <tr><td>LICENSE_INVALID</td><td>403</td><td>라이선스 무효</td></tr>
-  <tr><td>LICENSE_USER_LIMIT</td><td>409</td><td>라이선스 인원 초과</td></tr>
+  <tr><td>LICENSE_USER_LIMIT</td><td>409</td><td>라이선스 인원 초과(직원 등록·엑셀 등록·복직)</td></tr>
 </table>
 <p class="small">406·415(응답·요청 형식을 맞출 수 없음)는 본문 없이 상태만 보낸다.</p>
 

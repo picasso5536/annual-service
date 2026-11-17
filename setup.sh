@@ -255,7 +255,7 @@ check_license() {
   [ -n "$(env_get LICENSE_HOST)" ] || missing+=("LICENSE_HOST")
   [ ${#missing[@]} -eq 0 ] && return 0
   c_warn ".env 의 라이선스 값이 비어 있습니다: ${missing[*]}"
-  c_warn "라이선스 키가 없으면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다(LicenseEnforcementFilter)."
+  c_warn "라이선스 키가 없거나, 키에 설치처가 있는데 LICENSE_HOST 가 비어 있거나 다르면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다(LicenseEnforcementFilter)."
   read -rp "그래도 계속할까요? [y/N]: " ans || ans=""
   case "$ans" in
     y|Y) c_info "계속합니다. 라이선스를 받으면 .env 에 넣고 sudo bash setup.sh 로 다시 켜세요" ;;

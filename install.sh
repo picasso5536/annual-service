@@ -64,11 +64,8 @@ if ! docker compose version >/dev/null 2>&1; then
   die "Docker 는 있지만 compose 플러그인(docker compose)이 없습니다. docker-compose-plugin 설치 파일을 옮겨 설치한 뒤 다시 실행하세요(개발자 문서 3-4, 3-13-5)"
 fi
 c_ok "Docker + compose 확인: $(docker --version) / $(docker compose version | head -n1)"
-# sudo 로 실행한 원래 사용자를 docker 그룹에 추가(선택)
-if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
-  usermod -aG docker "$SUDO_USER" 2>/dev/null && \
-    c_info "'$SUDO_USER' 를 docker 그룹에 추가함 (적용하려면 재로그인 필요)"
-fi
+# docker 그룹에는 아무도 넣지 않는다: 그룹 계정은 sudo 없이 컨테이너 안의 /run/secrets/master_key 를 읽을 수 있다.
+# 설치·운영은 root 계정으로 한다(2026-11-17 사용자 결정, 개발자 문서 3-1)
 
 # ---- 이미지 넣기 ---------------------------------------------------
 # 아래 마스터 키 준비가 DB 볼륨 안을 볼 때 postgres 이미지를 쓰므로 가장 먼저 한다
@@ -92,7 +89,7 @@ prepare_backup_dir
 # 값 줄 끝에 설명(#)을 붙이지 않는다: env_get 은 docker compose 의 읽는 방식(" #" 뒤 주석, 앞뒤 공백)에 맞췄지만
 # 따옴표·$ 처리까지 똑같지는 않으므로 틀은 가장 단순한 KEY=값 모양으로만 쓴다
 write_env_template() {
-  # 권한은 644(root 소유): docker 그룹 사용자가 sudo 없이 docker compose 를 돌릴 때도 읽어야 한다.
+  # 권한은 644(root 소유): 비밀번호·키는 두지 않으므로(아래) 읽기는 막지 않는다.
   # 비밀번호·키는 이 파일에 두지 않는다(secrets/ 에 ENC). 줄 끝은 LF 로만 쓴다(CR 이 섞이지 않게 걸러 씀, 재점검 E1)
   ( umask 022; tr -d '\r' > .env <<'EOF'
 # =====================================================================
