@@ -61,7 +61,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 신청할 수 있는 날짜 범위(2026-10-20 사용자 결정, 점검 M5).
  * 직원 신청은 오늘부터, 모든 종류가 다음 연차 기간 끝까지(예약을 끄면 연차를 깎는 종류만 지금 기간 끝까지).
- * 인사관리자 등록은 지난 날짜도 되고 늘 다음 기간 끝까지. 범위는 하루씩 세기 전에 먼저 본다.
+ * 인사관리자 등록은 바로 앞 연차 기간 시작일부터 늘 다음 기간 끝까지(앞뒤 1년, 아래쪽은 2026-11-17 점검 M2). 범위는 하루씩 세기 전에 먼저 본다.
  * 기산일(다음 입사 기념일)을 오늘부터 한 달 넘게 뒤의 월요일로 잡는다(입사 3년차).
  *
  * <p>규칙 근거: docs/policy/policy-overview.md 5장 "신청 가능 범위", docs/decisions/2026-10-20-leave-date-range.md,
@@ -81,6 +81,8 @@ class LeaveRequestServiceDateRangeTest {
     private static final LocalDate anchorDate = today.plusDays(35).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     private static final LocalDate currentPeriodEnd = anchorDate.minusDays(1);
     private static final LocalDate nextPeriodEnd = anchorDate.plusYears(1).minusDays(1);
+    /** 바로 앞 연차 기간의 첫날: 인사관리자 등록의 아래 한도 */
+    private static final LocalDate previousPeriodStart = anchorDate.minusYears(2);
 
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private LeaveTypeService leaveTypeService;
@@ -279,7 +281,7 @@ class LeaveRequestServiceDateRangeTest {
 
     // 아래쪽 한도: 직원은 오늘부터, 인사관리자 등록은 하한 없음
     @Nested
-    @DisplayName("지난 날짜: 직원은 오늘부터, 인사관리자 등록은 제한 없음")
+    @DisplayName("지난 날짜: 직원은 오늘부터, 인사관리자 등록은 바로 앞 기간 시작일부터")
     class PastDate {
 
         // 직원은 오늘 전에 시작하는 휴가를 신청할 수 없다(병가 포함, 2026-10-20 결정). 지난 날짜는 인사관리자 등록으로 넣는다.
@@ -324,7 +326,7 @@ class LeaveRequestServiceDateRangeTest {
                     .isEqualTo(LeaveRequestService.beforeHireDateMessage(hireDate));
         }
 
-        // 인사관리자 등록은 지난 날짜에 하한이 없다(입사일 하한만 있다).
+        // 인사관리자 등록은 지난 날짜도 된다(아래 한도는 입사일과 바로 앞 기간 시작일).
         @Test
         @DisplayName("인사관리자는 지난 날짜도 등록할 수 있다")
         void hrRegisterAllowsPastDate() {
@@ -336,6 +338,31 @@ class LeaveRequestServiceDateRangeTest {
 
             // then: 승인 상태로 등록된다
             assertThat(r.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+        }
+
+        // 점검 M2: 부여 작업은 바로 앞 기간의 당겨쓴 연차만 지금 기간으로 넘긴다. 그보다 오래된 날짜를 받으면 그 기간 잔여만 바뀌고
+        // 지금 잔여에는 반영되지 않았다. 경계는 바로 앞 기간 첫날: 그날은 되고 하루 전은 막는다(연차를 깎지 않는 병가도 같다).
+        @Test
+        @DisplayName("인사관리자 등록은 바로 앞 연차 기간 첫날까지만 받고 그 전날은 막는다")
+        void hrRegisterLimitedToStartOfPreviousPeriod() {
+            // given: 바로 앞 기간 첫날 이후 첫 평일과 그 기간 시작 전날(평일)
+            LocalDate firstAllowed = weekdayOnOrAfter(previousPeriodStart);
+            LocalDate dayBefore = weekdayOnOrBefore(previousPeriodStart.minusDays(1));
+
+            // when: 바로 앞 기간 첫 평일에 병가 등록
+            LeaveRequestDtos.Response r = service.register(11L, registerRequest(sickId, firstAllowed, firstAllowed));
+
+            // then: 승인 상태로 등록된다
+            assertThat(r.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+            // when & then: 그 전 기간 날짜의 연차·병가는 바로 앞 기간 시작일 안내로 거부
+            for (long typeId : List.of(annualId, sickId)) {
+                assertThatThrownBy(() -> service.register(11L, registerRequest(typeId, dayBefore, dayBefore)))
+                        .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
+                            assertThat(ex.getMessage())
+                                    .isEqualTo(LeaveRequestService.beforePreviousPeriodMessage(previousPeriodStart));
+                        });
+            }
         }
 
         // 지난 날짜 등록은 결재를 거친 것이 아니라 기록을 넣은 것이라 승인 안내가 아닌 등록 전용 메일을 보낸다(2026-10-23 사용자 답변).

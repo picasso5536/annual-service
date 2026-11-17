@@ -1029,6 +1029,7 @@ public class LeaveRequestService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "강제 취소 사유를 입력해 주세요.");
         }
         String trimmed = reason.trim();
+        requireCorrectable(request);
         restoreAndClearCalendar(request);
         request.forceCancel(trimmed);
         messenger.forceCancelled(request, hr, trimmed, informedLead(request, hr));
@@ -1068,6 +1069,7 @@ public class LeaveRequestService {
      * 담당 팀장에게만 안내한다. 처리한 사람이 그 팀장이면 팀장 안내는 생략. 휴가 메일 참조 안내는 어느 경우든 messenger 가 보낸다.
      */
     private void finalizeCancel(LeaveRequest request, Employee actor) {
+        requireCorrectable(request);
         restoreAndClearCalendar(request);
         request.cancel();
         Employee lead = informedLead(request, actor);
@@ -2189,6 +2191,28 @@ public class LeaveRequestService {
     static final String PAST_DATE_MESSAGE =
             "오늘 이전 날짜는 신청할 수 없습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.";
 
+    /** 인사관리자 등록·취소가 바로 앞 연차 기간보다 앞설 때 안내 */
+    static String beforePreviousPeriodMessage(LocalDate first) {
+        return "바로 앞 연차 기간이 시작하는 " + first + " 전 날짜의 휴가는 등록하거나 취소할 수 없습니다.";
+    }
+
+    /**
+     * 인사관리자 등록·취소로 바꿀 수 있는 가장 이른 날: 바로 앞 연차 기간의 시작일(2026-11-17 사용자 결정, 점검 M2).
+     * 일일 부여 작업은 바로 앞 기간의 당겨쓴 연차만 지금 기간으로 넘기므로, 그보다 오래된 기간을 바꾸면
+     * 그 기간 잔여만 바뀌고 지금 잔여에는 반영되지 않았다. 앞쪽(다음 기간 끝)과 짝을 맞춘 "앞뒤 1년".
+     */
+    private LocalDate firstCorrectableDay(LocalDate hireDate, LeavePolicy policy) {
+        return periods.startOf(hireDate, periods.currentYear(hireDate, policy) - 1, policy);
+    }
+
+    /** 강제 취소·취소 확정 전에: 바로 앞 기간보다 오래된 휴가면 막는다(잔액을 되돌려도 지금 잔여에 닿지 않으므로) */
+    private void requireCorrectable(LeaveRequest request) {
+        LocalDate first = firstCorrectableDay(request.getEmployee().getHireDate(), policyService.getActivePolicy());
+        if (request.getStartDate().isBefore(first)) {
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, beforePreviousPeriodMessage(first));
+        }
+    }
+
     /** 시작일이 입사일보다 앞일 때 안내(직원 신청·인사관리자 등록 공통) */
     static String beforeHireDateMessage(LocalDate hireDate) {
         return "입사일(" + hireDate + ") 전 날짜에는 휴가를 넣을 수 없습니다.";
@@ -2200,6 +2224,7 @@ public class LeaveRequestService {
      * <ul>
      *   <li>아래: 직원 신청은 오늘부터(모든 종류, 병가 포함). 지난 날짜는 인사관리자 등록(forced)으로, 하한은 입사일.
      *       시작일이 입사일보다 앞이면 직원 신청·인사관리자 등록 모두 막는다(2026-11-10).
+     *       인사관리자 등록도 바로 앞 연차 기간 시작일보다 앞은 막는다(2026-11-17, 점검 M2, {@link #firstCorrectableDay})
      *       최소 사전 신청일(validateUsagePolicy)은 그대로 따로 본다</li>
      *   <li>위: 모든 종류가 다음 연차 기간 끝까지. 정책의 다음 기간 예약을 끄면 연차를 깎는 종류(연차·반차·시간차)만
      *       지금 기간 끝까지(잔액을 지금·다음 두 기간으로만 나눠 관리하므로). 인사관리자 등록은 늘 다음 기간 끝까지</li>
@@ -2220,6 +2245,12 @@ public class LeaveRequestService {
         boolean deducting = type.isDeductFromAnnual();
         if (hireDate == null && !deducting) {
             return;
+        }
+        if (forced) {
+            LocalDate first = firstCorrectableDay(hireDate, policy);
+            if (start.isBefore(first)) {
+                throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, beforePreviousPeriodMessage(first));
+            }
         }
         boolean nextAllowed = forced || !deducting || policy.isNextPeriodReservationEnabled();
         LocalDate last = lastBookableDay(hireDate, policy, nextAllowed);
