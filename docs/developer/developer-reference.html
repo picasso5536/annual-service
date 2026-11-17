@@ -1246,7 +1246,7 @@ SESSION_COOKIE_SECURE=false</code></pre>
 발급받은 라이선스 값을 넣는다.</p>
 <pre><code>LICENSE_KEY=&lt;발급받은 라이선스 문자열&gt;
 LICENSE_HOST=&lt;발급 때 정한 host&gt;</code></pre>
-<p><strong><code>LICENSE_HOST</code> 는 발급할 때 정한 값과 똑같이 적는다.</strong> 다르면 로그인을 포함한 모든 기능이 막힌다. <span class="dim">비워 두면 host 는 비교하지 않는다. 서명만 확인하므로 인터넷이 필요 없다.</span></p>
+<p><strong><code>LICENSE_HOST</code> 는 발급할 때 정한 값과 똑같이 적는다.</strong> 다르거나 비어 있으면 로그인을 포함한 모든 기능이 막힌다(앞뒤 공백·대소문자는 무시한다). <span class="dim">키에 설치처가 없을 때만 비교하지 않는다. 서명만 확인하므로 인터넷이 필요 없다.</span></p>
 
 <p><strong class="step">④ 메일 서버</strong><br>
 폐쇄망 안에서 닿는 메일 서버를 넣는다.</p>
@@ -1291,7 +1291,7 @@ bash setup.sh</code></pre>
 <p><strong class="step">② 물음에 답하기</strong><br>
 아래 물음이 차례로 나온다. 조건이 맞지 않는 물음은 나오지 않는다.</p>
 <ul class="one">
-  <li><code>그래도 계속할까요? [y/N]</code>: <code>.env</code> 의 라이선스 값이 비어 있을 때만 나온다. 라이선스를 아직 받지 못했으면 <strong>y</strong>(앱은 켜지지만 모든 기능이 막힌다). 엔터만 누르면 멈춘다. <span class="dim">"비어 있습니다:" 뒤에 <code>LICENSE_HOST</code> 만 있으면 키는 들어 있으므로 y 로 계속해도 기능은 막히지 않는다.</span></li>
+  <li><code>그래도 계속할까요? [y/N]</code>: <code>.env</code> 의 라이선스 값이 비어 있을 때만 나온다. 라이선스를 아직 받지 못했으면 <strong>y</strong>(앱은 켜지지만 모든 기능이 막힌다). 엔터만 누르면 멈춘다. <span class="dim">"비어 있습니다:" 뒤에 <code>LICENSE_HOST</code> 만 있으면 키는 들어 있다. 이때 y 로 계속해도 키에 설치처가 있으면 기능이 막히므로, 설치처 없는 키일 때만 그대로 계속한다.</span></li>
   <li><code>암호문(ENC)으로 바꿀까요? [Y/n]</code>: <code>.env</code> 나 <code>secrets/</code> 에 평문 값이 있을 때만 나온다. <strong>엔터</strong>.</li>
   <li><code>지금 넣을까요? (평문으로 입력하면 ENC 로 저장) [y/N]</code>: <strong>y</strong>. 아래 네 값을 차례로 묻는다.</li>
   <li><code>지금 컨테이너를 기동할까요? (.env 설정이 끝났을 때만) [y/N]</code>: <strong>y</strong>.</li>
@@ -1625,7 +1625,7 @@ docker image rm &lt;적어 둔 이미지 ID&gt;</code></pre>
   </div>
   <div class="tip" id="s3-13-13">
     <div class="tip-head" id="s3-13-license-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span><span class="dim">3-13-13</span> <code>setup.sh</code> 가 라이선스를 묻고 멈춘다.</span></div>
-    <p><strong>원인</strong> <code>.env</code> 의 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 가 비어 있다.</p>
+    <p><strong>원인</strong> <code>.env</code> 의 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 중 비어 있는 것이 있다. 키에 설치처가 있으면 <code>LICENSE_HOST</code> 가 비어 있어도 모든 기능이 막힌다.</p>
     <p><strong>해결</strong> <a href="#s3-7"><strong>3-7 ③</strong></a>대로 채운 뒤 다시 실행하거나, 라이선스 없이 설치만 하려면 <code>y</code>(<a href="#s3-8"><strong>3-8 ②</strong></a>).</p>
   </div>
   <div class="tip" id="s3-13-14">
@@ -1672,7 +1672,7 @@ bash setup.sh init-db</code></pre>
   </div>
   <div class="tip" id="s3-13-21">
     <div class="tip-head" id="s3-13-license"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span><span class="dim">3-13-21</span> 모든 기능이 403 <code>LICENSE_INVALID</code> 로 막힌다.</span></div>
-    <p><strong>원인</strong> 라이선스 키가 없거나 만료·host 불일치다. 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다(<a href="#s6-8">6-8 장</a>).</p>
+    <p><strong>원인</strong> 라이선스 키가 없거나 형식 오류·만료·설치처(host) 불일치다(키에 설치처가 있는데 <code>LICENSE_HOST</code> 가 비어 있는 경우 포함). 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다(<a href="#s6-8">6-8 장</a>). 형식 오류와 설치처 불일치의 자세한 값은 서버 로그에만 남는다.</p>
     <p><strong>해결</strong> <a href="#s3-7"><strong>3-7 ③</strong></a>대로 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 를 발급 때 값과 똑같이 고치고 <code>up -d</code> 로 다시 켠다.</p>
   </div>
   <div class="tip" id="s3-13-22">
@@ -1715,8 +1715,8 @@ bash setup.sh init-db</code></pre>
     <p><strong>해결</strong> <code>ps</code> 에서 backend 가 <code>(healthy)</code> 가 된 뒤 다시 연다. 비밀번호 재설정 화면은 열자마자 주소의 토큰을 지우므로, 새로 고침하지 말고 메일의 링크를 다시 누른다.</p>
   </div>
   <div class="tip" id="s3-13-28">
-    <div class="tip-head" id="s3-13-sw"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-28</span> 예전 화면이 보이거나 <code>/actuator</code> 주소가 첫 화면으로 바뀐다.</span></div>
-    <p><strong>원인</strong> 브라우저에 남은 예전 빌드의 서비스 워커가 <code>/actuator</code> 같은 주소도 앱 화면으로 답한다.</p>
+    <div class="tip-head" id="s3-13-sw"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-28</span> 예전 화면이 보이거나 <code>/actuator/health</code> 주소가 첫 화면으로 바뀐다.</span></div>
+    <p><strong>원인</strong> 브라우저에 남은 예전 빌드의 서비스 워커가 <code>/actuator/health</code> 같은 주소도 앱 화면으로 답한다. <span class="dim">뒤 경로 없는 <code>/actuator</code> 는 주소 목록을 닫아 두어(<code>discovery.enabled: false</code>) 서버도 첫 화면을 준다. 정상이다.</span></p>
     <p><strong>해결</strong> 앱을 한 번 다시 열면 새것으로 바뀐다. 그 전에는 시크릿 창이나 <code>curl</code> 로 확인한다. <span class="dim">HTTP 에서는 앱 설치(PWA)가 되지 않는다. 정상이다.</span></p>
   </div>
   <div class="tip" id="s3-13-29">
@@ -2760,7 +2760,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>XSRF-TOKEN</code> 쿠키에 HttpOnly 없음</td><td>의도</td><td>화면(axios)이 읽어 <code>X-XSRF-TOKEN</code> 헤더로 보내야 한다(<a href="#s6-6">6-6 장</a>). 세션 쿠키 <code>SESSION</code> 은 HttpOnly 다</td></tr>
   <tr><td>CSP <code>style-src 'unsafe-inline'</code></td><td>그대로</td><td>UI 라이브러리(Radix·shadcn)가 인라인 style 을 쓴다. 스크립트는 <code>script-src 'self'</code> 로 막혀 있다</td></tr>
   <tr><td>Private IP Disclosure</td><td>의도</td><td>이벤트 로그가 접속 IP 를 보여 주는 기능이다(인사관리자·시스템 관리자만). testenv 에서는 도커 망 IP(172.x)가 보인다</td></tr>
-  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔, <code>info</code> 는 빈 값). 컨테이너 상태 체크용</td></tr>
+  <tr><td><code>/actuator/health</code> 공개</td><td>그대로</td><td><code>{"status":"UP"}</code> 만 준다(세부 정보 끔). 컨테이너 상태 체크용. <code>/actuator/info</code> 는 시스템 관리자만 열고, <code>/actuator</code> 주소 목록은 닫았다(<a href="#s3-12">3-12 장</a>)</td></tr>
   <tr><td>HTTP Only Site(HTTPS 없음)</td><td>운영 항목</td><td>testenv 는 평문 HTTP 방식이다. 배포 때 HTTPS(Caddy 자동 인증서 또는 회사 인증서)로 연다. 운영 항목은 보류 중</td></tr>
   <tr><td>참고(Informational) 항목</td><td>그대로</td><td>SPA 감지, 사용자 입력 반영 가능성, 캐시 지시어, 세션 관리 응답 확인 등. 위험 판단 없음</td></tr>
 </table>
@@ -3195,7 +3195,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>경로</th><th>무엇이 있나</th><th>주요 API</th></tr>
   <tr><td><code>/api/auth</code></td><td>로그인·로그아웃, 내 정보, 비밀번호 재설정</td><td><code>POST /login</code> 로그인<br><code>POST /logout</code> 로그아웃(모든 기기)<br><code>GET /me</code> 내 정보<br><code>POST /password-reset/request</code> 재설정 메일<br><code>POST /initial-account</code> 처음 관리 계정의 아이디·비밀번호 변경(<a href="#s6-1">6-1 장</a>)</td></tr>
-  <tr><td><code>/api/employees</code></td><td>직원 조회·등록·수정·퇴사·복직, 내 정보·비밀번호 변경, 사용자 엑셀, 메일 참조 대상</td><td><code>GET</code> 직원 검색<br><code>POST</code> 등록<br><code>PUT /{id}</code> 수정<br><code>DELETE /{id}</code> 퇴사 처리<br><code>POST /export</code> 사용자 엑셀<br><code>POST /import</code> 엑셀 일괄 등록<br><code>PUT /me/profile</code> 내 정보 수정<br><code>GET·PUT /me/mail-cc</code> 메일 참조 대상</td></tr>
+  <tr><td><code>/api/employees</code></td><td>직원 조회·등록·수정·퇴사·복직, 내 정보·비밀번호 변경, 사용자 엑셀, 메일 참조 대상</td><td><code>GET</code> 직원 검색<br><code>POST</code> 등록<br><code>PUT /{id}</code> 수정<br><code>DELETE /{id}</code> 퇴사 처리<br><code>PATCH /{id}/reactivate</code> 복직(라이선스 인원 확인)<br><code>POST /export</code> 사용자 엑셀<br><code>POST /import</code> 엑셀 일괄 등록<br><code>PUT /me/profile</code> 내 정보 수정<br><code>GET·PUT /me/mail-cc</code> 메일 참조 대상</td></tr>
   <tr><td><code>/api/departments</code></td><td>부서 트리, 부서 추가·수정·이동·삭제, 팀장 지정</td><td><code>GET ?view=tree</code> 부서 트리<br><code>POST</code> 추가<br><code>PATCH /{id}/move</code> 이동<br><code>PUT /{id}/lead</code> 팀장 지정</td></tr>
   <tr><td><code>/api/team</code></td><td>팀 구성원, 같은 부서 동료의 휴가, 자동 승인 설정</td><td><code>GET /members</code> 구성원<br><code>GET /colleagues</code> 동료 휴가<br><code>GET·PUT /settings</code> 자동 승인</td></tr>
   <tr><td><code>/api/leave-requests</code></td><td>휴가 신청·미리보기, 결재, 취소, 잔여 연차</td><td><code>POST</code> 신청<br><code>POST /batch</code> 여러 날짜 신청<br><code>GET /eligibility</code> 신청 가능 여부 미리보기<br><code>GET /pending</code> 결재할 건<br><code>POST /{id}/approve·/reject</code> 승인·반려<br><code>POST /{id}/cancel</code> 취소<br><code>GET /balances/me</code> 내 잔여 연차<br><code>GET /future-count[?employeeId]</code> 끝나지 않은 휴가 수(HR, <a href="#s8-1">8-1 장</a>)</td></tr>
@@ -4064,7 +4064,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>MAINTENANCE</td><td>503</td><td>복원 진행 중</td></tr>
   <tr><td>EXPORT_MAIL_FAILED</td><td>502</td><td>엑셀 비밀번호 메일을 보내지 못해 파일을 내려보내지 않음</td></tr>
   <tr><td>LICENSE_INVALID</td><td>403</td><td>라이선스 무효</td></tr>
-  <tr><td>LICENSE_USER_LIMIT</td><td>409</td><td>라이선스 인원 초과</td></tr>
+  <tr><td>LICENSE_USER_LIMIT</td><td>409</td><td>라이선스 인원 초과(직원 등록·엑셀 등록·복직)</td></tr>
 </table>
 <p class="small">406·415(응답·요청 형식을 맞출 수 없음)는 본문 없이 상태만 보낸다.</p>
 
