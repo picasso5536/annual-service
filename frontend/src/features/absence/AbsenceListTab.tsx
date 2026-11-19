@@ -44,15 +44,15 @@ import {
   maxPeriodLabel,
 } from "./absenceUi";
 
-/** 상태 보기: 기본은 결재 대기와 확정 */
+/** 상태 보기: 기본은 전체(2026-11-19 사용자 요청) */
 const STATUS_FILTERS: { value: string; label: string; statuses: AbsenceStatus[] }[] = [
+  { value: "all", label: "전체", statuses: [] },
   { value: "active", label: "결재 대기 · 확정", statuses: ["PENDING", "APPROVED"] },
   { value: "approved", label: "확정 (승인·등록)", statuses: ["APPROVED"] },
   { value: "pending", label: "결재 대기", statuses: ["PENDING"] },
   { value: "rejected", label: "반려", statuses: ["REJECTED"] },
   { value: "withdrawn", label: "철회", statuses: ["WITHDRAWN"] },
   { value: "cancelled", label: "취소", statuses: ["CANCELLED"] },
-  { value: "all", label: "전체", statuses: [] },
 ];
 
 /** 줄 안의 버튼: 줄 높이를 늘리지 않게(-my-1) */
@@ -69,7 +69,7 @@ const ROW_BUTTON = "-my-1 h-7 px-2";
 export default function AbsenceListTab({ active }: { active: boolean }) {
   const canManage = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
   const today = todayString();
-  const [statusFilter, setStatusFilter] = useState("active");
+  const [statusFilter, setStatusFilter] = useState("all");
   // 휴직은 길어서 기간은 비워 두면 조건 없음(휴가 목록처럼 올해로 묶지 않는다)
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
