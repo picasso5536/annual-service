@@ -4,7 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { awardApi, type AwardItem } from "@/api/awards";
 import { extractErrorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
 import {
   Dialog,
@@ -70,10 +70,6 @@ export default function AwardItemsCard() {
             <Plus className="h-4 w-4" /> 추가
           </Button>
         </div>
-        <CardDescription>
-          직원이 항목을 골라 신청하거나 포상 관리에서 바로 지급합니다. 승인·지급되면 지금 연차 기간 잔여에 더해지고, 기간이
-          끝나면 남은 연차와 함께 소멸합니다.
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <label className="flex items-center justify-between gap-3 rounded-md border p-3">

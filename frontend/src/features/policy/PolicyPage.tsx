@@ -1226,11 +1226,12 @@ function SpecialRuleCard({
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          {typeCode
-            ? "신청할 때 규정 하나를 골라야 하고, 규정 일수까지 쓸 수 있습니다(연차에서 빼지 않음)."
-            : "휴가 종류가 꺼졌거나 연차에서 빼는 방식으로 바뀌어, 신청할 때 쓰이지 않는 규정입니다."}
-        </p>
+        {/* 부가 설명은 없앴다(2026-11-19 사용자 요청). 쓰이지 않는 규정이 된 경우의 안내만 남긴다 */}
+        {!typeCode && (
+          <p className="text-xs text-muted-foreground">
+            휴가 종류가 꺼졌거나 연차에서 빼는 방식으로 바뀌어, 신청할 때 쓰이지 않는 규정입니다.
+          </p>
+        )}
       </CardHeader>
       <CardContent className="space-y-3">
         <RuleTable
