@@ -63,7 +63,7 @@ export default function AwardItemsCard({ showAutoApprove = false }: { showAutoAp
   });
 
   return (
-    <Card>
+    <Card className="flex flex-col">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <CardTitle className="text-base">일반 포상휴가</CardTitle>
@@ -72,7 +72,7 @@ export default function AwardItemsCard({ showAutoApprove = false }: { showAutoAp
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="flex flex-1 flex-col gap-4">
         {showAutoApprove && (
         <label className="flex items-center justify-between gap-3 rounded-md border p-3">
           <span>
@@ -88,7 +88,8 @@ export default function AwardItemsCard({ showAutoApprove = false }: { showAutoAp
         </label>
         )}
 
-        <div className="overflow-hidden rounded-md border">
+        {/* 표 상자는 카드 아래까지 채운다(시스템 설정에서 네 카드 높이를 맞출 때, 2026-11-19) */}
+        <div className="flex-1 overflow-hidden rounded-md border">
           {/* 한 줄로 두고 좁으면 좌우로 민다. 항목이 많아지면 카드가 길어지지 않고 이 상자 안에서 스크롤 */}
           <Table className="whitespace-nowrap" containerClassName={TABLE_SCROLL_BOX}>
             <TableHeader className={TABLE_STICKY_HEADER}>

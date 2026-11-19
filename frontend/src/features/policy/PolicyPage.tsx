@@ -1098,7 +1098,8 @@ function RulesTab() {
     // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다.
     // auto-rows-fr: 카드 높이를 모두 가장 큰 카드에 맞춘다(2026-11-19 사용자 요청: 박스 크기 항상 같게). 표는 TABLE_SCROLL_BOX 높이까지만 커진다
     <div className="grid auto-rows-fr gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-      <Card>
+      {/* 카드 안 표 상자는 테두리를 두르고 카드 아래까지 채운다(2026-11-19 사용자 요청: 일반 포상휴가 카드와 같은 모양, 크기 맞춤) */}
+      <Card className="flex flex-col">
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
             <CardTitle className="text-base">장기근속 포상휴가</CardTitle>
@@ -1107,12 +1108,14 @@ function RulesTab() {
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="flex flex-1 flex-col">
+          <div className="flex-1 overflow-hidden rounded-md border">
           <RuleTable rows={awards.map((a) => ({ id: a.id, cells: [`${a.years}년`, `${a.bonusDays}일`, a.name ?? "-"], values: [a.years, a.bonusDays, a.name] }))}
             headers={["근속", "포상", "명칭"]} onDelete={async (id) => {
               const ok = await confirm({ title: "포상휴가 규칙을 삭제할까요?", confirmText: "삭제", destructive: true });
               if (ok) delAward.mutate(id);
             }} />
+          </div>
         </CardContent>
         {addingAward && <AwardRuleAddDialog onClose={() => setAddingAward(false)} />}
       </Card>
@@ -1217,7 +1220,7 @@ function SpecialRuleCard({
   });
 
   return (
-    <Card>
+    <Card className="flex flex-col">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <CardTitle className="text-base">{typeName} 규정</CardTitle>
@@ -1234,7 +1237,8 @@ function SpecialRuleCard({
           </p>
         )}
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="flex flex-1 flex-col">
+        <div className="flex-1 overflow-hidden rounded-md border">
         <RuleTable
           rows={rules.map((r) => {
             const basis = DAY_BASIS_LABEL[r.dayBasis];
@@ -1254,6 +1258,7 @@ function SpecialRuleCard({
             const ok = await confirm({ title: `${typeName} 규정을 삭제할까요?`, confirmText: "삭제", destructive: true });
             if (ok) remove.mutate(id);
           }} />
+        </div>
       </CardContent>
       {editing && <SpecialRuleEditDialog rule={editing} onClose={() => setEditing(null)} />}
       {adding && typeCode && (
