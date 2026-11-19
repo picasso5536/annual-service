@@ -60,6 +60,7 @@ import {
   TableHeader,
   TableRow,
   TABLE_SCROLL_BOX,
+  TABLE_FIXED_BOX,
   TABLE_STICKY_HEADER,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
@@ -78,9 +79,6 @@ import BackupTab from "./BackupTab";
 import AwardItemsCard from "@/features/award/AwardItemsCard";
 import PositionTab from "./PositionTab";
 import AbsenceTypeTab from "./AbsenceTypeTab";
-
-/** 블랙아웃 표 상자: 높이 고정(TABLE_SCROLL_BOX 의 상한 높이와 같은 24rem), 넘치면 상자 안에서 스크롤 */
-const TABLE_FIXED_BOX = "h-96 overflow-y-auto";
 
 const PORTION_LABEL: Record<LeavePortion, string> = {
   FULL: "종일",
@@ -1099,7 +1097,8 @@ function RulesTab() {
 
   return (
     // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다.
-    // auto-rows-fr: 카드 높이를 모두 가장 큰 카드에 맞춘다(2026-11-19 사용자 요청: 박스 크기 항상 같게). 표는 TABLE_SCROLL_BOX 높이까지만 커진다
+    // auto-rows-fr: 카드 높이를 모두 가장 큰 카드에 맞춘다(2026-11-19 사용자 요청: 박스 크기 항상 같게).
+    // 표 상자는 TABLE_FIXED_BOX 로 높이 고정이라 데이터가 늘어도 카드가 커지지 않고 상자 안에서 스크롤한다(같은 날 후속 요청)
     <div className="grid auto-rows-fr gap-6 lg:grid-cols-2 [&>*]:min-w-0">
       {/* 카드 안 표 상자는 테두리를 두르고 카드 아래까지 채운다(2026-11-19 사용자 요청: 일반 포상휴가 카드와 같은 모양, 크기 맞춤) */}
       <Card className="flex flex-col">
@@ -1114,6 +1113,7 @@ function RulesTab() {
         <CardContent className="flex flex-1 flex-col">
           <div className="flex-1 overflow-hidden rounded-md border">
           <RuleTable rows={awards.map((a) => ({ id: a.id, cells: [`${a.years}년`, `${a.bonusDays}일`, a.name ?? "-"], values: [a.years, a.bonusDays, a.name] }))}
+            containerClassName={TABLE_FIXED_BOX}
             headers={["근속", "포상", "명칭"]} onDelete={async (id) => {
               const ok = await confirm({ title: "포상휴가 규칙을 삭제할까요?", confirmText: "삭제", destructive: true });
               if (ok) delAward.mutate(id);
@@ -1124,7 +1124,7 @@ function RulesTab() {
       </Card>
 
       {/* 일반 포상(항목·자동 승인, 2026-10-23): 장기근속 포상 옆 */}
-      <AwardItemsCard />
+      <AwardItemsCard fixedHeight />
 
       {ruleTypes.map((t) => (
         <SpecialRuleCard key={t.code} typeCode={t.code} typeName={t.name}
@@ -1243,6 +1243,7 @@ function SpecialRuleCard({
       <CardContent className="flex flex-1 flex-col">
         <div className="flex-1 overflow-hidden rounded-md border">
         <RuleTable
+          containerClassName={TABLE_FIXED_BOX}
           rows={rules.map((r) => {
             const basis = DAY_BASIS_LABEL[r.dayBasis];
             const cells = [r.name, `${r.days}일`, DAY_BASIS_SHORT_LABEL[r.dayBasis],
@@ -1377,7 +1378,7 @@ function RuleTable({
   containerClassName = TABLE_SCROLL_BOX,
 }: {
   headers: string[];
-  /** 표 스크롤 상자 클래스. 기본은 높이 상한(TABLE_SCROLL_BOX), 블랙아웃은 높이 고정(TABLE_FIXED_BOX) */
+  /** 표 스크롤 상자 클래스. 기본은 높이 상한(TABLE_SCROLL_BOX), 시스템 설정 카드들은 높이 고정(TABLE_FIXED_BOX) */
   containerClassName?: string;
   /** values: 열마다 정렬에 쓸 값(숫자·날짜 등). 없으면 화면 글자로 정렬 */
   rows: { id: number; cells: string[]; values?: SortValue[]; titles?: (string | undefined)[] }[];

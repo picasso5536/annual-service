@@ -134,6 +134,11 @@ TableCell.displayName = "TableCell";
  * Table 의 containerClassName 에 넣고, 제목 줄은 TABLE_STICKY_HEADER 로 위에 붙여 둔다(2026-11-09 사용자 요청).
  */
 const TABLE_SCROLL_BOX = "max-h-96 overflow-y-auto";
+/**
+ * 높이를 고정한 설정 표 상자(TABLE_SCROLL_BOX 의 상한과 같은 24rem): 줄 수와 상관없이 늘 같은 크기, 넘치면 상자 안에서 스크롤.
+ * 시스템 설정의 포상·경조사·공가·블랙아웃 표(2026-11-19 사용자 요청: 데이터가 늘어도 카드 크기 고정).
+ */
+const TABLE_FIXED_BOX = "h-96 overflow-y-auto";
 /** TABLE_SCROLL_BOX 안에서 스크롤해도 제목 줄이 위에 남게. 제목 칸 바탕이 반투명이라 뒤에 카드 색을 깐다 */
 const TABLE_STICKY_HEADER = "sticky top-0 z-10 bg-card";
 
@@ -178,5 +183,6 @@ export {
   TABLE_WRAP_TEXT,
   TABLE_HEADER_ROW,
   TABLE_SCROLL_BOX,
+  TABLE_FIXED_BOX,
   TABLE_STICKY_HEADER,
 };
