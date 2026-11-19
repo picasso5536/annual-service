@@ -45,6 +45,10 @@ public class AccountStateFilter extends OncePerRequestFilter {
             "POST /api/auth/logout",
             "POST /api/auth/idle-logout",
             "PATCH /api/employees/me/password",
+            // 임시 비밀번호 상태 세션이 남은 브라우저에서도 재설정 링크로 비밀번호를 바꿀 수 있게 허용(2026-11-19 점검 L1)
+            "POST /api/auth/password-reset/request",
+            "POST /api/auth/password-reset/check",
+            "POST /api/auth/password-reset/confirm",
             "GET /api/license");
 
     /** 처음 관리 계정 바꾸기 전(아이디가 아직 admin)에도 허용하는 요청. 비밀번호만 바꾸는 요청은 빼고 첫 로그인 변경을 넣는다. */
@@ -55,6 +59,9 @@ public class AccountStateFilter extends OncePerRequestFilter {
             "POST /api/auth/logout",
             "POST /api/auth/idle-logout",
             "POST /api/auth/initial-account",
+            "POST /api/auth/password-reset/request",
+            "POST /api/auth/password-reset/check",
+            "POST /api/auth/password-reset/confirm",
             "GET /api/license");
 
     /**

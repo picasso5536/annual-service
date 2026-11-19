@@ -37,7 +37,7 @@ PostgreSQL이 `localhost:5432` (db: `annual_leave`, user: `leave`, pw: `leave123
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui (운영(prod)에서는 꺼짐)
 - `bootRun` 은 `local` 프로파일로 실행됩니다. 기본 프로파일은 `prod` 라서 jar를 직접 실행할 때는 `SPRING_PROFILES_ACTIVE=local` 을 지정해야 로컬 설정을 씁니다.
-- 최초 실행 시 Flyway가 스키마를 만들고, 앱(`config/init/*Initializer`)이 시드 데이터(관리자 계정, 기본 정책, 휴가 종류, 공휴일)를 넣습니다.
+- 최초 실행 시 Flyway가 스키마를 만들고 시드 데이터를 넣습니다. 처음 관리 계정(`admin`)과 최상위 부서는 마이그레이션 `V1__baseline.sql` 이, 기본 정책·휴가 종류·경조사·공가 규정은 앱의 `config/init/LeaveDataInitializer` 가, 공휴일은 `HolidayStartupSync` 가(올해 공휴일이 없을 때) 넣습니다.
 
 ### 3) 프론트엔드 실행
 ```bash
@@ -168,7 +168,7 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - **Flyway 마이그레이션**: 개발 중에 쌓인 `V1~V27`을 2026-10-06에 그 결과 스키마 그대로의 `V1__baseline.sql` 하나로 합쳤습니다(운영 DB가 생기기 전). 예전 단계별 변경은 git 이력에 있습니다.
   - 합친 `V1`로 만든 스키마와 기존 `V1~V27`을 차례로 적용한 스키마를 `pg_dump --schema-only`로 비교해 같음을 확인했습니다. 시드 데이터는 처음 관리 계정·최상위 부서만 `V1` 이 넣고(아래), 나머지는 앱(`LeaveDataInitializer`)이 넣습니다.
   - 합치기 전부터 있던 로컬 DB는 데이터를 유지하고 `flyway_schema_history`만 `V1__baseline` 한 줄로 바꿨습니다. 다른 로컬 DB도 같은 방법으로 맞추거나 지우고 새로 만듭니다.
-  - 스키마 변경은 이제 `V1__baseline.sql`을 고치지 않고 `V2`부터 새 버전으로 추가합니다. 지금은 `V2~V36` 이 쌓여 있고(`V34`·`V35` 는 암호화 키가 필요해 자바 마이그레이션), 첫 배포 때도 다시 합치지 않고 그대로 둡니다(2026-11-03 결정). 다음 변경은 `V37` 부터입니다.
+  - 스키마 변경은 이제 `V1__baseline.sql`을 고치지 않고 `V2`부터 새 버전으로 추가합니다. 지금은 `V2~V37` 이 쌓여 있고(`V34`·`V35` 는 암호화 키가 필요해 자바 마이그레이션, `V37` 은 쓰지 않던 옛 칸 정리), 첫 배포 때도 다시 합치지 않고 그대로 둡니다(2026-11-03 결정). 다음 변경은 `V38` 부터입니다.
   - 예외 한 번(2026-11-12, 선임 지시): 처음 관리 계정 INSERT 를 `V1__baseline.sql` 끝에 직접 넣었습니다. 체크섬이 바뀌어 그 전에 만든 로컬·testenv DB 와 백업은 Flyway 확인에서 멈추므로 DB 를 새로 만들어야 합니다. 자세한 것은 `backend/src/main/resources/db/migration/README.md`.
   - **운영 DB가 한 번이라도 생긴 뒤에는 이미 적용된 마이그레이션을 고치거나 합치지 않습니다.** 바꿀 것은 새 버전으로 추가합니다.
 - **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 개발자 문서(구조·빌드와 배포·설정·보안과 암호화·권한·자동 작업·SSE·백업/복원·오류 코드 등) [docs/developer/developer-reference.html](docs/developer/developer-reference.html), 결정 기록 `docs/decisions/`, 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 보안 [SECURITY.md](docs/security/SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md), 테스트 환경 [testenv/README.md](testenv/README.md), 권한별 사용 안내서 `docs/user/`(사원·팀장·인사관리자), 기능 테스트 체크리스트 `docs/testing/`

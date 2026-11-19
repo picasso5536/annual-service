@@ -129,8 +129,10 @@ public class LeaveGrantService {
         }
         LeavePolicy policy = policyService.getActivePolicy();
         List<Employee> targets = employeeRepository.findByStatus(EmployeeStatus.ACTIVE).stream()
-                // 입사 전 기간은 없고, 아직 시작 전인 기간을 부여하면 지금 기간 잔여가 미리 소멸된다
-                .filter(e -> e.getHireDate() == null || year >= e.getHireDate().getYear())
+                // 입사 전 기간은 없고, 아직 시작 전인 기간을 부여하면 지금 기간 잔여가 미리 소멸된다.
+                // 첫 기간은 직원별 부여와 같이 기간 계산기로 센다: 회계 시작이 4월이면 2026-02 입사자의 첫 기간은 2025 다
+                // (예전에는 입사일의 달력 연도로 걸러 이런 직원이 말없이 빠졌다, 2026-11-19 점검 L5)
+                .filter(e -> e.getHireDate() == null || year >= periods.firstYear(e.getHireDate(), policy))
                 .filter(e -> year <= currentYear(e, policy))
                 .toList();
         int count = grantEach(targets, e -> year, policy);

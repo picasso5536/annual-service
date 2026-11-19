@@ -137,6 +137,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Cancel (`LeaveRequestService.cancel`): the owner's cancel follows the owner rules (approved leave: cancel request before start, never after; self-approvers are confirmed at once). HR/SYSTEM_ADMIN cancelling someone else's approved leave is a force cancel (reason required). The force-cancel dialog sends `force=true`, which makes an admin's **own** leave a force cancel too (2026-10-27); `force` from a non-admin is ignored.
 - `LeaveCharges` charges and restores balances per period. A leave can split between `appliedYear` and `appliedYear + 1` (`next_period_deducted_days`).
 - `LeaveMessenger` creates in-app notifications (`notification/`). Mail is sent after commit via events and `@TransactionalEventListener` in `mail/*MailService`.
+  - Mail never goes to SYSTEM_ADMIN holders (2026-11-19 user decision): `mail/SystemAdminMailGuardConfig` wraps the `JavaMailSender` bean in `SystemAdminRecipientFilter`, which drops their To/Cc/Bcc (by role rows + `findByEmail`) and skips a mail with no one left. In-app notifications still reach them.
   - SMTP STARTTLS: `MAIL_STARTTLS` (app default `false` for local and testenv mailpit, `true` in `docker-compose.prod.yml`). `MAIL_STARTTLS_REQUIRED` follows it unless set, so prod never falls back to plaintext (ZAP Z3).
   - Notification `type` and `link` drive the frontend bell (action button, title color).
 
@@ -243,6 +244,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `docs/decisions/2026-10-14-security-review.md`: security review items (H/M/L numbers are IDs local to that review).
   - When an item is fixed or decided, add a row to its 결정·진행 table with the commit.
   - The old checklist `docs/security/todoList.md` was moved to Notion and dropped (2026-10-28 user decision). Don't recreate it or link to it.
+- `docs/decisions/2026-11-19-fable-review.md`: 2026-11-19 static review (code L1–L5, doc A/B/C). After its fixes are merged, run the vulnerability review once more (user, 2026-11-19).
+  - Developer-reference items (B2, B3, B5, B7, C) go to the developer-doc session.
 - `docs/decisions/2026-11-03-zap-active-scan.md`: ZAP findings (Z1…), the scan log, false positives and items left as is with reasons, and what ZAP can't see (login endpoint, access logs, SMTP).
 - `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
 - `docs/testing/functional-test-checklist*.md`: manual test checklists the user ticks on testenv. Add items for new user-visible behavior.

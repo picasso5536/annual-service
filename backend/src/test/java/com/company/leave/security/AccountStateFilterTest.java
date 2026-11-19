@@ -203,6 +203,32 @@ class AccountStateFilterTest {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    // 임시 비밀번호로 로그인만 하고 탭을 닫은 브라우저(또는 같이 쓰는 PC)에서 재설정 링크를 열면, 남은 세션 때문에
+    // 재설정 저장이 "비밀번호를 변경한 뒤 이용할 수 있습니다."로 막혔다(2026-11-19 점검 L1). 재설정은 로그인과 무관해야 한다.
+    @ParameterizedTest(name = "{0} {1} (처음 관리 계정={2})")
+    @DisplayName("비밀번호 변경 또는 첫 로그인 변경이 남은 세션이어도 비밀번호 재설정 요청은 통과한다")
+    @CsvSource({
+        "POST, /api/auth/password-reset/request, false",
+        "POST, /api/auth/password-reset/check, false",
+        "POST, /api/auth/password-reset/confirm, false",
+        "POST, /api/auth/password-reset/request, true",
+        "POST, /api/auth/password-reset/check, true",
+        "POST, /api/auth/password-reset/confirm, true",
+    })
+    void pendingChangeSessionStillAllowsPasswordReset(String method, String uri, boolean initialAccount)
+            throws Exception {
+        // given: 비밀번호 변경이 필요한 직원, 또는 아직 아이디가 admin 인 처음 관리 계정의 세션이 남아 있다
+        sessionLogin(initialAccount ? initialAdmin() : employee(EmployeeStatus.ACTIVE, true));
+
+        // when: 같은 브라우저에서 비밀번호 재설정 요청을 보낸다
+        MockFilterChain chain = new MockFilterChain();
+        MockHttpServletResponse response = run(method, uri, chain);
+
+        // then: 403 으로 막지 않고 다음 단계로 넘긴다
+        assertThat(chain.getRequest()).isNotNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     // 퇴사 처리 뒤 남은 세션으로 계속 쓰지 못하게, 다음 요청에서 바로 세션을 지우고 로그인 화면으로 보낸다.
     @Test
     @DisplayName("퇴사자는 세션을 지우고 401")

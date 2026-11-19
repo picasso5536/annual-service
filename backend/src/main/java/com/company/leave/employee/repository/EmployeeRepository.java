@@ -58,6 +58,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, Emplo
     List<Long> findIdsByAnyRoleAndStatus(@Param("roles") java.util.Collection<Role> roles,
                                          @Param("status") EmployeeStatus status);
 
+    /** 이 역할의 권한 줄이 있는 직원 ID(재직 상태와 상관없이). 메일에서 시스템 관리자를 빼는 데 쓴다(2026-11-19). */
+    @Query("select distinct r.employee.id from RoleAssignment r where r.role = :role")
+    List<Long> findIdsByRole(@Param("role") Role role);
+
     /**
      * 사용자 생성·퇴사 복원 직렬화용 트랜잭션 advisory lock (라이선스 인원 TOCTOU 방지).
      * 커밋/롤백 시 자동 해제된다. (PostgreSQL 전용)

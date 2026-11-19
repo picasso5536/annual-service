@@ -53,8 +53,9 @@ public final class TeamDtos {
 
     /**
      * 저장. 보낸 것만 바꾼다(departments 에 없는 부서는 그대로). 맡지 않은 부서를 보내면 FORBIDDEN.
+     * 목록 안의 빈 칸({@code [null]})은 400 으로 막는다(목록에 붙은 @Valid 만으로는 null 칸을 거르지 못해 500 이 났다, 2026-11-19 점검 L3).
      */
-    public record SaveRequest(@Valid @Size(max = 200) List<DepartmentSwitches> departments) {
+    public record SaveRequest(@Size(max = 200) List<@NotNull @Valid DepartmentSwitches> departments) {
     }
 
     /**
