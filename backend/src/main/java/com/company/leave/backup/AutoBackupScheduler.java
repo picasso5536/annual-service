@@ -21,7 +21,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 /**
  * 자동 백업 스케줄. 다른 배치처럼 고정 cron(@Scheduled)이 아니라, 설정값으로 {@link TaskScheduler} 에 등록하고
  * 설정이 바뀌면 기존 예약을 취소하고 다시 등록한다(재시작 불필요). 실행 결과는 자동화 탭에 "자동 백업"으로 남고,
- * 실패하면 시스템 관리자·인사관리자에게 알림·메일을 보낸다.
+ * 실패하면 시스템 관리자·인사관리자에게 앱 알림, 인사관리자에게 메일을 보낸다.
  */
 @Component
 @RequiredArgsConstructor

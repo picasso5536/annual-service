@@ -76,7 +76,7 @@ public class AutomationService {
                         policy.isPromotionEnabled() ? State.ON : State.OFF),
                 job(runs, JobRunRecorder.BACKUP_AUTO, "자동 백업", backup.schedule().label(),
                         "DB 전체를 서버 백업 폴더에 파일로 저장하고, 보관 기간이 지난 자동 백업을 지웁니다. 실패하면 "
-                                + "시스템 관리자·인사관리자에게 알림과 메일을 보냅니다. 설정은 백업 탭에서 바꿉니다.",
+                                + "시스템 관리자·인사관리자에게 알림을, 인사관리자에게 메일을 보냅니다. 설정은 백업 탭에서 바꿉니다.",
                         backup.isEnabled() ? State.ON : State.OFF),
                 job(runs, JobRunRecorder.RESET_TOKEN_CLEANUP, "비밀번호 재설정 링크 정리", "매일 04:30",
                         "비밀번호 찾기 메일로 보낸 재설정 링크 가운데 이미 썼거나 유효 시간(30분)이 지난 것을 지웁니다. "

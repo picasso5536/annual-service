@@ -6,11 +6,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-/** 백업·복원 안내 메일(받는 사람: 자동 백업 실패는 시스템 관리자·인사관리자, 복원 완료는 인사관리자, 복원 안내는 전 직원). */
+/** 백업·복원 안내 메일(받는 사람: 자동 백업 실패는 인사관리자(시스템 관리자는 앱 알림만, 메일 차단 2026-11-19), 복원 완료는 인사관리자, 복원 안내는 전 직원). */
 public final class BackupMailTemplates {
 
     private static final String PREFIX = "[연차관리] ";
-    private static final String AUDIENCE = "시스템 관리자·인사관리자";
+    private static final String AUDIENCE = "인사관리자";
     /** 복원은 시스템 관리자만 할 수 있어(본인은 화면에서 결과를 본다) 완료 안내는 인사관리자에게만 */
     private static final String RESTORE_AUDIENCE = "인사관리자";
     private static final String ALL_STAFF = "재직 중인 전 직원";
