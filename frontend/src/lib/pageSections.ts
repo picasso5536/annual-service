@@ -43,7 +43,7 @@ export const AWARD_TABS: PageSection[] = [
  * "휴직 목록"도 "휴가 목록"과 같은 범위(인사관리자는 전 직원, 팀장은 맡은 직원, 2026-11-17 사용자 요청)
  */
 export const APPROVAL_TABS: PageSection[] = [
-  { value: "pending", label: "결재 대기" },
+  { value: "pending", label: "휴가 결재" },
   { value: "award", label: "포상 결재" },
   { value: "absence", label: "휴직 결재" },
   { value: "list", label: "휴가 목록" },

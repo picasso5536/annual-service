@@ -413,8 +413,8 @@ public final class LeaveMailTemplates {
     public static Mail batchApprovalRequest(Info info, String domain, String baseUrl, boolean first) {
         Content content = content("휴가 결재 요청", first
                         ? List.of(info.applicantName() + "님이 휴가를 신청했습니다.",
-                                "함께 신청한 다른 날짜는 이 메일에 답장으로 한 건씩 옵니다. 관리 › 결재 대기에서 건마다 결재를 부탁드립니다.")
-                        : List.of(info.applicantName() + "님이 함께 신청한 휴가입니다.", "관리 › 결재 대기에서 결재를 부탁드립니다."),
+                                "함께 신청한 다른 날짜는 이 메일에 답장으로 한 건씩 옵니다. 관리 › 휴가 결재에서 건마다 결재를 부탁드립니다.")
+                        : List.of(info.applicantName() + "님이 함께 신청한 휴가입니다.", "관리 › 휴가 결재에서 결재를 부탁드립니다."),
                 null, info, List.of(), "결재 대기", APPROVALS, baseUrl, "/approvals");
         return threadMail(info, Thread.APPROVER, domain, content, first);
     }
