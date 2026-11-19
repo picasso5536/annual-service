@@ -1,5 +1,7 @@
 package com.company.leave.report;
 
+import com.company.leave.absence.domain.LeaveOfAbsence;
+import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.repository.HolidayRepository;
 import com.company.leave.common.exception.BusinessException;
@@ -73,7 +75,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       종일은 날짜 값, 반차는 "날짜(반차)", 시간차는 "날짜(2h)" 글자. 사용·남은 연차는 엑셀 수식이다.
  *       아래에 경조사·공가·병가 사용 내역 표</li>
  *   <li>그 뒤 직원마다 시트 "이름_팀"(개인별 휴가 사용 대장): 기본 정보, 요약(수식), 연차 사용 내역(날마다 한 줄),
- *       경조사·공가·병가 사용 내역</li>
+ *       경조사·공가·병가 사용 내역, 기간과 겹치는 승인된 휴직 내역(종류·연차 계산)</li>
  *   <li>연차 사용: 연차처럼 차감하는 종류(연차·반차·시간차 등)의 승인된 휴가 중 그 직원의 지금 연차 기간 안의 날.
  *       여러 날 휴가는 주말·공휴일을 뺀 날마다 한 칸. 경조사·공가·병가 표도 그 직원의 연차 기간 안에 시작한 승인된 휴가</li>
  *   <li>기준일(올해는 오늘, 지난해는 12월 31일) 뒤의 날은 파란 굵은 글씨(승인된 예정 일정)</li>
@@ -119,10 +121,17 @@ public class LeaveReportService {
             "* 승인된 휴가만 표시합니다(결재 대기·반려 제외). 파란 굵은 날짜 = 승인됐지만 아직 쓰지 않은 예정 휴가"
                     + "(기준일 뒤, 연차 사용에 이미 포함).",
             "* 날짜 뒤 (반차)는 0.5일, (1h~3h)는 시간차(1일 = 8시간 환산).",
-            "* 경조사·공가·병가는 연차에서 차감되지 않습니다. 미사용 연차는 다음 기산일에 소멸(이월 없음)."};
+            "* 경조사·공가·병가는 연차에서 차감되지 않습니다. 미사용 연차는 다음 기산일에 소멸(이월 없음).",
+            "* 휴직 내역은 이 연차 기간과 겹치는 승인된 휴직입니다. 비율 차감 휴직은 휴직한 근무일만큼 다음 연차가 줄고, "
+                    + "출근 인정 휴직은 줄지 않습니다."};
     static final String CONDOLENCE_TITLE = "경조사 사용 내역";
     static final String OFFICIAL_TITLE = "공가 사용 내역";
     static final String SICK_TITLE = "병가 사용 내역";
+    /** 개인 시트 맨 아래 휴직 표(docs/decisions/2026-11-17-leave-of-absence.md 결정 9) */
+    static final String ABSENCE_TITLE = "휴직 내역";
+    /** 휴직 표 연차 계산 칸: 신청 때 종류 값(기록에 남긴 스냅샷) */
+    static final String ABSENCE_ATTENDANCE = "출근 인정";
+    static final String ABSENCE_REDUCES = "비율 차감";
     static final String NONE = "내역 없음";
     static final String NO_DEPARTMENT = "부서 없음";
     /** 팀장이 맡은 팀 밖의 부서·사용자를 고름 */
@@ -164,6 +173,8 @@ public class LeaveReportService {
     private final HolidayRepository holidayRepository;
     private final WorkdayCalculator workdayCalculator;
     private final PolicyService policyService;
+    /** 개인 시트 휴직 내역 표 */
+    private final LeaveOfAbsenceRepository absenceRepository;
 
     /** 사용일 한 칸: 날짜, 단위(종일·반차·시간차), 시간차 시간, 차감 일수(종일 1, 반차 0.5, 시간차 시간 ÷ 8), 원래 신청. */
     record UsedDay(LocalDate date, DayPortion portion, int hours, BigDecimal days, LeaveRequest request) {
@@ -201,10 +212,10 @@ public class LeaveReportService {
         }
     }
 
-    /** 직원 한 명: 기간·잔액, 연차 사용일, 경조사·공가·병가 */
+    /** 직원 한 명: 기간·잔액, 연차 사용일, 경조사·공가·병가, 기간과 겹치는 승인된 휴직 */
     private record Person(Employee employee, LeavePeriodCalculator.Period period, LeaveBalance balance,
                           List<UsedDay> days, List<LeaveRequest> condolences, List<LeaveRequest> officials,
-                          List<LeaveRequest> sick) {
+                          List<LeaveRequest> sick, List<LeaveOfAbsence> absences) {
 
         /** 사용일 칸 합계(요약 시트 "사용" 수식과 같은 값) */
         BigDecimal counted() {
@@ -302,15 +313,31 @@ public class LeaveReportService {
         for (LeaveRequest req : requestRepository.findApprovedBetween(from, to)) {
             byEmployee.computeIfAbsent(req.getEmployee().getId(), k -> new ArrayList<>()).add(req);
         }
+        Map<Long, List<LeaveOfAbsence>> absencesByEmployee = new HashMap<>();
+        for (LeaveOfAbsence a : absenceRepository.findApprovedBetween(from, to)) {
+            absencesByEmployee.computeIfAbsent(a.getEmployee().getId(), k -> new ArrayList<>()).add(a);
+        }
         List<Person> people = new ArrayList<>();
         for (LeaveBalanceService.PeriodBalance pb : rows) {
             List<LeaveRequest> requests = byEmployee.getOrDefault(pb.employee().getId(), List.of());
             people.add(new Person(pb.employee(), pb.period(), pb.balance(), usedDays(requests, pb.period(), holidays),
                     ruleUses(requests, pb.period(), CONDOLENCE_CODE, true),
                     ruleUses(requests, pb.period(), OFFICIAL_CODE, true),
-                    ruleUses(requests, pb.period(), SICK_CODE, false)));
+                    ruleUses(requests, pb.period(), SICK_CODE, false),
+                    absences(absencesByEmployee.getOrDefault(pb.employee().getId(), List.of()), pb.period())));
         }
         return people;
+    }
+
+    /**
+     * 그 직원의 연차 기간과 하루라도 겹치는 승인된 휴직, 시작일 순. 휴가 표(기간 안에 시작한 것)와 달리 기간 전에 시작해
+     * 이어지는 휴직도 넣는다: 휴직은 길어서(육아휴직 1년 등) 시작일로만 고르면 기간 내내 휴직인 사람이 "내역 없음"이 된다.
+     */
+    private static List<LeaveOfAbsence> absences(List<LeaveOfAbsence> absences, LeavePeriodCalculator.Period period) {
+        return absences.stream()
+                .filter(a -> !a.getStartDate().isAfter(period.end()) && !a.getEndDate().isBefore(period.start()))
+                .sorted(Comparator.comparing(LeaveOfAbsence::getStartDate))
+                .toList();
     }
 
     /** 연차처럼 차감하는 종류를 근무일마다 펼쳐 기간 안의 날만 날짜순으로. */
@@ -614,6 +641,8 @@ public class LeaveReportService {
         int officialLast = officialTop + 1 + Math.max(1, p.officials().size());
         int sickTop = officialLast + 3;
         int sickLast = sickTop + 1 + Math.max(1, p.sick().size());
+        int absenceTop = sickLast + 3;
+        int absenceLast = absenceTop + 1 + Math.max(1, p.absences().size());
 
         Row sumHeader = row(sheet, 7, 19.5);
         String[] sumLabels = {"연차", "추가일", "전체 연차", "연차 사용", "잔여", "사용률", "경조사", "공가", "병가"};
@@ -668,14 +697,16 @@ public class LeaveReportService {
         personalRuleTable(sheet, s, condolenceTop, CONDOLENCE_TITLE, p.condolences(), true);
         personalRuleTable(sheet, s, officialTop, OFFICIAL_TITLE, p.officials(), true);
         personalRuleTable(sheet, s, sickTop, SICK_TITLE, p.sick(), false);
-        // 표마다 바깥 테두리를 조금 진하게(기본 정보·요약·연차 사용 내역·경조사·공가·병가)
+        personalAbsenceTable(sheet, s, absenceTop, p.absences());
+        // 표마다 바깥 테두리를 조금 진하게(기본 정보·요약·연차 사용 내역·경조사·공가·병가·휴직)
         s.outline(sheet, 4, 5, B, B + 9);
         s.outline(sheet, 7, 8, B, B + 8);
         s.outline(sheet, usedTop + 1, usedLast, B, B + 9);
         s.outline(sheet, condolenceTop + 1, condolenceLast, B, B + 7);
         s.outline(sheet, officialTop + 1, officialLast, B, B + 7);
         s.outline(sheet, sickTop + 1, sickLast, B, B + 7);
-        int end = sickLast + 1;
+        s.outline(sheet, absenceTop + 1, absenceLast, B, B + 7);
+        int end = absenceLast + 1;
         for (String text : PERSONAL_NOTES) {
             note(sheet, s, ++end, text);
         }
@@ -719,6 +750,43 @@ public class LeaveReportService {
             styled(row.createCell(B + 5), s.days(band, false)).setCellValue(req.getDays().doubleValue());
             dateCell(styled(row.createCell(B + 6), s.date(band, false)), req.getCreatedAt());
             dateCell(styled(row.createCell(B + 7), s.date(band, false)), req.getApprovedAt());
+            merge(sheet, r);
+        }
+    }
+
+    /**
+     * 개인 시트 휴직 내역 표(경조사 표와 같은 모양): No · 휴직 기간(C:D) · 종류(E:F) · 연차 계산 · 신청일 · 승인일.
+     * 연차 계산은 신청 때 종류 값(출근 인정 / 비율 차감). 승인일은 결재·직접 등록한 날(자동 승인이면 신청일과 같다).
+     * 사유는 넣지 않는다: 휴직 사유는 개인 사정(건강·가족)이 많아 화면에서도 인사관리자만 본다.
+     */
+    private static void personalAbsenceTable(Sheet sheet, Styles s, int top, List<LeaveOfAbsence> absences) {
+        styled(row(sheet, top, 17.15).createCell(B), s.section)
+                .setCellValue(ABSENCE_TITLE + "  (" + absences.size() + "건)");
+        Row header = row(sheet, top + 1, 19.5);
+        String[] labels = {"No", "휴직 기간", "", "종류", "", "연차 계산", "신청일", "승인일"};
+        for (int i = 0; i < labels.length; i++) {
+            styled(header.createCell(B + i), s.header).setCellValue(labels[i]);
+        }
+        merge(sheet, top + 1);
+        int r = top + 2;
+        if (absences.isEmpty()) {
+            noneRow(sheet, s, r, labels.length);
+            merge(sheet, r);
+            return;
+        }
+        for (int n = 0; n < absences.size(); n++, r++) {
+            LeaveOfAbsence a = absences.get(n);
+            boolean band = n % 2 == 1;
+            Row row = row(sheet, r, 15);
+            styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
+            styled(row.createCell(B + 1), s.text(band, false)).setCellValue(a.getStartDate() + " ~ " + a.getEndDate());
+            styled(row.createCell(B + 2), s.text(band, false));
+            styled(row.createCell(B + 3), s.plain(band)).setCellValue(orDash(a.getTypeName()));
+            styled(row.createCell(B + 4), s.plain(band));
+            styled(row.createCell(B + 5), s.text(band, false))
+                    .setCellValue(a.isCountsAsAttendance() ? ABSENCE_ATTENDANCE : ABSENCE_REDUCES);
+            dateCell(styled(row.createCell(B + 6), s.date(band, false)), a.getCreatedAt());
+            dateCell(styled(row.createCell(B + 7), s.date(band, false)), a.getDecidedAt());
             merge(sheet, r);
         }
     }

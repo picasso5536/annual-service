@@ -51,6 +51,14 @@ public interface LeaveOfAbsenceRepository extends JpaRepository<LeaveOfAbsence, 
     List<Long> findEmployeeIdsOnApprovedAbsence(@Param("date") LocalDate date);
 
     /**
+     * 모든 직원의 확정(승인)된 휴직 중 [from, to](양 끝 포함)와 하루라도 겹치는 것, 시작일순(리포트 엑셀 "휴직 내역" 표).
+     */
+    @Query("select a from LeaveOfAbsence a"
+            + " where a.status = com.company.leave.absence.domain.AbsenceStatus.APPROVED"
+            + " and a.startDate <= :to and a.endDate >= :from order by a.startDate, a.id")
+    List<LeaveOfAbsence> findApprovedBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
      * 이 직원의 확정(승인)된 휴직 중 신청 때 종류가 "비율 차감"(출근 인정 아님)이던 것, 시작일순. 다음 연차를 줄이는 휴직이다
      * (휴직 결정 8). 지금 종류 값이 아니라 기록에 남긴 값으로 고른다.
      */

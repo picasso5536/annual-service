@@ -1,5 +1,6 @@
 package com.company.leave.employee;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.common.validation.PhoneNumber;
@@ -7,6 +8,7 @@ import com.company.leave.common.validation.SingleLine;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
@@ -60,7 +62,9 @@ public class EmployeeExcelService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final String[] HEADERS =
-            {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한"};
+            {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한", "상태"};
+    /** 상태 칸의 휴직(오늘 확정된 휴직 기간 안). 재직·퇴사는 {@link EmployeeStatus#label()} */
+    static final String ON_ABSENCE = "휴직";
     /** 부서 경로 구분(내보내기). 가져오기는 "›" 와 ">" 둘 다 받는다 */
     static final String PATH_SEPARATOR = " › ";
     /** 사번 기능 삭제 전 양식: 3번째 열이 "사번". 이 열은 건너뛰고 읽는다. */
@@ -79,6 +83,8 @@ public class EmployeeExcelService {
     private final DepartmentRepository departmentRepository;
     /** 직급 이름 → 직급(V32) */
     private final PositionRepository positionRepository;
+    /** 상태 칸의 휴직(오늘 확정된 휴직 기간 안인 직원) */
+    private final AbsenceStatusLookup absenceLookup;
     /** 화면 등록과 같은 입력 검사(@Email·@Size 등). 행마다 서비스에 넘기기 전에 확인한다 */
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
     private final DataFormatter formatter = new DataFormatter();
@@ -96,6 +102,7 @@ public class EmployeeExcelService {
             }
             int r = 1;
             Map<Long, String> paths = departmentPaths();
+            Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsenceToday();
             // 관리 전용 계정(admin)은 내보내지 않는다. 다시 올리면 시스템 관리자 권한 제한에 걸린다
             for (var e : employees.getContent().stream().filter(x -> !x.systemAccount()).toList()) {
                 Row row = sheet.createRow(r++);
@@ -112,6 +119,9 @@ public class EmployeeExcelService {
                 // 권한도 쉼표로(예: "인사관리자, 팀장"). 줄이 없으면 사원
                 row.createCell(6).setCellValue(e.roles().isEmpty() ? Role.EMPLOYEE.label()
                         : e.roles().stream().map(Role::label).collect(Collectors.joining(", ")));
+                // 상태: 재직 · 휴직(오늘 확정된 휴직 기간 안) · 퇴사. 보기 전용이라 가져오기에서는 읽지 않는다
+                // (docs/decisions/2026-11-17-leave-of-absence.md 결정 9)
+                row.createCell(7).setCellValue(statusLabel(e.status(), onAbsence.contains(e.id())));
             }
             for (int i = 0; i < HEADERS.length; i++) {
                 sheet.autoSizeColumn(i);
@@ -126,6 +136,14 @@ public class EmployeeExcelService {
         }
     }
 
+    /** 상태 칸: 퇴사가 먼저(퇴사자는 휴직 기록이 남아 있어도 퇴사), 재직 중 오늘 휴직이면 휴직 */
+    static String statusLabel(EmployeeStatus status, boolean onAbsenceToday) {
+        if (status == EmployeeStatus.RESIGNED) {
+            return EmployeeStatus.RESIGNED.label();
+        }
+        return onAbsenceToday ? ON_ABSENCE : EmployeeStatus.ACTIVE.label();
+    }
+
     /**
      * 엑셀 파일로 사용자를 일괄 등록한다.
      * <p>여기에 @Transactional 을 걸지 않는다: 걸면 행마다 호출하는 {@code employeeService.create()}
@@ -133,6 +151,7 @@ public class EmployeeExcelService {
      * 표시되어 커밋 시 전체가 UnexpectedRollbackException 으로 실패한다. 트랜잭션을 두지 않으면
      * 각 create() 가 독립 트랜잭션으로 실행되어, 실패한 행만 롤백되고 나머지는 정상 등록된다.
      * <p>제목 행의 3번째 열이 "사번"인 예전 양식은 그 열을 건너뛰고 읽는다(사번 값은 버림).
+     * <p>내보낸 파일 마지막의 "상태" 칸(재직·휴직·퇴사)은 읽지 않는다. 올린 사람은 늘 재직으로 등록된다.
      */
     public ImportResult importFrom(InputStream in) {
         List<String> errors = new ArrayList<>();
