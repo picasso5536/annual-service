@@ -1,7 +1,7 @@
 import { Award, Ban, CalendarDays, Clock, Database, FileText, Gift, Settings, Tag, UserMinus, type LucideIcon } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
-import { cn } from "@/lib/utils";
+import { SecondSidebar } from "@/components/SecondSidebar";
 
 /** 시스템 설정 각 탭의 아이콘과 설명(넓은 화면의 두 번째 사이드바·탭 제목). 순서·이름은 POLICY_TABS */
 const POLICY_TAB_META: Record<string, { icon: LucideIcon; description: string }> = {
@@ -27,42 +27,19 @@ function tabHref(value: string) {
 }
 
 /**
- * 시스템 설정의 두 번째 사이드바(1280px 이상, 메뉴 바로 오른쪽). 그보다 좁으면 화면 안의 가로 탭을 쓴다:
- * 노트북 폭(1024px)에서 두 사이드바를 함께 두면 표가 너무 좁아진다
- * (2026-10-21 사용자 요청: 이중 사이드바는 이 화면만).
+ * 시스템 설정의 두 번째 사이드바(1280px 이상, 메뉴 바로 오른쪽). 그보다 좁으면 화면 안의 가로 탭을 쓴다
+ * (2026-10-21 사용자 요청). 모양은 운영 › 관리와 같은 SecondSidebar.
  */
 export function PolicySideNav() {
   const [params] = useSearchParams();
   const current = sectionOf(POLICY_TABS, params.get("tab")).value;
-  return (
-    // 바탕은 메뉴(흰색)와 구분되는 아주 옅은 파랑 #FAFBFF(2026-10-21 사용자 요청)
-    <aside className="fixed inset-y-0 left-64 z-20 hidden w-56 flex-col border-r bg-[#FAFBFF] xl:flex">
-      <div className="flex h-16 items-center px-5">
-        <p className="text-base font-bold">시스템 설정</p>
-      </div>
-      <nav aria-label="시스템 설정" className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-        {POLICY_TABS.map((t) => {
-          const Icon = policyTabMeta(t.value).icon;
-          const active = t.value === current;
-          return (
-            <Link
-              key={t.value}
-              to={tabHref(t.value)}
-              replace
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-sm transition-colors",
-                active
-                  ? "border-primary bg-primary/10 font-medium text-primary"
-                  : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {t.label}
-            </Link>
-          );
-        })}
-      </nav>
-    </aside>
-  );
+  const items = POLICY_TABS.map((t) => ({
+    key: t.value,
+    to: tabHref(t.value),
+    label: t.label,
+    icon: policyTabMeta(t.value).icon,
+    active: t.value === current,
+    replace: true,
+  }));
+  return <SecondSidebar title="시스템 설정" sections={[{ items }]} />;
 }

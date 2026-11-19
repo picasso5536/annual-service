@@ -7,9 +7,7 @@ import QueryError from "@/components/QueryError";
 import axios from "axios";
 import { AlertTriangle, CalendarPlus, Check, X, Inbox, Search } from "lucide-react";
 import { leaveApi } from "@/api/leave";
-import { awardApi } from "@/api/awards";
 import { AwardApprovalTab } from "@/features/award/AwardsPage";
-import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
 import AbsenceApprovalTab from "@/features/absence/AbsenceApprovalTab";
 import AbsenceListTab from "@/features/absence/AbsenceListTab";
 import { Button } from "@/components/ui/button";
@@ -18,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   PagedTableBox,
   Table,
@@ -101,17 +99,13 @@ export default function ApprovalsPage() {
   const qc = useQueryClient();
   const canRegister = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
   const [registering, setRegistering] = useState(false);
-  const [params, setParams] = useSearchParams();
+  // 탭은 주소(?tab=)로 고른다. 탭 목록은 화면에 두지 않고 운영 › 관리의 두 번째 사이드바(좁은 화면은 화면 위 가로 탭)에 있다
+  // (2026-11-19 사용자 결정). 건수도 거기에 붙는다
+  const [params] = useSearchParams();
   // 포상 결재 탭은 인사관리자·시스템 관리자만(팀장이 ?tab=award 로 와도 결재 대기로)
   const tabs = approvalTabs(canRegister);
-  const tab = sectionOf(tabs, params.get("tab")).value;
-  const { data: pendingAwards = [] } = useQuery({
-    queryKey: ["awards", "list", "PENDING"],
-    queryFn: () => awardApi.list(["PENDING"]),
-    enabled: canRegister,
-  });
-  // 휴직 결재 대기(팀장 이상 모두, 휴가와 같은 결재자). 탭 이름 옆 건수와 메뉴 "대기 N"이 같은 데이터
-  const { data: pendingAbsences = [] } = useQuery({ queryKey: PENDING_ABSENCES_KEY, queryFn: absenceApi.pending });
+  const current = sectionOf(tabs, params.get("tab"));
+  const tab = current.value;
 
   const [deciding, setDeciding] = useState<DecisionTarget | null>(null);
 
@@ -151,7 +145,8 @@ export default function ApprovalsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">결재함</h1>
+          {/* 제목은 지금 고른 결재 항목(예전 "결재함" 메뉴가 없어져 탭 이름이 화면 이름이다) */}
+          <h1 className="text-2xl font-bold">{current.label}</h1>
           <p className="text-sm text-muted-foreground">
             휴가·휴직 신청{canRegister && "과 포상 신청"}을 승인하거나 반려합니다. 결재자 한 명이 승인하면 확정됩니다.
           </p>
@@ -163,18 +158,8 @@ export default function ApprovalsPage() {
         )}
       </div>
 
-      {/* 탭은 주소(?tab=list)와 맞춘다: 상단 위치 표시가 지금 탭을 보여 준다 */}
-      <Tabs value={tab} onValueChange={(v) => setParams(v === "pending" ? {} : { tab: v }, { replace: true })}>
-        <TabsList>
-          {tabs.map((t) => (
-            <TabsTrigger key={t.value} value={t.value}>
-              {t.label}
-              {t.value === "pending" && pending.length > 0 && ` (${pending.length})`}
-              {t.value === "award" && pendingAwards.length > 0 && ` (${pendingAwards.length})`}
-              {t.value === "absence" && pendingAbsences.length > 0 && ` (${pendingAbsences.length})`}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      {/* 탭은 주소(?tab=list)와 맞춘다: 상단 위치 표시와 두 번째 사이드바가 지금 탭을 보여 준다 */}
+      <Tabs value={tab}>
         {canRegister && (
           <TabsContent value="award">
             <AwardApprovalTab />

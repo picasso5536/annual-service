@@ -5,12 +5,9 @@ import {
   CalendarDays,
   LayoutDashboard,
   CalendarCheck2,
-  Inbox,
-  Users,
-  Building2,
+  Briefcase,
   Settings,
   BarChart3,
-  Gift,
   ShieldCheck,
   LogOut,
   Menu,
@@ -18,7 +15,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
-  CirclePause,
   UserCog,
   UsersRound,
   X,
@@ -26,15 +22,11 @@ import {
 import { useAuthStore } from "@/store/auth";
 import { useRealtime } from "@/lib/useRealtime";
 import { dashboardApi } from "@/api/dashboard";
-import { leaveApi } from "@/api/leave";
-import { awardApi } from "@/api/awards";
-import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
 import { formatDays, formatGrantSummary } from "@/lib/leaveFormat";
 import { ROLE_LABEL, mustChangeAccount, type Role } from "@/types";
 import { cn } from "@/lib/utils";
 import { LOGO_SRC } from "@/lib/brand";
 import {
-  APPROVAL_TABS,
   AWARD_TABS,
   CALENDAR_VIEWS,
   MY_LEAVES_TABS,
@@ -42,11 +34,12 @@ import {
   REPORT_TABS,
   SETTINGS_TABS,
   TEAM_TABS,
-  approvalTabs,
   reportTabs,
   sectionOf,
   type PageSection,
 } from "@/lib/pageSections";
+import { SECOND_SIDEBAR_MAIN_PADDING } from "@/components/SecondSidebar";
+import { AdminNavTabs, AdminSideNav, isAdminNavPath, useAdminNav, usePendingCounts } from "./adminNav";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -68,27 +61,27 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   roles?: Role[];
   end?: boolean;
-  /** 메뉴 묶음: 업무, 관리, 계정(아래 내 이름 메뉴에서도 연다). 묶음마다 접고 펼 수 있다 */
+  /** 메뉴 묶음: 업무, 운영, 계정(아래 내 이름 메뉴에서도 연다). 묶음마다 접고 펼 수 있다 */
   group: "work" | "admin" | "account";
+  /**
+   * 운영 › 관리: 결재와 사용자·부서·포상·휴직 관리를 두 번째 사이드바로 묶은 항목(adminNav.tsx).
+   * 갈 곳(to)과 보일지는 역할에 따라 정해지고, 그 화면들 어디에 있든 선택된 것으로 칠한다
+   */
+  adminNav?: boolean;
 }
 
 const NAV: NavItem[] = [
   { to: "/", label: "대시보드", icon: LayoutDashboard, end: true, group: "work" },
   { to: "/calendar", label: "캘린더", icon: CalendarDays, group: "work" },
   { to: "/my-leaves", label: "내 휴가", icon: CalendarCheck2, group: "work" },
-  { to: "/approvals", label: "결재함", icon: Inbox, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "work" },
   // 사원은 같은 부서 동료 현황만(2026-10-21 사용자 요청)
   { to: "/team", label: "팀", icon: UsersRound, group: "work" },
-  { to: "/admin/employees", label: "사용자 관리", icon: Users, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  { to: "/admin/departments", label: "부서 관리", icon: Building2, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  // 예전 결재함·사용자 관리·부서 관리·포상 관리·휴직 관리를 하나로(2026-11-19 사용자 결정). to 는 역할별 첫 화면으로 바뀐다
+  { to: "/approvals", label: "관리", icon: Briefcase, group: "admin", adminNav: true },
   // 팀장은 맡은 팀(하위 포함) 범위로 본다(2026-10-23 사용자 요청)
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  // 일반 포상 결재·지급·회수는 인사관리자·시스템 관리자만(2026-10-23 사용자 결정)
-  { to: "/admin/awards", label: "포상 관리", icon: Gift, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  // 휴직 기록 찾기·강제 등록·기간 변경·취소는 인사관리자·시스템 관리자만(2026-11-17 결정 4·5). 결재는 결재함 › 휴직 결재
-  { to: "/admin/absences", label: "휴직 관리", icon: CirclePause, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  // 시스템 설정은 관리 묶음 맨 아래(2026-10-21 사용자 요청)
+  // 시스템 설정은 운영 묶음 맨 아래(2026-10-21 사용자 요청)
   { to: "/admin/policy", label: "시스템 설정", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/settings", label: "개인 설정", icon: UserCog, group: "account" },
 ];
@@ -100,11 +93,17 @@ export default function AppLayout() {
   const [bellOpen, setBellOpen] = useState(false);
   // 누가 데이터를 바꾸면 새로고침 없이 지금 화면을 다시 불러온다(비밀번호를 바꾸기 전에는 서버가 막으므로 연결하지 않음)
   useRealtime(!!user && !mustChangeAccount(user));
+  const adminNav = useAdminNav();
 
-  // 관리 전용 계정도 테스트용으로 휴가를 쓸 수 있어 "내 휴가" 메뉴를 보여 준다
-  const visibleNav = NAV.filter((n) => !n.roles || hasAnyRole(...n.roles));
+  // 관리 전용 계정도 테스트용으로 휴가를 쓸 수 있어 "내 휴가" 메뉴를 보여 준다.
+  // "관리"는 보이는 하위 항목이 있을 때만, 누르면 결재 대기(없으면 보이는 첫 항목)로
+  const visibleNav = NAV.flatMap((n) => {
+    if (n.adminNav) return adminNav.landing ? [{ ...n, to: adminNav.landing }] : [];
+    return !n.roles || hasAnyRole(...n.roles) ? [n] : [];
+  });
   const { pathname } = useLocation();
   const policySideNav = pathname === "/admin/policy";
+  const adminPage = isAdminNavPath(pathname) && adminNav.sections.length > 0;
 
   const onLogout = async () => {
     // 저장 안 한 설정이 있으면 로그아웃(세션 종료) 전에 묻는다: 로그아웃 뒤에는 저장할 수 없다
@@ -156,11 +155,12 @@ export default function AppLayout() {
         </div>
       )}
 
-      {/* 시스템 설정은 넓은 화면에서 메뉴 오른쪽에 탭 목록(두 번째 사이드바)을 둔다 */}
+      {/* 시스템 설정과 운영 › 관리는 넓은 화면에서 메뉴 오른쪽에 두 번째 사이드바를 둔다 */}
       {policySideNav && <PolicySideNav />}
+      {adminPage && <AdminSideNav />}
 
       {/* Main */}
-      <div className={cn("lg:pl-64", policySideNav && "xl:pl-[30rem]")}>
+      <div className={cn("lg:pl-64", (policySideNav || adminPage) && SECOND_SIDEBAR_MAIN_PADDING)}>
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur lg:px-8">
           <Button
             variant="ghost"
@@ -172,7 +172,7 @@ export default function AppLayout() {
           >
             <Menu className="h-5 w-5" />
           </Button>
-          <Breadcrumb />
+          <Breadcrumb items={visibleNav} adminCurrent={adminNav.current} />
           {/* 빈 곳을 채우고 알림 안내는 오른쪽 끝(벨 바로 옆)에 붙인다. 좁으면 안내 글자가 줄어든다 */}
           <div className="flex min-w-0 flex-1 items-center justify-end">
             <UnreadNotice onOpen={() => setBellOpen(true)} />
@@ -193,6 +193,8 @@ export default function AppLayout() {
         </header>
         <LicenseBanner />
         <main className="p-4 lg:p-8">
+          {/* 두 번째 사이드바를 숨기는 1280px 미만에서는 관리 항목을 화면 위 가로 탭으로 */}
+          {adminPage && <AdminNavTabs className="mb-6 xl:hidden" />}
           <Outlet />
         </main>
       </div>
@@ -205,11 +207,12 @@ export default function AppLayout() {
 
 /**
  * 메뉴 묶음과 접어 둔 상태를 기억하는 localStorage 키(묶음마다 따로, 이 브라우저에만).
- * 관리 키는 처음부터 있던 것이라 이름을 바꾸지 않는다(이미 저장된 값 유지). 업무·계정은 2026-10-28 회사 요청으로 추가.
+ * 운영 묶음(예전 이름 "관리", 2026-11-19 이름만 바꿈) 키는 처음부터 있던 것이라 이름을 바꾸지 않는다(이미 저장된 값 유지).
+ * 업무·계정은 2026-10-28 회사 요청으로 추가.
  */
 const NAV_GROUPS: { group: NavItem["group"]; label: string; storageKey: string }[] = [
   { group: "work", label: "업무", storageKey: "annualLeave.sidebarWorkCollapsed" },
-  { group: "admin", label: "관리", storageKey: "annualLeave.sidebarAdminCollapsed" },
+  { group: "admin", label: "운영", storageKey: "annualLeave.sidebarAdminCollapsed" },
   { group: "account", label: "계정", storageKey: "annualLeave.sidebarAccountCollapsed" },
 ];
 
@@ -223,10 +226,11 @@ function readCollapsed(key: string): boolean {
 
 /** 지금 주소가 이 메뉴 화면(또는 그 아래 화면)인지. 상단 위치 표시(Breadcrumb)와 같은 기준 */
 function isCurrent(item: NavItem, pathname: string): boolean {
+  if (item.adminNav) return isAdminNavPath(pathname);
   return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
-/** 메뉴: "업무"·"관리"·"계정" 묶음, 묶음마다 접고 펼 수 있다. 결재함에는 결재할 건수를 붙인다 */
+/** 메뉴: "업무"·"운영"·"계정" 묶음, 묶음마다 접고 펼 수 있다. "관리"에는 결재할 건수를 붙인다 */
 function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => void }) {
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.group) })).filter(
     (g) => g.items.length > 0,
@@ -302,40 +306,42 @@ function NavGroupSection({
 }
 
 function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
-  return (
-    <NavLink
-      to={item.to}
-      end={item.end}
-      onClick={onNavigate}
-      className={({ isActive }) =>
-        cn(
-          "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-          // 선택된 메뉴: 연한 보라 바탕 + 보라 글자
-          isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-        )
-      }
-    >
+  const { pathname } = useLocation();
+  const className = (active: boolean) =>
+    cn(
+      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+      // 선택된 메뉴: 연한 보라 바탕 + 보라 글자
+      active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+    );
+  const content = (
+    <>
       <item.icon className="h-5 w-5" />
       <span className="flex-1">{item.label}</span>
-      {item.to === "/approvals" && <PendingApprovalBadge />}
+      {item.adminNav && <PendingApprovalBadge />}
+    </>
+  );
+  // "관리"는 결재·사용자·부서·포상·휴직 화면 어디에 있든 선택된 것으로 칠한다(주소 하나로 정할 수 없다)
+  if (item.adminNav) {
+    const active = isAdminNavPath(pathname);
+    return (
+      <Link to={item.to} onClick={onNavigate} aria-current={active ? "page" : undefined} className={className(active)}>
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <NavLink to={item.to} end={item.end} onClick={onNavigate} className={({ isActive }) => className(isActive)}>
+      {content}
     </NavLink>
   );
 }
 
 /**
- * 결재함 옆 "대기 N": 내가 결재할 휴가 신청·취소 요청 수와 휴직 신청 수, 인사관리자·시스템 관리자는 포상 신청 수도 더한다
- * (결재함 탭과 같은 데이터). 없으면 숨긴다
+ * "관리" 옆 "대기 N"(예전 결재함 옆과 같다): 내가 결재할 휴가 신청·취소 요청 수와 휴직 신청 수,
+ * 인사관리자·시스템 관리자는 포상 신청 수도 더한다(두 번째 사이드바의 결재 건수와 같은 데이터). 없으면 숨긴다
  */
 function PendingApprovalBadge() {
-  const manager = useAuthStore((s) => s.isManager());
-  const { data } = useQuery({ queryKey: ["pendingApprovals"], queryFn: leaveApi.pending });
-  const { data: awards } = useQuery({
-    queryKey: ["awards", "list", "PENDING"],
-    queryFn: () => awardApi.list(["PENDING"]),
-    enabled: manager,
-  });
-  const { data: absences } = useQuery({ queryKey: PENDING_ABSENCES_KEY, queryFn: absenceApi.pending });
-  const count = (data?.length ?? 0) + (absences?.length ?? 0) + (manager ? (awards?.length ?? 0) : 0);
+  const count = usePendingCounts().total;
   if (count === 0) return null;
   return (
     <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">
@@ -383,7 +389,6 @@ function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
 /** 탭(보기)이 있는 화면: 주소의 어떤 검색어로 탭을 고르는지 */
 const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> = {
   "/admin/policy": { param: "tab", sections: POLICY_TABS },
-  "/approvals": { param: "tab", sections: APPROVAL_TABS },
   "/team": { param: "tab", sections: TEAM_TABS },
   "/calendar": { param: "view", sections: CALENDAR_VIEWS },
   "/admin/reports": { param: "tab", sections: REPORT_TABS },
@@ -394,39 +399,51 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
 
 /**
  * 상단 왼쪽의 현재 위치: "시스템 설정 > 연차 정책". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
+ * 운영 › 관리의 화면은 "운영 > 관리 > 결재 대기", "운영 > 관리 > 포상 관리 > 지급"처럼 묶음과 두 번째 사이드바 항목까지 쓴다.
  * 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
  */
-function Breadcrumb() {
+function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: { label: string; to: string } | null }) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const isManager = useAuthStore((s) => s.isManager);
-  const item = NAV.find((n) => (n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`)));
+  const item = items.find((n) => isCurrent(n, pathname));
   if (!item) return null;
-  const page = PAGE_SECTIONS[item.to];
-  // 리포트는 맡은 팀만 보는 팀장(인사관리자 아님)이면 "팀 현황"(서버 리포트 범위와 같은 기준)
-  // 결재함의 "포상 결재"는 인사관리자·시스템 관리자만
-  const sections =
-    item.to === "/admin/reports" ? reportTabs(!isManager())
-      : item.to === "/approvals" ? approvalTabs(isManager())
-        : page?.sections;
-  const section = page && sections ? sectionOf(sections, params.get(page.param)) : null;
+  const crumbs: { label: string; to?: string }[] = [];
+  if (item.adminNav) {
+    crumbs.push({ label: NAV_GROUPS.find((g) => g.group === item.group)?.label ?? "" }, { label: item.label, to: item.to });
+    if (adminCurrent) {
+      crumbs.push({ label: adminCurrent.label, to: adminCurrent.to });
+      // 결재 항목은 그 자체가 결재 화면의 탭이고, 포상 관리처럼 화면 안에 탭이 있으면 그 탭을 하나 더 붙인다
+      const page = pathname === "/approvals" ? undefined : PAGE_SECTIONS[pathname];
+      if (page) crumbs.push({ label: sectionOf(page.sections, params.get(page.param)).label });
+    }
+  } else {
+    crumbs.push({ label: item.label, to: item.to });
+    const page = PAGE_SECTIONS[item.to];
+    // 리포트는 맡은 팀만 보는 팀장(인사관리자 아님)이면 "팀 현황"(서버 리포트 범위와 같은 기준)
+    const sections = item.to === "/admin/reports" ? reportTabs(!isManager()) : page?.sections;
+    if (page && sections) crumbs.push({ label: sectionOf(sections, params.get(page.param)).label });
+  }
   return (
     <nav aria-label="현재 위치" className="hidden min-w-0 shrink items-center gap-1.5 text-sm sm:flex">
       <item.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-      {section ? (
-        <>
-          <Link to={item.to} className="truncate text-muted-foreground hover:text-foreground hover:underline">
-            {item.label}
-          </Link>
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium" aria-current="page">
-            {section.label}
+      {crumbs.map((c, i) =>
+        i === crumbs.length - 1 ? (
+          <span key={i} className="truncate font-medium" aria-current="page">
+            {c.label}
           </span>
-        </>
-      ) : (
-        <span className="truncate font-medium" aria-current="page">
-          {item.label}
-        </span>
+        ) : (
+          <span key={i} className="contents">
+            {c.to ? (
+              <Link to={c.to} className="truncate text-muted-foreground hover:text-foreground hover:underline">
+                {c.label}
+              </Link>
+            ) : (
+              <span className="truncate text-muted-foreground">{c.label}</span>
+            )}
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </span>
+        ),
       )}
     </nav>
   );
