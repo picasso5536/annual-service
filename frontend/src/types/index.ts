@@ -232,7 +232,7 @@ export interface AbsenceType {
   id: number;
   name: string;
   category: AbsenceCategory;
-  /** 연차 계산에서 출근으로 봄(true) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
+  /** 연차 계산에서 출근 인정(true) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
   countsAsAttendance: boolean;
   /** 한 번 신청할 수 있는 최대 기간. maxUnit 과 함께 null 이면 제한 없음 */
   maxAmount: number | null;

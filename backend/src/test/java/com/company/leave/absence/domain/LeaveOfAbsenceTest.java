@@ -36,7 +36,7 @@ class LeaveOfAbsenceTest {
                 false, 0);
         LeaveOfAbsence absence = LeaveOfAbsence.request(employee(), type, START, END, null);
 
-        // when: 종류를 약정·비율로 줄임으로 바꿈
+        // when: 종류를 약정·비율 차감으로 바꿈
         type.update("개인 휴직", AbsenceCategory.CONTRACTUAL, false, null, null, true);
 
         // then: 기록은 신청 때 값

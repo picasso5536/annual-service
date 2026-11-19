@@ -36,7 +36,7 @@ const QUERY_KEY = ["absenceTypes"];
 
 /** 연차 계산 표시 */
 function attendanceLabel(countsAsAttendance: boolean) {
-  return countsAsAttendance ? "출근으로 봄" : "비율로 줄임";
+  return countsAsAttendance ? "출근 인정" : "비율 차감";
 }
 
 /** 최대 기간 표시: "18개월", "90일", "제한 없음" */
@@ -164,8 +164,8 @@ export default function AbsenceTypeTab() {
           </Button>
         </div>
         <CardDescription>
-          최대 기간은 한 번 신청할 수 있는 최대 기간입니다(비우면 제한 없음). 연차 계산이 &ldquo;출근으로 봄&rdquo;이면
-          다음 연차가 줄지 않고, &ldquo;비율로 줄임&rdquo;이면 휴직한 근무일 비율만큼 다음 기간 연차가 줄어듭니다. 종류를
+          최대 기간은 한 번 신청할 수 있는 최대 기간입니다(비우면 제한 없음). 연차 계산이 &ldquo;출근 인정&rdquo;이면
+          다음 연차가 줄지 않고, &ldquo;비율 차감&rdquo;이면 휴직한 근무일 비율만큼 다음 기간 연차가 줄어듭니다. 종류를
           바꾸거나 지워도 이미 있는 휴직 기록은 그때 값으로 남습니다. 왼쪽 손잡이를 끌어 놓으면 순서가 바뀝니다.
         </CardDescription>
       </CardHeader>
@@ -360,14 +360,14 @@ function AbsenceTypeDialog({ type, onClose }: { type?: AbsenceType; onClose: () 
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ATTEND">출근으로 봄</SelectItem>
-                  <SelectItem value="RATIO">비율로 줄임</SelectItem>
+                  <SelectItem value="ATTEND">출근 인정</SelectItem>
+                  <SelectItem value="RATIO">비율 차감</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            출근으로 봄: 다음 연차가 줄지 않습니다(예: 육아휴직, 업무상 재해). 비율로 줄임: 휴직한 근무일 비율만큼 다음
+            출근 인정: 다음 연차가 줄지 않습니다(예: 육아휴직, 업무상 재해). 비율 차감: 휴직한 근무일 비율만큼 다음
             기간 연차가 줄어듭니다.
           </p>
           <div className="space-y-1">

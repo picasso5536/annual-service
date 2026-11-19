@@ -64,7 +64,7 @@ public class LeaveOfAbsence extends BaseTimeEntity {
     @Column(nullable = false, length = 12)
     private AbsenceCategory category;
 
-    /** 신청 시점의 연차 계산: 출근으로 봄(true) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
+    /** 신청 시점의 연차 계산: 출근 인정(true) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
     @Column(name = "counts_as_attendance", nullable = false)
     private boolean countsAsAttendance;
 

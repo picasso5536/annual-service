@@ -14,7 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 휴직 종류(V38, 2026-11-17 결정): 이름 | 구분(법정·약정) | 연차 계산(출근으로 봄·비율로 줄임) | 최대 기간 | 사유 필수.
+ * 휴직 종류(V38, 2026-11-17 결정): 이름 | 구분(법정·약정) | 연차 계산(출근 인정·비율 차감) | 최대 기간 | 사유 필수.
  * 인사관리자가 시스템 설정 › 휴직 종류에서 관리한다. 휴직 기록은 신청 시점의 이름·구분·연차 계산을 따로 남기므로,
  * 종류를 바꾸거나 지워도 지난 기록과 계산은 바뀌지 않는다.
  */
@@ -35,7 +35,7 @@ public class AbsenceType extends BaseTimeEntity {
     @Column(nullable = false, length = 12)
     private AbsenceCategory category;
 
-    /** 연차 계산에서 출근으로 봄(true: 다음 연차가 줄지 않음) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
+    /** 연차 계산에서 출근 인정(true: 다음 연차가 줄지 않음) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
     @Column(name = "counts_as_attendance", nullable = false)
     private boolean countsAsAttendance;
 

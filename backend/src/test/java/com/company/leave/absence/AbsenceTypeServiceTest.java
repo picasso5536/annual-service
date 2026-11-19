@@ -41,7 +41,7 @@ class AbsenceTypeServiceTest {
     private AbsenceTypeService service;
     private AbsenceType parental;
 
-    /** 이미 있는 종류: 육아휴직(id 1, 법정, 출근으로 봄, 18개월) */
+    /** 이미 있는 종류: 육아휴직(id 1, 법정, 출근 인정, 18개월) */
     @BeforeEach
     void setUp() {
         service = new AbsenceTypeService(repository);
@@ -58,7 +58,7 @@ class AbsenceTypeServiceTest {
         when(repository.maxSortOrder()).thenReturn(3);
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        // when: " 개인 질병 휴직 "(약정, 비율로 줄임, 최대 기간 없음, 사유 필수) 추가
+        // when: " 개인 질병 휴직 "(약정, 비율 차감, 최대 기간 없음, 사유 필수) 추가
         AbsenceTypeDtos.Item item = service.create(request(" 개인 질병 휴직 ", AbsenceCategory.CONTRACTUAL, false,
                 null, null, true));
 
@@ -148,7 +148,7 @@ class AbsenceTypeServiceTest {
     @Test
     @DisplayName("수정하면 모든 칸이 바뀌고 자기 이름은 겹침이 아니다")
     void updateChangesAllFieldsAndOwnNameIsNotDuplicate() {
-        // when: 육아휴직을 약정·비율로 줄임·12개월·사유 필수로 바꾼다(이름은 그대로)
+        // when: 육아휴직을 약정·비율 차감·12개월·사유 필수로 바꾼다(이름은 그대로)
         AbsenceTypeDtos.Item item = service.update(1L, request("육아휴직", AbsenceCategory.CONTRACTUAL, false, 12,
                 AbsenceMaxUnit.MONTHS, true));
 
