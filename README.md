@@ -81,7 +81,7 @@ annual-leave/
 - **관리**(인사관리자·시스템관리자): 사용자 관리, 부서 관리, 휴가 관리(탭: 휴가 종류·포상 · 경조사 · 공가·휴가 목록), 포상 관리(지급·기록 · 회수·포상 항목·자동 승인), 휴직 관리(탭: 휴직 관리·휴직 종류), 블랙아웃(금지 기간과 겹치는 기존 휴가 처리 방식). 팀장에게는 휴가 관리의 휴가 목록 탭(맡은 팀)만 보입니다.
 - 시스템 설정에는 연차 정책·직급·공휴일·촉진 · 미사용·자동화·백업이 남습니다.
 
-역할별 사용법은 [사원](docs/user/employee-guide.html)·[팀장](docs/user/team-lead-guide.html)·[인사관리자](docs/user/hr-admin-guide.html) 안내서를 보세요. 인사 담당자가 연차 규칙과 계산식을 회사 규칙·법과 맞춰 볼 때는 [연차 정책 확인서](docs/user/leave-policy-check.html)를 보세요.
+역할별 사용법은 [사원](docs/user/employee-guide.html)·[팀장](docs/user/team-lead-guide.html)·[인사관리자](docs/user/hr-admin-guide.html) 안내서를 보세요.
 
 ## 운영 배포 (Linux · Docker · HTTPS)
 운영 서버 배포는 폐쇄망 설치만 지원합니다. 자세한 순서는 개발자 문서([developer-reference.html](docs/developer/developer-reference.html)) 3장과 **[DEPLOY.md](docs/operations/DEPLOY.md)** 를 참고하세요. 요약(서버 명령은 root 계정 기준):
@@ -171,7 +171,7 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
   - 스키마 변경은 이제 `V1__baseline.sql`을 고치지 않고 `V2`부터 새 버전으로 추가합니다. 지금은 `V2~V37` 이 쌓여 있고(`V34`·`V35` 는 암호화 키가 필요해 자바 마이그레이션, `V37` 은 쓰지 않던 옛 칸 정리), 첫 배포 때도 다시 합치지 않고 그대로 둡니다(2026-11-03 결정). 다음 변경은 `V38` 부터입니다.
   - 예외 한 번(2026-11-12, 선임 지시): 처음 관리 계정 INSERT 를 `V1__baseline.sql` 끝에 직접 넣었습니다. 체크섬이 바뀌어 그 전에 만든 로컬·testenv DB 와 백업은 Flyway 확인에서 멈추므로 DB 를 새로 만들어야 합니다. 자세한 것은 `backend/src/main/resources/db/migration/README.md`.
   - **운영 DB가 한 번이라도 생긴 뒤에는 이미 적용된 마이그레이션을 고치거나 합치지 않습니다.** 바꿀 것은 새 버전으로 추가합니다.
-- **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 개발자 문서(구조·빌드와 배포·설정·보안과 암호화·권한·자동 작업·SSE·백업/복원·오류 코드 등) [docs/developer/developer-reference.html](docs/developer/developer-reference.html), 결정 기록 `docs/decisions/`, 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 보안 [SECURITY.md](docs/security/SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md), 테스트 환경 [testenv/README.md](testenv/README.md), 권한별 사용 안내서 `docs/user/`(사원·팀장·인사관리자), 기능 테스트 체크리스트 `docs/testing/`
+- **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 연차 정책 확인서(설정별 설명·계산식·휴직 계산기·회사 확인 목록) [docs/policy/leave-policy-check.html](docs/policy/leave-policy-check.html), 개발자 문서(구조·빌드와 배포·설정·보안과 암호화·권한·자동 작업·SSE·백업/복원·오류 코드 등) [docs/developer/developer-reference.html](docs/developer/developer-reference.html), 결정 기록 `docs/decisions/`, 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 보안 [SECURITY.md](docs/security/SECURITY.md), 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md), 테스트 환경 [testenv/README.md](testenv/README.md), 권한별 사용 안내서 `docs/user/`(사원·팀장·인사관리자), 기능 테스트 체크리스트 `docs/testing/`
 
 ## 라이선스
 사내 사용 목적.
