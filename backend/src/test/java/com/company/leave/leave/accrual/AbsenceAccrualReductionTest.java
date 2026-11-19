@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
  *   <li>기산일을 걸친 휴직은 기간마다 나눠 각각의 다음 기산일에 반영한다</li>
  *   <li>입사 1년 미만 월차: 휴직 근로일이 하루라도 낀 달은 그 달 월차가 없다</li>
  *   <li>정책 상한을 먼저 적용한 연차에 비율을 곱하고, 장기근속 포상은 줄이지 않는다</li>
+ *   <li>연차를 차감하는 휴가를 쓴 날은 휴직 근로일로 세지 않는다(2026-11-19 점검 L, 반차·시간차도 하루 전체)</li>
  *   <li>미리보기({@link LeavePeriodCalculator#accrualChanges})는 부여와 같은 계산이다</li>
  * </ul>
  * 고정 오늘은 2026-10-21({@link TestClock}). 휴직 기간은 "비율 차감" 확정 휴직만 넘긴다(고르는 일은 저장소 쿼리가 한다).
@@ -202,6 +203,29 @@ class AbsenceAccrualReductionTest {
             // then: 7개월 중 넷째 달이 빠져 6일, 주말만 낀 달은 그대로 7일
             assertThat(both).isEqualByComparingTo("6");
             assertThat(weekendOnlyGrant).isEqualByComparingTo("7");
+        }
+
+        // 점검 L(2026-11-19): 휴직 근로일이 연차를 쓴 날뿐인 달은 빠진 달이 아니다(그날은 이미 연차로 빠졌다). 연차를 쓰지 않은
+        // 휴직 근로일이 하루라도 남으면 그 달은 여전히 빠진다.
+        @Test
+        @DisplayName("휴직 근로일이 연차를 쓴 날뿐인 달은 월차가 생기고 다른 휴직 근로일이 남으면 빠진다")
+        void monthWithOnlyAnnualLeaveDaysIsNotMissed() {
+            // given: 2026-06-15(월)에 연차를 쓴 날, 06-15 하루 휴직과 06-15 ~ 06-16 휴직
+            Set<LocalDate> leaveDays = Set.of(LocalDate.of(2026, 6, 15));
+            List<AbsenceSpan> oneDay = List.of(span(LocalDate.of(2026, 6, 15), LocalDate.of(2026, 6, 15)));
+            List<AbsenceSpan> twoDays = List.of(span(LocalDate.of(2026, 6, 15), LocalDate.of(2026, 6, 16)));
+            LeavePeriodCalculator calc = calculator();
+
+            // when: 첫 기간(2026년) 부여 일수와 미리보기
+            BigDecimal onlyLeaveDay = calc.entitlement(hire, 2026, policy, oneDay, leaveDays);
+            BigDecimal withOtherDay = calc.entitlement(hire, 2026, policy, twoDays, leaveDays);
+            List<AccrualChange> preview = calc.accrualChanges(hire, policy, List.of(), oneDay,
+                    LocalDate.of(2026, 6, 15), LocalDate.of(2026, 6, 15), leaveDays);
+
+            // then: 연차 쓴 날뿐이면 7개월 모두 7일·미리보기 변화 없음, 06-16 이 남으면 넷째 달이 빠져 6일
+            assertThat(onlyLeaveDay).isEqualByComparingTo("7");
+            assertThat(preview).isEmpty();
+            assertThat(withOtherDay).isEqualByComparingTo("6");
         }
 
         // 미리보기는 부여와 같은 계산이어야 한다: 빠지는 달의 지급일과, 1년이 되는 기산일 연차의 비율 차감을 함께 보여 준다.

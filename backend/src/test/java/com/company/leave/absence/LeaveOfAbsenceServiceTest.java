@@ -69,6 +69,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 휴직 신청·결재·강제 등록·기간 변경(조기 복직·연장)·취소 규칙.
  * <ul>
  *   <li>최대 기간은 한 번 신청의 상한이다: 일 N 이면 달력일 N일, 개월 N 이면 시작일부터 N개월(결정 2)</li>
+ *   <li>종류의 최대 기간과 상관없이 한 건은 10년(시작일 + 10년 − 1일)까지: 신청·등록·연장·모든 미리보기에서 계산 전에 막는다
+ *       (2026-11-19 점검 H)</li>
+ *   <li>승인 때 기간 규칙(입사일·지금 종류의 최대 기간·10년)을 다시 보되 늦은 승인은 된다(2026-11-19 점검)</li>
  *   <li>사원은 오늘부터, 인사관리자 강제 등록은 지난 날짜도 된다. 둘 다 입사일 전은 안 된다(결정 3·4)</li>
  *   <li>사유는 종류가 "사유 필수"일 때만 필수, 공백만 있으면 없는 것으로 본다(결정 3)</li>
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것과 반려·철회·취소된 휴직은 된다(결정 6)</li>
@@ -239,6 +242,32 @@ class LeaveOfAbsenceServiceTest {
 
             // then: 접수
             assertThat(res.status()).isEqualTo(AbsenceStatus.PENDING);
+        }
+
+        // 점검 H(2026-11-19): 최대 기간이 빈 종류도 한 건은 10년(시작일 + 10년 − 1일)까지다. 상한이 없으면 9999년 종료일이
+        // 통과해 연차 계산이 연도마다 돌았다. 종류가 지워진 휴직의 연장도 같은 상한을 받는다.
+        @Test
+        @DisplayName("최대 기간이 없는 종류도 한 건 10년을 넘으면 신청과 연장을 막는다")
+        void absoluteTenYearLimitWithoutTypeMax() {
+            // given: 10년이 되는 마지막 날 2037-01-03
+            LocalDate lastDay = JAN_4.plusYears(10).minusDays(1);
+
+            // when: 업무상 재해 휴직(최대 기간 없음) 2027-01-04 ~ 2037-01-03 신청
+            AbsenceDtos.Absence ok = service.apply(devMember.getId(), form(workInjury, JAN_4, lastDay));
+
+            // then: 접수
+            assertThat(ok.status()).isEqualTo(AbsenceStatus.PENDING);
+            // when & then: 다른 사람이 하루 더(2037-01-04)는 막힘, 한 문장 안내
+            assertThatThrownBy(() -> service.apply(salesLead.getId(), form(workInjury, JAN_4, lastDay.plusDays(1))))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage(LeaveOfAbsenceService.MAX_SPAN_MESSAGE)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
+            // when & then: 종류가 지워진 확정 휴직을 9999-12-31 까지 연장하는 것도 막힘
+            LeaveOfAbsence deletedType = existing(hrAdmin, familyCare, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
+            ReflectionTestUtils.setField(deletedType, "type", null);
+            assertThatThrownBy(() -> changeEnd(hrAdmin, deletedType, date(9999, 12, 31)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
         }
 
         // N개월 뒤 달에 같은 날이 없으면(1월 31일 + 1개월) 그 달 말일까지다(민법 제160조 제3항). 2월 27일에서 끊기면 하루를 잃는다.
@@ -418,6 +447,39 @@ class LeaveOfAbsenceServiceTest {
             assertThat(approved.decidedByName()).isEqualTo(devLead.getName());
             assertThat(approved.autoApproved()).isFalse();
             verify(messenger).approved(any(), eq(devLead));
+        }
+
+        // 2026-11-19 점검: 결재 대기 중에 종류의 최대 기간이나 입사일이 바뀌면 신청 때 검사가 더는 맞지 않는다. 승인 때 기간 규칙을
+        // 다시 보되, 늦은 승인(시작일이 이미 지남)은 막지 않는다.
+        @Test
+        @DisplayName("승인 때 바뀐 최대 기간과 입사일로 다시 막고 시작일이 지난 늦은 승인은 된다")
+        void approvalRechecksPeriodRulesButAllowsLateApproval() {
+            // given: 2027-01-04 ~ 02-03 결재 대기 육아휴직, 그 뒤 종류를 10일로 줄임
+            AbsenceDtos.Absence applied = service.apply(devMember.getId(), form(childcare, JAN_4, JAN_4.plusDays(30)));
+            childcare.update("육아휴직", AbsenceCategory.STATUTORY, true, 10, AbsenceMaxUnit.DAYS, false);
+
+            // when & then: 승인하면 최대 기간 초과, 결재 대기 그대로
+            assertThatThrownBy(() -> service.approve(applied.id(), devLead.getId()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
+            assertThat(absences.get(applied.id()).getStatus()).isEqualTo(AbsenceStatus.PENDING);
+
+            // given: 영업팀장의 결재 대기 휴직(어제 시작, 늦은 승인), 개발팀원의 입사일이 휴직 시작일 뒤로 고쳐짐
+            LeaveOfAbsence late = existing(salesLead, workInjury, TODAY.minusDays(1), TODAY.plusDays(5),
+                    AbsenceStatus.PENDING);
+            LeaveOfAbsence beforeHire = existing(devMember, workInjury, date(2027, 3, 2), date(2027, 3, 5),
+                    AbsenceStatus.PENDING);
+            ReflectionTestUtils.setField(devMember, "hireDate", date(2027, 3, 3));
+
+            // when: 인사관리자가 늦은 승인
+            AbsenceDtos.Absence approved = service.approve(late.getId(), hrAdmin.getId());
+
+            // then: 확정(오늘부터 규칙은 승인 때 보지 않는다)
+            assertThat(approved.status()).isEqualTo(AbsenceStatus.APPROVED);
+            // when & then: 입사일 전에 시작하게 된 휴직은 승인 막힘
+            assertThatThrownBy(() -> service.approve(beforeHire.getId(), hrAdmin.getId()))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("입사일(2027-03-03)");
         }
 
         // 다른 팀 팀장은 결재 권한이 없다. 결재함에도 보이지 않아야 한다.
@@ -1059,6 +1121,26 @@ class LeaveOfAbsenceServiceTest {
             assertThatThrownBy(() -> service.registerImpact(devLead.getId(), devMember.getId(), JAN_4, JAN_4, null))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);
+            // then: 휴가 계산은 하지 않았다
+            verify(leaveRequestService, never()).planAbsenceConflicts(any(), any(), any());
+        }
+
+        // 점검 H(2026-11-19): 9999-12-31 종료일 미리보기가 연도마다 연차를 계산하며 DB 연결을 오래 붙잡았다. 본인·기간 변경
+        // 미리보기 모두 계산 전에 한 건 10년 상한으로 막아야 한다.
+        @Test
+        @DisplayName("종료일이 9999-12-31 인 미리보기는 계산 전에 10년 상한으로 막는다")
+        void previewRejectsEndBeyondTenYears() {
+            // given: 2027-01-04 ~ 01-31 확정 휴직
+            LeaveOfAbsence absence = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
+
+            // when & then: 본인 미리보기 2027-01-04 ~ 9999-12-31
+            assertThatThrownBy(() -> service.myImpact(devMember.getId(), JAN_4, date(9999, 12, 31), null))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage(LeaveOfAbsenceService.MAX_SPAN_MESSAGE);
+            // when & then: 인사관리자의 9999-12-31 기간 변경 미리보기
+            assertThatThrownBy(() -> service.absenceImpact(hrAdmin.getId(), absence.getId(), date(9999, 12, 31)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
             // then: 휴가 계산은 하지 않았다
             verify(leaveRequestService, never()).planAbsenceConflicts(any(), any(), any());
         }

@@ -30,6 +30,9 @@ import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.ServiceAwardLookup;
 import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.LeaveBalance;
+import com.company.leave.leave.domain.LeaveRequest;
+import com.company.leave.leave.domain.LeaveRequestStatus;
+import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.repository.LeaveBalanceRepository;
 import com.company.leave.leave.repository.LeaveRequestRepository;
 import com.company.leave.policy.PolicyService;
@@ -67,6 +70,8 @@ import org.springframework.transaction.PlatformTransactionManager;
  * </ul>
  * 고정 오늘은 2026-10-21({@link TestClock}). 직원은 2024-03-01 입사(입사일 기준)라 지금 기간은 2026년(2026-03-01 ~
  * 2027-02-28), 그 기간 연차 15일은 이미 받았다. 2025년 기간(2025-03-01 ~ 2026-02-28) 근무일은 260일이다.
+ * <p>2026-11-19 점검 M: 이미 끝난 기간의 부여가 줄면 그 기간에 소멸된 연차에서 먼저 메우고 모자란 몫만 다음 기간에서 갚는다.
+ * 늘면 다시 소멸한다. 점검 L: 휴직 날에 이미 쓴 연차(반차 포함)는 휴직 근로일로 세지 않는다.
  * 휴직 기록·잔액은 메모리에 두고, 계산기·부여 서비스는 실제 것을 쓴다.
  */
 @ExtendWith(MockitoExtension.class)
@@ -108,7 +113,7 @@ class AbsenceAccrualEffectsTest {
         hr = Employee.builder().email("hr@company.com").passwordHash("h").name("인사").build();
         ReflectionTestUtils.setField(hr, "id", 30L);
 
-        AbsenceAccrualSpans source = new AbsenceAccrualSpans(absenceRepository, holidayRepository);
+        AbsenceAccrualSpans source = new AbsenceAccrualSpans(absenceRepository, holidayRepository, requestRepository);
         LeavePeriodCalculator periods = new LeavePeriodCalculator(new LeaveAccrualCalculator(),
                 new WorkdayCalculator(), ServiceAwardLookup.NONE, source, TestClock.CLOCK);
         grants = new LeaveGrantService(employeeRepository, balanceRepository, balanceService, periods, policyService,
@@ -290,6 +295,99 @@ class AbsenceAccrualEffectsTest {
         // then: 잔액을 만들거나 고치지 않았다
         verify(balanceService, never()).getOrCreate(anyLong(), anyInt());
         assertThat(balanceOf(2026).getGranted()).isEqualByComparingTo("15");
+    }
+
+    // 점검 M(2026-11-19): 이미 끝나 정리된 기간의 부여가 줄면 쓰지 않아 소멸된 연차로 먼저 메운다. 예전에는 줄어든 몫이 그대로
+    // 마이너스가 돼 지금 기간에서 빠졌다(11일 중 5일만 쓴 직원이 4일을 더 잃는 이중 차감).
+    @Test
+    @DisplayName("끝난 기간의 부여가 지난 날짜 휴직으로 줄면 소멸된 연차에서 메우고 지금 기간에서 빼지 않는다")
+    void closedPeriodDecreaseIsCoveredByExpiredFirst() {
+        // given: 2022-03-01 입사, 끝난 2025년 기간 부여 16·사용 5·소멸 11(잔여 0), 지금 2026년 기간 16일
+        ReflectionTestUtils.setField(employee, "hireDate", LocalDate.of(2022, 3, 1));
+        closedPeriod2025(new BigDecimal("16"), new BigDecimal("5"));
+        balanceOf(2026).setGranted(new BigDecimal("16"));
+
+        // when: 2024-06-01 ~ 08-31 약정 휴직을 지난 날짜로 강제 등록하고 다시 계산
+        effects.recalculate(register(contractual, LocalDate.of(2024, 6, 1), LocalDate.of(2024, 8, 31)), null, null);
+
+        // then: 2025년 부여 16 × 196 ÷ 261 = 12.015(3.985 줄어듦), 소멸 11 → 7.015 로 메워 잔여 0, 지금 기간 갚을 것 없음
+        LeaveBalance closed = balanceOf(2025);
+        assertThat(closed.getGranted()).isEqualByComparingTo("12.015");
+        assertThat(closed.getExpired()).isEqualByComparingTo("7.015");
+        assertThat(closed.remaining()).isEqualByComparingTo("0");
+        assertThat(balanceOf(2026).getCarriedOver()).isEqualByComparingTo("0");
+        assertThat(balanceOf(2026).remaining()).isEqualByComparingTo("16");
+    }
+
+    // 점검 M: 소멸된 몫보다 많이 줄면 모자란 몫만 당겨쓴 연차로 지금 기간에서 갚는다. 휴직을 취소해 그 기간 부여가 다시 늘면
+    // 끝난 기간에는 더 쓸 수 없으니 다시 소멸하고, 지금 기간의 마이너스도 그만큼 없어진다(처음 상태로 돌아온다).
+    @Test
+    @DisplayName("소멸분보다 많이 줄면 모자란 몫만 지금 기간에서 갚고 휴직을 취소하면 다시 소멸해 처음으로 돌아온다")
+    void closedPeriodDecreaseBeyondExpiredThenCancelRestores() {
+        // given: 2022-03-01 입사, 끝난 2025년 기간 부여 16·사용 14·소멸 2(잔여 0), 지금 2026년 기간 16일
+        ReflectionTestUtils.setField(employee, "hireDate", LocalDate.of(2022, 3, 1));
+        closedPeriod2025(new BigDecimal("16"), new BigDecimal("14"));
+        balanceOf(2026).setGranted(new BigDecimal("16"));
+        LocalDate start = LocalDate.of(2024, 6, 1);
+        LocalDate end = LocalDate.of(2024, 8, 31);
+
+        // when: 2024-06-01 ~ 08-31 약정 휴직 강제 등록 뒤 다시 계산
+        LeaveOfAbsence absence = register(contractual, start, end);
+        effects.recalculate(absence, null, null);
+
+        // then: 2025년 12.015 − 14 − 2 = −3.985 중 소멸 2 를 되돌려 −1.985, 그 몫만 2026년 carriedOver 로 갚는다
+        assertThat(balanceOf(2025).getExpired()).isEqualByComparingTo("0");
+        assertThat(balanceOf(2025).remaining()).isEqualByComparingTo("-1.985");
+        assertThat(balanceOf(2026).getCarriedOver()).isEqualByComparingTo("-1.985");
+
+        // when: 휴직 취소 뒤 다시 계산(2025년 부여 16 으로 늘어남)
+        absence.cancel(hr, Instant.now(), "잘못 등록");
+        effects.recalculate(absence, start, end);
+
+        // then: 늘어난 2025년 잔여 2 는 다시 소멸(쓸 수 없는 끝난 기간), 2026년 갚을 것 없음 → 처음과 같다
+        assertThat(balanceOf(2025).getGranted()).isEqualByComparingTo("16");
+        assertThat(balanceOf(2025).getExpired()).isEqualByComparingTo("2");
+        assertThat(balanceOf(2025).remaining()).isEqualByComparingTo("0");
+        assertThat(balanceOf(2026).getCarriedOver()).isEqualByComparingTo("0");
+        assertThat(balanceOf(2026).remaining()).isEqualByComparingTo("16");
+    }
+
+    // 점검 L(2026-11-19): 늦게 확정된 휴직의 지난 날에 이미 쓴 연차(그대로 둔 휴가)는 휴직 근로일로 세지 않는다. 종일·반차
+    // 모두 그날 하루를 뺀다(직원에게 유리). 미리보기와 실제 부여가 같은 날을 빼야 한다.
+    @Test
+    @DisplayName("휴직 날에 이미 쓴 연차·반차가 있으면 그날은 휴직 근로일로 세지 않고 미리보기와 부여가 같다")
+    void annualLeaveDaysInsideAbsenceAreNotCounted() {
+        // given: 2025-06-02 ~ 06-03 승인 연차(종일 2일), 2025-06-04 승인 반차
+        LeaveRequest fullDays = takenLeave(LocalDate.of(2025, 6, 2), LocalDate.of(2025, 6, 3), "2");
+        LeaveRequest halfDay = takenLeave(LocalDate.of(2025, 6, 4), LocalDate.of(2025, 6, 4), "0.5");
+        lenient().when(requestRepository.findTakenDeductingBetween(anyLong(), any(), any()))
+                .thenReturn(List.of(fullDays, halfDay));
+
+        // when: 2025-06-01 ~ 08-31 약정 휴직 강제 등록 미리보기, 등록 뒤 다시 계산
+        AbsenceDtos.AccrualImpact preview = effects.preview(employee, false, null, JUNE_1_2025, AUG_31_2025);
+        effects.recalculate(register(contractual, JUNE_1_2025, AUG_31_2025), null, null);
+
+        // then: 휴직 근로일 65 − 3 = 62일 → 15 × 198 ÷ 260 = 11.423, 미리보기와 부여가 같다(3일을 빼지 않으면 11.25)
+        assertThat(preview.items()).singleElement()
+                .satisfies(item -> assertThat(item.after()).isEqualByComparingTo("11.423"));
+        assertThat(balanceOf(2026).getGranted()).isEqualByComparingTo("11.423");
+    }
+
+    // 끝난 2025년 기간: 부여 granted, 사용 used, 남은 것은 모두 소멸(잔여 0)
+    private void closedPeriod2025(BigDecimal granted, BigDecimal used) {
+        LeaveBalance closed = balanceOf(2025);
+        closed.setGranted(granted);
+        closed.addUsed(used);
+        closed.expire(granted.subtract(used));
+    }
+
+    // 이 직원의 승인된 연차(days 일, 그만큼 차감)
+    private LeaveRequest takenLeave(LocalDate start, LocalDate end, String days) {
+        LeaveType annual = new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, false, true, "#000", 1);
+        LeaveRequest request = new LeaveRequest(employee, annual, start, end, new BigDecimal(days),
+                new BigDecimal(days), 2025, "사유");
+        ReflectionTestUtils.setField(request, "status", LeaveRequestStatus.APPROVED);
+        return request;
     }
 
     // 강제 등록된(확정) 휴직 기록을 메모리 목록에 넣는다

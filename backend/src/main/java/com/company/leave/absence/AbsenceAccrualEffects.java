@@ -75,7 +75,11 @@ public class AbsenceAccrualEffects {
         }
         after.add(new AbsenceSpan(absenceId, start, end));
         LeavePolicy policy = policyService.getActivePolicy();
-        return AbsenceDtos.AccrualImpact.of(periods.accrualChanges(hireDate, policy, before, after, from, to));
+        // 부여와 같이 연차를 차감하는 휴가를 쓴 날은 휴직 근로일로 세지 않는다(2026-11-19 점검 L). 바뀌기 전·뒤 기간을 함께 덮는다
+        List<AbsenceSpan> both = new ArrayList<>(before);
+        both.addAll(after);
+        return AbsenceDtos.AccrualImpact.of(periods.accrualChanges(hireDate, policy, before, after, from, to,
+                periods.annualLeaveDaysWithin(employee.getId(), both)));
     }
 
     /**

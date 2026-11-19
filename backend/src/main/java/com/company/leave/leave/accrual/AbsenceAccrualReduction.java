@@ -15,6 +15,9 @@ import java.util.TreeSet;
  *       0 아래로는 가지 않는다({@link #reduce}).</li>
  *   <li>월차(입사 1년 미만): 휴직 근로일이 하루라도 낀 달은 그 달 몫이 없다({@link #earnedMonths}).</li>
  *   <li>근무일(소정근로일·휴직 근로일)은 주말과 DB 에 등록된 공휴일을 뺀 날이다({@link WorkdayCalculator#isWorkday}).</li>
+ *   <li>휴직 근로일에서 연차를 차감하는 휴가(승인·취소 요청 중)를 쓴 날은 뺀다: 늦게 확정된 휴직의 지난 날에 이미 쓴 연차가
+ *       남아 있으면 같은 날을 두 번 세게 된다(2026-11-19 점검 L). 반차·시간차도 하루 전체를 뺀다. 월차도 같아서 그런 날만
+ *       휴직 근로일이던 달은 빠진 달이 아니다.</li>
  * </ul>
  */
 public final class AbsenceAccrualReduction {
@@ -47,12 +50,22 @@ public final class AbsenceAccrualReduction {
     /** spans 의 날 중 [from, to] 안에 있는 근무일(겹치는 기간은 한 번만 센다). */
     public Set<LocalDate> absenceWorkdays(List<AbsenceSpan> spans, LocalDate from, LocalDate to,
                                           Set<LocalDate> holidays) {
+        return absenceWorkdays(spans, from, to, holidays, Set.of());
+    }
+
+    /**
+     * {@link #absenceWorkdays(List, LocalDate, LocalDate, Set)} 에서 annualLeaveDays(연차를 차감하는 휴가를 쓴 날)를 뺀 휴직
+     * 근로일(2026-11-19 점검 L). 그날은 이미 연차로 빠졌으니 다음 연차를 줄이는 데 다시 세지 않는다. 반차·시간차를 쓴 날도
+     * 하루 전체를 뺀다(직원에게 유리한 쪽).
+     */
+    public Set<LocalDate> absenceWorkdays(List<AbsenceSpan> spans, LocalDate from, LocalDate to,
+                                          Set<LocalDate> holidays, Set<LocalDate> annualLeaveDays) {
         Set<LocalDate> days = new TreeSet<>();
         for (AbsenceSpan span : spans) {
             LocalDate start = span.start().isBefore(from) ? from : span.start();
             LocalDate end = span.end().isAfter(to) ? to : span.end();
             for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
-                if (workdays.isWorkday(d, holidays)) {
+                if (workdays.isWorkday(d, holidays) && !annualLeaveDays.contains(d)) {
                     days.add(d);
                 }
             }

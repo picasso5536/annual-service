@@ -133,7 +133,24 @@ public class LeavePeriodCalculator {
         if (employeeId == null || hireDate == null) {
             return entitlement(hireDate, year, policy);
         }
-        return entitlement(hireDate, year, policy, absences.reducingSpans(employeeId));
+        List<AbsenceSpan> spans = absences.reducingSpans(employeeId);
+        if (spans.isEmpty()) {
+            return entitlement(hireDate, year, policy);
+        }
+        return entitlement(hireDate, year, policy, spans, annualLeaveDaysWithin(employeeId, spans));
+    }
+
+    /**
+     * spans 가 걸친 날(가장 이른 시작일 ~ 가장 늦은 종료일) 중 이 직원이 연차를 차감하는 휴가를 쓴 날(2026-11-19 점검 L).
+     * 휴직 근로일에서 뺀다. 부여와 미리보기가 같이 쓴다. spans 가 비면 조회하지 않는다.
+     */
+    public Set<LocalDate> annualLeaveDaysWithin(Long employeeId, List<AbsenceSpan> spans) {
+        if (employeeId == null || spans.isEmpty()) {
+            return Set.of();
+        }
+        LocalDate from = spans.stream().map(AbsenceSpan::start).min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate to = spans.stream().map(AbsenceSpan::end).max(Comparator.naturalOrder()).orElseThrow();
+        return absences.annualLeaveDays(employeeId, from, to);
     }
 
     /**
@@ -145,6 +162,15 @@ public class LeavePeriodCalculator {
      * </ul>
      */
     public BigDecimal entitlement(LocalDate hireDate, int year, LeavePolicy policy, List<AbsenceSpan> spans) {
+        return entitlement(hireDate, year, policy, spans, Set.of());
+    }
+
+    /**
+     * {@link #entitlement(LocalDate, int, LeavePolicy, List)} 에서 annualLeaveDays(연차를 차감하는 휴가를 쓴 날,
+     * {@link #annualLeaveDaysWithin})를 휴직 근로일로 세지 않는 계산(2026-11-19 점검 L). 부여와 미리보기가 같이 쓰는 한 경로다.
+     */
+    public BigDecimal entitlement(LocalDate hireDate, int year, LeavePolicy policy, List<AbsenceSpan> spans,
+                                  Set<LocalDate> annualLeaveDays) {
         if (hireDate == null) {
             return BigDecimal.ZERO;
         }
@@ -153,8 +179,8 @@ public class LeavePeriodCalculator {
         if (!spans.isEmpty()) {
             base = isMonthlyPeriod(hireDate, year, policy)
                     ? monthlyWithAbsences(hireDate, LeaveAccrualCalculator.monthsCompleted(hireDate, reference),
-                            policy, spans, base)
-                    : reducedByPreviousPeriod(hireDate, year, policy, spans, base);
+                            policy, spans, annualLeaveDays, base)
+                    : reducedByPreviousPeriod(hireDate, year, policy, spans, annualLeaveDays, base);
         }
         return base.add(serviceAward(hireDate, year, policy));
     }
@@ -166,11 +192,11 @@ public class LeavePeriodCalculator {
 
     /** 휴직 근로일이 낀 달을 뺀 월차(months 개월까지). 그런 달이 없으면 base 그대로. */
     private BigDecimal monthlyWithAbsences(LocalDate hireDate, int months, LeavePolicy policy,
-                                           List<AbsenceSpan> spans, BigDecimal base) {
+                                           List<AbsenceSpan> spans, Set<LocalDate> annualLeaveDays, BigDecimal base) {
         if (!policy.isMonthlyAccrualEnabled() || months <= 0) {
             return base;
         }
-        return monthlyTotal(hireDate, months, policy, firstYearAbsenceWorkdays(hireDate, spans), base);
+        return monthlyTotal(hireDate, months, policy, firstYearAbsenceWorkdays(hireDate, spans, annualLeaveDays), base);
     }
 
     /** months 개월까지 생긴 월차(휴직 근로일이 낀 달 제외, 상한 반영). 빠진 달이 없으면 base 그대로 */
@@ -184,18 +210,20 @@ public class LeavePeriodCalculator {
     }
 
     /** 입사일 기준 첫 기간(입사일 ~ 첫 기념일 전날)의 휴직 근로일 */
-    private Set<LocalDate> firstYearAbsenceWorkdays(LocalDate hireDate, List<AbsenceSpan> spans) {
+    private Set<LocalDate> firstYearAbsenceWorkdays(LocalDate hireDate, List<AbsenceSpan> spans,
+                                                    Set<LocalDate> annualLeaveDays) {
         LocalDate from = hireDate;
         LocalDate to = LeaveAccrualCalculator.anniversary(hireDate, hireDate.getYear() + 1).minusDays(1);
         if (!AbsenceAccrualReduction.anyOverlap(spans, from, to)) {
             return Set.of();
         }
-        return reduction.absenceWorkdays(spans, from, to, absences.holidays(from, to));
+        return reduction.absenceWorkdays(spans, from, to, absences.holidays(from, to), annualLeaveDays);
     }
 
     /** 바로 앞 기간의 휴직 근로일 비율만큼 줄인 연차. 앞 기간이 없거나 그 기간에 휴직 근로일이 없으면 base 그대로. */
     private BigDecimal reducedByPreviousPeriod(LocalDate hireDate, int year, LeavePolicy policy,
-                                               List<AbsenceSpan> spans, BigDecimal base) {
+                                               List<AbsenceSpan> spans, Set<LocalDate> annualLeaveDays,
+                                               BigDecimal base) {
         if (year - 1 < firstYear(hireDate, policy)) {
             return base;
         }
@@ -208,7 +236,7 @@ public class LeavePeriodCalculator {
         }
         Set<LocalDate> holidays = absences.holidays(from, to);
         int scheduled = workdayCalculator.countWorkdays(from, to, holidays);
-        int absent = reduction.absenceWorkdays(spans, from, to, holidays).size();
+        int absent = reduction.absenceWorkdays(spans, from, to, holidays, annualLeaveDays).size();
         return AbsenceAccrualReduction.reduce(base, scheduled, absent);
     }
 
@@ -241,17 +269,27 @@ public class LeavePeriodCalculator {
      */
     public List<AccrualChange> accrualChanges(LocalDate hireDate, LeavePolicy policy, List<AbsenceSpan> before,
                                               List<AbsenceSpan> after, LocalDate from, LocalDate to) {
+        return accrualChanges(hireDate, policy, before, after, from, to, Set.of());
+    }
+
+    /**
+     * annualLeaveDays(연차를 차감하는 휴가를 쓴 날, {@link #annualLeaveDaysWithin})를 휴직 근로일로 세지 않는 미리보기
+     * (2026-11-19 점검 L). 부여({@link #entitlement(Long, LocalDate, int, LeavePolicy)})와 같은 날을 빼야 숫자가 같다.
+     */
+    public List<AccrualChange> accrualChanges(LocalDate hireDate, LeavePolicy policy, List<AbsenceSpan> before,
+                                              List<AbsenceSpan> after, LocalDate from, LocalDate to,
+                                              Set<LocalDate> annualLeaveDays) {
         List<AccrualChange> changes = new ArrayList<>();
         if (hireDate == null) {
             return changes;
         }
         for (int y = yearOf(hireDate, from, policy); y <= yearOf(hireDate, to, policy); y++) {
             if (isMonthlyPeriod(hireDate, y, policy) && policy.isMonthlyAccrualEnabled()) {
-                addMonthlyChanges(changes, hireDate, y, policy, before, after, from, to);
+                addMonthlyChanges(changes, hireDate, y, policy, before, after, from, to, annualLeaveDays);
             }
             int next = y + 1;
-            BigDecimal was = entitlement(hireDate, next, policy, before);
-            BigDecimal will = entitlement(hireDate, next, policy, after);
+            BigDecimal was = entitlement(hireDate, next, policy, before, annualLeaveDays);
+            BigDecimal will = entitlement(hireDate, next, policy, after, annualLeaveDays);
             if (was.compareTo(will) != 0) {
                 changes.add(new AccrualChange(startOf(hireDate, next, policy), AccrualChange.Kind.ANNUAL, next,
                         was, will));
@@ -263,9 +301,10 @@ public class LeavePeriodCalculator {
 
     /** 첫 기간의 달마다(월차가 생기는 달) [from, to] 와 겹치면 그 달 몫을 견준다 */
     private void addMonthlyChanges(List<AccrualChange> changes, LocalDate hireDate, int year, LeavePolicy policy,
-                                   List<AbsenceSpan> before, List<AbsenceSpan> after, LocalDate from, LocalDate to) {
-        Set<LocalDate> wasAbsent = firstYearAbsenceWorkdays(hireDate, before);
-        Set<LocalDate> willAbsent = firstYearAbsenceWorkdays(hireDate, after);
+                                   List<AbsenceSpan> before, List<AbsenceSpan> after, LocalDate from, LocalDate to,
+                                   Set<LocalDate> annualLeaveDays) {
+        Set<LocalDate> wasAbsent = firstYearAbsenceWorkdays(hireDate, before, annualLeaveDays);
+        Set<LocalDate> willAbsent = firstYearAbsenceWorkdays(hireDate, after, annualLeaveDays);
         // 첫 기간 마지막 날까지 채운 달 수(보통 11): 12번째 달은 월차 없이 기념일 연차로 넘어간다
         int lastMonth = LeaveAccrualCalculator.monthsCompleted(hireDate, period(hireDate, year, policy).end());
         for (int month = 1; month <= lastMonth; month++) {

@@ -67,6 +67,9 @@ public class LeaveOfAbsenceService {
     /** 이벤트 로그 대상(경로 /api/absences 와 같다) */
     static final String AUDIT_RESOURCE = "absences";
     static final String NO_APPROVER_WARNING = "결재할 팀장이나 인사관리자가 없습니다. 관리자에게 문의하세요.";
+    /** 한 건 휴직의 절대 상한(년, 2026-11-19 점검 H). {@link #requireWithinAbsoluteMax} */
+    static final int MAX_SPAN_YEARS = 10;
+    static final String MAX_SPAN_MESSAGE = "휴직은 한 번에 최대 " + MAX_SPAN_YEARS + "년까지 신청·등록할 수 있습니다.";
 
     private final LeaveOfAbsenceRepository repository;
     private final AbsenceTypeRepository typeRepository;
@@ -226,7 +229,10 @@ public class LeaveOfAbsenceService {
         return queue(employeeService.getEntity(approverId)).size();
     }
 
-    /** 승인. 결재할 수 있는 사람만, 결재 대기만. 승인 직전에 확정 휴직과의 겹침을 다시 본다. */
+    /**
+     * 승인. 결재할 수 있는 사람만, 결재 대기만. 승인 직전에 기간 규칙(입사일·종류의 최대 기간·10년 상한, 지난 날짜는 됨,
+     * {@link #checkPeriod})과 확정 휴직과의 겹침을 다시 본다.
+     */
     @Transactional
     public AbsenceDtos.Absence approve(Long id, Long approverId) {
         LeaveOfAbsence absence = absence(id);
@@ -239,6 +245,8 @@ public class LeaveOfAbsenceService {
         if (employee.getStatus() == EmployeeStatus.RESIGNED) {
             throw new BusinessException(ErrorCode.CONFLICT, "퇴사한 직원의 휴직은 승인할 수 없습니다. 반려해 주세요.");
         }
+        // 신청 뒤 입사일·종류의 최대 기간이 바뀌었을 수 있어 기간 규칙을 다시 본다(2026-11-19 점검). 늦은 승인은 된다
+        checkPeriod(employee, absence.getType(), absence.getStartDate(), absence.getEndDate(), true);
         requireNoOverlap(employee, absence.getStartDate(), absence.getEndDate(), EnumSet.of(AbsenceStatus.APPROVED),
                 absence.getId());
         absence.approve(approver, clock.instant(), false);
@@ -497,6 +505,10 @@ public class LeaveOfAbsenceService {
                     recordAccrual(absence, absence.getEndDate()));
         }
         requireHr(callerId, "휴직 기간 변경은 인사관리자만 할 수 있습니다.");
+        // 기간 변경 미리보기도 계산 전에 한 건 10년 상한을 본다(2026-11-19 점검 H)
+        if (newEnd.isAfter(absence.getStartDate())) {
+            requireWithinAbsoluteMax(absence.getStartDate(), newEnd);
+        }
         if (absence.getStatus() != AbsenceStatus.APPROVED || newEnd.isEqual(absence.getEndDate())
                 || newEnd.isBefore(absence.getStartDate())) {
             return AbsenceDtos.Impact.NONE;
@@ -545,6 +557,8 @@ public class LeaveOfAbsenceService {
         if (end.isBefore(start)) {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 종료일은 시작일과 같거나 뒤여야 합니다.");
         }
+        // 미리보기도 계산 전에 한 건 10년 상한을 본다(2026-11-19 점검 H: 9999-12-31 종료일로 연도마다 계산하며 DB 연결을 붙잡았다)
+        requireWithinAbsoluteMax(start, end);
     }
 
     // --- 팀 › 설정에서 신청 자동 승인 스위치를 켤 때(휴가와 같다) ---
@@ -590,6 +604,7 @@ public class LeaveOfAbsenceService {
             if (employee.getStatus() == EmployeeStatus.RESIGNED) {
                 throw new BusinessException(ErrorCode.CONFLICT, "퇴사한 직원의 휴직은 승인할 수 없습니다.");
             }
+            checkPeriod(employee, absence.getType(), absence.getStartDate(), absence.getEndDate(), true);
             requireNoOverlap(employee, absence.getStartDate(), absence.getEndDate(),
                     EnumSet.of(AbsenceStatus.APPROVED), absence.getId());
         } catch (BusinessException ex) {
@@ -641,27 +656,7 @@ public class LeaveOfAbsenceService {
      */
     String checkRequest(Employee employee, AbsenceType type, LocalDate start, LocalDate end, String rawReason,
                         boolean register) {
-        if (start == null || end == null) {
-            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 시작일과 종료일을 입력해 주세요.");
-        }
-        if (end.isBefore(start)) {
-            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 종료일은 시작일과 같거나 뒤여야 합니다.");
-        }
-        if (!register && start.isBefore(LocalDate.now(clock))) {
-            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직은 오늘부터 신청할 수 있습니다.");
-        }
-        LocalDate hireDate = employee.getHireDate();
-        if (hireDate != null && start.isBefore(hireDate)) {
-            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD,
-                    "휴직 시작일은 입사일(" + hireDate + ")보다 앞설 수 없습니다.");
-        }
-        LocalDate maxEnd = maxEndOf(type.getMaxAmount(), type.getMaxUnit(), start);
-        if (maxEnd != null && end.isAfter(maxEnd)) {
-            throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED,
-                    type.getName() + topic(type.getName()) + " 한 번에 최대 " + type.getMaxAmount()
-                            + type.getMaxUnit().label() + "까지 신청할 수 있습니다(" + start + "에 시작하면 " + maxEnd
-                            + "까지).");
-        }
+        checkPeriod(employee, type, start, end, register);
         String reason = rawReason == null || rawReason.isBlank() ? null : rawReason.trim();
         if (type.isReasonRequired() && reason == null) {
             throw new BusinessException(ErrorCode.ABSENCE_REASON_REQUIRED,
@@ -672,6 +667,54 @@ public class LeaveOfAbsenceService {
                     "휴직 사유는 " + AbsenceDtos.REASON_MAX + "자까지 쓸 수 있습니다.");
         }
         return reason;
+    }
+
+    /**
+     * 기간 검사(신청·강제 등록·승인 공통): 날짜 입력, 종료일 ≥ 시작일, 한 건 절대 상한 10년({@link #requireWithinAbsoluteMax}),
+     * 사원 신청이면 오늘부터, 입사일 이후 시작, 종류의 최대 기간.
+     * <p>승인 때도 다시 본다(2026-11-19 점검): 결재 대기 중에 입사일이나 종류의 최대 기간이 바뀌었을 수 있다. 늦은 승인은
+     * 되므로 그때는 register = true 로 "오늘부터"는 보지 않는다.
+     *
+     * @param type     지금 종류. null 이면(종류가 지워진 기록의 승인) 종류의 최대 기간은 보지 않는다
+     * @param register true 면 지난 날짜도 된다(인사관리자 강제 등록, 승인 때 다시 보기)
+     */
+    void checkPeriod(Employee employee, AbsenceType type, LocalDate start, LocalDate end, boolean register) {
+        if (start == null || end == null) {
+            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 시작일과 종료일을 입력해 주세요.");
+        }
+        if (end.isBefore(start)) {
+            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 종료일은 시작일과 같거나 뒤여야 합니다.");
+        }
+        requireWithinAbsoluteMax(start, end);
+        if (!register && start.isBefore(LocalDate.now(clock))) {
+            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직은 오늘부터 신청할 수 있습니다.");
+        }
+        LocalDate hireDate = employee.getHireDate();
+        if (hireDate != null && start.isBefore(hireDate)) {
+            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD,
+                    "휴직 시작일은 입사일(" + hireDate + ")보다 앞설 수 없습니다.");
+        }
+        if (type == null) {
+            return;
+        }
+        LocalDate maxEnd = maxEndOf(type.getMaxAmount(), type.getMaxUnit(), start);
+        if (maxEnd != null && end.isAfter(maxEnd)) {
+            throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED,
+                    type.getName() + topic(type.getName()) + " 한 번에 최대 " + type.getMaxAmount()
+                            + type.getMaxUnit().label() + "까지 신청할 수 있습니다(" + start + "에 시작하면 " + maxEnd
+                            + "까지).");
+        }
+    }
+
+    /**
+     * 한 건의 절대 상한(2026-11-19 점검 H): 종류의 최대 기간이 비어 있어도 종료일은 시작일 + 10년 − 1일까지다. 설정 칸 없이 코드에
+     * 고정한다. 종류의 최대 기간이 있으면 둘 중 짧은 쪽이 걸린다(이 검사를 먼저 하고 종류 검사를 뒤에 한다). 9999-12-31 같은
+     * 종료일로 연차 미리보기가 연도마다 돌며 DB 연결을 오래 붙잡지 않게 신청·등록·연장·승인·모든 미리보기에서 계산 전에 본다.
+     */
+    static void requireWithinAbsoluteMax(LocalDate start, LocalDate end) {
+        if (end.isAfter(start.plusYears(MAX_SPAN_YEARS).minusDays(1))) {
+            throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED, MAX_SPAN_MESSAGE);
+        }
     }
 
     /**
@@ -712,6 +755,8 @@ public class LeaveOfAbsenceService {
      * 종류가 지워졌으면(연결이 비었으면) 제한 없음. 종류의 최대 기간을 신청 뒤에 바꿨으면 바뀐 값을 따른다.
      */
     private static void requireWithinTypeMax(LeaveOfAbsence absence, LocalDate newEnd) {
+        // 종류가 지워졌거나 최대 기간이 비어 있어도 한 건 10년은 넘을 수 없다(2026-11-19 점검 H)
+        requireWithinAbsoluteMax(absence.getStartDate(), newEnd);
         AbsenceType type = absence.getType();
         if (type == null) {
             return;
