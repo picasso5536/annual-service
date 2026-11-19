@@ -25,7 +25,7 @@ import {
   type LeaveOfAbsence,
 } from "@/types";
 
-/** 휴직 화면들(내 휴가 › 휴직, 관리 › 휴직 목록, 휴직 관리)이 함께 쓰는 표시와 입력 */
+/** 휴직 화면들(내 휴가 › 휴직, 관리 › 휴직 결재, 휴직 관리)이 함께 쓰는 표시와 입력 */
 
 /** 사유·반려 사유·취소 사유의 최대 글자 수(서버 AbsenceDtos.REASON_MAX) */
 export const ABSENCE_REASON_MAX = 500;

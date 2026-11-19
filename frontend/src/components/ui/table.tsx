@@ -136,7 +136,7 @@ TableCell.displayName = "TableCell";
 const TABLE_SCROLL_BOX = "max-h-96 overflow-y-auto";
 /**
  * 높이를 고정한 설정 표 상자(TABLE_SCROLL_BOX 의 상한과 같은 24rem): 줄 수와 상관없이 늘 같은 크기, 넘치면 상자 안에서 스크롤.
- * 관리 › 포상 · 경조사 · 공가·블랙아웃의 표(2026-11-19 사용자 요청: 데이터가 늘어도 카드 크기 고정. 같은 날 시스템 설정에서 옮김).
+ * 관리 › 휴가 관리 › 포상 · 경조사 · 공가와 관리 › 블랙아웃의 표(2026-11-19 사용자 요청: 데이터가 늘어도 카드 크기 고정. 같은 날 시스템 설정에서 옮김).
  */
 const TABLE_FIXED_BOX = "h-96 overflow-y-auto";
 /** TABLE_SCROLL_BOX 안에서 스크롤해도 제목 줄이 위에 남게. 제목 칸 바탕이 반투명이라 뒤에 카드 색을 깐다 */

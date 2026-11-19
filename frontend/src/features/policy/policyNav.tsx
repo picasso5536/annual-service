@@ -5,7 +5,7 @@ import { SecondSidebar } from "@/components/SecondSidebar";
 
 /**
  * 시스템 설정 각 탭의 아이콘과 설명(넓은 화면의 두 번째 사이드바·탭 제목). 순서·이름은 POLICY_TABS.
- * 휴가 종류·휴직 종류·포상 · 경조사 · 공가·블랙아웃은 운영 › 관리로 옮겼다(2026-11-19 사용자 요청, ManagedSettingPages)
+ * 휴가 종류·휴직 종류·포상 · 경조사 · 공가·블랙아웃은 운영 › 관리로 옮겼다(2026-11-19 사용자 요청: 휴가 관리·휴직 관리의 탭과 블랙아웃)
  */
 const POLICY_TAB_META: Record<string, { icon: LucideIcon; description: string }> = {
   policy: { icon: FileText, description: "연차 운영 정책과 부여 기준, 사용 규칙을 설정합니다." },

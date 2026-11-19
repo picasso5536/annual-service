@@ -22,11 +22,11 @@ public final class AbsenceMailTemplates {
     /** 내 휴가 › 휴직 탭(화면은 다음 단계에서 만든다) */
     public static final String MY_ABSENCES_PATH = "/my-leaves?tab=absence";
     /**
-     * 관리 › 휴직 목록을 결재 대기 보기로(결재 요청). 예전 "휴직 결재"(?tab=absence)를 휴직 목록에 합쳤다(2026-11-19 사용자 결정).
-     * 예전 주소가 담긴 알림·메일도 화면이 이 주소로 바꿔 연다.
+     * 관리 › 휴직 결재를 결재 대기 보기로(결재 요청). 예전 "휴직 결재"(?tab=absence)를 휴직 목록에 합쳤고(2026-11-19 사용자 결정),
+     * 같은 날 그 목록 이름을 "휴직 결재"로 바꿨다(사용자 요청, 주소는 그대로). 예전 주소가 담긴 알림·메일도 화면이 이 주소로 바꿔 연다.
      */
     public static final String APPROVALS_PATH = "/approvals?tab=absence-list&status=pending";
-    /** 관리 › 휴직 목록(상태 보기 "전체"): 철회·자동 승인처럼 결재할 것이 남지 않은 알림 */
+    /** 관리 › 휴직 결재(상태 보기 "전체"): 철회·자동 승인처럼 결재할 것이 남지 않은 알림 */
     public static final String LIST_PATH = "/approvals?tab=absence-list";
 
     private AbsenceMailTemplates() {
@@ -47,7 +47,7 @@ public final class AbsenceMailTemplates {
     /** 신청: 결재자에게 결재 요청. route 는 "팀장 홍길동님 승인(인사관리자도 승인 가능)" 같은 결재 경로 */
     public static Mail requested(Info info, String baseUrl, String route) {
         return mail("휴직 신청 결재 요청", info,
-                List.of(info.employeeName() + "님이 휴직을 신청했습니다.", "관리 › 휴직 목록에서 결재를 부탁드립니다."),
+                List.of(info.employeeName() + "님이 휴직을 신청했습니다.", "관리 › 휴직 결재에서 결재를 부탁드립니다."),
                 null, List.of(Row.of("결재 경로", route)), "결재 대기", APPROVALS, baseUrl, APPROVALS_PATH);
     }
 

@@ -121,7 +121,7 @@ public class LeaveRequestController {
                 SecurityUtils.currentEmployeeId(), includePast, PageRequests.of(page, size, 100))));
     }
 
-    @Operation(summary = "휴가 목록 (결재함): 상태·기간·검색어·부서로 찾기. 팀장은 맡은 부서(하위 포함)만",
+    @Operation(summary = "휴가 목록 (관리 › 휴가 관리): 상태·기간·검색어·부서로 찾기. 팀장은 맡은 부서(하위 포함)만",
             description = "departmentIds 는 부서 트리에서 체크한 부서(그 부서 소속만, 하위 부서를 펼치지 않음).")
     @PreAuthorize("hasAnyRole('TEAM_LEAD','HR_ADMIN','SYSTEM_ADMIN')")
     @GetMapping

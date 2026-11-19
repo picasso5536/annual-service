@@ -227,7 +227,7 @@ export const ABSENCE_MAX_UNIT_LABEL: Record<AbsenceMaxUnit, string> = { DAYS: "�
 /** 단위마다 정할 수 있는 최대 숫자(서버와 같다) */
 export const ABSENCE_MAX_LIMIT: Record<AbsenceMaxUnit, number> = { DAYS: 3650, MONTHS: 120 };
 
-/** 휴직 종류(관리 › 휴직 종류, V38. 2026-11-19 시스템 설정에서 옮김). 휴직 기록은 신청 시점의 이름·구분·연차 계산을 따로 남긴다 */
+/** 휴직 종류(관리 › 휴직 관리 › 휴직 종류, V38. 2026-11-19 시스템 설정에서 옮김). 휴직 기록은 신청 시점의 이름·구분·연차 계산을 따로 남긴다 */
 export interface AbsenceType {
   id: number;
   name: string;

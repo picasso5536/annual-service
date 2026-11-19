@@ -58,19 +58,22 @@ function period(r: LeaveRequest): string {
 }
 
 /**
- * 결재함 "휴가 목록" 탭: 캘린더에서 날짜를 눌러야 보이던 휴가를 목록으로 찾는다.
+ * 관리 › 휴가 관리 › "휴가 목록" 탭(예전 결재함 › 휴가 목록, 2026-11-19 사용자 요청으로 옮김): 캘린더에서 날짜를 눌러야 보이던 휴가를 목록으로 찾는다.
  * 팀장은 맡은 부서(하위 포함), 인사관리자·시스템 관리자는 전 직원. 승인된 휴가는 관리자가 여기서 강제 취소할 수 있다(본인 휴가 포함, 2026-10-27).
  * 취소 대기 건은 내가 결재할 수 있는 것(결재 대기 목록에 있는 것)만 "취소 승인"으로 결재 대기와 같은 결재 창을 연다(2026-11-10 사용자 요청).
  *
  * @param cancelApprovable 내가 결재할 수 있는 취소 요청(휴가 id → 결재 대기 목록의 그 건)
  * @param onApproveCancel  "취소 승인"을 누르면 결재 창을 연다
+ * @param active           이 목록을 보고 있는지(←/→ 페이지 넘기기를 이 목록에서만. 휴가 관리는 한 번 연 탭을 숨겨 두기만 한다)
  */
 export default function LeaveListTab({
   cancelApprovable,
   onApproveCancel,
+  active = true,
 }: {
   cancelApprovable: Map<number, LeaveRequest>;
   onApproveCancel: (request: LeaveRequest) => void;
+  active?: boolean;
 }) {
   const canForceCancel = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
   const year = new Date().getFullYear();
@@ -102,8 +105,8 @@ export default function LeaveListTab({
     placeholderData: (prev) => prev,
   });
   useArrowKeyNavigation({
-    onPrev: page > 0 ? () => setPage((p) => p - 1) : null,
-    onNext: data && page + 1 < data.totalPages ? () => setPage((p) => p + 1) : null,
+    onPrev: active && page > 0 ? () => setPage((p) => p - 1) : null,
+    onNext: active && data && page + 1 < data.totalPages ? () => setPage((p) => p + 1) : null,
   });
   // 강제 취소·실시간 갱신으로 마지막 페이지가 없어지면 남은 마지막 페이지로. 남은 게 한 쪽이면 페이지 버튼이 숨어
   // 빈 표에서 돌아갈 수 없었다(오류 분석 M10, 내 휴가와 같음)

@@ -130,10 +130,11 @@ class AbsenceMessengerTest {
         assertThat(ccMails()).isEmpty();
     }
 
-    // 휴직 결재 화면을 휴직 목록에 합쳤다(2026-11-19 사용자 결정): 결재 요청은 휴직 목록의 결재 대기 보기로 연결하고
-    // 메일 문구도 "관리 › 휴직 목록"이어야 한다. 예전 주소(?tab=absence)를 다시 쓰면 없어진 화면 이름이 남는다.
+    // 휴직 결재 화면을 휴직 목록에 합쳤고(2026-11-19 사용자 결정) 같은 날 그 목록 이름을 "휴직 결재"로 바꿨다(사용자 요청):
+    // 결재 요청은 ?tab=absence-list 의 결재 대기 보기로 연결하고 메일 문구는 "관리 › 휴직 결재"여야 한다.
+    // 예전 주소(?tab=absence)나 예전 이름("휴직 목록")을 다시 쓰면 메뉴에 없는 이름이 메일에 남는다.
     @Test
-    @DisplayName("결재 요청 알림과 메일은 관리 › 휴직 목록의 결재 대기 보기로 연결한다")
+    @DisplayName("결재 요청 알림과 메일은 관리 › 휴직 결재의 결재 대기 보기로 연결한다")
     void approvalRequestLinksToAbsenceListPendingView() {
         // given: 결재 대기 신청
         LeaveOfAbsence absence = LeaveOfAbsence.request(member, childcare, JAN_4, LocalDate.of(2027, 3, 31), null);
@@ -141,17 +142,17 @@ class AbsenceMessengerTest {
         // when: 개발팀장에게 결재 요청
         messenger.requested(absence, List.of(devLead), "팀장 직원10님 승인");
 
-        // then: 알림 주소는 휴직 목록 + 결재 대기
+        // then: 알림 주소는 휴직 결재(?tab=absence-list) + 결재 대기
         verify(notificationService).notify(eq(10L), eq(AbsenceMessenger.REQUESTED), eq("휴직 신청 결재 요청"), any(),
                 eq("/approvals?tab=absence-list&status=pending"));
-        // then: 메일 본문도 휴직 목록을 가리키고 같은 주소로 바로가기
+        // then: 메일 본문도 휴직 결재를 가리키고 같은 주소로 바로가기, 예전 이름은 없다
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
         LeaveMail mail = events.getAllValues().stream().filter(LeaveMail.class::isInstance).map(LeaveMail.class::cast)
                 .findFirst().orElseThrow();
-        assertThat(mail.text()).contains("관리 › 휴직 목록에서 결재를 부탁드립니다.")
+        assertThat(mail.text()).contains("관리 › 휴직 결재에서 결재를 부탁드립니다.")
                 .contains("https://leave.company.com/approvals?tab=absence-list&status=pending")
-                .doesNotContain("휴직 결재에서");
+                .doesNotContain("휴직 목록에서");
     }
 
     // 연장은 새 알림 종류(종에서 초록)로 본인에게 알리고, 참조자에게는 이전 종료일과 함께 기간 변경을 알린다. 처리한 인사관리자는 뺀다.

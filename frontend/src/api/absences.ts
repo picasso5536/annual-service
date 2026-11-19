@@ -18,7 +18,7 @@ export interface AbsenceSearchParams {
   size: number;
 }
 
-/** 내가 결재할 휴직 신청 목록 키. 관리 › 휴직 목록의 승인·반려 버튼, 휴직 목록 이름 옆 건수, 메뉴의 "대기 N"이 같은 데이터를 쓴다 */
+/** 내가 결재할 휴직 신청 목록 키. 관리 › 휴직 결재(예전 이름 휴직 목록)의 승인·반려 버튼, 휴직 결재 이름 옆 건수, 메뉴의 "대기 N"이 같은 데이터를 쓴다 */
 export const PENDING_ABSENCES_KEY = ["absences", "pending"];
 
 /**

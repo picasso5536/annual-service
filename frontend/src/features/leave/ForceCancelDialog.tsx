@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** 강제 취소할 휴가(캘린더 날짜 상세·결재함 휴가 목록에서 넘긴다) */
+/** 강제 취소할 휴가(캘린더 날짜 상세·관리 › 휴가 관리 › 휴가 목록에서 넘긴다) */
 export interface ForceCancelTarget {
   id: number;
   employeeName: string;

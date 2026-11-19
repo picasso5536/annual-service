@@ -123,7 +123,7 @@ function PolicyTabs() {
         <h1 className="text-2xl font-bold">시스템 설정</h1>
         <p className="text-sm text-muted-foreground">연차 운영 정책과 직급·공휴일·자동 작업·백업을 설정합니다.</p>
       </div>
-      {/* 제목 줄 오른쪽 주 버튼 자리는 휴가 종류 탭만 썼다: 그 탭이 관리 › 휴가 종류로 옮겨 가며 그 화면으로(2026-11-19) */}
+      {/* 제목 줄 오른쪽 주 버튼 자리는 휴가 종류 탭만 썼다: 그 탭이 관리 › 휴가 관리 › 휴가 종류로 옮겨 가며 그 화면으로(2026-11-19) */}
       <div className="hidden xl:block">
         <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
         <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
@@ -729,7 +729,7 @@ function ToggleRow({
 }
 
 /**
- * 관리 › 휴가 종류 화면(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김).
+ * 관리 › 휴가 관리 › 휴가 종류 탭(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김).
  * @param headerActions 넓은 화면 제목 줄 오른쪽 자리(이 탭을 보고 있을 때만). 있으면 "휴가 종류 추가"를 거기에 띄운다 */
 export function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null }) {
   const { toast } = useToast();
@@ -1034,7 +1034,7 @@ function LeaveTypeDialog({
   );
 }
 
-/** 관리 › 포상 · 경조사 · 공가 화면(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김) */
+/** 관리 › 휴가 관리 › 포상 · 경조사 · 공가 탭(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김) */
 export function RulesTab() {
   const { toast } = useToast();
   const confirm = useConfirm();

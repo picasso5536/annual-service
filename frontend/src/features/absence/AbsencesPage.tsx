@@ -17,8 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { invalidateAbsenceData } from "@/lib/invalidate";
+import { ABSENCE_MANAGE_TABS } from "@/lib/pageSections";
+import { usePageTabs } from "@/lib/usePageTabs";
+import AbsenceTypeTab from "@/features/policy/AbsenceTypeTab";
 import type { Employee } from "@/types";
 import AbsenceListTab from "./AbsenceListTab";
 import {
@@ -34,27 +38,53 @@ import {
 } from "./absenceUi";
 
 /**
- * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆): 휴직 기록 찾기, 직접 등록(결재 없이 바로 확정), 확정된 휴직의 기간 변경(조기 복직·연장)·취소
- * (2026-11-17 결정 4·5). 같은 목록이 관리 › 휴직 목록에도 있어 팀장은 거기서 맡은 직원의 휴직을 본다(휴가 목록과 같은 범위,
- * 기간 변경·취소 버튼 없음). 휴직 신청의 승인·반려는 두 곳 모두 목록의 결재 대기 줄에서 한다(2026-11-19 예전 휴직 결재를 휴직 목록에 합침).
+ * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆, /admin/absences?tab=). 탭 두 개(2026-11-19 사용자 요청: 예전 관리 › 휴직 종류를 합침,
+ * 촉진 · 미사용의 수동 발송 / 자동 설정과 같은 모양):
+ * - 휴직 관리(기본): 휴직 기록 찾기, 직접 등록(결재 없이 바로 확정), 확정된 휴직의 기간 변경(조기 복직·연장)·취소(2026-11-17 결정 4·5).
+ *   같은 목록이 결재 › 휴직 결재(예전 이름 휴직 목록)에도 있어 팀장은 거기서 맡은 직원의 휴직을 본다(휴가 목록과 같은 범위,
+ *   기간 변경·취소 버튼 없음). 휴직 신청의 승인·반려는 두 곳 모두 목록의 결재 대기 줄에서 한다(2026-11-19 예전 휴직 결재를 합침).
+ * - 휴직 종류(?tab=types): AbsenceTypeTab. 예전 주소 /admin/absence-types, /admin/policy?tab=absence 는 여기로 바뀐다.
  */
 export default function AbsencesPage() {
   const [registering, setRegistering] = useState(false);
+  const { tab, changeTab, visited } = usePageTabs(ABSENCE_MANAGE_TABS);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">휴직 관리</h1>
           <p className="text-sm text-muted-foreground">
-            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직의 기간을 바꾸거나(조기 복직·연장) 취소합니다. 휴직 신청은 목록의 결재 대기 줄에서
-            승인·반려합니다(관리 › 휴직 목록과 같습니다).
+            {tab === "types"
+              ? "휴직 종류의 구분·연차 계산·최대 기간·사유 필수를 관리합니다."
+              : "휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직의 기간을 바꾸거나(조기 복직·연장) 취소합니다. 휴직 신청은 목록의 결재 대기 줄에서 승인·반려합니다(관리 › 휴직 결재와 같습니다)."}
           </p>
         </div>
-        <Button onClick={() => setRegistering(true)}>
-          <CirclePause className="h-4 w-4" /> 휴직 직접 등록
-        </Button>
+        {tab === "manage" && (
+          <Button onClick={() => setRegistering(true)}>
+            <CirclePause className="h-4 w-4" /> 휴직 직접 등록
+          </Button>
+        )}
       </div>
-      <AbsenceListTab active />
+      {/* 한 번 연 탭은 숨기기만 한다(탭을 오가도 검색 조건이 남는다, usePageTabs) */}
+      <Tabs value={tab} onValueChange={changeTab}>
+        <TabsList>
+          {ABSENCE_MANAGE_TABS.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {visited.has("manage") && (
+          <TabsContent value="manage" forceMount className="data-[state=inactive]:hidden">
+            <AbsenceListTab active={tab === "manage"} />
+          </TabsContent>
+        )}
+        {visited.has("types") && (
+          <TabsContent value="types" forceMount className="data-[state=inactive]:hidden">
+            <AbsenceTypeTab />
+          </TabsContent>
+        )}
+      </Tabs>
       {registering && <AbsenceRegisterDialog onClose={() => setRegistering(false)} />}
     </div>
   );

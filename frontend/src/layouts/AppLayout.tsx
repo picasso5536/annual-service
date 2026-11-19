@@ -27,13 +27,18 @@ import { ROLE_LABEL, mustChangeAccount, type Role } from "@/types";
 import { cn } from "@/lib/utils";
 import { LOGO_SRC } from "@/lib/brand";
 import {
+  ABSENCE_MANAGE_TABS,
+  ABSENCES_PATH,
   AWARD_TABS,
   CALENDAR_VIEWS,
+  LEAVE_MANAGE_TABS,
+  LEAVES_PATH,
   MY_LEAVES_TABS,
   POLICY_TABS,
   REPORT_TABS,
   SETTINGS_TABS,
   TEAM_TABS,
+  leaveManageTabs,
   reportTabs,
   sectionOf,
   type PageSection,
@@ -64,7 +69,7 @@ interface NavItem {
   /** 메뉴 묶음: 업무, 운영, 계정(아래 내 이름 메뉴에서도 연다). 묶음마다 접고 펼 수 있다 */
   group: "work" | "admin" | "account";
   /**
-   * 운영 › 관리: 결재와 사용자·부서·포상·휴직 관리, 시스템 설정에서 옮긴 휴가 종류 등 네 설정 화면(2026-11-19 사용자 요청)을
+   * 운영 › 관리: 결재와 사용자·부서·포상·휴직·휴가 관리, 블랙아웃(2026-11-19 사용자 요청)을
    * 두 번째 사이드바로 묶은 항목(adminNav.tsx).
    * 갈 곳(to)과 보일지는 역할에 따라 정해지고, 그 화면들 어디에 있든 선택된 것으로 칠한다
    */
@@ -78,7 +83,7 @@ const NAV: NavItem[] = [
   // 사원은 같은 부서 동료 현황만(2026-10-21 사용자 요청)
   { to: "/team", label: "팀", icon: UsersRound, group: "work" },
   // 예전 결재함·사용자 관리·부서 관리·포상 관리·휴직 관리를 하나로(2026-11-19 사용자 결정, 같은 날 시스템 설정의 휴가 종류·휴직 종류·
-  // 포상 · 경조사 · 공가·블랙아웃도 여기로). to 는 역할별 첫 화면으로 바뀐다
+  // 포상 · 경조사 · 공가·블랙아웃도 여기로, 이어서 휴가 관리·휴직 관리의 탭으로 묶음). to 는 역할별 첫 화면으로 바뀐다
   { to: "/approvals", label: "관리", icon: Briefcase, group: "admin", adminNav: true },
   // 팀장은 맡은 팀(하위 포함) 범위로 본다(2026-10-23 사용자 요청)
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
@@ -397,13 +402,16 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
   "/settings": { param: "tab", sections: SETTINGS_TABS },
   "/my-leaves": { param: "tab", sections: MY_LEAVES_TABS },
   "/admin/awards": { param: "tab", sections: AWARD_TABS },
+  // 관리 › 휴가 관리·휴직 관리의 탭(2026-11-19 사용자 요청). 휴가 관리는 역할에 따라 탭이 달라 Breadcrumb 이 다시 고른다
+  [LEAVES_PATH]: { param: "tab", sections: LEAVE_MANAGE_TABS },
+  [ABSENCES_PATH]: { param: "tab", sections: ABSENCE_MANAGE_TABS },
 };
 
 /**
  * 상단 왼쪽의 현재 위치: "개인 설정 > 기본 정보". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
  * 운영 묶음의 화면은 앞에 묶음 이름을 붙인다: "운영 > 시스템 설정 > 연차 정책", "운영 > 리포트 > 연차현황표"
  * (2026-11-19 사용자 결정). 운영 › 관리의 화면은 "운영 > 관리 > 결재 대기", "운영 > 관리 > 포상 관리 > 지급"처럼
- * 두 번째 사이드바 항목까지 쓴다. 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
+ * 두 번째 사이드바 항목까지 쓴다("운영 > 관리 > 휴가 관리 > 휴가 목록"). 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
  */
 function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: { label: string; to: string } | null }) {
   const { pathname } = useLocation();
@@ -419,7 +427,9 @@ function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: {
       crumbs.push({ label: adminCurrent.label, to: adminCurrent.to });
       // 결재 항목은 그 자체가 결재 화면의 탭이고, 포상 관리처럼 화면 안에 탭이 있으면 그 탭을 하나 더 붙인다
       const page = pathname === "/approvals" ? undefined : PAGE_SECTIONS[pathname];
-      if (page) crumbs.push({ label: sectionOf(page.sections, params.get(page.param)).label });
+      // 휴가 관리는 팀장(인사관리자 아님)이면 휴가 목록 탭 하나뿐이다(화면과 같은 기준, leaveManageTabs)
+      const sections = pathname === LEAVES_PATH ? leaveManageTabs(isManager()) : page?.sections;
+      if (page && sections) crumbs.push({ label: sectionOf(sections, params.get(page.param)).label });
     }
   } else {
     crumbs.push({ label: item.label, to: item.to });
