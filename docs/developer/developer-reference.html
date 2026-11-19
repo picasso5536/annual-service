@@ -3072,6 +3072,11 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </ul>
 <h4>부서 최소 인원 경고</h4>
 <p><code>minTeamStaff</code> 가 0 보다 크면 휴가 결재 화면의 대기 건마다 날짜별로 (부서 재직 인원 − 같은 부서의 다른 부재자 − 신청자) 를 계산해 기준 미달인 가장 심한 날을 경고(<code>approvalWarning</code>)로 보여 준다. 신청은 막지 않는다.</p>
+<ul>
+  <li>부서 인원은 소속 기준이다(<code>EmployeeRepository.findActiveStaffIds</code>: 대표 소속이 그 부서이거나 그 부서의 팀장, 재직 중이고 관리 전용 계정 아님). 상위·하위 부서 인원은 합치지 않는다.</li>
+  <li>신청자가 여러 부서를 맡은 팀장이면 <code>getMemberDepartments()</code> 의 부서마다 계산해 가장 적게 남는 부서·날을 경고한다.</li>
+  <li>부재자 = 그날 휴가(대기·승인·취소 요청 중)가 있거나 그날이 확정(승인)된 휴직 기간인 사람(<code>AbsenceStatusLookup.approvedBetween</code>). 같은 사람은 한 번만 세고, 휴직자는 경고 문구의 "승인" 수에 넣는다(2026-11-19).</li>
+</ul>
 <h4>여러 날짜 묶음 신청(<code>/batch</code>)</h4>
 <ul>
   <li><code>DateSpan</code> 목록(최대 31개, 겹침 금지, 시작 ≤ 종료)의 구간마다 별도 신청을 만든다.</li>

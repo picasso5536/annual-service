@@ -39,10 +39,15 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, Emplo
             + "and e.systemAccount = false group by e.department.id")
     List<Object[]> countGroupByDepartment();
 
-    /** 한 부서(하위 부서 제외)의 재직 인원 수(퇴사자·관리 전용 계정 제외) */
-    @Query("select count(e) from Employee e where e.department.id = :departmentId "
-            + "and e.status = com.company.leave.employee.domain.EmployeeStatus.ACTIVE and e.systemAccount = false")
-    long countActiveStaff(@Param("departmentId") Long departmentId);
+    /**
+     * 한 부서(하위 부서 제외)에 소속된 재직 직원 ID(퇴사자·관리 전용 계정 제외). 소속은 {@link #findIdsByDepartmentIdIn} 과 같다:
+     * 대표 소속 부서가 이 부서이거나 이 부서의 팀장(동시 소속, V20). 팀 최소 보류 인원 계산용.
+     */
+    @Query("select e.id from Employee e where e.status = com.company.leave.employee.domain.EmployeeStatus.ACTIVE "
+            + "and e.systemAccount = false and (e.department.id = :departmentId or exists (select r.id from RoleAssignment r "
+            + "where r.employee = e and r.role = com.company.leave.employee.domain.Role.TEAM_LEAD "
+            + "and r.department.id = :departmentId))")
+    List<Long> findActiveStaffIds(@Param("departmentId") Long departmentId);
 
     @Query("select e.id from Employee e")
     List<Long> findAllIds();

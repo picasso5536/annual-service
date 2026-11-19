@@ -381,8 +381,8 @@ function PolicyTab() {
         <p className="flex items-start gap-2 rounded-md bg-primary/5 px-3 py-2.5 text-xs text-muted-foreground">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <span>
-            입사 1년 미만(입사일 기준)은 1개월 만근 시 1일, 최대 11일을 지급합니다. 결근 기록이 없어 만근 여부는 따로 보지 않고,
-            입사 후 한 달이 지날 때마다 1일씩 늘어납니다.
+            입사 1년 미만(입사일 기준)은 1개월 만근 시 1일, 최대 11일을 지급합니다. 결근 기록은 보지 않아 한 달이 지날 때마다
+            1일씩 늘어나지만, 비율 차감 휴직 근무일이 하루라도 낀 달은 지급하지 않습니다.
           </span>
         </p>
       </PolicyCard>

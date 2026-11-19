@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,7 +19,8 @@ import org.springframework.stereotype.Component;
  * 휴직 중 = 그날이 <b>확정(승인)된</b> 휴직의 시작일 ~ 종료일(양 끝 포함) 안이다. 결재 대기 휴직은 휴직 중이 아니다.
  * "오늘"은 한국 날짜다(테스트는 고정 시계).
  * <p>쓰는 곳: 로그인 거부(AuthService), 켜져 있던 화면 막기(AccountStateFilter), 휴직 기간 휴가 신청 막기(LeaveRequestService),
- * 휴직 중인 팀장 = 공석(ApprovalRouting), 촉진·안내·참조 메일에서 빼기.
+ * 휴직 중인 팀장 = 공석(ApprovalRouting), 촉진·안내·참조 메일에서 빼기,
+ * 팀 최소 보류 인원에서 그날 휴직자를 쉬는 사람으로 세기(LeaveRequestService).
  */
 @Component
 public class AbsenceStatusLookup {
@@ -84,6 +86,17 @@ public class AbsenceStatusLookup {
             return Set.of();
         }
         return new HashSet<>(repository.findEmployeeIdsOnApprovedAbsence(date));
+    }
+
+    /**
+     * [from, to](양 끝 포함)와 하루라도 겹치는 모든 직원의 확정(승인)된 휴직. 결재 대기·반려·취소된 휴직은 들지 않는다.
+     * 팀 최소 보류 인원에서 날마다 휴직자를 빼는 데 쓴다. 쿼리 한 번
+     */
+    public List<LeaveOfAbsence> approvedBetween(LocalDate from, LocalDate to) {
+        if (repository == null || from == null || to == null) {
+            return List.of();
+        }
+        return repository.findApprovedBetween(from, to);
     }
 
     /** 오늘 휴직 중인 직원 ID */

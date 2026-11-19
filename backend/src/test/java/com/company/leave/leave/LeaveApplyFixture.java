@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceStatusLookup;
+import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import com.company.leave.calendar.repository.CalendarEventRepository;
 import com.company.leave.calendar.repository.HolidayRepository;
 import com.company.leave.department.repository.DepartmentRepository;
@@ -78,6 +80,9 @@ abstract class LeaveApplyFixture {
     LeavePolicy policy;
     @Mock
     ApplicationEventPublisher eventPublisher;
+    /** 확정된 휴직 조회. 따로 정하지 않으면 아무도 휴직 중이 아니다 */
+    @Mock
+    LeaveOfAbsenceRepository absenceRepository;
 
     LeaveRequestService service;
     final LeaveBalance balance = new LeaveBalance(EMP, 2027);
@@ -105,7 +110,8 @@ abstract class LeaveApplyFixture {
                 calendarEventRepository, notificationService, departmentRepository, blackoutPeriodRepository,
                 new LeaveMessenger(notificationService, eventPublisher, new com.company.leave.mail.AccountMailProperties(
                         "noreply@company.com", "http://localhost:5173"), null, null),
-                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class), TestClock.CLOCK);
+                org.mockito.Mockito.mock(com.company.leave.audit.AuditService.class),
+                new AbsenceStatusLookup(absenceRepository, TestClock.CLOCK), TestClock.CLOCK);
 
         employee = Employee.builder().email("user@company.com").passwordHash("h").name("홍길동").build();
         ReflectionTestUtils.setField(employee, "id", EMP);
