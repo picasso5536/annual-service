@@ -56,11 +56,13 @@ public class LeaveOfAbsenceController {
     }
 
     @Operation(summary = "내 휴직이 승인되면 처리될 내 휴가(미리보기)",
-            description = "신청 창에서 날짜를 고른 뒤: 이 기간과 겹치는 내 결재 대기 휴가는 반려, 승인 휴가는 취소되고 연차를 돌려받는다")
+            description = "신청 창에서 날짜를 고른 뒤: 이 기간과 겹치는 내 결재 대기 휴가는 반려, 승인 휴가는 취소되고 연차를 돌려받는다. "
+                    + "typeId 를 주면 연차 계산 영향(비율 차감이면 줄어드는 기산일 연차·월차, accrual)도 함께")
     @GetMapping("/impact/me")
     public ApiResponse<AbsenceDtos.Impact> myImpact(@RequestParam LocalDate startDate,
-                                                    @RequestParam LocalDate endDate) {
-        return ApiResponse.ok(service.myImpact(SecurityUtils.currentEmployeeId(), startDate, endDate));
+                                                    @RequestParam LocalDate endDate,
+                                                    @RequestParam(required = false) Long typeId) {
+        return ApiResponse.ok(service.myImpact(SecurityUtils.currentEmployeeId(), startDate, endDate, typeId));
     }
 
     @Operation(summary = "결재 대기 휴직 철회(본인)")
@@ -87,7 +89,8 @@ public class LeaveOfAbsenceController {
 
     @Operation(summary = "휴직 승인·기간 변경 전 미리보기: 처리될 휴가",
             description = "endDate 가 없으면 승인 전(결재할 수 있는 사람만): 휴직 기간과 겹치는 결재 대기 휴가는 반려, 오늘 이후 승인 휴가는 "
-                    + "취소. endDate 가 있으면 기간 변경 전(인사관리자만): 연장이면 늘어난 날만 보고, 앞당기기면 빈 결과. "
+                    + "취소. endDate 가 있으면 기간 변경 전(인사관리자만): 처리될 휴가는 연장이면 늘어난 날만, 앞당기기면 없음. "
+                    + "연차 계산 영향(accrual)은 기록에 남은 종류 값으로 승인·앞당기기·연장 모두 준다. "
                     + "오늘 전에 시작한 승인 휴가는 그대로 두는 휴가(이미 지난 휴가, kept)로 따로 준다")
     @PreAuthorize(APPROVER)
     @GetMapping("/{id}/impact")
@@ -132,14 +135,15 @@ public class LeaveOfAbsenceController {
 
     @Operation(summary = "휴직 강제 등록 전 미리보기: 처리될 휴가",
             description = "이 직원의 기간과 겹치는 결재 대기 휴가는 반려, 오늘 이후 승인 휴가는 취소(연차 돌려줌). "
-                    + "오늘 전에 시작한 승인 휴가는 그대로 두는 휴가(kept)로 함께")
+                    + "오늘 전에 시작한 승인 휴가는 그대로 두는 휴가(kept)로 함께. typeId 를 주면 연차 계산 영향(accrual)도 함께")
     @PreAuthorize(HR)
     @GetMapping("/impact")
     public ApiResponse<AbsenceDtos.Impact> registerImpact(@RequestParam Long employeeId,
                                                           @RequestParam LocalDate startDate,
-                                                          @RequestParam LocalDate endDate) {
+                                                          @RequestParam LocalDate endDate,
+                                                          @RequestParam(required = false) Long typeId) {
         return ApiResponse.ok(service.registerImpact(SecurityUtils.currentEmployeeId(), employeeId, startDate,
-                endDate));
+                endDate, typeId));
     }
 
     @Operation(summary = "휴직 강제 등록", description = "결재 없이 바로 확정. 지난 날짜도 되지만 입사일 전은 안 된다")

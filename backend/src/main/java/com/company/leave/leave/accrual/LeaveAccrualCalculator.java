@@ -95,7 +95,8 @@ public class LeaveAccrualCalculator {
         return firstOfMonth.withDayOfMonth(Math.min(hireDate.getDayOfMonth(), firstOfMonth.lengthOfMonth()));
     }
 
-    private int monthsCompleted(LocalDate from, LocalDate to) {
+    /** from 부터 to 까지 채운 개월 수(입사 1년 미만 월차 수). */
+    static int monthsCompleted(LocalDate from, LocalDate to) {
         Period p = Period.between(from, to);
         return p.getYears() * 12 + p.getMonths();
     }

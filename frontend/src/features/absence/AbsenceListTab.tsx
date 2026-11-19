@@ -31,6 +31,7 @@ import { useAuthStore } from "@/store/auth";
 import type { AbsenceStatus, LeaveOfAbsence } from "@/types";
 import {
   ABSENCE_REASON_MAX,
+  AbsenceAccrualSection,
   AbsenceDaysCell,
   AbsenceImpactSection,
   AbsenceStatusBadge,
@@ -303,6 +304,7 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
  * 겹치는 다른 휴직은 서버가 막는다(맞닿는 것은 된다).
  * 연장이면 늘어난 날과 겹치는 휴가가 반려·취소되므로 먼저 보여 주고, 처리할 휴가가 있으면 버튼이 "연장하고 N건 처리"로
  * 바뀐다(휴직 결정 7). 앞당기기는 휴가를 건드리지 않는다(취소한 휴가도 되살리지 않는다).
+ * 앞당기기·연장 모두 비율 차감 휴직이면 달라지는 연차·월차 지급(언제, 몇 일)을 함께 보여 준다(결정 8).
  */
 function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
   const qc = useQueryClient();
@@ -325,8 +327,8 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
           ? `${type?.name}은(는) ${type ? maxPeriodLabel(type) : ""}까지라 ${maxEnd}보다 늦게 연장할 수 없습니다.`
           : null;
   const diff = ready ? Math.abs(calendarDays(absence.endDate, endDate) - 1) : 0;
-  // 연장할 수 있는 날을 고르면 늘어난 날과 겹치는 휴가를 미리 센다(연장과 같은 계산)
-  const previewing = extending && !problem;
+  // 고를 수 있는 날이면 미리 본다: 연장은 늘어난 날과 겹치는 휴가(연장과 같은 계산), 앞당기기·연장 모두 연차 영향(결정 8)
+  const previewing = (extending || shortening) && !problem;
   const impact = useAbsenceImpact(
     ["endDate", absence.id, endDate],
     () => absenceApi.absenceImpact(absence.id, endDate),
@@ -388,7 +390,7 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
           <p className="text-xs text-muted-foreground">
             본인에게 알림과 메일로, 본인이 고른 메일 참조자에게 일정 공유 메일로 바뀐 기간을 알려 줍니다.
           </p>
-          {previewing && (
+          {previewing && extending && (
             <AbsenceImpactSection
               impact={impact.data}
               loading={impact.isLoading}
@@ -396,6 +398,7 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
               when="연장하면"
             />
           )}
+          {previewing && shortening && <AbsenceAccrualSection accrual={impact.data?.accrual} />}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

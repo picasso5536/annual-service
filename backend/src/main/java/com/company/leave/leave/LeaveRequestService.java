@@ -2179,7 +2179,7 @@ public class LeaveRequestService {
         BigDecimal borrowed = balanceService.find(employee.getId(), year - 1)
                 .map(b -> b.remaining().min(BigDecimal.ZERO))
                 .orElse(BigDecimal.ZERO);
-        BigDecimal expected = periods.entitlement(hireDate, year, policy).add(borrowed);
+        BigDecimal expected = periods.entitlement(employee.getId(), hireDate, year, policy).add(borrowed);
         return balanceService.find(employee.getId(), year)
                 .map(b -> expected.add(b.getAwarded()).subtract(b.getUsed()).subtract(b.getExpired()))
                 .orElse(expected);
@@ -2215,7 +2215,7 @@ public class LeaveRequestService {
         BigDecimal granted = persist
                 ? balanceService.getOrCreate(employee.getId(), year).getGranted()
                 : balanceService.find(employee.getId(), year).map(LeaveBalance::getGranted).orElse(BigDecimal.ZERO);
-        return granted.signum() == 0 && periods.entitlement(hireDate, year, policy).signum() > 0;
+        return granted.signum() == 0 && periods.entitlement(employee.getId(), hireDate, year, policy).signum() > 0;
     }
 
     /**

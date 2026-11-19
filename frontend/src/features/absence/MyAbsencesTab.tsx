@@ -23,6 +23,7 @@ import { todayString } from "@/lib/dateFormat";
 import { invalidateAbsenceData } from "@/lib/invalidate";
 import { useClientPaging } from "@/lib/useClientPaging";
 import {
+  AbsenceAccrualSection,
   AbsenceFields,
   AbsenceStatusBadge,
   AbsenceTypeCell,
@@ -166,12 +167,13 @@ export function AbsenceApplyDialog({ onClose, onApplied }: { onClose: () => void
   const [values, setValues] = useState<AbsenceFormValues>(EMPTY_ABSENCE_FORM);
   const type = types.find((t) => String(t.id) === values.typeId);
   const problem = absenceFormProblem(values, type, { date: today, message: "휴직은 오늘부터 신청할 수 있습니다." });
-  // 날짜를 다 고르면 승인될 때 반려·취소될 내 휴가를 미리 센다(휴직 결정 7)
+  // 날짜를 다 고르면 승인될 때 반려·취소될 내 휴가를 미리 센다(휴직 결정 7). 종류를 골랐으면 연차 영향(결정 8)도 함께
   const datesReady =
     isDate(values.startDate) && isDate(values.endDate) && values.startDate <= values.endDate;
+  const typeId = type ? type.id : undefined;
   const impact = useAbsenceImpact(
-    ["me", values.startDate, values.endDate],
-    () => absenceApi.myImpact(values.startDate, values.endDate),
+    ["me", values.startDate, values.endDate, typeId ?? null],
+    () => absenceApi.myImpact(values.startDate, values.endDate, typeId),
     datesReady,
   );
   const affected = datesReady ? impactCounts(impact.data).total : 0;
@@ -237,6 +239,7 @@ export function AbsenceApplyDialog({ onClose, onApplied }: { onClose: () => void
             </ul>
           </div>
         )}
+        {datesReady && <AbsenceAccrualSection accrual={impact.data?.accrual} />}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             취소

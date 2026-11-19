@@ -8,13 +8,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TABLE_HEADER_ROW } from "@/components/ui/table";
 import { TEXTAREA_CLASS } from "@/features/award/awardUi";
 import { todayString } from "@/lib/dateFormat";
-import { formatLeaveAmount } from "@/lib/leaveFormat";
+import { formatDays, formatLeaveAmount } from "@/lib/leaveFormat";
 import { cn } from "@/lib/utils";
 import {
   ABSENCE_CATEGORY_LABEL,
   ABSENCE_MAX_UNIT_LABEL,
   ABSENCE_STATUS_LABEL,
   LEAVE_STATUS_LABEL,
+  type AbsenceAccrualImpact,
+  type AbsenceAccrualItem,
   type AbsenceImpact,
   type AbsenceImpactAction,
   type AbsenceImpactItem,
@@ -394,7 +396,52 @@ export function AbsenceImpactSection({
           <p className="text-xs text-muted-foreground">이미 지난 날짜의 휴가라 그대로 둡니다.</p>
         </section>
       )}
+      <AbsenceAccrualSection accrual={impact.accrual} />
     </div>
+  );
+}
+
+// --- 연차 계산 영향 미리보기(휴직 결정 8) ---
+
+/**
+ * 지급 한 줄: "2027-03-01 연차 15일 → 11.935일 (−3.065일)", "2026-12-01 월차 없음",
+ * 월차가 다시 생기면 "2026-12-01 월차 1일 (다시 생김)"
+ */
+export function accrualItemText(i: AbsenceAccrualItem): string {
+  if (i.kind === "MONTHLY") {
+    return i.after < i.before ? `${i.date} 월차 없음` : `${i.date} 월차 ${formatDays(i.after)}일 (다시 생김)`;
+  }
+  const sign = i.change < 0 ? "−" : "+";
+  return `${i.date} 연차 ${formatDays(i.before)}일 → ${formatDays(i.after)}일 (${sign}${formatDays(Math.abs(i.change))}일)`;
+}
+
+/**
+ * 휴직 때문에 언제 몇 일씩 연차·월차가 달라지는지(서버가 실제 부여와 같은 계산으로 준다). 비율 차감 종류만 줄고,
+ * 출근 인정 종류는 "연차 계산에 영향 없음" 한 줄. accrual 이 없으면(종류를 고르기 전) 아무것도 보이지 않는다.
+ */
+export function AbsenceAccrualSection({ accrual }: { accrual: AbsenceAccrualImpact | null | undefined }) {
+  if (!accrual) return null;
+  if (!accrual.reduces) {
+    return <p className="text-xs text-muted-foreground">출근 인정 휴직이라 연차 계산에 영향 없음</p>;
+  }
+  if (accrual.items.length === 0) {
+    return <p className="text-xs text-muted-foreground">이 기간으로는 연차·월차 지급이 달라지지 않습니다.</p>;
+  }
+  return (
+    <section className="space-y-1">
+      <h3 className="text-sm font-semibold">연차 지급 변화 (비율 차감)</h3>
+      <ul className="list-disc space-y-0.5 pl-5 text-sm">
+        {accrual.items.map((i) => (
+          <li key={`${i.kind}-${i.date}`} className={i.change < 0 ? "text-destructive" : undefined}>
+            {accrualItemText(i)}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        이미 받은 연차는 줄지 않고 다음 기산일 연차가 휴직한 근무일 비율만큼 줄며, 휴직 근무일이 낀 달은 월차가 없습니다.
+        아직 등록되지 않은 앞날 공휴일은 근무일로 셉니다.
+      </p>
+    </section>
   );
 }
 

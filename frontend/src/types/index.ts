@@ -339,6 +339,34 @@ export interface AbsenceImpactItem {
 export interface AbsenceImpact {
   affected: AbsenceImpactItem[];
   kept: AbsenceImpactItem[];
+  /** 연차 계산 영향(휴직 결정 8). 종류를 아직 고르지 않았으면 null */
+  accrual: AbsenceAccrualImpact | null;
+}
+
+/** 휴직 때문에 달라지는 지급: 연차(기산일 부여) / 월차(입사 1년 미만, 한 달 몫) */
+export type AbsenceAccrualKind = "ANNUAL" | "MONTHLY";
+
+/** 휴직 때문에 달라지는 연차 지급 하나(AbsenceDtos.AccrualItem). 예: 2027-03-01 연차 15 → 11.935 */
+export interface AbsenceAccrualItem {
+  /** 지급일(연차는 기산일, 월차는 그 달 몫이 생기는 날) */
+  date: string;
+  kind: AbsenceAccrualKind;
+  /** 그 지급이 들어가는 연차 기간 */
+  periodYear: number;
+  /** 휴직 반영 전 지급 일수(연차는 장기근속 포상 포함, 월차는 0 또는 1) */
+  before: number;
+  after: number;
+  /** after − before(줄면 음수) */
+  change: number;
+}
+
+/**
+ * 휴직의 연차 계산 영향(미리보기). reduces 가 false 면 출근 인정 종류라 영향 없음.
+ * 비율 차감이어도 휴직한 근무일이 없으면(주말만 등) items 가 비어 있다
+ */
+export interface AbsenceAccrualImpact {
+  reduces: boolean;
+  items: AbsenceAccrualItem[];
 }
 
 export interface LeaveBalance {

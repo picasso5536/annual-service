@@ -99,12 +99,13 @@ function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
           : null,
       );
 
-  // 직원과 기간이 정해지면 겹치는 휴가를 미리 센다(등록과 같은 계산)
+  // 직원과 기간이 정해지면 겹치는 휴가를 미리 센다(등록과 같은 계산). 종류를 골랐으면 연차 영향(휴직 결정 8)도 함께
   const impactReady =
     !!employee && isDate(values.startDate) && isDate(values.endDate) && values.startDate <= values.endDate;
+  const typeId = type ? type.id : undefined;
   const impact = useAbsenceImpact(
-    ["register", employee?.id, values.startDate, values.endDate],
-    () => absenceApi.registerImpact(employee!.id, values.startDate, values.endDate),
+    ["register", employee?.id, values.startDate, values.endDate, typeId ?? null],
+    () => absenceApi.registerImpact(employee!.id, values.startDate, values.endDate, typeId),
     impactReady,
   );
   const affected = impactReady ? impactCounts(impact.data).total : 0;

@@ -84,14 +84,20 @@ public class LeaveOfAbsenceService {
      * 미리보기도 비어 있다(휴가와 상관없는 테스트용)
      */
     private final LeaveRequestService leaveRequestService;
+    /**
+     * 확정·기간 변경·취소 뒤 연차 다시 계산과 연차 영향 미리보기(휴직 결정 8, 6단계). null 이면 연차를 건드리지 않고
+     * 미리보기의 연차 영향도 비어 있다(연차와 상관없는 테스트용)
+     */
+    private final AbsenceAccrualEffects accrualEffects;
 
     @Autowired
     public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
                                  EmployeeService employeeService, LeaveRequestRepository requestRepository,
                                  ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
-                                 SessionTerminator sessionTerminator, LeaveRequestService leaveRequestService) {
+                                 SessionTerminator sessionTerminator, LeaveRequestService leaveRequestService,
+                                 AbsenceAccrualEffects accrualEffects) {
         this(repository, typeRepository, employeeService, requestRepository, routing, messenger, auditService,
-                sessionTerminator, Clock.system(ZoneId.of("Asia/Seoul")), leaveRequestService);
+                sessionTerminator, Clock.system(ZoneId.of("Asia/Seoul")), leaveRequestService, accrualEffects);
     }
 
     /** 로그인을 끊지 않는 서비스(세션과 상관없는 테스트용) */
@@ -117,7 +123,17 @@ public class LeaveOfAbsenceService {
                                  ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
                                  SessionTerminator sessionTerminator, Clock clock,
                                  LeaveRequestService leaveRequestService) {
+        this(repository, typeRepository, employeeService, requestRepository, routing, messenger, auditService,
+                sessionTerminator, clock, leaveRequestService, null);
+    }
+
+    public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
+                                 EmployeeService employeeService, LeaveRequestRepository requestRepository,
+                                 ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
+                                 SessionTerminator sessionTerminator, Clock clock,
+                                 LeaveRequestService leaveRequestService, AbsenceAccrualEffects accrualEffects) {
         this.leaveRequestService = leaveRequestService;
+        this.accrualEffects = accrualEffects;
         this.repository = repository;
         this.typeRepository = typeRepository;
         this.employeeService = employeeService;
@@ -397,7 +413,10 @@ public class LeaveOfAbsenceService {
      *       겹치는 이 직원의 결재 대기 휴가는 반려, 오늘이나 그 뒤에 시작하는 승인·취소 요청 중 휴가는 강제 취소하고 연차를 돌려준다(오늘 전에 시작한 휴가는 그대로)
      *       ({@link LeaveRequestService#resolveAbsenceConflicts}). 같은 트랜잭션에서 로그인 끊기보다 먼저 한다. 조기 복직·취소는
      *       취소한 휴가를 되살리지 않는다.</li>
-     *   <li>6단계(연차 다시 계산, 결정 8): 연차를 이미 준 뒤 확정·변경·취소되면 바뀐 날이 속한 기간의 연차를 다시 계산한다.</li>
+     *   <li>6단계(연차 다시 계산, 결정 8): "비율 차감" 휴직이 확정·변경·취소되면 바뀐 날(바뀌기 전 기간과 지금 확정 기간)에
+     *       기대는 부여(그 날들이 속한 기간의 다음 기산일 연차, 입사 첫 기간이면 그 기간 월차)를 같은 트랜잭션에서 다시
+     *       계산한다({@link AbsenceAccrualEffects#recalculate}). 아직 시작하지 않은 기간은 그 기간이 시작될 때 매일 부여가
+     *       반영한다.</li>
      * </ul>
      *
      * @param absence 바뀐 뒤의 휴직(취소면 상태가 CANCELLED)
@@ -413,7 +432,10 @@ public class LeaveOfAbsenceService {
         if (absence.getStatus() == AbsenceStatus.APPROVED && covers(absence, LocalDate.now(clock))) {
             endSessionsAfterCommit(absence.getEmployee().getId());
         }
-        // 6단계가 여기에 붙는다
+        if (accrualEffects != null) {
+            accrualEffects.recalculate(absence, before != null ? before.start() : null,
+                    before != null ? before.end() : null);
+        }
     }
 
     /**
@@ -438,52 +460,82 @@ public class LeaveOfAbsenceService {
      * 등록과 같은 계산({@link LeaveRequestService#planAbsenceConflicts})이다.
      */
     @Transactional(readOnly = true)
-    public AbsenceDtos.Impact registerImpact(Long hrId, Long employeeId, LocalDate start, LocalDate end) {
+    public AbsenceDtos.Impact registerImpact(Long hrId, Long employeeId, LocalDate start, LocalDate end,
+                                             Long typeId) {
         requireHr(hrId, "휴직 등록은 인사관리자만 할 수 있습니다.");
         requireImpactRange(start, end);
-        return impact(employeeService.getEntity(employeeId), start, end);
+        Employee employee = employeeService.getEntity(employeeId);
+        return impact(employee, start, end, newAbsenceAccrual(employee, typeId, start, end));
     }
 
-    /** 사원 신청 창의 미리보기: 내 [start, end] 휴직이 승인되면 반려·취소될 내 휴가 */
+    /** 사원 신청 창의 미리보기: 내 [start, end] 휴직이 승인되면 반려·취소될 내 휴가와 연차 영향 */
     @Transactional(readOnly = true)
-    public AbsenceDtos.Impact myImpact(Long employeeId, LocalDate start, LocalDate end) {
+    public AbsenceDtos.Impact myImpact(Long employeeId, LocalDate start, LocalDate end, Long typeId) {
         requireImpactRange(start, end);
-        return impact(employeeService.getEntity(employeeId), start, end);
+        Employee employee = employeeService.getEntity(employeeId);
+        return impact(employee, start, end, newAbsenceAccrual(employee, typeId, start, end));
     }
 
     /**
      * 기록된 휴직의 미리보기.
      * <ul>
      *   <li>newEnd 가 없으면 승인 전(결재할 수 있는 사람만): 결재 대기 휴직 전체 기간. 결재 대기가 아니면 빈 결과</li>
-     *   <li>newEnd 가 있으면 기간 변경 전(인사관리자만): 연장이면 늘어난 날만, 앞당기기(조기 복직)면 빈 결과. 확정된 휴직이 아니면
-     *       빈 결과</li>
+     *   <li>newEnd 가 있으면 기간 변경 전(인사관리자만): 처리될 휴가는 연장이면 늘어난 날만, 앞당기기(조기 복직)면 없다.
+     *       연차 영향은 앞당기기·연장 모두 보여 준다. 확정된 휴직이 아니거나 지금 종료일과 같으면 빈 결과</li>
      * </ul>
+     * 연차 영향은 기록에 남은 종류 값(신청 때 출근 인정·비율 차감)으로 계산한다(휴직 결정 8).
      */
     @Transactional(readOnly = true)
     public AbsenceDtos.Impact absenceImpact(Long callerId, Long id, LocalDate newEnd) {
         LeaveOfAbsence absence = absence(id);
         if (newEnd == null) {
             requireDecider(employeeService.getEntity(callerId), absence);
-            return absence.getStatus() == AbsenceStatus.PENDING
-                    ? impact(absence.getEmployee(), absence.getStartDate(), absence.getEndDate())
-                    : AbsenceDtos.Impact.NONE;
+            if (absence.getStatus() != AbsenceStatus.PENDING) {
+                return AbsenceDtos.Impact.NONE;
+            }
+            return impact(absence.getEmployee(), absence.getStartDate(), absence.getEndDate(),
+                    recordAccrual(absence, absence.getEndDate()));
         }
         requireHr(callerId, "휴직 기간 변경은 인사관리자만 할 수 있습니다.");
-        if (absence.getStatus() != AbsenceStatus.APPROVED || !newEnd.isAfter(absence.getEndDate())) {
+        if (absence.getStatus() != AbsenceStatus.APPROVED || newEnd.isEqual(absence.getEndDate())
+                || newEnd.isBefore(absence.getStartDate())) {
             return AbsenceDtos.Impact.NONE;
         }
-        return impact(absence.getEmployee(), absence.getEndDate().plusDays(1), newEnd);
+        AbsenceDtos.AccrualImpact accrual = recordAccrual(absence, newEnd);
+        if (!newEnd.isAfter(absence.getEndDate())) {
+            return AbsenceDtos.Impact.accrualOnly(accrual);
+        }
+        return impact(absence.getEmployee(), absence.getEndDate().plusDays(1), newEnd, accrual);
     }
 
-    private AbsenceDtos.Impact impact(Employee employee, LocalDate start, LocalDate end) {
+    private AbsenceDtos.Impact impact(Employee employee, LocalDate start, LocalDate end,
+                                      AbsenceDtos.AccrualImpact accrual) {
         if (leaveRequestService == null) {
-            return AbsenceDtos.Impact.NONE;
+            return AbsenceDtos.Impact.accrualOnly(accrual);
         }
         LeaveRequestService.AbsenceConflicts plan = leaveRequestService.planAbsenceConflicts(employee, start, end);
         if (plan.isEmpty() && plan.kept().isEmpty()) {
-            return AbsenceDtos.Impact.NONE;
+            return AbsenceDtos.Impact.accrualOnly(accrual);
         }
-        return AbsenceDtos.Impact.from(plan);
+        return AbsenceDtos.Impact.from(plan, accrual);
+    }
+
+    /** 새 신청·강제 등록의 연차 영향: 고른 종류의 지금 값으로. 종류를 아직 고르지 않았으면 null */
+    private AbsenceDtos.AccrualImpact newAbsenceAccrual(Employee employee, Long typeId, LocalDate start,
+                                                       LocalDate end) {
+        if (accrualEffects == null || typeId == null) {
+            return null;
+        }
+        return accrualEffects.preview(employee, type(typeId).isCountsAsAttendance(), null, start, end);
+    }
+
+    /** 기록된 휴직이 [시작일, end] 로 확정되면의 연차 영향: 신청 때 남긴 종류 값으로 */
+    private AbsenceDtos.AccrualImpact recordAccrual(LeaveOfAbsence absence, LocalDate end) {
+        if (accrualEffects == null) {
+            return null;
+        }
+        return accrualEffects.preview(absence.getEmployee(), absence.isCountsAsAttendance(), absence.getId(),
+                absence.getStartDate(), end);
     }
 
     private static void requireImpactRange(LocalDate start, LocalDate end) {

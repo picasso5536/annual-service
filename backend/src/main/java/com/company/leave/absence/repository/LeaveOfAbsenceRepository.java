@@ -51,6 +51,15 @@ public interface LeaveOfAbsenceRepository extends JpaRepository<LeaveOfAbsence, 
     List<Long> findEmployeeIdsOnApprovedAbsence(@Param("date") LocalDate date);
 
     /**
+     * 이 직원의 확정(승인)된 휴직 중 신청 때 종류가 "비율 차감"(출근 인정 아님)이던 것, 시작일순. 다음 연차를 줄이는 휴직이다
+     * (휴직 결정 8). 지금 종류 값이 아니라 기록에 남긴 값으로 고른다.
+     */
+    @Query("select a from LeaveOfAbsence a where a.employee.id = :employeeId"
+            + " and a.status = com.company.leave.absence.domain.AbsenceStatus.APPROVED"
+            + " and a.countsAsAttendance = false order by a.startDate")
+    List<LeaveOfAbsence> findAccrualReducing(@Param("employeeId") Long employeeId);
+
+    /**
      * 기록의 지금 상태를 DB 에서 읽는다(이미 불러온 엔티티의 예전 값이 아니라). 직원 잠금을 기다리는 동안 다른 결재자가
      * 먼저 처리했는지 확인할 때 쓴다.
      */

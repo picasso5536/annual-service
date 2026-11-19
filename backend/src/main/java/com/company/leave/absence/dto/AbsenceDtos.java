@@ -7,6 +7,7 @@ import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.leave.LeaveRequestService;
+import com.company.leave.leave.accrual.AccrualChange;
 import com.company.leave.leave.accrual.WorkdayCalculator;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.HalfDayPart;
@@ -88,18 +89,57 @@ public final class AbsenceDtos {
      *
      * @param affected 반려·취소될 휴가(시작일순)
      * @param kept     그대로 두는 휴가(이미 지난 휴가): 오늘 전에 시작한 승인·취소 요청 중 휴가(아직 이어지는 것 포함, 시작일순)
+     * @param accrual  연차 계산 영향(휴직 결정 8). 종류를 모르면(신청 창에서 종류를 고르기 전) null
      */
-    public record Impact(List<ImpactItem> affected, List<ImpactItem> kept) {
+    public record Impact(List<ImpactItem> affected, List<ImpactItem> kept, AccrualImpact accrual) {
 
-        public static final Impact NONE = new Impact(List.of(), List.of());
+        public static final Impact NONE = new Impact(List.of(), List.of(), null);
 
-        public static Impact from(LeaveRequestService.AbsenceConflicts c) {
+        public static Impact from(LeaveRequestService.AbsenceConflicts c, AccrualImpact accrual) {
             List<ImpactItem> affected = new ArrayList<>();
             c.reject().forEach(r -> affected.add(ImpactItem.from(r, ImpactAction.REJECT)));
             c.cancel().forEach(r -> affected.add(ImpactItem.from(r, ImpactAction.CANCEL)));
             affected.sort(Comparator.comparing(ImpactItem::startDate).thenComparing(ImpactItem::requestId));
             List<ImpactItem> kept = c.kept().stream().map(r -> ImpactItem.from(r, ImpactAction.NONE)).toList();
-            return new Impact(affected, kept);
+            return new Impact(affected, kept, accrual);
+        }
+
+        /** 겹치는 휴가 처리 없이 연차 영향만 */
+        public static Impact accrualOnly(AccrualImpact accrual) {
+            return accrual == null ? NONE : new Impact(List.of(), List.of(), accrual);
+        }
+    }
+
+    /**
+     * 휴직 때문에 달라지는 연차 지급 하나(미리보기, 휴직 결정 8). 예: 2027-03-01 연차 15 → 11.935 (−3.065),
+     * 2026-12-01 월차 1 → 0(그 달 월차 없음).
+     *
+     * @param date       지급일(연차는 기산일, 월차는 그 달 몫이 생기는 날)
+     * @param periodYear 그 지급이 들어가는 연차 기간
+     * @param before     휴직 반영 전 지급 일수(연차는 장기근속 포상 포함, 월차는 그 달 몫 0 또는 1)
+     * @param after      휴직 반영 뒤 지급 일수
+     * @param change     after − before(줄면 음수)
+     */
+    public record AccrualItem(LocalDate date, AccrualChange.Kind kind, int periodYear, BigDecimal before,
+                              BigDecimal after, BigDecimal change) {
+
+        public static AccrualItem from(AccrualChange c) {
+            return new AccrualItem(c.date(), c.kind(), c.periodYear(), c.before(), c.after(), c.change());
+        }
+    }
+
+    /**
+     * 휴직의 연차 계산 영향(미리보기).
+     *
+     * @param reduces 종류가 "비율 차감"인지. 출근 인정이면 false 이고 items 는 비어 있다(연차 계산에 영향 없음)
+     * @param items   달라지는 지급(지급일 순). 비율 차감이어도 휴직 근로일이 없으면(주말만 등) 비어 있다
+     */
+    public record AccrualImpact(boolean reduces, List<AccrualItem> items) {
+
+        public static final AccrualImpact NOT_REDUCING = new AccrualImpact(false, List.of());
+
+        public static AccrualImpact of(List<AccrualChange> changes) {
+            return new AccrualImpact(true, changes.stream().map(AccrualItem::from).toList());
         }
     }
 

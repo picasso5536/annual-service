@@ -201,9 +201,9 @@ class LeaveOfAbsenceControllerAccessTest {
         mvc.perform(get("/api/absences/impact").param("employeeId", "12").param("startDate", "2027-01-04")
                 .param("endDate", "2027-01-31")).andExpect(status().isForbidden());
         // then: 본인 미리보기는 로그인한 ID 로 서비스에 갔고, 다른 미리보기는 서비스에 가지 않았다
-        verify(service).myImpact(11L, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 1, 31));
+        verify(service).myImpact(11L, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 1, 31), null);
         verify(service, times(0)).absenceImpact(anyLong(), anyLong(), any());
-        verify(service, times(0)).registerImpact(anyLong(), anyLong(), any(), any());
+        verify(service, times(0)).registerImpact(anyLong(), anyLong(), any(), any(), any());
 
         // given: 팀장으로 로그인
         authenticate(Role.TEAM_LEAD, 10L);

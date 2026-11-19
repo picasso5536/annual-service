@@ -55,17 +55,18 @@ export const absenceApi = {
     unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/end-date`, { endDate })),
   cancel: (id: number, reason: string) => unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/cancel`, { reason })),
 
-  // --- 겹치는 휴가 미리보기(휴직 결정 7): 확정되면 반려·취소될 휴가와 그대로 두는 휴가(이미 지난 휴가). 실제 처리와 같은 계산 ---
+  // --- 확정 미리보기: 겹치는 휴가(휴직 결정 7, 반려·취소될 휴가와 그대로 두는 휴가)와 연차 계산 영향(결정 8, accrual).
+  //     실제 처리·부여와 같은 계산 ---
 
-  /** 신청 창: 내 기간이 승인되면 처리될 내 휴가 */
-  myImpact: (startDate: string, endDate: string) =>
-    unwrap<AbsenceImpact>(api.get("/absences/impact/me", { params: { startDate, endDate } })),
-  /** 강제 등록 창(인사관리자) */
-  registerImpact: (employeeId: number, startDate: string, endDate: string) =>
-    unwrap<AbsenceImpact>(api.get("/absences/impact", { params: { employeeId, startDate, endDate } })),
+  /** 신청 창: 내 기간이 승인되면 처리될 내 휴가. typeId 를 주면 연차 영향도 */
+  myImpact: (startDate: string, endDate: string, typeId?: number) =>
+    unwrap<AbsenceImpact>(api.get("/absences/impact/me", { params: { startDate, endDate, typeId } })),
+  /** 강제 등록 창(인사관리자). typeId 를 주면 연차 영향도 */
+  registerImpact: (employeeId: number, startDate: string, endDate: string, typeId?: number) =>
+    unwrap<AbsenceImpact>(api.get("/absences/impact", { params: { employeeId, startDate, endDate, typeId } })),
   /**
-   * 기록된 휴직: endDate 가 없으면 승인 전(결재할 수 있는 사람), 있으면 기간 변경 전(인사관리자, 연장이면 늘어난 날만,
-   * 앞당기기면 빈 결과)
+   * 기록된 휴직: endDate 가 없으면 승인 전(결재할 수 있는 사람), 있으면 기간 변경 전(인사관리자, 처리될 휴가는 연장이면
+   * 늘어난 날만, 앞당기기면 없음). 연차 영향은 기록에 남은 종류 값으로 승인·앞당기기·연장 모두
    */
   absenceImpact: (id: number, endDate?: string) =>
     unwrap<AbsenceImpact>(api.get(`/absences/${id}/impact`, { params: endDate ? { endDate } : undefined })),

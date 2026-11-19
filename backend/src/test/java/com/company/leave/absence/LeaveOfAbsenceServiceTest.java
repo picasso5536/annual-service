@@ -905,6 +905,90 @@ class LeaveOfAbsenceServiceTest {
     }
 
     @Nested
+    @DisplayName("연차 다시 계산·연차 영향 미리보기 연결")
+    class AccrualHooks {
+
+        @Mock private AbsenceAccrualEffects accrualEffects;
+
+        private LeaveOfAbsenceService withAccrual;
+
+        // 연차 다시 계산이 붙은 서비스(겹치는 휴가 처리는 빼서 연차 연결만 본다)
+        @BeforeEach
+        void setUpAccrual() {
+            withAccrual = new LeaveOfAbsenceService(repository, typeRepository, employeeService, requestRepository,
+                    new ApprovalRouting(employeeService, departmentRepository), messenger, auditService,
+                    sessionTerminator, TestClock.CLOCK, null, accrualEffects);
+        }
+
+        // 결정 8: 확정·조기 복직·연장·취소 모두 바뀐 날을 다시 계산해야 한다. 변경·취소는 바뀌기 전 기간을 넘겨야
+        // 줄었던 연차가 돌아온다(취소한 휴직은 더 이상 차감 대상이 아니다).
+        @Test
+        @DisplayName("승인은 새 확정으로, 기간 변경과 취소는 바뀌기 전 기간과 함께 연차를 다시 계산한다")
+        void recalculatesOnApproveChangeAndCancel() {
+            // given: 개발팀원의 약정 휴직 신청(결재 대기)
+            AbsenceDtos.Absence applied = withAccrual.apply(devMember.getId(), form(contractual, JAN_4,
+                    date(2027, 1, 31), "개인 사정"));
+            LeaveOfAbsence absence = absences.get(applied.id());
+
+            // when: 승인 → 01-15 로 앞당김 → 취소
+            withAccrual.approve(applied.id(), devLead.getId());
+            withAccrual.changeEndDate(hrAdmin.getId(), applied.id(), date(2027, 1, 15), note -> { });
+            withAccrual.cancel(hrAdmin.getId(), applied.id(), "복직 일정 변경");
+
+            // then: 승인은 바뀌기 전 기간 없이, 앞당김은 01-04 ~ 01-31, 취소는 01-04 ~ 01-15 를 넘긴다
+            InOrder order = inOrder(accrualEffects);
+            order.verify(accrualEffects).recalculate(absence, null, null);
+            order.verify(accrualEffects).recalculate(absence, JAN_4, date(2027, 1, 31));
+            order.verify(accrualEffects).recalculate(absence, JAN_4, date(2027, 1, 15));
+        }
+
+        // 결정 8 "휴직 기록은 신청 시점의 종류 값을 남긴다": 승인 미리보기는 지금 종류가 아니라 기록의 값으로 계산한다.
+        // 새 신청 미리보기는 고른 종류의 지금 값으로, 종류를 아직 고르지 않았으면 연차 영향을 계산하지 않는다.
+        @Test
+        @DisplayName("승인 미리보기는 기록에 남은 종류 값으로, 신청 미리보기는 고른 종류로 연차 영향을 계산한다")
+        void previewUsesRecordSnapshotOrChosenType() {
+            // given: 약정 휴직(비율 차감)으로 신청한 뒤 종류를 출근 인정으로 바꿈
+            LeaveOfAbsence pending = existing(devMember, contractual, JAN_4, date(2027, 1, 31), AbsenceStatus.PENDING);
+            contractual.update("약정 휴직", AbsenceCategory.CONTRACTUAL, true, null, null, true);
+            AbsenceDtos.AccrualImpact reduced = AbsenceDtos.AccrualImpact.of(List.of());
+            when(accrualEffects.preview(devMember, false, pending.getId(), JAN_4, date(2027, 1, 31)))
+                    .thenReturn(reduced);
+            when(accrualEffects.preview(devMember, true, null, JAN_4, date(2027, 1, 31)))
+                    .thenReturn(AbsenceDtos.AccrualImpact.NOT_REDUCING);
+
+            // when: 팀장의 승인 미리보기, 본인의 육아휴직 신청 미리보기, 종류를 고르기 전 미리보기
+            AbsenceDtos.Impact approve = withAccrual.absenceImpact(devLead.getId(), pending.getId(), null);
+            AbsenceDtos.Impact apply = withAccrual.myImpact(devMember.getId(), JAN_4, date(2027, 1, 31),
+                    childcare.getId());
+            AbsenceDtos.Impact noType = withAccrual.myImpact(devMember.getId(), JAN_4, date(2027, 1, 31), null);
+
+            // then: 승인은 기록 값(비율 차감), 신청은 고른 종류(출근 인정), 종류 없으면 연차 영향 없음(null)
+            assertThat(approve.accrual()).isSameAs(reduced);
+            assertThat(apply.accrual()).isEqualTo(AbsenceDtos.AccrualImpact.NOT_REDUCING);
+            assertThat(noType.accrual()).isNull();
+        }
+
+        // 앞당기기는 처리할 휴가가 없지만 줄었던 연차가 돌아오므로 연차 영향은 보여 준다(바뀌기 전 기간을 견준다).
+        @Test
+        @DisplayName("앞당기기 미리보기는 처리할 휴가 없이 연차 영향만 보여 준다")
+        void shorteningPreviewShowsAccrualOnly() {
+            // given: 약정 휴직 01-04 ~ 01-31 확정
+            LeaveOfAbsence absence = existing(devMember, contractual, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
+            AbsenceDtos.AccrualImpact restored = AbsenceDtos.AccrualImpact.of(List.of());
+            when(accrualEffects.preview(devMember, false, absence.getId(), JAN_4, date(2027, 1, 15)))
+                    .thenReturn(restored);
+
+            // when: 01-15 로 앞당기는 미리보기
+            AbsenceDtos.Impact impact = withAccrual.absenceImpact(hrAdmin.getId(), absence.getId(), date(2027, 1, 15));
+
+            // then: 처리할 휴가는 없고 연차 영향만
+            assertThat(impact.affected()).isEmpty();
+            assertThat(impact.kept()).isEmpty();
+            assertThat(impact.accrual()).isSameAs(restored);
+        }
+    }
+
+    @Nested
     @DisplayName("겹치는 휴가 미리보기")
     class Impact {
 
@@ -968,11 +1052,11 @@ class LeaveOfAbsenceServiceTest {
         @DisplayName("미리보기는 종료일이 시작일보다 앞이면 막고 강제 등록 미리보기는 인사관리자만 본다")
         void previewRejectsReversedRangeAndNonHrRegisterPreview() {
             // when & then: 종료일이 시작일보다 앞인 본인 미리보기
-            assertThatThrownBy(() -> service.myImpact(devMember.getId(), date(2027, 1, 31), JAN_4))
+            assertThatThrownBy(() -> service.myImpact(devMember.getId(), date(2027, 1, 31), JAN_4, null))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_INVALID_PERIOD);
             // when & then: 팀장의 강제 등록 미리보기
-            assertThatThrownBy(() -> service.registerImpact(devLead.getId(), devMember.getId(), JAN_4, JAN_4))
+            assertThatThrownBy(() -> service.registerImpact(devLead.getId(), devMember.getId(), JAN_4, JAN_4, null))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);
             // then: 휴가 계산은 하지 않았다
