@@ -137,6 +137,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - Cancel (`LeaveRequestService.cancel`): the owner's cancel follows the owner rules (approved leave: cancel request before start, never after; self-approvers are confirmed at once). HR/SYSTEM_ADMIN cancelling someone else's approved leave is a force cancel (reason required). The force-cancel dialog sends `force=true`, which makes an admin's **own** leave a force cancel too (2026-10-27); `force` from a non-admin is ignored.
 - `LeaveCharges` charges and restores balances per period. A leave can split between `appliedYear` and `appliedYear + 1` (`next_period_deducted_days`).
 - `LeaveMessenger` creates in-app notifications (`notification/`). Mail is sent after commit via events and `@TransactionalEventListener` in `mail/*MailService`.
+  - Mail never goes to SYSTEM_ADMIN holders (2026-11-19 user decision): `mail/SystemAdminMailGuardConfig` wraps the `JavaMailSender` bean in `SystemAdminRecipientFilter`, which drops their To/Cc/Bcc (by role rows + `findByEmail`) and skips a mail with no one left. In-app notifications still reach them.
   - SMTP STARTTLS: `MAIL_STARTTLS` (app default `false` for local and testenv mailpit, `true` in `docker-compose.prod.yml`). `MAIL_STARTTLS_REQUIRED` follows it unless set, so prod never falls back to plaintext (ZAP Z3).
   - Notification `type` and `link` drive the frontend bell (action button, title color).
 
