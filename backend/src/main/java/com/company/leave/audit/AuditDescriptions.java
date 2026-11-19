@@ -135,13 +135,25 @@ final class AuditDescriptions {
                 continue;
             }
             int eq = pair.indexOf('=');
-            String name = URLDecoder.decode(eq < 0 ? pair : pair.substring(0, eq), StandardCharsets.UTF_8);
-            String value = eq < 0 ? "" : URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+            String name = decodeOrRaw(eq < 0 ? pair : pair.substring(0, eq));
+            String value = eq < 0 ? "" : decodeOrRaw(pair.substring(eq + 1));
             values.computeIfAbsent(name, k -> new ArrayList<>()).add(value);
         }
         List<String> parts = new ArrayList<>();
         values.forEach((name, list) ->
                 parts.add(QUERY_NAMES.getOrDefault(name, name) + " " + String.join(", ", list)));
         return String.join(" · ", parts);
+    }
+
+    /**
+     * 쿼리 칸 하나를 푼다. 깨진 % 표기(예: "%zz")면 원문을 그대로 쓴다. 이 기록은 권한 검사보다 먼저 돌아서,
+     * 예외를 던지면 403 이어야 할 요청이 500 이 되고 기록도 남지 않았다(2026-11-19 점검 L4).
+     */
+    private static String decodeOrRaw(String text) {
+        try {
+            return URLDecoder.decode(text, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return text;
+        }
     }
 }

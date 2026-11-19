@@ -46,7 +46,7 @@ sudo systemctl enable --now fail2ban
 ```
 
 ### 2-4. 최소 권한
-- 배포/운영 계정은 sudo 최소화, Docker 그룹만 부여.
+- 설치·운영은 root 계정으로 합니다(`whoami` 가 `root` 인 셸). docker 그룹에는 아무도 넣지 않습니다. 그룹 계정은 sudo 없이 컨테이너 안의 `/run/secrets/master_key` 를 읽을 수 있기 때문입니다(2026-11-17 결정, `install.sh`, DEPLOY.md).
 - 서버에 소스·비밀키를 남기지 말 것(발급용 라이선스 **비공개 키는 서버에 두지 않음**).
 
 ---
@@ -71,7 +71,7 @@ sudo systemctl enable --now fail2ban
   - `install.sh`·`setup.sh` 가 없으면 **자동 생성**(`master_key` 는 `install.sh`, `db_password` 는 `setup.sh` 가 무작위, `mail_password`·`holiday_api_key` 는 빈 파일로 만든 뒤 `encrypt-config` 로 입력).
   - `master_key` 는 사본을 서버 밖에 따로 보관합니다. 없거나 16진수 64자리가 아니면 백엔드가 켜지지 않고, 잃으면 DB 와 백업의 개인정보 칸과 `ENC` 설정값을 풀 수 없습니다. 예전 이름은 `data_key` 로, `install.sh`·`setup.sh` 가 같은 값으로 `master_key` 를 만들고 `data_key` 는 그대로 둡니다(앱도 `master_key` 가 없으면 `data_key` 를 읽음).
   - 메일 본문(임시 비밀번호·재설정 토큰)은 로그에 남기지 않습니다.
-- `.env`(LICENSE_KEY·접속주소 등)와 `secrets/` 는 **git 커밋 금지**(`.gitignore`). 권한: `chmod 600 .env`, `chmod 700 secrets && chmod 644 secrets/*`(파일 644 는 컨테이너의 비-root 사용자가 읽기 위함, 디렉터리 700 이 다른 사용자의 접근을 막음).
+- `.env`(LICENSE_KEY·접속주소 등)와 `secrets/` 는 **git 커밋 금지**(`.gitignore`). 권한: `.env` 는 644(root 소유, `install.sh` 가 맞춤. 비밀번호·키를 담지 않고 비밀값은 `secrets/` 에 둠), `chmod 700 secrets && chmod 644 secrets/*`(파일 644 는 컨테이너의 비-root 사용자가 읽기 위함, 디렉터리 700 이 다른 사용자의 접근을 막음).
 - 시크릿 교체: 메일 비밀번호·공휴일 키는 `encrypt-config` 후 `up -d --force-recreate backend`. DB 비번은 컨테이너에서 `ALTER USER` 로 바꾸고 새 값을 암호문으로 넣거나 볼륨을 다시 만듦(DEPLOY.md 11-4). **`master_key` 는 바꾸지 않습니다**(바꾸면 저장된 개인정보·옛 백업·`ENC` 설정값을 읽지 못함. 키 교체 기능은 아직 없음).
 - 마스터 키는 지금 `secrets/` 평문 파일(폴더 700)로 둡니다. 회사 키 관리 방식(sdpKeyStore)을 들이기 전의 임시 방식입니다(2026-11-05). 서버 root 는 마스터 키를 읽을 수 있으므로 `ENC` 값도 풀 수 있습니다. `ENC` 는 `.env`·`secrets/` 가 따로 새거나 사람이 볼 때를 막습니다. 예전의 시크릿 암호화 보관 스크립트(`secrets-encrypt.sh`·`secrets-decrypt.sh`)는 쓰지 않기로 해 2026-11-10 삭제했습니다(점검 M3: 평문 없이 다시 돌리면 `data_key` 를 묻지 않고 새 값으로 덮어쓸 수 있었음).
 - **디스크 암호화(LUKS/클라우드 볼륨)** 를 함께 쓰면 "꺼진 서버/디스크 도난"까지 방어됩니다(3장).
@@ -91,7 +91,7 @@ sudo systemctl enable --now fail2ban
 
 - 비밀번호 **BCrypt** 해시 저장, API 응답에 비밀번호/해시 **미노출**
 - **서버 세션 인증**(Spring Session JDBC, 세션은 PostgreSQL 저장) + 역할기반 접근제어(RBAC), 메서드 단위 인가
-  - 세션 쿠키 `SESSION`: **HttpOnly · Secure · SameSite=Lax** (JS에서 읽을 수 없음)
+  - 세션 쿠키 `SESSION`: **HttpOnly · SameSite=Lax** (JS에서 읽을 수 없음). Secure 는 `SESSION_COOKIE_SECURE` 값을 따른다(기본 `true`). 폐쇄망 HTTP 방식(DEPLOY.md 모드 B)은 `false` 로 두므로 그때는 Secure 가 꺼진다
   - **CSRF 보호**: `GET /api/auth/csrf` 로 `XSRF-TOKEN` 쿠키 발급 → POST/PUT/PATCH/DELETE 는 `X-XSRF-TOKEN` 헤더 필수(없으면 403). `XSRF-TOKEN` 쿠키는 **SameSite=Lax**(2026-11-03 ZAP Z5), Secure 는 HTTPS 요청일 때. 화면이 값을 읽어 헤더로 보내야 하므로 HttpOnly 는 일부러 끈다(다른 사이트의 스크립트는 이 쿠키를 읽을 수 없어 헤더를 만들 수 없다)
   - **로그인 시 세션 ID 재발급**(세션 고정 방어), 로그아웃(`POST /api/auth/logout`) 시 **그 사용자의 모든 세션 폐기**(모든 기기). 세션을 지우면(로그아웃·비밀번호 변경·재설정·퇴사) 그 사용자의 열린 실시간 연결에 `signed-out` 을 보내 화면이 로그인 상태를 다시 확인한다
   - **자동 로그아웃 10분**(`SESSION_TIMEOUT`, 기본 10m): 화면이 클릭(터치)·키보드·스크롤 입력을 세어(마우스 이동은 제외) 그 시간 동안 없으면 `POST /api/auth/idle-logout` 으로 그 브라우저의 세션만 끝내고 로그인 화면으로 보낸다(1분 전 안내, 같은 브라우저의 탭끼리 공유). 화면이 스스로 하는 요청(알림 새로 고침·실시간 갱신)은 사용으로 치지 않는다. 시간은 `/api/auth/me` 의 `idleTimeoutSeconds` 로 화면에 알린다. 운영은 `.env` 의 `SESSION_TIMEOUT` 으로 바꾼다(2026-11-16, `docker-compose.prod.yml` 이 넘기고 없으면 `10m`). 값은 `10m`·`1h` 처럼 단위를 붙여야 하며, 단위 없는 숫자(초로 읽힘) 등 틀린 모양이면 `setup.sh` 가 멈추고 앱도 켜지지 않는다(`SessionTimeoutSettingCheck`)
@@ -184,7 +184,7 @@ sudo systemctl enable --now fail2ban
 - [ ] SSH 키 로그인만, 루트/비번 로그인 차단
 - [ ] 방화벽 22/80/443만, DB/백엔드 포트 외부 차단
 - [ ] 디스크/볼륨 암호화
-- [ ] `.env` 권한 600, git 미포함 / `secrets/` 권한 디렉터리 700·파일 644, git 미포함
+- [ ] `.env` 권한 644(root 소유, 비밀값 없음), git 미포함 / `secrets/` 권한 디렉터리 700·파일 644, git 미포함
 - [ ] DB 비번은 **Docker secrets(`secrets/*`)** 로 관리(무작위·강력)
 - [ ] 라이선스 비공개 키 서버 밖 보관
 - [ ] `secrets/master_key`(마스터 키, 예전 `data_key`) 사본 서버 밖 보관
