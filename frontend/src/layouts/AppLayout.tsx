@@ -495,7 +495,8 @@ function Brand() {
     <div className="flex h-16 items-center gap-2 px-6">
       {/* 회사 로고(그림에 파란 바탕이 들어 있다, 2026-10-28 사용자 요청) */}
       <img src={LOGO_SRC} alt="MLsoft" className="h-8 w-8 shrink-0" />
-      <span className="font-semibold">연차관리</span>
+      {/* 메뉴 글자(20px)보다 크게 24px(2026-11-19 사용자 요청) */}
+      <span className="text-[24px] font-bold leading-none">연차관리</span>
     </div>
   );
 }
