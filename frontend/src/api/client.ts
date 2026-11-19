@@ -77,14 +77,21 @@ export function safeReturnPath(path: string | null | undefined): string | null {
 export const ABSENCE_LOGIN_BLOCKED = "ABSENCE_LOGIN_BLOCKED";
 
 /**
- * 휴직 중이라 막혔다: 저장하지 않은 입력을 버리고 로그인 상태를 지워 로그인 화면으로 보내며 서버 안내(휴직 기간)를 띄운다.
+ * 휴직 중이라 막혔다: 저장하지 않은 입력을 버리고 로그인 상태를 지워 로그인 화면으로 보내며, 로그인 화면은 서버 안내
+ * (휴직 기간)로 휴직 안내 전체 화면을 보인다(자동 로그아웃 등 앞의 안내는 지운다).
  * 페이지를 새로 열지 않고 상태만 바꾼다(새로 열면 안내가 사라진다). 여러 요청이 한꺼번에 막혀도 같은 상태가 될 뿐이다.
  * store/auth 가 이 파일을 쓰므로 순환을 피해 늦게 불러온다.
  */
 function signOutForAbsence(message: string) {
   useUnsavedChangesStore.getState().discardAll();
   void import("@/store/auth").then(({ useAuthStore }) => {
-    useAuthStore.setState({ user: null, initialized: true, loadError: null, signedOutNotice: message });
+    useAuthStore.setState({
+      user: null,
+      initialized: true,
+      loadError: null,
+      signedOutNotice: null,
+      absenceBlock: message,
+    });
   });
 }
 
@@ -123,7 +130,7 @@ api.interceptors.response.use(
     ) {
       refreshRoleSoon();
     }
-    // 휴직 시작일이 되어 켜져 있던 화면이 막혔다(휴직 결정 7). 로그인 시도 자체의 거부는 로그인 화면이 오류로 보인다
+    // 휴직 시작일이 되어 켜져 있던 화면이 막혔다(휴직 결정 7). 로그인 시도 자체의 거부는 로그인 화면이 직접 휴직 안내로 바꾼다
     const body = error.response?.data as ApiEnvelope<unknown> | undefined;
     if (error.response?.status === 403 && body?.error?.code === ABSENCE_LOGIN_BLOCKED && url !== "/auth/login") {
       signOutForAbsence(body.error.message);
