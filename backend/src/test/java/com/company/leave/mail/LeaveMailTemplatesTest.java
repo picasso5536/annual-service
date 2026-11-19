@@ -232,6 +232,33 @@ class LeaveMailTemplatesTest {
                 .contains("문제가 있을 시 담당자에게 문의하세요.").contains("취소 사유: 중복 신청").contains("처리 상태: 강제 취소");
     }
 
+    /**
+     * 휴직 확정으로 자동 반려·취소된 휴가 메일의 첫 문장은 넘겨받은 휴직 종류 이름으로 시작한다(사유 줄과 같은 이름,
+     * 2026-11-19 사용자 결정). 빈 이름을 "휴직"으로 바꾸는 일은 부르는 쪽(LeaveRequestService)이 한다.
+     */
+    @Test
+    @DisplayName("휴직으로 자동 반려와 취소된 휴가 메일의 첫 문장은 휴직 종류 이름으로 시작한다")
+    void absenceConflictMailsStartWithAbsenceTypeName() {
+        // given: 육아휴직 2026-12-01 ~ 2027-05-31
+        String period = "2026-12-01 ~ 2027-05-31";
+
+        // when: 자동 취소·자동 반려 메일
+        Mail cancelled = LeaveMailTemplates.absenceCancelled(info, DOMAIN, BASE, hrHandler, "육아휴직", period,
+                "육아휴직 기간(" + period + ")과 겹쳐 자동 취소되었습니다.", true);
+        Mail rejected = LeaveMailTemplates.absenceRejected(info, DOMAIN, BASE, hrHandler, "육아휴직", period,
+                "육아휴직 기간(" + period + ")과 겹쳐 자동 반려되었습니다.", false);
+
+        // then: 첫 문장에 종류 이름과 기간, 사유 줄, 처리 상태
+        assertThat(cancelled.body())
+                .contains("육아휴직 기간(2026-12-01 ~ 2027-05-31)이 확정되어 겹치는 휴가가 자동으로 취소되었습니다.")
+                .contains("취소 사유: 육아휴직 기간(2026-12-01 ~ 2027-05-31)과 겹쳐 자동 취소되었습니다.")
+                .contains("처리 상태: 강제 취소");
+        assertThat(rejected.body())
+                .contains("육아휴직 기간(2026-12-01 ~ 2027-05-31)이 확정되어 겹치는 휴가 신청이 자동으로 반려되었습니다.")
+                .contains("반려 사유: 육아휴직 기간(2026-12-01 ~ 2027-05-31)과 겹쳐 자동 반려되었습니다.")
+                .contains("처리 상태: 반려");
+    }
+
     // 결재는 팀장·인사관리자·시스템 관리자 중 누구든 한 번으로 확정된다(정책 6장). 누가 어떤 자격으로 처리했는지 남아야 한다
     // (처리자 줄에는 부서 칸이 없다. 이름과 자격만 적는다)
     @Test

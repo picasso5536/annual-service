@@ -36,7 +36,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  *       기산일을 걸친 휴가는 두 기간 모두)</li>
  *   <li>오늘 전에 시작한 승인·취소 요청 중 휴가는 이미 쉰 날이라 그대로 두고 "그대로 두는 휴가(이미 지난 휴가)"로 보여 준다.
  *       오늘 전에 시작해 아직 이어지는 휴가도 그대로 둔다(신청 건을 나눌 수 없다). 2026-11-19 사용자 결정</li>
- *   <li>자동 반려·취소 사유에는 휴직 종류 이름이 들어간다("육아휴직 기간(…)과 겹쳐 자동 취소되었습니다.")</li>
+ *   <li>자동 반려·취소 사유에는 휴직 종류 이름이 들어간다("육아휴직 기간(…)과 겹쳐 자동 취소되었습니다."). 앱 알림
+ *       ("육아휴직 기간(…) 확정으로 자동 취소")과 메일 첫 문장("육아휴직 기간(…)이 확정되어 …")도 같다. 이름이 비면
+ *       "휴직"(2026-11-19 사용자 결정)</li>
  *   <li>맞닿은 휴가(휴직 다음 날)와 다른 직원의 휴가는 건드리지 않는다</li>
  *   <li>미리보기는 같은 계산이고 아무것도 바꾸거나 알리지 않는다</li>
  * </ul>
@@ -103,11 +105,12 @@ class LeaveRequestServiceAbsenceConflictTest extends LeaveDecisionFixture {
         // then: 맞닿은 휴가·다른 직원 휴가는 그대로
         assertThat(adjacent.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
         assertThat(others.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-        // then: 당사자에게 반려·취소 알림, 건마다 이벤트 로그(상세에 휴직 종류와 기간)
+        // then: 당사자에게 반려·취소 알림(문장에 휴직 종류와 기간), 건마다 이벤트 로그(상세에 휴직 종류와 기간)
         verify(notificationService).notify(eq(partMember.getId()), eq("LEAVE_REJECTED"), anyString(),
-                contains("휴직 기간(2026-11-02 ~ 2026-11-30) 확정으로 자동 반려"), anyString());
+                contains("육아휴직 기간(2026-11-02 ~ 2026-11-30) 확정으로 자동 반려"), anyString());
         verify(notificationService, Mockito.times(2)).notify(eq(partMember.getId()), eq("LEAVE_FORCE_CANCELLED"),
-                anyString(), contains("연차는 돌려받았습니다"), anyString());
+                anyString(), contains("육아휴직 기간(2026-11-02 ~ 2026-11-30) 확정으로 자동 취소 · 연차는 돌려받았습니다."),
+                anyString());
         verify(auditService).record(eq("absence_reject"), eq("leave-requests"), eq(String.valueOf(pending.getId())),
                 contains("/ 육아휴직 2026-11-02 ~ 2026-11-30"), eq(true));
         verify(auditService, Mockito.times(2)).record(eq("absence_cancel"), eq("leave-requests"), anyString(),
@@ -208,17 +211,49 @@ class LeaveRequestServiceAbsenceConflictTest extends LeaveDecisionFixture {
         service.resolveAbsenceConflicts(partMember, ABSENCE_START, ABSENCE_END, ABSENCE_START, ABSENCE_END,
                 CHILDCARE, null);
 
-        // then: 취소, 메일은 파트원에게(파트장 참조), 처리자 줄 없음, 휴직 안내 문장과 종류가 든 사유
+        // then: 취소, 메일은 파트원에게(파트장 참조), 처리자 줄 없음, 첫 문장과 사유 모두 휴직 종류 이름
         assertThat(approvedItem.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
         assertThat(sentMails()).filteredOn(m -> m.to().contains("e13@company.com")).singleElement()
                 .satisfies(m -> {
                     assertThat(m.cc()).containsExactly("e7@company.com");
                     assertThat(m.text())
-                            .contains("휴직 기간(2026-11-02 ~ 2026-11-30)이 확정되어 겹치는 휴가가 자동으로 취소되었습니다.")
+                            .contains("육아휴직 기간(2026-11-02 ~ 2026-11-30)이 확정되어 겹치는 휴가가 자동으로 취소되었습니다.")
                             .contains("육아휴직 기간(2026-11-02 ~ 2026-11-30)과 겹쳐 자동 취소되었습니다.")
                             .contains("차감된 연차는 복원되었습니다.")
                             .doesNotContain("처리자");
                 });
+        // then: 담당 팀장(파트장) 알림에도 휴직 종류 이름
+        verify(notificationService).notify(eq(partLead.getId()), eq("LEAVE_CANCELLED_INFO"), anyString(),
+                contains("육아휴직 기간(2026-11-02 ~ 2026-11-30) 확정으로 자동 취소"), anyString());
+    }
+
+    // 휴직 기록에 종류 이름이 비어 있으면(예전 기록 등) 사유·알림·메일 첫 문장 모두 "휴직"으로 쓴다. 한 곳만 빈 이름을
+    // 그대로 쓰면 " 기간(…)"처럼 앞이 빈 문장이 나간다(2026-11-19 사용자 결정).
+    @Test
+    @DisplayName("휴직 종류 이름이 비어 있으면 사유와 알림과 메일 첫 문장을 휴직으로 쓴다")
+    void blankTypeNameFallsBackToAbsenceInReasonNotificationAndMail() {
+        // given: 파트원의 11-10 결재 대기, 11-11 승인
+        LeaveRequest pending = leaveOn(partMember, LocalDate.of(2026, 11, 10));
+        LeaveRequest approvedItem = approvedLeave(partMember, LocalDate.of(2026, 11, 11));
+
+        // when: 종류 이름이 공백인 휴직을 파트장이 승인해 처리
+        service.resolveAbsenceConflicts(partMember, ABSENCE_START, ABSENCE_END, ABSENCE_START, ABSENCE_END,
+                " ", partLead);
+
+        // then: 사유는 "휴직 기간(…)"
+        assertThat(pending.getRejectReason()).isEqualTo("휴직 기간(2026-11-02 ~ 2026-11-30)과 겹쳐 자동 반려되었습니다.");
+        assertThat(approvedItem.getCancelReason()).isEqualTo("휴직 기간(2026-11-02 ~ 2026-11-30)과 겹쳐 자동 취소되었습니다.");
+        // then: 당사자 알림도 "휴직 기간(…) 확정으로 …"
+        verify(notificationService).notify(eq(partMember.getId()), eq("LEAVE_REJECTED"), anyString(),
+                contains(" · 휴직 기간(2026-11-02 ~ 2026-11-30) 확정으로 자동 반려"), anyString());
+        verify(notificationService).notify(eq(partMember.getId()), eq("LEAVE_FORCE_CANCELLED"), anyString(),
+                contains(" · 휴직 기간(2026-11-02 ~ 2026-11-30) 확정으로 자동 취소"), anyString());
+        // then: 메일 첫 문장도 "휴직 기간(…)이 확정되어 …"
+        assertThat(sentMails()).filteredOn(m -> m.to().contains("e13@company.com")).extracting(LeaveMail::text)
+                .anySatisfy(text -> assertThat(text)
+                        .contains("휴직 기간(2026-11-02 ~ 2026-11-30)이 확정되어 겹치는 휴가 신청이 자동으로 반려되었습니다."))
+                .anySatisfy(text -> assertThat(text)
+                        .contains("휴직 기간(2026-11-02 ~ 2026-11-30)이 확정되어 겹치는 휴가가 자동으로 취소되었습니다."));
     }
 
     // 미리보기와 실제 처리는 같은 계산이어야 한다(창에 보인 건수와 실제 처리 건수가 다르면 안 된다). 그대로 두는 휴가도

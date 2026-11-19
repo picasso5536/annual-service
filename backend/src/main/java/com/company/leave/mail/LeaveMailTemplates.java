@@ -259,23 +259,24 @@ public final class LeaveMailTemplates {
      * 휴직이 확정돼 겹치는 승인 휴가가 자동 취소됨(휴직 결정 7). 금지 기간 자동 취소({@link #blackoutCancelled})와 같은 모양.
      *
      * @param by         처리자. 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
+     * @param type       휴직 종류 이름(예: 육아휴직, 빈 이름은 호출하는 쪽에서 "휴직"). 첫 문장에 쓴다
      * @param period     휴직 기간 "2027-01-04 ~ 2027-06-30"
      * @param reason     사유 "육아휴직 기간(…)과 겹쳐 자동 취소되었습니다."(휴직 종류 이름)
      * @param canReapply 휴가 기간에 휴직 기간 밖의 근무일이 있음(그 날은 다시 신청 안내)
      */
-    public static Mail absenceCancelled(Info info, String domain, String baseUrl, Handler by, String period,
-                                        String reason, boolean canReapply) {
+    public static Mail absenceCancelled(Info info, String domain, String baseUrl, Handler by, String type,
+                                        String period, String reason, boolean canReapply) {
         return applicantReply(info, domain, baseUrl, "휴가 강제 취소 안내",
-                List.of("휴직 기간(" + period + ")이 확정되어 겹치는 휴가가 자동으로 취소되었습니다.", RESTORED,
+                List.of(type + " 기간(" + period + ")이 확정되어 겹치는 휴가가 자동으로 취소되었습니다.", RESTORED,
                         absenceGuide(canReapply)), by,
                 List.of(Row.of("취소 사유", orNone(reason))), "강제 취소");
     }
 
-    /** 휴직이 확정돼 겹치는 결재 대기 신청이 자동 반려됨(휴직 결정 7). */
-    public static Mail absenceRejected(Info info, String domain, String baseUrl, Handler by, String period,
-                                       String reason, boolean canReapply) {
+    /** 휴직이 확정돼 겹치는 결재 대기 신청이 자동 반려됨(휴직 결정 7). 첫 문장은 휴직 종류 이름(type)으로 시작한다. */
+    public static Mail absenceRejected(Info info, String domain, String baseUrl, Handler by, String type,
+                                       String period, String reason, boolean canReapply) {
         return applicantReply(info, domain, baseUrl, "휴가 반려 안내",
-                List.of("휴직 기간(" + period + ")이 확정되어 겹치는 휴가 신청이 자동으로 반려되었습니다.",
+                List.of(type + " 기간(" + period + ")이 확정되어 겹치는 휴가 신청이 자동으로 반려되었습니다.",
                         absenceGuide(canReapply)), by,
                 List.of(Row.of("반려 사유", orNone(reason))), "반려");
     }

@@ -1377,7 +1377,8 @@ public class LeaveRequestService {
      * @param end          처리할 기간 끝
      * @param absenceStart 사유·안내에 쓸 휴직 전체 기간 시작
      * @param absenceEnd   사유·안내에 쓸 휴직 전체 기간 끝
-     * @param typeName     사유·이벤트 로그에 쓸 휴직 종류 이름(휴직 기록에 남은 이름, 예: 육아휴직). 비어 있으면 "휴직"
+     * @param typeName     사유·알림·메일 첫 문장·이벤트 로그에 쓸 휴직 종류 이름(휴직 기록에 남은 이름, 예: 육아휴직).
+     *                     비어 있으면 "휴직"
      * @param actor        처리한 사람(결재자·등록·연장한 인사관리자). 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
      */
     @Transactional
@@ -1394,15 +1395,15 @@ public class LeaveRequestService {
         for (LeaveRequest r : plan.reject()) {
             String reason = absenceReason(type, period, "반려");
             r.reject(actor, reason, clock.instant());
-            messenger.absenceRejected(r, by, period, reason, hasWorkdayOutside(r, absenceStart, absenceEnd));
+            messenger.absenceRejected(r, by, type, period, reason, hasWorkdayOutside(r, absenceStart, absenceEnd));
             auditAfterCommit("absence_reject", r, "휴직 확정 자동 반려: " + summary(r) + " / " + type + " " + period);
         }
         for (LeaveRequest r : plan.cancel()) {
             String reason = absenceReason(type, period, "취소");
             restoreAndClearCalendar(r);
             r.forceCancel(reason);
-            messenger.absenceCancelled(r, actor, by, period, reason, hasWorkdayOutside(r, absenceStart, absenceEnd),
-                    actor != null ? informedLead(r, actor) : leadApproverOf(r.getEmployee()));
+            messenger.absenceCancelled(r, actor, by, type, period, reason,
+                    hasWorkdayOutside(r, absenceStart, absenceEnd), actor != null ? informedLead(r, actor) : leadApproverOf(r.getEmployee()));
             auditAfterCommit("absence_cancel", r, "휴직 확정 자동 취소: " + summary(r) + " / " + type + " " + period);
         }
         return plan;
