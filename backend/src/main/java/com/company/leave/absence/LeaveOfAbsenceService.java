@@ -15,7 +15,11 @@ import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.leave.ApprovalRouting;
+import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.leave.LeaveRequestService.AutoApproval;
+import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
+import com.company.leave.leave.LeaveRequestService.PendingOutcome;
+import com.company.leave.leave.LeaveRequestService.PendingResult;
 import com.company.leave.leave.repository.LeaveRequestRepository;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
@@ -75,14 +79,19 @@ public class LeaveOfAbsenceService {
     private final SessionTerminator sessionTerminator;
     /** "오늘"을 정하는 시계(운영은 한국 시각, 테스트는 고정 시계) */
     private final Clock clock;
+    /**
+     * 휴직이 확정·연장될 때 겹치는 휴가를 반려·취소하고 미리 보여 준다(휴직 결정 7, 5단계). null 이면 휴가를 건드리지 않고
+     * 미리보기도 비어 있다(휴가와 상관없는 테스트용)
+     */
+    private final LeaveRequestService leaveRequestService;
 
     @Autowired
     public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
                                  EmployeeService employeeService, LeaveRequestRepository requestRepository,
                                  ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
-                                 SessionTerminator sessionTerminator) {
+                                 SessionTerminator sessionTerminator, LeaveRequestService leaveRequestService) {
         this(repository, typeRepository, employeeService, requestRepository, routing, messenger, auditService,
-                sessionTerminator, Clock.system(ZoneId.of("Asia/Seoul")));
+                sessionTerminator, Clock.system(ZoneId.of("Asia/Seoul")), leaveRequestService);
     }
 
     /** 로그인을 끊지 않는 서비스(세션과 상관없는 테스트용) */
@@ -94,10 +103,21 @@ public class LeaveOfAbsenceService {
                 null, clock);
     }
 
+    /** 겹치는 휴가를 건드리지 않는 서비스(휴가와 상관없는 테스트용) */
     public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
                                  EmployeeService employeeService, LeaveRequestRepository requestRepository,
                                  ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
                                  SessionTerminator sessionTerminator, Clock clock) {
+        this(repository, typeRepository, employeeService, requestRepository, routing, messenger, auditService,
+                sessionTerminator, clock, null);
+    }
+
+    public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
+                                 EmployeeService employeeService, LeaveRequestRepository requestRepository,
+                                 ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
+                                 SessionTerminator sessionTerminator, Clock clock,
+                                 LeaveRequestService leaveRequestService) {
+        this.leaveRequestService = leaveRequestService;
         this.repository = repository;
         this.typeRepository = typeRepository;
         this.employeeService = employeeService;
@@ -137,7 +157,7 @@ public class LeaveOfAbsenceService {
             absence.approve(auto.approver(), clock.instant(), true);
             messenger.autoApproved(absence, auto.label(), routing.approversToNotify(employee));
             auditAfterCommit("auto_approve", absence, "휴직 자동 승인(" + auto.label() + "): " + describe(absence));
-            onConfirmedRangeChanged(absence, null);
+            onConfirmedRangeChanged(absence, null, auto.approver());
             return AbsenceDtos.Absence.from(absence, true);
         }
         List<Employee> approvers = routing.approversToNotify(employee);
@@ -210,7 +230,7 @@ public class LeaveOfAbsenceService {
         if (approver.getId().equals(employee.getId())) {
             auditAfterCommit("self_approve", absence, "휴직 자가 승인: " + describe(absence));
         }
-        onConfirmedRangeChanged(absence, null);
+        onConfirmedRangeChanged(absence, null, approver);
         return AbsenceDtos.Absence.from(absence, true);
     }
 
@@ -307,7 +327,7 @@ public class LeaveOfAbsenceService {
         if (hr.getId().equals(employee.getId())) {
             auditAfterCommit("self_register_absence", absence, "본인 휴직 강제 등록: " + describe(absence));
         }
-        onConfirmedRangeChanged(absence, null);
+        onConfirmedRangeChanged(absence, null, hr);
         return AbsenceDtos.Absence.from(absence, true);
     }
 
@@ -345,7 +365,7 @@ public class LeaveOfAbsenceService {
         }
         auditNote.accept(describe(absence) + " · 종료일 " + before.end() + " → " + newEnd
                 + (extending ? " (연장)" : " (조기 복직)"));
-        onConfirmedRangeChanged(absence, before);
+        onConfirmedRangeChanged(absence, before, hr);
         return AbsenceDtos.Absence.from(absence, true);
     }
 
@@ -361,7 +381,7 @@ public class LeaveOfAbsenceService {
         Range before = Range.of(absence);
         absence.cancel(hr, clock.instant(), trimmed);
         messenger.cancelled(absence, hr, trimmed);
-        onConfirmedRangeChanged(absence, before);
+        onConfirmedRangeChanged(absence, before, hr);
         return AbsenceDtos.Absence.from(absence, true);
     }
 
@@ -373,18 +393,170 @@ public class LeaveOfAbsenceService {
      *   <li>4단계(휴직 중 로그인 막기, 결정 7): 확정된 휴직이 오늘을 덮으면(오늘 시작하는 승인, 지난 휴직을 오늘까지 연장 등)
      *       커밋된 뒤 그 직원의 모든 로그인을 끊는다. 열린 화면은 실시간 신호로 바로 로그인 화면으로 간다. 그 뒤의 요청은
      *       계정 상태 필터가 휴직 안내로 막는다. 오늘이 휴직 전이면 끊지 않는다(시작일부터 필터가 막는다).</li>
-     *   <li>5단계(겹치는 휴가 처리, 결정 7): 확정된 기간에 겹치는 결재 대기 휴가는 반려, 승인 휴가는 취소하고 연차를 돌려준다.</li>
+     *   <li>5단계(겹치는 휴가 처리, 결정 7): 새로 확정된 날({@link #newlyConfirmed}: 확정이면 휴직 전체, 연장이면 늘어난 날만)과
+     *       겹치는 이 직원의 결재 대기 휴가는 반려, 승인·취소 요청 중 휴가는 강제 취소하고 연차를 돌려준다
+     *       ({@link LeaveRequestService#resolveAbsenceConflicts}). 같은 트랜잭션에서 로그인 끊기보다 먼저 한다. 조기 복직·취소는
+     *       취소한 휴가를 되살리지 않는다.</li>
      *   <li>6단계(연차 다시 계산, 결정 8): 연차를 이미 준 뒤 확정·변경·취소되면 바뀐 날이 속한 기간의 연차를 다시 계산한다.</li>
      * </ul>
      *
      * @param absence 바뀐 뒤의 휴직(취소면 상태가 CANCELLED)
      * @param before  바뀌기 전 확정 기간. 새로 확정되면 null
+     * @param actor   처리한 사람(결재자·인사관리자). 팀장 공석 설정의 자동 승인이면 null
      */
-    private void onConfirmedRangeChanged(LeaveOfAbsence absence, Range before) {
+    private void onConfirmedRangeChanged(LeaveOfAbsence absence, Range before, Employee actor) {
+        Range added = newlyConfirmed(absence, before);
+        if (added != null && leaveRequestService != null) {
+            leaveRequestService.resolveAbsenceConflicts(absence.getEmployee(), added.start(), added.end(),
+                    absence.getStartDate(), absence.getEndDate(), actor);
+        }
         if (absence.getStatus() == AbsenceStatus.APPROVED && covers(absence, LocalDate.now(clock))) {
             endSessionsAfterCommit(absence.getEmployee().getId());
         }
-        // 5·6단계가 여기에 붙는다
+        // 6단계가 여기에 붙는다
+    }
+
+    /**
+     * 이번에 새로 확정된 날: 새로 확정되면(before 가 null) 휴직 전체, 연장이면 늘어난 날(이전 종료일 다음 날 ~ 새 종료일).
+     * 조기 복직·취소처럼 확정된 날이 줄거나 확정이 아니면 null.
+     */
+    static Range newlyConfirmed(LeaveOfAbsence absence, Range before) {
+        if (absence.getStatus() != AbsenceStatus.APPROVED) {
+            return null;
+        }
+        if (before == null) {
+            return Range.of(absence);
+        }
+        return absence.getEndDate().isAfter(before.end())
+                ? new Range(before.end().plusDays(1), absence.getEndDate()) : null;
+    }
+
+    // --- 겹치는 휴가 미리보기(휴직 결정 7) ---
+
+    /**
+     * 강제 등록 전 미리보기(인사관리자): 이 직원의 [start, end] 휴직이 등록되면 반려·취소될 휴가와 처리할 수 없는 휴가.
+     * 등록과 같은 계산({@link LeaveRequestService#planAbsenceConflicts})이다.
+     */
+    @Transactional(readOnly = true)
+    public AbsenceDtos.Impact registerImpact(Long hrId, Long employeeId, LocalDate start, LocalDate end) {
+        requireHr(hrId, "휴직 등록은 인사관리자만 할 수 있습니다.");
+        requireImpactRange(start, end);
+        return impact(employeeService.getEntity(employeeId), start, end);
+    }
+
+    /** 사원 신청 창의 미리보기: 내 [start, end] 휴직이 승인되면 반려·취소될 내 휴가 */
+    @Transactional(readOnly = true)
+    public AbsenceDtos.Impact myImpact(Long employeeId, LocalDate start, LocalDate end) {
+        requireImpactRange(start, end);
+        return impact(employeeService.getEntity(employeeId), start, end);
+    }
+
+    /**
+     * 기록된 휴직의 미리보기.
+     * <ul>
+     *   <li>newEnd 가 없으면 승인 전(결재할 수 있는 사람만): 결재 대기 휴직 전체 기간. 결재 대기가 아니면 빈 결과</li>
+     *   <li>newEnd 가 있으면 기간 변경 전(인사관리자만): 연장이면 늘어난 날만, 앞당기기(조기 복직)면 빈 결과. 확정된 휴직이 아니면
+     *       빈 결과</li>
+     * </ul>
+     */
+    @Transactional(readOnly = true)
+    public AbsenceDtos.Impact absenceImpact(Long callerId, Long id, LocalDate newEnd) {
+        LeaveOfAbsence absence = absence(id);
+        if (newEnd == null) {
+            requireDecider(employeeService.getEntity(callerId), absence);
+            return absence.getStatus() == AbsenceStatus.PENDING
+                    ? impact(absence.getEmployee(), absence.getStartDate(), absence.getEndDate())
+                    : AbsenceDtos.Impact.NONE;
+        }
+        requireHr(callerId, "휴직 기간 변경은 인사관리자만 할 수 있습니다.");
+        if (absence.getStatus() != AbsenceStatus.APPROVED || !newEnd.isAfter(absence.getEndDate())) {
+            return AbsenceDtos.Impact.NONE;
+        }
+        return impact(absence.getEmployee(), absence.getEndDate().plusDays(1), newEnd);
+    }
+
+    private AbsenceDtos.Impact impact(Employee employee, LocalDate start, LocalDate end) {
+        if (leaveRequestService == null) {
+            return AbsenceDtos.Impact.NONE;
+        }
+        LeaveRequestService.AbsenceConflicts plan = leaveRequestService.planAbsenceConflicts(employee, start, end);
+        if (plan.isEmpty() && plan.untouched().isEmpty()) {
+            return AbsenceDtos.Impact.NONE;
+        }
+        return AbsenceDtos.Impact.from(plan);
+    }
+
+    private static void requireImpactRange(LocalDate start, LocalDate end) {
+        if (start == null || end == null) {
+            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 시작일과 종료일을 입력해 주세요.");
+        }
+        if (end.isBefore(start)) {
+            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 종료일은 시작일과 같거나 뒤여야 합니다.");
+        }
+    }
+
+    // --- 팀 › 설정에서 신청 자동 승인 스위치를 켤 때(휴가와 같다) ---
+
+    /**
+     * 신청 자동 승인 스위치를 켜면 승인될 결재 대기 휴직(신청한 순서). 휴가({@link LeaveRequestService#waitingFor})와 같은
+     * 기준이다: 지금 적용되는 자동 승인({@link ApprovalRouting#autoApprovalOf})이 이 스위치(부서)의 것인 신청. 본인 결재
+     * 대상의 본인 신청은 부서 설정을 따르지 않아 빠진다. 취소 스위치에는 휴직이 없다(확정된 휴직 취소는 인사관리자만 한다).
+     */
+    @Transactional(readOnly = true)
+    public List<LeaveOfAbsence> waitingFor(AutoApprovalScope scope) {
+        if (scope.kind() != LeaveRequestService.AutoApprovalKind.REQUESTS) {
+            return List.of();
+        }
+        return repository.findByStatusOrderByCreatedAtDescIdDesc(AbsenceStatus.PENDING).stream()
+                .filter(a -> follows(routing.autoApprovalOf(a.getEmployee()), scope))
+                .sorted(java.util.Comparator.comparing(LeaveOfAbsence::getCreatedAt,
+                                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                        .thenComparing(LeaveOfAbsence::getId))
+                .toList();
+    }
+
+    /**
+     * 스위치를 켤 때 결재 대기 휴직 하나를 자동 승인한다. 건마다 따로 부르는 트랜잭션이고 직원 잠금을 먼저 잡는다(휴가
+     * {@link LeaveRequestService#autoApprovePending} 과 같다). 잠근 뒤 상태와 적용 설정을 다시 보고, 그 사이 처리됐거나 이
+     * 스위치를 따르지 않으면 건너뛴다. 승인 검사(퇴사, 확정 휴직과 겹침)에 걸리면 결재 대기로 남기고 사유를 돌려준다.
+     * 승인하면 신청 때 자동 승인과 같이 알리고 기록하며, 겹치는 휴가를 처리하고 오늘을 덮으면 로그인을 끊는다.
+     */
+    @Transactional
+    public PendingResult autoApprovePending(Long id, AutoApprovalScope scope) {
+        LeaveOfAbsence absence = absence(id);
+        Employee employee = absence.getEmployee();
+        lockEmployee(employee.getId());
+        if (absence.getStatus() != AbsenceStatus.PENDING
+                || repository.findCurrentStatus(absence.getId()).orElse(null) != AbsenceStatus.PENDING) {
+            return new PendingResult(PendingOutcome.SKIPPED, null);
+        }
+        AutoApproval auto = routing.autoApprovalOf(employee);
+        if (scope.kind() != LeaveRequestService.AutoApprovalKind.REQUESTS || !auto.requests() || !follows(auto, scope)) {
+            return new PendingResult(PendingOutcome.SKIPPED, null);
+        }
+        try {
+            if (employee.getStatus() == EmployeeStatus.RESIGNED) {
+                throw new BusinessException(ErrorCode.CONFLICT, "퇴사한 직원의 휴직은 승인할 수 없습니다.");
+            }
+            requireNoOverlap(employee, absence.getStartDate(), absence.getEndDate(),
+                    EnumSet.of(AbsenceStatus.APPROVED), absence.getId());
+        } catch (BusinessException ex) {
+            log.info("휴직 id={} 자동 승인 안 함(결재 대기로 남김): {}", absence.getId(), ex.getErrorCode());
+            return new PendingResult(PendingOutcome.LEFT_PENDING,
+                    employee.getName() + " 휴직 " + absence.getStartDate() + " ~ " + absence.getEndDate() + ": "
+                            + ex.getMessage());
+        }
+        absence.approve(auto.approver(), clock.instant(), true);
+        messenger.autoApproved(absence, auto.label(), routing.approversToNotify(employee));
+        auditAfterCommit("auto_approve", absence, "휴직 자동 승인(" + auto.label() + "): " + describe(absence));
+        onConfirmedRangeChanged(absence, null, auto.approver());
+        return new PendingResult(PendingOutcome.APPROVED, null);
+    }
+
+    /** 이 자동 승인 설정이 scope(켠 스위치의 부서)의 것인지. 켜져 있는지는 보지 않는다(켜기 전 미리보기에도 쓴다) */
+    private static boolean follows(AutoApproval auto, AutoApprovalScope scope) {
+        return auto.department() != null
+                && auto.department().getId().equals(scope.departmentId());
     }
 
     private static boolean covers(LeaveOfAbsence absence, LocalDate day) {

@@ -5,13 +5,14 @@ import {
   type AutoApprovalSwitches,
   type TeamSettings,
   type TeamSettingsSaveResult,
+  type WaitingAbsence,
   type WaitingApproval,
 } from "@/api/team";
 import { formatDays } from "@/lib/leaveFormat";
 import { extractErrorMessage } from "@/api/client";
 import QueryError from "@/components/QueryError";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
-import { invalidateLeaveData } from "@/lib/invalidate";
+import { invalidateAbsenceData, invalidateLeaveData } from "@/lib/invalidate";
 import { useServerForm } from "@/lib/useServerForm";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 import { Button } from "@/components/ui/button";
@@ -43,8 +44,15 @@ function waitingLines(list: WaitingApproval[]) {
   return list.length > 15 ? [...shown, `· 외 ${list.length - 15}건`] : shown;
 }
 
+/** "· 홍길동 · 휴직(육아휴직) · 2026-12-01 ~ 2027-05-31" */
+function waitingAbsenceLines(list: WaitingAbsence[]) {
+  const shown = list.slice(0, 15).map((w) => `· ${w.employeeName} · 휴직(${w.typeName}) · ${w.startDate} ~ ${w.endDate}`);
+  return list.length > 15 ? [...shown, `· 외 ${list.length - 15}건`] : shown;
+}
+
 function resultMessage(r: TeamSettingsSaveResult): { title: string; description?: string } {
   const parts: string[] = [];
+  if (r.approvedAbsences > 0) parts.push(`휴직 ${r.approvedAbsences}건 자동 승인`);
   if (r.approved > 0) parts.push(`결재 대기 ${r.approved}건 자동 승인`);
   if (r.cancelled > 0) parts.push(`취소 ${r.cancelled}건 확정`);
   if (r.leftPending > 0) parts.push(`${r.leftPending}건은 결재자가 처리하도록 남음`);
@@ -111,7 +119,9 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       qc.setQueryData(["team", "settings"], r.settings);
       void qc.invalidateQueries({ queryKey: ["team", "members"] });
       // 켜면서 처리한 결재가 있으면 결재함·내 휴가·캘린더도 새로 받는다
-      if (r.approved + r.cancelled > 0) invalidateLeaveData(qc);
+      // 휴직을 승인했으면 겹치는 휴가도 반려·취소됐을 수 있어 휴직·휴가를 함께 새로 받는다
+      if (r.approvedAbsences > 0) invalidateAbsenceData(qc);
+      else if (r.approved + r.cancelled > 0) invalidateLeaveData(qc);
       const msg = resultMessage(r);
       toast({ ...msg, variant: r.leftPending > 0 ? "default" : "success" });
     },
@@ -133,6 +143,14 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
           ? `${d.departmentName} 신청 자동 승인: 아래 결재 대기 ${list.length}건을 지금 승인합니다(날짜가 지난 것 포함, 잔여 연차 등 승인 검사에 걸리면 결재 대기로 남음).`
           : `${d.departmentName} 신청 자동 승인: 지금 결재 대기 중인 신청은 없습니다.`);
         lines.push(...waitingLines(list));
+        // 결재 대기 휴직도 함께 승인한다(휴직 먼저, 겹치는 휴가는 반려·취소, 휴직 결정 7)
+        const absences = before?.waitingAbsences ?? [];
+        if (absences.length > 0) {
+          lines.push(
+            `${d.departmentName} 휴직 ${absences.length}건도 지금 승인합니다. 휴직 기간과 겹치는 그 직원의 휴가는 반려·취소되고 연차는 돌려받습니다.`,
+          );
+          lines.push(...waitingAbsenceLines(absences));
+        }
       }
       if (on.cancellations) {
         const list = before?.waitingCancellations ?? [];
@@ -190,7 +208,10 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       <div className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
         <ul className="list-disc space-y-1 pl-5">
           <li>자동 승인되면 신청자에게는 승인 안내가, 결재자에게는 결재 요청 대신 자동 승인 안내가 갑니다.</li>
-          <li>휴직 신청도 "신청 자동 승인" 설정을 똑같이 따릅니다. 다만 스위치를 켤 때 이미 결재 대기 중인 휴직은 바로 승인하지 않고 결재함에 남겨 둡니다.</li>
+          <li>
+            휴직 신청도 "신청 자동 승인" 설정을 똑같이 따릅니다. 스위치를 켤 때 이미 결재 대기 중인 휴직도 함께 승인하고(휴가보다
+            먼저), 휴직 기간과 겹치는 그 직원의 휴가는 반려·취소하고 연차를 돌려줍니다.
+          </li>
           <li>
             꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다. 켜기 전에 처리될
             휴가를 보여 줍니다. 신청한 날짜가 지난 결재 대기도 승인하고, 이미 시작한 휴가의 취소 요청은 결재함에 남겨 둡니다.

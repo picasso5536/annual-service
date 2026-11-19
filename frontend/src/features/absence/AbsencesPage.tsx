@@ -21,7 +21,17 @@ import { useToast } from "@/components/ui/toast";
 import { invalidateAbsenceData } from "@/lib/invalidate";
 import type { Employee } from "@/types";
 import AbsenceListTab from "./AbsenceListTab";
-import { AbsenceFields, EMPTY_ABSENCE_FORM, absenceFormProblem, type AbsenceFormValues } from "./absenceUi";
+import {
+  AbsenceFields,
+  AbsenceImpactSection,
+  EMPTY_ABSENCE_FORM,
+  absenceFormProblem,
+  impactConfirmLine,
+  impactCounts,
+  isDate,
+  useAbsenceImpact,
+  type AbsenceFormValues,
+} from "./absenceUi";
 
 /**
  * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆): 휴직 기록 찾기, 강제 등록(결재 없이 바로 확정), 확정된 휴직의 기간 변경(조기 복직·연장)·취소
@@ -53,6 +63,8 @@ export default function AbsencesPage() {
 /**
  * 휴직 강제 등록: 직원·종류·기간·사유. 등록하면 승인 없이 바로 확정된다. 지난 날짜도 되지만 입사일 전은 안 된다(결정 4).
  * 직원 고르기는 휴가 직접 등록 창과 같은 모양(재직자 전체가 바로 보이고 이름·이메일로 거른다).
+ * 직원과 기간을 고르면 등록할 때 반려·취소될 그 직원의 휴가와 처리할 수 없는 휴가를 보여 주고(결정 7), 처리할 휴가가 있으면
+ * 등록 버튼이 "등록하고 N건 처리"로 바뀐다(금지 기간 저장 창과 같은 방식).
  */
 function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -87,6 +99,17 @@ function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
           : null,
       );
 
+  // 직원과 기간이 정해지면 겹치는 휴가를 미리 센다(등록과 같은 계산)
+  const impactReady =
+    !!employee && isDate(values.startDate) && isDate(values.endDate) && values.startDate <= values.endDate;
+  const impact = useAbsenceImpact(
+    ["register", employee?.id, values.startDate, values.endDate],
+    () => absenceApi.registerImpact(employee!.id, values.startDate, values.endDate),
+    impactReady,
+  );
+  const affected = impactReady ? impactCounts(impact.data).total : 0;
+  const impactPending = impactReady && impact.isFetching;
+
   const register = useMutation({
     mutationFn: () =>
       absenceApi.register({
@@ -110,8 +133,10 @@ function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
       title: "휴직을 등록할까요?",
       description:
         `${employee.name} · ${type.name} ${values.startDate} ~ ${values.endDate}\n` +
-        "승인 없이 바로 확정되고, 본인에게 알림이 갑니다. 휴직 기간에는 로그인할 수 없습니다.",
-      confirmText: "등록",
+        "승인 없이 바로 확정되고, 본인에게 알림이 갑니다. 휴직 기간에는 로그인할 수 없습니다." +
+        (affected > 0 ? `\n${impactConfirmLine(impact.data)}` : ""),
+      confirmText: affected > 0 ? `등록하고 ${affected}건 처리` : "등록",
+      destructive: affected > 0,
       cancelText: "닫기",
     });
     if (ok) register.mutate();
@@ -119,7 +144,7 @@ function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>휴직 강제 등록</DialogTitle>
           <DialogDescription>
@@ -200,13 +225,26 @@ function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
             onChange={setValues}
             minStart={employee?.hireDate || undefined}
           />
+          {impactReady && (
+            <AbsenceImpactSection
+              impact={impact.data}
+              loading={impact.isLoading}
+              error={impact.error}
+              when="등록하면"
+            />
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             취소
           </Button>
-          <Button onClick={submit} disabled={!!problem || register.isPending} title={problem ?? undefined}>
-            등록
+          <Button
+            variant={affected > 0 ? "destructive" : "default"}
+            onClick={submit}
+            disabled={!!problem || register.isPending || impactPending || !!impact.error}
+            title={problem ?? undefined}
+          >
+            {affected > 0 ? `등록하고 ${affected}건 처리` : "등록"}
           </Button>
         </DialogFooter>
       </DialogContent>

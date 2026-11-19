@@ -30,6 +30,9 @@ import {
   absenceFormProblem,
   absenceHandling,
   absencePeriod,
+  impactCounts,
+  isDate,
+  useAbsenceImpact,
   type AbsenceFormValues,
 } from "./absenceUi";
 
@@ -163,6 +166,17 @@ export function AbsenceApplyDialog({ onClose, onApplied }: { onClose: () => void
   const [values, setValues] = useState<AbsenceFormValues>(EMPTY_ABSENCE_FORM);
   const type = types.find((t) => String(t.id) === values.typeId);
   const problem = absenceFormProblem(values, type, { date: today, message: "휴직은 오늘부터 신청할 수 있습니다." });
+  // 날짜를 다 고르면 승인될 때 반려·취소될 내 휴가를 미리 센다(휴직 결정 7)
+  const datesReady =
+    isDate(values.startDate) && isDate(values.endDate) && values.startDate <= values.endDate;
+  const impact = useAbsenceImpact(
+    ["me", values.startDate, values.endDate],
+    () => absenceApi.myImpact(values.startDate, values.endDate),
+    datesReady,
+  );
+  const affected = datesReady ? impactCounts(impact.data).total : 0;
+  const impactLine =
+    affected > 0 ? `승인되면 이 기간과 겹치는 휴가 ${affected}건이 반려·취소되고 연차는 돌려받습니다.` : null;
 
   const apply = useMutation({
     mutationFn: () =>
@@ -191,7 +205,9 @@ export function AbsenceApplyDialog({ onClose, onApplied }: { onClose: () => void
     if (!type || problem) return;
     const ok = await confirm({
       title: "휴직을 신청할까요?",
-      description: `${type.name} ${values.startDate} ~ ${values.endDate}\n승인되면 휴직 기간에는 로그인할 수 없습니다.`,
+      description:
+        `${type.name} ${values.startDate} ~ ${values.endDate}\n승인되면 휴직 기간에는 로그인할 수 없습니다.` +
+        (impactLine ? `\n${impactLine}` : ""),
       confirmText: "신청",
       cancelText: "닫기",
     });
@@ -208,6 +224,19 @@ export function AbsenceApplyDialog({ onClose, onApplied }: { onClose: () => void
           </DialogDescription>
         </DialogHeader>
         <AbsenceFields idPrefix="absence-apply" types={types} values={values} onChange={setValues} minStart={today} />
+        {impactLine && (
+          <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <p>{impactLine}</p>
+            <ul className="list-disc pl-5 text-xs">
+              {impact.data?.affected.map((i) => (
+                <li key={i.requestId}>
+                  {i.leaveTypeName} {i.startDate === i.endDate ? i.startDate : `${i.startDate} ~ ${i.endDate}`} ·{" "}
+                  {i.action === "REJECT" ? "결재 대기 → 반려" : "승인 → 취소"}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             취소

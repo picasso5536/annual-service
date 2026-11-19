@@ -8,8 +8,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.company.leave.absence.domain.AbsenceCategory;
 import com.company.leave.absence.domain.AbsenceKind;
@@ -31,8 +33,17 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.leave.ApprovalRouting;
+import com.company.leave.leave.LeaveRequestService;
+import com.company.leave.leave.LeaveRequestService.AbsenceConflicts;
+import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
+import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
+import com.company.leave.leave.LeaveRequestService.PendingOutcome;
+import com.company.leave.leave.LeaveRequestService.PendingResult;
+import com.company.leave.leave.domain.LeaveRequest;
+import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.TestClock;
 import com.company.leave.leave.repository.LeaveRequestRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
@@ -46,6 +57,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -69,6 +81,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  *       (2026-11-17 사용자 요청, LeaveRequestService.search 와 같은 판단)</li>
  *   <li>퇴사한 직원의 확정 휴직은 기간 변경·취소를 막는다(2026-11-19 4단계)</li>
  *   <li>오늘을 덮는 휴직이 확정되면(등록·승인·연장) 그 직원의 로그인을 끊는다. 앞날 휴직은 끊지 않는다(결정 7)</li>
+ *   <li>확정되면 새로 확정된 날(확정이면 전체, 연장이면 늘어난 날만)과 겹치는 휴가를 처리하고, 조기 복직·취소는 처리하지
+ *       않는다. 미리보기는 같은 범위·같은 권한이다(결정 7, 처리 규칙 자체는 LeaveRequestServiceAbsenceConflictTest)</li>
+ *   <li>팀 설정에서 신청 자동 승인을 켜면 그 스위치로 결재가 가는 결재 대기 휴직만 승인한다(결정 3, 2026-11-19)</li>
  * </ul>
  * 근거: docs/decisions/2026-11-17-leave-of-absence.md.
  * <p>고정 오늘은 2026-10-21({@link TestClock}). 조직: 회사(최상위, 팀장 공석) ⊃ 개발팀(개발팀장) · 영업팀(영업팀장).
@@ -89,6 +104,7 @@ class LeaveOfAbsenceServiceTest {
     @Mock private AbsenceMessenger messenger;
     @Mock private AuditService auditService;
     @Mock private SessionTerminator sessionTerminator;
+    @Mock private LeaveRequestService leaveRequestService;
 
     private LeaveOfAbsenceService service;
 
@@ -112,7 +128,7 @@ class LeaveOfAbsenceServiceTest {
     void setUp() {
         service = new LeaveOfAbsenceService(repository, typeRepository, employeeService, requestRepository,
                 new ApprovalRouting(employeeService, departmentRepository), messenger, auditService, sessionTerminator,
-                TestClock.CLOCK);
+                TestClock.CLOCK, leaveRequestService);
 
         company = department(1L, "회사", null);
         devTeam = department(2L, "개발팀", company);
@@ -833,7 +849,201 @@ class LeaveOfAbsenceServiceTest {
         }
     }
 
+    @Nested
+    @DisplayName("확정되면 겹치는 휴가 처리 연결")
+    class LeaveConflicts {
+
+        // 결정 7: 휴직이 확정되면 그 기간 휴가를 정리한다. 오늘 시작하는 휴직이면 로그인도 끊는데, 휴가 정리를 먼저 같은
+        // 트랜잭션에서 해야 끊긴 뒤 남은 처리가 없다. 처리자는 승인한 결재자다.
+        @Test
+        @DisplayName("승인하면 휴직 전체 기간의 휴가를 결재자 이름으로 처리한 뒤 로그인을 끊는다")
+        void approvingResolvesWholeRangeBeforeEndingSessions() {
+            // given: 개발팀원의 오늘부터 30일 휴직 신청(결재 대기)
+            AbsenceDtos.Absence applied = service.apply(devMember.getId(), form(childcare, TODAY, TODAY.plusDays(30)));
+
+            // when: 개발팀장 승인
+            service.approve(applied.id(), devLead.getId());
+
+            // then: 휴직 전체 기간으로 휴가를 처리하고, 그다음 로그인을 끊는다
+            InOrder order = inOrder(leaveRequestService, sessionTerminator);
+            order.verify(leaveRequestService).resolveAbsenceConflicts(devMember, TODAY, TODAY.plusDays(30), TODAY,
+                    TODAY.plusDays(30), devLead);
+            order.verify(sessionTerminator).terminateAll(devMember.getId());
+        }
+
+        // 연장은 늘어난 날만 새로 확정된다. 원래 기간은 확정 때 이미 정리했으므로(그 뒤 인사관리자가 넣은 휴가가 있다면 그것은
+        // 의도한 것이다) 다시 건드리면 안 된다.
+        @Test
+        @DisplayName("연장하면 늘어난 날만 처리하고 안내에는 늘어난 뒤의 휴직 기간을 쓴다")
+        void extendingResolvesOnlyAddedDays() {
+            // given: 2027-01-04 ~ 01-31 확정 휴직
+            LeaveOfAbsence absence = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
+
+            // when: 인사관리자가 02-28 까지 연장
+            changeEnd(hrAdmin, absence, date(2027, 2, 28));
+
+            // then: 02-01 ~ 02-28 만 처리, 안내 기간은 01-04 ~ 02-28, 처리자는 인사관리자
+            verify(leaveRequestService).resolveAbsenceConflicts(devMember, date(2027, 2, 1), date(2027, 2, 28), JAN_4,
+                    date(2027, 2, 28), hrAdmin);
+        }
+
+        // 결정 7: 조기 복직·취소는 취소된 휴가를 되살리지 않는다. 휴가 처리가 불리면 안 된다.
+        @Test
+        @DisplayName("조기 복직과 휴직 취소는 휴가를 처리하지도 되살리지도 않는다")
+        void shorteningOrCancellingResolvesNothing() {
+            // given: 확정 휴직 두 건
+            LeaveOfAbsence shortened = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
+            LeaveOfAbsence cancelled = existing(salesLead, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
+
+            // when: 하나는 01-15 로 앞당기고, 하나는 취소
+            changeEnd(hrAdmin, shortened, date(2027, 1, 15));
+            service.cancel(hrAdmin.getId(), cancelled.getId(), "복직 일정 변경");
+
+            // then: 휴가 처리는 한 번도 없다
+            verify(leaveRequestService, never()).resolveAbsenceConflicts(any(), any(), any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("겹치는 휴가 미리보기")
+    class Impact {
+
+        // 결재 창의 미리보기는 승인과 같은 계산(planAbsenceConflicts)이어야 한다. 결재할 수 없는 팀장은 남의 휴가를 보면 안 된다.
+        @Test
+        @DisplayName("승인 미리보기는 결재할 수 있는 사람에게 휴직 전체 기간의 처리 목록을 주고 다른 팀장은 막는다")
+        void approvePreviewForDecidersOnly() {
+            // given: 개발팀원의 결재 대기 휴직, 그 기간의 결재 대기 연차 한 건
+            LeaveOfAbsence absence = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.PENDING);
+            LeaveRequest pending = leave(devMember, date(2027, 1, 12));
+            when(leaveRequestService.planAbsenceConflicts(devMember, JAN_4, date(2027, 1, 31)))
+                    .thenReturn(new AbsenceConflicts(List.of(pending), List.of(), List.of(), date(2025, 3, 2)));
+
+            // when: 개발팀장의 미리보기
+            AbsenceDtos.Impact impact = service.absenceImpact(devLead.getId(), absence.getId(), null);
+
+            // then: 반려될 연차 한 건
+            assertThat(impact.affected()).singleElement().satisfies(item -> {
+                assertThat(item.action()).isEqualTo(AbsenceDtos.ImpactAction.REJECT);
+                assertThat(item.startDate()).isEqualTo(date(2027, 1, 12));
+                assertThat(item.leaveTypeName()).isEqualTo("연차");
+            });
+            // when & then: 영업팀장은 결재할 수 없어 막힌다
+            assertThatThrownBy(() -> service.absenceImpact(salesLead.getId(), absence.getId(), null))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_NO_APPROVAL_PERMISSION);
+        }
+
+        // 기간 변경 창: 연장이면 늘어난 날만 본다(실제 연장과 같은 범위). 앞당기기는 아무것도 처리하지 않으므로 계산 없이 빈 결과.
+        // 기간 변경은 인사관리자만 하므로 팀장은 막힌다.
+        @Test
+        @DisplayName("기간 변경 미리보기는 연장이면 늘어난 날만 보고 앞당기기는 비어 있으며 인사관리자만 본다")
+        void endDatePreviewCoversAddedDaysOnly() {
+            // given: 2027-01-04 ~ 01-31 확정 휴직, 늘어날 날에는 겹치는 휴가 없음
+            LeaveOfAbsence absence = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
+            when(leaveRequestService.planAbsenceConflicts(devMember, date(2027, 2, 1), date(2027, 2, 28)))
+                    .thenReturn(new AbsenceConflicts(List.of(), List.of(), List.of(), date(2025, 3, 2)));
+
+            // when: 02-28 연장 미리보기, 01-15 앞당기기 미리보기
+            AbsenceDtos.Impact extend = service.absenceImpact(hrAdmin.getId(), absence.getId(), date(2027, 2, 28));
+            AbsenceDtos.Impact shorten = service.absenceImpact(hrAdmin.getId(), absence.getId(), date(2027, 1, 15));
+
+            // then: 연장은 늘어난 날(02-01 ~ 02-28)로만 계산, 둘 다 처리할 휴가 없음
+            assertThat(extend.affected()).isEmpty();
+            assertThat(shorten).isEqualTo(AbsenceDtos.Impact.NONE);
+            verify(leaveRequestService).planAbsenceConflicts(devMember, date(2027, 2, 1), date(2027, 2, 28));
+            // when & then: 팀장은 기간 변경 미리보기를 볼 수 없다
+            assertThatThrownBy(() -> service.absenceImpact(devLead.getId(), absence.getId(), date(2027, 2, 28)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);
+        }
+
+        // 비정상 값: 거꾸로 된 기간이나 빈 날짜는 계산 전에 막는다. 강제 등록 미리보기는 인사관리자만.
+        @Test
+        @DisplayName("미리보기는 종료일이 시작일보다 앞이면 막고 강제 등록 미리보기는 인사관리자만 본다")
+        void previewRejectsReversedRangeAndNonHrRegisterPreview() {
+            // when & then: 종료일이 시작일보다 앞인 본인 미리보기
+            assertThatThrownBy(() -> service.myImpact(devMember.getId(), date(2027, 1, 31), JAN_4))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_INVALID_PERIOD);
+            // when & then: 팀장의 강제 등록 미리보기
+            assertThatThrownBy(() -> service.registerImpact(devLead.getId(), devMember.getId(), JAN_4, JAN_4))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);
+            // then: 휴가 계산은 하지 않았다
+            verify(leaveRequestService, never()).planAbsenceConflicts(any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("팀 설정 신청 자동 승인 스위치를 켤 때 결재 대기 휴직")
+    class TeamSwitch {
+
+        // 결정 3 "자동 승인은 연차와 똑같다"(2026-11-19): 스위치를 켜면 그 스위치를 따르는 결재 대기 휴직도 승인한다. 다른 부서
+        // 결재로 가는 휴직은 켜기 전 목록에도, 처리에도 들면 안 된다.
+        @Test
+        @DisplayName("켠 부서로 결재가 가는 휴직만 승인하고 다른 부서로 가는 휴직은 결재 대기로 둔다")
+        void approvesOnlyAbsencesRoutedToSwitchedDepartment() {
+            // given: 개발팀원·영업팀원의 결재 대기 휴직, 개발팀 신청 자동 승인을 켬
+            Employee salesMember = employee(21L, salesLead.getDepartment(), Role.EMPLOYEE);
+            LeaveOfAbsence devAbsence = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.PENDING);
+            LeaveOfAbsence salesAbsence = existing(salesMember, JAN_4, date(2027, 1, 31), AbsenceStatus.PENDING);
+            AutoApprovalScope devScope = new AutoApprovalScope(devTeam.getId(), AutoApprovalKind.REQUESTS);
+
+            // when: 켜기 전 목록
+            List<LeaveOfAbsence> waiting = service.waitingFor(devScope);
+            // when: 켠 뒤 두 건을 처리
+            devTeam.changeAutoApproval(true, false);
+            PendingResult dev = service.autoApprovePending(devAbsence.getId(), devScope);
+            PendingResult sales = service.autoApprovePending(salesAbsence.getId(), devScope);
+
+            // then: 목록에는 개발팀원 휴직만
+            assertThat(waiting).containsExactly(devAbsence);
+            // then: 개발팀원 휴직은 개발팀장 이름으로 자동 승인되고 겹치는 휴가 처리까지 이어진다
+            assertThat(dev.outcome()).isEqualTo(PendingOutcome.APPROVED);
+            assertThat(devAbsence.getStatus()).isEqualTo(AbsenceStatus.APPROVED);
+            assertThat(devAbsence.isAutoApproved()).isTrue();
+            verify(leaveRequestService).resolveAbsenceConflicts(devMember, JAN_4, date(2027, 1, 31), JAN_4,
+                    date(2027, 1, 31), devLead);
+            // then: 영업팀원 휴직은 건너뛰어 결재 대기 그대로
+            assertThat(sales.outcome()).isEqualTo(PendingOutcome.SKIPPED);
+            assertThat(salesAbsence.getStatus()).isEqualTo(AbsenceStatus.PENDING);
+        }
+
+        // 비정상 값: 그 사이 같은 기간에 확정된 휴직이 생겼으면(결정 6 겹침 금지) 자동으로 승인하지 않고 사람이 보도록 남긴다.
+        // 스위치가 다시 꺼졌으면 아무것도 하지 않는다.
+        @Test
+        @DisplayName("확정 휴직과 겹치면 사유와 함께 남기고 스위치가 꺼져 있으면 건너뛴다")
+        void leavesOverlappingAbsenceAndSkipsWhenSwitchOff() {
+            // given: 개발팀원의 결재 대기 휴직과 그 기간에 겹치는 확정 휴직
+            LeaveOfAbsence pending = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.PENDING);
+            existing(devMember, date(2027, 1, 20), date(2027, 2, 10), AbsenceStatus.APPROVED);
+            AutoApprovalScope devScope = new AutoApprovalScope(devTeam.getId(), AutoApprovalKind.REQUESTS);
+
+            // when: 스위치가 꺼진 채 처리
+            PendingResult off = service.autoApprovePending(pending.getId(), devScope);
+            // when: 켠 뒤 처리
+            devTeam.changeAutoApproval(true, false);
+            PendingResult on = service.autoApprovePending(pending.getId(), devScope);
+
+            // then: 꺼져 있으면 건너뜀, 켜면 겹침 사유로 남김(결재 대기 그대로, 휴가 처리 없음)
+            assertThat(off.outcome()).isEqualTo(PendingOutcome.SKIPPED);
+            assertThat(on.outcome()).isEqualTo(PendingOutcome.LEFT_PENDING);
+            assertThat(on.reason()).contains("직원11 휴직 2027-01-04 ~ 2027-01-31").contains("겹칩니다");
+            assertThat(pending.getStatus()).isEqualTo(AbsenceStatus.PENDING);
+            verify(leaveRequestService, never()).resolveAbsenceConflicts(any(), any(), any(), any(), any(), any());
+        }
+    }
+
     // --- 도우미 ---
+
+    /** 이 직원의 그날 하루 연차(결재 대기) */
+    private static LeaveRequest leave(Employee employee, LocalDate day) {
+        LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
+        LeaveRequest request = new LeaveRequest(employee, annual, day, day, BigDecimal.ONE, BigDecimal.ONE,
+                day.getYear(), "사유");
+        ReflectionTestUtils.setField(request, "id", 500L);
+        return request;
+    }
 
     /** 기간 변경(이벤트 로그 문구는 버린다) */
     private AbsenceDtos.Absence changeEnd(Employee by, LeaveOfAbsence absence, LocalDate newEnd) {

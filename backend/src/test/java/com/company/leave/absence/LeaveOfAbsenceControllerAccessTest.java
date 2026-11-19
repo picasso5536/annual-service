@@ -37,7 +37,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * 휴직 API 인가: 신청·내 기록·철회는 누구나, 결재(대기 목록·대기 수·승인·반려)와 휴직 목록은 팀장 이상(건마다 결재할 수
  * 있는지·목록 범위는 서비스가 다시 본다, 휴가 목록과 같음), 강제 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
- * DB 는 기동하지 않는다.
+ * 겹치는 휴가 미리보기(결정 7)는 그 동작과 같은 권한이다: 본인 신청 미리보기는 누구나(본인 것만), 승인·기간 변경 미리보기는
+ * 팀장 이상(건마다 서비스가 다시 본다), 강제 등록 미리보기는 인사관리자만. DB 는 기동하지 않는다.
  * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 3("결재는 연차와 똑같다")·4·5("기간 변경(조기 복직·연장)과 취소는 인사관리자만"),
  * LeaveOfAbsenceController 의 @PreAuthorize.
  */
@@ -78,7 +79,9 @@ class LeaveOfAbsenceControllerAccessTest {
                 json(post("/api/absences/register"),
                         "{\"employeeId\":11,\"typeId\":1,\"startDate\":\"2027-01-04\",\"endDate\":\"2027-01-31\"}"),
                 json(post("/api/absences/5/end-date"), "{\"endDate\":\"2027-03-31\"}"),
-                json(post("/api/absences/5/cancel"), "{\"reason\":\"복직 일정 변경\"}"));
+                json(post("/api/absences/5/cancel"), "{\"reason\":\"복직 일정 변경\"}"),
+                get("/api/absences/impact").param("employeeId", "11").param("startDate", "2027-01-04")
+                        .param("endDate", "2027-01-31"));
     }
 
     /** 결재자(팀장 이상)가 쓰는 요청들. 휴직 목록도 휴가 목록처럼 팀장 이상(범위는 서비스가 정한다) */
@@ -88,7 +91,8 @@ class LeaveOfAbsenceControllerAccessTest {
                 get("/api/absences/pending"),
                 get("/api/absences/pending/count"),
                 post("/api/absences/5/approve"),
-                json(post("/api/absences/5/reject"), "{\"reason\":\"인원 부족\"}"));
+                json(post("/api/absences/5/reject"), "{\"reason\":\"인원 부족\"}"),
+                get("/api/absences/5/impact"));
     }
 
     /** 누구나 쓰는 요청들 */
@@ -96,7 +100,8 @@ class LeaveOfAbsenceControllerAccessTest {
         return List.of(
                 get("/api/absences/me"),
                 json(post("/api/absences"), "{\"typeId\":1,\"startDate\":\"2027-01-04\",\"endDate\":\"2027-01-31\"}"),
-                post("/api/absences/5/withdraw"));
+                post("/api/absences/5/withdraw"),
+                get("/api/absences/impact/me").param("startDate", "2027-01-04").param("endDate", "2027-01-31"));
     }
 
     // 사원은 신청·철회만 한다. 결재와 인사관리자 요청은 403 이고 서비스까지 가지 않는다.
@@ -180,6 +185,32 @@ class LeaveOfAbsenceControllerAccessTest {
         verify(service, times(0)).reject(anyLong(), anyLong(), any());
         verify(service, times(0)).cancel(anyLong(), anyLong(), any());
         verify(service, times(0)).changeEndDate(anyLong(), anyLong(), any(), any());
+    }
+
+    // 휴직 결정 7 미리보기: 각 미리보기는 그 동작과 같은 권한이다. 사원의 미리보기는 늘 본인 것만(로그인한 ID 로) 보고,
+    // /impact/me 가 /{id}/impact 로 잘못 잡히지 않아야 한다. 기간 변경 미리보기는 결재자 경로를 쓰지만 서비스가 인사관리자인지 본다.
+    @Test
+    @DisplayName("겹치는 휴가 미리보기는 사원은 본인 것만 결재 미리보기는 팀장 이상 등록 미리보기는 인사관리자만")
+    void impactPreviewsFollowTheirActionsPermissions() throws Exception {
+        // given: 사원으로 로그인
+        authenticate(Role.EMPLOYEE, 11L);
+        // when & then: 본인 미리보기는 200, 결재·등록 미리보기는 403
+        mvc.perform(get("/api/absences/impact/me").param("startDate", "2027-01-04").param("endDate", "2027-01-31"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/absences/5/impact")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/absences/impact").param("employeeId", "12").param("startDate", "2027-01-04")
+                .param("endDate", "2027-01-31")).andExpect(status().isForbidden());
+        // then: 본인 미리보기는 로그인한 ID 로 서비스에 갔고, 다른 미리보기는 서비스에 가지 않았다
+        verify(service).myImpact(11L, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 1, 31));
+        verify(service, times(0)).absenceImpact(anyLong(), anyLong(), any());
+        verify(service, times(0)).registerImpact(anyLong(), anyLong(), any(), any());
+
+        // given: 팀장으로 로그인
+        authenticate(Role.TEAM_LEAD, 10L);
+        // when & then: 연장 미리보기(endDate)는 결재자 경로로 서비스까지 간다(인사관리자인지는 서비스가 본다)
+        mvc.perform(get("/api/absences/5/impact").param("endDate", "2027-03-31")).andExpect(status().isOk());
+        // then: 팀장 본인 ID 와 새 종료일이 넘어갔다
+        verify(service).absenceImpact(10L, 5L, LocalDate.of(2027, 3, 31));
     }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder builder, String body) {

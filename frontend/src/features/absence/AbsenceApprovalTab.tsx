@@ -8,7 +8,6 @@ import QueryError from "@/components/QueryError";
 import PageButtons from "@/components/PageButtons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useConfirm } from "@/components/ui/confirm";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +23,16 @@ import { TEXTAREA_CLASS, dateOf } from "@/features/award/awardUi";
 import { invalidateAbsenceData } from "@/lib/invalidate";
 import { useClientPaging } from "@/lib/useClientPaging";
 import type { LeaveOfAbsence } from "@/types";
-import { ABSENCE_REASON_MAX, AbsenceDaysCell, AbsenceTypeCell, absencePeriod, absenceSummary } from "./absenceUi";
+import {
+  ABSENCE_REASON_MAX,
+  AbsenceDaysCell,
+  AbsenceImpactSection,
+  AbsenceTypeCell,
+  absencePeriod,
+  absenceSummary,
+  impactCounts,
+  useAbsenceImpact,
+} from "./absenceUi";
 
 /** 다른 결재자가 먼저 처리한 신청(409): 목록을 새로 불러와야 한다 */
 function isAlreadyProcessed(e: unknown): boolean {
@@ -40,9 +48,7 @@ function isAlreadyProcessed(e: unknown): boolean {
  * @param active 이 탭을 보고 있는지(←/→ 페이지 넘기기를 이 탭에서만)
  */
 export default function AbsenceApprovalTab({ active }: { active: boolean }) {
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const confirm = useConfirm();
+  const [approving, setApproving] = useState<LeaveOfAbsence | null>(null);
   const [rejecting, setRejecting] = useState<LeaveOfAbsence | null>(null);
   const { data: absences = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: PENDING_ABSENCES_KEY,
@@ -51,22 +57,11 @@ export default function AbsenceApprovalTab({ active }: { active: boolean }) {
   // 15건씩 페이지(결재 대기·포상 결재와 같은 규칙)
   const { pageRows, page, totalPages, setPage } = useClientPaging(absences, [], active);
 
-  const approve = useMutation({
-    mutationFn: (id: number) => absenceApi.approve(id),
-    onSuccess: (a) => {
-      toast({ title: `${a.employeeName}님의 ${a.typeName}을(를) 승인했습니다.`, variant: "success" });
-      invalidateAbsenceData(qc);
-    },
-    onError: (e) => {
-      toast({ title: extractErrorMessage(e), variant: "destructive" });
-      if (isAlreadyProcessed(e)) invalidateAbsenceData(qc);
-    },
-  });
-
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        승인하면 휴직이 확정되어 신청자는 휴직 기간에 로그인할 수 없고 휴가도 쓸 수 없습니다.
+        승인하면 휴직이 확정되어 신청자는 휴직 기간에 로그인할 수 없고 휴가도 쓸 수 없습니다. 그 기간과 겹치는 신청자의
+        휴가는 반려·취소되고 연차는 돌려받습니다(승인 창에서 먼저 보여 줍니다).
       </p>
       {isError && <QueryError error={error} onRetry={() => void refetch()} />}
       <Card>
@@ -111,19 +106,7 @@ export default function AbsenceApprovalTab({ active }: { active: boolean }) {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="-my-1 flex justify-end gap-1">
-                          <Button
-                            size="sm"
-                            disabled={approve.isPending}
-                            onClick={async () => {
-                              const ok = await confirm({
-                                title: "휴직을 승인할까요?",
-                                description: `${absenceSummary(a)}\n승인하면 휴직 기간에는 로그인할 수 없습니다.`,
-                                confirmText: "승인",
-                                cancelText: "닫기",
-                              });
-                              if (ok) approve.mutate(a.id);
-                            }}
-                          >
+                          <Button size="sm" onClick={() => setApproving(a)}>
                             <Check className="h-4 w-4" /> 승인
                           </Button>
                           <Button size="sm" variant="outline" onClick={() => setRejecting(a)}>
@@ -153,8 +136,65 @@ export default function AbsenceApprovalTab({ active }: { active: boolean }) {
         </CardContent>
       </Card>
       <PageButtons page={page} totalPages={totalPages} onChange={setPage} />
+      {approving && <AbsenceApproveDialog absence={approving} onClose={() => setApproving(null)} />}
       {rejecting && <AbsenceRejectDialog absence={rejecting} onClose={() => setRejecting(null)} />}
     </div>
+  );
+}
+
+/**
+ * 승인 확인 창: 승인하면 휴직 기간과 겹치는 신청자의 휴가가 어떻게 되는지(반려·취소, 처리할 수 없는 휴가) 먼저 보여 준다
+ * (휴직 결정 7). 처리할 휴가가 있으면 버튼이 "승인하고 N건 처리"로 바뀐다(금지 기간 저장 창과 같은 방식).
+ */
+function AbsenceApproveDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const impact = useAbsenceImpact(["approve", absence.id], () => absenceApi.absenceImpact(absence.id), true);
+  const affected = impactCounts(impact.data).total;
+  const approve = useMutation({
+    mutationFn: () => absenceApi.approve(absence.id),
+    onSuccess: (a) => {
+      toast({
+        title: `${a.employeeName}님의 ${a.typeName}을(를) 승인했습니다.`,
+        description: affected > 0 ? `겹치는 휴가 ${affected}건을 반려·취소했습니다.` : undefined,
+        variant: "success",
+      });
+      invalidateAbsenceData(qc);
+      onClose();
+    },
+    onError: (e) => {
+      toast({ title: extractErrorMessage(e), variant: "destructive" });
+      if (isAlreadyProcessed(e)) {
+        invalidateAbsenceData(qc);
+        onClose();
+      }
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>휴직 승인</DialogTitle>
+          <DialogDescription>
+            {absenceSummary(absence)} — 승인하면 휴직 기간에는 로그인할 수 없습니다.
+          </DialogDescription>
+        </DialogHeader>
+        <AbsenceImpactSection impact={impact.data} loading={impact.isLoading} error={impact.error} when="승인하면" />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            닫기
+          </Button>
+          <Button
+            variant={affected > 0 ? "destructive" : "default"}
+            onClick={() => approve.mutate()}
+            disabled={approve.isPending || impact.isFetching || !!impact.error}
+          >
+            <Check className="h-4 w-4" /> {affected > 0 ? `승인하고 ${affected}건 처리` : "승인"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

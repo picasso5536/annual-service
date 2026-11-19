@@ -1,5 +1,12 @@
 import { api, unwrap } from "./client";
-import type { AbsenceApplyInput, AbsenceRegisterInput, AbsenceStatus, LeaveOfAbsence, Page } from "@/types";
+import type {
+  AbsenceApplyInput,
+  AbsenceImpact,
+  AbsenceRegisterInput,
+  AbsenceStatus,
+  LeaveOfAbsence,
+  Page,
+} from "@/types";
 
 /** 휴직 기록 목록 찾기(인사관리자): 상태, 기간(from~to 와 겹치는 휴직), 부서(그 부서 소속만). 시작일 최신순 */
 export interface AbsenceSearchParams {
@@ -47,4 +54,19 @@ export const absenceApi = {
   changeEndDate: (id: number, endDate: string) =>
     unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/end-date`, { endDate })),
   cancel: (id: number, reason: string) => unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/cancel`, { reason })),
+
+  // --- 겹치는 휴가 미리보기(휴직 결정 7): 확정되면 반려·취소될 휴가와 처리할 수 없는 휴가. 실제 처리와 같은 계산 ---
+
+  /** 신청 창: 내 기간이 승인되면 처리될 내 휴가 */
+  myImpact: (startDate: string, endDate: string) =>
+    unwrap<AbsenceImpact>(api.get("/absences/impact/me", { params: { startDate, endDate } })),
+  /** 강제 등록 창(인사관리자) */
+  registerImpact: (employeeId: number, startDate: string, endDate: string) =>
+    unwrap<AbsenceImpact>(api.get("/absences/impact", { params: { employeeId, startDate, endDate } })),
+  /**
+   * 기록된 휴직: endDate 가 없으면 승인 전(결재할 수 있는 사람), 있으면 기간 변경 전(인사관리자, 연장이면 늘어난 날만,
+   * 앞당기기면 빈 결과)
+   */
+  absenceImpact: (id: number, endDate?: string) =>
+    unwrap<AbsenceImpact>(api.get(`/absences/${id}/impact`, { params: endDate ? { endDate } : undefined })),
 };

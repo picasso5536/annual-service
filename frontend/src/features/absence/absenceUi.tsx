@@ -1,13 +1,23 @@
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Loader2 } from "lucide-react";
+import { extractErrorMessage } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TABLE_HEADER_ROW } from "@/components/ui/table";
 import { TEXTAREA_CLASS } from "@/features/award/awardUi";
 import { todayString } from "@/lib/dateFormat";
+import { formatLeaveAmount } from "@/lib/leaveFormat";
+import { cn } from "@/lib/utils";
 import {
   ABSENCE_CATEGORY_LABEL,
   ABSENCE_MAX_UNIT_LABEL,
   ABSENCE_STATUS_LABEL,
+  LEAVE_STATUS_LABEL,
+  type AbsenceImpact,
+  type AbsenceImpactAction,
+  type AbsenceImpactItem,
   type AbsenceStatus,
   type AbsenceType,
   type LeaveOfAbsence,
@@ -292,6 +302,135 @@ export function AbsenceFields({
           className={TEXTAREA_CLASS}
         />
       </div>
+    </div>
+  );
+}
+
+// --- 확정되면 겹치는 휴가 처리 미리보기(휴직 결정 7) ---
+
+const IMPACT_ACTION_LABEL: Record<AbsenceImpactAction, string> = {
+  REJECT: "자동 반려",
+  CANCEL: "자동 취소 · 연차 돌려줌",
+  NONE: "그대로 남음",
+};
+
+/**
+ * 겹치는 휴가 미리보기를 받는다. 키를 ["absences", ...] 아래에 둬 휴직·휴가가 바뀌면(invalidateAbsenceData, 실시간 갱신)
+ * 함께 새로 받는다. enabled 가 아니면(날짜를 다 넣기 전 등) 요청하지 않는다.
+ */
+export function useAbsenceImpact(key: unknown[], fetcher: () => Promise<AbsenceImpact>, enabled: boolean) {
+  return useQuery({ queryKey: ["absences", "impact", ...key], queryFn: fetcher, enabled, staleTime: 0 });
+}
+
+/** 반려·취소될 휴가 수 */
+export function impactCounts(impact: AbsenceImpact | undefined) {
+  const affected = impact?.affected ?? [];
+  const rejected = affected.filter((i) => i.action === "REJECT").length;
+  const cancelled = affected.filter((i) => i.action === "CANCEL").length;
+  return { rejected, cancelled, total: rejected + cancelled };
+}
+
+/** 확인 창에 덧붙일 한 줄: "겹치는 휴가 3건(반려 1 · 취소 2)을 처리합니다. 취소한 휴가의 연차는 돌려줍니다." */
+export function impactConfirmLine(impact: AbsenceImpact | undefined): string | null {
+  const { rejected, cancelled, total } = impactCounts(impact);
+  if (total === 0) return null;
+  return `겹치는 휴가 ${total}건(반려 ${rejected} · 취소 ${cancelled})을 함께 처리합니다. 취소한 휴가의 연차는 돌려줍니다.`;
+}
+
+/**
+ * 휴직이 확정되면(승인·강제 등록·연장) 겹치는 휴가가 어떻게 되는지: 반려·취소될 휴가 표와, 바로 앞 연차 기간 시작일 전에
+ * 시작해 처리할 수 없는 휴가 표. 서버가 실제 처리와 같은 계산으로 준다.
+ *
+ * @param when "승인하면", "등록하면", "연장하면"
+ */
+export function AbsenceImpactSection({
+  impact,
+  loading,
+  error,
+  when,
+}: {
+  impact: AbsenceImpact | undefined;
+  loading: boolean;
+  error?: unknown;
+  when: string;
+}) {
+  if (loading) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> 겹치는 휴가를 확인하는 중…
+      </p>
+    );
+  }
+  if (error) return <p className="text-sm text-destructive">{extractErrorMessage(error)}</p>;
+  if (!impact) return null;
+  const { rejected, cancelled, total } = impactCounts(impact);
+  return (
+    <div className="space-y-3">
+      <section className="space-y-2">
+        <h3 className="text-sm font-semibold">
+          {when} 처리되는 휴가 {total}건
+          {total > 0 && (
+            <span className="ml-2 font-normal text-muted-foreground">
+              (자동 반려 {rejected}건 · 자동 취소 {cancelled}건)
+            </span>
+          )}
+        </h3>
+        {total === 0 ? (
+          <p className="text-sm text-muted-foreground">휴직 기간과 겹쳐 반려·취소될 휴가가 없습니다.</p>
+        ) : (
+          <>
+            <ImpactTable items={impact.affected} />
+            <p className="text-xs text-muted-foreground">
+              일부 날짜만 겹쳐도 신청 건 전체를 처리하고, 취소한 휴가의 연차는 돌려줍니다. 휴직을 앞당기거나 취소해도 처리한
+              휴가는 되살아나지 않습니다. 당사자에게 알림과 메일이 갑니다.
+            </p>
+          </>
+        )}
+      </section>
+      {impact.untouched.length > 0 && (
+        <section className="space-y-2">
+          <p className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            처리할 수 없는 휴가 {impact.untouched.length}건: 바로 앞 연차 기간이 시작하는 {impact.firstCorrectableDay} 전에
+            시작한 휴가라 연차를 되돌릴 수 없어 그대로 남습니다.
+          </p>
+          <ImpactTable items={impact.untouched} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ImpactTable({ items }: { items: AbsenceImpactItem[] }) {
+  return (
+    // 휴대폰 폭에서는 칸을 한 줄로 두고 좌우로 밀어 본다(금지 기간 확인 표와 같게)
+    <div className="max-h-48 overflow-auto rounded-md border">
+      <table className="w-full text-sm max-sm:whitespace-nowrap">
+        <thead className={cn("sticky top-0 text-xs", TABLE_HEADER_ROW)}>
+          <tr>
+            <th className="px-3 py-1.5 text-left font-medium">종류</th>
+            <th className="px-3 py-1.5 text-left font-medium">기간</th>
+            <th className="px-3 py-1.5 text-left font-medium">일수</th>
+            <th className="px-3 py-1.5 text-left font-medium">상태</th>
+            <th className="px-3 py-1.5 text-left font-medium">처리</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {items.map((i) => (
+            <tr key={i.requestId}>
+              <td className="px-3 py-1.5">{i.leaveTypeName}</td>
+              <td className="whitespace-nowrap px-3 py-1.5">
+                {i.startDate === i.endDate ? i.startDate : `${i.startDate} ~ ${i.endDate}`}
+              </td>
+              <td className="whitespace-nowrap px-3 py-1.5">{formatLeaveAmount(i)}</td>
+              <td className="px-3 py-1.5">{LEAVE_STATUS_LABEL[i.status]}</td>
+              <td className="px-3 py-1.5">
+                <Badge variant={i.action === "NONE" ? "secondary" : "destructive"}>{IMPACT_ACTION_LABEL[i.action]}</Badge>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

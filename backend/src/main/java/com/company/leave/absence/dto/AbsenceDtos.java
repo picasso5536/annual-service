@@ -6,11 +6,21 @@ import com.company.leave.absence.domain.AbsenceStatus;
 import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
+import com.company.leave.leave.LeaveRequestService;
+import com.company.leave.leave.accrual.WorkdayCalculator;
+import com.company.leave.leave.domain.DayPortion;
+import com.company.leave.leave.domain.HalfDayPart;
+import com.company.leave.leave.domain.LeaveRequest;
+import com.company.leave.leave.domain.LeaveRequestStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 /** 휴직 신청·결재·강제 등록·기간 변경(조기 복직·연장)·취소 요청과 응답(2026-11-17 결정). */
 public final class AbsenceDtos {
@@ -47,6 +57,52 @@ public final class AbsenceDtos {
 
     /** 결재함 "대기 N"에 더할 휴직 결재 대기 수 */
     public record PendingCount(long count) {
+    }
+
+    /** 휴직이 확정되면 겹치는 휴가 한 건에 일어날 일: 반려(결재 대기), 취소하고 연차 돌려줌(승인·취소 요청 중), 처리 못 함 */
+    public enum ImpactAction { REJECT, CANCEL, NONE }
+
+    /**
+     * 휴직 확정(승인·강제 등록·연장)으로 처리될 휴가 한 건(미리보기, 휴직 결정 7).
+     *
+     * @param days          휴가 일수(반차 0.5, 시간차는 시간 ÷ 8)
+     * @param deductedDays  차감한 연차(취소하면 돌려받는 몫, 기간을 걸치면 두 기간 합)
+     * @param hours         시간차면 시간 수, 아니면 null
+     */
+    public record ImpactItem(Long requestId, String leaveTypeName, LocalDate startDate, LocalDate endDate,
+                             BigDecimal days, BigDecimal deductedDays, DayPortion portion, Integer hours,
+                             HalfDayPart halfDayPart, String timeRange, LeaveRequestStatus status,
+                             ImpactAction action) {
+
+        public static ImpactItem from(LeaveRequest r, ImpactAction action) {
+            DayPortion portion = r.getPortion();
+            return new ImpactItem(r.getId(), r.getLeaveType().getName(), r.getStartDate(), r.getEndDate(),
+                    r.getDays(), r.getDeductedDays(), portion,
+                    portion == DayPortion.HOURLY ? WorkdayCalculator.hoursOf(r.getDays()) : null,
+                    r.getHalfDayPart(), r.timeRange(), r.getStatus(), action);
+        }
+    }
+
+    /**
+     * 휴직이 확정되면 겹치는 휴가 처리 미리보기(휴직 결정 7). 실제 처리와 같은 계산이다.
+     *
+     * @param affected            반려·취소될 휴가(시작일순)
+     * @param untouched           처리할 수 없는 휴가: 바로 앞 연차 기간 시작일 전에 시작한 승인·취소 요청 중 휴가(그대로 남는다)
+     * @param firstCorrectableDay 그 기준 날짜(바로 앞 연차 기간 시작일). 겹치는 휴가가 없으면 null
+     */
+    public record Impact(List<ImpactItem> affected, List<ImpactItem> untouched, LocalDate firstCorrectableDay) {
+
+        public static final Impact NONE = new Impact(List.of(), List.of(), null);
+
+        public static Impact from(LeaveRequestService.AbsenceConflicts c) {
+            List<ImpactItem> affected = new ArrayList<>();
+            c.reject().forEach(r -> affected.add(ImpactItem.from(r, ImpactAction.REJECT)));
+            c.cancel().forEach(r -> affected.add(ImpactItem.from(r, ImpactAction.CANCEL)));
+            affected.sort(Comparator.comparing(ImpactItem::startDate).thenComparing(ImpactItem::requestId));
+            List<ImpactItem> untouched = c.untouched().stream().map(r -> ImpactItem.from(r, ImpactAction.NONE))
+                    .toList();
+            return new Impact(affected, untouched, c.firstCorrectableDay());
+        }
     }
 
     /**

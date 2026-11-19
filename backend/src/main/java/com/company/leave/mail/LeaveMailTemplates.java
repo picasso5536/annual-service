@@ -40,6 +40,9 @@ public final class LeaveMailTemplates {
     private static final String BLACKOUT_REAPPLY =
             "금지 기간과 겹치지 않는 날에 다시 신청해 주시기 바랍니다. (자세한 내용은 관리자에게 문의하세요)";
     private static final String BLACKOUT_ASK = "자세한 내용은 관리자에게 문의하세요.";
+    /** 휴직으로 반려·취소된 휴가: 휴직 기간 밖의 근무일이 있으면 그 날 다시 신청(휴직 중이면 인사관리자 등록) 안내 */
+    private static final String ABSENCE_REAPPLY =
+            "휴직 기간과 겹치지 않는 날은 다시 신청하거나 인사관리자에게 등록을 요청해 주시기 바랍니다.";
 
     private LeaveMailTemplates() {
     }
@@ -250,6 +253,36 @@ public final class LeaveMailTemplates {
     /** 금지 기간으로 반려·취소된 휴가의 안내 문장(메일·앱 알림 공통). */
     public static String blackoutGuide(boolean canReapply) {
         return canReapply ? BLACKOUT_REAPPLY : BLACKOUT_ASK;
+    }
+
+    /**
+     * 휴직이 확정돼 겹치는 승인 휴가가 자동 취소됨(휴직 결정 7). 금지 기간 자동 취소({@link #blackoutCancelled})와 같은 모양.
+     *
+     * @param by         처리자. 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
+     * @param period     휴직 기간 "2027-01-04 ~ 2027-06-30"
+     * @param reason     사유 "휴직 기간(…)과 겹쳐 자동 취소되었습니다."
+     * @param canReapply 휴가 기간에 휴직 기간 밖의 근무일이 있음(그 날은 다시 신청 안내)
+     */
+    public static Mail absenceCancelled(Info info, String domain, String baseUrl, Handler by, String period,
+                                        String reason, boolean canReapply) {
+        return applicantReply(info, domain, baseUrl, "휴가 강제 취소 안내",
+                List.of("휴직 기간(" + period + ")이 확정되어 겹치는 휴가가 자동으로 취소되었습니다.", RESTORED,
+                        absenceGuide(canReapply)), by,
+                List.of(Row.of("취소 사유", orNone(reason))), "강제 취소");
+    }
+
+    /** 휴직이 확정돼 겹치는 결재 대기 신청이 자동 반려됨(휴직 결정 7). */
+    public static Mail absenceRejected(Info info, String domain, String baseUrl, Handler by, String period,
+                                       String reason, boolean canReapply) {
+        return applicantReply(info, domain, baseUrl, "휴가 반려 안내",
+                List.of("휴직 기간(" + period + ")이 확정되어 겹치는 휴가 신청이 자동으로 반려되었습니다.",
+                        absenceGuide(canReapply)), by,
+                List.of(Row.of("반려 사유", orNone(reason))), "반려");
+    }
+
+    /** 휴직으로 반려·취소된 휴가의 안내 문장(메일·앱 알림 공통). 휴직 중에는 로그인할 수 없어 인사관리자 등록을 함께 안내한다 */
+    public static String absenceGuide(boolean canReapply) {
+        return canReapply ? ABSENCE_REAPPLY : BLACKOUT_ASK;
     }
 
     // --- 결재자 대화 ---

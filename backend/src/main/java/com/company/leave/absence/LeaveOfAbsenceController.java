@@ -55,6 +55,14 @@ public class LeaveOfAbsenceController {
         return ApiResponse.ok(service.apply(SecurityUtils.currentEmployeeId(), req));
     }
 
+    @Operation(summary = "내 휴직이 승인되면 처리될 내 휴가(미리보기)",
+            description = "신청 창에서 날짜를 고른 뒤: 이 기간과 겹치는 내 결재 대기 휴가는 반려, 승인 휴가는 취소되고 연차를 돌려받는다")
+    @GetMapping("/impact/me")
+    public ApiResponse<AbsenceDtos.Impact> myImpact(@RequestParam LocalDate startDate,
+                                                    @RequestParam LocalDate endDate) {
+        return ApiResponse.ok(service.myImpact(SecurityUtils.currentEmployeeId(), startDate, endDate));
+    }
+
     @Operation(summary = "결재 대기 휴직 철회(본인)")
     @PostMapping("/{id}/withdraw")
     public ApiResponse<AbsenceDtos.Absence> withdraw(@PathVariable Long id) {
@@ -75,6 +83,17 @@ public class LeaveOfAbsenceController {
     @GetMapping("/pending/count")
     public ApiResponse<AbsenceDtos.PendingCount> pendingCount() {
         return ApiResponse.ok(new AbsenceDtos.PendingCount(service.pendingCount(SecurityUtils.currentEmployeeId())));
+    }
+
+    @Operation(summary = "휴직 승인·기간 변경 전 미리보기: 처리될 휴가",
+            description = "endDate 가 없으면 승인 전(결재할 수 있는 사람만): 휴직 기간과 겹치는 결재 대기 휴가는 반려, 승인 휴가는 "
+                    + "취소. endDate 가 있으면 기간 변경 전(인사관리자만): 연장이면 늘어난 날만 보고, 앞당기기면 빈 결과. "
+                    + "바로 앞 연차 기간 시작일 전에 시작한 승인 휴가는 처리할 수 없는 휴가로 따로 준다")
+    @PreAuthorize(APPROVER)
+    @GetMapping("/{id}/impact")
+    public ApiResponse<AbsenceDtos.Impact> absenceImpact(@PathVariable Long id,
+                                                         @RequestParam(required = false) LocalDate endDate) {
+        return ApiResponse.ok(service.absenceImpact(SecurityUtils.currentEmployeeId(), id, endDate));
     }
 
     @Operation(summary = "휴직 승인")
@@ -109,6 +128,17 @@ public class LeaveOfAbsenceController {
         return ApiResponse.ok(PageResponse.from(service.list(SecurityUtils.currentEmployeeId(),
                 RequestParams.withoutNullsSet(statuses), from, to,
                 RequestParams.withoutNulls(departmentIds), PageRequests.page(page), PageRequests.size(size, 100))));
+    }
+
+    @Operation(summary = "휴직 강제 등록 전 미리보기: 처리될 휴가",
+            description = "이 직원의 기간과 겹치는 결재 대기 휴가는 반려, 승인 휴가는 취소(연차 돌려줌). 처리할 수 없는 휴가도 함께")
+    @PreAuthorize(HR)
+    @GetMapping("/impact")
+    public ApiResponse<AbsenceDtos.Impact> registerImpact(@RequestParam Long employeeId,
+                                                          @RequestParam LocalDate startDate,
+                                                          @RequestParam LocalDate endDate) {
+        return ApiResponse.ok(service.registerImpact(SecurityUtils.currentEmployeeId(), employeeId, startDate,
+                endDate));
     }
 
     @Operation(summary = "휴직 강제 등록", description = "결재 없이 바로 확정. 지난 날짜도 되지만 입사일 전은 안 된다")

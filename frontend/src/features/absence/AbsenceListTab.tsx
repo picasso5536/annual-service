@@ -32,6 +32,7 @@ import type { AbsenceStatus, LeaveOfAbsence } from "@/types";
 import {
   ABSENCE_REASON_MAX,
   AbsenceDaysCell,
+  AbsenceImpactSection,
   AbsenceStatusBadge,
   AbsenceTypeCell,
   absenceHandling,
@@ -39,9 +40,11 @@ import {
   absenceSummary,
   addDays,
   calendarDays,
+  impactCounts,
   isDate,
   maxEndOf,
   maxPeriodLabel,
+  useAbsenceImpact,
 } from "./absenceUi";
 
 /** 상태 보기: 기본은 전체(2026-11-19 사용자 요청) */
@@ -298,6 +301,8 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
  * 앞당기기·늘리기를 버튼 두 개로 나누지 않고 창 하나로 둔 이유: 날짜 칸 하나에서 지금 종료일 앞뒤로 고르기만 하면 되고,
  * 고른 날에 따라 "조기 복직 · N일 줄어듦" / "연장 · N일 늘어남"을 바로 보여 줘 실수를 막는다.
  * 겹치는 다른 휴직은 서버가 막는다(맞닿는 것은 된다).
+ * 연장이면 늘어난 날과 겹치는 휴가가 반려·취소되므로 먼저 보여 주고, 처리할 휴가가 있으면 버튼이 "연장하고 N건 처리"로
+ * 바뀐다(휴직 결정 7). 앞당기기는 휴가를 건드리지 않는다(취소한 휴가도 되살리지 않는다).
  */
 function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
   const qc = useQueryClient();
@@ -320,10 +325,22 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
           ? `${type?.name}은(는) ${type ? maxPeriodLabel(type) : ""}까지라 ${maxEnd}보다 늦게 연장할 수 없습니다.`
           : null;
   const diff = ready ? Math.abs(calendarDays(absence.endDate, endDate) - 1) : 0;
+  // 연장할 수 있는 날을 고르면 늘어난 날과 겹치는 휴가를 미리 센다(연장과 같은 계산)
+  const previewing = extending && !problem;
+  const impact = useAbsenceImpact(
+    ["endDate", absence.id, endDate],
+    () => absenceApi.absenceImpact(absence.id, endDate),
+    previewing,
+  );
+  const affected = previewing ? impactCounts(impact.data).total : 0;
   const save = useMutation({
     mutationFn: () => absenceApi.changeEndDate(absence.id, endDate),
     onSuccess: () => {
-      toast({ title: extending ? "휴직 기간을 연장했습니다." : "휴직 종료일을 앞당겼습니다.", variant: "success" });
+      toast({
+        title: extending ? "휴직 기간을 연장했습니다." : "휴직 종료일을 앞당겼습니다.",
+        description: affected > 0 ? `늘어난 기간과 겹치는 휴가 ${affected}건을 반려·취소했습니다.` : undefined,
+        variant: "success",
+      });
       invalidateAbsenceData(qc);
       onClose();
     },
@@ -371,13 +388,27 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
           <p className="text-xs text-muted-foreground">
             본인에게 알림과 메일로, 본인이 고른 메일 참조자에게 일정 공유 메일로 바뀐 기간을 알려 줍니다.
           </p>
+          {previewing && (
+            <AbsenceImpactSection
+              impact={impact.data}
+              loading={impact.isLoading}
+              error={impact.error}
+              when="연장하면"
+            />
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             닫기
           </Button>
-          <Button onClick={() => save.mutate()} disabled={!!problem || typesLoading || save.isPending}>
-            {extending ? "연장" : shortening ? "조기 복직" : "기간 변경"}
+          <Button
+            variant={affected > 0 ? "destructive" : "default"}
+            onClick={() => save.mutate()}
+            disabled={
+              !!problem || typesLoading || save.isPending || (previewing && (impact.isFetching || !!impact.error))
+            }
+          >
+            {extending ? (affected > 0 ? `연장하고 ${affected}건 처리` : "연장") : shortening ? "조기 복직" : "기간 변경"}
           </Button>
         </DialogFooter>
       </DialogContent>

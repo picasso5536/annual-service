@@ -1,5 +1,7 @@
 package com.company.leave.department.team;
 
+import com.company.leave.absence.LeaveOfAbsenceService;
+import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
@@ -14,6 +16,7 @@ import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
+import com.company.leave.leave.LeaveRequestService.PendingOutcome;
 import com.company.leave.leave.LeaveRequestService.PendingResult;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.domain.LeaveRequest;
@@ -86,15 +89,21 @@ public class TeamService {
     private final TransactionOperations tx;
     /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
     private final Clock clock;
+    /**
+     * 신청 자동 승인 스위치를 켤 때 결재 대기 휴직도 승인한다(휴직 결정 3·7, 2026-11-19). null 이면 휴직은 건드리지 않는다
+     * (휴직과 상관없는 테스트용)
+     */
+    private final LeaveOfAbsenceService absenceService;
 
     @Autowired
     public TeamService(EmployeeService employeeService, EmployeeRepository employeeRepository,
                        DepartmentRepository departmentRepository, PolicyService policyService,
                        LeaveRequestService leaveRequestService, LeaveRequestRepository requestRepository,
                        LeaveBalanceService balanceService, LeavePeriodCalculator periods,
-                       PlatformTransactionManager transactionManager) {
+                       PlatformTransactionManager transactionManager, LeaveOfAbsenceService absenceService) {
         this(employeeService, employeeRepository, departmentRepository, policyService, leaveRequestService,
-                requestRepository, balanceService, periods, new TransactionTemplate(transactionManager));
+                requestRepository, balanceService, periods, new TransactionTemplate(transactionManager),
+                Clock.system(ZoneId.of("Asia/Seoul")), absenceService);
     }
 
     TeamService(EmployeeService employeeService, EmployeeRepository employeeRepository,
@@ -110,6 +119,16 @@ public class TeamService {
                 LeaveRequestService leaveRequestService, LeaveRequestRepository requestRepository,
                 LeaveBalanceService balanceService, LeavePeriodCalculator periods, TransactionOperations tx,
                 Clock clock) {
+        this(employeeService, employeeRepository, departmentRepository, policyService, leaveRequestService,
+                requestRepository, balanceService, periods, tx, clock, null);
+    }
+
+    TeamService(EmployeeService employeeService, EmployeeRepository employeeRepository,
+                DepartmentRepository departmentRepository, PolicyService policyService,
+                LeaveRequestService leaveRequestService, LeaveRequestRepository requestRepository,
+                LeaveBalanceService balanceService, LeavePeriodCalculator periods, TransactionOperations tx,
+                Clock clock, LeaveOfAbsenceService absenceService) {
+        this.absenceService = absenceService;
         this.employeeService = employeeService;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
@@ -132,7 +151,8 @@ public class TeamService {
      * 설정 저장. 맡지 않은 부서를 보내면 아무것도 바꾸지 않고 FORBIDDEN.
      * <p>꺼져 있던 스위치를 켜면 그 스위치를 따르는 기존 결재도 처리한다(2026-10-20 사용자 결정): 신청 스위치는 결재 대기
      * 신청을 자동 승인(신청한 날짜가 지난 것도 승인, 2026-10-26 사용자 결정. 승인 검사에 걸리면 결재 대기로 남김), 취소 스위치는
-     * 시작 전 휴가의 취소 요청을 확정 취소(이미 시작한 휴가는 남김). 설정 저장을 먼저 커밋하고
+     * 시작 전 휴가의 취소 요청을 확정 취소(이미 시작한 휴가는 남김). 신청 스위치는 그 스위치를 따르는 결재 대기 휴직도
+     * 평소 승인 경로로 승인한다(겹치는 휴가 반려·취소 포함, 휴직 결정 7, 2026-11-19). 설정 저장을 먼저 커밋하고
      * (처리할 때 새 설정을 읽어야 하므로) 건마다 따로 트랜잭션을 연다: 한 건이 실패해도 나머지는 처리되고, 한 트랜잭션은
      * 그 신청의 직원 한 명만 잠근다(L5 잠금끼리 서로 기다리지 않음).
      */
@@ -141,8 +161,27 @@ public class TeamService {
         int approved = 0;
         int left = 0;
         int cancelled = 0;
+        int approvedAbsences = 0;
         List<String> leftReasons = new ArrayList<>();
         for (AutoApprovalScope scope : turnedOn) {
+            // 휴직을 먼저 승인한다: 승인된 휴직과 겹치는 결재 대기 휴가는 그 자리에서 반려되므로, 휴가를 먼저 승인했다가 바로
+            // 취소하는 일(승인·취소 안내가 연달아 가는 일)이 없다
+            for (Long id : absenceIdsFor(scope)) {
+                PendingResult result;
+                try {
+                    result = absenceService.autoApprovePending(id, scope);
+                } catch (RuntimeException ex) {
+                    log.warn("자동 승인 설정을 켜며 휴직 id={} 처리 실패: {}", id,
+                            ex instanceof BusinessException b ? b.getErrorCode() : ex.getClass().getSimpleName());
+                    continue;
+                }
+                if (result.outcome() == PendingOutcome.APPROVED) {
+                    approvedAbsences++;
+                } else if (result.outcome() == PendingOutcome.LEFT_PENDING) {
+                    left++;
+                    leftReasons.add(result.reason());
+                }
+            }
             for (Long id : leaveRequestService.pendingIdsFor(scope)) {
                 PendingResult result;
                 try {
@@ -172,7 +211,15 @@ public class TeamService {
                 }
             }
         }
-        return new TeamDtos.SaveResult(settings(callerId), approved, left, cancelled, leftReasons);
+        return new TeamDtos.SaveResult(settings(callerId), approved, left, cancelled, leftReasons, approvedAbsences);
+    }
+
+    /** 이 스위치를 켤 때 승인할 결재 대기 휴직 ID(신청한 순서). 휴직 서비스가 없거나 취소 스위치면 없음 */
+    private List<Long> absenceIdsFor(AutoApprovalScope scope) {
+        if (absenceService == null || scope.kind() != AutoApprovalKind.REQUESTS) {
+            return List.of();
+        }
+        return tx.execute(status -> absenceService.waitingFor(scope).stream().map(LeaveOfAbsence::getId).toList());
     }
 
     /**
@@ -222,6 +269,17 @@ public class TeamService {
                 .toList();
     }
 
+    /** 이 부서의 신청 자동 승인 스위치를 켜면 승인될 결재 대기 휴직(이미 켜져 있으면 비운다). 처리할 때와 같은 기준 */
+    private List<TeamDtos.WaitingAbsence> waitingAbsences(Department d) {
+        if (absenceService == null || d.isAutoApproveRequests()) {
+            return List.of();
+        }
+        return absenceService.waitingFor(new AutoApprovalScope(d.getId(), AutoApprovalKind.REQUESTS)).stream()
+                .map(a -> new TeamDtos.WaitingAbsence(a.getId(), a.getEmployee().getName(), a.getTypeName(),
+                        a.getStartDate(), a.getEndDate()))
+                .toList();
+    }
+
     private TeamDtos.Settings readSettings(Long callerId) {
         // 공석 판단은 결재 팀장 찾기와 같다(오늘 휴직 중인 팀장도 공석, LeaveRequestService.vacantTopDepartments)
         Set<Long> vacantTopIds = leaveRequestService.vacantTopDepartments().stream()
@@ -230,7 +288,7 @@ public class TeamService {
                 .sorted(Comparator.comparing(Department::getSortOrder).thenComparing(Department::getName))
                 .map(d -> new TeamDtos.DepartmentSetting(d.getId(), d.getName(), d.isAutoApproveRequests(),
                         d.isAutoApproveCancellations(), waiting(d, AutoApprovalKind.REQUESTS),
-                        waiting(d, AutoApprovalKind.CANCELLATIONS), vacantTop(d, vacantTopIds)))
+                        waiting(d, AutoApprovalKind.CANCELLATIONS), vacantTop(d, vacantTopIds), waitingAbsences(d)))
                 .toList();
         // 인사관리자·최상위 부서 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
         return new TeamDtos.Settings(departments, leaveRequestService.ownLeaveAutoApproved(callerId));

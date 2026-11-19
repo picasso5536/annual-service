@@ -312,6 +312,36 @@ export interface AbsenceRegisterInput extends AbsenceApplyInput {
   employeeId: number;
 }
 
+/** 휴직이 확정되면 겹치는 휴가 한 건에 일어날 일: 반려(결재 대기) / 취소하고 연차 돌려줌(승인·취소 요청 중) / 처리 못 함 */
+export type AbsenceImpactAction = "REJECT" | "CANCEL" | "NONE";
+
+/** 휴직 확정(승인·강제 등록·연장)으로 처리될 휴가 한 건(AbsenceDtos.ImpactItem) */
+export interface AbsenceImpactItem {
+  requestId: number;
+  leaveTypeName: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+  /** 차감한 연차(취소하면 돌려받는 몫) */
+  deductedDays: number;
+  portion: LeavePortion;
+  hours: number | null;
+  halfDayPart: HalfDayPart | null;
+  timeRange: string | null;
+  status: LeaveRequestStatus;
+  action: AbsenceImpactAction;
+}
+
+/**
+ * 휴직이 확정되면 겹치는 휴가 처리 미리보기(휴직 결정 7, GET /api/absences/impact·/{id}/impact·/impact/me). 실제 처리와 같은 계산.
+ * untouched: 바로 앞 연차 기간 시작일(firstCorrectableDay) 전에 시작한 승인 휴가라 처리할 수 없어 그대로 남는 휴가
+ */
+export interface AbsenceImpact {
+  affected: AbsenceImpactItem[];
+  untouched: AbsenceImpactItem[];
+  firstCorrectableDay: string | null;
+}
+
 export interface LeaveBalance {
   /** 그 해에 시작한 연차 기간(입사일 기준이면 입사 기념일부터 1년) */
   year: number;

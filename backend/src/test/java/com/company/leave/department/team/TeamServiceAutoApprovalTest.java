@@ -9,6 +9,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.LeaveOfAbsenceService;
+import com.company.leave.absence.domain.AbsenceCategory;
+import com.company.leave.absence.domain.AbsenceType;
+import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
@@ -23,6 +27,7 @@ import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalScope;
 import com.company.leave.leave.LeaveRequestService.PendingOutcome;
 import com.company.leave.leave.LeaveRequestService.PendingResult;
+import com.company.leave.leave.TestClock;
 import com.company.leave.leave.accrual.LeaveAccrualCalculator;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
@@ -37,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -45,7 +51,8 @@ import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * 팀 메뉴 › 자동 승인 설정(TeamService.settings·save): 사람마다 다룰 수 있는 부서만 보이고, 켤 때 이미 들어온 결재를 처리한다.
- * 팀장이 공석인 최상위 부서는 인사관리자가 다룬다.
+ * 팀장이 공석인 최상위 부서는 인사관리자가 다룬다. 신청 스위치를 켜면 결재 대기 휴직도 휴가보다 먼저 승인한다
+ * (docs/decisions/2026-11-17-leave-of-absence.md 결정 3·7, 2026-11-19).
  * 조직: 제품개발팀(개발팀장, 최상위) ⊃ 플랫폼파트(파트장). 경영지원팀(인사관리자).
  * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-guide.md 11-3장(자동 승인),
  * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md.
@@ -62,6 +69,7 @@ class TeamServiceAutoApprovalTest {
     @Mock private LeaveRequestService leaveRequestService;
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private LeaveBalanceService balanceService;
+    @Mock private LeaveOfAbsenceService absenceService;
 
     private TeamService service;
     private final LeavePolicy policy = LeavePolicy.createDefault();
@@ -84,7 +92,7 @@ class TeamServiceAutoApprovalTest {
         service = new TeamService(employeeService, employeeRepository, departmentRepository, policyService,
                 leaveRequestService, requestRepository, balanceService,
                 new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator()),
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(), TestClock.CLOCK, absenceService);
         productTeam = department(2L, "제품개발팀", null);
         platformPart = department(3L, "플랫폼파트", productTeam);
         supportTeam = department(5L, "경영지원팀", null);
@@ -305,7 +313,74 @@ class TeamServiceAutoApprovalTest {
         verify(leaveRequestService, never()).pendingIdsFor(any());
     }
 
+    // --- 결재 대기 휴직(2026-11-19, 휴직 결정 3·7) ---
+
+    // 휴직도 "신청 자동 승인"을 따르므로 켜는 순간 결재 대기 휴직도 승인한다. 휴직을 먼저 처리해야 겹치는 결재 대기 휴가가
+    // 승인됐다가 바로 취소되지 않고 반려된다. 승인·남김은 결과 칸에 세고, 남은 사유를 함께 돌려준다.
+    @Test
+    @DisplayName("신청 자동 승인을 켜면 결재 대기 휴직을 휴가보다 먼저 승인하고 남은 휴직은 사유와 함께 알린다")
+    void turningOnApprovesPendingAbsencesBeforeLeave() {
+        // given: 플랫폼파트 스위치를 따르는 결재 대기 휴직 두 건(승인·겹침으로 남김), 결재 대기 휴가는 없음
+        AutoApprovalScope requestScope = new AutoApprovalScope(3L, AutoApprovalKind.REQUESTS);
+        LeaveOfAbsence first = absence(41L, partMember);
+        LeaveOfAbsence second = absence(42L, partMember);
+        when(absenceService.waitingFor(requestScope)).thenReturn(List.of(first, second));
+        when(absenceService.autoApprovePending(41L, requestScope))
+                .thenReturn(new PendingResult(PendingOutcome.APPROVED, null));
+        when(absenceService.autoApprovePending(42L, requestScope)).thenReturn(new PendingResult(
+                PendingOutcome.LEFT_PENDING, "직원13 휴직 2027-01-04 ~ 2027-01-31: 이미 확정된 휴직과 겹칩니다."));
+        when(leaveRequestService.pendingIdsFor(requestScope)).thenReturn(List.of());
+
+        // when: 파트장이 신청 스위치를 켠다
+        TeamDtos.SaveResult result = service.save(partLead.getId(), new TeamDtos.SaveRequest(
+                List.of(new TeamDtos.DepartmentSwitches(3L, true, false))));
+
+        // then: 휴직 승인 1, 남김 1(사유 포함), 휴가 승인 0
+        assertThat(result.approvedAbsences()).isEqualTo(1);
+        assertThat(result.approved()).isZero();
+        assertThat(result.leftPending()).isEqualTo(1);
+        assertThat(result.leftReasons()).containsExactly("직원13 휴직 2027-01-04 ~ 2027-01-31: 이미 확정된 휴직과 겹칩니다.");
+        // then: 휴직을 처리한 뒤에 휴가를 처리한다
+        InOrder order = Mockito.inOrder(absenceService, leaveRequestService);
+        order.verify(absenceService).autoApprovePending(42L, requestScope);
+        order.verify(leaveRequestService).pendingIdsFor(requestScope);
+    }
+
+    // 켜기 전 확인 창이 "누구의 휴직이 승인되는지" 보여 주도록 설정 응답에 담는다. 이미 켜진 스위치는 처리할 것이 없으므로 비운다.
+    // 취소 스위치에는 휴직이 없다(확정된 휴직 취소는 인사관리자만 한다).
+    @Test
+    @DisplayName("설정에는 꺼진 신청 스위치를 켜면 승인될 휴직이 보이고 켜져 있으면 비어 있다")
+    void settingsListPendingAbsencesOnlyWhileRequestSwitchOff() {
+        // given: 플랫폼파트 스위치를 따르는 결재 대기 휴직 한 건
+        LeaveOfAbsence pending = absence(41L, partMember);
+        when(absenceService.waitingFor(new AutoApprovalScope(3L, AutoApprovalKind.REQUESTS)))
+                .thenReturn(List.of(pending));
+
+        // when: 꺼진 상태의 설정
+        TeamDtos.DepartmentSetting off = service.settings(partLead.getId()).departments().get(0);
+        // when: 켠 뒤 설정
+        platformPart.changeAutoApproval(true, false);
+        TeamDtos.DepartmentSetting on = service.settings(partLead.getId()).departments().get(0);
+
+        // then: 꺼져 있을 때만 그 휴직(이름·종류·기간)이 보인다
+        assertThat(off.waitingAbsences()).singleElement().satisfies(w -> {
+            assertThat(w.employeeName()).isEqualTo("직원13");
+            assertThat(w.typeName()).isEqualTo("육아휴직");
+            assertThat(w.startDate()).isEqualTo(LocalDate.of(2027, 1, 4));
+        });
+        assertThat(on.waitingAbsences()).isEmpty();
+    }
+
     // --- helpers ---
+
+    /** 이 직원의 2027-01-04 ~ 01-31 육아휴직 결재 대기(id 고정) */
+    private static LeaveOfAbsence absence(Long id, Employee employee) {
+        AbsenceType childcare = new AbsenceType("육아휴직", AbsenceCategory.STATUTORY, true, null, null, false, 1);
+        LeaveOfAbsence absence = LeaveOfAbsence.request(employee, childcare, LocalDate.of(2027, 1, 4),
+                LocalDate.of(2027, 1, 31), null);
+        ReflectionTestUtils.setField(absence, "id", id);
+        return absence;
+    }
 
     /** FORBIDDEN 으로 거부되는지 확인한다. */
     private static void assertRejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
