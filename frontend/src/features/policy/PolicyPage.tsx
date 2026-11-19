@@ -1095,8 +1095,9 @@ function RulesTab() {
   });
 
   return (
-    // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다
-    <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+    // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다.
+    // auto-rows-fr: 카드 높이를 모두 가장 큰 카드에 맞춘다(2026-11-19 사용자 요청: 박스 크기 항상 같게). 표는 TABLE_SCROLL_BOX 높이까지만 커진다
+    <div className="grid auto-rows-fr gap-6 lg:grid-cols-2 [&>*]:min-w-0">
       <Card>
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
