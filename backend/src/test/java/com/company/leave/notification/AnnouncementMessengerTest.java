@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceFixtures;
 import com.company.leave.calendar.domain.CalendarEventScope;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
@@ -18,6 +19,7 @@ import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.leave.TestClock;
 import com.company.leave.mail.AccountMailProperties;
 import com.company.leave.mail.AnnouncementMail;
 import com.company.leave.mail.AnnouncementMailTemplates.Change;
@@ -191,6 +193,27 @@ class AnnouncementMessengerTest {
         assertThat(sentMail().bcc()).containsExactly("qa1@company.com", "admin@company.com");
         verify(notifications, never()).notify(eq(31L), anyString(), anyString(), anyString(), anyString());
         verify(notifications).notify(eq(32L), anyString(), anyString(), anyString(), anyString());
+    }
+
+    // 휴직 결정 7: 휴직 중에는 로그인할 수 없으니 "재직 중인 전 직원" 안내에서 뺀다. 휴직이 끝나면 다시 받는다(오늘 기준).
+    @Test
+    @DisplayName("오늘 휴직 중인 직원은 블랙아웃 안내의 알림·메일을 받지 않는다")
+    void blackoutSkipsEmployeeOnAbsenceToday() {
+        // given: 개발팀원(21)은 오늘이 종료일인 확정 휴직 중
+        LocalDate today = LocalDate.now(TestClock.CLOCK);
+        AnnouncementMessenger withAbsences = new AnnouncementMessenger(employees, departments, notifications,
+                publisher, new AccountMailProperties("no-reply@company.com", "http://localhost"),
+                AbsenceFixtures.lookup(List.of(
+                        AbsenceFixtures.approved(dev1, today.minusDays(3), today)),
+                        TestClock.CLOCK));
+
+        // when: 인사관리자(1)가 금지 기간을 추가한다
+        withAbsences.blackout(Change.CREATED, new Schedule("결산 주간", DAY, DAY, null), null, 1L);
+
+        // then: 휴직 중인 개발팀원은 알림·메일 모두 없고, 다른 재직자는 그대로 받는다
+        verify(notifications, never()).notify(eq(21L), anyString(), anyString(), anyString(), anyString());
+        verify(notifications).notify(eq(11L), eq("BLACKOUT_CREATED"), anyString(), anyString(), eq("/calendar"));
+        assertThat(sentMail().bcc()).containsExactly("qa1@company.com");
     }
 
     // 발행한 공지 메일 이벤트를 꺼낸다(한 번 발행됐어야 한다)

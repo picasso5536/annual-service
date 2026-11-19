@@ -90,6 +90,11 @@ public enum ErrorCode {
     ABSENCE_OVERLAP(HttpStatus.CONFLICT, "이미 신청했거나 확정된 휴직 기간과 겹칩니다."),
     ABSENCE_INVALID_STATE(HttpStatus.CONFLICT, "이미 처리된 휴직입니다. 화면을 새로고침해 주세요."),
     ABSENCE_NO_APPROVAL_PERMISSION(HttpStatus.FORBIDDEN, "해당 휴직 신청을 결재할 권한이 없습니다."),
+    /**
+     * 휴직 중(확정된 휴직 기간 안) 로그인·화면 사용 거부(결정 7). 실제 안내는 휴직 기간을 넣은 문장
+     * ({@code AbsenceStatusLookup.blockedMessage}). 로그인은 비밀번호가 맞을 때만 이 코드가 나간다(틀리면 평소 로그인 실패)
+     */
+    ABSENCE_LOGIN_BLOCKED(HttpStatus.FORBIDDEN, "휴직 기간에는 이용할 수 없습니다. 인사관리자에게 문의하세요."),
 
     // 캘린더
     CALENDAR_EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "캘린더 일정을 찾을 수 없습니다."),

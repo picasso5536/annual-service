@@ -1,5 +1,6 @@
 package com.company.leave.leave;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
@@ -10,6 +11,7 @@ import com.company.leave.leave.LeaveRequestService.AutoApproval;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,8 +19,8 @@ import org.springframework.stereotype.Component;
  * 휴가 신청({@link LeaveRequestService})과 휴직 신청(2026-11-17 결정 3 "신청·결재·자동 승인은 연차와 똑같다")이
  * 같은 판단을 쓰도록 휴가 서비스에서 떼어 냈다. 판단 내용은 그대로다.
  * <ul>
- *   <li>결재 팀장: 소속 부서부터 위로 올라가며 처음 만나는 재직 중인 부서장(본인·관리 전용 계정 제외, {@link #leadDepartmentOf}).
- *       끝까지 없으면 인사관리자</li>
+ *   <li>결재 팀장: 소속 부서부터 위로 올라가며 처음 만나는 재직 중인 부서장(본인·관리 전용 계정·오늘 휴직 중인 팀장 제외,
+ *       {@link #leadDepartmentOf}, {@link #isLeadVacantToday}). 끝까지 없으면 인사관리자</li>
  *   <li>인사관리자·시스템 관리자는 언제든 결재한다({@link #isHrApprover})</li>
  *   <li>본인 결재: 인사관리자·시스템 관리자, 최상위 부서 팀장({@link #canSelfApprove})</li>
  *   <li>자동 승인: 결재 팀장을 찾은 부서의 설정, 본인 결재는 늘 자동, 위로 끝까지 팀장이 없으면 최상위 부서(팀장 공석) 설정
@@ -31,10 +33,20 @@ public class ApprovalRouting {
 
     private final EmployeeService employeeService;
     private final DepartmentRepository departmentRepository;
+    /** 오늘 휴직 중인 팀장은 공석으로 본다(휴직 결정 7) */
+    private final AbsenceStatusLookup absenceLookup;
 
+    /** 휴직을 보지 않는 결재 경로(휴직과 상관없는 테스트용) */
     public ApprovalRouting(EmployeeService employeeService, DepartmentRepository departmentRepository) {
+        this(employeeService, departmentRepository, AbsenceStatusLookup.none());
+    }
+
+    @Autowired
+    public ApprovalRouting(EmployeeService employeeService, DepartmentRepository departmentRepository,
+                           AbsenceStatusLookup absenceLookup) {
         this.employeeService = employeeService;
         this.departmentRepository = departmentRepository;
+        this.absenceLookup = absenceLookup;
     }
 
     /** 전사 결재·강제 취소·강제 등록 권한: 인사관리자와 시스템 관리자(같은 권한, 회사 합의). */
@@ -88,7 +100,8 @@ public class ApprovalRouting {
     public Department leadDepartmentOf(Employee applicant) {
         Department dept = applicant.getDepartment();
         for (Department d : dept != null ? dept.selfAndAncestors() : List.<Department>of()) {
-            if (!leadVacant(d) && !d.getLead().getId().equals(applicant.getId())) {
+            // 자기 부서(팀장 본인 신청)는 휴직 조회 없이 건너뛴다
+            if (!leadVacant(d) && !d.getLead().getId().equals(applicant.getId()) && !isLeadVacantToday(d)) {
                 return d;
             }
         }
@@ -96,13 +109,23 @@ public class ApprovalRouting {
     }
 
     /**
-     * 이 부서에 결재할 팀장이 없는지: 팀장 자리가 비었거나, 팀장이 재직 중이 아니거나(퇴사. 퇴사 처리 때 팀장 자리가
-     * 비워지므로 보통은 생기지 않지만 막아 둔다), 관리 전용 계정(admin)이다.
-     * 결재 팀장 찾기({@link #leadDepartmentOf})와 팀 설정 화면의 최상위 부서 공석 줄이 같은 판단을 쓴다.
+     * 이 부서에 결재할 팀장 자리가 비었는지(휴직은 보지 않는 기본 판단): 팀장 자리가 비었거나, 팀장이 재직 중이 아니거나(퇴사.
+     * 퇴사 처리 때 팀장 자리가 비워지므로 보통은 생기지 않지만 막아 둔다), 관리 전용 계정(admin)이다.
+     * 결재에는 오늘 휴직 중인 팀장까지 공석으로 보는 {@link #isLeadVacantToday} 를 쓴다.
      */
     public static boolean leadVacant(Department department) {
         Employee lead = department.getLead();
         return lead == null || lead.isSystemAccount() || !lead.isActive();
+    }
+
+    /**
+     * 오늘 이 부서에 결재할 팀장이 없는지: {@link #leadVacant} 에 더해 팀장이 오늘 휴직 중(확정된 휴직 기간 안)이면 공석으로
+     * 본다(휴직 결정 7 "휴직 중인 팀장은 공석으로 보고 결재가 윗 부서·인사로 간다"). 결재 팀장 찾기({@link #leadDepartmentOf}),
+     * 그에 따른 알림 받을 결재자·자동 승인 부서, 팀 설정 화면의 최상위 부서 공석 줄이 같은 판단을 쓴다.
+     * 휴직이 끝난 다음 날부터는 다시 그 팀장이 결재한다.
+     */
+    public boolean isLeadVacantToday(Department department) {
+        return leadVacant(department) || absenceLookup.onAbsenceToday(department.getLead().getId());
     }
 
     /** 신청자 소속 부서의 맨 위 부서(최상위, 부모 없는 부서). 소속이 없거나 부서 고리로 맨 위에 닿지 못하면 null. */

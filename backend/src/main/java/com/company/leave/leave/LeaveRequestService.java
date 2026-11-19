@@ -1,5 +1,6 @@
 package com.company.leave.leave;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.audit.AuditService;
 import com.company.leave.calendar.domain.CalendarEvent;
 import com.company.leave.calendar.domain.CalendarEventScope;
@@ -90,6 +91,8 @@ public class LeaveRequestService {
     private final AuditService auditService;
     /** 결재 경로(결재자·본인 결재·자동 승인·알림 받을 결재자). 휴직 신청과 같은 판단을 쓴다 */
     private final ApprovalRouting routing;
+    /** 확정된 휴직 기간과 겹치는 휴가를 막는다(휴직 결정 7). 휴직 중인 팀장 = 공석 판단도 이것으로 한다({@link #routing}) */
+    private final AbsenceStatusLookup absenceLookup;
     /**
      * "오늘"과 처리 시각을 정하는 시계. 기본은 한국 시각.
      * 테스트는 고정 시계를 넣어, 고정 날짜로 쓴 테스트가 그 날짜가 지난 뒤에도 같은 결과를 내게 한다.
@@ -97,6 +100,28 @@ public class LeaveRequestService {
     private final Clock clock;
 
     @Autowired
+    public LeaveRequestService(LeaveRequestRepository requestRepository,
+                               LeaveTypeService leaveTypeService,
+                               EmployeeService employeeService,
+                               LeaveBalanceService balanceService,
+                               HolidayRepository holidayRepository,
+                               WorkdayCalculator workdayCalculator,
+                               PolicyService policyService,
+                               LeavePeriodCalculator periods,
+                               CalendarEventRepository calendarEventRepository,
+                               NotificationService notificationService,
+                               DepartmentRepository departmentRepository,
+                               BlackoutPeriodRepository blackoutPeriodRepository,
+                               LeaveMessenger messenger,
+                               AuditService auditService,
+                               AbsenceStatusLookup absenceLookup) {
+        this(requestRepository, leaveTypeService, employeeService, balanceService, holidayRepository,
+                workdayCalculator, policyService, periods, calendarEventRepository, notificationService,
+                departmentRepository, blackoutPeriodRepository, messenger, auditService, absenceLookup,
+                Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    /** 휴직을 보지 않는 서비스(휴직과 상관없는 테스트용), 한국 시각 */
     public LeaveRequestService(LeaveRequestRepository requestRepository,
                                LeaveTypeService leaveTypeService,
                                EmployeeService employeeService,
@@ -132,6 +157,28 @@ public class LeaveRequestService {
                                LeaveMessenger messenger,
                                AuditService auditService,
                                Clock clock) {
+        this(requestRepository, leaveTypeService, employeeService, balanceService, holidayRepository,
+                workdayCalculator, policyService, periods, calendarEventRepository, notificationService,
+                departmentRepository, blackoutPeriodRepository, messenger, auditService, AbsenceStatusLookup.none(),
+                clock);
+    }
+
+    public LeaveRequestService(LeaveRequestRepository requestRepository,
+                               LeaveTypeService leaveTypeService,
+                               EmployeeService employeeService,
+                               LeaveBalanceService balanceService,
+                               HolidayRepository holidayRepository,
+                               WorkdayCalculator workdayCalculator,
+                               PolicyService policyService,
+                               LeavePeriodCalculator periods,
+                               CalendarEventRepository calendarEventRepository,
+                               NotificationService notificationService,
+                               DepartmentRepository departmentRepository,
+                               BlackoutPeriodRepository blackoutPeriodRepository,
+                               LeaveMessenger messenger,
+                               AuditService auditService,
+                               AbsenceStatusLookup absenceLookup,
+                               Clock clock) {
         this.requestRepository = requestRepository;
         this.leaveTypeService = leaveTypeService;
         this.employeeService = employeeService;
@@ -146,7 +193,8 @@ public class LeaveRequestService {
         this.blackoutPeriodRepository = blackoutPeriodRepository;
         this.messenger = messenger;
         this.auditService = auditService;
-        this.routing = new ApprovalRouting(employeeService, departmentRepository);
+        this.absenceLookup = absenceLookup;
+        this.routing = new ApprovalRouting(employeeService, departmentRepository, absenceLookup);
         this.clock = clock;
     }
 
@@ -319,6 +367,11 @@ public class LeaveRequestService {
         validatePeriod(start, end, type, portion);
         // 날짜 범위(과거·먼 미래)는 하루씩 세기 전에 먼저 본다: 9999년 같은 날짜도 계산 없이 바로 거부
         validateDateRange(employee, type, start, end, policy, forced);
+        // 확정된 휴직 기간과 하루라도 겹치면 막는다. 인사관리자 강제 등록도 마찬가지다(휴직 결정 7). 결재 대기 휴직은 막지 않는다
+        // (휴직이 확정될 때 겹치는 휴가를 정리한다). 미리보기와 실제 신청이 모두 이 길을 지난다
+        absenceLookup.approvedOverlapping(employeeId, start, end).ifPresent(absence -> {
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, AbsenceStatusLookup.leaveBlockedMessage(absence));
+        });
         Integer hours = hoursFor(type, requestedHours);
         LeaveTimes.TimeWindow time = hourlyTime(hours, startTime, preview);
 
@@ -1300,21 +1353,14 @@ public class LeaveRequestService {
     }
 
     /**
-     * 이 부서에 결재할 팀장이 없는지({@link ApprovalRouting#leadVacant}). 팀 설정 화면의 최상위 부서 공석 줄
-     * ({@link #vacantTopDepartments})도 같은 판단을 쓴다.
-     */
-    public static boolean leadVacant(Department department) {
-        return ApprovalRouting.leadVacant(department);
-    }
-
-    /**
-     * 팀장 공석인 최상위 부서(부모 없는 부서 중 결재할 팀장이 없는 곳, {@link #leadVacant}). 인사관리자·시스템 관리자가
+     * 팀장 공석인 최상위 부서(부모 없는 부서 중 오늘 결재할 팀장이 없는 곳, {@link ApprovalRouting#isLeadVacantToday}: 자리가
+     * 비었거나 관리 전용 계정이거나 팀장이 오늘 휴직 중). 결재 팀장 찾기와 같은 판단이다. 인사관리자·시스템 관리자가
      * 팀 › 설정에서 이 부서의 자동 승인 스위치를 다룬다(2026-10-28 사용자 결정). 최상위에 결재 팀장이 있으면 빈 목록.
      */
     @Transactional(readOnly = true)
     public List<Department> vacantTopDepartments() {
         return departmentRepository.findByParentIsNullOrderBySortOrderAscNameAsc().stream()
-                .filter(LeaveRequestService::leadVacant)
+                .filter(routing::isLeadVacantToday)
                 .toList();
     }
 

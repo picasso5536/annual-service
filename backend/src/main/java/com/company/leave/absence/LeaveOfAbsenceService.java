@@ -8,6 +8,7 @@ import com.company.leave.absence.dto.AbsenceDtos;
 import com.company.leave.absence.repository.AbsenceTypeRepository;
 import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import com.company.leave.audit.AuditService;
+import com.company.leave.auth.SessionTerminator;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.EmployeeService;
@@ -70,21 +71,33 @@ public class LeaveOfAbsenceService {
     private final ApprovalRouting routing;
     private final AbsenceMessenger messenger;
     private final AuditService auditService;
+    /** 오늘을 덮는 휴직이 확정되면 그 직원의 로그인을 끊는다(휴직 결정 7). null 이면 끊지 않는다(테스트용) */
+    private final SessionTerminator sessionTerminator;
     /** "오늘"을 정하는 시계(운영은 한국 시각, 테스트는 고정 시계) */
     private final Clock clock;
 
     @Autowired
     public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
                                  EmployeeService employeeService, LeaveRequestRepository requestRepository,
-                                 ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService) {
+                                 ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
+                                 SessionTerminator sessionTerminator) {
         this(repository, typeRepository, employeeService, requestRepository, routing, messenger, auditService,
-                Clock.system(ZoneId.of("Asia/Seoul")));
+                sessionTerminator, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    /** 로그인을 끊지 않는 서비스(세션과 상관없는 테스트용) */
+    public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
+                                 EmployeeService employeeService, LeaveRequestRepository requestRepository,
+                                 ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
+                                 Clock clock) {
+        this(repository, typeRepository, employeeService, requestRepository, routing, messenger, auditService,
+                null, clock);
     }
 
     public LeaveOfAbsenceService(LeaveOfAbsenceRepository repository, AbsenceTypeRepository typeRepository,
                                  EmployeeService employeeService, LeaveRequestRepository requestRepository,
                                  ApprovalRouting routing, AbsenceMessenger messenger, AuditService auditService,
-                                 Clock clock) {
+                                 SessionTerminator sessionTerminator, Clock clock) {
         this.repository = repository;
         this.typeRepository = typeRepository;
         this.employeeService = employeeService;
@@ -92,6 +105,7 @@ public class LeaveOfAbsenceService {
         this.routing = routing;
         this.messenger = messenger;
         this.auditService = auditService;
+        this.sessionTerminator = sessionTerminator;
         this.clock = clock;
     }
 
@@ -315,6 +329,7 @@ public class LeaveOfAbsenceService {
         LeaveOfAbsence absence = absence(id);
         lockEmployee(absence.getEmployee().getId());
         requireCurrent(absence, AbsenceStatus.APPROVED);
+        requireNotResigned(absence.getEmployee(), "기간을 바꿀");
         requireNewEnd(absence, newEnd);
         Range before = Range.of(absence);
         boolean extending = newEnd.isAfter(before.end());
@@ -342,6 +357,7 @@ public class LeaveOfAbsenceService {
         LeaveOfAbsence absence = absence(id);
         lockEmployee(absence.getEmployee().getId());
         requireCurrent(absence, AbsenceStatus.APPROVED);
+        requireNotResigned(absence.getEmployee(), "취소할");
         Range before = Range.of(absence);
         absence.cancel(hr, clock.instant(), trimmed);
         messenger.cancelled(absence, hr, trimmed);
@@ -352,8 +368,11 @@ public class LeaveOfAbsenceService {
     // --- 확정 기간이 바뀔 때 ---
 
     /**
-     * 휴직이 확정되거나(승인·자동 승인·강제 등록) 확정 기간이 바뀔 때(조기 복직·연장·취소) 한 번 부른다. 아직 하는 일은 없다.
+     * 휴직이 확정되거나(승인·자동 승인·강제 등록) 확정 기간이 바뀔 때(조기 복직·연장·취소) 한 번 부른다.
      * <ul>
+     *   <li>4단계(휴직 중 로그인 막기, 결정 7): 확정된 휴직이 오늘을 덮으면(오늘 시작하는 승인, 지난 휴직을 오늘까지 연장 등)
+     *       커밋된 뒤 그 직원의 모든 로그인을 끊는다. 열린 화면은 실시간 신호로 바로 로그인 화면으로 간다. 그 뒤의 요청은
+     *       계정 상태 필터가 휴직 안내로 막는다. 오늘이 휴직 전이면 끊지 않는다(시작일부터 필터가 막는다).</li>
      *   <li>5단계(겹치는 휴가 처리, 결정 7): 확정된 기간에 겹치는 결재 대기 휴가는 반려, 승인 휴가는 취소하고 연차를 돌려준다.</li>
      *   <li>6단계(연차 다시 계산, 결정 8): 연차를 이미 준 뒤 확정·변경·취소되면 바뀐 날이 속한 기간의 연차를 다시 계산한다.</li>
      * </ul>
@@ -362,7 +381,31 @@ public class LeaveOfAbsenceService {
      * @param before  바뀌기 전 확정 기간. 새로 확정되면 null
      */
     private void onConfirmedRangeChanged(LeaveOfAbsence absence, Range before) {
+        if (absence.getStatus() == AbsenceStatus.APPROVED && covers(absence, LocalDate.now(clock))) {
+            endSessionsAfterCommit(absence.getEmployee().getId());
+        }
         // 5·6단계가 여기에 붙는다
+    }
+
+    private static boolean covers(LeaveOfAbsence absence, LocalDate day) {
+        return !day.isBefore(absence.getStartDate()) && !day.isAfter(absence.getEndDate());
+    }
+
+    /** 커밋된 뒤에만 로그인을 끊는다(되돌려진 승인으로 끊지 않게) */
+    private void endSessionsAfterCommit(Long employeeId) {
+        if (sessionTerminator == null) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            sessionTerminator.terminateAll(employeeId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sessionTerminator.terminateAll(employeeId);
+            }
+        });
     }
 
     // --- 검사 ---
@@ -465,6 +508,17 @@ public class LeaveOfAbsenceService {
         }
         if (employee.getStatus() == EmployeeStatus.RESIGNED) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "퇴사한 직원의 휴직은 " + verb + " 수 없습니다.");
+        }
+    }
+
+    /**
+     * 퇴사한 직원의 확정 휴직은 기간 변경·취소를 막는다: 퇴사자의 기록은 퇴사 시점 그대로 둔다(휴직 결정 4단계, 2026-11-19).
+     * 결재 대기 신청의 반려는 따로 된다({@link #approve} 참고).
+     */
+    private static void requireNotResigned(Employee employee, String verb) {
+        if (employee.getStatus() == EmployeeStatus.RESIGNED) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "퇴사한 직원의 휴직은 " + verb + " 수 없습니다. 퇴사자의 기록은 퇴사 때 그대로 둡니다.");
         }
     }
 

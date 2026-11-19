@@ -9,6 +9,7 @@ import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.leave.ApprovalRouting;
 import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.LeaveRequestService;
 import com.company.leave.leave.LeaveRequestService.AutoApprovalKind;
@@ -222,11 +223,14 @@ public class TeamService {
     }
 
     private TeamDtos.Settings readSettings(Long callerId) {
+        // 공석 판단은 결재 팀장 찾기와 같다(오늘 휴직 중인 팀장도 공석, LeaveRequestService.vacantTopDepartments)
+        Set<Long> vacantTopIds = leaveRequestService.vacantTopDepartments().stream()
+                .map(Department::getId).collect(Collectors.toSet());
         List<TeamDtos.DepartmentSetting> departments = settingDepartments(callerId).stream()
                 .sorted(Comparator.comparing(Department::getSortOrder).thenComparing(Department::getName))
                 .map(d -> new TeamDtos.DepartmentSetting(d.getId(), d.getName(), d.isAutoApproveRequests(),
                         d.isAutoApproveCancellations(), waiting(d, AutoApprovalKind.REQUESTS),
-                        waiting(d, AutoApprovalKind.CANCELLATIONS), vacantTop(d)))
+                        waiting(d, AutoApprovalKind.CANCELLATIONS), vacantTop(d, vacantTopIds)))
                 .toList();
         // 인사관리자·최상위 부서 팀장은 본인 신청이 늘 자동이다: 화면에 안내만 한다
         return new TeamDtos.Settings(departments, leaveRequestService.ownLeaveAutoApproved(callerId));
@@ -362,9 +366,12 @@ public class TeamService {
         return withTop;
     }
 
-    /** 팀장 공석인 최상위 부서인지(화면이 "팀장 공석" 안내를 붙인다). 판단은 결재 팀장 찾기와 같다. */
-    private static boolean vacantTop(Department d) {
-        return d.getParent() == null && LeaveRequestService.leadVacant(d);
+    /**
+     * 팀장 공석인 최상위 부서인지(화면이 "팀장 공석" 안내를 붙인다). 판단은 결재 팀장 찾기와 같다: 자리가 비었거나 관리 전용
+     * 계정({@link ApprovalRouting#leadVacant}), 또는 팀장이 오늘 휴직 중이라 {@code vacantTopDepartments} 에 든 부서.
+     */
+    private static boolean vacantTop(Department d, Set<Long> vacantTopIds) {
+        return d.getParent() == null && (ApprovalRouting.leadVacant(d) || vacantTopIds.contains(d.getId()));
     }
 
     /**

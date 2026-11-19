@@ -44,6 +44,12 @@ public interface LeaveOfAbsenceRepository extends JpaRepository<LeaveOfAbsence, 
     Optional<LeaveOfAbsence> findApprovedCovering(@Param("employeeId") Long employeeId,
                                                   @Param("date") LocalDate date);
 
+    /** 이날 확정된(승인) 휴직 기간 안인 직원 ID(촉진·안내 메일에서 휴직자를 뺄 때) */
+    @Query("select distinct a.employee.id from LeaveOfAbsence a"
+            + " where a.status = com.company.leave.absence.domain.AbsenceStatus.APPROVED"
+            + " and a.startDate <= :date and a.endDate >= :date")
+    List<Long> findEmployeeIdsOnApprovedAbsence(@Param("date") LocalDate date);
+
     /**
      * 기록의 지금 상태를 DB 에서 읽는다(이미 불러온 엔티티의 예전 값이 아니라). 직원 잠금을 기다리는 동안 다른 결재자가
      * 먼저 처리했는지 확인할 때 쓴다.

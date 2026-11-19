@@ -1,5 +1,6 @@
 package com.company.leave.leave;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.common.search.SearchKeywords;
@@ -37,7 +38,6 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
  * 관리자가 대상을 골라 보내면 앱 알림과 메일을 보내고 발송 이력(promotion_notices)을 남긴다.
  */
 @Service
-@RequiredArgsConstructor
 public class LeavePromotionService {
 
     /** 조회·발송할 수 있는 가장 긴 기간: 사용 기한 6개월 전부터. */
@@ -69,6 +68,8 @@ public class LeavePromotionService {
     private final ApplicationEventPublisher eventPublisher;
     private final AccountMailProperties mailProperties;
     private final DepartmentRepository departmentRepository;
+    /** 오늘 휴직 중인 직원은 촉진 대상에서 뺀다(휴직 결정 7) */
+    private final AbsenceStatusLookup absenceLookup;
     /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
     private final Clock clock;
 
@@ -77,9 +78,40 @@ public class LeavePromotionService {
                                  PromotionNoticeRepository noticeRepository, EmployeeRepository employeeRepository,
                                  NotificationService notificationService, PolicyService policyService,
                                  ApplicationEventPublisher eventPublisher, AccountMailProperties mailProperties,
+                                 DepartmentRepository departmentRepository, AbsenceStatusLookup absenceLookup) {
+        this(balanceService, requestRepository, noticeRepository, employeeRepository, notificationService,
+                policyService, eventPublisher, mailProperties, departmentRepository, absenceLookup,
+                Clock.system(SEOUL));
+    }
+
+    /** 휴직을 보지 않는 서비스(휴직과 상관없는 테스트용) */
+    public LeavePromotionService(LeaveBalanceService balanceService, LeaveRequestRepository requestRepository,
+                                 PromotionNoticeRepository noticeRepository, EmployeeRepository employeeRepository,
+                                 NotificationService notificationService, PolicyService policyService,
+                                 ApplicationEventPublisher eventPublisher, AccountMailProperties mailProperties,
                                  DepartmentRepository departmentRepository) {
         this(balanceService, requestRepository, noticeRepository, employeeRepository, notificationService,
-                policyService, eventPublisher, mailProperties, departmentRepository, Clock.system(SEOUL));
+                policyService, eventPublisher, mailProperties, departmentRepository, AbsenceStatusLookup.none(),
+                Clock.system(SEOUL));
+    }
+
+    public LeavePromotionService(LeaveBalanceService balanceService, LeaveRequestRepository requestRepository,
+                                 PromotionNoticeRepository noticeRepository, EmployeeRepository employeeRepository,
+                                 NotificationService notificationService, PolicyService policyService,
+                                 ApplicationEventPublisher eventPublisher, AccountMailProperties mailProperties,
+                                 DepartmentRepository departmentRepository, AbsenceStatusLookup absenceLookup,
+                                 Clock clock) {
+        this.balanceService = balanceService;
+        this.requestRepository = requestRepository;
+        this.noticeRepository = noticeRepository;
+        this.employeeRepository = employeeRepository;
+        this.notificationService = notificationService;
+        this.policyService = policyService;
+        this.eventPublisher = eventPublisher;
+        this.mailProperties = mailProperties;
+        this.departmentRepository = departmentRepository;
+        this.absenceLookup = absenceLookup;
+        this.clock = clock;
     }
 
     /**
@@ -152,8 +184,12 @@ public class LeavePromotionService {
         // "?departmentIds=" 처럼 빈 값은 null 로 들어온다. Set.copyOf 는 null 에서 NPE(500)라 걸러 낸다(2026-11-03 ZAP Z2)
         Set<Long> departments = departmentIds == null ? Set.of()
                 : departmentIds.stream().filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+        // 오늘 휴직 중인 직원은 촉진 안내를 받지 않는다(휴직 결정 7). 화면 목록·수동 발송(이 목록으로 다시 거름)·자동 발송이 모두
+        // 이 목록을 쓰므로 여기서 한 번 뺀다. 라이선스 인원에는 그대로 센다
+        Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsence(today);
         Predicate<Employee> matches = keywordFilter(keyword)
-                .and(e -> departments.isEmpty() || e.belongsToAny(departments));
+                .and(e -> departments.isEmpty() || e.belongsToAny(departments))
+                .and(e -> !onAbsence.contains(e.getId()));
         // 재직자 전원(관리 전용 계정 포함)의 오늘이 속한 연차 기간과 그 잔액. 잔액 행이 없는 직원은 빠진다.
         // period().end() 가 사용 기한(입사일 기준 또는 회계연도 기준, LeavePeriodCalculator 가 계산)
         List<LeaveBalanceService.PeriodBalance> candidates = balanceService.balancesAsOf(today, true, true).stream()

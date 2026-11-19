@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { roleIncludes, type Me, type Role } from "@/types";
 import axios from "axios";
 import { authApi } from "@/api/auth";
-import { extractErrorMessage } from "@/api/client";
+import { ABSENCE_LOGIN_BLOCKED, extractErrorCode, extractErrorMessage } from "@/api/client";
 import { queryClient } from "@/lib/queryClient";
 import { announceSignIn, rememberShownUser } from "@/lib/signedInUser";
 
@@ -48,10 +48,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ user, initialized: true, loadError: null });
     } catch (err) {
       const sessionLost = axios.isAxiosError(err) && err.response?.status === 401;
+      // 휴직 중이면 로그인 화면으로(안내는 api/client 가 signedOutNotice 에 넣는다)
+      const onAbsence = extractErrorCode(err) === ABSENCE_LOGIN_BLOCKED;
       set({
         user: null,
         initialized: true,
-        loadError: sessionLost ? null : extractErrorMessage(err, "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+        loadError:
+          sessionLost || onAbsence
+            ? null
+            : extractErrorMessage(err, "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."),
       });
     }
   },

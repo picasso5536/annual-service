@@ -1,5 +1,6 @@
 package com.company.leave.config;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.security.AccountStateFilter;
 import com.company.leave.security.CustomUserDetailsService;
@@ -8,6 +9,7 @@ import com.company.leave.security.SessionTolerantSecurityContextRepository;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -80,7 +82,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,
                                            SecurityContextRepository securityContextRepository,
-                                           CsrfTokenRepository csrfTokenRepository) throws Exception {
+                                           CsrfTokenRepository csrfTokenRepository,
+                                           ObjectProvider<AbsenceStatusLookup> absenceLookup) throws Exception {
         http
                 // SPA 방식 CSRF: XSRF-TOKEN 쿠키로 발급 → 프론트가 X-XSRF-TOKEN 헤더로 전송.
                 // 저장소는 로그인/로그아웃 시 토큰 교체에도 쓰도록 빈으로 공유(spa() 의 기본 저장소와 동일 설정).
@@ -111,8 +114,10 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authEntryPoints.authenticationEntryPoint())
                         .accessDeniedHandler(authEntryPoints.accessDeniedHandler()))
-                // 세션 인증 사용자의 재직 상태·역할을 매 요청 DB 로 재확인 (인가 판단 전)
-                .addFilterBefore(new AccountStateFilter(userDetailsService, authEntryPoints),
+                // 세션 인증 사용자의 재직 상태·역할·휴직 여부를 매 요청 DB 로 재확인 (인가 판단 전).
+                // 휴직 조회 빈이 없는 테스트 설정에서는 휴직을 보지 않는다
+                .addFilterBefore(new AccountStateFilter(userDetailsService, authEntryPoints,
+                                absenceLookup.getIfAvailable(AbsenceStatusLookup::none)),
                         AnonymousAuthenticationFilter.class);
         return http.build();
     }

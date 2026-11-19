@@ -1,5 +1,6 @@
 package com.company.leave.employee.mailcc;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
@@ -13,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,10 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>받을 수 있는 사람 = 재직자, 관리 전용 계정이 아니고, 메일 주소가 있는 사람(본인 제외)</li>
  *   <li>고른 사람 중 지금 받을 수 있는 사람이 없으면(안 골랐거나 모두 퇴사) 받을 수 있는 재직자 전원에게 보낸다</li>
  *   <li>퇴사자 행은 지우지 않고 조회 때 뺀다(복직하면 다시 받는다). 화면에도 지금 받을 수 있는 사람만 보인다</li>
+ *   <li>오늘 휴직 중인 사람(로그인할 수 없다, 휴직 결정 7)은 보낼 때만 뺀다: 고른 목록에는 남아 복직하면 다시 받는다.
+ *       고른 사람이 모두 휴직 중이면 퇴사와 같이 "받을 수 있는 사람이 없음"으로 보고 재직자 전원(휴직자 제외)에게 보낸다</li>
  * </ul>
  */
 @Service
-@RequiredArgsConstructor
 public class MailCcService {
 
     /** 한 사람이 고를 수 있는 최대 인원 */
@@ -35,6 +37,20 @@ public class MailCcService {
 
     private final MailCcRepository repository;
     private final EmployeeRepository employeeRepository;
+    private final AbsenceStatusLookup absenceLookup;
+
+    /** 휴직을 보지 않는 서비스(휴직과 상관없는 테스트용) */
+    public MailCcService(MailCcRepository repository, EmployeeRepository employeeRepository) {
+        this(repository, employeeRepository, AbsenceStatusLookup.none());
+    }
+
+    @Autowired
+    public MailCcService(MailCcRepository repository, EmployeeRepository employeeRepository,
+                         AbsenceStatusLookup absenceLookup) {
+        this.repository = repository;
+        this.employeeRepository = employeeRepository;
+        this.absenceLookup = absenceLookup;
+    }
 
     /** 화면에 보이는 직원 한 명. */
     /**
@@ -107,10 +123,14 @@ public class MailCcService {
      */
     @Transactional(readOnly = true)
     public Recipients recipientsFor(Employee applicant, Collection<Long> exclude) {
-        List<Employee> chosen = chosenPeople(applicant.getId());
+        Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsenceToday();
+        List<Employee> chosen = chosenPeople(applicant.getId()).stream()
+                .filter(e -> !onAbsence.contains(e.getId()))
+                .toList();
         boolean explicit = !chosen.isEmpty();
         List<Employee> base = explicit ? chosen : employeeRepository.findByStatus(EmployeeStatus.ACTIVE).stream()
                 .filter(MailCcService::canReceive)
+                .filter(e -> !onAbsence.contains(e.getId()))
                 .toList();
         Set<String> seen = new LinkedHashSet<>();
         List<Employee> people = base.stream()
@@ -128,8 +148,10 @@ public class MailCcService {
     @Transactional(readOnly = true)
     public List<Employee> chosenRecipientsFor(Employee employee, Collection<Long> exclude) {
         Set<String> seen = new LinkedHashSet<>();
+        Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsenceToday();
         return chosenPeople(employee.getId()).stream()
                 .filter(e -> !e.getId().equals(employee.getId()) && !exclude.contains(e.getId()))
+                .filter(e -> !onAbsence.contains(e.getId()))
                 .filter(e -> seen.add(e.getEmail().toLowerCase()))
                 .toList();
     }

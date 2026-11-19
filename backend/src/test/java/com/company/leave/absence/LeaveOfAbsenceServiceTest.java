@@ -21,12 +21,14 @@ import com.company.leave.absence.dto.AbsenceDtos;
 import com.company.leave.absence.repository.AbsenceTypeRepository;
 import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import com.company.leave.audit.AuditService;
+import com.company.leave.auth.SessionTerminator;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.leave.ApprovalRouting;
 import com.company.leave.leave.TestClock;
@@ -65,6 +67,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  *       안의 날만(가족돌봄휴직 연 90일, 2026-11-19 사용자 결정)</li>
  *   <li>휴직 목록은 휴가 목록과 같은 범위: 인사관리자는 전 직원, 팀장은 맡은 직원만, 맡은 부서가 없으면 빈 목록
  *       (2026-11-17 사용자 요청, LeaveRequestService.search 와 같은 판단)</li>
+ *   <li>퇴사한 직원의 확정 휴직은 기간 변경·취소를 막는다(2026-11-19 4단계)</li>
+ *   <li>오늘을 덮는 휴직이 확정되면(등록·승인·연장) 그 직원의 로그인을 끊는다. 앞날 휴직은 끊지 않는다(결정 7)</li>
  * </ul>
  * 근거: docs/decisions/2026-11-17-leave-of-absence.md.
  * <p>고정 오늘은 2026-10-21({@link TestClock}). 조직: 회사(최상위, 팀장 공석) ⊃ 개발팀(개발팀장) · 영업팀(영업팀장).
@@ -84,6 +88,7 @@ class LeaveOfAbsenceServiceTest {
     @Mock private DepartmentRepository departmentRepository;
     @Mock private AbsenceMessenger messenger;
     @Mock private AuditService auditService;
+    @Mock private SessionTerminator sessionTerminator;
 
     private LeaveOfAbsenceService service;
 
@@ -106,7 +111,8 @@ class LeaveOfAbsenceServiceTest {
     @BeforeEach
     void setUp() {
         service = new LeaveOfAbsenceService(repository, typeRepository, employeeService, requestRepository,
-                new ApprovalRouting(employeeService, departmentRepository), messenger, auditService, TestClock.CLOCK);
+                new ApprovalRouting(employeeService, departmentRepository), messenger, auditService, sessionTerminator,
+                TestClock.CLOCK);
 
         company = department(1L, "회사", null);
         devTeam = department(2L, "개발팀", company);
@@ -639,6 +645,76 @@ class LeaveOfAbsenceServiceTest {
             // then: 취소, 사유 남음
             assertThat(res.status()).isEqualTo(AbsenceStatus.CANCELLED);
             assertThat(res.cancelReason()).isEqualTo("복직 일정 변경");
+        }
+
+        // 퇴사자의 기록은 퇴사 때 그대로 둔다(2026-11-19 4단계). 기간을 바꾸거나 취소하면 퇴사 뒤 연차 계산·이력이 흔들린다.
+        @Test
+        @DisplayName("퇴사한 직원의 확정 휴직은 기간 변경도 취소도 할 수 없다")
+        void resignedEmployeesAbsenceCannotBeChangedOrCancelled() {
+            // given: 01-04 ~ 01-31 확정 휴직, 그 뒤 직원이 퇴사
+            LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
+            ReflectionTestUtils.setField(devMember, "status", EmployeeStatus.RESIGNED);
+
+            // when & then: 조기 복직 → 막힘, 안내에 퇴사
+            assertThatThrownBy(() -> changeEnd(hrAdmin, absence, LocalDate.of(2027, 1, 10)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("퇴사한 직원의 휴직은 기간을 바꿀 수 없습니다. 퇴사자의 기록은 퇴사 때 그대로 둡니다.")
+                    .extracting("errorCode").isEqualTo(ErrorCode.CONFLICT);
+            // when & then: 취소 → 막힘
+            assertThatThrownBy(() -> service.cancel(hrAdmin.getId(), absence.getId(), "정리"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("퇴사한 직원의 휴직은 취소할 수 없습니다. 퇴사자의 기록은 퇴사 때 그대로 둡니다.");
+            // then: 기간·상태 그대로, 안내 없음
+            assertThat(absence.getEndDate()).isEqualTo(LocalDate.of(2027, 1, 31));
+            assertThat(absence.getStatus()).isEqualTo(AbsenceStatus.APPROVED);
+            verify(messenger, never()).shortened(any(), any(), any());
+            verify(messenger, never()).cancelled(any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("오늘을 덮는 휴직이 확정되면 로그인 끊기")
+    class EndSessions {
+
+        // 결정 7 "켜져 있던 화면도 휴직 시작일부터 막힌다": 오늘부터인 휴직이 확정되는 순간 열린 화면을 바로 로그인 화면으로 보낸다.
+        @Test
+        @DisplayName("오늘을 덮는 휴직을 강제 등록하면 그 직원의 로그인을 모두 끊는다")
+        void registeringAbsenceCoveringTodayEndsSessions() {
+            // when: 인사관리자가 개발팀원 휴직을 오늘부터 30일 등록
+            service.register(hrAdmin.getId(), new AbsenceDtos.Register(devMember.getId(), childcare.getId(), TODAY,
+                    TODAY.plusDays(30), null));
+
+            // then: 개발팀원의 로그인을 끊는다
+            verify(sessionTerminator).terminateAll(devMember.getId());
+        }
+
+        // 앞날 휴직은 시작일이 되면 계정 상태 필터가 막는다. 확정할 때 끊으면 아직 일하는 직원이 쫓겨난다.
+        @Test
+        @DisplayName("앞날 휴직을 승인하면 로그인을 끊지 않는다")
+        void approvingFutureAbsenceKeepsSessions() {
+            // given: 개발팀원의 2027-01-04 휴직 신청
+            AbsenceDtos.Absence applied = service.apply(devMember.getId(), form(childcare, JAN_4, JAN_4));
+
+            // when: 개발팀장 승인
+            service.approve(applied.id(), devLead.getId());
+
+            // then: 로그인은 그대로
+            verify(sessionTerminator, never()).terminateAll(anyLong());
+        }
+
+        // 어제 끝난 휴직을 오늘 뒤까지 연장하면 오늘부터 다시 휴직 중이다. 복직한 줄 알고 들어와 있던 화면도 끊어야 한다.
+        @Test
+        @DisplayName("어제 끝난 휴직을 오늘 뒤까지 연장하면 로그인을 끊는다")
+        void extendingEndedAbsenceOverTodayEndsSessions() {
+            // given: 어제 끝난 확정 휴직
+            LeaveOfAbsence absence = existing(devMember, TODAY.minusDays(10), TODAY.minusDays(1),
+                    AbsenceStatus.APPROVED);
+
+            // when: 오늘 + 5일까지 연장
+            changeEnd(hrAdmin, absence, TODAY.plusDays(5));
+
+            // then: 개발팀원의 로그인을 끊는다
+            verify(sessionTerminator).terminateAll(devMember.getId());
         }
     }
 

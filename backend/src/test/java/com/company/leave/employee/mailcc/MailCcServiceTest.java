@@ -11,11 +11,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceFixtures;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.leave.TestClock;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -233,6 +236,35 @@ class MailCcServiceTest {
         List<Employee> none = service.chosenRecipientsFor(applicant, Set.of(2L, 3L, 4L));
         // then: 전원으로 넓히지 않고 빈 목록
         assertThat(none).isEmpty();
+    }
+
+    // 휴직 결정 7: 휴직 중인 사람은 로그인할 수 없다. 고른 참조자든 "재직자 전원"이든 오늘 휴직 중이면 휴가 안내를 받지 않는다.
+    // 고른 사람은 목록에 남아 휴직이 끝나면 다시 받는다.
+    @Test
+    @DisplayName("오늘 휴직 중인 사람은 고른 참조자여도 재직자 전원이어도 휴가 안내에서 빠진다")
+    void employeeOnAbsenceTodayIsSkippedForChosenAndAllActive() {
+        // given: 동료3 이 오늘을 덮는 확정 휴직 중인 서비스, 신청자는 동료3·동료4 를 고름
+        LocalDate today = LocalDate.now(TestClock.CLOCK);
+        MailCcService withAbsences = new MailCcService(repository, employeeRepository,
+                AbsenceFixtures.lookup(List.of(AbsenceFixtures.approved(colleague3, today, today.plusDays(30))),
+                        TestClock.CLOCK));
+        when(repository.findCcIds(1L)).thenReturn(List.of(3L, 4L));
+
+        // when: 고른 사람 기준 받는 사람
+        MailCcService.Recipients chosen = withAbsences.recipientsFor(applicant, Set.of());
+
+        // then: 직접 고름 그대로, 동료4 만
+        assertThat(chosen.chosen()).isTrue();
+        assertThat(chosen.people()).containsExactly(colleague4);
+
+        // when: 다른 신청자(팀장2)가 아무도 고르지 않음 → 재직자 전원
+        when(repository.findCcIds(2L)).thenReturn(List.of());
+        MailCcService.Recipients all = withAbsences.recipientsFor(teamLead, Set.of());
+
+        // then: 전원에서도 휴직 중인 동료3 은 빠진다
+        assertThat(all.people()).containsExactly(applicant, colleague4);
+        // then: 휴직 일정 공유(고른 사람만)에서도 빠진다
+        assertThat(withAbsences.chosenRecipientsFor(applicant, Set.of())).containsExactly(colleague4);
     }
 
     /** 재직 중인 사원 한 명. */
