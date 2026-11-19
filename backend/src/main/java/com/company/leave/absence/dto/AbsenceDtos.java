@@ -59,7 +59,7 @@ public final class AbsenceDtos {
     public record PendingCount(long count) {
     }
 
-    /** 휴직이 확정되면 겹치는 휴가 한 건에 일어날 일: 반려(결재 대기), 취소하고 연차 돌려줌(승인·취소 요청 중), 처리 못 함 */
+    /** 휴직이 확정되면 겹치는 휴가 한 건에 일어날 일: 반려(결재 대기), 취소하고 연차 돌려줌(오늘 이후 시작하는 승인·취소 요청 중), 그대로 둠(오늘 전에 시작한 휴가) */
     public enum ImpactAction { REJECT, CANCEL, NONE }
 
     /**
@@ -86,22 +86,20 @@ public final class AbsenceDtos {
     /**
      * 휴직이 확정되면 겹치는 휴가 처리 미리보기(휴직 결정 7). 실제 처리와 같은 계산이다.
      *
-     * @param affected            반려·취소될 휴가(시작일순)
-     * @param untouched           처리할 수 없는 휴가: 바로 앞 연차 기간 시작일 전에 시작한 승인·취소 요청 중 휴가(그대로 남는다)
-     * @param firstCorrectableDay 그 기준 날짜(바로 앞 연차 기간 시작일). 겹치는 휴가가 없으면 null
+     * @param affected 반려·취소될 휴가(시작일순)
+     * @param kept     그대로 두는 휴가(이미 지난 휴가): 오늘 전에 시작한 승인·취소 요청 중 휴가(아직 이어지는 것 포함, 시작일순)
      */
-    public record Impact(List<ImpactItem> affected, List<ImpactItem> untouched, LocalDate firstCorrectableDay) {
+    public record Impact(List<ImpactItem> affected, List<ImpactItem> kept) {
 
-        public static final Impact NONE = new Impact(List.of(), List.of(), null);
+        public static final Impact NONE = new Impact(List.of(), List.of());
 
         public static Impact from(LeaveRequestService.AbsenceConflicts c) {
             List<ImpactItem> affected = new ArrayList<>();
             c.reject().forEach(r -> affected.add(ImpactItem.from(r, ImpactAction.REJECT)));
             c.cancel().forEach(r -> affected.add(ImpactItem.from(r, ImpactAction.CANCEL)));
             affected.sort(Comparator.comparing(ImpactItem::startDate).thenComparing(ImpactItem::requestId));
-            List<ImpactItem> untouched = c.untouched().stream().map(r -> ImpactItem.from(r, ImpactAction.NONE))
-                    .toList();
-            return new Impact(affected, untouched, c.firstCorrectableDay());
+            List<ImpactItem> kept = c.kept().stream().map(r -> ImpactItem.from(r, ImpactAction.NONE)).toList();
+            return new Impact(affected, kept);
         }
     }
 

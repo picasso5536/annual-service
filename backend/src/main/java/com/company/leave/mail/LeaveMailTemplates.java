@@ -260,7 +260,7 @@ public final class LeaveMailTemplates {
      *
      * @param by         처리자. 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
      * @param period     휴직 기간 "2027-01-04 ~ 2027-06-30"
-     * @param reason     사유 "휴직 기간(…)과 겹쳐 자동 취소되었습니다."
+     * @param reason     사유 "육아휴직 기간(…)과 겹쳐 자동 취소되었습니다."(휴직 종류 이름)
      * @param canReapply 휴가 기간에 휴직 기간 밖의 근무일이 있음(그 날은 다시 신청 안내)
      */
     public static Mail absenceCancelled(Info info, String domain, String baseUrl, Handler by, String period,

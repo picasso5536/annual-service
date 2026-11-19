@@ -55,7 +55,7 @@ export const absenceApi = {
     unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/end-date`, { endDate })),
   cancel: (id: number, reason: string) => unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/cancel`, { reason })),
 
-  // --- 겹치는 휴가 미리보기(휴직 결정 7): 확정되면 반려·취소될 휴가와 처리할 수 없는 휴가. 실제 처리와 같은 계산 ---
+  // --- 겹치는 휴가 미리보기(휴직 결정 7): 확정되면 반려·취소될 휴가와 그대로 두는 휴가(이미 지난 휴가). 실제 처리와 같은 계산 ---
 
   /** 신청 창: 내 기간이 승인되면 처리될 내 휴가 */
   myImpact: (startDate: string, endDate: string) =>

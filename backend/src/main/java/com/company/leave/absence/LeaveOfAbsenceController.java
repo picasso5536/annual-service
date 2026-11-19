@@ -86,9 +86,9 @@ public class LeaveOfAbsenceController {
     }
 
     @Operation(summary = "휴직 승인·기간 변경 전 미리보기: 처리될 휴가",
-            description = "endDate 가 없으면 승인 전(결재할 수 있는 사람만): 휴직 기간과 겹치는 결재 대기 휴가는 반려, 승인 휴가는 "
+            description = "endDate 가 없으면 승인 전(결재할 수 있는 사람만): 휴직 기간과 겹치는 결재 대기 휴가는 반려, 오늘 이후 승인 휴가는 "
                     + "취소. endDate 가 있으면 기간 변경 전(인사관리자만): 연장이면 늘어난 날만 보고, 앞당기기면 빈 결과. "
-                    + "바로 앞 연차 기간 시작일 전에 시작한 승인 휴가는 처리할 수 없는 휴가로 따로 준다")
+                    + "오늘 전에 시작한 승인 휴가는 그대로 두는 휴가(이미 지난 휴가, kept)로 따로 준다")
     @PreAuthorize(APPROVER)
     @GetMapping("/{id}/impact")
     public ApiResponse<AbsenceDtos.Impact> absenceImpact(@PathVariable Long id,
@@ -131,7 +131,8 @@ public class LeaveOfAbsenceController {
     }
 
     @Operation(summary = "휴직 강제 등록 전 미리보기: 처리될 휴가",
-            description = "이 직원의 기간과 겹치는 결재 대기 휴가는 반려, 승인 휴가는 취소(연차 돌려줌). 처리할 수 없는 휴가도 함께")
+            description = "이 직원의 기간과 겹치는 결재 대기 휴가는 반려, 오늘 이후 승인 휴가는 취소(연차 돌려줌). "
+                    + "오늘 전에 시작한 승인 휴가는 그대로 두는 휴가(kept)로 함께")
     @PreAuthorize(HR)
     @GetMapping("/impact")
     public ApiResponse<AbsenceDtos.Impact> registerImpact(@RequestParam Long employeeId,

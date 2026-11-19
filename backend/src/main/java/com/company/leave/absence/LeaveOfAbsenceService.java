@@ -394,7 +394,7 @@ public class LeaveOfAbsenceService {
      *       커밋된 뒤 그 직원의 모든 로그인을 끊는다. 열린 화면은 실시간 신호로 바로 로그인 화면으로 간다. 그 뒤의 요청은
      *       계정 상태 필터가 휴직 안내로 막는다. 오늘이 휴직 전이면 끊지 않는다(시작일부터 필터가 막는다).</li>
      *   <li>5단계(겹치는 휴가 처리, 결정 7): 새로 확정된 날({@link #newlyConfirmed}: 확정이면 휴직 전체, 연장이면 늘어난 날만)과
-     *       겹치는 이 직원의 결재 대기 휴가는 반려, 승인·취소 요청 중 휴가는 강제 취소하고 연차를 돌려준다
+     *       겹치는 이 직원의 결재 대기 휴가는 반려, 오늘이나 그 뒤에 시작하는 승인·취소 요청 중 휴가는 강제 취소하고 연차를 돌려준다(오늘 전에 시작한 휴가는 그대로)
      *       ({@link LeaveRequestService#resolveAbsenceConflicts}). 같은 트랜잭션에서 로그인 끊기보다 먼저 한다. 조기 복직·취소는
      *       취소한 휴가를 되살리지 않는다.</li>
      *   <li>6단계(연차 다시 계산, 결정 8): 연차를 이미 준 뒤 확정·변경·취소되면 바뀐 날이 속한 기간의 연차를 다시 계산한다.</li>
@@ -408,7 +408,7 @@ public class LeaveOfAbsenceService {
         Range added = newlyConfirmed(absence, before);
         if (added != null && leaveRequestService != null) {
             leaveRequestService.resolveAbsenceConflicts(absence.getEmployee(), added.start(), added.end(),
-                    absence.getStartDate(), absence.getEndDate(), actor);
+                    absence.getStartDate(), absence.getEndDate(), absence.getTypeName(), actor);
         }
         if (absence.getStatus() == AbsenceStatus.APPROVED && covers(absence, LocalDate.now(clock))) {
             endSessionsAfterCommit(absence.getEmployee().getId());
@@ -434,7 +434,7 @@ public class LeaveOfAbsenceService {
     // --- 겹치는 휴가 미리보기(휴직 결정 7) ---
 
     /**
-     * 강제 등록 전 미리보기(인사관리자): 이 직원의 [start, end] 휴직이 등록되면 반려·취소될 휴가와 처리할 수 없는 휴가.
+     * 강제 등록 전 미리보기(인사관리자): 이 직원의 [start, end] 휴직이 등록되면 반려·취소될 휴가와 그대로 두는 휴가(이미 지난 휴가).
      * 등록과 같은 계산({@link LeaveRequestService#planAbsenceConflicts})이다.
      */
     @Transactional(readOnly = true)
@@ -480,7 +480,7 @@ public class LeaveOfAbsenceService {
             return AbsenceDtos.Impact.NONE;
         }
         LeaveRequestService.AbsenceConflicts plan = leaveRequestService.planAbsenceConflicts(employee, start, end);
-        if (plan.isEmpty() && plan.untouched().isEmpty()) {
+        if (plan.isEmpty() && plan.kept().isEmpty()) {
             return AbsenceDtos.Impact.NONE;
         }
         return AbsenceDtos.Impact.from(plan);

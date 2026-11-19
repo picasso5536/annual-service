@@ -1322,14 +1322,12 @@ public class LeaveRequestService {
     /**
      * 휴직 확정으로 겹치는 휴가를 처리하는 계획(미리보기와 실제 처리가 같은 계산을 쓴다, {@link #planAbsenceConflicts}).
      *
-     * @param reject         자동 반려할 결재 대기 휴가
-     * @param cancel         자동 취소하고 연차를 돌려줄 승인·취소 요청 중 휴가
-     * @param untouched      처리할 수 없는 휴가: 바로 앞 연차 기간 시작일({@code firstCorrectableDay}) 전에 시작한 승인·취소
-     *                       요청 중 휴가(인사관리자 강제 취소와 같은 한도, 점검 M2). 그대로 두고 화면에 따로 보여 준다
-     * @param firstCorrectableDay 그 한도 날짜(바로 앞 연차 기간 시작일)
+     * @param reject 자동 반려할 결재 대기 휴가(날짜와 상관없이)
+     * @param cancel 자동 취소하고 연차를 돌려줄 승인·취소 요청 중 휴가: 오늘이나 그 뒤에 시작하는 것
+     * @param kept   그대로 두는 휴가(이미 지난 휴가): 오늘 전에 시작한 승인·취소 요청 중 휴가(아직 이어지는 것 포함).
+     *               이미 쉰 날이라 기록 그대로 두고, 화면에 따로 보여 준다
      */
-    public record AbsenceConflicts(List<LeaveRequest> reject, List<LeaveRequest> cancel, List<LeaveRequest> untouched,
-                                   LocalDate firstCorrectableDay) {
+    public record AbsenceConflicts(List<LeaveRequest> reject, List<LeaveRequest> cancel, List<LeaveRequest> kept) {
         public boolean isEmpty() {
             return reject.isEmpty() && cancel.isEmpty();
         }
@@ -1340,73 +1338,82 @@ public class LeaveRequestService {
      * 일부만 겹쳐도 신청 건 전체를 처리한다. 금지 기간과 다른 점:
      * <ul>
      *   <li>종류를 가리지 않는다(휴직 기간에는 경조사·공가도 신청할 수 없다, {@link #plan} 의 휴직 겹침 검사)</li>
-     *   <li>이미 시작했거나 지난 휴가도 처리한다: 그날 휴직 중이었으므로 휴가를 쓴 것이 아니다(지난 휴직 강제 등록)</li>
-     *   <li>다만 바로 앞 연차 기간 시작일 전에 시작한 승인·취소 요청 중 휴가는 처리하지 않는다: 인사관리자 강제 취소와 같은 한도
-     *       ({@link #firstCorrectableDay}, 점검 M2). 되돌려도 지금 잔여에 닿지 않는다. 결재 대기는 잔액과 상관없어 늘 반려한다</li>
+     *   <li>결재 대기 휴가는 날짜와 상관없이 늘 반려한다(잔여에 영향이 없다)</li>
+     *   <li>승인·취소 요청 중 휴가는 시작일로 나눈다(2026-11-19 사용자 결정): 오늘 전에 시작한 것은 이미 쉰 날이라 그대로 두고
+     *       ({@code kept}. 오늘 전에 시작해 아직 이어지는 휴가도 일부를 썼고 신청 건은 나눌 수 없어 그대로 둔다), 오늘이나 그 뒤에
+     *       시작하는 것은 쓰지 않게 되었으니 취소하고 연차를 돌려준다. 사원 신청은 오늘부터라 모두 취소 쪽이고, 그대로 두는
+     *       경우는 인사관리자의 지난 날짜 강제 등록·연장에서만 생긴다</li>
      * </ul>
      * 시작일, id 순.
      */
     @Transactional(readOnly = true)
     public AbsenceConflicts planAbsenceConflicts(Employee employee, LocalDate start, LocalDate end) {
-        LocalDate first = firstCorrectableDay(employee.getHireDate(), policyService.getActivePolicy());
+        LocalDate today = LocalDate.now(clock);
         List<LeaveRequest> reject = new ArrayList<>();
         List<LeaveRequest> cancel = new ArrayList<>();
-        List<LeaveRequest> untouched = new ArrayList<>();
+        List<LeaveRequest> kept = new ArrayList<>();
         requestRepository.findActiveOverlapping(employee.getId(), start, end).stream()
                 .sorted(Comparator.comparing(LeaveRequest::getStartDate).thenComparing(LeaveRequest::getId))
                 .forEach(r -> {
                     if (r.isAwaitingApproval()) {
                         reject.add(r);
-                    } else if (r.getStartDate().isBefore(first)) {
-                        untouched.add(r);
+                    } else if (r.getStartDate().isBefore(today)) {
+                        kept.add(r);
                     } else {
                         cancel.add(r);
                     }
                 });
-        return new AbsenceConflicts(reject, cancel, untouched, first);
+        return new AbsenceConflicts(reject, cancel, kept);
     }
 
     /**
      * 휴직이 확정되거나(승인·자동 승인·강제 등록) 확정 기간이 늘어날 때(연장) 겹치는 휴가를 처리한다
      * ({@link #planAbsenceConflicts}). 휴직 처리와 같은 트랜잭션이다. 처리 방식·알림은 금지 기간 처리({@link #applyBlackout})를
-     * 따른다: 결재 대기는 반려(신청자에게 반려 안내), 승인·취소 요청 중은 강제 취소(연차·소멸분 환원, 캘린더 삭제, 신청자에게
-     * 안내·담당 팀장 참조, 휴가 메일 참조 안내), 건마다 이벤트 로그.
+     * 따른다: 결재 대기는 반려(신청자에게 반려 안내), 오늘이나 그 뒤에 시작하는 승인·취소 요청 중은 강제 취소(연차·소멸분 환원,
+     * 캘린더 삭제, 신청자에게 안내·담당 팀장 참조, 휴가 메일 참조 안내), 건마다 이벤트 로그. 오늘 전에 시작한 승인·취소 요청 중
+     * 휴가는 그대로 둔다.
      *
-     * @param start       처리할 기간 시작(새로 확정되면 휴직 시작일, 연장이면 늘어난 첫날)
-     * @param end         처리할 기간 끝
+     * @param start        처리할 기간 시작(새로 확정되면 휴직 시작일, 연장이면 늘어난 첫날)
+     * @param end          처리할 기간 끝
      * @param absenceStart 사유·안내에 쓸 휴직 전체 기간 시작
      * @param absenceEnd   사유·안내에 쓸 휴직 전체 기간 끝
-     * @param actor       처리한 사람(결재자·등록·연장한 인사관리자). 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
+     * @param typeName     사유·이벤트 로그에 쓸 휴직 종류 이름(휴직 기록에 남은 이름, 예: 육아휴직). 비어 있으면 "휴직"
+     * @param actor        처리한 사람(결재자·등록·연장한 인사관리자). 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
      */
     @Transactional
     public AbsenceConflicts resolveAbsenceConflicts(Employee employee, LocalDate start, LocalDate end,
-                                                    LocalDate absenceStart, LocalDate absenceEnd, Employee actor) {
+                                                    LocalDate absenceStart, LocalDate absenceEnd, String typeName,
+                                                    Employee actor) {
         AbsenceConflicts plan = planAbsenceConflicts(employee, start, end);
         if (plan.isEmpty()) {
             return plan;
         }
         String period = absenceStart + " ~ " + absenceEnd;
+        String type = typeName != null && !typeName.isBlank() ? typeName : "휴직";
         LeaveMailTemplates.Handler by = actor != null ? LeaveMessenger.handler(actor) : null;
         for (LeaveRequest r : plan.reject()) {
-            String reason = absenceReason(period, "반려");
+            String reason = absenceReason(type, period, "반려");
             r.reject(actor, reason, clock.instant());
             messenger.absenceRejected(r, by, period, reason, hasWorkdayOutside(r, absenceStart, absenceEnd));
-            auditAfterCommit("absence_reject", r, "휴직 확정 자동 반려: " + summary(r) + " / 휴직 " + period);
+            auditAfterCommit("absence_reject", r, "휴직 확정 자동 반려: " + summary(r) + " / " + type + " " + period);
         }
         for (LeaveRequest r : plan.cancel()) {
-            String reason = absenceReason(period, "취소");
+            String reason = absenceReason(type, period, "취소");
             restoreAndClearCalendar(r);
             r.forceCancel(reason);
             messenger.absenceCancelled(r, actor, by, period, reason, hasWorkdayOutside(r, absenceStart, absenceEnd),
                     actor != null ? informedLead(r, actor) : leadApproverOf(r.getEmployee()));
-            auditAfterCommit("absence_cancel", r, "휴직 확정 자동 취소: " + summary(r) + " / 휴직 " + period);
+            auditAfterCommit("absence_cancel", r, "휴직 확정 자동 취소: " + summary(r) + " / " + type + " " + period);
         }
         return plan;
     }
 
-    /** 휴직으로 자동 반려·취소한 휴가의 사유: "휴직 기간(2027-01-04 ~ 2027-06-30)과 겹쳐 자동 반려되었습니다." */
-    static String absenceReason(String period, String what) {
-        return "휴직 기간(" + period + ")과 겹쳐 자동 " + what + "되었습니다.";
+    /**
+     * 휴직으로 자동 반려·취소한 휴가의 사유: "육아휴직 기간(2027-01-04 ~ 2027-06-30)과 겹쳐 자동 반려되었습니다."
+     * 본인·결재 팀장·인사관리자·시스템 관리자가 본다. 휴가 메일 참조 안내에는 사유를 넣지 않는다.
+     */
+    static String absenceReason(String typeName, String period, String what) {
+        return typeName + " 기간(" + period + ")과 겹쳐 자동 " + what + "되었습니다.";
     }
 
     /** 승인 때 반영한 것 되돌리기: 연차 차감 환원, 병가 등 소멸분 환원, 캘린더 일정 삭제. */

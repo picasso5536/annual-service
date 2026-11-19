@@ -334,12 +334,11 @@ export interface AbsenceImpactItem {
 
 /**
  * 휴직이 확정되면 겹치는 휴가 처리 미리보기(휴직 결정 7, GET /api/absences/impact·/{id}/impact·/impact/me). 실제 처리와 같은 계산.
- * untouched: 바로 앞 연차 기간 시작일(firstCorrectableDay) 전에 시작한 승인 휴가라 처리할 수 없어 그대로 남는 휴가
+ * kept: 그대로 두는 휴가(이미 지난 휴가). 오늘 전에 시작한 승인·취소 요청 중 휴가(아직 이어지는 것 포함)라 처리하지 않는다
  */
 export interface AbsenceImpact {
   affected: AbsenceImpactItem[];
-  untouched: AbsenceImpactItem[];
-  firstCorrectableDay: string | null;
+  kept: AbsenceImpactItem[];
 }
 
 export interface LeaveBalance {

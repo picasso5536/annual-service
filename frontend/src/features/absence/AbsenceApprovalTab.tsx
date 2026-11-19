@@ -143,7 +143,7 @@ export default function AbsenceApprovalTab({ active }: { active: boolean }) {
 }
 
 /**
- * 승인 확인 창: 승인하면 휴직 기간과 겹치는 신청자의 휴가가 어떻게 되는지(반려·취소, 처리할 수 없는 휴가) 먼저 보여 준다
+ * 승인 확인 창: 승인하면 휴직 기간과 겹치는 신청자의 휴가가 어떻게 되는지(반려·취소, 그대로 두는 휴가) 먼저 보여 준다
  * (휴직 결정 7). 처리할 휴가가 있으면 버튼이 "승인하고 N건 처리"로 바뀐다(금지 기간 저장 창과 같은 방식).
  */
 function AbsenceApproveDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {

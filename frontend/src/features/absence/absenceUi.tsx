@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { extractErrorMessage } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -311,7 +311,7 @@ export function AbsenceFields({
 const IMPACT_ACTION_LABEL: Record<AbsenceImpactAction, string> = {
   REJECT: "자동 반려",
   CANCEL: "자동 취소 · 연차 돌려줌",
-  NONE: "그대로 남음",
+  NONE: "그대로 둠",
 };
 
 /**
@@ -338,8 +338,8 @@ export function impactConfirmLine(impact: AbsenceImpact | undefined): string | n
 }
 
 /**
- * 휴직이 확정되면(승인·강제 등록·연장) 겹치는 휴가가 어떻게 되는지: 반려·취소될 휴가 표와, 바로 앞 연차 기간 시작일 전에
- * 시작해 처리할 수 없는 휴가 표. 서버가 실제 처리와 같은 계산으로 준다.
+ * 휴직이 확정되면(승인·강제 등록·연장) 겹치는 휴가가 어떻게 되는지: 반려·취소될 휴가 표와, 오늘 전에 시작해 그대로 두는
+ * 휴가(이미 지난 휴가) 표. 서버가 실제 처리와 같은 계산으로 준다.
  *
  * @param when "승인하면", "등록하면", "연장하면"
  */
@@ -387,14 +387,11 @@ export function AbsenceImpactSection({
           </>
         )}
       </section>
-      {impact.untouched.length > 0 && (
+      {impact.kept.length > 0 && (
         <section className="space-y-2">
-          <p className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            처리할 수 없는 휴가 {impact.untouched.length}건: 바로 앞 연차 기간이 시작하는 {impact.firstCorrectableDay} 전에
-            시작한 휴가라 연차를 되돌릴 수 없어 그대로 남습니다.
-          </p>
-          <ImpactTable items={impact.untouched} />
+          <h3 className="text-sm font-semibold">그대로 두는 휴가 (이미 지난 휴가) {impact.kept.length}건</h3>
+          <ImpactTable items={impact.kept} />
+          <p className="text-xs text-muted-foreground">이미 지난 날짜의 휴가라 그대로 둡니다.</p>
         </section>
       )}
     </div>
