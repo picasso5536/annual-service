@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 휴직(2026-11-17 결정 3~5). 신청·내 기록·철회는 모든 직원, 결재(대기 목록·승인·반려)는 팀장 이상이고 건마다 서비스가
  * 결재할 수 있는 사람인지 다시 본다(휴가 결재와 같은 판단), 목록은 휴가 목록처럼 팀장 이상(팀장은 맡은 직원만),
- * 강제 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
+ * 직접 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
  */
 @Tag(name = "Absence", description = "휴직 신청·결재")
 @RestController
@@ -133,7 +133,7 @@ public class LeaveOfAbsenceController {
                 RequestParams.withoutNulls(departmentIds), PageRequests.page(page), PageRequests.size(size, 100))));
     }
 
-    @Operation(summary = "휴직 강제 등록 전 미리보기: 처리될 휴가",
+    @Operation(summary = "휴직 직접 등록 전 미리보기: 처리될 휴가",
             description = "이 직원의 기간과 겹치는 결재 대기 휴가는 반려, 오늘 이후 승인 휴가는 취소(연차 돌려줌). "
                     + "오늘 전에 시작한 승인 휴가는 그대로 두는 휴가(kept)로 함께. typeId 를 주면 연차 계산 영향(accrual)도 함께")
     @PreAuthorize(HR)
@@ -146,7 +146,7 @@ public class LeaveOfAbsenceController {
                 endDate, typeId));
     }
 
-    @Operation(summary = "휴직 강제 등록", description = "결재 없이 바로 확정. 지난 날짜도 되지만 입사일 전은 안 된다")
+    @Operation(summary = "휴직 직접 등록", description = "결재 없이 바로 확정. 지난 날짜도 되지만 입사일 전은 안 된다")
     @PreAuthorize(HR)
     @PostMapping("/register")
     public ApiResponse<AbsenceDtos.Absence> register(@Valid @RequestBody AbsenceDtos.Register req) {

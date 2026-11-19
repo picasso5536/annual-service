@@ -64,15 +64,15 @@ class LeaveOfAbsenceTest {
         assertInvalidState(absence::withdraw);
     }
 
-    // 강제 등록은 처음부터 확정이라 바로 취소·조기 복직할 수 있고, 다시 승인할 수는 없다.
+    // 직접 등록은 처음부터 확정이라 바로 취소·조기 복직할 수 있고, 다시 승인할 수는 없다.
     @Test
-    @DisplayName("강제 등록은 처음부터 승인이고 바로 취소할 수 있다")
+    @DisplayName("직접 등록은 처음부터 승인이고 바로 취소할 수 있다")
     void registerStartsApproved() {
-        // given: 인사관리자가 강제 등록
+        // given: 인사관리자가 직접 등록
         Employee hr = employee();
         LeaveOfAbsence absence = LeaveOfAbsence.register(employee(), type(), START, END, null, hr, NOW);
 
-        // then: 승인·강제 등록·결재자 인사관리자, 다시 승인은 불가
+        // then: 승인·직접 등록·결재자 인사관리자, 다시 승인은 불가
         assertThat(absence.getStatus()).isEqualTo(AbsenceStatus.APPROVED);
         assertThat(absence.getKind()).isEqualTo(AbsenceKind.REGISTER);
         assertThat(absence.getDecidedBy()).isSameAs(hr);

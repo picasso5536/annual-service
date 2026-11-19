@@ -39,13 +39,12 @@ export const AWARD_TABS: PageSection[] = [
 /**
  * 결재 화면(/approvals?tab=, 예전 결재함). 2026-11-19부터 탭은 화면에 두지 않고 운영 › 관리의 두 번째 사이드바
  * "결재" 묶음으로 보여 준다(layouts/adminNav.tsx). "포상 결재"는 인사관리자·시스템 관리자에게만(approvalTabs).
- * "휴직 결재"는 결재함을 쓰는 모두(팀장 이상): 휴직은 휴가와 같은 결재자가 결재한다(2026-11-17 결정 3).
- * "휴직 목록"도 "휴가 목록"과 같은 범위(인사관리자는 전 직원, 팀장은 맡은 직원, 2026-11-17 사용자 요청)
+ * "휴직 목록"은 "휴가 목록"과 같은 범위(인사관리자는 전 직원, 팀장은 맡은 직원, 2026-11-17 사용자 요청)이고, 휴직 신청의
+ * 승인·반려도 이 목록에서 한다(예전 "휴직 결재"를 합침, 2026-11-19 사용자 결정). 휴직은 휴가와 같은 결재자가 결재한다(결정 3).
  */
 export const APPROVAL_TABS: PageSection[] = [
   { value: "pending", label: "휴가 결재" },
   { value: "award", label: "포상 결재" },
-  { value: "absence", label: "휴직 결재" },
   { value: "list", label: "휴가 목록" },
   { value: "absence-list", label: "휴직 목록" },
 ];
@@ -53,6 +52,15 @@ export const APPROVAL_TABS: PageSection[] = [
 /** 결재함 탭: 포상을 결재하는 인사관리자·시스템 관리자(manager)만 "포상 결재"가 있다(팀장은 포상을 결재하지 않음, 2026-10-23) */
 export function approvalTabs(manager: boolean): PageSection[] {
   return manager ? APPROVAL_TABS : APPROVAL_TABS.filter((t) => t.value !== "award");
+}
+
+/** 없어진 결재 항목의 예전 주소(알림·메일에 남아 있다): ?tab=absence(휴직 결재)는 휴직 목록으로(2026-11-19) */
+const APPROVAL_TAB_ALIASES: Record<string, string> = { absence: "absence-list" };
+
+/** 결재 화면의 지금 탭. 예전 주소(?tab=absence)도 바뀐 탭으로 읽는다. 없거나 모르는 값이면 첫 탭 */
+export function approvalSectionOf(tabs: PageSection[], value: string | null | undefined): PageSection {
+  const v = value?.toLowerCase();
+  return sectionOf(tabs, (v && APPROVAL_TAB_ALIASES[v]) || v);
 }
 
 /** 팀(/team?tab=) */

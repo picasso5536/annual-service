@@ -1,14 +1,13 @@
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { approvalTabs, sectionOf } from "@/lib/pageSections";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { approvalSectionOf, approvalTabs } from "@/lib/pageSections";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import QueryError from "@/components/QueryError";
 import axios from "axios";
-import { AlertTriangle, CalendarPlus, Check, CirclePause, X, Inbox, Search } from "lucide-react";
+import { AlertTriangle, CalendarPlus, Check, CirclePause, Gift, X, Inbox, Search } from "lucide-react";
 import { leaveApi } from "@/api/leave";
 import { AwardApprovalTab } from "@/features/award/AwardsPage";
-import AbsenceApprovalTab from "@/features/absence/AbsenceApprovalTab";
 import AbsenceListTab from "@/features/absence/AbsenceListTab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,12 +101,17 @@ export default function ApprovalsPage() {
   const [registering, setRegistering] = useState(false);
   // 탭은 주소(?tab=)로 고른다. 탭 목록은 화면에 두지 않고 운영 › 관리의 두 번째 사이드바(좁은 화면은 화면 위 가로 탭)에 있다
   // (2026-11-19 사용자 결정). 건수도 거기에 붙는다
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   // 포상 결재 탭은 인사관리자·시스템 관리자만(팀장이 ?tab=award 로 와도 결재 대기로)
   const tabs = approvalTabs(canRegister);
-  const current = sectionOf(tabs, params.get("tab"));
+  const current = approvalSectionOf(tabs, params.get("tab"));
   const tab = current.value;
-  const absenceTab = tab === "absence" || tab === "absence-list";
+  const absenceTab = tab === "absence-list";
+  // 예전 "휴직 결재" 주소(?tab=absence, 이미 보낸 알림·메일)는 휴직 목록의 결재 대기 보기로 바꾼다(2026-11-19 사용자 결정)
+  const legacyAbsenceTab = params.get("tab")?.toLowerCase() === "absence";
+  useEffect(() => {
+    if (legacyAbsenceTab) setParams({ tab: "absence-list", status: "pending" }, { replace: true });
+  }, [legacyAbsenceTab, setParams]);
 
   const [deciding, setDeciding] = useState<DecisionTarget | null>(null);
 
@@ -153,11 +157,18 @@ export default function ApprovalsPage() {
             휴가·휴직 신청{canRegister && "과 포상 신청"}을 승인하거나 반려합니다. 결재자 한 명이 승인하면 확정됩니다.
           </p>
         </div>
-        {/* 휴직 결재·휴직 목록에서는 휴직 강제 등록(휴직 관리와 같은 창), 나머지 탭은 휴가 직접 등록(2026-11-19 사용자 요청) */}
+        {/* 휴직 목록에서는 휴직 직접 등록(휴직 관리와 같은 창), 포상 결재에서는 포상 관리 › 지급으로 가는 "포상 지급",
+            나머지는 휴가 직접 등록(2026-11-19 사용자 결정) */}
         {canRegister &&
           (absenceTab ? (
             <Button onClick={() => setRegistering(true)}>
-              <CirclePause className="h-4 w-4" /> 휴직 강제 등록
+              <CirclePause className="h-4 w-4" /> 휴직 직접 등록
+            </Button>
+          ) : tab === "award" ? (
+            <Button asChild>
+              <Link to="/admin/awards?tab=grant">
+                <Gift className="h-4 w-4" /> 포상 지급
+              </Link>
             </Button>
           ) : (
             <Button onClick={() => setRegistering(true)}>
@@ -173,9 +184,6 @@ export default function ApprovalsPage() {
             <AwardApprovalTab />
           </TabsContent>
         )}
-        <TabsContent value="absence">
-          <AbsenceApprovalTab active={tab === "absence"} />
-        </TabsContent>
         <TabsContent value="pending" className="space-y-3">
           {/* 실패를 "대기 중인 결재가 없습니다"로 보이면 결재할 건이 없다고 오해한다 */}
           {isError && <QueryError error={error} onRetry={() => void refetch()} />}
@@ -341,7 +349,8 @@ export default function ApprovalsPage() {
         <TabsContent value="list">
           <LeaveListTab cancelApprovable={cancelApprovable} onApproveCancel={(req) => setDeciding({ req, step: "review" })} />
         </TabsContent>
-        {/* 휴가 목록과 같은 범위. 기간 변경·취소 버튼은 인사관리자·시스템 관리자에게만 보인다 */}
+        {/* 휴가 목록과 같은 범위. 내가 결재할 수 있는 결재 대기 줄에는 승인·반려(예전 휴직 결재, 2026-11-19),
+            확정된 휴직의 기간 변경·취소 버튼은 인사관리자·시스템 관리자에게만 보인다 */}
         <TabsContent value="absence-list">
           <AbsenceListTab active={tab === "absence-list"} />
         </TabsContent>

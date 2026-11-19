@@ -27,7 +27,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 휴직 기록 하나(V38, docs/decisions/2026-11-17-leave-of-absence.md): 사원 신청({@link AbsenceKind#REQUEST}, 결재 대기에서
- * 시작) 또는 인사관리자 강제 등록({@link AbsenceKind#REGISTER}, 처음부터 승인).
+ * 시작) 또는 인사관리자 직접 등록({@link AbsenceKind#REGISTER}, 처음부터 승인).
  * <ul>
  *   <li>종류 이름·구분·연차 계산은 신청 시점 값을 남긴다(결정 8: 종류를 나중에 바꾸거나 지워도 지난 계산은 그대로).</li>
  *   <li>사유·반려 사유·취소 사유는 개인정보라 암호화해 저장한다.</li>
@@ -91,7 +91,7 @@ public class LeaveOfAbsence extends BaseTimeEntity {
     @Column(name = "auto_approved", nullable = false)
     private boolean autoApproved;
 
-    /** 승인·반려·강제 등록한 사람(최상위 부서 팀장 공석 설정의 자동 승인이면 null) */
+    /** 승인·반려·직접 등록한 사람(최상위 부서 팀장 공석 설정의 자동 승인이면 null) */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "decided_by")
     private Employee decidedBy;
@@ -114,7 +114,7 @@ public class LeaveOfAbsence extends BaseTimeEntity {
     @Column(name = "cancel_reason", columnDefinition = "text")
     private String cancelReason;
 
-    /** 신청한 사원 본인 또는 강제 등록한 인사관리자 */
+    /** 신청한 사원 본인 또는 직접 등록한 인사관리자 */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     private Employee createdBy;
@@ -147,7 +147,7 @@ public class LeaveOfAbsence extends BaseTimeEntity {
                 employee);
     }
 
-    /** 인사관리자 강제 등록: 결재 없이 처음부터 승인이다(결정 4). */
+    /** 인사관리자 직접 등록: 결재 없이 처음부터 승인이다(결정 4). */
     public static LeaveOfAbsence register(Employee employee, AbsenceType type, LocalDate start, LocalDate end,
                                           String reason, Employee hr, Instant when) {
         LeaveOfAbsence a = new LeaveOfAbsence(employee, type, start, end, reason, AbsenceKind.REGISTER,

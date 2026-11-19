@@ -104,7 +104,7 @@ final class AuditDescriptions {
         put("POST", "/api/absences/{id}/withdraw", "휴직 신청 철회");
         put("POST", "/api/absences/{id}/approve", "휴직 승인");
         put("POST", "/api/absences/{id}/reject", "휴직 반려");
-        put("POST", "/api/absences/register", "휴직 강제 등록");
+        put("POST", "/api/absences/register", "휴직 직접 등록");
         put("POST", "/api/absences/{id}/end-date", "휴직 기간 변경(조기 복직·연장)");
         put("POST", "/api/absences/{id}/cancel", "확정된 휴직 취소");
         put("POST", "/api/awards/items", "포상 항목 추가");

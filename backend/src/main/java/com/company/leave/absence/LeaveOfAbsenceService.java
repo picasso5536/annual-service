@@ -46,12 +46,12 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 휴직 신청·결재·강제 등록·기간 변경(조기 복직·연장)·취소(docs/decisions/2026-11-17-leave-of-absence.md 결정 3~6).
+ * 휴직 신청·결재·직접 등록·기간 변경(조기 복직·연장)·취소(docs/decisions/2026-11-17-leave-of-absence.md 결정 3~6).
  * <ul>
  *   <li>신청·결재·자동 승인은 연차와 똑같다(결정 3). 결재자·본인 결재·자동 승인·알림 받을 결재자는 휴가와 같은
  *       {@link ApprovalRouting} 이 정한다.</li>
  *   <li>사원은 오늘부터 신청하고, 결재 대기일 때만 철회한다. 사유는 종류가 "사유 필수"일 때만 필수다.</li>
- *   <li>인사관리자 강제 등록은 결재 없이 바로 확정된다. 지난 날짜도 되지만 입사일 전은 안 된다(결정 4).</li>
+ *   <li>인사관리자 직접 등록은 결재 없이 바로 확정된다. 지난 날짜도 되지만 입사일 전은 안 된다(결정 4).</li>
  *   <li>기간 변경(종료일 앞당기기 = 조기 복직, 늘리기 = 연장)과 취소는 인사관리자만 한다(결정 5). 연장은 횟수 제한 없이
  *       인사관리자 재량이지만, 늘린 뒤 전체 기간이 지금 종류의 최대 기간을 넘을 수는 없다(2026-11-19 사용자 결정).</li>
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것은 된다(결정 6). 같은 직원의 신청·등록·승인은 휴가와 같은
@@ -332,7 +332,7 @@ public class LeaveOfAbsenceService {
     }
 
     /**
-     * 강제 등록: 결재 없이 바로 확정된다. 신청과 같은 규칙이되 지난 날짜도 된다(입사일 전은 안 됨).
+     * 직접 등록: 결재 없이 바로 확정된다. 신청과 같은 규칙이되 지난 날짜도 된다(입사일 전은 안 됨).
      * 인사관리자가 자기 휴직을 등록하면 막지 않고 이벤트 로그에 따로 남긴다(휴가 본인 강제 등록과 같은 방식).
      */
     @Transactional
@@ -349,7 +349,7 @@ public class LeaveOfAbsenceService {
                 req.endDate(), reason, hr, clock.instant()));
         messenger.registered(absence, hr);
         if (hr.getId().equals(employee.getId())) {
-            auditAfterCommit("self_register_absence", absence, "본인 휴직 강제 등록: " + describe(absence));
+            auditAfterCommit("self_register_absence", absence, "본인 휴직 직접 등록: " + describe(absence));
         }
         onConfirmedRangeChanged(absence, null, hr);
         return AbsenceDtos.Absence.from(absence, true);
@@ -412,7 +412,7 @@ public class LeaveOfAbsenceService {
     // --- 확정 기간이 바뀔 때 ---
 
     /**
-     * 휴직이 확정되거나(승인·자동 승인·강제 등록) 확정 기간이 바뀔 때(조기 복직·연장·취소) 한 번 부른다.
+     * 휴직이 확정되거나(승인·자동 승인·직접 등록) 확정 기간이 바뀔 때(조기 복직·연장·취소) 한 번 부른다.
      * <ul>
      *   <li>4단계(휴직 중 로그인 막기, 결정 7): 확정된 휴직이 오늘을 덮으면(오늘 시작하는 승인, 지난 휴직을 오늘까지 연장 등)
      *       커밋된 뒤 그 직원의 모든 로그인을 끊는다. 열린 화면은 실시간 신호로 바로 로그인 화면으로 간다. 그 뒤의 요청은
@@ -464,7 +464,7 @@ public class LeaveOfAbsenceService {
     // --- 겹치는 휴가 미리보기(휴직 결정 7) ---
 
     /**
-     * 강제 등록 전 미리보기(인사관리자): 이 직원의 [start, end] 휴직이 등록되면 반려·취소될 휴가와 그대로 두는 휴가(이미 지난 휴가).
+     * 직접 등록 전 미리보기(인사관리자): 이 직원의 [start, end] 휴직이 등록되면 반려·취소될 휴가와 그대로 두는 휴가(이미 지난 휴가).
      * 등록과 같은 계산({@link LeaveRequestService#planAbsenceConflicts})이다.
      */
     @Transactional(readOnly = true)
@@ -532,7 +532,7 @@ public class LeaveOfAbsenceService {
         return AbsenceDtos.Impact.from(plan, accrual);
     }
 
-    /** 새 신청·강제 등록의 연차 영향: 고른 종류의 지금 값으로. 종류를 아직 고르지 않았으면 null */
+    /** 새 신청·직접 등록의 연차 영향: 고른 종류의 지금 값으로. 종류를 아직 고르지 않았으면 null */
     private AbsenceDtos.AccrualImpact newAbsenceAccrual(Employee employee, Long typeId, LocalDate start,
                                                        LocalDate end) {
         if (accrualEffects == null || typeId == null) {
@@ -650,9 +650,9 @@ public class LeaveOfAbsenceService {
     // --- 검사 ---
 
     /**
-     * 신청·강제 등록 공통 검사. 통과하면 저장할 사유(앞뒤 공백을 뺀 값, 비면 null)를 돌려준다.
+     * 신청·직접 등록 공통 검사. 통과하면 저장할 사유(앞뒤 공백을 뺀 값, 비면 null)를 돌려준다.
      *
-     * @param register 인사관리자 강제 등록이면 true(지난 날짜도 됨)
+     * @param register 인사관리자 직접 등록이면 true(지난 날짜도 됨)
      */
     String checkRequest(Employee employee, AbsenceType type, LocalDate start, LocalDate end, String rawReason,
                         boolean register) {

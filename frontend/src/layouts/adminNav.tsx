@@ -6,7 +6,6 @@ import {
   CalendarSearch,
   CirclePause,
   ClipboardList,
-  FileClock,
   Gift,
   Inbox,
   Users,
@@ -16,7 +15,7 @@ import { useAuthStore } from "@/store/auth";
 import { leaveApi } from "@/api/leave";
 import { awardApi } from "@/api/awards";
 import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
-import { approvalTabs, sectionOf } from "@/lib/pageSections";
+import { approvalSectionOf, approvalTabs } from "@/lib/pageSections";
 import { roleIncludes } from "@/types";
 import {
   SecondNavTabs,
@@ -37,7 +36,6 @@ const APPROVALS_PATH = "/approvals";
 const APPROVAL_ICONS: Record<string, LucideIcon> = {
   pending: Inbox,
   award: Award,
-  absence: FileClock,
   list: CalendarSearch,
   "absence-list": ClipboardList,
 };
@@ -48,7 +46,7 @@ const MANAGE_ITEMS: { key: string; label: string; icon: LucideIcon; to: string }
   { key: "departments", label: "부서 관리", icon: Building2, to: "/admin/departments" },
   // 일반 포상 지급·회수는 인사관리자·시스템 관리자만(2026-10-23 사용자 결정). 포상 신청 결재는 결재 › 포상 결재
   { key: "awards", label: "포상 관리", icon: Gift, to: "/admin/awards" },
-  // 휴직 기록 찾기·강제 등록·기간 변경·취소(2026-11-17 결정 4·5). 휴직 신청 결재는 결재 › 휴직 결재
+  // 휴직 기록 찾기·직접 등록·기간 변경·취소(2026-11-17 결정 4·5). 휴직 신청 결재는 결재 › 휴직 목록(여기서도 된다)
   { key: "absences", label: "휴직 관리", icon: CirclePause, to: "/admin/absences" },
 ];
 
@@ -76,9 +74,9 @@ export function useAdminNav(): { sections: SecondNavSection[]; landing: string |
   const manager = !!user && roleIncludes(user.role, "HR_ADMIN");
 
   const onApprovals = pathname === APPROVALS_PATH;
-  // 팀장이 ?tab=award 로 와도 결재 화면은 결재 대기를 보여 주므로, 같은 기준(sectionOf)으로 고른 항목을 정한다
+  // 팀장이 ?tab=award 로 와도 결재 화면은 결재 대기를 보여 주므로, 같은 기준(approvalSectionOf)으로 고른 항목을 정한다
   const tabs = approver ? approvalTabs(manager) : [];
-  const currentTab = onApprovals && tabs.length > 0 ? sectionOf(tabs, params.get("tab")).value : null;
+  const currentTab = onApprovals && tabs.length > 0 ? approvalSectionOf(tabs, params.get("tab")).value : null;
   const approvalItems: SecondNavItem[] = tabs.map((t) => ({
     key: `approvals:${t.value}`,
     to: approvalHref(t.value),
@@ -104,7 +102,7 @@ export function useAdminNav(): { sections: SecondNavSection[]; landing: string |
 }
 
 /**
- * 결재할 건수. 휴가 신청·취소 요청(결재 대기), 휴직 신청(휴직 결재), 포상 신청(포상 결재, 인사관리자·시스템 관리자만).
+ * 결재할 건수. 휴가 신청·취소 요청(휴가 결재), 휴직 신청(휴직 목록), 포상 신청(포상 결재, 인사관리자·시스템 관리자만).
  * 결재 화면이 쓰던 것과 같은 데이터(같은 쿼리 키)라 결재하면 함께 바뀐다.
  */
 export function usePendingCounts(): { pending: number; award: number; absence: number; total: number } {
@@ -129,7 +127,8 @@ function withCounts(sections: SecondNavSection[], counts: ReturnType<typeof useP
   const countOf: Record<string, number> = {
     "approvals:pending": counts.pending,
     "approvals:award": counts.award,
-    "approvals:absence": counts.absence,
+    // 휴직 결재는 휴직 목록에서 한다(2026-11-19 사용자 결정)
+    "approvals:absence-list": counts.absence,
   };
   return sections.map((s) => ({
     ...s,

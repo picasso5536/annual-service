@@ -36,9 +36,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * 휴직 API 인가: 신청·내 기록·철회는 누구나, 결재(대기 목록·대기 수·승인·반려)와 휴직 목록은 팀장 이상(건마다 결재할 수
- * 있는지·목록 범위는 서비스가 다시 본다, 휴가 목록과 같음), 강제 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
+ * 있는지·목록 범위는 서비스가 다시 본다, 휴가 목록과 같음), 직접 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
  * 겹치는 휴가 미리보기(결정 7)는 그 동작과 같은 권한이다: 본인 신청 미리보기는 누구나(본인 것만), 승인·기간 변경 미리보기는
- * 팀장 이상(건마다 서비스가 다시 본다), 강제 등록 미리보기는 인사관리자만. DB 는 기동하지 않는다.
+ * 팀장 이상(건마다 서비스가 다시 본다), 직접 등록 미리보기는 인사관리자만. DB 는 기동하지 않는다.
  * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 3("결재는 연차와 똑같다")·4·5("기간 변경(조기 복직·연장)과 취소는 인사관리자만"),
  * LeaveOfAbsenceController 의 @PreAuthorize.
  */
@@ -122,7 +122,7 @@ class LeaveOfAbsenceControllerAccessTest {
             // when & then: 인사관리자 요청은 403
             mvc.perform(request).andExpect(status().isForbidden());
         }
-        // then: 목록·승인·강제 등록은 서비스에 가지 않았다
+        // then: 목록·승인·직접 등록은 서비스에 가지 않았다
         verify(service, times(0)).list(any(), any(), any(), any(), any(), anyInt(), anyInt());
         verify(service, times(0)).approve(anyLong(), anyLong());
         verify(service, times(0)).register(anyLong(), any());

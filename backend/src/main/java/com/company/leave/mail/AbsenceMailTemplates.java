@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 휴직 메일 내용(2026-11-17 결정 3·5): 신청 → 결재자, 승인·반려·강제 등록·기간 변경(조기 복직·연장)·취소 → 본인.
+ * 휴직 메일 내용(2026-11-17 결정 3·5): 신청 → 결재자, 승인·반려·직접 등록·기간 변경(조기 복직·연장)·취소 → 본인.
  * 모양은 {@link MailLayout}(텍스트 본문과 HTML 본문을 같은 {@link Content} 로 만든다).
  * 확정·기간 변경·취소는 직원이 고른 메일 참조자에게도 일정 공유 메일({@link #ccNotice})로 알린다(2026-11-19 사용자 결정,
  * 고른 사람이 없으면 보내지 않는다).
@@ -21,8 +21,13 @@ public final class AbsenceMailTemplates {
     private static final String HOME = "연차관리 바로가기";
     /** 내 휴가 › 휴직 탭(화면은 다음 단계에서 만든다) */
     public static final String MY_ABSENCES_PATH = "/my-leaves?tab=absence";
-    /** 관리 › 휴직 결재(예전 결재함 탭) */
-    public static final String APPROVALS_PATH = "/approvals?tab=absence";
+    /**
+     * 관리 › 휴직 목록을 결재 대기 보기로(결재 요청). 예전 "휴직 결재"(?tab=absence)를 휴직 목록에 합쳤다(2026-11-19 사용자 결정).
+     * 예전 주소가 담긴 알림·메일도 화면이 이 주소로 바꿔 연다.
+     */
+    public static final String APPROVALS_PATH = "/approvals?tab=absence-list&status=pending";
+    /** 관리 › 휴직 목록(상태 보기 "전체"): 철회·자동 승인처럼 결재할 것이 남지 않은 알림 */
+    public static final String LIST_PATH = "/approvals?tab=absence-list";
 
     private AbsenceMailTemplates() {
     }
@@ -42,7 +47,7 @@ public final class AbsenceMailTemplates {
     /** 신청: 결재자에게 결재 요청. route 는 "팀장 홍길동님 승인(인사관리자도 승인 가능)" 같은 결재 경로 */
     public static Mail requested(Info info, String baseUrl, String route) {
         return mail("휴직 신청 결재 요청", info,
-                List.of(info.employeeName() + "님이 휴직을 신청했습니다.", "관리 › 휴직 결재에서 결재를 부탁드립니다."),
+                List.of(info.employeeName() + "님이 휴직을 신청했습니다.", "관리 › 휴직 목록에서 결재를 부탁드립니다."),
                 null, List.of(Row.of("결재 경로", route)), "결재 대기", APPROVALS, baseUrl, APPROVALS_PATH);
     }
 
@@ -65,7 +70,7 @@ public final class AbsenceMailTemplates {
                 by, List.of(Row.of("반려 사유", orNone(reason))), "반려", MY_ABSENCES, baseUrl, MY_ABSENCES_PATH);
     }
 
-    /** 인사관리자 강제 등록(결재 없이 확정) */
+    /** 인사관리자 직접 등록(결재 없이 확정) */
     public static Mail registered(Info info, String baseUrl, String by) {
         return mail("휴직 등록 안내", info, List.of("인사관리자가 " + info.employeeName() + "님의 휴직을 등록했습니다."),
                 by, List.of(), "등록 완료", MY_ABSENCES, baseUrl, MY_ABSENCES_PATH);
@@ -93,7 +98,7 @@ public final class AbsenceMailTemplates {
     public enum CcEvent {
         /** 승인·자동 승인 */
         APPROVED("휴직이 확정되었습니다.", "승인 완료"),
-        /** 인사관리자 강제 등록 */
+        /** 인사관리자 직접 등록 */
         REGISTERED("휴직이 등록되었습니다.", "등록 완료"),
         /** 조기 복직·연장 */
         END_CHANGED("휴직 기간이 변경되었습니다.", "기간 변경"),

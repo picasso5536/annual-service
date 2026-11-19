@@ -34,9 +34,9 @@ import {
 } from "./absenceUi";
 
 /**
- * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆): 휴직 기록 찾기, 강제 등록(결재 없이 바로 확정), 확정된 휴직의 기간 변경(조기 복직·연장)·취소
- * (2026-11-17 결정 4·5). 휴직 신청의 승인·반려는 결재함 › 휴직 결재에서 한다. 같은 목록이 결재함 › 휴직 목록에도 있어
- * 팀장은 거기서 맡은 직원의 휴직을 본다(휴가 목록과 같은 범위, 기간 변경·취소 버튼 없음).
+ * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆): 휴직 기록 찾기, 직접 등록(결재 없이 바로 확정), 확정된 휴직의 기간 변경(조기 복직·연장)·취소
+ * (2026-11-17 결정 4·5). 같은 목록이 관리 › 휴직 목록에도 있어 팀장은 거기서 맡은 직원의 휴직을 본다(휴가 목록과 같은 범위,
+ * 기간 변경·취소 버튼 없음). 휴직 신청의 승인·반려는 두 곳 모두 목록의 결재 대기 줄에서 한다(2026-11-19 예전 휴직 결재를 휴직 목록에 합침).
  */
 export default function AbsencesPage() {
   const [registering, setRegistering] = useState(false);
@@ -46,12 +46,12 @@ export default function AbsencesPage() {
         <div>
           <h1 className="text-2xl font-bold">휴직 관리</h1>
           <p className="text-sm text-muted-foreground">
-            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직의 기간을 바꾸거나(조기 복직·연장) 취소합니다. 휴직 신청 결재는 관리 › 휴직 결재에서
-            합니다.
+            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직의 기간을 바꾸거나(조기 복직·연장) 취소합니다. 휴직 신청은 목록의 결재 대기 줄에서
+            승인·반려합니다(관리 › 휴직 목록과 같습니다).
           </p>
         </div>
         <Button onClick={() => setRegistering(true)}>
-          <CirclePause className="h-4 w-4" /> 휴직 강제 등록
+          <CirclePause className="h-4 w-4" /> 휴직 직접 등록
         </Button>
       </div>
       <AbsenceListTab active />
@@ -61,7 +61,7 @@ export default function AbsencesPage() {
 }
 
 /**
- * 휴직 강제 등록: 직원·종류·기간·사유. 등록하면 승인 없이 바로 확정된다. 지난 날짜도 되지만 입사일 전은 안 된다(결정 4).
+ * 휴직 직접 등록: 직원·종류·기간·사유. 등록하면 승인 없이 바로 확정된다. 지난 날짜도 되지만 입사일 전은 안 된다(결정 4).
  * 직원 고르기는 휴가 직접 등록 창과 같은 모양(재직자 전체가 바로 보이고 이름·이메일로 거른다).
  * 직원과 기간을 고르면 등록할 때 반려·취소될 그 직원의 휴가와 그대로 두는 휴가(이미 지난 휴가)를 보여 주고(결정 7), 처리할 휴가가 있으면
  * 등록 버튼이 "등록하고 N건 처리"로 바뀐다(금지 기간 저장 창과 같은 방식).
@@ -147,7 +147,7 @@ export function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>휴직 강제 등록</DialogTitle>
+          <DialogTitle>휴직 직접 등록</DialogTitle>
           <DialogDescription>
             등록하면 승인 없이 바로 확정됩니다. 지난 날짜도 등록할 수 있지만 입사일 전은 안 됩니다.
           </DialogDescription>

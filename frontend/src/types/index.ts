@@ -243,10 +243,10 @@ export interface AbsenceType {
 
 export type AbsenceTypeInput = Omit<AbsenceType, "id" | "sortOrder">;
 
-/** 휴직 기록의 시작 방식: 사원 신청(결재 대기에서 시작) / 인사관리자 강제 등록(처음부터 승인) */
+/** 휴직 기록의 시작 방식: 사원 신청(결재 대기에서 시작) / 인사관리자 직접 등록(처음부터 승인) */
 export type AbsenceKind = "REQUEST" | "REGISTER";
 
-export const ABSENCE_KIND_LABEL: Record<AbsenceKind, string> = { REQUEST: "신청", REGISTER: "강제 등록" };
+export const ABSENCE_KIND_LABEL: Record<AbsenceKind, string> = { REQUEST: "신청", REGISTER: "직접 등록" };
 
 /** 휴직 상태: 결재 대기 → 승인·반려·철회, 승인 → 취소(인사관리자) */
 export type AbsenceStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "CANCELLED";
@@ -307,7 +307,7 @@ export interface AbsenceApplyInput {
   reason?: string;
 }
 
-/** 휴직 강제 등록(POST /api/absences/register, 인사관리자) */
+/** 휴직 직접 등록(POST /api/absences/register, 인사관리자) */
 export interface AbsenceRegisterInput extends AbsenceApplyInput {
   employeeId: number;
 }
@@ -315,7 +315,7 @@ export interface AbsenceRegisterInput extends AbsenceApplyInput {
 /** 휴직이 확정되면 겹치는 휴가 한 건에 일어날 일: 반려(결재 대기) / 취소하고 연차 돌려줌(승인·취소 요청 중) / 처리 못 함 */
 export type AbsenceImpactAction = "REJECT" | "CANCEL" | "NONE";
 
-/** 휴직 확정(승인·강제 등록·연장)으로 처리될 휴가 한 건(AbsenceDtos.ImpactItem) */
+/** 휴직 확정(승인·직접 등록·연장)으로 처리될 휴가 한 건(AbsenceDtos.ImpactItem) */
 export interface AbsenceImpactItem {
   requestId: number;
   leaveTypeName: string;

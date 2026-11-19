@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** 휴직 신청·결재·강제 등록·기간 변경(조기 복직·연장)·취소 요청과 응답(2026-11-17 결정). */
+/** 휴직 신청·결재·직접 등록·기간 변경(조기 복직·연장)·취소 요청과 응답(2026-11-17 결정). */
 public final class AbsenceDtos {
 
     private AbsenceDtos() {
@@ -37,7 +37,7 @@ public final class AbsenceDtos {
                         @Size(max = REASON_MAX) String reason) {
     }
 
-    /** 인사관리자 강제 등록: 지난 날짜도 되지만 입사일 전은 안 된다 */
+    /** 인사관리자 직접 등록: 지난 날짜도 되지만 입사일 전은 안 된다 */
     public record Register(@NotNull Long employeeId, @NotNull Long typeId, @NotNull LocalDate startDate,
                            @NotNull LocalDate endDate, @Size(max = REASON_MAX) String reason) {
     }
@@ -64,7 +64,7 @@ public final class AbsenceDtos {
     public enum ImpactAction { REJECT, CANCEL, NONE }
 
     /**
-     * 휴직 확정(승인·강제 등록·연장)으로 처리될 휴가 한 건(미리보기, 휴직 결정 7).
+     * 휴직 확정(승인·직접 등록·연장)으로 처리될 휴가 한 건(미리보기, 휴직 결정 7).
      *
      * @param days          휴가 일수(반차 0.5, 시간차는 시간 ÷ 8)
      * @param deductedDays  차감한 연차(취소하면 돌려받는 몫, 기간을 걸치면 두 기간 합)
@@ -148,7 +148,7 @@ public final class AbsenceDtos {
      *
      * @param days         기간의 달력일 수(시작일·종료일 포함)
      * @param reason       사유. 본인·결재할 수 있는 사람·인사관리자에게만, 그 밖은 null(반려·취소 사유도 같다)
-     * @param decidedByName 승인·반려·강제 등록한 사람(최상위 부서 팀장 공석 설정의 자동 승인이면 null)
+     * @param decidedByName 승인·반려·직접 등록한 사람(최상위 부서 팀장 공석 설정의 자동 승인이면 null)
      * @param warning      신청했는데 결재할 사람이 아무도 없을 때의 안내(그 밖은 null)
      * @param sameTypeDaysInYear 결재 대기 목록·휴직 목록에서만: 시작일이 속한 해(1월 1일 ~ 12월 31일)에 같은 직원이 같은 종류로
      *                     결재 대기·확정한 달력일 수(이 휴직 제외, 그해 안의 날만). 종류의 최대 기간이 "일"일 때만(가족돌봄휴직 연

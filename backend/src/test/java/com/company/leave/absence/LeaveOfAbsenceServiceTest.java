@@ -66,13 +66,13 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 휴직 신청·결재·강제 등록·기간 변경(조기 복직·연장)·취소 규칙.
+ * 휴직 신청·결재·직접 등록·기간 변경(조기 복직·연장)·취소 규칙.
  * <ul>
  *   <li>최대 기간은 한 번 신청의 상한이다: 일 N 이면 달력일 N일, 개월 N 이면 시작일부터 N개월(결정 2)</li>
  *   <li>종류의 최대 기간과 상관없이 한 건은 10년(시작일 + 10년 − 1일)까지: 신청·등록·연장·모든 미리보기에서 계산 전에 막는다
  *       (2026-11-19 점검 H)</li>
  *   <li>승인 때 기간 규칙(입사일·지금 종류의 최대 기간·10년)을 다시 보되 늦은 승인은 된다(2026-11-19 점검)</li>
- *   <li>사원은 오늘부터, 인사관리자 강제 등록은 지난 날짜도 된다. 둘 다 입사일 전은 안 된다(결정 3·4)</li>
+ *   <li>사원은 오늘부터, 인사관리자 직접 등록은 지난 날짜도 된다. 둘 다 입사일 전은 안 된다(결정 3·4)</li>
  *   <li>사유는 종류가 "사유 필수"일 때만 필수, 공백만 있으면 없는 것으로 본다(결정 3)</li>
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것과 반려·철회·취소된 휴직은 된다(결정 6)</li>
  *   <li>결재는 연차와 똑같다: 결재 팀장·인사관리자가 결재하고, 부서 자동 승인을 따른다(결정 3, {@link ApprovalRouting})</li>
@@ -296,7 +296,7 @@ class LeaveOfAbsenceServiceTest {
                     .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_INVALID_PERIOD);
         }
 
-        // 사원은 오늘부터 신청한다. 지난 날짜는 인사관리자 강제 등록으로만 넣는다(결정 3·4).
+        // 사원은 오늘부터 신청한다. 지난 날짜는 인사관리자 직접 등록으로만 넣는다(결정 3·4).
         @Test
         @DisplayName("사원은 어제부터 신청할 수 없지만 인사관리자는 어제부터 등록할 수 있다")
         void employeeCannotStartYesterdayButHrCanRegister() {
@@ -307,18 +307,18 @@ class LeaveOfAbsenceServiceTest {
             assertThatThrownBy(() -> service.apply(devMember.getId(), form(childcare, yesterday, JAN_4)))
                     .isInstanceOf(BusinessException.class)
                     .hasMessageContaining("오늘부터");
-            // when: 인사관리자 강제 등록
+            // when: 인사관리자 직접 등록
             AbsenceDtos.Absence registered = service.register(hrAdmin.getId(),
                     new AbsenceDtos.Register(devMember.getId(), childcare.getId(), yesterday, JAN_4, null));
-            // then: 바로 승인, 강제 등록 표시, 등록한 인사관리자가 결재자
+            // then: 바로 승인, 직접 등록 표시, 등록한 인사관리자가 결재자
             assertThat(registered.status()).isEqualTo(AbsenceStatus.APPROVED);
             assertThat(registered.kind()).isEqualTo(AbsenceKind.REGISTER);
             assertThat(registered.decidedByName()).isEqualTo(hrAdmin.getName());
         }
 
-        // 입사일 전 휴직은 사원 신청·강제 등록 모두 막는다(결정 4 "입사일 전은 안 된다").
+        // 입사일 전 휴직은 사원 신청·직접 등록 모두 막는다(결정 4 "입사일 전은 안 된다").
         @Test
-        @DisplayName("입사일 전에 시작하는 휴직은 신청도 강제 등록도 안 된다")
+        @DisplayName("입사일 전에 시작하는 휴직은 신청도 직접 등록도 안 된다")
         void startBeforeHireDateRejectedForBoth() {
             // given: 2026-11-02 입사 예정인 신입
             Employee newcomer = employee(12L, devTeam, Role.EMPLOYEE);
@@ -329,7 +329,7 @@ class LeaveOfAbsenceServiceTest {
             assertThatThrownBy(() -> service.apply(newcomer.getId(), form(childcare, dayBefore, JAN_4)))
                     .isInstanceOf(BusinessException.class)
                     .hasMessageContaining("입사일(2026-11-02)");
-            // when & then: 강제 등록도 막힘
+            // when & then: 직접 등록도 막힘
             assertThatThrownBy(() -> service.register(hrAdmin.getId(),
                     new AbsenceDtos.Register(newcomer.getId(), childcare.getId(), dayBefore, JAN_4, null)))
                     .isInstanceOf(BusinessException.class)
@@ -756,7 +756,7 @@ class LeaveOfAbsenceServiceTest {
 
         // 결정 7 "켜져 있던 화면도 휴직 시작일부터 막힌다": 오늘부터인 휴직이 확정되는 순간 열린 화면을 바로 로그인 화면으로 보낸다.
         @Test
-        @DisplayName("오늘을 덮는 휴직을 강제 등록하면 그 직원의 로그인을 모두 끊는다")
+        @DisplayName("오늘을 덮는 휴직을 직접 등록하면 그 직원의 로그인을 모두 끊는다")
         void registeringAbsenceCoveringTodayEndsSessions() {
             // when: 인사관리자가 개발팀원 휴직을 오늘부터 30일 등록
             service.register(hrAdmin.getId(), new AbsenceDtos.Register(devMember.getId(), childcare.getId(), TODAY,
@@ -1109,15 +1109,15 @@ class LeaveOfAbsenceServiceTest {
                     .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);
         }
 
-        // 비정상 값: 거꾸로 된 기간이나 빈 날짜는 계산 전에 막는다. 강제 등록 미리보기는 인사관리자만.
+        // 비정상 값: 거꾸로 된 기간이나 빈 날짜는 계산 전에 막는다. 직접 등록 미리보기는 인사관리자만.
         @Test
-        @DisplayName("미리보기는 종료일이 시작일보다 앞이면 막고 강제 등록 미리보기는 인사관리자만 본다")
+        @DisplayName("미리보기는 종료일이 시작일보다 앞이면 막고 직접 등록 미리보기는 인사관리자만 본다")
         void previewRejectsReversedRangeAndNonHrRegisterPreview() {
             // when & then: 종료일이 시작일보다 앞인 본인 미리보기
             assertThatThrownBy(() -> service.myImpact(devMember.getId(), date(2027, 1, 31), JAN_4, null))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_INVALID_PERIOD);
-            // when & then: 팀장의 강제 등록 미리보기
+            // when & then: 팀장의 직접 등록 미리보기
             assertThatThrownBy(() -> service.registerImpact(devLead.getId(), devMember.getId(), JAN_4, JAN_4, null))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);

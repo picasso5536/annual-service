@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * 휴직이 연차 계산에 주는 영향(휴직 결정 8): 확정·기간 변경·취소 뒤 부여 다시 계산과, 신청·승인·강제 등록·기간 변경 창의 미리보기.
+ * 휴직이 연차 계산에 주는 영향(휴직 결정 8): 확정·기간 변경·취소 뒤 부여 다시 계산과, 신청·승인·직접 등록·기간 변경 창의 미리보기.
  * 둘 다 같은 계산({@link LeavePeriodCalculator#entitlement(LocalDate, int, LeavePolicy, List)})을 쓴다.
  * "출근 인정" 종류(신청 때 남긴 값)는 아무것도 하지 않는다.
  */
@@ -49,7 +49,7 @@ public class AbsenceAccrualEffects {
      * 달라지는 연차·월차 지급. 지금 확정된 "비율 차감" 휴직을 바탕으로 한다.
      *
      * @param countsAsAttendance 종류(기록이면 신청 때 남긴 값)가 출근 인정인지. 그러면 영향 없음
-     * @param absenceId          기록된 휴직(승인·기간 변경 미리보기). 새 신청·강제 등록이면 null
+     * @param absenceId          기록된 휴직(승인·기간 변경 미리보기). 새 신청·직접 등록이면 null
      */
     public AbsenceDtos.AccrualImpact preview(Employee employee, boolean countsAsAttendance, Long absenceId,
                                              LocalDate start, LocalDate end) {

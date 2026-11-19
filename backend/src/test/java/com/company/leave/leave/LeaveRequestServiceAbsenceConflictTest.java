@@ -144,7 +144,7 @@ class LeaveRequestServiceAbsenceConflictTest extends LeaveDecisionFixture {
         assertThat(in2027.getUsed()).isEqualByComparingTo("0");
     }
 
-    // 지난 휴직 강제 등록(결정 4, 2026-11-19 사용자 결정): 오늘 전에 시작한 승인 휴가는 이미 쉰 날이라 기록 그대로 두고,
+    // 지난 휴직 직접 등록(결정 4, 2026-11-19 사용자 결정): 오늘 전에 시작한 승인 휴가는 이미 쉰 날이라 기록 그대로 두고,
     // 오늘 시작하는 휴가는 아직 쓰지 않았으니 취소한다(오늘이 경계). 결재 대기는 잔여와 상관없어 지난 날짜라도 반려한다.
     @Test
     @DisplayName("지난 휴직 등록 때 어제 시작한 승인 휴가는 그대로 두고 오늘 휴가는 취소하며 지난 결재 대기는 반려한다")

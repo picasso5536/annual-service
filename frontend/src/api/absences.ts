@@ -18,12 +18,12 @@ export interface AbsenceSearchParams {
   size: number;
 }
 
-/** 결재함의 휴직 결재 대기 목록 키. 결재함 › 휴직 결재 탭, 탭 이름 옆 건수, 메뉴의 "대기 N"이 같은 데이터를 쓴다 */
+/** 내가 결재할 휴직 신청 목록 키. 관리 › 휴직 목록의 승인·반려 버튼, 휴직 목록 이름 옆 건수, 메뉴의 "대기 N"이 같은 데이터를 쓴다 */
 export const PENDING_ABSENCES_KEY = ["absences", "pending"];
 
 /**
  * 휴직(2026-11-17 결정 3~5). 신청·내 기록·철회는 모든 직원, 결재 대기·승인·반려는 팀장 이상(건마다 서버가 결재할 수 있는
- * 사람인지 다시 본다), 목록·강제 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
+ * 사람인지 다시 본다), 목록·직접 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
  * 화면 데이터 키는 모두 ["absences", ...] 아래에 둔다(바꾼 뒤 lib/invalidate 의 invalidateAbsenceData 로 함께 새로 받는다).
  */
 export const absenceApi = {
@@ -61,7 +61,7 @@ export const absenceApi = {
   /** 신청 창: 내 기간이 승인되면 처리될 내 휴가. typeId 를 주면 연차 영향도 */
   myImpact: (startDate: string, endDate: string, typeId?: number) =>
     unwrap<AbsenceImpact>(api.get("/absences/impact/me", { params: { startDate, endDate, typeId } })),
-  /** 강제 등록 창(인사관리자). typeId 를 주면 연차 영향도 */
+  /** 직접 등록 창(인사관리자). typeId 를 주면 연차 영향도 */
   registerImpact: (employeeId: number, startDate: string, endDate: string, typeId?: number) =>
     unwrap<AbsenceImpact>(api.get("/absences/impact", { params: { employeeId, startDate, endDate, typeId } })),
   /**

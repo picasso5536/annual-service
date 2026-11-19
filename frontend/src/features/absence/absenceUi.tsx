@@ -25,7 +25,7 @@ import {
   type LeaveOfAbsence,
 } from "@/types";
 
-/** 휴직 화면들(내 휴가 › 휴직, 결재함 › 휴직 결재, 휴직 관리)이 함께 쓰는 표시와 입력 */
+/** 휴직 화면들(내 휴가 › 휴직, 관리 › 휴직 목록, 휴직 관리)이 함께 쓰는 표시와 입력 */
 
 /** 사유·반려 사유·취소 사유의 최대 글자 수(서버 AbsenceDtos.REASON_MAX) */
 export const ABSENCE_REASON_MAX = 500;
@@ -38,7 +38,7 @@ const STATUS_VARIANT: Record<AbsenceStatus, "default" | "success" | "warning" | 
   CANCELLED: "secondary",
 };
 
-/** 상태 배지: 확정은 강제 등록이면 "등록", 자동 승인이면 "자동 승인", 그 밖은 "승인" */
+/** 상태 배지: 확정은 직접 등록이면 "등록", 자동 승인이면 "자동 승인", 그 밖은 "승인" */
 export function AbsenceStatusBadge({ absence }: { absence: LeaveOfAbsence }) {
   const label =
     absence.status === "APPROVED"
@@ -166,7 +166,7 @@ export function maxEndOf(t: Pick<AbsenceType, "maxAmount" | "maxUnit">, start: s
   return addDays(fromUtc(Date.UTC(y, monthIndex, d)), -1);
 }
 
-/** 휴직 신청·강제 등록 입력 값 */
+/** 휴직 신청·직접 등록 입력 값 */
 export interface AbsenceFormValues {
   typeId: string;
   startDate: string;
@@ -179,7 +179,7 @@ export const EMPTY_ABSENCE_FORM: AbsenceFormValues = { typeId: "", startDate: ""
 /**
  * 보내기 전에 화면에서 막을 것(서버도 같은 검사를 한다). 문제가 없으면 null.
  *
- * @param minStart 이 날보다 앞선 시작일은 안 된다(사원 신청 = 오늘, 강제 등록 = 입사일)
+ * @param minStart 이 날보다 앞선 시작일은 안 된다(사원 신청 = 오늘, 직접 등록 = 입사일)
  */
 export function absenceFormProblem(
   values: AbsenceFormValues,
@@ -199,10 +199,10 @@ export function absenceFormProblem(
 }
 
 /**
- * 종류·기간·사유 입력(사원 신청 창과 인사관리자 강제 등록 창이 같이 쓴다). 종류를 고르면 구분·최대 기간·연차 계산을,
+ * 종류·기간·사유 입력(사원 신청 창과 인사관리자 직접 등록 창이 같이 쓴다). 종류를 고르면 구분·최대 기간·연차 계산을,
  * 날짜를 넣으면 기간 일수와 이 시작일로 신청할 수 있는 마지막 날을 바로 보여 준다.
  *
- * @param minStart 시작일 입력의 최소값(사원 신청 = 오늘). 강제 등록은 지난 날짜도 되므로 비운다
+ * @param minStart 시작일 입력의 최소값(사원 신청 = 오늘). 직접 등록은 지난 날짜도 되므로 비운다
  */
 export function AbsenceFields({
   idPrefix,
@@ -340,7 +340,7 @@ export function impactConfirmLine(impact: AbsenceImpact | undefined): string | n
 }
 
 /**
- * 휴직이 확정되면(승인·강제 등록·연장) 겹치는 휴가가 어떻게 되는지: 반려·취소될 휴가 표와, 오늘 전에 시작해 그대로 두는
+ * 휴직이 확정되면(승인·직접 등록·연장) 겹치는 휴가가 어떻게 되는지: 반려·취소될 휴가 표와, 오늘 전에 시작해 그대로 두는
  * 휴가(이미 지난 휴가) 표. 서버가 실제 처리와 같은 계산으로 준다.
  *
  * @param when "승인하면", "등록하면", "연장하면"

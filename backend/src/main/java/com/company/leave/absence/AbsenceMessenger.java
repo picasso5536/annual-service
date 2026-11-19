@@ -20,10 +20,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * 휴직 알림·메일(2026-11-17 결정 3). 신청 → 결재자(휴가와 같은 {@code ApprovalRouting#approversToNotify}),
- * 승인·반려·기간 변경(조기 복직·연장)·취소 → 본인, 강제 등록 → 본인. 자동 승인이면 결재자에게는 알림만 간다.
+ * 승인·반려·기간 변경(조기 복직·연장)·취소 → 본인, 직접 등록 → 본인. 자동 승인이면 결재자에게는 알림만 간다.
  * <p>메일은 이벤트로 발행되어 트랜잭션 커밋 뒤 보내진다(휴가 메일과 같은 {@link LeaveMail}, 실패해도 처리에 영향 없음).
  * 알림은 모든 받는 사람에게, 메일은 이메일 주소가 있는 사람에게만 간다.
- * <p><b>일정 공유 메일</b>(2026-11-19 사용자 결정): 휴직이 확정되거나(승인·자동 승인·강제 등록) 종료일이 바뀌거나 취소되면
+ * <p><b>일정 공유 메일</b>(2026-11-19 사용자 결정): 휴직이 확정되거나(승인·자동 승인·직접 등록) 종료일이 바뀌거나 취소되면
  * 직원이 고른 메일 참조자(개인 설정 › 휴가 메일 참조)에게 숨은 참조 한 통을 보낸다. 휴가와 달리 아무도 고르지 않았으면
  * 아무에게도 보내지 않는다({@link MailCcService#chosenRecipientsFor}). 본인과 처리한 사람(결재자·인사관리자)은 뺀다.
  * 결재 대기 신청·반려·철회에는 보내지 않는다.
@@ -70,7 +70,7 @@ public class AbsenceMessenger {
         for (Employee approver : approvers) {
             notificationService.notify(approver.getId(), WITHDRAWN, "휴직 신청 철회",
                     a.getEmployee().getName() + " - " + summary(a) + " · 신청자가 철회함",
-                    AbsenceMailTemplates.APPROVALS_PATH);
+                    AbsenceMailTemplates.LIST_PATH);
         }
     }
 
@@ -96,7 +96,7 @@ public class AbsenceMessenger {
         for (Employee approver : approvers) {
             notificationService.notify(approver.getId(), APPROVED_INFO, "휴직 자동 승인",
                     a.getEmployee().getName() + " - " + summary(a) + " · 자동 승인",
-                    AbsenceMailTemplates.APPROVALS_PATH);
+                    AbsenceMailTemplates.LIST_PATH);
         }
         ccNotice(a, CcEvent.APPROVED, a.getDecidedBy(), null);
     }
@@ -110,7 +110,7 @@ public class AbsenceMessenger {
     }
 
     /**
-     * 강제 등록: 본인에게(인사관리자가 자기 휴직을 등록했으면 본인 안내는 보내지 않는다), 고른 참조자에게 일정 공유
+     * 직접 등록: 본인에게(인사관리자가 자기 휴직을 등록했으면 본인 안내는 보내지 않는다), 고른 참조자에게 일정 공유
      * (등록한 사람은 뺀다).
      */
     public void registered(LeaveOfAbsence a, Employee by) {

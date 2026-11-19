@@ -63,7 +63,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * docs/decisions/2026-11-17-leave-of-absence.md).
  * <ul>
  *   <li>"비율 차감" 확정 휴직만 줄인다. 종류 값은 신청 때 기록에 남긴 값을 쓴다(출근 인정이면 아무것도 하지 않는다)</li>
- *   <li>연차를 이미 준 뒤 확정·변경·취소되면 그 날들에 기대는 부여를 같은 트랜잭션에서 다시 계산한다(지난 날짜 강제 등록 → 줄고,
+ *   <li>연차를 이미 준 뒤 확정·변경·취소되면 그 날들에 기대는 부여를 같은 트랜잭션에서 다시 계산한다(지난 날짜 직접 등록 → 줄고,
  *       취소 → 돌아온다). 아직 시작하지 않은 기간은 건드리지 않는다</li>
  *   <li>미리보기의 숫자는 실제로 다시 부여한 숫자와 같다(같은 계산 한 경로)</li>
  *   <li>관리자 수동 부여처럼 복원 중이면 503, 연차 부여가 돌고 있으면 409</li>
@@ -139,15 +139,15 @@ class AbsenceAccrualEffectsTest {
         balanceOf(2026).setGranted(new BigDecimal("15"));
     }
 
-    // 결정 8 "연차를 이미 준 뒤 휴직이 확정·취소되면 다시 계산": 지난 날짜 강제 등록은 이미 받은 지금 기간 연차를 줄이고,
+    // 결정 8 "연차를 이미 준 뒤 휴직이 확정·취소되면 다시 계산": 지난 날짜 직접 등록은 이미 받은 지금 기간 연차를 줄이고,
     // 취소하면 되돌린다. 미리보기 숫자가 실제 부여와 같아야 한다.
     @Test
-    @DisplayName("연차를 받은 뒤 지난 기간 휴직을 강제 등록하면 미리보기대로 줄고 취소하면 되돌아온다")
+    @DisplayName("연차를 받은 뒤 지난 기간 휴직을 직접 등록하면 미리보기대로 줄고 취소하면 되돌아온다")
     void backdatedRegistrationReducesGrantAndCancelRestores() {
-        // given: 강제 등록 전 미리보기(2025-06-01 ~ 08-31 약정 휴직)
+        // given: 직접 등록 전 미리보기(2025-06-01 ~ 08-31 약정 휴직)
         AbsenceDtos.AccrualImpact preview = effects.preview(employee, false, null, JUNE_1_2025, AUG_31_2025);
 
-        // when: 강제 등록(확정) 뒤 다시 계산
+        // when: 직접 등록(확정) 뒤 다시 계산
         LeaveOfAbsence absence = register(contractual, JUNE_1_2025, AUG_31_2025);
         effects.recalculate(absence, null, null);
 
@@ -307,7 +307,7 @@ class AbsenceAccrualEffectsTest {
         closedPeriod2025(new BigDecimal("16"), new BigDecimal("5"));
         balanceOf(2026).setGranted(new BigDecimal("16"));
 
-        // when: 2024-06-01 ~ 08-31 약정 휴직을 지난 날짜로 강제 등록하고 다시 계산
+        // when: 2024-06-01 ~ 08-31 약정 휴직을 지난 날짜로 직접 등록하고 다시 계산
         effects.recalculate(register(contractual, LocalDate.of(2024, 6, 1), LocalDate.of(2024, 8, 31)), null, null);
 
         // then: 2025년 부여 16 × 196 ÷ 261 = 12.015(3.985 줄어듦), 소멸 11 → 7.015 로 메워 잔여 0, 지금 기간 갚을 것 없음
@@ -331,7 +331,7 @@ class AbsenceAccrualEffectsTest {
         LocalDate start = LocalDate.of(2024, 6, 1);
         LocalDate end = LocalDate.of(2024, 8, 31);
 
-        // when: 2024-06-01 ~ 08-31 약정 휴직 강제 등록 뒤 다시 계산
+        // when: 2024-06-01 ~ 08-31 약정 휴직 직접 등록 뒤 다시 계산
         LeaveOfAbsence absence = register(contractual, start, end);
         effects.recalculate(absence, null, null);
 
@@ -363,7 +363,7 @@ class AbsenceAccrualEffectsTest {
         lenient().when(requestRepository.findTakenDeductingBetween(anyLong(), any(), any()))
                 .thenReturn(List.of(fullDays, halfDay));
 
-        // when: 2025-06-01 ~ 08-31 약정 휴직 강제 등록 미리보기, 등록 뒤 다시 계산
+        // when: 2025-06-01 ~ 08-31 약정 휴직 직접 등록 미리보기, 등록 뒤 다시 계산
         AbsenceDtos.AccrualImpact preview = effects.preview(employee, false, null, JUNE_1_2025, AUG_31_2025);
         effects.recalculate(register(contractual, JUNE_1_2025, AUG_31_2025), null, null);
 
@@ -390,7 +390,7 @@ class AbsenceAccrualEffectsTest {
         return request;
     }
 
-    // 강제 등록된(확정) 휴직 기록을 메모리 목록에 넣는다
+    // 직접 등록된(확정) 휴직 기록을 메모리 목록에 넣는다
     private LeaveOfAbsence register(AbsenceType type, LocalDate start, LocalDate end) {
         LeaveOfAbsence absence = LeaveOfAbsence.register(employee, type, start, end, "사유", hr, Instant.now());
         ReflectionTestUtils.setField(absence, "id", (long) absences.size() + 1);

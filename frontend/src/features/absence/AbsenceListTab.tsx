@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import axios from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CirclePause } from "lucide-react";
+import { Check, CirclePause, X } from "lucide-react";
 import { absenceTypeApi } from "@/api/absenceTypes";
-import { absenceApi } from "@/api/absences";
+import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
 import { extractErrorMessage } from "@/api/client";
 import DepartmentFilter from "@/components/DepartmentFilter";
 import QueryError from "@/components/QueryError";
@@ -59,21 +61,37 @@ const STATUS_FILTERS: { value: string; label: string; statuses: AbsenceStatus[] 
   { value: "cancelled", label: "취소", statuses: ["CANCELLED"] },
 ];
 
+/** 주소의 ?status= 값이 상태 보기 중 하나면 그 값(알림·메일의 바로가기가 "결재 대기"로 열 때) */
+function linkedFilter(value: string | null): string | null {
+  return value && STATUS_FILTERS.some((f) => f.value === value) ? value : null;
+}
+
 /** 줄 안의 버튼: 줄 높이를 늘리지 않게(-my-1) */
 const ROW_BUTTON = "-my-1 h-7 px-2";
+
+/** 다른 결재자가 먼저 처리한 신청(409): 목록을 새로 불러와야 한다 */
+function isAlreadyProcessed(e: unknown): boolean {
+  return axios.isAxiosError(e) && e.response?.status === 409;
+}
 
 /**
  * 휴직 목록(서버에서 15건씩, 시작일 최신순). 결재함 "휴가 목록"과 같은 범위: 인사관리자·시스템 관리자는 전 직원,
  * 팀장은 맡은 직원만(서버가 정한다). 확정된 휴직의 기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자에게만 보인다(결정 5).
+ * 결재 대기 줄 중 내가 결재할 수 있는 신청(결재 대기 목록 PENDING_ABSENCES_KEY 에 있는 것)에는 승인·반려 버튼이 있다:
+ * 예전 "휴직 결재" 화면을 이 목록에 합쳤다(2026-11-19 사용자 결정). 휴가와 같은 결재자(결재 팀장, 공석이면 윗 부서,
+ * 끝까지 없으면 인사)가 결재하고 인사관리자는 언제든 결재한다(2026-11-17 결정 3).
  * 가족돌봄휴직처럼 최대 기간이 "일"인 종류는 일수 옆에 같은 해 같은 종류 합계를 보여 준다(법은 연 90일, 시스템 상한은 한 번 신청 기준).
- * 결재함 › 휴직 목록 탭과 휴직 관리 화면이 함께 쓴다.
+ * 결재함 › 휴직 목록 탭과 휴직 관리 화면이 함께 쓴다. 상태 보기는 기본 "전체"이고, 주소에 ?status=pending 이 있으면
+ * (휴직 결재 알림·메일의 바로가기) 결재 대기로 연다. 그 값은 읽은 뒤 주소에서 지운다(메뉴로 다시 오면 "전체").
  *
  * @param active 이 목록을 보고 있는지(←/→ 페이지 넘기기를 이 목록에서만)
  */
 export default function AbsenceListTab({ active }: { active: boolean }) {
   const canManage = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
   const today = todayString();
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [params, setParams] = useSearchParams();
+  const linkedStatus = linkedFilter(params.get("status"));
+  const [statusFilter, setStatusFilter] = useState(() => linkedStatus ?? "all");
   // 휴직은 길어서 기간은 비워 두면 조건 없음(휴가 목록처럼 올해로 묶지 않는다)
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -81,6 +99,30 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
   const [page, setPage] = useState(0);
   const [changingEnd, setChangingEnd] = useState<LeaveOfAbsence | null>(null);
   const [cancelling, setCancelling] = useState<LeaveOfAbsence | null>(null);
+  const [approving, setApproving] = useState<LeaveOfAbsence | null>(null);
+  const [rejecting, setRejecting] = useState<LeaveOfAbsence | null>(null);
+
+  // 바로가기의 ?status= 는 한 번 읽고 지운다(이미 이 목록을 보고 있을 때 알림을 눌러도 바뀌게)
+  const hasStatusParam = params.has("status");
+  useEffect(() => {
+    if (!hasStatusParam) return;
+    if (linkedStatus) {
+      setStatusFilter(linkedStatus);
+      setPage(0);
+    }
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("status");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [hasStatusParam, linkedStatus, setParams]);
+
+  // 내가 결재할 수 있는 휴직 신청(결재 대기 목록·메뉴 건수와 같은 데이터): 이 줄들에만 승인·반려
+  const { data: decidable = [] } = useQuery({ queryKey: PENDING_ABSENCES_KEY, queryFn: absenceApi.pending });
+  const decidableIds = new Set(decidable.map((a) => a.id));
 
   const statuses = STATUS_FILTERS.find((f) => f.value === statusFilter)?.statuses ?? [];
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -108,7 +150,7 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
   }, [data, page]);
 
   const rows = data?.content ?? [];
-  const columns = canManage ? 9 : 8;
+  const columns = 9;
 
   return (
     <div className="space-y-4">
@@ -185,7 +227,8 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
                   <TableHead className="w-[150px]">상태</TableHead>
                   <TableHead className="w-[160px]">처리</TableHead>
                   <TableHead>사유</TableHead>
-                  {canManage && <TableHead className="w-[150px] text-right">관리</TableHead>}
+                  {/* 결재(결재 대기 중 내가 결재할 신청) · 관리(확정된 휴직, 인사관리자·시스템 관리자) */}
+                  <TableHead className="w-[150px] text-right">{canManage ? "결재 · 관리" : "결재"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -231,25 +274,33 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
                         <TableCell className="truncate text-muted-foreground" title={a.reason ?? ""}>
                           {a.reason || "-"}
                         </TableCell>
-                        {canManage && (
-                          <TableCell className="text-right">
-                            {a.status === "APPROVED" && (
-                              <div className="flex justify-end gap-1">
-                                <Button size="sm" variant="ghost" className={ROW_BUTTON} onClick={() => setChangingEnd(a)}>
-                                  기간 변경
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className={`${ROW_BUTTON} text-destructive hover:text-destructive`}
-                                  onClick={() => setCancelling(a)}
-                                >
-                                  취소
-                                </Button>
-                              </div>
-                            )}
-                          </TableCell>
-                        )}
+                        <TableCell className="text-right">
+                          {a.status === "PENDING" && decidableIds.has(a.id) && (
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" className={ROW_BUTTON} onClick={() => setApproving(a)}>
+                                <Check className="h-4 w-4" /> 승인
+                              </Button>
+                              <Button size="sm" variant="outline" className={ROW_BUTTON} onClick={() => setRejecting(a)}>
+                                <X className="h-4 w-4" /> 반려
+                              </Button>
+                            </div>
+                          )}
+                          {canManage && a.status === "APPROVED" && (
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" variant="ghost" className={ROW_BUTTON} onClick={() => setChangingEnd(a)}>
+                                기간 변경
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className={`${ROW_BUTTON} text-destructive hover:text-destructive`}
+                                onClick={() => setCancelling(a)}
+                              >
+                                취소
+                              </Button>
+                            </div>
+                          )}
+                        </TableCell>
                       </TableRow>
                     );
                   })
@@ -292,7 +343,127 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
 
       {changingEnd && <EndDateDialog absence={changingEnd} onClose={() => setChangingEnd(null)} />}
       {cancelling && <CancelDialog absence={cancelling} onClose={() => setCancelling(null)} />}
+      {approving && <AbsenceApproveDialog absence={approving} onClose={() => setApproving(null)} />}
+      {rejecting && <AbsenceRejectDialog absence={rejecting} onClose={() => setRejecting(null)} />}
     </div>
+  );
+}
+
+/**
+ * 승인 확인 창: 승인하면 휴직이 확정되어 신청자는 휴직 기간에 로그인할 수 없다. 휴직 기간과 겹치는 신청자의 휴가가
+ * 어떻게 되는지(반려·취소, 그대로 두는 휴가)와 연차 영향을 먼저 보여 준다(휴직 결정 7·8). 처리할 휴가가 있으면 버튼이
+ * "승인하고 N건 처리"로 바뀐다(금지 기간 저장 창과 같은 방식).
+ */
+function AbsenceApproveDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const impact = useAbsenceImpact(["approve", absence.id], () => absenceApi.absenceImpact(absence.id), true);
+  const affected = impactCounts(impact.data).total;
+  const approve = useMutation({
+    mutationFn: () => absenceApi.approve(absence.id),
+    onSuccess: (a) => {
+      toast({
+        title: `${a.employeeName}님의 ${a.typeName}을(를) 승인했습니다.`,
+        description: affected > 0 ? `겹치는 휴가 ${affected}건을 반려·취소했습니다.` : undefined,
+        variant: "success",
+      });
+      invalidateAbsenceData(qc);
+      onClose();
+    },
+    onError: (e) => {
+      toast({ title: extractErrorMessage(e), variant: "destructive" });
+      if (isAlreadyProcessed(e)) {
+        invalidateAbsenceData(qc);
+        onClose();
+      }
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>휴직 승인</DialogTitle>
+          <DialogDescription>
+            {absenceSummary(absence)} — 승인하면 휴직 기간에는 로그인할 수 없습니다.
+          </DialogDescription>
+        </DialogHeader>
+        <AbsenceImpactSection impact={impact.data} loading={impact.isLoading} error={impact.error} when="승인하면" />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            닫기
+          </Button>
+          <Button
+            variant={affected > 0 ? "destructive" : "default"}
+            onClick={() => approve.mutate()}
+            disabled={approve.isPending || impact.isFetching || !!impact.error}
+          >
+            <Check className="h-4 w-4" /> {affected > 0 ? `승인하고 ${affected}건 처리` : "승인"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** 반려 사유 창(사유 필수). 사유는 신청자에게 알림과 메일로 전달된다 */
+function AbsenceRejectDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [reason, setReason] = useState("");
+  const reject = useMutation({
+    mutationFn: () => absenceApi.reject(absence.id, reason.trim()),
+    onSuccess: () => {
+      toast({ title: "휴직 신청을 반려했습니다.", variant: "success" });
+      invalidateAbsenceData(qc);
+      onClose();
+    },
+    onError: (e) => {
+      toast({ title: extractErrorMessage(e), variant: "destructive" });
+      if (isAlreadyProcessed(e)) {
+        invalidateAbsenceData(qc);
+        onClose();
+      }
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>휴직 반려</DialogTitle>
+          <DialogDescription>{absenceSummary(absence)}</DialogDescription>
+        </DialogHeader>
+        {absence.reason && (
+          <p className="whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-sm">
+            <span className="text-muted-foreground">신청 사유: </span>
+            {absence.reason}
+          </p>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="absence-reject-reason">반려 사유</Label>
+          <textarea
+            id="absence-reject-reason"
+            rows={3}
+            maxLength={ABSENCE_REASON_MAX}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="사유를 입력하세요"
+            className={TEXTAREA_CLASS}
+            autoFocus
+          />
+          <p className="text-xs text-muted-foreground">반려 사유는 신청자에게 알림과 메일로 전달됩니다.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            닫기
+          </Button>
+          <Button variant="destructive" onClick={() => reject.mutate()} disabled={!reason.trim() || reject.isPending}>
+            반려
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

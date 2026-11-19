@@ -60,6 +60,8 @@ function actionOf(n: AppNotification): { to: string; label: string; primary?: bo
     case "/approvals":
     case "/approvals?tab=award":
     case "/approvals?tab=absence":
+    case "/approvals?tab=absence-list":
+    case "/approvals?tab=absence-list&status=pending":
       return { to, label: "결재 보기" };
     case "/my-leaves":
       return { to, label: "내 휴가 확인하기" };
