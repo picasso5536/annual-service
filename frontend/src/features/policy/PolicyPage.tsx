@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import { AlertTriangle, Ban, CalendarRange, CheckCircle2, FileText, Info, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
@@ -32,7 +32,7 @@ import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort, type SortValue } from "@/lib/useTableSort";
 import { useServerForm } from "@/lib/useServerForm";
 import { futureLeaveWarning } from "@/lib/futureLeaveWarning";
-import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
+import { POLICY_TABS, movedPolicyTabPath, sectionOf } from "@/lib/pageSections";
 import { policyTabMeta } from "./policyNav";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
@@ -78,7 +78,6 @@ import AutomationTab from "./AutomationTab";
 import BackupTab from "./BackupTab";
 import AwardItemsCard from "@/features/award/AwardItemsCard";
 import PositionTab from "./PositionTab";
-import AbsenceTypeTab from "./AbsenceTypeTab";
 
 const PORTION_LABEL: Record<LeavePortion, string> = {
   FULL: "종일",
@@ -95,6 +94,15 @@ const DEDUCTION_MODE_DESC: Record<AnnualDeductionMode, string> = {
 };
 
 export default function PolicyPage() {
+  // 운영 › 관리로 옮긴 탭의 예전 주소(?tab=types|absence|rules|blackout, 알림·메일·즐겨찾기)는 새 화면으로 바꾼다
+  // (2026-11-19 사용자 요청). 방문 기록에는 예전 주소를 남기지 않는다
+  const [params] = useSearchParams();
+  const moved = movedPolicyTabPath(params.get("tab"));
+  if (moved) return <Navigate to={moved} replace />;
+  return <PolicyTabs />;
+}
+
+function PolicyTabs() {
   // ?tab=backup 처럼 주소로 탭을 열 수 있다(알림의 "백업 확인하기"). 탭 이름은 상단 위치 표시와 같이 쓴다
   const [params, setParams] = useSearchParams();
   const tab = sectionOf(POLICY_TABS, params.get("tab")).value;
@@ -102,8 +110,6 @@ export default function PolicyPage() {
   // 한 번 연 탭은 다른 탭으로 옮겨도 숨기기만 하고 그대로 둔다: 저장하지 않은 입력이 탭을 옮기는 순간 사라졌다
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
-  /** 넓은 화면 제목 줄 오른쪽 자리: 고른 탭이 주 버튼을 여기에 띄운다 */
-  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const panel = (value: string, content: React.ReactNode) =>
     visited.has(value) && (
       <TabsContent value={value} forceMount className="data-[state=inactive]:hidden">
@@ -115,15 +121,12 @@ export default function PolicyPage() {
       {/* 1280px 미만: 화면 제목 + 가로 탭. 그 이상: 탭 목록은 두 번째 사이드바(PolicySideNav)라 고른 탭 이름·설명을 제목으로 */}
       <div className="xl:hidden">
         <h1 className="text-2xl font-bold">시스템 설정</h1>
-        <p className="text-sm text-muted-foreground">연차 운영 정책과 휴가 종류를 설정합니다.</p>
+        <p className="text-sm text-muted-foreground">연차 운영 정책과 직급·공휴일·자동 작업·백업을 설정합니다.</p>
       </div>
-      <div className="hidden items-end justify-between gap-4 xl:flex">
-        <div>
-          <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
-          <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
-        </div>
-        {/* 탭의 주 버튼(예: 휴가 종류 추가)을 제목과 같은 줄 오른쪽에 둔다(2026-10-21 사용자 요청) */}
-        <div ref={setHeaderActions} className="shrink-0" />
+      {/* 제목 줄 오른쪽 주 버튼 자리는 휴가 종류 탭만 썼다: 그 탭이 관리 › 휴가 종류로 옮겨 가며 그 화면으로(2026-11-19) */}
+      <div className="hidden xl:block">
+        <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
+        <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
       </div>
       <Tabs value={tab} onValueChange={changeTab}>
         <TabsList className="h-auto flex-wrap xl:hidden">
@@ -134,11 +137,7 @@ export default function PolicyPage() {
           ))}
         </TabsList>
         {panel("policy", <PolicyTab />)}
-        {panel("types", <LeaveTypeTab headerActions={tab === "types" ? headerActions : null} />)}
-        {panel("absence", <AbsenceTypeTab />)}
         {panel("positions", <PositionTab />)}
-        {panel("rules", <RulesTab />)}
-        {panel("blackout", <BlackoutTab />)}
         {panel("holidays", <HolidayTab />)}
         {panel("promotion", <PromotionTab />)}
         {panel("automation", <AutomationTab />)}
@@ -422,7 +421,7 @@ function PolicyTab() {
           </div>
         </div>
       </PolicyCard>
-      {/* 5번 "사용 금지 기간을 등록할 때 겹치는 기존 휴가"는 블랙아웃 탭으로 옮겼다(2026-11-19 사용자 요청, BlackoutConflictCard).
+      {/* 5번 "사용 금지 기간을 등록할 때 겹치는 기존 휴가"는 블랙아웃 화면(지금은 관리 › 블랙아웃)으로 옮겼다(2026-11-19 사용자 요청, BlackoutConflictCard).
           값은 이 폼에도 그대로 들어 있어 정책 저장 때 함께 보낸다 */}
     </div>
     {/* 정책 요약 아래에 정책 저장·전 직원 부여를 한 줄씩 꽉 차게 쌓는다(2026-10-28 사용자 그림). 넓은 화면에서는 요약과 함께
@@ -729,8 +728,10 @@ function ToggleRow({
   );
 }
 
-/** @param headerActions 넓은 화면 제목 줄 오른쪽 자리(이 탭을 보고 있을 때만). 있으면 "휴가 종류 추가"를 거기에 띄운다 */
-function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null }) {
+/**
+ * 관리 › 휴가 종류 화면(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김).
+ * @param headerActions 넓은 화면 제목 줄 오른쪽 자리(이 탭을 보고 있을 때만). 있으면 "휴가 종류 추가"를 거기에 띄운다 */
+export function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null }) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -1033,7 +1034,8 @@ function LeaveTypeDialog({
   );
 }
 
-function RulesTab() {
+/** 관리 › 포상 · 경조사 · 공가 화면(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김) */
+export function RulesTab() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -1233,7 +1235,8 @@ function SpecialRuleCard({
   );
 }
 
-function BlackoutTab() {
+/** 관리 › 블랙아웃 화면(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김) */
+export function BlackoutTab() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -1337,7 +1340,7 @@ function BlackoutTab() {
 
 /**
  * 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식. 예전엔 연차 정책 탭 5번 상자였고, 2026-11-19 사용자 요청으로
- * 블랙아웃 탭 금지 기간 표 아래로 옮겼다. 이 탭에는 저장 버튼이 없어 고르는 즉시 저장한다(값은 연차 정책 한 줄의 칸이라
+ * 블랙아웃 탭 금지 기간 표 아래로 옮겼다(그 탭은 같은 날 관리 › 블랙아웃으로). 이 화면에는 저장 버튼이 없어 고르는 즉시 저장한다(값은 연차 정책 한 줄의 칸이라
  * 지금 정책 전체에 이 칸만 바꿔 보낸다. 연차 정책 탭에 저장 안 한 입력이 있으면 그 탭이 "다른 곳에서 바뀜"을 알린다).
  */
 function BlackoutConflictCard() {
@@ -1413,7 +1416,7 @@ function RuleTable({
   containerClassName = TABLE_SCROLL_BOX,
 }: {
   headers: string[];
-  /** 표 스크롤 상자 클래스. 기본은 높이 상한(TABLE_SCROLL_BOX), 시스템 설정 카드들은 높이 고정(TABLE_FIXED_BOX) */
+  /** 표 스크롤 상자 클래스. 기본은 높이 상한(TABLE_SCROLL_BOX), 포상 · 경조사 · 공가·블랙아웃 카드들은 높이 고정(TABLE_FIXED_BOX) */
   containerClassName?: string;
   /** values: 열마다 정렬에 쓸 값(숫자·날짜 등). 없으면 화면 글자로 정렬 */
   rows: { id: number; cells: string[]; values?: SortValue[]; titles?: (string | undefined)[] }[];

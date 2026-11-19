@@ -6,6 +6,7 @@ import { safeReturnPath } from "@/api/client";
 import { notificationApi } from "@/api/leave";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dateFormat";
+import { MANAGED_SETTINGS, movedPolicyTabPath } from "@/lib/pageSections";
 import { cn } from "@/lib/utils";
 
 /** 확인하지 않은 알림 수(종 배지·상단 안내가 함께 씀). 1분마다 새로 받는다. */
@@ -56,6 +57,10 @@ function actionOf(n: AppNotification): { to: string; label: string; primary?: bo
     return { to, label: "결재하러 가기", primary: true };
   }
   if (n.type.startsWith("BACKUP_")) return { to: "/admin/policy?tab=backup", label: "백업 확인하기" };
+  // 시스템 설정에서 관리로 옮긴 네 화면(2026-11-19 사용자 요청). 예전 주소(/admin/policy?tab=types 등)도 새 주소로 바로 보낸다
+  const moved = to.startsWith("/admin/policy?") ? movedPolicyTabPath(new URLSearchParams(to.slice(to.indexOf("?"))).get("tab")) : null;
+  const setting = Object.values(MANAGED_SETTINGS).find((s) => s.to === (moved ?? to));
+  if (setting) return { to: setting.to, label: `${setting.label} 보기` };
   switch (to) {
     case "/approvals":
     case "/approvals?tab=award":

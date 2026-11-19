@@ -2,12 +2,16 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Award,
+  Ban,
   Building2,
   CalendarSearch,
   CirclePause,
   ClipboardList,
   Gift,
   Inbox,
+  ScrollText,
+  Tag,
+  UserMinus,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -15,7 +19,7 @@ import { useAuthStore } from "@/store/auth";
 import { leaveApi } from "@/api/leave";
 import { awardApi } from "@/api/awards";
 import { PENDING_ABSENCES_KEY, absenceApi } from "@/api/absences";
-import { approvalSectionOf, approvalTabs } from "@/lib/pageSections";
+import { MANAGED_SETTINGS, approvalSectionOf, approvalTabs } from "@/lib/pageSections";
 import { roleIncludes } from "@/types";
 import {
   SecondNavTabs,
@@ -26,8 +30,10 @@ import {
 
 /**
  * 운영 › 관리(2026-11-19 사용자 결정): 메뉴에는 "관리" 하나만 두고, 누르면 두 번째 사이드바(좁은 화면은 가로 탭)에
- * "결재"(예전 결재함의 탭들)와 "관리"(사용자·부서·포상·휴직 관리)를 묶어 보여 준다.
- * 주소는 예전 그대로다(/approvals?tab=…, /admin/employees …): 알림·메일이 이 주소로 연결한다.
+ * "결재"(예전 결재함의 탭들)와 "관리"(사용자·부서·포상·휴직 관리, 그리고 시스템 설정에서 옮긴 휴가 종류·휴직 종류·
+ * 포상 · 경조사 · 공가·블랙아웃)를 묶어 보여 준다.
+ * 주소는 예전 그대로다(/approvals?tab=…, /admin/employees …): 알림·메일이 이 주소로 연결한다. 시스템 설정에서 옮긴 네 화면은
+ * 새 주소(/admin/leave-types …)이고, 예전 주소(/admin/policy?tab=types …)는 새 주소로 바뀐다(PolicyPage).
  */
 
 const APPROVALS_PATH = "/approvals";
@@ -48,6 +54,11 @@ const MANAGE_ITEMS: { key: string; label: string; icon: LucideIcon; to: string }
   { key: "awards", label: "포상 관리", icon: Gift, to: "/admin/awards" },
   // 휴직 기록 찾기·직접 등록·기간 변경·취소(2026-11-17 결정 4·5). 휴직 신청 결재는 결재 › 휴직 목록(여기서도 된다)
   { key: "absences", label: "휴직 관리", icon: CirclePause, to: "/admin/absences" },
+  // 시스템 설정의 탭이던 네 화면(2026-11-19 사용자 요청: 관리 묶음으로, 휴직 관리 다음에 이 순서로)
+  { key: "leave-types", ...MANAGED_SETTINGS.types, icon: Tag },
+  { key: "absence-types", ...MANAGED_SETTINGS.absence, icon: UserMinus },
+  { key: "leave-rules", ...MANAGED_SETTINGS.rules, icon: ScrollText },
+  { key: "blackouts", ...MANAGED_SETTINGS.blackout, icon: Ban },
 ];
 
 const ADMIN_PATHS = [APPROVALS_PATH, ...MANAGE_ITEMS.map((i) => i.to)];

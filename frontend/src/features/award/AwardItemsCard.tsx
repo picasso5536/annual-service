@@ -36,9 +36,10 @@ function validDays(days: number): boolean {
 }
 
 /**
- * "일반 포상" 카드: 항목(이름 | 설명 | 일수). 시스템 설정 › 포상 탭과 포상 관리 › 포상 항목 두 곳에 보인다(2026-10-26).
+ * "일반 포상" 카드: 항목(이름 | 설명 | 일수). 관리 › 포상 · 경조사 · 공가와 포상 관리 › 포상 항목 두 곳에 보인다(2026-10-26.
+ * 앞쪽은 예전 시스템 설정 › 포상 탭, 2026-11-19 사용자 요청으로 관리로 옮김).
  * 신청 자동 승인 스위치는 이 카드에 없고 포상 관리 › 자동 승인 탭에 따로 있다(2026-11-19 사용자 요청).
- * 시스템 설정에서는 표 높이를 고정한다(fixedHeight: 옆 카드들과 같은 크기, 항목이 늘어도 카드가 커지지 않음).
+ * 포상 · 경조사 · 공가 화면에서는 표 높이를 고정한다(fixedHeight: 옆 카드들과 같은 크기, 항목이 늘어도 카드가 커지지 않음).
  * 항목을 바꾸거나 지워도 이미 있는 신청·지급 기록은 그때 값으로 남는다.
  */
 export default function AwardItemsCard({ fixedHeight = false }: { fixedHeight?: boolean }) {
@@ -65,7 +66,7 @@ export default function AwardItemsCard({ fixedHeight = false }: { fixedHeight?: 
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
-        {/* 표 상자는 카드 아래까지 채운다(시스템 설정에서 네 카드 높이를 맞출 때, 2026-11-19) */}
+        {/* 표 상자는 카드 아래까지 채운다(포상 · 경조사 · 공가 화면에서 네 카드 높이를 맞출 때, 2026-11-19) */}
         <div className="flex-1 overflow-hidden rounded-md border">
           {/* 한 줄로 두고 좁으면 좌우로 민다. 항목이 많아지면 카드가 길어지지 않고 이 상자 안에서 스크롤 */}
           <Table className="whitespace-nowrap" containerClassName={fixedHeight ? TABLE_FIXED_BOX : TABLE_SCROLL_BOX}>

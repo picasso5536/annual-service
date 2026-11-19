@@ -13,6 +13,7 @@ import MyInfoPage from "@/features/me/MyInfoPage";
 import DepartmentPage from "@/features/department/DepartmentPage";
 import EmployeePage from "@/features/employee/EmployeePage";
 import PolicyPage from "@/features/policy/PolicyPage";
+import { AbsenceTypesPage, BlackoutsPage, LeaveRulesPage, LeaveTypesPage } from "@/features/policy/ManagedSettingPages";
 import MyLeavesPage from "@/features/leave/MyLeavesPage";
 import ApprovalsPage from "@/features/leave/ApprovalsPage";
 import TeamPage from "@/features/team/TeamPage";
@@ -76,6 +77,11 @@ export default function App() {
             <Route path="admin/audit" element={<AuditLogPage />} />
             <Route path="admin/awards" element={<AwardsPage />} />
             <Route path="admin/absences" element={<AbsencesPage />} />
+            {/* 시스템 설정 탭이던 네 화면(2026-11-19 사용자 요청: 운영 › 관리로). 예전 ?tab= 주소는 PolicyPage 가 여기로 바꾼다 */}
+            <Route path="admin/leave-types" element={<LeaveTypesPage />} />
+            <Route path="admin/absence-types" element={<AbsenceTypesPage />} />
+            <Route path="admin/leave-rules" element={<LeaveRulesPage />} />
+            <Route path="admin/blackouts" element={<BlackoutsPage />} />
           </Route>
         </Route>
 

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 휴직 종류 관리(시스템 설정 › 휴직 종류, 2026-11-17 결정 2): 추가·수정·순서 바꾸기·지우기.
+ * 휴직 종류 관리(관리 › 휴직 종류, 2026-11-17 결정 2. 2026-11-19 시스템 설정에서 옮김): 추가·수정·순서 바꾸기·지우기.
  * <ul>
  *   <li>이름은 앞뒤 공백을 빼고 1~60자, 겹치지 않는다.</li>
  *   <li>최대 기간은 한 번 신청의 상한이다. 숫자와 단위를 함께 두거나 함께 비우고(비우면 제한 없음), 일은 1~3650,

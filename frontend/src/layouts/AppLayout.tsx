@@ -64,7 +64,8 @@ interface NavItem {
   /** 메뉴 묶음: 업무, 운영, 계정(아래 내 이름 메뉴에서도 연다). 묶음마다 접고 펼 수 있다 */
   group: "work" | "admin" | "account";
   /**
-   * 운영 › 관리: 결재와 사용자·부서·포상·휴직 관리를 두 번째 사이드바로 묶은 항목(adminNav.tsx).
+   * 운영 › 관리: 결재와 사용자·부서·포상·휴직 관리, 시스템 설정에서 옮긴 휴가 종류 등 네 설정 화면(2026-11-19 사용자 요청)을
+   * 두 번째 사이드바로 묶은 항목(adminNav.tsx).
    * 갈 곳(to)과 보일지는 역할에 따라 정해지고, 그 화면들 어디에 있든 선택된 것으로 칠한다
    */
   adminNav?: boolean;
@@ -76,7 +77,8 @@ const NAV: NavItem[] = [
   { to: "/my-leaves", label: "내 휴가", icon: CalendarCheck2, group: "work" },
   // 사원은 같은 부서 동료 현황만(2026-10-21 사용자 요청)
   { to: "/team", label: "팀", icon: UsersRound, group: "work" },
-  // 예전 결재함·사용자 관리·부서 관리·포상 관리·휴직 관리를 하나로(2026-11-19 사용자 결정). to 는 역할별 첫 화면으로 바뀐다
+  // 예전 결재함·사용자 관리·부서 관리·포상 관리·휴직 관리를 하나로(2026-11-19 사용자 결정, 같은 날 시스템 설정의 휴가 종류·휴직 종류·
+  // 포상 · 경조사 · 공가·블랙아웃도 여기로). to 는 역할별 첫 화면으로 바뀐다
   { to: "/approvals", label: "관리", icon: Briefcase, group: "admin", adminNav: true },
   // 팀장은 맡은 팀(하위 포함) 범위로 본다(2026-10-23 사용자 요청)
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 휴직 종류(시스템 설정 › 휴직 종류, 2026-11-17 결정 2). 목록은 로그인한 누구나(사원이 휴직을 신청할 때 고른다),
+ * 휴직 종류(관리 › 휴직 종류, 2026-11-17 결정 2. 2026-11-19 사용자 요청으로 시스템 설정에서 옮김). 목록은 로그인한 누구나(사원이 휴직을 신청할 때 고른다),
  * 추가·수정·순서 바꾸기·지우기는 인사관리자·시스템 관리자만(휴가 종류·직급과 같다).
  */
 @Tag(name = "AbsenceType", description = "휴직 종류")

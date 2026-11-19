@@ -7,19 +7,37 @@ export interface PageSection {
   label: string;
 }
 
-/** 시스템 설정(/admin/policy?tab=) */
+/**
+ * 시스템 설정(/admin/policy?tab=). 휴가 종류·휴직 종류·포상 · 경조사 · 공가·블랙아웃은 운영 › 관리로 옮겼다
+ * (2026-11-19 사용자 요청, MANAGED_SETTINGS)
+ */
 export const POLICY_TABS: PageSection[] = [
   { value: "policy", label: "연차 정책" },
-  { value: "types", label: "휴가 종류" },
-  { value: "absence", label: "휴직 종류" },
   { value: "positions", label: "직급" },
-  { value: "rules", label: "포상 · 경조사 · 공가" },
-  { value: "blackout", label: "블랙아웃" },
   { value: "holidays", label: "공휴일" },
   { value: "promotion", label: "촉진 · 미사용" },
   { value: "automation", label: "자동화" },
   { value: "backup", label: "백업" },
 ];
+
+/**
+ * 운영 › 관리의 설정 화면(2026-11-19 사용자 요청: 시스템 설정의 탭이던 것을 관리 두 번째 사이드바 "관리" 묶음으로 옮김).
+ * 키는 예전 시스템 설정 탭 값이다: 예전 주소(/admin/policy?tab=types …, 알림·메일·즐겨찾기)를 새 주소로 바꿀 때 쓴다.
+ */
+export const MANAGED_SETTINGS = {
+  types: { to: "/admin/leave-types", label: "휴가 종류" },
+  absence: { to: "/admin/absence-types", label: "휴직 종류" },
+  rules: { to: "/admin/leave-rules", label: "포상 · 경조사 · 공가" },
+  blackout: { to: "/admin/blackouts", label: "블랙아웃" },
+} as const satisfies Record<string, { to: string; label: string }>;
+
+export type ManagedSettingKey = keyof typeof MANAGED_SETTINGS;
+
+/** 예전 시스템 설정 탭(?tab=types 등)이 옮겨 간 새 주소. 옮기지 않은 탭이면 null */
+export function movedPolicyTabPath(tab: string | null | undefined): string | null {
+  const v = tab?.toLowerCase();
+  return v && Object.prototype.hasOwnProperty.call(MANAGED_SETTINGS, v) ? MANAGED_SETTINGS[v as ManagedSettingKey].to : null;
+}
 
 /** 내 휴가(/my-leaves?tab=) */
 export const MY_LEAVES_TABS: PageSection[] = [
@@ -32,7 +50,7 @@ export const MY_LEAVES_TABS: PageSection[] = [
 export const AWARD_TABS: PageSection[] = [
   { value: "grant", label: "지급" },
   { value: "history", label: "기록 · 회수" },
-  // 시스템 설정 › 포상 탭과 같은 카드(두 곳 모두, 2026-10-26 사용자 결정)
+  // 관리 › 포상 · 경조사 · 공가와 같은 카드(두 곳 모두, 2026-10-26 사용자 결정. 2026-11-19 시스템 설정에서 옮김)
   { value: "items", label: "포상 항목" },
   // 포상 신청 자동 승인 스위치. 예전엔 포상 항목 탭 맨 위에 있었다(2026-11-19 사용자 요청으로 따로 탭)
   { value: "auto", label: "자동 승인" },
