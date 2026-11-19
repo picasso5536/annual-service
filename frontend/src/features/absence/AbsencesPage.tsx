@@ -66,7 +66,7 @@ export default function AbsencesPage() {
  * 직원과 기간을 고르면 등록할 때 반려·취소될 그 직원의 휴가와 그대로 두는 휴가(이미 지난 휴가)를 보여 주고(결정 7), 처리할 휴가가 있으면
  * 등록 버튼이 "등록하고 N건 처리"로 바뀐다(금지 기간 저장 창과 같은 방식).
  */
-function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
+export function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();

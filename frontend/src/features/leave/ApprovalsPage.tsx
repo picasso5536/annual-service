@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import QueryError from "@/components/QueryError";
 import axios from "axios";
-import { AlertTriangle, CalendarPlus, Check, X, Inbox, Search } from "lucide-react";
+import { AlertTriangle, CalendarPlus, Check, CirclePause, X, Inbox, Search } from "lucide-react";
 import { leaveApi } from "@/api/leave";
 import { AwardApprovalTab } from "@/features/award/AwardsPage";
 import AbsenceApprovalTab from "@/features/absence/AbsenceApprovalTab";
@@ -49,6 +49,7 @@ import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatS
 import { formatDateTime } from "@/lib/dateFormat";
 import LeaveListTab from "./LeaveListTab";
 import LeaveRegisterDialog from "./LeaveRegisterDialog";
+import { AbsenceRegisterDialog } from "@/features/absence/AbsencesPage";
 
 /** 결재 창: review = 신청 내용을 보고 승인(또는 반려로 넘어감), reject = 반려 사유 입력 */
 type DecisionTarget = { req: LeaveRequest; step: "review" | "reject" };
@@ -106,6 +107,7 @@ export default function ApprovalsPage() {
   const tabs = approvalTabs(canRegister);
   const current = sectionOf(tabs, params.get("tab"));
   const tab = current.value;
+  const absenceTab = tab === "absence" || tab === "absence-list";
 
   const [deciding, setDeciding] = useState<DecisionTarget | null>(null);
 
@@ -151,11 +153,17 @@ export default function ApprovalsPage() {
             휴가·휴직 신청{canRegister && "과 포상 신청"}을 승인하거나 반려합니다. 결재자 한 명이 승인하면 확정됩니다.
           </p>
         </div>
-        {canRegister && (
-          <Button onClick={() => setRegistering(true)}>
-            <CalendarPlus className="h-4 w-4" /> 휴가 직접 등록
-          </Button>
-        )}
+        {/* 휴직 결재·휴직 목록에서는 휴직 강제 등록(휴직 관리와 같은 창), 나머지 탭은 휴가 직접 등록(2026-11-19 사용자 요청) */}
+        {canRegister &&
+          (absenceTab ? (
+            <Button onClick={() => setRegistering(true)}>
+              <CirclePause className="h-4 w-4" /> 휴직 강제 등록
+            </Button>
+          ) : (
+            <Button onClick={() => setRegistering(true)}>
+              <CalendarPlus className="h-4 w-4" /> 휴가 직접 등록
+            </Button>
+          ))}
       </div>
 
       {/* 탭은 주소(?tab=list)와 맞춘다: 상단 위치 표시와 두 번째 사이드바가 지금 탭을 보여 준다 */}
@@ -352,7 +360,12 @@ export default function ApprovalsPage() {
         />
       )}
 
-      {registering && <LeaveRegisterDialog onClose={() => setRegistering(false)} />}
+      {registering &&
+        (absenceTab ? (
+          <AbsenceRegisterDialog onClose={() => setRegistering(false)} />
+        ) : (
+          <LeaveRegisterDialog onClose={() => setRegistering(false)} />
+        ))}
     </div>
   );
 }
