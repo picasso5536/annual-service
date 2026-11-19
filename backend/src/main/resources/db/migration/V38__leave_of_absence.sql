@@ -25,19 +25,26 @@ CREATE TABLE absence_types (
     CONSTRAINT chk_absence_types_max_amount CHECK (max_amount IS NULL OR max_amount BETWEEN 1 AND 3650)
 );
 
--- 기본 휴직 종류 네 가지(결정 2). 마이그레이션에서 한 번만 넣는다: 이미 쓰던 DB 에도 들어가고, 관리자가 지운 종류가
--- 재시작 때 되살아나지 않는다. 육아휴직 상한은 조건(부모 각각 3개월 이상 등)을 시스템이 모르므로 최대치 18개월이다.
+-- 기본 휴직 종류 다섯 가지(결정 2, 2026-11-19 사용자 결정). 마이그레이션에서 한 번만 넣는다: 이미 쓰던 DB 에도 들어가고,
+-- 관리자가 지운 종류가 재시작 때 되살아나지 않는다.
+--   육아휴직: 출근으로 봄(근로기준법 제60조 제6항). 조건(부모 각각 3개월 이상 등)을 시스템이 모르므로 상한은 최대치 18개월이다.
+--   가족돌봄휴직: 남녀고용평등법 제22조의2, 연 합계 90일. 시스템의 최대 기간은 한 번 신청의 상한이라 연 합계로는 막지 않고,
+--     결재자에게 같은 해 같은 종류의 사용 일수를 보여 준다.
+--   업무상 재해 휴직: 출근으로 봄(근로기준법 제60조 제6항).
+--   병역 휴직: 병역법 제74조. 법제처 해석(20-0289)에 따라 소정근로일수에서 빼므로 "비율로 줄임"이다.
+--   약정 휴직(개인 사유): 회사와 약정한 휴직. 사유 필수.
 INSERT INTO absence_types (name, category, counts_as_attendance, max_amount, max_unit, reason_required, sort_order) VALUES
-    ('육아휴직',         'STATUTORY',   TRUE,  18,   'MONTHS', FALSE, 0),
-    ('업무상 재해 휴직', 'STATUTORY',   TRUE,  NULL, NULL,     FALSE, 1),
-    ('가족돌봄휴직',     'STATUTORY',   FALSE, 90,   'DAYS',   FALSE, 2),
-    ('약정 휴직',        'CONTRACTUAL', FALSE, NULL, NULL,     TRUE,  3);
+    ('육아휴직',             'STATUTORY',   TRUE,  18,   'MONTHS', FALSE, 0),
+    ('가족돌봄휴직',         'STATUTORY',   FALSE, 90,   'DAYS',   FALSE, 1),
+    ('업무상 재해 휴직',     'STATUTORY',   TRUE,  NULL, NULL,     FALSE, 2),
+    ('병역 휴직',            'STATUTORY',   FALSE, NULL, NULL,     FALSE, 3),
+    ('약정 휴직(개인 사유)', 'CONTRACTUAL', FALSE, NULL, NULL,     TRUE,  4);
 
 -- 휴직 기록: 사원 신청(REQUEST, 결재 대기에서 시작)과 인사관리자 강제 등록(REGISTER, 처음부터 승인).
 -- 종류 이름·구분·연차 계산은 신청 시점 값을 남긴다(종류를 나중에 바꾸거나 지워도 지난 계산은 그대로).
 -- 날짜는 겹침 조회를 하려고 평문 DATE 로 둔다. 사유·반려 사유·취소 사유는 개인정보라 앱이 암호화해 넣으므로 TEXT 다(V33 과 같다).
 -- 상태: 결재 대기(PENDING) · 승인(APPROVED) · 반려(REJECTED) · 철회(WITHDRAWN, 사원이 대기 중에) · 취소(CANCELLED, 인사관리자).
--- 조기 복직은 인사관리자가 end_date 를 앞당긴다(따로 칸이 없다). 한 사람의 대기·승인 휴직끼리 겹침 금지는 앱이 지킨다.
+-- 기간 변경(조기 복직·연장)은 인사관리자가 end_date 를 바꾼다(따로 칸이 없다). 한 사람의 대기·승인 휴직끼리 겹침 금지는 앱이 지킨다.
 CREATE TABLE leave_of_absences (
     id                    BIGSERIAL PRIMARY KEY,
     employee_id           BIGINT      NOT NULL,

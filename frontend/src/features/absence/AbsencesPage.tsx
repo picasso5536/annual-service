@@ -24,9 +24,9 @@ import AbsenceListTab from "./AbsenceListTab";
 import { AbsenceFields, EMPTY_ABSENCE_FORM, absenceFormProblem, type AbsenceFormValues } from "./absenceUi";
 
 /**
- * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆): 휴직 기록 찾기, 강제 등록(결재 없이 바로 확정), 확정된 휴직의 조기 복직·취소
+ * 휴직 관리(인사관리자·시스템 관리자, 포상 관리 옆): 휴직 기록 찾기, 강제 등록(결재 없이 바로 확정), 확정된 휴직의 기간 변경(조기 복직·연장)·취소
  * (2026-11-17 결정 4·5). 휴직 신청의 승인·반려는 결재함 › 휴직 결재에서 한다. 같은 목록이 결재함 › 휴직 목록에도 있어
- * 팀장은 거기서 맡은 직원의 휴직을 본다(휴가 목록과 같은 범위, 조기 복직·취소 버튼 없음).
+ * 팀장은 거기서 맡은 직원의 휴직을 본다(휴가 목록과 같은 범위, 기간 변경·취소 버튼 없음).
  */
 export default function AbsencesPage() {
   const [registering, setRegistering] = useState(false);
@@ -36,7 +36,7 @@ export default function AbsencesPage() {
         <div>
           <h1 className="text-2xl font-bold">휴직 관리</h1>
           <p className="text-sm text-muted-foreground">
-            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직을 조기 복직·취소합니다. 휴직 신청 결재는 결재함 › 휴직 결재에서
+            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직의 기간을 바꾸거나(조기 복직·연장) 취소합니다. 휴직 신청 결재는 결재함 › 휴직 결재에서
             합니다.
           </p>
         </div>

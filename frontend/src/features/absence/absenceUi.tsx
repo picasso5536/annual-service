@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TEXTAREA_CLASS } from "@/features/award/awardUi";
+import { todayString } from "@/lib/dateFormat";
 import {
   ABSENCE_CATEGORY_LABEL,
   ABSENCE_MAX_UNIT_LABEL,
@@ -82,6 +83,28 @@ export function absencePeriod(a: Pick<LeaveOfAbsence, "startDate" | "endDate">):
 /** 확인창용 요약: "홍길동 · 육아휴직 2027-01-15 ~ 2028-07-14 (547일)" */
 export function absenceSummary(a: LeaveOfAbsence): string {
   return `${a.employeeName} · ${a.typeName} ${absencePeriod(a)} (${a.days}일)`;
+}
+
+/**
+ * 일수 칸: "30일"과, 최대 기간이 "일"인 종류(가족돌봄휴직 연 90일)면 같은 해 같은 종류 합계
+ * "올해 같은 종류 45일 사용"(서버가 결재 대기·휴직 목록에서만 보낸다. 이 휴직 제외, 결재 대기 포함).
+ */
+export function AbsenceDaysCell({ absence }: { absence: LeaveOfAbsence }) {
+  const total = absence.sameTypeDaysInYear;
+  if (total == null) return <>{absence.days}일</>;
+  const year = absence.startDate.slice(0, 4);
+  const label = `${year === todayString().slice(0, 4) ? "올해" : `${year}년`} 같은 종류 ${total}일 사용`;
+  return (
+    <span className="flex min-w-0 items-baseline gap-2">
+      <span className="shrink-0">{absence.days}일</span>
+      <span
+        className="truncate text-xs text-muted-foreground"
+        title={`${label} (이 휴직 제외, 결재 대기 포함, ${year}년 1월 1일 ~ 12월 31일)`}
+      >
+        {label}
+      </span>
+    </span>
+  );
 }
 
 /** 최대 기간 표시: "한 번에 최대 18개월", "제한 없음" */

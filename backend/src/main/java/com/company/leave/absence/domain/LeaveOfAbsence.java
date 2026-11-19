@@ -71,7 +71,7 @@ public class LeaveOfAbsence extends BaseTimeEntity {
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
-    /** 마지막 휴직일(이날까지 휴직, 다음 날 복직). 조기 복직이면 인사관리자가 앞당긴다 */
+    /** 마지막 휴직일(이날까지 휴직, 다음 날 복직). 인사관리자가 조기 복직이면 앞당기고 연장이면 늦춘다 */
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
 
@@ -196,7 +196,7 @@ public class LeaveOfAbsence extends BaseTimeEntity {
 
     /**
      * 확정된 휴직의 종료일을 바꾼다. 시작일보다 앞설 수 없다. 앞당기기(조기 복직)인지 늘리기인지와 최대 기간은
-     * 서비스가 정한다(늘리기는 2026-11-17 사용자 결정으로 아직 만들지 않았다).
+     * 서비스가 정한다(늘리기 = 연장은 지금 종류의 최대 기간 안에서, 2026-11-19 사용자 결정).
      */
     public void changeEndDate(LocalDate newEnd) {
         requireStatus(AbsenceStatus.APPROVED);

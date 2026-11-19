@@ -348,7 +348,7 @@ export default function ApprovalsPage() {
         <TabsContent value="list">
           <LeaveListTab cancelApprovable={cancelApprovable} onApproveCancel={(req) => setDeciding({ req, step: "review" })} />
         </TabsContent>
-        {/* 휴가 목록과 같은 범위. 조기 복직·취소 버튼은 인사관리자·시스템 관리자에게만 보인다 */}
+        {/* 휴가 목록과 같은 범위. 기간 변경·취소 버튼은 인사관리자·시스템 관리자에게만 보인다 */}
         <TabsContent value="absence-list">
           <AbsenceListTab active={tab === "absence-list"} />
         </TabsContent>

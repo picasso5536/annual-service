@@ -202,6 +202,39 @@ class MailCcServiceTest {
         verify(repository, never()).replace(anyLong(), anyCollection());
     }
 
+    // 휴직 일정 공유는 휴가와 달리 직접 고른 사람에게만 간다(2026-11-19 사용자 결정). 고르지 않았는데 전원에게 가면
+    // 휴직 사실이 회사 전체에 알려진다.
+    @Test
+    @DisplayName("휴직 일정 공유는 아무도 고르지 않았으면 아무에게도 보내지 않는다")
+    void absenceRecipientsAreEmptyWhenNoneSelected() {
+        // given: 신청자가 아무도 고르지 않음
+        when(repository.findCcIds(1L)).thenReturn(List.of());
+
+        // when: 휴직 일정 공유 받는 사람
+        List<Employee> people = service.chosenRecipientsFor(applicant, Set.of());
+
+        // then: 재직자 전원으로 넓히지 않고 빈 목록
+        assertThat(people).isEmpty();
+    }
+
+    // 고른 사람 중 퇴사자는 빼고, 본인과 처리한 사람(exclude)도 뺀다. 고른 사람이 모두 빠져도 전원으로 넓히지 않는다.
+    @Test
+    @DisplayName("휴직 일정 공유는 고른 사람에서 퇴사자 본인 처리한 사람을 뺀다")
+    void absenceRecipientsAreChosenMinusResignedSelfAndExcluded() {
+        // given: 팀장2·동료3·동료4·퇴사자5 를 고름
+        when(repository.findCcIds(1L)).thenReturn(List.of(2L, 3L, 4L, 5L));
+
+        // when: 처리한 사람이 팀장2
+        List<Employee> people = service.chosenRecipientsFor(applicant, Set.of(2L));
+
+        // then: 동료3·동료4 만
+        assertThat(people).containsExactly(colleague3, colleague4);
+        // when: 동료3·동료4 도 빼면
+        List<Employee> none = service.chosenRecipientsFor(applicant, Set.of(2L, 3L, 4L));
+        // then: 전원으로 넓히지 않고 빈 목록
+        assertThat(none).isEmpty();
+    }
+
     /** 재직 중인 사원 한 명. */
     private static Employee employee(Long id, String email) {
         Employee e = Employee.builder().email(email).passwordHash("h").name("직원" + id).role(Role.EMPLOYEE).build();

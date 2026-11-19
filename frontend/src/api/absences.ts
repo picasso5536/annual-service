@@ -16,7 +16,7 @@ export const PENDING_ABSENCES_KEY = ["absences", "pending"];
 
 /**
  * 휴직(2026-11-17 결정 3~5). 신청·내 기록·철회는 모든 직원, 결재 대기·승인·반려는 팀장 이상(건마다 서버가 결재할 수 있는
- * 사람인지 다시 본다), 목록·강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만.
+ * 사람인지 다시 본다), 목록·강제 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
  * 화면 데이터 키는 모두 ["absences", ...] 아래에 둔다(바꾼 뒤 lib/invalidate 의 invalidateAbsenceData 로 함께 새로 받는다).
  */
 export const absenceApi = {
@@ -40,7 +40,11 @@ export const absenceApi = {
       }),
     ),
   register: (body: AbsenceRegisterInput) => unwrap<LeaveOfAbsence>(api.post("/absences/register", body)),
-  /** 조기 복직: 새 마지막 휴직일(시작일 이상, 지금 종료일 미만) */
-  shorten: (id: number, endDate: string) => unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/shorten`, { endDate })),
+  /**
+   * 기간 변경: 새 마지막 휴직일. 지금 종료일보다 앞이면 조기 복직(시작일까지), 뒤면 연장(횟수 제한 없음, 시작일부터
+   * 지금 종류의 최대 기간까지, 다른 휴직과 겹치면 안 됨)
+   */
+  changeEndDate: (id: number, endDate: string) =>
+    unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/end-date`, { endDate })),
   cancel: (id: number, reason: string) => unwrap<LeaveOfAbsence>(api.post(`/absences/${id}/cancel`, { reason })),
 };

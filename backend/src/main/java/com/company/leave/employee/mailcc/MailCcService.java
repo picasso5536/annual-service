@@ -120,6 +120,20 @@ public class MailCcService {
         return new Recipients(people, explicit);
     }
 
+    /**
+     * 휴직 일정 공유 메일을 받을 사람(docs/decisions/2026-11-17-leave-of-absence.md "사용자 임시 결정", 2026-11-19).
+     * 휴가와 달리 직원이 <b>직접 고른 사람만</b> 받는다: 아무도 고르지 않았으면(휴가라면 재직자 전원) 빈 목록이다.
+     * 본인과 exclude(결과를 이미 아는 처리한 사람 등)를 빼고, 같은 주소는 한 번만 넣는다.
+     */
+    @Transactional(readOnly = true)
+    public List<Employee> chosenRecipientsFor(Employee employee, Collection<Long> exclude) {
+        Set<String> seen = new LinkedHashSet<>();
+        return chosenPeople(employee.getId()).stream()
+                .filter(e -> !e.getId().equals(employee.getId()) && !exclude.contains(e.getId()))
+                .filter(e -> seen.add(e.getEmail().toLowerCase()))
+                .toList();
+    }
+
     private List<Employee> chosenPeople(Long employeeId) {
         List<Long> ids = repository.findCcIds(employeeId);
         if (ids.isEmpty()) {

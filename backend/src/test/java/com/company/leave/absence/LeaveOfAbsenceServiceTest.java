@@ -52,14 +52,17 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 휴직 신청·결재·강제 등록·조기 복직·취소 규칙.
+ * 휴직 신청·결재·강제 등록·기간 변경(조기 복직·연장)·취소 규칙.
  * <ul>
  *   <li>최대 기간은 한 번 신청의 상한이다: 일 N 이면 달력일 N일, 개월 N 이면 시작일부터 N개월(결정 2)</li>
  *   <li>사원은 오늘부터, 인사관리자 강제 등록은 지난 날짜도 된다. 둘 다 입사일 전은 안 된다(결정 3·4)</li>
  *   <li>사유는 종류가 "사유 필수"일 때만 필수, 공백만 있으면 없는 것으로 본다(결정 3)</li>
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것과 반려·철회·취소된 휴직은 된다(결정 6)</li>
  *   <li>결재는 연차와 똑같다: 결재 팀장·인사관리자가 결재하고, 부서 자동 승인을 따른다(결정 3, {@link ApprovalRouting})</li>
- *   <li>조기 복직은 종료일을 앞당기기만 한다(연장은 아직 없음), 취소는 사유 필수(결정 5)</li>
+ *   <li>기간 변경은 인사관리자만, 확정된 휴직만. 연장은 횟수 제한 없이 되지만 지금 종류의 최대 기간을 넘을 수 없고(종류가
+ *       지워졌으면 제한 없음) 다른 휴직과 겹칠 수 없다. 취소는 사유 필수(결정 5, 2026-11-19 사용자 결정)</li>
+ *   <li>결재자에게 보이는 같은 해 같은 종류 합계: 최대 기간이 "일"인 종류만, 이 휴직·반려·철회·취소 제외, 시작일이 속한 해
+ *       안의 날만(가족돌봄휴직 연 90일, 2026-11-19 사용자 결정)</li>
  *   <li>휴직 목록은 휴가 목록과 같은 범위: 인사관리자는 전 직원, 팀장은 맡은 직원만, 맡은 부서가 없으면 빈 목록
  *       (2026-11-17 사용자 요청, LeaveRequestService.search 와 같은 판단)</li>
  * </ul>
@@ -457,46 +460,166 @@ class LeaveOfAbsenceServiceTest {
     }
 
     @Nested
-    @DisplayName("조기 복직과 취소")
-    class ShortenAndCancel {
+    @DisplayName("기간 변경과 취소")
+    class EndDateAndCancel {
 
-        // 조기 복직은 종료일을 앞당기기만 한다. 같은 날·늦은 날(연장, 아직 없음)·시작일 전은 막는다(결정 5).
+        // 같은 날로 바꾸는 것은 변경이 아니고, 시작일 전 종료일은 기간이 없어진다(없애려면 취소). 둘 다 막고 기간은 그대로다.
         @Test
-        @DisplayName("새 종료일이 지금과 같거나 늦거나 시작일 전이면 막는다")
-        void shortenRejectsSameLaterOrBeforeStart() {
+        @DisplayName("새 종료일이 지금과 같거나 시작일 전이면 막는다")
+        void rejectsSameEndOrBeforeStart() {
             // given: 01-04 ~ 01-31 확정
             LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
 
             // when & then: 같은 날
-            assertThatThrownBy(() -> service.shortenEnd(hrAdmin.getId(), absence.getId(), LocalDate.of(2027, 1, 31)))
+            assertThatThrownBy(() -> changeEnd(hrAdmin, absence, LocalDate.of(2027, 1, 31)))
                     .isInstanceOf(BusinessException.class)
                     .hasMessageContaining("같습니다");
-            // when & then: 늦은 날(연장)
-            assertThatThrownBy(() -> service.shortenEnd(hrAdmin.getId(), absence.getId(), LocalDate.of(2027, 2, 1)))
-                    .isInstanceOf(BusinessException.class)
-                    .hasMessageContaining("연장은 아직");
             // when & then: 시작일 전
-            assertThatThrownBy(() -> service.shortenEnd(hrAdmin.getId(), absence.getId(), JAN_4.minusDays(1)))
+            assertThatThrownBy(() -> changeEnd(hrAdmin, absence, JAN_4.minusDays(1)))
                     .isInstanceOf(BusinessException.class)
                     .hasMessageContaining("시작일(2027-01-04)");
-            // then: 기간은 그대로
+            // then: 기간은 그대로, 안내도 없음
             assertThat(absence.getEndDate()).isEqualTo(LocalDate.of(2027, 1, 31));
+            verify(messenger, never()).shortened(any(), any(), any());
+            verify(messenger, never()).extended(any(), any(), any());
         }
 
-        // 시작일 당일까지 앞당기는 것(하루 휴직)이 가장 짧은 조기 복직이다. 경계값이 막히면 안 된다.
+        // 시작일 당일까지 앞당기는 것(하루 휴직)이 가장 짧은 조기 복직이다. 연장 안내가 가면 안 된다.
         @Test
         @DisplayName("종료일을 시작일까지 앞당기면 조기 복직된다")
         void shortenToStartDateWorks() {
             // given: 01-04 ~ 01-31 확정
             LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
+            List<String> notes = new java.util.ArrayList<>();
 
             // when: 종료일을 01-04 로
-            AbsenceDtos.Absence res = service.shortenEnd(hrAdmin.getId(), absence.getId(), JAN_4);
+            AbsenceDtos.Absence res = service.changeEndDate(hrAdmin.getId(), absence.getId(), JAN_4, notes::add);
 
-            // then: 01-04 하루, 본인에게 안내(이전 종료일 01-31)
+            // then: 01-04 하루, 본인에게 조기 복직 안내(이전 종료일 01-31), 이벤트 로그에 이전 → 이후
             assertThat(res.endDate()).isEqualTo(JAN_4);
             assertThat(res.days()).isEqualTo(1);
             verify(messenger).shortened(any(), eq(hrAdmin), eq(LocalDate.of(2027, 1, 31)));
+            verify(messenger, never()).extended(any(), any(), any());
+            assertThat(notes).containsExactly(
+                    "직원11 · 육아휴직 2027-01-04 ~ 2027-01-04 · 종료일 2027-01-31 → 2027-01-04 (조기 복직)");
+        }
+
+        // 개월 상한은 신청과 같은 계산(시작일부터 N개월, 민법 제160조)으로 연장도 막는다. 마지막 날까지는 되고 하루 더는 안 된다.
+        @Test
+        @DisplayName("육아휴직 18개월은 2028-07-03 까지 연장되고 2028-07-04 는 막힌다")
+        void extendUpToMonthsLimit() {
+            // given: 2027-01-04 ~ 2027-06-30 확정 육아휴직(18개월이면 2028-07-03 까지)
+            LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 6, 30), AbsenceStatus.APPROVED);
+            List<String> notes = new java.util.ArrayList<>();
+
+            // when & then: 하루 넘는 2028-07-04 는 최대 기간 초과, 기간 그대로
+            assertThatThrownBy(() -> changeEnd(hrAdmin, absence, LocalDate.of(2028, 7, 4)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("2028-07-03보다 늦게 연장할 수 없습니다")
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
+            assertThat(absence.getEndDate()).isEqualTo(LocalDate.of(2027, 6, 30));
+            // when: 마지막 날 2028-07-03 으로 연장
+            AbsenceDtos.Absence res = service.changeEndDate(hrAdmin.getId(), absence.getId(), LocalDate.of(2028, 7, 3),
+                    notes::add);
+
+            // then: 연장, 본인에게 연장 안내(이전 종료일 06-30), 이벤트 로그에 이전 → 이후
+            assertThat(res.endDate()).isEqualTo(LocalDate.of(2028, 7, 3));
+            verify(messenger).extended(any(), eq(hrAdmin), eq(LocalDate.of(2027, 6, 30)));
+            verify(messenger, never()).shortened(any(), any(), any());
+            assertThat(notes).singleElement().asString().endsWith("종료일 2027-06-30 → 2028-07-03 (연장)");
+        }
+
+        // 일 상한은 시작일 포함 달력일 수다. 연장도 90일째까지 되고 91일째는 막힌다. 횟수 제한은 없어 두 번째 연장도 된다.
+        @Test
+        @DisplayName("가족돌봄휴직 90일은 여러 번 나눠 연장해도 90일째까지만 된다")
+        void extendUpToDaysLimitInSeveralSteps() {
+            // given: 01-04 ~ 01-31 확정 가족돌봄휴직(90일이면 04-03 까지)
+            LeaveOfAbsence absence = existing(devMember, familyCare, JAN_4, LocalDate.of(2027, 1, 31),
+                    AbsenceStatus.APPROVED);
+
+            // when: 두 번 나눠 연장(02-28, 04-03)
+            changeEnd(hrAdmin, absence, LocalDate.of(2027, 2, 28));
+            AbsenceDtos.Absence res = changeEnd(hrAdmin, absence, JAN_4.plusDays(89));
+
+            // then: 90일
+            assertThat(res.days()).isEqualTo(90);
+            // when & then: 91일째(04-04)는 막힘
+            assertThatThrownBy(() -> changeEnd(hrAdmin, absence, JAN_4.plusDays(90)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
+        }
+
+        // 상한은 신청 때가 아니라 지금 종류 값을 따른다: 종류의 최대 기간을 줄였으면 줄인 값으로 막는다.
+        @Test
+        @DisplayName("신청 뒤 종류의 최대 기간을 줄였으면 줄인 값으로 연장을 막는다")
+        void extensionUsesCurrentTypeMax() {
+            // given: 01-04 ~ 03-31 확정 육아휴직, 그 뒤 종류를 6개월로 줄임(07-03 까지)
+            LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 3, 31), AbsenceStatus.APPROVED);
+            childcare.update("육아휴직", AbsenceCategory.STATUTORY, true, 6, AbsenceMaxUnit.MONTHS, false);
+
+            // when & then: 18개월 안이지만 6개월을 넘는 07-04 는 막힘
+            assertThatThrownBy(() -> changeEnd(hrAdmin, absence, LocalDate.of(2027, 7, 4)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("최대 6개월")
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
+        }
+
+        // 종류를 지우면 기록의 종류 연결이 비어(ON DELETE SET NULL) 따를 상한이 없다. 이때는 제한 없이 연장된다.
+        @Test
+        @DisplayName("종류가 지워진 휴직은 상한 없이 연장된다")
+        void extensionWithoutLimitWhenTypeDeleted() {
+            // given: 01-04 ~ 01-31 확정 가족돌봄휴직, 종류가 지워짐
+            LeaveOfAbsence absence = existing(devMember, familyCare, JAN_4, LocalDate.of(2027, 1, 31),
+                    AbsenceStatus.APPROVED);
+            ReflectionTestUtils.setField(absence, "type", null);
+
+            // when: 90일을 훨씬 넘는 2029-12-31 로 연장
+            AbsenceDtos.Absence res = changeEnd(hrAdmin, absence, LocalDate.of(2029, 12, 31));
+
+            // then: 연장됨
+            assertThat(res.endDate()).isEqualTo(LocalDate.of(2029, 12, 31));
+        }
+
+        // 늘린 기간이 다음 휴직(결재 대기도 포함)에 하루라도 닿으면 겹침이다. 바로 전날까지(맞닿음)는 된다(결정 6).
+        @Test
+        @DisplayName("다음 휴직과 겹치게는 연장할 수 없고 맞닿게는 된다")
+        void extensionCannotOverlapNextAbsence() {
+            // given: 01-04 ~ 01-31 확정, 03-01 ~ 03-31 결재 대기
+            LeaveOfAbsence absence = existing(devMember, workInjury, JAN_4, LocalDate.of(2027, 1, 31),
+                    AbsenceStatus.APPROVED);
+            existing(devMember, contractual, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31), AbsenceStatus.PENDING);
+
+            // when & then: 03-01 까지 → 겹침
+            assertThatThrownBy(() -> changeEnd(hrAdmin, absence, LocalDate.of(2027, 3, 1)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("결재 대기 중인 휴직(2027-03-01 ~ 2027-03-31)과 겹칩니다")
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_OVERLAP);
+            // when: 02-28 까지(맞닿음)
+            AbsenceDtos.Absence res = changeEnd(hrAdmin, absence, LocalDate.of(2027, 2, 28));
+            // then: 연장됨
+            assertThat(res.endDate()).isEqualTo(LocalDate.of(2027, 2, 28));
+        }
+
+        // 기간 변경은 인사관리자만 한다(결정 5). 결재 팀장이라도 막히고, 결재 대기 휴직은 결재로 처리해야 하므로 막힌다.
+        @Test
+        @DisplayName("팀장은 기간을 바꿀 수 없고 결재 대기 휴직은 기간을 바꿀 수 없다")
+        void onlyHrChangesApprovedAbsence() {
+            // given: 확정 휴직과 결재 대기 휴직
+            LeaveOfAbsence approved = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
+            LeaveOfAbsence pending = existing(devMember, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31),
+                    AbsenceStatus.PENDING);
+
+            // when & then: 개발팀장이 연장 → 403
+            assertThatThrownBy(() -> changeEnd(devLead, approved, LocalDate.of(2027, 2, 15)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);
+            // when & then: 인사관리자가 결재 대기 휴직을 연장 → 상태 오류
+            assertThatThrownBy(() -> changeEnd(hrAdmin, pending, LocalDate.of(2027, 4, 15)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_INVALID_STATE);
+            // then: 둘 다 그대로
+            assertThat(approved.getEndDate()).isEqualTo(LocalDate.of(2027, 1, 31));
+            assertThat(pending.getEndDate()).isEqualTo(LocalDate.of(2027, 3, 31));
         }
 
         // 확정 휴직 취소는 사유를 남겨야 한다(공백만 있으면 없는 것). 취소되면 상태가 바뀐다.
@@ -516,6 +639,68 @@ class LeaveOfAbsenceServiceTest {
             // then: 취소, 사유 남음
             assertThat(res.status()).isEqualTo(AbsenceStatus.CANCELLED);
             assertThat(res.cancelReason()).isEqualTo("복직 일정 변경");
+        }
+    }
+
+    @Nested
+    @DisplayName("같은 해 같은 종류 합계")
+    class SameTypeYearTotal {
+
+        // 가족돌봄휴직은 연 90일인데 시스템 상한은 한 번 신청 기준이라 결재자가 합계를 봐야 한다. 이 신청 자신·반려·철회·취소는
+        // 쓴 날이 아니므로 빼고, 결재 대기는 함께 센다. 다른 종류도 빼야 한다.
+        @Test
+        @DisplayName("이 휴직과 반려 철회 취소 다른 종류는 빼고 결재 대기와 확정만 센다")
+        void countsOnlyOtherActiveAbsencesOfSameType() {
+            // given: 같은 해 가족돌봄휴직 확정 10일·결재 대기 5일·반려 7일·철회 3일·취소 4일, 육아휴직 확정 20일
+            existing(devMember, familyCare, date(2027, 2, 1), date(2027, 2, 10), AbsenceStatus.APPROVED);
+            existing(devMember, familyCare, date(2027, 3, 1), date(2027, 3, 5), AbsenceStatus.PENDING);
+            existing(devMember, familyCare, date(2027, 4, 1), date(2027, 4, 7), AbsenceStatus.REJECTED);
+            existing(devMember, familyCare, date(2027, 5, 1), date(2027, 5, 3), AbsenceStatus.WITHDRAWN);
+            existing(devMember, familyCare, date(2027, 6, 1), date(2027, 6, 4), AbsenceStatus.CANCELLED);
+            existing(devMember, childcare, date(2027, 7, 1), date(2027, 7, 20), AbsenceStatus.APPROVED);
+            // given: 결재할 가족돌봄휴직 30일
+            LeaveOfAbsence target = existing(devMember, familyCare, date(2027, 9, 1), date(2027, 9, 30),
+                    AbsenceStatus.PENDING);
+
+            // when: 결재 대기 목록(인사관리자)
+            AbsenceDtos.Absence row = service.pending(hrAdmin.getId()).stream()
+                    .filter(a -> a.id().equals(target.getId())).findFirst().orElseThrow();
+
+            // then: 확정 10일 + 결재 대기 5일 = 15일(이 신청 30일 제외)
+            assertThat(row.sameTypeDaysInYear()).isEqualTo(15L);
+        }
+
+        // 해를 걸친 휴직은 그해 안의 날만 센다. 시작일이 속한 해가 기준이라 다음 해 2월 신청이면 다음 해 날만 본다.
+        @Test
+        @DisplayName("해를 걸친 휴직은 시작일이 속한 해 안의 날만 센다")
+        void clipsToStartDateYear() {
+            // given: 가족돌봄휴직 2026-12-22 ~ 2027-01-10 확정(2026년 10일 + 2027년 10일)
+            existing(devMember, familyCare, date(2026, 12, 22), date(2027, 1, 10), AbsenceStatus.APPROVED);
+            LeaveOfAbsence in2027 = existing(devMember, familyCare, date(2027, 2, 1), date(2027, 2, 5),
+                    AbsenceStatus.PENDING);
+            LeaveOfAbsence in2026 = existing(devMember, familyCare, date(2026, 11, 2), date(2026, 11, 6),
+                    AbsenceStatus.PENDING);
+
+            // when & then: 2027년에 시작하는 신청 → 2027-01-01 ~ 01-10 의 10일
+            assertThat(service.sameTypeDaysInYear(in2027)).isEqualTo(10L);
+            // when & then: 2026년에 시작하는 신청 → 2026-12-22 ~ 12-31 의 10일
+            assertThat(service.sameTypeDaysInYear(in2026)).isEqualTo(10L);
+        }
+
+        // 최대 기간이 "일"인 종류에서만 보여 준다. 육아휴직(개월)에는 값이 없어야 화면이 숨긴다.
+        @Test
+        @DisplayName("최대 기간이 일이 아닌 종류는 합계를 보내지 않는다")
+        void noTotalForNonDayTypes() {
+            // given: 육아휴직 확정 하나와 결재 대기 하나
+            existing(devMember, date(2027, 2, 1), date(2027, 2, 10), AbsenceStatus.APPROVED);
+            LeaveOfAbsence target = existing(devMember, date(2027, 9, 1), date(2027, 9, 30), AbsenceStatus.PENDING);
+
+            // when: 결재 대기 목록
+            AbsenceDtos.Absence row = service.pending(hrAdmin.getId()).stream()
+                    .filter(a -> a.id().equals(target.getId())).findFirst().orElseThrow();
+
+            // then: 합계 없음
+            assertThat(row.sameTypeDaysInYear()).isNull();
         }
     }
 
@@ -574,6 +759,15 @@ class LeaveOfAbsenceServiceTest {
 
     // --- 도우미 ---
 
+    /** 기간 변경(이벤트 로그 문구는 버린다) */
+    private AbsenceDtos.Absence changeEnd(Employee by, LeaveOfAbsence absence, LocalDate newEnd) {
+        return service.changeEndDate(by.getId(), absence.getId(), newEnd, note -> { });
+    }
+
+    private static LocalDate date(int year, int month, int day) {
+        return LocalDate.of(year, month, day);
+    }
+
     private Department department(Long id, String name, Department parent) {
         Department department = new Department(name, parent, 0);
         ReflectionTestUtils.setField(department, "id", id);
@@ -608,9 +802,15 @@ class LeaveOfAbsenceServiceTest {
         return new AbsenceDtos.Apply(type.getId(), start, end, reason);
     }
 
-    /** 이미 있는 휴직 기록(주어진 상태) */
+    /** 이미 있는 육아휴직 기록(주어진 상태) */
     private LeaveOfAbsence existing(Employee employee, LocalDate start, LocalDate end, AbsenceStatus status) {
-        LeaveOfAbsence a = LeaveOfAbsence.request(employee, childcare, start, end, null);
+        return existing(employee, childcare, start, end, status);
+    }
+
+    /** 이미 있는 휴직 기록(주어진 종류·상태) */
+    private LeaveOfAbsence existing(Employee employee, AbsenceType type, LocalDate start, LocalDate end,
+                                    AbsenceStatus status) {
+        LeaveOfAbsence a = LeaveOfAbsence.request(employee, type, start, end, null);
         ReflectionTestUtils.setField(a, "status", status);
         long id = 100L + absences.size();
         ReflectionTestUtils.setField(a, "id", id);

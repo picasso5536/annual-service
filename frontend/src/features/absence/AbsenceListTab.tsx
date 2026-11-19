@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CirclePause } from "lucide-react";
+import { absenceTypeApi } from "@/api/absenceTypes";
 import { absenceApi } from "@/api/absences";
 import { extractErrorMessage } from "@/api/client";
 import DepartmentFilter from "@/components/DepartmentFilter";
@@ -30,13 +31,17 @@ import { useAuthStore } from "@/store/auth";
 import type { AbsenceStatus, LeaveOfAbsence } from "@/types";
 import {
   ABSENCE_REASON_MAX,
+  AbsenceDaysCell,
   AbsenceStatusBadge,
   AbsenceTypeCell,
   absenceHandling,
   absencePeriod,
   absenceSummary,
   addDays,
+  calendarDays,
   isDate,
+  maxEndOf,
+  maxPeriodLabel,
 } from "./absenceUi";
 
 /** 상태 보기: 기본은 결재 대기와 확정 */
@@ -55,7 +60,8 @@ const ROW_BUTTON = "-my-1 h-7 px-2";
 
 /**
  * 휴직 목록(서버에서 15건씩, 시작일 최신순). 결재함 "휴가 목록"과 같은 범위: 인사관리자·시스템 관리자는 전 직원,
- * 팀장은 맡은 직원만(서버가 정한다). 확정된 휴직의 조기 복직·취소는 인사관리자·시스템 관리자에게만 보인다(결정 5).
+ * 팀장은 맡은 직원만(서버가 정한다). 확정된 휴직의 기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자에게만 보인다(결정 5).
+ * 가족돌봄휴직처럼 최대 기간이 "일"인 종류는 일수 옆에 같은 해 같은 종류 합계를 보여 준다(법은 연 90일, 시스템 상한은 한 번 신청 기준).
  * 결재함 › 휴직 목록 탭과 휴직 관리 화면이 함께 쓴다.
  *
  * @param active 이 목록을 보고 있는지(←/→ 페이지 넘기기를 이 목록에서만)
@@ -69,7 +75,7 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
   const [to, setTo] = useState("");
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
   const [page, setPage] = useState(0);
-  const [shortening, setShortening] = useState<LeaveOfAbsence | null>(null);
+  const [changingEnd, setChangingEnd] = useState<LeaveOfAbsence | null>(null);
   const [cancelling, setCancelling] = useState<LeaveOfAbsence | null>(null);
 
   const statuses = STATUS_FILTERS.find((f) => f.value === statusFilter)?.statuses ?? [];
@@ -164,14 +170,14 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
         <CardContent className="p-0">
           <PagedTableBox paged={totalPages > 1}>
             {/* 칸 너비를 고정하고 한 줄로(휴가 목록과 같은 방식). 넘치는 글은 말줄임, 마우스를 올리면 전체 */}
-            <Table className="min-w-[1240px] table-fixed whitespace-nowrap">
+            <Table className="min-w-[1370px] table-fixed whitespace-nowrap">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[100px]">직원</TableHead>
                   <TableHead className="w-[120px]">부서</TableHead>
                   <TableHead className="w-[190px]">종류</TableHead>
                   <TableHead className="w-[190px]">기간</TableHead>
-                  <TableHead className="w-[70px]">일수</TableHead>
+                  <TableHead className="w-[200px]">일수</TableHead>
                   <TableHead className="w-[150px]">상태</TableHead>
                   <TableHead className="w-[160px]">처리</TableHead>
                   <TableHead>사유</TableHead>
@@ -202,7 +208,9 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
                         <TableCell className="truncate" title={absencePeriod(a)}>
                           {absencePeriod(a)}
                         </TableCell>
-                        <TableCell>{a.days}일</TableCell>
+                        <TableCell>
+                          <AbsenceDaysCell absence={a} />
+                        </TableCell>
                         <TableCell>
                           <div className="flex min-w-0 items-center gap-1">
                             <AbsenceStatusBadge absence={a} />
@@ -223,12 +231,9 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
                           <TableCell className="text-right">
                             {a.status === "APPROVED" && (
                               <div className="flex justify-end gap-1">
-                                {/* 하루짜리는 더 앞당길 수 없다 */}
-                                {a.endDate > a.startDate && (
-                                  <Button size="sm" variant="ghost" className={ROW_BUTTON} onClick={() => setShortening(a)}>
-                                    조기 복직
-                                  </Button>
-                                )}
+                                <Button size="sm" variant="ghost" className={ROW_BUTTON} onClick={() => setChangingEnd(a)}>
+                                  기간 변경
+                                </Button>
                                 <Button
                                   size="sm"
                                   variant="ghost"
@@ -281,26 +286,44 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
         )}
       </div>
 
-      {shortening && <ShortenDialog absence={shortening} onClose={() => setShortening(null)} />}
+      {changingEnd && <EndDateDialog absence={changingEnd} onClose={() => setChangingEnd(null)} />}
       {cancelling && <CancelDialog absence={cancelling} onClose={() => setCancelling(null)} />}
     </div>
   );
 }
 
 /**
- * 조기 복직: 종료일(마지막 휴직일)을 앞당긴다. 새 종료일은 시작일 이상, 지금 종료일 미만(연장은 아직 없음).
- * 직원은 새 종료일 다음 날(복직일)부터 다시 로그인할 수 있다.
+ * 기간 변경(인사관리자): 새 종료일(마지막 휴직일) 하나만 고른다. 지금보다 앞이면 조기 복직, 뒤면 연장이다
+ * (2026-11-19 사용자 결정: 연장은 횟수 제한 없이 인사관리자 재량, 시작일부터 지금 종류의 최대 기간까지).
+ * 앞당기기·늘리기를 버튼 두 개로 나누지 않고 창 하나로 둔 이유: 날짜 칸 하나에서 지금 종료일 앞뒤로 고르기만 하면 되고,
+ * 고른 날에 따라 "조기 복직 · N일 줄어듦" / "연장 · N일 늘어남"을 바로 보여 줘 실수를 막는다.
+ * 겹치는 다른 휴직은 서버가 막는다(맞닿는 것은 된다).
  */
-function ShortenDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
+function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const latest = addDays(absence.endDate, -1);
-  const [endDate, setEndDate] = useState(latest);
-  const valid = isDate(endDate) && endDate >= absence.startDate && endDate < absence.endDate;
+  const { data: types, isLoading: typesLoading } = useQuery({ queryKey: ["absenceTypes"], queryFn: absenceTypeApi.list });
+  // 종류가 지워졌으면(typeId 없음) 따를 최대 기간이 없다
+  const type = absence.typeId == null ? undefined : types?.find((t) => t.id === absence.typeId);
+  const maxEnd = type ? maxEndOf(type, absence.startDate) : null;
+  const [endDate, setEndDate] = useState(absence.endDate);
+  const ready = isDate(endDate);
+  const extending = ready && endDate > absence.endDate;
+  const shortening = ready && endDate < absence.endDate;
+  const problem = !ready
+    ? "새 종료일을 입력하세요."
+    : endDate === absence.endDate
+      ? "지금 종료일과 같습니다. 앞당기거나 늘릴 날을 고르세요."
+      : endDate < absence.startDate
+        ? `시작일(${absence.startDate})보다 앞설 수 없습니다. 휴직을 없애려면 취소하세요.`
+        : maxEnd && endDate > maxEnd
+          ? `${type?.name}은(는) ${type ? maxPeriodLabel(type) : ""}까지라 ${maxEnd}보다 늦게 연장할 수 없습니다.`
+          : null;
+  const diff = ready ? Math.abs(calendarDays(absence.endDate, endDate) - 1) : 0;
   const save = useMutation({
-    mutationFn: () => absenceApi.shorten(absence.id, endDate),
+    mutationFn: () => absenceApi.changeEndDate(absence.id, endDate),
     onSuccess: () => {
-      toast({ title: "휴직 종료일을 앞당겼습니다.", variant: "success" });
+      toast({ title: extending ? "휴직 기간을 연장했습니다." : "휴직 종료일을 앞당겼습니다.", variant: "success" });
       invalidateAbsenceData(qc);
       onClose();
     },
@@ -311,32 +334,50 @@ function ShortenDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>조기 복직</DialogTitle>
+          <DialogTitle>휴직 기간 변경</DialogTitle>
           <DialogDescription>{absenceSummary(absence)}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <Label htmlFor="absence-shorten-end">새 종료일 (마지막 휴직일)</Label>
+          <Label htmlFor="absence-end-date">새 종료일 (마지막 휴직일)</Label>
           <Input
-            id="absence-shorten-end"
+            id="absence-end-date"
             type="date"
             min={absence.startDate}
-            max={latest}
+            max={maxEnd ?? undefined}
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
           />
-          <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>
-            {valid
-              ? `복직일 ${addDays(endDate, 1)}. 직원은 이날부터 다시 로그인할 수 있습니다.`
-              : `${absence.startDate} ~ ${latest} 사이에서 고르세요. 늘리는 것(연장)은 아직 할 수 없습니다.`}
+          <p className="text-xs text-muted-foreground">
+            지금 종료일 {absence.endDate}보다 앞이면 조기 복직, 뒤면 연장입니다.
           </p>
-          <p className="text-xs text-muted-foreground">본인에게 알림과 메일로 바뀐 기간을 알려 줍니다.</p>
+          <p className="text-xs text-muted-foreground">
+            {typesLoading
+              ? "최대 기간을 불러오는 중…"
+              : type
+                ? maxEnd
+                  ? `${maxPeriodLabel(type)} → 최대 종료일 ${maxEnd}`
+                  : `${type.name}은(는) 최대 기간 제한이 없습니다.`
+                : "휴직 종류가 지워져 최대 기간 제한 없이 연장할 수 있습니다."}
+            {" "}다른 휴직과 겹치게는 늘릴 수 없습니다.
+          </p>
+          {problem ? (
+            endDate !== absence.endDate && <p className="text-xs text-destructive">{problem}</p>
+          ) : (
+            <p className="text-xs font-medium">
+              {extending ? `연장 · ${diff}일 늘어남` : `조기 복직 · ${diff}일 줄어듦`} · 복직일 {addDays(endDate, 1)}
+              {shortening && ". 직원은 이날부터 다시 로그인할 수 있습니다."}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            본인에게 알림과 메일로, 본인이 고른 메일 참조자에게 일정 공유 메일로 바뀐 기간을 알려 줍니다.
+          </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             닫기
           </Button>
-          <Button onClick={() => save.mutate()} disabled={!valid || save.isPending}>
-            조기 복직
+          <Button onClick={() => save.mutate()} disabled={!!problem || typesLoading || save.isPending}>
+            {extending ? "연장" : shortening ? "조기 복직" : "기간 변경"}
           </Button>
         </DialogFooter>
       </DialogContent>

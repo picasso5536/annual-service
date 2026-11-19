@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>쓰인 종류도 지울 수 있다. 휴직 기록은 신청 시점의 이름·구분·연차 계산을 스냅샷으로 남기고 종류 연결만
  *       비워지므로(외래 키 ON DELETE SET NULL) 지난 기록과 연차 계산은 그대로다. 종류가 하나도 없어도 된다.</li>
  * </ul>
- * 기본 네 종류(육아휴직·업무상 재해 휴직·가족돌봄휴직·약정 휴직)는 V38 마이그레이션이 한 번만 넣는다.
+ * 기본 다섯 종류(육아휴직·가족돌봄휴직·업무상 재해 휴직·병역 휴직·약정 휴직(개인 사유))는 V38 마이그레이션이 한 번만 넣는다.
  */
 @Service
 @RequiredArgsConstructor

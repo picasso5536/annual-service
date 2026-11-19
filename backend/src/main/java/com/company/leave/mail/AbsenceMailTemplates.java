@@ -7,9 +7,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 휴직 메일 내용(2026-11-17 결정 3·5): 신청 → 결재자, 승인·반려·강제 등록·조기 복직·취소 → 본인. 모양은 {@link MailLayout}
- * (텍스트 본문과 HTML 본문을 같은 {@link Content} 로 만든다).
- * 직원이 고른 메일 참조자에게는 보내지 않는다(회사 답이 오기 전까지, 결정 문서 "회사 답 대기").
+ * 휴직 메일 내용(2026-11-17 결정 3·5): 신청 → 결재자, 승인·반려·강제 등록·기간 변경(조기 복직·연장)·취소 → 본인.
+ * 모양은 {@link MailLayout}(텍스트 본문과 HTML 본문을 같은 {@link Content} 로 만든다).
+ * 확정·기간 변경·취소는 직원이 고른 메일 참조자에게도 일정 공유 메일({@link #ccNotice})로 알린다(2026-11-19 사용자 결정,
+ * 고른 사람이 없으면 보내지 않는다).
  * 휴가 결재 메일과 달리 대화(Message-ID)로 묶지 않는다: 휴직은 건마다 한두 통이다.
  */
 public final class AbsenceMailTemplates {
@@ -17,6 +18,7 @@ public final class AbsenceMailTemplates {
     private static final String PREFIX = "[연차관리] ";
     private static final String MY_ABSENCES = "내 휴직 확인하기";
     private static final String APPROVALS = "결재함 바로가기";
+    private static final String HOME = "연차관리 바로가기";
     /** 내 휴가 › 휴직 탭(화면은 다음 단계에서 만든다) */
     public static final String MY_ABSENCES_PATH = "/my-leaves?tab=absence";
     /** 결재함 › 휴직 결재 탭(화면은 다음 단계에서 만든다) */
@@ -76,6 +78,61 @@ public final class AbsenceMailTemplates {
                         newEnd.plusDays(1) + "부터 복직합니다."),
                 by, List.of(Row.of("이전 종료일", oldEnd.toString()), Row.of("새 종료일", newEnd.toString())),
                 "기간 변경", MY_ABSENCES, baseUrl, MY_ABSENCES_PATH);
+    }
+
+    /** 연장: 종료일을 늦춤(인사관리자, 종류의 최대 기간 안에서). 복직일은 새 종료일 다음 날 */
+    public static Mail extended(Info info, String baseUrl, String by, LocalDate oldEnd, LocalDate newEnd) {
+        return mail("휴직 기간 변경(연장) 안내", info,
+                List.of(info.employeeName() + "님의 휴직 종료일이 늦춰졌습니다.",
+                        newEnd.plusDays(1) + "부터 복직합니다."),
+                by, List.of(Row.of("이전 종료일", oldEnd.toString()), Row.of("새 종료일", newEnd.toString())),
+                "기간 변경", MY_ABSENCES, baseUrl, MY_ABSENCES_PATH);
+    }
+
+    /** 일정 공유 메일이 알리는 일 */
+    public enum CcEvent {
+        /** 승인·자동 승인 */
+        APPROVED("휴직이 확정되었습니다.", "승인 완료"),
+        /** 인사관리자 강제 등록 */
+        REGISTERED("휴직이 등록되었습니다.", "등록 완료"),
+        /** 조기 복직·연장 */
+        END_CHANGED("휴직 기간이 변경되었습니다.", "기간 변경"),
+        /** 확정된 휴직 취소 */
+        CANCELLED("휴직이 취소되었습니다.", "취소 완료");
+
+        private final String sentence;
+        private final String status;
+
+        CcEvent(String sentence, String status) {
+            this.sentence = sentence;
+            this.status = status;
+        }
+    }
+
+    /**
+     * 일정 공유 메일(직원이 고른 메일 참조자에게 숨은 참조 한 통, 2026-11-19 사용자 결정). 휴가 참조 안내처럼 제목은
+     * "홍길동님의 휴직 일정", 표에는 대상자·소속·휴직 종류·기간만 넣고 사유는 넣지 않는다. 캘린더에는 휴직을 표시하지 않으므로
+     * 바로가기는 첫 화면이다.
+     *
+     * @param info   휴직 정보(사유는 쓰지 않는다)
+     * @param by     처리한 사람("이인사 (인사관리자)"). 최상위 부서 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
+     * @param oldEnd 기간 변경이면 바뀌기 전 종료일, 그 밖은 null
+     */
+    public static Mail ccNotice(Info info, CcEvent event, String baseUrl, String by, LocalDate oldEnd) {
+        List<Row> rows = new ArrayList<>(List.of(
+                Row.of("대상자", info.employeeName()),
+                Row.of("소속", info.teamNames() != null ? info.teamNames() : "-"),
+                Row.of("휴직 종류", info.typeName()),
+                Row.of("기간", info.period())));
+        if (oldEnd != null) {
+            rows.add(Row.of("이전 종료일", oldEnd.toString()));
+        }
+        rows.add(Row.strong("처리 상태", event.status));
+        List<Row> head = by != null ? List.of(Row.of("처리자", by)) : List.of();
+        String title = info.employeeName() + "님의 휴직 일정";
+        Content content = new Content(title, List.of(info.employeeName() + "님의 " + event.sentence), head, rows,
+                HOME, MailLayout.url(baseUrl, "/"));
+        return new Mail(PREFIX + title + " (" + info.period() + ")", content);
     }
 
     /** 확정된 휴직 취소(인사관리자) */

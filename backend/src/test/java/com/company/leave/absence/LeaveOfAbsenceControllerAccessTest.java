@@ -16,6 +16,7 @@ import com.company.leave.common.exception.GlobalExceptionHandler;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.security.UserPrincipal;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,9 +36,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * 휴직 API 인가: 신청·내 기록·철회는 누구나, 결재(대기 목록·대기 수·승인·반려)와 휴직 목록은 팀장 이상(건마다 결재할 수
- * 있는지·목록 범위는 서비스가 다시 본다, 휴가 목록과 같음), 강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만.
+ * 있는지·목록 범위는 서비스가 다시 본다, 휴가 목록과 같음), 강제 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
  * DB 는 기동하지 않는다.
- * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 3("결재는 연차와 똑같다")·4·5("조기 복직과 취소는 인사관리자만"),
+ * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 3("결재는 연차와 똑같다")·4·5("기간 변경(조기 복직·연장)과 취소는 인사관리자만"),
  * LeaveOfAbsenceController 의 @PreAuthorize.
  */
 @DisplayName("휴직 API 인가")
@@ -76,7 +77,7 @@ class LeaveOfAbsenceControllerAccessTest {
         return List.of(
                 json(post("/api/absences/register"),
                         "{\"employeeId\":11,\"typeId\":1,\"startDate\":\"2027-01-04\",\"endDate\":\"2027-01-31\"}"),
-                json(post("/api/absences/5/shorten"), "{\"endDate\":\"2027-01-10\"}"),
+                json(post("/api/absences/5/end-date"), "{\"endDate\":\"2027-03-31\"}"),
                 json(post("/api/absences/5/cancel"), "{\"reason\":\"복직 일정 변경\"}"));
     }
 
@@ -120,6 +121,7 @@ class LeaveOfAbsenceControllerAccessTest {
         verify(service, times(0)).list(any(), any(), any(), any(), any(), anyInt(), anyInt());
         verify(service, times(0)).approve(anyLong(), anyLong());
         verify(service, times(0)).register(anyLong(), any());
+        verify(service, times(0)).changeEndDate(anyLong(), anyLong(), any(), any());
     }
 
     // 결재는 연차와 같아 팀장도 결재함·승인·반려와 휴직 목록에 닿아야 한다(맡은 직원인지는 서비스가 본다).
@@ -158,22 +160,26 @@ class LeaveOfAbsenceControllerAccessTest {
                 mvc.perform(request).andExpect(status().isOk());
             }
         }
-        // then: 취소가 두 번 불렸다
+        // then: 기간 변경과 취소가 두 번씩 불렸다
+        verify(service, times(2)).changeEndDate(eq(1L), eq(5L), eq(LocalDate.of(2027, 3, 31)), any());
         verify(service, times(2)).cancel(1L, 5L, "복직 일정 변경");
     }
 
-    // 반려·취소 사유가 비면 서비스 전에 400 이다(@NotBlank). 사유 없는 반려·취소가 남지 않게.
+    // 반려·취소 사유가 비거나 기간 변경의 새 종료일이 없으면 서비스 전에 400 이다(@NotBlank·@NotNull). 사유 없는 반려·취소가 남지 않게.
     @Test
-    @DisplayName("반려와 취소는 사유가 비면 서비스 전에 400")
+    @DisplayName("반려와 취소는 사유가 비고 기간 변경은 새 종료일이 없으면 서비스 전에 400")
     void blankReasonRejectedBeforeService() throws Exception {
         // given: 인사관리자
         authenticate(Role.HR_ADMIN, 1L);
         // when & then: 빈 반려 사유, 빈 취소 사유 → 400
         mvc.perform(json(post("/api/absences/5/reject"), "{\"reason\":\" \"}")).andExpect(status().isBadRequest());
         mvc.perform(json(post("/api/absences/5/cancel"), "{}")).andExpect(status().isBadRequest());
+        // when & then: 새 종료일 없는 기간 변경 → 400
+        mvc.perform(json(post("/api/absences/5/end-date"), "{}")).andExpect(status().isBadRequest());
         // then: 서비스는 불리지 않았다
         verify(service, times(0)).reject(anyLong(), anyLong(), any());
         verify(service, times(0)).cancel(anyLong(), anyLong(), any());
+        verify(service, times(0)).changeEndDate(anyLong(), anyLong(), any(), any());
     }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder builder, String body) {

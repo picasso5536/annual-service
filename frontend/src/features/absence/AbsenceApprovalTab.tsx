@@ -24,7 +24,7 @@ import { TEXTAREA_CLASS, dateOf } from "@/features/award/awardUi";
 import { invalidateAbsenceData } from "@/lib/invalidate";
 import { useClientPaging } from "@/lib/useClientPaging";
 import type { LeaveOfAbsence } from "@/types";
-import { ABSENCE_REASON_MAX, AbsenceTypeCell, absencePeriod, absenceSummary } from "./absenceUi";
+import { ABSENCE_REASON_MAX, AbsenceDaysCell, AbsenceTypeCell, absencePeriod, absenceSummary } from "./absenceUi";
 
 /** 다른 결재자가 먼저 처리한 신청(409): 목록을 새로 불러와야 한다 */
 function isAlreadyProcessed(e: unknown): boolean {
@@ -34,6 +34,8 @@ function isAlreadyProcessed(e: unknown): boolean {
 /**
  * 결재함 › 휴직 결재(?tab=absence): 내가 결재할 수 있는 휴직 신청의 승인·반려. 휴가와 같은 결재자(결재 팀장, 공석이면
  * 윗 부서, 끝까지 없으면 인사)가 결재하고 인사관리자는 언제든 결재한다(2026-11-17 결정 3).
+ * 가족돌봄휴직처럼 최대 기간이 "일"인 종류는 일수 옆에 같은 해 같은 종류 합계를 보여 준다(법은 연 90일인데 시스템 상한은
+ * 한 번 신청 기준이라 결재자가 확인한다, 2026-11-19 사용자 결정).
  *
  * @param active 이 탭을 보고 있는지(←/→ 페이지 넘기기를 이 탭에서만)
  */
@@ -71,14 +73,14 @@ export default function AbsenceApprovalTab({ active }: { active: boolean }) {
         <CardContent className="p-0">
           <PagedTableBox paged={totalPages > 1}>
             {/* 칸 너비를 고정하고 한 줄로(결재함의 다른 표와 같게 좁으면 좌우로 민다) */}
-            <Table className="min-w-[1080px] table-fixed whitespace-nowrap">
+            <Table className="min-w-[1210px] table-fixed whitespace-nowrap">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[110px]">신청일</TableHead>
                   <TableHead className="w-[200px]">신청자</TableHead>
                   <TableHead className="w-[200px]">종류</TableHead>
                   <TableHead className="w-[200px]">기간</TableHead>
-                  <TableHead className="w-[70px]">일수</TableHead>
+                  <TableHead className="w-[200px]">일수</TableHead>
                   <TableHead>사유</TableHead>
                   <TableHead className="w-[190px] text-right">결재</TableHead>
                 </TableRow>
@@ -101,7 +103,9 @@ export default function AbsenceApprovalTab({ active }: { active: boolean }) {
                       <TableCell className="truncate" title={absencePeriod(a)}>
                         {absencePeriod(a)}
                       </TableCell>
-                      <TableCell>{a.days}일</TableCell>
+                      <TableCell>
+                        <AbsenceDaysCell absence={a} />
+                      </TableCell>
                       <TableCell className="truncate text-muted-foreground" title={a.reason ?? ""}>
                         {a.reason || "-"}
                       </TableCell>

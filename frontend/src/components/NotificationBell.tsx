@@ -21,10 +21,11 @@ export function useUnreadNotifications(): number {
 type AppNotification = Awaited<ReturnType<typeof notificationApi.list>>[number];
 
 // 알림 제목 색: 승인·등록은 초록, 반려·취소는 빨강, 결재 대기(신청·취소 요청)는 노랑.
-// 휴직(서버 AbsenceMessenger)의 기간 변경(ABSENCE_SHORTENED)·결재자 없음 안내(ABSENCE_NO_APPROVER)는 휴가 안내처럼 색 없이
+// 휴직(서버 AbsenceMessenger)의 조기 복직(ABSENCE_SHORTENED)·결재자 없음 안내(ABSENCE_NO_APPROVER)는 휴가 안내처럼 색 없이,
+// 연장(ABSENCE_EXTENDED)은 휴직이 더 확정된 것이라 승인·등록처럼 초록
 const APPROVED_TYPES = new Set([
   "LEAVE_APPROVED", "LEAVE_APPROVED_INFO", "LEAVE_REGISTERED", "AWARD_APPROVED", "AWARD_APPROVED_INFO", "AWARD_GRANTED",
-  "ABSENCE_APPROVED", "ABSENCE_APPROVED_INFO", "ABSENCE_REGISTERED",
+  "ABSENCE_APPROVED", "ABSENCE_APPROVED_INFO", "ABSENCE_REGISTERED", "ABSENCE_EXTENDED",
 ]);
 const REJECTED_TYPES = new Set([
   "LEAVE_REJECTED", "LEAVE_WITHDRAWN", "LEAVE_CANCELLED_BY_HR", "LEAVE_CANCEL_APPROVED", "LEAVE_CANCELLED_INFO",

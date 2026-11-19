@@ -20,11 +20,13 @@ import jakarta.persistence.criteria.Predicate;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,13 +41,14 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 휴직 신청·결재·강제 등록·조기 복직·취소(docs/decisions/2026-11-17-leave-of-absence.md 결정 3~6).
+ * 휴직 신청·결재·강제 등록·기간 변경(조기 복직·연장)·취소(docs/decisions/2026-11-17-leave-of-absence.md 결정 3~6).
  * <ul>
  *   <li>신청·결재·자동 승인은 연차와 똑같다(결정 3). 결재자·본인 결재·자동 승인·알림 받을 결재자는 휴가와 같은
  *       {@link ApprovalRouting} 이 정한다.</li>
  *   <li>사원은 오늘부터 신청하고, 결재 대기일 때만 철회한다. 사유는 종류가 "사유 필수"일 때만 필수다.</li>
  *   <li>인사관리자 강제 등록은 결재 없이 바로 확정된다. 지난 날짜도 되지만 입사일 전은 안 된다(결정 4).</li>
- *   <li>조기 복직(종료일 앞당기기)과 취소는 인사관리자만 한다(결정 5). 연장은 2026-11-17 사용자 결정으로 아직 만들지 않았다.</li>
+ *   <li>기간 변경(종료일 앞당기기 = 조기 복직, 늘리기 = 연장)과 취소는 인사관리자만 한다(결정 5). 연장은 횟수 제한 없이
+ *       인사관리자 재량이지만, 늘린 뒤 전체 기간이 지금 종류의 최대 기간을 넘을 수는 없다(2026-11-19 사용자 결정).</li>
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것은 된다(결정 6). 같은 직원의 신청·등록·승인은 휴가와 같은
  *       직원 잠금({@link LeaveRequestRepository#lockEmployee})을 잡은 뒤 겹침을 센다(동시에 두 건이 함께 통과하지 못하게).</li>
  *   <li>최대 기간은 한 번 신청의 상한이다: 일 N 이면 달력일 N일, 개월 N 이면 시작일부터 N개월({@link #maxEndOf}).</li>
@@ -164,7 +167,7 @@ public class LeaveOfAbsenceService {
     @Transactional(readOnly = true)
     public List<AbsenceDtos.Absence> pending(Long approverId) {
         return queue(employeeService.getEntity(approverId)).stream()
-                .map(a -> AbsenceDtos.Absence.from(a, true)).toList();
+                .map(a -> withYearTotal(a, AbsenceDtos.Absence.from(a, true))).toList();
     }
 
     /** 결재함 "대기 N"에 더할 휴직 결재 대기 수({@link #pending} 과 같은 기준) */
@@ -250,7 +253,7 @@ public class LeaveOfAbsenceService {
         // 정렬은 평문 칸(시작일·id)으로만 고정한다(사유 등 암호문 칸으로 정렬하지 않는다)
         PageRequest pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Direction.DESC, "startDate").and(Sort.by(Sort.Direction.DESC, "id")));
-        return repository.findAll(spec, pageable).map(a -> AbsenceDtos.Absence.from(a, true));
+        return repository.findAll(spec, pageable).map(a -> withYearTotal(a, AbsenceDtos.Absence.from(a, true)));
     }
 
     /**
@@ -295,20 +298,38 @@ public class LeaveOfAbsenceService {
     }
 
     /**
-     * 조기 복직: 확정된 휴직의 종료일을 앞당긴다(인사관리자만). 새 종료일은 시작일 이상, 지금 종료일 미만이다.
-     * 연장(새 종료일 &gt; 지금 종료일)은 2026-11-17 사용자 결정으로 아직 만들지 않음. 만들 때는 {@link #requireNewEnd}
-     * 에서 받아 주고, 늘린 뒤 전체 기간이 종류의 최대 기간({@link #maxEndOf}, 종류가 지워졌으면 제한 없음)을 넘지 않게 한다.
+     * 기간 변경: 확정된 휴직의 종료일을 바꾼다(인사관리자만, 2026-11-19 사용자 결정).
+     * <ul>
+     *   <li>앞당기기(조기 복직): 새 종료일은 시작일 이상.</li>
+     *   <li>늘리기(연장): 횟수 제한은 없지만 시작일부터 새 종료일까지가 <b>지금</b> 종류의 최대 기간({@link #maxEndOf}, 신청과
+     *       같은 계산)을 넘을 수 없다. 종류가 지워졌으면 제한 없음. 늘어난 날이 이 직원의 다른 결재 대기·확정 휴직과 겹치면
+     *       막는다(맞닿는 것은 된다). 다른 쓰기처럼 직원 잠금을 먼저 잡는다.</li>
+     *   <li>지금 종료일과 같으면 막는다.</li>
+     * </ul>
+     *
+     * @param auditNote 이벤트 로그 상세에 덧붙일 문구("홍길동 · 육아휴직 … · 종료일 A → B (연장)")를 받는다
      */
     @Transactional
-    public AbsenceDtos.Absence shortenEnd(Long hrId, Long id, LocalDate newEnd) {
+    public AbsenceDtos.Absence changeEndDate(Long hrId, Long id, LocalDate newEnd, Consumer<String> auditNote) {
         Employee hr = requireHr(hrId, "휴직 기간 변경은 인사관리자만 할 수 있습니다.");
         LeaveOfAbsence absence = absence(id);
         lockEmployee(absence.getEmployee().getId());
         requireCurrent(absence, AbsenceStatus.APPROVED);
         requireNewEnd(absence, newEnd);
         Range before = Range.of(absence);
+        boolean extending = newEnd.isAfter(before.end());
+        if (extending) {
+            requireWithinTypeMax(absence, newEnd);
+            requireNoOverlap(absence.getEmployee(), before.start(), newEnd, AbsenceStatus.ACTIVE, absence.getId());
+        }
         absence.changeEndDate(newEnd);
-        messenger.shortened(absence, hr, before.end());
+        if (extending) {
+            messenger.extended(absence, hr, before.end());
+        } else {
+            messenger.shortened(absence, hr, before.end());
+        }
+        auditNote.accept(describe(absence) + " · 종료일 " + before.end() + " → " + newEnd
+                + (extending ? " (연장)" : " (조기 복직)"));
         onConfirmedRangeChanged(absence, before);
         return AbsenceDtos.Absence.from(absence, true);
     }
@@ -331,7 +352,7 @@ public class LeaveOfAbsenceService {
     // --- 확정 기간이 바뀔 때 ---
 
     /**
-     * 휴직이 확정되거나(승인·자동 승인·강제 등록) 확정 기간이 바뀔 때(조기 복직·취소) 한 번 부른다. 아직 하는 일은 없다.
+     * 휴직이 확정되거나(승인·자동 승인·강제 등록) 확정 기간이 바뀔 때(조기 복직·연장·취소) 한 번 부른다. 아직 하는 일은 없다.
      * <ul>
      *   <li>5단계(겹치는 휴가 처리, 결정 7): 확정된 기간에 겹치는 결재 대기 휴가는 반려, 승인 휴가는 취소하고 연차를 돌려준다.</li>
      *   <li>6단계(연차 다시 계산, 결정 8): 연차를 이미 준 뒤 확정·변경·취소되면 바뀐 날이 속한 기간의 연차를 다시 계산한다.</li>
@@ -405,9 +426,7 @@ public class LeaveOfAbsenceService {
         return sameDay.getDayOfMonth() != start.getDayOfMonth() ? sameDay : sameDay.minusDays(1);
     }
 
-    /**
-     * 조기 복직의 새 종료일: 시작일 이상, 지금 종료일 미만. 같거나 늦으면 막는다(연장은 아직 없음).
-     */
+    /** 기간 변경의 새 종료일: 시작일 이상, 지금 종료일과 달라야 한다(앞당기기·늘리기 모두). */
     private static void requireNewEnd(LeaveOfAbsence absence, LocalDate newEnd) {
         if (newEnd == null) {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "새 종료일을 입력해 주세요.");
@@ -415,13 +434,27 @@ public class LeaveOfAbsenceService {
         if (newEnd.isEqual(absence.getEndDate())) {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "새 종료일이 지금 종료일과 같습니다.");
         }
-        if (newEnd.isAfter(absence.getEndDate())) {
-            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD,
-                    "휴직 기간 연장은 아직 할 수 없습니다. 종료일을 앞당기는 조기 복직만 할 수 있습니다.");
-        }
         if (newEnd.isBefore(absence.getStartDate())) {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD,
                     "새 종료일은 휴직 시작일(" + absence.getStartDate() + ")보다 앞설 수 없습니다. 휴직을 없애려면 취소해 주세요.");
+        }
+    }
+
+    /**
+     * 연장 상한: 시작일부터 새 종료일까지가 지금 종류의 최대 기간 안이어야 한다(신청과 같은 {@link #maxEndOf}).
+     * 종류가 지워졌으면(연결이 비었으면) 제한 없음. 종류의 최대 기간을 신청 뒤에 바꿨으면 바뀐 값을 따른다.
+     */
+    private static void requireWithinTypeMax(LeaveOfAbsence absence, LocalDate newEnd) {
+        AbsenceType type = absence.getType();
+        if (type == null) {
+            return;
+        }
+        LocalDate maxEnd = maxEndOf(type.getMaxAmount(), type.getMaxUnit(), absence.getStartDate());
+        if (maxEnd != null && newEnd.isAfter(maxEnd)) {
+            throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED,
+                    type.getName() + topic(type.getName()) + " 한 번에 최대 " + type.getMaxAmount()
+                            + type.getMaxUnit().label() + "까지라 " + maxEnd + "보다 늦게 연장할 수 없습니다(시작일 "
+                            + absence.getStartDate() + ").");
         }
     }
 
@@ -479,6 +512,44 @@ public class LeaveOfAbsenceService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "사유는 " + AbsenceDtos.REASON_MAX + "자까지 쓸 수 있습니다.");
         }
         return trimmed;
+    }
+
+    // --- 같은 해 같은 종류 합계 ---
+
+    /** 최대 기간이 "일"인 종류(가족돌봄휴직 등)면 {@link #sameTypeDaysInYear} 를 붙인다 */
+    private AbsenceDtos.Absence withYearTotal(LeaveOfAbsence a, AbsenceDtos.Absence dto) {
+        AbsenceType type = a.getType();
+        if (type == null || type.getMaxUnit() != AbsenceMaxUnit.DAYS) {
+            return dto;
+        }
+        return dto.withSameTypeDaysInYear(sameTypeDaysInYear(a));
+    }
+
+    /**
+     * 이 휴직의 시작일이 속한 해(1월 1일 ~ 12월 31일)에 같은 직원이 같은 종류로 결재 대기·확정한 달력일 수. 이 휴직은 빼고,
+     * 반려·철회·취소도 뺀다. 해를 걸친 휴직은 그해 안의 날만 센다. 가족돌봄휴직은 법(남녀고용평등법 제22조의2)이 연 합계
+     * 90일인데 시스템의 최대 기간은 한 번 신청의 상한이라, 연 합계는 막지 않고 결재자에게 이 값을 보여 준다(2026-11-19).
+     * <p>같은 종류: 둘 다 종류가 연결돼 있으면 같은 종류 id, 다른 휴직의 종류가 지워졌으면 신청 때 남긴 종류 이름이 같은 것.
+     */
+    long sameTypeDaysInYear(LeaveOfAbsence a) {
+        int year = a.getStartDate().getYear();
+        LocalDate first = LocalDate.of(year, 1, 1);
+        LocalDate last = LocalDate.of(year, 12, 31);
+        return repository.findOverlapping(a.getEmployee().getId(), AbsenceStatus.ACTIVE, first, last).stream()
+                .filter(other -> !other.getId().equals(a.getId()) && sameType(a, other))
+                .mapToLong(other -> {
+                    LocalDate from = other.getStartDate().isBefore(first) ? first : other.getStartDate();
+                    LocalDate to = other.getEndDate().isAfter(last) ? last : other.getEndDate();
+                    return ChronoUnit.DAYS.between(from, to) + 1;
+                })
+                .sum();
+    }
+
+    private static boolean sameType(LeaveOfAbsence a, LeaveOfAbsence other) {
+        if (a.getType() != null && other.getType() != null) {
+            return a.getType().getId().equals(other.getType().getId());
+        }
+        return a.getTypeName().equals(other.getTypeName());
     }
 
     // --- 내부 ---

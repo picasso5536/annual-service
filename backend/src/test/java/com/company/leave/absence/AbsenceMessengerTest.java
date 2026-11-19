@@ -1,0 +1,174 @@
+package com.company.leave.absence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.company.leave.absence.domain.AbsenceCategory;
+import com.company.leave.absence.domain.AbsenceMaxUnit;
+import com.company.leave.absence.domain.AbsenceType;
+import com.company.leave.absence.domain.LeaveOfAbsence;
+import com.company.leave.department.domain.Department;
+import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
+import com.company.leave.employee.mailcc.MailCcService;
+import com.company.leave.mail.AccountMailProperties;
+import com.company.leave.mail.LeaveCcMail;
+import com.company.leave.notification.NotificationService;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * 휴직 일정 공유 메일(2026-11-19 사용자 결정, docs/decisions/2026-11-17-leave-of-absence.md "사용자 임시 결정").
+ * <ul>
+ *   <li>휴직이 확정되거나(승인·자동 승인·강제 등록) 종료일이 바뀌거나(조기 복직·연장) 취소되면 직원이 고른 메일 참조자에게
+ *       숨은 참조 한 통을 보낸다. 결재 대기 신청에는 보내지 않는다.</li>
+ *   <li>휴가와 달리 아무도 고르지 않았으면 아무에게도 보내지 않는다(받는 사람은 {@link MailCcService#chosenRecipientsFor}).</li>
+ *   <li>처리한 사람(승인한 결재자·인사관리자)은 받는 사람에서 뺀다. 사유는 넣지 않는다.</li>
+ * </ul>
+ * 직원: 개발팀원 11(신청자), 개발팀장 10, 인사관리자 30, 동료 40.
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("휴직 일정 공유 메일")
+class AbsenceMessengerTest {
+
+    private static final LocalDate JAN_4 = LocalDate.of(2027, 1, 4);
+
+    @Mock private NotificationService notificationService;
+    @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private MailCcService mailCc;
+
+    private AbsenceMessenger messenger;
+    private Employee member;
+    private Employee devLead;
+    private Employee hrAdmin;
+    private Employee colleague;
+    private AbsenceType childcare;
+
+    // 공통 준비: 개발팀 조직과 직원 네 명, 육아휴직 종류
+    @BeforeEach
+    void setUp() {
+        messenger = new AbsenceMessenger(notificationService, eventPublisher,
+                new AccountMailProperties("no-reply@company.com", "https://leave.company.com"), mailCc);
+        Department company = new Department("회사", null, 0);
+        ReflectionTestUtils.setField(company, "id", 1L);
+        Department devTeam = new Department("개발팀", company, 0);
+        ReflectionTestUtils.setField(devTeam, "id", 2L);
+        member = employee(11L, devTeam, Role.EMPLOYEE);
+        devLead = employee(10L, devTeam, Role.TEAM_LEAD);
+        hrAdmin = employee(30L, company, Role.HR_ADMIN);
+        colleague = employee(40L, devTeam, Role.EMPLOYEE);
+        childcare = new AbsenceType("육아휴직", AbsenceCategory.STATUTORY, true, 18, AbsenceMaxUnit.MONTHS, false, 0);
+        ReflectionTestUtils.setField(childcare, "id", 1L);
+    }
+
+    // 고른 동료가 일정 공유를 받아야 한다. 승인한 팀장은 이미 처리해 알고 있으므로 빼달라고 넘긴다. 사유는 개인 사정이라 넣지 않는다.
+    @Test
+    @DisplayName("승인되면 고른 참조자에게 사유 없이 일정 공유 메일을 보내고 승인한 사람은 뺀다")
+    void approvedSendsCcToChosenWithoutReasonExcludingApprover() {
+        // given: 사유가 있는 신청, 고른 참조자는 동료 40
+        LeaveOfAbsence absence = LeaveOfAbsence.request(member, childcare, JAN_4, LocalDate.of(2027, 3, 31), "가족 간병");
+        absence.approve(devLead, Instant.parse("2026-10-21T01:00:00Z"), false);
+        when(mailCc.chosenRecipientsFor(eq(member), eq(Set.of(10L)))).thenReturn(List.of(colleague));
+
+        // when: 개발팀장 승인 안내
+        messenger.approved(absence, devLead);
+
+        // then: 동료 40 에게 숨은 참조 한 통, 제목·본문에 이름·종류·기간, 사유는 없음
+        List<LeaveCcMail> cc = ccMails();
+        assertThat(cc).hasSize(1);
+        assertThat(cc.get(0).bcc()).containsExactly("e40@company.com");
+        assertThat(cc.get(0).subject()).contains("직원11님의 휴직 일정").contains("2027-01-04 ~ 2027-03-31");
+        assertThat(cc.get(0).text()).contains("휴직이 확정되었습니다").contains("육아휴직").contains("승인 완료")
+                .doesNotContain("가족 간병");
+    }
+
+    // 휴가는 고른 사람이 없으면 재직자 전원에게 보내지만 휴직은 아무에게도 보내지 않는다(2026-11-19 사용자 결정).
+    @Test
+    @DisplayName("고른 참조자가 없으면 일정 공유 메일을 보내지 않는다")
+    void noCcMailWhenNobodyChosen() {
+        // given: 강제 등록된 휴직, 고른 참조자 없음
+        LeaveOfAbsence absence = LeaveOfAbsence.register(member, childcare, JAN_4, LocalDate.of(2027, 3, 31), null,
+                hrAdmin, Instant.parse("2026-10-21T01:00:00Z"));
+        when(mailCc.chosenRecipientsFor(eq(member), eq(Set.of(30L)))).thenReturn(List.of());
+
+        // when: 강제 등록 안내
+        messenger.registered(absence, hrAdmin);
+
+        // then: 본인 결과 메일만, 일정 공유 메일은 없음
+        assertThat(ccMails()).isEmpty();
+    }
+
+    // 결재 대기 신청은 아직 확정이 아니라 일정이 아니다. 참조자 조회조차 하지 않아야 한다.
+    @Test
+    @DisplayName("결재 대기 신청에는 일정 공유 메일을 보내지 않는다")
+    void noCcMailOnPendingRequest() {
+        // given: 결재 대기 신청
+        LeaveOfAbsence absence = LeaveOfAbsence.request(member, childcare, JAN_4, LocalDate.of(2027, 3, 31), null);
+
+        // when: 결재자에게 결재 요청
+        messenger.requested(absence, List.of(devLead), "팀장 직원10님 승인");
+
+        // then: 참조자를 찾지 않고 일정 공유 메일도 없음
+        verify(mailCc, never()).chosenRecipientsFor(any(), any());
+        assertThat(ccMails()).isEmpty();
+    }
+
+    // 연장은 새 알림 종류(종에서 초록)로 본인에게 알리고, 참조자에게는 이전 종료일과 함께 기간 변경을 알린다. 처리한 인사관리자는 뺀다.
+    @Test
+    @DisplayName("연장되면 본인에게 연장 알림을 주고 참조자에게 이전 종료일과 함께 알린다")
+    void extendedNotifiesEmployeeAndCcWithPreviousEnd() {
+        // given: 01-04 ~ 03-31 로 연장된 휴직(이전 종료일 01-31), 고른 참조자는 동료 40
+        LeaveOfAbsence absence = LeaveOfAbsence.register(member, childcare, JAN_4, LocalDate.of(2027, 1, 31), null,
+                hrAdmin, Instant.parse("2026-10-21T01:00:00Z"));
+        absence.changeEndDate(LocalDate.of(2027, 3, 31));
+        when(mailCc.chosenRecipientsFor(eq(member), eq(Set.of(30L)))).thenReturn(List.of(colleague));
+
+        // when: 연장 안내
+        messenger.extended(absence, hrAdmin, LocalDate.of(2027, 1, 31));
+
+        // then: 본인에게 ABSENCE_EXTENDED 알림(종료일 이전 → 이후)
+        verify(notificationService).notify(eq(11L), eq(AbsenceMessenger.EXTENDED), eq("휴직 기간이 연장되었습니다."),
+                eq("육아휴직 2027-01-04 ~ 2027-03-31 · 종료일 2027-01-31 → 2027-03-31 · 인사관리자 직원30님"), any());
+        // then: 참조자에게 기간 변경, 이전 종료일 01-31
+        List<LeaveCcMail> cc = ccMails();
+        assertThat(cc).hasSize(1);
+        assertThat(cc.get(0).text()).contains("휴직 기간이 변경되었습니다").contains("이전 종료일: 2027-01-31")
+                .contains("2027-01-04 ~ 2027-03-31");
+    }
+
+    // --- 도우미 ---
+
+    /** 발행된 일정 공유 메일(숨은 참조)만 */
+    private List<LeaveCcMail> ccMails() {
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+        return events.getAllValues().stream().filter(LeaveCcMail.class::isInstance).map(LeaveCcMail.class::cast)
+                .toList();
+    }
+
+    /** 이메일 e{id}@company.com, 이름 직원{id} */
+    private static Employee employee(Long id, Department department, Role role) {
+        Employee employee = Employee.builder()
+                .email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
+                .department(department).role(role).hireDate(LocalDate.of(2020, 3, 2))
+                .build();
+        ReflectionTestUtils.setField(employee, "id", id);
+        return employee;
+    }
+}

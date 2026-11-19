@@ -292,6 +292,11 @@ export interface LeaveOfAbsence {
   createdAt: string;
   /** 신청했는데 결재할 사람이 없을 때의 안내 */
   warning: string | null;
+  /**
+   * 결재 대기 목록·휴직 목록에서만: 시작일이 속한 해에 같은 직원이 같은 종류로 결재 대기·확정한 달력일 수(이 휴직 제외).
+   * 종류의 최대 기간이 "일"일 때만(가족돌봄휴직 연 90일), 그 밖은 null
+   */
+  sameTypeDaysInYear: number | null;
 }
 
 /** 휴직 신청(POST /api/absences). 사유는 종류가 "사유 필수"일 때만 필수 */

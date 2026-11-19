@@ -2,6 +2,7 @@ package com.company.leave.absence;
 
 import com.company.leave.absence.domain.AbsenceStatus;
 import com.company.leave.absence.dto.AbsenceDtos;
+import com.company.leave.audit.AuditNotes;
 import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.common.dto.PageResponse;
 import com.company.leave.common.web.PageRequests;
@@ -9,6 +10,7 @@ import com.company.leave.common.web.RequestParams;
 import com.company.leave.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -26,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 휴직(2026-11-17 결정 3~5). 신청·내 기록·철회는 모든 직원, 결재(대기 목록·승인·반려)는 팀장 이상이고 건마다 서비스가
  * 결재할 수 있는 사람인지 다시 본다(휴가 결재와 같은 판단), 목록은 휴가 목록처럼 팀장 이상(팀장은 맡은 직원만),
- * 강제 등록·조기 복직·취소는 인사관리자·시스템 관리자만.
+ * 강제 등록·기간 변경(조기 복직·연장)·취소는 인사관리자·시스템 관리자만.
  */
 @Tag(name = "Absence", description = "휴직 신청·결재")
 @RestController
@@ -116,12 +118,17 @@ public class LeaveOfAbsenceController {
         return ApiResponse.ok(service.register(SecurityUtils.currentEmployeeId(), req));
     }
 
-    @Operation(summary = "조기 복직(종료일 앞당기기)", description = "확정된 휴직만. 새 종료일은 시작일 이상, 지금 종료일 미만")
+    @Operation(summary = "휴직 기간 변경(조기 복직·연장)",
+            description = "확정된 휴직만. 새 종료일은 시작일 이상, 지금 종료일과 달라야 한다. 늘리면(연장) 횟수 제한은 없지만 "
+                    + "시작일부터 새 종료일까지가 지금 종류의 최대 기간 안이어야 하고 다른 휴직과 겹치면 안 된다. "
+                    + "이벤트 로그 상세에 바뀌기 전 → 후 종료일을 남긴다")
     @PreAuthorize(HR)
-    @PostMapping("/{id}/shorten")
-    public ApiResponse<AbsenceDtos.Absence> shorten(@PathVariable Long id,
-                                                    @Valid @RequestBody AbsenceDtos.Shorten req) {
-        return ApiResponse.ok(service.shortenEnd(SecurityUtils.currentEmployeeId(), id, req.endDate()));
+    @PostMapping("/{id}/end-date")
+    public ApiResponse<AbsenceDtos.Absence> changeEndDate(@PathVariable Long id,
+                                                          @Valid @RequestBody AbsenceDtos.EndDate req,
+                                                          HttpServletRequest request) {
+        return ApiResponse.ok(service.changeEndDate(SecurityUtils.currentEmployeeId(), id, req.endDate(),
+                note -> AuditNotes.add(request, note)));
     }
 
     @Operation(summary = "확정된 휴직 취소", description = "사유 필수")
