@@ -316,8 +316,8 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
   const { pathname } = useLocation();
   const className = (active: boolean) =>
     cn(
-      // 메뉴 글자는 18px 고정(2026-11-19 사용자 요청: 22 → 20 → 18px), 아이콘도 글자에 맞춰 20px
-      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[18px] font-medium leading-7 transition-colors",
+      // 메뉴 글자는 16px 고정(2026-11-19 사용자 요청, 22 → 20 → 18 → 16px), 아이콘 20px
+      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[16px] font-medium leading-6 transition-colors",
       // 선택된 메뉴: 연한 보라 바탕 + 보라 글자
       active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
     );
@@ -495,8 +495,8 @@ function Brand() {
     <div className="flex h-16 items-center gap-2 px-6">
       {/* 회사 로고(그림에 파란 바탕이 들어 있다, 2026-10-28 사용자 요청) */}
       <img src={LOGO_SRC} alt="MLsoft" className="h-8 w-8 shrink-0" />
-      {/* 메뉴 글자(18px)보다 크게 24px(2026-11-19 사용자 요청) */}
-      <span className="text-[24px] font-bold leading-none">연차관리</span>
+      {/* 20px 굵게(2026-11-19 사용자 요청, 메뉴 글자 16px 보다 크게) */}
+      <span className="text-[20px] font-bold leading-none">연차관리</span>
     </div>
   );
 }
