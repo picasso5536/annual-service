@@ -79,6 +79,9 @@ import AwardItemsCard from "@/features/award/AwardItemsCard";
 import PositionTab from "./PositionTab";
 import AbsenceTypeTab from "./AbsenceTypeTab";
 
+/** 블랙아웃 표 상자: 높이 고정(TABLE_SCROLL_BOX 의 상한 높이와 같은 24rem), 넘치면 상자 안에서 스크롤 */
+const TABLE_FIXED_BOX = "h-96 overflow-y-auto";
+
 const PORTION_LABEL: Record<LeavePortion, string> = {
   FULL: "종일",
   HALF: "반차",
@@ -1302,10 +1305,11 @@ function BlackoutTab() {
             <span className="text-xs font-medium">날짜</span>
             {/* 고른 날짜는 버튼 글자로 보인다(고르기 전엔 "달력에서 고르기", 2026-11-19 사용자 요청) */}
             <div className="flex h-9 items-center">
-              <Button size="sm" variant="outline" onClick={() => setPicking(true)}
+              {/* 너비 고정: 날짜를 골라 글자가 길어져도 명칭 칸이 밀리지 않는다 */}
+              <Button size="sm" variant="outline" className="w-60 justify-start" onClick={() => setPicking(true)}
                 title={spans.length > 0 ? formatSpans(spans) : undefined}>
                 <CalendarRange className="h-4 w-4 shrink-0" />
-                <span className="max-w-[18rem] truncate">{spans.length > 0 ? formatSpans(spans) : "달력에서 고르기"}</span>
+                <span className="min-w-0 truncate">{spans.length > 0 ? formatSpans(spans) : "달력에서 고르기"}</span>
               </Button>
             </div>
           </div>
@@ -1317,7 +1321,11 @@ function BlackoutTab() {
             disabled={!name.trim() || spans.length === 0}
           ><Plus className="h-4 w-4" /> 추가</Button>
         </div>
+        {/* 표 상자는 테두리를 두르고 높이를 고정한다: 항목 수와 상관없이 카드 크기가 늘 같고, 많으면 상자 안에서 스크롤
+            (2026-11-19 사용자 요청: 포상·경조사·공가 카드처럼) */}
+        <div className="overflow-hidden rounded-md border">
         <RuleTable rows={rows.map((b) => ({ id: b.id, cells: [`${b.startDate} ~ ${b.endDate}`, b.name], values: [`${b.startDate} ${b.endDate}`, b.name] }))}
+          containerClassName={TABLE_FIXED_BOX}
           headers={["기간", "명칭"]}
           onEdit={(id) => {
             const editing = rows.find((b) => b.id === id);
@@ -1327,6 +1335,7 @@ function BlackoutTab() {
             const ok = await confirm({ title: "사용 금지 기간을 삭제할까요?", confirmText: "삭제", destructive: true });
             if (ok) del.mutate(id);
           }} />
+        </div>
       </CardContent>
       {picking && (
         <DateRangePickerDialog
@@ -1365,8 +1374,11 @@ function RuleTable({
   rows,
   onEdit,
   onDelete,
+  containerClassName = TABLE_SCROLL_BOX,
 }: {
   headers: string[];
+  /** 표 스크롤 상자 클래스. 기본은 높이 상한(TABLE_SCROLL_BOX), 블랙아웃은 높이 고정(TABLE_FIXED_BOX) */
+  containerClassName?: string;
   /** values: 열마다 정렬에 쓸 값(숫자·날짜 등). 없으면 화면 글자로 정렬 */
   rows: { id: number; cells: string[]; values?: SortValue[]; titles?: (string | undefined)[] }[];
   /** 있으면 줄마다 수정 버튼 */
@@ -1379,7 +1391,7 @@ function RuleTable({
   const { sorted, sort, toggle } = useTableSort(rows, accessors);
   return (
     // 한 줄로 두고 좁으면 좌우로 민다(화면을 줄이면 글자가 아래로 꺾여 줄이 높아지던 것). 규정이 많아지면 상자 안에서 스크롤
-    <Table className="whitespace-nowrap" containerClassName={TABLE_SCROLL_BOX}>
+    <Table className="whitespace-nowrap" containerClassName={containerClassName}>
       <TableHeader className={TABLE_STICKY_HEADER}>
         <TableRow>
           {headers.map((h, i) => (
