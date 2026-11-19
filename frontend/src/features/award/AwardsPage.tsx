@@ -78,7 +78,7 @@ export default function AwardsPage() {
           <HistoryTab />
         </TabsContent>
         <TabsContent value="items">
-          <AwardItemsCard />
+          <AwardItemsCard showAutoApprove />
         </TabsContent>
       </Tabs>
     </div>
