@@ -50,17 +50,18 @@ const APPROVAL_ICONS: Record<string, LucideIcon> = {
 
 /**
  * 관리 묶음. minRole 이상인 역할에게 보인다: 휴가 관리만 팀장 이상(팀장은 그 안의 휴가 목록 탭만, 2026-11-19 사용자 결정),
- * 나머지는 인사관리자·시스템 관리자만(예전 메뉴와 같은 권한). 순서는 2026-11-19 사용자 요청
+ * 나머지는 인사관리자·시스템 관리자만(예전 메뉴와 같은 권한). 순서는 2026-11-19 사용자 요청:
+ * 사용자 → 부서 → 휴가 관리 → 포상 관리 → 휴직 관리 → 블랙아웃
  */
 const MANAGE_ITEMS: { key: string; label: string; icon: LucideIcon; to: string; minRole: Role }[] = [
   { key: "employees", label: "사용자 관리", icon: Users, to: "/admin/employees", minRole: "HR_ADMIN" },
   { key: "departments", label: "부서 관리", icon: Building2, to: "/admin/departments", minRole: "HR_ADMIN" },
+  // 휴가 종류·포상 · 경조사 · 공가(인사관리자 이상)·휴가 목록(팀장 이상) 탭
+  { key: "leaves", label: "휴가 관리", icon: CalendarCog, to: LEAVES_PATH, minRole: "TEAM_LEAD" },
   // 일반 포상 지급·회수는 인사관리자·시스템 관리자만(2026-10-23 사용자 결정). 포상 신청 결재는 결재 › 포상 결재
   { key: "awards", label: "포상 관리", icon: Gift, to: "/admin/awards", minRole: "HR_ADMIN" },
   // 휴직 기록 찾기·직접 등록·기간 변경·취소(2026-11-17 결정 4·5)와 휴직 종류 탭. 휴직 신청 결재는 결재 › 휴직 결재(여기서도 된다)
   { key: "absences", label: "휴직 관리", icon: CirclePause, to: ABSENCES_PATH, minRole: "HR_ADMIN" },
-  // 휴가 종류·포상 · 경조사 · 공가(인사관리자 이상)·휴가 목록(팀장 이상) 탭
-  { key: "leaves", label: "휴가 관리", icon: CalendarCog, to: LEAVES_PATH, minRole: "TEAM_LEAD" },
   { key: "blackouts", label: "블랙아웃", icon: Ban, to: BLACKOUTS_PATH, minRole: "HR_ADMIN" },
 ];
 
