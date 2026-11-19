@@ -1860,7 +1860,8 @@ public class LeaveRequestService {
      * (관리 전용 계정 제외)에서 그날 쉬는 사람을 빼서, 남는 인원이 최소 보류 인원보다 적은 날이 있으면
      * 가장 적게 남는 날(과 그 부서)을 알려 준다.
      * <p>그날 쉬는 사람: 그날 휴가(결재 대기·승인·취소 요청 중, 이 신청 포함)가 있거나 그날이 확정(승인)된 휴직 기간 안인 사람.
-     * 결재 대기·반려·취소된 휴직은 세지 않는다. 휴가와 휴직이 겹쳐도 한 사람은 한 번만 세고, 확정된 휴직은 "승인"에 넣는다.
+     * 결재 대기·반려·취소된 휴직은 세지 않는다. 휴가와 휴직이 겹쳐도 한 사람은 한 번만 세고 "휴직"으로 따로 보여 준다
+     * (휴직자가 있을 때만 " · 휴직 N명", 2026-11-19 사용자 요청).
      * 반차·시간차도 한 명으로 센다. 신청은 막지 않고 승인 여부는 결재자가 판단한다. 해당 없으면 null.
      */
     private String teamLimitWarning(LeaveRequest request, LeavePolicy policy) {
@@ -1893,35 +1894,39 @@ public class LeaveRequestService {
                 List<LeaveRequest> onDay = others.stream()
                         .filter(r -> staff.contains(r.getEmployee().getId()))
                         .filter(r -> !r.getStartDate().isAfter(d) && !r.getEndDate().isBefore(d)).toList();
+                // 휴직이 먼저: 그날 휴직인 사람은 휴가가 겹쳐도 휴직으로만 센다
+                Set<Long> onAbsence = absences.stream().filter(a -> staff.contains(a.getEmployee().getId()))
+                        .filter(a -> a.overlaps(d, d)).map(a -> a.getEmployee().getId()).collect(Collectors.toSet());
                 Set<Long> approved = onDay.stream().filter(r -> r.getStatus() != LeaveRequestStatus.PENDING)
-                        .map(r -> r.getEmployee().getId()).collect(Collectors.toCollection(HashSet::new));
-                absences.stream().filter(a -> staff.contains(a.getEmployee().getId()))
-                        .filter(a -> a.overlaps(d, d))
-                        .forEach(a -> approved.add(a.getEmployee().getId()));
-                Set<Long> pending = onDay.stream().filter(r -> r.getStatus() == LeaveRequestStatus.PENDING)
-                        .map(r -> r.getEmployee().getId()).filter(id -> !approved.contains(id))
+                        .map(r -> r.getEmployee().getId()).filter(id -> !onAbsence.contains(id))
                         .collect(Collectors.toSet());
-                long remaining = staff.size() - approved.size() - pending.size() - (applicantCounts ? 1 : 0);
+                Set<Long> pending = onDay.stream().filter(r -> r.getStatus() == LeaveRequestStatus.PENDING)
+                        .map(r -> r.getEmployee().getId())
+                        .filter(id -> !onAbsence.contains(id) && !approved.contains(id))
+                        .collect(Collectors.toSet());
+                long remaining = staff.size() - onAbsence.size() - approved.size() - pending.size()
+                        - (applicantCounts ? 1 : 0);
                 if (remaining < minStaff && (worst == null || remaining < worst.remaining())) {
                     worst = new StaffShortage(day, department.getName(), staff.size(), remaining, approved.size(),
-                            pending.size(), applicantCounts);
+                            pending.size(), onAbsence.size(), applicantCounts);
                 }
             }
         }
         if (worst == null) {
             return null;
         }
-        int absent = worst.approved() + worst.pending() + (worst.applicantCounts() ? 1 : 0);
+        int absent = worst.approved() + worst.pending() + worst.onAbsence() + (worst.applicantCounts() ? 1 : 0);
         return worst.day().getMonthValue() + "/" + worst.day().getDayOfMonth() + " " + worst.team() + " 남는 인원 "
                 + Math.max(worst.remaining(), 0) + "명(전체 " + worst.headcount() + "명 · 부재 " + absent + "명: 승인 "
                 + worst.approved() + "명 · 결재 대기 " + worst.pending() + "명"
+                + (worst.onAbsence() > 0 ? " · 휴직 " + worst.onAbsence() + "명" : "")
                 + (worst.applicantCounts() ? " · 이 신청" : "") + ")으로 최소 보류 인원(" + minStaff
                 + "명)보다 적습니다. 승인 여부를 판단해 주세요.";
     }
 
-    /** 팀 최소 보류 인원 경고에 쓰는, 한 부서의 가장 적게 남는 날. approved 는 승인 휴가와 확정 휴직을 합친 사람 수 */
+    /** 팀 최소 보류 인원 경고에 쓰는, 한 부서의 가장 적게 남는 날. onAbsence 는 확정 휴직 중인 사람 수(휴가와 겹쳐도 여기만) */
     private record StaffShortage(LocalDate day, String team, long headcount, long remaining, int approved,
-                                 int pending, boolean applicantCounts) {
+                                 int pending, int onAbsence, boolean applicantCounts) {
     }
 
     private void validatePeriod(LocalDate start, LocalDate end, LeaveType type, DayPortion portion) {

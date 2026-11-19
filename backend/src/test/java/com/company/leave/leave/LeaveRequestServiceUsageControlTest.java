@@ -314,7 +314,7 @@ class LeaveRequestServiceUsageControlTest extends LeaveApplyFixture {
 
     // 2026-11-19 사용자 지적: 확정된 휴직 기간인 사람은 그날 쉬는 사람이다(예전에는 남는 인원으로 셌다). 날마다 따로 센다.
     @Test
-    @DisplayName("확정된 휴직 기간인 동료는 그날 쉬는 사람으로 세고 승인에 넣는다")
+    @DisplayName("확정된 휴직 기간인 동료는 그날 쉬는 사람으로 세고 휴직으로 따로 보여 준다")
     void colleagueOnApprovedAbsenceCountsAsAwayThatDay() {
         // given: 화·수 신청, 개발팀 5명·최소 보류 3명. 동료 12는 화·수 결재 대기 휴가, 동료 11은 수요일부터 확정 휴직
         java.time.LocalDate wed = TUE.plusDays(1);
@@ -325,9 +325,9 @@ class LeaveRequestServiceUsageControlTest extends LeaveApplyFixture {
         LeaveRequestDtos.Response r = service.create(EMP,
                 new LeaveRequestDtos.Create(annual.getId(), TUE, wed, "사유"));
 
-        // when & then: 화요일은 3명이 남지만 수요일은 휴직자까지 빠져 2명이 남는다(휴직자는 승인 1명으로 표시)
+        // when & then: 화요일은 3명이 남지만 수요일은 휴직자까지 빠져 2명이 남는다(휴직자는 "휴직 1명"으로 따로 표시, 2026-11-19 사용자 요청)
         assertThat(approvalWarning(saved.get(r.id()))).isEqualTo(wed.getMonthValue() + "/" + wed.getDayOfMonth()
-                + " 개발팀 남는 인원 2명(전체 5명 · 부재 3명: 승인 1명 · 결재 대기 1명 · 이 신청)으로"
+                + " 개발팀 남는 인원 2명(전체 5명 · 부재 3명: 승인 0명 · 결재 대기 1명 · 휴직 1명 · 이 신청)으로"
                 + " 최소 보류 인원(3명)보다 적습니다. 승인 여부를 판단해 주세요.");
     }
 
