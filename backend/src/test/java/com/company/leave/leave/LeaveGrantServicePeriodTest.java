@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.common.exception.BusinessException;
@@ -635,6 +637,31 @@ class LeaveGrantServicePeriodTest {
         // then: 다음 기간 잔액 행이 생기지 않고 지금 기간 잔여도 소멸하지 않음
         assertThat(balances).doesNotContainKey(period + 1);
         assertThat(currentBalance.getExpired()).isZero();
+    }
+
+    // 2026-11-19 점검 L5: 전 직원 부여는 입사일의 달력 연도로 대상을 걸러, 회계 시작이 1월이 아니면 연초 입사자의 첫 기간
+    // (입사 연도 - 1 에 시작한 회계연도)을 다시 돌릴 때 그 직원이 실패 목록에도 없이 빠졌다. 직원별 부여와 같은 기준이어야 한다.
+    @Test
+    @DisplayName("회계연도 기준 전 직원 부여는 연초 입사자의 첫 기간을 포함하고 그 뒤 입사자는 뺀다")
+    void bulkGrantUsesFirstFiscalPeriodForEarlyYearHire() {
+        // given: 회계 시작 4월 1일(오늘 2026-10-21), 2026-02-01 입사자(첫 기간 = 2025 회계연도)와 2026-05-01 입사자(첫 기간 = 2026)
+        ReflectionTestUtils.setField(policy, "grantBasis", com.company.leave.policy.domain.GrantBasis.FISCAL_YEAR);
+        ReflectionTestUtils.setField(policy, "fiscalStartMonth", 4);
+        ReflectionTestUtils.setField(policy, "fiscalStartDay", 1);
+        setHireDate(LocalDate.of(2026, 2, 1));
+        Employee mayHire = Employee.builder().email("may@company.com").passwordHash("h").name("오월입사")
+                .hireDate(LocalDate.of(2026, 5, 1)).build();
+        ReflectionTestUtils.setField(mayHire, "id", 11L);
+        when(employeeRepository.findByStatus(EmployeeStatus.ACTIVE)).thenReturn(List.of(testEmployee, mayHire));
+        assertThat(PERIODS.firstYear(testEmployee.getHireDate(), policy)).isEqualTo(2025);
+
+        // when: 2025 회계연도로 전 직원 부여를 다시 돌린다
+        int granted = service.grantAll(2025);
+
+        // then: 2월 입사자만 대상이고(1명), 5월 입사자는 입사 전 기간이라 빠진다
+        assertThat(granted).isEqualTo(1);
+        assertThat(balances).containsKey(2025);
+        verify(balanceService, never()).getOrCreate(eq(11L), anyInt());
     }
 
     // 보안 점검 L21: 연도 범위 검사가 없어 엉뚱한 연도로 부여할 수 있었다. 2000년~올해만 받는다.
