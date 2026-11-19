@@ -316,14 +316,15 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
   const { pathname } = useLocation();
   const className = (active: boolean) =>
     cn(
-      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+      // 메뉴 글자는 22px 고정(2026-11-19 사용자 요청), 아이콘도 글자에 맞춰 24px
+      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[22px] font-medium leading-7 transition-colors",
       // 선택된 메뉴: 연한 보라 바탕 + 보라 글자
       active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
     );
   const content = (
     <>
-      <item.icon className="h-5 w-5" />
-      <span className="flex-1">{item.label}</span>
+      <item.icon className="h-6 w-6 shrink-0" />
+      <span className="flex-1 truncate">{item.label}</span>
       {item.adminNav && <PendingApprovalBadge />}
     </>
   );

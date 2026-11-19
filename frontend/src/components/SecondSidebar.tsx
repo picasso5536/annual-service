@@ -33,13 +33,14 @@ export function SecondSidebar({ title, sections }: { title: string; sections: Se
   return (
     // 바탕은 메뉴(흰색)와 구분되는 아주 옅은 파랑 #FAFBFF(2026-10-21 사용자 요청)
     <aside className="fixed inset-y-0 left-64 z-20 hidden w-56 flex-col border-r bg-[#FAFBFF] xl:flex">
+      {/* 글자 크기 고정(2026-11-19 사용자 요청): 항목 16px, 제목·묶음 이름도 같은 비율로(14→16 이라 18·14px) */}
       <div className="flex h-16 items-center px-5">
-        <p className="text-base font-bold">{title}</p>
+        <p className="text-[18px] font-bold">{title}</p>
       </div>
       <nav aria-label={title} className="flex-1 overflow-y-auto px-3 py-2">
         {sections.map((section, index) => (
           <div key={section.label ?? index} className={cn("space-y-1", index > 0 && "mt-4")}>
-            {section.label && <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{section.label}</p>}
+            {section.label && <p className="px-3 pb-1 text-[14px] font-medium text-muted-foreground">{section.label}</p>}
             {section.items.map((item) => (
               <Link
                 key={item.key}
@@ -47,13 +48,13 @@ export function SecondSidebar({ title, sections }: { title: string; sections: Se
                 replace={item.replace}
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-sm transition-colors",
+                  "flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-[16px] transition-colors",
                   item.active
                     ? "border-primary bg-primary/10 font-medium text-primary"
                     : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <item.icon className="h-4 w-4 shrink-0" />
+                <item.icon className="h-[18px] w-[18px] shrink-0" />
                 <span className="truncate">
                   {item.label}
                   {item.suffix}
