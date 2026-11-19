@@ -34,6 +34,8 @@ export const AWARD_TABS: PageSection[] = [
   { value: "history", label: "기록 · 회수" },
   // 시스템 설정 › 포상 탭과 같은 카드(두 곳 모두, 2026-10-26 사용자 결정)
   { value: "items", label: "포상 항목" },
+  // 포상 신청 자동 승인 스위치. 예전엔 포상 항목 탭 맨 위에 있었다(2026-11-19 사용자 요청으로 따로 탭)
+  { value: "auto", label: "자동 승인" },
 ];
 
 /**

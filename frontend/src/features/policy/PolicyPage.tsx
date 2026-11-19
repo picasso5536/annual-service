@@ -1123,7 +1123,7 @@ function RulesTab() {
         {addingAward && <AwardRuleAddDialog onClose={() => setAddingAward(false)} />}
       </Card>
 
-      {/* 일반 포상(항목·자동 승인, 2026-10-23): 장기근속 포상 옆 */}
+      {/* 일반 포상 항목(2026-10-23): 장기근속 포상 옆. 신청 자동 승인 스위치는 포상 관리 › 자동 승인 탭에 있다(2026-11-19) */}
       <AwardItemsCard fixedHeight />
 
       {ruleTypes.map((t) => (

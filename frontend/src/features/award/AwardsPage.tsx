@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   PagedTableBox,
   Table,
@@ -44,10 +45,11 @@ import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKi
 const MAX_GRANT = 200;
 
 /**
- * 포상 관리(인사관리자·시스템 관리자): 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수, 포상 항목.
+ * 포상 관리(인사관리자·시스템 관리자): 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수, 포상 항목, 신청 자동 승인.
  * 포상 신청의 승인·반려는 결재함 › 포상 결재 탭에서 한다(2026-10-27 사용자 결정, 결재를 한 곳으로). 팀장 결재함에는
- * 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목과 자동 승인 스위치는 시스템 설정 › 포상 탭과
- * 여기 "포상 항목" 탭 두 곳에 같은 카드로 있다(2026-10-26 사용자 결정, 같은 데이터라 한쪽에서 바꾸면 다른 쪽도 바뀐다).
+ * 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목은 시스템 설정 › 포상 탭과 여기 "포상 항목" 탭 두 곳에 같은
+ * 카드로 있다(2026-10-26 사용자 결정, 같은 데이터라 한쪽에서 바꾸면 다른 쪽도 바뀐다). 신청 자동 승인 스위치는
+ * "자동 승인" 탭에 따로 있다(2026-11-19 사용자 요청, 예전엔 포상 항목 탭 맨 위).
  */
 export default function AwardsPage() {
   const [params, setParams] = useSearchParams();
@@ -78,7 +80,10 @@ export default function AwardsPage() {
           <HistoryTab />
         </TabsContent>
         <TabsContent value="items">
-          <AwardItemsCard showAutoApprove />
+          <AwardItemsCard />
+        </TabsContent>
+        <TabsContent value="auto">
+          <AutoApproveTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -292,6 +297,45 @@ function GrantTab() {
                 : `${employeeIds.size}명에게 지급합니다.`}
           </span>
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// --- 자동 승인 ---
+
+/**
+ * 포상 신청 자동 승인 스위치(?tab=auto). 2026-11-19 사용자 요청으로 포상 항목 탭에서 따로 뺐다.
+ * 켜고 끄는 API 는 인사관리자 이상만(PUT /api/awards/settings), 이 화면도 인사관리자·시스템 관리자만 들어온다.
+ */
+function AutoApproveTab() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { data: settings } = useQuery({ queryKey: ["awards", "settings"], queryFn: awardApi.settings });
+  const toggleAuto = useMutation({
+    mutationFn: (on: boolean) => awardApi.saveSettings(on),
+    onSuccess: (s) => {
+      toast({ title: s.autoApprove ? "포상 신청을 바로 승인합니다." : "포상 신청을 인사관리자가 결재합니다.", variant: "success" });
+      void qc.invalidateQueries({ queryKey: ["awards"] });
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  return (
+    <Card>
+      <CardContent className="p-5 sm:p-6">
+        <label className="flex items-center justify-between gap-3 rounded-md border p-3">
+          <span>
+            <span className="block text-sm font-medium">포상 신청 자동 승인</span>
+            <span className="block text-xs text-muted-foreground">켜면 직원이 신청하는 즉시 승인됩니다.</span>
+          </span>
+          <Switch
+            checked={settings?.autoApprove ?? false}
+            disabled={!settings || toggleAuto.isPending}
+            onCheckedChange={(on) => toggleAuto.mutate(on)}
+            aria-label="포상 신청 자동 승인"
+          />
+        </label>
       </CardContent>
     </Card>
   );

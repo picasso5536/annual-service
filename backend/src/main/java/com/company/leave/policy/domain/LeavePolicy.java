@@ -85,7 +85,7 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "half_day_enabled", nullable = false)
     private boolean halfDayEnabled = true;
 
-    /** 일반 포상 신청 자동 승인: 켜면 신청과 함께 승인한다(V25, 인사관리자가 포상 탭에서 켜고 끈다). 기본 꺼짐 */
+    /** 일반 포상 신청 자동 승인: 켜면 신청과 함께 승인한다(V25, 인사관리자가 포상 관리 › 자동 승인 탭에서 켜고 끈다, 2026-11-19). 기본 꺼짐 */
     @Column(name = "award_auto_approve", nullable = false)
     private boolean awardAutoApprove = false;
 

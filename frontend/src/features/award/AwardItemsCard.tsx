@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -38,17 +37,15 @@ function validDays(days: number): boolean {
 
 /**
  * "일반 포상" 카드: 항목(이름 | 설명 | 일수). 시스템 설정 › 포상 탭과 포상 관리 › 포상 항목 두 곳에 보인다(2026-10-26).
- * 신청 자동 승인 스위치는 포상 관리에서만 보인다(showAutoApprove, 2026-11-19 사용자 요청: 포상 관리로 옮김).
+ * 신청 자동 승인 스위치는 이 카드에 없고 포상 관리 › 자동 승인 탭에 따로 있다(2026-11-19 사용자 요청).
  * 시스템 설정에서는 표 높이를 고정한다(fixedHeight: 옆 카드들과 같은 크기, 항목이 늘어도 카드가 커지지 않음).
  * 항목을 바꾸거나 지워도 이미 있는 신청·지급 기록은 그때 값으로 남는다.
  */
-export default function AwardItemsCard({ showAutoApprove = false, fixedHeight = false }:
-  { showAutoApprove?: boolean; fixedHeight?: boolean }) {
+export default function AwardItemsCard({ fixedHeight = false }: { fixedHeight?: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
   const { data: items = [] } = useQuery({ queryKey: ["awards", "items"], queryFn: awardApi.items });
-  const { data: settings } = useQuery({ queryKey: ["awards", "settings"], queryFn: awardApi.settings, enabled: showAutoApprove });
   const [editing, setEditing] = useState<AwardItem | null>(null);
   /** 추가 창(2026-10-26 사용자 요청: 추가는 창에서 입력에만 집중) */
   const [adding, setAdding] = useState(false);
@@ -56,14 +53,6 @@ export default function AwardItemsCard({ showAutoApprove = false, fixedHeight = 
   const err = (e: unknown) => toast({ title: extractErrorMessage(e), variant: "destructive" });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["awards"] });
   const remove = useMutation({ mutationFn: (id: number) => awardApi.removeItem(id), onSuccess: refresh, onError: err });
-  const toggleAuto = useMutation({
-    mutationFn: (on: boolean) => awardApi.saveSettings(on),
-    onSuccess: (s) => {
-      toast({ title: s.autoApprove ? "포상 신청을 바로 승인합니다." : "포상 신청을 인사관리자가 결재합니다.", variant: "success" });
-      refresh();
-    },
-    onError: err,
-  });
 
   return (
     <Card className="flex flex-col">
@@ -76,21 +65,6 @@ export default function AwardItemsCard({ showAutoApprove = false, fixedHeight = 
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
-        {showAutoApprove && (
-        <label className="flex items-center justify-between gap-3 rounded-md border p-3">
-          <span>
-            <span className="block text-sm font-medium">포상 신청 자동 승인</span>
-            <span className="block text-xs text-muted-foreground">켜면 직원이 신청하는 즉시 승인됩니다.</span>
-          </span>
-          <Switch
-            checked={settings?.autoApprove ?? false}
-            disabled={!settings || toggleAuto.isPending}
-            onCheckedChange={(on) => toggleAuto.mutate(on)}
-            aria-label="포상 신청 자동 승인"
-          />
-        </label>
-        )}
-
         {/* 표 상자는 카드 아래까지 채운다(시스템 설정에서 네 카드 높이를 맞출 때, 2026-11-19) */}
         <div className="flex-1 overflow-hidden rounded-md border">
           {/* 한 줄로 두고 좁으면 좌우로 민다. 항목이 많아지면 카드가 길어지지 않고 이 상자 안에서 스크롤 */}
