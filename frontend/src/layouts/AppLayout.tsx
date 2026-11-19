@@ -398,9 +398,10 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
 };
 
 /**
- * 상단 왼쪽의 현재 위치: "시스템 설정 > 연차 정책". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
- * 운영 › 관리의 화면은 "운영 > 관리 > 결재 대기", "운영 > 관리 > 포상 관리 > 지급"처럼 묶음과 두 번째 사이드바 항목까지 쓴다.
- * 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
+ * 상단 왼쪽의 현재 위치: "개인 설정 > 기본 정보". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
+ * 운영 묶음의 화면은 앞에 묶음 이름을 붙인다: "운영 > 시스템 설정 > 연차 정책", "운영 > 리포트 > 연차현황표"
+ * (2026-11-19 사용자 결정). 운영 › 관리의 화면은 "운영 > 관리 > 결재 대기", "운영 > 관리 > 포상 관리 > 지급"처럼
+ * 두 번째 사이드바 항목까지 쓴다. 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
  */
 function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: { label: string; to: string } | null }) {
   const { pathname } = useLocation();
@@ -409,8 +410,9 @@ function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: {
   const item = items.find((n) => isCurrent(n, pathname));
   if (!item) return null;
   const crumbs: { label: string; to?: string }[] = [];
+  if (item.group === "admin") crumbs.push({ label: NAV_GROUPS.find((g) => g.group === "admin")?.label ?? "" });
   if (item.adminNav) {
-    crumbs.push({ label: NAV_GROUPS.find((g) => g.group === item.group)?.label ?? "" }, { label: item.label, to: item.to });
+    crumbs.push({ label: item.label, to: item.to });
     if (adminCurrent) {
       crumbs.push({ label: adminCurrent.label, to: adminCurrent.to });
       // 결재 항목은 그 자체가 결재 화면의 탭이고, 포상 관리처럼 화면 안에 탭이 있으면 그 탭을 하나 더 붙인다

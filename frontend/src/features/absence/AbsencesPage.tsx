@@ -46,7 +46,7 @@ export default function AbsencesPage() {
         <div>
           <h1 className="text-2xl font-bold">휴직 관리</h1>
           <p className="text-sm text-muted-foreground">
-            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직의 기간을 바꾸거나(조기 복직·연장) 취소합니다. 휴직 신청 결재는 결재함 › 휴직 결재에서
+            휴직 기록을 찾고, 휴직을 직접 등록하거나 확정된 휴직의 기간을 바꾸거나(조기 복직·연장) 취소합니다. 휴직 신청 결재는 관리 › 휴직 결재에서
             합니다.
           </p>
         </div>

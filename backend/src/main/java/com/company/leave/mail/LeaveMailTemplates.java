@@ -28,7 +28,7 @@ public final class LeaveMailTemplates {
 
     private static final String PREFIX = "[연차관리] ";
     private static final String MY_LEAVES = "내 휴가 확인하기";
-    private static final String APPROVALS = "결재함 바로가기";
+    private static final String APPROVALS = "결재 바로가기";
     private static final String CALENDAR = "캘린더 보기";
     private static final String DONE = "아래 휴가 내역은 승인 완료 상태입니다.";
     /** 자동 처리 메일의 둘째 줄(2026-10-27 사용자 문구) */
@@ -413,8 +413,8 @@ public final class LeaveMailTemplates {
     public static Mail batchApprovalRequest(Info info, String domain, String baseUrl, boolean first) {
         Content content = content("휴가 결재 요청", first
                         ? List.of(info.applicantName() + "님이 휴가를 신청했습니다.",
-                                "함께 신청한 다른 날짜는 이 메일에 답장으로 한 건씩 옵니다. 결재함에서 건마다 결재를 부탁드립니다.")
-                        : List.of(info.applicantName() + "님이 함께 신청한 휴가입니다.", "결재함에서 결재를 부탁드립니다."),
+                                "함께 신청한 다른 날짜는 이 메일에 답장으로 한 건씩 옵니다. 관리 › 결재 대기에서 건마다 결재를 부탁드립니다.")
+                        : List.of(info.applicantName() + "님이 함께 신청한 휴가입니다.", "관리 › 결재 대기에서 결재를 부탁드립니다."),
                 null, info, List.of(), "결재 대기", APPROVALS, baseUrl, "/approvals");
         return threadMail(info, Thread.APPROVER, domain, content, first);
     }

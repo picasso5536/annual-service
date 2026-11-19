@@ -142,9 +142,9 @@ class LeaveMailTemplatesTest {
         Mail withdrawn = LeaveMailTemplates.withdrawn(info, DOMAIN, BASE, 0);
         Mail cancel = LeaveMailTemplates.cancelRequested(info, DOMAIN, BASE, "일정 변경");
 
-        // then: 결재 요청에는 제목과 결재함 링크, 철회·취소 요청은 결재 요청에 답장, 취소 요청에는 사유
+        // then: 결재 요청에는 제목과 결재 화면 링크, 철회·취소 요청은 결재 요청에 답장, 취소 요청에는 사유
         assertThat(request.subject()).isEqualTo("[연차관리] 휴가 - 홍길동 경조사(본인 결혼) 2026-10-14 ~ 2026-10-16");
-        assertThat(request.body()).contains("결재함 바로가기: https://leave.company.com/approvals");
+        assertThat(request.body()).contains("결재 바로가기: https://leave.company.com/approvals");
         assertThat(withdrawn.inReplyTo()).isEqualTo(request.messageId());
         assertThat(cancel.inReplyTo()).isEqualTo(request.messageId());
         assertThat(cancel.body()).contains("취소 사유: 일정 변경");

@@ -59,7 +59,7 @@ export default function AwardsPage() {
         <h1 className="text-2xl font-bold">포상 관리</h1>
         <p className="text-sm text-muted-foreground">
           신청 없이 지급하고, 지급한 포상을 회수합니다. 지급하면 그 일수가 받는 사람의 지금 연차 기간 잔여에 더해집니다.
-          포상 신청 결재는 결재함 › 포상 결재에서 합니다.
+          포상 신청 결재는 관리 › 포상 결재에서 합니다.
         </p>
       </div>
       {/* 탭은 주소(?tab=grant)와 맞춘다. 지급 탭은 다른 탭에 다녀와도 고른 사람이 남게 숨기기만 한다 */}

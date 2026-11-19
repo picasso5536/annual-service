@@ -14,10 +14,10 @@ public final class AwardMailTemplates {
 
     private static final String PREFIX = "[연차관리] ";
     private static final String MY_AWARDS = "내 포상 확인하기";
-    private static final String APPROVALS = "결재함 바로가기";
+    private static final String APPROVALS = "결재 바로가기";
     /** 내 휴가 › 포상 탭 */
     public static final String MY_AWARDS_PATH = "/my-leaves?tab=awards";
-    /** 결재함 › 포상 결재 탭(인사관리자·시스템 관리자, 2026-10-27 포상 관리에서 옮김) */
+    /** 관리 › 포상 결재(예전 결재함 탭, 인사관리자·시스템 관리자, 2026-10-27 포상 관리에서 옮김) */
     public static final String APPROVALS_PATH = "/approvals?tab=award";
     /** 포상 관리 › 기록 · 회수 탭(자동 승인 안내) */
     public static final String HISTORY_PATH = "/admin/awards?tab=history";
@@ -41,7 +41,7 @@ public final class AwardMailTemplates {
     /** 신청: 인사관리자에게 결재 요청 */
     public static Mail requested(Info info, String baseUrl) {
         return mail("포상 신청 결재 요청", info,
-                List.of(info.employeeName() + "님이 포상을 신청했습니다.", "결재함 › 포상 결재에서 결재를 부탁드립니다."),
+                List.of(info.employeeName() + "님이 포상을 신청했습니다.", "관리 › 포상 결재에서 결재를 부탁드립니다."),
                 null, List.of(), "결재 대기", APPROVALS, baseUrl, APPROVALS_PATH);
     }
 
