@@ -316,6 +316,7 @@
 | 2026-11-20 | L7 init-db 평문 임시 파일 | 고침: HUP·INT·TERM 에서도 정리, 다음 실행 때 남은 `secrets/.init.*`·임시 컨테이너 정리 | 29bb2c5c |
 | 2026-11-20 | L8 compose 네트워크 분리·cap_drop | 보안 보강 목록으로 따로 뺌(사용자 결정). 이번 수정 범위 아님 | — |
 | 2026-11-20 | L9 uid 10001 계정 | 고침: 서버에 uid 10001 계정이 있으면 이름만 경고(멈추지 않음), DEPLOY 13·18장 안내 | 29bb2c5c |
+| 2026-11-20 | L10 PGDG 서명 키 지문 확인 없음 | 고침: `backend/Dockerfile`(과 옛 `Dockerfile.source`)이 받은 키를 `gpg --show-keys` 로 읽어, 키가 하나이고 지문이 `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8`(postgresql.org Ubuntu 내려받기 페이지 값, 받은 키와 대조함)일 때만 계속. 진짜 키·가짜 키·섞은 키로 확인 명령을 PC 에서 돌려 봄. 이미지 빌드 확인은 다음 묶음 만들 때 | (이 커밋) |
 | 2026-11-20 | 문서 C1 마이그레이션 번호, README 풀기 명령 | 문서만: CLAUDE.md·README·migration README 를 V39/다음 V40 으로, CLAUDE.md 에 M2·M3·L1 규칙 추가, README 풀기 명령 옵션 | (이 커밋) |
 
 ## 부록 A. 엔드포인트 권한 요약
