@@ -1,6 +1,7 @@
 package com.company.leave.config;
 
 import com.company.leave.absence.AbsenceStatusLookup;
+import com.company.leave.common.web.RequestBodyLimitFilter;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.security.AccountStateFilter;
 import com.company.leave.security.CustomUserDetailsService;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -55,6 +57,12 @@ public class SecurityConfig {
     static final String[] ACTUATOR_INFO_PATHS = {
             "/actuator/info",
             "/actuator/info/**",
+    };
+
+    /** 인사관리자 이상만 POST 할 수 있는 직원 엑셀 가져오기 경로(2026-11-20 점검 M2). 하위 경로도 같은 규칙으로 막는다 */
+    static final String[] IMPORT_UPLOAD_PATHS = {
+            RequestBodyLimitFilter.UPLOAD_PATH,
+            RequestBodyLimitFilter.UPLOAD_PATH + "/**",
     };
 
     /**
@@ -105,6 +113,10 @@ public class SecurityConfig {
                         // 앱 이름·설명·빌드 시각(/actuator/info)은 로그인한 시스템 관리자만. 권한 상속상 SYSTEM_ADMIN 이 맨 위라
                         // 인사관리자 이하는 403, 로그인하지 않으면 401. /actuator/health 는 위 공개 목록(컨테이너 상태 검사)
                         .requestMatchers(ACTUATOR_INFO_PATHS).hasRole(Role.SYSTEM_ADMIN.name())
+                        // 직원 엑셀 가져오기(multipart, 최대 8MB)는 인사관리자 이상만. 메서드의 @PreAuthorize 는 DispatcherServlet 이
+                        // multipart 를 메모리에 다 읽은 뒤에야 돌아, 사원도 요청마다 8MB 를 올리게 할 수 있었다(2026-11-20 점검 M2).
+                        // 여기서 막으면 본문을 읽기 전에 403 이다. 시스템 관리자는 권한 상속으로 통과한다. 하위 경로도 같은 규칙
+                        .requestMatchers(HttpMethod.POST, IMPORT_UPLOAD_PATHS).hasRole(Role.HR_ADMIN.name())
                         .requestMatchers("/api/**").authenticated()
                         // 정적 프론트엔드(SPA)·자원은 공개
                         .anyRequest().permitAll())
