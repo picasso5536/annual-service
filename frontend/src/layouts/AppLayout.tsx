@@ -275,9 +275,13 @@ function NavList({ items, compact = false, onNavigate }: { items: NavItem[]; com
     <nav className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto py-2", compact ? "px-2" : "px-3")}>
       {groups.map((g, index) =>
         compact ? (
-          // 접은 메뉴: 묶음 이름은 작은 글자로만 두고(접고 펴는 단추 아님) 항목은 모두 보인다
-          <div key={g.group} className={cn("flex flex-col gap-0.5", index > 0 && "mt-4")}>
-            <p className="pb-1 text-center text-xs font-medium text-muted-foreground">{g.label}</p>
+          // 접은 메뉴: 묶음 이름 대신 두 번째 사이드바처럼 가는 가로줄로 나누고(2026-11-20 사용자 요청) 항목은 모두 보인다
+          <div
+            key={g.group}
+            role="group"
+            aria-label={g.label}
+            className={cn("flex flex-col gap-0.5", index > 0 && "mt-3 border-t pt-3")}
+          >
             {g.items.map((item) => (
               <NavItemLink key={item.to} item={item} compact onNavigate={onNavigate} />
             ))}
