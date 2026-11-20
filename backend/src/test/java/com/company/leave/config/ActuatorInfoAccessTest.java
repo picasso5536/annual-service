@@ -170,6 +170,25 @@ class ActuatorInfoAccessTest {
                 .andExpect(jsonPath("$.status").value("UP"));
     }
 
+    // /actuator 주소 목록은 로그인 없이 "어떤 기능이 있는 Spring Boot 서버인지" 알려 준다. 쓰는 곳이 없어 끈다(2026-11-17 사용자 결정).
+    // 이 시험은 액추에이터를 띄우지 않으므로 실제 application.yml 의 설정 값을 본다.
+    @Test
+    @DisplayName("액추에이터 주소 목록은 꺼져 있다")
+    void actuatorLinkListIsDisabled() throws IOException {
+        // given: 실제 application.yml
+        List<PropertySource<?>> yaml = new YamlPropertySourceLoader()
+                .load("application.yml", new ClassPathResource("application.yml"));
+
+        // when: 주소 목록 설정 값을 읽는다
+        Object discovery = yaml.stream()
+                .map(source -> source.getProperty("management.endpoints.web.discovery.enabled"))
+                .filter(java.util.Objects::nonNull)
+                .findFirst().orElse(null);
+
+        // then: false 로 꺼져 있다(없으면 Boot 기본값 true 라 목록이 열린다)
+        assertThat(discovery).hasToString("false");
+    }
+
     /**
      * Boot 의 info 자동 설정(앱 정보 출처 = 설정의 info.*, 빌드 정보)에 실제 application.yml 과 빌드가 만든 build-info.properties 를 넣어
      * /actuator/info 가 돌려줄 내용을 만든다.

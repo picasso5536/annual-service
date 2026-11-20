@@ -11,6 +11,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.domain.AbsenceCategory;
+import com.company.leave.absence.domain.AbsenceType;
+import com.company.leave.absence.domain.LeaveOfAbsence;
+import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import com.company.leave.calendar.domain.Holiday;
 import com.company.leave.calendar.repository.HolidayRepository;
 import com.company.leave.common.exception.BusinessException;
@@ -67,6 +71,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * <p>지키는 규칙: 양식과 같은 자리·문구, 연차처럼 차감하는 승인 휴가만(종일 날짜 값, 반차 "(반차)", 시간차 "(2h)"),
  * 남은 연차는 시스템 잔여와 같음(당겨쓴 연차 갚기 포함), 부서 트리 → 입사일 순, 고른 부서·사용자만, 팀장은 맡은 팀 범위 안만,
  * 틀 고정·자동 필터 없음, 화면 눈금선 보임, 표 칸마다 상하좌우 가는 테두리(색은 양식의 선 색, 2026-10-27 사용자 요청·결정).
+ * 개인 시트 맨 아래 "휴직 내역" 표는 연차 기간과 겹치는 승인된 휴직(docs/decisions/2026-11-17-leave-of-absence.md 결정 9).
  * <p>근거: docs/policy/policy-overview.md 12장(리포트), docs/decisions/2026-10-27-report-excel-format.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -91,6 +96,8 @@ class LeaveReportServiceTest {
     @Mock private LeaveRequestRepository requestRepository;
     @Mock private HolidayRepository holidayRepository;
     @Mock private PolicyService policyService;
+    /** 따로 정하지 않으면 빈 목록(휴직 없음) */
+    @Mock private LeaveOfAbsenceRepository absenceRepository;
 
     private LeaveReportService service;
     private final LeaveType annual = type("ANNUAL", DayPortion.FULL, "1.0", AnnualDeductionMode.DEDUCT);
@@ -104,7 +111,7 @@ class LeaveReportServiceTest {
     @BeforeEach
     void setUp() {
         service = new LeaveReportService(balanceService, requestRepository, holidayRepository, new WorkdayCalculator(),
-                policyService);
+                policyService, absenceRepository);
         LeavePolicy policy = mock(LeavePolicy.class);
         lenient().when(policy.getGrantBasis()).thenReturn(GrantBasis.HIRE_DATE);
         lenient().when(policyService.getActivePolicy()).thenReturn(policy);
@@ -767,7 +774,48 @@ class LeaveReportServiceTest {
         verify(balanceService, never()).balancesAsOf(any(), anyBoolean(), anyBoolean());
     }
 
+    // 휴직은 길어서 연차 기간 전에 시작해 이어지기도 한다. 시작일로만 고르면 기간 내내 휴직인 사람이 "내역 없음"이 되므로
+    // 기간과 하루라도 겹치면 넣는다. 연차 계산 칸은 신청 때 종류 값(출근 인정 / 비율 차감)이다(휴직 결정 8·9).
+    @Test
+    @DisplayName("개인 시트 휴직 내역은 기간과 겹치는 휴직을 시작일 순으로 쓰고 기간 밖 휴직은 뺀다")
+    void personalSheetListsAbsencesOverlappingPeriod() throws IOException {
+        // given: 2024년 기간, 전해부터 이어진 육아휴직(출근 인정), 9월 약정 휴직(비율 차감), 다음 기간의 휴직
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Employee kaon = employee(1L, "가온", devTeam);
+        givenPeriodBalance(kaon, balance(1L, "15", "0"));
+        givenHolidays();
+        givenApproved();
+        AbsenceType childcare = new AbsenceType("육아휴직", AbsenceCategory.STATUTORY, true, null, null, false, 0);
+        AbsenceType contractual = new AbsenceType("약정 휴직", AbsenceCategory.CONTRACTUAL, false, null, null, true, 1);
+        when(absenceRepository.findApprovedBetween(any(), any())).thenReturn(List.of(
+                absence(kaon, contractual, LocalDate.of(2024, 9, 2), LocalDate.of(2024, 9, 30)),
+                absence(kaon, childcare, LocalDate.of(2023, 10, 1), LocalDate.of(2024, 3, 31)),
+                absence(kaon, contractual, LocalDate.of(2025, 2, 3), LocalDate.of(2025, 2, 28))));
+
+        // when: 2024년 보고서
+        Sheet sheet = sheet(service.exportUsage(2024), 1);
+
+        // then: 병가 표 아래 휴직 내역 2건, 시작일 순, 승인일은 등록한 날
+        int sick = titleRow(sheet, "병가 사용 내역  (0건 · 0일)");
+        int absence = titleRow(sheet, "휴직 내역  (2건)");
+        assertThat(absence).isGreaterThan(sick);
+        assertThat(cells(sheet.getRow(absence + 1)).subList(B, B + 8))
+                .containsExactly("No", "휴직 기간", "", "종류", "", "연차 계산", "신청일", "승인일");
+        assertThat(cells(sheet.getRow(absence + 2)))
+                .containsSubsequence("1.0", "2023-10-01 ~ 2024-03-31", "육아휴직", "출근 인정", "2023-09-19");
+        assertThat(cells(sheet.getRow(absence + 3)))
+                .containsSubsequence("2.0", "2024-09-02 ~ 2024-09-30", "약정 휴직", "비율 차감", "2024-08-21");
+        // then: 기간 밖 휴직 줄은 없고 그 아래는 안내 줄
+        assertThat(columnBTexts(sheet)).doesNotContain("3.0");
+    }
+
     // --- helpers ---
+
+    /** 인사관리자가 시작 열이틀 전에 직접 등록한(바로 승인) 휴직. */
+    private static LeaveOfAbsence absence(Employee e, AbsenceType type, LocalDate start, LocalDate end) {
+        Instant registered = start.minusDays(12).atStartOfDay(java.time.ZoneId.of("Asia/Seoul")).plusHours(9).toInstant();
+        return LeaveOfAbsence.register(e, type, start, end, "사유", null, registered);
+    }
 
     /** 보고 대상을 이 직원 한 명(2024년 1~12월 기간, 주어진 잔액)으로 둔다. */
     private void givenPeriodBalance(Employee e, LeaveBalance b) {

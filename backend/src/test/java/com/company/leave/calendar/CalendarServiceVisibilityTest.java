@@ -71,7 +71,7 @@ class CalendarServiceVisibilityTest {
     // 직원 저장소 없는 서비스와, 내 부서(3)의 상위가 회사(1)인 부서 구조를 준비한다
     @BeforeEach
     void setUp() {
-        service = new CalendarService(events, holidays, departments, leaveRequests, announcements, null, null, null);
+        service = new CalendarService(events, holidays, departments, leaveRequests, announcements, null, null, null, null);
         // 회사(1) 아래 내 부서(3)·다른 부서(5), 내 부서 아래 하위 부서(7)
         Department company = dept(PARENT_DEPT, null);
         Department myDept = dept(MY_DEPT, company);
@@ -320,7 +320,7 @@ class CalendarServiceVisibilityTest {
         // 직원 저장소가 있는 서비스로 바꾸고, 직원 목록에는 등록한 동료(김동료)만 있게 한다
         @BeforeEach
         void setUpEmployees() {
-            service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees, null, null);
+            service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees, null, null, null);
             Employee registrant = Employee.builder().email("c@company.com").name("김동료").build();
             ReflectionTestUtils.setField(registrant, "id", COLLEAGUE);
             lenient().when(employees.findAllById(org.mockito.ArgumentMatchers.anyIterable()))

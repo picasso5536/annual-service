@@ -86,6 +86,34 @@ public final class CalendarDtos {
                     attending, attendeeDepartmentIds, startTime, endTime);
         }
 
+        /** 휴직 막대 색(회색 계열: 휴가 종류 색과 겹치지 않게) */
+        public static final String ABSENCE_COLOR = "#64748b";
+
+        /**
+         * 휴직의 하루짜리 표시(시작일 또는 종료일, 고칠 수 없음). key 는 응답 id("A{휴직 id}-start" 등). 누구나 보는 휴가처럼
+         * 범위는 회사 전체이고, 부서·개인 탭은 부서 id·직원 id 로 거른다
+         */
+        public static EventResponse absenceMark(String key, String title, LocalDate date, Long departmentId,
+                                                Long employeeId) {
+            return new EventResponse(
+                    key,
+                    title,
+                    date,
+                    date.plusDays(1),
+                    true,
+                    CalendarEventScope.COMPANY,
+                    CalendarEventSource.ABSENCE,
+                    ABSENCE_COLOR,
+                    departmentId,
+                    employeeId,
+                    false,
+                    null,
+                    false,
+                    List.of(),
+                    null,
+                    null);
+        }
+
         public static EventResponse holiday(Long id, String name, LocalDate date) {
             return new EventResponse(
                     "H" + id,

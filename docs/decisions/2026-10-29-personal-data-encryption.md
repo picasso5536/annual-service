@@ -50,6 +50,7 @@
 | employees | hire_date, resigned_date | 입사일·퇴사일 | - | 2026-10-30 추가 결정 8. 날짜를 "YYYY-MM-DD" 글자로 바꿔 암호화한다(V35) |
 | leave_requests | reason, reject_reason, cancel_reason | 휴가·반려·취소 사유 | - | 병가 사유에 건강 정보(법적 민감정보)가 들어갈 수 있다 |
 | leave_awards | reason, reject_reason, revoke_reason | 포상·반려·회수 사유 | - | |
+| leave_of_absences | reason, reject_reason, cancel_reason | 휴직·반려·취소 사유 | - | V38. 처음부터 TEXT 칸이다. 업무상 재해·가족돌봄 사유에 건강·가족 사정이 들어갈 수 있다 |
 | calendar_events | title | 일정 제목 | - | 휴가 일정 제목에 이름이 들어간다 |
 | calendar_events | content | 일정 내용 | - | |
 | notifications | title, message | 알림 제목·문구 | - | 이름과 휴가 내용이 들어간다 |
@@ -65,8 +66,9 @@
 | employees.password_hash, password_reset_tokens.token_hash | 이미 일방향 해시 (1) |
 | spring_session의 나머지 칸 | Spring 내부 칸이다. 세션 인덱스(principal_name)는 이메일이 아니라 직원 ID다 (2) |
 | flyway_schema_history, 모든 `version` 칸 | 내부 동작 (2) |
-| departments, positions, leave_types, holidays, blackout_periods, special_leave_rules, service_award_rules, award_items, leave_policy, backup_settings, scheduled_job_runs | 회사 설정, 개인정보 아님 (3) |
+| departments, positions, leave_types, holidays, blackout_periods, special_leave_rules, service_award_rules, award_items, absence_types, leave_policy, backup_settings, scheduled_job_runs | 회사 설정, 개인정보 아님 (3) |
 | leave_requests.special_rule_name, leave_awards.item_name·item_description | 규칙·포상 항목 이름의 사본. 그 사람의 경조사 종류라 개인정보와 이어지지만, 같은 줄의 `special_rule_id`·`item_id` 로 같은 이름을 알 수 있어 이 칸만 암호화해도 막히지 않는다(추가 결정 9) |
+| leave_of_absences.type_name | 휴직 종류 이름의 사본(V38). 그 사람의 휴직 사정(육아·병역·업무상 재해 등)이라 개인정보와 이어지지만, 같은 줄의 `type_id` 로 같은 이름을 알 수 있어 이 칸만 암호화해도 막히지 않는다(추가 결정 9와 같은 이유) |
 | 모든 id·*_id, created_at·updated_at, 휴가·일정 날짜와 시각, status·kind·scope·type·source·action·entity_type·entity_id, days·잔여·부여 같은 숫자, 참·거짓 칸, color_hex, link | 비교·계산·연결에 쓰임 (4) |
 | employee_mail_cc, role_assignments, calendar_event_attendees, leave_balances | ID와 숫자만 있다 (4) |
 | leave_requests.hr_direct_reason | 쓰지 않는 칸(모두 NULL)이라 암호화 마이그레이션 때 지운다(추가 결정 7) |

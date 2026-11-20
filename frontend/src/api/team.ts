@@ -17,6 +17,15 @@ export interface WaitingApproval {
   days: number;
 }
 
+/** 신청 스위치를 켜면 함께 승인될 결재 대기 휴직 한 건(이 부서 설정을 따르는 것) */
+export interface WaitingAbsence {
+  absenceId: number;
+  employeeName: string;
+  typeName: string;
+  startDate: string;
+  endDate: string;
+}
+
 export interface DepartmentAutoApproval extends AutoApprovalSwitches {
   departmentId: number;
   departmentName: string;
@@ -24,6 +33,8 @@ export interface DepartmentAutoApproval extends AutoApprovalSwitches {
   waitingRequests: WaitingApproval[];
   /** 취소 스위치를 켜면 확정될 취소 요청(시작 전 휴가만). 켜져 있으면 빈 목록 */
   waitingCancellations: WaitingApproval[];
+  /** 신청 스위치를 켜면 함께 승인될 결재 대기 휴직(겹치는 휴가는 반려·취소). 켜져 있으면 빈 목록 */
+  waitingAbsences: WaitingAbsence[];
   /**
    * 팀장 공석인 최상위 부서: 위로 끝까지 결재 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장 없는 부서 사원 휴가)에 적용.
    * 인사관리자·시스템 관리자가 다룬다(2026-10-28)
@@ -46,13 +57,13 @@ export interface TeamSettings {
 export interface TeamSettingsSaveResult {
   settings: TeamSettings;
   approved: number;
-  /** 날짜가 지나 자동 취소한 결재 대기 신청 */
-  expired: number;
   /** 사람이 처리하도록 남은 수(승인 검사에 걸린 신청, 이미 시작한 휴가의 취소 요청) */
   leftPending: number;
   cancelled: number;
   /** 남은 건마다 "이름 날짜: 사유" */
   leftReasons: string[];
+  /** 신청 스위치를 켜면서 승인한 결재 대기 휴직 수(못 한 것은 leftPending·leftReasons 에 함께) */
+  approvedAbsences: number;
 }
 
 export interface TeamMember {

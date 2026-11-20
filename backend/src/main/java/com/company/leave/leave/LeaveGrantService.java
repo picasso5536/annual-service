@@ -17,7 +17,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
@@ -127,8 +129,10 @@ public class LeaveGrantService {
         }
         LeavePolicy policy = policyService.getActivePolicy();
         List<Employee> targets = employeeRepository.findByStatus(EmployeeStatus.ACTIVE).stream()
-                // 입사 전 기간은 없고, 아직 시작 전인 기간을 부여하면 지금 기간 잔여가 미리 소멸된다
-                .filter(e -> e.getHireDate() == null || year >= e.getHireDate().getYear())
+                // 입사 전 기간은 없고, 아직 시작 전인 기간을 부여하면 지금 기간 잔여가 미리 소멸된다.
+                // 첫 기간은 직원별 부여와 같이 기간 계산기로 센다: 회계 시작이 4월이면 2026-02 입사자의 첫 기간은 2025 다
+                // (예전에는 입사일의 달력 연도로 걸러 이런 직원이 말없이 빠졌다, 2026-11-19 점검 L5)
+                .filter(e -> e.getHireDate() == null || year >= periods.firstYear(e.getHireDate(), policy))
                 .filter(e -> year <= currentYear(e, policy))
                 .toList();
         int count = grantEach(targets, e -> year, policy);
@@ -231,14 +235,100 @@ public class LeaveGrantService {
         return periods.yearOf(hireDate, LocalDate.now(clock), policy);
     }
 
+    /**
+     * 휴직이 확정·기간 변경·취소된 뒤 그 날들에 기대는 부여를 다시 계산한다(휴직 결정 8). 휴직 서비스가 같은 트랜잭션에서
+     * 부른다(휴직 변경이 DB 에 반영된 뒤 읽는다).
+     * <ul>
+     *   <li>대상: years 중 입사 기간 이후이고 지금 기간까지인 것. 아직 시작하지 않은 기간은 부여하지 않는다(그 기간이 시작되면
+     *       매일 부여가 휴직을 반영한다). 지난 기간은 잔액 행이 있을 때만.</li>
+     *   <li>저장된 부여와 새로 계산한 부여가 같으면 아무것도 하지 않는다(잠금도 잡지 않는다).</li>
+     *   <li>다르면 관리자 수동 부여처럼 {@link #exclusive} 안에서(매일 부여·다른 관리자의 실행과 겹치면 409) 처음 바뀐 기간부터
+     *       지금 기간까지 오름차순으로 정리한다: 바뀐 기간과 지금 기간은 다시 부여하고, 그 사이 기간은 부여는 그대로 두고 앞 기간
+     *       정리만 다시 한다(앞 기간의 마이너스·소멸이 다음 기간으로 이어지게, {@link #resettle}).</li>
+     *   <li>이미 끝난 기간의 부여가 줄면 그 기간에 소멸된 연차에서 먼저 되돌려 메우고, 그래도 모자란 몫만 다음 기간에서
+     *       갚는다({@link #giveBackExpired}, 2026-11-19 점검 M). 끝난 기간의 부여가 늘면 그 기간에는 더 쓸 수 없으니 다음 정리에서
+     *       다시 소멸한다(다음 기간에 넘어간 마이너스가 있었으면 그만큼 줄어든다).</li>
+     * </ul>
+     *
+     * @return 다시 부여한 기간(연도, 오름차순). 없으면 빈 목록
+     */
+    @Transactional
+    public List<Integer> regrantForAbsence(Long employeeId, Collection<Integer> years) {
+        Employee employee = employeeRepository.findById(employeeId).orElseThrow();
+        LeavePolicy policy = policyService.getActivePolicy();
+        int current = currentYear(employee, policy);
+        int first = periods.firstYear(employee.getHireDate(), policy);
+        List<Integer> changed = new TreeSet<>(years).stream()
+                .filter(y -> y >= first && y <= current)
+                .filter(y -> grantDiffers(employee, y, policy, y == current))
+                .toList();
+        if (changed.isEmpty()) {
+            return changed;
+        }
+        return exclusive(() -> {
+            List<Integer> done = new ArrayList<>(changed);
+            for (int y = changed.get(0); y <= current; y++) {
+                if (changed.contains(y) || y == current) {
+                    grant(employee, y, policy);
+                } else {
+                    // 사이 기간: 부여는 그대로, 앞 기간에서 넘어오는 마이너스·소멸만 다시 맞춘다
+                    resettle(employee, y, policy);
+                }
+            }
+            if (done.get(done.size() - 1) < current) {
+                done.add(current);
+            }
+            return done;
+        });
+    }
+
+    /** 저장된 부여와 지금 계산한 부여가 다른지. 잔액 행이 없으면 지금 기간만 0 으로 보고 견주고, 지난 기간은 건너뛴다 */
+    private boolean grantDiffers(Employee employee, int year, LeavePolicy policy, boolean currentPeriod) {
+        BigDecimal entitlement = periods.entitlement(employee.getId(), employee.getHireDate(), year, policy);
+        return balanceRepository.findByEmployeeIdAndYear(employee.getId(), year)
+                .map(b -> b.getGranted().compareTo(entitlement) != 0)
+                .orElse(currentPeriod && entitlement.signum() != 0);
+    }
+
     private LeaveBalance grant(Employee employee, int year, LeavePolicy policy) {
-        // 장기근속 포상(근속 N년이 되는 기간에 한 번)도 포함된 부여 일수
-        BigDecimal entitlement = periods.entitlement(employee.getHireDate(), year, policy);
+        // 장기근속 포상(근속 N년이 되는 기간에 한 번)도 포함된 부여 일수. "비율 차감" 휴직이 있으면 줄어든다(휴직 결정 8)
+        BigDecimal entitlement = periods.entitlement(employee.getId(), employee.getHireDate(), year, policy);
 
         LeaveBalance balance = balanceService.getOrCreate(employee.getId(), year);
+        BigDecimal remainingBefore = balance.remaining();
         balance.setGranted(entitlement);
-        settlePreviousPeriods(employee.getId(), year, balance);
+        settle(employee, year, policy, balance, remainingBefore);
         return balance;
+    }
+
+    /** 부여는 그대로 두고 앞 기간 정리만 다시 한다(잔액 행이 있을 때만). {@link #regrantForAbsence} 의 사이 기간용 */
+    private void resettle(Employee employee, int year, LeavePolicy policy) {
+        balanceRepository.findByEmployeeIdAndYear(employee.getId(), year)
+                .ifPresent(b -> settle(employee, year, policy, b, b.remaining()));
+    }
+
+    /** 앞 기간을 정리하고, 이 기간이 이미 끝났으면 줄어든 잔여를 이 기간에 소멸된 연차에서 메운다 */
+    private void settle(Employee employee, int year, LeavePolicy policy, LeaveBalance balance,
+                        BigDecimal remainingBefore) {
+        settlePreviousPeriods(employee.getId(), year, balance);
+        if (year < currentYear(employee, policy)) {
+            giveBackExpired(balance, remainingBefore);
+        }
+    }
+
+    /**
+     * 이미 끝난 기간의 잔여가 줄었으면(지난 날짜 "비율 차감" 휴직으로 부여가 줄었거나 앞 기간의 마이너스가 새로 넘어왔다)
+     * 그 기간에 소멸된 연차에서 줄어든 만큼(소멸된 몫까지만) 되돌린다(2026-11-19 점검 M). 쓰지 않아 소멸된 연차가 줄어든
+     * 부여를 먼저 메우고, 그래도 마이너스인 몫만 당겨쓴 연차로 다음 기간에서 갚는다({@link #settlePreviousPeriods}).
+     * 예: 부여 15·사용 5·소멸 10 인 기간이 11로 줄면 소멸 6, 잔여 0(다음 기간에서 갚을 것 없음). 예전에는 잔여 −4 가 다음
+     * 기간에서 빠져 11일 중 5일만 쓴 직원이 4일을 더 잃었다.
+     * 잔여가 늘거나 그대로면 아무것도 하지 않는다(늘어난 몫은 다음 정리에서 소멸한다). 되돌린 뒤 잔여는 바뀌기 전보다 크지 않다.
+     */
+    private static void giveBackExpired(LeaveBalance balance, BigDecimal remainingBefore) {
+        BigDecimal back = remainingBefore.subtract(balance.remaining()).min(balance.getExpired());
+        if (back.signum() > 0) {
+            balance.reclaimExpired(back);
+        }
     }
 
     /**

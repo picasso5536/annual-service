@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 /**
  * 일반 포상 승인·지급 메일의 안내 문구: 지급 일수, 사용 기한(더한 연차 기간의 마지막 날), 기한이 지나면 소멸,
  * 연차 신청 때 포상휴가가 먼저 차감된다는 안내. 기한이 며칠 남았든 늘 같은 문구다(2026-10-27 사용자 요청).
- * 포상 신청 결재 요청 메일은 결재함 › 포상 결재 탭으로 보낸다(2026-10-27 사용자 결정).
+ * 포상 신청 결재 요청 메일은 관리 › 포상 결재(예전 결재함 탭)로 보낸다(2026-10-27 사용자 결정, 2026-11-19 메뉴 이름 변경).
  * 근거: docs/policy/policy-overview.md "일반 포상", docs/decisions/2026-10-27-award-approvals-in-inbox.md.
  */
 @DisplayName("포상 메일 안내 문구")
@@ -47,16 +47,16 @@ class AwardMailTemplatesTest {
         }
     }
 
-    // 2026-10-27 포상 결재를 포상 관리에서 결재함 › 포상 결재 탭으로 옮겼다. 결재 요청 메일이 예전 화면(지급 탭)으로 보내면 안 된다.
+    // 2026-10-27 포상 결재를 포상 관리에서 결재 화면의 포상 결재로 옮겼다(2026-11-19 메뉴는 관리 › 포상 결재). 결재 요청 메일이 예전 화면(지급 탭)으로 보내면 안 된다.
     @Test
-    @DisplayName("포상 신청 결재 요청 메일은 결재함 포상 결재 탭으로 보낸다")
+    @DisplayName("포상 신청 결재 요청 메일은 관리 포상 결재로 보낸다")
     void awardApprovalRequestMailLinksToAwardApprovalTab() {
         // when: 결재 요청 메일
         var requestedContent = AwardMailTemplates.requested(INFO, "http://x").content();
 
-        // then: 안내 문장과 바로가기 모두 결재함 › 포상 결재
-        assertThat(requestedContent.intro()).contains("결재함 › 포상 결재에서 결재를 부탁드립니다.");
-        assertThat(requestedContent.linkLabel()).isEqualTo("결재함 바로가기");
+        // then: 안내 문장은 관리 › 포상 결재, 바로가기는 포상 결재 주소
+        assertThat(requestedContent.intro()).contains("관리 › 포상 결재에서 결재를 부탁드립니다.");
+        assertThat(requestedContent.linkLabel()).isEqualTo("결재 바로가기");
         assertThat(requestedContent.linkUrl()).isEqualTo("http://x/approvals?tab=award");
     }
 }

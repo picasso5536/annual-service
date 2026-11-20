@@ -7,11 +7,29 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { extractErrorMessage, safeReturnPath } from "@/api/client";
+import { ABSENCE_LOGIN_BLOCKED, extractErrorCode, extractErrorMessage, safeReturnPath } from "@/api/client";
 import { readSavedLoginId, writeSavedLoginId } from "./savedLoginId";
 import { readReturnPathOwner } from "@/lib/signedInUser";
+import AbsenceBlockedScreen from "./AbsenceBlockedScreen";
 
+/**
+ * 로그인 화면. 휴직 중이라 막혔으면(로그인 거부·켜져 있던 화면·앱을 열 때 확인) 로그인 창 대신 휴직 안내 전체 화면을 보인다.
+ * "로그인 화면으로"는 안내를 지우고 로그인 창을 새로 띄운다(입력값·비밀번호는 비우고 저장된 아이디만 다시 채움 → 같은 PC에서 다른 사람이 로그인).
+ */
 export default function LoginPage() {
+  const absenceBlock = useAuthStore((s) => s.absenceBlock);
+  if (absenceBlock) {
+    return (
+      <AbsenceBlockedScreen
+        message={absenceBlock}
+        onBack={() => useAuthStore.setState({ absenceBlock: null, signedOutNotice: null })}
+      />
+    );
+  }
+  return <LoginForm />;
+}
+
+function LoginForm() {
   const navigate = useNavigate();
   const location = useLocation();
   const login = useAuthStore((s) => s.login);
@@ -43,7 +61,12 @@ export default function LoginPage() {
       const me = useAuthStore.getState().user;
       navigate(owner == null || owner === me?.id ? from : "/", { replace: true });
     } catch (err) {
-      setError(extractErrorMessage(err, "로그인에 실패했습니다."));
+      if (extractErrorCode(err) === ABSENCE_LOGIN_BLOCKED) {
+        // 휴직 중: 로그인 창 안 오류 대신 휴직 안내 전체 화면
+        useAuthStore.setState({ absenceBlock: extractErrorMessage(err), signedOutNotice: null });
+      } else {
+        setError(extractErrorMessage(err, "로그인에 실패했습니다."));
+      }
     } finally {
       setLoading(false);
     }

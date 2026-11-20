@@ -113,7 +113,7 @@ export interface Employee {
   departmentName: string | null;
   /** 소속 부서 전부(팀장은 맡은 팀 모두, 대표 소속이 맨 앞) */
   departmentIds: number[];
-  /** 직급 id(시스템 설정 › 직급). 없으면 null */
+  /** 직급 id(시스템 관리 › 직급). 없으면 null */
   positionId: number | null;
   /** 직급 이름 */
   position: string | null;
@@ -212,6 +212,170 @@ export interface LeaveType {
   colorHex: string;
   sortOrder: number;
   active: boolean;
+}
+
+/** 휴직 구분: 법에서 정한 휴직 / 회사와 약정한 휴직 */
+export type AbsenceCategory = "STATUTORY" | "CONTRACTUAL";
+
+export const ABSENCE_CATEGORY_LABEL: Record<AbsenceCategory, string> = { STATUTORY: "법정", CONTRACTUAL: "약정" };
+
+/** 휴직 종류의 최대 기간 단위 */
+export type AbsenceMaxUnit = "DAYS" | "MONTHS";
+
+export const ABSENCE_MAX_UNIT_LABEL: Record<AbsenceMaxUnit, string> = { DAYS: "일", MONTHS: "개월" };
+
+/** 단위마다 정할 수 있는 최대 숫자: 10년(서버 AbsenceMaxUnit 과 같다, 2026-11-20 사용자 결정(점검 L1): 모두 10년) */
+export const ABSENCE_MAX_LIMIT: Record<AbsenceMaxUnit, number> = { DAYS: 3650, MONTHS: 120 };
+
+/** 최대 기간을 비운 휴직 종류의 한 번 신청 상한(년, 서버 LeaveOfAbsenceService.DEFAULT_MAX_YEARS) */
+export const ABSENCE_DEFAULT_MAX_YEARS = 10;
+
+/**
+ * 종류와 상관없는 휴직 한 건의 절대 상한(년, 서버 LeaveOfAbsenceService.MAX_SPAN_YEARS). 지워진 종류의 연장에 쓴다.
+ * 2026-11-20 사용자 결정(점검 L1): 모두 10년, 시작일은 오늘부터 10년 안
+ */
+export const ABSENCE_ABSOLUTE_MAX_YEARS = 10;
+
+/** 휴직 종류(관리 › 휴직 관리 › 휴직 종류, V38. 2026-11-19 시스템 설정에서 옮김). 휴직 기록은 신청 시점의 이름·구분·연차 계산을 따로 남긴다 */
+export interface AbsenceType {
+  id: number;
+  name: string;
+  category: AbsenceCategory;
+  /** 연차 계산에서 출근 인정(true) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
+  countsAsAttendance: boolean;
+  /** 한 번 신청할 수 있는 최대 기간. maxUnit 과 함께 null 이면 정하지 않은 것이고 한 번에 10년까지 */
+  maxAmount: number | null;
+  maxUnit: AbsenceMaxUnit | null;
+  reasonRequired: boolean;
+  sortOrder: number;
+}
+
+export type AbsenceTypeInput = Omit<AbsenceType, "id" | "sortOrder">;
+
+/** 휴직 기록의 시작 방식: 사원 신청(결재 대기에서 시작) / 인사관리자 직접 등록(처음부터 승인) */
+export type AbsenceKind = "REQUEST" | "REGISTER";
+
+export const ABSENCE_KIND_LABEL: Record<AbsenceKind, string> = { REQUEST: "신청", REGISTER: "직접 등록" };
+
+/** 휴직 상태: 결재 대기 → 승인·반려·철회, 승인 → 취소(인사관리자) */
+export type AbsenceStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN" | "CANCELLED";
+
+export const ABSENCE_STATUS_LABEL: Record<AbsenceStatus, string> = {
+  PENDING: "결재 대기",
+  APPROVED: "승인",
+  REJECTED: "반려",
+  WITHDRAWN: "철회",
+  CANCELLED: "취소",
+};
+
+/** 휴직 기록 하나(GET /api/absences/me·/pending·목록, AbsenceDtos.Absence). 종류 이름·구분·연차 계산은 신청 시점 값 */
+export interface LeaveOfAbsence {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  teamNames: string | null;
+  employeeStatus: EmployeeStatus;
+  /** 종류가 지워졌으면 null */
+  typeId: number | null;
+  typeName: string;
+  category: AbsenceCategory;
+  countsAsAttendance: boolean;
+  startDate: string;
+  /** 마지막 휴직일(다음 날 복직) */
+  endDate: string;
+  /** 달력일 수(시작일·종료일 포함) */
+  days: number;
+  /** 본인·결재할 수 있는 사람·인사관리자에게만, 그 밖은 null(반려·취소 사유도 같다) */
+  reason: string | null;
+  kind: AbsenceKind;
+  status: AbsenceStatus;
+  autoApproved: boolean;
+  /** 최상위 부서 팀장 공석 설정의 자동 승인이면 null */
+  decidedByName: string | null;
+  decidedAt: string | null;
+  rejectReason: string | null;
+  cancelledByName: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  /** 신청했는데 결재할 사람이 없을 때의 안내 */
+  warning: string | null;
+  /**
+   * 결재 대기 목록·휴직 목록에서만: 시작일이 속한 해에 같은 직원이 같은 종류로 결재 대기·확정한 달력일 수(이 휴직 제외).
+   * 종류의 최대 기간이 "일"일 때만(가족돌봄휴직 연 90일), 그 밖은 null
+   */
+  sameTypeDaysInYear: number | null;
+}
+
+/** 휴직 신청(POST /api/absences). 사유는 종류가 "사유 필수"일 때만 필수 */
+export interface AbsenceApplyInput {
+  typeId: number;
+  startDate: string;
+  endDate: string;
+  reason?: string;
+}
+
+/** 휴직 직접 등록(POST /api/absences/register, 인사관리자) */
+export interface AbsenceRegisterInput extends AbsenceApplyInput {
+  employeeId: number;
+}
+
+/** 휴직이 확정되면 겹치는 휴가 한 건에 일어날 일: 반려(결재 대기) / 취소하고 연차 돌려줌(승인·취소 요청 중) / 처리 못 함 */
+export type AbsenceImpactAction = "REJECT" | "CANCEL" | "NONE";
+
+/** 휴직 확정(승인·직접 등록·연장)으로 처리될 휴가 한 건(AbsenceDtos.ImpactItem) */
+export interface AbsenceImpactItem {
+  requestId: number;
+  leaveTypeName: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+  /** 차감한 연차(취소하면 돌려받는 몫) */
+  deductedDays: number;
+  portion: LeavePortion;
+  hours: number | null;
+  halfDayPart: HalfDayPart | null;
+  timeRange: string | null;
+  status: LeaveRequestStatus;
+  action: AbsenceImpactAction;
+}
+
+/**
+ * 휴직이 확정되면 겹치는 휴가 처리 미리보기(휴직 결정 7, GET /api/absences/impact·/{id}/impact·/impact/me). 실제 처리와 같은 계산.
+ * kept: 그대로 두는 휴가(이미 지난 휴가). 오늘 전에 시작한 승인·취소 요청 중 휴가(아직 이어지는 것 포함)라 처리하지 않는다
+ */
+export interface AbsenceImpact {
+  affected: AbsenceImpactItem[];
+  kept: AbsenceImpactItem[];
+  /** 연차 계산 영향(휴직 결정 8). 종류를 아직 고르지 않았으면 null */
+  accrual: AbsenceAccrualImpact | null;
+}
+
+/** 휴직 때문에 달라지는 지급: 연차(기산일 부여) / 월차(입사 1년 미만, 한 달 몫) */
+export type AbsenceAccrualKind = "ANNUAL" | "MONTHLY";
+
+/** 휴직 때문에 달라지는 연차 지급 하나(AbsenceDtos.AccrualItem). 예: 2027-03-01 연차 15 → 11.935 */
+export interface AbsenceAccrualItem {
+  /** 지급일(연차는 기산일, 월차는 그 달 몫이 생기는 날) */
+  date: string;
+  kind: AbsenceAccrualKind;
+  /** 그 지급이 들어가는 연차 기간 */
+  periodYear: number;
+  /** 휴직 반영 전 지급 일수(연차는 장기근속 포상 포함, 월차는 0 또는 1) */
+  before: number;
+  after: number;
+  /** after − before(줄면 음수) */
+  change: number;
+}
+
+/**
+ * 휴직의 연차 계산 영향(미리보기). reduces 가 false 면 출근 인정 종류라 영향 없음.
+ * 비율 차감이어도 휴직한 근무일이 없으면(주말만 등) items 가 비어 있다
+ */
+export interface AbsenceAccrualImpact {
+  reduces: boolean;
+  items: AbsenceAccrualItem[];
 }
 
 export interface LeaveBalance {

@@ -26,6 +26,14 @@ if [ ! -f "$SCRIPT_DIR/install-common.sh" ]; then
   printf '[ERR ] %s\n' "$SCRIPT_DIR 에 install-common.sh 가 없습니다. 설치 묶음(annual-leave-release.tar)을 다시 풀고, 먼저 install.sh 를 실행하세요(개발자 문서 3-5)" >&2
   exit 1
 fi
+# 공용 함수 파일은 root 가 불러 실행하므로, 다른 계정이 고칠 수 있으면 불러오기 전에 멈춘다(주인 root, 그룹·다른 사람 쓰기 없음).
+# 나머지 파일·폴더는 아래 check_install_perms 가 본다(2026-11-20 점검 M3)
+case "$(stat -c '%u %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || true)" in
+  "0 "[0-7][0145][0145]|"0 "[0-7][0-7][0145][0145]) ;;
+  *)
+    printf '[ERR ] %s\n' "$SCRIPT_DIR/install-common.sh 의 주인이 root 가 아니거나 다른 계정이 고칠 수 있어 멈춥니다(지금: $(stat -c '주인 %U, 권한 %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || echo '확인 못 함')). 다른 계정이 고치지 않았는지 확인한 뒤 root 로 바로잡고 다시 실행하세요: chmod -R go-w $SCRIPT_DIR && chown root:root $SCRIPT_DIR $SCRIPT_DIR/*.sh $SCRIPT_DIR/docker-compose.prod.yml (DEPLOY.md 6장)" >&2
+    exit 1 ;;
+esac
 # shellcheck source=install-common.sh
 . "$SCRIPT_DIR/install-common.sh"
 
@@ -58,6 +66,8 @@ ensure_root ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 # 볼륨 이름이 폴더 이름(annual-leave)에서 나오므로 설치 폴더로 옮겨서 돈다
 cd "$SCRIPT_DIR"
 [ -f "$COMPOSE_FILE" ] || die "$COMPOSE_FILE 이 없습니다. 설치 묶음을 풀어 나온 annual-leave 폴더 안의 setup.sh 로 실행하세요"
+# 설치 폴더·스크립트·compose·.env·secrets/ 를 다른 계정이 고칠 수 있으면 멈춘다(2026-11-20 점검 M3)
+check_install_perms
 command -v docker >/dev/null 2>&1 || die "Docker 가 없습니다. 개발자 문서 3-4 대로 설치하고, 먼저 install.sh 를 실행하세요: bash install.sh"
 [ -f .env ] || die ".env 가 없습니다. 먼저 install.sh 를 실행하세요(.env 를 만들어 줍니다): bash install.sh"
 [ -d secrets ] || die "secrets 폴더가 없습니다. 먼저 install.sh 를 실행하세요: bash install.sh"
@@ -71,6 +81,15 @@ require_images
 # ---- 예전 설치 확인 ------------------------------------------------
 # 다른 폴더에 설치한 예전 연차관리 컨테이너(leave-*)가 남아 있으면 알린다(지우지 않음, 개발자 문서 3-13-6)
 warn_foreign_containers
+
+# ---- 지난번 DB 만들기가 끊겨 남은 것 정리 (2026-11-20 점검 L7) ------
+# 임시 컨테이너는 따로(-d) 돌므로 setup.sh 가 강제로 끝나도 남는다. 그대로 두면 다음에 켤 leave-postgres 와 같은 DB 볼륨을
+# 함께 쓰게 되므로 먼저 멈추고 지운다(정상 종료로 멈춰 DB 를 깨끗이 닫음). 평문 임시 폴더(secrets/.init.*)는 prepare_secrets 가 지운다
+if docker container inspect "$INIT_CONTAINER" >/dev/null 2>&1; then
+  docker stop -t 30 "$INIT_CONTAINER" >/dev/null 2>&1 || true
+  docker rm -f "$INIT_CONTAINER" >/dev/null 2>&1 || true
+  c_warn "지난번 DB 만들기가 도중에 끊겨 남은 임시 컨테이너($INIT_CONTAINER)를 멈추고 지웠습니다"
+fi
 
 # ---- 시크릿 · 백업 폴더 (실행할 때마다) ---------------------------
 # 시크릿: 이미 있으면 권한만 다시 맞춘다. 2026-11-12 전 설치는 여기서 data_key 와 같은 값으로 master_key 를 만든다
@@ -132,7 +151,12 @@ init_db() {
   secret_set db_password "$enc_pw"
   c_ok "DB 이름·사용자(.env)와 비밀번호(secrets/db_password)를 암호문(ENC)으로 먼저 적었습니다"
 
+  # 끝날 때 평문 임시 폴더와 임시 컨테이너를 지운다. SSH 끊김(HUP)·Ctrl+C(INT)·kill(TERM)도 잡는다: 비대화형 bash 는
+  # 잡지 않은 신호로 끝나면 EXIT trap 을 돌리지 않을 수 있다(2026-11-20 점검 L7). kill -9·전원 끊김은 다음 실행 때 지운다(위 정리, prepare_secrets)
   trap cleanup_init EXIT
+  trap 'cleanup_init; exit 129' HUP
+  trap 'cleanup_init; exit 130' INT
+  trap 'cleanup_init; exit 143' TERM
   INIT_TMP="$(mktemp -d "$(pwd)/secrets/.init.XXXXXX")"
   printf '%s' "$db"   > "$INIT_TMP/db"
   printf '%s' "$user" > "$INIT_TMP/user"
@@ -160,7 +184,7 @@ init_db() {
   fi
   docker stop "$INIT_CONTAINER" >/dev/null
   cleanup_init
-  trap - EXIT
+  trap - EXIT HUP INT TERM
   c_ok "DB 를 만들었습니다. DB 이름·사용자(.env)와 비밀번호(secrets/db_password)는 암호문(ENC)으로만 남겼습니다"
 }
 
@@ -255,7 +279,7 @@ check_license() {
   [ -n "$(env_get LICENSE_HOST)" ] || missing+=("LICENSE_HOST")
   [ ${#missing[@]} -eq 0 ] && return 0
   c_warn ".env 의 라이선스 값이 비어 있습니다: ${missing[*]}"
-  c_warn "라이선스 키가 없으면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다(LicenseEnforcementFilter)."
+  c_warn "라이선스 키가 없거나, 키에 설치처가 있는데 LICENSE_HOST 가 비어 있거나 다르면 앱은 켜지지만 로그인을 포함한 모든 기능이 막힙니다(LicenseEnforcementFilter)."
   read -rp "그래도 계속할까요? [y/N]: " ans || ans=""
   case "$ans" in
     y|Y) c_info "계속합니다. 라이선스를 받으면 .env 에 넣고 sudo bash setup.sh 로 다시 켜세요" ;;

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   PagedTableBox,
   Table,
@@ -44,10 +45,11 @@ import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKi
 const MAX_GRANT = 200;
 
 /**
- * 포상 관리(인사관리자·시스템 관리자): 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수, 포상 항목.
+ * 포상 관리(인사관리자·시스템 관리자): 신청 없이 여러 명에게 지급, 승인·지급 기록의 회수, 포상 항목, 신청 자동 승인.
  * 포상 신청의 승인·반려는 결재함 › 포상 결재 탭에서 한다(2026-10-27 사용자 결정, 결재를 한 곳으로). 팀장 결재함에는
- * 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목과 자동 승인 스위치는 시스템 설정 › 포상 탭과
- * 여기 "포상 항목" 탭 두 곳에 같은 카드로 있다(2026-10-26 사용자 결정, 같은 데이터라 한쪽에서 바꾸면 다른 쪽도 바뀐다).
+ * 포상이 나오지 않는다(2026-10-23 사용자 결정). 항목은 관리 › 휴가 관리 › 포상 · 경조사 · 공가(2026-11-19 사용자 요청으로 시스템 설정에서 옮김)와 여기 "포상 항목" 탭 두 곳에 같은
+ * 카드로 있다(2026-10-26 사용자 결정, 같은 데이터라 한쪽에서 바꾸면 다른 쪽도 바뀐다). 신청 자동 승인 스위치는
+ * "자동 승인" 탭에 따로 있다(2026-11-19 사용자 요청, 예전엔 포상 항목 탭 맨 위).
  */
 export default function AwardsPage() {
   const [params, setParams] = useSearchParams();
@@ -59,7 +61,7 @@ export default function AwardsPage() {
         <h1 className="text-2xl font-bold">포상 관리</h1>
         <p className="text-sm text-muted-foreground">
           신청 없이 지급하고, 지급한 포상을 회수합니다. 지급하면 그 일수가 받는 사람의 지금 연차 기간 잔여에 더해집니다.
-          포상 신청 결재는 결재함 › 포상 결재에서 합니다.
+          포상 신청 결재는 관리 › 포상 결재에서 합니다.
         </p>
       </div>
       {/* 탭은 주소(?tab=grant)와 맞춘다. 지급 탭은 다른 탭에 다녀와도 고른 사람이 남게 숨기기만 한다 */}
@@ -79,6 +81,9 @@ export default function AwardsPage() {
         </TabsContent>
         <TabsContent value="items">
           <AwardItemsCard />
+        </TabsContent>
+        <TabsContent value="auto">
+          <AutoApproveTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -222,39 +227,36 @@ function GrantTab() {
   return (
     <Card>
       <CardContent className="space-y-5 p-5 sm:p-6">
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* 위 칸(포상 항목 · 지급 사유)도 아래 부서 · 사용자 선택과 같은 2:3 폭으로 나눠 좌우 선을 맞춘다(2026-11-20 사용자 요청) */}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="space-y-2">
             <Label htmlFor="grant-item">포상 항목</Label>
-            {items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                포상 항목이 없습니다. 시스템 설정 › 포상 · 경조사 · 공가에서 먼저 추가하세요.
-              </p>
-            ) : (
-              <Select value={itemId} onValueChange={setItemId}>
-                <SelectTrigger id="grant-item" className="h-10">
-                  <SelectValue placeholder="항목을 고르세요" />
-                </SelectTrigger>
-                <SelectContent>
-                  {items.map((i) => (
-                    <SelectItem key={i.id} value={String(i.id)}>
-                      {i.name} ({formatDays(i.days)}일)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            {/* 항목이 없어도 안내 문장 대신 "포상 선택하기" 칸 하나만 둔다(2026-11-20 사용자 요청). 고를 것이 없으면 열리지 않는다 */}
+            <Select value={itemId} onValueChange={setItemId} disabled={items.length === 0}>
+              <SelectTrigger id="grant-item" className="h-10">
+                <SelectValue placeholder="포상 선택하기" />
+              </SelectTrigger>
+              <SelectContent>
+                {items.map((i) => (
+                  <SelectItem key={i.id} value={String(i.id)}>
+                    {i.name} ({formatDays(i.days)}일)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {item?.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="grant-reason">지급 사유 (선택)</Label>
+            {/* 왼쪽 포상 항목 칸과 같은 높이(한 줄) */}
             <textarea
               id="grant-reason"
-              rows={2}
+              rows={1}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="예: OO 프로젝트 마감"
-              className={TEXTAREA_CLASS}
+              className={cn(TEXTAREA_CLASS, "h-10")}
             />
           </div>
         </div>
@@ -292,6 +294,45 @@ function GrantTab() {
                 : `${employeeIds.size}명에게 지급합니다.`}
           </span>
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// --- 자동 승인 ---
+
+/**
+ * 포상 신청 자동 승인 스위치(?tab=auto). 2026-11-19 사용자 요청으로 포상 항목 탭에서 따로 뺐다.
+ * 켜고 끄는 API 는 인사관리자 이상만(PUT /api/awards/settings), 이 화면도 인사관리자·시스템 관리자만 들어온다.
+ */
+function AutoApproveTab() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { data: settings } = useQuery({ queryKey: ["awards", "settings"], queryFn: awardApi.settings });
+  const toggleAuto = useMutation({
+    mutationFn: (on: boolean) => awardApi.saveSettings(on),
+    onSuccess: (s) => {
+      toast({ title: s.autoApprove ? "포상 신청을 바로 승인합니다." : "포상 신청을 인사관리자가 결재합니다.", variant: "success" });
+      void qc.invalidateQueries({ queryKey: ["awards"] });
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  return (
+    <Card>
+      <CardContent className="p-5 sm:p-6">
+        <label className="flex items-center justify-between gap-3 rounded-md border p-3">
+          <span>
+            <span className="block text-sm font-medium">포상 신청 자동 승인</span>
+            <span className="block text-xs text-muted-foreground">켜면 직원이 신청하는 즉시 승인됩니다.</span>
+          </span>
+          <Switch
+            checked={settings?.autoApprove ?? false}
+            disabled={!settings || toggleAuto.isPending}
+            onCheckedChange={(on) => toggleAuto.mutate(on)}
+            aria-label="포상 신청 자동 승인"
+          />
+        </label>
       </CardContent>
     </Card>
   );

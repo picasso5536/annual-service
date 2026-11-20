@@ -85,7 +85,7 @@ class CalendarServiceAttendeeScopeTest {
     @BeforeEach
     void setUp() {
         service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees,
-                attendees, null);
+                attendees, null, null);
         lenient().when(events.save(any(CalendarEvent.class))).thenAnswer(inv -> {
             CalendarEvent e = inv.getArgument(0);
             ReflectionTestUtils.setField(e, "id", 1L);
@@ -144,7 +144,7 @@ class CalendarServiceAttendeeScopeTest {
                 CalendarService.EVENT_COLORS.get(0), 9);
         when(types.findByActiveTrueOrderBySortOrderAscIdAsc()).thenReturn(List.of(similarType));
         service = new CalendarService(events, holidays, departments, leaveRequests, announcements, employees,
-                attendees, types);
+                attendees, types, null);
         when(events.findBetween(DAY, DAY)).thenReturn(List.of());
 
         // when: 같은 날 다른 일정 없이 색 없이 저장

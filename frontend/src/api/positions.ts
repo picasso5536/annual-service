@@ -1,6 +1,6 @@
 import { api, unwrap } from "./client";
 
-/** 직급(시스템 설정 › 직급, V32). 사용자 관리에서 하나를 골라 부여한다 */
+/** 직급(시스템 관리 › 직급, V32). 사용자 관리에서 하나를 골라 부여한다 */
 export interface Position {
   id: number;
   name: string;

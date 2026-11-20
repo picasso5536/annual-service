@@ -28,6 +28,15 @@ export function invalidateLeaveData(qc: QueryClient) {
 }
 
 /**
+ * 휴직이 바뀌었을 때(신청·철회·승인·반려·직접 등록·기간 변경·취소). 휴직 목록·결재 대기(메뉴 "대기 N" 포함)와 함께
+ * 휴가 데이터도 새로 받는다: 확정된 휴직은 겹치는 휴가를 반려·취소하고 다음 연차 계산에 들어간다(결정 7·8).
+ */
+export function invalidateAbsenceData(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ["absences"] });
+  invalidateLeaveData(qc);
+}
+
+/**
  * 사용자·부서가 바뀌었을 때(사용자 저장·퇴사·복원·일괄 등록, 부서 추가·수정·이동·삭제) 다시 불러올 데이터.
  * 사용자의 권한·부서가 바뀌면 서버가 부서장(결재자)도 바꾸므로 부서 트리와 결재 경로를 함께 새로 받는다.
  * 내 이름·부서가 바뀌었을 수 있어 로그인한 내 정보도 새로 받는다.

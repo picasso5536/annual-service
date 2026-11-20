@@ -3,6 +3,8 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,9 +41,10 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 퇴사 처리와 복원(퇴사 되돌리기). 본인 정보 수정은 EmployeeServiceMyProfileTest 가 본다.
  * <p>지키는 규칙: 퇴사하면 모든 로그인이 바로 끊기고 맡던 부서장 자리를 비운다, 관리 전용 계정(admin)과 본인은 퇴사 처리할 수
- * 없다, 복원은 재직 상태만 되돌리고 팀장 자리는 다시 채우지 않는다.
+ * 없다, 복원은 재직 상태만 되돌리고 팀장 자리는 다시 채우지 않는다, 복원도 등록처럼 라이선스 최대 사용자 수를 검사한다.
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 13장(부서와 팀장),
- * docs/decisions/2026-10-23-department-role-mapping.md(팀장 줄, 퇴사하면 팀장 자리를 비움).
+ * docs/decisions/2026-10-23-department-role-mapping.md(팀장 줄, 퇴사하면 팀장 자리를 비움),
+ * docs/operations/LICENSING.md(최대 사용자 수, 복원 포함은 2026-11-17 사용자 결정).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("직원 퇴사·복원")
@@ -177,6 +181,80 @@ class EmployeeServiceResignTest {
             // then: 재직, 퇴사일 없음
             assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             assertThat(resigned.getResignedDate()).isNull();
+        }
+
+        // admin 에 복원을 불러도 오류 없이 아무 일도 없어야 한다(퇴사 막기와 짝).
+        @Test
+        @DisplayName("관리 전용 계정은 퇴사하지 않으므로 복원해도 재직 그대로다")
+        void restoringSystemAccountKeepsItActive() {
+            // given: 재직 중인 관리 전용 계정
+            Employee adminAccount = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
+            when(employees.findById(1L)).thenReturn(Optional.of(adminAccount));
+
+            // when: 복원
+            service.reactivate(1L);
+
+            // then: 재직 그대로이고, 인원에 세지 않는 계정이라 라이선스 인원 검사도 하지 않는다
+            assertThat(adminAccount.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+            verify(licenseService, never()).checkUserQuota(anyLong());
+        }
+
+        // 복원은 재직자를 한 명 늘린다. 등록처럼 잠근 뒤 재직자 수를 세어 검사해야, 퇴사·복원을 되풀이해 정원을 넘기지 못한다.
+        @Test
+        @DisplayName("복원은 등록처럼 잠근 뒤 재직자 수로 라이선스 인원을 검사한다")
+        void restoreChecksLicenseSeatsAfterLock() {
+            // given: 퇴사한 사원, 지금 관리 전용 계정을 뺀 재직자 99명
+            Employee resigned = employee(30L, Set.of(Role.EMPLOYEE), false);
+            resigned.resign(LocalDate.of(2026, 9, 30));
+            when(employees.findById(30L)).thenReturn(Optional.of(resigned));
+            when(employees.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE)).thenReturn(99L);
+
+            // when: 복원
+            service.reactivate(30L);
+
+            // then: 잠금 → 재직자 수(99)로 인원 검사 순서로 부르고 재직이 된다
+            InOrder order = inOrder(employees, licenseService);
+            order.verify(employees).lockForUserCreation();
+            order.verify(employees).countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE);
+            order.verify(licenseService).checkUserQuota(99L);
+            assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+        }
+
+        // 정원 100명에 재직 100명이면 등록이 막히는 것처럼 복원도 막혀야 한다. 막혔으면 퇴사 상태·퇴사일이 그대로 남아야 한다.
+        @Test
+        @DisplayName("재직자가 라이선스 정원에 닿았으면 복원하지 않는다")
+        void restoreBlockedWhenSeatLimitReached() {
+            // given: 퇴사한 사원, 재직 100명, 라이선스는 100명에서 막는다
+            Employee resigned = employee(30L, Set.of(Role.EMPLOYEE), false);
+            resigned.resign(LocalDate.of(2026, 9, 30));
+            when(employees.findById(30L)).thenReturn(Optional.of(resigned));
+            when(employees.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE)).thenReturn(100L);
+            doThrow(new BusinessException(ErrorCode.LICENSE_USER_LIMIT, "라이선스 최대 사용자 수(100명)에 도달했습니다."))
+                    .when(licenseService).checkUserQuota(100L);
+
+            // when & then: LICENSE_USER_LIMIT, 퇴사 상태와 퇴사일이 그대로다
+            assertThatThrownBy(() -> service.reactivate(30L))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LICENSE_USER_LIMIT));
+            assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.RESIGNED);
+            assertThat(resigned.getResignedDate()).isEqualTo(LocalDate.of(2026, 9, 30));
+        }
+
+        // 이미 재직 중인 사람을 복원해도 인원은 그대로다. 정원이 꽉 찬 회사에서 이 요청이 정원 오류로 실패하면 엉뚱하다.
+        @Test
+        @DisplayName("이미 재직 중이면 복원해도 라이선스 인원을 검사하지 않는다")
+        void restoringActiveEmployeeSkipsSeatCheck() {
+            // given: 재직 중인 사원
+            Employee active = employee(30L, Set.of(Role.EMPLOYEE), false);
+            when(employees.findById(30L)).thenReturn(Optional.of(active));
+
+            // when: 복원
+            service.reactivate(30L);
+
+            // then: 잠금·인원 검사 없이 재직 그대로
+            verify(employees, never()).lockForUserCreation();
+            verify(licenseService, never()).checkUserQuota(anyLong());
+            assertThat(active.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
         }
     }
 

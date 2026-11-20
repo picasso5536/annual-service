@@ -1,5 +1,7 @@
 package com.company.leave.config;
 
+import com.company.leave.absence.AbsenceStatusLookup;
+import com.company.leave.common.web.RequestBodyLimitFilter;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.security.AccountStateFilter;
 import com.company.leave.security.CustomUserDetailsService;
@@ -8,9 +10,11 @@ import com.company.leave.security.SessionTolerantSecurityContextRepository;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -55,6 +59,12 @@ public class SecurityConfig {
             "/actuator/info/**",
     };
 
+    /** 인사관리자 이상만 POST 할 수 있는 직원 엑셀 가져오기 경로(2026-11-20 점검 M2). 하위 경로도 같은 규칙으로 막는다 */
+    static final String[] IMPORT_UPLOAD_PATHS = {
+            RequestBodyLimitFilter.UPLOAD_PATH,
+            RequestBodyLimitFilter.UPLOAD_PATH + "/**",
+    };
+
     /**
      * 응답 헤더 Content-Security-Policy.
      * <p>form-action 은 default-src 로 대신 정해지지 않는 지시어라 따로 적는다(2026-11-03 ZAP Z4 "Failure to Define Directive
@@ -80,7 +90,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,
                                            SecurityContextRepository securityContextRepository,
-                                           CsrfTokenRepository csrfTokenRepository) throws Exception {
+                                           CsrfTokenRepository csrfTokenRepository,
+                                           ObjectProvider<AbsenceStatusLookup> absenceLookup) throws Exception {
         http
                 // SPA 방식 CSRF: XSRF-TOKEN 쿠키로 발급 → 프론트가 X-XSRF-TOKEN 헤더로 전송.
                 // 저장소는 로그인/로그아웃 시 토큰 교체에도 쓰도록 빈으로 공유(spa() 의 기본 저장소와 동일 설정).
@@ -102,6 +113,10 @@ public class SecurityConfig {
                         // 앱 이름·설명·빌드 시각(/actuator/info)은 로그인한 시스템 관리자만. 권한 상속상 SYSTEM_ADMIN 이 맨 위라
                         // 인사관리자 이하는 403, 로그인하지 않으면 401. /actuator/health 는 위 공개 목록(컨테이너 상태 검사)
                         .requestMatchers(ACTUATOR_INFO_PATHS).hasRole(Role.SYSTEM_ADMIN.name())
+                        // 직원 엑셀 가져오기(multipart, 최대 8MB)는 인사관리자 이상만. 메서드의 @PreAuthorize 는 DispatcherServlet 이
+                        // multipart 를 메모리에 다 읽은 뒤에야 돌아, 사원도 요청마다 8MB 를 올리게 할 수 있었다(2026-11-20 점검 M2).
+                        // 여기서 막으면 본문을 읽기 전에 403 이다. 시스템 관리자는 권한 상속으로 통과한다. 하위 경로도 같은 규칙
+                        .requestMatchers(HttpMethod.POST, IMPORT_UPLOAD_PATHS).hasRole(Role.HR_ADMIN.name())
                         .requestMatchers("/api/**").authenticated()
                         // 정적 프론트엔드(SPA)·자원은 공개
                         .anyRequest().permitAll())
@@ -111,8 +126,10 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authEntryPoints.authenticationEntryPoint())
                         .accessDeniedHandler(authEntryPoints.accessDeniedHandler()))
-                // 세션 인증 사용자의 재직 상태·역할을 매 요청 DB 로 재확인 (인가 판단 전)
-                .addFilterBefore(new AccountStateFilter(userDetailsService, authEntryPoints),
+                // 세션 인증 사용자의 재직 상태·역할·휴직 여부를 매 요청 DB 로 재확인 (인가 판단 전).
+                // 휴직 조회 빈이 없는 테스트 설정에서는 휴직을 보지 않는다
+                .addFilterBefore(new AccountStateFilter(userDetailsService, authEntryPoints,
+                                absenceLookup.getIfAvailable(AbsenceStatusLookup::none)),
                         AnonymousAuthenticationFilter.class);
         return http.build();
     }

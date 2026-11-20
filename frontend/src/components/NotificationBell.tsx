@@ -6,6 +6,7 @@ import { safeReturnPath } from "@/api/client";
 import { notificationApi } from "@/api/leave";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dateFormat";
+import { MOVED_POLICY_TABS, movedPolicyTab } from "@/lib/pageSections";
 import { cn } from "@/lib/utils";
 
 /** 확인하지 않은 알림 수(종 배지·상단 안내가 함께 씀). 1분마다 새로 받는다. */
@@ -20,15 +21,25 @@ export function useUnreadNotifications(): number {
 
 type AppNotification = Awaited<ReturnType<typeof notificationApi.list>>[number];
 
-// 알림 제목 색: 승인·등록은 초록, 반려·취소는 빨강, 결재 대기(신청·취소 요청)는 노랑
+// 알림 제목 색: 승인·등록은 초록, 반려·취소는 빨강, 결재 대기(신청·취소 요청)는 노랑.
+// 휴직(서버 AbsenceMessenger)의 조기 복직(ABSENCE_SHORTENED)·결재자 없음 안내(ABSENCE_NO_APPROVER)는 휴가 안내처럼 색 없이,
+// 연장(ABSENCE_EXTENDED)은 휴직이 더 확정된 것이라 승인·등록처럼 초록
 const APPROVED_TYPES = new Set([
   "LEAVE_APPROVED", "LEAVE_APPROVED_INFO", "LEAVE_REGISTERED", "AWARD_APPROVED", "AWARD_APPROVED_INFO", "AWARD_GRANTED",
+  "ABSENCE_APPROVED", "ABSENCE_APPROVED_INFO", "ABSENCE_REGISTERED", "ABSENCE_EXTENDED",
 ]);
 const REJECTED_TYPES = new Set([
   "LEAVE_REJECTED", "LEAVE_WITHDRAWN", "LEAVE_CANCELLED_BY_HR", "LEAVE_CANCEL_APPROVED", "LEAVE_CANCELLED_INFO",
   "LEAVE_CANCEL_REJECTED", "LEAVE_FORCE_CANCELLED", "LEAVE_EXPIRED", "AWARD_REJECTED", "AWARD_REVOKED", "AWARD_WITHDRAWN",
+  "ABSENCE_REJECTED", "ABSENCE_WITHDRAWN", "ABSENCE_CANCELLED",
 ]);
-const PENDING_TYPES = new Set(["LEAVE_SUBMITTED", "LEAVE_REQUESTED", "LEAVE_CANCEL_REQUESTED", "AWARD_REQUESTED"]);
+const PENDING_TYPES = new Set([
+  "LEAVE_SUBMITTED", "LEAVE_REQUESTED", "LEAVE_CANCEL_REQUESTED", "AWARD_REQUESTED", "ABSENCE_REQUESTED",
+]);
+/** 결재 요청 알림: "결재하러 가기" 버튼을 눈에 띄게 */
+const APPROVAL_REQUEST_TYPES = new Set([
+  "LEAVE_REQUESTED", "LEAVE_CANCEL_REQUESTED", "AWARD_REQUESTED", "ABSENCE_REQUESTED",
+]);
 
 function titleColor(type: string): string {
   if (APPROVED_TYPES.has(type)) return "text-green-700";
@@ -42,18 +53,27 @@ function actionOf(n: AppNotification): { to: string; label: string; primary?: bo
   // 서버가 정한 앱 안의 주소만 따라간다
   const to = safeReturnPath(n.link);
   if (!to) return null;
-  if (n.type === "LEAVE_REQUESTED" || n.type === "LEAVE_CANCEL_REQUESTED" || n.type === "AWARD_REQUESTED") {
+  if (APPROVAL_REQUEST_TYPES.has(n.type)) {
     return { to, label: "결재하러 가기", primary: true };
   }
   if (n.type.startsWith("BACKUP_")) return { to: "/admin/policy?tab=backup", label: "백업 확인하기" };
+  // 시스템 설정에서 관리로 옮긴 화면(2026-11-19 사용자 요청: 휴가 관리·휴직 관리의 탭, 블랙아웃). 예전 주소(/admin/policy?tab=types 등)도 새 주소로 바로 보낸다
+  const moved = to.startsWith("/admin/policy?") ? movedPolicyTab(new URLSearchParams(to.slice(to.indexOf("?"))).get("tab")) : null;
+  const setting = moved ?? Object.values(MOVED_POLICY_TABS).find((s) => s.to === to);
+  if (setting) return { to: setting.to, label: `${setting.label} 보기` };
   switch (to) {
     case "/approvals":
     case "/approvals?tab=award":
-      return { to, label: "결재함 보기" };
+    case "/approvals?tab=absence":
+    case "/approvals?tab=absence-list":
+    case "/approvals?tab=absence-list&status=pending":
+      return { to, label: "결재 보기" };
     case "/my-leaves":
       return { to, label: "내 휴가 확인하기" };
     case "/my-leaves?tab=awards":
       return { to, label: "내 포상 확인하기" };
+    case "/my-leaves?tab=absence":
+      return { to, label: "내 휴직 확인하기" };
     case "/admin/awards":
     case "/admin/awards?tab=history":
       return { to, label: "포상 관리 보기" };

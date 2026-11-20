@@ -2,8 +2,8 @@
 
 이 문서는 인터넷에 닿지 않는 리눅스 서버(폐쇄망)에 연차관리 시스템을 설치하고 운영하는 순서를 적은 운영자용 안내입니다. 설치는 폐쇄망 방식 하나만 지원합니다. 서버에서는 아무것도 내려받거나 빌드하지 않고, 필요한 파일은 모두 작업 PC(Windows)에서 만들어 옮깁니다.
 
-- 같은 내용을 더 자세히(이유, 화면에 나와야 하는 결과, 오류별 조치) 적은 것은 개발자 문서 `docs/developer/developer-reference.html` 3장입니다. 이 문서와 순서가 같습니다.
-- 서버 명령은 **root 계정으로 실행한다고 가정**하고 `sudo` 없이 적었습니다. root 가 아닌 계정이면 `docker` 명령 등의 앞에 `sudo` 를 붙입니다(`install.sh`·`setup.sh` 는 root 가 아니면 스스로 `sudo` 로 다시 실행합니다).
+- 같은 내용을 더 자세히(이유, 화면에 나와야 하는 결과, 오류별 조치) 적은 것은 개발자 문서 `docs/developer/developer-reference.html` 3장입니다. 큰 순서(묶음 만들기 → 풀기 → install.sh → .env → setup.sh → 확인)는 같고, 암호화·새 버전 바꾸기·백업·라이선스 장의 위치는 서로 다릅니다.
+- **설치와 운영은 root 계정으로 합니다.** 서버 명령은 `sudo` 없이 적었습니다. 시작 전에 `whoami` 가 `root` 인지 확인합니다(2장).
 - 명령 묶음에는 실행할 곳을 **[PC]**(작업 PC, Windows PowerShell) 또는 **[서버]**(리눅스 서버)로 적었습니다.
 
 | 순서 | 장 | 언제 |
@@ -54,13 +54,13 @@
 SSH 로 서버에 접속해 상태를 먼저 확인합니다. MobaXterm 등 SSH 프로그램으로 접속해도 같습니다.
 
 ```bash
-# [PC] 접속 (root 가 아니면 그 계정 이름)
+# [PC] 접속 (root 접속이 막혀 있으면 그 계정 이름으로 접속한 뒤 sudo -i 로 root 가 됨)
 ssh root@<서버 IP>
 ```
 
 ```bash
 # [서버]
-whoami                       # 이 문서는 root 기준
+whoami                       # root 여야 함
 cat /etc/os-release          # ID(ubuntu·rocky 등) · VERSION_ID(26.04·9.4 등) · VERSION_CODENAME(Ubuntu/Debian)
 uname -m                     # x86_64 여야 함
 docker version               # Docker 가 있는지 (Client 와 Server 가 둘 다 나오면 있음)
@@ -69,6 +69,7 @@ docker compose version       # compose 플러그인이 있는지 ("Docker Compos
 
 | 확인 | 기준 |
 |---|---|
+| 계정 | `whoami` 가 `root` 여야 합니다. 다른 계정으로 접속했으면 `sudo -i`(또는 `su -`)로 root 가 된 뒤 다시 확인합니다. **운영 계정을 `docker` 그룹에 넣지 않습니다.** `docker` 그룹 계정은 sudo 없이 컨테이너 안의 `/run/secrets/master_key` 를 읽을 수 있습니다 |
 | 리눅스 종류 | Ubuntu·Debian(`.deb`)은 Ubuntu 26.04 에서 설치를 확인했습니다. CentOS·RHEL·Rocky·AlmaLinux(`.rpm`)는 스크립트가 지원하지만 실제 서버에서 시험하지 않았습니다 |
 | CPU 종류 | `uname -m` 이 `x86_64` 여야 합니다. `aarch64` 등이면 이 문서의 절차를 쓸 수 없습니다(PC 가 만드는 이미지가 amd64 용) |
 | Docker | `docker version`·`docker compose version` 이 둘 다 나오면 3-1 과 5-1 을 건너뜁니다. 나오지 않는 것은 3-1 에서 받아 5-1 에서 설치합니다 |
@@ -86,6 +87,12 @@ docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
 mkdir -p /home/annual-leave/docker-packages
 ```
 `/home/annual-leave` 에는 설치 묶음을, 그 안의 `docker-packages` 에는 Docker 설치 파일을 둡니다(서버에 Docker 가 이미 있으면 `docker-packages` 는 비워 둡니다).
+
+명령을 친 뒤 폴더 구조 — 아직 아무 파일도 옮기지 않았으므로 빈 폴더 두 개만 있습니다.
+```text
+/home/annual-leave/            ← 4장에서 annual-leave-release.tar 를 여기에 옮김
+└── docker-packages/           ← 비어 있음. 4장에서 Docker 설치 파일 5개를 여기에 옮김
+```
 
 ---
 
@@ -126,19 +133,21 @@ cd frontend; npm ci; cd ..
 | 3 | jar 만들기(`gradlew.bat :backend:bootJar` → `backend\app.jar`, 화면 포함) |
 | 4 | 백엔드 이미지(jar 포함)·웹 이미지(Caddy + Caddyfile)를 만들고, DB 이미지(`postgres:16-alpine`)를 받음 |
 | 5 | 이미지 세 개를 `images.tar` 로 저장하고, compose 파일·설치 스크립트를 리눅스 줄 끝(LF)으로 넣음 |
-| 6 | `annual-leave-release.tar` 하나로 묶고, 소스가 섞였는지(경고)·`backups/`·`secrets/`·`.env` 가 들어갔는지(멈춤) 검사 |
+| 6 | `annual-leave-release.tar` 하나로 묶고(폴더 755·파일 644·주인 root), 다시 읽어 권한·주인·크기가 맞는지(멈춤)·소스가 섞였는지(경고)·`backups/`·`secrets/`·`.env` 가 들어갔는지(멈춤) 검사 |
 
 **설치 묶음에 들어가는 파일** — 풀면 `annual-leave/` 폴더 하나가 나옵니다. 소스, jar 파일, Dockerfile, Caddyfile, 이 문서, `.env` 예시 파일은 들어가지 않습니다(jar 는 백엔드 이미지 안, Caddyfile 은 웹 이미지 안에 있습니다).
 
 | 파일 | 용도 |
 |---|---|
 | `images.tar` | 이미지 세 개(`annual-leave-backend`, `annual-leave-web`, `postgres:16-alpine`). 서버에서 `install.sh`·`setup.sh` 가 Docker 에 넣은 뒤 지웁니다 |
-| `docker-compose.prod.yml` | 컨테이너 세 개의 이미지 이름, 포트, 볼륨, 비밀값 파일, 메모리 한도 |
+| `docker-compose.prod.yml` | 컨테이너 세 개의 이미지 이름, 포트, 볼륨, 비밀값 파일, 메모리 한도, 망 나누기·특수 권한(12-1) |
 | `install.sh` | 설치 1단계. 새 서버에서 처음 한 번(7장) |
 | `setup.sh` | 설치 2단계. `.env` 를 고친 뒤와 새 버전으로 바꿀 때마다(9장, 12-1) |
 | `install-common.sh` | 두 스크립트가 함께 쓰는 함수. 직접 실행하지 않습니다 |
 
 이미지는 이미 압축되어 있어 gzip 없이 `.tar` 로만 묶습니다(크기는 수백 MB).
+
+Windows 파일에는 리눅스 권한이 없어 Windows `tar` 로 그냥 묶으면 폴더 777·파일 666 으로 적힙니다. 그래서 스크립트가 tar 파일을 직접 쓰면서 폴더 755·파일 644·주인 root(0:0)로 적고, 다 만든 뒤 Windows `tar -tvf` 로 다시 읽어 확인합니다(2026-11-20 점검 M3). Windows `tar` 의 권한 목록(mtree) 방식은 2GB 가 넘는 파일을 끝없이 써 디스크를 채우므로 쓰지 않습니다. 마지막에 화면에 나오는 "포함 파일" 목록의 맨 앞이 `drwxr-xr-x`·`-rw-r--r--` 여야 합니다.
 
 ---
 
@@ -155,6 +164,17 @@ cd frontend; npm ci; cd ..
   # [PC]
   scp "$env:USERPROFILE\Desktop\annual-leave-release.tar" root@<서버 IP>:/home/annual-leave/
   ```
+- **root 접속이 막힌 서버**(`PermitRootLogin no`, SECURITY.md 2-1)에서는 root 로 scp·SFTP 를 할 수 없습니다. 접속하는 계정의 홈 폴더로 옮긴 뒤, 서버에서 `sudo -i` 로 root 가 되어 제자리로 옮깁니다.
+  ```powershell
+  # [PC] <계정> 은 SSH 로 접속하는 계정 이름
+  scp "$env:USERPROFILE\Desktop\annual-leave-release.tar" <계정>@<서버 IP>:/home/<계정>/
+  ```
+  ```bash
+  # [서버] sudo -i 로 root 가 된 뒤
+  mv /home/<계정>/annual-leave-release.tar /home/annual-leave/
+  chown root:root /home/annual-leave/annual-leave-release.tar && chmod 644 /home/annual-leave/annual-leave-release.tar
+  ```
+  `mv` 는 주인을 바꾸지 않아, 그대로 두면 그 계정이 풀기 전에 묶음을 바꿔 둘 수 있으므로 root 로 바꿉니다. 묶음 안의 파일은 6장의 풀기 옵션으로 묶음 파일의 주인과 상관없이 root 소유로 풀립니다. Docker 설치 파일도 같은 방법으로 `/home/annual-leave/docker-packages/` 에 옮기고 `chown root:root`·`chmod 644` 를 합니다.
 
 ```bash
 # [서버] 옮긴 뒤 확인: 파일이 다 왔는지, 크기가 0 이 아닌지
@@ -184,7 +204,7 @@ docker compose version           # "Docker Compose version v2…"
 Docker 가 먼저 깔려 있는 서버(다른 프로그램이 Docker 로 돌고 있는 서버 등)에서는 다시 설치하지 않습니다.
 - `docker version` 에 Server 가 없으면 `systemctl start docker` 로 켭니다. `install.sh` 도 `systemctl enable --now docker` 를 실행하고, 그래도 켜지지 않으면 멈춥니다.
 - `docker compose version` 이 오류면 compose v2 플러그인이 없는 것입니다(`docker-compose`(하이픈, 옛 v1)만 있어도 안 됩니다). 3-1 과 같은 폴더에서 `docker-compose-plugin` 파일 하나를 받아 설치합니다. OS 저장소의 Docker(Ubuntu 의 `docker.io` 등)를 쓰는 서버는 그 저장소의 compose v2 패키지(Ubuntu 의 `docker-compose-v2`)를 설치합니다.
-- `install.sh` 를 root 가 아닌 계정에서 `sudo` 로 실행하면 그 계정을 `docker` 그룹에 넣습니다(다시 로그인해야 적용).
+- `install.sh` 는 root 계정으로 실행합니다(2장). 아무도 `docker` 그룹에 넣지 않습니다(그룹 계정은 sudo 없이 마스터 키를 읽을 수 있음).
 - 같은 서버의 다른 컨테이너는 건드리지 않습니다. 정리할 것이 있으면 16장의 "공유 서버에서 쓰지 않을 명령"을 지킵니다.
 
 ---
@@ -194,17 +214,35 @@ Docker 가 먼저 깔려 있는 서버(다른 프로그램이 Docker 로 돌고 
 ```bash
 # [서버]
 cd /home/annual-leave
-tar xf annual-leave-release.tar      # 아무것도 출력되지 않고 끝나야 함
-ls -l annual-leave                   # images.tar · docker-compose.prod.yml · install.sh · setup.sh · install-common.sh
+tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar   # 아무것도 출력되지 않고 끝나야 함
+ls -ld annual-leave                  # drwxr-xr-x … root root … annual-leave
+ls -l annual-leave                   # images.tar · docker-compose.prod.yml · install.sh · setup.sh · install-common.sh, 모두 -rw-r--r-- … root root
 ```
 - `unexpected EOF` 가 나오면 옮기는 도중 파일이 잘린 것입니다. 4장대로 다시 옮깁니다.
+- **풀기 옵션 `--no-same-owner --no-same-permissions` 는 빼지 않습니다.** 묶음에 적힌 주인·권한 대신 root 소유와 root 의 기본 권한(폴더 755·파일 644)으로 풉니다. 서버의 다른 계정이 root 가 실행할 스크립트·compose·이미지를 고칠 수 없게 하기 위해서입니다(2026-11-20 점검 M3). 묶음 자체도 폴더 755·파일 644·root 로 만들어집니다(3-2).
+- `ls -ld` 가 `drwxrwxrwx`, `ls -l` 이 `-rw-rw-rw-` 이거나 주인이 root 가 아니면 `install.sh`·`setup.sh` 가 "다른 계정이 고칠 수 있어 멈춥니다"로 멈춥니다. 아래 "예전 묶음을 이미 푼 서버"대로 바로잡습니다.
 - **설치 폴더는 `/home/annual-leave/annual-leave` 입니다.** `.env`·`secrets/`·`backups/` 도 이 안에 생깁니다.
 - 설치 폴더 이름 `annual-leave` 는 바꾸지 않고, 설치한 뒤에는 옮기지 않습니다. Docker 가 DB 볼륨 이름(`annual-leave_pgdata`)을 폴더 이름에서 만들기 때문에, 이름이 바뀌면 기존 DB 를 찾지 못합니다.
 - 압축은 반드시 `/home/annual-leave` 에서 풉니다. 이미 있는 사용자 홈 위에 `tar xf … -C /home` 처럼 풀면 묶음의 `annual-leave/` 가 그 홈 폴더 자체에 겹쳐 풀립니다. root 의 `cd ~` 는 `/root` 이므로 `~` 에서 풀지 않습니다.
+- `/home/annual-leave` 도 root 소유·755 여야 합니다(2장에서 root 가 `mkdir` 로 만들면 그렇게 됨). 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 `install.sh`·`setup.sh` 가 경고합니다.
+
+**예전 묶음을 이미 푼 서버** — 2026-11-20 전에 만든 묶음을 옵션 없이 `tar xf` 로 풀었으면 설치 폴더가 `drwxrwxrwx`, 파일이 `-rw-rw-rw-` 로 남아 있습니다. 서버에 root 말고 다른 계정이 있으면 그 계정이 파일을 고치지 않았는지 먼저 확인하고(걱정되면 새 묶음을 위 명령으로 다시 풀어 덮어씀), root 로 바로잡습니다.
+```bash
+# [서버]
+cd /home/annual-leave
+ls -ld annual-leave; ls -la annual-leave annual-leave/secrets      # 지금 권한·주인 보기
+chmod -R go-w annual-leave                                         # 그룹·다른 사람 쓰기 권한 빼기(backups/·secrets/ 안도 해가 없음)
+chown root:root annual-leave annual-leave/docker-compose.prod.yml annual-leave/install.sh annual-leave/setup.sh annual-leave/install-common.sh
+# images.tar 가 아직 남아 있으면: chown root:root annual-leave/images.tar
+```
+- 주인을 `-R` 로 한꺼번에 바꾸지 않습니다. 백업 폴더 `backups/` 는 앱 계정(uid 10001) 소유여야 합니다(13장).
+- `.env` 와 `secrets/`(안의 파일 포함)는 root 소유가 맞습니다(`install.sh` 가 root 로 만듦). 주인이 root 가 아니면 다른 계정이 만든 것일 수 있으므로 내용을 확인한 뒤 `chown root:root annual-leave/.env`, `chown -R root:root annual-leave/secrets` 를 합니다.
 
 ---
 
 ## 7. 1단계: install.sh (서버마다 처음 한 번)
+
+`whoami` 가 `root` 인 셸에서 실행합니다(2장).
 
 ```bash
 # [서버]
@@ -221,6 +259,8 @@ bash install.sh
 6. `.env` 를 만듭니다. **`.env` 가 이미 있으면 덮어쓰지 않고** "이미 있습니다"라고 알린 뒤 `setup.sh` 를 안내하고 끝납니다.
 
 DB 는 만들지 않고 컨테이너도 켜지 않습니다. 마지막에 `.env 를 만들었습니다` 와 고칠 값 목록이 나와야 합니다.
+
+`install.sh`·`setup.sh` 는 1번 전에 설치 폴더, 설치 스크립트 셋, `docker-compose.prod.yml`, `images.tar`, `.env`, `secrets/` 의 주인이 root 이고 다른 계정이 쓸 수 없는지 봅니다. 아니면 아무것도 바꾸지 않고 바로잡을 명령을 보여 주며 멈춥니다(6장 "예전 묶음을 이미 푼 서버"). 서버에 uid 10001 계정이 있으면 백업 폴더를 읽을 수 있다고 경고합니다(13장).
 
 ```bash
 # [서버] 결과 확인
@@ -266,7 +306,7 @@ SESSION_COOKIE_SECURE=false
 LICENSE_KEY=<발급받은 라이선스 문자열>
 LICENSE_HOST=<발급 때 정한 host>
 ```
-- `LICENSE_HOST` 는 발급할 때 정한 값과 똑같이 적습니다. 비워 두면 host 는 비교하지 않고 서명·만료·인원만 검사합니다.
+- `LICENSE_HOST` 는 발급할 때 정한 값과 똑같이 적습니다(앞뒤 공백·대소문자는 무시). 라이선스에 host 가 들어 있으면 `LICENSE_HOST` 를 비워 두어도 불일치로 막힙니다. host 없이 발급한 라이선스만 `LICENSE_HOST` 와 상관없이 쓸 수 있습니다.
 - 키가 비어 있거나 틀리면 로그인을 포함한 모든 기능이 막힙니다.
 
 **메일 서버** (8-2)
@@ -326,8 +366,8 @@ MAIL_PORT=<포트>
 ### 8-3. 공휴일 API 설정
 공공데이터포털 한국천문연구원 특일 정보 API(`getRestDeInfo`)로 공휴일을 `holidays` 표에 넣습니다. **폐쇄망에서는 이 API 에 닿지 않으므로 키를 비워 둡니다.** 그러면 10-3 의 고정 양력 공휴일 8일이 들어갑니다.
 - 키를 쓸 때는 공공데이터포털에서 발급받은 **Decoding 키**를 씁니다(Encoding 키를 넣으면 이중 인코딩 오류가 납니다). 키는 `secrets/holiday_api_key` 에 암호문으로 두며, 넣기·바꾸기는 `bash setup.sh encrypt-config` 입니다(11-2).
-- 키가 있으면 매일 00:10(Asia/Seoul)에 올해·내년 공휴일을 받아 오고, **시스템 설정 › 공휴일** 탭에서 연도별 조회와 수동 동기화도 할 수 있습니다.
-- 매일 도는 작업 순서(Asia/Seoul): 00:10 공휴일 동기화 → 01:00 연차 부여·재계산(기본값. 시스템 설정 › 연차 정책 탭에서 시각을 바꿀 수 있음) → 09:00 연차 촉진 자동 발송(시스템 설정 › 촉진 · 미사용 › 자동 설정에서 켰을 때만).
+- 키가 있으면 매일 00:10(Asia/Seoul)에 올해·내년 공휴일을 받아 오고, **시스템 관리 › 공휴일** 탭에서 연도별 조회와 수동 동기화도 할 수 있습니다.
+- 매일 도는 작업 순서(Asia/Seoul): 00:10 공휴일 동기화 → 01:00 연차 부여·재계산(기본값. 시스템 관리 › 연차 정책 탭에서 시각을 바꿀 수 있음) → 09:00 연차 촉진 자동 발송(시스템 관리 › 촉진 · 미사용 › 자동 설정에서 켰을 때만).
 - 올해 공휴일이 하나도 없으면 앱이 시작할 때도 한 번 채웁니다. 키가 비어 있으면 올해 고정 양력 공휴일 8일 중 빠진 날짜가 있을 때도 시작할 때 채웁니다. 키가 있고 올해 공휴일이 이미 있으면 시작할 때 API 를 부르지 않습니다.
 - 새 공휴일이 이미 신청된 휴가 기간에 걸리면 차감 일수를 자동 재계산해 잔액을 돌려주고 직원에게 알립니다(기간 전체가 공휴일이면 자동 취소). psql 로 직접 넣은 날짜는 다시 계산하지 않습니다(10-3).
 - 키가 비어 있고 올해 고정 공휴일 8일이 모두 있으면 00:10 작업은 건너뜁니다(자동화 탭 "건너뜀(올해 고정 공휴일은 모두 있음)").
@@ -336,7 +376,7 @@ MAIL_PORT=<포트>
 
 ## 9. 2단계: setup.sh (설정 마무리 · 켜기)
 
-`.env` 를 고친 뒤 설치 폴더에서 실행합니다. 새 버전으로 바꿀 때도 이 스크립트를 씁니다(12장).
+`.env` 를 고친 뒤 설치 폴더에서, `whoami` 가 `root` 인 셸로 실행합니다. 새 버전으로 바꿀 때도 이 스크립트를 씁니다(12장).
 
 ```bash
 # [서버]
@@ -349,7 +389,7 @@ bash setup.sh
 2. 설치 폴더에 `images.tar` 가 있으면 Docker 에 넣고 지웁니다(새 버전일 때). 이미지 세 개가 모두 있는지 확인합니다.
 3. 시크릿 파일 권한과 백업 폴더(`.env` 의 `BACKUP_DIR`)를 다시 맞춥니다.
 4. 라이선스 값이 비어 있으면 계속할지 묻습니다.
-5. DB 볼륨이 없으면 **DB 를 처음 만듭니다**(11-4). 이미 있으면 건너뜁니다.
+5. DB 볼륨 상태를 보고 **DB 를 처음 만듭니다**(11-4). 볼륨이 없거나 비어 있으면 만들고, DB 가 이미 만들어져 있으면 건너뜁니다. 반쯤 만들어졌거나 상태를 확인하지 못하면 아무것도 지우지 않고 멈춥니다.
 6. 평문으로 남은 설정값을 암호문(`ENC`)으로 바꿀지, 비어 있는 메일 계정·메일 비밀번호·공휴일 키를 지금 넣을지 묻습니다.
 7. 컨테이너를 켤지 묻습니다(`y` → `docker compose -f docker-compose.prod.yml up -d`).
 
@@ -359,7 +399,7 @@ bash setup.sh
 
 | 물음 | 나오는 때 | 답 |
 |---|---|---|
-| `그래도 계속할까요? [y/N]` | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있을 때 | 라이선스를 아직 받지 못했으면 `y`(앱은 켜지지만 모든 기능이 막힘). 엔터만 누르면 멈춤. "비어 있습니다:" 뒤에 `LICENSE_HOST` 만 있으면 키는 들어 있으므로 `y` 로 계속해도 기능은 막히지 않음 |
+| `그래도 계속할까요? [y/N]` | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있을 때 | 라이선스를 아직 받지 못했으면 `y`(앱은 켜지지만 모든 기능이 막힘). 엔터만 누르면 멈춤. "비어 있습니다:" 뒤에 `LICENSE_HOST` 만 있으면, host 없이 발급한 라이선스는 `y` 로 계속해도 기능이 막히지 않지만 host 가 든 라이선스는 설치처 불일치로 막힘(발급 때 정한 host 를 적고 다시 실행) |
 | `암호문(ENC)으로 바꿀까요? [Y/n]` | `.env`·`secrets/` 에 평문 값이 있을 때 | 엔터 |
 | `지금 넣을까요? (평문으로 입력하면 ENC 로 저장) [y/N]` | 메일 계정·메일 비밀번호·공휴일 키 중 빈 것이 있을 때 | `y` → 아래 네 값을 차례로 물음 |
 | `지금 컨테이너를 기동할까요? (.env 설정이 끝났을 때만) [y/N]` | 늘 | `y` |
@@ -425,17 +465,17 @@ PC 브라우저에서 `http://<서버 IP>` 를 엽니다. 주소에 `http://` �
    - 현재 비밀번호, **새 아이디**, 새 비밀번호, 새 비밀번호 확인을 입력하고 **변경하고 다시 로그인** 을 누릅니다.
    - 새 아이디: `admin`(대소문자·앞뒤 공백 무시)과 `@` 는 쓸 수 없고, 다른 사용자가 쓰는 아이디와 겹치면 안 됩니다. 255자까지.
    - 새 비밀번호: 평소 비밀번호 규칙을 따르고, 현재 비밀번호와 달라야 하며, 새 아이디를 담을 수 없습니다.
-   - 바꾸면 그 계정의 모든 로그인이 끝나고 로그인 화면으로 갑니다. **다음부터는 새 아이디로 로그인**합니다. 바꾼 아이디는 사용자 관리에서도 다시 바꿀 수 없으니 정확히 적어 둡니다.
+   - 바꾸면 그 계정의 모든 로그인이 끝나고 로그인 화면으로 갑니다. **다음부터는 새 아이디로 로그인**합니다. 바꾼 아이디는 운영 › 시스템 관리 › 사용자 관리에서도 다시 바꿀 수 없으니 정확히 적어 둡니다.
 2. 관리 전용 계정은 직원처럼 휴가를 쓸 수 있지만 리포트 엑셀·사용자 엑셀 내보내기·라이선스 인원 수에서는 빠지고, 퇴사 처리·역할 변경은 할 수 없습니다. 메일 주소가 없는 계정이라 비밀번호 재설정 메일을 받을 수 없으므로 비밀번호를 따로 안전하게 보관합니다(잊었을 때는 18장). 비밀번호는 그 뒤 **개인 설정 › 비밀번호** 에서 바꿉니다.
-3. 부서 → 사용자 등록 순으로 시작합니다(최상위 부서 "전체" 는 이미 있으니 이름을 회사 이름으로 바꿔도 됩니다).
+3. 부서 → 사용자 등록 순으로 시작합니다(**운영 › 관리** 를 누르면 나오는 두 번째 메뉴의 부서 관리 → 사용자 관리. 최상위 부서 "전체" 는 이미 있으니 이름을 회사 이름으로 바꿔도 됩니다).
    - 사용자를 등록하면 서버가 임시 비밀번호를 만들어 **계정 생성 메일로만** 보냅니다(관리자는 값을 볼 수 없음, 8-2). 사용자는 첫 로그인 때 비밀번호를 바꿔야 합니다.
-4. 처음 켤 때 기본 정책·휴가 종류(7종)·경조사/공가 규정이 자동으로 들어갑니다. 장기근속 포상 규칙은 넣지 않으니 필요하면 **시스템 설정 › 포상 · 경조사 · 공가** 탭에서 등록합니다.
-5. 비밀번호를 잊은 직원은 로그인 화면의 **"비밀번호 찾기"** 를 쓰거나, 관리자가 사용자 관리에서 **재설정 메일 발송**을 실행합니다(재설정 링크는 30분 유효·1회용).
+4. 처음 켤 때 기본 정책·휴가 종류(7종)·경조사/공가 규정이 자동으로 들어가고, 휴직 종류 5종(육아휴직 등)은 휴직 기능의 DB 변경(V38)이 적용될 때 한 번 들어갑니다(새 DB 와 새 버전으로 바꾼 기존 DB 모두. 지운 종류는 앱을 다시 켜도 되살아나지 않음). 장기근속 포상 규칙은 넣지 않으니 필요하면 **운영 › 관리 › 휴가 관리** 의 **포상 · 경조사 · 공가** 탭에서 등록합니다. 휴가 종류는 같은 휴가 관리의 탭, 휴직 종류는 **휴직 관리** 의 탭이고, **블랙아웃** 도 같은 관리 메뉴에 있습니다(예전 시스템 설정의 탭).
+5. 비밀번호를 잊은 직원은 로그인 화면의 **"비밀번호 찾기"** 를 쓰거나, 관리자가 운영 › 시스템 관리 › 사용자 관리에서 **재설정 메일 발송**을 실행합니다(재설정 링크는 30분 유효·1회용).
 
 > 규칙: [처음 관리 계정 결정](../decisions/2026-11-12-initial-admin-account.md). 2026-11-12 전에 만든 백업은 복원할 수 없습니다(DB 기준 구조 V1 이 바뀜, 13장).
 
 ### 10-3. 공휴일 채우기
-**시스템 설정 › 공휴일** 에서 올해 공휴일을 확인합니다. 공휴일 키가 비어 있으면 앱이 켜질 때와 매일 00:10 에 **날짜가 고정된 양력 공휴일 8일**(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스) 가운데 그해에 빠진 날짜만 채웁니다. 이미 있는 날짜는 다시 넣거나 이름을 바꾸지 않습니다. 새해 8일은 1월 1일 00:10 에 들어갑니다(키를 넣었는데 API 가 실패해도 같으며, 이때 자동화 탭에는 실패로 "공휴일 API 실패 → 고정 공휴일 n건 넣음"이 남습니다).
+**시스템 관리 › 공휴일** 에서 올해 공휴일을 확인합니다. 공휴일 키가 비어 있으면 앱이 켜질 때와 매일 00:10 에 **날짜가 고정된 양력 공휴일 8일**(신정·삼일절·어린이날·현충일·광복절·개천절·한글날·크리스마스) 가운데 그해에 빠진 날짜만 채웁니다. 이미 있는 날짜는 다시 넣거나 이름을 바꾸지 않습니다. 새해 8일은 1월 1일 00:10 에 들어갑니다(키를 넣었는데 API 가 실패해도 같으며, 이때 자동화 탭에는 실패로 "공휴일 API 실패 → 고정 공휴일 n건 넣음"이 남습니다).
 
 설날·추석·부처님오신날(음력), 대체공휴일, 선거일·임시공휴일은 **들어가지 않으므로** 해마다 psql 로 `holidays` 표에 직접 넣습니다.
 ```bash
@@ -448,7 +488,7 @@ docker exec leave-postgres psql -U leave -d annual_leave -c \
 - psql 로 넣은 날짜는 이미 신청된 휴가의 차감 일수를 다시 계산하지 않습니다. 직원들이 그해 휴가를 신청하기 전(예: 12월)에 넣어 둡니다.
 
 ### 10-4. 메일 확인
-사용자 관리에서 사용자를 한 명 등록합니다. 그 사람에게 계정 안내 메일(임시 비밀번호)이 도착해야 합니다. 오지 않으면 18장 "메일"을 봅니다.
+운영 › 시스템 관리 › 사용자 관리에서 사용자를 한 명 등록합니다. 그 사람에게 계정 안내 메일(임시 비밀번호)이 도착해야 합니다. 오지 않으면 18장 "메일"을 봅니다.
 
 ---
 
@@ -526,9 +566,9 @@ unset V
 ### 11-4. DB 처음 만들기 · DB 볼륨 다시 만들기
 postgres 공식 이미지는 DB 이름·사용자·비밀번호를 **데이터 폴더가 비어 있을 때 처음 한 번만** 쓰고, `ENC` 암호문은 풀 수 없습니다. 그래서 `docker-compose.prod.yml` 은 postgres 에 이 값들을 넘기지 않고, 처음 만들기는 `setup.sh` 가 합니다.
 
-- **첫 설치:** `setup.sh` 가 DB 볼륨(`annual-leave_pgdata`)이 없으면 `.env` 의 평문 이름·사용자(없으면 `annual_leave`·`leave`)와 무작위 비밀번호로 postgres 를 한 번 띄워 DB 를 만듭니다. 평문은 root 만 읽는 임시 파일(`secrets/.init.*`, 600)로만 넘기고, 끝나면 임시 파일과 임시 컨테이너를 지웁니다.
+- **첫 설치:** `setup.sh` 가 DB 볼륨(`annual-leave_pgdata`)이 없으면 `.env` 의 평문 이름·사용자(없으면 `annual_leave`·`leave`)와 무작위 비밀번호로 postgres 를 한 번 띄워 DB 를 만듭니다. 평문은 root 만 읽는 임시 파일(`secrets/.init.*`, 600)로만 넘기고, 끝나면 임시 파일과 임시 컨테이너를 지웁니다. SSH 가 끊기거나(HUP) `Ctrl+C`(INT)·`kill`(TERM)로 끝나도 그 자리에서 지우고, `kill -9`·전원 끊김으로 남았으면 남은 임시 폴더는 다음 `install.sh`·`setup.sh` 실행 때, 남은 임시 컨테이너(`leave-postgres-init`)는 다음 `setup.sh` 실행 때 멈추고 지웁니다(2026-11-20 점검 L7).
   - 세 값의 암호문은 **DB 를 만들기 전에** `.env`·`secrets/db_password` 에 먼저 적습니다. 도중에 끊겨도 다시 실행하면 적어 둔 같은 이름·사용자·비밀번호를 씁니다.
-  - 볼륨이 이미 있으면 안을 봅니다: 초기화가 끝났으면 건너뛰고, 비어 있으면 그 볼륨에 만들고, **반쯤 만들어졌으면 아무것도 지우지 않고 멈춥니다**(18장).
+  - 볼륨이 이미 있으면 안을 봅니다: 초기화가 끝났으면 건너뛰고, 비어 있으면 그 볼륨에 만들고, **반쯤 만들어졌으면 아무것도 지우지 않고 멈춥니다**(18장). 상태를 확인하지 못했을 때(postgres 이미지가 없거나 Docker 가 응답하지 않음)도 멈추고 "DB 볼륨(…)의 상태를 확인하지 못했습니다"를 띄웁니다. `docker images` 에 postgres 이미지가 있는지 확인한 뒤 다시 실행합니다.
   - 한계: 초기화의 앞부분이 끝난 뒤 DB·사용자를 만드는 중에 끊긴 볼륨은 "초기화됨"으로 보입니다. 이때는 앱이 DB 에 접속하지 못하니 아래처럼 볼륨을 지우고 `init-db` 를 다시 합니다.
 - 볼륨이 빈 채로 `docker compose … up -d` 를 하면 postgres 가 `Database is uninitialized and superuser password is not specified` 로 멈춥니다(암호문으로 DB 를 만들지 않게 일부러 그렇게 둠). 그때는 `bash setup.sh init-db` 를 실행합니다.
 - **볼륨을 다시 만들 때(재설치·볼륨 손상·DB 를 통째로 새로 시작):**
@@ -585,15 +625,16 @@ cd /home/annual-leave
 mv annual-leave-release.tar annual-leave-release.old.tar
 ```
 - **[PC]** 3-2 로 새 `annual-leave-release.tar` 를 만들고 4장과 같이 `/home/annual-leave/` 로 옮깁니다.
-- **② 백업:** 화면의 **시스템 설정 › 백업** 에서 "지금 백업"을 만듭니다. 새 버전이 DB 구조를 바꾼 뒤 되돌릴 때 이 백업을 씁니다.
+- **② 백업:** 화면의 **시스템 관리 › 백업** 에서 "지금 백업"을 만듭니다. 새 버전이 DB 구조를 바꾼 뒤 되돌릴 때 이 백업을 씁니다.
 
 ```bash
 # [서버] ③ 지금 이미지에 :old 이름표를 붙인다(새 이미지를 넣으면 :latest 가 새 이미지로 옮겨 감)
 docker image tag annual-leave-backend:latest annual-leave-backend:old
 docker image tag annual-leave-web:latest annual-leave-web:old
-# ④ 새 묶음을 같은 자리에 푼다(기존 설치 폴더에 겹쳐 풀림)
+# ④ 새 묶음을 같은 자리에 푼다(기존 설치 폴더에 겹쳐 풀림. 옵션은 6장과 같음: root 소유·폴더 755·파일 644)
 cd /home/annual-leave
-tar xf annual-leave-release.tar
+tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar
+ls -ld annual-leave                                                        # drwxr-xr-x … root root
 # ⑤ 다시 켜기: 새 images.tar 를 넣고 지운 뒤 컨테이너를 바꿔 켠다. "지금 넣을까요?" 는 엔터, 켜기는 y
 cd annual-leave
 bash setup.sh
@@ -605,6 +646,7 @@ docker compose -f docker-compose.prod.yml logs backend | grep -i migrat   # DB �
 - ④에서 바뀌는 것은 묶음에 든 파일(`images.tar`, `docker-compose.prod.yml`, `install.sh`, `setup.sh`, `install-common.sh`)뿐이고 `.env`·`secrets/`·`backups/` 는 그대로 남습니다(`package-deploy.ps1` 이 이 셋이 묶음에 들어가지 않았는지 확인). `docker-compose.prod.yml` 을 직접 고쳐 썼다면 덮어써지므로 다시 고칩니다.
 - ⑤에서 앱이 켜지면서 Flyway 가 DB 구조 변경을 적용합니다(데이터 보존). DB 는 이미 있으므로 만들지 않습니다. 화면 수정도 같은 이미지에 들어 있어 따로 배포하지 않습니다.
 - backend 가 새로 만들어지지 않고 그대로면 `docker compose -f docker-compose.prod.yml up -d --force-recreate backend web` 으로 다시 만듭니다.
+- 2026-11-20 부터 컨테이너가 망 둘(`annual-leave_front`·`annual-leave_back`)로 나뉩니다(보안 점검 L8). 그 전 버전에서 바꾸면 ⑤가 세 컨테이너를 새로 만들어 새 망에 붙입니다(데이터는 그대로). 예전 망 `annual-leave_default` 는 남아 있어도 상관없고, 지우려면 `docker network rm annual-leave_default` 입니다(쓰는 컨테이너가 있으면 지워지지 않음). 확인: `docker network ls | grep annual-leave` 에 `front`·`back` 이 보이면 됩니다.
 - 브라우저에 예전 화면이 남아 보일 수 있으므로 확인은 시크릿 창에서 합니다. 업데이트 뒤 로그인이 풀리면 다시 로그인합니다.
 
 **되돌리기** — ⑥의 로그로 나뉩니다. 설치 폴더에서 실행합니다.
@@ -620,7 +662,7 @@ docker image tag annual-leave-backend:old annual-leave-backend:latest
 docker image tag annual-leave-web:old annual-leave-web:latest
 docker compose -f docker-compose.prod.yml up -d
 ```
-새 버전이 `docker-compose.prod.yml` 이나 설치 스크립트도 바꿨다면, ①에서 남긴 옛 묶음을 `/home/annual-leave` 에서 `tar xf annual-leave-release.old.tar` 로 풀고 `bash setup.sh` 를 실행해 옛 이미지와 함께 되돌립니다.
+새 버전이 `docker-compose.prod.yml` 이나 설치 스크립트도 바꿨다면, ①에서 남긴 옛 묶음을 `/home/annual-leave` 에서 `tar --no-same-owner --no-same-permissions -xf annual-leave-release.old.tar` 로 풀고(2026-11-20 전에 만든 옛 묶음도 이 옵션이면 root 소유·755/644 로 풀림) `bash setup.sh` 를 실행해 옛 이미지와 함께 되돌립니다.
 
 > 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](../security/SECURITY.md) 5장).
 
@@ -629,17 +671,21 @@ docker compose -f docker-compose.prod.yml up -d
 ## 13. 데이터베이스 백업 / 복구
 
 ```bash
-# [서버] 백업
-docker exec leave-postgres pg_dump -U leave annual_leave | gzip > leave_$(date +%F).sql.gz
+# [서버] 백업: 로그인 세션 표는 내용을 빼고, root 만 읽는 파일(600)로 만든다. "백업 성공"이 나와야 함
+(umask 077; set -o pipefail; docker exec leave-postgres pg_dump -U leave \
+  --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes annual_leave \
+  | gzip > leave_$(date +%F).sql.gz) && echo "백업 성공"
 
 # 복구 (빈 DB 에만 씀. 데이터가 있는 DB 는 아래 "앱이 고장 났을 때 서버에서 직접 복원")
 gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave -d annual_leave
 ```
 > `leave`·`annual_leave` 는 DB 사용자·이름의 평문입니다. `.env` 에는 암호문이므로 `bash setup.sh decrypt-config POSTGRES_USER` / `POSTGRES_DB` 로 확인해 바꿔 넣습니다(11-2).
+> 세션 표(`spring_session`)의 세션 ID 는 평문이고 그 값이 곧 로그인 쿠키입니다. 그대로 덤프하면 파일을 읽은 사람이 덤프 직후 그 사람으로 접속할 수 있어 내용을 뺍니다(표는 남음, 복구 뒤에는 모두 다시 로그인). 화면 백업과 아래 직접 복원의 백업도 같은 표를 뺍니다(2026-11-20 점검 L6). 파일은 전 직원 정보가 든 것이므로 600 으로 두고 서버 밖으로 옮길 때도 접근을 제한합니다.
 > DB 데이터는 Docker 볼륨 `annual-leave_pgdata`, 인증서는 `annual-leave_caddy_data` 에 저장됩니다. 볼륨을 지웠으면 11-4 로 빈 DB 를 다시 만든 뒤 복구합니다.
-> 백업의 개인정보 칸(이메일·이름·사유 등)은 암호문입니다. 복원하는 서버의 `secrets/master_key`(예전 `data_key`)가 백업을 만든 서버와 같아야 읽을 수 있습니다. 키가 다르면 복원은 되지만 개인정보 칸을 읽지 못해 로그인할 수 없습니다.
+> 백업의 개인정보 칸(이메일·이름·사유 등)은 암호문입니다. 복원하는 서버의 `secrets/master_key`(예전 `data_key`)가 백업을 만든 서버와 같아야 읽을 수 있습니다. 서버 명령으로 복원하면 키가 달라도 복원은 되지만 개인정보 칸을 읽지 못해 로그인할 수 없습니다.
+> 화면 복원(시스템 관리 › 백업)은 복원 전에 백업 안의 암호화된 값 하나를 지금 키로 풀어 보고, 풀리지 않으면 "다른 서버(다른 마스터 키)에서 만든 백업이라 복원할 수 없습니다"로 멈춥니다(DB 는 그대로, 2026-11-20 점검 L3). 다른 서버의 백업을 꼭 써야 하면 그 서버의 `secrets/master_key` 를 이 서버에 두어야 합니다. 위 명령과 아래 "서버에서 직접 복원"에는 이 확인이 없습니다.
 
-### 화면에서 백업 (시스템 설정 › 백업)
+### 화면에서 백업 (시스템 관리 › 백업)
 - 인사관리자·시스템 관리자가 "지금 백업"을 누르면 서버의 백업 폴더에 `annual_leave_날짜_시각_manual.dump` 파일이 생깁니다. 내려받기·삭제·복원은 시스템 관리자만 할 수 있습니다.
 - **백업 폴더 기본 위치는 설치 폴더 안 `backups/`(`/home/annual-leave/annual-leave/backups`) 입니다.** `.env` 의 `BACKUP_DIR` 이 비어 있으면 이 위치이고, `install.sh`·`setup.sh` 가 만들어 둡니다.
   - 새 버전 묶음을 풀어도(12-1) `backups/` 는 지워지지 않습니다(묶음에 들어 있지 않음).
@@ -651,8 +697,9 @@ gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave 
   - 설치 폴더 자체나 그 상위 폴더(예: `/home/annual-leave`), `secrets/` 안
   - **이미 파일이 든 폴더인데 주인이 앱 계정(uid 10001)이 아닌 곳**(예: `/var/backups`). 안내대로 `ls -la` 로 안을 확인하고, 백업 전용 새 폴더를 적거나 `BACKUP_DIR` 을 비웁니다. 예전부터 쓰던 백업 폴더가 맞으면 직접 `chown -R 10001:10001 <폴더>` 한 뒤 다시 실행합니다
 - **이 폴더의 주인은 앱 계정(uid 10001)이어야 합니다.** 주인이 root 이면 "백업 폴더를 만들 수 없습니다(권한 확인)" 오류가 납니다. `install.sh`·`setup.sh` 가 실행할 때마다 준비하므로, 주인이 틀어졌으면 `bash setup.sh` 를 다시 실행합니다.
+- uid 10001 은 컨테이너 안의 앱 계정 번호이고 서버에서도 같은 번호로 보입니다. 서버에 uid 10001 을 쓰는 계정(사내 LDAP 계정 등)이 있으면 그 계정도 백업을 읽고 `import/` 에 파일을 넣을 수 있어, `install.sh`·`setup.sh` 가 "uid 10001 계정(이름)이 있습니다"로 경고합니다(멈추지는 않음, 2026-11-20 점검 L9). `getent passwd 10001` 로 확인하고, 누가 쓰는 계정인지 서버 담당자와 확인합니다.
 - 내용 확인: `docker exec leave-backend pg_restore --list /backups/파일이름.dump`
-- **자동 백업**: 같은 화면에서 켜고 끄며 실행 시각(cron 6칸: 초 분 시 일 월 요일, 예 `0 0 2 * * *`)·보관 기간(기본 6개월, 이 기간 안의 자동 백업은 모두 남고 더 오래된 것만 지움)을 정합니다. 기본은 매일 02:00. 실패하면 시스템 관리자·인사관리자에게 알림과 메일이 갑니다.
+- **자동 백업**: 같은 화면에서 켜고 끄며 실행 시각(cron 6칸: 초 분 시 일 월 요일, 예 `0 0 2 * * *`)·보관 기간(기본 6개월, 이 기간 안의 자동 백업은 모두 남고 더 오래된 것만 지움)을 정합니다. 기본은 매일 02:00. 실패하면 시스템 관리자·인사관리자에게 앱 알림이 가고, 메일은 인사관리자에게만 갑니다(시스템 관리자 주소로는 메일을 보내지 않음).
 - 백업마다 같은 이름의 `.json`(만든 시각·종류·DB 버전·크기·SHA-256)이 함께 생깁니다. 백업 파일을 옮길 때 같이 옮깁니다.
 - **화면에서 복원**(시스템 관리자): 목록의 "복원" → 확인 창에서 "복원" 입력. 복원 직전 상태를 `..._pre-restore.dump` 로 먼저 저장하고, 복원하는 동안 다른 사용자에게는 "시스템 점검 중"이 보이며, 끝나면 모든 사용자가 다시 로그인해야 합니다.
   - 2026-11-12 이전에 만든 백업은 복원할 수 없습니다(그날 DB 기준 구조 V1 이 바뀜). 확인 창에서 "2026-11-12 이전에 만든 백업이라 복원할 수 없습니다…"로 거절하고, 복원 전 백업도 만들지 않으며 DB 는 그대로입니다. 백업 안의 DB 구조 기록(Flyway 체크섬)이 지금 앱과 다른 백업도 같은 확인에서 거절합니다.
@@ -713,7 +760,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 # [PC]
 $env:PGPASSWORD='leave1234'
 & "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" -U leave -h localhost annual_leave > "$env:USERPROFILE\Desktop\leave_dump.sql"
-scp "$env:USERPROFILE\Desktop\leave_dump.sql" root@<서버 IP>:/home/annual-leave/
+scp "$env:USERPROFILE\Desktop\leave_dump.sql" root@<서버 IP>:/home/annual-leave/   # root 접속이 막혀 있으면 4장처럼 옮김
 ```
 ```bash
 # [서버] DB 가 비어 있을 때 권장
@@ -743,9 +790,9 @@ java -cp backend\build\classes\java\main com.company.leave.license.tool.LicenseT
 LICENSE_KEY=<발급받은 라이선스 문자열>
 LICENSE_HOST=leave.고객도메인.com
 ```
-- `LICENSE_HOST` 는 발급 때 지정한 host 와 같아야 합니다. 비워 두면 host 는 검사하지 않습니다(8-1).
+- `LICENSE_HOST` 는 발급 때 지정한 host 와 같아야 합니다. 라이선스에 host 가 있으면 비워 두어도 설치처 불일치로 막힙니다(8-1). 불일치 사유는 발급 host 값을 보이지 않고, 두 값은 백엔드 로그 `[LICENSE] 설치처 불일치` 줄에 있습니다.
 - 라이선스는 **항상 집행**됩니다(on/off 옵션 없음). 유효한 키가 없거나 만료·위조·설치처 불일치면 라이선스 상태 조회(`GET /api/license`)를 뺀 모든 API 가 403 `LICENSE_INVALID` 이므로 로그인도 되지 않습니다. 만료 30일 전부터 화면 위에 경고가 보입니다. 상태와 차단 사유는 `GET /api/license` 로 확인합니다.
-- 라이선스는 **앱이 켜질 때 한 번만** 검사하므로, 키를 바꾸면 `.env` 수정 뒤 `docker compose -f docker-compose.prod.yml up -d` 로 다시 켭니다. 서명만 확인하므로 인터넷이 필요 없습니다. 자세한 발급 절차는 [LICENSING.md](LICENSING.md).
+- 라이선스 키의 형식·서명·설치처는 **앱이 켜질 때 한 번만** 읽으므로(만료일은 켜져 있는 동안에도 매번 보아, 만료일이 지나면 바로 막힙니다), 키를 바꾸면 `.env` 수정 뒤 `docker compose -f docker-compose.prod.yml up -d` 로 다시 켭니다. 서명만 확인하므로 인터넷이 필요 없습니다. 자세한 발급 절차는 [LICENSING.md](LICENSING.md).
 
 ---
 
@@ -779,49 +826,75 @@ Caddy 가 인증서를 자동으로 받으려면 서버가 인증서 발급 기�
 - "DB 볼륨(annual-leave_pgdata)에 이미 만들어진 DB 가 있는데 마스터 키 … 가 없습니다" — 예전 DB 가 든 볼륨이 있어 새 마스터 키를 만들지 않고 멈춤
 - "이 설치 폴더(…)가 아닌 곳에서 만든 컨테이너가 있습니다: leave-postgres(/…/annual-leave) …" — 다른 폴더에서 만든 같은 이름의 컨테이너가 있음
 
-**1) 알아보기**
+**먼저 할 일** — 정리하기 전에 예전에 설치한 사람(또는 서버 관리자)에게 그 설치를 지금도 쓰는지, 그 데이터가 필요한지 물어 확인하기를 권장합니다. **지금도 쓰고 있으면 멈추거나 지우지 않습니다.** 같은 서버에서 두 설치를 함께 켤 수 없으므로 다른 서버에 설치하거나, 예전 설치를 그만 쓰기로 정할 때까지 새 설치를 멈춥니다.
+
+예전 설치를 더 쓰지 않으면, 그 안의 데이터를 새 버전에서 계속 쓸지에 따라 아래 둘 중 하나만 합니다.
+- **지워도 상관없다**(예: 테스트용으로 설치한 것) → 경우 1: 예전 설치를 지우고 빈 DB 로 새로 설치합니다.
+- **쓰지는 않지만 데이터는 이어 쓰고 싶다** → 경우 2: 새로 설치하지 않고 예전 설치 폴더에서 새 버전으로 바꿉니다(12-1).
+
+### 경우 1. 지워도 상관없다
+
+예전 컨테이너·DB 볼륨·이미지를 이름을 적어 지우고 빈 DB 로 새로 설치합니다. 예전 설치 폴더는 지우지 않습니다. 그 안의 `secrets/` 에 예전 키가 있습니다.
+
+**① (선택) 덤프 받기** — 혹시 몰라 데이터를 남기려면 지우기 전에 받습니다. `<사용자>`·`<DB이름>` 은 경우 2 ①처럼 봅니다.
 ```bash
 # [서버]
-docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'   # leave-web · leave-backend · leave-postgres
-docker volume ls                                             # annual-leave_pgdata 가 있는지
-# 예전 설치 폴더(그 컨테이너를 만든 compose 파일이 있던 폴더)
-docker inspect leave-postgres --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
-```
-새 이미지를 넣은 뒤에는 예전 `leave-backend` 의 IMAGE 칸이 이름 대신 해시(`sha256:…` 앞부분)로 보이고, 상태가 `Restarting` 으로 계속 다시 켜질 수 있습니다. 같은 이름(`annual-leave-backend`)이 새 이미지로 옮겨 가 예전 이미지가 이름 없는 이미지가 되었기 때문입니다.
-
-**2) 왜 다시 쓸 수 없는가**
-- 2026-11-12 에 DB 기준 구조(`V1__baseline.sql`)가 바뀌었습니다. 그 전에 만든 DB 로 새 버전을 켜면 Flyway 검사(`Validate failed`, 체크섬 다름)에서 멈추고, 그 전에 만든 백업도 복원할 수 없습니다(13장).
-- 예외: 예전 설치가 2026-11-12 이후 버전이고 그 설치의 `secrets/master_key`(또는 `data_key`)가 있으면, 그 키를 새 설치 폴더의 `secrets/master_key` 에 넣고 `install.sh` 를 다시 실행해 이어 쓸 수 있습니다. 그 설치의 `.env`(`POSTGRES_DB`·`POSTGRES_USER`)와 `secrets/db_password` 도 함께 옮겨야 접속됩니다.
-
-**3) 설치한 사람에게 먼저 확인합니다.** 그 데이터가 아직 필요한지, 다른 사람이 테스트에 쓰는지 묻고, 지워도 된다는 답을 받은 뒤 진행합니다.
-
-**4) 덤프를 먼저 받습니다** (지운 뒤에는 되돌릴 수 없습니다)
-```bash
-# [서버]
-OLD=/root/old/annual-leave          # 1)에서 본 예전 설치 폴더로 바꿈
-grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"   # 예전 버전은 평문(예: leave · annual_leave). ENC(…) 이면 그 폴더에서 bash setup.sh decrypt-config POSTGRES_USER
-docker stop leave-web leave-backend                   # 이름을 적어 멈춤(쓰기를 막고 재시작 반복을 멈춤)
+docker stop leave-web leave-backend                   # 쓰기를 막고 재시작 반복을 멈춤
 docker start leave-postgres                           # 멈춰 있으면
 docker exec leave-postgres pg_dump -U <사용자> -d <DB이름> -Fc > ~/old-annual-leave-$(date +%F).dump
-ls -lh ~/old-annual-leave-*.dump                      # 0 바이트가 아니어야 함
-# 예전 키를 덤프와 함께 보관(덤프의 개인정보 칸은 이 키로만 풀림)
-mkdir -p ~/old-annual-leave-secrets
-cp -a "$OLD/secrets/." ~/old-annual-leave-secrets/    # data_key(예전 이름) 또는 master_key 가 들어 있어야 함
-chmod 700 ~/old-annual-leave-secrets; chmod 600 ~/old-annual-leave-*.dump
+ls -lh ~/old-annual-leave-*.dump                      # 0 바이트면 지우지 말고 멈춤
+chmod 600 ~/old-annual-leave-*.dump
 ```
-덤프와 키에는 전 직원 정보가 들어 있습니다. 서버 밖 안전한 곳에 함께 보관하고, 필요 없다고 확인되면 지웁니다. 이 덤프는 새 버전에 복원할 수 없는 기록 보관용입니다.
+덤프의 개인정보는 예전 키로만 풀립니다. 나중에 예전 설치 폴더를 지울 때는 그 `secrets/` 를 덤프와 함께 서버 밖 안전한 곳에 옮겨 보관합니다. V1 체크섬이 `268516109` 인 덤프는 새 버전에 복원할 수 없는 기록 보관용입니다.
 
-**5) 이름을 적어 하나씩 지웁니다**
+**② 지우기** — 예전 이미지 ID 를 적어 두고 하나씩 지웁니다.
 ```bash
-# [서버] 지우기 전에 예전 이미지 ID 를 적어 둔다(선택 단계에서 씀)
-docker inspect leave-backend --format '{{.Image}}'; docker inspect leave-web --format '{{.Image}}'
+# [서버]
+docker inspect leave-backend leave-web --format '{{.Image}}'   # 예전 이미지 ID 두 개를 적어 둠
 docker rm -f leave-web leave-backend leave-postgres     # 예전 컨테이너 3개만
-docker volume rm annual-leave_pgdata                     # 예전 DB 볼륨(4)의 덤프를 받은 뒤에만)
-# (선택) 이름 없는 예전 이미지를 위에서 적은 ID 로 지움. 이름이 붙은 새 이미지는 지우지 않음
-docker image rm <적어 둔 이미지 ID>
+docker volume rm annual-leave_pgdata                     # 예전 DB 볼륨
+docker image rm <적어 둔 이미지 ID>                       # 이름이 붙은 새 이미지는 지우지 않음
 ```
-- 예전 설치 폴더(`$OLD`)는 바로 지우지 말고 이름을 바꿔 두거나 그대로 둡니다. 예전 `.env`·`secrets/` 가 들어 있습니다.
-- 인증서 볼륨(`annual-leave_caddy_data`, `annual-leave_caddy_config`)은 새 설치가 그대로 써도 되므로 남겨 둡니다.
+인증서 볼륨(`annual-leave_caddy_data`, `annual-leave_caddy_config`)은 새 설치가 그대로 쓰므로 남깁니다.
+
+**③ 포트 확인** — `ss -ltnp | grep -E ':(80|443) '` 에 아무것도 나오지 않아야 합니다. `docker-proxy` 가 보이면 다른 컨테이너가 80·443 을 쓰고 있습니다(`docker ps --format '{{.Names}} {{.Ports}}'` 로 확인). nginx·apache 면 18장 "포트 충돌". 그 뒤 2장으로 돌아가 설치를 이어 합니다. 이미 묶음을 풀고 `install.sh` 가 멈춘 경우면 7장 `bash install.sh` 부터 다시 합니다.
+
+### 경우 2. 데이터만 이어 쓰고 싶다
+
+새로 설치하지 않습니다. 예전 설치 폴더에서 새 버전으로 바꾸면 그 폴더의 키·`.env`·DB 가 그대로 이어집니다. 먼저 새 버전이 그 DB 를 읽을 수 있는지 V1 체크섬으로 봅니다.
+
+**① 예전 설치 폴더와 DB 사용자·이름**
+```bash
+# [서버]
+docker inspect leave-postgres --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'
+OLD=/home/annual-leave_bak/annual-leave   # 예시. 예전 파일이 실제로 있는 폴더로 바꿈
+ls "$OLD/secrets"                          # master_key 또는 data_key 가 보여야 함
+grep -E '^(POSTGRES_USER|POSTGRES_DB)=' "$OLD/.env"   # 평문(예: leave · annual_leave)이면 그대로 씀
+# ENC(…) 이면 예전 폴더에서 푼다(그 폴더의 secrets/master_key 로 풀림)
+cd "$OLD" && bash setup.sh decrypt-config POSTGRES_USER && bash setup.sh decrypt-config POSTGRES_DB
+```
+`docker inspect` 는 컨테이너를 만들 때의 폴더를 보여 줍니다. 그 뒤 폴더 이름을 바꿨으면 `OLD` 에는 바꾼 경로를 넣습니다. 보여 준 경로가 새 설치 폴더일 수 있습니다.
+
+**② V1 체크섬**
+```bash
+# [서버]
+docker start leave-postgres                           # 멈춰 있으면
+docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checksum FROM flyway_schema_history WHERE version = '1'"
+```
+- `268516109`: 2026-11-12 전에 만든 DB 입니다. DB 기준 구조(`V1__baseline.sql`)가 바뀌어 새 버전이 Flyway 검사(`Validate failed`)에서 멈춥니다(13장). 이어 쓸 수 없으므로 경우 1 로 갑니다. 데이터를 남기려면 ① 덤프를 받습니다.
+- `501736798`: 이어 쓸 수 있습니다. ③으로 갑니다.
+
+**③ 예전 설치 폴더에서 새 버전으로 바꾸기** — 12-1 순서대로 하되 아래만 다릅니다.
+- ①·④의 `/home/annual-leave` 대신 예전 설치 폴더의 한 단계 위(`$OLD/..`, 예: `/home/annual-leave_bak`)에 새 묶음을 두고 풉니다. 예전 설치 폴더 이름은 `annual-leave` 그대로 둡니다. DB 볼륨 이름이 폴더 이름에서 나옵니다.
+- ②의 화면 백업을 만들 수 없으면 경우 1 ① 덤프로 대신합니다.
+- ③의 이름표는 새 이미지를 이미 넣었으면(`install.sh` 를 실행했으면) `latest` 가 새 이미지입니다. 이때는 예전 컨테이너의 이미지 ID 에 붙입니다.
+  ```bash
+  docker image tag $(docker inspect leave-backend --format '{{.Image}}') annual-leave-backend:old
+  docker image tag $(docker inspect leave-web --format '{{.Image}}') annual-leave-web:old
+  ```
+- 새 설치 자리(`/home/annual-leave/annual-leave`)에 이미 묶음을 풀었으면 그 폴더에서는 `setup.sh` 를 실행하지 않습니다. 폴더 이름이 같아 같은 DB 볼륨을 씁니다. 다른 이름으로 바꿔 둡니다.
+
+12-1 ⑤에서 `setup.sh` 가 "이 설치 폴더(…)가 아닌 곳에서 만든 컨테이너가 있습니다"를 띄울 수 있습니다(폴더 이름을 바꾼 경우). 경고만 하고 그대로 이어 갑니다. 12-1 ⑥ 확인에서 backend 가 `(healthy)` 이고 화면에 예전 직원·휴가 기록이 보여야 합니다. 이후 업데이트도 이 폴더에서 합니다.
 
 **공유 서버에서 쓰지 않을 명령** — 같은 서버의 다른 프로그램 컨테이너·데이터까지 지웁니다.
 | 쓰지 않을 명령 | 이유 |
@@ -832,15 +905,6 @@ docker image rm <적어 둔 이미지 ID>
 | `docker rm -f $(docker ps -aq)` | 서버의 **모든** 컨테이너를 지움 |
 | 다른 폴더에서 `docker compose down -v` | 그 폴더의 compose 프로젝트(다른 프로그램일 수 있음)와 그 볼륨을 지움 |
 
-**6) 포트 80·443 이 비었는지 확인합니다**
-```bash
-# [서버]
-ss -ltnp | grep -E ':(80|443) '     # 아무것도 나오지 않아야 함
-```
-`docker-proxy` 가 보이면 다른 컨테이너가 80·443 을 쓰고 있습니다(`docker ps --format '{{.Names}} {{.Ports}}'` 로 확인). nginx·apache 면 18장 "포트 충돌".
-
-**7)** 새 설치 폴더에서 `bash install.sh` 를 다시 실행합니다(처음이면 2장의 폴더 만들기부터 이어 합니다). 앞서 멈췄을 때 만들어진 빈 `secrets/` 는 그대로 두어도 됩니다.
-
 ---
 
 ## 17. 배포 전 보안 체크리스트
@@ -850,7 +914,7 @@ ss -ltnp | grep -E ':(80|443) '     # 아무것도 나오지 않아야 함
 - [ ] `secrets/`·`.env` 는 git·공유 폴더에서 제외
 - [ ] `secrets/master_key`(마스터 키: 개인정보 칸과 ENC 설정값을 여는 키) 사본을 서버 밖에 따로 보관(7장)
 - [ ] 방화벽은 22·80(모드 A 는 443 도)만 개방. 5432·8080 은 외부에 열지 않음(기본 구성이 열지 않음)
-- [ ] 정기 DB 백업(시스템 설정 › 백업의 자동 백업, 기본 매일 02:00, 또는 cron)
+- [ ] 정기 DB 백업(시스템 관리 › 백업의 자동 백업, 기본 매일 02:00, 또는 cron)
 - [ ] 백업 사본을 서버 밖에도 보관(기본 백업 폴더는 설치 폴더 안 `backups/` 라 서버·설치 폴더와 함께 사라짐, 13장)
 - [ ] 서버 시각 확인(`date`). 연차 부여·공휴일 채우기·자동 백업이 서버 시각으로 돌므로, 폐쇄망 서버는 사내 시간 서버에 맞춤
 - [ ] 메일 설정 후 계정 메일 수신·스팸함 확인(10-4)
@@ -876,7 +940,7 @@ ss -ltnp | grep -E ':(80|443) '     # 아무것도 나오지 않아야 함
 ### 옮기기와 설치 스크립트
 | 증상 | 원인 / 조치 |
 |------|------------|
-| `tar xf` 가 `unexpected EOF` 로 멈춤 | 옮기는 도중 파일이 잘렸습니다. 서버의 `ls -l` 크기와 PC 의 파일 크기를 비교하고 4장대로 다시 옮깁니다 |
+| 묶음 풀기(6장의 `tar`)가 `unexpected EOF` 로 멈춤 | 옮기는 도중 파일이 잘렸습니다. 서버의 `ls -l` 크기와 PC 의 파일 크기를 비교하고 4장대로 다시 옮깁니다 |
 | "images.tar 를 Docker 에 넣지 못했습니다"로 멈춤 | `images.tar` 가 깨졌을 수 있습니다(스크립트는 이때 파일을 지우지 않음). 설치 묶음을 다시 옮겨 6장부터 다시 합니다 |
 | "이미지가 없습니다: …"로 멈춤 | `images.tar` 가 빠졌거나 Docker 에 넣지 못했습니다. PC 에서 만든 설치 묶음을 다시 옮겨 풀고 다시 실행합니다 |
 | `setup.sh` 가 "먼저 install.sh 를 실행하세요"로 멈춤 | `.env`·`secrets/` 가 없습니다. 새 서버면 `bash install.sh`(7장)부터 하고, `.env` 를 고친 뒤 `setup.sh` 를 다시 실행합니다 |
@@ -888,6 +952,10 @@ ss -ltnp | grep -E ':(80|443) '     # 아무것도 나오지 않아야 함
 | `setup.sh` 가 라이선스를 묻고 멈춤 | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있습니다. 채운 뒤 다시 실행하거나, 라이선스 없이 먼저 설치만 하려면 `y` 로 계속합니다(앱은 켜지지만 모든 기능이 막힘, 14장) |
 | `setup.sh` 가 "DB 볼륨(…)이 반쯤 만들어진 채로 남아 있습니다"로 멈춤 | DB 만들기가 도중에 끊겼습니다. 데이터가 없는 새 설치라면 `docker compose -f docker-compose.prod.yml rm -sf postgres && docker volume rm annual-leave_pgdata` 뒤 `bash setup.sh init-db`(11-4) |
 | `setup.sh` 가 "DB 를 만들지 못했습니다"로 멈춤 | DB 가 3분 안에 켜지지 않았습니다. 함께 나온 로그 마지막 30줄로 원인을 보고, `docker volume rm annual-leave_pgdata` 뒤 `bash setup.sh init-db` 로 다시 만듭니다(같은 이름·사용자·비밀번호를 씀) |
+| `install.sh`·`setup.sh` 가 "다른 계정이 고칠 수 있어 멈춥니다"로 멈춤 | 설치 폴더·스크립트·compose·`.env`·`secrets/` 중 주인이 root 가 아니거나 그룹·다른 사람이 쓸 수 있는 것이 있습니다(나온 목록). 예전 묶음을 옵션 없이 푼 경우입니다. 6장 "예전 묶음을 이미 푼 서버"대로 바로잡고 다시 실행합니다 |
+| "설치 폴더를 품은 폴더(…)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있습니다" 경고 | `/home/annual-leave` 를 다른 계정이 쓸 수 있습니다. 서버 담당자와 확인하고 `chown root:root /home/annual-leave && chmod 755 /home/annual-leave` |
+| "uid 10001 계정(…)이 있습니다" 경고 | 그 계정도 백업 폴더를 읽을 수 있습니다. 누가 쓰는 계정인지 서버 담당자와 확인합니다(13장) |
+| "남은 임시 폴더를 지웠습니다" / "남은 임시 컨테이너(leave-postgres-init)를 멈추고 지웠습니다" 경고 | 지난번 `setup.sh` 의 DB 만들기가 도중에 강제로 끝났습니다. 남은 평문 임시 파일과 임시 컨테이너를 지운 것이므로 그대로 이어 갑니다. DB 볼륨 상태는 `setup.sh` 가 이어서 확인합니다(11-4) |
 | `install.sh`·`setup.sh` 가 `BACKUP_DIR(…)` 로 멈춤 | 백업 폴더로 쓸 수 없는 경로입니다(시스템 폴더, 설치 폴더나 그 상위, 파일이 든 남의 폴더 등). 아무것도 바뀌지 않았습니다. `.env` 의 `BACKUP_DIR` 을 비우거나 백업 전용 폴더로 고친 뒤 다시 실행합니다(13장) |
 
 ### 켜기와 설정
@@ -920,5 +988,5 @@ ss -ltnp | grep -E ':(80|443) '     # 아무것도 나오지 않아야 함
 | 로그에 "메일 발송 실패 (MailAuthenticationException)" | 메일 서버가 계정·비밀번호를 거절했습니다. Gmail 이면 앱 비밀번호 16자리(띄어쓰기 없이)를 `encrypt-config` 로 넣고 `up -d --force-recreate backend`(8-2) |
 | 받는 메일의 보낸 사람이 `MAIL_FROM` 이 아니라 메일 계정 주소 / 메일 서버가 발신 주소를 거절 | Gmail 은 로그인 계정 주소로 바꿔 보냅니다(정상). Office 365 등은 다른 발신 주소를 거절합니다. `MAIL_FROM` 을 `MAIL_USERNAME` 과 같은 주소로 넣습니다(8-2) |
 | 메일 서버가 STARTTLS 를 지원하지 않아 메일이 안 나감 | `MAIL_STARTTLS=false`, `MAIL_STARTTLS_REQUIRED=false` 를 함께 적고 다시 켭니다(8-2) |
-| 새 사용자가 계정 메일(임시 비밀번호)을 못 받음 | 메일 설정을 고친 뒤 사용자 관리에서 그 사람의 "재설정 메일 발송"을 누릅니다. 재설정 링크(30분, 한 번)만 새로 가며, 받은 사람이 링크에서 비밀번호를 정하면 됩니다 |
-| 공휴일이 안 들어옴 / 고정 공휴일 8일만 있음 | 폐쇄망이면 정상입니다. 음력 공휴일 등은 psql 로 넣습니다(10-3). 키를 쓰는 서버면 Decoding 키인지, 자동화 탭의 공휴일 동기화 결과와 백엔드 로그의 "공휴일 동기화 실패"를 확인하고, 키를 고쳤다면(`encrypt-config`) `up -d --force-recreate backend` 뒤 시스템 설정 › 공휴일에서 동기화합니다 |
+| 새 사용자가 계정 메일(임시 비밀번호)을 못 받음 | 메일 설정을 고친 뒤 운영 › 시스템 관리 › 사용자 관리에서 그 사람의 "재설정 메일 발송"을 누릅니다. 재설정 링크(30분, 한 번)만 새로 가며, 받은 사람이 링크에서 비밀번호를 정하면 됩니다 |
+| 공휴일이 안 들어옴 / 고정 공휴일 8일만 있음 | 폐쇄망이면 정상입니다. 음력 공휴일 등은 psql 로 넣습니다(10-3). 키를 쓰는 서버면 Decoding 키인지, 자동화 탭의 공휴일 동기화 결과와 백엔드 로그의 "공휴일 동기화 실패"를 확인하고, 키를 고쳤다면(`encrypt-config`) `up -d --force-recreate backend` 뒤 시스템 관리 › 공휴일에서 동기화합니다 |

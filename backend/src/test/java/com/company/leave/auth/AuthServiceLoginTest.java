@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.dto.LoginRequest;
 import com.company.leave.auth.dto.MeResponse;
@@ -193,7 +194,8 @@ class AuthServiceLoginTest {
         // given: 세션 만료(SESSION_TIMEOUT)를 15분으로 설정한 서비스, 인증에 성공하는 재직 직원
         authService = new AuthService(authenticationManager, employeeRepository, auditService,
                 loginAttemptService, securityContextRepository, csrfTokenRepository,
-                sessionTerminator, passwordEncoder, Duration.ofMinutes(15), TransactionOperations.withoutTransaction());
+                sessionTerminator, passwordEncoder, Duration.ofMinutes(15), TransactionOperations.withoutTransaction(),
+                AbsenceStatusLookup.none());
         givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
 
         // when: 로그인한다

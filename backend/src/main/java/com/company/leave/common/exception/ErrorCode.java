@@ -81,6 +81,21 @@ public enum ErrorCode {
     LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED(HttpStatus.BAD_REQUEST,
             "연간 사용 횟수나 당겨쓰기 한도를 넘는 등록입니다. 확인한 뒤 다시 등록해 주세요."),
 
+    // 휴직(2026-11-17, docs/decisions/2026-11-17-leave-of-absence.md)
+    ABSENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "휴직 기록을 찾을 수 없습니다."),
+    ABSENCE_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "휴직 종류를 찾을 수 없습니다."),
+    ABSENCE_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "휴직 기간이 올바르지 않습니다."),
+    ABSENCE_MAX_PERIOD_EXCEEDED(HttpStatus.BAD_REQUEST, "휴직 종류의 최대 기간을 넘었습니다."),
+    ABSENCE_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "사유를 입력해 주세요."),
+    ABSENCE_OVERLAP(HttpStatus.CONFLICT, "이미 신청했거나 확정된 휴직 기간과 겹칩니다."),
+    ABSENCE_INVALID_STATE(HttpStatus.CONFLICT, "이미 처리된 휴직입니다. 화면을 새로고침해 주세요."),
+    ABSENCE_NO_APPROVAL_PERMISSION(HttpStatus.FORBIDDEN, "해당 휴직 신청을 결재할 권한이 없습니다."),
+    /**
+     * 휴직 중(확정된 휴직 기간 안) 로그인·화면 사용 거부(결정 7). 실제 안내는 휴직 기간을 넣은 문장
+     * ({@code AbsenceStatusLookup.blockedMessage}). 로그인은 비밀번호가 맞을 때만 이 코드가 나간다(틀리면 평소 로그인 실패)
+     */
+    ABSENCE_LOGIN_BLOCKED(HttpStatus.FORBIDDEN, "휴직 기간에는 이용할 수 없습니다. 인사관리자에게 문의하세요."),
+
     // 캘린더
     CALENDAR_EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "캘린더 일정을 찾을 수 없습니다."),
 

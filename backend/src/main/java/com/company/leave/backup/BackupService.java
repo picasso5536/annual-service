@@ -3,6 +3,7 @@ package com.company.leave.backup;
 import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
 import com.company.leave.backup.BackupDtos.Overview;
+import com.company.leave.common.crypto.FieldCipher;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import java.io.IOException;
@@ -417,22 +418,52 @@ public class BackupService {
     }
 
     /**
-     * COPY 블록의 성공한(success = t) 줄을 칸 이름 → 값으로. NULL(\N)인 칸은 맵에 넣지 않는다.
-     * 칸 순서는 COPY 머리줄에서 읽는다(백업을 만든 버전에 따라 다를 수 있다).
+     * 백업 안 직원 표의 암호화된 이름 하나(시스템 계정 먼저). 복원 전에 이 백업이 지금 마스터 키로 만든 것인지 풀어 보는 데
+     * 쓴다(2026-11-20 점검 L3). 직원 표를 꺼내지 못했거나 암호화된 이름이 없으면(암호화 전 버전의 백업) 비어 있고, 그때는
+     * 확인을 건너뛴다: 확실히 다른 키일 때만 막는다. 꺼낸 내용에는 비밀번호 해시 등이 있어 로그에 남기지 않는다.
      */
+    Optional<String> encryptedEmployeeNameInDump(Path dump) {
+        BackupProcessRunner.Result result = runTool(List.of(props.tool("pg_restore"), "--data-only",
+                "--table=employees", "-f", "-", dump.toString()), Map.of(), Duration.ofMinutes(2));
+        if (result.exitCode() != 0) {
+            log.warn("백업 안의 직원 표를 꺼내지 못해 마스터 키 확인을 건너뜀(종료 코드 {})", result.exitCode());
+            return Optional.empty();
+        }
+        return encryptedEmployeeNameIn(result.output());
+    }
+
+    /** pg_restore 가 꺼낸 employees COPY 블록에서 암호화된(v1:) 이름 하나. 시스템 계정 줄을 먼저 본다. */
+    static Optional<String> encryptedEmployeeNameIn(String sql) {
+        return copyRows(sql, "employees").stream()
+                .sorted(Comparator.comparing((Map<String, String> row) -> !"t".equals(row.get("system_account"))))
+                .map(row -> row.get("name"))
+                .filter(FieldCipher::isEncrypted)
+                .findFirst();
+    }
+
+    /** COPY 블록의 성공한(success = t) 줄을 칸 이름 → 값으로. */
     private static List<Map<String, String>> flywayHistoryRows(String sql) {
+        return copyRows(sql, "flyway_schema_history").stream()
+                .filter(row -> "t".equals(row.get("success")))
+                .toList();
+    }
+
+    /**
+     * pg_restore 가 꺼낸 SQL 에서 표 하나의 COPY 블록 줄을 칸 이름 → 값으로. NULL(\N)인 칸은 맵에 넣지 않는다.
+     * 칸 순서는 COPY 머리줄에서 읽는다(백업을 만든 버전에 따라 다를 수 있다). 칸 수가 모자란 줄은 건너뛴다.
+     */
+    private static List<Map<String, String>> copyRows(String sql, String table) {
         String[] lines = sql.split("\\R");
         List<Map<String, String>> rows = new ArrayList<>();
         for (int i = 0; i < lines.length; i++) {
-            if (!lines[i].startsWith("COPY ") || !lines[i].contains("flyway_schema_history")) {
+            if (!lines[i].startsWith("COPY ") || !table.equals(copyTable(lines[i]))) {
                 continue;
             }
             List<String> columns = Arrays.stream(lines[i].substring(lines[i].indexOf('(') + 1, lines[i].indexOf(')'))
                     .split(",")).map(String::strip).toList();
-            int success = columns.indexOf("success");
             for (int j = i + 1; j < lines.length && !lines[j].equals("\\."); j++) {
                 String[] row = lines[j].split("\t", -1);
-                if (success < 0 || row.length < columns.size() || !"t".equals(row[success])) {
+                if (row.length < columns.size()) {
                     continue;
                 }
                 Map<String, String> values = new HashMap<>();
@@ -445,6 +476,16 @@ public class BackupService {
             }
         }
         return rows;
+    }
+
+    /** "COPY public.employees (…) FROM stdin;" 의 표 이름(스키마·따옴표 뺀 것). */
+    private static String copyTable(String copyLine) {
+        String[] parts = copyLine.split(" ");
+        if (parts.length < 2) {
+            return "";
+        }
+        String name = parts[1];
+        return name.substring(name.lastIndexOf('.') + 1).replace("\"", "");
     }
 
     /** PostgreSQL 클라이언트 도구 실행(시작 실패·시간 초과는 BACKUP_FAILED). */

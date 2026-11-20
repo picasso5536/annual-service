@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
  * 조직(공통 준비 {@link LeaveDecisionFixture}): 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장).
  * 본사 ⊃ 경영지원팀(인사관리자), 영업팀(영업팀장), 총무팀(부서장 없음).
  * <p>근거: docs/policy/policy-overview.md 7장 "취소". 자가 승인할 수 있는 사람의 본인 취소는 바로 확정(5c1059e, 2026-10-21).
+ * 강제 취소·취소 확정은 바로 앞 연차 기간 시작일 이후 휴가만(2026-11-17 점검 M2).
  */
 @DisplayName("휴가 취소·강제 취소")
 class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
@@ -144,6 +145,35 @@ class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
         verify(notificationService).notify(eq(13L), eq("LEAVE_FORCE_CANCELLED"), anyString(), anyString(), anyString());
         verify(notificationService).notify(eq(7L), eq("LEAVE_CANCELLED_INFO"), anyString(), anyString(), anyString());
         verify(auditService).record(eq("force_cancel"), eq("leave-requests"), anyString(), contains("근태 정정"), eq(true));
+    }
+
+    // 점검 M2: 바로 앞 기간보다 오래된 휴가를 취소해 잔액을 되돌려도 지금 잔여에는 반영되지 않는다. 그래서 강제 취소와 취소 확정 모두 막는다.
+    // 입사일 없는 직원은 달력 연도 기간이라 바로 앞 기간 첫날은 작년 1월 1일: 그날은 되고 하루 전은 막는다.
+    @Test
+    @DisplayName("바로 앞 연차 기간보다 오래된 휴가는 강제 취소도 취소 확정도 할 수 없다")
+    void rejectsCancellingLeaveBeforePreviousPeriod() {
+        // given: 작년 1월 1일(바로 앞 기간 첫날)과 그 전날의 승인 휴가, 그 전날 휴가 하나는 취소 요청 중
+        LocalDate previousPeriodStart = LocalDate.of(LocalDate.now(TestClock.CLOCK).getYear() - 1, 1, 1);
+        LeaveRequest firstAllowed = approvedLeave(partMember, previousPeriodStart);
+        LeaveRequest tooOld = approvedLeave(partMember, previousPeriodStart.minusDays(1));
+        LeaveRequest tooOldCancelRequested = approvedLeave(partMember, previousPeriodStart.minusDays(1));
+        tooOldCancelRequested.requestCancel("변경");
+
+        // when & then: 그 전날 휴가는 강제 취소·취소 확정 모두 바로 앞 기간 시작일 안내로 거부, 상태 그대로
+        assertThatThrownBy(() -> service.cancel(tooOld.getId(), hrAdmin.getId(), "근태 정정"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getMessage())
+                        .isEqualTo(LeaveRequestService.beforePreviousPeriodMessage(previousPeriodStart)));
+        assertThatThrownBy(() -> service.approveCancellation(tooOldCancelRequested.getId(), hrAdmin.getId()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD));
+        assertThat(tooOld.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        assertThat(tooOldCancelRequested.getStatus()).isEqualTo(LeaveRequestStatus.CANCEL_REQUESTED);
+
+        // when: 바로 앞 기간 첫날 휴가 강제 취소
+        service.cancel(firstAllowed.getId(), hrAdmin.getId(), "근태 정정");
+
+        // then: 취소된다
+        assertThat(firstAllowed.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
     }
 
     // 강제 취소는 사유가 꼭 있어야 한다(null·공백 모두 거부).

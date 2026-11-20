@@ -495,7 +495,7 @@ function EmployeeDialog({
 
   const set = <K extends keyof EmployeeCreate>(k: K, v: EmployeeCreate[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
-  /** 직급 목록(시스템 설정 › 직급) */
+  /** 직급 목록(시스템 관리 › 직급) */
   const { data: positions = [] } = useQuery({ queryKey: ["positions"], queryFn: positionApi.list });
   /** 연차 정책: 입사일 변경 경고를 입사일 기준일 때만 띄우려고 부여 기준을 본다 */
   const { data: policy } = useQuery({ queryKey: ["policy"], queryFn: policyApi.get, enabled: isEdit });

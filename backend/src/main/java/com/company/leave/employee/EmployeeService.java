@@ -114,7 +114,7 @@ public class EmployeeService {
     public EmployeeResponse create(EmployeeRequests.Create req) {
         requireHireDateNotFuture(req.hireDate());
         Set<Role> roles = resolveRoles(req.roles());
-        // 동시 생성 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지
+        // 동시 생성·복원 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지(복원도 같은 잠금, reactivate)
         employeeRepository.lockForUserCreation();
         licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
         validateEmailUnique(req.email(), null);
@@ -268,10 +268,23 @@ public class EmployeeService {
         sessionTerminator.terminateAll(employee.getId());
     }
 
-    /** 퇴사 복원. 퇴사 때 팀장 자리를 비웠으므로 팀장이던 사람도 대표 소속 부서의 팀원으로 돌아온다(팀장은 다시 지정). */
+    /**
+     * 퇴사 복원. 퇴사 때 팀장 자리를 비웠으므로 팀장이던 사람도 대표 소속 부서의 팀원으로 돌아온다(팀장은 다시 지정).
+     * <p>복원은 재직자를 한 명 늘리므로 사용자 등록({@link #create})과 같이 라이선스 최대 사용자 수를 검사한다
+     * (2026-11-17 사용자 결정, 전에는 퇴사·복원을 되풀이해 정원을 넘길 수 있었다). 이미 재직 중이면(관리 전용 계정은 늘 재직)
+     * 인원이 바뀌지 않으므로 검사하지 않는다.</p>
+     */
     @Transactional
     public void reactivate(Long id) {
         Employee employee = getEntity(id);
+        if (employee.isActive()) {
+            return;
+        }
+        if (!employee.isSystemAccount()) {
+            // 동시 등록·복원 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지. 관리 전용 계정은 인원에 세지 않는다
+            employeeRepository.lockForUserCreation();
+            licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
+        }
         employee.reactivate();
     }
 
@@ -360,7 +373,7 @@ public class EmployeeService {
         }
         return positionRepository.findById(positionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
-                        "직급을 찾을 수 없습니다. 시스템 설정 › 직급에서 확인해 주세요."));
+                        "직급을 찾을 수 없습니다. 시스템 관리 › 직급에서 확인해 주세요."));
     }
 
     @Transactional(readOnly = true)
@@ -387,10 +400,13 @@ public class EmployeeService {
                 EnumSet.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN), EmployeeStatus.ACTIVE);
     }
 
-    /** 부서(하위 부서 제외)의 재직 인원(퇴사자·관리 전용 계정 제외). 팀 최소 보류 인원 계산용 */
+    /**
+     * 부서(하위 부서 제외)에 소속된 재직 직원 ID(퇴사자·관리 전용 계정 제외). 맡은 부서의 팀장도 그 부서 소속으로 든다.
+     * 팀 최소 보류 인원 계산용
+     */
     @Transactional(readOnly = true)
-    public long activeStaffCount(Long departmentId) {
-        return employeeRepository.countActiveStaff(departmentId);
+    public java.util.Set<Long> activeStaffIds(Long departmentId) {
+        return new java.util.HashSet<>(employeeRepository.findActiveStaffIds(departmentId));
     }
 
     @Transactional(readOnly = true)

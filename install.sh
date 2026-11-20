@@ -25,6 +25,14 @@ if [ ! -f "$SCRIPT_DIR/install-common.sh" ]; then
   printf '[ERR ] %s\n' "$SCRIPT_DIR 에 install-common.sh 가 없습니다. 설치 묶음(annual-leave-release.tar)을 다시 풀고, 풀린 annual-leave 폴더에서 실행하세요(개발자 문서 3-5)" >&2
   exit 1
 fi
+# 공용 함수 파일은 root 가 불러 실행하므로, 다른 계정이 고칠 수 있으면 불러오기 전에 멈춘다(주인 root, 그룹·다른 사람 쓰기 없음).
+# 나머지 파일·폴더는 아래 check_install_perms 가 본다(2026-11-20 점검 M3)
+case "$(stat -c '%u %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || true)" in
+  "0 "[0-7][0145][0145]|"0 "[0-7][0-7][0145][0145]) ;;
+  *)
+    printf '[ERR ] %s\n' "$SCRIPT_DIR/install-common.sh 의 주인이 root 가 아니거나 다른 계정이 고칠 수 있어 멈춥니다(지금: $(stat -c '주인 %U, 권한 %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || echo '확인 못 함')). 다른 계정이 고치지 않았는지 확인한 뒤 root 로 바로잡고 다시 실행하세요: chmod -R go-w $SCRIPT_DIR && chown root:root $SCRIPT_DIR $SCRIPT_DIR/*.sh $SCRIPT_DIR/docker-compose.prod.yml (DEPLOY.md 6장)" >&2
+    exit 1 ;;
+esac
 # shellcheck source=install-common.sh
 . "$SCRIPT_DIR/install-common.sh"
 
@@ -52,6 +60,8 @@ ensure_root ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 cd "$SCRIPT_DIR"
 PKG_DIR="$(pwd)"
 [ -f "$COMPOSE_FILE" ] || die "$PKG_DIR 에 $COMPOSE_FILE 이 없습니다. 설치 묶음(annual-leave-release.tar)을 풀어 나온 annual-leave 폴더의 install.sh 로 실행하세요(개발자 문서 3-5)"
+# 설치 폴더·스크립트·compose 등을 다른 계정이 고칠 수 있으면 멈춘다(2026-11-20 점검 M3)
+check_install_perms
 
 # ---- Docker 확인 (설치하지 않음) -----------------------------------
 command -v docker >/dev/null 2>&1 \
@@ -64,11 +74,8 @@ if ! docker compose version >/dev/null 2>&1; then
   die "Docker 는 있지만 compose 플러그인(docker compose)이 없습니다. docker-compose-plugin 설치 파일을 옮겨 설치한 뒤 다시 실행하세요(개발자 문서 3-4, 3-13-5)"
 fi
 c_ok "Docker + compose 확인: $(docker --version) / $(docker compose version | head -n1)"
-# sudo 로 실행한 원래 사용자를 docker 그룹에 추가(선택)
-if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
-  usermod -aG docker "$SUDO_USER" 2>/dev/null && \
-    c_info "'$SUDO_USER' 를 docker 그룹에 추가함 (적용하려면 재로그인 필요)"
-fi
+# docker 그룹에는 아무도 넣지 않는다: 그룹 계정은 sudo 없이 컨테이너 안의 /run/secrets/master_key 를 읽을 수 있다.
+# 설치·운영은 root 계정으로 한다(2026-11-17 사용자 결정, 개발자 문서 3-1)
 
 # ---- 이미지 넣기 ---------------------------------------------------
 # 아래 마스터 키 준비가 DB 볼륨 안을 볼 때 postgres 이미지를 쓰므로 가장 먼저 한다
@@ -92,7 +99,7 @@ prepare_backup_dir
 # 값 줄 끝에 설명(#)을 붙이지 않는다: env_get 은 docker compose 의 읽는 방식(" #" 뒤 주석, 앞뒤 공백)에 맞췄지만
 # 따옴표·$ 처리까지 똑같지는 않으므로 틀은 가장 단순한 KEY=값 모양으로만 쓴다
 write_env_template() {
-  # 권한은 644(root 소유): docker 그룹 사용자가 sudo 없이 docker compose 를 돌릴 때도 읽어야 한다.
+  # 권한은 644(root 소유): 비밀번호·키는 두지 않으므로(아래) 읽기는 막지 않는다.
   # 비밀번호·키는 이 파일에 두지 않는다(secrets/ 에 ENC). 줄 끝은 LF 로만 쓴다(CR 이 섞이지 않게 걸러 씀, 재점검 E1)
   ( umask 022; tr -d '\r' > .env <<'EOF'
 # =====================================================================

@@ -11,11 +11,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceFixtures;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeRepository;
+import com.company.leave.leave.TestClock;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -200,6 +203,68 @@ class MailCcServiceTest {
         assertThatThrownBy(() -> service.save(1L, many)).isInstanceOf(BusinessException.class)
                 .hasMessage("참조는 " + MailCcService.MAX_SELECTED + "명까지 고를 수 있습니다.");
         verify(repository, never()).replace(anyLong(), anyCollection());
+    }
+
+    // 휴직 일정 공유는 휴가와 달리 직접 고른 사람에게만 간다(2026-11-19 사용자 결정). 고르지 않았는데 전원에게 가면
+    // 휴직 사실이 회사 전체에 알려진다.
+    @Test
+    @DisplayName("휴직 일정 공유는 아무도 고르지 않았으면 아무에게도 보내지 않는다")
+    void absenceRecipientsAreEmptyWhenNoneSelected() {
+        // given: 신청자가 아무도 고르지 않음
+        when(repository.findCcIds(1L)).thenReturn(List.of());
+
+        // when: 휴직 일정 공유 받는 사람
+        List<Employee> people = service.chosenRecipientsFor(applicant, Set.of());
+
+        // then: 재직자 전원으로 넓히지 않고 빈 목록
+        assertThat(people).isEmpty();
+    }
+
+    // 고른 사람 중 퇴사자는 빼고, 본인과 처리한 사람(exclude)도 뺀다. 고른 사람이 모두 빠져도 전원으로 넓히지 않는다.
+    @Test
+    @DisplayName("휴직 일정 공유는 고른 사람에서 퇴사자 본인 처리한 사람을 뺀다")
+    void absenceRecipientsAreChosenMinusResignedSelfAndExcluded() {
+        // given: 팀장2·동료3·동료4·퇴사자5 를 고름
+        when(repository.findCcIds(1L)).thenReturn(List.of(2L, 3L, 4L, 5L));
+
+        // when: 처리한 사람이 팀장2
+        List<Employee> people = service.chosenRecipientsFor(applicant, Set.of(2L));
+
+        // then: 동료3·동료4 만
+        assertThat(people).containsExactly(colleague3, colleague4);
+        // when: 동료3·동료4 도 빼면
+        List<Employee> none = service.chosenRecipientsFor(applicant, Set.of(2L, 3L, 4L));
+        // then: 전원으로 넓히지 않고 빈 목록
+        assertThat(none).isEmpty();
+    }
+
+    // 휴직 결정 7: 휴직 중인 사람은 로그인할 수 없다. 고른 참조자든 "재직자 전원"이든 오늘 휴직 중이면 휴가 안내를 받지 않는다.
+    // 고른 사람은 목록에 남아 휴직이 끝나면 다시 받는다.
+    @Test
+    @DisplayName("오늘 휴직 중인 사람은 고른 참조자여도 재직자 전원이어도 휴가 안내에서 빠진다")
+    void employeeOnAbsenceTodayIsSkippedForChosenAndAllActive() {
+        // given: 동료3 이 오늘을 덮는 확정 휴직 중인 서비스, 신청자는 동료3·동료4 를 고름
+        LocalDate today = LocalDate.now(TestClock.CLOCK);
+        MailCcService withAbsences = new MailCcService(repository, employeeRepository,
+                AbsenceFixtures.lookup(List.of(AbsenceFixtures.approved(colleague3, today, today.plusDays(30))),
+                        TestClock.CLOCK));
+        when(repository.findCcIds(1L)).thenReturn(List.of(3L, 4L));
+
+        // when: 고른 사람 기준 받는 사람
+        MailCcService.Recipients chosen = withAbsences.recipientsFor(applicant, Set.of());
+
+        // then: 직접 고름 그대로, 동료4 만
+        assertThat(chosen.chosen()).isTrue();
+        assertThat(chosen.people()).containsExactly(colleague4);
+
+        // when: 다른 신청자(팀장2)가 아무도 고르지 않음 → 재직자 전원
+        when(repository.findCcIds(2L)).thenReturn(List.of());
+        MailCcService.Recipients all = withAbsences.recipientsFor(teamLead, Set.of());
+
+        // then: 전원에서도 휴직 중인 동료3 은 빠진다
+        assertThat(all.people()).containsExactly(applicant, colleague4);
+        // then: 휴직 일정 공유(고른 사람만)에서도 빠진다
+        assertThat(withAbsences.chosenRecipientsFor(applicant, Set.of())).containsExactly(colleague4);
     }
 
     /** 재직 중인 사원 한 명. */

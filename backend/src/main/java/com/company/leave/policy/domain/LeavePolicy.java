@@ -85,7 +85,7 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "half_day_enabled", nullable = false)
     private boolean halfDayEnabled = true;
 
-    /** 일반 포상 신청 자동 승인: 켜면 신청과 함께 승인한다(V25, 인사관리자가 포상 탭에서 켜고 끈다). 기본 꺼짐 */
+    /** 일반 포상 신청 자동 승인: 켜면 신청과 함께 승인한다(V25, 인사관리자가 포상 관리 › 자동 승인 탭에서 켜고 끈다, 2026-11-19). 기본 꺼짐 */
     @Column(name = "award_auto_approve", nullable = false)
     private boolean awardAutoApprove = false;
 
@@ -118,7 +118,7 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "next_period_reservation_enabled", nullable = false)
     private boolean nextPeriodReservationEnabled = true;
 
-    /** 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식. 연차 정책 화면에서 고른다 */
+    /** 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식. 관리 › 블랙아웃 화면에서 고른다(2026-11-19, 예전엔 연차 정책 탭 5번 → 시스템 › 블랙아웃 탭) */
     @Enumerated(EnumType.STRING)
     @Column(name = "blackout_conflict_mode", nullable = false, length = 20)
     private BlackoutConflictMode blackoutConflictMode = BlackoutConflictMode.KEEP_APPROVED;

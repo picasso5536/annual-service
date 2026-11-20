@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.EmployeeStatus;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -33,7 +35,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 사용자 엑셀 내보내기({@link EmployeeExcelService}). 내보낸 파일을 그대로 다시 올릴 수 있어야 하므로 제목 행은 새 가져오기 양식과 같다.
  * <p>지키는 규칙: 사번 열은 없음, 동시 소속 부서와 겸직 권한은 한 칸에 쉼표로, 부서는 경로로 쓴다(이름이 같은 부서가 있어도
- * 다시 올리면 같은 부서로 들어가게), 관리 전용 계정(admin)은 넣지 않는다.
+ * 다시 올리면 같은 부서로 들어가게), 관리 전용 계정(admin)은 넣지 않는다. 끝에 보기 전용 "상태" 칸(재직·휴직·퇴사,
+ * docs/decisions/2026-11-17-leave-of-absence.md 결정 9; 가져오기는 이 칸을 읽지 않는다).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안).
  * <p>일괄 등록은 EmployeeExcelServiceImportTest.
  */
@@ -42,7 +45,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class EmployeeExcelServiceExportTest {
 
     private static final String[] NEW_HEADERS =
-            {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한"};
+            {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한", "상태"};
 
     @Mock
     private EmployeeService employeeService;
@@ -50,13 +53,17 @@ class EmployeeExcelServiceExportTest {
     private DepartmentRepository departmentRepository;
     @Mock
     private PositionRepository positionRepository;
+    /** 따로 정하지 않으면 빈 집합(아무도 휴직 중이 아님) */
+    @Mock
+    private AbsenceStatusLookup absenceLookup;
 
     private EmployeeExcelService excelService;
 
     /** 이름이 하나뿐인 "개발팀"(id 2) 부서와 "대리"(id 5) 직급을 기본으로 찾을 수 있게 둔다. */
     @BeforeEach
     void setUp() {
-        excelService = new EmployeeExcelService(employeeService, departmentRepository, positionRepository);
+        excelService = new EmployeeExcelService(employeeService, departmentRepository, positionRepository,
+                absenceLookup);
         Department devTeam = new Department("개발팀", null, 0);
         ReflectionTestUtils.setField(devTeam, "id", 2L);
         lenient().when(departmentRepository.findByName("개발팀")).thenReturn(List.of(devTeam));
@@ -144,6 +151,31 @@ class EmployeeExcelServiceExportTest {
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {
             assertThat(wb.getSheetAt(0).getRow(1).getCell(2).getStringCellValue()).isEqualTo("연구소 › 개발팀");
         }
+    }
+
+    // 휴직은 직원 상태가 아니라 기간 기록이라(휴직 결정 1), 상태 칸은 오늘 확정된 휴직 기간 안인지로 정한다.
+    // 퇴사자는 휴직 기록이 남아 있어도 퇴사가 먼저다.
+    @Test
+    @DisplayName("상태 칸은 재직 휴직 퇴사를 쓰고 퇴사가 휴직보다 먼저다")
+    void statusColumnShowsActiveOnAbsenceAndResigned() throws IOException {
+        // given: 재직자, 오늘 휴직 중인 재직자, 휴직 기록이 오늘에 걸친 퇴사자
+        when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
+                employee(1L, "kim@company.com", EmployeeStatus.ACTIVE),
+                employee(2L, "lee@company.com", EmployeeStatus.ACTIVE),
+                employee(3L, "park@company.com", EmployeeStatus.RESIGNED))));
+        when(absenceLookup.employeeIdsOnAbsenceToday()).thenReturn(Set.of(2L, 3L));
+
+        // when & then: 상태 칸(8번째)이 재직 · 휴직 · 퇴사
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(excelService.export()))) {
+            assertThat(wb.getSheetAt(0).getRow(1).getCell(7).getStringCellValue()).isEqualTo("재직");
+            assertThat(wb.getSheetAt(0).getRow(2).getCell(7).getStringCellValue()).isEqualTo("휴직");
+            assertThat(wb.getSheetAt(0).getRow(3).getCell(7).getStringCellValue()).isEqualTo("퇴사");
+        }
+    }
+
+    private static EmployeeResponse employee(Long id, String email, EmployeeStatus status) {
+        return new EmployeeResponse(id, email, "직원" + id, 2L, "개발팀", List.of(2L), null, "대리", null,
+                LocalDate.of(2024, 3, 2), status, Role.EMPLOYEE, List.of(), false);
     }
 
     /** 상위 부서를 가진 부서를 id 를 붙여 만든다(경로 계산용). */

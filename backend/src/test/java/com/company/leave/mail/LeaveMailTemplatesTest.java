@@ -130,9 +130,9 @@ class LeaveMailTemplatesTest {
         Mail withdrawn = LeaveMailTemplates.withdrawn(info, DOMAIN, BASE, 0);
         Mail cancel = LeaveMailTemplates.cancelRequested(info, DOMAIN, BASE, "일정 변경");
 
-        // then: 결재 요청에는 제목과 결재함 링크, 철회·취소 요청은 결재 요청에 답장, 취소 요청에는 사유
+        // then: 결재 요청에는 제목과 결재 화면 링크, 철회·취소 요청은 결재 요청에 답장, 취소 요청에는 사유
         assertThat(request.subject()).isEqualTo("[연차관리] 휴가 - 홍길동 경조사(본인 결혼) 2026-10-14 ~ 2026-10-16");
-        assertThat(request.body()).contains("결재함 바로가기: https://leave.company.com/approvals");
+        assertThat(request.body()).contains("결재 바로가기: https://leave.company.com/approvals");
         assertThat(withdrawn.inReplyTo()).isEqualTo(request.messageId());
         assertThat(cancel.inReplyTo()).isEqualTo(request.messageId());
         assertThat(cancel.body()).contains("취소 사유: 일정 변경");
@@ -179,7 +179,7 @@ class LeaveMailTemplatesTest {
         // when: 결재 요청 메일을 만든다
         Mail mail = LeaveMailTemplates.approvalRequest(info, DOMAIN, BASE);
 
-        // then: 대상자·소속·휴가 구분·기간(일수)·사유·처리 상태가 표에 있고, 결재함 바로가기 링크가 있다
+        // then: 대상자·소속·휴가 구분·기간(일수)·사유·처리 상태가 표에 있고, 결재 바로가기 링크가 있다
         assertThat(mail.body())
                 .contains("대상자: 홍길동")
                 .contains("소속: 개발팀")
@@ -187,7 +187,7 @@ class LeaveMailTemplatesTest {
                 .contains("휴가 기간: 2026-10-14 ~ 2026-10-16 (3일)")
                 .contains("신청 사유: 결혼식")
                 .contains("처리 상태: 결재 대기")
-                .contains("결재함 바로가기: https://leave.company.com/approvals");
+                .contains("결재 바로가기: https://leave.company.com/approvals");
     }
 
     /**
@@ -219,6 +219,33 @@ class LeaveMailTemplatesTest {
         Mail pending = LeaveMailTemplates.cancelledByHr(info, DOMAIN, BASE, hrHandler, "중복 신청");
         assertThat(pending.body()).contains("홍길동님의 휴가 신청이 이인사님에 의해 강제로 취소되었습니다.")
                 .contains("문제가 있을 시 담당자에게 문의하세요.").contains("취소 사유: 중복 신청").contains("처리 상태: 강제 취소");
+    }
+
+    /**
+     * 휴직 확정으로 자동 반려·취소된 휴가 메일의 첫 문장은 넘겨받은 휴직 종류 이름으로 시작한다(사유 줄과 같은 이름,
+     * 2026-11-19 사용자 결정). 빈 이름을 "휴직"으로 바꾸는 일은 부르는 쪽(LeaveRequestService)이 한다.
+     */
+    @Test
+    @DisplayName("휴직으로 자동 반려와 취소된 휴가 메일의 첫 문장은 휴직 종류 이름으로 시작한다")
+    void absenceConflictMailsStartWithAbsenceTypeName() {
+        // given: 육아휴직 2026-12-01 ~ 2027-05-31
+        String period = "2026-12-01 ~ 2027-05-31";
+
+        // when: 자동 취소·자동 반려 메일
+        Mail cancelled = LeaveMailTemplates.absenceCancelled(info, DOMAIN, BASE, hrHandler, "육아휴직", period,
+                "육아휴직 기간(" + period + ")과 겹쳐 자동 취소되었습니다.", true);
+        Mail rejected = LeaveMailTemplates.absenceRejected(info, DOMAIN, BASE, hrHandler, "육아휴직", period,
+                "육아휴직 기간(" + period + ")과 겹쳐 자동 반려되었습니다.", false);
+
+        // then: 첫 문장에 종류 이름과 기간, 사유 줄, 처리 상태
+        assertThat(cancelled.body())
+                .contains("육아휴직 기간(2026-12-01 ~ 2027-05-31)이 확정되어 겹치는 휴가가 자동으로 취소되었습니다.")
+                .contains("취소 사유: 육아휴직 기간(2026-12-01 ~ 2027-05-31)과 겹쳐 자동 취소되었습니다.")
+                .contains("처리 상태: 강제 취소");
+        assertThat(rejected.body())
+                .contains("육아휴직 기간(2026-12-01 ~ 2027-05-31)이 확정되어 겹치는 휴가 신청이 자동으로 반려되었습니다.")
+                .contains("반려 사유: 육아휴직 기간(2026-12-01 ~ 2027-05-31)과 겹쳐 자동 반려되었습니다.")
+                .contains("처리 상태: 반려");
     }
 
     // 결재는 팀장·인사관리자·시스템 관리자 중 누구든 한 번으로 확정된다(정책 6장). 누가 어떤 자격으로 처리했는지 남아야 한다

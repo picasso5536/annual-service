@@ -72,7 +72,7 @@ function bridgesNonWorkdays(mode: EntryMode): boolean {
 /** 공휴일과 같은 빨간색(서버가 공휴일 일정에 주는 색) */
 const HOLIDAY_COLOR = "#ef4444";
 
-/** 내 연차 기간 시작일·사용 기한 표시 색(휴가 종류 색과 겹치지 않게) */
+/** 연차 갱신일·만료일(지금 연차 기간의 첫날·마지막 날) 표시 색(휴가 종류 색과 겹치지 않게) */
 const PERIOD_COLOR = "#0f766e";
 
 /** 보기 탭(이름은 상단 위치 표시와 같이 쓴다) */
@@ -268,7 +268,8 @@ export default function CalendarPage() {
     [events, view, me, deptIds],
   );
 
-  // 내 연차 기간의 시작일과 사용 기한(마지막 날). 본인 것만, "전체"·"개인" 탭에서 보인다
+  // 지금 연차 기간의 시작일 "연차 갱신일"과 마지막 날(사용 기한) "연차 만료일"(2026-11-20 사용자 요청,
+  // 예전에는 "내 연차 기간 시작"·"내 연차 사용 기한"). 본인 것만, "전체"·"개인" 탭에서 보인다
   const { data: myBalance } = useQuery({
     queryKey: ["myBalance"],
     queryFn: () => leaveApi.myBalance(),
@@ -278,8 +279,8 @@ export default function CalendarPage() {
     () =>
       myBalance
         ? [
-            { id: "P-start", date: myBalance.periodStart, title: "내 연차 기간 시작" },
-            { id: "P-end", date: myBalance.periodEnd, title: "내 연차 사용 기한" },
+            { id: "P-start", date: myBalance.periodStart, title: "연차 갱신일" },
+            { id: "P-end", date: myBalance.periodEnd, title: "연차 만료일" },
           ]
         : [],
     [myBalance],
@@ -528,7 +529,10 @@ export default function CalendarPage() {
     .filter((e) => e.source === "HOLIDAY" || !q || e.title.includes(q))
     .map((e) => ({
     id: e.id,
-    title: e.source === "LEAVE_REQUEST" ? withDepartment(e.title, deptNameById.get(e.departmentId ?? -1)) : e.title,
+    title:
+      e.source === "LEAVE_REQUEST" || e.source === "ABSENCE"
+        ? withDepartment(e.title, deptNameById.get(e.departmentId ?? -1))
+        : e.title,
     start: e.start,
     end: e.end,
     allDay: e.allDay,
@@ -605,7 +609,7 @@ export default function CalendarPage() {
     // 보기 탭(부서·개인 등)에 맞춘 일정만 점으로 찍는다(공휴일은 모든 탭에 들어 있음)
     for (const e of filtered) {
       const kind: DayMark["kind"] =
-        e.source === "HOLIDAY" ? "HOLIDAY" : e.source === "LEAVE_REQUEST" ? "LEAVE" : "EVENT";
+        e.source === "HOLIDAY" ? "HOLIDAY" : e.source === "LEAVE_REQUEST" || e.source === "ABSENCE" ? "LEAVE" : "EVENT";
       if (kind !== "HOLIDAY" && q && !e.title.includes(q)) continue;
       // 종일 일정의 end 는 다음 날(배타적)로 온다
       add(e.start, e.allDay ? addDays(e.end, -1) : e.end, { kind, title: e.title });
@@ -650,13 +654,16 @@ export default function CalendarPage() {
       if (leaveColors.has(color)) byColor.set(color, [...(byColor.get(color) ?? []), t.name]);
     }
     byColor.forEach((names, color) => items.push({ color, label: names.join("·") }));
+    // 휴직(2026-11-20): 시작일·종료일 하루짜리 회색 표시
+    const absence = shown.find((e) => e.source === "ABSENCE");
+    if (absence) items.push({ color: absence.colorHex, label: "휴직" });
     if (shown.some((e) => e.source === "ADMIN_EVENT")) items.push({ color: "#94a3b8", label: "일정" });
     if (blackouts.some((b) => b.startDate <= range.end && b.endDate >= range.start)) {
       items.push({ color: HOLIDAY_COLOR, label: "연차 제한" });
     }
     if (shown.some((e) => e.source === "HOLIDAY")) items.push({ color: HOLIDAY_COLOR, label: "공휴일" });
     if (showPeriod && periodMarks.some((p) => p.date >= range.start && p.date <= range.end)) {
-      items.push({ color: PERIOD_COLOR, label: "내 연차 기간" });
+      items.push({ color: PERIOD_COLOR, label: "연차 갱신일 · 만료일" });
     }
     return items;
   }, [filtered, q, leaveTypes, blackouts, range, showPeriod, periodMarks]);
@@ -924,6 +931,14 @@ export default function CalendarPage() {
       {detailDate && (
         <DayDetailDialog
           date={detailDate}
+          absences={events
+            .filter((e) => e.source === "ABSENCE" && e.start === detailDate)
+            .map((e) => ({
+              id: e.id,
+              title: e.title,
+              colorHex: e.colorHex,
+              departmentName: deptNameById.get(e.departmentId ?? -1),
+            }))}
           canApply={canApply}
           applyLabel={ENTRY_MODES.find((m) => m.key === mode)?.menuLabel}
           onApply={applyFrom}

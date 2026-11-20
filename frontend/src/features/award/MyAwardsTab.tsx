@@ -167,22 +167,20 @@ export function AwardApplyDialog({ onClose, onApplied }: { onClose: () => void; 
         <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="award-item">포상 항목</Label>
-            {items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">신청할 수 있는 포상 항목이 없습니다. 인사관리자에게 문의하세요.</p>
-            ) : (
-              <Select value={itemId} onValueChange={setItemId}>
-                <SelectTrigger id="award-item">
-                  <SelectValue placeholder="항목을 고르세요" />
-                </SelectTrigger>
-                <SelectContent>
-                  {items.map((i) => (
-                    <SelectItem key={i.id} value={String(i.id)}>
-                      {i.name} ({formatDays(i.days)}일)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            {/* 포상 관리 › 지급 화면과 같이, 항목이 없어도 안내 문장 대신 "포상 선택하기" 칸 하나만 둔다(2026-11-20 사용자 요청).
+                고를 것이 없으면 열리지 않는다 */}
+            <Select value={itemId} onValueChange={setItemId} disabled={items.length === 0}>
+              <SelectTrigger id="award-item">
+                <SelectValue placeholder="포상 선택하기" />
+              </SelectTrigger>
+              <SelectContent>
+                {items.map((i) => (
+                  <SelectItem key={i.id} value={String(i.id)}>
+                    {i.name} ({formatDays(i.days)}일)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {item?.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
           </div>
           <div className="space-y-2">

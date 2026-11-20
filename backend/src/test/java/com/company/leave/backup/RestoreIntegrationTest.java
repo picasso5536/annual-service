@@ -96,7 +96,7 @@ class RestoreIntegrationTest {
                 new DbTarget(PG.getHost(), PG.getMappedPort(5432), PG.getDatabaseName(), PG.getUsername(),
                         PG.getPassword()), Clock.system(ZoneId.of("Asia/Seoul")), version, JSON);
         restore = new RestoreService(backups, maintenance, version, version, jdbc, ds, mock(AuditService.class),
-                mock(BackupMessenger.class), mock(ApplicationEventPublisher.class));
+                mock(BackupMessenger.class), mock(ApplicationEventPublisher.class), TestCrypto.cipher());
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2026-12-24', '2026-12-31', '원래 데이터')");
     }
 

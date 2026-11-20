@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 직급 목록 관리(시스템 설정 › 직급, 2026-10-27 사용자 결정): 추가·이름 바꾸기·순서 바꾸기·지우기.
+ * 직급 목록 관리(시스템 관리 › 직급, 2026-10-27 사용자 결정): 추가·이름 바꾸기·순서 바꾸기·지우기.
  * 이름은 앞뒤 공백을 빼고 겹치지 않아야 한다. 쓰는 사용자(퇴사자 포함)가 있는 직급은 지우지 못한다.
  */
 @Service
