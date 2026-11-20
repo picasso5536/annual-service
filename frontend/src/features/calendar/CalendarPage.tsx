@@ -72,7 +72,7 @@ function bridgesNonWorkdays(mode: EntryMode): boolean {
 /** 공휴일과 같은 빨간색(서버가 공휴일 일정에 주는 색) */
 const HOLIDAY_COLOR = "#ef4444";
 
-/** 연차 갱신일(지금 기간 시작일·다음 기간 시작일) 표시 색(휴가 종류 색과 겹치지 않게) */
+/** 갱신 시작일·종료일(지금 연차 기간의 첫날·마지막 날) 표시 색(휴가 종류 색과 겹치지 않게) */
 const PERIOD_COLOR = "#0f766e";
 
 /** 보기 탭(이름은 상단 위치 표시와 같이 쓴다) */
@@ -268,7 +268,7 @@ export default function CalendarPage() {
     [events, view, me, deptIds],
   );
 
-  // 지금 연차 기간의 앞뒤 갱신일: 시작일과 다음 기간 시작일(사용 기한 다음 날). 둘 다 "연차 갱신일"(2026-11-20 사용자 요청,
+  // 지금 연차 기간의 시작일 "갱신 시작일"과 마지막 날(사용 기한) "갱신 종료일"(2026-11-20 사용자 요청,
   // 예전에는 "내 연차 기간 시작"·"내 연차 사용 기한"). 본인 것만, "전체"·"개인" 탭에서 보인다
   const { data: myBalance } = useQuery({
     queryKey: ["myBalance"],
@@ -279,8 +279,8 @@ export default function CalendarPage() {
     () =>
       myBalance
         ? [
-            { id: "P-start", date: myBalance.periodStart, title: "연차 갱신일" },
-            { id: "P-next", date: addDays(myBalance.periodEnd, 1), title: "연차 갱신일" },
+            { id: "P-start", date: myBalance.periodStart, title: "갱신 시작일" },
+            { id: "P-end", date: myBalance.periodEnd, title: "갱신 종료일" },
           ]
         : [],
     [myBalance],
@@ -663,7 +663,7 @@ export default function CalendarPage() {
     }
     if (shown.some((e) => e.source === "HOLIDAY")) items.push({ color: HOLIDAY_COLOR, label: "공휴일" });
     if (showPeriod && periodMarks.some((p) => p.date >= range.start && p.date <= range.end)) {
-      items.push({ color: PERIOD_COLOR, label: "연차 갱신일" });
+      items.push({ color: PERIOD_COLOR, label: "갱신 시작일 · 종료일" });
     }
     return items;
   }, [filtered, q, leaveTypes, blackouts, range, showPeriod, periodMarks]);
