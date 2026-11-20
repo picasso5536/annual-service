@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarStore } from "@/store/sidebar";
+import { SidebarEdgeToggle } from "./SidebarEdgeToggle";
 
 /** 두 번째 사이드바(와 좁은 화면의 같은 목록)의 항목 하나 */
 export interface SecondNavItem {
@@ -111,6 +112,8 @@ export function SecondSidebar({ title, sections }: { title: string; sections: Se
           </div>
         ))}
       </nav>
+      {/* 오른쪽 가장자리를 눌러도 접고 편다 */}
+      <SidebarEdgeToggle collapsed={collapsed} label={`${title} 메뉴`} onToggle={toggle} />
     </aside>
   );
 }

@@ -46,6 +46,7 @@ import {
 } from "@/lib/pageSections";
 import { mainContentPadding } from "@/components/SecondSidebar";
 import { useSidebarStore } from "@/store/sidebar";
+import { SidebarEdgeToggle } from "@/components/SidebarEdgeToggle";
 import { AdminNavTabs, AdminSideNav, isAdminNavPath, useAdminNav, usePendingCounts } from "./adminNav";
 import { Button } from "@/components/ui/button";
 import {
@@ -151,6 +152,8 @@ export default function AppLayout() {
         <div className={cn("border-t", mainCollapsed ? "px-2 py-3" : "p-3")}>
           <UserCard compact={mainCollapsed} onLogout={onLogout} onNavigate={() => setMobileOpen(false)} />
         </div>
+        {/* 오른쪽 가장자리를 눌러도 접고 편다 */}
+        <SidebarEdgeToggle collapsed={mainCollapsed} label="메뉴" onToggle={toggleMain} />
       </aside>
 
       {/* Mobile drawer */}
