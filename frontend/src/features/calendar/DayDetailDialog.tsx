@@ -51,15 +51,26 @@ function shortPeriod(start: string, end: string): string {
   return start === end ? md(start) : `${md(start)}~${md(end)}`;
 }
 
-/** 날짜 상세: 그날 휴가자(부서별)·등록 일정·공휴일. 휴가·일정이 몰린 날 확인용. */
+/** 날짜 상세 창의 휴직 줄: 캘린더의 휴직 시작·종료 표시 하나(제목은 서버가 정한 "이름 - 휴직 시작(종류)") */
+export interface DayAbsenceMark {
+  id: string;
+  title: string;
+  colorHex: string;
+  departmentName?: string;
+}
+
+/** 날짜 상세: 그날 휴가자(부서별)·휴직 시작·종료·등록 일정·공휴일. 휴가·일정이 몰린 날 확인용. */
 export default function DayDetailDialog({
   date,
+  absences = [],
   canApply,
   applyLabel = "이 날짜로 신청하기",
   onApply,
   onClose,
 }: {
   date: string;
+  /** 그날의 휴직 시작·종료 표시(2026-11-20). 캘린더가 이미 받은 목록에서 고른다 */
+  absences?: DayAbsenceMark[];
   canApply: boolean;
   /** 관리자가 직접 등록·연차 제한 등록을 고른 경우 문구가 바뀐다 */
   applyLabel?: string;
@@ -95,6 +106,12 @@ export default function DayDetailDialog({
           <DialogDescription className="flex flex-wrap items-center gap-2">
             <span>휴가 {peopleCount}명</span>
             <span>·</span>
+            {absences.length > 0 && (
+              <>
+                <span>휴직 {absences.length}건</span>
+                <span>·</span>
+              </>
+            )}
             <span>일정 {dayBlackouts.length + events.length}건</span>
             {data?.holidayName && <Badge variant="destructive">{data.holidayName}</Badge>}
           </DialogDescription>
@@ -158,6 +175,37 @@ export default function DayDetailDialog({
                 ))
               )}
             </section>
+
+            {absences.length > 0 && (
+              <section className="space-y-2">
+                {/* 캘린더처럼 휴직 시작일·종료일에만 나온다(2026-11-20 사용자 요청). 종류는 본인·인사관리자에게만 보인다 */}
+                <h3 className="text-sm font-semibold">휴직</h3>
+                <ul className="divide-y rounded-md border">
+                  {absences.map((a) => {
+                    const cut = a.title.indexOf(" - ");
+                    const name = cut > 0 ? a.title.slice(0, cut) : a.title;
+                    const label = cut > 0 ? a.title.slice(cut + 3) : "";
+                    return (
+                      <li key={a.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: a.colorHex }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium">
+                            {name}
+                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                              {a.departmentName ?? "-"}
+                            </span>
+                          </p>
+                          {label && <p className="text-xs text-muted-foreground">{label}</p>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
 
             <section className="space-y-2">
               {/* 블랙아웃(연차 사용 제한) 기간, 회사 일정과 부서 일정이 함께 나온다 */}

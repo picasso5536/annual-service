@@ -9,7 +9,7 @@ type Option = { id: number | null; name: string };
 
 /**
  * 직급 고르기(사용자 관리, 2026-10-27 사용자 요청): 칸에 글자를 치면 바로 목록이 걸러지고(change 이벤트), 클릭이나
- * ↑↓·Enter 로 고른다. 맨 위 "없음"은 직급을 비운다. 목록은 시스템 설정 › 직급.
+ * ↑↓·Enter 로 고른다. 맨 위 "없음"은 직급을 비운다. 목록은 시스템 관리 › 직급.
  */
 export default function PositionCombobox({
   id,
@@ -122,7 +122,7 @@ export default function PositionCombobox({
             ))
           ) : (
             <li className="px-2 py-1.5 text-muted-foreground">
-              {positions.length > 0 ? "맞는 직급이 없습니다." : "시스템 설정 › 직급에서 먼저 추가해 주세요."}
+              {positions.length > 0 ? "맞는 직급이 없습니다." : "시스템 관리 › 직급에서 먼저 추가해 주세요."}
             </li>
           )}
         </ul>

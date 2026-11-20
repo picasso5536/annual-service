@@ -1363,7 +1363,7 @@ PC 브라우저에서 서버 주소를 연다.</p>
 </ul>
 
 <p><strong class="step">③ 공휴일 채우기</strong><br>
-시스템 설정 › 공휴일에서 올해 공휴일을 확인한다.</p>
+시스템 › 공휴일에서 올해 공휴일을 확인한다.</p>
 <p><strong>신정, 삼일절, 어린이날, 현충일, 광복절, 개천절, 한글날, 크리스마스 8일이 있어야 한다.</strong> <span class="dim">공휴일 키가 비어 있으면 앱이 이 8일 가운데 빠진 날짜만 채운다(<a href="#s8-14">8-14 장</a>).</span></p>
 <p>설·추석·부처님오신날 같은 음력 공휴일, 대체공휴일, 선거일·임시공휴일은 해마다 DB 에 직접 넣는다.</p>
 <pre><code>docker exec -it leave-postgres psql -U leave -d annual_leave
@@ -1395,7 +1395,7 @@ mv annual-leave-release.tar annual-leave-release.old.tar</code></pre>
 <p>PC 에서 <a href="#s3-2"><strong>3-2 ②</strong></a>로 새 묶음을 만들고 <a href="#s3-3"><strong>3-3</strong></a>과 같이 <code>/home/annual-leave/</code> 에 옮긴다.</p>
 
 <p><strong class="step">② 백업</strong><br>
-화면의 시스템 설정 › 백업에서 지금 백업을 만든다.</p>
+화면의 시스템 › 백업에서 지금 백업을 만든다.</p>
 <p><strong>백업 목록에 방금 만든 파일이 나와야 한다.</strong> <span class="dim">새 버전이 DB 구조를 바꾼 뒤 되돌릴 때 쓴다.</span></p>
 
 <p><strong class="step">③ 지금 이미지에 이름표 붙이기</strong><br>
@@ -2989,7 +2989,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>nextPeriodReservationEnabled</code></td><td>true</td><td>다음 기간 연차 예약 허용. false 면 차감 종류는 현재 기간 끝까지만 신청 가능</td></tr>
   <tr><td><code>blackoutConflictMode</code></td><td>KEEP_APPROVED</td><td>금지 기간 지정 시 기존 승인 건 처리: KEEP_APPROVED(유지) / CANCEL_ALL(강제 취소). 연차 정책 탭이 아니라 운영 › 관리 › 블랙아웃 화면의 "사용 금지 기간을 등록할 때 겹치는 기존 휴가" 상자에서 고르는 즉시 저장한다(지금 정책 전체에 이 칸만 바꿔 <code>PUT /api/policy</code>)</td></tr>
   <tr><td><code>grantRunTime</code></td><td>01:00</td><td>일일 부여·재계산 작업 시각(HH:mm). 변경 시 이벤트로 스케줄 재등록</td></tr>
-  <tr><td><code>promotionEnabled / promotionMonths</code></td><td>true / "6,2"</td><td>촉진 자동 발송 여부와 단계(사용 기한 N개월 전, 각 1~6). 시스템 설정 › 촉진 · 미사용 › 자동 설정(<code>?tab=promotion&amp;sub=auto</code>)에서 <code>PUT /api/policy/automation/promotion</code> 으로 따로 저장</td></tr>
+  <tr><td><code>promotionEnabled / promotionMonths</code></td><td>true / "6,2"</td><td>촉진 자동 발송 여부와 단계(사용 기한 N개월 전, 각 1~6). 시스템 › 촉진 · 미사용 › 자동 설정(<code>?tab=promotion&amp;sub=auto</code>)에서 <code>PUT /api/policy/automation/promotion</code> 으로 따로 저장</td></tr>
   <tr><td><code>awardAutoApprove</code></td><td>false</td><td>일반 포상 신청 자동 승인. 포상 관리 › 자동 승인 탭에서 저장</td></tr>
 </table>
 
@@ -3766,7 +3766,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>운영 › 관리 › 블랙아웃(사용 금지 기간, 겹치는 기존 휴가 처리 방식)</td><td><code>/admin/blackouts</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
   <tr><td>운영 › 리포트</td><td><code>/admin/reports</code></td><td class="ox">X</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>운영 › 이벤트 로그</td><td><code>/admin/audit</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
-  <tr><td>운영 › 시스템 설정(탭: 연차 정책, 직급, 공휴일, 촉진 · 미사용, 자동화, 백업)</td><td><code>/admin/policy</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
+  <tr><td>운영 › 시스템(탭: 연차 정책, 직급, 공휴일, 촉진 · 미사용, 자동화, 백업)</td><td><code>/admin/policy</code></td><td class="ox">X</td><td class="ox">X</td><td class="ox">O</td></tr>
   <tr><td>계정 › 개인 설정</td><td><code>/settings</code></td><td class="ox">O</td><td class="ox">O</td><td class="ox">O</td></tr>
 </table>
 <h4>운영 › 관리(두 번째 사이드바)</h4>
@@ -3816,7 +3816,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
     제외 목록은 frontend/vite.config.ts 의 navigateFallbackDenylist(서비스 워커)와 같게 유지한다
 탭 목록(?tab=)
   lib/pageSections.ts
-    시스템 설정 POLICY_TABS: policy, positions, holidays, promotion, automation, backup
+    시스템 POLICY_TABS: policy, positions, holidays, promotion, automation, backup
     옮긴 탭 MOVED_POLICY_TABS: types·rules → 휴가 관리, absence → 휴직 관리, blackout → 블랙아웃
     휴가 관리 LEAVE_MANAGE_TABS: types, rules, list(팀장은 list 만, leaveManageTabs)
     휴직 관리 ABSENCE_MANAGE_TABS: manage, types

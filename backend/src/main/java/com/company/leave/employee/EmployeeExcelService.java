@@ -250,7 +250,7 @@ public class EmployeeExcelService {
      * 부서 칸: 쉼표로 여러 부서(팀장이 여러 팀을 맡을 때, 예: "1팀, 2팀"). 사원은 하나만 적는다(서비스가 검사).
      */
     /**
-     * 직급 칸: 시스템 설정 › 직급 목록의 이름과 같아야 한다(앞뒤 공백 무시). 비우면 직급 없음.
+     * 직급 칸: 시스템 관리 › 직급 목록의 이름과 같아야 한다(앞뒤 공백 무시). 비우면 직급 없음.
      * 목록에 없으면 그 줄은 오류(2026-10-27 사용자 결정: 자동으로 목록에 넣지 않는다).
      */
     private Long resolvePositionId(String value) {
@@ -261,7 +261,7 @@ public class EmployeeExcelService {
         return positionRepository.findByName(name)
                 .map(Position::getId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
-                        "등록되지 않은 직급입니다: " + name + " (시스템 설정 › 직급에서 먼저 추가해 주세요)"));
+                        "등록되지 않은 직급입니다: " + name + " (시스템 관리 › 직급에서 먼저 추가해 주세요)"));
     }
 
     private List<Long> resolveDepartmentIds(String value) {
