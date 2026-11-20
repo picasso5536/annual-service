@@ -126,9 +126,9 @@ public class AuditAspect {
             return result;
         } catch (Throwable ex) {
             if (record) {
-                // 화면에 보인 안내(BusinessException)는 그 문장만, 그 밖의 예외는 종류도 함께(원인을 찾을 수 있게)
-                String reason = ex instanceof BusinessException
-                        ? safeMessage(ex) : ex.getClass().getSimpleName() + ": " + safeMessage(ex);
+                // 화면에 보인 안내(BusinessException)는 그 문장만, 그 밖의 예외는 종류 이름만 남긴다.
+                // 원문(SQL·테이블·제약 이름 등)은 이벤트 로그를 보는 관리자에게 보이지 않게 서버 로그에만 둔다(2026-11-20 점검 L4)
+                String reason = ex instanceof BusinessException ? safeMessage(ex) : exceptionType(ex);
                 safeRecord(action, entityType, entityId, withNote(detail, request) + " · " + reason, false);
             }
             throw ex;
@@ -229,6 +229,12 @@ public class AuditAspect {
             }
         }
         return null;
+    }
+
+    /** 예외 종류 이름(예: DataIntegrityViolationException). 이름 없는 클래스면 전체 이름 */
+    private static String exceptionType(Throwable ex) {
+        String name = ex.getClass().getSimpleName();
+        return name.isEmpty() ? ex.getClass().getName() : name;
     }
 
     private String safeMessage(Throwable ex) {
