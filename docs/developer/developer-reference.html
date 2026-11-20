@@ -769,7 +769,7 @@
   <tr><td>UI</td><td>Tailwind CSS 3.4, Radix UI 프리미티브(shadcn 방식), lucide-react 아이콘, FullCalendar 6.1, recharts 2.15</td></tr>
   <tr><td>폼</td><td>react-hook-form 7.54 + zod 3.24</td></tr>
   <tr><td>빌드</td><td><code>npm run build</code> = <code>tsc &amp;&amp; vite build</code>(타입 검사 겸함). 프런트엔드 테스트 러너와 린터는 없다</td></tr>
-  <tr><td rowspan="3">운영</td><td>컨테이너</td><td>Docker Engine + docker compose 플러그인. 백엔드 이미지는 <code>eclipse-temurin:21-jre-jammy</code> 에 <code>postgresql-client-16</code>(pg_dump 등) 설치</td></tr>
+  <tr><td rowspan="3">운영</td><td>컨테이너</td><td>Docker Engine + docker compose 플러그인. 백엔드 이미지는 <code>eclipse-temurin:21-jre-jammy</code> 에 <code>postgresql-client-16</code>(pg_dump 등) 설치. PostgreSQL 저장소(PGDG) 서명 키는 받은 뒤 지문(<code>PGDG_KEY_FINGERPRINT</code> = <code>B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8</code>)을 확인하고 다르면 빌드를 멈춘다(2026-11-20 점검 L10). PGDG 가 키를 바꾸면 <code>package-deploy.ps1</code> 이 "PGDG 서명 키 지문이 예상과 다릅니다"로 멈추므로, postgresql.org 에서 새 지문을 확인한 뒤 <code>backend/Dockerfile</code> 의 이 값을 고친다</td></tr>
   <tr><td>리버스 프록시</td><td>Caddy 2.8 (<code>frontend/Caddyfile</code>). 도메인을 주면 자동 HTTPS, <code>:80</code> 을 주면 HTTP</td></tr>
   <tr><td>시간대</td><td>postgres·backend 컨테이너 <code>TZ=Asia/Seoul</code>(web(Caddy) 에는 없음). 애플리케이션 <code>main()</code> 에서 JVM 기본 시간대를 Asia/Seoul 로 고정</td></tr>
 </table>
@@ -1142,7 +1142,7 @@ docker compose version</code></pre>
   <tr><td>2</td><td>화면을 빌드해 백엔드와 함께 jar 하나로 합친다.</td></tr>
   <tr><td>3</td><td>jar 는 백엔드 이미지에, Caddyfile 은 web 이미지(Caddy)에 담는다. DB 이미지(PostgreSQL)는 인터넷에서 받는다.</td></tr>
   <tr><td>4</td><td>이미지 세 개를 <code>images.tar</code> 한 파일로 저장한다.</td></tr>
-  <tr><td>5</td><td><code>images.tar</code> 와 설치 스크립트를 <code>annual-leave-release.tar</code> 하나로 묶고, 설치 스크립트의 줄바꿈이 리눅스 방식인지 검사한다.</td></tr>
+  <tr><td>5</td><td><code>images.tar</code> 와 설치 스크립트를 <code>annual-leave-release.tar</code> 하나로 묶고, 설치 스크립트의 줄바꿈이 리눅스 방식인지 검사한다. 묶기는 <code>Write-ReleaseTar</code> 가 직접 해서 폴더 755·파일 644·주인 root(0:0)로 적고, <code>tar -tvf</code> 로 다시 읽어 권한·주인·크기가 다르면 묶음을 만들지 않는다(2026-11-20 점검 M3. Windows 기본 <code>tar.exe</code> 로 묶으면 777/666 이 되어 서버의 다른 계정이 root 가 실행할 스크립트를 고칠 수 있었다).</td></tr>
 </table>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. <span class="dim">이미지는 이미 압축되어 있어 <code>.tar</code> 로만 묶는다(수백 MB).</span></p>
 
@@ -1173,6 +1173,11 @@ docker compose version</code></pre>
   <li>Windows 탐색기에서 <code>annual-leave-release.tar</code> 를 SFTP 창으로 끌어다 놓는다. Docker 설치 파일 5개는 <code>docker-packages</code> 폴더를 열고 그 안에 끌어다 놓는다.</li>
 </ol>
 <p class="small">MobaXterm 이 없으면 PC 의 PowerShell 에서 <code>scp</code> 로 옮긴다: <code>scp $env:USERPROFILE\Desktop\annual-leave-release.tar root@&lt;서버 IP&gt;:/home/annual-leave/</code></p>
+<p><strong class="step">root 접속이 막힌 서버</strong><br>
+<code>PermitRootLogin no</code> 인 서버는 root 로 옮길 수 없다. 접속하는 계정의 홈 폴더로 옮긴 뒤 서버에서 <code>sudo -i</code> 로 root 가 되어 제자리로 옮기고 주인을 root 로 바꾼다.</p>
+<pre><code>mv /home/&lt;계정&gt;/annual-leave-release.tar /home/annual-leave/
+chown root:root /home/annual-leave/annual-leave-release.tar &amp;&amp; chmod 644 /home/annual-leave/annual-leave-release.tar</code></pre>
+<p class="small"><code>mv</code> 는 주인을 바꾸지 않아, 그대로 두면 그 계정이 풀기 전에 묶음을 바꿔 둘 수 있다. Docker 설치 파일도 같은 방법으로 <code>docker-packages/</code> 에 옮기고 <code>chown root:root</code>·<code>chmod 644</code> 를 한다.</p>
 <p><strong class="step">옮긴 뒤 확인</strong></p>
 <pre><code>cd /home/annual-leave
 ls -l . docker-packages    <span class="cm"># 파일이 다 왔는지, 크기가 0 이 아닌지</span></code></pre>
@@ -1196,14 +1201,28 @@ docker compose version           <span class="cm"># "Docker Compose version v2�
 
 <p><strong class="step">① 풀기</strong></p>
 <pre><code>cd /home/annual-leave
-tar xf annual-leave-release.tar</code></pre>
+tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar</code></pre>
 <p><strong>아무것도 출력되지 않고 끝나야 한다.</strong> <code>unexpected EOF</code> 가 나오면 <a href="#s3-13-docker-eof"><strong>3-13-4</strong></a>를 본다.</p>
 
 <p><strong class="step">② 폴더 확인</strong><br>
 풀린 <code>annual-leave</code> 폴더에 파일이 다 있는지 본다.</p>
-<pre><code>ls -l annual-leave</code></pre>
-<p><strong><code>images.tar</code>, <code>docker-compose.prod.yml</code>, <code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code> 다섯 개가 나와야 한다.</strong> 이 폴더(<code>/home/annual-leave/annual-leave</code>)가 <strong>설치 폴더</strong>다. <span class="dim">이후 <code>.env</code>, <code>secrets/</code>, <code>backups/</code> 도 이 안에 생긴다.</span></p>
+<pre><code>ls -ld annual-leave     <span class="cm"># drwxr-xr-x … root root … annual-leave</span>
+ls -l annual-leave</code></pre>
+<p><strong><code>images.tar</code>, <code>docker-compose.prod.yml</code>, <code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code> 다섯 개가 모두 <code>-rw-r--r-- … root root</code> 로 나와야 한다.</strong> 이 폴더(<code>/home/annual-leave/annual-leave</code>)가 <strong>설치 폴더</strong>다. <span class="dim">이후 <code>.env</code>, <code>secrets/</code>, <code>backups/</code> 도 이 안에 생긴다.</span></p>
 <p class="small">설치 폴더 이름 <code>annual-leave</code> 는 바꾸지 않는다. DB 볼륨 이름(<code>annual-leave_pgdata</code>)이 폴더 이름에서 만들어지므로, 바꾸면 기존 DB 를 찾지 못한다.</p>
+<ul>
+  <li><strong>풀기 옵션 <code>--no-same-owner --no-same-permissions</code> 는 빼지 않는다.</strong> 묶음에 적힌 주인·권한 대신 root 소유와 root 의 기본 권한(폴더 755·파일 644)으로 푼다. 서버의 다른 계정이 root 가 실행할 스크립트·compose·이미지를 고칠 수 없게 하는 이중 장치다(2026-11-20 점검 M3). 묶음 자체도 755/644·root 로 만들어진다(<a href="#s3-2"><strong>3-2</strong></a>).</li>
+  <li><code>install.sh</code>·<code>setup.sh</code> 는 시작할 때 설치 폴더·스크립트·compose·<code>images.tar</code>·<code>.env</code>·<code>secrets/</code> 가 root 소유가 아니거나 그룹·다른 사람이 쓸 수 있으면 멈춘다(<code>install-common.sh</code> <code>check_install_perms</code>, <a href="#s3-13-48"><strong>3-13-48</strong></a>).</li>
+  <li><code>/home/annual-leave</code> 도 root 소유·755 여야 한다. 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 스크립트가 경고한다(<a href="#s3-13-49"><strong>3-13-49</strong></a>).</li>
+</ul>
+<p><strong class="step">예전 묶음을 옵션 없이 푼 서버</strong><br>
+2026-11-20 전에 만든 묶음을 <code>tar xf</code> 로 풀었으면 설치 폴더가 <code>drwxrwxrwx</code>, 파일이 <code>-rw-rw-rw-</code> 로 남아 있다. 다른 계정이 파일을 고치지 않았는지 먼저 확인하고(걱정되면 새 묶음을 위 명령으로 다시 풀어 덮어쓴다) root 로 바로잡는다.</p>
+<pre><code>cd /home/annual-leave
+ls -ld annual-leave; ls -la annual-leave annual-leave/secrets
+chmod -R go-w annual-leave
+chown root:root annual-leave annual-leave/docker-compose.prod.yml annual-leave/install.sh annual-leave/setup.sh annual-leave/install-common.sh
+<span class="cm"># images.tar 가 아직 남아 있으면: chown root:root annual-leave/images.tar</span></code></pre>
+<p class="small">주인을 <code>-R</code> 로 한꺼번에 바꾸지 않는다. <code>backups/</code> 는 앱 계정(uid 10001) 소유여야 한다. <code>.env</code> 와 <code>secrets/</code> 는 root 소유가 맞으며, 아니면 내용을 확인한 뒤 <code>chown root:root annual-leave/.env</code>, <code>chown -R root:root annual-leave/secrets</code>.</p>
 </section>
 
 <section class="card">
@@ -1388,7 +1407,8 @@ docker image tag annual-leave-web:latest annual-leave-web:old</code></pre>
 <p><strong class="step">④ 풀기</strong><br>
 새 묶음을 같은 자리에 푼다.</p>
 <pre><code>cd /home/annual-leave
-tar xf annual-leave-release.tar</code></pre>
+tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar
+ls -ld annual-leave     <span class="cm"># drwxr-xr-x … root root</span></code></pre>
 <p><strong>묶음에 든 파일만 바뀌고 <code>.env</code>, <code>secrets/</code>, <code>backups/</code> 는 그대로 남는다.</strong> <span class="dim"><code>docker-compose.prod.yml</code> 을 직접 고쳐 썼다면 덮어써지므로 다시 고친다.</span></p>
 
 <p><strong class="step">⑤ setup.sh 로 다시 켜기</strong></p>
@@ -1417,7 +1437,7 @@ docker image tag annual-leave-web:old annual-leave-web:latest
 docker compose -f docker-compose.prod.yml up -d</code></pre></td></tr>
   <tr><td>DB 구조가 바뀌었다<br>(<code>Successfully applied</code>)</td><td><strong>이미지만 되돌리면 안 된다.</strong> 옛 버전은 바뀐 DB 를 몰라 켜지지 않거나 저장할 때 오류가 난다. 위 두 줄로 이름표를 되돌린 뒤, ②의 백업을 서버 명령으로 넣고(<a href="#s10-2">10-2 장</a> "앱이 켜지지 않을 때 서버에서 직접 복원" 1~5단계) <code>up -d</code> 로 켠다. <span class="dim">화면 복원은 쓸 수 없다. 새 버전 화면에서 복원하면 Flyway 가 DB 를 다시 새 구조로 바꾼다.</span></td></tr>
 </table>
-<p class="small">backend 가 새로 만들어지지 않고 그대로면 <code>docker compose -f docker-compose.prod.yml up -d --force-recreate backend web</code>. 새 버전이 <code>docker-compose.prod.yml</code> 이나 설치 스크립트도 바꿨다면, ①의 옛 묶음을 <code>tar xf annual-leave-release.old.tar</code> 로 풀고 <code>bash setup.sh</code> 를 실행해 옛 이미지와 함께 되돌린다.</p>
+<p class="small">backend 가 새로 만들어지지 않고 그대로면 <code>docker compose -f docker-compose.prod.yml up -d --force-recreate backend web</code>. 새 버전이 <code>docker-compose.prod.yml</code> 이나 설치 스크립트도 바꿨다면, ①의 옛 묶음을 <code>/home/annual-leave</code> 에서 <code>tar --no-same-owner --no-same-permissions -xf annual-leave-release.old.tar</code> 로 풀고(2026-11-20 전 옛 묶음도 이 옵션이면 root 소유·755/644 로 풀린다) <code>bash setup.sh</code> 를 실행해 옛 이미지와 함께 되돌린다.</p>
 <p class="small">2026-11-20 전 버전에서 바꾸면 ⑤가 컨테이너를 새로 만들어 망 둘(<code>annual-leave_front</code>·<code>annual-leave_back</code>)에 붙인다(<a href="#s6-13">6-13 장</a>). 데이터는 그대로다. 예전 망 <code>annual-leave_default</code> 는 남아 있어도 되고, 지우려면 <code>docker network rm annual-leave_default</code>.</p>
 </section>
 
@@ -1880,6 +1900,30 @@ bash setup.sh init-db</code></pre>
   </div>
 </div>
 
+<h4 class="tip-group" id="s3-13-perms">설치 폴더 권한과 정리 <span class="tag">PERMISSIONS</span></h4>
+<div class="tips">
+  <div class="tip" id="s3-13-48">
+    <div class="tip-head" id="s3-13-perm-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-48</span> <code>install.sh</code>·<code>setup.sh</code> 가 "다른 계정이 고칠 수 있어 멈춥니다"로 멈춘다.</span></div>
+    <p><strong>원인</strong> 설치 폴더·스크립트·compose·<code>images.tar</code>·<code>.env</code>·<code>secrets/</code> 중 주인이 root 가 아니거나 그룹·다른 사람이 쓸 수 있는 것이 있다(함께 나온 목록, <code>check_install_perms</code>). 2026-11-20 전 묶음을 옵션 없이 푼 경우다. 아무것도 바꾸지 않고 멈춘다.</p>
+    <p><strong>해결</strong> <a href="#s3-5"><strong>3-5</strong></a> "예전 묶음을 옵션 없이 푼 서버"대로 바로잡고 다시 실행한다.</p>
+  </div>
+  <div class="tip" id="s3-13-49">
+    <div class="tip-head" id="s3-13-perm-parent"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-49</span> "설치 폴더를 품은 폴더(…)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있습니다" 경고.</span></div>
+    <p><strong>원인</strong> <code>/home/annual-leave</code> 를 다른 계정이 쓸 수 있다. 설치 폴더를 통째로 바꿔치기할 수 있다. 경고만 하고 계속한다.</p>
+    <p><strong>해결</strong> 서버 담당자와 확인하고 <code>chown root:root /home/annual-leave &amp;&amp; chmod 755 /home/annual-leave</code>.</p>
+  </div>
+  <div class="tip" id="s3-13-50">
+    <div class="tip-head" id="s3-13-uid10001"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-50</span> "이 서버에 uid 10001 계정(…)이 있습니다" 경고.</span></div>
+    <p><strong>원인</strong> 컨테이너 앱 계정(uid 10001)과 같은 번호의 서버 계정(사내 LDAP 계정 등)이 있다. 백업 폴더 주인이 uid 10001 이라 그 계정도 백업을 읽고 <code>import/</code> 에 파일을 넣을 수 있다(2026-11-20 점검 L9). 경고만 하고 계속한다.</p>
+    <p><strong>해결</strong> 누가 쓰는 계정인지 서버 담당자와 확인한다.</p>
+  </div>
+  <div class="tip" id="s3-13-51">
+    <div class="tip-head" id="s3-13-init-leftover"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-51</span> "지난번 DB 만들기가 도중에 끊겨 남은 임시 폴더를 지웠습니다" / "남은 임시 컨테이너(leave-postgres-init)를 멈추고 지웠습니다" 경고.</span></div>
+    <p><strong>원인</strong> 지난번 <code>setup.sh</code> 의 DB 만들기(<code>init-db</code>)가 강제로 끝나 평문 임시 파일(<code>secrets/.init.*</code>)이나 임시 컨테이너가 남았다. <code>init-db</code> 는 HUP·INT·TERM 에서도 정리하지만 <code>kill -9</code> 나 전원 끊김은 막을 수 없어 다음 실행 때 지운다(2026-11-20 점검 L7).</p>
+    <p><strong>해결</strong> 그대로 이어 간다. DB 볼륨 상태는 <code>setup.sh</code> 가 이어서 확인한다(<a href="#s3-13-db-partial"><strong>3-13-14</strong></a>).</p>
+  </div>
+</div>
+
 </section>
 
 <!-- ===================================================== -->
@@ -2255,7 +2299,7 @@ logging:
   <tr><td><code>holidays</code></td><td>공휴일</td><td>암호문 칸이 없어 SQL 로 직접 넣어도 된다(<a href="#s3-9">3-9 장</a>)</td></tr>
   <tr><td rowspan="2" class="area">포상</td><td><code>award_items</code></td><td>일반 포상 항목</td><td>일수 0.5~30</td></tr>
   <tr><td><code>leave_awards</code></td><td>포상 신청·부여 기록</td><td>항목 이름·일수를 복사해 두어 항목이 바뀌어도 기록은 그대로. 사유는 암호문</td></tr>
-  <tr><td rowspan="2" class="area">휴직</td><td><code>absence_types</code></td><td>휴직 종류(V38)</td><td>이름 고유. 구분(법정·약정), 연차 계산(출근으로 봄·비율로 줄임), 한 번 신청의 최대 기간(숫자 + 일·개월, 둘 다 비우면 제한 없음), 사유 필수. 기본 5종은 V38 이 한 번만 넣는다(<a href="#s8-17">8-17 장</a>)</td></tr>
+  <tr><td rowspan="2" class="area">휴직</td><td><code>absence_types</code></td><td>휴직 종류(V38)</td><td>이름 고유. 구분(법정·약정), 연차 계산(출근으로 봄·비율로 줄임), 한 번 신청의 최대 기간(숫자 + 일 1~3650·개월 1~120, 둘 다 비우면 한 번에 10년), 사유 필수. 기본 5종은 V38 이 한 번만 넣는다(<a href="#s8-17">8-17 장</a>)</td></tr>
   <tr><td><code>leave_of_absences</code></td><td>휴직 기록(신청·직접 등록)</td><td>종류 이름·구분·연차 계산을 신청 시점 값으로 복사해 두어 종류를 바꾸거나 지워도 기록은 그대로(<code>type_id</code> 만 NULL). 사유·반려 사유·취소 사유는 암호문, 기간은 평문 DATE</td></tr>
   <tr><td rowspan="4" class="area">일정·알림</td><td><code>calendar_events</code></td><td>일정</td><td>제목·내용은 암호문. 휴가에서 생긴 일정은 <code>leave_request_id</code> 로 연결</td></tr>
   <tr><td><code>calendar_event_attendees</code></td><td>일정 참석 대상</td><td>부서 또는 직원 중 하나</td></tr>
@@ -2393,7 +2437,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
 <p>확정(승인)된 휴직 기간이 오늘(서울 날짜)을 덮는 직원은 비밀번호가 맞아도 들어가지 못한다(<a href="#s8-17">8-17 장</a>). 판단은 <code>absence/AbsenceStatusLookup.currentAbsence</code> 한 곳에서 한다. 대기 중인 휴직 신청은 막지 않는다.</p>
 <ul>
   <li>로그인: 비밀번호를 확인한 <strong>뒤에만</strong> 휴직을 본다. 틀린 비밀번호에는 휴직 사실이 드러나지 않는다. 휴직이면 세션을 만들지 않고 403 <code>ABSENCE_LOGIN_BLOCKED</code> 로 "휴직 기간(시작일 ~ 종료일)에는 이용할 수 없습니다. 인사관리자에게 문의하세요."를 답한다. 실패 횟수는 되돌리지 않고(<code>tryAcquire</code> 에서 센 그대로), 이벤트 로그에 "로그인 거부(휴직 중)"를 남긴다.</li>
-  <li>이미 열린 세션: <code>AccountStateFilter</code> 가 허용 목록(<code>ALLOWED_DURING_ABSENCE</code>: 로그인, csrf, 로그아웃, 자동 로그아웃) 밖의 요청을 403 <code>ABSENCE_LOGIN_BLOCKED</code> 로 막는다. <code>/api/auth/me</code> 도 막는다. 열어 두면 새로 고친 화면이 로그인된 것으로 보고 들어왔다가 다음 요청마다 쫓겨나기 때문이다. 이때 세션은 지우지 않아 여러 탭이 같은 안내를 받는다.</li>
+  <li>이미 열린 세션: <code>AccountStateFilter</code> 가 허용 목록(<code>ALLOWED_DURING_ABSENCE</code>: 로그인, csrf, 로그아웃, 자동 로그아웃, 비밀번호 재설정 요청·확인·변경(<code>POST /api/auth/password-reset/request·check·confirm</code>, 2026-11-20 점검 L2)) 밖의 요청을 403 <code>ABSENCE_LOGIN_BLOCKED</code> 로 막는다. <code>/api/auth/me</code> 도 막는다. 열어 두면 새로 고친 화면이 로그인된 것으로 보고 들어왔다가 다음 요청마다 쫓겨나기 때문이다. 이때 세션은 지우지 않아 여러 탭이 같은 안내를 받는다.</li>
   <li>휴직이 확정되거나 종료일이 바뀐 뒤 그 휴직이 오늘을 덮으면 커밋 뒤 그 사람의 세션을 모두 끊는다(<code>LeaveOfAbsenceService.endSessionsAfterCommit</code> → <code>SessionTerminator.terminateAll</code>).</li>
   <li>화면: <code>api/client.ts</code> 가 로그인 요청이 아닌 곳에서 403 <code>ABSENCE_LOGIN_BLOCKED</code> 를 받으면 <code>signOutForAbsence</code> 로 로그인 화면에 보내고, 로그인 화면은 서버 문구(휴직 기간 포함)를 전체 안내로 띄운다(<code>store/auth.ts</code> 의 <code>absenceBlock</code>).</li>
 </ul>
@@ -2620,6 +2664,8 @@ IP: HttpServletRequest.getRemoteAddr()
 │     /api/auth/login, /api/auth/csrf, /api/auth/password-reset/**, /api/license,
 │     /swagger-ui/**, /swagger-ui.html, /v3/api-docs/**(운영에서는 꺼짐), /actuator/health(3-12 장)
 │   /actuator/info, /actuator/info/** → SYSTEM_ADMIN 만(ACTUATOR_INFO_PATHS, 로그인 안 했으면 401, 그 밖 403)
+│   POST /api/employees/import, /api/employees/import/** → HR_ADMIN 이상(IMPORT_UPLOAD_PATHS)
+│     multipart 는 @PreAuthorize 전에 본문을 읽어 메모리에 올리므로 다른 권한은 여기서 403(2026-11-20 점검 M2)
 │   /api/** → authenticated
 │   그 밖(화면 파일) → permitAll
 │   ※ GET /api/backups/status 는 보안 필터보다 앞선 MaintenanceFilter 가 로그인 없이 답한다(6-7 장)
@@ -3075,7 +3121,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ol>
   <li>비활성 종류는 직원 신청이면 <code>LEAVE_TYPE_NOT_FOUND</code> "사용할 수 없는 휴가 종류입니다.", 직접 등록이면 <code>LEAVE_TYPE_DISABLED</code>. 정책이 단위를 허용하지 않으면 둘 다 <code>LEAVE_TYPE_DISABLED</code>. 이 검사는 <code>plan()</code> 이 아니라 부르는 쪽(<code>create</code>·<code>register</code>)에 있다.</li>
   <li>종료일 &lt; 시작일, 또는 반차·시간차가 하루를 넘으면 <code>LEAVE_INVALID_PERIOD</code>.</li>
-  <li><code>validateDateRange</code>: 시작일이 오늘보다 앞이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외, 오늘 시작은 가능). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다." 직접 등록은 바로 앞 연차 기간 시작일보다 앞도 <code>LEAVE_INVALID_PERIOD</code>(<a href="#s8-4-old-period">8-4 장</a>). 입사일 자체는 오늘까지만 받는다(직원 등록·수정·엑셀 등록, 400 "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝이며 넘으면 <code>LEAVE_DATE_TOO_FAR</code>. 이어서 <code>AbsenceStatusLookup.approvedOverlapping</code> 이 승인된 휴직과 하루라도 겹치면 <code>LEAVE_INVALID_PERIOD</code> "휴직 기간(시작일 ~ 종료일)에는 휴가를 신청할 수 없습니다."로 막는다. 인사 직접 등록도 막고, 결재 대기 휴직은 보지 않는다(휴직이 확정될 때 겹치는 휴가를 정리한다, <a href="#s8-17">8-17 장</a>).</li>
+  <li><code>validateDateRange</code>: 시작일이 오늘보다 앞이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외, 오늘 시작은 가능). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다." 직접 등록은 바로 앞 연차 기간 시작일보다 앞도 <code>LEAVE_INVALID_PERIOD</code>(<a href="#s8-4-old-period">8-4 장</a>). 입사일 자체는 오늘까지만 받는다(직원 등록·수정·엑셀 등록, 400 "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝이며 넘으면 <code>LEAVE_DATE_TOO_FAR</code>. 이어서 <code>AbsenceStatusLookup.approvedOverlapping</code> 이 승인된 휴직과 하루라도 겹치면 <code>LEAVE_INVALID_PERIOD</code> "휴직 기간(시작일 ~ 종료일)에는 휴가를 신청할 수 없습니다."로 막는다. 이어서 <code>pendingOverlapping</code> 이 결재 대기 휴직과 겹치면 <code>LEAVE_INVALID_PERIOD</code> "결재 대기 중인 휴직 기간(시작일 ~ 종료일)에는 휴가를 신청할 수 없습니다. 휴직이 반려되거나 취소되면 신청할 수 있습니다."로 막는다(2026-11-20 점검 L5). 둘 다 인사 직접 등록도 막는다. 반대로 휴가가 있는 날에 휴직을 신청하는 것은 되고, 휴직이 확정될 때 겹치는 휴가를 정리한다(<a href="#s8-17">8-17 장</a>).</li>
   <li>시간차: 시간 수 1~3, 시작 시각 필수, 자정 넘김 금지.</li>
   <li>시작일은 근무일이어야 한다. 중간·끝의 주말·공휴일은 허용되며 일수에 세지 않는다. 근무일이 0 이면 <code>LEAVE_INVALID_PERIOD</code>.</li>
   <li>경조사·공가 규정: 종류에 규칙이 있으면 하나를 꼭 고르고, 0.5일 규칙은 반차 지정 필수, 1일 이상 규칙은 반차 지정 불가. 규칙 없는 종류에 규칙을 보내거나 종류에 맞지 않는 규칙이면 <code>LEAVE_SPECIAL_RULE_INVALID</code>. 규칙 일수 초과 <code>LEAVE_SPECIAL_RULE_EXCEEDED</code>. 연간 한도(<code>annualLimit</code>, 시작일 기준 1~12월, 대기·승인·취소요청 건 포함) 초과 <code>LEAVE_SPECIAL_RULE_LIMIT</code>. 규칙 없는 종일 종류(병가 등)에 오전·오후를 보내면 <code>LEAVE_INVALID_PERIOD</code> "○○는 오전·오후를 따로 고를 수 없습니다."</li>
@@ -3273,7 +3319,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>이름</td><td>앞뒤 공백을 뺀 1~60자, 고유. 같은 이름이면 409 <code>CONFLICT</code> "'이름' 휴직 종류가 이미 있습니다."</td></tr>
   <tr><td>구분(<code>AbsenceCategory</code>)</td><td>STATUTORY(법정) / CONTRACTUAL(약정). 표시용</td></tr>
   <tr><td>연차 계산(<code>countsAsAttendance</code>)</td><td>true = 출근으로 봄(연차 영향 없음) / false = 휴직한 근무일 비율만큼 줄임(아래 "연차 계산")</td></tr>
-  <tr><td>최대 기간(<code>maxAmount</code> + <code>maxUnit</code>)</td><td>한 번 신청의 상한. 둘 다 채우거나 둘 다 비운다(비우면 종류 제한 없음). 일 1~3650, 개월 1~120(<code>AbsenceMaxUnit</code>)</td></tr>
+  <tr><td>최대 기간(<code>maxAmount</code> + <code>maxUnit</code>)</td><td>한 번 신청의 상한. 둘 다 채우거나 둘 다 비운다(비우면 한 번에 10년, <code>DEFAULT_MAX_YEARS</code>. 화면에는 "10년(기본)"). 일 1~3650, 개월 1~120(<code>AbsenceMaxUnit</code>, DB 제약 <code>chk_absence_types_max_amount</code> 1~3650)</td></tr>
   <tr><td>사유 필수(<code>reasonRequired</code>)</td><td>true 면 신청·직접 등록에 사유가 없을 때 400 <code>ABSENCE_REASON_REQUIRED</code> "{종류}은/는 사유를 입력해야 합니다."</td></tr>
   <tr><td>순서(<code>sortOrder</code>)</td><td>표시 순서. <code>PUT /api/absence-types/order</code> 는 모든 종류의 id 를 보내야 한다</td></tr>
 </table>
@@ -3281,9 +3327,9 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><th>기본 종류(V38 이 한 번만 넣음)</th><th>구분</th><th>연차 계산</th><th>최대 기간</th><th>사유 필수</th><th>근거</th></tr>
   <tr><td>육아휴직</td><td>법정</td><td>출근으로 봄</td><td>18개월</td><td>-</td><td>근로기준법 제60조 제6항. 부모 조건을 시스템이 모르므로 최대치</td></tr>
   <tr><td>가족돌봄휴직</td><td>법정</td><td>비율로 줄임</td><td>90일</td><td>-</td><td>남녀고용평등법 제22조의2(연 합계 90일). 시스템은 한 번 신청만 막고, 결재 화면에 같은 해 같은 종류 사용 일수를 보여 준다</td></tr>
-  <tr><td>업무상 재해 휴직</td><td>법정</td><td>출근으로 봄</td><td>없음</td><td>-</td><td>근로기준법 제60조 제6항</td></tr>
-  <tr><td>병역 휴직</td><td>법정</td><td>비율로 줄임</td><td>없음</td><td>-</td><td>병역법 제74조, 법제처 해석 20-0289(소정근로일수에서 뺌)</td></tr>
-  <tr><td>약정 휴직(개인 사유)</td><td>약정</td><td>비율로 줄임</td><td>없음</td><td>O</td><td>회사와 약정한 휴직</td></tr>
+  <tr><td>업무상 재해 휴직</td><td>법정</td><td>출근으로 봄</td><td>없음(10년)</td><td>-</td><td>근로기준법 제60조 제6항</td></tr>
+  <tr><td>병역 휴직</td><td>법정</td><td>비율로 줄임</td><td>없음(10년)</td><td>-</td><td>병역법 제74조, 법제처 해석 20-0289(소정근로일수에서 뺌)</td></tr>
+  <tr><td>약정 휴직(개인 사유)</td><td>약정</td><td>비율로 줄임</td><td>없음(10년)</td><td>O</td><td>회사와 약정한 휴직</td></tr>
 </table>
 <ul>
   <li>쓰인 종류도 지우거나 바꿀 수 있다. 기록은 신청 시점의 이름·구분·연차 계산을 사본으로 가지고 있어 그대로이고, 지우면 기록의 <code>type_id</code> 만 NULL 이 된다. 기본 종류는 마이그레이션에서만 넣으므로 지운 종류는 다시 켜도 되살아나지 않는다.</li>
@@ -3294,16 +3340,20 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>규칙</th><th>신청(사원)</th><th>직접 등록(HR)</th><th>오류</th></tr>
   <tr><td>시작일·종료일 입력, 종료일 ≥ 시작일</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_INVALID_PERIOD</code></td></tr>
-  <tr><td>한 건 절대 상한: 종료일 ≤ 시작일 + 10년 − 1일(<code>MAX_SPAN_YEARS</code>, 설정 칸 없음)</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_MAX_PERIOD_EXCEEDED</code> "휴직은 한 번에 최대 10년까지 신청·등록할 수 있습니다."</td></tr>
+  <tr><td>날짜는 9999-12-31 까지(<code>MAX_DATE_YEAR</code>)</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_INVALID_PERIOD</code> "휴직 날짜는 9999-12-31까지 입력할 수 있습니다."</td></tr>
+  <tr><td>시작일 ≤ 오늘(서울) + 10년(<code>MAX_START_YEARS</code>, <code>requireStartWithinLimit</code>)</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_INVALID_PERIOD</code> "휴직 시작일은 YYYY-MM-DD까지(오늘부터 10년) 입력할 수 있습니다."</td></tr>
   <tr><td>시작일 ≥ 오늘</td><td class="ox">O</td><td class="ox">X(지난 날짜 가능)</td><td>400 <code>ABSENCE_INVALID_PERIOD</code> "휴직은 오늘부터 신청할 수 있습니다."</td></tr>
   <tr><td>시작일 ≥ 입사일</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_INVALID_PERIOD</code> "휴직 시작일은 입사일(…)보다 앞설 수 없습니다."</td></tr>
-  <tr><td>종류의 최대 기간(<code>maxEndOf</code>)</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_MAX_PERIOD_EXCEEDED</code> "{종류}은/는 한 번에 최대 N개월까지 신청할 수 있습니다(시작일에 시작하면 마지막 날까지)."</td></tr>
+  <tr><td>종류의 최대 기간(<code>typeMaxEnd</code>, 비었으면 10년)</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_MAX_PERIOD_EXCEEDED</code> "{종류}은/는 한 번에 최대 N개월까지 신청할 수 있습니다(시작일에 시작하면 마지막 날까지)." 비었으면 "{종류}은/는 최대 기간을 정하지 않아 한 번에 최대 10년까지 신청할 수 있습니다(…)."</td></tr>
+  <tr><td>한 건 절대 상한: 종료일 ≤ 시작일부터 120개월(<code>MAX_SPAN_YEARS</code>, 설정 칸 없음)</td><td class="ox">O</td><td class="ox">O</td><td>400 <code>ABSENCE_MAX_PERIOD_EXCEEDED</code> "휴직은 한 번에 최대 10년까지 신청·등록할 수 있습니다."</td></tr>
   <tr><td>그 직원의 대기·승인 휴직과 겹침(맞닿는 것은 허용)</td><td class="ox">O</td><td class="ox">O</td><td>409 <code>ABSENCE_OVERLAP</code></td></tr>
   <tr><td>관리 전용 계정·퇴사자</td><td class="ox">X</td><td class="ox">X</td><td>400 <code>INVALID_INPUT</code></td></tr>
 </table>
 <ul>
   <li>최대 기간의 마지막 날: 일 N 이면 시작일 + (N − 1)일. 개월 N 이면 N개월 뒤 같은 날의 전날이고, 그 달에 같은 날이 없으면 그 달 말일이다(민법 제160조 제3항. 2027-01-15 + 18개월 → 2028-07-14, 2027-01-31 + 1개월 → 2027-02-28).</li>
-  <li>10년 상한은 종류 상한이 비어 있어도 걸리며, 연차 미리보기가 9999년 같은 종료일로 연도마다 도는 것을 막으려고 신청·등록·연장·승인과 모든 미리보기에서 계산 전에 먼저 본다(2026-11-19 점검).</li>
+  <li>표의 순서가 검사 순서다(<code>checkPeriod</code>). 종류를 알면 종류 상한(비었으면 10년)을 한 건 절대 상한보다 먼저 본다. 둘 다 10년이라 같은 날에 걸리면 종류 이름과 마지막 날이 든 안내가 낫기 때문이다. "휴직은 한 번에 최대 10년…"은 종류를 모를 때(종류를 고르지 않은 미리보기, 종류가 지워진 휴직의 연장·승인)만 나온다.</li>
+  <li>절대 상한은 연차 미리보기가 9999년 같은 종료일로 연도마다 도는 것을 막으려고 신청·등록·연장·승인과 모든 미리보기에서 계산 전에 본다(2026-11-19 점검). 새 신청·등록 미리보기는 시작일 상한도 본다. 기록된 휴직의 미리보기는 시작일 상한을 보지 않는다(이미 있는 기록).</li>
+  <li>시작일 상한은 겹치지 않는 하루짜리 결재 대기 휴직을 9999년까지 끝없이 신청해 건마다 결재자에게 알림·메일이 가는 것을 막는다(2026-11-20 점검 L1). 화면의 시작일 칸에는 상한이 없고 서버 안내로 막는다.</li>
   <li>사유는 앞뒤 공백을 빼고 500자까지(<code>AbsenceDtos.REASON_MAX</code>). 반려·취소 사유는 필수다.</li>
 </ul>
 
@@ -3313,10 +3363,10 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>신규 → PENDING</td><td>사원 신청 <code>POST /api/absences</code></td><td>본인만. 결재자에게 알림·메일. 결재자가 아무도 없고 본인 결재 대상도 아니면 신청자에게 <code>ABSENCE_NO_APPROVER</code> 알림과 응답 경고</td></tr>
   <tr><td>신규 → APPROVED(자동)</td><td>사원 신청</td><td>휴가와 같은 자동 승인(<code>ApprovalRouting.autoApprovalOf</code>: 본인 결재 대상, 결재 팀장 부서의 <code>auto_approve_requests</code>, 팀장 공석이면 최상위 부서 스위치)이면 신청과 함께 승인. 감사 <code>auto_approve</code></td></tr>
   <tr><td>신규 → APPROVED</td><td>HR 직접 등록 <code>POST /api/absences/register</code></td><td>결재 없이 확정. 본인 등록이면 감사 <code>self_register_absence</code></td></tr>
-  <tr><td>PENDING → APPROVED</td><td>결재자 <code>/{id}/approve</code>, 팀 자동 승인 스위치를 켤 때</td><td>퇴사자면 409 <code>CONFLICT</code> "퇴사한 직원의 휴직은 승인할 수 없습니다. 반려해 주세요." 기간 규칙(입사일·지금 종류의 최대 기간·10년, 늦은 승인은 허용)과 승인된 휴직과의 겹침을 다시 본다. 본인 승인은 감사 <code>self_approve</code></td></tr>
+  <tr><td>PENDING → APPROVED</td><td>결재자 <code>/{id}/approve</code>, 팀 자동 승인 스위치를 켤 때</td><td>퇴사자면 409 <code>CONFLICT</code> "퇴사한 직원의 휴직은 승인할 수 없습니다. 반려해 주세요." 기간 규칙(입사일·시작일이 오늘부터 10년 안·지금 종류의 최대 기간(비었으면 10년)·한 건 10년, 늦은 승인은 허용)과 승인된 휴직과의 겹침을 다시 본다. 본인 승인은 감사 <code>self_approve</code></td></tr>
   <tr><td>PENDING → REJECTED</td><td>결재자 <code>/{id}/reject</code></td><td>사유 필수(<code>ABSENCE_REASON_REQUIRED</code> "반려 사유를 입력해 주세요.")</td></tr>
   <tr><td>PENDING → WITHDRAWN</td><td>본인 <code>/{id}/withdraw</code></td><td>남의 신청은 403 <code>FORBIDDEN</code> "본인 신청만 철회할 수 있습니다." 결재자에게 알림만</td></tr>
-  <tr><td>APPROVED 유지, 종료일 변경</td><td>HR <code>/{id}/end-date</code></td><td>조기 복직(앞당김)·연장(늘림). 새 종료일 ≥ 시작일, 지금 종료일과 달라야 한다. 연장은 10년 상한 → <strong>지금 종류</strong>의 최대 기간(종류가 지워졌으면 제한 없음) → 겹침 순으로 본다. 횟수 제한은 없다. 퇴사자면 409</td></tr>
+  <tr><td>APPROVED 유지, 종료일 변경</td><td>HR <code>/{id}/end-date</code></td><td>조기 복직(앞당김)·연장(늘림). 새 종료일 ≥ 시작일, 지금 종료일과 달라야 한다. 연장은 <strong>지금 종류</strong>의 최대 기간(비었으면 10년, 종류가 지워졌으면 이 단계 없음) → 한 건 10년 → 겹침 순으로 본다. 횟수 제한은 없다. 퇴사자면 409</td></tr>
   <tr><td>APPROVED → CANCELLED</td><td>HR <code>/{id}/cancel</code></td><td>사유 필수. 퇴사자면 409</td></tr>
 </table>
 <ul>
@@ -3415,7 +3465,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
            └ MaintenanceMode.runDataJob → LeaveGrantService.regrantForAbsence
 
 POST /api/absences/{id}/end-date           (HR)
-└ changeEndDate → 연장이면 10년·지금 종류 상한·겹침 → messenger.extended/shortened
+└ changeEndDate → 연장이면 지금 종류 상한(비면 10년)·한 건 10년·겹침 → messenger.extended/shortened
   → 감사 상세 "… · 종료일 A → B (연장)/(조기 복직)" → onConfirmedRangeChanged(늘어난 날만 휴가 정리)</code></pre>
 <p class="small">검사: <code>LeaveOfAbsenceServiceTest</code>, <code>LeaveOfAbsenceTest</code>, <code>AbsenceTypeServiceTest</code>, <code>AbsenceTypeMigrationTest</code>(Docker), <code>LeaveOfAbsenceControllerAccessTest</code>, <code>AbsenceTypeControllerAccessTest</code>, <code>AccountStateFilterAbsenceTest</code>, <code>AuthServiceAbsenceLoginTest</code>, <code>LeaveRequestServiceAbsenceTest</code>, <code>LeaveRequestServiceAbsenceConflictTest</code>, <code>AbsenceAccrualReductionTest</code>, <code>AbsenceAccrualEffectsTest</code>, <code>AbsenceMessengerTest</code>, <code>LeaveReportServiceTest</code>, <code>EmployeeExcelServiceExportTest</code>, <code>LeavePromotionServiceTest</code>, <code>MailCcServiceTest</code>, <code>AnnouncementMessengerTest</code>, <code>TeamServiceAutoApprovalTest</code>.</p>
 
@@ -3527,11 +3577,11 @@ POST /api/absences/{id}/end-date           (HR)
   <li>파일명 <code>annual_leave_yyyyMMdd_HHmmss_{manual|auto|pre-restore}.dump</code> + 같은 이름의 <code>.json</code>(생성 시각, 종류, Flyway 버전, 크기, SHA-256). 임시 파일에 쓴 뒤 원자적으로 옮긴다.</li>
   <li>외부 덤프는 <code>&lt;dir&gt;/import/</code> 에 두면 IMPORTED 로 목록에 나타난다(화면 삭제 불가, 복원 시 <code>source=import</code>).</li>
   <li>동시 실행 1건(<code>BACKUP_IN_PROGRESS</code>). 자동 백업 실패 시 SYSTEM_ADMIN·HR 에게 알림, HR 에게 메일(시스템관리자는 메일을 받지 않는다, <a href="#s11-1">11-1 장</a>).</li>
-  <li>덤프는 따로 암호화하지 않는다(개인정보 칸은 이미 암호문). 복원하는 서버의 마스터 키가 덤프를 만든 서버와 같아야 읽힌다(<a href="#s6-10">6-10 장</a>). 화면 복원과 서버 명령 복원 모두 같다.</li>
+  <li>덤프는 따로 암호화하지 않는다(개인정보 칸은 이미 암호문). 복원하는 서버의 마스터 키가 덤프를 만든 서버와 같아야 읽힌다(<a href="#s6-10">6-10 장</a>). 화면 복원은 다른 키로 만든 덤프를 미리 거절하고(아래 검증), 서버 명령 복원에는 이 확인이 없어 복원은 되지만 개인정보 칸을 읽지 못한다.</li>
 </ul>
 <h4>복원(<code>RestoreService</code>, SYSTEM_ADMIN)</h4>
 <ol>
-  <li>검증: 사이드카 SHA-256 일치, <code>pg_restore --list</code> 성공, DB 버전 확인(사이드카 또는 덤프의 <code>flyway_schema_history</code>; 없으면 거부), 현재 앱보다 새 버전이면 거부(<code>BACKUP_NEWER_VERSION</code>). 백업의 마이그레이션 체크섬이 이 앱과 다르면 DB 를 건드리기 전에 거부한다(<code>BACKUP_INVALID_FILE</code>, <code>rejectChangedMigrations</code>; V1 예외는 <a href="#s5-1">5-1 장</a>).</li>
+  <li>검증: 사이드카 SHA-256 일치, <code>pg_restore --list</code> 성공, DB 버전 확인(사이드카 또는 덤프의 <code>flyway_schema_history</code>; 없으면 거부), 현재 앱보다 새 버전이면 거부(<code>BACKUP_NEWER_VERSION</code>). 백업의 마이그레이션 체크섬이 이 앱과 다르면 DB 를 건드리기 전에 거부한다(<code>BACKUP_INVALID_FILE</code>, <code>rejectChangedMigrations</code>; V1 예외는 <a href="#s5-1">5-1 장</a>). 이어서 <code>rejectOtherMasterKey</code>: <code>BackupService.encryptedEmployeeNameInDump</code> 가 덤프의 <code>employees</code> 에서 암호화된 이름 하나(시스템 계정 먼저)를 꺼내 지금 키로 풀어 보고, 풀리지 않으면 <code>BACKUP_INVALID_FILE</code> "다른 서버(다른 마스터 키)에서 만든 백업이라 복원할 수 없습니다. 이 백업을 쓰려면 그 서버의 secrets/master_key 가 이 서버에 있어야 합니다. DB 는 그대로입니다."로 거절한다. 꺼낼 값이 없으면(빈 표 등) 건너뛴다(2026-11-20 점검 L3). 앞으로 키 교체 기능을 만들면 여기서 옛 키도 시도해야 한다.</li>
   <li>점검 모드 시작(<code>MaintenanceMode.begin</code>). 이미 진행 중이면 409.</li>
   <li>데이터 작업 종료 대기(최대 1분, 넘으면 중단), 진행 중 요청 소진 대기(최대 30초).</li>
   <li>사전 백업(PRE_RESTORE). 실패하면 복원하지 않는다.</li>
@@ -4135,7 +4185,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><th>항목</th><th>규칙</th></tr>
   <tr><td>대상 요청</td><td>모든 컨트롤러의 POST, PUT, PATCH, DELETE. GET 은 경로가 <code>/export</code> 또는 <code>/download</code> 로 끝나는 것만(엑셀 내보내기는 POST 라 변경 요청으로 남는다)</td></tr>
   <tr><td>제외</td><td><code>/api/auth/**</code>(인증 서비스가 직접 기록), <code>POST /api/backups/{fileName}/restore</code>(복원 서비스가 복원 뒤에 기록)</td></tr>
-  <tr><td>성공·실패</td><td>예외 없이 끝나면 성공, 예외가 나면 실패이고 상세 뒤에 " · 사유"를 붙인다. <code>@Order(HIGHEST_PRECEDENCE)</code> 로 권한 검사 바깥에서 돌아 403 도 실패로 남는다.</td></tr>
+  <tr><td>성공·실패</td><td>예외 없이 끝나면 성공, 예외가 나면 실패이고 상세 뒤에 " · 사유"를 붙인다. 사유는 화면에 보인 안내(<code>BusinessException</code>)면 그 문장, 그 밖의 예외는 종류 이름(예: <code>DataIntegrityViolationException</code>)만이다. SQL·테이블·제약 이름 같은 원문은 서버 로그에만 둔다(2026-11-20 점검 L4). <code>@Order(HIGHEST_PRECEDENCE)</code> 로 권한 검사 바깥에서 돌아 403 도 실패로 남는다.</td></tr>
   <tr><td>행위자</td><td>로그인한 사용자(ID·이름). 없으면 "SYSTEM"</td></tr>
   <tr><td>동작(action)</td><td>경로 마지막 조각이 approve, reject, cancel, move, reactivate, password, grant, run, send, import, export, read-all, register, sync, withdraw, revoke 이면 그 동사(<code>cancel/approve</code>·<code>cancel/reject</code> 는 <code>cancel_approve</code>·<code>cancel_reject</code>), 아니면 HTTP 메서드(POST=생성, PUT=수정, PATCH=변경, DELETE=삭제). 화면 이름은 <code>AuditLabels</code></td></tr>
   <tr><td>대상(entity_type, entity_id)</td><td><code>/api/</code> 다음 조각(employees, leave-requests 등)과 경로의 숫자 변수(화면에는 <code>#14</code> 처럼 표시)</td></tr>
@@ -4338,6 +4388,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>400</td><td><code>@Valid</code> 실패. "입력값이 올바르지 않습니다." 칸별 문구는 화면에 안 보이는 <code>details</code> 에만 있다(아래 두 검사는 예외)</td></tr>
   <tr><td>400</td><td><code>@SingleLine(label)</code>(제어 문자, <code>Character.isISOControl</code>)과 <code>@PhoneNumber</code> 위반. 검사 문장이 그대로 <code>message</code> 로 나간다. 예: "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.", "전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요."(<code>GlobalExceptionHandler.USER_SENTENCE_CONSTRAINTS</code>)</td></tr>
   <tr><td>400</td><td>요청 형식 오류: 본문을 읽을 수 없음, 주소 조건 형식 틀림, 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>). "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.", <code>details</code> 없음</td></tr>
+  <tr><td>400</td><td>날짜 계산 넘침(<code>java.time.DateTimeException</code>, 예: +999999995년에 <code>plusYears</code>). <code>INVALID_INPUT</code> "요청 값이 올바르지 않습니다. 입력을 확인해 주세요."와 warn 로그 한 줄(예외 종류·문구, 스택 없음, <code>GlobalExceptionHandler.handleDateOverflow</code>, 2026-11-20 점검 L1)</td></tr>
   <tr><td>400</td><td>주소의 글자·숫자·<code>-._~</code> 를 퍼센트 인코딩한 경우. <code>security/EncodedPathRejectFilter</code> 가 "올바르지 않은 요청 주소입니다."로 돌려준다(<a href="#s6-7">6-7 장</a>)</td></tr>
   <tr><td>404</td><td>없는 주소. "요청한 주소를 찾을 수 없습니다."</td></tr>
   <tr><td>405</td><td>지원하지 않는 요청 방식. "지원하지 않는 요청 방식입니다."</td></tr>
@@ -4393,7 +4444,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>LEAVE_SPECIAL_LIMIT_NOT_ACKNOWLEDGED</td><td>400</td><td>인사 직접 등록에서 경조사·공가 연간 사용 횟수나 잔여(당겨쓰기 한도 포함)를 넘는데 <code>limitAcknowledged</code> 를 보내지 않음. "연간 사용 횟수나 당겨쓰기 한도를 넘는 등록입니다. 확인한 뒤 다시 등록해 주세요."(<a href="#s8-11">8-11 장</a>)</td></tr>
   <tr><td>ABSENCE_NOT_FOUND</td><td>404</td><td>휴직 기록 없음(<a href="#s8-17">8-17 장</a>)</td></tr>
   <tr><td>ABSENCE_TYPE_NOT_FOUND</td><td>404</td><td>휴직 종류 없음</td></tr>
-  <tr><td>ABSENCE_INVALID_PERIOD</td><td>400</td><td>휴직 기간 오류: 날짜 없음, 종료일 &lt; 시작일, 사원 신청의 지난 시작일, 입사일 전 시작, 기간 변경의 새 종료일 오류</td></tr>
+  <tr><td>ABSENCE_INVALID_PERIOD</td><td>400</td><td>휴직 기간 오류: 날짜 없음, 종료일 &lt; 시작일, 9999-12-31 넘는 날짜, 시작일이 오늘 + 10년 뒤, 사원 신청의 지난 시작일, 입사일 전 시작, 기간 변경의 새 종료일 오류</td></tr>
   <tr><td>ABSENCE_MAX_PERIOD_EXCEEDED</td><td>400</td><td>종류의 한 번 최대 기간 초과, 또는 한 건 절대 상한 10년 초과(신청·등록·연장·승인·미리보기)</td></tr>
   <tr><td>ABSENCE_REASON_REQUIRED</td><td>400</td><td>사유 필수 종류의 사유 없음, 반려·취소 사유 없음</td></tr>
   <tr><td>ABSENCE_OVERLAP</td><td>409</td><td>그 직원의 대기·확정 휴직과 겹침(승인 때는 확정 휴직만 본다)</td></tr>
