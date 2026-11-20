@@ -28,7 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 휴직 종류 관리({@link AbsenceTypeService}, 시스템 설정 › 휴직 종류).
  * <p>지키는 규칙: 이름은 앞뒤 공백을 빼고 1~60자이며 겹치지 않는다, 최대 기간(한 번 신청의 상한)은 숫자와 단위를 함께
- * 두거나 함께 비운다(비우면 제한 없음), 일은 1~3650·개월은 1~120, 쓰인 종류도 지울 수 있다(기록은 스냅샷).
+ * 두거나 함께 비운다(비우면 한 번에 10년), 일은 1~36500·개월은 1~1200(100년, 2026-11-20 사용자 결정), 쓰인 종류도 지울 수 있다(기록은 스냅샷).
  * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 2, "저장 방식"(V38).
  */
 @ExtendWith(MockitoExtension.class)
@@ -116,15 +116,16 @@ class AbsenceTypeServiceTest {
                 .extracting("errorCode").isEqualTo(ErrorCode.INVALID_INPUT);
     }
 
-    // 범위 경계: 일은 1~3650(10년), 개월은 1~120(10년). 0일이면 신청 자체가 불가능하고, 큰 값은 오타일 가능성이 크다.
+    // 범위 경계: 일은 1~36500, 개월은 1~1200(100년, 2026-11-20 사용자 결정. 그 전에는 10년). 0일이면 신청 자체가 불가능하고,
+    // 100년을 넘는 값은 한 건 절대 상한에 걸려 쓸 수 없는 설정이 된다. DB 제약(V39)도 36500 까지다.
     @Test
-    @DisplayName("0일·3651일·121개월은 거절하고 3650일·120개월은 받는다")
+    @DisplayName("0일·36501일·1201개월은 거절하고 36500일·1200개월은 받는다")
     void rejectsOutOfRangeAmountsAndAcceptsBoundaries() {
-        // when & then: 0일, 3651일, 121개월은 400
+        // when & then: 0일, 36501일, 1201개월은 400
         for (AbsenceTypeDtos.Request bad : List.of(
                 request("특별 휴직", AbsenceCategory.CONTRACTUAL, false, 0, AbsenceMaxUnit.DAYS, false),
-                request("특별 휴직", AbsenceCategory.CONTRACTUAL, false, 3651, AbsenceMaxUnit.DAYS, false),
-                request("특별 휴직", AbsenceCategory.CONTRACTUAL, false, 121, AbsenceMaxUnit.MONTHS, false))) {
+                request("특별 휴직", AbsenceCategory.CONTRACTUAL, false, 36501, AbsenceMaxUnit.DAYS, false),
+                request("특별 휴직", AbsenceCategory.CONTRACTUAL, false, 1201, AbsenceMaxUnit.MONTHS, false))) {
             assertThatThrownBy(() -> service.create(bad))
                     .isInstanceOf(BusinessException.class)
                     .hasMessageContaining("사이로")
@@ -134,14 +135,14 @@ class AbsenceTypeServiceTest {
 
         // given: 저장은 그대로 돌려준다
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        // when: 상한 값 3650일, 120개월 추가
-        AbsenceTypeDtos.Item days = service.create(request("긴 휴직", AbsenceCategory.CONTRACTUAL, false, 3650,
+        // when: 상한 값 36500일, 1200개월 추가
+        AbsenceTypeDtos.Item days = service.create(request("긴 휴직", AbsenceCategory.CONTRACTUAL, false, 36500,
                 AbsenceMaxUnit.DAYS, false));
-        AbsenceTypeDtos.Item months = service.create(request("더 긴 휴직", AbsenceCategory.CONTRACTUAL, false, 120,
+        AbsenceTypeDtos.Item months = service.create(request("더 긴 휴직", AbsenceCategory.CONTRACTUAL, false, 1200,
                 AbsenceMaxUnit.MONTHS, false));
         // then: 둘 다 저장된다
-        assertThat(days.maxAmount()).isEqualTo(3650);
-        assertThat(months.maxAmount()).isEqualTo(120);
+        assertThat(days.maxAmount()).isEqualTo(36500);
+        assertThat(months.maxAmount()).isEqualTo(1200);
     }
 
     // 수정은 모든 칸을 바꾼다. 같은 종류가 자기 이름을 그대로 쓰는 것은 겹침이 아니다.

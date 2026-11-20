@@ -17,7 +17,8 @@ public final class AbsenceTypeDtos {
     /**
      * 휴직 종류 한 줄.
      *
-     * @param maxAmount 한 번 신청할 수 있는 최대 기간의 숫자. maxUnit 과 함께 null 이면 제한 없음
+     * @param maxAmount 한 번 신청할 수 있는 최대 기간의 숫자. maxUnit 과 함께 null 이면 정하지 않은 것이고 한 번에 10년까지다
+     *                  (2026-11-20 사용자 결정)
      */
     public record Item(Long id, String name, AbsenceCategory category, boolean countsAsAttendance,
                        Integer maxAmount, AbsenceMaxUnit maxUnit, boolean reasonRequired, int sortOrder) {
@@ -28,7 +29,8 @@ public final class AbsenceTypeDtos {
     }
 
     /**
-     * 추가·수정. 최대 기간의 범위(일 1~3650, 개월 1~120)와 숫자·단위 짝은 서비스가 한글 안내와 함께 확인한다.
+     * 추가·수정. 최대 기간의 범위(일 1~36500, 개월 1~1200, 2026-11-20)와 숫자·단위 짝은 서비스가 한글 안내와 함께 확인한다.
+     * 둘 다 비우면 한 번에 10년까지다.
      */
     public record Request(
             @NotBlank @Size(max = 60) @SingleLine(label = "휴직 종류 이름") String name,

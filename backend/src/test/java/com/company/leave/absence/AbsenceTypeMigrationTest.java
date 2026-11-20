@@ -20,7 +20,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * V38 휴직 표(2026-11-17 결정, docs/decisions/2026-11-17-leave-of-absence.md 결정 2·"저장 방식").
  * <ul>
  *   <li>기본 휴직 종류 다섯 가지가 결정 표의 값 그대로 한 번만 들어간다(이미 쓰던 DB 에도 들어가고, 지운 종류는 되살아나지 않는다)</li>
- *   <li>최대 기간은 숫자·단위를 함께 두거나 함께 비워야 한다(DB 제약)</li>
+ *   <li>최대 기간은 숫자·단위를 함께 두거나 함께 비워야 한다(DB 제약). 숫자는 1~36500(V39, 2026-11-20 사용자 결정)</li>
  *   <li>종류를 지워도 휴직 기록은 스냅샷과 함께 남고 종류 연결만 비워진다</li>
  * </ul>
  * 실제 PostgreSQL(Testcontainers)이 필요해 Docker 가 없으면 건너뛴다.
@@ -73,6 +73,24 @@ class AbsenceTypeMigrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO absence_types (name, category, counts_as_attendance, "
                 + "max_unit) VALUES ('단위만', 'CONTRACTUAL', FALSE, 'DAYS')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // V39(2026-11-20 사용자 결정): 화면에서 100년(36500일)까지 정할 수 있게 되었는데 V38 제약(1~3650)이 남아 있으면 저장이
+    // DB 에서 500 으로 깨진다. 경계 36500 은 들어가고 36501 은 DB 도 거절해야 한다.
+    @Test
+    @DisplayName("최대 기간 36500일은 들어가고 36501일은 DB 가 거절한다")
+    void maxAmountAllowsUpTo36500() {
+        // when: 36500일 종류 추가
+        int inserted = jdbc.update("INSERT INTO absence_types (name, category, counts_as_attendance, max_amount, "
+                + "max_unit) VALUES ('백년 휴직', 'CONTRACTUAL', FALSE, 36500, 'DAYS')");
+
+        // then: 한 줄 들어감(기본 다섯 종류를 세는 테스트와 섞이지 않게 바로 지운다)
+        assertThat(inserted).isEqualTo(1);
+        jdbc.update("DELETE FROM absence_types WHERE name = '백년 휴직'");
+        // when & then: 36501일은 제약 위반
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO absence_types (name, category, counts_as_attendance, "
+                + "max_amount, max_unit) VALUES ('넘는 휴직', 'CONTRACTUAL', FALSE, 36501, 'DAYS')"))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
