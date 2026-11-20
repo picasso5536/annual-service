@@ -120,7 +120,9 @@ export function SecondSidebar({ title, sections }: { title: string; sections: Se
 
 /**
  * 두 번째 사이드바를 숨기는 좁은 화면(1280px 미만)에서 같은 목록을 가로 탭 모양으로 보여 준다.
- * 묶음마다 한 줄(제목 + 탭), 좁으면 탭이 아랫줄로 꺾인다(시스템 설정의 가로 탭과 같은 모양).
+ * 묶음 모양은 화면 폭으로만 정한다(2026-11-20 사용자 요청: 묶음마다 제목 자리가 달라 어긋나 보였다).
+ * 640px 미만은 모든 묶음이 제목 위·탭 아래, 그 이상은 모든 묶음이 제목 왼쪽·탭 오른쪽.
+ * 탭이 많으면 탭 상자 안에서 다음 줄로 넘어가고, 상자가 제목 아래로 내려가지는 않는다.
  */
 export function SecondNavTabs({
   title,
@@ -134,9 +136,9 @@ export function SecondNavTabs({
   return (
     <nav aria-label={title} className={cn("space-y-2", className)}>
       {sections.map((section, index) => (
-        <div key={section.label ?? index} className="flex flex-wrap items-center gap-2">
-          {section.label && <span className="w-8 shrink-0 text-xs font-medium text-muted-foreground">{section.label}</span>}
-          <div className="inline-flex flex-wrap items-center rounded-lg bg-muted p-1 text-muted-foreground">
+        <div key={section.label ?? index} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-2">
+          {section.label && <span className="shrink-0 text-xs font-medium text-muted-foreground sm:w-8 sm:pt-2.5">{section.label}</span>}
+          <div className="inline-flex min-w-0 max-w-full flex-wrap items-center self-start rounded-lg bg-muted p-1 text-muted-foreground">
             {section.items.map((item) => (
               <Link
                 key={item.key}
