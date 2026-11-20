@@ -127,8 +127,9 @@ public class CalendarService {
     }
 
     /**
-     * 기간과 겹치는 확정(승인) 휴직을 시작~끝 막대로(2026-11-20 사용자 요청: 기산일처럼 기간 한 덩어리). 대기·반려·취소는 그리지 않는다.
-     * 휴가처럼 누구나 보지만 휴직 종류(육아휴직 등)는 본인과 인사관리자·시스템 관리자에게만 보인다: 동료에게는 "이름 - 휴직".
+     * 기간과 겹치는 확정(승인) 휴직을 연차 갱신일처럼 시작일·종료일 하루짜리 표시로(2026-11-20 사용자 요청: 기간 막대로 긋지 않는다).
+     * 조회 범위 안에 든 날만 보낸다. 대기·반려·취소는 그리지 않는다. 휴가처럼 누구나 보지만 휴직 종류(육아휴직 등)는 본인과
+     * 인사관리자·시스템 관리자에게만 보인다: 동료에게는 "이름 - 휴직 시작".
      */
     private List<CalendarDtos.EventResponse> absenceEvents(LocalDate start, LocalDate end, UserPrincipal user,
                                                            boolean admin) {
@@ -139,9 +140,18 @@ public class CalendarService {
         for (LeaveOfAbsence a : absenceRepository.findApprovedBetween(start, end)) {
             Employee employee = a.getEmployee();
             boolean showType = admin || employee.getId().equals(user.getId());
-            String title = employee.getName() + " - 휴직" + (showType ? "(" + a.getTypeName() + ")" : "");
-            events.add(CalendarDtos.EventResponse.absence(a.getId(), title, a.getStartDate(), a.getEndDate(),
-                    employee.getDepartmentId(), employee.getId()));
+            String type = showType ? "(" + a.getTypeName() + ")" : "";
+            if (!a.getStartDate().isBefore(start) && !a.getStartDate().isAfter(end)) {
+                events.add(CalendarDtos.EventResponse.absenceMark("A" + a.getId() + "-start",
+                        employee.getName() + " - 휴직 시작" + type, a.getStartDate(), employee.getDepartmentId(),
+                        employee.getId()));
+            }
+            if (!a.getEndDate().equals(a.getStartDate())
+                    && !a.getEndDate().isBefore(start) && !a.getEndDate().isAfter(end)) {
+                events.add(CalendarDtos.EventResponse.absenceMark("A" + a.getId() + "-end",
+                        employee.getName() + " - 휴직 종료" + type, a.getEndDate(), employee.getDepartmentId(),
+                        employee.getId()));
+            }
         }
         return events;
     }

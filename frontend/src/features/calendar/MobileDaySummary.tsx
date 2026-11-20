@@ -51,7 +51,7 @@ export default function MobileDaySummary({
   query: string;
   /** 그날 걸린 블랙아웃(연차 사용 제한) 이름 */
   blackoutNames: string[];
-  /** 그날이 내 연차 기간 시작일·사용 기한이면 그 표시 */
+  /** 그날이 연차 갱신일(내 연차 기간 시작일)·사용 기한이면 그 표시 */
   periodNames: string[];
   onApply: (date: string) => void;
   /** 카드 탭: 회사 일정이면 eventId, 그 밖은 null(그날 상세) */

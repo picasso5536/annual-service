@@ -72,7 +72,7 @@ function bridgesNonWorkdays(mode: EntryMode): boolean {
 /** 공휴일과 같은 빨간색(서버가 공휴일 일정에 주는 색) */
 const HOLIDAY_COLOR = "#ef4444";
 
-/** 내 연차 기간 시작일·사용 기한 표시 색(휴가 종류 색과 겹치지 않게) */
+/** 연차 갱신일(내 연차 기간 시작일)·사용 기한 표시 색(휴가 종류 색과 겹치지 않게) */
 const PERIOD_COLOR = "#0f766e";
 
 /** 보기 탭(이름은 상단 위치 표시와 같이 쓴다) */
@@ -278,7 +278,7 @@ export default function CalendarPage() {
     () =>
       myBalance
         ? [
-            { id: "P-start", date: myBalance.periodStart, title: "내 연차 기간 시작" },
+            { id: "P-start", date: myBalance.periodStart, title: "연차 갱신일" },
             { id: "P-end", date: myBalance.periodEnd, title: "내 연차 사용 기한" },
           ]
         : [],
@@ -653,7 +653,7 @@ export default function CalendarPage() {
       if (leaveColors.has(color)) byColor.set(color, [...(byColor.get(color) ?? []), t.name]);
     }
     byColor.forEach((names, color) => items.push({ color, label: names.join("·") }));
-    // 휴직(2026-11-20): 시작~끝 회색 막대
+    // 휴직(2026-11-20): 시작일·종료일 하루짜리 회색 표시
     const absence = shown.find((e) => e.source === "ABSENCE");
     if (absence) items.push({ color: absence.colorHex, label: "휴직" });
     if (shown.some((e) => e.source === "ADMIN_EVENT")) items.push({ color: "#94a3b8", label: "일정" });

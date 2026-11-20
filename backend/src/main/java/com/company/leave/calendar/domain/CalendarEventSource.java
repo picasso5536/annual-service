@@ -9,7 +9,7 @@ public enum CalendarEventSource {
     HOLIDAY,
     /**
      * 확정(승인)된 휴직(2026-11-20 사용자 요청). 일정 표에 저장하지 않고 조회할 때 휴직 기록에서 바로 만든다
-     * ({@code CalendarService#getEvents}). 시작~끝 한 막대
+     * ({@code CalendarService#getEvents}). 연차 갱신일처럼 시작일·종료일에 하루짜리 표시(기간 막대로 긋지 않는다)
      */
     ABSENCE
 }

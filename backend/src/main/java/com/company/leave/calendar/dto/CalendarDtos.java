@@ -90,16 +90,16 @@ public final class CalendarDtos {
         public static final String ABSENCE_COLOR = "#64748b";
 
         /**
-         * 확정된 휴직 하나를 시작~끝 종일 막대로(id "A{휴직 id}", 고칠 수 없음). 누구나 보는 휴가처럼 범위는 회사 전체이고,
-         * 부서·개인 탭은 부서 id·직원 id 로 거른다
+         * 휴직의 하루짜리 표시(시작일 또는 종료일, 고칠 수 없음). key 는 응답 id("A{휴직 id}-start" 등). 누구나 보는 휴가처럼
+         * 범위는 회사 전체이고, 부서·개인 탭은 부서 id·직원 id 로 거른다
          */
-        public static EventResponse absence(Long id, String title, LocalDate start, LocalDate end, Long departmentId,
-                                            Long employeeId) {
+        public static EventResponse absenceMark(String key, String title, LocalDate date, Long departmentId,
+                                                Long employeeId) {
             return new EventResponse(
-                    "A" + id,
+                    key,
                     title,
-                    start,
-                    end.plusDays(1),
+                    date,
+                    date.plusDays(1),
                     true,
                     CalendarEventScope.COMPANY,
                     CalendarEventSource.ABSENCE,
