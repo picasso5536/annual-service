@@ -98,13 +98,17 @@ class AccountStateFilterAbsenceTest {
     }
 
     // 로그아웃까지 막으면 휴직자가 공용 PC 에서 로그인을 끝낼 수 없다. 같은 브라우저의 다른 계정 로그인도 막지 않는다.
+    // 재설정 세 경로는 휴직자 세션이 남은 브라우저에서 재설정이 실패하고 휴직 기간이 보이던 것을 막는다(2026-11-20 점검 L2).
     @ParameterizedTest(name = "{0} {1}")
-    @DisplayName("휴직 중에도 로그아웃·자동 로그아웃·CSRF·로그인 요청은 통과한다")
+    @DisplayName("휴직 중에도 로그아웃·자동 로그아웃·CSRF·로그인·비밀번호 재설정 요청은 통과한다")
     @CsvSource({
         "POST, /api/auth/logout",
         "POST, /api/auth/idle-logout",
         "GET, /api/auth/csrf",
         "POST, /api/auth/login",
+        "POST, /api/auth/password-reset/request",
+        "POST, /api/auth/password-reset/check",
+        "POST, /api/auth/password-reset/confirm",
     })
     void allowsLogoutAndLoginDuringAbsence(String method, String uri) throws Exception {
         // given: 오늘을 덮는 확정 휴직(오늘이 종료일)

@@ -73,7 +73,13 @@ public class AccountStateFilter extends OncePerRequestFilter {
             "POST /api/auth/login",
             "GET /api/auth/csrf",
             "POST /api/auth/logout",
-            "POST /api/auth/idle-logout");
+            "POST /api/auth/idle-logout",
+            // 휴직자 세션이 남은 브라우저(화면은 로그인 화면으로 갔지만 서버 세션은 만료 전)에서도 재설정 링크로 비밀번호를 바꿀 수
+            // 있게 연다. 막으면 재설정이 실패하고 그 화면에 세션 주인의 휴직 기간이 떴다(2026-11-20 점검 L2). 세 경로는 세션 주인을
+            // 쓰지 않는 공개 기능이다
+            "POST /api/auth/password-reset/request",
+            "POST /api/auth/password-reset/check",
+            "POST /api/auth/password-reset/confirm");
 
     private final CustomUserDetailsService userDetailsService;
     private final RestAuthEntryPoints authEntryPoints;
