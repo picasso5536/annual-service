@@ -39,7 +39,7 @@ public class AbsenceType extends BaseTimeEntity {
     @Column(name = "counts_as_attendance", nullable = false)
     private boolean countsAsAttendance;
 
-    /** 한 번 신청할 수 있는 최대 기간의 숫자. 단위와 함께 비면 제한 없음 */
+    /** 한 번 신청할 수 있는 최대 기간의 숫자(일 1~36500, 개월 1~1200). 단위와 함께 비면 한 번에 10년까지(2026-11-20) */
     @Column(name = "max_amount")
     private Integer maxAmount;
 

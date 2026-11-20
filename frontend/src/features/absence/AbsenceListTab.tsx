@@ -30,7 +30,7 @@ import { invalidateAbsenceData } from "@/lib/invalidate";
 import { useArrowKeyNavigation } from "@/lib/useArrowKeyNavigation";
 import { LIST_PAGE_SIZE } from "@/lib/useClientPaging";
 import { useAuthStore } from "@/store/auth";
-import type { AbsenceStatus, LeaveOfAbsence } from "@/types";
+import { ABSENCE_ABSOLUTE_MAX_YEARS, type AbsenceStatus, type LeaveOfAbsence } from "@/types";
 import {
   ABSENCE_REASON_MAX,
   AbsenceAccrualSection,
@@ -41,6 +41,7 @@ import {
   absenceHandling,
   absencePeriod,
   absenceSummary,
+  absoluteMaxEndOf,
   addDays,
   calendarDays,
   impactCounts,
@@ -481,9 +482,13 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: types, isLoading: typesLoading } = useQuery({ queryKey: ["absenceTypes"], queryFn: absenceTypeApi.list });
-  // 종류가 지워졌으면(typeId 없음) 따를 최대 기간이 없다
+  // 종류가 지워졌으면(typeId 없음) 종류의 최대 기간은 없고 한 건 100년만 본다(서버와 같다)
   const type = absence.typeId == null ? undefined : types?.find((t) => t.id === absence.typeId);
-  const maxEnd = type ? maxEndOf(type, absence.startDate) : null;
+  const maxEnd = type
+    ? maxEndOf(type, absence.startDate)
+    : absence.typeId == null
+      ? absoluteMaxEndOf(absence.startDate)
+      : null;
   const [endDate, setEndDate] = useState(absence.endDate);
   const ready = isDate(endDate);
   const extending = ready && endDate > absence.endDate;
@@ -495,7 +500,9 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
       : endDate < absence.startDate
         ? `시작일(${absence.startDate})보다 앞설 수 없습니다. 휴직을 없애려면 취소하세요.`
         : maxEnd && endDate > maxEnd
-          ? `${type?.name}은(는) ${type ? maxPeriodLabel(type) : ""}까지라 ${maxEnd}보다 늦게 연장할 수 없습니다.`
+          ? type
+            ? `${type.name}은(는) ${maxPeriodLabel(type)}까지라 ${maxEnd}보다 늦게 연장할 수 없습니다.`
+            : `휴직은 한 번에 최대 ${ABSENCE_ABSOLUTE_MAX_YEARS}년까지라 ${maxEnd}보다 늦게 연장할 수 없습니다.`
           : null;
   const diff = ready ? Math.abs(calendarDays(absence.endDate, endDate) - 1) : 0;
   // 고를 수 있는 날이면 미리 본다: 연장은 늘어난 날과 겹치는 휴가(연장과 같은 계산), 앞당기기·연장 모두 연차 영향(결정 8)
@@ -544,10 +551,8 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
             {typesLoading
               ? "최대 기간을 불러오는 중…"
               : type
-                ? maxEnd
-                  ? `${maxPeriodLabel(type)} → 최대 종료일 ${maxEnd}`
-                  : `${type.name}은(는) 최대 기간 제한이 없습니다.`
-                : "휴직 종류가 지워져 최대 기간 제한 없이 연장할 수 있습니다."}
+                ? `${maxPeriodLabel(type)} → 최대 종료일 ${maxEnd}`
+                : `휴직 종류가 지워져 종류의 최대 기간 없이 연장할 수 있습니다(한 번에 최대 ${ABSENCE_ABSOLUTE_MAX_YEARS}년, ${maxEnd}까지).`}
             {" "}다른 휴직과 겹치게는 늘릴 수 없습니다.
           </p>
           {problem ? (

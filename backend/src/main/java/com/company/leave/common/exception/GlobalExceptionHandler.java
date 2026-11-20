@@ -7,6 +7,7 @@ import com.company.leave.common.validation.SingleLine;
 import com.company.leave.common.web.RequestBodyLimitFilter;
 import com.company.leave.leave.domain.LeaveRequest;
 import jakarta.validation.ConstraintViolationException;
+import java.time.DateTimeException;
 import java.util.LinkedHashMap;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import java.util.Map;
@@ -163,6 +164,22 @@ public class GlobalExceptionHandler {
             return handleBodyTooLarge();
         }
         log.debug("잘못된 요청: {}", ex.getMessage());
+        return error(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_INPUT, "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.");
+    }
+
+    /**
+     * 날짜 계산 넘침(2026-11-20 점검 L1): 사용자가 보낸 아주 먼 날짜(+999999995-01-01 등)에 서비스가 plusYears·plusMonths 를
+     * 하면 {@link DateTimeException} 이 난다. 주소 조건·본문 형식은 맞아 위의 400 목록에 걸리지 않고 500 과 스택 로그가 남았다.
+     * 휴직은 서비스가 날짜를 9999년까지로 먼저 막지만, 다른 날짜 입력에도 같은 길이 남지 않게 400 으로 바꾼다.
+     * <p>맞바꾼 것: 코드 버그(예: 2월 30일을 만드는 계산)로 난 같은 예외도 400 이 되어 화면은 "입력 오류"를 띄운다. 그래서
+     * {@link #handleBadRequest} 의 debug 로그가 아니라 warn 으로 예외 종류와 문구를 한 줄 남겨 운영자가 볼 수 있게 한다
+     * (스택은 남기지 않는다: 누구나 반복해 보낼 수 있는 요청이라 로그가 쉽게 불어난다).
+     */
+    @ExceptionHandler(DateTimeException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDateOverflow(DateTimeException ex) {
+        // 문구에 사용자가 보낸 글자가 들어갈 수 있어(DateTimeParseException) 줄바꿈 등 제어 문자는 바꿔 한 줄로 남긴다
+        String message = String.valueOf(ex.getMessage()).replaceAll("\\p{Cntrl}", "?");
+        log.warn("날짜 계산 실패(400 으로 응답): {}: {}", ex.getClass().getSimpleName(), message);
         return error(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_INPUT, "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.");
     }
 

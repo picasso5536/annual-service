@@ -9,7 +9,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -283,13 +285,14 @@ public class LeavePeriodCalculator {
         if (hireDate == null) {
             return changes;
         }
+        LeavePeriodCalculator calc = memoized();
         for (int y = yearOf(hireDate, from, policy); y <= yearOf(hireDate, to, policy); y++) {
             if (isMonthlyPeriod(hireDate, y, policy) && policy.isMonthlyAccrualEnabled()) {
-                addMonthlyChanges(changes, hireDate, y, policy, before, after, from, to, annualLeaveDays);
+                calc.addMonthlyChanges(changes, hireDate, y, policy, before, after, from, to, annualLeaveDays);
             }
             int next = y + 1;
-            BigDecimal was = entitlement(hireDate, next, policy, before, annualLeaveDays);
-            BigDecimal will = entitlement(hireDate, next, policy, after, annualLeaveDays);
+            BigDecimal was = calc.entitlement(hireDate, next, policy, before, annualLeaveDays);
+            BigDecimal will = calc.entitlement(hireDate, next, policy, after, annualLeaveDays);
             if (was.compareTo(will) != 0) {
                 changes.add(new AccrualChange(startOf(hireDate, next, policy), AccrualChange.Kind.ANNUAL, next,
                         was, will));
@@ -297,6 +300,35 @@ public class LeavePeriodCalculator {
         }
         changes.sort(Comparator.comparing(AccrualChange::date));
         return changes;
+    }
+
+    /**
+     * 미리보기 한 번 동안 같은 조회를 다시 하지 않는 계산기(2026-11-20 점검 L1). 휴직 한 건이 100년까지 되어 미리보기가 기간을
+     * 100번 넘게 돌 수 있는데, 기간마다 바뀌기 전·뒤 부여를 따로 계산하면 같은 장기근속 포상(근속 연수)과 같은 앞 기간 공휴일을
+     * 두 번씩 읽는다. 같은 인자의 조회는 한 번만 하고 결과는 그대로 쓴다(계산 결과는 같다). 이 미리보기 호출 안에서만 쓰고
+     * 버리므로 정책·공휴일이 바뀐 것을 놓치지 않는다.
+     */
+    private LeavePeriodCalculator memoized() {
+        Map<Integer, BigDecimal> bonus = new HashMap<>();
+        Map<List<LocalDate>, Set<LocalDate>> holidays = new HashMap<>();
+        ServiceAwardLookup cachedAwards = years -> bonus.computeIfAbsent(years, awards::bonusDays);
+        AbsenceAccrualSource cachedAbsences = new AbsenceAccrualSource() {
+            @Override
+            public List<AbsenceSpan> reducingSpans(Long employeeId) {
+                return absences.reducingSpans(employeeId);
+            }
+
+            @Override
+            public Set<LocalDate> holidays(LocalDate from, LocalDate to) {
+                return holidays.computeIfAbsent(List.of(from, to), k -> absences.holidays(from, to));
+            }
+
+            @Override
+            public Set<LocalDate> annualLeaveDays(Long employeeId, LocalDate from, LocalDate to) {
+                return absences.annualLeaveDays(employeeId, from, to);
+            }
+        };
+        return new LeavePeriodCalculator(accrualCalculator, workdayCalculator, cachedAwards, cachedAbsences, clock);
     }
 
     /** 첫 기간의 달마다(월차가 생기는 달) [from, to] 와 겹치면 그 달 몫을 견준다 */

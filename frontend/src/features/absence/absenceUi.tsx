@@ -11,7 +11,9 @@ import { todayString } from "@/lib/dateFormat";
 import { formatDays, formatLeaveAmount } from "@/lib/leaveFormat";
 import { cn } from "@/lib/utils";
 import {
+  ABSENCE_ABSOLUTE_MAX_YEARS,
   ABSENCE_CATEGORY_LABEL,
+  ABSENCE_DEFAULT_MAX_YEARS,
   ABSENCE_MAX_UNIT_LABEL,
   ABSENCE_STATUS_LABEL,
   LEAVE_STATUS_LABEL,
@@ -119,9 +121,14 @@ export function AbsenceDaysCell({ absence }: { absence: LeaveOfAbsence }) {
   );
 }
 
-/** 최대 기간 표시: "한 번에 최대 18개월", "제한 없음" */
+/**
+ * 최대 기간 표시: "한 번에 최대 18개월". 최대 기간을 비운 종류는 "한 번에 최대 10년(기본)"(2026-11-20 사용자 결정,
+ * 서버 LeaveOfAbsenceService.typeMaxEnd)
+ */
 export function maxPeriodLabel(t: Pick<AbsenceType, "maxAmount" | "maxUnit">): string {
-  return t.maxAmount != null && t.maxUnit ? `한 번에 최대 ${t.maxAmount}${ABSENCE_MAX_UNIT_LABEL[t.maxUnit]}` : "제한 없음";
+  return t.maxAmount != null && t.maxUnit
+    ? `한 번에 최대 ${t.maxAmount}${ABSENCE_MAX_UNIT_LABEL[t.maxUnit]}`
+    : `한 번에 최대 ${ABSENCE_DEFAULT_MAX_YEARS}년(기본)`;
 }
 
 // --- 날짜 계산(서버와 같은 규칙). 시간대 영향이 없게 UTC 자정으로 계산한다 ---
@@ -153,14 +160,24 @@ export function calendarDays(start: string, end: string): number {
 }
 
 /**
- * 한 번 신청의 마지막 날(서버 LeaveOfAbsenceService.maxEndOf). 제한 없으면 null.
+ * 이 종류로 한 번에 신청할 수 있는 마지막 날(서버 LeaveOfAbsenceService.typeMaxEnd). 최대 기간을 비운 종류는 10년(120개월).
  * 일 N: 시작일 + (N − 1)일. 개월 N: N개월 뒤 같은 날의 전날, 그 달에 같은 날이 없으면 그 달 말일.
  */
-export function maxEndOf(t: Pick<AbsenceType, "maxAmount" | "maxUnit">, start: string): string | null {
-  if (t.maxAmount == null || !t.maxUnit) return null;
+export function maxEndOf(t: Pick<AbsenceType, "maxAmount" | "maxUnit">, start: string): string {
+  if (t.maxAmount == null || !t.maxUnit) return endAfterMonths(start, ABSENCE_DEFAULT_MAX_YEARS * 12);
   if (t.maxUnit === "DAYS") return addDays(start, t.maxAmount - 1);
+  return endAfterMonths(start, t.maxAmount);
+}
+
+/** 종류가 지워진 휴직의 마지막 날: 한 건 절대 상한 100년(서버 LeaveOfAbsenceService.requireWithinAbsoluteMax) */
+export function absoluteMaxEndOf(start: string): string {
+  return endAfterMonths(start, ABSENCE_ABSOLUTE_MAX_YEARS * 12);
+}
+
+/** 시작일 포함 months 개월의 마지막 날(서버 maxEndOf 의 개월 계산, 민법 제160조) */
+function endAfterMonths(start: string, months: number): string {
   const [y, m, d] = start.split("-").map(Number);
-  const monthIndex = m - 1 + t.maxAmount;
+  const monthIndex = m - 1 + months;
   const lastDay = new Date(Date.UTC(y, monthIndex + 1, 0)).getUTCDate();
   if (d > lastDay) return fromUtc(Date.UTC(y, monthIndex, lastDay));
   return addDays(fromUtc(Date.UTC(y, monthIndex, d)), -1);
@@ -285,9 +302,7 @@ export function AbsenceFields({
             <p className={overMax ? "text-destructive" : "text-muted-foreground"}>
               {maxPeriodLabel(type)}: 이 시작일이면 {maxEnd}까지 신청할 수 있습니다.
             </p>
-          )}
-          {type && !maxEnd && <p className="text-muted-foreground">최대 기간 제한이 없는 종류입니다.</p>}
-        </div>
+          )}        </div>
       </div>
 
       <div className="space-y-2">

@@ -224,8 +224,14 @@ export type AbsenceMaxUnit = "DAYS" | "MONTHS";
 
 export const ABSENCE_MAX_UNIT_LABEL: Record<AbsenceMaxUnit, string> = { DAYS: "일", MONTHS: "개월" };
 
-/** 단위마다 정할 수 있는 최대 숫자(서버와 같다) */
-export const ABSENCE_MAX_LIMIT: Record<AbsenceMaxUnit, number> = { DAYS: 3650, MONTHS: 120 };
+/** 단위마다 정할 수 있는 최대 숫자: 100년(서버 AbsenceMaxUnit 과 같다, 2026-11-20 사용자 결정) */
+export const ABSENCE_MAX_LIMIT: Record<AbsenceMaxUnit, number> = { DAYS: 36500, MONTHS: 1200 };
+
+/** 최대 기간을 비운 휴직 종류의 한 번 신청 상한(년, 서버 LeaveOfAbsenceService.DEFAULT_MAX_YEARS) */
+export const ABSENCE_DEFAULT_MAX_YEARS = 10;
+
+/** 종류와 상관없는 휴직 한 건의 절대 상한(년, 서버 LeaveOfAbsenceService.MAX_SPAN_YEARS). 지워진 종류의 연장에 쓴다 */
+export const ABSENCE_ABSOLUTE_MAX_YEARS = 100;
 
 /** 휴직 종류(관리 › 휴직 관리 › 휴직 종류, V38. 2026-11-19 시스템 설정에서 옮김). 휴직 기록은 신청 시점의 이름·구분·연차 계산을 따로 남긴다 */
 export interface AbsenceType {
@@ -234,7 +240,7 @@ export interface AbsenceType {
   category: AbsenceCategory;
   /** 연차 계산에서 출근 인정(true) / 휴직한 근무일 비율만큼 다음 연차를 줄임(false) */
   countsAsAttendance: boolean;
-  /** 한 번 신청할 수 있는 최대 기간. maxUnit 과 함께 null 이면 제한 없음 */
+  /** 한 번 신청할 수 있는 최대 기간. maxUnit 과 함께 null 이면 정하지 않은 것이고 한 번에 10년까지 */
   maxAmount: number | null;
   maxUnit: AbsenceMaxUnit | null;
   reasonRequired: boolean;
