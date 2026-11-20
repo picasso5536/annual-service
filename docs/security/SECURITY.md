@@ -100,9 +100,9 @@ sudo systemctl enable --now fail2ban
   - 실시간 갱신 연결(`GET /api/realtime`, SSE)은 로그인한 사람만 열 수 있고, "바뀜" 신호만 보낸다(데이터 없음). 화면은 기존 API(권한 검사 그대로)로 다시 불러온다. 숨은 탭은 연결을 끊는다. 로그인·로그아웃은 신호를 보내지 않는다
   - 실시간 연결은 **직원당 10개까지**. 넘으면 그 직원의 가장 오래된 연결에 `replaced` 를 보내고 닫으며, 화면은 그 탭이 다시 보일 때만 다시 연결한다(연결을 수천 개 열어 서버 자원을 묶어 두는 것 방지)
   - **퇴사 처리 시 해당 직원의 세션 즉시 폐기**
-  - **휴직 중 로그인·화면 차단**(2026-11-19): 오늘이 확정된 휴직 기간 안이면 아이디·비밀번호가 맞을 때만 휴직 기간을 넣은 안내(403 `ABSENCE_LOGIN_BLOCKED`)로 로그인을 거부하고, 틀리면 평소 실패 안내만 해 휴직 사실을 드러내지 않는다. 맞는 비밀번호도 퇴사자처럼 로그인 실패 횟수에 센다. 이미 열린 세션도 휴직 시작일부터 `AccountStateFilter` 가 허용 목록 외 요청을 같은 403 으로 막고, 화면은 전체 화면 안내로 바뀐다
+  - **휴직 중 로그인·화면 차단**(2026-11-19): 오늘이 확정된 휴직 기간 안이면 아이디·비밀번호가 맞을 때만 휴직 기간을 넣은 안내(403 `ABSENCE_LOGIN_BLOCKED`)로 로그인을 거부하고, 틀리면 평소 실패 안내만 해 휴직 사실을 드러내지 않는다. 맞는 비밀번호도 퇴사자처럼 로그인 실패 횟수에 센다. 이미 열린 세션도 휴직 시작일부터 `AccountStateFilter` 가 허용 목록(login·csrf·logout·자동 로그아웃·비밀번호 재설정 세 경로 `POST /api/auth/password-reset/request|check|confirm`, 2026-11-20 점검 L2) 외 요청을 같은 403 으로 막고, 화면은 전체 화면 안내로 바뀐다. 휴직이 확정(승인·자동 승인·직접 등록)되거나 기간이 바뀌어 오늘을 덮으면 커밋 직후 그 직원의 모든 세션을 끊는다(`LeaveOfAbsenceService`, `SessionTerminator`). 열린 화면은 실시간 신호로 바로 로그인 화면으로 간다
 - **비밀번호 수명주기**
-  - 계정 생성·엑셀 가져오기 시 **서버가 임시 비밀번호를 생성**하고 계정 생성 메일로만 전달합니다(관리자에게 비공개). 신규 계정은 **첫 로그인 시 비밀번호 변경 강제**(변경 전에는 login·csrf·me·logout·자동 로그아웃·비밀번호 변경·라이선스 조회 외 API 차단, 403 PASSWORD_CHANGE_REQUIRED)
+  - 계정 생성·엑셀 가져오기 시 **서버가 임시 비밀번호를 생성**하고 계정 생성 메일로만 전달합니다(관리자에게 비공개). 신규 계정은 **첫 로그인 시 비밀번호 변경 강제**(변경 전에는 login·csrf·me·logout·자동 로그아웃·비밀번호 변경·비밀번호 재설정 세 경로(`POST /api/auth/password-reset/request|check|confirm`, 2026-11-19 점검 L1)·라이선스 조회 외 API 차단, 403 PASSWORD_CHANGE_REQUIRED)
   - **재설정 링크**: 토큰은 SHA-256 해시만 저장, 30분 유효·1회용, 새 토큰 발급 시 이전 토큰 무효화, 비밀번호 찾기 응답은 계정 존재 여부와 무관하게 동일(계정 존재 비노출), 이메일당 30분 1회·접속 IP당 1시간 20회 제한
   - **새 비밀번호 규칙**(내 비밀번호 변경·재설정 링크, `PasswordPolicy`, 화면 `passwordSchema.ts` 도 같은 규칙): KISA 기준. 영문 대문자·소문자·숫자·특수문자(ASCII 기호)만 쓸 수 있고(한글·공백 불가), 그중 3종류 이상이면 8자·2종류면 10자 이상, 72자 이하(BCrypt 한도 72바이트. 넘으면 500 대신 안내), 아이디(이메일 @ 앞부분) 포함 금지. 내 비밀번호 변경에서 지금과 같은 비밀번호는 서버에서도 거부한다. 이미 쓰고 있는 비밀번호는 다시 검사하지 않는다. 규칙에 안 맞으면 재설정 링크를 쓰지 않은 채로 둔다
   - 비밀번호 변경·재설정 시 **다른 세션 종료**(변경 시 현재 세션 ID 재발급, 재설정 시 해당 사용자의 모든 세션 종료)
@@ -117,7 +117,7 @@ sudo systemctl enable --now fail2ban
 - **보안 응답 헤더**: Content-Security-Policy, Referrer-Policy, Permissions-Policy, X-Frame-Options: DENY, X-Content-Type-Options: nosniff
   - CSP(`SecurityConfig.CONTENT_SECURITY_POLICY`): 스크립트·연결·글꼴·그림은 같은 출처만(그림·글꼴은 data: 도), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, `form-action 'self'`(default-src 로 대신 정해지지 않아 따로 적음, 2026-11-03 ZAP Z4). `style-src` 는 UI 라이브러리의 인라인 style 때문에 `'unsafe-inline'` 을 둔다
 - **비밀정보 Docker secrets 분리**
-- **개인정보 칸 암호화**(AES-256-GCM, 2026-10-30, V33~V35): 직원 이메일·이름·전화번호, 휴가의 신청·반려·취소 사유, 포상의 신청·반려·회수 사유, 일정 제목·내용, 알림 제목·문구, 이벤트 로그의 처리자 이름·상세, 촉진 안내 메일 주소(16칸)를 백엔드가 암호화해 저장한다(엔티티 칸의 `@Convert(converter = EncryptedStringConverter.class)`, `common/crypto`). 직원 입사일·퇴사일도 같은 방식(`EncryptedLocalDateConverter`)이고, 로그인 세션 내용(`spring_session_attributes`)도 저장할 때 암호화한다(`SessionEncryptionConfig`)
+- **개인정보 칸 암호화**(AES-256-GCM, 2026-10-30, V33~V35): 직원 이메일·이름·전화번호, 휴가의 신청·반려·취소 사유, 포상의 신청·반려·회수 사유, 휴직의 신청·반려·취소 사유(V38), 일정 제목·내용, 알림 제목·문구, 이벤트 로그의 처리자 이름·상세, 촉진 안내 메일 주소(19칸)를 백엔드가 암호화해 저장한다(엔티티 칸의 `@Convert(converter = EncryptedStringConverter.class)`, `common/crypto`). 직원 입사일·퇴사일도 같은 방식(`EncryptedLocalDateConverter`)이고, 로그인 세션 내용(`spring_session_attributes`)도 저장할 때 암호화한다(`SessionEncryptionConfig`)
   - 암호화할 때마다 새 nonce(12바이트)를 써서 같은 값도 매번 다른 암호문이 된다. 그래서 이 칸들로는 DB 에서 찾거나 정렬하지 않는다. 로그인·이메일 중복 검사는 HMAC-SHA256 지문 칸 `email_hash` 로 하고, 이름 등 글자 검색은 읽어 온 뒤 자바에서 한다
   - 키는 `app.crypto.key`(16진수 64자리, 운영·testenv 는 Docker secret `master_key`, 2026-11-12 전 이름 `data_key`). 같은 마스터 키가 운영 설정값 `ENC(…)` 도 연다(용도별로 다른 키를 뽑음, 4장). 없거나 형식이 틀리면 앱이 켜지지 않는다. 키를 바꾸면 저장된 값과 옛 백업을 풀 수 없으므로 바꾸지 않는다. 기준·분류: [개인정보 칸 암호화 결정](../decisions/2026-10-29-personal-data-encryption.md)
   - 비밀번호(BCrypt)·재설정 토큰(SHA-256)은 이미 일방향 해시라 암호화 대상이 아니다. 네이티브 SQL·JdbcTemplate 은 변환기를 거치지 않는다

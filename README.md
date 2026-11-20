@@ -37,7 +37,7 @@ PostgreSQL이 `localhost:5432` (db: `annual_leave`, user: `leave`, pw: `leave123
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui (운영(prod)에서는 꺼짐)
 - `bootRun` 은 `local` 프로파일로 실행됩니다. 기본 프로파일은 `prod` 라서 jar를 직접 실행할 때는 `SPRING_PROFILES_ACTIVE=local` 을 지정해야 로컬 설정을 씁니다.
-- 최초 실행 시 Flyway가 스키마를 만들고 시드 데이터를 넣습니다. 처음 관리 계정(`admin`)과 최상위 부서는 마이그레이션 `V1__baseline.sql` 이, 기본 정책·휴가 종류·경조사·공가 규정은 앱의 `config/init/LeaveDataInitializer` 가, 공휴일은 `HolidayStartupSync` 가(올해 공휴일이 없을 때) 넣습니다.
+- 최초 실행 시 Flyway가 스키마를 만들고 시드 데이터를 넣습니다. 처음 관리 계정(`admin`)과 최상위 부서는 마이그레이션 `V1__baseline.sql` 이, 기본 정책·휴가 종류·경조사·공가 규정은 앱의 `config/init/LeaveDataInitializer` 가, 공휴일은 `HolidayStartupSync` 가(올해 공휴일이 없을 때, 또는 공휴일 API 키가 없고 고정 양력 공휴일이 빠졌을 때) 넣습니다.
 
 ### 3) 프론트엔드 실행
 ```bash
@@ -60,7 +60,7 @@ annual-leave/
 ├── backend/                 # Spring Boot REST API
 │   └── src/main/
 │       ├── java/com/company/leave/
-│       │   ├── auth/ employee/ department/ position/ leave/ policy/ award/
+│       │   ├── auth/ employee/ department/ position/ leave/ policy/ award/ absence/
 │       │   ├── calendar/ dashboard/ report/ excel/ notification/ mail/
 │       │   ├── batch/ backup/ realtime/ audit/ license/
 │       │   └── config/ common/ security/
@@ -134,7 +134,7 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - **리포트**: 연차현황표 엑셀 다운로드 + 회사 현황(재직·오늘 휴가·결재 대기·연차 사용률, 월별/부서별 그래프, 직원별 사용 표)
 - **알림**: 신청/승인/반려/취소 인앱 알림(헤더 벨)과 메일, 안 읽음 배지. 블랙아웃·캘린더 일정의 추가·변경·삭제도 알림 + 메일
 - **실시간 갱신**: 다른 사용자·다른 탭이 데이터를 바꾸면 SSE(`/api/realtime`) 신호로 열린 화면이 자동으로 다시 불러옴(입력 중인 폼 내용은 지우지 않음)
-- **백업/복원·자동화**: `pg_dump` 기반 수동·자동 백업(실행 시각·보관 기간 설정)과 복원(복원 중에는 점검 화면), 자동 작업(공휴일 동기화·연차 부여·촉진·자동 백업)의 상태와 실행 기록을 보는 자동화 탭
+- **백업/복원·자동화**: `pg_dump` 기반 수동·자동 백업(실행 시각·보관 기간 설정)과 복원(복원 중에는 점검 화면), 자동 작업(공휴일 동기화·연차 부여·비밀번호 재설정 토큰 정리(매일 04:30)·촉진·자동 백업)의 상태와 실행 기록을 보는 자동화 탭
 - **이벤트(감사) 로그**: 모든 생성·수정·삭제와 엑셀 내보내기·백업 파일 내려받기를 AOP로 자동 기록(로그인 활동은 인증 서비스가 직접 기록), 관리자 전용 조회 화면(검색·페이지네이션·성공/실패)
 - **PWA**: 홈 화면 설치, 오프라인 셸, 반응형(모바일/PC). 휴대폰에서는 전용 달력(좌우로 밀어 달 넘기기)과 좌우로 밀어 보는 표
 - **보안**: 비밀번호 BCrypt·응답 미노출, 로그인 브루트포스 차단(같은 PC에서 5회 실패 시 그 PC의 로그인 10분 차단, 계정은 잠그지 않음), CSP 등 보안 헤더, DB비번을 **Docker secrets** 로 분리, 개인정보 칸(이름·이메일·전화·사유·입사일 등)과 세션을 AES-256-GCM으로 암호화해 저장, HttpOnly·Secure·SameSite 세션 쿠키 + CSRF 보호, 운영 Swagger 비활성, 컨테이너 비-root, 요청 크기 제한(일반 요청 본문 1MB, 엑셀 가져오기 파일 5MB) — 상세 [SECURITY.md](docs/security/SECURITY.md)

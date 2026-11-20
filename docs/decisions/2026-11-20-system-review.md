@@ -318,6 +318,8 @@
 | 2026-11-20 | L9 uid 10001 계정 | 고침: 서버에 uid 10001 계정이 있으면 이름만 경고(멈추지 않음), DEPLOY 13·18장 안내 | 29bb2c5c |
 | 2026-11-20 | L10 PGDG 서명 키 지문 확인 없음 | 고침: `backend/Dockerfile`(과 옛 `Dockerfile.source`)이 받은 키를 `gpg --show-keys` 로 읽어, 키가 하나이고 지문이 `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8`(postgresql.org Ubuntu 내려받기 페이지 값, 받은 키와 대조함)일 때만 계속. 진짜 키·가짜 키·섞은 키로 확인 명령을 PC 에서 돌려 봄. 이미지 빌드 확인은 다음 묶음 만들 때 | (이 커밋) |
 | 2026-11-20 | 문서 C1 마이그레이션 번호, README 풀기 명령 | 문서만: CLAUDE.md·README·migration README 를 V39/다음 V40 으로, CLAUDE.md 에 M2·M3·L1 규칙 추가, README 풀기 명령 옵션 | (이 커밋) |
+| 2026-11-20 | 문서 A1 지웠다는 두 파일이 git 에 남음 | 고침(사용자 확인): `docs/security/todoList.md`·`docs/developer/developer-handbook.html` 삭제 커밋. 옛 `developer-guide.md:99` 의 handbook 링크는 그 문서가 더는 갱신하지 않는 옛 판이라 그대로 | c1a0cf34 |
+| 2026-11-20 | 문서 A2, B1~B5, C2~C9 | 문서만, 코드와 대조해 고침: DEPLOY 4장 root 접속이 막힌 서버의 옮기기(일반 계정 → `sudo -i` → `mv`·`chown root:root`), 허용 목록(CLAUDE.md·SECURITY.md), 감사 GET 대상, 백업 실패 메일은 인사관리자만(DEPLOY·policy-overview), 휴직 종류 5종은 V38 적용 때, CLAUDE.md 휴직 묶음·작업 목록, 암호화 19칸(CLAUDE.md·SECURITY.md)과 분류 표 V38 줄, SECURITY 휴직 세션 끊기, README 구조·자동 작업·공휴일 조건, 포상 결재 메뉴 위치 | (이 커밋) |
 
 ## 부록 A. 엔드포인트 권한 요약
 
