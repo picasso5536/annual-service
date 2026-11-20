@@ -43,29 +43,33 @@ function tabHref(value: string) {
   return value === "policy" ? POLICY_PATH : `${POLICY_PATH}?tab=${value}`;
 }
 
-/** 시스템 관리의 항목: "조직"(사용자·부서 관리) 다음 "설정"(예전 시스템 설정의 탭들), 그리고 지금 고른 항목 */
+/** 조직 묶음에 두는 설정 탭: 직급은 부서 관리 아래(2026-11-20 사용자 요청). 주소는 그대로 /admin/policy?tab=positions */
+const ORG_TABS = ["positions"];
+
+/** 시스템 관리의 항목: "조직"(사용자·부서 관리, 직급) 다음 "설정"(예전 시스템 설정의 나머지 탭), 그리고 지금 고른 항목 */
 export function useSystemNav() {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const onPolicy = pathname === POLICY_PATH;
   const currentTab = onPolicy ? sectionOf(POLICY_TABS, params.get("tab")).value : null;
+  const tabItem = (t: (typeof POLICY_TABS)[number]) => ({
+    key: t.value,
+    to: tabHref(t.value),
+    label: t.label,
+    icon: policyTabMeta(t.value).icon,
+    active: t.value === currentTab,
+    // 설정 화면 안에서 탭만 옮길 때는 예전 탭처럼 방문 기록을 쌓지 않는다
+    replace: onPolicy,
+  });
   const sections: SecondNavSection[] = [
     {
       label: "조직",
-      items: ORG_ITEMS.map((i) => ({ ...i, active: pathname === i.to || pathname.startsWith(`${i.to}/`) })),
+      items: [
+        ...ORG_ITEMS.map((i) => ({ ...i, active: pathname === i.to || pathname.startsWith(`${i.to}/`) })),
+        ...POLICY_TABS.filter((t) => ORG_TABS.includes(t.value)).map(tabItem),
+      ],
     },
-    {
-      label: "설정",
-      items: POLICY_TABS.map((t) => ({
-        key: t.value,
-        to: tabHref(t.value),
-        label: t.label,
-        icon: policyTabMeta(t.value).icon,
-        active: t.value === currentTab,
-        // 설정 화면 안에서 탭만 옮길 때는 예전 탭처럼 방문 기록을 쌓지 않는다
-        replace: onPolicy,
-      })),
-    },
+    { label: "설정", items: POLICY_TABS.filter((t) => !ORG_TABS.includes(t.value)).map(tabItem) },
   ];
   const current = sections.flatMap((s) => s.items).find((i) => i.active) ?? null;
   return { sections, current };
