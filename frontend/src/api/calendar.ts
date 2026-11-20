@@ -9,7 +9,8 @@ export interface CalendarEventDto {
   end: string;
   allDay: boolean;
   scope: "COMPANY" | "DEPARTMENT" | "PERSONAL";
-  source: "LEAVE_REQUEST" | "ADMIN_EVENT" | "HOLIDAY";
+  /** ABSENCE: 확정된 휴직(시작~끝 막대, 2026-11-20) */
+  source: "LEAVE_REQUEST" | "ADMIN_EVENT" | "HOLIDAY" | "ABSENCE";
   colorHex: string;
   departmentId: number | null;
   /** 휴가 일정이면 휴가를 낸 직원, 그 외 null */

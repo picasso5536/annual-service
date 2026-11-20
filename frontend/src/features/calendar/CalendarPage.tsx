@@ -528,7 +528,10 @@ export default function CalendarPage() {
     .filter((e) => e.source === "HOLIDAY" || !q || e.title.includes(q))
     .map((e) => ({
     id: e.id,
-    title: e.source === "LEAVE_REQUEST" ? withDepartment(e.title, deptNameById.get(e.departmentId ?? -1)) : e.title,
+    title:
+      e.source === "LEAVE_REQUEST" || e.source === "ABSENCE"
+        ? withDepartment(e.title, deptNameById.get(e.departmentId ?? -1))
+        : e.title,
     start: e.start,
     end: e.end,
     allDay: e.allDay,
@@ -605,7 +608,7 @@ export default function CalendarPage() {
     // 보기 탭(부서·개인 등)에 맞춘 일정만 점으로 찍는다(공휴일은 모든 탭에 들어 있음)
     for (const e of filtered) {
       const kind: DayMark["kind"] =
-        e.source === "HOLIDAY" ? "HOLIDAY" : e.source === "LEAVE_REQUEST" ? "LEAVE" : "EVENT";
+        e.source === "HOLIDAY" ? "HOLIDAY" : e.source === "LEAVE_REQUEST" || e.source === "ABSENCE" ? "LEAVE" : "EVENT";
       if (kind !== "HOLIDAY" && q && !e.title.includes(q)) continue;
       // 종일 일정의 end 는 다음 날(배타적)로 온다
       add(e.start, e.allDay ? addDays(e.end, -1) : e.end, { kind, title: e.title });
@@ -650,6 +653,9 @@ export default function CalendarPage() {
       if (leaveColors.has(color)) byColor.set(color, [...(byColor.get(color) ?? []), t.name]);
     }
     byColor.forEach((names, color) => items.push({ color, label: names.join("·") }));
+    // 휴직(2026-11-20): 시작~끝 회색 막대
+    const absence = shown.find((e) => e.source === "ABSENCE");
+    if (absence) items.push({ color: absence.colorHex, label: "휴직" });
     if (shown.some((e) => e.source === "ADMIN_EVENT")) items.push({ color: "#94a3b8", label: "일정" });
     if (blackouts.some((b) => b.startDate <= range.end && b.endDate >= range.start)) {
       items.push({ color: HOLIDAY_COLOR, label: "연차 제한" });

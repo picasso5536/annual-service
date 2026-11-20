@@ -1,5 +1,7 @@
 package com.company.leave.calendar;
 
+import com.company.leave.absence.domain.LeaveOfAbsence;
+import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import com.company.leave.common.dto.DateSpan;
 import com.company.leave.calendar.domain.CalendarEvent;
 import com.company.leave.calendar.domain.CalendarEventAttendee;
@@ -62,6 +64,9 @@ public class CalendarService {
     /** 일정 자동 색에서 피할 휴가 종류 색. 없으면(단위 테스트) 피하지 않는다 */
     private final LeaveTypeRepository leaveTypeRepository;
 
+    /** 캘린더에 그릴 확정 휴직(2026-11-20). 없으면(예전 단위 테스트) 휴직을 그리지 않는다 */
+    private final LeaveOfAbsenceRepository absenceRepository;
+
     /**
      * 등록 일정(관리자·팀장이 만든 일정)의 등록자 이름: 직원 ID → 이름. 캘린더에서 마우스를 올리면 보인다
      * (2026-10-21 사용자 요청). 휴가·공휴일은 해당 없음. 퇴사한 직원도 이름은 그대로 보인다.
@@ -117,7 +122,28 @@ public class CalendarService {
         holidayRepository.findByDateBetweenOrderByDateAsc(start, end).forEach(h ->
                 result.add(CalendarDtos.EventResponse.holiday(h.getId(), h.getName(), h.getDate())));
 
+        result.addAll(absenceEvents(start, end, user, admin));
         return result;
+    }
+
+    /**
+     * 기간과 겹치는 확정(승인) 휴직을 시작~끝 막대로(2026-11-20 사용자 요청: 기산일처럼 기간 한 덩어리). 대기·반려·취소는 그리지 않는다.
+     * 휴가처럼 누구나 보지만 휴직 종류(육아휴직 등)는 본인과 인사관리자·시스템 관리자에게만 보인다: 동료에게는 "이름 - 휴직".
+     */
+    private List<CalendarDtos.EventResponse> absenceEvents(LocalDate start, LocalDate end, UserPrincipal user,
+                                                           boolean admin) {
+        if (absenceRepository == null) {
+            return List.of();
+        }
+        List<CalendarDtos.EventResponse> events = new ArrayList<>();
+        for (LeaveOfAbsence a : absenceRepository.findApprovedBetween(start, end)) {
+            Employee employee = a.getEmployee();
+            boolean showType = admin || employee.getId().equals(user.getId());
+            String title = employee.getName() + " - 휴직" + (showType ? "(" + a.getTypeName() + ")" : "");
+            events.add(CalendarDtos.EventResponse.absence(a.getId(), title, a.getStartDate(), a.getEndDate(),
+                    employee.getDepartmentId(), employee.getId()));
+        }
+        return events;
     }
 
     /**
