@@ -3,6 +3,7 @@ import { Loader2, Plus } from "lucide-react";
 import { calendarApi, eventTimeText, type DayEventDto, type DayLeaveDto } from "@/api/calendar";
 import { cn } from "@/lib/utils";
 import { HALF_DAY_LABEL } from "@/types";
+import type { DayAbsenceMark } from "./DayDetailDialog";
 import { weekdayLabel } from "./useDateSelection";
 
 function leaveLabel(l: DayLeaveDto): string {
@@ -23,6 +24,8 @@ const EVENT_SCOPE_LABEL: Record<DayEventDto["scope"], string> = {
 interface SummaryItem {
   key: string;
   dot: string;
+  /** 점 색을 클래스 대신 값으로(휴직 표시는 서버가 준 색) */
+  dotColor?: string;
   title: string;
   sub?: string;
   /** 회사 일정이면 그 id("E12"), 그 밖은 null */
@@ -39,6 +42,7 @@ export default function MobileDaySummary({
   query,
   blackoutNames,
   periodNames,
+  absences = [],
   applyLabel = "휴가 신청",
   onApply,
   onOpenItem,
@@ -53,6 +57,8 @@ export default function MobileDaySummary({
   blackoutNames: string[];
   /** 그날이 연차 갱신일·만료일(지금 연차 기간의 첫날·마지막 날)이면 그 표시 */
   periodNames: string[];
+  /** 그날의 휴직 시작·종료 표시(제목은 서버가 정한 "이름 - 휴직 시작(종류)"). 달력 점과 같은 목록 */
+  absences?: DayAbsenceMark[];
   onApply: (date: string) => void;
   /** 카드 탭: 회사 일정이면 eventId, 그 밖은 null(그날 상세) */
   onOpenItem: (eventId: string | null) => void;
@@ -85,6 +91,20 @@ export default function MobileDaySummary({
       dot: "bg-primary",
       title: `${l.employeeName}${l.departmentName ? `(${l.departmentName})` : ""}${l.mine ? " · 나" : ""}`,
       sub: leaveLabel(l) + (pending ? " · 결재 대기" : ""),
+      eventId: null,
+    });
+  }
+  // 휴직 시작·종료: 데스크톱 날짜 상세 창의 휴직 칸과 같은 이름·부서·표시(종류는 본인·인사관리자에게만 들어 있음)
+  for (const a of absences) {
+    const cut = a.title.indexOf(" - ");
+    const name = cut > 0 ? a.title.slice(0, cut) : a.title;
+    const label = cut > 0 ? a.title.slice(cut + 3) : "";
+    items.push({
+      key: a.id,
+      dot: "",
+      dotColor: a.colorHex,
+      title: `${name}${a.departmentName ? `(${a.departmentName})` : ""}`,
+      sub: label || undefined,
       eventId: null,
     });
   }
@@ -139,7 +159,11 @@ export default function MobileDaySummary({
                 onClick={() => onOpenItem(it.eventId)}
                 className="flex w-full items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left"
               >
-                <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", it.dot)} />
+                <span
+                  aria-hidden
+                  className={cn("h-2.5 w-2.5 shrink-0 rounded-full", it.dot)}
+                  style={it.dotColor ? { backgroundColor: it.dotColor } : undefined}
+                />
                 <strong className="truncate text-sm font-semibold text-foreground">{it.title}</strong>
                 {it.sub && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{it.sub}</span>}
               </button>
