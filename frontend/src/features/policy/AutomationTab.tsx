@@ -7,7 +7,7 @@ import { formatDateTime } from "@/lib/dateFormat";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { TABLE_WRAP_TEXT, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 /**
  * 자동 작업 줄을 누르면 그 작업을 설정·확인하는 정책 탭으로(2026-10-21 사용자 요청). 연차 부여는 연차 정책 탭,
@@ -28,22 +28,20 @@ const STATE_LABEL: Record<AutomationJobState, { text: string; variant: "secondar
 };
 
 /** 일이 생길 때(스케줄러가 아니라 처리하는 순간) 자동으로 가는 메일·알림 */
-// 지금 코드 기준(2026-11-20 사용자 요청으로 다시 씀): LeaveMessenger·AnnouncementMessenger·AccountMailService.
+// 메일이 나가는 모든 상황(2026-11-20 사용자 요청: 한 줄씩, 빠짐없이). 코드: LeaveMessenger·AbsenceMessenger·AwardMessenger·
+// LeavePromotionService·AnnouncementMessenger·AccountMailService·ExportPasswordMailService·BackupMessenger.
 // 시스템 관리자에게는 어떤 메일도 가지 않는다(SystemAdminRecipientFilter, 카드 설명에 적음)
 const EVENT_MAILS: { when: string; to: string }[] = [
-  {
-    when: "휴가 관련 일이 생길 때(신청·승인·반려·취소 등)",
-    to: "신청자, 결재할 팀장(없으면 인사관리자), 담당 팀장(참조), 휴가 메일 참조 대상(신청자가 개인 설정에서 고른 사람, 고르지 않았으면 재직자 전원. 승인·등록·취소처럼 일정이 바뀔 때만 숨은 참조로 한 통)",
-  },
-  {
-    when: "연차 사용 금지 기간 추가·변경·삭제",
-    to: "재직 중인 전 직원(숨은 참조로 한 통). 처리한 본인과 오늘 휴직 중인 직원은 빠집니다",
-  },
-  {
-    when: "회사·부서 일정 추가·변경·삭제",
-    to: "앱 알림: 참석 대상(정하지 않았으면 일정 범위의 직원). 메일: 저장·삭제할 때 '메일 발송'을 누른 경우에만 그 창에서 고른 사람에게 숨은 참조로 한 통",
-  },
-  { when: "계정 생성(임시 비밀번호), 비밀번호 찾기", to: "본인" },
+  { when: "휴가 신청·결재·취소", to: "신청자, 결재자, 담당 팀장, 휴가 메일 참조 대상" },
+  { when: "휴직 신청·결재·변경·취소", to: "신청자, 결재자, 휴가 메일 참조 대상(고른 사람만)" },
+  { when: "일반 포상 신청·결재·지급·회수", to: "신청자, 인사관리자(신청 때)" },
+  { when: "연차 촉진 안내(자동·수동 발송)", to: "남은 연차가 있는 대상 직원" },
+  { when: "연차 사용 금지 기간 추가·변경·삭제", to: "재직자 전원(처리한 본인·휴직자 제외)" },
+  { when: "일정 저장·삭제 때 '메일 발송' 선택", to: "그 창에서 고른 사람" },
+  { when: "계정 생성, 비밀번호 찾기", to: "본인" },
+  { when: "엑셀 내려받기", to: "내려받은 사람(파일 비밀번호)" },
+  { when: "자동 백업 실패", to: "인사관리자" },
+  { when: "데이터 복원", to: "인사관리자, 재직자 전원" },
 ];
 
 /**
@@ -144,9 +142,9 @@ function EventMails() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">상황별 메일·알림 자동 발송</CardTitle>
+        <CardTitle className="text-base">메일이 발송되는 상황</CardTitle>
         <p className="text-sm text-muted-foreground">
-          특정 상황이 일어날 때 자동으로 알림과 메일이 발송됩니다. 시스템 관리자에게는 메일이 가지 않습니다(앱 알림은 갑니다).
+          시스템이 메일을 보내는 경우는 아래가 전부입니다. 시스템 관리자에게는 메일이 가지 않습니다(앱 알림은 갑니다).
         </p>
       </CardHeader>
       <CardContent className="p-0">
@@ -160,8 +158,9 @@ function EventMails() {
           <TableBody>
             {EVENT_MAILS.map((m) => (
               <TableRow key={m.when}>
-                <TableCell className={cn("font-medium", TABLE_WRAP_TEXT)}>{m.when}</TableCell>
-                <TableCell className={cn("text-muted-foreground", TABLE_WRAP_TEXT)}>{m.to}</TableCell>
+                {/* 한 줄로(2026-11-20 사용자 요청). 좁은 화면은 표가 옆으로 밀린다 */}
+                <TableCell className="whitespace-nowrap font-medium">{m.when}</TableCell>
+                <TableCell className="whitespace-nowrap text-muted-foreground">{m.to}</TableCell>
               </TableRow>
             ))}
           </TableBody>
