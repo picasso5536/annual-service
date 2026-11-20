@@ -48,6 +48,8 @@ sudo systemctl enable --now fail2ban
 ### 2-4. 최소 권한
 - 설치·운영은 root 계정으로 합니다(`whoami` 가 `root` 인 셸). docker 그룹에는 아무도 넣지 않습니다. 그룹 계정은 sudo 없이 컨테이너 안의 `/run/secrets/master_key` 를 읽을 수 있기 때문입니다(2026-11-17 결정, `install.sh`, DEPLOY.md).
 - 서버에 소스·비밀키를 남기지 말 것(발급용 라이선스 **비공개 키는 서버에 두지 않음**).
+- 설치 묶음은 폴더 755·파일 644·주인 root 로 만들고 `tar --no-same-owner --no-same-permissions -xf` 로 풉니다. `install.sh`·`setup.sh` 는 설치 폴더·스크립트·compose·`images.tar`·`.env`·`secrets/` 가 root 소유가 아니거나 그룹·다른 사람이 쓸 수 있으면 멈춥니다(`check_install_perms`, 2026-11-20 점검 M3).
+- 서버에 uid 10001(컨테이너 앱 계정과 같은 번호) 계정이 있으면 그 계정이 백업 폴더를 읽고 쓸 수 있어 스크립트가 이름을 경고합니다(멈추지는 않음, L9).
 
 ---
 
@@ -57,6 +59,7 @@ sudo systemctl enable --now fail2ban
 - **클라우드**: 볼륨 암호화 옵션 켜기(AWS EBS Encryption, GCP CMEK 등) — 체크박스 하나.
 - **온프렘**: 설치 시 **LUKS 디스크 암호화** 사용.
 - 앱이 만드는 DB 백업 파일(`pg_dump`)은 따로 암호화하지 않습니다(2026-10-29 결정). 그 안의 개인정보 칸은 이미 암호문이고(6장 "개인정보 칸 암호화"), 나머지(ID·날짜·숫자·회사 설정)는 평문입니다. 백업 폴더(기본: 설치 폴더 안 `backups/`, 2026-11-12)는 `install.sh`·`setup.sh` 가 앱 계정(uid 10001) 소유·700 으로 만듭니다. 시스템 폴더·설치 폴더나 그 상위·`secrets/`·파일이 든 남의 폴더(링크로 가리켜도)는 거절하고 아무것도 바꾸지 않습니다(재점검 N1). 서버 안 백업은 서버와 함께 잃으므로 사본은 서버 밖에 둡니다(DEPLOY.md 13장).
+- 앱 백업과 DEPLOY 13장의 수동 백업은 로그인 세션 표(`spring_session*`)의 데이터를 빼고 만듭니다(수동 백업은 umask 077, 2026-11-20 점검 L6). 화면 복원은 다른 마스터 키로 만든 백업을 DB 를 건드리기 전에 거절합니다(L3).
 
 > 주의: 서버가 켜져 있고 root가 뚫리면 디스크 암호화는 무력화됩니다(이미 복호화 상태). 디스크 암호화는 **"꺼진 서버/디스크 도난"**에 대한 방어입니다.
 
@@ -150,6 +153,7 @@ sudo systemctl enable --now fail2ban
 - 관리 전용 계정은 처음에 `admin` / `admin1234!` 로 만들어지고(마이그레이션 V1), **첫 로그인 때 아이디와 비밀번호를 함께 바꾸기 전에는 다른 API 를 쓸 수 없다**(로컬·운영 모두, `AccountStateFilter` 403 `INITIAL_ACCOUNT_CHANGE_REQUIRED`, 2026-11-12). 새 아이디로 `admin` 은 쓸 수 없어 누구나 아는 아이디·비밀번호 짝이 남지 않는다. 기본 실행 프로파일 **prod**(개발용 시크릿 폴백 차단)
   - ❓ 초기 비밀번호가 고정값인 문제는 운영 항목으로 보류 중 → 7장. 설치 직후 바로 바꾸세요
 - 모든 변경·로그인 **감사 로그** 기록(이벤트 로그 화면). 엑셀 내보내기·백업 파일 내려받기와 예약 작업의 자동 실행 결과도 남긴다. 단순 조회는 남기지 않는다
+- **감사 로그 실패 사유**: 실패한 요청의 사유는 화면에 보인 안내(업무 예외)만 남기고, 그 밖의 예외는 종류 이름만 남긴다. SQL·테이블·제약 이름 같은 원문은 서버 로그에만 둔다(2026-11-20 점검 L4)
 - **감사 로그 누락 방지**: 저장 직전 모든 칸을 칸 길이에 맞춰 자르고(상세는 "…(잘림)" 표시) NUL 문자를 지운다(`AuditService.save`). 대상 번호는 경로 변수를 숫자로 풀어 쓴다(`0000…02` → 2). 넘치는 값으로 INSERT 를 실패시켜 기록 없이 변경·내려받기를 하던 길(M4)을 막는다. 기록 실패는 요청을 막지 않고 ERROR 로그를 남긴다
 - **라이선스 키** 집행(만료·사용자수·설치처) — [DEPLOY.md](../operations/DEPLOY.md) 라이선스 장 참고
 
@@ -157,6 +161,8 @@ sudo systemctl enable --now fail2ban
 - Docker 이미지 **비-root 실행**(uid 10001), 베이스 태그 고정(temurin `21-jre-jammy`·caddy `2.8-alpine`), **HEALTHCHECK**
 - compose 서비스별 **메모리 제한** + `security_opt: no-new-privileges`, JVM `-XX:MaxRAMPercentage=75.0`
 - backend(8080)·postgres(5432) **외부 미노출**(내부 네트워크 전용), web(80/443)만 공개
+- 백엔드 이미지는 PostgreSQL 저장소(PGDG) 서명 키를 받은 뒤 지문(`PGDG_KEY_FINGERPRINT`, `backend/Dockerfile`)을 확인하고 다르면 빌드를 멈춘다(L10)
+- 개발용 npm 의존성 `glob` 은 `frontend/package.json` `overrides` 로 `^14.0.6` 에 고정(workbox-build 가 옛 버전을 묶어 둠, 2026-11-20)
 - **망 나누기**(2026-11-20 점검 L8): web ─`front`─ backend ─`back`─ postgres. `back` 은 `internal: true` 라 DB 는 인터넷으로 나가지 못하고, web(Caddy)이 뚫려도 DB 로 바로 가는 길이 없다. 메일·공휴일 API 는 backend 가 `front` 로 나간다
 - **특수 권한 빼기**(L8): backend·web 은 `cap_drop: [ALL]`, web 만 `NET_BIND_SERVICE`(80·443 열기)를 다시 준다. postgres 는 진입 스크립트가 root 로 시작해 폴더 주인을 맞춘 뒤 postgres 계정으로 바꾸므로 그대로 둔다. `read_only` 파일 시스템은 쓰지 않는다
 - 의존성 최신 유지: Spring Boot **4.1.1**(Spring Security 7.1.1)·POI 5.4.0·springdoc 3.1.1

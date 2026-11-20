@@ -140,7 +140,7 @@ cd frontend; npm ci; cd ..
 | 파일 | 용도 |
 |---|---|
 | `images.tar` | 이미지 세 개(`annual-leave-backend`, `annual-leave-web`, `postgres:16-alpine`). 서버에서 `install.sh`·`setup.sh` 가 Docker 에 넣은 뒤 지웁니다 |
-| `docker-compose.prod.yml` | 컨테이너 세 개의 이미지 이름, 포트, 볼륨, 비밀값 파일, 메모리 한도 |
+| `docker-compose.prod.yml` | 컨테이너 세 개의 이미지 이름, 포트, 볼륨, 비밀값 파일, 메모리 한도, 망 나누기·특수 권한(12-1) |
 | `install.sh` | 설치 1단계. 새 서버에서 처음 한 번(7장) |
 | `setup.sh` | 설치 2단계. `.env` 를 고친 뒤와 새 버전으로 바꿀 때마다(9장, 12-1) |
 | `install-common.sh` | 두 스크립트가 함께 쓰는 함수. 직접 실행하지 않습니다 |
@@ -682,7 +682,7 @@ gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave 
 > `leave`·`annual_leave` 는 DB 사용자·이름의 평문입니다. `.env` 에는 암호문이므로 `bash setup.sh decrypt-config POSTGRES_USER` / `POSTGRES_DB` 로 확인해 바꿔 넣습니다(11-2).
 > 세션 표(`spring_session`)의 세션 ID 는 평문이고 그 값이 곧 로그인 쿠키입니다. 그대로 덤프하면 파일을 읽은 사람이 덤프 직후 그 사람으로 접속할 수 있어 내용을 뺍니다(표는 남음, 복구 뒤에는 모두 다시 로그인). 화면 백업과 아래 직접 복원의 백업도 같은 표를 뺍니다(2026-11-20 점검 L6). 파일은 전 직원 정보가 든 것이므로 600 으로 두고 서버 밖으로 옮길 때도 접근을 제한합니다.
 > DB 데이터는 Docker 볼륨 `annual-leave_pgdata`, 인증서는 `annual-leave_caddy_data` 에 저장됩니다. 볼륨을 지웠으면 11-4 로 빈 DB 를 다시 만든 뒤 복구합니다.
-> 백업의 개인정보 칸(이메일·이름·사유 등)은 암호문입니다. 복원하는 서버의 `secrets/master_key`(예전 `data_key`)가 백업을 만든 서버와 같아야 읽을 수 있습니다. 키가 다르면 복원은 되지만 개인정보 칸을 읽지 못해 로그인할 수 없습니다.
+> 백업의 개인정보 칸(이메일·이름·사유 등)은 암호문입니다. 복원하는 서버의 `secrets/master_key`(예전 `data_key`)가 백업을 만든 서버와 같아야 읽을 수 있습니다. 서버 명령으로 복원하면 키가 달라도 복원은 되지만 개인정보 칸을 읽지 못해 로그인할 수 없습니다.
 > 화면 복원(시스템 설정 › 백업)은 복원 전에 백업 안의 암호화된 값 하나를 지금 키로 풀어 보고, 풀리지 않으면 "다른 서버(다른 마스터 키)에서 만든 백업이라 복원할 수 없습니다"로 멈춥니다(DB 는 그대로, 2026-11-20 점검 L3). 다른 서버의 백업을 꼭 써야 하면 그 서버의 `secrets/master_key` 를 이 서버에 두어야 합니다. 위 명령과 아래 "서버에서 직접 복원"에는 이 확인이 없습니다.
 
 ### 화면에서 백업 (시스템 설정 › 백업)
@@ -940,7 +940,7 @@ docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checks
 ### 옮기기와 설치 스크립트
 | 증상 | 원인 / 조치 |
 |------|------------|
-| `tar xf` 가 `unexpected EOF` 로 멈춤 | 옮기는 도중 파일이 잘렸습니다. 서버의 `ls -l` 크기와 PC 의 파일 크기를 비교하고 4장대로 다시 옮깁니다 |
+| 묶음 풀기(6장의 `tar`)가 `unexpected EOF` 로 멈춤 | 옮기는 도중 파일이 잘렸습니다. 서버의 `ls -l` 크기와 PC 의 파일 크기를 비교하고 4장대로 다시 옮깁니다 |
 | "images.tar 를 Docker 에 넣지 못했습니다"로 멈춤 | `images.tar` 가 깨졌을 수 있습니다(스크립트는 이때 파일을 지우지 않음). 설치 묶음을 다시 옮겨 6장부터 다시 합니다 |
 | "이미지가 없습니다: …"로 멈춤 | `images.tar` 가 빠졌거나 Docker 에 넣지 못했습니다. PC 에서 만든 설치 묶음을 다시 옮겨 풀고 다시 실행합니다 |
 | `setup.sh` 가 "먼저 install.sh 를 실행하세요"로 멈춤 | `.env`·`secrets/` 가 없습니다. 새 서버면 `bash install.sh`(7장)부터 하고, `.env` 를 고친 뒤 `setup.sh` 를 다시 실행합니다 |
