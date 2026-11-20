@@ -121,6 +121,8 @@ export function SecondSidebar({ title, sections }: { title: string; sections: Se
 /**
  * 두 번째 사이드바를 숨기는 좁은 화면(1280px 미만)에서 같은 목록을 가로 탭 모양으로 보여 준다.
  * 묶음마다 한 줄(제목 + 탭), 좁으면 탭이 아랫줄로 꺾인다(시스템 설정의 가로 탭과 같은 모양).
+ * 휴대폰 폭(640px 미만)에서는 묶음마다 제목을 윗줄에 두고 탭 상자를 화면 폭에 꽉 채워 항목을 고르게 나눈다.
+ * 항목 수가 달라도 결재·관리 등 묶음 상자 폭이 같게 보이도록(2026-11-20 사용자 요청, 관리 묶음 모양 기준).
  */
 export function SecondNavTabs({
   title,
@@ -134,9 +136,11 @@ export function SecondNavTabs({
   return (
     <nav aria-label={title} className={cn("space-y-2", className)}>
       {sections.map((section, index) => (
-        <div key={section.label ?? index} className="flex flex-wrap items-center gap-2">
-          {section.label && <span className="w-8 shrink-0 text-xs font-medium text-muted-foreground">{section.label}</span>}
-          <div className="inline-flex flex-wrap items-center rounded-lg bg-muted p-1 text-muted-foreground">
+        <div key={section.label ?? index} className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+          {section.label && (
+            <span className="text-xs font-medium text-muted-foreground sm:w-8 sm:shrink-0">{section.label}</span>
+          )}
+          <div className="flex w-full flex-wrap items-center rounded-lg bg-muted p-1 text-muted-foreground sm:inline-flex sm:w-auto">
             {section.items.map((item) => (
               <Link
                 key={item.key}
@@ -144,7 +148,7 @@ export function SecondNavTabs({
                 replace={item.replace}
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
-                  "inline-flex items-center justify-center whitespace-nowrap rounded-md px-4 py-1.5 text-sm font-medium transition-all",
+                  "inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium transition-all sm:flex-none sm:px-4",
                   item.active ? "bg-background text-foreground shadow-sm" : "hover:text-foreground",
                 )}
               >
