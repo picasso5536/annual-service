@@ -12,6 +12,8 @@ import {
   LogOut,
   Menu,
   BellRing,
+  PanelLeftClose,
+  PanelLeftOpen,
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
@@ -42,7 +44,8 @@ import {
   sectionOf,
   type PageSection,
 } from "@/lib/pageSections";
-import { SECOND_SIDEBAR_MAIN_PADDING } from "@/components/SecondSidebar";
+import { mainContentPadding } from "@/components/SecondSidebar";
+import { useSidebarStore } from "@/store/sidebar";
 import { AdminNavTabs, AdminSideNav, isAdminNavPath, useAdminNav, usePendingCounts } from "./adminNav";
 import { Button } from "@/components/ui/button";
 import {
@@ -103,6 +106,7 @@ export default function AppLayout() {
   // 누가 데이터를 바꾸면 새로고침 없이 지금 화면을 다시 불러온다(비밀번호를 바꾸기 전에는 서버가 막으므로 연결하지 않음)
   useRealtime(!!user && !mustChangeAccount(user));
   const adminNav = useAdminNav();
+  const { mainCollapsed, secondCollapsed, toggleMain } = useSidebarStore();
 
   // 관리 전용 계정도 테스트용으로 휴가를 쓸 수 있어 "내 휴가" 메뉴를 보여 준다.
   // "관리"는 보이는 하위 항목이 있을 때만, 누르면 결재 대기(없으면 보이는 첫 항목)로
@@ -134,12 +138,18 @@ export default function AppLayout() {
   return (
     <div className="min-h-dvh bg-muted/30">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-background lg:flex">
-        <Brand />
-        <NavList items={visibleNav} onNavigate={() => setMobileOpen(false)} />
-        <SidebarSummary onNavigate={() => setMobileOpen(false)} />
-        <div className="border-t p-3">
-          <UserCard onLogout={onLogout} onNavigate={() => setMobileOpen(false)} />
+      {/* 접으면(헤더 왼쪽 단추) 로고·묶음 이름·아이콘만 남는 좁은 메뉴(2026-11-20 사용자 요청). 이름은 마우스를 올리면 보인다 */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-background transition-[width] lg:flex",
+          mainCollapsed ? "w-[4.5rem]" : "w-64",
+        )}
+      >
+        <Brand compact={mainCollapsed} />
+        <NavList items={visibleNav} compact={mainCollapsed} onNavigate={() => setMobileOpen(false)} />
+        <SidebarSummary compact={mainCollapsed} onNavigate={() => setMobileOpen(false)} />
+        <div className={cn("border-t", mainCollapsed ? "px-2 py-3" : "p-3")}>
+          <UserCard compact={mainCollapsed} onLogout={onLogout} onNavigate={() => setMobileOpen(false)} />
         </div>
       </aside>
 
@@ -169,7 +179,7 @@ export default function AppLayout() {
       {adminPage && <AdminSideNav />}
 
       {/* Main */}
-      <div className={cn("lg:pl-64", (policySideNav || adminPage) && SECOND_SIDEBAR_MAIN_PADDING)}>
+      <div className={cn("transition-[padding]", mainContentPadding(mainCollapsed, policySideNav || adminPage, secondCollapsed))}>
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur lg:px-8">
           <Button
             variant="ghost"
@@ -180,6 +190,18 @@ export default function AppLayout() {
             onClick={() => setMobileOpen(true)}
           >
             <Menu className="h-5 w-5" />
+          </Button>
+          {/* 넓은 화면: 메뉴 접기·펼치기(2026-11-20 사용자 요청). 이 브라우저에 기억한다 */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden shrink-0 lg:inline-flex"
+            aria-label={mainCollapsed ? "메뉴 펼치기" : "메뉴 접기"}
+            title={mainCollapsed ? "메뉴 펼치기" : "메뉴 접기"}
+            aria-expanded={!mainCollapsed}
+            onClick={toggleMain}
+          >
+            {mainCollapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
           </Button>
           <Breadcrumb items={visibleNav} adminCurrent={adminNav.current} />
           {/* 빈 곳을 채우고 알림 안내는 오른쪽 끝(벨 바로 옆)에 붙인다. 좁으면 안내 글자가 줄어든다 */}
@@ -242,22 +264,32 @@ function isCurrent(item: NavItem, pathname: string): boolean {
 }
 
 /** 메뉴: "업무"·"운영"·"계정" 묶음, 묶음마다 접고 펼 수 있다. "관리"에는 결재할 건수를 붙인다 */
-function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate: () => void }) {
+function NavList({ items, compact = false, onNavigate }: { items: NavItem[]; compact?: boolean; onNavigate: () => void }) {
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.group) })).filter(
     (g) => g.items.length > 0,
   );
   return (
-    <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2">
-      {groups.map((g, index) => (
-        <NavGroupSection
-          key={g.group}
-          label={g.label}
-          storageKey={g.storageKey}
-          items={g.items}
-          first={index === 0}
-          onNavigate={onNavigate}
-        />
-      ))}
+    <nav className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto py-2", compact ? "px-2" : "px-3")}>
+      {groups.map((g, index) =>
+        compact ? (
+          // 접은 메뉴: 묶음 이름은 작은 글자로만 두고(접고 펴는 단추 아님) 항목은 모두 보인다
+          <div key={g.group} className={cn("flex flex-col gap-0.5", index > 0 && "mt-4")}>
+            <p className="pb-1 text-center text-xs font-medium text-muted-foreground">{g.label}</p>
+            {g.items.map((item) => (
+              <NavItemLink key={item.to} item={item} compact onNavigate={onNavigate} />
+            ))}
+          </div>
+        ) : (
+          <NavGroupSection
+            key={g.group}
+            label={g.label}
+            storageKey={g.storageKey}
+            items={g.items}
+            first={index === 0}
+            onNavigate={onNavigate}
+          />
+        ),
+      )}
     </nav>
   );
 }
@@ -316,33 +348,41 @@ function NavGroupSection({
   );
 }
 
-function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
+function NavItemLink({ item, compact = false, onNavigate }: { item: NavItem; compact?: boolean; onNavigate: () => void }) {
   const { pathname } = useLocation();
   const className = (active: boolean) =>
     cn(
-      // 메뉴 글자는 18px 고정(2026-11-19 사용자 요청), 아이콘 20px
-      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[18px] font-medium leading-7 transition-colors",
+      // 메뉴 글자는 18px 고정(2026-11-19 사용자 요청), 아이콘 20px. 접은 메뉴는 아이콘만 가운데에
+      "relative flex items-center rounded-lg py-2.5 text-[18px] font-medium leading-7 transition-colors",
+      compact ? "justify-center px-0" : "gap-3 px-3",
       // 선택된 메뉴: 연한 보라 바탕 + 보라 글자
       active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
     );
   const content = (
     <>
       <item.icon className="h-5 w-5 shrink-0" />
-      <span className="flex-1 truncate">{item.label}</span>
-      {item.adminNav && <PendingApprovalBadge />}
+      <span className={compact ? "sr-only" : "flex-1 truncate"}>{item.label}</span>
+      {item.adminNav && <PendingApprovalBadge compact={compact} />}
     </>
   );
+  const title = compact ? item.label : undefined;
   // "관리"는 결재·사용자·부서·포상·휴직 화면 어디에 있든 선택된 것으로 칠한다(주소 하나로 정할 수 없다)
   if (item.adminNav || item.systemNav) {
     const active = item.adminNav ? isAdminNavPath(pathname) : isSystemNavPath(pathname);
     return (
-      <Link to={item.to} onClick={onNavigate} aria-current={active ? "page" : undefined} className={className(active)}>
+      <Link
+        to={item.to}
+        onClick={onNavigate}
+        title={title}
+        aria-current={active ? "page" : undefined}
+        className={className(active)}
+      >
         {content}
       </Link>
     );
   }
   return (
-    <NavLink to={item.to} end={item.end} onClick={onNavigate} className={({ isActive }) => className(isActive)}>
+    <NavLink to={item.to} end={item.end} onClick={onNavigate} title={title} className={({ isActive }) => className(isActive)}>
       {content}
     </NavLink>
   );
@@ -352,9 +392,17 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
  * "관리" 옆 "대기 N"(예전 결재함 옆과 같다): 내가 결재할 휴가 신청·취소 요청 수와 휴직 신청 수,
  * 인사관리자·시스템 관리자는 포상 신청 수도 더한다(두 번째 사이드바의 결재 건수와 같은 데이터). 없으면 숨긴다
  */
-function PendingApprovalBadge() {
+function PendingApprovalBadge({ compact = false }: { compact?: boolean }) {
   const count = usePendingCounts().total;
   if (count === 0) return null;
+  // 접은 메뉴: 아이콘 오른쪽 위에 건수만 작게
+  if (compact) {
+    return (
+      <span className="absolute right-0.5 top-0.5 min-w-[1.25rem] rounded-full bg-amber-500 px-1 text-center text-[11px] font-semibold leading-5 text-white">
+        {count > 99 ? "99+" : count}
+      </span>
+    );
+  }
   return (
     <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">
       대기 {count > 99 ? "99+" : count}
@@ -366,7 +414,7 @@ function PendingApprovalBadge() {
  * 메뉴 아래 내 잔여 연차(누르면 내 휴가). 대시보드와 같은 데이터를 함께 쓴다(["dashboard", "me"]).
  * 비밀번호를 바꿔야 하는 동안에는 서버가 막으므로 부르지 않는다.
  */
-function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
+function SidebarSummary({ compact = false, onNavigate }: { compact?: boolean; onNavigate: () => void }) {
   const user = useAuthStore((s) => s.user);
   const { data } = useQuery({
     queryKey: ["dashboard", "me"],
@@ -375,6 +423,22 @@ function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
   });
   if (!data) return null;
   const b = data.balance;
+  // 접은 메뉴: "잔여"와 남은 일수만
+  if (compact) {
+    return (
+      <div className="px-2 pb-3">
+        <Link
+          to="/my-leaves"
+          onClick={onNavigate}
+          title={`잔여 연차 ${formatDays(b.remaining)}일`}
+          className="block rounded-xl bg-primary/5 px-1 py-2 text-center transition-colors hover:bg-primary/10"
+        >
+          <p className="text-xs text-muted-foreground">잔여</p>
+          <p className="truncate font-bold leading-tight text-primary">{formatDays(b.remaining)}</p>
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="px-3 pb-3">
       <Link
@@ -498,33 +562,45 @@ function UnreadNotice({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function Brand() {
+function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex h-16 items-center gap-2 px-6">
+    <div className={cn("flex h-16 items-center gap-2", compact ? "justify-center" : "px-6")}>
       {/* 회사 로고(그림에 파란 바탕이 들어 있다, 2026-10-28 사용자 요청) */}
       <img src={LOGO_SRC} alt="MLsoft" className="h-8 w-8 shrink-0" />
-      {/* 20px 굵게(2026-11-19 사용자 요청, 메뉴 글자 18px 보다 크게) */}
-      <span className="text-[20px] font-bold leading-none">연차관리</span>
+      {/* 20px 굵게(2026-11-19 사용자 요청, 메뉴 글자 18px 보다 크게). 접은 메뉴는 로고만 */}
+      {!compact && <span className="text-[20px] font-bold leading-none">연차관리</span>}
     </div>
   );
 }
 
 /** 메뉴 맨 아래 내 이름·부서. 누르면 개인 설정·로그아웃 메뉴 */
-function UserCard({ onLogout, onNavigate }: { onLogout: () => void; onNavigate: () => void }) {
+function UserCard({ compact = false, onLogout, onNavigate }: { compact?: boolean; onLogout: () => void; onNavigate: () => void }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const sub = user?.departmentName ?? (user ? ROLE_LABEL[user.role] : "");
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <DropdownMenuTrigger
+        title={compact ? `${user?.name ?? ""} · ${sub}` : undefined}
+        className={cn(
+          "flex w-full items-center rounded-lg py-1.5 text-left hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          compact ? "justify-center px-0" : "gap-3 px-2",
+        )}
+      >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-background text-sm font-semibold">
           {user?.name?.charAt(0) ?? "?"}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{user?.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{sub}</span>
-        </span>
-        <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+        {compact ? (
+          <span className="sr-only">{user?.name}</span>
+        ) : (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{user?.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{sub}</span>
+            </span>
+            <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-56">
         <DropdownMenuItem

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
-import type { LucideIcon } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSidebarStore } from "@/store/sidebar";
 
 /** 두 번째 사이드바(와 좁은 화면의 같은 목록)의 항목 하나 */
 export interface SecondNavItem {
@@ -21,44 +22,90 @@ export interface SecondNavSection {
   items: SecondNavItem[];
 }
 
-/** 두 번째 사이드바가 있을 때 본문 왼쪽 여백: 메뉴(16rem) + 두 번째 사이드바(14rem) */
-export const SECOND_SIDEBAR_MAIN_PADDING = "xl:pl-[30rem]";
+/**
+ * 본문 왼쪽 여백(넓은 화면). 메뉴는 펼치면 16rem, 접으면 4.5rem. 두 번째 사이드바(1280px 이상)는 펼치면 14rem, 접으면 4rem.
+ * Tailwind 가 찾을 수 있게 경우마다 클래스 이름을 그대로 적는다
+ */
+export function mainContentPadding(mainCollapsed: boolean, second: boolean, secondCollapsed: boolean): string {
+  const lg = mainCollapsed ? "lg:pl-[4.5rem]" : "lg:pl-64";
+  if (!second) return lg;
+  const xl = mainCollapsed
+    ? secondCollapsed
+      ? "xl:pl-[8.5rem]"
+      : "xl:pl-[18.5rem]"
+    : secondCollapsed
+      ? "xl:pl-[20rem]"
+      : "xl:pl-[30rem]";
+  return `${lg} ${xl}`;
+}
 
 /**
- * 메뉴 바로 오른쪽의 두 번째 사이드바(1280px 이상). 그보다 좁으면 화면 안의 가로 탭(시스템 설정은 화면의 탭,
- * 운영 › 관리는 SecondNavTabs)을 쓴다: 노트북 폭(1024px)에서 두 사이드바를 함께 두면 표가 너무 좁아진다
- * (2026-10-21 사용자 요청). 시스템 설정과 운영 › 관리(2026-11-19 사용자 결정)가 함께 쓴다.
+ * 메뉴 바로 오른쪽의 두 번째 사이드바(1280px 이상, 접으면 아이콘만). 그보다 좁으면 화면 위 가로 탭(SecondNavTabs)을 쓴다:
+ * 노트북 폭(1024px)에서 두 사이드바를 함께 두면 표가 너무 좁아진다
+ * (2026-10-21 사용자 요청). 시스템 관리와 운영 › 관리(2026-11-19 사용자 결정)가 함께 쓴다.
  */
 export function SecondSidebar({ title, sections }: { title: string; sections: SecondNavSection[] }) {
+  const mainCollapsed = useSidebarStore((s) => s.mainCollapsed);
+  // 접으면 아이콘만 남긴다(2026-11-20 사용자 요청). 이름은 마우스를 올리면 보이고, 묶음 이름 대신 가는 줄로 나눈다
+  const collapsed = useSidebarStore((s) => s.secondCollapsed);
+  const toggle = useSidebarStore((s) => s.toggleSecond);
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
     // 바탕은 메뉴(흰색)와 구분되는 아주 옅은 파랑 #FAFBFF(2026-10-21 사용자 요청)
-    <aside className="fixed inset-y-0 left-64 z-20 hidden w-56 flex-col border-r bg-[#FAFBFF] xl:flex">
+    <aside
+      className={cn(
+        "fixed inset-y-0 z-20 hidden flex-col border-r bg-[#FAFBFF] transition-[left,width] xl:flex",
+        mainCollapsed ? "left-[4.5rem]" : "left-64",
+        collapsed ? "w-16" : "w-56",
+      )}
+    >
       {/* 글자 크기 고정(2026-11-19 사용자 요청): 항목 16px, 제목·묶음 이름도 같은 비율로 18·14px */}
-      <div className="flex h-16 items-center px-5">
-        <p className="text-[18px] font-bold">{title}</p>
+      <div className={cn("flex h-16 items-center", collapsed ? "justify-center" : "justify-between pl-5 pr-3")}>
+        {!collapsed && <p className="truncate text-[18px] font-bold">{title}</p>}
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={collapsed ? `${title} 메뉴 펼치기` : `${title} 메뉴 접기`}
+          title={collapsed ? `${title} 메뉴 펼치기` : `${title} 메뉴 접기`}
+          aria-expanded={!collapsed}
+          className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ToggleIcon className="h-5 w-5" />
+        </button>
       </div>
-      <nav aria-label={title} className="flex-1 overflow-y-auto px-3 py-2">
+      <nav aria-label={title} className={cn("flex-1 overflow-y-auto py-2", collapsed ? "px-2" : "px-3")}>
         {sections.map((section, index) => (
-          <div key={section.label ?? index} className={cn("space-y-1", index > 0 && "mt-4")}>
-            {section.label && <p className="px-3 pb-1 text-[14px] font-medium text-muted-foreground">{section.label}</p>}
+          <div
+            key={section.label ?? index}
+            className={cn("space-y-1", index > 0 && (collapsed ? "mt-3 border-t pt-3" : "mt-4"))}
+          >
+            {section.label && !collapsed && (
+              <p className="px-3 pb-1 text-[14px] font-medium text-muted-foreground">{section.label}</p>
+            )}
             {section.items.map((item) => (
               <Link
                 key={item.key}
                 to={item.to}
                 replace={item.replace}
                 aria-current={item.active ? "page" : undefined}
+                title={collapsed ? `${item.label}${item.suffix ?? ""}` : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-[16px] transition-colors",
+                  "relative flex items-center rounded-md py-2 text-[16px] transition-colors",
+                  collapsed ? "justify-center px-0" : "gap-3 border-l-2 px-3",
                   item.active
                     ? "border-primary bg-primary/10 font-medium text-primary"
                     : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 <item.icon className="h-[18px] w-[18px] shrink-0" />
-                <span className="truncate">
+                <span className={collapsed ? "sr-only" : "truncate"}>
                   {item.label}
                   {item.suffix}
                 </span>
+                {/* 접었을 때 건수(결재 대기 등)가 있으면 아이콘 옆에 점 */}
+                {collapsed && item.suffix && (
+                  <span aria-hidden="true" className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-amber-500" />
+                )}
               </Link>
             ))}
           </div>
