@@ -80,6 +80,18 @@ public class AbsenceStatusLookup {
                 .findFirst();
     }
 
+    /**
+     * [start, end] 와 하루라도 겹치는 이 직원의 결재 대기 휴직 중 가장 이른 것. 휴가 신청을 막는 데만 쓴다(2026-11-20 점검 L5):
+     * 결재 대기 휴직은 휴직 중이 아니지만(로그인·공석 판단에는 들지 않음), 그 기간에 휴가를 새로 넣을 수는 없다.
+     */
+    public Optional<LeaveOfAbsence> pendingOverlapping(Long employeeId, LocalDate start, LocalDate end) {
+        if (repository == null || employeeId == null || start == null || end == null) {
+            return Optional.empty();
+        }
+        return repository.findOverlapping(employeeId, EnumSet.of(AbsenceStatus.PENDING), start, end).stream()
+                .findFirst();
+    }
+
     /** 이날 휴직 중인 직원 ID(촉진·안내 메일에서 한꺼번에 뺄 때). 쿼리 한 번 */
     public Set<Long> employeeIdsOnAbsence(LocalDate date) {
         if (repository == null || date == null) {
@@ -113,5 +125,11 @@ public class AbsenceStatusLookup {
     /** 휴직 기간과 겹치는 휴가 신청·등록을 막을 때의 안내(결정 7) */
     public static String leaveBlockedMessage(LeaveOfAbsence absence) {
         return "휴직 기간(" + absence.getStartDate() + " ~ " + absence.getEndDate() + ")에는 휴가를 신청할 수 없습니다.";
+    }
+
+    /** 결재 대기 휴직과 겹치는 휴가 신청·등록을 막을 때의 안내(2026-11-20 점검 L5) */
+    public static String leaveBlockedByPendingMessage(LeaveOfAbsence absence) {
+        return "결재 대기 중인 휴직 기간(" + absence.getStartDate() + " ~ " + absence.getEndDate()
+                + ")에는 휴가를 신청할 수 없습니다. 휴직이 반려되거나 취소되면 신청할 수 있습니다.";
     }
 }

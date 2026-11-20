@@ -368,10 +368,16 @@ public class LeaveRequestService {
         validatePeriod(start, end, type, portion);
         // 날짜 범위(과거·먼 미래)는 하루씩 세기 전에 먼저 본다: 9999년 같은 날짜도 계산 없이 바로 거부
         validateDateRange(employee, type, start, end, policy, forced);
-        // 확정된 휴직 기간과 하루라도 겹치면 막는다. 인사관리자 강제 등록도 마찬가지다(휴직 결정 7). 결재 대기 휴직은 막지 않는다
-        // (휴직이 확정될 때 겹치는 휴가를 정리한다). 미리보기와 실제 신청이 모두 이 길을 지난다
+        // 확정된 휴직 기간과 하루라도 겹치면 막는다. 인사관리자 강제 등록도 마찬가지다(휴직 결정 7). 결재 대기 휴직 기간도 막는다
+        // (2026-11-20 점검 L5, 사용자 결정): 휴직은 늘 하루 단위라 같은 날 나눠 쓰는 조합이 없고, 막지 않으면 늦은 승인 동안
+        // 시간차를 넣어 월차를 지킬 수 있었다. 반대로 휴가가 있는 날의 휴직 신청은 그대로 받고 확정 때 정리한다.
+        // 미리보기와 실제 신청이 모두 이 길을 지난다
         absenceLookup.approvedOverlapping(employeeId, start, end).ifPresent(absence -> {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, AbsenceStatusLookup.leaveBlockedMessage(absence));
+        });
+        absenceLookup.pendingOverlapping(employeeId, start, end).ifPresent(absence -> {
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
+                    AbsenceStatusLookup.leaveBlockedByPendingMessage(absence));
         });
         Integer hours = hoursFor(type, requestedHours);
         LeaveTimes.TimeWindow time = hourlyTime(hours, startTime, preview);

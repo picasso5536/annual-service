@@ -63,7 +63,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 휴직과 휴가(docs/decisions/2026-11-17-leave-of-absence.md 결정 7).
  * <ul>
  *   <li>확정(승인)된 휴직 기간과 하루라도 겹치는 휴가는 신청·미리보기·인사관리자 강제 등록 모두 막는다. 안내에 휴직 기간을 넣는다.
- *       맞닿는 날(휴직 시작 전날)과 결재 대기 휴직은 막지 않는다</li>
+ *       결재 대기 휴직 기간도 막는다(2026-11-20 점검 L5, 안내가 다르다). 맞닿는 날(휴직 시작 전날)과 반려된 휴직은 막지 않는다</li>
  *   <li>휴직 중인 팀장은 공석으로 본다: 결재 요청은 윗 부서 팀장(끝까지 없으면 인사관리자)에게 가고, 자동 승인도 결재가 실제로
  *       간 부서의 설정을 따른다. 휴직이 어제 끝났으면 다시 그 팀장이 결재한다. 최상위 팀장이 휴직 중이면 팀 설정의 공석 줄이 된다</li>
  * </ul>
@@ -240,12 +240,31 @@ class LeaveRequestServiceAbsenceTest {
                             .isEqualTo("휴직 기간(2026-11-03 ~ 2026-11-30)에는 휴가를 신청할 수 없습니다."));
         }
 
-        // 결재 대기 휴직은 아직 확정이 아니다(결정 1). 확정될 때 겹치는 휴가를 정리하므로(5단계) 지금 막지 않는다.
+        // 2026-11-20 점검 L5(사용자 결정): 결재 대기 휴직 기간에도 휴가를 새로 넣을 수 없다. 열려 있으면 승인이 늦는 동안
+        // 근무일마다 시간차를 넣어 입사 첫해 월차를 지킬 수 있었다. 휴직은 하루 단위라 같은 날 나눠 쓰는 조합도 없다.
         @Test
-        @DisplayName("결재 대기 휴직과 겹치는 신청은 막지 않는다")
-        void pendingAbsenceDoesNotBlockApplication() {
+        @DisplayName("결재 대기 휴직과 겹치는 신청도 결재 대기 휴직 안내로 막는다")
+        void rejectsApplicationOverlappingPendingAbsence() {
             // given: 개발팀원의 결재 대기 휴직 11-03 ~ 11-30
             absences.add(AbsenceFixtures.absence(devMember, TUE_NOV_3, ABSENCE_END, AbsenceStatus.PENDING));
+
+            // when & then: 11-03 하루 신청은 LEAVE_INVALID_PERIOD, 안내에 결재 대기 휴직 기간
+            assertThatThrownBy(() -> service.create(devMember.getId(), form(TUE_NOV_3, TUE_NOV_3)))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD);
+                        assertThat(ex.getMessage()).isEqualTo("결재 대기 중인 휴직 기간(2026-11-03 ~ 2026-11-30)에는 "
+                                + "휴가를 신청할 수 없습니다. 휴직이 반려되거나 취소되면 신청할 수 있습니다.");
+                    });
+            // then: 저장하지 않는다
+            verify(requestRepository, never()).save(any());
+        }
+
+        // 반려·취소된 휴직은 없던 것과 같다. 결재 대기만 보도록 하지 않으면 끝난 신청이 휴가를 계속 막는다.
+        @Test
+        @DisplayName("반려된 휴직 기간에는 다시 휴가를 신청할 수 있다")
+        void allowsApplicationOverRejectedAbsence() {
+            // given: 개발팀원의 반려된 휴직 11-03 ~ 11-30
+            absences.add(AbsenceFixtures.absence(devMember, TUE_NOV_3, ABSENCE_END, AbsenceStatus.REJECTED));
 
             // when: 11-03 하루 신청
             LeaveRequestDtos.Response res = service.create(devMember.getId(), form(TUE_NOV_3, TUE_NOV_3));
