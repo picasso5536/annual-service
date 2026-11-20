@@ -488,6 +488,34 @@ class BackupServiceTest {
         assertThat(BackupService.flywayChecksumsIn("-- empty")).isEmpty();
     }
 
+    // 2026-11-20 점검 L3: 복원 전 마스터 키 확인에 쓸 암호화된 이름 하나를 백업에서 꺼낸다. 시스템 계정 줄을 먼저 보고,
+    // 암호화되지 않은 이름(암호화 전 버전의 백업)은 고르지 않는다. 고를 값이 없으면 확인을 건너뛰어 정상 백업을 막지 않는다
+    @Test
+    @DisplayName("백업 안 직원 표에서 시스템 계정의 암호화된 이름을 먼저 고르고, 없으면 비운다")
+    void picksSystemAccountEncryptedNameFromEmployeesCopy() {
+        // given: 직원 표 COPY 블록(평문 이름 직원, 암호화된 이름 직원, 암호화된 이름 시스템 계정 순)과 다른 표의 COPY 블록
+        String copy = """
+                COPY public.employee_departments (id, name) FROM stdin;
+                1\tv1:other-table
+                \\.
+                COPY public.employees (id, email, name, system_account) FROM stdin;
+                2\tv1:e2\t홍길동\tf
+                3\tv1:e3\tv1:member\tf
+                1\tadmin\tv1:system\tt
+                \\.
+                """;
+        String plainOnly = """
+                COPY public.employees (id, email, name, system_account) FROM stdin;
+                1\tadmin\t시스템관리자\tt
+                \\.
+                """;
+
+        // when & then: 시스템 계정의 "v1:system", 평문만 있거나 직원 표가 없으면 빈 값
+        assertThat(BackupService.encryptedEmployeeNameIn(copy)).contains("v1:system");
+        assertThat(BackupService.encryptedEmployeeNameIn(plainOnly)).isEmpty();
+        assertThat(BackupService.encryptedEmployeeNameIn("-- empty")).isEmpty();
+    }
+
     // 깨진 파일이나 덤프가 아닌 파일로 복원을 시작하기 전에 "올바른 백업 파일이 아님"으로 걸러야 한다.
     @Test
     @DisplayName("백업 안의 버전을 읽다가 pg restore가 실패하면 올바른 백업 파일이 아니다")

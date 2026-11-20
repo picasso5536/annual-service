@@ -186,6 +186,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 **Backup and restore (`backup/`)**
 - Uses `pg_dump` / `pg_restore` / `psql`. The tools come from `app.backup.pg-bin`.
 - Restore drops and recreates the `public` schema, then runs Flyway.
+- The restore pre-check (`RestoreService.verify`) also decrypts one encrypted employee name from the backup (`BackupService.encryptedEmployeeNameInDump`, system account first) with the current master key and rejects the backup if it fails, before touching the DB (2026-11-20 review L3). No encrypted value found means no check. A future key-rotation feature must also try the old keys there.
 - `MaintenanceFilter` returns 503 `MAINTENANCE` for `/api/**` while a restore runs. `MaintenanceSchedulingAspect` skips scheduled jobs during that time.
 - In prod the container's `/backups` is the host folder `BACKUP_DIR`, by default `backups/` inside the install folder (`./backups` in `docker-compose.prod.yml`; was `/var/backups/annual-leave` until 2026-11-12). `install-common.sh` `prepare_backup_dir` chowns it to uid 10001 on every `install.sh`/`setup.sh` run and refuses relative paths, system folders, `//`/`.`/`..`, the install folder or its parents, `secrets/`, symlinks resolving to any of those, and non-empty folders not owned by 10001 (review N1).
 

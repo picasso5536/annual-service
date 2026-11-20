@@ -21,6 +21,10 @@ import com.company.leave.audit.AuditService;
 import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
 import com.company.leave.backup.RestoreService.Source;
+import com.company.leave.common.crypto.CryptoProperties;
+import com.company.leave.common.crypto.DataKeys;
+import com.company.leave.common.crypto.FieldCipher;
+import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import java.nio.file.Files;
@@ -107,7 +111,7 @@ class RestoreServiceTest {
         events = mock(ApplicationEventPublisher.class);
         DbVersionSource version = () -> "9";
         service = new RestoreService(backups, maintenance, version, migrator, jdbc, mock(DataSource.class), audit,
-                messenger, events);
+                messenger, events, TestCrypto.cipher());
     }
 
     // 복원 전 백업을 점검 모드 전에 뜨면 그 사이 저장된 신청이 백업에도 복원 결과에도 없게 된다.
@@ -288,7 +292,7 @@ class RestoreServiceTest {
             }
         };
         RestoreService rollback = new RestoreService(backups, maintenance, behind, migrator, jdbc,
-                mock(DataSource.class), audit, messenger, events);
+                mock(DataSource.class), audit, messenger, events, TestCrypto.cipher());
         when(backups.readInfo(file)).thenReturn(Optional.of(new BackupInfo(NAME, BACKUP_AT.toString(), "pre-restore",
                 "9", 5, BackupService.sha256(file))));
 
@@ -310,7 +314,7 @@ class RestoreServiceTest {
             }
         };
         return new RestoreService(backups, maintenance, withChecksums, migrator, jdbc, mock(DataSource.class), audit,
-                messenger, events);
+                messenger, events, TestCrypto.cipher());
     }
 
     // 2026-11-12 점검 M7: 그날 V1__baseline.sql 을 고쳐 그 전 백업은 복원 뒤 Flyway 검증에서 멈춘다. 예전에는 덤프를 다 넣은 뒤에
@@ -338,6 +342,44 @@ class RestoreServiceTest {
         // then: 실패는 감사 기록에 같은 이유로 남는다
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
                 argThat(d -> d.contains("2026-11-12 이전에 만든 백업")), eq(false));
+    }
+
+    // 2026-11-20 점검 L3: testenv·다른 서버의 백업(다른 마스터 키)을 복원하면 이름·이메일을 풀 수 없어 시스템 계정까지 누구도
+    // 로그인하지 못하고 화면으로 되돌릴 수 없었다. 복원 전 백업도 뜨기 전, DB 를 건드리기 전에 거절해야 한다
+    @Test
+    @DisplayName("다른 마스터 키로 만든 백업은 복원 전 백업도 복원도 하지 않고 거절한다")
+    void rejectsBackupMadeWithOtherMasterKeyBeforeTouchingDb() {
+        // given: 백업 안 시스템 계정 이름이 다른 서버의 키로 암호화돼 있다
+        FieldCipher otherServer = new FieldCipher(new DataKeys(new CryptoProperties("ff".repeat(32))));
+        when(backups.encryptedEmployeeNameInDump(file)).thenReturn(Optional.of(otherServer.encrypt("시스템관리자")));
+
+        // when & then: BACKUP_INVALID_FILE, 그 서버의 master_key 가 있어야 한다는 안내
+        assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE);
+                    assertThat(e.getMessage()).isEqualTo(RestoreService.OTHER_MASTER_KEY)
+                            .contains("secrets/master_key").endsWith("DB 는 그대로입니다.");
+                });
+
+        // then: 파일 확인까지만 했고 복원 전 백업·복원·마이그레이션은 없다. 점검 모드도 켜지지 않았다
+        assertThat(calls).containsExactly("pg_restore --list, maintenance=false");
+        verify(backups, never()).backup(Kind.PRE_RESTORE);
+        verify(migrator, never()).migrate();
+        assertThat(maintenance.isActive()).isFalse();
+    }
+
+    // 같은 서버의 백업까지 막으면 평소 복원이 안 된다. 지금 키로 풀리는 백업은 확인을 그대로 통과해야 한다
+    @Test
+    @DisplayName("지금 마스터 키로 만든 백업은 키 확인을 통과한다")
+    void passesBackupMadeWithSameMasterKey() {
+        // given: 백업 안 이름이 지금 서버의 키로 암호화돼 있다
+        when(backups.encryptedEmployeeNameInDump(file)).thenReturn(Optional.of(TestCrypto.cipher().encrypt("시스템관리자")));
+
+        // when: 복원 전 확인
+        RestoreService.Check check = service.check(NAME, Source.BACKUP);
+
+        // then: 거절 없이 확인 결과가 나온다
+        assertThat(check.fileName()).isEqualTo(NAME);
     }
 
     // 복원 확인 창은 확인 API(check)만 부른다. 거절 이유가 창에 보여야 관리자가 "복원" 을 입력하기 전에 안다
