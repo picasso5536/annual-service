@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
 import { AlertTriangle, Ban, CalendarRange, CheckCircle2, FileText, Info, Pencil, Plus, Save, Trash2, PlayCircle } from "lucide-react";
@@ -32,7 +32,7 @@ import { formatDays } from "@/lib/leaveFormat";
 import { useTableSort, type SortValue } from "@/lib/useTableSort";
 import { useServerForm } from "@/lib/useServerForm";
 import { futureLeaveWarning } from "@/lib/futureLeaveWarning";
-import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
+import { POLICY_TABS, movedPolicyTabPath, sectionOf } from "@/lib/pageSections";
 import { policyTabMeta } from "./policyNav";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
@@ -42,7 +42,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
@@ -60,6 +60,7 @@ import {
   TableHeader,
   TableRow,
   TABLE_SCROLL_BOX,
+  TABLE_FIXED_BOX,
   TABLE_STICKY_HEADER,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
@@ -93,15 +94,21 @@ const DEDUCTION_MODE_DESC: Record<AnnualDeductionMode, string> = {
 };
 
 export default function PolicyPage() {
+  // 운영 › 관리로 옮긴 탭의 예전 주소(?tab=types|absence|rules|blackout, 알림·메일·즐겨찾기)는 새 화면으로 바꾼다
+  // (2026-11-19 사용자 요청). 방문 기록에는 예전 주소를 남기지 않는다
+  const [params] = useSearchParams();
+  const moved = movedPolicyTabPath(params.get("tab"));
+  if (moved) return <Navigate to={moved} replace />;
+  return <PolicyTabs />;
+}
+
+function PolicyTabs() {
   // ?tab=backup 처럼 주소로 탭을 열 수 있다(알림의 "백업 확인하기"). 탭 이름은 상단 위치 표시와 같이 쓴다
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const tab = sectionOf(POLICY_TABS, params.get("tab")).value;
-  const changeTab = (v: string) => setParams(v === "policy" ? {} : { tab: v }, { replace: true });
   // 한 번 연 탭은 다른 탭으로 옮겨도 숨기기만 하고 그대로 둔다: 저장하지 않은 입력이 탭을 옮기는 순간 사라졌다
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
-  /** 넓은 화면 제목 줄 오른쪽 자리: 고른 탭이 주 버튼을 여기에 띄운다 */
-  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
   const panel = (value: string, content: React.ReactNode) =>
     visited.has(value) && (
       <TabsContent value={value} forceMount className="data-[state=inactive]:hidden">
@@ -110,32 +117,16 @@ export default function PolicyPage() {
     );
   return (
     <div className="space-y-6">
-      {/* 1280px 미만: 화면 제목 + 가로 탭. 그 이상: 탭 목록은 두 번째 사이드바(PolicySideNav)라 고른 탭 이름·설명을 제목으로 */}
-      <div className="xl:hidden">
-        <h1 className="text-2xl font-bold">시스템 설정</h1>
-        <p className="text-sm text-muted-foreground">연차 운영 정책과 휴가 종류를 설정합니다.</p>
+      {/* 탭 목록은 두 번째 사이드바(PolicySideNav, 1280px 미만은 화면 위 가로 탭 SystemNavTabs)라 고른 탭 이름·설명을 제목으로.
+          사용자·부서 관리와 같은 목록에서 고르므로 화면 안의 가로 탭은 없앴다(2026-11-20) */}
+      {/* 제목 줄 오른쪽 주 버튼 자리는 휴가 종류 탭만 썼다: 그 탭이 관리 › 휴가 관리 › 휴가 종류로 옮겨 가며 그 화면으로(2026-11-19) */}
+      <div>
+        <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
+        <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
       </div>
-      <div className="hidden items-end justify-between gap-4 xl:flex">
-        <div>
-          <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
-          <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
-        </div>
-        {/* 탭의 주 버튼(예: 휴가 종류 추가)을 제목과 같은 줄 오른쪽에 둔다(2026-10-21 사용자 요청) */}
-        <div ref={setHeaderActions} className="shrink-0" />
-      </div>
-      <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList className="h-auto flex-wrap xl:hidden">
-          {POLICY_TABS.map((t) => (
-            <TabsTrigger key={t.value} value={t.value}>
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <Tabs value={tab}>
         {panel("policy", <PolicyTab />)}
-        {panel("types", <LeaveTypeTab headerActions={tab === "types" ? headerActions : null} />)}
         {panel("positions", <PositionTab />)}
-        {panel("rules", <RulesTab />)}
-        {panel("blackout", <BlackoutTab />)}
         {panel("holidays", <HolidayTab />)}
         {panel("promotion", <PromotionTab />)}
         {panel("automation", <AutomationTab />)}
@@ -263,7 +254,7 @@ function PolicyTab() {
     return <p className="text-sm text-muted-foreground">불러오는 중…</p>;
   }
 
-  // 분류마다 번호 붙은 상자(부여 기준 · 사용 규칙 · 근속 가산 · 사용 통제 · 금지 기간과 겹치는 휴가)를 위에서 아래로 늘어놓는다.
+  // 분류마다 번호 붙은 상자(부여 기준 · 사용 규칙 · 근속 가산 · 사용 통제)를 위에서 아래로 늘어놓는다.
   // 아주 넓은 화면(1536px 이상)은 오른쪽에 저장된 정책 요약, 그보다 좁으면 요약이 입력 아래로(2026-10-28 사용자 그림)
   return (
     <div className="grid gap-6 2xl:grid-cols-[minmax(0,64rem)_minmax(18rem,22rem)] 2xl:items-start">
@@ -379,8 +370,8 @@ function PolicyTab() {
         <p className="flex items-start gap-2 rounded-md bg-primary/5 px-3 py-2.5 text-xs text-muted-foreground">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <span>
-            입사 1년 미만(입사일 기준)은 1개월 만근 시 1일, 최대 11일을 지급합니다. 결근 기록이 없어 만근 여부는 따로 보지 않고,
-            입사 후 한 달이 지날 때마다 1일씩 늘어납니다.
+            입사 1년 미만(입사일 기준)은 1개월 만근 시 1일, 최대 11일을 지급합니다. 결근 기록은 보지 않아 한 달이 지날 때마다
+            1일씩 늘어나지만, 비율 차감 휴직 근무일이 하루라도 낀 달은 지급하지 않습니다.
           </span>
         </p>
       </PolicyCard>
@@ -419,47 +410,8 @@ function PolicyTab() {
           </div>
         </div>
       </PolicyCard>
-
-      <PolicyCard
-        step={5}
-        title="사용 금지 기간을 등록할 때 겹치는 기존 휴가"
-        titleId="policy-blackout-conflict"
-        desc="금지 기간을 새로 등록하거나 고칠 때, 그 기간과 겹치는 휴가를 어떻게 처리할지 정합니다."
-      >
-        <div className="grid gap-2 md:grid-cols-2" role="radiogroup" aria-labelledby="policy-blackout-conflict">
-          {(Object.keys(BLACKOUT_CONFLICT_LABEL) as BlackoutConflictMode[]).map((mode) => (
-            <label
-              key={mode}
-              className={cn(
-                "flex cursor-pointer gap-3 rounded-md border p-3 text-sm",
-                form.blackoutConflictMode === mode && "border-primary bg-primary/5",
-              )}
-            >
-              <input
-                type="radio"
-                name="blackoutConflictMode"
-                className="mt-0.5"
-                checked={form.blackoutConflictMode === mode}
-                onChange={() => set("blackoutConflictMode", mode)}
-              />
-              {/* 선택지 이름을 감싸개 span 에 바로 두어 label 의 글자로 바로 읽히게(설명은 굵기를 되돌린다) */}
-              <span className="font-medium">
-                {BLACKOUT_CONFLICT_LABEL[mode]}
-                {mode === "KEEP_APPROVED" && " (기본)"}
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {mode === "KEEP_APPROVED"
-                    ? "승인된 휴가(취소 요청 중 포함)는 그대로 두고, 결재 대기 휴가만 자동 반려합니다."
-                    : "승인된 휴가(취소 요청 중 포함)도 자동 취소하고 연차를 돌려주며, 결재 대기 휴가는 자동 반려합니다."}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          경조사·공가처럼 연차와 무관인 종류(금지 기간에도 신청 가능)는 처리하지 않습니다. 처리된 휴가마다 당사자에게 메일과 알림이
-          갑니다. 정책을 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.
-        </p>
-      </PolicyCard>
+      {/* 5번 "사용 금지 기간을 등록할 때 겹치는 기존 휴가"는 블랙아웃 화면(지금은 관리 › 블랙아웃)으로 옮겼다(2026-11-19 사용자 요청, BlackoutConflictCard).
+          값은 이 폼에도 그대로 들어 있어 정책 저장 때 함께 보낸다 */}
     </div>
     {/* 정책 요약 아래에 정책 저장·전 직원 부여를 한 줄씩 꽉 차게 쌓는다(2026-10-28 사용자 그림). 넓은 화면에서는 요약과 함께
         오른쪽에 붙어 스크롤해도 보인다 */}
@@ -765,8 +717,10 @@ function ToggleRow({
   );
 }
 
-/** @param headerActions 넓은 화면 제목 줄 오른쪽 자리(이 탭을 보고 있을 때만). 있으면 "휴가 종류 추가"를 거기에 띄운다 */
-function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null }) {
+/**
+ * 관리 › 휴가 관리 › 휴가 종류 탭(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김).
+ * @param headerActions 넓은 화면 제목 줄 오른쪽 자리(이 탭을 보고 있을 때만). 있으면 "휴가 종류 추가"를 거기에 띄운다 */
+export function LeaveTypeTab({ headerActions }: { headerActions?: HTMLElement | null }) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -1069,7 +1023,8 @@ function LeaveTypeDialog({
   );
 }
 
-function RulesTab() {
+/** 관리 › 휴가 관리 › 포상 · 경조사 · 공가 탭(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김) */
+export function RulesTab() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -1093,9 +1048,12 @@ function RulesTab() {
   });
 
   return (
-    // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다
-    <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-      <Card>
+    // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다.
+    // auto-rows-fr: 카드 높이를 모두 가장 큰 카드에 맞춘다(2026-11-19 사용자 요청: 박스 크기 항상 같게).
+    // 표 상자는 TABLE_FIXED_BOX 로 높이 고정이라 데이터가 늘어도 카드가 커지지 않고 상자 안에서 스크롤한다(같은 날 후속 요청)
+    <div className="grid auto-rows-fr gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+      {/* 카드 안 표 상자는 테두리를 두르고 카드 아래까지 채운다(2026-11-19 사용자 요청: 일반 포상휴가 카드와 같은 모양, 크기 맞춤) */}
+      <Card className="flex flex-col">
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
             <CardTitle className="text-base">장기근속 포상휴가</CardTitle>
@@ -1104,18 +1062,21 @@ function RulesTab() {
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="flex flex-1 flex-col">
+          <div className="flex-1 overflow-hidden rounded-md border">
           <RuleTable rows={awards.map((a) => ({ id: a.id, cells: [`${a.years}년`, `${a.bonusDays}일`, a.name ?? "-"], values: [a.years, a.bonusDays, a.name] }))}
+            containerClassName={TABLE_FIXED_BOX}
             headers={["근속", "포상", "명칭"]} onDelete={async (id) => {
               const ok = await confirm({ title: "포상휴가 규칙을 삭제할까요?", confirmText: "삭제", destructive: true });
               if (ok) delAward.mutate(id);
             }} />
+          </div>
         </CardContent>
         {addingAward && <AwardRuleAddDialog onClose={() => setAddingAward(false)} />}
       </Card>
 
-      {/* 일반 포상(항목·자동 승인, 2026-10-23): 장기근속 포상 옆 */}
-      <AwardItemsCard />
+      {/* 일반 포상 항목(2026-10-23): 장기근속 포상 옆. 신청 자동 승인 스위치는 포상 관리 › 자동 승인 탭에 있다(2026-11-19) */}
+      <AwardItemsCard fixedHeight />
 
       {ruleTypes.map((t) => (
         <SpecialRuleCard key={t.code} typeCode={t.code} typeName={t.name}
@@ -1214,7 +1175,7 @@ function SpecialRuleCard({
   });
 
   return (
-    <Card>
+    <Card className="flex flex-col">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <CardTitle className="text-base">{typeName} 규정</CardTitle>
@@ -1224,14 +1185,17 @@ function SpecialRuleCard({
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          {typeCode
-            ? "신청할 때 규정 하나를 골라야 하고, 규정 일수까지 쓸 수 있습니다(연차에서 빼지 않음)."
-            : "휴가 종류가 꺼졌거나 연차에서 빼는 방식으로 바뀌어, 신청할 때 쓰이지 않는 규정입니다."}
-        </p>
+        {/* 부가 설명은 없앴다(2026-11-19 사용자 요청). 쓰이지 않는 규정이 된 경우의 안내만 남긴다 */}
+        {!typeCode && (
+          <p className="text-xs text-muted-foreground">
+            휴가 종류가 꺼졌거나 연차에서 빼는 방식으로 바뀌어, 신청할 때 쓰이지 않는 규정입니다.
+          </p>
+        )}
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="flex flex-1 flex-col">
+        <div className="flex-1 overflow-hidden rounded-md border">
         <RuleTable
+          containerClassName={TABLE_FIXED_BOX}
           rows={rules.map((r) => {
             const basis = DAY_BASIS_LABEL[r.dayBasis];
             const cells = [r.name, `${r.days}일`, DAY_BASIS_SHORT_LABEL[r.dayBasis],
@@ -1250,6 +1214,7 @@ function SpecialRuleCard({
             const ok = await confirm({ title: `${typeName} 규정을 삭제할까요?`, confirmText: "삭제", destructive: true });
             if (ok) remove.mutate(id);
           }} />
+        </div>
       </CardContent>
       {editing && <SpecialRuleEditDialog rule={editing} onClose={() => setEditing(null)} />}
       {adding && typeCode && (
@@ -1259,7 +1224,8 @@ function SpecialRuleCard({
   );
 }
 
-function BlackoutTab() {
+/** 관리 › 블랙아웃 화면(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김) */
+export function BlackoutTab() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -1285,16 +1251,21 @@ function BlackoutTab() {
   });
 
   return (
-    <Card className="max-w-3xl">
+    // 금지 기간 표 아래에 겹치는 기존 휴가 처리 방식(2026-11-19 사용자 요청: 연차 정책 탭 5번에서 옮김)
+    <div className="max-w-3xl space-y-4">
+    <Card>
       <CardHeader><CardTitle className="text-base">연차 사용 금지 기간 (블랙아웃)</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
             <span className="text-xs font-medium">날짜</span>
-            <div className="flex h-9 items-center gap-2">
-              <span className="text-sm">{spans.length > 0 ? formatSpans(spans) : "고른 날짜 없음"}</span>
-              <Button size="sm" variant="outline" onClick={() => setPicking(true)}>
-                <CalendarRange className="h-4 w-4" /> 달력에서 고르기
+            {/* 고른 날짜는 버튼 글자로 보인다(고르기 전엔 "달력에서 고르기", 2026-11-19 사용자 요청) */}
+            <div className="flex h-9 items-center">
+              {/* 너비 고정: 날짜를 골라 글자가 길어져도 명칭 칸이 밀리지 않는다 */}
+              <Button size="sm" variant="outline" className="w-60 justify-start" onClick={() => setPicking(true)}
+                title={spans.length > 0 ? formatSpans(spans) : undefined}>
+                <CalendarRange className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 truncate">{spans.length > 0 ? formatSpans(spans) : "달력에서 고르기"}</span>
               </Button>
             </div>
           </div>
@@ -1306,11 +1277,11 @@ function BlackoutTab() {
             disabled={!name.trim() || spans.length === 0}
           ><Plus className="h-4 w-4" /> 추가</Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          추가하거나 기간을 늘리면 겹치는 기존 휴가를 정책(연차 정책 탭 › 사용 금지 기간을 등록할 때 겹치는 기존 휴가)대로 처리합니다. 저장 전에 명단을 보여
-          드립니다. 떨어진 날짜를 고르면 같은 명칭으로 나눠서 등록합니다(사이에 주말·공휴일만 있으면 이어서 하나).
-        </p>
+        {/* 표 상자는 테두리를 두르고 높이를 고정한다: 항목 수와 상관없이 카드 크기가 늘 같고, 많으면 상자 안에서 스크롤
+            (2026-11-19 사용자 요청: 포상·경조사·공가 카드처럼) */}
+        <div className="overflow-hidden rounded-md border">
         <RuleTable rows={rows.map((b) => ({ id: b.id, cells: [`${b.startDate} ~ ${b.endDate}`, b.name], values: [`${b.startDate} ${b.endDate}`, b.name] }))}
+          containerClassName={TABLE_FIXED_BOX}
           headers={["기간", "명칭"]}
           onEdit={(id) => {
             const editing = rows.find((b) => b.id === id);
@@ -1320,6 +1291,7 @@ function BlackoutTab() {
             const ok = await confirm({ title: "사용 금지 기간을 삭제할까요?", confirmText: "삭제", destructive: true });
             if (ok) del.mutate(id);
           }} />
+        </div>
       </CardContent>
       {picking && (
         <DateRangePickerDialog
@@ -1350,6 +1322,78 @@ function BlackoutTab() {
         />
       )}
     </Card>
+    <BlackoutConflictCard />
+    </div>
+  );
+}
+
+/**
+ * 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식. 예전엔 연차 정책 탭 5번 상자였고, 2026-11-19 사용자 요청으로
+ * 블랙아웃 탭 금지 기간 표 아래로 옮겼다(그 탭은 같은 날 관리 › 블랙아웃으로). 이 화면에는 저장 버튼이 없어 고르는 즉시 저장한다(값은 연차 정책 한 줄의 칸이라
+ * 지금 정책 전체에 이 칸만 바꿔 보낸다. 연차 정책 탭에 저장 안 한 입력이 있으면 그 탭이 "다른 곳에서 바뀜"을 알린다).
+ */
+function BlackoutConflictCard() {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const { data: policy } = useQuery({ queryKey: ["policy"], queryFn: policyApi.get });
+  const save = useMutation({
+    mutationFn: (mode: BlackoutConflictMode) => {
+      if (!policy) throw new Error("정책을 불러오지 못했습니다.");
+      return policyApi.update({ ...policyForm(policy), blackoutConflictMode: mode });
+    },
+    onSuccess: (saved) => {
+      toast({ title: `겹치는 기존 휴가: ${BLACKOUT_CONFLICT_LABEL[saved.blackoutConflictMode]}(으)로 저장했습니다.`, variant: "success" });
+      void qc.invalidateQueries({ queryKey: ["policy"] });
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+  const current = save.isPending && save.variables ? save.variables : policy?.blackoutConflictMode;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle id="policy-blackout-conflict" className="text-base">사용 금지 기간을 등록할 때 겹치는 기존 휴가</CardTitle>
+        <p className="text-xs text-muted-foreground">
+          금지 기간을 새로 등록하거나 고칠 때, 그 기간과 겹치는 휴가를 어떻게 처리할지 정합니다. 고르면 바로 저장됩니다.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid gap-2 md:grid-cols-2" role="radiogroup" aria-labelledby="policy-blackout-conflict">
+          {(Object.keys(BLACKOUT_CONFLICT_LABEL) as BlackoutConflictMode[]).map((mode) => (
+            <label
+              key={mode}
+              className={cn(
+                "flex cursor-pointer gap-3 rounded-md border p-3 text-sm",
+                current === mode && "border-primary bg-primary/5",
+              )}
+            >
+              <input
+                type="radio"
+                name="blackoutConflictMode"
+                className="mt-0.5"
+                checked={current === mode}
+                disabled={!policy || save.isPending}
+                onChange={() => save.mutate(mode)}
+              />
+              {/* 선택지 이름을 감싸개 span 에 바로 두어 label 의 글자로 바로 읽히게(설명은 굵기를 되돌린다) */}
+              <span className="font-medium">
+                {BLACKOUT_CONFLICT_LABEL[mode]}
+                {mode === "KEEP_APPROVED" && " (기본)"}
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {mode === "KEEP_APPROVED"
+                    ? "승인된 휴가(취소 요청 중 포함)는 그대로 두고, 결재 대기 휴가만 자동 반려합니다."
+                    : "승인된 휴가(취소 요청 중 포함)도 자동 취소하고 연차를 돌려주며, 결재 대기 휴가는 자동 반려합니다."}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          경조사·공가처럼 연차와 무관인 종류(금지 기간에도 신청 가능)는 처리하지 않습니다. 처리된 휴가마다 당사자에게 메일과 알림이
+          갑니다. 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -1358,8 +1402,11 @@ function RuleTable({
   rows,
   onEdit,
   onDelete,
+  containerClassName = TABLE_SCROLL_BOX,
 }: {
   headers: string[];
+  /** 표 스크롤 상자 클래스. 기본은 높이 상한(TABLE_SCROLL_BOX), 포상 · 경조사 · 공가·블랙아웃 카드들은 높이 고정(TABLE_FIXED_BOX) */
+  containerClassName?: string;
   /** values: 열마다 정렬에 쓸 값(숫자·날짜 등). 없으면 화면 글자로 정렬 */
   rows: { id: number; cells: string[]; values?: SortValue[]; titles?: (string | undefined)[] }[];
   /** 있으면 줄마다 수정 버튼 */
@@ -1372,7 +1419,7 @@ function RuleTable({
   const { sorted, sort, toggle } = useTableSort(rows, accessors);
   return (
     // 한 줄로 두고 좁으면 좌우로 민다(화면을 줄이면 글자가 아래로 꺾여 줄이 높아지던 것). 규정이 많아지면 상자 안에서 스크롤
-    <Table className="whitespace-nowrap" containerClassName={TABLE_SCROLL_BOX}>
+    <Table className="whitespace-nowrap" containerClassName={containerClassName}>
       <TableHeader className={TABLE_STICKY_HEADER}>
         <TableRow>
           {headers.map((h, i) => (

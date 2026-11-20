@@ -15,11 +15,17 @@ RUN gradle bootJar --no-daemon -x test
 FROM eclipse-temurin:21-jre-jammy AS runtime
 WORKDIR /app
 ENV TZ=Asia/Seoul
-# curl(healthcheck), pg_dump(DB 백업, PGDG 저장소의 16 버전), /backups 폴더 — Dockerfile 과 같음
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+# curl(healthcheck), pg_dump(DB 백업, PGDG 저장소의 16 버전), PGDG 키 지문 확인, /backups 폴더 — Dockerfile 과 같음
+ARG PGDG_KEY_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg \
     && install -d /usr/share/postgresql-common/pgdg \
     && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && fpr="$(gpg --batch --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+       | awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}')" \
+    && if [ "$fpr" != "$PGDG_KEY_FINGERPRINT" ]; then \
+         echo "PGDG 서명 키 지문이 예상과 다릅니다(받은 값: $fpr). 빌드를 멈춥니다." >&2; exit 1; \
+       fi \
     && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt jammy-pgdg main" \
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 \

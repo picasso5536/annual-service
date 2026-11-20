@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
+import java.time.LocalDate;
 import java.util.Enumeration;
 import java.util.Map;
 import org.apache.tomcat.util.http.InvalidParameterException;
@@ -32,6 +33,8 @@ import org.springframework.web.multipart.MultipartException;
  * 라이브러리 오류 원문은 화면에 보이지 않는다. 파일 크기 초과는 원래대로 413 이다.
  * <p>ZAP Z2: 이름 없는 주소 조건("?=abc")은 Tomcat 이 getParameter 에서 InvalidParameterException 을 던져 500 이었다
  * (docs/decisions/2026-11-03-zap-active-scan.md).
+ * <p>점검 L1(2026-11-20): 아주 먼 날짜로 날짜 계산이 넘치는 DateTimeException 도 500 이 아니라 400 이다
+ * (docs/decisions/2026-11-20-system-review.md).
  */
 @DisplayName("요청 형식 오류 응답")
 class GlobalExceptionHandlerBadRequestTest {
@@ -77,6 +80,12 @@ class GlobalExceptionHandlerBadRequestTest {
         @GetMapping("/bug")
         void bug() {
             throw new IllegalStateException("서버 버그");
+        }
+
+        /** 받은 날짜로 10년 뒤를 계산하는 화면 API(예: 휴직 미리보기의 상한 계산) */
+        @GetMapping("/far-date")
+        String farDate(@RequestParam String start) {
+            return LocalDate.parse(start).plusMonths(120).toString();
         }
     }
 
@@ -161,6 +170,18 @@ class GlobalExceptionHandlerBadRequestTest {
         mvc.perform(get("/wrapped-invalid-param"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    // 2026-11-20 점검 L1: +999999995년 시작일로 10년 뒤를 계산하면 DateTimeException 이 나 500 과 스택 로그가 남았다.
+    // 사용자가 보낸 값 때문이므로 400 이고, 라이브러리 원문("Invalid value for Year ...")은 보이지 않는다.
+    @Test
+    @DisplayName("아주 먼 날짜로 날짜 계산이 넘치면 400이고 원문을 보이지 않는다")
+    void dateOverflowGets400WithoutRawMessage() throws Exception {
+        // when & then: 400, INVALID_INPUT, 일반 안내 문구
+        mvc.perform(get("/far-date").param("start", "+999999995-01-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.message").value(BAD_REQUEST_MESSAGE));
     }
 
     // 원인을 보는 처리가 진짜 서버 버그까지 400 으로 숨기면 운영자가 장애를 놓친다.

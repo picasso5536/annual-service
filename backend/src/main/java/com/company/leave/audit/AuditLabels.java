@@ -59,6 +59,11 @@ public final class AuditLabels {
         ACTIONS.put("withdraw", "철회");
         ACTIONS.put("revoke", "회수");
         ACTIONS.put("self_grant", "본인 지급");
+        ACTIONS.put("end-date", "휴직 기간 변경"); // POST /api/absences/{id}/end-date(조기 복직·연장)
+        ACTIONS.put("self_register_absence", "본인 휴직 강제 등록"); // LeaveOfAbsenceService 가 직접 기록. 동작 칸은 "강제 등록" 그대로(2026-11-19 사용자 결정: "직접 등록"은 당사자가 입력한 것처럼 보임), 상세 칸은 "직접 등록"
+        // 휴직 확정·연장으로 겹치는 휴가 처리(LeaveRequestService.resolveAbsenceConflicts 가 직접 기록, 휴직 결정 7)
+        ACTIONS.put("absence_reject", "휴직 확정 자동 반려");
+        ACTIONS.put("absence_cancel", "휴직 확정 자동 취소");
         ACTIONS.put("PASSWORD_RESET", "비밀번호 재설정");
         ACTIONS.put("PASSWORD_RESET_REQUEST", "비밀번호 찾기 요청");
         ACTIONS.put("initial_account", "처음 관리 계정 변경"); // InitialAccountService 가 직접 기록(2026-11-12)
@@ -82,6 +87,8 @@ public final class AuditLabels {
         RESOURCES.put("team", "팀 설정");
         RESOURCES.put("awards", "포상");
         RESOURCES.put("positions", "직급");
+        RESOURCES.put("absence-types", "휴직 종류");
+        RESOURCES.put("absences", "휴직");
     }
 
     public static String action(String code) {

@@ -66,6 +66,24 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
                                              @Param("end") LocalDate end);
 
     /**
+     * 이 직원의 [from, to] 와 겹치는 승인·취소 요청 중 휴가 중 연차를 차감하는 것(종류가 DEDUCT 이거나, 신청 때 실제로 차감한
+     * 일수가 있는 것). 휴직 근로일을 셀 때 이 휴가 날을 뺀다(2026-11-19 점검 L: 늦게 확정된 휴직과 이미 쓴 연차가 같은 날을
+     * 두 번 세지 않게). 날짜·상태·종류만 보고 암호문 칸은 쓰지 않는다.
+     */
+    @Query("""
+            select r from LeaveRequest r
+            where r.employee.id = :employeeId
+              and r.status in (com.company.leave.leave.domain.LeaveRequestStatus.APPROVED,
+                               com.company.leave.leave.domain.LeaveRequestStatus.CANCEL_REQUESTED)
+              and (r.leaveType.annualDeductionMode = com.company.leave.leave.domain.AnnualDeductionMode.DEDUCT
+                   or r.deductedDays > 0)
+              and r.startDate <= :to and r.endDate >= :from
+            """)
+    List<LeaveRequest> findTakenDeductingBetween(@Param("employeeId") Long employeeId,
+                                                 @Param("from") LocalDate from,
+                                                 @Param("to") LocalDate to);
+
+    /**
      * 본인의 year 연차 기간에서 뺄 결재 대기 신청(차감액 > 0)이 있는지 (병가 등 신청 조건).
      * 앞 기간 휴가가 기산일을 걸쳐 이 기간에서 빼는 몫도 포함한다.
      */

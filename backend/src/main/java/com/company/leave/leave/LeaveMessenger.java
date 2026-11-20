@@ -292,6 +292,46 @@ public class LeaveMessenger {
         ccNotice(r, CcEvent.CANCELLED, lead, actor, by, null);
     }
 
+    /**
+     * 휴직이 확정돼(승인·자동 승인·직접 등록·연장) 겹치는 결재 대기 신청이 자동 반려됨: 신청자(휴직 결정 7).
+     * 금지 기간 자동 반려({@link #blackoutRejected})와 같은 모양이고 안내 문장만 휴직에 맞춘다.
+     *
+     * @param by         처리자(결재자·인사관리자). 팀장 공석 설정의 자동 승인이면 null(메일에 처리자 줄 없음)
+     * @param type       휴직 종류 이름(예: 육아휴직). 빈 이름은 호출하는 쪽에서 "휴직"으로 바꿔 넘긴다
+     * @param period     휴직 기간 "2027-01-04 ~ 2027-06-30"
+     * @param canReapply 휴가 기간에 휴직 기간 밖의 근무일이 있음
+     */
+    public void absenceRejected(LeaveRequest r, Handler by, String type, String period, String reason,
+                                boolean canReapply) {
+        deliver(List.of(r.getEmployee()), "LEAVE_REJECTED", "휴가가 반려되었습니다.",
+                summary(r) + " · " + type + " 기간(" + period + ") 확정으로 자동 반려 · "
+                        + LeaveMailTemplates.absenceGuide(canReapply),
+                "/my-leaves", LeaveMailTemplates.absenceRejected(info(r), domain(), baseUrl(), by, type, period,
+                        reason, canReapply));
+    }
+
+    /**
+     * 휴직이 확정돼 겹치는 승인 휴가(취소 요청 중 포함)가 자동 취소되고 연차를 돌려받음: 신청자, 담당 팀장은 참조
+     * (금지 기간 자동 취소 {@link #blackoutCancelled} 와 같다). 휴가 메일 참조 안내도 보낸다.
+     *
+     * @param actor 처리한 사람(참조 안내에서 뺀다). 팀장 공석 설정의 자동 승인이면 null
+     * @param by    처리자 표시. actor 가 null 이면 null
+     * @param type  휴직 종류 이름(예: 육아휴직). 빈 이름은 호출하는 쪽에서 "휴직"으로 바꿔 넘긴다
+     */
+    public void absenceCancelled(LeaveRequest r, Employee actor, Handler by, String type, String period,
+                                 String reason, boolean canReapply, Employee lead) {
+        notify(r.getEmployee(), "LEAVE_FORCE_CANCELLED", "휴가가 강제로 취소되었습니다.",
+                summary(r) + " · " + type + " 기간(" + period + ") 확정으로 자동 취소 · 연차는 돌려받았습니다. · "
+                        + LeaveMailTemplates.absenceGuide(canReapply), "/my-leaves");
+        notify(lead, "LEAVE_CANCELLED_INFO", "팀원 휴가 강제 취소",
+                r.getEmployee().getName() + "님의 " + summary(r) + " · " + type + " 기간(" + period
+                        + ") 확정으로 자동 취소",
+                "/calendar");
+        mailWithLeadCc(r.getEmployee(), lead, LeaveMailTemplates.absenceCancelled(info(r), domain(), baseUrl(), by,
+                type, period, reason, canReapply));
+        ccNotice(r, CcEvent.CANCELLED, lead, actor, by, null);
+    }
+
     /** 인사관리자 강제 등록(바로 승인): 신청자, 담당 팀장은 참조. */
     public void registered(LeaveRequest r, Employee hr, Employee lead) {
         registered(r, hr, lead, false);

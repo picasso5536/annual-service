@@ -1,5 +1,6 @@
 package com.company.leave.notification;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.calendar.domain.CalendarEventScope;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
@@ -24,7 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -35,14 +36,14 @@ import org.springframework.stereotype.Component;
  *   <li>전체 일정: 재직 중인 전 직원 / 부서 일정: 그 부서와 하위 부서 소속 재직자(캘린더에서 그 일정을 보는 사람) / 개인 일정: 안 보냄</li>
  *   <li>변경으로 범위가 바뀌면 바뀌기 전·후 받는 사람 모두</li>
  * </ul>
- * 처리한 본인과 퇴사자는 받지 않는다. 관리 전용 계정(admin)은 휴가를 쓰는 직원처럼 다루므로 받는다.
+ * 처리한 본인과 퇴사자, 오늘 휴직 중인 직원(로그인할 수 없다, 휴직 결정 7)은 받지 않는다. 관리 전용 계정(admin)은 휴가를 쓰는
+ * 직원처럼 다루므로 받는다. 사용자가 직접 고른 사람에게 쓰는 안내 메일({@link #composedMail})은 고른 그대로 보낸다.
  * 메일은 커밋 뒤 숨은 참조로 한 통만 보낸다.
  *
  * <p>"일정 안내 메일 작성" 창을 거친 일정(2026-10-23, V24)은 {@link #eventNotifications}(참석 대상, 없으면 범위에 알림만)과
  * {@link #composedMail}(사용자가 쓴 메일을 고른 팀·사용자에게)로 따로 보낸다. 위의 {@link #event} 는 안내 없이 온 예전 요청용이다.
  */
 @Component
-@RequiredArgsConstructor
 public class AnnouncementMessenger {
 
     /**
@@ -62,6 +63,28 @@ public class AnnouncementMessenger {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final AccountMailProperties mailProperties;
+    /** 오늘 휴직 중인 직원은 자동 안내(블랙아웃·일정 알림·메일)를 받지 않는다(휴직 결정 7, 로그인할 수 없으므로) */
+    private final AbsenceStatusLookup absenceLookup;
+
+    /** 휴직을 보지 않는 안내(휴직과 상관없는 테스트용) */
+    public AnnouncementMessenger(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
+                                 NotificationService notificationService, ApplicationEventPublisher eventPublisher,
+                                 AccountMailProperties mailProperties) {
+        this(employeeRepository, departmentRepository, notificationService, eventPublisher, mailProperties,
+                AbsenceStatusLookup.none());
+    }
+
+    @Autowired
+    public AnnouncementMessenger(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
+                                 NotificationService notificationService, ApplicationEventPublisher eventPublisher,
+                                 AccountMailProperties mailProperties, AbsenceStatusLookup absenceLookup) {
+        this.employeeRepository = employeeRepository;
+        this.departmentRepository = departmentRepository;
+        this.notificationService = notificationService;
+        this.eventPublisher = eventPublisher;
+        this.mailProperties = mailProperties;
+        this.absenceLookup = absenceLookup;
+    }
 
     /** @param before 변경 전(변경일 때만, 아니면 null). 블랙아웃은 범위가 없어 scopeLabel 은 null */
     public void blackout(Change change, Schedule now, Schedule before, Long actorId) {
@@ -169,17 +192,22 @@ public class AnnouncementMessenger {
     }
 
     private void notifyAll(Collection<Employee> recipients, Long actorId, String type, String title, String message) {
+        Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsenceToday();
         recipients.stream()
                 .filter(e -> !e.getId().equals(actorId))
                 .filter(Employee::isActive)
+                .filter(e -> !onAbsence.contains(e.getId()))
                 .forEach(e -> notificationService.notify(e.getId(), type, title, message, "/calendar"));
     }
 
+    /** 알림 + 메일. 처리한 본인·퇴사자·오늘 휴직 중인 직원은 뺀다 */
     private void deliver(Collection<Employee> recipients, Long actorId, String type, String title, String message,
                          AnnouncementMailTemplates.Mail mail) {
+        Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsenceToday();
         List<Employee> targets = recipients.stream()
                 .filter(e -> !e.getId().equals(actorId))
                 .filter(Employee::isActive)
+                .filter(e -> !onAbsence.contains(e.getId()))
                 .toList();
         targets.forEach(e -> notificationService.notify(e.getId(), type, title, message, "/calendar"));
         List<String> bcc = targets.stream()

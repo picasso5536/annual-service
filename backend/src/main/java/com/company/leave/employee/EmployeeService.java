@@ -373,7 +373,7 @@ public class EmployeeService {
         }
         return positionRepository.findById(positionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
-                        "직급을 찾을 수 없습니다. 시스템 설정 › 직급에서 확인해 주세요."));
+                        "직급을 찾을 수 없습니다. 시스템 관리 › 직급에서 확인해 주세요."));
     }
 
     @Transactional(readOnly = true)
@@ -400,10 +400,13 @@ public class EmployeeService {
                 EnumSet.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN), EmployeeStatus.ACTIVE);
     }
 
-    /** 부서(하위 부서 제외)의 재직 인원(퇴사자·관리 전용 계정 제외). 팀 최소 보류 인원 계산용 */
+    /**
+     * 부서(하위 부서 제외)에 소속된 재직 직원 ID(퇴사자·관리 전용 계정 제외). 맡은 부서의 팀장도 그 부서 소속으로 든다.
+     * 팀 최소 보류 인원 계산용
+     */
     @Transactional(readOnly = true)
-    public long activeStaffCount(Long departmentId) {
-        return employeeRepository.countActiveStaff(departmentId);
+    public java.util.Set<Long> activeStaffIds(Long departmentId) {
+        return new java.util.HashSet<>(employeeRepository.findActiveStaffIds(departmentId));
     }
 
     @Transactional(readOnly = true)

@@ -11,6 +11,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableHead,
   TableHeader,
   TableRow,
   SortableTableHead,
@@ -102,9 +103,11 @@ export default function AuditLogPage() {
           <PagedTableBox paged={!!data && data.totalPages > 1}>
           {/* 칸 너비를 글자 길이가 아니라 고정 값으로 정한다(table-fixed). 자동 너비면 쪽마다 들어 있는 글이 달라
               쪽을 넘길 때마다 칸 사이가 달라졌다(2026-11-05 사용자 확인). 넘치는 글은 말줄임(…)하고 마우스를 올리면 전체가 보인다 */}
-          <Table className="min-w-[880px] table-fixed">
+          <Table className="min-w-[960px] table-fixed">
             <TableHeader>
               <TableRow>
+                {/* 로그 번호 = 기록 id(2026-11-19 사용자 요청). 기록 순서라 시간 순과 같아 따로 정렬하지 않는다 */}
+                <TableHead className="w-[80px]">번호</TableHead>
                 <SortableTableHead sortKey="time" sort={sort} onSort={toggle} className="w-[170px]">시간</SortableTableHead>
                 <SortableTableHead sortKey="actor" sort={sort} onSort={toggle} className="w-[130px]">사용자</SortableTableHead>
                 <SortableTableHead sortKey="action" sort={sort} onSort={toggle} className="w-[170px]">동작</SortableTableHead>
@@ -116,13 +119,14 @@ export default function AuditLogPage() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                     불러오는 중…
                   </TableCell>
                 </TableRow>
               ) : data && data.content.length > 0 ? (
                 sorted.map((a) => (
                   <TableRow key={a.id}>
+                    <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">{a.id}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {formatDateTime(a.createdAt)}
                     </TableCell>
@@ -148,7 +152,7 @@ export default function AuditLogPage() {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                     기록이 없습니다.
                   </TableCell>
                 </TableRow>

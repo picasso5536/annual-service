@@ -5,13 +5,14 @@ import {
   type AutoApprovalSwitches,
   type TeamSettings,
   type TeamSettingsSaveResult,
+  type WaitingAbsence,
   type WaitingApproval,
 } from "@/api/team";
 import { formatDays } from "@/lib/leaveFormat";
 import { extractErrorMessage } from "@/api/client";
 import QueryError from "@/components/QueryError";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
-import { invalidateLeaveData } from "@/lib/invalidate";
+import { invalidateAbsenceData, invalidateLeaveData } from "@/lib/invalidate";
 import { useServerForm } from "@/lib/useServerForm";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
 import { Button } from "@/components/ui/button";
@@ -43,8 +44,15 @@ function waitingLines(list: WaitingApproval[]) {
   return list.length > 15 ? [...shown, `· 외 ${list.length - 15}건`] : shown;
 }
 
+/** "· 홍길동 · 휴직(육아휴직) · 2026-12-01 ~ 2027-05-31" */
+function waitingAbsenceLines(list: WaitingAbsence[]) {
+  const shown = list.slice(0, 15).map((w) => `· ${w.employeeName} · 휴직(${w.typeName}) · ${w.startDate} ~ ${w.endDate}`);
+  return list.length > 15 ? [...shown, `· 외 ${list.length - 15}건`] : shown;
+}
+
 function resultMessage(r: TeamSettingsSaveResult): { title: string; description?: string } {
   const parts: string[] = [];
+  if (r.approvedAbsences > 0) parts.push(`휴직 ${r.approvedAbsences}건 자동 승인`);
   if (r.approved > 0) parts.push(`결재 대기 ${r.approved}건 자동 승인`);
   if (r.cancelled > 0) parts.push(`취소 ${r.cancelled}건 확정`);
   if (r.leftPending > 0) parts.push(`${r.leftPending}건은 결재자가 처리하도록 남음`);
@@ -61,7 +69,7 @@ const LEAD_DESCRIPTION =
   "이 부서 팀장이 결재하는 신청에 적용됩니다: 이 부서 팀원, 팀장이 없는 하위 부서 팀원, 하위 부서 팀장. 팀장이 바뀌면 자동으로 꺼집니다.";
 /** 팀장 공석인 최상위 부서 카드의 안내(인사관리자·시스템 관리자에게만 보인다, 2026-10-28) */
 const VACANT_TOP_DESCRIPTION =
-  "팀장 공석: 위로 끝까지 결재할 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장이 없는 부서 사원 휴가)에 적용됩니다. 결재자는 인사관리자이고, 꺼 두면 지금처럼 결재함에서 처리합니다. 이 부서에 팀장을 지정하면 자동으로 꺼집니다.";
+  "팀장 공석: 위로 끝까지 결재할 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장이 없는 부서 사원 휴가)에 적용됩니다. 결재자는 인사관리자이고, 꺼 두면 지금처럼 관리 › 휴가 결재에서 처리합니다. 이 부서에 팀장을 지정하면 자동으로 꺼집니다.";
 
 /**
  * 팀 › 설정: 맡은 부서마다 신청·취소 자동 승인. 위에 결재할 팀장이 없는 최상위 팀장은 내 휴가도 자기 소속 부서 설정을
@@ -111,7 +119,9 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
       qc.setQueryData(["team", "settings"], r.settings);
       void qc.invalidateQueries({ queryKey: ["team", "members"] });
       // 켜면서 처리한 결재가 있으면 결재함·내 휴가·캘린더도 새로 받는다
-      if (r.approved + r.cancelled > 0) invalidateLeaveData(qc);
+      // 휴직을 승인했으면 겹치는 휴가도 반려·취소됐을 수 있어 휴직·휴가를 함께 새로 받는다
+      if (r.approvedAbsences > 0) invalidateAbsenceData(qc);
+      else if (r.approved + r.cancelled > 0) invalidateLeaveData(qc);
       const msg = resultMessage(r);
       toast({ ...msg, variant: r.leftPending > 0 ? "default" : "success" });
     },
@@ -133,6 +143,14 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
           ? `${d.departmentName} 신청 자동 승인: 아래 결재 대기 ${list.length}건을 지금 승인합니다(날짜가 지난 것 포함, 잔여 연차 등 승인 검사에 걸리면 결재 대기로 남음).`
           : `${d.departmentName} 신청 자동 승인: 지금 결재 대기 중인 신청은 없습니다.`);
         lines.push(...waitingLines(list));
+        // 결재 대기 휴직도 함께 승인한다(휴직 먼저, 겹치는 휴가는 반려·취소, 휴직 결정 7)
+        const absences = before?.waitingAbsences ?? [];
+        if (absences.length > 0) {
+          lines.push(
+            `${d.departmentName} 휴직 ${absences.length}건도 지금 승인합니다. 휴직 기간과 겹치는 그 직원의 휴가는 반려·취소되고 연차는 돌려받습니다.`,
+          );
+          lines.push(...waitingAbsenceLines(absences));
+        }
       }
       if (on.cancellations) {
         const list = before?.waitingCancellations ?? [];
@@ -140,7 +158,7 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
           ? `${d.departmentName} 취소 자동 승인: 아래 취소 요청 ${list.length}건을 지금 확정하고 연차를 돌려줍니다.`
           : `${d.departmentName} 취소 자동 승인: 지금 확정할 취소 요청은 없습니다.`);
         lines.push(...waitingLines(list));
-        lines.push("이미 시작한 휴가의 취소 요청은 결재함에 그대로 남습니다.");
+        lines.push("이미 시작한 휴가의 취소 요청은 휴가 결재에 그대로 남습니다.");
       }
     }
     if (lines.length === 0) return true;
@@ -191,12 +209,16 @@ function SettingsForm({ saved }: { saved: TeamSettings }) {
         <ul className="list-disc space-y-1 pl-5">
           <li>자동 승인되면 신청자에게는 승인 안내가, 결재자에게는 결재 요청 대신 자동 승인 안내가 갑니다.</li>
           <li>
+            휴직 신청도 "신청 자동 승인" 설정을 똑같이 따릅니다. 스위치를 켤 때 이미 결재 대기 중인 휴직도 함께 승인하고(휴가보다
+            먼저), 휴직 기간과 겹치는 그 직원의 휴가는 반려·취소하고 연차를 돌려줍니다.
+          </li>
+          <li>
             꺼져 있던 스위치를 켜면 그 설정이 적용되는 결재 대기 신청·취소 요청도 바로 처리합니다. 켜기 전에 처리될
-            휴가를 보여 줍니다. 신청한 날짜가 지난 결재 대기도 승인하고, 이미 시작한 휴가의 취소 요청은 결재함에 남겨 둡니다.
+            휴가를 보여 줍니다. 신청한 날짜가 지난 결재 대기도 승인하고, 이미 시작한 휴가의 취소 요청은 휴가 결재에 남겨 둡니다.
           </li>
           <li>
             위로 끝까지 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장이 없는 부서 사원 휴가)은 최상위 부서 설정을 따릅니다.
-            최상위 부서 팀장이 공석이면 인사관리자가 이 화면에서 켜고 끄며, 꺼져 있으면 인사관리자가 결재함에서 처리합니다.
+            최상위 부서 팀장이 공석이면 인사관리자가 이 화면에서 켜고 끄며, 꺼져 있으면 인사관리자가 관리 › 휴가 결재에서 처리합니다.
           </li>
           <li>반려, 인사관리자 강제 등록·강제 취소, 결재 대기 철회는 지금과 같습니다.</li>
         </ul>

@@ -8,8 +8,12 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.domain.AbsenceCategory;
+import com.company.leave.absence.domain.AbsenceType;
+import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.leave.domain.AnnualDeductionMode;
 import com.company.leave.leave.domain.DayPortion;
@@ -19,7 +23,9 @@ import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -30,6 +36,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 공통 준비({@link LeaveApplyFixture}): 직원 홍길동(10)·인사관리자(1), 휴가 종류 8개(연차·반차·시간차·경조사·병가·공가),
  * 기준일 2027-05-04(화), 공휴일 없음, 일수 계산은 실제 WorkdayCalculator.
  * <p>근거: docs/policy/policy-overview.md 5장 "사용 통제"(d7b19f8, 340140a, d6affa4, 4916d84, d673c0c).
+ * 팀 최소 보류 인원의 휴직자(확정된 휴직 기간은 쉬는 사람)와 동시 소속(팀장은 맡은 부서마다 셈)은 2026-11-19 사용자 지적.
  */
 @DisplayName("연차 사용 금지 기간과 사용 통제")
 class LeaveRequestServiceUsageControlTest extends LeaveApplyFixture {
@@ -305,13 +312,80 @@ class LeaveRequestServiceUsageControlTest extends LeaveApplyFixture {
                 .startsWith(wed.getMonthValue() + "/" + wed.getDayOfMonth() + " 개발팀 남는 인원 1명(전체 4명 · 부재 3명");
     }
 
-    private final com.company.leave.department.domain.Department devTeam = department();
+    // 2026-11-19 사용자 지적: 확정된 휴직 기간인 사람은 그날 쉬는 사람이다(예전에는 남는 인원으로 셌다). 날마다 따로 센다.
+    @Test
+    @DisplayName("확정된 휴직 기간인 동료는 그날 쉬는 사람으로 세고 휴직으로 따로 보여 준다")
+    void colleagueOnApprovedAbsenceCountsAsAwayThatDay() {
+        // given: 화·수 신청, 개발팀 5명·최소 보류 3명. 동료 12는 화·수 결재 대기 휴가, 동료 11은 수요일부터 확정 휴직
+        java.time.LocalDate wed = TUE.plusDays(1);
+        LeaveRequest pendingLeave = colleagueLeave(12L, TUE, wed, LeaveRequestStatus.PENDING);
+        stubSameDepartmentColleagueLeave(3, 5, pendingLeave);
+        lenient().when(employeeService.activeStaffIds(3L)).thenReturn(Set.of(EMP, 11L, 12L, 101L, 102L));
+        stubApprovedAbsence(colleague(11L), wed, wed.plusMonths(6));
+        LeaveRequestDtos.Response r = service.create(EMP,
+                new LeaveRequestDtos.Create(annual.getId(), TUE, wed, "사유"));
 
-    // 팀 최소 보류 인원 계산에 쓰는 개발팀(id 3)
-    private com.company.leave.department.domain.Department department() {
-        com.company.leave.department.domain.Department team =
-                new com.company.leave.department.domain.Department("개발팀", null, 0);
-        ReflectionTestUtils.setField(team, "id", 3L);
+        // when & then: 화요일은 3명이 남지만 수요일은 휴직자까지 빠져 2명이 남는다(휴직자는 "휴직 1명"으로 따로 표시, 2026-11-19 사용자 요청)
+        assertThat(approvalWarning(saved.get(r.id()))).isEqualTo(wed.getMonthValue() + "/" + wed.getDayOfMonth()
+                + " 개발팀 남는 인원 2명(전체 5명 · 부재 3명: 승인 0명 · 결재 대기 1명 · 휴직 1명 · 이 신청)으로"
+                + " 최소 보류 인원(3명)보다 적습니다. 승인 여부를 판단해 주세요.");
+    }
+
+    // 휴직 기간에 휴가 기록도 남아 있으면 같은 사람을 두 번 빼지 않는다.
+    @Test
+    @DisplayName("휴직과 휴가가 겹친 동료는 한 번만 센다")
+    void colleagueOnAbsenceAndLeaveIsCountedOnce() {
+        // given: 개발팀 4명·최소 보류 2명. 동료 11은 화요일 승인 휴가가 있고 같은 날 확정 휴직 기간이기도 하다
+        LeaveRequest leave = colleagueLeave(11L, TUE, TUE, LeaveRequestStatus.APPROVED);
+        stubSameDepartmentColleagueLeave(2, 4, leave);
+        stubApprovedAbsence(leave.getEmployee(), TUE, TUE.plusMonths(3));
+
+        // when & then: 동료 11과 이 신청 2명만 빠져 2명이 남아 경고 없음(두 번 셌다면 1명이 남아 경고)
+        assertThat(approvalWarning(request(annual, null))).isNull();
+    }
+
+    // CLAUDE.md "팀장은 맡은 부서 전부에 소속": 여러 부서를 맡은 팀장의 신청은 맡은 부서마다 따로 센다(예전에는 대표 소속 부서만).
+    @Test
+    @DisplayName("여러 부서를 맡은 팀장의 신청은 맡은 부서마다 따로 세어 가장 적게 남는 부서를 알려 준다")
+    void multiTeamLeadApplicantIsCheckedInEveryLedDepartment() {
+        // given: 신청자는 개발팀 소속이면서 디자인팀 팀장. 개발팀 5명은 다른 휴가 없음, 디자인팀 3명은 동료 31이 화요일 승인 휴가(최소 보류 2명)
+        Department designTeam = team("디자인팀", 4L);
+        Employee designMate = colleague(31L);
+        ReflectionTestUtils.setField(designMate, "department", designTeam);
+        LeaveRequest designLeave = new LeaveRequest(designMate, annual, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "휴가");
+        designLeave.approve(designMate, TestClock.CLOCK.instant());
+        stubSameDepartmentColleagueLeave(2, 5, designLeave);
+        employee.addTeamLead(designTeam);
+        lenient().when(employeeService.activeStaffIds(4L)).thenReturn(Set.of(EMP, 31L, 32L));
+
+        // when & then: 개발팀은 4명이 남아 괜찮지만 디자인팀은 1명이 남아 디자인팀 기준으로 경고
+        assertThat(approvalWarning(request(annual, null)))
+                .startsWith(TUE.getMonthValue() + "/" + TUE.getDayOfMonth()
+                        + " 디자인팀 남는 인원 1명(전체 3명 · 부재 2명: 승인 1명 · 결재 대기 0명 · 이 신청)");
+    }
+
+    // 대표 소속이 다른 부서인 팀장도 맡은 부서의 인원이고, 그 사람의 휴가는 맡은 부서의 남는 인원을 줄인다.
+    @Test
+    @DisplayName("대표 소속이 다른 부서인 팀장의 휴가도 맡은 부서에서 쉬는 사람으로 센다")
+    void leadFromOtherPrimaryDepartmentCountsInLedDepartment() {
+        // given: 개발팀 3명(신청자·팀장·직원 1명)·최소 보류 2명. 팀장 11은 대표 소속이 영업팀이고 화요일 결재 대기 휴가
+        Employee lead = colleague(11L);
+        ReflectionTestUtils.setField(lead, "department", team("영업팀", 9L));
+        lead.addTeamLead(devTeam);
+        LeaveRequest leadLeave = new LeaveRequest(lead, annual, TUE, TUE, BigDecimal.ONE, BigDecimal.ONE, 2027, "휴가");
+        stubSameDepartmentColleagueLeave(2, 3, leadLeave);
+
+        // when & then: 팀장과 이 신청이 빠져 개발팀에 1명이 남아 경고(대표 소속만 봤다면 2명이 남아 경고 없음)
+        assertThat(approvalWarning(request(annual, null)))
+                .contains("개발팀 남는 인원 1명(전체 3명 · 부재 2명: 승인 0명 · 결재 대기 1명 · 이 신청)");
+    }
+
+    private final Department devTeam = team("개발팀", 3L);
+
+    // 팀 최소 보류 인원 계산에 쓰는 부서(개발팀은 id 3)
+    private static Department team(String name, long id) {
+        Department team = new Department(name, null, 0);
+        ReflectionTestUtils.setField(team, "id", id);
         return team;
     }
 
@@ -322,15 +396,45 @@ class LeaveRequestServiceUsageControlTest extends LeaveApplyFixture {
         ReflectionTestUtils.setField(employee, "department", devTeam);
         lenient().when(requestRepository.findByStatusInOverlapping(any(), any(), any())).thenReturn(List.of(leaves));
         lenient().when(policy.getMinTeamStaff()).thenReturn(minStaff);
-        lenient().when(employeeService.activeStaffCount(3L)).thenReturn(headcount);
+        lenient().when(employeeService.activeStaffIds(3L)).thenReturn(devTeamStaff(headcount, leaves));
+    }
+
+    // 개발팀 소속 재직 직원 ID: 신청자, 개발팀 소속(팀장 동시 소속 포함)이고 관리 전용 계정이 아닌 휴가 주인, 나머지는 휴가 없는 직원으로 채워 headcount 명
+    private Set<Long> devTeamStaff(long headcount, LeaveRequest... leaves) {
+        Set<Long> staff = new LinkedHashSet<>();
+        staff.add(EMP);
+        for (LeaveRequest leave : leaves) {
+            Employee owner = leave.getEmployee();
+            if (owner.getMemberDepartmentIds().contains(3L) && !owner.isSystemAccount()) {
+                staff.add(owner.getId());
+            }
+        }
+        for (long id = 101; staff.size() < headcount; id++) {
+            staff.add(id);
+        }
+        return staff;
+    }
+
+    // 이 직원의 확정된 휴직을 신청 기간 겹침 조회 결과로 정한다
+    private void stubApprovedAbsence(Employee who, java.time.LocalDate start, java.time.LocalDate end) {
+        AbsenceType childcare = new AbsenceType("육아휴직", AbsenceCategory.STATUTORY, true, null, null, false, 1);
+        LeaveOfAbsence absence = LeaveOfAbsence.register(who, childcare, start, end, null, who,
+                TestClock.CLOCK.instant());
+        lenient().when(absenceRepository.findApprovedBetween(any(), any())).thenReturn(List.of(absence));
+    }
+
+    // 개발팀 동료(휴가 없음)
+    private Employee colleague(long id) {
+        Employee mate = Employee.builder().email("mate" + id + "@company.com").passwordHash("h").name("동료" + id)
+                .department(devTeam).build();
+        ReflectionTestUtils.setField(mate, "id", id);
+        return mate;
     }
 
     // 개발팀 동료의 휴가(APPROVED 면 승인 처리, 아니면 결재 대기)
     private LeaveRequest colleagueLeave(long id, java.time.LocalDate start, java.time.LocalDate end,
                                LeaveRequestStatus status) {
-        Employee mate = Employee.builder().email("mate" + id + "@company.com").passwordHash("h").name("동료" + id)
-                .department(devTeam).build();
-        ReflectionTestUtils.setField(mate, "id", id);
+        Employee mate = colleague(id);
         LeaveRequest leave = new LeaveRequest(mate, annual, start, end, BigDecimal.ONE, BigDecimal.ONE, 2027, "휴가");
         if (status == LeaveRequestStatus.APPROVED) {
             leave.approve(mate, TestClock.CLOCK.instant());

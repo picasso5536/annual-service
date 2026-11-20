@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.department.domain.Department;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
@@ -42,6 +43,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 비밀번호가 걸린 파일(내보낸 파일 그대로)은 암호를 풀고 올리라고 안내(2026-10-30, docs/decisions/2026-10-30-encrypted-excel-export.md).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 오류 분석 BUG-M8(시트 없는 파일),
  * SEC-L23 후속(라이브러리 오류 원문 숨김, 커밋 11e4d40).
+ * 내보낸 파일 끝의 "상태" 칸은 읽지 않는다(docs/decisions/2026-11-17-leave-of-absence.md 결정 9).
  * <p>내보내기는 EmployeeExcelServiceExportTest.
  */
 @ExtendWith(MockitoExtension.class)
@@ -65,7 +67,8 @@ class EmployeeExcelServiceImportTest {
     /** 이름이 하나뿐인 "개발팀"(id 2) 부서와 "대리"(id 5) 직급을 기본으로 찾을 수 있게 둔다. */
     @BeforeEach
     void setUp() {
-        excelService = new EmployeeExcelService(employeeService, departmentRepository, positionRepository);
+        excelService = new EmployeeExcelService(employeeService, departmentRepository, positionRepository,
+                AbsenceStatusLookup.none());
         Department devTeam = new Department("개발팀", null, 0);
         ReflectionTestUtils.setField(devTeam, "id", 2L);
         lenient().when(departmentRepository.findByName("개발팀")).thenReturn(List.of(devTeam));
@@ -74,7 +77,7 @@ class EmployeeExcelServiceImportTest {
         lenient().when(positionRepository.findByName("대리")).thenReturn(Optional.of(assistantManager));
     }
 
-    // 직급은 시스템 설정 › 직급 목록에 있는 이름만 받는다(2026-10-27 사용자 결정: 모르는 이름을 목록에 자동으로 넣지 않는다).
+    // 직급은 시스템 관리 › 직급 목록에 있는 이름만 받는다(2026-10-27 사용자 결정: 모르는 이름을 목록에 자동으로 넣지 않는다).
     @Test
     @DisplayName("목록에 없는 직급은 그 줄을 오류로 알린다")
     void reportsRowErrorForPositionNotInList() throws IOException {
@@ -115,6 +118,26 @@ class EmployeeExcelServiceImportTest {
         assertThat(req.phone()).isEqualTo("010-1111-2222");
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
         assertThat(req.roles()).containsExactly(Role.TEAM_LEAD);
+    }
+
+    // 내보낸 파일 끝의 "상태" 칸(재직·휴직·퇴사)은 보기 전용이다(휴직 결정 9). 퇴사·휴직이라 적혀 있어도 등록을 막거나
+    // 그 상태로 만들지 않는다: 일괄 등록은 늘 재직자를 만든다.
+    @Test
+    @DisplayName("내보낸 양식의 상태 칸은 읽지 않고 그대로 등록한다")
+    void ignoresStatusColumnOfExportedTemplate() throws IOException {
+        // given: 내보내기 제목 행(끝에 상태), 상태가 "퇴사"인 줄
+        String[] exportedHeaders =
+                {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한", "상태"};
+        byte[] file = workbookBytes(exportedHeaders,
+                new String[] {"kim@company.com", "김철수", "개발팀", "대리", "", "2024-03-02", "팀장", "퇴사"});
+
+        // when: 일괄 등록
+        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+
+        // then: 오류 없이 한 명 등록, 권한은 상태 칸이 아니라 권한 칸에서 읽는다
+        assertThat(result.created()).isEqualTo(1);
+        assertThat(result.errors()).isEmpty();
+        assertThat(createRequests().get(0).roles()).containsExactly(Role.TEAM_LEAD);
     }
 
     // 2026-10-23 매핑 테이블: 겸직(인사관리자 + 팀장)을 한 칸에 쉼표로 적는다. 사원은 줄이 없어 목록에서 빠진다.

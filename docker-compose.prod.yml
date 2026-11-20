@@ -29,6 +29,10 @@ services:
     # 볼륨이 비어 있는데 이대로 켜면 postgres 가 "superuser password is not specified" 로 멈춘다(암호문으로 DB 를 만들지 않게)
     environment:
       TZ: Asia/Seoul
+    # DB 는 안쪽 망(back)에만 둔다. web 은 DB 에 닿지 못하고, DB 는 인터넷으로 나가지 못한다(아래 networks, 2026-11-20 점검 L8).
+    # 권한(cap)은 줄이지 않는다: postgres 진입 스크립트가 root 로 폴더 주인을 맞춘 뒤 postgres 계정으로 바꿔 실행한다
+    networks:
+      - back
     security_opt:
       - no-new-privileges:true
     deploy:
@@ -90,8 +94,15 @@ services:
       - mail_password
       - holiday_api_key
       - master_key
+    # 앞쪽 망(front, web 과)과 안쪽 망(back, DB 와) 둘 다. 메일(SMTP)·공휴일 API 처럼 밖으로 나가는 연결은 front 로 나간다
+    networks:
+      - front
+      - back
     security_opt:
       - no-new-privileges:true
+    # 리눅스 특수 권한(cap)을 모두 뺀다. 앱은 일반 계정(uid 10001)으로 8080 을 열고 파일·pg_dump 만 쓰므로 필요한 것이 없다(L8)
+    cap_drop:
+      - ALL
     deploy:
       resources:
         limits:
@@ -116,8 +127,16 @@ services:
     environment:
       # 도메인(HTTPS) 또는 :80(HTTP) — .env 참고
       SITE_ADDRESS: ${SITE_ADDRESS}
+    # 앞쪽 망(front)에만 둔다: backend 로만 넘기고 DB 에는 닿지 못한다(L8)
+    networks:
+      - front
     security_opt:
       - no-new-privileges:true
+    # 특수 권한을 모두 빼고 80·443 포트를 여는 권한(NET_BIND_SERVICE)만 다시 준다(L8)
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     deploy:
       resources:
         limits:
@@ -149,3 +168,12 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+
+# 망 나누기(2026-11-20 점검 L8, 서버 안의 작은 DMZ): web ─front─ backend ─back─ postgres.
+# web(Caddy)이 뚫려도 DB 로 바로 가는 길이 없다. back 은 internal 이라 바깥(인터넷)으로 나가는 길도 없다.
+# 예전 설치에서 바꾸면 setup.sh(또는 up -d)가 컨테이너를 새로 만들며 새 망에 붙인다. 예전 기본 망(annual-leave_default)은
+# 쓰는 컨테이너가 없으면 docker network rm annual-leave_default 로 지워도 된다(남아 있어도 동작에는 상관없음)
+networks:
+  front:
+  back:
+    internal: true

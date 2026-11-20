@@ -424,7 +424,7 @@ function UpcomingHolidays({ className }: { className?: string }) {
             <QueryError error={thisYear.error} onRetry={() => void thisYear.refetch()} />
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              {emptyText(thisYear.isLoading, "등록된 공휴일이 없습니다. 시스템 설정 › 공휴일에서 받아 올 수 있습니다.")}
+              {emptyText(thisYear.isLoading, "등록된 공휴일이 없습니다. 시스템 관리 › 공휴일에서 받아 올 수 있습니다.")}
             </p>
           ))}
       </CardContent>

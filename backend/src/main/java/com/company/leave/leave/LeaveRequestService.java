@@ -1,5 +1,7 @@
 package com.company.leave.leave;
 
+import com.company.leave.absence.AbsenceStatusLookup;
+import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.audit.AuditService;
 import com.company.leave.calendar.domain.CalendarEvent;
 import com.company.leave.calendar.domain.CalendarEventScope;
@@ -18,7 +20,6 @@ import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
-import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
@@ -89,6 +90,10 @@ public class LeaveRequestService {
     private final BlackoutPeriodRepository blackoutPeriodRepository;
     private final LeaveMessenger messenger;
     private final AuditService auditService;
+    /** 결재 경로(결재자·본인 결재·자동 승인·알림 받을 결재자). 휴직 신청과 같은 판단을 쓴다 */
+    private final ApprovalRouting routing;
+    /** 확정된 휴직 기간과 겹치는 휴가를 막는다(휴직 결정 7). 휴직 중인 팀장 = 공석 판단도 이것으로 한다({@link #routing}) */
+    private final AbsenceStatusLookup absenceLookup;
     /**
      * "오늘"과 처리 시각을 정하는 시계. 기본은 한국 시각.
      * 테스트는 고정 시계를 넣어, 고정 날짜로 쓴 테스트가 그 날짜가 지난 뒤에도 같은 결과를 내게 한다.
@@ -96,6 +101,28 @@ public class LeaveRequestService {
     private final Clock clock;
 
     @Autowired
+    public LeaveRequestService(LeaveRequestRepository requestRepository,
+                               LeaveTypeService leaveTypeService,
+                               EmployeeService employeeService,
+                               LeaveBalanceService balanceService,
+                               HolidayRepository holidayRepository,
+                               WorkdayCalculator workdayCalculator,
+                               PolicyService policyService,
+                               LeavePeriodCalculator periods,
+                               CalendarEventRepository calendarEventRepository,
+                               NotificationService notificationService,
+                               DepartmentRepository departmentRepository,
+                               BlackoutPeriodRepository blackoutPeriodRepository,
+                               LeaveMessenger messenger,
+                               AuditService auditService,
+                               AbsenceStatusLookup absenceLookup) {
+        this(requestRepository, leaveTypeService, employeeService, balanceService, holidayRepository,
+                workdayCalculator, policyService, periods, calendarEventRepository, notificationService,
+                departmentRepository, blackoutPeriodRepository, messenger, auditService, absenceLookup,
+                Clock.system(ZoneId.of("Asia/Seoul")));
+    }
+
+    /** 휴직을 보지 않는 서비스(휴직과 상관없는 테스트용), 한국 시각 */
     public LeaveRequestService(LeaveRequestRepository requestRepository,
                                LeaveTypeService leaveTypeService,
                                EmployeeService employeeService,
@@ -131,6 +158,28 @@ public class LeaveRequestService {
                                LeaveMessenger messenger,
                                AuditService auditService,
                                Clock clock) {
+        this(requestRepository, leaveTypeService, employeeService, balanceService, holidayRepository,
+                workdayCalculator, policyService, periods, calendarEventRepository, notificationService,
+                departmentRepository, blackoutPeriodRepository, messenger, auditService, AbsenceStatusLookup.none(),
+                clock);
+    }
+
+    public LeaveRequestService(LeaveRequestRepository requestRepository,
+                               LeaveTypeService leaveTypeService,
+                               EmployeeService employeeService,
+                               LeaveBalanceService balanceService,
+                               HolidayRepository holidayRepository,
+                               WorkdayCalculator workdayCalculator,
+                               PolicyService policyService,
+                               LeavePeriodCalculator periods,
+                               CalendarEventRepository calendarEventRepository,
+                               NotificationService notificationService,
+                               DepartmentRepository departmentRepository,
+                               BlackoutPeriodRepository blackoutPeriodRepository,
+                               LeaveMessenger messenger,
+                               AuditService auditService,
+                               AbsenceStatusLookup absenceLookup,
+                               Clock clock) {
         this.requestRepository = requestRepository;
         this.leaveTypeService = leaveTypeService;
         this.employeeService = employeeService;
@@ -145,6 +194,8 @@ public class LeaveRequestService {
         this.blackoutPeriodRepository = blackoutPeriodRepository;
         this.messenger = messenger;
         this.auditService = auditService;
+        this.absenceLookup = absenceLookup;
+        this.routing = new ApprovalRouting(employeeService, departmentRepository, absenceLookup);
         this.clock = clock;
     }
 
@@ -317,6 +368,17 @@ public class LeaveRequestService {
         validatePeriod(start, end, type, portion);
         // 날짜 범위(과거·먼 미래)는 하루씩 세기 전에 먼저 본다: 9999년 같은 날짜도 계산 없이 바로 거부
         validateDateRange(employee, type, start, end, policy, forced);
+        // 확정된 휴직 기간과 하루라도 겹치면 막는다. 인사관리자 강제 등록도 마찬가지다(휴직 결정 7). 결재 대기 휴직 기간도 막는다
+        // (2026-11-20 점검 L5, 사용자 결정): 휴직은 늘 하루 단위라 같은 날 나눠 쓰는 조합이 없고, 막지 않으면 늦은 승인 동안
+        // 시간차를 넣어 월차를 지킬 수 있었다. 반대로 휴가가 있는 날의 휴직 신청은 그대로 받고 확정 때 정리한다.
+        // 미리보기와 실제 신청이 모두 이 길을 지난다
+        absenceLookup.approvedOverlapping(employeeId, start, end).ifPresent(absence -> {
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, AbsenceStatusLookup.leaveBlockedMessage(absence));
+        });
+        absenceLookup.pendingOverlapping(employeeId, start, end).ifPresent(absence -> {
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
+                    AbsenceStatusLookup.leaveBlockedByPendingMessage(absence));
+        });
         Integer hours = hoursFor(type, requestedHours);
         LeaveTimes.TimeWindow time = hourlyTime(hours, startTime, preview);
 
@@ -771,7 +833,7 @@ public class LeaveRequestService {
     /** 이 결재자가 처리할 신청(대기·취소 요청). 결재함 목록과 철회 안내 메일의 남은 건수가 같은 기준을 쓴다. */
     private List<LeaveRequest> approvalQueue(Employee approver) {
         boolean hr = isHrApprover(approver);
-        java.util.Collection<Long> targets = hr ? allEmployeeIds() : subordinateEmployeeIds(approver);
+        java.util.Collection<Long> targets = routing.inboxEmployeeIds(approver);
         if (!hr && targets.isEmpty()) {
             return List.of(); // 맡은 부서가 없는 팀장 역할자
         }
@@ -1262,6 +1324,106 @@ public class LeaveRequestService {
         return spans.size() > 1 ? label + " 외 " + (spans.size() - 1) + "묶음" : label;
     }
 
+    // --- 휴직이 확정될 때 겹치는 휴가 처리(docs/decisions/2026-11-17-leave-of-absence.md 결정 7) ---
+
+    /**
+     * 휴직 확정으로 겹치는 휴가를 처리하는 계획(미리보기와 실제 처리가 같은 계산을 쓴다, {@link #planAbsenceConflicts}).
+     *
+     * @param reject 자동 반려할 결재 대기 휴가(날짜와 상관없이)
+     * @param cancel 자동 취소하고 연차를 돌려줄 승인·취소 요청 중 휴가: 오늘이나 그 뒤에 시작하는 것
+     * @param kept   그대로 두는 휴가(이미 지난 휴가): 오늘 전에 시작한 승인·취소 요청 중 휴가(아직 이어지는 것 포함).
+     *               이미 쉰 날이라 기록 그대로 두고, 화면에 따로 보여 준다
+     */
+    public record AbsenceConflicts(List<LeaveRequest> reject, List<LeaveRequest> cancel, List<LeaveRequest> kept) {
+        public boolean isEmpty() {
+            return reject.isEmpty() && cancel.isEmpty();
+        }
+    }
+
+    /**
+     * 이 직원의 휴가 중 [start, end] 와 하루라도 겹치는 것을 나눈다(저장하지 않음). 금지 기간 처리({@link #planBlackout})와 같이
+     * 일부만 겹쳐도 신청 건 전체를 처리한다. 금지 기간과 다른 점:
+     * <ul>
+     *   <li>종류를 가리지 않는다(휴직 기간에는 경조사·공가도 신청할 수 없다, {@link #plan} 의 휴직 겹침 검사)</li>
+     *   <li>결재 대기 휴가는 날짜와 상관없이 늘 반려한다(잔여에 영향이 없다)</li>
+     *   <li>승인·취소 요청 중 휴가는 시작일로 나눈다(2026-11-19 사용자 결정): 오늘 전에 시작한 것은 이미 쉰 날이라 그대로 두고
+     *       ({@code kept}. 오늘 전에 시작해 아직 이어지는 휴가도 일부를 썼고 신청 건은 나눌 수 없어 그대로 둔다), 오늘이나 그 뒤에
+     *       시작하는 것은 쓰지 않게 되었으니 취소하고 연차를 돌려준다. 사원 신청은 오늘부터라 모두 취소 쪽이고, 그대로 두는
+     *       경우는 인사관리자의 지난 날짜 강제 등록·연장에서만 생긴다</li>
+     * </ul>
+     * 시작일, id 순.
+     */
+    @Transactional(readOnly = true)
+    public AbsenceConflicts planAbsenceConflicts(Employee employee, LocalDate start, LocalDate end) {
+        LocalDate today = LocalDate.now(clock);
+        List<LeaveRequest> reject = new ArrayList<>();
+        List<LeaveRequest> cancel = new ArrayList<>();
+        List<LeaveRequest> kept = new ArrayList<>();
+        requestRepository.findActiveOverlapping(employee.getId(), start, end).stream()
+                .sorted(Comparator.comparing(LeaveRequest::getStartDate).thenComparing(LeaveRequest::getId))
+                .forEach(r -> {
+                    if (r.isAwaitingApproval()) {
+                        reject.add(r);
+                    } else if (r.getStartDate().isBefore(today)) {
+                        kept.add(r);
+                    } else {
+                        cancel.add(r);
+                    }
+                });
+        return new AbsenceConflicts(reject, cancel, kept);
+    }
+
+    /**
+     * 휴직이 확정되거나(승인·자동 승인·직접 등록) 확정 기간이 늘어날 때(연장) 겹치는 휴가를 처리한다
+     * ({@link #planAbsenceConflicts}). 휴직 처리와 같은 트랜잭션이다. 처리 방식·알림은 금지 기간 처리({@link #applyBlackout})를
+     * 따른다: 결재 대기는 반려(신청자에게 반려 안내), 오늘이나 그 뒤에 시작하는 승인·취소 요청 중은 강제 취소(연차·소멸분 환원,
+     * 캘린더 삭제, 신청자에게 안내·담당 팀장 참조, 휴가 메일 참조 안내), 건마다 이벤트 로그. 오늘 전에 시작한 승인·취소 요청 중
+     * 휴가는 그대로 둔다.
+     *
+     * @param start        처리할 기간 시작(새로 확정되면 휴직 시작일, 연장이면 늘어난 첫날)
+     * @param end          처리할 기간 끝
+     * @param absenceStart 사유·안내에 쓸 휴직 전체 기간 시작
+     * @param absenceEnd   사유·안내에 쓸 휴직 전체 기간 끝
+     * @param typeName     사유·알림·메일 첫 문장·이벤트 로그에 쓸 휴직 종류 이름(휴직 기록에 남은 이름, 예: 육아휴직).
+     *                     비어 있으면 "휴직"
+     * @param actor        처리한 사람(결재자·등록·연장한 인사관리자). 팀장 공석 설정의 자동 승인이면 null(처리자 줄 없음)
+     */
+    @Transactional
+    public AbsenceConflicts resolveAbsenceConflicts(Employee employee, LocalDate start, LocalDate end,
+                                                    LocalDate absenceStart, LocalDate absenceEnd, String typeName,
+                                                    Employee actor) {
+        AbsenceConflicts plan = planAbsenceConflicts(employee, start, end);
+        if (plan.isEmpty()) {
+            return plan;
+        }
+        String period = absenceStart + " ~ " + absenceEnd;
+        String type = typeName != null && !typeName.isBlank() ? typeName : "휴직";
+        LeaveMailTemplates.Handler by = actor != null ? LeaveMessenger.handler(actor) : null;
+        for (LeaveRequest r : plan.reject()) {
+            String reason = absenceReason(type, period, "반려");
+            r.reject(actor, reason, clock.instant());
+            messenger.absenceRejected(r, by, type, period, reason, hasWorkdayOutside(r, absenceStart, absenceEnd));
+            auditAfterCommit("absence_reject", r, "휴직 확정 자동 반려: " + summary(r) + " / " + type + " " + period);
+        }
+        for (LeaveRequest r : plan.cancel()) {
+            String reason = absenceReason(type, period, "취소");
+            restoreAndClearCalendar(r);
+            r.forceCancel(reason);
+            messenger.absenceCancelled(r, actor, by, type, period, reason,
+                    hasWorkdayOutside(r, absenceStart, absenceEnd), actor != null ? informedLead(r, actor) : leadApproverOf(r.getEmployee()));
+            auditAfterCommit("absence_cancel", r, "휴직 확정 자동 취소: " + summary(r) + " / " + type + " " + period);
+        }
+        return plan;
+    }
+
+    /**
+     * 휴직으로 자동 반려·취소한 휴가의 사유: "육아휴직 기간(2027-01-04 ~ 2027-06-30)과 겹쳐 자동 반려되었습니다."
+     * 본인·결재 팀장·인사관리자·시스템 관리자가 본다. 휴가 메일 참조 안내에는 사유를 넣지 않는다.
+     */
+    static String absenceReason(String typeName, String period, String what) {
+        return typeName + " 기간(" + period + ")과 겹쳐 자동 " + what + "되었습니다.";
+    }
+
     /** 승인 때 반영한 것 되돌리기: 연차 차감 환원, 병가 등 소멸분 환원, 캘린더 일정 삭제. */
     private void restoreAndClearCalendar(LeaveRequest request) {
         LeaveCharges.restore(balanceService, request);
@@ -1276,23 +1438,9 @@ public class LeaveRequestService {
 
     // --- 결재 권한·결재자 ---
 
-    /**
-     * 결재 권한(승인·반려·취소 요청 승인·반려 공통). 한 번의 승인으로 확정된다.
-     * <ul>
-     *   <li>인사관리자·시스템 관리자: 모든 신청(본인 신청 포함)</li>
-     *   <li>팀장: 맡은 부서(하위 포함) 직원의 신청. 본인 신청은 안 됨</li>
-     *   <li>최상위 부서(부모 없는 부서) 팀장: 본인 신청도 자가 승인. 그 아래 팀장은 위에 결재할 팀장이 없어도 인사관리자 결재(L8)</li>
-     * </ul>
-     */
+    /** 결재 권한({@link ApprovalRouting#canDecide}): 인사관리자·시스템 관리자, 맡은 팀장, 본인 결재 대상의 본인 신청. */
     private boolean canApprove(Employee approver, LeaveRequest request) {
-        if (isHrApprover(approver)) {
-            return true;
-        }
-        Employee applicant = request.getEmployee();
-        if (approver.getId().equals(applicant.getId())) {
-            return canSelfApprove(applicant);
-        }
-        return leadScope(approver).covers(applicant);
+        return routing.canDecide(approver, request.getEmployee());
     }
 
     private void requireApprover(Employee approver, LeaveRequest request) {
@@ -1301,69 +1449,25 @@ public class LeaveRequestService {
         }
     }
 
-    /**
-     * 자가 승인 가능: 인사관리자·시스템 관리자, 또는 최상위 부서(부모 없는 부서, 회사)의 팀장 본인.
-     * 최상위가 아닌 부서의 팀장은 위로 끝까지 결재할 팀장이 없어도(최상위 팀장 자리가 비었거나 관리 전용 계정) 자가 승인하지
-     * 않는다: 같은 처지의 사원처럼 결재 대기로 두고 인사관리자가 결재함에서 결재한다. 예전에는 위에 팀장이 없다는 이유만으로
-     * 하위 팀장 전원이 본인 휴가를 늘 자동 승인했다(보안 점검 2026-10-28 L8, 사용자 결정). 인사관리자가 최상위 부서(팀장 공석)
-     * 자동 승인을 켜면 그 설정으로 자동 승인된다({@link #autoApprovalOf}).
-     */
+    /** 자가 승인 가능({@link ApprovalRouting#canSelfApprove}): 인사관리자·시스템 관리자, 최상위 부서 팀장 본인. */
     private boolean canSelfApprove(Employee e) {
-        return isHrApprover(e)
-                || departmentRepository.findByLeadId(e.getId()).stream().anyMatch(d -> d.getParent() == null);
+        return routing.canSelfApprove(e);
     }
 
-    /**
-     * 신청자를 결재할 팀장: 소속 부서부터 상위로 올라가며 처음 만나는 재직 중인 부서장(본인·관리 전용 계정 제외).
-     * 팀장 본인의 신청이면 자기 부서는 건너뛰어 상위 부서 팀장이 된다. 끝까지 없으면 null.
-     * 부서가 서로를 상위로 가리키는 고리가 있어도 이미 지나온 부서에서 멈춘다.
-     */
+    /** 신청자를 결재할 팀장({@link ApprovalRouting#leadApproverOf}). 없으면 null. */
     private Employee leadApproverOf(Employee applicant) {
-        Department dept = leadDepartmentOf(applicant);
-        return dept != null ? dept.getLead() : null;
-    }
-
-    /** 결재 팀장({@link #leadApproverOf})을 찾은 부서. 그 부서의 자동 승인 설정을 따른다. 없으면 null. */
-    private Department leadDepartmentOf(Employee applicant) {
-        Department dept = applicant.getDepartment();
-        for (Department d : dept != null ? dept.selfAndAncestors() : List.<Department>of()) {
-            if (!leadVacant(d) && !d.getLead().getId().equals(applicant.getId())) {
-                return d;
-            }
-        }
-        return null;
+        return routing.leadApproverOf(applicant);
     }
 
     /**
-     * 이 부서에 결재할 팀장이 없는지: 팀장 자리가 비었거나, 팀장이 재직 중이 아니거나(퇴사. 퇴사 처리 때 팀장 자리가
-     * 비워지므로 보통은 생기지 않지만 막아 둔다), 관리 전용 계정(admin)이다.
-     * 결재 팀장 찾기({@link #leadDepartmentOf})와 팀 설정 화면의 최상위 부서 공석 줄({@link #vacantTopDepartments})이
-     * 같은 판단을 쓴다.
-     */
-    public static boolean leadVacant(Department department) {
-        Employee lead = department.getLead();
-        return lead == null || lead.isSystemAccount() || !lead.isActive();
-    }
-
-    /** 신청자 소속 부서의 맨 위 부서(최상위, 부모 없는 부서). 소속이 없거나 부서 고리로 맨 위에 닿지 못하면 null. */
-    private static Department topDepartmentOf(Employee applicant) {
-        Department dept = applicant.getDepartment();
-        if (dept == null) {
-            return null;
-        }
-        List<Department> chain = dept.selfAndAncestors();
-        Department top = chain.get(chain.size() - 1);
-        return top.getParent() == null ? top : null;
-    }
-
-    /**
-     * 팀장 공석인 최상위 부서(부모 없는 부서 중 결재할 팀장이 없는 곳, {@link #leadVacant}). 인사관리자·시스템 관리자가
+     * 팀장 공석인 최상위 부서(부모 없는 부서 중 오늘 결재할 팀장이 없는 곳, {@link ApprovalRouting#isLeadVacantToday}: 자리가
+     * 비었거나 관리 전용 계정이거나 팀장이 오늘 휴직 중). 결재 팀장 찾기와 같은 판단이다. 인사관리자·시스템 관리자가
      * 팀 › 설정에서 이 부서의 자동 승인 스위치를 다룬다(2026-10-28 사용자 결정). 최상위에 결재 팀장이 있으면 빈 목록.
      */
     @Transactional(readOnly = true)
     public List<Department> vacantTopDepartments() {
         return departmentRepository.findByParentIsNullOrderBySortOrderAscNameAsc().stream()
-                .filter(LeaveRequestService::leadVacant)
+                .filter(routing::isLeadVacantToday)
                 .toList();
     }
 
@@ -1445,30 +1549,9 @@ public class LeaveRequestService {
         }
     }
 
-    /**
-     * 신청자에게 적용할 자동 승인. 판단은 여기 한 곳에서만 한다(결재자 찾기와 같은 규칙).
-     * <ol>
-     *   <li>자가 승인할 수 있는 사람({@link #canSelfApprove}: 인사관리자·시스템 관리자, 최상위 부서 팀장)의
-     *       본인 신청은 부서 설정과 상관없이 항상 자동({@link AutoApproval#self}, 2026-10-21 사용자 결정)</li>
-     *   <li>그 밖은 결재 팀장이 있으면 그 팀장을 찾은 부서의 설정: 사원은 직속 부서(팀장이 없으면 위로 처음 팀장이 있는
-     *       부서), 하위 부서 팀장은 상위 부서</li>
-     *   <li>결재 팀장도 없으면 최상위 부서(팀장 공석) 설정({@link AutoApproval#vacantTop}): 위로 끝까지 팀장이 없는 부서의
-     *       사원, 그리고 최상위 팀장 자리가 비었거나 관리 전용 계정인 하위 부서 팀장(L8). 기본은 꺼짐이라 인사관리자가 결재함에서
-     *       결재하고, 인사관리자·시스템 관리자가 팀 › 설정에서 켜면 자동 승인된다(2026-10-28 사용자 결정: 최상위 부서에는
-     *       팀장 없이 인사관리자만 둔다)</li>
-     *   <li>소속 부서가 없으면(부서 고리로 최상위에 닿지 못해도) 자동 승인 없음({@link AutoApproval#NONE})</li>
-     * </ol>
-     */
+    /** 신청자에게 적용할 자동 승인({@link ApprovalRouting#autoApprovalOf}, 휴직 신청과 같은 판단). */
     private AutoApproval autoApprovalOf(Employee applicant) {
-        if (canSelfApprove(applicant)) {
-            return AutoApproval.self(applicant);
-        }
-        Department dept = leadDepartmentOf(applicant);
-        if (dept != null) {
-            return AutoApproval.of(dept);
-        }
-        Department top = topDepartmentOf(applicant);
-        return top != null ? AutoApproval.vacantTop(top) : AutoApproval.NONE;
+        return routing.autoApprovalOf(applicant);
     }
 
     /** 이 직원의 본인 신청이 설정과 상관없이 늘 자동 승인되는지(팀 설정 화면 안내용). */
@@ -1671,19 +1754,9 @@ public class LeaveRequestService {
                 : request.getStartDate() + " ~ " + request.getEndDate();
     }
 
-    /**
-     * 신청·철회·취소 요청 알림을 받을 결재자: 결재 팀장이 있으면 그 팀장, 없으면(팀장 없는 부서) 인사관리자 전원.
-     * 자가 승인할 수 있는 사람(최상위 부서 팀장·인사관리자)의 본인 신청은 아무에게도 보내지 않는다.
-     */
+    /** 신청·철회·취소 요청 알림을 받을 결재자({@link ApprovalRouting#approversToNotify}). */
     private List<Employee> approversToNotify(Employee applicant) {
-        Employee lead = leadApproverOf(applicant);
-        if (lead != null) {
-            return List.of(lead);
-        }
-        if (canSelfApprove(applicant)) {
-            return List.of();
-        }
-        return adminIdsExcept(applicant).stream().map(employeeService::getEntity).toList();
+        return routing.approversToNotify(applicant);
     }
 
     /** 승인·등록·강제 취소·취소 승인 결과 메일에 참조로 걸 담당 팀장(결재·처리한 사람 본인이면 생략). */
@@ -1712,12 +1785,6 @@ public class LeaveRequestService {
                 ? request.getStartDate().toString()
                 : request.getStartDate() + " ~ " + request.getEndDate();
         return request.getEmployee().getName() + " " + request.getLeaveType().getName() + " " + period;
-    }
-
-    private List<Long> adminIdsExcept(Employee employee) {
-        return employeeService.activeAdminIds().stream()
-                .filter(id -> !id.equals(employee.getId()))
-                .toList();
     }
 
     // --- helpers ---
@@ -1794,64 +1861,78 @@ public class LeaveRequestService {
             LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
 
     /**
-     * 결재자에게 보여 줄 팀 최소 보류 인원 경고(결재 대기 신청만). 휴가 종류와 상관없이 근무일마다
-     * 같은 부서 재직 인원(관리 전용 계정 제외)에서 그날 쉬는 사람(결재 대기·승인, 이 신청 포함)을 빼서
-     * 남는 인원이 최소 보류 인원보다 적은 날이 있으면 가장 적게 남는 날을 알려 준다.
+     * 결재자에게 보여 줄 팀 최소 보류 인원 경고(결재 대기 신청만). 휴가 종류와 상관없이 신청자가 소속된 부서마다
+     * (팀장은 맡은 부서 전부에 동시 소속, 상위·하위 부서 인원은 합치지 않음) 근무일마다 그 부서 소속 재직 인원
+     * (관리 전용 계정 제외)에서 그날 쉬는 사람을 빼서, 남는 인원이 최소 보류 인원보다 적은 날이 있으면
+     * 가장 적게 남는 날(과 그 부서)을 알려 준다.
+     * <p>그날 쉬는 사람: 그날 휴가(결재 대기·승인·취소 요청 중, 이 신청 포함)가 있거나 그날이 확정(승인)된 휴직 기간 안인 사람.
+     * 결재 대기·반려·취소된 휴직은 세지 않는다. 휴가와 휴직이 겹쳐도 한 사람은 한 번만 세고 "휴직"으로 따로 보여 준다
+     * (휴직자가 있을 때만 " · 휴직 N명", 2026-11-19 사용자 요청).
      * 반차·시간차도 한 명으로 센다. 신청은 막지 않고 승인 여부는 결재자가 판단한다. 해당 없으면 null.
      */
     private String teamLimitWarning(LeaveRequest request, LeavePolicy policy) {
         int minStaff = policy.getMinTeamStaff();
         Employee applicant = request.getEmployee();
-        Long departmentId = applicant.getDepartmentId();
-        if (request.getStatus() != LeaveRequestStatus.PENDING || minStaff <= 0 || departmentId == null) {
+        List<Department> departments = applicant.getMemberDepartments();
+        if (request.getStatus() != LeaveRequestStatus.PENDING || minStaff <= 0 || departments.isEmpty()) {
             return null;
         }
-        long headcount = employeeService.activeStaffCount(departmentId);
-        // 재직 인원에 들지 않는 사람(관리 전용 계정·퇴사자)의 휴가는 남는 인원을 줄이지 않는다
-        boolean applicantCounts = applicant.isActive() && !applicant.isSystemAccount();
-        List<LeaveRequest> others = requestRepository.findByStatusInOverlapping(TEAM_ABSENCE_STATUSES,
-                        request.getStartDate(), request.getEndDate()).stream()
-                .filter(r -> departmentId.equals(r.getEmployee().getDepartmentId()))
-                .filter(r -> !r.getEmployee().getId().equals(applicant.getId()))
-                .filter(r -> r.getEmployee().isActive() && !r.getEmployee().isSystemAccount())
-                .toList();
+        LocalDate from = request.getStartDate();
+        LocalDate to = request.getEndDate();
+        List<LeaveRequest> others = requestRepository.findByStatusInOverlapping(TEAM_ABSENCE_STATUSES, from, to)
+                .stream().filter(r -> !r.getEmployee().getId().equals(applicant.getId())).toList();
+        // 신청자 본인은 "이 신청"으로 한 번만 센다
+        List<LeaveOfAbsence> absences = absenceLookup.approvedBetween(from, to).stream()
+                .filter(a -> !a.getEmployee().getId().equals(applicant.getId())).toList();
         // 주말·공휴일은 근무일이 아니라 부재로 세지 않는다
-        Set<LocalDate> holidays = holidaysBetween(request.getStartDate(), request.getEndDate());
-        LocalDate worstDay = null;
-        long worstRemaining = Long.MAX_VALUE;
-        Set<Long> worstApproved = Set.of();
-        Set<Long> worstPending = Set.of();
-        for (LocalDate day = request.getStartDate(); !day.isAfter(request.getEndDate()); day = day.plusDays(1)) {
-            if (day.getDayOfWeek() == java.time.DayOfWeek.SATURDAY || day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY
-                    || holidays.contains(day)) {
-                continue;
-            }
-            LocalDate d = day;
-            List<LeaveRequest> onDay = others.stream()
-                    .filter(r -> !r.getStartDate().isAfter(d) && !r.getEndDate().isBefore(d)).toList();
-            Set<Long> approved = onDay.stream().filter(r -> r.getStatus() != LeaveRequestStatus.PENDING)
-                    .map(r -> r.getEmployee().getId()).collect(Collectors.toSet());
-            Set<Long> pending = onDay.stream().filter(r -> r.getStatus() == LeaveRequestStatus.PENDING)
-                    .map(r -> r.getEmployee().getId()).filter(id -> !approved.contains(id))
-                    .collect(Collectors.toSet());
-            long remaining = headcount - approved.size() - pending.size() - (applicantCounts ? 1 : 0);
-            if (remaining < minStaff && remaining < worstRemaining) {
-                worstDay = day;
-                worstRemaining = remaining;
-                worstApproved = approved;
-                worstPending = pending;
+        Set<LocalDate> holidays = holidaysBetween(from, to);
+        StaffShortage worst = null;
+        for (Department department : departments) {
+            Set<Long> staff = employeeService.activeStaffIds(department.getId());
+            // 이 부서 재직 인원에 들지 않는 사람(다른 부서·관리 전용 계정·퇴사자)의 휴가·휴직은 남는 인원을 줄이지 않는다
+            boolean applicantCounts = staff.contains(applicant.getId());
+            for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+                if (day.getDayOfWeek() == java.time.DayOfWeek.SATURDAY
+                        || day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY || holidays.contains(day)) {
+                    continue;
+                }
+                LocalDate d = day;
+                List<LeaveRequest> onDay = others.stream()
+                        .filter(r -> staff.contains(r.getEmployee().getId()))
+                        .filter(r -> !r.getStartDate().isAfter(d) && !r.getEndDate().isBefore(d)).toList();
+                // 휴직이 먼저: 그날 휴직인 사람은 휴가가 겹쳐도 휴직으로만 센다
+                Set<Long> onAbsence = absences.stream().filter(a -> staff.contains(a.getEmployee().getId()))
+                        .filter(a -> a.overlaps(d, d)).map(a -> a.getEmployee().getId()).collect(Collectors.toSet());
+                Set<Long> approved = onDay.stream().filter(r -> r.getStatus() != LeaveRequestStatus.PENDING)
+                        .map(r -> r.getEmployee().getId()).filter(id -> !onAbsence.contains(id))
+                        .collect(Collectors.toSet());
+                Set<Long> pending = onDay.stream().filter(r -> r.getStatus() == LeaveRequestStatus.PENDING)
+                        .map(r -> r.getEmployee().getId())
+                        .filter(id -> !onAbsence.contains(id) && !approved.contains(id))
+                        .collect(Collectors.toSet());
+                long remaining = staff.size() - onAbsence.size() - approved.size() - pending.size()
+                        - (applicantCounts ? 1 : 0);
+                if (remaining < minStaff && (worst == null || remaining < worst.remaining())) {
+                    worst = new StaffShortage(day, department.getName(), staff.size(), remaining, approved.size(),
+                            pending.size(), onAbsence.size(), applicantCounts);
+                }
             }
         }
-        if (worstDay == null) {
+        if (worst == null) {
             return null;
         }
-        int absent = worstApproved.size() + worstPending.size() + (applicantCounts ? 1 : 0);
-        String team = applicant.getDepartment() != null ? applicant.getDepartment().getName() : "같은 부서";
-        return worstDay.getMonthValue() + "/" + worstDay.getDayOfMonth() + " " + team + " 남는 인원 "
-                + Math.max(worstRemaining, 0) + "명(전체 " + headcount + "명 · 부재 " + absent + "명: 승인 "
-                + worstApproved.size() + "명 · 결재 대기 " + worstPending.size() + "명"
-                + (applicantCounts ? " · 이 신청" : "") + ")으로 최소 보류 인원(" + minStaff
+        int absent = worst.approved() + worst.pending() + worst.onAbsence() + (worst.applicantCounts() ? 1 : 0);
+        return worst.day().getMonthValue() + "/" + worst.day().getDayOfMonth() + " " + worst.team() + " 남는 인원 "
+                + Math.max(worst.remaining(), 0) + "명(전체 " + worst.headcount() + "명 · 부재 " + absent + "명: 승인 "
+                + worst.approved() + "명 · 결재 대기 " + worst.pending() + "명"
+                + (worst.onAbsence() > 0 ? " · 휴직 " + worst.onAbsence() + "명" : "")
+                + (worst.applicantCounts() ? " · 이 신청" : "") + ")으로 최소 보류 인원(" + minStaff
                 + "명)보다 적습니다. 승인 여부를 판단해 주세요.";
+    }
+
+    /** 팀 최소 보류 인원 경고에 쓰는, 한 부서의 가장 적게 남는 날. onAbsence 는 확정 휴직 중인 사람 수(휴가와 겹쳐도 여기만) */
+    private record StaffShortage(LocalDate day, String team, long headcount, long remaining, int approved,
+                                 int pending, int onAbsence, boolean applicantCounts) {
     }
 
     private void validatePeriod(LocalDate start, LocalDate end, LeaveType type, DayPortion portion) {
@@ -2120,7 +2201,7 @@ public class LeaveRequestService {
         BigDecimal borrowed = balanceService.find(employee.getId(), year - 1)
                 .map(b -> b.remaining().min(BigDecimal.ZERO))
                 .orElse(BigDecimal.ZERO);
-        BigDecimal expected = periods.entitlement(hireDate, year, policy).add(borrowed);
+        BigDecimal expected = periods.entitlement(employee.getId(), hireDate, year, policy).add(borrowed);
         return balanceService.find(employee.getId(), year)
                 .map(b -> expected.add(b.getAwarded()).subtract(b.getUsed()).subtract(b.getExpired()))
                 .orElse(expected);
@@ -2156,7 +2237,7 @@ public class LeaveRequestService {
         BigDecimal granted = persist
                 ? balanceService.getOrCreate(employee.getId(), year).getGranted()
                 : balanceService.find(employee.getId(), year).map(LeaveBalance::getGranted).orElse(BigDecimal.ZERO);
-        return granted.signum() == 0 && periods.entitlement(hireDate, year, policy).signum() > 0;
+        return granted.signum() == 0 && periods.entitlement(employee.getId(), hireDate, year, policy).signum() > 0;
     }
 
     /**
@@ -2329,11 +2410,7 @@ public class LeaveRequestService {
 
     /** 신청자에게 보여 줄 결재 경로 문구({@link #approvalRoute}와 같은 판단). */
     private String routeText(Employee applicant) {
-        Employee lead = leadApproverOf(applicant);
-        if (lead != null) {
-            return "팀장 " + lead.getName() + "님 승인(인사관리자도 승인 가능)";
-        }
-        return canSelfApprove(applicant) ? "본인 승인(자가 승인 가능)" : "인사관리자 승인";
+        return routing.routeText(applicant);
     }
 
     /**
@@ -2370,30 +2447,14 @@ public class LeaveRequestService {
                         r -> r.getEmployee().getName() + " - " + LeaveRequestDtos.HIDDEN_TYPE_NAME + portionSuffix(r)));
     }
 
-    /** 전사 결재·강제 취소·강제 등록 권한: 인사관리자와 시스템 관리자(같은 권한, 회사 합의). */
+    /** 전사 결재·강제 취소·강제 등록 권한({@link ApprovalRouting#isHrApprover}). */
     private boolean isHrApprover(Employee e) {
-        return e.hasRole(Role.HR_ADMIN) || e.hasRole(Role.SYSTEM_ADMIN);
+        return routing.isHrApprover(e);
     }
 
-    /**
-     * 팀장이 맡은 사람의 범위: 맡은 부서(하위 포함)에 소속(동시 소속이면 그중 하나라도)되고, 이 팀장보다 위에 있지 않은 사람
-     * ({@link LeadScope}, 보안 점검 2026-10-28 M2). 결재 권한과 조회 권한이 같은 판단을 쓴다.
-     */
+    /** 팀장이 맡은 사람의 범위({@link ApprovalRouting#leadScope}). 결재 권한과 조회 권한이 같은 판단을 쓴다. */
     private LeadScope leadScope(Employee lead) {
-        return LeadScope.of(lead.getId(), departmentRepository.findByLeadId(lead.getId()),
-                departmentRepository::findSubtreeIds);
-    }
-
-    private Set<Long> subordinateEmployeeIds(Employee lead) {
-        LeadScope scope = leadScope(lead);
-        if (scope.isEmpty()) {
-            return Set.of();
-        }
-        return scope.filter(employeeService.employeeIdsInDepartments(scope.departmentIds()));
-    }
-
-    private java.util.Collection<Long> allEmployeeIds() {
-        return employeeService.allEmployeeIds();
+        return routing.leadScope(lead);
     }
 
     private LeaveRequest getRequest(Long id) {

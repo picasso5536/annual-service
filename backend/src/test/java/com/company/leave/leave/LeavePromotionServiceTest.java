@@ -12,6 +12,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.absence.AbsenceFixtures;
+import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.department.domain.Department;
@@ -31,6 +33,7 @@ import com.company.leave.notification.NotificationService;
 import com.company.leave.policy.PolicyService;
 import com.company.leave.policy.domain.LeavePolicy;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -417,6 +420,34 @@ class LeavePromotionServiceTest {
         assertThat(service.autoPreview(List.of())).isEmpty();
         // then: 미리보기는 보내지 않음
         verify(noticeRepository, never()).save(any());
+    }
+
+    // 휴직 결정 7 "연차 촉진 메일은 보내지 않는다": 휴직 중에는 로그인할 수 없어 연차를 쓸 수도 없다. 화면 목록에서 빠지고,
+    // 그 전에 골라 둔 상태로 보내도(수동) 건너뛴다. 자동 발송도 같은 목록을 쓴다.
+    @Test
+    @DisplayName("오늘 휴직 중인 직원은 촉진 대상에서 빠지고 골라 보내도 건너뛴다")
+    void employeeOnAbsenceTodayIsExcludedFromTargetsAndSend() {
+        // given: 휴직(오늘 앞뒤 5일 확정 휴직)과 근무(휴직 없음), 둘 다 사용 기한 2개월 뒤·남은 10일
+        Employee onAbsence = employee(1L, "휴직", "a@company.com");
+        period(onAbsence, TODAY.plusMonths(2), "15", "5");
+        period(employee(2L, "근무", "b@company.com"), TODAY.plusMonths(2), "15", "5");
+        List<LeaveOfAbsence> absences = List.of(
+                AbsenceFixtures.approved(onAbsence, TODAY.minusDays(5), TODAY.plusDays(5)));
+        LeavePromotionService withAbsences = new LeavePromotionService(balanceService, requestRepository,
+                noticeRepository, employeeRepository, notificationService, policyService, eventPublisher,
+                new AccountMailProperties("noreply@company.com", "http://localhost:5173"), departmentRepository,
+                AbsenceFixtures.lookup(absences, Clock.systemDefaultZone()),
+                Clock.systemDefaultZone());
+
+        // when & then: 대상 목록에는 근무만
+        assertThat(withAbsences.targets(6)).extracting(LeavePromotionService.Target::name).containsExactly("근무");
+
+        // when: 휴직·근무 둘 다 골라 보낸다
+        LeavePromotionService.SendResult result = withAbsences.send(List.of(1L, 2L), 99L);
+
+        // then: 근무 1명만 보내고 휴직은 건너뜀, 휴직자에게는 알림도 없다
+        assertThat(result).isEqualTo(new LeavePromotionService.SendResult(1, 1, 1));
+        verify(notificationService, never()).notify(eq(1L), any(), any(), any(), any());
     }
 
     // --- helpers ---

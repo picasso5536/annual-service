@@ -96,6 +96,17 @@ final class AuditDescriptions {
         put("PUT", "/api/positions/{id}", "직급 이름 바꾸기");
         put("PUT", "/api/positions/order", "직급 순서 바꾸기");
         put("DELETE", "/api/positions/{id}", "직급 삭제");
+        put("POST", "/api/absence-types", "휴직 종류 추가");
+        put("PUT", "/api/absence-types/{id}", "휴직 종류 수정");
+        put("PUT", "/api/absence-types/order", "휴직 종류 순서 바꾸기");
+        put("DELETE", "/api/absence-types/{id}", "휴직 종류 삭제");
+        put("POST", "/api/absences", "휴직 신청");
+        put("POST", "/api/absences/{id}/withdraw", "휴직 신청 철회");
+        put("POST", "/api/absences/{id}/approve", "휴직 승인");
+        put("POST", "/api/absences/{id}/reject", "휴직 반려");
+        put("POST", "/api/absences/register", "휴직 직접 등록");
+        put("POST", "/api/absences/{id}/end-date", "휴직 기간 변경(조기 복직·연장)");
+        put("POST", "/api/absences/{id}/cancel", "확정된 휴직 취소");
         put("POST", "/api/awards/items", "포상 항목 추가");
         put("PUT", "/api/awards/items/{id}", "포상 항목 수정");
         put("DELETE", "/api/awards/items/{id}", "포상 항목 삭제");
@@ -135,13 +146,25 @@ final class AuditDescriptions {
                 continue;
             }
             int eq = pair.indexOf('=');
-            String name = URLDecoder.decode(eq < 0 ? pair : pair.substring(0, eq), StandardCharsets.UTF_8);
-            String value = eq < 0 ? "" : URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+            String name = decodeOrRaw(eq < 0 ? pair : pair.substring(0, eq));
+            String value = eq < 0 ? "" : decodeOrRaw(pair.substring(eq + 1));
             values.computeIfAbsent(name, k -> new ArrayList<>()).add(value);
         }
         List<String> parts = new ArrayList<>();
         values.forEach((name, list) ->
                 parts.add(QUERY_NAMES.getOrDefault(name, name) + " " + String.join(", ", list)));
         return String.join(" · ", parts);
+    }
+
+    /**
+     * 쿼리 칸 하나를 푼다. 깨진 % 표기(예: "%zz")면 원문을 그대로 쓴다. 이 기록은 권한 검사보다 먼저 돌아서,
+     * 예외를 던지면 403 이어야 할 요청이 500 이 되고 기록도 남지 않았다(2026-11-19 점검 L4).
+     */
+    private static String decodeOrRaw(String text) {
+        try {
+            return URLDecoder.decode(text, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return text;
+        }
     }
 }

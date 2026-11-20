@@ -25,6 +25,14 @@ if [ ! -f "$SCRIPT_DIR/install-common.sh" ]; then
   printf '[ERR ] %s\n' "$SCRIPT_DIR 에 install-common.sh 가 없습니다. 설치 묶음(annual-leave-release.tar)을 다시 풀고, 풀린 annual-leave 폴더에서 실행하세요(개발자 문서 3-5)" >&2
   exit 1
 fi
+# 공용 함수 파일은 root 가 불러 실행하므로, 다른 계정이 고칠 수 있으면 불러오기 전에 멈춘다(주인 root, 그룹·다른 사람 쓰기 없음).
+# 나머지 파일·폴더는 아래 check_install_perms 가 본다(2026-11-20 점검 M3)
+case "$(stat -c '%u %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || true)" in
+  "0 "[0-7][0145][0145]|"0 "[0-7][0-7][0145][0145]) ;;
+  *)
+    printf '[ERR ] %s\n' "$SCRIPT_DIR/install-common.sh 의 주인이 root 가 아니거나 다른 계정이 고칠 수 있어 멈춥니다(지금: $(stat -c '주인 %U, 권한 %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || echo '확인 못 함')). 다른 계정이 고치지 않았는지 확인한 뒤 root 로 바로잡고 다시 실행하세요: chmod -R go-w $SCRIPT_DIR && chown root:root $SCRIPT_DIR $SCRIPT_DIR/*.sh $SCRIPT_DIR/docker-compose.prod.yml (DEPLOY.md 6장)" >&2
+    exit 1 ;;
+esac
 # shellcheck source=install-common.sh
 . "$SCRIPT_DIR/install-common.sh"
 
@@ -52,6 +60,8 @@ ensure_root ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 cd "$SCRIPT_DIR"
 PKG_DIR="$(pwd)"
 [ -f "$COMPOSE_FILE" ] || die "$PKG_DIR 에 $COMPOSE_FILE 이 없습니다. 설치 묶음(annual-leave-release.tar)을 풀어 나온 annual-leave 폴더의 install.sh 로 실행하세요(개발자 문서 3-5)"
+# 설치 폴더·스크립트·compose 등을 다른 계정이 고칠 수 있으면 멈춘다(2026-11-20 점검 M3)
+check_install_perms
 
 # ---- Docker 확인 (설치하지 않음) -----------------------------------
 command -v docker >/dev/null 2>&1 \
@@ -158,7 +168,7 @@ MAIL_USERNAME=
 MAIL_FROM=
 
 # ── 백업 폴더 ────────────────────────────────────────────────────
-# 시스템 설정 › 백업 파일을 두는 서버 폴더. 비워 두면(기본) 설치 폴더 안 backups/ 입니다
+# 시스템 관리 › 백업 파일을 두는 서버 폴더. 비워 두면(기본) 설치 폴더 안 backups/ 입니다
 # (예: /home/annual-leave 에 설치하면 /home/annual-leave/backups). 새 버전 패키지를 풀어도 지워지지 않지만,
 # 설치 폴더를 지우면 백업도 함께 사라지므로 백업 사본은 서버 밖에도 따로 보관하세요.
 # 다른 디스크·NAS 에 두려면 백업 전용 폴더를 / 로 시작하는 절대 경로로 적습니다. 다음은 쓸 수 없습니다:

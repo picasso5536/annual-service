@@ -4,7 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { awardApi, type AwardItem } from "@/api/awards";
 import { extractErrorMessage } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
 import {
   Dialog,
@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -24,6 +23,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TABLE_FIXED_BOX,
   TABLE_SCROLL_BOX,
   TABLE_STICKY_HEADER,
 } from "@/components/ui/table";
@@ -36,15 +36,17 @@ function validDays(days: number): boolean {
 }
 
 /**
- * 시스템 설정 › 포상 탭의 "일반 포상" 카드: 항목(이름 | 설명 | 일수)과 신청 자동 승인 스위치(2026-10-23 사용자 결정).
+ * "일반 포상" 카드: 항목(이름 | 설명 | 일수). 관리 › 휴가 관리 › 포상 · 경조사 · 공가와 포상 관리 › 포상 항목 두 곳에 보인다(2026-10-26.
+ * 앞쪽은 예전 시스템 › 포상 탭, 2026-11-19 사용자 요청으로 관리로 옮김).
+ * 신청 자동 승인 스위치는 이 카드에 없고 포상 관리 › 자동 승인 탭에 따로 있다(2026-11-19 사용자 요청).
+ * 포상 · 경조사 · 공가 화면에서는 표 높이를 고정한다(fixedHeight: 옆 카드들과 같은 크기, 항목이 늘어도 카드가 커지지 않음).
  * 항목을 바꾸거나 지워도 이미 있는 신청·지급 기록은 그때 값으로 남는다.
  */
-export default function AwardItemsCard() {
+export default function AwardItemsCard({ fixedHeight = false }: { fixedHeight?: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
   const { data: items = [] } = useQuery({ queryKey: ["awards", "items"], queryFn: awardApi.items });
-  const { data: settings } = useQuery({ queryKey: ["awards", "settings"], queryFn: awardApi.settings });
   const [editing, setEditing] = useState<AwardItem | null>(null);
   /** 추가 창(2026-10-26 사용자 요청: 추가는 창에서 입력에만 집중) */
   const [adding, setAdding] = useState(false);
@@ -52,17 +54,9 @@ export default function AwardItemsCard() {
   const err = (e: unknown) => toast({ title: extractErrorMessage(e), variant: "destructive" });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["awards"] });
   const remove = useMutation({ mutationFn: (id: number) => awardApi.removeItem(id), onSuccess: refresh, onError: err });
-  const toggleAuto = useMutation({
-    mutationFn: (on: boolean) => awardApi.saveSettings(on),
-    onSuccess: (s) => {
-      toast({ title: s.autoApprove ? "포상 신청을 바로 승인합니다." : "포상 신청을 인사관리자가 결재합니다.", variant: "success" });
-      refresh();
-    },
-    onError: err,
-  });
 
   return (
-    <Card>
+    <Card className="flex flex-col">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <CardTitle className="text-base">일반 포상휴가</CardTitle>
@@ -70,28 +64,12 @@ export default function AwardItemsCard() {
             <Plus className="h-4 w-4" /> 추가
           </Button>
         </div>
-        <CardDescription>
-          직원이 항목을 골라 신청하거나 포상 관리에서 바로 지급합니다. 승인·지급되면 지금 연차 기간 잔여에 더해지고, 기간이
-          끝나면 남은 연차와 함께 소멸합니다.
-        </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <label className="flex items-center justify-between gap-3 rounded-md border p-3">
-          <span>
-            <span className="block text-sm font-medium">포상 신청 자동 승인</span>
-            <span className="block text-xs text-muted-foreground">켜면 직원이 신청하는 즉시 승인됩니다.</span>
-          </span>
-          <Switch
-            checked={settings?.autoApprove ?? false}
-            disabled={!settings || toggleAuto.isPending}
-            onCheckedChange={(on) => toggleAuto.mutate(on)}
-            aria-label="포상 신청 자동 승인"
-          />
-        </label>
-
-        <div className="overflow-hidden rounded-md border">
+      <CardContent className="flex flex-1 flex-col gap-4">
+        {/* 표 상자는 카드 아래까지 채운다(포상 · 경조사 · 공가 화면에서 네 카드 높이를 맞출 때, 2026-11-19) */}
+        <div className="flex-1 overflow-hidden rounded-md border">
           {/* 한 줄로 두고 좁으면 좌우로 민다. 항목이 많아지면 카드가 길어지지 않고 이 상자 안에서 스크롤 */}
-          <Table className="whitespace-nowrap" containerClassName={TABLE_SCROLL_BOX}>
+          <Table className="whitespace-nowrap" containerClassName={fixedHeight ? TABLE_FIXED_BOX : TABLE_SCROLL_BOX}>
             <TableHeader className={TABLE_STICKY_HEADER}>
               <TableRow>
                 <TableHead>이름</TableHead>

@@ -23,8 +23,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -141,20 +143,25 @@ class AuditAspectTest {
     }
 
     // 실패한 시도도 관리자가 봐야 한다. 예외를 삼키거나 바꾸면 화면이 받는 오류 응답이 달라진다.
+    // 업무 예외가 아니면 원문에 SQL·테이블·제약 이름이 들어 있을 수 있어 종류 이름만 남긴다(2026-11-20 점검 L4).
     @Test
-    @DisplayName("실패한 요청은 예외 종류와 메시지를 붙여 실패로 남기고 예외를 그대로 던진다")
-    void logsFailureWithExceptionTypeAndMessageAndRethrows() throws Throwable {
-        // given: 5번 부서 삭제가 "하위 부서가 있습니다"로 실패
+    @DisplayName("업무 예외가 아닌 실패는 예외 종류만 붙여 실패로 남기고 원문은 남기지 않으며 예외를 그대로 던진다")
+    void logsFailureWithExceptionTypeOnlyAndRethrows() throws Throwable {
+        // given: 5번 부서 삭제가 DB 제약 위반으로 실패, 원문에 SQL 과 제약 이름이 들어 있다
         setRequest("DELETE", "/api/departments/5");
-        IllegalStateException failure = new IllegalStateException("하위 부서가 있습니다");
+        DataIntegrityViolationException failure = new DataIntegrityViolationException(
+                "could not execute statement [ERROR: update or delete on table \"departments\" violates "
+                        + "foreign key constraint \"fk_employees_department\"] [delete from departments where id=?]");
         when(pjp.proceed()).thenThrow(failure);
 
         // when & then: 같은 예외 객체가 그대로 던져진다
         assertThatThrownBy(() -> aspect.around(pjp)).isSameAs(failure);
 
-        // then: 상세에 설명과 예외 종류·메시지를 붙여 실패로 남긴다
-        verify(auditService).record("DELETE", "departments", "5",
-                "부서 삭제 · IllegalStateException: 하위 부서가 있습니다", false);
+        // then: 상세는 설명과 예외 종류 이름뿐이고, SQL·테이블·제약 이름은 없다
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(auditService).record(eq("DELETE"), eq("departments"), eq("5"), detail.capture(), eq(false));
+        assertThat(detail.getValue()).isEqualTo("부서 삭제 · DataIntegrityViolationException")
+                .doesNotContain("departments\"", "fk_employees_department", "delete from");
     }
 
     // 2026-10-22 사용자 테스트: 상세가 "/api/departments/3 | BusinessException: …"처럼 주소와 예외 이름으로 나와 읽기 어려웠다.
@@ -187,20 +194,20 @@ class AuditAspectTest {
         verify(auditService).record("PUT", "holidays", "9", "공휴일 수정", true);
     }
 
-    // 예외 메시지는 길이를 알 수 없어(스택·SQL 등) 그대로 넣으면 이벤트 로그가 지저분해지고 칸을 넘는다.
+    // 안내 문장도 길이를 코드가 정하지 않으므로(입력값을 넣는 문장 등) 그대로 넣으면 이벤트 로그가 지저분해지고 칸을 넘는다.
     @Test
-    @DisplayName("실패 메시지는 300자까지만 남긴다")
+    @DisplayName("실패 안내 문장은 300자까지만 남긴다")
     void truncatesFailureMessageTo300Chars() throws Throwable {
-        // given: 400자 메시지로 실패하는 요청
+        // given: 400자 안내 문장으로 거부되는 요청
         setRequest("PATCH", "/api/employees/1");
-        when(pjp.proceed()).thenThrow(new RuntimeException("가".repeat(400)));
+        when(pjp.proceed()).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT, "가".repeat(400)));
 
         // when & then: 예외는 그대로 던진다
-        assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(BusinessException.class);
 
-        // then: 메시지는 앞 300자만 남긴다
+        // then: 안내 문장은 앞 300자만 남긴다
         verify(auditService).record("PATCH", "employees", "1",
-                "사용자 변경 · RuntimeException: " + "가".repeat(300), false);
+                "사용자 변경 · " + "가".repeat(300), false);
     }
 
     // 로그인은 AuthService 가 아이디 가림·차단 기록 한 번 등 규칙에 맞춰 따로 남긴다. 여기서도 남기면 두 번 남고 규칙이 깨진다.
@@ -354,7 +361,7 @@ class AuditAspectTest {
         verify(auditService, never()).record(anyString(), anyString(), any(), anyString(), anyBoolean());
     }
 
-    // 화면 안내가 아닌 오류(엑셀을 만들다 난 예외)는 원인을 찾을 수 있게 예외 종류까지 남긴다.
+    // 화면 안내가 아닌 오류(엑셀을 만들다 난 예외)는 예외 종류만 남긴다. 원문은 서버 로그에만 있다(2026-11-20 점검 L4).
     @Test
     @DisplayName("내보내기가 실패해도 실패로 남기고 예외는 그대로 던진다")
     void logsFailedExportAsFailureAndRethrows() throws Throwable {
@@ -365,9 +372,9 @@ class AuditAspectTest {
         // when & then: 예외는 그대로 던진다
         assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(IllegalStateException.class);
 
-        // then: 예외 종류·메시지를 붙여 실패로 남긴다
+        // then: 예외 종류만 붙여 실패로 남긴다
         verify(auditService).record(eq("export"), eq("employees"), isNull(),
-                eq("사용자 엑셀 내보내기 · IllegalStateException: 엑셀 오류"), eq(false));
+                eq("사용자 엑셀 내보내기 · IllegalStateException"), eq(false));
     }
 
     // SEC-H1: "%65xport" 는 서버가 export 로 처리하지만 글자 그대로 비교하면 기록 대상에서 빠져 몰래 내려받을 수 있었다.

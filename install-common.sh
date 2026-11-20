@@ -32,6 +32,47 @@ ensure_root() {
   fi
 }
 
+# ---- 설치 폴더 권한 확인 (2026-11-20 점검 M3) ----------------------
+# root 가 실행·읽는 파일(설치 스크립트 셋, compose, images.tar, .env, secrets/)과 설치 폴더를 다른 계정이 고칠 수 있으면
+# 그 계정이 넣은 명령이 다음 실행 때 root 로 돈다. 예전 설치 묶음(Windows tar 로 묶음)을 그냥 풀면 폴더 777·파일 666 이 된다.
+# $1 = 경로. 주인이 root(uid 0)이고 그룹·다른 사람 쓰기 권한이 없으면 0. 링크는 권한이 777 로 보여 늘 1
+root_only_writable() {
+  case "$(stat -c '%u %a' -- "$1" 2>/dev/null || true)" in
+    "0 "[0-7][0145][0145]|"0 "[0-7][0-7][0145][0145]) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+# 지금 폴더(설치 폴더)에서 부른다. 하나라도 걸리면 아무것도 바꾸지 않고 멈춘다
+check_install_perms() {
+  local inst parent p label bad=()
+  inst="$(pwd -P)"
+  for p in . install.sh setup.sh install-common.sh "$COMPOSE_FILE" "$IMAGES_TAR" .env secrets; do
+    [ -e "$p" ] || [ -L "$p" ] || continue
+    label="$p"; [ "$p" = . ] && label="설치 폴더"
+    root_only_writable "$p" || bad+=("$label($(stat -c '주인 %U, 권한 %a' -- "$p" 2>/dev/null || echo '확인 못 함'))")
+  done
+  # secrets/ 안의 파일·폴더는 모두 root 가 만든다. 다른 계정 것이면 그 계정이 미리 만든 키일 수 있다
+  if [ -d secrets ] && [ ! -L secrets ]; then
+    while IFS= read -r p; do bad+=("$p"); done < <(find secrets -mindepth 1 \( ! -uid 0 -o -perm /022 \) -printf '%p(주인 %u, 권한 %m)\n' 2>/dev/null)
+  fi
+  if [ ${#bad[@]} -gt 0 ]; then
+    c_err "설치 폴더($inst)에서 root 가 실행하거나 읽는 파일을 다른 계정이 고칠 수 있어 멈춥니다(아무것도 바꾸지 않았습니다):"
+    for p in "${bad[@]}"; do c_err "  - $p"; done
+    die "예전 설치 묶음을 그대로 풀어 권한이 열린 경우입니다. 다른 계정이 파일을 고치지 않았는지 확인한 뒤(걱정되면 설치 묶음을 tar --no-same-owner --no-same-permissions -xf 로 다시 풀어 덮어씀) root 로 바로잡고 다시 실행하세요:
+       chmod -R go-w $inst
+       chown root:root $inst $inst/install.sh $inst/setup.sh $inst/install-common.sh $inst/$COMPOSE_FILE   (images.tar 가 남아 있으면 그것도)
+       .env 나 secrets/ 의 주인이 root 가 아니면 다른 계정이 만든 것일 수 있습니다. 내용을 확인한 뒤 chown root:root $inst/.env, chown -R root:root $inst/secrets
+       (backups/ 는 앱 계정 uid 10001 소유가 맞으므로 주인을 바꾸지 않습니다. 자세한 순서: DEPLOY.md 6장)"
+  fi
+  # 설치 폴더를 품은 폴더(보통 /home/annual-leave)를 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있다. 알리기만 한다
+  parent="$(dirname -- "$inst")"
+  if ! root_only_writable "$parent"; then
+    c_warn "설치 폴더를 품은 폴더($parent)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있습니다($(stat -c '주인 %U, 권한 %a' -- "$parent" 2>/dev/null || echo '확인 못 함'))."
+    c_warn "그 계정이 설치 폴더를 통째로 바꿔 둘 수 있습니다. 서버 담당자와 확인하고 root 소유·755 로 맞추기를 권합니다: chown root:root $parent && chmod 755 $parent"
+  fi
+  return 0
+}
+
 # ---- 시크릿·설정값 도우미 -----------------------------------------
 gen_secret() {  # $1=길이
   if command -v openssl >/dev/null 2>&1; then
@@ -231,8 +272,16 @@ prepare_master_key() {
 # (회사 키 관리를 들이기 전 임시 방식, 2026-11-05).
 # install.sh 가 처음 만들고, setup.sh 도 실행할 때마다 다시 부른다(이미 있으면 권한만 맞춤. 예전 data_key 옮기기 포함)
 prepare_secrets() {
+  local left
   mkdir -p secrets
   chmod 700 secrets
+  # setup.sh 의 DB 처음 만들기가 강제로 끝나(kill -9, 전원 끊김 등) 남은 평문 임시 폴더를 지운다(2026-11-20 점검 L7).
+  # 그 안에는 DB 이름·사용자·비밀번호 평문이 있다. 신호(HUP·INT·TERM)로 끝난 경우는 setup.sh 가 그 자리에서 지운다
+  for left in secrets/.init.*; do
+    [ -e "$left" ] || continue
+    rm -rf -- "$left"
+    c_warn "지난번 DB 만들기가 도중에 끊겨 남은 임시 폴더를 지웠습니다: $left (DB 이름·사용자·비밀번호 평문이 있던 곳)"
+  done
   prepare_master_key
   [ -f secrets/mail_password ]   || { : > secrets/mail_password;   c_ok "secrets/mail_password 생성(빈 파일)"; }
   [ -f secrets/holiday_api_key ] || { : > secrets/holiday_api_key; c_ok "secrets/holiday_api_key 생성(빈 파일)"; }
@@ -320,4 +369,12 @@ prepare_backup_dir() {
   # 백업 파일에는 전 직원 정보가 들어 있으므로 앱 계정(과 root)만 접근
   chmod 700 "$real"
   c_ok "백업 폴더 준비: $shown (주인 uid 10001)"
+  # 컨테이너의 앱 계정 uid 10001 은 서버에서도 같은 숫자다. 서버에 그 uid 를 쓰는 계정(사내 LDAP 계정 등)이 있으면
+  # 그 계정도 백업(전 직원 정보)을 읽고 import/ 에 복원용 파일을 넣을 수 있다. 멈추지 않고 계정 이름만 알린다(2026-11-20 점검 L9)
+  local acct
+  acct="$(getent passwd 10001 2>/dev/null | head -n 1 | cut -d: -f1 || true)"
+  if [ -n "$acct" ]; then
+    c_warn "이 서버에 uid 10001 계정($acct)이 있습니다. 백업 폴더의 주인이 uid 10001(앱 계정)이라 이 계정도 백업 파일을 읽고 import/ 에 파일을 넣을 수 있습니다."
+    c_warn "누가 쓰는 계정인지 서버 담당자와 확인하세요. 쓰지 않는 계정이면 정리하고, 쓰는 계정이면 그 계정으로 이 서버에 접속하지 않게 합니다"
+  fi
 }

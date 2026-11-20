@@ -21,15 +21,22 @@ public final class TeamDtos {
      * @param waitingCancellations 취소 스위치를 켜면 확정될 취소 요청(시작 전 휴가만)
      * @param vacantTop            팀장 공석인 최상위 부서: 위로 끝까지 결재 팀장이 없는 신청(하위 부서 팀장 본인 휴가, 팀장 없는
      *                             부서 사원 휴가)에 적용되고, 인사관리자·시스템 관리자가 다룬다(2026-10-28)
+     * @param waitingAbsences      신청 스위치를 켜면 승인될 결재 대기 휴직(2026-11-19, 휴직 결정 3·7)
      */
     public record DepartmentSetting(Long departmentId, String departmentName, boolean requests,
                                     boolean cancellations, List<Waiting> waitingRequests,
-                                    List<Waiting> waitingCancellations, boolean vacantTop) {
+                                    List<Waiting> waitingCancellations, boolean vacantTop,
+                                    List<WaitingAbsence> waitingAbsences) {
     }
 
     /** 켜면 처리될 결재 한 건: 화면의 "홍길동 · 연차 · 2026-10-19 (1일)" */
     public record Waiting(Long requestId, String employeeName, String leaveTypeName, LocalDate startDate,
                           LocalDate endDate, BigDecimal days) {
+    }
+
+    /** 켜면 승인될 결재 대기 휴직 한 건: 화면의 "홍길동 · 휴직(육아휴직) · 2027-01-04 ~ 2027-06-30" */
+    public record WaitingAbsence(Long absenceId, String employeeName, String typeName, LocalDate startDate,
+                                 LocalDate endDate) {
     }
 
     /**
@@ -46,8 +53,9 @@ public final class TeamDtos {
 
     /**
      * 저장. 보낸 것만 바꾼다(departments 에 없는 부서는 그대로). 맡지 않은 부서를 보내면 FORBIDDEN.
+     * 목록 안의 빈 칸({@code [null]})은 400 으로 막는다(목록에 붙은 @Valid 만으로는 null 칸을 거르지 못해 500 이 났다, 2026-11-19 점검 L3).
      */
-    public record SaveRequest(@Valid @Size(max = 200) List<DepartmentSwitches> departments) {
+    public record SaveRequest(@Size(max = 200) List<@NotNull @Valid DepartmentSwitches> departments) {
     }
 
     /**
@@ -56,10 +64,11 @@ public final class TeamDtos {
      * @param approved    켜면서 자동 승인한 결재 대기 신청 수
      * @param leftPending 사람이 처리하도록 남은 수(승인 검사에 걸린 신청, 이미 시작한 휴가의 취소 요청)
      * @param cancelled   켜면서 확정한 취소 요청 수
-     * @param leftReasons 남은 건마다 "이름 날짜: 사유"
+     * @param leftReasons 남은 건마다 "이름 날짜: 사유"(남은 휴직 포함)
+     * @param approvedAbsences 켜면서 승인한 결재 대기 휴직 수(2026-11-19)
      */
     public record SaveResult(Settings settings, int approved, int leftPending, int cancelled,
-                             List<String> leftReasons) {
+                             List<String> leftReasons, int approvedAbsences) {
     }
 
     /**

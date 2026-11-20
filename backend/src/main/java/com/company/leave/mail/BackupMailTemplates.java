@@ -26,7 +26,7 @@ public final class BackupMailTemplates {
     public static Mail autoBackupFailed(LocalDateTime at, String reason, String baseUrl) {
         Content content = new Content("자동 백업 실패",
                 List.of("예약된 자동 백업이 실패했습니다. 보관 중인 백업은 지우지 않았습니다.",
-                        "시스템 설정 › 백업 화면에서 서버 상태를 확인한 뒤 \"지금 백업\"으로 다시 시도해 주세요."),
+                        "시스템 관리 › 백업 화면에서 서버 상태를 확인한 뒤 \"지금 백업\"으로 다시 시도해 주세요."),
                 List.of(Row.of("수신자", AUDIENCE)),
                 List.of(Row.of("시각", at.format(TIME)), Row.of("오류", reason)),
                 "백업 화면 열기", MailLayout.url(baseUrl, "/admin/policy"));
@@ -44,7 +44,7 @@ public final class BackupMailTemplates {
         Content content = new Content("데이터 복원 완료",
                 List.of(who, "이 시점 이후의 변경 사항은 사라졌고, 모든 사용자는 다시 로그인해야 합니다.",
                         "전 직원에게 신청한 휴가를 다시 확인하라는 안내를 보냈습니다.",
-                        "되돌리려면 시스템 설정 › 백업 화면에서 복원 전 백업으로 다시 복원하세요."),
+                        "되돌리려면 시스템 관리 › 백업 화면에서 복원 전 백업으로 다시 복원하세요."),
                 List.of(Row.of("수신자", RESTORE_AUDIENCE), Row.of("처리자", actorName)),
                 List.of(Row.of("복원 시각", at.format(TIME)), Row.strong("복원한 백업", fileName),
                         Row.of("백업 시점", backupAt.format(TIME)), Row.of("복원 전 백업", preRestoreFile)),

@@ -8,10 +8,19 @@ ENV TZ=Asia/Seoul
 # healthcheck 용 curl, DB 백업용 pg_dump(postgresql-client-16) 설치 + 비-root 사용자 생성 (컨테이너 하드닝)
 # Ubuntu(jammy) 기본 저장소의 클라이언트는 14 버전이라 DB(16) 백업을 거부한다 → PostgreSQL 공식 저장소(PGDG)에서 설치
 # /backups: 백업 폴더(docker-compose.prod.yml 이 서버 폴더를 연결). 주인은 appuser
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+# PGDG 서명 키는 받은 뒤 지문을 확인한다: 키가 하나이고 그 지문이 아래 값일 때만 계속한다(2026-11-20 점검 L10).
+# 값은 https://www.postgresql.org/download/linux/ubuntu/ 의 "Verify the key" 에 실린 것. PGDG 가 키를 바꿔 빌드가 멈추면
+# 그 페이지의 새 값을 확인해 이 값을 고친다(만료일만 늘린 키는 지문이 같아 멈추지 않는다)
+ARG PGDG_KEY_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg \
     && install -d /usr/share/postgresql-common/pgdg \
     && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && fpr="$(gpg --batch --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+       | awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}')" \
+    && if [ "$fpr" != "$PGDG_KEY_FINGERPRINT" ]; then \
+         echo "PGDG 서명 키 지문이 예상과 다릅니다(받은 값: $fpr). 빌드를 멈춥니다." >&2; exit 1; \
+       fi \
     && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt jammy-pgdg main" \
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 \

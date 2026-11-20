@@ -19,6 +19,9 @@ services:
       TZ: Asia/Seoul
     secrets:
       - db_password
+    # 운영처럼 안쪽 망(back)에만(2026-11-20 점검 L8). web 은 DB 에 닿지 못한다
+    networks:
+      - back
     security_opt:
       - no-new-privileges:true
     volumes:
@@ -69,8 +72,14 @@ services:
       - source: holiday_api_key_enc
         target: holiday_api_key
       - master_key
+    networks:
+      - front
+      - back
     security_opt:
       - no-new-privileges:true
+    # 운영과 같게 특수 권한을 모두 뺀다(L8)
+    cap_drop:
+      - ALL
     deploy:
       resources:
         limits:
@@ -88,8 +97,15 @@ services:
     environment:
       # 호스트 이름 없이 포트만 주면 Caddy 는 HTTPS 없이 HTTP 로만 연다
       SITE_ADDRESS: ":8088"
+    networks:
+      - front
     security_opt:
       - no-new-privileges:true
+    # 운영과 같게(L8). 8088 은 1024 위라 NET_BIND_SERVICE 가 없어도 되지만 운영 설정을 그대로 확인하려고 둔다
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     ports:
       # 기본은 이 PC 에서만 접속. setup.ps1 -Lan 이면 0.0.0.0(사내망의 휴대폰·다른 PC 도). 테스트 계정 비밀번호가
       # 모두 같으니 테스트하는 동안만 연다(-Lan 없이 다시 실행하면 닫힌다)
@@ -107,6 +123,9 @@ services:
       - "127.0.0.1:8025:8025"
     expose:
       - "1025"
+    # backend 가 메일을 보내는 곳이라 앞쪽 망(front)
+    networks:
+      - front
 
 secrets:
   db_password:
@@ -127,3 +146,9 @@ volumes:
   backups:
   caddy_data:
   caddy_config:
+
+# 망 나누기(운영 docker-compose.prod.yml 과 같은 모양, 2026-11-20 점검 L8): web ─front─ backend ─back─ postgres.
+# 운영과 달리 back 을 internal 로 두지 않는다: internal 망의 컨테이너는 포트를 열 수 없어 DB 프로그램용 15432 가 막힌다
+networks:
+  front:
+  back:

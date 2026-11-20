@@ -1,5 +1,6 @@
 package com.company.leave.auth;
 
+import com.company.leave.absence.AbsenceStatusLookup;
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.dto.LoginRequest;
 import com.company.leave.auth.dto.MeResponse;
@@ -63,8 +64,10 @@ public class AuthService {
     static final Duration DEFAULT_IDLE_TIMEOUT = Duration.ofMinutes(10);
     /** 로그인 성공 뒤 내 정보(부서 이름 등 지연 로딩)를 읽는 짧은 읽기 전용 트랜잭션. {@link #login} 참고 */
     private final TransactionOperations readOnlyTx;
+    /** 오늘 휴직 중인지(휴직 중이면 비밀번호가 맞아도 들어가지 못한다, 휴직 결정 7) */
+    private final AbsenceStatusLookup absenceLookup;
 
-    /** 테스트용: 자동 로그아웃 시간은 기본값 */
+    /** 테스트용: 자동 로그아웃 시간은 기본값, 휴직 없음 */
     public AuthService(AuthenticationManager authenticationManager,
                        EmployeeRepository employeeRepository,
                        AuditService auditService,
@@ -74,8 +77,22 @@ public class AuthService {
                        SessionTerminator sessionTerminator,
                        PasswordEncoder passwordEncoder) {
         this(authenticationManager, employeeRepository, auditService, loginAttemptService, securityContextRepository,
+                csrfTokenRepository, sessionTerminator, passwordEncoder, AbsenceStatusLookup.none());
+    }
+
+    /** 테스트용: 자동 로그아웃 시간은 기본값, 트랜잭션 없음 */
+    AuthService(AuthenticationManager authenticationManager,
+                EmployeeRepository employeeRepository,
+                AuditService auditService,
+                LoginAttemptService loginAttemptService,
+                SecurityContextRepository securityContextRepository,
+                CsrfTokenRepository csrfTokenRepository,
+                SessionTerminator sessionTerminator,
+                PasswordEncoder passwordEncoder,
+                AbsenceStatusLookup absenceLookup) {
+        this(authenticationManager, employeeRepository, auditService, loginAttemptService, securityContextRepository,
                 csrfTokenRepository, sessionTerminator, passwordEncoder, DEFAULT_IDLE_TIMEOUT,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(), absenceLookup);
     }
 
     @Autowired
@@ -88,9 +105,11 @@ public class AuthService {
                        SessionTerminator sessionTerminator,
                        PasswordEncoder passwordEncoder,
                        @Value("${spring.session.timeout:10m}") Duration idleTimeout,
-                       PlatformTransactionManager transactionManager) {
+                       PlatformTransactionManager transactionManager,
+                       AbsenceStatusLookup absenceLookup) {
         this(authenticationManager, employeeRepository, auditService, loginAttemptService, securityContextRepository,
-                csrfTokenRepository, sessionTerminator, passwordEncoder, idleTimeout, readOnly(transactionManager));
+                csrfTokenRepository, sessionTerminator, passwordEncoder, idleTimeout, readOnly(transactionManager),
+                absenceLookup);
     }
 
     private static TransactionOperations readOnly(PlatformTransactionManager transactionManager) {
@@ -108,9 +127,11 @@ public class AuthService {
                 SessionTerminator sessionTerminator,
                 PasswordEncoder passwordEncoder,
                 Duration idleTimeout,
-                TransactionOperations readOnlyTx) {
+                TransactionOperations readOnlyTx,
+                AbsenceStatusLookup absenceLookup) {
         this.idleTimeout = idleTimeout;
         this.readOnlyTx = readOnlyTx;
+        this.absenceLookup = absenceLookup;
         this.authenticationManager = authenticationManager;
         this.employeeRepository = employeeRepository;
         this.auditService = auditService;
@@ -158,18 +179,35 @@ public class AuthService {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS, failureMessage(clientIp));
         }
         // 부서 이름(지연 로딩)까지 읽어야 해서 짧은 읽기 전용 트랜잭션 안에서(open-in-view 꺼짐)
-        MeResponse me = readOnlyTx.execute(status -> {
+        SignIn signIn = readOnlyTx.execute(status -> {
             Employee employee = employeeRepository.findByEmail(request.email())
                     .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
             if (!employee.isActive()) {
                 throw new BusinessException(ErrorCode.ACCOUNT_INACTIVE);
             }
-            return MeResponse.from(employee, idleTimeout);
+            // 휴직 중(확정된 휴직 기간 안)이면 비밀번호가 맞아도 들어가지 못한다(휴직 결정 7). 비밀번호를 확인한 뒤에만 보므로
+            // 틀린 비밀번호에는 휴직 사실이 드러나지 않는다
+            String absenceBlock = absenceLookup.currentAbsence(employee.getId())
+                    .map(AbsenceStatusLookup::blockedMessage).orElse(null);
+            return new SignIn(MeResponse.from(employee, idleTimeout), absenceBlock);
         });
+        MeResponse me = signIn.me();
+        if (signIn.absenceBlock() != null) {
+            // 퇴사(비활성) 계정 거부처럼 실패 횟수는 되돌리지 않는다(tryAcquire 에서 이미 한 번 셌다). 세션도 만들지 않는다.
+            // 기록은 비밀번호가 맞은 그 직원으로 남기고, 휴직 기간은 넣지 않는다
+            LoginLog who = loginIdForLog(request.email());
+            auditService.record(me.id(), who.actor(), "LOGIN", "auth", who.accountId(),
+                    "로그인 거부(휴직 중): " + who.label() + " · IP " + clientIp, false);
+            throw new BusinessException(ErrorCode.ABSENCE_LOGIN_BLOCKED, signIn.absenceBlock());
+        }
         loginAttemptService.loginSucceeded(clientIp, request.email());
         auditService.record(me.id(), me.name(), "LOGIN", "auth", null, "로그인 성공", true);
         establishSession(authentication, me.id(), httpRequest, httpResponse);
         return me;
+    }
+
+    /** 비밀번호 확인 뒤 읽은 내 정보와, 휴직 중이면 그 안내(아니면 null) */
+    private record SignIn(MeResponse me, String absenceBlock) {
     }
 
     /**

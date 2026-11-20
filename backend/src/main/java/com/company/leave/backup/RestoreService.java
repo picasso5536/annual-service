@@ -3,6 +3,7 @@ package com.company.leave.backup;
 import com.company.leave.audit.AuditService;
 import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
+import com.company.leave.common.crypto.FieldCipher;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.zaxxer.hikari.HikariDataSource;
@@ -29,7 +30,8 @@ import org.springframework.util.StringUtils;
  * 백업 복원(데이터 불러오기). 시스템 관리자만, 서버에서 한 번에 처리한다.
  * <ol>
  *   <li>확인: 체크섬(정보 파일이 있으면), pg_restore --list, DB 버전(백업이 더 새 버전이면 거부), 백업 안의 마이그레이션
- *       체크섬(지금 앱 파일과 다르면 거부: 2026-11-12 전 백업)</li>
+ *       체크섬(지금 앱 파일과 다르면 거부: 2026-11-12 전 백업), 마스터 키(백업 안 암호화된 이름을 지금 키로 풀어 보고
+ *       안 풀리면 거부: 2026-11-20 점검 L3)</li>
  *   <li>복원 전 백업(pre-restore). 실패하면 복원하지 않는다</li>
  *   <li>점검 모드: 다른 API 는 503, 자동 작업은 건너뜀. 처리 중인 요청이 끝나기를 잠깐 기다린다</li>
  *   <li>한 트랜잭션으로 "모든 표 지우기 → 백업 내용 넣기"(psql --single-transaction). 중간에 실패하면 전부 되돌아가
@@ -64,6 +66,10 @@ public class RestoreService {
     /** V1 체크섬이 다른 백업(2026-11-12 전에 만든 것)을 거절하는 안내. */
     static final String BEFORE_BASELINE_CHANGE =
             "2026-11-12 이전에 만든 백업이라 복원할 수 없습니다(DB 기준 구조가 바뀜). DB 는 그대로입니다.";
+    /** 다른 마스터 키로 만든 백업을 거절하는 안내(2026-11-20 점검 L3). */
+    static final String OTHER_MASTER_KEY =
+            "다른 서버(다른 마스터 키)에서 만든 백업이라 복원할 수 없습니다. 이 백업을 쓰려면 그 서버의 secrets/master_key 가 "
+                    + "이 서버에 있어야 합니다. DB 는 그대로입니다.";
 
     /** 복원할 파일 위치: 백업 폴더 / import 폴더(서버 관리자가 넣은 외부 파일). */
     public enum Source {
@@ -109,13 +115,14 @@ public class RestoreService {
     private final AuditService audit;
     private final BackupMessenger messenger;
     private final ApplicationEventPublisher events;
+    private final FieldCipher cipher;
     private final AtomicBoolean restoring = new AtomicBoolean();
     /** 테스트에서 줄인다 */
     Duration jobWait = JOB_WAIT;
 
     public RestoreService(BackupService backups, MaintenanceMode maintenance, DbVersionSource dbVersion,
                           SchemaMigrator migrator, JdbcTemplate jdbc, DataSource dataSource, AuditService audit,
-                          BackupMessenger messenger, ApplicationEventPublisher events) {
+                          BackupMessenger messenger, ApplicationEventPublisher events, FieldCipher cipher) {
         this.backups = backups;
         this.maintenance = maintenance;
         this.dbVersion = dbVersion;
@@ -125,6 +132,7 @@ public class RestoreService {
         this.audit = audit;
         this.messenger = messenger;
         this.events = events;
+        this.cipher = cipher;
     }
 
     /** 복원 전 확인만 한다(확인 창). 문제가 있으면 그 이유로 예외. */
@@ -267,6 +275,7 @@ public class RestoreService {
                             + "). 앱을 먼저 업데이트하세요.");
         }
         rejectChangedMigrations(file, readable);
+        rejectOtherMasterKey(file, readable);
         return new Check(file.getFileName().toString(), source, meta.kind(), meta.createdAt(), meta.size(), version,
                 current, checksumVerified);
     }
@@ -298,6 +307,25 @@ public class RestoreService {
         }
         throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE, "이 앱과 DB 구조 기록(마이그레이션 V"
                 + String.join(", V", changed) + ")이 달라 복원할 수 없습니다. DB 는 그대로입니다.");
+    }
+
+    /**
+     * 다른 마스터 키로 만든 백업이면 DB 를 건드리기 전에 거절한다(2026-11-20 점검 L3). 그대로 복원하면 이름·이메일을 풀 수
+     * 없고 이메일 지문도 맞지 않아 시스템 계정까지 누구도 로그인하지 못하고, 화면으로 되돌릴 수 없다. 백업 안의 암호화된 이름
+     * 하나를 지금 키로 풀어 본다. 꺼낼 값이 없으면(암호화 전 버전의 백업, 직원 표를 못 꺼냄) 막지 않는다. 키를 바꾸는 기능을
+     * 만들면 여기서 옛 키로도 풀어 봐야 한다.
+     */
+    private void rejectOtherMasterKey(Path file, Path readable) {
+        Optional<String> sample = backups.encryptedEmployeeNameInDump(readable);
+        if (sample.isEmpty()) {
+            return;
+        }
+        try {
+            cipher.decrypt(sample.get());
+        } catch (IllegalStateException e) {
+            log.warn("[복원] 백업이 다른 마스터 키로 만들어짐: {}", file.getFileName());
+            throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE, OTHER_MASTER_KEY);
+        }
     }
 
     private BackupFile preRestoreBackup() {
