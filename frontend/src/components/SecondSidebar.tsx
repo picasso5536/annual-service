@@ -54,7 +54,7 @@ export function SecondSidebar({ title, sections }: { title: string; sections: Se
     // 바탕은 메뉴(흰색)와 구분되는 아주 옅은 파랑 #FAFBFF(2026-10-21 사용자 요청)
     <aside
       className={cn(
-        "fixed inset-y-0 z-20 hidden flex-col border-r bg-[#FAFBFF] transition-[left,width] xl:flex",
+        "fixed inset-y-0 z-20 hidden flex-col overflow-hidden border-r bg-[#FAFBFF] transition-[left,width] xl:flex",
         mainCollapsed ? "left-[4.5rem]" : "left-64",
         collapsed ? "w-16" : "w-56",
       )}
@@ -80,7 +80,7 @@ export function SecondSidebar({ title, sections }: { title: string; sections: Se
             className={cn("space-y-1", index > 0 && (collapsed ? "mt-3 border-t pt-3" : "mt-4"))}
           >
             {section.label && !collapsed && (
-              <p className="px-3 pb-1 text-[14px] font-medium text-muted-foreground">{section.label}</p>
+              <p className="truncate px-3 pb-1 text-[14px] font-medium text-muted-foreground">{section.label}</p>
             )}
             {section.items.map((item) => (
               <Link

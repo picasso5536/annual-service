@@ -141,7 +141,7 @@ export default function AppLayout() {
       {/* 접으면(헤더 왼쪽 단추) 로고·묶음 이름·아이콘만 남는 좁은 메뉴(2026-11-20 사용자 요청). 이름은 마우스를 올리면 보인다 */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-background transition-[width] lg:flex",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col overflow-hidden border-r bg-background transition-[width] lg:flex",
           mainCollapsed ? "w-[4.5rem]" : "w-64",
         )}
       >
@@ -330,7 +330,7 @@ function NavGroupSection({
         aria-expanded={!collapsed}
         aria-controls={listId}
         className={cn(
-          "flex items-center justify-between rounded-md px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground hover:text-foreground",
+          "flex items-center justify-between whitespace-nowrap rounded-md px-3 pb-1 pt-1 text-xs font-medium text-muted-foreground hover:text-foreground",
           !first && "mt-4",
         )}
       >
@@ -449,10 +449,10 @@ function SidebarSummary({ compact = false, onNavigate }: { compact?: boolean; on
         {/* 왼쪽에 제목과 이번 기간 부여를 위아래로, 남은 일수는 오른쪽에서 두 줄의 가운데 높이에(2026-10-21 사용자 요청) */}
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-sm text-muted-foreground">잔여 연차</p>
+            <p className="truncate whitespace-nowrap text-sm text-muted-foreground">잔여 연차</p>
             <p className="truncate text-xs text-muted-foreground">{formatGrantSummary(b)}</p>
           </div>
-          <p className="shrink-0 leading-none text-primary">
+          <p className="shrink-0 whitespace-nowrap leading-none text-primary">
             <span className="text-2xl font-bold">{formatDays(b.remaining)}</span>
             <span className="ml-0.5 text-sm">일</span>
           </p>
@@ -568,7 +568,8 @@ function Brand({ compact = false }: { compact?: boolean }) {
       {/* 회사 로고(그림에 파란 바탕이 들어 있다, 2026-10-28 사용자 요청) */}
       <img src={LOGO_SRC} alt="MLsoft" className="h-8 w-8 shrink-0" />
       {/* 20px 굵게(2026-11-19 사용자 요청, 메뉴 글자 18px 보다 크게). 접은 메뉴는 로고만 */}
-      {!compact && <span className="text-[20px] font-bold leading-none">연차관리</span>}
+      {/* 펼치는 동안 폭이 좁아도 세로로 꺾이지 않게 한 줄 고정, 넘치면 … (2026-11-20 사용자 요청) */}
+      {!compact && <span className="min-w-0 truncate whitespace-nowrap text-[20px] font-bold leading-none">연차관리</span>}
     </div>
   );
 }
