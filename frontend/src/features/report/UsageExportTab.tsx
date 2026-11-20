@@ -268,7 +268,8 @@ function PanelHeader({ icon: Icon, title, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    // 높이를 버튼 줄(36px)로 맞춰 두 패널의 검색칸·목록 상자가 같은 높이에서 시작한다(2026-11-20 사용자 요청: 좌우 대칭)
+    <div className="flex min-h-9 flex-wrap items-center gap-3">
       <Icon className="h-5 w-5 shrink-0 text-primary" />
       <div className="min-w-0 flex-1">
         <h3 className="font-semibold">{title}</h3>
@@ -321,7 +322,8 @@ export function DepartmentPanel({ tree, selected, onChange, all }: {
           className="h-10 pl-9"
         />
       </div>
-      <div className="h-80 overflow-y-auto pr-1">
+      {/* 오른쪽 사용자 표와 같은 높이·테두리 상자 */}
+      <div className="h-80 overflow-y-auto rounded-md border p-2">
         {visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             {tree.length === 0 ? "부서가 없습니다." : "맞는 부서가 없습니다."}

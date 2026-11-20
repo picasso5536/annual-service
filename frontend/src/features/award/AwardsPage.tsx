@@ -227,7 +227,8 @@ function GrantTab() {
   return (
     <Card>
       <CardContent className="space-y-5 p-5 sm:p-6">
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* 위 칸(포상 항목 · 지급 사유)도 아래 부서 · 사용자 선택과 같은 2:3 폭으로 나눠 좌우 선을 맞춘다(2026-11-20 사용자 요청) */}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="space-y-2">
             <Label htmlFor="grant-item">포상 항목</Label>
             {/* 항목이 없어도 안내 문장 대신 "포상 선택하기" 칸 하나만 둔다(2026-11-20 사용자 요청). 고를 것이 없으면 열리지 않는다 */}
@@ -247,14 +248,15 @@ function GrantTab() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="grant-reason">지급 사유 (선택)</Label>
+            {/* 왼쪽 포상 항목 칸과 같은 높이(한 줄) */}
             <textarea
               id="grant-reason"
-              rows={2}
+              rows={1}
               maxLength={500}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="예: OO 프로젝트 마감"
-              className={TEXTAREA_CLASS}
+              className={cn(TEXTAREA_CLASS, "h-10")}
             />
           </div>
         </div>
