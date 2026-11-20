@@ -33,7 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 캘린더의 휴직 표시(2026-11-20 사용자 요청: 갱신 시작일·종료일 표시처럼 시작일·종료일에 하루짜리 표시, 기간 막대로 긋지 않는다).
+ * 캘린더의 휴직 표시(2026-11-20 사용자 요청: 연차 갱신일·만료일 표시처럼 시작일·종료일에 하루짜리 표시, 기간 막대로 긋지 않는다).
  * 규칙: 확정(승인)된 휴직만 누구나 본다. 조회 범위 안에 든 날만 보낸다. 휴직 종류(육아휴직 등)는 본인과 인사관리자에게만
  * 보이고 동료에게는 "이름 - 휴직 시작"으로 나온다. 일정 표에 저장하지 않고 휴직 기록에서 바로 만든다.
  */
@@ -74,7 +74,7 @@ class CalendarServiceAbsenceTest {
         lenient().when(absences.findApprovedBetween(any(), any())).thenReturn(List.of(absence));
     }
 
-    // 갱신 시작일·종료일 표시처럼 날 하나에만 찍혀야 한다(시작~끝 막대가 되면 몇 달 동안 칸을 차지한다). 종일 일정의 끝은 다음 날(배타적)
+    // 연차 갱신일·만료일 표시처럼 날 하나에만 찍혀야 한다(시작~끝 막대가 되면 몇 달 동안 칸을 차지한다). 종일 일정의 끝은 다음 날(배타적)
     @Test
     @DisplayName("확정된 휴직은 시작일과 종료일에 하루짜리 표시 두 개로 나온다")
     void approvedAbsenceIsTwoOneDayMarks() {
