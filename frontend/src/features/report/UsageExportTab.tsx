@@ -261,18 +261,17 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Users; label: string;
 }
 
 /** 두 칸의 머리: 아이콘 · 제목 · 설명, 오른쪽에 개수·버튼 */
-function PanelHeader({ icon: Icon, title, note, children }: {
+/** 패널 제목 줄. 제목 아래 설명 글은 없앴다(2026-11-20 사용자 요청: 부서·사용자 선택 아래 회색 글) */
+function PanelHeader({ icon: Icon, title, children }: {
   icon: typeof Users;
   title: string;
-  note: string;
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-3">
-      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+    <div className="flex flex-wrap items-center gap-3">
+      <Icon className="h-5 w-5 shrink-0 text-primary" />
       <div className="min-w-0 flex-1">
         <h3 className="font-semibold">{title}</h3>
-        <p className="text-xs text-muted-foreground">{note}</p>
       </div>
       {children && <div className="flex items-center gap-2">{children}</div>}
     </div>
@@ -309,7 +308,7 @@ export function DepartmentPanel({ tree, selected, onChange, all }: {
 
   return (
     <section className="flex flex-col gap-3">
-      <PanelHeader icon={Building2} title="부서 선택" note="부서를 선택하면 해당 부서의 사용자가 자동으로 선택됩니다.">
+      <PanelHeader icon={Building2} title="부서 선택">
         {selected.size > 0 && <Badge>{selected.size}개 선택됨</Badge>}
       </PanelHeader>
       <div className="relative">
@@ -454,11 +453,7 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <PanelHeader
-        icon={User}
-        title="사용자 선택"
-        note="선택한 부서의 사용자가 자동 반영되며, 필요한 사용자만 개별 제외할 수 있습니다."
-      >
+      <PanelHeader icon={User} title="사용자 선택">
         <Badge>
           {selected.size}명 선택됨 (전체 {people.length}명)
         </Badge>
