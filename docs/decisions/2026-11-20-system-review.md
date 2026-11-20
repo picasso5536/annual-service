@@ -183,7 +183,7 @@
   | `zod` 3.25.76 (직접) | High, GHSA-mrhx-c7xc-m3w5 큰 컬렉션 검증 시 메모리 소모 | 브라우저 폼 검증에만 쓴다. 입력하는 사람 본인 브라우저만 영향, 서버 무관. 해결은 4.x(큰 버전 변경) |
   | `react-router`/`react-router-dom` 6.30.6 (직접) | Moderate, GHSA-wrjc-x8rr-h8h6 `<Link>`·`useNavigate` 의 `\` 열린 리다이렉트 | 서버 값·주소의 경로는 모두 `safeReturnPath`(`frontend/src/api/client.ts:62-71`)를 거치고, 이 함수가 `\`·제어문자를 거부하고 같은 출처만 돌려준다. 영향 낮음. 해결은 7.18 이상(큰 버전 변경) |
   | 〃 | Moderate, GHSA-337j-9hxr-rhxg SSR 하이드레이션 | 서버 렌더링을 쓰지 않아 해당 없음 |
-  | `glob` 11.1.0, `minimatch`, `workbox-build` 7.4.1 (개발용) | Moderate | 빌드할 때만 쓰고 배포물에 들어가지 않는다. `npm audit fix`(큰 버전 변경 없음)로 풀린다 |
+  | `glob` 11.1.0, `minimatch`, `workbox-build` 7.4.1 (개발용) | Moderate | 빌드할 때만 쓰고 배포물에 들어가지 않는다. `npm audit fix`(큰 버전 변경 없음)로 풀린다고 나오지만 실제로는 `workbox-build` 가 `glob ^11` 을 고정해 풀리지 않았다. `package.json` `overrides` 로 `glob ^14.0.6` 을 넣어 고침(11장) |
 
   `npm audit` 은 패키지 목록을 npm 레지스트리에 보낸다(사용자 허락).
 - **`gradlew :backend:dependencies --configuration runtimeClasspath`**: 실제 쓰는 버전 확인. Spring Boot 4.1.1, spring-core 7.0.9, spring-security-core 7.1.1, spring-session-jdbc 4.1.1, tomcat-embed-core 11.0.26(덮어씀), jackson-databind 3.1.7 / 2.21.7(덮어씀), hibernate-core 7.4.5.Final, flyway-core 12.4.0, postgresql 42.7.13, poi·poi-ooxml 5.4.0, xmlbeans 5.3.0, commons-compress 1.27.1, commons-io 2.18.0, commons-lang3 3.20.0, snakeyaml 2.6, logback-core 1.5.38, angus-mail 2.0.5, springdoc 3.1.1(swagger-ui 5.32.14, 운영에서 꺼짐). **CVE 데이터베이스와 대조하지 못했다**(아래 도구 없음).
@@ -322,6 +322,7 @@
 | 2026-11-20 | 문서 A1 지웠다는 두 파일이 git 에 남음 | 고침(사용자 확인): `docs/security/todoList.md`·`docs/developer/developer-handbook.html` 삭제 커밋. 옛 `developer-guide.md:99` 의 handbook 링크는 그 문서가 더는 갱신하지 않는 옛 판이라 그대로 | c1a0cf34 |
 | 2026-11-20 | 문서 A2, B1~B5, C2~C9 | 문서만, 코드와 대조해 고침: DEPLOY 4장 root 접속이 막힌 서버의 옮기기(일반 계정 → `sudo -i` → `mv`·`chown root:root`), 허용 목록(CLAUDE.md·SECURITY.md), 감사 GET 대상, 백업 실패 메일은 인사관리자만(DEPLOY·policy-overview), 휴직 종류 5종은 V38 적용 때, CLAUDE.md 휴직 묶음·작업 목록, 암호화 19칸(CLAUDE.md·SECURITY.md)과 분류 표 V38 줄, SECURITY 휴직 세션 끊기, README 구조·자동 작업·공휴일 조건, 포상 결재 메뉴 위치 | 793739b5 |
 | 2026-11-20 | L1 다시: 휴직 상한 모두 10년, 시작일 위쪽 끝 | 고침(사용자 결정): 한 건 절대 상한은 어떤 종류든 10년, 종류 최대 기간은 다시 일 1~3650·개월 1~120(비우면 10년). 시작일은 오늘 + 10년까지(직원 신청·인사 직접 등록·승인 때 다시 보기·새 신청 미리보기, "휴직 시작일은 YYYY-MM-DD까지(오늘부터 10년) 입력할 수 있습니다."): 겹치지 않는 1일짜리 결재 대기를 9999년까지 끝없이 만들어 결재자에게 알림·메일을 쏟는 것(위 L1 의 ❓)을 막는다. 날짜 9999-12-31 까지·날짜 넘침 400 은 그대로. V39 는 어디에도 적용된 적이 없어 삭제(V38 제약 1~3650 이 맞음), 다음 마이그레이션은 다시 V39. 정책·휴직 결정 기록·확인서·체크리스트·CLAUDE.md·README 반영 | 69f7259a |
+| 2026-11-20 | 의존성: 개발용 `glob`·`minimatch`·`workbox-build` (npm audit Moderate 3) | 고침(사용자 결정: 업데이트 해도 됨): `npm audit fix` 는 `workbox-build` 가 `glob ^11` 을 고정해 풀지 못해, `frontend/package.json` 에 `overrides: { glob: ^14.0.6 }`(minimatch 11.0.9 가 따라옴). `workbox-build` 는 `globSync(패턴, {cwd, follow, ignore})` 만 써서 glob 14 와 맞고, 빌드 전후 서비스 워커 미리 받기 목록 7개가 같다. 남은 `zod` 3→4·`react-router` 6→7 은 큰 버전 변경이라 따로(5장 판단 그대로) | (이 커밋) |
 
 ## 부록 A. 엔드포인트 권한 요약
 
