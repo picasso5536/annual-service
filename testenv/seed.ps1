@@ -110,7 +110,7 @@ $people = @(
   @{ email = "sales.lead@example.com";     name = "송영업";   dept = $dSales;    position = "영업팀장";   hire = "2022-11-21"; role = "TEAM_LEAD" },
   @{ email = "sales.staff@example.com";    name = "배영업";   dept = $dSales;    position = "영업 매니저"; hire = "2025-08-04"; role = "EMPLOYEE" }
 )
-# 직급 목록(V32): 시스템 설정 › 직급에 먼저 만들고 id 로 부여한다
+# 직급 목록(V32): 시스템 관리 › 직급에 먼저 만들고 id 로 부여한다
 $positionIds = @{}
 foreach ($name in @($people | ForEach-Object { $_.position } | Select-Object -Unique)) {
   $r = Req POST "/positions" $admin @{ name = $name }
