@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 직급(시스템 설정 › 직급, 사용자 관리의 직급 고르기). 인사관리자·시스템 관리자만(2026-10-27 사용자 결정:
+ * 직급(시스템 › 직급, 사용자 관리의 직급 고르기). 인사관리자·시스템 관리자만(2026-10-27 사용자 결정:
  * 직급은 인사관리자가 만들고 부여한다).
  */
 @Tag(name = "Position", description = "직급")

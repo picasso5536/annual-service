@@ -88,8 +88,8 @@ const NAV: NavItem[] = [
   // 팀장은 맡은 팀(하위 포함) 범위로 본다(2026-10-23 사용자 요청)
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  // 시스템 설정은 운영 묶음 맨 아래(2026-10-21 사용자 요청)
-  { to: "/admin/policy", label: "시스템 설정", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  // 시스템(예전 이름 시스템 설정, 2026-11-20 사용자 요청으로 바꿈)은 운영 묶음 맨 아래(2026-10-21 사용자 요청)
+  { to: "/admin/policy", label: "시스템", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/settings", label: "개인 설정", icon: UserCog, group: "account" },
 ];
 
@@ -410,7 +410,7 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
 
 /**
  * 상단 왼쪽의 현재 위치: "개인 설정 > 기본 정보". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
- * 운영 묶음의 화면은 앞에 묶음 이름을 붙인다: "운영 > 시스템 설정 > 연차 정책", "운영 > 리포트 > 연차현황표"
+ * 운영 묶음의 화면은 앞에 묶음 이름을 붙인다: "운영 > 시스템 > 연차 정책", "운영 > 리포트 > 연차현황표"
  * (2026-11-19 사용자 결정). 운영 › 관리의 화면은 "운영 > 관리 > 결재 대기", "운영 > 관리 > 포상 관리 > 지급"처럼
  * 두 번째 사이드바 항목까지 쓴다("운영 > 관리 > 휴가 관리 > 휴가 목록"). 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
  */

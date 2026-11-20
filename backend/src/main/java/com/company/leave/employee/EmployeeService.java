@@ -373,7 +373,7 @@ public class EmployeeService {
         }
         return positionRepository.findById(positionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT,
-                        "직급을 찾을 수 없습니다. 시스템 설정 › 직급에서 확인해 주세요."));
+                        "직급을 찾을 수 없습니다. 시스템 › 직급에서 확인해 주세요."));
     }
 
     @Transactional(readOnly = true)

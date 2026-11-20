@@ -20,7 +20,7 @@ public final class EmployeeRequests {
             @NotBlank @Size(max = 100) @SingleLine(label = "이름") String name,
             /** 소속 부서. 팀장이면 맡을 부서(여럿, 맡은 부서 전부에 동시 소속), 그 밖은 하나(비우면 미배정) */
             @Size(max = 50) List<Long> departmentIds,
-            /** 직급(시스템 설정 › 직급 목록의 id). 비우면 없음 */
+            /** 직급(시스템 › 직급 목록의 id). 비우면 없음 */
             Long positionId,
             @Size(max = 30) @SingleLine(label = "전화번호") @PhoneNumber String phone,
             @NotNull LocalDate hireDate,
@@ -49,7 +49,7 @@ public final class EmployeeRequests {
             @NotBlank @Size(max = 100) @SingleLine(label = "이름") String name,
             /** 소속 부서. 팀장이면 맡을 부서(여럿, 맡은 부서 전부에 동시 소속), 그 밖은 하나(비우면 미배정) */
             @Size(max = 50) List<Long> departmentIds,
-            /** 직급(시스템 설정 › 직급 목록의 id). 비우면 없음 */
+            /** 직급(시스템 › 직급 목록의 id). 비우면 없음 */
             Long positionId,
             @Size(max = 30) @SingleLine(label = "전화번호") @PhoneNumber String phone,
             @NotNull LocalDate hireDate,

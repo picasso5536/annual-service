@@ -21,7 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 직급 목록 관리({@link PositionService}, 시스템 설정 › 직급).
+ * 직급 목록 관리({@link PositionService}, 시스템 › 직급).
  * <p>지키는 규칙: 이름은 앞뒤 공백을 빼고 겹치지 않는다, 쓰는 사용자(퇴사자 포함)가 있는 직급은 지울 수 없다,
  * 이름 바꾸기는 쓰는 사람에게 그대로 반영된다(사용자는 직급 id 로 연결), 순서는 전체 목록을 한 번에 받는다.
  * <p>근거: docs/decisions/2026-10-27-positions.md, docs/policy/policy-overview.md 14장(직급).

@@ -16,7 +16,7 @@ public record EmployeeResponse(
         String departmentName,
         /** 소속 부서 전부(팀장은 맡은 팀 전부, 대표 소속이 맨 앞). 부서가 없으면 빈 목록 */
         List<Long> departmentIds,
-        /** 직급 id(시스템 설정 › 직급). 없으면 null */
+        /** 직급 id(시스템 › 직급). 없으면 null */
         Long positionId,
         /** 직급 이름 */
         String position,

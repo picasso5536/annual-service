@@ -40,5 +40,5 @@ export function PolicySideNav() {
     active: t.value === current,
     replace: true,
   }));
-  return <SecondSidebar title="시스템 설정" sections={[{ items }]} />;
+  return <SecondSidebar title="시스템" sections={[{ items }]} />;
 }

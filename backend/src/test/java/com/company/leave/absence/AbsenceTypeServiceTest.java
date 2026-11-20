@@ -26,7 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 휴직 종류 관리({@link AbsenceTypeService}, 시스템 설정 › 휴직 종류).
+ * 휴직 종류 관리({@link AbsenceTypeService}, 시스템 › 휴직 종류).
  * <p>지키는 규칙: 이름은 앞뒤 공백을 빼고 1~60자이며 겹치지 않는다, 최대 기간(한 번 신청의 상한)은 숫자와 단위를 함께
  * 두거나 함께 비운다(비우면 제한 없음), 일은 1~3650·개월은 1~120, 쓰인 종류도 지울 수 있다(기록은 스냅샷).
  * <p>근거: docs/decisions/2026-11-17-leave-of-absence.md 결정 2, "저장 방식"(V38).

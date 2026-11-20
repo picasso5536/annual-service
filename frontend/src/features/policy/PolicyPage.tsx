@@ -120,7 +120,7 @@ function PolicyTabs() {
     <div className="space-y-6">
       {/* 1280px 미만: 화면 제목 + 가로 탭. 그 이상: 탭 목록은 두 번째 사이드바(PolicySideNav)라 고른 탭 이름·설명을 제목으로 */}
       <div className="xl:hidden">
-        <h1 className="text-2xl font-bold">시스템 설정</h1>
+        <h1 className="text-2xl font-bold">시스템</h1>
         <p className="text-sm text-muted-foreground">연차 운영 정책과 직급·공휴일·자동 작업·백업을 설정합니다.</p>
       </div>
       {/* 제목 줄 오른쪽 주 버튼 자리는 휴가 종류 탭만 썼다: 그 탭이 관리 › 휴가 관리 › 휴가 종류로 옮겨 가며 그 화면으로(2026-11-19) */}

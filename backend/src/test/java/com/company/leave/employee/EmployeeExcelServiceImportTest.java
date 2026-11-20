@@ -77,7 +77,7 @@ class EmployeeExcelServiceImportTest {
         lenient().when(positionRepository.findByName("대리")).thenReturn(Optional.of(assistantManager));
     }
 
-    // 직급은 시스템 설정 › 직급 목록에 있는 이름만 받는다(2026-10-27 사용자 결정: 모르는 이름을 목록에 자동으로 넣지 않는다).
+    // 직급은 시스템 › 직급 목록에 있는 이름만 받는다(2026-10-27 사용자 결정: 모르는 이름을 목록에 자동으로 넣지 않는다).
     @Test
     @DisplayName("목록에 없는 직급은 그 줄을 오류로 알린다")
     void reportsRowErrorForPositionNotInList() throws IOException {
