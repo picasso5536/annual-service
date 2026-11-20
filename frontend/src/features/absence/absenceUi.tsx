@@ -169,7 +169,10 @@ export function maxEndOf(t: Pick<AbsenceType, "maxAmount" | "maxUnit">, start: s
   return endAfterMonths(start, t.maxAmount);
 }
 
-/** 종류가 지워진 휴직의 마지막 날: 한 건 절대 상한 100년(서버 LeaveOfAbsenceService.requireWithinAbsoluteMax) */
+/**
+ * 종류가 지워진 휴직의 마지막 날: 한 건 절대 상한 10년(서버 LeaveOfAbsenceService.requireWithinAbsoluteMax,
+ * 2026-11-20 사용자 결정(점검 L1): 모두 10년)
+ */
 export function absoluteMaxEndOf(start: string): string {
   return endAfterMonths(start, ABSENCE_ABSOLUTE_MAX_YEARS * 12);
 }

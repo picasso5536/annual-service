@@ -277,13 +277,13 @@ class AbsenceAccrualReductionTest {
     @DisplayName("긴 휴직 미리보기의 조회 수")
     class LongPreview {
 
-        // 2026-11-20 점검 L1: 휴직 한 건이 100년까지 되어 미리보기가 기간을 100번 돈다. 기간마다 바뀌기 전·뒤 부여를 따로
-        // 계산하면서 같은 장기근속 포상·같은 앞 기간 공휴일을 두 번씩 읽으면 조회가 기간 수의 3~4배가 된다. 같은 인자는 한 번만
-        // 읽어야 하고, 결과는 부여 계산과 같아야 한다.
+        // 2026-11-20 점검 L1: 긴 휴직(한 건 10년까지, 2026-11-20 사용자 결정(점검 L1): 모두 10년) 미리보기는 기간을 여러 번
+        // 돈다. 기간마다 바뀌기 전·뒤 부여를 따로 계산하면서 같은 장기근속 포상·같은 앞 기간 공휴일을 두 번씩 읽으면 조회가
+        // 기간 수의 3~4배가 된다. 같은 인자는 한 번만 읽어야 하고, 결과는 부여 계산과 같아야 한다.
         @Test
-        @DisplayName("100년 휴직 미리보기는 기간마다 포상·공휴일을 한 번씩만 읽고 부여와 같은 값을 준다")
-        void hundredYearPreviewReadsEachLookupOnce() {
-            // given: 2024-03-01 입사, 확정 2026-03-01 ~ 2027-02-28 휴직을 2126-02-28 까지(100년) 늘리는 미리보기,
+        @DisplayName("10년 휴직 미리보기는 기간마다 포상·공휴일을 한 번씩만 읽고 부여와 같은 값을 준다")
+        void tenYearPreviewReadsEachLookupOnce() {
+            // given: 2024-03-01 입사, 확정 2026-03-01 ~ 2027-02-28 휴직을 2036-02-29 까지(10년) 늘리는 미리보기,
             //        근속 10년 포상 3일, 조회 횟수를 센다
             int[] awardCalls = {0};
             int[] holidayCalls = {0};
@@ -306,15 +306,15 @@ class AbsenceAccrualReductionTest {
             LeavePeriodCalculator calc = new LeavePeriodCalculator(new LeaveAccrualCalculator(), new WorkdayCalculator(),
                     awards, source, TestClock.CLOCK);
             List<AbsenceSpan> before = List.of(span(LocalDate.of(2026, 3, 1), LocalDate.of(2027, 2, 28)));
-            List<AbsenceSpan> after = List.of(span(LocalDate.of(2026, 3, 1), LocalDate.of(2126, 2, 28)));
+            List<AbsenceSpan> after = List.of(span(LocalDate.of(2026, 3, 1), LocalDate.of(2036, 2, 29)));
 
             // when: 미리보기
             List<AccrualChange> changes = calc.accrualChanges(HIRE_2024_03_01, policy, before, after,
-                    LocalDate.of(2026, 3, 1), LocalDate.of(2126, 2, 28));
+                    LocalDate.of(2026, 3, 1), LocalDate.of(2036, 2, 29));
 
-            // then: 기간 100개(2026~2125년)마다 포상 한 번, 앞 기간 공휴일 한 번
-            assertThat(awardCalls[0]).isEqualTo(100);
-            assertThat(holidayCalls[0]).isEqualTo(100);
+            // then: 기간 10개(2026~2035년)마다 포상 한 번, 앞 기간 공휴일 한 번
+            assertThat(awardCalls[0]).isEqualTo(10);
+            assertThat(holidayCalls[0]).isEqualTo(10);
             // then: 근속 10년 기간(2034년)은 휴직으로 연차 0 + 포상 3일, 부여 계산과 같은 값
             AccrualChange year2034 = changes.stream().filter(c -> c.periodYear() == 2034).findFirst().orElseThrow();
             assertThat(year2034.after()).isEqualByComparingTo("3")

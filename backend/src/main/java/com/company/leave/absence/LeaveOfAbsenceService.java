@@ -57,7 +57,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것은 된다(결정 6). 같은 직원의 신청·등록·승인은 휴가와 같은
  *       직원 잠금({@link LeaveRequestRepository#lockEmployee})을 잡은 뒤 겹침을 센다(동시에 두 건이 함께 통과하지 못하게).</li>
  *   <li>최대 기간은 한 번 신청의 상한이다: 일 N 이면 달력일 N일, 개월 N 이면 시작일부터 N개월({@link #maxEndOf}).
- *       최대 기간을 비운 종류는 10년, 종류와 상관없이 한 건은 100년까지다(2026-11-20 사용자 결정, {@link #typeMaxEnd}).</li>
+ *       최대 기간을 비운 종류도, 종류와 상관없는 한 건도 10년까지이고, 시작일은 오늘부터 10년 안이다(2026-11-20 사용자
+ *       결정(점검 L1): 모두 10년, 시작일은 오늘부터 10년 안, {@link #typeMaxEnd}, {@link #requireStartWithinLimit}).</li>
  * </ul>
  * 사유·반려 사유·취소 사유는 본인·결재할 수 있는 사람·인사관리자에게만 보인다.
  */
@@ -69,13 +70,20 @@ public class LeaveOfAbsenceService {
     static final String AUDIT_RESOURCE = "absences";
     static final String NO_APPROVER_WARNING = "결재할 팀장이나 인사관리자가 없습니다. 관리자에게 문의하세요.";
     /**
-     * 한 건 휴직의 절대 상한(년). {@link #requireWithinAbsoluteMax}. 2026-11-19 점검 H 에서 10년으로 두었고, 2026-11-20 사용자
-     * 결정으로 종류에 정할 수 있는 최대(개월 1200, {@link AbsenceMaxUnit#MONTHS})와 같은 100년이 되었다.
+     * 한 건 휴직의 절대 상한(년). {@link #requireWithinAbsoluteMax}. 2026-11-19 점검 H 에서 10년으로 두었고, 종류에 정할 수
+     * 있는 최대(개월 120, {@link AbsenceMaxUnit#MONTHS})와 같다(2026-11-20 사용자 결정(점검 L1): 모두 10년, 시작일은 오늘부터
+     * 10년 안. 같은 날 잠시 100년으로 넓혔다가 되돌렸다).
      */
-    static final int MAX_SPAN_YEARS = 100;
+    static final int MAX_SPAN_YEARS = 10;
     static final String MAX_SPAN_MESSAGE = "휴직은 한 번에 최대 " + MAX_SPAN_YEARS + "년까지 신청·등록할 수 있습니다.";
     /** 최대 기간을 비운 종류의 한 번 신청 상한(년, 2026-11-20 사용자 결정). {@link #typeMaxEnd} */
     static final int DEFAULT_MAX_YEARS = 10;
+    /**
+     * 휴직 시작일의 위쪽 끝: 오늘(한국 시각, {@link #clock})부터 이 햇수 뒤까지({@link #requireStartWithinLimit}). 2026-11-20
+     * 사용자 결정(점검 L1): 모두 10년, 시작일은 오늘부터 10년 안. 겹치지 않는 하루짜리 결재 대기 휴직을 9999년까지 끝없이
+     * 신청해 결재자에게 알림·메일을 계속 보내지 못하게 한다.
+     */
+    static final int MAX_START_YEARS = 10;
     /** 휴직 날짜로 받는 마지막 해(2026-11-20 점검 L1: +999999995년 같은 날짜가 날짜 계산을 넘쳐 500 이었다) */
     static final int MAX_DATE_YEAR = 9999;
     static final String MAX_DATE_MESSAGE = "휴직 날짜는 " + MAX_DATE_YEAR + "-12-31까지 입력할 수 있습니다.";
@@ -239,7 +247,7 @@ public class LeaveOfAbsenceService {
     }
 
     /**
-     * 승인. 결재할 수 있는 사람만, 결재 대기만. 승인 직전에 기간 규칙(입사일·종류의 최대 기간(비었으면 10년)·한 건 100년, 지난 날짜는 됨,
+     * 승인. 결재할 수 있는 사람만, 결재 대기만. 승인 직전에 기간 규칙(입사일·종류의 최대 기간(비었으면 10년)·한 건 10년·시작일은 오늘부터 10년 안, 지난 날짜는 됨,
      * {@link #checkPeriod})과 확정 휴직과의 겹침을 다시 본다.
      */
     @Transactional
@@ -369,7 +377,7 @@ public class LeaveOfAbsenceService {
      * <ul>
      *   <li>앞당기기(조기 복직): 새 종료일은 시작일 이상.</li>
      *   <li>늘리기(연장): 횟수 제한은 없지만 시작일부터 새 종료일까지가 <b>지금</b> 종류의 최대 기간({@link #typeMaxEnd}, 신청과
-     *       같은 계산, 비었으면 10년)을 넘을 수 없다. 종류가 지워졌으면 한 건 100년만 본다. 늘어난 날이 이 직원의 다른 결재 대기·확정 휴직과 겹치면
+     *       같은 계산, 비었으면 10년)을 넘을 수 없다. 종류가 지워졌으면 한 건 10년만 본다. 늘어난 날이 이 직원의 다른 결재 대기·확정 휴직과 겹치면
      *       막는다(맞닿는 것은 된다). 다른 쓰기처럼 직원 잠금을 먼저 잡는다.</li>
      *   <li>지금 종료일과 같으면 막는다.</li>
      * </ul>
@@ -494,19 +502,23 @@ public class LeaveOfAbsenceService {
     }
 
     /**
-     * 새 신청·직접 등록 미리보기의 기간 검사. 고른 종류가 있으면 그 종류로 신청할 수 있는 기간({@link #typeMaxEnd}: 종류의 최대
-     * 기간, 비었으면 10년)도 계산 전에 본다(2026-11-20 점검 L1: 절대 상한이 100년이 되어, 종류와 상관없이 100년 미리보기로
-     * 연차를 100번 넘게 계산하지 않게). 종류를 고르지 않았으면 연차를 계산하지 않으므로 절대 상한만 본다.
+     * 새 신청·직접 등록 미리보기의 기간 검사. 신청·등록과 같이 시작일은 오늘부터 10년 안이어야 한다
+     * ({@link #requireStartWithinLimit}). 고른 종류가 있으면 그 종류로 신청할 수 있는 기간({@link #typeMaxEnd}: 종류의 최대
+     * 기간, 비었으면 10년)도 계산 전에 본다(2026-11-20 점검 L1). 종류를 고르지 않았으면 연차를 계산하지 않으므로 절대 상한만
+     * 본다. 기록된 휴직의 미리보기({@link #absenceImpact})에는 시작일 상한을 두지 않는다(이미 있는 기록이다).
      *
      * @return 고른 종류. 고르지 않았으면 null
      */
     private AbsenceType requireNewImpactRange(LocalDate start, LocalDate end, Long typeId) {
         requireImpactRange(start, end);
-        if (typeId == null) {
-            return null;
+        requireStartWithinLimit(start);
+        AbsenceType type = typeId == null ? null : type(typeId);
+        // 신청·등록({@link #checkPeriod})과 같이 종류 상한을 먼저, 절대 상한을 뒤에 본다
+        if (type != null) {
+            requireWithinTypeMax(type, start, end);
         }
-        AbsenceType type = type(typeId);
-        requireWithinTypeMax(type, start, end);
+        // 미리보기도 계산 전에 한 건 절대 상한을 본다(2026-11-19 점검 H: 9999-12-31 종료일로 연도마다 계산하며 DB 연결을 붙잡았다)
+        requireWithinAbsoluteMax(start, end);
         return type;
     }
 
@@ -531,17 +543,17 @@ public class LeaveOfAbsenceService {
                     recordAccrual(absence, absence.getEndDate()));
         }
         requireHr(callerId, "휴직 기간 변경은 인사관리자만 할 수 있습니다.");
-        // 기간 변경 미리보기도 계산 전에 한 건 절대 상한을 본다(2026-11-19 점검 H)
-        if (newEnd.isAfter(absence.getStartDate())) {
+        if (absence.getStatus() == AbsenceStatus.APPROVED && newEnd.isAfter(absence.getEndDate())) {
+            // 연장 미리보기는 연장과 같은 상한(지금 종류의 최대 기간(비었으면 10년), 그리고 한 건 10년)으로 계산 전에
+            // 막는다(2026-11-20 점검 L1)
+            requireWithinTypeMax(absence, newEnd);
+        } else if (newEnd.isAfter(absence.getStartDate())) {
+            // 기간 변경 미리보기도 계산 전에 한 건 절대 상한을 본다(2026-11-19 점검 H)
             requireWithinAbsoluteMax(absence.getStartDate(), newEnd);
         }
         if (absence.getStatus() != AbsenceStatus.APPROVED || newEnd.isEqual(absence.getEndDate())
                 || newEnd.isBefore(absence.getStartDate())) {
             return AbsenceDtos.Impact.NONE;
-        }
-        if (newEnd.isAfter(absence.getEndDate())) {
-            // 연장 미리보기는 연장과 같은 상한(지금 종류의 최대 기간, 비었으면 10년)으로 계산 전에 막는다(2026-11-20 점검 L1)
-            requireWithinTypeMax(absence, newEnd);
         }
         AbsenceDtos.AccrualImpact accrual = recordAccrual(absence, newEnd);
         if (!newEnd.isAfter(absence.getEndDate())) {
@@ -588,8 +600,6 @@ public class LeaveOfAbsenceService {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 종료일은 시작일과 같거나 뒤여야 합니다.");
         }
         requireSupportedYear(end);
-        // 미리보기도 계산 전에 한 건 절대 상한을 본다(2026-11-19 점검 H: 9999-12-31 종료일로 연도마다 계산하며 DB 연결을 붙잡았다)
-        requireWithinAbsoluteMax(start, end);
     }
 
     // --- 팀 › 설정에서 신청 자동 승인 스위치를 켤 때(휴가와 같다) ---
@@ -701,8 +711,9 @@ public class LeaveOfAbsenceService {
     }
 
     /**
-     * 기간 검사(신청·강제 등록·승인 공통): 날짜 입력, 종료일 ≥ 시작일, 날짜는 9999년까지, 한 건 절대 상한 100년
-     * ({@link #requireWithinAbsoluteMax}), 사원 신청이면 오늘부터, 입사일 이후 시작, 종류의 최대 기간(비었으면 10년).
+     * 기간 검사(신청·강제 등록·승인 공통): 날짜 입력, 종료일 ≥ 시작일, 날짜는 9999년까지, 한 건 절대 상한 10년
+     * ({@link #requireWithinAbsoluteMax}), 시작일은 오늘부터 10년 안({@link #requireStartWithinLimit}), 사원 신청이면
+     * 오늘부터, 입사일 이후 시작, 종류의 최대 기간(비었으면 10년).
      * <p>승인 때도 다시 본다(2026-11-19 점검): 결재 대기 중에 입사일이나 종류의 최대 기간이 바뀌었을 수 있다. 늦은 승인은
      * 되므로 그때는 register = true 로 "오늘부터"는 보지 않는다.
      *
@@ -717,7 +728,7 @@ public class LeaveOfAbsenceService {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직 종료일은 시작일과 같거나 뒤여야 합니다.");
         }
         requireSupportedYear(end);
-        requireWithinAbsoluteMax(start, end);
+        requireStartWithinLimit(start);
         if (!register && start.isBefore(LocalDate.now(clock))) {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, "휴직은 오늘부터 신청할 수 있습니다.");
         }
@@ -726,10 +737,11 @@ public class LeaveOfAbsenceService {
             throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD,
                     "휴직 시작일은 입사일(" + hireDate + ")보다 앞설 수 없습니다.");
         }
-        if (type == null) {
-            return;
+        // 종류 상한을 절대 상한보다 먼저 본다: 둘 다 10년이라 같은 날에 걸리면 종류 이름과 마지막 날이 든 안내가 낫다
+        if (type != null) {
+            requireWithinTypeMax(type, start, end);
         }
-        requireWithinTypeMax(type, start, end);
+        requireWithinAbsoluteMax(start, end);
     }
 
     /** 신청·등록·미리보기의 종류 상한: 종료일이 이 종류로 신청할 수 있는 마지막 날({@link #typeMaxEnd}) 이하여야 한다 */
@@ -753,11 +765,29 @@ public class LeaveOfAbsenceService {
     }
 
     /**
-     * 한 건의 절대 상한: 종류와 상관없이(지워진 종류도) 종료일은 시작일부터 100년({@link #maxEndOf} 1200개월)까지다. 설정 칸 없이
-     * 코드에 고정한다. 종류의 상한(최대 기간, 비었으면 10년)은 이보다 길 수 없어(일 36500 ≈ 99.9년, 개월 1200 = 100년) 종류를
+     * 시작일의 위쪽 끝: 오늘(한국 시각)부터 {@link #MAX_START_YEARS}년 뒤 같은 날까지(2월 29일이면 2월 28일). 사원 신청·인사관리자
+     * 직접 등록·승인 때 다시 보기({@link #checkPeriod})와 새 신청·등록 미리보기에서 본다. 2026-11-20 사용자 결정(점검 L1): 모두
+     * 10년, 시작일은 오늘부터 10년 안. 겹치지 않는 하루짜리 결재 대기 휴직을 9999년까지 끝없이 신청해 건마다 결재자에게
+     * 알림·메일이 가던 것을 막는다.
+     */
+    private void requireStartWithinLimit(LocalDate start) {
+        LocalDate limit = LocalDate.now(clock).plusYears(MAX_START_YEARS);
+        if (start.isAfter(limit)) {
+            throw new BusinessException(ErrorCode.ABSENCE_INVALID_PERIOD, startLimitMessage(limit));
+        }
+    }
+
+    /** 시작일 상한을 넘었을 때의 안내: "휴직 시작일은 2036-11-20까지(오늘부터 10년) 입력할 수 있습니다." */
+    static String startLimitMessage(LocalDate limit) {
+        return "휴직 시작일은 " + limit + "까지(오늘부터 " + MAX_START_YEARS + "년) 입력할 수 있습니다.";
+    }
+
+    /**
+     * 한 건의 절대 상한: 종류와 상관없이(지워진 종류도) 종료일은 시작일부터 10년({@link #maxEndOf} 120개월)까지다. 설정 칸 없이
+     * 코드에 고정한다. 종류의 상한(최대 기간, 비었으면 10년)은 이보다 길 수 없어(일 3650 ≈ 9.99년, 개월 120 = 10년) 종류를
      * 아는 검사에서는 종류 상한이 먼저이거나 같고, 이 검사는 종류를 보기 전(미리보기·지워진 종류)의 마지막 울타리다. 9999-12-31
      * 같은 종료일로 연차 미리보기가 연도마다 돌며 DB 연결을 오래 붙잡지 않게 신청·등록·연장·승인·모든 미리보기에서 계산 전에
-     * 본다(2026-11-19 점검 H 에서 10년, 2026-11-20 사용자 결정으로 100년).
+     * 본다(2026-11-19 점검 H 에서 10년. 2026-11-20 사용자 결정(점검 L1): 모두 10년, 시작일은 오늘부터 10년 안).
      */
     static void requireWithinAbsoluteMax(LocalDate start, LocalDate end) {
         if (end.isAfter(maxEndOf(MAX_SPAN_YEARS * 12, AbsenceMaxUnit.MONTHS, start))) {
@@ -817,22 +847,21 @@ public class LeaveOfAbsenceService {
 
     /**
      * 연장 상한: 시작일부터 새 종료일까지가 지금 종류로 신청할 수 있는 기간({@link #typeMaxEnd}: 최대 기간, 비었으면 10년) 안이어야
-     * 한다. 종류가 지워졌으면(연결이 비었으면) 종류 상한은 없고 한 건 절대 상한(100년)만 본다. 종류의 최대 기간을 신청 뒤에
+     * 한다. 종류가 지워졌으면(연결이 비었으면) 종류 상한은 없고 한 건 절대 상한(10년)만 본다. 종류의 최대 기간을 신청 뒤에
      * 바꿨으면 바뀐 값을 따른다.
      */
     private static void requireWithinTypeMax(LeaveOfAbsence absence, LocalDate newEnd) {
-        // 종류가 지워졌어도 한 건 절대 상한은 넘을 수 없다(2026-11-19 점검 H)
-        requireWithinAbsoluteMax(absence.getStartDate(), newEnd);
         AbsenceType type = absence.getType();
-        if (type == null) {
-            return;
+        if (type != null) {
+            LocalDate maxEnd = typeMaxEnd(type, absence.getStartDate());
+            if (newEnd.isAfter(maxEnd)) {
+                throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED,
+                        type.getName() + topic(type.getName()) + " " + typeMaxLabel(type) + "까지라 " + maxEnd
+                                + "보다 늦게 연장할 수 없습니다(시작일 " + absence.getStartDate() + ").");
+            }
         }
-        LocalDate maxEnd = typeMaxEnd(type, absence.getStartDate());
-        if (newEnd.isAfter(maxEnd)) {
-            throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED,
-                    type.getName() + topic(type.getName()) + " " + typeMaxLabel(type) + "까지라 " + maxEnd
-                            + "보다 늦게 연장할 수 없습니다(시작일 " + absence.getStartDate() + ").");
-        }
+        // 종류가 지워졌어도 한 건 절대 상한은 넘을 수 없다(2026-11-19 점검 H). 종류 상한과 같은 날이면 위 안내가 먼저다
+        requireWithinAbsoluteMax(absence.getStartDate(), newEnd);
     }
 
     /** 관리 전용 계정은 휴직 대상이 아니다. 퇴사자도 안 된다. */

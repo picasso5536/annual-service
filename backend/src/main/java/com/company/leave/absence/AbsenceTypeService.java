@@ -19,8 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 휴직 종류 관리(관리 › 휴직 종류, 2026-11-17 결정 2. 2026-11-19 시스템 설정에서 옮김): 추가·수정·순서 바꾸기·지우기.
  * <ul>
  *   <li>이름은 앞뒤 공백을 빼고 1~60자, 겹치지 않는다.</li>
- *   <li>최대 기간은 한 번 신청의 상한이다. 숫자와 단위를 함께 두거나 함께 비우고(비우면 한 번에 10년까지), 일은 1~36500,
- *       개월은 1~1200(100년)이다(2026-11-20 사용자 결정. 그 전에는 비우면 제한 없음·일 1~3650·개월 1~120).</li>
+ *   <li>최대 기간은 한 번 신청의 상한이다. 숫자와 단위를 함께 두거나 함께 비우고(비우면 한 번에 10년까지), 일은 1~3650,
+ *       개월은 1~120(10년)이다(2026-11-20 사용자 결정(점검 L1): 모두 10년, 시작일은 오늘부터 10년 안. 그 전에는 비우면
+ *       제한 없음).</li>
  *   <li>쓰인 종류도 지울 수 있다. 휴직 기록은 신청 시점의 이름·구분·연차 계산을 스냅샷으로 남기고 종류 연결만
  *       비워지므로(외래 키 ON DELETE SET NULL) 지난 기록과 연차 계산은 그대로다. 종류가 하나도 없어도 된다.</li>
  * </ul>
@@ -104,7 +105,7 @@ public class AbsenceTypeService {
         return trimmed;
     }
 
-    /** 최대 기간: 숫자와 단위를 함께 두거나 함께 비운다. 일 1~36500, 개월 1~1200({@link AbsenceMaxUnit#limit}) */
+    /** 최대 기간: 숫자와 단위를 함께 두거나 함께 비운다. 일 1~3650, 개월 1~120(10년, {@link AbsenceMaxUnit#limit}) */
     private static void requireValidMax(Integer amount, AbsenceMaxUnit unit) {
         if (amount == null && unit == null) {
             return;

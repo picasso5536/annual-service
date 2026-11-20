@@ -82,10 +82,10 @@ class GlobalExceptionHandlerBadRequestTest {
             throw new IllegalStateException("서버 버그");
         }
 
-        /** 받은 날짜로 100년 뒤를 계산하는 화면 API(예: 휴직 미리보기의 상한 계산) */
+        /** 받은 날짜로 10년 뒤를 계산하는 화면 API(예: 휴직 미리보기의 상한 계산) */
         @GetMapping("/far-date")
         String farDate(@RequestParam String start) {
-            return LocalDate.parse(start).plusMonths(1200).toString();
+            return LocalDate.parse(start).plusMonths(120).toString();
         }
     }
 
@@ -172,7 +172,7 @@ class GlobalExceptionHandlerBadRequestTest {
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
     }
 
-    // 2026-11-20 점검 L1: +999999995년 시작일로 100년 뒤를 계산하면 DateTimeException 이 나 500 과 스택 로그가 남았다.
+    // 2026-11-20 점검 L1: +999999995년 시작일로 10년 뒤를 계산하면 DateTimeException 이 나 500 과 스택 로그가 남았다.
     // 사용자가 보낸 값 때문이므로 400 이고, 라이브러리 원문("Invalid value for Year ...")은 보이지 않는다.
     @Test
     @DisplayName("아주 먼 날짜로 날짜 계산이 넘치면 400이고 원문을 보이지 않는다")

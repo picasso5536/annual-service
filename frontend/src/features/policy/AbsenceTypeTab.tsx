@@ -23,6 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
+  ABSENCE_ABSOLUTE_MAX_YEARS,
   ABSENCE_CATEGORY_LABEL,
   ABSENCE_DEFAULT_MAX_YEARS,
   ABSENCE_MAX_LIMIT,
@@ -167,7 +168,7 @@ export default function AbsenceTypeTab() {
           </Button>
         </div>
         <CardDescription>
-          최대 기간은 한 번 신청할 수 있는 최대 기간입니다(100년까지 정할 수 있고, 비우면 {ABSENCE_DEFAULT_MAX_YEARS}년).
+          최대 기간은 한 번 신청할 수 있는 최대 기간입니다({ABSENCE_ABSOLUTE_MAX_YEARS}년까지 정할 수 있고, 비우면 {ABSENCE_DEFAULT_MAX_YEARS}년).
           연차 계산이 &ldquo;출근 인정&rdquo;이면
           다음 연차가 줄지 않고, &ldquo;비율 차감&rdquo;이면 휴직한 근무일 비율만큼 다음 기간 연차가 줄어듭니다. 종류를
           바꾸거나 지워도 이미 있는 휴직 기록은 그때 값으로 남습니다. 왼쪽 손잡이를 끌어 놓으면 순서가 바뀝니다.
@@ -404,7 +405,7 @@ function AbsenceTypeDialog({ type, onClose }: { type?: AbsenceType; onClose: () 
             <p className="text-xs text-muted-foreground">
               {unit === "NONE"
                 ? `최대 기간을 정하지 않으면 한 번에 ${ABSENCE_DEFAULT_MAX_YEARS}년까지 신청할 수 있습니다.`
-                : `한 번 신청할 수 있는 최대 기간입니다(1~${ABSENCE_MAX_LIMIT[unit]}${ABSENCE_MAX_UNIT_LABEL[unit]}, 100년까지).`}
+                : `한 번 신청할 수 있는 최대 기간입니다(1~${ABSENCE_MAX_LIMIT[unit]}${ABSENCE_MAX_UNIT_LABEL[unit]}, ${ABSENCE_ABSOLUTE_MAX_YEARS}년까지).`}
             </p>
           </div>
           <label className="flex items-center justify-between gap-3">

@@ -70,8 +70,10 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 휴직 신청·결재·직접 등록·기간 변경(조기 복직·연장)·취소 규칙.
  * <ul>
  *   <li>최대 기간은 한 번 신청의 상한이다: 일 N 이면 달력일 N일, 개월 N 이면 시작일부터 N개월(결정 2)</li>
- *   <li>최대 기간을 비운 종류는 한 번에 10년(시작일부터 120개월)까지, 종류와 상관없이(지워진 종류도) 한 건은 100년까지:
- *       신청·등록·연장·모든 미리보기에서 계산 전에 막는다(2026-11-19 점검 H, 2026-11-20 사용자 결정)</li>
+ *   <li>최대 기간을 비운 종류는 한 번에 10년(시작일부터 120개월)까지, 종류와 상관없이(지워진 종류도) 한 건도 10년까지:
+ *       신청·등록·연장·모든 미리보기에서 계산 전에 막는다(2026-11-19 점검 H, 2026-11-20 사용자 결정(점검 L1): 모두 10년)</li>
+ *   <li>시작일은 오늘부터 10년 안: 사원 신청·직접 등록·새 신청 미리보기 모두(2026-11-20 사용자 결정(점검 L1). 하루짜리 결재
+ *       대기 휴직을 9999년까지 끝없이 신청해 결재자에게 알림·메일을 보내던 것)</li>
  *   <li>휴직 날짜는 9999-12-31 까지: 아주 먼 날짜로 상한 계산이 넘쳐 500 이 나지 않게 한다(2026-11-20 점검 L1)</li>
  *   <li>승인 때 기간 규칙(입사일·지금 종류의 최대 기간·한 건 상한)을 다시 보되 늦은 승인은 된다(2026-11-19 점검)</li>
  *   <li>사원은 오늘부터, 인사관리자 직접 등록은 지난 날짜도 된다. 둘 다 입사일 전은 안 된다(결정 3·4)</li>
@@ -79,7 +81,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>한 사람의 결재 대기·확정 휴직끼리 겹칠 수 없다. 맞닿는 것과 반려·철회·취소된 휴직은 된다(결정 6)</li>
  *   <li>결재는 연차와 똑같다: 결재 팀장·인사관리자가 결재하고, 부서 자동 승인을 따른다(결정 3, {@link ApprovalRouting})</li>
  *   <li>기간 변경은 인사관리자만, 확정된 휴직만. 연장은 횟수 제한 없이 되지만 지금 종류의 최대 기간을 넘을 수 없고(종류가
- *       지워졌으면 한 건 100년만 본다) 다른 휴직과 겹칠 수 없다. 취소는 사유 필수(결정 5, 2026-11-19 사용자 결정)</li>
+ *       지워졌으면 한 건 10년만 본다) 다른 휴직과 겹칠 수 없다. 취소는 사유 필수(결정 5, 2026-11-19 사용자 결정)</li>
  *   <li>결재자에게 보이는 같은 해 같은 종류 합계: 최대 기간이 "일"인 종류만, 이 휴직·반려·철회·취소 제외, 시작일이 속한 해
  *       안의 날만(가족돌봄휴직 연 90일, 2026-11-19 사용자 결정)</li>
  *   <li>휴직 목록은 휴가 목록과 같은 범위: 인사관리자는 전 직원, 팀장은 맡은 직원만, 맡은 부서가 없으면 빈 목록
@@ -235,7 +237,8 @@ class LeaveOfAbsenceServiceTest {
         }
 
         // 2026-11-20 사용자 결정: 최대 기간을 비운 종류(업무상 재해)는 한 번에 10년(시작일부터 120개월)까지다. 마지막 날까지는
-        // 되고 하루 더는 종류 이름과 "정하지 않아 10년"이 든 안내로 막아야 한다(예전 안내 "최대 10년"은 이제 100년 상한 문구다).
+        // 되고 하루 더는 종류 이름과 "정하지 않아 10년"이 든 안내로 막아야 한다. 한 건 절대 상한(10년)도 같은 날에 걸리지만
+        // 종류 상한을 먼저 봐서 종류 이름과 마지막 날이 든 안내가 나간다.
         @Test
         @DisplayName("최대 기간을 비운 종류는 10년째 마지막 날까지 되고 하루 더는 막힌다")
         void noMaxTypeDefaultsToTenYears() {
@@ -255,52 +258,52 @@ class LeaveOfAbsenceServiceTest {
                     .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
         }
 
-        // 2026-11-20 사용자 결정: 종류에 정할 수 있는 최대는 100년(개월 1200·일 36500)이고, 한 건 절대 상한도 100년이다. 경계에서
-        // 두 상한이 어긋나면(절대 상한이 하루 짧으면) 정한 값을 못 쓴다. 1200개월은 2127-01-03, 36500일은 2126-12-10 까지다.
+        // 2026-11-20 사용자 결정(점검 L1): 모두 10년. 종류에 정할 수 있는 최대(개월 120·일 3650)와 한 건 절대 상한(10년)이
+        // 경계에서 어긋나면(절대 상한이 하루 짧으면) 정한 값을 못 쓴다. 120개월은 2037-01-03, 3650일은 2036-12-31 까지다.
         @Test
-        @DisplayName("최대 기간 1200개월·36500일인 종류는 그 마지막 날까지 되고 하루 더는 막힌다")
-        void hundredYearTypesAcceptedAtBoundary() {
-            // given: 1200개월(100년)·36500일 종류
-            AbsenceType months = type(5L, "장기 휴직(개월)", AbsenceCategory.CONTRACTUAL, false, 1200,
+        @DisplayName("최대 기간 120개월·3650일인 종류는 그 마지막 날까지 되고 하루 더는 막힌다")
+        void tenYearTypesAcceptedAtBoundary() {
+            // given: 120개월(10년)·3650일 종류
+            AbsenceType months = type(5L, "장기 휴직(개월)", AbsenceCategory.CONTRACTUAL, false, 120,
                     AbsenceMaxUnit.MONTHS, false);
-            AbsenceType days = type(6L, "장기 휴직(일)", AbsenceCategory.CONTRACTUAL, false, 36500,
+            AbsenceType days = type(6L, "장기 휴직(일)", AbsenceCategory.CONTRACTUAL, false, 3650,
                     AbsenceMaxUnit.DAYS, false);
 
             // when: 각 종류의 마지막 날로 신청(다른 사람)
-            AbsenceDtos.Absence byMonths = service.apply(devMember.getId(), form(months, JAN_4, date(2127, 1, 3)));
-            AbsenceDtos.Absence byDays = service.apply(salesLead.getId(), form(days, JAN_4, JAN_4.plusDays(36499)));
+            AbsenceDtos.Absence byMonths = service.apply(devMember.getId(), form(months, JAN_4, date(2037, 1, 3)));
+            AbsenceDtos.Absence byDays = service.apply(salesLead.getId(), form(days, JAN_4, JAN_4.plusDays(3649)));
 
-            // then: 둘 다 접수, 36500일째는 2126-12-10
+            // then: 둘 다 접수, 3650일째는 2036-12-31(윤일 세 번이라 10년보다 사흘 짧다)
             assertThat(byMonths.status()).isEqualTo(AbsenceStatus.PENDING);
-            assertThat(byDays.endDate()).isEqualTo(date(2126, 12, 10));
-            // when & then: 1200개월 종류로 하루 더(2127-01-04)는 절대 상한(100년) 안내로 막힘
-            assertThatThrownBy(() -> service.apply(devLead.getId(), form(months, JAN_4, date(2127, 1, 4))))
+            assertThat(byDays.endDate()).isEqualTo(date(2036, 12, 31));
+            // when & then: 120개월 종류로 하루 더(2037-01-04)는 종류 상한 안내로 막힘
+            assertThatThrownBy(() -> service.apply(devLead.getId(), form(months, JAN_4, date(2037, 1, 4))))
                     .isInstanceOf(BusinessException.class)
-                    .hasMessage(LeaveOfAbsenceService.MAX_SPAN_MESSAGE)
+                    .hasMessageContaining("장기 휴직(개월)은(는) 한 번에 최대 120개월까지")
                     .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
         }
 
-        // 점검 H(2026-11-19) → 2026-11-20 결정: 종류가 지워지면 따를 최대 기간이 없지만 한 건 100년은 넘을 수 없다. 상한이 없으면
-        // 9999년 종료일이 통과해 연차 계산이 연도마다 돌았다.
+        // 점검 H(2026-11-19), 2026-11-20 사용자 결정(점검 L1): 종류가 지워지면 따를 최대 기간이 없지만 한 건 10년은 넘을 수
+        // 없다. 상한이 없으면 9999년 종료일이 통과해 연차 계산이 연도마다 돌았다.
         @Test
-        @DisplayName("종류가 지워진 휴직도 100년을 넘겨 연장할 수 없다")
-        void deletedTypeExtensionStopsAtHundredYears() {
+        @DisplayName("종류가 지워진 휴직도 10년을 넘겨 연장할 수 없다")
+        void deletedTypeExtensionStopsAtTenYears() {
             // given: 종류가 지워진 2027-01-04 ~ 01-31 확정 휴직
             LeaveOfAbsence deletedType = existing(hrAdmin, familyCare, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
             ReflectionTestUtils.setField(deletedType, "type", null);
 
-            // when & then: 100년 뒤 다음 날(2127-01-04), 9999-12-31 은 막힘
-            assertThatThrownBy(() -> changeEnd(hrAdmin, deletedType, date(2127, 1, 4)))
+            // when & then: 10년 뒤 다음 날(2037-01-04), 9999-12-31 은 막힘
+            assertThatThrownBy(() -> changeEnd(hrAdmin, deletedType, date(2037, 1, 4)))
                     .isInstanceOf(BusinessException.class)
                     .hasMessage(LeaveOfAbsenceService.MAX_SPAN_MESSAGE);
             assertThatThrownBy(() -> changeEnd(hrAdmin, deletedType, date(9999, 12, 31)))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
-            // when: 100년 마지막 날(2127-01-03)로 연장
-            AbsenceDtos.Absence res = changeEnd(hrAdmin, deletedType, date(2127, 1, 3));
+            // when: 10년 마지막 날(2037-01-03)로 연장
+            AbsenceDtos.Absence res = changeEnd(hrAdmin, deletedType, date(2037, 1, 3));
 
             // then: 연장됨
-            assertThat(res.endDate()).isEqualTo(date(2127, 1, 3));
+            assertThat(res.endDate()).isEqualTo(date(2037, 1, 3));
         }
 
         // 2026-11-20 점검 L1: +999999995년 시작일은 상한 계산(plusMonths)이 넘쳐 DateTimeException 으로 500 이었다. 9999년을
@@ -374,6 +377,56 @@ class LeaveOfAbsenceServiceTest {
             assertThat(registered.status()).isEqualTo(AbsenceStatus.APPROVED);
             assertThat(registered.kind()).isEqualTo(AbsenceKind.REGISTER);
             assertThat(registered.decidedByName()).isEqualTo(hrAdmin.getName());
+        }
+
+        // 2026-11-20 사용자 결정(점검 L1): 시작일은 오늘부터 10년 안. 상한이 없으면 사원이 겹치지 않는 하루짜리 결재 대기 휴직을
+        // 9999년까지 끝없이 신청해 건마다 결재자에게 알림·메일을 보낼 수 있었다. 오늘(2026-10-21) + 10년 = 2036-10-21 은 되고
+        // 하루 뒤는 막아야 한다(경계에서 하루 어긋나기 쉽다).
+        @Test
+        @DisplayName("사원 신청은 오늘부터 10년 되는 날 시작까지 되고 하루 뒤 시작은 막힌다")
+        void employeeStartAllowedUpToTenYearsFromToday() {
+            // given: 시작일 상한 2036-10-21
+            LocalDate limit = date(2036, 10, 21);
+
+            // when: 2036-10-21 하루 신청
+            AbsenceDtos.Absence ok = service.apply(devMember.getId(), form(workInjury, limit, limit));
+
+            // then: 접수(결재 대기)
+            assertThat(ok.status()).isEqualTo(AbsenceStatus.PENDING);
+            // when & then: 다른 사람이 2036-10-22 시작은 시작일 안내로 막힘
+            assertThatThrownBy(() -> service.apply(salesLead.getId(),
+                    form(workInjury, limit.plusDays(1), limit.plusDays(1))))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("휴직 시작일은 2036-10-21까지(오늘부터 10년) 입력할 수 있습니다.")
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_INVALID_PERIOD);
+        }
+
+        // 같은 결정: 인사관리자 직접 등록(지난 날짜는 되지만 먼 앞날은 아니다)과 새 신청 미리보기도 같은 상한이다. 미리보기만
+        // 통과하면 화면은 신청할 수 있는 것처럼 보이고, 등록만 통과하면 9999년 기록을 만들 수 있다.
+        @Test
+        @DisplayName("직접 등록과 새 신청 미리보기도 오늘부터 10년 뒤 다음 날 시작은 막는다")
+        void registerAndPreviewRejectStartBeyondTenYears() {
+            // given: 상한 다음 날 2036-10-22
+            LocalDate tooLate = date(2036, 10, 22);
+            String message = "휴직 시작일은 2036-10-21까지(오늘부터 10년) 입력할 수 있습니다.";
+
+            // when & then: 인사관리자 직접 등록은 막힘
+            assertThatThrownBy(() -> service.register(hrAdmin.getId(),
+                    new AbsenceDtos.Register(devMember.getId(), workInjury.getId(), tooLate, tooLate, null)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage(message)
+                    .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_INVALID_PERIOD);
+            // when & then: 본인 미리보기, 직접 등록 미리보기도 같은 안내
+            assertThatThrownBy(() -> service.myImpact(devMember.getId(), tooLate, tooLate, workInjury.getId()))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage(message);
+            assertThatThrownBy(() -> service.registerImpact(hrAdmin.getId(), devMember.getId(), tooLate, tooLate,
+                    null))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage(message);
+            // then: 저장도 휴가 계산도 하지 않았다
+            verify(repository, never()).save(any());
+            verify(leaveRequestService, never()).planAbsenceConflicts(any(), any(), any());
         }
 
         // 입사일 전 휴직은 사원 신청·직접 등록 모두 막는다(결정 4 "입사일 전은 안 된다").
@@ -708,7 +761,7 @@ class LeaveOfAbsenceServiceTest {
                     .extracting("errorCode").isEqualTo(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED);
         }
 
-        // 종류를 지우면 기록의 종류 연결이 비어(ON DELETE SET NULL) 따를 종류 상한이 없다. 이때는 한 건 100년 안에서 연장된다.
+        // 종류를 지우면 기록의 종류 연결이 비어(ON DELETE SET NULL) 따를 종류 상한이 없다. 이때는 한 건 10년 안에서 연장된다.
         @Test
         @DisplayName("종류가 지워진 휴직은 종류의 최대 기간 없이 연장된다")
         void extensionWithoutLimitWhenTypeDeleted() {
@@ -1109,9 +1162,9 @@ class LeaveOfAbsenceServiceTest {
             assertThat(impact.accrual()).isSameAs(restored);
         }
 
-        // 2026-11-20 점검 L1: 한 건 절대 상한이 100년이 되어, 종류를 고른 미리보기가 절대 상한만 보면 사원 누구나 100년 기간으로
-        // 연차 계산(기간마다 조회)을 100번 넘게 돌릴 수 있다. 종류를 골랐으면 그 종류의 상한(비었으면 10년)으로 계산 전에 막는다.
-        // 연장 미리보기도 연장과 같은 종류 상한을 계산 전에 본다.
+        // 2026-11-20 점검 L1: 종류를 골랐으면 미리보기도 신청과 같이 그 종류의 상한(비었으면 10년)으로 연차 계산 전에 막고, 안내도
+        // 신청과 같아야 한다(한 건 절대 상한 10년과 같은 날에 걸려도 종류 안내가 먼저). 연장 미리보기도 연장과 같은 종류 상한을
+        // 계산 전에 본다.
         @Test
         @DisplayName("종류를 고른 미리보기와 연장 미리보기는 종류 상한을 넘으면 연차 계산 전에 막는다")
         void previewRejectsBeyondTypeMaxBeforeAccrual() {
@@ -1210,10 +1263,10 @@ class LeaveOfAbsenceServiceTest {
         }
 
         // 점검 H(2026-11-19): 9999-12-31 종료일 미리보기가 연도마다 연차를 계산하며 DB 연결을 오래 붙잡았다. 본인·기간 변경
-        // 미리보기 모두 계산 전에 한 건 절대 상한(2026-11-20 부터 100년)으로 막아야 한다.
+        // 미리보기 모두 계산 전에 한 건 절대 상한(10년, 2026-11-20 사용자 결정(점검 L1): 모두 10년)으로 막아야 한다.
         @Test
-        @DisplayName("종료일이 9999-12-31 인 미리보기는 계산 전에 100년 상한으로 막는다")
-        void previewRejectsEndBeyondHundredYears() {
+        @DisplayName("종료일이 9999-12-31 인 미리보기는 계산 전에 10년 상한으로 막는다")
+        void previewRejectsEndBeyondTenYears() {
             // given: 2027-01-04 ~ 01-31 확정 휴직
             LeaveOfAbsence absence = existing(devMember, JAN_4, date(2027, 1, 31), AbsenceStatus.APPROVED);
 

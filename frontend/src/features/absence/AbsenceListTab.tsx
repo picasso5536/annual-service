@@ -482,7 +482,7 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: types, isLoading: typesLoading } = useQuery({ queryKey: ["absenceTypes"], queryFn: absenceTypeApi.list });
-  // 종류가 지워졌으면(typeId 없음) 종류의 최대 기간은 없고 한 건 100년만 본다(서버와 같다)
+  // 종류가 지워졌으면(typeId 없음) 종류의 최대 기간은 없고 한 건 10년만 본다(서버와 같다, 2026-11-20 사용자 결정(점검 L1))
   const type = absence.typeId == null ? undefined : types?.find((t) => t.id === absence.typeId);
   const maxEnd = type
     ? maxEndOf(type, absence.startDate)
