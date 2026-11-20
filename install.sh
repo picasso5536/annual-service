@@ -25,6 +25,14 @@ if [ ! -f "$SCRIPT_DIR/install-common.sh" ]; then
   printf '[ERR ] %s\n' "$SCRIPT_DIR 에 install-common.sh 가 없습니다. 설치 묶음(annual-leave-release.tar)을 다시 풀고, 풀린 annual-leave 폴더에서 실행하세요(개발자 문서 3-5)" >&2
   exit 1
 fi
+# 공용 함수 파일은 root 가 불러 실행하므로, 다른 계정이 고칠 수 있으면 불러오기 전에 멈춘다(주인 root, 그룹·다른 사람 쓰기 없음).
+# 나머지 파일·폴더는 아래 check_install_perms 가 본다(2026-11-20 점검 M3)
+case "$(stat -c '%u %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || true)" in
+  "0 "[0-7][0145][0145]|"0 "[0-7][0-7][0145][0145]) ;;
+  *)
+    printf '[ERR ] %s\n' "$SCRIPT_DIR/install-common.sh 의 주인이 root 가 아니거나 다른 계정이 고칠 수 있어 멈춥니다(지금: $(stat -c '주인 %U, 권한 %a' -- "$SCRIPT_DIR/install-common.sh" 2>/dev/null || echo '확인 못 함')). 다른 계정이 고치지 않았는지 확인한 뒤 root 로 바로잡고 다시 실행하세요: chmod -R go-w $SCRIPT_DIR && chown root:root $SCRIPT_DIR $SCRIPT_DIR/*.sh $SCRIPT_DIR/docker-compose.prod.yml (DEPLOY.md 6장)" >&2
+    exit 1 ;;
+esac
 # shellcheck source=install-common.sh
 . "$SCRIPT_DIR/install-common.sh"
 
@@ -52,6 +60,8 @@ ensure_root ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
 cd "$SCRIPT_DIR"
 PKG_DIR="$(pwd)"
 [ -f "$COMPOSE_FILE" ] || die "$PKG_DIR 에 $COMPOSE_FILE 이 없습니다. 설치 묶음(annual-leave-release.tar)을 풀어 나온 annual-leave 폴더의 install.sh 로 실행하세요(개발자 문서 3-5)"
+# 설치 폴더·스크립트·compose 등을 다른 계정이 고칠 수 있으면 멈춘다(2026-11-20 점검 M3)
+check_install_perms
 
 # ---- Docker 확인 (설치하지 않음) -----------------------------------
 command -v docker >/dev/null 2>&1 \

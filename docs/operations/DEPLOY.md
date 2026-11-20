@@ -133,7 +133,7 @@ cd frontend; npm ci; cd ..
 | 3 | jar 만들기(`gradlew.bat :backend:bootJar` → `backend\app.jar`, 화면 포함) |
 | 4 | 백엔드 이미지(jar 포함)·웹 이미지(Caddy + Caddyfile)를 만들고, DB 이미지(`postgres:16-alpine`)를 받음 |
 | 5 | 이미지 세 개를 `images.tar` 로 저장하고, compose 파일·설치 스크립트를 리눅스 줄 끝(LF)으로 넣음 |
-| 6 | `annual-leave-release.tar` 하나로 묶고, 소스가 섞였는지(경고)·`backups/`·`secrets/`·`.env` 가 들어갔는지(멈춤) 검사 |
+| 6 | `annual-leave-release.tar` 하나로 묶고(폴더 755·파일 644·주인 root), 다시 읽어 권한·주인·크기가 맞는지(멈춤)·소스가 섞였는지(경고)·`backups/`·`secrets/`·`.env` 가 들어갔는지(멈춤) 검사 |
 
 **설치 묶음에 들어가는 파일** — 풀면 `annual-leave/` 폴더 하나가 나옵니다. 소스, jar 파일, Dockerfile, Caddyfile, 이 문서, `.env` 예시 파일은 들어가지 않습니다(jar 는 백엔드 이미지 안, Caddyfile 은 웹 이미지 안에 있습니다).
 
@@ -146,6 +146,8 @@ cd frontend; npm ci; cd ..
 | `install-common.sh` | 두 스크립트가 함께 쓰는 함수. 직접 실행하지 않습니다 |
 
 이미지는 이미 압축되어 있어 gzip 없이 `.tar` 로만 묶습니다(크기는 수백 MB).
+
+Windows 파일에는 리눅스 권한이 없어 Windows `tar` 로 그냥 묶으면 폴더 777·파일 666 으로 적힙니다. 그래서 스크립트가 tar 파일을 직접 쓰면서 폴더 755·파일 644·주인 root(0:0)로 적고, 다 만든 뒤 Windows `tar -tvf` 로 다시 읽어 확인합니다(2026-11-20 점검 M3). Windows `tar` 의 권한 목록(mtree) 방식은 2GB 가 넘는 파일을 끝없이 써 디스크를 채우므로 쓰지 않습니다. 마지막에 화면에 나오는 "포함 파일" 목록의 맨 앞이 `drwxr-xr-x`·`-rw-r--r--` 여야 합니다.
 
 ---
 
@@ -201,13 +203,29 @@ Docker 가 먼저 깔려 있는 서버(다른 프로그램이 Docker 로 돌고 
 ```bash
 # [서버]
 cd /home/annual-leave
-tar xf annual-leave-release.tar      # 아무것도 출력되지 않고 끝나야 함
-ls -l annual-leave                   # images.tar · docker-compose.prod.yml · install.sh · setup.sh · install-common.sh
+tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar   # 아무것도 출력되지 않고 끝나야 함
+ls -ld annual-leave                  # drwxr-xr-x … root root … annual-leave
+ls -l annual-leave                   # images.tar · docker-compose.prod.yml · install.sh · setup.sh · install-common.sh, 모두 -rw-r--r-- … root root
 ```
 - `unexpected EOF` 가 나오면 옮기는 도중 파일이 잘린 것입니다. 4장대로 다시 옮깁니다.
+- **풀기 옵션 `--no-same-owner --no-same-permissions` 는 빼지 않습니다.** 묶음에 적힌 주인·권한 대신 root 소유와 root 의 기본 권한(폴더 755·파일 644)으로 풉니다. 서버의 다른 계정이 root 가 실행할 스크립트·compose·이미지를 고칠 수 없게 하기 위해서입니다(2026-11-20 점검 M3). 묶음 자체도 폴더 755·파일 644·root 로 만들어집니다(3-2).
+- `ls -ld` 가 `drwxrwxrwx`, `ls -l` 이 `-rw-rw-rw-` 이거나 주인이 root 가 아니면 `install.sh`·`setup.sh` 가 "다른 계정이 고칠 수 있어 멈춥니다"로 멈춥니다. 아래 "예전 묶음을 이미 푼 서버"대로 바로잡습니다.
 - **설치 폴더는 `/home/annual-leave/annual-leave` 입니다.** `.env`·`secrets/`·`backups/` 도 이 안에 생깁니다.
 - 설치 폴더 이름 `annual-leave` 는 바꾸지 않고, 설치한 뒤에는 옮기지 않습니다. Docker 가 DB 볼륨 이름(`annual-leave_pgdata`)을 폴더 이름에서 만들기 때문에, 이름이 바뀌면 기존 DB 를 찾지 못합니다.
 - 압축은 반드시 `/home/annual-leave` 에서 풉니다. 이미 있는 사용자 홈 위에 `tar xf … -C /home` 처럼 풀면 묶음의 `annual-leave/` 가 그 홈 폴더 자체에 겹쳐 풀립니다. root 의 `cd ~` 는 `/root` 이므로 `~` 에서 풀지 않습니다.
+- `/home/annual-leave` 도 root 소유·755 여야 합니다(2장에서 root 가 `mkdir` 로 만들면 그렇게 됨). 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 `install.sh`·`setup.sh` 가 경고합니다.
+
+**예전 묶음을 이미 푼 서버** — 2026-11-20 전에 만든 묶음을 옵션 없이 `tar xf` 로 풀었으면 설치 폴더가 `drwxrwxrwx`, 파일이 `-rw-rw-rw-` 로 남아 있습니다. 서버에 root 말고 다른 계정이 있으면 그 계정이 파일을 고치지 않았는지 먼저 확인하고(걱정되면 새 묶음을 위 명령으로 다시 풀어 덮어씀), root 로 바로잡습니다.
+```bash
+# [서버]
+cd /home/annual-leave
+ls -ld annual-leave; ls -la annual-leave annual-leave/secrets      # 지금 권한·주인 보기
+chmod -R go-w annual-leave                                         # 그룹·다른 사람 쓰기 권한 빼기(backups/·secrets/ 안도 해가 없음)
+chown root:root annual-leave annual-leave/docker-compose.prod.yml annual-leave/install.sh annual-leave/setup.sh annual-leave/install-common.sh
+# images.tar 가 아직 남아 있으면: chown root:root annual-leave/images.tar
+```
+- 주인을 `-R` 로 한꺼번에 바꾸지 않습니다. 백업 폴더 `backups/` 는 앱 계정(uid 10001) 소유여야 합니다(13장).
+- `.env` 와 `secrets/`(안의 파일 포함)는 root 소유가 맞습니다(`install.sh` 가 root 로 만듦). 주인이 root 가 아니면 다른 계정이 만든 것일 수 있으므로 내용을 확인한 뒤 `chown root:root annual-leave/.env`, `chown -R root:root annual-leave/secrets` 를 합니다.
 
 ---
 
@@ -230,6 +248,8 @@ bash install.sh
 6. `.env` 를 만듭니다. **`.env` 가 이미 있으면 덮어쓰지 않고** "이미 있습니다"라고 알린 뒤 `setup.sh` 를 안내하고 끝납니다.
 
 DB 는 만들지 않고 컨테이너도 켜지 않습니다. 마지막에 `.env 를 만들었습니다` 와 고칠 값 목록이 나와야 합니다.
+
+`install.sh`·`setup.sh` 는 1번 전에 설치 폴더, 설치 스크립트 셋, `docker-compose.prod.yml`, `images.tar`, `.env`, `secrets/` 의 주인이 root 이고 다른 계정이 쓸 수 없는지 봅니다. 아니면 아무것도 바꾸지 않고 바로잡을 명령을 보여 주며 멈춥니다(6장 "예전 묶음을 이미 푼 서버"). 서버에 uid 10001 계정이 있으면 백업 폴더를 읽을 수 있다고 경고합니다(13장).
 
 ```bash
 # [서버] 결과 확인
@@ -535,7 +555,7 @@ unset V
 ### 11-4. DB 처음 만들기 · DB 볼륨 다시 만들기
 postgres 공식 이미지는 DB 이름·사용자·비밀번호를 **데이터 폴더가 비어 있을 때 처음 한 번만** 쓰고, `ENC` 암호문은 풀 수 없습니다. 그래서 `docker-compose.prod.yml` 은 postgres 에 이 값들을 넘기지 않고, 처음 만들기는 `setup.sh` 가 합니다.
 
-- **첫 설치:** `setup.sh` 가 DB 볼륨(`annual-leave_pgdata`)이 없으면 `.env` 의 평문 이름·사용자(없으면 `annual_leave`·`leave`)와 무작위 비밀번호로 postgres 를 한 번 띄워 DB 를 만듭니다. 평문은 root 만 읽는 임시 파일(`secrets/.init.*`, 600)로만 넘기고, 끝나면 임시 파일과 임시 컨테이너를 지웁니다.
+- **첫 설치:** `setup.sh` 가 DB 볼륨(`annual-leave_pgdata`)이 없으면 `.env` 의 평문 이름·사용자(없으면 `annual_leave`·`leave`)와 무작위 비밀번호로 postgres 를 한 번 띄워 DB 를 만듭니다. 평문은 root 만 읽는 임시 파일(`secrets/.init.*`, 600)로만 넘기고, 끝나면 임시 파일과 임시 컨테이너를 지웁니다. SSH 가 끊기거나(HUP) `Ctrl+C`(INT)·`kill`(TERM)로 끝나도 그 자리에서 지우고, `kill -9`·전원 끊김으로 남았으면 남은 임시 폴더는 다음 `install.sh`·`setup.sh` 실행 때, 남은 임시 컨테이너(`leave-postgres-init`)는 다음 `setup.sh` 실행 때 멈추고 지웁니다(2026-11-20 점검 L7).
   - 세 값의 암호문은 **DB 를 만들기 전에** `.env`·`secrets/db_password` 에 먼저 적습니다. 도중에 끊겨도 다시 실행하면 적어 둔 같은 이름·사용자·비밀번호를 씁니다.
   - 볼륨이 이미 있으면 안을 봅니다: 초기화가 끝났으면 건너뛰고, 비어 있으면 그 볼륨에 만들고, **반쯤 만들어졌으면 아무것도 지우지 않고 멈춥니다**(18장). 상태를 확인하지 못했을 때(postgres 이미지가 없거나 Docker 가 응답하지 않음)도 멈추고 "DB 볼륨(…)의 상태를 확인하지 못했습니다"를 띄웁니다. `docker images` 에 postgres 이미지가 있는지 확인한 뒤 다시 실행합니다.
   - 한계: 초기화의 앞부분이 끝난 뒤 DB·사용자를 만드는 중에 끊긴 볼륨은 "초기화됨"으로 보입니다. 이때는 앱이 DB 에 접속하지 못하니 아래처럼 볼륨을 지우고 `init-db` 를 다시 합니다.
@@ -600,9 +620,10 @@ mv annual-leave-release.tar annual-leave-release.old.tar
 # [서버] ③ 지금 이미지에 :old 이름표를 붙인다(새 이미지를 넣으면 :latest 가 새 이미지로 옮겨 감)
 docker image tag annual-leave-backend:latest annual-leave-backend:old
 docker image tag annual-leave-web:latest annual-leave-web:old
-# ④ 새 묶음을 같은 자리에 푼다(기존 설치 폴더에 겹쳐 풀림)
+# ④ 새 묶음을 같은 자리에 푼다(기존 설치 폴더에 겹쳐 풀림. 옵션은 6장과 같음: root 소유·폴더 755·파일 644)
 cd /home/annual-leave
-tar xf annual-leave-release.tar
+tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar
+ls -ld annual-leave                                                        # drwxr-xr-x … root root
 # ⑤ 다시 켜기: 새 images.tar 를 넣고 지운 뒤 컨테이너를 바꿔 켠다. "지금 넣을까요?" 는 엔터, 켜기는 y
 cd annual-leave
 bash setup.sh
@@ -629,7 +650,7 @@ docker image tag annual-leave-backend:old annual-leave-backend:latest
 docker image tag annual-leave-web:old annual-leave-web:latest
 docker compose -f docker-compose.prod.yml up -d
 ```
-새 버전이 `docker-compose.prod.yml` 이나 설치 스크립트도 바꿨다면, ①에서 남긴 옛 묶음을 `/home/annual-leave` 에서 `tar xf annual-leave-release.old.tar` 로 풀고 `bash setup.sh` 를 실행해 옛 이미지와 함께 되돌립니다.
+새 버전이 `docker-compose.prod.yml` 이나 설치 스크립트도 바꿨다면, ①에서 남긴 옛 묶음을 `/home/annual-leave` 에서 `tar --no-same-owner --no-same-permissions -xf annual-leave-release.old.tar` 로 풀고(2026-11-20 전에 만든 옛 묶음도 이 옵션이면 root 소유·755/644 로 풀림) `bash setup.sh` 를 실행해 옛 이미지와 함께 되돌립니다.
 
 > 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](../security/SECURITY.md) 5장).
 
@@ -638,13 +659,16 @@ docker compose -f docker-compose.prod.yml up -d
 ## 13. 데이터베이스 백업 / 복구
 
 ```bash
-# [서버] 백업
-docker exec leave-postgres pg_dump -U leave annual_leave | gzip > leave_$(date +%F).sql.gz
+# [서버] 백업: 로그인 세션 표는 내용을 빼고, root 만 읽는 파일(600)로 만든다. "백업 성공"이 나와야 함
+(umask 077; set -o pipefail; docker exec leave-postgres pg_dump -U leave \
+  --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes annual_leave \
+  | gzip > leave_$(date +%F).sql.gz) && echo "백업 성공"
 
 # 복구 (빈 DB 에만 씀. 데이터가 있는 DB 는 아래 "앱이 고장 났을 때 서버에서 직접 복원")
 gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave -d annual_leave
 ```
 > `leave`·`annual_leave` 는 DB 사용자·이름의 평문입니다. `.env` 에는 암호문이므로 `bash setup.sh decrypt-config POSTGRES_USER` / `POSTGRES_DB` 로 확인해 바꿔 넣습니다(11-2).
+> 세션 표(`spring_session`)의 세션 ID 는 평문이고 그 값이 곧 로그인 쿠키입니다. 그대로 덤프하면 파일을 읽은 사람이 덤프 직후 그 사람으로 접속할 수 있어 내용을 뺍니다(표는 남음, 복구 뒤에는 모두 다시 로그인). 화면 백업과 아래 직접 복원의 백업도 같은 표를 뺍니다(2026-11-20 점검 L6). 파일은 전 직원 정보가 든 것이므로 600 으로 두고 서버 밖으로 옮길 때도 접근을 제한합니다.
 > DB 데이터는 Docker 볼륨 `annual-leave_pgdata`, 인증서는 `annual-leave_caddy_data` 에 저장됩니다. 볼륨을 지웠으면 11-4 로 빈 DB 를 다시 만든 뒤 복구합니다.
 > 백업의 개인정보 칸(이메일·이름·사유 등)은 암호문입니다. 복원하는 서버의 `secrets/master_key`(예전 `data_key`)가 백업을 만든 서버와 같아야 읽을 수 있습니다. 키가 다르면 복원은 되지만 개인정보 칸을 읽지 못해 로그인할 수 없습니다.
 
@@ -660,6 +684,7 @@ gunzip -c leave_2026-07-07.sql.gz | docker exec -i leave-postgres psql -U leave 
   - 설치 폴더 자체나 그 상위 폴더(예: `/home/annual-leave`), `secrets/` 안
   - **이미 파일이 든 폴더인데 주인이 앱 계정(uid 10001)이 아닌 곳**(예: `/var/backups`). 안내대로 `ls -la` 로 안을 확인하고, 백업 전용 새 폴더를 적거나 `BACKUP_DIR` 을 비웁니다. 예전부터 쓰던 백업 폴더가 맞으면 직접 `chown -R 10001:10001 <폴더>` 한 뒤 다시 실행합니다
 - **이 폴더의 주인은 앱 계정(uid 10001)이어야 합니다.** 주인이 root 이면 "백업 폴더를 만들 수 없습니다(권한 확인)" 오류가 납니다. `install.sh`·`setup.sh` 가 실행할 때마다 준비하므로, 주인이 틀어졌으면 `bash setup.sh` 를 다시 실행합니다.
+- uid 10001 은 컨테이너 안의 앱 계정 번호이고 서버에서도 같은 번호로 보입니다. 서버에 uid 10001 을 쓰는 계정(사내 LDAP 계정 등)이 있으면 그 계정도 백업을 읽고 `import/` 에 파일을 넣을 수 있어, `install.sh`·`setup.sh` 가 "uid 10001 계정(이름)이 있습니다"로 경고합니다(멈추지는 않음, 2026-11-20 점검 L9). `getent passwd 10001` 로 확인하고, 누가 쓰는 계정인지 서버 담당자와 확인합니다.
 - 내용 확인: `docker exec leave-backend pg_restore --list /backups/파일이름.dump`
 - **자동 백업**: 같은 화면에서 켜고 끄며 실행 시각(cron 6칸: 초 분 시 일 월 요일, 예 `0 0 2 * * *`)·보관 기간(기본 6개월, 이 기간 안의 자동 백업은 모두 남고 더 오래된 것만 지움)을 정합니다. 기본은 매일 02:00. 실패하면 시스템 관리자·인사관리자에게 알림과 메일이 갑니다.
 - 백업마다 같은 이름의 `.json`(만든 시각·종류·DB 버전·크기·SHA-256)이 함께 생깁니다. 백업 파일을 옮길 때 같이 옮깁니다.
@@ -914,6 +939,10 @@ docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checks
 | `setup.sh` 가 라이선스를 묻고 멈춤 | `.env` 의 `LICENSE_KEY`·`LICENSE_HOST` 가 비어 있습니다. 채운 뒤 다시 실행하거나, 라이선스 없이 먼저 설치만 하려면 `y` 로 계속합니다(앱은 켜지지만 모든 기능이 막힘, 14장) |
 | `setup.sh` 가 "DB 볼륨(…)이 반쯤 만들어진 채로 남아 있습니다"로 멈춤 | DB 만들기가 도중에 끊겼습니다. 데이터가 없는 새 설치라면 `docker compose -f docker-compose.prod.yml rm -sf postgres && docker volume rm annual-leave_pgdata` 뒤 `bash setup.sh init-db`(11-4) |
 | `setup.sh` 가 "DB 를 만들지 못했습니다"로 멈춤 | DB 가 3분 안에 켜지지 않았습니다. 함께 나온 로그 마지막 30줄로 원인을 보고, `docker volume rm annual-leave_pgdata` 뒤 `bash setup.sh init-db` 로 다시 만듭니다(같은 이름·사용자·비밀번호를 씀) |
+| `install.sh`·`setup.sh` 가 "다른 계정이 고칠 수 있어 멈춥니다"로 멈춤 | 설치 폴더·스크립트·compose·`.env`·`secrets/` 중 주인이 root 가 아니거나 그룹·다른 사람이 쓸 수 있는 것이 있습니다(나온 목록). 예전 묶음을 옵션 없이 푼 경우입니다. 6장 "예전 묶음을 이미 푼 서버"대로 바로잡고 다시 실행합니다 |
+| "설치 폴더를 품은 폴더(…)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있습니다" 경고 | `/home/annual-leave` 를 다른 계정이 쓸 수 있습니다. 서버 담당자와 확인하고 `chown root:root /home/annual-leave && chmod 755 /home/annual-leave` |
+| "uid 10001 계정(…)이 있습니다" 경고 | 그 계정도 백업 폴더를 읽을 수 있습니다. 누가 쓰는 계정인지 서버 담당자와 확인합니다(13장) |
+| "남은 임시 폴더를 지웠습니다" / "남은 임시 컨테이너(leave-postgres-init)를 멈추고 지웠습니다" 경고 | 지난번 `setup.sh` 의 DB 만들기가 도중에 강제로 끝났습니다. 남은 평문 임시 파일과 임시 컨테이너를 지운 것이므로 그대로 이어 갑니다. DB 볼륨 상태는 `setup.sh` 가 이어서 확인합니다(11-4) |
 | `install.sh`·`setup.sh` 가 `BACKUP_DIR(…)` 로 멈춤 | 백업 폴더로 쓸 수 없는 경로입니다(시스템 폴더, 설치 폴더나 그 상위, 파일이 든 남의 폴더 등). 아무것도 바뀌지 않았습니다. `.env` 의 `BACKUP_DIR` 을 비우거나 백업 전용 폴더로 고친 뒤 다시 실행합니다(13장) |
 
 ### 켜기와 설정
