@@ -175,6 +175,12 @@
   .set-group.wide { grid-column: 1 / -1; }
   .set-path { margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); }
   .set-path b { color: var(--fg); font-size: 0.97rem; display: block; }
+  /* 설정 하나를 바꾸거나 고르면 그 묶음 바로 아래에 나오는 설명(2026-11-20 사용자 요청) */
+  .set-explain { margin: 10px 0 4px; padding: 10px 14px; border: 1px solid var(--accent-line); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--accent-soft); font-size: 0.93rem; }
+  .set-explain p { margin: 0 0 6px; }
+  .set-explain > :last-child { margin-bottom: 0; }
+  .set-explain .ex-head { font-weight: 700; color: var(--accent-text); }
+  .set-explain .go { font-size: 0.86rem; color: var(--muted); }
   .field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0; }
   .field > .lbl { min-width: 9.5em; font-weight: 600; }
   .field .unit { color: var(--muted); }
@@ -316,7 +322,8 @@
     <h3><span class="sub-num">1-1</span> 사용법</h3>
     <ol class="steps">
       <li>아래 <strong>설정</strong> 상자의 값을 실제 시스템 화면의 값과 똑같이 맞춥니다. 처음에는 새로 설치했을 때의 값(기본값)이 들어 있습니다.</li>
-      <li>설정을 바꾸면 이 문서의 설명과 예시가 그 설정에 맞게 바로 바뀝니다. 바뀐 부분에는 <span class="cur">지금 설정</span>처럼 파란 글자로 값이 나옵니다.</li>
+      <li>설정을 하나 바꾸거나 고르면 <strong>그 설정 바로 아래에 무엇이 달라지는지 설명</strong>이 나옵니다. 하나씩 바꿔 보며 읽으면 됩니다. 자세한 규칙은 설명 끝의 장 링크에 있습니다.</li>
+      <li>설정을 바꾸면 이 문서의 설명과 예시도 그 설정에 맞게 바로 바뀝니다. 바뀐 부분에는 <span class="cur">지금 설정</span>처럼 파란 글자로 값이 나옵니다.</li>
       <li><span class="badge">회사 확인</span> 표시가 있는 항목은 회사 규칙이나 법과 다를 수 있는 부분입니다. 확인한 뒤 체크하면 <a href="#s15">15장</a>의 목록에도 함께 체크됩니다.</li>
     </ol>
     <div class="note">
@@ -792,7 +799,7 @@
     <div data-show="minStaff>0">
       <ul>
         <li><strong>신청은 막지 않습니다.</strong> 결재할 때 근무일마다 "부서 재직 인원 − 그날 쉬는 사람"을 세어 이 인원보다 적게 남는 날이 있으면 결재 화면에 경고합니다. 승인 여부는 결재자가 정합니다.</li>
-        <li>그날 쉬는 사람은 그날 휴가(결재 대기·승인·취소 요청 중, 이 신청 포함)가 있거나 <strong>확정된 휴직 기간</strong>인 사람입니다. 결재 대기·반려·취소된 휴직은 세지 않고, 휴가와 휴직이 겹친 사람은 한 번만 셉니다. 경고의 "승인" 수에 휴직자도 들어갑니다.</li>
+        <li>그날 쉬는 사람은 그날 휴가(결재 대기·승인·취소 요청 중, 이 신청 포함)가 있거나 <strong>확정된 휴직 기간</strong>인 사람입니다. 결재 대기·반려·취소된 휴직은 세지 않고, 휴가와 휴직이 겹친 사람은 한 번만(휴직으로) 셉니다. 휴직자는 경고에 "· 휴직 N명"으로 따로 보입니다.</li>
         <li>반차·시간차도 한 명으로 셉니다. 부서마다 따로 세고 상위·하위 부서 인원은 합치지 않습니다. 관리 전용 계정은 세지 않습니다.</li>
         <li>팀장은 맡은 부서마다 그 부서 인원으로 셉니다. 여러 부서를 맡은 팀장이 신청하면 맡은 부서마다 따져 가장 적게 남는 부서와 날을 알려 줍니다.</li>
       </ul>
@@ -1395,6 +1402,124 @@
     }
   };
 
+  /* ---------- 설정 바로 아래 설명(2026-11-20 사용자 요청) ---------- */
+  function go(id, label) { return "<p class=\"go\">자세히: <a href=\"#" + id + "\">" + label + "</a></p>"; }
+  function head(label, key) { return "<p class=\"ex-head\">" + label + " = " + display(key) + "</p>"; }
+  function tenureSummary() {
+    var max10 = t10(S.max), capYear = null;
+    for (var y = 1; y <= 100; y++) { if (serviceTenths(y, t10(S.base), t10(S.inc), max10, S.step) >= max10) { capYear = y; break; } }
+    var ys = [1, 3, 5, 10, 20].map(function (y) { return "근속 " + y + "년 " + serviceDays(y) + "일"; }).join(" · ");
+    return "<p>지금 값으로 받는 연차: " + ys + ". " + (capYear ? "상한 " + fmt(S.max) + "일은 근속 " + capYear + "년부터입니다." : "이 값으로는 근속 100년까지 상한에 닿지 않습니다.") + "</p>";
+  }
+  var TENURE_WHAT = {
+    base: "근속 1년(첫 기산일)에 받는 일수이고, 가산은 여기에 더합니다.",
+    max: "기본 연차와 가산을 더한 값이 이 값을 넘지 않습니다. 장기근속 포상은 상한과 상관없이 더합니다.",
+    step: "몇 년마다 가산량을 더할지입니다. 2년이면 근속 3년, 5년, 7년 … 에 늘어납니다.",
+    inc: "가산 주기마다 더하는 일수입니다. 0이면 근속과 상관없이 기본 연차만 줍니다."
+  };
+  var TENURE_LABEL = { base: "기본 연차(1년 이상)", max: "상한(최대 연차)", step: "가산 주기", inc: "가산량" };
+  var MODE_TYPES = { modeAnnual: "연차 · 반차 · 시간차", modeSick: "병가", modeCond: "경조사 휴가", modeOff: "공가" };
+  var ABS_TYPES = { absParent: "육아휴직", absFamily: "가족돌봄휴직", absInjury: "업무상 재해 휴직", absMilitary: "병역 휴직", absContract: "약정 휴직(개인 사유)" };
+  function explainMode(key) {
+    var mode = S[key], name = MODE_TYPES[key], body;
+    if (mode === "DEDUCT") body = "쓴 일수만큼 연차에서 뺍니다. 잔여 연차 안에서만 신청할 수 있고(당겨쓰기 설정을 따름), 블랙아웃 기간에는 신청할 수 없으며, 최소 사전 신청·연속 사용 한도를 적용합니다.";
+    else if (mode === "EXHAUST_FIRST") body = "연차에서 빼지 않습니다. 대신 <strong>남은 연차가 1일 미만이고 결재 대기 중인 연차 신청이 없을 때만</strong> 신청할 수 있고, 한 건이 기산일을 걸칠 수 없습니다. 블랙아웃 기간에는 신청할 수 없습니다.";
+    else body = "연차에서 빼지 않고 잔여 연차와 상관없이 신청합니다(경조사·공가는 고른 규정의 일수·연간 횟수 안에서). 블랙아웃 기간에도 신청할 수 있고, 최소 사전 신청·연속 사용 한도를 보지 않습니다.";
+    return "<p class=\"ex-head\">" + name + " = " + MODE[mode] + "</p><p>" + body + "</p><p>끝나지 않은 휴가가 남은 종류는 차감 방식을 바꿀 수 없고, 이미 낸 휴가는 신청 때 값으로 처리합니다.</p>" + go("s9", "9장 휴가 종류와 차감 방식");
+  }
+  function explainAbs(key) {
+    var name = ABS_TYPES[key], body;
+    if (S[key] === "ATTEND") body = "<p>이 휴직은 <strong>출근한 것으로</strong> 봐서 다음 연차를 줄이지 않습니다. 월차도 그대로 생깁니다.</p>";
+    else body = "<p>이 휴직이 확정되면 <strong>다음 기산일 연차를 근무일 비율로 줄입니다</strong>: 연차 × (소정근로일 − 휴직 근로일) ÷ 소정근로일. 이미 받은 연차는 줄이지 않습니다.</p><p>예: " + CALC.absExample1() + "</p>"
+      + (S.basis === "HIRE_DATE" ? "<p>입사 1년 미만이면 휴직 근로일이 하루라도 낀 달은 월차가 생기지 않습니다.</p>" : "");
+    return "<p class=\"ex-head\">" + name + " = " + ABS[S[key]] + "</p>" + body + "<p>바꿔도 이미 있는 휴직 기록은 신청 때 값으로 계산합니다.</p>" + go("s12", "12장 휴직과 연차");
+  }
+  var EXPLAIN = {
+    basis: function () {
+      var t = head("연차 부여 기준", "basis");
+      if (S.basis === "HIRE_DATE") t += "<p>직원마다 <strong>입사 기념일</strong>이 기산일입니다. 입사 1년 미만은 한 달이 지날 때마다 월차 1일(최대 11일)을 받고, 1년이 되는 날부터 근속에 따라 " + serviceDays(1) + "일 이상을 받습니다.</p><p>예: 2023-03-14 입사 → 연차 기간은 해마다 3월 14일 ~ 다음 해 3월 13일.</p>";
+      else t += "<p>모든 직원이 <strong>회계 시작일(" + CALC.fiscalStartText() + ")</strong>에 함께 받습니다. 도중에 입사하면 첫 기간은 남은 날 비율만큼만 받고, <strong>1년 미만 월차는 없습니다.</strong></p><p>예: " + CALC.fiscalExample() + "</p>";
+      return t + "<p>기준을 바꿔도 이미 신청한 휴가의 연차 기간은 다시 계산하지 않습니다.</p>" + go("s2", "2장 연차 기간과 기산일");
+    },
+    fiscalStart: function () {
+      return "<p class=\"ex-head\">회계 시작일 = " + CALC.fiscalStartText() + "</p><p>" + CALC.fiscalPeriodExample() + "</p><p>도중 입사자 예: " + CALC.fiscalExample() + "</p>" + go("s2", "2장 연차 기간과 기산일");
+    },
+    hourly: function () {
+      var t = head("시간차 사용", "hourly");
+      t += S.hourly ? "<p>직원이 하루 안에서 한 건 1~3시간을 신청할 수 있고, 1시간 = 0.125일을 뺍니다. 예: 11:00부터 2시간 = 11:00~13:00, 0.25일.</p>"
+        : "<p>직원이 시간차를 신청할 수 없습니다. 종일과 반차(0.5일)만 씁니다.</p>";
+      return t + go("s8", "8장 종일·반차·시간차");
+    },
+    negative: function () {
+      var t = head("연차 당겨쓰기 허용", "negative");
+      t += S.negative ? "<p>잔여가 <strong>−" + fmt(S.negLimit) + "일</strong>까지 내려가도록 신청·승인할 수 있습니다.</p>" : "<p>잔여가 0일 아래로 내려가는 신청·승인을 막습니다.</p>";
+      return t + "<p>예: " + CALC.negativeExample() + "</p><p>당겨쓴 연차는 이 스위치와 상관없이 다음 기간에서 갚습니다. 인사관리자 직접 등록은 이 설정을 보지 않습니다.</p>" + go("s6", "6장 당겨쓰기와 갚기");
+    },
+    tenure: function (key) {
+      return "<p class=\"ex-head\">" + TENURE_LABEL[key] + " = " + display(key) + (key === "step" ? "년" : "일") + "</p><p>" + TENURE_WHAT[key] + "</p>" + tenureSummary()
+        + "<p>계산식: 기본 연차 + 가산량 × ((근속 연수 − 1) ÷ 가산 주기의 몫), 상한까지.</p>" + go("s3", "3장 연차가 생기는 양");
+    },
+    minStaff: function () {
+      var t = "<p class=\"ex-head\">팀 최소 보류 인원 = " + fmt(S.minStaff) + "명</p>";
+      if (!(S.minStaff > 0)) return t + "<p>0명이라 경고가 없습니다.</p>" + go("s10", "10장 사용 통제");
+      return t + "<p><strong>신청은 막지 않습니다.</strong> 결재할 때 부서에 남는 인원이 이보다 적은 날이 있으면 결재 화면에 경고만 띄웁니다. 휴가 중인 사람과 확정된 휴직자를 쉬는 사람으로 셉니다.</p><p>예: " + CALC.staffExample() + "</p>" + go("s10", "10장 사용 통제");
+    },
+    minAdvance: function () {
+      return "<p class=\"ex-head\">최소 며칠 전까지 신청 = " + fmt(S.minAdvance) + "일</p><p>" + CALC.advanceText() + "</p>"
+        + (S.minAdvance > 0 ? "<p>\"일반 연차 차감\" 종류에만 적용하고, 인사관리자 직접 등록은 건너뜁니다.</p>" : "") + go("s10", "10장 사용 통제");
+    },
+    maxConsec: function () {
+      var t = "<p class=\"ex-head\">연속 사용 한도 = " + fmt(S.maxConsec) + "일</p>";
+      if (!(S.maxConsec > 0)) return t + "<p>0일이라 제한이 없습니다.</p>" + go("s10", "10장 사용 통제");
+      return t + "<p>나눠 신청해도 앞뒤로 이어진 본인 휴가를 합쳐 셉니다. 사이의 주말·공휴일은 이어 주되 일수에 넣지 않습니다. \"일반 연차 차감\" 종류만 셉니다.</p><p>예: " + CALC.consecExample() + "</p>" + go("s10", "10장 사용 통제");
+    },
+    promo: function () {
+      var t = head("연차 촉진 자동 발송", "promo");
+      if (!S.promo) return t + "<p>자동으로 보내지 않습니다. 인사관리자가 촉진 · 미사용 › 수동 발송에서만 보냅니다.</p>" + go("s13", "13장 연차 사용 촉진");
+      return t + "<p>발송 시기: " + CALC.promoMonthsText() + ". 매일 09:00에, 사용 기한이 고른 시기 안으로 들어오고 남은 연차가 있는 직원에게 앱 알림과 메일을 보냅니다. 휴직 중인 직원은 뺍니다.</p><p>예: " + CALC.promoExample() + "</p>" + go("s13", "13장 연차 사용 촉진");
+    },
+    awardAuto: function () {
+      var t = head("포상 신청 자동 승인", "awardAuto");
+      t += S.awardAuto ? "<p>직원이 포상을 신청하면 바로 승인되어 지금 연차 기간에 더해집니다. 단, 같은 항목을 그 기간에 이미 받았으면(회수 포함) 인사관리자 결재로 넘깁니다.</p>"
+        : "<p>직원의 포상 신청은 인사관리자가 관리 › 포상 결재에서 승인해야 더해집니다.</p>";
+      return t + go("s4", "4장 일반 포상");
+    },
+    blackout: function () {
+      var t = head("겹치는 기존 휴가 처리", "blackout");
+      t += S.blackout === "KEEP_APPROVED" ? "<p>금지 기간을 등록하거나 늘리면 겹치는 <strong>결재 대기 휴가는 자동 반려</strong>하고, <strong>승인된 휴가는 그대로</strong> 둡니다.</p>"
+        : "<p>금지 기간을 등록하거나 늘리면 겹치는 결재 대기 휴가는 자동 반려하고, <strong>승인된 휴가도 자동 취소</strong>해 연차를 돌려줍니다.</p>";
+      return t + "<p>오늘 전에 시작한 휴가는 건드리지 않습니다. 방식을 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.</p>" + go("s11", "11장 블랙아웃");
+    }
+  };
+  /** 설정 키 → 설명. 여러 칸이 한 설명을 같이 쓴다(회계 시작 월·일, 당겨쓰기 한도, 촉진 발송 시기) */
+  function explainFor(key) {
+    if (key === "fMonth" || key === "fDay") return EXPLAIN.fiscalStart();
+    if (key === "negLimit") return EXPLAIN.negative();
+    if (/^pm\d$/.test(key)) return EXPLAIN.promo();
+    if (TENURE_LABEL[key]) return EXPLAIN.tenure(key);
+    if (MODE_TYPES[key]) return explainMode(key);
+    if (ABS_TYPES[key]) return explainAbs(key);
+    return EXPLAIN[key] ? EXPLAIN[key]() : "";
+  }
+  /** 마지막으로 고른 설정. 그 설정이 든 묶음 아래에만 설명을 보인다 */
+  var explainKey = null;
+  var explainBoxes = Array.prototype.map.call(document.querySelectorAll("#s1-2 .set-group"), function (group) {
+    var box = document.createElement("div");
+    box.className = "set-explain";
+    box.hidden = true;
+    box.setAttribute("aria-live", "polite");
+    group.appendChild(box);
+    return box;
+  });
+  function renderExplain() {
+    var el = explainKey ? document.querySelector("#s1-2 [data-setting=\"" + explainKey + "\"]") : null;
+    var group = el ? el.closest(".set-group") : null;
+    explainBoxes.forEach(function (box) {
+      var mine = !!group && box.parentNode === group;
+      box.hidden = !mine;
+      box.innerHTML = mine ? explainFor(explainKey) : "";
+    });
+  }
   /* ---------- 화면 다시 그리기 ---------- */
   function render() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-show]"), function (el) {
@@ -1417,6 +1542,7 @@
     problems.forEach(function (p) { var li = document.createElement("li"); li.textContent = p; list.appendChild(li); });
     warn.hidden = problems.length === 0;
     renderChecks();
+    renderExplain();
   }
 
   /* ---------- 설정 입력 연결 ---------- */
@@ -1444,6 +1570,11 @@
     }
     el.addEventListener("change", onChange);
     if (el.type === "number") el.addEventListener("input", onChange);
+    // 고르기만 해도(칸에 들어가기, 스위치·목록 누르기) 그 설정의 설명을 보여 준다
+    el.addEventListener("focus", function () {
+      if (explainKey !== key) { explainKey = key; renderExplain(); }
+    });
+    el.addEventListener("change", function () { explainKey = key; renderExplain(); });
   });
   document.getElementById("reset-settings").addEventListener("click", function () {
     resetSettings();
