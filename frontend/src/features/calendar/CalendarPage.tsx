@@ -931,6 +931,14 @@ export default function CalendarPage() {
       {detailDate && (
         <DayDetailDialog
           date={detailDate}
+          absences={events
+            .filter((e) => e.source === "ABSENCE" && e.start === detailDate)
+            .map((e) => ({
+              id: e.id,
+              title: e.title,
+              colorHex: e.colorHex,
+              departmentName: deptNameById.get(e.departmentId ?? -1),
+            }))}
           canApply={canApply}
           applyLabel={ENTRY_MODES.find((m) => m.key === mode)?.menuLabel}
           onApply={applyFrom}
