@@ -3,13 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Award,
   Ban,
-  Building2,
   CalendarCog,
   CirclePause,
   ClipboardList,
   Gift,
   Inbox,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
@@ -33,7 +31,8 @@ import {
 
 /**
  * 운영 › 관리(2026-11-19 사용자 결정): 메뉴에는 "관리" 하나만 두고, 누르면 두 번째 사이드바(좁은 화면은 가로 탭)에
- * "결재"(예전 결재함의 탭들: 휴가 결재·포상 결재·휴직 결재)와 "관리"(사용자·부서·포상·휴직·휴가 관리, 블랙아웃)를 묶어 보여 준다.
+ * "결재"(예전 결재함의 탭들: 휴가 결재·포상 결재·휴직 결재)와 "관리"(휴가·포상·휴직 관리, 블랙아웃)를 묶어 보여 준다.
+ * 사용자 관리·부서 관리는 2026-11-20 사용자 요청으로 시스템 관리로 옮겼다(policyNav).
  * 같은 날 후속 요청으로 휴직 종류는 휴직 관리의 탭, 휴가 종류·포상 · 경조사 · 공가와 결재의 휴가 목록은 새 "휴가 관리"의 탭이 됐다.
  * 결재 주소는 예전 그대로다(/approvals?tab=…): 알림·메일이 이 주소로 연결한다. 옮긴 화면의 예전 주소
  * (/admin/policy?tab=types, /admin/leave-types, /approvals?tab=list …)는 새 주소로 바뀐다(PolicyPage, App, ApprovalsPage).
@@ -51,11 +50,9 @@ const APPROVAL_ICONS: Record<string, LucideIcon> = {
 /**
  * 관리 묶음. minRole 이상인 역할에게 보인다: 휴가 관리만 팀장 이상(팀장은 그 안의 휴가 목록 탭만, 2026-11-19 사용자 결정),
  * 나머지는 인사관리자·시스템 관리자만(예전 메뉴와 같은 권한). 순서는 2026-11-19 사용자 요청:
- * 사용자 → 부서 → 휴가 관리 → 포상 관리 → 휴직 관리 → 블랙아웃
+ * 휴가 관리 → 포상 관리 → 휴직 관리 → 블랙아웃(사용자·부서는 2026-11-20 시스템 관리로)
  */
 const MANAGE_ITEMS: { key: string; label: string; icon: LucideIcon; to: string; minRole: Role }[] = [
-  { key: "employees", label: "사용자 관리", icon: Users, to: "/admin/employees", minRole: "HR_ADMIN" },
-  { key: "departments", label: "부서 관리", icon: Building2, to: "/admin/departments", minRole: "HR_ADMIN" },
   // 휴가 종류·포상 · 경조사 · 공가(인사관리자 이상)·휴가 목록(팀장 이상) 탭
   { key: "leaves", label: "휴가 관리", icon: CalendarCog, to: LEAVES_PATH, minRole: "TEAM_LEAD" },
   // 일반 포상 지급·회수는 인사관리자·시스템 관리자만(2026-10-23 사용자 결정). 포상 신청 결재는 결재 › 포상 결재

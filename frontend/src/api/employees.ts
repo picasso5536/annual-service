@@ -18,7 +18,7 @@ export interface EmployeeCreate {
   name: string;
   /** 소속 부서. 팀장이면 맡을 부서(여럿 가능, 맡은 부서 모두에 소속), 그 밖은 하나(비우면 미배정) */
   departmentIds: number[];
-  /** 직급(시스템 › 직급 목록의 id). null 이면 없음 */
+  /** 직급(시스템 관리 › 직급 목록의 id). null 이면 없음 */
   positionId?: number | null;
   phone?: string;
   hireDate: string;

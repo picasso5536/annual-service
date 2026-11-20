@@ -34,7 +34,6 @@ import {
   LEAVE_MANAGE_TABS,
   LEAVES_PATH,
   MY_LEAVES_TABS,
-  POLICY_TABS,
   REPORT_TABS,
   SETTINGS_TABS,
   TEAM_TABS,
@@ -58,7 +57,7 @@ import LicenseBanner from "@/features/license/LicenseBanner";
 import ForcePasswordChangeDialog from "@/features/auth/ForcePasswordChangeDialog";
 import IdleLogoutWarning, { SessionTimer } from "@/components/IdleLogoutWarning";
 import { useUnsavedChangesStore } from "@/store/unsavedChanges";
-import { PolicySideNav } from "@/features/policy/policyNav";
+import { PolicySideNav, SystemNavTabs, isSystemNavPath, useSystemNav } from "@/features/policy/policyNav";
 
 interface NavItem {
   to: string;
@@ -69,11 +68,13 @@ interface NavItem {
   /** 메뉴 묶음: 업무, 운영, 계정(아래 내 이름 메뉴에서도 연다). 묶음마다 접고 펼 수 있다 */
   group: "work" | "admin" | "account";
   /**
-   * 운영 › 관리: 결재와 사용자·부서·포상·휴직·휴가 관리, 블랙아웃(2026-11-19 사용자 요청)을
+   * 운영 › 관리: 결재와 포상·휴직·휴가 관리, 블랙아웃(2026-11-19 사용자 요청)을
    * 두 번째 사이드바로 묶은 항목(adminNav.tsx).
    * 갈 곳(to)과 보일지는 역할에 따라 정해지고, 그 화면들 어디에 있든 선택된 것으로 칠한다
    */
   adminNav?: boolean;
+  /** 운영 › 시스템 관리: 사용자·부서 관리와 설정 탭들(policyNav.tsx). 그 화면들 어디에 있든 선택된 것으로 칠한다 */
+  systemNav?: boolean;
 }
 
 const NAV: NavItem[] = [
@@ -88,8 +89,9 @@ const NAV: NavItem[] = [
   // 팀장은 맡은 팀(하위 포함) 범위로 본다(2026-10-23 사용자 요청)
   { to: "/admin/reports", label: "리포트", icon: BarChart3, roles: ["TEAM_LEAD", "HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
   { to: "/admin/audit", label: "이벤트 로그", icon: ShieldCheck, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
-  // 시스템(예전 이름 시스템 설정, 2026-11-20 사용자 요청으로 바꿈)은 운영 묶음 맨 아래(2026-10-21 사용자 요청)
-  { to: "/admin/policy", label: "시스템", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin" },
+  // 시스템 관리(예전 이름 시스템 설정, 2026-11-20 사용자 요청으로 바꿈)는 운영 묶음 맨 아래(2026-10-21 사용자 요청).
+  // 같은 날 사용자 관리·부서 관리도 여기로(두 번째 사이드바의 "조직" 묶음, policyNav)
+  { to: "/admin/policy", label: "시스템 관리", icon: Settings, roles: ["HR_ADMIN", "SYSTEM_ADMIN"], group: "admin", systemNav: true },
   { to: "/settings", label: "개인 설정", icon: UserCog, group: "account" },
 ];
 
@@ -109,7 +111,7 @@ export default function AppLayout() {
     return !n.roles || hasAnyRole(...n.roles) ? [n] : [];
   });
   const { pathname } = useLocation();
-  const policySideNav = pathname === "/admin/policy";
+  const policySideNav = isSystemNavPath(pathname) && hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN");
   const adminPage = isAdminNavPath(pathname) && adminNav.sections.length > 0;
 
   const onLogout = async () => {
@@ -162,7 +164,7 @@ export default function AppLayout() {
         </div>
       )}
 
-      {/* 시스템 설정과 운영 › 관리는 넓은 화면에서 메뉴 오른쪽에 두 번째 사이드바를 둔다 */}
+      {/* 시스템 관리와 운영 › 관리는 넓은 화면에서 메뉴 오른쪽에 두 번째 사이드바를 둔다 */}
       {policySideNav && <PolicySideNav />}
       {adminPage && <AdminSideNav />}
 
@@ -202,6 +204,7 @@ export default function AppLayout() {
         <main className="p-4 lg:p-8">
           {/* 두 번째 사이드바를 숨기는 1280px 미만에서는 관리 항목을 화면 위 가로 탭으로 */}
           {adminPage && <AdminNavTabs className="mb-6 xl:hidden" />}
+          {policySideNav && <SystemNavTabs className="mb-6 xl:hidden" />}
           <Outlet />
         </main>
       </div>
@@ -234,6 +237,7 @@ function readCollapsed(key: string): boolean {
 /** 지금 주소가 이 메뉴 화면(또는 그 아래 화면)인지. 상단 위치 표시(Breadcrumb)와 같은 기준 */
 function isCurrent(item: NavItem, pathname: string): boolean {
   if (item.adminNav) return isAdminNavPath(pathname);
+  if (item.systemNav) return isSystemNavPath(pathname);
   return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
@@ -329,8 +333,8 @@ function NavItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
     </>
   );
   // "관리"는 결재·사용자·부서·포상·휴직 화면 어디에 있든 선택된 것으로 칠한다(주소 하나로 정할 수 없다)
-  if (item.adminNav) {
-    const active = isAdminNavPath(pathname);
+  if (item.adminNav || item.systemNav) {
+    const active = item.adminNav ? isAdminNavPath(pathname) : isSystemNavPath(pathname);
     return (
       <Link to={item.to} onClick={onNavigate} aria-current={active ? "page" : undefined} className={className(active)}>
         {content}
@@ -396,7 +400,6 @@ function SidebarSummary({ onNavigate }: { onNavigate: () => void }) {
 
 /** 탭(보기)이 있는 화면: 주소의 어떤 검색어로 탭을 고르는지 */
 const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> = {
-  "/admin/policy": { param: "tab", sections: POLICY_TABS },
   "/team": { param: "tab", sections: TEAM_TABS },
   "/calendar": { param: "view", sections: CALENDAR_VIEWS },
   "/admin/reports": { param: "tab", sections: REPORT_TABS },
@@ -410,7 +413,7 @@ const PAGE_SECTIONS: Record<string, { param: string; sections: PageSection[] }> 
 
 /**
  * 상단 왼쪽의 현재 위치: "개인 설정 > 기본 정보". 메뉴 이름 다음에 탭이 있는 화면이면 지금 탭을 붙인다.
- * 운영 묶음의 화면은 앞에 묶음 이름을 붙인다: "운영 > 시스템 > 연차 정책", "운영 > 리포트 > 연차현황표"
+ * 운영 묶음의 화면은 앞에 묶음 이름을 붙인다: "운영 > 시스템 관리 > 연차 정책", "운영 > 리포트 > 연차현황표"
  * (2026-11-19 사용자 결정). 운영 › 관리의 화면은 "운영 > 관리 > 결재 대기", "운영 > 관리 > 포상 관리 > 지급"처럼
  * 두 번째 사이드바 항목까지 쓴다("운영 > 관리 > 휴가 관리 > 휴가 목록"). 좁은 화면(휴대폰)에서는 메뉴 버튼과 알림 자리를 위해 숨긴다.
  */
@@ -418,6 +421,7 @@ function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const isManager = useAuthStore((s) => s.isManager);
+  const systemCurrent = useSystemNav().current;
   const item = items.find((n) => isCurrent(n, pathname));
   if (!item) return null;
   const crumbs: { label: string; to?: string }[] = [];
@@ -432,6 +436,10 @@ function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: {
       const sections = pathname === LEAVES_PATH ? leaveManageTabs(isManager()) : page?.sections;
       if (page && sections) crumbs.push({ label: sectionOf(sections, params.get(page.param)).label });
     }
+  } else if (item.systemNav) {
+    // 시스템 관리: "운영 > 시스템 관리 > 사용자 관리", "운영 > 시스템 관리 > 연차 정책"(두 번째 사이드바 항목까지)
+    crumbs.push({ label: item.label, to: item.to });
+    if (systemCurrent) crumbs.push({ label: systemCurrent.label });
   } else {
     crumbs.push({ label: item.label, to: item.to });
     const page = PAGE_SECTIONS[item.to];

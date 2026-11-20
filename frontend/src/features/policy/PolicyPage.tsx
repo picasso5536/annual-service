@@ -42,7 +42,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
@@ -104,9 +104,8 @@ export default function PolicyPage() {
 
 function PolicyTabs() {
   // ?tab=backup 처럼 주소로 탭을 열 수 있다(알림의 "백업 확인하기"). 탭 이름은 상단 위치 표시와 같이 쓴다
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const tab = sectionOf(POLICY_TABS, params.get("tab")).value;
-  const changeTab = (v: string) => setParams(v === "policy" ? {} : { tab: v }, { replace: true });
   // 한 번 연 탭은 다른 탭으로 옮겨도 숨기기만 하고 그대로 둔다: 저장하지 않은 입력이 탭을 옮기는 순간 사라졌다
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
@@ -118,24 +117,14 @@ function PolicyTabs() {
     );
   return (
     <div className="space-y-6">
-      {/* 1280px 미만: 화면 제목 + 가로 탭. 그 이상: 탭 목록은 두 번째 사이드바(PolicySideNav)라 고른 탭 이름·설명을 제목으로 */}
-      <div className="xl:hidden">
-        <h1 className="text-2xl font-bold">시스템</h1>
-        <p className="text-sm text-muted-foreground">연차 운영 정책과 직급·공휴일·자동 작업·백업을 설정합니다.</p>
-      </div>
+      {/* 탭 목록은 두 번째 사이드바(PolicySideNav, 1280px 미만은 화면 위 가로 탭 SystemNavTabs)라 고른 탭 이름·설명을 제목으로.
+          사용자·부서 관리와 같은 목록에서 고르므로 화면 안의 가로 탭은 없앴다(2026-11-20) */}
       {/* 제목 줄 오른쪽 주 버튼 자리는 휴가 종류 탭만 썼다: 그 탭이 관리 › 휴가 관리 › 휴가 종류로 옮겨 가며 그 화면으로(2026-11-19) */}
-      <div className="hidden xl:block">
+      <div>
         <h1 className="text-2xl font-bold">{sectionOf(POLICY_TABS, tab).label}</h1>
         <p className="text-sm text-muted-foreground">{policyTabMeta(tab).description}</p>
       </div>
-      <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList className="h-auto flex-wrap xl:hidden">
-          {POLICY_TABS.map((t) => (
-            <TabsTrigger key={t.value} value={t.value}>
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <Tabs value={tab}>
         {panel("policy", <PolicyTab />)}
         {panel("positions", <PositionTab />)}
         {panel("holidays", <HolidayTab />)}
