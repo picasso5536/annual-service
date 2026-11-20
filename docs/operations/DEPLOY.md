@@ -646,6 +646,7 @@ docker compose -f docker-compose.prod.yml logs backend | grep -i migrat   # DB �
 - ④에서 바뀌는 것은 묶음에 든 파일(`images.tar`, `docker-compose.prod.yml`, `install.sh`, `setup.sh`, `install-common.sh`)뿐이고 `.env`·`secrets/`·`backups/` 는 그대로 남습니다(`package-deploy.ps1` 이 이 셋이 묶음에 들어가지 않았는지 확인). `docker-compose.prod.yml` 을 직접 고쳐 썼다면 덮어써지므로 다시 고칩니다.
 - ⑤에서 앱이 켜지면서 Flyway 가 DB 구조 변경을 적용합니다(데이터 보존). DB 는 이미 있으므로 만들지 않습니다. 화면 수정도 같은 이미지에 들어 있어 따로 배포하지 않습니다.
 - backend 가 새로 만들어지지 않고 그대로면 `docker compose -f docker-compose.prod.yml up -d --force-recreate backend web` 으로 다시 만듭니다.
+- 2026-11-20 부터 컨테이너가 망 둘(`annual-leave_front`·`annual-leave_back`)로 나뉩니다(보안 점검 L8). 그 전 버전에서 바꾸면 ⑤가 세 컨테이너를 새로 만들어 새 망에 붙입니다(데이터는 그대로). 예전 망 `annual-leave_default` 는 남아 있어도 상관없고, 지우려면 `docker network rm annual-leave_default` 입니다(쓰는 컨테이너가 있으면 지워지지 않음). 확인: `docker network ls | grep annual-leave` 에 `front`·`back` 이 보이면 됩니다.
 - 브라우저에 예전 화면이 남아 보일 수 있으므로 확인은 시크릿 창에서 합니다. 업데이트 뒤 로그인이 풀리면 다시 로그인합니다.
 
 **되돌리기** — ⑥의 로그로 나뉩니다. 설치 폴더에서 실행합니다.
