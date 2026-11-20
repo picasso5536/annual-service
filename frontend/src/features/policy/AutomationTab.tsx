@@ -102,7 +102,7 @@ function JobList({ jobs }: { jobs: AutomationJob[] }) {
                     {j.name}
                     {JOB_TAB[j.key] && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
                   </p>
-                  <p className={cn("text-xs text-muted-foreground", TABLE_WRAP_TEXT)}>{j.description}</p>
+                  {/* 작업 설명(j.description)은 보이지 않는다: 줄을 눌러 들어가는 탭에 같은 내용이 있다(2026-11-20 사용자 요청) */}
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{j.schedule}</TableCell>
                 <TableCell>
