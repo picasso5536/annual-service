@@ -109,16 +109,12 @@ function JobList({ jobs }: { jobs: AutomationJob[] }) {
                   <Badge variant={STATE_LABEL[j.state].variant}>{STATE_LABEL[j.state].text}</Badge>
                 </TableCell>
                 <TableCell className="text-sm">
+                  {/* 마지막 실행은 시각과 결과만(실행 메시지 j.lastMessage 는 보이지 않는다, 2026-11-20 사용자 요청) */}
                   {j.lastStartedAt ? (
-                    <div className="space-y-1">
-                      <p className="flex items-center gap-2 whitespace-nowrap">
-                        <span className="text-muted-foreground">{formatDateTime(j.lastStartedAt)}</span>
-                        <LastResult job={j} />
-                      </p>
-                      {j.lastMessage && (
-                        <p className={cn("text-xs text-muted-foreground", TABLE_WRAP_TEXT)}>{j.lastMessage}</p>
-                      )}
-                    </div>
+                    <p className="flex items-center gap-2 whitespace-nowrap">
+                      <span className="text-muted-foreground">{formatDateTime(j.lastStartedAt)}</span>
+                      <LastResult job={j} />
+                    </p>
                   ) : (
                     <span className="text-muted-foreground">아직 실행 기록이 없습니다.</span>
                   )}
