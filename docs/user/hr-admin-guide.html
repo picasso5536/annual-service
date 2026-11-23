@@ -526,11 +526,11 @@
 
   <div class="card">
     <h3><span class="sub-num">6-1</span> 휴직 결재</h3>
-    <p>직원은 <span class="ui">내 휴가</span> › <span class="ui">휴직 신청</span>으로 휴직을 신청합니다(<a href="employee-guide.html#s7">사원 안내서 7장</a>). 휴직 기록은 두 번째 메뉴의 <span class="ui">휴직 결재</span>(결재 묶음, 예전 이름 휴직 목록)나 <span class="ui">휴직 관리</span>(관리 묶음)의 <span class="ui">휴직 관리</span> 탭에서 봅니다. 두 화면의 목록은 같고, 인사관리자에게는 전 직원의 휴직이 보입니다. <span class="ui">휴직 관리</span>에서도 결재할 수 있습니다.</p>
+    <p>직원은 <span class="ui">내 휴가</span> › <span class="ui">휴직 신청</span>으로 휴직을 신청합니다(<a href="employee-guide.html#s7">사원 안내서 7장</a>). 결재를 기다리는 휴직 신청은 두 번째 메뉴의 <span class="ui">휴직 결재</span>(결재 묶음)에 나옵니다. 확정·반려·철회·취소된 휴직까지 모든 기록은 <span class="ui">휴직 관리</span>(관리 묶음)의 <span class="ui">휴직 관리</span> 탭에서 봅니다. 인사관리자에게는 전 직원의 휴직이 보이고, <span class="ui">휴직 관리</span>에서도 결재할 수 있습니다.</p>
     <ul>
       <li>휴직 신청은 목록의 결재 대기 줄 끝 <span class="ui">승인</span>·<span class="ui">반려</span>로 결재하고, 순서는 <a href="team-lead-guide.html#s3">팀장 안내서 3-1</a>과 같습니다. 인사관리자는 모든 휴직 신청을 결재할 수 있고, 먼저 처리한 사람의 결재로 확정됩니다.</li>
       <li><span class="ui">휴직 승인</span> 창에는 승인하면 반려·취소될 그 직원의 휴가와 <span class="ui">연차 지급 변화 (비율 차감)</span>가 나옵니다. 처리할 휴가가 있으면 버튼이 <span class="ui">승인하고 N건 처리</span>로 바뀝니다. 반려는 사유를 꼭 적어야 합니다.</li>
-      <li>상태 보기는 처음에 <span class="ui">전체</span>입니다. 휴직 결재 요청 알림·메일의 바로가기로 들어오면 <span class="ui">결재 대기</span>로 열립니다. 오늘이 휴직 기간 안이면 상태 옆에 <span class="ui">휴직 중</span>이 붙습니다.</li>
+      <li><span class="ui">휴직 결재</span>에는 상태 보기가 없고 결재 대기 신청만 나옵니다. <span class="ui">휴직 관리</span> 탭의 상태 보기는 처음에 <span class="ui">전체</span>입니다. 오늘이 휴직 기간 안이면 상태 옆에 <span class="ui">휴직 중</span>이 붙습니다.</li>
       <li>상태의 <span class="ui">등록</span>은 인사관리자가 직접 등록한 휴직, <span class="ui">자동 승인</span>은 팀 자동 승인 설정으로 승인된 휴직입니다.</li>
       <li>가족돌봄휴직처럼 최대 기간이 "일"인 종류는 일수 옆에 <span class="ui">올해 같은 종류 N일 사용</span>이 나옵니다. 법은 한 해 합계(가족돌봄휴직 90일)로 정하지만 시스템은 한 번 신청만 막으니 합계를 보고 판단하세요.</li>
       <li>퇴사한 직원의 휴직 신청은 승인할 수 없습니다. 반려하세요.</li>
@@ -707,6 +707,8 @@
     <p>로그인, 휴가 신청·결재, 사용자 변경, 엑셀 내려받기, 설정 변경처럼 무엇을 바꾸거나 내려받은 활동이 남습니다. 화면을 열어 보기만 한 것(단순 조회)은 남지 않습니다. 화면에서 지울 수는 없지만, 백업으로 복원하면 기록도 그 백업 시점으로 되돌아가 그 뒤의 기록은 사라집니다(복원했다는 기록은 남습니다).</p>
     <figure class="shot"><a href="images/hr-admin/audit.png"><img src="images/hr-admin/audit.png" width="1680" height="900" loading="lazy" alt="이벤트 로그 화면. 번호, 시간, 사용자, 동작, 대상, 결과, 상세 열이 있습니다."></a><figcaption>이벤트 로그 화면</figcaption></figure>
     <ul>
+      <li>처음에는 최근 6개월 기록이 나옵니다. 위쪽 <span class="ui">시작일</span>·<span class="ui">종료일</span>을 바꾸거나 <span class="ui">최근 1개월</span> · <span class="ui">3개월</span> · <span class="ui">6개월</span> · <span class="ui">1년</span> 단추를 누릅니다. 한 번에 볼 수 있는 기간은 1년까지입니다.</li>
+      <li>1년보다 오래된 기록은 <span class="ui">연도 고르기</span>에서 연도를 고르면 그해 1월 1일 ~ 12월 31일이 채워집니다. 검색어는 고른 기간 안에서만 찾습니다.</li>
       <li>맨 앞 <span class="ui">번호</span> 칸은 기록마다 붙는 번호입니다. 나중에 남은 기록일수록 크고, 중간 번호가 빠질 수 있습니다.</li>
       <li>검색창에 단어를 여러 개 넣으면 모두 맞는 기록만 나옵니다. 예: <code>김인사 로그인 실패</code></li>
       <li>동작·대상은 화면에 보이는 한글로 찾습니다(예: <code>로그인</code>, <code>휴가</code>). 결과는 <code>성공</code>/<code>실패</code>로 찾습니다.</li>
