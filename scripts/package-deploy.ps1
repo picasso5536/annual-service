@@ -176,8 +176,8 @@ try {
   $m = [regex]::Match($composeText, '(?m)^\s*image:\s*(postgres:\S+)\s*$')
   if (-not $m.Success) { throw 'docker-compose.prod.yml 에서 postgres 이미지 줄(image: postgres:…)을 찾지 못했습니다.' }
   $PgImage = $m.Groups[1].Value
-  Invoke-Native "백엔드 이미지 만들기($BackendImage)" { docker build -t $BackendImage backend }
-  Invoke-Native "웹 이미지 만들기($WebImage)" { docker build -t $WebImage frontend }
+  Invoke-Native "백엔드 이미지 만들기($BackendImage)" { docker build --pull -t $BackendImage backend }
+  Invoke-Native "웹 이미지 만들기($WebImage)" { docker build --pull -t $WebImage frontend }
   Invoke-Native "DB 이미지 받기($PgImage)" { docker pull $PgImage }
 
   # ---- 5. 묶음 폴더 준비 ---------------------------------------------
