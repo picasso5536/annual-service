@@ -531,7 +531,11 @@ function DepartmentDialog({
                   mode.type === "create"
                     ? `'${name}' 부서를 추가할까요?`
                     : mode.type === "edit"
-                      ? (lead?.title ?? `'${name}' 부서로 저장할까요?`)
+                      ? (lead?.title ??
+                        // 이름만 바꾸면 바뀌기 전 → 뒤를 보여 준다(2026-11-23 UI 테스트 피드백)
+                        (nameChanged
+                          ? `"${mode.dept.name} → ${name.trim()}"으로 이름을 변경할까요?`
+                          : `'${name}' 부서로 저장할까요?`))
                       : `'${mode.dept.name}' 부서를 이동할까요?`,
                 description:
                   mode.type === "edit" && lead

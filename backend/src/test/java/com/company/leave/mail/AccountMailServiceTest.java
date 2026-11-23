@@ -85,6 +85,25 @@ class AccountMailServiceTest {
         assertThat(part(message, "text/html")).contains(BASE_URL + "/reset-password?token=abc-DEF_123");
     }
 
+    // 첫 비밀번호 변경 전 비밀번호 찾기 안내(2026-11-23 UI 테스트 피드백)도 다른 계정 메일처럼 본인 주소로 두 본문을 보낸다
+    // (안내 문구 자체는 AccountMailTemplatesTest 가 본다)
+    @Test
+    @DisplayName("첫 비밀번호 변경 전 안내 메일은 본인에게 로그인 주소를 담아 보낸다")
+    void firstPasswordGuideMailGoesToOwnerWithLoginUrl() throws Exception {
+        // given: 실제 MimeMessage 를 만들어 주는 가짜 발송기
+        stubMimeMessage();
+
+        // when: 홍길동 안내 이벤트를 처리한다
+        service().onFirstPasswordGuide(new AccountMailEvents.FirstPasswordGuide(TO, "홍길동"));
+
+        // then: 받는 사람·제목과, 글자·HTML 두 본문의 로그인 주소(재설정 링크 없음)
+        MimeMessage message = sentMail();
+        assertThat(addresses(message.getAllRecipients())).containsExactly(TO);
+        assertThat(message.getSubject()).contains("임시 비밀번호로 먼저 로그인");
+        assertThat(part(message, "text/plain")).contains(BASE_URL + "/login").doesNotContain("reset-password");
+        assertThat(part(message, "text/html")).contains(BASE_URL + "/login");
+    }
+
     // 메일은 커밋 뒤에 보내므로 여기서 예외가 나도 되돌릴 것이 없다. 메일 서버 장애가 오류로 번지면 안 된다(개발 문서 12장)
     @Test
     @DisplayName("SMTP 발송에 실패해도 예외를 던지지 않는다")
@@ -114,8 +133,8 @@ class AccountMailServiceTest {
     @Test
     @DisplayName("발송은 트랜잭션 커밋 후 비동기로 실행된다")
     void sendsAsyncAfterCommit() throws NoSuchMethodException {
-        // when & then: 두 처리 메서드 모두 @Async 이고 커밋 후(AFTER_COMMIT) 이벤트 리스너다
-        for (String name : new String[] {"onAccountCreated", "onPasswordReset"}) {
+        // when & then: 세 처리 메서드 모두 @Async 이고 커밋 후(AFTER_COMMIT) 이벤트 리스너다
+        for (String name : new String[] {"onAccountCreated", "onPasswordReset", "onFirstPasswordGuide"}) {
             Method method = findMethod(name);
             assertThat(method.getAnnotation(Async.class)).as(name + " @Async").isNotNull();
             TransactionalEventListener listener = method.getAnnotation(TransactionalEventListener.class);

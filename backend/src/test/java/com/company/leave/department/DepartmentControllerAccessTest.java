@@ -113,7 +113,7 @@ class DepartmentControllerAccessTest {
         verify(service, never()).update(anyLong(), any());
         verify(service, never()).move(anyLong(), any());
         verify(service, never()).delete(anyLong());
-        verify(employeeService, never()).assignDepartmentLead(any(), any(), any(), anyBoolean());
+        verify(employeeService, never()).assignDepartmentLead(any(), any(), anyBoolean());
     }
 
     // 시스템 관리자는 HR 과 같은 권한이다. 제한이 너무 좁아 관리자까지 막지 않는지 본다.
@@ -138,8 +138,8 @@ class DepartmentControllerAccessTest {
         verify(service, times(2)).update(eq(5L), any());
         verify(service, times(2)).move(eq(5L), any());
         verify(service, times(2)).delete(5L);
-        // then: 팀장 지정은 로그인한 사람(1번)·부서 5·고른 사람 7·교체 확인으로 불린다
-        verify(employeeService, times(2)).assignDepartmentLead(1L, 5L, 7L, true);
+        // then: 팀장 지정은 부서 5·고른 사람 7·교체 확인으로 불린다
+        verify(employeeService, times(2)).assignDepartmentLead(5L, 7L, true);
     }
 
     // 이름 없는 부서는 트리·필터·리포트 경로에서 구분할 수 없다. 공백만 있는 이름도 빈 이름으로 본다.

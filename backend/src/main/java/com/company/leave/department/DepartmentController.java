@@ -4,7 +4,6 @@ import com.company.leave.common.dto.ApiResponse;
 import com.company.leave.department.dto.DepartmentRequests;
 import com.company.leave.department.dto.DepartmentResponse;
 import com.company.leave.employee.EmployeeService;
-import com.company.leave.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -63,7 +62,7 @@ public class DepartmentController {
     @PutMapping("/{id}/lead")
     public ApiResponse<Void> assignLead(
             @PathVariable Long id, @RequestBody DepartmentRequests.AssignLead req) {
-        employeeService.assignDepartmentLead(SecurityUtils.currentEmployeeId(), id, req.employeeId(), req.replacesLead());
+        employeeService.assignDepartmentLead(id, req.employeeId(), req.replacesLead());
         return ApiResponse.ok();
     }
 
