@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
 
+import com.company.leave.audit.AuditLogPartitions;
 import com.company.leave.audit.AuditService;
 import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -96,7 +98,8 @@ class RestoreIntegrationTest {
                 new DbTarget(PG.getHost(), PG.getMappedPort(5432), PG.getDatabaseName(), PG.getUsername(),
                         PG.getPassword()), Clock.system(ZoneId.of("Asia/Seoul")), version, JSON);
         restore = new RestoreService(backups, maintenance, version, version, jdbc, ds, mock(AuditService.class),
-                mock(BackupMessenger.class), mock(ApplicationEventPublisher.class), TestCrypto.cipher());
+                mock(BackupMessenger.class), mock(ApplicationEventPublisher.class), TestCrypto.cipher(),
+                new AuditLogPartitions(jdbc));
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2026-12-24', '2026-12-31', '원래 데이터')");
     }
 
@@ -293,6 +296,30 @@ class RestoreIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM backup_settings", Integer.class)).isEqualTo(1);
         assertThat(maintenance.isActive()).isFalse();
         assertThat(count(Kind.PRE_RESTORE)).isEqualTo(1);
+    }
+
+    // 지난해에 만든 백업(V39 파티셔닝 뒤)에는 올해 이벤트 로그 칸이 없을 수 있다. DEFAULT 칸이 없어 그대로 두면
+    // 복원 기록부터 저장되지 않으므로 복원 직후 올해·내년 칸을 만들어야 한다.
+    @Test
+    @DisplayName("올해 이벤트 로그 칸이 없는 백업을 복원하면 올해와 내년 칸을 만든다")
+    void restoreCreatesMissingAuditLogPartitions() {
+        // given: 최신 구조에서 올해·내년 칸을 지우고 지난해 칸만 둔 백업(지난해에 만든 백업과 같은 모양)
+        flyway.migrate();
+        int thisYear = LocalDate.now(ZoneId.of("Asia/Seoul")).getYear();
+        jdbc.execute("DROP TABLE " + AuditLogPartitions.partitionName(thisYear));
+        jdbc.execute("DROP TABLE " + AuditLogPartitions.partitionName(thisYear + 1));
+        jdbc.execute(AuditLogPartitions.createSql(thisYear - 1));
+        BackupFile backup = backups.backup(Kind.MANUAL);
+
+        // when: 그 백업으로 복원
+        restore.restore(backup.fileName(), Source.BACKUP, 1L, "관리자");
+
+        // then: 지난해·올해·내년 칸이 붙어 있고, 지금 시각 기록이 저장된다
+        assertThat(jdbc.queryForList("SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
+                + "WHERE i.inhparent = 'audit_logs'::regclass", String.class)).contains(
+                AuditLogPartitions.partitionName(thisYear - 1), AuditLogPartitions.partitionName(thisYear),
+                AuditLogPartitions.partitionName(thisYear + 1));
+        assertThat(jdbc.update("INSERT INTO audit_logs (action) VALUES ('AFTER_RESTORE')")).isEqualTo(1);
     }
 
     /** 코드에 들어 있는 마지막 마이그레이션 버전(새 마이그레이션을 더해도 테스트를 고치지 않게). */
