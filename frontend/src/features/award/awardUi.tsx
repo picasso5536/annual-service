@@ -61,6 +61,13 @@ export function awardHandling(a: Award): string {
   return "인사관리자 결재 대기";
 }
 
+/** 처리 내용 한 줄에서 사유를 뺀 것(내 휴가 › 포상 목록: 사유는 상세 창에서 본다) */
+export function awardHandler(a: Award): string {
+  if (a.status === "REVOKED") return `${a.revokedByName ?? "-"} 회수`;
+  if (a.status === "REJECTED") return `${a.decidedByName ?? "-"} 반려`;
+  return awardHandling(a);
+}
+
 /** 신청·지급 구분 */
 export function awardKindLabel(a: Award): string {
   return AWARD_KIND_LABEL[a.kind];

@@ -20,8 +20,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { invalidateLeaveData } from "@/lib/invalidate";
+import { formatDateTime } from "@/lib/dateFormat";
 import { formatDays } from "@/lib/leaveFormat";
-import { AwardItemCell, AwardStatusBadge, TEXTAREA_CLASS, awardHandling, awardKindLabel, dateOf } from "./awardUi";
+import type { Award } from "@/api/awards";
+import { AwardStatusBadge, TEXTAREA_CLASS, awardHandler, awardKindLabel, dateOf } from "./awardUi";
 
 /** 줄 안의 철회 버튼: 상태 배지와 같은 높이 */
 const ROW_BUTTON = "h-[22px] px-2 py-0";
@@ -30,11 +32,14 @@ const ROW_BUTTON = "h-[22px] px-2 py-0";
  * 내 휴가 › 포상: 내 포상 기록(신청·지급). 승인·지급되면 지금 연차 기간 잔여에 더해진다(휴가를 쓰는 신청이 아니다).
  * 결재는 인사관리자가 하고, 결재 대기는 본인이 철회할 수 있다(2026-10-23 사용자 결정). 신청 버튼은 탭 안이 아니라
  * 페이지 위 "휴가 신청" 옆에 있다(2026-10-26 사용자 요청: 탭을 눌러야 보여서 불편).
+ * 목록에는 포상 항목(이름·일수)과 처리자만 두고, 사유·항목 설명·반려/회수 사유는 줄을 누르면 뜨는 상세 창에서 본다
+ * (신청 내역의 휴가 상세와 같은 방식, 2026-11-23 사용자 요청).
  */
 export default function MyAwardsTab() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
+  const [detail, setDetail] = useState<Award | null>(null);
   const { data: awards = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["awards", "me"],
     queryFn: awardApi.mine,
@@ -71,20 +76,31 @@ export default function MyAwardsTab() {
             <TableBody>
               {awards.length > 0 ? (
                 awards.map((a) => (
-                  <TableRow key={a.id}>
+                  <TableRow
+                    key={a.id}
+                    tabIndex={0}
+                    aria-label={`${a.itemName} ${dateOf(a.createdAt)} 상세 보기`}
+                    className="cursor-pointer"
+                    onClick={() => setDetail(a)}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault();
+                        setDetail(a);
+                      }
+                    }}
+                  >
                     <TableCell className="whitespace-nowrap text-muted-foreground">{dateOf(a.createdAt)}</TableCell>
                     <TableCell className="whitespace-nowrap">{awardKindLabel(a)}</TableCell>
-                    <TableCell className="max-w-[280px]">
-                      <AwardItemCell award={a} />
-                      {a.reason && <p className="truncate text-xs text-muted-foreground">사유: {a.reason}</p>}
+                    <TableCell className="max-w-[280px] truncate font-medium" title={a.itemName}>
+                      {a.itemName} <span className="font-normal text-muted-foreground">{formatDays(a.days)}일</span>
                     </TableCell>
                     <TableCell>
                       <AwardStatusBadge award={a} />
                     </TableCell>
                     <TableCell className="max-w-[240px] truncate text-sm text-muted-foreground">
-                      {awardHandling(a)}
+                      {awardHandler(a)}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       {a.status === "PENDING" && (
                         <Button
                           size="sm"
@@ -120,7 +136,70 @@ export default function MyAwardsTab() {
           </Table>
         </CardContent>
       </Card>
+      {detail && <AwardDetailDialog award={detail} onClose={() => setDetail(null)} />}
     </div>
+  );
+}
+
+/** 처리자·처리 일시 줄 이름 */
+function handledLabel(a: Award): string {
+  if (a.status === "REVOKED") return "회수";
+  if (a.status === "REJECTED") return "반려";
+  return a.kind === "GRANT" ? "지급" : "승인";
+}
+
+/**
+ * 포상 한 건의 상세(내 휴가 › 포상에서 줄을 누르면): 구분·항목·일수, 상태, 신청 사유, 처리자와 반려·회수 사유.
+ * 목록에는 한 줄로 들어가는 것만 두고 길어질 수 있는 사유는 여기서 본다(휴가 상세 LeaveDetailDialog 와 같은 모양).
+ */
+function AwardDetailDialog({ award: a, onClose }: { award: Award; onClose: () => void }) {
+  const handled = a.status === "APPROVED" || a.status === "REJECTED" || a.status === "REVOKED";
+  const rows: { label: string; value: React.ReactNode }[] = [
+    { label: "구분", value: awardKindLabel(a) },
+    { label: "포상 항목", value: `${a.itemName} ${formatDays(a.days)}일` },
+    ...(a.itemDescription ? [{ label: "항목 설명", value: a.itemDescription }] : []),
+    { label: "상태", value: <AwardStatusBadge award={a} /> },
+    { label: a.kind === "GRANT" ? "지급 일시" : "신청 일시", value: formatDateTime(a.createdAt) },
+    { label: "사유", value: a.reason || "-" },
+  ];
+  if (a.appliedYear != null) rows.push({ label: "더한 기간", value: `${a.appliedYear}년 연차 기간` });
+  if (a.status === "APPROVED" && a.autoApproved) {
+    rows.push({ label: "처리자", value: "없음 (자동 승인)" });
+  } else if (handled) {
+    const name = a.status === "REVOKED" ? a.revokedByName : a.decidedByName;
+    rows.push({ label: "처리자", value: `${name ?? "-"} (${handledLabel(a)})` });
+  } else {
+    rows.push({ label: "처리자", value: a.status === "PENDING" ? "아직 처리 전 (인사관리자 결재 대기)" : "- (신청자 철회)" });
+  }
+  const handledAt = a.status === "REVOKED" ? a.revokedAt : a.decidedAt;
+  if (handled && handledAt) rows.push({ label: `${handledLabel(a)} 일시`, value: formatDateTime(handledAt) });
+  if (a.status === "REJECTED") rows.push({ label: "반려 사유", value: a.rejectReason || "-" });
+  if (a.status === "REVOKED") rows.push({ label: "회수 사유", value: a.revokeReason || "-" });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>포상 상세</DialogTitle>
+          <DialogDescription>
+            {a.itemName} · {dateOf(a.createdAt)}
+          </DialogDescription>
+        </DialogHeader>
+        <dl className="divide-y rounded-md border text-sm">
+          {rows.map((r) => (
+            <div key={r.label} className="grid grid-cols-[96px_1fr] gap-3 px-3 py-2">
+              <dt className="text-muted-foreground">{r.label}</dt>
+              <dd className="min-w-0 whitespace-pre-wrap break-words">{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            닫기
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
