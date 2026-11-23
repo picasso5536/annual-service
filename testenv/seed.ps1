@@ -62,9 +62,9 @@ $TestPassword = "qwer1234"
 $TestHash = '$2a$10$QEKgCyX0DtaISNPCePtV8epv0lo68xTAxKV1NPB4R7l8.5mHVeX/u'
 
 # 처음 관리 계정(V1 이 만듦: admin / admin1234!)은 첫 로그인 때 아이디·비밀번호를 함께 바꿔야 다른 API 를 쓸 수 있다(2026-11-12).
-# 테스트 환경은 아래 아이디로 바꾼다(README 계정 표). 새 비밀번호는 규칙을 지켜야 해서 잠깐 $AdminTempPassword 로 바꾼 뒤
+# 테스트 환경은 아래 아이디로 바꾼다(README 계정 표). admin 이 들어간 아이디는 거절되므로(2026-11-23) sysadmin 이 아니라 sysop 이다. 새 비밀번호는 규칙을 지켜야 해서 잠깐 $AdminTempPassword 로 바꾼 뒤
 # 다른 테스트 계정처럼 DB 에서 qwer1234 로 맞춘다
-$AdminLoginId = "sysadmin"
+$AdminLoginId = "sysop"
 $AdminInitialPassword = "admin1234!"
 $AdminTempPassword = "Testenv-1234!"
 
