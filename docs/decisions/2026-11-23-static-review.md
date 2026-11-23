@@ -366,7 +366,7 @@
 - `docs/policy/policy-overview.md:173` 과 체크리스트(`functional-test-checklist.md:53`, `…-2026-10-23.md:67`)는 "휴가 승인 안내"로 적는다. 코드는 "[연차관리] 홍길동님의 일정 (날짜)"이다(`mail/LeaveMailTemplates.java:497-502`). 같은 문서 357행과도 어긋난다(11-10 D11 이 남은 것).
 
 **D9. 그 밖**
-- `CLAUDE.md:81` "The README's `SUPER_ADMIN` is outdated": README 에 이제 그 글자가 없다.
+- `CLAUDE.md:83` "The README's `SUPER_ADMIN` is outdated": README 에 이제 그 글자가 없다.
 - 개발자 문서 `/api/auth` 표(3598행 근처)에 `/idle-logout`, `/password-reset/check`·`/confirm` 이 없다(11-12 D28 이 남은 것).
 - 개발자 문서 2428행 근처: "로그인 거부(휴직 중)" 기록의 `actor_id` 는 비어 있지 않고 그 직원 ID 다(`auth/AuthService.java:199`).
 - 개발자 문서에 내 휴가 › 포상 탭과 상세 창(cd700965), "팀장을 겸하지 않는 인사관리자는 최상위 부서 소속" 규칙이 없다.
