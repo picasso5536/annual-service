@@ -64,11 +64,13 @@ check_install_perms() {
        .env 나 secrets/ 의 주인이 root 가 아니면 다른 계정이 만든 것일 수 있습니다. 내용을 확인한 뒤 chown root:root $inst/.env, chown -R root:root $inst/secrets
        (backups/ 는 앱 계정 uid 10001 소유가 맞으므로 주인을 바꾸지 않습니다. 자세한 순서: DEPLOY.md 6장)"
   fi
-  # 설치 폴더를 품은 폴더(보통 /home/annual-leave)를 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있다. 알리기만 한다
+  # 설치 폴더를 품은 폴더(보통 /home/annual-leave)를 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기해
+  # root 가 실행할 스크립트를 넣어 둘 수 있다. 설치 폴더 안 파일과 같이 멈춘다
   parent="$(dirname -- "$inst")"
   if ! root_only_writable "$parent"; then
-    c_warn "설치 폴더를 품은 폴더($parent)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있습니다($(stat -c '주인 %U, 권한 %a' -- "$parent" 2>/dev/null || echo '확인 못 함'))."
-    c_warn "그 계정이 설치 폴더를 통째로 바꿔 둘 수 있습니다. 서버 담당자와 확인하고 root 소유·755 로 맞추기를 권합니다: chown root:root $parent && chmod 755 $parent"
+    c_err "설치 폴더를 품은 폴더($parent)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있어 멈춥니다(아무것도 바꾸지 않았습니다): $(stat -c '주인 %U, 권한 %a' -- "$parent" 2>/dev/null || echo '확인 못 함')"
+    die "그 계정이 설치 폴더를 통째로 바꿔 둘 수 있습니다. 설치 폴더 안 파일을 다른 계정이 바꾸지 않았는지 확인한 뒤(걱정되면 설치 묶음을 tar --no-same-owner --no-same-permissions -xf 로 다시 풀어 덮어씀) root 로 바로잡고 다시 실행하세요:
+       chown root:root $parent && chmod 755 $parent   (DEPLOY.md 6장)"
   fi
   return 0
 }

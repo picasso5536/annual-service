@@ -224,7 +224,7 @@ ls -l annual-leave                   # images.tar · docker-compose.prod.yml · 
 - **설치 폴더는 `/home/annual-leave/annual-leave` 입니다.** `.env`·`secrets/`·`backups/` 도 이 안에 생깁니다.
 - 설치 폴더 이름 `annual-leave` 는 바꾸지 않고, 설치한 뒤에는 옮기지 않습니다. Docker 가 DB 볼륨 이름(`annual-leave_pgdata`)을 폴더 이름에서 만들기 때문에, 이름이 바뀌면 기존 DB 를 찾지 못합니다.
 - 압축은 반드시 `/home/annual-leave` 에서 풉니다. 이미 있는 사용자 홈 위에 `tar xf … -C /home` 처럼 풀면 묶음의 `annual-leave/` 가 그 홈 폴더 자체에 겹쳐 풀립니다. root 의 `cd ~` 는 `/root` 이므로 `~` 에서 풀지 않습니다.
-- `/home/annual-leave` 도 root 소유·755 여야 합니다(2장에서 root 가 `mkdir` 로 만들면 그렇게 됨). 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 `install.sh`·`setup.sh` 가 경고합니다.
+- `/home/annual-leave` 도 root 소유·755 여야 합니다(2장에서 root 가 `mkdir` 로 만들면 그렇게 됨). 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 `install.sh`·`setup.sh` 가 멈춥니다.
 
 **예전 묶음을 이미 푼 서버** — 2026-11-20 전에 만든 묶음을 옵션 없이 `tar xf` 로 풀었으면 설치 폴더가 `drwxrwxrwx`, 파일이 `-rw-rw-rw-` 로 남아 있습니다. 서버에 root 말고 다른 계정이 있으면 그 계정이 파일을 고치지 않았는지 먼저 확인하고(걱정되면 새 묶음을 위 명령으로 다시 풀어 덮어씀), root 로 바로잡습니다.
 ```bash
@@ -1005,7 +1005,7 @@ ufw enable
 | `setup.sh` 가 "DB 볼륨(…)이 반쯤 만들어진 채로 남아 있습니다"로 멈춤 | DB 만들기가 도중에 끊겼습니다. 데이터가 없는 새 설치라면 `docker compose -f docker-compose.prod.yml rm -sf postgres && docker volume rm annual-leave_pgdata` 뒤 `bash setup.sh init-db`(11-4) |
 | `setup.sh` 가 "DB 를 만들지 못했습니다"로 멈춤 | DB 가 3분 안에 켜지지 않았습니다. 함께 나온 로그 마지막 30줄로 원인을 보고, `docker volume rm annual-leave_pgdata` 뒤 `bash setup.sh init-db` 로 다시 만듭니다(같은 이름·사용자·비밀번호를 씀) |
 | `install.sh`·`setup.sh` 가 "다른 계정이 고칠 수 있어 멈춥니다"로 멈춤 | 설치 폴더·스크립트·compose·`.env`·`secrets/` 중 주인이 root 가 아니거나 그룹·다른 사람이 쓸 수 있는 것이 있습니다(나온 목록). 예전 묶음을 옵션 없이 푼 경우입니다. 6장 "예전 묶음을 이미 푼 서버"대로 바로잡고 다시 실행합니다 |
-| "설치 폴더를 품은 폴더(…)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있습니다" 경고 | `/home/annual-leave` 를 다른 계정이 쓸 수 있습니다. 서버 담당자와 확인하고 `chown root:root /home/annual-leave && chmod 755 /home/annual-leave` |
+| "설치 폴더를 품은 폴더(…)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있어 멈춥니다" | `/home/annual-leave` 를 다른 계정이 쓸 수 있습니다. 설치 폴더 안 파일이 바뀌지 않았는지 확인한 뒤(걱정되면 6장 명령으로 묶음을 다시 풂) `chown root:root /home/annual-leave && chmod 755 /home/annual-leave` 하고 다시 실행합니다 |
 | "uid 10001 계정(…)이 있습니다" 경고 | 그 계정도 백업 폴더를 읽을 수 있습니다. 누가 쓰는 계정인지 서버 담당자와 확인합니다(13장) |
 | "남은 임시 폴더를 지웠습니다" / "남은 임시 컨테이너(leave-postgres-init)를 멈추고 지웠습니다" 경고 | 지난번 `setup.sh` 의 DB 만들기가 도중에 강제로 끝났습니다. 남은 평문 임시 파일과 임시 컨테이너를 지운 것이므로 그대로 이어 갑니다. DB 볼륨 상태는 `setup.sh` 가 이어서 확인합니다(11-4) |
 | `install.sh`·`setup.sh` 가 `BACKUP_DIR(…)` 로 멈춤 | 백업 폴더로 쓸 수 없는 경로입니다(시스템 폴더, 설치 폴더나 그 상위, 파일이 든 남의 폴더 등). 아무것도 바뀌지 않았습니다. `.env` 의 `BACKUP_DIR` 을 비우거나 백업 전용 폴더로 고친 뒤 다시 실행합니다(13장) |
