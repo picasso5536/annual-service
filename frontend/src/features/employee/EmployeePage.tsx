@@ -231,7 +231,7 @@ export default function EmployeePage() {
             open={exporting}
             onOpenChange={setExporting}
             title="사용자 엑셀 내려받기"
-            summary="전 직원의 이메일·이름·부서·직급·전화번호·입사일·권한"
+            summary="전 직원의 이메일·이름·부서·직급·전화번호·입사일·권한·상태"
             onDownload={employeeApi.exportExcel}
           />
           <Button onClick={() => setCreating(true)}>

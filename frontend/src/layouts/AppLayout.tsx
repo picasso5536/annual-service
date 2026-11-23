@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -115,9 +115,10 @@ export default function AppLayout() {
     if (n.adminNav) return adminNav.landing ? [{ ...n, to: adminNav.landing }] : [];
     return !n.roles || hasAnyRole(...n.roles) ? [n] : [];
   });
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const policySideNav = isSystemNavPath(pathname) && hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN");
   const adminPage = isAdminNavPath(pathname) && adminNav.sections.length > 0;
+  const headerRef = useHeaderNoticeFit(pathname + search);
 
   const onLogout = async () => {
     // 저장 안 한 설정이 있으면 로그아웃(세션 종료) 전에 묻는다: 로그아웃 뒤에는 저장할 수 없다
@@ -183,7 +184,7 @@ export default function AppLayout() {
 
       {/* Main */}
       <div className={cn("transition-[padding]", mainContentPadding(mainCollapsed, policySideNav || adminPage, secondCollapsed))}>
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur lg:px-8">
+        <header ref={headerRef} className="group/header sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur lg:px-8">
           <Button
             variant="ghost"
             size="icon"
@@ -207,8 +208,9 @@ export default function AppLayout() {
             {mainCollapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
           </Button>
           <Breadcrumb items={visibleNav} adminCurrent={adminNav.current} />
-          {/* 빈 곳을 채우고 알림 안내는 오른쪽 끝(벨 바로 옆)에 붙인다. 좁으면 안내 글자가 줄어든다 */}
-          <div className="flex min-w-0 flex-1 items-center justify-end">
+          {/* 현재 위치가 빈 곳을 채우고 알림 안내는 오른쪽 끝(벨 바로 옆)에 붙는다. 좁으면 현재 위치가 먼저 줄고,
+              그래도 모자라면 안내가 짧은 모양으로 바뀐다(fitHeaderNotice) */}
+          <div className="ml-auto flex shrink-0 items-center">
             <UnreadNotice onOpen={() => setBellOpen(true)} />
           </div>
           <NotificationBell open={bellOpen} onOpenChange={setBellOpen} />
@@ -518,51 +520,110 @@ function Breadcrumb({ items, adminCurrent }: { items: NavItem[]; adminCurrent: {
     const sections = item.to === "/admin/reports" ? reportTabs(!isManager()) : page?.sections;
     if (page && sections) crumbs.push({ label: sectionOf(sections, params.get(page.param)).label });
   }
+  const last = crumbs[crumbs.length - 1];
+  // 자리가 모자라면 앞 단계부터 줄인다("운… › 관… ›"). 마지막(지금 화면)은 줄이지 않고, 그것만으로도 넘칠 때만 "…"로 자른다.
+  // 전체 경로는 마우스를 올리면 보인다(2026-11-23 사용자 요청: 긴 경로가 알림 안내를 밀어내 "확인하…"로 잘렸다)
   return (
-    <nav aria-label="현재 위치" className="hidden min-w-0 shrink items-center gap-1.5 text-sm sm:flex">
+    <nav
+      aria-label="현재 위치"
+      title={crumbs.map((c) => c.label).join(" › ")}
+      className="hidden min-w-0 flex-1 items-center gap-1.5 text-sm sm:flex"
+    >
       <item.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-      {crumbs.map((c, i) =>
-        i === crumbs.length - 1 ? (
-          <span key={i} className="truncate font-medium" aria-current="page">
-            {c.label}
-          </span>
-        ) : (
-          <span key={i} className="contents">
-            {c.to ? (
-              <Link to={c.to} className="truncate text-muted-foreground hover:text-foreground hover:underline">
-                {c.label}
-              </Link>
-            ) : (
-              <span className="truncate text-muted-foreground">{c.label}</span>
-            )}
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </span>
-        ),
+      {crumbs.length > 1 && (
+        <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+          {crumbs.slice(0, -1).map((c, i) => (
+            <span key={i} className="contents">
+              {c.to ? (
+                <Link to={c.to} className="min-w-0 truncate text-muted-foreground hover:text-foreground hover:underline">
+                  {c.label}
+                </Link>
+              ) : (
+                <span className="min-w-0 truncate text-muted-foreground">{c.label}</span>
+              )}
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </span>
+          ))}
+        </span>
       )}
+      {/* 앞 아이콘·간격 두 개(1.75rem)를 빼고 남는 폭까지만: 그보다 길면 이것도 "…" */}
+      <span className="max-w-[calc(100%-1.75rem)] shrink-0 truncate font-medium" aria-current="page">
+        {last.label}
+      </span>
     </nav>
   );
+}
+
+/**
+ * 상단 알림 안내의 크기: full "확인하지 않은 알림 N개가 있어요 [확인하기]", short "알림 N개 [확인하기]", icon "🔔 N".
+ * 머리줄(header)의 data-notice 로 고르고, 화면 폭·경로가 바뀔 때마다 fitHeaderNotice 가 다시 고른다.
+ * 속성이 아직 없을 때(첫 그리기 전)는 full 과 같다.
+ */
+type NoticeSize = "full" | "short" | "icon";
+const NOTICE_SIZES: NoticeSize[] = ["full", "short", "icon"];
+const NOTICE_FULL_ONLY = "group-data-[notice=short]/header:hidden group-data-[notice=icon]/header:hidden";
+const NOTICE_SHORT_ONLY = "hidden group-data-[notice=short]/header:inline";
+const NOTICE_NOT_ICON = "group-data-[notice=icon]/header:hidden";
+
+/**
+ * 알림 안내를 가장 긴 것부터 넣어 보고, 머리줄이 넘치거나 현재 위치의 마지막 항목(지금 화면 이름)이 잘리면 한 단계 줄인다.
+ * 그래서 자리가 모자라면 현재 위치의 앞 단계가 먼저 줄고, 그다음 안내가 짧아진다. 글자가 중간에서 잘리지 않는다
+ * (2026-11-23: 긴 경로에서 안내가 "확인하…"로 잘리고 확인하기 단추가 종 아이콘 위로 넘쳤다).
+ */
+function fitHeaderNotice(header: HTMLElement) {
+  for (const size of NOTICE_SIZES) {
+    header.dataset.notice = size;
+    const overflow = header.scrollWidth > header.clientWidth + 1;
+    const last = header.querySelector<HTMLElement>("nav [aria-current]");
+    const lastCut = !!last && last.getClientRects().length > 0 && last.scrollWidth > last.clientWidth + 1;
+    if (!overflow && !lastCut) return;
+  }
+}
+
+/** 머리줄에 붙이는 ref. 붙는 순간, 머리줄·그 안 항목의 크기가 바뀔 때, 경로(탭)가 바뀔 때 안내 크기를 다시 고른다 */
+function useHeaderNoticeFit(routeKey: string) {
+  const [header, setHeader] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (header) fitHeaderNotice(header);
+  }, [header, routeKey]);
+  useEffect(() => {
+    if (!header || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => fitHeaderNotice(header));
+    observer.observe(header);
+    // 알림 수가 바뀌거나 이름·타이머가 들어오면 그 칸의 크기가 바뀐다
+    for (const child of Array.from(header.children)) observer.observe(child);
+    return () => observer.disconnect();
+  }, [header]);
+  return setHeader;
 }
 
 /** 상단 알림(벨) 옆 안내: 확인하지 않은 알림이 있으면 눈에 띄게 보여 주고, 누르면 알림 목록을 연다. */
 function UnreadNotice({ onOpen }: { onOpen: () => void }) {
   const unread = useUnreadNotifications();
   if (unread === 0) return null;
+  const count = unread > 99 ? "99+" : String(unread);
+  const label = `확인하지 않은 알림 ${count}개 확인하기`;
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="flex min-w-0 items-center gap-2 rounded-full border border-red-200 bg-red-50 py-1.5 pl-3 pr-2 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-100"
+      aria-label={label}
+      title={label}
+      className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-red-200 bg-red-50 py-1.5 pl-3 pr-2 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-100 group-data-[notice=icon]/header:pr-3"
     >
       <span className="relative flex h-2.5 w-2.5 shrink-0">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
         <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
       </span>
-      <BellRing className="hidden h-4 w-4 shrink-0 sm:block" />
-      <span className="truncate">
-        <span className="hidden sm:inline">확인하지 않은 알림 </span>
-        <b className="text-base">{unread > 99 ? "99+" : unread}</b>개<span className="hidden sm:inline">가 있어요</span>
+      <BellRing className="h-4 w-4 shrink-0" />
+      <span>
+        <span className={NOTICE_FULL_ONLY}>확인하지 않은 알림 </span>
+        <span className={NOTICE_SHORT_ONLY}>알림 </span>
+        <b className="text-base">{count}</b>
+        <span className={NOTICE_NOT_ICON}>개</span>
+        <span className={NOTICE_FULL_ONLY}>가 있어요</span>
       </span>
-      <span className="ml-1 hidden shrink-0 items-center rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white sm:flex">
+      <span className={cn("ml-1 flex shrink-0 items-center rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-semibold text-white", NOTICE_NOT_ICON)}>
         확인하기 <ChevronRight className="h-3.5 w-3.5" />
       </span>
     </button>
