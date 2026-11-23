@@ -2,6 +2,7 @@ package com.company.leave.absence;
 
 import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.mailcc.MailCcService;
 import com.company.leave.leave.LeaveMessenger;
 import com.company.leave.mail.AbsenceMailTemplates;
@@ -70,8 +71,26 @@ public class AbsenceMessenger {
         for (Employee approver : approvers) {
             notificationService.notify(approver.getId(), WITHDRAWN, "휴직 신청 철회",
                     a.getEmployee().getName() + " - " + summary(a) + " · 신청자가 철회함",
-                    AbsenceMailTemplates.LIST_PATH);
+                    processedLink(approver, false));
         }
+    }
+
+    /**
+     * 결재할 것이 남지 않은 휴직 알림(철회·자동 승인)을 결재자에게 보낼 때의 주소(2026-11-23 정적 점검 L14). 휴직 결재 화면은
+     * 결재 대기만 보여 주므로 처리된 건은 받는 사람이 그 건을 볼 수 있는 곳으로 보낸다.
+     * <ul>
+     *   <li>인사관리자·시스템 관리자: 휴직 관리(상태 보기 "전체")</li>
+     *   <li>팀장: 휴직 관리를 볼 수 없다. 확정된 휴직은 캘린더에 시작일·종료일이 보이므로 캘린더로, 철회처럼 확정되지 않은 건은
+     *       볼 수 있는 화면이 없어 주소 없이(알림 문장에 이름·종류·기간이 다 있다)</li>
+     * </ul>
+     *
+     * @param confirmed 휴직이 확정됐는지(자동 승인)
+     */
+    static String processedLink(Employee recipient, boolean confirmed) {
+        if (recipient.hasRole(Role.HR_ADMIN)) {
+            return AbsenceMailTemplates.MANAGE_PATH;
+        }
+        return confirmed ? AbsenceMailTemplates.CALENDAR_PATH : null;
     }
 
     /** 승인: 본인에게 결과, 고른 참조자에게 일정 공유(승인한 사람은 뺀다) */
@@ -96,7 +115,7 @@ public class AbsenceMessenger {
         for (Employee approver : approvers) {
             notificationService.notify(approver.getId(), APPROVED_INFO, "휴직 자동 승인",
                     a.getEmployee().getName() + " - " + summary(a) + " · 자동 승인",
-                    AbsenceMailTemplates.LIST_PATH);
+                    processedLink(approver, true));
         }
         ccNotice(a, CcEvent.APPROVED, a.getDecidedBy(), null);
     }
