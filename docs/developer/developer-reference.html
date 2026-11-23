@@ -897,7 +897,7 @@
   <tr><td>DB 접속</td><td>127.0.0.1:15432, 비밀번호는 <code>testenv/secrets/db_password</code></td></tr>
   <tr><td>라이선스</td><td>local 프로필과 같은 개발용 키(host=localhost, 2030-12-31 만료, 100명)</td></tr>
   <tr><td>공휴일 API 키</td><td><code>backend/application-secret.yml</code> 에 있으면 같은 값을 복사</td></tr>
-  <tr><td>관리 계정</td><td><code>sysadmin</code>(<code>admin</code> 이 아니다). <code>seed.ps1</code> 이 테스트 데이터를 넣을 때 바꾼다. 첫 로그인 화면은 테스트 데이터 없는 새 DB 에서만 보인다</td></tr>
+  <tr><td>관리 계정</td><td><code>sysop</code>(<code>admin</code> 이 아니다). <code>seed.ps1</code> 이 테스트 데이터를 넣을 때 바꾼다. 새 아이디에 <code>admin</code> 을 넣지 못하게 되기 전에 데이터를 넣은 testenv 는 <code>-Reset</code> 전까지 예전 아이디 <code>sysadmin</code> 이다. 첫 로그인 화면은 테스트 데이터 없는 새 DB 에서만 보인다</td></tr>
   <tr><td>마스터 키</td><td><code>testenv/secrets/master_key</code>. 처음 한 번 만들며, 예전 <code>data_key</code> 가 있으면 같은 값을 복사한다. 두 파일 모두 지우거나 바꾸지 않는다(<code>-Reset</code> 도 지우지 않는다)</td></tr>
   <tr><td>설정값 ENC</td><td><code>setup.ps1</code> 이 실행할 때마다 <code>testenv/secrets/enc/</code>(<code>config.env</code>, <code>db_password</code>, <code>holiday_api_key</code>)를 다시 만들어 backend 에 넘긴다. postgres 와 DB 프로그램은 평문 <code>testenv/secrets/db_password</code> 를 쓴다</td></tr>
 </table>
@@ -1001,7 +1001,7 @@ npm run dev</code></pre>
   <tr><td>공휴일</td><td>기동 시 올해 공휴일이 없거나, 키가 없는데 고정 양력 공휴일이 빠져 있으면 채운다(<a href="#s8-14">8-14 장</a>)</td><td><code>calendar/holiday/HolidayStartupSync</code></td></tr>
   <tr><td>이벤트 로그 칸</td><td>기동 시 다른 초기 작업보다 먼저 올해·내년 칸이 있는지 보고 없으면 만든다. 새 DB 에서는 V39 가 올해·내년 칸을 만들어 두므로 할 일이 없다(<a href="#s10-1">10-1 장</a>)</td><td><code>batch/AuditPartitionScheduler</code></td></tr>
 </table>
-<p class="small">testenv 는 테스트 데이터를 넣을 때 관리 계정을 <code>sysadmin</code> 으로 바꿔 둔다(<a href="#s2-2">2-2 장</a>).</p>
+<p class="small">testenv 는 테스트 데이터를 넣을 때 관리 계정을 <code>sysop</code> 으로 바꿔 둔다(<a href="#s2-2">2-2 장</a>).</p>
 <div class="warn">새 DB 에서는 첫 로그인 때 <code>admin</code> 의 아이디와 비밀번호를 함께 바꿔야 하며, 바꾸기 전에는 거의 모든 API 가 403 <code>INITIAL_ACCOUNT_CHANGE_REQUIRED</code> 로 거부된다(<a href="#s6-1">6-1 장</a>, 운영 절차는 <a href="#s3-9">3-9 장</a>).</div>
 
 </section>
@@ -1143,7 +1143,7 @@ docker compose version</code></pre>
   <tr><td>1</td><td>PC 의 Docker 에 연결되는지, 서버와 같은 linux/amd64 종류인지 확인한다.</td></tr>
   <tr><td>2</td><td><code>frontend/node_modules</code> 가 있는지 확인한다.</td></tr>
   <tr><td>3</td><td>화면을 빌드해 백엔드와 함께 jar 하나로 합친다(<code>:backend:bootJar</code>).</td></tr>
-  <tr><td>4</td><td>jar 는 백엔드 이미지에, Caddyfile 은 web 이미지(Caddy)에 담는다. DB 이미지(PostgreSQL)는 인터넷에서 받는다.</td></tr>
+  <tr><td>4</td><td>jar 는 백엔드 이미지에, Caddyfile 은 web 이미지(Caddy)에 담는다. 두 이미지는 <code>docker build --pull</code> 로 만들어 바탕 이미지를 늘 새로 받는다(PC 에 남은 옛 바탕 이미지로 만들지 않아 보안 수정이 빠지지 않는다). DB 이미지(PostgreSQL)는 인터넷에서 받는다(<code>docker pull</code>).</td></tr>
   <tr><td>5</td><td>이미지 세 개를 <code>images.tar</code> 한 파일로 저장하고, compose 와 설치 스크립트 세 개를 묶음 폴더에 모은 뒤 설치 스크립트의 줄바꿈이 리눅스 방식(CR 없음)인지 검사한다.</td></tr>
   <tr><td>6</td><td>묶음 폴더를 <code>annual-leave-release.tar</code> 하나로 묶는다. 묶기는 <code>Write-ReleaseTar</code> 가 직접 해서 폴더 755·파일 644·주인 root(0:0)로 적고, <code>tar -tvf</code> 로 다시 읽어 권한·주인·크기가 다르면 묶음을 만들지 않는다(Windows 기본 <code>tar.exe</code> 로 묶으면 777/666 이 되어 서버의 다른 계정이 root 가 실행할 스크립트를 고칠 수 있었다). 서버 전용 항목(<code>backups/</code>, <code>secrets/</code>, <code>.env</code>)이 들어 있어도 만들지 않는다.</td></tr>
 </table>
@@ -1362,8 +1362,8 @@ PC 브라우저에서 서버 주소를 연다.</p>
 <p><strong class="must">서버를 켠 직후 바로 로그인해 아이디와 비밀번호를 바꾼다.</strong> 아이디는 <code>admin</code> 이다. 처음 비밀번호는 모든 설치가 같으며 이 문서에는 적지 않는다(저장소의 <code>docs/operations/DEPLOY.md</code> 10-2). <span class="dim">값이 모두 같으므로 먼저 로그인한 사람이 관리 계정을 갖게 된다.</span></p>
 <ul class="one">
   <li>처음 로그인하면 지금 비밀번호, 새 아이디, 새 비밀번호를 함께 입력하는 창만 나온다.</li>
-  <li>새 아이디: <code>admin</code> 과 <code>@</code> 는 쓸 수 없고, 다른 사용자와 겹치면 안 된다.</li>
-  <li>새 비밀번호: 일반 규칙(<a href="#s6-3">6-3 장</a>)을 따르고, 지금 비밀번호와 달라야 하며, 새 아이디를 담을 수 없다.</li>
+  <li>새 아이디: <code>admin</code> 이 들어간 아이디(대소문자 무시, 예: <code>sysAdmin</code>, <code>admin2</code>)와 <code>@</code> 는 쓸 수 없고, 다른 사용자와 겹치면 안 된다.</li>
+  <li>새 비밀번호: 일반 규칙(<a href="#s6-3">6-3 장</a>)을 따르고, 지금 비밀번호와 달라야 하며, 새 아이디를 담을 수 없다. <code>admin</code> 도 들어갈 수 없다(대소문자 무시, 이 변경에만 적용).</li>
   <li>바꾸면 새 아이디로 다시 로그인한다. <strong>바꾼 아이디와 비밀번호는 따로 안전하게 보관한다.</strong> <span class="dim">이 계정은 메일로 재설정할 수 없다(잊었을 때 <a href="#s3-13-admin-password"><strong>3-13-47</strong></a>). 동작 방식은 <a href="#s6-1">6-1 장</a>.</span></li>
 </ul>
 
@@ -1855,7 +1855,7 @@ bash setup.sh init-db</code></pre>
   <div class="tip" id="s3-13-37">
     <div class="tip-head" id="s3-13-mail-resend"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span><span class="dim">3-13-37</span> 새 사용자가 계정 메일(임시 비밀번호)을 받지 못했다.</span></div>
     <p><strong>원인</strong> 메일 설정이 틀린 채로 등록했다.</p>
-    <p><strong>해결</strong> 메일 설정을 고친 뒤 운영 › 시스템 관리 › 사용자 관리에서 그 사람의 "재설정 메일 발송"을 누른다. 받은 재설정 링크(30분, 한 번)로 비밀번호를 정하면 되고, 임시 비밀번호는 필요 없다. 관리자 재설정은 "비밀번호 찾기"의 횟수 제한을 받지 않는다(<a href="#s11-1">11-1 장</a>).</p>
+    <p><strong>해결</strong> 메일 설정을 고친 뒤 운영 › 시스템 관리 › 사용자 관리에서 그 사람의 "재설정 메일 발송"을 누른다. 받은 재설정 링크(30분, 한 번)로 비밀번호를 정하면 되고, 임시 비밀번호는 필요 없다. 관리자 재설정은 "비밀번호 찾기"의 횟수 제한을 받지 않는다(<a href="#s11-1">11-1 장</a>). 본인이 로그인 화면의 "비밀번호 찾기"를 쓰면 첫 비밀번호를 바꾸기 전(<code>password_change_required</code>)이라 재설정 링크 대신 "임시 비밀번호로 먼저 로그인하세요" 안내 메일만 간다. 화면 응답은 링크를 보낼 때와 같다(<a href="#s6-4">6-4 장</a>).</p>
   </div>
   <div class="tip" id="s3-13-38">
     <div class="tip-head" id="s3-13-holiday"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><span class="dim">3-13-38</span> 공휴일이 8일뿐이다(설·추석·대체공휴일이 없다).</span></div>
@@ -2252,7 +2252,7 @@ logging:
   <li><strong>V1 체크섬 예외</strong>: 운영 DB 가 없던 때 <code>V1__baseline.sql</code> 끝에 처음 관리 계정과 최상위 부서 INSERT 를 더해(2026-11-12) V1 체크섬이 <code>268516109</code> 에서 <code>501736798</code> 로 바뀌었다. V1 체크섬이 <code>268516109</code> 인 DB 와 그 백업은 기동(Flyway 검증)과 복원 사전 검사에서 멈추므로 DB 를 새로 만든다. 확인: <code>SELECT checksum FROM flyway_schema_history WHERE version = '1';</code>. 같은 일은 다시 하지 않는다. 자세한 내용은 <code>db/migration/README.md</code>.</li>
   <li><code>ddl-auto: validate</code> 이므로 엔티티 변경과 마이그레이션은 항상 함께 반영한다.</li>
   <li>직원 저장소의 직접 구현(<code>employee/repository/EmployeeRepositoryImpl</code>)은 <code>EntityManager</code> 의 JPQL 과 Criteria API 를 쓴다. <code>findByEmail</code> 은 트랜잭션 밖(로그인 등)에서도 불리므로 <code>getResultStream</code> 이 아니라 <code>getResultList</code> 로 읽는다.</li>
-  <li>복원은 <code>public</code> 스키마를 지우고 만든 뒤 덤프를 넣고 Flyway 를 다시 돌리므로, 백업보다 새 버전의 마이그레이션도 자동 적용된다.</li>
+  <li>복원은 <code>public</code> 스키마를 지우고 만든 뒤 덤프를 넣고 Flyway 를 다시 돌리므로, 백업보다 새 버전의 마이그레이션도 자동 적용된다. 이어서 이벤트 로그의 올해·내년 칸 중 없는 칸을 만든다(<code>AuditLogPartitions.ensureQuietly</code>, <a href="#s10-2">10-2 장</a>).</li>
 </ul>
 
 </section>
@@ -2425,7 +2425,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
   <tr><td rowspan="2"><code>calendar_events</code></td><td><code>end_date</code></td><td>그날 포함. 종일 일정은 응답에서 다음 날로 바꿔 내려 준다</td></tr>
   <tr><td><code>scope</code>, <code>source</code></td><td>화면은 COMPANY 로 저장하고 보이는 사람은 참석 대상이 정한다. <code>source</code> HOLIDAY 는 응답에만 쓰고 저장하지 않는다</td></tr>
   <tr><td><code>calendar_event_attendees</code></td><td><code>department_id</code>, <code>employee_id</code></td><td>둘 중 하나만 채운다(CHECK). 부서는 하위 부서 재직자까지 대상이다. 부서를 지우면 그 부서만 대상이던 일정은 일정째 지운다</td></tr>
-  <tr><td rowspan="2"><code>audit_logs</code></td><td><code>actor_id</code></td><td>외래키 없음. 시스템 기록과 로그인 실패·차단은 NULL</td></tr>
+  <tr><td rowspan="2"><code>audit_logs</code></td><td><code>actor_id</code></td><td>외래키 없음. 시스템 기록과 로그인 실패·차단은 NULL. 비밀번호가 맞았는데 휴직 중이라 거부한 "로그인 거부(휴직 중)"는 그 직원 ID</td></tr>
   <tr><td><code>actor_name</code>, <code>detail</code></td><td>원문을 100자·1000자로 자른 뒤 암호화한다. 시스템 기록의 이름은 "SYSTEM"</td></tr>
   <tr><td><code>notifications</code></td><td><code>message</code></td><td>원문이 500자를 넘으면 자르고 "…" 를 붙인다</td></tr>
   <tr><td><code>scheduled_job_runs</code></td><td><code>success</code>, <code>finished_at</code></td><td><code>success</code> NULL 은 건너뜀. <code>finished_at</code> NULL 은 실행 중이며, 서버를 다시 켜면 남은 것을 "중단됨"으로 바꾼다</td></tr>
@@ -2480,7 +2480,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
   <tr><td>V36</td><td class="date">26-10-30</td><td><code>employee_department_roles</code> 를 <code>role_assignments</code> 로 이름 변경(시퀀스·인덱스·제약 이름 포함, 칸은 그대로).</td></tr>
   <tr><td>V37</td><td class="date">26-11-16</td><td>쓰지 않던 옛 칸 9개 삭제: <code>employees.self_auto_approve_requests</code>·<code>self_auto_approve_cancellations</code>, <code>leave_policy.lead_approval_required</code>·<code>carry_over_enabled</code>·<code>max_carry_over_days</code>, <code>leave_requests.lead_approver_id</code>(외래 키 포함)·<code>lead_approved_at</code>, <code>leave_types.deduct_from_annual</code>·<code>requires_annual_exhausted</code>. <code>leave_requests.forfeited_days</code> 는 남긴다. V36 까지의 백업은 복원 뒤 Flyway 가 V37 을 적용한다. 검사: <code>LegacyColumnsDropMigrationTest</code>(Docker 필요).</td></tr>
   <tr><td>V38</td><td class="date">26-11-17</td><td>휴직: <code>absence_types</code>(휴직 종류, 이름 고유, 최대 기간 숫자·단위 짝 CHECK, 1~3650)와 <code>leave_of_absences</code>(휴직 기록, 종류 값 사본, 사유 3칸 암호문 TEXT, <code>version</code>, 색인 <code>(employee_id, start_date)</code>·<code>(status, created_at DESC)</code>) 생성. 기본 종류 5개(육아휴직, 가족돌봄휴직, 업무상 재해 휴직, 병역 휴직, 약정 휴직(개인 사유))를 이 파일에서 한 번만 넣으므로, 관리자가 지운 종류는 다시 켜도 되살아나지 않는다.</td></tr>
-  <tr><td>V39</td><td class="date">26-11-23</td><td>이벤트 로그 연도별 파티셔닝: <code>audit_logs</code> 를 <code>PARTITION BY RANGE (created_at)</code> 부모 테이블로 다시 만든다. 기본키 <code>(id, created_at)</code>, <code>id</code> 는 <code>GENERATED ALWAYS AS IDENTITY</code>. 기존 기록의 가장 이른 한국 연도(없으면 올해)부터 내년까지 칸(<code>audit_logs_y2026</code> 등)을 만들고, 기록을 번호 그대로 옮긴 뒤(<code>OVERRIDING SYSTEM VALUE</code>) 새 번호를 옛 시퀀스 다음부터 잇는다. 칸 모양(<code>actor_name</code>·<code>detail</code> TEXT)과 <code>idx_audit_created</code> 는 그대로다. DEFAULT 칸은 없다(<a href="#s15-2">15-2 장</a>). V38 까지의 백업은 복원 뒤 Flyway 가 V39 를 적용한다. 검사: <code>AuditLogPartitionMigrationTest</code>(Docker 필요).</td></tr>
+  <tr><td>V39</td><td class="date">26-11-23</td><td>이벤트 로그 연도별 파티셔닝: <code>audit_logs</code> 를 <code>PARTITION BY RANGE (created_at)</code> 부모 테이블로 다시 만든다. 기본키 <code>(id, created_at)</code>, <code>id</code> 는 <code>GENERATED ALWAYS AS IDENTITY</code>. 기존 기록의 가장 이른 한국 연도(없으면 올해)부터 내년까지 칸(<code>audit_logs_y2026</code> 등)을 만들고, 기록을 번호 그대로 옮긴 뒤(<code>OVERRIDING SYSTEM VALUE</code>) 새 번호를 옛 시퀀스 다음부터 잇는다. 칸 모양(<code>actor_name</code>·<code>detail</code> TEXT)과 <code>idx_audit_created</code> 는 그대로다. DEFAULT 칸은 없다(<a href="#s15-2">15-2 장</a>). V38 까지의 백업은 복원 뒤 Flyway 가 V39 를 적용하고, 이어서 복원이 올해·내년 칸 중 없는 칸을 만든다(<code>AuditLogPartitions.ensureQuietly</code>). 검사: <code>AuditLogPartitionMigrationTest</code>(Docker 필요).</td></tr>
 </table>
 </section>
 
@@ -3008,6 +3008,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <li>저장: <code>role_assignments</code>(직원·부서·역할, 엔티티 <code>employee/domain/RoleAssignment</code>, <code>Employee.roleAssignments</code>). <code>Employee.getRole()</code> 은 보유 역할 중 최상위를 돌려주며 권한 검사는 이 값으로 한다.</li>
   <li>"이 사람이 부서장인가"는 <code>Employee.isTeamLead()</code>/<code>holds(TEAM_LEAD)</code> 로 판단한다. <code>hasRole(TEAM_LEAD)</code> 는 HR 도 참이므로 부서장 판별에 쓰지 않는다.</li>
   <li>팀장은 맡은 모든 부서에 소속된다(<code>getMemberDepartments()</code>). <code>employees.department_id</code> 는 주 소속(최상위에 가까운 부서) 하나이다. 소속 필터는 <code>belongsToAny</code>/<code>EmployeeRepository.findIdsByDepartmentIdIn</code> 을 사용한다.</li>
+  <li>팀장을 겸하지 않는 인사관리자는 최상위 부서(회사) 소속이다. 사용자 관리에서 저장할 때는 고른 부서와 상관없이 최상위 부서로 정하고(<code>EmployeeService.memberDepartments</code>), 부서 수정 창의 팀장 지정에서 공석으로 두거나 교체로 맡은 부서를 모두 잃으면 소속을 최상위 부서로 옮긴다(<code>TeamLeadAssigner.moveHrToTop</code>). 팀장을 겸하면 맡은 부서가 소속이다.</li>
   <li>팀장 지정은 사용자 관리("맡을 부서")와 부서 수정 창(<code>PUT /api/departments/{id}/lead</code>) 두 경로가 모두 <code>TeamLeadAssigner.assign</code> 으로 모인다. 기존 팀장이 있는 부서를 다른 사람에게 주려면 <code>replaceLeads</code>(또는 <code>replaceLead</code>) 가 참이어야 하며, 아니면 409 <code>DEPARTMENT_LEAD_EXISTS</code>. 퇴사 처리 시 그 사람의 팀장 행은 비워지고 자동으로 채워지지 않는다.</li>
   <li>금지: 본인의 회사 전체 권한(인사관리자) 변경(<code>SELF_ROLE_CHANGE_NOT_ALLOWED</code>, <code>EmployeeService.update</code> 가 요청 전후의 회사 전체 권한만 비교한다. 본인의 팀장 권한·맡을 부서는 사용자 관리와 부서 수정 창의 팀장 지정 모두에서 바꿀 수 있다), 본인 퇴사 처리(<code>SELF_RESIGN_NOT_ALLOWED</code>), 시스템 계정 역할 변경·퇴사(<code>SYSTEM_ACCOUNT_ROLE_IMMUTABLE</code>, <code>SYSTEM_ACCOUNT_CANNOT_RESIGN</code>).</li>
   <li>시스템 관리자 계정(<code>system_account</code> 이거나 <code>SYSTEM_ADMIN</code> 행이 있는 사람)의 수정(<code>PUT /api/employees/{id}</code>)과 재설정 메일(<code>PATCH /api/employees/{id}/password</code>)은 시스템 관리자만 한다. 로그인한 사람에게 <code>ROLE_SYSTEM_ADMIN</code> 이 없으면 403 <code>SYSTEM_ACCOUNT_EDIT_FORBIDDEN</code>(<code>EmployeeService.requireSystemAdminForSystemAccount</code>). 사용자 관리 화면은 인사관리자에게 그 줄의 수정 단추를 숨기고 줄을 눌러도 수정 창을 열지 않는다. 사용자 관리의 본인 수정 창은 인사관리자 권한 단추만 잠그고 팀장 단추와 맡을 부서는 열어 둔다.</li>
@@ -3029,6 +3030,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td>백업 파일 확인·복원·삭제·내려받기(<code>GET /{파일}/check</code>, <code>POST /{파일}/restore</code>, <code>DELETE /{파일}</code>, <code>GET /{파일}/download</code>). 목록·지금 백업·자동 백업 설정은 인사관리자도 된다</td><td><code>BackupController</code> 메서드의 <code>@PreAuthorize("hasRole('SYSTEM_ADMIN')")</code>(<a href="#s10-2">10-2 장</a>)</td></tr>
   <tr><td>처음 관리 계정 변경 <code>POST /api/auth/initial-account</code></td><td><code>InitialAccountController</code>(<a href="#s6-1">6-1 장</a>)</td></tr>
   <tr><td><code>/actuator/info</code></td><td><code>SecurityConfig.ACTUATOR_INFO_PATHS</code>(<a href="#s6-6">6-6 장</a>)</td></tr>
+  <tr><td>시스템 관리자 계정(<code>system_account</code> 이거나 <code>SYSTEM_ADMIN</code> 행이 있는 사람)의 수정(<code>PUT /api/employees/{id}</code>)과 재설정 메일(<code>PATCH /api/employees/{id}/password</code>). 인사관리자는 403 <code>SYSTEM_ACCOUNT_EDIT_FORBIDDEN</code></td><td><code>EmployeeService.requireSystemAdminForSystemAccount</code>(<a href="#s7-1">7-1 장</a>)</td></tr>
   <tr><td>팀 화면에서 자신의 소속 부서도 맡은 부서로 본다</td><td><code>TeamService</code></td></tr>
 </table>
 <p> 역할별로 열 수 있는 화면은 <a href="#s12-1">12-1 장</a>.</p>
@@ -3376,6 +3378,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>잔여 반영</td><td>승인·부여 시 현재 기간 <code>awarded</code> 에 더한다. 사용 시 포상이 먼저 소진되며, 기간 종료 시 일반 연차와 함께 소멸한다.</td></tr>
 </table>
 <p>포상 결재는 운영 › 관리 › 결재 › 포상 결재(<code>/approvals?tab=award</code>, 인사관리자·시스템관리자만)에서 하며 두 번째 사이드바의 결재 대기 수에 포함된다. 포상 항목·지급·기록 · 회수·자동 승인 스위치는 운영 › 관리 › 포상 관리(<code>/admin/awards</code>)의 탭이다(<a href="#s12-1">12-1 장</a>).</p>
+<p>직원 화면은 업무 › 내 휴가 › 포상(<code>/my-leaves?tab=awards</code>, <code>features/award/MyAwardsTab.tsx</code>)이다. 목록에는 날짜·구분·포상 항목(이름·일수)·상태·처리자만 두고 사유를 넣지 않는다. 신청 사유·항목 설명·반려/회수 사유·처리 일시는 줄을 누르면 뜨는 "포상 상세" 창(같은 파일의 <code>AwardDetailDialog</code>)에서 본다. 결재 대기 줄에는 철회 단추가 있다.</p>
 
 </section>
 <section class="card">
@@ -3522,8 +3525,8 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <table>
   <tr><th>위치</th><th>주소</th><th>누가</th><th>파일</th></tr>
   <tr><td>업무 › 내 휴가 › 휴직</td><td><code>/my-leaves?tab=absence</code></td><td>모두</td><td><code>features/absence/MyAbsencesTab.tsx</code>(신청 창, 대기 중 철회)</td></tr>
-  <tr><td>운영 › 관리 › 결재 › 휴직 결재</td><td><code>/approvals?tab=absence-list</code></td><td>팀장 이상</td><td><code>AbsenceListTab.tsx</code>(휴직 목록. 결재 대기 줄에 승인·반려)</td></tr>
-  <tr><td>운영 › 관리 › 휴직 관리 › 휴직 관리</td><td><code>/admin/absences</code></td><td>HR 이상</td><td><code>AbsencesPage.tsx</code>(같은 목록 + 직접 등록, 기간 변경, 취소)</td></tr>
+  <tr><td>운영 › 관리 › 결재 › 휴직 결재</td><td><code>/approvals?tab=absence-list</code></td><td>팀장 이상</td><td><code>AbsenceListTab.tsx</code>(<code>pendingOnly</code>: 결재 대기(PENDING) 신청만 보이고 상태 보기가 없다. 내가 결재할 수 있는 줄에 승인·반려. 확정·반려·취소된 휴직은 휴직 관리에서 본다)</td></tr>
+  <tr><td>운영 › 관리 › 휴직 관리 › 휴직 관리</td><td><code>/admin/absences</code></td><td>HR 이상</td><td><code>AbsencesPage.tsx</code>(전체 휴직 목록, 상태 보기 기본 "전체". 결재 대기 줄의 승인·반려 + 직접 등록, 기간 변경, 취소)</td></tr>
   <tr><td>운영 › 관리 › 휴직 관리 › 휴직 종류</td><td><code>/admin/absences?tab=types</code></td><td>HR 이상</td><td><code>features/policy/AbsenceTypeTab.tsx</code></td></tr>
 </table>
 <p>API 호출은 <code>api/absences.ts</code>, <code>api/absenceTypes.ts</code>. 예전 주소 <code>/approvals?tab=absence</code>, <code>/admin/absence-types</code>, <code>/admin/policy?tab=absence</code> 는 새 주소로 바뀐다(<a href="#s12-1">12-1 장</a>).</p>
@@ -3595,7 +3598,7 @@ POST /api/absences/{id}/end-date           (HR)
 <p>주요 API 칸의 주소는 왼쪽 경로 뒤에 붙는다. 예: <code>/api/auth</code> 의 <code>POST /login</code> → <code>POST /api/auth/login</code>. 화면 하나만 쓰는 조회 API(예: <code>GET /api/leave-requests</code> 휴가 목록 검색, <code>/api/leave-requests/approval-route</code>, <code>/balances/{employeeId}</code>, <code>GET /api/awards</code>, <code>/api/calendar/audience-options</code>, <code>GET /api/departments?view=flat</code>)는 일부러 싣지 않았다. 전체는 Swagger UI 에서 본다.</p>
 <table>
   <tr><th>경로</th><th>무엇이 있나</th><th>주요 API</th></tr>
-  <tr><td><code>/api/auth</code></td><td>로그인·로그아웃, 내 정보, 비밀번호 재설정</td><td><code>POST /login</code> 로그인<br><code>POST /logout</code> 로그아웃(모든 기기)<br><code>GET /me</code> 내 정보<br><code>POST /password-reset/request</code> 재설정 메일<br><code>POST /initial-account</code> 처음 관리 계정의 아이디·비밀번호 변경(시스템관리자만, <a href="#s6-1">6-1 장</a>)</td></tr>
+  <tr><td><code>/api/auth</code></td><td>로그인·로그아웃, 내 정보, 비밀번호 재설정</td><td><code>POST /login</code> 로그인<br><code>POST /logout</code> 로그아웃(모든 기기)<br><code>POST /idle-logout</code> 자동 로그아웃(이 브라우저의 세션만)<br><code>GET /csrf</code> CSRF 토큰 쿠키 발급<br><code>GET /me</code> 내 정보<br><code>POST /password-reset/request</code> 재설정 메일(첫 비밀번호 변경 전이면 안내 메일, <a href="#s6-4">6-4 장</a>)<br><code>POST /password-reset/check</code> 재설정 링크가 아직 유효한지 확인(바꾸지 않음)<br><code>POST /password-reset/confirm</code> 링크의 토큰으로 새 비밀번호 설정(그 사용자의 모든 세션 종료)<br><code>POST /initial-account</code> 처음 관리 계정의 아이디·비밀번호 변경(시스템관리자만, <a href="#s6-1">6-1 장</a>)</td></tr>
   <tr><td><code>/api/employees</code></td><td>직원 조회·등록·수정·퇴사·복직, 내 정보·비밀번호 변경, 사용자 엑셀, 메일 참조 대상</td><td><code>GET</code> 직원 검색<br><code>POST</code> 등록<br><code>PUT /{id}</code> 수정<br><code>DELETE /{id}</code> 퇴사 처리<br><code>PATCH /{id}/reactivate</code> 복직(라이선스 인원 확인)<br><code>POST /export</code> 사용자 엑셀<br><code>POST /import</code> 엑셀 일괄 등록<br><code>PUT /me/profile</code> 내 정보 수정<br><code>GET·PUT /me/mail-cc</code> 메일 참조 대상</td></tr>
   <tr><td><code>/api/departments</code></td><td>부서 트리, 부서 추가·수정·이동·삭제, 팀장 지정</td><td><code>GET ?view=tree</code> 부서 트리<br><code>POST</code> 추가<br><code>PATCH /{id}/move</code> 이동<br><code>PUT /{id}/lead</code> 팀장 지정</td></tr>
   <tr><td><code>/api/team</code></td><td>팀 구성원, 같은 부서 동료의 휴가, 자동 승인 설정</td><td><code>GET /members</code> 구성원<br><code>GET /colleagues</code> 동료 휴가<br><code>GET·PUT /settings</code> 자동 승인</td></tr>
@@ -3612,7 +3615,7 @@ POST /api/absences/{id}/end-date           (HR)
   <tr><td><code>/api/dashboard</code></td><td>대시보드</td><td><code>GET /me</code> 개인<br><code>GET /admin</code> 회사·팀 현황</td></tr>
   <tr><td><code>/api/reports</code></td><td>연차 사용현황 엑셀</td><td><code>GET /scope</code> 내려받을 수 있는 범위<br><code>POST /leave-usage/export</code> 엑셀 내려받기</td></tr>
   <tr><td><code>/api/notifications</code></td><td>알림</td><td><code>GET</code> 내 알림<br><code>GET /unread-count</code> 안 읽은 수<br><code>POST /read-all</code> 모두 읽음</td></tr>
-  <tr><td><code>/api/audit-logs</code></td><td>이벤트 로그</td><td><code>GET ?from&amp;to&amp;keyword</code> 기간 안 검색(기본 최근 6개월, 한 번에 1년까지)<br><code>GET /years</code> 기록이 있는 연도(<a href="#s15-2">15-2 장</a>)</td></tr>
+  <tr><td><code>/api/audit-logs</code></td><td>이벤트 로그</td><td><code>GET ?from&amp;to&amp;keyword&amp;order&amp;page&amp;size</code> 기간 안 검색(기본 최근 6개월, 한 번에 1년까지). <code>order=asc</code> 면 오래된 순, 그 밖(기본 <code>desc</code>)은 최신순이며 기간 안 전체를 정렬한 뒤 나눈다. <code>page</code> 0부터, <code>size</code> 기본 30(최대 100)<br><code>GET /years</code> 기록이 있는 연도(<a href="#s15-2">15-2 장</a>)</td></tr>
   <tr><td><code>/api/backups</code></td><td>백업·복원, 자동 백업 설정</td><td><code>GET</code> 목록<br><code>POST</code> 지금 백업<br><code>GET·PUT /settings</code> 자동 백업 설정<br><code>GET /{파일}/check</code> 복원 사전 점검(시스템관리자만)<br><code>POST /{파일}/restore</code> 복원(시스템관리자만)<br><code>GET /{파일}/download</code> 내려받기(시스템관리자만)<br><code>DELETE /{파일}</code> 삭제(시스템관리자만)<br><span class="dim">목록·지금 백업·설정은 인사관리자도 된다. <code>GET /status</code> 는 로그인 없이 <code>MaintenanceFilter</code> 가 답한다(<a href="#s6-7">6-7 장</a>)</span></td></tr>
   <tr><td><code>/api/license</code></td><td>라이선스 상태</td><td><code>GET</code> 상태</td></tr>
   <tr><td><code>/api/realtime</code></td><td>실시간 갱신(SSE) 연결</td><td><code>GET</code> 연결(<a href="#s10-3">10-3 장</a>)</td></tr>
@@ -3637,7 +3640,7 @@ POST /api/absences/{id}/end-date           (HR)
   <li>모든 cron 은 Asia/Seoul 기준. 스케줄러 스레드는 2개.</li>
   <li><code>JobRunRecorder</code> 가 <code>scheduled_job_runs</code> 에 작업별 마지막 실행(시작·종료·성공 여부·메시지 ≤500자)을 기록하고, 끝나면 SSE 로 전체 갱신 신호를 보낸다. 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다. 건너뜀은 <code>success = NULL</code>.</li>
   <li>이 표와 서버 로그는 암호화되지 않으므로 메시지에 직원은 <code>JobRunRecorder.employeeRef(id)</code>("직원 #12")로만 적는다(<a href="#s6-10">6-10 장</a>). 자동화 탭 API 응답(<code>lastMessage</code>)에는 <code>AutomationService.withNames</code> 가 이름을 붙이지만, 화면(<code>features/policy/AutomationTab.tsx</code>)은 마지막 실행 시각과 결과(성공·실패·건너뜀·실행 중)만 보인다. 실행 문구는 이벤트 로그의 "예약 작업 실행" 상세에서 본다.</li>
-  <li>자동 실행(예약 시각, 서버 시작 때 공휴일 동기화, 복원 직후 연차 재계산)은 이벤트 로그에도 "예약 작업 실행"(<code>job_run</code>)으로 한 줄씩 남는다. 관리자 버튼으로 돌린 연차 부여는 <code>JobRunRecorder.runManual</code> 이라 그 요청 기록만 남는다(<a href="#s15-3">15-3 장</a>).</li>
+  <li>자동 실행(예약 시각, 서버 시작 때 공휴일 동기화, 서버 시작 때 이벤트 로그 칸 준비(없는 칸이 있을 때만), 복원 직후 연차 재계산)은 이벤트 로그에도 "예약 작업 실행"(<code>job_run</code>)으로 한 줄씩 남는다. 관리자 버튼으로 돌린 연차 부여는 <code>JobRunRecorder.runManual</code> 이라 그 요청 기록만 남는다(<a href="#s15-3">15-3 장</a>).</li>
   <li>데이터 변경 작업(공휴일 동기화, 연차 부여)과 표 구조를 바꾸는 이벤트 로그 칸 준비는 복원과 동시에 돌지 않는다(<code>JobRunRecorder.DATA_JOBS</code>). 복원은 스키마를 지우고 다시 만들기 때문이다. 기다리는 쪽은 복원뿐이다.
     <ul>
       <li>복원은 돌고 있는 작업이 끝나기를 기다리고(<code>MaintenanceMode.awaitJobsIdle</code>), 제한 시간 안에 안 끝나면 복원하지 않는다(<code>BACKUP_IN_PROGRESS</code>).</li>
@@ -4138,7 +4141,11 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>휴가 데이터 작업은 점검 모드 거치기</span></div>
-    <p>휴가 데이터를 바꾸는 작업은 <code>MaintenanceMode.runDataJob</code> 을 거친다. <code>@Scheduled</code> 메서드는 <code>MaintenanceSchedulingAspect</code> 의 작업 맵에 이름을 추가한다. <code>TaskScheduler</code> 에 직접 등록하는 작업(연차 부여·자동 백업처럼)은 이 애스펙트가 걸리지 않으므로 작업 안에서 <code>maintenance.isActive()</code> 를 보고, 복원 중이면 <code>runAfterEnd(recorder.skipped …)</code> 로 끝난 뒤 건너뜀을 기록한다.</p>
+    <p>휴가 데이터를 바꾸는 작업과 표 구조를 바꾸는 작업은 <code>MaintenanceMode.runDataJob</code> 을 거치고, 작업 키를 <code>JobRunRecorder.DATA_JOBS</code> 에 넣어 복원과 동시에 돌지 않게 한다. <code>@Scheduled</code> 메서드는 <code>MaintenanceSchedulingAspect</code> 의 작업 맵에 이름을 추가한다. <code>TaskScheduler</code> 에 직접 등록하는 작업(연차 부여·자동 백업처럼)은 이 애스펙트가 걸리지 않으므로 작업 안에서 <code>maintenance.isActive()</code> 를 보고, 복원 중이면 <code>runAfterEnd(recorder.skipped …)</code> 로 끝난 뒤 건너뜀을 기록한다.</p>
+  </div>
+  <div class="tip">
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>고정 시각 작업은 시각 겹침 목록에 등록</span></div>
+    <p>시각이 코드에 고정된 작업이면 <code>BackupSchedule.FIXED_JOBS</code> 에 시각과 이름을 넣는다. 자동 백업 설정(cron 미리보기·설정 응답의 경고, <code>BackupSettingsService</code>)과 연차 부여 시각 변경(<code>grant-time/warnings</code>, <code>AutomationService</code>)이 이 목록으로 같은 시각을 경고한다(<a href="#s10-1">10-1 장</a>).</p>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>요청 밖 변경은 실시간 신호</span></div>
@@ -4307,7 +4314,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>동작(action)</td><td>경로 마지막 조각이 approve, reject, cancel, move, reactivate, password, grant, run, send, import, export, read-all, register, sync, withdraw, revoke, end-date 이면 그 동사(<code>end-date</code> 의 화면 이름은 "휴직 기간 변경")(<code>cancel/approve</code>·<code>cancel/reject</code> 는 <code>cancel_approve</code>·<code>cancel_reject</code>), 아니면 HTTP 메서드(POST=생성, PUT=수정, PATCH=변경, DELETE=삭제). 화면 이름은 <code>AuditLabels</code></td></tr>
   <tr><td>대상(entity_type, entity_id)</td><td><code>/api/</code> 다음 조각(employees, leave-requests 등)과 경로의 숫자 변수(화면에는 <code>#14</code> 처럼 표시)</td></tr>
   <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명 뒤에 컨트롤러가 <code>AuditNotes.add(request, 문구)</code> 로 넘긴 문구를 " · " 로 붙인다(엑셀 내보내기의 사유·비밀번호 받는 사람, 리포트 엑셀의 조회 범위. 비밀번호는 넣지 않는다). 백업 내려받기는 파일명을 붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
-  <tr><td>저장</td><td><code>AuditService.record</code> 가 <code>REQUIRES_NEW</code> 로 저장해 본 처리가 롤백되어도 남는다. 칸 길이에 맞춰 자르고 NUL 문자를 뺀다. 저장이 실패하면 본 요청은 그대로 끝나고 그 건은 빠지며, 서버 로그에 "감사 로그 기록 실패"가 찍힌다(복원 기록은 "[복원] 감사 로그 기록 실패", 메일 기록은 "메일 발송 기록 실패", 자동 작업 기록은 "자동 작업 이벤트 로그 기록 실패").</td></tr>
+  <tr><td>저장</td><td><code>AuditService.record</code> 가 <code>REQUIRES_NEW</code> 로 저장해 본 처리가 롤백되어도 남는다. 칸 길이에 맞춰 자르고 NUL 문자를 뺀다. 이벤트 로그 저장이 실패하면(예: 그해 칸이 없음) 서버 로그에 경고 한 줄을 남기고 요청은 그대로 진행되며 그 건은 빠진다. 로그인·로그아웃 등 서비스가 직접 남기는 기록도 같다(서버 로그 문구는 <a href="#s15-5">15-5 장</a>).</td></tr>
   <tr><td>암호화</td><td><code>actor_name</code> 과 <code>detail</code> 은 암호문이다(<a href="#s6-10">6-10 장</a>)</td></tr>
   <tr><td>저장 구조(연도별 칸)</td><td><code>audit_logs</code> 는 <code>created_at</code> 범위로 나눈 파티션 부모 테이블이다(V39). 조회에 늘 기간이 붙으므로 PostgreSQL 은 기간에 걸친 연도 칸만 읽는다(최대 1년이라 많아야 2칸).
     <ul class="one">
