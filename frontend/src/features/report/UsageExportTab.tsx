@@ -491,8 +491,10 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
         )}
       </div>
       <div className="h-80 overflow-auto rounded-md border">
-        {/* 좁은 화면에서도 이름·직급·상태가 두 줄로 꺾이지 않게 줄바꿈을 막고, 넘치면 가로로 스크롤한다 */}
-        <table className="w-full min-w-[520px] whitespace-nowrap text-sm">
+        {/* 좁은 화면에서도 이름·직급·상태가 두 줄로 꺾이지 않게 줄바꿈을 막고, 넘치면 가로로 스크롤한다.
+            칸 너비는 고정(table-fixed)이고 남는 폭은 부서가 쓴다: 긴 부서 경로·이름·직급은 말줄임(…)하고 마우스를 올리면 전체.
+            예전 최소 너비 520px 은 두 사이드바를 다 펼친 1440px 화면(포상 관리 › 지급)에서 상태 칸을 스크롤 안에 숨겼다(2026-11-23) */}
+        <table className="w-full min-w-[22rem] table-fixed whitespace-nowrap text-sm">
           <thead className="sticky top-0 z-10 bg-muted/60 text-xs text-muted-foreground backdrop-blur">
             <tr>
               <th className="w-10 px-3 py-2 text-left">
@@ -508,10 +510,10 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
                   disabled={visible.length === 0}
                 />
               </th>
-              <th className="px-3 py-2 text-left font-medium">이름</th>
+              <th className="w-20 px-3 py-2 text-left font-medium">이름</th>
               <th className="px-3 py-2 text-left font-medium">부서</th>
-              <th className="px-3 py-2 text-left font-medium">직급</th>
-              {showStatus && <th className="px-3 py-2 text-left font-medium">상태</th>}
+              <th className="w-[6.5rem] px-3 py-2 text-left font-medium">직급</th>
+              {showStatus && <th className="w-[4.5rem] px-3 py-2 text-left font-medium">상태</th>}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -544,9 +546,11 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
                       onClick={(e) => e.stopPropagation()}
                     />
                   </td>
-                  <td className="px-3 py-2 font-medium">{p.name}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{p.departmentPath || "부서 없음"}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{p.position ?? "-"}</td>
+                  <td className="truncate px-3 py-2 font-medium" title={p.name}>{p.name}</td>
+                  <td className="truncate px-3 py-2 text-muted-foreground" title={p.departmentPath || undefined}>
+                    {p.departmentPath || "부서 없음"}
+                  </td>
+                  <td className="truncate px-3 py-2 text-muted-foreground" title={p.position ?? undefined}>{p.position ?? "-"}</td>
                   {showStatus && (
                     <td className="px-3 py-2">
                       <Badge variant={STATUS_VARIANT[p.status]}>{STATUS_LABEL[p.status]}</Badge>

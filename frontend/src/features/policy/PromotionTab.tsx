@@ -207,8 +207,11 @@ function PromotionManual() {
             <Send className="h-4 w-4" /> 선택한 {selected.size}명에게 촉진 안내 발송
           </Button>
         </div>
-        {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서·숫자가 아래로 꺾여 줄이 높아지던 것) */}
-        <Table className="whitespace-nowrap">
+        {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서·숫자가 아래로 꺾여 줄이 높아지던 것).
+            칸 너비는 고정(table-fixed)이고 남는 폭은 부서가 쓴다(긴 이름·부서는 말줄임, 마우스를 올리면 전체). 메뉴와 두 번째
+            사이드바를 다 펼친 1440px 화면에서 최근 발송 칸이 스크롤 안에 숨던 것(2026-11-23): 1600px 보다 좁은 화면에서는 사용 기한
+            배지를 "D-43"만 보이고("1개월 13일 남음"은 마우스를 올리면 보인다) 칸을 줄인다 */}
+        <Table className="min-w-[51rem] table-fixed whitespace-nowrap">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10">
@@ -224,14 +227,16 @@ function PromotionManual() {
                   disabled={targets.length === 0}
                 />
               </TableHead>
-              <SortableTableHead sortKey="name" sort={sort} onSort={toggle}>이름</SortableTableHead>
+              <SortableTableHead sortKey="name" sort={sort} onSort={toggle} className="w-24">이름</SortableTableHead>
               <SortableTableHead sortKey="department" sort={sort} onSort={toggle}>부서</SortableTableHead>
-              <SortableTableHead sortKey="end" sort={sort} onSort={toggle}>사용 기한</SortableTableHead>
-              <SortableTableHead sortKey="granted" sort={sort} onSort={toggle}>부여</SortableTableHead>
-              <SortableTableHead sortKey="used" sort={sort} onSort={toggle}>사용</SortableTableHead>
-              <SortableTableHead sortKey="pending" sort={sort} onSort={toggle}>결재 대기</SortableTableHead>
-              <SortableTableHead sortKey="remaining" sort={sort} onSort={toggle}>남은 연차</SortableTableHead>
-              <SortableTableHead sortKey="last" sort={sort} onSort={toggle}>최근 발송</SortableTableHead>
+              <SortableTableHead sortKey="end" sort={sort} onSort={toggle} className="w-[9.5rem] min-[1600px]:w-[16.25rem]">
+                사용 기한
+              </SortableTableHead>
+              <SortableTableHead sortKey="granted" sort={sort} onSort={toggle} className="w-[4.5rem]">부여</SortableTableHead>
+              <SortableTableHead sortKey="used" sort={sort} onSort={toggle} className="w-[4.5rem]">사용</SortableTableHead>
+              <SortableTableHead sortKey="pending" sort={sort} onSort={toggle} className="w-[6.5rem]">결재 대기</SortableTableHead>
+              <SortableTableHead sortKey="remaining" sort={sort} onSort={toggle} className="w-[6.5rem]">남은 연차</SortableTableHead>
+              <SortableTableHead sortKey="last" sort={sort} onSort={toggle} className="w-[6.5rem] min-[1600px]:w-32">최근 발송</SortableTableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -257,6 +262,11 @@ function PromotionManual() {
   );
 }
 
+/** 사용 기한까지 남은 날: "D-43", 당일은 "D-day" */
+function dDay(daysLeft: number): string {
+  return daysLeft === 0 ? "D-day" : `D-${daysLeft}`;
+}
+
 function TargetRow({ t, checked, onToggle }: { t: PromotionTarget; checked: boolean; onToggle: (id: number) => void }) {
   return (
     <TableRow className={checked ? "bg-primary/5" : undefined}>
@@ -270,18 +280,23 @@ function TargetRow({ t, checked, onToggle }: { t: PromotionTarget; checked: bool
         />
       </TableCell>
       <TableCell className="font-medium">
-        {t.name}
-        {!t.hasEmail && (
-          <span title="메일 주소가 없어 앱 알림만 받습니다" className="ml-1 inline-flex align-middle text-amber-600">
-            <MailWarning className="h-4 w-4" />
-          </span>
-        )}
+        {/* 이름이 칸보다 길면 이름만 줄이고 메일 없음 표시는 남긴다 */}
+        <div className="flex min-w-0 items-center">
+          <span className="truncate" title={t.name}>{t.name}</span>
+          {!t.hasEmail && (
+            <span title="메일 주소가 없어 앱 알림만 받습니다" className="ml-1 inline-flex shrink-0 align-middle text-amber-600">
+              <MailWarning className="h-4 w-4" />
+            </span>
+          )}
+        </div>
       </TableCell>
-      <TableCell>{t.department ?? "-"}</TableCell>
-      <TableCell className="whitespace-nowrap">
+      <TableCell className="truncate" title={t.department ?? undefined}>{t.department ?? "-"}</TableCell>
+      <TableCell className="whitespace-nowrap" title={`${t.periodEnd} · ${t.timeLeft} 남음 · ${dDay(t.daysLeft)}`}>
         {t.periodEnd}{" "}
         <Badge variant={urgency(t.daysLeft)}>
-          {t.timeLeft} 남음 · {t.daysLeft === 0 ? "D-day" : `D-${t.daysLeft}`}
+          {/* 좁은 화면(1600px 미만)에서는 "D-43"만: 칸 너비를 줄여 최근 발송까지 한 화면에 들어가게(2026-11-23) */}
+          <span className="hidden min-[1600px]:inline">{t.timeLeft} 남음 ·&nbsp;</span>
+          {dDay(t.daysLeft)}
         </Badge>
       </TableCell>
       <TableCell>{formatDays(t.granted)}일</TableCell>
@@ -290,7 +305,7 @@ function TargetRow({ t, checked, onToggle }: { t: PromotionTarget; checked: bool
       <TableCell>
         <Badge variant="warning">{formatDays(t.remaining)}일</Badge>
       </TableCell>
-      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+      <TableCell className="truncate whitespace-nowrap text-xs text-muted-foreground">
         {t.lastNotifiedAt ? (
           <>
             {formatDateTime(t.lastNotifiedAt).slice(0, 10)}

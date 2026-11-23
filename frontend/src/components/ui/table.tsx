@@ -143,6 +143,18 @@ const TABLE_FIXED_BOX = "h-96 overflow-y-auto";
 const TABLE_STICKY_HEADER = "sticky top-0 z-10 bg-card";
 
 /**
+ * 표가 상자보다 넓어 좌우로 밀릴 때도 맨 오른쪽 버튼 칸(승인·반려, 강제 취소 등)이 늘 보이게 오른쪽에 붙여 둔다.
+ * 두 사이드바를 다 펼친 좁은 화면(1280px 등)에서 버튼이 가로 스크롤 안에 숨던 것(2026-11-23).
+ * 뒤로 지나가는 칸이 비치지 않게 바탕을 불투명하게 깐다: 제목 칸은 제목 줄 색(주 색 10%)을 카드 색 위에, 본문 칸은 카드 색 위에
+ * 줄에 마우스를 올렸을 때의 색(muted 50%)을 겹친다. 표가 상자에 다 들어가면 보통 칸과 똑같이 보인다.
+ * 휴대폰 폭(640px 미만)에서는 붙이지 않는다: 좁은 화면을 버튼 칸이 반쯤 가려 예전처럼 표 전체를 좌우로 민다.
+ */
+const TABLE_STICKY_ACTION_HEAD =
+  "sm:sticky sm:right-0 sm:z-[1] bg-[linear-gradient(hsl(var(--primary)/0.1),hsl(var(--primary)/0.1)),linear-gradient(hsl(var(--card)),hsl(var(--card)))]";
+const TABLE_STICKY_ACTION_CELL =
+  "sm:sticky sm:right-0 sm:z-[1] bg-card [tr:hover>&]:bg-[linear-gradient(hsl(var(--muted)/0.5),hsl(var(--muted)/0.5))]";
+
+/**
  * 페이지가 있는 표의 상자(이벤트 로그·사용자 관리·휴가 목록·내 휴가·팀원). 페이지를 넘겨 줄이 줄어도(마지막 페이지, 불러오는 중)
  * 지금까지 가장 컸던 높이를 그대로 두고, 표 아래 남는 공간은 회색으로 칠한다. 그래야 아래 이전·다음 단추가 페이지마다
  * 오르내리지 않는다(2026-11-10 사용자 요청). 줄 높이가 표마다·줄마다 달라 빈 줄을 채우지 않고 실제 높이를 잰다.
@@ -185,4 +197,6 @@ export {
   TABLE_SCROLL_BOX,
   TABLE_FIXED_BOX,
   TABLE_STICKY_HEADER,
+  TABLE_STICKY_ACTION_HEAD,
+  TABLE_STICKY_ACTION_CELL,
 };

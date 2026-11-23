@@ -1050,8 +1050,11 @@ export function RulesTab() {
   return (
     // 칸(카드)이 안의 표 너비만큼 늘어나 화면 밖으로 나가지 않게 min-w-0: 표는 카드 안에서 좌우로 밀린다.
     // auto-rows-fr: 카드 높이를 모두 가장 큰 카드에 맞춘다(2026-11-19 사용자 요청: 박스 크기 항상 같게).
-    // 표 상자는 TABLE_FIXED_BOX 로 높이 고정이라 데이터가 늘어도 카드가 커지지 않고 상자 안에서 스크롤한다(같은 날 후속 요청)
-    <div className="grid auto-rows-fr gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+    // 표 상자는 TABLE_FIXED_BOX 로 높이 고정이라 데이터가 늘어도 카드가 커지지 않고 상자 안에서 스크롤한다(같은 날 후속 요청).
+    // 두 칸은 칸 하나가 34.5rem(카드 안 표가 관리 칸까지 다 들어가는 폭) 이상일 때만, 아니면 한 칸에 하나씩 넓게 쌓는다:
+    // 화면 폭(lg)으로 나누던 때는 메뉴와 두 번째 사이드바를 다 펼친 1280~1440px 화면에서 카드가 좁아 관리 칸이 스크롤 안에
+    // 숨었다(2026-11-23). 넓어도 세 칸은 되지 않게 칸 최소 폭은 절반 이상
+    <div className="grid auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(100%,max(34.5rem,calc((100%_-_1.5rem)/2))),1fr))] gap-6 [&>*]:min-w-0">
       {/* 카드 안 표 상자는 테두리를 두르고 카드 아래까지 채운다(2026-11-19 사용자 요청: 일반 포상휴가 카드와 같은 모양, 크기 맞춤) */}
       <Card className="flex flex-col">
         <CardHeader>
