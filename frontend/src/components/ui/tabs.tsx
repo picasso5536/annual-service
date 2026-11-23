@@ -11,7 +11,8 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-10 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+      // 좁은 화면에서 탭이 다 들어가지 않으면 상자 안에서 다음 줄로 넘긴다(화면 밖으로 밀려나지 않게, 2026-11-20)
+      "inline-flex min-h-10 max-w-full flex-wrap items-center justify-start rounded-lg bg-muted p-1 text-muted-foreground",
       className,
     )}
     {...props}

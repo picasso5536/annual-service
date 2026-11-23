@@ -111,7 +111,7 @@ export default function MyInfoPage() {
         <p className="text-sm text-muted-foreground">{user?.email}</p>
       </div>
       <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList className="flex-wrap h-auto">
+        <TabsList>
           {SETTINGS_TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
