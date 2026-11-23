@@ -260,7 +260,6 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
 - `docs/decisions/2026-10-14-security-review.md`: security review items (H/M/L numbers are IDs local to that review).
   - When an item is fixed or decided, add a row to its 결정·진행 table with the commit.
-  - The old checklist `docs/security/todoList.md` was moved to Notion and dropped (2026-10-28 user decision). Don't recreate it or link to it.
 - `docs/decisions/2026-11-19-fable-review.md`: 2026-11-19 static review (code L1–L5, doc A/B/C). Its fixes are merged; the follow-up static review (code, vulnerabilities, docs, all non-Docker checks) was handed to the review session on 2026-11-23 and reports to `docs/decisions/2026-11-23-static-review.md`.
   - Developer-reference items (B2, B3, B5, B7, C) go to the developer-doc session.
 - `docs/decisions/2026-11-03-zap-active-scan.md`: ZAP findings (Z1…), the scan log, false positives and items left as is with reasons, and what ZAP can't see (login endpoint, access logs, SMTP).
