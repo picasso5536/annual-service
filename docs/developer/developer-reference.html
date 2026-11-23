@@ -2535,7 +2535,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
         └ PasswordEncoder.matches(입력 비밀번호, password_hash)   저장값의 솔트로 다시 해시(6-2 장)
         └ 성공: UserPrincipal.eraseCredentials(세션에 password_hash 를 남기지 않음)
         실패 → 401 INVALID_CREDENTIALS "(n / 5)"(5번째는 막힘 안내, 6-5 장)
-               감사 "로그인 실패"(없는 아이디는 앞 두 글자만 남김)
+               감사 "로그인 실패"(존재하지 않는 아이디는 앞 두 글자 + "*** (존재하지 않는 아이디)")
      ③ TransactionTemplate(읽기 전용) → MeResponse(이름, 부서, 역할, 자동 로그아웃 시간)
         └ 그사이 비활성이 됨(인증과 이 읽기 사이에 퇴사 처리) → 403 ACCOUNT_INACTIVE
         └ AbsenceStatusLookup.currentAbsence(직원 ID)   오늘을 덮는 확정 휴직
@@ -2577,7 +2577,9 @@ POST /api/auth/idle-logout
 <p><code>V1__baseline.sql</code> 이 만드는 관리 전용 계정(아이디 <code>admin</code>, 고정 비밀번호 해시, <code>system_account</code>·<code>password_change_required</code> true)은 설치하는 누구나 아는 값이다. 그래서 아이디가 아직 <code>admin</code> 인 동안(<code>Employee.isLoginIdChangeRequired</code>: <code>system_account</code> 이고 아이디가 대소문자·앞뒤 공백 무시로 <code>admin</code>. 따로 칸은 없다) 아이디와 비밀번호를 함께 바꾸기 전에는 다른 기능을 쓸 수 없다. 화면은 <code>MeResponse.loginIdChangeRequired</code> 를 보고 강제 비밀번호 변경 창에 "새 아이디" 칸을 더한다(<a href="#s12">12 장</a>).</p>
 <ul>
   <li>새 아이디에 <code>@</code> 를 막는 이유: 메일 주소로 쓰이면 알림·비밀번호 메일이 그 주소로 간다.</li>
-  <li><code>/api/auth/**</code> 는 AuditAspect 가 건너뛰므로 이 서비스가 이벤트 로그를 직접 남긴다. 옛 아이디와 새 아이디만 남기고, 비밀번호와 실패 때 입력한 새 아이디는 남기지 않는다.</li>
+  <li>새 아이디와 새 비밀번호에는 <code>admin</code> 이 들어가면 안 된다(대소문자 무시, <code>sysAdmin</code>·<code>admin2</code> 도 거부). 짐작하기 쉬운 처음 값에서 조금만 바꾼 아이디·비밀번호가 남지 않게 하기 위해서다. 비밀번호 쪽은 이 변경에만 적용하는 규칙이라 <code>PasswordPolicy</code> 에 넣지 않고 <code>InitialAccountService.requireNoInitialIdInPassword</code> 가 따로 검사한다. 화면은 <code>passwordSchema.ts</code> 의 <code>initialPasswordProblem</code> 과 체크리스트 한 줄(<code>initialPasswordChecks</code>)로 같은 검사를 한다.</li>
+  <li><code>/api/auth/**</code> 는 AuditAspect 가 건너뛰므로 이 서비스가 이벤트 로그를 직접 남긴다(동작 <code>initial_account</code>, 화면 표시 "초기 계정 설정"). 옛 아이디와 앞 두 글자만 남기고 가린 새 아이디(<code>maskLoginId</code>, 예 <code>sy***</code>)만 남기고, 비밀번호와 실패 때 입력한 새 아이디는 남기지 않는다. 옛 아이디는 저장 전에 읽어 둔다(저장하면 같은 엔티티의 아이디가 바뀔 수 있다).</li>
+  <li>화면의 확인 창은 "변경하면 로그아웃됩니다. 새 아이디와 새 비밀번호로 다시 로그인하세요."이며 새 아이디를 보여 주지 않는다.</li>
   <li>성공하면 화면은 로그인 화면에 "아이디와 비밀번호를 변경했습니다. 새 아이디로 다시 로그인하세요."를 보여 주고, 브라우저가 기억하던 아이디 <code>admin</code> 을 새 아이디로 바꾼다.</li>
   <li>처음 비밀번호 값은 이 문서에 적지 않는다. 기준: <code>docs/decisions/2026-11-12-initial-admin-account.md</code>, 설치 쪽 안내는 <a href="#s3-9">3-9 장</a>.</li>
 </ul>
@@ -2586,18 +2588,21 @@ POST /api/auth/idle-logout
   └ InitialAccountService.change                     ※ @Transactional 아님(로그인과 같은 이유)
      save
      ├ isLoginIdChangeRequired 아님 → 403 FORBIDDEN
-     ├ checkedLoginId(trim, 비어 있음·255자 초과·admin(대소문자 무시)·@ 포함 → 400 INVALID_INPUT)
+     ├ checkedLoginId(trim, 비어 있음·255자 초과·admin 포함(대소문자 무시)·@ 포함 → 400 INVALID_INPUT)
+     │                                                "아이디에는 admin 을 넣을 수 없습니다. 다른 아이디를 입력하세요."
      ├ 새 비밀번호 == 지금 비밀번호 → 400 "현재 비밀번호와 다른 비밀번호를 입력하세요."(BCrypt 계산 전)
      ├ EmployeeService.verifyCurrentPassword        틀리면 400 CURRENT_PASSWORD_MISMATCH, 5회 뒤 429(6-3 장)
      ├ PasswordPolicy.check(새 비밀번호, 새 아이디)   아이디 포함 검사는 새 아이디로
+     ├ requireNoInitialIdInPassword                 admin 포함(대소문자 무시) → 400 INVALID_INPUT
+     │                                                "비밀번호에는 admin 을 넣을 수 없습니다. 다른 비밀번호를 입력하세요."
      ├ requireUnused(findByEmail, email_hash)       → 409 EMAIL_DUPLICATED
      │                                                "이미 사용 중인 아이디입니다. 다른 아이디를 입력하세요."
      └ TransactionTemplate
         ├ changeOwnPassword(옛 해시 같을 때만)     0행 → 400 CURRENT_PASSWORD_MISMATCH
         ├ requireUnused 다시 → changeEmail(email_hash 다시 계산)   고유 제약 위반도 같은 409
         └ PasswordResetService.revokeUnused         예전 아이디로 나간 미사용 재설정 링크 무효
-     실패 → 감사 initial_account(실패) 후 그대로 던짐
-     성공 → 감사 initial_account(옛 아이디 → 새 아이디)
+     실패 → 감사 initial_account "초기 계정 설정 실패 · {사유}" 후 그대로 던짐
+     성공 → 감사 initial_account "초기 계정 설정: 아이디 admin → sy*** · 모든 기기 로그아웃"
           → SessionTerminator.terminateAll(이 브라우저 포함) → CSRF 토큰·보안 정보 지움</code></pre>
 
 </section>
@@ -2636,6 +2641,7 @@ POST /api/auth/idle-logout
   <tr><td>최소 길이</td><td>문자 종류 3가지 이상: 8자. 2가지: 10자. 1가지: 거부</td></tr>
   <tr><td>최대 길이</td><td>72자</td></tr>
   <tr><td>ID 포함 금지</td><td>이메일의 <code>@</code> 앞부분(<code>@</code> 가 없는 아이디는 아이디 전체, 3자 이상일 때)을 대소문자 무시로 포함하면 거부. 처음 관리 계정 변경은 새 아이디로 검사한다</td></tr>
+  <tr><td><code>admin</code> 포함 금지</td><td>처음 관리 계정 변경에서만 적용한다(대소문자 무시, <code>InitialAccountService.requireNoInitialIdInPassword</code>, <a href="#s6-1">6-1 장</a>). 이 클래스와 공통 화면 규칙에는 없다</td></tr>
   <tr><td>현재와 동일</td><td>본인 변경과 처음 관리 계정 변경에서 현재 비밀번호와 같으면 400. 재설정 링크로 바꿀 때도 비밀번호 변경이 필요한 계정이면 같은 값을 400 으로 거부한다("현재 비밀번호와 다른 비밀번호를 입력하세요.")</td></tr>
   <tr><td>미구현</td><td>이력(재사용) 검사, 주기적 만료, 계정 잠금은 없다.</td></tr>
 </table>
@@ -2658,9 +2664,10 @@ POST /api/auth/idle-logout
   <tr><td>유효 시간</td><td>30분, 1회용. 새 토큰 발급 시 미사용 토큰은 삭제. 이메일 변경 시 미사용 토큰 폐기</td></tr>
   <tr><td>요청 제한(<code>ResetRequestLimiter</code>, 메모리)</td><td>이메일당 30분에 1회, IP 당 1시간에 20회. 초과 시 조용히 무시(경고 로그만)</td></tr>
   <tr><td>응답</td><td>계정 존재 여부와 무관하게 같은 응답. 재직 계정에만 토큰 발급·메일 발송</td></tr>
+  <tr><td>첫 비밀번호 변경 전 계정</td><td>본인 요청(비밀번호 찾기)인데 <code>password_change_required</code> 가 켜진 계정이면 토큰을 만들지 않고(기존 토큰도 건드리지 않음) 안내 메일(<code>AccountMailEvents.FirstPasswordGuide</code>)만 보낸다: "계정을 만들 때 메일로 받은 임시 비밀번호로 먼저 로그인해 비밀번호를 바꾸세요. 임시 비밀번호 메일을 찾을 수 없으면 인사관리자에게 재설정 메일을 요청하세요." 응답과 요청 제한은 다른 계정과 같고, 감사 상세는 "비밀번호 재설정 요청(첫 비밀번호 변경 전: 안내 메일)"이다. 관리자 재설정(<code>issue</code>)은 이런 계정에도 링크를 보낸다</td></tr>
   <tr><td>링크</td><td><code>{APP_ORIGIN}/reset-password?token=…</code>. 토큰 확인(<code>/check</code>)과 확정(<code>/confirm</code>)은 URL 노출을 피하기 위해 본문으로 보낸다.</td></tr>
   <tr><td>확정</td><td>토큰·재직 확인 → 정책 검사(실패해도 토큰 유지) → 비밀번호 변경이 필요한 계정이면 현재와 같은 비밀번호 거부 → <code>used_at</code> 조건부 갱신(동시 사용 방지) → 해시 저장 및 변경 강제 해제 → 전체 세션 종료 → 감사 <code>PASSWORD_RESET</code></td></tr>
-  <tr><td>관리자 재설정</td><td><code>PATCH /api/employees/{id}/password</code>(HR) 는 비밀번호를 바꾸지 않고 재설정 메일만 보낸다. 시스템 계정에는 거부</td></tr>
+  <tr><td>관리자 재설정</td><td><code>PATCH /api/employees/{id}/password</code>(HR) 는 비밀번호를 바꾸지 않고 재설정 메일만 보낸다. 시스템 관리자 계정이면 인사관리자에게는 403 <code>SYSTEM_ACCOUNT_EDIT_FORBIDDEN</code>, 시스템 관리자 본인에게는 메일 주소가 없어 400</td></tr>
 </table>
 
 </section>
@@ -3000,7 +3007,8 @@ IP: HttpServletRequest.getRemoteAddr()
   <li>"이 사람이 부서장인가"는 <code>Employee.isTeamLead()</code>/<code>holds(TEAM_LEAD)</code> 로 판단한다. <code>hasRole(TEAM_LEAD)</code> 는 HR 도 참이므로 부서장 판별에 쓰지 않는다.</li>
   <li>팀장은 맡은 모든 부서에 소속된다(<code>getMemberDepartments()</code>). <code>employees.department_id</code> 는 주 소속(최상위에 가까운 부서) 하나이다. 소속 필터는 <code>belongsToAny</code>/<code>EmployeeRepository.findIdsByDepartmentIdIn</code> 을 사용한다.</li>
   <li>팀장 지정은 사용자 관리("맡을 부서")와 부서 수정 창(<code>PUT /api/departments/{id}/lead</code>) 두 경로가 모두 <code>TeamLeadAssigner.assign</code> 으로 모인다. 기존 팀장이 있는 부서를 다른 사람에게 주려면 <code>replaceLeads</code>(또는 <code>replaceLead</code>) 가 참이어야 하며, 아니면 409 <code>DEPARTMENT_LEAD_EXISTS</code>. 퇴사 처리 시 그 사람의 팀장 행은 비워지고 자동으로 채워지지 않는다.</li>
-  <li>금지: 본인 역할 변경(<code>SELF_ROLE_CHANGE_NOT_ALLOWED</code>), 본인 퇴사 처리(<code>SELF_RESIGN_NOT_ALLOWED</code>), 시스템 계정 역할 변경·퇴사(<code>SYSTEM_ACCOUNT_ROLE_IMMUTABLE</code>, <code>SYSTEM_ACCOUNT_CANNOT_RESIGN</code>).</li>
+  <li>금지: 본인의 회사 전체 권한(인사관리자) 변경(<code>SELF_ROLE_CHANGE_NOT_ALLOWED</code>, <code>EmployeeService.update</code> 가 요청 전후의 회사 전체 권한만 비교한다. 본인의 팀장 권한·맡을 부서는 사용자 관리와 부서 수정 창의 팀장 지정 모두에서 바꿀 수 있다), 본인 퇴사 처리(<code>SELF_RESIGN_NOT_ALLOWED</code>), 시스템 계정 역할 변경·퇴사(<code>SYSTEM_ACCOUNT_ROLE_IMMUTABLE</code>, <code>SYSTEM_ACCOUNT_CANNOT_RESIGN</code>).</li>
+  <li>시스템 관리자 계정(<code>system_account</code> 이거나 <code>SYSTEM_ADMIN</code> 행이 있는 사람)의 수정(<code>PUT /api/employees/{id}</code>)과 재설정 메일(<code>PATCH /api/employees/{id}/password</code>)은 시스템 관리자만 한다. 로그인한 사람에게 <code>ROLE_SYSTEM_ADMIN</code> 이 없으면 403 <code>SYSTEM_ACCOUNT_EDIT_FORBIDDEN</code>(<code>EmployeeService.requireSystemAdminForSystemAccount</code>). 사용자 관리 화면은 인사관리자에게 그 줄의 수정 단추를 숨기고 줄을 눌러도 수정 창을 열지 않는다. 사용자 관리의 본인 수정 창은 인사관리자 권한 단추만 잠그고 팀장 단추와 맡을 부서는 열어 둔다.</li>
   <li>시스템 계정은 휴가 신청 등 직원 기능을 모두 쓸 수 있으나 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 집계에서 제외된다. 휴가 결재에서는 HR 과 같이 취급된다. 휴직 대상은 아니다(신청·직접 등록 모두 400).</li>
   <li><code>SYSTEM_ADMIN</code> 역할 행이 있는 사람에게는 메일을 보내지 않는다. 받는 사람(To·Cc·Bcc)에서 빼고, 남는 사람이 없으면 메일 자체를 보내지 않는다. 앱 안 알림은 그대로 받는다(<a href="#s11-1">11-1 장</a>).</li>
 </ul>
@@ -3753,7 +3761,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 </ul>
 <table>
   <tr><th>서비스</th><th>이벤트</th><th>용도</th><th>수신 방식</th></tr>
-  <tr><td><code>AccountMailService</code></td><td><code>AccountCreated</code>, <code>PasswordReset</code></td><td>계정 생성(임시 비밀번호, 로그인 링크), 비밀번호 재설정 링크(30분)</td><td>단일 수신자</td></tr>
+  <tr><td><code>AccountMailService</code></td><td><code>AccountCreated</code>, <code>PasswordReset</code>, <code>FirstPasswordGuide</code></td><td>계정 생성(임시 비밀번호, 로그인 링크), 비밀번호 재설정 링크(30분), 첫 비밀번호 변경 전 비밀번호 찾기 안내(링크 없음, 로그인 링크, <a href="#s6-4">6-4 장</a>)</td><td>단일 수신자</td></tr>
   <tr><td><code>LeaveMailService</code></td><td><code>LeaveMail</code>, <code>LeaveCcMail</code></td><td>휴가·휴직·포상·촉진 메일, 참조 알림(<code>AbsenceMessenger</code> 도 같은 <code>LeaveMail</code>·<code>LeaveCcMail</code> 을 쓴다)</td><td>To(+CC 팀장) / BCC 참조자</td></tr>
   <tr><td><code>AnnouncementMailService</code></td><td><code>AnnouncementMail</code></td><td>금지 기간, 일정, 백업·복원 공지</td><td>BCC(수신자 노출 방지)</td></tr>
   <tr><td><code>ExportPasswordMailService</code></td><td>없음(요청 안에서 동기 호출)</td><td>엑셀 파일 비밀번호. 실패하면 요청도 실패(502)</td><td>단일 수신자</td></tr>
@@ -3942,7 +3950,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
     </ul></td></tr>
   <tr><td>캘린더의 휴직 표시</td><td>확정 휴직의 시작일·종료일 표시(<a href="#s8-17">8-17 장</a>)는 달력 칸, 날짜 상세 창의 "휴직" 칸, 휴대폰 그날 요약(<code>MobileDaySummary</code>)에 같은 목록으로 나온다. 휴대폰 요약의 휴직 줄은 이름(부서)과 "휴직 시작"·"휴직 종료"(종류는 본인·관리자에게만)이고, 보기 탭·이름 검색을 달력 점과 같게 따른다.</td></tr>
   <tr><td>한국어 표기</td><td>일수·반차·자동 처리 표기를 한곳에서 만든다. 달력에서 고른 여러 날짜를 날짜 구간 목록으로 바꾼다.</td></tr>
-  <tr><td>비밀번호 규칙</td><td>서버와 같은 새 비밀번호 규칙을 화면에서도 검사한다. 처음 관리 계정의 새 아이디 규칙(비어 있지 않음, 255자 이하, <code>admin</code> 아님, <code>@</code> 없음, 줄바꿈·탭 같은 보이지 않는 글자 없음)도 같은 파일(<code>initialAccountSchema</code>, <code>loginIdProblem</code>)에 있다. 한쪽을 바꾸면 다른 쪽도 바꾼다.</td></tr>
+  <tr><td>비밀번호 규칙</td><td>서버와 같은 새 비밀번호 규칙을 화면에서도 검사한다. 처음 관리 계정의 새 아이디 규칙(비어 있지 않음, 255자 이하, <code>admin</code> 포함 안 됨(대소문자 무시), <code>@</code> 없음, 줄바꿈·탭 같은 보이지 않는 글자 없음)과 그 변경에서만 더 보는 비밀번호 규칙(<code>admin</code> 포함 안 됨, <code>initialPasswordProblem</code>·<code>initialPasswordChecks</code>)도 같은 파일(<code>initialAccountSchema</code>, <code>loginIdProblem</code>)에 있다. 한쪽을 바꾸면 다른 쪽도 바꾼다.</td></tr>
   <tr><td>휴가 신청 폼의 마지막 종류</td><td>마지막에 고른 휴가 종류를 직원마다 따로 localStorage 에 기억한다. 공용 PC 에서 앞사람의 선택(예: 병가)이 다음 사람에게 미리 골라지지 않게 하기 위해서다.</td></tr>
   <tr><td>목록 쪽 넘기기</td><td>한 쪽 15건(<code>LIST_PAGE_SIZE</code>, 이벤트 로그만 30건), "이전 · n/N · 다음" 버튼과 ←/→ 키(<code>useArrowKeyNavigation</code>).
     <ul class="one">
@@ -4377,14 +4385,14 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <table>
   <tr><th>구분</th><th>동작 코드(화면 표시)</th><th>대상</th><th>언제</th><th>상세 문구</th><th>행위자</th><th>위치</th></tr>
   <tr><td rowspan="29" class="area">사용자가 실행</td><td>LOGIN(로그인)</td><td>auth</td><td>로그인 성공</td><td>"로그인 성공"</td><td>본인</td><td rowspan="6"><code>auth/AuthService</code></td></tr>
-  <tr><td>LOGIN, 실패</td><td>auth</td><td>ID·비밀번호 오류, 비활성 계정</td><td>"로그인 실패: {이름 계정 | 마스킹 ID} · IP {ip}"</td><td>없음. actor_name 은 있는 계정이면 "이름 (아이디)", 없는 아이디면 앞 두 글자만 남긴 값. 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
+  <tr><td>LOGIN, 실패</td><td>auth</td><td>ID·비밀번호 오류, 비활성 계정</td><td>"로그인 실패: {이름 계정 | 마스킹 ID} · IP {ip}"</td><td>없음. actor_name 은 있는 계정이면 "이름 (아이디)", 없는 아이디면 앞 두 글자만 남긴 값("ab*** (존재하지 않는 아이디)", <code>@</code> 가 있으면 "ab***@도메인 또는 ***"). 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
   <tr><td>LOGIN, 실패</td><td>auth</td><td>IP 차단 중 첫 요청(차단 기간당 1회)</td><td>"로그인 차단(시도 과다): … · IP {ip}"</td><td>없음. 대상 ID 는 있는 계정이면 그 직원 ID</td></tr>
   <tr><td>LOGIN, 실패</td><td>auth</td><td>비밀번호는 맞지만 오늘 휴직 중(<a href="#s6-1">6-1 장</a>)</td><td>"로그인 거부(휴직 중): {이름 계정} · IP {ip}". 휴직 기간은 넣지 않는다</td><td>그 직원</td></tr>
   <tr><td>LOGOUT(로그아웃)</td><td>auth</td><td>수동 로그아웃</td><td>"로그아웃(모든 기기)"</td><td>본인</td></tr>
   <tr><td>LOGOUT</td><td>auth</td><td>미사용 자동 로그아웃</td><td>"자동 로그아웃(N분 동안 사용 없음)"</td><td>본인</td></tr>
-  <tr><td>PASSWORD_RESET_REQUEST(비밀번호 찾기 요청)</td><td>auth</td><td>재직 계정에 실제로 토큰이 발급되었을 때만(없는 이메일은 기록 없음)</td><td>"비밀번호 재설정 링크 요청"</td><td>해당 직원</td><td rowspan="2"><code>auth/password/PasswordResetService</code></td></tr>
+  <tr><td>PASSWORD_RESET_REQUEST(비밀번호 찾기 요청)</td><td>auth</td><td>재직 계정에 실제로 토큰이 발급되었을 때만(없는 이메일은 기록 없음)</td><td>"비밀번호 재설정 링크 요청". 첫 비밀번호를 바꾸기 전인 계정이면 링크 없이 안내 메일만 보내고 "비밀번호 재설정 요청(첫 비밀번호 변경 전: 안내 메일)"</td><td>해당 직원</td><td rowspan="2"><code>auth/password/PasswordResetService</code></td></tr>
   <tr><td>PASSWORD_RESET(비밀번호 재설정)</td><td>auth</td><td>재설정 링크로 변경 완료</td><td>"재설정 링크로 비밀번호 변경"</td><td>해당 직원</td></tr>
-  <tr><td>initial_account(처음 관리 계정 변경)</td><td>auth(대상 ID = 그 직원 ID)</td><td>처음 관리 계정의 아이디·비밀번호 변경 성공·실패</td><td>"처음 관리 계정 아이디·비밀번호 변경: 아이디 {전} → {후} · 모든 기기 로그아웃". 실패는 "처음 관리 계정 아이디·비밀번호 변경 실패 · {사유}"(새 아이디는 넣지 않는다). 비밀번호는 넣지 않는다</td><td>본인</td><td><code>auth/InitialAccountService</code></td></tr>
+  <tr><td>initial_account(초기 계정 설정)</td><td>auth(대상 ID = 그 직원 ID)</td><td>처음 관리 계정의 아이디·비밀번호 변경 성공·실패</td><td>"초기 계정 설정: 아이디 {전} → {후 앞 두 글자}*** · 모든 기기 로그아웃". 실패는 "초기 계정 설정 실패 · {사유}"(새 아이디는 넣지 않는다). 비밀번호는 넣지 않는다</td><td>본인</td><td><code>auth/InitialAccountService</code></td></tr>
   <tr><td>self_register(본인 휴가 강제 등록)</td><td>leave-requests #id</td><td>관리자가 본인 휴가를 직접 등록</td><td>"본인 휴가 강제 등록: {요약}"</td><td>본인</td><td rowspan="9"><code>leave/LeaveRequestService</code></td></tr>
   <tr><td>self_approve(자가 승인)</td><td>leave-requests #id</td><td>본인 신청을 본인이 승인</td><td>"자가 승인: {요약}"</td><td>본인</td></tr>
   <tr><td>force_cancel(강제 취소)</td><td>leave-requests #id</td><td>관리자 강제 취소</td><td>"강제 취소: {요약} / 사유: {사유}"</td><td>관리자</td></tr>
@@ -4529,7 +4537,8 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>SYSTEM_ACCOUNT_ROLE_IMMUTABLE</td><td>400</td><td>시스템 계정 역할 변경 불가</td></tr>
   <tr><td>SYSTEM_ACCOUNT_CANNOT_RESIGN</td><td>400</td><td>시스템 계정 퇴사 불가</td></tr>
   <tr><td>SELF_RESIGN_NOT_ALLOWED</td><td>400</td><td>본인 퇴사 처리 불가</td></tr>
-  <tr><td>SELF_ROLE_CHANGE_NOT_ALLOWED</td><td>400</td><td>본인 역할 변경 불가</td></tr>
+  <tr><td>SELF_ROLE_CHANGE_NOT_ALLOWED</td><td>400</td><td>본인의 인사관리자 권한을 빼려 함. 팀장 권한·맡을 부서는 본인도 바꿀 수 있다</td></tr>
+  <tr><td>SYSTEM_ACCOUNT_EDIT_FORBIDDEN</td><td>403</td><td>시스템 관리자가 아닌 사람이 시스템 관리자 계정을 수정하거나 재설정 메일을 보내려 함("시스템 관리자 계정은 시스템 관리자만 수정할 수 있습니다.")</td></tr>
   <tr><td>DEPARTMENT_NOT_FOUND</td><td>404</td><td>부서 없음</td></tr>
   <tr><td>DEPARTMENT_HAS_CHILDREN</td><td>409</td><td>하위 부서 존재</td></tr>
   <tr><td>DEPARTMENT_HAS_MEMBERS</td><td>409</td><td>구성원 존재</td></tr>
