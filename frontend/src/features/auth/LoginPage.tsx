@@ -101,6 +101,7 @@ function LoginForm() {
                 autoFocus={savedId === ""}
                 placeholder="you@company.com"
                 value={email}
+                maxLength={255}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />

@@ -59,6 +59,7 @@ export function BlackoutEntryPanel({ spans, variant = "floating", hidden, onChan
             <Input
               id="blackout-panel-name"
               value={name}
+              maxLength={100}
               onChange={(e) => setName(e.target.value)}
               placeholder="예: 연말 결산 기간"
               autoFocus

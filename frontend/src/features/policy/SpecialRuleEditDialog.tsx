@@ -80,6 +80,7 @@ export default function SpecialRuleEditDialog({
             <Input
               id="rule-edit-name"
               value={name}
+              maxLength={60}
               autoFocus={!rule}
               onChange={(e) => setName(e.target.value)}
               placeholder={typeCode === "CONDOLENCE" ? "예: 본인 결혼" : typeCode === "OFFICIAL" ? "예: 예비군" : "예: 사유"}
