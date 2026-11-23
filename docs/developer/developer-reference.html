@@ -1092,7 +1092,7 @@ docker compose version</code></pre>
 <p><strong class="step">⑤ 예전 설치 확인 (서버에 Docker 가 있을 때)</strong><br>
 예전에 설치한 연차관리가 남아 있는지 본다.</p>
 <pre><code>docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'</code></pre>
-<p><strong><code>leave-web</code>, <code>leave-backend</code>, <code>leave-postgres</code> 가 없어야 한다.</strong> 있으면 <a href="#s3-13-old-install"><strong>3-13-6 예전 설치가 남아 있을 때</strong></a>를 먼저 한다. <span class="dim">Docker 가 없는 서버는 건너뛴다.</span></p>
+<p><strong><code>leave-web</code>, <code>leave-backend</code>, <code>leave-postgres</code> 가 없어야 한다.</strong> 있으면 <a href="#s3-13-old-install"><strong>3-13-3 예전 설치가 남아 있을 때</strong></a>를 먼저 한다. <span class="dim">Docker 가 없는 서버는 건너뛴다.</span></p>
 
 <p><strong class="step">⑥ 파일을 둘 경로 만들기</strong><br>
 3-3 에서 PC 의 파일을 옮겨 둘 경로를 만든다.</p>
@@ -1147,7 +1147,7 @@ docker compose version</code></pre>
   <tr><td>6</td><td>묶음 폴더를 <code>annual-leave-release.tar</code> 하나로 묶는다. 묶기는 <code>Write-ReleaseTar</code> 가 직접 해서 폴더 755·파일 644·주인 root(0:0)로 적고, <code>tar -tvf</code> 로 다시 읽어 권한·주인·크기가 다르면 묶음을 만들지 않는다(Windows 기본 <code>tar.exe</code> 로 묶으면 777/666 이 되어 서버의 다른 계정이 root 가 실행할 스크립트를 고칠 수 있었다). 서버 전용 항목(<code>backups/</code>, <code>secrets/</code>, <code>.env</code>)이 들어 있어도 만들지 않는다.</td></tr>
 </table>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. <span class="dim">이미지는 이미 압축되어 있어 <code>.tar</code> 로만 묶는다(수백 MB).</span></p>
-<p class="small">다른 곳에 두려면 <code>.\scripts\package-deploy.ps1 -Out D:\release\annual-leave-release.tar</code>. 그 폴더가 없으면 "결과를 둘 폴더가 없습니다"로 멈춘다. 같은 이름의 지난 묶음은 지우고 새로 만든다. 멈췄을 때는 <a href="#s3-13-pack"><strong>3-13-52~55</strong></a>.</p>
+<p class="small">다른 곳에 두려면 <code>.\scripts\package-deploy.ps1 -Out D:\release\annual-leave-release.tar</code>. 그 폴더가 없으면 "결과를 둘 폴더가 없습니다"로 멈춘다. 같은 이름의 지난 묶음은 지우고 새로 만든다. 멈추면 화면의 안내 문구를 따른다.</p>
 
 <p><strong class="step">설치 묶음에 들어가는 파일</strong><br>
 풀면 <code>annual-leave/</code> 폴더 하나가 나온다. <span class="dim">소스와 jar 는 들어가지 않는다.</span></p>
@@ -1194,7 +1194,7 @@ dpkg -i ./*.deb                  <span class="cm"># CentOS·RHEL 계열은 dnf i
 systemctl enable --now docker    <span class="cm"># 지금 켜고, 서버를 다시 켜도 자동으로 켜지게</span>
 docker version                   <span class="cm"># Client 와 Server 가 둘 다 나와야 한다</span>
 docker compose version           <span class="cm"># "Docker Compose version v2…"</span></code></pre>
-<p>설치 중 오류는 <a href="#s3-13-docker"><strong>3-13-1 ~ 3-13-5</strong></a>를 본다.</p>
+<p>설치 중 오류는 <a href="#s3-13"><strong>3-13</strong></a>을 본다.</p>
 <p class="small"><code>install.sh</code> 는 Docker 를 설치하지 않고, Docker 나 <code>docker compose</code> 가 없으면 이 절을 가리키며 멈춘다.</p>
 </section>
 
@@ -1205,7 +1205,7 @@ docker compose version           <span class="cm"># "Docker Compose version v2�
 <p><strong class="step">① 풀기</strong></p>
 <pre><code>cd /home/annual-leave
 tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar</code></pre>
-<p><strong>아무것도 출력되지 않고 끝나야 한다.</strong> <code>unexpected EOF</code> 가 나오면 <a href="#s3-13-docker-eof"><strong>3-13-4</strong></a>를 본다.</p>
+<p><strong>아무것도 출력되지 않고 끝나야 한다.</strong> <code>unexpected EOF</code> 가 나오면 <a href="#s3-13-docker-eof"><strong>3-13-2</strong></a>를 본다.</p>
 <div class="warn">반드시 <code>/home/annual-leave</code> 에서 푼다. 이미 있는 사용자 홈 위에 <code>-C /home</code> 처럼 풀면 묶음의 <code>annual-leave/</code> 가 그 홈 폴더 자체에 겹쳐 풀린다. root 의 <code>~</code> 는 <code>/root</code> 이므로 <code>~</code> 에서도 풀지 않는다.</div>
 
 <p><strong class="step">② 폴더 확인</strong><br>
@@ -1216,8 +1216,8 @@ ls -l annual-leave</code></pre>
 <p class="small">설치 폴더 이름 <code>annual-leave</code> 는 바꾸지 않는다. DB 볼륨 이름(<code>annual-leave_pgdata</code>)이 폴더 이름에서 만들어지므로, 바꾸면 기존 DB 를 찾지 못한다.</p>
 <ul>
   <li><strong>풀기 옵션 <code>--no-same-owner --no-same-permissions</code> 는 빼지 않는다.</strong> 묶음에 적힌 주인·권한 대신 root 소유와 root 의 기본 권한(폴더 755·파일 644)으로 푼다. 서버의 다른 계정이 root 가 실행할 스크립트·compose·이미지를 고칠 수 없게 하는 이중 장치다. 묶음 자체도 755/644·root 로 만들어진다(<a href="#s3-2"><strong>3-2</strong></a>).</li>
-  <li><code>install.sh</code>·<code>setup.sh</code> 는 시작할 때 설치 폴더·스크립트·compose·<code>images.tar</code>·<code>.env</code>·<code>secrets/</code> 가 root 소유가 아니거나 그룹·다른 사람이 쓸 수 있으면 멈춘다(<code>install-common.sh</code> <code>check_install_perms</code>, <a href="#s3-13-48"><strong>3-13-48</strong></a>).</li>
-  <li><code>/home/annual-leave</code> 도 root 소유·755 여야 한다. 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 스크립트가 경고한다(<a href="#s3-13-49"><strong>3-13-49</strong></a>).</li>
+  <li><code>install.sh</code>·<code>setup.sh</code> 는 시작할 때 설치 폴더·스크립트·compose·<code>images.tar</code>·<code>.env</code>·<code>secrets/</code> 가 root 소유가 아니거나 그룹·다른 사람이 쓸 수 있으면 멈춘다(<code>install-common.sh</code> <code>check_install_perms</code>).</li>
+  <li><code>/home/annual-leave</code> 도 root 소유·755 여야 한다. 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 스크립트가 경고한다.</li>
 </ul>
 <p><strong class="step">예전 묶음을 옵션 없이 푼 서버</strong><br>
 2026-11-20 전에 만든 묶음을 <code>tar xf</code> 로 풀었으면 설치 폴더가 <code>drwxrwxrwx</code>, 파일이 <code>-rw-rw-rw-</code> 로 남아 있다. 다른 계정이 파일을 고치지 않았는지 먼저 확인하고(걱정되면 새 묶음을 위 명령으로 다시 풀어 덮어쓴다) root 로 바로잡는다.</p>
@@ -1238,7 +1238,7 @@ chown root:root annual-leave annual-leave/docker-compose.prod.yml annual-leave/i
 <pre><code>cd /home/annual-leave/annual-leave
 bash install.sh</code></pre>
 <p>처음에 <code>images.tar</code> 를 Docker 에 넣는다(몇 분 걸릴 수 있다).</p>
-<p><strong>마지막에 <code>.env 를 만들었습니다</code> 와 고칠 값 목록이 나와야 한다.</strong> 중간에 멈추면 <a href="#s3-13-install"><strong>3-13-6 ~ 3-13-16</strong></a>을 본다.</p>
+<p><strong>마지막에 <code>.env 를 만들었습니다</code> 와 고칠 값 목록이 나와야 한다.</strong> 중간에 멈추면 화면의 안내 문구를 따르고, <a href="#s3-13"><strong>3-13</strong></a>을 본다.</p>
 
 <p><strong class="step">② 결과 확인</strong></p>
 <pre><code>docker images
@@ -1302,7 +1302,7 @@ MAIL_PORT=&lt;포트&gt;</code></pre>
   <tr><td><code>POSTGRES_DB</code>, <code>POSTGRES_USER</code></td><td><code>annual_leave</code>, <code>leave</code></td><td>DB 이름·사용자. <a href="#s3-8"><strong>3-8</strong></a>을 처음 실행하기 전에만 평문으로 바꿀 수 있다. DB 를 만들면 <code>setup.sh</code> 가 <code>ENC(…)</code> 로 바꾸며, 그 뒤에는 고치지 않는다(DB 에 접속하지 못한다)</td></tr>
   <tr><td><code>MAIL_AUTH</code>, <code>MAIL_STARTTLS</code>, <code>MAIL_STARTTLS_REQUIRED</code></td><td><code>true</code></td><td>메일 서버에 맞춘다. <code>MAIL_STARTTLS</code> 를 <code>false</code> 로 바꾸면 <code>MAIL_STARTTLS_REQUIRED</code> 도 <code>false</code> 로 바꾼다(그대로면 메일이 나가지 않는다, <a href="#s4-1">4-1 장</a>)</td></tr>
   <tr><td><code>SESSION_TIMEOUT</code></td><td><code>10m</code></td><td>입력이 없을 때 자동 로그아웃까지의 시간. 숫자 뒤에 <code>m</code>(분)이나 <code>h</code>(시간)를 붙인다(예: <code>30m</code>, <code>1h</code>). 단위 없는 숫자는 초로 읽히므로 받지 않고, 틀리면 <code>setup.sh</code> 가 멈추며 앱도 켜지지 않는다. 줄이 없거나 비어 있으면 <code>10m</code></td></tr>
-  <tr><td><code>BACKUP_DIR</code></td><td>빈 값(설치 폴더 안 <code>backups/</code>)</td><td>다른 디스크에 둘 때만 <code>/</code> 로 시작하는 백업 전용 폴더를 적고 <code>bash setup.sh</code> 를 실행한다. 거부되는 경로는 <a href="#s3-13-backup-owner"><strong>3-13-43</strong></a></td></tr>
+  <tr><td><code>BACKUP_DIR</code></td><td>빈 값(설치 폴더 안 <code>backups/</code>)</td><td>다른 디스크에 둘 때만 <code>/</code> 로 시작하는 백업 전용 폴더를 적고 <code>bash setup.sh</code> 를 실행한다. 거부되면 <code>setup.sh</code> 가 이유와 함께 멈춘다(설치 폴더·<code>secrets/</code>·시스템 폴더, 파일이 든 남의 폴더 등)</td></tr>
 </table>
 <ul class="one">
   <li>값 줄 끝에는 설명(<code>#</code>)을 붙이지 않고 <code>KEY=값</code> 모양으로만 적는다.</li>
@@ -1320,7 +1320,7 @@ MAIL_PORT=&lt;포트&gt;</code></pre>
 <code>install.sh</code> 와 같이 <code>whoami</code> 가 <code>root</code> 인 셸에서 실행한다(<a href="#s3-1"><strong>3-1 ①</strong></a>).</p>
 <pre><code>cd /home/annual-leave/annual-leave
 bash setup.sh</code></pre>
-<p><strong>중간에 <code>DB 를 만들었습니다</code> 가 나와야 한다.</strong> 멈추면 <a href="#s3-13-install"><strong>3-13-6 ~ 3-13-16</strong></a>을 본다.</p>
+<p><strong>중간에 <code>DB 를 만들었습니다</code> 가 나와야 한다.</strong> 멈추면 화면의 안내 문구를 따르고, <a href="#s3-13"><strong>3-13</strong></a>을 본다.</p>
 
 <p><strong class="step">② 물음에 답하기</strong><br>
 아래 물음이 차례로 나온다. 조건이 맞지 않는 물음은 나오지 않는다.</p>
@@ -1334,7 +1334,7 @@ bash setup.sh</code></pre>
 <table>
   <tr><th>물음</th><th>넣을 값</th></tr>
   <tr><td>메일 계정</td><td>메일 서버에 로그인하는 아이디. 로그인 없는 사내 메일 서버면 엔터</td></tr>
-  <tr><td>메일 발신 주소</td><td>보통 메일 계정과 같은 주소. 로그인 없는 사내 메일 서버면 회사가 허용한 주소. <span class="dim">비워 두면 <code>no-reply@mlsoft.com</code>. 계정과 다른 주소는 바뀌거나 거절될 수 있다(<a href="#s3-13-mail-from"><strong>3-13-35</strong></a>).</span></td></tr>
+  <tr><td>메일 발신 주소</td><td>보통 메일 계정과 같은 주소. 로그인 없는 사내 메일 서버면 회사가 허용한 주소. <span class="dim">비워 두면 <code>no-reply@mlsoft.com</code>. 계정과 다른 주소는 바뀌거나 거절될 수 있다.</span></td></tr>
   <tr><td>메일 계정 비밀번호</td><td>메일 계정의 비밀번호(Gmail 은 앱 비밀번호 16자리를 띄어쓰기 없이). 입력이 화면에 보이지 않는다. 로그인 없는 사내 메일 서버면 엔터</td></tr>
   <tr><td>공공데이터포털 Decoding 키</td><td><strong>엔터</strong>(비워 둔다). <span class="dim">폐쇄망에서는 공휴일 API 에 닿지 않는다. 공휴일은 <a href="#s3-9"><strong>3-9 ③</strong></a>에서 채운다.</span></td></tr>
 </table>
@@ -1345,7 +1345,7 @@ bash setup.sh</code></pre>
 <p><strong>세 컨테이너(<code>leave-postgres</code>, <code>leave-backend</code>, <code>leave-web</code>)가 모두 <code>Up</code> 이고 backend 가 <code>(healthy)</code> 여야 한다.</strong> 켜지는 동안(1~2분)은 <code>(health: starting)</code> 이다.</p>
 <pre><code>docker compose -f docker-compose.prod.yml logs backend | grep -E "암호화된 설정|Started"</code></pre>
 <p><strong><code>암호화된 설정 N개를 풀었습니다</code> 와 <code>Started LeaveManagementApplication</code> 이 나와야 한다.</strong> 몇 분이 지나도 healthy 가 되지 않으면 <code>logs backend</code> 의 마지막 오류로 <a href="#s3-13"><strong>3-13</strong></a>을 찾는다.</p>
-<p class="small">켜기 물음에 n 으로 답했으면 나중에 <code>docker compose -f docker-compose.prod.yml up -d</code> 로 켠다. DB 를 만들기 전에 <code>up -d</code> 를 먼저 하면 postgres 가 멈춘다(<a href="#s3-13-superuser"><strong>3-13-16</strong></a>).</p>
+<p class="small">켜기 물음에 n 으로 답했으면 나중에 <code>docker compose -f docker-compose.prod.yml up -d</code> 로 켠다. DB 를 만들기 전에 <code>up -d</code> 를 먼저 하면 postgres 가 멈춘다(그때는 <code>bash setup.sh init-db</code>).</p>
 </section>
 
 <section class="card">
@@ -1354,7 +1354,7 @@ bash setup.sh</code></pre>
 <p><strong class="step">① 접속</strong><br>
 PC 브라우저에서 서버 주소를 연다.</p>
 <pre><code>http://&lt;서버 IP&gt;</code></pre>
-<p><strong>로그인 화면이 나와야 한다.</strong> 주소에 <code>http://</code> 까지 적는다(포트 번호는 붙이지 않는다). 열리지 않으면 <a href="#s3-13-no-page"><strong>3-13-25</strong></a>를 본다.</p>
+<p><strong>로그인 화면이 나와야 한다.</strong> 주소에 <code>http://</code> 까지 적는다(포트 번호는 붙이지 않는다). 열리지 않으면 <a href="#s3-13-no-page"><strong>3-13-5</strong></a>를 본다.</p>
 
 <p><strong class="step">② 처음 로그인</strong><br>
 관리 전용 계정으로 로그인해 아이디와 비밀번호를 바꾼다.</p>
@@ -1363,7 +1363,7 @@ PC 브라우저에서 서버 주소를 연다.</p>
   <li>처음 로그인하면 지금 비밀번호, 새 아이디, 새 비밀번호를 함께 입력하는 창만 나온다.</li>
   <li>새 아이디: <code>admin</code> 과 <code>@</code> 는 쓸 수 없고, 다른 사용자와 겹치면 안 된다.</li>
   <li>새 비밀번호: 일반 규칙(<a href="#s6-3">6-3 장</a>)을 따르고, 지금 비밀번호와 달라야 하며, 새 아이디를 담을 수 없다.</li>
-  <li>바꾸면 새 아이디로 다시 로그인한다. <strong>바꾼 아이디와 비밀번호는 따로 안전하게 보관한다.</strong> <span class="dim">이 계정은 메일로 재설정할 수 없다(잊었을 때 <a href="#s3-13-admin-password"><strong>3-13-47</strong></a>). 동작 방식은 <a href="#s6-1">6-1 장</a>.</span></li>
+  <li>바꾸면 새 아이디로 다시 로그인한다. <strong>바꾼 아이디와 비밀번호는 따로 안전하게 보관한다.</strong> <span class="dim">이 계정은 메일로 재설정할 수 없다(잊었을 때 <a href="#s3-13-admin-password"><strong>3-13-10</strong></a>). 동작 방식은 <a href="#s6-1">6-1 장</a>.</span></li>
 </ul>
 
 <p><strong class="step">③ 공휴일 채우기</strong><br>
@@ -1382,7 +1382,7 @@ INSERT INTO holidays (holiday_date, name) VALUES ('YYYY-MM-DD', '설날 연휴')
 
 <p><strong class="step">④ 메일 확인</strong><br>
 운영 › 시스템 관리 › 사용자 관리에서 사용자를 한 명 등록한다.</p>
-<p><strong>그 사람에게 계정 안내 메일(임시 비밀번호)이 도착해야 한다.</strong> 오지 않으면 <a href="#s3-13-mail"><strong>3-13-33 ~ 3-13-37</strong></a>을 본다.</p>
+<p><strong>그 사람에게 계정 안내 메일(임시 비밀번호)이 도착해야 한다.</strong> 오지 않으면 <a href="#s3-13-mail-none"><strong>3-13-8</strong></a>을 본다.</p>
 <div class="note"><strong>처음 설치는 여기까지다.</strong> 3-10 ~ 3-12 는 운영 중 새 버전으로 바꾸거나 설정값을 바꿀 때 필요한 부분만 본다.</div>
 </section>
 
@@ -1428,7 +1428,7 @@ docker compose -f docker-compose.prod.yml logs backend | grep -i migrat</code></
 <ul class="one">
   <li><strong><code>latest</code> 와 <code>old</code> 의 IMAGE ID 가 달라야 하고, backend 가 <code>(healthy)</code> 여야 한다.</strong></li>
   <li><code>Successfully applied … migration</code> 이면 DB 구조가 바뀐 것이고, <code>No migration necessary</code> 면 바뀌지 않은 것이다. <span class="dim">이것으로 되돌리는 방법이 갈린다.</span></li>
-  <li>브라우저로 볼 때는 시크릿 창에서 연다. <span class="dim">예전 화면이 남아 보일 수 있다(<a href="#s3-13-sw"><strong>3-13-28</strong></a>).</span></li>
+  <li>브라우저로 볼 때는 시크릿 창에서 연다. <span class="dim">예전 화면이 남아 보일 수 있다.</span></li>
 </ul>
 <p class="small">Flyway 는 앱이 켜질 때 아직 적용하지 않은 마이그레이션(<a href="#s5-1">5-1 장</a>)만 번호 순서대로 실행한다. SQL 을 직접 칠 필요가 없다.</p>
 
@@ -1509,7 +1509,7 @@ unset V</code></pre>
 <h4>ENC 방식</h4>
 <ul class="one">
   <li>모양은 <code>ENC(v1:Base64)</code> 다. 앱이 켜질 때 마스터 키로 풀며, 동작 방식은 <a href="#s4-1">4-1 장</a> "설정값 암호화".</li>
-  <li>풀지 못하면 앱이 켜지지 않는다(<a href="#s3-13-enc-fail"><strong>3-13-17</strong></a>).</li>
+  <li>풀지 못하면 앱이 켜지지 않는다(로그에 어느 설정인지 이름만 나온다. <a href="#s3-11"><strong>3-11</strong></a>).</li>
   <li><code>bash setup.sh</code> 를 실행하면 평문으로 남은 값을 찾아 암호문으로 바꿀지 묻는다.</li>
 </ul>
 <p class="todo">※ 운영 시 마스터 키를 <code>secrets/</code> 폴더의 평문 파일로 두고 <code>install.sh</code> 가 무작위로 만드는 지금 방식은 회사 키 관리 방식을 들이기 전까지 쓰는 <span class="temp">임시 방식</span>이다.</p>
@@ -1567,25 +1567,8 @@ docker compose -f docker-compose.prod.yml up -d   <span class="cm"># 빈 DB 면 
 <p class="part-label">문제 해결 <span class="dim">(3-13)</span></p>
 <section class="card">
 <h3 id="s3-13"><span class="badge">3-13</span> <span class="ttl">문제 해결</span></h3>
-<p>증상으로 찾는다. 항목마다 원인 한 줄과 해결(명령, 또는 방법이 적힌 본문 링크)을 적는다. 여기에 없는 문제는 먼저 <code>ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 본다(<a href="#s3-12"><strong>3-12</strong></a>, <a href="#s15-5">15-5 장</a>).</p>
+<p>설치·운영에서 가장 자주 만나는 문제 10가지다. 항목마다 원인과 해결(명령, 또는 방법이 적힌 본문 링크)을 적는다. 설치 스크립트가 멈추면 화면의 안내 문구가 원인과 할 일을 함께 알려 주므로 먼저 그대로 따른다. 여기에 없는 문제는 <code>ps</code> 로 컨테이너 상태를, <code>logs backend</code> 로 마지막 오류를 본다(<a href="#s3-12"><strong>3-12</strong></a>, <a href="#s15-5">15-5 장</a>).</p>
 
-<h4 id="s3-13-top">자주 생기는 문제</h4>
-<p>설치·운영에서 가장 먼저 만나기 쉬운 문제다. 줄을 누르면 아래 자세한 항목으로 간다. 그 밖의 문제는 아래 묶음에서 증상으로 찾는다.</p>
-<table>
-  <tr><th>증상</th><th>흔한 원인</th><th>항목</th></tr>
-  <tr><td>Docker 설치가 <code>dependency problems</code> 로 멈춘다</td><td>폐쇄망이라 빠진 OS 패키지를 받아 오지 못함</td><td class="nowrap"><a href="#s3-13-1"><strong>3-13-1</strong></a></td></tr>
-  <tr><td><code>tar</code>·<code>docker load</code> 가 <code>unexpected EOF</code></td><td>서버로 옮기다 파일이 잘림</td><td class="nowrap"><a href="#s3-13-4"><strong>3-13-4</strong></a></td></tr>
-  <tr><td>설정을 바꿨는데 반영되지 않는다</td><td><code>.env</code> 를 고친 뒤 <code>restart</code> 만 함(<code>up -d</code> 필요)</td><td class="nowrap"><a href="#s3-13-19"><strong>3-13-19</strong></a></td></tr>
-  <tr><td>앱이 DB 에 접속하지 못한다</td><td>DB 이름·사용자·비밀번호가 DB 를 만들 때와 다름</td><td class="nowrap"><a href="#s3-13-20"><strong>3-13-20</strong></a></td></tr>
-  <tr><td>브라우저에서 화면이 열리지 않는다</td><td>앱·방화벽·포트 충돌·주소 중 하나</td><td class="nowrap"><a href="#s3-13-25"><strong>3-13-25</strong></a></td></tr>
-  <tr><td>로그인하자마자 로그인 화면으로 돌아간다</td><td>HTTP 접속인데 쿠키가 HTTPS 전용</td><td class="nowrap"><a href="#s3-13-26"><strong>3-13-26</strong></a></td></tr>
-  <tr><td>502 이거나 계속 로딩만 된다</td><td>backend 가 아직 켜지는 중(1~2분)</td><td class="nowrap"><a href="#s3-13-27"><strong>3-13-27</strong></a></td></tr>
-  <tr><td>메일이 오지 않는다</td><td>메일 설정이 틀림(실패는 화면에 안 보이고 로그에만 남음)</td><td class="nowrap"><a href="#s3-13-33"><strong>3-13-33</strong></a></td></tr>
-  <tr><td>공휴일이 8일뿐이다</td><td>공휴일 API 키가 없거나 호출이 실패해 고정 양력 공휴일만 들어감</td><td class="nowrap"><a href="#s3-13-38"><strong>3-13-38</strong></a></td></tr>
-  <tr><td>새 버전을 올렸는데 예전 그대로다</td><td>새 이미지가 안 들어갔거나 backend 를 새로 만들지 않음</td><td class="nowrap"><a href="#s3-13-40"><strong>3-13-40</strong></a></td></tr>
-</table>
-
-<h4 class="tip-group" id="s3-13-docker">Docker 설치 <span class="tag">DOCKER</span></h4>
 <div class="tips">
   <div class="tip" id="s3-13-1">
     <div class="tip-head" id="s3-13-docker-deps"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-1</span> <code>dpkg -i</code> 가 <code>dependency problems</code> 로 멈춘다.</span></div>
@@ -1596,38 +1579,12 @@ docker compose -f docker-compose.prod.yml up -d   <span class="cm"># 빈 DB 면 
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-4"><strong>3-4</strong></a></span></div>
   </div>
   <div class="tip" id="s3-13-2">
-    <div class="tip-head" id="s3-13-docker-apparmor"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M12 9v3.5M12 15.5h.01"/></svg><span><span class="dim">3-13-2</span> 컨테이너가 <code>apparmor_parser: executable file not found</code> 로 켜지지 않는다.</span></div>
-    <p><strong>원인</strong> <code>apparmor</code> 패키지가 없다. Docker 가 권장(Recommends)만 하는 패키지라 <code>dpkg -i</code> 가 함께 설치하지 않는다.</p>
-    <p><strong>해결</strong> <a href="#s3-13-docker-deps"><strong>3-13-1</strong></a>과 같은 방법으로 <code>apparmor</code> 의 <code>.deb</code> 를 받아 설치하고 Docker 를 다시 켠다.</p>
-    <pre><code>dpkg -i ./apparmor_*.deb
-systemctl restart docker</code></pre>
-  </div>
-  <div class="tip" id="s3-13-3">
-    <div class="tip-head" id="s3-13-docker-conflict"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 15.5l5-5M14.5 15.5l-5-5"/></svg><span><span class="dim">3-13-3</span> <code>dpkg -i</code> 가 <code>conflicts with</code> 로 멈춘다(이미 깔린 다른 Docker 와 충돌).</span></div>
-    <p><strong>원인</strong> OS 저장소의 <code>docker.io</code>, <code>docker-compose</code>, <code>podman-docker</code>, <code>containerd</code>, <code>runc</code> 나 snap 의 <code>docker</code> 가 깔려 있다.</p>
-    <p><strong>해결</strong> 깔린 것(<code>ii</code> 로 나오는 것)만 지운 뒤 다시 설치한다. <span class="dim">그 Docker 로 다른 프로그램이 돌 수 있으므로 지우기 전에 서버 담당자에게 확인한다.</span></p>
-    <pre><code>dpkg -l docker.io docker-compose podman-docker containerd runc
-snap list docker
-apt remove &lt;깔린 패키지 이름&gt;
-snap remove docker</code></pre>
-    <p class="small">snap Docker 가 있으면 <a href="#s3-1"><strong>3-1 ④</strong></a>의 <code>docker version</code> 이 조회되어 Docker 가 있는 것처럼 보인다(<code>which docker</code> 가 <code>/snap/bin/docker</code>).</p>
-  </div>
-  <div class="tip" id="s3-13-4">
-    <div class="tip-head" id="s3-13-docker-eof"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span><span class="dim">3-13-4</span> <code>tar</code> 나 <code>docker load</code> 가 <code>unexpected EOF</code> 로 멈춘다.</span></div>
+    <div class="tip-head" id="s3-13-docker-eof"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span><span class="dim">3-13-2</span> <code>tar</code> 나 <code>docker load</code> 가 <code>unexpected EOF</code> 로 멈춘다.</span></div>
     <p><strong>원인</strong> 옮기는 도중 파일이 잘렸다.</p>
     <p><strong>해결</strong> 서버의 <code>ls -l</code> 크기와 PC 의 파일 크기(속성 › 크기, 바이트)를 비교하고, 다르면 <a href="#s3-3"><strong>3-3</strong></a>대로 다시 옮겨 <a href="#s3-5"><strong>3-5 ①</strong></a>부터 다시 한다.</p>
   </div>
-  <div class="tip" id="s3-13-5">
-    <div class="tip-head" id="s3-13-docker-compose"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-5</span> <code>install.sh</code> 가 "compose 플러그인(docker compose)이 없습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> compose v2 플러그인이 없다. <code>docker-compose</code>(하이픈, 옛 v1)만 있어도 같다.</p>
-    <p><strong>해결</strong> <a href="#s3-2"><strong>3-2 ①</strong></a>의 폴더에서 <code>docker-compose-plugin</code> 하나를 받아 <code>dpkg -i</code>(CentOS·RHEL 계열은 <code>dnf install -y</code>)로 설치한다. OS 저장소의 Docker(<code>docker.io</code>)를 쓰는 서버는 그 저장소의 compose v2 패키지(Ubuntu 는 <code>docker-compose-v2</code>)를 설치한다.</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-install">설치 스크립트 <span class="tag">INSTALL</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-6" style="grid-column: 1 / -1">
-    <div class="tip-head" id="s3-13-old-install"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-6</span> 예전 설치가 남아 있다(<a href="#s3-1"><strong>3-1 ⑤</strong></a>에 <code>leave-web</code>·<code>leave-backend</code>·<code>leave-postgres</code> 가 나온다).</span></div>
+  <div class="tip" id="s3-13-3" style="grid-column: 1 / -1">
+    <div class="tip-head" id="s3-13-old-install"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-3</span> 예전 설치가 남아 있다(<a href="#s3-1"><strong>3-1 ⑤</strong></a>에 <code>leave-web</code>·<code>leave-backend</code>·<code>leave-postgres</code> 가 나온다).</span></div>
     <p><strong>원인</strong> 다른 폴더의 예전 설치가 새 설치와 컨테이너 이름, 포트(80·443), DB 볼륨(<code>annual-leave_pgdata</code>)이 같아 함께 켤 수 없다. 스크립트는 아무것도 지우지 않는다.</p>
     <p><strong>먼저 할 일</strong> 정리하기 전에 예전에 설치한 사람(또는 서버 관리자)에게 그 설치를 지금도 쓰는지, 그 데이터가 필요한지 물어 확인하기를 권장한다. <strong>지금도 쓰고 있으면 멈추거나 지우지 않는다.</strong> 같은 서버에서 두 설치를 함께 켤 수 없으므로 다른 서버에 설치하거나, 예전 설치를 그만 쓰기로 정할 때까지 새 설치를 멈춘다.</p>
     <p>예전 설치를 더 쓰지 않으면, 그 안의 데이터를 새 버전에서 계속 쓸지에 따라 아래 둘 중 하나만 한다.</p>
@@ -1681,109 +1638,13 @@ docker image tag $(docker inspect leave-web --format '{{.Image}}') annual-leave-
     <p>⑤ <code>setup.sh</code> 가 "이 설치 폴더(…)가 아닌 곳에서 만든 컨테이너가 있습니다" 를 띄울 수 있다(폴더 이름을 바꾼 경우). 경고만 하고 그대로 이어 간다. ⑥ 확인에서 backend 가 <code>(healthy)</code> 이고, 화면에 예전 직원·휴가 기록이 보여야 한다. 이후 업데이트도 이 폴더에서 한다.</p>
     <div class="warn"><strong>공유 서버에서 쓰지 않는 명령:</strong> <code>docker system prune</code>(<code>-a</code>, <code>--volumes</code> 포함), <code>docker volume prune</code>, <code>docker container prune</code>, <code>docker rm -f $(docker ps -aq)</code>, 다른 폴더에서의 <code>docker compose down -v</code>. 같은 서버의 다른 프로그램 컨테이너·이미지·볼륨까지 지운다.</div>
   </div>
-  <div class="tip" id="s3-13-7">
-    <div class="tip-head" id="s3-13-foreign"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-7</span> "이 설치 폴더(…)가 아닌 곳에서 만든 컨테이너가 있습니다" 경고가 나온다.</span></div>
-    <p><strong>원인</strong> 다른 폴더의 예전 연차관리 컨테이너가 남아 있다. 그대로 켜면 <code>Conflict. The container name "/leave-…" is already in use</code> 나 포트 80·443 충돌로 켜지지 않는다.</p>
-    <p><strong>해결</strong> <a href="#s3-13-old-install"><strong>3-13-6</strong></a>대로 정리한다.</p>
-  </div>
-  <div class="tip" id="s3-13-8">
-    <div class="tip-head" id="s3-13-key-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><span class="dim">3-13-8</span> <code>install.sh</code>·<code>setup.sh</code> 가 "이미 만들어진 DB 가 있는데 마스터 키 … 가 없습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> DB 볼륨(<code>annual-leave_pgdata</code>)에 DB 가 남아 있어, 새 키로는 그 개인정보를 풀 수 없다. <span class="dim">빈 볼륨이나 반쯤 만든 볼륨이면 멈추지 않는다.</span></p>
-    <p><strong>해결</strong> 그 설치의 키를 보관했으면 <code>secrets/master_key</code> 에 넣고 다시 실행한다. 예전 설치가 남은 것이면 <a href="#s3-13-old-install"><strong>3-13-6</strong></a>.</p>
-  </div>
-  <div class="tip" id="s3-13-9">
-    <div class="tip-head" id="s3-13-volume-check"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span><span class="dim">3-13-9</span> "볼륨 안을 확인하지 못했습니다" 또는 "DB 볼륨(…)의 상태를 확인하지 못했습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> 볼륨 안을 보는 데 쓰는 postgres 이미지가 없거나 Docker 오류다.</p>
-    <p><strong>해결</strong> <code>docker images</code> 에 <code>postgres</code>(<code>16-alpine</code>)가 없으면 설치 묶음을 다시 옮겨 <a href="#s3-5"><strong>3-5 ①</strong></a>부터 다시 한다.</p>
-  </div>
-  <div class="tip" id="s3-13-10">
-    <div class="tip-head" id="s3-13-env-exists"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-10</span> <code>install.sh</code> 가 ".env 가 이미 있습니다"라고 끝난다.</span></div>
-    <p><strong>원인</strong> 정상이다. <code>.env</code> 를 덮어쓰지 않는다.</p>
-    <p><strong>해결</strong> <a href="#s3-8"><strong>3-8</strong></a> <code>bash setup.sh</code> 로 넘어간다. 새로 만들려면 <code>.env</code> 를 다른 이름으로 옮기고 <code>install.sh</code> 를 실행한다. <span class="dim">DB 를 이미 만들었다면 옛 <code>.env</code> 의 <code>POSTGRES_DB</code>·<code>POSTGRES_USER</code> <code>ENC(…)</code> 값을 새 <code>.env</code> 에 옮겨 적어야 접속된다.</span></p>
-  </div>
-  <div class="tip" id="s3-13-11">
-    <div class="tip-head" id="s3-13-env-hidden"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-11</span> <code>ls</code> 에 <code>.env</code> 가 보이지 않는다.</span></div>
-    <p><strong>원인</strong> 이름이 <code>.</code> 으로 시작하는 숨김 파일이다.</p>
-    <p><strong>해결</strong> <code>ls -a</code> 로 본다. 여는 방법은 <a href="#s3-7"><strong>3-7 ①</strong></a>.</p>
-  </div>
-  <div class="tip" id="s3-13-12">
-    <div class="tip-head" id="s3-13-setup-first"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-12</span> <code>setup.sh</code> 가 "먼저 install.sh 를 실행하세요"로 멈춘다.</span></div>
-    <p><strong>원인</strong> <code>.env</code>·<code>secrets/</code> 나 Docker 가 없다.</p>
-    <p><strong>해결</strong> 새 서버면 <a href="#s3-6"><strong>3-6</strong></a> <code>bash install.sh</code> 부터 하고, <code>.env</code> 를 고친 뒤 다시 실행한다.</p>
-  </div>
-  <div class="tip" id="s3-13-13">
-    <div class="tip-head" id="s3-13-license-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span><span class="dim">3-13-13</span> <code>setup.sh</code> 가 라이선스를 묻고 멈춘다.</span></div>
-    <p><strong>원인</strong> <code>.env</code> 의 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 중 비어 있는 것이 있다. 키에 설치처가 있으면 <code>LICENSE_HOST</code> 가 비어 있어도 모든 기능이 막힌다.</p>
-    <p><strong>해결</strong> <a href="#s3-7"><strong>3-7 ③</strong></a>대로 채운 뒤 다시 실행하거나, 라이선스 없이 설치만 하려면 <code>y</code>(<a href="#s3-8"><strong>3-8 ②</strong></a>).</p>
-  </div>
-  <div class="tip" id="s3-13-14">
-    <div class="tip-head" id="s3-13-db-partial"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span><span class="dim">3-13-14</span> <code>setup.sh</code> 가 "반쯤 만들어진 채로 남아 있습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> DB 만들기가 도중에 끊겼다. 볼륨은 자동으로 지우지 않는다.</p>
-    <p><strong>해결</strong> 데이터가 없는 새 설치라면 볼륨을 지우고 다시 만든다.</p>
-    <pre><code>docker compose -f docker-compose.prod.yml rm -sf postgres
-docker volume rm annual-leave_pgdata
-bash setup.sh init-db</code></pre>
-  </div>
-  <div class="tip" id="s3-13-15">
-    <div class="tip-head" id="s3-13-db-timeout"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span><span class="dim">3-13-15</span> <code>setup.sh</code> 가 "DB 를 만들지 못했습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> DB 가 3분 안에 켜지지 않았다. 원인은 함께 나온 로그 마지막 30줄에 있다.</p>
-    <p><strong>해결</strong> 원인을 고친 뒤 <a href="#s3-13-db-partial"><strong>3-13-14</strong></a>의 명령으로 볼륨을 지우고 다시 만든다. <span class="dim">DB 이름·사용자·비밀번호는 같은 값을 쓴다.</span></p>
-  </div>
-  <div class="tip" id="s3-13-16">
-    <div class="tip-head" id="s3-13-superuser"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span><span class="dim">3-13-16</span> postgres 가 <code>superuser password is not specified</code> 로 멈춘다.</span></div>
-    <p><strong>원인</strong> DB 볼륨이 비어 있다. postgres 컨테이너에는 DB 이름·사용자·비밀번호를 넘기지 않으므로 DB 는 <code>setup.sh</code> 만 만든다.</p>
-    <p><strong>해결</strong> <code>bash setup.sh init-db</code> 로 만든 뒤 <code>up -d</code> 로 켠다. <code>.env</code> 의 <code>POSTGRES_DB</code>·<code>POSTGRES_USER</code> 는 DB 를 만든 뒤 손으로 고치지 않는다.</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-config">켜기와 설정 <span class="tag">CONFIGURATION</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-17">
-    <div class="tip-head" id="s3-13-enc-fail"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span><span class="dim">3-13-17</span> 앱이 켜지지 않고 로그에 <code>설정 '이름'(출처)의 암호화 값(ENC)을 풀지 못했습니다</code> 가 나온다.</span></div>
-    <p><strong>원인</strong> <code>secrets/master_key</code> 가 그 값을 만들 때의 키와 다르거나, 값이 잘리거나 바뀌었다.</p>
-    <p><strong>해결</strong> 키를 확인하고, 필요하면 <a href="#s3-11"><strong>3-11</strong></a> <code>encrypt-config</code> 로 그 값을 다시 넣는다.</p>
-  </div>
-  <div class="tip" id="s3-13-18">
-    <div class="tip-head" id="s3-13-master-key"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><span class="dim">3-13-18</span> 앱이 켜지지 않고 로그에 "암호화된 설정(ENC)이 있는데 마스터 키(…)가 없습니다" 나 "암호화된 설정(ENC)을 풀 마스터 키가 올바르지 않습니다: …16진수(0~9, a~f) 64자리여야 합니다" 가 나온다.</span></div>
-    <p><strong>원인</strong> <code>secrets/master_key</code> 파일이 비었거나 형식이 틀렸다(16진수 64자리가 아니다). <span class="dim">파일 자체가 없으면 compose 가 secret 을 붙이지 못해 backend 컨테이너가 만들어지지 않으므로 이 앱 로그는 나오지 않고, <code>up</code> 출력에 secret 파일을 찾지 못했다는 compose 오류(<code>secret file … master_key not found</code> 류)가 나온다. 2026-11-12 전 설치(<code>data_key</code> 만 있는 서버)면 <code>bash setup.sh</code> 가 같은 값으로 <code>master_key</code> 를 만든다.</span></p>
-    <p><strong>해결</strong> <a href="#s3-6"><strong>3-6 ③</strong></a>에서 보관한 사본으로 되돌린다. 새 키를 만들면 기존 데이터·백업·설정값을 풀 수 없다(<a href="#s6-10">6-10 장</a>).</p>
-  </div>
-  <div class="tip" id="s3-13-19">
-    <div class="tip-head" id="s3-13-reload"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-19</span> 설정을 바꿨는데 반영되지 않는다.</span></div>
+  <div class="tip" id="s3-13-4">
+    <div class="tip-head" id="s3-13-reload"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-4</span> 설정을 바꿨는데 반영되지 않는다.</span></div>
     <p><strong>원인</strong> 설정값은 앱이 켜질 때만 읽고, <code>restart</code> 는 <code>.env</code> 의 새 값을 읽지 않는다.</p>
     <p><strong>해결</strong> <a href="#s3-12"><strong>3-12</strong></a>대로 컨테이너를 새로 만든다.</p>
   </div>
-  <div class="tip" id="s3-13-20">
-    <div class="tip-head" id="s3-13-db-conn"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span><span class="dim">3-13-20</span> 앱이 DB 에 접속하지 못한다.</span></div>
-    <p><strong>원인</strong> <code>db_password</code>·<code>POSTGRES_USER</code>·<code>POSTGRES_DB</code> 가 DB 를 만들 때의 값과 다르다(DB 비밀번호는 처음 만들 때만 정해진다).</p>
-    <p><strong>해결</strong> <code>bash setup.sh decrypt-config</code> 로 값을 확인하고, <a href="#s3-11"><strong>3-11</strong></a> "바꾸면 안 되는 값"대로 맞춘다.</p>
-  </div>
-  <div class="tip" id="s3-13-21">
-    <div class="tip-head" id="s3-13-license"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="13" rx="2"/><path d="M8 7.5h8M8 11h5"/><path d="M10 16v5l2-1.5 2 1.5v-5"/></svg><span><span class="dim">3-13-21</span> 모든 기능이 403 <code>LICENSE_INVALID</code> 로 막힌다.</span></div>
-    <p><strong>원인</strong> 라이선스 키가 없거나 형식 오류·만료·설치처(host) 불일치다(키에 설치처가 있는데 <code>LICENSE_HOST</code> 가 비어 있는 경우 포함). 이유는 <code>GET /api/license</code> 의 <code>reason</code> 에 나온다(<a href="#s6-8">6-8 장</a>). 형식 오류와 설치처 불일치의 자세한 값은 서버 로그에만 남는다.</p>
-    <p><strong>해결</strong> <a href="#s3-7"><strong>3-7 ③</strong></a>대로 <code>LICENSE_KEY</code>·<code>LICENSE_HOST</code> 를 발급 때 값과 똑같이 고치고 <code>up -d</code> 로 다시 켠다.</p>
-  </div>
-  <div class="tip" id="s3-13-22">
-    <div class="tip-head" id="s3-13-prod-profile"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-22</span> jar 를 직접 실행하면 켜지지 않는다.</span></div>
-    <p><strong>원인</strong> 기본 프로필이 prod 라 운영 값(DB 이름, 마스터 키 등)이 없다(<a href="#s4-1">4-1 장</a>).</p>
-    <p><strong>해결</strong> 로컬은 <code>SPRING_PROFILES_ACTIVE=local</code> 로 켜고(<a href="#s2-6">2-6 장</a>), 운영은 compose 로만 켠다.</p>
-  </div>
-  <div class="tip" id="s3-13-23">
-    <div class="tip-head" id="s3-13-hikari"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span><span class="dim">3-13-23</span> 로그에 <code>HikariPool … Thread starvation or clock leap detected</code> 가 나온다.</span></div>
-    <p><strong>원인</strong> 서버(VM)가 잠깐 멈췄거나 시계가 건너뛰었다. 한 번이면 무시해도 된다.</p>
-    <p><strong>해결</strong> 자주 나오면 <code>free -h</code>·<code>docker stats --no-stream</code> 으로 메모리·CPU 를, <code>date</code> 로 서버 시각을 본다(<a href="#s15-5">15-5 장</a>).</p>
-  </div>
-  <div class="tip" id="s3-13-24">
-    <div class="tip-head" id="s3-13-time"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><span class="dim">3-13-24</span> 연차 부여·공휴일 채우기·자동 백업이 엉뚱한 시각에 돈다.</span></div>
-    <p><strong>원인</strong> 이 작업들은 서버 시각으로 도는데, 폐쇄망 서버는 인터넷 시간 서버에 닿지 않아 시각이 틀어질 수 있다.</p>
-    <p><strong>해결</strong> <code>date</code> 로 확인하고 사내 시간 서버에 맞춘다(<a href="#s10-1">10-1 장</a>).</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-access">접속과 로그인 <span class="tag">ACCESS</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-25">
-    <div class="tip-head" id="s3-13-no-page"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 10a11 11 0 0 1 15 0M7.5 13.5a6.5 6.5 0 0 1 9 0"/><path d="M12 17.5h.01"/></svg><span><span class="dim">3-13-25</span> 브라우저에서 화면이 열리지 않는다.</span></div>
+  <div class="tip" id="s3-13-5">
+    <div class="tip-head" id="s3-13-no-page"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 10a11 11 0 0 1 15 0M7.5 13.5a6.5 6.5 0 0 1 9 0"/><path d="M12 17.5h.01"/></svg><span><span class="dim">3-13-5</span> 브라우저에서 화면이 열리지 않는다.</span></div>
     <p><strong>원인</strong> 앱, 방화벽·망, 포트 충돌, 주소 가운데 하나다. 서버에서 <code>curl -I http://localhost</code> 가 <code>HTTP/1.1 200</code> 이면 앱은 정상이다. PC 의 PowerShell 에서 <code>Test-NetConnection &lt;서버 IP&gt; -Port 80</code> 이 <code>TcpTestSucceeded : False</code> 면 방화벽이나 망에서 막힌 것이다.</p>
     <p><strong>해결</strong></p>
     <ul class="one">
@@ -1792,202 +1653,30 @@ bash setup.sh init-db</code></pre>
       <li>주소에 <code>http://</code> 까지 적는다. 브라우저가 <code>https://</code> 로 바꾸면 열리지 않는다.</li>
     </ul>
   </div>
-  <div class="tip" id="s3-13-26">
-    <div class="tip-head" id="s3-13-cookie"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span><span class="dim">3-13-26</span> 로그인한 뒤 곧바로 로그인 화면으로 돌아간다.</span></div>
+  <div class="tip" id="s3-13-6">
+    <div class="tip-head" id="s3-13-cookie"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span><span class="dim">3-13-6</span> 로그인한 뒤 곧바로 로그인 화면으로 돌아간다.</span></div>
     <p><strong>원인</strong> HTTP 로 쓰는데 <code>SESSION_COOKIE_SECURE</code> 가 <code>true</code> 라 브라우저가 세션 쿠키를 보내지 않는다.</p>
     <p><strong>해결</strong> <a href="#s3-7"><strong>3-7 ②</strong></a>대로 <code>false</code> 로 바꾸고 <code>up -d</code> 로 다시 켠다.</p>
   </div>
-  <div class="tip" id="s3-13-27">
-    <div class="tip-head" id="s3-13-502"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span><span class="dim">3-13-27</span> <code>502 Bad Gateway</code> 가 나오거나 화면이 계속 로딩만 된다.</span></div>
+  <div class="tip" id="s3-13-7">
+    <div class="tip-head" id="s3-13-502"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span><span class="dim">3-13-7</span> <code>502 Bad Gateway</code> 가 나오거나 화면이 계속 로딩만 된다.</span></div>
     <p><strong>원인</strong> backend 가 아직 켜지는 중이다(1~2분).</p>
     <p><strong>해결</strong> <code>ps</code> 에서 backend 가 <code>(healthy)</code> 가 된 뒤 다시 연다. 비밀번호 재설정 화면은 열자마자 주소의 토큰을 지우므로, 새로 고침하지 말고 메일의 링크를 다시 누른다.</p>
   </div>
-  <div class="tip" id="s3-13-28">
-    <div class="tip-head" id="s3-13-sw"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-28</span> 예전 화면이 보이거나 <code>/actuator/health</code> 주소가 첫 화면으로 바뀐다.</span></div>
-    <p><strong>원인</strong> 브라우저에 남은 예전 빌드의 서비스 워커가 <code>/actuator/health</code> 같은 주소도 앱 화면으로 답한다. <span class="dim">뒤 경로 없는 <code>/actuator</code> 는 주소 목록을 닫아 두어(<code>discovery.enabled: false</code>) 서버가 404 로 답한다.</span></p>
-    <p><strong>해결</strong> 앱을 한 번 다시 열면 새것으로 바뀐다. 그 전에는 시크릿 창이나 <code>curl</code> 로 확인한다. <span class="dim">HTTP 에서는 앱 설치(PWA)가 되지 않는다. 정상이다.</span></p>
-  </div>
-  <div class="tip" id="s3-13-29">
-    <div class="tip-head" id="s3-13-login-block"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span><span class="dim">3-13-29</span> 여러 직원의 로그인이 한꺼번에 429 로 막힌다.</span></div>
-    <p><strong>원인</strong> 로그인 차단은 IP 단위다. 회사가 공인 IP 하나로 나가거나 Caddy 앞에 다른 프록시가 있으면 여러 사람의 실패가 합쳐진다(<a href="#s6-5">6-5 장</a>).</p>
-    <p><strong>해결</strong> 10분이 지나거나 백엔드를 다시 켜면 풀린다(차단 기록은 메모리에만 있다). 앞에 프록시가 있으면 Caddyfile 의 <code>trusted_proxies</code> 에 그 주소를 지정한다(<a href="#s4-1">4-1 장</a>). Caddyfile 은 서버에 없고 웹 이미지 안에 들어 있으므로, 작업 PC 에서 <code>frontend/Caddyfile</code> 을 고친 뒤 설치 묶음을 다시 만들어 <a href="#s3-10">3-10 장</a> 순서로 바꾼다.</p>
-  </div>
-  <div class="tip" id="s3-13-30">
-    <div class="tip-head" id="s3-13-csrf"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M12 9v3.5M12 15.5h.01"/></svg><span><span class="dim">3-13-30</span> 외부 도구로 부른 변경 요청이 403 이다.</span></div>
-    <p><strong>원인</strong> CSRF 토큰이 없다.</p>
-    <p><strong>해결</strong> <code>XSRF-TOKEN</code> 쿠키 값을 <code>X-XSRF-TOKEN</code> 헤더로 함께 보낸다(<a href="#s6-6">6-6 장</a>).</p>
-  </div>
-  <div class="tip" id="s3-13-31">
-    <div class="tip-head" id="s3-13-proxy"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 10a11 11 0 0 1 15 0M7.5 13.5a6.5 6.5 0 0 1 9 0"/><path d="M12 17.5h.01"/></svg><span><span class="dim">3-13-31</span> 다른 사람이 바꾼 내용이 화면에 늦게 보이거나 보이지 않는다.</span></div>
-    <p><strong>원인</strong> Caddy 앞의 다른 프록시가 실시간 갱신 경로 <code>/api/realtime</code>(SSE)을 모아서 보낸다(버퍼링·압축).</p>
-    <p><strong>해결</strong> 그 프록시에서 이 경로의 버퍼링·압축을 끈다. 지금 Caddy 설정은 이 경로를 압축에서 뺀다(<a href="#s10-3">10-3 장</a>).</p>
-  </div>
-  <div class="tip" id="s3-13-32">
-    <div class="tip-head" id="s3-13-upload"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span><span class="dim">3-13-32</span> 업로드가 413 으로 실패한다.</span></div>
-    <p><strong>원인</strong> 크기 한도를 넘었다. 사용자 엑셀 일괄 등록은 파일 5MB·요청 8MB, Caddy 는 모든 요청 10MB 까지 받는다(<a href="#s6-7">6-7 장</a>).</p>
-    <p><strong>해결</strong> 파일을 나눠 올린다.</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-mail">메일과 공휴일 <span class="tag">MAIL &amp; HOLIDAY</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-33">
-    <div class="tip-head" id="s3-13-mail-none"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span><span class="dim">3-13-33</span> 메일이 오지 않는다.</span></div>
+  <div class="tip" id="s3-13-8">
+    <div class="tip-head" id="s3-13-mail-none"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span><span class="dim">3-13-8</span> 메일이 오지 않는다.</span></div>
     <p><strong>원인</strong> 메일 설정이 틀렸다. 메일은 처리가 끝난 뒤 따로 보내므로 실패는 화면에 보이지 않고, 백엔드 로그의 "메일 발송 실패"와 이벤트 로그의 메일 발송(<code>mail_send</code>)에만 남는다. <span class="dim">엑셀 비밀번호 메일만 예외다(<a href="#s6-11">6-11 장</a>).</span></p>
     <p><strong>해결</strong> <code>.env</code> 의 <code>MAIL_*</code> 와 <code>decrypt-config MAIL_USERNAME</code> 등으로 값을 확인하고(<a href="#s3-11"><strong>3-11</strong></a>), 고쳤으면 <code>up -d --force-recreate backend</code>(<a href="#s11-1">11-1 장</a>).</p>
   </div>
-  <div class="tip" id="s3-13-34">
-    <div class="tip-head" id="s3-13-mail-auth"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span><span class="dim">3-13-34</span> 로그에 "메일 발송 실패"와 <code>MailAuthenticationException</code> 이 나온다.</span></div>
-    <p><strong>원인</strong> 메일 서버가 계정·비밀번호를 거절했다.</p>
-    <p><strong>해결</strong> Gmail 이면 계정 비밀번호가 아니라 앱 비밀번호 16자리(띄어쓰기 없이)를 <code>encrypt-config</code> 로 넣고(<a href="#s3-11"><strong>3-11</strong></a>) <code>up -d --force-recreate backend</code>.</p>
-  </div>
-  <div class="tip" id="s3-13-35">
-    <div class="tip-head" id="s3-13-mail-from"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><span><span class="dim">3-13-35</span> 보낸 사람이 <code>MAIL_FROM</code> 이 아니거나 메일 서버가 발신 주소를 거절한다.</span></div>
-    <p><strong>원인</strong> 발신 주소가 로그인 계정과 다르다. Gmail(Google Workspace 포함)은 계정 주소로 바꿔 보내고(정상), Office 365 등은 거절하기도 한다.</p>
-    <p><strong>해결</strong> <code>MAIL_FROM</code> 을 <code>MAIL_USERNAME</code> 과 같은 주소로 넣는다(<code>encrypt-config</code>). 발송 전용 계정을 쓰면 둘 다 그 주소로 넣는다.</p>
-  </div>
-  <div class="tip" id="s3-13-36">
-    <div class="tip-head" id="s3-13-mail-starttls"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M12 9v3.5M12 15.5h.01"/></svg><span><span class="dim">3-13-36</span> 메일 서버가 STARTTLS 를 지원하지 않아 메일이 실패한다.</span></div>
-    <p><strong>원인</strong> <code>MAIL_STARTTLS_REQUIRED=true</code>(기본)면 암호화가 안 될 때 평문으로 보내지 않는다(<a href="#s4-1">4-1 장</a>).</p>
-    <p><strong>해결</strong> <code>.env</code> 에 <code>MAIL_STARTTLS=false</code>, <code>MAIL_STARTTLS_REQUIRED=false</code> 를 함께 적고(<a href="#s3-7"><strong>3-7 ④</strong></a>) <code>up -d</code>.</p>
-  </div>
-  <div class="tip" id="s3-13-37">
-    <div class="tip-head" id="s3-13-mail-resend"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span><span class="dim">3-13-37</span> 새 사용자가 계정 메일(임시 비밀번호)을 받지 못했다.</span></div>
-    <p><strong>원인</strong> 메일 설정이 틀린 채로 등록했다.</p>
-    <p><strong>해결</strong> 메일 설정을 고친 뒤 운영 › 시스템 관리 › 사용자 관리에서 그 사람의 "재설정 메일 발송"을 누른다. 받은 재설정 링크(30분, 한 번)로 비밀번호를 정하면 되고, 임시 비밀번호는 필요 없다. 관리자 재설정은 "비밀번호 찾기"의 횟수 제한을 받지 않는다(<a href="#s11-1">11-1 장</a>).</p>
-  </div>
-  <div class="tip" id="s3-13-38">
-    <div class="tip-head" id="s3-13-holiday"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><span class="dim">3-13-38</span> 공휴일이 8일뿐이다(설·추석·대체공휴일이 없다).</span></div>
-    <p><strong>원인</strong> 공휴일 API 키가 없거나 호출이 실패해 고정 양력 공휴일만 채웠다(<a href="#s8-14">8-14 장</a>). 자동화 탭에는 마지막 실행 시각과 결과(성공·실패·건너뜀)만 보인다. 키가 없으면 성공 또는 건너뜀, 호출이 실패하면 실패다. 실행 문구("공휴일 API 키 없음 → … 넣음" 등)는 이벤트 로그의 "예약 작업 실행" 상세에서 본다.</p>
-    <p><strong>해결</strong> 나머지 공휴일은 <a href="#s3-9"><strong>3-9 ③</strong></a>대로 DB 에 넣는다.</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-deploy">새 버전 배포 <span class="tag">DEPLOYMENT</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-39">
-    <div class="tip-head" id="s3-13-backup-first"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 15.5c-1.5 1.5-2 5-2 5s3.5-.5 5-2"/><path d="M9 15l-3-3c1-4.2 4.6-8.3 12-9-.7 7.4-4.8 11-9 12z"/><circle cx="15" cy="9" r="1.6"/></svg><span><span class="dim">3-13-39</span> 옛 이미지로 되돌렸더니 켜지지 않거나 저장할 때 오류가 난다.</span></div>
-    <p><strong>원인</strong> 새 버전이 DB 구조를 바꿨다.</p>
-    <p><strong>해결</strong> <a href="#s3-10"><strong>3-10</strong></a> "되돌리기"대로 배포 전 백업으로 복원한다. 그래서 배포 전에는 백업과 <code>:old</code> 이름표를 꼭 만든다.</p>
-  </div>
-  <div class="tip" id="s3-13-40">
-    <div class="tip-head" id="s3-13-same-version"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-40</span> 새 버전을 올렸는데 화면·동작이 예전 그대로다.</span></div>
+  <div class="tip" id="s3-13-9">
+    <div class="tip-head" id="s3-13-same-version"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></svg><span><span class="dim">3-13-9</span> 새 버전을 올렸는데 화면·동작이 예전 그대로다.</span></div>
     <p><strong>원인</strong> 새 이미지가 들어가지 않았거나 backend 가 새로 만들어지지 않았다.</p>
     <p><strong>해결</strong> <code>docker image ls annual-leave-backend</code> 의 <code>latest</code> CREATED 가 PC 에서 묶음을 만든 시각인지 본다. 아니면 묶음을 다시 옮겨 <a href="#s3-10"><strong>3-10 ④</strong></a>부터 다시 한다. 이미지는 새것인데 그대로면 <code>up -d --force-recreate backend web</code>.</p>
   </div>
-  <div class="tip" id="s3-13-41">
-    <div class="tip-head" id="s3-13-migration-edit"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 15.5l5-5M14.5 15.5l-5-5"/></svg><span><span class="dim">3-13-41</span> 앱이 Flyway <code>Validate failed</code> 로 켜지지 않는다.</span></div>
-    <p><strong>원인</strong> 이미 적용된 마이그레이션 파일이 바뀌어 체크섬이 다르다. V1 을 고치기 전에 만든 DB·백업도 같다(<a href="#s5-1">5-1 장</a>).</p>
-    <p><strong>해결</strong> 적용된 파일은 고치지 않고, 바꿀 내용은 다음 번호의 새 파일로 쓴다.</p>
-  </div>
-  <div class="tip" id="s3-13-42">
-    <div class="tip-head" id="s3-13-migration-check"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span><span class="dim">3-13-42</span> 새 버전이 데이터 검사 마이그레이션 오류로 켜지지 않는다(예: V34 의 "…N쌍").</span></div>
-    <p><strong>원인</strong> 마이그레이션이 규칙에 어긋난 데이터를 찾았다(V34: 대소문자만 다른 같은 이메일). 트랜잭션이라 DB 는 멈추기 전 상태로 남는다.</p>
-    <p><strong>해결</strong> 오류에 나온 데이터를 고치고(V34 는 한쪽 이메일을 바꾼다) 다시 켠다.</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-backup">백업과 복원 <span class="tag">BACKUP</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-43">
-    <div class="tip-head" id="s3-13-backup-owner"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2.5h7.5A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg><span><span class="dim">3-13-43</span> 백업 파일을 쓰지 못하거나 <code>setup.sh</code> 가 백업 폴더를 거부한다.</span></div>
-    <p><strong>원인</strong> 백업 폴더 주인이 uid 10001(앱 컨테이너 계정)이 아니거나, <code>BACKUP_DIR</code> 이 거부되는 경로다.</p>
-    <p><strong>해결</strong> <code>bash setup.sh</code> 를 다시 실행하면 <code>BACKUP_DIR</code>(비어 있으면 설치 폴더 안 <code>backups/</code>)을 만들고 주인·권한을 맞춘다. 다음 경로는 아무것도 바꾸지 않고 거부하므로 다른 폴더를 적는다.</p>
-    <ul class="one">
-      <li><code>/</code> 로 시작하지 않는 경로, <code>//</code>·<code>.</code>·<code>..</code> 이 든 경로, 공백·<code>#</code>·<code>$</code>·따옴표·<code>\</code>·<code>:</code> 가 든 값</li>
-      <li><code>/var</code>, <code>/home</code> 같은 시스템 폴더 자체(링크로 가리켜도 실제 위치로 검사)</li>
-      <li>설치 폴더 자체나 그 상위 폴더, <code>secrets/</code> 안</li>
-      <li>폴더가 아니라 파일인 경로("폴더가 아니라 파일입니다")</li>
-      <li>이미 파일이 든 폴더인데 주인이 uid 10001 이 아닌 곳(예: <code>/var/backups</code>)</li>
-    </ul>
-    <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7"><strong>3-7</strong></a></span></div>
-  </div>
-  <div class="tip" id="s3-13-44">
-    <div class="tip-head" id="s3-13-backup-pg"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span><span class="dim">3-13-44</span> 로컬에서 백업·복원이 실패한다.</span></div>
-    <p><strong>원인</strong> 백업 도구 버전이 DB(16)보다 낮다. 운영 이미지에는 16 버전이 들어 있다.</p>
-    <p><strong>해결</strong> <code>BACKUP_PG_BIN</code> 을 16 버전 폴더로 둔다(<a href="#s2-1">2-1 장</a>, <a href="#s10-2">10-2 장</a>).</p>
-  </div>
-  <div class="tip" id="s3-13-45">
-    <div class="tip-head" id="s3-13-restore-logout"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span><span class="dim">3-13-45</span> 복원한 뒤 모든 사용자가 로그아웃됐다.</span></div>
-    <p><strong>원인</strong> 정상이다. 복원이 세션 테이블도 비운다. 복원하는 동안 API 는 503 이다.</p>
-    <p><strong>해결</strong> <code>/api/backups/status</code> 가 끝났다고 알린 뒤 다시 로그인한다. 복원이 실패하면 오류 문구에 나온 사전 백업(pre-restore) 파일로 다시 복원한다(<a href="#s10-2">10-2 장</a>).</p>
-  </div>
-  <div class="tip" id="s3-13-46">
-    <div class="tip-head" id="s3-13-restore-key"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg><span><span class="dim">3-13-46</span> 다른 서버의 덤프를 복원했더니 로그인되지 않는다.</span></div>
-    <p><strong>원인</strong> 그 서버의 <code>master_key</code> 와 키가 달라 이름·사유 같은 개인정보 칸을 읽지 못한다.</p>
-    <p><strong>해결</strong> 그 서버의 <code>master_key</code> 와 함께 복원한다. 키를 잃었으면 그 덤프의 개인정보 칸은 복구할 수 없다(<a href="#s6-10">6-10 장</a>).</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-account">계정 <span class="tag">ACCOUNT</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-47">
-    <div class="tip-head" id="s3-13-admin-password"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span><span class="dim">3-13-47</span> 관리 전용 계정의 비밀번호를 잊었다.</span></div>
+  <div class="tip" id="s3-13-10">
+    <div class="tip-head" id="s3-13-admin-password"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-3.9 3.1-6.5 7-6.5 1.2 0 2.3.2 3.3.7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 20v2"/></svg><span><span class="dim">3-13-10</span> 관리 전용 계정의 비밀번호를 잊었다.</span></div>
     <p><strong>원인</strong> 관리 전용 계정은 이메일이 없어 재설정 메일을 받을 수 없다.</p>
     <p><strong>해결</strong> DB 에 들어가(<a href="#s3-12"><strong>3-12</strong></a>) 그 계정 줄(<code>WHERE system_account = true</code>. 아이디 칸은 암호문이라 아이디로는 찾을 수 없다)의 <code>employees.password_hash</code> 를 비밀번호를 아는 BCrypt 해시로 바꾸고 <code>password_change_required = true</code> 로 둔다. 그 비밀번호로 로그인하면 새 비밀번호를 정하라는 창이 뜬다.</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-perms">설치 폴더 권한과 정리 <span class="tag">PERMISSIONS</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-48">
-    <div class="tip-head" id="s3-13-perm-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-48</span> <code>install.sh</code>·<code>setup.sh</code> 가 "다른 계정이 고칠 수 있어 멈춥니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> 설치 폴더·스크립트·compose·<code>images.tar</code>·<code>.env</code>·<code>secrets/</code> 중 주인이 root 가 아니거나 그룹·다른 사람이 쓸 수 있는 것이 있다(함께 나온 목록, <code>check_install_perms</code>). 2026-11-20 전 묶음을 옵션 없이 푼 경우다. 아무것도 바꾸지 않고 멈춘다.</p>
-    <p><strong>해결</strong> <a href="#s3-5"><strong>3-5</strong></a> "예전 묶음을 옵션 없이 푼 서버"대로 바로잡고 다시 실행한다.</p>
-  </div>
-  <div class="tip" id="s3-13-49">
-    <div class="tip-head" id="s3-13-perm-parent"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-49</span> "설치 폴더를 품은 폴더(…)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있습니다" 경고.</span></div>
-    <p><strong>원인</strong> <code>/home/annual-leave</code> 를 다른 계정이 쓸 수 있다. 설치 폴더를 통째로 바꿔치기할 수 있다. 경고만 하고 계속한다.</p>
-    <p><strong>해결</strong> 서버 담당자와 확인하고 <code>chown root:root /home/annual-leave &amp;&amp; chmod 755 /home/annual-leave</code>.</p>
-  </div>
-  <div class="tip" id="s3-13-50">
-    <div class="tip-head" id="s3-13-uid10001"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-50</span> "이 서버에 uid 10001 계정(…)이 있습니다" 경고.</span></div>
-    <p><strong>원인</strong> 컨테이너 앱 계정(uid 10001)과 같은 번호의 서버 계정(사내 LDAP 계정 등)이 있다. 백업 폴더 주인이 uid 10001 이라 그 계정도 백업을 읽고 <code>import/</code> 에 파일을 넣을 수 있다. 경고만 하고 계속한다.</p>
-    <p><strong>해결</strong> 누가 쓰는 계정인지 서버 담당자와 확인한다.</p>
-  </div>
-  <div class="tip" id="s3-13-51">
-    <div class="tip-head" id="s3-13-init-leftover"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-51</span> "지난번 DB 만들기가 도중에 끊겨 남은 임시 폴더를 지웠습니다" / "남은 임시 컨테이너(leave-postgres-init)를 멈추고 지웠습니다" 경고.</span></div>
-    <p><strong>원인</strong> 지난번 <code>setup.sh</code> 의 DB 만들기(<code>init-db</code>)가 강제로 끝나 평문 임시 파일(<code>secrets/.init.*</code>)이나 임시 컨테이너가 남았다. <code>init-db</code> 는 HUP·INT·TERM 에서도 정리하지만 <code>kill -9</code> 나 전원 끊김은 막을 수 없어 다음 실행 때 지운다.</p>
-    <p><strong>해결</strong> 그대로 이어 간다. DB 볼륨 상태는 <code>setup.sh</code> 가 이어서 확인한다(<a href="#s3-13-db-partial"><strong>3-13-14</strong></a>).</p>
-  </div>
-</div>
-
-<h4 class="tip-group" id="s3-13-pack">설치 묶음 만들기·넣기 <span class="tag">PACKAGE</span></h4>
-<div class="tips">
-  <div class="tip" id="s3-13-52">
-    <div class="tip-head" id="s3-13-pack-docker"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-52</span> <span class="dim">[PC]</span> <code>package-deploy.ps1</code> 가 "Docker 에 연결하지 못했습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> Docker Desktop 이 꺼져 있거나 아직 다 켜지지 않았다.</p>
-    <p><strong>해결</strong> Docker Desktop 을 켜고 다 켜진 뒤 다시 실행한다. <code>docker</code> 명령 자체가 없으면 "docker 명령이 없습니다"로 멈추니 Docker Desktop 을 설치한다.</p>
-  </div>
-  <div class="tip" id="s3-13-53">
-    <div class="tip-head" id="s3-13-pack-arch"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-53</span> <span class="dim">[PC]</span> "PC 의 Docker 가 linux/amd64 가 아닙니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> 서버(x86_64)에서 도는 이미지를 만들 수 없는 Docker 다. Windows 컨테이너 모드이거나 PC 가 ARM 이다.</p>
-    <p><strong>해결</strong> Docker Desktop 을 Linux 컨테이너 모드로 바꾸거나 x64 PC 에서 만든다.</p>
-  </div>
-  <div class="tip" id="s3-13-54">
-    <div class="tip-head" id="s3-13-pack-node"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-54</span> <span class="dim">[PC]</span> "frontend\node_modules 가 없습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> 화면 빌드에 필요한 프론트 패키지를 받지 않았다.</p>
-    <p><strong>해결</strong> <code>cd frontend; npm ci; cd ..</code> 뒤 다시 실행한다(<a href="#s3-2"><strong>3-2</strong></a>).</p>
-  </div>
-  <div class="tip" id="s3-13-55">
-    <div class="tip-head" id="s3-13-pack-pgdg"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-55</span> <span class="dim">[PC]</span> 백엔드 이미지 빌드가 "PGDG 서명 키 지문이 예상과 다릅니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> 백업 도구(<code>pg_dump</code> 등)를 받는 PostgreSQL 저장소(PGDG)의 서명 키가 <code>backend/Dockerfile</code> 의 <code>PGDG_KEY_FINGERPRINT</code> 와 다르다. PGDG 가 키를 바꿨거나 받은 키가 위조됐다.</p>
-    <p><strong>해결</strong> PostgreSQL 공식 안내에서 새 키 지문을 확인한 뒤에만 <code>PGDG_KEY_FINGERPRINT</code>(<code>Dockerfile.source</code> 도)를 고친다.</p>
-  </div>
-  <div class="tip" id="s3-13-56">
-    <div class="tip-head" id="s3-13-docker-off"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-56</span> <span class="dim">[서버]</span> <code>install.sh</code> 가 "Docker 가 켜져 있지 않습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> Docker 서비스가 꺼져 있다. <code>install.sh</code> 는 켜 보고도 <code>docker info</code> 가 안 되면 멈춘다.</p>
-    <p><strong>해결</strong> <code>systemctl enable --now docker</code> 로 켠 뒤 다시 실행한다(<a href="#s3-4"><strong>3-4</strong></a>).</p>
-  </div>
-  <div class="tip" id="s3-13-57">
-    <div class="tip-head" id="s3-13-no-image"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-57</span> <span class="dim">[서버]</span> "이미지가 없습니다: …"로 멈춘다.</span></div>
-    <p><strong>원인</strong> 백엔드·web·postgres 이미지 중 Docker 에 없는 것이 있다. 묶음의 <code>images.tar</code> 가 빠졌거나 넣다가 실패했다.</p>
-    <p><strong>해결</strong> PC 에서 만든 설치 묶음을 다시 옮겨 풀고(<a href="#s3-5"><strong>3-5</strong></a>) 다시 실행한다.</p>
-  </div>
-  <div class="tip" id="s3-13-58">
-    <div class="tip-head" id="s3-13-moved-cmd"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-58</span> <span class="dim">[서버]</span> <code>install.sh encrypt-config</code> 등이 "… 은 setup.sh 로 옮겼습니다"로 멈춘다.</span></div>
-    <p><strong>원인</strong> <code>encrypt-config</code>·<code>decrypt-config</code>·<code>init-db</code> 는 <code>setup.sh</code> 의 하위 명령이다.</p>
-    <p><strong>해결</strong> 설치 폴더에서 <code>bash setup.sh encrypt-config</code> 처럼 실행한다(<a href="#s3-11"><strong>3-11</strong></a>).</p>
   </div>
 </div>
 
@@ -2868,7 +2557,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><th>항목</th><th>내용</th></tr>
   <tr><td>형식</td><td>16진수 64자리(<code>openssl rand -hex 32</code>). 지금 키를 만들고 보관하는 방식은 <span class="temp">임시 방식</span>이다(<a href="#s3-11">3-11 장</a>)</td></tr>
   <tr><td>위치</td><td>로컬: <code>backend/application-secret.yml</code> 의 <code>app.crypto.key</code>. 운영·testenv: Docker secret <code>secrets/master_key</code>(<code>/run/secrets/master_key</code> → <code>app.crypto.key = ${master_key:${MASTER_KEY:${data_key:${DATA_KEY:}}}}</code>). 예전 이름 <code>data_key</code>·<code>DATA_KEY</code> 도 읽는다. 코드·git 에는 두지 않는다</td></tr>
-  <tr><td>생성</td><td><code>master_key</code> 가 없을 때만 만든다: 운영은 <code>install.sh</code>·<code>setup.sh</code>(<code>install-common.sh</code> 의 <code>prepare_master_key</code>), testenv 는 <code>testenv/setup.ps1</code>. 예전 <code>data_key</code> 가 있으면 같은 값을 복사하고(<code>data_key</code> 는 지우지 않음), 없으면 무작위로 만든다. DB 볼륨에 이미 만들어진 DB 가 있는데 키가 없으면 새 키를 만들지 않고 멈춘다(볼륨 안을 확인하지 못할 때도 멈춘다). 볼륨이 비어 있거나 반쯤 만들어진 상태면 데이터가 없으므로 새 키를 만든다(<a href="#s3-13-8">3-13-8</a>). testenv 의 <code>-Reset</code> 도 키를 지우지 않는다</td></tr>
+  <tr><td>생성</td><td><code>master_key</code> 가 없을 때만 만든다: 운영은 <code>install.sh</code>·<code>setup.sh</code>(<code>install-common.sh</code> 의 <code>prepare_master_key</code>), testenv 는 <code>testenv/setup.ps1</code>. 예전 <code>data_key</code> 가 있으면 같은 값을 복사하고(<code>data_key</code> 는 지우지 않음), 없으면 무작위로 만든다. DB 볼륨에 이미 만들어진 DB 가 있는데 키가 없으면 새 키를 만들지 않고 멈춘다(볼륨 안을 확인하지 못할 때도 멈춘다). 볼륨이 비어 있거나 반쯤 만들어진 상태면 데이터가 없으므로 새 키를 만든다. testenv 의 <code>-Reset</code> 도 키를 지우지 않는다</td></tr>
   <tr><td>없을 때</td><td>기동 실패("개인정보 암호화 키(app.crypto.key)가 없습니다"). 형식이 다르면 "16진수(0~9, a~f) 64자리여야 합니다". 설정에 <code>ENC(…)</code> 값이 있는데 키가 없거나 풀리지 않아도 기동이 실패하며, 오류에는 설정 이름만 나온다</td></tr>
   <tr><td>분실</td><td>DB 와 모든 백업의 개인정보 칸(이메일·이름·사유 등)을 풀 수 없다. 복구 수단이 없으므로 사본을 서버 밖에 따로 보관한다</td></tr>
   <tr><td>변경</td><td>하지 않는다. 바꾸면 기존 값과 <code>ENC</code> 설정값을 풀 수 없고, 이메일 지문도 달라져 로그인이 되지 않는다. 재암호화 기능은 없다</td></tr>
