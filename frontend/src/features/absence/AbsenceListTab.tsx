@@ -82,17 +82,21 @@ function isAlreadyProcessed(e: unknown): boolean {
  * 예전 "휴직 결재" 화면을 이 목록에 합쳤다(2026-11-19 사용자 결정). 휴가와 같은 결재자(결재 팀장, 공석이면 윗 부서,
  * 끝까지 없으면 인사)가 결재하고 인사관리자는 언제든 결재한다(2026-11-17 결정 3).
  * 가족돌봄휴직처럼 최대 기간이 "일"인 종류는 일수 옆에 같은 해 같은 종류 합계를 보여 준다(법은 연 90일, 시스템 상한은 한 번 신청 기준).
- * 결재 › 휴직 결재(2026-11-19 사용자 요청으로 "휴직 목록"에서 이름만 바꿈)와 휴직 관리 › 휴직 관리 탭이 함께 쓴다. 상태 보기는 기본 "전체"이고, 주소에 ?status=pending 이 있으면
- * (휴직 결재 알림·메일의 바로가기) 결재 대기로 연다. 그 값은 읽은 뒤 주소에서 지운다(메뉴로 다시 오면 "전체").
+ * 결재 › 휴직 결재(2026-11-19 사용자 요청으로 "휴직 목록"에서 이름만 바꿈)와 휴직 관리 › 휴직 관리 탭이 함께 쓴다.
+ * - 휴직 결재(pendingOnly)는 결재 대기 신청만 보여 주고 상태 보기가 없다(휴가 결재·포상 결재와 같게, 2026-11-23 사용자 요청).
+ *   확정·반려·취소된 휴직은 휴직 관리에서 본다(기간 변경·취소도 인사관리자·시스템 관리자만 하므로 팀장에게는 필요 없음).
+ * - 휴직 관리는 상태 보기가 기본 "전체"이고, 주소에 ?status=pending 이 있으면 결재 대기로 연다.
+ *   그 값은 읽은 뒤 주소에서 지운다(메뉴로 다시 오면 "전체").
  *
  * @param active 이 목록을 보고 있는지(←/→ 페이지 넘기기를 이 목록에서만)
+ * @param pendingOnly 결재 대기 신청만(휴직 결재 화면)
  */
-export default function AbsenceListTab({ active }: { active: boolean }) {
+export default function AbsenceListTab({ active, pendingOnly = false }: { active: boolean; pendingOnly?: boolean }) {
   const canManage = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
   const today = todayString();
   const [params, setParams] = useSearchParams();
   const linkedStatus = linkedFilter(params.get("status"));
-  const [statusFilter, setStatusFilter] = useState(() => linkedStatus ?? "all");
+  const [statusFilter, setStatusFilter] = useState(() => (pendingOnly ? "pending" : (linkedStatus ?? "all")));
   // 휴직은 길어서 기간은 비워 두면 조건 없음(휴가 목록처럼 올해로 묶지 않는다)
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -107,7 +111,7 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
   const hasStatusParam = params.has("status");
   useEffect(() => {
     if (!hasStatusParam) return;
-    if (linkedStatus) {
+    if (linkedStatus && !pendingOnly) {
       setStatusFilter(linkedStatus);
       setPage(0);
     }
@@ -119,15 +123,17 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
       },
       { replace: true },
     );
-  }, [hasStatusParam, linkedStatus, setParams]);
+  }, [hasStatusParam, linkedStatus, pendingOnly, setParams]);
 
   // 내가 결재할 수 있는 휴직 신청(결재 대기 목록·메뉴 건수와 같은 데이터): 이 줄들에만 승인·반려
   const { data: decidable = [] } = useQuery({ queryKey: PENDING_ABSENCES_KEY, queryFn: absenceApi.pending });
   const decidableIds = new Set(decidable.map((a) => a.id));
 
-  const statuses = STATUS_FILTERS.find((f) => f.value === statusFilter)?.statuses ?? [];
+  const statuses: AbsenceStatus[] = pendingOnly
+    ? ["PENDING"]
+    : (STATUS_FILTERS.find((f) => f.value === statusFilter)?.statuses ?? []);
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["absences", "list", { statusFilter, from, to, page, departments: [...departmentIds] }],
+    queryKey: ["absences", "list", { statuses, from, to, page, departments: [...departmentIds] }],
     queryFn: () =>
       absenceApi.search({
         statuses,
@@ -156,6 +162,8 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
+        {/* 휴직 결재는 결재 대기만이라 상태 보기를 두지 않는다 */}
+        {!pendingOnly && (
         <div className="space-y-1">
           <Label htmlFor="absence-list-status" className="text-xs text-muted-foreground">상태</Label>
           <Select
@@ -177,6 +185,7 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
             </SelectContent>
           </Select>
         </div>
+        )}
         <div className="space-y-1">
           <Label id="absence-list-period" className="text-xs text-muted-foreground">기간 (이 기간과 겹치는 휴직)</Label>
           <div role="group" aria-labelledby="absence-list-period" className="flex items-center gap-1">
@@ -229,7 +238,7 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
                   <TableHead className="w-[160px]">처리</TableHead>
                   <TableHead>사유</TableHead>
                   {/* 결재(결재 대기 중 내가 결재할 신청) · 관리(확정된 휴직, 인사관리자·시스템 관리자) */}
-                  <TableHead className="w-[150px] text-right">{canManage ? "결재 · 관리" : "결재"}</TableHead>
+                  <TableHead className="w-[150px] text-right">{canManage && !pendingOnly ? "결재 · 관리" : "결재"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -313,7 +322,9 @@ export default function AbsenceListTab({ active }: { active: boolean }) {
                       ) : (
                         <>
                           <CirclePause className="mx-auto mb-2 h-8 w-8 opacity-40" />
-                          조건에 맞는 휴직이 없습니다.
+                          {pendingOnly && !from && !to && departmentIds.size === 0
+                            ? "대기 중인 휴직 신청이 없습니다."
+                            : "조건에 맞는 휴직이 없습니다."}
                         </>
                       )}
                     </TableCell>
