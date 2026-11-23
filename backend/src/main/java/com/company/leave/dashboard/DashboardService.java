@@ -49,6 +49,15 @@ public class DashboardService {
     /** 그래프 기간으로 고를 수 있는 가장 긴 달 수 */
     static final int MAX_RANGE_MONTHS = 24;
 
+    /**
+     * 연차를 쓴 것으로 세는 상태: 승인과 취소 요청 중. 취소 요청 중인 휴가는 취소가 확정될 때까지 잔액에서 빠져 있으므로
+     * (LeaveCharges) 숫자 카드의 사용(잔액 used)과 같은 기준으로 그래프와 지난달 사용률도 센다(2026-11-23 사용자 결정:
+     * 같은 화면에서 카드는 사용 8일, 그래프는 총 6일로 달랐고, 지난달 사용률은 취소 요청 몫을 빼지 못해 0% 대신 6.3%였다).
+     * 오늘 휴가·지난달 같은 날 휴가 건수는 그대로 승인만 센다.
+     */
+    static final java.util.Set<LeaveRequestStatus> CHARGED_STATUSES =
+            java.util.EnumSet.of(LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED);
+
     private final EmployeeRepository employeeRepository;
     private final LeaveRequestRepository requestRepository;
     private final LeaveBalanceService balanceService;
@@ -151,7 +160,7 @@ public class DashboardService {
 
         LocalDate start = rangeFrom.atDay(1);
         LocalDate end = rangeTo.atEndOfMonth();
-        List<DayShare> shares = dayShares(requestRepository.findApprovedBetween(start, end).stream()
+        List<DayShare> shares = dayShares(requestRepository.findByStatusInOverlapping(CHARGED_STATUSES, start, end).stream()
                 .filter(r -> scope.includes(r.getEmployee())).toList(), start, end, LeaveRequest::getDays);
 
         return new DashboardDtos.AdminDashboard(totalEmployees, onLeaveToday, pending,
@@ -163,7 +172,7 @@ public class DashboardService {
 
     /**
      * 지금 연차 기간의 사용 중 date 다음 날 이후 날짜의 몫(직원마다 그 사람의 기간 안만). 지난달 대비 사용률에 쓴다:
-     * 잔액의 사용은 날짜별로 남지 않아, 승인된 휴가의 차감 일수를 근무일마다 나눠 뒤쪽 몫을 뺀다(앞으로의 승인 휴가 포함).
+     * 잔액의 사용은 날짜별로 남지 않아, 승인·취소 요청 중인 휴가의 차감 일수를 근무일마다 나눠 뒤쪽 몫을 뺀다(앞으로의 휴가 포함).
      */
     private BigDecimal usedAfter(List<LeaveBalanceService.PeriodBalance> periodBalances, LocalDate date) {
         Map<Long, LeaveBalanceService.PeriodBalance> byEmployee = new HashMap<>();
@@ -178,7 +187,7 @@ public class DashboardService {
             return BigDecimal.ZERO;
         }
         LocalDate from = date.plusDays(1);
-        List<LeaveRequest> after = requestRepository.findApprovedBetween(from, last).stream()
+        List<LeaveRequest> after = requestRepository.findByStatusInOverlapping(CHARGED_STATUSES, from, last).stream()
                 .filter(r -> byEmployee.containsKey(r.getEmployee().getId())).toList();
         BigDecimal sum = BigDecimal.ZERO;
         for (DayShare s : dayShares(after, from, last, LeaveRequest::getDeductedDays)) {
