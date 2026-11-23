@@ -1175,7 +1175,9 @@ public class LeaveRequestService {
      *   <li>처리 대상: segments(등록이면 금지 기간 전체, 늘려 수정하면 새로 늘어난 날짜만)와 하루라도 겹치는 신청 건 전체</li>
      *   <li>결재 대기 → 자동 반려. 승인·취소 요청 중 → "모두 취소"면 자동 취소, "승인된 휴가만 유지"면 유지</li>
      *   <li>금지 기간에도 신청할 수 있는 종류(연차와 무관: 경조사·공가 등)는 처리하지 않는다(목록에서도 뺀다)</li>
-     *   <li>오늘 전에 시작한(이미 쓰고 있거나 지난) 휴가는 상태와 관계없이 처리하지 않는다(유지 목록)</li>
+     *   <li>오늘 전에 시작한(이미 쓰고 있거나 지난) 승인·취소 요청 중 휴가는 처리하지 않는다(유지 목록)</li>
+     *   <li>결재 대기는 시작일과 상관없이 겹치면 자동 반려한다(2026-11-23 정적 점검 L12). 전에는 이미 시작한 결재 대기도
+     *       유지 목록에 남았는데, 승인은 금지 기간과 겹쳐 막히고 신청자는 반려 알림도 받지 못했다. 실제로 쉰 날은 인사가 직접 등록한다</li>
      * </ul>
      */
     @Transactional(readOnly = true)
@@ -1193,10 +1195,10 @@ public class LeaveRequestService {
         LocalDate today = LocalDate.now(clock);
         for (LeaveRequest r : candidates) {
             boolean inSegment = segments.stream().anyMatch(s -> s.overlaps(r.getStartDate(), r.getEndDate()));
-            if (r.getStartDate().isBefore(today)) {
-                kept.add(r); // 이미 시작했거나 지난 휴가는 건드리지 않는다(지난 날짜를 금지 기간에 넣어도 쓴 연차가 돌아오지 않게)
-            } else if (inSegment && r.isAwaitingApproval()) {
-                reject.add(r);
+            if (inSegment && r.isAwaitingApproval()) {
+                reject.add(r); // 결재 대기는 이미 시작했어도 반려한다(금지 기간과 겹쳐 승인할 길이 없다)
+            } else if (r.getStartDate().isBefore(today)) {
+                kept.add(r); // 이미 시작했거나 지난 승인 휴가는 건드리지 않는다(지난 날짜를 금지 기간에 넣어도 쓴 연차가 돌아오지 않게)
             } else if (inSegment && mode == BlackoutConflictMode.CANCEL_ALL) {
                 cancel.add(r);
             } else {
