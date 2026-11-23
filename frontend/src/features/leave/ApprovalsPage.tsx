@@ -346,10 +346,10 @@ export default function ApprovalsPage() {
           </Card>
           <PageButtons page={currentPage} totalPages={totalPages} onChange={setPage} />
         </TabsContent>
-        {/* 휴직 결재(2026-11-19 사용자 요청으로 "휴직 목록"에서 이름만 바꿈): 휴가 목록과 같은 범위의 휴직 목록. 내가 결재할 수 있는 결재 대기 줄에는 승인·반려(예전 휴직 결재, 2026-11-19),
-            확정된 휴직의 기간 변경·취소 버튼은 인사관리자·시스템 관리자에게만 보인다 */}
+        {/* 휴직 결재(2026-11-19 사용자 요청으로 "휴직 목록"에서 이름만 바꿈): 휴가 목록과 같은 범위의 결재 대기 휴직 신청만(2026-11-23 사용자 요청,
+            휴가 결재·포상 결재와 같게). 내가 결재할 수 있는 줄에 승인·반려. 확정·반려·취소된 휴직은 관리 › 휴직 관리에서 본다 */}
         <TabsContent value="absence-list">
-          <AbsenceListTab active={tab === "absence-list"} />
+          <AbsenceListTab active={tab === "absence-list"} pendingOnly />
         </TabsContent>
       </Tabs>
 
