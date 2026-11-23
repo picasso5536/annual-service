@@ -1,5 +1,6 @@
 package com.company.leave.backup;
 
+import com.company.leave.audit.AuditLogPartitions;
 import com.company.leave.audit.AuditService;
 import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
@@ -37,7 +38,8 @@ import org.springframework.util.StringUtils;
  *   <li>한 트랜잭션으로 "모든 표 지우기 → 백업 내용 넣기"(psql --single-transaction). 중간에 실패하면 전부 되돌아가
  *       반만 복원된 상태가 생기지 않는다. pg_restore --clean 은 백업에 없는 표(백업 뒤에 생긴 표)를 남겨 버전이 낮은
  *       백업을 복원한 뒤 마이그레이션이 실패하므로 쓰지 않는다</li>
- *   <li>Flyway migrate 로 지금 앱 버전까지 올림, DB 연결 새로 받기, 모든 로그인 세션 삭제</li>
+ *   <li>Flyway migrate 로 지금 앱 버전까지 올림, 이벤트 로그 올해·내년 칸 만들기(지난해 백업에는 올해 칸이 없을 수 있다),
+ *       DB 연결 새로 받기, 모든 로그인 세션 삭제</li>
  *   <li>점검 모드 해제 → 감사 로그(복원으로 되돌아간 뒤 새로 씀, 실패도 기록) → 관리자 알림·메일</li>
  * </ol>
  * 복원할 파일을 읽는 곳은 {@link #openForRestore(Path)} 하나로 모아 두었다(다음 단계 암호화 대비).
@@ -116,13 +118,15 @@ public class RestoreService {
     private final BackupMessenger messenger;
     private final ApplicationEventPublisher events;
     private final FieldCipher cipher;
+    private final AuditLogPartitions auditPartitions;
     private final AtomicBoolean restoring = new AtomicBoolean();
     /** 테스트에서 줄인다 */
     Duration jobWait = JOB_WAIT;
 
     public RestoreService(BackupService backups, MaintenanceMode maintenance, DbVersionSource dbVersion,
                           SchemaMigrator migrator, JdbcTemplate jdbc, DataSource dataSource, AuditService audit,
-                          BackupMessenger messenger, ApplicationEventPublisher events, FieldCipher cipher) {
+                          BackupMessenger messenger, ApplicationEventPublisher events, FieldCipher cipher,
+                          AuditLogPartitions auditPartitions) {
         this.backups = backups;
         this.maintenance = maintenance;
         this.dbVersion = dbVersion;
@@ -133,6 +137,7 @@ public class RestoreService {
         this.messenger = messenger;
         this.events = events;
         this.cipher = cipher;
+        this.auditPartitions = auditPartitions;
     }
 
     /** 복원 전 확인만 한다(확인 창). 문제가 있으면 그 이유로 예외. */
@@ -180,6 +185,8 @@ public class RestoreService {
             pre = preRestoreBackup();
             apply(openForRestore(resolve(fileName, source)));
             migrations = migrator.migrate();
+            // 백업을 만든 해의 칸까지만 있을 수 있다. 칸이 없으면 아래 복원 기록부터 저장되지 않는다(실패해도 복원은 성공으로 둔다)
+            auditPartitions.ensureQuietly();
             evictConnections();
             sessions = clearSessions();
         } catch (RuntimeException ex) {

@@ -36,6 +36,7 @@ public class JobRunRecorder {
     public static final String PROMOTION_AUTO = "promotion-auto";
     public static final String BACKUP_AUTO = "backup-auto";
     public static final String RESET_TOKEN_CLEANUP = "reset-token-cleanup";
+    public static final String AUDIT_PARTITION = "audit-log-partition";
 
     /** 예상 못 한 오류 대신 화면·DB 에 남기는 문구(원문은 서버 로그에만, 보안 점검 L23) */
     public static final String UNEXPECTED_FAILURE = "예상하지 못한 오류로 실패했습니다. 자세한 내용은 서버 로그를 확인하세요.";
@@ -50,8 +51,11 @@ public class JobRunRecorder {
     private static final Logger log = LoggerFactory.getLogger(JobRunRecorder.class);
     private static final int MAX_MESSAGE = 500;
 
-    /** 연차 데이터를 바꾸는 작업: 복원과 동시에 돌지 않게 한다(2026-10-21 오류 분석 H4) */
-    static final Set<String> DATA_JOBS = Set.of(HOLIDAY_SYNC, LEAVE_GRANT);
+    /**
+     * 연차 데이터를 바꾸는 작업(2026-10-21 오류 분석 H4)과 표 구조를 바꾸는 작업(이벤트 로그 연도 칸 준비): 복원과 동시에 돌지
+     * 않게 한다. 복원은 스키마를 지우고 다시 만들므로 그 사이에 칸을 만들면 부딪힌다
+     */
+    static final Set<String> DATA_JOBS = Set.of(HOLIDAY_SYNC, LEAVE_GRANT, AUDIT_PARTITION);
     /** 끝나지 않은 채 남은 "실행 중" 기록을 바꿀 문구(L5) */
     static final String INTERRUPTED = "중단됨: 끝나기 전에 서버가 다시 시작되었거나 데이터를 복원했습니다.";
 
@@ -65,7 +69,8 @@ public class JobRunRecorder {
             LEAVE_GRANT, "연차 부여·소멸",
             PROMOTION_AUTO, "연차 촉진 자동 발송",
             BACKUP_AUTO, "자동 백업",
-            RESET_TOKEN_CLEANUP, "비밀번호 재설정 링크 정리");
+            RESET_TOKEN_CLEANUP, "비밀번호 재설정 링크 정리",
+            AUDIT_PARTITION, "이벤트 로그 연도 칸 준비");
 
     private final JdbcTemplate jdbc;
     /** 없으면(단위 테스트) 신호를 보내지 않는다 */

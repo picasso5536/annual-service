@@ -81,6 +81,11 @@ public class AutomationService {
                 job(runs, JobRunRecorder.RESET_TOKEN_CLEANUP, "비밀번호 재설정 링크 정리", "매일 04:30",
                         "비밀번호 찾기 메일로 보낸 재설정 링크 가운데 이미 썼거나 유효 시간(30분)이 지난 것을 지웁니다. "
                                 + "아직 쓸 수 있는 링크는 지우지 않습니다.",
+                        State.ALWAYS),
+                job(runs, JobRunRecorder.AUDIT_PARTITION, "이벤트 로그 연도 칸 준비", "매일 00:20",
+                        "이벤트 로그는 한국 시간 연도별 칸에 나누어 저장합니다. 올해·내년 칸이 없으면 만듭니다. 칸이 없는 "
+                                + "연도의 기록은 저장되지 않으므로 내년 칸을 미리 만들어 둡니다. 서버를 시작할 때와 데이터를 "
+                                + "복원한 직후에도 한 번 확인합니다.",
                         State.ALWAYS));
         return new Overview(policy.isPromotionEnabled(), policy.getPromotionMonths(),
                 promotionService.autoPreview(), jobs);
