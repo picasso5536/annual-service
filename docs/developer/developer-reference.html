@@ -683,8 +683,8 @@
 <rect class="a-purple" x="262" y="302" width="116" height="54" rx="6"/><text class="a-t" x="320" y="320" text-anchor="middle">화면 파일</text><text class="a-s" x="320" y="340" text-anchor="middle">React 빌드</text>
 <rect class="a-purple" x="392" y="302" width="116" height="54" rx="6"/><text class="a-t" x="450" y="320" text-anchor="middle">실시간</text><text class="a-s" x="450" y="340" text-anchor="middle">SSE 신호</text>
 <rect class="a-purple" x="522" y="302" width="116" height="54" rx="6"/><text class="a-t" x="580" y="320" text-anchor="middle">메일 발송</text><text class="a-s" x="580" y="340" text-anchor="middle">커밋 뒤</text>
-<rect class="a-purple" x="652" y="302" width="116" height="54" rx="6"/><text class="a-t" x="710" y="320" text-anchor="middle">예약 작업</text><text class="a-s" x="710" y="340" text-anchor="middle">아래 5개</text>
-<text class="a-s" x="515" y="381" text-anchor="middle">예약: 공휴일 00:10 · 연차 부여 01:00(기본값) · 링크 정리 04:30 · 촉진 09:00 · 자동 백업</text>
+<rect class="a-purple" x="652" y="302" width="116" height="54" rx="6"/><text class="a-t" x="710" y="320" text-anchor="middle">예약 작업</text><text class="a-s" x="710" y="340" text-anchor="middle">아래 6개</text>
+<text class="a-s" x="515" y="381" text-anchor="middle">예약: 공휴일 00:10 · 로그 칸 00:20 · 연차 부여 01:00 · 링크 정리 04:30 · 촉진 09:00 · 백업</text>
 <path class="a-ln" d="M768 322H812V250H824" marker-end="url(#a-arr)"/>
 <path class="a-ln" d="M580 356V366H812V338H824" marker-end="url(#a-arr)"/>
 <g clip-path="url(#a-in-backend)"><path class="a-ln-w" d="M768 322H812V250H824"/><path class="a-ln-w" d="M580 356V366H812V338H824"/></g>
@@ -999,6 +999,7 @@ npm run dev</code></pre>
   <tr><td>휴가 종류</td><td>테이블이 비어 있을 때만 연차·오전 반차·오후 반차·시간차·경조사 휴가·병가·공가 7종 생성(<a href="#s8-5">8-5 장</a>)</td><td>같은 클래스</td></tr>
   <tr><td>경조사·공가 규정</td><td>처음 설치일 때(휴가 종류 테이블이 비어 있음) 규정 테이블도 비어 있으면 생성(<a href="#s8-13">8-13 장</a>). 관리자가 지운 규정은 재시작해도 되살리지 않는다</td><td>같은 클래스</td></tr>
   <tr><td>공휴일</td><td>기동 시 올해 공휴일이 없거나, 키가 없는데 고정 양력 공휴일이 빠져 있으면 채운다(<a href="#s8-14">8-14 장</a>)</td><td><code>calendar/holiday/HolidayStartupSync</code></td></tr>
+  <tr><td>이벤트 로그 칸</td><td>기동 시 다른 초기 작업보다 먼저 올해·내년 칸이 있는지 보고 없으면 만든다. 새 DB 에서는 V39 가 올해·내년 칸을 만들어 두므로 할 일이 없다(<a href="#s10-1">10-1 장</a>)</td><td><code>batch/AuditPartitionScheduler</code></td></tr>
 </table>
 <p class="small">testenv 는 테스트 데이터를 넣을 때 관리 계정을 <code>sysadmin</code> 으로 바꿔 둔다(<a href="#s2-2">2-2 장</a>).</p>
 <div class="warn">새 DB 에서는 첫 로그인 때 <code>admin</code> 의 아이디와 비밀번호를 함께 바꿔야 하며, 바꾸기 전에는 거의 모든 API 가 403 <code>INITIAL_ACCOUNT_CHANGE_REQUIRED</code> 로 거부된다(<a href="#s6-1">6-1 장</a>, 운영 절차는 <a href="#s3-9">3-9 장</a>).</div>
@@ -2245,7 +2246,7 @@ logging:
 <h3 id="s5-1"><span class="badge">5-1</span> <span class="ttl">마이그레이션 규칙</span></h3>
 <ul>
   <li>Flyway 설정: <code>enabled: true</code>, <code>baseline-on-migrate: true</code>, 위치 <code>classpath:db/migration</code>.</li>
-  <li>이력은 <code>V1__baseline.sql</code> 로 합쳐져 있고 V2 부터 V38 까지 이어진다(<a href="#s5-4">5-4 장</a>). 새 변경은 5-4 표의 마지막 번호 다음으로 <code>V{n}__설명.sql</code> 로 추가한다.</li>
+  <li>이력은 <code>V1__baseline.sql</code> 로 합쳐져 있고 V2 부터 V39 까지 이어진다(<a href="#s5-4">5-4 장</a>). 새 변경은 5-4 표의 마지막 번호 다음으로 <code>V{n}__설명.sql</code> 로 추가한다.</li>
   <li>V34(<code>common/crypto/PersonalDataEncryptionMigration</code>)와 V35(<code>EmployeeDateEncryptionMigration</code>)는 암호화 키가 필요해 자바 마이그레이션이다(<code>JavaMigration</code> 을 구현한 <code>@Component</code>, Spring Boot 가 Flyway 에 자동 등록). 번호는 SQL 파일과 한 순서를 이룬다. 절차는 <a href="#s6-10">6-10 장</a>.</li>
   <li><strong class="must">이미 적용된 마이그레이션 파일은 고치지 않는다.</strong> 체크섬이 달라져 기동이 실패한다.</li>
   <li><strong>V1 체크섬 예외</strong>: 운영 DB 가 없던 때 <code>V1__baseline.sql</code> 끝에 처음 관리 계정과 최상위 부서 INSERT 를 더해(2026-11-12) V1 체크섬이 <code>268516109</code> 에서 <code>501736798</code> 로 바뀌었다. V1 체크섬이 <code>268516109</code> 인 DB 와 그 백업은 기동(Flyway 검증)과 복원 사전 검사에서 멈추므로 DB 를 새로 만든다. 확인: <code>SELECT checksum FROM flyway_schema_history WHERE version = '1';</code>. 같은 일은 다시 하지 않는다. 자세한 내용은 <code>db/migration/README.md</code>.</li>
@@ -2320,7 +2321,7 @@ logging:
 <g class="ent" id="erd-spring_session_attributes"><rect x="1691" y="1786" width="320" height="84" rx="6"/><path class="head" d="M1691,1812 v-20 a6,6 0 0 1 6,-6 h308 a6,6 0 0 1 6,6 v20 z"/><text class="name" x="1701" y="1804">spring_session_attributes</text><text class="k pk" x="1699" y="1825">PK FK</text><text class="cn pk" x="1731" y="1825">session_primary_id</text><text class="ct" x="1871.4" y="1825">char(36)</text><rect class="zebra" x="1692" y="1830" width="318" height="18"/><text class="k pk" x="1699" y="1843">PK</text><text class="cn pk" x="1731" y="1843">attribute_name</text><text class="ct" x="1871.4" y="1843">varchar(200)</text><text class="cn" x="1731" y="1861">attribute_bytes</text><text class="ct" x="1871.4" y="1861">bytea 🔒</text></g>
 </svg>
 </div>
-<figcaption>전체 테이블 ERD(V36 기준. V37 에서 지운 옛 칸 9개(<a href="#s5-4">5-4 장</a>)는 그림에 아직 있고, V38 의 휴직 테이블 두 개(<code>absence_types</code>, <code>leave_of_absences</code>)는 그림에 없다. 아래 표와 <a href="#s8-17">8-17 장</a>에서 본다. 모든 칸, <code>flyway_schema_history</code> 제외). <strong>PK</strong> 기본키, <strong>FK</strong> 외래키, <strong>UQ</strong> 한 칸 고유 제약, 🔒 암호문 칸(<a href="#s6-10">6-10 장</a>), 기울어진 이름은 NULL 허용 칸이다. 선은 외래키 칸에서 참조 테이블의 <code>id</code> 로 간다(<code>spring_session_attributes</code> 는 <code>primary_id</code>). 갈래(까마귀발) 쪽이 "여럿", 막대 쪽이 "하나"다. 점선은 외래키 제약 없이 코드에서만 잇는 관계다(<code>audit_logs.actor_id</code>, <code>special_leave_rules.leave_type_code</code> → <code>leave_types.code</code>). 여러 칸 고유 제약: <code>leave_balances</code>(employee_id, year), <code>role_assignments</code>(employee_id, department_id, role), <code>calendar_event_attendees</code>(event_id, department_id)·(event_id, employee_id). 상자를 누르면 그 테이블의 관계선만 강조된다.</figcaption>
+<figcaption>전체 테이블 ERD(V36 기준. V37 에서 지운 옛 칸 9개(<a href="#s5-4">5-4 장</a>)는 그림에 아직 있고, V38 의 휴직 테이블 두 개(<code>absence_types</code>, <code>leave_of_absences</code>)는 그림에 없다. 아래 표와 <a href="#s8-17">8-17 장</a>에서 본다. V39 에서 <code>audit_logs</code> 는 연도별 파티션 부모 테이블이 되어 기본키가 <code>(id, created_at)</code>, <code>id</code> 가 identity 로 바뀌었고 그림은 예전 모양이다(<a href="#s15-2">15-2 장</a>). 모든 칸, <code>flyway_schema_history</code> 제외). <strong>PK</strong> 기본키, <strong>FK</strong> 외래키, <strong>UQ</strong> 한 칸 고유 제약, 🔒 암호문 칸(<a href="#s6-10">6-10 장</a>), 기울어진 이름은 NULL 허용 칸이다. 선은 외래키 칸에서 참조 테이블의 <code>id</code> 로 간다(<code>spring_session_attributes</code> 는 <code>primary_id</code>). 갈래(까마귀발) 쪽이 "여럿", 막대 쪽이 "하나"다. 점선은 외래키 제약 없이 코드에서만 잇는 관계다(<code>audit_logs.actor_id</code>, <code>special_leave_rules.leave_type_code</code> → <code>leave_types.code</code>). 여러 칸 고유 제약: <code>leave_balances</code>(employee_id, year), <code>role_assignments</code>(employee_id, department_id, role), <code>calendar_event_attendees</code>(event_id, department_id)·(event_id, employee_id). 상자를 누르면 그 테이블의 관계선만 강조된다.</figcaption>
 </figure>
 <script>
 (function () {
@@ -2372,7 +2373,7 @@ logging:
   <tr><td><code>calendar_event_attendees</code></td><td>일정 참석 대상</td><td>부서 또는 직원 중 하나</td></tr>
   <tr><td><code>notifications</code></td><td>앱 안 알림(종 모양)</td><td>제목·내용은 암호문</td></tr>
   <tr><td><code>promotion_notices</code></td><td>연차 사용 촉진 발송 기록</td><td>이메일은 암호문</td></tr>
-  <tr><td rowspan="4" class="area">시스템</td><td><code>audit_logs</code></td><td>이벤트 로그</td><td>행위자 이름·상세는 암호문. 오래된 기록을 지우는 기능은 없다</td></tr>
+  <tr><td rowspan="4" class="area">시스템</td><td><code>audit_logs</code></td><td>이벤트 로그</td><td>행위자 이름·상세는 암호문. 한국 시간 연도별 칸(파티션)으로 나뉜다(V39, <a href="#s15-2">15-2 장</a>). 오래된 기록을 지우는 기능은 없다</td></tr>
   <tr><td><code>scheduled_job_runs</code></td><td>자동 작업의 마지막 실행 결과</td><td>암호화하지 않으므로 메시지에 이름을 넣지 않는다("직원 #12")</td></tr>
   <tr><td><code>backup_settings</code></td><td>자동 백업 설정</td><td>행이 하나뿐(id=1)</td></tr>
   <tr><td><code>flyway_schema_history</code></td><td>Flyway 적용 기록(<a href="#s3-10">3-10 장</a>)</td><td>Flyway 가 만든다. 복원 전 검증이 DB 버전과 체크섬 비교에 쓴다(<a href="#s10-2">10-2 장</a>)</td></tr>
@@ -2479,6 +2480,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
   <tr><td>V36</td><td class="date">26-10-30</td><td><code>employee_department_roles</code> 를 <code>role_assignments</code> 로 이름 변경(시퀀스·인덱스·제약 이름 포함, 칸은 그대로).</td></tr>
   <tr><td>V37</td><td class="date">26-11-16</td><td>쓰지 않던 옛 칸 9개 삭제: <code>employees.self_auto_approve_requests</code>·<code>self_auto_approve_cancellations</code>, <code>leave_policy.lead_approval_required</code>·<code>carry_over_enabled</code>·<code>max_carry_over_days</code>, <code>leave_requests.lead_approver_id</code>(외래 키 포함)·<code>lead_approved_at</code>, <code>leave_types.deduct_from_annual</code>·<code>requires_annual_exhausted</code>. <code>leave_requests.forfeited_days</code> 는 남긴다. V36 까지의 백업은 복원 뒤 Flyway 가 V37 을 적용한다. 검사: <code>LegacyColumnsDropMigrationTest</code>(Docker 필요).</td></tr>
   <tr><td>V38</td><td class="date">26-11-17</td><td>휴직: <code>absence_types</code>(휴직 종류, 이름 고유, 최대 기간 숫자·단위 짝 CHECK, 1~3650)와 <code>leave_of_absences</code>(휴직 기록, 종류 값 사본, 사유 3칸 암호문 TEXT, <code>version</code>, 색인 <code>(employee_id, start_date)</code>·<code>(status, created_at DESC)</code>) 생성. 기본 종류 5개(육아휴직, 가족돌봄휴직, 업무상 재해 휴직, 병역 휴직, 약정 휴직(개인 사유))를 이 파일에서 한 번만 넣으므로, 관리자가 지운 종류는 다시 켜도 되살아나지 않는다.</td></tr>
+  <tr><td>V39</td><td class="date">26-11-23</td><td>이벤트 로그 연도별 파티셔닝: <code>audit_logs</code> 를 <code>PARTITION BY RANGE (created_at)</code> 부모 테이블로 다시 만든다. 기본키 <code>(id, created_at)</code>, <code>id</code> 는 <code>GENERATED ALWAYS AS IDENTITY</code>. 기존 기록의 가장 이른 한국 연도(없으면 올해)부터 내년까지 칸(<code>audit_logs_y2026</code> 등)을 만들고, 기록을 번호 그대로 옮긴 뒤(<code>OVERRIDING SYSTEM VALUE</code>) 새 번호를 옛 시퀀스 다음부터 잇는다. 칸 모양(<code>actor_name</code>·<code>detail</code> TEXT)과 <code>idx_audit_created</code> 는 그대로다. DEFAULT 칸은 없다(<a href="#s15-2">15-2 장</a>). V38 까지의 백업은 복원 뒤 Flyway 가 V39 를 적용한다. 검사: <code>AuditLogPartitionMigrationTest</code>(Docker 필요).</td></tr>
 </table>
 </section>
 
@@ -3621,20 +3623,21 @@ POST /api/absences/{id}/end-date           (HR)
   <tr><td><code>promotion-auto</code></td><td>매일 09:00</td><td><code>@Scheduled</code></td><td>촉진 자동 발송. 꺼져 있으면 "건너뜀"</td><td><code>POST /api/leave/promotion/send</code>(기록 안 됨)</td></tr>
   <tr><td><code>backup-auto</code></td><td><code>backup_settings.cron</code>(기본 매일 02:00)</td><td><code>TaskScheduler</code> 동적 등록(<code>AutoBackupScheduler</code>). <code>enabled=false</code> 면 등록 안 함</td><td>자동 백업 + 보관 정리(AUTO 종류만, 최신 1개는 항상 보존)</td><td><code>POST /api/backups</code>(수동 백업 파일만 만든다. 보관 정리 없음, 기록 안 됨)</td></tr>
   <tr><td><code>reset-token-cleanup</code></td><td>매일 04:30</td><td><code>@Scheduled</code>(<code>ResetTokenCleanupScheduler</code>)</td><td>이미 썼거나(<code>used_at</code> 있음) 만료된(<code>expires_at</code> 이 지금보다 앞) 비밀번호 재설정 토큰을 DELETE 한 번으로 지운다. 조건을 지우는 순간 DB 가 보므로 아직 쓸 수 있는 토큰은 남는다. 기록 문구는 지운 개수뿐</td><td>없음</td></tr>
+  <tr><td><code>audit-log-partition</code></td><td>매일 00:20, 서버 시작 때</td><td><code>@Scheduled</code> + <code>ApplicationRunner</code>(<code>AuditPartitionScheduler</code>, 시작 작업 중 <code>@Order(1)</code> 로 가장 먼저)</td><td>이벤트 로그 올해·내년 칸(<code>audit_logs_yYYYY</code>)이 없으면 만든다(<code>audit/AuditLogPartitions.ensure</code>, <a href="#s15-2">15-2 장</a>). 기록 문구는 연도뿐(예: "2027년 칸 만듦, 2026년 칸 있음"). 서버 시작 때는 없는 칸이 있을 때만 만들고 기록하며, 실패해도 기동은 계속한다. 복원 직후에는 <code>RestoreService</code> 가 직접 만든다(<a href="#s10-2">10-2 장</a>)</td><td>없음</td></tr>
 </table>
 <ul>
   <li>모든 cron 은 Asia/Seoul 기준. 스케줄러 스레드는 2개.</li>
   <li><code>JobRunRecorder</code> 가 <code>scheduled_job_runs</code> 에 작업별 마지막 실행(시작·종료·성공 여부·메시지 ≤500자)을 기록하고, 끝나면 SSE 로 전체 갱신 신호를 보낸다. 기동 시 끝나지 않은 행은 "중단됨"으로 바꾼다. 건너뜀은 <code>success = NULL</code>.</li>
   <li>이 표와 서버 로그는 암호화되지 않으므로 메시지에 직원은 <code>JobRunRecorder.employeeRef(id)</code>("직원 #12")로만 적는다(<a href="#s6-10">6-10 장</a>). 자동화 탭 API 응답(<code>lastMessage</code>)에는 <code>AutomationService.withNames</code> 가 이름을 붙이지만, 화면(<code>features/policy/AutomationTab.tsx</code>)은 마지막 실행 시각과 결과(성공·실패·건너뜀·실행 중)만 보인다. 실행 문구는 이벤트 로그의 "예약 작업 실행" 상세에서 본다.</li>
   <li>자동 실행(예약 시각, 서버 시작 때 공휴일 동기화, 복원 직후 연차 재계산)은 이벤트 로그에도 "예약 작업 실행"(<code>job_run</code>)으로 한 줄씩 남는다. 관리자 버튼으로 돌린 연차 부여는 <code>JobRunRecorder.runManual</code> 이라 그 요청 기록만 남는다(<a href="#s15-3">15-3 장</a>).</li>
-  <li>데이터 변경 작업(공휴일 동기화, 연차 부여)과 복원은 동시에 돌지 않는다. 기다리는 쪽은 복원뿐이다.
+  <li>데이터 변경 작업(공휴일 동기화, 연차 부여)과 표 구조를 바꾸는 이벤트 로그 칸 준비는 복원과 동시에 돌지 않는다(<code>JobRunRecorder.DATA_JOBS</code>). 복원은 스키마를 지우고 다시 만들기 때문이다. 기다리는 쪽은 복원뿐이다.
     <ul>
       <li>복원은 돌고 있는 작업이 끝나기를 기다리고(<code>MaintenanceMode.awaitJobsIdle</code>), 제한 시간 안에 안 끝나면 복원하지 않는다(<code>BACKUP_IN_PROGRESS</code>).</li>
       <li>복원 중 들어온 수동 실행은 503 <code>MAINTENANCE</code>(<code>runDataJob</code>), 예약 실행은 건너뛰고 복원이 끝나면 "건너뜀"으로 기록된다(<code>runAfterEnd</code>).</li>
     </ul></li>
   <li>자동화 탭(<code>GET /api/policy/automation</code>)이 위 표 작업들의 일정·상태·마지막 결과를 보여 준다. 새 작업은 <code>AutomationService</code> 에도 등록해야 화면에 나타난다.</li>
   <li>자동화 탭 아래에는 "메일이 발송되는 상황" 표(언제 · 받는 사람, 10가지)가 있다. 서버에서 받지 않고 프런트엔드에 고정한 목록(<code>AutomationTab.tsx</code> 의 <code>EVENT_MAILS</code>)이므로, 메일을 보내는 경우나 받는 사람이 바뀌면(<a href="#s11-1">11-1 장</a>) 이 목록도 함께 고친다.</li>
-  <li>부여 시각을 바꿀 때 <code>grant-time/warnings</code> 가 고정 시각 작업(00:10, 04:30, 09:00, <code>BackupSchedule.FIXED_JOBS</code>)과 백업 cron 시각과의 중복을 경고한다. 재설정 토큰 정리는 데이터 작업이 아니어서 복원이 기다리지 않고, 복원 중이면 건너뛴다.</li>
+  <li>부여 시각을 바꿀 때 <code>grant-time/warnings</code> 가 고정 시각 작업(00:10, 00:20, 04:30, 09:00, <code>BackupSchedule.FIXED_JOBS</code>)과 백업 cron 시각과의 중복을 경고한다. 재설정 토큰 정리는 데이터 작업이 아니어서 복원이 기다리지 않고, 복원 중이면 건너뛴다.</li>
 </ul>
 
 </section>
@@ -3655,7 +3658,7 @@ POST /api/absences/{id}/end-date           (HR)
   <li>데이터 작업 종료 대기(최대 1분, 넘으면 중단), 진행 중 요청 소진 대기(최대 30초).</li>
   <li>사전 백업(PRE_RESTORE). 실패하면 복원하지 않는다.</li>
   <li>적용: <code>DROP SCHEMA public CASCADE; CREATE SCHEMA public;</code>(lock_timeout 60초)과 <code>pg_restore --no-owner -f data.sql</code> 결과를 <code>psql --single-transaction -v ON_ERROR_STOP=1</code> 로 한 트랜잭션에 실행(각 30분 제한). 전부 또는 전무.</li>
-  <li>Flyway <code>migrate()</code> 로 현재 버전까지 마이그레이션.</li>
+  <li>Flyway <code>migrate()</code> 로 현재 버전까지 마이그레이션. 이어서 이벤트 로그 올해·내년 칸이 없으면 만든다(<code>AuditLogPartitions.ensureQuietly</code>). 지난해에 만든 백업에는 올해 칸이 없을 수 있고, 칸이 없으면 복원 기록부터 저장되지 않는다. 실패해도 복원은 성공으로 두고 매일 00:20 작업이 다시 만든다.</li>
   <li>Hikari 연결 soft evict, <code>DELETE FROM spring_session</code>(요청자 포함 전원 로그아웃).</li>
   <li>점검 모드 종료, 감사 기록(복원 뒤에 기록), <code>Restored</code> 이벤트 → 부여·백업 스케줄 재등록, 즉시 재계산, HR 알림 <code>BACKUP_RESTORED</code>(누가 어느 시점으로 복원했는지), 재직자 전원 알림 <code>DATA_RESTORED</code>(휴가를 다시 확인하라는 안내).</li>
 </ol>
@@ -3702,7 +3705,7 @@ docker compose -f docker-compose.prod.yml start backend web
 docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started LeaveManagementApplication" 이면 정상</code></pre>
 <ul>
   <li>4단계에서 "복원 성공"이 나오지 않으면 DB 는 복원 전 그대로다. 6단계로 앱만 다시 켜고 오류를 확인한다.</li>
-  <li>백업이 앱보다 이전 버전이면 앱이 시작하면서 Flyway 가 나머지 마이그레이션을 적용한다(V34·V35 암호화 포함). 앱보다 새 버전이면 앱이 켜지지 않거나 저장할 때 오류가 날 수 있다(<a href="#s3-10">3-10 장</a>).</li>
+  <li>백업이 앱보다 이전 버전이면 앱이 시작하면서 Flyway 가 나머지 마이그레이션을 적용한다(V34·V35 암호화, V39 이벤트 로그 파티셔닝 포함). 백업에 올해 이벤트 로그 칸이 없으면 앱이 시작할 때 만든다(<a href="#s10-1">10-1 장</a>). 앱보다 새 버전이면 앱이 켜지지 않거나 저장할 때 오류가 날 수 있다(<a href="#s3-10">3-10 장</a>).</li>
   <li>V1 체크섬이 다른 옛 백업(<a href="#s5-1">5-1 장</a>)은 이 명령으로 넣어도 앱이 Flyway 검사에서 켜지지 않는다.</li>
 </ul>
 <h4>자동 백업 설정</h4>
@@ -4270,7 +4273,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <p>앞의 두 가지는 DB 에 있어 화면에서 보고, 서버 로그는 서버에서 본다.</p>
 <table>
   <tr><th>기록</th><th>저장 위치</th><th>남기는 것</th><th>보는 곳</th><th>보관</th></tr>
-  <tr><td>이벤트 로그</td><td>DB <code>audit_logs</code>(행위자·상세는 암호문)</td><td>변경 요청, 로그인·로그아웃, 내보내기·내려받기, 메일 발송, 복원, 예약 작업 자동 실행 결과</td><td>화면 이벤트 로그(HR 이상)</td><td>지우지 않는다. DB 백업에 들어가고, 복원하면 백업 시점으로 돌아간다</td></tr>
+  <tr><td>이벤트 로그</td><td>DB <code>audit_logs</code>(한국 시간 연도별 칸, 행위자·상세는 암호문)</td><td>변경 요청, 로그인·로그아웃, 내보내기·내려받기, 메일 발송, 복원, 예약 작업 자동 실행 결과</td><td>화면 이벤트 로그(HR 이상)</td><td>지우지 않는다. DB 백업에 들어가고, 복원하면 백업 시점으로 돌아간다</td></tr>
   <tr><td>예약 작업 실행 기록</td><td>DB <code>scheduled_job_runs</code>(암호화 안 함)</td><td>작업마다 마지막 실행 한 건(시작·끝·성공 여부·메시지)</td><td>자동화 탭</td><td>다음 실행이 덮어쓴다</td></tr>
   <tr><td>서버 로그</td><td>컨테이너 표준 출력(로그 파일 없음)</td><td>기동, 처리하지 못한 오류, 작업·백업·메일 실패 같은 경고</td><td>서버에서 <code>docker compose logs</code></td><td>Docker 가 보관. 컨테이너마다 최대 30MB(<a href="#s15-5">15-5 장</a>)</td></tr>
   <tr><td>HTTP 접속 기록</td><td>없음</td><td>Caddy 에 <code>log</code> 설정이 없다(<a href="#s15-6">15-6 장</a>)</td><td>-</td><td>-</td></tr>
@@ -4298,7 +4301,17 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명 뒤에 컨트롤러가 <code>AuditNotes.add(request, 문구)</code> 로 넘긴 문구를 " · " 로 붙인다(엑셀 내보내기의 사유·비밀번호 받는 사람, 리포트 엑셀의 조회 범위. 비밀번호는 넣지 않는다). 백업 내려받기는 파일명을 붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
   <tr><td>저장</td><td><code>AuditService.record</code> 가 <code>REQUIRES_NEW</code> 로 저장해 본 처리가 롤백되어도 남는다. 칸 길이에 맞춰 자르고 NUL 문자를 뺀다. 저장이 실패하면 본 요청은 그대로 끝나고 그 건은 빠지며, 서버 로그에 "감사 로그 기록 실패"가 찍힌다(복원 기록은 "[복원] 감사 로그 기록 실패", 메일 기록은 "메일 발송 기록 실패", 자동 작업 기록은 "자동 작업 이벤트 로그 기록 실패").</td></tr>
   <tr><td>암호화</td><td><code>actor_name</code> 과 <code>detail</code> 은 암호문이다(<a href="#s6-10">6-10 장</a>)</td></tr>
-  <tr><td>조회 기간</td><td>검색에는 늘 기간이 붙는다(<code>audit/AuditLogPeriod</code>). 화면을 거치지 않은 요청도 전체 기록을 읽지 않게 하고, 연도별 파티셔닝을 하면 기간에 걸친 연도 칸만 읽게 하기 위해서다.
+  <tr><td>저장 구조(연도별 칸)</td><td><code>audit_logs</code> 는 <code>created_at</code> 범위로 나눈 파티션 부모 테이블이다(V39). 조회에 늘 기간이 붙으므로 PostgreSQL 은 기간에 걸친 연도 칸만 읽는다(최대 1년이라 많아야 2칸).
+    <ul class="one">
+      <li>칸: 한국 시간 연도 하나. <code>audit_logs_y2026</code> = <code>FOR VALUES FROM ('2026-01-01 00:00:00+09') TO ('2027-01-01 00:00:00+09')</code>. 이름·경계 SQL 은 <code>audit/AuditLogPartitions</code> 가 연도(int)만 넣어 만든다</li>
+      <li>기본키 <code>(id, created_at)</code>: 파티션 테이블의 기본키에는 나누는 칸이 들어가야 한다. 엔티티(<code>AuditLog</code>)는 <code>@Id id</code> 하나(<code>GenerationType.IDENTITY</code>) 그대로이고, <code>ddl-auto: validate</code> 는 파티션 부모 테이블을 테이블로 인식한다(Hibernate <code>PostgreSQLDialect</code> 가 "PARTITIONED TABLE" 형식을 더한다)</li>
+      <li><code>id</code> 는 <code>GENERATED ALWAYS AS IDENTITY</code>: 칸이 달라도 번호가 이어지고, 칸 사이 번호 중복은 기본키가 막지 못하므로 번호를 넣는 INSERT 는 DB 가 거절한다(<code>OVERRIDING SYSTEM VALUE</code> 를 쓴 V39 의 옮기기만 예외). 앱은 번호를 넣지 않는다</li>
+      <li><code>idx_audit_created</code>(<code>created_at</code>)는 부모에 있어 칸마다, 나중에 만드는 칸에도 생긴다</li>
+      <li>DEFAULT 칸은 없다. 칸이 없는 연도의 기록은 "no partition of relation found for row"(SQLSTATE 23514)로 저장되지 않는다(저장 실패는 위 "저장" 줄과 같이 처리). 그래서 올해·내년 칸을 서버 시작 때·매일 00:20·복원 직후에 미리 만든다(<a href="#s10-1">10-1 장</a>). DEFAULT 칸에 행이 들어가면 나중에 그 연도 칸을 만들 때 오류가 나므로 두지 않는다</li>
+      <li>백업·복원: <code>pg_dump</code> 는 부모·칸·<code>ATTACH PARTITION</code>·identity 값을 그대로 담고, 복원(<code>pg_restore</code> → <code>psql --single-transaction</code>)도 그대로 되살린다. 개인정보 키 교체 같은 <code>UPDATE audit_logs … WHERE id = ?</code> 는 칸마다 기본키 인덱스로 찾는다</li>
+      <li>보관 기간을 정하면 오래된 연도 칸을 <code>DETACH</code> 해 따로 두거나 지울 수 있다. 지금은 지우지 않는다</li>
+    </ul></td></tr>
+  <tr><td>조회 기간</td><td>검색에는 늘 기간이 붙는다(<code>audit/AuditLogPeriod</code>). 화면을 거치지 않은 요청도 전체 기록을 읽지 않게 하고, 기간에 걸친 연도 칸만 읽게 하기 위해서다.
     <ul class="one">
       <li><code>from</code>·<code>to</code>: YYYY-MM-DD, 한국 날짜, 양끝 포함. 조건은 <code>created_at</code> ≥ 시작일 0시(KST), &lt; 종료일 다음 날 0시(KST)이고, 전체 건수도 그 안에서만 센다</li>
       <li>둘 다 없으면 최근 6개월(오늘 − 6개월 + 1일 ~ 오늘). <code>to</code> 가 없으면 오늘, <code>from</code> 이 없으면 <code>to</code> 기준 6개월</li>
@@ -4408,7 +4421,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td rowspan="4" class="area">시스템이 기록</td><td>auto_expire(기한 경과 자동 취소)</td><td>leave-requests #id</td><td>기동 시(<code>leave/OwnApprovalStartup</code>) 본인 결재 대상 중 날짜가 지난 대기 건 취소</td><td>"기한 경과 자동 취소({경로 라벨}): {요약}"</td><td>SYSTEM</td><td><code>leave/LeaveRequestService</code></td></tr>
   <tr><td>HOLIDAY_ADJUST(공휴일 반영)</td><td>leave_request(휴가 신청, 대상 ID 없음)</td><td>새 공휴일로 휴가 일수 재계산·자동 취소(동기화 커밋 후)</td><td>"leaveRequest={번호} | {종류} {시작} ~ {끝}: …" 신청 번호·종류·기간·변경 일수. 직원 이름은 넣지 않는다</td><td>SYSTEM</td><td><code>leave/HolidayImpactService</code></td></tr>
   <tr><td>mail_send(메일 발송)</td><td>mail</td><td>모든 메일 발송 시도(계정 생성, 재설정, 휴가, 참조, 공지, 엑셀 비밀번호 안내). 실패는 success=false</td><td>"{종류} · 받는 사람 {최대 10명, 외 N명} (참조 …) · 제목: … [· 실패: 첫 줄]". 본문은 저장하지 않음</td><td>SYSTEM</td><td><code>mail/AuditMailRecorder</code></td></tr>
-  <tr><td>job_run(예약 작업 실행)</td><td>jobs(대상 ID = 작업 키, 예: leave-grant)</td><td>공휴일 동기화·연차 부여·비밀번호 재설정 링크 정리·촉진 자동 발송·자동 백업의 예약 실행, 기동 때 공휴일 동기화(<a href="#s8-14">8-14 장</a>), 복원 직후 연차 재계산("복원 뒤 재계산: …"), 건너뜀(꺼짐·API 키 없음·복원 중, 복원 중 건너뜀은 복원이 끝난 뒤). 실패만 success=false. 관리자 버튼 실행(<code>runManual</code>)은 요청이 남으므로 남기지 않는다</td><td>"{작업 이름} · 성공: {요약}" / "· 실패: {사유}" / "· 건너뜀: {사유}". 직원은 "직원 #12"로 나온다</td><td>SYSTEM</td><td><code>batch/JobRunRecorder</code></td></tr>
+  <tr><td>job_run(예약 작업 실행)</td><td>jobs(대상 ID = 작업 키, 예: leave-grant)</td><td>공휴일 동기화·이벤트 로그 연도 칸 준비·연차 부여·비밀번호 재설정 링크 정리·촉진 자동 발송·자동 백업의 예약 실행, 기동 때 공휴일 동기화(<a href="#s8-14">8-14 장</a>)와 이벤트 로그 칸 준비(없는 칸이 있을 때만, "서버 시작 시: …"), 복원 직후 연차 재계산("복원 뒤 재계산: …"), 건너뜀(꺼짐·API 키 없음·복원 중, 복원 중 건너뜀은 복원이 끝난 뒤). 실패만 success=false. 관리자 버튼 실행(<code>runManual</code>)은 요청이 남으므로 남기지 않는다</td><td>"{작업 이름} · 성공: {요약}" / "· 실패: {사유}" / "· 건너뜀: {사유}". 직원은 "직원 #12"로 나온다</td><td>SYSTEM</td><td><code>batch/JobRunRecorder</code></td></tr>
 </table>
 
 <h4>기록되지 않는 것</h4>
@@ -4429,7 +4442,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <h3 id="s15-4"><span class="badge">15-4</span> <span class="ttl">예약 작업 실행 기록(<code>batch/JobRunRecorder</code>)</span></h3>
 <p>예약 작업 실행 기록 = 작업마다 마지막 실행 결과 한 건만 DB 에 덮어쓰는 방식이다. 작업 목록과 일정은 <a href="#s10-1">10-1 장</a>.</p>
 <ul>
-  <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>reset-token-cleanup</code>, <code>promotion-auto</code>, <code>backup-auto</code>)가 기본키라 작업마다 한 행이다. 지난 이력은 이벤트 로그의 "예약 작업 실행"으로 본다(<a href="#s15-3">15-3 장</a>).</li>
+  <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>reset-token-cleanup</code>, <code>promotion-auto</code>, <code>backup-auto</code>, <code>audit-log-partition</code>)가 기본키라 작업마다 한 행이다. 지난 이력은 이벤트 로그의 "예약 작업 실행"으로 본다(<a href="#s15-3">15-3 장</a>).</li>
   <li><code>success</code>: TRUE 성공, FALSE 실패, NULL 건너뜀(공휴일 API 키 없고 고정 공휴일이 모두 있음, 기능 꺼짐, 복원 중). 기동 때와 복원 직후 끝나지 않은 행은 "중단됨"(<code>success</code> FALSE)으로 바꾼다.</li>
   <li>메시지는 500자까지이고 암호화하지 않으며 서버 로그에도 찍힐 수 있다. 그래서 직원은 "직원 #12"(<code>JobRunRecorder.employeeRef</code>)로만 적고, 자동화 탭 API 가 이름으로 바꿔 돌려준다(<code>AutomationService.withNames</code>). 화면은 문구를 표시하지 않고 실행 시각과 결과만 보인다.</li>
   <li>작업 중에 보낸 메일(mail_send)과 공휴일 반영(HOLIDAY_ADJUST)은 이벤트 로그에 따로 남는다.</li>
@@ -4463,6 +4476,7 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>공휴일</td><td>"[스케줄러] 공휴일 API 키가 없고 올해 고정 공휴일이 모두 있어 동기화를 건너뜁니다", "공휴일 API 를 쓸 수 없어 YYYY년 고정 양력 공휴일 중 빠진 N건을 넣었습니다(음력·대체공휴일 없음)", "공휴일 동기화 실패 …년", "기동 시 공휴일 동기화 실패(매일 00:10 에 다시 시도)"</td><td><code>batch/HolidaySyncScheduler</code>, <code>calendar/holiday/HolidaySyncService</code>, <code>HolidayStartupSync</code></td></tr>
   <tr><td>라이선스</td><td>"[LICENSE] 유효하지 않음(모든 기능 차단됨)", "[LICENSE] 설치처 불일치: 라이선스 host=…, 서버 LICENSE_HOST=…", "[LICENSE] 라이선스 키를 읽지 못했습니다: …"(화면 사유는 "라이선스 형식 오류"만), "[LICENSE] 만료됨(만료일 …), 라이선스 상태 조회 말고는 모든 기능을 막습니다"</td><td><code>license/LicenseService</code></td></tr>
   <tr><td>이벤트 로그 저장 실패</td><td>"감사 로그 기록 실패(…)", "[복원] 감사 로그 기록 실패", "메일 발송 기록 실패", "자동 작업 이벤트 로그 기록 실패"</td><td><code>audit/AuditAspect</code>, <code>backup/RestoreService</code>, <code>mail/AuditMailRecorder</code>, <code>batch/JobRunRecorder</code></td></tr>
+  <tr><td>이벤트 로그 칸</td><td>"[이벤트 로그] audit_logs_y2027 칸을 만들었습니다", "서버 시작 시 이벤트 로그 칸 준비 실패(매일 00:20 에 다시 시도)", "[이벤트 로그] 연도 칸을 만들지 못했습니다(매일 00:20 에 다시 시도)"(복원 직후). 칸이 없는 연도의 기록은 저장되지 않고 바로 위 "이벤트 로그 저장 실패" 줄의 문구가 찍힌다</td><td><code>audit/AuditLogPartitions</code>, <code>batch/AuditPartitionScheduler</code></td></tr>
   <tr><td>비밀번호 재설정 요청 제한</td><td>"비밀번호 재설정 요청 제한 초과(…)"</td><td><code>auth/password/PasswordResetService</code></td></tr>
 </table>
 <h4>쓰면 안 되는 것</h4>

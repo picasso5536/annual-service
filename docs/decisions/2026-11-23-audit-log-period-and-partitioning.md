@@ -1,6 +1,6 @@
 # 이벤트 로그: 조회 기간 제한과 연도별 파티셔닝 (설계 초안, 2026-11-23)
 
-상태: **1단계 구현(브랜치 feat/audit-log-period, main 병합 전), 2단계 설계 초안**. ❓ 표시는 정할 것.
+상태: **1단계 구현(브랜치 feat/audit-log-period), 2단계 구현(브랜치 feat/audit-log-partition, main 병합 전)**. ❓ 표시는 정할 것.
 
 ## 배경
 
@@ -39,35 +39,44 @@
 - 파티셔닝 없이도 `idx_audit_created` 로 기간만큼만 읽는다.
 - 2단계 뒤에는 기간에 걸친 연도 칸만 읽는다. 최대 1년이면 많아야 2칸이다.
 
-### 2단계: 연도별 파티셔닝 (새 마이그레이션, 진행 전 허락 필요)
+### 2단계: 연도별 파티셔닝 (V39, 2026-11-23 사용자 허락)
+
+구현: 브랜치 feat/audit-log-partition (커밋 237d56f6, main 병합 전). 마이그레이션 `V39__audit_logs_partition.sql`, 서버 `audit/AuditLogPartitions`·`batch/AuditPartitionScheduler`, 복원 `backup/RestoreService`.
 
 **구조**
 - `audit_logs` 를 `PARTITION BY RANGE (created_at)` 부모 테이블로 바꾼다.
-- 칸은 한국 시간 연도로 나눈다. 예: `audit_logs_y2026` = `FOR VALUES FROM ('2026-01-01 00:00+09') TO ('2027-01-01 00:00+09')`.
+- 칸은 한국 시간 연도로 나눈다. 예: `audit_logs_y2026` = `FOR VALUES FROM ('2026-01-01 00:00:00+09') TO ('2027-01-01 00:00:00+09')`.
 - 기본키는 `(id, created_at)` 이다. 파티션 테이블의 PK·UNIQUE 에는 PostgreSQL 규칙상 칸을 나누는 열이 들어가야 한다.
-  - `id` 는 지금 시퀀스를 그대로 써서, 칸이 달라도 번호가 이어진다.
-  - 앱은 `id` 를 직접 넣지 않으므로 중복은 생기지 않는다.
-  - 칸 사이 중복을 DB 가 막아 주지는 않는다. ❓ 직접 입력까지 막으려면 `GENERATED ALWAYS AS IDENTITY` 로 바꾸는 것을 검토한다. pg_restore(COPY)는 영향이 없다.
-- `created_at` 인덱스는 부모에 만들면 칸마다 생긴다.
-- 엔티티(`AuditLog`)는 `@Id id` 그대로 둔다. Hibernate `validate` 는 열만 보고 PK 구성은 보지 않는다. 파티션 테이블 인식은 실제 기동으로 확인해야 한다.
+  - ✅5 `id` 는 `GENERATED ALWAYS AS IDENTITY` 다. 칸이 달라도 번호가 이어지고, 번호를 넣는 INSERT 는 DB 가 거절한다(SQLSTATE 428C9). 칸 사이 중복은 기본키가 막지 못하므로 번호는 DB 만 매긴다.
+  - 번호를 넣어야 하는 곳은 V39 의 옮기기(`INSERT … OVERRIDING SYSTEM VALUE SELECT …`)뿐이다. 앱·테스트에서 번호를 넣는 INSERT 는 없다(찾아봄).
+  - pg_dump 는 identity 를 `ALTER TABLE … ADD GENERATED ALWAYS AS IDENTITY` 로 담고 칸에는 COPY 로 넣으므로 복원에 영향이 없다(PostgreSQL 16 에서 덤프·`psql --single-transaction` 복원으로 확인).
+- `created_at` 인덱스(`idx_audit_created`)는 부모에 있어 칸마다, 나중에 만드는 칸에도 생긴다.
+- 엔티티(`AuditLog`)는 `@Id id`(`GenerationType.IDENTITY`) 그대로 둔다. Hibernate 7.4 `PostgreSQLDialect` 는 "PARTITIONED TABLE" 을 테이블 형식으로 인식하므로 `validate` 가 부모 테이블을 찾는다. 실제 기동 확인은 `AuditLogPartitionMigrationTest`(Docker 필요)가 한다.
 
-**마이그레이션** (V39 예정)
-1. 새 부모 테이블을 만든다.
-2. 기존 데이터의 가장 이른 연도부터 내년까지 칸을 만든다(DO 블록으로 연도 계산).
-3. 기존 데이터를 복사한다.
-4. 이름을 바꾸고, 시퀀스 소유를 옮기고, 인덱스를 만든다.
+**마이그레이션** (V39)
+1. 옛 표·기본키 인덱스·`idx_audit_created`·시퀀스 이름을 `*_old` 로 바꾼다(새 표가 원래 이름을 쓰게).
+2. 새 부모 테이블을 만든다. 칸 모양은 V1 + V33 그대로(`actor_name`·`detail` TEXT, 나머지 VARCHAR(60)·BIGINT·TIMESTAMPTZ·BOOLEAN, 기본값 `now()`·`TRUE`).
+3. 기존 기록의 가장 이른 한국 연도(없으면 올해)부터 내년까지 칸을 만든다(DO 블록). 기록이 내년보다 뒤에 있으면(시계 오류) 그해까지 만든다.
+4. 기록을 번호 그대로 옮긴다(`OVERRIDING SYSTEM VALUE`).
+5. 새 번호를 "옛 시퀀스가 마지막으로 준 번호"와 "가장 큰 번호" 중 큰 것 다음으로 맞춘다(`setval`). 되돌린 INSERT 가 쓴 번호도 다시 쓰지 않는다.
+6. 옛 표를 지우고(시퀀스도 함께 지워진다) 부모에 `idx_audit_created` 를 만든다.
+- 로컬 PostgreSQL 16 에서 확인: 한국 시간 2024-12-31 23:59:59 기록은 2024년 칸, 2025-01-01 0시 기록은 2025년 칸, 옛 시퀀스가 5까지 썼으면 새 번호는 6, 번호 직접 입력은 거절, 기록이 없을 때는 올해·내년 칸만.
 
-**다음 해 칸 만들기**
-- 시작할 때와 매일 한 번, 올해·내년 칸이 있는지 확인하고 없으면 만든다(`CREATE TABLE IF NOT EXISTS … PARTITION OF …`).
-- 매일 작업은 `JobRunRecorder` 로 기록하고 자동화 탭(`AutomationService`)에 올린다(규칙상 모든 작업은 거기에 나와야 한다).
-- ❓ DEFAULT 칸은 두지 않기를 권장한다. 거기에 들어간 행이 있으면 나중에 그 연도 칸을 만들 때 오류가 난다. 내년 칸을 1년 앞서 만들어 두므로 필요 없다.
+**다음 해 칸 만들기** (`batch/AuditPartitionScheduler`, 작업 키 `audit-log-partition`, 자동화 탭 이름 "이벤트 로그 연도 칸 준비")
+- 매일 00:20(서울) `@Scheduled`: 올해·내년 칸이 없으면 `CREATE TABLE IF NOT EXISTS audit_logs_yYYYY PARTITION OF audit_logs FOR VALUES FROM (…) TO (…)`. 연도는 int 로만 끼워 넣는다. 00:20 은 공휴일 동기화(00:10)와 연차 부여 기본 시각(01:00) 사이이고, 1월 1일 0시에는 그해 칸이 1년 전에 이미 만들어져 있어 빈틈이 없다. 결과 문구는 연도뿐("2027년 칸 만듦, 2026년 칸 있음").
+- 서버 시작: `ApplicationRunner`, `@Order(1)` 로 다른 시작 작업보다 먼저. 없는 칸이 있을 때만 만들고 기록한다(재시작마다 이벤트 로그에 한 줄씩 쌓이지 않게). 실패해도 기동은 계속한다.
+- 복원 직후: `RestoreService` 가 Flyway 뒤에 `AuditLogPartitions.ensureQuietly()` 를 부른다. 지난해에 만든 백업(V39 뒤)에는 올해 칸이 없을 수 있고, 그대로면 복원 기록부터 저장되지 않는다. 실패해도 복원은 성공으로 둔다.
+- `JobRunRecorder` 로 기록하고 자동화 탭(`AutomationService`)에 올렸다. 복원 중에는 돌지 않는다: 예약 실행은 `MaintenanceSchedulingAspect` 가 건너뛰고(끝난 뒤 "건너뜀" 기록), 표 구조를 바꾸는 일이라 `JobRunRecorder.DATA_JOBS` 에 넣어 복원이 이 작업이 끝나기를 기다린다. `BackupSchedule.FIXED_JOBS` 에 00:20 을 넣어 연차 부여·자동 백업 시각 겹침 안내에도 나온다.
+- ✅4 DEFAULT 칸은 두지 않는다. 칸이 없는 연도의 기록은 "no partition of relation found for row"(SQLSTATE 23514)로 저장되지 않고 서버 로그에 기록 실패가 찍힌다.
+- 이벤트 로그 화면 라벨(`AuditLabels`)은 바꿀 필요가 없다. 자동 실행은 기존 "예약 작업 실행"(`job_run`/`jobs`) 줄로 남고 상세에 작업 이름이 들어간다.
 
 **영향을 확인할 곳**
-- 백업·복원: pg_dump/pg_restore 는 파티션 테이블을 그대로 다룬다.
-  - 2단계 이전 백업을 복원하면 Flyway 가 V39 를 돌려 바꾼다.
-  - `RestoreService.verify` 의 체크섬 비교는 그대로다.
-- 개인정보 키 교체·`PersonalDataEncryptionMigration`: `UPDATE audit_logs … WHERE id = ?` 는 동작한다(칸마다 PK 인덱스로 찾는다).
-- 테스트: 마이그레이션 테스트(Testcontainers)로 칸 생성·데이터 이동·validate 기동을 본다. `RestoreIntegrationTest` 는 파티션 테이블로 다시 돌린다.
+- 백업·복원: pg_dump/pg_restore 는 파티션 테이블을 그대로 다룬다(부모·칸·`ATTACH PARTITION`·identity 값, 로컬 PostgreSQL 16 으로 확인).
+  - 2단계 이전 백업을 복원하면 Flyway 가 V39 를 돌려 바꾼다. `RestoreService` 는 `audit_logs` 를 직접 다루는 SQL 이 없다(감사 기록은 엔티티로 쓴다).
+  - `RestoreService.verify` 의 체크섬 비교(`flyway_schema_history`)와 마스터 키 확인(`employees`)은 그대로다.
+  - 앱이 켜지지 않을 때 서버에서 직접 복원한 경우는 앱이 시작하면서 칸을 만든다.
+- 개인정보 키 교체·`PersonalDataEncryptionMigration`(V34): V34 는 V39 보다 먼저 평범한 표에서 돈다. 나중의 `UPDATE audit_logs … WHERE id = ?` 는 칸마다 PK 인덱스로 찾는다.
+- 테스트(Docker 필요, 작성만): `audit/AuditLogPartitionMigrationTest`(칸 생성, 기존 행 이동·번호 유지, 새 번호 이어짐, 번호 직접 입력 거절, validate 통과, 칸 준비·칸 없는 연도 거절), `RestoreIntegrationTest.restoreCreatesMissingAuditLogPartitions`. Docker 없이: `AuditLogPartitionsTest`, `AuditPartitionSchedulerTest`, `AutomationServiceTest`, `RestoreServiceTest`.
 - 위·변조 방지(수정·삭제 금지 트리거)는 이 설계에 넣지 않는다. 넣는다면 키 교체 UPDATE 가 지나갈 길이 필요하다.
 
 ### 나중에 가능해지는 것 (지금 하지 않음)
@@ -81,9 +90,9 @@
 |---|---|---|
 | 1 | 한 번에 볼 수 있는 최대 기간 | ✅ **1년**(2026-11-23 결정). 너무 적다는 의견이 오면 늘린다 |
 | 2 | 처음 값 | ✅ **최근 6개월**(2026-11-23 결정) |
-| 3 | 2단계를 언제 할지 | **1단계 먼저, 2단계는 개발자와 시점 합의**. 연 25만 건(≈250MB) 규모에서는 1단계만으로 검색 비용이 기간만큼으로 줄어든다 |
+| 3 | 2단계를 언제 할지 | ✅ **1단계 뒤 바로**(2026-11-23 사용자가 V39 를 허락, 브랜치 feat/audit-log-partition). 연 25만 건(≈250MB) 규모에서는 1단계만으로도 검색 비용이 기간만큼으로 줄어든다 |
 | 4 | DEFAULT 칸 | ✅ **두지 않음**(2026-11-23 결정, 시작·매일 작업으로 내년 칸을 미리 만듦) |
-| 5 | id 직접 입력 막기(`GENERATED ALWAYS`) | ✅ 2단계 때 함께 결정(2026-11-23) |
+| 5 | id 직접 입력 막기(`GENERATED ALWAYS`) | ✅ **`GENERATED ALWAYS AS IDENTITY`**(2026-11-23 결정, V39). 사람이 번호를 넣지 못하게 한다. 옮길 때만 `OVERRIDING SYSTEM VALUE` |
 | 6 | 연도 고르기 | ✅ **둔다**(2026-11-23 결정, 1단계와 함께 구현). 기간 칸만으로도 오래된 기록을 볼 수 있지만, 연도를 고르면 한 칸(그해)만 정확히 읽고 날짜를 두 번 입력하지 않아도 된다 |
 
 ## 고칠 문서 (구현할 때)

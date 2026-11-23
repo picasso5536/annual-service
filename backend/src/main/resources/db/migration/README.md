@@ -1,6 +1,6 @@
 # DB 마이그레이션(Flyway)
 
-마지막 정리: 2026-11-20
+마지막 정리: 2026-11-23
 
 이 폴더의 `V{n}__*.sql` 을 Flyway 가 번호 순서로 적용한다(`spring.flyway.locations: classpath:db/migration`). 적용한 파일은 고치지 않고, 바꿀 것은 다음 번호의 새 파일로 넣는다.
 
@@ -36,5 +36,11 @@ V34·V35 는 개인정보 암호화 키(`app.crypto.key`)가 있어야 해서 SQ
   - V36: 표 이름만 `role_assignments` 로 바뀐다
   - 확인 테스트: `employee/InitialAdminAccountMigrationTest`(Docker 필요), `employee/InitialAdminBaselineSqlTest`(해시가 `admin1234!` 와 맞는지, Docker 없음)
 - 결과: V1 의 체크섬이 바뀌었다. 그 전에 V1 을 적용한 DB(개발 DB, testenv, 다른 작업 폴더의 DB)와 그 DB 의 백업은 앱이 켜지거나 복원할 때 Flyway 확인에서 멈춘다. DB 를 새로 만들어야 한다.
-- 다시 하지 않는다. 새 변경은 다음 번호의 새 파일로 넣는다(V37 은 쓰지 않는 옛 칸 삭제, V38 은 휴직 표). 다음 번호는 `V39` 이다.
+- 다시 하지 않는다. 새 변경은 다음 번호의 새 파일로 넣는다(V37 은 쓰지 않는 옛 칸 삭제, V38 은 휴직 표, V39 는 이벤트 로그 연도별 파티셔닝). 다음 번호는 `V40` 이다.
 - 기준: `docs/decisions/2026-11-12-initial-admin-account.md`
+
+## V39: 이벤트 로그 연도별 파티셔닝(2026-11-23)
+
+- `audit_logs` 를 한국 시간 연도별 칸(`audit_logs_y2026` 등)으로 나눈 파티션 부모 테이블로 다시 만든다. 기본키 `(id, created_at)`, `id` 는 `GENERATED ALWAYS AS IDENTITY`(번호를 넣는 INSERT 는 거절된다), DEFAULT 칸 없음.
+- V39 다음 해의 칸은 마이그레이션이 아니라 앱이 만든다: 서버 시작·매일 00:20·복원 직후 올해·내년 칸(`audit/AuditLogPartitions`, `batch/AuditPartitionScheduler`). 칸 이름·경계 꼴은 V39 와 같다.
+- 기준: `docs/decisions/2026-11-23-audit-log-period-and-partitioning.md` 2단계. 확인 테스트: `audit/AuditLogPartitionMigrationTest`(Docker 필요)
