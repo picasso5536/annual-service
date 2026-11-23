@@ -51,7 +51,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * <p>순서: 파일 확인 → 점검 모드 → 실행 중인 연차 부여·공휴일 동기화 기다림(최대 1분, BUG-H4) → 복원 전 백업 → 한 트랜잭션 복원
  * → Flyway → 세션 삭제 → 감사 기록·복원 이벤트·안내. 실패 안내에는 도구 출력·서버 경로를 싣지 않는다(SEC-L13).
  * 파일 확인에는 백업 안의 마이그레이션 체크섬 대조가 들어 있다: 다르면(2026-11-12 전 백업) DB 를 건드리기 전에 거절한다
- * (2026-11-12 점검 M7, docs/decisions/2026-11-12-initial-admin-account.md).
+ * (2026-11-12 점검 M7, docs/decisions/2026-11-12-initial-admin-account.md). 처음 관리 계정(아이디 admin)이 남은 백업도
+ * 거절하고(2026-11-23 정적 점검 L7), 복원 전 백업 뒤 실패해도 실패 기록 전에 이벤트 로그 칸을 확인한다(같은 점검 L1).
  * 근거: docs/developer/developer-guide.md 7장(복원과 데이터 작업이 동시에 돌지 않음)·8장 "복원".
  */
 @DisplayName("복원 순서와 실패 처리")
@@ -404,6 +405,45 @@ class RestoreServiceTest {
 
         // then: 거절 없이 확인 결과가 나온다
         assertThat(check.fileName()).isEqualTo(NAME);
+    }
+
+    // 2026-11-23 정적 점검 L7: 첫 로그인 변경 전에 만든 백업을 복원하면 문서에 공개된 admin 과 처음 비밀번호가 되살아난다.
+    // 아이디 비교는 로그인 때 아이디 변경을 강제하는 기준(대소문자·앞뒤 공백 무시)과 같아야 하고, DB 를 건드리기 전에 막아야 한다
+    @Test
+    @DisplayName("처음 관리 계정이 남은 백업은 복원 전 백업도 복원도 하지 않고 거절한다")
+    void rejectsBackupWithInitialAdminAccountBeforeTouchingDb() {
+        // given: 백업 안 관리 전용 계정의 아이디가 지금 키로 암호화된 " Admin "(대소문자·공백만 다른 처음 아이디)
+        when(backups.encryptedSystemAccountLoginIdsInDump(file)).thenReturn(List.of(TestCrypto.cipher().encrypt(" Admin ")));
+
+        // when & then: 확인 창(check)과 복원 모두 BACKUP_INVALID_FILE, 처음 계정이 되살아난다는 안내
+        assertThatThrownBy(() -> service.check(NAME, Source.BACKUP))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getMessage()).isEqualTo(RestoreService.INITIAL_ADMIN_ACCOUNT));
+        assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_INVALID_FILE);
+                    assertThat(e.getMessage()).isEqualTo(RestoreService.INITIAL_ADMIN_ACCOUNT)
+                            .endsWith("DB 는 그대로입니다.");
+                });
+
+        // then: 파일 확인까지만 했고 복원 전 백업·복원·마이그레이션은 없다. 점검 모드도 켜지지 않았다
+        verify(backups, never()).backup(Kind.PRE_RESTORE);
+        verify(migrator, never()).migrate();
+        assertThat(maintenance.isActive()).isFalse();
+    }
+
+    // 처음 계정 확인이 아이디를 바꾼 뒤의 백업까지 막으면 평소 복원이 안 된다
+    @Test
+    @DisplayName("관리 계정 아이디를 바꾼 뒤의 백업은 처음 계정 확인을 통과한다")
+    void passesBackupAfterInitialAdminAccountChanged() {
+        // given: 백업 안 관리 전용 계정의 아이디가 "sysop"(admin 이 아님)
+        when(backups.encryptedSystemAccountLoginIdsInDump(file)).thenReturn(List.of(TestCrypto.cipher().encrypt("sysop")));
+
+        // when: 복원
+        RestoreService.Result result = service.restore(NAME, Source.BACKUP, 1L, "관리자");
+
+        // then: 거절 없이 복원된다
+        assertThat(result.fileName()).isEqualTo(NAME);
     }
 
     // 복원 확인 창은 확인 API(check)만 부른다. 거절 이유가 창에 보여야 관리자가 "복원" 을 입력하기 전에 안다

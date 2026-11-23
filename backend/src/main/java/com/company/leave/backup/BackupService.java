@@ -432,6 +432,30 @@ public class BackupService {
         return encryptedEmployeeNameIn(result.output());
     }
 
+    /**
+     * 백업 안 관리 전용 계정(system_account)의 암호화된 아이디(email 칸)들. 복원 전에 처음 관리 계정(아이디 admin)이 남은
+     * 백업인지 보는 데 쓴다(2026-11-23 정적 점검 L7). 직원 표를 꺼내지 못했거나 암호화된 값이 없으면 빈 목록이고, 그때는
+     * 확인을 건너뛴다({@link #encryptedEmployeeNameInDump} 와 같은 정책). 꺼낸 내용은 로그에 남기지 않는다.
+     */
+    List<String> encryptedSystemAccountLoginIdsInDump(Path dump) {
+        BackupProcessRunner.Result result = runTool(List.of(props.tool("pg_restore"), "--data-only",
+                "--table=employees", "-f", "-", dump.toString()), Map.of(), Duration.ofMinutes(2));
+        if (result.exitCode() != 0) {
+            log.warn("백업 안의 직원 표를 꺼내지 못해 처음 관리 계정 확인을 건너뜀(종료 코드 {})", result.exitCode());
+            return List.of();
+        }
+        return encryptedSystemAccountLoginIdsIn(result.output());
+    }
+
+    /** pg_restore 가 꺼낸 employees COPY 블록에서 관리 전용 계정 줄의 암호화된(v1:) 아이디(email 칸)들. */
+    static List<String> encryptedSystemAccountLoginIdsIn(String sql) {
+        return copyRows(sql, "employees").stream()
+                .filter(row -> "t".equals(row.get("system_account")))
+                .map(row -> row.get("email"))
+                .filter(FieldCipher::isEncrypted)
+                .toList();
+    }
+
     /** pg_restore 가 꺼낸 employees COPY 블록에서 암호화된(v1:) 이름 하나. 시스템 계정 줄을 먼저 본다. */
     static Optional<String> encryptedEmployeeNameIn(String sql) {
         return copyRows(sql, "employees").stream()
