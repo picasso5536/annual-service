@@ -18,6 +18,18 @@ public final class AccountMailEvents {
         }
     }
 
+    /**
+     * 비밀번호 찾기를 했지만 아직 첫 비밀번호(임시 비밀번호)를 바꾸지 않은 계정: 재설정 링크 대신 임시 비밀번호로 먼저
+     * 로그인하라는 안내(2026-11-23 UI 테스트 피드백). 토큰은 만들지 않는다.
+     */
+    public record FirstPasswordGuide(String email, String name) {
+
+        @Override
+        public String toString() {
+            return "FirstPasswordGuide[email=" + email + "]";
+        }
+    }
+
     /** 비밀번호 재설정: 1회용 토큰 링크 안내. */
     public record PasswordReset(String email, String name, String resetToken) {
 

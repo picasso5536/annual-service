@@ -35,6 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>토큰: SecureRandom 32바이트 → Base64URL. DB 에는 SHA-256 hex 만 저장</li>
  *   <li>유효 30분, 1회용. 새로 발급하면 그 사용자의 이전 미사용 토큰은 무효</li>
  *   <li>요청만으로는 기존 비밀번호를 바꾸지 않는다(링크만 발송)</li>
+ *   <li>본인 요청(비밀번호 찾기)인데 아직 첫 비밀번호를 바꾸지 않은 계정({@link Employee#isPasswordChangeRequired()})이면
+ *       링크를 만들지 않고 임시 비밀번호로 먼저 로그인하라는 안내 메일을 보낸다(2026-11-23 UI 테스트 피드백).
+ *       관리자 초기화({@link #issue})는 그대로 링크를 보낸다</li>
  * </ul>
  */
 @Service
@@ -99,6 +102,8 @@ public class PasswordResetService {
 
     /**
      * 응답은 항상 같다(계정 존재 여부를 알리지 않음). 이메일·IP 한도를 넘으면 조용히 보내지 않는다(DB 도 쓰지 않음).
+     * 첫 비밀번호를 바꾸기 전인 계정은 토큰을 만들지 않고 안내 메일만 보낸다({@link AccountMailEvents.FirstPasswordGuide}):
+     * 임시 비밀번호로 먼저 로그인하면 되는 사람이라 링크를 줄 까닭이 없다. 한도는 안내 메일에도 똑같이 센다.
      * 토큰 발급({@link #issue}, 같은 객체 호출이라 @Transactional 이 걸리지 않음)만 짧은 트랜잭션으로 감싸고,
      * 감사 기록(REQUIRES_NEW)은 그 트랜잭션이 끝난 뒤 남긴다: 안에서 남기면 한 요청이 DB 연결을 둘 쥔다(로그인과 같은 문제).
      */
@@ -109,17 +114,30 @@ public class PasswordResetService {
                     ResetRequestLimiter.MAX_REQUESTS, ResetRequestLimiter.MAX_REQUESTS_PER_IP);
             return;
         }
-        Employee issued = tx.execute(status -> employeeRepository.findByEmail(email.trim())
+        Requested requested = tx.execute(status -> employeeRepository.findByEmail(email.trim())
                 .filter(Employee::isActive)
                 .map(employee -> {
+                    if (employee.isPasswordChangeRequired()) {
+                        eventPublisher.publishEvent(
+                                new AccountMailEvents.FirstPasswordGuide(employee.getEmail(), employee.getName()));
+                        return new Requested(employee, true);
+                    }
                     issue(employee);
-                    return employee;
+                    return new Requested(employee, false);
                 })
                 .orElse(null));
-        if (issued != null) {
-            auditService.record(issued.getId(), issued.getName(), "PASSWORD_RESET_REQUEST",
-                    "auth", null, "비밀번호 재설정 링크 요청", true);
+        if (requested != null) {
+            auditService.record(requested.employee().getId(), requested.employee().getName(),
+                    "PASSWORD_RESET_REQUEST", "auth", null,
+                    requested.guideOnly() ? GUIDE_ONLY_AUDIT_DETAIL : "비밀번호 재설정 링크 요청", true);
         }
+    }
+
+    /** 첫 비밀번호 변경 전 계정의 비밀번호 찾기 이벤트 로그 상세(링크 요청과 구분) */
+    static final String GUIDE_ONLY_AUDIT_DETAIL = "비밀번호 재설정 요청(첫 비밀번호 변경 전: 안내 메일)";
+
+    /** 비밀번호 찾기로 메일을 보낸 직원. guideOnly 면 링크 없이 안내 메일만 보냈다 */
+    private record Requested(Employee employee, boolean guideOnly) {
     }
 
     /** 새 토큰 발급 + 재설정 메일 발송(커밋 후). 관리자 초기화에서도 사용. */

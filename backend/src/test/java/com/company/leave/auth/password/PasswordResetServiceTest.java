@@ -152,6 +152,45 @@ class PasswordResetServiceTest {
         verify(eventPublisher).publishEvent(any(AccountMailEvents.PasswordReset.class));
     }
 
+    // 2026-11-23 UI 테스트 피드백: 첫 비밀번호를 바꾸기 전인 직원은 계정 생성 메일의 임시 비밀번호로 로그인하면 된다.
+    // 링크를 주면 그 첫 로그인을 건너뛴다. 토큰은 만들지 않고 안내 메일만 보내며, 이벤트 로그 문구로 링크 요청과 구분한다.
+    @Test
+    @DisplayName("첫 비밀번호를 바꾸기 전인 계정이면 재설정 링크 대신 안내 메일을 보낸다")
+    void sendsGuideMailInsteadOfLinkBeforeFirstPasswordChange() {
+        // given: 한도 안이고, 임시 비밀번호를 아직 바꾸지 않은 재직 직원
+        Employee employee = employee(EmployeeStatus.ACTIVE);
+        employee.requirePasswordChange();
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee));
+
+        // when: 비밀번호 찾기를 요청한다
+        service.requestReset(EMAIL, IP);
+
+        // then: 토큰은 지우지도 만들지도 않고, 재설정 메일이 아닌 안내 메일 이벤트만 낸다
+        verifyNoInteractions(tokenRepository);
+        verify(eventPublisher).publishEvent(new AccountMailEvents.FirstPasswordGuide(EMAIL, "홍길동"));
+        verify(eventPublisher, never()).publishEvent(any(AccountMailEvents.PasswordReset.class));
+        // then: 이벤트 로그는 안내 메일 요청으로 남는다
+        verify(auditService).record(EMPLOYEE_ID, "홍길동", "PASSWORD_RESET_REQUEST", "auth", null,
+                "비밀번호 재설정 요청(첫 비밀번호 변경 전: 안내 메일)", true);
+    }
+
+    // 임시 비밀번호 메일을 잃어버린 직원은 인사관리자에게 재설정 메일을 요청한다. 관리자 초기화(issue)까지 안내로 바뀌면 길이 없어진다.
+    @Test
+    @DisplayName("관리자 초기화는 첫 비밀번호를 바꾸기 전인 계정에도 재설정 링크를 보낸다")
+    void adminIssueStillSendsLinkBeforeFirstPasswordChange() {
+        // given: 임시 비밀번호를 아직 바꾸지 않은 재직 직원
+        Employee employee = employee(EmployeeStatus.ACTIVE);
+        employee.requirePasswordChange();
+
+        // when: 관리자 초기화로 발급한다
+        service.issue(employee);
+
+        // then: 토큰을 저장하고 재설정 링크 메일을 낸다
+        verify(tokenRepository).save(any(PasswordResetToken.class));
+        assertThat(sentToken()).isNotBlank();
+    }
+
     // 남이 내 이메일로 비밀번호 찾기를 눌러도 내 비밀번호가 바뀌거나 로그인이 끊기면 안 된다(링크만 보낸다).
     @Test
     @DisplayName("요청만으로는 기존 비밀번호를 바꾸지 않는다")
