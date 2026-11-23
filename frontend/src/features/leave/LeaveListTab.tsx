@@ -238,7 +238,7 @@ export default function LeaveListTab({
                 <SortableTableHead sortKey="days" sort={sort} onSort={toggle} className="w-20 min-[1600px]:w-[6.5rem]">일수</SortableTableHead>
                 <SortableTableHead sortKey="reason" sort={sort} onSort={toggle}>사유</SortableTableHead>
                 <SortableTableHead sortKey="status" sort={sort} onSort={toggle} className="w-[5.5rem] min-[1600px]:w-[7.5rem]">상태</SortableTableHead>
-                <SortableTableHead sortKey="approver" sort={sort} onSort={toggle} className="w-32 min-[1600px]:w-[9.5rem]">결재자</SortableTableHead>
+                <SortableTableHead sortKey="approver" sort={sort} onSort={toggle} className="w-32 min-[1600px]:w-[10.5rem]">결재자</SortableTableHead>
                 <TableHead className={cn("w-[5.25rem] text-right", TABLE_STICKY_ACTION_HEAD)}>관리</TableHead>
               </TableRow>
             </TableHeader>
@@ -307,9 +307,10 @@ export default function LeaveListTab({
                     </TableCell>
                     <TableCell>
                       {/* 이름을 먼저 보인다: 칸이 좁아 자동 승인 배지가 한 줄에 다 들어가지 않으면 배지는 아랫줄로 넘어가 가려진다
-                          (높이를 한 줄로 고정, 줄 높이는 그대로). 그때는 이름에 마우스를 올리면 "· 자동 승인"까지 보인다 */}
-                      <div className="flex h-[22px] min-w-0 flex-wrap items-center gap-x-2 overflow-hidden whitespace-nowrap">
-                        <span className="max-w-full truncate" title={approverTitle(r)}>{approverText(r)}</span>
+                          (높이를 한 줄로 고정, 줄 높이는 그대로). 그때는 이름에 마우스를 올리면 "· 자동 승인"까지 보인다.
+                          이름 줄을 22px 로 맞춰 위에 붙인다: 이름 줄이 낮으면 넘어간 배지 윗테두리가 칸 아래에 1~2px 비쳤다 */}
+                      <div className="flex h-[22px] min-w-0 flex-wrap content-start items-center gap-x-2 overflow-hidden whitespace-nowrap">
+                        <span className="max-w-full truncate leading-[22px]" title={approverTitle(r)}>{approverText(r)}</span>
                         <AutoApprovedBadge leave={r} />
                       </div>
                     </TableCell>
