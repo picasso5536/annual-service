@@ -23,7 +23,8 @@ import java.util.stream.Collectors;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
- * 이벤트 로그 검색 조건. 검색 단어마다 표의 어느 칸이든 맞으면 되고, 단어끼리는 모두 만족해야 한다.
+ * 이벤트 로그 검색 조건. 늘 조회 기간({@link AuditLogPeriod}) 안에서만 찾고, 검색 단어마다 표의 어느 칸이든 맞으면 되고,
+ * 단어끼리는 모두 만족해야 한다.
  * <ul>
  *   <li>사용자: 이름·이메일이 맞는 직원이 처리한 기록(actor_id), 그리고 그 직원 계정에 대한 로그인 실패·차단 기록
  *       (대상 ID = 직원 ID). 처리자 이름은 암호문이라(V33·V34) 자바에서 직원을 고른다.
@@ -45,11 +46,19 @@ final class AuditLogSearch {
     private AuditLogSearch() {
     }
 
-    /** @param employees 사용자 조건용 전체 직원 이름·이메일(검색어가 없으면 빈 목록이어도 된다) */
-    static Specification<AuditLog> of(String keyword, List<EmployeeText> employees) {
+    /**
+     * 기간 안에서 검색어로 찾는 조건. 기간 조건은 검색어와 상관없이 늘 들어간다(전체 건수도 그 안에서만 센다).
+     * 날짜·시각 검색어는 기간 안에서 더 좁힌다.
+     *
+     * @param employees 사용자 조건용 전체 직원 이름·이메일(검색어가 없으면 빈 목록이어도 된다)
+     * @param period    조회 기간({@link AuditLogPeriod#resolve} 로 검사한 값)
+     */
+    static Specification<AuditLog> of(String keyword, List<EmployeeText> employees, AuditLogPeriod period) {
         List<String> tokens = SearchKeywords.tokens(keyword);
         return (root, query, cb) -> {
             List<Predicate> all = new ArrayList<>();
+            all.add(cb.greaterThanOrEqualTo(root.get("createdAt"), period.startInclusive()));
+            all.add(cb.lessThan(root.get("createdAt"), period.endExclusive()));
             for (String token : tokens) {
                 all.add(cb.or(anyColumn(root, cb, employees, token).toArray(Predicate[]::new)));
             }

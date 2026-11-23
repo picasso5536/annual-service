@@ -251,13 +251,19 @@ class LeaveRequestServiceConsecutiveLimitTest {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_MAX_CONSECUTIVE));
     }
 
-    // 반려·취소된 휴가는 쓰지 않는 휴가라 합치지 않는다.
+    // 반려·취소된 휴가는 쓰지 않는 휴가라 합치지 않는다. 조회가 상태로 거르지 못해도 연속 사용 계산(ConsecutiveUse)이
+    // 스스로 빼야 하므로, 여기서는 겹침 조회가 모든 상태를 그대로 돌려주게 둔다(합쳤다면 2 + 1 + 3 = 6일로 한도 5일 초과).
     @Test
     @DisplayName("반려되거나 취소된 휴가는 합치지 않는다")
     void excludesRejectedOrCancelledLeave() {
-        // given: 수~목 반려된 연차, 금 취소된 연차
+        // given: 수~목 반려된 연차, 금 취소된 연차, 겹침 조회는 상태와 상관없이 기간만 보고 돌려준다
         existingLeave(annual, WED, THU, "2", LeaveRequestStatus.REJECTED);
         existingLeave(annual, FRI, FRI, "1", LeaveRequestStatus.CANCELLED);
+        lenient().when(requestRepository.findActiveOverlapping(eq(10L), any(), any())).thenAnswer(inv -> requests
+                .values().stream()
+                .filter(r -> !r.getStartDate().isAfter(inv.getArgument(2))
+                        && !r.getEndDate().isBefore(inv.getArgument(1)))
+                .toList());
 
         // when: 다음 월~수 3일 신청
         LeaveRequestDtos.Response response = applyAnnual(NEXT_MON, NEXT_WED);
@@ -415,5 +421,29 @@ class LeaveRequestServiceConsecutiveLimitTest {
 
         // then: 바로 승인
         assertThat(response.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+    }
+
+    // 연속 한도는 신청·미리보기 때만 보고 승인 때 다시 보지 않는다(2026-10-27 결정). 한도를 나중에 줄여도
+    // 그 전에 규칙대로 낸 결재 대기는 승인할 수 있어야 한다(2026-11-11 사용자 확인: 실제 동작을 테스트로 남김).
+    @Test
+    @DisplayName("한도 5일 때 낸 5일 연차는 한도를 3일로 줄인 뒤에도 승인된다")
+    void approvesPendingRequestAfterLimitIsLowered() {
+        // given: 한도 5일일 때 낸 월~금 연차 5일 결재 대기, 인사관리자 11번
+        LeaveRequestDtos.Response created = applyAnnual(MON, FRI);
+        Employee hr = Employee.builder().email("hr@company.com").passwordHash("h").name("김인사")
+                .role(Role.HR_ADMIN).build();
+        ReflectionTestUtils.setField(hr, "id", 11L);
+        lenient().when(employeeService.getEntity(11L)).thenReturn(hr);
+        lenient().when(requestRepository.findById(anyLong()))
+                .thenAnswer(inv -> Optional.ofNullable(requests.get(inv.<Long>getArgument(0))));
+
+        // when: 정책의 연속 한도를 3일로 줄인 뒤 인사관리자가 승인
+        ReflectionTestUtils.setField(policy, "maxConsecutiveDays", 3);
+        LeaveRequestDtos.Response approved = service.approve(created.id(), 11L);
+
+        // then: 승인되고 5일 차감
+        assertThat(approved.status()).isEqualTo(LeaveRequestStatus.APPROVED);
+        int period = PERIODS.yearOf(employee.getHireDate(), MON, policy);
+        assertThat(balances.get(period).getUsed()).isEqualByComparingTo("5");
     }
 }

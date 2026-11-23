@@ -48,7 +48,8 @@ class DataKeysTest {
                 .hasMessageNotContaining(notHex);
     }
 
-    // 설정 파일에 붙여 넣을 때 앞뒤 공백·대문자가 섞여도 같은 키로 읽어야 기존 암호문을 풀 수 있다
+    // 설정 파일에 붙여 넣을 때 앞뒤 공백·대문자가 섞여도 같은 키로 읽어야 기존 암호문을 풀 수 있다.
+    // 따로 만든 두 DataKeys 를 비교하므로, 앱을 다시 켜도 같은 키가 나와 어제 저장한 값을 오늘 풀 수 있는지도 함께 본다
     @Test
     @DisplayName("앞뒤 공백과 대문자는 같은 키로 읽는다")
     void readsTrimmedAndUppercaseAsSameKey() {
@@ -56,7 +57,7 @@ class DataKeysTest {
         DataKeys plain = new DataKeys(new CryptoProperties(KEY));
         DataKeys messy = new DataKeys(new CryptoProperties("  " + KEY.toUpperCase() + "\n"));
 
-        // then: 뽑은 키가 같다
+        // then: 따로 뽑은 키가 같다
         assertThat(messy.encryption()).isEqualTo(plain.encryption());
         assertThat(messy.blindIndex()).isEqualTo(plain.blindIndex());
     }
@@ -74,18 +75,5 @@ class DataKeysTest {
         // then: 둘 다 32바이트(AES-256·HMAC-SHA256)이고 서로, 그리고 마스터 키와 다르다
         assertThat(keys.encryption()).hasSize(32).isNotEqualTo(master).isNotEqualTo(keys.blindIndex());
         assertThat(keys.blindIndex()).hasSize(32).isNotEqualTo(master);
-    }
-
-    // 앱을 다시 켜도 같은 키가 나와야 어제 저장한 값을 오늘 풀 수 있다
-    @Test
-    @DisplayName("같은 마스터 키면 늘 같은 키가 나온다")
-    void sameMasterKeyAlwaysDerivesSameKeys() {
-        // when: 같은 마스터 키로 두 번 만든다
-        DataKeys first = new DataKeys(new CryptoProperties(KEY));
-        DataKeys second = new DataKeys(new CryptoProperties(KEY));
-
-        // then: 같은 키
-        assertThat(second.encryption()).isEqualTo(first.encryption());
-        assertThat(second.blindIndex()).isEqualTo(first.blindIndex());
     }
 }

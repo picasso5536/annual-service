@@ -17,6 +17,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.audit.AuditLogPartitions;
 import com.company.leave.audit.AuditService;
 import com.company.leave.backup.BackupDtos.BackupFile;
 import com.company.leave.backup.BackupDtos.Kind;
@@ -70,6 +71,7 @@ class RestoreServiceTest {
     private AuditService audit;
     private BackupMessenger messenger;
     private ApplicationEventPublisher events;
+    private final AuditLogPartitions partitions = mock(AuditLogPartitions.class);
     private RestoreService service;
     private Path file;
     /** 실행한 도구와 그때 점검 모드였는지 */
@@ -111,7 +113,7 @@ class RestoreServiceTest {
         events = mock(ApplicationEventPublisher.class);
         DbVersionSource version = () -> "9";
         service = new RestoreService(backups, maintenance, version, migrator, jdbc, mock(DataSource.class), audit,
-                messenger, events, TestCrypto.cipher());
+                messenger, events, TestCrypto.cipher(), partitions);
     }
 
     // 복원 전 백업을 점검 모드 전에 뜨면 그 사이 저장된 신청이 백업에도 복원 결과에도 없게 된다.
@@ -135,17 +137,19 @@ class RestoreServiceTest {
                 && !String.join(" ", cmd).contains("pw")), eq(Map.of("PGPASSWORD", "pw")), any(Duration.class));
     }
 
-    // 옛 표 구조로 앱이 돌지 않게 마이그레이션이 먼저다. 세션을 지워 백업 시점 로그인을 끊고, 복원된 DB 에 감사 기록을 남긴 뒤
+    // 옛 표 구조로 앱이 돌지 않게 마이그레이션이 먼저다. 지난해 백업에는 올해 이벤트 로그 칸이 없을 수 있어 칸을 만든 뒤에
+    // 감사 기록을 쓴다(V39 파티셔닝). 세션을 지워 백업 시점 로그인을 끊고, 복원된 DB 에 감사 기록을 남긴 뒤
     // 복원 이벤트(자동 백업 재예약·연차 재계산 등)와 안내를 보낸다.
     @Test
-    @DisplayName("복원한 뒤 마이그레이션 세션 삭제 감사 로그 알림 순서로 처리한다")
+    @DisplayName("복원한 뒤 마이그레이션 이벤트 로그 칸 만들기 세션 삭제 감사 로그 알림 순서로 처리한다")
     void afterRestoreRunsMigrationSessionPurgeAuditAndNotifyInOrder() {
         // when: 복원
         service.restore(NAME, Source.BACKUP, 1L, "관리자");
 
-        // then: 마이그레이션 → 세션 삭제 → 성공 감사 기록(파일·복원 전 백업·버전) → 복원 이벤트 → 안내 순서
-        InOrder order = inOrder(migrator, jdbc, audit, events, messenger);
+        // then: 마이그레이션 → 이벤트 로그 칸 만들기 → 세션 삭제 → 성공 감사 기록(파일·복원 전 백업·버전) → 복원 이벤트 → 안내 순서
+        InOrder order = inOrder(migrator, partitions, jdbc, audit, events, messenger);
         order.verify(migrator).migrate();
+        order.verify(partitions).ensureQuietly();
         order.verify(jdbc).update("DELETE FROM spring_session");
         order.verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null),
                 argThat(d -> d.contains(NAME) && d.contains("복원 전 백업: " + PRE) && d.contains("DB 버전 8 → 9")),
@@ -292,7 +296,7 @@ class RestoreServiceTest {
             }
         };
         RestoreService rollback = new RestoreService(backups, maintenance, behind, migrator, jdbc,
-                mock(DataSource.class), audit, messenger, events, TestCrypto.cipher());
+                mock(DataSource.class), audit, messenger, events, TestCrypto.cipher(), partitions);
         when(backups.readInfo(file)).thenReturn(Optional.of(new BackupInfo(NAME, BACKUP_AT.toString(), "pre-restore",
                 "9", 5, BackupService.sha256(file))));
 
@@ -314,7 +318,7 @@ class RestoreServiceTest {
             }
         };
         return new RestoreService(backups, maintenance, withChecksums, migrator, jdbc, mock(DataSource.class), audit,
-                messenger, events, TestCrypto.cipher());
+                messenger, events, TestCrypto.cipher(), partitions);
     }
 
     // 2026-11-12 점검 M7: 그날 V1__baseline.sql 을 고쳐 그 전 백업은 복원 뒤 Flyway 검증에서 멈춘다. 예전에는 덤프를 다 넣은 뒤에

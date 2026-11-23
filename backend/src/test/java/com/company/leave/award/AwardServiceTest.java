@@ -3,6 +3,7 @@ package com.company.leave.award;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -126,6 +127,7 @@ class AwardServiceTest {
     // --- 신청과 결재 ---
 
     // 포상은 휴가를 쓰는 신청이 아니라 잔여를 늘리는 신청이다. 결재 전에는 잔여가 그대로여야 한다.
+    // 자동 승인이 꺼져 있으면 모두 사람이 결재하므로, 이 기간에 이미 받았는지(한 번만 규칙)도 셀 필요가 없다.
     @Test
     @DisplayName("자동 승인이 꺼져 있으면 신청은 결재 대기로 남고 인사관리자에게 결재를 요청한다")
     void requestStaysPendingAndAsksHrWhenAutoApprovalOff() {
@@ -134,12 +136,13 @@ class AwardServiceTest {
         // when: 직원이 "프로젝트 완성"을 사유와 함께 신청
         AwardDtos.Award a = service.apply(10L, new AwardDtos.ApplyRequest(1L, "야근 많았음"));
 
-        // then: 결재 대기, 아직 잔여에 더하지 않음, 인사관리자에게 결재 요청
+        // then: 결재 대기, 아직 잔여에 더하지 않음, 인사관리자에게 결재 요청, 이 기간에 받았는지는 조회하지 않음
         assertThat(a.status()).isEqualTo(AwardStatus.PENDING);
         assertThat(a.kind()).isEqualTo(AwardKind.REQUEST);
         assertThat(a.reason()).isEqualTo("야근 많았음");
         assertThat(balances.get(currentPeriod).getAwarded()).isZero();
         verify(messenger).requested(any(), eq(List.of(hr)));
+        verify(awardRepository, never()).existsInPeriod(anyLong(), anyLong(), anyInt(), anyCollection());
     }
 
     // 사용자 결정 3: 자동 승인 스위치를 켜면 신청과 함께 승인된다(결재자 없음). 이벤트 로그에 자동 승인을 남긴다.
@@ -316,6 +319,29 @@ class AwardServiceTest {
         assertThat(b.getGranted()).isEqualByComparingTo("19");
         assertThat(b.getAwarded()).isEqualByComparingTo("7");
         assertThat(b.remaining()).isEqualByComparingTo("26");
+    }
+
+    // 2026-11-11 사용자 질문: 상한 바로 아래(23일)인 사람이 신청·승인으로 포상을 받아도 상한이 걸리지 않는지.
+    // 위 테스트는 인사관리자 지급 경로, 여기는 직원 신청 → 인사관리자 승인 경로다.
+    @Test
+    @DisplayName("연차 23일인 사람이 포상 7일을 신청해 승인받으면 상한 25일로 깎지 않고 30일이 된다")
+    void approvedAwardRequestIsAddedBeyondMaxAnnualDays() {
+        // given: 연차 상한 25일(기본 정책), 이번 기간 받은 연차 23일, 7일짜리 포상 항목으로 낸 신청
+        assertThat(policy.getMaxAnnualDays()).isEqualByComparingTo("25");
+        balances.get(currentPeriod).setGranted(new BigDecimal("23"));
+        AwardItem bigItem = new AwardItem("우수 사원", "연간 우수 사원 선정", new BigDecimal("7"), 1);
+        ReflectionTestUtils.setField(bigItem, "id", 2L);
+        when(itemRepository.findById(2L)).thenReturn(Optional.of(bigItem));
+        AwardDtos.Award applied = service.apply(10L, new AwardDtos.ApplyRequest(2L, null));
+
+        // when: 인사관리자가 승인
+        service.approve(applied.id(), 11L);
+
+        // then: 받은 연차 23일은 그대로, 포상 7일이 따로 붙어 잔여 30일(25일로 깎지 않음)
+        LeaveBalance b = balances.get(currentPeriod);
+        assertThat(b.getGranted()).isEqualByComparingTo("23");
+        assertThat(b.getAwarded()).isEqualByComparingTo("7");
+        assertThat(b.remaining()).isEqualByComparingTo("30");
     }
 
     // 한 사람이라도 대상이 아니면 아무에게도 주지 않는다(일부만 지급되면 누가 받았는지 헷갈린다).

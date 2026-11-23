@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.company.leave.audit.AuditNotes;
 import com.company.leave.auth.SessionTerminator;
+import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.common.exception.GlobalExceptionHandler;
 import com.company.leave.employee.EmployeeController;
 import com.company.leave.employee.EmployeeExcelService;
@@ -207,16 +208,14 @@ class ExcelExportControllerTest {
         verifyNoInteractions(excel);
     }
 
-    // admin 은 메일 주소가 없어 받는 사람을 꼭 골라야 하고, 고른 재직자에게 비밀번호가 간다.
+    // admin 은 메일 주소가 없어 받는 사람을 꼭 골라야 하고, 고른 재직자에게 비밀번호가 간다. 고르지 않으면 막는 규칙은
+    // ProtectedExportServiceTest 가 본다. 여기서는 본문의 passwordRecipientId 가 서비스까지 가고 응답 머리글에 실리는지 본다.
     @Test
-    @DisplayName("admin은 받는 사람을 골라야 하고 그 사람에게 비밀번호가 간다")
-    void adminMustChooseRecipientWhoGetsPassword() throws Exception {
+    @DisplayName("admin이 고른 받는 사람에게 비밀번호가 간다")
+    void adminChosenRecipientGetsPassword() throws Exception {
         // given: admin 으로 로그인
         login(admin);
 
-        // when & then: 받는 사람 없이 → 400
-        mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"감사 자료\"}"))
-                .andExpect(status().isBadRequest());
         // when & then: 김재직(8)을 고르면 200, 가린 주소는 김재직 것
         mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"감사 자료\",\"passwordRecipientId\":8}"))
                 .andExpect(status().isOk())
@@ -234,10 +233,11 @@ class ExcelExportControllerTest {
         login(hrAdmin);
         doThrow(new MailSendException("smtp down")).when(mailSender).send(any(MimeMessage.class));
 
-        // when & then: 502 EXPORT_MAIL_FAILED, 비밀번호 머리글 없음
+        // when & then: 502 EXPORT_MAIL_FAILED와 안내 문구, 비밀번호 머리글 없음
         mvc.perform(download(REPORT, "{\"year\":2026,\"reason\":\"점검\"}"))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error.code").value("EXPORT_MAIL_FAILED"))
+                .andExpect(jsonPath("$.error.message").value(ErrorCode.EXPORT_MAIL_FAILED.defaultMessage()))
                 .andExpect(header().doesNotExist(ProtectedExportService.MAIL_TO_HEADER));
     }
 

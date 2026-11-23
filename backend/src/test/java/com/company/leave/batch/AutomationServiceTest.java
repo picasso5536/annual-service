@@ -69,21 +69,21 @@ class AutomationServiceTest {
 
     // 자동화 탭의 줄 순서·실행 시각·상태가 정책 문서 10장과 맞는지 본다. 공휴일·연차 부여는 끌 수 없는 작업(항상)이다.
     @Test
-    @DisplayName("자동 작업은 공휴일 연차 부여 촉진 자동 백업 링크 정리 순서로 실행 시각과 함께 보여준다")
+    @DisplayName("자동 작업은 공휴일 연차 부여 촉진 자동 백업 링크 정리 이벤트 로그 칸 준비 순서로 실행 시각과 함께 보여준다")
     void listsJobsInOrderWithRunTimes() {
         // when: 기본 설정으로 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
         // then: 공휴일(00:10, 항상) → 연차 부여(01:00, 항상) → 촉진(09:00, 켜짐) → 자동 백업(02:00, 켜짐)
-        // → 비밀번호 재설정 링크 정리(04:30, 항상)
+        // → 비밀번호 재설정 링크 정리(04:30, 항상) → 이벤트 로그 연도 칸 준비(00:20, 항상)
         assertThat(o.jobs()).extracting(AutomationService.Job::key).containsExactly(
                 JobRunRecorder.HOLIDAY_SYNC, JobRunRecorder.LEAVE_GRANT, JobRunRecorder.PROMOTION_AUTO,
-                JobRunRecorder.BACKUP_AUTO, JobRunRecorder.RESET_TOKEN_CLEANUP);
+                JobRunRecorder.BACKUP_AUTO, JobRunRecorder.RESET_TOKEN_CLEANUP, JobRunRecorder.AUDIT_PARTITION);
         assertThat(o.jobs()).extracting(AutomationService.Job::schedule)
-                .containsExactly("매일 00:10", "매일 01:00", "매일 09:00", "매일 02:00", "매일 04:30");
+                .containsExactly("매일 00:10", "매일 01:00", "매일 09:00", "매일 02:00", "매일 04:30", "매일 00:20");
         assertThat(o.jobs()).extracting(AutomationService.Job::state).containsExactly(
                 AutomationService.State.ALWAYS, AutomationService.State.ALWAYS, AutomationService.State.ON,
-                AutomationService.State.ON, AutomationService.State.ALWAYS);
+                AutomationService.State.ON, AutomationService.State.ALWAYS, AutomationService.State.ALWAYS);
     }
 
     // 키가 없으면 매일 건너뛰므로 "항상" 대신 "설정 없음"으로 보여 관리자가 키 설정을 알아채게 한다.
@@ -101,18 +101,19 @@ class AutomationServiceTest {
     @Test
     @DisplayName("촉진 자동 발송을 켜면 켜짐이고 발송 시기를 설명에 넣는다")
     void promotionAutoSendOnShowsEnabledWithSchedule() {
-        // given: 촉진 자동 발송 켜짐, 사용 기한 6개월 전·2개월 전
-        policy.applyAutomation(true, List.of(6, 2));
+        // given: 꺼 두었던 촉진 자동 발송을 기본값(6·2개월 전)과 다른 사용 기한 3개월 전·1개월 전으로 켬
+        policy.applyAutomation(false, List.of(6, 2));
+        policy.applyAutomation(true, List.of(3, 1));
 
         // when: 자동화 탭 조회
         AutomationService.Overview o = service.overview();
 
-        // then: 설정값 그대로, 세 번째 줄(촉진) 켜짐, 설명에 "기한 6개월 전·2개월 전"
+        // then: 설정값 그대로, 세 번째 줄(촉진) 켜짐, 설명에 "기한 3개월 전·1개월 전"
         assertThat(o.promotionEnabled()).isTrue();
-        assertThat(o.promotionMonths()).containsExactly(6, 2);
+        assertThat(o.promotionMonths()).containsExactly(3, 1);
         AutomationService.Job promotion = o.jobs().get(2);
         assertThat(promotion.state()).isEqualTo(AutomationService.State.ON);
-        assertThat(promotion.description()).contains("기한 6개월 전·2개월 전");
+        assertThat(promotion.description()).contains("기한 3개월 전·1개월 전");
     }
 
     // 끄는 설정이 탭 상태에 반영되는지(꺼진 작업을 켜짐으로 보이면 관리자가 오해한다).
@@ -175,9 +176,9 @@ class AutomationServiceTest {
         // when: 켜짐·3개월 전으로 저장
         AutomationService.Overview o = service.updatePromotion(true, List.of(3));
 
-        // then: 정책에 그 값이 저장되고, 작업 5개가 담긴 탭 정보가 돌아옴
+        // then: 정책에 그 값이 저장되고, 작업 6개가 담긴 탭 정보가 돌아옴
         verify(policyService).updateAutomation(true, List.of(3));
-        assertThat(o.jobs()).hasSize(5);
+        assertThat(o.jobs()).hasSize(6);
     }
 
     // 부여 시각은 고정 01:00 이 아니라 연차 정책 탭 설정값이다(d616ab0). 탭 표시도 그 값을 따라야 한다.

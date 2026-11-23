@@ -17,6 +17,7 @@ import com.company.leave.employee.domain.Role;
 import com.company.leave.excel.ProtectedExportStub;
 import com.company.leave.security.UserPrincipal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,7 +100,7 @@ class ReportControllerYearTest {
     void missingYearBuildsCurrentYear() throws Exception {
         // when & then: 연도 없이 요청 → 200, 올해로 만든다
         mvc.perform(download("{\"reason\":\"점검\"}")).andExpect(status().isOk());
-        verify(service).exportUsage(eq(LocalDate.now().getYear()), any(), any(), any());
+        verify(service).exportUsage(eq(LocalDate.now(ZoneId.of("Asia/Seoul")).getYear()), any(), any(), any());
     }
 
     // 2026-11-10 점검 L7: 화면은 보내지 않지만 본문을 꾸며 "departmentIds":[null] 을 넣으면 NPE 로 500 이 났다.

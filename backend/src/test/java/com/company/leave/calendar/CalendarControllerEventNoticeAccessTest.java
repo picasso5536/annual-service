@@ -35,8 +35,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 일정 안내(V24) API 인가와 요청 모양: 참석 대상 선택지·일정 상세는 일정을 만드는 역할(팀장 이상)만,
- * 삭제는 본문(안내)이 있어도 없어도 되고, 사용자가 쓴 메일 내용은 길이 제한(5000자)을 넘으면 400.
+ * 일정 안내(V24) API 인가와 요청 모양: 참석 대상 선택지는 일정을 만드는 역할(팀장 이상)만 받고,
+ * 일정 상세는 그 일정을 볼 수 있는 누구나(일반 직원 포함) 받는다. 삭제는 본문(안내)이 있어도 없어도 되고, 사용자가 쓴 메일 내용은 길이 제한(5000자)을 넘으면 400.
  * DB 는 기동하지 않는다. 규칙 출처: 2026-10-23 사용자 결정("일정 안내 메일 작성"), CalendarController 의 @PreAuthorize.
  */
 @DisplayName("일정 안내 API 인가와 요청 모양")
@@ -99,7 +99,7 @@ class CalendarControllerEventNoticeAccessTest {
                 .andExpect(jsonPath("$.data.createdByName").value("김인사"));
     }
 
-    // 팀장은 다른 팀도 참석 대상으로 고를 수 있어야 하므로 선택지를 받는다(응답에 이메일은 없다).
+    // 팀장도 일정을 만들므로 선택지를 받는다(응답에 이메일은 없다). 실제로 고를 수 있는 팀은 맡은 팀으로 제한된다(attendeeDepartmentIds).
     @Test
     @DisplayName("팀장은 선택지를 받는다")
     void teamLeadGetsOptions() throws Exception {

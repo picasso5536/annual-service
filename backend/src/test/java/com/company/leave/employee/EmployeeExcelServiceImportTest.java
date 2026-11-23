@@ -249,24 +249,6 @@ class EmployeeExcelServiceImportTest {
                 .hasMessage("엑셀 파일을 읽을 수 없습니다. .xlsx 파일인지 확인해 주세요.");
     }
 
-    // 라이브러리 원문을 숨기면서 우리가 쓴 행별 안내까지 일반 문구로 바뀌면 사용자가 무엇을 고칠지 모른다.
-    @Test
-    @DisplayName("행마다 고쳐야 할 안내는 우리가 쓴 문구 그대로 남긴다")
-    void keepsOwnRowFixMessagesAsWritten() throws IOException {
-        // given: 날짜 형식이 틀린 행, 이메일 형식이 틀린 행
-        byte[] file = workbookBytes(NEW_HEADERS,
-                new String[] {"bad@company.com", "날짜틀림", "", "", "", "2024/01/02", ""},
-                new String[] {"not-an-email", "이메일틀림", "", "", "", "2024-01-02", ""});
-
-        // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
-
-        // then: 행 번호와 고칠 내용이 담긴 문구가 그대로 온다
-        assertThat(result.errors()).containsExactly(
-                "2행: 입사일 형식이 올바르지 않습니다(예: 2024-03-01): 2024/01/02",
-                "3행: 이메일 형식이 아닙니다.");
-    }
-
     // 예전에는 이름만 보고 아무 "개발팀"에나 넣어 엉뚱한 부서·결재 팀장으로 등록될 수 있었다(정책 14장).
     @Test
     @DisplayName("이름이 같은 부서가 여럿이면 아무 데나 넣지 않고 경로로 적어 달라고 한다")
@@ -296,6 +278,8 @@ class EmployeeExcelServiceImportTest {
     }
 
     // 엑셀 경로로 화면 검사(@Email·@Size)를 건너뛰면 DB 오류나 잘못된 데이터가 들어간다. 서비스에 넘기기 전에 막아야 한다.
+    // 라이브러리 원문을 숨기면서 우리가 쓴 행별 안내까지 일반 문구로 바뀌면 사용자가 무엇을 고칠지 모르므로, 행 번호와 고칠 내용이
+    // 담긴 우리 문구가 그대로 와야 한다.
     @Test
     @DisplayName("화면 등록과 같은 입력 검사를 하고 칸 이름으로 알린다")
     void validatesLikeScreenRegistrationAndNamesColumn() throws IOException {

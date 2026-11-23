@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -87,7 +88,8 @@ class HolidayImpactServiceTest {
     private final LeaveType morningHalf = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
     private final LeaveType sick = new LeaveType("SICK", "병가", new BigDecimal("0.0"), false, false, false, "#000", 5);
 
-    // 공통 준비: 일수 계산은 실제 계산기, 공휴일 표에는 새 공휴일(월)이 이미 저장돼 있고, 신청 조회는 대기·승인·취소 요청만 돌려준다
+    // 공통 준비: 일수 계산은 실제 계산기, 공휴일 표에는 새 공휴일(월)이 이미 저장돼 있고,
+    // 신청 조회는 서비스가 넘긴 상태 목록으로 거른다(서비스가 반려·취소까지 조회하면 그 건도 재계산돼 테스트가 잡는다)
     @BeforeEach
     void setUp() {
         service = new HolidayImpactService(requestRepository, holidayRepository, new WorkdayCalculator(),
@@ -99,7 +101,7 @@ class HolidayImpactServiceTest {
                 .thenReturn(List.of(new Holiday(MON, "대체공휴일(노동절)")));
         lenient().when(requestRepository.findByStatusInOverlapping(any(), any(), any()))
                 .thenAnswer(inv -> requests.stream()
-                        .filter(r -> HolidayImpactService.TARGET_STATUSES.contains(r.getStatus())).toList());
+                        .filter(r -> inv.<Collection<LeaveRequestStatus>>getArgument(0).contains(r.getStatus())).toList());
         lenient().when(balanceService.getOrCreate(1L, 2027)).thenReturn(balance);
     }
 

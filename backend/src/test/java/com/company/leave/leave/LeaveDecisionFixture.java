@@ -89,7 +89,6 @@ abstract class LeaveDecisionFixture {
     Employee hrAdmin;
     Employee devLead;
     Employee partLead;
-    Employee deputyPartLead;
     Employee devMember;
     Employee partMember;
     Employee salesLead;
@@ -119,7 +118,6 @@ abstract class LeaveDecisionFixture {
         hrAdmin = employee(11L, supportTeam, Role.EMPLOYEE, Role.TEAM_LEAD, Role.HR_ADMIN);
         devLead = employee(2L, productTeam, Role.EMPLOYEE, Role.TEAM_LEAD);
         partLead = employee(7L, platformPart, Role.EMPLOYEE, Role.TEAM_LEAD);
-        deputyPartLead = employee(20L, platformPart, Role.EMPLOYEE); // 직위만 부파트장, 부서장은 아님(팀장 줄 없음)
         devMember = employee(6L, productTeam, Role.EMPLOYEE);
         partMember = employee(13L, platformPart, Role.EMPLOYEE);
         salesLead = employee(8L, salesTeam, Role.EMPLOYEE, Role.TEAM_LEAD);

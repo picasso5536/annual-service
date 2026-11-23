@@ -35,7 +35,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>이미 정리(소멸)된 지난 기간 날짜를 늦게 등록하면 기간 정리로 소멸시킨 몫에서 먼저 되살려 쓴다.
  *       그러지 않으면 소멸 + 이번 기간 마이너스 상환으로 하루가 두 번 빠진다(2026-10-21 오류 분석 H2, commit 3c14f12).</li>
  * </ul>
- * 잔액은 남은 연차 = 부여 + 이월 − 사용 − 소멸 로 계산한다.
+ * 잔액은 남은 연차 = 부여 + 포상 + 이월 − 사용 − 소멸 로 계산한다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("휴가 차감·환원의 기간별 반영")
@@ -222,21 +222,22 @@ class LeaveChargesTest {
         assertThat(previousBalance.remaining()).isEqualByComparingTo("-2");
     }
 
-    // 되살리기는 이미 정리된 지난 기간에만 한다. 지금 기간의 소멸(병가 승인 등)은 되살리지 않는다.
+    // 되살리기는 이미 정리된 지난 기간에만 한다. 지금 기간의 소멸은 되살리지 않는다.
+    // 지금 기간 소멸의 예로 2026-10-27 전 병가 기록을 쓴다: 그때는 병가 승인 때 1일 미만 잔여를 소멸시켰다(지금은 소멸 없음).
     @Test
     @DisplayName("지금 기간은 소멸분을 되살리지 않는다")
     void currentPeriodDoesNotReviveExpired() {
-        // given: 2026 기간 15일 모두 사용하고 병가 승인으로 1일 소멸(남은 연차 −1). 지금도 2026 기간
-        LeaveBalance currentBalance = balance(2026, "15", "15");
-        currentBalance.forfeit(BigDecimal.ONE); // 병가 승인으로 소멸
+        // given: 2026 기간 15일 중 14.5일 사용, 옛 규칙의 병가 승인으로 남은 0.5일 소멸(남은 연차 0). 지금도 2026 기간
+        LeaveBalance currentBalance = balance(2026, "15", "14.5");
+        currentBalance.forfeit(new BigDecimal("0.5")); // 2026-10-27 전 병가 승인으로 소멸한 기록
         setCurrentYear(2026);
 
         // when: 2026 기간에 1일 연차 차감
         LeaveCharges.charge(balanceService, leave(annual, "1", 2026, "0"));
 
-        // then: 소멸 1일 그대로, 남은 연차 −2일, 되살릴 소멸분은 조회조차 하지 않음
-        assertThat(currentBalance.getExpired()).isEqualByComparingTo("1");
-        assertThat(currentBalance.remaining()).isEqualByComparingTo("-2");
+        // then: 소멸 0.5일 그대로, 남은 연차 −1일, 되살릴 소멸분은 조회조차 하지 않음
+        assertThat(currentBalance.getExpired()).isEqualByComparingTo("0.5");
+        assertThat(currentBalance.remaining()).isEqualByComparingTo("-1");
         verify(balanceService, never()).settledExpired(org.mockito.ArgumentMatchers.any());
     }
 

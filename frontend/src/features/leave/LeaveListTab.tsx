@@ -17,8 +17,11 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TABLE_STICKY_ACTION_CELL,
+  TABLE_STICKY_ACTION_HEAD,
 } from "@/components/ui/table";
-import { approverText, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
+import { cn } from "@/lib/utils";
+import { approverText, autoApprovalLabel, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
 import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
 import DepartmentFilter from "@/components/DepartmentFilter";
 import QueryError from "@/components/QueryError";
@@ -55,6 +58,12 @@ const STATUS_RANK: LeaveRequestStatus[] = ["PENDING", "APPROVED", "CANCEL_REQUES
 
 function period(r: LeaveRequest): string {
   return r.startDate === r.endDate ? r.startDate : `${r.startDate} ~ ${r.endDate}`;
+}
+
+/** 결재자 칸에 마우스를 올리면 보이는 글: 좁은 칸에서 가려질 수 있는 자동 승인 표시까지 */
+function approverTitle(r: LeaveRequest): string {
+  const auto = autoApprovalLabel(r);
+  return auto ? `${approverText(r)} · ${auto}` : approverText(r);
 }
 
 /**
@@ -215,19 +224,22 @@ export default function LeaveListTab({
           <PagedTableBox paged={!!data && data.totalPages > 1}>
           {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서가 아래로 꺾여 줄이 높아지던 것).
               칸 너비는 글 길이가 아니라 고정 값(table-fixed, 이벤트 로그와 같은 방식): 자동 너비면 쪽마다 들어 있는 글이 달라
-              쪽을 넘길 때마다 칸 사이가 달라졌다(2026-11-10 사용자 요청). 넘치는 글은 말줄임(…)하고 마우스를 올리면 전체가 보인다 */}
-          <Table className="min-w-[1280px] table-fixed whitespace-nowrap">
+              쪽을 넘길 때마다 칸 사이가 달라졌다(2026-11-10 사용자 요청). 넘치는 글은 말줄임(…)하고 마우스를 올리면 전체가 보인다.
+              메뉴와 두 번째 사이드바를 다 펼친 1440px 화면에서도 관리 칸까지 가로 스크롤 없이 들어가게 칸 여백과 너비를 줄이고
+              (예전 최소 너비 1280px 은 1680px 화면에서도 관리 칸을 스크롤 안에 숨겼다), 남는 폭은 사유가 쓴다. 넓은 화면(2xl)에서는
+              기간·일수 등을 넓혀 덜 줄인다. 그보다 좁아 표가 밀려도 관리 칸은 오른쪽에 붙어 늘 보인다(2026-11-23) */}
+          <Table className="min-w-[876px] table-fixed whitespace-nowrap [&_td]:px-2 [&_th]:px-2">
             <TableHeader>
               <TableRow>
-                <SortableTableHead sortKey="employee" sort={sort} onSort={toggle} className="w-[100px]">신청자</SortableTableHead>
-                <SortableTableHead sortKey="department" sort={sort} onSort={toggle} className="w-[120px]">부서</SortableTableHead>
-                <SortableTableHead sortKey="type" sort={sort} onSort={toggle} className="w-[180px]">종류</SortableTableHead>
-                <SortableTableHead sortKey="period" sort={sort} onSort={toggle} className="w-[180px]">기간</SortableTableHead>
-                <SortableTableHead sortKey="days" sort={sort} onSort={toggle} className="w-[160px]">일수</SortableTableHead>
+                <SortableTableHead sortKey="employee" sort={sort} onSort={toggle} className="w-[4.5rem]">신청자</SortableTableHead>
+                <SortableTableHead sortKey="department" sort={sort} onSort={toggle} className="w-[5.5rem]">부서</SortableTableHead>
+                <SortableTableHead sortKey="type" sort={sort} onSort={toggle} className="w-28 min-[1600px]:w-32">종류</SortableTableHead>
+                <SortableTableHead sortKey="period" sort={sort} onSort={toggle} className="w-40 min-[1600px]:w-[11.5rem]">기간</SortableTableHead>
+                <SortableTableHead sortKey="days" sort={sort} onSort={toggle} className="w-20 min-[1600px]:w-[6.5rem]">일수</SortableTableHead>
                 <SortableTableHead sortKey="reason" sort={sort} onSort={toggle}>사유</SortableTableHead>
-                <SortableTableHead sortKey="status" sort={sort} onSort={toggle} className="w-[200px]">상태</SortableTableHead>
-                <SortableTableHead sortKey="approver" sort={sort} onSort={toggle} className="w-[140px]">결재자</SortableTableHead>
-                <TableHead className="w-[80px] text-right">관리</TableHead>
+                <SortableTableHead sortKey="status" sort={sort} onSort={toggle} className="w-[5.5rem] min-[1600px]:w-[7.5rem]">상태</SortableTableHead>
+                <SortableTableHead sortKey="approver" sort={sort} onSort={toggle} className="w-32 min-[1600px]:w-[10.5rem]">결재자</SortableTableHead>
+                <TableHead className={cn("w-[5.25rem] text-right", TABLE_STICKY_ACTION_HEAD)}>관리</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -261,7 +273,8 @@ export default function LeaveListTab({
                           className="inline-block h-3 w-3 shrink-0 rounded-full"
                           style={{ backgroundColor: r.leaveTypeColor }}
                         />
-                        <span className="truncate" title={r.leaveTypeName}>{r.leaveTypeName}</span>
+                        {/* 칸이 좁으면 규정 글자부터 줄이고 휴가 종류 이름은 남긴다 */}
+                        <span className="max-w-[calc(100%-1.25rem)] shrink-0 truncate" title={r.leaveTypeName}>{r.leaveTypeName}</span>
                         {r.specialRuleName && (
                           <span className="min-w-0 truncate text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
                         )}
@@ -272,7 +285,9 @@ export default function LeaveListTab({
                       {/* 기산일을 걸친 휴가도 한 줄로: 아랫줄에 두면 그 줄만 높아져 쪽마다 표 높이가 달라졌다(2026-11-10 사용자 확인).
                           짧게 "다음 기간 N일"만 보이고 마우스를 올리면 "이번 기간 … · 다음 기간 …" 전체 */}
                       <div className="flex min-w-0 items-center gap-2">
-                        <Badge variant="secondary" className="shrink-0">{formatLeaveAmount(r)}</Badge>
+                        <Badge variant="secondary" className="max-w-full shrink-0" title={formatLeaveAmount(r)}>
+                          <span className="truncate">{formatLeaveAmount(r)}</span>
+                        </Badge>
                         {formatPeriodSplit(r) && (
                           <span className="min-w-0 truncate text-xs text-muted-foreground" title={formatPeriodSplit(r) ?? undefined}>
                             다음 기간 {formatDays(r.nextPeriodDays ?? 0)}일
@@ -291,13 +306,16 @@ export default function LeaveListTab({
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
-                        <span className="truncate" title={approverText(r)}>{approverText(r)}</span>
+                      {/* 이름을 먼저 보인다: 칸이 좁아 자동 승인 배지가 한 줄에 다 들어가지 않으면 배지는 아랫줄로 넘어가 가려진다
+                          (높이를 한 줄로 고정, 줄 높이는 그대로). 그때는 이름에 마우스를 올리면 "· 자동 승인"까지 보인다.
+                          이름 줄을 22px 로 맞춰 위에 붙인다: 이름 줄이 낮으면 넘어간 배지 윗테두리가 칸 아래에 1~2px 비쳤다 */}
+                      <div className="flex h-[22px] min-w-0 flex-wrap content-start items-center gap-x-2 overflow-hidden whitespace-nowrap">
+                        <span className="max-w-full truncate leading-[22px]" title={approverTitle(r)}>{approverText(r)}</span>
                         <AutoApprovedBadge leave={r} />
                       </div>
                     </TableCell>
                     {/* 버튼을 눌러도 상세 창이 열리지 않게(버튼은 -my-1 로 줄 높이를 늘리지 않는다: 버튼 있는 줄만 높아져 쪽마다 표 높이가 달랐다) */}
-                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                    <TableCell className={cn("text-right", TABLE_STICKY_ACTION_CELL)} onClick={(e) => e.stopPropagation()}>
                       {canForceCancel && r.status === "APPROVED" && (
                         <Button
                           size="sm"

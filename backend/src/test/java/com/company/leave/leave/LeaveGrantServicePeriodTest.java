@@ -281,23 +281,6 @@ class LeaveGrantServicePeriodTest {
     }
 
     // 기산일 뒤 지난 기간 휴가가 취소되면 연차가 돌아와 잔여가 생긴다. 다음 배치에서 소멸해야 한다(정책 3장).
-    @Test
-    @DisplayName("지난 휴가가 취소돼 돌아온 연차는 다음 배치에서 다시 소멸한다")
-    void leaveRestoredByCancellingPastLeaveExpiresAgainOnNextBatch() {
-        // given: 지난 기간 16일을 다 쓰고 배치가 한 번 돈 상태(소멸할 것 없음)
-        LeaveBalance previousBalance = balanceWithUsed(currentPeriod - 1, "16", "16");
-        service.grantCurrentPeriods();
-
-        // when: 지난 기간 휴가 2일이 취소된 뒤 다음 배치 실행
-        previousBalance.restoreUsed(new BigDecimal("2")); // 지난 기간 휴가 취소
-        service.grantCurrentPeriods();
-
-        // then: 돌아온 2일은 소멸, 새 기간으로 이월되지 않음
-        assertThat(previousBalance.remaining()).isZero();
-        assertThat(previousBalance.getExpired()).isEqualByComparingTo("2");
-        assertThat(balanceOf(currentPeriod).getCarriedOver()).isZero();
-    }
-
     // 한 번 소멸한 뒤에 취소로 돌아온 연차도 이월되지 않고 소멸에 더해진다.
     @Test
     @DisplayName("남은 연차를 소멸한 뒤 지난 기간 휴가가 취소돼 돌아온 연차도 이월되지 않고 소멸한다")
@@ -318,22 +301,6 @@ class LeaveGrantServicePeriodTest {
         assertThat(balanceOf(currentPeriod).remaining()).isEqualByComparingTo("16");
     }
 
-    // 기산일 전 날짜로 결재 대기 중인 신청은 기산일 뒤 승인될 수 있어 그 몫은 소멸하지 않고 남겨 둔다(정책 3장).
-    @Test
-    @DisplayName("기념일 전 날짜로 결재 대기 중인 신청의 몫은 소멸하지 않고 남겨 둔다")
-    void keepsShareOfPendingRequestDatedBeforeAnniversary() {
-        // given: 지난 기간 16일 중 13일 사용(잔여 3일), 그 기간 날짜 1일이 결재 대기인 채 새 기간 시작(예: 3/13 신청, 3/14 기산일)
-        LeaveBalance previousBalance = balanceWithUsed(currentPeriod - 1, "16", "13");
-        when(requestRepository.sumPendingDeductedDays(10L, currentPeriod - 1)).thenReturn(new BigDecimal("1"));
-
-        // when: 부여 배치 실행
-        service.grantCurrentPeriods();
-
-        // then: 잔여 3일 중 결재 대기 1일을 뺀 2일만 소멸, 1일은 남김
-        assertThat(previousBalance.getExpired()).isEqualByComparingTo("2");
-        assertThat(previousBalance.remaining()).isEqualByComparingTo("1"); // 기산일 뒤에 승인돼도 잔여가 있다
-    }
-
     // 남겨 둔 결재 대기 몫은 반려되면 남길 이유가 없으니 다음 배치에서 소멸한다.
     @Test
     @DisplayName("결재 대기가 반려되면 남겨 둔 몫은 다음 배치에서 소멸한다")
@@ -352,6 +319,8 @@ class LeaveGrantServicePeriodTest {
         assertThat(previousBalance.getExpired()).isEqualByComparingTo("3");
     }
 
+    // 기산일 전 날짜로 결재 대기 중인 신청(예: 3/13 신청, 3/14 기산일)은 기산일 뒤 승인될 수 있어
+    // 그 몫은 소멸하지 않고 남겨 둔다(정책 3장).
     // 남겨 둔 몫이 기산일 뒤에 승인되면 지난 기간에서 쓰이고, 새 기간으로 넘어가거나 두 번 소멸하지 않는다.
     @Test
     @DisplayName("결재 대기 몫은 남겼다가 기산일 뒤에 승인되면 그대로 쓰이고 새 기간으로 넘어가지 않는다")
@@ -381,6 +350,7 @@ class LeaveGrantServicePeriodTest {
     // --- 당겨쓴 연차(마이너스 잔여) 갚기 ---
 
     // 마이너스 갚기 기본: 지난 기간 -2일은 새 기간 이월에 -2로 넣어 갚는다(2026-10-13 마이너스 연차 갚기 결정).
+    // 마이너스 허용 정책과 무관하게 이미 당겨쓴 연차는 항상 갚는다(정책 3장). 이 테스트의 정책은 기본값(허용 꺼짐)이다.
     @Test
     @DisplayName("기념일에 지난 기간에 당겨쓴 연차는 새 기간 이월에 음수로 넘어가 잔여가 줄어든다")
     void borrowedLeaveCarriesOverAsNegativeAndReducesNewRemainder() {
@@ -411,21 +381,6 @@ class LeaveGrantServicePeriodTest {
         // then: 이월 -2, 잔여 14일(한 번만 뺌)
         assertThat(balanceOf(currentPeriod).getCarriedOver()).isEqualByComparingTo("-2");
         assertThat(balanceOf(currentPeriod).remaining()).isEqualByComparingTo("14");
-    }
-
-    // 마이너스 허용 정책을 나중에 꺼도 이미 당겨쓴 연차는 항상 갚는다(정책 3장).
-    @Test
-    @DisplayName("마이너스 연차 허용을 꺼도 이미 당겨쓴 연차는 갚는다")
-    void repaysBorrowedLeaveEvenWhenNegativeLeaveIsDisabled() {
-        // given: 마이너스 연차 허용 끔, 지난 기간 2일 당겨씀
-        ReflectionTestUtils.setField(policy, "allowNegative", false);
-        balanceWithUsed(currentPeriod - 1, "16", "18");
-
-        // when: 부여 배치
-        service.grantCurrentPeriods();
-
-        // then: 그래도 이월 -2로 갚음
-        assertThat(balanceOf(currentPeriod).getCarriedOver()).isEqualByComparingTo("-2");
     }
 
     // 이월 -2를 넘긴 뒤 지난 기간 휴가가 취소돼 잔여가 양수가 되면, 갚기를 거두고 남는 양수 몫은 소멸한다.

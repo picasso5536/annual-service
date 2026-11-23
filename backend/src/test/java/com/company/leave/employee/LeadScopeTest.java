@@ -93,15 +93,16 @@ class LeadScopeTest {
         assertThat(scope.covers(partLead)).isTrue();
     }
 
-    // 본인은 빼는 대상이 아니다: 여러 부서를 맡아 자기 부서가 다른 맡은 부서의 상위가 되어도 본인을 위 사람으로 세지 않는다.
+    // 본인은 빼는 대상이 아니다: 맡은 부서의 상위 부서가 범위 밖이어도 그 부서 팀장이 본인이면 위 사람으로 세지 않는다.
+    // 개발1파트만 넘기면 상위 연구소는 범위 밖이고 그 팀장은 연구소장 본인이라, 본인 제외 검사에 실제로 닿는다.
     @Test
-    @DisplayName("본인은 위에 있는 사람으로 세지 않는다")
+    @DisplayName("범위 밖 상위 부서의 팀장이 본인이면 위에 있는 사람으로 세지 않는다")
     void selfIsNotCountedAsAbove() {
-        // when: 연구소장의 범위
-        LeadScope scope = LeadScope.of(labHead.getId(), List.of(lab, dev1Part), subtrees::get);
+        // when: 연구소장의 범위를 개발1파트만으로 계산(상위 연구소는 범위 밖, 그 팀장은 본인)
+        LeadScope scope = LeadScope.of(labHead.getId(), List.of(dev1Part), subtrees::get);
 
-        // then: 본인은 빼지 않고 소속 판단 그대로
-        assertThat(scope.superiorIds()).doesNotContain(labHead.getId());
+        // then: 위 사람은 실장·대표뿐이고 본인은 빠지지 않으며, 개발1파트 소속이라 맡은 사람에 든다
+        assertThat(scope.superiorIds()).containsExactlyInAnyOrder(officeHead.getId(), ceo.getId());
         assertThat(scope.covers(labHead)).isTrue();
     }
 

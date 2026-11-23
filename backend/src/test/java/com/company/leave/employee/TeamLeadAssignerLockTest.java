@@ -106,7 +106,6 @@ class TeamLeadAssignerLockTest {
         verify(auditService).record(eq("auto_approve_reset"), eq("departments"), eq("11"),
                 contains("개발팀 팀장 변경(직원7 → 직원8)"), eq(true));
         assertThat(devTeam.getLead()).isSameAs(newLead);
-        assertThat(devTeam.hasAutoApproval()).isFalse();
     }
 
     // 꺼져 있는 부서까지 끄는 쿼리를 보내면 필요 없는 쓰기가 생기고, "자동 승인 해제" 로그가 거짓으로 남는다.

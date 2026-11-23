@@ -112,13 +112,16 @@ class AuditAspectTest {
     }
 
     // 끝 단어만 보면 휴가 승인과 "취소 요청" 승인이 똑같이 approve 로 남아 구분되지 않는다.
+    // 동작은 매칭된 경로 패턴({id})으로 정하므로(SEC-M4) 패턴 끝의 동사에서도 이 규칙이 그대로인지 본다.
     @Test
     @DisplayName("취소 요청의 승인과 반려는 cancel 을 붙인 동작으로 남긴다")
     void logsCancelApproveAndRejectWithCancelPrefix() throws Throwable {
-        // when: 12번 취소 요청 승인, 13번 취소 요청 반려
-        setRequest("POST", "/api/leave-requests/12/cancel/approve");
+        // when: {id} 패턴에 맞춘 12번 취소 요청 승인, 13번 취소 요청 반려
+        setMatchedRequest("POST", "/api/leave-requests/12/cancel/approve", "/api/leave-requests/{id}/cancel/approve",
+                Map.of("id", "12"));
         aspect.around(pjp);
-        setRequest("POST", "/api/leave-requests/13/cancel/reject");
+        setMatchedRequest("POST", "/api/leave-requests/13/cancel/reject", "/api/leave-requests/{id}/cancel/reject",
+                Map.of("id", "13"));
         aspect.around(pjp);
 
         // then: cancel_approve, cancel_reject 로 남는다
@@ -144,6 +147,7 @@ class AuditAspectTest {
 
     // 실패한 시도도 관리자가 봐야 한다. 예외를 삼키거나 바꾸면 화면이 받는 오류 응답이 달라진다.
     // 업무 예외가 아니면 원문에 SQL·테이블·제약 이름이 들어 있을 수 있어 종류 이름만 남긴다(2026-11-20 점검 L4).
+    // 엑셀 내보내기 실패도 2026-10-30부터 POST 라 같은 길로 남는다.
     @Test
     @DisplayName("업무 예외가 아닌 실패는 예외 종류만 붙여 실패로 남기고 원문은 남기지 않으며 예외를 그대로 던진다")
     void logsFailureWithExceptionTypeOnlyAndRethrows() throws Throwable {
@@ -333,20 +337,6 @@ class AuditAspectTest {
                 "백업 내려받기 · annual_leave_20261008_093000_manual.dump", true);
     }
 
-    // 복원 제외 규칙이 /api/backups 전체를 빼 버리지 않는지 확인한다.
-    @Test
-    @DisplayName("지금 백업은 생성으로 남긴다")
-    void logsManualBackupAsCreate() throws Throwable {
-        // given: 수동 백업 실행
-        setRequest("POST", "/api/backups");
-
-        // when: aspect 를 거쳐 처리
-        aspect.around(pjp);
-
-        // then: POST·backups 로 남는다
-        verify(auditService).record("POST", "backups", null, "지금 백업", true);
-    }
-
     // 복원은 이벤트 로그 표까지 백업 시점으로 되돌린다. 복원이 끝난 DB 에 RestoreService 가 직접 남겨야 기록이 살아남는다.
     @Test
     @DisplayName("복원은 자동으로 남기지 않는다 복원이 끝난 뒤 직접 기록한다")
@@ -359,22 +349,6 @@ class AuditAspectTest {
 
         // then: 자동 기록은 없다
         verify(auditService, never()).record(anyString(), anyString(), any(), anyString(), anyBoolean());
-    }
-
-    // 화면 안내가 아닌 오류(엑셀을 만들다 난 예외)는 예외 종류만 남긴다. 원문은 서버 로그에만 있다(2026-11-20 점검 L4).
-    @Test
-    @DisplayName("내보내기가 실패해도 실패로 남기고 예외는 그대로 던진다")
-    void logsFailedExportAsFailureAndRethrows() throws Throwable {
-        // given: 사용자 엑셀 내보내기가 "엑셀 오류"로 실패
-        setRequest("POST", "/api/employees/export");
-        when(pjp.proceed()).thenThrow(new IllegalStateException("엑셀 오류"));
-
-        // when & then: 예외는 그대로 던진다
-        assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(IllegalStateException.class);
-
-        // then: 예외 종류만 붙여 실패로 남긴다
-        verify(auditService).record(eq("export"), eq("employees"), isNull(),
-                eq("사용자 엑셀 내보내기 · IllegalStateException"), eq(false));
     }
 
     // SEC-H1: "%65xport" 는 서버가 export 로 처리하지만 글자 그대로 비교하면 기록 대상에서 빠져 몰래 내려받을 수 있었다.
@@ -452,8 +426,9 @@ class AuditAspectTest {
     }
 
     // 패턴 기준으로 바꾸면서 경로 변수가 없는 엔드포인트의 기록이 빠지지 않았는지 본다.
+    // 또 복원 제외 규칙이 /api/backups 전체를 빼 버리지 않는지(지금 백업은 남는지)도 함께 확인한다.
     @Test
-    @DisplayName("경로 변수가 없는 엔드포인트도 지금처럼 남긴다")
+    @DisplayName("경로 변수가 없는 엔드포인트도 지금처럼 남기고 지금 백업은 생성으로 남긴다")
     void logsWithoutPathVariables() throws Throwable {
         // given: 경로 변수 없는 수동 백업
         setMatchedRequest("POST", "/api/backups", "/api/backups", Map.of());
@@ -461,24 +436,8 @@ class AuditAspectTest {
         // when: aspect 를 거쳐 처리
         aspect.around(pjp);
 
-        // then: 예전과 같이 POST·backups
+        // then: 예전과 같이 POST·backups, 상세는 "지금 백업"
         verify(auditService).record("POST", "backups", null, "지금 백업", true);
-    }
-
-    // 패턴 기준에서도 cancel 을 붙이는 규칙이 그대로여야 휴가 승인과 취소 승인이 구분된다.
-    @Test
-    @DisplayName("취소 요청 승인처럼 패턴 끝의 동사도 그대로 알아본다")
-    void recognizesVerbAtPatternEnd() throws Throwable {
-        // given: {id} 패턴에 맞춘 7번 취소 요청 승인
-        setMatchedRequest("POST", "/api/leave-requests/7/cancel/approve", "/api/leave-requests/{id}/cancel/approve",
-                Map.of("id", "7"));
-
-        // when: aspect 를 거쳐 처리
-        aspect.around(pjp);
-
-        // then: cancel_approve·leave-requests·7
-        verify(auditService).record("cancel_approve", "leave-requests", "7",
-                "휴가 취소 요청 승인", true);
     }
 
     /** 컨트롤러에 매칭된 요청(Spring 이 넣는 패턴·경로 변수 속성 포함) */

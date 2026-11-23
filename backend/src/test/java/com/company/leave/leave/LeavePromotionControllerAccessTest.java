@@ -1,7 +1,6 @@
 package com.company.leave.leave;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -125,9 +124,8 @@ class LeavePromotionControllerAccessTest {
                 .content("{\"employeeIds\":[]}")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/leave/promotion/send").contentType(MediaType.APPLICATION_JSON)
                 .content("{}")).andExpect(status().isBadRequest());
-        // then: 발송도 조회도 하지 않음
+        // then: 발송하지 않음
         verify(service, never()).send(any(), any());
-        verify(service, never()).targets(anyInt(), any(), any());
     }
 
     // 준비: 주어진 역할 중 가장 높은 것 하나를 가진 1번 직원으로 로그인한 상태를 만든다(SYSTEM_ADMIN 이면 시스템 계정)

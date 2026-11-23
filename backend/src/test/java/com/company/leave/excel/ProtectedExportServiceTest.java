@@ -2,6 +2,7 @@ package com.company.leave.excel;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -29,7 +30,6 @@ import com.company.leave.mail.MailRecorder;
 import jakarta.mail.Message;
 import jakarta.mail.internet.MimeMessage;
 import java.io.ByteArrayInputStream;
-import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -98,7 +98,8 @@ class ProtectedExportServiceTest {
         kimActive = employee(8L, "kim@company.com", "김재직", EmployeeStatus.ACTIVE, false);
     }
 
-    // 핵심 규칙: 비밀번호 없이는 못 열고, 메일로 받은 비밀번호로는 원래 엑셀이 열린다. 틀린 비밀번호는 실패한다.
+    // 핵심 규칙: 비밀번호 없이는 못 열고, 메일로 받은 비밀번호로는 원래 엑셀이 열린다. 틀린 비밀번호·비밀번호 없이 열기가
+    // 실패하는 것은 ExcelEncryptionTest 가 본다. 화면에는 보낸 주소를 가려서 돌려준다.
     @Test
     @DisplayName("만든 파일은 메일로 보낸 비밀번호로만 열린다")
     void fileOpensOnlyWithMailedPassword() throws Exception {
@@ -113,13 +114,8 @@ class ProtectedExportServiceTest {
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(ExcelEncryption.decrypt(file.bytes(), password)))) {
             assertThat(wb.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isEqualTo("연차 내용");
         }
-        // then: 그대로는 엑셀로 열리지 않고, 틀린 비밀번호로는 풀리지 않는다
-        assertThatThrownBy(() -> new XSSFWorkbook(new ByteArrayInputStream(file.bytes())))
-                .isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> ExcelEncryption.decrypt(file.bytes(), password + "x"))
-                .isInstanceOf(GeneralSecurityException.class);
-        // then: 화면에는 일부를 가린 주소만 돌려준다
-        assertThat(file.maskedMailTo()).isEqualTo("ho***@company.com");
+        // then: 화면에 돌려주는 주소는 가린 것이다(가리는 규칙은 masksDisplayedAddressExceptFirstTwoChars)
+        assertThat(file.maskedMailTo()).isEqualTo(ProtectedExportService.mask("hong.gildong@company.com"));
     }
 
     // 같은 비밀번호를 다시 쓰면 지난 메일을 본 사람이 새 파일도 연다. 메일을 보고 옮겨 적으므로 헷갈리는 글자는 뺀다.
@@ -249,14 +245,15 @@ class ProtectedExportServiceTest {
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         doThrow(new MailSendException("smtp down")).when(mailSender).send(captor.capture());
 
-        // when & then: EXPORT_MAIL_FAILED, 파일은 돌려받지 못한다
-        assertThatThrownBy(() -> download(hongGildong, "연말 점검", null))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.EXPORT_MAIL_FAILED));
+        // when: 내려받는다
+        Throwable thrown = catchThrowable(() -> download(hongGildong, "연말 점검", null));
 
-        // then: 보내려던 메일의 비밀번호는 실패 안내·이벤트 로그 문구·메일 기록 어디에도 없다
+        // then: EXPORT_MAIL_FAILED, 파일은 돌려받지 못한다
+        assertThat(thrown).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.EXPORT_MAIL_FAILED));
+        // then: 보내려던 메일의 비밀번호는 실제 실패 안내·이벤트 로그 문구·메일 기록 어디에도 없다
         String password = SentMails.password(captor.getValue());
-        assertThat(ErrorCode.EXPORT_MAIL_FAILED.defaultMessage()).doesNotContain(password);
+        assertThat(thrown.getMessage()).doesNotContain(password);
         assertThat(notes).noneMatch(n -> n.contains(password));
         ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);

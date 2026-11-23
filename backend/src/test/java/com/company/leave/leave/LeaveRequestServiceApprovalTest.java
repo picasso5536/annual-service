@@ -22,6 +22,7 @@ import com.company.leave.leave.dto.LeaveRequestDtos;
 import com.company.leave.leave.dto.LeaveRequestDtos.ApproverKind;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -167,6 +168,7 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
     }
 
     // 단일 결재(f15931c): 담당 팀장 한 명의 승인으로 확정되고 그때 차감과 캘린더 등록이 일어난다.
+    // 결재자는 직위가 아니라 부서장(팀장 줄)으로 정해지므로 부파트장 같은 직위의 팀원도 같은 경로다.
     @Test
     @DisplayName("팀원 신청은 담당 팀장이 승인하면 바로 확정된다")
     void memberRequestIsFinalWhenOwnLeadApproves() {
@@ -221,20 +223,6 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
 
         // when: 상위 부서 팀장(개발팀장)이 승인
         service.approve(request.getId(), devLead.getId());
-
-        // then: 승인된다
-        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-    }
-
-    // 결재자는 직위가 아니라 부서장(팀장 줄)으로 정해진다: 부파트장 직위인 팀원의 신청도 그 부서 부서장이 결재한다.
-    @Test
-    @DisplayName("부서장이 아닌 부파트장의 신청도 그 부서 팀장이 승인한다")
-    void departmentLeadApprovesDeputyPartLeadRequest() {
-        // given: 플랫폼파트 부파트장(부서장 아님)의 결재 대기
-        LeaveRequest request = pendingRequest(deputyPartLead);
-
-        // when: 플랫폼파트 부서장(파트장)이 승인
-        service.approve(request.getId(), partLead.getId());
 
         // then: 승인된다
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
@@ -374,7 +362,7 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
         // given: 파트장 본인과 파트원의 결재 대기
         LeaveRequest selfRequest = pendingRequest(partLead);
         LeaveRequest memberRequest = pendingRequest(partMember);
-        when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(7L, 13L, 20L));
+        when(employeeService.employeeIdsInDepartments(Set.of(3L))).thenReturn(Set.of(7L, 13L));
         when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(selfRequest, memberRequest));
 
         // when & then: 파트장 결재함에는 파트원 건만 보인다
@@ -406,8 +394,11 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
         LeaveRequest cancelRequested = pendingRequest(devLead);
         cancelRequested.approve(hrAdmin, TestClock.CLOCK.instant());
         cancelRequested.requestCancel("변경");
+        // 결재함 조회는 전 직원(2·13번)을 대상으로 결재 대기·취소 요청 상태로 찾을 때만 두 건을 돌려준다
         when(employeeService.allEmployeeIds()).thenReturn(List.of(2L, 13L));
-        when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(pending, cancelRequested));
+        when(requestRepository.findForApproval(eq(List.of(2L, 13L)),
+                eq(EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.CANCEL_REQUESTED))))
+                .thenReturn(List.of(pending, cancelRequested));
 
         // when & then: 인사관리자 결재함에 두 건 모두 보인다
         assertThat(service.pendingForApprover(hrAdmin.getId())).extracting(LeaveRequestDtos.Response::id)
@@ -470,6 +461,27 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_NOT_PENDING);
                     assertThat(ex.getMessage()).contains("이미 처리된 신청");
                 });
+    }
+
+    // 결재함을 늦게 연 다른 결재자가 이미 승인된 신청을 반려해 확정된 휴가를 뒤집거나 차감을 되돌리지 않게 막는다.
+    // 승인된 휴가를 없애는 길은 취소(취소 요청·강제 취소)뿐이다.
+    @Test
+    @DisplayName("이미 승인된 신청은 반려할 수 없고 차감도 그대로다")
+    void cannotRejectAlreadyApprovedRequest() {
+        // given: 파트장이 이미 승인해 1일 차감된 신청
+        LeaveRequest request = pendingRequest(partMember);
+        service.approve(request.getId(), partLead.getId());
+
+        // when & then: 인사관리자가 반려하면 "이미 처리된 신청"
+        assertThatThrownBy(() -> service.reject(request.getId(), hrAdmin.getId(), "인원 부족"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_NOT_PENDING);
+                    assertThat(ex.getMessage()).contains("이미 처리된 신청");
+                });
+        // then: 승인 그대로, 결재자도 파트장 그대로, 차감 1일 유지
+        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+        assertThat(request.getApprover()).isSameAs(partLead);
+        assertThat(balance.getUsed()).isEqualByComparingTo("1");
     }
 
     // 결재할 사람이 아무도 없어도 신청은 잃지 않게 저장하고, 신청자에게 경고와 알림으로 알려 준다.

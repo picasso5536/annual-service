@@ -24,7 +24,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 로그인 사용자 조회: 이메일(관리 전용 계정은 아이디 admin)·id 로 찾아 principal 로 바꾸고, 없으면 UsernameNotFoundException.
  * 퇴사자는 찾되 principal 의 활성 여부가 꺼져 로그인할 수 없다.
- * 역할은 사람마다 하나이고, 상위 역할은 하위 역할을 포함한다(SYSTEM_ADMIN > HR_ADMIN > TEAM_LEAD > EMPLOYEE).
+ * 한 사람이 역할을 여러 개 가질 수 있고(role_assignments), 권한은 가진 역할 중 가장 높은 역할 기준이며
+ * 상위 역할은 하위 역할을 포함한다(SYSTEM_ADMIN > HR_ADMIN > TEAM_LEAD > EMPLOYEE).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("로그인 사용자 조회")
@@ -110,7 +111,7 @@ class CustomUserDetailsServiceTest {
                 .isInstanceOf(UsernameNotFoundException.class).hasMessageContaining("id=8");
     }
 
-    // 주어진 ID·이메일·상태의 직원을 만든다. 역할은 넘긴 것 중 가장 높은 하나만 갖는다(한 사람 한 역할)
+    // 주어진 ID·이메일·상태의 직원을 만든다. 넘긴 역할 중 가장 높은 하나만 준다(권한은 가장 높은 역할로 정해지므로 이 테스트에는 그것으로 충분)
     private static Employee employee(Long id, String email, EmployeeStatus status, Role... roles) {
         Employee e = Employee.builder().email(email).passwordHash("hash").name("직원" + id)
                 .status(status).role(Role.highest(roles)).build();

@@ -24,6 +24,7 @@ import { flattenDepartments, type DepartmentOption } from "@/lib/departmentTree"
 import {
   ROLE_LABEL,
   ROLE_ORDER,
+  roleIncludes,
   rolesLabel,
   type Employee,
   type EmployeeStatus,
@@ -89,9 +90,17 @@ function parseIds(text: string): Set<number> {
   return new Set(text.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0));
 }
 
+/** 시스템 관리자 계정(관리 전용 계정이나 시스템 관리자 권한) */
+function isSystemAdminAccount(e: Employee): boolean {
+  return e.systemAccount || e.roles.includes("SYSTEM_ADMIN");
+}
+
 export default function EmployeePage() {
   const qc = useQueryClient();
   const myId = useAuthStore((s) => s.user?.id);
+  // 시스템 관리자 계정은 시스템 관리자만 고친다(서버도 403, 2026-11-23 UI 테스트 피드백). 인사관리자에게는 그 줄을 열지 않는다
+  const canEditSystemAccount = useAuthStore((s) => roleIncludes(s.user?.role, "SYSTEM_ADMIN"));
+  const canEdit = (e: Employee) => canEditSystemAccount || !isSystemAdminAccount(e);
   const { toast } = useToast();
   const confirm = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -231,7 +240,7 @@ export default function EmployeePage() {
             open={exporting}
             onOpenChange={setExporting}
             title="사용자 엑셀 내려받기"
-            summary="전 직원의 이메일·이름·부서·직급·전화번호·입사일·권한"
+            summary="전 직원의 이메일·이름·부서·직급·전화번호·입사일·권한·상태"
             onDownload={employeeApi.exportExcel}
           />
           <Button onClick={() => setCreating(true)}>
@@ -306,12 +315,12 @@ export default function EmployeePage() {
                   // 줄(칸)을 누르면 수정 창이 열린다(2026-10-21 사용자 요청). 관리 칸의 버튼은 각자 동작한다
                   <TableRow
                     key={e.id}
-                    className="cursor-pointer"
-                    title="눌러서 수정"
-                    tabIndex={0}
-                    onClick={() => setEditing(e)}
+                    className={canEdit(e) ? "cursor-pointer" : undefined}
+                    title={canEdit(e) ? "눌러서 수정" : "시스템 관리자 계정은 시스템 관리자만 수정할 수 있습니다."}
+                    tabIndex={canEdit(e) ? 0 : undefined}
+                    onClick={canEdit(e) ? () => setEditing(e) : undefined}
                     onKeyDown={(ev) => {
-                      if (ev.key === "Enter" && ev.target === ev.currentTarget) setEditing(e);
+                      if (canEdit(e) && ev.key === "Enter" && ev.target === ev.currentTarget) setEditing(e);
                     }}
                   >
                     <TableCell className="font-medium">{e.name}</TableCell>
@@ -334,9 +343,11 @@ export default function EmployeePage() {
                     {/* 관리 버튼(비밀번호 재설정·퇴사·복원)을 눌러도 줄의 수정 창이 함께 열리지 않게 */}
                     <TableCell onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>
                       <div className="flex justify-end gap-1">
-                        <Button size="icon" variant="ghost" title="수정" onClick={() => setEditing(e)}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
+                        {canEdit(e) && (
+                          <Button size="icon" variant="ghost" title="수정" onClick={() => setEditing(e)}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
                         {/* 관리 전용 계정은 이메일이 없고 퇴사 처리할 수 없다. 본인도 퇴사 처리할 수 없다 */}
                         {!e.systemAccount && <ResetPasswordButton employee={e} />}
                         {e.systemAccount || e.id === myId ? null : e.status === "RESIGNED" ? (
@@ -475,9 +486,12 @@ function EmployeeDialog({
   const isEdit = !!employee;
   // 관리 전용 계정: 아이디(admin)와 권한은 고칠 수 없고 이름·부서·직급·연락처·입사일만
   const isSystem = !!employee?.systemAccount;
-  // 본인: 실수로 자기 관리 권한을 잃지 않게 권한은 바꿀 수 없다(서버도 막음)
+  // 본인: 실수로 자기 관리 권한을 잃지 않게 인사관리자 권한은 뺄 수 없다(서버도 막음). 팀장 권한·맡을 부서는 바꿀 수 있다
+  // (2026-11-23 UI 테스트 피드백)
   const isSelf = useAuthStore((s) => !!employee && s.user?.id === employee.id);
-  const roleLocked = isSystem || isSelf;
+  const roleLocked = isSystem;
+  /** 본인 수정에서 잠그는 권한(회사 전체 권한) */
+  const selfLockedRole = (role: Role) => isSelf && role === "HR_ADMIN";
   const [form, setForm] = useState<EmployeeCreate>({
     email: employee?.email ?? "",
     name: employee?.name ?? "",
@@ -652,7 +666,10 @@ function EmployeeDialog({
           {hrOnly && (
             <Field id="employee-department" label="부서">
               <Input id="employee-department" value={topDepartment?.name ?? "최상위 부서"} disabled />
-              <p className="text-xs text-muted-foreground">인사관리자는 회사 전체 소속입니다. 팀장을 겸하면 맡은 팀이 소속입니다.</p>
+              <p className="text-xs text-muted-foreground">
+                인사관리자는 회사 전체 소속으로 표시되어있습니다. 팀 소속을 정하고싶다면 팀장 권한을 부임하여 맡을 팀을
+                선택하세요.
+              </p>
             </Field>
           )}
           {!teamLead && !hrOnly && (
@@ -712,7 +729,8 @@ function EmployeeDialog({
             <p className="text-xs text-muted-foreground">관리 전용 계정의 권한(시스템 관리자)은 바꿀 수 없습니다.</p>
           ) : isSelf ? (
             <p className="text-xs text-muted-foreground">
-              본인의 권한은 바꿀 수 없습니다. 다른 관리자에게 요청하세요. 팀장이면 맡을 부서는 바꿀 수 있습니다.
+              인사관리자 권한을 스스로 박탈할 순 없습니다. 인사관리자에 대한 권한 수정이 필요하다면 시스템관리자에게
+              문의하세요.
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
@@ -722,8 +740,8 @@ function EmployeeDialog({
           )}
           <div className="flex flex-wrap gap-2" role="group" aria-label="권한">
             {roleLocked ? (
-              (isSystem ? (employee?.roles ?? []) : form.roles).length > 0 ? (
-                (isSystem ? (employee?.roles ?? []) : form.roles).map((role) => (
+              (employee?.roles ?? []).length > 0 ? (
+                (employee?.roles ?? []).map((role) => (
                   <span key={role} className="rounded-full border border-primary bg-primary px-3 py-1 text-sm text-primary-foreground opacity-60">
                     {ROLE_LABEL[role]}
                   </span>
@@ -738,9 +756,11 @@ function EmployeeDialog({
                   type="button"
                   role="checkbox"
                   aria-checked={form.roles.includes(role)}
+                  disabled={selfLockedRole(role)}
+                  title={selfLockedRole(role) ? "본인의 인사관리자 권한은 바꿀 수 없습니다." : undefined}
                   onClick={() => toggleRole(role)}
                   className={cn(
-                    "rounded-full border px-3 py-1 text-sm transition-colors",
+                    "rounded-full border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                     form.roles.includes(role)
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-input hover:bg-accent",

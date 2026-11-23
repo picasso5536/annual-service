@@ -7,7 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useConfirm } from "@/components/ui/confirm";
-import { INITIAL_SYSTEM_LOGIN_ID, MAX_LOGIN_ID_LENGTH, initialAccountSchema, type InitialAccountValues } from "./passwordSchema";
+import {
+  INITIAL_SYSTEM_LOGIN_ID,
+  MAX_LOGIN_ID_LENGTH,
+  initialAccountSchema,
+  initialPasswordChecks,
+  type InitialAccountValues,
+} from "./passwordSchema";
 import { PasswordInput, PasswordRuleChecklist } from "./PasswordFields";
 
 /**
@@ -40,7 +46,7 @@ export function InitialAccountForm({
     const newLoginId = values.newLoginId.trim();
     const ok = await confirm({
       title: "아이디와 비밀번호를 변경할까요?",
-      description: `변경하면 로그아웃됩니다. 새 아이디(${newLoginId})와 새 비밀번호로 다시 로그인하세요.`,
+      description: "변경하면 로그아웃됩니다. 새 아이디와 새 비밀번호로 다시 로그인하세요.",
       confirmText: "변경",
     });
     if (!ok) return;
@@ -78,7 +84,7 @@ export function InitialAccountForm({
         />
         {errors.newLoginId && <p className="text-sm text-destructive">{errors.newLoginId.message}</p>}
         <p id="newLoginId-note" className="text-xs text-muted-foreground">
-          처음 아이디({INITIAL_SYSTEM_LOGIN_ID})는 쓸 수 없습니다. 다음부터 이 아이디로 로그인합니다.
+          아이디에는 {INITIAL_SYSTEM_LOGIN_ID} 을 넣을 수 없습니다(대소문자 무시). 다음부터 이 아이디로 로그인합니다.
         </p>
       </div>
       <div className="space-y-2">
@@ -94,6 +100,7 @@ export function InitialAccountForm({
           id="newPassword-rules"
           password={watch("newPassword")}
           loginId={watch("newLoginId").trim()}
+          extraChecks={initialPasswordChecks(watch("newPassword"))}
         />
       </div>
       <div className="space-y-2">

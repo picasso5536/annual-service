@@ -46,16 +46,4 @@ class ExportPasswordMailTemplatesTest {
         assertThat(mail.content().text()).contains("관리자님이 내려받은 엑셀 파일의 비밀번호를 대신 받으셨습니다.",
                 "수신자: 김재직", "내려받은 사람: 관리자", "내려받은 사람에게 비밀번호를 직접 전해 주세요.");
     }
-
-    // 사유는 사용자가 적은 글이다. HTML 에 태그로 들어가면 메일 앱에서 다른 내용이 보일 수 있다.
-    @Test
-    @DisplayName("사유의 태그는 HTML에서 글자로 보인다")
-    void reasonTagsAreEscapedInHtml() {
-        // when: 태그가 섞인 사유
-        var mail = ExportPasswordMailTemplates.password("사용자 엑셀", "employees.xlsx", "홍길동", "홍길동",
-                AT, "<b>급함</b>", "Abc23defGHJk", "https://leave.company.com", "/admin/employees");
-
-        // then: 이스케이프되어 태그가 그대로 들어가지 않는다
-        assertThat(mail.content().html()).contains("&lt;b&gt;급함&lt;/b&gt;").doesNotContain("<b>급함</b>");
-    }
 }

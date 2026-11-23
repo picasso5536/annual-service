@@ -50,9 +50,11 @@ import org.springframework.transaction.support.TransactionOperations;
 @DisplayName("비밀번호 재설정")
 class PasswordResetServiceTest {
 
-    // 공통 준비: 고정 시각(만료 계산 기준), 재설정 대상 직원의 이메일·ID
+    // 공통 준비: 고정 시각(만료 계산 기준), 재설정 대상 직원의 이메일·ID, 비밀번호 찾기 요청을 보낸 접속 IP
+    // (화면 요청은 늘 IP 와 함께 오므로 이메일·IP 한도를 함께 보는 경로로 시험한다)
     private static final Instant NOW = Instant.parse("2027-01-04T01:00:00Z");
     private static final String EMAIL = "user@company.com";
+    private static final String IP = "10.0.0.1";
     private static final long EMPLOYEE_ID = 7L;
 
     @Mock
@@ -139,15 +141,54 @@ class PasswordResetServiceTest {
     @DisplayName("재직 중인 등록 계정이면 재설정 메일을 보낸다")
     void sendsResetMailForActiveRegisteredAccount() {
         // given: 한도 안이고, 그 이메일의 재직 직원이 있다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.ACTIVE)));
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 토큰을 저장하고 재설정 메일 이벤트를 낸다
         verify(tokenRepository).save(any(PasswordResetToken.class));
         verify(eventPublisher).publishEvent(any(AccountMailEvents.PasswordReset.class));
+    }
+
+    // 2026-11-23 UI 테스트 피드백: 첫 비밀번호를 바꾸기 전인 직원은 계정 생성 메일의 임시 비밀번호로 로그인하면 된다.
+    // 링크를 주면 그 첫 로그인을 건너뛴다. 토큰은 만들지 않고 안내 메일만 보내며, 이벤트 로그 문구로 링크 요청과 구분한다.
+    @Test
+    @DisplayName("첫 비밀번호를 바꾸기 전인 계정이면 재설정 링크 대신 안내 메일을 보낸다")
+    void sendsGuideMailInsteadOfLinkBeforeFirstPasswordChange() {
+        // given: 한도 안이고, 임시 비밀번호를 아직 바꾸지 않은 재직 직원
+        Employee employee = employee(EmployeeStatus.ACTIVE);
+        employee.requirePasswordChange();
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
+        when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee));
+
+        // when: 비밀번호 찾기를 요청한다
+        service.requestReset(EMAIL, IP);
+
+        // then: 토큰은 지우지도 만들지도 않고, 재설정 메일이 아닌 안내 메일 이벤트만 낸다
+        verifyNoInteractions(tokenRepository);
+        verify(eventPublisher).publishEvent(new AccountMailEvents.FirstPasswordGuide(EMAIL, "홍길동"));
+        verify(eventPublisher, never()).publishEvent(any(AccountMailEvents.PasswordReset.class));
+        // then: 이벤트 로그는 안내 메일 요청으로 남는다
+        verify(auditService).record(EMPLOYEE_ID, "홍길동", "PASSWORD_RESET_REQUEST", "auth", null,
+                "비밀번호 재설정 요청(첫 비밀번호 변경 전: 안내 메일)", true);
+    }
+
+    // 임시 비밀번호 메일을 잃어버린 직원은 인사관리자에게 재설정 메일을 요청한다. 관리자 초기화(issue)까지 안내로 바뀌면 길이 없어진다.
+    @Test
+    @DisplayName("관리자 초기화는 첫 비밀번호를 바꾸기 전인 계정에도 재설정 링크를 보낸다")
+    void adminIssueStillSendsLinkBeforeFirstPasswordChange() {
+        // given: 임시 비밀번호를 아직 바꾸지 않은 재직 직원
+        Employee employee = employee(EmployeeStatus.ACTIVE);
+        employee.requirePasswordChange();
+
+        // when: 관리자 초기화로 발급한다
+        service.issue(employee);
+
+        // then: 토큰을 저장하고 재설정 링크 메일을 낸다
+        verify(tokenRepository).save(any(PasswordResetToken.class));
+        assertThat(sentToken()).isNotBlank();
     }
 
     // 남이 내 이메일로 비밀번호 찾기를 눌러도 내 비밀번호가 바뀌거나 로그인이 끊기면 안 된다(링크만 보낸다).
@@ -155,13 +196,13 @@ class PasswordResetServiceTest {
     @DisplayName("요청만으로는 기존 비밀번호를 바꾸지 않는다")
     void requestAloneDoesNotChangePassword() {
         // given: 한도 안의 재직 직원과 지금 비밀번호 해시
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         Employee employee = employee(EmployeeStatus.ACTIVE);
         String before = employee.getPasswordHash();
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee));
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 비밀번호는 그대로이고 암호화·세션 종료도 일어나지 않는다
         assertThat(employee.getPasswordHash()).isEqualTo(before);
@@ -173,11 +214,11 @@ class PasswordResetServiceTest {
     @DisplayName("등록되지 않은 이메일이면 예외 없이 아무것도 하지 않는다")
     void unknownEmailDoesNothingWithoutError() {
         // given: 한도 안이지만 그 이메일의 직원이 없다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 토큰도 메일도 없다(예외 없음)
         verify(tokenRepository, never()).save(any());
@@ -189,11 +230,11 @@ class PasswordResetServiceTest {
     @DisplayName("퇴사자면 메일을 보내지 않는다")
     void doesNotMailResignedEmployee() {
         // given: 한도 안이지만 그 이메일의 직원이 퇴사 상태다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(true);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(true);
         when(employeeRepository.findByEmail(EMAIL)).thenReturn(Optional.of(employee(EmployeeStatus.RESIGNED)));
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 토큰도 메일도 없다
         verify(tokenRepository, never()).save(any());
@@ -205,10 +246,10 @@ class PasswordResetServiceTest {
     @DisplayName("횟수 제한을 넘으면 계정을 조회하지도 않는다")
     void doesNotLookUpAccountWhenRateLimited() {
         // given: 요청 횟수 한도를 넘었다
-        when(requestLimiter.tryAcquire(EMAIL)).thenReturn(false);
+        when(requestLimiter.tryAcquire(EMAIL, IP)).thenReturn(false);
 
         // when: 비밀번호 찾기를 요청한다
-        service.requestReset(EMAIL);
+        service.requestReset(EMAIL, IP);
 
         // then: 직원 조회·토큰 저장·메일 모두 없다
         verifyNoInteractions(employeeRepository, tokenRepository, eventPublisher);
@@ -293,6 +334,31 @@ class PasswordResetServiceTest {
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                     assertThat(ex.getMessage()).contains("2종류 이상");
+                });
+        // then: 토큰은 쓰지 않은 채로 남고, 비밀번호·세션도 그대로다
+        verify(tokenRepository, never()).markUsed(anyLong(), any());
+        verifyNoInteractions(passwordEncoder, sessionTerminator);
+        assertThat(employee.getPasswordHash()).isEqualTo("old-hash");
+    }
+
+    // BCrypt 는 72바이트까지만 받는다(넘기면 encode 가 예외). 첫 로그인 변경·내 비밀번호 변경은 EmployeeServicePasswordTest 가
+    // 73자를 보지만 재설정 링크 경로에는 없었다(2026-11-11 사용자 질문). 500 이 아니라 길이 안내로 끝나고 링크는 남아야 한다.
+    @Test
+    @DisplayName("재설정 링크로 73자 비밀번호를 넣으면 길이 안내로 거부하고 링크는 쓰지 않은 채로 둔다")
+    void rejectsTooLongNewPasswordAndLeavesLinkUnused() {
+        // given: 재직 직원과 유효한 토큰, 4종류를 섞은 73자 새 비밀번호
+        Employee employee = employee(EmployeeStatus.ACTIVE);
+        PasswordResetToken token = token(NOW.plusSeconds(60));
+        when(tokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+        when(employeeRepository.findById(EMPLOYEE_ID)).thenReturn(Optional.of(employee));
+        String tooLong = "Aa1!" + "x".repeat(69);
+        assertThat(tooLong).hasSize(73);
+
+        // when & then: "비밀번호가 너무 깁니다. 72자까지 쓸 수 있습니다."
+        assertThatThrownBy(() -> service.confirm("raw", tooLong))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(ex.getMessage()).isEqualTo("비밀번호가 너무 깁니다. 72자까지 쓸 수 있습니다.");
                 });
         // then: 토큰은 쓰지 않은 채로 남고, 비밀번호·세션도 그대로다
         verify(tokenRepository, never()).markUsed(anyLong(), any());

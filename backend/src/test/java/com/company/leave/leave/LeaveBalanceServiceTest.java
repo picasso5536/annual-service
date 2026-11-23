@@ -50,7 +50,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>관리 전용 계정(admin)은 리포트 엑셀에서만 빠진다(commit 1949a9c, CLAUDE.md 보안 절).</li>
  *   <li>기간 정리로 소멸된 몫(병가 소멸 제외) 계산: 2026-10-21 오류 분석 H2(commit 3c14f12).</li>
  * </ul>
- * 남은 연차 = 부여 + 이월 − 사용 − 소멸.
+ * 남은 연차 = 부여 + 포상 + 이월 − 사용 − 소멸.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("연차 기간별 잔액 조회")
@@ -117,21 +117,6 @@ class LeaveBalanceServiceTest {
         assertThat(r.nextPeriodReserved()).isEqualByComparingTo("2.5");
     }
 
-    // 다음 기간 예약분은 지금 기간에만 의미가 있다. 지난 기간 카드에 지금 기간 사용분이 예약으로 보이면 안 된다.
-    @Test
-    @DisplayName("지난 기간 잔액에는 다음 기간 예약분을 채우지 않는다")
-    void pastBalanceHasNoNextPeriodReserved() {
-        // given: 지난 기간 15일 모두 사용, 지금 기간 16일 중 3일 사용
-        balance(currentPeriod - 1, "15", "15");
-        balance(currentPeriod, "16", "3");
-
-        // when: 지난 기간 잔액 조회
-        LeaveBalanceResponse r = service.getResponse(10L, currentPeriod - 1);
-
-        // then: 다음 기간 예약분 0(지금 기간 사용 3일을 예약으로 치지 않음)
-        assertThat(r.nextPeriodReserved()).isZero();
-    }
-
     // 보안 점검 L22: 예전에는 조회만으로 빈 잔액 행이 생겼다. 없으면 0으로만 보여 준다.
     @Test
     @DisplayName("잔액 행이 없으면 만들지 않고 0으로 보여 준다(조회만으로 행이 생기지 않게)")
@@ -193,6 +178,7 @@ class LeaveBalanceServiceTest {
     }
 
     // 다음 기간은 아직 시작 전이라 이력 목록에 따로 두지 않고, 지금 기간 카드의 예약분으로만 보여 준다.
+    // 다음 기간 예약분은 지금 기간에만 의미가 있다. 지난 기간 카드에 지금 기간 사용분이 예약으로 보이면 안 된다.
     @Test
     @DisplayName("이력은 지난 기간과 지금 기간만 최신순으로 보여주고 다음 기간은 숨긴다")
     void historyShowsPastAndCurrentNewestFirstAndHidesNext() {
@@ -320,16 +306,19 @@ class LeaveBalanceServiceTest {
     }
 
     // 오류 분석 H2: 늦게 등록한 지난 기간 휴가는 "기간이 끝나 소멸된 몫"에서만 되살린다. 병가 승인으로 소멸시킨 몫은 되살리지 않는다.
+    // 병가 소멸은 2026-10-27 전 기록에만 있다(그때는 병가 승인 때 1일 미만 잔여를 소멸시켰고, 지금은 소멸하지 않는다).
     @Test
     @DisplayName("기간 정리로 소멸된 몫은 병가 승인으로 소멸시킨 몫을 뺀 값이다")
     void expiredByCloseExcludesSickLeaveForfeit() {
-        // given: 지난 기간 15일 중 10일 사용, 병가 승인으로 1일 소멸, 기간이 끝나 3일 소멸(소멸 합계 4일)
-        LeaveBalance previousPeriod = balance(currentPeriod - 1, "15", "10");
-        previousPeriod.forfeit(BigDecimal.ONE); // 병가 승인으로 소멸
+        // given: 지난 기간 15일 중 14.5일 사용, 옛 규칙의 병가 승인으로 남은 0.5일 소멸,
+        // 그 뒤 연차 3일이 취소돼 잔여 3일, 기간이 끝나 3일 소멸(소멸 합계 3.5일)
+        LeaveBalance previousPeriod = balance(currentPeriod - 1, "15", "14.5");
+        previousPeriod.forfeit(new BigDecimal("0.5")); // 2026-10-27 전 병가 승인으로 소멸한 기록
+        previousPeriod.restoreUsed(new BigDecimal("3")); // 연차 3일 취소
         previousPeriod.expire(new BigDecimal("3")); // 기간이 끝나 소멸
-        when(requestRepository.sumForfeitedDays(10L, currentPeriod - 1)).thenReturn(BigDecimal.ONE);
+        when(requestRepository.sumForfeitedDays(10L, currentPeriod - 1)).thenReturn(new BigDecimal("0.5"));
 
-        // when & then: 되살릴 수 있는 몫 = 4 − 병가 1 = 3일
+        // when & then: 되살릴 수 있는 몫 = 3.5 − 병가 0.5 = 3일
         assertThat(service.settledExpired(previousPeriod)).isEqualByComparingTo("3");
     }
 

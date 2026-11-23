@@ -637,6 +637,15 @@ export default function CalendarPage() {
     .filter((b) => b.startDate <= focused && b.endDate >= focused)
     .map((b) => b.name);
   const focusedPeriodMarks = periodMarks.filter((p) => p.date === focused).map((p) => p.title);
+  // 휴대폰 요약에도 그날 휴직 시작·종료를 넣는다(달력 점과 같은 목록: 보기 탭·이름 검색 반영, 2026-11-20 사용자 요청)
+  const focusedAbsences = filtered
+    .filter((e) => e.source === "ABSENCE" && e.start === focused && (!q || e.title.includes(q)))
+    .map((e) => ({
+      id: e.id,
+      title: e.title,
+      colorHex: e.colorHex,
+      departmentName: deptNameById.get(e.departmentId ?? -1),
+    }));
 
   // 데스크톱 달력 아래 색 설명: 지금 보이는 막대만(휴가는 종류 색으로 찾고, 같은 색 종류는 한 줄로)
   const { data: leaveTypes = [] } = useQuery({
@@ -771,6 +780,7 @@ export default function CalendarPage() {
             query={query}
             blackoutNames={focusedBlackouts}
             periodNames={focusedPeriodMarks}
+            absences={focusedAbsences}
             onApply={applyFrom}
             onOpenItem={onOpenSummaryItem}
           />

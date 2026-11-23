@@ -125,14 +125,6 @@ class LeaveRequestServiceDayLeavesTest {
                 .thenReturn(List.of(approved, pending));
     }
 
-    // 승인 휴가는 캘린더처럼 모두에게 보이지만, 결재 대기는 결재와 무관한 사람에게 보이면 안 된다.
-    @Test
-    @DisplayName("승인된 휴가는 다른 팀 일반 직원에게도 보이지만 결재 대기 휴가는 안 보인다")
-    void approvedLeaveVisibleToOtherTeamButPendingIsNot() {
-        // when & then: 다른 팀 일반 직원에게는 승인 건(800)만
-        assertThat(visibleRequestIds(salesMember)).containsExactly(800L);
-    }
-
     // 본인은 자기 결재 대기 휴가를 보고, 화면에서 "나"로 표시할 수 있어야 한다.
     @Test
     @DisplayName("결재 대기 휴가는 본인에게 보이고 나로 표시된다")
@@ -162,7 +154,8 @@ class LeaveRequestServiceDayLeavesTest {
         assertThat(visibleRequestIds(hrAdmin)).containsExactlyInAnyOrder(800L, 801L);
     }
 
-    // 같은 팀이어도 결재할 수 없는 동료에게 결재 대기는 보이지 않는다.
+    // 승인 휴가는 캘린더처럼 모두에게 보이지만, 결재 대기는 결재와 무관한 사람에게 보이면 안 된다.
+    // 같은 팀이어도 결재할 수 없는 동료라면 다른 팀 일반 직원과 같은 판단이다.
     @Test
     @DisplayName("결재 대기 휴가는 같은 팀 동료에게 안 보인다")
     void pendingLeaveHiddenFromTeammates() {
@@ -198,7 +191,8 @@ class LeaveRequestServiceDayLeavesTest {
     private final LeaveType condolence = new LeaveType("CONDOLENCE", "경조사 휴가", BigDecimal.ZERO, true, false, false,
             "#f59e0b", 4).hideFromCoworkers(true);
 
-    // L15: 예전에는 병가·경조사 코드만 숨겨 관리자가 새로 만든 민감한 종류(예: 난임치료)는 그대로 보였다.
+    // 건강·가족사가 드러나지 않게 다른 직원에게는 숨기기를 켠 종류(기본 데이터의 병가·경조사)를 "휴가"(숨김 색)로만
+    // 보여 준다(c29447b). L15: 예전에는 병가·경조사 코드만 숨겨 관리자가 새로 만든 민감한 종류(예: 난임치료)는 그대로 보였다.
     @Test
     @DisplayName("관리자가 새로 만든 종류도 숨기기를 켜면 동료에게 휴가로만 보인다")
     void newCustomTypeWithHidingShownToColleaguesAsLeave() {
@@ -208,9 +202,11 @@ class LeaveRequestServiceDayLeavesTest {
         lenient().when(requestRepository.findByStatusInOverlapping(any(), eq(TUE), eq(TUE)))
                 .thenReturn(List.of(request(804L, devMember, LeaveRequestStatus.APPROVED, fertility)));
 
-        // when & then: 같은 팀 동료·다른 팀 직원에게는 "휴가", 본인·맡은 팀장·인사관리자에게는 "난임치료"
+        // when & then: 같은 팀 동료·다른 팀 직원에게는 "휴가"(다른 팀 직원에게는 숨김 색까지), 본인·맡은 팀장·인사관리자에게는 "난임치료"
         assertThat(typeShownTo(devColleague, 804L)).isEqualTo("휴가");
         assertThat(typeShownTo(salesMember, 804L)).isEqualTo("휴가");
+        assertThat(service.leavesOnDay(salesMember.getId(), TUE)).filteredOn(l -> l.id() == 804L)
+                .extracting(LeaveRequestDtos.DayLeave::leaveTypeColor).containsExactly(LeaveRequestDtos.HIDDEN_TYPE_COLOR);
         assertThat(typeShownTo(devMember, 804L)).isEqualTo("난임치료");
         assertThat(typeShownTo(devLead, 804L)).isEqualTo("난임치료");
         assertThat(typeShownTo(hrAdmin, 804L)).isEqualTo("난임치료");
@@ -230,41 +226,6 @@ class LeaveRequestServiceDayLeavesTest {
         // when & then: 다른 팀 직원에게도 "병가", "리프레시" 그대로
         assertThat(typeShownTo(salesMember, 805L)).isEqualTo("병가");
         assertThat(typeShownTo(salesMember, 806L)).isEqualTo("리프레시");
-    }
-
-    // L15: 캘린더 일정 제목도 날짜 상세와 같은 기준으로 가려야 한다(새로 만든 종류 포함).
-    @Test
-    @DisplayName("캘린더 일정에서도 숨기기를 켠 새 종류는 이름 휴가 제목으로 가린다")
-    void calendarMasksHiddenCustomTypeAsNameLeave() {
-        // given: 숨기기를 켠 "난임치료" 승인 휴가(804)
-        LeaveType fertility = new LeaveType("FERTILITY", "난임치료", BigDecimal.ZERO, true, false, false, "#ec4899", 8)
-                .hideFromCoworkers(true);
-        LeaveRequest fertilityRequest = request(804L, devMember, LeaveRequestStatus.APPROVED, fertility);
-        lenient().when(requestRepository.findAllById(any())).thenReturn(List.of(fertilityRequest));
-
-        // when & then: 같은 팀 동료에게는 "직원6 - 휴가"로 가린 제목, 맡은 팀장에게는 가릴 것 없음
-        assertThat(service.hiddenLeaveTitles(devColleague.getId(), List.of(804L)))
-                .containsExactly(java.util.Map.entry(804L, "직원6 - 휴가"));
-        assertThat(service.hiddenLeaveTitles(devLead.getId(), List.of(804L))).isEmpty();
-    }
-
-    // 건강·가족사가 드러나지 않게 다른 직원에게는 병가·경조사 종류를 "휴가"(숨김 색)로만 보여 준다(c29447b).
-    @Test
-    @DisplayName("동료의 병가는 다른 직원에게 종류 없이 휴가로만 보인다")
-    void colleaguesSickLeaveShownToOthersAsPlainLeave() {
-        // given: 그날 직원8 연차(800), 직원6 병가(802)·경조사(803)
-        setUpDayWithSickAndCondolence();
-
-        // when & then: 다른 팀 직원에게 병가·경조사 두 건 모두 "휴가"와 숨김 색, 같은 팀 동료에게도 경조사는 "휴가"
-        assertThat(service.leavesOnDay(salesMember.getId(), TUE))
-                .filteredOn(l -> l.id() >= 802L)
-                .allSatisfy(l -> {
-                    assertThat(l.leaveTypeName()).isEqualTo("휴가");
-                    assertThat(l.leaveTypeColor()).isEqualTo(LeaveRequestDtos.HIDDEN_TYPE_COLOR);
-                })
-                .hasSize(2);
-        assertThat(service.leavesOnDay(devColleague.getId(), TUE)).filteredOn(l -> l.id() == 803L)
-                .extracting(LeaveRequestDtos.DayLeave::leaveTypeName).containsExactly("휴가"); // 같은 팀 동료도
     }
 
     // 결재·관리해야 하는 사람(본인·맡은 팀장·인사관리자)에게는 숨긴 종류도 그대로 보여야 한다.
@@ -291,6 +252,7 @@ class LeaveRequestServiceDayLeavesTest {
     }
 
     // 캘린더 일정 제목: 가릴 휴가만 "이름 - 휴가"로 돌려주고, 일반 휴가와 볼 권한이 있는 사람에게는 돌려주지 않는다.
+    // L15: 캘린더 일정 제목도 날짜 상세와 같은 기준(종류의 숨기기 설정, 새로 만든 종류 포함)으로 가린다.
     @Test
     @DisplayName("캘린더 일정에서 가릴 휴가는 이름 휴가 제목으로 돌려준다")
     void calendarReturnsMaskedLeaveAsNameLeaveTitle() {

@@ -18,7 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
 @DisplayName("페이지 응답")
 class PageResponseTest {
 
-    // 값을 하나라도 잘못 옮기면 화면의 "전체 N건"·페이지 번호가 틀린다.
+    // 값을 하나라도 잘못 옮기면 화면의 "전체 N건"·페이지 번호가 틀린다. 빈 목록의 페이지 수 0(1이면 화면이 "1/1쪽"을
+    // 보여 빈 상태 표시가 틀어진다)은 Spring 의 Page 가 정하고, 여기서는 그 값을 그대로 옮기기만 한다.
     @Test
     @DisplayName("Page 의 목록과 전체 건수 페이지 정보를 그대로 옮긴다")
     void copiesContentTotalsAndPageInfoFromPage() {
@@ -50,21 +51,5 @@ class PageResponseTest {
 
         // then: 다섯 키만 있다
         assertThat(json).containsOnlyKeys("content", "totalElements", "totalPages", "number", "size");
-    }
-
-    // 빈 목록에서 페이지 수가 1로 나오면 화면이 "1/1쪽"을 보여 주는 등 빈 상태 표시가 틀어진다.
-    @Test
-    @DisplayName("빈 목록이면 전체 건수와 페이지 수가 0이다")
-    void emptyListHasZeroTotalsAndPages() {
-        // given: 결과가 없는 페이지
-        var page = new PageImpl<String>(List.of(), PageRequest.of(0, 20), 0);
-
-        // when: 응답으로 바꿈
-        PageResponse<String> response = PageResponse.from(page);
-
-        // then: 빈 목록, 0건, 0쪽
-        assertThat(response.content()).isEmpty();
-        assertThat(response.totalElements()).isZero();
-        assertThat(response.totalPages()).isZero();
     }
 }

@@ -45,7 +45,9 @@ public enum ErrorCode {
     SELF_RESIGN_NOT_ALLOWED(HttpStatus.BAD_REQUEST,
             "본인은 퇴사 처리할 수 없습니다. 다른 관리자에게 요청하세요."),
     SELF_ROLE_CHANGE_NOT_ALLOWED(HttpStatus.BAD_REQUEST,
-            "본인의 권한은 바꿀 수 없습니다. 다른 관리자에게 요청하세요."),
+            "인사관리자 권한을 스스로 박탈할 순 없습니다. 인사관리자에 대한 권한 수정이 필요하다면 시스템관리자에게 문의하세요."),
+    SYSTEM_ACCOUNT_EDIT_FORBIDDEN(HttpStatus.FORBIDDEN,
+            "시스템 관리자 계정은 시스템 관리자만 수정할 수 있습니다."),
 
     // 부서
     DEPARTMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "부서를 찾을 수 없습니다."),

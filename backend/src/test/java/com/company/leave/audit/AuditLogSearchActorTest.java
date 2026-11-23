@@ -14,6 +14,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,9 @@ import org.junit.jupiter.api.Test;
  */
 @DisplayName("이벤트 로그 검색어의 사용자")
 class AuditLogSearchActorTest {
+
+    /** 조회 기간(사용자 조건만 보므로 아무 기간이나 된다) */
+    private static final AuditLogPeriod PERIOD = new AuditLogPeriod(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 30));
 
     private static final List<EmployeeText> EMPLOYEES = List.of(
             new EmployeeText(7L, "홍길동", "hong@company.com", null),
@@ -47,23 +51,12 @@ class AuditLogSearchActorTest {
         doReturn(actorId).when(root).get("actorId");
     }
 
-    // 이름 일부로 찾던 것을 그대로 쓰게 한다: 이름이 맞는 직원이 처리한 기록
-    @Test
-    @DisplayName("이름 일부로 찾으면 그 직원이 처리한 기록을 찾는다")
-    void partialNameFindsRecordsByThatActor() {
-        // when: "길동" 으로 검색
-        AuditLogSearch.of("길동", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
-
-        // then: 홍길동(7)의 ID 로 찾는다
-        verify(actorId).in(Set.of(7L));
-    }
-
     // 로그인 기록 등에서 이메일로 찾던 경우도 남긴다
     @Test
     @DisplayName("이메일 일부로도 처리자를 찾는다")
     void partialEmailFindsActor() {
         // when: "kim@" 으로 검색
-        AuditLogSearch.of("kim@", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("kim@", EMPLOYEES, PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: 김철수(8)의 ID 로 찾는다
         verify(actorId).in(Set.of(8L));
@@ -74,17 +67,18 @@ class AuditLogSearchActorTest {
     @DisplayName("처리자 이름과 상세 칸은 글자로 찾지 않는다")
     void doesNotTextSearchActorNameOrDetail() {
         // when: 아무 단어로 검색
-        AuditLogSearch.of("홍길동", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("홍길동", EMPLOYEES, PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: actor_name·detail 칸은 꺼내지도 않는다
         verify(root, never()).get("actorName");
         verify(root, never()).get("detail");
     }
 
-    // 직원 계정에 대한 로그인 실패·차단은 처리자 ID 가 비어 있다(누가 입력했는지 모름). 암호화 전에는 사용자 칸 글자로
+    // 이름 일부로 찾던 것을 그대로 쓰게 한다: 이름이 맞는 직원이 처리한 기록.
+    // 또 직원 계정에 대한 로그인 실패·차단은 처리자 ID 가 비어 있다(누가 입력했는지 모름). 암호화 전에는 사용자 칸 글자로
     // 찾혔으므로, 그 계정을 남긴 대상 ID 로 찾아야 "누가 내 계정에 로그인하려 했나"를 다시 볼 수 있다(2026-10-30)
     @Test
-    @DisplayName("이름으로 찾으면 그 직원 계정에 대한 로그인 실패 기록도 대상 ID 로 찾는다")
+    @DisplayName("이름 일부로 찾으면 그 직원이 처리한 기록과 그 직원 계정에 대한 로그인 실패 기록을 함께 찾는다")
     void nameSearchAlsoFindsLoginFailuresByTargetId() {
         // given: 대상 ID 칸
         @SuppressWarnings("unchecked")
@@ -92,9 +86,9 @@ class AuditLogSearchActorTest {
         doReturn(entityId).when(root).get("entityId");
 
         // when: "길동" 으로 검색
-        AuditLogSearch.of("길동", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("길동", EMPLOYEES, PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
 
-        // then: 처리자 ID 7, 그리고 로그인 기록의 대상 ID "7"
+        // then: 홍길동(7)이 처리한 기록(처리자 ID 7), 그리고 로그인 기록의 대상 ID "7"
         verify(actorId).in(Set.of(7L));
         verify(entityId).in(List.of("7"));
         verify(cb).equal(any(), eq("LOGIN"));
@@ -105,7 +99,7 @@ class AuditLogSearchActorTest {
     @DisplayName("맞는 직원이 없으면 처리자 조건을 넣지 않는다")
     void addsNoActorConditionWhenNoEmployeeMatches() {
         // when: 아무 직원과도 맞지 않는 단어
-        AuditLogSearch.of("없는사람", EMPLOYEES).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("없는사람", EMPLOYEES, PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: 처리자 ID 조건 없음
         verify(root, never()).get("actorId");

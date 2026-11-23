@@ -41,6 +41,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -77,7 +78,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 @DisplayName("연차 사용 현황 엑셀")
 class LeaveReportServiceTest {
 
-    private static final LocalDate TODAY = LocalDate.now();
+    /** 서비스와 같은 서울 기준 오늘(PC 시간대가 달라도 날짜가 어긋나지 않게) */
+    private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Asia/Seoul"));
     /** 2024년: 1월 1일 ~ 12월 31일 기간 */
     private static final LeavePeriodCalculator.Period Y2024 =
             new LeavePeriodCalculator.Period(2024, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31));
@@ -300,9 +302,8 @@ class LeaveReportServiceTest {
         assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(FIRST_ROW, FIRST_ROW + 1, 2, 2));
     }
 
-    // 2026-10-27 사용자 요청: 양식의 옅은 아래 선만으로는 격자가 안 보여 표의 모든 칸에 상하좌우 가는 선. 이어서 "양식 표 디자인은
-    // 없애지 말라"는 결정으로 선 색은 양식 그대로(표 줄 옅은 회색, 팀 묶음 끝 진한 회색, 머리줄 아래 남색, 사용일 칸 파랑).
-    // 합친 칸(팀·사유·사용 기간)은 안쪽 칸까지 서식을 넣어야 바깥 테두리가 끊기지 않는다.
+    // 2026-10-27 사용자 요청: 양식의 옅은 아래 선만으로는 격자가 안 보여 표의 모든 칸에 상하좌우 가는 선(선 색은 아래 바깥 테두리
+    // 테스트가 본다). 합친 칸(팀·사유·사용 기간)은 안쪽 칸까지 서식을 넣어야 바깥 테두리가 끊기지 않는다.
     @Test
     @DisplayName("표의 모든 칸은 상하좌우 가는 테두리다")
     void allTableCellsHaveThinBordersOnAllSides() throws IOException {
@@ -335,25 +336,24 @@ class LeaveReportServiceTest {
                 {sick + 1, B + 2}, {sick + 2, B + 1}, {sick + 2, B + 7}}) {
             assertThat(borders(personal, at[0], at[1])).as("직원 %s", java.util.Arrays.toString(at)).containsOnly(BorderStyle.THIN);
         }
-        // then: 안쪽 선 색(위·아래·왼쪽·오른쪽)은 양식 그대로: 표 줄 옅은 회색, 팀 묶음 끝 아래 진한 회색, 머리줄 아래 남색,
-        // 사용일 칸 파랑
-        assertThat(borderColors(summary, FIRST_ROW, 3)).containsExactly("FFD5DCE6", "FFD5DCE6", "FFD5DCE6", "FFD5DCE6");
-        assertThat(borderColors(summary, FIRST_ROW + 1, 2)).as("합친 팀 칸 아래").element(1).isEqualTo("FF7F8FA6");
-        assertThat(borderColors(summary, HEADER_ROW, 3)).element(1).isEqualTo("FF0E1D36");
-        assertThat(borderColors(summary, FIRST_ROW, FIRST_DAY_COL)).containsOnly("FF9FB8DE");
     }
 
     // 2026-10-27 사용자 요청: 표가 어디서 어디까지인지 구분되게 표(머리줄 ~ 마지막 줄)의 바깥 테두리만 조금 진한 선.
+    // 안쪽 선 색은 "양식 표 디자인은 없애지 말라"는 결정으로 양식 그대로(표 줄 옅은 회색, 팀 묶음 끝 진한 회색, 머리줄 아래 남색,
+    // 사용일 칸 파랑). 팀 묶음 끝 선은 바깥 테두리와 색이 같아, 표 마지막 줄이 아닌 팀 끝 줄로 따로 본다.
     @Test
     @DisplayName("표마다 바깥 테두리는 조금 진한 선이고 안쪽은 양식 선 그대로다")
     void tableOutlineIsDarkerAndInnerLinesMatchTemplate() throws IOException {
-        // given: 직원 두 명(같은 팀), 한 명은 7/1 연차
+        // given: 개발팀 둘(가온은 7/1 연차) 뒤에 QA 한 명: 개발팀 끝 줄이 표의 마지막 줄이 아니다
         Department devTeam = department(1L, "개발팀", null, 0);
+        Department qa = department(2L, "QA", null, 1);
         Employee kaon = employee(1L, "가온", devTeam);
         Employee narae = employee(2L, "나래", devTeam);
+        Employee qaMember = employee(3L, "큐에이", qa);
         when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
                 new LeaveBalanceService.PeriodBalance(kaon, Y2024, balance(1L, "15", "1")),
-                new LeaveBalanceService.PeriodBalance(narae, Y2024, balance(2L, "15", "0"))));
+                new LeaveBalanceService.PeriodBalance(narae, Y2024, balance(2L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(qaMember, Y2024, balance(3L, "15", "0"))));
         givenHolidays();
         givenApproved(request(kaon, annual, LocalDate.of(2024, 7, 1), LocalDate.of(2024, 7, 1), "1", "1"));
 
@@ -368,9 +368,15 @@ class LeaveReportServiceTest {
         // then: 요약 표 네 모서리(머리줄 위·왼쪽, 마지막 줄 아래·오른쪽)는 진한 선, 안쪽 칸은 옅은 선
         assertThat(borderColors(summary, HEADER_ROW, B)).as("왼쪽 위 칸").containsExactly(darkLine, "FF0E1D36", darkLine, lightLine);
         assertThat(borderColors(summary, FIRST_ROW, B)).as("왼쪽 변").element(2).isEqualTo(darkLine);
-        assertThat(borderColors(summary, FIRST_ROW + 1, lastDay)).as("오른쪽 아래 칸").containsExactly(
+        assertThat(borderColors(summary, FIRST_ROW + 2, lastDay)).as("오른쪽 아래 칸").containsExactly(
                 "FF9FB8DE", darkLine, "FF9FB8DE", darkLine);
         assertThat(borderColors(summary, FIRST_ROW, 3)).as("안쪽 칸").containsOnly(lightLine);
+        // then: 안쪽 선: 개발팀 끝 줄(표 중간) 아래만 진한 회색, 머리줄 아래 남색, 사용일 칸 파랑
+        assertThat(borderColors(summary, FIRST_ROW + 1, 3)).as("팀 묶음 끝 줄").containsExactly(
+                lightLine, darkLine, lightLine, lightLine);
+        assertThat(borderColors(summary, FIRST_ROW + 1, 2)).as("합친 팀 칸 아래").element(1).isEqualTo(darkLine);
+        assertThat(borderColors(summary, HEADER_ROW, 3)).element(1).isEqualTo("FF0E1D36");
+        assertThat(borderColors(summary, FIRST_ROW, FIRST_DAY_COL)).containsOnly("FF9FB8DE");
         // then: 아래 경조사 표(내역 없음)도 머리줄 위·마지막 줄 아래가 진한 선
         int condolence = titleRow(summary, LeaveReportService.CONDOLENCE_TITLE);
         assertThat(borderColors(summary, condolence + 1, B + 2)).element(0).isEqualTo(darkLine);
@@ -654,7 +660,7 @@ class LeaveReportServiceTest {
         assertThat(b).isEqualTo("마_t바_부서 없음");
     }
 
-    // 양식은 25칸이지만 장기 사용자가 있으면 26번째 날부터 잘리면 안 된다. 번호·필터·수식 범위도 함께 늘어야 한다.
+    // 양식은 25칸이지만 장기 사용자가 있으면 26번째 날부터 잘리면 안 된다. 번호·수식 범위도 함께 늘어야 한다.
     @Test
     @DisplayName("사용일이 25일보다 많으면 칸을 그만큼 늘린다")
     void widensUsageColumnsBeyond25Days() throws IOException {

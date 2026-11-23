@@ -356,6 +356,26 @@ class LeaveRequestServiceManyTest {
         assertThat(requests).isEmpty();
     }
 
+    // 한 번 신청에 받는 묶음은 31개까지다(화면 달력엔 이 제한이 없어 API 가 막는다). 따로 낸 신청과는 합쳐 세지 않는다.
+    // 32번째 묶음에서 앞 31건만 저장되면 안 되고 통째로 거부해야 한다.
+    @Test
+    @DisplayName("한 번에 32묶음을 신청하면 통째로 거부하고 하나도 저장하지 않는다")
+    void rejectsMoreThanMaxSpansInOneRequest() {
+        // given: 이틀 간격 하루짜리 32묶음(31묶음 한도 + 1)
+        DateSpan[] spans = java.util.stream.IntStream.range(0, DateSpan.MAX_SPANS + 1)
+                .mapToObj(i -> span(monday.plusDays(2L * i), monday.plusDays(2L * i)))
+                .toArray(DateSpan[]::new);
+
+        // when & then: "한 번에 최대 31묶음까지 신청할 수 있습니다."
+        assertThatThrownBy(() -> service.createMany(10L, manyRequest(ANNUAL_ID, spans)))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(ex.getMessage()).isEqualTo("한 번에 최대 31묶음까지 신청할 수 있습니다.");
+                });
+        // then: 하나도 저장되지 않음
+        assertThat(requests).isEmpty();
+    }
+
     // 한 휴가가 여러 금지 묶음에 걸쳐도 반려·알림은 한 번만이어야 한다(묶음마다 처리하면 중복 처리).
     @Test
     @DisplayName("금지 기간 여러 묶음에 걸친 휴가는 한 번만 처리하고 유지 목록에 남기지 않는다")

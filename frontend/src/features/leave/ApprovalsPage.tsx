@@ -25,7 +25,8 @@ import {
   TableHeader,
   TableRow,
   SortableTableHead,
-  TABLE_WRAP_TEXT,
+  TABLE_STICKY_ACTION_CELL,
+  TABLE_STICKY_ACTION_HEAD,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { useTableSort } from "@/lib/useTableSort";
@@ -66,6 +67,21 @@ function summary(r: LeaveRequest): string {
 /** 구분: "연차 신청", "공가 신청", "연차 취소 요청" */
 function kindLabel(r: LeaveRequest): string {
   return `${r.leaveTypeName} ${r.status === "CANCEL_REQUESTED" ? "취소 요청" : "신청"}`;
+}
+
+/** 구분 칸에 마우스를 올리면 보이는 전체 글(칸이 좁아 말줄임될 때): "경조사 휴가 신청 · 규정" */
+function kindTitle(r: LeaveRequest): string {
+  return r.specialRuleName ? `${kindLabel(r)} · ${formatSpecialRule(r)}` : kindLabel(r);
+}
+
+/** 기간 칸: 하루면 그날, 여러 날이면 "시작 ~ 끝" */
+function periodText(r: LeaveRequest): string {
+  return r.startDate === r.endDate ? r.startDate : `${r.startDate} ~ ${r.endDate}`;
+}
+
+/** 사유 칸: 취소 요청이면 취소 사유 */
+function reasonText(r: LeaveRequest): string | null {
+  return (r.status === "CANCEL_REQUESTED" ? r.cancelReason : r.reason) ?? null;
 }
 
 type KindFilter = "ALL" | "PENDING" | "CANCEL_REQUESTED";
@@ -218,17 +234,20 @@ export default function ApprovalsPage() {
           <Card>
             <CardContent className="p-0">
               <PagedTableBox paged={totalPages > 1}>
-              {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서·날짜가 아래로 꺾여 줄이 높아지던 것) */}
-              <Table className="whitespace-nowrap">
+              {/* 한 줄로 두고 좁으면 좌우로 민다(창을 줄이면 이름·부서·날짜가 아래로 꺾여 줄이 높아지던 것).
+                  칸 너비는 고정(table-fixed)이고 남는 폭은 사유가 쓴다: 메뉴와 두 번째 사이드바를 다 펼친 1440px 화면에서도
+                  결재 버튼까지 가로 스크롤 없이 보이게 칸 여백을 줄이고, 넘치는 글은 말줄임(…)·마우스를 올리면 전체(2026-11-23).
+                  그보다 좁아 표가 밀려도 결재 칸은 오른쪽에 붙어 늘 보인다 */}
+              <Table className="min-w-[880px] table-fixed whitespace-nowrap [&_td]:px-2 [&_th]:px-2">
                 <TableHeader>
                   <TableRow>
-                    <SortableTableHead sortKey="kind" sort={sort} onSort={toggle}>구분</SortableTableHead>
-                    <SortableTableHead sortKey="employee" sort={sort} onSort={toggle}>신청자</SortableTableHead>
-                    <SortableTableHead sortKey="department" sort={sort} onSort={toggle}>부서</SortableTableHead>
-                    <SortableTableHead sortKey="period" sort={sort} onSort={toggle}>기간</SortableTableHead>
-                    <SortableTableHead sortKey="days" sort={sort} onSort={toggle}>일수</SortableTableHead>
+                    <SortableTableHead sortKey="kind" sort={sort} onSort={toggle} className="w-[11.5rem]">구분</SortableTableHead>
+                    <SortableTableHead sortKey="employee" sort={sort} onSort={toggle} className="w-[4.5rem]">신청자</SortableTableHead>
+                    <SortableTableHead sortKey="department" sort={sort} onSort={toggle} className="w-[5.5rem]">부서</SortableTableHead>
+                    <SortableTableHead sortKey="period" sort={sort} onSort={toggle} className="w-40 2xl:w-[11.5rem]">기간</SortableTableHead>
+                    <SortableTableHead sortKey="days" sort={sort} onSort={toggle} className="w-28 2xl:w-32">일수</SortableTableHead>
                     <SortableTableHead sortKey="reason" sort={sort} onSort={toggle}>사유</SortableTableHead>
-                    <TableHead className="text-right">결재</TableHead>
+                    <TableHead className={cn("w-[12.25rem] text-right", TABLE_STICKY_ACTION_HEAD)}>결재</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -254,65 +273,69 @@ export default function ApprovalsPage() {
                           }
                         }}
                       >
-                        <TableCell>
-                          {/* 한 줄로(휴대폰에서도 "본인 신청"이 아랫줄로 내려가지 않게, 표는 좌우로 민다) */}
-                          <div className="flex items-center gap-2 whitespace-nowrap">
+                        <TableCell title={kindTitle(r)}>
+                          {/* 한 줄로(휴대폰에서도 "본인 신청"이 아랫줄로 내려가지 않게, 표는 좌우로 민다). 칸보다 길면 종류·규정 글자를 줄인다 */}
+                          <div className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
                             {isRecent(r) && (
-                              <Badge title="들어온 지 24시간이 안 된 요청입니다">최신</Badge>
+                              <Badge className="shrink-0" title="들어온 지 24시간이 안 된 요청입니다">최신</Badge>
                             )}
-                            <span className="inline-flex items-center gap-2 whitespace-nowrap font-medium">
+                            <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap font-medium">
                               <span
                                 className="inline-block h-3 w-3 shrink-0 rounded-full"
                                 style={{ backgroundColor: r.leaveTypeColor }}
                               />
-                              <span className={r.status === "CANCEL_REQUESTED" ? "text-destructive" : undefined}>
+                              <span className={cn("truncate", r.status === "CANCEL_REQUESTED" && "text-destructive")}>
                                 {kindLabel(r)}
                               </span>
                             </span>
                             {r.specialRuleName && (
-                              <span className="text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
+                              <span className="min-w-0 truncate text-xs text-muted-foreground" title={specialRuleTitle(r)}>{formatSpecialRule(r)}</span>
                             )}
                             {r.ownRequest && (
-                              <Badge variant="warning" title="결재자 본인의 신청입니다(자가 승인)">
+                              <Badge variant="warning" className="shrink-0" title="결재자 본인의 신청입니다(자가 승인)">
                                 본인 신청
                               </Badge>
                             )}
                           </div>
                           {r.approvalWarning && (
-                            <p className={cn("mt-1 text-xs text-amber-700", TABLE_WRAP_TEXT)}>⚠ {r.approvalWarning}</p>
+                            <p className="mt-1 whitespace-normal text-xs text-amber-700">⚠ {r.approvalWarning}</p>
                           )}
                         </TableCell>
-                        <TableCell className="font-medium">{r.employeeName}</TableCell>
-                        <TableCell>{r.departmentName ?? "-"}</TableCell>
+                        <TableCell className="truncate font-medium" title={r.employeeName}>{r.employeeName}</TableCell>
+                        <TableCell className="truncate" title={r.departmentName ?? undefined}>{r.departmentName ?? "-"}</TableCell>
+                        <TableCell className="truncate" title={periodText(r)}>{periodText(r)}</TableCell>
                         <TableCell>
-                          {r.startDate}
-                          {r.startDate !== r.endDate && ` ~ ${r.endDate}`}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="secondary">{formatLeaveAmount(r)}</Badge>
-                          {r.forfeitedDays > 0 && (
-                            <span className="ml-2 text-xs text-muted-foreground">
-                              연차 {formatDays(r.forfeitedDays)}일 소멸
-                            </span>
-                          )}
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Badge variant="secondary" className="max-w-full" title={formatLeaveAmount(r)}>
+                              <span className="truncate">{formatLeaveAmount(r)}</span>
+                            </Badge>
+                            {r.forfeitedDays > 0 && (
+                              <span className="min-w-0 truncate text-xs text-muted-foreground">
+                                연차 {formatDays(r.forfeitedDays)}일 소멸
+                              </span>
+                            )}
+                          </div>
                           {formatPeriodSplit(r) && (
-                            <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{formatPeriodSplit(r)}</p>
+                            <p className="mt-1 truncate text-xs text-muted-foreground" title={formatPeriodSplit(r) ?? undefined}>
+                              {formatPeriodSplit(r)}
+                            </p>
                           )}
                         </TableCell>
-                        <TableCell className="max-w-[180px] truncate text-muted-foreground">
-                          {(r.status === "CANCEL_REQUESTED" ? r.cancelReason : r.reason) ?? "-"}
+                        <TableCell className="truncate text-muted-foreground" title={reasonText(r) ?? undefined}>
+                          {reasonText(r) ?? "-"}
                         </TableCell>
                         {/* 버튼은 각자 단계(승인 창·반려 사유)로 바로 연다: 줄 클릭으로 번지지 않게 */}
-                        <TableCell onClick={(e) => e.stopPropagation()}>
-                          {/* 두 버튼은 같은 너비: "승인"과 "취소 승인", "반려"와 "취소 반려"가 줄마다 들쭉날쭉하지 않게(2026-10-21 사용자 요청) */}
+                        <TableCell className={TABLE_STICKY_ACTION_CELL} onClick={(e) => e.stopPropagation()}>
+                          {/* 두 버튼은 같은 너비: "승인"과 "취소 승인", "반려"와 "취소 반려"가 줄마다 들쭉날쭉하지 않게(2026-10-21 사용자 요청).
+                              칸 폭을 줄이려고 버튼 안 여백과 아이콘 간격만 좁혔다(2026-11-23) */}
                           <div className="flex justify-end gap-1">
-                            <Button size="sm" className="w-[6.5rem]" onClick={() => setDeciding({ req: r, step: "review" })}>
+                            <Button size="sm" className="w-[5.5rem] gap-1 px-2" onClick={() => setDeciding({ req: r, step: "review" })}>
                               <Check className="h-4 w-4" /> {isCancelRequest(r) ? "취소 승인" : "승인"}
                             </Button>
                             <Button
                               size="sm"
                               variant="outline"
-                              className="w-[6.5rem]"
+                              className="w-[5.5rem] gap-1 px-2"
                               onClick={() => setDeciding({ req: r, step: "reject" })}
                             >
                               <X className="h-4 w-4" /> {isCancelRequest(r) ? "취소 반려" : "반려"}
@@ -346,10 +369,10 @@ export default function ApprovalsPage() {
           </Card>
           <PageButtons page={currentPage} totalPages={totalPages} onChange={setPage} />
         </TabsContent>
-        {/* 휴직 결재(2026-11-19 사용자 요청으로 "휴직 목록"에서 이름만 바꿈): 휴가 목록과 같은 범위의 휴직 목록. 내가 결재할 수 있는 결재 대기 줄에는 승인·반려(예전 휴직 결재, 2026-11-19),
-            확정된 휴직의 기간 변경·취소 버튼은 인사관리자·시스템 관리자에게만 보인다 */}
+        {/* 휴직 결재(2026-11-19 사용자 요청으로 "휴직 목록"에서 이름만 바꿈): 휴가 목록과 같은 범위의 결재 대기 휴직 신청만(2026-11-23 사용자 요청,
+            휴가 결재·포상 결재와 같게). 내가 결재할 수 있는 줄에 승인·반려. 확정·반려·취소된 휴직은 관리 › 휴직 관리에서 본다 */}
         <TabsContent value="absence-list">
-          <AbsenceListTab active={tab === "absence-list"} />
+          <AbsenceListTab active={tab === "absence-list"} pendingOnly />
         </TabsContent>
       </Tabs>
 

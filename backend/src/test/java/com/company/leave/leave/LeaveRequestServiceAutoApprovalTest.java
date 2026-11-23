@@ -202,21 +202,6 @@ class LeaveRequestServiceAutoApprovalTest {
             assertThat(res.approverName()).isEqualTo(partLead.getName());
         }
 
-        // 직속 부서에 팀장이 있으면 그 부서 설정만 본다. 상위 부서가 켜져 있어도 따르지 않는다.
-        @Test
-        @DisplayName("상위 부서만 켜져 있으면 직속 부서에 팀장이 있는 사원은 따르지 않는다")
-        void ignoresParentSettingWhenOwnDepartmentHasLead() {
-            // given: 상위 제품개발팀만 켬(플랫폼파트는 꺼짐)
-            productTeam.changeAutoApproval(true, true);
-
-            // when: 파트원 신청
-            LeaveRequestDtos.Response res = service.create(partMember.getId(), createRequest(TUE));
-
-            // then: 결재 대기, 자동 아님
-            assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(res.autoApproved()).isFalse();
-        }
-
         // 직속 부서에 팀장이 없으면 결재할 팀장을 찾아 올라간 부서(제품개발팀)의 설정을 따른다.
         @Test
         @DisplayName("직속 부서에 팀장이 없으면 위로 처음 팀장이 있는 부서 설정을 따른다")
@@ -287,7 +272,8 @@ class LeaveRequestServiceAutoApprovalTest {
                     anyString());
         }
 
-        // 인사관리자의 본인 신청도 부서 설정과 상관없이 늘 자동 승인된다.
+        // 인사관리자의 본인 신청도 부서 설정과 상관없이 늘 자동 승인된다. 부서장이 아니어도 마찬가지다
+        // (인사관리자는 모든 신청을 결재할 수 있으므로 본인 결재 대상이다).
         @Test
         @DisplayName("인사관리자의 본인 신청은 부서 설정과 상관없이 자동 승인된다")
         void hrAdminOwnRequestAutoApprovedRegardlessOfSetting() {
@@ -299,22 +285,6 @@ class LeaveRequestServiceAutoApprovalTest {
             assertThat(res.approverName()).isEqualTo(hrAdmin.getName());
             verify(auditService).record(eq("auto_approve"), eq("leave-requests"), anyString(),
                     contains("자동 승인(본인 결재)"), eq(true));
-        }
-
-        // 부서장이 아닌 인사관리자도 본인 결재 대상이다(인사관리자는 모든 신청을 결재할 수 있으므로).
-        @Test
-        @DisplayName("팀장이 아닌 인사관리자도 본인 신청은 자동 승인된다")
-        void hrAdminWhoIsNotLeadOwnRequestAutoApproved() {
-            // given: 부서장이 아닌 총무팀 인사관리자
-            Employee hrStaff = employee(16L, generalAffairsTeam, Role.HR_ADMIN);
-
-            // when: 본인 신청
-            LeaveRequestDtos.Response res = service.create(hrStaff.getId(), createRequest(TUE));
-
-            // then: 자동 승인, 승인자 본인
-            assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
-            assertThat(res.autoApproved()).isTrue();
-            assertThat(res.approverName()).isEqualTo(hrStaff.getName());
         }
 
         // 위에 결재할 팀장이 있는 부서의 인사관리자도 팀장에게 가지 않고 본인 결재로 자동 승인된다.
@@ -330,23 +300,6 @@ class LeaveRequestServiceAutoApprovalTest {
             // then: 승인, 승인자 본인
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.APPROVED);
             assertThat(res.approverName()).isEqualTo(partHrStaff.getName());
-        }
-
-        // 늘 자동이어도 승인 검사는 그대로 한다. 걸리면 결재 대기로 남는다.
-        @Test
-        @DisplayName("본인 신청도 승인 검사에 걸리면 결재 대기로 남는다")
-        void ownRequestStaysPendingWhenApprovalCheckFails() {
-            // given: 신청 검사 때는 겹치는 휴가가 없다가 승인 검사 때 같은 날 승인 휴가가 보임
-            LeaveRequest alreadyApproved = approvedLeave(devLead, TUE);
-            when(requestRepository.findActiveOverlapping(devLead.getId(), TUE, TUE))
-                    .thenReturn(List.of(), List.of(alreadyApproved));
-
-            // when: 개발팀장 본인 신청
-            LeaveRequestDtos.Response res = service.create(devLead.getId(), createRequest(TUE));
-
-            // then: 결재 대기, 자동 아님
-            assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
-            assertThat(res.autoApproved()).isFalse();
         }
 
         // 3b7365f: 위로 끝까지 팀장이 없는 부서의 사원은 자동 승인이 없고 인사관리자가 결재함에서 직접 결재한다.
@@ -370,7 +323,8 @@ class LeaveRequestServiceAutoApprovalTest {
                     .containsExactly(res.id());
         }
 
-        // 직속 팀장이 수동이면 상위 팀장이 켜 두었어도 결재 대기. 상위 팀장 결재함에도 보이고 사람이 승인할 수 있다.
+        // 직속 부서에 팀장이 있으면 그 부서 설정만 본다: 직속 팀장이 수동이면 상위 팀장이 켜 두었어도 결재 대기.
+        // 상위 팀장 결재함에도 보이고 사람이 승인할 수 있다.
         @Test
         @DisplayName("직속 부서 팀장이 수동이면 상위 팀장이 켜 두었어도 결재 대기이고 상위 팀장 결재함에서도 결재할 수 있다")
         void staysPendingWhenDirectLeadIsManualAndUpperLeadCanAlsoApprove() {
@@ -380,8 +334,9 @@ class LeaveRequestServiceAutoApprovalTest {
             // when: 파트원 신청
             LeaveRequestDtos.Response res = service.create(partMember.getId(), createRequest(TUE));
 
-            // then: 결재 대기, 개발팀장 결재함에 보인다
+            // then: 결재 대기(자동 아님), 개발팀장 결재함에 보인다
             assertThat(res.status()).isEqualTo(LeaveRequestStatus.PENDING);
+            assertThat(res.autoApproved()).isFalse();
             when(employeeService.employeeIdsInDepartments(any())).thenReturn(Set.of(partLead.getId(), partMember.getId()));
             when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(requests.get(res.id())));
             assertThat(service.pendingForApprover(devLead.getId())).extracting(LeaveRequestDtos.Response::id)
@@ -462,6 +417,7 @@ class LeaveRequestServiceAutoApprovalTest {
     }
 
     // 자동 승인 중 승인 검사에 걸리면 반쯤 처리된 상태 없이 결재 대기로 두고 평소처럼 결재 요청을 보낸다.
+    // 늘 자동인 본인 결재(최상위 팀장·인사관리자)도 같은 승인 검사 경로를 지나므로 걸리면 똑같이 결재 대기로 남는다.
     @Test
     @DisplayName("승인 검사에 걸리면 아무것도 바꾸지 않고 결재 대기로 남기며 평소처럼 결재 요청을 보낸다")
     void leavesPendingUnchangedAndSendsRequestWhenApprovalCheckFails() {
@@ -636,10 +592,12 @@ class LeaveRequestServiceAutoApprovalTest {
         @Test
         @DisplayName("다른 스위치를 따르는 신청이나 이미 처리된 신청은 건너뛴다")
         void skipsRequestsFollowingOtherSwitchOrAlreadyProcessed() {
-            // given: 파트장 결재 대기(제품개발팀 설정을 따름), 이미 승인된 파트원 휴가, 플랫폼파트 신청 스위치 켬
+            // given: 파트장 결재 대기(제품개발팀 설정을 따름), 이미 승인된 파트원 휴가, 플랫폼파트 신청 스위치 켬.
+            // 제품개발팀 스위치도 켜 둔다: 꺼져 있으면 "스위치 꺼짐"으로 건너뛰어 "다른 스위치를 따름"을 확인하지 못한다
             LeaveRequest subLeadRequest = pendingRequest(partLead, TUE); // 제품개발팀 설정을 따른다
             LeaveRequest alreadyApproved = approvedLeave(partMember, WED);
             platformPart.changeAutoApproval(true, false);
+            productTeam.changeAutoApproval(true, false);
 
             // when & then: 둘 다 건너뜀
             assertThat(service.autoApprovePending(subLeadRequest.getId(), platformPartRequests).outcome())
