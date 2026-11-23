@@ -49,6 +49,8 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - To run a second backend next to the user's 8080 for verification, use `SERVER_PORT=18080` and set `CORS_ORIGINS` to include the extra Vite origin.
 - Vite listens on all interfaces (`server.host: true`) so phones on the LAN can test. The proxy rewrites `Origin` to localhost. Verification copies of `vite.config.ts` should set `host: false`.
 - Shell edits can leave the user's long-running Vite (5173) on stale code. This happens with `sed -i`, `mv`, or several quick edits to one file. Re-save the file afterwards, then check what is actually served with `curl http://localhost:5173/src/...`.
+- Worktrees (`.claude/worktrees/`) usually link `frontend/node_modules` to main's as a junction. Before `git worktree remove`, drop the junction alone with `cmd /c rmdir <worktree>\frontend\node_modules`, so main's `node_modules` is not deleted with it; stop Gradle first (`gradlew --stop`). If removal fails with "Filename too long", delete with `cmd /c rmdir /s /q "\\?\<absolute path>"`, then `git worktree prune`.
+  - To build testenv from a worktree, copy main's `testenv/secrets/` into it first. Otherwise `setup.ps1` creates new secrets and the backend cannot reach the existing DB.
 
 ## Architecture
 
@@ -254,16 +256,15 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 ## Docs to keep in sync
 
 - `docs/policy/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
-- The developer document is `docs/developer/developer-reference.html` (since 2026-10-30). A separate "개발자 문서 작성" session maintains it, and the user asks that session to update it. Don't edit it from other work; when a mechanism or its values change, tell the user what that session should add. `developer-guide.md` and `topics/*.md` are the older versions and are no longer updated (the user plans new md docs based on the HTML). The user deleted `developer-handbook.html` (2026-11-09).
+- The developer document is `docs/developer/developer-reference.html` (since 2026-10-30). There is no separate doc session any more: work that changes a mechanism or its values also updates the matching chapter, in formal prose, without date or review-ID tags, and checks for duplicate ids and broken `#` links afterwards. `developer-guide.md` and `topics/*.md` are the older versions and are no longer updated (the user plans new md docs based on the HTML). The user deleted `developer-handbook.html` (2026-11-09).
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
 - `docs/decisions/2026-10-14-security-review.md`: security review items (H/M/L numbers are IDs local to that review).
   - When an item is fixed or decided, add a row to its 결정·진행 table with the commit.
   - The old checklist `docs/security/todoList.md` was moved to Notion and dropped (2026-10-28 user decision). Don't recreate it or link to it.
-- `docs/decisions/2026-11-19-fable-review.md`: 2026-11-19 static review (code L1–L5, doc A/B/C). After its fixes are merged, run the vulnerability review once more (user, 2026-11-19).
+- `docs/decisions/2026-11-19-fable-review.md`: 2026-11-19 static review (code L1–L5, doc A/B/C). Its fixes are merged; the follow-up static review (code, vulnerabilities, docs, all non-Docker checks) was handed to the review session on 2026-11-23 and reports to `docs/decisions/2026-11-23-static-review.md`.
   - Developer-reference items (B2, B3, B5, B7, C) go to the developer-doc session.
 - `docs/decisions/2026-11-03-zap-active-scan.md`: ZAP findings (Z1…), the scan log, false positives and items left as is with reasons, and what ZAP can't see (login endpoint, access logs, SMTP).
 - `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
-- `docs/testing/functional-test-checklist*.md`: manual test checklists the user ticks on testenv. Add items for new user-visible behavior.
 - `docs/SESSION.md`, if present, is a temporary hand-off note for continuing work.
 
 ## Repo rules
