@@ -247,6 +247,26 @@ class RestoreServiceTest {
         assertThat(dir.toFile().list()).containsExactly(NAME); // 임시 SQL 파일 정리
     }
 
+    // 2026-11-23 정적 점검 L1: 복원 전 백업 뒤 Flyway 가 실패하면 DB 는 지난해 백업 내용일 수 있어 올해 이벤트 로그 칸이 없다.
+    // 예전에는 성공 경로에서만 칸을 확인해, 실패 기록과 그 뒤 기록이 모두 저장되지 않았다. 실패 기록보다 먼저 칸을 확인해야 한다
+    @Test
+    @DisplayName("복원 뒤 마이그레이션이 실패해도 실패 기록 전에 이벤트 로그 칸을 확인한다")
+    void migrationFailureEnsuresAuditPartitionsBeforeRecordingFailure() {
+        // given: 덤프는 들어갔지만 Flyway 마이그레이션이 실패
+        when(migrator.migrate()).thenThrow(new IllegalStateException("Validate failed"));
+
+        // when & then: 복원 실패, 복원 전 백업으로 되돌릴 수 있다는 안내
+        assertThatThrownBy(() -> service.restore(NAME, Source.BACKUP, 1L, "관리자"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BACKUP_RESTORE_FAILED));
+
+        // then: 칸 확인 → 실패 기록 순서, 점검 모드는 풀렸다
+        InOrder order = inOrder(partitions, audit);
+        order.verify(partitions).ensureQuietly();
+        order.verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null), anyString(), eq(false));
+        assertThat(maintenance.isActive()).isFalse();
+    }
+
     // 파일이 깨졌거나 바뀌었으면 복원 전에 알아야 한다. 확인 단계에서 거절하면 점검 모드·복원 전 백업 비용도 들지 않는다.
     @Test
     @DisplayName("체크섬이 다르면 복원 전 백업도 만들지 않고 거부한다")
@@ -490,6 +510,8 @@ class RestoreServiceTest {
         assertThat(calls).containsExactly("pg_restore --list, maintenance=false", "pre-restore backup, maintenance=true");
         verify(migrator, never()).migrate();
         assertThat(maintenance.isActive()).isFalse();
+        // then: DB 를 건드리지 않았으니 이벤트 로그 칸도 확인하지 않는다
+        verify(partitions, never()).ensureQuietly();
         verify(audit).record(eq(1L), eq("관리자"), eq("restore"), eq("backups"), eq(null), anyString(), anyBoolean());
     }
 

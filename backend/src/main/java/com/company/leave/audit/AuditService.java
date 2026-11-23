@@ -17,34 +17,64 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AuditService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuditService.class);
 
     private final AuditLogRepository auditLogRepository;
     private final EmployeeRepository employeeRepository;
     /** 조회 기간의 "오늘"(한국 날짜). 테스트는 고정 시계를 넣는다 */
     private final Clock clock;
+    /**
+     * 기록 한 건을 저장하는 별도 트랜잭션(REQUIRES_NEW). 부르는 쪽 트랜잭션과 따로 커밋해 실패 이벤트도 남고, 기록 저장이
+     * 실패해도 부르는 쪽 트랜잭션은 rollback-only 가 되지 않는다. {@link #saveSafely} 참고
+     */
+    private final TransactionOperations writeTx;
 
     @Autowired
-    public AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository) {
+    public AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository,
+                        PlatformTransactionManager transactionManager) {
+        this(auditLogRepository, employeeRepository, Clock.system(AuditLogPeriod.ZONE), requiresNew(transactionManager));
+    }
+
+    /** 테스트용: 트랜잭션 없이 저장소를 바로 부른다 */
+    AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository) {
         this(auditLogRepository, employeeRepository, Clock.system(AuditLogPeriod.ZONE));
     }
 
+    /** 테스트용: 고정 시계, 트랜잭션 없음 */
     AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository, Clock clock) {
+        this(auditLogRepository, employeeRepository, clock, TransactionOperations.withoutTransaction());
+    }
+
+    AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository, Clock clock,
+                 TransactionOperations writeTx) {
         this.auditLogRepository = auditLogRepository;
         this.employeeRepository = employeeRepository;
         this.clock = clock;
+        this.writeTx = writeTx;
+    }
+
+    private static TransactionOperations requiresNew(PlatformTransactionManager transactionManager) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
     }
 
     /**
      * 현재 인증 사용자를 actor로 감사 로그를 기록.
-     * 실패 이벤트도 남길 수 있도록 별도 트랜잭션(REQUIRES_NEW)으로 커밋한다.
+     * 실패 이벤트도 남길 수 있도록 별도 트랜잭션(REQUIRES_NEW)으로 커밋한다. 저장이 실패해도 던지지 않는다({@link #saveSafely}).
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String action, String entityType, String entityId,
                        String detail, boolean success) {
         Long actorId = null;
@@ -56,14 +86,33 @@ public class AuditService {
         } catch (RuntimeException ignored) {
             // 인증 컨텍스트가 없는 경우(배치/로그인 이전) SYSTEM 으로 기록
         }
-        save(actorId, actorName, action, entityType, entityId, detail, success);
+        saveSafely(actorId, actorName, action, entityType, entityId, detail, success);
     }
 
-    /** actor를 명시적으로 지정해 기록 (예: 로그인 성공/실패). */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /** actor를 명시적으로 지정해 기록 (예: 로그인 성공/실패). 저장이 실패해도 던지지 않는다({@link #saveSafely}). */
     public void record(Long actorId, String actorName, String action, String entityType,
                        String entityId, String detail, boolean success) {
-        save(actorId, actorName, action, entityType, entityId, detail, success);
+        saveSafely(actorId, actorName, action, entityType, entityId, detail, success);
+    }
+
+    /**
+     * 별도 트랜잭션으로 저장하고, 저장·커밋이 실패해도 부르는 쪽으로 던지지 않는다(2026-11-23 정적 점검 L1, 사용자 결정:
+     * 기록이 실패해도 요청은 그대로 진행). 예전에는 던졌고, 올해 이벤트 로그 칸(V39 연도별 칸, DEFAULT 칸 없음)이 없으면
+     * "로그인 성공" 기록이 실패해 로그인 자체가 500 이 됐다.
+     * <p>트랜잭션 경계 밖에서 잡는다: 트랜잭션 안에서 저장소 예외를 잡고 넘기면 그 트랜잭션이 rollback-only 로 남아 커밋 때
+     * UnexpectedRollbackException 이 난다. 커밋 때 나는 예외도 여기서 잡힌다.
+     * <p>서버 로그에는 동작·대상 종류와 예외 클래스 이름만 남긴다. 처리자 이름·상세(개인정보)와 예외 원문(SQL·표 이름)은 넣지 않는다.
+     */
+    private void saveSafely(Long actorId, String actorName, String action, String entityType,
+                            String entityId, String detail, boolean success) {
+        try {
+            writeTx.executeWithoutResult(status ->
+                    save(actorId, actorName, action, entityType, entityId, detail, success));
+        } catch (RuntimeException ex) {
+            log.warn("[이벤트 로그] 기록을 저장하지 못했습니다(요청은 그대로 진행): 동작={}, 대상={}, 오류={}",
+                    fit(action, AuditLog.ACTION_LENGTH, ""), fit(entityType, AuditLog.ENTITY_TYPE_LENGTH, ""),
+                    ex.getClass().getName());
+        }
     }
 
     /**

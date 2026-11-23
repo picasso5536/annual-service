@@ -191,6 +191,12 @@ public class RestoreService {
             sessions = clearSessions();
         } catch (RuntimeException ex) {
             failure = ex;
+            if (pre != null) {
+                // 복원 전 백업 뒤에 실패하면(Flyway 실패 등) DB 가 백업 내용으로 바뀌었을 수 있다. 칸이 없는 채로 두면 아래 실패
+                // 기록과 그 뒤 로그인 기록이 저장되지 않으므로 여기서도 칸을 확인한다. 점검 모드가 풀리기 전, 실패 기록을 쓰기 전이다
+                // (2026-11-23 정적 점검 L1). 이미 있으면 아무것도 하지 않고, 실패해도 던지지 않는다
+                auditPartitions.ensureQuietly();
+            }
         } finally {
             maintenance.end();
         }
