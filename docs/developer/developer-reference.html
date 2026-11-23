@@ -684,7 +684,7 @@
 <rect class="a-purple" x="392" y="302" width="116" height="54" rx="6"/><text class="a-t" x="450" y="320" text-anchor="middle">실시간</text><text class="a-s" x="450" y="340" text-anchor="middle">SSE 신호</text>
 <rect class="a-purple" x="522" y="302" width="116" height="54" rx="6"/><text class="a-t" x="580" y="320" text-anchor="middle">메일 발송</text><text class="a-s" x="580" y="340" text-anchor="middle">커밋 뒤</text>
 <rect class="a-purple" x="652" y="302" width="116" height="54" rx="6"/><text class="a-t" x="710" y="320" text-anchor="middle">예약 작업</text><text class="a-s" x="710" y="340" text-anchor="middle">아래 5개</text>
-<text class="a-s" x="515" y="381" text-anchor="middle">예약: 공휴일 00:10 · 연차 부여 01:00 · 링크 정리 04:30 · 촉진 09:00 · 자동 백업</text>
+<text class="a-s" x="515" y="381" text-anchor="middle">예약: 공휴일 00:10 · 연차 부여 01:00(기본값) · 링크 정리 04:30 · 촉진 09:00 · 자동 백업</text>
 <path class="a-ln" d="M768 322H812V250H824" marker-end="url(#a-arr)"/>
 <path class="a-ln" d="M580 356V366H812V338H824" marker-end="url(#a-arr)"/>
 <g clip-path="url(#a-in-backend)"><path class="a-ln-w" d="M768 322H812V250H824"/><path class="a-ln-w" d="M580 356V366H812V338H824"/></g>
@@ -731,7 +731,7 @@
   <li>비밀값 4개는 서버 <code>secrets/</code> 파일로 두고 backend 에만 넣는다. <code>master_key</code> 를 뺀 셋은 <code>ENC(…)</code> 암호문이다(<a href="#s4-1">4-1 장</a>).</li>
   <li>postgres 에는 DB 계정 값을 넘기지 않는다. 처음 DB 는 <code>setup.sh</code> 가 만든다(<a href="#s3-8">3-8 장</a>).</li>
   <li>백업은 호스트의 <code>backups/</code>(<code>.env</code> 의 <code>BACKUP_DIR</code>)에 저장된다.</li>
-  <li>backend 상태는 <code>docker ps</code> 에 healthy·unhealthy 로 보인다. 자동 재시작과 알림은 없다. 켜는 동안 5초마다 검사하는 설정(<code>--start-interval</code>)은 서버의 Docker Engine 이 25 이상일 때만 동작한다. 그보다 낮으면 이 설정은 무시되고 5분마다만 검사하므로, 켠 뒤 healthy 가 보이기까지 최대 5분 걸린다. backend 의 healthy 를 기다리는 컨테이너는 없어 설치·실행에는 영향이 없다.</li>
+  <li>backend 상태는 <code>docker ps</code> 에 healthy·unhealthy 로 보인다. unhealthy 가 돼도 다시 켜거나 알리지는 않는다(컨테이너가 죽으면 <code>restart: unless-stopped</code> 로 다시 켜진다). 켜는 동안 5초마다 검사하는 설정(<code>--start-interval</code>)은 서버의 Docker Engine 이 25 이상일 때만 동작한다. 그보다 낮으면 이 설정은 무시되고 5분마다만 검사하므로, 켠 뒤 healthy 가 보이기까지 최대 5분 걸린다. backend 의 healthy 를 기다리는 컨테이너는 없어 설치·실행에는 영향이 없다.</li>
   <li>backend 는 postgres 가 healthy 가 된 뒤에 켜진다.</li>
 </ul>
 
@@ -764,7 +764,7 @@
   <tr><td>버전 고정</td><td>보안 패치로 Tomcat 11.0.26, Jackson 3.1.7 / 2.21.7 을 <code>backend/build.gradle.kts</code> 에서 덮어쓴다. Boot 를 올려 관리 버전이 같거나 높아지면 이 세 줄을 지운다.</td></tr>
   <tr><td>테스트</td><td>JUnit 5, AssertJ, Mockito, Spring Security Test, Testcontainers(PostgreSQL), JaCoCo 0.8.13</td></tr>
   <tr><td rowspan="6">프런트엔드</td><td>React / TypeScript</td><td>React 18.3, TypeScript 5.7, Vite 6.0 (<code>vite-plugin-pwa</code> 포함). 이 표는 <code>package.json</code> 의 범위(^) 기준이며, 실제 설치 버전은 <code>package-lock.json</code> 을 본다</td></tr>
-  <tr><td>라우팅·상태</td><td>react-router-dom 6.30 (<code>createBrowserRouter</code>), TanStack Query 5.62 (서버 상태), zustand 5.0 (인증·점검·저장 안 한 변경·사이드바 접힘 상태)</td></tr>
+  <tr><td>라우팅·상태</td><td>react-router-dom 6.30 (<code>createBrowserRouter</code>), TanStack Query 5.62 (서버 상태), zustand 5.0 (인증·점검·저장 안 한 변경·사이드바 접힘·자동 로그아웃 남은 시간)</td></tr>
   <tr><td>HTTP</td><td>axios 1.20 (CSRF 쿠키 자동 처리)</td></tr>
   <tr><td>UI</td><td>Tailwind CSS 3.4, Radix UI 프리미티브(shadcn 방식), lucide-react 아이콘, FullCalendar 6.1, recharts 2.15</td></tr>
   <tr><td>폼</td><td>react-hook-form 7.54 + zod 3.24</td></tr>
@@ -885,6 +885,7 @@
   <tr><td class="nowrap"><code>-SkipBuild</code></td><td>코드가 바뀌지 않았을 때. 지난번 jar 를 그대로 써서 빠르다.</td></tr>
   <tr><td class="nowrap"><code>-Reset</code></td><td>DB·백업·메일을 모두 지우고 처음부터(테스트 데이터를 다시 넣는다). 마스터 키 파일은 지우지 않는다.</td></tr>
   <tr><td class="nowrap"><code>-Lan</code></td><td>휴대폰 등 사내망에서도 접속할 때. 끝에 <code>http://&lt;이 PC IP&gt;:8088</code> 을 알려 준다. <code>-Lan</code> 없이 다시 실행하면 닫힌다.</td></tr>
+  <tr><td class="nowrap"><code>-LanIp &lt;IP&gt;</code></td><td>이 PC 의 IP 를 찾지 못하거나 다른 IP 로 열 때(예: <code>-LanIp 192.168.0.10</code>). <code>-Lan</code> 과 같이 사내망에 연다.</td></tr>
 </table>
 
 <p><strong class="step">③ 접속</strong></p>
@@ -1138,13 +1139,15 @@ docker compose version</code></pre>
 <p>스크립트는 다음을 차례로 한다. <span class="dim">실패하면 그 자리에서 멈추고 파일을 남기지 않는다.</span></p>
 <table>
   <tr><th>순서</th><th>하는 일</th></tr>
-  <tr><td>1</td><td>PC 의 Docker 가 서버와 같은 amd64 종류인지 확인한다.</td></tr>
-  <tr><td>2</td><td>화면을 빌드해 백엔드와 함께 jar 하나로 합친다.</td></tr>
-  <tr><td>3</td><td>jar 는 백엔드 이미지에, Caddyfile 은 web 이미지(Caddy)에 담는다. DB 이미지(PostgreSQL)는 인터넷에서 받는다.</td></tr>
-  <tr><td>4</td><td>이미지 세 개를 <code>images.tar</code> 한 파일로 저장한다.</td></tr>
-  <tr><td>5</td><td><code>images.tar</code> 와 설치 스크립트를 <code>annual-leave-release.tar</code> 하나로 묶고, 설치 스크립트의 줄바꿈이 리눅스 방식인지 검사한다. 묶기는 <code>Write-ReleaseTar</code> 가 직접 해서 폴더 755·파일 644·주인 root(0:0)로 적고, <code>tar -tvf</code> 로 다시 읽어 권한·주인·크기가 다르면 묶음을 만들지 않는다(2026-11-20 점검 M3. Windows 기본 <code>tar.exe</code> 로 묶으면 777/666 이 되어 서버의 다른 계정이 root 가 실행할 스크립트를 고칠 수 있었다).</td></tr>
+  <tr><td>1</td><td>PC 의 Docker 에 연결되는지, 서버와 같은 linux/amd64 종류인지 확인한다.</td></tr>
+  <tr><td>2</td><td><code>frontend/node_modules</code> 가 있는지 확인한다.</td></tr>
+  <tr><td>3</td><td>화면을 빌드해 백엔드와 함께 jar 하나로 합친다(<code>:backend:bootJar</code>).</td></tr>
+  <tr><td>4</td><td>jar 는 백엔드 이미지에, Caddyfile 은 web 이미지(Caddy)에 담는다. DB 이미지(PostgreSQL)는 인터넷에서 받는다.</td></tr>
+  <tr><td>5</td><td>이미지 세 개를 <code>images.tar</code> 한 파일로 저장하고, compose 와 설치 스크립트 세 개를 묶음 폴더에 모은 뒤 설치 스크립트의 줄바꿈이 리눅스 방식(CR 없음)인지 검사한다.</td></tr>
+  <tr><td>6</td><td>묶음 폴더를 <code>annual-leave-release.tar</code> 하나로 묶는다. 묶기는 <code>Write-ReleaseTar</code> 가 직접 해서 폴더 755·파일 644·주인 root(0:0)로 적고, <code>tar -tvf</code> 로 다시 읽어 권한·주인·크기가 다르면 묶음을 만들지 않는다(2026-11-20 점검 M3. Windows 기본 <code>tar.exe</code> 로 묶으면 777/666 이 되어 서버의 다른 계정이 root 가 실행할 스크립트를 고칠 수 있었다). 서버 전용 항목(<code>backups/</code>, <code>secrets/</code>, <code>.env</code>)이 들어 있어도 만들지 않는다.</td></tr>
 </table>
 <p>→ <strong>최종: <code>바탕화면\annual-leave-release.tar</code></strong> 하나. <span class="dim">이미지는 이미 압축되어 있어 <code>.tar</code> 로만 묶는다(수백 MB).</span></p>
+<p class="small">다른 곳에 두려면 <code>.\scripts\package-deploy.ps1 -Out D:\release\annual-leave-release.tar</code>. 그 폴더가 없으면 "결과를 둘 폴더가 없습니다"로 멈춘다. 같은 이름의 지난 묶음은 지우고 새로 만든다. 멈췄을 때는 <a href="#s3-13-pack"><strong>3-13-52~55</strong></a>.</p>
 
 <p><strong class="step">설치 묶음에 들어가는 파일</strong><br>
 풀면 <code>annual-leave/</code> 폴더 하나가 나온다. <span class="dim">소스와 jar 는 들어가지 않는다.</span></p>
@@ -1187,7 +1190,7 @@ ls -l . docker-packages    <span class="cm"># 파일이 다 왔는지, 크기가
 <h3 id="s3-4"><span class="badge">3-4</span> <span class="ttl">Docker 설치</span></h3>
 <p><strong>서버에 Docker 가 없을 때만</strong> 한다(<a href="#s3-1"><strong>3-1 ④</strong></a>). <span class="dim">서버에는 Docker 만 설치한다. Java·PostgreSQL·Caddy 는 이미지 안에 있다.</span></p>
 <pre><code>cd /home/annual-leave/docker-packages
-dpkg -i ./*.deb                  <span class="cm"># CentOS·RHEL 계열은 dnf install -y ./*.rpm</span>
+dpkg -i ./*.deb                  <span class="cm"># CentOS·RHEL 계열은 dnf install -y ./*.rpm (dnf 가 없으면 yum install -y ./*.rpm)</span>
 systemctl enable --now docker    <span class="cm"># 지금 켜고, 서버를 다시 켜도 자동으로 켜지게</span>
 docker version                   <span class="cm"># Client 와 Server 가 둘 다 나와야 한다</span>
 docker compose version           <span class="cm"># "Docker Compose version v2…"</span></code></pre>
@@ -1203,6 +1206,7 @@ docker compose version           <span class="cm"># "Docker Compose version v2�
 <pre><code>cd /home/annual-leave
 tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar</code></pre>
 <p><strong>아무것도 출력되지 않고 끝나야 한다.</strong> <code>unexpected EOF</code> 가 나오면 <a href="#s3-13-docker-eof"><strong>3-13-4</strong></a>를 본다.</p>
+<div class="warn">반드시 <code>/home/annual-leave</code> 에서 푼다. 이미 있는 사용자 홈 위에 <code>-C /home</code> 처럼 풀면 묶음의 <code>annual-leave/</code> 가 그 홈 폴더 자체에 겹쳐 풀린다. root 의 <code>~</code> 는 <code>/root</code> 이므로 <code>~</code> 에서도 풀지 않는다.</div>
 
 <p><strong class="step">② 폴더 확인</strong><br>
 풀린 <code>annual-leave</code> 폴더에 파일이 다 있는지 본다.</p>
@@ -1526,8 +1530,15 @@ unset V</code></pre>
   <tr><td>설정값 보기</td><td><code>bash setup.sh decrypt-config 이름</code></td><td>화면에 평문이 나온다(<a href="#s3-11"><strong>3-11</strong></a>)</td></tr>
   <tr><td>전부 끄기</td><td><code>docker compose -f docker-compose.prod.yml down</code></td><td>컨테이너만 지운다. DB 데이터·백업 파일은 남는다</td></tr>
   <tr><td>DB 에 들어가기</td><td><code>docker exec -it leave-postgres psql -U leave -d annual_leave</code></td><td>나가기 <code>\q</code>. <code>-U</code>·<code>-d</code> 는 DB 사용자·이름의 평문(<code>decrypt-config</code> 로 확인). 개인정보 칸은 암호문으로 보인다(<a href="#s6-10">6-10 장</a>)</td></tr>
-  <tr><td>DB 볼륨 다시 만들기</td><td><code>bash setup.sh init-db</code></td><td>DB 볼륨이 없거나 비어 있을 때 지금 <code>.env</code>·<code>secrets/</code> 의 값으로 빈 DB 를 만든다. 이미 만들어진 볼륨이면 아무것도 하지 않는다</td></tr>
+  <tr><td>빈 볼륨에 DB 만들기</td><td><code>bash setup.sh init-db</code></td><td>DB 볼륨이 없거나 비어 있을 때 지금 <code>.env</code>·<code>secrets/</code> 의 값으로 빈 DB 를 만든다. 이미 만들어진 볼륨이면 아무것도 하지 않는다(볼륨을 지우지 않는다). 볼륨을 다시 만드는 순서는 아래</td></tr>
 </table>
+<p><strong class="step">DB 볼륨 다시 만들기</strong> <span class="dim">재설치·볼륨 손상·DB 를 통째로 새로 시작할 때. 볼륨을 지우면 DB 안의 모든 데이터가 사라지므로 살릴 백업이 있는지 먼저 본다(<a href="#s10-2">10-2 장</a>).</span></p>
+<pre><code>docker compose -f docker-compose.prod.yml stop web backend postgres
+docker compose -f docker-compose.prod.yml rm -f postgres
+docker volume rm annual-leave_pgdata
+bash setup.sh init-db            <span class="cm"># 같은 DB 이름·사용자·비밀번호(.env·secrets 의 ENC)로 빈 DB</span>
+docker compose -f docker-compose.prod.yml up -d   <span class="cm"># 빈 DB 면 앱이 표를 만든다(Flyway)</span></code></pre>
+<p class="small"><code>secrets/master_key</code> 는 그대로 둔다. 되돌릴 백업은 같은 마스터 키로 만든 것이어야 한다. 한계: 초기화의 앞부분이 끝난 뒤 DB·사용자를 만드는 중에 끊긴 볼륨은 "초기화됨"으로 보여 <code>init-db</code> 가 건너뛴다. 앱이 DB 에 접속하지 못하면 위 순서로 볼륨을 지우고 다시 만든다.</p>
 <div class="note"><strong>설정값은 앱이 켜질 때만 읽는다.</strong> <code>restart</code> 는 컨테이너를 그대로 다시 켜므로 <code>.env</code> 의 새 값을 읽지 않는다. <code>.env</code> 를 고쳤으면 <code>up -d</code>(또는 <code>bash setup.sh</code>), <code>encrypt-config</code> 로 바꿨으면 <code>up -d --force-recreate backend</code> 로 컨테이너를 새로 만든다.</div>
 <div class="warn"><code>docker compose -f docker-compose.prod.yml down -v</code> 는 DB 데이터(<code>annual-leave_pgdata</code>)까지 지워 되돌릴 수 없다. 처음부터 다시 설치할 때가 아니면 쓰지 않는다. 지운 뒤에는 <code>bash setup.sh init-db</code> 로 빈 DB 를 먼저 만든 다음 <code>up -d</code> 로 켠다. 데이터를 되돌리려면 <a href="#s10-2">10-2 장</a>의 "앱이 켜지지 않을 때 서버에서 직접 복원"을 따른다. <span class="dim">백업 폴더의 파일과 <code>secrets/master_key</code> 는 지워지지 않는다.</span></div>
 
@@ -1660,7 +1671,7 @@ docker image tag $(docker inspect leave-web --format '{{.Image}}') annual-leave-
     <p><strong>해결</strong> <a href="#s3-13-old-install"><strong>3-13-6</strong></a>대로 정리한다.</p>
   </div>
   <div class="tip" id="s3-13-8">
-    <div class="tip-head" id="s3-13-key-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><span class="dim">3-13-8</span> <code>install.sh</code> 가 "이미 만들어진 DB 가 있는데 마스터 키 … 가 없습니다"로 멈춘다.</span></div>
+    <div class="tip-head" id="s3-13-key-stop"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16.5 6.5l3 3M13.5 9.5l2 2"/></svg><span><span class="dim">3-13-8</span> <code>install.sh</code>·<code>setup.sh</code> 가 "이미 만들어진 DB 가 있는데 마스터 키 … 가 없습니다"로 멈춘다.</span></div>
     <p><strong>원인</strong> DB 볼륨(<code>annual-leave_pgdata</code>)에 DB 가 남아 있어, 새 키로는 그 개인정보를 풀 수 없다. <span class="dim">빈 볼륨이나 반쯤 만든 볼륨이면 멈추지 않는다.</span></p>
     <p><strong>해결</strong> 그 설치의 키를 보관했으면 <code>secrets/master_key</code> 에 넣고 다시 실행한다. 예전 설치가 남은 것이면 <a href="#s3-13-old-install"><strong>3-13-6</strong></a>.</p>
   </div>
@@ -1870,6 +1881,7 @@ bash setup.sh init-db</code></pre>
       <li><code>/</code> 로 시작하지 않는 경로, <code>//</code>·<code>.</code>·<code>..</code> 이 든 경로, 공백·<code>#</code>·<code>$</code>·따옴표·<code>\</code>·<code>:</code> 가 든 값</li>
       <li><code>/var</code>, <code>/home</code> 같은 시스템 폴더 자체(링크로 가리켜도 실제 위치로 검사)</li>
       <li>설치 폴더 자체나 그 상위 폴더, <code>secrets/</code> 안</li>
+      <li>폴더가 아니라 파일인 경로("폴더가 아니라 파일입니다")</li>
       <li>이미 파일이 든 폴더인데 주인이 uid 10001 이 아닌 곳(예: <code>/var/backups</code>)</li>
     </ul>
     <div class="tip-ref"><svg class="tip-doc" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>관련 문서: <a href="#s3-7"><strong>3-7</strong></a></span></div>
@@ -1921,6 +1933,45 @@ bash setup.sh init-db</code></pre>
     <div class="tip-head" id="s3-13-init-leftover"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-51</span> "지난번 DB 만들기가 도중에 끊겨 남은 임시 폴더를 지웠습니다" / "남은 임시 컨테이너(leave-postgres-init)를 멈추고 지웠습니다" 경고.</span></div>
     <p><strong>원인</strong> 지난번 <code>setup.sh</code> 의 DB 만들기(<code>init-db</code>)가 강제로 끝나 평문 임시 파일(<code>secrets/.init.*</code>)이나 임시 컨테이너가 남았다. <code>init-db</code> 는 HUP·INT·TERM 에서도 정리하지만 <code>kill -9</code> 나 전원 끊김은 막을 수 없어 다음 실행 때 지운다(2026-11-20 점검 L7).</p>
     <p><strong>해결</strong> 그대로 이어 간다. DB 볼륨 상태는 <code>setup.sh</code> 가 이어서 확인한다(<a href="#s3-13-db-partial"><strong>3-13-14</strong></a>).</p>
+  </div>
+</div>
+
+<h4 class="tip-group" id="s3-13-pack">설치 묶음 만들기·넣기 <span class="tag">PACKAGE</span></h4>
+<div class="tips">
+  <div class="tip" id="s3-13-52">
+    <div class="tip-head" id="s3-13-pack-docker"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-52</span> <span class="dim">[PC]</span> <code>package-deploy.ps1</code> 가 "Docker 에 연결하지 못했습니다"로 멈춘다.</span></div>
+    <p><strong>원인</strong> Docker Desktop 이 꺼져 있거나 아직 다 켜지지 않았다.</p>
+    <p><strong>해결</strong> Docker Desktop 을 켜고 다 켜진 뒤 다시 실행한다. <code>docker</code> 명령 자체가 없으면 "docker 명령이 없습니다"로 멈추니 Docker Desktop 을 설치한다.</p>
+  </div>
+  <div class="tip" id="s3-13-53">
+    <div class="tip-head" id="s3-13-pack-arch"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-53</span> <span class="dim">[PC]</span> "PC 의 Docker 가 linux/amd64 가 아닙니다"로 멈춘다.</span></div>
+    <p><strong>원인</strong> 서버(x86_64)에서 도는 이미지를 만들 수 없는 Docker 다. Windows 컨테이너 모드이거나 PC 가 ARM 이다.</p>
+    <p><strong>해결</strong> Docker Desktop 을 Linux 컨테이너 모드로 바꾸거나 x64 PC 에서 만든다.</p>
+  </div>
+  <div class="tip" id="s3-13-54">
+    <div class="tip-head" id="s3-13-pack-node"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-54</span> <span class="dim">[PC]</span> "frontend\node_modules 가 없습니다"로 멈춘다.</span></div>
+    <p><strong>원인</strong> 화면 빌드에 필요한 프론트 패키지를 받지 않았다.</p>
+    <p><strong>해결</strong> <code>cd frontend; npm ci; cd ..</code> 뒤 다시 실행한다(<a href="#s3-2"><strong>3-2</strong></a>).</p>
+  </div>
+  <div class="tip" id="s3-13-55">
+    <div class="tip-head" id="s3-13-pack-pgdg"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-55</span> <span class="dim">[PC]</span> 백엔드 이미지 빌드가 "PGDG 서명 키 지문이 예상과 다릅니다"로 멈춘다.</span></div>
+    <p><strong>원인</strong> 백업 도구(<code>pg_dump</code> 등)를 받는 PostgreSQL 저장소(PGDG)의 서명 키가 <code>backend/Dockerfile</code> 의 <code>PGDG_KEY_FINGERPRINT</code> 와 다르다(2026-11-20 점검 L10). PGDG 가 키를 바꿨거나 받은 키가 위조됐다.</p>
+    <p><strong>해결</strong> PostgreSQL 공식 안내에서 새 키 지문을 확인한 뒤에만 <code>PGDG_KEY_FINGERPRINT</code>(<code>Dockerfile.source</code> 도)를 고친다.</p>
+  </div>
+  <div class="tip" id="s3-13-56">
+    <div class="tip-head" id="s3-13-docker-off"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-56</span> <span class="dim">[서버]</span> <code>install.sh</code> 가 "Docker 가 켜져 있지 않습니다"로 멈춘다.</span></div>
+    <p><strong>원인</strong> Docker 서비스가 꺼져 있다. <code>install.sh</code> 는 켜 보고도 <code>docker info</code> 가 안 되면 멈춘다.</p>
+    <p><strong>해결</strong> <code>systemctl enable --now docker</code> 로 켠 뒤 다시 실행한다(<a href="#s3-4"><strong>3-4</strong></a>).</p>
+  </div>
+  <div class="tip" id="s3-13-57">
+    <div class="tip-head" id="s3-13-no-image"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-57</span> <span class="dim">[서버]</span> "이미지가 없습니다: …"로 멈춘다.</span></div>
+    <p><strong>원인</strong> 백엔드·web·postgres 이미지 중 Docker 에 없는 것이 있다. 묶음의 <code>images.tar</code> 가 빠졌거나 넣다가 실패했다.</p>
+    <p><strong>해결</strong> PC 에서 만든 설치 묶음을 다시 옮겨 풀고(<a href="#s3-5"><strong>3-5</strong></a>) 다시 실행한다.</p>
+  </div>
+  <div class="tip" id="s3-13-58">
+    <div class="tip-head" id="s3-13-moved-cmd"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span><span class="dim">3-13-58</span> <span class="dim">[서버]</span> <code>install.sh encrypt-config</code> 등이 "… 은 setup.sh 로 옮겼습니다"로 멈춘다.</span></div>
+    <p><strong>원인</strong> <code>encrypt-config</code>·<code>decrypt-config</code>·<code>init-db</code> 는 <code>setup.sh</code> 의 하위 명령이다.</p>
+    <p><strong>해결</strong> 설치 폴더에서 <code>bash setup.sh encrypt-config</code> 처럼 실행한다(<a href="#s3-11"><strong>3-11</strong></a>).</p>
   </div>
 </div>
 
@@ -2580,7 +2631,7 @@ POST /api/auth/idle-logout
   <li>성공 시 다른 세션을 모두 종료하고 현재 세션 ID 를 교체한다.</li>
 </ul>
 <h4>임시 비밀번호(<code>auth/password/TemporaryPasswordGenerator</code>)</h4>
-<p>사용자 생성 시 서버가 <code>SecureRandom</code> 으로 12자(대문자·소문자·숫자·특수문자 각 1자 이상, 0/O/1/l/I 제외, Fisher-Yates 셔플)를 생성하여 BCrypt 해시로 저장하고 <code>password_change_required</code> 를 켠다. 임시 비밀번호는 계정 생성 메일로만 전달되며 관리자 화면에는 표시되지 않는다.</p>
+<p>사용자 생성 시 서버가 <code>SecureRandom</code> 으로 12자(대문자·소문자·숫자·특수문자 <code>!@#$%^&amp;*?</code> 각 1자 이상, 0·O·o·1·l·I 제외, Fisher-Yates 셔플)를 생성하여 BCrypt 해시로 저장하고 <code>password_change_required</code> 를 켠다. 임시 비밀번호는 계정 생성 메일로만 전달되며 관리자 화면에는 표시되지 않는다.</p>
 
 </section>
 <section class="card">
@@ -2968,7 +3019,7 @@ IP: HttpServletRequest.getRemoteAddr()
   <li>기간 시작일: <code>grantBasis</code> 가 <code>HIRE_DATE</code> 면 그 해의 입사 기념일, <code>FISCAL_YEAR</code> 면 <code>fiscalStartMonth/fiscalStartDay</code>. 그 달에 없는 날은 정책 저장 때 막힌다(계산 코드에는 말일로 맞추는 안전장치만 있다). 2월 29일 입사자의 기념일은 평년에 2월 28일이다.</li>
   <li>기간 = [시작일, 다음 기간 시작일 − 1일]. 그 해 시작일 이전 날짜는 전년도 기간에 속한다.</li>
   <li>기간 기준(<code>grantBasis</code>·회계연도 시작일, 입사일 기준이면 직원의 입사일)을 바꿔도 이미 낸 휴가의 기간은 다시 계산하지 않는다. 신청 때 정한 기간에서 빼고, 취소하면 그 기간으로 돌려준다.</li>
-  <li>그래서 연차 정책 화면과 사용자 관리의 입사일 변경은 저장 전에 끝나지 않은 휴가 건수를 경고로 띄운다(<code>lib/futureLeaveWarning.ts</code>). 건수는 <code>GET /api/leave-requests/future-count</code> 로, 대기·승인·취소요청이고 종료일이 오늘(서울) 이후인 건(진행 중 포함)이다. 저장을 막지는 않는다.</li>
+  <li>그래서 연차 정책 화면과 사용자 관리의 입사일 변경은 저장 전에 끝나지 않은 휴가 건수를 경고로 띄운다(<code>lib/futureLeaveWarning.ts</code>). 건수는 <code>GET /api/leave-requests/future-count</code> 로, 대기·승인·취소요청이고 종료일이 오늘(서울) 이후인 건(진행 중 포함)이다. 저장을 막지는 않는다. 회계연도 기준이면 입사일이 기간을 정하지 않으므로 입사일 변경 경고는 띄우지 않는다.</li>
 </ul>
 
 </section>
@@ -2984,9 +3035,9 @@ IP: HttpServletRequest.getRemoteAddr()
   <tr><td><code>monthlyAccrualEnabled / monthlyAccrualMax</code></td><td>true / 11</td><td>입사 첫해 월차(1개월 개근당 1일). 입사일 기준에만 적용. 상한 0~11. 월차 합계는 연차 상한(<code>maxAnnualDays</code>)도 넘지 않는다(<code>LeaveAccrualCalculator.cappedMonthly</code>). 연차 상한은 15일 아래로 저장할 수 없어 보통은 걸리지 않는 안전장치다. 휴직이 낀 달을 뺀 월차(<code>LeavePeriodCalculator</code> 의 <code>monthlyTotal</code>·<code>monthShare</code>)도 같은 계산을 쓴다</td></tr>
   <tr><td><code>allowNegative / negativeLimitDays</code></td><td>false / 5</td><td>당겨쓰기 허용 여부와 한도(0.5~25, 0.5 단위). 무제한 설정은 없다.</td></tr>
   <tr><td><code>halfDayEnabled / hourlyEnabled</code></td><td>true / false</td><td>반차·시간차 단위 허용</td></tr>
-  <tr><td><code>minTeamStaff</code></td><td>0</td><td>부서 최소 근무 인원. 휴가 결재 화면의 결재 대기 건 경고로만 쓰이며 신청을 막지 않는다. 0 = 끔</td></tr>
-  <tr><td><code>minAdvanceDays</code></td><td>0</td><td>최소 사전 신청 일수(차감 종류에만). 0 = 제한 없음</td></tr>
-  <tr><td><code>maxConsecutiveDays</code></td><td>0</td><td>최대 연속 사용 일수(차감 종류에만). 0 = 제한 없음</td></tr>
+  <tr><td><code>minTeamStaff</code></td><td>0</td><td>부서 최소 근무 인원. 휴가 결재 화면의 결재 대기 건 경고로만 쓰이며 신청을 막지 않는다. 0 = 끔, 0~999</td></tr>
+  <tr><td><code>minAdvanceDays</code></td><td>0</td><td>최소 사전 신청 일수(차감 종류에만). 0 = 제한 없음, 0~365</td></tr>
+  <tr><td><code>maxConsecutiveDays</code></td><td>0</td><td>최대 연속 사용 일수(차감 종류에만). 0 = 제한 없음, 0~365</td></tr>
   <tr><td><code>nextPeriodReservationEnabled</code></td><td>true</td><td>다음 기간 연차 예약 허용. false 면 차감 종류는 현재 기간 끝까지만 신청 가능</td></tr>
   <tr><td><code>blackoutConflictMode</code></td><td>KEEP_APPROVED</td><td>금지 기간 지정 시 기존 승인 건 처리: KEEP_APPROVED(유지) / CANCEL_ALL(강제 취소). 연차 정책 탭이 아니라 운영 › 관리 › 블랙아웃 화면의 "사용 금지 기간을 등록할 때 겹치는 기존 휴가" 상자에서 고르는 즉시 저장한다(지금 정책 전체에 이 칸만 바꿔 <code>PUT /api/policy</code>)</td></tr>
   <tr><td><code>grantRunTime</code></td><td>01:00</td><td>일일 부여·재계산 작업 시각(HH:mm). 변경 시 이벤트로 스케줄 재등록</td></tr>
@@ -3097,12 +3148,12 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   ↓
 ① 종류·단위 확인                      실패 → LEAVE_TYPE_NOT_FOUND, LEAVE_TYPE_DISABLED
   ↓
-② 기간 형식                           실패 → LEAVE_INVALID_PERIOD
+② 오전·오후 지정, 기간 형식             실패 → LEAVE_INVALID_PERIOD
   ↓
 ③ 날짜 범위(지난 날, 입사일 전, 너무 먼 날)   실패 → LEAVE_INVALID_PERIOD, LEAVE_DATE_TOO_FAR
    └ 확정(승인) 또는 결재 대기 휴직 기간과 하루라도 겹침(8-17 장, 직접 등록도)   실패 → LEAVE_INVALID_PERIOD
   ↓
-④ 시간차 시간(1~3시간, 자정 넘김 금지)
+④ 시간차 시간(1~3시간, 시작 시각, 자정 넘김 금지)   실패 → LEAVE_INVALID_PERIOD
   ↓
 ⑤ 근무일 확인(주말·공휴일 시작 불가)   실패 → LEAVE_INVALID_PERIOD
   ↓
@@ -3121,7 +3172,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <summary>단계별 자세한 설명</summary>
 <ol>
   <li>비활성 종류는 직원 신청이면 <code>LEAVE_TYPE_NOT_FOUND</code> "사용할 수 없는 휴가 종류입니다.", 직접 등록이면 <code>LEAVE_TYPE_DISABLED</code>. 정책이 단위를 허용하지 않으면 둘 다 <code>LEAVE_TYPE_DISABLED</code>. 이 검사는 <code>plan()</code> 이 아니라 부르는 쪽(<code>create</code>·<code>register</code>)에 있다.</li>
-  <li>종료일 &lt; 시작일, 또는 반차·시간차가 하루를 넘으면 <code>LEAVE_INVALID_PERIOD</code>.</li>
+  <li>먼저 종일이 아닌 종류(반차·시간차)에 오전·오후를 보내면 <code>LEAVE_INVALID_PERIOD</code> "○○는 오전·오후를 따로 고를 수 없습니다." 이어서 종료일 &lt; 시작일, 또는 반차·시간차가 하루를 넘으면 <code>LEAVE_INVALID_PERIOD</code>.</li>
   <li><code>validateDateRange</code>: 시작일이 오늘보다 앞이면 <code>LEAVE_INVALID_PERIOD</code>(직접 등록 제외, 오늘 시작은 가능). 시작일이 입사일보다 앞이면 직접 등록도 <code>LEAVE_INVALID_PERIOD</code> "입사일(YYYY-MM-DD) 전 날짜에는 휴가를 넣을 수 없습니다." 직접 등록은 바로 앞 연차 기간 시작일보다 앞도 <code>LEAVE_INVALID_PERIOD</code>(<a href="#s8-4-old-period">8-4 장</a>). 입사일 자체는 오늘까지만 받는다(직원 등록·수정·엑셀 등록, 400 "입사일은 오늘 날짜까지만 입력할 수 있습니다.", <code>EmployeeService.requireHireDateNotFuture</code>). 상한은 다음 기간 끝(직접 등록, 비차감 종류, 다음 기간 예약 허용 시) 또는 현재 기간 끝이며 넘으면 <code>LEAVE_DATE_TOO_FAR</code>. 이어서 <code>AbsenceStatusLookup.approvedOverlapping</code> 이 승인된 휴직과 하루라도 겹치면 <code>LEAVE_INVALID_PERIOD</code> "휴직 기간(시작일 ~ 종료일)에는 휴가를 신청할 수 없습니다."로 막는다. 이어서 <code>pendingOverlapping</code> 이 결재 대기 휴직과 겹치면 <code>LEAVE_INVALID_PERIOD</code> "결재 대기 중인 휴직 기간(시작일 ~ 종료일)에는 휴가를 신청할 수 없습니다. 휴직이 반려되거나 취소되면 신청할 수 있습니다."로 막는다(2026-11-20 점검 L5). 둘 다 인사 직접 등록도 막는다. 반대로 휴가가 있는 날에 휴직을 신청하는 것은 되고, 휴직이 확정될 때 겹치는 휴가를 정리한다(<a href="#s8-17">8-17 장</a>).</li>
   <li>시간차: 시간 수 1~3, 시작 시각 필수, 자정 넘김 금지.</li>
   <li>시작일은 근무일이어야 한다. 중간·끝의 주말·공휴일은 허용되며 일수에 세지 않는다. 근무일이 0 이면 <code>LEAVE_INVALID_PERIOD</code>.</li>
@@ -3149,7 +3200,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <h4>여러 날짜 묶음 신청(<code>/batch</code>)</h4>
 <ul>
   <li><code>DateSpan</code> 목록(최대 31개, 겹침 금지, 시작 ≤ 종료)의 구간마다 별도 신청을 만든다.</li>
-  <li>하나라도 실패하면 전체 롤백하고, 오류 메시지 앞에 실패한 날짜("10/13: ")를 붙인다.</li>
+  <li>하나라도 실패하면 전체 롤백하고, 날짜 묶음이 둘 이상이면 오류 메시지 앞에 실패한 날짜("10/13: ", 여러 날이면 "10/11 ~ 10/13: ")를 붙인다(<code>DateSpan.label</code>). 하나뿐이면 붙이지 않는다.</li>
   <li>반차·시간차·경조사·공가 규정은 구간 하나만 허용된다. 앞 구간의 차감은 뒤 구간 검사에 대기 중으로 반영된다.</li>
   <li>메일은 <code>batch_root_id</code> 로 스레드를 묶는다.</li>
 </ul>
@@ -3161,7 +3212,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><th>기존 \ 신규</th><th>종일</th><th>반차</th><th>시간차</th></tr>
   <tr><td>취소 요청 중(상태 CANCEL_REQUESTED)</td><td colspan="3">모두 차단("취소가 승인된 뒤 신청해 주세요")</td></tr>
   <tr><td>종일</td><td>차단</td><td>차단</td><td>차단</td></tr>
-  <tr><td>반차</td><td>차단</td><td>오전+오후 허용, 같은 쪽 차단</td><td>시간차 창이 반차 창(오전 00:00~12:00, 오후 12:00~24:00)과 겹치지 않으면 허용. 시간 정보 없는 옛 시간차는 차단</td></tr>
+  <tr><td>반차</td><td>차단</td><td>오전+오후 허용, 같은 쪽 차단. 오전·오후 구분이 없는 옛 반차는 모든 반차와 겹친다</td><td>시간차 창이 반차 창(오전 00:00~12:00, 오후 12:00~24:00)과 겹치지 않으면 허용. 시간 정보 없는 옛 시간차, 오전·오후 구분 없는 옛 반차는 차단</td></tr>
   <tr><td>시간차</td><td>차단</td><td>위와 동일</td><td>시간 창이 겹치면 차단</td></tr>
   <tr><td>합계</td><td colspan="3">같은 날 합계(신규 포함)가 1일을 넘으면 차단</td></tr>
 </table>
@@ -3352,8 +3403,8 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 </table>
 <ul>
   <li>최대 기간의 마지막 날: 일 N 이면 시작일 + (N − 1)일. 개월 N 이면 N개월 뒤 같은 날의 전날이고, 그 달에 같은 날이 없으면 그 달 말일이다(민법 제160조 제3항. 2027-01-15 + 18개월 → 2028-07-14, 2027-01-31 + 1개월 → 2027-02-28).</li>
-  <li>표의 순서가 검사 순서다(<code>checkPeriod</code>). 종류를 알면 종류 상한(비었으면 10년)을 한 건 절대 상한보다 먼저 본다. 둘 다 10년이라 같은 날에 걸리면 종류 이름과 마지막 날이 든 안내가 낫기 때문이다. "휴직은 한 번에 최대 10년…"은 종류를 모를 때(종류를 고르지 않은 미리보기, 종류가 지워진 휴직의 연장·승인)만 나온다.</li>
-  <li>절대 상한은 연차 미리보기가 9999년 같은 종료일로 연도마다 도는 것을 막으려고 신청·등록·연장·승인과 모든 미리보기에서 계산 전에 본다(2026-11-19 점검). 새 신청·등록 미리보기는 시작일 상한도 본다. 기록된 휴직의 미리보기는 시작일 상한을 보지 않는다(이미 있는 기록).</li>
+  <li>검사 순서: 관리 전용 계정·퇴사자(<code>requireEligibleEmployee</code>, 표 맨 아래 줄)를 가장 먼저 보고, 표의 위에서부터 기간 규칙(<code>checkPeriod</code>), 종류의 사유 필수(<code>ABSENCE_REASON_REQUIRED</code>)와 사유 500자, 마지막으로 겹침(<code>requireNoOverlap</code>)을 본다. 시작일·종료일·종류를 아예 보내지 않으면 서비스까지 오지 않고 입력 검사(<code>@NotNull</code>)에서 400 <code>INVALID_INPUT</code> "입력값이 올바르지 않습니다."가 난다. 종류를 알면 종류 상한(비었으면 10년)을 한 건 절대 상한보다 먼저 본다. 둘 다 10년이라 같은 날에 걸리면 종류 이름과 마지막 날이 든 안내가 낫기 때문이다. "휴직은 한 번에 최대 10년…"은 종류를 모를 때(종류를 고르지 않은 미리보기, 종류가 지워진 휴직의 연장·승인)만 나온다.</li>
+  <li>절대 상한은 연차 미리보기가 9999년 같은 종료일로 연도마다 도는 것을 막으려고 신청·등록·연장·승인과 신청·등록·기간 변경 미리보기에서 계산 전에 본다(2026-11-19 점검). 결재 창의 미리보기(결재 대기 건)는 신청 때 이미 본 기간이라 다시 보지 않는다. 새 신청·등록 미리보기는 시작일 상한도 본다. 기록된 휴직의 미리보기는 시작일 상한을 보지 않는다(이미 있는 기록).</li>
   <li>시작일 상한은 겹치지 않는 하루짜리 결재 대기 휴직을 9999년까지 끝없이 신청해 건마다 결재자에게 알림·메일이 가는 것을 막는다(2026-11-20 점검 L1). 화면의 시작일 칸에는 상한이 없고 서버 안내로 막는다.</li>
   <li>사유는 앞뒤 공백을 빼고 500자까지(<code>AbsenceDtos.REASON_MAX</code>). 반려·취소 사유는 필수다.</li>
 </ul>
@@ -3365,14 +3416,14 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>신규 → APPROVED(자동)</td><td>사원 신청</td><td>휴가와 같은 자동 승인(<code>ApprovalRouting.autoApprovalOf</code>: 본인 결재 대상, 결재 팀장 부서의 <code>auto_approve_requests</code>, 팀장 공석이면 최상위 부서 스위치)이면 신청과 함께 승인. 감사 <code>auto_approve</code></td></tr>
   <tr><td>신규 → APPROVED</td><td>HR 직접 등록 <code>POST /api/absences/register</code></td><td>결재 없이 확정. 본인 등록이면 감사 <code>self_register_absence</code></td></tr>
   <tr><td>PENDING → APPROVED</td><td>결재자 <code>/{id}/approve</code>, 팀 자동 승인 스위치를 켤 때</td><td>퇴사자면 409 <code>CONFLICT</code> "퇴사한 직원의 휴직은 승인할 수 없습니다. 반려해 주세요." 기간 규칙(입사일·시작일이 오늘부터 10년 안·지금 종류의 최대 기간(비었으면 10년)·한 건 10년, 늦은 승인은 허용)과 승인된 휴직과의 겹침을 다시 본다. 본인 승인은 감사 <code>self_approve</code></td></tr>
-  <tr><td>PENDING → REJECTED</td><td>결재자 <code>/{id}/reject</code></td><td>사유 필수(<code>ABSENCE_REASON_REQUIRED</code> "반려 사유를 입력해 주세요.")</td></tr>
+  <tr><td>PENDING → REJECTED</td><td>결재자 <code>/{id}/reject</code></td><td>사유 필수. 비었거나 공백뿐이면 입력 검사(<code>@NotBlank</code>)에서 400 <code>INVALID_INPUT</code> "입력값이 올바르지 않습니다."(서비스의 <code>ABSENCE_REASON_REQUIRED</code> "반려 사유를 입력해 주세요."는 입력 검사를 거치지 않고 부를 때의 방어)</td></tr>
   <tr><td>PENDING → WITHDRAWN</td><td>본인 <code>/{id}/withdraw</code></td><td>남의 신청은 403 <code>FORBIDDEN</code> "본인 신청만 철회할 수 있습니다." 결재자에게 알림만</td></tr>
   <tr><td>APPROVED 유지, 종료일 변경</td><td>HR <code>/{id}/end-date</code></td><td>조기 복직(앞당김)·연장(늘림). 새 종료일 ≥ 시작일, 지금 종료일과 달라야 한다. 연장은 <strong>지금 종류</strong>의 최대 기간(비었으면 10년, 종류가 지워졌으면 이 단계 없음) → 한 건 10년 → 겹침 순으로 본다. 횟수 제한은 없다. 퇴사자면 409</td></tr>
-  <tr><td>APPROVED → CANCELLED</td><td>HR <code>/{id}/cancel</code></td><td>사유 필수. 퇴사자면 409</td></tr>
+  <tr><td>APPROVED → CANCELLED</td><td>HR <code>/{id}/cancel</code></td><td>사유 필수(반려와 같이 비면 400 <code>INVALID_INPUT</code>). 퇴사자면 409</td></tr>
 </table>
 <ul>
   <li>모든 처리는 직원별 어드바이저리 잠금(<code>LeaveRequestRepository.lockEmployee</code>, 휴가와 같은 잠금)을 잡고 DB 의 지금 상태를 다시 읽는다. 다른 사람이 먼저 처리했으면 409 <code>ABSENCE_INVALID_STATE</code> "이미 처리된 휴직입니다. 화면을 새로고침해 주세요." 동시 처리의 낙관적 락 실패(<code>version</code>)도 <code>GlobalExceptionHandler</code> 가 409 로 바꾼다.</li>
-  <li>결재자는 휴가와 같다(<a href="#s8-9">8-9 장</a> 결재 경로, <code>ApprovalRouting.canDecide</code>): 결재 팀장(공석이면 윗 부서, 끝까지 없으면 HR), HR·시스템관리자는 언제나. 결재 권한이 없으면 403 <code>ABSENCE_NO_APPROVAL_PERMISSION</code>.</li>
+  <li>결재할 수 있는 사람은 휴가와 같다(<a href="#s8-9">8-9 장</a>, <code>ApprovalRouting.canDecide</code>): HR·시스템관리자는 언제나, 팀장은 맡은 부서와 그 하위 부서의 직원(<code>LeadScope</code>), 본인 건은 본인 결재 대상(<a href="#s8-9">8-9 장</a>)일 때만. 신청 알림은 결재 팀장(공석이면 윗 부서, 끝까지 없으면 HR, <code>approversToNotify</code>)에게 간다. 결재 권한이 없으면 403 <code>ABSENCE_NO_APPROVAL_PERMISSION</code>.</li>
   <li>휴직 목록(<code>GET /api/absences</code>)의 범위: HR·시스템관리자는 전 직원, 팀장은 맡은 직원(<code>ApprovalRouting.subordinateEmployeeIds</code>). 시작일 최신순, 15건씩(최대 100). 최대 기간이 "일"인 종류는 같은 달력 연도·같은 종류의 대기·승인 일수 합(이 건 제외)을 함께 내려 준다.</li>
 </ul>
 
@@ -3417,10 +3468,10 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>휴직 중 기산일</td><td>남은 연차는 평소처럼 소멸한다. 휴직 중에는 촉진 대상도 아니다(2026-11-19 사용자 결정)</td></tr>
 </table>
 <ul>
-  <li>다시 부여: 확정·종료일 변경·취소 뒤 <code>AbsenceAccrualEffects.recalculate</code> 가 바뀌기 전 기간과 지금 기간을 합친 범위의 영향 기간(<code>affectedGrantYears</code>: 그 날들이 속한 기간마다 다음 기간, 입사 첫 기간이면 그 기간)을 구해 <code>LeaveGrantService.regrantForAbsence</code> 를 부른다. 첫 기간부터 지금 기간까지 중 부여가 실제로 달라진 해만 다시 부여하고, 그 사이 해는 앞 기간 정리만 다시 하며, 지금 기간은 늘 다시 맞춘다. 아직 시작하지 않은 기간은 그 기간이 시작될 때 매일 부여가 반영한다.</li>
+  <li>다시 부여: 확정·종료일 변경·취소 뒤 <code>AbsenceAccrualEffects.recalculate</code> 가 바뀌기 전 기간과 지금 기간을 합친 범위의 영향 기간(<code>affectedGrantYears</code>: 그 날들이 속한 기간마다 다음 기간, 입사 첫 기간이면 그 기간)을 구해 <code>LeaveGrantService.regrantForAbsence</code> 를 부른다. 영향 기간 중 첫 기간부터 지금 기간까지에서 부여가 실제로 달라진 해를 고른다. 달라진 해가 없으면 아무것도 하지 않는다. 있으면 그중 첫 해부터 지금 기간까지 돌며 달라진 해와 지금 기간은 다시 부여하고, 그 사이 해는 앞 기간 정리(마이너스·소멸)만 다시 한다. 아직 시작하지 않은 기간은 그 기간이 시작될 때 매일 부여가 반영한다.</li>
   <li>이미 끝난 기간의 부여가 줄면 그 기간에 소멸된 연차에서 줄어든 만큼(소멸분까지) 되돌린다(<code>giveBackExpired</code> → <code>reclaimExpired</code>). 예: 부여 15·사용 5·소멸 10 인 기간이 11로 줄면 소멸 6, 잔여 0 이고 다음 기간에서 갚을 것이 없다.</li>
   <li>복원 중이면 503 <code>MAINTENANCE</code>(<code>MaintenanceMode.runDataJob</code>), 연차 부여 작업이 돌고 있으면 409 로 휴직 변경까지 함께 되돌린다. 로그에는 휴직 id 와 직원 ID 만 남긴다.</li>
-  <li>미리보기: 신청·결재·직접 등록·기간 변경 창이 "언제 몇 일로 바뀌는지"를 보여 준다(<code>AbsenceAccrualEffects.preview</code> → <code>LeavePeriodCalculator.accrualChanges</code>). 부여와 같은 계산이다. 기간 변경 미리보기는 앞당길 때만 연차 변화를 계산한다.</li>
+  <li>미리보기: 신청·결재·직접 등록·기간 변경 창이 "언제 몇 일로 바뀌는지"를 보여 준다(<code>AbsenceAccrualEffects.preview</code> → <code>LeavePeriodCalculator.accrualChanges</code>). 부여와 같은 계산이다. 기간 변경 미리보기는 앞당기기·연장 모두 연차 변화를 계산하고, 연장이면 늘어난 날에 겹치는 휴가도 보여 준다.</li>
 </ul>
 
 <h4>알림·메일(<code>absence/AbsenceMessenger</code>, <code>mail/AbsenceMailTemplates</code>)</h4>
@@ -3552,7 +3603,7 @@ POST /api/absences/{id}/end-date           (HR)
   <tr><td><code>holiday-sync</code></td><td>매일 00:10</td><td><code>@Scheduled</code>(<code>HolidaySyncScheduler</code>)</td><td>올해·내년 공휴일 동기화. API 를 못 쓰면 고정 양력 공휴일로 채운다(건너뜀·실패 기록 기준은 <a href="#s8-14">8-14 장</a>)</td><td><code>POST /api/holidays/sync?year</code>(기록 안 됨)</td></tr>
   <tr><td><code>leave-grant</code></td><td>매일 <code>grant_run_time</code>(기본 01:00)</td><td><code>TaskScheduler</code> 동적 등록(<code>LeaveAccrualScheduler</code>). 기동·정책 변경·복원 시 재등록</td><td>재직자 연차 부여·재계산·소멸(<a href="#s8-4">8-4 장</a>)</td><td><code>POST /api/leave/admin/grant</code>(연도 없이 호출하면 기록됨)</td></tr>
   <tr><td><code>promotion-auto</code></td><td>매일 09:00</td><td><code>@Scheduled</code></td><td>촉진 자동 발송. 꺼져 있으면 "건너뜀"</td><td><code>POST /api/leave/promotion/send</code>(기록 안 됨)</td></tr>
-  <tr><td><code>backup-auto</code></td><td><code>backup_settings.cron</code>(기본 매일 02:00)</td><td><code>TaskScheduler</code> 동적 등록(<code>AutoBackupScheduler</code>). <code>enabled=false</code> 면 등록 안 함</td><td>자동 백업 + 보관 정리(AUTO 종류만, 최신 1개는 항상 보존)</td><td><code>POST /api/backups</code></td></tr>
+  <tr><td><code>backup-auto</code></td><td><code>backup_settings.cron</code>(기본 매일 02:00)</td><td><code>TaskScheduler</code> 동적 등록(<code>AutoBackupScheduler</code>). <code>enabled=false</code> 면 등록 안 함</td><td>자동 백업 + 보관 정리(AUTO 종류만, 최신 1개는 항상 보존)</td><td><code>POST /api/backups</code>(수동 백업 파일만 만든다. 보관 정리 없음, 기록 안 됨)</td></tr>
   <tr><td><code>reset-token-cleanup</code></td><td>매일 04:30</td><td><code>@Scheduled</code>(<code>ResetTokenCleanupScheduler</code>)</td><td>이미 썼거나(<code>used_at</code> 있음) 만료된(<code>expires_at</code> 이 지금보다 앞) 비밀번호 재설정 토큰을 DELETE 한 번으로 지운다. 조건을 지우는 순간 DB 가 보므로 아직 쓸 수 있는 토큰은 남는다. 기록 문구는 지운 개수뿐</td><td>없음</td></tr>
 </table>
 <ul>
@@ -3656,8 +3707,8 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
     <li>대상: <code>/api/**</code> 의 성공한(상태 &lt;400) POST/PUT/PATCH/DELETE. <code>/api/auth/**</code>, <code>/api/realtime</code>, 데이터를 바꾸지 않는 엑셀 내보내기 두 POST(<code>/api/reports/leave-usage/export</code>, <code>/api/employees/export</code>)는 제외</li>
     <li>본인에게만: <code>/api/notifications</code>, <code>/api/employees/me/password</code>, <code>/api/employees/me/mail-cc</code></li>
     <li>그 외는 전원에게. 예약 작업은 <code>JobRunRecorder</code> 가 전원 신호</li></ul></td></tr>
-  <tr><td>세션 종료 알림</td><td><code>SessionTerminator</code> 가 로그아웃·비밀번호 변경·재설정 링크로 변경·처음 관리 계정 변경·퇴사 때 <code>RealtimeHub.signOut</code>(그 직원의 모든 연결), 자동 로그아웃 때 <code>signOutSession</code>(그 세션의 연결만)을 부른다. 열린 탭은 <code>/auth/me</code> 를 다시 확인하고 세션이 없으면 로그인으로 간다</td></tr>
-  <tr><td>프런트(<code>lib/useRealtime.ts</code>)</td><td>탭이 보일 때만 연결, 숨기면 해제. <code>change</code> 의 origin 이 자기 탭이 아니면 400ms 뒤 모든 쿼리 무효화(최소 2초 간격). 오류 시 즉시 1회, 이후 10초마다 재시도</td></tr>
+  <tr><td>세션 종료 알림</td><td><code>SessionTerminator</code> 가 로그아웃·비밀번호 변경·재설정 링크로 변경·처음 관리 계정 변경·퇴사·휴직 확정(오늘이 휴직 기간에 들 때, 커밋 뒤) 때 <code>RealtimeHub.signOut</code>(그 직원의 모든 연결), 자동 로그아웃 때 <code>signOutSession</code>(그 세션의 연결만)을 부른다. 열린 탭은 <code>/auth/me</code> 를 다시 확인하고 세션이 없으면 로그인으로 간다</td></tr>
+  <tr><td>프런트(<code>lib/useRealtime.ts</code>)</td><td>탭이 보일 때만 연결, 숨기면 해제. <code>change</code> 의 origin 이 자기 탭이 아니면 400ms 뒤 모든 쿼리 무효화(최소 2초 간격). 서버가 연결을 닫거나 거절하면 즉시 1회, 이후 10초마다 다시 연결(네트워크가 잠깐 끊긴 것은 브라우저가 스스로 다시 연결)</td></tr>
   <tr><td>Caddy</td><td><code>/api/realtime</code> 은 압축 대상에서 제외(버퍼링 방지)</td></tr>
 </table>
 <p>새 엔드포인트는 추가 작업 없이 신호가 나간다. 요청·작업 밖에서 데이터를 바꾸는 새 백그라운드 로직은 <code>RealtimeHub.broadcast(null)</code> 을 불러야 한다.</p>
@@ -3797,7 +3848,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td><code>/admin/policy?tab=absence</code></td><td><code>/admin/absences?tab=types</code></td></tr>
   <tr><td><code>/admin/policy?tab=blackout</code></td><td><code>/admin/blackouts</code></td></tr>
   <tr><td><code>/approvals?tab=list</code></td><td><code>/admin/leaves?tab=list</code></td><td><code>ApprovalsPage</code></td></tr>
-  <tr><td><code>/approvals?tab=absence</code></td><td><code>/approvals?tab=absence-list</code>(대기 보기)</td><td><code>approvalSectionOf</code>(별칭)</td></tr>
+  <tr><td><code>/approvals?tab=absence</code></td><td><code>/approvals?tab=absence-list</code>(대기 보기)</td><td><code>ApprovalsPage</code>(주소 바꿈) · <code>approvalSectionOf</code>(별칭 읽기)</td></tr>
   <tr><td><code>/admin/leave-types</code>, <code>/admin/leave-rules</code>, <code>/admin/absence-types</code></td><td><code>/admin/leaves</code>, <code>/admin/leaves?tab=rules</code>, <code>/admin/absences?tab=types</code></td><td rowspan="2"><code>App.tsx</code></td></tr>
   <tr><td><code>/me</code></td><td><code>/settings</code></td></tr>
 </table>
@@ -3844,6 +3895,10 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
     포상 관리 AWARD_TABS: grant, history, items, auto
     결재 APPROVAL_TABS: pending, award, absence-list(별칭 absence)
     내 휴가 MY_LEAVES_TABS: requests, awards, absence
+    팀 TEAM_TABS: members, settings
+    리포트 REPORT_TABS: excel, status(팀장은 "팀 현황", reportTabs)
+    개인 설정 SETTINGS_TABS: profile, password, mail-cc
+    캘린더 CALENDAR_VIEWS(?view=): all, schedule, department, personal
   lib/usePageTabs.ts   ?tab= 동기화, 모르는·권한 없는 탭 고치기</code></pre>
 
 </section>
@@ -3852,7 +3907,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <p>새 화면은 아래 동작을 다시 만들지 않고 공용 코드(아래 코드 흐름)를 쓴다.</p>
 <table>
   <tr><th>동작</th><th>내용</th></tr>
-  <tr><td>서버 호출</td><td>모든 호출이 한 곳을 거친다. 탭 번호와 CSRF 토큰을 붙이고 응답에서 <code>data</code> 만 꺼낸다. 503 복원 중이면 점검 안내, 403 <code>ABSENCE_LOGIN_BLOCKED</code>(로그인 요청 제외)이면 로그인 화면에 휴직 안내(<a href="#s6-1">6-1 장</a>), 그 밖의 403 이면 내 정보를 다시 불러 역할 반영, 401 이면 저장 안 한 입력을 버리고 로그인 화면으로 보낸다.</td></tr>
+  <tr><td>서버 호출</td><td>모든 호출이 한 곳을 거친다. 탭 번호와 CSRF 토큰을 붙이고 응답에서 <code>data</code> 만 꺼낸다. 503 복원 중이면 점검 안내, 403 <code>ABSENCE_LOGIN_BLOCKED</code>(로그인 요청 제외)이면 로그인 화면에 휴직 안내(<a href="#s6-1">6-1 장</a>), 403 <code>FORBIDDEN</code> 이면 내 정보를 다시 불러 역할 반영, 401 이면 저장 안 한 입력을 버리고 로그인 화면으로 보낸다.</td></tr>
   <tr><td>데이터 모양 맞추기</td><td>백엔드 DTO 를 프런트엔드 타입으로 똑같이 적는다. 한쪽을 바꾸면 다른 쪽도 바꾼다.</td></tr>
   <tr><td>로그인한 사용자</td><td>다른 사람으로 로그인하면 앞사람이 불러 둔 데이터를 지운다. 다른 탭에서 다른 사람이 로그인한 것도 알아챈다(localStorage <code>auth.signedInUser</code> 에 id·시각만 기록, storage 이벤트나 <code>/auth/me</code> 응답으로 비교). 다르면 입력·데이터를 버리고 첫 화면으로 새로 연다. 로그인 화면은 이 탭의 앞사람(sessionStorage <code>auth.tabUserId</code>)이 보던 주소로 돌려보내지 않는다. 역할 비교는 <a href="#s7-1">7-1 장</a>의 계층을 따른다.</td></tr>
   <tr><td>불러온 데이터 보관</td><td>30초 동안 다시 부르지 않고, 실패하면 한 번만 다시 시도하며, 창으로 돌아와도 새로 부르지 않는다. 저장·삭제 뒤에는 관련 키를 무효화한다.</td></tr>
@@ -3871,13 +3926,13 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
     </ul></td></tr>
   <tr><td>캘린더의 휴직 표시</td><td>확정 휴직의 시작일·종료일 표시(<a href="#s8-17">8-17 장</a>)는 달력 칸, 날짜 상세 창의 "휴직" 칸, 휴대폰 그날 요약(<code>MobileDaySummary</code>)에 같은 목록으로 나온다. 휴대폰 요약의 휴직 줄은 이름(부서)과 "휴직 시작"·"휴직 종료"(종류는 본인·관리자에게만)이고, 보기 탭·이름 검색을 달력 점과 같게 따른다.</td></tr>
   <tr><td>한국어 표기</td><td>일수·반차·자동 처리 표기를 한곳에서 만든다. 달력에서 고른 여러 날짜를 날짜 구간 목록으로 바꾼다.</td></tr>
-  <tr><td>비밀번호 규칙</td><td>서버와 같은 새 비밀번호 규칙을 화면에서도 검사한다. 처음 관리 계정의 새 아이디 규칙(비어 있지 않음, 255자 이하, <code>admin</code> 아님, <code>@</code> 없음)도 같은 파일(<code>initialAccountSchema</code>, <code>loginIdProblem</code>)에 있다. 한쪽을 바꾸면 다른 쪽도 바꾼다.</td></tr>
+  <tr><td>비밀번호 규칙</td><td>서버와 같은 새 비밀번호 규칙을 화면에서도 검사한다. 처음 관리 계정의 새 아이디 규칙(비어 있지 않음, 255자 이하, <code>admin</code> 아님, <code>@</code> 없음, 줄바꿈·탭 같은 보이지 않는 글자 없음)도 같은 파일(<code>initialAccountSchema</code>, <code>loginIdProblem</code>)에 있다. 한쪽을 바꾸면 다른 쪽도 바꾼다.</td></tr>
   <tr><td>휴가 신청 폼의 마지막 종류</td><td>마지막에 고른 휴가 종류를 직원마다 따로 localStorage 에 기억한다. 공용 PC 에서 앞사람의 선택(예: 병가)이 다음 사람에게 미리 골라지지 않게 하기 위해서다.</td></tr>
   <tr><td>목록 쪽 넘기기</td><td>한 쪽 15건(<code>LIST_PAGE_SIZE</code>, 이벤트 로그만 30건), "이전 · n/N · 다음" 버튼과 ←/→ 키(<code>useArrowKeyNavigation</code>).
     <ul class="one">
-      <li>한 번에 받는 목록(팀원, 결재 대기, 포상 결재): <code>lib/useClientPaging.ts</code> + <code>components/PageButtons.tsx</code>.</li>
+      <li>한 번에 받는 목록(팀원, 결재 대기, 포상 결재, 내 휴직 기록): <code>lib/useClientPaging.ts</code> + <code>components/PageButtons.tsx</code>.</li>
       <li>서버가 나누는 목록(휴가 목록, 신청 내역, 이벤트 로그, 사용자 관리, 휴직 결재·휴직 관리 목록): 화면마다 쪽 번호와 버튼을 따로 둔다. 다음 쪽을 받는 동안 높이가 줄지 않게 <code>placeholderData: (prev) =&gt; prev</code> 를 준다.</li>
-      <li>표는 <code>PagedTableBox</code>(<code>components/ui/table.tsx</code>)로 감싸 가장 높았던 높이를 유지한다. 모든 줄을 한 줄 높이로 두고, 이벤트 로그·대시보드·휴가 목록은 칸 너비도 고정한다(<code>table-fixed</code>, 긴 글은 잘라 <code>title</code> 로 표시).</li>
+      <li>표는 <code>PagedTableBox</code>(<code>components/ui/table.tsx</code>)로 감싸 가장 높았던 높이를 유지한다. 모든 줄을 한 줄 높이로 두고, 이벤트 로그·대시보드·휴가 목록·휴직 결재 목록·내 휴직은 칸 너비도 고정한다(<code>table-fixed</code>, 긴 글은 잘라 <code>title</code> 로 표시).</li>
     </ul></td></tr>
 </table>
 <h4>코드 흐름</h4>
@@ -3898,7 +3953,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   types/index.ts   roleIncludes(역할 계층)
 불러온 데이터 보관
   lib/queryClient.ts   retry 1, refetchOnWindowFocus false, staleTime 30초
-  lib/invalidate.ts    저장 뒤 다시 불러올 키: invalidateLeaveData, invalidateOrgData
+  lib/invalidate.ts    저장 뒤 다시 불러올 키: invalidateLeaveData, invalidateAbsenceData, invalidateOrgData
     키 예: ["dashboard"], ["notifications"], ["leavePreview"]
 실시간 갱신
   lib/useRealtime.ts   layouts/AppLayout.tsx 에서 연결
@@ -4042,7 +4097,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>백업에서 뺄 데이터 검토</span></div>
-    <p>새 테이블에 세션처럼 백업에서 뺄 데이터가 있으면 <code>BackupService</code> 의 <code>--exclude-table-data</code> 목록에 넣는다.</p>
+    <p>새 테이블에 세션처럼 백업에서 뺄 데이터가 있으면 <code>BackupService.SESSION_TABLES</code>(<code>--exclude-table-data</code> 로 넘기는 목록)에 넣는다.</p>
   </div>
 </div>
 
@@ -4056,7 +4111,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>휴가 데이터 작업은 점검 모드 거치기</span></div>
-    <p>휴가 데이터를 바꾸는 작업은 <code>MaintenanceMode.runDataJob</code> 을 거친다. <code>@Scheduled</code> 메서드는 <code>MaintenanceSchedulingAspect</code> 의 작업 맵에 이름을 추가한다.</p>
+    <p>휴가 데이터를 바꾸는 작업은 <code>MaintenanceMode.runDataJob</code> 을 거친다. <code>@Scheduled</code> 메서드는 <code>MaintenanceSchedulingAspect</code> 의 작업 맵에 이름을 추가한다. <code>TaskScheduler</code> 에 직접 등록하는 작업(연차 부여·자동 백업처럼)은 이 애스펙트가 걸리지 않으므로 작업 안에서 <code>maintenance.isActive()</code> 를 보고, 복원 중이면 <code>runAfterEnd(recorder.skipped …)</code> 로 끝난 뒤 건너뜀을 기록한다.</p>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>요청 밖 변경은 실시간 신호</span></div>
@@ -4085,7 +4140,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
     <p>로그인, 비밀번호 재설정 요청, 본인 비밀번호 변경, 처음 관리 계정 변경에서 BCrypt 계산을 DB 트랜잭션 안에 넣지 않는다(연결 고갈).</p>
   </div>
   <div class="tip">
-    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>공개 경로는 두 목록 검토</span></div>
+    <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>공개 경로는 네 목록 검토</span></div>
     <p>공개 경로를 추가하려면 <code>SecurityConfig.PUBLIC_PATHS</code> 와 <code>AccountStateFilter</code> 의 세 허용 목록(<code>ALLOWED_BEFORE_PASSWORD_CHANGE</code>, <code>ALLOWED_BEFORE_INITIAL_ACCOUNT_CHANGE</code>, 휴직 중에 여는 <code>ALLOWED_DURING_ABSENCE</code>)을 검토한다.</p>
   </div>
   <div class="tip">
@@ -4124,7 +4179,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/></svg><span>테스트 전용 생성자·null 검사 두지 않기</span></div>
-    <p>빠진 재료에 <code>null</code> 을 넣는 테스트 전용 생성자와 "없으면 건너뜀" 식 <code>null</code> 검사를 새로 두지 않는다. 테스트는 <code>@Mock</code> 을 넘긴다. 아직 남은 곳(<code>JobRunRecorder</code>, <code>LeaveAccrualScheduler</code>, <code>CalendarService</code>, <code>LeaveMessenger</code>)은 테스트가 확인하던 동작이 걸려 있어 따로 정리한다.</p>
+    <p>빠진 재료에 <code>null</code> 을 넣는 테스트 전용 생성자와 "없으면 건너뜀" 식 <code>null</code> 검사를 새로 두지 않는다. 테스트는 <code>@Mock</code> 을 넘긴다. 아직 남은 곳(<code>JobRunRecorder</code>, <code>LeaveAccrualScheduler</code>, <code>CalendarService</code>, <code>LeaveMessenger</code>, <code>LeaveOfAbsenceService</code>(세션 종료 없음), <code>AuthService</code>(트랜잭션 없음))은 테스트가 확인하던 동작이 걸려 있어 따로 정리한다.</p>
   </div>
   <div class="tip">
     <div class="tip-head"><svg class="tip-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/></svg><span>예외: <code>Clock</code> 을 받는 클래스</span></div>
@@ -4208,7 +4263,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 </section>
 <section class="card">
 <h3 id="s15-2"><span class="badge">15-2</span> <span class="ttl">이벤트 로그(<code>audit/</code>)</span></h3>
-<p>이벤트 로그 = "누가 언제 무엇을 했고 성공했는지"를 DB 에 남기는 방식이다. 권한이 없어 거부된 시도도 실패로 남는다. 기록은 두 경로로 쌓인다(<a href="#s15-3">15-3 장</a>).</p>
+<p>이벤트 로그 = "누가 언제 무엇을 했고 성공했는지"를 DB 에 남기는 방식이다. 컨트롤러의 권한 검사(<code>@PreAuthorize</code>)에서 거부된 시도도 실패로 남는다(URL 단계·필터에서 막힌 요청은 남지 않는다, <a href="#s15-3">15-3 장</a>). 기록은 두 경로로 쌓인다(<a href="#s15-3">15-3 장</a>).</p>
 <ul class="one">
   <li><code>AuditAspect</code> 가 HTTP 요청마다 자동으로 남긴다.</li>
   <li>서비스가 특정 사건을 직접 남긴다.</li>
@@ -4220,16 +4275,16 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><th>항목</th><th>규칙</th></tr>
   <tr><td>대상 요청</td><td>모든 컨트롤러의 POST, PUT, PATCH, DELETE. GET 은 경로가 <code>/export</code> 또는 <code>/download</code> 로 끝나는 것만(엑셀 내보내기는 POST 라 변경 요청으로 남는다)</td></tr>
   <tr><td>제외</td><td><code>/api/auth/**</code>(인증 서비스가 직접 기록), <code>POST /api/backups/{fileName}/restore</code>(복원 서비스가 복원 뒤에 기록)</td></tr>
-  <tr><td>성공·실패</td><td>예외 없이 끝나면 성공, 예외가 나면 실패이고 상세 뒤에 " · 사유"를 붙인다. 사유는 화면에 보인 안내(<code>BusinessException</code>)면 그 문장, 그 밖의 예외는 종류 이름(예: <code>DataIntegrityViolationException</code>)만이다. SQL·테이블·제약 이름 같은 원문은 서버 로그에만 둔다(2026-11-20 점검 L4). <code>@Order(HIGHEST_PRECEDENCE)</code> 로 권한 검사 바깥에서 돌아 403 도 실패로 남는다.</td></tr>
+  <tr><td>성공·실패</td><td>예외 없이 끝나면 성공, 예외가 나면 실패이고 상세 뒤에 " · 사유"를 붙인다. 사유는 화면에 보인 안내(<code>BusinessException</code>)면 그 문장, 그 밖의 예외는 종류 이름(예: <code>DataIntegrityViolationException</code>)만이다. SQL·테이블·제약 이름 같은 원문은 서버 로그에만 둔다(2026-11-20 점검 L4). <code>@Order(HIGHEST_PRECEDENCE)</code> 로 메서드 권한 검사(<code>@PreAuthorize</code>) 바깥에서 돌아 그 403 도 실패로 남는다. 컨트롤러에 오기 전에 막힌 요청은 남지 않는다(15-3).</td></tr>
   <tr><td>행위자</td><td>로그인한 사용자(ID·이름). 없으면 "SYSTEM"</td></tr>
   <tr><td>동작(action)</td><td>경로 마지막 조각이 approve, reject, cancel, move, reactivate, password, grant, run, send, import, export, read-all, register, sync, withdraw, revoke, end-date 이면 그 동사(<code>end-date</code> 의 화면 이름은 "휴직 기간 변경")(<code>cancel/approve</code>·<code>cancel/reject</code> 는 <code>cancel_approve</code>·<code>cancel_reject</code>), 아니면 HTTP 메서드(POST=생성, PUT=수정, PATCH=변경, DELETE=삭제). 화면 이름은 <code>AuditLabels</code></td></tr>
   <tr><td>대상(entity_type, entity_id)</td><td><code>/api/</code> 다음 조각(employees, leave-requests 등)과 경로의 숫자 변수(화면에는 <code>#14</code> 처럼 표시)</td></tr>
   <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명 뒤에 컨트롤러가 <code>AuditNotes.add(request, 문구)</code> 로 넘긴 문구를 " · " 로 붙인다(엑셀 내보내기의 사유·비밀번호 받는 사람, 리포트 엑셀의 조회 범위. 비밀번호는 넣지 않는다). 백업 내려받기는 파일명을 붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
-  <tr><td>저장</td><td><code>AuditService.record</code> 가 <code>REQUIRES_NEW</code> 로 저장해 본 처리가 롤백되어도 남는다. 칸 길이에 맞춰 자르고 NUL 문자를 뺀다. 저장이 실패하면 본 요청은 그대로 끝나고 그 건은 빠지며, 서버 로그에 "감사 로그 기록 실패"가 찍힌다.</td></tr>
+  <tr><td>저장</td><td><code>AuditService.record</code> 가 <code>REQUIRES_NEW</code> 로 저장해 본 처리가 롤백되어도 남는다. 칸 길이에 맞춰 자르고 NUL 문자를 뺀다. 저장이 실패하면 본 요청은 그대로 끝나고 그 건은 빠지며, 서버 로그에 "감사 로그 기록 실패"가 찍힌다(복원 기록은 "[복원] 감사 로그 기록 실패", 메일 기록은 "메일 발송 기록 실패", 자동 작업 기록은 "자동 작업 이벤트 로그 기록 실패").</td></tr>
   <tr><td>암호화</td><td><code>actor_name</code> 과 <code>detail</code> 은 암호문이다(<a href="#s6-10">6-10 장</a>)</td></tr>
   <tr><td>조회</td><td><code>GET /api/audit-logs</code>(HR). 키워드는 공백으로 나눠 AND. 지원하는 검색어:
     <ul class="one">
-      <li>한국어 라벨(<code>AuditLabels</code> 로 코드로 바꿈), <code>#id</code>(대상 ID), "성공"/"실패"</li>
+      <li>한국어 라벨(<code>AuditLabels</code> 로 코드로 바꿈), 동작·대상 코드 자체, <code>#id</code>(대상 ID), 대상 ID 숫자, "성공"/"실패"</li>
       <li>날짜 2026-10-01·2026.10.01·2026/10/01(그날), 2026-10(그달), 2026(그해), 11-03·11.3·11/03(해마다 그날)</li>
       <li>시각 13:01:13·13:01·13시. 날짜·시각은 한국 시간</li>
       <li>사용자: 직원 이름·이메일을 복호화해(<code>EmployeeRepositoryImpl.findAllTexts</code>) 맞는 직원의 <code>actor_id</code> 와, 그 계정의 로그인 실패·차단 기록(LOGIN, auth, entity_id = 직원 ID)을 찾는다(<code>AuditLogSearch</code>)</li>
@@ -4341,6 +4396,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li>알림 생성, SSE 연결, 실시간 신호</li>
   <li>라이선스 검증 결과, 점검 모드 진입·해제(복원 기록에 포함)</li>
   <li>이벤트 로그 자체의 삭제·정리(기능 없음)</li>
+  <li>컨트롤러에 오기 전에 막힌 요청: 로그인하지 않은 요청(401), CSRF 토큰이 틀린 요청(403), URL 단계 권한(엑셀 가져오기의 HR 검사 등) 403, 필터(라이선스·점검·본문 크기·인코딩된 경로·휴직·처음 관리 계정·비밀번호 변경)에서 막힌 요청</li>
 </ul>
 <p class="small">동작 코드 <code>run</code>(촉진 발송)과 <code>GET /api/employees/export</code>·<code>GET /api/reports/leave-usage/export</code> 는 지금 없는 엔드포인트다. 옛 기록을 읽으려고 <code>run</code> 은 라벨을, 두 GET 은 상세 문구를 남겨 두었다. 휴가 종류 삭제(<code>DELETE /api/leave-types/{id}</code>)도 지금 없는 엔드포인트이며 상세 문구는 남기지 않았다(대상 라벨 "휴가 종류"만 있다).</p>
 
@@ -4350,7 +4406,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <p>예약 작업 실행 기록 = 작업마다 마지막 실행 결과 한 건만 DB 에 덮어쓰는 방식이다. 작업 목록과 일정은 <a href="#s10-1">10-1 장</a>.</p>
 <ul>
   <li>작업 키(<code>holiday-sync</code>, <code>leave-grant</code>, <code>reset-token-cleanup</code>, <code>promotion-auto</code>, <code>backup-auto</code>)가 기본키라 작업마다 한 행이다. 지난 이력은 이벤트 로그의 "예약 작업 실행"으로 본다(<a href="#s15-3">15-3 장</a>).</li>
-  <li><code>success</code>: TRUE 성공, FALSE 실패, NULL 건너뜀(공휴일 API 키 없고 고정 공휴일이 모두 있음, 기능 꺼짐, 복원 중). 기동 때 끝나지 않은 행은 "중단됨"으로 바꾼다.</li>
+  <li><code>success</code>: TRUE 성공, FALSE 실패, NULL 건너뜀(공휴일 API 키 없고 고정 공휴일이 모두 있음, 기능 꺼짐, 복원 중). 기동 때와 복원 직후 끝나지 않은 행은 "중단됨"(<code>success</code> FALSE)으로 바꾼다.</li>
   <li>메시지는 500자까지이고 암호화하지 않으며 서버 로그에도 찍힐 수 있다. 그래서 직원은 "직원 #12"(<code>JobRunRecorder.employeeRef</code>)로만 적고, 자동화 탭 API 가 이름으로 바꿔 돌려준다(<code>AutomationService.withNames</code>). 화면은 문구를 표시하지 않고 실행 시각과 결과만 보인다.</li>
   <li>작업 중에 보낸 메일(mail_send)과 공휴일 반영(HOLIDAY_ADJUST)은 이벤트 로그에 따로 남는다.</li>
 </ul>
@@ -4363,7 +4419,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <table>
   <tr><th>프로필</th><th>설정</th><th>뜻</th></tr>
   <tr><td>local(<code>application-local.yml</code>)</td><td><code>com.company.leave: DEBUG</code>, <code>org.hibernate.SQL: DEBUG</code></td><td>앱 디버그 메시지와 실행되는 SQL 문까지 찍는다</td></tr>
-  <tr><td>prod(<code>application-prod.yml</code>)</td><td><code>root: INFO</code>, <code>com.company.leave: INFO</code></td><td>기동·경고·오류만</td></tr>
+  <tr><td>prod(<code>application-prod.yml</code>)</td><td><code>root: INFO</code>, <code>com.company.leave: INFO</code></td><td>INFO 이상: 기동, 작업·백업·메일 완료 같은 진행 안내, 경고, 오류(DEBUG 와 SQL 은 찍지 않는다)</td></tr>
 </table>
 <h4>보는 방법</h4>
 <pre><code>docker compose -f docker-compose.prod.yml logs -f backend          # 앱 로그를 계속 따라 보기
@@ -4379,10 +4435,10 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td>처리하지 못한 오류(500)</td><td>"Unhandled exception" + 스택. DB 제약 위반은 "Data integrity violation"</td><td><code>common/exception/GlobalExceptionHandler</code></td></tr>
   <tr><td>예약 작업</td><td>"[자동 작업] … 예상하지 못한 오류", "[연차 부여] 실패", "[자동 백업] 실패", "[점검 중] 복원 중이라 … 건너뜁니다"</td><td><code>batch/</code>, <code>backup/AutoBackupScheduler</code>, <code>backup/MaintenanceSchedulingAspect</code></td></tr>
   <tr><td>백업·복원</td><td>"pg_dump 실패(종료 코드 …): (도구 출력)", "[복원] pg_restore 실패(종료 코드 …)", "[복원] psql 실패(종료 코드 …)", "[복원] 실패: …", 기동 때 "백업 비활성: DB 접속 주소(spring.datasource.url)를 읽을 수 없습니다. (이유)". 도구 출력은 서버 로그에만 남기며 <code>BackupService.forLog</code> 가 DB 이름·사용자·호스트를 <code>***</code> 로 가린다(2자 이하 값은 건너뜀). 화면·자동화 기록에는 종료 코드만 나간다. DB 주소 자체는 찍지 않는다</td><td><code>backup/BackupService</code>, <code>RestoreService</code></td></tr>
-  <tr><td>메일</td><td>"[휴가 메일] 발송 실패: 받는 사람 N명, 참조 N명 (…)". 주소는 찍지 않는다. 엑셀 비밀번호 메일 실패는 예외 종류 이름만 찍는다(SMTP 응답 원문은 찍지 않는다)</td><td><code>mail/*MailService</code></td></tr>
+  <tr><td>메일</td><td>"[휴가 메일] 발송 실패: 받는 사람 N명, 참조 N명 (…)". 주소는 찍지 않는다. 계정·공지·참조·엑셀 비밀번호 메일을 포함해 모든 발송 실패는 괄호 안에 예외 종류 이름만 찍는다(SMTP 응답 원문은 찍지 않는다)</td><td><code>mail/*MailService</code></td></tr>
   <tr><td>공휴일</td><td>"[스케줄러] 공휴일 API 키가 없고 올해 고정 공휴일이 모두 있어 동기화를 건너뜁니다", "공휴일 API 를 쓸 수 없어 YYYY년 고정 양력 공휴일 중 빠진 N건을 넣었습니다(음력·대체공휴일 없음)", "공휴일 동기화 실패 …년", "기동 시 공휴일 동기화 실패(매일 00:10 에 다시 시도)"</td><td><code>batch/HolidaySyncScheduler</code>, <code>calendar/holiday/HolidaySyncService</code>, <code>HolidayStartupSync</code></td></tr>
   <tr><td>라이선스</td><td>"[LICENSE] 유효하지 않음(모든 기능 차단됨)", "[LICENSE] 설치처 불일치: 라이선스 host=…, 서버 LICENSE_HOST=…", "[LICENSE] 라이선스 키를 읽지 못했습니다: …"(화면 사유는 "라이선스 형식 오류"만), "[LICENSE] 만료됨(만료일 …), 라이선스 상태 조회 말고는 모든 기능을 막습니다"</td><td><code>license/LicenseService</code></td></tr>
-  <tr><td>이벤트 로그 저장 실패</td><td>"감사 로그 기록 실패(…)"</td><td><code>audit/AuditAspect</code></td></tr>
+  <tr><td>이벤트 로그 저장 실패</td><td>"감사 로그 기록 실패(…)", "[복원] 감사 로그 기록 실패", "메일 발송 기록 실패", "자동 작업 이벤트 로그 기록 실패"</td><td><code>audit/AuditAspect</code>, <code>backup/RestoreService</code>, <code>mail/AuditMailRecorder</code>, <code>batch/JobRunRecorder</code></td></tr>
   <tr><td>비밀번호 재설정 요청 제한</td><td>"비밀번호 재설정 요청 제한 초과(…)"</td><td><code>auth/password/PasswordResetService</code></td></tr>
 </table>
 <h4>쓰면 안 되는 것</h4>
@@ -4422,12 +4478,12 @@ docker compose -f docker-compose.prod.yml logs --tail 200 web      # Caddy(인�
   <tr><td rowspan="8">INVALID_INPUT<br><span class="small">입력값 오류</span></td><td>400</td><td>서비스가 직접 던진 입력 규칙 위반(<code>BusinessException(INVALID_INPUT, 문구)</code>). 예: "포상 일수는 0.5일 단위로 정해 주세요."</td></tr>
   <tr><td>400</td><td><code>@Valid</code> 실패. "입력값이 올바르지 않습니다." 칸별 문구는 화면에 안 보이는 <code>details</code> 에만 있다(아래 두 검사는 예외)</td></tr>
   <tr><td>400</td><td><code>@SingleLine(label)</code>(제어 문자, <code>Character.isISOControl</code>)과 <code>@PhoneNumber</code> 위반. 검사 문장이 그대로 <code>message</code> 로 나간다. 예: "{칸 이름}에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.", "전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요."(<code>GlobalExceptionHandler.USER_SENTENCE_CONSTRAINTS</code>)</td></tr>
-  <tr><td>400</td><td>요청 형식 오류: 본문을 읽을 수 없음, 주소 조건 형식 틀림, 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>). "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.", <code>details</code> 없음</td></tr>
+  <tr><td>400</td><td>요청 형식 오류: 본문을 읽을 수 없음, 주소 조건 형식 틀림·빠짐, 이름 없는 주소 조건(<code>?=abc</code>, Tomcat <code>InvalidParameterException</code>), 깨진 파일 업로드, 필수 헤더·쿠키 빠짐, 메서드 인자 검사 실패. "요청 값이 올바르지 않습니다. 입력을 확인해 주세요.", <code>details</code> 없음</td></tr>
   <tr><td>400</td><td>날짜 계산 넘침(<code>java.time.DateTimeException</code>, 예: +999999995년에 <code>plusYears</code>). <code>INVALID_INPUT</code> "요청 값이 올바르지 않습니다. 입력을 확인해 주세요."와 warn 로그 한 줄(예외 종류·문구, 스택 없음, <code>GlobalExceptionHandler.handleDateOverflow</code>, 2026-11-20 점검 L1)</td></tr>
   <tr><td>400</td><td>주소의 글자·숫자·<code>-._~</code> 를 퍼센트 인코딩한 경우. <code>security/EncodedPathRejectFilter</code> 가 "올바르지 않은 요청 주소입니다."로 돌려준다(<a href="#s6-7">6-7 장</a>)</td></tr>
   <tr><td>404</td><td>없는 주소. "요청한 주소를 찾을 수 없습니다."</td></tr>
   <tr><td>405</td><td>지원하지 않는 요청 방식. "지원하지 않는 요청 방식입니다."</td></tr>
-  <tr><td>413</td><td>업로드 파일 5MB 초과. "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요." 일반 요청 본문 1MB 초과는 <code>REQUEST_TOO_LARGE</code> 다</td></tr>
+  <tr><td>413</td><td>업로드 파일 5MB 초과 또는 업로드 요청 전체 8MB 초과(문구는 같다). "파일이 너무 큽니다(최대 5MB). 나눠서 올려 주세요." 일반 요청 본문 1MB 초과는 <code>REQUEST_TOO_LARGE</code> 다</td></tr>
   <tr><td>NOT_FOUND</td><td>404</td><td>자원 없음</td></tr>
   <tr><td>CONFLICT</td><td>409</td><td>현재 상태와 충돌. 낙관적 잠금 충돌(두 결재자가 동시에 처리 등)과 DB 무결성 위반도 이 코드다. 서비스가 직접 던지기도 한다(예: 퇴사한 직원의 휴가 승인)</td></tr>
   <tr><td>INTERNAL_ERROR</td><td>500</td><td>처리기가 없는 예외 전부. 서버 로그에 "Unhandled exception" 과 스택이 남는다(<a href="#s15-5">15-5 장</a>). 엑셀 만들기 실패처럼 서비스가 직접 던지기도 한다(<code>LeaveReportService</code>, <code>EmployeeExcelService</code>, <code>ProtectedExportService</code> 등)</td></tr>
