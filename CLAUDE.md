@@ -263,7 +263,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `docs/decisions/2026-11-19-fable-review.md`: 2026-11-19 static review (code L1–L5, doc A/B/C). Its fixes are merged; the follow-up static review (code, vulnerabilities, docs, all non-Docker checks) was handed to the review session on 2026-11-23 and reports to `docs/decisions/2026-11-23-static-review.md`.
   - Developer-reference items (B2, B3, B5, B7, C) go to the developer-doc session.
 - `docs/decisions/2026-11-03-zap-active-scan.md`: ZAP findings (Z1…), the scan log, false positives and items left as is with reasons, and what ZAP can't see (login endpoint, access logs, SMTP).
-- `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
+- `docs/operations/DEPLOY.md`: production install, backup and restore, and server security (chapter 17; `docs/security/SECURITY.md` was folded into it on 2026-11-23). Also `README.md`, `docs/operations/RUN.md`.
 
 ## Repo rules
 

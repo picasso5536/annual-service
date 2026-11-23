@@ -164,7 +164,7 @@ Windows 파일에는 리눅스 권한이 없어 Windows `tar` 로 그냥 묶으�
   # [PC]
   scp "$env:USERPROFILE\Desktop\annual-leave-release.tar" root@<서버 IP>:/home/annual-leave/
   ```
-- **root 접속이 막힌 서버**(`PermitRootLogin no`, SECURITY.md 2-1)에서는 root 로 scp·SFTP 를 할 수 없습니다. 접속하는 계정의 홈 폴더로 옮긴 뒤, 서버에서 `sudo -i` 로 root 가 되어 제자리로 옮깁니다.
+- **root 접속이 막힌 서버**(`PermitRootLogin no`, 17-1)에서는 root 로 scp·SFTP 를 할 수 없습니다. 접속하는 계정의 홈 폴더로 옮긴 뒤, 서버에서 `sudo -i` 로 root 가 되어 제자리로 옮깁니다.
   ```powershell
   # [PC] <계정> 은 SSH 로 접속하는 계정 이름
   scp "$env:USERPROFILE\Desktop\annual-leave-release.tar" <계정>@<서버 IP>:/home/<계정>/
@@ -560,7 +560,7 @@ unset V
 - **대상:** `.env` 의 `POSTGRES_DB`·`POSTGRES_USER`·`MAIL_USERNAME`·`MAIL_FROM`, `secrets/` 의 `db_password`·`mail_password`·`holiday_api_key`. 접속 주소·포트·라이선스 등 나머지 `.env` 값은 평문입니다.
 - **앱이 켜질 때** 환경변수·secret 파일·설정 파일 어디서 왔든 `ENC(` 로 시작하는 값을 마스터 키로 풉니다. 풀지 못하면(키가 다름, 값이 잘림·바뀜) 켜지지 않고 로그에 **설정 이름만** 남깁니다. 예: `설정 'MAIL_FROM'(systemEnvironment)의 암호화 값(ENC)을 풀지 못했습니다: 암호문을 풀지 못했습니다(키가 다르거나 값이 바뀌었습니다)`.
 - **보관:** 평문으로 남는 것은 `secrets/master_key` 하나이고, 폴더를 root 만 들어갈 수 있게(700) 잠급니다. 회사 키 관리 방식을 들이기 전까지 쓰는 임시 방식입니다.
-- 서버 root 는 `master_key` 를 읽을 수 있어 `ENC` 값도 풀 수 있습니다. 서버 root 접근을 꼭 필요한 사람으로 줄입니다. `ENC` 는 `.env`·`secrets/` 만 따로 새거나(복사·백업·화면 공유) 사람이 볼 때를 막습니다. 서버 보안은 [SECURITY.md](../security/SECURITY.md) 를 참고합니다.
+- 서버 root 는 `master_key` 를 읽을 수 있어 `ENC` 값도 풀 수 있습니다. 서버 root 접근을 꼭 필요한 사람으로 줄입니다. `ENC` 는 `.env`·`secrets/` 만 따로 새거나(복사·백업·화면 공유) 사람이 볼 때를 막습니다. 서버 보안은 17장을 참고합니다.
 - 규칙: [설정값 암호화 결정](../decisions/2026-11-12-config-encryption.md).
 
 ### 11-4. DB 처음 만들기 · DB 볼륨 다시 만들기
@@ -664,7 +664,7 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 새 버전이 `docker-compose.prod.yml` 이나 설치 스크립트도 바꿨다면, ①에서 남긴 옛 묶음을 `/home/annual-leave` 에서 `tar --no-same-owner --no-same-permissions -xf annual-leave-release.old.tar` 로 풀고(2026-11-20 전에 만든 옛 묶음도 이 옵션이면 root 소유·755/644 로 풀림) `bash setup.sh` 를 실행해 옛 이미지와 함께 되돌립니다.
 
-> 사내 전용 배포라 코드 난독화는 하지 않습니다([SECURITY.md](../security/SECURITY.md) 5장).
+> 사내 전용 배포라 코드 난독화는 하지 않습니다(17장).
 
 ---
 
@@ -907,9 +907,61 @@ docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checks
 
 ---
 
-## 17. 배포 전 보안 체크리스트
+## 17. 서버 보안
 
+서버(root)를 장악당하면 앱 코드와 실행 중인 키를 숨길 수 없습니다. 그래서 먼저 서버에 아무나 들어오지 못하게 막고(17-1~17-4), 그다음 꺼진 서버나 디스크가 나가도 읽지 못하게 합니다(17-5). 사내 전용 배포라 코드 난독화는 하지 않습니다.
+
+### 17-1. SSH 잠그기
+
+```bash
+# [서버] 키 로그인만 허용하고 비밀번호 로그인과 root 로그인을 막는다
+nano /etc/ssh/sshd_config
+#   PasswordAuthentication no
+#   PermitRootLogin no
+systemctl restart ssh            # CentOS 계열은 sshd
+```
+
+- 접속은 SSH 키로만 합니다. 개인키는 담당자 PC 에만 둡니다.
+- root 로그인을 막으면 다른 계정으로 접속한 뒤 `sudo -i` 로 root 가 됩니다(2장, 4장).
+- 바꾸기 전에 키 로그인이 되는지 다른 창에서 먼저 확인합니다. 확인 없이 막으면 서버에 들어갈 수 없게 됩니다.
+
+### 17-2. 방화벽
+
+```bash
+# [서버] Ubuntu (CentOS 계열은 firewall-cmd)
+ufw default deny incoming
+ufw allow 22/tcp                 # 가능하면 사내 관리 PC 주소만 허용
+ufw allow 80/tcp
+ufw allow 443/tcp                # 모드 A 일 때만
+ufw enable
+```
+
+- 5432(DB)·8080(백엔드)은 외부에 열지 않습니다. 기본 구성에서 두 포트는 컨테이너 안에서만 쓰이고 서버 밖으로 열려 있지 않습니다.
+
+### 17-3. 보안 업데이트와 로그인 공격 막기
+
+- 서버 운영체제 보안 업데이트를 정기적으로 적용합니다. 폐쇄망 서버는 인터넷이 없으므로 사내 패키지 저장소가 있으면 그것으로 `unattended-upgrades`(자동 보안 업데이트)를 켜고, 없으면 서버 담당 부서의 방식대로 주기적으로 적용합니다.
+- SSH 로그인을 계속 틀리는 주소를 막으려면 `fail2ban` 을 설치하고 켭니다(`systemctl enable --now fail2ban`). 폐쇄망 서버는 Docker 처럼 PC 에서 설치 파일을 받아 옮겨 설치합니다(3-1).
+
+### 17-4. 최소 권한
+
+- 설치·운영은 root 로 합니다(`whoami` 가 `root`). docker 그룹에는 아무도 넣지 않습니다. docker 그룹 계정은 sudo 없이 컨테이너 안의 `/run/secrets/master_key` 를 읽을 수 있습니다.
+- 서버 root 로 들어올 수 있는 사람을 꼭 필요한 사람으로 줄입니다. root 는 `master_key` 와 `ENC` 값을 모두 풀 수 있습니다(11-3).
+- 서버에 소스와 라이선스 발급용 비공개 키를 두지 않습니다(14장).
+
+### 17-5. 디스크 암호화
+
+- 서버를 설치할 때 디스크를 LUKS 로 암호화하면, 꺼진 서버나 디스크를 도난당하거나 버릴 때 내용을 읽을 수 없습니다.
+- 켜진 서버에서 root 가 뚫리면 디스크는 이미 풀린 상태라 막지 못합니다. 디스크 암호화는 "꺼진 서버·디스크" 에 대한 방어입니다.
+- 앱 백업 파일(`pg_dump`)은 따로 암호화하지 않습니다. 개인정보 칸은 이미 암호문이고 나머지는 ID·날짜·숫자입니다. 백업 사본을 서버 밖에 둘 때는 접근을 제한한 곳에 둡니다(13장).
+
+### 17-6. 배포 전 보안 체크리스트
+
+- [ ] SSH 는 키 로그인만, 비밀번호·root 로그인 차단(17-1)
+- [ ] 서버 디스크 암호화(17-5), 운영체제 보안 업데이트 방식 정함(17-3)
 - [ ] 관리자 처음 아이디(`admin`)·비밀번호 변경(첫 로그인 때 강제, 10-2). 바꾼 아이디·비밀번호는 따로 안전하게 보관
+- [ ] `.env`·`secrets/` 의 DB 이름·사용자·비밀번호, 메일 계정·발신 주소·비밀번호, 공휴일 키가 `ENC(…)` 인지(`setup.sh` 를 다시 실행하면 평문을 찾아 물음, 11장)
+- [ ] 라이선스 발급용 비공개 키는 서버 밖에 보관(14장)
 - [ ] DB 비밀번호는 `secrets/` 파일(무작위·암호문), 폴더 `700`·파일 `644`(11-1)
 - [ ] `secrets/`·`.env` 는 git·공유 폴더에서 제외
 - [ ] `secrets/master_key`(마스터 키: 개인정보 칸과 ENC 설정값을 여는 키) 사본을 서버 밖에 따로 보관(7장)
@@ -919,7 +971,7 @@ docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checks
 - [ ] 서버 시각 확인(`date`). 연차 부여·공휴일 채우기·자동 백업이 서버 시각으로 돌므로, 폐쇄망 서버는 사내 시간 서버에 맞춤
 - [ ] 메일 설정 후 계정 메일 수신·스팸함 확인(10-4)
 
-> ❓ 아직 정하지 않은 운영 항목(admin 초기 비밀번호 고정값, 앱의 DB 슈퍼유저 접속, 모드 B 평문, Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전)은 [보안 점검 2026-10-13](../decisions/2026-10-13-security-review.md)을 참고합니다.
+> ❓ 아직 정하지 않은 운영 항목(앱의 DB 슈퍼유저 접속, 모드 B 평문, Caddy 컨테이너 root 실행, pg 클라이언트 최소 버전)은 [보안 점검 2026-10-13](../decisions/2026-10-13-security-review.md)을 참고합니다.
 
 ---
 

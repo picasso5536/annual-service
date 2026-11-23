@@ -2983,7 +2983,7 @@ IP: HttpServletRequest.getRemoteAddr()
 </table>
 <ul>
   <li><code>back</code> 은 <code>internal: true</code> 다. 이 망에는 바깥으로 나가는 길(게이트웨이)이 없어 DB 는 인터넷에 닿지 못하고, 포트를 서버에 열 수도 없다.</li>
-  <li>세 컨테이너 모두 <code>no-new-privileges</code> 와 메모리 한도는 그대로다(SECURITY.md 6-1).</li>
+  <li>세 컨테이너 모두 <code>no-new-privileges</code> 와 메모리 한도는 그대로다(<code>docker-compose.prod.yml</code>).</li>
   <li><code>read_only</code>(읽기 전용 파일 시스템)는 쓰지 않는다. Caddy 의 <code>/data</code>·<code>/config</code>, 앱의 임시 파일처럼 쓰는 곳을 모두 따로 열어야 해서 이번 범위에서 뺐다.</li>
   <li>testenv(<code>testenv/docker-compose.yml</code>)도 같은 모양이다. 다만 <code>back</code> 을 internal 로 두지 않는다. DB 프로그램용 <code>127.0.0.1:15432</code> 를 열어야 하는데 internal 망의 컨테이너는 포트를 열 수 없다. mailpit 은 backend 가 메일을 보내는 곳이라 <code>front</code> 다.</li>
   <li>2026-11-20 전 설치를 새 버전으로 바꾸면 <code>setup.sh</code>(<code>up -d</code>)가 컨테이너를 새로 만들어 <code>annual-leave_front</code>·<code>annual-leave_back</code> 에 붙인다. 예전 망 <code>annual-leave_default</code> 는 남아 있어도 동작에 상관없다(<a href="#s3-10">3-10 장</a>).</li>
