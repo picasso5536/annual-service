@@ -147,11 +147,17 @@ public class EmployeeService {
     }
 
     /**
-     * 사용자 수정. actorId 는 수정하는 관리자: 본인의 권한은 바꿀 수 없다(실수로 자기 관리 권한을 잃지 않게).
+     * 사용자 수정. actorId 는 수정하는 관리자.
+     * <ul>
+     *   <li>본인의 인사관리자 권한은 뺄 수 없다(실수로 자기 관리 권한을 잃지 않게). 팀장 권한·맡을 부서는 본인도 바꿀 수 있다
+     *       (2026-11-23 UI 테스트 피드백, 전에는 본인 권한 전체를 막았다)</li>
+     *   <li>시스템 관리자 계정은 시스템 관리자만 고친다({@link #requireSystemAdminForSystemAccount})</li>
+     * </ul>
      */
     @Transactional
     public EmployeeResponse update(Long actorId, Long id, EmployeeRequests.Update req) {
         Employee employee = getEntity(id);
+        requireSystemAdminForSystemAccount(employee);
         requireHireDateNotFuture(req.hireDate());
         // 관리 전용 계정은 이름·부서·직위·연락처·입사일만 고친다. 아이디(admin)와 권한은 그대로
         boolean system = employee.isSystemAccount();
@@ -164,7 +170,7 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "이메일을 입력해 주세요.");
         }
         Set<Role> roles = system ? current : resolveRoles(req.roles());
-        if (id.equals(actorId) && !roles.equals(current)) {
+        if (id.equals(actorId) && !companyWide(roles).equals(companyWide(current))) {
             throw new BusinessException(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
         }
         if (!system) {
@@ -204,12 +210,12 @@ public class EmployeeService {
      *       이 부서에 그대로, 다른 부서도 맡고 있으면 대표 소속이 남은 맡은 부서로 옮긴다</li>
      *   <li>재직자 누구나 고를 수 있다(다른 부서 사람도). 팀장 권한이 없던 사람은 팀장 권한이 생기고 소속이 이 부서로 바뀐다</li>
      *   <li>다른 팀장이 있으면 replace(화면에서 교체를 확인받은 요청)일 때만 교체한다</li>
-     *   <li>본인의 팀장 권한이 생기거나 없어지는 지정은 막는다(사용자 관리에서 본인 권한을 못 바꾸는 것과 같게).
-     *       이미 팀장인 본인이 맡을 부서를 더하는 것은 된다</li>
+     *   <li>본인을 고르거나 본인이 맡은 부서를 공석으로 두는 것도 된다(팀장 권한이 생기거나 없어져도). 사용자 관리에서 본인의
+     *       팀장 권한·맡을 부서를 바꿀 수 있는 것과 같다(2026-11-23 UI 테스트 피드백). 이 지정은 인사관리자 권한을 건드리지 않는다</li>
      * </ul>
      */
     @Transactional
-    public void assignDepartmentLead(Long actorId, Long departmentId, Long employeeId, boolean replace) {
+    public void assignDepartmentLead(Long departmentId, Long employeeId, boolean replace) {
         Department department = departmentRepository.findById(departmentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.DEPARTMENT_NOT_FOUND));
         Employee current = department.getLead();
@@ -220,9 +226,6 @@ public class EmployeeService {
             List<Department> remaining = current.getLedDepartments().stream()
                     .filter(d -> !d.getId().equals(department.getId()))
                     .toList();
-            if (remaining.isEmpty() && current.getId().equals(actorId)) {
-                throw new BusinessException(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
-            }
             if (!remaining.isEmpty() && current.getDepartment() != null
                     && current.getDepartment().getId().equals(department.getId())) {
                 current.assignDepartment(primaryDepartment(remaining));
@@ -239,9 +242,6 @@ public class EmployeeService {
         }
         if (next.isSystemAccount()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "관리 전용 계정은 팀장으로 지정할 수 없습니다.");
-        }
-        if (!next.isTeamLead() && next.getId().equals(actorId)) {
-            throw new BusinessException(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED);
         }
         TeamLeadAssigner.checkSingleLead(next, List.of(department), replace);
         // 팀장 권한이 없던 사람은 맡을 부서가 이 부서 하나(소속도 이 부서), 팀장이면 맡던 부서에 더한다
@@ -292,6 +292,7 @@ public class EmployeeService {
     @Transactional
     public void sendPasswordResetMail(Long id) {
         Employee employee = getEntity(id);
+        requireSystemAdminForSystemAccount(employee);
         if (employee.isSystemAccount()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
                     "관리 전용 계정은 이메일이 없어 재설정 메일을 보낼 수 없습니다. 로그인해서 비밀번호를 바꿔 주세요.");
@@ -490,6 +491,28 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
         }
         return resolved;
+    }
+
+    /** 회사 전체 권한(인사관리자·시스템 관리자)만. 본인 수정에서 바뀌면 안 되는 부분이다 */
+    private static Set<Role> companyWide(Set<Role> roles) {
+        Set<Role> set = EnumSet.noneOf(Role.class);
+        roles.stream().filter(Role::isCompanyWide).forEach(set::add);
+        return set;
+    }
+
+    /**
+     * 시스템 관리자 계정(관리 전용 계정이나 시스템 관리자 권한을 가진 사람)은 시스템 관리자만 고친다. 인사관리자가 그 계정의
+     * 이름·부서·연락처를 바꾸거나 재설정 메일을 보내면 403(2026-11-23 UI 테스트 피드백). 로그인한 사람의 권한은 세션의 권한으로 본다.
+     */
+    private static void requireSystemAdminForSystemAccount(Employee target) {
+        if (!target.isSystemAccount() && !target.holds(Role.SYSTEM_ADMIN)) {
+            return;
+        }
+        boolean actorIsSystemAdmin = SecurityUtils.currentPrincipal().getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_SYSTEM_ADMIN"));
+        if (!actorIsSystemAdmin) {
+            throw new BusinessException(ErrorCode.SYSTEM_ACCOUNT_EDIT_FORBIDDEN);
+        }
     }
 
     private static Set<Role> withoutEmployee(List<Role> roles) {

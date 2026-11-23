@@ -35,7 +35,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 부서 수정 창의 팀장 지정({@link EmployeeService#assignDepartmentLead}, 2026-10-26 사용자 결정).
  * <p>지키는 규칙: 사용자 관리에서 맡을 부서를 고른 것과 같다. 재직자 누구나 고를 수 있고, 팀장 권한이 없던 사람은 팀장 권한이
  * 생기며 그 부서 소속이 된다. 다른 팀장이 있으면 교체를 확인받은 요청만 교체한다. 공석으로 두면 팀장 자리만 빈다.
- * 본인의 팀장 권한이 생기거나 없어지는 지정은 막는다.
+ * 본인(인사관리자)을 고르거나 본인이 맡은 부서를 공석으로 두는 것도 되고, 인사관리자 권한은 그대로다(2026-11-23 UI 테스트 피드백).
  * <p>근거: docs/policy/policy-overview.md 14장, docs/decisions/2026-10-23-department-role-mapping.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -78,7 +78,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(employees.findById(2L)).thenReturn(Optional.of(staff));
 
         // when: 팀장 지정
-        service.assignDepartmentLead(99L, 12L, 2L, false);
+        service.assignDepartmentLead(12L, 2L, false);
 
         // then: 2팀 팀장이고 소속도 2팀(1팀에서는 빠짐)
         assertThat(team2.getLead()).isSameAs(staff);
@@ -95,7 +95,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(employees.findById(1L)).thenReturn(Optional.of(team1Lead));
 
         // when: 팀장 지정
-        service.assignDepartmentLead(99L, 12L, 1L, false);
+        service.assignDepartmentLead(12L, 1L, false);
 
         // then: 1팀·2팀 둘 다 팀장
         assertThat(team1.getLead()).isSameAs(team1Lead);
@@ -113,7 +113,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(employees.findById(2L)).thenReturn(Optional.of(staff));
 
         // when & then: 409, 1팀 팀장 그대로, 사원은 2팀 사원 그대로
-        assertThatThrownBy(() -> service.assignDepartmentLead(99L, 11L, 2L, false))
+        assertThatThrownBy(() -> service.assignDepartmentLead(11L, 2L, false))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DEPARTMENT_LEAD_EXISTS));
         assertThat(team1.getLead()).isSameAs(team1Lead);
@@ -131,7 +131,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(employees.findById(2L)).thenReturn(Optional.of(staff));
 
         // when: 교체
-        service.assignDepartmentLead(99L, 11L, 2L, true);
+        service.assignDepartmentLead(11L, 2L, true);
 
         // then: 1팀 팀장은 박사원, 이일팀은 팀장 권한 없이 1팀 소속
         assertThat(team1.getLead()).isSameAs(staff);
@@ -148,7 +148,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(departments.findById(11L)).thenReturn(Optional.of(team1));
 
         // when: 공석으로
-        service.assignDepartmentLead(99L, 11L, null, false);
+        service.assignDepartmentLead(11L, null, false);
 
         // then: 1팀 팀장 없음, 이일팀은 1팀 사원
         assertThat(team1.getLead()).isNull();
@@ -165,7 +165,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(departments.findById(11L)).thenReturn(Optional.of(team1));
 
         // when: 1팀을 공석으로
-        service.assignDepartmentLead(99L, 11L, null, false);
+        service.assignDepartmentLead(11L, null, false);
 
         // then: 1팀 공석, 2팀 팀장 그대로, 대표 소속은 2팀
         assertThat(team1.getLead()).isNull();
@@ -184,7 +184,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(departments.findById(12L)).thenReturn(Optional.of(team2));
 
         // when: 2팀을 공석으로
-        service.assignDepartmentLead(99L, 12L, null, false);
+        service.assignDepartmentLead(12L, null, false);
 
         // then: 2팀 공석, 김인사는 인사관리자로 남고 소속은 최상위 연구소
         assertThat(team2.getLead()).isNull();
@@ -204,7 +204,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(employees.findById(2L)).thenReturn(Optional.of(staff));
 
         // when: 2팀 팀장을 박사원으로 교체
-        service.assignDepartmentLead(99L, 12L, 2L, true);
+        service.assignDepartmentLead(12L, 2L, true);
 
         // then: 2팀 팀장은 박사원, 김인사는 인사관리자로 연구소 소속
         assertThat(team2.getLead()).isSameAs(staff);
@@ -227,35 +227,40 @@ class EmployeeServiceDepartmentLeadTest {
         when(employees.findById(4L)).thenReturn(Optional.of(admin));
 
         // when & then: 둘 다 400, 2팀은 공석 그대로
-        assertThatThrownBy(() -> service.assignDepartmentLead(99L, 12L, 3L, false))
+        assertThatThrownBy(() -> service.assignDepartmentLead(12L, 3L, false))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).isEqualTo("퇴사한 사람은 팀장으로 지정할 수 없습니다."));
-        assertThatThrownBy(() -> service.assignDepartmentLead(99L, 12L, 4L, false))
+        assertThatThrownBy(() -> service.assignDepartmentLead(12L, 4L, false))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).isEqualTo("관리 전용 계정은 팀장으로 지정할 수 없습니다."));
         assertThat(team2.getLead()).isNull();
     }
 
-    // 사용자 관리에서 본인 권한을 못 바꾸는 규칙(SELF_ROLE_CHANGE_NOT_ALLOWED)을 부서 화면으로 돌아가지 못하게 한다.
+    // 2026-11-23 UI 테스트 피드백: 본인이 막는 것은 인사관리자 권한을 빼는 것뿐이다. 예전에는 부서 화면에서 본인을 팀장으로
+    // 고르거나 본인이 맡은 유일한 부서를 비우면 SELF_ROLE_CHANGE_NOT_ALLOWED 로 막혔다. 팀장 지정은 인사관리자 권한을 건드리지 않는다.
     @Test
-    @DisplayName("본인의 팀장 권한이 생기거나 없어지는 지정은 막는다")
-    void blocksAssignmentChangingOwnLeadRole() {
-        // given: 1팀 사원인 인사관리자 본인(5번), 1팀 팀장 본인(1번)
-        Employee self = employee(5L, "김인사", team1, Role.HR_ADMIN);
+    @DisplayName("인사관리자 본인도 팀장을 맡거나 맡은 부서를 비울 수 있고 인사관리자 권한은 그대로다")
+    void hrAdminCanTakeAndLeaveLeadForSelfKeepingHrRole() {
+        // given: 연구소 소속 인사관리자 본인(5번), 2팀은 팀장 없음
+        Employee self = employee(5L, "김인사", lab, Role.HR_ADMIN);
         when(departments.findById(12L)).thenReturn(Optional.of(team2));
-        when(departments.findById(11L)).thenReturn(Optional.of(team1));
         when(employees.findById(5L)).thenReturn(Optional.of(self));
 
-        // when & then: 본인을 2팀 팀장으로, 본인이 맡은 유일한 1팀을 공석으로 → 둘 다 막힘
-        assertThatThrownBy(() -> service.assignDepartmentLead(5L, 12L, 5L, false))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED));
-        assertThatThrownBy(() -> service.assignDepartmentLead(1L, 11L, null, false))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SELF_ROLE_CHANGE_NOT_ALLOWED));
-        // then: 2팀 공석, 1팀 팀장 그대로
+        // when: 부서 화면에서 본인을 2팀 팀장으로
+        service.assignDepartmentLead(12L, 5L, false);
+
+        // then: 2팀 팀장이 되고 소속도 2팀, 인사관리자 권한은 남는다
+        assertThat(team2.getLead()).isSameAs(self);
+        assertThat(self.getDepartment()).isSameAs(team2);
+        assertThat(self.getRoles()).containsExactlyInAnyOrder(Role.HR_ADMIN, Role.TEAM_LEAD);
+
+        // when: 본인이 맡은 유일한 2팀을 공석으로
+        service.assignDepartmentLead(12L, null, false);
+
+        // then: 팀장 권한만 빠지고 인사관리자로 남으며, 소속은 회사 전체(최상위 연구소)로 돌아간다
         assertThat(team2.getLead()).isNull();
-        assertThat(team1.getLead()).isSameAs(team1Lead);
+        assertThat(self.getRoles()).containsExactly(Role.HR_ADMIN);
+        assertThat(self.getDepartment()).isSameAs(lab);
     }
 
     // 이미 팀장인 본인이 한 팀을 더 맡는 것은 사용자 관리에서도 된다(60cde1b).
@@ -267,7 +272,7 @@ class EmployeeServiceDepartmentLeadTest {
         when(employees.findById(1L)).thenReturn(Optional.of(team1Lead));
 
         // when: 본인을 2팀 팀장으로
-        service.assignDepartmentLead(1L, 12L, 1L, false);
+        service.assignDepartmentLead(12L, 1L, false);
 
         // then: 1팀·2팀 팀장
         assertThat(team1Lead.getLedDepartments()).containsExactlyInAnyOrder(team1, team2);
