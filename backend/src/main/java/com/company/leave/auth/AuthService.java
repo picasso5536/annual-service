@@ -285,7 +285,7 @@ public class AuthService {
         String masked = local.codePoints().limit(2)
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append) + "***";
         String hidden = at >= 0 ? masked + "@" + domainForLog(visible.substring(at + 1))
-                : masked + " (없는 아이디)";
+                : masked + " (존재하지 않는 아이디)";
         return new LoginLog(hidden, hidden, null);
     }
 

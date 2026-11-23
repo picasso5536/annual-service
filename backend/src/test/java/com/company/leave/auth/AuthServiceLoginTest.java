@@ -326,8 +326,8 @@ class AuthServiceLoginTest {
                 .isInstanceOf(BusinessException.class);
 
         // then: 사용자 칸·내용 모두 앞 두 글자 + "***"만 남는다
-        verify(auditService).record(isNull(), eq("My*** (없는 아이디)"), eq("LOGIN"), eq("auth"), isNull(),
-                eq("로그인 실패: My*** (없는 아이디) · IP " + IP), eq(false));
+        verify(auditService).record(isNull(), eq("My*** (존재하지 않는 아이디)"), eq("LOGIN"), eq("auth"), isNull(),
+                eq("로그인 실패: My*** (존재하지 않는 아이디) · IP " + IP), eq(false));
     }
 
     // --- 없는 아이디의 @ 뒤, 제어 문자(보안 점검 L8) ---
@@ -398,7 +398,7 @@ class AuthServiceLoginTest {
 
         // when & then: 줄바꿈·방향 바꾸기·NUL·탭을 지운 뒤 가린다(지운 뒤 도메인이 맞으면 그대로 남는다)
         assertThat(authService.loginIdForLog("\nx\r\n@company.com").actor()).isEqualTo("x***@company.com");
-        assertThat(authService.loginIdForLog("ab\u202Ecd\u0000").actor()).isEqualTo("ab*** (없는 아이디)");
+        assertThat(authService.loginIdForLog("ab\u202Ecd\u0000").actor()).isEqualTo("ab*** (존재하지 않는 아이디)");
         assertThat(authService.loginIdForLog("a\tb@com\npany.com").actor()).isEqualTo("ab***@company.com");
     }
 
