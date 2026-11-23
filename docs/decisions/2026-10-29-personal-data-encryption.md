@@ -14,7 +14,7 @@
 - 기본 PostgreSQL에는 전체(TDE)·테이블 단위 암호화가 없다.
 - DB 전체 암호화는 DB 계정으로 SELECT 하면 평문으로 보인다. 디스크 도난 같은 물리적 유출만 막는다.
 
-조사 정리는 `docs/security/encryption-guide-2026-10-29.html`에 있다.
+검토했지만 고르지 않은 방식: 디스크 암호화(LUKS 등, SELECT·덤프는 평문), DB 자체 암호화(TDE, 기본 PostgreSQL 에 없음), pgcrypto(키가 SQL 에 실려 로그에 남을 수 있음), pgsodium(지원 중단 예정), 브라우저 암호화(서버가 결재·메일·엑셀을 만들 수 없음). 구현 내용은 개발자 문서 6-10 장에 있다.
 
 ## 결정
 
