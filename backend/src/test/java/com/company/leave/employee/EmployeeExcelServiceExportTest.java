@@ -72,16 +72,17 @@ class EmployeeExcelServiceExportTest {
         lenient().when(positionRepository.findByName("대리")).thenReturn(Optional.of(assistantManager));
     }
 
-    // 내보낸 파일을 다시 올리면 같은 겸직·동시 소속이 되어야 한다.
+    // 내보낸 파일을 다시 올리면 같은 겸직·동시 소속이 되어야 한다. 부서 칸은 표시 이름(departmentName)이 아니라
+    // 소속 부서 ID 목록을 경로로 바꿔 쓴다: 표시 이름을 대표 소속 "1팀" 하나로 둬, 그대로 옮겨 적으면 실패하게 한다.
     @Test
     @DisplayName("내보내기는 동시 소속과 겸직 권한을 쉼표로 쓴다")
     void exportWritesMembershipsAndRolesCommaSeparated() throws IOException {
-        // given: 1팀·2팀을 맡은 인사관리자 겸 팀장
+        // given: 1팀·2팀을 맡은 인사관리자 겸 팀장(표시 이름은 대표 소속 1팀만)
         Department team1 = department(7L, "1팀", null);
         Department team2 = department(8L, "2팀", null);
         when(departmentRepository.findAllByOrderBySortOrderAscNameAsc()).thenReturn(List.of(team1, team2));
         when(employeeService.search(any(), any())).thenReturn(new PageImpl<>(List.of(
-                new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀, 2팀", List.of(7L, 8L), null, "팀장", null,
+                new EmployeeResponse(1L, "kim@company.com", "김철수", 7L, "1팀", List.of(7L, 8L), null, "팀장", null,
                         LocalDate.of(2024, 3, 2), EmployeeStatus.ACTIVE, Role.HR_ADMIN,
                         List.of(Role.HR_ADMIN, Role.TEAM_LEAD), false))));
 

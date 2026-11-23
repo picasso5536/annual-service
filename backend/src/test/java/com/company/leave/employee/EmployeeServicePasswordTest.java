@@ -151,6 +151,7 @@ class EmployeeServicePasswordTest {
     }
 
     // 변경 요구가 풀리지 않으면 첫 로그인 직원이 비밀번호를 바꾼 뒤에도 계속 변경 화면에 갇힌다.
+    // 관리 전용 계정(admin)도 이 같은 길을 쓴다: 이메일이 없어 재설정 메일을 받을 수 없으므로 직접 바꾸는 길이 꼭 열려 있어야 한다.
     @Test
     @DisplayName("본인 변경에 성공하면 새 비밀번호로 바뀌고 변경 요구가 풀린다")
     void ownChangeSetsNewPasswordAndClearsChangeRequirement() {
@@ -188,26 +189,22 @@ class EmployeeServicePasswordTest {
                 });
         assertThat(employee.getPasswordHash()).isEqualTo(before);
         assertThat(employee.isPasswordChangeRequired()).isTrue();
-        verify(passwordResetService, never()).issue(any());
     }
 
     // 화면에서도 막지만, API 를 직접 불러 같은 값으로 "변경"해 첫 로그인 변경 요구를 풀지 못하게 한다.
+    // 같은 값 검사는 무거운 비밀번호 비교보다 먼저 한다(2026-11-10 점검 M2). 직원 조회도 하지 않아야 DB 를 건드리지 않는다.
     @Test
-    @DisplayName("지금과 같은 비밀번호로는 바꿀 수 없어 변경 요구도 그대로 남는다")
-    void samePasswordIsRejectedAndChangeRequirementRemains() {
-        // given: 임시 비밀번호로 변경 요구 중인 직원
-        Employee employee = employeeWithPassword(passwordEncoder.encode("Temp#Pass123"));
-        employee.requirePasswordChange();
-        String before = employee.getPasswordHash();
-
-        // when & then: 같은 값으로 변경 시도 → 입력 오류, 변경 요구는 남는다
+    @DisplayName("지금과 같은 비밀번호로는 바꿀 수 없고 직원을 읽기 전에 돌려보낸다")
+    void samePasswordIsRejectedBeforeReadingEmployee() {
+        // when & then: 같은 값으로 변경 시도 → 입력 오류와 안내 문구
         assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "Temp#Pass123"))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                     assertThat(ex.getMessage()).isEqualTo("현재 비밀번호와 다른 비밀번호를 입력하세요.");
                 });
-        assertThat(employee.getPasswordHash()).isEqualTo(before);
-        assertThat(employee.isPasswordChangeRequired()).isTrue();
+        // then: 직원 조회·저장 없음(변경 요구도 그대로 남는다)
+        verify(employeeRepository, never()).findById(any());
+        verify(employeeRepository, never()).changeOwnPassword(any(), any(), any());
     }
 
     // 새 비밀번호 규칙(PasswordPolicy)이 본인 변경 경로에서도 적용되는지, 규칙마다 다른 안내가 가는지 본다.
@@ -257,19 +254,6 @@ class EmployeeServicePasswordTest {
         assertThat(employee.getPasswordHash()).isEqualTo(before);
     }
 
-    // 같은 값 검사는 무거운 비밀번호 비교보다 먼저 한다(2026-11-10 점검 M2). 직원 조회도 하지 않아야 DB 를 건드리지 않는다.
-    @Test
-    @DisplayName("새 비밀번호가 현재 입력과 같으면 직원을 읽기 전에 돌려보낸다")
-    void samePasswordIsRejectedBeforeReadingEmployee() {
-        // when & then: 같은 값 → 입력 오류
-        assertThatThrownBy(() -> service.changeMyPassword(5L, "Temp#Pass123", "Temp#Pass123"))
-                .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
-        // then: 직원 조회·저장 없음
-        verify(employeeRepository, never()).findById(any());
-        verify(employeeRepository, never()).changeOwnPassword(any(), any(), any());
-    }
-
     // 로그인 상태의 화면(자리를 비운 PC 등)에서 현재 비밀번호를 무한히 대입해 알아내지 못하게 한다.
     // 막힌 동안에는 맞는 값을 넣어도 막혀야 대입 결과를 알 수 없다.
     @Test
@@ -293,11 +277,13 @@ class EmployeeServicePasswordTest {
         assertThat(passwordEncoder.matches("Temp#Pass123", employee.getPasswordHash())).isTrue();
     }
 
-    // 이메일은 로그인 아이디다. 대소문자만 다른 두 계정이 생기면 로그인·비밀번호 재설정이 어느 계정인지 모호해진다.
+    // 이메일은 로그인 아이디다. 같은 주소의 두 계정이 생기면 로그인·비밀번호 재설정이 어느 계정인지 모호해진다.
+    // 대소문자만 다른 주소를 같은 주소로 찾는 것은 저장소(email_hash 지문)의 일이라 여기서는 가짜로 답하고,
+    // 실제 대소문자 무시는 EmployeeEncryptedLookupIntegrationTest 가 본다.
     @Test
-    @DisplayName("대소문자만 다른 이메일은 같은 주소로 보고 등록하지 않는다")
-    void rejectsEmailDifferingOnlyInCase() {
-        // given: user@company.com 이 이미 있다
+    @DisplayName("이미 등록된 이메일로 찾히면 등록하지 않는다")
+    void rejectsAlreadyRegisteredEmail() {
+        // given: 저장소가 User@Company.com 으로 기존 직원(user@company.com)을 찾아 준다
         Employee existingEmployee = employeeWithPassword("hash");
         when(employeeRepository.findAllByEmailIgnoreCase("User@Company.com")).thenReturn(List.of(existingEmployee));
 

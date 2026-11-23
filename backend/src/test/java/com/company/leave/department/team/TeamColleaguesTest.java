@@ -95,6 +95,7 @@ class TeamColleaguesTest {
     }
 
     // 사원 화면은 같은 부서 동료가 오늘·이번 주 언제 쉬는지만 보면 된다. 본인은 "내 휴가"에서 본다.
+    // 남은 연차·결재 대기 칸은 사원 화면에 없다(응답 TeamDtos.Colleague 에 그 칸이 없어 새지 않는다).
     @Test
     @DisplayName("같은 부서 동료를 본인을 빼고 이름순으로 보여 준다")
     void listsSameDepartmentColleaguesByNameExcludingSelf() {
@@ -115,9 +116,8 @@ class TeamColleaguesTest {
         // when: 팀원 현황을 연다
         service.colleagues(partMember.getId());
 
-        // then: 소속 부서 하나로만 직원을 찾고, 하위 부서 트리는 읽지 않는다
+        // then: 소속 부서 하나(플랫폼파트)로만 직원을 찾는다
         verify(employeeService).employeeIdsInDepartments(List.of(3L));
-        verifyNoInteractions(departmentRepository);
     }
 
     // 결재 대기는 아직 정해지지 않은 휴가라 캘린더에서도 동료에게 보이지 않는다. 같은 기준으로 맞춘다.
@@ -174,20 +174,8 @@ class TeamColleaguesTest {
                 .satisfies(l -> assertThat(l.leaveTypeName()).isEqualTo("휴가"));
     }
 
-    // 사원 화면에는 남은 연차·결재 대기 칸이 없다. 서버도 그 값을 읽지 않아 응답으로 새지 않는다.
-    @Test
-    @DisplayName("남은 연차와 결재 대기는 읽지 않는다")
-    void doesNotReadRemainingLeaveOrPending() {
-        // given: 파트원이 팀원 현황을 연다
-        // when: 동료 목록을 만든다
-        service.colleagues(partMember.getId());
-
-        // then: 잔액·결재 대기 조회가 한 번도 없다
-        verifyNoInteractions(balanceService, policyService);
-        verify(requestRepository, org.mockito.Mockito.never()).findForApproval(any(), any());
-    }
-
     // 퇴사자와 관리 전용 계정(admin)은 팀원이 아니다. 팀장 화면과 같은 기준.
+    // 같은 부서 직원의 동료 현황에도 관리 전용 계정은 동료로 보이지 않는다(2026-10-22 사용자 요청).
     @Test
     @DisplayName("퇴사자와 관리 전용 계정은 빠진다")
     void excludesResignedAndAdminAccounts() {

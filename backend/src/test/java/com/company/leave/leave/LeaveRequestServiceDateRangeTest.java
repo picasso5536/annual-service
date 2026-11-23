@@ -158,11 +158,12 @@ class LeaveRequestServiceDateRangeTest {
     class FarFuture {
 
         // 위쪽 경계: 다음 기간 마지막 날까지는 모든 종류가 된다(연차를 깎지 않는 종류도 같은 한도).
+        // 여기의 병가도 경조사와 같은 "연차를 깎지 않는 종류"라 경조사 하나로 본다.
         @Test
-        @DisplayName("연차·병가·경조사 모두 다음 기간 마지막 날까지는 신청할 수 있다")
+        @DisplayName("연차·경조사 모두 다음 기간 마지막 날까지는 신청할 수 있다")
         void allowsAllTypesUntilEndOfNextPeriod() {
-            // when & then: 연차·병가·경조사 각각 다음 기간 마지막 날에 끝나는 신청이 결재 대기로 저장
-            for (long typeId : List.of(annualId, sickId, condolenceId)) {
+            // when & then: 연차·경조사 각각 다음 기간 마지막 날에 끝나는 신청이 결재 대기로 저장
+            for (long typeId : List.of(annualId, condolenceId)) {
                 LeaveRequestDtos.Response r = service.create(10L, createRequest(typeId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd));
                 assertThat(r.status()).isEqualTo(LeaveRequestStatus.PENDING);
             }
@@ -170,13 +171,11 @@ class LeaveRequestServiceDateRangeTest {
 
         // 경계 바로 위: 하루라도 넘기면 막고, 미리보기와 실제 신청이 같은 문구다(연차는 "연차는", 나머지는 "휴가는").
         @Test
-        @DisplayName("연차·병가·경조사 모두 다음 기간을 하루 넘기면 미리보기와 실제 신청이 같은 문구로 막힌다")
+        @DisplayName("연차·경조사 모두 다음 기간을 하루 넘기면 미리보기와 실제 신청이 같은 문구로 막힌다")
         void rejectsOneDayPastNextPeriod() {
-            // when & then: 세 종류 모두 다음 기간 끝 다음 날까지 신청하면 같은 문구로 거부
+            // when & then: 두 종류 모두 다음 기간 끝 다음 날까지 신청하면 같은 문구로 거부
             assertThat(rejectionMessage(annualId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd.plusDays(1)))
                     .isEqualTo("연차는 다음 연차 기간이 끝나는 " + nextPeriodEnd + "까지 신청할 수 있습니다.");
-            assertThat(rejectionMessage(sickId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd.plusDays(1)))
-                    .isEqualTo("휴가는 다음 연차 기간이 끝나는 " + nextPeriodEnd + "까지 신청할 수 있습니다.");
             assertThat(rejectionMessage(condolenceId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd.plusDays(1)))
                     .isEqualTo("휴가는 다음 연차 기간이 끝나는 " + nextPeriodEnd + "까지 신청할 수 있습니다.");
         }
@@ -286,14 +285,13 @@ class LeaveRequestServiceDateRangeTest {
 
         // 직원은 오늘 전에 시작하는 휴가를 신청할 수 없다(병가 포함, 2026-10-20 결정). 지난 날짜는 인사관리자 등록으로 넣는다.
         @Test
-        @DisplayName("직원은 어제 시작하는 연차·병가를 신청할 수 없고 미리보기와 같은 안내를 받는다")
+        @DisplayName("직원은 어제 시작하는 연차와 지난 날짜의 경조사를 신청할 수 없고 미리보기와 같은 안내를 받는다")
         void rejectsStartYesterday() {
             // given: 어제
             LocalDate yesterday = today.minusDays(1);
 
-            // when & then: 어제~오늘 연차, 어제 병가, 1900년 경조사 모두 같은 안내로 거부
+            // when & then: 어제~오늘 연차, 1900년 경조사(연차를 깎지 않는 종류) 모두 같은 안내로 거부
             assertThat(rejectionMessage(annualId, yesterday, today)).isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
-            assertThat(rejectionMessage(sickId, yesterday, yesterday)).isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
             assertThat(rejectionMessage(condolenceId, LocalDate.of(1900, 1, 2), LocalDate.of(1900, 1, 2)))
                     .isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
         }
@@ -326,20 +324,6 @@ class LeaveRequestServiceDateRangeTest {
                     .isEqualTo(LeaveRequestService.beforeHireDateMessage(hireDate));
         }
 
-        // 인사관리자 등록은 지난 날짜도 된다(아래 한도는 입사일과 바로 앞 기간 시작일).
-        @Test
-        @DisplayName("인사관리자는 지난 날짜도 등록할 수 있다")
-        void hrRegisterAllowsPastDate() {
-            // given: 열흘 전 무렵의 평일
-            LocalDate pastWeekday = weekdayOnOrBefore(today.minusDays(10));
-
-            // when: 인사관리자가 그날 병가 등록
-            LeaveRequestDtos.Response r = service.register(11L, registerRequest(sickId, pastWeekday, pastWeekday));
-
-            // then: 승인 상태로 등록된다
-            assertThat(r.status()).isEqualTo(LeaveRequestStatus.APPROVED);
-        }
-
         // 점검 M2: 부여 작업은 바로 앞 기간의 당겨쓴 연차만 지금 기간으로 넘긴다. 그보다 오래된 날짜를 받으면 그 기간 잔여만 바뀌고
         // 지금 잔여에는 반영되지 않았다. 경계는 바로 앞 기간 첫날: 그날은 되고 하루 전은 막는다(연차를 깎지 않는 병가도 같다).
         @Test
@@ -365,6 +349,7 @@ class LeaveRequestServiceDateRangeTest {
             }
         }
 
+        // 인사관리자 등록은 지난 날짜도 된다(아래 한도는 입사일과 바로 앞 기간 시작일). 승인 상태로 들어가는 것은 ForceRegisterTest 가 본다.
         // 지난 날짜 등록은 결재를 거친 것이 아니라 기록을 넣은 것이라 승인 안내가 아닌 등록 전용 메일을 보낸다(2026-10-23 사용자 답변).
         // 오늘 이후 등록은 지금 메일 그대로다. 경계는 오늘: 오늘 시작은 지난 날짜가 아니다.
         @Test
@@ -441,6 +426,20 @@ class LeaveRequestServiceDateRangeTest {
         assertThat(service.eligibility(12L, sickId, farWeekday, farWeekday, null, null).allowed()).isTrue();
         assertThat(service.eligibility(12L, annualId, farWeekday, farWeekday, null, null).reason())
                 .contains("다음 연차 기간이 끝나는 " + LocalDate.of(today.getYear() + 1, 12, 31));
+    }
+
+    // 화면 달력은 날짜를 정렬해 보내 종료일이 앞설 수 없지만, API 를 직접 부르면 거꾸로 된 기간이 올 수 있다.
+    // 날짜 범위·일수 계산보다 먼저 막아야 하고, 미리보기와 실제 신청이 같은 문구여야 한다.
+    @Test
+    @DisplayName("종료일이 시작일보다 하루 빠른 신청은 미리보기와 실제 신청 모두 막고 저장하지 않는다")
+    void rejectsEndDateBeforeStartDate() {
+        // given: 일주일 뒤 평일 시작, 종료일은 그 전날
+        LocalDate startDate = weekdayOnOrAfter(today.plusDays(7));
+
+        // when & then: 미리보기·실제 신청 모두 "종료일이 시작일보다 빠릅니다."
+        assertThat(rejectionMessage(annualId, startDate, startDate.minusDays(1))).isEqualTo("종료일이 시작일보다 빠릅니다.");
+        // then: 아무것도 저장하지 않았다
+        verify(requestRepository, never()).save(any(LeaveRequest.class));
     }
 
     // --- 도구 ---

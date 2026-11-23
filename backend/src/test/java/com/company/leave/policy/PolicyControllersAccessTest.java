@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  *
  * <p>조회를 모두에게 여는 것은 휴가 신청 화면이 정책(반차·시간차 허용 등)·경조사 규정·금지 기간을 보여 줘야 하기 때문이다.
  * 자동화 탭은 촉진 대상 명단(직원 이름·남은 연차)이 들어 있어 조회도 관리자만 한다.
- * 권한은 한 사람당 하나이고 상위 권한이 하위 권한을 포함한다(69739e1, CLAUDE.md "Security").
+ * 한 사람이 권한을 여럿 가질 수 있고 가장 높은 권한으로 검사하며, 상위 권한이 하위 권한을 포함한다(69739e1, CLAUDE.md "Security").
  * 서비스는 모두 가짜이고 {@code @EnableMethodSecurity} 로 컨트롤러의 {@code @PreAuthorize} 만 검사한다.
  */
 @DisplayName("정책 API 인가")

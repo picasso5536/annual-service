@@ -129,12 +129,14 @@ class ReportControllerAccessTest {
     }
 
     // 범위 밖 부서·사용자는 서버가 403 으로 막고 화면은 그 안내를 보여 준다(무시하면 고른 것과 다른 파일이 나간다).
+    // 범위 판단 자체는 LeaveReportServiceTest 가 본다. 여기서는 7번 팀장의 범위가 엑셀 서비스에 넘어가 그 거부가 403 안내로
+    // 돌아오는지 본다(다른 범위가 넘어가면 가짜 서비스가 엑셀을 돌려줘 200 이 된다).
     @Test
     @DisplayName("팀장이 범위 밖을 고르면 403과 안내를 받는다")
     void teamLeadOutOfScopeGets403WithMessage() throws Exception {
-        // given: 7번 팀장, 범위 밖 사용자 99 를 고르면 서비스가 FORBIDDEN
+        // given: 7번 팀장, 그 범위로 범위 밖 사용자 99 를 넘기면 서비스가 FORBIDDEN
         authenticate(Role.TEAM_LEAD, 7L);
-        when(reports.exportUsage(anyInt(), any(), eq(List.of(99L)), any()))
+        when(reports.exportUsage(anyInt(), any(), eq(List.of(99L)), eq(TEAM_LEAD_SCOPE)))
                 .thenThrow(new BusinessException(ErrorCode.FORBIDDEN, LeaveReportService.OUT_OF_SCOPE));
 
         // when & then: 403 FORBIDDEN, 안내 문구

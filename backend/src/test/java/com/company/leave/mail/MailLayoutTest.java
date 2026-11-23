@@ -47,7 +47,8 @@ class MailLayoutTest {
                 """);
     }
 
-    // 사유 같은 입력값이 HTML 로 해석되면 메일 모양이 깨지거나 가짜 링크를 넣을 수 있다
+    // 사유 같은 입력값이 HTML 로 해석되면 메일 모양이 깨지거나 가짜 링크를 넣을 수 있다. 엑셀 내려받기 사유(사용자가 쓴 글)·
+    // 금지 기간 이름(관리자가 쓴 글)처럼 메일마다 표 칸에 들어가는 값은 모두 이 공통 틀의 이스케이프를 거친다
     @Test
     @DisplayName("HTML 은 표와 링크로 그리고 값은 이스케이프한다")
     void htmlUsesTablesAndLinksAndEscapesValues() {

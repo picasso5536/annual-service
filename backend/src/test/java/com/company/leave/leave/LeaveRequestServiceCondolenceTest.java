@@ -47,6 +47,7 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
     class CondolenceAndOfficialApply {
 
         // 공가는 연차와 무관(23c6e1f): 병가와 달리 잔여가 있어도 신청되고 차감하지 않는다.
+        // 연차 소진 조건은 병가만의 것이라 같은 "연차와 무관" 방식인 경조사도 이 경로로 잔여와 상관없다.
         @Test
         @DisplayName("공가는 연차와 무관해 잔여 연차가 있어도 신청되고 차감하지 않는다")
         void officialLeaveIsAppliedWithoutDeductionEvenWithAnnualRemaining() {
@@ -63,6 +64,7 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
         }
 
         // 공가에 규정(예비군 등)이 있으면 경조사처럼 규정을 골라야 하고, 골라도 연차는 차감하지 않는다.
+        // 규정이 있는 종류는 규정 선택이 필수다(8756bdd): 경조사·공가가 같은 검사를 쓴다.
         @Test
         @DisplayName("공가에 규정이 있으면 예비군처럼 규정을 골라야 하고 연차는 그대로다")
         void officialLeaveWithRulesRequiresRuleAndKeepsAnnualBalance() {
@@ -87,17 +89,6 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
             assertThat(request.getSpecialRuleName()).isEqualTo("예비군");
             assertThat(request.getDeductedDays()).isEqualByComparingTo("0");
             assertThat(balance.remaining()).isEqualByComparingTo("10");
-        }
-
-        // 연차 소진 조건은 병가만의 것이다. 연차와 무관한 다른 종류(경조사)는 잔여와 상관없다.
-        @Test
-        @DisplayName("경조사는 잔여 연차가 있어도 병가 조건 없이 신청된다")
-        void allowsOtherNonDeductLeaveRegardlessOfRemaining() {
-            // given: 잔여 10일
-            setRemaining(10);
-
-            // when & then: 경조사 신청이 결재 대기로 저장된다
-            assertThat(request(condolence, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         }
     }
 
@@ -190,7 +181,7 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
                     .satisfies(r -> assertThat(r.getSpecialRuleId()).isEqualTo(4L));
         }
 
-        // 횟수 제한이 없는 규정은 셀 필요가 없으니 횟수 조회를 하지 않는다.
+        // 횟수 제한이 없는 규정은 셀 필요가 없으니 횟수 조회를 하지 않는다(그래서 같은 규정을 여러 번 쓸 수 있다).
         @Test
         @DisplayName("횟수 제한이 없는 규정은 사용 횟수를 세지 않는다")
         void ruleWithoutLimitDoesNotCountUsage() {
@@ -336,35 +327,6 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
                             ex -> assertThat(ex.getMessage()).contains("오전·오후를 따로 고를 수 없습니다"));
         }
 
-        // 반일 규정 반차는 반차 규칙을 따른다: 같은 날 다른 쪽 반차와 합쳐 하루까지 된다.
-        @Test
-        @DisplayName("반일 규정 반차는 같은 날 다른 반차와 합쳐 하루까지 신청된다")
-        void halfDayRuleCombinesWithOtherHalfDayUpToOneDay() {
-            // given: 05-04 오전 반차 결재 대기
-            existingRequest(morningHalf, "0.5");
-
-            // when: 생일 규정 오후 반차 신청
-            LeaveRequestDtos.Response response = service.create(EMP,
-                    new LeaveRequestDtos.Create(condolence.getId(), TUE, TUE, "생일", null, birthday.getId(), HalfDayPart.PM));
-
-            // then: 0.5일로 신청된다
-            assertThat(response.days()).isEqualByComparingTo("0.5");
-        }
-
-        // 반일 규정 반차도 같은 날 종일 휴가와는 겹칠 수 없다.
-        @Test
-        @DisplayName("반일 규정 반차는 같은 날 종일 휴가와 겹칠 수 없다")
-        void halfDayRuleCannotOverlapFullDayLeave() {
-            // given: 05-04 종일 연차 결재 대기
-            existingRequest(annual, "1");
-
-            // when & then: 생일 오후 반차는 겹침으로 거부
-            assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(condolence.getId(), TUE, TUE,
-                    "생일", null, birthday.getId(), HalfDayPart.PM)))
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
-        }
-
         // 생일 반차(경조사)도 오전·오후가 있는 반차로 쳐서 같은 날 조합 규칙을 그대로 적용한다.
         @Test
         @DisplayName("생일 오전 반차가 있는 날은 오후 반차만 되고 오전 반차와 시간차는 안 된다")
@@ -385,7 +347,8 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
                             ex -> assertThat(ex.getMessage()).contains("오전 반차(12:00 전)와 시간차(09:00~10:00)의 시각이 겹칩니다"));
         }
 
-        // 반대 방향: 일반 오후 반차가 있는 날 생일 반차는 오전만 된다.
+        // 반대 방향: 일반 오후 반차가 있는 날 생일 반차는 오전만 된다. 반일 규정 반차도 반차 규칙을 따라 같은 날
+        // 다른 쪽 반차와 합쳐 하루까지 된다(같은 날 종일 휴가와 겹치면 안 되는 것은 PartialLeaveTest 가 본다).
         @Test
         @DisplayName("오후 반차가 있는 날 생일 반차는 오전만 된다")
         void birthdayHalfDayIsAmOnlyOnDayWithPmHalf() {
@@ -445,18 +408,6 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
                             .contains("휴가 기간: 2027-05-04 (0.5일, 오후 반차)"));
         }
 
-        // 규정이 있는 종류(경조사)는 규정 선택이 필수다(8756bdd).
-        @Test
-        @DisplayName("규정이 있는 종류는 규정을 고르지 않으면 신청할 수 없다")
-        void rejectsTypeWithRulesWhenNoRuleChosen() {
-            // when & then: 규정 없이 낸 경조사 신청은 규정 오류
-            assertThatThrownBy(() -> applyCondolence(TUE, TUE, null))
-                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_INVALID);
-                        assertThat(ex.getMessage()).contains("사유(규정)를 선택");
-                    });
-        }
-
         // 그 종류에 속하지 않는 규정 id 는 받지 않는다.
         @Test
         @DisplayName("해당 종류의 규정이 아니면 신청할 수 없다")
@@ -494,19 +445,6 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
                     });
             // then: 저장하지 않는다
             verify(requestRepository, never()).save(any());
-        }
-
-        // 횟수 제한이 없는 규정은 같은 규정을 여러 번 쓸 수 있다.
-        @Test
-        @DisplayName("같은 규정을 여러 번 신청할 수 있다")
-        void allowsSameRuleMultipleTimes() {
-            // when: 자녀 결혼 규정으로 두 번 신청
-            applyCondolence(TUE, TUE, childWedding.getId());
-            applyCondolence(TUE.plusDays(7), TUE.plusDays(7), childWedding.getId());
-
-            // then: 두 건 모두 자녀 결혼으로 저장
-            assertThat(saved.values()).hasSize(2)
-                    .allSatisfy(r -> assertThat(r.getSpecialRuleName()).isEqualTo("자녀 결혼"));
         }
 
         // 규정이 없는 종류(연차)에 규정 id 를 보내면 거부한다.

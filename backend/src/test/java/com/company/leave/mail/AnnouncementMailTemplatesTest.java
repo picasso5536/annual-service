@@ -11,9 +11,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 금지 기간(블랙아웃)·캘린더 일정 추가·변경·삭제 공지 메일의 문구(제목·본문·HTML)를 검증한다.
+ * 금지 기간(블랙아웃)·캘린더 일정 추가·변경·삭제 공지 메일의 문구(제목·본문)를 검증한다.
  * 받는 사람이 무엇이 어떻게 바뀌었는지(변경 전 내용 포함), 누가 처리했는지, 지금 연차를 낼 수 있는지 알 수 있어야 한다.
- * 실제로 보내는 방식(숨은 참조·받는 사람 없음·실패 처리)은 AnnouncementMailServiceTest 가 본다.
+ * 실제로 보내는 방식(숨은 참조·받는 사람 없음·실패 처리)은 AnnouncementMailServiceTest 가, HTML 모양과 입력값 이스케이프는
+ * 공통 틀인 MailLayoutTest 가 본다.
  * 근거: docs/policy/policy-overview.md 5장(금지 기간 추가·변경·삭제 안내)·11장(부서 일정 알림·메일).
  */
 @DisplayName("블랙아웃·일정 공지 메일 문구")
@@ -89,18 +90,5 @@ class AnnouncementMailTemplatesTest {
                 .contains("수신자: QA팀 소속 직원").contains("범위: QA팀 일정").contains("처리 상태: 추가됨");
         assertThat(moved.body()).contains("전체 일정이 변경되었습니다.")
                 .contains("범위: 전체 일정\n변경 전 일정: 워크숍\n변경 전 기간: 2026-12-28\n변경 전 범위: QA팀 일정");
-    }
-
-    // 금지 기간 이름은 관리자가 입력한 글자다. HTML 에 그대로 넣으면 태그로 해석돼 메일이 깨지거나 조작될 수 있다
-    @Test
-    @DisplayName("HTML 본문도 같은 내용으로 만든다")
-    void htmlBodyHasSameContent() {
-        // when: 이름에 < > 가 든 금지 기간 추가 공지의 HTML 본문을 만든다
-        String html = AnnouncementMailTemplates.blackout(Change.CREATED, new Schedule("결산 <주간>", D1, D2, null), null,
-                hr, ALL, BASE).content().html();
-
-        // then: 제목 줄·이스케이프된 이름·캘린더 버튼 링크가 있다
-        assertThat(html).contains(">연차 사용 금지 기간 추가</h1>").contains("결산 &lt;주간&gt;")
-                .contains(">캘린더 보기 &nbsp;›</a>");
     }
 }

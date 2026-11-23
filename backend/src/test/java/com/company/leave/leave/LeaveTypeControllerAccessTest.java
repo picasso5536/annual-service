@@ -165,14 +165,19 @@ class LeaveTypeControllerAccessTest {
     void missingCodeNameOrColorReturns400WithoutSaving() throws Exception {
         // given: 인사관리자로 로그인
         authenticate(Set.of(Role.HR_ADMIN));
-        // when & then: 코드·색이 없는 추가, 이름이 없는 수정은 400
+        // when & then: 정상 요청에서 한 값만 뺀 추가(코드 없음, 이름 없음, 색 빈 값)와 이름이 없는 수정은 각각 400
+        // (한 요청에 두 값을 함께 빼면 어느 검사가 막았는지 알 수 없다)
         mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"리프레시\",\"deductDays\":1,\"paid\":true,\"annualDeductionMode\":\"DEDUCT\","
-                                + "\"sortOrder\":1}"))
+                        .content(CREATE.replace("\"code\":\"REFRESH\",", "")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON)
+                        .content(CREATE.replace("\"name\":\"리프레시\",", "")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/leave-types").contentType(MediaType.APPLICATION_JSON)
+                        .content(CREATE.replace("\"#22c55e\"", "\"\"")))
                 .andExpect(status().isBadRequest());
         mvc.perform(put("/api/leave-types/3").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"deductDays\":1,\"paid\":true,\"annualDeductionMode\":\"DEDUCT\","
-                                + "\"colorHex\":\"#000000\",\"active\":true}"))
+                        .content(UPDATE.replace("\"name\":\"리프레시\",", "")))
                 .andExpect(status().isBadRequest());
         // then: 서비스까지 가지 않음
         verify(service, never()).create(any());

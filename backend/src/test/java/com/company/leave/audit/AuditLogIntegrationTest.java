@@ -89,9 +89,11 @@ class AuditLogIntegrationTest {
     }
 
     // 처리자 이름은 암호문이라 DB 에서 글자로 찾지 못한다. 이름이 맞는 직원 ID 로 찾는 조건이 실제 DB 에서도 맞는지 본다.
+    // 상세 칸을 검색 조건에 넣지 않는 규칙은 여기서 확인할 수 없다(상세도 암호문이라 넣어도 맞지 않는다).
+    // 그 규칙은 AuditLogSearchActorTest 가 본다.
     @Test
-    @DisplayName("사용자 이름 일부로 찾으면 그 직원이 처리한 기록만 나오고 상세의 글자로는 찾지 않는다")
-    void partialNameSearchFindsActorRecordsNotDetailText() {
+    @DisplayName("사용자 이름 일부로 찾으면 그 직원이 처리한 기록만 나온다")
+    void partialNameSearchFindsOnlyThatActorsRecords() {
         // given: 홍길동(7)·김철수(8)이 처리한 기록. 홍길동 기록의 상세에는 "철수" 가 들어 있다
         when(EMPLOYEES.findAllTexts()).thenReturn(List.of(
                 new EmployeeText(7L, "홍길동", "hong@company.com", null),

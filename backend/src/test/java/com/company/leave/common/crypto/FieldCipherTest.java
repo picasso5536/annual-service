@@ -116,8 +116,8 @@ class FieldCipherTest {
 
     // 칸 크기(TEXT로 넓히는 이유): 한글 500자 사유가 암호문으로 몇 자가 되는지 확인해 둔다
     @Test
-    @DisplayName("한글 500자 사유의 암호문은 2100자 안팎이라 VARCHAR(500)에 들어가지 않는다")
-    void ciphertextOf500KoreanCharsIsAbout2100CharsAndExceedsVarchar500() {
+    @DisplayName("한글 500자 사유의 암호문은 2043자라 VARCHAR(500)에 들어가지 않는다")
+    void ciphertextOf500KoreanCharsIs2043CharsAndExceedsVarchar500() {
         // given: 한글 500자(UTF-8 1500바이트)
         String reason = "가".repeat(500);
 

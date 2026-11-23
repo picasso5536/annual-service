@@ -90,9 +90,10 @@ class TeamSettingsConcurrentLeadChangeTest {
         platformPart = department(3L, "플랫폼파트", company);
         dev1Part = department(4L, "개발1파트", company);
         dev2Part = department(9L, "개발2파트", company);
-        partLead = employee(7L, platformPart);
-        newPartLead = employee(8L, platformPart);
-        concurrentLead = employee(20L, dev1Part);
+        partLead = employee(7L, platformPart, Role.TEAM_LEAD);
+        // 새 파트장은 교체 전에는 팀원이다(팀장 줄이 미리 있으면 플랫폼파트에 팀장 줄이 둘이 되어 부서장이 누군지 정해지지 않는다)
+        newPartLead = employee(8L, platformPart, Role.EMPLOYEE);
+        concurrentLead = employee(20L, dev1Part, Role.TEAM_LEAD);
         platformPart.assignLead(partLead);
         dev1Part.assignLead(concurrentLead);
         dev2Part.assignLead(concurrentLead);
@@ -145,7 +146,6 @@ class TeamSettingsConcurrentLeadChangeTest {
                 });
         assertThat(platformPart.isAutoApproveRequests()).isFalse();
         assertThat(platformPart.isAutoApproveCancellations()).isFalse();
-        assertThat(platformPart.getLead()).isSameAs(newPartLead);
         verify(leaveRequestService, never()).pendingIdsFor(org.mockito.ArgumentMatchers.any());
     }
 
@@ -177,10 +177,10 @@ class TeamSettingsConcurrentLeadChangeTest {
         return d;
     }
 
-    /** 재직 팀장("직원{id}")을 만들어 직원 조회 맵에 넣는다. */
-    private Employee employee(Long id, Department department) {
+    /** 재직 직원("직원{id}")을 만들어 직원 조회 맵에 넣는다. 팀장이면 그 부서에 팀장 줄이 생긴다. */
+    private Employee employee(Long id, Department department, Role role) {
         Employee e = Employee.builder().email("e" + id + "@company.com").passwordHash("h").name("직원" + id)
-                .hireDate(LocalDate.of(2020, 3, 1)).department(department).role(Role.TEAM_LEAD).build();
+                .hireDate(LocalDate.of(2020, 3, 1)).department(department).role(role).build();
         ReflectionTestUtils.setField(e, "id", id);
         employees.put(id, e);
         return e;

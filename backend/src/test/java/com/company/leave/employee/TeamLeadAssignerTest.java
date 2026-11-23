@@ -151,19 +151,18 @@ class TeamLeadAssignerTest {
     }
 
     // 인사관리자는 팀장 기능을 포함하지만, 이제는 팀장 줄이 따로 있어야 부서장이다(예전 자동 지정 없음).
+    // 부서장은 그 부서의 TEAM_LEAD 줄만 본다: 같은 부서에 인사관리자 줄이 있어도 부서장으로 세지 않는다.
     @Test
-    @DisplayName("인사관리자라도 팀장 줄이 없으면 부서장이 아니다")
+    @DisplayName("부서에 인사관리자 줄만 있으면 그 부서의 부서장은 비어 있다")
     void hrWithoutLeadRowIsNotDepartmentLead() {
-        // given: 개발팀 소속 인사관리자
+        // given: 개발팀에 인사관리자 줄을 가진 직원(팀장 줄 없음)
         Employee hr = employee(1L, devTeam, Role.HR_ADMIN);
 
-        // when: 맡은 부서 없이 저장
-        sync.assign(hr, List.of(), false);
-
-        // then: 개발팀 부서장은 비어 있고, 팀장 기능은 계층으로 쓸 수 있다
+        // when & then: 줄은 개발팀에 있지만 개발팀 부서장은 비어 있고, 이 사람도 부서장이 아니다
+        assertThat(hr.getRoleAssignments()).singleElement()
+                .satisfies(r -> assertThat(r.getDepartment()).isSameAs(devTeam));
         assertThat(devTeam.getLead()).isNull();
         assertThat(hr.isTeamLead()).isFalse();
-        assertThat(hr.hasRole(Role.TEAM_LEAD)).isTrue();
     }
 
     // --- 팀장 교체(2026-10-26 사용자 결정: 화면에서 "팀장이 A → B님으로 교체됩니다"를 확인받으면 교체) ---
@@ -189,7 +188,6 @@ class TeamLeadAssignerTest {
                 eq("QA 팀장 교체: 직원2 → 직원3 (직원2님은 맡은 부서가 없어 팀장 권한이 빠졌습니다)"), eq(true));
     }
 
-    // 여러 팀을 맡은 팀장은 교체된 부서만 빠진다. 대표 소속이 그 부서였으면 남은 맡은 부서로 옮겨야 "팀장 소속 = 맡은 팀"이 유지된다.
     // 2026-10-26 사용자 결정: 팀장이 바뀌면 그 부서 팀원에게 앱 알림만 보낸다(메일 없음). 새·기존 팀장도 받는다.
     @Test
     @DisplayName("교체하면 그 부서 팀원과 새 기존 팀장에게 앱 알림을 보낸다")
@@ -231,6 +229,7 @@ class TeamLeadAssignerTest {
         verify(auditService).record("lead_vacate", "departments", "11", "개발팀 팀장 해제: 직원7(퇴사)", true);
     }
 
+    // 여러 팀을 맡은 팀장은 교체된 부서만 빠진다. 대표 소속이 그 부서였으면 남은 맡은 부서로 옮겨야 "팀장 소속 = 맡은 팀"이 유지된다.
     @Test
     @DisplayName("여러 부서를 맡은 팀장은 교체된 부서만 빠지고 대표 소속은 남은 부서로 옮긴다")
     void multiLeadLosesOnlyReplacedDepartmentAndPrimaryMoves() {

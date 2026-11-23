@@ -10,8 +10,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 
 /**
- * 권한 상속: 한 사람은 권한을 하나만 갖고, 상위 권한은 하위 권한의 기능을 모두 쓴다.
- * 시스템 관리자 > 인사관리자 > 팀장 > 사원.
+ * 권한 상속: 한 사람은 권한을 여러 개 가질 수 있고(예: 인사관리자 + 팀장, role_assignments), 권한 검사는 그중 가장 높은
+ * 권한으로 한다. 상위 권한은 하위 권한의 기능을 모두 쓴다. 시스템 관리자 > 인사관리자 > 팀장 > 사원.
  * <p>도메인 판단({@link Role#includes}, {@link Employee#hasRole})과 Spring Security 의 권한 계층({@link Role#hierarchy})이
  * 같은 순서를 따라야 @PreAuthorize 검사와 서비스 안 검사가 어긋나지 않는다.
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안).
@@ -48,23 +48,19 @@ class RoleTest {
         assertThat(lead.hasRole(Role.HR_ADMIN)).isFalse();
     }
 
-    // 권한이 빈 직원이 생기면 로그인해도 아무 화면도 쓸 수 없다. 기본값은 가장 낮은 사원이다.
+    // 여러 권한을 가진 사람의 대표 권한(Employee.getRole, 권한 검사·화면 표시)은 가장 높은 하나다(정책 14장).
+    // 권한은 모두 그대로 남고(엑셀 내보내기도 전부 적는다), 여기서는 대표 하나를 고르는 규칙만 본다.
+    // 권한이 빈 직원이 생기면 로그인해도 아무 화면도 쓸 수 없으므로, 빈 목록·null·권한 줄 없는 직원의 기본값은 가장 낮은 사원이다.
     @Test
-    @DisplayName("권한을 정하지 않으면 사원이다")
-    void noRoleMeansEmployee() {
-        // when & then: 권한 없이 만든 직원은 사원
-        assertThat(Employee.builder().email("e").name("신입").build().getRole()).isEqualTo(Role.EMPLOYEE);
-    }
-
-    // 예전 엑셀 양식처럼 여러 권한이 들어오면 가장 높은 하나로 받는다(정책 14장). 빈 목록·null 은 사원이다.
-    @Test
-    @DisplayName("여러 권한 중 가장 높은 하나를 고른다")
+    @DisplayName("여러 권한 중 가장 높은 하나를 대표로 고르고 권한이 없으면 사원이다")
     void picksHighestOfSeveralRoles() {
         // when & then: 순서와 상관없이 가장 높은 것, 비면 사원
         assertThat(Role.highest(Role.EMPLOYEE, Role.TEAM_LEAD, Role.HR_ADMIN)).isEqualTo(Role.HR_ADMIN);
         assertThat(Role.highest(List.of(Role.TEAM_LEAD, Role.EMPLOYEE))).isEqualTo(Role.TEAM_LEAD);
         assertThat(Role.highest(List.of())).isEqualTo(Role.EMPLOYEE);
         assertThat(Role.highest((List<Role>) null)).isEqualTo(Role.EMPLOYEE);
+        // then: 권한 없이 만든 직원도 사원
+        assertThat(Employee.builder().email("e").name("신입").build().getRole()).isEqualTo(Role.EMPLOYEE);
     }
 
     // @PreAuthorize("hasRole('TEAM_LEAD')") 같은 검사는 이 계층으로 판단한다. 계층 문자열이 틀리면 인사관리자가 팀장 API 에서 403 을 받는다.

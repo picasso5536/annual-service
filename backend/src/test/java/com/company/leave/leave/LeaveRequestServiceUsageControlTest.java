@@ -132,20 +132,20 @@ class LeaveRequestServiceUsageControlTest extends LeaveApplyFixture {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_BLACKOUT));
     }
 
-    // d7b19f8: 최소 사전 신청일은 일반 연차 차감 종류에만 건다. 병가·공가에는 적용하지 않는다.
+    // d7b19f8: 최소 사전 신청일은 일반 연차 차감 종류에만 건다. 병가에는 적용하지 않는다.
     @Test
-    @DisplayName("최소 사전 신청 기한은 병가와 공가에도 적용하지 않는다")
-    void minAdvanceNoticeDoesNotApplyToSickOrOfficial() {
+    @DisplayName("최소 사전 신청 기한은 병가에도 적용하지 않는다")
+    void minAdvanceNoticeDoesNotApplyToSick() {
         // given: 최소 사전 신청 10000일, 잔여 0일
         lenient().when(policy.getMinAdvanceDays()).thenReturn(10_000);
         setRemaining(0);
 
-        // when & then: 05-04 병가·공가 모두 결재 대기로 저장
+        // when & then: 05-04 병가는 결재 대기로 저장
         assertThat(request(sick, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
-        assertThat(request(publicDuty, null).getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
     }
 
     // 최소 사전 신청일은 경조사에도 적용하지 않는다(같은 조건의 연차는 막혀 대조된다).
+    // 공가도 경조사와 같은 "연차와 무관" 방식이라 같은 경로다.
     @Test
     @DisplayName("최소 사전 신청 기한은 경조사에 적용하지 않는다")
     void minAdvanceNoticeDoesNotApplyToCondolence() {

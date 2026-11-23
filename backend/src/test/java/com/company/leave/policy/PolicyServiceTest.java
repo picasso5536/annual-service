@@ -277,7 +277,7 @@ class PolicyServiceTest {
 
     // "제한 없음"(0)은 없고, 0.5일 단위가 아니거나 범위 밖이면 500 이 아니라 400 안내여야 한다.
     @Test
-    @DisplayName("당겨쓰기 상한이 0 5일 단위 0 5에서 25일 사이가 아니면 저장하지 않는다")
+    @DisplayName("당겨쓰기 상한이 0.5일 단위로 0.5~25일 사이가 아니면 저장하지 않는다")
     void rejectsBorrowLimitOutsideHalfDayStepsFromHalfTo25() {
         // given: 기본 정책(상한 5일)
         LeavePolicy policy = LeavePolicy.createDefault();

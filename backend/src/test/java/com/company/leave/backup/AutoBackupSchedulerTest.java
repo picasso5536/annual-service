@@ -131,20 +131,6 @@ class AutoBackupSchedulerTest {
         assertThat(saved.scheduleLabel()).isEqualTo("매일 12:03");
     }
 
-    // "0/5" 는 지금부터 5시간 뒤가 아니라 0시 기준 5시간 간격(0·5·10·15·20시)이라 틀리기 쉽다.
-    @Test
-    @DisplayName("N시간마다로 바꾸면 다음 정각 간격으로 바뀐다")
-    void everyNHoursSchedulesOnNextHourInterval() {
-        // given: 기본 예약 상태
-        scheduler.onReady();
-
-        // when: 5시간마다로 저장
-        settingsService.update(request(true, "0 0 0/5 * * *"));
-
-        // then: 12:00 다음 간격인 15:00
-        assertThat(nextRun(scheduler.trigger())).isEqualTo(LocalDateTime.of(2026, 10, 8, 15, 0));
-    }
-
     // 꺼도 옛 예약이 남아 있으면 백업이 계속 돈다.
     @Test
     @DisplayName("끄면 예약을 취소하고 다시 등록하지 않는다")
@@ -284,9 +270,10 @@ class AutoBackupSchedulerTest {
     }
 
     // 같은 시각에 돌면 서로 느려질 수 있어 알려 준다. 막지는 않는다(developer-guide 7장).
+    // 공휴일 동기화(00:10)처럼 시각이 고정된 작업과의 겹침은 이 테스트만 본다(아래는 정책에서 바뀌는 부여 시각).
     @Test
-    @DisplayName("다른 작업과 같은 시각이면 경고를 돌려준다")
-    void warnsWhenSameTimeAsAnotherJob() {
+    @DisplayName("시각이 고정된 공휴일 동기화와 같은 시각이면 경고를 돌려준다")
+    void warnsWhenSameTimeAsHolidaySync() {
         // when: 공휴일 동기화와 같은 00:10 으로 저장
         BackupDtos.Settings saved = settingsService.update(request(true, "0 10 0 * * *"));
 

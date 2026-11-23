@@ -403,9 +403,10 @@
       <li>메뉴 아래의 <span class="ui">잔여 연차 N일</span> 카드는 지금 남은 연차입니다. 누르면 내 휴가로 갑니다.</li>
       <li>맨 아래 내 이름을 누르면 <span class="ui">개인 설정</span>, <span class="ui">로그아웃</span>이 있습니다.</li>
       <li><span class="ui">업무</span>, <span class="ui">계정</span> 같은 묶음 이름을 누르면 접고 펼 수 있습니다.</li>
+      <li>위쪽 줄 맨 왼쪽의 <span class="ui">메뉴 접기</span> 단추(또는 메뉴의 오른쪽 가장자리)를 누르면 왼쪽 메뉴가 아이콘만 남게 좁아집니다. 다시 누르면 펼쳐지고, 이 브라우저가 접은 상태를 기억합니다. 접은 동안 메뉴 이름은 아이콘에 마우스를 올리면 보입니다.</li>
     </ul>
     <div class="note"><p><span class="ui">운영</span> 묶음의 <span class="ui">관리</span>(휴가 결재·사용자 관리 등)·<span class="ui">리포트</span>·<span class="ui">시스템 관리</span> 같은 메뉴는 사원에게 보이지 않습니다. 주소를 직접 입력하면 <span class="msg">접근 권한이 없습니다</span>가 나옵니다.</p></div>
-    <figure class="shot narrow"><img src="images/employee/no-permission.png" width="440" height="268" loading="lazy" alt="권한이 없는 화면을 열었을 때"><figcaption>권한이 없는 화면을 열었을 때</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/no-permission.png" width="440" height="274" loading="lazy" alt="권한이 없는 화면을 열었을 때"><figcaption>권한이 없는 화면을 열었을 때</figcaption></figure>
   </div>
 
   <hr class="sep">
@@ -413,6 +414,7 @@
   <div class="card">
     <h3><span class="sub-num">2-3</span> 위쪽 줄</h3>
     <ul>
+      <li><strong>메뉴 접기 단추</strong>(맨 왼쪽): 왼쪽 메뉴를 접고 폅니다(2-2).</li>
       <li><strong>빨간 안내</strong>: <span class="msg">확인하지 않은 알림 N개가 있어요</span>. 누르면 알림 목록이 열립니다.</li>
       <li><strong>종 모양</strong>: 알림 목록입니다(<a href="#s11">11장</a>).</li>
       <li><strong>시계</strong>: 자동 로그아웃까지 남은 시간입니다.</li>
@@ -433,7 +435,7 @@
       <li>아래 미리보기에서 차감 일수와 신청 후 잔여를 확인하고 <span class="ui">신청</span>을 누릅니다.</li>
     </ol>
     <p>신청 창 아래에 <span class="msg">결재 담당: 팀장 ○○○님</span>처럼 누가 결재하는지 나옵니다.</p>
-    <figure class="shot narrow"><img src="images/employee/apply.png" width="544" height="596" loading="lazy" alt="휴가 신청 창. 떨어진 날짜(11/19, 11/26~11/27)를 골라 2건으로 신청하는 예입니다."><figcaption>휴가 신청 창. 떨어진 날짜(11/19, 11/26~11/27)를 골라 2건으로 신청하는 예입니다.</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/apply.png" width="544" height="580" loading="lazy" alt="휴가 신청 창. 떨어진 날짜(12/10, 12/23~12/24)를 골라 2건으로 신청하는 예입니다."><figcaption>휴가 신청 창. 떨어진 날짜(11/19, 11/26~11/27)를 골라 2건으로 신청하는 예입니다.</figcaption></figure>
   </div>
 
   <hr class="sep">
@@ -527,7 +529,7 @@
       <li><span class="ui">시작 시각</span>을 시·분으로 고릅니다. <span class="msg">10:00~12:00</span>처럼 쓰는 시간이 바로 보입니다.</li>
     </ol>
     <p>회사 근무 시간이 따로 정해져 있지 않아, 고른 시작 시각부터 시간 수만큼으로 계산합니다. 점심시간은 따로 빼지 않습니다.</p>
-    <figure class="shot narrow"><img src="images/employee/apply-hourly.png" width="544" height="748" loading="lazy" alt="시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다."><figcaption>시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다.</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/apply-hourly.png" width="544" height="768" loading="lazy" alt="시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다."><figcaption>시간차 신청 예: 14시부터 2시간이면 14:00~16:00, 연차 0.25일이 빠집니다.</figcaption></figure>
   </div>
 
   <hr class="sep">
@@ -662,7 +664,7 @@
     <p>포상휴가는 휴가를 <strong>쓰는</strong> 신청이 아니라, 회사가 정한 포상 항목의 일수를 내 연차에 <strong>더해 받는</strong> 신청입니다.</p>
     <ol class="steps">
       <li><span class="ui">내 휴가</span> 위쪽의 <span class="ui">포상휴가 신청</span>을 누릅니다.</li>
-      <li><span class="ui">포상 항목</span>을 고릅니다. 예: <span class="ui">프로젝트 완성 (2일)</span>. 항목 아래에 설명이 나옵니다.</li>
+      <li><span class="ui">포상 항목</span> 칸의 <span class="ui">포상 선택하기</span>를 눌러 항목을 고릅니다. 예: <span class="ui">프로젝트 완성 (1일)</span>. 칸 아래에 항목 설명이 나옵니다.</li>
       <li>필요하면 사유를 쓰고 <span class="ui">신청</span>을 누릅니다.</li>
     </ol>
     <figure class="shot narrow"><img src="images/employee/award.png" width="544" height="422" loading="lazy" alt="포상휴가 신청 창. 항목을 고르면 아래에 항목 설명이 나옵니다."><figcaption>포상휴가 신청 창. 항목을 고르면 아래에 항목 설명이 나옵니다.</figcaption></figure>
@@ -737,9 +739,10 @@
       <li><strong>다른 사람의 승인된 휴가</strong>가 <span class="ui">김민준(2팀) · 연차</span>처럼 보입니다. 결재 대기 중인 휴가는 보이지 않습니다.</li>
       <li>병가·경조사처럼 민감한 종류는 본인, 그 사람의 부서를 맡은 팀장(위 부서 팀장 포함), 인사관리자 말고는 <span class="ui">휴가</span>로만 보입니다. 내 병가도 동료에게는 <span class="ui">휴가</span>로 보이고, 내 팀장과 인사관리자에게는 실제 종류로 보입니다.</li>
       <li>일정 막대를 누르면 시각·참석 대상·등록한 사람·상세 내용을 볼 수 있습니다. 사원은 일정을 추가하거나 고칠 수 없습니다.</li>
+      <li>확정된 <strong>휴직</strong>은 기간 막대 대신 시작일과 종료일에 하루짜리 회색 표시(<span class="ui">한신입(플랫폼파트) · 휴직 시작</span>, <span class="ui">… · 휴직 종료</span>)로 보입니다. 휴직 종류(육아휴직 등)는 본인과 인사관리자에게만 보이고, 동료에게는 <span class="ui">휴직 시작</span>·<span class="ui">휴직 종료</span>로만 보입니다. 결재 대기 중인 휴직은 보이지 않습니다.</li>
       <li>청록색 표시는 <span class="ui">연차 갱신일</span>(지금 연차 기간의 첫날)과 <span class="ui">연차 만료일</span>(마지막 날, 사용 기한)입니다.</li>
     </ul>
-    <figure class="shot narrow"><img src="images/employee/calendar-event.png" width="544" height="388" loading="lazy" alt="일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다."><figcaption>일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다.</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/calendar-event.png" width="544" height="365" loading="lazy" alt="일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다."><figcaption>일정을 누르면 뜨는 창. 사원은 보기만 할 수 있습니다.</figcaption></figure>
   </div>
 
   <hr class="sep">
@@ -748,14 +751,14 @@
     <h3><span class="sub-num">8-3</span> 캘린더에서 바로 신청하기</h3>
     <ul>
       <li>날짜를 누르면 신청 창이 열립니다. 날짜 고르는 방법은 <a href="#pick">3장</a>과 같습니다.</li>
-      <li>날짜에서 오른쪽 버튼을 누르면 <span class="ui">이 날짜로 신청하기</span>, <span class="ui">일정 상세보기</span>가 나옵니다.</li>
+      <li>날짜에서 오른쪽 버튼을 누르면 <span class="ui">이 날짜로 신청하기</span>, <span class="ui">일정 상세보기</span>가 나옵니다. <span class="ui">일정 상세보기</span>에는 그날의 휴가, <span class="ui">휴직</span>(그날 시작하거나 끝나는 휴직), 일정이 나뉘어 나옵니다.</li>
       <li><span class="ui">+N개 더보기</span>를 누르면 그날의 휴가·일정을 모두 봅니다. 내 결재 대기 휴가는 여기에서 <span class="ui">결재 대기</span>로 보입니다.</li>
       <li><kbd>←</kbd> <kbd>→</kbd>로 이전·다음 달, <kbd>Esc</kbd>로 신청 창을 닫습니다. 화면의 <span class="ui">?</span>에 마우스를 올리면 사용법이 나옵니다.</li>
     </ul>
-    <figure class="shot"><img src="images/employee/calendar-date-click.png" width="1440" height="900" loading="lazy" alt="날짜(11/19)를 누르면 오른쪽에 휴가 신청 창이 열립니다. 창 위쪽을 끌어 옮길 수 있습니다."><figcaption>날짜(11/19)를 누르면 오른쪽에 휴가 신청 창이 열립니다.</figcaption></figure>
+    <figure class="shot"><img src="images/employee/calendar-date-click.png" width="1440" height="900" loading="lazy" alt="날짜(2027년 1/4)를 누르면 오른쪽에 휴가 신청 창이 열립니다. 창 위쪽을 끌어 옮길 수 있습니다. 1/5에는 청록색 연차 만료일 표시가 보입니다."><figcaption>날짜(2027년 1/4)를 누르면 오른쪽에 휴가 신청 창이 열립니다. 1/5의 청록색 표시는 <span class="ui">연차 만료일</span>입니다.</figcaption></figure>
     <div class="shots-row">
       <figure class="shot narrow"><img src="images/employee/calendar-menu.png" width="612" height="351" loading="lazy" alt="날짜에서 오른쪽 버튼을 누르면 나오는 메뉴"><figcaption>날짜에서 오른쪽 버튼을 누르면 나오는 메뉴</figcaption></figure>
-      <figure class="shot narrow"><img src="images/employee/calendar-day-detail.png" width="544" height="378" loading="lazy" alt="일정 상세보기: 그날의 휴가와 일정"><figcaption><span class="ui">일정 상세보기</span>: 그날의 휴가와 일정</figcaption></figure>
+      <figure class="shot narrow"><img src="images/employee/calendar-day-detail.png" width="544" height="498" loading="lazy" alt="일정 상세보기: 그날의 휴가, 휴직 시작·종료, 일정"><figcaption><span class="ui">일정 상세보기</span>: 그날의 휴가, 휴직 시작·종료, 일정</figcaption></figure>
     </div>
   </div>
 
@@ -826,7 +829,7 @@
       <li><strong>알림 목록을 닫으면 모두 읽은 것으로 바뀝니다.</strong></li>
       <li>제목 색: 승인은 초록, 반려·취소는 빨강, 대기는 주황입니다.</li>
     </ul>
-    <figure class="shot narrow"><img src="images/employee/bell.png" width="400" height="560" loading="lazy" alt="알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다."><figcaption>알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다.</figcaption></figure>
+    <figure class="shot narrow"><img src="images/employee/bell.png" width="400" height="503" loading="lazy" alt="알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다."><figcaption>알림 목록. 알림마다 바로 가는 버튼이 붙어 있습니다.</figcaption></figure>
   </div>
 
   <hr class="sep">

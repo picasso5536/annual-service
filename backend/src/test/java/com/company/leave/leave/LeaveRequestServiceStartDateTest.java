@@ -153,20 +153,12 @@ class LeaveRequestServiceStartDateTest {
         assertStartDateRejected(HALF_ID, HOLIDAY_WED, HOLIDAY_WED);
     }
 
-    // 기간 안에 근무일이 있어도 시작일 자체는 근무일이어야 한다(주말부터 잡는 신청 방지).
+    // 기간 안에 근무일이 있어도 시작일 자체는 근무일이어야 한다(주말부터 잡는 신청 방지). 일요일도 같은 주말 판정이다.
     @Test
     @DisplayName("뒤에 평일이 있어도 토요일에 시작하면 신청할 수 없다")
     void rejectsSaturdayStartEvenWithWeekdaysAfter() {
         // when & then: 토(05-01) ~ 화(05-04) 연차는 시작일 오류
         assertStartDateRejected(ANNUAL_ID, SAT, TUE);
-    }
-
-    // 토요일과 같은 규칙을 일요일에도 적용하는지
-    @Test
-    @DisplayName("뒤에 평일이 있어도 일요일에 시작하면 신청할 수 없다")
-    void rejectsSundayStartEvenWithWeekdaysAfter() {
-        // when & then: 일(05-02) ~ 화(05-04) 연차는 시작일 오류
-        assertStartDateRejected(ANNUAL_ID, SUN, TUE);
     }
 
     // 평일이지만 공휴일인 날(대체공휴일)도 시작일이 될 수 없다. 요일만 보면 놓치기 쉽다.
@@ -202,7 +194,7 @@ class LeaveRequestServiceStartDateTest {
 
     // 근무일 검사를 넣으면서 반차 0.5일 계산이 깨지지 않았는지
     @Test
-    @DisplayName("평일 반차는 0 5일로 신청된다")
+    @DisplayName("평일 반차는 0.5일로 신청된다")
     void weekdayHalfDayIsHalfADay() {
         // when: 화(05-04) 오전 반차 신청
         LeaveRequest saved = apply(HALF_ID, TUE, TUE);

@@ -3,8 +3,6 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -172,45 +170,12 @@ class EmployeeServiceRoleTest {
                 LocalDate.of(2024, 1, 1), List.of())), ErrorCode.INVALID_INPUT);
     }
 
-    // admin 은 이메일이 없어 재설정 메일을 받을 수 없으므로, 로그인해서 직접 바꾸는 길이 꼭 열려 있어야 한다.
-    @Test
-    @DisplayName("관리 전용 계정도 자기 비밀번호는 바꿀 수 있다")
-    void systemAccountCanChangeOwnPassword() {
-        // given: 임시 비밀번호(변경 요구 중)인 관리 전용 계정
-        Employee admin = employee(1L, true, Role.SYSTEM_ADMIN);
-        admin.setTemporaryPassword(encoder.encode("old-password"));
-        when(employees.findById(1L)).thenReturn(Optional.of(admin));
-        when(employees.changeOwnPassword(eq(1L), eq(admin.getPasswordHash()), anyString())).thenReturn(1);
-        // when: 본인 비밀번호 변경
-        service.changeMyPassword(1L, "old-password", "new-password");
-        // then: 새 비밀번호로 바뀌고 변경 요구가 풀리며 권한은 그대로
-        assertThat(encoder.matches("new-password", admin.getPasswordHash())).isTrue();
-        assertThat(admin.isPasswordChangeRequired()).isFalse();
-        assertThat(admin.getRole()).isEqualTo(Role.SYSTEM_ADMIN);
-    }
-
-    // 제한이 너무 넓어 정상적인 권한 변경까지 막지 않는지 확인한다. 인사관리자는 회사 전체 권한이라 최상위 부서에 줄을 둔다.
-    @Test
-    @DisplayName("사원을 인사관리자로 바꾸면 최상위 부서에 인사관리자 줄이 생긴다")
-    void promotingToHrAdminCreatesHrRowOnTopDepartment() {
-        // given: 사원 한 명, 최상위 부서 MLsoft
-        Employee target = employee(20L, false, Role.EMPLOYEE);
-        Department rootDept = department(1L, "MLsoft");
-        when(employees.findById(20L)).thenReturn(Optional.of(target));
-        when(departments.findByParentIsNullOrderBySortOrderAscNameAsc()).thenReturn(List.of(rootDept));
-        // when: 인사관리자로 수정
-        service.update(hr.getId(), 20L, update(Role.HR_ADMIN));
-        // then: 권한이 인사관리자 하나이고, 그 줄의 부서와 소속 모두 MLsoft
-        assertThat(target.getRoles()).containsExactly(Role.HR_ADMIN);
-        assertThat(target.getRoleAssignments()).singleElement()
-                .satisfies(r -> assertThat(r.getDepartment()).isSameAs(rootDept));
-        assertThat(target.getDepartment()).isSameAs(rootDept);
-    }
-
     // 2026-10-26 사용자 테스트: 하위 부서 사람을 인사관리자로 지정하면 소속이 하위 부서에 그대로 남았다.
     // 인사관리자는 회사 전체 소속이므로 팀장을 겸하지 않으면 요청에 고른 부서가 있어도 최상위 부서다.
+    // 제한이 너무 넓어 정상적인 권한 변경까지 막지 않는지도 본다: 인사관리자는 계층상 팀장 권한을 포함하지만 회사 전체
+    // 권한이라 최상위 부서에 줄을 두므로, 팀장이 있는 부서의 직원도 인사관리자가 될 수 있다(고른 부서는 쓰지 않는다).
     @Test
-    @DisplayName("팀장을 겸하지 않는 인사관리자는 고른 부서와 상관없이 최상위 부서 소속이다")
+    @DisplayName("팀장을 겸하지 않는 인사관리자는 고른 부서와 상관없이 최상위 부서 소속이고 그 줄도 최상위 부서에 둔다")
     void hrAdminWithoutLeadBelongsToTopDepartmentRegardlessOfChoice() {
         // given: 하위 부서 사원, 최상위 부서 MLsoft
         Employee target = employee(20L, false, Role.EMPLOYEE);
@@ -222,7 +187,10 @@ class EmployeeServiceRoleTest {
         service.update(hr.getId(), 20L, new EmployeeRequests.Update("user20@company.com", "수정", List.of(5L),
                 null, null, LocalDate.of(2024, 1, 1), List.of(Role.HR_ADMIN)));
 
-        // then: 소속은 MLsoft(고른 하위 부서는 쓰지 않음)
+        // then: 권한은 인사관리자 하나이고 그 줄의 부서와 소속 모두 MLsoft(고른 하위 부서는 쓰지 않음)
+        assertThat(target.getRoles()).containsExactly(Role.HR_ADMIN);
+        assertThat(target.getRoleAssignments()).singleElement()
+                .satisfies(r -> assertThat(r.getDepartment()).isSameAs(rootDept));
         assertThat(target.getDepartment()).isSameAs(rootDept);
         assertThat(target.getMemberDepartments()).containsExactly(rootDept);
     }

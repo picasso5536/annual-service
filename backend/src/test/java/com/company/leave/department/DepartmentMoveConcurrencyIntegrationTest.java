@@ -10,13 +10,11 @@ import com.company.leave.common.SharedPostgres;
 import com.company.leave.common.crypto.TestCrypto;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
-import com.company.leave.department.domain.Department;
 import com.company.leave.department.dto.DepartmentRequests;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.repository.EmployeeRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Duration;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -48,7 +46,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * 보안 점검 M3: "A 를 B 아래로", "B 를 A 아래로" 를 동시에 보내면 둘 다 성공해 A·B 가 서로를 상위로 가리키는 고리가 생겼다.
- * 실제 PostgreSQL 에서 이동이 잠금으로 한 번에 하나씩 되는지, 고리가 이미 있어도 하위 부서 조회·상위 부서 따라가기가 끝나는지 확인한다.
+ * 실제 PostgreSQL 에서 이동이 잠금으로 한 번에 하나씩 되는지, 고리가 이미 있어도 하위 부서 조회가 끝나는지 확인한다.
+ * (상위 부서 따라가기가 고리에서 멈추는 것은 DepartmentSelfAndAncestorsTest 가 DB 없이 본다.)
  * <p>근거: SEC-M3(docs/decisions/2026-10-14-security-review.md),
  * docs/developer/developer-guide.md 17장(부서 이동, 부서 구조 잠금). Docker 가 없으면 건너뛴다.
  */
@@ -171,22 +170,6 @@ class DepartmentMoveConcurrencyIntegrationTest {
         // when & then: 어느 쪽에서 조회해도 A·B 두 개로 끝난다(문장 5초 제한에 걸리지 않음)
         assertThat(departments.findSubtreeIds(a)).containsExactlyInAnyOrder(a, b);
         assertThat(departments.findSubtreeIds(b)).containsExactlyInAnyOrder(a, b);
-    }
-
-    // 리포트 부서 경로·결재 팀장 찾기가 상위로 올라간다. getParent() 를 그대로 따라가면 고리에서 무한 반복한다.
-    @Test
-    @DisplayName("고리가 이미 있어도 상위 부서 따라가기는 지나온 부서에서 멈춘다")
-    @Timeout(30)
-    void ancestorWalkStopsAtVisitedDepartmentOnExistingCycle() {
-        // given: A ↔ B 고리
-        createCycle();
-
-        // when: 실제 엔티티로 A 에서 위로 따라간다
-        List<Long> chain = tx.execute(s -> departments.findById(a).orElseThrow().selfAndAncestors().stream()
-                .map(Department::getId).toList());
-
-        // then: A, B 에서 멈춘다(A 를 다시 넣지 않음)
-        assertThat(chain).containsExactly(a, b);
     }
 
     // 남아 있는 고리를 관리자가 화면에서 풀 수 있어야 한다. 고리 안 이동은 막고, 고리 밖 부서 아래로 옮기는 것은 허용한다.

@@ -165,55 +165,11 @@ class CalendarServiceAuthorizationTest {
     @DisplayName("수정·삭제")
     class UpdateDelete {
 
-        // 다른 팀장이 맡은 부서 일정을 고치면 남의 팀 공지를 바꿀 수 있게 된다
-        @Test
-        @DisplayName("관리자가 아니면 맡지 않은 부서의 일정은 수정할 수 없다")
-        void nonAdminCannotUpdateEventOfUnledDepartment() {
-            // given: 다른 팀장이 만든 부서 3의 일정, 이 팀장은 맡은 부서가 없다
-            CalendarEvent othersEvent = adminEvent(1L, OTHER_LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(othersEvent));
-
-            // when & then: 수정하면 FORBIDDEN
-            assertThatThrownBy(() -> service.update(1L, request(CalendarEventScope.DEPARTMENT, 3L), user(LEAD, Role.TEAM_LEAD)))
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-            // then: 제목이 바뀌지 않았다
-            assertThat(othersEvent.getTitle()).isEqualTo("기존 일정");
-        }
-
-        // 삭제도 수정과 같은 기준이어야 한다
-        @Test
-        @DisplayName("관리자가 아니면 맡지 않은 부서의 일정은 삭제할 수 없다")
-        void nonAdminCannotDeleteEventOfUnledDepartment() {
-            // given: 다른 팀장이 만든 부서 3의 일정, 이 팀장은 맡은 부서가 없다
-            CalendarEvent othersEvent = adminEvent(1L, OTHER_LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(othersEvent));
-
-            // when & then: 삭제하면 FORBIDDEN
-            assertThatThrownBy(() -> service.delete(1L, user(LEAD, Role.TEAM_LEAD)))
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
-            // then: 지워지지 않았다
-            verify(events, never()).delete(any());
-        }
-
-        // 가장 흔한 경우(자기 부서에 자기가 만든 일정)가 막히지 않는지 본다
-        @Test
-        @DisplayName("부서를 맡은 팀장은 자기 일정을 삭제할 수 있다")
-        void departmentLeadCanDeleteOwnEvent() {
-            // given: 팀장이 만든 부서 3의 일정, 팀장은 지금도 부서 3을 맡는다
-            CalendarEvent ownEvent = adminEvent(1L, LEAD, 3L);
-            when(events.findById(1L)).thenReturn(Optional.of(ownEvent));
-            leads(LEAD, 3L, List.of(3L));
-
-            // when: 삭제한다
-            service.delete(1L, user(LEAD, Role.TEAM_LEAD));
-
-            // then: 지워졌다
-            verify(events).delete(ownEvent);
-        }
-
-        /** 예전에는 만든 사람이면 부서를 떠나도 고칠 수 있었다(BUG-L12). 팀장 교체·부서 이동 뒤에는 권한이 없어야 한다. */
+        /**
+         * 예전에는 만든 사람이면 부서를 떠나도 고칠 수 있었다(BUG-L12). 팀장 교체·부서 이동 뒤에는 권한이 없어야 한다.
+         * 맡지 않은 부서 일정을 고칠 수 있으면 남의 팀 공지를 바꿀 수 있게 되고, 삭제도 수정과 같은 기준이어야 한다.
+         * 부서 일정 권한은 만든 사람을 보지 않으므로, 만든 사람조차 막히는 이 경우가 남이 만든 일정까지 함께 지킨다.
+         */
         @Test
         @DisplayName("만든 팀장이라도 그 부서를 더 맡지 않으면 수정도 삭제도 할 수 없다")
         void creatorLeadNoLongerLeadingDepartmentCannotUpdateOrDelete() {
@@ -254,7 +210,8 @@ class CalendarServiceAuthorizationTest {
             assertThat(predecessorEvent.getTitle()).isEqualTo("워크숍");
         }
 
-        // 상위 부서 팀장은 하위 부서 일정도 보고 고칠 수 있다(등록 기준과 같음, 정책 11장)
+        // 상위 부서 팀장은 하위 부서 일정도 보고 고칠 수 있다(등록 기준과 같음, 정책 11장).
+        // 맡은 부서 자체도 하위 목록에 들어 있어 자기 부서 일정을 지우는 가장 흔한 경우도 같은 경로로 지켜진다
         @Test
         @DisplayName("상위 부서 팀장은 하위 부서 일정을 지울 수 있다")
         void parentLeadCanDeleteChildDepartmentEvent() {

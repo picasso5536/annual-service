@@ -171,18 +171,17 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     }
 
     // 기본값(꺼짐)은 L8 이후 동작 그대로여야 한다: 위로 끝까지 팀장이 없는 신청은 인사관리자 결재 대기.
+    // 하위 팀장 본인 신청 쪽은 LeaveRequestServiceLeadScopeTest.vacantTopLeadSendsSubLeadRequestToHr 가 본다.
     @Test
-    @DisplayName("꺼져 있으면 하위 팀장 본인 신청과 팀장 없는 부서 사원 신청은 인사관리자 결재 대기다")
-    void whenOffSubLeadAndLeaderlessMemberRequestsWaitForHr() {
-        // when: 연구소장(하위 팀장)과 경영지원팀원(팀장 없는 부서)이 신청
-        LeaveRequestDtos.Response leadApplication = service.create(labHead.getId(), createForm());
+    @DisplayName("꺼져 있으면 팀장 없는 부서 사원 신청은 인사관리자 결재 대기다")
+    void whenOffLeaderlessMemberRequestWaitsForHr() {
+        // when: 경영지원팀원(팀장 없는 부서)이 신청
         LeaveRequestDtos.Response staffApplication = service.create(supportMember.getId(), createForm());
 
-        // then: 둘 다 결재 대기(자동 아님), 인사관리자에게 결재 요청 알림 두 번
-        assertThat(leadApplication.status()).isEqualTo(LeaveRequestStatus.PENDING);
+        // then: 결재 대기(자동 아님), 인사관리자에게 결재 요청 알림, 자동 승인 기록 없음
         assertThat(staffApplication.status()).isEqualTo(LeaveRequestStatus.PENDING);
-        assertThat(leadApplication.autoApproved()).isFalse();
-        verify(notificationService, org.mockito.Mockito.times(2)).notify(eq(hrAdmin.getId()), eq("LEAVE_REQUESTED"),
+        assertThat(staffApplication.autoApproved()).isFalse();
+        verify(notificationService).notify(eq(hrAdmin.getId()), eq("LEAVE_REQUESTED"),
                 anyString(), anyString(), anyString());
         verify(auditService, never()).record(eq("auto_approve"), anyString(), anyString(), anyString(),
                 org.mockito.Mockito.anyBoolean());
@@ -327,8 +326,10 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
         // then: 연구소장·경영지원팀원 두 건만
         assertThat(preview).containsExactlyInAnyOrder(leadPending, staffPending);
 
-        // when: 회사 신청 스위치를 켠 뒤 세 건을 처리
+        // when: 회사 신청 스위치를 켠 뒤 세 건을 처리. 플랫폼실 스위치도 켜 둔다: 꺼져 있으면 "스위치 꺼짐"으로 건너뛰어
+        //       "회사 스위치를 따르지 않음"을 확인하지 못한다
         company.changeAutoApproval(true, false);
+        platformOffice.changeAutoApproval(true, false);
         PendingOutcome leadOutcome = service.autoApprovePending(leadPending.getId(), companyScope).outcome();
         PendingOutcome staffOutcome = service.autoApprovePending(staffPending.getId(), companyScope).outcome();
         PendingOutcome officeOutcome = service.autoApprovePending(officePending.getId(), companyScope).outcome();
@@ -361,6 +362,7 @@ class LeaveRequestServiceVacantTopAutoApprovalTest {
     }
 
     // 자가 승인(인사관리자 본인 신청)은 회사 설정과 상관없이 지금처럼 늘 자동이다(2026-10-21, 바꾸지 않음).
+    // 인사관리자가 하위 부서 팀장을 겸해도 인사관리자라서 그대로 자동 승인이다(L8 이 좁힌 것은 팀장 쪽뿐).
     @Test
     @DisplayName("인사관리자 본인 신청은 회사 설정이 꺼져 있어도 본인 결재로 자동 승인된다")
     void hrOwnRequestIsSelfApprovedEvenWhenCompanySettingIsOff() {

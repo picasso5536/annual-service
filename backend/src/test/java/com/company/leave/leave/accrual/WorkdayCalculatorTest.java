@@ -28,7 +28,8 @@ class WorkdayCalculatorTest {
     // LeaveType(code, name, deductDays, paid, halfDay, deductFromAnnual, color, sortOrder)
     private final LeaveType annual = new LeaveType("ANNUAL", "연차", new BigDecimal("1.0"), true, false, true, "#000", 1);
     private final LeaveType morningHalf = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
-    private final LeaveType sick = new LeaveType("SICK", "병가", new BigDecimal("0.0"), false, false, false, "#000", 5);
+    // 하루당 차감값은 1.0 으로 둔다: 0.0 이면 비차감 판단이 없어도 3 × 0 = 0 이라 아래 테스트가 늘 통과한다
+    private final LeaveType sick = new LeaveType("SICK", "병가", new BigDecimal("1.0"), false, false, false, "#000", 5);
 
     private final WorkdayCalculator calculator = new WorkdayCalculator();
 
@@ -60,7 +61,7 @@ class WorkdayCalculatorTest {
 
     // 반차는 단위 일수 0.5일이다. 공휴일에 신청했는지는 이 계산이 아니라 근무일 검사에서 막아야 한다.
     @Test
-    @DisplayName("반차 일수는 날짜와 관계없이 0 5일이다")
+    @DisplayName("반차 일수는 날짜와 관계없이 0.5일이다")
     void halfDayIsAlwaysHalfADay() {
         // when & then: 공휴일인 수요일 오전 반차도 기록 일수는 0.5일
         // 근무일 여부는 countWorkdays/isWorkday 로 따로 판단해야 한다
@@ -90,7 +91,7 @@ class WorkdayCalculatorTest {
 
     // 시간차는 시간 × 0.125일이고, 기록 일수에서 시간 수를 되살릴 수 있어야 한다. 시간 수 없이 계산하면 오류다.
     @Test
-    @DisplayName("시간차는 시간마다 0 125일이고 시간 수가 없으면 계산할 수 없다")
+    @DisplayName("시간차는 시간마다 0.125일이고 시간 수가 없으면 계산할 수 없다")
     void hourlyIsEighthOfDayPerHourAndRequiresHours() {
         // given: 시간당 0.125일 차감하는 시간차 종류
         LeaveType hourly = new LeaveType("HOURLY", "시간차", new BigDecimal("0.125"), true, DayPortion.HOURLY,

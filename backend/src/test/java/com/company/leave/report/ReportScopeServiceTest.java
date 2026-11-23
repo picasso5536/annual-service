@@ -48,13 +48,16 @@ class ReportScopeServiceTest {
     @DisplayName("인사관리자와 시스템 관리자는 전체다")
     void hrAndSystemAdminGetFullScope() {
         for (Role role : List.of(Role.HR_ADMIN, Role.SYSTEM_ADMIN)) {
-            // given: 인사관리자 또는 시스템 관리자 1번
-            when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee(1L, role)));
+            // given: 인사관리자 또는 시스템 관리자 1번, 개발팀(2) 팀장도 겸함
+            Employee manager = employee(1L, role);
+            department(2L).assignLead(manager);
+            when(employeeRepository.findById(1L)).thenReturn(Optional.of(manager));
 
             // when: 범위를 구한다
             ReportScope scope = service.of(1L);
 
-            // then: 전체
+            // then: 팀장 줄이 있어도 전체
+            assertThat(manager.isTeamLead()).as(role.name() + " 팀장 겸직").isTrue();
             assertThat(scope.all()).as(role.name()).isTrue();
         }
         // then: 맡은 부서를 찾지도 않았다

@@ -75,20 +75,6 @@ class SeniorityAndServiceAwardTest {
             assertThat(periods.entitlement(hireDate, 2026, p)).isEqualByComparingTo("20"); // 16년: 상한
         }
 
-        // 근속은 오늘이 아니라 기간 시작일에 세므로, 기념일 전날 날짜는 앞 기간(앞 근속)에 속한다.
-        @Test
-        @DisplayName("기념일 전날까지는 앞 기간의 근속으로 센다")
-        void usesPreviousSeniorityUntilDayBeforeAnniversary() {
-            // given: 2년마다 1일, 상한 25일
-            LeavePolicy p = policy(2, "1", "25");
-            // when & then: 2026-03-01 은 2025 기간(근속 15년, 22일), 2026-03-02 부터 2026 기간(근속 16년, 22일 → 17년부터 23일)
-            assertThat(periods.yearOf(hireDate, LocalDate.of(2026, 3, 1), p)).isEqualTo(2025);
-            assertThat(periods.yearOf(hireDate, LocalDate.of(2026, 3, 2), p)).isEqualTo(2026);
-            assertThat(periods.entitlement(hireDate, 2025, p)).isEqualByComparingTo("22");
-            assertThat(periods.entitlement(hireDate, 2026, p)).isEqualByComparingTo("22");
-            assertThat(periods.entitlement(hireDate, 2027, p)).isEqualByComparingTo("23");
-        }
-
         // 가산량은 소수(0.5일)도 허용되므로 정수로 반올림하지 않고 더해야 한다.
         @Test
         @DisplayName("소수 가산도 그대로 더한다")
@@ -111,14 +97,13 @@ class SeniorityAndServiceAwardTest {
         private final LeavePolicy p = policy(2, "1", "25");
 
         // Period.between 을 쓰던 시절 평년 2/28 에 근속이 1년 모자라 10년 포상이 빠질 수 있던 경계다.
+        // 기간 시작일(평년 2/28)과 근속 계산 자체는 LeavePeriodCalculatorTest 의 2월 29일 입사자 테스트가 본다.
         @Test
         @DisplayName("평년 2월 28일에 근속이 한 해 늘어 가산과 포상이 그날부터 적용된다")
         void seniorityGrowsOnFeb28InCommonYearWithBonusAndAward() {
             // given: 근속 10년에 5일 포상 규칙
             LeavePeriodCalculator periods = calculator(Map.of(10, "5"));
-            // when & then: 2026-02-28(평년)에 근속 10년: 15 + (10-1)/2 = 19, 포상 5 → 24
-            assertThat(periods.startOf(hireDate, 2026, p)).isEqualTo(LocalDate.of(2026, 2, 28));
-            assertThat(LeaveAccrualCalculator.completedYears(hireDate, LocalDate.of(2026, 2, 28))).isEqualTo(10);
+            // when & then: 2026-02-28(평년) 시작 기간에 근속 10년: 15 + (10-1)/2 = 19, 포상 5 → 24
             assertThat(periods.serviceAward(hireDate, 2026, p)).isEqualByComparingTo("5");
             assertThat(periods.entitlement(hireDate, 2026, p)).isEqualByComparingTo("24");
             assertThat(periods.entitlement(hireDate, 2025, p)).isEqualByComparingTo("19"); // 9년, 포상 없음

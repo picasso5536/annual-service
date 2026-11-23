@@ -63,6 +63,7 @@ class EmployeeServiceMyProfileTest {
 
     // 부서·권한은 결재 경로와 접근 권한을 정하므로 본인이 바꿀 수 있으면 안 된다(사용자 관리에서만).
     // 직급도 인사관리자만 부여한다(2026-10-27 사용자 결정, 개인 설정에서는 읽기 전용).
+    // 관리 전용 계정(admin)도 같은 길을 쓴다: 권한·퇴사는 막혀 있지만 직원처럼 쓰는 계정이라 계정 구분 없이 이름 등은 고칠 수 있다.
     @Test
     @DisplayName("이름 연락처만 바꾸고 직급 부서 권한은 그대로 둔다")
     void changesOnlyNameAndPhoneKeepingPositionDepartmentRole() {
@@ -80,22 +81,6 @@ class EmployeeServiceMyProfileTest {
         assertThat(updated.phone()).isEqualTo("010-1234-5678");
         assertThat(updated.departmentId()).isEqualTo(3L);
         assertThat(updated.role()).isEqualTo(Role.TEAM_LEAD);
-    }
-
-    // admin 은 권한·퇴사는 막혀 있지만 직원처럼 쓰는 계정이라 이름 등은 고칠 수 있어야 한다.
-    @Test
-    @DisplayName("관리 전용 계정도 본인 정보는 고칠 수 있다")
-    void systemAccountCanEditOwnInfo() {
-        // given: 관리 전용 계정
-        Employee adminAccount = employee(1L, Set.of(Role.SYSTEM_ADMIN), true);
-        when(employees.findById(1L)).thenReturn(Optional.of(adminAccount));
-
-        // when: 이름만 수정
-        EmployeeResponse updated = service.updateMyProfile(1L,
-                new EmployeeRequests.UpdateMyProfile("관리자", null));
-
-        // then: 이름이 바뀐다
-        assertThat(updated.name()).isEqualTo("관리자");
     }
 
     /** 개발팀 소속 재직 직원. 권한을 여러 개 주면 가장 높은 하나만 준다(팀장이면 개발팀 팀장 줄). */

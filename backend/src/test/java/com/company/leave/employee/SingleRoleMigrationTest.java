@@ -13,8 +13,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * V11: 여러 권한(employee_roles) → 권한 하나(employees.role). 가진 권한 중 가장 높은 것 하나만 남는다.
- * <p>예전 DB 를 올렸을 때 누구의 권한도 낮아지거나 비지 않아야 한다. 근거: docs/policy/policy-overview.md 14장
- * "권한은 한 사람당 하나", 마이그레이션 V11__employee_single_role.sql. Docker 가 없으면 건너뛴다.
+ * <p>예전 DB 를 올렸을 때 누구의 권한도 낮아지거나 비지 않아야 한다. 근거: 마이그레이션 V11__employee_single_role.sql
+ * (당시 규칙 "권한은 한 사람당 하나"). 이 규칙은 지난 것이다: V20 부터 권한은 role_assignments 의 줄이라 한 사람이 여러 개를
+ * 가질 수 있다. 이 테스트는 V11 단계의 옮기기만 본다. Docker 가 없으면 건너뛴다.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("권한 하나로 옮기기(V11)")

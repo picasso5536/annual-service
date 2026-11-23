@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.when;
 
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
@@ -41,7 +40,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * 팀 메뉴의 시스템 관리자: 부서장이 아니어도 소속 부서를 팀장처럼 맡는다(팀원 현황·자동 승인 설정).
  *
  * <p>규칙 출처: 2026-10-22 사용자 요청("시스템 관리자도 팀에 속해 있다면 팀장과 같이 팀원을 볼 수 있게, 관리도 가능,
- * 팀원에 count 는 되지 않게"). 관리 전용 계정(admin)은 누구의 팀원 목록에도 들지 않는다.
+ * 팀원에 count 는 되지 않게"). 관리 전용 계정(admin)은 누구의 팀원 목록에도 들지 않는다(사원용 동료 목록은 TeamColleaguesTest).
  * 조직: 연구소(팀장 박태호) ⊃ 개발팀(팀원). 시스템 관리자는 연구소 소속, 경영지원팀은 관계없는 부서.
  */
 @ExtendWith(MockitoExtension.class)
@@ -114,22 +113,6 @@ class TeamSystemAdminTest {
         assertThat(members).extracting(TeamDtos.Member::name).containsExactly("문예린");
     }
 
-    // 같은 부서 직원의 동료 현황에도 관리 전용 계정은 동료로 보이지 않는다.
-    @Test
-    @DisplayName("시스템 관리자는 직원의 동료 목록에도 들지 않는다")
-    void systemAdminIsNotInEmployeesColleagueList() {
-        // given: 연구소 소속 직원 화면(연구소에는 시스템 관리자·연구소장)
-        Employee researcher = employee(93L, "김도현", lab, Role.EMPLOYEE);
-        when(employeeService.employeeIdsInDepartments(List.of(26L))).thenReturn(Set.of(1L, 12L, 93L));
-        when(employeeRepository.findAllById(any())).thenReturn(List.of(admin, labHead, researcher));
-
-        // when: 연구원이 팀원 현황을 연다
-        List<TeamDtos.Colleague> colleagues = service.colleagues(researcher.getId());
-
-        // then: 연구소장만 보인다
-        assertThat(colleagues).extracting(TeamDtos.Colleague::name).containsExactly("박태호");
-    }
-
     // 관리도 가능해야 한다: 소속 부서의 자동 승인 스위치가 설정 탭에 나온다.
     @Test
     @DisplayName("시스템 관리자는 소속 부서의 자동 승인 설정을 본다")
@@ -191,6 +174,7 @@ class TeamSystemAdminTest {
     }
 
     // 관리 전용 계정이 아닌 사람(팀장이 아닌 인사관리자 등)은 소속 부서를 맡은 부서로 보지 않는다.
+    // 인사관리자라도 맡은 부서만 보인다(TeamService Javadoc). 부서장이 아닌 사람에게 전사 목록이 나오면 안 된다.
     @Test
     @DisplayName("관리 전용 계정이 아니면 소속 부서를 맡은 부서로 보지 않는다")
     void nonSystemAccountDepartmentIsNotTreatedAsLed() {
