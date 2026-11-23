@@ -114,6 +114,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - A failed request's audit row ends with " · reason": the `BusinessException` message only; any other exception records just its class name, the raw message (SQL, table, constraint names) stays in the server log (2026-11-20 review L4).
 - `AuditLabels` maps actions and entities to the Korean labels shown in the event-log screen. Add labels when you add endpoints.
 - `AuditDescriptions` turns each endpoint (method + path pattern) into the Korean "상세" text, e.g. "사용자 정보 수정", instead of the raw URL. Add a line there too for new endpoints.
+- Event-log queries always carry a period (`audit/AuditLogPeriod`, 2026-11-23): `GET /api/audit-logs?from&to` (Seoul dates, inclusive; default last 6 months; at most 1 year, `from ≥ to − 1 year + 1 day`; years 1900~9999; else 400 `INVALID_INPUT`), and the total count is taken inside it too, so a later yearly partitioning of `audit_logs` reads only the touched years. `GET /api/audit-logs/years` lists years from the oldest record to this year for the screen's year picker. Rules: `docs/decisions/2026-11-23-audit-log-period-and-partitioning.md`.
 
 **Leave domain (`leave/`)**
 - `LeaveRequestService` is the core: apply, approve, reject, cancel, HR force-register, blackout handling.

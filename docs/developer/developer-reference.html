@@ -3602,7 +3602,7 @@ POST /api/absences/{id}/end-date           (HR)
   <tr><td><code>/api/dashboard</code></td><td>대시보드</td><td><code>GET /me</code> 개인<br><code>GET /admin</code> 회사·팀 현황</td></tr>
   <tr><td><code>/api/reports</code></td><td>연차 사용현황 엑셀</td><td><code>GET /scope</code> 내려받을 수 있는 범위<br><code>POST /leave-usage/export</code> 엑셀 내려받기</td></tr>
   <tr><td><code>/api/notifications</code></td><td>알림</td><td><code>GET</code> 내 알림<br><code>GET /unread-count</code> 안 읽은 수<br><code>POST /read-all</code> 모두 읽음</td></tr>
-  <tr><td><code>/api/audit-logs</code></td><td>이벤트 로그</td><td><code>GET</code> 검색</td></tr>
+  <tr><td><code>/api/audit-logs</code></td><td>이벤트 로그</td><td><code>GET ?from&amp;to&amp;keyword</code> 기간 안 검색(기본 최근 6개월, 한 번에 1년까지)<br><code>GET /years</code> 기록이 있는 연도(<a href="#s15-2">15-2 장</a>)</td></tr>
   <tr><td><code>/api/backups</code></td><td>백업·복원, 자동 백업 설정</td><td><code>GET</code> 목록<br><code>POST</code> 지금 백업<br><code>GET·PUT /settings</code> 자동 백업 설정<br><code>GET /{파일}/check</code> 복원 사전 점검(시스템관리자만)<br><code>POST /{파일}/restore</code> 복원(시스템관리자만)<br><code>GET /{파일}/download</code> 내려받기(시스템관리자만)<br><code>DELETE /{파일}</code> 삭제(시스템관리자만)<br><span class="dim">목록·지금 백업·설정은 인사관리자도 된다. <code>GET /status</code> 는 로그인 없이 <code>MaintenanceFilter</code> 가 답한다(<a href="#s6-7">6-7 장</a>)</span></td></tr>
   <tr><td><code>/api/license</code></td><td>라이선스 상태</td><td><code>GET</code> 상태</td></tr>
   <tr><td><code>/api/realtime</code></td><td>실시간 갱신(SSE) 연결</td><td><code>GET</code> 연결(<a href="#s10-3">10-3 장</a>)</td></tr>
@@ -4298,7 +4298,15 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>상세(detail)</td><td><code>AuditDescriptions</code> 의 한국어 설명 뒤에 컨트롤러가 <code>AuditNotes.add(request, 문구)</code> 로 넘긴 문구를 " · " 로 붙인다(엑셀 내보내기의 사유·비밀번호 받는 사람, 리포트 엑셀의 조회 범위. 비밀번호는 넣지 않는다). 백업 내려받기는 파일명을 붙인다. 목록에 없는 엔드포인트는 "대상 라벨 + 동작 라벨"(예: "부서 생성")</td></tr>
   <tr><td>저장</td><td><code>AuditService.record</code> 가 <code>REQUIRES_NEW</code> 로 저장해 본 처리가 롤백되어도 남는다. 칸 길이에 맞춰 자르고 NUL 문자를 뺀다. 저장이 실패하면 본 요청은 그대로 끝나고 그 건은 빠지며, 서버 로그에 "감사 로그 기록 실패"가 찍힌다(복원 기록은 "[복원] 감사 로그 기록 실패", 메일 기록은 "메일 발송 기록 실패", 자동 작업 기록은 "자동 작업 이벤트 로그 기록 실패").</td></tr>
   <tr><td>암호화</td><td><code>actor_name</code> 과 <code>detail</code> 은 암호문이다(<a href="#s6-10">6-10 장</a>)</td></tr>
-  <tr><td>조회</td><td><code>GET /api/audit-logs</code>(HR). 키워드는 공백으로 나눠 AND. 지원하는 검색어:
+  <tr><td>조회 기간</td><td>검색에는 늘 기간이 붙는다(<code>audit/AuditLogPeriod</code>). 화면을 거치지 않은 요청도 전체 기록을 읽지 않게 하고, 연도별 파티셔닝을 하면 기간에 걸친 연도 칸만 읽게 하기 위해서다.
+    <ul class="one">
+      <li><code>from</code>·<code>to</code>: YYYY-MM-DD, 한국 날짜, 양끝 포함. 조건은 <code>created_at</code> ≥ 시작일 0시(KST), &lt; 종료일 다음 날 0시(KST)이고, 전체 건수도 그 안에서만 센다</li>
+      <li>둘 다 없으면 최근 6개월(오늘 − 6개월 + 1일 ~ 오늘). <code>to</code> 가 없으면 오늘, <code>from</code> 이 없으면 <code>to</code> 기준 6개월</li>
+      <li>시작일 ≤ 종료일, 한 번에 1년까지(시작일 ≥ 종료일 − 1년 + 1일이라 1월 1일 ~ 12월 31일은 윤년도 통과), 연도 1900~9999. 어기면 400 <code>INVALID_INPUT</code> 과 한글 문장이고, 날짜 모양이 아닌 값도 400 <code>INVALID_INPUT</code> 이다</li>
+      <li><code>GET /api/audit-logs/years</code>: 가장 오래된 기록(<code>min(created_at)</code>)의 한국 연도부터 올해까지, 최신 연도 먼저. 기록이 없으면 올해 하나</li>
+      <li>화면(<code>features/audit/AuditLogPage.tsx</code>): 처음 값은 최근 6개월. 시작일·종료일 칸, 최근 1개월·3개월·6개월·1년 단추, 연도 고르기(그해 1월 1일 ~ 12월 31일을 채움). 잘못된 기간은 요청하지 않고 서버와 같은 문장을 보인다(<code>features/audit/auditPeriod.ts</code>). 기간을 바꾸면 1쪽부터 다시 불러온다</li>
+    </ul></td></tr>
+  <tr><td>조회</td><td><code>GET /api/audit-logs</code>(HR). 기간 안에서 찾는다. 키워드는 공백으로 나눠 AND. 날짜·시각 검색어는 기간 안에서 더 좁힌다. 지원하는 검색어:
     <ul class="one">
       <li>한국어 라벨(<code>AuditLabels</code> 로 코드로 바꿈), 동작·대상 코드 자체, <code>#id</code>(대상 ID), 대상 ID 숫자, "성공"/"실패"</li>
       <li>날짜 2026-10-01·2026.10.01·2026/10/01(그날), 2026-10(그달), 2026(그해), 11-03·11.3·11/03(해마다 그날)</li>
