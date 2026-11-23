@@ -264,7 +264,6 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - Developer-reference items (B2, B3, B5, B7, C) go to the developer-doc session.
 - `docs/decisions/2026-11-03-zap-active-scan.md`: ZAP findings (Z1…), the scan log, false positives and items left as is with reasons, and what ZAP can't see (login endpoint, access logs, SMTP).
 - `docs/operations/DEPLOY.md`: production install, backup and restore. Also `docs/security/SECURITY.md`, `README.md`, `docs/operations/RUN.md`.
-- `docs/SESSION.md`, if present, is a temporary hand-off note for continuing work.
 
 ## Repo rules
 
