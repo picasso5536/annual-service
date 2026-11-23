@@ -50,10 +50,11 @@ import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * 처음 관리 계정의 첫 로그인 변경(InitialAccountService): 아이디와 비밀번호를 한 번에 바꾸고 모든 로그인을 끝낸다.
- * <p>지키는 규칙: 새 아이디는 admin 금지(대소문자·앞뒤 공백 무시)·다른 사용자와 중복 금지, 새 비밀번호는 일반 사용자와 같은 규칙이고
- * 지금 비밀번호와 달라야 한다, 지금 비밀번호가 틀리면 아무것도 바뀌지 않는다, 성공하면 모든 세션을 끝낸다.
- * 이벤트 로그에는 아이디만 남고 비밀번호는 남지 않는다.
- * <p>근거: docs/decisions/2026-11-12-initial-admin-account.md(선임 지시), docs/policy/policy-overview.md 14장(계정과 보안).
+ * <p>지키는 규칙: 새 아이디는 admin 이 들어가면 안 되고(대소문자 무시)·다른 사용자와 중복 금지, 새 비밀번호는 일반 사용자와 같은
+ * 규칙에 더해 admin 이 들어가면 안 되고 지금 비밀번호와 달라야 한다, 지금 비밀번호가 틀리면 아무것도 바뀌지 않는다,
+ * 성공하면 모든 세션을 끝낸다. 이벤트 로그에는 가린 새 아이디(앞 두 글자 + ***)만 남고 비밀번호는 남지 않는다.
+ * <p>근거: docs/decisions/2026-11-12-initial-admin-account.md(선임 지시, 2026-11-23 UI 테스트 피드백),
+ * docs/policy/policy-overview.md 14장(계정과 보안).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("처음 관리 계정 아이디·비밀번호 변경")
@@ -110,7 +111,34 @@ class InitialAccountServiceTest {
         // when & then: 아이디 오류이고 비밀번호는 바뀌지 않는다
         assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, newLoginId, NEW_PASSWORD)))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("처음 아이디(admin)는 쓸 수 없습니다");
+                .hasMessage("아이디에는 admin 을 넣을 수 없습니다. 다른 아이디를 입력하세요.");
+        verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
+    }
+
+    // 2026-11-23 UI 테스트 피드백: sysAdmin, admin2 처럼 admin 을 붙이거나 앞에 둔 아이디도 짐작하기 쉬워 막기로 했다.
+    // 예전 검사는 admin 과 똑같은 값만 막아 이런 아이디가 그대로 저장됐다.
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"sysAdmin", "admin2", "my-ADMIN-01"})
+    @DisplayName("새 아이디에 admin 이 들어가 있으면 대소문자와 상관없이 거절한다")
+    void rejectsLoginIdContainingAdmin(String newLoginId) {
+        // when & then: 아이디 오류(400)이고 비밀번호는 바뀌지 않는다
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, newLoginId, NEW_PASSWORD)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("아이디에는 admin 을 넣을 수 없습니다. 다른 아이디를 입력하세요.")
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+        verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
+    }
+
+    // 처음 비밀번호(admin1234!)를 조금만 바꾼 값(Admin5678! 등)이 남지 않게 한다. 일반 사용자 규칙(PasswordPolicy)에는 없는,
+    // 이 변경에만 있는 규칙이라 따로 본다(2026-11-23 UI 테스트 피드백).
+    @Test
+    @DisplayName("새 비밀번호에 admin 이 들어가 있으면 대소문자와 상관없이 거절한다")
+    void rejectsNewPasswordContainingAdmin() {
+        // when & then: 일반 규칙은 맞지만 Admin 이 들어간 비밀번호는 비밀번호 오류이고 바뀌지 않는다
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "it-ops", "Admin5678!")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("비밀번호에는 admin 을 넣을 수 없습니다. 다른 비밀번호를 입력하세요.")
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
         verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
     }
 
@@ -132,13 +160,13 @@ class InitialAccountServiceTest {
     @Test
     @DisplayName("다른 사용자가 쓰는 아이디는 거절한다")
     void rejectsLoginIdUsedByAnotherEmployee() {
-        // given: 직원 7번이 hr-admin 을 쓴다(대소문자 무시로 찾힌다)
-        Employee other = Employee.builder().email("hr-admin").name("김인사").build();
+        // given: 직원 7번이 hr-ops 를 쓴다(대소문자 무시로 찾힌다)
+        Employee other = Employee.builder().email("hr-ops").name("김인사").build();
         ReflectionTestUtils.setField(other, "id", 7L);
-        when(employeeRepository.findByEmail("HR-Admin")).thenReturn(Optional.of(other));
+        when(employeeRepository.findByEmail("HR-Ops")).thenReturn(Optional.of(other));
 
         // when & then: 중복 아이디 오류
-        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "HR-Admin", NEW_PASSWORD)))
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "HR-Ops", NEW_PASSWORD)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이미 사용 중인 아이디")
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.EMAIL_DUPLICATED);
@@ -150,7 +178,7 @@ class InitialAccountServiceTest {
     @DisplayName("지금 비밀번호가 틀리면 아무것도 바꾸지 않고 실패를 기록한다")
     void wrongCurrentPasswordChangesNothingAndRecordsFailure() {
         // when & then: 지금 비밀번호 틀림
-        assertThatThrownBy(() -> change(new InitialAccountRequest("wrong-pass1!", "it-admin", NEW_PASSWORD)))
+        assertThatThrownBy(() -> change(new InitialAccountRequest("wrong-pass1!", "it-ops", NEW_PASSWORD)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.CURRENT_PASSWORD_MISMATCH);
 
@@ -158,7 +186,7 @@ class InitialAccountServiceTest {
         verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
         verify(sessionTerminator, never()).terminateAll(anyLong());
         verify(auditService).record(eq(ADMIN_ID), eq("시스템관리자"), eq(InitialAccountService.AUDIT_ACTION), eq("auth"),
-                eq("1"), argThat(detail -> detail.contains("실패") && !detail.contains("it-admin")), eq(false));
+                eq("1"), argThat(detail -> detail.contains("실패") && !detail.contains("it-ops")), eq(false));
     }
 
     // 같은 비밀번호로 "바꾸면" 누구나 아는 admin1234! 가 그대로 남는다. 무거운 비밀번호 비교 전에 돌려보낸다.
@@ -166,7 +194,7 @@ class InitialAccountServiceTest {
     @DisplayName("새 비밀번호가 지금 비밀번호와 같으면 거절한다")
     void rejectsNewPasswordSameAsCurrent() {
         // when & then: 같은 비밀번호 오류
-        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "it-admin", INITIAL_PASSWORD)))
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "it-ops", INITIAL_PASSWORD)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("현재 비밀번호와 다른 비밀번호를 입력하세요.");
         verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
@@ -176,8 +204,8 @@ class InitialAccountServiceTest {
     @Test
     @DisplayName("새 비밀번호에 새 아이디가 들어 있으면 규칙 위반으로 거절한다")
     void rejectsNewPasswordContainingNewLoginId() {
-        // when & then: 새 아이디 leaveadmin 을 넣은 비밀번호는 정책 위반
-        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "leaveadmin", "Leaveadmin#1")))
+        // when & then: 새 아이디 leaveops 를 넣은 비밀번호는 정책 위반
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "leaveops", "Leaveops#12")))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("비밀번호에 아이디(이메일 @ 앞부분)를 넣을 수 없습니다.");
         verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());
@@ -197,33 +225,34 @@ class InitialAccountServiceTest {
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
 
-        // when: 새 아이디 " it-admin "(앞뒤 공백), 새 비밀번호로 바꾼다
-        service.change(ADMIN_ID, new InitialAccountRequest(INITIAL_PASSWORD, " it-admin ", NEW_PASSWORD),
+        // when: 새 아이디 " it-ops "(앞뒤 공백), 새 비밀번호로 바꾼다
+        service.change(ADMIN_ID, new InitialAccountRequest(INITIAL_PASSWORD, " it-ops ", NEW_PASSWORD),
                 request, new MockHttpServletResponse());
 
         // then: 아이디는 공백을 지워 저장되고, 새 비밀번호가 맞고, 변경 요구·첫 로그인 상태가 풀린다
-        assertThat(admin.getEmail()).isEqualTo("it-admin");
+        assertThat(admin.getEmail()).isEqualTo("it-ops");
         assertThat(passwordEncoder.matches(NEW_PASSWORD, admin.getPasswordHash())).isTrue();
         assertThat(admin.isPasswordChangeRequired()).isFalse();
         assertThat(admin.isLoginIdChangeRequired()).isFalse();
         // then: 모든 세션을 끝내고 이 브라우저 세션도 무효다
         verify(sessionTerminator).terminateAll(ADMIN_ID);
         assertThat(session.isInvalid()).isTrue();
-        // then: 이벤트 로그에 옛 아이디 → 새 아이디가 남고 비밀번호는 없다
+        // then: 이벤트 로그에 옛 아이디 → 가린 새 아이디(앞 두 글자 + ***)가 남고, 새 아이디 전체와 비밀번호는 없다
         verify(auditService).record(eq(ADMIN_ID), eq("시스템관리자"), eq(InitialAccountService.AUDIT_ACTION),
-                eq("auth"), eq("1"), argThat(detail -> detail.contains("admin → it-admin")
-                        && !detail.contains(NEW_PASSWORD) && !detail.contains(INITIAL_PASSWORD)), eq(true));
+                eq("auth"), eq("1"), argThat(detail -> detail.equals("초기 계정 설정: 아이디 admin → it*** · 모든 기기 로그아웃")
+                        && !detail.contains("it-ops") && !detail.contains(NEW_PASSWORD)
+                        && !detail.contains(INITIAL_PASSWORD)), eq(true));
     }
 
     // 이 기능은 처음 설치한 관리 계정만의 길이다. 이미 바꾼 뒤나 일반 직원이 부르면 사용자 관리의 "아이디 바꾸기 금지"를 우회하게 된다.
     @Test
     @DisplayName("아이디를 이미 바꾼 관리 계정은 쓸 수 없다")
     void rejectsAccountWhoseLoginIdWasAlreadyChanged() {
-        // given: 이미 it-admin 으로 바꾼 관리 계정
-        admin.changeEmail("it-admin");
+        // given: 이미 it-ops 로 바꾼 관리 계정
+        admin.changeEmail("it-ops");
 
         // when & then: 403 계열 오류이고 저장하지 않는다
-        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "other-admin", NEW_PASSWORD)))
+        assertThatThrownBy(() -> change(new InitialAccountRequest(INITIAL_PASSWORD, "other-ops", NEW_PASSWORD)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
         verify(employeeRepository, never()).changeOwnPassword(anyLong(), anyString(), anyString());

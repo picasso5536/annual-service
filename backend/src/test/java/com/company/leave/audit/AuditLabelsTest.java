@@ -43,6 +43,15 @@ class AuditLabelsTest {
         assertThat(AuditLabels.resource("leave_request")).isEqualTo("휴가 신청");
     }
 
+    // 2026-11-23 UI 테스트 피드백: 처음 관리 계정의 아이디·비밀번호 변경 기록은 "처음 관리 계정 변경"으로 보였는데,
+    // 사용자가 알아보기 쉬운 "초기 계정 설정"으로 바꾸기로 했다.
+    @Test
+    @DisplayName("처음 관리 계정의 아이디·비밀번호 변경 기록은 초기 계정 설정으로 보인다")
+    void initialAccountShowsInitialAccountSetupLabel() {
+        // when & then: initial_account → 초기 계정 설정
+        assertThat(AuditLabels.action("initial_account")).isEqualTo("초기 계정 설정");
+    }
+
     // 대상은 URL 의 /api 다음 칸이라 영어 경로 이름이다. 화면에는 한글로 보여야 한다.
     @Test
     @DisplayName("대상 코드를 한글로 바꾼다")
