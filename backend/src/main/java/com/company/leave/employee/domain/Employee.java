@@ -217,7 +217,15 @@ public class Employee extends BaseTimeEntity {
      * 이 상태에서는 AccountStateFilter 가 첫 로그인 변경 말고 다른 API 를 막는다.
      */
     public boolean isLoginIdChangeRequired() {
-        return systemAccount && email != null && INITIAL_SYSTEM_LOGIN_ID.equalsIgnoreCase(email.trim());
+        return systemAccount && isInitialSystemLoginId(email);
+    }
+
+    /**
+     * 관리 전용 계정의 아이디가 아직 처음 값({@value #INITIAL_SYSTEM_LOGIN_ID}, 대소문자·앞뒤 공백 무시)인지.
+     * {@link #isLoginIdChangeRequired()} 와 복원 전 확인(처음 계정이 남은 백업 거절)이 같은 기준으로 쓴다.
+     */
+    public static boolean isInitialSystemLoginId(String loginId) {
+        return loginId != null && INITIAL_SYSTEM_LOGIN_ID.equalsIgnoreCase(loginId.trim());
     }
 
     /** 가진 권한 중 가장 높은 것(줄이 없으면 사원). 화면 표시·권한 검사의 기준. */

@@ -173,6 +173,7 @@ class RestoreIntegrationTest {
     void restoringPreRestoreBackupReturnsToPriorState() {
         // given: 최신 버전 백업 뒤 "복원 직전 데이터" 추가
         flyway.migrate();
+        changeInitialAccount();
         BackupFile backup = backups.backup(Kind.MANUAL);
         jdbc.update("INSERT INTO blackout_periods (start_date, end_date, name) VALUES ('2027-01-01', '2027-01-02', '복원 직전 데이터')");
 
@@ -229,6 +230,7 @@ class RestoreIntegrationTest {
     void rejectsBackupWithChangedBaselineChecksumAndKeepsDb() throws Exception {
         // given: 최신 버전에서, 기록의 V1 체크섬만 바꿔 11-12 전 백업처럼 만든 뒤 백업하고 기록은 되돌림
         flyway.migrate();
+        changeInitialAccount();
         jdbc.update("UPDATE flyway_schema_history SET checksum = checksum + 1 WHERE version = '1'");
         BackupFile oldBackup = backups.backup(Kind.MANUAL);
         jdbc.update("UPDATE flyway_schema_history SET checksum = checksum - 1 WHERE version = '1'");
@@ -276,6 +278,7 @@ class RestoreIntegrationTest {
     @DisplayName("복원 중간에 실패하면 한 트랜잭션이라 DB는 그대로다")
     void midRestoreFailureKeepsDbInSingleTransaction() throws Exception {
         flyway.migrate();
+        changeInitialAccount();
         // given: 백업 안에 "이 역할에게 권한 주기"가 들어가게 한 뒤 역할을 지운다 → 복원 끝부분(권한)에서 실패
         jdbc.execute("CREATE ROLE restore_probe");
         jdbc.execute("GRANT SELECT ON blackout_periods TO restore_probe");
@@ -305,6 +308,7 @@ class RestoreIntegrationTest {
     void restoreCreatesMissingAuditLogPartitions() {
         // given: 최신 구조에서 올해·내년 칸을 지우고 지난해 칸만 둔 백업(지난해에 만든 백업과 같은 모양)
         flyway.migrate();
+        changeInitialAccount();
         int thisYear = LocalDate.now(ZoneId.of("Asia/Seoul")).getYear();
         jdbc.execute("DROP TABLE " + AuditLogPartitions.partitionName(thisYear));
         jdbc.execute("DROP TABLE " + AuditLogPartitions.partitionName(thisYear + 1));
@@ -320,6 +324,14 @@ class RestoreIntegrationTest {
                 AuditLogPartitions.partitionName(thisYear - 1), AuditLogPartitions.partitionName(thisYear),
                 AuditLogPartitions.partitionName(thisYear + 1));
         assertThat(jdbc.update("INSERT INTO audit_logs (action) VALUES ('AFTER_RESTORE')")).isEqualTo(1);
+    }
+
+    /**
+     * 첫 로그인 변경을 마친 것처럼 관리 전용 계정의 아이디를 admin 이 아닌 값(암호문)으로 바꾼다. 처음 계정이 남은 최신 버전
+     * 백업은 복원 전 확인에서 거절되므로(2026-11-23 정적 점검 L7) 최신 버전에서 백업하는 테스트가 먼저 부른다.
+     */
+    private void changeInitialAccount() {
+        jdbc.update("UPDATE employees SET email = ? WHERE system_account", TestCrypto.cipher().encrypt("sysop"));
     }
 
     /** 코드에 들어 있는 마지막 마이그레이션 버전(새 마이그레이션을 더해도 테스트를 고치지 않게). */

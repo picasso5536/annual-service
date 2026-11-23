@@ -7,12 +7,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.company.leave.absence.AbsenceStatusLookup;
+import com.company.leave.audit.AuditLogRepository;
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.dto.LoginRequest;
 import com.company.leave.auth.dto.MeResponse;
@@ -36,6 +38,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -52,6 +55,8 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -60,7 +65,8 @@ import org.springframework.transaction.support.TransactionOperations;
  * MockHttpServletRequest/Response 로 확인한다.
  * 지키는 규칙: 서버 세션 로그인(세션 고정 방지·CSRF 토큰 교체, developer-guide 1장), IP 기준 시도 제한과 차단 기록 한 번
  * (developer-guide 4장, SEC-M1·SEC-L6), 로그인 실패 기록의 아이디 가리기·@ 뒤 가리기·제어 문자 제거(SEC-L8),
- * 퇴사 계정도 비밀번호 비교를 한 번 해 응답 시간 맞추기(2026-10-13 보안 점검, developer-guide 5장).
+ * 퇴사 계정도 비밀번호 비교를 한 번 해 응답 시간 맞추기(2026-10-13 보안 점검, developer-guide 5장),
+ * 이벤트 로그 저장이 실패해도 로그인은 진행(2026-11-23 정적 점검 L1).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AuthService 로그인")
@@ -132,6 +138,32 @@ class AuthServiceLoginTest {
         verify(loginAttemptService).loginSucceeded(IP, EMAIL);
         verify(auditService).record(eq(EMPLOYEE_ID), anyString(), eq("LOGIN"), eq("auth"), isNull(),
                 anyString(), eq(true));
+    }
+
+    // 2026-11-23 정적 점검 L1: 올해 이벤트 로그 칸이 없으면 "로그인 성공" 기록 저장이 실패한다. 예전에는 그 예외가 올라와
+    // 세션을 만들기 전에 로그인이 500 으로 끝났다(시스템 관리자도 못 들어옴). 기록이 실패해도 로그인은 끝까지 진행해야 한다
+    @Test
+    @DisplayName("이벤트 로그 저장이 실패해도 로그인은 성공하고 세션에 인증 정보를 저장한다")
+    void loginSucceedsWhenAuditLogSaveFails() {
+        // given: 저장할 때마다 "칸 없음" DB 오류가 나는 실제 기록 서비스
+        AuditLogRepository failingRepository = mock(AuditLogRepository.class);
+        when(failingRepository.save(any())).thenThrow(
+                new DataIntegrityViolationException("no partition of relation \"audit_logs\" found for row"));
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        AuthService withFailingAudit = new AuthService(authenticationManager, employeeRepository,
+                new AuditService(failingRepository, mock(EmployeeRepository.class), txManager),
+                loginAttemptService, securityContextRepository, csrfTokenRepository, sessionTerminator, passwordEncoder);
+        // given: 인증에 성공하는 재직 직원
+        givenAuthenticationSucceedsFor(employee(EmployeeStatus.ACTIVE));
+
+        // when: 로그인한다
+        MeResponse me = withFailingAudit.login(new LoginRequest(EMAIL, PASSWORD), request, response);
+
+        // then: 내 정보를 돌려주고 인증 정보를 세션 저장소에 저장했다. 기록 저장은 시도했다
+        assertThat(me.id()).isEqualTo(EMPLOYEE_ID);
+        verify(securityContextRepository).saveContext(any(), eq(request), eq(response));
+        verify(failingRepository).save(any());
     }
 
     // 비밀번호 비교는 직접 하지 않고 Spring Security(BCrypt·계정 상태 검사)에 맡겨야 한다. 입력값이 그대로 전달되는지 본다.

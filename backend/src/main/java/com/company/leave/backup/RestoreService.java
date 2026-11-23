@@ -7,6 +7,7 @@ import com.company.leave.backup.BackupDtos.Kind;
 import com.company.leave.common.crypto.FieldCipher;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.employee.domain.Employee;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
 import java.io.IOException;
@@ -32,7 +33,8 @@ import org.springframework.util.StringUtils;
  * <ol>
  *   <li>확인: 체크섬(정보 파일이 있으면), pg_restore --list, DB 버전(백업이 더 새 버전이면 거부), 백업 안의 마이그레이션
  *       체크섬(지금 앱 파일과 다르면 거부: 2026-11-12 전 백업), 마스터 키(백업 안 암호화된 이름을 지금 키로 풀어 보고
- *       안 풀리면 거부: 2026-11-20 점검 L3)</li>
+ *       안 풀리면 거부: 2026-11-20 점검 L3), 처음 관리 계정(관리 전용 계정의 아이디가 아직 admin)이 남은 백업이면
+ *       거부(2026-11-23 정적 점검 L7)</li>
  *   <li>복원 전 백업(pre-restore). 실패하면 복원하지 않는다</li>
  *   <li>점검 모드: 다른 API 는 503, 자동 작업은 건너뜀. 처리 중인 요청이 끝나기를 잠깐 기다린다</li>
  *   <li>한 트랜잭션으로 "모든 표 지우기 → 백업 내용 넣기"(psql --single-transaction). 중간에 실패하면 전부 되돌아가
@@ -72,6 +74,10 @@ public class RestoreService {
     static final String OTHER_MASTER_KEY =
             "다른 서버(다른 마스터 키)에서 만든 백업이라 복원할 수 없습니다. 이 백업을 쓰려면 그 서버의 secrets/master_key 가 "
                     + "이 서버에 있어야 합니다. DB 는 그대로입니다.";
+    /** 처음 관리 계정이 남은 백업을 거절하는 안내(2026-11-23 정적 점검 L7). */
+    static final String INITIAL_ADMIN_ACCOUNT =
+            "처음 관리 계정을 바꾸기 전에 만든 백업이라 복원할 수 없습니다. 복원하면 처음 계정이 되살아나 누구나 로그인할 수 "
+                    + "있게 됩니다. DB 는 그대로입니다.";
 
     /** 복원할 파일 위치: 백업 폴더 / import 폴더(서버 관리자가 넣은 외부 파일). */
     public enum Source {
@@ -191,6 +197,12 @@ public class RestoreService {
             sessions = clearSessions();
         } catch (RuntimeException ex) {
             failure = ex;
+            if (pre != null) {
+                // 복원 전 백업 뒤에 실패하면(Flyway 실패 등) DB 가 백업 내용으로 바뀌었을 수 있다. 칸이 없는 채로 두면 아래 실패
+                // 기록과 그 뒤 로그인 기록이 저장되지 않으므로 여기서도 칸을 확인한다. 점검 모드가 풀리기 전, 실패 기록을 쓰기 전이다
+                // (2026-11-23 정적 점검 L1). 이미 있으면 아무것도 하지 않고, 실패해도 던지지 않는다
+                auditPartitions.ensureQuietly();
+            }
         } finally {
             maintenance.end();
         }
@@ -283,6 +295,7 @@ public class RestoreService {
         }
         rejectChangedMigrations(file, readable);
         rejectOtherMasterKey(file, readable);
+        rejectInitialAdminAccount(file, readable);
         return new Check(file.getFileName().toString(), source, meta.kind(), meta.createdAt(), meta.size(), version,
                 current, checksumVerified);
     }
@@ -332,6 +345,28 @@ public class RestoreService {
         } catch (IllegalStateException e) {
             log.warn("[복원] 백업이 다른 마스터 키로 만들어짐: {}", file.getFileName());
             throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE, OTHER_MASTER_KEY);
+        }
+    }
+
+    /**
+     * 처음 관리 계정이 남은 백업이면 DB 를 건드리기 전에 거절한다(2026-11-23 정적 점검 L7). 첫 로그인에서 아이디·비밀번호를
+     * 바꾸기 전에 만든 백업에는 관리 전용 계정이 아이디 admin 과 문서에 공개된 처음 비밀번호로 남아 있어, 복원하면 누구나 그
+     * 계정으로 들어올 수 있다. 판단 기준은 {@link Employee#isInitialSystemLoginId}(로그인 때 아이디 변경을 강제하는 것과 같다).
+     * 백업 안 아이디는 암호문이라 지금 마스터 키로 푼다(다른 키 백업은 바로 앞 확인에서 거절됨). 암호화된 아이디를 찾지 못하거나
+     * 풀지 못하면 확인을 건너뛴다(마스터 키 확인과 같은 정책: 확실할 때만 막는다). 아이디는 로그에 남기지 않는다.
+     */
+    private void rejectInitialAdminAccount(Path file, Path readable) {
+        for (String stored : backups.encryptedSystemAccountLoginIdsInDump(readable)) {
+            String loginId;
+            try {
+                loginId = cipher.decrypt(stored);
+            } catch (IllegalStateException e) {
+                continue;
+            }
+            if (Employee.isInitialSystemLoginId(loginId)) {
+                log.warn("[복원] 처음 관리 계정이 남은 백업이라 거절: {}", file.getFileName());
+                throw new BusinessException(ErrorCode.BACKUP_INVALID_FILE, INITIAL_ADMIN_ACCOUNT);
+            }
         }
     }
 

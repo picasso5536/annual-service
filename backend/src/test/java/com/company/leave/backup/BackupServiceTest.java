@@ -516,6 +516,30 @@ class BackupServiceTest {
         assertThat(BackupService.encryptedEmployeeNameIn("-- empty")).isEmpty();
     }
 
+    // 2026-11-23 정적 점검 L7: 처음 관리 계정 확인은 관리 전용 계정 줄의 아이디(email 칸)만 봐야 한다. 일반 직원의 아이디나
+    // 암호화 전 평문까지 보면 엉뚱한 백업을 막거나, 풀 수 없는 값을 다루게 된다
+    @Test
+    @DisplayName("백업 안에서 관리 전용 계정 줄의 암호화된 아이디만 꺼낸다")
+    void extractsOnlyEncryptedSystemAccountLoginIds() {
+        // given: 일반 직원(v1:user)과 관리 전용 계정(v1:sys) 줄, 관리 전용 계정이 평문인 옛 백업
+        String copy = """
+                COPY public.employees (id, email, name, system_account) FROM stdin;
+                1\tv1:user\tv1:n1\tf
+                2\tv1:sys\tv1:n2\tt
+                \\.
+                """;
+        String plainOnly = """
+                COPY public.employees (id, email, name, system_account) FROM stdin;
+                1\tadmin\t시스템관리자\tt
+                \\.
+                """;
+
+        // when & then: 관리 전용 계정의 "v1:sys" 만, 평문뿐이거나 직원 표가 없으면 빈 목록
+        assertThat(BackupService.encryptedSystemAccountLoginIdsIn(copy)).containsExactly("v1:sys");
+        assertThat(BackupService.encryptedSystemAccountLoginIdsIn(plainOnly)).isEmpty();
+        assertThat(BackupService.encryptedSystemAccountLoginIdsIn("-- empty")).isEmpty();
+    }
+
     // 깨진 파일이나 덤프가 아닌 파일로 복원을 시작하기 전에 "올바른 백업 파일이 아님"으로 걸러야 한다.
     @Test
     @DisplayName("백업 안의 버전을 읽다가 pg restore가 실패하면 올바른 백업 파일이 아니다")
