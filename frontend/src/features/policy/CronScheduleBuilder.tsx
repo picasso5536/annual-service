@@ -317,6 +317,7 @@ export default function CronScheduleBuilder({ value, onChange }: { value: string
         <div className="space-y-2">
           <Input
             value={value}
+            maxLength={100}
             onChange={(e) => emit(e.target.value)}
             aria-label="cron 직접 입력"
             placeholder="0 0 2 * * *"

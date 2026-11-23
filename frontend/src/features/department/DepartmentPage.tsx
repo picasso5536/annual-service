@@ -480,7 +480,7 @@ function DepartmentDialog({
         {mode.type !== "move" && (
           <div className="space-y-2">
             <Label htmlFor="department-name">부서명</Label>
-            <Input id="department-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 개발팀" />
+            <Input id="department-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="예: 개발팀" />
           </div>
         )}
 

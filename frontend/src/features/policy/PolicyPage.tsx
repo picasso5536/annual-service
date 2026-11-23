@@ -923,13 +923,14 @@ function LeaveTypeDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="leave-type-name">이름</Label>
-              <Input id="leave-type-name" value={form.name} onChange={(e) => set("name", e.target.value)} />
+              <Input id="leave-type-name" value={form.name} maxLength={60} onChange={(e) => set("name", e.target.value)} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="leave-type-code">코드</Label>
               <Input
                 id="leave-type-code"
                 value={form.code}
+                maxLength={40}
                 disabled={isEdit}
                 onChange={(e) => set("code", e.target.value.toUpperCase())}
               />
@@ -1127,7 +1128,7 @@ function AwardRuleAddDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="award-name">명칭</Label>
-            <Input id="award-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 5년 근속 포상" />
+            <Input id="award-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="예: 5년 근속 포상" />
           </div>
         </div>
         <DialogFooter>
@@ -1273,7 +1274,7 @@ export function BlackoutTab() {
             </div>
           </div>
           <div className="space-y-1 flex-1"><Label htmlFor="blackout-name" className="text-xs">명칭</Label>
-            <Input id="blackout-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 연말 결산 기간" /></div>
+            <Input id="blackout-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="예: 연말 결산 기간" /></div>
           <Button
             size="sm"
             onClick={() => setSaving({ initial: { spans, name: name.trim() } })}

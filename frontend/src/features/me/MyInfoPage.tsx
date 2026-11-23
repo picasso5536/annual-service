@@ -233,12 +233,12 @@ function ProfileTab() {
           <form onSubmit={(e) => void saveProfile(e)} className="space-y-4" noValidate>
             <div className="space-y-2">
               <Label htmlFor="name">이름</Label>
-              <Input {...field("name")} />
+              <Input {...field("name")} maxLength={100} />
               {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="phone">전화번호</Label>
-              <Input {...field("phone")} />
+              <Input {...field("phone")} maxLength={30} />
               {errors.phone && <p className="text-sm text-destructive">{errors.phone}</p>}
             </div>
             <Button type="submit" disabled={saving || !dirty}>

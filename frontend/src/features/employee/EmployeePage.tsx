@@ -644,13 +644,14 @@ function EmployeeDialog({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id="employee-name" label="이름">
-            <Input id="employee-name" value={form.name} onChange={(e) => set("name", e.target.value)} />
+            <Input id="employee-name" value={form.name} maxLength={100} onChange={(e) => set("name", e.target.value)} />
           </Field>
           <Field id="employee-email" label={isSystem ? "아이디 (변경 불가)" : "이메일"}>
             <Input
               id="employee-email"
               type={isSystem ? "text" : "email"}
               value={form.email}
+              maxLength={255}
               disabled={isSystem}
               onChange={(e) => set("email", e.target.value)}
             />
@@ -699,6 +700,7 @@ function EmployeeDialog({
             <Input
               id="employee-phone"
               value={form.phone}
+              maxLength={30}
               placeholder="010-1234-5678"
               aria-invalid={!isValidPhone(form.phone)}
               onChange={(e) => set("phone", e.target.value)}

@@ -166,7 +166,7 @@ export default function BlackoutSaveDialog({
               </div>
               <div className="min-w-[200px] flex-1 space-y-1">
                 <Label htmlFor="blackout-dialog-name" className="text-xs">명칭</Label>
-                <Input id="blackout-dialog-name" value={name} onChange={(e) => setName(e.target.value)} />
+                <Input id="blackout-dialog-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
               </div>
             </div>
             {picking && (

@@ -283,6 +283,7 @@ export default function MyLeavesPage() {
                           size="sm"
                           variant="ghost"
                           className={ROW_BUTTON}
+                          disabled={cancel.isPending}
                           onClick={async () => {
                             const ok = await confirm({
                               title: "휴가 신청을 취소할까요?",
@@ -303,6 +304,7 @@ export default function MyLeavesPage() {
                           size="sm"
                           variant="ghost"
                           className={ROW_BUTTON}
+                          disabled={cancel.isPending}
                           onClick={async () => {
                             const ok = await confirm({
                               title: "승인된 휴가의 취소를 요청할까요?",
