@@ -42,10 +42,12 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>휴가와 달리 아무도 고르지 않았으면 아무에게도 보내지 않는다(받는 사람은 {@link MailCcService#chosenRecipientsFor}).</li>
  *   <li>처리한 사람(승인한 결재자·인사관리자)은 받는 사람에서 뺀다. 사유는 넣지 않는다.</li>
  * </ul>
+ * 알림 주소: 결재 요청은 휴직 결재의 결재 대기 보기로, 결재할 것이 남지 않은 결재자 알림(철회·자동 승인)은 받는 사람이 그 건을
+ * 볼 수 있는 곳으로(인사관리자 휴직 관리, 팀장은 확정이면 캘린더·아니면 주소 없음, 2026-11-23 정적 점검 L14).
  * 직원: 개발팀원 11(신청자), 개발팀장 10, 인사관리자 30, 동료 40.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("휴직 일정 공유 메일")
+@DisplayName("휴직 일정 공유 메일과 알림 주소")
 class AbsenceMessengerTest {
 
     private static final LocalDate JAN_4 = LocalDate.of(2027, 1, 4);
@@ -176,6 +178,40 @@ class AbsenceMessengerTest {
         assertThat(cc).hasSize(1);
         assertThat(cc.get(0).text()).contains("휴직 기간이 변경되었습니다").contains("이전 종료일: 2027-01-31")
                 .contains("2027-01-04 ~ 2027-03-31");
+    }
+
+    // 정적 점검 L14: 휴직 결재 화면은 결재 대기만 보여 줘서, 철회된 건의 알림이 그 화면을 가리키면 눌러도 그 건이 없다.
+    // 인사관리자는 휴직 관리(전체)로, 휴직 관리를 볼 수 없는 팀장에게는 그 건을 볼 화면이 없으므로 주소를 붙이지 않는다.
+    @Test
+    @DisplayName("신청 철회 알림은 인사관리자에게 휴직 관리로 연결하고 팀장에게는 주소를 붙이지 않는다")
+    void withdrawnLinksHrToManagePageAndLeadToNothing() {
+        // given: 철회된 결재 대기 신청
+        LeaveOfAbsence absence = LeaveOfAbsence.request(member, childcare, JAN_4, LocalDate.of(2027, 3, 31), null);
+
+        // when: 결재자였던 개발팀장과 인사관리자에게 철회 알림
+        messenger.withdrawn(absence, List.of(devLead, hrAdmin));
+
+        // then: 인사관리자는 휴직 관리, 팀장은 주소 없음(결재 대기만 보이는 휴직 결재로 보내지 않는다)
+        verify(notificationService).notify(eq(30L), eq(AbsenceMessenger.WITHDRAWN), any(), any(), eq("/admin/absences"));
+        verify(notificationService).notify(eq(10L), eq(AbsenceMessenger.WITHDRAWN), any(), any(), eq((String) null));
+    }
+
+    // 같은 L14: 자동 승인으로 확정된 휴직은 캘린더에 시작일·종료일이 보이므로 팀장에게는 캘린더가 그 건을 볼 수 있는 가장 가까운 화면이다.
+    @Test
+    @DisplayName("자동 승인 안내 알림은 팀장에게 캘린더로, 인사관리자에게 휴직 관리로 연결한다")
+    void autoApprovedInfoLinksLeadToCalendarAndHrToManagePage() {
+        // given: 자동 승인된 휴직, 고른 참조자 없음
+        LeaveOfAbsence absence = LeaveOfAbsence.request(member, childcare, JAN_4, LocalDate.of(2027, 3, 31), null);
+        absence.approve(devLead, Instant.parse("2026-10-21T01:00:00Z"), true);
+        when(mailCc.chosenRecipientsFor(any(), any())).thenReturn(List.of());
+
+        // when: 결재했을 팀장과 인사관리자에게 자동 승인 안내
+        messenger.autoApproved(absence, "담당자 | 직원10 (개발팀)", List.of(devLead, hrAdmin));
+
+        // then: 팀장은 캘린더, 인사관리자는 휴직 관리
+        verify(notificationService).notify(eq(10L), eq(AbsenceMessenger.APPROVED_INFO), any(), any(), eq("/calendar"));
+        verify(notificationService).notify(eq(30L), eq(AbsenceMessenger.APPROVED_INFO), any(), any(),
+                eq("/admin/absences"));
     }
 
     // --- 도우미 ---

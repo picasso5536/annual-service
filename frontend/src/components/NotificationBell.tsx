@@ -77,6 +77,9 @@ function actionOf(n: AppNotification): { to: string; label: string; primary?: bo
     case "/admin/awards":
     case "/admin/awards?tab=history":
       return { to, label: "포상 관리 보기" };
+    // 처리된 휴직(철회·자동 승인) 알림: 휴직 결재는 결재 대기만 보여 주므로 인사관리자·시스템 관리자는 휴직 관리로(2026-11-23 정적 점검 L14)
+    case "/admin/absences":
+      return { to, label: "휴직 관리 보기" };
     case "/calendar":
       return { to, label: "캘린더에서 보기" };
     case "/admin/policy":

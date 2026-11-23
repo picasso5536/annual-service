@@ -25,7 +25,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 연차 사용 금지 기간을 새로 정하거나 늘릴 때 겹치는 기존 휴가 처리: 정책에 따라 결재 대기는 자동 반려, 승인 휴가는 유지하거나
- * 자동 취소(연차 되돌림). 이미 시작한 휴가와 금지 기간에도 쓸 수 있는 종류는 건드리지 않는다. 미리보기는 같은 계산이지만 저장하지 않는다.
+ * 자동 취소(연차 되돌림). 이미 시작한 승인 휴가와 금지 기간에도 쓸 수 있는 종류는 건드리지 않고, 결재 대기는 이미 시작했어도
+ * 반려한다(2026-11-23 정적 점검 L12). 미리보기는 같은 계산이지만 저장하지 않는다.
  * 조직(공통 준비 {@link LeaveDecisionFixture}): 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장).
  * 본사 ⊃ 경영지원팀(인사관리자), 영업팀(영업팀장), 총무팀(부서장 없음).
  * <p>근거: docs/policy/policy-overview.md 5장 "금지 기간을 새로 정할 때 이미 있는 휴가", 2bbe221·19f9243.
@@ -119,10 +120,11 @@ class LeaveRequestServiceBlackoutRegistrationTest extends LeaveDecisionFixture {
                 anyString(), eq(true));
     }
 
-    // 19f9243: 이미 시작했거나 지난 휴가는 금지 기간에 들어가도 반려·취소하지 않는다(이미 쓴 연차를 되돌리지 않음).
+    // 19f9243: 이미 시작했거나 지난 승인 휴가는 금지 기간에 들어가도 취소하지 않는다(이미 쓴 연차를 되돌리지 않음).
+    // 정적 점검 L12(2026-11-23): 결재 대기는 그 이유가 맞지 않는다. 남겨 두면 승인도 막히고 반려 알림도 없어 신청자가 모른다.
     @Test
-    @DisplayName("이미 시작했거나 지난 휴가는 모두 취소 정책이어도 건드리지 않는다")
-    void cancelAllPolicyLeavesStartedOrPastLeaveAlone() {
+    @DisplayName("이미 시작했거나 지난 승인 휴가는 모두 취소 정책이어도 그대로 두고 이미 시작한 결재 대기는 반려한다")
+    void cancelAllPolicyKeepsStartedApprovedButRejectsStartedPending() {
         // given: 지난주~다음주 금지 기간. 사흘 전 승인 휴가, 어제 시작한 결재 대기, 이틀 뒤 승인 휴가
         LocalDate lastWeek = LocalDate.now(TestClock.CLOCK).minusDays(7);
         LocalDate nextWeek = LocalDate.now(TestClock.CLOCK).plusDays(7);
@@ -139,12 +141,40 @@ class LeaveRequestServiceBlackoutRegistrationTest extends LeaveDecisionFixture {
         LeaveRequestService.BlackoutPlan plan = service.applyBlackout("점검", lastWeek, nextWeek, pastIncluded,
                 BlackoutConflictMode.CANCEL_ALL, hrAdmin.getId());
 
-        // then: 지난·이미 시작한 두 건은 그대로(유지 명단), 이틀 뒤 휴가만 취소
-        assertThat(plan.kept()).containsExactly(pastApproved, pastPending);
+        // then: 지난 승인 휴가만 그대로(유지 명단), 이틀 뒤 휴가는 취소
+        assertThat(plan.kept()).containsExactly(pastApproved);
         assertThat(plan.cancel()).containsExactly(upcoming);
         assertThat(pastApproved.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-        assertThat(pastPending.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
         assertThat(upcoming.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+        // then: 어제 시작한 결재 대기는 다른 자동 반려와 같은 사유로 반려되고 신청자에게 반려 알림이 간다
+        assertThat(plan.reject()).containsExactly(pastPending);
+        assertThat(pastPending.getStatus()).isEqualTo(LeaveRequestStatus.REJECTED);
+        assertThat(pastPending.getRejectReason()).isEqualTo("연차 사용 금지 기간 지정 (점검, " + lastWeek + " ~ " + nextWeek + ")");
+        verify(notificationService).notify(eq(devMember.getId()), eq("LEAVE_REJECTED"), anyString(), anyString(),
+                anyString());
+    }
+
+    // L12 의 미리보기 쪽: 저장 전 창이 보여 주는 "자동 반려 N건"과 실제 처리가 같아야 한다(같은 계산을 쓴다).
+    @Test
+    @DisplayName("이미 시작한 결재 대기는 미리보기에서도 자동 반려로 나온다")
+    void previewListsStartedPendingAsReject() {
+        // given: 어제 시작해 내일 끝나는 결재 대기, 지난주~다음주 금지 기간
+        LocalDate lastWeek = LocalDate.now(TestClock.CLOCK).minusDays(7);
+        LocalDate nextWeek = LocalDate.now(TestClock.CLOCK).plusDays(7);
+        LeaveRequest startedPending = pendingRequest(devMember);
+        ReflectionTestUtils.setField(startedPending, "startDate", LocalDate.now(TestClock.CLOCK).minusDays(1));
+        ReflectionTestUtils.setField(startedPending, "endDate", LocalDate.now(TestClock.CLOCK).plusDays(1));
+        when(requestRepository.findByStatusInOverlapping(any(), eq(lastWeek), eq(nextWeek)))
+                .thenReturn(List.of(startedPending));
+
+        // when: 승인 유지 방식으로 미리보기
+        LeaveRequestService.BlackoutPlan plan = service.planBlackout(lastWeek, nextWeek,
+                List.of(new LeaveRequestService.DateRange(lastWeek, nextWeek)), BlackoutConflictMode.KEEP_APPROVED);
+
+        // then: 반려 목록에 있고 유지 목록에는 없으며, 미리보기라 상태는 그대로
+        assertThat(plan.reject()).containsExactly(startedPending);
+        assertThat(plan.kept()).isEmpty();
+        assertThat(startedPending.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
     }
 
     // 금지 기간 허용 종류(경조사 등)는 처리 대상에도 유지 명단에도 넣지 않는다.

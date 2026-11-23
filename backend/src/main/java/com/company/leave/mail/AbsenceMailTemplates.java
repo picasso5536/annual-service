@@ -26,8 +26,14 @@ public final class AbsenceMailTemplates {
      * 같은 날 그 목록 이름을 "휴직 결재"로 바꿨다(사용자 요청, 주소는 그대로). 예전 주소가 담긴 알림·메일도 화면이 이 주소로 바꿔 연다.
      */
     public static final String APPROVALS_PATH = "/approvals?tab=absence-list&status=pending";
-    /** 관리 › 휴직 결재(상태 보기 "전체"): 철회·자동 승인처럼 결재할 것이 남지 않은 알림 */
-    public static final String LIST_PATH = "/approvals?tab=absence-list";
+    /**
+     * 관리 › 휴직 관리(휴직 관리 탭, 상태 보기 "전체"). 인사관리자·시스템 관리자만 볼 수 있다. 철회·자동 승인처럼 결재할 것이
+     * 남지 않은 알림을 그들에게 보낼 때 쓴다. 휴직 결재(?tab=absence-list)는 2026-11-23부터 결재 대기만 보여 줘서 처리된 건이
+     * 없다(2026-11-23 정적 점검 L14).
+     */
+    public static final String MANAGE_PATH = "/admin/absences";
+    /** 캘린더: 확정된 휴직의 시작일·종료일이 표시된다. 휴직 관리를 볼 수 없는 팀장에게 확정 알림을 보낼 때 */
+    public static final String CALENDAR_PATH = "/calendar";
 
     private AbsenceMailTemplates() {
     }

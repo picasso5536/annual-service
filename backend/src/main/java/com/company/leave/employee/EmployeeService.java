@@ -181,6 +181,7 @@ public class EmployeeService {
                 ? resolveDepartments(req.departmentIds(), false)
                 : memberDepartments(req.departmentIds(), roles);
         if (!system) {
+            requireActiveForNewLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of());
             // 바꾸기 전에 막는다: 다른 팀장이 있는 부서를 고르면 아무것도 저장하지 않는다
             TeamLeadAssigner.checkSingleLead(employee, roles.contains(Role.TEAM_LEAD) ? departments : List.of(),
                     req.replacesLeads());
@@ -238,7 +239,7 @@ public class EmployeeService {
             return;
         }
         if (!next.isActive()) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "퇴사한 사람은 팀장으로 지정할 수 없습니다.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, RESIGNED_LEAD_MESSAGE);
         }
         if (next.isSystemAccount()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "관리 전용 계정은 팀장으로 지정할 수 없습니다.");
@@ -534,6 +535,26 @@ public class EmployeeService {
     }
 
     static final String HIRE_DATE_IN_FUTURE = "입사일은 오늘 날짜까지만 입력할 수 있습니다.";
+
+    static final String RESIGNED_LEAD_MESSAGE = "퇴사한 사람은 팀장으로 지정할 수 없습니다.";
+
+    /**
+     * 퇴사자는 지금 맡지 않은 부서의 팀장이 될 수 없다(2026-11-23 정적 점검 L9). 부서 수정 창의 팀장 지정
+     * ({@link #assignDepartmentLead})과 같은 문구로 사용자 수정에서도 막는다. 전에는 퇴사자 수정 창에서 팀장 권한·맡을 부서를
+     * 넣으면 지금 팀장이 밀려나고, 복원 때 조용히 팀장으로 돌아왔다.
+     * <p>맡던 부서를 그대로 두거나 빼는 저장(이름만 고치는 경우 등)은 막지 않는다. 퇴사 때 팀장 자리는 비워지므로 보통 빈 목록이다.</p>
+     */
+    private static void requireActiveForNewLead(Employee employee, List<Department> wantedLed) {
+        if (employee.isActive()) {
+            return;
+        }
+        List<Department> ledNow = employee.getLedDepartments();
+        boolean gainsDepartment = wantedLed.stream().anyMatch(d -> ledNow.stream()
+                .noneMatch(led -> led == d || (led.getId() != null && led.getId().equals(d.getId()))));
+        if (gainsDepartment) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, RESIGNED_LEAD_MESSAGE);
+        }
+    }
 
     /** 이메일은 대소문자만 다른 것도 같은 주소로 본다(Hong@… 와 hong@… 를 따로 등록하지 않게). */
     private void validateEmailUnique(String email, Long selfId) {
