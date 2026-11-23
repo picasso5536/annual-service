@@ -216,11 +216,11 @@ class SystemAdminManagementAccessTest {
     @DisplayName("시스템 관리자는 감사 로그를 볼 수 있다")
     void systemAdminCanViewAuditLog() throws Exception {
         // given: 감사 로그 검색 결과는 빈 페이지
-        when(audit.search(isNull(), any(), eq(false))).thenReturn(Page.empty(PageRequest.of(0, 30)));
+        when(audit.search(isNull(), isNull(), isNull(), any(), eq(false))).thenReturn(Page.empty(PageRequest.of(0, 30)));
         // when & then: 이벤트 로그 조회가 200 이다
         mvc.perform(get("/api/audit-logs")).andExpect(status().isOk());
-        // then: 검색어 없이 서비스 검색이 불린다
-        verify(audit).search(isNull(), any(), eq(false));
+        // then: 검색어·기간 없이 서비스 검색이 불린다(기간은 서비스가 최근 6개월로 정한다)
+        verify(audit).search(isNull(), isNull(), isNull(), any(), eq(false));
     }
 
     // 수동 연차 부여(연도 지정 전 직원, 직원 한 명)가 시스템 관리자에게도 열려 있어야 한다.

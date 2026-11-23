@@ -7,8 +7,12 @@ import com.company.leave.employee.repository.EmployeeRepository;
 import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.security.SecurityUtils;
 import com.company.leave.security.UserPrincipal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -18,11 +22,23 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class AuditService {
 
     private final AuditLogRepository auditLogRepository;
     private final EmployeeRepository employeeRepository;
+    /** 조회 기간의 "오늘"(한국 날짜). 테스트는 고정 시계를 넣는다 */
+    private final Clock clock;
+
+    @Autowired
+    public AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository) {
+        this(auditLogRepository, employeeRepository, Clock.system(AuditLogPeriod.ZONE));
+    }
+
+    AuditService(AuditLogRepository auditLogRepository, EmployeeRepository employeeRepository, Clock clock) {
+        this.auditLogRepository = auditLogRepository;
+        this.employeeRepository = employeeRepository;
+        this.clock = clock;
+    }
 
     /**
      * 현재 인증 사용자를 actor로 감사 로그를 기록.
@@ -89,25 +105,50 @@ public class AuditService {
     }
 
     /**
-     * 이벤트 로그 검색(최신순). 시간·사용자·동작·대상·결과로 찾는다({@link AuditLogSearch}). 상세는 암호문이라 찾지 않는다.
+     * 최근 6개월 이벤트 로그 검색(최신순). 시간·사용자·동작·대상·결과로 찾는다({@link AuditLogSearch}). 상세는 암호문이라 찾지 않는다.
      * 공백으로 나눈 단어는 모두 맞아야 한다(예: "QA 로그인").
      */
     @Transactional(readOnly = true)
     public Page<AuditLogResponse> search(String keyword, Pageable pageable) {
-        return search(keyword, pageable, false);
+        return search(keyword, null, null, pageable, false);
     }
 
     /**
-     * 이벤트 로그 검색. 시간 순서는 불러온 페이지 안이 아니라 전체 기록에서 정한다(2026-10-21 사용자 요청):
+     * 기간 안의 이벤트 로그 검색. 기간은 {@link AuditLogPeriod#resolve} 로 정하고 검사한다(값이 없으면 최근 6개월, 한 번에 1년까지).
+     * 시간 순서는 불러온 페이지 안이 아니라 기간 안 전체 기록에서 정한다(2026-10-21 사용자 요청):
      * oldestFirst 면 오래된 순, 아니면 최신순으로 정렬한 뒤 페이지를 나눈다. 같은 시각은 id 로 같은 방향.
+     *
+     * @param from 시작일(한국 날짜, 포함). 없으면 종료일 기준 6개월
+     * @param to   종료일(한국 날짜, 포함). 없으면 오늘
      */
     @Transactional(readOnly = true)
-    public Page<AuditLogResponse> search(String keyword, Pageable pageable, boolean oldestFirst) {
+    public Page<AuditLogResponse> search(String keyword, LocalDate from, LocalDate to, Pageable pageable,
+                                         boolean oldestFirst) {
+        AuditLogPeriod period = AuditLogPeriod.resolve(from, to, LocalDate.now(clock));
         Sort.Direction dir = oldestFirst ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 Sort.by(dir, "createdAt").and(Sort.by(dir, "id")));
         List<EmployeeText> employees = SearchKeywords.tokens(keyword).isEmpty() ? List.of()
                 : employeeRepository.findAllTexts();
-        return auditLogRepository.findAll(AuditLogSearch.of(keyword, employees), ordered).map(AuditLogResponse::from);
+        return auditLogRepository.findAll(AuditLogSearch.of(keyword, employees, period), ordered)
+                .map(AuditLogResponse::from);
+    }
+
+    /**
+     * 기록이 있는 연도 목록(최신 연도 먼저). 가장 오래된 기록의 한국 연도부터 올해까지이고, 기록이 없으면 올해 하나다.
+     * 화면의 연도 고르기가 쓴다(고르면 그해 1월 1일 ~ 12월 31일을 조회 기간에 채운다).
+     * 가장 오래된 기록만 보므로 중간에 기록이 없는 해도 목록에 들어간다.
+     */
+    @Transactional(readOnly = true)
+    public List<Integer> years() {
+        int thisYear = LocalDate.now(clock).getYear();
+        Instant oldest = auditLogRepository.findOldestCreatedAt();
+        int first = oldest == null ? thisYear
+                : Math.max(AuditLogSearch.MIN_YEAR, Math.min(thisYear, oldest.atZone(AuditLogPeriod.ZONE).getYear()));
+        List<Integer> years = new ArrayList<>();
+        for (int year = thisYear; year >= first; year--) {
+            years.add(year);
+        }
+        return years;
     }
 }

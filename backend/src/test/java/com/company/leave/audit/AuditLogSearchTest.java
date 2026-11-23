@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.company.leave.audit.domain.AuditLog;
@@ -27,11 +27,14 @@ import org.junit.jupiter.api.Test;
  *
  * <p>기록 시각은 시각대 없는 Instant 로 비교하므로 "그날"은 한국 시간 0시 기준으로 잘라야 한다. 1900~9999년 밖의 날짜는 다음 날 계산·DB 시각에서
  * 넘쳐 500 이 났으므로 날짜로 보지 않고 글자로만 찾는다(BUG-M4).
+ * <p>검색어와 상관없이 조회 기간 조건이 늘 붙는다(docs/decisions/2026-11-23-audit-log-period-and-partitioning.md 1단계).
  */
 @DisplayName("이벤트 로그 검색어의 날짜와 시각")
 class AuditLogSearchTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    /** 조회 기간. 검색어로 만든 날짜 조건과 헷갈리지 않게 검색어 날짜와 겹치지 않는 해로 둔다 */
+    private static final AuditLogPeriod PERIOD = new AuditLogPeriod(LocalDate.of(2000, 3, 1), LocalDate.of(2000, 8, 31));
 
     private CriteriaBuilder cb;
     private Root<AuditLog> root;
@@ -49,7 +52,7 @@ class AuditLogSearchTest {
     @DisplayName("날짜를 넣으면 그날 한국 시간 0시부터 다음 날 0시 전까지 찾는다")
     void dateSearchCoversThatKoreanDayFromMidnight() {
         // when: "2026-10-01" 로 검색
-        AuditLogSearch.of("2026-10-01", List.of()).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("2026-10-01", List.of(), PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: 10월 1일 0시(서울) 이상, 10월 2일 0시(서울) 미만
         verify(cb).greaterThanOrEqualTo(any(Expression.class),
@@ -63,12 +66,26 @@ class AuditLogSearchTest {
     void farDateIsSearchedAsTextWithoutError() {
         // when & then: 아주 먼 미래·서기 1년·다섯 자리 연도 모두 예외 없이 조건을 만든다
         for (String keyword : new String[] {"+999999999-12-31", "+999999999-12", "0001-01-01", "10000-01"}) {
-            assertThatCode(() -> AuditLogSearch.of(keyword, List.of()).toPredicate(root, mock(CriteriaQuery.class), cb))
+            assertThatCode(() -> AuditLogSearch.of(keyword, List.of(), PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb))
                     .as(keyword).doesNotThrowAnyException();
         }
 
-        // then: 어느 것도 날짜 범위 조건으로 쓰지 않았다
-        verify(cb, never()).greaterThanOrEqualTo(any(Expression.class), any(Instant.class));
+        // then: 시작 조건은 네 번 모두 조회 기간의 시작뿐이고, 검색어로 만든 날짜 범위 조건은 없다
+        verify(cb, times(4)).greaterThanOrEqualTo(any(Expression.class), any(Instant.class));
+        verify(cb, times(4)).greaterThanOrEqualTo(any(Expression.class), eq(PERIOD.startInclusive()));
+    }
+
+    // 기간 조건이 검색어가 있을 때만 붙으면, 검색어 없는 첫 화면과 전체 건수 세기가 다시 모든 기록을 읽는다(파티셔닝 대비)
+    @Test
+    @DisplayName("검색어가 없어도 조회 기간 밖의 기록은 조건에서 빠진다")
+    void periodConditionIsAlwaysApplied() {
+        // when: 검색어 없이 2000-03-01 ~ 2000-08-31 로 조회
+        AuditLogSearch.of(null, List.of(), PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
+
+        // then: 3월 1일 0시(서울) 이상, 9월 1일 0시(서울) 미만 조건이 붙는다
+        verify(cb).greaterThanOrEqualTo(any(Expression.class),
+                eq(LocalDate.of(2000, 3, 1).atStartOfDay(SEOUL).toInstant()));
+        verify(cb).lessThan(any(Expression.class), eq(LocalDate.of(2000, 9, 1).atStartOfDay(SEOUL).toInstant()));
     }
 
     // 범위를 막으면서 경계 안쪽 끝(1900년 1월 1일, 9999년 12월)까지 막지 않았는지 본다.
@@ -76,8 +93,8 @@ class AuditLogSearchTest {
     @DisplayName("날짜로 보는 연도는 1900년부터 9999년까지다")
     void dateYearsRangeFrom1900To9999() {
         // when: 범위 양 끝의 날짜·달로 검색
-        AuditLogSearch.of("1900-01-01", List.of()).toPredicate(root, mock(CriteriaQuery.class), cb);
-        AuditLogSearch.of("9999-12", List.of()).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("1900-01-01", List.of(), PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("9999-12", List.of(), PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: 둘 다 날짜로 보고 그날·그달 1일 0시(서울)부터 찾는다
         verify(cb).greaterThanOrEqualTo(any(Expression.class),
@@ -91,7 +108,7 @@ class AuditLogSearchTest {
     @DisplayName("연도만 넣으면 그해 1월 1일부터 다음 해 1월 1일 전까지 찾는다")
     void yearSearchCoversThatKoreanYear() {
         // when: "2026" 으로 검색
-        AuditLogSearch.of("2026", List.of()).toPredicate(root, mock(CriteriaQuery.class), cb);
+        AuditLogSearch.of("2026", List.of(), PERIOD).toPredicate(root, mock(CriteriaQuery.class), cb);
 
         // then: 2026년 1월 1일 0시(서울) 이상, 2027년 1월 1일 0시(서울) 미만
         verify(cb).greaterThanOrEqualTo(any(Expression.class),
