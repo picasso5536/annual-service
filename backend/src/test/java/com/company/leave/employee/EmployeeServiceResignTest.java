@@ -183,6 +183,22 @@ class EmployeeServiceResignTest {
             assertThat(resigned.getResignedDate()).isNull();
         }
 
+        // 엑셀로 퇴사자 등록한 사람은 부여 기록이 없어 복원 뒤 다음 날 부여 작업까지 잔여가 비어 보였다(최종 점검 L4).
+        @Test
+        @DisplayName("복원하면 커밋 뒤 지금 기간 연차를 바로 맞추도록 알린다")
+        void restorePublishesGrantEvent() {
+            // given: 퇴사한 사원
+            Employee resigned = employee(30L, Set.of(Role.EMPLOYEE), false);
+            resigned.resign(LocalDate.of(2026, 9, 30));
+            when(employees.findById(30L)).thenReturn(Optional.of(resigned));
+
+            // when: 복원
+            service.reactivate(30L);
+
+            // then: 복원 이벤트 하나
+            verify(eventPublisher).publishEvent(new EmployeeService.EmployeeReactivatedEvent(30L));
+        }
+
         // admin 에 복원을 불러도 오류 없이 아무 일도 없어야 한다(퇴사 막기와 짝).
         @Test
         @DisplayName("관리 전용 계정은 퇴사하지 않으므로 복원해도 재직 그대로다")
@@ -194,9 +210,10 @@ class EmployeeServiceResignTest {
             // when: 복원
             service.reactivate(1L);
 
-            // then: 재직 그대로이고, 인원에 세지 않는 계정이라 라이선스 인원 검사도 하지 않는다
+            // then: 재직 그대로이고, 인원에 세지 않는 계정이라 라이선스 인원 검사도, 연차 맞추기도 하지 않는다
             assertThat(adminAccount.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
             verify(licenseService, never()).checkUserQuota(anyLong());
+            verify(eventPublisher, never()).publishEvent(org.mockito.ArgumentMatchers.any(Object.class));
         }
 
         // 복원은 재직자를 한 명 늘린다. 등록처럼 잠근 뒤 재직자 수를 세어 검사해야, 퇴사·복원을 되풀이해 정원을 넘기지 못한다.
@@ -294,6 +311,23 @@ class EmployeeServiceResignTest {
             verify(leadAssigner).assign(saved[0], java.util.List.of(), false);
             verify(eventPublisher, never()).publishEvent(org.mockito.ArgumentMatchers.any(Object.class));
             verify(licenseService, never()).checkUserQuota(anyLong());
+        }
+
+        // 손으로 만든 파일에 예전 팀장을 "1팀, 2팀 / 팀장 / 퇴사"로 적으면, 팀장 권한을 빼면서 사원 규칙의 "팀장만 됩니다"가
+        // 나와 왜 막혔는지 알 수 없었다(2026-11-24 최종 점검 L3). 퇴사 줄에 맞는 안내로 바꿨다.
+        @Test
+        @DisplayName("퇴사 줄에 부서를 여러 개 적으면 부서를 하나만 적으라고 안내한다")
+        void rejectsResignedRowWithSeveralDepartments() {
+            // given: 두 부서를 맡던 팀장을 퇴사 줄로 적음
+            var req = new com.company.leave.employee.dto.EmployeeRequests.Create("gone@company.com", "퇴사자",
+                    java.util.List.of(10L, 11L), null, null, LocalDate.of(2020, 3, 2), java.util.List.of(Role.TEAM_LEAD));
+
+            // when & then: 퇴사 줄에 맞는 안내
+            assertThatThrownBy(() -> service.createResigned(HR_ID, req, null))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("퇴사 줄은 부서를 하나만 적어 주세요(퇴사자는 팀장 자리를 맡지 않습니다).");
+            // then: 아무것도 저장하지 않았다
+            verify(employees, never()).save(org.mockito.ArgumentMatchers.any(Employee.class));
         }
 
         // 퇴사일이 입사일보다 앞서거나 앞날이면 기록이 앞뒤가 안 맞는다. 저장 전에 막아 그 줄만 오류가 되게 한다.

@@ -205,7 +205,7 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
             assertThatThrownBy(() -> service.approve(second.getId(), ADMIN))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT);
-                        assertThat(ex.getMessage()).isEqualTo("생일 반차은(는) 1년(1~12월)에 1회까지 쓸 수 있습니다. "
+                        assertThat(ex.getMessage()).isEqualTo("생일 반차는 1년(1~12월)에 1회까지 쓸 수 있습니다. "
                                 + "홍길동님은 2027년에 이미 1회 승인되어 이 신청은 승인할 수 없습니다.");
                     });
             // then: 결재 대기 그대로, 캘린더 일정 없음

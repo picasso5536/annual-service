@@ -11,6 +11,7 @@ import com.company.leave.audit.AuditService;
 import com.company.leave.auth.SessionTerminator;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.common.text.KoreanParticles;
 import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
@@ -701,7 +702,7 @@ public class LeaveOfAbsenceService {
         String reason = rawReason == null || rawReason.isBlank() ? null : rawReason.trim();
         if (type.isReasonRequired() && reason == null) {
             throw new BusinessException(ErrorCode.ABSENCE_REASON_REQUIRED,
-                    type.getName() + topic(type.getName()) + " 사유를 입력해야 합니다.");
+                    KoreanParticles.topic(type.getName()) + " 사유를 입력해야 합니다.");
         }
         if (reason != null && reason.length() > AbsenceDtos.REASON_MAX) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
@@ -749,7 +750,7 @@ public class LeaveOfAbsenceService {
         LocalDate maxEnd = typeMaxEnd(type, start);
         if (end.isAfter(maxEnd)) {
             throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED,
-                    type.getName() + topic(type.getName()) + " " + typeMaxLabel(type) + "까지 신청할 수 있습니다("
+                    KoreanParticles.topic(type.getName()) + " " + typeMaxLabel(type) + "까지 신청할 수 있습니다("
                             + start + "에 시작하면 " + maxEnd + "까지).");
         }
     }
@@ -856,7 +857,7 @@ public class LeaveOfAbsenceService {
             LocalDate maxEnd = typeMaxEnd(type, absence.getStartDate());
             if (newEnd.isAfter(maxEnd)) {
                 throw new BusinessException(ErrorCode.ABSENCE_MAX_PERIOD_EXCEEDED,
-                        type.getName() + topic(type.getName()) + " " + typeMaxLabel(type) + "까지라 " + maxEnd
+                        KoreanParticles.topic(type.getName()) + " " + typeMaxLabel(type) + "까지라 " + maxEnd
                                 + "보다 늦게 연장할 수 없습니다(시작일 " + absence.getStartDate() + ").");
             }
         }
@@ -997,15 +998,6 @@ public class LeaveOfAbsenceService {
 
     private LeaveOfAbsence absence(Long id) {
         return repository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.ABSENCE_NOT_FOUND));
-    }
-
-    /** 이름 뒤 조사 "은/는": 받침이 있으면 은, 없으면 는. 한글로 끝나지 않으면 "은(는)" */
-    static String topic(String name) {
-        char last = name.isEmpty() ? ' ' : name.charAt(name.length() - 1);
-        if (last < 0xAC00 || last > 0xD7A3) {
-            return "은(는)";
-        }
-        return (last - 0xAC00) % 28 != 0 ? "은" : "는";
     }
 
     /** 이벤트 로그 내용: "홍길동 · 육아휴직 2027-01-15 ~ 2028-07-14" */

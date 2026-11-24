@@ -156,7 +156,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
         assertThatThrownBy(() -> leaveRequest(condolence, THU, MON.plusDays(1), parentFuneralCalendar.getId()))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_EXCEEDED);
-                    assertThat(ex.getMessage()).isEqualTo("부모상은(는) 달력일 기준 최대 5일까지 신청할 수 있습니다. (신청 6일)");
+                    assertThat(ex.getMessage()).isEqualTo("부모상은 달력일 기준 최대 5일까지 신청할 수 있습니다. (신청 6일)");
                 });
     }
 
@@ -185,7 +185,7 @@ class LeaveRequestServiceSpecialDayBasisTest {
         assertThat(within.allowed()).isTrue();
         assertThat(within.workdays()).isEqualTo(5);
         assertThat(over.allowed()).isFalse();
-        assertThat(over.reason()).isEqualTo("부모상은(는) 달력일 기준 최대 5일까지 신청할 수 있습니다. (신청 6일)");
+        assertThat(over.reason()).isEqualTo("부모상은 달력일 기준 최대 5일까지 신청할 수 있습니다. (신청 6일)");
         assertThat(saved).isEmpty();
     }
 

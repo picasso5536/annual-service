@@ -14,6 +14,7 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.common.search.SearchKeywords;
 import com.company.leave.common.search.SearchKeywords.DepartmentNode;
+import com.company.leave.common.text.KoreanParticles;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.EmployeeService;
@@ -361,7 +362,7 @@ public class LeaveRequestService {
         Long employeeId = employee.getId();
         if (halfDayPart != null && type.getPortion() != DayPortion.FULL) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
-                    type.getName() + "는 오전·오후를 따로 고를 수 없습니다.");
+                    KoreanParticles.topic(type.getName()) + " 오전·오후를 따로 고를 수 없습니다.");
         }
         // 이 신청의 실제 단위. 종일 종류를 반차로 신청하면(0.5일 경조사·공가 규정) 반차와 같이 계산한다
         DayPortion portion = halfDayPart != null ? DayPortion.HALF : type.getPortion();
@@ -515,7 +516,7 @@ public class LeaveRequestService {
     }
 
     private static String annualLimitText(SpecialLeaveRule rule) {
-        return rule.getName() + "은(는) 1년(1~12월)에 " + rule.getAnnualLimit() + "회까지 쓸 수 있습니다. ";
+        return KoreanParticles.topic(rule.getName()) + " 1년(1~12월)에 " + rule.getAnnualLimit() + "회까지 쓸 수 있습니다. ";
     }
 
     /**
@@ -758,7 +759,7 @@ public class LeaveRequestService {
             }
             if (specialRuleId != null) {
                 throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
-                        type.getName() + "는 이어진 날짜 하나로 신청해 주세요.");
+                        KoreanParticles.topic(type.getName()) + " 이어진 날짜 하나로 신청해 주세요.");
             }
         }
         return spans;
@@ -1966,13 +1967,13 @@ public class LeaveRequestService {
             }
             if (halfDayPart != null) {
                 throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
-                        type.getName() + "는 오전·오후를 따로 고를 수 없습니다.");
+                        KoreanParticles.topic(type.getName()) + " 오전·오후를 따로 고를 수 없습니다.");
             }
             return null;
         }
         if (specialRuleId == null) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_INVALID,
-                    type.getName() + "는 사유(규정)를 선택해야 신청할 수 있습니다.");
+                    KoreanParticles.topic(type.getName()) + " 사유(규정)를 선택해야 신청할 수 있습니다.");
         }
         SpecialLeaveRule rule = rules.stream().filter(r -> r.getId().equals(specialRuleId)).findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_INVALID,
@@ -1980,7 +1981,7 @@ public class LeaveRequestService {
         boolean halfDayRule = rule.getDays().compareTo(BigDecimal.ONE) < 0;
         if (halfDayRule && halfDayPart == null) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_INVALID,
-                    rule.getName() + "은(는) 반차(" + plain(rule.getDays()) + "일)로만 신청할 수 있습니다. 오전·오후를 골라 주세요.");
+                    KoreanParticles.topic(rule.getName()) + " 반차(" + plain(rule.getDays()) + "일)로만 신청할 수 있습니다. 오전·오후를 골라 주세요.");
         }
         if (!halfDayRule && halfDayPart != null) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_INVALID,
@@ -1989,7 +1990,7 @@ public class LeaveRequestService {
         }
         if (days.compareTo(rule.getDays()) > 0) {
             throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_EXCEEDED,
-                    rule.getName() + "은(는) " + rule.getDayBasis().shortLabel() + " 기준 최대 " + plain(rule.getDays())
+                    KoreanParticles.topic(rule.getName()) + " " + rule.getDayBasis().shortLabel() + " 기준 최대 " + plain(rule.getDays())
                             + "일까지 신청할 수 있습니다. (신청 " + plain(days) + "일)");
         }
         return rule;
@@ -2130,7 +2131,7 @@ public class LeaveRequestService {
         if (remaining.compareTo(BigDecimal.ONE) >= 0) {
             throw new BusinessException(ErrorCode.LEAVE_ANNUAL_NOT_EXHAUSTED,
                     (approving ? "신청자의 " : "") + "잔여 연차가 " + plain(remaining) + "일 남아 있습니다. "
-                            + type.getName() + "는 잔여 연차가 1일 미만일 때 "
+                            + KoreanParticles.topic(type.getName()) + " 잔여 연차가 1일 미만일 때 "
                             + (approving ? "승인할" : "신청할") + " 수 있습니다.");
         }
         if (requestRepository.existsPendingDeducting(employeeId, year)) {
@@ -2154,10 +2155,10 @@ public class LeaveRequestService {
         if (end.isBefore(nextStart)) {
             return;
         }
-        String rule = type.getName() + "는 연차 기산일(" + nextStart + ") 전날까지만 신청할 수 있습니다. ";
+        String rule = KoreanParticles.topic(type.getName()) + " 연차 기산일(" + nextStart + ") 전날까지만 신청할 수 있습니다. ";
         throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, approving
-                ? "신청자의 " + type.getName() + "가 연차 기산일(" + nextStart + ")을 걸쳐 승인할 수 없습니다. "
-                        + "반려한 뒤 기산일 전날까지는 " + type.getName() + "로, 기산일부터는 연차로 다시 신청하도록 안내해 주세요."
+                ? "신청자의 " + KoreanParticles.subject(type.getName()) + " 연차 기산일(" + nextStart + ")을 걸쳐 승인할 수 없습니다. "
+                        + "반려한 뒤 기산일 전날까지는 " + KoreanParticles.instrumental(type.getName()) + ", 기산일부터는 연차로 다시 신청하도록 안내해 주세요."
                 : rule + "기산일부터는 새 연차가 생기므로 연차로 신청해 주세요.");
     }
 

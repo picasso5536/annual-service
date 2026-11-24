@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
@@ -175,13 +176,18 @@ public class EmployeeService {
      * 퇴사자로 등록(엑셀 일괄 등록에서 상태가 "퇴사"인 줄). 등록한 뒤 화면의 퇴사 처리({@link #resign})를 같은 트랜잭션에서 그대로 탄다.
      * <ul>
      *   <li>퇴사일: 비우면 오늘(서울). 입사일보다 앞이거나 오늘보다 뒤면 막는다</li>
-     *   <li>팀장 권한은 받지 않는다: 퇴사 처리가 팀장 자리를 비우므로, 지금 그 부서의 팀장과 부딪히지 않게 처음부터 뺀다</li>
+     *   <li>팀장 권한은 받지 않는다: 퇴사 처리가 팀장 자리를 비우므로, 지금 그 부서의 팀장과 부딪히지 않게 처음부터 뺀다.
+     *       그래서 부서는 하나만 받는다(여러 부서면 사원 규칙의 "팀장만 됩니다" 대신 퇴사 줄에 맞는 안내로 막는다)</li>
      *   <li>계정 생성 메일(임시 비밀번호)을 보내지 않고, 초기 연차도 부여하지 않는다(매일 부여도 재직자만 한다)</li>
      *   <li>재직자 수가 늘지 않으므로 라이선스 인원을 검사하지 않는다</li>
      * </ul>
      */
     @Transactional
     public EmployeeResponse createResigned(Long actorId, EmployeeRequests.Create req, LocalDate resignedDate) {
+        if (req.departmentIds() != null && req.departmentIds().stream().filter(Objects::nonNull).distinct().count() > 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "퇴사 줄은 부서를 하나만 적어 주세요(퇴사자는 팀장 자리를 맡지 않습니다).");
+        }
         if (resignedDate != null) {
             if (req.hireDate() != null && resignedDate.isBefore(req.hireDate())) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT,
@@ -374,6 +380,8 @@ public class EmployeeService {
      * <p>복원은 재직자를 한 명 늘리므로 사용자 등록({@link #create})과 같이 라이선스 최대 사용자 수를 검사한다
      * (2026-11-17 사용자 결정, 전에는 퇴사·복원을 되풀이해 정원을 넘길 수 있었다). 이미 재직 중이면(관리 전용 계정은 늘 재직)
      * 인원이 바뀌지 않으므로 검사하지 않는다.</p>
+     * <p>커밋 뒤 지금 기간 연차를 바로 맞춘다(매일 부여 작업과 같은 계산). 엑셀로 퇴사자 등록한 사람은 부여 기록이 없어,
+     * 전에는 다음 날 부여 작업까지 잔여가 비어 보였다(2026-11-24 최종 점검 L4).</p>
      */
     @Transactional
     public void reactivate(Long id) {
@@ -387,6 +395,9 @@ public class EmployeeService {
             licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
         }
         employee.reactivate();
+        if (!employee.isSystemAccount()) {
+            eventPublisher.publishEvent(new EmployeeReactivatedEvent(id));
+        }
     }
 
     /** 관리자 초기화: 비밀번호를 바꾸지 않고 본인에게 재설정 링크 메일만 보낸다. */
@@ -682,5 +693,9 @@ public class EmployeeService {
 
     /** 신규 사용자 생성 이벤트 (연차 초기 부여 트리거). */
     public record EmployeeCreatedEvent(Long employeeId) {
+    }
+
+    /** 퇴사자 복원 이벤트 (지금 기간 연차를 바로 맞춘다). */
+    public record EmployeeReactivatedEvent(Long employeeId) {
     }
 }
