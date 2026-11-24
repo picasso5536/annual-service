@@ -105,6 +105,26 @@ cleanup_init() {
 # DB 볼륨 안 보기(pgdata_state: ready·empty·partial·빈 출력)는 install-common.sh 에 있다
 # (install.sh 가 마스터 키를 새로 만들어도 되는지 볼 때도 같은 검사를 쓴다)
 
+# 빈 DB 볼륨($1)을 붙이고 있는 컨테이너를 멈추고 지운다. setup.sh 전에 docker compose up -d 를 하면 leave-postgres 가
+# "uninitialized" 로 멈췄다가 재시작 정책(unless-stopped)으로 계속 다시 켜진다. 그대로 두면 임시 컨테이너가 DB 를 만드는 도중
+# 다시 켜진 leave-postgres 가 같은 데이터 폴더를 열 수 있다. 빈 볼륨이라 지울 데이터는 없고, 다음 up -d 가 다시 만든다.
+# 붙은 컨테이너가 없으면 아무것도 하지 않는다. 지운 뒤에도 남아 있으면 DB 를 만들지 않고 멈춘다
+stop_pgdata_users() {
+  local vol="$1" ids id name left
+  ids="$(docker ps -aq --filter "volume=$vol" 2>/dev/null || true)"
+  [ -n "$ids" ] || return 0
+  for id in $ids; do
+    name="$(docker container inspect -f '{{.Name}}' "$id" 2>/dev/null || true)"
+    name="${name#/}"
+    # 정상 종료로 멈춘다(임시 컨테이너 정리와 같은 방식). 사람이 멈춘 것으로 표시되어 재시작 정책이 다시 켜지 않는다
+    docker stop -t 30 "$id" >/dev/null 2>&1 || true
+    docker rm -f "$id" >/dev/null 2>&1 || true
+    c_warn "DB 볼륨($vol)을 붙이고 있던 컨테이너(${name:-$id})를 멈추고 지웠습니다(DB 를 만들기 전에 켜 둔 경우). DB 를 만든 뒤 다시 켜면 새로 만들어집니다"
+  done
+  left="$(docker ps -aq --filter "volume=$vol" 2>/dev/null || true)"
+  [ -z "$left" ] || die "DB 볼륨($vol)을 붙이고 있는 컨테이너를 지우지 못해 DB 를 만들지 않고 멈춥니다. sudo docker ps -a --filter volume=$vol 로 확인하고, sudo docker compose -f $COMPOSE_FILE rm -sf postgres 뒤 다시 실행하세요"
+}
+
 # 값 하나를 ENC 로: 이미 ENC 면 그대로 둔다(같은 암호문 유지), 아니면 평문을 암호화. $1=지금 값(ENC 또는 평문), $2=평문
 enc_of() { if is_enc "$1"; then printf '%s' "$1"; else encrypt_value "$2"; fi; }
 
@@ -122,7 +142,9 @@ init_db() {
         c_ok "DB 볼륨($vol)이 이미 만들어져 있습니다 — DB 만들기 건너뜀"
         return 0 ;;
       empty)
-        c_info "DB 볼륨($vol)은 있지만 비어 있습니다(DB 를 만들기 전에 켜 본 경우 등) — 이 볼륨에 DB 를 만듭니다" ;;
+        c_info "DB 볼륨($vol)은 있지만 비어 있습니다(DB 를 만들기 전에 켜 본 경우 등) — 이 볼륨에 DB 를 만듭니다"
+        # 먼저 켜 둔 leave-postgres 가 같은 데이터 폴더를 함께 열지 않게 내린다
+        stop_pgdata_users "$vol" ;;
       partial)
         die "DB 볼륨($vol)이 반쯤 만들어진 채로 남아 있습니다(DB 만들기가 도중에 끊긴 것으로 보입니다). 볼륨은 자동으로 지우지 않습니다. 데이터가 없는 새 설치라면: sudo docker compose -f $COMPOSE_FILE rm -sf postgres && sudo docker volume rm $vol 뒤 sudo bash setup.sh init-db 를 실행하세요. 데이터가 있을 수 있으면 먼저 개발자 문서 3-13-14·10-2 장을 보세요" ;;
       *)
