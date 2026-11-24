@@ -9,6 +9,8 @@ import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.common.validation.SingleLineValidator;
 import com.company.leave.department.domain.Department;
 import com.company.leave.employee.domain.Employee;
+import com.company.leave.excel.ExcelLook;
+import com.company.leave.excel.ExcelLook.Line;
 import com.company.leave.leave.LeaveBalanceService;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
@@ -44,19 +46,15 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
-import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.ConditionalFormattingRule;
-import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.FontFormatting;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.PatternFormatting;
-import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.SheetConditionalFormatting;
-import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.ss.util.WorkbookUtil;
@@ -811,14 +809,7 @@ public class LeaveReportService {
 
     /** 2행 제목, 3행 부제(B)·기준일(K)과 아래 파란 줄(B~K). */
     private static void writeTop(Sheet sheet, Styles s, String title, CellStyle titleStyle, LocalDate asOf) {
-        row(sheet, 0, 9.75);
-        styled(row(sheet, 1, 27).createCell(B), titleStyle).setCellValue(title);
-        Row sub = row(sheet, 2, 15);
-        styled(sub.createCell(B), s.subtitle).setCellValue(SUBTITLE);
-        for (int c = B + 1; c < AS_OF_COL; c++) {
-            styled(sub.createCell(c), s.underline);
-        }
-        styled(sub.createCell(AS_OF_COL), s.asOf).setCellValue("기준일: " + asOf + "   단위: 일");
+        s.look.top(sheet, title, AS_OF_COL, "기준일: " + asOf + "   단위: 일");
     }
 
     /**
@@ -845,26 +836,7 @@ public class LeaveReportService {
      * 화면에는 눈금선을 보인다(빈 칸에도 칸 선이 보이게, 2026-10-27 사용자 요청). 인쇄에는 넣지 않는다.
      */
     private static void page(XSSFWorkbook wb, Sheet sheet, int lastCol, int lastRow, int pagesWide) {
-        sheet.setDisplayGridlines(true);
-        sheet.setPrintGridlines(false);
-        sheet.setFitToPage(true);
-        PrintSetup ps = sheet.getPrintSetup();
-        ps.setPaperSize(PrintSetup.A4_PAPERSIZE);
-        ps.setLandscape(true);
-        ps.setFitWidth((short) pagesWide);
-        ps.setFitHeight((short) 0);
-        sheet.setMargin(Sheet.LeftMargin, 0.4);
-        sheet.setMargin(Sheet.RightMargin, 0.4);
-        sheet.setMargin(Sheet.TopMargin, 1);
-        sheet.setMargin(Sheet.BottomMargin, 1);
-        sheet.setMargin(Sheet.HeaderMargin, 0.5);
-        sheet.setMargin(Sheet.FooterMargin, 0.5);
-        sheet.getHeader().setLeft("&8&K6B7A90&F");
-        sheet.getHeader().setCenter("&8&K6B7A90&A");
-        sheet.getHeader().setRight("&8&K6B7A90인쇄일 &D");
-        sheet.getFooter().setCenter("&8&K6B7A90&P / &N");
-        sheet.getFooter().setRight("&8&K6B7A90사내 한정");
-        wb.setPrintArea(wb.getSheetIndex(sheet), 0, lastCol, 0, lastRow);
+        ExcelLook.page(wb, sheet, lastCol, lastRow, pagesWide);
     }
 
     /**
@@ -1015,17 +987,14 @@ public class LeaveReportService {
         return d.selfAndAncestors().reversed();
     }
 
-    // --- 엑셀 도우미 ---
+    // --- 엑셀 도우미(모양은 excel/ExcelLook 과 같이 쓴다) ---
 
     private static Row row(Sheet sheet, int r, double height) {
-        Row row = sheet.getRow(r) != null ? sheet.getRow(r) : sheet.createRow(r);
-        row.setHeightInPoints((float) height);
-        return row;
+        return ExcelLook.row(sheet, r, height);
     }
 
     private static Cell styled(Cell cell, CellStyle style) {
-        cell.setCellStyle(style);
-        return cell;
+        return ExcelLook.styled(cell, style);
     }
 
     private static void widths(Sheet sheet, double[] widths) {
@@ -1035,45 +1004,37 @@ public class LeaveReportService {
     }
 
     private static void width(Sheet sheet, int col, double chars) {
-        sheet.setColumnWidth(col, (int) Math.round(chars * 256));
+        ExcelLook.width(sheet, col, chars);
     }
 
     /** 엑셀 글자 폭 어림: 한글 등 넓은 글자 2, 그 외 1. */
     private static double displayWidth(String s) {
-        return s.codePoints().mapToDouble(cp -> cp > 0x2E80 ? 2 : 1).sum();
+        return ExcelLook.displayWidth(s);
     }
 
     private static XSSFColor color(int rgb) {
-        return new XSSFColor(new byte[] {(byte) (rgb >> 16), (byte) (rgb >> 8), (byte) rgb}, null);
+        return ExcelLook.color(rgb);
     }
 
     /**
-     * 양식의 칸 서식(글꼴 맑은 고딕). 표 줄은 흰색/옅은 회색(F7F9FC)을 번갈아 칠하고, 팀 묶음의 마지막 줄은 아래 선을 진하게.
-     * 선 색은 양식 그대로 두고 표의 모든 칸에 상하좌우로 긋는다(격자가 보이게, 2026-10-27 사용자 결정).
+     * 양식의 칸 서식(글꼴·색·선은 {@link ExcelLook}). 표 줄은 흰색/옅은 회색(F7F9FC)을 번갈아 칠하고, 팀 묶음의 마지막 줄은
+     * 아래 선을 진하게. 선 색은 양식 그대로 두고 표의 모든 칸에 상하좌우로 긋는다(격자가 보이게, 2026-10-27 사용자 결정).
      * 같은 조합은 한 번만 만든다(엑셀 서식 수 한도).
      */
     private static final class Styles {
-        private static final int NAVY = 0x0E1D36;
-        private static final int INK = 0x11203A;
-        private static final int GRAY = 0x6B7A90;
-        private static final int BLUE = 0x1F5FD6;
-        private static final int WHITE = 0xFFFFFF;
-        private static final int BAND = 0xF7F9FC;
+        private static final int NAVY = ExcelLook.NAVY;
+        private static final int INK = ExcelLook.INK;
+        private static final int GRAY = ExcelLook.GRAY;
+        private static final int BLUE = ExcelLook.BLUE;
+        private static final int WHITE = ExcelLook.WHITE;
         private static final int DAY = 0xDCE8FB;
         private static final int DAY_BAND = 0xCFDFF8;
-        private static final int ROW_LINE = 0xD5DCE6;
-        private static final int GROUP_LINE = 0x7F8FA6;
-        private static final int DAY_LINE = 0x9FB8DE;
 
-        static final String DATE = "yyyy\\-mm\\-dd";
+        static final String DATE = ExcelLook.DATE;
         static final String INTEGER = "#,##0;\\(#,##0\\);\\-";
         static final String DAYS = "#,##0.0##;\\(#,##0.0##\\);\\-";
 
-        private final XSSFWorkbook wb;
-        private final Map<String, XSSFCellStyle> cache = new HashMap<>();
-        private final Map<String, XSSFFont> fonts = new HashMap<>();
-        /** 표 바깥 칸용 복사본: "원래 서식 번호/바깥 변" → 서식 */
-        private final Map<String, XSSFCellStyle> edges = new HashMap<>();
+        final ExcelLook look;
 
         final CellStyle title;
         final CellStyle subtitle;
@@ -1099,21 +1060,21 @@ public class LeaveReportService {
         final CellStyle sampleNegative;
 
         Styles(XSSFWorkbook wb) {
-            this.wb = wb;
+            look = new ExcelLook(wb);
             // 맨 위 큰 제목은 양식(12pt)보다 크게 16pt(2026-10-27 사용자 요청), 줄 높이도 그만큼
-            title = style("title", font(true, 16, NAVY), null, null, HorizontalAlignment.GENERAL, 0, null);
-            subtitle = style("subtitle", font(false, 9, GRAY), null, Line.TITLE, HorizontalAlignment.GENERAL, 0, null);
-            underline = style("underline", font(false, 10, INK), null, Line.TITLE, HorizontalAlignment.GENERAL, 0, null);
-            asOf = style("asOf", font(false, 9, GRAY), null, Line.TITLE, HorizontalAlignment.RIGHT, 0, null);
+            title = look.title();
+            subtitle = look.subtitle();
+            underline = look.underline();
+            asOf = look.asOf();
             legend = style("legend", font(true, 10, WHITE), NAVY, null, HorizontalAlignment.LEFT, 1, null);
             legendFill = style("legendFill", font(false, 10, INK), NAVY, null, HorizontalAlignment.GENERAL, 0, null);
-            header = style("header", font(true, 10, WHITE), NAVY, Line.HEADER, HorizontalAlignment.CENTER, 0, null);
+            header = look.header();
             team = style("team", font(true, 10, INK), WHITE, Line.ROW, HorizontalAlignment.CENTER, 0, null);
             teamEnd = style("teamEnd", font(true, 10, INK), WHITE, Line.GROUP_END, HorizontalAlignment.CENTER, 0, null);
             day = style("day", font(false, 10, INK), DAY, Line.DAY, HorizontalAlignment.CENTER, 0, DATE);
             dayBand = style("dayBand", font(false, 10, INK), DAY_BAND, Line.DAY, HorizontalAlignment.CENTER, 0, DATE);
             section = style("section", font(true, 11, NAVY), null, null, HorizontalAlignment.GENERAL, 0, null);
-            note = style("note", font(false, 9, GRAY), null, null, HorizontalAlignment.GENERAL, 0, null);
+            note = look.note();
             muted = style("muted", font(false, 10, GRAY), null, Line.ROW, HorizontalAlignment.CENTER, 0, null);
             rate = style("rate", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.RIGHT, 1, "0.0%;\\(0.0%\\);\\-");
             dayCount = style("dayCount", font(true, 10, INK), null, Line.ROW, HorizontalAlignment.CENTER, 0, "0\\일;;\\-");
@@ -1129,25 +1090,16 @@ public class LeaveReportService {
                     HorizontalAlignment.CENTER, 0, null);
         }
 
-        /** 표 줄 아래 선: 보통 옅은 선, 팀 묶음 끝은 진한 선 */
-        private static Line rowLine(boolean groupEnd) {
-            return groupEnd ? Line.GROUP_END : Line.ROW;
-        }
-
-        private static Integer band(boolean band) {
-            return band ? BAND : null;
-        }
-
         CellStyle number(boolean band, boolean end) {
-            return row("number", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, INTEGER);
+            return look.tableCell("number", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, INTEGER);
         }
 
         CellStyle name(boolean band, boolean end) {
-            return row("name", font(true, 10, INK), band, end, HorizontalAlignment.CENTER, 0, null);
+            return look.name(band, end);
         }
 
         CellStyle text(boolean band, boolean end) {
-            return row("text", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, null);
+            return look.text(band, end);
         }
 
         CellStyle plain(boolean band) {
@@ -1155,151 +1107,40 @@ public class LeaveReportService {
         }
 
         CellStyle date(boolean band, boolean end) {
-            return row("date", font(false, 10, INK), band, end, HorizontalAlignment.CENTER, 0, DATE);
+            return look.date(band, end);
         }
 
         CellStyle days(boolean band, boolean end) {
-            return row("days", font(false, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
+            return look.tableCell("days", font(false, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
         }
 
         CellStyle daysBold(boolean band, boolean end) {
-            return row("daysBold", font(true, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
+            return look.tableCell("daysBold", font(true, 10, INK), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
         }
 
         CellStyle daysBlue(boolean band, boolean end) {
-            return row("daysBlue", font(true, 10, BLUE), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
+            return look.tableCell("daysBlue", font(true, 10, BLUE), band, end, HorizontalAlignment.RIGHT, 1, DAYS);
         }
 
         /** 개인 시트 사용일: 날짜 뒤 "(반차)"·"(2h)" 서식, 기준일 뒤면 파란 굵게 */
         CellStyle usedDate(boolean band, boolean future, String mark) {
             String format = mark.isEmpty() ? DATE : DATE + "\"" + mark + "\"";
-            return row("used" + mark + future, future ? font(true, 10, BLUE) : font(false, 10, INK), band, false,
-                    HorizontalAlignment.CENTER, 0, format);
+            return look.tableCell("used" + mark + future, future ? font(true, 10, BLUE) : font(false, 10, INK), band,
+                    false, HorizontalAlignment.CENTER, 0, format);
         }
 
-        private CellStyle row(String key, XSSFFont font, boolean band, boolean end, HorizontalAlignment align,
-                              int indent, String format) {
-            return style(key + band + end, font, band(band), rowLine(end), align, indent, format);
+        /** 표 바깥 테두리({@link ExcelLook#outline}) */
+        void outline(Sheet sheet, int firstRow, int lastRow, int firstCol, int lastCol) {
+            look.outline(sheet, firstRow, lastRow, firstCol, lastCol);
         }
 
         private XSSFCellStyle style(String key, XSSFFont font, Integer fill, Line line, HorizontalAlignment align,
                                     int indent, String format) {
-            return cache.computeIfAbsent(key, k -> {
-                XSSFCellStyle s = wb.createCellStyle();
-                s.setFont(font);
-                if (fill != null) {
-                    s.setFillForegroundColor(color(fill));
-                    s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-                }
-                if (line != null) {
-                    line.apply(s);
-                }
-                s.setAlignment(align);
-                s.setVerticalAlignment(align == HorizontalAlignment.GENERAL ? VerticalAlignment.BOTTOM
-                        : VerticalAlignment.CENTER);
-                s.setIndention((short) indent);
-                if (format != null) {
-                    s.setDataFormat(wb.createDataFormat().getFormat(format));
-                }
-                return s;
-            });
-        }
-
-        /**
-         * 표(머리줄부터 마지막 줄까지) 바깥 테두리를 조금 진한 선(팀 묶음 끝과 같은 색)으로 그어 표끼리 구분되게 한다
-         * (2026-10-27 사용자 요청). 바깥 칸의 서식을 그 변만 바꾼 복사본으로 갈아 끼운다(안쪽 선은 그대로).
-         */
-        void outline(Sheet sheet, int firstRow, int lastRow, int firstCol, int lastCol) {
-            for (int r = firstRow; r <= lastRow; r++) {
-                Row row = sheet.getRow(r) != null ? sheet.getRow(r) : sheet.createRow(r);
-                for (int c = firstCol; c <= lastCol; c++) {
-                    boolean top = r == firstRow;
-                    boolean bottom = r == lastRow;
-                    boolean left = c == firstCol;
-                    boolean right = c == lastCol;
-                    if (!top && !bottom && !left && !right) {
-                        continue;
-                    }
-                    Cell cell = row.getCell(c) != null ? row.getCell(c) : row.createCell(c);
-                    XSSFCellStyle base = (XSSFCellStyle) cell.getCellStyle();
-                    String key = base.getIndex() + "/" + top + bottom + left + right;
-                    cell.setCellStyle(edges.computeIfAbsent(key, k -> {
-                        XSSFCellStyle s = wb.createCellStyle();
-                        s.cloneStyleFrom(base);
-                        if (top) {
-                            s.setBorderTop(BorderStyle.THIN);
-                            s.setTopBorderColor(color(GROUP_LINE));
-                        }
-                        if (bottom) {
-                            s.setBorderBottom(BorderStyle.THIN);
-                            s.setBottomBorderColor(color(GROUP_LINE));
-                        }
-                        if (left) {
-                            s.setBorderLeft(BorderStyle.THIN);
-                            s.setLeftBorderColor(color(GROUP_LINE));
-                        }
-                        if (right) {
-                            s.setBorderRight(BorderStyle.THIN);
-                            s.setRightBorderColor(color(GROUP_LINE));
-                        }
-                        return s;
-                    }));
-                }
-            }
+            return look.style(key, font, fill, line == null ? Line.TITLE_NONE : line, align, indent, format);
         }
 
         private XSSFFont font(boolean bold, int points, int rgb) {
-            return fonts.computeIfAbsent(bold + "/" + points + "/" + rgb, k -> {
-                XSSFFont f = wb.createFont();
-                f.setFontName("맑은 고딕");
-                f.setFontHeightInPoints((short) points);
-                f.setBold(bold);
-                f.setColor(color(rgb));
-                return f;
-            });
-        }
-
-        /**
-         * 양식의 테두리. 3행 아래 선 말고는 모두 상하좌우 가는 선이고, 양식의 선 색을 쓴다(아래 선 색이 양식과 같다:
-         * 머리줄 남색, 표 줄 옅은 회색, 팀 묶음 끝 진한 회색, 사용일 칸 파랑).
-         */
-        private enum Line {
-            /** 3행 아래 파란 굵은 선 */
-            TITLE,
-            /** 머리줄: 아래 남색, 위·좌우 옅은 회색 */
-            HEADER,
-            /** 표 칸(팀 칸 포함): 네 변 옅은 회색 */
-            ROW,
-            /** 팀 묶음 마지막 줄: 아래 진한 회색, 위·좌우 옅은 회색 */
-            GROUP_END,
-            /** 사용일 칸: 네 변 파랑 */
-            DAY;
-
-            void apply(XSSFCellStyle s) {
-                switch (this) {
-                    case TITLE -> bottom(s, BorderStyle.MEDIUM, BLUE);
-                    case HEADER -> grid(s, ROW_LINE, NAVY);
-                    case ROW -> grid(s, ROW_LINE, ROW_LINE);
-                    case GROUP_END -> grid(s, ROW_LINE, GROUP_LINE);
-                    case DAY -> grid(s, DAY_LINE, DAY_LINE);
-                }
-            }
-
-            private static void bottom(XSSFCellStyle s, BorderStyle style, int rgb) {
-                s.setBorderBottom(style);
-                s.setBottomBorderColor(color(rgb));
-            }
-
-            /** 위·좌우는 sides 색, 아래는 bottom 색의 가는 선 */
-            private static void grid(XSSFCellStyle s, int sides, int bottom) {
-                s.setBorderTop(BorderStyle.THIN);
-                s.setTopBorderColor(color(sides));
-                s.setBorderLeft(BorderStyle.THIN);
-                s.setLeftBorderColor(color(sides));
-                s.setBorderRight(BorderStyle.THIN);
-                s.setRightBorderColor(color(sides));
-                bottom(s, BorderStyle.THIN, bottom);
-            }
+            return look.font(bold, points, rgb);
         }
     }
 }
