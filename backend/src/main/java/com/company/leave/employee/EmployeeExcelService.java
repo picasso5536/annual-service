@@ -117,7 +117,8 @@ public class EmployeeExcelService {
     private final Clock clock;
     /** 화면 등록과 같은 입력 검사(@Email·@Size 등). 행마다 서비스에 넘기기 전에 확인한다 */
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-    private final DataFormatter formatter = new DataFormatter();
+    /** 칸 글자 읽기. 수식 칸은 엑셀이 저장해 둔 결과를 읽는다({@link #cachedValueFormatter}) */
+    private final DataFormatter formatter = cachedValueFormatter();
 
     @Autowired
     public EmployeeExcelService(EmployeeService employeeService, DepartmentRepository departmentRepository,
@@ -518,9 +519,12 @@ public class EmployeeExcelService {
 
     /**
      * 날짜 칸(입사일·퇴사일): 글자(2024-03-01) 또는 엑셀 날짜 서식 칸. required 가 아니면 빈 칸은 null.
+     * 수식 칸은 저장된 결과로 본다(결과가 날짜 서식 숫자면 날짜 칸처럼 읽는다).
      */
     private LocalDate parseDate(Cell c, String label, boolean required) {
-        if (c != null && c.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(c)) {
+        CellType type = c == null ? null
+                : c.getCellType() == CellType.FORMULA ? c.getCachedFormulaResultType() : c.getCellType();
+        if (type == CellType.NUMERIC && DateUtil.isCellDateFormatted(c)) {
             return c.getLocalDateTimeCellValue().toLocalDate();
         }
         String s = c == null ? null : formatter.formatCellValue(c).trim();
@@ -568,9 +572,20 @@ public class EmployeeExcelService {
         if (c == null) {
             return null;
         }
-        // 화면에 보이는 그대로 읽는다(숫자 칸의 서식, 수식 결과 포함)
+        // 화면에 보이는 그대로 읽는다(숫자 칸은 서식대로, 수식 칸은 엑셀이 저장해 둔 결과)
         String text = formatter.formatCellValue(c).trim();
         return text.isEmpty() ? null : text;
+    }
+
+    /**
+     * 수식 칸을 수식 글자(C6&amp;D6)가 아니라 엑셀이 저장해 둔 결과로 읽는 서식기. 이 설정이 없으면 POI 는 수식 칸에 수식 문자열을
+     * 돌려줘서, 이름 칸이 =C6&amp;D6 이면 "C6&amp;D6" 가 이름으로 저장됐다(2026-11-24 최종 점검 L2). 수식을 다시 계산하지는
+     * 않는다: 엑셀에서 저장한 파일에는 결과가 함께 들어 있고, 계산기를 돌리면 다른 시트·외부 참조에서 실패할 수 있다.
+     */
+    static DataFormatter cachedValueFormatter() {
+        DataFormatter f = new DataFormatter();
+        f.setUseCachedValuesForFormulaCells(true);
+        return f;
     }
 
     private String orEmpty(String s) {
