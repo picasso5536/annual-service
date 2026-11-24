@@ -1,5 +1,6 @@
 package com.company.leave.backup;
 
+import com.company.leave.common.text.KoreanParticles;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -41,6 +42,17 @@ public record BackupSchedule(String cron) {
         jobs.merge(grantRunTime, "연차 부여·소멸(매일 " + String.format("%02d:%02d", grantRunTime.getHour(),
                 grantRunTime.getMinute()) + ")", (a, b) -> a + "·" + b);
         return jobs;
+    }
+
+    /**
+     * 같은 시각에 도는 다른 자동 작업 안내 한 줄(자동 백업 설정과 연차 부여 시각 설정이 같이 쓴다). 조사는 작업 이름표의
+     * 괄호 앞 말에 맞춘다: "공휴일 동기화(매일 00:10)와", "자동 백업(매일 02:00)과" (2026-11-24 최종 점검 L4, 전에는 늘 "과").
+     *
+     * @param job 작업 이름표 "이름(매일 HH:mm)", 여러 작업이면 "·"로 이은 것
+     */
+    public static String sameTimeWarning(String job) {
+        return KoreanParticles.comitativeAfterLabel(job)
+                + " 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.";
     }
 
     private static final Duration MIN_GAP = Duration.ofHours(1);

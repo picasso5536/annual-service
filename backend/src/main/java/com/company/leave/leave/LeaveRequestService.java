@@ -1959,7 +1959,9 @@ public class LeaveRequestService {
         }
         if (portion.isPartial() && !start.isEqual(end)) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
-                    type.getName() + (type.isPartialDay() ? "" : " 반차") + "는 하루만 신청할 수 있습니다.");
+                    // 조사는 마지막 말에 맞춘다: 종류 "외출"이면 "외출은", 반일 규정이면 "… 반차는"(2026-11-24 최종 점검 L4)
+                    KoreanParticles.topic(type.getName() + (type.isPartialDay() ? "" : " 반차"))
+                            + " 하루만 신청할 수 있습니다.");
         }
     }
 

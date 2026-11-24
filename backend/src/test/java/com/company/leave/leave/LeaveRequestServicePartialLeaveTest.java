@@ -11,6 +11,7 @@ import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.domain.DayPortion;
 import com.company.leave.leave.domain.LeaveRequest;
+import com.company.leave.leave.domain.LeaveType;
 import com.company.leave.leave.dto.LeaveRequestDtos;
 import java.math.BigDecimal;
 import java.time.LocalTime;
@@ -247,6 +248,24 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
                 new LeaveRequestDtos.Create(morningHalf.getId(), TUE, TUE.plusDays(1), "사유")))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_INVALID_PERIOD));
+    }
+
+    // 관리자가 시간 단위 종류를 "외출"처럼 받침으로 끝나게 만들면 "외출는 하루만…"이 나갔다(2026-11-24 최종 점검 L4).
+    // 받침 없는 기본 이름(오전 반차)은 그대로 "는"이어야 한다.
+    @Test
+    @DisplayName("부분 휴가를 이틀로 신청하면 종류 이름의 받침에 맞는 조사로 하루만 된다고 알린다")
+    void singleDayMessageFollowsFinalConsonantOfTypeName() {
+        // given: 시간 단위 종류 "외출"(받침 있음)
+        LeaveType outing = leaveType(9L, "OUTING", "외출", "0.125", DayPortion.HOURLY, true, false);
+        when(leaveTypeService.getEntity(9L)).thenReturn(outing);
+
+        // when & then: 외출 이틀은 "외출은", 오전 반차 이틀은 "오전 반차는"
+        assertThatThrownBy(() -> service.create(EMP,
+                new LeaveRequestDtos.Create(9L, TUE, TUE.plusDays(1), "사유", 1, null, null, LocalTime.of(9, 0))))
+                .hasMessage("외출은 하루만 신청할 수 있습니다.");
+        assertThatThrownBy(() -> service.create(EMP,
+                new LeaveRequestDtos.Create(morningHalf.getId(), TUE, TUE.plusDays(1), "사유")))
+                .hasMessage("오전 반차는 하루만 신청할 수 있습니다.");
     }
 
     // 시간차끼리는 같은 날 합계 1일까지 된다(경계: 정확히 1일은 허용).

@@ -97,7 +97,7 @@ public class BackupSettingsService {
 
     private List<String> warnings(BackupSchedule schedule) {
         return schedule.conflicts(BackupSchedule.otherJobs(policyService.getActivePolicy().getGrantRunTime())).stream()
-                .map(job -> job + "과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.")
+                .map(BackupSchedule::sameTimeWarning)
                 .toList();
     }
 }
