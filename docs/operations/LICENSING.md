@@ -22,7 +22,7 @@
 | **licensee** | 사용 회사명 (화면 표기·식별용) |
 | **expiresAt** | 만료일 (이 날짜까지 유효) |
 | **maxUsers** | 최대 재직 사용자 수 (0 = 무제한). 관리 전용 계정(`admin`)과 퇴사자는 세지 않음. 직원 등록과 퇴사자 복원 때 검사 |
-| **host** | 설치처 고정 값(도메인). 고객 `.env`의 `LICENSE_HOST`와 일치해야 함(앞뒤 공백·대소문자 무시). `LICENSE_HOST` 가 비어 있어도 불일치로 막힘. 발급 때 host 를 비우면 어느 서버에서나 유효 |
+| **host** | 설치처 고정 값(도메인). 고객 `.env`의 `LICENSE_HOST`와 일치해야 함(앞뒤 공백·대소문자 무시). `LICENSE_HOST` 가 비어 있어도 불일치로 막힘. 발급 때 host 를 빈 값으로 주면 어느 서버에서나 유효(빈 값 넣는 법은 3장 인자 설명) |
 
 ---
 
@@ -71,7 +71,7 @@ java -cp backend\build\classes\java\main com.company.leave.license.tool.LicenseT
 | 2 | 회사명 | `"가나상사"` (공백 있으면 따옴표) |
 | 3 | 만료일 `YYYY-MM-DD` | `2027-12-31` |
 | 4 | 최대 사용자 수 | `50` (0=무제한) |
-| 5 | 설치처 host | `leave.gana.co.kr` |
+| 5 | 설치처 host | `leave.gana.co.kr`. 어느 서버에서나 쓰게 하려면 빈 값을 줍니다. 인자를 빼면 발급하지 않고 사용법만 출력하므로 자리는 남겨야 하며, Windows PowerShell 5.1 에서는 `'""'`(작은따옴표 안에 큰따옴표 두 개)로 적습니다. 그냥 `""` 로 적으면 PowerShell 5.1 이 빈 인자를 빼고 넘겨 사용법만 출력됩니다 |
 
 출력:
 ```
@@ -118,7 +118,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 | 고객 증상 | 원인 | 조치 |
 |-----------|------|------|
-| 로그인 등 모든 기능 차단 | 키 미설정/만료/위조/형식 오류 | `GET /api/license` 의 `reason`(또는 백엔드 로그의 `[LICENSE] 유효하지 않음`)으로 사유 확인, `LICENSE_KEY` 확인, 만료면 재발급 |
+| 로그인 등 모든 기능 차단 | 키 미설정/만료/위조/형식 오류 | `GET /api/license` 의 `reason`으로 사유 확인. 백엔드 로그에는 시작할 때 무효면 `[LICENSE] 유효하지 않음(모든 기능 차단됨): 사유`, 켜진 채 만료일이 지나면 `[LICENSE] 만료됨(만료일 …)` 이 한 번 남음, `LICENSE_KEY` 확인, 만료면 재발급 |
 | "라이선스 형식 오류" | `LICENSE_KEY` 가 잘렸거나 다른 글자가 섞임(Base64·내용을 읽지 못함) | 발급받은 문자열 전체를 줄바꿈·공백 없이 다시 넣고 재기동. 자세한 이유(예외 종류·문장)는 공개 사유에 넣지 않고 백엔드 로그 `[LICENSE] 라이선스 키를 읽지 못했습니다` 에만 남음 |
 | "설치처(host) 불일치: 서버 .env 의 LICENSE_HOST 를…" | `LICENSE_HOST` ≠ 발급 host, 또는 `LICENSE_HOST` 가 비어 있음 | 발급 때 정한 host 를 `LICENSE_HOST` 에 적고 재기동하거나 올바른 host로 재발급. 공개 사유(`GET /api/license`)에는 발급 host 값이 없음. 두 값은 백엔드 로그 `[LICENSE] 설치처 불일치: 라이선스 host=…, 서버 LICENSE_HOST=…` 에 있음 |
 | 직원 등록(엑셀 일괄 등록 포함)·퇴사자 복원 시 "최대 사용자 수 도달" | 재직 직원 수(관리 전용 계정 제외, 퇴사자는 세지 않음)가 maxUsers 에 도달 | 인원 상향해 재발급하거나 쓰지 않는 계정을 퇴사 처리 |
