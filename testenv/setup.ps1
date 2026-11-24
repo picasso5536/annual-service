@@ -147,6 +147,11 @@ Write-Host "준비 완료"
 Write-Host "  앱        $appUrl"
 if ($Lan -or $LanIp) {
   Write-Host "  ※ 사내망에 열려 있습니다(테스트 계정 비밀번호가 모두 같음). 끝나면 -Lan 없이 다시 실행해 닫으세요." -ForegroundColor Yellow
+  # 빈 DB(첫 로그인 전)의 처음 관리 계정 아이디·비밀번호는 문서에 적혀 있어, 먼저 로그인한 사람이 바꾸면 시스템 관리자를 가져간다
+  if (-not $seeded -and [int]$initialLogin -eq 1) {
+    Write-Host "  ※ 아직 첫 로그인 전입니다. 사내망의 다른 사람이 먼저 첫 로그인을 하면 관리 계정을 가져갈 수 있습니다." -ForegroundColor Red
+    Write-Host "     -Lan 없이 다시 실행해 이 PC 에서 첫 로그인(아이디·비밀번호 바꾸기)을 마친 뒤 -Lan 으로 여세요." -ForegroundColor Red
+  }
 }
 Write-Host "  받은 메일 http://localhost:8025"
 if ($Seed -and -not $seeded) {
