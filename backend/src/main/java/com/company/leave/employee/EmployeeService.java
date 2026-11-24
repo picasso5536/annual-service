@@ -112,11 +112,52 @@ public class EmployeeService {
 
     @Transactional
     public EmployeeResponse create(EmployeeRequests.Create req) {
+        return EmployeeResponse.from(register(req, true));
+    }
+
+    /**
+     * 퇴사자로 등록(엑셀 일괄 등록에서 상태가 "퇴사"인 줄). 등록한 뒤 화면의 퇴사 처리({@link #resign})를 같은 트랜잭션에서 그대로 탄다.
+     * <ul>
+     *   <li>퇴사일: 비우면 오늘(서울). 입사일보다 앞이거나 오늘보다 뒤면 막는다</li>
+     *   <li>팀장 권한은 받지 않는다: 퇴사 처리가 팀장 자리를 비우므로, 지금 그 부서의 팀장과 부딪히지 않게 처음부터 뺀다</li>
+     *   <li>계정 생성 메일(임시 비밀번호)을 보내지 않고, 초기 연차도 부여하지 않는다(매일 부여도 재직자만 한다)</li>
+     *   <li>재직자 수가 늘지 않으므로 라이선스 인원을 검사하지 않는다</li>
+     * </ul>
+     */
+    @Transactional
+    public EmployeeResponse createResigned(Long actorId, EmployeeRequests.Create req, LocalDate resignedDate) {
+        if (resignedDate != null) {
+            if (req.hireDate() != null && resignedDate.isBefore(req.hireDate())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT,
+                        "퇴사일(" + resignedDate + ")은 입사일(" + req.hireDate() + ")보다 앞설 수 없습니다.");
+            }
+            if (resignedDate.isAfter(LocalDate.now(clock))) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT,
+                        "퇴사일(" + resignedDate + ")은 오늘보다 뒤일 수 없습니다.");
+            }
+        }
+        List<Role> roles = req.roles() == null ? null
+                : req.roles().stream().filter(r -> r != Role.TEAM_LEAD).toList();
+        EmployeeRequests.Create withoutLead = new EmployeeRequests.Create(req.email(), req.name(),
+                req.departmentIds(), req.positionId(), req.phone(), req.hireDate(), roles, false);
+        Employee saved = register(withoutLead, false);
+        resign(actorId, saved.getId(), resignedDate);
+        return EmployeeResponse.from(saved);
+    }
+
+    /**
+     * 직원 한 명을 만든다. active 면 라이선스 인원을 검사하고, 초기 연차 부여와 커밋 뒤 계정 생성 메일(임시 비밀번호)을 알린다.
+     * 퇴사자로 등록할 때(active = false)는 모두 하지 않는다. 임시 비밀번호는 어느 쪽이든 새로 만들어 해시만 저장한다.
+     */
+    private Employee register(EmployeeRequests.Create req, boolean active) {
         requireHireDateNotFuture(req.hireDate());
         Set<Role> roles = resolveRoles(req.roles());
         // 동시 생성·복원 직렬화 → 라이선스 최대 사용자 수 초과(TOCTOU) 방지(복원도 같은 잠금, reactivate)
         employeeRepository.lockForUserCreation();
-        licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
+        if (active) {
+            licenseService.checkUserQuota(
+                    employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
+        }
         validateEmailUnique(req.email(), null);
 
         // 초기 비밀번호는 서버가 생성해 메일로만 전달(관리자는 값을 알 수 없음) → 첫 로그인 시 변경 강제
@@ -138,12 +179,14 @@ public class EmployeeService {
         applyRoles(employee, roles, departments, req.replacesLeads());
         Employee saved = employeeRepository.save(employee);
 
-        // 연차 엔진에 신규 입사자 알림 → 초기 연차 부여 (Phase 3)
-        eventPublisher.publishEvent(new EmployeeCreatedEvent(saved.getId()));
-        // 계정 생성 메일(임시 비밀번호) — 커밋 후 발송
-        eventPublisher.publishEvent(new AccountMailEvents.AccountCreated(
-                saved.getEmail(), saved.getName(), temporaryPassword));
-        return EmployeeResponse.from(saved);
+        if (active) {
+            // 연차 엔진에 신규 입사자 알림 → 초기 연차 부여 (Phase 3)
+            eventPublisher.publishEvent(new EmployeeCreatedEvent(saved.getId()));
+            // 계정 생성 메일(임시 비밀번호) — 커밋 후 발송
+            eventPublisher.publishEvent(new AccountMailEvents.AccountCreated(
+                    saved.getEmail(), saved.getName(), temporaryPassword));
+        }
+        return saved;
     }
 
     /**
@@ -382,6 +425,19 @@ public class EmployeeService {
     public Employee getEntity(Long id) {
         return employeeRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EMPLOYEE_NOT_FOUND));
+    }
+
+    /** 직원 id → 퇴사일(퇴사자만, 사용자 엑셀 내보내기의 퇴사일 칸). 퇴사일은 암호문 칸이라 엔티티로 읽는다 */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, LocalDate> resignedDates(java.util.Collection<Long> ids) {
+        java.util.Map<Long, LocalDate> dates = new java.util.HashMap<>();
+        if (ids.isEmpty()) {
+            return dates;
+        }
+        employeeRepository.findAllById(ids).stream()
+                .filter(e -> e.getResignedDate() != null)
+                .forEach(e -> dates.put(e.getId(), e.getResignedDate()));
+        return dates;
     }
 
     /** 검색어를 자바에서 맞춰 볼 전체 직원의 이름·이메일·전화번호(복호화된 값, 이름 등은 DB 에 암호문으로 있다) */

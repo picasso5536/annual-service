@@ -1,6 +1,6 @@
 import { api, unwrap } from "./client";
 import { downloadPost } from "@/lib/download";
-import type { Employee, EmployeeStatus, Page, ProtectedExportBody, Role } from "@/types";
+import type { Employee, EmployeeImportResult, EmployeeStatus, Page, ProtectedExportBody, Role } from "@/types";
 
 /** 휴가 메일 참조로 고르는 직원 */
 export interface MailCcPerson {
@@ -73,7 +73,7 @@ export const employeeApi = {
   importExcel: (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return unwrap<{ created: number; errors: string[] }>(
+    return unwrap<EmployeeImportResult>(
       api.post("/employees/import", form, { headers: { "Content-Type": "multipart/form-data" } }),
     );
   },

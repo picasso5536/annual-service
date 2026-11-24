@@ -180,15 +180,19 @@ export default function EmployeePage() {
       title: "엑셀 파일로 사용자를 일괄 등록할까요?",
       description:
         `${file.name}\n부서는 이름 또는 경로(연구소 › 개발팀)로 적습니다. 이름이 같은 부서가 여럿이면 경로로 적어 주세요.\n` +
-        "등록된 사용자마다 임시 비밀번호 메일이 발송됩니다.",
+        "등록된 사용자마다 임시 비밀번호 메일이 발송됩니다. 상태가 퇴사인 줄은 퇴사자로 등록되고 메일이 가지 않습니다.",
       confirmText: "등록",
     });
     if (!ok) return;
     try {
       const result = await employeeApi.importExcel(file);
+      const lines = [
+        ...result.notices,
+        ...(result.errors.length ? [`${result.errors.length}건은 등록하지 못했습니다(화면 위 목록 확인).`] : []),
+      ];
       toast({
-        title: `${result.created}명 등록 완료`,
-        description: result.errors.length ? `${result.errors.length}건은 등록하지 못했습니다(화면 위 목록 확인).` : undefined,
+        title: `${result.created}명 등록 완료${result.resigned ? ` (퇴사자 ${result.resigned}명 포함)` : ""}`,
+        description: lines.length ? lines.join(" ") : undefined,
         variant: result.errors.length ? "default" : "success",
       });
       setImportErrors(result.errors);
