@@ -51,7 +51,7 @@ npm run dev
 ### 기본 관리자 계정
 - 처음 설치(빈 DB)하면 아이디 `admin` / 비밀번호 `admin1234!` 로 로그인합니다(로컬·운영 같음, DB 마이그레이션 V1 이 만듦).
 - **첫 로그인 때 아이디와 비밀번호를 함께 바꿔야** 다른 기능을 쓸 수 있습니다(2026-11-12). 새 아이디와 새 비밀번호에는 `admin` 이 들어갈 수 없고, 바꾸면 다시 로그인합니다. 다음부터는 새 아이디로 로그인합니다. — 자세한 내용 [DEPLOY.md](docs/operations/DEPLOY.md) 10-2
-> 이 계정(처음 아이디 `admin`)은 **관리 전용 계정**(이메일 대신 아이디로 로그인)이지만 직원처럼 사용자 목록·연차 부여·휴가 신청·대시보드에 나타나 새 기능을 시험할 수 있습니다. 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 수에서만 빠지고, 퇴사 처리·권한 변경은 막혀 있습니다. 비밀번호는 본인 프로필 화면에서 변경합니다.
+> 이 계정(처음 아이디 `admin`)은 **관리 전용 계정**(이메일 대신 아이디로 로그인)이지만 직원처럼 사용자 목록·연차 부여·휴가 신청·대시보드에 나타나 새 기능을 시험할 수 있습니다. 리포트 엑셀, 사용자 엑셀 내보내기, 라이선스 인원 수에서만 빠지고, 퇴사 처리·권한 변경은 막혀 있습니다. 비밀번호는 개인 설정 › 비밀번호에서 변경합니다.
 
 ## 프로젝트 구조
 ```
@@ -106,7 +106,7 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - **DB 비밀번호·SMTP 비밀번호·공휴일 API 키·마스터 키는 `.env` 가 아니라 Docker secrets(`secrets/*`)** 로 관리합니다. 평문은 마스터 키(`secrets/master_key`, 예전 이름 `data_key`) 하나이고, 나머지와 `.env` 의 DB 이름·사용자·메일 계정·발신 주소는 `ENC(…)` 암호문입니다(앱이 켜질 때 풂, DEPLOY.md 11장). 마스터 키는 `install.sh` 가 처음 한 번 만들며, 잃거나 바꾸면 DB와 백업의 개인정보와 설정값을 풀 수 없습니다.
 - 백업 파일은 기본으로 설치 폴더 안 `backups/` 에 쌓입니다(새 설치 묶음을 풀어도 남지만 설치 폴더를 지우면 함께 사라지므로 서버 밖에 사본 보관, DEPLOY.md 13장).
 - 컨테이너 로그는 컨테이너마다 10MB × 3개(최대 30MB)까지만 남고 오래된 것부터 지워집니다(DEPLOY.md 12장).
-- 설치 묶음(`annual-leave-release.tar`)은 `images.tar`(백엔드·웹·postgres 이미지)와 `docker-compose.prod.yml`, 설치 스크립트 세 개뿐이며 **소스는 들어가지 않습니다**(백엔드 이미지 안에 빌드한 jar). 서버는 이미지를 만들거나 내려받지 않습니다. 컨테이너는 **비-root** 로 실행됩니다. 사내 전용 배포라 코드 난독화는 하지 않습니다([DEPLOY.md](docs/operations/DEPLOY.md) 17장).
+- 설치 묶음(`annual-leave-release.tar`)은 `images.tar`(백엔드·웹·postgres 이미지)와 `docker-compose.prod.yml`, 설치 스크립트 세 개뿐이며 **소스는 들어가지 않습니다**(백엔드 이미지 안에 빌드한 jar). 서버는 이미지를 만들거나 내려받지 않습니다. 백엔드 컨테이너는 **비-root**(uid 10001 전용 계정)로 실행됩니다. 웹(Caddy) 이미지는 실행 계정을 따로 정하지 않아 root 로 실행되며, 이 항목은 아직 정하지 않은 운영 항목입니다([DEPLOY.md](docs/operations/DEPLOY.md) 17장). 사내 전용 배포라 코드 난독화는 하지 않습니다([DEPLOY.md](docs/operations/DEPLOY.md) 17장).
 - `package-deploy.ps1` 이 jar 만들기(`bootJar` → `backend\app.jar`), 이미지 세 개 만들기·받기, 묶기를 모두 합니다. 따로 `bootJar` 를 돌릴 필요는 없습니다.
 
 ## 구현된 기능
@@ -137,7 +137,7 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
 - **백업/복원·자동화**: `pg_dump` 기반 수동·자동 백업(실행 시각·보관 기간 설정)과 복원(복원 중에는 점검 화면), 자동 작업(공휴일 동기화·연차 부여·비밀번호 재설정 토큰 정리(매일 04:30)·이벤트 로그 연도 칸 준비(매일 00:20, 서버 시작 때도 없는 칸이 있으면)·촉진·자동 백업)의 상태와 실행 기록을 보는 자동화 탭
 - **이벤트(감사) 로그**: 모든 생성·수정·삭제와 엑셀 내보내기·백업 파일 내려받기를 AOP로 자동 기록(로그인 활동은 인증 서비스가 직접 기록), 관리자 전용 조회 화면(검색·페이지네이션·성공/실패). 조회에는 늘 기간이 붙어 처음에는 최근 6개월을 보이고, 한 번에 최대 1년까지 고르며, 연도를 고르면 그해 1월 1일 ~ 12월 31일을 채움. 기록은 한국 시간 연도별 칸(파티션, `V39`)에 나눠 저장
 - **PWA**: 홈 화면 설치, 오프라인 셸, 반응형(모바일/PC). 휴대폰에서는 전용 달력(좌우로 밀어 달 넘기기)과 좌우로 밀어 보는 표
-- **보안**: 비밀번호 BCrypt·응답 미노출, 로그인 브루트포스 차단(같은 PC에서 5회 실패 시 그 PC의 로그인 10분 차단, 계정은 잠그지 않음), CSP 등 보안 헤더, DB비번을 **Docker secrets** 로 분리, 개인정보 칸(이름·이메일·전화·사유·입사일 등)과 세션을 AES-256-GCM으로 암호화해 저장, HttpOnly·Secure·SameSite 세션 쿠키 + CSRF 보호, 운영 Swagger 비활성, 컨테이너 비-root, 요청 크기 제한(일반 요청 본문 1MB, 엑셀 가져오기 파일 5MB) — 상세는 개발자 문서 6장, 서버 보안은 [DEPLOY.md](docs/operations/DEPLOY.md) 17장
+- **보안**: 비밀번호 BCrypt·응답 미노출, 로그인 브루트포스 차단(같은 PC에서 5회 실패 시 그 PC의 로그인 10분 차단, 계정은 잠그지 않음), CSP 등 보안 헤더, DB비번을 **Docker secrets** 로 분리, 개인정보 칸(이름·이메일·전화·사유·입사일 등)과 세션을 AES-256-GCM으로 암호화해 저장, HttpOnly·Secure·SameSite 세션 쿠키 + CSRF 보호, 운영 Swagger 비활성, 백엔드 컨테이너 비-root(웹 Caddy 컨테이너는 root), 요청 크기 제한(일반 요청 본문 1MB, 엑셀 가져오기 파일 5MB) — 상세는 개발자 문서 6장, 서버 보안은 [DEPLOY.md](docs/operations/DEPLOY.md) 17장
 
 ## 테스트
 ```bash
@@ -171,7 +171,7 @@ bash setup.sh encrypt-config          # 나중에 메일 계정·비밀번호·�
   - 스키마 변경은 이제 `V1__baseline.sql`을 고치지 않고 `V2`부터 새 버전으로 추가합니다. 지금은 `V2~V39` 가 쌓여 있고(`V34`·`V35` 는 암호화 키가 필요해 자바 마이그레이션, `V37` 은 쓰지 않던 옛 칸 정리, `V38` 은 휴직, `V39` 는 이벤트 로그 연도별 파티셔닝), 첫 배포 때도 다시 합치지 않고 그대로 둡니다(2026-11-03 결정). 다음 변경은 `V40` 부터입니다.
   - 예외 한 번(2026-11-12, 선임 지시): 처음 관리 계정 INSERT 를 `V1__baseline.sql` 끝에 직접 넣었습니다. 체크섬이 바뀌어 그 전에 만든 로컬·testenv DB 와 백업은 Flyway 확인에서 멈추므로 DB 를 새로 만들어야 합니다. 자세한 것은 `backend/src/main/resources/db/migration/README.md`.
   - **운영 DB가 한 번이라도 생긴 뒤에는 이미 적용된 마이그레이션을 고치거나 합치지 않습니다.** 바꿀 것은 새 버전으로 추가합니다.
-- **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 연차 정책 확인서(설정별 설명·계산식·휴직 계산기·회사 확인 목록) [docs/policy/leave-policy-check.html](docs/policy/leave-policy-check.html), 개발자 문서(구조·빌드와 배포·설정·보안과 암호화·권한·자동 작업·SSE·백업/복원·오류 코드 등) [docs/developer/developer-reference.html](docs/developer/developer-reference.html), 결정 기록 `docs/decisions/`, 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 서버 보안 [DEPLOY.md](docs/operations/DEPLOY.md) 17장, 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md), 테스트 환경 [testenv/README.md](testenv/README.md), 권한별 사용 안내서 `docs/user/`(사원·팀장·인사관리자), 기능 테스트 체크리스트 `docs/testing/`
+- **문서**: 연차 규칙 요약 [docs/policy/policy-overview.md](docs/policy/policy-overview.md), 연차 정책 확인서(설정별 설명·계산식·휴직 계산기·회사 확인 목록) [docs/policy/leave-policy-check.html](docs/policy/leave-policy-check.html), 개발자 문서(구조·빌드와 배포·설정·보안과 암호화·권한·자동 작업·SSE·백업/복원·오류 코드 등) [docs/developer/developer-reference.html](docs/developer/developer-reference.html), 결정 기록 `docs/decisions/`, 운영 설치·백업 [DEPLOY.md](docs/operations/DEPLOY.md), 서버 보안 [DEPLOY.md](docs/operations/DEPLOY.md) 17장, 개발 PC 서버 종료·재시작 [RUN.md](docs/operations/RUN.md), 테스트 환경 [testenv/README.md](testenv/README.md), 권한별 사용 안내서 `docs/user/`(사원·팀장·인사관리자), 11월 화면 변경 눈 확인 목록 [docs/testing/visual-check-2026-11.md](docs/testing/visual-check-2026-11.md)
 
 ## 라이선스
 사내 사용 목적.
