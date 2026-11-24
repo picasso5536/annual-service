@@ -7,12 +7,13 @@ import com.company.leave.common.validation.PhoneNumber;
 import com.company.leave.common.validation.SingleLine;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
-import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.dto.EmployeeRequests;
+import com.company.leave.employee.dto.EmployeeResponse;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
 import com.company.leave.excel.ExcelEncryption;
+import com.company.leave.excel.ExcelLook;
 import com.company.leave.position.Position;
 import com.company.leave.position.PositionRepository;
 import jakarta.validation.ConstraintViolation;
@@ -21,7 +22,9 @@ import jakarta.validation.Validator;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -32,19 +35,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.poifs.filesystem.FileMagic;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -53,18 +58,38 @@ import org.springframework.util.StringUtils;
 
 /**
  * 사용자 엑셀 내보내기/가져오기.
+ * <p>내보내기는 연차현황표 엑셀과 같은 모양({@link ExcelLook}): A열·1행은 비우고, 2행 제목 "사용자 목록", 3행 부제와
+ * "기준일 · 인원", 4행 안내, 5행 머리줄(B~J열), 6행부터 한 줄에 한 명. 시트 이름은 "사용자".
+ * <p>가져오기는 위쪽 {@value #HEADER_SCAN_ROWS}줄 안에서 첫 칸(A~C열)이 "이메일"인 줄을 머리줄로 찾고 그 다음 줄부터 읽는다.
+ * 그래서 내보낸 파일(제목 줄 있음, B열부터)과 예전 양식(1행 머리줄, A열부터), 사번 열이 있는 더 예전 양식을 모두 읽는다.
  */
 @Service
-@RequiredArgsConstructor
 public class EmployeeExcelService {
 
     private static final Logger log = LoggerFactory.getLogger(EmployeeExcelService.class);
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ISO_LOCAL_DATE;
-    private static final String[] HEADERS =
-            {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한", "상태"};
+    static final String EMAIL_HEADER = "이메일";
+    static final String STATUS_HEADER = "상태";
+    static final String RESIGNED_DATE_HEADER = "퇴사일(YYYY-MM-DD)";
+    static final String[] HEADERS = {EMAIL_HEADER, "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한",
+            STATUS_HEADER, RESIGNED_DATE_HEADER};
+    static final String SHEET_NAME = "사용자";
+    static final String TITLE = "사용자 목록";
+    static final String NOTE = "* 이 파일은 고쳐서 엑셀 등록에 그대로 올릴 수 있습니다(파일 비밀번호를 지워 저장한 뒤). "
+            + "상태가 퇴사인 줄은 퇴사자로 등록되고 계정 안내 메일이 가지 않습니다. 퇴사일이 비면 올린 날로 합니다.";
+    /** 내보내기 머리줄 위치(0부터): 2행 제목, 3행 부제·기준일, 4행 안내, 5행 머리줄 */
+    static final int HEADER_ROW = 4;
+    /** 가져오기가 머리줄을 찾는 위쪽 줄 수와 첫 칸 범위(A~C열) */
+    static final int HEADER_SCAN_ROWS = 10;
+    private static final int HEADER_SCAN_COLS = 3;
+    static final String HEADER_NOT_FOUND = "머리글 줄(이메일 · 이름 · 부서명 …)을 찾을 수 없습니다. 내려받은 양식처럼 첫 칸이 "
+            + "\"이메일\"인 머리글 줄을 위쪽 " + HEADER_SCAN_ROWS + "줄 안에 두고 올려 주세요.";
     /** 상태 칸의 휴직(오늘 확정된 휴직 기간 안). 재직·퇴사는 {@link EmployeeStatus#label()} */
     static final String ON_ABSENCE = "휴직";
+    /** 가져오기에서 휴직으로 적힌 줄(재직으로 등록)이 있을 때의 안내 */
+    static final String ABSENCE_NOTICE = "휴직으로 적힌 %d명은 재직으로 등록했습니다. 휴직 기간은 휴직 관리에서 따로 등록해 주세요.";
     /** 부서 경로 구분(내보내기). 가져오기는 "›" 와 ">" 둘 다 받는다 */
     static final String PATH_SEPARATOR = " › ";
     /** 사번 기능 삭제 전 양식: 3번째 열이 "사번". 이 열은 건너뛰고 읽는다. */
@@ -78,6 +103,9 @@ public class EmployeeExcelService {
     /** 비밀번호가 걸린 파일을 올렸을 때의 안내 */
     static final String ENCRYPTED_FILE = "비밀번호가 걸린 엑셀 파일은 올릴 수 없습니다. 엑셀에서 파일을 열고 "
             + "파일 › 정보 › 통합 문서 보호 › 암호 설정에서 암호를 지워 저장한 뒤 다시 올려 주세요.";
+    /** 열 너비(글자 수) 기본값과 상한. 한글은 autoSizeColumn 이 좁게 잡아 글자 폭을 어림해 정한다 */
+    private static final double[] MIN_WIDTHS = {24, 10, 16, 9, 15, 20, 12, 8, 20};
+    private static final double MAX_WIDTH = 60;
 
     private final EmployeeService employeeService;
     private final DepartmentRepository departmentRepository;
@@ -85,47 +113,102 @@ public class EmployeeExcelService {
     private final PositionRepository positionRepository;
     /** 상태 칸의 휴직(오늘 확정된 휴직 기간 안인 직원) */
     private final AbsenceStatusLookup absenceLookup;
+    /** 내보내기 기준일(서울 날짜) */
+    private final Clock clock;
     /** 화면 등록과 같은 입력 검사(@Email·@Size 등). 행마다 서비스에 넘기기 전에 확인한다 */
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
     private final DataFormatter formatter = new DataFormatter();
+
+    @Autowired
+    public EmployeeExcelService(EmployeeService employeeService, DepartmentRepository departmentRepository,
+                                PositionRepository positionRepository, AbsenceStatusLookup absenceLookup) {
+        this(employeeService, departmentRepository, positionRepository, absenceLookup, Clock.system(SEOUL));
+    }
+
+    public EmployeeExcelService(EmployeeService employeeService, DepartmentRepository departmentRepository,
+                                PositionRepository positionRepository, AbsenceStatusLookup absenceLookup, Clock clock) {
+        this.employeeService = employeeService;
+        this.departmentRepository = departmentRepository;
+        this.positionRepository = positionRepository;
+        this.absenceLookup = absenceLookup;
+        this.clock = clock;
+    }
 
     /** 현재 사용자 목록을 엑셀로 내보낸다. */
     @Transactional(readOnly = true)
     public byte[] export() {
         var employees = employeeService.search(
                 new EmployeeSearchCondition(null, null, null), Pageable.ofSize(10_000));
-        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = wb.createSheet("사용자");
-            Row header = sheet.createRow(0);
+        // 관리 전용 계정(admin)은 내보내지 않는다. 다시 올리면 시스템 관리자 권한 제한에 걸린다
+        List<EmployeeResponse> rows = employees.getContent().stream().filter(x -> !x.systemAccount()).toList();
+        Map<Long, String> paths = departmentPaths();
+        Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsenceToday();
+        Map<Long, LocalDate> resignedDates = employeeService.resignedDates(rows.stream()
+                .filter(e -> e.status() == EmployeeStatus.RESIGNED).map(EmployeeResponse::id).toList());
+        LocalDate today = LocalDate.now(clock);
+        int first = ExcelLook.FIRST_COL;
+        int lastCol = first + HEADERS.length - 1;
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ExcelLook look = new ExcelLook(wb);
+            Sheet sheet = wb.createSheet(SHEET_NAME);
+            look.top(sheet, TITLE, lastCol, "기준일: " + today + "   인원: " + rows.size() + "명");
+            ExcelLook.styled(ExcelLook.row(sheet, ExcelLook.AFTER_TOP_ROW, ExcelLook.ROW_HEIGHT).createCell(first),
+                    look.note()).setCellValue(NOTE);
+            Row header = ExcelLook.row(sheet, HEADER_ROW, ExcelLook.HEADER_HEIGHT);
             for (int i = 0; i < HEADERS.length; i++) {
-                header.createCell(i).setCellValue(HEADERS[i]);
+                ExcelLook.styled(header.createCell(first + i), look.header()).setCellValue(HEADERS[i]);
             }
-            int r = 1;
-            Map<Long, String> paths = departmentPaths();
-            Set<Long> onAbsence = absenceLookup.employeeIdsOnAbsenceToday();
-            // 관리 전용 계정(admin)은 내보내지 않는다. 다시 올리면 시스템 관리자 권한 제한에 걸린다
-            for (var e : employees.getContent().stream().filter(x -> !x.systemAccount()).toList()) {
-                Row row = sheet.createRow(r++);
-                row.createCell(0).setCellValue(e.email());
-                row.createCell(1).setCellValue(e.name());
+            List<String[]> texts = new ArrayList<>();
+            int r = HEADER_ROW + 1;
+            for (int n = 0; n < rows.size(); n++, r++) {
+                EmployeeResponse e = rows.get(n);
+                boolean band = n % 2 == 1;
+                Row row = ExcelLook.row(sheet, r, ExcelLook.ROW_HEIGHT);
                 // 부서는 경로로(상위 › 하위): 이름이 같은 부서가 여럿이어도 다시 올리면 같은 부서로 들어간다.
                 // 팀장이 여러 팀을 맡으면 쉼표로 함께 적는다(2026-10-23 사용자 결정)
                 String departments = e.departmentIds().stream().map(id -> paths.getOrDefault(id, ""))
                         .filter(StringUtils::hasText).collect(Collectors.joining(", "));
-                row.createCell(2).setCellValue(StringUtils.hasText(departments) ? departments : orEmpty(e.departmentName()));
-                row.createCell(3).setCellValue(orEmpty(e.position()));
-                row.createCell(4).setCellValue(orEmpty(e.phone()));
-                row.createCell(5).setCellValue(e.hireDate() != null ? e.hireDate().toString() : "");
                 // 권한도 쉼표로(예: "인사관리자, 팀장"). 줄이 없으면 사원
-                row.createCell(6).setCellValue(e.roles().isEmpty() ? Role.EMPLOYEE.label()
-                        : e.roles().stream().map(Role::label).collect(Collectors.joining(", ")));
-                // 상태: 재직 · 휴직(오늘 확정된 휴직 기간 안) · 퇴사. 보기 전용이라 가져오기에서는 읽지 않는다
+                String roles = e.roles().isEmpty() ? Role.EMPLOYEE.label()
+                        : e.roles().stream().map(Role::label).collect(Collectors.joining(", "));
+                // 상태: 재직 · 휴직(오늘 확정된 휴직 기간 안) · 퇴사. 퇴사일은 퇴사자만
                 // (docs/decisions/2026-11-17-leave-of-absence.md 결정 9)
-                row.createCell(7).setCellValue(statusLabel(e.status(), onAbsence.contains(e.id())));
+                String[] values = {e.email(), e.name(),
+                        StringUtils.hasText(departments) ? departments : orEmpty(e.departmentName()),
+                        orEmpty(e.position()), orEmpty(e.phone()), null, roles,
+                        statusLabel(e.status(), onAbsence.contains(e.id())), null};
+                CellStyle[] styles = {look.textLeft(band, false), look.name(band, false), look.textLeft(band, false),
+                        look.text(band, false), look.text(band, false), look.date(band, false),
+                        look.text(band, false), look.text(band, false), look.date(band, false)};
+                for (int i = 0; i < values.length; i++) {
+                    Cell cell = ExcelLook.styled(row.createCell(first + i), styles[i]);
+                    if (values[i] != null) {
+                        cell.setCellValue(values[i]);
+                    }
+                }
+                // 날짜는 연차현황표처럼 날짜 값(yyyy-mm-dd 서식). 가져오기는 날짜 칸과 글자를 모두 읽는다
+                if (e.hireDate() != null) {
+                    row.getCell(first + 5).setCellValue(e.hireDate());
+                }
+                LocalDate resignedDate = resignedDates.get(e.id());
+                if (e.status() == EmployeeStatus.RESIGNED && resignedDate != null) {
+                    row.getCell(first + 8).setCellValue(resignedDate);
+                }
+                texts.add(values);
             }
+            int last = Math.max(r - 1, HEADER_ROW);
+            look.outline(sheet, HEADER_ROW, last, first, lastCol);
+            ExcelLook.width(sheet, 0, ExcelLook.MARGIN_WIDTH);
             for (int i = 0; i < HEADERS.length; i++) {
-                sheet.autoSizeColumn(i);
+                final int col = i;
+                double widest = texts.stream().map(v -> v[col]).filter(StringUtils::hasText)
+                        .mapToDouble(ExcelLook::displayWidth).max().orElse(0);
+                double wanted = Math.max(widest, ExcelLook.displayWidth(HEADERS[i])) + 2;
+                ExcelLook.width(sheet, first + i, Math.min(MAX_WIDTH, Math.max(MIN_WIDTHS[i], wanted)));
             }
+            // 틀 고정·자동 필터는 걸지 않는다(연차현황표와 같음). 인쇄하면 쪽마다 머리줄을 다시 찍는다
+            ExcelLook.page(wb, sheet, lastCol, last, 1);
+            sheet.setRepeatingRows(new CellRangeAddress(HEADER_ROW, HEADER_ROW, -1, -1));
             wb.write(out);
             return out.toByteArray();
         } catch (IOException ex) {
@@ -145,64 +228,81 @@ public class EmployeeExcelService {
     }
 
     /**
-     * 엑셀 파일로 사용자를 일괄 등록한다.
+     * 엑셀 파일로 사용자를 일괄 등록한다. actorId 는 올린 관리자(퇴사 줄의 퇴사 처리에 넘긴다).
      * <p>여기에 @Transactional 을 걸지 않는다: 걸면 행마다 호출하는 {@code employeeService.create()}
      * (@Transactional)가 같은 트랜잭션에 합류해, 한 행이라도 실패하면 트랜잭션이 rollback-only 로
      * 표시되어 커밋 시 전체가 UnexpectedRollbackException 으로 실패한다. 트랜잭션을 두지 않으면
      * 각 create() 가 독립 트랜잭션으로 실행되어, 실패한 행만 롤백되고 나머지는 정상 등록된다.
-     * <p>제목 행의 3번째 열이 "사번"인 예전 양식은 그 열을 건너뛰고 읽는다(사번 값은 버림).
-     * <p>내보낸 파일 마지막의 "상태" 칸(재직·휴직·퇴사)은 읽지 않는다. 올린 사람은 늘 재직으로 등록된다.
+     * <p>머리줄의 3번째 열이 "사번"인 예전 양식은 그 열을 건너뛰고 읽는다(사번 값은 버림).
+     * <p>"상태" 칸(머리줄에 있을 때만): 비거나 재직이면 재직, 휴직이면 재직으로 등록하고 안내 한 줄, 퇴사면 퇴사자로 등록
+     * ({@link EmployeeService#createResigned}: 퇴사일 칸이 비면 오늘, 계정 안내 메일 없음). 그 밖의 값은 그 줄 오류.
+     * 오류의 행 번호는 엑셀에 보이는 행 번호다.
      */
-    public ImportResult importFrom(InputStream in) {
+    public ImportResult importFrom(Long actorId, InputStream in) {
         List<String> errors = new ArrayList<>();
         int created = 0;
+        int resigned = 0;
+        int absent = 0;
         int rowNum = 1;
-        int shift = 0; // 예전 양식이면 1: 이름 뒤 열을 한 칸씩 밀어 읽는다
         try (Workbook wb = open(in)) {
             // 시트가 하나도 없는 파일은 getSheetAt(0) 이 IllegalArgumentException 으로 500 이었다(오류 분석 M8)
             if (wb.getNumberOfSheets() == 0) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "엑셀 파일에 시트가 없습니다. 내려받은 양식에 입력해 올려 주세요.");
             }
             Sheet sheet = wb.getSheetAt(0);
+            Layout layout = findLayout(sheet);
             // 금지 권한은 파일 전체를 등록 전에 검사한다. 앞선 정상 행도 저장하지 않고 400으로 거부.
-            Row header = sheet.getRow(0);
-            int roleColumn = header != null && LEGACY_EMPLOYEE_NO_HEADER.equals(cell(header, 2)) ? 7 : 6;
+            // 머리줄 위(제목·안내 줄)는 읽지 않는다: 제목에 "시스템관리자" 같은 글이 있어도 자료로 보지 않는다
             int dataRows = 0;
             for (Row row : sheet) {
-                if (row.getRowNum() == 0 || !StringUtils.hasText(cell(row, 0))) {
+                if (row.getRowNum() <= layout.headerRow() || !StringUtils.hasText(cell(row, layout.col(0)))) {
                     continue;
                 }
                 if (++dataRows > MAX_IMPORT_ROWS) {
                     throw new BusinessException(ErrorCode.INVALID_INPUT,
                             "한 번에 " + MAX_IMPORT_ROWS + "명까지 등록할 수 있습니다. 파일을 나눠서 올려 주세요.");
                 }
-                String roles = cell(row, roleColumn);
+                String roles = cell(row, layout.col(6));
                 if (StringUtils.hasText(roles) && Arrays.stream(roles.split(",")).map(String::trim)
                         .anyMatch(t -> Role.SYSTEM_ADMIN.name().equalsIgnoreCase(t) || Role.SYSTEM_ADMIN.label().equals(t))) {
                     throw new BusinessException(ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
                 }
             }
             for (Row row : sheet) {
-                if (row.getRowNum() == 0) {
-                    shift = LEGACY_EMPLOYEE_NO_HEADER.equals(cell(row, 2)) ? 1 : 0;
-                    continue; // header
+                if (row.getRowNum() <= layout.headerRow()) {
+                    continue; // 제목·안내·머리줄
                 }
                 rowNum = row.getRowNum() + 1;
-                String email = cell(row, 0);
+                String email = cell(row, layout.col(0));
                 if (!StringUtils.hasText(email)) {
                     continue; // 빈 행 skip
                 }
                 try {
                     EmployeeRequests.Create req = new EmployeeRequests.Create(
                             email,
-                            cell(row, 1),
-                            resolveDepartmentIds(cell(row, 2 + shift)),
-                            resolvePositionId(cell(row, 3 + shift)),
-                            cell(row, 4 + shift),
-                            parseDate(row.getCell(5 + shift)),
-                            parseRoles(cell(row, 6 + shift)));
+                            cell(row, layout.col(1)),
+                            resolveDepartmentIds(cell(row, layout.col(2))),
+                            resolvePositionId(cell(row, layout.col(3))),
+                            cell(row, layout.col(4)),
+                            parseDate(row.getCell(layout.col(5)), "입사일", true),
+                            parseRoles(cell(row, layout.col(6))));
+                    String status = layout.statusCol() < 0 ? null : cell(row, layout.statusCol());
+                    LocalDate resignedDate = layout.resignedDateCol() < 0 ? null
+                            : parseDate(row.getCell(layout.resignedDateCol()), "퇴사일", false);
+                    boolean resign = isResigned(status);
+                    if (!resign && resignedDate != null) {
+                        throw new BusinessException(ErrorCode.INVALID_INPUT, "퇴사일은 상태가 퇴사인 줄에만 적습니다.");
+                    }
                     validate(req);
-                    employeeService.create(req);
+                    if (resign) {
+                        employeeService.createResigned(actorId, req, resignedDate);
+                        resigned++;
+                    } else {
+                        employeeService.create(req);
+                        if (ON_ABSENCE.equals(status)) {
+                            absent++;
+                        }
+                    }
                     created++;
                 } catch (BusinessException ex) {
                     errors.add(rowNum + "행: " + ex.getMessage());
@@ -219,7 +319,59 @@ public class EmployeeExcelService {
             log.warn("엑셀 파일 읽기 실패", ex);
             throw new BusinessException(ErrorCode.INVALID_INPUT, "엑셀 파일을 읽을 수 없습니다. .xlsx 파일인지 확인해 주세요.");
         }
-        return new ImportResult(created, errors);
+        List<String> notices = absent > 0 ? List.of(ABSENCE_NOTICE.formatted(absent)) : List.of();
+        return new ImportResult(created, resigned, errors, notices);
+    }
+
+    /**
+     * 머리줄 찾기: 위쪽 {@value #HEADER_SCAN_ROWS}줄, A~C열에서 글자가 "이메일"인 첫 칸. 그 칸이 첫 열이다.
+     * 상태·퇴사일 칸은 머리줄에 그 이름이 있을 때만 읽는다(예전 파일·직접 만든 파일의 다른 열을 잘못 읽지 않게).
+     */
+    private Layout findLayout(Sheet sheet) {
+        for (int r = 0; r < HEADER_SCAN_ROWS; r++) {
+            Row row = sheet.getRow(r);
+            if (row == null) {
+                continue;
+            }
+            for (int c = 0; c < HEADER_SCAN_COLS; c++) {
+                if (!EMAIL_HEADER.equals(cell(row, c))) {
+                    continue;
+                }
+                int shift = LEGACY_EMPLOYEE_NO_HEADER.equals(cell(row, c + 2)) ? 1 : 0;
+                int statusCol = c + 7 + shift;
+                int resignedCol = c + 8 + shift;
+                return new Layout(r, c, shift,
+                        STATUS_HEADER.equals(cell(row, statusCol)) ? statusCol : -1,
+                        headerStartsWith(cell(row, resignedCol), "퇴사일") ? resignedCol : -1);
+            }
+        }
+        throw new BusinessException(ErrorCode.INVALID_INPUT, HEADER_NOT_FOUND);
+    }
+
+    private static boolean headerStartsWith(String text, String prefix) {
+        return text != null && text.startsWith(prefix);
+    }
+
+    /**
+     * 읽을 위치. 칸 번호 i(0 이메일 … 6 권한)는 첫 열(base)에서 세고, 예전 사번 양식이면 부서명부터 한 칸씩 민다.
+     * statusCol·resignedDateCol 은 없으면 -1.
+     */
+    private record Layout(int headerRow, int base, int shift, int statusCol, int resignedDateCol) {
+        int col(int i) {
+            return base + i + (i >= 2 ? shift : 0);
+        }
+    }
+
+    /** 상태 칸: 비거나 재직·휴직이면 재직(false), 퇴사면 true. 그 밖의 값은 오류 */
+    private static boolean isResigned(String status) {
+        if (!StringUtils.hasText(status) || EmployeeStatus.ACTIVE.label().equals(status) || ON_ABSENCE.equals(status)) {
+            return false;
+        }
+        if (EmployeeStatus.RESIGNED.label().equals(status)) {
+            return true;
+        }
+        throw new BusinessException(ErrorCode.INVALID_INPUT,
+                "알 수 없는 상태입니다: " + status + " (재직 · 휴직 · 퇴사 중 하나를 적거나 비워 두세요)");
     }
 
     /**
@@ -247,9 +399,6 @@ public class EmployeeExcelService {
     }
 
     /**
-     * 부서 칸: 쉼표로 여러 부서(팀장이 여러 팀을 맡을 때, 예: "1팀, 2팀"). 사원은 하나만 적는다(서비스가 검사).
-     */
-    /**
      * 직급 칸: 시스템 관리 › 직급 목록의 이름과 같아야 한다(앞뒤 공백 무시). 비우면 직급 없음.
      * 목록에 없으면 그 줄은 오류(2026-10-27 사용자 결정: 자동으로 목록에 넣지 않는다).
      */
@@ -264,6 +413,9 @@ public class EmployeeExcelService {
                         "등록되지 않은 직급입니다: " + name + " (시스템 관리 › 직급에서 먼저 추가해 주세요)"));
     }
 
+    /**
+     * 부서 칸: 쉼표로 여러 부서(팀장이 여러 팀을 맡을 때, 예: "1팀, 2팀"). 사원은 하나만 적는다(서비스가 검사).
+     */
     private List<Long> resolveDepartmentIds(String value) {
         if (!StringUtils.hasText(value)) {
             return List.of();
@@ -364,19 +516,24 @@ public class EmployeeExcelService {
         };
     }
 
-    /** 입사일 칸: 글자(2024-03-01) 또는 엑셀 날짜 서식 칸. */
-    private LocalDate parseDate(Cell c) {
+    /**
+     * 날짜 칸(입사일·퇴사일): 글자(2024-03-01) 또는 엑셀 날짜 서식 칸. required 가 아니면 빈 칸은 null.
+     */
+    private LocalDate parseDate(Cell c, String label, boolean required) {
         if (c != null && c.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(c)) {
             return c.getLocalDateTimeCellValue().toLocalDate();
         }
         String s = c == null ? null : formatter.formatCellValue(c).trim();
         if (!StringUtils.hasText(s)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "입사일이 비어 있습니다.");
+            if (!required) {
+                return null;
+            }
+            throw new BusinessException(ErrorCode.INVALID_INPUT, label + "이 비어 있습니다.");
         }
         try {
             return LocalDate.parse(s, DATE_FMT);
         } catch (DateTimeParseException ex) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "입사일 형식이 올바르지 않습니다(예: 2024-03-01): " + s);
+            throw new BusinessException(ErrorCode.INVALID_INPUT, label + " 형식이 올바르지 않습니다(예: 2024-03-01): " + s);
         }
     }
 
@@ -420,6 +577,10 @@ public class EmployeeExcelService {
         return s == null ? "" : s;
     }
 
-    public record ImportResult(int created, List<String> errors) {
+    /**
+     * 일괄 등록 결과. created 는 등록한 사람 전부(퇴사자로 등록한 resigned 명 포함), errors 는 "N행: 이유",
+     * notices 는 등록은 됐지만 알릴 것(휴직으로 적힌 줄을 재직으로 등록함 등).
+     */
+    public record ImportResult(int created, int resigned, List<String> errors, List<String> notices) {
     }
 }

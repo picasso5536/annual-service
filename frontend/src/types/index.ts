@@ -128,6 +128,18 @@ export interface Employee {
   systemAccount: boolean;
 }
 
+/** 사용자 엑셀 일괄 등록 결과(EmployeeExcelService.ImportResult) */
+export interface EmployeeImportResult {
+  /** 등록한 사람 전부(퇴사자로 등록한 사람 포함) */
+  created: number;
+  /** 그중 상태 칸이 "퇴사"라 퇴사자로 등록한 사람(계정 안내 메일 없음) */
+  resigned: number;
+  /** 등록하지 못한 줄: "N행: 이유" */
+  errors: string[];
+  /** 등록은 됐지만 알릴 것(예: 휴직으로 적힌 줄을 재직으로 등록함) */
+  notices: string[];
+}
+
 export interface Page<T> {
   content: T[];
   totalElements: number;

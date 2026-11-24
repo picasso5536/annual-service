@@ -43,13 +43,15 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 비밀번호가 걸린 파일(내보낸 파일 그대로)은 암호를 풀고 올리라고 안내(2026-10-30, docs/decisions/2026-10-30-encrypted-excel-export.md).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 오류 분석 BUG-M8(시트 없는 파일),
  * SEC-L23 후속(라이브러리 오류 원문 숨김, 커밋 11e4d40).
- * 내보낸 파일 끝의 "상태" 칸은 읽지 않는다(docs/decisions/2026-11-17-leave-of-absence.md 결정 9).
+ * 상태·퇴사일 칸과 제목 줄(머리줄 찾기)은 EmployeeExcelServiceStatusImportTest·EmployeeExcelServiceLayoutTest.
  * <p>내보내기는 EmployeeExcelServiceExportTest.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 엑셀 일괄 등록")
 class EmployeeExcelServiceImportTest {
 
+    /** 올린 관리자(퇴사 줄의 퇴사 처리에 넘긴다) */
+    private static final Long ACTOR_ID = 99L;
     private static final String[] NEW_HEADERS =
             {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한"};
     private static final String[] LEGACY_HEADERS =
@@ -88,7 +90,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"kim@company.com", "김철수", "개발팀", " 대리 ", "", "2024-03-02", ""});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 첫 줄만 오류(직급 이름 안내), 둘째 줄은 공백을 빼고 "대리"로 등록
         assertThat(result.created()).isEqualTo(1);
@@ -105,7 +107,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"kim@company.com", "김철수", "개발팀", "대리", "010-1111-2222", "2024-03-02", "EMPLOYEE,TEAM_LEAD"});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 한 명 등록, 칸마다 값이 맞고 권한은 팀장(사원은 줄이 없어 빠진다)
         assertThat(result.created()).isEqualTo(1);
@@ -118,26 +120,6 @@ class EmployeeExcelServiceImportTest {
         assertThat(req.phone()).isEqualTo("010-1111-2222");
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
         assertThat(req.roles()).containsExactly(Role.TEAM_LEAD);
-    }
-
-    // 내보낸 파일 끝의 "상태" 칸(재직·휴직·퇴사)은 보기 전용이다(휴직 결정 9). 퇴사·휴직이라 적혀 있어도 등록을 막거나
-    // 그 상태로 만들지 않는다: 일괄 등록은 늘 재직자를 만든다.
-    @Test
-    @DisplayName("내보낸 양식의 상태 칸은 읽지 않고 그대로 등록한다")
-    void ignoresStatusColumnOfExportedTemplate() throws IOException {
-        // given: 내보내기 제목 행(끝에 상태), 상태가 "퇴사"인 줄
-        String[] exportedHeaders =
-                {"이메일", "이름", "부서명", "직급", "전화번호", "입사일(YYYY-MM-DD)", "권한", "상태"};
-        byte[] file = workbookBytes(exportedHeaders,
-                new String[] {"kim@company.com", "김철수", "개발팀", "대리", "", "2024-03-02", "팀장", "퇴사"});
-
-        // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
-
-        // then: 오류 없이 한 명 등록, 권한은 상태 칸이 아니라 권한 칸에서 읽는다
-        assertThat(result.created()).isEqualTo(1);
-        assertThat(result.errors()).isEmpty();
-        assertThat(createRequests().get(0).roles()).containsExactly(Role.TEAM_LEAD);
     }
 
     // 2026-10-23 매핑 테이블: 겸직(인사관리자 + 팀장)을 한 칸에 쉼표로 적는다. 사원은 줄이 없어 목록에서 빠진다.
@@ -167,7 +149,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"lead@company.com", "박팀장", "1팀, 2팀", "", "", "2024-01-02", "팀장"});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 두 부서를 적은 순서대로, 권한은 팀장으로 넘긴다
         assertThat(result.errors()).isEmpty();
@@ -185,7 +167,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"kim@company.com", "김철수", "E001", "개발팀", "대리", "010-1111-2222", "2024-03-02", "EMPLOYEE"});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 사번 뒤 칸들이 새 양식과 같은 자리 값으로 읽힌다
         assertThat(result.created()).isEqualTo(1);
@@ -207,7 +189,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"ok@company.com", "정상", "", "", "", "2024-01-02", ""});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 정상 행만 등록되고 오류는 "2행"으로 하나
         assertThat(result.created()).isEqualTo(1);
@@ -226,7 +208,7 @@ class EmployeeExcelServiceImportTest {
         }
 
         // when & then: 양식에 입력해 올리라는 입력 오류
-        assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(out.toByteArray())))
+        assertThatThrownBy(() -> excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(out.toByteArray())))
                 .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
                 .hasMessage("엑셀 파일에 시트가 없습니다. 내려받은 양식에 입력해 올려 주세요.");
     }
@@ -244,7 +226,7 @@ class EmployeeExcelServiceImportTest {
         };
 
         // when & then: 경로 없이 .xlsx 인지 확인하라는 일반 안내
-        assertThatThrownBy(() -> excelService.importFrom(broken))
+        assertThatThrownBy(() -> excelService.importFrom(ACTOR_ID, broken))
                 .isInstanceOf(com.company.leave.common.exception.BusinessException.class)
                 .hasMessage("엑셀 파일을 읽을 수 없습니다. .xlsx 파일인지 확인해 주세요.");
     }
@@ -267,7 +249,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"c@company.com", "다", "연구소>개발팀", "", "", "2024-01-02", ""});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 이름만 적은 2행은 후보 경로를 보여 주며 거부, 경로로 적은 두 행은 각각 맞는 부서로 등록
         assertThat(result.errors()).singleElement().asString()
@@ -290,7 +272,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"date@company.com", "날짜틀림", "", "", "", "2024/01/02", ""});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 아무도 등록하지 않고 행마다 칸 이름으로 알린다(전화번호는 고칠 방법이 든 형식 안내 하나만). 서비스 등록은 부르지 않는다
         assertThat(result.created()).isZero();
@@ -313,7 +295,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"kim@company.com", "김철수", "", "", "", "2024-01-02", ""});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 정상 행만 등록하고, 앞의 두 행은 칸 이름이 든 문장으로 알린다(탭이 든 전화번호는 번호 모양 안내로, 2026-11-05~)
         assertThat(result.created()).isEqualTo(1);
@@ -336,7 +318,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"err@company.com", "오류", "", "", "", "2024-01-02", ""});
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 원문 대신 우리가 쓴 안내만 남는다
         assertThat(result.errors()).containsExactly(
@@ -364,7 +346,7 @@ class EmployeeExcelServiceImportTest {
         }
 
         // when: 일괄 등록
-        EmployeeExcelService.ImportResult result = excelService.importFrom(new ByteArrayInputStream(file));
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
 
         // then: 오류 없이 2024-03-02 로 읽는다
         assertThat(result.errors()).isEmpty();
@@ -419,7 +401,7 @@ class EmployeeExcelServiceImportTest {
         byte[] file = workbookBytes(NEW_HEADERS, rows);
 
         // when & then: 입력 오류 "2000명까지", 아무도 등록하지 않음
-        assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(file)))
+        assertThatThrownBy(() -> excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file)))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                     assertThat(ex.getMessage()).contains("2000명까지");
@@ -435,7 +417,7 @@ class EmployeeExcelServiceImportTest {
         byte[] notExcel = "이메일,이름\nuser@company.com,홍길동".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
         // when & then: INVALID_INPUT
-        assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(notExcel)))
+        assertThatThrownBy(() -> excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(notExcel)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
     }
@@ -450,7 +432,7 @@ class EmployeeExcelServiceImportTest {
                 new String[] {"kim@company.com", "김철수", "개발팀", "", "", "2024-03-02", ""}), "Abc23defGHJk");
 
         // when & then: INVALID_INPUT, 암호를 풀라는 안내
-        assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(file)))
+        assertThatThrownBy(() -> excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file)))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
                     assertThat(ex.getMessage()).isEqualTo(EmployeeExcelService.ENCRYPTED_FILE);
@@ -463,7 +445,7 @@ class EmployeeExcelServiceImportTest {
 
     /** 시스템 관리자 권한 제한(400)으로 거부되고 아무도 등록되지 않았는지 확인한다. */
     private void assertForbiddenRoles(byte[] file) {
-        assertThatThrownBy(() -> excelService.importFrom(new ByteArrayInputStream(file)))
+        assertThatThrownBy(() -> excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file)))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SYSTEM_ADMIN_ROLE_RESTRICTED);
                     assertThat(ex.getErrorCode().status().value()).isEqualTo(400);

@@ -258,6 +258,62 @@ class EmployeeServiceResignTest {
         }
     }
 
+    /**
+     * 엑셀 일괄 등록의 퇴사 줄(상태 "퇴사"): 만든 뒤 화면 퇴사 처리와 같은 경로를 타고, 계정 안내 메일·초기 연차·인원 검사는 없다
+     * (docs/decisions/2026-11-17-leave-of-absence.md 결정 9, 2026-11-24 변경).
+     */
+    @Nested
+    @DisplayName("퇴사자로 등록")
+    class CreateResigned {
+
+        // 이미 회사를 떠난 사람에게 임시 비밀번호 메일이 가면 안 되고, 재직자가 늘지 않으니 정원이 꽉 차도 막지 않는다.
+        // 팀장 권한은 퇴사 처리가 어차피 비우므로 처음부터 빼서, 지금 그 부서 팀장과 부딪히지 않게 한다.
+        @Test
+        @DisplayName("퇴사자로 등록하면 메일과 초기 연차 없이 퇴사 처리까지 하고 퇴사일이 비면 오늘로 한다")
+        void createsResignedWithoutMailAndUsesTodayWhenDateMissing() {
+            // given: 저장하면 id 40 이 붙고, 퇴사 처리가 그 직원을 다시 찾는다
+            Employee[] saved = new Employee[1];
+            when(employees.save(org.mockito.ArgumentMatchers.any(Employee.class))).thenAnswer(inv -> {
+                saved[0] = inv.getArgument(0);
+                ReflectionTestUtils.setField(saved[0], "id", 40L);
+                return saved[0];
+            });
+            when(employees.findById(40L)).thenAnswer(inv -> Optional.of(saved[0]));
+            var req = new com.company.leave.employee.dto.EmployeeRequests.Create("gone@company.com", "퇴사자",
+                    java.util.List.of(), null, null, LocalDate.of(2020, 3, 2), java.util.List.of(Role.TEAM_LEAD));
+
+            // when: 퇴사일 칸이 빈 퇴사 줄 등록
+            service.createResigned(HR_ID, req, null);
+
+            // then: 퇴사 상태, 퇴사일은 고정 시계의 오늘(2026-10-21), 세션 종료·팀장 자리 비우기까지 화면 퇴사와 같다
+            assertThat(saved[0].getStatus()).isEqualTo(EmployeeStatus.RESIGNED);
+            assertThat(saved[0].getResignedDate()).isEqualTo(LocalDate.of(2026, 10, 21));
+            verify(sessionTerminator).terminateAll(40L);
+            verify(leadAssigner).vacateAll(saved[0]);
+            // then: 팀장 권한은 빼고 등록(맡을 부서 없음), 메일·초기 연차 이벤트 없음, 라이선스 인원 검사 없음
+            verify(leadAssigner).assign(saved[0], java.util.List.of(), false);
+            verify(eventPublisher, never()).publishEvent(org.mockito.ArgumentMatchers.any(Object.class));
+            verify(licenseService, never()).checkUserQuota(anyLong());
+        }
+
+        // 퇴사일이 입사일보다 앞서거나 앞날이면 기록이 앞뒤가 안 맞는다. 저장 전에 막아 그 줄만 오류가 되게 한다.
+        @Test
+        @DisplayName("퇴사일이 입사일보다 앞서거나 오늘보다 뒤면 등록하지 않는다")
+        void rejectsResignedDateBeforeHireOrInFuture() {
+            // given: 2024-03-02 입사
+            var req = new com.company.leave.employee.dto.EmployeeRequests.Create("gone@company.com", "퇴사자",
+                    java.util.List.of(), null, null, LocalDate.of(2024, 3, 2), java.util.List.of());
+
+            // when & then: 입사 전날 퇴사는 입사일 안내, 내일(고정 시계 다음 날) 퇴사는 오늘보다 뒤 안내
+            assertThatThrownBy(() -> service.createResigned(HR_ID, req, LocalDate.of(2024, 3, 1)))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("입사일(2024-03-02)보다 앞설 수 없습니다");
+            assertThatThrownBy(() -> service.createResigned(HR_ID, req, LocalDate.of(2026, 10, 22)))
+                    .isInstanceOf(BusinessException.class).hasMessageContaining("오늘보다 뒤일 수 없습니다");
+            // then: 아무것도 저장하지 않았다
+            verify(employees, never()).save(org.mockito.ArgumentMatchers.any(Employee.class));
+        }
+    }
+
     /** 개발팀 소속 재직 직원. 권한을 여러 개 주면 가장 높은 하나만 준다(팀장이면 개발팀 팀장 줄). */
     private Employee employee(Long id, Set<Role> roles, boolean systemAccount) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name("홍길동").position(new com.company.leave.position.Position("사원", 0))

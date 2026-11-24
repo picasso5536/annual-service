@@ -176,6 +176,6 @@ public class EmployeeController {
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<EmployeeExcelService.ImportResult> importExcel(
             @RequestParam("file") MultipartFile file) throws IOException {
-        return ApiResponse.ok(excelService.importFrom(file.getInputStream()));
+        return ApiResponse.ok(excelService.importFrom(SecurityUtils.currentEmployeeId(), file.getInputStream()));
     }
 }
