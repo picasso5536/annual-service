@@ -382,6 +382,11 @@ public class EmployeeService {
      * 인원이 바뀌지 않으므로 검사하지 않는다.</p>
      * <p>커밋 뒤 지금 기간 연차를 바로 맞춘다(매일 부여 작업과 같은 계산). 엑셀로 퇴사자 등록한 사람은 부여 기록이 없어,
      * 전에는 다음 날 부여 작업까지 잔여가 비어 보였다(2026-11-24 최종 점검 L4).</p>
+     * <p>아직 첫 비밀번호를 바꾸지 않은 계정이면 관리자 초기화와 같은 재설정 링크 메일도 보낸다({@link PasswordResetService#issue}).
+     * 엑셀의 퇴사 줄로 등록한 사람은 임시 비밀번호 해시만 있고 메일을 받은 적이 없어, 복원해도 로그인할 길이 없었다
+     * (비밀번호 찾기는 이런 계정에 "임시 비밀번호로 먼저 로그인" 안내만 보낸다, 2026-11-24 최종 점검 L1). 토큰은 복원과 같은
+     * 트랜잭션에 저장하고 메일은 커밋 뒤 따로 보내므로, 메일이 실패해도 복원은 그대로다(실패는 메일 발송 쪽 로그에 남는다).
+     * 이미 비밀번호를 바꾼 사람은 예전 비밀번호로 로그인하면 되므로 보내지 않는다.</p>
      */
     @Transactional
     public void reactivate(Long id) {
@@ -397,6 +402,9 @@ public class EmployeeService {
         employee.reactivate();
         if (!employee.isSystemAccount()) {
             eventPublisher.publishEvent(new EmployeeReactivatedEvent(id));
+            if (employee.isPasswordChangeRequired()) {
+                passwordResetService.issue(employee);
+            }
         }
     }
 

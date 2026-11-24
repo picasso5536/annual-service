@@ -195,13 +195,14 @@ public class LeaveMessenger {
     /**
      * 연차 사용 금지 기간 등록으로 결재 대기 신청이 자동 반려됨: 신청자.
      *
-     * @param canReapply 휴가 기간에 금지 기간 밖의 근무일이 있음(그 날로 다시 신청하라고 안내)
+     * @param leftover 휴가 기간 중 금지 기간 밖에 남는 근무일(오늘부터는 다시 신청, 지난 날짜는 인사관리자 등록 안내)
      */
-    public void blackoutRejected(LeaveRequest r, Employee actor, String reason, boolean canReapply) {
+    public void blackoutRejected(LeaveRequest r, Employee actor, String reason,
+                                 LeaveMailTemplates.BlackoutLeftover leftover) {
         Handler by = handler(actor);
         deliver(List.of(r.getEmployee()), "LEAVE_REJECTED", "휴가가 반려되었습니다.",
-                summary(r) + " · " + by.title() + " · " + reason + " · " + LeaveMailTemplates.blackoutGuide(canReapply),
-                "/my-leaves", LeaveMailTemplates.blackoutRejected(info(r), domain(), baseUrl(), by, reason, canReapply));
+                summary(r) + " · " + by.title() + " · " + reason + " · " + LeaveMailTemplates.blackoutGuide(leftover),
+                "/my-leaves", LeaveMailTemplates.blackoutRejected(info(r), domain(), baseUrl(), by, reason, leftover));
     }
 
     /**
@@ -276,19 +277,20 @@ public class LeaveMessenger {
     /**
      * 연차 사용 금지 기간 등록으로 승인된 휴가가 강제로 취소됨: 신청자, 담당 팀장은 참조.
      *
-     * @param period 금지 기간 "2026-12-24 ~ 2026-12-31"
+     * @param period   금지 기간 "2026-12-24 ~ 2026-12-31"
+     * @param leftover 휴가 기간 중 금지 기간 밖에 남는 근무일(다시 신청·인사관리자 등록 안내)
      */
-    public void blackoutCancelled(LeaveRequest r, Employee actor, String period, String reason, boolean canReapply,
-                                  Employee lead) {
+    public void blackoutCancelled(LeaveRequest r, Employee actor, String period, String reason,
+                                  LeaveMailTemplates.BlackoutLeftover leftover, Employee lead) {
         Handler by = handler(actor);
         notify(r.getEmployee(), "LEAVE_FORCE_CANCELLED", "휴가가 강제로 취소되었습니다.",
                 summary(r) + " · 연차 사용 금지 기간(" + period + ") 등록으로 강제 취소"
-                        + " · " + LeaveMailTemplates.blackoutGuide(canReapply), "/my-leaves");
+                        + " · " + LeaveMailTemplates.blackoutGuide(leftover), "/my-leaves");
         notify(lead, "LEAVE_CANCELLED_INFO", "팀원 휴가 강제 취소",
                 r.getEmployee().getName() + "님의 " + summary(r) + " · 연차 사용 금지 기간(" + period + ") 등록으로 강제 취소",
                 "/calendar");
         mailWithLeadCc(r.getEmployee(), lead,
-                LeaveMailTemplates.blackoutCancelled(info(r), domain(), baseUrl(), by, period, reason, canReapply));
+                LeaveMailTemplates.blackoutCancelled(info(r), domain(), baseUrl(), by, period, reason, leftover));
         ccNotice(r, CcEvent.CANCELLED, lead, actor, by, null);
     }
 

@@ -13,7 +13,7 @@ import org.springframework.util.unit.DataSize;
 /**
  * 파일 업로드 임시 파일 설정(application.yml 의 spring.servlet.multipart): 직원 엑셀 업로드는 이름·이메일·전화번호가 든 파일이라
  * 받을 수 있는 크기(5MB)까지는 메모리에서만 다루고 디스크 임시 파일을 만들지 않는다.
- * <p>근거: 2026-11-03 ZAP Z6(docs/decisions/2026-11-03-zap-active-scan.md), docs/security/SECURITY.md 6장(요청 크기 제한).
+ * <p>근거: 2026-11-03 ZAP Z6(docs/decisions/2026-11-03-zap-active-scan.md), docs/developer/developer-reference.html 4-1(spring.servlet.multipart 설정 ②).
  */
 @DisplayName("업로드 임시 파일 설정")
 class MultipartTempFileSettingTest {

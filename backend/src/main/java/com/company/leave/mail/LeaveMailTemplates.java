@@ -36,9 +36,16 @@ public final class LeaveMailTemplates {
     private static final String RESTORED = "차감된 연차는 복원되었습니다.";
     /** 본인이 하지 않은 취소(인사관리자 강제 취소·금지 기간 등록 취소)에 붙이는 안내 */
     static final String ASK_MANAGER = "문제가 있을 시 담당자에게 문의하세요.";
-    /** 금지 기간으로 반려·취소된 휴가: 금지 기간 밖의 근무일이 있으면 다시 신청 안내, 없으면 문의 안내 */
+    /**
+     * 금지 기간으로 반려·취소된 휴가: 금지 기간 밖의 근무일이 오늘부터 있으면 다시 신청 안내, 지난 날만 있으면 인사관리자
+     * 등록 안내(직원은 지난 날짜를 신청할 수 없다), 둘 다면 둘 다, 없으면 문의 안내({@link BlackoutLeftover})
+     */
     private static final String BLACKOUT_REAPPLY =
             "금지 기간과 겹치지 않는 날에 다시 신청해 주시기 바랍니다. (자세한 내용은 관리자에게 문의하세요)";
+    private static final String BLACKOUT_ASK_HR_PAST =
+            "금지 기간과 겹치지 않는 지난 날짜는 인사관리자에게 등록을 요청해 주시기 바랍니다.";
+    private static final String BLACKOUT_REAPPLY_AND_ASK_HR_PAST =
+            "금지 기간과 겹치지 않는 날 중 오늘부터의 날짜는 다시 신청하고, 지난 날짜는 인사관리자에게 등록을 요청해 주시기 바랍니다.";
     private static final String BLACKOUT_ASK = "자세한 내용은 관리자에게 문의하세요.";
     /** 휴직으로 반려·취소된 휴가: 휴직 기간 밖의 근무일이 있으면 그 날 다시 신청(휴직 중이면 인사관리자 등록) 안내 */
     private static final String ABSENCE_REAPPLY =
@@ -226,33 +233,57 @@ public final class LeaveMailTemplates {
      * 연차 사용 금지 기간을 등록(또는 늘려 수정)해 승인된 휴가가 강제로 취소됨.
      *
      * @param period     금지 기간 "2026-12-24 ~ 2026-12-31"
-     * @param reason     사유 "연차 사용 금지 기간 지정 (이름, 기간)"
-     * @param canReapply 휴가 기간에 금지 기간 밖의 근무일이 있음(다시 신청 안내)
+     * @param reason   사유 "연차 사용 금지 기간 지정 (이름, 기간)"
+     * @param leftover 휴가 기간 중 금지 기간 밖에 남는 근무일(다시 신청·인사관리자 등록 안내)
      */
     public static Mail blackoutCancelled(Info info, String domain, String baseUrl, Handler by, String period,
-                                         String reason, boolean canReapply) {
+                                         String reason, BlackoutLeftover leftover) {
         return applicantReply(info, domain, baseUrl, "휴가 강제 취소 안내",
                 List.of("연차 사용 금지 기간(" + period + ") 등록으로 인해 연차 사용이 강제로 취소되었습니다.", RESTORED,
-                        blackoutGuide(canReapply)), by,
+                        blackoutGuide(leftover)), by,
                 List.of(Row.of("취소 사유", orNone(reason))), "강제 취소");
     }
 
     /**
      * 연차 사용 금지 기간을 등록(또는 늘려 수정)해 결재 대기 신청이 반려됨. 일반 반려 메일에 안내 문장을 더한다.
      *
-     * @param reason     사유 "연차 사용 금지 기간 지정 (이름, 기간)"
-     * @param canReapply 휴가 기간에 금지 기간 밖의 근무일이 있음(다시 신청 안내)
+     * @param reason   사유 "연차 사용 금지 기간 지정 (이름, 기간)"
+     * @param leftover 휴가 기간 중 금지 기간 밖에 남는 근무일(다시 신청·인사관리자 등록 안내)
      */
     public static Mail blackoutRejected(Info info, String domain, String baseUrl, Handler by, String reason,
-                                        boolean canReapply) {
+                                        BlackoutLeftover leftover) {
         return applicantReply(info, domain, baseUrl, "휴가 반려 안내",
-                List.of(by.honorific() + "이 휴가 신청을 반려했습니다.", blackoutGuide(canReapply)), by,
+                List.of(by.honorific() + "이 휴가 신청을 반려했습니다.", blackoutGuide(leftover)), by,
                 List.of(Row.of("반려 사유", orNone(reason))), "반려");
     }
 
+    /**
+     * 금지 기간으로 반려·취소된 휴가 기간 중, 금지 기간 밖에 남는 근무일이 언제인지. 직원은 오늘부터의 날짜만 신청할 수 있고
+     * 지난 날짜는 인사관리자가 직접 등록하므로 안내가 갈린다(2026-11-24 최종 점검 L3: 전에는 지난 날만 남아도 "다시 신청"이라 했다).
+     */
+    public enum BlackoutLeftover {
+        /** 남는 근무일 없음: 문의 안내 */
+        NONE,
+        /** 오늘부터의 근무일만: 다시 신청 */
+        FUTURE,
+        /** 지난 근무일만: 인사관리자 등록 요청 */
+        PAST,
+        /** 둘 다: 오늘부터는 다시 신청, 지난 날짜는 인사관리자 등록 요청 */
+        BOTH;
+
+        public static BlackoutLeftover of(boolean future, boolean past) {
+            return future ? (past ? BOTH : FUTURE) : (past ? PAST : NONE);
+        }
+    }
+
     /** 금지 기간으로 반려·취소된 휴가의 안내 문장(메일·앱 알림 공통). */
-    public static String blackoutGuide(boolean canReapply) {
-        return canReapply ? BLACKOUT_REAPPLY : BLACKOUT_ASK;
+    public static String blackoutGuide(BlackoutLeftover leftover) {
+        return switch (leftover) {
+            case NONE -> BLACKOUT_ASK;
+            case FUTURE -> BLACKOUT_REAPPLY;
+            case PAST -> BLACKOUT_ASK_HR_PAST;
+            case BOTH -> BLACKOUT_REAPPLY_AND_ASK_HR_PAST;
+        };
     }
 
     /**

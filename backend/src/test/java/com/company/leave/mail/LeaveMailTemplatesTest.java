@@ -210,7 +210,7 @@ class LeaveMailTemplatesTest {
                 .contains("문제가 있을 시 담당자에게 문의하세요.");
         // when & then: 금지 기간 자동 취소(겹치지 않는 근무일 있음)는 정책 문구와 재신청 안내, 문의 안내는 없음, 처리 상태 "강제 취소"
         Mail blackout = LeaveMailTemplates.blackoutCancelled(info, DOMAIN, BASE, hrHandler, "2026-12-24 ~ 2026-12-31",
-                "연차 사용 금지 기간 지정 (결산, 2026-12-24 ~ 2026-12-31)", true);
+                "연차 사용 금지 기간 지정 (결산, 2026-12-24 ~ 2026-12-31)", LeaveMailTemplates.BlackoutLeftover.FUTURE);
         assertThat(blackout.body()).contains("연차 사용 금지 기간(2026-12-24 ~ 2026-12-31) 등록으로 인해 연차 사용이 강제로 취소되었습니다.")
                 .contains("금지 기간과 겹치지 않는 날에 다시 신청해 주시기 바랍니다. (자세한 내용은 관리자에게 문의하세요)")
                 .doesNotContain("문제가 있을 시 담당자에게").contains("취소 사유: 연차 사용 금지 기간 지정 (결산")

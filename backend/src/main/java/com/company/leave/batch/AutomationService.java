@@ -112,7 +112,7 @@ public class AutomationService {
         if (backup.isEnabled() && backup.schedule().timesOfDay().contains(t)) {
             jobs.add("자동 백업(" + backup.schedule().label() + ")");
         }
-        return jobs.stream().map(job -> job + "과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.").toList();
+        return jobs.stream().map(BackupSchedule::sameTimeWarning).toList();
     }
 
     /** 발송 시기를 바꾸는 중(저장 전)에 그 시기로 보낼 대상 미리보기. */

@@ -1216,7 +1216,8 @@ public class LeaveRequestService {
      *   <li>자동 반려: 기존 반려 메일(신청자)</li>
      *   <li>자동 취소: 연차·소멸분 환원, 캘린더 삭제, 기존 강제 취소 메일(신청자, 담당 팀장 참조)</li>
      * </ul>
-     * 사유에는 금지 기간만 적는다. 금지 기간과 겹치지 않는 근무일이 있으면 메일·알림 안내 문장에 다시 신청하라고 쓴다.
+     * 사유에는 금지 기간만 적는다. 금지 기간과 겹치지 않는 근무일이 있으면 메일·알림 안내 문장에 오늘부터의 날짜는 다시 신청하고
+     * 지난 날짜는 인사관리자에게 등록을 요청하라고 쓴다({@link LeaveMailTemplates.BlackoutLeftover}).
      */
     @Transactional
     public BlackoutPlan applyBlackout(String name, LocalDate start, LocalDate end, List<DateRange> segments,
@@ -1229,34 +1230,48 @@ public class LeaveRequestService {
         String reason = BLACKOUT_REASON + " (" + name + ", " + start + " ~ " + end + ")";
         for (LeaveRequest r : plan.reject()) {
             r.reject(actor, reason, clock.instant());
-            messenger.blackoutRejected(r, actor, reason, hasWorkdayOutside(r, start, end));
+            messenger.blackoutRejected(r, actor, reason, blackoutLeftover(r, start, end));
             auditAfterCommit("blackout_reject", r, "금지 기간 자동 반려: " + summary(r) + " / " + name);
         }
         for (LeaveRequest r : plan.cancel()) {
             restoreAndClearCalendar(r);
             r.forceCancel(reason);
-            messenger.blackoutCancelled(r, actor, start + " ~ " + end, reason, hasWorkdayOutside(r, start, end),
+            messenger.blackoutCancelled(r, actor, start + " ~ " + end, reason, blackoutLeftover(r, start, end),
                     informedLead(r, actor));
             auditAfterCommit("blackout_cancel", r, "금지 기간 자동 취소: " + summary(r) + " / " + name);
         }
         return plan;
     }
 
-    /** 휴가 기간 중 금지 기간 밖의 근무일이 있는지: 있으면 그 날로 다시 신청하라고 안내한다. */
+    /** 휴가 기간 중 휴직 기간 밖의 근무일이 있는지: 있으면 그 날은 다시 신청(휴직 중이면 인사관리자 등록)하라고 안내한다. */
     private boolean hasWorkdayOutside(LeaveRequest r, LocalDate start, LocalDate end) {
-        return hasWorkdayOutside(r, List.of(new DateSpan(start, end)));
+        return blackoutLeftover(r, List.of(new DateSpan(start, end))) != LeaveMailTemplates.BlackoutLeftover.NONE;
     }
 
-    /** 여러 묶음 금지 기간: 어느 묶음에도 들지 않는 근무일이 있는지. */
-    private boolean hasWorkdayOutside(LeaveRequest r, List<DateSpan> spans) {
+    /**
+     * 휴가 기간 중 어느 금지 기간 묶음에도 들지 않는 근무일이 언제인지. 오늘(서울)부터의 근무일은 다시 신청할 수 있고,
+     * 지난 근무일은 직원이 신청할 수 없어 인사관리자 등록 안내로 간다(2026-11-24 최종 점검 L3: 전에는 지난 날도 "다시 신청"으로 셌다).
+     */
+    private LeaveMailTemplates.BlackoutLeftover blackoutLeftover(LeaveRequest r, List<DateSpan> spans) {
         Set<LocalDate> holidays = holidaysBetween(r.getStartDate(), r.getEndDate());
+        LocalDate today = LocalDate.now(clock);
+        boolean future = false;
+        boolean past = false;
         for (LocalDate d = r.getStartDate(); !d.isAfter(r.getEndDate()); d = d.plusDays(1)) {
             LocalDate day = d;
             if (spans.stream().noneMatch(s -> s.overlaps(day, day)) && workdayCalculator.isWorkday(d, holidays)) {
-                return true;
+                if (d.isBefore(today)) {
+                    past = true;
+                } else {
+                    future = true;
+                }
             }
         }
-        return false;
+        return LeaveMailTemplates.BlackoutLeftover.of(future, past);
+    }
+
+    private LeaveMailTemplates.BlackoutLeftover blackoutLeftover(LeaveRequest r, LocalDate start, LocalDate end) {
+        return blackoutLeftover(r, List.of(new DateSpan(start, end)));
     }
 
     /**
@@ -1304,13 +1319,13 @@ public class LeaveRequestService {
         String reason = BLACKOUT_REASON + " (" + name + ", " + period + ")";
         for (LeaveRequest r : plan.reject()) {
             r.reject(actor, reason, clock.instant());
-            messenger.blackoutRejected(r, actor, reason, hasWorkdayOutside(r, spans));
+            messenger.blackoutRejected(r, actor, reason, blackoutLeftover(r, spans));
             auditAfterCommit("blackout_reject", r, "금지 기간 자동 반려: " + summary(r) + " / " + name);
         }
         for (LeaveRequest r : plan.cancel()) {
             restoreAndClearCalendar(r);
             r.forceCancel(reason);
-            messenger.blackoutCancelled(r, actor, period, reason, hasWorkdayOutside(r, spans), informedLead(r, actor));
+            messenger.blackoutCancelled(r, actor, period, reason, blackoutLeftover(r, spans), informedLead(r, actor));
             auditAfterCommit("blackout_cancel", r, "금지 기간 자동 취소: " + summary(r) + " / " + name);
         }
         return plan;
@@ -1944,7 +1959,9 @@ public class LeaveRequestService {
         }
         if (portion.isPartial() && !start.isEqual(end)) {
             throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
-                    type.getName() + (type.isPartialDay() ? "" : " 반차") + "는 하루만 신청할 수 있습니다.");
+                    // 조사는 마지막 말에 맞춘다: 종류 "외출"이면 "외출은", 반일 규정이면 "… 반차는"(2026-11-24 최종 점검 L4)
+                    KoreanParticles.topic(type.getName() + (type.isPartialDay() ? "" : " 반차"))
+                            + " 하루만 신청할 수 있습니다.");
         }
     }
 

@@ -40,7 +40,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 사용자 엑셀 일괄 등록({@link EmployeeExcelService}). 사번 열은 없어졌고, 예전 양식(사번 열 포함)도 그 열만 건너뛰고 읽는다.
  * <p>지키는 규칙: 권한·부서 칸은 쉼표로 여러 개, 이름이 같은 부서가 여럿이면 경로를 요구, 화면 등록과 같은 입력 검사,
  * 시스템 관리자 권한은 올릴 수 없음, 한 번에 2000명, 깨진 파일·DB 오류 원문은 화면에 내보내지 않음,
- * 비밀번호가 걸린 파일(내보낸 파일 그대로)은 암호를 풀고 올리라고 안내(2026-10-30, docs/decisions/2026-10-30-encrypted-excel-export.md).
+ * 비밀번호가 걸린 파일(내보낸 파일 그대로)은 암호를 풀고 올리라고 안내(2026-10-30, docs/decisions/2026-10-30-encrypted-excel-export.md),
+ * 수식 칸은 엑셀이 저장해 둔 결과로 읽음(2026-11-24 최종 점검 L2).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 오류 분석 BUG-M8(시트 없는 파일),
  * SEC-L23 후속(라이브러리 오류 원문 숨김, 커밋 11e4d40).
  * 상태·퇴사일 칸과 제목 줄(머리줄 찾기)은 EmployeeExcelServiceStatusImportTest·EmployeeExcelServiceLayoutTest.
@@ -454,6 +455,43 @@ class EmployeeExcelServiceImportTest {
     }
 
     /** 서비스에 넘어간 등록 요청을 순서대로 꺼낸다(한 번 이상 불렸어야 한다). */
+    // 엑셀에서 이름을 =C6&D6 처럼 수식으로 만든 파일을 올리면, 예전에는 수식 글자 "C6&D6" 가 이름으로 저장되고 수식으로 만든
+    // 입사일은 "형식이 아닙니다"로 막혔다(2026-11-24 최종 점검 L2). 엑셀이 저장해 둔 결과를 읽어야 한다.
+    @Test
+    @DisplayName("수식 칸은 수식 글자가 아니라 엑셀이 저장해 둔 결과로 읽는다")
+    void readsCachedResultOfFormulaCells() throws IOException {
+        // given: 이름 칸은 =H2&I2 (저장된 결과 "홍길동"), 입사일 칸은 =DATE(2024,3,2) (저장된 결과 날짜, 날짜 서식)
+        byte[] file;
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("사용자");
+            writeRow(sheet.createRow(0), NEW_HEADERS);
+            Row row = sheet.createRow(1);
+            writeRow(row, new String[] {"hong@company.com", "", "개발팀", "대리", "", "", ""});
+            row.createCell(7).setCellValue("홍");
+            row.createCell(8).setCellValue("길동");
+            org.apache.poi.ss.usermodel.Cell name = row.getCell(1);
+            name.setCellFormula("H2&I2");
+            name.setCellValue("홍길동");
+            org.apache.poi.ss.usermodel.CellStyle dateStyle = wb.createCellStyle();
+            dateStyle.setDataFormat(wb.getCreationHelper().createDataFormat().getFormat("yyyy-mm-dd"));
+            org.apache.poi.ss.usermodel.Cell hireDate = row.getCell(5);
+            hireDate.setCellFormula("DATE(2024,3,2)");
+            hireDate.setCellValue(LocalDate.of(2024, 3, 2));
+            hireDate.setCellStyle(dateStyle);
+            wb.write(out);
+            file = out.toByteArray();
+        }
+
+        // when: 일괄 등록
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
+
+        // then: 오류 없이 한 명, 이름은 "홍길동", 입사일은 2024-03-02
+        assertThat(result.errors()).isEmpty();
+        EmployeeRequests.Create req = createRequests().get(0);
+        assertThat(req.name()).isEqualTo("홍길동");
+        assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
+    }
+
     private List<EmployeeRequests.Create> createRequests() {
         ArgumentCaptor<EmployeeRequests.Create> captor = ArgumentCaptor.forClass(EmployeeRequests.Create.class);
         verify(employeeService, org.mockito.Mockito.atLeastOnce()).create(captor.capture());

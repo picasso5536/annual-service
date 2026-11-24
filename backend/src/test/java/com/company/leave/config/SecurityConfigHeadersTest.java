@@ -17,7 +17,7 @@ import org.springframework.security.web.csrf.CsrfToken;
  * 보안 응답 헤더와 XSRF-TOKEN 쿠키({@link SecurityConfig}).
  * <p>지키는 규칙: CSP 에 default-src 로 대신 정해지지 않는 form-action 을 적는다(ZAP Z4), XSRF-TOKEN 쿠키는 SameSite=Lax 이고
  * 화면이 읽어야 하므로 HttpOnly 가 없으며, Secure 는 HTTPS 요청일 때만 붙는다(ZAP Z5).
- * <p>근거: docs/decisions/2026-11-03-zap-active-scan.md Z4·Z5, docs/security/SECURITY.md 6장.
+ * <p>근거: docs/decisions/2026-11-03-zap-active-scan.md Z4·Z5, docs/developer/developer-reference.html 6-6(CSRF, CORS, 보안 헤더).
  */
 @DisplayName("보안 응답 헤더·XSRF-TOKEN 쿠키")
 class SecurityConfigHeadersTest {

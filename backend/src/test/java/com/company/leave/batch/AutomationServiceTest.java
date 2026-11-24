@@ -193,12 +193,13 @@ class AutomationServiceTest {
     }
 
     // 같은 시각에 돌면 서로 DB 를 붙잡을 수 있어 경고는 하되, 정책 문서대로 저장을 막지는 않는다.
+    // 조사는 괄호 앞 작업 이름에 맞춘다: 받침 없는 "동기화"는 와, 받침 있는 "발송"·"백업"은 과(최종 점검 L4, 전에는 늘 "과").
     @Test
     @DisplayName("연차 부여 시각이 다른 자동 작업과 같으면 막지 않고 안내한다")
     void grantTimeClashWarnsWithoutBlocking() {
         // when & then: 00:10(공휴일)·09:00(촉진)·02:00(자동 백업)은 각각 안내, 겹치는 작업이 없는 03:30 은 안내 없음
         assertThat(service.grantRunTimeWarnings("00:10"))
-                .containsExactly("공휴일 동기화(매일 00:10)과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
+                .containsExactly("공휴일 동기화(매일 00:10)와 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
         assertThat(service.grantRunTimeWarnings("09:00"))
                 .containsExactly("연차 촉진 자동 발송(매일 09:00)과 같은 시각에 실행됩니다. 서로 겹치지 않는 시각을 권장합니다.");
         // 자동 백업 기본값: 매일 02:00
