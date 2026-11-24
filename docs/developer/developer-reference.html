@@ -3021,6 +3021,7 @@ IP: HttpServletRequest.getRemoteAddr()
 <section class="card">
 <h3 id="s7-2"><span class="badge">7-2</span> <span class="ttl">팀장 범위(<code>employee/LeadScope</code>)</span></h3>
 <p>팀장이 볼 수 있는 범위는 맡은 부서와 그 하위 부서 전체(<code>DepartmentRepository.findSubtreeIds</code>)이며, 상위 부서의 팀장(<code>superiorIds</code>)은 제외된다. 휴가·휴직 결재, 휴직 목록, 잔여 조회, 직원 조회, 팀 구성원, 리포트, 대시보드, 휴가 목록(<code>leave/LeaveRequestSearch</code>)이 이 범위를 공유한다. 휴가 목록의 범위·부서 필터·검색어 부서 조건에서 "소속"은 주 소속 부서이거나 그 부서의 팀장 줄(<code>role_assignments</code> TEAM_LEAD)이 있는 사람이다(<code>LeaveRequestSearch.memberOf</code>).</p>
+<p>팀 › 팀원 현황(<code>GET /api/team/members</code>, <code>TeamService.members</code>)의 범위는 맡은 부서(시스템관리자 계정은 소속 부서 포함)이고, 각 팀원의 <code>teamIds</code> 는 그 사람이 속한 맡은 부서 ID 이다. 화면(<code>features/team/TeamMembersTab.tsx</code>)의 팀 단추는 팀원의 <code>teamIds</code> 에 나오는 부서로만 만들고, 자동 승인 설정 목록(<code>GET /api/team/settings</code>)은 부서 이름과 순서에만 쓴다. 설정 목록에는 인사관리자·시스템관리자에게 팀장 공석인 최상위 부서가 더해지지만 그 부서는 팀원 현황 범위가 아니므로 단추가 생기지 않는다. 모든 팀원이 속한 팀은 "전체"와 결과가 같아 단추를 두지 않는다. 팀원별 "결재 대기 N건"은 그 팀원의 결재 대기·취소 요청 수이며, 팀원 범위와 결재 권한(<code>ApprovalRouting.canDecide</code>)이 같은 범위를 쓰므로 센 신청은 모두 조회한 사람의 결재 대기(<code>GET /api/leave-requests/pending</code>)에 있다. 결재 요청 알림이 하위 팀장에게 가는 신청도 상위 팀장이 결재할 수 있어 같은 목록에 나온다.</p>
 
 </section>
 <section class="card">
