@@ -313,6 +313,23 @@ class EmployeeServiceResignTest {
             verify(licenseService, never()).checkUserQuota(anyLong());
         }
 
+        // 손으로 만든 파일에 예전 팀장을 "1팀, 2팀 / 팀장 / 퇴사"로 적으면, 팀장 권한을 빼면서 사원 규칙의 "팀장만 됩니다"가
+        // 나와 왜 막혔는지 알 수 없었다(2026-11-24 최종 점검 L3). 퇴사 줄에 맞는 안내로 바꿨다.
+        @Test
+        @DisplayName("퇴사 줄에 부서를 여러 개 적으면 부서를 하나만 적으라고 안내한다")
+        void rejectsResignedRowWithSeveralDepartments() {
+            // given: 두 부서를 맡던 팀장을 퇴사 줄로 적음
+            var req = new com.company.leave.employee.dto.EmployeeRequests.Create("gone@company.com", "퇴사자",
+                    java.util.List.of(10L, 11L), null, null, LocalDate.of(2020, 3, 2), java.util.List.of(Role.TEAM_LEAD));
+
+            // when & then: 퇴사 줄에 맞는 안내
+            assertThatThrownBy(() -> service.createResigned(HR_ID, req, null))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("퇴사 줄은 부서를 하나만 적어 주세요(퇴사자는 팀장 자리를 맡지 않습니다).");
+            // then: 아무것도 저장하지 않았다
+            verify(employees, never()).save(org.mockito.ArgumentMatchers.any(Employee.class));
+        }
+
         // 퇴사일이 입사일보다 앞서거나 앞날이면 기록이 앞뒤가 안 맞는다. 저장 전에 막아 그 줄만 오류가 되게 한다.
         @Test
         @DisplayName("퇴사일이 입사일보다 앞서거나 오늘보다 뒤면 등록하지 않는다")

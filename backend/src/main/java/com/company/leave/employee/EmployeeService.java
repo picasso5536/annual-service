@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
@@ -175,13 +176,18 @@ public class EmployeeService {
      * 퇴사자로 등록(엑셀 일괄 등록에서 상태가 "퇴사"인 줄). 등록한 뒤 화면의 퇴사 처리({@link #resign})를 같은 트랜잭션에서 그대로 탄다.
      * <ul>
      *   <li>퇴사일: 비우면 오늘(서울). 입사일보다 앞이거나 오늘보다 뒤면 막는다</li>
-     *   <li>팀장 권한은 받지 않는다: 퇴사 처리가 팀장 자리를 비우므로, 지금 그 부서의 팀장과 부딪히지 않게 처음부터 뺀다</li>
+     *   <li>팀장 권한은 받지 않는다: 퇴사 처리가 팀장 자리를 비우므로, 지금 그 부서의 팀장과 부딪히지 않게 처음부터 뺀다.
+     *       그래서 부서는 하나만 받는다(여러 부서면 사원 규칙의 "팀장만 됩니다" 대신 퇴사 줄에 맞는 안내로 막는다)</li>
      *   <li>계정 생성 메일(임시 비밀번호)을 보내지 않고, 초기 연차도 부여하지 않는다(매일 부여도 재직자만 한다)</li>
      *   <li>재직자 수가 늘지 않으므로 라이선스 인원을 검사하지 않는다</li>
      * </ul>
      */
     @Transactional
     public EmployeeResponse createResigned(Long actorId, EmployeeRequests.Create req, LocalDate resignedDate) {
+        if (req.departmentIds() != null && req.departmentIds().stream().filter(Objects::nonNull).distinct().count() > 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "퇴사 줄은 부서를 하나만 적어 주세요(퇴사자는 팀장 자리를 맡지 않습니다).");
+        }
         if (resignedDate != null) {
             if (req.hireDate() != null && resignedDate.isBefore(req.hireDate())) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT,
