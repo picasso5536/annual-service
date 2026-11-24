@@ -26,24 +26,32 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import ProtectedExportDialog from "@/components/ProtectedExportDialog";
 import { flattenDepartments, scopedTree } from "@/lib/departmentTree";
 import { cn } from "@/lib/utils";
-import type { Department, EmployeeStatus, ProtectedExportBody } from "@/types";
+import {
+  EMPLOYEE_STATUS_VIEW_BADGE,
+  EMPLOYEE_STATUS_VIEW_LABEL,
+  EMPLOYEE_STATUS_VIEW_ORDER,
+  employeeStatusTitle,
+  employeeStatusView,
+  type Department,
+  type EmployeeAbsence,
+  type EmployeeStatus,
+  type EmployeeStatusView,
+  type ProtectedExportBody,
+} from "@/types";
 
 /** 직원 목록은 한 번에 받아 화면에서 검색한다(리포트 대상 고르기용, 퇴사자 포함). */
 const ALL_EMPLOYEES = 1000;
 /** 연도 고르기: 내년부터 2000년까지(서버가 받는 범위 2000~2100 안) */
 const FIRST_YEAR = 2000;
 
-const STATUS_LABEL: Record<EmployeeStatus, string> = { ACTIVE: "재직", RESIGNED: "퇴사" };
-/** 같은 팀 안에서는 재직 → 퇴사 순 */
-const STATUS_ORDER: EmployeeStatus[] = ["ACTIVE", "RESIGNED"];
-const STATUS_VARIANT: Record<EmployeeStatus, "success" | "secondary"> = {
-  ACTIVE: "success",
-  RESIGNED: "secondary",
-};
-
 /** 표의 한 사람: 고르기 도구의 사람 + 직급·상태·부서 경로 */
 export interface Person extends PickerPerson {
   status: EmployeeStatus;
+  /**
+   * 오늘 들어 있는 확정된 휴직의 기간(사용자 목록과 같은 값). 있으면 상태 칸이 "휴직"이다.
+   * 휴직 중인 사람도 재직자처럼 고를 수 있다. 상태 칸을 숨기는 곳(휴가 메일 참조)은 비워 둔다
+   */
+  absence?: EmployeeAbsence | null;
   /** "연구소 › 개발팀"(동시 소속은 쉼표로) */
   departmentPath: string;
 }
@@ -226,7 +234,9 @@ export function usePickerPeople() {
         .sort(
           (a, b) =>
             (teamOrder.get(a.departmentId ?? -1) ?? Infinity) - (teamOrder.get(b.departmentId ?? -1) ?? Infinity) ||
-            STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
+            // 같은 팀 안에서는 재직 → 휴직 → 퇴사 순
+            EMPLOYEE_STATUS_VIEW_ORDER.indexOf(employeeStatusView(a)) -
+              EMPLOYEE_STATUS_VIEW_ORDER.indexOf(employeeStatusView(b)) ||
             a.name.localeCompare(b.name, "ko"),
         )
         .map((e) => {
@@ -239,6 +249,7 @@ export function usePickerPeople() {
             departmentName: e.departmentName,
             position: e.position,
             status: e.status,
+            absence: e.absence,
             departmentPath: ids.map((id) => paths.get(id)).filter(Boolean).join(", ") || e.departmentName || "",
           };
         }),
@@ -429,11 +440,12 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
   showStatus?: boolean;
 }) {
   const [keyword, setKeyword] = useState("");
-  const [status, setStatus] = useState<"ALL" | EmployeeStatus>("ALL");
+  // 상태 거르기는 화면에 보이는 상태(재직 · 휴직 · 퇴사)로: 재직을 고르면 휴직 중인 사람은 빠진다
+  const [status, setStatus] = useState<"ALL" | EmployeeStatusView>("ALL");
   const visible = useMemo(() => {
     const words = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return people.filter((p) => {
-      if (status !== "ALL" && p.status !== status) return false;
+      if (status !== "ALL" && employeeStatusView(p) !== status) return false;
       const text = `${p.name} ${p.departmentPath} ${p.departmentName ?? ""} ${p.position ?? ""}`.toLowerCase();
       return words.every((w) => text.includes(w));
     });
@@ -475,15 +487,15 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
           />
         </div>
         {showStatus && (
-          <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | EmployeeStatus)}>
+          <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | EmployeeStatusView)}>
             <SelectTrigger className="h-10 w-32 shrink-0" aria-label="상태로 거르기">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="ALL">전체 상태</SelectItem>
-              {(Object.keys(STATUS_LABEL) as EmployeeStatus[]).map((s) => (
+              {EMPLOYEE_STATUS_VIEW_ORDER.map((s) => (
                 <SelectItem key={s} value={s}>
-                  {STATUS_LABEL[s]}
+                  {EMPLOYEE_STATUS_VIEW_LABEL[s]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -553,7 +565,10 @@ export function PeoplePanel({ people, loading, selected, onChange, showStatus = 
                   <td className="truncate px-3 py-2 text-muted-foreground" title={p.position ?? undefined}>{p.position ?? "-"}</td>
                   {showStatus && (
                     <td className="px-3 py-2">
-                      <Badge variant={STATUS_VARIANT[p.status]}>{STATUS_LABEL[p.status]}</Badge>
+                      {/* 사용자 관리 목록과 같은 배지: 재직 · 휴직(마우스를 올리면 기간) · 퇴사 */}
+                      <Badge variant={EMPLOYEE_STATUS_VIEW_BADGE[employeeStatusView(p)]} title={employeeStatusTitle(p)}>
+                        {EMPLOYEE_STATUS_VIEW_LABEL[employeeStatusView(p)]}
+                      </Badge>
                     </td>
                   )}
                 </tr>

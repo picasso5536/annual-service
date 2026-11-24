@@ -44,8 +44,25 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
 
     private static final Map<Role, String> ROLE_LABELS = Arrays.stream(Role.values())
             .collect(Collectors.toMap(Function.identity(), Role::label));
-    private static final Map<EmployeeStatus, String> STATUS_LABELS = Arrays.stream(EmployeeStatus.values())
-            .collect(Collectors.toMap(Function.identity(), EmployeeStatus::label));
+    /**
+     * 목록 상태 칸에 보이는 상태. DB 상태는 재직·퇴사 둘뿐이고, 재직 중 오늘이 확정된 휴직 기간 안이면 "휴직"으로 보인다
+     * (사용자 관리 목록·사용자 엑셀과 같은 판단, docs/decisions/2026-11-17-leave-of-absence.md 결정 9).
+     * 검색어는 이 표시 이름으로 맞춘다: "휴직" → 휴직 중인 재직자, "재직" → 휴직 중이 아닌 재직자, "퇴사" → 퇴사자.
+     */
+    enum ShownStatus {
+        ACTIVE(EmployeeStatus.ACTIVE.label()),
+        ON_ABSENCE("휴직"),
+        RESIGNED(EmployeeStatus.RESIGNED.label());
+
+        private final String label;
+
+        ShownStatus(String label) {
+            this.label = label;
+        }
+    }
+
+    private static final Map<ShownStatus, String> SHOWN_STATUS_LABELS = Arrays.stream(ShownStatus.values())
+            .collect(Collectors.toMap(Function.identity(), s -> s.label));
 
     private final EntityManager em;
     private final BlindIndex blindIndex;
@@ -103,8 +120,8 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         if (!tokens.isEmpty()) {
             Join<Employee, Position> position = e.join("position", JoinType.LEFT);
             for (String token : tokens) {
-                all.add(cb.or(anyColumn(query, cb, e, department, position, texts, departments, token)
-                        .toArray(Predicate[]::new)));
+                all.add(cb.or(anyColumn(query, cb, e, department, position, texts, departments,
+                        condition.onAbsenceIds(), token).toArray(Predicate[]::new)));
             }
         }
         if (condition.departmentIds() != null && !condition.departmentIds().isEmpty()) {
@@ -140,11 +157,13 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
     /**
      * 검색 단어 하나가 목록 표의 어느 칸이든 맞는 조건들(OR 로 묶는다): 이름·이메일·직급·연락처(부분 일치. 이름·이메일·연락처는
      * 암호문이라 {@code texts} 를 자바에서 맞춰 본다), 부서(이름이 맞는 부서와 그 하위 부서 전부, 예: "연구소" → 연구소·QA·개발팀
-     * 소속), 권한·상태(코드 또는 한글 이름, 예: "팀장", "퇴사"). 공백으로 나눈 단어는 모두 맞아야 한다(예: "연구소 팀장").
+     * 소속), 권한(코드 또는 한글 이름, 예: "팀장"), 상태(화면에 보이는 이름 재직·휴직·퇴사, {@link ShownStatus}).
+     * 공백으로 나눈 단어는 모두 맞아야 한다(예: "연구소 팀장").
      */
     private static List<Predicate> anyColumn(CriteriaQuery<?> query, CriteriaBuilder cb, Root<Employee> e,
                                              Join<Employee, Department> department, Join<Employee, Position> position,
-                                             List<EmployeeText> texts, List<DepartmentNode> departments, String token) {
+                                             List<EmployeeText> texts, List<DepartmentNode> departments,
+                                             Set<Long> onAbsenceIds, String token) {
         List<Predicate> or = new ArrayList<>();
         // 직급은 이름으로(left join 이라 직급 없는 사람도 다른 칸으로는 맞는다)
         or.add(cb.like(cb.lower(position.get("name")), SearchKeywords.likePattern(token), '\\'));
@@ -163,11 +182,38 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
         if (!roles.isEmpty()) {
             or.add(hasAnyRole(query, cb, e, roles));
         }
-        Set<EmployeeStatus> statuses = SearchKeywords.codesMatching(STATUS_LABELS, token);
-        if (!statuses.isEmpty()) {
-            or.add(e.get("status").in(statuses));
-        }
+        statusMatching(cb, e, shownStatusesMatching(token), onAbsenceIds).ifPresent(or::add);
         return or;
+    }
+
+    /** 검색 단어가 표시 이름에 들어 있는 상태(예: "휴직" → 휴직, "직" → 재직·휴직). */
+    static Set<ShownStatus> shownStatusesMatching(String token) {
+        return SearchKeywords.codesMatching(SHOWN_STATUS_LABELS, token);
+    }
+
+    /**
+     * 화면 상태가 이 중 하나인 직원 조건. 휴직은 DB 상태가 재직이고 오늘 휴직 중인 사람({@code onAbsenceIds}. 퇴사자는 그 안에
+     * 있어도 퇴사)이라, 재직만 고르면 휴직 중인 사람을 빼고 휴직만 고르면 그 사람들만 남긴다. 맞는 상태가 없거나, 휴직만 골랐는데
+     * 오늘 휴직 중인 사람이 없으면 상태 조건은 붙이지 않는다(다른 칸으로만 찾는다).
+     */
+    private static Optional<Predicate> statusMatching(CriteriaBuilder cb, Root<Employee> e, Set<ShownStatus> shown,
+                                                      Set<Long> onAbsenceIds) {
+        Set<Long> absent = onAbsenceIds == null ? Set.of() : onAbsenceIds;
+        List<Predicate> or = new ArrayList<>();
+        if (shown.contains(ShownStatus.RESIGNED)) {
+            or.add(cb.equal(e.get("status"), EmployeeStatus.RESIGNED));
+        }
+        boolean active = shown.contains(ShownStatus.ACTIVE);
+        boolean onAbsence = shown.contains(ShownStatus.ON_ABSENCE);
+        Predicate employed = cb.equal(e.get("status"), EmployeeStatus.ACTIVE);
+        if (active && (onAbsence || absent.isEmpty())) {
+            or.add(employed);
+        } else if (active) {
+            or.add(cb.and(employed, cb.not(e.get("id").in(absent))));
+        } else if (onAbsence && !absent.isEmpty()) {
+            or.add(cb.and(employed, e.get("id").in(absent)));
+        }
+        return or.isEmpty() ? Optional.empty() : Optional.of(cb.or(or.toArray(Predicate[]::new)));
     }
 
     /**
