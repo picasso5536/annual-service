@@ -684,7 +684,7 @@
     <p>팀장은 맡은 팀만 받지만, 인사관리자는 회사 전체를 받습니다.</p>
     <figure class="shot"><a href="images/hr-admin/reports-usage.png"><img src="images/hr-admin/reports-usage.png" width="1680" height="900" loading="lazy" alt="리포트의 연차현황표 탭. 부서 선택과 사용자 선택 패널, 엑셀 다운로드 버튼이 있습니다."></a><figcaption>연차현황표 탭</figcaption></figure>
     <ol class="steps">
-      <li>연도를 고르고, <span class="ui">부서 선택</span>이나 <span class="ui">사용자 선택</span>에서 사람을 고릅니다. 아무도 고르지 않으면 <span class="msg">전체 직원을 출력합니다.</span> 이때는 <strong>퇴사자도 함께 나옵니다.</strong> 부서를 골라도 그 부서의 퇴사자가 함께 체크됩니다. 재직자만 뽑으려면 아무도 고르지 않은 상태에서 <span class="ui">사용자 선택</span>의 상태 거르기를 <span class="ui">재직</span>으로 바꾸고 <span class="ui">전체 선택</span>을 누르세요. 상태 거르기는 목록에 보이는 사람만 바꿀 뿐 이미 체크된 사람을 빼지는 않으니, 이미 체크된 퇴사자는 체크를 직접 풉니다.</li>
+      <li>연도를 고르고, <span class="ui">부서 선택</span>이나 <span class="ui">사용자 선택</span>에서 사람을 고릅니다. 아무도 고르지 않으면 <span class="msg">전체 직원을 출력합니다.</span> 이때는 <strong>퇴사자도 함께 나옵니다.</strong> 부서를 골라도 그 부서의 퇴사자가 함께 체크됩니다. 재직자만 뽑으려면 아무도 고르지 않은 상태에서 <span class="ui">사용자 선택</span>의 상태 거르기를 <span class="ui">재직</span>으로 바꾸고 <span class="ui">전체 선택</span>을 누르세요. 상태 칸과 거르기는 사용자 관리 목록처럼 <span class="ui">재직</span>·<span class="ui">휴직</span>·<span class="ui">퇴사</span>로 나뉘어, <span class="ui">재직</span>에는 오늘 휴직 중인 사람이 들지 않습니다. 휴직 중인 사람도 넣으려면 거르기를 <span class="ui">휴직</span>으로 바꿔 <span class="ui">전체 선택</span>을 한 번 더 누릅니다. 상태 거르기는 목록에 보이는 사람만 바꿀 뿐 이미 체크된 사람을 빼지는 않으니, 이미 체크된 퇴사자는 체크를 직접 풉니다.</li>
       <li><span class="ui">엑셀 다운로드</span>를 누르고 사유를 적어 내려받습니다. 비밀번호 메일 규칙은 <a href="#s10">10-7</a>과 같습니다.</li>
     </ol>
     <p>엑셀은 연도 요약 시트와 직원별 시트로 되어 있습니다. 직원별 시트에는 그 연차 기간과 겹치는 승인된 휴직이 <strong>휴직 내역</strong> 표로 따로 나옵니다(사유는 넣지 않음). 엑셀 리포트를 뽑을 때 시스템관리자 계정은 자동으로 제외됩니다.</p>
@@ -725,7 +725,7 @@
 
   <div class="card">
     <h3><span class="sub-num">10-1</span> 사용자 목록</h3>
-    <p><span class="ui">운영</span> › <span class="ui">시스템 관리</span>의 두 번째 메뉴에서 <span class="ui">사용자 관리</span>를 누르면 퇴사자를 포함한 모든 계정이 나옵니다. 상태는 <span class="ui">재직</span>·<span class="ui">휴직</span>·<span class="ui">퇴사</span>입니다. 오늘이 확정된 휴직 기간 안인 재직자는 주황색 <span class="ui">휴직</span>으로 보이고, 마우스를 올리면 휴직 기간이 나옵니다. 결재 대기 중인 휴직은 아직 <span class="ui">재직</span>이고, 퇴사자는 휴직 기록이 있어도 <span class="ui">퇴사</span>입니다. 검색창에는 이름·이메일·부서·직급·권한·상태를 넣을 수 있고, <span class="ui">부서</span>로 거를 수도 있습니다.</p>
+    <p><span class="ui">운영</span> › <span class="ui">시스템 관리</span>의 두 번째 메뉴에서 <span class="ui">사용자 관리</span>를 누르면 퇴사자를 포함한 모든 계정이 나옵니다. 상태는 <span class="ui">재직</span>·<span class="ui">휴직</span>·<span class="ui">퇴사</span>입니다. 오늘이 확정된 휴직 기간 안인 재직자는 주황색 <span class="ui">휴직</span>으로 보이고, 마우스를 올리면 휴직 기간이 나옵니다. 결재 대기 중인 휴직은 아직 <span class="ui">재직</span>이고, 퇴사자는 휴직 기록이 있어도 <span class="ui">퇴사</span>입니다. 검색창에는 이름·이메일·부서·직급·권한·상태를 넣을 수 있고, <span class="ui">부서</span>로 거를 수도 있습니다. 상태는 보이는 그대로 찾습니다. <span class="msg">휴직</span>을 넣으면 휴직 중인 사람만, <span class="msg">재직</span>을 넣으면 휴직 중인 사람을 뺀 재직자만 나옵니다.</p>
     <figure class="shot"><a href="images/hr-admin/employees.png"><img src="images/hr-admin/employees.png" width="1680" height="900" loading="lazy" alt="사용자 관리 화면. 위에 엑셀 등록, 내보내기, 사용자 추가 버튼이 있고, 표에 이름, 이메일, 부서, 권한, 상태, 관리 열이 있습니다."></a><figcaption>사용자 관리 화면</figcaption></figure>
     <p><span class="ui">관리</span> 열의 아이콘은 왼쪽부터 <span class="ui">수정</span>(연필), <span class="ui">재설정 메일 발송</span>(열쇠), <span class="ui">퇴사 처리</span>(빨간 사람)입니다. 퇴사자 줄에는 <span class="ui">복원</span>이 나옵니다. 아이콘에 마우스를 올리면 이름이 보입니다.</p>
   </div>

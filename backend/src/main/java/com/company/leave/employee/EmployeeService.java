@@ -8,6 +8,7 @@ import com.company.leave.auth.password.PasswordResetService;
 import com.company.leave.auth.password.TemporaryPasswordGenerator;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
+import com.company.leave.common.search.SearchKeywords;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
@@ -106,6 +107,8 @@ public class EmployeeService {
     /**
      * 사용자 목록. 각 줄에 오늘 들어 있는 확정된 휴직의 기간을 함께 싣는다(화면의 "휴직" 표시). 휴직 조회는 페이지 크기와 상관없이
      * 쿼리 한 번이다(오늘 휴직 중인 사람 전체를 읽어 이 페이지 사람에 붙인다).
+     * <p>검색어가 있으면 그 한 번을 검색 전에 해서, 검색어 "휴직"·"재직"이 화면 상태대로 갈리게 같은 결과를 검색 조건에도 넘긴다
+     * (휴직 = 재직 중 오늘 확정된 휴직 기간 안, 결정 9).
      */
     @Transactional(readOnly = true)
     public Page<EmployeeResponse> search(EmployeeSearchCondition condition, Pageable pageable) {
@@ -113,12 +116,17 @@ public class EmployeeService {
         if (scope != null) {                       // 비관리자(팀장): 담당 부서로 제한, 그 팀장보다 위에 있는 사람은 뺀다
             condition = condition.withScope(scope.departmentIds(), scope.superiorIds());
         }
+        Map<Long, ApprovedAbsenceSpan> absences = null;
+        if (!SearchKeywords.tokens(condition.keyword()).isEmpty()) {
+            absences = absenceLookup.approvedAbsencesToday();
+            condition = condition.withOnAbsence(Set.copyOf(absences.keySet()));
+        }
         Page<Employee> page = employeeRepository.search(condition, pageable);
         if (page.isEmpty()) {
             return page.map(EmployeeResponse::from);
         }
-        Map<Long, ApprovedAbsenceSpan> absences = absenceLookup.approvedAbsencesToday();
-        return page.map(e -> EmployeeResponse.from(e, absenceOf(absences.get(e.getId()))));
+        Map<Long, ApprovedAbsenceSpan> spans = absences != null ? absences : absenceLookup.approvedAbsencesToday();
+        return page.map(e -> EmployeeResponse.from(e, absenceOf(spans.get(e.getId()))));
     }
 
     @Transactional(readOnly = true)

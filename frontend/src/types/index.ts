@@ -139,6 +139,41 @@ export interface EmployeeAbsence {
   endDate: string;
 }
 
+/**
+ * 화면에 보이는 직원 상태: 재직 · 휴직 · 퇴사. DB 상태는 재직·퇴사 둘뿐이고, 재직 중 오늘이 확정된 휴직 기간 안이면 휴직이다.
+ * 퇴사자는 휴직 기록이 있어도 퇴사(서버도 absence 를 비운다). 사용자 관리 목록·리포트 직원 고르기·사용자 엑셀이 같은 판단이고,
+ * 서버 사용자 검색어 "재직"·"휴직"·"퇴사"도 이 표시대로 찾는다(docs/decisions/2026-11-17-leave-of-absence.md 결정 9)
+ */
+export type EmployeeStatusView = EmployeeStatus | "ON_ABSENCE";
+
+export const EMPLOYEE_STATUS_VIEW_LABEL: Record<EmployeeStatusView, string> = {
+  ACTIVE: "재직",
+  ON_ABSENCE: "휴직",
+  RESIGNED: "퇴사",
+};
+
+/** 상태 배지 색: 재직 초록 · 휴직 주황(경고색) · 퇴사 테두리 */
+export const EMPLOYEE_STATUS_VIEW_BADGE: Record<EmployeeStatusView, "success" | "warning" | "outline"> = {
+  ACTIVE: "success",
+  ON_ABSENCE: "warning",
+  RESIGNED: "outline",
+};
+
+/** 상태 정렬·거르기 순서: 재직 → 휴직 → 퇴사 */
+export const EMPLOYEE_STATUS_VIEW_ORDER: EmployeeStatusView[] = ["ACTIVE", "ON_ABSENCE", "RESIGNED"];
+
+export function employeeStatusView(e: { status: EmployeeStatus; absence?: EmployeeAbsence | null }): EmployeeStatusView {
+  if (e.status === "RESIGNED") return "RESIGNED";
+  return e.absence ? "ON_ABSENCE" : "ACTIVE";
+}
+
+/** 휴직 배지에 마우스를 올리면 보이는 글: "휴직 중: 2026-10-01 ~ 2026-12-31". 휴직이 아니면 undefined */
+export function employeeStatusTitle(e: { status: EmployeeStatus; absence?: EmployeeAbsence | null }): string | undefined {
+  return employeeStatusView(e) === "ON_ABSENCE" && e.absence
+    ? `휴직 중: ${e.absence.startDate} ~ ${e.absence.endDate}`
+    : undefined;
+}
+
 /** 사용자 엑셀 일괄 등록 결과(EmployeeExcelService.ImportResult) */
 export interface EmployeeImportResult {
   /** 등록한 사람 전부(퇴사자로 등록한 사람 포함) */

@@ -267,6 +267,27 @@ class EmployeeSearchIntegrationTest {
         assertThat(names(keyword("퇴사"))).containsExactly("최지훈");
     }
 
+    // 결정 9: 상태 칸은 재직 · 휴직 · 퇴사로 보인다. 검색어도 화면대로 "휴직"은 오늘 휴직 중인 재직자만, "재직"은 그 사람을 뺀
+    // 재직자만 찾아야 한다(고친 버그: "휴직"은 아무도 못 찾고 "재직"에 휴직자가 섞였다). 휴직자 집합은 서비스가 넘긴다.
+    @Test
+    @DisplayName("\"휴직\"은 오늘 휴직 중인 재직자만, \"재직\"은 그 사람을 뺀 재직자만 찾는다")
+    void keywordSeparatesOnAbsenceFromActive() {
+        // given: 이서연이 오늘 휴직 중(서비스가 넘기는 휴직자 집합)
+        Set<Long> onAbsence = Set.of(seoyeon);
+
+        // when: "휴직"·"재직"·"퇴사"로 검색, 휴직자가 없을 때 "휴직"으로 검색
+        List<String> absent = names(keyword("휴직").withOnAbsence(onAbsence));
+        List<String> active = names(keyword("재직").withOnAbsence(onAbsence));
+        List<String> resigned = names(keyword("퇴사").withOnAbsence(onAbsence));
+        List<String> nobodyAbsent = names(keyword("휴직"));
+
+        // then: 휴직은 이서연만, 재직은 이서연을 뺀 재직자 전부, 퇴사는 그대로, 휴직자가 없으면 아무도 없다
+        assertThat(absent).containsExactly("이서연");
+        assertThat(active).containsExactlyInAnyOrder(ADMIN, "오세영", "강도윤", "정민수", "박현우", "한지민", "윤하늘");
+        assertThat(resigned).containsExactly("최지훈");
+        assertThat(nobodyAbsent).isEmpty();
+    }
+
     // 단어끼리는 AND 다. OR 로 바뀌면 "개발본부 팀장"에 영업팀 사람까지 섞인다.
     @Test
     @DisplayName("여러 단어는 모두 맞아야 한다")
