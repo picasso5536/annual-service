@@ -131,7 +131,7 @@ cd frontend; npm ci; cd ..
 | 1 | PC 의 Docker 가 서버와 같은 `linux/amd64` 인지 확인 |
 | 2 | `frontend\node_modules` 가 있는지 확인 |
 | 3 | jar 만들기(`gradlew.bat :backend:bootJar` → `backend\app.jar`, 화면 포함) |
-| 4 | 백엔드 이미지(jar 포함)·웹 이미지(Caddy + Caddyfile)를 만들고, DB 이미지(`postgres:16-alpine`)를 받음 |
+| 4 | 백엔드 이미지(jar 포함)·웹 이미지(Caddy + Caddyfile)를 만들고, DB 이미지(`postgres:16-alpine`)를 받음. 두 이미지는 `docker build --pull` 로 만들어, 바탕 이미지(`eclipse-temurin:21-jre-jammy`·`caddy:2.8-alpine`)의 보안 수정판을 매번 새로 받음. 백엔드 이미지는 DB 백업 프로그램을 PostgreSQL 공식 저장소(PGDG)에서 받으며, 그 저장소 서명 키의 지문이 정해 둔 값과 다르면 멈춤(18장) |
 | 5 | 이미지 세 개를 `images.tar` 로 저장하고, compose 파일·설치 스크립트를 리눅스 줄 끝(LF)으로 넣음 |
 | 6 | `annual-leave-release.tar` 하나로 묶고(폴더 755·파일 644·주인 root), 다시 읽어 권한·주인·크기가 맞는지(멈춤)·소스가 섞였는지(경고)·`backups/`·`secrets/`·`.env` 가 들어갔는지(멈춤) 검사 |
 
@@ -224,7 +224,7 @@ ls -l annual-leave                   # images.tar · docker-compose.prod.yml · 
 - **설치 폴더는 `/home/annual-leave/annual-leave` 입니다.** `.env`·`secrets/`·`backups/` 도 이 안에 생깁니다.
 - 설치 폴더 이름 `annual-leave` 는 바꾸지 않고, 설치한 뒤에는 옮기지 않습니다. Docker 가 DB 볼륨 이름(`annual-leave_pgdata`)을 폴더 이름에서 만들기 때문에, 이름이 바뀌면 기존 DB 를 찾지 못합니다.
 - 압축은 반드시 `/home/annual-leave` 에서 풉니다. 이미 있는 사용자 홈 위에 `tar xf … -C /home` 처럼 풀면 묶음의 `annual-leave/` 가 그 홈 폴더 자체에 겹쳐 풀립니다. root 의 `cd ~` 는 `/root` 이므로 `~` 에서 풀지 않습니다.
-- `/home/annual-leave` 도 root 소유·755 여야 합니다(2장에서 root 가 `mkdir` 로 만들면 그렇게 됨). 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 `install.sh`·`setup.sh` 가 멈춥니다.
+- `/home/annual-leave` 도 root 소유·755 여야 합니다(2장에서 root 가 `mkdir` 로 만들면 그렇게 됨). 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 `install.sh`·`setup.sh` 가 멈춥니다. 스크립트는 설치 폴더의 바로 위 폴더를 보므로, 예전 설치 폴더에서 새 버전으로 바꾸는 경우(16장 경우 2)에는 그 위 폴더가 같은 조건이어야 합니다. 바로잡기: `chown root:root /home/annual-leave && chmod 755 /home/annual-leave`.
 
 **예전 묶음을 이미 푼 서버** — 2026-11-20 전에 만든 묶음을 옵션 없이 `tar xf` 로 풀었으면 설치 폴더가 `drwxrwxrwx`, 파일이 `-rw-rw-rw-` 로 남아 있습니다. 서버에 root 말고 다른 계정이 있으면 그 계정이 파일을 고치지 않았는지 먼저 확인하고(걱정되면 새 묶음을 위 명령으로 다시 풀어 덮어씀), root 로 바로잡습니다.
 ```bash
@@ -367,7 +367,7 @@ MAIL_PORT=<포트>
 공공데이터포털 한국천문연구원 특일 정보 API(`getRestDeInfo`)로 공휴일을 `holidays` 표에 넣습니다. **폐쇄망에서는 이 API 에 닿지 않으므로 키를 비워 둡니다.** 그러면 10-3 의 고정 양력 공휴일 8일이 들어갑니다.
 - 키를 쓸 때는 공공데이터포털에서 발급받은 **Decoding 키**를 씁니다(Encoding 키를 넣으면 이중 인코딩 오류가 납니다). 키는 `secrets/holiday_api_key` 에 암호문으로 두며, 넣기·바꾸기는 `bash setup.sh encrypt-config` 입니다(11-2).
 - 키가 있으면 매일 00:10(Asia/Seoul)에 올해·내년 공휴일을 받아 오고, **시스템 관리 › 공휴일** 탭에서 연도별 조회와 수동 동기화도 할 수 있습니다.
-- 매일 도는 작업 순서(Asia/Seoul): 00:10 공휴일 동기화 → 00:20 이벤트 로그 연도 칸 준비(올해·내년 칸이 없으면 만듦) → 01:00 연차 부여·재계산(기본값. 시스템 관리 › 연차 정책 탭에서 시각을 바꿀 수 있음) → 09:00 연차 촉진 자동 발송(시스템 관리 › 촉진 · 미사용 › 자동 설정에서 켰을 때만).
+- 매일 도는 작업 순서(Asia/Seoul): 00:10 공휴일 동기화 → 00:20 이벤트 로그 연도 칸 준비(올해·내년 칸이 없으면 만듦) → 01:00 연차 부여·재계산(기본값. 시스템 관리 › 연차 정책 탭에서 시각을 바꿀 수 있음) → 02:00 자동 백업(기본값으로 켜져 있음. 시스템 관리 › 백업에서 끄거나 시각을 바꿀 수 있음) → 04:30 비밀번호 재설정 링크 정리(쓴 링크와 기한이 지난 링크만 지움) → 09:00 연차 촉진 자동 발송(시스템 관리 › 촉진 · 미사용 › 자동 설정에서 켰을 때만).
 - 올해 공휴일이 하나도 없으면 앱이 시작할 때도 한 번 채웁니다. 키가 비어 있으면 올해 고정 양력 공휴일 8일 중 빠진 날짜가 있을 때도 시작할 때 채웁니다. 키가 있고 올해 공휴일이 이미 있으면 시작할 때 API 를 부르지 않습니다.
 - 새 공휴일이 이미 신청된 휴가 기간에 걸리면 차감 일수를 자동 재계산해 잔액을 돌려주고 직원에게 알립니다(기간 전체가 공휴일이면 자동 취소). psql 로 직접 넣은 날짜는 다시 계산하지 않습니다(10-3).
 - 키가 비어 있고 올해 고정 공휴일 8일이 모두 있으면 00:10 작업은 건너뜁니다(자동화 탭 "건너뜀(올해 고정 공휴일은 모두 있음)").
@@ -571,6 +571,7 @@ postgres 공식 이미지는 DB 이름·사용자·비밀번호를 **데이터 �
   - 볼륨이 이미 있으면 안을 봅니다: 초기화가 끝났으면 건너뛰고, 비어 있으면 그 볼륨에 만들고, **반쯤 만들어졌으면 아무것도 지우지 않고 멈춥니다**(18장). 상태를 확인하지 못했을 때(postgres 이미지가 없거나 Docker 가 응답하지 않음)도 멈추고 "DB 볼륨(…)의 상태를 확인하지 못했습니다"를 띄웁니다. `docker images` 에 postgres 이미지가 있는지 확인한 뒤 다시 실행합니다.
   - 한계: 초기화의 앞부분이 끝난 뒤 DB·사용자를 만드는 중에 끊긴 볼륨은 "초기화됨"으로 보입니다. 이때는 앱이 DB 에 접속하지 못하니 아래처럼 볼륨을 지우고 `init-db` 를 다시 합니다.
 - 볼륨이 빈 채로 `docker compose … up -d` 를 하면 postgres 가 `Database is uninitialized and superuser password is not specified` 로 멈춥니다(암호문으로 DB 를 만들지 않게 일부러 그렇게 둠). 그때는 `bash setup.sh init-db` 를 실행합니다.
+  - 이 상태의 `leave-postgres` 는 재시작 정책 때문에 멈췄다 켜지기를 되풀이합니다. `setup.sh` 는 빈 볼륨에 DB 를 만들기 전에 그 볼륨을 붙인 컨테이너(`leave-postgres`)를 먼저 멈추고 지워, 두 postgres 가 같은 데이터 폴더를 함께 열지 않게 합니다("DB 볼륨(…)을 붙이고 있던 컨테이너(leave-postgres)를 멈추고 지웠습니다"). 빈 볼륨이라 지워지는 데이터는 없고, DB 를 만든 뒤 `docker compose -f docker-compose.prod.yml up -d` 가 다시 만듭니다.
 - **볼륨을 다시 만들 때(재설치·볼륨 손상·DB 를 통째로 새로 시작):**
   ```bash
   # [서버] 설치 폴더에서
@@ -755,17 +756,28 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 - 2026-11-12 이전에 만든 백업을 이 방법으로 넣으면 앱이 켜지지 않습니다(Flyway 가 V1 체크섬이 다르다고 멈춤). 이런 백업은 쓰지 말고, 이미 넣었다면 2)에서 만든 파일로 같은 순서를 반복합니다.
 
 ### (선택) 로컬 테스트 데이터 옮기기
+> 검증용 서버에만 씁니다. **운영 서버에는 쓰지 않습니다.** 로컬 테스트 데이터와 테스트 계정이 운영 DB 에 섞입니다.
 > 로컬 DB 의 개인정보 칸은 로컬 키(`backend/application-secret.yml` 의 `app.crypto.key`)로 암호화되어 있습니다. 서버의 `secrets/master_key` 가 그 키와 같지 않으면 옮긴 데이터의 개인정보 칸을 읽지 못합니다.
+> 덤프는 평문 SQL 파일입니다(비밀번호 해시·부서·휴가 기록 등). 위 백업처럼 로그인 세션 표는 내용을 빼고, 서버에 옮기자마자 root 만 읽는 파일(600)로 바꾸며, DB 에 넣은 뒤에는 서버와 PC 의 파일을 모두 지웁니다.
 
 ```powershell
-# [PC]
+# [PC] -f 로 파일에 바로 쓴다(PowerShell 5.1 에서 > 로 받으면 파일 인코딩이 바뀌어 psql 이 읽지 못함)
 $env:PGPASSWORD='leave1234'
-& "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" -U leave -h localhost annual_leave > "$env:USERPROFILE\Desktop\leave_dump.sql"
+& "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" -U leave -h localhost `
+  --exclude-table-data=spring_session --exclude-table-data=spring_session_attributes `
+  -f "$env:USERPROFILE\Desktop\leave_dump.sql" annual_leave
+Remove-Item Env:PGPASSWORD
 scp "$env:USERPROFILE\Desktop\leave_dump.sql" root@<서버 IP>:/home/annual-leave/   # root 접속이 막혀 있으면 4장처럼 옮김
 ```
 ```bash
 # [서버] DB 가 비어 있을 때 권장
-cat /home/annual-leave/leave_dump.sql | docker exec -i leave-postgres psql -U leave -d annual_leave
+chmod 600 /home/annual-leave/leave_dump.sql          # 옮기자마자 root 만 읽게
+docker exec -i leave-postgres psql -U leave -d annual_leave < /home/annual-leave/leave_dump.sql
+rm -f /home/annual-leave/leave_dump.sql              # 넣은 뒤 지움
+```
+```powershell
+# [PC] 서버에 넣은 뒤 PC 의 파일도 지움
+Remove-Item "$env:USERPROFILE\Desktop\leave_dump.sql"
 ```
 
 ---
@@ -887,6 +899,7 @@ docker exec leave-postgres psql -U <사용자> -d <DB이름> -Atc "SELECT checks
 
 **③ 예전 설치 폴더에서 새 버전으로 바꾸기** — 12-1 순서대로 하되 아래만 다릅니다.
 - ①·④의 `/home/annual-leave` 대신 예전 설치 폴더의 한 단계 위(`$OLD/..`, 예: `/home/annual-leave_bak`)에 새 묶음을 두고 풉니다. 예전 설치 폴더 이름은 `annual-leave` 그대로 둡니다. DB 볼륨 이름이 폴더 이름에서 나옵니다.
+  - 그 한 단계 위 폴더(`$OLD/..`)도 6장의 `/home/annual-leave` 와 같이 root 소유이고 그룹·다른 사람 쓰기 권한이 없어야 합니다. `install.sh`·`setup.sh` 는 설치 폴더의 바로 위 폴더가 그렇지 않으면 "설치 폴더를 품은 폴더(…)의 주인이 root 가 아니거나 다른 계정이 쓸 수 있어 멈춥니다"로 아무것도 바꾸지 않고 멈춥니다. 풀기 전에 `ls -ld "$OLD/.."` 가 `drwxr-xr-x … root root` 인지 보고, 아니면 다른 계정이 그 안을 바꾸지 않았는지 확인한 뒤 `chown root:root "$OLD/.." && chmod 755 "$OLD/.."` 로 바로잡습니다. 다른 계정의 홈 폴더처럼 주인을 바꾸면 안 되는 폴더이면 바꾸지 말고 서버 관리자와 설치 위치를 먼저 정합니다.
 - ②의 화면 백업을 만들 수 없으면 경우 1 ① 덤프로 대신합니다.
 - ③의 이름표는 새 이미지를 이미 넣었으면(`install.sh` 를 실행했으면) `latest` 가 새 이미지입니다. 이때는 예전 컨테이너의 이미지 ID 에 붙입니다.
   ```bash
@@ -938,6 +951,7 @@ ufw enable
 ```
 
 - 5432(DB)·8080(백엔드)은 외부에 열지 않습니다. 기본 구성에서 두 포트는 컨테이너 안에서만 쓰이고 서버 밖으로 열려 있지 않습니다.
+- Docker 가 연 포트(`docker-compose.prod.yml` 의 80·443)는 ufw 규칙보다 먼저 처리되어 ufw 로 막거나 좁혀지지 않습니다(위에서 `ufw allow 443/tcp` 를 빼도 443 은 열려 있습니다). 접속할 수 있는 주소를 좁히려면 iptables 의 `DOCKER-USER` 체인에 규칙을 넣거나, `docker-compose.prod.yml` 의 `ports` 에 받을 주소를 적습니다(예: `"<서버의 사내망 IP>:80:80"`). compose 파일은 새 버전 묶음을 풀 때 덮어써지므로(12-1) 고쳤으면 다시 고칩니다.
 
 ### 17-3. 보안 업데이트와 로그인 공격 막기
 
@@ -993,6 +1007,8 @@ ufw enable
 ### 옮기기와 설치 스크립트
 | 증상 | 원인 / 조치 |
 |------|------------|
+| PC 의 `package-deploy.ps1` 이 백엔드 이미지 만들기에서 "PGDG 서명 키 지문이 예상과 다릅니다(받은 값: …)"로 멈춤 | PostgreSQL 공식 저장소(PGDG)가 서명 키를 바꿨거나, 받은 키 파일이 바뀌었습니다. 결과 파일은 만들어지지 않습니다. `https://www.postgresql.org/download/linux/ubuntu/` 의 "Verify the key" 에 실린 지문이 "받은 값"과 같은지 확인하고, 같을 때만 `backend/Dockerfile`(`Dockerfile.source` 도)의 `PGDG_KEY_FINGERPRINT` 값을 새 지문으로 고친 뒤 다시 만듭니다. 다르면 고치지 않고 개발 담당자에게 알립니다 |
+| PC 의 `package-deploy.ps1` 이 "백엔드 이미지 만들기"·"웹 이미지 만들기"에서 멈춤 | `--pull` 로 바탕 이미지를 매번 새로 받으므로 PC 가 인터넷(Docker Hub)에 닿아야 합니다. Docker Desktop 이 켜져 있는지, 인터넷 연결을 확인하고 다시 실행합니다 |
 | 묶음 풀기(6장의 `tar`)가 `unexpected EOF` 로 멈춤 | 옮기는 도중 파일이 잘렸습니다. 서버의 `ls -l` 크기와 PC 의 파일 크기를 비교하고 4장대로 다시 옮깁니다 |
 | "images.tar 를 Docker 에 넣지 못했습니다"로 멈춤 | `images.tar` 가 깨졌을 수 있습니다(스크립트는 이때 파일을 지우지 않음). 설치 묶음을 다시 옮겨 6장부터 다시 합니다 |
 | "이미지가 없습니다: …"로 멈춤 | `images.tar` 가 빠졌거나 Docker 에 넣지 못했습니다. PC 에서 만든 설치 묶음을 다시 옮겨 풀고 다시 실행합니다 |
@@ -1014,7 +1030,7 @@ ufw enable
 ### 켜기와 설정
 | 증상 | 원인 / 조치 |
 |------|------------|
-| postgres 가 "superuser password is not specified" 로 멈춤 | DB 볼륨이 비어 있습니다. `bash setup.sh init-db` 로 만든 뒤 `up -d` 로 켭니다(11-4) |
+| postgres 가 "superuser password is not specified" 로 멈춤 | DB 볼륨이 비어 있습니다. `bash setup.sh init-db` 로 만든 뒤 `up -d` 로 켭니다(11-4). 멈췄다 켜지기를 되풀이하는 `leave-postgres` 는 `setup.sh` 가 DB 를 만들기 전에 멈추고 지웁니다 |
 | 백엔드가 켜지지 않고 로그에 "암호화된 설정(ENC)…" / "…의 암호화 값(ENC)을 풀지 못했습니다" | 로그에 나온 설정 이름의 값이 다른 마스터 키로 만들어졌거나 잘렸습니다. `secrets/master_key` 가 그 값을 만들 때의 키인지 확인하고, 아니면 `encrypt-config` 로 다시 넣습니다(11-2, 11-3) |
 | `secret file … master_key not found` 로 켜지지 않음 | 2026-11-12 전 설치입니다. 설치 폴더에서 `bash setup.sh` 를 실행하면 `data_key` 와 같은 값으로 `master_key` 를 만듭니다(11-1) |
 | DB 연결 실패 | `bash setup.sh decrypt-config` 로 `db_password`·`POSTGRES_USER`·`POSTGRES_DB` 가 DB 를 만들 때 값과 같은지 확인합니다(11-2). DB 비밀번호는 DB 를 처음 만들 때만 정해지므로, 나중에 파일만 바꿨다면 11-1 대로 맞춥니다 |
