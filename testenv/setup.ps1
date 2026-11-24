@@ -134,10 +134,12 @@ if (-not $ready) { Fail "3분 안에 서버가 뜨지 않았습니다. 로그: d
 # ---- 테스트 데이터(-Seed 이고 admin 말고 아무도 없을 때만) ----
 $count = docker compose -f $compose exec -T postgres psql -U leave -d annual_leave -Atc "SELECT count(*) FROM employees"
 $initialLogin = docker compose -f $compose exec -T postgres psql -U leave -d annual_leave -Atc "SELECT count(*) FROM employees WHERE system_account AND password_change_required"
+$seeded = $false
 if ($Seed -and [int]$count -le 1 -and [int]$initialLogin -eq 1) {
   Write-Host "== 테스트 데이터 넣기(-Seed) =="
   & (Join-Path $here "seed.ps1")
   if ($LASTEXITCODE -ne 0) { Fail "테스트 데이터 일부가 들어가지 않았습니다(위 [FAIL] 참고)" }
+  $seeded = $true
 }
 
 Write-Host ""
@@ -147,7 +149,11 @@ if ($Lan -or $LanIp) {
   Write-Host "  ※ 사내망에 열려 있습니다(테스트 계정 비밀번호가 모두 같음). 끝나면 -Lan 없이 다시 실행해 닫으세요." -ForegroundColor Yellow
 }
 Write-Host "  받은 메일 http://localhost:8025"
-if ($Seed) {
+if ($Seed -and -not $seeded) {
+  # 데이터가 있거나 첫 로그인을 마친 DB 에는 넣지 않는다(지금 데이터를 지키려고)
+  Write-Host "  -Seed     이 DB 는 빈 DB 가 아니라 테스트 데이터를 넣지 않았습니다(-Seed 는 -Reset 과 함께 쓰세요)" -ForegroundColor Yellow
+}
+if ($seeded) {
   Write-Host "  계정      로그인 전에 testenv\README.md 를 먼저 읽으세요(테스트 계정·비밀번호, 관리 계정은 sysop)" -ForegroundColor Yellow
 } elseif ([int]$initialLogin -eq 1) {
   Write-Host "  계정      빈 DB 입니다: 처음 관리 계정(admin)으로 로그인해 아이디·비밀번호부터 바꿉니다(처음 비밀번호는 README.md · DEPLOY.md 10장)" -ForegroundColor Yellow

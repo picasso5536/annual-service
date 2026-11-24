@@ -374,6 +374,8 @@ public class EmployeeService {
      * <p>복원은 재직자를 한 명 늘리므로 사용자 등록({@link #create})과 같이 라이선스 최대 사용자 수를 검사한다
      * (2026-11-17 사용자 결정, 전에는 퇴사·복원을 되풀이해 정원을 넘길 수 있었다). 이미 재직 중이면(관리 전용 계정은 늘 재직)
      * 인원이 바뀌지 않으므로 검사하지 않는다.</p>
+     * <p>커밋 뒤 지금 기간 연차를 바로 맞춘다(매일 부여 작업과 같은 계산). 엑셀로 퇴사자 등록한 사람은 부여 기록이 없어,
+     * 전에는 다음 날 부여 작업까지 잔여가 비어 보였다(2026-11-24 최종 점검 L4).</p>
      */
     @Transactional
     public void reactivate(Long id) {
@@ -387,6 +389,9 @@ public class EmployeeService {
             licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
         }
         employee.reactivate();
+        if (!employee.isSystemAccount()) {
+            eventPublisher.publishEvent(new EmployeeReactivatedEvent(id));
+        }
     }
 
     /** 관리자 초기화: 비밀번호를 바꾸지 않고 본인에게 재설정 링크 메일만 보낸다. */
@@ -682,5 +687,9 @@ public class EmployeeService {
 
     /** 신규 사용자 생성 이벤트 (연차 초기 부여 트리거). */
     public record EmployeeCreatedEvent(Long employeeId) {
+    }
+
+    /** 퇴사자 복원 이벤트 (지금 기간 연차를 바로 맞춘다). */
+    public record EmployeeReactivatedEvent(Long employeeId) {
     }
 }
