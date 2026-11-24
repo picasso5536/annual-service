@@ -109,8 +109,9 @@ public class LeaveTypeService {
                 EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED, LeaveRequestStatus.CANCEL_REQUESTED),
                 LocalDate.now(clock));
         if (open > 0) {
-            throw new BusinessException(ErrorCode.CONFLICT, "'" + type.getName() + "'으로 진행 중이거나 앞으로 쓸 휴가가 "
-                    + open + "건 있어 " + (modeChanged ? "차감 방식" : "단위") + "을 바꿀 수 없습니다. "
+            // 종류 이름은 관리자가 정해 받침 여부를 알 수 없으므로 이름 바로 뒤에 조사를 붙이지 않는다("'연차' 휴가 종류로")
+            throw new BusinessException(ErrorCode.CONFLICT, "'" + type.getName() + "' 휴가 종류로 진행 중이거나 앞으로 쓸 휴가가 "
+                    + open + "건 있어 " + (modeChanged ? "차감 방식을" : "단위를") + " 바꿀 수 없습니다. "
                     + "새 휴가 종류를 만들어 쓰고 이 종류는 비활성화하세요.");
         }
     }

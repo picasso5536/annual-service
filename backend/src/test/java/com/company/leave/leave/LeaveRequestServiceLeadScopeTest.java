@@ -341,6 +341,26 @@ class LeaveRequestServiceLeadScopeTest {
             assertThatCode(() -> service.assertCanViewEmployeeData(ceo.getId(), labHead.getId()))
                     .doesNotThrowAnyException();
         }
+
+        // 팀 › 팀원 현황의 "결재 대기 N건"은 맡은 범위 팀원의 대기 신청을 세고 결재 대기 화면으로 잇는다. 결재 요청 알림은
+        // 하위 팀장에게 가더라도, 상위 팀장도 같은 범위(LeadScope)로 결재할 수 있어 결재 대기 화면에 그 신청이 있어야 한다.
+        @Test
+        @DisplayName("하위 팀장이 결재 팀장인 팀원의 신청도 상위 팀장의 결재 대기에 있다")
+        void upperLeadInboxHasRequestsRoutedToSubLead() {
+            // given: 결재 경로가 플랫폼실장인 플랫폼실원·개발2파트장의 결재 대기
+            LeaveRequest staffRequest = pendingRequest(officeStaff);
+            LeaveRequest subLeadRequest = pendingRequest(partLead);
+            when(requestRepository.findForApproval(any(), any())).thenReturn(List.of(staffRequest, subLeadRequest));
+            assertThat(service.approvalRoute(officeStaff.getId()))
+                    .isEqualTo(new LeaveRequestDtos.ApprovalRoute(ApproverKind.LEAD, officeHead.getName()));
+
+            // when: 연구소장의 결재 대기 목록
+            List<LeaveRequestDtos.Response> inbox = service.pendingForApprover(labHead.getId());
+
+            // then: 두 건 모두 연구소장의 결재 대기에 있다
+            assertThat(inbox).extracting(LeaveRequestDtos.Response::id)
+                    .containsExactlyInAnyOrder(staffRequest.getId(), subLeadRequest.getId());
+        }
     }
 
     // --- L8: 본인 결재는 최상위 부서 팀장만 ---

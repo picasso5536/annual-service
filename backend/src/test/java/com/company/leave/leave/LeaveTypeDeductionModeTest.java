@@ -217,6 +217,37 @@ class LeaveTypeDeductionModeTest {
             assertThat(annual.getName()).isEqualTo("연차휴가");
         }
 
+        // 예전 문장은 이름 뒤에 "'으로", 바꿀 항목 뒤에 "을"을 붙여 "'연차'으로", "단위을"처럼 틀린 조사가 나왔다.
+        // 종류 이름은 관리자가 정하므로 조사를 이름에 붙이지 않는 문장이어야 받침이 있든 없든 맞다.
+        @Test
+        @DisplayName("진행 중 휴가 때문에 막는 안내는 종류 이름과 바꿀 항목에 맞는 조사를 쓴다")
+        void openRequestMessageUsesParticlesThatFitAnyTypeName() {
+            // given: 받침 없는 '연차'와 받침 있는 '대체휴일' 종류, 둘 다 오늘 이후까지 걸친 진행 중 휴가 1건
+            LeaveRequestRepository requests = org.mockito.Mockito.mock(LeaveRequestRepository.class);
+            LeaveType annual = new LeaveType("ANNUAL", "연차", BigDecimal.ONE, true, DayPortion.FULL,
+                    AnnualDeductionMode.DEDUCT, "#4f46e5", 1);
+            LeaveType substitute = new LeaveType("SUBSTITUTE", "대체휴일", BigDecimal.ONE, true, DayPortion.FULL,
+                    AnnualDeductionMode.NONE, "#22c55e", 9);
+            ReflectionTestUtils.setField(annual, "id", 1L);
+            ReflectionTestUtils.setField(substitute, "id", 9L);
+            when(repository.findById(1L)).thenReturn(Optional.of(annual));
+            when(repository.findById(9L)).thenReturn(Optional.of(substitute));
+            when(requests.countByLeaveTypeIdAndStatusInAndEndDateGreaterThanEqual(any(), any(), any())).thenReturn(1L);
+            lenient().when(policyService.getActivePolicy()).thenReturn(policy);
+            LeaveTypeService service = new LeaveTypeService(repository, policyService, specialRules, requests);
+
+            // when & then: 연차의 단위를 반차로 바꾸려 하면 "단위를"로 안내
+            assertThatThrownBy(() -> service.update(1L, new LeaveTypeDtos.Update("연차", BigDecimal.ONE, true,
+                    DayPortion.HALF, AnnualDeductionMode.DEDUCT, null, "#4f46e5", 1, true)))
+                    .hasMessage("'연차' 휴가 종류로 진행 중이거나 앞으로 쓸 휴가가 1건 있어 단위를 바꿀 수 없습니다. "
+                            + "새 휴가 종류를 만들어 쓰고 이 종류는 비활성화하세요.");
+            // when & then: 대체휴일의 차감 방식을 바꾸려 하면 "차감 방식을"로 안내
+            assertThatThrownBy(() -> service.update(9L, new LeaveTypeDtos.Update("대체휴일", BigDecimal.ONE, true,
+                    DayPortion.FULL, AnnualDeductionMode.DEDUCT, null, "#22c55e", 9, true)))
+                    .hasMessage("'대체휴일' 휴가 종류로 진행 중이거나 앞으로 쓸 휴가가 1건 있어 차감 방식을 바꿀 수 없습니다. "
+                            + "새 휴가 종류를 만들어 쓰고 이 종류는 비활성화하세요.");
+        }
+
         // 새 종류를 만들 때 고른 차감 방식이 응답에 그대로 나오고, 연차와 무관이면 금지 기간에도 신청할 수 있다(V29).
         @Test
         @DisplayName("새 종류를 연차와 무관으로 만든다")

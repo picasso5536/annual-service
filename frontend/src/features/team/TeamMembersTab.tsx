@@ -89,13 +89,18 @@ export default function TeamMembersTab({ colleagues = false }: { colleagues?: bo
   const [keyword, setKeyword] = useState("");
   const [search, setSearch] = useState("");
   const [departmentIds, setDepartmentIds] = useState<Set<number>>(new Set());
-  // 여러 팀을 맡은 팀장은 팀마다 따로 본다(2026-10-23 사용자 결정). 맡은 팀 이름은 자동 승인 설정 목록에서 가져온다
+  // 여러 팀을 맡은 팀장은 팀마다 따로 본다(2026-10-23 사용자 결정). 팀은 팀원 목록의 teamIds(서버가 팀원 현황 범위로 정한
+  // 맡은 부서)에서만 고르고, 자동 승인 설정 목록은 이름·순서에만 쓴다. 설정 목록에는 인사관리자에게 팀장 공석인 최상위 부서가
+  // 더해지는데, 그 부서는 팀원 현황 범위가 아니라 버튼으로 두면 빈 목록이 보였다
   const { data: settings } = useQuery({
     queryKey: ["team", "settings"],
     queryFn: teamApi.settings,
     enabled: !colleagues,
   });
-  const teams = settings?.departments ?? [];
+  const teams = useMemo(() => {
+    const memberTeamIds = new Set(data.flatMap((m) => m.teamIds ?? []));
+    return (settings?.departments ?? []).filter((t) => memberTeamIds.has(t.departmentId));
+  }, [settings, data]);
   const [teamId, setTeamId] = useState<number | null>(null);
   // "전체"와 결과가 같은 팀(다른 맡은 팀을 모두 품는 상위 팀, 관리 계정의 최상위 부서)은 버튼을 두지 않는다(2026-10-26 사용자 요청)
   const chipTeams = useMemo(

@@ -175,6 +175,39 @@ class TeamServiceMembersTest {
         assertThat(members).extracting(TeamDtos.Member::name).containsExactly("직원13");
     }
 
+    // 팀원 현황의 팀 버튼은 팀원의 teamIds 로만 만든다. 인사관리자의 설정 목록에는 팀장 공석인 최상위 부서("전체")가
+    // 더해지지만(2026-10-28 결정) 팀원 현황 범위는 맡은 부서뿐이라, 설정 목록으로 버튼을 만들면 "전체" 버튼이 두 개 생기고
+    // 두 번째는 빈 목록을 보였다. 화면이 기대는 이 차이를 고정한다.
+    @Test
+    @DisplayName("인사관리자의 설정 목록에는 공석인 최상위 부서가 있어도 팀원의 팀에는 맡은 부서만 있다")
+    void hrSettingsIncludeVacantTopButMemberTeamsOnlyLedDepartments() {
+        // given: 팀장 공석인 최상위 부서 "전체" 아래 인사팀, 인사관리자가 인사팀을 맡고 인사팀원 한 명
+        Department top = department(1L, "전체", null);
+        Department hrTeam = department(6L, "인사팀", top);
+        Employee hrLead = employee(30L, hrTeam, Role.HR_ADMIN);
+        employee(31L, hrTeam, Role.EMPLOYEE);
+        hrTeam.assignLead(hrLead);
+        when(departmentRepository.findByLeadId(30L)).thenReturn(List.of(hrTeam));
+        when(leaveRequestService.vacantTopDepartments()).thenReturn(List.of(top));
+        when(departmentRepository.findSubtreeIds(6L)).thenReturn(List.of(6L));
+        when(employeeService.employeeIdsInDepartments(Set.of(6L))).thenReturn(Set.of(30L, 31L));
+        when(employeeRepository.findAllById(any())).thenAnswer(inv -> {
+            Iterable<Long> ids = inv.getArgument(0);
+            List<Employee> found = new java.util.ArrayList<>();
+            ids.forEach(id -> found.add(employees.get(id)));
+            return found;
+        });
+
+        // when: 인사관리자가 설정과 팀원 현황을 조회
+        TeamDtos.Settings settings = service.settings(hrLead.getId());
+        List<TeamDtos.Member> members = service.members(hrLead.getId());
+
+        // then: 설정에는 인사팀과 공석인 "전체"가 있고, 팀원의 팀은 인사팀뿐이다
+        assertThat(settings.departments()).extracting(TeamDtos.DepartmentSetting::departmentId)
+                .containsExactlyInAnyOrder(6L, 1L);
+        assertThat(members).singleElement().satisfies(m -> assertThat(m.teamIds()).containsExactly(6L));
+    }
+
     // --- helpers ---
 
     /** 상위 부서를 가진 부서를 id 를 붙여 만든다. */
