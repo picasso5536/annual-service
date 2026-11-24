@@ -25,6 +25,7 @@
 .\testenv\setup.ps1              # 지금 코드로 jar 를 빌드하고 띄운다(데이터는 그대로)
 .\testenv\setup.ps1 -SkipBuild   # 빌드 없이 지난번 jar 로 띄운다
 .\testenv\setup.ps1 -Reset       # DB·백업·메일을 모두 지우고 처음부터(테스트 데이터 다시 넣음)
+.\testenv\setup.ps1 -Reset -NoSeed   # 위와 같지만 테스트 데이터 없이(서버 새 설치와 같은 빈 DB, admin 첫 로그인부터)
 docker compose -f testenv\docker-compose.yml stop      # 잠시 멈춤(데이터 유지)
 docker compose -f testenv\docker-compose.yml down -v   # 완전히 지움
 docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
@@ -59,7 +60,8 @@ docker compose -f testenv\docker-compose.yml logs -f backend   # 서버 로그
 - 새 비밀번호 규칙(2종류만 섞으면 10자 이상)에는 맞지 않습니다. 테스트 데이터를 넣을 때 DB에 직접 넣어서 로그인은 됩니다.
 - 그래서 화면에서 비밀번호를 `qwer1234`로 바꾸려고 하면 거부됩니다.
 - **관리 계정 아이디는 `admin`이 아니라 `sysop`입니다.** 새 아이디에 `admin`이 들어가면 거절되므로(2026-11-23) 예전의 `sysadmin`도 쓸 수 없습니다. 2026-11-23 전에 데이터를 넣은 testenv 는 `-Reset` 하기 전까지 그대로 `sysadmin`입니다. 처음 관리 계정(`admin` / `admin1234!`)은 첫 로그인 때 아이디와 비밀번호를 함께 바꿔야 합니다. 테스트 데이터를 넣을 때 `seed.ps1`이 이 변경을 API로 먼저 해서(`admin` → `sysop`, 잠깐 `Testenv-1234!`) 그 뒤 비밀번호만 DB에서 `qwer1234`로 맞춥니다.
-- 이 첫 로그인 화면을 직접 보려면 테스트 데이터가 없는 새 DB가 필요합니다. `-Reset`은 테스트 데이터를 다시 넣으므로 이미 `sysop`으로 바뀐 상태가 됩니다.
+- 이 첫 로그인 화면을 직접 보려면 테스트 데이터가 없는 새 DB가 필요합니다. `-Reset`은 테스트 데이터를 다시 넣으므로 이미 `sysop`으로 바뀐 상태가 됩니다. `-Reset -NoSeed`로 만들면 관리 계정은 `admin`, 직원·부서(최상위 "전체" 말고)·직급·휴가 신청은 하나도 없습니다. 부서·직급을 화면에서 만들고 사용자 엑셀로 직원을 올리는 순서를 서버 새 설치처럼 해 볼 수 있습니다. 이때 아래 테스트 계정 표는 맞지 않고, 비밀번호도 모두 `qwer1234`가 아니라 각자 메일(mailpit)로 받은 임시 비밀번호입니다.
+- `-Reset`은 백업 폴더(`backups` 볼륨)도 지웁니다. 지금 데이터로 돌아오려면 그 전에 시스템 관리 › 백업에서 백업을 만들고 "내려받기"로 PC에 받아 두세요. 새 DB에서 다시 쓰려면 `docker cp <받은 파일> annual-leave-test-backend-1:/backups/`로 넣은 뒤 백업 목록에서 복원합니다(같은 `master_key`라 풀립니다). 처음 관리 계정을 바꾸기 전 상태에서 만든 백업은 복원이 거절됩니다.
 
 | 아이디 | 이름 | 권한 | 부서 | 입사일 |
 |---|---|---|---|---|

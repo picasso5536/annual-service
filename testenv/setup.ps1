@@ -2,9 +2,10 @@
 #   .\testenv\setup.ps1              빌드하고 띄운다(데이터는 그대로)
 #   .\testenv\setup.ps1 -SkipBuild   지금 jar 그대로 띄운다
 #   .\testenv\setup.ps1 -Reset       DB·백업·메일을 모두 지우고 처음부터(테스트 데이터 다시 넣음)
+#   .\testenv\setup.ps1 -Reset -NoSeed  위와 같지만 테스트 데이터를 넣지 않는다(서버 새 설치와 같은 빈 DB: admin 첫 로그인부터)
 #   .\testenv\setup.ps1 -Lan         사내망(휴대폰·다른 PC)에도 연다. -Lan 없이 다시 실행하면 이 PC 전용으로 닫힌다
 #                                    IP 를 직접 정하려면 -LanIp 192.168.0.10
-param([switch]$SkipBuild, [switch]$Reset, [switch]$Lan, [string]$LanIp)
+param([switch]$SkipBuild, [switch]$Reset, [switch]$NoSeed, [switch]$Lan, [string]$LanIp)
 $here = $PSScriptRoot
 $root = Split-Path $here -Parent
 $compose = Join-Path $here "docker-compose.yml"
@@ -131,7 +132,9 @@ if (-not $ready) { Fail "3분 안에 서버가 뜨지 않았습니다. 로그: d
 
 # ---- 테스트 데이터(admin 말고 아무도 없을 때만) ----
 $count = docker compose -f $compose exec -T postgres psql -U leave -d annual_leave -Atc "SELECT count(*) FROM employees"
-if ([int]$count -le 1) {
+if ($NoSeed) {
+  Write-Host "== 테스트 데이터를 넣지 않습니다(-NoSeed) =="
+} elseif ([int]$count -le 1) {
   Write-Host "== 테스트 데이터 넣기 =="
   & (Join-Path $here "seed.ps1")
   if ($LASTEXITCODE -ne 0) { Fail "테스트 데이터 일부가 들어가지 않았습니다(위 [FAIL] 참고)" }
@@ -144,4 +147,8 @@ if ($Lan -or $LanIp) {
   Write-Host "  ※ 사내망에 열려 있습니다(테스트 계정 비밀번호가 모두 같음). 끝나면 -Lan 없이 다시 실행해 닫으세요." -ForegroundColor Yellow
 }
 Write-Host "  받은 메일 http://localhost:8025"
-Write-Host "  계정      로그인 전에 testenv\README.md 를 먼저 읽으세요(테스트 계정·비밀번호, 관리 계정은 sysop)" -ForegroundColor Yellow
+if ($NoSeed -and [int]$count -le 1) {
+  Write-Host "  계정      빈 DB 입니다: 처음 관리 계정(admin)으로 로그인해 아이디·비밀번호부터 바꿉니다(처음 비밀번호는 README.md · DEPLOY.md 10장)" -ForegroundColor Yellow
+} else {
+  Write-Host "  계정      로그인 전에 testenv\README.md 를 먼저 읽으세요(테스트 계정·비밀번호, 관리 계정은 sysop)" -ForegroundColor Yellow
+}
