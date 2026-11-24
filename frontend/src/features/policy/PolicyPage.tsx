@@ -1070,7 +1070,7 @@ export function RulesTab() {
           <div className="flex-1 overflow-hidden rounded-md border">
           <RuleTable rows={awards.map((a) => ({ id: a.id, cells: [`${a.years}년`, `${a.bonusDays}일`, a.name ?? "-"], values: [a.years, a.bonusDays, a.name] }))}
             containerClassName={TABLE_FIXED_BOX}
-            headers={["근속", "포상", "명칭"]} onDelete={async (id) => {
+            headers={["근속", "포상", "명칭"]} deleting={delAward.isPending} onDelete={async (id) => {
               const ok = await confirm({ title: "포상휴가 규칙을 삭제할까요?", confirmText: "삭제", destructive: true });
               if (ok) delAward.mutate(id);
             }} />
@@ -1214,6 +1214,7 @@ function SpecialRuleCard({
           })}
           headers={typeNameOf ? ["종류", "사유", "일수", "기준", "연간 횟수"] : [reasonLabel, "일수", "기준", "연간 횟수"]}
           onEdit={(id) => setEditing(rules.find((r) => r.id === id) ?? null)}
+          deleting={remove.isPending}
           onDelete={async (id) => {
             const ok = await confirm({ title: `${typeName} 규정을 삭제할까요?`, confirmText: "삭제", destructive: true });
             if (ok) remove.mutate(id);
@@ -1291,6 +1292,7 @@ export function BlackoutTab() {
             const editing = rows.find((b) => b.id === id);
             if (editing) setSaving({ editing });
           }}
+          deleting={del.isPending}
           onDelete={async (id) => {
             const ok = await confirm({ title: "사용 금지 기간을 삭제할까요?", confirmText: "삭제", destructive: true });
             if (ok) del.mutate(id);
@@ -1406,6 +1408,7 @@ function RuleTable({
   rows,
   onEdit,
   onDelete,
+  deleting = false,
   containerClassName = TABLE_SCROLL_BOX,
 }: {
   headers: string[];
@@ -1416,6 +1419,8 @@ function RuleTable({
   /** 있으면 줄마다 수정 버튼 */
   onEdit?: (id: number) => void;
   onDelete: (id: number) => void;
+  /** 삭제 요청이 처리 중이면 삭제 버튼을 막는다(두 번 눌러 오류 알림이 나지 않게) */
+  deleting?: boolean;
 }) {
   const accessors = Object.fromEntries(
     headers.map((_, i) => [String(i), (r: (typeof rows)[number]) => (r.values ?? r.cells)[i]]),
@@ -1444,7 +1449,8 @@ function RuleTable({
                   <Pencil className="h-4 w-4" />
                 </Button>
               )}
-              <Button size="icon" variant="ghost" aria-label={`${r.cells.join(" ")} 삭제`} onClick={() => onDelete(r.id)}>
+              <Button size="icon" variant="ghost" aria-label={`${r.cells.join(" ")} 삭제`} onClick={() => onDelete(r.id)}
+                disabled={deleting}>
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>
             </TableCell>

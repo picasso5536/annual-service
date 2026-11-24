@@ -221,6 +221,7 @@ export default function DepartmentPage() {
                   onEdit={(dept) => setDialog({ type: "edit", dept })}
                   onMove={(dept) => setDialog({ type: "move", dept })}
                   onDelete={onDelete}
+                  deleting={removeMutation.isPending}
                 />
               ))}
             </ul>
@@ -272,6 +273,7 @@ function DeptNode({
   onEdit,
   onMove,
   onDelete,
+  deleting,
 }: {
   dept: Department;
   depth: number;
@@ -282,6 +284,8 @@ function DeptNode({
   onEdit: (d: Department) => void;
   onMove: (d: Department) => void;
   onDelete: (d: Department) => void;
+  /** 삭제 요청이 처리 중이면 삭제 버튼을 막는다(두 번 눌러 오류 알림이 나지 않게) */
+  deleting: boolean;
 }) {
   const [open, setOpen] = useState(true);
   const hasChildren = dept.children && dept.children.length > 0;
@@ -374,7 +378,7 @@ function DeptNode({
           <Button size="icon" variant="ghost" className={cn(ROW_BUTTON, isTop && "invisible")} title="이동" aria-label={`${dept.name} 이동`} onClick={() => onMove(dept)} disabled={isTop}>
             <MoveRight className="h-4 w-4" />
           </Button>
-          <Button size="icon" variant="ghost" className={ROW_BUTTON} title="삭제" aria-label={`${dept.name} 삭제`} onClick={() => onDelete(dept)}>
+          <Button size="icon" variant="ghost" className={ROW_BUTTON} title="삭제" aria-label={`${dept.name} 삭제`} onClick={() => onDelete(dept)} disabled={deleting}>
             <Trash2 className="h-4 w-4 text-destructive" />
           </Button>
         </div>
@@ -393,6 +397,7 @@ function DeptNode({
               onEdit={onEdit}
               onMove={onMove}
               onDelete={onDelete}
+              deleting={deleting}
             />
           ))}
         </ul>

@@ -140,6 +140,10 @@ export default function EmployeePage() {
     // 다음 페이지를 불러오는 동안 앞 페이지를 그대로 둔다(표 상자 높이·페이지 단추가 깜박이지 않게)
     placeholderData: (prev) => prev,
   });
+  // 퇴사·복원·검색으로 페이지 수가 줄어 지금 페이지가 없어지면 마지막 페이지로 옮긴다(빈 표에 페이지 단추까지 사라지지 않게)
+  useEffect(() => {
+    if (data && page > 0 && page >= data.totalPages) setPage(Math.max(data.totalPages - 1, 0));
+  }, [data, page]);
   useArrowKeyNavigation({
     onPrev: page > 0 ? () => setPage((p) => p - 1) : null,
     onNext: data && page + 1 < data.totalPages ? () => setPage((p) => p + 1) : null,
@@ -174,17 +178,10 @@ export default function EmployeePage() {
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
 
-  const onImport = async (file: File) => {
-    const ok = await confirm({
-      title: "엑셀 파일로 사용자를 일괄 등록할까요?",
-      description:
-        `${file.name}\n부서는 이름 또는 경로(연구소 › 개발팀)로 적습니다. 이름이 같은 부서가 여럿이면 경로로 적어 주세요.\n` +
-        "등록된 사용자마다 임시 비밀번호 메일이 발송됩니다. 상태가 퇴사인 줄은 퇴사자로 등록되고 메일이 가지 않습니다.",
-      confirmText: "등록",
-    });
-    if (!ok) return;
-    try {
-      const result = await employeeApi.importExcel(file);
+  // 일괄 등록 중에는 엑셀 등록 버튼을 막는다(같은 파일을 두 번 올리지 않게)
+  const importMutation = useMutation({
+    mutationFn: (file: File) => employeeApi.importExcel(file),
+    onSuccess: (result) => {
       const lines = [
         ...result.notices,
         ...(result.errors.length ? [`${result.errors.length}건은 등록하지 못했습니다(화면 위 목록 확인).`] : []),
@@ -196,9 +193,19 @@ export default function EmployeePage() {
       });
       setImportErrors(result.errors);
       invalidate();
-    } catch (e) {
-      toast({ title: extractErrorMessage(e), variant: "destructive" });
-    }
+    },
+    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
+  });
+
+  const onImport = async (file: File) => {
+    const ok = await confirm({
+      title: "엑셀 파일로 사용자를 일괄 등록할까요?",
+      description:
+        `${file.name}\n부서는 이름 또는 경로(연구소 › 개발팀)로 적습니다. 이름이 같은 부서가 여럿이면 경로로 적어 주세요.\n` +
+        "등록된 사용자마다 임시 비밀번호 메일이 발송됩니다. 상태가 퇴사인 줄은 퇴사자로 등록되고 메일이 가지 않습니다.",
+      confirmText: "등록",
+    });
+    if (ok) importMutation.mutate(file);
   };
 
 
@@ -232,6 +239,7 @@ export default function EmployeePage() {
             variant="outline"
             title="부서는 이름 또는 경로(연구소 › 개발팀)로 적습니다"
             onClick={() => fileRef.current?.click()}
+            disabled={importMutation.isPending}
           >
             <Upload className="h-4 w-4" /> 엑셀 등록
           </Button>
@@ -359,10 +367,12 @@ export default function EmployeePage() {
                             size="icon"
                             variant="ghost"
                             title="복원"
+                            disabled={reactivateMutation.isPending}
                             onClick={async () => {
                               const ok = await confirm({
                                 title: `${e.name} 님을 재직 상태로 복원할까요?`,
-                                description: "복원하면 다시 로그인할 수 있습니다.",
+                                description:
+                                  "복원하면 다시 로그인할 수 있습니다. 아직 첫 비밀번호를 바꾸지 않은 계정이면 비밀번호 재설정 메일이 함께 갑니다.",
                                 confirmText: "복원",
                               });
                               if (ok) reactivateMutation.mutate(e.id);
@@ -375,6 +385,7 @@ export default function EmployeePage() {
                             size="icon"
                             variant="ghost"
                             title="퇴사 처리"
+                            disabled={resignMutation.isPending}
                             onClick={async () => {
                               // 당겨쓴 연차(잔여 음수)가 남아 있으면 알린다. 시스템은 표시만 하고 정산은 따로(막지 않음)
                               const balance = await leaveApi.employeeBalance(e.id).catch(() => null);

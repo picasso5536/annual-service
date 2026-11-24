@@ -48,7 +48,6 @@ export const employeeApi = {
     unwrap<Page<Employee>>(
       api.get("/employees", { params: { ...params, departmentIds: params.departmentIds?.join(",") || undefined } }),
     ),
-  get: (id: number) => unwrap<Employee>(api.get(`/employees/${id}`)),
   create: (body: EmployeeCreate) => unwrap<Employee>(api.post("/employees", body)),
   update: (id: number, body: EmployeeUpdate) => unwrap<Employee>(api.put(`/employees/${id}`, body)),
   resign: (id: number, resignedDate?: string) =>
