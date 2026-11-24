@@ -41,7 +41,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 퇴사 처리와 복원(퇴사 되돌리기). 본인 정보 수정은 EmployeeServiceMyProfileTest 가 본다.
  * <p>지키는 규칙: 퇴사하면 모든 로그인이 바로 끊기고 맡던 부서장 자리를 비운다, 관리 전용 계정(admin)과 본인은 퇴사 처리할 수
- * 없다, 복원은 재직 상태만 되돌리고 팀장 자리는 다시 채우지 않는다, 복원도 등록처럼 라이선스 최대 사용자 수를 검사한다.
+ * 없다, 복원은 재직 상태만 되돌리고 팀장 자리는 다시 채우지 않는다, 복원도 등록처럼 라이선스 최대 사용자 수를 검사한다,
+ * 첫 비밀번호를 바꾸기 전인 계정을 복원하면 재설정 링크 메일을 보낸다(2026-11-24 최종 점검 L1).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), 13장(부서와 팀장),
  * docs/decisions/2026-10-23-department-role-mapping.md(팀장 줄, 퇴사하면 팀장 자리를 비움),
  * docs/operations/LICENSING.md(최대 사용자 수, 복원 포함은 2026-11-17 사용자 결정).
@@ -197,6 +198,42 @@ class EmployeeServiceResignTest {
 
             // then: 복원 이벤트 하나
             verify(eventPublisher).publishEvent(new EmployeeService.EmployeeReactivatedEvent(30L));
+        }
+
+        // 엑셀 퇴사 줄로 등록한 사람은 임시 비밀번호 해시만 있고 메일을 받은 적이 없다. 비밀번호 찾기도 "임시 비밀번호로 먼저
+        // 로그인" 안내만 보내서, 복원해도 로그인할 길이 없었다(최종 점검 L1). 관리자 초기화와 같은 링크 발급을 불러야 한다.
+        @Test
+        @DisplayName("첫 비밀번호를 바꾸기 전인 계정을 복원하면 재설정 링크 메일을 보낸다")
+        void restoreIssuesResetLinkWhenPasswordChangeRequired() {
+            // given: 엑셀 퇴사 줄로 등록된 사원(첫 비밀번호 변경 전)
+            Employee resigned = employee(30L, Set.of(Role.EMPLOYEE), false);
+            resigned.requirePasswordChange();
+            resigned.resign(LocalDate.of(2026, 9, 30));
+            when(employees.findById(30L)).thenReturn(Optional.of(resigned));
+
+            // when: 복원
+            service.reactivate(30L);
+
+            // then: 재직이 되고, 관리자 초기화와 같은 링크 발급(토큰 저장 + 커밋 뒤 메일)을 부른다
+            assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+            verify(passwordResetService).issue(resigned);
+        }
+
+        // 이미 본인 비밀번호를 정한 사람은 예전 비밀번호로 로그인하면 된다. 복원할 때마다 링크 메일이 가면 엉뚱하다.
+        @Test
+        @DisplayName("이미 비밀번호를 바꾼 계정을 복원하면 재설정 메일을 보내지 않는다")
+        void restoreDoesNotIssueResetLinkWhenPasswordAlreadyChanged() {
+            // given: 본인 비밀번호를 정한 뒤 퇴사한 사원
+            Employee resigned = employee(30L, Set.of(Role.EMPLOYEE), false);
+            resigned.resign(LocalDate.of(2026, 9, 30));
+            when(employees.findById(30L)).thenReturn(Optional.of(resigned));
+
+            // when: 복원
+            service.reactivate(30L);
+
+            // then: 재직이 되고, 링크 발급은 부르지 않는다
+            assertThat(resigned.getStatus()).isEqualTo(EmployeeStatus.ACTIVE);
+            verify(passwordResetService, never()).issue(org.mockito.ArgumentMatchers.any(Employee.class));
         }
 
         // admin 에 복원을 불러도 오류 없이 아무 일도 없어야 한다(퇴사 막기와 짝).
