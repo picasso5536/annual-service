@@ -126,6 +126,17 @@ export interface Employee {
   roles: Role[];
   /** 관리 전용 계정(아이디 admin): 아이디·권한을 바꾸거나 퇴사 처리할 수 없다 */
   systemAccount: boolean;
+  /**
+   * 오늘(한국 날짜) 들어 있는 확정(승인)된 휴직의 기간. 재직 중이고 오늘 휴직 중일 때만 있고, 결재 대기 휴직·퇴사자는 null.
+   * 목록·단건 조회만 채우고 추가·수정 응답은 늘 null
+   */
+  absence: EmployeeAbsence | null;
+}
+
+/** 오늘 들어 있는 확정된 휴직의 기간(시작일·종료일 포함) */
+export interface EmployeeAbsence {
+  startDate: string;
+  endDate: string;
 }
 
 export interface Page<T> {

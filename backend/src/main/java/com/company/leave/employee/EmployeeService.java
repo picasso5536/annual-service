@@ -1,5 +1,7 @@
 package com.company.leave.employee;
 
+import com.company.leave.absence.AbsenceStatusLookup;
+import com.company.leave.absence.repository.ApprovedAbsenceSpan;
 import com.company.leave.auth.SessionTerminator;
 import com.company.leave.auth.password.PasswordPolicy;
 import com.company.leave.auth.password.PasswordResetService;
@@ -62,8 +64,22 @@ public class EmployeeService {
     private final PositionRepository positionRepository;
     /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
     private final Clock clock;
+    /** 목록의 휴직 표시(오늘 확정된 휴직 기간 안인 직원과 그 기간) */
+    private final AbsenceStatusLookup absenceLookup;
 
     @Autowired
+    public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
+                           PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher,
+                           LicenseService licenseService, SessionTerminator sessionTerminator,
+                           TemporaryPasswordGenerator temporaryPasswordGenerator,
+                           PasswordResetService passwordResetService, TeamLeadAssigner leadAssigner,
+                           PositionRepository positionRepository, AbsenceStatusLookup absenceLookup) {
+        this(employeeRepository, departmentRepository, passwordEncoder, eventPublisher, licenseService,
+                sessionTerminator, temporaryPasswordGenerator, passwordResetService, leadAssigner, positionRepository,
+                Clock.system(ZoneId.of("Asia/Seoul")), absenceLookup);
+    }
+
+    /** 휴직을 다루지 않는 테스트용: 서울 시계, 아무도 휴직 중이 아님 */
     public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
                            PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher,
                            LicenseService licenseService, SessionTerminator sessionTerminator,
@@ -72,16 +88,37 @@ public class EmployeeService {
                            PositionRepository positionRepository) {
         this(employeeRepository, departmentRepository, passwordEncoder, eventPublisher, licenseService,
                 sessionTerminator, temporaryPasswordGenerator, passwordResetService, leadAssigner, positionRepository,
-                Clock.system(ZoneId.of("Asia/Seoul")));
+                AbsenceStatusLookup.none());
     }
 
+    /** 휴직을 다루지 않는 테스트용: 주어진 시계, 아무도 휴직 중이 아님 */
+    public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
+                           PasswordEncoder passwordEncoder, ApplicationEventPublisher eventPublisher,
+                           LicenseService licenseService, SessionTerminator sessionTerminator,
+                           TemporaryPasswordGenerator temporaryPasswordGenerator,
+                           PasswordResetService passwordResetService, TeamLeadAssigner leadAssigner,
+                           PositionRepository positionRepository, Clock clock) {
+        this(employeeRepository, departmentRepository, passwordEncoder, eventPublisher, licenseService,
+                sessionTerminator, temporaryPasswordGenerator, passwordResetService, leadAssigner, positionRepository,
+                clock, AbsenceStatusLookup.none());
+    }
+
+    /**
+     * 사용자 목록. 각 줄에 오늘 들어 있는 확정된 휴직의 기간을 함께 싣는다(화면의 "휴직" 표시). 휴직 조회는 페이지 크기와 상관없이
+     * 쿼리 한 번이다(오늘 휴직 중인 사람 전체를 읽어 이 페이지 사람에 붙인다).
+     */
     @Transactional(readOnly = true)
     public Page<EmployeeResponse> search(EmployeeSearchCondition condition, Pageable pageable) {
         LeadScope scope = currentScope();
         if (scope != null) {                       // 비관리자(팀장): 담당 부서로 제한, 그 팀장보다 위에 있는 사람은 뺀다
             condition = condition.withScope(scope.departmentIds(), scope.superiorIds());
         }
-        return employeeRepository.search(condition, pageable).map(EmployeeResponse::from);
+        Page<Employee> page = employeeRepository.search(condition, pageable);
+        if (page.isEmpty()) {
+            return page.map(EmployeeResponse::from);
+        }
+        Map<Long, ApprovedAbsenceSpan> absences = absenceLookup.approvedAbsencesToday();
+        return page.map(e -> EmployeeResponse.from(e, absenceOf(absences.get(e.getId()))));
     }
 
     @Transactional(readOnly = true)
@@ -91,7 +128,18 @@ public class EmployeeService {
         if (scope != null && !scope.covers(employee)) {
             throw new BusinessException(ErrorCode.EMPLOYEE_NOT_FOUND); // 팀 범위 밖 → 없는 것으로 처리
         }
-        return EmployeeResponse.from(employee);
+        return withAbsence(employee);
+    }
+
+    /** 이 직원의 오늘 확정된 휴직 기간과 함께(단건 조회) */
+    private EmployeeResponse withAbsence(Employee employee) {
+        return EmployeeResponse.from(employee, absenceLookup.currentAbsence(employee.getId())
+                .map(a -> new EmployeeResponse.Absence(a.getStartDate(), a.getEndDate()))
+                .orElse(null));
+    }
+
+    private static EmployeeResponse.Absence absenceOf(ApprovedAbsenceSpan span) {
+        return span == null ? null : new EmployeeResponse.Absence(span.startDate(), span.endDate());
     }
 
     /**
@@ -200,6 +248,7 @@ public class EmployeeService {
         if (!system) {
             applyRoles(employee, roles, departments, req.replacesLeads());
         }
+        // 휴직 기간은 싣지 않는다(저장 중에 다른 조회를 끼우지 않게). 화면은 저장 뒤 목록을 다시 읽는다
         return EmployeeResponse.from(employee);
     }
 

@@ -50,6 +50,13 @@ public interface LeaveOfAbsenceRepository extends JpaRepository<LeaveOfAbsence, 
             + " and a.startDate <= :date and a.endDate >= :date")
     List<Long> findEmployeeIdsOnApprovedAbsence(@Param("date") LocalDate date);
 
+    /** 이날 확정된(승인) 휴직 기간 안인 직원과 그 기간(사용자 목록의 휴직 표시). 사유 칸은 읽지 않는다 */
+    @Query("select new com.company.leave.absence.repository.ApprovedAbsenceSpan(a.employee.id, a.startDate, a.endDate)"
+            + " from LeaveOfAbsence a"
+            + " where a.status = com.company.leave.absence.domain.AbsenceStatus.APPROVED"
+            + " and a.startDate <= :date and a.endDate >= :date")
+    List<ApprovedAbsenceSpan> findApprovedSpansOn(@Param("date") LocalDate date);
+
     /**
      * 모든 직원의 확정(승인)된 휴직 중 [from, to](양 끝 포함)와 하루라도 겹치는 것, 시작일순(리포트 엑셀 "휴직 내역" 표).
      */

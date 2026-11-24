@@ -2,13 +2,16 @@ package com.company.leave.absence;
 
 import com.company.leave.absence.domain.AbsenceStatus;
 import com.company.leave.absence.domain.LeaveOfAbsence;
+import com.company.leave.absence.repository.ApprovedAbsenceSpan;
 import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,7 +23,7 @@ import org.springframework.stereotype.Component;
  * "오늘"은 한국 날짜다(테스트는 고정 시계).
  * <p>쓰는 곳: 로그인 거부(AuthService), 켜져 있던 화면 막기(AccountStateFilter), 휴직 기간 휴가 신청 막기(LeaveRequestService),
  * 휴직 중인 팀장 = 공석(ApprovalRouting), 촉진·안내·참조 메일에서 빼기,
- * 팀 최소 보류 인원에서 그날 휴직자를 쉬는 사람으로 세기(LeaveRequestService).
+ * 팀 최소 보류 인원에서 그날 휴직자를 쉬는 사람으로 세기(LeaveRequestService), 사용자 목록·사용자 엑셀의 상태 "휴직".
  */
 @Component
 public class AbsenceStatusLookup {
@@ -114,6 +117,22 @@ public class AbsenceStatusLookup {
     /** 오늘 휴직 중인 직원 ID */
     public Set<Long> employeeIdsOnAbsenceToday() {
         return employeeIdsOnAbsence(today());
+    }
+
+    /**
+     * 오늘 휴직 중인 직원 ID → 그 확정된 휴직의 기간(사용자 목록의 "휴직" 표시). 쿼리 한 번이며 오늘 휴직 중인 사람만큼만 읽는다.
+     * 겹침 금지라 한 사람에 많아야 하나지만, 혹시 둘이면 시작일이 이른 것을 쓴다.
+     */
+    public Map<Long, ApprovedAbsenceSpan> approvedAbsencesToday() {
+        if (repository == null) {
+            return Map.of();
+        }
+        Map<Long, ApprovedAbsenceSpan> byEmployee = new HashMap<>();
+        for (ApprovedAbsenceSpan span : repository.findApprovedSpansOn(today())) {
+            byEmployee.merge(span.employeeId(), span,
+                    (a, b) -> a.startDate().isAfter(b.startDate()) ? b : a);
+        }
+        return byEmployee;
     }
 
     /** 휴직 중 로그인·화면 사용을 막을 때의 안내(결정 7): "휴직 기간(2027-01-04 ~ 2027-06-30)에는 이용할 수 없습니다. …" */
