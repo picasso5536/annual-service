@@ -76,7 +76,8 @@ class LeaveMessengerMailCcTest {
                 m -> m.cancelApproved(r, teamLead, null),
                 m -> m.leadCancelledInfo(r, null, applicant),
                 m -> m.forceCancelled(r, hr, "사유", teamLead),
-                m -> m.blackoutCancelled(r, hr, "2026-12-24 ~ 2026-12-31", "결산", false, teamLead));
+                m -> m.blackoutCancelled(r, hr, "2026-12-24 ~ 2026-12-31", "결산",
+                        com.company.leave.mail.LeaveMailTemplates.BlackoutLeftover.NONE, teamLead));
 
         // when: 사건마다 한 번씩 알림 처리
         messengerCalls.forEach(e -> e.accept(messenger));
@@ -99,7 +100,7 @@ class LeaveMessengerMailCcTest {
         messenger.cancelRejected(r, teamLead, "사유");
         messenger.withdrawn(r, List.of(teamLead), e -> 0);
         messenger.cancelledByHr(r, hr, "사유");
-        messenger.blackoutRejected(r, hr, "결산", true);
+        messenger.blackoutRejected(r, hr, "결산", com.company.leave.mail.LeaveMailTemplates.BlackoutLeftover.FUTURE);
 
         // then: 참조 안내는 한 통도 없음
         assertThat(ccMails()).isEmpty();

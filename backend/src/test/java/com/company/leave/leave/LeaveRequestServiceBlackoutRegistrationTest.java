@@ -26,7 +26,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 연차 사용 금지 기간을 새로 정하거나 늘릴 때 겹치는 기존 휴가 처리: 정책에 따라 결재 대기는 자동 반려, 승인 휴가는 유지하거나
  * 자동 취소(연차 되돌림). 이미 시작한 승인 휴가와 금지 기간에도 쓸 수 있는 종류는 건드리지 않고, 결재 대기는 이미 시작했어도
- * 반려한다(2026-11-23 정적 점검 L12). 미리보기는 같은 계산이지만 저장하지 않는다.
+ * 반려한다(2026-11-23 정적 점검 L12). 미리보기는 같은 계산이지만 저장하지 않는다. 금지 기간 밖에 남는 근무일 안내는 오늘부터의
+ * 날짜면 다시 신청, 지난 날짜면 인사관리자 등록 요청이다(2026-11-24 최종 점검 L3).
  * 조직(공통 준비 {@link LeaveDecisionFixture}): 본사(부서장 없음) ⊃ 제품개발팀(개발팀장, 최상위 팀장) ⊃ 플랫폼파트(파트장).
  * 본사 ⊃ 경영지원팀(인사관리자), 영업팀(영업팀장), 총무팀(부서장 없음).
  * <p>근거: docs/policy/policy-overview.md 5장 "금지 기간을 새로 정할 때 이미 있는 휴가", 2bbe221·19f9243.
@@ -245,6 +246,66 @@ class LeaveRequestServiceBlackoutRegistrationTest extends LeaveDecisionFixture {
                 .contains("반려 사유: 연차 사용 금지 기간 지정 (릴리스, 2027-05-03 ~ 2027-05-07)\n"));
         verify(notificationService).notify(eq(partMember.getId()), eq("LEAVE_REJECTED"), anyString(),
                 org.mockito.ArgumentMatchers.contains("금지 기간과 겹치지 않는 날에 다시 신청해 주시기 바랍니다."), anyString());
+    }
+
+    // 최종 점검 L3(2026-11-24)의 재현 그대로: 금지 기간 밖에 남는 근무일이 모두 지난 날이면 직원은 신청할 수 없다
+    // (지난 날짜는 인사 직접 등록). 전에는 지난 날도 세어 "다시 신청"을 안내했다.
+    @Test
+    @DisplayName("금지 기간 밖에 지난 근무일만 남으면 다시 신청 대신 인사관리자에게 등록을 요청하라고 안내한다")
+    void onlyPastWorkdaysOutsideBlackoutGuideToHrInsteadOfReapplying() {
+        // given: 오늘 2026-11-24(화), 11-20(금) ~ 11-25(수) 결재 대기, 금지 기간 11-24 ~ 11-26.
+        //        밖에 남는 근무일은 11-20·11-23 뿐이고 둘 다 지난 날(11-21·22 주말)
+        today(LocalDate.of(2026, 11, 24));
+        LocalDate start = LocalDate.of(2026, 11, 24);
+        LocalDate end = LocalDate.of(2026, 11, 26);
+        LeaveRequest pending = pendingRequest(partMember);
+        ReflectionTestUtils.setField(pending, "startDate", LocalDate.of(2026, 11, 20));
+        ReflectionTestUtils.setField(pending, "endDate", LocalDate.of(2026, 11, 25));
+        when(requestRepository.findByStatusInOverlapping(any(), eq(start), eq(end))).thenReturn(List.of(pending));
+
+        // when: 승인 유지 방식으로 저장
+        service.applyBlackout("결산", start, end, List.of(new LeaveRequestService.DateRange(start, end)),
+                BlackoutConflictMode.KEEP_APPROVED, hrAdmin.getId());
+
+        // then: 반려되고, 메일·알림 안내 문장은 인사관리자 등록 요청이며 "다시 신청"은 없다
+        assertThat(pending.getStatus()).isEqualTo(LeaveRequestStatus.REJECTED);
+        assertThat(sentMails()).singleElement().satisfies(m -> assertThat(m.text())
+                .contains("휴가 신청을 반려했습니다.\n금지 기간과 겹치지 않는 지난 날짜는 인사관리자에게 등록을 요청해 주시기 바랍니다.")
+                .doesNotContain("다시 신청"));
+        verify(notificationService).notify(eq(partMember.getId()), eq("LEAVE_REJECTED"), anyString(),
+                contains("금지 기간과 겹치지 않는 지난 날짜는 인사관리자에게 등록을 요청해 주시기 바랍니다."), anyString());
+    }
+
+    // 같은 L3: 금지 기간 밖에 지난 근무일과 오늘부터의 근무일이 함께 남으면 두 갈래를 모두 알려야 한다.
+    // 오늘은 "오늘부터" 쪽이다(직원은 오늘 날짜부터 신청할 수 있다).
+    @Test
+    @DisplayName("금지 기간 밖에 지난 근무일과 오늘부터의 근무일이 함께 남으면 다시 신청과 인사관리자 등록을 함께 안내한다")
+    void pastAndFutureWorkdaysOutsideBlackoutGuideBoth() {
+        // given: 오늘 2026-11-24(화), 11-23(월) ~ 11-27(금) 결재 대기, 금지 기간 11-24 ~ 11-26.
+        //        밖에 남는 근무일은 11-23(지난 날)과 11-27(앞날)
+        today(LocalDate.of(2026, 11, 24));
+        LocalDate start = LocalDate.of(2026, 11, 24);
+        LocalDate end = LocalDate.of(2026, 11, 26);
+        LeaveRequest pending = pendingRequest(partMember);
+        ReflectionTestUtils.setField(pending, "startDate", LocalDate.of(2026, 11, 23));
+        ReflectionTestUtils.setField(pending, "endDate", LocalDate.of(2026, 11, 27));
+        when(requestRepository.findByStatusInOverlapping(any(), eq(start), eq(end))).thenReturn(List.of(pending));
+
+        // when: 승인 유지 방식으로 저장
+        service.applyBlackout("결산", start, end, List.of(new LeaveRequestService.DateRange(start, end)),
+                BlackoutConflictMode.KEEP_APPROVED, hrAdmin.getId());
+
+        // then: 안내 문장 하나에 오늘부터는 다시 신청, 지난 날짜는 인사관리자 등록 요청
+        assertThat(sentMails()).singleElement().satisfies(m -> assertThat(m.text())
+                .contains("휴가 신청을 반려했습니다.\n금지 기간과 겹치지 않는 날 중 오늘부터의 날짜는 다시 신청하고,"
+                        + " 지난 날짜는 인사관리자에게 등록을 요청해 주시기 바랍니다."));
+    }
+
+    // 서비스의 "오늘"을 바꾼다(공통 준비의 고정 시계는 2026-10-21). 서울 09:00
+    private void today(LocalDate date) {
+        ReflectionTestUtils.setField(service, "clock",
+                java.time.Clock.fixed(date.atTime(9, 0).atZone(java.time.ZoneId.of("Asia/Seoul")).toInstant(),
+                        java.time.ZoneId.of("Asia/Seoul")));
     }
 
     // 저장 전 미리보기(명단·건수)는 실제 저장과 같은 계산을 쓰되 아무것도 바꾸거나 알리지 않아야 한다.
