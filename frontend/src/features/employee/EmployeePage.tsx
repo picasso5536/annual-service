@@ -78,12 +78,32 @@ const HIRE_DATE_MESSAGE = "입사일은 오늘 날짜까지만 입력할 수 있
 
 /** 사용자 관리에서 줄 수 있는 권한(둘 다 고를 수 있다). 아무것도 고르지 않으면 사원 */
 const GRANTABLE_ROLES: Role[] = ["TEAM_LEAD", "HR_ADMIN"];
-const STATUS_LABEL: Record<EmployeeStatus, string> = {
+/**
+ * 상태 칸: 재직 · 휴직 · 퇴사. DB 상태는 재직·퇴사 둘뿐이고, 재직 중 오늘이 확정된 휴직 기간 안이면 휴직이다.
+ * 퇴사자는 휴직 기록이 있어도 퇴사(서버도 absence 를 비운다). 사용자 엑셀의 상태 칸과 같은 판단
+ * (docs/decisions/2026-11-17-leave-of-absence.md 결정 9)
+ */
+type StatusView = EmployeeStatus | "ON_ABSENCE";
+
+const STATUS_LABEL: Record<StatusView, string> = {
   ACTIVE: "재직",
+  ON_ABSENCE: "휴직",
   RESIGNED: "퇴사",
 };
 
-const STATUS_RANK: EmployeeStatus[] = ["ACTIVE", "RESIGNED"];
+const STATUS_BADGE: Record<StatusView, "success" | "warning" | "outline"> = {
+  ACTIVE: "success",
+  ON_ABSENCE: "warning",
+  RESIGNED: "outline",
+};
+
+/** 상태 정렬 순서: 재직 → 휴직 → 퇴사 */
+const STATUS_RANK: StatusView[] = ["ACTIVE", "ON_ABSENCE", "RESIGNED"];
+
+function statusView(e: Employee): StatusView {
+  if (e.status === "RESIGNED") return "RESIGNED";
+  return e.absence ? "ON_ABSENCE" : "ACTIVE";
+}
 
 /** 주소의 "3,4,7" → 부서 id 집합 */
 function parseIds(text: string): Set<number> {
@@ -153,7 +173,7 @@ export default function EmployeePage() {
     department: (e) => e.departmentName,
     // 권한은 높은 권한 순(시스템관리자 → 인사관리자 → 팀장 → 사원)
     roles: (e) => ROLE_ORDER.indexOf(e.role),
-    status: (e) => STATUS_RANK.indexOf(e.status),
+    status: (e) => STATUS_RANK.indexOf(statusView(e)),
   });
 
   const invalidate = () => invalidateOrgData(qc);
@@ -340,8 +360,15 @@ export default function EmployeePage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={e.status === "ACTIVE" ? "success" : "outline"}>
-                        {STATUS_LABEL[e.status]}
+                      <Badge
+                        variant={STATUS_BADGE[statusView(e)]}
+                        title={
+                          statusView(e) === "ON_ABSENCE" && e.absence
+                            ? `휴직 중: ${e.absence.startDate} ~ ${e.absence.endDate}`
+                            : undefined
+                        }
+                      >
+                        {STATUS_LABEL[statusView(e)]}
                       </Badge>
                     </TableCell>
                     {/* 관리 버튼(비밀번호 재설정·퇴사·복원)을 눌러도 줄의 수정 창이 함께 열리지 않게 */}

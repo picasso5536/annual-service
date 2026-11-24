@@ -28,9 +28,35 @@ public record EmployeeResponse(
         /** 가진 권한 전부(높은 순). 비면 사원. 예: 인사관리자 + 팀장 */
         List<Role> roles,
         /** 관리 전용 계정(아이디 admin). 아이디·권한을 바꾸거나 퇴사 처리할 수 없다 */
-        boolean systemAccount) {
+        boolean systemAccount,
+        /**
+         * 오늘(한국 날짜) 이 직원이 들어 있는 확정(승인)된 휴직의 기간. 재직 중이고 오늘 휴직 중일 때만 있고, 그 밖(결재 대기 휴직,
+         * 퇴사자)은 null. 상태(ACTIVE·RESIGNED)는 그대로 두고 화면이 이 값으로 "휴직"을 보여 준다
+         * (docs/decisions/2026-11-17-leave-of-absence.md 결정 1·9). 사유는 싣지 않는다.
+         * 목록·단건 조회만 채우고, 추가·수정·내 프로필 응답은 늘 null 이다
+         */
+        Absence absence) {
 
+    /** 오늘 들어 있는 확정된 휴직의 기간(시작일·종료일 포함) */
+    public record Absence(LocalDate startDate, LocalDate endDate) {
+    }
+
+    /** 휴직 기간 없이 만든다(휴직 정보가 필요 없는 응답·테스트) */
+    public EmployeeResponse(Long id, String email, String name, Long departmentId, String departmentName,
+                            List<Long> departmentIds, Long positionId, String position, String phone,
+                            LocalDate hireDate, EmployeeStatus status, Role role, List<Role> roles,
+                            boolean systemAccount) {
+        this(id, email, name, departmentId, departmentName, departmentIds, positionId, position, phone, hireDate,
+                status, role, roles, systemAccount, null);
+    }
+
+    /** 휴직 기간 없이(휴직 중이 아닌 것으로) 만든다 */
     public static EmployeeResponse from(Employee e) {
+        return from(e, null);
+    }
+
+    /** 오늘 들어 있는 확정된 휴직의 기간과 함께. 퇴사자는 휴직 기록이 있어도 휴직으로 싣지 않는다(결정 9) */
+    public static EmployeeResponse from(Employee e, Absence absence) {
         return new EmployeeResponse(
                 e.getId(),
                 e.getEmail(),
@@ -45,6 +71,7 @@ public record EmployeeResponse(
                 e.getStatus(),
                 e.getRole(),
                 e.getRoles(),
-                e.isSystemAccount());
+                e.isSystemAccount(),
+                e.getStatus() == EmployeeStatus.RESIGNED ? null : absence);
     }
 }

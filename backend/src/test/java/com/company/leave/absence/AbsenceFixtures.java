@@ -11,6 +11,7 @@ import com.company.leave.absence.domain.AbsenceCategory;
 import com.company.leave.absence.domain.AbsenceStatus;
 import com.company.leave.absence.domain.AbsenceType;
 import com.company.leave.absence.domain.LeaveOfAbsence;
+import com.company.leave.absence.repository.ApprovedAbsenceSpan;
 import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
 import com.company.leave.employee.domain.Employee;
 import java.time.Clock;
@@ -22,7 +23,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 휴직 중 판단({@link AbsenceStatusLookup})을 쓰는 테스트가 함께 쓰는 도구. 메모리 목록 위에서 저장소의 휴직 조회 세 가지를
+ * 휴직 중 판단({@link AbsenceStatusLookup})을 쓰는 테스트가 함께 쓰는 도구. 메모리 목록 위에서 저장소의 휴직 조회 네 가지를
  * 저장소 쿼리와 같은 규칙으로 흉내 낸다: 확정(APPROVED)만, 시작일 ≤ 그날 ≤ 종료일(양 끝 포함), 겹침은 맞닿는 것 제외.
  */
 public final class AbsenceFixtures {
@@ -35,7 +36,7 @@ public final class AbsenceFixtures {
         return new AbsenceStatusLookup(repository(absences), clock);
     }
 
-    /** 메모리 목록 위의 휴직 저장소(휴직 조회 세 가지만, 엄격한 미사용 검사 없음) */
+    /** 메모리 목록 위의 휴직 저장소(휴직 조회 네 가지만, 엄격한 미사용 검사 없음) */
     public static LeaveOfAbsenceRepository repository(List<LeaveOfAbsence> absences) {
         LeaveOfAbsenceRepository repository = mock(LeaveOfAbsenceRepository.class,
                 withSettings().strictness(Strictness.LENIENT));
@@ -66,6 +67,14 @@ public final class AbsenceFixtures {
                             && !a.getStartDate().isAfter(date) && !a.getEndDate().isBefore(date))
                     .map(a -> a.getEmployee().getId())
                     .distinct()
+                    .toList();
+        });
+        when(repository.findApprovedSpansOn(any())).thenAnswer(inv -> {
+            LocalDate date = inv.getArgument(0);
+            return absences.stream()
+                    .filter(a -> a.getStatus() == AbsenceStatus.APPROVED
+                            && !a.getStartDate().isAfter(date) && !a.getEndDate().isBefore(date))
+                    .map(a -> new ApprovedAbsenceSpan(a.getEmployee().getId(), a.getStartDate(), a.getEndDate()))
                     .toList();
         });
         return repository;
