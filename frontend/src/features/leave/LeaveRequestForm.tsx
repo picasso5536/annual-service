@@ -3,7 +3,6 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { invalidateLeaveData } from "@/lib/invalidate";
 import { leaveApi, type ApprovalRoute, type LeaveEligibility, type LeaveRequestCreateMany } from "@/api/leave";
 import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type HalfDayPart, type LeaveType } from "@/types";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -18,6 +17,7 @@ import { extractErrorMessage } from "@/api/client";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { spanParam, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
 import { cn } from "@/lib/utils";
+import { TEXTAREA_CLASS } from "@/features/award/awardUi";
 import { useAuthStore } from "@/store/auth";
 
 /**
@@ -427,7 +427,16 @@ export function LeaveRequestFields({ form, dates }: { form: LeaveRequestFormStat
       {eligibility?.allowed && (!isHourly || (!!hours && !!startTime)) && <DeductionSummary form={form} />}
       <div className="space-y-2">
         <Label htmlFor={`${id}-reason`}>사유 (선택)</Label>
-        <Input id={`${id}-reason`} value={reason} maxLength={REASON_MAX} onChange={(e) => setReason(e.target.value)} placeholder="예: 개인 사유" />
+        {/* 사유는 여러 줄 입력칸(2026-11-25 사용자 요청 디자인) */}
+        <textarea
+          id={`${id}-reason`}
+          rows={3}
+          value={reason}
+          maxLength={REASON_MAX}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="예: 개인 사유"
+          className={cn(TEXTAREA_CLASS, "resize-y")}
+        />
       </div>
       {route && <p className="text-sm text-muted-foreground">{approvalRouteText(route)}</p>}
     </div>

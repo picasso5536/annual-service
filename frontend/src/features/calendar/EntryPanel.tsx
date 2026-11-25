@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarRange, GripHorizontal, X } from "lucide-react";
+import { CalendarDays, CalendarRange, GripHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -175,12 +175,18 @@ export function SelectionPeriod({
       ? null
       : "달력에서 날짜를 누를 때마다 넣고 뺍니다. Shift+클릭은 앞서 누른 날부터 그 날까지 한 번에 고릅니다.";
   return (
-    <div className="space-y-1">
+    <div className="space-y-2">
       <Label>
         날짜{required && <RequiredMark />}
       </Label>
       <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm font-medium">{spans.length > 0 ? formatSpans(spans) : "고른 날짜 없음"}</p>
+        {/* 고른 날짜는 입력칸처럼 회색 상자에 달력 아이콘과 함께(2026-11-25 사용자 요청 디자인). 직접 입력은 하지 않는다 */}
+        <div className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-muted/60 px-3 py-2 text-sm">
+          <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className={cn("min-w-0 break-words", spans.length > 0 ? "font-medium" : "text-muted-foreground")}>
+            {spans.length > 0 ? formatSpans(spans) : "고른 날짜 없음"}
+          </span>
+        </div>
         {onChangeDates && (
           <Button type="button" size="sm" variant="outline" onClick={onChangeDates}>
             <CalendarRange className="h-4 w-4" /> 날짜 바꾸기
