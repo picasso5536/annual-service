@@ -28,6 +28,7 @@ import AbsenceListTab from "./AbsenceListTab";
 import {
   AbsenceFields,
   AbsenceImpactSection,
+  IMPACT_DIALOG_GRID,
   EMPTY_ABSENCE_FORM,
   absenceFormProblem,
   impactConfirmLine,
@@ -175,7 +176,7 @@ export function AbsenceRegisterDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={`max-w-lg ${IMPACT_DIALOG_GRID}`}>
         <DialogHeader>
           <DialogTitle>휴직 직접 등록</DialogTitle>
           <DialogDescription>

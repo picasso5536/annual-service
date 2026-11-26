@@ -36,6 +36,7 @@ import {
   AbsenceAccrualSection,
   AbsenceDaysCell,
   AbsenceImpactSection,
+  IMPACT_DIALOG_GRID,
   AbsenceStatusBadge,
   AbsenceTypeCell,
   absenceHandling,
@@ -393,7 +394,7 @@ function AbsenceApproveDialog({ absence, onClose }: { absence: LeaveOfAbsence; o
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className={`max-w-2xl ${IMPACT_DIALOG_GRID}`}>
         <DialogHeader>
           <DialogTitle>휴직 승인</DialogTitle>
           <DialogDescription>
@@ -540,7 +541,7 @@ function EndDateDialog({ absence, onClose }: { absence: LeaveOfAbsence; onClose:
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className={`max-w-md ${IMPACT_DIALOG_GRID}`}>
         <DialogHeader>
           <DialogTitle>휴직 기간 변경</DialogTitle>
           <DialogDescription>{absenceSummary(absence)}</DialogDescription>

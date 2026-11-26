@@ -69,7 +69,7 @@ export default function SpecialRuleEditDialog({
           <DialogTitle>{rule ? "규정 수정" : `${create?.typeName ?? ""} 규정 추가`}</DialogTitle>
           <DialogDescription>
             {rule
-              ? "이미 신청된 휴가에는 영향이 없고, 앞으로의 신청부터 적용됩니다."
+              ? "이미 신청된 휴가에는 영향이 가지 않고, 정책을 변경한 이후 시점부터 반영됩니다."
               : "신청할 때 규정 하나를 골라야 하고, 규정 일수까지 쓸 수 있습니다(연차에서 빼지 않음)."}
           </DialogDescription>
         </DialogHeader>

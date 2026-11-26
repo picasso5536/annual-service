@@ -60,8 +60,9 @@ function LeaveChip({ leave, withDate }: { leave: DayLeaveDto; withDate?: boolean
 
 function LeaveList({ leaves, withDate }: { leaves: DayLeaveDto[]; withDate?: boolean }) {
   if (leaves.length === 0) return <span className="text-muted-foreground">-</span>;
+  // 휴대폰 폭에서는 칩을 줄바꿈 없이 한 줄로 두고 표를 좌우로 밀어 본다(행은 한 줄 높이). PC 는 그대로
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap gap-1 max-sm:flex-nowrap">
       {leaves.map((l) => (
         <LeaveChip key={l.id} leave={l} withDate={withDate} />
       ))}
