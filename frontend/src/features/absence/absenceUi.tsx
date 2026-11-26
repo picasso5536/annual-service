@@ -358,6 +358,13 @@ export function impactConfirmLine(impact: AbsenceImpact | undefined): string | n
 }
 
 /**
+ * 겹치는 휴가 표(AbsenceImpactSection)를 담는 창의 DialogContent 에 붙이는 클래스. 창은 grid 라 열 폭이 안쪽 내용의 최소
+ * 폭까지 늘어나서, 표의 한 줄짜리 칸(기간·시간차)이 길면 창 전체가 가로로 밀리고 오른쪽 글·버튼이 잘렸다(UI 점검 S23-09).
+ * 열을 창 폭에 고정해 창은 가로로 밀리지 않고 표만 자기 상자 안에서 좌우로 밀리게 한다.
+ */
+export const IMPACT_DIALOG_GRID = "grid-cols-[minmax(0,1fr)]";
+
+/**
  * 휴직이 확정되면(승인·직접 등록·연장) 겹치는 휴가가 어떻게 되는지: 반려·취소될 휴가 표와, 오늘 전에 시작해 그대로 두는
  * 휴가(이미 지난 휴가) 표. 서버가 실제 처리와 같은 계산으로 준다.
  *
@@ -465,9 +472,10 @@ export function AbsenceAccrualSection({ accrual }: { accrual: AbsenceAccrualImpa
 
 function ImpactTable({ items }: { items: AbsenceImpactItem[] }) {
   return (
-    // 휴대폰 폭에서는 칸을 한 줄로 두고 좌우로 밀어 본다(금지 기간 확인 표와 같게)
+    // 칸은 늘 한 줄로 두고(PC 에서도 "경조사휴가"가 글자마다 꺾이지 않게), 창보다 넓으면 이 상자 안에서만 좌우로 밀어 본다.
+    // 창 자체가 넓어지지 않게 이 표를 담는 창에는 IMPACT_DIALOG_GRID 를 붙인다
     <div className="max-h-48 overflow-auto rounded-md border">
-      <table className="w-full text-sm max-sm:whitespace-nowrap">
+      <table className="w-full whitespace-nowrap text-sm">
         <thead className={cn("sticky top-0 text-xs", TABLE_HEADER_ROW)}>
           <tr>
             <th className="px-3 py-1.5 text-left font-medium">종류</th>
