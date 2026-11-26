@@ -279,7 +279,7 @@ class EmployeeExcelServiceImportTest {
         assertThat(result.created()).isZero();
         assertThat(result.errors()).containsExactly(
                 "2행: 이메일 형식이 아닙니다.",
-                "3행: 전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.",
+                "3행: 전화번호는 010-1234-5678 또는 01012345678처럼 숫자로 입력하세요.",
                 "4행: 입사일 형식이 올바르지 않습니다(예: 2024-03-01): 2024/01/02");
         verify(employeeService, never()).create(any());
     }
@@ -302,7 +302,7 @@ class EmployeeExcelServiceImportTest {
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.errors()).containsExactly(
                 "2행: 이름에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.",
-                "3행: 전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.");
+                "3행: 전화번호는 010-1234-5678 또는 01012345678처럼 숫자로 입력하세요.");
         assertThat(createRequests()).singleElement().extracting(EmployeeRequests.Create::name).isEqualTo("김철수");
     }
 

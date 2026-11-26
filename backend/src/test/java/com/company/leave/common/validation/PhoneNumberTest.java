@@ -27,7 +27,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 @DisplayName("전화번호 형식 검사")
 class PhoneNumberTest {
 
-    private static final String MESSAGE = "전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.";
+    // 안내 문장은 하이픈 있는 모양과 없는 모양을 함께 보인다. 하이픈 있는 예만 보이면 하이픈 없이는 안 되는 줄 안다(UI 테스트 S03-04)
+    private static final String MESSAGE ="전화번호는 010-1234-5678 또는 01012345678처럼 숫자로 입력하세요.";
 
     private final PhoneNumberValidator validator = new PhoneNumberValidator();
 

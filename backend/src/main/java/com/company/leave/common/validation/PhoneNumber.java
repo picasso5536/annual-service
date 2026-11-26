@@ -23,7 +23,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface PhoneNumber {
 
-    String message() default "전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.";
+    String message() default "전화번호는 010-1234-5678 또는 01012345678처럼 숫자로 입력하세요.";
 
     Class<?>[] groups() default {};
 

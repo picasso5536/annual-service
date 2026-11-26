@@ -118,7 +118,7 @@ class SingleLineTest {
 
         // when & then: 세 요청 모두 이름·전화번호 두 칸이 걸린다(탭이 든 전화번호는 형식 검사(PhoneNumber)에도 걸린다)
         String phoneMessage = "전화번호에는 줄바꿈이나 탭 같은 보이지 않는 글자를 쓸 수 없습니다.";
-        String phoneFormat = "전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.";
+        String phoneFormat = "전화번호는 010-1234-5678 또는 01012345678처럼 숫자로 입력하세요.";
         assertThat(violations(new EmployeeRequests.Create("a@company.com", name, null, null, phone, DAY, null)))
                 .containsExactlyInAnyOrder(NAME_MESSAGE, phoneMessage, phoneFormat);
         assertThat(violations(new EmployeeRequests.Update("a@company.com", name, null, null, phone, DAY, null)))

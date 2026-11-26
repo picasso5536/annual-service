@@ -4,7 +4,7 @@
  */
 export const PHONE_PATTERN = /^(0\d{1,2}-?\d{3,4}-?\d{4}|1\d{3}-?\d{4})$/;
 
-export const PHONE_MESSAGE = "전화번호는 010-1234-5678 처럼 숫자와 하이픈(-)으로 입력하세요.";
+export const PHONE_MESSAGE = "전화번호는 010-1234-5678 또는 01012345678처럼 숫자로 입력하세요.";
 
 /** 빈 칸은 괜찮다(전화번호는 넣지 않아도 된다) */
 export const isValidPhone = (value: string | null | undefined) =>
