@@ -3297,6 +3297,8 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>스위치를 켜는 순간 이미 대기 중인 신청(날짜가 지난 것 포함)은 자동 승인되고, 취소 요청은 시작 전인 것만 확정된다.</li>
   <li>기동 시 <code>leave/OwnApprovalStartup</code> 이 자가 승인 대상의 남은 대기 건을 처리하고, 날짜가 지난 대기 건은 "신청한 날짜가 지나 자동 취소되었습니다."로 취소한다.</li>
 </ul>
+<h4>휴가 목록 순서</h4>
+<p>운영 › 관리 › 휴가 관리 › 휴가 목록(<code>GET /api/leave-requests</code>, <code>LeaveRequestService.search</code>)은 마지막으로 바뀐 때(<code>updated_at</code>) 최신순, 같으면 <code>id</code> 큰 순으로 페이지를 나눈다(<code>LeaveRequestSearch.LATEST_ACTIVITY_FIRST</code>). <code>updated_at</code> 은 신청 때 정해지고 승인·반려·취소·취소 요청·취소 반려처럼 상태가 바뀔 때마다 다시 정해지므로, 가장 최근에 신청되거나 처리된 휴가가 맨 위에 온다. 공휴일 지정으로 일수만 다시 계산된 휴가도 그때 바뀐 것으로 친다. 화면의 열 머리글 정렬(<code>LeaveListTab</code>, <code>useTableSort</code>)은 받은 쪽 안에서만 한다. 신청 내역(<code>/me</code>)은 신청한 때 최신순이고, 결재 대기 목록은 결재가 들어온 때 최신순이다.</p>
 
 </section>
 <section class="card">

@@ -21,7 +21,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -141,7 +140,7 @@ class LeaveRequestSearchMembershipIntegrationTest {
         return tx.execute(status -> requests.findAll(
                         LeaveRequestSearch.of(keyword, null, null, null, scope, Set.of(), departmentIds, departments,
                                 List.of()),
-                        PageRequest.of(0, 20, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))))
+                        PageRequest.of(0, 20, LeaveRequestSearch.LATEST_ACTIVITY_FIRST))
                 .map(LeaveRequest::getId).getContent());
     }
 

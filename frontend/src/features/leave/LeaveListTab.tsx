@@ -123,7 +123,7 @@ export default function LeaveListTab({
   useEffect(() => {
     if (data && page > 0 && page >= data.totalPages) setPage(Math.max(data.totalPages - 1, 0));
   }, [data, page]);
-  // 서버가 신청한 때 최신순으로 페이지를 나눠 주므로 열 정렬은 지금 페이지 안에서만 한다
+  // 서버가 마지막으로 바뀐 때(신청·승인·반려·취소 등) 최신순으로 페이지를 나눠 주므로 열 정렬은 지금 페이지 안에서만 한다
   const { sorted, sort, toggle } = useTableSort(data?.content ?? [], {
     employee: (r) => r.employeeName,
     department: (r) => r.departmentName,

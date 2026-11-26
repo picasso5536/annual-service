@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -49,6 +50,14 @@ final class LeaveRequestSearch {
             LeaveRequestStatus.REJECTED, "반려",
             LeaveRequestStatus.CANCEL_REQUESTED, "취소 요청",
             LeaveRequestStatus.CANCELLED, "취소");
+
+    /**
+     * 휴가 목록의 순서: 마지막으로 바뀐 때(updated_at) 최신순, 같으면 id 큰 순.
+     * updated_at 은 신청 때 정해지고 승인·반려·취소·취소 요청·취소 반려처럼 상태가 바뀔 때마다 다시 정해지므로, 가장 최근에
+     * 신청되거나 처리된 휴가가 맨 위에 온다(공휴일 지정으로 일수만 다시 계산된 휴가도 그때 바뀐 것으로 친다).
+     * 예전에는 신청한 때(created_at) 최신순이라, 오래전에 신청한 휴가를 방금 승인해도 목록 뒤쪽에 남았다(UI 테스트 S09-15).
+     */
+    static final Sort LATEST_ACTIVITY_FIRST = Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id"));
 
     private LeaveRequestSearch() {
     }

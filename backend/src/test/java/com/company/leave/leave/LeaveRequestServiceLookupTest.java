@@ -45,21 +45,23 @@ class LeaveRequestServiceLookupTest extends LeaveDecisionFixture {
                 .isInstanceOf(BusinessException.class);
     }
 
-    // 휴가 목록은 신청한 때 최신순(b65c13a)이고, 검색어가 없으면 부서 이름 검색용 부서 전체 조회를 하지 않는다.
+    // UI 테스트 S09-15: 신청한 때 최신순이면 오래전에 신청한 휴가를 방금 승인·취소해도 목록 뒤쪽에 묻혔다.
+    // 가장 최근에 신청·처리된 휴가가 맨 위에 와야 하므로 마지막으로 바뀐 때(updatedAt) 최신순이다. 같은 시각이면 id 로 순서를 고정한다.
+    // 검색어가 없으면 부서 이름 검색용 부서 전체 조회도 하지 않는다.
     @Test
-    @DisplayName("휴가 목록은 신청한 때 최신순으로 찾고 검색어가 없으면 부서를 읽지 않는다")
-    void leaveListIsNewestFirstAndSkipsDepartmentsWithoutKeyword() {
+    @DisplayName("휴가 목록은 마지막으로 바뀐 때 최신순으로 찾고 검색어가 없으면 부서를 읽지 않는다")
+    void leaveListIsLatestActivityFirstAndSkipsDepartmentsWithoutKeyword() {
         // given: 조회 결과는 빈 페이지
         when(requestRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
 
         // when: 인사관리자가 검색어 없이 승인 상태로 목록 조회
         service.search(hrAdmin.getId(), null, Set.of(LeaveRequestStatus.APPROVED), null, null, List.of(), 0, 20);
 
-        // then: createdAt 내림차순 → id 내림차순으로 찾고, 부서 전체 조회는 없다
+        // then: updatedAt 내림차순 → id 내림차순으로 찾고(신청한 때 순이 아니다), 부서 전체 조회는 없다
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(requestRepository).findAll(any(Specification.class), pageable.capture());
         assertThat(pageable.getValue().getSort())
-                .containsExactly(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+                .containsExactly(Sort.Order.desc("updatedAt"), Sort.Order.desc("id"));
         verify(departmentRepository, never()).findAll();
     }
 }

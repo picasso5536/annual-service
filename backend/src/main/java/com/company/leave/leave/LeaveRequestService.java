@@ -63,7 +63,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -780,7 +779,8 @@ public class LeaveRequestService {
     }
 
     /**
-     * 결재함 "휴가 목록": 캘린더에서만 보이던 휴가를 목록으로 찾는다(신청한 때 최신순).
+     * 결재함 "휴가 목록": 캘린더에서만 보이던 휴가를 목록으로 찾는다. 순서는 마지막으로 바뀐 때 최신순
+     * ({@link LeaveRequestSearch#LATEST_ACTIVITY_FIRST}).
      * 인사관리자·시스템 관리자는 전 직원, 팀장은 맡은 부서(하위 포함) 소속 직원만. 맡은 부서가 없으면 빈 목록.
      * 검색 조건은 {@link LeaveRequestSearch}.
      */
@@ -790,8 +790,7 @@ public class LeaveRequestService {
                                                   int page, int size) {
         Employee caller = employeeService.getEntity(callerId);
         LeadScope scope = isHrApprover(caller) ? null : leadScope(caller);
-        PageRequest pageable = PageRequest.of(page, size,
-                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        PageRequest pageable = PageRequest.of(page, size, LeaveRequestSearch.LATEST_ACTIVITY_FIRST);
         if (scope != null && scope.isEmpty()) {
             return Page.empty(pageable);
         }
