@@ -220,6 +220,47 @@ class RealtimeTest {
         assertThat(signalCount(pc)).isZero();
     }
 
+    // UI 테스트 S04-13: 비밀번호를 바꾸면 그 브라우저 연결까지 signed-out 을 받아, 화면이 로그인 상태를 다시 확인하다 로그인 화면으로
+    // 튕겼다. 실제 순서는 "남길 세션 빼고 보내기 → 곧바로 세션 ID 변경(renameSession)"이라, 보낼 연결을 보내기 스레드에서 고르면
+    // 그 사이 ID 가 바뀌어 남길 연결을 알아보지 못한다. 부르는 순간 고르는지까지 이 순서 그대로 확인한다.
+    @Test
+    @DisplayName("비밀번호를 바꾼 브라우저의 연결은 남기고 다른 기기 연결에만 signed-out을 보낸다")
+    void signOutExceptKeepsCurrentBrowserEvenWhenSessionIdChangesRightAfter() throws Exception {
+        // given: 사원이 PC(세션 current)와 휴대폰(세션 phone)에서 연결
+        MvcResult pc = connect(STAFF_ID, new MockHttpSession(null, "current"));
+        MvcResult phone = connect(STAFF_ID, new MockHttpSession(null, "phone"));
+        waitUntil(() -> content(pc).contains("event:connected") && content(phone).contains("event:connected"));
+
+        // when: PC 에서 비밀번호를 바꿔 current 를 남기고 보낸 직후, PC 세션 ID 가 new 로 바뀜
+        hub.signOutExcept(STAFF_ID, "current");
+        hub.renameSession("current", "new");
+
+        // then: 휴대폰만 signed-out 을 받고 닫히며, PC 연결은 열린 채 신호를 계속 받는다
+        waitUntil(() -> content(phone).contains("event:signed-out") && isClosed(phone));
+        assertThat(content(pc)).doesNotContain("signed-out");
+        assertThat(isClosed(pc)).isFalse();
+        assertThat(hub.connectionCount(STAFF_ID)).isEqualTo(1);
+        hub.sendTo(STAFF_ID, null);
+        waitUntil(() -> signalCount(pc) == 1);
+    }
+
+    // 남길 세션이 없을 때(로그아웃·퇴사 경로)에 이 메서드를 불러도 아무 연결도 남기지 않아야 한다.
+    @Test
+    @DisplayName("남길 세션이 없으면 그 사람의 모든 연결에 signed-out을 보낸다")
+    void signOutExceptWithoutKeptSessionSignsOutAll() throws Exception {
+        // given: 사원이 두 세션으로 연결
+        MvcResult pc = connect(STAFF_ID, new MockHttpSession(null, "pc"));
+        MvcResult phone = connect(STAFF_ID, new MockHttpSession(null, "phone"));
+        waitUntil(() -> content(pc).contains("event:connected") && content(phone).contains("event:connected"));
+
+        // when: 남길 세션 없이 보낸다
+        hub.signOutExcept(STAFF_ID, null);
+
+        // then: 두 연결 모두 signed-out 을 받고 닫힌다
+        waitUntil(() -> content(pc).contains("event:signed-out") && content(phone).contains("event:signed-out"));
+        assertThat(hub.connectionCount(STAFF_ID)).isZero();
+    }
+
     // L10 빈틈: 비밀번호를 바꾸면 세션 ID 가 바뀌는데 연결은 옛 ID 로 남아, 자동 로그아웃이 그 연결을 닫지 못했다.
     @Test
     @DisplayName("세션 ID가 바뀐 뒤에도 새 ID로 자동 로그아웃하면 그 연결을 닫는다")

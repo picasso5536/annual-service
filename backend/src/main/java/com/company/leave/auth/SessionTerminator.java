@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 /**
  * 사용자별 서버 세션 강제 종료(로그아웃·퇴사·비밀번호 변경 등).
  * 지운 뒤에는 그 사용자의 열린 화면에 실시간으로 알려 바로 로그인 화면으로 가게 한다({@link RealtimeHub#signOut}).
+ * 남기는 세션이 있으면(본인 비밀번호 변경) 그 세션의 화면에는 보내지 않는다({@link RealtimeHub#signOutExcept}).
  * 세션의 principal 인덱스는 이메일(변경 가능) 대신 직원 ID 로 둔다 → {@link #principalName(Long)}.
  */
 @Service
@@ -40,18 +41,27 @@ public class SessionTerminator {
         terminateAllExcept(employeeId, oldId);
         String newId = request.changeSessionId();
         // 이 브라우저의 실시간 연결은 옛 세션 ID 로 기억돼 있다. 새 ID 로 바꿔 두지 않으면 뒤이은 자동 로그아웃이
-        // 그 연결을 찾지 못한다(L10). 다른 세션을 지워 signOut 을 보냈으면 연결이 이미 닫혀 바꿀 것이 없다
+        // 그 연결을 찾지 못한다(L10). 이 연결은 위에서 signed-out 을 보낼 대상에서 빠져 열린 채 남는다
         realtimeHub.renameSession(oldId, newId);
     }
 
-    /** 해당 사용자의 세션 중 keepSessionId 를 제외하고 모두 삭제. */
+    /**
+     * 해당 사용자의 세션 중 keepSessionId 를 제외하고 모두 삭제. 지운 것이 있으면 남긴 세션으로 연 실시간 연결을 뺀 나머지에만
+     * "signed-out" 을 보낸다: 남긴 브라우저에도 보내면 그 화면이 로그인 상태를 다시 확인하다 로그인 화면으로 튕긴다.
+     * keepSessionId 가 null 이면(로그아웃·퇴사 등) 그 사람의 모든 연결에 보낸다.
+     */
     public void terminateAllExcept(Long employeeId, String keepSessionId) {
         List<String> ids = sessionRepository.findByPrincipalName(principalName(employeeId)).keySet().stream()
                 .filter(id -> !id.equals(keepSessionId))
                 .toList();
         ids.forEach(sessionRepository::deleteById);
-        if (!ids.isEmpty()) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        if (keepSessionId == null) {
             realtimeHub.signOut(employeeId);
+        } else {
+            realtimeHub.signOutExcept(employeeId, keepSessionId);
         }
     }
 

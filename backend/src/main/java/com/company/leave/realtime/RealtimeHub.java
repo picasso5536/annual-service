@@ -137,10 +137,35 @@ public class RealtimeHub implements SmartLifecycle {
 
     /**
      * 이 직원의 로그인(세션)이 끊겼다: 그 직원의 모든 탭·기기에 "signed-out" 을 보내고 연결을 닫는다.
-     * 화면은 로그인 상태를 확인해, 끊겼으면 로그인 화면으로 가고 아직 살아 있으면(비밀번호를 바꾼 그 브라우저) 다시 연결한다.
+     * 화면은 로그인 상태를 확인해, 끊겼으면 로그인 화면으로 가고 아직 살아 있으면 다시 연결한다.
+     * 세션 하나를 남기고 나머지를 끊을 때(본인 비밀번호 변경)는 {@link #signOutExcept} 를 쓴다.
      */
     public void signOut(Long employeeId) {
         submit(() -> connectionsOf(employeeId).forEach(e -> {
+            deliver(employeeId, e, SseEmitter.event().name("signed-out").data(""));
+            remove(employeeId, e);
+            complete(e);
+        }));
+    }
+
+    /**
+     * 이 직원의 다른 세션들이 끊겼다(본인 비밀번호 변경): 남길 세션으로 연 연결을 뺀 나머지 탭·기기에만 "signed-out" 을 보내고
+     * 닫는다. 남길 세션의 연결에도 보내면 그 브라우저가 로그인 상태를 다시 확인하다 세션 ID 를 바꾸는 응답과 엇갈려 로그인 화면으로
+     * 튕긴다.
+     * <p>보낼 연결은 부르는 순간 고른다. 부른 쪽은 곧바로 세션 ID 를 바꾸고 {@link #renameSession} 으로 기억한 ID 를 새 ID 로
+     * 옮기므로, 고르는 일을 보내기 스레드로 미루면 그 사이 ID 가 바뀌어 남길 연결을 알아보지 못한다.
+     *
+     * @param keepSessionId 남길 세션 ID(바꾸기 전 ID). null 이면 {@link #signOut} 과 같다
+     */
+    public void signOutExcept(Long employeeId, String keepSessionId) {
+        if (keepSessionId == null) {
+            signOut(employeeId);
+            return;
+        }
+        List<SseEmitter> targets = connectionsOf(employeeId).stream()
+                .filter(e -> !keepSessionId.equals(sessionIds.get(e)))
+                .toList();
+        submit(() -> targets.forEach(e -> {
             deliver(employeeId, e, SseEmitter.event().name("signed-out").data(""));
             remove(employeeId, e);
             complete(e);
