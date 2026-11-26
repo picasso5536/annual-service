@@ -83,6 +83,24 @@ class EmployeeServiceMyProfileTest {
         assertThat(updated.role()).isEqualTo(Role.TEAM_LEAD);
     }
 
+    // 형식 검사는 칸마다 하이픈을 따로 생략할 수 있어 반쯤 하이픈("0101111-1111")도 통과한다(UI 테스트 S03-04).
+    // 저장할 때 표준 모양으로 정리해 목록·엑셀에 같은 모양으로 보이게 한다.
+    @Test
+    @DisplayName("반쯤 하이픈인 전화번호는 표준 모양으로 정리해 저장한다")
+    void normalizesHalfHyphenatedPhoneOnSave() {
+        // given: 본인 계정
+        Employee me = employee(30L, Set.of(Role.EMPLOYEE), false);
+        when(employees.findById(30L)).thenReturn(Optional.of(me));
+
+        // when: 가운데 하이픈만 빠진 번호로 수정
+        EmployeeResponse updated = service.updateMyProfile(30L,
+                new EmployeeRequests.UpdateMyProfile("홍길동", "0101111-1111"));
+
+        // then: 010-1111-1111 로 저장
+        assertThat(me.getPhone()).isEqualTo("010-1111-1111");
+        assertThat(updated.phone()).isEqualTo("010-1111-1111");
+    }
+
     /** 개발팀 소속 재직 직원. 권한을 여러 개 주면 가장 높은 하나만 준다(팀장이면 개발팀 팀장 줄). */
     private Employee employee(Long id, Set<Role> roles, boolean systemAccount) {
         Employee e = Employee.builder().email("e" + id + "@company.com").name("홍길동").position(new Position("사원", 0))

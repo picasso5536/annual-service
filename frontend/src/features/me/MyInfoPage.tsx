@@ -18,7 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SETTINGS_TABS, sectionOf } from "@/lib/pageSections";
 import { useServerForm } from "@/lib/useServerForm";
 import { useUnsavedChanges } from "@/lib/useUnsavedChanges";
-import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
+import { isValidPhone, normalizePhone, PHONE_MESSAGE } from "@/lib/phone";
+import { PhoneInput } from "@/components/PhoneInput";
 import ChangedElsewhereNotice from "@/components/ChangedElsewhereNotice";
 import MailCcCard from "./MailCcCard";
 
@@ -128,7 +129,8 @@ export default function MyInfoPage() {
 
 const profileForm = (p: { name: string; phone?: string | null }): ProfileValues => ({
   name: p.name,
-  phone: p.phone ?? "",
+  // 예전에 반쯤 하이픈으로 저장된 번호도 표준 모양으로 보인다(바탕값도 같은 모양이라 바뀐 것으로 치지 않음)
+  phone: normalizePhone(p.phone),
 });
 
 /**
@@ -238,7 +240,12 @@ function ProfileTab() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="phone">전화번호</Label>
-              <Input {...field("phone")} maxLength={30} />
+              <PhoneInput
+                id="phone"
+                value={form?.phone ?? ""}
+                placeholder="010-1234-5678"
+                onValueChange={(phone) => setForm((f) => (f ? { ...f, phone } : f))}
+              />
               {errors.phone && <p className="text-sm text-destructive">{errors.phone}</p>}
             </div>
             <Button type="submit" disabled={saving || !dirty}>

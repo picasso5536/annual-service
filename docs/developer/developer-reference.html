@@ -3973,7 +3973,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>실시간 갱신</td><td>다른 탭·사람이 데이터를 바꾸면 모든 데이터를 다시 불러온다(<a href="#s10-3">10-3 장</a>). 계정 변경이 강제된 사용자(<code>mustChangeAccount</code>)는 연결하지 않는다.</td></tr>
   <tr><td>자동 로그아웃</td><td>사람의 입력(클릭·키보드·휠·터치·스크롤)만 활동으로 센다. 마우스 이동은 세지 않는다. 탭끼리 마지막 활동 시각을 localStorage 로 공유한다. 활동 중 2분마다 세션을 늘리고, 끝나기 60초 전에 경고하고, 시간이 되면 그 브라우저만 로그아웃한다. 저장된 시각이 미래이면 지금 시각으로 고친다.</td></tr>
   <tr><td>편집 폼과 실시간 갱신</td><td>입력하는 동안 다른 곳에서 데이터가 바뀌어도 입력을 지우지 않고 "다른 곳에서 바뀌었다" 안내만 띄운다.</td></tr>
-  <tr><td>입력 길이·처리 중 단추</td><td>서버에 길이 상한이 있는 한 줄 입력 칸(이름·명칭·전화번호 등)은 같은 값의 <code>maxLength</code> 를 붙여 넘는 글자를 받지 않는다. 저장·취소·철회처럼 서버를 바꾸는 단추는 그 요청(mutation)의 <code>isPending</code> 동안 <code>disabled</code> 로 두어 두 번 보내지 않는다.</td></tr>
+  <tr><td>입력 길이·처리 중 단추</td><td>서버에 길이 상한이 있는 한 줄 입력 칸(이름·명칭 등)은 같은 값의 <code>maxLength</code> 를 붙여 넘는 글자를 받지 않는다. 전화번호 칸(<code>PhoneInput</code>)은 앞번호별 최대 자릿수를 넘는 숫자를 받지 않는다. 저장·취소·철회처럼 서버를 바꾸는 단추는 그 요청(mutation)의 <code>isPending</code> 동안 <code>disabled</code> 로 두어 두 번 보내지 않는다.</td></tr>
   <tr><td>저장하지 않고 나가기</td><td>저장 안 한 입력이 있는데 메뉴·뒤로 가기·로그아웃으로 나가면 "저장 / 저장 안 함 / 취소"를 묻는다. 세션 끊김·복원 시작·다른 사람 로그인으로 강제 이동할 때는 묻지 않고 버린다.</td></tr>
   <tr><td>계정 변경 강제</td><td>비밀번호를 바꿔야 하거나 처음 관리 계정이면 변경 창(<code>features/auth/ForcePasswordChangeDialog</code>)만 보이고 다른 데이터를 부르지 않는다. 처음 관리 계정이면 "새 아이디" 칸(<code>InitialAccountForm</code>)이 더 있고, 바꾼 뒤 로그인 화면으로 가며 저장된 로그인 아이디를 새 아이디로 바꾼다(<code>savedLoginId.ts</code>). 규칙은 <a href="#s6-1">6-1 장</a>.</td></tr>
   <tr><td>복원 중 화면</td><td>복원하는 동안 화면 전체를 안내로 덮고 3초마다 끝났는지 확인한다.</td></tr>
@@ -4082,7 +4082,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><span class="tip-num" aria-hidden="true">3</span><span>한 줄 칸에 <code>@SingleLine</code></span></div>
-    <p>요청 DTO 의 한 줄 칸(이름·제목·코드)에는 <code>@SingleLine(label = "칸 이름")</code> 을 붙여 줄바꿈·탭을 막는다. 엑셀 시트 이름이나 메일 머리글로 가면 500 이나 머리글 끼워 넣기가 되기 때문이다. 여러 줄 칸(사유·내용·본문)에는 붙이지 않는다. 전화번호는 <code>@PhoneNumber</code>. 두 검사의 문장은 화면에 그대로 보인다. 지금 붙은 칸은 <code>@SingleLine</code> 으로 코드를 검색해 본다. 검사 전에 저장된 옛 값은 리포트 엑셀이 시트 이름에서만 제어 문자를 지운다(<code>LeaveReportService.uniqueSheetName</code>).</p>
+    <p>요청 DTO 의 한 줄 칸(이름·제목·코드)에는 <code>@SingleLine(label = "칸 이름")</code> 을 붙여 줄바꿈·탭을 막는다. 엑셀 시트 이름이나 메일 머리글로 가면 500 이나 머리글 끼워 넣기가 되기 때문이다. 여러 줄 칸(사유·내용·본문)에는 붙이지 않는다. 전화번호는 <code>@PhoneNumber</code>. 두 검사의 문장은 화면에 그대로 보인다. 전화번호 검사는 칸마다 하이픈 생략을 허용하므로 "010-11111111" 같은 값도 통과한다. 따라서 입력 칸(<code>components/PhoneInput</code>, <code>lib/phone.ts</code> 의 <code>formatPhoneInput</code>)은 숫자만 받아 하이픈을 자동으로 넣고, 서버는 사용자 추가·수정, 내 정보 수정, 엑셀 일괄 등록에서 검사를 통과한 값을 <code>PhoneNumbers.normalize</code> 로 표준 모양(02-XXX(X)-XXXX, 0XX-XXX(X)-XXXX, 1XXX-XXXX)으로 정리해 저장한다. 표준 모양으로 정할 수 없는 자리 수는 받은 값을 그대로 두고, 빈 값은 null 로 저장한다. 이미 저장된 값은 바꾸지 않으며, 수정 창에 불러올 때 같은 규칙(<code>normalizePhone</code>)으로 맞춰 보이고 저장하면 정리된 값이 저장된다. 지금 붙은 칸은 <code>@SingleLine</code> 으로 코드를 검색해 본다. 검사 전에 저장된 옛 값은 리포트 엑셀이 시트 이름에서만 제어 문자를 지운다(<code>LeaveReportService.uniqueSheetName</code>).</p>
     <p>목록 조건은 <code>RequestParams.withoutNulls</code>/<code>withoutNullsSet</code> 으로 null 을 걸러 "전부"로 읽는다.</p>
   </div>
   <div class="tip">

@@ -73,7 +73,8 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm";
 import { cn } from "@/lib/utils";
-import { isValidPhone, PHONE_MESSAGE } from "@/lib/phone";
+import { isValidPhone, normalizePhone, PHONE_MESSAGE } from "@/lib/phone";
+import { PhoneInput } from "@/components/PhoneInput";
 import { extractErrorMessage } from "@/api/client";
 import { useAuthStore } from "@/store/auth";
 
@@ -512,7 +513,8 @@ function EmployeeDialog({
     name: employee?.name ?? "",
     departmentIds: employee?.departmentIds ?? [],
     positionId: employee?.positionId ?? null,
-    phone: employee?.phone ?? "",
+    // 예전에 반쯤 하이픈으로 저장된 번호도 표준 모양으로 보인다(저장하면 그 모양으로 저장)
+    phone: normalizePhone(employee?.phone),
     hireDate: employee?.hireDate ?? todayString(),
     roles: employee?.roles.filter((r) => r !== "SYSTEM_ADMIN") ?? [],
   });
@@ -712,13 +714,12 @@ function EmployeeDialog({
             </Field>
           )}
           <Field id="employee-phone" label="전화번호">
-            <Input
+            <PhoneInput
               id="employee-phone"
-              value={form.phone}
-              maxLength={30}
+              value={form.phone ?? ""}
               placeholder="010-1234-5678"
               aria-invalid={!isValidPhone(form.phone)}
-              onChange={(e) => set("phone", e.target.value)}
+              onValueChange={(v) => set("phone", v)}
             />
             {!isValidPhone(form.phone) && <p className="text-sm text-destructive">{PHONE_MESSAGE}</p>}
           </Field>

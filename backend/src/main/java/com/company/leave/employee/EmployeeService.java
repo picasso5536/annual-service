@@ -9,6 +9,7 @@ import com.company.leave.auth.password.TemporaryPasswordGenerator;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.common.search.SearchKeywords;
+import com.company.leave.common.validation.PhoneNumbers;
 import com.company.leave.department.domain.Department;
 import com.company.leave.department.repository.DepartmentRepository;
 import com.company.leave.employee.domain.Employee;
@@ -233,7 +234,7 @@ public class EmployeeService {
                 .name(req.name())
                 .department(primaryDepartment(departments))
                 .position(resolvePosition(req.positionId()))
-                .phone(req.phone())
+                .phone(PhoneNumbers.normalize(req.phone())) // 반쯤 하이픈(엑셀 등)도 표준 모양으로 저장
                 .hireDate(req.hireDate())
                 .build();
         employee.requirePasswordChange();
@@ -298,7 +299,7 @@ public class EmployeeService {
             }
             employee.changeEmail(req.email());
         }
-        employee.updateProfile(req.name(), req.phone());
+        employee.updateProfile(req.name(), PhoneNumbers.normalize(req.phone()));
         employee.assignPosition(resolvePosition(req.positionId()));
         employee.changeHireDate(req.hireDate());
         employee.assignDepartment(primaryDepartment(departments));
@@ -483,7 +484,7 @@ public class EmployeeService {
     public EmployeeResponse updateMyProfile(Long employeeId, EmployeeRequests.UpdateMyProfile req) {
         Employee employee = getEntity(employeeId);
         // 직급은 바꾸지 않는다(인사관리자만 부여, 2026-10-27 사용자 결정)
-        employee.updateProfile(req.name(), req.phone());
+        employee.updateProfile(req.name(), PhoneNumbers.normalize(req.phone()));
         return EmployeeResponse.from(employee);
     }
 
