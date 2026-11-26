@@ -66,12 +66,13 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 연차 사용 현황 엑셀(2026-10-27 사용자가 준 양식 "연차_사용현황_2026.xlsx"): 첫 시트는 연도 요약(팀별 직원 한 줄, 사용일 칸,
- * 사용·남은 연차 수식, 아래 경조사·공가·병가 표), 그 뒤 직원마다 "이름_팀" 시트(개인별 휴가 사용 대장).
+ * 사용·남은 연차 수식, 아래 경조사·공가·병가 표와 휴직 사용 내역 표), 그 뒤 직원마다 "이름_팀" 시트(개인별 휴가 사용 대장).
  * 실제 엑셀 파일로 다시 읽어 확인한다(수식은 계산해 둔 값으로).
  * <p>지키는 규칙: 양식과 같은 자리·문구, 연차처럼 차감하는 승인 휴가만(종일 날짜 값, 반차 "(반차)", 시간차 "(2h)"),
  * 남은 연차는 시스템 잔여와 같음(당겨쓴 연차 갚기 포함), 부서 트리 → 입사일 순, 고른 부서·사용자만, 팀장은 맡은 팀 범위 안만,
  * 틀 고정·자동 필터 없음, 화면 눈금선 보임, 표 칸마다 상하좌우 가는 테두리(색은 양식의 선 색, 2026-10-27 사용자 요청·결정).
  * 개인 시트 맨 아래 "휴직 내역" 표는 연차 기간과 겹치는 승인된 휴직(docs/decisions/2026-11-17-leave-of-absence.md 결정 9).
+ * 요약 시트 "휴직 사용 내역" 표는 같은 휴직을 대상 전원 모아 종류 · 휴직 기간 · 달력일 수로(사유 없음).
  * <p>근거: docs/policy/policy-overview.md 12장(리포트), docs/decisions/2026-10-27-report-excel-format.md.
  */
 @ExtendWith(MockitoExtension.class)
@@ -457,6 +458,79 @@ class LeaveReportServiceTest {
         assertThat(cell(sheet, official + 2, B + 3)).isEqualTo("예비군");
         int sick = titleRow(sheet, LeaveReportService.SICK_TITLE);
         assertThat(cells(sheet.getRow(sick + 2)).subList(B, B + 2)).containsExactly("-", LeaveReportService.NONE);
+    }
+
+    // 휴직은 요약 시트에서도 한눈에 보이도록 병가 표 아래에 같은 모양의 표로 모은다. 고르는 기준은 개인 시트 "휴직 내역"과
+    // 같다(연차 기간과 하루라도 겹치는 승인 휴직, 기간 전에 시작해 이어지는 것 포함). 일수는 휴직 화면처럼 전체 기간의 달력일 수,
+    // 휴직 사유는 개인 사정이라 넣지 않는다(휴직 결정 9).
+    @Test
+    @DisplayName("요약 시트 병가 표 아래에 휴직 사용 내역을 종류 기간 달력일 수로 시작일 순으로 쓰고 사유는 넣지 않는다")
+    void listsAbsencesBelowSickTableOnSummarySheet() throws IOException {
+        // given: 개발팀 가온(전해부터 이어진 육아휴직, 다음 기간의 약정 휴직), QA 나래(9월 약정 휴직), 2024년 기간
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Department qa = department(2L, "QA", null, 1);
+        Employee kaon = employee(1L, "가온", devTeam);
+        Employee narae = employee(2L, "나래", qa);
+        when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
+                new LeaveBalanceService.PeriodBalance(kaon, Y2024, balance(1L, "15", "0")),
+                new LeaveBalanceService.PeriodBalance(narae, Y2024, balance(2L, "15", "0"))));
+        givenHolidays();
+        givenApproved();
+        AbsenceType childcare = new AbsenceType("육아휴직", AbsenceCategory.STATUTORY, true, null, null, false, 0);
+        AbsenceType contractual = new AbsenceType("약정 휴직", AbsenceCategory.CONTRACTUAL, false, null, null, true, 1);
+        when(absenceRepository.findApprovedBetween(any(), any())).thenReturn(List.of(
+                absence(narae, contractual, LocalDate.of(2024, 9, 2), LocalDate.of(2024, 9, 30)),
+                absence(kaon, childcare, LocalDate.of(2023, 10, 1), LocalDate.of(2024, 3, 31)),
+                absence(kaon, contractual, LocalDate.of(2025, 2, 3), LocalDate.of(2025, 2, 28))));
+
+        // when: 2024년 보고서
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
+
+        // then: 병가 표(내역 없음) 뒤 두 줄을 띄우고 휴직 표, 머리줄은 사유 자리에 종류
+        int sick = titleRow(sheet, LeaveReportService.SICK_TITLE);
+        int absence = titleRow(sheet, LeaveReportService.SUMMARY_ABSENCE_TITLE);
+        assertThat(absence).as("병가 표 마지막 줄 뒤 두 줄을 띄움").isEqualTo(sick + 5);
+        assertThat(cells(sheet.getRow(absence + 1)).subList(B, B + 6))
+                .containsExactly("번호", "팀", "이름", "종류", "휴직 기간", "일수");
+        // then: 시작일 순 두 줄(다음 기간 휴직 없음), 일수는 달력일 수(2023-10-01~2024-03-31 = 183일, 9월 2~30일 = 29일)
+        assertThat(cells(sheet.getRow(absence + 2)).subList(B, B + 6))
+                .containsExactly("1.0", "개발팀", "가온", "육아휴직", "2023-10-01 ~ 2024-03-31", "183.0");
+        assertThat(cells(sheet.getRow(absence + 3)).subList(B, B + 6))
+                .containsExactly("2.0", "QA", "나래", "약정 휴직", "2024-09-02 ~ 2024-09-30", "29.0");
+        assertThat(sheet.getRow(absence + 4)).as("세 번째 줄 없음").isNull();
+        // then: 휴직 사유("사유")는 어느 칸에도 없다
+        assertThat(cells(sheet.getRow(absence + 2))).doesNotContain("사유");
+        assertThat(cells(sheet.getRow(absence + 3))).doesNotContain("사유");
+    }
+
+    // 휴직이 없으면 다른 세 표처럼 "-" · "내역 없음" 한 줄이고, 표 바깥 테두리(진한 선)·칸 테두리(가는 선)도 같은 모양이다.
+    @Test
+    @DisplayName("요약 시트 휴직 사용 내역은 휴직이 없으면 내역 없음 한 줄이고 다른 표와 같은 테두리다")
+    void summaryAbsenceTableShowsNoneRowWithSameBorders() throws IOException {
+        // given: 휴직도 휴가도 없는 가온 한 명
+        Department devTeam = department(1L, "개발팀", null, 0);
+        Employee kaon = employee(1L, "가온", devTeam);
+        givenPeriodBalance(kaon, balance(1L, "15", "0"));
+        givenHolidays();
+        givenApproved();
+
+        // when: 2024년 보고서
+        Sheet sheet = sheet(service.exportUsage(2024), 0);
+        String darkLine = "FF7F8FA6";
+
+        // then: 머리줄 아래 "-" · "내역 없음" 한 줄, 그 아래 줄 없음
+        int absence = titleRow(sheet, LeaveReportService.SUMMARY_ABSENCE_TITLE);
+        assertThat(cells(sheet.getRow(absence + 2)).subList(B, B + 6))
+                .containsExactly("-", LeaveReportService.NONE, "", "", "", "");
+        assertThat(sheet.getRow(absence + 3)).isNull();
+        // then: 칸마다 가는 선, 머리줄 위·마지막 줄 아래·오른쪽 끝은 진한 바깥 테두리
+        for (int[] at : new int[][] {{absence + 1, B}, {absence + 1, B + 5}, {absence + 2, B + 1}, {absence + 2, B + 5}}) {
+            assertThat(borders(sheet, at[0], at[1])).as("휴직 표 %s", java.util.Arrays.toString(at))
+                    .containsOnly(BorderStyle.THIN);
+        }
+        assertThat(borderColors(sheet, absence + 1, B + 2)).element(0).isEqualTo(darkLine);
+        assertThat(borderColors(sheet, absence + 2, B + 5)).element(1).isEqualTo(darkLine);
+        assertThat(borderColors(sheet, absence + 2, B + 5)).element(3).isEqualTo(darkLine);
     }
 
     // 개인 시트 위쪽은 양식의 기본 정보·요약 칸 그대로. 부서는 회사(최상위)를 뺀 경로, 다음 기산일은 기간 끝 다음 날.

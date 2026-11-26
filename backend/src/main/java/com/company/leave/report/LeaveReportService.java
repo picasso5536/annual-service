@@ -71,7 +71,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>첫 시트 "연도": 직원마다 한 줄(팀별로 묶고 팀 칸을 합침), 연차·추가일·전체·사용·남은 연차, 사용한 날을 한 칸씩.
  *       종일은 날짜 값, 반차는 "날짜(반차)", 시간차는 "날짜(2h)" 글자. 사용·남은 연차는 엑셀 수식이다.
- *       아래에 경조사·공가·병가 사용 내역 표</li>
+ *       아래에 경조사·공가·병가 사용 내역 표와 휴직 사용 내역 표(종류·휴직 기간·달력일 수, 사유 없음)</li>
  *   <li>그 뒤 직원마다 시트 "이름_팀"(개인별 휴가 사용 대장): 기본 정보, 요약(수식), 연차 사용 내역(날마다 한 줄),
  *       경조사·공가·병가 사용 내역, 기간과 겹치는 승인된 휴직 내역(종류·연차 계산)</li>
  *   <li>연차 사용: 연차처럼 차감하는 종류(연차·반차·시간차 등)의 승인된 휴가 중 그 직원의 지금 연차 기간 안의 날.
@@ -125,6 +125,8 @@ public class LeaveReportService {
     static final String CONDOLENCE_TITLE = "경조사 사용 내역";
     static final String OFFICIAL_TITLE = "공가 사용 내역";
     static final String SICK_TITLE = "병가 사용 내역";
+    /** 요약 시트 맨 아래 휴직 표(대상 전원, 개인 시트 "휴직 내역"과 같은 휴직) */
+    static final String SUMMARY_ABSENCE_TITLE = "휴직 사용 내역";
     /** 개인 시트 맨 아래 휴직 표(docs/decisions/2026-11-17-leave-of-absence.md 결정 9) */
     static final String ABSENCE_TITLE = "휴직 내역";
     /** 휴직 표 연차 계산 칸: 신청 때 종류 값(기록에 남긴 스냅샷) */
@@ -473,7 +475,8 @@ public class LeaveReportService {
         next = colorGuide(sheet, s, next + 1);
         next = summaryRuleTable(sheet, s, next + 1, CONDOLENCE_TITLE, people, Person::condolences, true) + 3;
         next = summaryRuleTable(sheet, s, next, OFFICIAL_TITLE, people, Person::officials, true) + 3;
-        int end = summaryRuleTable(sheet, s, next, SICK_TITLE, people, Person::sick, false);
+        next = summaryRuleTable(sheet, s, next, SICK_TITLE, people, Person::sick, false) + 3;
+        int end = summaryAbsenceTable(sheet, s, next, people);
 
         widths(sheet, SUMMARY_WIDTHS);
         for (int c = FIRST_DAY_COL; c <= lastCol; c++) {
@@ -559,6 +562,10 @@ public class LeaveReportService {
         }
     }
 
+    /** 요약 시트 아래 표 한 줄: 직원, 시작일(정렬), 넷째 칸(사유·종류), 기간 글, 일수 */
+    private record SummaryLine(Employee employee, LocalDate start, String detail, String span, double days) {
+    }
+
     /**
      * 요약 시트 아래 표(경조사·공가·병가): 번호 · 팀 · 이름 · 사유 · 사용 기간 · 일수. 대상 전원의 내역을 시작일 순으로.
      *
@@ -566,17 +573,46 @@ public class LeaveReportService {
      */
     private static int summaryRuleTable(Sheet sheet, Styles s, int top, String title, List<Person> people,
                                         Function<Person, List<LeaveRequest>> uses, boolean rule) {
+        List<SummaryLine> lines = people.stream().flatMap(p -> uses.apply(p).stream())
+                .map(r -> new SummaryLine(r.getEmployee(), r.getStartDate(), reason(r, rule), span(r),
+                        r.getDays().doubleValue()))
+                .toList();
+        return summaryTable(sheet, s, top, title, new String[] {"번호", "팀", "이름", "사유", "사용 기간", "일수"}, lines);
+    }
+
+    /**
+     * 요약 시트 맨 아래 휴직 표: 번호 · 팀 · 이름 · 종류 · 휴직 기간 · 일수. 개인 시트 "휴직 내역"과 같은 휴직(그 직원의
+     * 연차 기간과 하루라도 겹치는 승인된 휴직)을 대상 전원 모아 시작일 순으로. 일수는 휴직 전체 기간의 달력일 수(시작일·종료일
+     * 포함)로 휴직 화면의 일수와 같다. 사유는 넣지 않는다(개인 시트 휴직 표와 같은 이유).
+     *
+     * @return 표 마지막 줄 번호
+     */
+    private static int summaryAbsenceTable(Sheet sheet, Styles s, int top, List<Person> people) {
+        List<SummaryLine> lines = people.stream().flatMap(p -> p.absences().stream())
+                .map(a -> new SummaryLine(a.getEmployee(), a.getStartDate(), orDash(a.getTypeName()),
+                        span(a.getStartDate(), a.getEndDate()), a.calendarDays()))
+                .toList();
+        return summaryTable(sheet, s, top, SUMMARY_ABSENCE_TITLE,
+                new String[] {"번호", "팀", "이름", "종류", "휴직 기간", "일수"}, lines);
+    }
+
+    /**
+     * 요약 시트 아래 표 하나: 제목, 머리줄, 시작일 · 이름 순의 줄(없으면 "-" · "내역 없음" 한 줄), 바깥 테두리.
+     *
+     * @return 표 마지막 줄 번호
+     */
+    private static int summaryTable(Sheet sheet, Styles s, int top, String title, String[] labels,
+                                    List<SummaryLine> lines) {
         styled(row(sheet, top, 15).createCell(B), s.section).setCellValue(title);
         Row header = row(sheet, top + 1, 19.5);
-        String[] labels = {"번호", "팀", "이름", "사유", "사용 기간", "일수"};
         for (int i = 0; i < labels.length; i++) {
             styled(header.createCell(B + i), s.header).setCellValue(labels[i]);
         }
-        List<LeaveRequest> requests = people.stream().flatMap(p -> uses.apply(p).stream())
-                .sorted(Comparator.comparing(LeaveRequest::getStartDate).thenComparing(r -> r.getEmployee().getName()))
+        List<SummaryLine> sorted = lines.stream()
+                .sorted(Comparator.comparing(SummaryLine::start).thenComparing(l -> l.employee().getName()))
                 .toList();
         int r = top + 2;
-        if (requests.isEmpty()) {
+        if (sorted.isEmpty()) {
             Row row = row(sheet, r, 15);
             styled(row.createCell(B), s.text(false, false)).setCellValue("-");
             styled(row.createCell(B + 1), s.muted).setCellValue(NONE);
@@ -586,16 +622,16 @@ public class LeaveReportService {
             s.outline(sheet, top + 1, r, B, B + labels.length - 1);
             return r;
         }
-        for (int n = 0; n < requests.size(); n++, r++) {
-            LeaveRequest req = requests.get(n);
+        for (int n = 0; n < sorted.size(); n++, r++) {
+            SummaryLine line = sorted.get(n);
             boolean band = n % 2 == 1;
             Row row = row(sheet, r, 15);
             styled(row.createCell(B), s.number(band, false)).setCellValue(n + 1);
-            styled(row.createCell(B + 1), s.plain(band)).setCellValue(teamNames(req.getEmployee()));
-            styled(row.createCell(B + 2), s.name(band, false)).setCellValue(req.getEmployee().getName());
-            styled(row.createCell(B + 3), s.plain(band)).setCellValue(reason(req, rule));
-            styled(row.createCell(B + 4), s.text(band, false)).setCellValue(span(req));
-            styled(row.createCell(B + 5), s.days(band, false)).setCellValue(req.getDays().doubleValue());
+            styled(row.createCell(B + 1), s.plain(band)).setCellValue(teamNames(line.employee()));
+            styled(row.createCell(B + 2), s.name(band, false)).setCellValue(line.employee().getName());
+            styled(row.createCell(B + 3), s.plain(band)).setCellValue(line.detail());
+            styled(row.createCell(B + 4), s.text(band, false)).setCellValue(line.span());
+            styled(row.createCell(B + 5), s.days(band, false)).setCellValue(line.days());
         }
         s.outline(sheet, top + 1, r - 1, B, B + labels.length - 1);
         return r - 1;
@@ -864,8 +900,12 @@ public class LeaveReportService {
 
     /** 사용 기간: 하루면 "2026-06-29", 여러 날이면 "2026-07-01 ~ 2026-07-03" */
     private static String span(LeaveRequest r) {
-        return r.getStartDate().equals(r.getEndDate()) ? r.getStartDate().toString()
-                : r.getStartDate() + " ~ " + r.getEndDate();
+        return span(r.getStartDate(), r.getEndDate());
+    }
+
+    /** 기간 글: 하루면 그 날짜, 아니면 "시작 ~ 끝"(yyyy-MM-dd) */
+    private static String span(LocalDate start, LocalDate end) {
+        return start.equals(end) ? start.toString() : start + " ~ " + end;
     }
 
     /**
