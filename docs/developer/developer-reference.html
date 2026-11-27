@@ -1251,7 +1251,7 @@ ls -a</code></pre>
   <tr><th>만든 것</th><th>내용</th></tr>
   <tr><td><code>secrets/master_key</code></td><td>마스터 키(16진수 64자리). 개인정보와 암호화한 설정값을 여는 유일한 키</td></tr>
   <tr><td><code>secrets/</code> 의 나머지</td><td><code>mail_password</code>, <code>holiday_api_key</code> 빈 파일. 값은 <a href="#s3-8"><strong>3-8</strong></a>에서 넣는다</td></tr>
-  <tr><td><code>backups/</code></td><td>백업 폴더. 주인은 앱 계정(uid 10001), 권한 700</td></tr>
+  <tr><td><code>backups/</code></td><td>백업 폴더. 주인은 앱 계정(uid 10001), 권한 700. 안에 복원할 백업 파일을 넣는 <code>import/</code> 폴더도 함께 만든다</td></tr>
   <tr><td><code>.env</code></td><td>설정 파일. <a href="#s3-7"><strong>3-7</strong></a>에서 고친다</td></tr>
 </table>
 
