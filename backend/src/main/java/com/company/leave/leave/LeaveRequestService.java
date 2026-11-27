@@ -911,7 +911,8 @@ public class LeaveRequestService {
 
         messenger.approved(request, approver, informedLead(request, approver));
         if (request.getEmployee().getId().equals(approverId)) {
-            auditAfterCommit("self_approve", request, "자가 승인: " + summary(request));
+            // 이 줄이 요청의 결과를 다 적으므로 같은 요청의 "휴가 승인" 줄은 따로 남기지 않는다(강제 취소와 같다)
+            auditAfterCommit("self_approve", request, "자가 승인: " + summary(request), true);
         }
         return LeaveRequestDtos.Response.from(request);
     }

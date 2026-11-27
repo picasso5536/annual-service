@@ -4,16 +4,18 @@ import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type HalfDayPart, type LeavePortion, t
 export const REASON_MAX = 200;
 
 /**
- * 이번 기간 부여 안내: "이번 기간 부여 15일". 남은 연차 이월은 없다. 지난 기간에 당겨쓴 연차(carriedOver 가 음수)는
- * 따로 "· 당겨쓴 연차 차감 2일"로 붙인다(새 기간이 시작될 때 갚은 몫).
+ * 이번 기간 부여 안내: "이번 기간 부여 15일". 남은 연차 이월은 없다. 더하는 몫은 "+", 빼는 몫은 "-"로 잇는다(S11-08:
+ * "·"로만 이으면 차감도 더하는 것처럼 읽혔다). 예: "이번 기간 부여 16일 + 포상 4일 - 당겨쓴 연차 차감 3일".
+ * 지난 기간에 당겨쓴 연차(carriedOver 가 음수)는 새 기간이 시작될 때 갚은 몫이다.
  */
 export function formatGrantSummary(b: { granted: number; awarded?: number; carriedOver: number }): string {
   const carried = b.carriedOver ?? 0;
   const awarded = b.awarded ?? 0;
   let text = `이번 기간 부여 ${formatDays(b.granted)}일`;
-  // 일반 포상으로 더한 일수(2026-10-23)
-  if (awarded !== 0) text += ` · 포상 ${formatDays(awarded)}일`;
-  return carried < 0 ? `${text} · 당겨쓴 연차 차감 ${formatDays(-carried)}일` : text;
+  // 일반 포상으로 더한 일수(2026-10-23). 회수로 음수가 되면 빼는 몫으로 쓴다
+  if (awarded > 0) text += ` + 포상 ${formatDays(awarded)}일`;
+  if (awarded < 0) text += ` - 포상 ${formatDays(-awarded)}일`;
+  return carried < 0 ? `${text} - 당겨쓴 연차 차감 ${formatDays(-carried)}일` : text;
 }
 
 /** 일수를 소수 셋째 자리까지, 불필요한 0 은 제거해 표시한다(0.125 → "0.125"). */

@@ -274,7 +274,8 @@ public class LeaveOfAbsenceService {
         absence.approve(approver, clock.instant(), false);
         messenger.approved(absence, approver);
         if (approver.getId().equals(employee.getId())) {
-            auditAfterCommit("self_approve", absence, "휴직 자가 승인: " + describe(absence));
+            // 이 줄이 요청의 결과를 다 적으므로 같은 요청의 "휴직 승인" 줄은 따로 남기지 않는다(강제 취소와 같다)
+            auditAfterCommit("self_approve", absence, "휴직 자가 승인: " + describe(absence), true);
         }
         onConfirmedRangeChanged(absence, null, approver);
         return AbsenceDtos.Absence.from(absence, true);

@@ -20,6 +20,7 @@ import {
   TABLE_STICKY_ACTION_CELL,
   TABLE_STICKY_ACTION_HEAD,
 } from "@/components/ui/table";
+import { localDateString } from "@/lib/dateFormat";
 import { cn } from "@/lib/utils";
 import { approverText, autoApprovalLabel, formatDays, formatLeaveAmount, formatPeriodSplit, formatSpecialRule, specialRuleTitle } from "@/lib/leaveFormat";
 import AutoApprovedBadge from "@/features/leave/AutoApprovedBadge";
@@ -85,10 +86,13 @@ export default function LeaveListTab({
   active?: boolean;
 }) {
   const canForceCancel = useAuthStore((s) => s.hasAnyRole("HR_ADMIN", "SYSTEM_ADMIN"));
-  const year = new Date().getFullYear();
+  // 기본 기간은 오늘부터 1년 뒤 같은 날까지(S11-08, 예: 2026-11-26 ~ 2027-11-26). 지난 휴가는 기간을 바꿔 찾는다
   const [statusFilter, setStatusFilter] = useState("registered");
-  const [from, setFrom] = useState(`${year}-01-01`);
-  const [to, setTo] = useState(`${year}-12-31`);
+  const [from, setFrom] = useState(() => localDateString(new Date()));
+  const [to, setTo] = useState(() => {
+    const now = new Date();
+    return localDateString(new Date(now.getFullYear() + 1, now.getMonth(), now.getDate()));
+  });
   const [keyword, setKeyword] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.audit.AuditRequestLine;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.employee.domain.Employee;
@@ -26,6 +27,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -294,18 +298,28 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
     @Test
     @DisplayName("최상위 부서 팀장은 본인 신청을 자가 승인하고 감사 로그에 남는다")
     void topLeadSelfApprovesOwnRequestAndIsAudited() {
-        // given: 제품개발팀을 최상위 부서로 두고, 그 팀장(개발팀장) 본인의 결재 대기
+        // given: 제품개발팀을 최상위 부서로 두고, 그 팀장(개발팀장) 본인의 결재 대기, 본인이 보낸 승인 요청 안
         makeTopDepartment(productTeam);
         LeaveRequest request = pendingRequest(devLead);
+        MockHttpServletRequest http =
+                new MockHttpServletRequest("POST", "/api/leave-requests/1/approve");
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(http));
 
-        // when: 본인이 승인
-        service.approve(request.getId(), devLead.getId());
+        try {
+            // when: 본인이 승인
+            service.approve(request.getId(), devLead.getId());
 
-        // then: 승인되고 처리자는 본인, 감사 로그에 "자가 승인"
-        assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
-        assertThat(request.getApprover()).isSameAs(devLead);
-        verify(auditService).record(eq("self_approve"), eq("leave-requests"), eq(String.valueOf(request.getId())),
-                contains("자가 승인"), eq(true));
+            // then: 승인되고 처리자는 본인, 감사 로그에 "자가 승인"
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+            assertThat(request.getApprover()).isSameAs(devLead);
+            verify(auditService).record(eq("self_approve"), eq("leave-requests"), eq(String.valueOf(request.getId())),
+                    contains("자가 승인"), eq(true));
+            // then: 같은 요청의 "휴가 승인" 줄은 남기지 않도록 표시한다(사용자 요청 2026-11-27: 두 줄을 한 줄로)
+            assertThat(AuditRequestLine.isReplaced(http)).isTrue();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     // 최상위 팀장은 자가 승인 대상이라 결재함에 본인 신청도 보여야 한다(하위 팀장은 반대, 아래 테스트).

@@ -113,15 +113,16 @@ public class DashboardService {
         long pending;
         List<Employee> people;
         if (scope.all()) {
-            totalEmployees = employeeRepository.countByStatus(EmployeeStatus.ACTIVE);
+            // 관리 전용 계정(admin)은 회사 현황에서 뺀다(S11-01): 리포트 엑셀처럼 직원 집계가 아니다
+            people = employeeRepository.findAll().stream().filter(e -> !e.isSystemAccount()).toList();
+            totalEmployees = people.stream().filter(e -> e.getStatus() == EmployeeStatus.ACTIVE).count();
             pending = requestRepository.countByStatusIn(waiting);
-            people = employeeRepository.findAll();
         } else if (scope.employeeIds().isEmpty()) {
             totalEmployees = 0;
             pending = 0;
             people = List.of();
         } else {
-            people = employeeRepository.findAllById(scope.employeeIds());
+            people = employeeRepository.findAllById(scope.employeeIds()).stream().filter(e -> !e.isSystemAccount()).toList();
             totalEmployees = people.stream().filter(e -> e.getStatus() == EmployeeStatus.ACTIVE).count();
             pending = requestRepository.countByStatusInAndEmployeeIdIn(waiting, scope.employeeIds());
         }
@@ -132,13 +133,13 @@ public class DashboardService {
                         : e.getResignedDate().isAfter(lastMonthEnd))
                 .count();
         int onLeaveToday = (int) requestRepository.findApprovedBetween(today, today).stream()
-                .filter(r -> scope.includes(r.getEmployee())).count();
+                .filter(r -> counted(scope, r.getEmployee())).count();
         LocalDate sameDayLastMonth = today.minusMonths(1);
         int onLeaveSameDayLastMonth = (int) requestRepository.findApprovedBetween(sameDayLastMonth, sameDayLastMonth)
-                .stream().filter(r -> scope.includes(r.getEmployee())).count();
+                .stream().filter(r -> counted(scope, r.getEmployee())).count();
 
         // 직원마다 지금 쓰고 있는 연차 기간(입사일 기준이면 기간이 서로 다르다)
-        List<LeaveBalanceService.PeriodBalance> periodBalances = balanceService.balancesAsOf(today, true, true).stream()
+        List<LeaveBalanceService.PeriodBalance> periodBalances = balanceService.balancesAsOf(today, true, false).stream()
                 .filter(pb -> scope.includes(pb.employee())).toList();
         List<LeaveBalance> balances = periodBalances.stream()
                 .map(LeaveBalanceService.PeriodBalance::balance).toList();
@@ -161,13 +162,18 @@ public class DashboardService {
         LocalDate start = rangeFrom.atDay(1);
         LocalDate end = rangeTo.atEndOfMonth();
         List<DayShare> shares = dayShares(requestRepository.findByStatusInOverlapping(CHARGED_STATUSES, start, end).stream()
-                .filter(r -> scope.includes(r.getEmployee())).toList(), start, end, LeaveRequest::getDays);
+                .filter(r -> counted(scope, r.getEmployee())).toList(), start, end, LeaveRequest::getDays);
 
         return new DashboardDtos.AdminDashboard(totalEmployees, onLeaveToday, pending,
                 totalGranted, totalAwarded, totalUsed, totalCarried, rate(usageRate),
                 rangeFrom.toString(), rangeTo.toString(),
                 monthlyUsage(shares, rangeFrom, rangeTo), departmentUsage(shares), leaveTypeUsage(shares),
                 employeesLastMonth, onLeaveSameDayLastMonth, rate(usageRateLastMonth));
+    }
+
+    /** 회사 현황에 세는 사람: 보는 범위 안이고 관리 전용 계정(admin)이 아니다(S11-01, 리포트 엑셀과 같다) */
+    private static boolean counted(ReportScope scope, Employee employee) {
+        return !employee.isSystemAccount() && scope.includes(employee);
     }
 
     /**
@@ -211,7 +217,7 @@ public class DashboardService {
     /** 팀장은 맡은 팀(하위 포함) 사람만(scope). */
     @Transactional(readOnly = true)
     public List<DashboardDtos.EmployeeUsage> employeeUsage(ReportScope scope) {
-        return balanceService.balancesAsOf(LocalDate.now(clock), true, true).stream()
+        return balanceService.balancesAsOf(LocalDate.now(clock), true, false).stream()
                 .filter(pb -> scope.includes(pb.employee()))
                 .map(pb -> {
                     Employee e = pb.employee();

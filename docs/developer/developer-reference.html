@@ -2401,7 +2401,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
   <tr><th>테이블</th><th>칸</th><th>알아둘 것</th></tr>
   <tr><td rowspan="4"><code>employees</code></td><td><code>department_id</code></td><td>대표 소속 부서(최상위에 가장 가까운 부서). 팀장은 맡은 부서 모두에 속하므로 소속 판단에 이 칸만 쓰지 않는다</td></tr>
   <tr><td><code>status</code></td><td>ACTIVE·RESIGNED 둘뿐. 휴직은 상태가 아니라 <code>leave_of_absences</code> 의 기간 기록이다. "오늘이 승인된 휴직 기간 안"이면 휴직 중으로 본다(<a href="#s8-17">8-17 장</a>)</td></tr>
-  <tr><td><code>system_account</code></td><td>관리 전용 계정 하나. 사용자 엑셀 내보내기·리포트 엑셀·라이선스 인원에서 빠진다</td></tr>
+  <tr><td><code>system_account</code></td><td>관리 전용 계정 하나. 사용자 엑셀 내보내기·리포트 엑셀·리포트 회사 현황(카드·그래프·직원별 사용 현황, <code>DashboardService.admin</code>·<code>employeeUsage</code>)·라이선스 인원에서 빠진다</td></tr>
   <tr><td><code>password_change_required</code></td><td>true 면 비밀번호를 바꾸기 전까지 대부분의 API 가 막힌다</td></tr>
   <tr><td><code>leave_balances</code>, <code>leave_requests</code>, <code>promotion_notices</code></td><td><code>year</code>, <code>applied_year</code>, <code>balance_year</code></td><td>그 해에 시작한 연차 기간(입사일 또는 회계연도 기준). 달력 연도가 아니다</td></tr>
   <tr><td rowspan="3"><code>leave_balances</code></td><td><code>granted</code></td><td>매일 부여 작업이 다시 계산해 덮어쓴다</td></tr>
@@ -3301,7 +3301,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <li>기동 시 <code>leave/OwnApprovalStartup</code> 이 자가 승인 대상의 남은 대기 건을 처리하고, 날짜가 지난 대기 건은 "신청한 날짜가 지나 자동 취소되었습니다."로 취소한다.</li>
 </ul>
 <h4>휴가 목록 순서</h4>
-<p>운영 › 관리 › 휴가 관리 › 휴가 목록(<code>GET /api/leave-requests</code>, <code>LeaveRequestService.search</code>)은 마지막으로 바뀐 때(<code>updated_at</code>) 최신순, 같으면 <code>id</code> 큰 순으로 페이지를 나눈다(<code>LeaveRequestSearch.LATEST_ACTIVITY_FIRST</code>). <code>updated_at</code> 은 신청 때 정해지고 승인·반려·취소·취소 요청·취소 반려처럼 상태가 바뀔 때마다 다시 정해지므로, 가장 최근에 신청되거나 처리된 휴가가 맨 위에 온다. 공휴일 지정으로 일수만 다시 계산된 휴가도 그때 바뀐 것으로 친다. 화면의 열 머리글 정렬(<code>LeaveListTab</code>, <code>useTableSort</code>)은 받은 쪽 안에서만 한다. 신청 내역(<code>/me</code>)은 신청한 때 최신순이고, 결재 대기 목록은 결재가 들어온 때 최신순이다.</p>
+<p>운영 › 관리 › 휴가 관리 › 휴가 목록(<code>GET /api/leave-requests</code>, <code>LeaveRequestService.search</code>)은 마지막으로 바뀐 때(<code>updated_at</code>) 최신순, 같으면 <code>id</code> 큰 순으로 페이지를 나눈다(<code>LeaveRequestSearch.LATEST_ACTIVITY_FIRST</code>). <code>updated_at</code> 은 신청 때 정해지고 승인·반려·취소·취소 요청·취소 반려처럼 상태가 바뀔 때마다 다시 정해지므로, 가장 최근에 신청되거나 처리된 휴가가 맨 위에 온다. 공휴일 지정으로 일수만 다시 계산된 휴가도 그때 바뀐 것으로 친다. 화면의 기간 칸은 처음에 오늘부터 1년 뒤 같은 날까지다(<code>LeaveListTab</code>). 열 머리글 정렬(<code>useTableSort</code>)은 받은 쪽 안에서만 한다. 신청 내역(<code>/me</code>)은 신청한 때 최신순이고, 결재 대기 목록은 결재가 들어온 때 최신순이다.</p>
 
 </section>
 <section class="card">
@@ -4342,7 +4342,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li><code>AuditAspect</code> 가 HTTP 요청마다 자동으로 남긴다.</li>
   <li>서비스가 특정 사건을 직접 남긴다.</li>
   <li>둘 다 해당하면 두 건이 남는다. 예: 인사관리자가 본인 휴가를 승인하면 "휴가 승인"과 "자가 승인".</li>
-  <li>예외: 서비스 줄이 요청의 결과를 모두 적는 강제 취소(휴가 강제 취소, 확정된 휴직 취소)는 서비스 줄("강제 취소: {요약} / 사유: {사유}") 한 건만 남는다. 서비스가 커밋 뒤 그 줄을 남기면서 요청 속성에 표시(<code>AuditRequestLine.replacedByService</code>)를 붙이고, <code>AuditAspect</code> 는 표시가 있는 요청이 성공하면 요청 줄("휴가 취소", "확정된 휴직 취소")을 쓰지 않는다. 요청이 실패하면 표시와 상관없이 요청 줄에 실패 사유가 남는다.</li>
+  <li>예외: 서비스 줄이 요청의 결과를 모두 적는 강제 취소(휴가 강제 취소, 확정된 휴직 취소)와 자가 승인(휴가·휴직·포상)은 서비스 줄("강제 취소: {요약} / 사유: {사유}", "자가 승인: {요약}" 등) 한 건만 남는다. 서비스가 커밋 뒤 그 줄을 남기면서 요청 속성에 표시(<code>AuditRequestLine.replacedByService</code>)를 붙이고, <code>AuditAspect</code> 는 표시가 있는 요청이 성공하면 요청 줄("휴가 취소", "확정된 휴직 취소", "휴가 승인" 등)을 쓰지 않는다. 요청이 실패하면 표시와 상관없이 요청 줄에 실패 사유가 남는다.</li>
 </ul>
 <details class="more">
 <summary>기록 규칙 자세히(대상 요청, 성공·실패, 저장, 암호화, 조회)</summary>
@@ -4455,7 +4455,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>PASSWORD_RESET(비밀번호 재설정)</td><td>auth</td><td>재설정 링크로 변경 완료</td><td>"재설정 링크로 비밀번호 변경"</td><td>해당 직원</td></tr>
   <tr><td>initial_account(초기 계정 설정)</td><td>auth(대상 ID = 그 직원 ID)</td><td>처음 관리 계정의 아이디·비밀번호 변경 성공·실패</td><td>"초기 계정 설정: 아이디 {전} → {후 앞 두 글자}*** · 모든 기기 로그아웃". 실패는 "초기 계정 설정 실패 · {사유}"(새 아이디는 넣지 않는다). 비밀번호는 넣지 않는다</td><td>본인</td><td><code>auth/InitialAccountService</code></td></tr>
   <tr><td>self_register(본인 휴가 강제 등록)</td><td>leave-requests #id</td><td>관리자가 본인 휴가를 직접 등록</td><td>"본인 휴가 강제 등록: {요약}"</td><td>본인</td><td rowspan="9"><code>leave/LeaveRequestService</code></td></tr>
-  <tr><td>self_approve(자가 승인)</td><td>leave-requests #id</td><td>본인 신청을 본인이 승인</td><td>"자가 승인: {요약}"</td><td>본인</td></tr>
+  <tr><td>self_approve(자가 승인)</td><td>leave-requests #id</td><td>본인 신청을 본인이 승인. 같은 요청의 "휴가 승인" 줄은 남기지 않는다</td><td>"자가 승인: {요약}"</td><td>본인</td></tr>
   <tr><td>force_cancel(강제 취소)</td><td>leave-requests #id</td><td>관리자 강제 취소. 같은 요청의 "휴가 취소" 줄은 남기지 않는다</td><td>"강제 취소: {요약} / 사유: {사유}"</td><td>관리자</td></tr>
   <tr><td>blackout_reject(금지 기간 자동 반려)</td><td>leave-requests #id</td><td>금지 기간 지정으로 대기 건 반려</td><td>"금지 기간 자동 반려: {요약} / {금지 기간 이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
   <tr><td>blackout_cancel(금지 기간 자동 취소)</td><td>leave-requests #id</td><td>CANCEL_ALL 모드로 승인 건 취소</td><td>"금지 기간 자동 취소: {요약} / {이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
@@ -4464,11 +4464,11 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>absence_reject(휴직 확정 자동 반려)</td><td>leave-requests #id</td><td>휴직 확정·연장으로 겹치는 대기 휴가 반려(<a href="#s8-17">8-17 장</a>)</td><td>"휴직 확정 자동 반려: {요약} / {휴직 종류} {기간}"</td><td>휴직을 처리한 사람</td></tr>
   <tr><td>absence_cancel(휴직 확정 자동 취소)</td><td>leave-requests #id</td><td>휴직 확정·연장으로 겹치는, 오늘 이후 시작하는 승인·취소요청 휴가 취소</td><td>"휴직 확정 자동 취소: {요약} / {휴직 종류} {기간}"</td><td>휴직을 처리한 사람</td></tr>
   <tr><td>auto_approve(자동 승인)</td><td>absences #id</td><td>휴직 신청 즉시 또는 팀 자동 승인 스위치를 켤 때 자동 승인</td><td>"휴직 자동 승인({경로 라벨}): {이름} · {종류} {기간}"</td><td>신청자 또는 스위치를 켠 사람</td><td rowspan="4"><code>absence/LeaveOfAbsenceService</code></td></tr>
-  <tr><td>self_approve(자가 승인)</td><td>absences #id</td><td>본인 휴직 신청을 본인이 승인</td><td>"휴직 자가 승인: …"</td><td>본인</td></tr>
+  <tr><td>self_approve(자가 승인)</td><td>absences #id</td><td>본인 휴직 신청을 본인이 승인. 같은 요청의 "휴직 승인" 줄은 남기지 않는다</td><td>"휴직 자가 승인: …"</td><td>본인</td></tr>
   <tr><td>self_register_absence(본인 휴직 강제 등록)</td><td>absences #id</td><td>관리자가 본인 휴직을 직접 등록</td><td>"본인 휴직 직접 등록: …"</td><td>본인</td></tr>
   <tr><td>force_cancel(강제 취소)</td><td>absences #id</td><td>인사관리자가 확정된 휴직을 취소. 같은 요청의 "확정된 휴직 취소" 줄은 남기지 않는다</td><td>"강제 취소: {이름} · {종류} {기간} / 사유: {사유}"</td><td>인사관리자</td></tr>
   <tr><td>auto_approve(자동 승인)</td><td>awards #id</td><td>포상 신청 자동 승인</td><td>"포상 자동 승인: {항목·직원}"</td><td>신청자</td><td rowspan="3"><code>award/AwardService</code></td></tr>
-  <tr><td>self_approve(자가 승인)</td><td>awards #id</td><td>본인 포상을 본인이 승인</td><td>"포상 본인 승인: …"</td><td>본인</td></tr>
+  <tr><td>self_approve(자가 승인)</td><td>awards #id</td><td>본인 포상을 본인이 승인. 같은 요청의 "포상 승인" 줄은 남기지 않는다</td><td>"포상 본인 승인: …"</td><td>본인</td></tr>
   <tr><td>self_grant(본인 지급)</td><td>awards #id</td><td>지급 대상에 본인 포함</td><td>"포상 본인 지급: …"</td><td>본인</td></tr>
   <tr><td>lead_assign(팀장 지정)</td><td>departments #id</td><td>사용자 관리·부서 창에서 팀장 지정</td><td>"{부서} 팀장 지정: {이름}"</td><td>관리자</td><td rowspan="4"><code>employee/TeamLeadAssigner</code></td></tr>
   <tr><td>lead_replace(팀장 교체)</td><td>departments #id</td><td>기존 팀장을 다른 사람으로 교체</td><td>"{부서} 팀장 교체: {전} → {후}"(맡은 부서가 없어지면 권한 상실 문구 추가)</td><td>관리자</td></tr>

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -79,7 +80,7 @@ class DashboardServiceAdminTest {
         lenient().when(requestRepository.findApprovedBetween(WEEK_START, WEEK_END)).thenReturn(List.of());
         lenient().when(charged(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31)))
                 .thenReturn(List.of());
-        lenient().when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of());
+        lenient().when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of());
     }
 
     // --- 관리자 ---
@@ -88,8 +89,8 @@ class DashboardServiceAdminTest {
     @Test
     @DisplayName("관리자 대시보드는 재직자 수 오늘 부재 결재 대기를 보여준다")
     void adminDashboardShowsActiveCountAbsentTodayAndPending() {
-        // given: 재직자 20명, 오늘 승인 휴가 2건, 결재 대기 3건
-        when(employeeRepository.countByStatus(EmployeeStatus.ACTIVE)).thenReturn(20L);
+        // given: 재직자 2명, 오늘 승인 휴가 2건, 결재 대기 3건
+        when(employeeRepository.findAll()).thenReturn(List.of(employee(1L, devTeam), employee(2L, qaTeam)));
         when(requestRepository.findApprovedBetween(TODAY, TODAY))
                 .thenReturn(List.of(approvedLeave(employee(1L, devTeam), TODAY, TODAY, "1"), approvedLeave(employee(2L, qaTeam), TODAY, TODAY, "1")));
         when(requestRepository.countByStatusIn(any())).thenReturn(3L);
@@ -97,10 +98,34 @@ class DashboardServiceAdminTest {
         // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
 
-        // then: 20명, 오늘 부재 2, 결재 대기 3
-        assertThat(d.totalEmployees()).isEqualTo(20L);
+        // then: 2명, 오늘 부재 2, 결재 대기 3
+        assertThat(d.totalEmployees()).isEqualTo(2L);
         assertThat(d.onLeaveToday()).isEqualTo(2);
         assertThat(d.pendingApprovals()).isEqualTo(3L);
+    }
+
+    // 사용자 테스트(S11-01): 관리 전용 계정(admin)이 회사 현황 직원별 사용 현황에 나왔다. 리포트 엑셀처럼 회사 현황은
+    // 직원 집계라 admin 을 세지 않는다(카드와 표의 합계가 맞도록 둘 다). admin 은 다른 화면에서는 직원처럼 휴가를 쓴다.
+    @Test
+    @DisplayName("회사 현황은 관리 전용 계정을 재직자 수 오늘 부재 사용 현황에서 뺀다")
+    void companyStatusExcludesSystemAccount() {
+        // given: 재직자 1명과 관리 전용 계정, 둘 다 오늘 승인 휴가
+        Employee member = employee(1L, devTeam);
+        Employee admin = employee(9L, devTeam);
+        ReflectionTestUtils.setField(admin, "systemAccount", true);
+        when(employeeRepository.findAll()).thenReturn(List.of(member, admin));
+        when(requestRepository.findApprovedBetween(TODAY, TODAY))
+                .thenReturn(List.of(approvedLeave(member, TODAY, TODAY, "1"), approvedLeave(admin, TODAY, TODAY, "1")));
+
+        // when: 회사 현황 카드와 직원별 사용 현황을 만든다
+        DashboardDtos.AdminDashboard d = service.admin();
+        service.employeeUsage();
+
+        // then: 재직자 1명, 오늘 부재 1명, 잔액은 관리 전용 계정을 빼고 읽는다
+        assertThat(d.totalEmployees()).isEqualTo(1L);
+        assertThat(d.onLeaveToday()).isEqualTo(1);
+        verify(balanceService, times(2)).balancesAsOf(TODAY, true, false);
+        verify(balanceService, never()).balancesAsOf(TODAY, true, true);
     }
 
     // 취소 요청도 결재함에서 처리해야 하는 일이다. 새 신청만 세면 결재할 일이 숫자보다 많아진다
@@ -120,7 +145,7 @@ class DashboardServiceAdminTest {
     @DisplayName("부여와 사용은 직원마다 지금 연차 기간의 합계이고 소진율은 소수 첫째 자리까지다")
     void grantedAndUsedSumCurrentPeriodsWithRateToOneDecimal() {
         // given: 두 직원의 지금 기간 잔액(부여 15·사용 5, 부여 16·사용 3)
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(periodBalance("15", "5"), periodBalance("16", "3")));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(periodBalance("15", "5"), periodBalance("16", "3")));
 
         // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
@@ -145,7 +170,7 @@ class DashboardServiceAdminTest {
         qa.balance().setCarriedOver(new BigDecimal("-2"));
         LeaveBalanceService.PeriodBalance dev = periodBalance(employee(1L, devTeam, "가개발"), "16", "4");
         LeaveBalanceService.PeriodBalance none = periodBalance(employee(3L, null, "다무소속"), "0", "0");
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(none, qa, dev));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(none, qa, dev));
 
         // when: 직원별 사용을 만든다
         List<DashboardDtos.EmployeeUsage> rows = service.employeeUsage();
@@ -178,7 +203,7 @@ class DashboardServiceAdminTest {
         when(requestRepository.countByStatusInAndEmployeeIdIn(any(), any())).thenReturn(1L);
         when(requestRepository.findApprovedBetween(TODAY, TODAY))
                 .thenReturn(List.of(approvedLeave(dev1, TODAY, TODAY, "1"), approvedLeave(qa3, TODAY, TODAY, "1")));
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(
                 periodBalance(dev1, "15", "5"), periodBalance(qa3, "16", "3")));
         when(charged(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31)))
                 .thenReturn(List.of(approvedLeave(dev1, TODAY, TODAY, "1"), approvedLeave(qa3, TODAY, TODAY, "1")));
@@ -204,7 +229,7 @@ class DashboardServiceAdminTest {
     @DisplayName("팀장 범위의 직원별 사용은 맡은 팀 사람만이다")
     void leadScopedEmployeeUsageListsOnlyLedTeamMembers() {
         // given: 개발팀 직원 1, QA팀 직원 3. 범위는 직원 1
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(
                 periodBalance(employee(1L, devTeam, "가개발"), "15", "5"), periodBalance(employee(3L, qaTeam, "나QA"), "16", "3")));
 
         // when: 팀장 범위로 직원별 사용을 만든다
@@ -222,7 +247,7 @@ class DashboardServiceAdminTest {
         // given: 부여 15·포상 5·사용 10
         LeaveBalanceService.PeriodBalance pb = periodBalance(employee(1L, devTeam, "가개발"), "15", "10");
         pb.balance().addAwarded(new BigDecimal("5"));
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(pb));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(pb));
 
         // when: 회사 현황과 직원별 사용
         DashboardDtos.AdminDashboard d = service.admin();
@@ -241,7 +266,7 @@ class DashboardServiceAdminTest {
     @DisplayName("부여된 연차가 없으면 소진율은 0이다")
     void usageRateIsZeroWithoutGrantedLeave() {
         // given: 부여 0·사용 0인 잔액 하나
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(periodBalance("0", "0")));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(periodBalance("0", "0")));
 
         // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
@@ -347,7 +372,7 @@ class DashboardServiceAdminTest {
         // given: 부여 15·지난 기간 당겨쓴 3일 갚음(이월 −3)·사용 6
         LeaveBalanceService.PeriodBalance b = periodBalance("15", "6");
         b.balance().setCarriedOver(new BigDecimal("-3"));
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(b));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(b));
 
         // when: 관리자 대시보드를 만든다
         DashboardDtos.AdminDashboard d = service.admin();
@@ -365,7 +390,7 @@ class DashboardServiceAdminTest {
     @DisplayName("이번 기간에 당겨쓰면 사용률은 100퍼센트에서 멈추고 남은 연차는 음수다")
     void borrowingCapsUsageRateAt100WithNegativeRemaining() {
         // given: 부여 15·사용 17(2일 당겨씀)인 직원 한 명
-        when(balanceService.balancesAsOf(TODAY, true, true))
+        when(balanceService.balancesAsOf(TODAY, true, false))
                 .thenReturn(List.of(periodBalance(employee(5L, devTeam, "라당김"), "15", "17")));
 
         // when: 관리자 대시보드와 직원별 사용을 만든다
@@ -525,7 +550,7 @@ class DashboardServiceAdminTest {
         // given: 올해 기간 부여 20·사용 5, 그중 오늘 하루(지난달 말일 뒤)가 1일
         Employee dev1 = employee(1L, devTeam);
         LocalDate lastMonthEnd = YearMonth.from(TODAY).minusMonths(1).atEndOfMonth();
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(periodBalance(dev1, "20", "5")));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(periodBalance(dev1, "20", "5")));
         when(charged(lastMonthEnd.plusDays(1), LocalDate.of(YEAR, 12, 31)))
                 .thenReturn(List.of(approvedLeave(dev1, TODAY, TODAY, "1")));
 
@@ -544,7 +569,7 @@ class DashboardServiceAdminTest {
     void graphsAndLastMonthRateCountApprovedAndCancelRequestedLeave() {
         // given: 올해 기간 부여 20·사용 4, 3월 2일 승인 휴가와 3월 4일 취소 요청 중 휴가가 하나씩
         Employee dev1 = employee(1L, devTeam);
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(periodBalance(dev1, "20", "2")));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(periodBalance(dev1, "20", "2")));
         when(charged(LocalDate.of(YEAR, 1, 1), LocalDate.of(YEAR, 12, 31))).thenReturn(List.of(
                 approvedLeave(dev1, LocalDate.of(YEAR, 3, 2), LocalDate.of(YEAR, 3, 2), "1"),
                 cancelRequestedLeave(dev1, LocalDate.of(YEAR, 3, 4), LocalDate.of(YEAR, 3, 4), "1")));
@@ -569,7 +594,7 @@ class DashboardServiceAdminTest {
         // given: 올해 기간 부여 20·사용 2, 사용 2일 모두 오늘 이후(승인 1일, 취소 요청 중 1일)
         Employee dev1 = employee(1L, devTeam);
         LocalDate lastMonthEnd = YearMonth.from(TODAY).minusMonths(1).atEndOfMonth();
-        when(balanceService.balancesAsOf(TODAY, true, true)).thenReturn(List.of(periodBalance(dev1, "20", "2")));
+        when(balanceService.balancesAsOf(TODAY, true, false)).thenReturn(List.of(periodBalance(dev1, "20", "2")));
         when(charged(lastMonthEnd.plusDays(1), LocalDate.of(YEAR, 12, 31))).thenReturn(List.of(
                 approvedLeave(dev1, TODAY, TODAY, "1"),
                 cancelRequestedLeave(dev1, TODAY.plusDays(1), TODAY.plusDays(1), "1")));

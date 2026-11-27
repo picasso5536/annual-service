@@ -1,5 +1,6 @@
 package com.company.leave.award;
 
+import com.company.leave.audit.AuditRequestLine;
 import com.company.leave.audit.AuditService;
 import com.company.leave.award.domain.AwardItem;
 import com.company.leave.award.domain.AwardStatus;
@@ -238,7 +239,8 @@ public class AwardService {
         award.approve(hr, clock.instant(), addToCurrentPeriod(employee, award.getDays()));
         messenger.approved(award, hr, expiry(employee, award.getAppliedYear()));
         if (hr.getId().equals(employee.getId())) {
-            auditAfterCommit("self_approve", award, "포상 본인 승인: " + describe(award));
+            // 이 줄이 요청의 결과를 다 적으므로 같은 요청의 "포상 승인" 줄은 따로 남기지 않는다(강제 취소와 같다)
+            auditAfterCommit("self_approve", award, "포상 본인 승인: " + describe(award), true);
         }
         return AwardDtos.Award.from(award);
     }
@@ -405,15 +407,29 @@ public class AwardService {
 
     /** 요청 하나의 기록(AuditAspect)과 별도로 남기는 기록: 커밋된 뒤에만 */
     private void auditAfterCommit(String action, LeaveAward award, String detail) {
+        auditAfterCommit(action, award, detail, false);
+    }
+
+    /**
+     * @param replacesRequestLine true 면 이 줄을 남긴 뒤 같은 요청의 일반 요청 줄을 쓰지 않게 표시한다({@link AuditRequestLine}).
+     *                            커밋 뒤 실제로 남겼을 때만 표시하므로, 롤백되면 요청 줄(실패)이 그대로 남는다.
+     */
+    private void auditAfterCommit(String action, LeaveAward award, String detail, boolean replacesRequestLine) {
         String id = String.valueOf(award.getId());
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+        Runnable write = () -> {
             auditService.record(action, AUDIT_RESOURCE, id, detail, true);
+            if (replacesRequestLine) {
+                AuditRequestLine.replacedByService();
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            write.run();
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                auditService.record(action, AUDIT_RESOURCE, id, detail, true);
+                write.run();
             }
         });
     }

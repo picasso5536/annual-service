@@ -15,6 +15,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.audit.AuditRequestLine;
 import com.company.leave.audit.AuditService;
 import com.company.leave.award.domain.AwardItem;
 import com.company.leave.award.domain.AwardKind;
@@ -45,6 +46,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -227,12 +231,21 @@ class AwardServiceTest {
         // given: 인사관리자(11) 본인 신청
         lenient().when(balanceService.getOrCreate(eq(11L), anyInt())).thenReturn(new LeaveBalance(11L, currentPeriod));
         AwardDtos.Award applied = service.apply(11L, new AwardDtos.ApplyRequest(1L, null));
+        MockHttpServletRequest http =
+                new MockHttpServletRequest("POST", "/api/awards/1/approve");
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(http));
 
-        // when: 본인이 승인
-        service.approve(applied.id(), 11L);
+        try {
+            // when: 본인이 승인
+            service.approve(applied.id(), 11L);
 
-        // then: 이벤트 로그 "self_approve"
-        verify(auditService).record(eq("self_approve"), eq("awards"), anyString(), anyString(), eq(true));
+            // then: 이벤트 로그 "self_approve", 같은 요청의 "포상 승인" 줄은 남기지 않도록 표시(두 줄을 한 줄로, 2026-11-27)
+            verify(auditService).record(eq("self_approve"), eq("awards"), anyString(), anyString(), eq(true));
+            assertThat(AuditRequestLine.isReplaced(http)).isTrue();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     // 사용자 결정 4: 퇴사자는 신청·지급 대상이 아니다.
