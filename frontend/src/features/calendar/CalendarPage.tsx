@@ -31,6 +31,13 @@ import { CalendarLegend, DeptDropdown, type LegendItem } from "./CalendarBoardPa
 import MobileDaySummary from "./MobileDaySummary";
 import MobileMonthView, { type DayMark } from "./MobileMonthView";
 import {
+  PENDING_LEGEND_LABEL,
+  pendingEventStyle,
+  pendingLeaveTitle,
+  renderPendingEventContent,
+  useMyPendingLeaves,
+} from "./pendingLeave";
+import {
   PARTIAL_ONE_DAY_MESSAGE,
   addDays,
   dayCellAt,
@@ -525,6 +532,26 @@ export default function CalendarPage() {
 
   // 이름(제목) 검색은 휴가·일정만 거른다(공휴일·연차 제한·연차 기간 표시는 그대로). 모바일 돋보기와 같은 규칙
   const q = query.trim();
+
+  // 내 결재 대기 휴가: 승인된 휴가만 캘린더 일정에 들어 있어, 내 신청 목록에서 결재 대기만 받아 점선 막대("대기")로 그린다.
+  // 본인 것만이다(다른 사람의 결재 대기는 권한과 관계없이 그리지 않는다). 내 승인 휴가가 보이는 탭에서만 보인다:
+  // 전체·개인, 부서 탭은 내 부서(승인 휴가 일정에 붙는 주 부서)를 골랐을 때. 일정 탭에는 휴가가 없다.
+  // 불러온 범위와 겹치는 것만, 이름 검색도 승인 휴가와 같이 제목으로 거른다
+  const myPending = useMyPendingLeaves(!!me);
+  const ownLeaveShown =
+    view === "ALL" ||
+    view === "PERSONAL" ||
+    (view === "DEPARTMENT" && me?.departmentId != null && deptIds.has(me.departmentId));
+  const pendingShown = useMemo(
+    () =>
+      ownLeaveShown
+        ? myPending
+            .filter((r) => r.startDate <= range.end && r.endDate >= range.start)
+            .map((r) => ({ request: r, title: pendingLeaveTitle(r) }))
+            .filter((p) => !q || p.title.includes(q))
+        : [],
+    [ownLeaveShown, myPending, range, q],
+  );
   const calendarEvents: EventInput[] = filtered
     .filter((e) => e.source === "HOLIDAY" || !q || e.title.includes(q))
     .map((e) => ({
@@ -557,6 +584,19 @@ export default function CalendarPage() {
       borderColor: HOLIDAY_COLOR,
       editable: false,
       priority: PRIORITY.BLACKOUT,
+    });
+  }
+  // 내 결재 대기 휴가(점선 + "대기"). 누르면 그날 상세(onEventClick), 끌어서 옮기지 못한다
+  for (const { request: r, title } of pendingShown) {
+    calendarEvents.push({
+      id: `pending-${r.id}`,
+      title: withDepartment(title, me?.departmentId != null ? deptNameById.get(me.departmentId) : undefined),
+      start: r.startDate,
+      end: addDays(r.endDate, 1),
+      allDay: true,
+      ...pendingEventStyle(r.leaveTypeColor),
+      priority: PRIORITY.PERSONAL,
+      extendedProps: { pending: true },
     });
   }
   if (showPeriod) {
@@ -616,10 +656,14 @@ export default function CalendarPage() {
     }
     for (const b of blackouts) add(b.startDate, b.endDate, { kind: "BLACKOUT", title: `연차 제한 · ${b.name}` });
     for (const p of periodMarks) add(p.date, p.date, { kind: "PERIOD", title: p.title });
-    const order: DayMark["kind"][] = ["HOLIDAY", "BLACKOUT", "PERIOD", "LEAVE", "EVENT"];
+    // 내 결재 대기 휴가는 속이 빈 점(데스크톱 점선 막대와 같은 뜻)
+    for (const { request: r, title } of pendingShown) {
+      add(r.startDate, r.endDate, { kind: "PENDING", title: `${title} (결재 대기)` });
+    }
+    const order: DayMark["kind"][] = ["HOLIDAY", "BLACKOUT", "PERIOD", "LEAVE", "PENDING", "EVENT"];
     for (const list of map.values()) list.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
     return map;
-  }, [isMobile, viewMonth, filtered, blackouts, periodMarks, q]);
+  }, [isMobile, viewMonth, filtered, blackouts, periodMarks, pendingShown, q]);
 
   // 모바일 요약 카드도 보기 탭대로 거른다. 전체면 거르지 않음(null)
   const summaryFilter = useMemo(() => {
@@ -656,13 +700,18 @@ export default function CalendarPage() {
   const legend = useMemo<LegendItem[]>(() => {
     const items: LegendItem[] = [];
     const shown = filtered.filter((e) => e.source === "HOLIDAY" || !q || e.title.includes(q));
-    const leaveColors = new Set(shown.filter((e) => e.source === "LEAVE_REQUEST").map((e) => e.colorHex.toLowerCase()));
+    const leaveColors = new Set([
+      ...shown.filter((e) => e.source === "LEAVE_REQUEST").map((e) => e.colorHex.toLowerCase()),
+      ...pendingShown.map((p) => p.request.leaveTypeColor.toLowerCase()),
+    ]);
     const byColor = new Map<string, string[]>();
     for (const t of leaveTypes) {
       const color = t.colorHex.toLowerCase();
       if (leaveColors.has(color)) byColor.set(color, [...(byColor.get(color) ?? []), t.name]);
     }
     byColor.forEach((names, color) => items.push({ color, label: names.join("·") }));
+    // 내 결재 대기: 막대와 같은 흰 바탕 + 점선 테두리(날짜 고르기 창 범례와 같은 이름)
+    if (pendingShown.length > 0) items.push({ color: "pending", label: PENDING_LEGEND_LABEL, pending: true });
     // 휴직(2026-11-20): 시작일·종료일 하루짜리 회색 표시
     const absence = shown.find((e) => e.source === "ABSENCE");
     if (absence) items.push({ color: absence.colorHex, label: "휴직" });
@@ -675,7 +724,7 @@ export default function CalendarPage() {
       items.push({ color: PERIOD_COLOR, label: "연차 갱신일 · 만료일" });
     }
     return items;
-  }, [filtered, q, leaveTypes, blackouts, range, showPeriod, periodMarks]);
+  }, [filtered, q, leaveTypes, blackouts, range, showPeriod, periodMarks, pendingShown]);
 
   /** 모바일 요약 카드 탭: 등록 일정은 데스크톱처럼 보기 창(고칠 수 있으면 거기서 수정), 그 밖은 그날 상세 */
   const onOpenSummaryItem = (eventId: string | null) => {
@@ -701,6 +750,11 @@ export default function CalendarPage() {
 
   /** 등록 일정을 누르면 누구나 보기 창(제목·날짜·참석 대상·상세 내용). 고칠 수 있으면 보기 창의 "수정"으로 수정 창 */
   const onEventClick = (arg: EventClickArg) => {
+    // 내 결재 대기 막대는 그날을 누른 것처럼 그날 상세(상세 창에 내 결재 대기 신청도 나온다)
+    if (arg.event.extendedProps.pending) {
+      setDetailDate(dayCellAt(arg.jsEvent.clientX, arg.jsEvent.clientY) ?? arg.event.startStr.slice(0, 10));
+      return;
+    }
     const ev = events.find((e) => e.id === arg.event.id);
     if (ev?.source === "ADMIN_EVENT") setViewing(ev);
   };
@@ -894,6 +948,8 @@ export default function CalendarPage() {
                   // 날짜 숫자만("1일" → "1")
                   dayCellContent={(arg) => String(arg.date.getDate())}
                   events={calendarEvents}
+                  // 내 결재 대기 막대는 글 앞에 "대기" 표시(날짜 고르기 창과 같음). 나머지는 기본 모양
+                  eventContent={renderPendingEventContent}
                   datesSet={onDatesSet}
                   eventClick={onEventClick}
                   // 등록 일정은 마우스를 올리면 시각·등록한 사람이 보인다(2026-10-21 사용자 요청, 시각은 V30). 그 밖은 제목 전체
@@ -901,6 +957,7 @@ export default function CalendarPage() {
                     const p = arg.event.extendedProps;
                     arg.el.title = [
                       arg.event.title,
+                      p.pending ? PENDING_LEGEND_LABEL : "",
                       p.timeText ? `시각: ${p.timeText}` : "",
                       p.createdByName ? `등록: ${p.createdByName}` : "",
                     ]

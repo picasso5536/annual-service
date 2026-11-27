@@ -83,6 +83,20 @@ export function spanParam(s: DateSpan): string {
  * 고른 날짜들의 연도(앞뒤 하루 포함, 묶음 사이 공휴일을 보려고)에 해당하는 공휴일. 보이는 달 밖의 날짜를 묶을 때도 쓴다.
  */
 export function useHolidaySet(dates: string[]): Set<string> {
+  return useHolidayStatus(dates).holidays;
+}
+
+/** 공휴일과 불러온 상태. 공휴일로 일수를 셀 때 아직 못 받았거나 실패한 연도를 근무일로 세지 않도록 쓴다 */
+export interface HolidayStatus {
+  holidays: Set<string>;
+  /** 필요한 연도를 모두 받았다(연도가 없으면 true) */
+  ready: boolean;
+  /** 한 번도 받지 못하고 실패한 연도가 있다 */
+  failed: boolean;
+}
+
+/** {@link useHolidaySet} 과 같은 공휴일에 불러온 상태(ready·failed)를 더한 것. 같은 쿼리 키라 캐시를 함께 쓴다 */
+export function useHolidayStatus(dates: string[]): HolidayStatus {
   const years = useMemo(() => {
     const set = new Set<number>();
     for (const d of dates) set.add(Number(d.slice(0, 4)));
@@ -96,11 +110,15 @@ export function useHolidaySet(dates: string[]): Set<string> {
     })),
   });
   const key = results.map((r) => r.dataUpdatedAt).join(",");
-  return useMemo(
+  const holidays = useMemo(
     () => new Set(results.flatMap((r) => r.data ?? []).map((h) => h.date)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   );
+  // 다시 받다가 실패해도 이전에 받은 공휴일이 있으면 그것으로 센다
+  const ready = results.every((r) => r.data !== undefined);
+  const failed = results.some((r) => r.data === undefined && r.isError);
+  return { holidays, ready, failed };
 }
 
 /** start 부터 근무일(주말·공휴일 제외) count 일. start 가 쉬는 날이면 그다음 근무일부터 센다(예: 금요일부터 3일 → 금·월·화) */

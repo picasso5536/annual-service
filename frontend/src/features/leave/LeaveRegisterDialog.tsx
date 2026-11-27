@@ -31,7 +31,7 @@ import {
   formatSpans,
   ruleAutoFill,
   spanDays,
-  useHolidaySet,
+  useHolidayStatus,
   useSpecialRuleAutoDates,
   type DateSpan,
 } from "@/lib/dateSpans";
@@ -96,7 +96,18 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
   const isHourly = selectedType?.portion === "HOURLY";
   const sendSpans: DateSpan[] = isPartial ? (start ? [{ startDate: start, endDate: start }] : []) : spans;
   // 규정보다 적게 등록하는지 셀 때 쓰는 공휴일(고른 날짜의 연도)
-  const holidays = useHolidaySet(sendSpans.flatMap((s) => [s.startDate, s.endDate]));
+  const holidayStatus = useHolidayStatus(sendSpans.flatMap((s) => [s.startDate, s.endDate]));
+  const holidays = holidayStatus.holidays;
+  // 근무일 기준 규정은 공휴일을 빼고 세므로, 공휴일을 받기 전(또는 받지 못했을 때) 등록하면 공휴일을 근무일로 세어
+  // "등록 일수 확인"이 빠질 수 있다. 그동안은 등록 단추를 막는다. 달력일 기준·반일 규정·규정 없는 종류는 공휴일과 관계없다
+  const countsHolidays =
+    !!selectedRule && !halfDayRule && selectedRule.dayBasis !== "CALENDAR_DAYS" && sendSpans.length > 0;
+  const holidayHint =
+    !countsHolidays || holidayStatus.ready
+      ? null
+      : holidayStatus.failed
+        ? "공휴일 정보를 불러오지 못해 등록 일수를 셀 수 없습니다. 잠시 뒤 다시 시도하세요."
+        : "공휴일 정보를 불러오는 중입니다.";
 
   useEffect(() => {
     setSpecialRuleId("");
@@ -156,12 +167,13 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
     (!isHourly || (!!hours && !!startTime)) &&
     (!needsRule || !!specialRuleId) &&
     (!halfDayRule || !!halfDayPart) &&
+    !holidayHint &&
     !register.isPending;
 
   // 확인 창 순서: ① 규정보다 적게 고르면 "등록 일수 확인"(직원 신청 창과 같은 문구) → ② "휴가를 직접 등록할까요?" 요약 →
   // ③ 서버가 연간 횟수·잔여 초과 확인을 요구할 때만 "확인이 필요한 등록입니다". 앞 창에서 돌아가면 뒤 창은 뜨지 않는다
   const submit = async () => {
-    if (!employee || !selectedType) return;
+    if (!employee || !selectedType || holidayHint) return;
     // 등록 창에는 서버 미리보기가 없어 고른 묶음으로 센다(근무일 기준은 주말·공휴일 제외, 달력일 기준은 모두)
     const requested = shortOfRule(
       selectedRule,
@@ -215,6 +227,7 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
     reason,
     setReason,
     canSubmit,
+    holidayHint,
     pending: register.isPending,
     submit,
   };
@@ -250,6 +263,7 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
     setStartTime,
     reason,
     setReason,
+    holidayHint,
   } = form;
   return (
     <div className="space-y-4">
@@ -395,6 +409,11 @@ export function LeaveRegisterFields({ form, dates }: { form: LeaveRegisterFormSt
           placeholder="예: 구두 신청분 사후 등록"
         />
       </div>
+      {holidayHint && (
+        <p className="text-xs text-muted-foreground" role="status">
+          {holidayHint}
+        </p>
+      )}
     </div>
   );
 }

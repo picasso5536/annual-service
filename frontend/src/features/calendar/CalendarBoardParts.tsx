@@ -7,6 +7,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import { PENDING_LEGEND_CLASS } from "./pendingLeave";
 
 export interface DeptOption {
   id: number;
@@ -75,6 +77,8 @@ export function DeptDropdown({
 export interface LegendItem {
   color: string;
   label: string;
+  /** 결재 대기: 색 점 대신 막대와 같은 흰 바탕 + 점선 테두리 */
+  pending?: boolean;
 }
 
 /** 달력 아래 줄: 왼쪽은 지금 보이는 막대 색 설명, 오른쪽은 보기 이름과 주 수 */
@@ -84,7 +88,11 @@ export function CalendarLegend({ items, caption }: { items: LegendItem[]; captio
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="막대 색 설명">
         {items.map((item) => (
           <li key={`${item.color}-${item.label}`} className="flex items-center gap-1.5">
-            <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
+            {item.pending ? (
+              <span className={cn("inline-block h-3 w-3", PENDING_LEGEND_CLASS)} aria-hidden />
+            ) : (
+              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
+            )}
             {item.label}
           </li>
         ))}

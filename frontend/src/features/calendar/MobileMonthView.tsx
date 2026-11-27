@@ -5,9 +5,9 @@ import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { monthGridDates, shiftMonth, todayString, weekdayIndex, weekdayLabel } from "./useDateSelection";
 
-/** 칸 아래 점·읽어 주기용 일정 표시. 점 색: 공휴일·연차 제한 빨강, 휴가 primary, 회사 일정 주황 */
+/** 칸 아래 점·읽어 주기용 일정 표시. 점 색: 공휴일·연차 제한 빨강, 휴가 primary, 내 결재 대기 휴가는 속이 빈 primary 점, 회사 일정 주황 */
 export interface DayMark {
-  kind: "HOLIDAY" | "BLACKOUT" | "PERIOD" | "LEAVE" | "EVENT";
+  kind: "HOLIDAY" | "BLACKOUT" | "PERIOD" | "LEAVE" | "PENDING" | "EVENT";
   title: string;
 }
 
@@ -16,6 +16,7 @@ const DOT_CLASS: Record<DayMark["kind"], string> = {
   BLACKOUT: "bg-red-500",
   PERIOD: "bg-teal-700",
   LEAVE: "bg-primary",
+  PENDING: "border border-primary",
   EVENT: "bg-orange-500",
 };
 

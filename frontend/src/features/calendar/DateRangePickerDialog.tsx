@@ -33,6 +33,15 @@ import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useArrowKeyNavigation } from "@/lib/useArrowKeyNavigation";
 import MobileMonthView, { type DayMark } from "./MobileMonthView";
 import {
+  PENDING_LEGEND_CLASS,
+  PENDING_LEGEND_LABEL,
+  PENDING_MOBILE_DOT_CLASS,
+  pendingEventStyle,
+  pendingLeaveTitle,
+  renderPendingEventContent,
+  useMyUpcomingRequests,
+} from "./pendingLeave";
+import {
   addDays,
   clickDate,
   hasModifier,
@@ -52,21 +61,14 @@ const LEAVE_PALETTE = "conic-gradient(#20529c, #22c55e, #0ea5e9, #f59e0b, #8b5cf
 
 /**
  * 일정 색: 캘린더 화면과 같은 진한 바탕 + 흰 글씨(2026-10-27 사용자 요청, 연한 색에서 되돌림).
- * 결재 대기(아직 확정 전, 캘린더에는 없는 것)는 흰 바탕에 종류 색의 굵은 점선 테두리·글씨, 글 앞에 "대기" 표시.
- * 예전의 반투명 바탕은 앞뒤 달 날짜의 흐림과 구별되지 않아 보이지 않았다.
+ * 결재 대기(아직 확정 전)는 캘린더 화면과 같은 점선 모양과 "대기" 표시(pendingLeave.tsx).
  */
 function colored(
   color: string,
   pending = false,
-): Pick<EventInput, "backgroundColor" | "borderColor" | "textColor" | "classNames" | "extendedProps"> {
+): Pick<EventInput, "backgroundColor" | "borderColor" | "textColor" | "classNames" | "extendedProps" | "editable"> {
   return pending
-    ? {
-        backgroundColor: "hsl(var(--card))",
-        borderColor: color,
-        textColor: color,
-        classNames: ["picker-pending"],
-        extendedProps: { pending: true },
-      }
+    ? { ...pendingEventStyle(color), extendedProps: { pending: true } }
     : { backgroundColor: color, borderColor: color, classNames: [] };
 }
 
@@ -172,13 +174,9 @@ export default function DateRangePickerDialog({
       leaveApi.search({ keyword: employee!.name, statuses: ["PENDING"], from: range!.start, to: range!.end, size: 100 }),
     enabled: !!employee && !self && !!range,
   });
-  const { data: myPage } = useQuery({
-    queryKey: ["myRequests", "picker"],
-    queryFn: () => leaveApi.myRequests(0, 100, false),
-    enabled: self,
-  });
+  const myRequests = useMyUpcomingRequests(self);
   const pending = self
-    ? (myPage?.content ?? []).filter((r) => r.status === "PENDING")
+    ? myRequests.filter((r) => r.status === "PENDING")
     : (pendingPage?.content ?? []);
 
   const holidays = useMemo(
@@ -287,7 +285,7 @@ export default function DateRangePickerDialog({
       if (r.employeeId !== employee.id) continue;
       calendarEvents.push({
         id: `P${r.id}`,
-        title: `${r.employeeName} - ${r.leaveTypeName}`,
+        title: pendingLeaveTitle(r),
         start: r.startDate,
         end: addDays(r.endDate, 1),
         allDay: true,
@@ -348,13 +346,13 @@ export default function DateRangePickerDialog({
     }
     if (employee) {
       for (const r of pending) {
-        if (r.employeeId === employee.id) add(r.startDate, r.endDate, { kind: "LEAVE", title: `${r.leaveTypeName} (결재 대기)` });
+        if (r.employeeId === employee.id) add(r.startDate, r.endDate, { kind: "PENDING", title: `${r.leaveTypeName} (결재 대기)` });
       }
     }
     for (const b of blackouts) {
       if (b.id !== excludeBlackoutId) add(b.startDate, b.endDate, { kind: "BLACKOUT", title: `연차 제한 · ${b.name}` });
     }
-    const order: DayMark["kind"][] = ["HOLIDAY", "BLACKOUT", "PERIOD", "LEAVE", "EVENT"];
+    const order: DayMark["kind"][] = ["HOLIDAY", "BLACKOUT", "PERIOD", "LEAVE", "PENDING", "EVENT"];
     for (const list of marks.values()) list.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   }
 
@@ -385,6 +383,8 @@ export default function DateRangePickerDialog({
         { label: "공휴일 · 연차 제한", dotClass: "rounded-full bg-red-500" },
         { label: "회사·팀 일정", dotClass: "rounded-full bg-orange-500" },
         ...(leaveLabel ? [{ label: leaveLabel, dotClass: "rounded-full bg-primary" }] : []),
+        // 결재 대기는 속이 빈 점(MobileMonthView 의 PENDING 점)
+        ...(leaveLabel ? [{ label: PENDING_LEGEND_LABEL, dotClass: PENDING_MOBILE_DOT_CLASS }] : []),
         { label: "내 선택", dotClass: "rounded border border-primary/40 bg-primary/10" },
       ]
     : [
@@ -394,7 +394,7 @@ export default function DateRangePickerDialog({
         ...(leaveLabel ? [{ label: leaveLabel, dot: LEAVE_PALETTE }] : []),
         // 결재 대기 막대와 같은 모양(흰 바탕 + 점선 테두리)
         ...(leaveLabel
-          ? [{ label: "결재 대기(승인 전)", dotClass: "rounded border-2 border-dashed border-primary bg-card" }]
+          ? [{ label: PENDING_LEGEND_LABEL, dotClass: PENDING_LEGEND_CLASS }]
           : []),
       ];
 
@@ -453,22 +453,7 @@ export default function DateRangePickerDialog({
               // 시각이 있는 일정도 점 대신 둥근 막대로(시안: 모든 일정이 같은 모양)
               eventDisplay="block"
               // 결재 대기 막대는 글 앞에 "대기" 표시를 붙인다(막대가 좁아 글이 잘려도 보이게). 나머지는 기본 모양(true)
-              eventContent={(arg) =>
-                arg.event.extendedProps.pending ? (
-                  <div className="fc-event-main-frame">
-                    <div className="fc-event-title-container">
-                      <div className="fc-event-title fc-sticky">
-                        <span className="picker-pending-badge" style={{ backgroundColor: arg.event.borderColor }}>
-                          대기
-                        </span>
-                        {arg.event.title}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  true
-                )
-              }
+              eventContent={renderPendingEventContent}
               datesSet={onDatesSet}
               dateClick={onDateClick}
               dayCellClassNames={(arg) => {

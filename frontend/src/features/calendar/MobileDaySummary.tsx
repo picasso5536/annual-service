@@ -88,7 +88,8 @@ export default function MobileDaySummary({
     const pending = l.status === "PENDING";
     items.push({
       key: `L${l.id}`,
-      dot: "bg-primary",
+      // 결재 대기는 달력 칸의 점과 같은 속이 빈 점
+      dot: pending ? "border-2 border-primary" : "bg-primary",
       title: `${l.employeeName}${l.departmentName ? `(${l.departmentName})` : ""}${l.mine ? " · 나" : ""}`,
       sub: leaveLabel(l) + (pending ? " · 결재 대기" : ""),
       eventId: null,
