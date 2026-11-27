@@ -4339,6 +4339,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <li><code>AuditAspect</code> 가 HTTP 요청마다 자동으로 남긴다.</li>
   <li>서비스가 특정 사건을 직접 남긴다.</li>
   <li>둘 다 해당하면 두 건이 남는다. 예: 인사관리자가 본인 휴가를 승인하면 "휴가 승인"과 "자가 승인".</li>
+  <li>예외: 서비스 줄이 요청의 결과를 모두 적는 강제 취소는 서비스 줄("강제 취소: {요약} / 사유: {사유}") 한 건만 남는다. 서비스가 커밋 뒤 그 줄을 남기면서 요청 속성에 표시(<code>AuditRequestLine.replacedByService</code>)를 붙이고, <code>AuditAspect</code> 는 표시가 있는 요청이 성공하면 요청 줄("휴가 취소")을 쓰지 않는다. 요청이 실패하면 표시와 상관없이 요청 줄에 실패 사유가 남는다.</li>
 </ul>
 <details class="more">
 <summary>기록 규칙 자세히(대상 요청, 성공·실패, 저장, 암호화, 조회)</summary>
@@ -4409,7 +4410,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>휴가 직접 등록 · 휴가 직접 등록(여러 날짜)</td><td>POST /api/leave-requests/register · /batch/register</td></tr>
   <tr><td>휴가 승인</td><td>POST /api/leave-requests/{id}/approve</td></tr>
   <tr><td>휴가 반려</td><td>POST /api/leave-requests/{id}/reject</td></tr>
-  <tr><td>휴가 취소</td><td>POST /api/leave-requests/{id}/cancel</td></tr>
+  <tr><td>휴가 취소(강제 취소가 성공하면 이 줄 없이 서비스 줄 <code>force_cancel</code> 만 남는다)</td><td>POST /api/leave-requests/{id}/cancel</td></tr>
   <tr><td>휴가 취소 요청 승인</td><td>POST /api/leave-requests/{id}/cancel/approve</td></tr>
   <tr><td>휴가 취소 요청 반려</td><td>POST /api/leave-requests/{id}/cancel/reject</td></tr>
   <tr><td rowspan="3">연차 운영</td><td>전 직원 연차 부여/재계산 · 직원 연차 부여/재계산</td><td>POST /api/leave/admin/grant · /grant/{employeeId}</td></tr>
@@ -4452,7 +4453,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>initial_account(초기 계정 설정)</td><td>auth(대상 ID = 그 직원 ID)</td><td>처음 관리 계정의 아이디·비밀번호 변경 성공·실패</td><td>"초기 계정 설정: 아이디 {전} → {후 앞 두 글자}*** · 모든 기기 로그아웃". 실패는 "초기 계정 설정 실패 · {사유}"(새 아이디는 넣지 않는다). 비밀번호는 넣지 않는다</td><td>본인</td><td><code>auth/InitialAccountService</code></td></tr>
   <tr><td>self_register(본인 휴가 강제 등록)</td><td>leave-requests #id</td><td>관리자가 본인 휴가를 직접 등록</td><td>"본인 휴가 강제 등록: {요약}"</td><td>본인</td><td rowspan="9"><code>leave/LeaveRequestService</code></td></tr>
   <tr><td>self_approve(자가 승인)</td><td>leave-requests #id</td><td>본인 신청을 본인이 승인</td><td>"자가 승인: {요약}"</td><td>본인</td></tr>
-  <tr><td>force_cancel(강제 취소)</td><td>leave-requests #id</td><td>관리자 강제 취소</td><td>"강제 취소: {요약} / 사유: {사유}"</td><td>관리자</td></tr>
+  <tr><td>force_cancel(강제 취소)</td><td>leave-requests #id</td><td>관리자 강제 취소. 같은 요청의 "휴가 취소" 줄은 남기지 않는다</td><td>"강제 취소: {요약} / 사유: {사유}"</td><td>관리자</td></tr>
   <tr><td>blackout_reject(금지 기간 자동 반려)</td><td>leave-requests #id</td><td>금지 기간 지정으로 대기 건 반려</td><td>"금지 기간 자동 반려: {요약} / {금지 기간 이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
   <tr><td>blackout_cancel(금지 기간 자동 취소)</td><td>leave-requests #id</td><td>CANCEL_ALL 모드로 승인 건 취소</td><td>"금지 기간 자동 취소: {요약} / {이름}"</td><td>금지 기간을 저장한 관리자</td></tr>
   <tr><td>auto_approve(자동 승인)</td><td>leave-requests #id</td><td>신청 즉시 또는 스위치를 켤 때 자동 승인</td><td>"자동 승인({경로 라벨}): {요약}"</td><td>신청자 또는 스위치를 켠 사람. 기동 시(<code>leave/OwnApprovalStartup</code>) 처리한 건은 SYSTEM</td></tr>

@@ -448,6 +448,47 @@ class AuditAspectTest {
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
+    // 사용자 테스트(S07-10): 강제 취소 한 번에 "취소 요청 · 휴가 취소" 줄과 "강제 취소: … / 사유" 줄이 같이 남아
+    // 취소 이벤트까지 따로 일어난 것처럼 보였다. 서비스가 결과 줄을 남긴 요청은 그 줄 하나만 남는다.
+    @Test
+    @DisplayName("서비스가 강제 취소 줄을 남긴 요청은 일반 취소 요청 줄을 따로 남기지 않는다")
+    void skipsRequestLineWhenServiceRecordedForceCancel() throws Throwable {
+        // given: 12번 휴가 취소 요청, 처리 중 서비스가 force_cancel 줄을 남기고 표시를 붙인다
+        setMatchedRequest("POST", "/api/leave-requests/12/cancel", "/api/leave-requests/{id}/cancel",
+                Map.of("id", "12"));
+        when(pjp.proceed()).thenAnswer(invocation -> {
+            auditService.record("force_cancel", "leave-requests", "12", "강제 취소: 김사원 연차 / 사유: 근태 정정", true);
+            AuditRequestLine.replacedByService();
+            return "결과";
+        });
+
+        // when: aspect 를 거쳐 처리
+        aspect.around(pjp);
+
+        // then: force_cancel 한 줄만 있고 cancel 줄은 없다
+        verify(auditService).record("force_cancel", "leave-requests", "12", "강제 취소: 김사원 연차 / 사유: 근태 정정", true);
+        verify(auditService, never()).record(eq("cancel"), anyString(), any(), anyString(), anyBoolean());
+    }
+
+    // 요청 줄을 빼는 것은 성공했을 때만이다. 강제 취소가 실패하면(사유 없음 등) 실패 이유가 남아야 한다.
+    @Test
+    @DisplayName("강제 취소 요청이 실패하면 표시와 상관없이 실패 줄을 남긴다")
+    void logsFailureLineEvenWhenServiceMarkedRequestLine() throws Throwable {
+        // given: 12번 휴가 취소 요청이 표시가 붙은 뒤 "강제 취소 사유를 입력해 주세요."로 실패
+        setMatchedRequest("POST", "/api/leave-requests/12/cancel", "/api/leave-requests/{id}/cancel",
+                Map.of("id", "12"));
+        when(pjp.proceed()).thenAnswer(invocation -> {
+            AuditRequestLine.replacedByService();
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "강제 취소 사유를 입력해 주세요.");
+        });
+
+        // when & then: 예외는 그대로 던진다
+        assertThatThrownBy(() -> aspect.around(pjp)).isInstanceOf(BusinessException.class);
+
+        // then: 취소 요청 실패 줄과 안내 문장
+        verify(auditService).record("cancel", "leave-requests", "12", "휴가 취소 · 강제 취소 사유를 입력해 주세요.", false);
+    }
+
     /** 컨트롤러 매칭 정보 없이 방법·주소만 있는 요청을 지금 요청으로 둔다. */
     private static void setRequest(String method, String uri) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, uri);

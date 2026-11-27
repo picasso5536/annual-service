@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.company.leave.audit.AuditRequestLine;
 import com.company.leave.common.exception.BusinessException;
 import com.company.leave.common.exception.ErrorCode;
 import com.company.leave.leave.domain.LeaveRequest;
@@ -19,6 +20,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 휴가 취소: 결재 대기 철회, 승인 휴가의 취소 요청과 그 승인·반려, 인사관리자의 강제 취소(사유 필수, 잔액·소멸분 되돌림).
@@ -307,5 +311,49 @@ class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN));
         // then: 승인 그대로
         assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.APPROVED);
+    }
+
+    // 사용자 테스트(S07-10): 강제 취소가 이벤트 로그에 "휴가 취소" 줄과 "강제 취소" 줄 두 줄로 남았다.
+    // 강제 취소 줄을 남긴 요청에는 표시를 붙여, 요청 줄이 따로 남지 않게 한다.
+    @Test
+    @DisplayName("강제 취소는 강제 취소 줄을 남기고 같은 요청의 일반 요청 줄은 빼도록 표시한다")
+    void forceCancelMarksRequestLineAsReplaced() {
+        // given: 인사관리자가 보낸 요청 안, 파트원의 30일 뒤 승인 휴가
+        MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/leave-requests/1/cancel");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
+        LeaveRequest request = approvedLeave(partMember, LocalDate.now(TestClock.CLOCK).plusDays(30));
+
+        try {
+            // when: 인사관리자가 "근태 정정" 사유로 강제 취소
+            service.cancel(request.getId(), hrAdmin.getId(), "근태 정정");
+
+            // then: force_cancel 줄이 남고 요청에 "요청 줄 대신함" 표시가 붙는다
+            verify(auditService).record(eq("force_cancel"), eq("leave-requests"), anyString(), contains("근태 정정"),
+                    eq(true));
+            assertThat(AuditRequestLine.isReplaced(http)).isTrue();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    // 이번 변경은 강제 취소만이다. 본인 취소(자동 확정 포함)는 지금처럼 요청 줄이 남아야 한다.
+    @Test
+    @DisplayName("본인 취소는 요청 줄을 빼도록 표시하지 않는다")
+    void ownerCancelDoesNotMarkRequestLine() {
+        // given: 인사관리자 본인이 보낸 요청 안, 본인의 30일 뒤 승인 휴가(본인 결재라 바로 확정)
+        MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/leave-requests/1/cancel");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
+        LeaveRequest request = approvedLeave(hrAdmin, LocalDate.now(TestClock.CLOCK).plusDays(30));
+
+        try {
+            // when: 본인이 취소
+            service.cancel(request.getId(), hrAdmin.getId(), "일정 변경");
+
+            // then: 취소는 확정되지만 표시는 없다
+            assertThat(request.getStatus()).isEqualTo(LeaveRequestStatus.CANCELLED);
+            assertThat(AuditRequestLine.isReplaced(http)).isFalse();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 }

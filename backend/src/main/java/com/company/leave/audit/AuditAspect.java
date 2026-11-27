@@ -29,6 +29,7 @@ import org.springframework.web.servlet.HandlerMapping;
  * 숫자로 풀어(0002 → 2) 정한다. 주소 글자를 그대로 쓰면 앞에 0 을 잔뜩 붙인 번호가 칸 길이를 넘겨 기록이 사라졌다.
  * 상세 칸은 주소 대신 한글 설명({@link AuditDescriptions}, 예: "사용자 정보 수정")이고, 실패면 이유를 붙인다.
  * 칸 길이에 맞춰 자르는 일은 {@link AuditService} 가 한다.
+ * 서비스가 결과를 자기 줄로 이미 남긴 요청({@link AuditRequestLine}, 강제 취소)은 성공했을 때 요청 줄을 쓰지 않는다.
  */
 @Aspect
 @Component
@@ -120,7 +121,8 @@ public class AuditAspect {
             throws Throwable {
         try {
             Object result = pjp.proceed();
-            if (record) {
+            // 서비스가 결과를 자기 줄로 남긴 요청(강제 취소)은 같은 일을 두 번 적지 않게 요청 줄을 쓰지 않는다
+            if (record && !AuditRequestLine.isReplaced(request)) {
                 safeRecord(action, entityType, entityId, withNote(detail, request), true);
             }
             return result;
