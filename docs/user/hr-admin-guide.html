@@ -294,7 +294,7 @@
         <tr><td><span class="ui">관리</span> › <span class="ui">블랙아웃</span></td><td>연차 사용 금지 기간, 그리고 그 기간과 겹치는 기존 휴가 처리 방식</td><td><a href="#s7">7장</a></td></tr>
         <tr><td><span class="ui">리포트</span></td><td>회사 전체의 연차현황표와 회사 현황</td><td><a href="#s8">8장</a></td></tr>
         <tr><td><span class="ui">이벤트 로그</span></td><td>누가 언제 무엇을 했는지 모든 기록</td><td><a href="#s9">9장</a></td></tr>
-        <tr><td><span class="ui">시스템 관리</span> › <span class="ui">사용자 관리</span></td><td>직원 계정 추가·수정, 권한과 맡을 부서 지정, 퇴사 처리, 엑셀 등록과 내보내기</td><td><a href="#s10">10장</a></td></tr>
+        <tr><td><span class="ui">시스템 관리</span> › <span class="ui">사용자 관리</span></td><td>직원 계정 추가·수정, 권한과 담당 부서 지정, 퇴사 처리, 엑셀 등록과 내보내기</td><td><a href="#s10">10장</a></td></tr>
         <tr><td><span class="ui">시스템 관리</span> › <span class="ui">부서 관리</span></td><td>부서 추가·이름 바꾸기·이동·삭제, 부서 팀장 지정</td><td><a href="#s11">11장</a></td></tr>
         <tr><td><span class="ui">시스템 관리</span></td><td>사용자 관리·부서 관리(위 두 줄)와 직급, 연차 정책, 공휴일, 촉진 · 미사용, 자동화, 백업</td><td><a href="#s12">12장</a> ~ <a href="#s16">16장</a></td></tr>
         <tr><td><span class="ui">캘린더</span></td><td>날짜를 골라 휴가 강제 등록과 블랙아웃 등록, 승인된 휴가 강제 취소</td><td><a href="#s17">17장</a></td></tr>
@@ -651,7 +651,7 @@
     <figure class="shot"><img src="images/hr-admin/set-blackout.png" width="816" height="672" loading="lazy" alt="블랙아웃 화면. 날짜, 명칭, 추가 버튼과 등록된 기간 표가 있습니다."><figcaption>블랙아웃 화면</figcaption></figure>
     <ol class="steps">
       <li><span class="ui">달력에서 고르기</span>로 날짜를 고르고 <span class="ui">명칭</span>(예: 연말 결산 기간)을 적은 뒤 <span class="ui">추가</span>를 누릅니다. 주말·공휴일도 고를 수 있습니다. 고른 날짜는 <span class="ui">달력에서 고르기</span> 버튼 글자로 보입니다.</li>
-      <li>저장 창에 <span class="msg">저장하면 처리되는 휴가 N건 (자동 반려·자동 취소)</span> 명단이 나옵니다. 처리 방식은 <a href="#s7">7-2</a> 설정을 따릅니다.</li>
+      <li>저장 창에 <span class="msg">자동으로 처리(반려·취소)되는 휴가 N건</span> 명단이 나옵니다(반려만 있으면 <span class="msg">자동으로 반려되는 휴가</span>, 취소만 있으면 <span class="msg">자동으로 취소되는 휴가</span>). 처리 방식은 <a href="#s7">7-2</a> 설정을 따릅니다.</li>
       <li>명단을 확인하고 <span class="ui">저장하고 N건 처리</span>를 누릅니다.</li>
     </ol>
     <ul>
@@ -740,8 +740,8 @@
         <figure class="shot"><img src="images/hr-admin/employee-add.png" width="544" height="604" loading="lazy" alt="사용자 추가 창. 이름, 이메일, 직급, 부서, 전화번호, 입사일, 권한 칸이 있습니다."><figcaption>사용자 추가 창</figcaption></figure>
       </li>
       <li>이름, 이메일, 직급, 부서, 전화번호, 입사일을 넣습니다. 전화번호는 비워 둘 수 있고, 넣을 때는 <strong>숫자만 치면 하이픈이 자동으로 들어갑니다</strong>(01012345678 → 010-1234-5678). 엑셀 일괄 등록으로 하이픈 위치가 다르게 들어와도 010-1234-5678 같은 모양으로 정리해 저장합니다. 직급은 <a href="#s12">12-1</a>에서 만든 목록에서 고릅니다. 입사일은 연차 계산의 기준이니 정확히 넣으세요. 입사일은 <strong>오늘 날짜까지만</strong> 넣을 수 있습니다(<span class="msg">입사일은 오늘 날짜까지만 입력할 수 있습니다.</span>). 앞으로 입사할 사람은 입사일이 된 뒤에 추가하세요.</li>
-      <li><span class="ui">권한</span>에서 <span class="ui">팀장</span>·<span class="ui">인사관리자</span>를 고릅니다. 아무것도 고르지 않으면 사원입니다. 팀장을 고르면 <span class="ui">맡을 부서</span>를 고릅니다. <span class="ui">인사관리자</span>만 고르면 <span class="ui">부서</span> 칸은 최상위 부서로 정해져 바꿀 수 없습니다(인사관리자는 회사 전체 소속). 팀장을 함께 고르면 맡은 부서가 소속입니다.</li>
-      <li><span class="ui">저장</span>을 누르면 <span class="msg">사용자를 추가할까요?</span> 확인 창에 이름·이메일·권한(팀장이면 맡을 부서)이 한 번 더 나옵니다. <span class="ui">추가</span>를 누르면 계정이 만들어지고, 그 사람에게 <strong>임시 비밀번호 메일</strong>이 갑니다. 처음 로그인할 때 비밀번호를 바꿔야 합니다.</li>
+      <li><span class="ui">권한</span>에서 <span class="ui">팀장</span>·<span class="ui">인사관리자</span>를 고릅니다. 아무것도 고르지 않으면 사원입니다. 팀장을 고르면 <span class="ui">담당 부서</span>를 고릅니다. <span class="ui">인사관리자</span>만 고르면 <span class="ui">부서</span> 칸은 최상위 부서로 정해져 바꿀 수 없습니다(인사관리자는 회사 전체 소속). 팀장을 함께 고르면 맡은 부서가 소속입니다.</li>
+      <li><span class="ui">저장</span>을 누르면 <span class="msg">사용자를 추가할까요?</span> 확인 창에 이름·이메일·권한(팀장이면 담당 부서)이 한 번 더 나옵니다. <span class="ui">추가</span>를 누르면 계정이 만들어지고, 그 사람에게 <strong>임시 비밀번호 메일</strong>이 갑니다. 처음 로그인할 때 비밀번호를 바꿔야 합니다.</li>
     </ol>
   </div>
 
@@ -752,10 +752,10 @@
     <p>줄을 누르거나 연필 아이콘을 누르면 <span class="ui">사용자 수정</span> 창이 열립니다.</p>
     <figure class="shot"><img src="images/hr-admin/employee-edit.png" width="544" height="548" loading="lazy" alt="사용자 수정 창. 권한에 팀장과 인사관리자 버튼이 있습니다."><figcaption>사용자 수정 창</figcaption></figure>
     <ul>
-      <li>사원은 부서를 하나만 고릅니다. 팀장은 <span class="ui">맡을 부서</span>를 여러 개 고를 수 있고, 맡은 부서 모두에 소속됩니다.</li>
+      <li>사원은 부서를 하나만 고릅니다. 팀장은 <span class="ui">담당 부서</span>를 여러 개 고를 수 있고, 맡은 부서 모두에 소속됩니다.</li>
       <li>이미 팀장이 있는 부서를 맡기면 <span class="msg">팀장을 교체할까요?</span> 확인이 뜹니다. 교체하면 그 부서의 신청·취소 자동 승인이 꺼집니다. 새 팀장이 다시 켜야 합니다.</li>
-      <li>본인 정보에서 인사관리자 권한은 뺄 수 없습니다(필요하면 시스템 관리자에게 문의하세요). 팀장 권한과 맡을 부서는 본인이 직접 정할 수 있습니다.</li>
-      <li>퇴사자에게는 맡을 부서를 새로 줄 수 없습니다(<span class="msg">퇴사한 사람은 팀장으로 지정할 수 없습니다.</span>). 이름 등 다른 정보는 고칠 수 있습니다. 부서 수정 창의 팀장 고르기도 같습니다.</li>
+      <li>본인 정보에서 인사관리자 권한은 뺄 수 없습니다(필요하면 시스템 관리자에게 문의하세요). 팀장 권한과 담당 부서는 본인이 직접 정할 수 있습니다.</li>
+      <li>퇴사자에게는 담당 부서를 새로 줄 수 없습니다(<span class="msg">퇴사자를 팀장으로 지정할 수 없습니다.</span>). 이름 등 다른 정보는 고칠 수 있습니다. 부서 수정 창의 팀장 고르기도 같습니다.</li>
       <li>인사관리자는 시스템 관리자 계정을 수정하거나 재설정 메일을 보낼 수 없습니다. 목록에서 그 줄에는 수정 단추가 없고, 줄을 눌러도 수정 창이 열리지 않습니다. 이 계정의 정보는 시스템관리자가 직접 고칩니다.</li>
       <li>입사일도 오늘 날짜까지만 넣을 수 있습니다. 연차 정책이 입사일 기준일 때 입사일을 바꾸면, 그 사람에게 아직 끝나지 않은 휴가(결재 대기·승인·취소 요청 중인 휴가 가운데 끝나는 날이 오늘이거나 그 뒤인 것, 지금 쓰고 있는 휴가 포함)가 있으면 저장 확인 창에 <span class="msg">끝나지 않은 휴가(진행 중 포함) N건은 연차 기간을 다시 계산하지 않습니다. …</span> 경고가 나옵니다. 저장은 되지만 그 휴가는 신청할 때 정한 연차 기간에서 빠진 그대로이니, 새 입사일로 계산하려면 그 휴가를 취소하고 다시 신청해야 합니다.</li>
     </ul>
@@ -865,7 +865,7 @@
       <li><strong>수정</strong>: 줄의 <span class="ui">수정</span>을 누르면 부서명과 <span class="ui">팀장</span>을 바꿀 수 있습니다. 팀장은 재직자 중에서 고르고, <span class="ui">공석</span>으로 비울 수도 있습니다.</li>
     </ul>
     <figure class="shot"><img src="images/hr-admin/dept-edit.png" width="544" height="558" loading="lazy" alt="부서 수정 창. 부서명과 팀장 칸이 있고 팀장 목록 맨 위에 공석이 있습니다."><figcaption>부서 수정 창</figcaption></figure>
-    <p>팀장을 바꾸고 <span class="ui">저장</span>을 누르면 확인 창이 뜹니다. 있던 팀장을 다른 사람으로 바꾸면 <span class="msg">팀장을 교체할까요?</span>, 공석에 새로 앉히거나 공석으로 비우면 <span class="msg">팀장을 바꿀까요?</span>로 나오고, 누가 누구로 바뀌는지와 권한·소속이 어떻게 바뀌는지가 함께 보입니다. 바뀐 부서는 신청·취소 자동 승인이 꺼집니다. 사용자 관리의 <span class="ui">맡을 부서</span>로 정해도 결과는 같습니다.</p>
+    <p>팀장을 바꾸고 <span class="ui">저장</span>을 누르면 확인 창이 뜹니다. 있던 팀장을 다른 사람으로 바꾸면 <span class="msg">팀장을 교체할까요?</span>, 공석에 새로 앉히거나 공석으로 비우면 <span class="msg">팀장을 바꿀까요?</span>로 나오고, 누가 누구로 바뀌는지와 권한·소속이 어떻게 바뀌는지가 함께 보입니다. 바뀐 부서는 신청·취소 자동 승인이 꺼집니다. 사용자 관리의 <span class="ui">담당 부서</span>로 정해도 결과는 같습니다.</p>
   </div>
 
   <hr class="sep">
