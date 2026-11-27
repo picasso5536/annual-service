@@ -492,6 +492,8 @@ function DepartmentDialog({
         {mode.type === "edit" && (
           <LeadPicker
             departmentName={mode.dept.name}
+            currentLeadId={mode.dept.leadId}
+            currentLeadName={mode.dept.leadName}
             candidates={candidates}
             loading={!people}
             value={leadId}
@@ -576,15 +578,21 @@ function isLead(e: Employee): boolean {
 /**
  * 부서 수정 창의 팀장 고르기: 공석 + 재직자(관리 전용 계정 제외), 이름·소속으로 거른다.
  * 팀장인 사람은 "팀장" 표시를 붙인다(고르면 맡던 부서에 이 부서를 더해 맡는다).
+ * 맨 위에 "현재 팀장: 이름"(공석이면 "공석")을 굵게 보이고, 목록에서 다른 사람(또는 공석)을 고르면
+ * 같은 줄에 "→ 새 팀장: 이름"을 붙인다(저장 전이라 아직 바뀌지 않았다는 것이 보이게).
  */
 function LeadPicker({
   departmentName,
+  currentLeadId,
+  currentLeadName,
   candidates,
   loading,
   value,
   onChange,
 }: {
   departmentName: string;
+  currentLeadId: number | null;
+  currentLeadName: string | null;
   candidates: Employee[];
   loading: boolean;
   value: number | null;
@@ -596,19 +604,26 @@ function LeadPicker({
     ? candidates.filter((e) => e.name.includes(q) || (e.departmentName ?? "").includes(q))
     : candidates;
   const selected = candidates.find((e) => e.id === value);
+  const currentName = candidates.find((e) => e.id === currentLeadId)?.name;
   const row = (active: boolean) =>
     cn("flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent", active && "bg-primary/10");
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="department-lead">팀장</Label>
-      <p className="text-sm">
-        {value == null ? (
-          <span className="text-muted-foreground">공석</span>
-        ) : (
-          <span className="font-medium">{selected?.name ?? "불러오는 중…"}</span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" aria-live="polite">
+        <span className="font-medium">현재 팀장:</span>
+        <LeadNameBadge name={currentLeadId == null ? null : (currentLeadName ?? currentName ?? "불러오는 중…")} />
+        {value !== currentLeadId && (
+          <>
+            <MoveRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <span className="font-medium text-primary">새 팀장:</span>
+            <LeadNameBadge name={value == null ? null : (selected?.name ?? "불러오는 중…")} highlight />
+          </>
         )}
-      </p>
+      </div>
+      <Label htmlFor="department-lead" className="sr-only">
+        팀장 검색
+      </Label>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -652,6 +667,22 @@ function LeadPicker({
         )}
       </ul>
     </div>
+  );
+}
+
+/** 팀장 이름 배지(굵게). null 이면 공석(테두리만). highlight 는 저장하면 바뀔 새 팀장 */
+function LeadNameBadge({ name, highlight = false }: { name: string | null; highlight?: boolean }) {
+  if (name == null) {
+    return (
+      <Badge variant="outline" className="text-sm text-muted-foreground">
+        공석
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant={highlight ? "default" : "secondary"} className="text-sm font-semibold">
+      {name}
+    </Badge>
   );
 }
 

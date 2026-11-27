@@ -486,6 +486,29 @@ function ResetPasswordButton({ employee }: { employee: Employee }) {
   );
 }
 
+/**
+ * 사용자 수정 창 제목 아래의 계정 상태: 목록 상태 칸과 같은 배지(재직 초록 · 휴직 주황 · 퇴사 테두리)에
+ * 휴직이면 기간, 퇴사면 퇴사일을 붙인다. 휴직 기간은 목록에서 연 줄의 값이라 오늘 확정된 휴직만 보인다.
+ */
+function EmployeeStatusLine({ employee }: { employee: Employee }) {
+  const view = employeeStatusView(employee);
+  const detail =
+    view === "ON_ABSENCE" && employee.absence
+      ? `${employee.absence.startDate} ~ ${employee.absence.endDate}`
+      : view === "RESIGNED" && employee.resignedDate
+        ? `퇴사일 ${employee.resignedDate}`
+        : null;
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <span className="text-muted-foreground">계정 상태</span>
+      <Badge variant={EMPLOYEE_STATUS_VIEW_BADGE[view]}>
+        {view === "ON_ABSENCE" ? "휴직 중" : EMPLOYEE_STATUS_VIEW_LABEL[view]}
+      </Badge>
+      {detail && <span className="text-muted-foreground">{detail}</span>}
+    </div>
+  );
+}
+
 function EmployeeDialog({
   employee,
   departments,
@@ -656,6 +679,7 @@ function EmployeeDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{isEdit ? "사용자 수정" : "사용자 추가"}</DialogTitle>
+          {employee && <EmployeeStatusLine employee={employee} />}
           <DialogDescription className="sr-only">사용자 정보와 권한을 입력해 저장합니다.</DialogDescription>
         </DialogHeader>
 
