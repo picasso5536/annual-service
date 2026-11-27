@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, Gift, Inbox, RotateCcw, Undo2, X } from "lucide-react";
+import { AlertTriangle, Check, Gift, Inbox, RotateCcw, Search, Undo2, X } from "lucide-react";
 import { AWARD_STATUS_LABEL, awardApi, type Award, type AwardStatus } from "@/api/awards";
 import { extractErrorMessage } from "@/api/client";
 import { applyDepartmentChange } from "@/components/DepartmentPersonPicker";
@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -342,20 +343,44 @@ function AutoApproveTab() {
 
 type HistoryFilter = "ALL" | AwardStatus;
 
+/**
+ * 검색어의 낱말이 모두 받는 사람 이름이나 부서에 들어 있는지. 대소문자는 가리지 않는다.
+ * 기록은 한 번에 다 받아 두므로(이름은 암호화 칸이라 서버에서 거르지 않는다) 화면에서 거른다.
+ */
+function matchesPerson(a: Award, keyword: string): boolean {
+  const text = `${a.employeeName} ${a.teamNames ?? ""}`.toLowerCase();
+  return keyword.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.includes(w));
+}
+
 function HistoryTab() {
   const [filter, setFilter] = useState<HistoryFilter>("APPROVED");
+  const [keyword, setKeyword] = useState("");
   const [revoking, setRevoking] = useState<Award | null>(null);
-  const { data: awards = [], isLoading, isError, error, refetch } = useQuery({
+  const { data: all = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["awards", "list", filter],
     queryFn: () => awardApi.list(filter === "ALL" ? undefined : [filter]),
   });
+  const search = keyword.trim();
+  const awards = search ? all.filter((a) => matchesPerson(a, search)) : all;
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          지금 연차 기간에 더한 포상만 회수할 수 있습니다. 기간이 끝난 포상은 남은 연차와 함께 이미 소멸했습니다.
-        </p>
+      <p className="text-sm text-muted-foreground">
+        지금 연차 기간에 더한 포상만 회수할 수 있습니다. 기간이 끝난 포상은 남은 연차와 함께 이미 소멸했습니다.
+      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* 입력하는 대로 거른다(기록은 화면에 다 있어 검색 단추가 필요 없다, 휴가 결재 대기 목록과 같음) */}
+        <div className="relative w-full max-w-sm sm:w-auto sm:flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            aria-label="이름·부서 검색"
+            placeholder="이름·부서 검색"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            maxLength={100}
+          />
+        </div>
         <Select value={filter} onValueChange={(v) => setFilter(v as HistoryFilter)}>
           <SelectTrigger className="h-9 w-40 shrink-0" aria-label="상태로 거르기">
             <SelectValue />
@@ -421,7 +446,11 @@ function HistoryTab() {
                 <TableRow>
                   <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                     <Gift className="mx-auto mb-2 h-8 w-8 opacity-40" />
-                    {isLoading ? "불러오는 중…" : "기록이 없습니다."}
+                    {isLoading
+                      ? "불러오는 중…"
+                      : search && all.length > 0
+                        ? `"${search}"에 맞는 기록이 없습니다.`
+                        : "기록이 없습니다."}
                   </TableCell>
                 </TableRow>
               )}
