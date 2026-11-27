@@ -204,7 +204,7 @@ class TeamLeadAssignerTest {
         sync.assign(parkNewLead, List.of(qa), true);
 
         // then: 세 사람에게 같은 "팀장 변경" 알림
-        String message = "QA 팀장이 직원2님에서 직원3님으로 바뀌었습니다. 이제 휴가 결재는 직원3님이 합니다.";
+        String message = "QA 팀장이 직원2님에서 직원3님으로 변경되었습니다. 휴가 신청에 유의하세요.";
         for (Long id : List.of(2L, 6L, 3L)) {
             verify(notificationService).notify(id, "LEAD_CHANGED", "팀장 변경", message, null);
         }
@@ -225,7 +225,7 @@ class TeamLeadAssignerTest {
         // then: 지정 두 줄, QA 는 맡을 부서 변경으로, 개발팀은 퇴사로 비움
         verify(auditService).record("lead_assign", "departments", "11", "개발팀 팀장 지정: 직원7", true);
         verify(auditService).record("lead_assign", "departments", "12", "QA 팀장 지정: 직원7", true);
-        verify(auditService).record("lead_vacate", "departments", "12", "QA 팀장 해제: 직원7(팀장 권한·맡을 부서 변경)", true);
+        verify(auditService).record("lead_vacate", "departments", "12", "QA 팀장 해제: 직원7(팀장 권한·담당 부서 변경)", true);
         verify(auditService).record("lead_vacate", "departments", "11", "개발팀 팀장 해제: 직원7(퇴사)", true);
     }
 

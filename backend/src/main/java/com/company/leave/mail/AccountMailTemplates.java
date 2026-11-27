@@ -41,9 +41,8 @@ public final class AccountMailTemplates {
      */
     public static Mail firstPasswordGuide(String baseUrl, String name) {
         Content content = new Content("비밀번호 찾기 안내",
-                List.of(name + "님의 비밀번호 재설정 요청을 받았습니다.",
-                        "아직 첫 비밀번호를 바꾸지 않은 계정이라 재설정 링크 대신 이 안내를 보냅니다.",
-                        "계정을 만들 때 메일로 받은 임시 비밀번호로 먼저 로그인해 비밀번호를 바꾸세요.",
+                List.of(name + "님의 계정은 최초 가입 설정을 아직 마치지 않았습니다. "
+                                + "비밀번호를 재설정하기 전에 가입할 때 받은 임시 비밀번호로 먼저 로그인하세요.",
                         "임시 비밀번호 메일을 찾을 수 없으면 인사관리자에게 재설정 메일을 요청하세요.",
                         "요청하지 않았다면 이 메일을 무시하세요. 기존 비밀번호는 바뀌지 않습니다."),
                 List.of(Row.of("수신자", name)),

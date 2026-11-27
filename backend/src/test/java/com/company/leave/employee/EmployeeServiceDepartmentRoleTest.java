@@ -142,7 +142,7 @@ class EmployeeServiceDepartmentRoleTest {
 
         // when & then: 400 INVALID_INPUT
         assertThatThrownBy(() -> service.create(req)).isInstanceOfSatisfying(BusinessException.class,
-                ex -> assertThat(ex.getMessage()).isEqualTo("팀장이 맡을 부서를 하나 이상 골라 주세요."));
+                ex -> assertThat(ex.getMessage()).isEqualTo("팀장의 담당 부서를 하나 이상 골라 주세요."));
     }
 
     // 인사관리자를 내려도 팀장 줄은 남아야 한다(두 권한은 따로 붙고 따로 떨어진다).

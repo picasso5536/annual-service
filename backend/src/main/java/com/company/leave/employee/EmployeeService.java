@@ -581,7 +581,7 @@ public class EmployeeService {
                     .orElseThrow(() -> new BusinessException(ErrorCode.DEPARTMENT_NOT_FOUND)));
         }
         if (teamLead && departments.isEmpty()) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "팀장이 맡을 부서를 하나 이상 골라 주세요.");
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "팀장의 담당 부서를 하나 이상 골라 주세요.");
         }
         if (!teamLead && departments.size() > 1) {
             throw new BusinessException(ErrorCode.INVALID_INPUT,
@@ -669,7 +669,7 @@ public class EmployeeService {
 
     static final String HIRE_DATE_IN_FUTURE = "입사일은 오늘 날짜까지만 입력할 수 있습니다.";
 
-    static final String RESIGNED_LEAD_MESSAGE = "퇴사한 사람은 팀장으로 지정할 수 없습니다.";
+    static final String RESIGNED_LEAD_MESSAGE = "퇴사자를 팀장으로 지정할 수 없습니다.";
 
     /**
      * 퇴사자는 지금 맡지 않은 부서의 팀장이 될 수 없다(2026-11-23 정적 점검 L9). 부서 수정 창의 팀장 지정

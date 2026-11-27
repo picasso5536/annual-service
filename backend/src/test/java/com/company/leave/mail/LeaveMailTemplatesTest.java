@@ -103,9 +103,11 @@ class LeaveMailTemplatesTest {
         // when: 인사관리자 강제 등록 메일을 만든다
         Mail mail = LeaveMailTemplates.registered(info, DOMAIN, BASE, hrHandler);
 
-        // then: 신청자 대화의 첫 메일 ID 를 쓰고, 누가 등록했고 승인 완료 상태라는 안내로 시작한다
+        // then: 신청자 대화의 첫 메일 ID 를 쓰고, 누가 등록했고 승인 완료 상태라는 안내로 시작한다.
+        //       직원이 낸 신청이 아니므로 사유 줄은 "등록 사유"다(2026-11-27 UI 테스트)
         assertThat(mail.messageId()).isEqualTo(LeaveMailTemplates.threadId(info, Thread.APPLICANT, DOMAIN));
-        assertThat(mail.body()).startsWith("휴가 등록 안내\n\n이인사님이 홍길동님의 휴가를 등록했습니다.\n아래 휴가 내역은 승인 완료 상태입니다.");
+        assertThat(mail.body()).startsWith("휴가 등록 안내\n\n이인사님이 홍길동님의 휴가를 등록했습니다.\n아래 휴가 내역은 승인 완료 상태입니다.")
+                .contains("등록 사유: 결혼식").doesNotContain("신청 사유");
     }
 
     // 강제 등록은 신청한 사람이 아니라 인사관리자가 넣은 것이라 "신청자"라고 쓰면 틀린 말이 된다. 모든 메일에서 "대상자"로 통일한다
@@ -389,12 +391,13 @@ class LeaveMailTemplatesTest {
 
         // then: 신청자 대화의 첫 메일, 등록한 사람·종류·기간(일수)·등록 완료, "승인"이라는 말은 없다
         assertThat(mail.messageId()).isEqualTo(LeaveMailTemplates.threadId(info, Thread.APPLICANT, DOMAIN));
-        assertThat(mail.body()).contains("이인사님이 홍길동님의 지난 날짜 휴가를 등록했습니다.")
+        assertThat(mail.body()).contains("이인사님이 홍길동님의 지난 날짜의 휴가 사용을 기록했습니다.")
                 .contains("등록한 사람: 이인사 (인사관리자)")
                 .contains("휴가 구분: 경조사(본인 결혼)")
                 .contains("휴가 기간: 2026-10-14 ~ 2026-10-16 (3일)")
+                .contains("등록 사유: 결혼식")
                 .contains("처리 상태: 등록 완료")
-                .doesNotContain("승인");
+                .doesNotContain("승인").doesNotContain("신청 사유");
     }
 
     // 참조로 받는 동료에게도 지난 날짜 등록은 처리 상태를 "승인"이 아니라 "등록"으로 알린다. 제목·문장은 "일정"으로(2026-10-27)

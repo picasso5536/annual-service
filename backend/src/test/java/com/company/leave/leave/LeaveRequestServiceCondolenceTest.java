@@ -127,14 +127,15 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
                     null, 4L, HalfDayPart.AM)))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT);
-                        assertThat(ex.getMessage()).contains("1년(1~12월)에 1회까지").contains("2027년에 이미 1회");
+                        assertThat(ex.getMessage()).isEqualTo("생일 반차는 1년(1~12월)에 1회만 쓸 수 있습니다. "
+                                + "홍길동님은 2027년에 이미 1회 신청해 더 신청할 수 없습니다.");
                     });
             // when: 같은 조건의 미리보기
             LeaveRequestDtos.Eligibility preview = service.eligibility(EMP, condolence.getId(), TUE, TUE, null, 4L,
                     HalfDayPart.AM);
             // then: 불가, 저장된 신청 없음
             assertThat(preview.allowed()).isFalse();
-            assertThat(preview.reason()).contains("1회까지");
+            assertThat(preview.reason()).contains("1회만");
             assertThat(saved).isEmpty();
         }
 
@@ -205,7 +206,7 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
             assertThatThrownBy(() -> service.approve(second.getId(), ADMIN))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> {
                         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT);
-                        assertThat(ex.getMessage()).isEqualTo("생일 반차는 1년(1~12월)에 1회까지 쓸 수 있습니다. "
+                        assertThat(ex.getMessage()).isEqualTo("생일 반차는 1년(1~12월)에 1회만 쓸 수 있습니다. "
                                 + "홍길동님은 2027년에 이미 1회 승인되어 이 신청은 승인할 수 없습니다.");
                     });
             // then: 결재 대기 그대로, 캘린더 일정 없음
@@ -341,10 +342,10 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
             assertThat(request(afternoonHalf, null).getDays()).isEqualByComparingTo("0.5");
             assertThatThrownBy(() -> request(morningHalf, null))
                     .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getMessage()).contains("같은 날 오전 반차가 이미 있습니다"));
+                            ex -> assertThat(ex.getMessage()).contains("신청하려는 날짜에 이미 오전 반차 신청이 있습니다"));
             assertThatThrownBy(() -> request(hourly, 1))
                     .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getMessage()).contains("오전 반차(12:00 전)와 시간차(09:00~10:00)의 시각이 겹칩니다"));
+                            ex -> assertThat(ex.getMessage()).contains("이미 오전 반차(12:00 전) 신청이 있습니다"));
         }
 
         // 반대 방향: 일반 오후 반차가 있는 날 생일 반차는 오전만 된다. 반일 규정 반차도 반차 규칙을 따라 같은 날
@@ -359,7 +360,7 @@ class LeaveRequestServiceCondolenceTest extends LeaveApplyFixture {
             assertThatThrownBy(() -> service.create(EMP, new LeaveRequestDtos.Create(condolence.getId(), TUE, TUE,
                     "생일", null, birthday.getId(), HalfDayPart.PM)))
                     .isInstanceOfSatisfying(BusinessException.class,
-                            ex -> assertThat(ex.getMessage()).contains("같은 날 오후 반차가 이미 있습니다"));
+                            ex -> assertThat(ex.getMessage()).contains("신청하려는 날짜에 이미 오후 반차 신청이 있습니다"));
             assertThat(service.create(EMP, new LeaveRequestDtos.Create(condolence.getId(), TUE, TUE,
                     "생일", null, birthday.getId(), HalfDayPart.AM)).days()).isEqualByComparingTo("0.5");
         }

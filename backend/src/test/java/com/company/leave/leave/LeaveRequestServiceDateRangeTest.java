@@ -169,15 +169,15 @@ class LeaveRequestServiceDateRangeTest {
             }
         }
 
-        // 경계 바로 위: 하루라도 넘기면 막고, 미리보기와 실제 신청이 같은 문구다(연차는 "연차는", 나머지는 "휴가는").
+        // 경계 바로 위: 하루라도 넘기면 막고, 미리보기와 실제 신청이 같은 문구다(종류와 상관없이 마지막 날을 알린다).
         @Test
         @DisplayName("연차·경조사 모두 다음 기간을 하루 넘기면 미리보기와 실제 신청이 같은 문구로 막힌다")
         void rejectsOneDayPastNextPeriod() {
             // when & then: 두 종류 모두 다음 기간 끝 다음 날까지 신청하면 같은 문구로 거부
             assertThat(rejectionMessage(annualId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd.plusDays(1)))
-                    .isEqualTo("연차는 다음 연차 기간이 끝나는 " + nextPeriodEnd + "까지 신청할 수 있습니다.");
+                    .isEqualTo("미리 하는 휴가 신청은 " + nextPeriodEnd + "까지만 할 수 있습니다.");
             assertThat(rejectionMessage(condolenceId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd.plusDays(1)))
-                    .isEqualTo("휴가는 다음 연차 기간이 끝나는 " + nextPeriodEnd + "까지 신청할 수 있습니다.");
+                    .isEqualTo("미리 하는 휴가 신청은 " + nextPeriodEnd + "까지만 할 수 있습니다.");
         }
 
         // 다음 기간 예약을 끄면 연차를 깎는 종류만 지금 기간 끝까지다(잔액을 지금·다음 두 기간으로만 나눠 관리하므로).
@@ -187,13 +187,13 @@ class LeaveRequestServiceDateRangeTest {
             // given: 정책에서 다음 기간 예약을 끔
             ReflectionTestUtils.setField(policy, "nextPeriodReservationEnabled", false);
 
-            // when & then: 기산일까지 걸친 연차는 "지금 연차 기간이 끝나는 ..."으로 거부
+            // when & then: 기산일까지 걸친 연차는 지금 기간 마지막 날을 알리며 거부
             assertThat(rejectionMessage(annualId, weekdayOnOrBefore(currentPeriodEnd), anchorDate))
-                    .isEqualTo("연차는 지금 연차 기간이 끝나는 " + currentPeriodEnd + "까지 신청할 수 있습니다.");
+                    .isEqualTo("미리 하는 휴가 신청은 " + currentPeriodEnd + "까지만 할 수 있습니다.");
             // when & then: 병가는 여전히 다음 기간 끝까지 되고 그다음 날은 막힌다
             assertThat(service.eligibility(10L, sickId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd, null, null).allowed()).isTrue();
             assertThat(rejectionMessage(sickId, weekdayOnOrBefore(nextPeriodEnd), nextPeriodEnd.plusDays(1)))
-                    .contains("다음 연차 기간이 끝나는 " + nextPeriodEnd);
+                    .contains("미리 하는 휴가 신청은 " + nextPeriodEnd);
         }
 
         // 인사관리자 등록은 예약 스위치와 상관없이 다음 기간 끝까지 되고, 넘기면 막힌다.
@@ -220,7 +220,7 @@ class LeaveRequestServiceDateRangeTest {
             // when & then: 9999-12-31·999999-12-31에 끝나는 신청과 등록이 2초 안에 모두 거부
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
                 for (LocalDate endDate : List.of(LocalDate.of(9999, 12, 31), LocalDate.of(999_999, 12, 31))) {
-                    assertThat(rejectionMessage(sickId, startDate, endDate)).contains("다음 연차 기간이 끝나는");
+                    assertThat(rejectionMessage(sickId, startDate, endDate)).contains("미리 하는 휴가 신청은");
                     assertThatThrownBy(() -> service.register(11L, registerRequest(sickId, startDate, endDate)))
                             .isInstanceOf(BusinessException.class);
                 }
@@ -238,11 +238,11 @@ class LeaveRequestServiceDateRangeTest {
             // given: 날짜가 가질 수 있는 가장 먼 날(+999999999-12-31)
             LocalDate maxDate = LocalDate.MAX;
 
-            // when & then: 연차·병가 모두 미리보기와 실제 신청이 같은 "다음 연차 기간이 끝나는 ...까지" 문구로 거부
+            // when & then: 연차·병가 모두 미리보기와 실제 신청이 같은 "미리 하는 휴가 신청은 ...까지만" 문구로 거부
             assertThat(rejectionMessage(annualId, maxDate, maxDate))
-                    .isEqualTo("연차는 다음 연차 기간이 끝나는 " + nextPeriodEnd + "까지 신청할 수 있습니다.");
+                    .isEqualTo("미리 하는 휴가 신청은 " + nextPeriodEnd + "까지만 할 수 있습니다.");
             assertThat(rejectionMessage(sickId, maxDate, maxDate))
-                    .isEqualTo("휴가는 다음 연차 기간이 끝나는 " + nextPeriodEnd + "까지 신청할 수 있습니다.");
+                    .isEqualTo("미리 하는 휴가 신청은 " + nextPeriodEnd + "까지만 할 수 있습니다.");
         }
 
         // L1 의 묶음 미리보기 쪽: 묶음도 날짜마다 기간 잔여를 먼저 세던 곳이라 같은 500 이 났다.
@@ -262,7 +262,7 @@ class LeaveRequestServiceDateRangeTest {
             assertThat(preview.allowed()).isFalse();
             assertThat(real).isNotNull();
             assertThat(preview.reason()).isEqualTo(real.getMessage())
-                    .contains("다음 연차 기간이 끝나는 " + nextPeriodEnd);
+                    .contains("미리 하는 휴가 신청은 " + nextPeriodEnd);
         }
 
         // L1 의 종류 단위 확인(종료일 없이 시작일만): 이 경로도 시작일로 기간 잔여를 세서 500 이 났다. 신청할 수 없는 먼 날이면
@@ -368,7 +368,7 @@ class LeaveRequestServiceDateRangeTest {
             List<LeaveMail> mails = captor.getAllValues().stream()
                     .filter(LeaveMail.class::isInstance).map(LeaveMail.class::cast).toList();
             assertThat(mails).hasSize(2);
-            assertThat(mails.get(0).text()).contains("지난 날짜 휴가를 등록했습니다").contains("처리 상태: 등록 완료");
+            assertThat(mails.get(0).text()).contains("지난 날짜의 휴가 사용을 기록했습니다").contains("처리 상태: 등록 완료");
             assertThat(mails.get(1).text()).contains("아래 휴가 내역은 승인 완료 상태입니다.").doesNotContain("지난 날짜");
         }
 
@@ -407,7 +407,7 @@ class LeaveRequestServiceDateRangeTest {
         assertThat(service.eligibility(10L, sickId, weekdayOnOrBefore(nextFiscalYearEnd), nextFiscalYearEnd, null, null).allowed())
                 .isTrue();
         assertThat(rejectionMessage(sickId, weekdayOnOrBefore(nextFiscalYearEnd), nextFiscalYearEnd.plusDays(1)))
-                .isEqualTo("휴가는 다음 연차 기간이 끝나는 " + nextFiscalYearEnd + "까지 신청할 수 있습니다.");
+                .isEqualTo("미리 하는 휴가 신청은 " + nextFiscalYearEnd + "까지만 할 수 있습니다.");
         assertThat(rejectionMessage(annualId, today.minusDays(1), today)).isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
     }
 
@@ -425,7 +425,7 @@ class LeaveRequestServiceDateRangeTest {
         // when & then: 병가는 되고, 연차는 "다음 해 12-31까지" 사유로 불가
         assertThat(service.eligibility(12L, sickId, farWeekday, farWeekday, null, null).allowed()).isTrue();
         assertThat(service.eligibility(12L, annualId, farWeekday, farWeekday, null, null).reason())
-                .contains("다음 연차 기간이 끝나는 " + LocalDate.of(today.getYear() + 1, 12, 31));
+                .contains("미리 하는 휴가 신청은 " + LocalDate.of(today.getYear() + 1, 12, 31));
     }
 
     // 화면 달력은 날짜를 정렬해 보내 종료일이 앞설 수 없지만, API 를 직접 부르면 거꾸로 된 기간이 올 수 있다.

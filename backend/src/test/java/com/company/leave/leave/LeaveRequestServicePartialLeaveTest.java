@@ -89,10 +89,11 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
         assertThat(hourlyRequest(2, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~17:00");
         assertThatThrownBy(() -> request(morningHalf, null))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getMessage()).contains("같은 날 오전 반차가 이미 있습니다"));
+                        ex -> assertThat(ex.getMessage()).contains("신청하려는 날짜에 이미 오전 반차 신청이 있습니다"));
         assertThatThrownBy(() -> hourlyRequest(1, LocalTime.of(10, 0)))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getMessage())
-                        .isEqualTo("같은 날 오전 반차(12:00 전)와 시간차(10:00~11:00)의 시각이 겹칩니다."));
+                        .isEqualTo("신청하려는 날짜에 이미 오전 반차(12:00 전) 신청이 있습니다. "
+                                + "겹치지 않는 시간대로 신청하거나 다른 날짜에 신청해 주세요."));
         assertThatThrownBy(() -> request(annual, null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
@@ -113,7 +114,8 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
         assertThat(request.getEndTime()).isEqualTo(LocalTime.of(13, 0));
         // when & then: 11:00 부터 2시간(11:00~13:00)은 정오를 걸쳐 거부
         assertThatThrownBy(() -> hourlyRequest(2, LocalTime.of(11, 0)))
-                .hasMessage("같은 날 오전 반차(12:00 전)와 시간차(11:00~13:00)의 시각이 겹칩니다.");
+                .hasMessage("신청하려는 날짜에 이미 오전 반차(12:00 전) 신청이 있습니다. "
+                        + "겹치지 않는 시간대로 신청하거나 다른 날짜에 신청해 주세요.");
     }
 
     // 시각이 있는 시간차(15:00~17:00)가 있으면 오후 반차(12:00부터)는 겹치고 오전 반차는 된다.
@@ -127,7 +129,7 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
         assertThat(request(morningHalf, null).getDays()).isEqualByComparingTo("0.5");
         assertThatThrownBy(() -> request(afternoonHalf, null))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getMessage()).contains("오후 반차(12:00부터)와 시간차(15:00~17:00)"));
+                        ex -> assertThat(ex.getMessage()).contains("이미 시간차(15:00~17:00) 신청이 있습니다"));
     }
 
     // 시간차끼리는 합계 1일 안이어도 시각이 겹치면 막는다(같은 시간에 두 번 쉬는 것은 없으므로).
@@ -140,7 +142,8 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
         // when & then: 11:00 부터 1시간은 거부, 15:00 부터 1시간은 된다
         assertThatThrownBy(() -> hourlyRequest(1, LocalTime.of(11, 0)))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getMessage()).isEqualTo("같은 날 10:00~12:00 시간차와 시각이 겹칩니다."));
+                        ex -> assertThat(ex.getMessage()).isEqualTo("신청하려는 날짜에 이미 시간차(10:00~12:00) 신청이 있습니다. "
+                                + "겹치지 않는 시간대로 신청하거나 다른 날짜에 신청해 주세요."));
         assertThat(hourlyRequest(1, LocalTime.of(15, 0)).timeRange()).isEqualTo("15:00~16:00");
     }
 
@@ -198,7 +201,7 @@ class LeaveRequestServicePartialLeaveTest extends LeaveApplyFixture {
         // when & then: 오전 반차·오후 반차 모두 거부
         assertThatThrownBy(() -> request(morningHalf, null))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getMessage()).contains("같은 날 반차가 이미 있습니다"));
+                        ex -> assertThat(ex.getMessage()).contains("신청하려는 날짜에 이미 반차 신청이 있습니다"));
         assertThatThrownBy(() -> request(afternoonHalf, null))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));

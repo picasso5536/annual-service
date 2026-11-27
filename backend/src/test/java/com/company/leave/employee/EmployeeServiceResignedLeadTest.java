@@ -36,7 +36,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 사용자 수정({@link EmployeeService#update})으로 퇴사자를 팀장에 지정하지 못하게 막는 규칙.
  * <p>지키는 규칙: 퇴사자는 지금 맡지 않은 부서의 팀장이 될 수 없다. 부서 수정 창의 팀장 지정과 같은 문구
- * "퇴사한 사람은 팀장으로 지정할 수 없습니다."로 막는다. 팀장 줄을 새로 만들지 않는 저장(이름만 고치기 등)은 그대로 된다.
+ * "퇴사자를 팀장으로 지정할 수 없습니다."로 막는다. 팀장 줄을 새로 만들지 않는 저장(이름만 고치기 등)은 그대로 된다.
  * <p>근거: 2026-11-23 정적 점검 L9(docs/decisions/2026-11-23-static-review.md), 부서 수정 창 쪽 규칙은
  * docs/decisions/2026-10-23-department-role-mapping.md.
  */
@@ -90,7 +90,7 @@ class EmployeeServiceResignedLeadTest {
         // when & then: 부서 수정 창과 같은 오류 코드·문구
         assertThatThrownBy(() -> service.update(99L, 20L, req)).isInstanceOfSatisfying(BusinessException.class, ex -> {
             assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
-            assertThat(ex.getMessage()).isEqualTo("퇴사한 사람은 팀장으로 지정할 수 없습니다.");
+            assertThat(ex.getMessage()).isEqualTo("퇴사자를 팀장으로 지정할 수 없습니다.");
         });
         // then: 1팀 팀장은 이일팀 그대로, 퇴사자에게 팀장 줄이 생기지 않음
         assertThat(team1.getLead()).isSameAs(team1Lead);

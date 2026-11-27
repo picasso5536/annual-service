@@ -156,7 +156,7 @@ public final class LeaveMailTemplates {
         Content content = content("휴가 등록 안내",
                 withBatchNote(info, first, List.of(by.honorific() + "이 " + info.applicantName() + "님의 휴가를 등록했습니다.",
                         DONE)),
-                by, info, List.of(), "승인 완료", MY_LEAVES, baseUrl, "/my-leaves");
+                "처리자", by, info, REGISTER_REASON, List.of(), "승인 완료", MY_LEAVES, baseUrl, "/my-leaves");
         return threadMail(info, Thread.APPLICANT, domain, content, first);
     }
 
@@ -172,9 +172,9 @@ public final class LeaveMailTemplates {
     public static Mail registeredPast(Info info, String domain, String baseUrl, Handler by, boolean first) {
         Content content = content("휴가 등록 안내",
                 withBatchNote(info, first, List.of(
-                        by.honorific() + "이 " + info.applicantName() + "님의 지난 날짜 휴가를 등록했습니다.",
+                        by.honorific() + "이 " + info.applicantName() + "님의 지난 날짜의 휴가 사용을 기록했습니다.",
                         "휴가 내역과 연차 잔여에 반영되었습니다.")),
-                "등록한 사람", by, info, List.of(), "등록 완료", MY_LEAVES, baseUrl, "/my-leaves");
+                "등록한 사람", by, info, REGISTER_REASON, List.of(), "등록 완료", MY_LEAVES, baseUrl, "/my-leaves");
         return threadMail(info, Thread.APPLICANT, domain, content, first);
     }
 
@@ -596,18 +596,26 @@ public final class LeaveMailTemplates {
      */
     private static Content content(String title, List<String> intro, Handler by, Info info, List<Row> extra,
                                    String status, String linkLabel, String baseUrl, String path) {
-        return content(title, intro, "처리자", by, info, extra, status, linkLabel, baseUrl, path);
+        return content(title, intro, "처리자", by, info, REQUEST_REASON, extra, status, linkLabel, baseUrl, path);
     }
 
-    /** @param byLabel 처리한 사람 줄의 이름(보통 "처리자", 지난 날짜 등록은 "등록한 사람") */
+    /** 사유 줄 이름: 직원이 낸 신청은 "신청 사유", 인사관리자 직접 등록 메일은 "등록 사유"(2026-11-27 UI 테스트 S06-13) */
+    private static final String REQUEST_REASON = "신청 사유";
+    private static final String REGISTER_REASON = "등록 사유";
+
+    /**
+     * @param byLabel     처리한 사람 줄의 이름(보통 "처리자", 지난 날짜 등록은 "등록한 사람")
+     * @param reasonLabel 사유 줄의 이름({@link #REQUEST_REASON} 또는 {@link #REGISTER_REASON})
+     */
     private static Content content(String title, List<String> intro, String byLabel, Handler by, Info info,
-                                   List<Row> extra, String status, String linkLabel, String baseUrl, String path) {
+                                   String reasonLabel, List<Row> extra, String status, String linkLabel,
+                                   String baseUrl, String path) {
         List<Row> rows = new ArrayList<>();
         rows.add(Row.of("대상자", info.applicantName()));
         rows.add(Row.of("소속", info.departmentName() != null ? info.departmentName() : "-"));
         rows.add(Row.of("휴가 구분", info.leaveLabel()));
         rows.addAll(periodRows(info));
-        rows.add(Row.of("신청 사유", orNone(info.reason())));
+        rows.add(Row.of(reasonLabel, orNone(info.reason())));
         rows.addAll(extra);
         rows.add(Row.strong("처리 상태", status));
         List<Row> head = by != null ? List.of(Row.of(byLabel, by.display())) : List.of();

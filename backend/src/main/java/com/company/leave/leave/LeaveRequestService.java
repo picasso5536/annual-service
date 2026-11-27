@@ -397,7 +397,7 @@ public class LeaveRequestService {
                 ? BigDecimal.valueOf(workdayCalculator.countCalendarDays(start, end))
                 : workdayCalculator.computeLeaveDays(start, end, portion, holidays, hours);
         if (days.signum() <= 0) {
-            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, "신청 기간에 근무일이 없습니다.");
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, "주말과 공휴일에는 휴가를 신청할 수 없습니다.");
         }
 
         SpecialLeaveRule specialRule = rules == null
@@ -478,11 +478,12 @@ public class LeaveRequestService {
         if (used < limit) {
             return null;
         }
-        String message = annualLimitText(rule) + employee.getName() + "님은 " + year + "년에 이미 " + used + "회 신청했습니다.";
+        String usedText = annualLimitText(rule) + employee.getName() + "님은 " + year + "년에 이미 " + used + "회 신청";
         if (!forced) {
-            throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT, message);
+            throw new BusinessException(ErrorCode.LEAVE_SPECIAL_RULE_LIMIT, usedText + "해 더 신청할 수 없습니다.");
         }
-        return message;
+        // 인사관리자 직접 등록은 막지 않고 확인을 받으므로 "더 신청할 수 없다"고 쓰지 않는다
+        return usedText + "했습니다.";
     }
 
     /** 승인 때 세는 신청: 승인 · 취소 요청 중(이미 쓴 것). 결재 대기끼리는 먼저 승인되는 쪽이 쓴다 */
@@ -515,7 +516,7 @@ public class LeaveRequestService {
     }
 
     private static String annualLimitText(SpecialLeaveRule rule) {
-        return KoreanParticles.topic(rule.getName()) + " 1년(1~12월)에 " + rule.getAnnualLimit() + "회까지 쓸 수 있습니다. ";
+        return KoreanParticles.topic(rule.getName()) + " 1년(1~12월)에 " + rule.getAnnualLimit() + "회만 쓸 수 있습니다. ";
     }
 
     /**
@@ -2084,14 +2085,11 @@ public class LeaveRequestService {
             if (!hourly && !otherHourly) {
                 HalfDayPart otherSide = other.halfSide();
                 if (halfSide == null || otherSide == null || halfSide == otherSide) {
-                    String which = halfSide != null && halfSide == otherSide ? halfSide.label() + " " : "";
-                    throw new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP, "같은 날 " + which
-                            + "반차가 이미 있습니다. 같은 날 오전 반차와 오후 반차는 함께 쓸 수 있지만 같은 쪽은 한 번만 쓸 수 있습니다.");
+                    throw sameDayTaken(otherSide != null ? otherSide.label() + " 반차" : "반차");
                 }
             } else if (hourly && otherHourly) {
                 if (time != null && otherTime != null && time.overlaps(otherTime)) {
-                    throw new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP,
-                            "같은 날 " + otherTime.label() + " 시간차와 시각이 겹칩니다.");
+                    throw sameDayTaken("시간차(" + otherTime.label() + ")");
                 }
             } else {
                 HalfDayPart side = hourly ? other.halfSide() : halfSide;
@@ -2109,16 +2107,24 @@ public class LeaveRequestService {
                             "같은 날 시각을 알 수 없는 시간차가 있어 반차를 신청할 수 없습니다.");
                 }
                 if (LeaveTimes.halfDay(side).overlaps(hourlyTime)) {
-                    throw new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP, "같은 날 " + side.label() + " 반차("
-                            + LeaveTimes.halfDayLabel(side) + ")와 시간차(" + hourlyTime.label() + ")의 시각이 겹칩니다.");
+                    // 이미 있는 쪽을 알린다: 새 신청이 시간차면 반차, 반차면 시간차
+                    throw sameDayTaken(hourly
+                            ? side.label() + " 반차(" + LeaveTimes.halfDayLabel(side) + ")"
+                            : "시간차(" + hourlyTime.label() + ")");
                 }
             }
         }
         BigDecimal sameDay = overlapping.stream().map(LeaveRequest::getDays).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (sameDay.add(days).compareTo(BigDecimal.ONE) > 0) {
             throw new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP,
-                    "같은 날 반차·시간차 합계는 1일을 넘을 수 없습니다. (이미 신청 " + plain(sameDay) + "일)");
+                    "같은 날 반차·시간차 합계는 1일을 넘을 수 없습니다. (이미 " + plain(sameDay) + "일이 신청되어 있습니다.)");
         }
+    }
+
+    /** 같은 날 같은 시간대에 이미 휴가가 있을 때(반차·시간차 겹침). existing = "오전 반차", "시간차(10:00~12:00)" 등 */
+    private static BusinessException sameDayTaken(String existing) {
+        return new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP, "신청하려는 날짜에 이미 " + existing
+                + " 신청이 있습니다. 겹치지 않는 시간대로 신청하거나 다른 날짜에 신청해 주세요.");
     }
 
     private static BusinessException overlapsCancelRequested() {
@@ -2289,7 +2295,7 @@ public class LeaveRequestService {
     }
 
     static final String PAST_DATE_MESSAGE =
-            "오늘 이전 날짜는 신청할 수 없습니다. 지난 날짜는 인사관리자에게 등록을 요청하세요.";
+            "지난 날짜는 직접 신청할 수 없습니다. 인사관리자에게 등록을 요청하세요.";
 
     /** 인사관리자 등록·취소가 바로 앞 연차 기간보다 앞설 때 안내 */
     static String beforePreviousPeriodMessage(LocalDate first) {
@@ -2355,10 +2361,9 @@ public class LeaveRequestService {
         boolean nextAllowed = forced || !deducting || policy.isNextPeriodReservationEnabled();
         LocalDate last = lastBookableDay(hireDate, policy, nextAllowed);
         if (end.isAfter(last)) {
-            String what = deducting ? "연차" : "휴가";
-            throw new BusinessException(ErrorCode.LEAVE_DATE_TOO_FAR, nextAllowed
-                    ? what + "는 다음 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다."
-                    : what + "는 지금 연차 기간이 끝나는 " + last + "까지 신청할 수 있습니다.");
+            // 다음 기간 끝(또는 예약을 끈 연차는 지금 기간 끝)인지는 날짜로만 알린다(2026-11-27 UI 테스트 문구)
+            throw new BusinessException(ErrorCode.LEAVE_DATE_TOO_FAR,
+                    "미리 하는 휴가 신청은 " + last + "까지만 할 수 있습니다.");
         }
     }
 

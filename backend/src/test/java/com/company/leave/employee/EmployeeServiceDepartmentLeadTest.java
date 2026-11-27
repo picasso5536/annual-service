@@ -229,7 +229,7 @@ class EmployeeServiceDepartmentLeadTest {
         // when & then: 둘 다 400, 2팀은 공석 그대로
         assertThatThrownBy(() -> service.assignDepartmentLead(12L, 3L, false))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        ex -> assertThat(ex.getMessage()).isEqualTo("퇴사한 사람은 팀장으로 지정할 수 없습니다."));
+                        ex -> assertThat(ex.getMessage()).isEqualTo("퇴사자를 팀장으로 지정할 수 없습니다."));
         assertThatThrownBy(() -> service.assignDepartmentLead(12L, 4L, false))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getMessage()).isEqualTo("관리 전용 계정은 팀장으로 지정할 수 없습니다."));

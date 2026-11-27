@@ -86,14 +86,14 @@ class AccountMailTemplatesTest {
         // then: 정해진 제목과, 임시 비밀번호 로그인·인사관리자 요청 안내, 로그인 바로가기가 든 두 본문. 재설정 링크는 없다
         assertThat(mail.subject()).isEqualTo("[연차관리] 임시 비밀번호로 먼저 로그인하세요");
         assertThat(mail.content().text())
-                .startsWith("비밀번호 찾기 안내\n\n홍길동님의 비밀번호 재설정 요청을 받았습니다.")
-                .contains("계정을 만들 때 메일로 받은 임시 비밀번호로 먼저 로그인해 비밀번호를 바꾸세요.")
+                .startsWith("비밀번호 찾기 안내\n\n홍길동님의 계정은 최초 가입 설정을 아직 마치지 않았습니다. "
+                        + "비밀번호를 재설정하기 전에 가입할 때 받은 임시 비밀번호로 먼저 로그인하세요.")
                 .contains("임시 비밀번호 메일을 찾을 수 없으면 인사관리자에게 재설정 메일을 요청하세요.")
                 .contains("처리 상태: 첫 비밀번호 변경 전")
                 .contains("로그인하기: http://localhost:5173/login")
                 .doesNotContain("reset-password");
         assertThat(mail.content().html()).contains("href=\"http://localhost:5173/login\"")
-                .contains("임시 비밀번호로 먼저 로그인해").doesNotContain("reset-password");
+                .contains("임시 비밀번호로 먼저 로그인하세요.").doesNotContain("reset-password");
     }
 
     /** 토큰은 Base64URL 이라 '-'·'_'가 들어간다. 바꾸거나 인코딩하면 링크가 깨진다. 토큰 바로 뒤가 줄바꿈이라 뒤에 글자가 붙지 않는 것도 본다. */

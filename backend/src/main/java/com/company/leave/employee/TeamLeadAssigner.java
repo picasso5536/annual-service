@@ -63,7 +63,7 @@ public class TeamLeadAssigner {
         checkSingleLead(employee, wanted, replace);
         for (Department led : ledBefore) {
             if (wanted.stream().noneMatch(d -> sameDepartment(d, led))) {
-                vacate(led, employee, "팀장 권한·맡을 부서 변경");
+                vacate(led, employee, "팀장 권한·담당 부서 변경");
             }
         }
         for (Department d : wanted) {
@@ -131,7 +131,7 @@ public class TeamLeadAssigner {
         recipients.put(previous.getId(), previous);
         recipients.put(next.getId(), next);
         String message = department.getName() + " 팀장이 " + previous.getName() + "님에서 " + next.getName()
-                + "님으로 바뀌었습니다. 이제 휴가 결재는 " + next.getName() + "님이 합니다.";
+                + "님으로 변경되었습니다. 휴가 신청에 유의하세요.";
         recipients.values().stream()
                 .filter(e -> e.isActive() && !e.isSystemAccount())
                 .forEach(e -> notificationService.notify(e.getId(), LEAD_CHANGED, "팀장 변경", message, null));
