@@ -30,6 +30,7 @@ import {
 } from "@/lib/dateSpans";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useArrowKeyNavigation } from "@/lib/useArrowKeyNavigation";
 import MobileMonthView, { type DayMark } from "./MobileMonthView";
 import {
   addDays,
@@ -87,6 +88,8 @@ function pickerHeight() {
  * 고른 날짜는 이어진 묶음으로 넘긴다.
  * 휴대폰(폭 640px 미만)은 캘린더 휴대폰 화면의 "날짜 바꾸기" 선택 모드와 같다(2026-11-09 사용자 요청): 칸에 글자 대신 점,
  * 탭으로 넣고 빼기, 좌우로 밀어 달 이동, 고른 묶음은 연한 색으로 칠한다.
+ * 키보드 ←/→ 는 이전·다음 달(2026-11-27 사용자 요청, 캘린더 화면과 같음). 이 창이 맨 위에 열려 있을 때만이고,
+ * 입력 칸에 커서가 있으면 넘기지 않는다(useArrowKeyNavigation 의 within).
  *
  * @param single      하루만 고른다(반차·시간차 등)
  * @param workdayOnly 근무일만 고른다(휴가). 블랙아웃은 아무 날이나
@@ -130,6 +133,19 @@ export default function DateRangePickerDialog({
   const isMobile = useMediaQuery("(max-width: 639px)");
   // 휴대폰 격자가 보여 줄 달("YYYY-MM"): 처음엔 고른 첫 날짜의 달, 없으면 이번 달
   const [viewMonth, setViewMonth] = useState(() => ([...initialDates].sort()[0] ?? todayString()).slice(0, 7));
+  const contentRef = useRef<HTMLDivElement>(null);
+  const calendarRef = useRef<FullCalendar>(null);
+  /** 이전·다음 달: 넓은 화면은 FullCalendar 의 이전·다음 단추와 같고, 휴대폰은 격자의 달을 옮긴다 */
+  const moveMonth = (delta: -1 | 1) => {
+    if (isMobile) {
+      setViewMonth((m) => shiftMonth(m, delta));
+      return;
+    }
+    const api = calendarRef.current?.getApi();
+    if (delta < 0) api?.prev();
+    else api?.next();
+  };
+  useArrowKeyNavigation({ onPrev: () => moveMonth(-1), onNext: () => moveMonth(1), within: contentRef });
 
   // 휴대폰은 FullCalendar 가 없어 보고 있는 달의 앞뒤 달 격자까지 일정을 불러온다(밀 때 옆 달의 점도 보이게, 캘린더와 같음)
   useEffect(() => {
@@ -358,7 +374,8 @@ export default function DateRangePickerDialog({
     : single
       ? "날짜 하나를 선택하세요."
       : "여러 날짜를 선택할 수 있습니다. 클릭으로 추가/해제하고, Shift+클릭으로 구간 선택할 수 있습니다." +
-        (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다."));
+        (oneSpan ? " 이어진 기간 하나만 고릅니다." : " 떨어진 날짜는 나눠서 따로 저장됩니다.")) +
+    (isMobile ? "" : " ←/→ 키로 이전·다음 달로 넘깁니다.");
   const selectedSet = new Set(selected);
   // 달력에 무엇이 보이는지는 범례로(다른 사람 휴가는 보이지 않는다). 일정·휴가는 저마다 색이 달라 여러 색 점.
   // 휴대폰 격자는 종류마다 한 색 점(MobileMonthView 의 점 색)이고, 고른 날은 칸이 연하게 칠해진다
@@ -383,7 +400,7 @@ export default function DateRangePickerDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-6xl gap-4 p-4 sm:gap-5 sm:p-8">
+      <DialogContent ref={contentRef} className="max-w-6xl gap-4 p-4 sm:gap-5 sm:p-8">
         <DialogHeader className="space-y-2">
           <DialogTitle className="text-xl font-bold sm:text-2xl">{title}</DialogTitle>
           <DialogDescription className="text-sm sm:text-base">{hint}</DialogDescription>
@@ -422,6 +439,7 @@ export default function DateRangePickerDialog({
             onClickCapture={onClickCapture}
           >
             <FullCalendar
+              ref={calendarRef}
               plugins={[dayGridPlugin, interactionPlugin]}
               initialView="dayGridMonth"
               initialDate={selected[0] ?? todayString()}
