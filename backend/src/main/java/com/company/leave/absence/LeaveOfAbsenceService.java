@@ -7,6 +7,7 @@ import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.absence.dto.AbsenceDtos;
 import com.company.leave.absence.repository.AbsenceTypeRepository;
 import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
+import com.company.leave.audit.AuditRequestLine;
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.SessionTerminator;
 import com.company.leave.common.exception.BusinessException;
@@ -424,6 +425,8 @@ public class LeaveOfAbsenceService {
         absence.cancel(hr, clock.instant(), trimmed);
         messenger.cancelled(absence, hr, trimmed);
         onConfirmedRangeChanged(absence, before, hr);
+        // 휴가 강제 취소와 같이 이 줄이 요청의 결과를 다 적으므로 요청 줄("확정된 휴직 취소")은 따로 남기지 않는다
+        auditAfterCommit("force_cancel", absence, "강제 취소: " + describe(absence) + " / 사유: " + trimmed, true);
         return AbsenceDtos.Absence.from(absence, true);
     }
 
@@ -1007,15 +1010,29 @@ public class LeaveOfAbsenceService {
 
     /** 요청 하나의 기록(AuditAspect)과 별도로 남기는 기록: 커밋된 뒤에만 */
     private void auditAfterCommit(String action, LeaveOfAbsence absence, String detail) {
+        auditAfterCommit(action, absence, detail, false);
+    }
+
+    /**
+     * @param replacesRequestLine true 면 이 줄을 남긴 뒤 같은 요청의 일반 요청 줄을 쓰지 않게 표시한다({@link AuditRequestLine}).
+     *                            커밋 뒤 실제로 남겼을 때만 표시하므로, 롤백되면 요청 줄(실패)이 그대로 남는다.
+     */
+    private void auditAfterCommit(String action, LeaveOfAbsence absence, String detail, boolean replacesRequestLine) {
         String id = String.valueOf(absence.getId());
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+        Runnable write = () -> {
             auditService.record(action, AUDIT_RESOURCE, id, detail, true);
+            if (replacesRequestLine) {
+                AuditRequestLine.replacedByService();
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            write.run();
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                auditService.record(action, AUDIT_RESOURCE, id, detail, true);
+                write.run();
             }
         });
     }

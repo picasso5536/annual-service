@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -23,6 +24,7 @@ import com.company.leave.absence.domain.LeaveOfAbsence;
 import com.company.leave.absence.dto.AbsenceDtos;
 import com.company.leave.absence.repository.AbsenceTypeRepository;
 import com.company.leave.absence.repository.LeaveOfAbsenceRepository;
+import com.company.leave.audit.AuditRequestLine;
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.SessionTerminator;
 import com.company.leave.common.exception.BusinessException;
@@ -64,7 +66,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * 휴직 신청·결재·직접 등록·기간 변경(조기 복직·연장)·취소 규칙.
@@ -836,6 +841,32 @@ class LeaveOfAbsenceServiceTest {
             // then: 취소, 사유 남음
             assertThat(res.status()).isEqualTo(AbsenceStatus.CANCELLED);
             assertThat(res.cancelReason()).isEqualTo("복직 일정 변경");
+        }
+
+        // 사용자 테스트 후속(2026-11-27): 확정 휴직 취소는 휴가 강제 취소처럼 "강제 취소: 요약 / 사유" 줄을 남긴다.
+        // 그 줄이 요청의 결과를 다 적으므로 같은 요청의 일반 줄("확정된 휴직 취소")은 빼도록 표시한다(S07-10 과 같은 방식).
+        @Test
+        @DisplayName("확정 휴직 취소는 강제 취소 줄을 남기고 같은 요청의 일반 요청 줄은 빼도록 표시한다")
+        void cancelWritesForceCancelLineAndReplacesRequestLine() {
+            // given: 인사관리자가 보낸 요청 안, 확정 휴직
+            MockHttpServletRequest http =
+                    new MockHttpServletRequest("POST", "/api/absences/1/cancel");
+            RequestContextHolder.setRequestAttributes(
+                    new ServletRequestAttributes(http));
+            LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
+
+            try {
+                // when: "복직 일정 변경" 사유로 취소
+                service.cancel(hrAdmin.getId(), absence.getId(), "복직 일정 변경");
+
+                // then: absences 대상 force_cancel 줄에 "강제 취소:" 와 사유, 요청에는 "요청 줄 대신함" 표시
+                verify(auditService).record(eq("force_cancel"), eq("absences"), eq(String.valueOf(absence.getId())),
+                        argThat(d -> d.startsWith("강제 취소: ")
+                                && d.endsWith(" / 사유: 복직 일정 변경")), eq(true));
+                assertThat(AuditRequestLine.isReplaced(http)).isTrue();
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+            }
         }
 
         // 퇴사자의 기록은 퇴사 때 그대로 둔다(2026-11-19 4단계). 기간을 바꾸거나 취소하면 퇴사 뒤 연차 계산·이력이 흔들린다.

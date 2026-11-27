@@ -61,7 +61,7 @@ public final class AnnouncementMailTemplates {
                                 String baseUrl) {
         List<String> intro = switch (change) {
             case CREATED -> List.of("연차 사용 금지 기간이 추가되었습니다.", "이 기간에는 연차를 신청할 수 없습니다.");
-            case UPDATED -> List.of("연차 사용 금지 기간이 변경되었습니다.", "이 기간에는 연차를 신청할 수 없습니다.");
+            case UPDATED -> List.of("연차 사용 금지 기간의 내용이 변경되었습니다.", "이 기간에는 연차를 신청할 수 없습니다.");
             case DELETED -> List.of("연차 사용 금지 기간이 삭제되었습니다.", "이 기간에도 연차를 신청할 수 있습니다.");
         };
         List<Row> rows = new ArrayList<>();
@@ -72,8 +72,15 @@ public final class AnnouncementMailTemplates {
             rows.add(Row.of("변경 전 기간", before.period()));
         }
         rows.add(Row.strong("연차 신청", change == Change.DELETED ? "가능" : "불가"));
-        return mail("연차 사용 금지 기간 " + change.label(), now, "연차 사용 금지 기간 " + change.label() + " 안내",
-                intro, by, audience, rows, baseUrl);
+        return mail(blackoutTitle(change), now, blackoutTitle(change) + " 안내", intro, by, audience, rows, baseUrl);
+    }
+
+    /**
+     * 금지 기간 알림·메일 제목. 변경은 이름만 바꾸든 기간을 바꾸든 늘 "연차 사용 금지 기간 내용 변경"이다.
+     * 일정 메일은 {@link Change#label()} 의 "변경"을 그대로 쓴다.
+     */
+    public static String blackoutTitle(Change change) {
+        return change == Change.UPDATED ? "연차 사용 금지 기간 내용 변경" : "연차 사용 금지 기간 " + change.label();
     }
 
     /**

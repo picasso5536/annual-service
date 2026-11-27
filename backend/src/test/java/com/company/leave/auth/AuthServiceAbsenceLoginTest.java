@@ -134,8 +134,8 @@ class AuthServiceAbsenceLoginTest {
         verify(securityContextRepository, never()).saveContext(any(), any(), any());
         assertThat(request.getSession(false)).isNull();
         verify(loginAttemptService, never()).loginSucceeded(anyString(), anyString());
-        // then: 그 직원으로 거부를 남기되 휴직 기간은 넣지 않는다
-        verify(auditService).record(eq(EMPLOYEE_ID), eq("테스트사원 (" + EMAIL + ")"), eq("LOGIN"), eq("auth"),
+        // then: 그 직원으로 "로그인 거부(휴직 중)" 동작을 남기되 휴직 기간은 넣지 않는다(동작 코드가 따로라 "휴직"으로 검색된다)
+        verify(auditService).record(eq(EMPLOYEE_ID), eq("테스트사원 (" + EMAIL + ")"), eq("LOGIN_ABSENCE_BLOCKED"), eq("auth"),
                 eq(String.valueOf(EMPLOYEE_ID)), eq("로그인 거부(휴직 중): 테스트사원 계정 · IP " + IP), eq(false));
     }
 

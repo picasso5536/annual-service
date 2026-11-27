@@ -94,7 +94,7 @@ public class AnnouncementMessenger {
         Employee actor = employeeRepository.findById(actorId).orElse(null);
         AnnouncementMailTemplates.Mail mail = AnnouncementMailTemplates.blackout(change, now, before,
                 handler(actor), ALL_STAFF, mailProperties.linkBaseUrl());
-        deliver(companyWide(), actorId, "BLACKOUT_" + change.name(), "연차 사용 금지 기간 " + change.label(),
+        deliver(companyWide(), actorId, "BLACKOUT_" + change.name(), AnnouncementMailTemplates.blackoutTitle(change),
                 now.name() + " (" + period(now.start(), now.end()) + ")", mail);
     }
 

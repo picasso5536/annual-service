@@ -2,6 +2,7 @@ package com.company.leave.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.company.leave.common.search.SearchKeywords;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,20 @@ class AuditLabelsTest {
         assertThat(AuditLabels.action("self_approve")).isEqualTo("자가 승인");
         assertThat(AuditLabels.action("LOGIN")).isEqualTo("로그인");
         assertThat(AuditLabels.action("LOGOUT")).isEqualTo("로그아웃");
+    }
+
+    // 사용자 테스트(S23-38): 휴직 중 로그인 거부가 "LOGIN" 으로 남아 "휴직"으로 검색되지 않았다. "휴직"은 암호화된 상세에만 있고
+    // 상세는 검색하지 않는다. 동작 이름표로 찾히게 코드를 따로 둔다.
+    @Test
+    @DisplayName("휴직 중 로그인 거부는 휴직·로그인·로그인 거부 어느 말로도 동작 이름표가 찾힌다")
+    void absenceLoginRefusalLabelMatchesSearchWords() {
+        // when & then: 이름표 "로그인 거부(휴직 중)"
+        assertThat(AuditLabels.action(AuditLabels.LOGIN_ABSENCE_BLOCKED)).isEqualTo("로그인 거부(휴직 중)");
+        // when & then: "휴직"·"로그인"·"로그인 거부" 검색어가 모두 이 코드를 고른다
+        for (String word : new String[] {"휴직", "로그인", "로그인 거부"}) {
+            assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, word))
+                    .as(word).contains(AuditLabels.LOGIN_ABSENCE_BLOCKED);
+        }
     }
 
     // 보안 점검 2026-10-28 L7: 인사관리자의 본인 휴가 강제 등록은 따로 남기므로 이벤트 로그에서 한글로 찾을 수 있어야 한다.

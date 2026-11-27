@@ -12,6 +12,9 @@ public final class AuditLabels {
     private AuditLabels() {
     }
 
+    /** 비밀번호는 맞았지만 휴직 중이라 로그인을 거부한 기록(AuthService). 상세(암호화)는 검색하지 않으므로 이름표로 찾히게 따로 둔다 */
+    public static final String LOGIN_ABSENCE_BLOCKED = "LOGIN_ABSENCE_BLOCKED";
+
     public static final Map<String, String> ACTIONS = new LinkedHashMap<>();
     public static final Map<String, String> RESOURCES = new LinkedHashMap<>();
 
@@ -21,6 +24,7 @@ public final class AuditLabels {
         ACTIONS.put("PATCH", "변경");
         ACTIONS.put("DELETE", "삭제");
         ACTIONS.put("LOGIN", "로그인");
+        ACTIONS.put(LOGIN_ABSENCE_BLOCKED, "로그인 거부(휴직 중)");
         ACTIONS.put("LOGOUT", "로그아웃");
         ACTIONS.put("CALL", "실행");
         ACTIONS.put("approve", "승인");

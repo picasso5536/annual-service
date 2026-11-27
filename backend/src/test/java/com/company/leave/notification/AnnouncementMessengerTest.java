@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -120,6 +122,30 @@ class AnnouncementMessengerTest {
         assertThat(mail.bcc()).containsExactly("qa1@company.com", "dev1@company.com");
         assertThat(mail.text()).contains("수신자: 재직 중인 전 직원").contains("처리자: 직원1 (인사관리자)");
         assertThat(mail.html()).contains(">연차 사용 금지 기간 추가</h1>");
+    }
+
+    // 사용자 결정(2026-11-27): 금지 기간을 바꾸면 이름만 바꾸든 기간을 바꾸든 "연차 사용 금지 기간 내용 변경"으로 안내한다.
+    // 일정 안내는 같은 "변경" 라벨을 쓰므로 그대로 "… 일정 변경"이어야 한다.
+    @Test
+    @DisplayName("금지 기간 변경 안내 제목은 연차 사용 금지 기간 내용 변경이고 일정 변경 제목은 그대로다")
+    void blackoutUpdateTitleSaysContentChanged() {
+        // when: 금지 기간 이름만 바꾸고, 전체 일정도 바꾼다
+        messenger.blackout(Change.UPDATED, new Schedule("결산 주간", DAY, DAY, null),
+                new Schedule("결산", DAY, DAY, null), 1L);
+        AnnouncementMail mail = sentMail();
+        messenger.event(Change.UPDATED, event(CalendarEventScope.COMPANY, null),
+                new EventView("이전 일정", DAY, DAY, CalendarEventScope.COMPANY, null), 1L);
+
+        // then: 금지 기간 알림·메일 제목·머리말이 "내용 변경", 일정 알림 제목은 "변경"으로 끝난다
+        verify(notifications).notify(eq(11L), eq("BLACKOUT_UPDATED"), eq("연차 사용 금지 기간 내용 변경"), anyString(),
+                eq("/calendar"));
+        assertThat(mail.subject()).contains("연차 사용 금지 기간 내용 변경");
+        assertThat(mail.html()).contains(">연차 사용 금지 기간 내용 변경</h1>");
+        assertThat(mail.text()).contains("연차 사용 금지 기간의 내용이 변경되었습니다.");
+        verify(notifications).notify(eq(11L), eq("CALENDAR_EVENT_UPDATED"),
+                endsWith("일정 변경"), anyString(), anyString());
+        verify(notifications, never()).notify(eq(11L), eq("CALENDAR_EVENT_UPDATED"),
+                contains("내용 변경"), anyString(), anyString());
     }
 
     // 다른 부서 직원에게 상관없는 일정 알림이 쏟아지면 안 된다. 메일 주소가 없는 직원도 앱 알림은 받아야 한다

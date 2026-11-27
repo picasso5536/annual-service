@@ -42,9 +42,10 @@ class SearchKeywordsTest {
     @Test
     @DisplayName("한글 표시 이름에 단어가 들어 있으면 그 코드로 찾는다")
     void findsCodeWhoseKoreanLabelContainsWord() {
-        // when & then: 일부 글자("로그")도, 띄어쓰기 없이 쓴 이름("강제취소")도 코드로 찾고, 없는 말은 빈 결과
-        assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그인")).containsExactly("LOGIN");
-        assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그")).containsExactlyInAnyOrder("LOGIN", "LOGOUT");
+        // when & then: 일부 글자("로그")도, 띄어쓰기 없이 쓴 이름("강제취소")도 코드로 찾고, 없는 말은 빈 결과. "로그인"은 휴직 중 로그인 거부도 찾는다
+        assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그인"))
+                .containsExactlyInAnyOrder("LOGIN", "LOGIN_ABSENCE_BLOCKED");
+        assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "로그")).containsExactlyInAnyOrder("LOGIN", "LOGIN_ABSENCE_BLOCKED", "LOGOUT");
         assertThat(SearchKeywords.codesMatching(AuditLabels.ACTIONS, "강제취소")).containsExactly("force_cancel");
         // "휴가" 는 휴가 신청(요청 기록 leave-requests, 공휴일 반영 기록 leave_request)과 휴가 종류를 모두 찾는다
         assertThat(SearchKeywords.codesMatching(AuditLabels.RESOURCES, "휴가"))

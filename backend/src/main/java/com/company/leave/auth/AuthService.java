@@ -1,6 +1,7 @@
 package com.company.leave.auth;
 
 import com.company.leave.absence.AbsenceStatusLookup;
+import com.company.leave.audit.AuditLabels;
 import com.company.leave.audit.AuditService;
 import com.company.leave.auth.dto.LoginRequest;
 import com.company.leave.auth.dto.MeResponse;
@@ -196,7 +197,7 @@ public class AuthService {
             // 퇴사(비활성) 계정 거부처럼 실패 횟수는 되돌리지 않는다(tryAcquire 에서 이미 한 번 셌다). 세션도 만들지 않는다.
             // 기록은 비밀번호가 맞은 그 직원으로 남기고, 휴직 기간은 넣지 않는다
             LoginLog who = loginIdForLog(request.email());
-            auditService.record(me.id(), who.actor(), "LOGIN", "auth", who.accountId(),
+            auditService.record(me.id(), who.actor(), AuditLabels.LOGIN_ABSENCE_BLOCKED, "auth", who.accountId(),
                     "로그인 거부(휴직 중): " + who.label() + " · IP " + clientIp, false);
             throw new BusinessException(ErrorCode.ABSENCE_LOGIN_BLOCKED, signIn.absenceBlock());
         }
