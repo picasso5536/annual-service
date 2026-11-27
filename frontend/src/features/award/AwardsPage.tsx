@@ -275,7 +275,13 @@ function GrantTab() {
               if (!item) return;
               const ok = await confirm({
                 title: `${employeeIds.size}명에게 포상을 지급할까요?`,
-                description: `${item.name} ${formatDays(item.days)}일씩, 받는 사람의 지금 연차 기간 잔여에 더해집니다.`,
+                // 한 문장 대신 휴가 상세 창 같은 표로(2026-11-27 사용자 요청). 일수는 한 사람에게 주는 일수다
+                details: [
+                  { label: "포상명", value: item.name },
+                  { label: "지급 일수", value: `${formatDays(item.days)}일` },
+                  { label: "지급 인원", value: `${employeeIds.size}명` },
+                ],
+                note: "받는 사람의 지금 연차 기간 잔여에 더해집니다.",
                 confirmText: "지급",
                 cancelText: "닫기",
               });
