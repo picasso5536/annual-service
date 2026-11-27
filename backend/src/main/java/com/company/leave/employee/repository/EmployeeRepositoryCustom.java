@@ -1,7 +1,6 @@
 package com.company.leave.employee.repository;
 
 import com.company.leave.employee.domain.Employee;
-import com.company.leave.employee.domain.EmployeeStatus;
 import com.company.leave.employee.dto.EmployeeSearchCondition;
 import java.util.List;
 import java.util.Optional;
@@ -26,9 +25,6 @@ public interface EmployeeRepositoryCustom {
     /** 이 끝("@회사도메인")으로 끝나는 이메일을 가진 직원이 있는지. 로그인 실패 기록에서 회사 도메인인지 볼 때 쓴다 */
     boolean existsByEmailEndingWithIgnoreCase(String suffix);
 
-    /** 모든 직원의 이름·이메일·전화번호(복호화된 값). 검색어를 자바에서 맞춰 볼 때 쓴다 */
+    /** 모든 직원의 이름·이메일·전화번호(복호화된 값). 검색어를 자바에서 맞춰 볼 때와 전화번호 중복 검사에 쓴다 */
     List<EmployeeText> findAllTexts();
-
-    /** 이 상태인 직원의 이름·이메일·전화번호(복호화된 값). 상태 칸으로만 거르고 전화번호는 자바에서 비교할 때 쓴다(전화번호 중복 검사) */
-    List<EmployeeText> findTextsByStatus(EmployeeStatus status);
 }

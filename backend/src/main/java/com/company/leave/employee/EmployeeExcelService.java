@@ -246,9 +246,9 @@ public class EmployeeExcelService {
         int resigned = 0;
         int absent = 0;
         int rowNum = 1;
-        // 이 파일에서 재직으로 등록한 줄의 전화번호(숫자만) → 행 번호. 파일 안에서 같은 번호인 줄을 그 행 번호와 함께 알린다
-        // (서버도 이미 등록된 재직자와 비교하지만, 같은 파일의 앞줄과 겹친 것은 어느 줄인지 보이게)
-        Map<String, Integer> activePhoneRows = new HashMap<>();
+        // 이 파일에서 등록한 줄(재직·퇴사 모두)의 전화번호(숫자만) → 행 번호. 파일 안에서 같은 번호인 줄을 그 행 번호와 함께
+        // 알린다(서버도 이미 등록된 모든 사용자와 비교하지만, 같은 파일의 앞줄과 겹친 것은 어느 줄인지 보이게)
+        Map<String, Integer> phoneRows = new HashMap<>();
         try (Workbook wb = open(in)) {
             // 시트가 하나도 없는 파일은 getSheetAt(0) 이 IllegalArgumentException 으로 500 이었다(오류 분석 M8)
             if (wb.getNumberOfSheets() == 0) {
@@ -300,22 +300,22 @@ public class EmployeeExcelService {
                     }
                     validate(req);
                     String phoneDigits = PhoneNumbers.digits(req.phone());
+                    Integer samePhoneRow = phoneDigits.isEmpty() ? null : phoneRows.get(phoneDigits);
+                    if (samePhoneRow != null) {
+                        throw new BusinessException(ErrorCode.PHONE_DUPLICATED,
+                                samePhoneRow + "행과 전화번호가 같습니다. 전화번호는 사람마다 달라야 합니다.");
+                    }
                     if (resign) {
                         employeeService.createResigned(actorId, req, resignedDate);
                         resigned++;
                     } else {
-                        Integer samePhoneRow = phoneDigits.isEmpty() ? null : activePhoneRows.get(phoneDigits);
-                        if (samePhoneRow != null) {
-                            throw new BusinessException(ErrorCode.PHONE_DUPLICATED,
-                                    samePhoneRow + "행과 전화번호가 같습니다. 전화번호는 재직 중인 사람마다 달라야 합니다.");
-                        }
                         employeeService.create(req);
-                        if (!phoneDigits.isEmpty()) {
-                            activePhoneRows.put(phoneDigits, rowNum);
-                        }
                         if (ON_ABSENCE.equals(status)) {
                             absent++;
                         }
+                    }
+                    if (!phoneDigits.isEmpty()) {
+                        phoneRows.put(phoneDigits, rowNum);
                     }
                     created++;
                 } catch (BusinessException ex) {

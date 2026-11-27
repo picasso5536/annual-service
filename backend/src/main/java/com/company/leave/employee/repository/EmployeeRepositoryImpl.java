@@ -106,17 +106,6 @@ public class EmployeeRepositoryImpl implements EmployeeRepositoryCustom {
     }
 
     @Override
-    public List<EmployeeText> findTextsByStatus(EmployeeStatus status) {
-        // 상태 칸은 평문이라 조건에 쓰고, 전화번호(암호문)는 불러온 뒤 자바에서 비교한다
-        return em.createQuery("select e.id, e.name, e.email, e.phone from Employee e where e.status = :status",
-                        Object[].class)
-                .setParameter("status", status)
-                .getResultList().stream()
-                .map(row -> new EmployeeText((Long) row[0], (String) row[1], (String) row[2], (String) row[3]))
-                .toList();
-    }
-
-    @Override
     public Page<Employee> search(EmployeeSearchCondition condition, Pageable pageable) {
         List<String> tokens = SearchKeywords.tokens(condition.keyword());
         List<EmployeeText> texts = tokens.isEmpty() ? List.of() : findAllTexts();

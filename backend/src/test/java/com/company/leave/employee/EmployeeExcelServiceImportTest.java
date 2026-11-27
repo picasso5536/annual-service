@@ -492,7 +492,7 @@ class EmployeeExcelServiceImportTest {
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
     }
 
-    // 전화번호는 재직자끼리 겹치지 않는다(UI 테스트 S03-03). 같은 파일의 두 줄이 같은 번호면 어느 줄과 겹쳤는지 행 번호로 알린다.
+    // 전화번호는 사람마다 다르다(UI 테스트 S03-03). 같은 파일의 두 줄이 같은 번호면 어느 줄과 겹쳤는지 행 번호로 알린다.
     // 하이픈 위치만 다른 것도 같은 번호이고, 앞줄이 저장된 뒤라 뒷줄만 오류다.
     @Test
     @DisplayName("파일 안에서 전화번호가 같은 뒷줄은 앞줄 행 번호와 함께 오류로 알린다")
@@ -508,7 +508,7 @@ class EmployeeExcelServiceImportTest {
         // then: 2행만 등록, 3행은 "3행: 2행과 전화번호가 같습니다…"
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.errors()).containsExactly(
-                "3행: 2행과 전화번호가 같습니다. 전화번호는 재직 중인 사람마다 달라야 합니다.");
+                "3행: 2행과 전화번호가 같습니다. 전화번호는 사람마다 달라야 합니다.");
         assertThat(createRequests()).singleElement().extracting(EmployeeRequests.Create::email)
                 .isEqualTo("kim@company.com");
     }

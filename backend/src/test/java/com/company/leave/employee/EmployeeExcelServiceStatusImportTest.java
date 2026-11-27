@@ -175,6 +175,30 @@ class EmployeeExcelServiceStatusImportTest {
         verify(employeeService, never()).createResigned(any(), any(), any());
     }
 
+    // 전화번호는 재직·퇴사와 상관없이 사람마다 다르다(UI 테스트 S03-03 사용자 결정). 처음에는 퇴사 줄을 비교하지 않아
+    // 같은 파일의 퇴사 줄과 재직 줄이 같은 번호로 들어갔다. 퇴사 줄도 파일 안 비교에 넣고, 뒷줄이 퇴사여도 막는다.
+    @Test
+    @DisplayName("파일 안에서 퇴사 줄과 전화번호가 같은 줄도 앞줄 행 번호와 함께 오류로 알린다")
+    void reportsSamePhoneBetweenResignedAndActiveRows() throws IOException {
+        // given: 2행 퇴사자와 3행 재직자가 같은 번호, 4행 재직자와 5행 퇴사자가 하이픈만 다른 같은 번호
+        byte[] file = workbookBytes(HEADERS,
+                new String[] {"park@company.com", "박영희", "개발팀", "", "010-1111-2222", "2023-01-09", "", "퇴사", "2026-09-30"},
+                new String[] {"kim@company.com", "김철수", "개발팀", "", "010-1111-2222", "2024-03-02", "", "재직", ""},
+                new String[] {"lee@company.com", "이민수", "개발팀", "", "010-3333-4444", "2024-03-02", "", "재직", ""},
+                new String[] {"choi@company.com", "최지은", "개발팀", "", "01033334444", "2023-01-09", "", "퇴사", ""});
+
+        // when: 일괄 등록
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
+
+        // then: 2행·4행만 등록, 3행·5행은 앞줄 행 번호와 함께 "사람마다 달라야 합니다"
+        assertThat(result.created()).isEqualTo(2);
+        assertThat(result.errors()).containsExactly(
+                "3행: 2행과 전화번호가 같습니다. 전화번호는 사람마다 달라야 합니다.",
+                "5행: 4행과 전화번호가 같습니다. 전화번호는 사람마다 달라야 합니다.");
+        verify(employeeService).createResigned(eq(ACTOR_ID), any(), eq(LocalDate.of(2026, 9, 30)));
+        verify(employeeService).create(any());
+    }
+
     /** 1행 머리줄과 데이터 행을 모두 글자 칸으로 쓴 xlsx(예전 양식 자리). */
     private static byte[] workbookBytes(String[] headers, String[]... rows) throws IOException {
         try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
