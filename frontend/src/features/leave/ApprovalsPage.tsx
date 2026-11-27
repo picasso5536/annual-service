@@ -297,8 +297,9 @@ export default function ApprovalsPage() {
                               </Badge>
                             )}
                           </div>
+                          {/* 휴대폰 폭에서는 긴 경고가 줄을 길게 늘여 숨긴다. 결재 창에는 그대로 나온다(2026-11-27 사용자 요청) */}
                           {r.approvalWarning && (
-                            <p className="mt-1 whitespace-normal text-xs text-amber-700">⚠ {r.approvalWarning}</p>
+                            <p className="mt-1 whitespace-normal text-xs text-amber-700 max-sm:hidden">⚠ {r.approvalWarning}</p>
                           )}
                         </TableCell>
                         <TableCell className="truncate font-medium" title={r.employeeName}>{r.employeeName}</TableCell>
