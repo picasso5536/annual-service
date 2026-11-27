@@ -69,6 +69,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, Emplo
 
     /**
      * 사용자 생성·퇴사 복원 직렬화용 트랜잭션 advisory lock (라이선스 인원 TOCTOU 방지).
+     * 사용자 수정·내 정보 수정에서 전화번호를 바꿀 때도 잡는다(전화번호 중복 검사 직렬화).
      * 커밋/롤백 시 자동 해제된다. (PostgreSQL 전용)
      */
     @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(90001)) t", nativeQuery = true)

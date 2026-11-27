@@ -723,11 +723,18 @@ public class EmployeeService {
     /**
      * 수정·내 정보 수정: 번호가 바뀔 때만 검사한다. 예전부터 다른 사용자와 같은 번호였던 사람이 이름 같은 다른 칸만 고칠 때
      * 막히지 않게 한다(하이픈 위치만 바뀐 것도 같은 번호로 본다).
+     * 새 번호로 바꿀 때는 등록·복원과 같은 잠금을 먼저 잡는다: 전화번호는 암호문 칸이라 DB 유일 제약을 둘 수 없어,
+     * 잠금 없이 "읽고 비교하고 저장"하면 같은 새 번호로 동시에 저장한 두 요청이 모두 통과한다. 잠금은 커밋·롤백 때 풀린다.
      */
     private void validatePhoneUniqueIfChanged(Employee employee, String newPhone) {
-        if (!PhoneNumbers.digits(newPhone).equals(PhoneNumbers.digits(employee.getPhone()))) {
-            validatePhoneUnique(newPhone, employee.getId());
+        String newDigits = PhoneNumbers.digits(newPhone);
+        if (newDigits.equals(PhoneNumbers.digits(employee.getPhone()))) {
+            return;
         }
+        if (!newDigits.isEmpty()) {
+            employeeRepository.lockForUserCreation();
+        }
+        validatePhoneUnique(newPhone, employee.getId());
     }
 
     /** selfId 를 뺀 모든 사용자(재직·퇴사) 중에 숫자가 같은 번호를 쓰는 사람이 있는지. 빈 번호는 늘 false */

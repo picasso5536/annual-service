@@ -49,7 +49,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  * <ul>
  *   <li>결재 권한·결재 요청 경로·결재함: 6장 "결재". 단일 결재 전환(f15931c), 하위 팀장 자가 승인 차단(1ab353e)</li>
  *   <li>승인 때 다시 하는 검사: 같은 날 두 번 승인(dddd8e3), 오류 분석 L2(취소 요청 중 반차 옆의 반차)·L3(동시 승인 문구)·
- *       L4(금지 기간과 겹친 결재 대기)(d9016c8). 5장 "기본"</li>
+ *       L4(금지 기간과 겹친 결재 대기)(d9016c8). 5장 "기본". 승인 때 겹침 문구는 결재자용(최종 점검 2026-11-27 B-L1)</li>
+ *   <li>자가 승인은 "자가 승인" 기록 한 줄만 남긴다: 그 기록이 저장됐을 때(record 가 true)만 같은 요청의 "휴가 승인"
+ *       줄을 생략하도록 표시한다(AuditRequestLine)</li>
  * </ul>
  * 취소는 LeaveRequestServiceCancelTest, 강제 등록은 LeaveRequestServiceForceRegisterTest, 결재 메일은 LeaveRequestServiceApprovalMailTest.
  */
@@ -116,6 +118,29 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP));
         // then: 결재 대기 그대로
         assertThat(later.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
+    }
+
+    // 최종 점검 2026-11-27 B-L1: 겹침 검사는 신청과 승인이 같이 쓰는데, 승인 때 결재자에게 "신청해 주세요" 문구가 떴다.
+    // 승인 때는 결재자가 할 일(반려)을 알려 주는 문장이어야 한다.
+    @Test
+    @DisplayName("같은 쪽 반차가 이미 승인된 날의 반차를 승인하면 결재자용 문구로 반려하라고 알린다")
+    void approvalOverlapMessageTellsApproverToReject() {
+        // given: 05-04 오전 반차가 이미 승인됐고, 같은 날 오전 반차 한 건이 또 결재 대기
+        LeaveType morningHalf = new LeaveType("HALF_AM", "오전 반차", new BigDecimal("0.5"), true, true, true, "#000", 2);
+        LeaveRequest approved = oneDayRequest(partMember, morningHalf);
+        approved.approve(partLead, TestClock.CLOCK.instant());
+        LeaveRequest duplicate = oneDayRequest(partMember, morningHalf);
+        when(requestRepository.findActiveOverlapping(partMember.getId(), TUE, TUE)).thenReturn(List.of(approved, duplicate));
+
+        // when & then: 파트장 승인은 결재자용 문구로 거부(신청자용 "신청해 주세요" 문구가 아님)
+        assertThatThrownBy(() -> service.approve(duplicate.getId(), partLead.getId()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LEAVE_DATE_OVERLAP);
+                    assertThat(ex.getMessage())
+                            .isEqualTo("같은 날 이미 승인된 오전 반차 휴가와 겹쳐 이 휴가를 승인할 수 없습니다. 반려해 주세요.");
+                });
+        // then: 결재 대기 그대로
+        assertThat(duplicate.getStatus()).isEqualTo(LeaveRequestStatus.PENDING);
     }
 
     // 오류 분석 L3: 동시 승인의 늦은 쪽에 잔여 부족 같은 엉뚱한 문구 대신 "이미 처리된 신청"을 알려 준다.

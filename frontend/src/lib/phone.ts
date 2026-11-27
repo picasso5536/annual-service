@@ -17,15 +17,17 @@ export const phoneDigits = (value: string) => value.replace(/\D/g, "");
 const maxDigits = (digits: string) => (digits.startsWith("02") ? 10 : digits.startsWith("1") ? 8 : 11);
 
 /**
- * 입력 칸용 자동 하이픈: 숫자만 남겨 덜 친 상태에서도 자리에 맞게 하이픈을 넣는다. 최대 자릿수를 넘는 숫자는 버린다.
+ * 입력 칸용 자동 하이픈: 숫자만 남겨 덜 친 상태에서도 자리에 맞게 하이픈을 넣는다.
  * - 02: 02-XXX-XXXX(9자리), 02-XXXX-XXXX(10자리)
  * - 그 밖의 0: 0XX-XXX-XXXX(10자리), 0XX-XXXX-XXXX(11자리)
  * - 1: 1XXX-XXXX(8자리)
+ * 최대 자릿수를 넘으면(앞번호를 010 → 02 로 바꾼 경우 등) 숫자를 자르지 않고 하이픈 없이 숫자만 그대로 둔다.
+ * 자르면 사용자 모르게 다른 번호가 저장될 수 있다. 숫자를 더 넣어 넘치는 입력은 editPhoneInput 이 받지 않는다.
  * 서버 저장 정리(common/validation/PhoneNumbers)와 같은 모양이다. 바꾸면 함께 바꾼다.
  */
 export function formatPhoneInput(value: string): string {
-  const all = phoneDigits(value);
-  const d = all.slice(0, maxDigits(all));
+  const d = phoneDigits(value);
+  if (d.length > maxDigits(d)) return d;
   if (d.startsWith("02")) {
     if (d.length <= 2) return d;
     if (d.length <= 5) return `02-${d.slice(2)}`;
@@ -50,6 +52,8 @@ export function formatPhoneInput(value: string): string {
  * - 커서는 "커서 앞에 있던 숫자 개수"가 같도록 다시 놓는다(가운데를 고쳐도 커서가 끝으로 튀지 않음).
  * - 지우기가 하이픈만 지웠으면(숫자가 그대로면) 그 옆 숫자를 지운다. 그러지 않으면 다시 붙는 하이픈에 걸려 지울 수 없다.
  *   Backspace 는 앞 숫자, Delete 는 뒤 숫자.
+ * - 숫자가 늘어 최대 자릿수를 넘으면(꽉 찬 번호 가운데에 넣기, 긴 값 붙여 넣기) 받지 않고 이전 값과 커서를 그대로 둔다.
+ *   예전에는 끝 숫자를 잘라 010-1234-5678 가운데에 9를 넣으면 8이 사라졌고, 9를 다시 지우면 다른 번호가 남았다.
  */
 export function editPhoneInput(
   previous: string,
@@ -57,9 +61,16 @@ export function editPhoneInput(
   caret: number,
   inputType?: string,
 ): { value: string; caret: number } {
-  let digits = phoneDigits(raw);
+  const previousDigits = phoneDigits(previous);
+  const rawDigits = phoneDigits(raw);
+  if (rawDigits.length > previousDigits.length && rawDigits.length > maxDigits(rawDigits)) {
+    // 넣기 전 커서 자리: 넣은 글자 수만큼 앞으로
+    const back = Math.min(Math.max(caret - (raw.length - previous.length), 0), previous.length);
+    return { value: previous, caret: back };
+  }
+  let digits = rawDigits;
   let before = phoneDigits(raw.slice(0, caret)).length;
-  const onlyHyphenRemoved = raw.length < previous.length && digits === phoneDigits(previous);
+  const onlyHyphenRemoved = raw.length < previous.length && digits === previousDigits;
   if (onlyHyphenRemoved) {
     if (inputType === "deleteContentForward") {
       digits = digits.slice(0, before) + digits.slice(before + 1);

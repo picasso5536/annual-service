@@ -878,13 +878,12 @@ class LeaveOfAbsenceServiceTest {
         @Test
         @DisplayName("확정 휴직 취소는 강제 취소 줄을 남기고 같은 요청의 일반 요청 줄은 빼도록 표시한다")
         void cancelWritesForceCancelLineAndReplacesRequestLine() {
-            // given: 인사관리자가 보낸 요청 안, 확정 휴직
+            // given: 확정 휴직, 기록 저장 성공, 인사관리자가 보낸 요청 안
+            LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
+            when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
             MockHttpServletRequest http =
                     new MockHttpServletRequest("POST", "/api/absences/1/cancel");
-            when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
-            RequestContextHolder.setRequestAttributes(
-                    new ServletRequestAttributes(http));
-            LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
 
             try {
                 // when: "복직 일정 변경" 사유로 취소

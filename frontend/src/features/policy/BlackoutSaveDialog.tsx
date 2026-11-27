@@ -134,13 +134,16 @@ export default function BlackoutSaveDialog({
   const affectedCount = impact?.affected.length ?? 0;
   const rejectCount = impact?.affected.filter((a) => a.action === "REJECT").length ?? 0;
   const cancelCount = impact?.affected.filter((a) => a.action === "CANCEL").length ?? 0;
-  // 표에는 반려될 결재 대기와 취소될 승인 휴가가 함께 나올 수 있어, 둘 다 있으면 "처리(반려·취소)"로 쓴다
+  // 표에는 반려될 결재 대기와 취소될 승인 휴가가 함께 나올 수 있어, 둘 다 있으면 "처리(반려·취소)"로 쓴다.
+  // 0건이면 모드("모두 취소" 등)와 상관없이 "처리되는 휴가"로 쓴다(예전에는 늘 "반려"로 보였다)
   const affectedTitle =
-    cancelCount === 0
-      ? "자동으로 반려되는 휴가"
-      : rejectCount === 0
-        ? "자동으로 취소되는 휴가"
-        : "자동으로 처리(반려·취소)되는 휴가";
+    affectedCount === 0
+      ? "처리되는 휴가"
+      : cancelCount === 0
+        ? "자동으로 반려되는 휴가"
+        : rejectCount === 0
+          ? "자동으로 취소되는 휴가"
+          : "자동으로 처리(반려·취소)되는 휴가";
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

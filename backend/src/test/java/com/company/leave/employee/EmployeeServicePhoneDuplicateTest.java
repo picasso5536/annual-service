@@ -3,6 +3,8 @@ package com.company.leave.employee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -41,7 +44,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 처음에는 재직자끼리만 막았고, 같은 번호를 둘이 쓸 수 없다는 사용자 결정으로 퇴사자 번호도 막는다).
  * <p>지키는 규칙: 사용자 등록(퇴사자로 등록 포함)·수정(퇴사자 수정 포함)·내 정보 수정·퇴사 복원에서 다른 사용자가 쓰는 번호면
  * 409 PHONE_DUPLICATED. 비교는 숫자만(하이픈 위치 무시), 빈 번호는 보지 않음, 수정은 번호가 바뀔 때만 본다(이미 겹쳐 있던
- * 사람이 다른 칸을 고칠 때 막히지 않게). 다른 사람의 이름은 문구에 넣지 않는다.
+ * 사람이 다른 칸을 고칠 때 막히지 않게). 다른 사람의 이름은 문구에 넣지 않는다. 수정·내 정보 수정은 번호가 바뀔 때만
+ * 등록·복원과 같은 잠금(lockForUserCreation)을 먼저 잡는다(최종 점검 2026-11-27 V-L2: 동시 저장으로 같은 번호가 둘 들어감).
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안). 엑셀 일괄 등록 안의 겹침은 EmployeeExcelServiceImportTest·
  * EmployeeExcelServiceStatusImportTest.
  */
@@ -141,10 +145,41 @@ class EmployeeServicePhoneDuplicateTest {
         // when: 이름만 바꾸고 번호는 하이픈만 빼서 저장
         service.update(11L, 30L, updateRequest("박대리", "01012345678"));
 
-        // then: 저장되고 번호는 표준 모양 그대로
+        // then: 저장되고 번호는 표준 모양 그대로, 번호를 읽지도 잠금을 잡지도 않는다
         assertThat(employee.getName()).isEqualTo("박대리");
         assertThat(employee.getPhone()).isEqualTo("010-1234-5678");
         verify(employees, never()).findAllTexts();
+        verify(employees, never()).lockForUserCreation();
+    }
+
+    // 최종 점검 2026-11-27 V-L2: 전화번호는 암호문 칸이라 DB 유일 제약이 없다. 잠금 없이 "읽고 비교하고 저장"하면 같은 새
+    // 번호로 동시에 저장한 두 수정이 모두 통과했다. 번호를 바꿀 때는 등록·복원과 같은 잠금을 먼저 잡고 나서 번호를 읽는다.
+    @Test
+    @DisplayName("수정·내 정보 수정에서 번호를 바꿀 때는 잠금을 먼저 잡고 중복을 본다")
+    void updatesTakeCreationLockBeforeCheckingChangedPhone() {
+        // given: 박사원(30)은 010-0000-0000, 같은 번호를 쓰는 사람은 없다
+        Employee employee = employee(30L, "010-0000-0000");
+        when(employees.findById(30L)).thenReturn(Optional.of(employee));
+        savedPhones(new EmployeeText(30L, "박사원", "emp@company.com", "010-0000-0000"));
+
+        // when: 인사관리자가 새 번호로 수정
+        service.update(11L, 30L, updateRequest("박사원", "010-2222-3333"));
+
+        // then: 잠금 → 모든 번호 읽기 순서, 새 번호로 저장
+        InOrder adminOrder = inOrder(employees);
+        adminOrder.verify(employees).lockForUserCreation();
+        adminOrder.verify(employees).findAllTexts();
+        assertThat(employee.getPhone()).isEqualTo("010-2222-3333");
+
+        // when: 본인이 내 정보 수정에서 다시 다른 번호로 바꿈
+        clearInvocations(employees);
+        service.updateMyProfile(30L, new EmployeeRequests.UpdateMyProfile("박사원", "010-4444-5555"));
+
+        // then: 여기서도 잠금 → 모든 번호 읽기 순서
+        InOrder myOrder = inOrder(employees);
+        myOrder.verify(employees).lockForUserCreation();
+        myOrder.verify(employees).findAllTexts();
+        assertThat(employee.getPhone()).isEqualTo("010-4444-5555");
     }
 
     // 번호를 바꿀 때는 등록과 같이 본다. 본인의 지금 번호는 자기 자신과 겹친 것으로 세지 않는다.

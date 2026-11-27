@@ -43,6 +43,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = React.useState<Pending | null>(null);
   const [typed, setTyped] = React.useState("");
   const inputId = React.useId();
+  const detailsId = React.useId();
 
   const confirm = React.useCallback<ConfirmFn>(
     (options) =>
@@ -67,7 +68,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           <DialogContent
             className="max-w-md"
             hideClose
-            {...(!pending.description && { "aria-describedby": undefined })}
+            // 설명 문장이 없으면 표(있을 때)를 설명으로 읽게 한다. 둘 다 없으면 설명 연결을 뺀다(Radix 경고 방지)
+            {...(!pending.description && {
+              "aria-describedby": pending.details && pending.details.length > 0 ? detailsId : undefined,
+            })}
           >
             <DialogHeader>
               <DialogTitle>{pending.title}</DialogTitle>
@@ -76,7 +80,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               )}
             </DialogHeader>
             {pending.details && pending.details.length > 0 && (
-              <div className="space-y-1.5">
+              <div id={detailsId} className="space-y-1.5">
                 <dl className="divide-y rounded-md border text-sm">
                   {pending.details.map((d) => (
                     <div key={d.label} className="grid grid-cols-[96px_1fr] gap-3 px-3 py-2">

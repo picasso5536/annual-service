@@ -124,6 +124,20 @@ export function calendarDaysFrom(start: string, count: number): string[] {
   return days;
 }
 
+/**
+ * 묶음들의 일수 합: 달력일 기준은 양 끝 포함 달력 일수, 근무일 기준은 주말·공휴일을 뺀 일수.
+ * 서버 WorkdayCalculator(countCalendarDays, 근무일 셈)와 같은 셈이다.
+ */
+export function spanDays(spans: DateSpan[], calendarDays: boolean, holidays: Set<string>): number {
+  let total = 0;
+  for (const s of spans) {
+    for (let d = s.startDate; d <= s.endDate; d = nextDate(d)) {
+      if (calendarDays || (!isWeekendDate(d) && !holidays.has(d))) total++;
+    }
+  }
+  return total;
+}
+
 /** 달력에서 고르기 창의 규정 자동 선택: 규정 이름, 고를 일수, 달력일 기준인지 */
 export interface RuleAutoFill {
   name: string;

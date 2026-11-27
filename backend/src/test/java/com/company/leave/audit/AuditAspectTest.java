@@ -42,7 +42,8 @@ import org.springframework.web.servlet.HandlerMapping;
  * 조회 조건, {@link AuditNotes})를 상세에 붙인다(docs/decisions/2026-10-30-encrypted-excel-export.md).
  * GET 은 백업 내려받기(와 /export 로 끝나는 GET)만 남긴다(개인정보가 밖으로 나가는 길). 복원은 DB 를 통째로 바꾸므로 여기서
  * 남기지 않고 RestoreService 가 끝난 뒤 직접 남긴다. 인코딩한 경로(/%61pi/…)도 디코딩해 판단하고(SEC-H1), 대상 번호는
- * 경로 변수의 실제 값으로 남긴다(SEC-M4). 근거: CLAUDE.md "Audit log", docs/decisions/2026-10-14-security-review.md,
+ * 경로 변수의 실제 값으로 남긴다(SEC-M4). 서비스가 결과를 자기 줄로 이미 남긴 요청(강제 취소, 휴가·휴직·포상 자가 승인:
+ * 그 줄이 저장돼 {@link AuditRequestLine} 표시가 붙은 요청)은 성공 줄을 쓰지 않고, 실패하면 실패 줄을 그대로 남긴다. 근거: CLAUDE.md "Audit log", docs/decisions/2026-10-14-security-review.md,
  * docs/developer/developer-guide.md 13장.
  */
 @ExtendWith(MockitoExtension.class)

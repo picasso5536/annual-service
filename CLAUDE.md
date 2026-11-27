@@ -79,7 +79,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
   - An HR admin editing themselves cannot remove HR_ADMIN (`SELF_ROLE_CHANGE_NOT_ALLOWED`) but may grant/remove TEAM_LEAD and change led departments, also through the department lead dialog. System-admin accounts (`system_account` or SYSTEM_ADMIN holders) can be updated or sent a reset mail only by SYSTEM_ADMIN (403 `SYSTEM_ACCOUNT_EDIT_FORBIDDEN`); the user list hides their edit button for others (2026-11-23).
   - A team lead belongs to every department they lead (`Employee.getMemberDepartments()`, display `getTeamNames()` = "1팀, 2팀"); `employees.department_id` is the primary one (closest to the top). Filter by membership with `belongsToAny` / `EmployeeRepository.findIdsByDepartmentIdIn`, not `getDepartmentId()`.
   - `SYSTEM_ADMIN` belongs only to the system account (`system_account`; its ID is `admin` until the first login changes it, so check the flag, never the ID). For leave approval it acts like HR.
-  - The admin can take leave like an employee, but is excluded from report Excel, the user Excel export and license counts.
+  - The admin can take leave like an employee, but is excluded from report Excel, the report 회사 현황 tab (headcount, today's leave and usage-rate cards, graphs, per-employee usage; `DashboardService` filters `isSystemAccount`), the user Excel export and license counts.
 - Use `SecurityUtils.currentEmployeeId()` in controllers.
 - Personal-data columns (19: employee email/name/phone, leave/award/absence reasons, calendar title/content, notification title/message, audit actor_name/detail, promotion email) are AES-256-GCM encrypted via `@Convert(converter = EncryptedStringConverter.class)` (`common/crypto/`, V33/V34; absence reasons V38); employee hire/resigned dates too via `EncryptedLocalDateConverter` (V35, columns are TEXT); sessions too (`SessionEncryptionConfig`).
   - The key is the master key `app.crypto.key` (64 hex chars, read only through `MasterKey`): testenv/prod read Docker secret `master_key`, falling back to `MASTER_KEY`, then the old name `data_key`/`DATA_KEY` (renamed 2026-11-12; `install.sh`/`setup.sh`/`testenv/setup.ps1` copy `data_key` to `master_key` and never touch `data_key`). Never change it; old data, backups and `ENC` settings need it. Never change the HMAC labels in `DataKeys`/`ConfigCipher`.
@@ -155,7 +155,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - `RealtimeChangeInterceptor` broadcasts after every successful POST/PUT/PATCH/DELETE under `/api/**`. Personal ones (notifications, own password) go only to the actor. `JobRunRecorder.run` broadcasts after each scheduled job.
 - `/api/auth/**` and `/api/realtime` never broadcast (`RealtimeConfig`).
 - New endpoints need nothing extra. New background work that changes data outside a request or job should call `RealtimeHub.broadcast(null)`.
-- Deleting sessions goes through `auth/SessionTerminator`, which calls `RealtimeHub.signOut`; open tabs then re-check `/auth/me` and go to login if the session is gone. Logout ends **all** of that user's sessions.
+- Deleting sessions goes through `auth/SessionTerminator`, which calls `RealtimeHub.signOut`, or `signOutExcept` when one session is kept (own password change: the changing browser gets no signal); open tabs then re-check `/auth/me` and, if the session is gone, go to login with `SIGNED_OUT_ELSEWHERE_NOTICE` (`lib/useRealtime.ts`). Logout ends **all** of that user's sessions.
 
 **Policy (`policy/`)**
 - One `leave_policy` row.
@@ -183,6 +183,9 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 - POI draws the user's template (`연차_사용현황_2026.xlsx`, not read at runtime) cell by cell: a year summary sheet, then one "이름_팀" sheet per employee. Rules: `docs/decisions/2026-10-27-report-excel-format.md`.
 - 사용 and 남은 연차 are Excel formulas. When the system balance differs from 연차 + 추가일 − counted days (borrowed-leave repayment, expiry), the difference is appended as a constant.
 - 추가일 = general award (`awarded`) only. 경조사·공가·병가 are listed in their own tables, not counted (whether 경조사 joins 추가일 is on hold).
+- The summary sheet ends with 경조사·공가·병가 tables and a "휴직 사용 내역" table (번호·팀·이름·종류·휴직 기간·일수, no reason); each employee sheet ends with its own "휴직 내역".
+- Leave reason cells (employee sheet 사유, summary 병가 table) go through `LeaveReportService.oneLine`: line breaks become one space, trimmed, blank → "-" (the request form's reason is multi-line).
+- The download is named `연차_사용현황_{year}_{yyyyMMdd}.xlsx` (Seoul download date, `ReportController`; ASCII fallback `leave-usage_{year}_{yyyyMMdd}.xlsx`), and the password mail uses the same name.
 - Styles (line colors, outlines, gridlines, no freeze panes or autofilter, title size, color legend) are user-requested and asserted in `LeaveReportServiceTest`.
 - Both Excel exports (`POST /api/reports/leave-usage/export`, `POST /api/employees/export`) go through `excel/ProtectedExportService`: a required reason (≤ 200 chars), a fresh 12-char password, POI Agile encryption, and the password mailed synchronously to the downloader (or, for `admin` with no address, to a chosen active employee). No file if the mail fails (502 `EXPORT_MAIL_FAILED`). Reason and recipient go only into the audit detail (`audit/AuditNotes`), never the password. Rules: `docs/decisions/2026-10-30-encrypted-excel-export.md`.
 

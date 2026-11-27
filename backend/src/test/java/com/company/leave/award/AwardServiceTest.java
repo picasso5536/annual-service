@@ -62,6 +62,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 일반 포상휴가: 항목을 골라 신청 → 인사관리자 결재(또는 자동 승인) → 오늘이 속한 연차 기간 잔여에 더함, 인사관리자 지급(여러 명),
  * 회수(지금 기간만, 마이너스 허용), 철회(본인·결재 대기만), 신청 시점 값 스냅샷.
  * <p>근거: docs/decisions/2026-10-23-general-award-leave.md(사용자 결정 1~7), policy-overview 2장 "일반 포상".
+ * 자가 승인은 이벤트 로그에 "자가 승인" 한 줄만 남긴다: 그 기록이 저장됐을 때(record 가 true)만 같은 요청의 일반 승인 줄을
+ * 생략하도록 표시한다(AuditRequestLine, 휴가·휴직 자가 승인과 같은 방식).
  * <p>고정 오늘은 2026-10-21({@link TestClock}). 직원은 2020-03-02 입사(입사일 기준)라 지금 기간은 2026년 기간
  * (2026-03-02 ~ 2027-03-01)이다. 잔액 행은 실제 {@link LeaveBalance} 를 메모리에 둔다.
  */

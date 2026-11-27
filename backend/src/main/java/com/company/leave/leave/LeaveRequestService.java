@@ -2083,14 +2083,15 @@ public class LeaveRequestService {
      *
      * @param halfSide 새 신청이 반차일 때 오전·오후(알 수 없으면 null)
      * @param time     새 신청이 시간차일 때 시각(알 수 없으면 null)
-     * @param cancelRequestedBlocks 취소 요청 중인 휴가가 있으면 모두 막을지(신청 true, 승인 false: 승인된 휴가로 본다)
+     * @param submitting 신청 때 true, 승인 때 false. 신청 때는 취소 요청 중인 휴가가 있으면 모두 막고 신청자용 문구를,
+     *                   승인 때는 취소 요청 중인 휴가를 승인된 휴가로 보고 반차·시간차 겹침에 결재자용 문구를 쓴다
      */
     private void validateNoOverlap(List<LeaveRequest> overlapping, DayPortion portion, HalfDayPart halfSide,
-                                   LeaveTimes.TimeWindow time, BigDecimal days, boolean cancelRequestedBlocks) {
+                                   LeaveTimes.TimeWindow time, BigDecimal days, boolean submitting) {
         if (overlapping.isEmpty()) {
             return;
         }
-        if (cancelRequestedBlocks && overlapping.stream().anyMatch(LeaveRequest::isCancelRequested)) {
+        if (submitting && overlapping.stream().anyMatch(LeaveRequest::isCancelRequested)) {
             throw overlapsCancelRequested();
         }
         if (!portion.isPartial() || overlapping.stream().anyMatch(r -> !r.isPartialDay())) {
@@ -2103,11 +2104,11 @@ public class LeaveRequestService {
             if (!hourly && !otherHourly) {
                 HalfDayPart otherSide = other.halfSide();
                 if (halfSide == null || otherSide == null || halfSide == otherSide) {
-                    throw sameDayTaken(otherSide != null ? otherSide.label() + " 반차" : "반차");
+                    throw sameDayTaken(otherSide != null ? otherSide.label() + " 반차" : "반차", submitting);
                 }
             } else if (hourly && otherHourly) {
                 if (time != null && otherTime != null && time.overlaps(otherTime)) {
-                    throw sameDayTaken("시간차(" + otherTime.label() + ")");
+                    throw sameDayTaken("시간차(" + otherTime.label() + ")", submitting);
                 }
             } else {
                 HalfDayPart side = hourly ? other.halfSide() : halfSide;
@@ -2128,7 +2129,7 @@ public class LeaveRequestService {
                     // 이미 있는 쪽을 알린다: 새 신청이 시간차면 반차, 반차면 시간차
                     throw sameDayTaken(hourly
                             ? side.label() + " 반차(" + LeaveTimes.halfDayLabel(side) + ")"
-                            : "시간차(" + hourlyTime.label() + ")");
+                            : "시간차(" + hourlyTime.label() + ")", submitting);
                 }
             }
         }
@@ -2139,8 +2140,16 @@ public class LeaveRequestService {
         }
     }
 
-    /** 같은 날 같은 시간대에 이미 휴가가 있을 때(반차·시간차 겹침). existing = "오전 반차", "시간차(10:00~12:00)" 등 */
-    private static BusinessException sameDayTaken(String existing) {
+    /**
+     * 같은 날 같은 시간대에 이미 휴가가 있을 때(반차·시간차 겹침). existing = "오전 반차", "시간차(10:00~12:00)" 등.
+     * 신청 때는 신청자에게, 승인 때(자동 승인 포함)는 결재자에게 보이므로 문장을 나눈다. 승인 때 비교 대상은
+     * 이미 승인된(취소 요청 중 포함) 휴가뿐이다.
+     */
+    private static BusinessException sameDayTaken(String existing, boolean submitting) {
+        if (!submitting) {
+            return new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP, "같은 날 이미 승인된 " + existing
+                    + " 휴가와 겹쳐 이 휴가를 승인할 수 없습니다. 반려해 주세요.");
+        }
         return new BusinessException(ErrorCode.LEAVE_DATE_OVERLAP, "신청하려는 날짜에 이미 " + existing
                 + " 신청이 있습니다. 겹치지 않는 시간대로 신청하거나 다른 날짜에 신청해 주세요.");
     }

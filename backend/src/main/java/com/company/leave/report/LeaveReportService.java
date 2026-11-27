@@ -723,7 +723,7 @@ public class LeaveReportService {
             styled(row.createCell(B + 5), s.days(band, false)).setCellValue(d.days().doubleValue());
             dateCell(styled(row.createCell(B + 6), s.date(band, false)), d.request().getCreatedAt());
             dateCell(styled(row.createCell(B + 7), s.date(band, false)), d.request().getApprovedAt());
-            styled(row.createCell(B + 8), s.plain(band)).setCellValue(orDash(d.request().getReason()));
+            styled(row.createCell(B + 8), s.plain(band)).setCellValue(oneLine(d.request().getReason()));
             styled(row.createCell(B + 9), s.plain(band));
             sheet.addMergedRegion(new CellRangeAddress(r, r, B + 8, B + 9));
         }
@@ -913,7 +913,7 @@ public class LeaveReportService {
      */
     private static String reason(LeaveRequest r, boolean rule) {
         if (!rule) {
-            return orDash(r.getReason());
+            return oneLine(r.getReason());
         }
         return r.getSpecialRuleName()
                 + (r.getHalfDayPart() != null ? " · " + r.getHalfDayPart().label() + " 반차" : "")
@@ -922,6 +922,14 @@ public class LeaveReportService {
 
     private static String orDash(String s) {
         return s == null || s.isBlank() ? "-" : s.strip();
+    }
+
+    /**
+     * 휴가 사유 칸: 신청 창에서 여러 줄로 쓴 사유도 엑셀에서는 한 줄로 보이게, 줄바꿈(앞뒤 공백 포함)을 공백 하나로 바꾼다.
+     * 비었으면 "-".
+     */
+    static String oneLine(String s) {
+        return s == null || s.isBlank() ? "-" : s.strip().replaceAll("\\s*\\R\\s*", " ");
     }
 
     /** 근속 "11년 7개월"(입사일부터 기준일까지). 입사일이 없으면 "-" */

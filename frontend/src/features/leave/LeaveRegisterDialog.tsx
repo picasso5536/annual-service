@@ -27,10 +27,18 @@ import { useToast } from "@/components/ui/toast";
 import TimeSelect from "@/components/TimeSelect";
 import { useConfirm } from "@/components/ui/confirm";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
-import { formatSpans, ruleAutoFill, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
+import {
+  formatSpans,
+  ruleAutoFill,
+  spanDays,
+  useHolidaySet,
+  useSpecialRuleAutoDates,
+  type DateSpan,
+} from "@/lib/dateSpans";
 import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type Employee, type HalfDayPart } from "@/types";
 import DateRangePickerDialog from "@/features/calendar/DateRangePickerDialog";
 import { HalfDayPartSelect } from "./LeaveRequestForm";
+import { shortOfRule, shortOfRuleConfirm } from "./ruleShortfall";
 
 /**
  * 휴가 직접 등록 입력과 등록. 날짜(이어진 묶음)는 부르는 쪽이 정한다(등록 창의 달력, 캘린더 선택).
@@ -87,6 +95,8 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
   const isPartial = (!!selectedType && selectedType.portion !== "FULL") || halfDayRule;
   const isHourly = selectedType?.portion === "HOURLY";
   const sendSpans: DateSpan[] = isPartial ? (start ? [{ startDate: start, endDate: start }] : []) : spans;
+  // 규정보다 적게 등록하는지 셀 때 쓰는 공휴일(고른 날짜의 연도)
+  const holidays = useHolidaySet(sendSpans.flatMap((s) => [s.startDate, s.endDate]));
 
   useEffect(() => {
     setSpecialRuleId("");
@@ -148,8 +158,19 @@ export function useLeaveRegisterForm({ spans, onDone, onAutoDates }: {
     (!halfDayRule || !!halfDayPart) &&
     !register.isPending;
 
+  // 확인 창 순서: ① 규정보다 적게 고르면 "등록 일수 확인"(직원 신청 창과 같은 문구) → ② "휴가를 직접 등록할까요?" 요약 →
+  // ③ 서버가 연간 횟수·잔여 초과 확인을 요구할 때만 "확인이 필요한 등록입니다". 앞 창에서 돌아가면 뒤 창은 뜨지 않는다
   const submit = async () => {
     if (!employee || !selectedType) return;
+    // 등록 창에는 서버 미리보기가 없어 고른 묶음으로 센다(근무일 기준은 주말·공휴일 제외, 달력일 기준은 모두)
+    const requested = shortOfRule(
+      selectedRule,
+      halfDayRule,
+      spanDays(sendSpans, selectedRule?.dayBasis === "CALENDAR_DAYS", holidays),
+    );
+    if (selectedRule && requested != null) {
+      if (!(await confirm(shortOfRuleConfirm(selectedRule, requested, "등록")))) return;
+    }
     const period = formatSpans(sendSpans) + (sendSpans.length > 1 ? ` (${sendSpans.length}건)` : "");
     const rule = needsRule ? specialRules.find((r) => String(r.id) === specialRuleId)?.name : null;
     const ok = await confirm({

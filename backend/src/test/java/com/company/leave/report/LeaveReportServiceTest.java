@@ -617,6 +617,18 @@ class LeaveReportServiceTest {
         assertThat(sheet.getMergedRegions()).contains(new CellRangeAddress(12, 12, B + 8, B + 9));
     }
 
+    // 신청 창의 사유 칸은 여러 줄 입력이지만, 엑셀 사유 칸은 한 줄 높이 표다. 사용자 결정(2026-11-27, 재점검 F-L2):
+    // 줄바꿈은 공백 하나로 바꿔 한 줄로 이어 붙인다(줄바꿈 서식을 켜지 않음).
+    @Test
+    @DisplayName("여러 줄로 쓴 휴가 사유는 엑셀에서 줄바꿈을 공백으로 바꿔 한 줄로 쓴다")
+    void multiLineReasonBecomesOneLine() {
+        // when & then: 줄바꿈(LF·CRLF, 빈 줄과 줄 끝 공백 포함)은 공백 하나, 앞뒤 공백은 지우고, 비면 "-"
+        assertThat(LeaveReportService.oneLine("병원 진료\n오후 출근")).isEqualTo("병원 진료 오후 출근");
+        assertThat(LeaveReportService.oneLine(" 가족 행사  \r\n\r\n  지방 이동 ")).isEqualTo("가족 행사 지방 이동");
+        assertThat(LeaveReportService.oneLine("\n \n")).isEqualTo("-");
+        assertThat(LeaveReportService.oneLine(null)).isEqualTo("-");
+    }
+
     // 2026-10-28 사용자 요청: 연차 사용 내역 "구분"은 연차·반차·시간차 셋만 쓴다. 예전에는 "종일", "오전반차",
     // "시간차(3h)"였다. 시간 수는 옆 사용일·차감일수 칸에 있고, 오전·오후·시각은 "시간구분" 칸에 따로 쓴다.
     @Test

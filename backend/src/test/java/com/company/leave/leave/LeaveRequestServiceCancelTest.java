@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +32,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * 본사 ⊃ 경영지원팀(인사관리자), 영업팀(영업팀장), 총무팀(부서장 없음).
  * <p>근거: docs/policy/policy-overview.md 7장 "취소". 자가 승인할 수 있는 사람의 본인 취소는 바로 확정(5c1059e, 2026-10-21).
  * 강제 취소·취소 확정은 바로 앞 연차 기간 시작일 이후 휴가만(2026-11-17 점검 M2).
+ * 강제 취소는 "강제 취소" 기록 한 줄만 남긴다: 그 기록이 저장됐을 때(record 가 true)만 같은 요청의 "휴가 취소" 줄을
+ * 생략하도록 표시하고(AuditRequestLine, 자가 승인과 같은 방식), 본인 취소는 표시하지 않는다.
  */
 @DisplayName("휴가 취소·강제 취소")
 class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
@@ -319,10 +322,10 @@ class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
     @DisplayName("강제 취소는 강제 취소 줄을 남기고 같은 요청의 일반 요청 줄은 빼도록 표시한다")
     void forceCancelMarksRequestLineAsReplaced() {
         // given: 인사관리자가 보낸 요청 안, 파트원의 30일 뒤 승인 휴가
-        MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/leave-requests/1/cancel");
-        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
         LeaveRequest request = approvedLeave(partMember, LocalDate.now(TestClock.CLOCK).plusDays(30));
         when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
+        MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/leave-requests/1/cancel");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
 
         try {
             // when: 인사관리자가 "근태 정정" 사유로 강제 취소
@@ -338,13 +341,18 @@ class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
     }
 
     // 이번 변경은 강제 취소만이다. 본인 취소(자동 확정 포함)는 지금처럼 요청 줄이 남아야 한다.
+    // 기록 저장을 "성공"으로 꾸며야 의미가 있다: 저장이 실패하면 표시가 원래 붙지 않아, 본인 취소 경로가 실수로 표시를
+    // 요청해도 이 테스트가 통과해 버린다(최종 점검 2026-11-27 B-L3).
     @Test
     @DisplayName("본인 취소는 요청 줄을 빼도록 표시하지 않는다")
     void ownerCancelDoesNotMarkRequestLine() {
-        // given: 인사관리자 본인이 보낸 요청 안, 본인의 30일 뒤 승인 휴가(본인 결재라 바로 확정)
+        // given: 인사관리자 본인의 30일 뒤 승인 휴가(본인 결재라 바로 확정), 기록 저장은 성공, 본인이 보낸 요청 안
+        LeaveRequest request = approvedLeave(hrAdmin, LocalDate.now(TestClock.CLOCK).plusDays(30));
+        // 지금 본인 취소는 기록을 따로 남기지 않아 이 준비가 쓰이지 않을 수 있다(그래도 실패로 보지 않게 lenient)
+        lenient().when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean()))
+                .thenReturn(true);
         MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/leave-requests/1/cancel");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
-        LeaveRequest request = approvedLeave(hrAdmin, LocalDate.now(TestClock.CLOCK).plusDays(30));
 
         try {
             // when: 본인이 취소

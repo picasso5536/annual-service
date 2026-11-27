@@ -5,7 +5,6 @@ import {
   leaveApi,
   type ApprovalRoute,
   type LeaveEligibility,
-  type LeaveManyEligibility,
   type LeaveRequestCreateMany,
 } from "@/api/leave";
 import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type HalfDayPart, type LeaveType } from "@/types";
@@ -25,6 +24,7 @@ import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
 import { spanParam, useSpecialRuleAutoDates, type DateSpan } from "@/lib/dateSpans";
 import { cn } from "@/lib/utils";
 import { TEXTAREA_CLASS } from "@/features/award/awardUi";
+import { shortOfRule, shortOfRuleConfirm } from "./ruleShortfall";
 import { useAuthStore } from "@/store/auth";
 
 /**
@@ -276,14 +276,13 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
 
   // 규정 최대 일수보다 적게 고르면 신청 전에 한 번 더 묻는다(2026-11-27 사용자 요청). 같거나 넘으면(넘으면 서버가 막음) 바로 신청
   const submit = async () => {
-    const requested = shortOfRule(selectedRule, halfDayRule, eligibility);
+    // 일수는 서버 미리보기 값(신청할 수 있을 때만)
+    const previewDays = eligibility?.allowed
+      ? eligibility.items.reduce((s, e) => s + (e.workdays ?? 0), 0)
+      : null;
+    const requested = shortOfRule(selectedRule, halfDayRule, previewDays);
     if (selectedRule && requested != null) {
-      const ok = await confirm({
-        title: "신청 일수 확인",
-        warning: `${selectedRule.name} 규정의 최대 휴가일은 ${formatDays(selectedRule.days)}일입니다. 정말 ${formatDays(requested)}일만 신청하시겠습니까?`,
-        confirmText: "신청",
-        cancelText: "돌아가기",
-      });
+      const ok = await confirm(shortOfRuleConfirm(selectedRule, requested, "신청"));
       if (!ok) return;
     }
     save.mutate();
@@ -332,20 +331,6 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     isSaving: save.isPending,
     submit,
   };
-}
-
-/**
- * 경조사·공가 규정의 최대 일수보다 적게 고른 신청이면 그 일수, 아니면 null(확인 없이 신청).
- * 일수는 서버 미리보기 값(근무일 기준 규정은 근무일, 달력일 기준은 주말·공휴일 포함)이고, 0.5일 규정은 늘 규정 일수와 같다.
- */
-function shortOfRule(
-  rule: { days: number } | undefined,
-  halfDayRule: boolean,
-  eligibility: LeaveManyEligibility | undefined,
-): number | null {
-  if (!rule || halfDayRule || !eligibility?.allowed) return null;
-  const requested = eligibility.items.reduce((s, e) => s + (e.workdays ?? 0), 0);
-  return requested > 0 && requested < rule.days ? requested : null;
 }
 
 /**
