@@ -918,7 +918,7 @@
 
   <div class="card">
     <h3><span class="sub-num">13-1</span> 부여 기준</h3>
-    <p>왼쪽 메뉴의 <span class="ui">시스템 관리</span>를 누르면 두 번째 메뉴 <span class="ui">설정</span> 묶음의 <span class="ui">연차 정책</span>이 열립니다. 바꾼 뒤에는 <span class="ui">정책 저장</span>을 눌러야 적용됩니다. 이 버튼은 <span class="ui">정책 요약</span> 바로 아래에 있습니다. 화면이 아주 넓으면 정책 요약과 함께 오른쪽에 붙어 스크롤해도 보이고, 그보다 좁으면 입력 칸들 아래, 화면 맨 아래에 있습니다.</p>
+    <p>왼쪽 메뉴의 <span class="ui">시스템 관리</span>를 누르면 두 번째 메뉴 <span class="ui">설정</span> 묶음의 <span class="ui">연차 정책</span>이 열립니다. 바꾼 뒤에는 <span class="ui">정책 저장</span>을 눌러야 적용됩니다. 저장만으로는 직원들이 이미 받은 연차 일수가 바로 바뀌지 않습니다(13-5 참고). 이 버튼은 <span class="ui">정책 요약</span> 바로 아래에 있습니다. 화면이 아주 넓으면 정책 요약과 함께 오른쪽에 붙어 스크롤해도 보이고, 그보다 좁으면 입력 칸들 아래, 화면 맨 아래에 있습니다.</p>
     <figure class="shot"><img src="images/hr-admin/pol-grant.png" width="784" height="274" loading="lazy" alt="부여 기준 카드. 연차 부여 기준과 연차 부여·소멸 실행 시각이 있습니다."><figcaption>부여 기준</figcaption></figure>
     <ul>
       <li><span class="ui">연차 부여 기준</span>: <span class="ui">입사일 기준 (근로기준법 원칙)</span>은 사람마다 입사 기념일에, <span class="ui">회계연도 기준 (일괄 부여)</span>는 정한 날(<span class="ui">회계 시작 월</span>·<span class="ui">회계 시작 일</span>)에 모두 함께 연차를 줍니다.</li>
@@ -968,7 +968,7 @@
     <h3><span class="sub-num">13-5</span> 저장과 전 직원 재계산</h3>
     <figure class="shot"><img src="images/hr-admin/pol-buttons.png" width="384" height="164" loading="lazy" alt="정책 저장 버튼과 전 직원 연차 부여/재계산 버튼"><figcaption>정책 요약 아래의 버튼</figcaption></figure>
     <ul>
-      <li><span class="ui">정책 저장</span>: 바꾼 정책을 저장합니다. 이후의 신청과 매일 실행되는 부여 작업부터 적용됩니다.</li>
+      <li><span class="ui">정책 저장</span>: 바꾼 정책을 저장합니다. 이후의 신청과 매일 실행되는 부여 작업부터 적용됩니다. 직원마다 이미 받은 연차 일수는 저장할 때 다시 계산하지 않고, 다음 자동 부여·재계산(13-1의 연차 부여·소멸 실행 시각, 기본 새벽 1시) 때 바뀝니다. 바로 바꾸려면 아래 <span class="ui">전 직원 연차 부여/재계산</span>을 누르세요.</li>
       <li><span class="ui">전 직원 연차 부여/재계산</span>: 저장된 정책으로 모든 직원의 이번 기간 연차를 지금 바로 다시 계산합니다. 확인 창에 <code>연차 부여/재계산</code>을 그대로 입력해야 실행됩니다. 기간이 끝난 직원은 이때 남은 연차가 소멸됩니다.</li>
     </ul>
     <div class="warn">
