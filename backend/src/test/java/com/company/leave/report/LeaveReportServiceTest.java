@@ -629,6 +629,31 @@ class LeaveReportServiceTest {
         assertThat(LeaveReportService.oneLine(null)).isEqualTo("-");
     }
 
+    // 위 테스트는 한 줄로 바꾸는 규칙만 본다. 엑셀을 만들 때 사유 칸이 이 처리를 거치지 않으면 줄바꿈이 그대로 들어가므로,
+    // 실제 보고서의 개인 시트 사유 칸으로 연결을 확인한다.
+    @Test
+    @DisplayName("보고서 개인 시트의 사유 칸에는 여러 줄 사유가 한 줄로 들어간다")
+    void personalSheetReasonCellIsOneLine() throws IOException {
+        // given: 올해 기간, 어제 오전 반차(사유 두 줄)
+        Employee kimHaneul = employee(1L, "김하늘", null);
+        LeavePeriodCalculator.Period period = new LeavePeriodCalculator.Period(TODAY.getYear(),
+                TODAY.minusMonths(6), TODAY.plusMonths(6));
+        when(balanceService.balancesAsOf(any(), eq(false), eq(false))).thenReturn(List.of(
+                new LeaveBalanceService.PeriodBalance(kimHaneul, period, balance(1L, "15", "0.5"))));
+        givenHolidays();
+        LeaveRequest leave = new LeaveRequest(kimHaneul, halfDay, TODAY.minusDays(1), TODAY.minusDays(1),
+                new BigDecimal("0.5"), new BigDecimal("0.5"), TODAY.getYear(), "병원 진료\n오후 출근");
+        leave.markHalfDay(HalfDayPart.AM);
+        leave.approve(null, Instant.parse("2024-01-02T01:00:00Z"));
+        givenApproved(leave);
+
+        // when: 올해 보고서
+        Sheet sheet = sheet(service.exportUsage(TODAY.getYear()), 1);
+
+        // then: 연차 사용 내역 첫 줄의 사유는 줄바꿈 없이 공백 하나로 이어진다
+        assertThat(cell(sheet, 12, B + 8)).isEqualTo("병원 진료 오후 출근");
+    }
+
     // 2026-10-28 사용자 요청: 연차 사용 내역 "구분"은 연차·반차·시간차 셋만 쓴다. 예전에는 "종일", "오전반차",
     // "시간차(3h)"였다. 시간 수는 옆 사용일·차감일수 칸에 있고, 오전·오후·시각은 "시간구분" 칸에 따로 쓴다.
     @Test
