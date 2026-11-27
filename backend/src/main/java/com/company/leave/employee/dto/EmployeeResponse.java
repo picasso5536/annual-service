@@ -35,19 +35,21 @@ public record EmployeeResponse(
          * (docs/decisions/2026-11-17-leave-of-absence.md 결정 1·9). 사유는 싣지 않는다.
          * 목록·단건 조회만 채우고, 추가·수정·내 프로필 응답은 늘 null 이다
          */
-        Absence absence) {
+        Absence absence,
+        /** 퇴사일. 퇴사자만 있고 재직자는 null(사용자 수정 창의 상태 배지 "퇴사 · 퇴사일 …") */
+        LocalDate resignedDate) {
 
     /** 오늘 들어 있는 확정된 휴직의 기간(시작일·종료일 포함) */
     public record Absence(LocalDate startDate, LocalDate endDate) {
     }
 
-    /** 휴직 기간 없이 만든다(휴직 정보가 필요 없는 응답·테스트) */
+    /** 휴직 기간·퇴사일 없이 만든다(그 정보가 필요 없는 응답·테스트) */
     public EmployeeResponse(Long id, String email, String name, Long departmentId, String departmentName,
                             List<Long> departmentIds, Long positionId, String position, String phone,
                             LocalDate hireDate, EmployeeStatus status, Role role, List<Role> roles,
                             boolean systemAccount) {
         this(id, email, name, departmentId, departmentName, departmentIds, positionId, position, phone, hireDate,
-                status, role, roles, systemAccount, null);
+                status, role, roles, systemAccount, null, null);
     }
 
     /** 휴직 기간 없이(휴직 중이 아닌 것으로) 만든다 */
@@ -72,6 +74,7 @@ public record EmployeeResponse(
                 e.getRole(),
                 e.getRoles(),
                 e.isSystemAccount(),
-                e.getStatus() == EmployeeStatus.RESIGNED ? null : absence);
+                e.getStatus() == EmployeeStatus.RESIGNED ? null : absence,
+                e.getStatus() == EmployeeStatus.RESIGNED ? e.getResignedDate() : null);
     }
 }

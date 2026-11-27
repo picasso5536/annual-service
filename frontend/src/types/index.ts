@@ -131,6 +131,8 @@ export interface Employee {
    * 목록·단건 조회만 채우고 추가·수정 응답은 늘 null
    */
   absence: EmployeeAbsence | null;
+  /** 퇴사일. 퇴사자만 있고 재직자는 null(사용자 수정 창의 상태 배지) */
+  resignedDate: string | null;
 }
 
 /** 오늘 들어 있는 확정된 휴직의 기간(시작일·종료일 포함) */
