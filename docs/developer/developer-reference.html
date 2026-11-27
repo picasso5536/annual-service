@@ -2407,7 +2407,7 @@ ORDER BY table_name, ordinal_position;</code></pre>
   <tr><th>테이블</th><th>칸</th><th>알아둘 것</th></tr>
   <tr><td rowspan="4"><code>employees</code></td><td><code>department_id</code></td><td>대표 소속 부서(최상위에 가장 가까운 부서). 팀장은 맡은 부서 모두에 속하므로 소속 판단에 이 칸만 쓰지 않는다</td></tr>
   <tr><td><code>status</code></td><td>ACTIVE·RESIGNED 둘뿐. 휴직은 상태가 아니라 <code>leave_of_absences</code> 의 기간 기록이다. "오늘이 승인된 휴직 기간 안"이면 휴직 중으로 본다(<a href="#s8-17">8-17 장</a>)</td></tr>
-  <tr><td><code>system_account</code></td><td>관리 전용 계정 하나. 사용자 엑셀 내보내기·리포트 엑셀·리포트 회사 현황(카드·그래프·직원별 사용 현황, <code>DashboardService.admin</code>·<code>employeeUsage</code>)·라이선스 인원에서 빠진다</td></tr>
+  <tr><td><code>system_account</code></td><td>관리 전용 계정 하나. 사용자 엑셀 내보내기·리포트 엑셀·리포트 회사 현황(결재 대기를 뺀 카드·그래프·직원별 사용 현황, <code>DashboardService.admin</code>·<code>employeeUsage</code>)·라이선스 인원에서 빠진다</td></tr>
   <tr><td><code>password_change_required</code></td><td>true 면 비밀번호를 바꾸기 전까지 대부분의 API 가 막힌다</td></tr>
   <tr><td><code>leave_balances</code>, <code>leave_requests</code>, <code>promotion_notices</code></td><td><code>year</code>, <code>applied_year</code>, <code>balance_year</code></td><td>그 해에 시작한 연차 기간(입사일 또는 회계연도 기준). 달력 연도가 아니다</td></tr>
   <tr><td rowspan="3"><code>leave_balances</code></td><td><code>granted</code></td><td>매일 부여 작업이 다시 계산해 덮어쓴다</td></tr>
@@ -3259,7 +3259,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
   <tr><td>시간차</td><td>차단</td><td>위와 동일</td><td>시간 창이 겹치면 차단</td></tr>
   <tr><td>합계</td><td colspan="3">같은 날 합계(신규 포함)가 1일을 넘으면 차단</td></tr>
 </table>
-<p>승인 단계(<code>checkApprovable</code>)에서는 이미 승인된 건(취소요청 포함)과의 겹침만 다시 검사한다.</p>
+<p>승인 단계(<code>checkApprovable</code>)에서는 이미 승인된 건(취소요청 포함)과의 겹침만 다시 검사한다. 반차·시간차 겹침 안내는 신청 때 신청자용 문장이고, 승인 때(자동 승인 포함)는 결재자용 "같은 날 이미 승인된 … 휴가와 겹쳐 이 휴가를 승인할 수 없습니다. 반려해 주세요."이다(<code>sameDayTaken</code>).</p>
 
 </section>
 <section class="card">
@@ -3988,7 +3988,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>실시간 갱신</td><td>다른 탭·사람이 데이터를 바꾸면 모든 데이터를 다시 불러온다(<a href="#s10-3">10-3 장</a>). 계정 변경이 강제된 사용자(<code>mustChangeAccount</code>)는 연결하지 않는다.</td></tr>
   <tr><td>자동 로그아웃</td><td>사람의 입력(클릭·키보드·휠·터치·스크롤)만 활동으로 센다. 마우스 이동은 세지 않는다. 탭끼리 마지막 활동 시각을 localStorage 로 공유한다. 활동 중 2분마다 세션을 늘리고, 끝나기 60초 전에 경고하고, 시간이 되면 그 브라우저만 로그아웃한다. 저장된 시각이 미래이면 지금 시각으로 고친다.</td></tr>
   <tr><td>편집 폼과 실시간 갱신</td><td>입력하는 동안 다른 곳에서 데이터가 바뀌어도 입력을 지우지 않고 "다른 곳에서 바뀌었다" 안내만 띄운다.</td></tr>
-  <tr><td>입력 길이·처리 중 단추</td><td>서버에 길이 상한이 있는 한 줄 입력 칸(이름·명칭 등)은 같은 값의 <code>maxLength</code> 를 붙여 넘는 글자를 받지 않는다. 전화번호 칸(<code>PhoneInput</code>)은 앞번호별 최대 자릿수를 넘는 숫자를 받지 않는다. 저장·취소·철회처럼 서버를 바꾸는 단추는 그 요청(mutation)의 <code>isPending</code> 동안 <code>disabled</code> 로 두어 두 번 보내지 않는다.</td></tr>
+  <tr><td>입력 길이·처리 중 단추</td><td>서버에 길이 상한이 있는 한 줄 입력 칸(이름·명칭 등)은 같은 값의 <code>maxLength</code> 를 붙여 넘는 글자를 받지 않는다. 전화번호 칸(<code>PhoneInput</code>)은 앞번호별 최대 자릿수를 넘는 숫자를 받지 않는다. 앞번호를 바꿔 최대 자릿수를 넘게 되면 숫자를 자르지 않고 하이픈 없이 그대로 두어 검사 문구로 알린다. 저장·취소·철회처럼 서버를 바꾸는 단추는 그 요청(mutation)의 <code>isPending</code> 동안 <code>disabled</code> 로 두어 두 번 보내지 않는다.</td></tr>
   <tr><td>저장하지 않고 나가기</td><td>저장 안 한 입력이 있는데 메뉴·뒤로 가기·로그아웃으로 나가면 "저장 / 저장 안 함 / 취소"를 묻는다. 세션 끊김·복원 시작·다른 사람 로그인으로 강제 이동할 때는 묻지 않고 버린다.</td></tr>
   <tr><td>계정 변경 강제</td><td>비밀번호를 바꿔야 하거나 처음 관리 계정이면 변경 창(<code>features/auth/ForcePasswordChangeDialog</code>)만 보이고 다른 데이터를 부르지 않는다. 처음 관리 계정이면 "새 아이디" 칸(<code>InitialAccountForm</code>)이 더 있고, 바꾼 뒤 로그인 화면으로 가며 저장된 로그인 아이디를 새 아이디로 바꾼다(<code>savedLoginId.ts</code>). 규칙은 <a href="#s6-1">6-1 장</a>.</td></tr>
   <tr><td>복원 중 화면</td><td>복원하는 동안 화면 전체를 안내로 덮고 3초마다 끝났는지 확인한다.</td></tr>
@@ -4100,7 +4100,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   </div>
   <div class="tip">
     <div class="tip-head"><span class="tip-num" aria-hidden="true">3</span><span>한 줄 칸에 <code>@SingleLine</code></span></div>
-    <p>요청 DTO 의 한 줄 칸(이름·제목·코드)에는 <code>@SingleLine(label = "칸 이름")</code> 을 붙여 줄바꿈·탭을 막는다. 엑셀 시트 이름이나 메일 머리글로 가면 500 이나 머리글 끼워 넣기가 되기 때문이다. 여러 줄 칸(사유·내용·본문)에는 붙이지 않는다. 직원 신청 창의 휴가 사유는 여러 줄로 입력하므로, 리포트 엑셀의 사유 칸(개인 시트 연차 사용 내역의 "사유", 연도 요약 시트 병가 사용 내역 표의 사유)은 <code>LeaveReportService.oneLine</code> 이 앞뒤 공백을 지우고 줄바꿈(앞뒤 공백 포함)을 공백 하나로 바꿔 한 줄로 쓰며, 비었으면 "-"로 쓴다. 전화번호는 <code>@PhoneNumber</code>. 두 검사의 문장은 화면에 그대로 보인다. 전화번호 검사는 칸마다 하이픈 생략을 허용하므로 "010-11111111" 같은 값도 통과한다. 따라서 입력 칸(<code>components/PhoneInput</code>, <code>lib/phone.ts</code> 의 <code>formatPhoneInput</code>)은 숫자만 받아 하이픈을 자동으로 넣고, 서버는 사용자 추가·수정, 내 정보 수정, 엑셀 일괄 등록에서 검사를 통과한 값을 <code>PhoneNumbers.normalize</code> 로 표준 모양(02-XXX(X)-XXXX, 0XX-XXX(X)-XXXX, 1XXX-XXXX)으로 정리해 저장한다. 표준 모양으로 정할 수 없는 자리 수는 받은 값을 그대로 두고, 빈 값은 null 로 저장한다. 이미 저장된 값은 바꾸지 않으며, 수정 창에 불러올 때 같은 규칙(<code>normalizePhone</code>)으로 맞춰 보이고 저장하면 정리된 값이 저장된다. 지금 붙은 칸은 <code>@SingleLine</code> 으로 코드를 검색해 본다. 검사 전에 저장된 옛 값은 리포트 엑셀이 시트 이름에서만 제어 문자를 지운다(<code>LeaveReportService.uniqueSheetName</code>).</p>
+    <p>요청 DTO 의 한 줄 칸(이름·제목·코드)에는 <code>@SingleLine(label = "칸 이름")</code> 을 붙여 줄바꿈·탭을 막는다. 엑셀 시트 이름이나 메일 머리글로 가면 500 이나 머리글 끼워 넣기가 되기 때문이다. 여러 줄 칸(사유·내용·본문)에는 붙이지 않는다. 직원 신청 창의 휴가 사유는 여러 줄로 입력하므로, 리포트 엑셀의 사유 칸(개인 시트 연차 사용 내역의 "사유"와 병가 사용 내역 표의 사유, 연도 요약 시트 병가 사용 내역 표의 사유)은 <code>LeaveReportService.oneLine</code> 이 앞뒤 공백을 지우고 줄바꿈(앞뒤 공백 포함)을 공백 하나로 바꿔 한 줄로 쓰며, 비었으면 "-"로 쓴다. 전화번호는 <code>@PhoneNumber</code>. 두 검사의 문장은 화면에 그대로 보인다. 전화번호 검사는 칸마다 하이픈 생략을 허용하므로 "010-11111111" 같은 값도 통과한다. 따라서 입력 칸(<code>components/PhoneInput</code>, <code>lib/phone.ts</code> 의 <code>formatPhoneInput</code>)은 숫자만 받아 하이픈을 자동으로 넣고, 서버는 사용자 추가·수정, 내 정보 수정, 엑셀 일괄 등록에서 검사를 통과한 값을 <code>PhoneNumbers.normalize</code> 로 표준 모양(02-XXX(X)-XXXX, 0XX-XXX(X)-XXXX, 1XXX-XXXX)으로 정리해 저장한다. 표준 모양으로 정할 수 없는 자리 수는 받은 값을 그대로 두고, 빈 값은 null 로 저장한다. 이미 저장된 값은 바꾸지 않으며, 수정 창에 불러올 때 같은 규칙(<code>normalizePhone</code>)으로 맞춰 보이고 저장하면 정리된 값이 저장된다. 지금 붙은 칸은 <code>@SingleLine</code> 으로 코드를 검색해 본다. 검사 전에 저장된 옛 값은 리포트 엑셀이 시트 이름에서만 제어 문자를 지운다(<code>LeaveReportService.uniqueSheetName</code>).</p>
     <p>전화번호는 모든 사용자(재직·퇴사, 관리 전용 계정 포함)끼리 겹치지 않는다. <code>EmployeeService</code> 는 사용자 추가(<code>register</code>, 재직자·퇴사자 등록 모두), 수정(<code>update</code>, 재직자·퇴사자 모두 번호가 바뀔 때만), 내 정보 수정(<code>updateMyProfile</code>, 번호가 바뀔 때만), 퇴사 복원(<code>reactivate</code>)에서 다른 사용자가 같은 번호를 쓰면 409 <code>PHONE_DUPLICATED</code>("이미 다른 사용자가 쓰고 있는 전화번호입니다.")를 던진다. 복원은 "이 사용자의 전화번호를 이미 다른 사용자가 쓰고 있습니다. 사용자 수정에서 전화번호를 바꾸거나 비운 뒤 복원해 주세요."로 막는다. 이 규칙 전에 저장된 겹친 번호(퇴사자 번호를 비교하지 않던 때)는 복원에서 걸린다. 비교는 <code>PhoneNumbers.digits</code>(숫자만)로 하므로 하이픈 위치만 다른 번호도 같은 번호이고, 빈 번호는 비교하지 않는다. "바뀔 때"도 숫자로 판단하므로, 이 검사 전부터 겹쳐 있던 사람은 번호를 그대로 둔 채 다른 칸을 고칠 수 있다. 전화번호는 암호문 칸이라 SQL 로 비교하지 않고, 모든 사용자의 번호를 불러와(<code>EmployeeRepositoryCustom.findAllTexts</code>) 자바에서 비교한다. 추가와 복원은 라이선스 인원 검사와 같은 advisory lock(<code>lockForUserCreation</code>) 뒤에서 비교하므로 서로 겹쳐 들어오지 않는다. 수정·내 정보 수정은 잠그지 않는다. DB 에 유일 제약은 없다(암호문은 매번 달라 걸 수 없다). 문구에는 겹친 사람의 이름을 넣지 않는다. 테스트는 <code>EmployeeServicePhoneDuplicateTest</code>.</p>
     <p>목록 조건은 <code>RequestParams.withoutNulls</code>/<code>withoutNullsSet</code> 으로 null 을 걸러 "전부"로 읽는다.</p>
   </div>
