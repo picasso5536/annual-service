@@ -537,7 +537,7 @@
     <h3><span class="sub-num">3-4</span> 장기근속 포상</h3>
     <ul>
       <li>근속 N년이 되는 기간에 <strong>한 번</strong> 정한 일수를 더해 줍니다. 근속 연수는 기산일(회계연도 기준이면 회계 시작일)에 셉니다. 입사 첫 기간에는 없습니다.</li>
-      <li>처음 설치하면 규칙이 하나도 없습니다. 관리 › 휴가 관리 › <span class="ui">포상 · 경조사 · 공가</span> 탭(또는 관리 › 포상 관리 › 포상 항목 탭)의 <span class="ui">장기근속 포상휴가</span> 카드에서 등록합니다.</li>
+      <li>처음 설치하면 규칙이 하나도 없습니다. 관리 › 휴가 관리 › <span class="ui">포상 · 경조사 · 공가</span> 탭의 <span class="ui">장기근속 포상휴가</span> 카드에서 등록합니다.</li>
       <li>포상 일수는 연차 부여 일수에 합쳐져 "부여"로 보이고, 상한과 상관없이 더합니다. 휴직으로 연차를 줄일 때도 포상 일수는 줄이지 않습니다(<a href="#s12-3">12-3</a>).</li>
     </ul>
     <div class="ex"><p class="ex-title">예</p><p data-calc="serviceAwardExample"></p></div>
@@ -616,7 +616,7 @@
     </div>
     <div class="panel">
       <div class="set-group wide">
-        <p class="set-path">시스템 관리 › 연차 정책 › 2번 상자<b>연차 당겨쓰기</b></p>
+        <p class="set-path">시스템 관리 › 연차 정책 › 2번 상자<b>사용 규칙</b></p>
         <label class="sw"><input type="checkbox" data-setting="negative"><span class="track"></span><span class="lbl">연차 당겨쓰기 허용</span><span class="state" data-val="negative"></span></label>
         <div class="field" data-show="negative">
           <label class="lbl" for="set-neglimit">당겨쓰기 한도</label>
@@ -683,7 +683,7 @@
     </div>
     <div class="panel">
       <div class="set-group wide">
-        <p class="set-path">시스템 관리 › 연차 정책 › 2번 상자<b>시간차 사용</b></p>
+        <p class="set-path">시스템 관리 › 연차 정책 › 2번 상자<b>사용 규칙</b></p>
         <label class="sw"><input type="checkbox" data-setting="hourly"><span class="track"></span><span class="lbl">시간차 사용</span><span class="state" data-val="hourly"></span></label>
         <p class="set-path">기본은 꺼짐입니다.</p>
       </div>
@@ -1091,8 +1091,8 @@
       <div class="set-group wide">
         <p class="set-path">시스템 관리 › 촉진 · 미사용 › 자동 설정<b>연차 촉진 자동 발송</b></p>
         <label class="sw"><input type="checkbox" data-setting="promo"><span class="track"></span><span class="lbl">자동 발송</span><span class="state" data-val="promo"></span></label>
-        <div class="field" data-show="promo">
-          <span class="lbl">발송 시기(사용 기한 전)</span>
+        <div class="field">
+          <span class="lbl">발송 시기 (사용 기한 기준)</span>
           <span class="check-row">
             <label><input type="checkbox" data-setting="pm6"> 6개월 전</label>
             <label><input type="checkbox" data-setting="pm5"> 5개월 전</label>
@@ -1368,11 +1368,11 @@
     var list = [];
     function add(keys, msg) { list.push({ keys: keys, msg: msg }); }
     function halfStep(v) { return Number.isInteger(Number(v) * 2); }
-    if (!(S.base >= 0 && S.base <= 99.5 && halfStep(S.base))) add(["base"], "기본 연차는 0~99.5일(0.5일 단위)입니다.");
-    if (!(S.max >= 15 && S.max <= 99.5 && halfStep(S.max))) add(["max"], "상한(최대 연차)은 15~99.5일(0.5일 단위)입니다.");
+    if (!(S.base >= 0 && S.base <= 99.5)) add(["base"], "기본 연차는 0~99.5일입니다.");
+    if (!(S.max >= 15 && S.max <= 99.5)) add(["max"], "상한(최대 연차)은 15~99.5일입니다.");
     if (S.base > S.max) add(["base", "max"], "기본 연차(" + fmt(S.base) + "일)는 상한(최대 연차, " + fmt(S.max) + "일)보다 클 수 없습니다.");
     if (!(Number.isInteger(S.step) && S.step >= 1 && S.step <= 50)) add(["step"], "가산 주기는 1~50년입니다.");
-    if (!(S.inc >= 0 && S.inc <= 99.5 && halfStep(S.inc))) add(["inc"], "가산량은 0~99.5일(0.5일 단위)입니다.");
+    if (!(S.inc >= 0 && S.inc <= 99.5)) add(["inc"], "가산량은 0~99.5일입니다.");
     if (S.basis === "FISCAL_YEAR") {
       if (!(Number.isInteger(S.fMonth) && S.fMonth >= 1 && S.fMonth <= 12)) add(["fMonth"], "회계 시작 월은 1~12월입니다.");
       else if (!(Number.isInteger(S.fDay) && S.fDay >= 1 && S.fDay <= (S.fMonth === 2 ? 28 : daysInMonth(2026, S.fMonth)))) {
@@ -1383,7 +1383,7 @@
     if (!(Number.isInteger(S.minStaff) && S.minStaff >= 0 && S.minStaff <= 999)) add(["minStaff"], "팀 최소 보류 인원은 0~999명입니다.");
     if (!(Number.isInteger(S.minAdvance) && S.minAdvance >= 0 && S.minAdvance <= 365)) add(["minAdvance"], "최소 며칠 전까지 신청은 0~365일입니다.");
     if (!(Number.isInteger(S.maxConsec) && S.maxConsec >= 0 && S.maxConsec <= 365)) add(["maxConsec"], "연속 사용 한도는 0~365일입니다.");
-    if (S.promo && promoMonths().length === 0) add(["promo"], "자동 발송을 켜려면 발송 시기를 하나 이상 골라야 합니다.");
+    if (promoMonths().length === 0) add(["promo"], "발송 시기를 하나 이상 골라야 합니다(자동 발송을 꺼 두어도 시기는 하나 이상 남겨야 저장됩니다).");
     return list;
   }
 

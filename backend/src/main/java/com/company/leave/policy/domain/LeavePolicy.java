@@ -225,9 +225,9 @@ public class LeavePolicy extends BaseTimeEntity {
     }
 
     /**
-     * 자동화 설정 저장. 시기는 1~6개월, 겹치지 않게 정리한다. 켤 때는 시기가 하나 이상 있어야 한다.
+     * 자동화 설정 저장. 시기는 1~6개월, 겹치지 않게 정리한다. 켜든 끄든 시기가 하나 이상 있어야 한다.
      *
-     * @throws IllegalArgumentException 시기가 범위를 벗어나거나 켰는데 시기가 없을 때
+     * @throws IllegalArgumentException 시기가 범위를 벗어나거나 시기가 없을 때
      */
     public void applyAutomation(boolean promotionEnabled, Collection<Integer> months) {
         Collection<Integer> given = months == null ? List.of() : months;
