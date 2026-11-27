@@ -60,11 +60,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -1042,6 +1044,25 @@ class LeaveOfAbsenceServiceTest {
             // then: 빈 페이지, 저장소는 조회하지 않음
             assertThat(page.getContent()).isEmpty();
             verify(repository, never()).findAll(any(Specification.class), any(Pageable.class));
+        }
+
+        // 사용자 요청(2026-11-27): 휴직 관리 목록도 휴가 목록처럼 가장 최근에 신청되거나 처리된 건이 맨 위에 와야 한다.
+        // 전에는 시작일 최신순이라 방금 취소한 오래된 휴직이 아래로 묻혔다.
+        @Test
+        @DisplayName("휴직 목록은 마지막으로 바뀐 때 최신순, 같으면 id 큰 순으로 가져온다")
+        @SuppressWarnings("unchecked")
+        void listSortsByLatestActivity() {
+            // given: 저장소는 빈 페이지를 돌려준다
+            ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+            when(repository.findAll(any(Specification.class), pageable.capture())).thenReturn(Page.empty());
+
+            // when: 인사관리자가 첫 페이지를 본다
+            service.list(hrAdmin.getId(), Set.of(), null, null, List.of(), 0, 15);
+
+            // then: updatedAt 내림차순, 그다음 id 내림차순
+            assertThat(pageable.getValue().getSort()).isEqualTo(
+                    Sort.by(Sort.Order.desc("updatedAt"),
+                            Sort.Order.desc("id")));
         }
 
         // 인사관리자는 전 직원을 본다. 부서를 고르면 그 부서 소속만 남는다.

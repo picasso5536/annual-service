@@ -65,14 +65,17 @@ public final class AnnouncementMailTemplates {
             case DELETED -> List.of("연차 사용 금지 기간이 삭제되었습니다.", "이 기간에도 연차를 신청할 수 있습니다.");
         };
         List<Row> rows = new ArrayList<>();
-        rows.add(Row.of("이름", now.name()));
-        rows.add(Row.of("기간", now.period()));
-        if (change == Change.UPDATED && before != null) {
-            rows.add(Row.of("변경 전 이름", before.name()));
-            rows.add(Row.of("변경 전 기간", before.period()));
-        }
+        // 변경이면 바뀐 칸만 "전 → 후"로 보인다(예: 이름 "테스트 1234 → 연말", 기간 "2027-01-06 → 2026-12-31")
+        boolean updated = change == Change.UPDATED && before != null;
+        rows.add(Row.of("이름", updated ? changed(before.name(), now.name()) : now.name()));
+        rows.add(Row.of("기간", updated ? changed(before.period(), now.period()) : now.period()));
         rows.add(Row.strong("연차 신청", change == Change.DELETED ? "가능" : "불가"));
         return mail(blackoutTitle(change), now, blackoutTitle(change) + " 안내", intro, by, audience, rows, baseUrl);
+    }
+
+    /** 값이 바뀌었으면 "전 → 후", 같으면 그대로 */
+    private static String changed(String before, String now) {
+        return before.equals(now) ? now : before + " → " + now;
     }
 
     /**

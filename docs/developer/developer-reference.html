@@ -3464,7 +3464,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ul>
   <li>모든 처리는 직원별 어드바이저리 잠금(<code>LeaveRequestRepository.lockEmployee</code>, 휴가와 같은 잠금)을 잡고 DB 의 지금 상태를 다시 읽는다. 다른 사람이 먼저 처리했으면 409 <code>ABSENCE_INVALID_STATE</code> "이미 처리된 휴직입니다. 화면을 새로고침해 주세요." 동시 처리의 낙관적 락 실패(<code>version</code>)도 <code>GlobalExceptionHandler</code> 가 409 로 바꾼다.</li>
   <li>결재할 수 있는 사람은 휴가와 같다(<a href="#s8-9">8-9 장</a>, <code>ApprovalRouting.canDecide</code>): HR·시스템관리자는 언제나, 팀장은 맡은 부서와 그 하위 부서의 직원(<code>LeadScope</code>), 본인 건은 본인 결재 대상(<a href="#s8-9">8-9 장</a>)일 때만. 신청 알림은 결재 팀장(공석이면 윗 부서, 끝까지 없으면 HR, <code>approversToNotify</code>)에게 간다. 결재 권한이 없으면 403 <code>ABSENCE_NO_APPROVAL_PERMISSION</code>.</li>
-  <li>휴직 목록(<code>GET /api/absences</code>)의 범위: HR·시스템관리자는 전 직원, 팀장은 맡은 직원(<code>ApprovalRouting.subordinateEmployeeIds</code>). 시작일 최신순, 15건씩(최대 100). 최대 기간이 "일"인 종류는 같은 달력 연도·같은 종류의 대기·승인 일수 합(이 건 제외)을 함께 내려 준다.</li>
+  <li>휴직 목록(<code>GET /api/absences</code>)의 범위: HR·시스템관리자는 전 직원, 팀장은 맡은 직원(<code>ApprovalRouting.subordinateEmployeeIds</code>). 마지막으로 바뀐 때(<code>updated_at</code>: 신청·승인·반려·철회·기간 변경·취소) 최신순, 같으면 <code>id</code> 큰 순(<code>LeaveOfAbsenceService.LATEST_ACTIVITY_FIRST</code>, 휴가 목록과 같다), 15건씩(최대 100). 최대 기간이 "일"인 종류는 같은 달력 연도·같은 종류의 대기·승인 일수 합(이 건 제외)을 함께 내려 준다.</li>
 </ul>
 
 <h4>휴직 중에 달라지는 것(<code>AbsenceStatusLookup</code> 을 쓰는 곳)</h4>
@@ -3840,7 +3840,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>휴직 자동 승인</td><td><code>ABSENCE_APPROVED</code> → 신청자, <code>ABSENCE_APPROVED_INFO</code> → 결재했을 사람</td><td class="ox">O</td><td class="ox">신청자만</td></tr>
   <tr><td>휴직 직접 등록</td><td><code>ABSENCE_REGISTERED</code> → 대상자(인사관리자 본인 등록이면 없음)</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>휴직 조기 복직·연장·취소</td><td><code>ABSENCE_SHORTENED</code>, <code>ABSENCE_EXTENDED</code>, <code>ABSENCE_CANCELLED</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원(처리한 사람과 오늘 휴직 중인 사람 제외). 제목은 "연차 사용 금지 기간 추가 · 내용 변경 · 삭제"이고, 변경은 이름만 바꾸든 기간을 바꾸든 "내용 변경"이다(<code>AnnouncementMailTemplates.blackoutTitle</code>)</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원(처리한 사람과 오늘 휴직 중인 사람 제외). 제목은 "연차 사용 금지 기간 추가 · 내용 변경 · 삭제"이고, 변경은 이름만 바꾸든 기간을 바꾸든 "내용 변경"이다(<code>AnnouncementMailTemplates.blackoutTitle</code>). 변경 메일의 이름·기간 칸은 바뀐 값만 "전 → 후"로 쓴다(예: "테스트 1234 → 연말", "2027-01-06 → 2026-12-31")</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 참석 대상(없으면 일정 범위의 직원), 처리한 사람과 오늘 휴직 중인 사람 제외</td><td class="ox">O</td><td class="ox">사용자 선택에 따라 다름</td></tr>
   <tr><td>팀장 교체</td><td><code>LEAD_CHANGED</code> → 그 부서 재직자와 새·기존 팀장</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>백업 실패·복원</td><td><code>BACKUP_FAILED</code> → 인사관리자·시스템관리자, <code>BACKUP_RESTORED</code> → 인사관리자, <code>DATA_RESTORED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>

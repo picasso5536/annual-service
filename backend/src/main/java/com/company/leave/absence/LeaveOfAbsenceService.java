@@ -70,6 +70,9 @@ public class LeaveOfAbsenceService {
     private static final Logger log = LoggerFactory.getLogger(LeaveOfAbsenceService.class);
     /** 이벤트 로그 대상(경로 /api/absences 와 같다) */
     static final String AUDIT_RESOURCE = "absences";
+
+    /** 휴직 목록 정렬: 마지막으로 바뀐 때 최신순, 같으면 id 큰 순(휴가 목록 LeaveRequestSearch.LATEST_ACTIVITY_FIRST 와 같다) */
+    static final Sort LATEST_ACTIVITY_FIRST = Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id"));
     static final String NO_APPROVER_WARNING = "결재할 팀장이나 인사관리자가 없습니다. 관리자에게 문의하세요.";
     /**
      * 한 건 휴직의 절대 상한(년). {@link #requireWithinAbsoluteMax}. 2026-11-19 점검 H 에서 10년으로 두었고, 종류에 정할 수
@@ -294,7 +297,7 @@ public class LeaveOfAbsenceService {
     // --- 인사관리자 ---
 
     /**
-     * 휴직 기록 목록. 시작일 최신순. 보는 범위는 결재함 "휴가 목록"과 같다: 인사관리자·시스템 관리자는 전 직원, 팀장은 맡은 직원
+     * 휴직 기록 목록. 마지막으로 바뀐 때 최신순({@link #LATEST_ACTIVITY_FIRST}). 보는 범위는 결재함 "휴가 목록"과 같다: 인사관리자·시스템 관리자는 전 직원, 팀장은 맡은 직원
      * ({@link ApprovalRouting#subordinateEmployeeIds}, 결재 범위와 같은 판단), 맡은 부서가 없으면 빈 목록.
      * 팀장이 맡은 직원은 결재할 수 있는 사람이므로 사유도 보인다.
      *
@@ -327,9 +330,9 @@ public class LeaveOfAbsenceService {
             }
             return cb.and(where.toArray(Predicate[]::new));
         };
-        // 정렬은 평문 칸(시작일·id)으로만 고정한다(사유 등 암호문 칸으로 정렬하지 않는다)
-        PageRequest pageable = PageRequest.of(page, size,
-                Sort.by(Sort.Direction.DESC, "startDate").and(Sort.by(Sort.Direction.DESC, "id")));
+        // 휴가 목록과 같이 마지막으로 바뀐 때(신청·승인·반려·철회·기간 변경·취소) 최신순, 같으면 id 큰 순.
+        // 정렬은 평문 칸으로만 한다(사유 등 암호문 칸으로 정렬하지 않는다)
+        PageRequest pageable = PageRequest.of(page, size, LATEST_ACTIVITY_FIRST);
         return repository.findAll(spec, pageable).map(a -> withYearTotal(a, AbsenceDtos.Absence.from(a, true)));
     }
 

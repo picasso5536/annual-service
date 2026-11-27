@@ -48,16 +48,31 @@ class AnnouncementMailTemplatesTest {
                 .doesNotContain("범위:");
     }
 
-    // 변경 메일만 보고 무엇이 바뀌었는지 알 수 있어야 한다. 하루짜리 기간은 "시작 ~ 끝" 대신 날짜 하나로 쓴다
+    // 변경 메일만 보고 무엇이 바뀌었는지 알 수 있어야 한다. 사용자 요청(2026-11-27): 바뀐 칸은 "전 → 후"로 한 줄에 보인다.
+    // 하루짜리 기간은 "시작 ~ 끝" 대신 날짜 하나로 쓴다
     @Test
-    @DisplayName("블랙아웃 변경 메일에는 변경 전 내용이 함께 들어간다")
-    void blackoutChangedMailIncludesPreviousContent() {
+    @DisplayName("블랙아웃 변경 메일은 바뀐 이름·기간을 전 → 후로 보여 준다")
+    void blackoutChangedMailShowsBeforeAndAfter() {
         // when: "결산"(12/28 하루)을 "결산 주간"(12/28~12/31)으로 바꾼 공지를 만든다
         Mail mail = AnnouncementMailTemplates.blackout(Change.UPDATED, new Schedule("결산 주간", D1, D2, null),
                 new Schedule("결산", D1, D1, null), hr, ALL, BASE);
 
-        // then: "변경되었습니다"와 변경 전 이름·기간(하루짜리 날짜 하나)
-        assertThat(mail.body()).contains("변경되었습니다").contains("변경 전 이름: 결산\n변경 전 기간: 2026-12-28\n");
+        // then: "내용이 변경되었습니다", 이름·기간이 전 → 후, 따로 있던 "변경 전" 줄은 없다
+        assertThat(mail.body()).contains("연차 사용 금지 기간의 내용이 변경되었습니다.")
+                .contains("이름: 결산 → 결산 주간\n기간: 2026-12-28 → 2026-12-28 ~ 2026-12-31\n")
+                .doesNotContain("변경 전");
+    }
+
+    // 이름만 바꾸면 기간은 그대로라 화살표 없이 지금 기간만 보여야 무엇이 바뀌었는지 한눈에 보인다
+    @Test
+    @DisplayName("블랙아웃 이름만 바꾸면 기간은 화살표 없이 그대로 보인다")
+    void blackoutRenameKeepsPeriodPlain() {
+        // when: "테스트 1234"(12/28~12/31)를 "연말"로 이름만 바꾼다
+        Mail mail = AnnouncementMailTemplates.blackout(Change.UPDATED, new Schedule("연말", D1, D2, null),
+                new Schedule("테스트 1234", D1, D2, null), hr, ALL, BASE);
+
+        // then: 이름만 전 → 후, 기간은 그대로
+        assertThat(mail.body()).contains("이름: 테스트 1234 → 연말\n기간: 2026-12-28 ~ 2026-12-31\n");
     }
 
     // 금지 기간이 풀리면 그 기간에 다시 신청할 수 있다는 것이 핵심 안내다. 삭제에는 변경 전 내용이 없다
