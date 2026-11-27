@@ -51,14 +51,22 @@ const LEAVE_PALETTE = "conic-gradient(#20529c, #22c55e, #0ea5e9, #f59e0b, #8b5cf
 
 /**
  * 일정 색: 캘린더 화면과 같은 진한 바탕 + 흰 글씨(2026-10-27 사용자 요청, 연한 색에서 되돌림).
- * 결재 대기는 반투명 바탕에 점선 테두리(아직 확정 전, 캘린더에는 없는 것).
+ * 결재 대기(아직 확정 전, 캘린더에는 없는 것)는 흰 바탕에 종류 색의 굵은 점선 테두리·글씨, 글 앞에 "대기" 표시.
+ * 예전의 반투명 바탕은 앞뒤 달 날짜의 흐림과 구별되지 않아 보이지 않았다.
  */
-function colored(color: string, pending = false): Pick<EventInput, "backgroundColor" | "borderColor" | "classNames"> {
-  return {
-    backgroundColor: pending ? `${color}80` : color,
-    borderColor: color,
-    classNames: pending ? ["picker-pending"] : [],
-  };
+function colored(
+  color: string,
+  pending = false,
+): Pick<EventInput, "backgroundColor" | "borderColor" | "textColor" | "classNames" | "extendedProps"> {
+  return pending
+    ? {
+        backgroundColor: "hsl(var(--card))",
+        borderColor: color,
+        textColor: color,
+        classNames: ["picker-pending"],
+        extendedProps: { pending: true },
+      }
+    : { backgroundColor: color, borderColor: color, classNames: [] };
 }
 
 /**
@@ -241,8 +249,10 @@ export default function DateRangePickerDialog({
       end: e.end,
       allDay: e.allDay,
       ...colored(e.colorHex),
-      order: e.source === "HOLIDAY" ? 0 : e.scope === "COMPANY" ? 2 : 3,
+      order: e.source === "HOLIDAY" ? 0 : e.scope === "COMPANY" ? 4 : 5,
     }));
+  // 한 칸에 일정이 많아 "+N개 더보기"로 접힐 때 그 사람의 휴가(승인·결재 대기)는 공휴일·연차 제한 다음, 회사·팀 일정보다
+  // 앞에 둔다. 날짜를 고르며 피해야 하는 것이 그 사람의 휴가라 맨 뒤에 두면 접혀서 보이지 않았다
   if (employee) {
     for (const e of events) {
       if (e.source !== "LEAVE_REQUEST" || e.employeeId !== employee.id) continue;
@@ -253,20 +263,20 @@ export default function DateRangePickerDialog({
         end: e.end,
         allDay: e.allDay,
         ...colored(e.colorHex),
-        order: 4,
+        order: 2,
       });
     }
-    // 결재 대기는 흐린 색으로(아직 확정 전)
+    // 결재 대기는 점선 테두리와 "대기" 표시로(아직 확정 전)
     for (const r of pending) {
       if (r.employeeId !== employee.id) continue;
       calendarEvents.push({
         id: `P${r.id}`,
-        title: `${r.employeeName} - ${r.leaveTypeName} (결재 대기)`,
+        title: `${r.employeeName} - ${r.leaveTypeName}`,
         start: r.startDate,
         end: addDays(r.endDate, 1),
         allDay: true,
         ...colored(r.leaveTypeColor, true),
-        order: 5,
+        order: 3,
       });
     }
   }
@@ -365,6 +375,10 @@ export default function DateRangePickerDialog({
         { label: "회사·팀 일정", dot: EVENT_PALETTE },
         { label: "내 선택", dot: "hsl(var(--primary))" },
         ...(leaveLabel ? [{ label: leaveLabel, dot: LEAVE_PALETTE }] : []),
+        // 결재 대기 막대와 같은 모양(흰 바탕 + 점선 테두리)
+        ...(leaveLabel
+          ? [{ label: "결재 대기(승인 전)", dotClass: "rounded border-2 border-dashed border-primary bg-card" }]
+          : []),
       ];
 
   return (
@@ -420,6 +434,23 @@ export default function DateRangePickerDialog({
               events={calendarEvents}
               // 시각이 있는 일정도 점 대신 둥근 막대로(시안: 모든 일정이 같은 모양)
               eventDisplay="block"
+              // 결재 대기 막대는 글 앞에 "대기" 표시를 붙인다(막대가 좁아 글이 잘려도 보이게). 나머지는 기본 모양(true)
+              eventContent={(arg) =>
+                arg.event.extendedProps.pending ? (
+                  <div className="fc-event-main-frame">
+                    <div className="fc-event-title-container">
+                      <div className="fc-event-title fc-sticky">
+                        <span className="picker-pending-badge" style={{ backgroundColor: arg.event.borderColor }}>
+                          대기
+                        </span>
+                        {arg.event.title}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  true
+                )
+              }
               datesSet={onDatesSet}
               dateClick={onDateClick}
               dayCellClassNames={(arg) => {
