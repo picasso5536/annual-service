@@ -63,9 +63,12 @@ export default function ForcePasswordChangeDialog() {
       >
         <DialogHeader>
           <DialogTitle>비밀번호를 변경하세요</DialogTitle>
+          {/* 이 창을 띄우는 표시는 직원 생성·임시 비밀번호 발급·첫 관리 계정에서만 켜진다(2026-11-27 UI 테스트 S04-16).
+              첫 관리 계정은 새 아이디 칸도 있어 아이디도 함께 말한다 */}
           <DialogDescription>
-            임시 비밀번호로 로그인했거나 비밀번호 정책이 바뀌었습니다. 새 비밀번호로 변경해야 계속 이용할 수
-            있습니다.
+            {initialAccount
+              ? "임시 비밀번호로 로그인하셨습니다. 아이디와 비밀번호를 변경해 주세요."
+              : "임시 비밀번호로 로그인하셨습니다. 비밀번호를 변경해 주세요."}
           </DialogDescription>
         </DialogHeader>
         {initialAccount ? (
