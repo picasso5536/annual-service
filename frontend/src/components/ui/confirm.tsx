@@ -17,6 +17,10 @@ export interface ConfirmOptions {
   description?: string;
   /** 결재자가 꼭 봐야 할 주의 사항. 설명 아래 노란 상자로 보인다 */
   warning?: string;
+  /** 항목·값 표(휴가 상세 창과 같은 모양). 설명 아래에 보인다 */
+  details?: { label: string; value: string }[];
+  /** 표 아래 작은 글씨 안내 */
+  note?: string;
   confirmText?: string;
   cancelText?: string;
   /** 삭제·퇴사처럼 되돌리기 어려운 작업이면 빨간 확인 버튼 */
@@ -71,6 +75,19 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 <DialogDescription className="whitespace-pre-line">{pending.description}</DialogDescription>
               )}
             </DialogHeader>
+            {pending.details && pending.details.length > 0 && (
+              <div className="space-y-1.5">
+                <dl className="divide-y rounded-md border text-sm">
+                  {pending.details.map((d) => (
+                    <div key={d.label} className="grid grid-cols-[96px_1fr] gap-3 px-3 py-2">
+                      <dt className="text-muted-foreground">{d.label}</dt>
+                      <dd className="min-w-0 break-words">{d.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {pending.note && <p className="text-xs text-muted-foreground">{pending.note}</p>}
+              </div>
+            )}
             {pending.warning && (
               <p
                 role="alert"

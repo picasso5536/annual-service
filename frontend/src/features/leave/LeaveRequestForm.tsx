@@ -1,7 +1,13 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateLeaveData } from "@/lib/invalidate";
-import { leaveApi, type ApprovalRoute, type LeaveEligibility, type LeaveRequestCreateMany } from "@/api/leave";
+import {
+  leaveApi,
+  type ApprovalRoute,
+  type LeaveEligibility,
+  type LeaveManyEligibility,
+  type LeaveRequestCreateMany,
+} from "@/api/leave";
 import { DAY_BASIS_LABEL, HALF_DAY_LABEL, type HalfDayPart, type LeaveType } from "@/types";
 import { Label } from "@/components/ui/label";
 import {
@@ -12,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
+import { useConfirm } from "@/components/ui/confirm";
 import TimeSelect from "@/components/TimeSelect";
 import { extractErrorMessage } from "@/api/client";
 import { formatDays, REASON_MAX } from "@/lib/leaveFormat";
@@ -120,6 +127,7 @@ export type LeaveRequestFormState = ReturnType<typeof useLeaveRequestForm>;
 export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates }: LeaveRequestFormOptions) {
   const start = spans[0]?.startDate ?? "";
   const { toast } = useToast();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const { data: types = [] } = useQuery({ queryKey: ["leaveTypes", "active"], queryFn: leaveApi.activeTypes });
   const employeeId = useAuthStore((s) => s.user?.id);
@@ -266,6 +274,21 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
   });
 
+  // 규정 최대 일수보다 적게 고르면 신청 전에 한 번 더 묻는다(2026-11-27 사용자 요청). 같거나 넘으면(넘으면 서버가 막음) 바로 신청
+  const submit = async () => {
+    const requested = shortOfRule(selectedRule, halfDayRule, eligibility);
+    if (selectedRule && requested != null) {
+      const ok = await confirm({
+        title: "신청 일수 확인",
+        warning: `${selectedRule.name} 규정의 최대 휴가일은 ${formatDays(selectedRule.days)}일입니다. 정말 ${formatDays(requested)}일만 신청하시겠습니까?`,
+        confirmText: "신청",
+        cancelText: "돌아가기",
+      });
+      if (!ok) return;
+    }
+    save.mutate();
+  };
+
   const canSubmit =
     !!selectedType &&
     sendSpans.length > 0 &&
@@ -307,8 +330,22 @@ export function useLeaveRequestForm({ spans, rememberType, onSaved, onAutoDates 
     route,
     canSubmit,
     isSaving: save.isPending,
-    submit: () => save.mutate(),
+    submit,
   };
+}
+
+/**
+ * 경조사·공가 규정의 최대 일수보다 적게 고른 신청이면 그 일수, 아니면 null(확인 없이 신청).
+ * 일수는 서버 미리보기 값(근무일 기준 규정은 근무일, 달력일 기준은 주말·공휴일 포함)이고, 0.5일 규정은 늘 규정 일수와 같다.
+ */
+function shortOfRule(
+  rule: { days: number } | undefined,
+  halfDayRule: boolean,
+  eligibility: LeaveManyEligibility | undefined,
+): number | null {
+  if (!rule || halfDayRule || !eligibility?.allowed) return null;
+  const requested = eligibility.items.reduce((s, e) => s + (e.workdays ?? 0), 0);
+  return requested > 0 && requested < rule.days ? requested : null;
 }
 
 /**

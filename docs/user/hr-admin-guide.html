@@ -478,7 +478,7 @@
     <ol class="steps">
       <li><span class="ui">포상 항목</span>(처음에는 <span class="ui">포상 선택하기</span>)을 고르고 <span class="ui">지급 사유 (선택)</span>를 적습니다.</li>
       <li>받을 사람을 팀별 또는 개인별로 고릅니다. 한 번에 200명까지 줄 수 있습니다.</li>
-      <li><span class="ui">지급</span>을 누르고 <span class="msg">N명에게 포상을 지급할까요?</span> 확인에서 <span class="ui">지급</span>을 누릅니다.</li>
+      <li><span class="ui">지급</span>을 누르고 <span class="msg">N명에게 포상을 지급할까요?</span> 확인에서 <span class="ui">지급</span>을 누릅니다. 확인 창에는 <span class="ui">포상명</span>, <span class="ui">지급 일수</span>(한 사람에게 주는 일수), <span class="ui">지급 인원</span>이 표로 나옵니다.</li>
     </ol>
     <ul>
       <li>받은 일수는 <strong>지금 연차 기간</strong>의 잔여에 더해지고, 기간이 끝나면 남은 연차와 함께 소멸됩니다.</li>
@@ -491,7 +491,7 @@
 
   <div class="card">
     <h3><span class="sub-num">5-2</span> 기록 보기와 회수</h3>
-    <p><span class="ui">기록 · 회수</span> 탭에서 포상 기록을 봅니다. 처음에는 <span class="ui">승인 · 지급</span>된 포상만 보이고, 오른쪽 위 거르기에서 <span class="ui">회수</span>, <span class="ui">반려</span>, <span class="ui">철회</span>, <span class="ui">전체</span>로 바꿀 수 있습니다.</p>
+    <p><span class="ui">기록 · 회수</span> 탭에서 포상 기록을 봅니다. 처음에는 <span class="ui">승인 · 지급</span>된 포상만 보이고, 오른쪽 위 거르기에서 <span class="ui">회수</span>, <span class="ui">반려</span>, <span class="ui">철회</span>, <span class="ui">전체</span>로 바꿀 수 있습니다. 왼쪽 위 <span class="ui">이름·부서 검색</span> 칸에 받는 사람의 이름이나 부서를 넣으면 입력하는 대로 그 기록만 남습니다.</p>
     <figure class="shot"><a href="images/hr-admin/awards-history.png"><img src="images/hr-admin/awards-history.png" width="1680" height="900" loading="lazy" alt="포상 관리의 기록 · 회수 탭"></a><figcaption>기록 · 회수 탭</figcaption></figure>
     <ul>
       <li>잘못 준 포상은 줄의 <span class="ui">회수</span>를 누르고 <span class="ui">회수 사유</span>를 적어 거둬들입니다.</li>
@@ -688,6 +688,7 @@
       <li>연도를 고르고, <span class="ui">부서 선택</span>이나 <span class="ui">사용자 선택</span>에서 사람을 고릅니다. 아무도 고르지 않으면 <span class="msg">전체 직원을 출력합니다.</span> 이때는 <strong>퇴사자도 함께 나옵니다.</strong> 부서를 골라도 그 부서의 퇴사자가 함께 체크됩니다. 재직자만 뽑으려면 아무도 고르지 않은 상태에서 <span class="ui">사용자 선택</span>의 상태 거르기를 <span class="ui">재직</span>으로 바꾸고 <span class="ui">전체 선택</span>을 누르세요. 상태 칸과 거르기는 사용자 관리 목록처럼 <span class="ui">재직</span>·<span class="ui">휴직</span>·<span class="ui">퇴사</span>로 나뉘어, <span class="ui">재직</span>에는 오늘 휴직 중인 사람이 들지 않습니다. 휴직 중인 사람도 넣으려면 거르기를 <span class="ui">휴직</span>으로 바꿔 <span class="ui">전체 선택</span>을 한 번 더 누릅니다. 상태 거르기는 목록에 보이는 사람만 바꿀 뿐 이미 체크된 사람을 빼지는 않으니, 이미 체크된 퇴사자는 체크를 직접 풉니다.</li>
       <li><span class="ui">엑셀 다운로드</span>를 누르고 사유를 적어 내려받습니다. 비밀번호 메일 규칙은 <a href="#s10">10-7</a>과 같습니다.</li>
     </ol>
+    <p>파일 이름은 고른 연도와 내려받은 날짜로 정해집니다. 예를 들어 2026년을 2026년 11월 27일에 받으면 <code>연차_사용현황_2026_20261127.xlsx</code>입니다.</p>
     <p>엑셀은 연도 요약 시트와 직원별 시트로 되어 있습니다. 직원별 시트에는 그 연차 기간과 겹치는 승인된 휴직이 <strong>휴직 내역</strong> 표로 따로 나옵니다(사유는 넣지 않음). 엑셀 리포트를 뽑을 때 시스템관리자 계정은 자동으로 제외됩니다.</p>
   </div>
 

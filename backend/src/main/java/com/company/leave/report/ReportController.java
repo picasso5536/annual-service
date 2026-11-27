@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -44,6 +45,9 @@ public class ReportController {
     private final LeaveReportService reportService;
     private final ReportScopeService scopeService;
     private final ProtectedExportService protectedExport;
+    /** 파일 이름에 붙이는 내려받은 날(예: 20261127) */
+    private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+
     /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
     private final Clock clock;
 
@@ -92,8 +96,10 @@ public class ReportController {
         List<Long> departmentIds = RequestParams.withoutNulls(req.departmentIds());
         List<Long> employeeIds = RequestParams.withoutNulls(req.employeeIds());
         Long me = SecurityUtils.currentEmployeeId();
-        // 파일 이름: 연차_사용현황_연도.xlsx(2026-10-27 사용자가 준 양식 이름)
-        String koreanName = "연차_사용현황_" + y + ".xlsx";
+        // 파일 이름: 연차_사용현황_연도_내려받은날.xlsx(2026-10-27 사용자가 준 양식 이름, 2026-11-27 사용자 요청으로 서울 날짜를 붙임).
+        // 화면은 이 이름(Content-Disposition)으로 저장하고, 비밀번호 메일의 파일 이름도 같다
+        String downloadedOn = LocalDate.now(clock).format(FILE_DATE);
+        String koreanName = "연차_사용현황_" + y + "_" + downloadedOn + ".xlsx";
         ProtectedFile file = protectedExport.export(me, req.reason(), req.passwordRecipientId(),
                 new ExportFile("연차현황표 엑셀", koreanName, "/admin/reports"),
                 conditions(y, departmentIds, employeeIds),
@@ -103,7 +109,8 @@ public class ReportController {
         String fileName = URLEncoder.encode(koreanName, StandardCharsets.UTF_8);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"leave-usage_" + y + ".xlsx\"; filename*=UTF-8''" + fileName)
+                        "attachment; filename=\"leave-usage_" + y + "_" + downloadedOn + ".xlsx\"; filename*=UTF-8''"
+                                + fileName)
                 .header(ProtectedExportService.MAIL_TO_HEADER,
                         URLEncoder.encode(file.maskedMailTo(), StandardCharsets.UTF_8))
                 .contentType(ProtectedExportService.XLSX)
