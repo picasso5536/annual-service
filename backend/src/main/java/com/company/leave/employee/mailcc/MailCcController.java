@@ -6,7 +6,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,8 +25,11 @@ public class MailCcController {
 
     private final MailCcService service;
 
-    /** @param ccEmployeeIds 참조로 받을 직원. 비우면 재직자 전원에게 보낸다 */
-    public record SaveRequest(@NotNull @Size(max = MailCcService.MAX_SELECTED) List<Long> ccEmployeeIds) {
+    /**
+     * @param ccEmployeeIds 참조로 받을 직원. 비우면 재직자 전원에게 보낸다. 인원 상한(200명)은 여기서 보지 않고
+     *     {@link MailCcService#save} 가 맨 앞에서 "참조는 200명까지 고를 수 있습니다."로 막는다(입구에서 막으면 일반 문구만 보였다)
+     */
+    public record SaveRequest(@NotNull List<Long> ccEmployeeIds) {
     }
 
     @Operation(summary = "내 휴가 메일 참조 대상", description = "비어 있으면 재직자 전원(본인·관리 전용 계정 제외)에게 보낸다")

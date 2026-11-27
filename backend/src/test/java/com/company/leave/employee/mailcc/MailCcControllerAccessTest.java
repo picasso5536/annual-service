@@ -134,6 +134,28 @@ class MailCcControllerAccessTest {
         verify(service).save(eq(7L), eq(List.of()));
     }
 
+    // 입구(@Size)에서 인원 상한을 막으면 "입력값이 올바르지 않습니다."만 보여 무엇을 고쳐야 할지 알 수 없었다.
+    // 201명 목록도 서비스까지 가서 서비스의 안내 문구가 그대로 화면에 보여야 한다.
+    @Test
+    @DisplayName("200명을 넘게 고르면 참조 인원 상한 안내 문구가 그대로 보인다")
+    void tooManyCcShowsServiceLimitMessage() throws Exception {
+        // given: 7번 사원으로 로그인, 서비스는 201명이면 상한 안내로 거절
+        loginAs(7L, Role.EMPLOYEE);
+        String limitMessage = "참조는 " + MailCcService.MAX_SELECTED + "명까지 고를 수 있습니다.";
+        org.mockito.Mockito.when(service.save(eq(7L), any())).thenThrow(
+                new com.company.leave.common.exception.BusinessException(
+                        com.company.leave.common.exception.ErrorCode.INVALID_INPUT, limitMessage));
+        String ids = java.util.stream.LongStream.rangeClosed(100, 100 + MailCcService.MAX_SELECTED)
+                .mapToObj(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+
+        // when & then: 201명 저장 → 400, 문구는 서비스의 상한 안내
+        mvc.perform(put("/api/employees/me/mail-cc").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ccEmployeeIds\":[" + ids + "]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.error.message").value(limitMessage));
+    }
+
     /** 주어진 ID·권한의 직원으로 로그인한 상태를 만든다. */
     private void loginAs(long id, Role role) {
         Employee employee = Employee.builder().email("user@company.com").name("사용자").role(role).build();
