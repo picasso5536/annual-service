@@ -296,6 +296,23 @@ class LeaveRequestServiceDateRangeTest {
                     .isEqualTo(LeaveRequestService.PAST_DATE_MESSAGE);
         }
 
+        // 사용자 요청(2026-11-27): "인사관리자에게 등록을 요청하세요"는 인사관리자 본인에게는 등록을 못 하는 것처럼 읽힌다.
+        // 인사관리자(시스템 관리자 포함)의 본인 신청에는 휴가 관리 › 휴가 직접 등록으로 가라고 안내한다.
+        @Test
+        @DisplayName("인사관리자가 본인 신청에서 지난 날짜를 고르면 휴가 직접 등록으로 안내한다")
+        void hrAdminPastDateGuidesToDirectRegister() {
+            // given: 어제
+            LocalDate yesterday = today.minusDays(1);
+
+            // when: 인사관리자(11) 본인의 어제~오늘 연차 미리보기
+            LeaveRequestDtos.Eligibility preview = service.eligibility(11L, annualId, yesterday, today, null, null);
+
+            // then: 막히고, 휴가 직접 등록 안내
+            assertThat(preview.allowed()).isFalse();
+            assertThat(preview.reason()).isEqualTo(LeaveRequestService.ADMIN_PAST_DATE_MESSAGE)
+                    .contains("휴가 직접 등록");
+        }
+
         // 경계: 오늘 시작은 범위에 걸리지 않는다. 고정 시계의 오늘(2026-10-21)이 수요일이라 신청 가능까지 늘 확인한다.
         @Test
         @DisplayName("오늘 시작하는 신청은 날짜 범위에 걸리지 않는다")

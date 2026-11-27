@@ -22,6 +22,7 @@ import com.company.leave.employee.EmployeeService;
 import com.company.leave.employee.LeadScope;
 import com.company.leave.employee.domain.Employee;
 import com.company.leave.employee.domain.EmployeeStatus;
+import com.company.leave.employee.domain.Role;
 import com.company.leave.employee.repository.EmployeeText;
 import com.company.leave.leave.accrual.LeavePeriodCalculator;
 import com.company.leave.leave.accrual.WorkdayCalculator;
@@ -2314,6 +2315,10 @@ public class LeaveRequestService {
     static final String PAST_DATE_MESSAGE =
             "지난 날짜는 직접 신청할 수 없습니다. 인사관리자에게 등록을 요청하세요.";
 
+    /** 인사관리자·시스템 관리자가 본인 신청에서 지난 날짜를 고를 때: 지난 날짜는 휴가 직접 등록으로 넣을 수 있다(2026-11-27 사용자 요청) */
+    static final String ADMIN_PAST_DATE_MESSAGE =
+            "이 화면에서는 지난 날짜에 대한 연차 신청을 처리할 수 없습니다. 휴가 관리에 가서 휴가 직접 등록하기를 클릭해주세요.";
+
     /** 인사관리자 등록·취소가 바로 앞 연차 기간보다 앞설 때 안내 */
     static String beforePreviousPeriodMessage(LocalDate first) {
         return "바로 앞 연차 기간이 시작하는 " + first + " 전 날짜의 휴가는 등록하거나 취소할 수 없습니다.";
@@ -2357,7 +2362,9 @@ public class LeaveRequestService {
     private void validateDateRange(Employee employee, LeaveType type, LocalDate start, LocalDate end,
                                    LeavePolicy policy, boolean forced) {
         if (!forced && start.isBefore(LocalDate.now(clock))) {
-            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD, PAST_DATE_MESSAGE);
+            // "인사관리자에게 요청" 안내는 인사관리자 본인에게는 맞지 않는다: 본인이 휴가 관리에서 직접 등록할 수 있다
+            throw new BusinessException(ErrorCode.LEAVE_INVALID_PERIOD,
+                    employee.hasRole(Role.HR_ADMIN) ? ADMIN_PAST_DATE_MESSAGE : PAST_DATE_MESSAGE);
         }
         LocalDate hireDate = employee.getHireDate();
         // 입사 전에는 회사에 없었으므로 인사관리자 강제 등록도 넘지 못한다(강제 등록이 건너뛰는 것은 회사 사용 통제뿐).
