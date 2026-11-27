@@ -19,9 +19,13 @@ import jakarta.validation.Valid;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import com.company.leave.common.web.PageRequests;
 import com.company.leave.common.web.RequestParams;
@@ -54,6 +58,17 @@ public class EmployeeController {
     private final EmployeeExcelService excelService;
     private final SessionTerminator sessionTerminator;
     private final ProtectedExportService protectedExport;
+    /** 내보내기 파일 이름에 붙이는 내려받은 날(예: 20261127) */
+    private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+
+    /** 오늘 날짜를 읽는 시계(운영은 서울 시각, 테스트는 고정 시계를 넣는다) */
+    private final Clock clock;
+
+    @Autowired
+    public EmployeeController(EmployeeService employeeService, EmployeeExcelService excelService,
+                              SessionTerminator sessionTerminator, ProtectedExportService protectedExport) {
+        this(employeeService, excelService, sessionTerminator, protectedExport, Clock.system(ZoneId.of("Asia/Seoul")));
+    }
 
     @Operation(summary = "사용자 목록/검색 (페이지)",
             description = "departmentIds 는 부서 트리에서 체크한 부서(그 부서 소속만, 하위 부서를 펼치지 않음).")
@@ -158,13 +173,17 @@ public class EmployeeController {
     @PreAuthorize("hasAnyRole('HR_ADMIN','SYSTEM_ADMIN')")
     @PostMapping("/export")
     public ResponseEntity<ByteArrayResource> export(@RequestBody ExportRequest req, HttpServletRequest request) {
-        String filename = "employees.xlsx";
+        // 파일 이름: 사용자_목록_내려받은날.xlsx(서울 날짜, 연차현황표와 같은 방식). 화면은 이 이름(Content-Disposition)으로
+        // 저장하고, 비밀번호 메일의 파일 이름도 같다. 한글을 못 읽는 프로그램에는 영문 이름 employees_내려받은날.xlsx
+        String downloadedOn = LocalDate.now(clock).format(FILE_DATE);
+        String koreanName = "사용자_목록_" + downloadedOn + ".xlsx";
         ProtectedFile file = protectedExport.export(SecurityUtils.currentEmployeeId(), req.reason(),
-                req.passwordRecipientId(), new ExportFile("사용자 엑셀", filename, "/admin/employees"), null,
+                req.passwordRecipientId(), new ExportFile("사용자 엑셀", koreanName, "/admin/employees"), null,
                 excelService::export, note -> AuditNotes.add(request, note));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"" + filename + "\"")
+                        "attachment; filename=\"employees_" + downloadedOn + ".xlsx\"; filename*=UTF-8''"
+                                + URLEncoder.encode(koreanName, StandardCharsets.UTF_8))
                 .header(ProtectedExportService.MAIL_TO_HEADER,
                         URLEncoder.encode(file.maskedMailTo(), StandardCharsets.UTF_8))
                 .contentType(ProtectedExportService.XLSX)

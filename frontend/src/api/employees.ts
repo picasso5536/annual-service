@@ -66,9 +66,12 @@ export const employeeApi = {
     unwrap<MailCcPerson[]>(api.put("/employees/me/mail-cc", { ccEmployeeIds })),
   /** 참조로 고를 수 있는 직원(재직자, 본인·관리 전용 계정 제외) */
   mailCcCandidates: () => unwrap<MailCcPerson[]>(api.get("/employees/me/mail-cc/candidates")),
-  /** 사용자 엑셀(비밀번호를 건 파일). 비밀번호는 메일로만 오고, 메일이 실패하면 파일도 오지 않는다 */
+  /**
+   * 사용자 엑셀(비밀번호를 건 파일). 비밀번호는 메일로만 오고, 메일이 실패하면 파일도 오지 않는다.
+   * 저장 이름은 서버가 정한 "사용자_목록_내려받은날.xlsx"(Content-Disposition)이고, 아래 이름은 머리글이 없을 때만 쓴다.
+   */
   exportExcel: (body: ProtectedExportBody) =>
-    downloadPost("/employees/export", body, "employees.xlsx", "사용자 목록을 내려받지 못했습니다."),
+    downloadPost("/employees/export", body, "사용자_목록.xlsx", "사용자 목록을 내려받지 못했습니다."),
   importExcel: (file: File) => {
     const form = new FormData();
     form.append("file", file);

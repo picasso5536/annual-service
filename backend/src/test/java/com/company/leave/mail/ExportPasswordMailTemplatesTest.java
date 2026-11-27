@@ -39,7 +39,7 @@ class ExportPasswordMailTemplatesTest {
     @DisplayName("대신 받는 사람에게는 누가 내려받았는지와 전해 달라는 안내가 간다")
     void proxyRecipientIsToldWhoDownloadedAndToPassItOn() {
         // when: 관리자가 내려받고 김재직이 대신 받는다
-        var mail = ExportPasswordMailTemplates.password("사용자 엑셀", "employees.xlsx", "관리자", "김재직",
+        var mail = ExportPasswordMailTemplates.password("사용자 엑셀", "사용자_목록_20261112.xlsx", "관리자", "김재직",
                 AT, "감사 자료", "Abc23defGHJk", "https://leave.company.com", "/admin/employees");
 
         // then: 대신 받았다는 문장, 수신자·내려받은 사람, 전해 달라는 안내
