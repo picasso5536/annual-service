@@ -3,6 +3,7 @@ package com.company.leave.leave;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -301,6 +302,7 @@ class LeaveRequestServiceApprovalTest extends LeaveDecisionFixture {
         // given: 제품개발팀을 최상위 부서로 두고, 그 팀장(개발팀장) 본인의 결재 대기, 본인이 보낸 승인 요청 안
         makeTopDepartment(productTeam);
         LeaveRequest request = pendingRequest(devLead);
+        when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
         MockHttpServletRequest http =
                 new MockHttpServletRequest("POST", "/api/leave-requests/1/approve");
         RequestContextHolder.setRequestAttributes(

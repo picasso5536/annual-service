@@ -36,12 +36,17 @@ public class BlackoutPeriod {
     public BlackoutPeriod(LocalDate startDate, LocalDate endDate, String name) {
         this.startDate = startDate;
         this.endDate = endDate;
-        this.name = name;
+        this.name = trimmed(name);
     }
 
     public void update(LocalDate startDate, LocalDate endDate, String name) {
         this.startDate = startDate;
         this.endDate = endDate;
-        this.name = name;
+        this.name = trimmed(name);
+    }
+
+    /** 이름 앞뒤 공백은 저장하지 않는다: "결산"을 "결산 "으로 저장해도 바뀐 것으로 보아 전 직원에게 변경 안내가 나갔다(2026-11-27 최종 점검 R5) */
+    private static String trimmed(String name) {
+        return name == null ? null : name.strip();
     }
 }

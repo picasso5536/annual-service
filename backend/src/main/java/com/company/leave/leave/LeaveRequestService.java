@@ -1799,8 +1799,8 @@ public class LeaveRequestService {
     private void auditAfterCommit(String action, LeaveRequest request, String detail, boolean replacesRequestLine) {
         String id = String.valueOf(request.getId());
         Runnable write = () -> {
-            auditService.record(action, "leave-requests", id, detail, true);
-            if (replacesRequestLine) {
+            boolean saved = auditService.record(action, "leave-requests", id, detail, true);
+            if (saved && replacesRequestLine) {
                 AuditRequestLine.replacedByService();
             }
         };

@@ -117,7 +117,7 @@ public class LeaveOfAbsenceController {
     // --- 인사관리자 ---
 
     @Operation(summary = "휴직 기록 목록",
-            description = "statuses·기간(from~to 와 겹침)·부서(그 부서 소속만)로 찾기. 시작일 최신순. "
+            description = "statuses·기간(from~to 와 겹침)·부서(그 부서 소속만)로 찾기. 마지막으로 바뀐 때 최신순. "
                     + "휴가 목록과 같이 인사관리자·시스템 관리자는 전 직원, 팀장은 맡은 직원만")
     @PreAuthorize(APPROVER)
     @GetMapping

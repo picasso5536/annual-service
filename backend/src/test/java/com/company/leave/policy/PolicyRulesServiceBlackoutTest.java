@@ -194,6 +194,24 @@ class PolicyRulesServiceBlackoutTest {
                 new Schedule("결산", D1, D1, null), 7L);
     }
 
+    // 최종 점검 R5(2026-11-27): 이름 앞뒤 공백만 바꿔 저장하면 받는 사람 눈에는 같은 글인데 전 직원에게 변경 안내가 갔다.
+    // 이름은 앞뒤 공백을 지워 저장하므로 내용이 같아 안내가 나가지 않는다.
+    @Test
+    @DisplayName("이름 앞뒤 공백만 바꿔 저장하면 공백을 지워 저장하고 바뀐 것이 없는 안내를 만든다")
+    void updateStripsNameSoSpacesAloneChangeNothing() {
+        // given: 기존 "결산" 12-28 하루
+        BlackoutPeriod period = new BlackoutPeriod(D1, D1, "결산");
+        when(blackouts.findById(5L)).thenReturn(Optional.of(period));
+
+        // when: 같은 기간, 이름 "  결산 " 으로 수정
+        service.updateBlackout(5L, new PolicyRuleDtos.BlackoutRequest(D1, D1, "  결산 "), 7L);
+
+        // then: 저장된 이름은 "결산", 변경 전후가 같은 내용으로 messenger 에 간다(같으면 messenger 가 보내지 않는다)
+        assertThat(period.getName()).isEqualTo("결산");
+        verify(messenger).blackout(Change.UPDATED, new Schedule("결산", D1, D1, null),
+                new Schedule("결산", D1, D1, null), 7L);
+    }
+
     // 삭제 공지는 지운 기간 내용으로 보내고, 이미 없는 기간을 지우면(중복 클릭 등) 오류도 공지도 없어야 한다.
     @Test
     @DisplayName("삭제하면 지운 기간으로 삭제 공지를 보내고 없는 기간이면 아무것도 하지 않는다")

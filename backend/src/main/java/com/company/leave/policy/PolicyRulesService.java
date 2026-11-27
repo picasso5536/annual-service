@@ -156,7 +156,7 @@ public class PolicyRulesService {
         for (DateSpan s : spans) {
             saved.add(blackoutRepository.save(new BlackoutPeriod(s.startDate(), s.endDate(), req.name())));
         }
-        leaveRequestService.applyBlackouts(req.name(), spans, conflictMode(), actorId);
+        leaveRequestService.applyBlackouts(req.name().strip(), spans, conflictMode(), actorId);
         for (BlackoutPeriod b : saved) {
             announcementMessenger.blackout(Change.CREATED, schedule(b), null, actorId);
         }

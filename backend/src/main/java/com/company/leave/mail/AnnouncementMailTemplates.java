@@ -68,7 +68,7 @@ public final class AnnouncementMailTemplates {
         // 변경이면 바뀐 칸만 "전 → 후"로 보인다(예: 이름 "테스트 1234 → 연말", 기간 "2027-01-06 → 2026-12-31")
         boolean updated = change == Change.UPDATED && before != null;
         rows.add(Row.of("이름", updated ? changed(before.name(), now.name()) : now.name()));
-        rows.add(Row.of("기간", updated ? changed(before.period(), now.period()) : now.period()));
+        rows.add(Row.of("기간", updated ? changedPeriod(before, now) : now.period()));
         rows.add(Row.strong("연차 신청", change == Change.DELETED ? "가능" : "불가"));
         return mail(blackoutTitle(change), now, blackoutTitle(change) + " 안내", intro, by, audience, rows, baseUrl);
     }
@@ -76,6 +76,20 @@ public final class AnnouncementMailTemplates {
     /** 값이 바뀌었으면 "전 → 후", 같으면 그대로 */
     private static String changed(String before, String now) {
         return before.equals(now) ? now : before + " → " + now;
+    }
+
+    /**
+     * 기간의 "전 → 후". 둘 다 하루면 "2027-01-06 → 2026-12-31", 둘 다 여러 날이면 "A ~ B → C ~ D".
+     * 하루와 여러 날이 섞이면 하루 쪽도 "2026-12-28 ~ 2026-12-28"로 쓴다: "2026-12-28 → 2026-12-28 ~ 2026-12-31"은
+     * 바뀌지 않은 것처럼 읽혔다(2026-11-27 최종 점검 R4).
+     */
+    private static String changedPeriod(Schedule before, Schedule now) {
+        boolean beforeOneDay = before.start().equals(before.end());
+        boolean nowOneDay = now.start().equals(now.end());
+        if (beforeOneDay == nowOneDay) {
+            return changed(before.period(), now.period());
+        }
+        return changed(before.start() + " ~ " + before.end(), now.start() + " ~ " + now.end());
     }
 
     /**

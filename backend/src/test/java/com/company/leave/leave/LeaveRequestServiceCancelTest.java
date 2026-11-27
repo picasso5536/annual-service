@@ -322,6 +322,7 @@ class LeaveRequestServiceCancelTest extends LeaveDecisionFixture {
         MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/leave-requests/1/cancel");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
         LeaveRequest request = approvedLeave(partMember, LocalDate.now(TestClock.CLOCK).plusDays(30));
+        when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
 
         try {
             // when: 인사관리자가 "근태 정정" 사유로 강제 취소

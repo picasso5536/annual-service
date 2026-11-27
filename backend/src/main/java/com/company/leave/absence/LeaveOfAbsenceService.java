@@ -1024,8 +1024,8 @@ public class LeaveOfAbsenceService {
     private void auditAfterCommit(String action, LeaveOfAbsence absence, String detail, boolean replacesRequestLine) {
         String id = String.valueOf(absence.getId());
         Runnable write = () -> {
-            auditService.record(action, AUDIT_RESOURCE, id, detail, true);
-            if (replacesRequestLine) {
+            boolean saved = auditService.record(action, AUDIT_RESOURCE, id, detail, true);
+            if (saved && replacesRequestLine) {
                 AuditRequestLine.replacedByService();
             }
         };

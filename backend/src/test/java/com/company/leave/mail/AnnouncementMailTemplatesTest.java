@@ -49,7 +49,7 @@ class AnnouncementMailTemplatesTest {
     }
 
     // 변경 메일만 보고 무엇이 바뀌었는지 알 수 있어야 한다. 사용자 요청(2026-11-27): 바뀐 칸은 "전 → 후"로 한 줄에 보인다.
-    // 하루짜리 기간은 "시작 ~ 끝" 대신 날짜 하나로 쓴다
+    // 하루를 여러 날로 늘리면 하루 쪽도 "시작 ~ 끝"으로 쓴다: "12-28 → 12-28 ~ 12-31"은 안 바뀐 것처럼 읽혔다(최종 점검 R4)
     @Test
     @DisplayName("블랙아웃 변경 메일은 바뀐 이름·기간을 전 → 후로 보여 준다")
     void blackoutChangedMailShowsBeforeAndAfter() {
@@ -59,7 +59,7 @@ class AnnouncementMailTemplatesTest {
 
         // then: "내용이 변경되었습니다", 이름·기간이 전 → 후, 따로 있던 "변경 전" 줄은 없다
         assertThat(mail.body()).contains("연차 사용 금지 기간의 내용이 변경되었습니다.")
-                .contains("이름: 결산 → 결산 주간\n기간: 2026-12-28 → 2026-12-28 ~ 2026-12-31\n")
+                .contains("이름: 결산 → 결산 주간\n기간: 2026-12-28 ~ 2026-12-28 → 2026-12-28 ~ 2026-12-31\n")
                 .doesNotContain("변경 전");
     }
 
@@ -73,6 +73,19 @@ class AnnouncementMailTemplatesTest {
 
         // then: 이름만 전 → 후, 기간은 그대로
         assertThat(mail.body()).contains("이름: 테스트 1234 → 연말\n기간: 2026-12-28 ~ 2026-12-31\n");
+    }
+
+    // 사용자가 든 예(2026-11-27): 하루짜리끼리 날짜만 바꾸면 "2027-01-06 → 2026-12-31"처럼 날짜 하나씩 보인다
+    @Test
+    @DisplayName("블랙아웃 하루짜리 날짜만 바꾸면 날짜 하나씩 전 → 후로 보인다")
+    void blackoutOneDayMoveShowsSingleDates() {
+        // when: 2027-01-06 하루를 2026-12-31 하루로 옮긴다
+        Mail mail = AnnouncementMailTemplates.blackout(Change.UPDATED,
+                new Schedule("연말", D2, D2, null),
+                new Schedule("연말", LocalDate.of(2027, 1, 6), LocalDate.of(2027, 1, 6), null), hr, ALL, BASE);
+
+        // then: 이름은 그대로, 기간은 날짜 하나씩
+        assertThat(mail.body()).contains("이름: 연말\n기간: 2027-01-06 → 2026-12-31\n");
     }
 
     // 금지 기간이 풀리면 그 기간에 다시 신청할 수 있다는 것이 핵심 안내다. 삭제에는 변경 전 내용이 없다

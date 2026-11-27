@@ -93,6 +93,9 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  *       안의 날만(가족돌봄휴직 연 90일, 2026-11-19 사용자 결정)</li>
  *   <li>휴직 목록은 휴가 목록과 같은 범위: 인사관리자는 전 직원, 팀장은 맡은 직원만, 맡은 부서가 없으면 빈 목록
  *       (2026-11-17 사용자 요청, LeaveRequestService.search 와 같은 판단)</li>
+ *   <li>휴직 목록은 마지막으로 바뀐 때 최신순, 같으면 번호 큰 순이다(휴가 목록과 같다, 2026-11-27 사용자 요청)</li>
+ *   <li>이벤트 로그: 확정 휴직 취소는 "강제 취소" 한 줄, 본인 결재는 "자가 승인" 한 줄만 남기고 같은 요청의 일반 줄은 뺀다.
+ *       그 줄이 실제로 저장됐을 때만 뺀다(2026-11-27 사용자 요청, 최종 점검 S-L1)</li>
  *   <li>퇴사한 직원의 확정 휴직은 기간 변경·취소를 막는다(2026-11-19 4단계)</li>
  *   <li>오늘을 덮는 휴직이 확정되면(등록·승인·연장) 그 직원의 로그인을 끊는다. 앞날 휴직은 끊지 않는다(결정 7)</li>
  *   <li>확정되면 새로 확정된 날(확정이면 전체, 연장이면 늘어난 날만)과 겹치는 휴가를 처리하고, 조기 복직·취소는 처리하지
@@ -602,6 +605,31 @@ class LeaveOfAbsenceServiceTest {
                     .hasMessageContaining("입사일(2027-03-03)");
         }
 
+        // 사용자 요청(2026-11-27): 본인 결재는 이벤트 로그에 "자가 승인" 한 줄만 남긴다(휴가·포상과 같다).
+        // 같은 요청의 "휴직 승인" 줄은 빼도록 표시한다. 휴가·포상에는 같은 테스트가 있고 휴직만 없었다(최종 점검 R2).
+        @Test
+        @DisplayName("인사관리자가 본인 휴직을 승인하면 자가 승인 한 줄을 남기고 요청 줄은 빼도록 표시한다")
+        void selfApprovalWritesOneLineAndReplacesRequestLine() {
+            // given: 인사관리자 본인의 결재 대기 휴직, 본인이 보낸 승인 요청 안, 기록 저장 성공
+            LeaveOfAbsence own = existing(hrAdmin, workInjury, TODAY.plusDays(10), TODAY.plusDays(20),
+                    AbsenceStatus.PENDING);
+            MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/absences/1/approve");
+            when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
+
+            try {
+                // when: 본인이 승인
+                service.approve(own.getId(), hrAdmin.getId());
+
+                // then: self_approve 줄, 요청 줄 대신 표시
+                verify(auditService).record(eq("self_approve"), eq("absences"), eq(String.valueOf(own.getId())),
+                        anyString(), eq(true));
+                assertThat(AuditRequestLine.isReplaced(http)).isTrue();
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+            }
+        }
+
         // 다른 팀 팀장은 결재 권한이 없다. 결재함에도 보이지 않아야 한다.
         @Test
         @DisplayName("맡지 않은 팀장은 승인할 수 없다")
@@ -853,6 +881,7 @@ class LeaveOfAbsenceServiceTest {
             // given: 인사관리자가 보낸 요청 안, 확정 휴직
             MockHttpServletRequest http =
                     new MockHttpServletRequest("POST", "/api/absences/1/cancel");
+            when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
             RequestContextHolder.setRequestAttributes(
                     new ServletRequestAttributes(http));
             LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
@@ -866,6 +895,29 @@ class LeaveOfAbsenceServiceTest {
                         argThat(d -> d.startsWith("강제 취소: ")
                                 && d.endsWith(" / 사유: 복직 일정 변경")), eq(true));
                 assertThat(AuditRequestLine.isReplaced(http)).isTrue();
+            } finally {
+                RequestContextHolder.resetRequestAttributes();
+            }
+        }
+
+        // 최종 점검 S-L1: 이벤트 로그 저장이 실패하면(예외 없이 경고만) 서비스 줄이 없으므로 요청 줄을 빼면 안 된다.
+        // 빼면 취소는 됐는데 이벤트 로그에 아무 줄도 없게 된다.
+        @Test
+        @DisplayName("강제 취소 줄 저장이 실패하면 요청 줄을 빼도록 표시하지 않는다")
+        void cancelKeepsRequestLineWhenServiceLineNotSaved() {
+            // given: 인사관리자가 보낸 요청 안, 확정 휴직, 기록 저장 실패
+            LeaveOfAbsence absence = existing(devMember, JAN_4, LocalDate.of(2027, 1, 31), AbsenceStatus.APPROVED);
+            MockHttpServletRequest http = new MockHttpServletRequest("POST", "/api/absences/1/cancel");
+            when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(false);
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(http));
+
+            try {
+                // when: 취소
+                service.cancel(hrAdmin.getId(), absence.getId(), "복직 일정 변경");
+
+                // then: 취소는 되고, 요청 줄은 남도록 표시 없음
+                assertThat(absence.getStatus()).isEqualTo(AbsenceStatus.CANCELLED);
+                assertThat(AuditRequestLine.isReplaced(http)).isFalse();
             } finally {
                 RequestContextHolder.resetRequestAttributes();
             }

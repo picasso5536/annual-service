@@ -8,7 +8,7 @@ import type {
   Page,
 } from "@/types";
 
-/** 휴직 기록 목록 찾기(인사관리자): 상태, 기간(from~to 와 겹치는 휴직), 부서(그 부서 소속만). 시작일 최신순 */
+/** 휴직 기록 목록 찾기(인사관리자): 상태, 기간(from~to 와 겹치는 휴직), 부서(그 부서 소속만). 마지막으로 바뀐 때(신청·처리) 최신순 */
 export interface AbsenceSearchParams {
   statuses?: AbsenceStatus[];
   from?: string;

@@ -417,8 +417,8 @@ public class AwardService {
     private void auditAfterCommit(String action, LeaveAward award, String detail, boolean replacesRequestLine) {
         String id = String.valueOf(award.getId());
         Runnable write = () -> {
-            auditService.record(action, AUDIT_RESOURCE, id, detail, true);
-            if (replacesRequestLine) {
+            boolean saved = auditService.record(action, AUDIT_RESOURCE, id, detail, true);
+            if (saved && replacesRequestLine) {
                 AuditRequestLine.replacedByService();
             }
         };

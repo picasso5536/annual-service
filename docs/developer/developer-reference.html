@@ -3840,7 +3840,7 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
   <tr><td>휴직 자동 승인</td><td><code>ABSENCE_APPROVED</code> → 신청자, <code>ABSENCE_APPROVED_INFO</code> → 결재했을 사람</td><td class="ox">O</td><td class="ox">신청자만</td></tr>
   <tr><td>휴직 직접 등록</td><td><code>ABSENCE_REGISTERED</code> → 대상자(인사관리자 본인 등록이면 없음)</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>휴직 조기 복직·연장·취소</td><td><code>ABSENCE_SHORTENED</code>, <code>ABSENCE_EXTENDED</code>, <code>ABSENCE_CANCELLED</code> → 대상자</td><td class="ox">O</td><td class="ox">O</td></tr>
-  <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원(처리한 사람과 오늘 휴직 중인 사람 제외). 제목은 "연차 사용 금지 기간 추가 · 내용 변경 · 삭제"이고, 변경은 이름만 바꾸든 기간을 바꾸든 "내용 변경"이다(<code>AnnouncementMailTemplates.blackoutTitle</code>). 변경 메일의 이름·기간 칸은 바뀐 값만 "전 → 후"로 쓴다(예: "테스트 1234 → 연말", "2027-01-06 → 2026-12-31")</td><td class="ox">O</td><td class="ox">O</td></tr>
+  <tr><td>금지 기간 등록·수정·삭제</td><td><code>BLACKOUT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 전 직원(처리한 사람과 오늘 휴직 중인 사람 제외). 제목은 "연차 사용 금지 기간 추가 · 내용 변경 · 삭제"이고, 변경은 이름만 바꾸든 기간을 바꾸든 "내용 변경"이다(<code>AnnouncementMailTemplates.blackoutTitle</code>). 변경 메일의 이름·기간 칸은 바뀐 값만 "전 → 후"로 쓴다(예: "테스트 1234 → 연말", "2027-01-06 → 2026-12-31"). 하루와 여러 날이 섞이면 하루 쪽도 "시작 ~ 끝"으로 쓴다. 이름은 앞뒤 공백을 지워 저장하므로(<code>BlackoutPeriod</code>) 공백만 바꾼 저장은 바뀐 것이 없어 안내가 나가지 않는다</td><td class="ox">O</td><td class="ox">O</td></tr>
   <tr><td>일정 등록·수정·삭제</td><td><code>CALENDAR_EVENT_CREATED</code> / <code>_UPDATED</code> / <code>_DELETED</code> → 참석 대상(없으면 일정 범위의 직원), 처리한 사람과 오늘 휴직 중인 사람 제외</td><td class="ox">O</td><td class="ox">사용자 선택에 따라 다름</td></tr>
   <tr><td>팀장 교체</td><td><code>LEAD_CHANGED</code> → 그 부서 재직자와 새·기존 팀장</td><td class="ox">O</td><td class="ox">X</td></tr>
   <tr><td>백업 실패·복원</td><td><code>BACKUP_FAILED</code> → 인사관리자·시스템관리자, <code>BACKUP_RESTORED</code> → 인사관리자, <code>DATA_RESTORED</code> → 전 직원</td><td class="ox">O</td><td class="ox">O</td></tr>
@@ -4341,8 +4341,8 @@ docker compose -f docker-compose.prod.yml logs --tail=50 backend   # "Started Le
 <ul class="one">
   <li><code>AuditAspect</code> 가 HTTP 요청마다 자동으로 남긴다.</li>
   <li>서비스가 특정 사건을 직접 남긴다.</li>
-  <li>둘 다 해당하면 두 건이 남는다. 예: 인사관리자가 본인 휴가를 승인하면 "휴가 승인"과 "자가 승인".</li>
-  <li>예외: 서비스 줄이 요청의 결과를 모두 적는 강제 취소(휴가 강제 취소, 확정된 휴직 취소)와 자가 승인(휴가·휴직·포상)은 서비스 줄("강제 취소: {요약} / 사유: {사유}", "자가 승인: {요약}" 등) 한 건만 남는다. 서비스가 커밋 뒤 그 줄을 남기면서 요청 속성에 표시(<code>AuditRequestLine.replacedByService</code>)를 붙이고, <code>AuditAspect</code> 는 표시가 있는 요청이 성공하면 요청 줄("휴가 취소", "확정된 휴직 취소", "휴가 승인" 등)을 쓰지 않는다. 요청이 실패하면 표시와 상관없이 요청 줄에 실패 사유가 남는다.</li>
+  <li>둘 다 해당하면 두 건이 남는다. 예: 인사관리자가 본인 휴가를 직접 등록하면 "휴가 직접 등록"(요청 줄)과 "본인 휴가 강제 등록"(서비스 줄).</li>
+  <li>예외: 서비스 줄이 요청의 결과를 모두 적는 강제 취소(휴가 강제 취소, 확정된 휴직 취소)와 자가 승인(휴가·휴직·포상)은 서비스 줄("강제 취소: {요약} / 사유: {사유}", "자가 승인: {요약}" 등) 한 건만 남는다. 서비스가 커밋 뒤 그 줄을 남기면서 요청 속성에 표시(<code>AuditRequestLine.replacedByService</code>)를 붙이고, <code>AuditAspect</code> 는 표시가 있는 요청이 성공하면 요청 줄("휴가 취소", "확정된 휴직 취소", "휴가 승인" 등)을 쓰지 않는다. 서비스 줄 저장이 실패하면(<code>AuditService.record</code> 가 false) 표시를 붙이지 않아 요청 줄이 그대로 남는다. 요청이 실패하면 표시와 상관없이 요청 줄에 실패 사유가 남는다.</li>
 </ul>
 <details class="more">
 <summary>기록 규칙 자세히(대상 요청, 성공·실패, 저장, 암호화, 조회)</summary>

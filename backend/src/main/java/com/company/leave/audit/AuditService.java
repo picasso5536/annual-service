@@ -74,8 +74,10 @@ public class AuditService {
     /**
      * 현재 인증 사용자를 actor로 감사 로그를 기록.
      * 실패 이벤트도 남길 수 있도록 별도 트랜잭션(REQUIRES_NEW)으로 커밋한다. 저장이 실패해도 던지지 않는다({@link #saveSafely}).
+     *
+     * @return 저장했으면 true(요청 줄을 대신하는 서비스 줄은 true 일 때만 대신한다고 표시한다)
      */
-    public void record(String action, String entityType, String entityId,
+    public boolean record(String action, String entityType, String entityId,
                        String detail, boolean success) {
         Long actorId = null;
         String actorName = "SYSTEM";
@@ -86,13 +88,13 @@ public class AuditService {
         } catch (RuntimeException ignored) {
             // 인증 컨텍스트가 없는 경우(배치/로그인 이전) SYSTEM 으로 기록
         }
-        saveSafely(actorId, actorName, action, entityType, entityId, detail, success);
+        return saveSafely(actorId, actorName, action, entityType, entityId, detail, success);
     }
 
-    /** actor를 명시적으로 지정해 기록 (예: 로그인 성공/실패). 저장이 실패해도 던지지 않는다({@link #saveSafely}). */
-    public void record(Long actorId, String actorName, String action, String entityType,
+    /** actor를 명시적으로 지정해 기록 (예: 로그인 성공/실패). 저장이 실패해도 던지지 않는다({@link #saveSafely}). 저장했으면 true */
+    public boolean record(Long actorId, String actorName, String action, String entityType,
                        String entityId, String detail, boolean success) {
-        saveSafely(actorId, actorName, action, entityType, entityId, detail, success);
+        return saveSafely(actorId, actorName, action, entityType, entityId, detail, success);
     }
 
     /**
@@ -103,15 +105,17 @@ public class AuditService {
      * UnexpectedRollbackException 이 난다. 커밋 때 나는 예외도 여기서 잡힌다.
      * <p>서버 로그에는 동작·대상 종류와 예외 클래스 이름만 남긴다. 처리자 이름·상세(개인정보)와 예외 원문(SQL·표 이름)은 넣지 않는다.
      */
-    private void saveSafely(Long actorId, String actorName, String action, String entityType,
+    private boolean saveSafely(Long actorId, String actorName, String action, String entityType,
                             String entityId, String detail, boolean success) {
         try {
             writeTx.executeWithoutResult(status ->
                     save(actorId, actorName, action, entityType, entityId, detail, success));
+            return true;
         } catch (RuntimeException ex) {
             log.warn("[이벤트 로그] 기록을 저장하지 못했습니다(요청은 그대로 진행): 동작={}, 대상={}, 오류={}",
                     fit(action, AuditLog.ACTION_LENGTH, ""), fit(entityType, AuditLog.ENTITY_TYPE_LENGTH, ""),
                     ex.getClass().getName());
+            return false;
         }
     }
 

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -233,6 +234,7 @@ class AwardServiceTest {
         AwardDtos.Award applied = service.apply(11L, new AwardDtos.ApplyRequest(1L, null));
         MockHttpServletRequest http =
                 new MockHttpServletRequest("POST", "/api/awards/1/approve");
+        when(auditService.record(anyString(), anyString(), anyString(), anyString(), anyBoolean())).thenReturn(true);
         RequestContextHolder.setRequestAttributes(
                 new ServletRequestAttributes(http));
 
