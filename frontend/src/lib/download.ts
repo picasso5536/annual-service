@@ -67,12 +67,31 @@ async function save(res: Response, fileName: string, failMessage: string): Promi
   const href = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
   a.href = href;
-  a.download = fileName;
+  // 서버가 정한 이름(예: 연차_사용현황_2026_20261127.xlsx)이 있으면 그것으로, 없으면 화면이 넘긴 이름으로 저장한다
+  a.download = serverFileName(res) ?? fileName;
   // 일부 브라우저는 문서에 붙인 링크만 내려받고, 바로 해제하면 받기 전에 사라진다
   document.body.appendChild(a);
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
+
+/**
+ * 응답 머리글 Content-Disposition 의 파일 이름. 한글 이름(filename*=UTF-8'')을 먼저, 없으면 filename="…" 을 쓴다.
+ * 머리글이 없거나 읽을 수 없으면 null.
+ */
+function serverFileName(res: Response): string | null {
+  const header = res.headers.get("Content-Disposition");
+  if (!header) return null;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.trim());
+    } catch {
+      // 잘못 인코딩된 이름이면 아래 filename 으로
+    }
+  }
+  return /filename="([^"]+)"/i.exec(header)?.[1] ?? null;
 }
 
 function readCookie(name: string): string | null {

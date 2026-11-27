@@ -185,8 +185,9 @@ class SystemAdminManagementAccessTest {
     void systemAdminCanDownloadReport() throws Exception {
         // given: 2027년 전체(부서·사용자 선택 없음) 보고서 파일
         when(reports.exportUsage(2027, List.of(), List.of(), ReportScope.ALL)).thenReturn(new byte[] {1, 2, 3});
-        // given: 파일 이름 "연차_사용현황_연도.xlsx"(받은 양식 이름) 를 한글이 깨지지 않게 filename*=UTF-8 로
-        String fileName = "연차_사용현황_2027.xlsx";
+        // given: 파일 이름 "연차_사용현황_연도_내려받은날.xlsx" 를 한글이 깨지지 않게 filename*=UTF-8 로
+        // (날짜 부분은 ReportControllerFileNameTest 가 고정 시계로 본다)
+        String fileName = "연차_사용현황_2027_";
         // when & then: 내려받기가 200 이고 UTF-8 로 인코딩한 파일 이름이 담긴다
         mvc.perform(post("/api/reports/leave-usage/export").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"year\":2027,\"reason\":\"연말 점검\"}"))

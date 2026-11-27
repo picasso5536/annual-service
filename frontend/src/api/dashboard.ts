@@ -92,6 +92,7 @@ export const reportApi = {
   /**
    * 연차현황표 엑셀(비밀번호를 건 파일). 부서·사용자를 고르면 그 대상만(둘을 합침), 아무것도 고르지 않으면 전체.
    * 비밀번호는 메일로만 오고, 메일이 실패하면 파일도 오지 않는다.
+   * 저장 이름은 서버가 정한 "연차_사용현황_연도_내려받은날.xlsx"(Content-Disposition)이고, 아래 이름은 머리글이 없을 때만 쓴다.
    */
   usageExport: (body: UsageExportBody) =>
     downloadPost(
