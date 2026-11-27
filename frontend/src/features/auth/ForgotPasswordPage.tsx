@@ -50,8 +50,8 @@ export default function ForgotPasswordPage() {
         <CardContent className="space-y-4">
           {done ? (
             <p className="text-sm leading-relaxed">
-              입력한 이메일이 등록되어 있으면 비밀번호 재설정 링크를 보냈습니다. 메일함(스팸함 포함)을
-              확인하세요. 링크는 30분 동안 한 번만 사용할 수 있습니다.
+              비밀번호 재설정 링크를 보냈습니다. 메일함(스팸함 포함)을 확인하세요. (등록된 이메일이 아니면 링크가 가지
+              않습니다. 링크는 30분 동안 한 번만 쓸 수 있습니다.)
             </p>
           ) : (
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>

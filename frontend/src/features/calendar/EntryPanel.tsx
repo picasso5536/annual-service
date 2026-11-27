@@ -165,15 +165,8 @@ export function SelectionPeriod({
   /** 고르는 방법 안내 문구를 숨긴다(일정 추가) */
   hideHint?: boolean;
 }) {
-  const hint = hideHint
-    ? null
-    : single
-    ? sheet
-      ? "하루만 고릅니다."
-      : "하루만 고릅니다. 다른 날짜를 누르면 그 날로 바뀝니다."
-    : sheet
-      ? null
-      : "달력에서 날짜를 누를 때마다 넣고 뺍니다. Shift+클릭은 앞서 누른 날부터 그 날까지 한 번에 고릅니다.";
+  // 하루만 고르는 종류(반차·시간차)에는 안내를 두지 않는다(2026-11-27 UI 테스트 S05-14)
+  const hint = hideHint || single || sheet ? null : "달력을 보고 날짜를 고르세요.";
   return (
     <div className="space-y-2">
       <Label>

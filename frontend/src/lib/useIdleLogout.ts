@@ -22,7 +22,7 @@ export const IDLE_WARNING_SECONDS = 60;
 /** 자동 로그아웃까지 남은 초. 상단 타이머와 안내 창이 함께 본다(꺼져 있으면 null) */
 export const useIdleCountdown = create<{ secondsLeft: number | null }>(() => ({ secondsLeft: null }));
 
-export const IDLE_LOGOUT_NOTICE = "오랫동안 사용하지 않아 자동으로 로그아웃되었습니다. 다시 로그인해 주세요.";
+export const IDLE_LOGOUT_NOTICE = "장기간 움직임이 없어 자동으로 로그아웃되었습니다. 다시 로그인해 주세요.";
 
 function readShared(key: string): number {
   try {

@@ -132,6 +132,15 @@ export default function BlackoutSaveDialog({
   });
 
   const affectedCount = impact?.affected.length ?? 0;
+  const rejectCount = impact?.affected.filter((a) => a.action === "REJECT").length ?? 0;
+  const cancelCount = impact?.affected.filter((a) => a.action === "CANCEL").length ?? 0;
+  // 표에는 반려될 결재 대기와 취소될 승인 휴가가 함께 나올 수 있어, 둘 다 있으면 "처리(반려·취소)"로 쓴다
+  const affectedTitle =
+    cancelCount === 0
+      ? "자동으로 반려되는 휴가"
+      : rejectCount === 0
+        ? "자동으로 취소되는 휴가"
+        : "자동으로 처리(반려·취소)되는 휴가";
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -202,11 +211,10 @@ export default function BlackoutSaveDialog({
 
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">
-                저장하면 처리되는 휴가 {affectedCount}건
+                {affectedTitle} {affectedCount}건
                 {affectedCount > 0 && (
                   <span className="ml-2 font-normal text-muted-foreground">
-                    (자동 반려 {impact.affected.filter((a) => a.action === "REJECT").length}건 · 자동 취소{" "}
-                    {impact.affected.filter((a) => a.action === "CANCEL").length}건)
+                    (자동 반려 {rejectCount}건 · 자동 취소 {cancelCount}건)
                   </span>
                 )}
               </h3>
@@ -235,7 +243,7 @@ export default function BlackoutSaveDialog({
                     이전 정책으로 유지된 휴가는 그대로 남아 있습니다. 취소가 필요하면 관리자가 직접 취소해 주세요.
                   </p>
                 ) : (
-                  <h3 className="text-sm font-semibold">그대로 유지되는 휴가 {impact.kept.length}건</h3>
+                  <h3 className="text-sm font-semibold">블랙아웃 기간과 상관없이 유지되는 휴가 {impact.kept.length}건</h3>
                 )}
                 <ImpactTable items={impact.kept} />
               </section>

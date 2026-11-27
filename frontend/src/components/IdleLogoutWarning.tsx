@@ -19,7 +19,6 @@ export default function IdleLogoutWarning({ timeoutSeconds }: { timeoutSeconds: 
   useIdleLogout(timeoutSeconds);
   const secondsLeft = useIdleCountdown((s) => s.secondsLeft);
   if (secondsLeft == null || secondsLeft > IDLE_WARNING_SECONDS) return null;
-  const minutes = Math.round((timeoutSeconds ?? 0) / 60);
 
   return (
     // 버튼·바깥을 누르는 것 자체가 입력이라 안내가 사라진다
@@ -31,8 +30,8 @@ export default function IdleLogoutWarning({ timeoutSeconds }: { timeoutSeconds: 
             곧 자동으로 로그아웃됩니다
           </DialogTitle>
           <DialogDescription>
-            {minutes}분 동안 사용하지 않아 <strong className="text-foreground">{secondsLeft}초</strong> 뒤 로그아웃됩니다.
-            저장하지 않은 입력은 사라집니다.
+            일정 시간 동안 움직임이 없어 <strong className="text-foreground">{secondsLeft}초</strong> 뒤 자동으로
+            로그아웃됩니다. (계속하려면 화면을 클릭하세요.)
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

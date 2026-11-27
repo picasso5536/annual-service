@@ -239,7 +239,7 @@ export function AwardApplyDialog({ onClose, onApplied }: { onClose: () => void; 
           <DialogTitle>포상휴가 신청</DialogTitle>
           <DialogDescription>
             {settings?.autoApprove
-              ? "자동 승인이 켜져 있어 신청하면 바로 승인됩니다. 같은 항목은 연차 기간에 한 번만 바로 승인되고, 그다음은 인사관리자가 결재합니다."
+              ? "자동 승인이 켜져 있습니다. 같은 항목의 포상은 연차 기간 동안 한 번만 자동 승인되고, 다음 신청부터는 인사관리자가 직접 결재합니다."
               : "인사관리자가 결재하면 그 일수가 지금 연차 기간 잔여에 더해집니다."}
           </DialogDescription>
         </DialogHeader>

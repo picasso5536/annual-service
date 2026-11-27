@@ -613,7 +613,7 @@ function EmployeeDialog({
       lines.push(`권한: ${after}`);
     }
     if (teamLead) {
-      lines.push(`맡을 부서: ${form.departmentIds.map((id) => departmentPath(id)).join(", ")}`);
+      lines.push(`담당 부서: ${form.departmentIds.map((id) => departmentPath(id)).join(", ")}`);
     } else if (hrOnly) {
       lines.push(`소속: ${topDepartment?.name ?? "최상위 부서"} (인사관리자는 회사 전체 소속)`);
     }
@@ -685,7 +685,7 @@ function EmployeeDialog({
             <Field id="employee-department" label="부서">
               <Input id="employee-department" value={topDepartment?.name ?? "최상위 부서"} disabled />
               <p className="text-xs text-muted-foreground">
-                인사관리자는 회사 전체 소속으로 표시되어있습니다. 팀 소속을 정하고싶다면 팀장 권한을 부임하여 맡을 팀을
+                인사관리자는 회사 전체 소속으로 표시되어 있습니다. 팀 소속을 정하고 싶다면 팀장 권한을 부임하여 담당 부서를
                 선택하세요.
               </p>
             </Field>
@@ -752,8 +752,8 @@ function EmployeeDialog({
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
-              둘 다 고를 수 있고, 고르지 않으면 사원입니다. 인사관리자는 회사 전체 권한이고 소속도 최상위 부서입니다(팀장을
-              겸하면 맡은 팀). 팀장은 아래에서 고른 부서를 맡습니다.
+              인사관리자와 팀장, 두 권한을 함께 가질 수 있습니다(고르지 않으면 사원입니다). 인사관리자만 고르면 최상위
+              부서 소속이 되고, 인사관리자와 팀장을 함께 고르면 담당 부서 소속이 됩니다.
             </p>
           )}
           <div className="flex flex-wrap gap-2" role="group" aria-label="권한">
@@ -793,12 +793,12 @@ function EmployeeDialog({
 
         {teamLead && (
           <div className="space-y-2">
-            <Label>맡을 부서</Label>
+            <Label>담당 부서</Label>
             <p className="text-xs text-muted-foreground">
-              여러 개를 고를 수 있고, 고른 부서 모두에 소속됩니다. 한 부서에는 팀장을 한 명만 둘 수 있어, 팀장이 있는
-              부서를 고르면 저장할 때 교체를 확인합니다.
+              여러 부서를 한 번에 담당할 수 있고, 여러 부서를 담당하면 가장 상위 부서를 기본 소속으로 봅니다. 한 부서에는
+              팀장을 한 명만 둘 수 있어, 팀장이 있는 부서를 고르면 저장할 때 교체를 확인합니다.
             </p>
-            <div className="max-h-48 overflow-y-auto rounded-md border p-2" role="group" aria-label="맡을 부서">
+            <div className="max-h-48 overflow-y-auto rounded-md border p-2" role="group" aria-label="담당 부서">
               {departments.map((d) => (
                 <label
                   key={d.id}

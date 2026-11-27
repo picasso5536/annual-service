@@ -67,7 +67,7 @@ export type DateSelection = string[];
 
 export type ToggleResult = { ok: true; dates: DateSelection } | { ok: false; message: string };
 
-export const NOT_WORKDAY_MESSAGE = "휴가는 근무일만 고를 수 있습니다(주말·공휴일 제외).";
+export const NOT_WORKDAY_MESSAGE = "주말과 공휴일에는 휴가를 신청할 수 없습니다.";
 export const PARTIAL_ONE_DAY_MESSAGE = "반차·시간차는 하루만 신청할 수 있습니다.";
 
 /**
