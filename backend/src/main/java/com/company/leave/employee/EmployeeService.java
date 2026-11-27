@@ -222,6 +222,10 @@ public class EmployeeService {
                     employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
         }
         validateEmailUnique(req.email(), null);
+        if (active) {
+            // 퇴사자로 등록하는 줄은 그 번호를 쓰는 사람이 아니므로 보지 않는다(복원할 때 본다)
+            validatePhoneUnique(req.phone(), null);
+        }
 
         // 초기 비밀번호는 서버가 생성해 메일로만 전달(관리자는 값을 알 수 없음) → 첫 로그인 시 변경 강제
         String temporaryPassword = temporaryPasswordGenerator.generate();
@@ -281,6 +285,9 @@ public class EmployeeService {
         }
         if (!system) {
             validateEmailUnique(req.email(), id);
+        }
+        if (employee.isActive()) {
+            validatePhoneUniqueIfChanged(employee, req.phone());
         }
         // 관리 전용 계정은 팀장 줄을 두지 않는다(소속 부서 하나만)
         List<Department> departments = system
@@ -400,6 +407,9 @@ public class EmployeeService {
             employeeRepository.lockForUserCreation();
             licenseService.checkUserQuota(employeeRepository.countByStatusAndSystemAccountFalse(EmployeeStatus.ACTIVE));
         }
+        if (phoneUsedByOtherActive(employee.getPhone(), id)) {
+            throw new BusinessException(ErrorCode.PHONE_DUPLICATED, REACTIVATE_PHONE_DUPLICATED);
+        }
         employee.reactivate();
         if (!employee.isSystemAccount()) {
             eventPublisher.publishEvent(new EmployeeReactivatedEvent(id));
@@ -484,6 +494,7 @@ public class EmployeeService {
     public EmployeeResponse updateMyProfile(Long employeeId, EmployeeRequests.UpdateMyProfile req) {
         Employee employee = getEntity(employeeId);
         // 직급은 바꾸지 않는다(인사관리자만 부여, 2026-10-27 사용자 결정)
+        validatePhoneUniqueIfChanged(employee, req.phone());
         employee.updateProfile(req.name(), PhoneNumbers.normalize(req.phone()));
         return EmployeeResponse.from(employee);
     }
@@ -699,6 +710,41 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
         }
     }
+
+    /**
+     * 전화번호는 재직 중인 사람끼리 겹치지 않는다(UI 테스트 S03-03 사용자 요청: 현실에서도 같은 번호를 둘이 쓰지 않는다).
+     * 숫자만 뽑아 비교하므로 하이픈 위치만 다른 번호도 같은 번호다. 빈 번호는 보지 않는다. 퇴사자가 쓰던 번호는 막지 않는다
+     * (번호는 다시 다른 사람에게 갈 수 있다). 전화번호는 암호문 칸이라 재직자 번호를 불러와 자바에서 비교한다.
+     * 다른 사람의 이름은 알려 주지 않는다.
+     */
+    private void validatePhoneUnique(String phone, Long selfId) {
+        if (phoneUsedByOtherActive(phone, selfId)) {
+            throw new BusinessException(ErrorCode.PHONE_DUPLICATED);
+        }
+    }
+
+    /**
+     * 수정·내 정보 수정: 번호가 바뀔 때만 검사한다. 예전부터 다른 재직자와 같은 번호였던 사람이 이름 같은 다른 칸만 고칠 때
+     * 막히지 않게 한다(하이픈 위치만 바뀐 것도 같은 번호로 본다).
+     */
+    private void validatePhoneUniqueIfChanged(Employee employee, String newPhone) {
+        if (!PhoneNumbers.digits(newPhone).equals(PhoneNumbers.digits(employee.getPhone()))) {
+            validatePhoneUnique(newPhone, employee.getId());
+        }
+    }
+
+    /** selfId 를 뺀 재직자 중에 숫자가 같은 번호를 쓰는 사람이 있는지. 빈 번호는 늘 false */
+    private boolean phoneUsedByOtherActive(String phone, Long selfId) {
+        String digits = PhoneNumbers.digits(phone);
+        if (digits.isEmpty()) {
+            return false;
+        }
+        return employeeRepository.findTextsByStatus(EmployeeStatus.ACTIVE).stream()
+                .anyMatch(t -> !t.id().equals(selfId) && digits.equals(PhoneNumbers.digits(t.phone())));
+    }
+
+    static final String REACTIVATE_PHONE_DUPLICATED =
+            "이 사용자의 전화번호를 이미 다른 재직 중인 사용자가 쓰고 있습니다. 사용자 수정에서 전화번호를 바꾸거나 비운 뒤 복원해 주세요.";
 
     /** 신규 사용자 생성 이벤트 (연차 초기 부여 트리거). */
     public record EmployeeCreatedEvent(Long employeeId) {

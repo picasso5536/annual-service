@@ -48,6 +48,14 @@ public final class PhoneNumbers {
         return value;
     }
 
+    /**
+     * 비교용으로 숫자만 뽑은 번호("010-1234-5678" → "01012345678"). 하이픈·공백처럼 숫자가 아닌 글자는 모두 뺀다.
+     * null·빈 값이나 숫자가 하나도 없으면 빈 문자열. 전화번호 중복 검사가 이 값으로 같은 번호인지 본다.
+     */
+    public static String digits(String value) {
+        return value == null ? "" : value.replaceAll("\\D", "");
+    }
+
     private static String join(String digits, int first, int second) {
         return digits.substring(0, first) + "-" + digits.substring(first, second) + "-" + digits.substring(second);
     }

@@ -492,6 +492,27 @@ class EmployeeExcelServiceImportTest {
         assertThat(req.hireDate()).isEqualTo(LocalDate.of(2024, 3, 2));
     }
 
+    // 전화번호는 재직자끼리 겹치지 않는다(UI 테스트 S03-03). 같은 파일의 두 줄이 같은 번호면 어느 줄과 겹쳤는지 행 번호로 알린다.
+    // 하이픈 위치만 다른 것도 같은 번호이고, 앞줄이 저장된 뒤라 뒷줄만 오류다.
+    @Test
+    @DisplayName("파일 안에서 전화번호가 같은 뒷줄은 앞줄 행 번호와 함께 오류로 알린다")
+    void reportsLaterRowWithSamePhoneInFile() throws IOException {
+        // given: 2행과 3행이 하이픈만 다른 같은 번호
+        byte[] file = workbookBytes(NEW_HEADERS,
+                new String[] {"kim@company.com", "김철수", "개발팀", "", "010-1234-5678", "2024-03-02", ""},
+                new String[] {"lee@company.com", "이영희", "개발팀", "", "01012345678", "2024-03-02", ""});
+
+        // when: 일괄 등록
+        EmployeeExcelService.ImportResult result = excelService.importFrom(ACTOR_ID, new ByteArrayInputStream(file));
+
+        // then: 2행만 등록, 3행은 "3행: 2행과 전화번호가 같습니다…"
+        assertThat(result.created()).isEqualTo(1);
+        assertThat(result.errors()).containsExactly(
+                "3행: 2행과 전화번호가 같습니다. 전화번호는 재직 중인 사람마다 달라야 합니다.");
+        assertThat(createRequests()).singleElement().extracting(EmployeeRequests.Create::email)
+                .isEqualTo("kim@company.com");
+    }
+
     private List<EmployeeRequests.Create> createRequests() {
         ArgumentCaptor<EmployeeRequests.Create> captor = ArgumentCaptor.forClass(EmployeeRequests.Create.class);
         verify(employeeService, org.mockito.Mockito.atLeastOnce()).create(captor.capture());
