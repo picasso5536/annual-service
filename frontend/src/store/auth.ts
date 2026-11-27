@@ -83,7 +83,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await authApi.logout();
     } finally {
-      set({ user: null });
+      // 로그아웃 응답보다 이 탭의 실시간 연결에 온 "signed-out" 확인이 먼저 끝나 "다른 곳에서 로그아웃" 안내가 붙었어도 지운다
+      set({ user: null, signedOutNotice: null });
       await authApi.csrf().catch(() => undefined);
     }
   },

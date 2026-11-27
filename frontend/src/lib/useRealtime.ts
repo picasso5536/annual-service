@@ -14,6 +14,13 @@ const REFRESH_MIN_GAP_MS = 2_000;
 const RETRY_MS = 10_000;
 
 /**
+ * "signed-out" 신호를 받고 확인해 보니 로그인이 끊겼을 때 로그인 화면에 보이는 안내. 서버는 이유를 싣지 않으므로
+ * (다른 곳의 로그아웃·비밀번호 변경·재설정, 퇴사 처리, 휴직 시작 등) 어느 경우에도 맞는 문장으로 둔다.
+ */
+export const SIGNED_OUT_ELSEWHERE_NOTICE =
+  "다른 곳에서 로그아웃되었거나 계정 상태가 바뀌어 로그아웃되었습니다. 다시 로그인해 주세요.";
+
+/**
  * 실시간 갱신(SSE, GET /api/realtime). 누가 데이터를 바꾸면 서버가 "바뀜" 신호만 보내고,
  * 이 탭은 지금 화면에 떠 있는 데이터만 다시 불러온다(TanStack Query invalidate → 보이는 쿼리만 다시 요청).
  *
@@ -25,7 +32,8 @@ const RETRY_MS = 10_000;
  * - 연결이 끊겼다 붙으면(서버 재시작, 30분마다 다시 연결) 놓친 신호가 있을 수 있어 한 번 새로 불러온다.
  * - 로그인이 끊겨 연결이 거절되면 로그인 화면으로 보낸다.
  * - 다른 곳에서 로그아웃(모든 기기)·비밀번호 변경·퇴사 처리로 로그인이 끊기면 서버가 "signed-out" 을 보낸다.
- *   로그인 상태를 바로 확인해 끊겼으면 로그인 화면으로, 아직 살아 있으면 다시 연결한다.
+ *   로그인 상태를 바로 확인해 끊겼으면 로그인 화면으로({@link SIGNED_OUT_ELSEWHERE_NOTICE} 안내), 아직 살아 있으면 다시 연결한다.
+ *   그 밖의 401(세션 만료로 연결 거절 등)은 안내 없이 로그인 화면으로 간다.
  *   비밀번호를 바꾼 그 브라우저(남긴 세션)의 연결에는 서버가 보내지 않는다.
  * - 한 사람의 연결은 10개까지다. 넘으면 서버가 가장 오래된 연결에 "replaced" 를 보내고 닫는다.
  *   그 탭은 다시 연결하지 않고 있다가, 다시 보일 때 연결해 한 번 새로 불러온다.
@@ -63,8 +71,9 @@ export function useRealtime(enabled: boolean) {
       source = null;
     };
 
-    // 서버가 연결을 거절했다(로그아웃됨·점검 중 등): 로그인 상태를 확인하고 다시 연결
-    const retryLater = (delay = RETRY_MS) => {
+    // 서버가 연결을 거절했다(로그아웃됨·점검 중 등): 로그인 상태를 확인하고 다시 연결.
+    // signedOut 은 서버의 "signed-out" 신호로 확인하는 경우다. 그때 끊겼으면 로그인 화면에 이유를 알린다
+    const retryLater = (delay = RETRY_MS, signedOut = false) => {
       clearTimeout(retryTimer);
       retryTimer = setTimeout(async () => {
         if (stopped) return;
@@ -75,9 +84,14 @@ export function useRealtime(enabled: boolean) {
           if (axios.isAxiosError(err) && err.response?.status === 401) {
             // 로그인이 끊겨 저장할 수 없으니 "저장하시겠습니까?"는 묻지 않는다
             useUnsavedChangesStore.getState().discardAll();
-            useAuthStore.setState({ user: null }); // → 로그인 화면(돌아올 주소 기억)
+            // → 로그인 화면(돌아올 주소 기억). 이 탭이 이미 로그인 상태를 지웠으면(이 탭의 로그아웃·처음 관리 계정 변경)
+            // 그쪽 안내를 따르고 덧붙이지 않는다
+            useAuthStore.setState((s) => ({
+              user: null,
+              ...(signedOut && !stopped && s.user ? { signedOutNotice: SIGNED_OUT_ELSEWHERE_NOTICE } : {}),
+            }));
           } else {
-            retryLater();
+            retryLater(RETRY_MS, signedOut);
           }
         }
       }, delay);
@@ -114,7 +128,7 @@ export function useRealtime(enabled: boolean) {
         es.close();
         if (source === es) source = null;
         missed = true;
-        retryLater(0);
+        retryLater(0, true);
       });
       es.onerror = () => {
         missed = true;
