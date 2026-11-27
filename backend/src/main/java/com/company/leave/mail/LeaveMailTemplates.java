@@ -67,11 +67,20 @@ public final class LeaveMailTemplates {
      * @param amount             일수·시간(예: "2일", "0.5일", "2시간"). 여러 건이면 합계
      * @param batch              묶음 신청이면 그 대화, 아니면 null
      * @param count              이 메일이 담은 신청 건수. 2건 이상이면 표에 "날짜·건수·합계" 줄을 쓴다
+     * @param directRegistered   인사관리자가 직접 등록한 휴가인지. true 면 사유 줄 이름이 "등록 사유"(그 휴가의 모든 메일)
      */
     public record Info(long requestId, long createdEpochMillis, String applicantName, String departmentName,
-                       String leaveLabel, String period, String amount, String reason, Batch batch, int count) {
+                       String leaveLabel, String period, String amount, String reason, Batch batch, int count,
+                       boolean directRegistered) {
 
-        /** 한 건, 묶음 아님. */
+        /** 직원이 신청한 휴가(직접 등록 아님). */
+        public Info(long requestId, long createdEpochMillis, String applicantName, String departmentName,
+                    String leaveLabel, String period, String amount, String reason, Batch batch, int count) {
+            this(requestId, createdEpochMillis, applicantName, departmentName, leaveLabel, period, amount, reason,
+                    batch, count, false);
+        }
+
+        /** 한 건, 묶음 아님, 직원이 신청한 휴가. */
         public Info(long requestId, long createdEpochMillis, String applicantName, String departmentName,
                     String leaveLabel, String period, String amount, String reason) {
             this(requestId, createdEpochMillis, applicantName, departmentName, leaveLabel, period, amount, reason,
@@ -81,7 +90,13 @@ public final class LeaveMailTemplates {
         /** 휴가 구분만 바꾼 정보(참조 안내에서 종류를 가릴 때). */
         public Info withLeaveLabel(String label) {
             return new Info(requestId, createdEpochMillis, applicantName, departmentName, label, period, amount,
-                    reason, batch, count);
+                    reason, batch, count, directRegistered);
+        }
+
+        /** 직접 등록한 휴가로 표시한 정보. */
+        public Info asDirectRegistered() {
+            return new Info(requestId, createdEpochMillis, applicantName, departmentName, leaveLabel, period, amount,
+                    reason, batch, count, true);
         }
     }
 
@@ -596,10 +611,15 @@ public final class LeaveMailTemplates {
      */
     private static Content content(String title, List<String> intro, Handler by, Info info, List<Row> extra,
                                    String status, String linkLabel, String baseUrl, String path) {
-        return content(title, intro, "처리자", by, info, REQUEST_REASON, extra, status, linkLabel, baseUrl, path);
+        return content(title, intro, "처리자", by, info, reasonLabel(info), extra, status, linkLabel, baseUrl, path);
     }
 
-    /** 사유 줄 이름: 직원이 낸 신청은 "신청 사유", 인사관리자 직접 등록 메일은 "등록 사유"(2026-11-27 UI 테스트 S06-13) */
+    /** 사유 줄 이름: 직접 등록한 휴가면 그 휴가의 모든 메일(취소·강제 취소 포함)에서 "등록 사유" */
+    private static String reasonLabel(Info info) {
+        return info.directRegistered() ? REGISTER_REASON : REQUEST_REASON;
+    }
+
+    /** 사유 줄 이름: 직원이 낸 신청은 "신청 사유", 인사관리자가 직접 등록한 휴가(Info.directRegistered)는 그 휴가의 모든 메일에서 "등록 사유" */
     private static final String REQUEST_REASON = "신청 사유";
     private static final String REGISTER_REASON = "등록 사유";
 

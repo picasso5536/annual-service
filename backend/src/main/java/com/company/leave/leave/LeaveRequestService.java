@@ -294,6 +294,8 @@ public class LeaveRequestService {
 
         LeaveRequest request = new LeaveRequest(employee, type, req.startDate(), req.endDate(), plan.days(),
                 plan.deduction(), plan.appliedYear(), req.reason());
+        // 뒤이은 취소·강제 취소 메일도 "등록 사유"로 쓰도록 직접 등록한 휴가임을 남긴다(V40)
+        request.markDirectRegistered();
         request.assignPeriods(plan.appliedYear(), plan.nextPeriodDeduction());
         SpecialLeaveRule specialRule = plan.specialRule();
         if (specialRule != null) {

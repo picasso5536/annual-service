@@ -193,6 +193,27 @@ class LeaveMailTemplatesTest {
     }
 
     /**
+     * 인사관리자가 직접 등록한 휴가는 등록 메일뿐 아니라 그 휴가의 뒤이은 메일(강제 취소·취소 승인 등)에서도 사유 줄을
+     * "등록 사유"로 쓴다(2026-11-27 사용자 결정, 재점검 B-L6, V40 direct_registered). 직원이 신청한 휴가는 "신청 사유".
+     */
+    @Test
+    @DisplayName("직접 등록한 휴가의 강제 취소 취소 승인 메일은 사유 줄이 등록 사유다")
+    void directRegisteredLeaveMailsUseRegisterReason() {
+        // given: 같은 휴가를 직접 등록한 것으로 표시한 정보
+        Info registered = info.asDirectRegistered();
+
+        // when: 강제 취소 메일과 취소 승인 메일을 만든다
+        Mail forced = LeaveMailTemplates.forceCancelled(registered, DOMAIN, BASE, hrHandler, "근태 정정");
+        Mail cancelApproved = LeaveMailTemplates.cancelApproved(registered, DOMAIN, BASE, hrHandler);
+
+        // then: 둘 다 "등록 사유", 직원이 신청한 같은 휴가의 강제 취소는 그대로 "신청 사유"
+        assertThat(forced.body()).contains("등록 사유: 결혼식").doesNotContain("신청 사유");
+        assertThat(cancelApproved.body()).contains("등록 사유: 결혼식").doesNotContain("신청 사유");
+        assertThat(LeaveMailTemplates.forceCancelled(info, DOMAIN, BASE, hrHandler, "근태 정정").body())
+                .contains("신청 사유: 결혼식");
+    }
+
+    /**
      * 본인이 하지 않은 반려·취소는 이유가 꼭 보여야 하고, 사유가 비면 빈 칸 대신 "미기재"로 쓴다.
      * 강제 취소·금지 기간 자동 취소·결재 대기 강제 취소의 문구는 정책 문서에 정한 그대로다(정책 5장). 금지 기간 자동 취소는
      * "담당자에게 문의" 대신 겹치지 않는 날에 다시 신청하라는 안내를 쓴다.

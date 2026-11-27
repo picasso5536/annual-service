@@ -603,7 +603,7 @@ public class LeaveMessenger {
                 + (r.getSpecialRuleName() != null ? " (" + r.getSpecialRuleName() + ")" : "");
         return new Info(r.getId() != null ? r.getId() : 0L, createdMillis(r), e.getName(),
                 e.getTeamNames(),
-                label, period, amount, r.getReason(), batch, count);
+                label, period, amount, r.getReason(), batch, count, r.isDirectRegistered());
     }
 
     /**

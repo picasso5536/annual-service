@@ -48,6 +48,20 @@ class LeaveRequestServiceForceRegisterTest extends LeaveDecisionFixture {
         verify(notificationService).notify(eq(7L), eq("LEAVE_APPROVED_INFO"), anyString(), anyString(), anyString());
     }
 
+    // 직접 등록한 휴가는 뒤이은 취소·강제 취소 메일도 "등록 사유"로 써야 하므로 행에 표시를 남긴다(V40, 2026-11-27 사용자 결정).
+    // 직원이 낸 신청에는 표시가 없어야 한다(자동 승인돼도 직원 신청이다).
+    @Test
+    @DisplayName("직접 등록한 휴가에만 직접 등록 표시가 남는다")
+    void onlyDirectRegistrationMarksLeave() {
+        // when: 인사관리자가 파트원의 지난 화요일을 등록하고, 파트원 본인은 다음 주를 신청
+        LeaveRequestDtos.Response registered = service.register(hrAdmin.getId(), registerForm(partMember, PAST_TUE));
+        LeaveRequestDtos.Response submitted = service.create(partMember.getId(), createForm());
+
+        // then: 등록한 휴가만 표시가 있다
+        assertThat(requests.get(registered.id()).isDirectRegistered()).isTrue();
+        assertThat(requests.get(submitted.id()).isDirectRegistered()).isFalse();
+    }
+
     // 강제 등록은 사용 통제(금지 기간·최소 사전 신청일)를 적용하지 않는다. 같은 조건의 직원 신청은 두 통제에 각각 막혀 대조가 된다.
     @Test
     @DisplayName("강제 등록은 블랙아웃과 사전 신청 기한을 적용하지 않는다")

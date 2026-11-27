@@ -123,6 +123,14 @@ public class LeaveRequest extends BaseTimeEntity {
     @Column(name = "auto_approved", nullable = false)
     private boolean autoApproved = false;
 
+    /**
+     * 인사관리자가 휴가 직접 등록으로 만든 휴가인지(V40). 이 휴가의 메일은 모두 사유 줄을 "등록 사유"로 쓴다.
+     * 자동 승인({@link #autoApproved})과는 다른 축이다: 이 값은 누가 만들었나, autoApproved 는 어떻게 승인됐나.
+     * V40 전에 만든 행은 알 수 없어 false 다.
+     */
+    @Column(name = "direct_registered", nullable = false)
+    private boolean directRegistered = false;
+
     @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "reject_reason", columnDefinition = "text")
     private String rejectReason;
@@ -156,6 +164,11 @@ public class LeaveRequest extends BaseTimeEntity {
         this.appliedYear = appliedYear;
         this.reason = reason;
         this.status = LeaveRequestStatus.PENDING;
+    }
+
+    /** 인사관리자 직접 등록으로 만든 휴가로 표시한다. */
+    public void markDirectRegistered() {
+        this.directRegistered = true;
     }
 
     /** 묶음 신청에 넣는다(저장해 ID 가 생긴 뒤). rootId 는 묶음의 첫 신청 ID. */
