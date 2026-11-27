@@ -66,7 +66,7 @@ export function BlackoutEntryPanel({ spans, variant = "floating", hidden, onChan
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            이 기간에는 연차를 신청할 수 없습니다. 겹치는 기존 휴가는 관리 › 블랙아웃의 "사용 금지 기간을 등록할 때 겹치는 기존 휴가" 설정대로 처리하며, 저장 전에
+            이 기간에는 연차를 신청할 수 없습니다. 겹치는 기존 휴가는 시스템 관리 › 연차 정책의 "금지 기간을 등록하면 겹치는 승인 휴가도 취소" 설정대로 처리하며, 저장 전에
             명단을 보여 드립니다.
           </p>
         </div>

@@ -8,11 +8,13 @@ export interface PageSection {
 }
 
 /**
- * 시스템 설정(/admin/policy?tab=). 휴가 종류·휴직 종류·포상 · 경조사 · 공가·블랙아웃은 운영 › 관리로 옮겼다
- * (2026-11-19 사용자 요청, MOVED_POLICY_TABS)
+ * 시스템 설정(/admin/policy?tab=). 휴가 종류·휴직 종류·포상 · 경조사 · 공가는 운영 › 관리로 옮겼다
+ * (2026-11-19 사용자 요청, MOVED_POLICY_TABS). 블랙아웃도 같은 날 옮겼다가 2026-11-27 사용자 요청(UI 테스트 S09-06)으로
+ * 다시 시스템 관리의 탭이 됐다(그동안의 주소 /admin/blackouts 는 App 이 이 탭으로 바꾼다)
  */
 export const POLICY_TABS: PageSection[] = [
   { value: "policy", label: "연차 정책" },
+  { value: "blackout", label: "블랙아웃" },
   { value: "positions", label: "직급" },
   { value: "holidays", label: "공휴일" },
   { value: "promotion", label: "촉진 · 미사용" },
@@ -24,8 +26,8 @@ export const POLICY_TABS: PageSection[] = [
 export const LEAVES_PATH = "/admin/leaves";
 /** 관리 › 휴직 관리(/admin/absences?tab=). 휴직 종류도 이 화면의 탭이다(2026-11-19 사용자 요청) */
 export const ABSENCES_PATH = "/admin/absences";
-/** 관리 › 블랙아웃 */
-export const BLACKOUTS_PATH = "/admin/blackouts";
+/** 시스템 관리 › 블랙아웃(2026-11-27 운영 › 관리에서 되돌림) */
+export const BLACKOUTS_PATH = "/admin/policy?tab=blackout";
 
 /**
  * 휴가 관리 화면의 탭. 휴가 종류·포상 · 경조사 · 공가는 인사관리자·시스템 관리자만, 휴가 목록(예전 결재 › 휴가 목록)은
@@ -55,12 +57,12 @@ export const ABSENCE_MANAGE_TABS: PageSection[] = [
  * 시스템 설정에서 운영 › 관리로 옮긴 탭(2026-11-19 사용자 요청)의 새 주소와 화면 이름. 키는 예전 시스템 설정 탭 값이다:
  * 예전 주소(/admin/policy?tab=types …, 알림·메일·즐겨찾기)를 새 주소로 바꿀 때 쓴다.
  * 같은 날 후속 요청으로 휴가 종류·포상 · 경조사 · 공가는 휴가 관리의 탭, 휴직 종류는 휴직 관리의 탭이 됐다.
+ * 블랙아웃(?tab=blackout)은 2026-11-27 다시 시스템 관리의 탭이 되어 여기서 뺐다.
  */
 export const MOVED_POLICY_TABS = {
   types: { to: LEAVES_PATH, label: "휴가 관리" },
   absence: { to: `${ABSENCES_PATH}?tab=types`, label: "휴직 관리" },
   rules: { to: `${LEAVES_PATH}?tab=rules`, label: "휴가 관리" },
-  blackout: { to: BLACKOUTS_PATH, label: "블랙아웃" },
 } as const satisfies Record<string, { to: string; label: string }>;
 
 type MovedPolicyTab = keyof typeof MOVED_POLICY_TABS;

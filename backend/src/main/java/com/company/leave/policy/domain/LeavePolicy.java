@@ -118,7 +118,7 @@ public class LeavePolicy extends BaseTimeEntity {
     @Column(name = "next_period_reservation_enabled", nullable = false)
     private boolean nextPeriodReservationEnabled = true;
 
-    /** 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식. 관리 › 블랙아웃 화면에서 고른다(2026-11-19, 예전엔 연차 정책 탭 5번 → 시스템 › 블랙아웃 탭) */
+    /** 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식. 시스템 관리 › 연차 정책 › 사용 통제의 스위치로 고른다(2026-11-27, 그 전엔 블랙아웃 화면의 라디오 카드) */
     @Enumerated(EnumType.STRING)
     @Column(name = "blackout_conflict_mode", nullable = false, length = 20)
     private BlackoutConflictMode blackoutConflictMode = BlackoutConflictMode.KEEP_APPROVED;

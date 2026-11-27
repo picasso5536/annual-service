@@ -1,14 +1,16 @@
-import { Award, Building2, CalendarDays, Clock, Database, FileText, Settings, Users, type LucideIcon } from "lucide-react";
+import { Award, Ban, Building2, CalendarDays, Clock, Database, FileText, Settings, Users, type LucideIcon } from "lucide-react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { POLICY_TABS, sectionOf } from "@/lib/pageSections";
 import { SecondNavTabs, SecondSidebar, type SecondNavSection } from "@/components/SecondSidebar";
 
 /**
  * 시스템 관리 각 탭의 아이콘과 설명(넓은 화면의 두 번째 사이드바·탭 제목). 순서·이름은 POLICY_TABS.
- * 휴가 종류·휴직 종류·포상 · 경조사 · 공가·블랙아웃은 운영 › 관리로 옮겼다(2026-11-19 사용자 요청: 휴가 관리·휴직 관리의 탭과 블랙아웃)
+ * 휴가 종류·휴직 종류·포상 · 경조사 · 공가는 운영 › 관리로 옮겼다(2026-11-19 사용자 요청: 휴가 관리·휴직 관리의 탭).
+ * 블랙아웃은 같은 날 관리로 옮겼다가 2026-11-27 사용자 요청으로 다시 이 "설정" 묶음의 탭이 됐다(연차 정책 다음)
  */
 const POLICY_TAB_META: Record<string, { icon: LucideIcon; description: string }> = {
   policy: { icon: FileText, description: "연차 운영 정책과 부여 기준, 사용 규칙을 설정합니다." },
+  blackout: { icon: Ban, description: "연차를 쓸 수 없는 기간을 정합니다." },
   positions: { icon: Award, description: "사용자 관리에서 고를 직급 목록을 관리합니다." },
   holidays: { icon: CalendarDays, description: "공휴일을 확인하고 공휴일 API 에서 받아옵니다." },
   promotion: { icon: Clock, description: "사용 기한이 다가오는데 남은 연차가 있는 직원에게 사용을 안내합니다. 직접 보내거나 자동 발송을 설정합니다." },

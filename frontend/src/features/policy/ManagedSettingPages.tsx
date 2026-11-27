@@ -11,12 +11,12 @@ import { useAuthStore } from "@/store/auth";
 import { DecisionDialog, type DecisionTarget } from "@/features/leave/ApprovalsPage";
 import LeaveListTab from "@/features/leave/LeaveListTab";
 import LeaveRegisterDialog from "@/features/leave/LeaveRegisterDialog";
-import { BlackoutTab, LeaveTypeTab, RulesTab } from "./PolicyPage";
+import { LeaveTypeTab, RulesTab } from "./PolicyPage";
 
 /**
  * 운영 › 관리의 설정 화면. 예전엔 시스템 설정의 탭이었고, 2026-11-19 사용자 요청으로 관리 두 번째 사이드바 "관리" 묶음의 화면이 됐다.
  * 같은 날 후속 요청으로 휴가 종류·포상 · 경조사 · 공가는 "휴가 관리" 한 화면의 탭(결재에 있던 휴가 목록도 함께)이 됐고,
- * 휴직 종류는 휴직 관리(AbsencesPage)의 탭이 됐다. 블랙아웃은 따로 둔다.
+ * 휴직 종류는 휴직 관리(AbsencesPage)의 탭이 됐다. 블랙아웃은 따로 두었다가 2026-11-27 다시 시스템 관리의 탭이 됐다(PolicyPage).
  * 내용은 시스템 설정 탭이던 컴포넌트를 그대로 쓴다. 예전 주소(/admin/policy?tab=types 등)는 PolicyPage 가, /admin/leave-types 등은 App 이 바꾼다.
  */
 
@@ -117,18 +117,5 @@ function LeaveListPanel({ active }: { active: boolean }) {
         />
       )}
     </>
-  );
-}
-
-/** 관리 › 블랙아웃(/admin/blackouts). 금지 기간 표 아래에 겹치는 기존 휴가 처리 방식 카드가 있다(BlackoutTab 안) */
-export function BlackoutsPage() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">블랙아웃</h1>
-        <p className="text-sm text-muted-foreground">연차를 쓸 수 없는 기간을 정합니다.</p>
-      </div>
-      <BlackoutTab />
-    </div>
   );
 }

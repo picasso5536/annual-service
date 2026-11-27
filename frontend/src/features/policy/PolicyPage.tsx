@@ -15,9 +15,7 @@ import {
   type LeaveTypeInput,
   type SpecialRule,
   type Blackout,
-  type BlackoutConflictMode,
   type PolicyInput,
-  BLACKOUT_CONFLICT_LABEL,
 } from "@/api/policy";
 import {
   ANNUAL_DEDUCTION_LABEL,
@@ -94,8 +92,8 @@ const DEDUCTION_MODE_DESC: Record<AnnualDeductionMode, string> = {
 };
 
 export default function PolicyPage() {
-  // 운영 › 관리로 옮긴 탭의 예전 주소(?tab=types|absence|rules|blackout, 알림·메일·즐겨찾기)는 새 화면으로 바꾼다
-  // (2026-11-19 사용자 요청). 방문 기록에는 예전 주소를 남기지 않는다
+  // 운영 › 관리로 옮긴 탭의 예전 주소(?tab=types|absence|rules, 알림·메일·즐겨찾기)는 새 화면으로 바꾼다
+  // (2026-11-19 사용자 요청). 방문 기록에는 예전 주소를 남기지 않는다. ?tab=blackout 은 2026-11-27 다시 이 화면의 탭이다
   const [params] = useSearchParams();
   const moved = movedPolicyTabPath(params.get("tab"));
   if (moved) return <Navigate to={moved} replace />;
@@ -126,6 +124,7 @@ function PolicyTabs() {
       </div>
       <Tabs value={tab}>
         {panel("policy", <PolicyTab />)}
+        {panel("blackout", <BlackoutTab />)}
         {panel("positions", <PositionTab />)}
         {panel("holidays", <HolidayTab />)}
         {panel("promotion", <PromotionTab />)}
@@ -376,7 +375,7 @@ function PolicyTab() {
         </p>
       </PolicyCard>
 
-      <PolicyCard step={4} title="사용 통제" desc="연차 신청 제한 및 사용 가능 인원을 설정합니다.">
+      <PolicyCard step={4} title="사용 통제" desc="연차 신청 제한, 사용 가능 인원과 금지 기간에 겹친 휴가 처리를 설정합니다.">
         <div className="grid gap-4 md:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="policy-min-team-staff">팀 최소 보류 인원</Label>
@@ -409,9 +408,27 @@ function PolicyTab() {
             </p>
           </div>
         </div>
+        {/* 금지 기간과 겹치는 기존 휴가 처리(BlackoutConflictMode). 예전 5번 상자 → 블랙아웃 화면의 라디오 카드(고르면 바로 저장)를 거쳐
+            2026-11-27 사용자 요청(UI 테스트 S09-06)으로 이 상자의 스위치가 됐다. 끄면 KEEP_APPROVED(기본), 켜면 CANCEL_ALL.
+            다른 칸과 같이 "정책 저장"으로 저장한다 */}
+        <div className="flex items-start justify-between gap-4 border-t pt-4">
+          <div className="space-y-1">
+            <Label htmlFor="policy-blackout-cancel-approved">금지 기간을 등록하면 겹치는 승인 휴가도 취소</Label>
+            <p id="policy-blackout-cancel-approved-desc" className="text-xs text-muted-foreground">
+              끄면(기본) 승인된 휴가는 그대로 두고, 켜면 승인된 휴가(취소 요청 중 포함)도 자동 취소하고 연차를 돌려줍니다.
+              결재 대기 휴가는 늘 자동 반려합니다. 경조사·공가처럼 금지 기간에도 신청할 수 있는 종류는 처리하지 않고,
+              처리된 휴가마다 당사자에게 메일과 알림이 갑니다. 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.
+            </p>
+          </div>
+          <Switch
+            id="policy-blackout-cancel-approved"
+            className="mt-0.5 shrink-0"
+            checked={form.blackoutConflictMode === "CANCEL_ALL"}
+            onCheckedChange={(on) => set("blackoutConflictMode", on ? "CANCEL_ALL" : "KEEP_APPROVED")}
+            aria-describedby="policy-blackout-cancel-approved-desc"
+          />
+        </div>
       </PolicyCard>
-      {/* 5번 "사용 금지 기간을 등록할 때 겹치는 기존 휴가"는 블랙아웃 화면(지금은 관리 › 블랙아웃)으로 옮겼다(2026-11-19 사용자 요청, BlackoutConflictCard).
-          값은 이 폼에도 그대로 들어 있어 정책 저장 때 함께 보낸다 */}
     </div>
     {/* 정책 요약 아래에 정책 저장·전 직원 부여를 한 줄씩 꽉 차게 쌓는다(2026-10-28 사용자 그림). 넓은 화면에서는 요약과 함께
         오른쪽에 붙어 스크롤해도 보인다 */}
@@ -1229,7 +1246,7 @@ function SpecialRuleCard({
   );
 }
 
-/** 관리 › 블랙아웃 화면(ManagedSettingPages, 2026-11-19 사용자 요청으로 시스템 설정 탭에서 옮김) */
+/** 시스템 관리 › 블랙아웃 탭(?tab=blackout). 2026-11-19 운영 › 관리로 옮겼다가 2026-11-27 사용자 요청으로 되돌렸다 */
 export function BlackoutTab() {
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -1256,9 +1273,8 @@ export function BlackoutTab() {
   });
 
   return (
-    // 금지 기간 표 아래에 겹치는 기존 휴가 처리 방식(2026-11-19 사용자 요청: 연차 정책 탭 5번에서 옮김)
-    <div className="max-w-3xl space-y-4">
-    <Card>
+    // 겹치는 기존 휴가 처리 방식은 2026-11-19 이 카드 아래로 왔다가 2026-11-27 연차 정책 › 4. 사용 통제의 스위치로 옮겼다
+    <Card className="max-w-3xl">
       <CardHeader><CardTitle className="text-base">연차 사용 금지 기간 (블랙아웃)</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-end gap-2">
@@ -1327,78 +1343,6 @@ export function BlackoutTab() {
           onClose={() => setSaving(null)}
         />
       )}
-    </Card>
-    <BlackoutConflictCard />
-    </div>
-  );
-}
-
-/**
- * 금지 기간을 등록·늘려 수정할 때 겹치는 기존 휴가 처리 방식. 예전엔 연차 정책 탭 5번 상자였고, 2026-11-19 사용자 요청으로
- * 블랙아웃 탭 금지 기간 표 아래로 옮겼다(그 탭은 같은 날 관리 › 블랙아웃으로). 이 화면에는 저장 버튼이 없어 고르는 즉시 저장한다(값은 연차 정책 한 줄의 칸이라
- * 지금 정책 전체에 이 칸만 바꿔 보낸다. 연차 정책 탭에 저장 안 한 입력이 있으면 그 탭이 "다른 곳에서 바뀜"을 알린다).
- */
-function BlackoutConflictCard() {
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const { data: policy } = useQuery({ queryKey: ["policy"], queryFn: policyApi.get });
-  const save = useMutation({
-    mutationFn: (mode: BlackoutConflictMode) => {
-      if (!policy) throw new Error("정책을 불러오지 못했습니다.");
-      return policyApi.update({ ...policyForm(policy), blackoutConflictMode: mode });
-    },
-    onSuccess: (saved) => {
-      toast({ title: `겹치는 기존 휴가: ${BLACKOUT_CONFLICT_LABEL[saved.blackoutConflictMode]}(으)로 저장했습니다.`, variant: "success" });
-      void qc.invalidateQueries({ queryKey: ["policy"] });
-    },
-    onError: (e) => toast({ title: extractErrorMessage(e), variant: "destructive" }),
-  });
-  const current = save.isPending && save.variables ? save.variables : policy?.blackoutConflictMode;
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle id="policy-blackout-conflict" className="text-base">사용 금지 기간을 등록할 때 겹치는 기존 휴가</CardTitle>
-        <p className="text-xs text-muted-foreground">
-          금지 기간을 새로 등록하거나 고칠 때, 그 기간과 겹치는 휴가를 어떻게 처리할지 정합니다. 고르면 바로 저장됩니다.
-        </p>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="grid gap-2 md:grid-cols-2" role="radiogroup" aria-labelledby="policy-blackout-conflict">
-          {(Object.keys(BLACKOUT_CONFLICT_LABEL) as BlackoutConflictMode[]).map((mode) => (
-            <label
-              key={mode}
-              className={cn(
-                "flex cursor-pointer gap-3 rounded-md border p-3 text-sm",
-                current === mode && "border-primary bg-primary/5",
-              )}
-            >
-              <input
-                type="radio"
-                name="blackoutConflictMode"
-                className="mt-0.5"
-                checked={current === mode}
-                disabled={!policy || save.isPending}
-                onChange={() => save.mutate(mode)}
-              />
-              {/* 선택지 이름을 감싸개 span 에 바로 두어 label 의 글자로 바로 읽히게(설명은 굵기를 되돌린다) */}
-              <span className="font-medium">
-                {BLACKOUT_CONFLICT_LABEL[mode]}
-                {mode === "KEEP_APPROVED" && " (기본)"}
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {mode === "KEEP_APPROVED"
-                    ? "승인된 휴가(취소 요청 중 포함)는 그대로 두고, 결재 대기 휴가만 자동 반려합니다."
-                    : "승인된 휴가(취소 요청 중 포함)도 자동 취소하고 연차를 돌려주며, 결재 대기 휴가는 자동 반려합니다."}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          경조사·공가처럼 연차와 무관인 종류(금지 기간에도 신청 가능)는 처리하지 않습니다. 처리된 휴가마다 당사자에게 메일과 알림이
-          갑니다. 바꿔도 이미 등록된 금지 기간의 휴가는 다시 처리하지 않습니다.
-        </p>
-      </CardContent>
     </Card>
   );
 }

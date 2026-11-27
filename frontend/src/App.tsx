@@ -13,7 +13,8 @@ import MyInfoPage from "@/features/me/MyInfoPage";
 import DepartmentPage from "@/features/department/DepartmentPage";
 import EmployeePage from "@/features/employee/EmployeePage";
 import PolicyPage from "@/features/policy/PolicyPage";
-import { BlackoutsPage, LeavesPage } from "@/features/policy/ManagedSettingPages";
+import { LeavesPage } from "@/features/policy/ManagedSettingPages";
+import { BLACKOUTS_PATH } from "@/lib/pageSections";
 import MyLeavesPage from "@/features/leave/MyLeavesPage";
 import ApprovalsPage from "@/features/leave/ApprovalsPage";
 import TeamPage from "@/features/team/TeamPage";
@@ -79,8 +80,9 @@ export default function App() {
             <Route path="admin/audit" element={<AuditLogPage />} />
             <Route path="admin/awards" element={<AwardsPage />} />
             <Route path="admin/absences" element={<AbsencesPage />} />
-            {/* 시스템 설정 탭이던 블랙아웃(2026-11-19 사용자 요청: 운영 › 관리로). 예전 ?tab= 주소는 PolicyPage 가 새 화면으로 바꾼다 */}
-            <Route path="admin/blackouts" element={<BlackoutsPage />} />
+            {/* 블랙아웃은 2026-11-19 운영 › 관리(/admin/blackouts)로 옮겼다가 2026-11-27 다시 시스템 관리의 탭(?tab=blackout)이 됐다.
+                그동안의 주소는 새 위치로 바꾼다(방문 기록에는 남기지 않는다) */}
+            <Route path="admin/blackouts" element={<Navigate to={BLACKOUTS_PATH} replace />} />
             {/* 같은 날 잠깐 있던 주소: 휴가 종류·포상 · 경조사 · 공가는 휴가 관리의 탭, 휴직 종류는 휴직 관리의 탭으로 합쳤다 */}
             <Route path="admin/leave-types" element={<Navigate to="/admin/leaves" replace />} />
             <Route path="admin/leave-rules" element={<Navigate to="/admin/leaves?tab=rules" replace />} />
