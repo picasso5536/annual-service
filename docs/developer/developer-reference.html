@@ -3345,6 +3345,7 @@ usable    = granted + awarded + carriedOver        (사용률의 분모)</code><
 <ul>
   <li>필드: 이름(≤60), 일수(0.5 또는 1 이상의 정수), 연결 휴가 종류 코드, 정렬, 연간 한도(NULL 또는 ≥1, 시작일의 1~12월 기준), 일수 기준(<code>WORKDAYS</code> 기본 / <code>CALENDAR_DAYS</code> 는 주말·공휴일도 셈).</li>
   <li>신청 때 규칙 이름·일수·기준을 스냅샷으로 저장하므로 규칙을 바꿔도 과거 신청은 바뀌지 않는다.</li>
+  <li>규칙 일수를 넘는 신청은 <code>plan</code> 이 막는다. 규칙 일수보다 적은 신청은 서버가 막지 않으며, 직원 신청 창(<code>features/leave/LeaveRequestForm.tsx</code> 의 <code>useLeaveRequestForm</code>, 내 휴가 신청 창과 캘린더 신청 패널이 함께 쓴다)이 "신청"을 누를 때 공용 확인 창으로 "{규칙 이름} 규정의 최대 휴가일은 {N}일입니다. 정말 {M}일만 신청하시겠습니까?"(신청 / 돌아가기)를 띄운다. M 은 서버 미리보기의 <code>workdays</code> 합(달력일 기준 규칙이면 달력일 수)이고, 0.5일 규칙은 늘 규칙 일수와 같아 묻지 않는다(<code>shortOfRule</code>). 인사관리자 직접 등록 창(<code>LeaveRegisterDialog</code>)에는 이 확인이 없다.</li>
   <li>초기 규칙: 본인 결혼 5, 배우자 출산 10, 자녀 결혼 1, 부모/배우자 사망 5, 조부모/형제자매 사망 3(경조사 휴가), 예비군 1(공가).</li>
 </ul>
 
