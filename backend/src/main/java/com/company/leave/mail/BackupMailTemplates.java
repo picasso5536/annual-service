@@ -14,6 +14,8 @@ public final class BackupMailTemplates {
     /** 복원은 시스템 관리자만 할 수 있어(본인은 화면에서 결과를 본다) 완료 안내는 인사관리자에게만 */
     private static final String RESTORE_AUDIENCE = "인사관리자";
     private static final String ALL_STAFF = "재직 중인 전 직원";
+    /** 백업 화면: 시스템 관리 화면의 첫 탭은 연차 정책이라 탭을 붙여야 백업 탭이 열린다(앱 알림의 "백업 확인하기"와 같은 곳) */
+    static final String BACKUP_TAB = "/admin/policy?tab=backup";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private BackupMailTemplates() {
@@ -29,7 +31,7 @@ public final class BackupMailTemplates {
                         "시스템 관리 › 백업 화면에서 서버 상태를 확인한 뒤 \"지금 백업\"으로 다시 시도해 주세요."),
                 List.of(Row.of("수신자", AUDIENCE)),
                 List.of(Row.of("시각", at.format(TIME)), Row.of("오류", reason)),
-                "백업 화면 열기", MailLayout.url(baseUrl, "/admin/policy"));
+                "백업 화면 열기", MailLayout.url(baseUrl, BACKUP_TAB));
         return new Mail(PREFIX + "자동 백업 실패 (" + at.format(TIME) + ")", content);
     }
 
@@ -48,7 +50,7 @@ public final class BackupMailTemplates {
                 List.of(Row.of("수신자", RESTORE_AUDIENCE), Row.of("처리자", actorName)),
                 List.of(Row.of("복원 시각", at.format(TIME)), Row.strong("복원한 백업", fileName),
                         Row.of("백업 시점", backupAt.format(TIME)), Row.of("복원 전 백업", preRestoreFile)),
-                "백업 화면 열기", MailLayout.url(baseUrl, "/admin/policy"));
+                "백업 화면 열기", MailLayout.url(baseUrl, BACKUP_TAB));
         return new Mail(PREFIX + "데이터 복원 완료 (" + backupAt.format(TIME) + " 시점)", content);
     }
 
