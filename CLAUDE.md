@@ -10,7 +10,7 @@ Internal annual-leave (연차) management system: Spring Boot 4.1 / Java 21 back
 
 When a request has several independent parts, split it into roles and run sub-agents (the Agent tool) in parallel instead of doing everything in the main session.
 - Typical splits: one agent per file group when updating several docs; implementation, security review and test runs as separate agents for a feature; one agent per area for a code-vs-doc check.
-- Project agents (`~/.claude/agents/`): `feature-dev` (implements on its own worktree branch, never merges), `security-reviewer` (finds H/M/L issues, edits nothing), `test-runner` (runs the non-Docker backend tests and the frontend build, reports only). `doc-writer` targets the old `developer-guide.md` / `topics/*.md`, which are no longer updated (see "Docs to keep in sync"), so use `general-purpose` agents for other docs.
+- Project agents (`~/.claude/agents/`): `feature-dev` (implements on its own worktree branch, never merges), `security-reviewer` (finds H/M/L issues, edits nothing), `test-runner` (runs the non-Docker backend tests and the frontend build, reports only). `doc-writer` targets the old `developer-guide.md` / `topics/*.md`, which were deleted on 2026-11-30, so use `general-purpose` agents for docs.
 - Give each agent a narrow brief: its goal, its files, the sources of truth (code first), and the rules that apply to it (no commits or merges unless asked, no Docker, no edits outside its files). Agents running at the same time must not edit the same file.
 - The main session stays the lead: it splits the work, checks each agent's result against the code before accepting it, commits, and reports to the user. After assigning work, show the user a list of what is running, what is left and what is done.
 - Do small tasks (a few tool calls, one known file) directly; an agent is not worth it there.
@@ -259,7 +259,7 @@ cd frontend; npm run build                     # `tsc && vite build`; this is th
 ## Docs to keep in sync
 
 - `docs/policy/policy-overview.md`: plain-language Korean summary of every leave rule. Update it when rules change.
-- The developer document is `docs/developer/developer-reference.html` (since 2026-10-30). There is no separate doc session any more: work that changes a mechanism or its values also updates the matching chapter, in formal prose, without date or review-ID tags, and checks for duplicate ids and broken `#` links afterwards. `developer-guide.md` and `topics/*.md` are the older versions and are no longer updated (the user plans new md docs based on the HTML). The user deleted `developer-handbook.html` (2026-11-09).
+- The developer document is `docs/developer/developer-reference.html` (since 2026-10-30). There is no separate doc session any more: work that changes a mechanism or its values also updates the matching chapter, in formal prose, without date or review-ID tags, and checks for duplicate ids and broken `#` links afterwards. The older `developer-guide.md` and `topics/*.md` were deleted on 2026-11-30 (as was `_notUse/`). `docs/developer/mail-samples.html` shows every mail the app sends; update it when mail text changes. The user deleted `developer-handbook.html` (2026-11-09).
 - `docs/decisions/YYYY-MM-DD-topic.md`: decision records (❓ marks open items).
 - `docs/decisions/2026-10-14-security-review.md`: security review items (H/M/L numbers are IDs local to that review).
   - When an item is fixed or decided, add a row to its 결정·진행 table with the commit.
