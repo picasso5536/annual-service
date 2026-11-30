@@ -1230,14 +1230,6 @@ ls -l annual-leave</code></pre>
   <li><code>install.sh</code>·<code>setup.sh</code> 는 시작할 때 설치 폴더·스크립트·compose·<code>images.tar</code>·<code>.env</code>·<code>secrets/</code> 가 root 소유가 아니거나 그룹·다른 사람이 쓸 수 있으면 멈춘다(<code>install-common.sh</code> <code>check_install_perms</code>).</li>
   <li><code>/home/annual-leave</code> 도 root 소유·755 여야 한다. 주인이 root 가 아니거나 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 스크립트가 멈춘다.</li>
 </ul>
-<p><strong class="step">예전 묶음을 옵션 없이 푼 서버</strong><br>
-2026-11-20 전에 만든 묶음을 <code>tar xf</code> 로 풀었으면 설치 폴더가 <code>drwxrwxrwx</code>, 파일이 <code>-rw-rw-rw-</code> 로 남아 있다. 다른 계정이 파일을 고치지 않았는지 먼저 확인하고(걱정되면 새 묶음을 위 명령으로 다시 풀어 덮어쓴다) root 로 바로잡는다.</p>
-<pre><code>cd /home/annual-leave
-ls -ld annual-leave; ls -la annual-leave annual-leave/secrets
-chmod -R go-w annual-leave
-chown root:root annual-leave annual-leave/docker-compose.prod.yml annual-leave/install.sh annual-leave/setup.sh annual-leave/install-common.sh
-<span class="cm"># images.tar 가 아직 남아 있으면: chown root:root annual-leave/images.tar</span></code></pre>
-<p class="small">주인을 <code>-R</code> 로 한꺼번에 바꾸지 않는다. <code>backups/</code> 는 앱 계정(uid 10001) 소유여야 한다. <code>.env</code> 와 <code>secrets/</code> 는 root 소유가 맞으며, 아니면 내용을 확인한 뒤 <code>chown root:root annual-leave/.env</code>, <code>chown -R root:root annual-leave/secrets</code>.</p>
 </section>
 
 <section class="card">
