@@ -1210,6 +1210,13 @@ docker compose version           <span class="cm"># "Docker Compose version v2�
 <p><strong class="step">① 풀기</strong></p>
 <pre><code>cd /home/annual-leave
 tar --no-same-owner --no-same-permissions -xf annual-leave-release.tar</code></pre>
+<p><strong>풀기 옵션 <code>--no-same-owner --no-same-permissions</code> 는 빼지 않는다.</strong> 서버의 다른 계정이 root 가 나중에 실행할 스크립트·compose·이미지를 고치지 못하게 하는 장치다.</p>
+<ul>
+  <li><code>tar</code> 를 root 로 풀면 기본값은 묶음에 적힌 주인과 권한을 그대로 따른다. 묶음의 주인이 root 가 아니거나 그룹·다른 사람의 쓰기 권한이 켜져 있으면(Windows 의 <code>tar.exe</code> 로 만든 묶음은 폴더·파일이 777·666 으로 적혔다) 서버에도 그대로 만들어져, 다른 계정이 <code>install.sh</code>·<code>setup.sh</code>·<code>docker-compose.prod.yml</code> 을 고칠 수 있다.</li>
+  <li><code>--no-same-owner</code>: 묶음에 적힌 주인을 무시하고 푸는 계정(root)을 주인으로 한다.</li>
+  <li><code>--no-same-permissions</code>: 묶음에 적힌 권한을 무시하고 root 의 기본 권한(폴더 755·파일 644)으로 만든다. 다른 사람은 읽을 수만 있고 고칠 수 없다.</li>
+  <li>묶음 자체도 755/644·root 로 만들어진다(<a href="#s3-2"><strong>3-2</strong></a>). 그래도 옵션을 두는 것은 어떤 묶음을 풀어도 서버에서 같은 결과가 나오게 하기 위해서다. 옵션을 빼서 주인이나 권한이 어긋나면 <code>install.sh</code>·<code>setup.sh</code> 가 시작할 때 멈춘다(아래 <code>check_install_perms</code>).</li>
+</ul>
 <p><strong>아무것도 출력되지 않고 끝나야 한다.</strong> <code>unexpected EOF</code> 가 나오면 <a href="#s3-13-docker-eof"><strong>3-13-2</strong></a>를 본다.</p>
 <div class="warn">반드시 <code>/home/annual-leave</code> 에서 푼다. 이미 있는 사용자 홈 위에 <code>-C /home</code> 처럼 풀면 묶음의 <code>annual-leave/</code> 가 그 홈 폴더 자체에 겹쳐 풀린다. root 의 <code>~</code> 는 <code>/root</code> 이므로 <code>~</code> 에서도 풀지 않는다.</div>
 
@@ -1220,7 +1227,6 @@ ls -l annual-leave</code></pre>
 <p><strong><code>images.tar</code>, <code>docker-compose.prod.yml</code>, <code>install.sh</code>, <code>setup.sh</code>, <code>install-common.sh</code> 다섯 개가 모두 <code>-rw-r--r-- … root root</code> 로 나와야 한다.</strong> 이 폴더(<code>/home/annual-leave/annual-leave</code>)가 <strong>설치 폴더</strong>다. <span class="dim">이후 <code>.env</code>, <code>secrets/</code>, <code>backups/</code> 도 이 안에 생긴다.</span></p>
 <p class="small">설치 폴더 이름 <code>annual-leave</code> 는 바꾸지 않는다. DB 볼륨 이름(<code>annual-leave_pgdata</code>)이 폴더 이름에서 만들어지므로, 바꾸면 기존 DB 를 찾지 못한다.</p>
 <ul>
-  <li><strong>풀기 옵션 <code>--no-same-owner --no-same-permissions</code> 는 빼지 않는다.</strong> 묶음에 적힌 주인·권한 대신 root 소유와 root 의 기본 권한(폴더 755·파일 644)으로 푼다. 서버의 다른 계정이 root 가 실행할 스크립트·compose·이미지를 고칠 수 없게 하는 이중 장치다. 묶음 자체도 755/644·root 로 만들어진다(<a href="#s3-2"><strong>3-2</strong></a>).</li>
   <li><code>install.sh</code>·<code>setup.sh</code> 는 시작할 때 설치 폴더·스크립트·compose·<code>images.tar</code>·<code>.env</code>·<code>secrets/</code> 가 root 소유가 아니거나 그룹·다른 사람이 쓸 수 있으면 멈춘다(<code>install-common.sh</code> <code>check_install_perms</code>).</li>
   <li><code>/home/annual-leave</code> 도 root 소유·755 여야 한다. 주인이 root 가 아니거나 다른 계정이 쓸 수 있으면 설치 폴더를 통째로 바꿔치기할 수 있어 스크립트가 멈춘다.</li>
 </ul>
