@@ -198,7 +198,7 @@ systemctl enable --now docker    # 지금 켜고, 서버를 다시 켜도 자동
 docker version                   # Client 와 Server 가 둘 다 나와야 함
 docker compose version           # "Docker Compose version v2…"
 ```
-- 설치하기 전에 `ls -l` 로 다섯 파일이 모두 있는지 봅니다. `No such file or directory` 가 나오는 파일이 있으면 설치하지 않고 3-1 대로 받아 넣습니다. 특히 `containerd.io` 가 없으면 `docker-ce` 설정이 끝나지 않아 `dpkg` 가 멈춥니다.
+- 설치하기 전에 `ls -l` 로 다섯 파일이 모두 있는지 봅니다. `No such file or directory` 가 나오는 파일이 있으면 설치하지 않고 3-1 대로 받아 넣습니다. 하나라도 빠지면 `docker-ce` 설정이 끝나지 않아 `dpkg` 가 멈춥니다.
 - `dpkg` 는 빠진 의존 패키지를 받아 오지 않습니다. `dependency problems` 로 멈추면 18장 "Docker 설치"를 봅니다. 사내 OS 저장소가 되는 서버는 이어서 `apt-get -f install` 로 채울 수 있습니다.
 - `install.sh` 는 Docker 를 설치하지 않습니다. `docker` 나 `docker compose` 가 없으면 멈춥니다.
 
@@ -1000,7 +1000,7 @@ ufw enable
 | 증상 | 원인 / 조치 |
 |------|------------|
 | `dpkg -i` 가 `dependency problems` 로 멈추고 `Package … is not installed` 가 나옴 | Docker 가 필요로 하는 OS 패키지(대개 `iptables`·`nftables`)가 없습니다. `dpkg -l iptables nftables apparmor` 로 빠진 것을 보고(줄 맨 앞이 `ii` 면 설치됨), 서버와 같은 OS 버전(`VERSION_CODENAME`)용 `.deb` 를 PC 에서 받아(Ubuntu 는 `https://packages.ubuntu.com/<VERSION_CODENAME>/<패키지 이름>` 의 amd64) `docker-packages` 에 넣고 `dpkg -i ./*.deb` 를 다시 실행합니다. 사내 OS 저장소가 되면 `apt-get -f install` |
-| `dpkg -i` 가 `dependency problems` 로 멈추고 `Version of … on system is …` 가 나옴 | `docker-packages` 의 짝 패키지(대개 `containerd.io`)가 `docker-ce` 가 요구하는 버전보다 옛 것입니다. 예: `docker-ce depends on containerd.io (>= 2.1.5); however: Version of containerd.io on system is 1.7.27-1.` 3-1 의 Docker 다운로드 사이트에서 요구 버전 이상(가장 최신) 파일을 받아 `docker-packages` 에 넣고, 같은 이름의 옛 버전 파일은 폴더에서 뺀 뒤 `dpkg -i ./*.deb` 를 다시 실행합니다. 어느 패키지가 문제인지는 `dpkg -i ./*.deb 2>&1 | grep -B1 -A3 "depends on"` 로 봅니다(설치를 한 번 더 실행하므로 Docker 가 아직 켜지지 않았을 때만). |
+| `dpkg -i` 가 `dependency problems` 로 멈추고 `Version of … on system is …` 가 나옴 | 위쪽 `depends on 이름 (>= 요구 버전)` 의 이름이 문제의 파일이고, 서버에 있는 그 패키지가 요구 버전보다 옛 것입니다. Docker 설치 파일 다섯 개 중 하나를 가장 최신 버전으로 받지 않았는지 확인합니다. 3-1 의 다운로드 목록은 이름순이라 숫자 크기순이 아니며, 예를 들어 `2.10.0` 이 `2.2.0` 보다 앞에 나옵니다. 가장 최신 파일을 받아 `docker-packages` 에 넣고, 같은 이름의 옛 버전 파일은 폴더에서 뺀 뒤 `dpkg -i ./*.deb` 를 다시 실행합니다. 어느 패키지가 문제인지는 `dpkg -i ./*.deb 2>&1 | grep -B1 -A3 "depends on"` 로 봅니다(설치를 한 번 더 실행하므로 Docker 가 아직 켜지지 않았을 때만). |
 | 컨테이너가 `apparmor_parser: executable file not found` 로 켜지지 않음 | `apparmor` 패키지가 없습니다. 위와 같은 방법으로 받아 `dpkg -i ./apparmor_*.deb` 뒤 `systemctl restart docker` |
 | `dpkg -i` 가 `conflicts with` 로 멈춤 | OS 저장소의 `docker.io`·`docker-compose`·`podman-docker`·`containerd`·`runc` 나 snap 의 docker 가 있습니다. `dpkg -l docker.io docker-compose podman-docker containerd runc`, `snap list docker` 로 보고 깔린 것만 지운 뒤 다시 설치합니다. 그 Docker 로 다른 프로그램이 돌 수 있으니 서버 담당자에게 먼저 확인합니다 |
 | `install.sh` 가 "Docker 가 없습니다"로 멈춤 | 5-1 대로 Docker 를 먼저 설치합니다 |
