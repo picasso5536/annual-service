@@ -1512,7 +1512,7 @@ unset V</code></pre>
 <h4>ENC 방식</h4>
 <ul class="one">
   <li>모양은 <code>ENC(v1:Base64)</code> 다. 앱이 켜질 때 마스터 키로 풀며, 동작 방식은 <a href="#s4-1">4-1 장</a> "설정값 암호화".</li>
-  <li>풀지 못하면 앱이 켜지지 않는다(로그에 어느 설정인지 이름만 나온다. <a href="#s3-11"><strong>3-11</strong></a>).</li>
+  <li>풀지 못하면 앱이 켜지지 않는다(로그에 어느 설정인지 이름만 나온다. <a href="#s4-1">4-1 장</a>).</li>
   <li><code>bash setup.sh</code> 를 실행하면 평문으로 남은 값을 찾아 암호문으로 바꿀지 묻는다.</li>
 </ul>
 <p class="todo">※ 운영 시 마스터 키를 <code>secrets/</code> 폴더의 평문 파일로 두고 <code>install.sh</code> 가 무작위로 만드는 지금 방식은 회사 키 관리 방식을 들이기 전까지 쓰는 <span class="temp">임시 방식</span>이다.</p>
@@ -1812,7 +1812,7 @@ app:                                          <span class="cm"># 우리 앱 설�
 <p>기본값과 다르거나 보안·장애 때문에 정한 값이다. 되돌리면 오른쪽 문제가 다시 생긴다.</p>
 <table>
   <tr><th></th><th>설정</th><th>왜</th><th>되돌리면</th></tr>
-  <tr><td>①</td><td><code>spring.profiles.active</code> 기본 <code>prod</code></td><td>jar 를 아무 옵션 없이 켜도 운영 설정으로 켜진다. 로컬은 <code>bootRun</code> 이 local 을 정한다(<a href="#s4-2">4-2 장</a>)</td><td>운영 서버가 개발용 설정(개발 라이선스 키, 로컬 DB 주소)으로 켜질 수 있다</td></tr>
+  <tr><td>①</td><td><code>spring.profiles.active</code> 기본 <code>prod</code></td><td>jar 를 아무 옵션 없이 켜도 운영 설정으로 켜진다. 로컬은 <code>bootRun</code> 이 local 을 정한다(<a href="#s4-2">4-2 장</a>)</td><td>운영 서버가 local 프로필로 켜진다. jar 에는 <code>application-local.yml</code> 이 없으므로(<code>bootJar</code> 가 뺀다) 운영 설정이 적용되지 않아 켜지지 않거나, 실행 폴더에 있는 같은 이름의 파일을 읽게 된다</td></tr>
   <tr><td>②</td><td><code>spring.servlet.multipart.file-size-threshold: 5MB</code></td><td>파일 한도(5MB)와 같게 두어, 받을 수 있는 업로드는 메모리에서만 처리한다</td><td>기본 0 이면 모든 업로드를 임시 폴더에 쓴다. 서버가 갑자기 꺼지면 직원 엑셀(이름·이메일·전화번호)이 디스크에 남을 수 있다(<code>MultipartTempFileSettingTest</code>)</td></tr>
   <tr><td>③</td><td><code>spring.mail…starttls.required</code></td><td>STARTTLS 가 안 되면 평문으로 보내지 않고 실패한다. 따로 정하지 않으면 <code>MAIL_STARTTLS</code> 를 따른다(로컬·testenv false). 운영 compose 는 둘 다 기본 true 이므로, STARTTLS 를 쓰지 않는 메일 서버면 <code>.env</code> 에 <code>MAIL_STARTTLS</code>·<code>MAIL_STARTTLS_REQUIRED</code> 를 모두 false 로 적는다(<a href="#s3-7">3-7 장</a>)</td><td>메일 서버가 STARTTLS 를 주지 않거나 중간에서 지우면 비밀번호 메일이 평문으로 간다(<code>MailStartTlsSettingTest</code>)</td></tr>
   <tr><td>④</td><td><code>server.forward-headers-strategy: native</code></td><td>Caddy 가 붙이는 <code>X-Forwarded-For</code> 로 진짜 접속 IP 를 안다. IP 별 로그인 차단이 이 IP 를 쓴다</td><td><code>framework</code> 이면 사용자가 넣은 <code>Forwarded</code> 헤더를 먼저 믿어, IP 를 꾸며 로그인 차단을 피할 수 있다</td></tr>
