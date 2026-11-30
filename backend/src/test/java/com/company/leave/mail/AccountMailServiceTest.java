@@ -31,7 +31,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * AccountMailService 단위 테스트. SMTP 대신 JavaMailSender 목으로 보낸 메시지를 확인한다.
  * 계정 생성(임시 비밀번호)·비밀번호 재설정(1회용 링크) 메일이 바른 주소로 가고, 메일 실패가 요청을 깨지 않으며,
  * 커밋 뒤 별도 스레드에서 보내지고, 비밀 값이 로그에 남지 않는지 본다.
- * 근거: docs/developer/developer-guide.md 5장(비밀번호 재설정)·12장(메일과 알림).
+ * 근거: docs/developer/developer-reference.html 6-4장(비밀번호 재설정)·11장(메일과 알림).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("계정 메일 발송")

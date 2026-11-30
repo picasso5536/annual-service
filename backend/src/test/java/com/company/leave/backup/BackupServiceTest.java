@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>지키는 규칙: 백업 폴더 바로 아래의 정해진 이름만 다룬다(경로 조작 방지), .tmp 로 쓴 뒤 이름을 바꾼다(미완성 파일이
  * 목록에 보이지 않게), 세션 표는 내용을 빼고, DB 비밀번호는 환경변수로 넘기고, 실패 안내에 도구 출력을 싣지 않는다(SEC-L13).
- * 근거: {@code BackupService} 클래스 주석, docs/developer/developer-guide.md 8장.
+ * 근거: {@code BackupService} 클래스 주석, docs/developer/developer-reference.html 10-2장.
  */
 @DisplayName("백업 서비스")
 class BackupServiceTest {

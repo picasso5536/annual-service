@@ -42,7 +42,7 @@ import org.springframework.web.context.request.async.WebAsyncUtils;
  *
  * <p>데이터를 싣지 않는 이유는 권한 밖 내용이 다른 사람 화면으로 새지 않게 하려는 것이다. 직원당 연결은 10개까지이고, 넘으면
  * 가장 오래된 연결에 replaced 를 보내고 닫는다(SEC-M6).
- * 근거: docs/developer/developer-guide.md 6장, docs/decisions/2026-10-14-security-review.md M6.
+ * 근거: docs/developer/developer-reference.html 10-3장, docs/decisions/2026-10-14-security-review.md M6.
  */
 @DisplayName("실시간 갱신")
 class RealtimeTest {

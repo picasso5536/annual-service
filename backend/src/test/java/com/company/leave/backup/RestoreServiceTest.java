@@ -53,7 +53,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 파일 확인에는 백업 안의 마이그레이션 체크섬 대조가 들어 있다: 다르면(2026-11-12 전 백업) DB 를 건드리기 전에 거절한다
  * (2026-11-12 점검 M7, docs/decisions/2026-11-12-initial-admin-account.md). 처음 관리 계정(아이디 admin)이 남은 백업도
  * 거절하고(2026-11-23 정적 점검 L7), 복원 전 백업 뒤 실패해도 실패 기록 전에 이벤트 로그 칸을 확인한다(같은 점검 L1).
- * 근거: docs/developer/developer-guide.md 7장(복원과 데이터 작업이 동시에 돌지 않음)·8장 "복원".
+ * 근거: docs/developer/developer-reference.html 10-1장(복원과 데이터 작업이 동시에 돌지 않음)·10-2장 "복원".
  */
 @DisplayName("복원 순서와 실패 처리")
 class RestoreServiceTest {

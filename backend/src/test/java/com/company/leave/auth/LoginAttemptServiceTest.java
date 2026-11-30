@@ -23,7 +23,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 로그인 연속 실패 차단: 접속한 PC(IP) 기준으로 5번 실패하면(2026-10-22 사용자 요청으로 10번에서 줄임) 10분(2026-11-09 사용자 요청으로 15분에서 줄임) 동안 그 IP의 로그인 시도를 막는다.
  * 시도는 비밀번호 비교 전에 실패로 먼저 세고(tryAcquire), 성공하면 그 아이디로 센 횟수만 지운다.
  * 시간이 지나면 풀린다. 계정은 잠그지 않는다.
- * 근거: docs/developer/developer-guide.md 4장(로그인 시도 제한). SEC-M1·SEC-L6(동시 요청으로 한도를 넘기던 문제,
+ * 근거: docs/developer/developer-reference.html 6-5장(로그인 시도 제한). SEC-M1·SEC-L6(동시 요청으로 한도를 넘기던 문제,
  * 막힌 동안 감사 기록은 한 번만), 2026-10-13 점검의 "자기 계정 성공으로 횟수 초기화" 우회 차단(커밋 d4a7e34).
  */
 @DisplayName("로그인 연속 실패 차단(IP 기준)")

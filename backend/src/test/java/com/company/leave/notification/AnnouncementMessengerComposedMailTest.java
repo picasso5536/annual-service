@@ -45,7 +45,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 사용자 입력이라 HTML 에는 이스케이프해 넣는다.
  *
  * <p>규칙 출처: 2026-10-23 사용자 결정("일정 안내 메일 작성"), 리드 요청(받는 사람 상한·커밋 뒤 발송),
- * docs/policy/policy-overview.md 11장 "일정", docs/developer/developer-guide.md 12장 메일.
+ * docs/policy/policy-overview.md 11장 "일정", docs/developer/developer-reference.html 11-1장 메일.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("작성한 일정 안내 메일과 참석 대상 알림")

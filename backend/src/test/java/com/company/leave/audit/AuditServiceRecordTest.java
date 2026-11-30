@@ -36,7 +36,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
  * 이벤트 로그 기록(AuditService.record): 로그인한 사용자를 처리자로, 로그인 전·배치는 SYSTEM 으로 남기고, 처리자를 직접 줄 수도 있다.
  *
  * <p>저장 전에 모든 칸을 칸 길이에 맞춰 자르고 NUL 문자를 지운다. 예전에는 긴 값이면 INSERT 가 실패해 기록 없이 변경·내려받기가
- * 됐다(SEC-M4). 근거: docs/decisions/2026-10-14-security-review.md M4, docs/developer/developer-guide.md 13장.
+ * 됐다(SEC-M4). 근거: docs/decisions/2026-10-14-security-review.md M4, docs/developer/developer-reference.html 15-2장.
  * <p>저장·커밋이 실패해도 부르는 쪽으로 던지지 않는다(2026-11-23 정적 점검 L1, 사용자 결정: 기록이 실패해도 요청은 진행).
  * 기록은 따로 연 트랜잭션(REQUIRES_NEW)이라 부르는 쪽 트랜잭션에 영향이 없다.
  * <p>검색 정렬은 AuditServiceSearchTest.

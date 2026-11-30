@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * 토큰은 SecureRandom 32바이트를 Base64URL 로 만들어 메일로 보내고 DB 에는 SHA-256 해시만 저장한다. 30분 유효, 한 번만 쓸 수 있고,
  * 새로 발급하면 이전 미사용 토큰은 지운다. 요청만으로는 비밀번호를 바꾸지 않으며, 링크로 바꾸면 그 사람의 모든 세션을 끊는다.
  * 비밀번호 변경이 요구된 계정은 지금(임시) 비밀번호와 같은 값으로 재설정할 수 없다(Fable 점검 2026-11-12 L2).
- * 근거: docs/developer/developer-guide.md 5장(비밀번호 재설정), 3장(강제 로그아웃).
+ * 근거: docs/developer/developer-reference.html 6-4장(비밀번호 재설정), 6-1장(강제 로그아웃).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("비밀번호 재설정")

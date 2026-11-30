@@ -27,7 +27,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 리포트 범위: 인사관리자·시스템 관리자는 전체, 팀장은 맡은 부서마다 하위 부서까지 펼친 부서와 그 소속 직원(동시 소속 포함).
  * 리포트의 모든 탭(연차현황표 엑셀, 회사 현황)이 이 범위로 거른다.
  * 그 팀장보다 위에 있는 사람(맡은 부서의 상위 부서 중 범위 밖 부서의 팀장)은 뺀다(docs/decisions/2026-10-28-security-review.md M2).
- * <p>근거: 2026-10-23 사용자 요청("팀장도 리포트를 팀 단위로 스코프를 제한해서"), policy-overview 12장, developer-guide 20장.
+ * <p>근거: 2026-10-23 사용자 요청("팀장도 리포트를 팀 단위로 스코프를 제한해서"), policy-overview 12장, 개발자 문서 7-2장.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("리포트 범위")

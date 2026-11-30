@@ -55,7 +55,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * 팀장이 공석인 최상위 부서는 인사관리자가 다룬다. 신청 스위치를 켜면 결재 대기 휴직도 휴가보다 먼저 승인한다
  * (docs/decisions/2026-11-17-leave-of-absence.md 결정 3·7, 2026-11-19).
  * 조직: 제품개발팀(개발팀장, 최상위) ⊃ 플랫폼파트(파트장). 경영지원팀(인사관리자).
- * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-guide.md 11-3장(자동 승인),
+ * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-reference.html 8-9장(자동 승인),
  * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md.
  * <p>팀원 현황은 TeamServiceMembersTest.
  */

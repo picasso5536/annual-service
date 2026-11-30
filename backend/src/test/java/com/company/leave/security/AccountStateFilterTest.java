@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 세션에 저장된 역할·재직 상태는 로그인 시점 값이라 믿지 않고 요청마다 DB 에서 다시 읽는다. 퇴사면 세션을 지우고 401,
  * 비밀번호 변경이 필요하면 허용 목록 밖 요청은 403. 처음 관리 계정(아이디가 아직 admin)은 첫 로그인 변경 전까지 따로 막는다
  * (docs/decisions/2026-11-12-initial-admin-account.md). 경로는 디코딩한 값으로 판단한다.
- * 근거: docs/developer/developer-guide.md 1장(역할 재확인, 경로 판단), SEC-H1(/%61pi/... 로 이 필터를 건너뛰던 문제).
+ * 근거: docs/developer/developer-reference.html 6-1장(역할 재확인)·6-7장(경로 판단), SEC-H1(/%61pi/... 로 이 필터를 건너뛰던 문제).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("계정 상태 필터")

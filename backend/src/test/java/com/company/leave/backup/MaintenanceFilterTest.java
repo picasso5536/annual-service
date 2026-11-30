@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>복원은 DB 를 통째로 바꾸므로 그동안 들어온 요청·자동 작업이 DB 에 쓰면 복원 내용과 부딪힌다. 화면 파일은 계속 보내
  * 점검 안내 화면을 띄울 수 있게 한다. 건너뛴 자동 작업의 "건너뜀" 기록은 복원이 끝난 뒤에 쓴다(BUG-L6).
- * 근거: docs/developer/developer-guide.md 7장 "데이터 복원 중"·8장 "점검 모드 동안".
+ * 근거: docs/developer/developer-reference.html 10-1장(데이터 복원 중)·10-2장(점검 모드 동안).
  */
 @DisplayName("점검 모드")
 class MaintenanceFilterTest {

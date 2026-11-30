@@ -38,7 +38,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * 공휴일 API → holidays 표 동기화(HolidaySyncService)를 검증한다.
  * 규칙: 12개월을 모두 받아야 저장한다(부분 저장 금지), 같은 날 공휴일은 이름을 합쳐 한 행, API 에 없는 기존 날짜는 지우지 않는다,
  * 새로 추가된 날짜만 휴가 재계산에 넘겨 같은 동기화를 여러 번 돌려도 두 번 환원되지 않는다, 동기화는 한 번에 하나만(수동은 409, BUG-L6).
- * 근거: docs/developer/developer-guide.md 9장(공휴일 동기화), HolidaySyncService 클래스 주석.
+ * 근거: docs/developer/developer-reference.html 8-14장(공휴일 동기화), HolidaySyncService 클래스 주석.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 동기화")

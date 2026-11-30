@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 엑셀 가져오기 경로에만, 다른 경로의 multipart 는 같은 1MB(길이를 감추면 셀 수 없어 바로 413).
  * 2026-11-12 점검 M2: 엑셀 가져오기도 CSRF 헤더(X-XSRF-TOKEN)가 있을 때만 건너뛴다. 헤더가 없으면 CSRF 검사가 본문을 다
  * 읽어 로그인 없이 8MB 씩 메모리에 올릴 수 있었다.
- * 근거: docs/developer/topics/auth-security.md 4-1장, docs/decisions/2026-10-14-security-review.md M2,
+ * 근거: docs/developer/developer-reference.html 6-7장, docs/decisions/2026-10-14-security-review.md M2,
  * docs/decisions/2026-10-28-security-review.md L3, docs/decisions/2026-11-12-fable-review.md M2(review 브랜치).
  */
 @DisplayName("요청 본문 크기 제한(엑셀 가져오기가 아닌 요청 1MB)")

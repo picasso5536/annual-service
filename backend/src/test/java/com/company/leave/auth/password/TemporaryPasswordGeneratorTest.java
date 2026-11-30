@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 /**
  * 관리자가 직원을 만들 때 메일로 보내는 임시 비밀번호(TemporaryPasswordGenerator) 규칙을 지키는 테스트.
  * 12자, 대문자·소문자·숫자·특수문자 각 1개 이상, 헷갈리기 쉬운 문자(0/O, 1/l/I) 제외, SecureRandom.
- * 근거: docs/developer/developer-guide.md 5장(임시 비밀번호).
+ * 근거: docs/developer/developer-reference.html 6-3장(임시 비밀번호).
  * 무작위 결과라 한 번으로는 우연히 통과할 수 있어, 각 테스트를 여러 번(반복_횟수) 돌려 확인한다.
  */
 @DisplayName("임시 비밀번호 생성")

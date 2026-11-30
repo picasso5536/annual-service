@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 경로에 영문·숫자·{@code -._~}(인코딩할 이유가 없는 글자)를 퍼센트 인코딩한 요청을 400 으로 막는 필터(EncodedPathRejectFilter) 테스트.
  * 화면·브라우저는 이런 인코딩을 하지 않으므로, 그런 요청은 경로 검사를 피하려는 시도뿐이다. 한글·공백 등의 인코딩과 쿼리는 그대로 둔다.
- * 근거: SEC-H1(/%61pi/... 로 계정 상태 검사를 건너뛰던 문제), docs/developer/developer-guide.md 1장(경로 판단은 디코딩한 값으로).
+ * 근거: SEC-H1(/%61pi/... 로 계정 상태 검사를 건너뛰던 문제), docs/developer/developer-reference.html 6-7장(경로 판단은 디코딩한 값으로).
  */
 @DisplayName("경로에 인코딩할 필요 없는 글자를 인코딩한 요청 거부")
 class EncodedPathRejectFilterTest {

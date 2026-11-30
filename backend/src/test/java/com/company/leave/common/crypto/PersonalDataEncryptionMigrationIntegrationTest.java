@@ -21,7 +21,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * 유일·NOT NULL 이다, 로그인 세션은 모두 지워진다, 대소문자만 다른 같은 이메일이 있으면 V34 가 멈추고 아무것도 바꾸지 않는다,
  * V35 뒤 입사일·퇴사일은 TEXT 칸의 암호문이고 풀면 "YYYY-MM-DD" 다.
  * 근거: docs/decisions/2026-10-29-personal-data-encryption.md "구현하며 정한 것"·"추가 결정 (2026-10-30)",
- * docs/developer/topics/auth-security.md 5-1장.
+ * docs/developer/developer-reference.html 6-10장.
  * 테스트마다 같은 컨테이너 안에 새 DB 를 만들어 따로 올린다. Docker 가 없으면 건너뛴다.
  */
 @Testcontainers(disabledWithoutDocker = true)

@@ -22,7 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 /**
  * 공휴일 컨트롤러의 응답 모양과 오류 변환을 컨트롤러 객체를 직접 불러 검증한다(인가는 HolidayControllerAccessTest).
  * 수동 동기화 실패는 화면에 보일 문구로 바꿔야 하고, 공휴일 API 문구(우리가 쓴 것)는 원인으로 함께 보여 준다.
- * 근거: docs/developer/developer-guide.md 9장(공휴일 동기화), HolidayController#sync 주석.
+ * 근거: docs/developer/developer-reference.html 8-14장(공휴일 동기화), HolidayController#sync 주석.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("공휴일 관리자 API")

@@ -35,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 키가 있고 올해 공휴일이 이미 있으면 기동 때마다 API 를 부르지 않는다. 키가 있으면 올해·내년을 API 로 받고, 올해를 받지 못했거나
  * 키가 없으면 올해 고정 양력 공휴일 중 빠진 날짜를 넣는다(2026-11-12). 결과는 00:10 작업처럼 자동화 탭에 남기고(BUG-L6),
  * 실패해도 기동은 계속한다(다음 00:10 에 다시 시도).
- * 근거: docs/developer/developer-guide.md 9장(공휴일 동기화 › 앱 시작 때), docs/decisions/2026-11-12-holiday-airgap-fallback.md.
+ * 근거: docs/developer/developer-reference.html 8-14장(공휴일 동기화 › 기동 시), docs/decisions/2026-11-12-holiday-airgap-fallback.md.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("기동 시 공휴일 동기화")

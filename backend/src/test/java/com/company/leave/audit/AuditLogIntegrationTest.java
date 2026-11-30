@@ -38,7 +38,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * <p>코드의 칸 길이 상수(AuditLog)가 실제 마이그레이션의 칸 길이와 같아야 이 테스트가 통과한다. 둘 중 하나만 바꾸면 잡힌다.
  * 사용자 이름(actor_name)·상세(detail)는 V33 부터 암호문을 담는 text 칸이라, 평문을 상수 길이로 자른 뒤 암호화했는지 본다.
  * 같은 까닭으로 사용자 검색은 이름이 맞는 직원 ID(actor_id)로 찾는다(docs/decisions/2026-10-29-personal-data-encryption.md 추가 결정 2).
- * 근거: docs/decisions/2026-10-14-security-review.md M4, docs/developer/developer-guide.md 13장.
+ * 근거: docs/decisions/2026-10-14-security-review.md M4, docs/developer/developer-reference.html 15-2장.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("이벤트 로그 칸 길이(실제 PostgreSQL)")

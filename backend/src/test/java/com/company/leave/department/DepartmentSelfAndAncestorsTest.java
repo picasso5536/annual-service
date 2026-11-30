@@ -9,8 +9,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * {@link Department#selfAndAncestors}: 자기 부서부터 최상위까지 위로 올라가는 목록. 결재 팀장 찾기·리포트 부서 경로가 쓴다.
- * <p>부서 고리(A ↔ B)가 있어도 지나온 부서에서 멈춰야 한다. 근거: SEC-M3(docs/decisions/2026-10-14-security-review.md),
- * docs/developer/developer-guide.md 17장(부서 이동). 실제 DB 의 고리에서 하위 부서 조회·이동을 보는 테스트는
+ * <p>부서 고리(A ↔ B)가 있어도 지나온 부서에서 멈춰야 한다. 근거: SEC-M3(docs/decisions/2026-10-14-security-review.md).
+ * 실제 DB 의 고리에서 하위 부서 조회·이동을 보는 테스트는
  * DepartmentMoveConcurrencyIntegrationTest.
  */
 @DisplayName("자신부터 최상위까지의 부서")

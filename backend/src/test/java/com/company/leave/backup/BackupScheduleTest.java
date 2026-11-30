@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>관리자는 cron 을 직접 읽지 못하므로 화면은 이 클래스가 만든 한글 설명("매주 월·목요일 03:30")과 다음 실행 시각을
  * 보여 준다. 설명이 실제 실행과 다르면 관리자가 엉뚱한 시각을 믿게 된다.
- * 근거: docs/developer/developer-guide.md 7장(겹침 안내가 정책의 연차 부여 시각을 따름)·8장(실행 시각 화면).
+ * 근거: docs/developer/developer-reference.html 10-1장(겹침 안내가 정책의 연차 부여 시각을 따름)·10-2장(실행 시각 화면).
  */
 @DisplayName("자동 백업 실행 시각(cron)")
 class BackupScheduleTest {

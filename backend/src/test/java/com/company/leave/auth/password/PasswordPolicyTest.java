@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
  * 직원이 직접 정하는 새 비밀번호 규칙(PasswordPolicy, KISA 기준)을 지키는 테스트.
  * 영문 대문자·소문자·숫자·특수문자(ASCII 기호)만 허용, 3종류 이상이면 8자·2종류면 10자 이상, 72자 이하,
  * 아이디(이메일 @ 앞부분, 3자 이상일 때) 포함 금지.
- * 근거: docs/developer/developer-guide.md 5장(새 비밀번호 규칙). 화면 frontend/src/features/auth/passwordSchema.ts 와
+ * 근거: docs/developer/developer-reference.html 6-3장(새 비밀번호 규칙). 화면 frontend/src/features/auth/passwordSchema.ts 와
  * 같은 규칙이어야 하므로, 여기 값을 바꾸면 화면 쪽도 함께 바꾼다.
  */
 @DisplayName("새 비밀번호 규칙(KISA 기준)")

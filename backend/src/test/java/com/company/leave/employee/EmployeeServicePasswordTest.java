@@ -43,7 +43,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * <p>지키는 규칙: 임시 비밀번호(12자)는 메일로만 가고 첫 로그인 때 바꿔야 한다, 관리자는 비밀번호를 알거나 정하지 못하고
  * 재설정 링크만 보낸다, 본인 변경은 새 비밀번호 규칙(KISA)과 현재 비밀번호 5회 제한(10분)을 따른다.
  * 본인 변경의 비밀번호 비교는 트랜잭션 밖에서 하고 저장만 짧게 한다(2026-11-10 점검 M2, 로그인과 같은 이유).
- * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), docs/developer/developer-guide.md 5장(비밀번호 암호화·규칙·재설정).
+ * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), docs/developer/developer-reference.html 6-2~6-4장(비밀번호 저장·규칙·재설정).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("직원 비밀번호 처리")

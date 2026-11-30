@@ -21,7 +21,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 역할은 role_assignments 행으로 여러 개 가질 수 있고(V20), 권한은 가진 역할 중 가장 높은 역할 기준으로 하위 역할까지
  * 펼쳐 담는다(HR_ADMIN → HR_ADMIN·TEAM_LEAD·EMPLOYEE).
  * 세션이 DB 에 저장되므로 비밀번호 해시가 남지 않아야 하고, 직렬화 형식이 배포 사이에 바뀌지 않아야 한다
- * (developer-guide 1장 서버 세션).
+ * (개발자 문서 6-1장 서버 세션).
  */
 @DisplayName("UserPrincipal")
 class UserPrincipalTest {

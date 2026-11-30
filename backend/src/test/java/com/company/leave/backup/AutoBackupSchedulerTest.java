@@ -43,7 +43,7 @@ import org.springframework.scheduling.support.SimpleTriggerContext;
  * <p>자동 백업 시각은 코드가 아니라 {@code backup_settings} 표에 있어 {@code TaskScheduler} 에 직접 등록한다.
  * 앱 시작·설정 저장·복원 뒤에 다시 등록하므로 재시작이 필요 없다. 실패 안내에는 도구 출력·DB 주소를 싣지 않는다
  * (SEC-L13). 복원 중에는 건너뛰고, 복원이 끝난 뒤에 "건너뜀"을 남긴다(BUG-L6).
- * 근거: docs/developer/developer-guide.md 7장·8장.
+ * 근거: docs/developer/developer-reference.html 10-1장·10-2장.
  */
 @DisplayName("자동 백업 스케줄")
 class AutoBackupSchedulerTest {
@@ -269,7 +269,7 @@ class AutoBackupSchedulerTest {
         verify(taskScheduler, times(2)).schedule(any(Runnable.class), any(CronTrigger.class));
     }
 
-    // 같은 시각에 돌면 서로 느려질 수 있어 알려 준다. 막지는 않는다(developer-guide 7장).
+    // 같은 시각에 돌면 서로 느려질 수 있어 알려 준다. 막지는 않는다(개발자 문서 10-1장).
     // 공휴일 동기화(00:10)처럼 시각이 고정된 작업과의 겹침은 이 테스트만 본다(아래는 정책에서 바뀌는 부여 시각).
     @Test
     @DisplayName("시각이 고정된 공휴일 동기화와 같은 시각이면 경고를 돌려준다")
@@ -298,7 +298,7 @@ class AutoBackupSchedulerTest {
                 .singleElement().asString().contains("연차 부여·소멸(매일 03:30)");
     }
 
-    // 화면은 저장 응답으로 설명과 다음 실행 시각 5개를 보여 준다(developer-guide 8장).
+    // 화면은 저장 응답으로 설명과 다음 실행 시각 5개를 보여 준다(개발자 문서 10-2장).
     @Test
     @DisplayName("저장하면 cron 과 앞으로의 실행 시각 다섯 개를 돌려준다")
     void saveReturnsCronAndNextFiveRunTimes() {

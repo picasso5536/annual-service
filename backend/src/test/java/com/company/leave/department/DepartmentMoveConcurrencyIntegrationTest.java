@@ -48,8 +48,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * 보안 점검 M3: "A 를 B 아래로", "B 를 A 아래로" 를 동시에 보내면 둘 다 성공해 A·B 가 서로를 상위로 가리키는 고리가 생겼다.
  * 실제 PostgreSQL 에서 이동이 잠금으로 한 번에 하나씩 되는지, 고리가 이미 있어도 하위 부서 조회가 끝나는지 확인한다.
  * (상위 부서 따라가기가 고리에서 멈추는 것은 DepartmentSelfAndAncestorsTest 가 DB 없이 본다.)
- * <p>근거: SEC-M3(docs/decisions/2026-10-14-security-review.md),
- * docs/developer/developer-guide.md 17장(부서 이동, 부서 구조 잠금). Docker 가 없으면 건너뛴다.
+ * <p>근거: SEC-M3(docs/decisions/2026-10-14-security-review.md). Docker 가 없으면 건너뛴다.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("부서 동시 이동과 부서 고리(실제 PostgreSQL)")

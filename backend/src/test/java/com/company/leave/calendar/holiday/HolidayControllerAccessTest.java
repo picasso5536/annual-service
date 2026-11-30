@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * 공휴일 API 인가: 목록은 누구나(대시보드 다가오는 휴일), 수동 동기화는 인사관리자·시스템 관리자만. DB는 기동하지 않는다.
  * 수동 동기화는 기존 휴가의 차감 일수까지 바꾸므로 관리자만 해야 한다. 근거: HolidayController 의 @PreAuthorize,
- * docs/developer/developer-guide.md 9장(공휴일 동기화).
+ * docs/developer/developer-reference.html 8-14장(공휴일 동기화).
  */
 @DisplayName("공휴일 API 인가")
 class HolidayControllerAccessTest {

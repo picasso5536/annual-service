@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 라이선스 집행 필터: 라이선스가 유효하지 않으면 라이선스 상태 조회를 뺀 모든 API 를 403 으로 막는다.
  * 화면 파일(API 가 아닌 주소)은 막지 않는다. 경로는 디코딩한 값으로 판단한다(SEC-H1).
- * 근거: docs/operations/LICENSING.md, docs/developer/developer-guide.md 1장(경로 판단은 디코딩한 값으로).
+ * 근거: docs/operations/LICENSING.md, docs/developer/developer-reference.html 6-7장(경로 판단은 디코딩한 값으로).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("라이선스 집행 필터")

@@ -23,7 +23,7 @@ import org.springframework.web.client.RestClient;
  * 공휴일 API 응답 파서 + 요청 URL + HTTP 호출(MockRestServiceServer). 응답 예시는 실제 API(2027년 3월·5월) 응답 형태 그대로.
  * 공공데이터포털 특일 정보 API 는 건수에 따라 모양이 바뀌고(1건이면 객체, 0건이면 빈 문자열) 오류를 XML 로 줄 때가 있어
  * 그 모든 경우를 지킨다. 서비스 키는 요청에서 바르게 인코딩하고 로그·화면 문구에는 드러나지 않아야 한다(SEC-L23).
- * 근거: docs/developer/developer-guide.md 9장(공휴일 동기화), HolidayApiClient 클래스 주석.
+ * 근거: docs/developer/developer-reference.html 8-14장(공휴일 동기화), HolidayApiClient 클래스 주석.
  */
 @DisplayName("공휴일 API 클라이언트")
 class HolidayApiClientTest {

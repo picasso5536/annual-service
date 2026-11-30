@@ -63,7 +63,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>최상위 부서에 팀장이 있으면 바뀌지 않는다: 그 팀장이 결재자이고 스위치도 그 팀장 설정이다</li>
  *   <li>스위치를 켤 때 이미 들어온 결재 대기·취소 요청도 같은 기준으로 처리한다</li>
  * </ul>
- * 근거: docs/policy/policy-overview.md 6장 "결재"·"자동 승인", docs/developer/topics/leave-requests.md 11-3·11-11장,
+ * 근거: docs/policy/policy-overview.md 6장 "결재"·"자동 승인", docs/developer/developer-reference.html 8-9장,
  * docs/decisions/2026-10-20-auto-approval-and-mail-cc.md.
  * <p>조직: 회사(최상위, 팀장 공석) ⊃ 연구소(연구소장) ⊃ 플랫폼실(실장), 회사 ⊃ 경영지원팀(팀장 없음).
  * 직원: 플랫폼실원(플랫폼실), 경영지원팀원(경영지원팀), 인사관리자(경영지원팀). 날짜: TUE = 2027-05-04(앞날 근무일).

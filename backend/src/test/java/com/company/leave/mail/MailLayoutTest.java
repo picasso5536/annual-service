@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
  * 모든 안내 메일이 쓰는 공통 틀(MailLayout): 제목 → 안내 문장 → 머리 칸(수신자·처리자) → 내용 표 → 바로가기 링크.
  * 일반 텍스트와 HTML 을 같은 내용으로 만들고, HTML 에서는 사용자가 입력한 값(사유 등)을 이스케이프한다.
  * HTML 은 사용자 시안 모양(회사 머리·상태 표시·큰 제목·안내 상자·둥근 표·알약·파란 버튼, 2026-10-27)이고 색은 처리 상태로 정한다.
- * 근거: docs/developer/developer-guide.md 12장(메일 공통 틀).
+ * 근거: docs/developer/developer-reference.html 11-1장(메일 공통 틀).
  */
 @DisplayName("안내 메일 모양")
 class MailLayoutTest {

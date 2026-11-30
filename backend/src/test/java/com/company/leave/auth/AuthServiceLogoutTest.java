@@ -38,8 +38,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 로그아웃과 자동 로그아웃(AuthService.logout·idleLogout). (로그인은 AuthServiceLoginTest, 내 정보는 AuthServiceMeTest)
- * 지키는 규칙: 로그아웃 버튼은 그 사람의 모든 기기 세션을 끊고(developer-guide 3장), 자동 로그아웃(10분 입력 없음)은
- * 이 브라우저 세션만 끝낸다(developer-guide 2장).
+ * 지키는 규칙: 로그아웃 버튼은 그 사람의 모든 기기 세션을 끊고(개발자 문서 6-1장), 자동 로그아웃(10분 입력 없음)은
+ * 이 브라우저 세션만 끝낸다(개발자 문서 6-1장).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("로그아웃")
@@ -159,7 +159,7 @@ class AuthServiceLogoutTest {
         verifyNoInteractions(auditService, sessionTerminator);
     }
 
-    // 자리를 비운 PC 때문에 휴대폰 등 다른 기기에서 쓰던 로그인까지 끊으면 안 된다(developer-guide 2장).
+    // 자리를 비운 PC 때문에 휴대폰 등 다른 기기에서 쓰던 로그인까지 끊으면 안 된다(개발자 문서 6-1장).
     // 보안 점검 L10: 세션을 지워도 이 브라우저가 열어 둔 실시간 연결이 최대 30분 남아 신호를 계속 받았다.
     // 그래서 이 세션으로 연 실시간 연결만 닫도록 알리는지(sessionEnded)도 함께 본다.
     @Test

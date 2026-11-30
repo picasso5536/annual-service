@@ -45,7 +45,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * 이메일·이름·전화번호가 암호문인 직원 표에서 로그인 찾기와 사용자 검색이 실제 PostgreSQL 로도 맞는지 본다.
  * 지키는 규칙: 로그인 이메일은 지문(email_hash)으로 찾아 대소문자·앞뒤 공백을 가리지 않는다, 이메일을 바꾸면 저장할 때
  * 지문도 바뀐다(엔티티 리스너), 대소문자만 다른 같은 이메일은 DB 유일 제약이 막는다, 검색과 이름순 정렬은 자바에서 한다.
- * 근거: docs/decisions/2026-10-29-personal-data-encryption.md 추가 결정 2·3, docs/developer/topics/auth-security.md 5-1장.
+ * 근거: docs/decisions/2026-10-29-personal-data-encryption.md 추가 결정 2·3, docs/developer/developer-reference.html 6-10장.
  * Docker 가 없으면 건너뛴다.
  */
 @Testcontainers(disabledWithoutDocker = true)

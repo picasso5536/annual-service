@@ -27,7 +27,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 /**
  * 메일 발송을 이벤트 로그에 남긴다: 동작 "메일 발송", 대상 "메일", 상세에 종류·받는 사람·제목, 실패면 사유.
  * 메일은 커밋 뒤 별도 스레드에서 보내 로그인 사용자가 없으므로 SYSTEM 으로 남긴다. 메일이 실제로 나갔는지 관리자가 확인하는 유일한 기록이다.
- * 근거: AuditMailRecorder 클래스 주석, docs/developer/developer-guide.md 12장(메일)·13장(이벤트 로그).
+ * 근거: AuditMailRecorder 클래스 주석, docs/developer/developer-reference.html 11-1장(메일)·15-3장(이벤트 로그).
  */
 @DisplayName("메일 발송 이벤트 로그")
 class MailAuditTest {

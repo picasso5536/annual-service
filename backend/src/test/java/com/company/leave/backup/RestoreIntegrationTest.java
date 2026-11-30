@@ -42,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>지키는 규칙: 복원은 한 트랜잭션이라 실패해도 반만 복원된 상태가 없다, 옛 버전 백업은 복원 뒤 Flyway 로 지금 버전까지
  * 올린다, 복원 전 백업을 남겨 되돌릴 수 있다, 세션은 모두 지운다, 체크섬·버전·파일이 이상하면 DB 를 건드리지 않는다.
- * 가짜 도구로는 알 수 없는 pg_restore·psql 의 실제 동작을 본다. 근거: docs/developer/developer-guide.md 8장 "복원".
+ * 가짜 도구로는 알 수 없는 pg_restore·psql 의 실제 동작을 본다. 근거: docs/developer/developer-reference.html 10-2장 "복원".
  */
 @DisplayName("복원(실제 PostgreSQL)")
 @Testcontainers(disabledWithoutDocker = true)

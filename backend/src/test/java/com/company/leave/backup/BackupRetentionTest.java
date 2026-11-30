@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  * 자동 백업 보관 규칙: 최근 N개월 동안의 자동 백업은 모두 남기고 그보다 오래된 자동 백업만 지운다.
  *
  * <p>가장 최근 자동 백업은 늘 남기고, 수동·복원 전 백업은 지우지 않는다(관리자가 목록에서 지운다).
- * 근거: docs/developer/developer-guide.md 8장 "보관", {@code BackupRetention} 클래스 주석.
+ * 근거: docs/developer/developer-reference.html 10-2장 "자동 백업 설정", {@code BackupRetention} 클래스 주석.
  */
 @DisplayName("자동 백업 보관 정리")
 class BackupRetentionTest {

@@ -24,7 +24,7 @@ import org.springframework.session.Session;
  * 사용자별 서버 세션 강제 종료(SessionTerminator)를 지키는 테스트.
  * 로그아웃·퇴사·비밀번호 재설정 때는 그 사람의 세션을 모두 지우고, 본인 비밀번호 변경 때는 바꾼 브라우저만 새 세션 ID 로
  * 남긴다. 세션을 지우면 열린 화면에 실시간 신호(signOut)를 보내 바로 로그인 화면으로 가게 한다.
- * 세션은 직원 ID 문자열("9")로 찾는다. 근거: docs/developer/developer-guide.md 3장(로그아웃과 강제 로그아웃), 6장(SSE).
+ * 세션은 직원 ID 문자열("9")로 찾는다. 근거: docs/developer/developer-reference.html 6-1장(로그아웃과 강제 로그아웃), 10-3장(SSE).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 세션 종료")

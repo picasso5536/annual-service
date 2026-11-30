@@ -28,7 +28,7 @@ import org.springframework.mail.javamail.JavaMailSender;
  * 휴가 결재 메일 발송(LeaveMailService)을 검증한다.
  * 신청 건 하나의 메일들이 메일함에서 한 대화로 묶이도록 Message-ID·In-Reply-To·References 머리글을 바르게 넣고,
  * 담당 팀장은 참조(CC)로, 휴가 메일 참조 안내는 숨은 참조(BCC) 한 통으로 보낸다. 메일 실패는 요청을 깨지 않는다.
- * 근거: docs/developer/developer-guide.md 12장(메일과 알림, 휴가 메일 참조), docs/policy/policy-overview.md 8-1장, LeaveMailTemplates 클래스 주석.
+ * 근거: docs/developer/developer-reference.html 11장(메일과 알림, 휴가 메일 참조), docs/policy/policy-overview.md 8-1장, LeaveMailTemplates 클래스 주석.
  */
 @DisplayName("휴가 결재 메일 발송")
 class LeaveMailServiceTest {

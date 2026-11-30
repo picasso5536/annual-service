@@ -46,7 +46,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  *
  * <p>백업 파일에는 전 직원 개인정보와 비밀번호 해시가 들어 있어, 파일을 밖으로 가져가는 내려받기·삭제·복원은
  * 시스템 관리자({@code admin} 계정)만 한다. 복원은 DB 전체를 되돌리므로 확인 문구 "복원"을 함께 보내야 한다.
- * 근거: {@code BackupController} 의 {@code @PreAuthorize}, docs/developer/developer-guide.md 8장.
+ * 근거: {@code BackupController} 의 {@code @PreAuthorize}, docs/developer/developer-reference.html 10-2장.
  */
 @DisplayName("백업 API 인가")
 class BackupControllerAccessTest {

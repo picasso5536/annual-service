@@ -25,7 +25,7 @@ import org.springframework.security.web.context.SecurityContextRepository;
 /**
  * 역직렬화할 수 없는 세션(배포 후 클래스 구조 변경 등)을 만나면 500 대신 세션을 폐기하고 미인증으로 처리하는지.
  * 세션은 DB(spring_session)에 직렬화되어 남으므로, 새 버전 배포 뒤 옛 세션을 읽지 못하면 그 사용자는 로그인 화면으로
- * 돌아가기만 해야 한다(developer-guide 1장 서버 세션). 다른 종류의 오류(DB 끊김 등)는 숨기지 않는다.
+ * 돌아가기만 해야 한다(개발자 문서 6-1장 서버 세션). 다른 종류의 오류(DB 끊김 등)는 숨기지 않는다.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("역직렬화 실패 세션 처리")

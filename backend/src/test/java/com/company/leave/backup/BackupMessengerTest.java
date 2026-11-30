@@ -38,7 +38,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>자동 백업 실패: 시스템 관리자·인사관리자에게 앱 알림, 메일은 인사관리자만(시스템 관리자 메일 차단)</li>
  * </ul>
  * 메일은 숨은 참조 한 통으로 보내고, 이메일 주소가 없거나 "@"가 없는 사람은 앱 알림만 받는다.
- * 근거: {@code BackupMessenger} 클래스 주석, docs/developer/developer-guide.md 8장.
+ * 근거: {@code BackupMessenger} 클래스 주석, docs/developer/developer-reference.html 10-2장.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("백업·복원 안내 받는 사람")

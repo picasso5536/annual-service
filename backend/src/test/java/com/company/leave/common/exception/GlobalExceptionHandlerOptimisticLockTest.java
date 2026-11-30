@@ -13,7 +13,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 /**
  * 동시 처리 충돌(낙관적 잠금 @Version) 응답: 두 사람이 같은 행을 동시에 고치면 늦은 쪽은 500 이 아니라 409 와 사람이 읽을
  * 안내를 받는다. 휴가 신청이면 "이미 처리된 신청", 잔액 등 다른 행이면 "잠시 후 다시 시도"로 나눈다.
- * 근거: docs/developer/developer-guide.md 11장(휴가 결재와 동시 처리).
+ * 근거: docs/developer/developer-reference.html 8-9장(상태 변화와 결재)·16장(CONFLICT).
  */
 @DisplayName("동시 처리 충돌 응답")
 class GlobalExceptionHandlerOptimisticLockTest {

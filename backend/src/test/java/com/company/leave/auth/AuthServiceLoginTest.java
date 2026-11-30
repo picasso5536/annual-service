@@ -63,9 +63,9 @@ import org.springframework.transaction.support.TransactionOperations;
  * AuthService#login 단위 테스트.
  * 인증·저장소·감사 로그는 목(mock)으로 대체하고, 세션 처리(ID 재발급·인덱스·CSRF 폐기)는
  * MockHttpServletRequest/Response 로 확인한다.
- * 지키는 규칙: 서버 세션 로그인(세션 고정 방지·CSRF 토큰 교체, developer-guide 1장), IP 기준 시도 제한과 차단 기록 한 번
- * (developer-guide 4장, SEC-M1·SEC-L6), 로그인 실패 기록의 아이디 가리기·@ 뒤 가리기·제어 문자 제거(SEC-L8),
- * 퇴사 계정도 비밀번호 비교를 한 번 해 응답 시간 맞추기(2026-10-13 보안 점검, developer-guide 5장),
+ * 지키는 규칙: 서버 세션 로그인(세션 고정 방지·CSRF 토큰 교체, 개발자 문서 6-1장), IP 기준 시도 제한과 차단 기록 한 번
+ * (개발자 문서 6-5장, SEC-M1·SEC-L6), 로그인 실패 기록의 아이디 가리기·@ 뒤 가리기·제어 문자 제거(SEC-L8),
+ * 퇴사 계정도 비밀번호 비교를 한 번 해 응답 시간 맞추기(2026-10-13 보안 점검, 개발자 문서 6-1장),
  * 이벤트 로그 저장이 실패해도 로그인은 진행(2026-11-23 정적 점검 L1).
  */
 @ExtendWith(MockitoExtension.class)
@@ -218,7 +218,7 @@ class AuthServiceLoginTest {
         assertThat(csrfCookie.getMaxAge()).isZero();
     }
 
-    // 화면의 자동 로그아웃 타이머는 서버 세션 만료(SESSION_TIMEOUT, 기본 10분)와 같은 값을 써야 한다(developer-guide 2장).
+    // 화면의 자동 로그아웃 타이머는 서버 세션 만료(SESSION_TIMEOUT, 기본 10분)와 같은 값을 써야 한다(개발자 문서 6-1장).
     // 기본값(10분)으로만 보면 설정을 무시하고 10분을 박아 넣어도 통과하므로, 기본이 아닌 15분을 설정해 그 값이 나오는지 본다.
     @Test
     @DisplayName("로그인 응답에 설정한 세션 만료 시간을 자동 로그아웃 시간으로 담는다")

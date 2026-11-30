@@ -22,7 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * 앱 알림: 저장, 최신순 목록(개수 제한), 읽지 않은 개수, 모두 읽음.
  * 알림의 type·link 는 화면 종 아이콘의 버튼과 제목 색을 정하므로 받은 그대로 저장해야 한다.
- * 근거: docs/developer/developer-guide.md 12장(화면 알림), CLAUDE.md(LeaveMessenger 알림 type·link).
+ * 근거: docs/developer/developer-reference.html 11-2장(화면 알림), CLAUDE.md(LeaveMessenger 알림 type·link).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("앱 알림")

@@ -47,7 +47,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * 삭제 쿼리(@Modifying)를 실행해 실패하는 문제를 잡지 못한다.
  * 근거: 2026-10-13 보안 점검 1번(docs/decisions/2026-10-13-security-review.md). IP 제한을 붙이면서 트랜잭션이 빠져
  * 재직자는 500, 없는 이메일은 200 으로 응답이 달라 재직자 이메일이 드러났다(커밋 9a758cb).
- * 지금은 토큰 발급만 짧은 트랜잭션(TransactionTemplate)으로 감싼다(SEC-M1, developer-guide 4장).
+ * 지금은 토큰 발급만 짧은 트랜잭션(TransactionTemplate)으로 감싼다(SEC-M1, 개발자 문서 6-1장).
  * Docker 가 없으면 건너뛴다.
  */
 @Testcontainers(disabledWithoutDocker = true)

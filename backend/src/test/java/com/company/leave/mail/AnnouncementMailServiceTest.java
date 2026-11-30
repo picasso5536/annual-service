@@ -28,7 +28,7 @@ import org.springframework.mail.javamail.JavaMailSender;
  * 공지 메일 발송: 받는 사람 칸은 보내는 주소, 실제 받는 사람은 숨은 참조로 한 통. 받는 사람이 없으면 보내지 않고,
  * 발송 실패는 삼킨다(요청 처리에 영향 없음).
  * 공지(금지 기간·일정 변경)는 재직자 전원에게도 가므로 서로의 주소가 드러나면 안 된다.
- * 근거: docs/policy/policy-overview.md 5장(금지 기간 안내)·11장(부서 일정 알림), docs/developer/developer-guide.md 12장(메일).
+ * 근거: docs/policy/policy-overview.md 5장(금지 기간 안내)·11장(부서 일정 알림), docs/developer/developer-reference.html 11-1장(메일).
  */
 @DisplayName("공지 메일 발송")
 class AnnouncementMailServiceTest {

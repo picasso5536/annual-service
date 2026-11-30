@@ -46,7 +46,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 인사관리자는 본인의 인사관리자 권한을 뺄 수 없지만 팀장 권한·맡을 부서는 바꿀 수 있다, 시스템 관리자 계정은 시스템 관리자만
  * 고친다(2026-11-23 UI 테스트 피드백), 이메일을 바꾸면 쓰지 않은 재설정 링크는 무효.
  * <p>근거: docs/policy/policy-overview.md 14장(계정과 보안), docs/decisions/2026-10-23-department-role-mapping.md,
- * 오류 분석 BUG-L13(이메일 변경 시 재설정 링크 무효, docs/developer/developer-guide.md 5장).
+ * 오류 분석 BUG-L13(이메일 변경 시 재설정 링크 무효, docs/developer/developer-reference.html 6-4장).
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("사용자 권한 제한")

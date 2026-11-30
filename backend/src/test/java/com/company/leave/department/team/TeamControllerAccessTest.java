@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * 팀 API: 팀장·인사관리자·시스템 관리자만. 사원은 403. 무엇을 다룰 수 있는지(맡은 부서·본인·팀장 없는 부서)는
  * 서비스가 로그인한 본인 기준으로 판단한다(다른 사람 id 를 받지 않음). DB는 기동하지 않는다.
- * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-guide.md 11-3장(API 권한).
+ * <p>근거: docs/policy/policy-overview.md 6장 "자동 승인", docs/developer/developer-reference.html 7-2장(팀장 범위).
  */
 @DisplayName("팀 API 권한")
 class TeamControllerAccessTest {

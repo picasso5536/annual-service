@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * 알림 API: 누구나 쓰되 항상 로그인한 본인의 알림만 다룬다(다른 사람 id 를 받지 않음). DB는 기동하지 않는다.
  * 주소나 요청에 직원 ID 를 받지 않고 로그인 정보에서 꺼내므로, 남의 알림을 보거나 읽음 처리할 길이 없다.
- * 근거: docs/developer/developer-guide.md 12장(화면 알림), CLAUDE.md(컨트롤러는 SecurityUtils.currentEmployeeId 사용).
+ * 근거: docs/developer/developer-reference.html 11-2장(화면 알림), CLAUDE.md(컨트롤러는 SecurityUtils.currentEmployeeId 사용).
  */
 @DisplayName("알림 API")
 class NotificationControllerAccessTest {

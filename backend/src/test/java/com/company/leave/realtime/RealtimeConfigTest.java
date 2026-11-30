@@ -17,7 +17,7 @@ import org.springframework.web.servlet.handler.MappedInterceptor;
  * 로그인·로그아웃·비밀번호 찾기(/api/auth/**)와 실시간 연결 자체는 다른 사람 화면과 무관해 뺀다.
  *
  * <p>여기에 신호를 보내면 누가 로그인할 때마다 모든 화면이 쓸데없이 다시 불러온다.
- * 근거: docs/developer/developer-guide.md 6장 "신호를 보내지 않는 요청", CLAUDE.md "Realtime refresh".
+ * 근거: docs/developer/developer-reference.html 10-3장(신호를 보내지 않는 요청), CLAUDE.md "Realtime refresh".
  */
 @DisplayName("실시간 신호 범위")
 class RealtimeConfigTest {

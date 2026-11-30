@@ -36,7 +36,7 @@ import org.springframework.jdbc.core.RowMapper;
  * 마지막 실행 결과 읽기. JdbcTemplate 은 가짜(mock)로 두고 보낸 값을 확인한다.
  * update 인자: (sql, job, started_at, finished_at, success, message).
  *
- * <p>이 기록이 정책 › 자동화 탭의 "마지막 실행 결과"다(docs/policy/policy-overview.md 10장, docs/developer/developer-guide.md 자동 작업 항목).
+ * <p>이 기록이 정책 › 자동화 탭의 "마지막 실행 결과"다(docs/policy/policy-overview.md 10장, docs/developer/developer-reference.html 15-4장).
  * 출처: 실패 문구는 우리가 쓴 안내만 그대로, 나머지는 일반 문구(보안 점검 L23, 76e08ae), 작업이 끝나면 실시간 신호(e46ef3b),
  * 연차 부여·공휴일 동기화는 복원과 동시에 돌지 않음(2026-10-21 오류 분석 H4), 끝나지 않은 "실행 중" 기록을 "중단됨"으로 정리(오류 분석 L5),
  * 자동 실행 결과는 이벤트 로그에도 남김(2026-11-06 사용자 요청, 수동 실행은 요청 기록과 겹치지 않게 빼기).
