@@ -35,7 +35,7 @@ import org.springframework.test.util.ReflectionTestUtils;
  * <ul>
  *   <li>복원 완료: 인사관리자만(복원은 시스템 관리자만 할 수 있고 본인은 화면에서 결과를 본다)</li>
  *   <li>복원 안내: 재직 중인 전 직원. 백업 시점 이후 신청·결재한 휴가가 사라졌을 수 있어 다시 확인하라고 알린다</li>
- *   <li>자동 백업 실패: 시스템 관리자·인사관리자</li>
+ *   <li>자동 백업 실패: 시스템 관리자·인사관리자에게 앱 알림, 메일은 인사관리자만(시스템 관리자 메일 차단)</li>
  * </ul>
  * 메일은 숨은 참조 한 통으로 보내고, 이메일 주소가 없거나 "@"가 없는 사람은 앱 알림만 받는다.
  * 근거: {@code BackupMessenger} 클래스 주석, docs/developer/developer-guide.md 8장.
@@ -117,7 +117,7 @@ class BackupMessengerTest {
         // then: 두 사람 모두 정책 화면으로 가는 알림, 메일 한 통
         verify(notifications).notify(eq(1L), eq("BACKUP_FAILED"), anyString(), anyString(), eq("/admin/policy"));
         verify(notifications).notify(eq(2L), eq("BACKUP_FAILED"), anyString(), anyString(), eq("/admin/policy"));
-        assertThat(sentMails(1).get(0).text()).contains("수신자: 시스템 관리자·인사관리자");
+        assertThat(sentMails(1).get(0).text()).contains("수신자: 인사관리자");
     }
 
     /** 발행된 메일 이벤트가 정확히 count 통인지 보고, 보낸 순서대로 돌려준다. */
