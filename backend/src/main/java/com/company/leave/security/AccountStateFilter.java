@@ -34,7 +34,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>SecurityConfig 에서 직접 생성해 보안 체인에만 등록한다(서블릿 필터로 중복 등록 방지 위해 @Component 아님).
  */
-public class AccountStateFilter extends OncePerRequestFilter {
+public class    AccountStateFilter extends OncePerRequestFilter {
 
     /** 비밀번호 변경 전에도 허용하는 요청: "METHOD 경로". */
     static final Set<String> ALLOWED_BEFORE_PASSWORD_CHANGE = Set.of(

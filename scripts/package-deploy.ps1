@@ -135,7 +135,7 @@ try {
   }
 
   # ---- 1. Docker 확인 ------------------------------------------------
-  Write-Step '1/6 Docker 확인(서버와 같은 linux/amd64 인지)'
+  Write-Step '1/6 Docker 확인(서버와 같은 linux/amd64 인지 확인합니다.)'
   if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw 'docker 명령이 없습니다. Docker Desktop 을 설치하고 켠 뒤 다시 실행하세요.'
   }
@@ -144,7 +144,7 @@ try {
     $platform = Get-NativeOutput 'docker version' { docker version --format '{{.Server.Os}}/{{.Server.Arch}}' } | Select-Object -Last 1
   } catch { $platform = $null }
   if (-not $platform) {
-    throw 'Docker 에 연결하지 못했습니다. Docker Desktop 이 꺼져 있으면 켜고, 다 켜진 뒤 다시 실행하세요.'
+    throw 'Docker 에 연결하지 못했습니다. Docker Desktop 을 실행한 후 다시 실행하세요.'
   }
   $platform = "$platform".Trim()
   if ($platform -ne 'linux/amd64') {
